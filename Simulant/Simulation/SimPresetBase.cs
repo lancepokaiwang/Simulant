@@ -42,6 +42,20 @@ namespace Simulant.Simulation
         internal SimScheduler Scheduler { get; set; }
         /// <summary>正常结束时间轴，并由会话统一回收实体和复原场地。</summary>
         internal Action FinishTimeline { get; set; }
+        /// <summary>本輪練習演完時通知會話，供連續練習判斷何時開始下一輪（繁中服移植新增）。</summary>
+        internal Action ExerciseCompleted { get; set; }
+        protected void NotifyExerciseCompleted() => ExerciseCompleted?.Invoke();
+
+        /// <summary>把另一個預設當成子段落執行時，讓它共用本輪的宿主、場景、排程與亂數（繁中服移植新增）。</summary>
+        internal void AdoptRuntime(SimPresetBase parent)
+        {
+            _host = parent._host;
+            _preset = parent._preset;
+            Scheduler = parent.Scheduler;
+            Random = parent.Random;
+            CurrentScene = parent.CurrentScene;
+            FinishTimeline = parent.FinishTimeline;
+        }
 
         /// <summary>本场模拟的机制随机源。在加载选项、构建时间轴和执行节点时可用。</summary>
         protected internal Random Random { get; internal set; }
