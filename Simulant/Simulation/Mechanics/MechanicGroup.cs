@@ -69,6 +69,11 @@ namespace Simulant.Simulation.Mechanics
             for (var i = 0; i < _children.Count; i++)
                 _children[i].PublishForGroup(result.Children[i]);
 
+            // 子機制的致命失敗都已自行處理時，機制組也不再中斷模擬。
+            var fatal = result.Children.Where(child => !child.Success && child.FailureSeverity == MechanicFailureSeverity.Fatal).ToArray();
+            if (fatal.Length != 0 && fatal.All(child => child.ContinueAfterFatal))
+                result.ContinueAfterFatal = true;
+
             base.PublishForGroup(result);
         }
     }
