@@ -1,5 +1,6 @@
 using Simulant.Content.NecronEx.Data;
 using Simulant.Core.Environment;
+using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
@@ -80,6 +81,8 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(0, () =>
                 {
                     CastBoss(ActionId.青藍衝擊_讀條, BlueShockwaveData.CastShown);
+                    // 記錄檔中每次讀條開始時首領身上都有這個標記（10 次皆有）；畫面上的樣子尚未確認。
+                    Boss.ActorControl(ActorControlCategory.TargetIcon, BlueShockwaveData.BossMarker, Boss.Id);
                     MoveAll(Position, 3, SecondHitAt + 0.3, urgent: true);
                 }, "青藍衝擊讀條，全隊就位")
                 .At(BlueShockwaveData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍衝擊_讀條, Boss, null, null, 1, 0.6f), "青藍衝擊讀條結算")

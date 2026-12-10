@@ -62,6 +62,9 @@ namespace Simulant.Content.NecronEx.Presets
         protected abstract SimTimeline BuildExercise();
         protected virtual SimPosition InitialPartyPosition(int slot) => Spot(Center, 4);
 
+        /// <summary>生成本預設另外需要的實體（觸手等），全部就緒後呼叫 ready。</summary>
+        protected virtual void PrepareAdditionalActors(Action ready) => ready();
+
         /// <summary>安排時間軸零點之前的動作（仇恨、普攻等），用 BeforeOpening 排程。</summary>
         protected virtual void SchedulePrelude()
         {
@@ -79,7 +82,7 @@ namespace Simulant.Content.NecronEx.Presets
             }
 
             var actorReady = SimScene.WhenAllActorsReady(Helpers.Length + 1,
-                () => Scheduler.ScheduleAfter(2, BeginExercise, "場景就緒後開始機制"));
+                () => PrepareAdditionalActors(() => Scheduler.ScheduleAfter(2, BeginExercise, "場景就緒後開始機制")));
             Arena.PrepareNecron(actor =>
             {
                 Boss = actor;
@@ -152,6 +155,48 @@ namespace Simulant.Content.NecronEx.Presets
             actor.ActorSetPos(new Vector3(position, 0), heading);
             return actor;
         }
+
+        /// <summary>不用時把機制用的實體放在場外遠處。</summary>
+        protected static readonly Vector2 ParkedPosition = Scene.Center + new Vector2(0, -300);
+
+        /// <summary>生成不可選中、不顯示在敵人列表的機制用實體。</summary>
+        protected void SpawnMechanicActor(uint baseId, uint nameId, Vector2 position, float heading, Action<SimActor> ready)
+            => Arena.EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
+            {
+                BNpcBaseId = baseId,
+                BNpcNameId = nameId,
+                Pos = new Vector3(position, 0),
+                Heading = heading,
+                Level = 100,
+                Targetable = false,
+                EnemyListVisibility = false
+            }, ready);
+
+        /// <summary>輔助施法者在指定位置顯示地面範圍的讀條（只顯示，結算另外安排）。</summary>
+        protected void CastGround(int helper, ActionId action, Vector2 position, float seconds, float heading = 0)
+            => Helper(helper, position, heading).Cast(action, target: null, castTime: seconds, omenHeading: heading,
+                omenPosition: new Vector3(position, 0), executeOnFinish: false);
+
+        /// <summary>首領對全隊的傷害演出（沒有判定）。</summary>
+        protected void Raidwide(ActionId action)
+            => Boss.ExecuteActionEffect(action, Boss, null, AliveParty, 8, 0.6f);
+
+        /// <summary>要躲開的地面範圍：範圍內有人就算失誤。演出由指定的輔助施法者在範圍中心播放。</summary>
+        protected internal AreaMechanic Avoid(string name, ActionId action, Vector2 center, int helper, ActionArea area, float heading = 0,
+            MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal)
+            => new AreaMechanic(name, area, center)
+            {
+                Heading = heading,
+                MaxPlayers = 0,
+                FailureSeverity = severity,
+                Visual = result =>
+                {
+                    var actor = Helper(helper, center, heading);
+                    actor.ExecuteActionEffect(action, actor, heading, result.HitActors);
+                },
+                Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot))
+                    .WithAttribution(result.Participants.Select(member => member.Slot)), result)
+            };
 
         protected void BeforeOpening(double relativeTime, Action action, string name)
             => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, Origin + relativeTime), action, name);

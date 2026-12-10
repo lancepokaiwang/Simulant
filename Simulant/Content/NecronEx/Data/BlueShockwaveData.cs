@@ -22,6 +22,8 @@ namespace Simulant.Content.NecronEx.Data
         internal const double SecondHitAt = 11.26;
         /// <summary>每段命中附加的魔法受傷加重持續秒數；第一段的易傷在第二段命中時還沒結束。</summary>
         internal const float VulnerabilityDuration = 4.96f;
+        /// <summary>讀條開始時出現在首領身上的標記編號。〔記錄檔〕10 次讀條都有；畫面上的樣子未確認。</summary>
+        internal const uint BossMarker = 0x267;
         /// <summary>首領沒有讀條時的普攻間隔。</summary>
         internal const double AutoAttackInterval = 3.04;
 

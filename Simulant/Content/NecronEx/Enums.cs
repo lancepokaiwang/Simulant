@@ -14,6 +14,13 @@ namespace Simulant.Content.NecronEx
         青藍衝擊_扇形 = 0xAE31,
         /// <summary>青藍衝擊第二段之前首領自己的動作。</summary>
         青藍衝擊_第二段動作 = 0xAE32,
+
+        /// <summary>死之恐懼的讀條與全體傷害（讀條列顯示 4.7 秒）。</summary>
+        死之恐懼 = 0xAE06,
+        /// <summary>死之恐懼：觸手出現位置的圓形範圍（半徑 3，讀條列顯示 2.7 秒）。</summary>
+        死之恐懼_圓 = 0xAE07,
+        /// <summary>觸手朝最近的人放的直線（長 24、寬 6，沒有讀條）。</summary>
+        壓潰_引導 = 0xAE08,
     }
 
     /// <summary>狀態編號，取自同一份 ACT 記錄檔。</summary>
@@ -21,6 +28,8 @@ namespace Simulant.Content.NecronEx
     {
         /// <summary>機制附帶的短時間易傷（青藍衝擊為 4.96 秒）。</summary>
         魔法受傷加重 = 0xB7D,
+        /// <summary>觸手直線附帶的短時間易傷（0.96 秒）。</summary>
+        物理受傷加重 = 0xB7C,
         /// <summary>記錄檔中由首領附加、持續 60 秒的易傷；本模擬用作非致命失誤的處罰。</summary>
         受傷加重 = 0x6FD,
     }
