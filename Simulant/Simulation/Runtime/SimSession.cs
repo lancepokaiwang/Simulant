@@ -3,6 +3,8 @@ using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Core.Logging;
+using Simulant.Game;
+using CharacterModes = Simulant.Game.FFCS.Client.Game.Character.CharacterModes;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Timeline;
 using System;
@@ -103,6 +105,7 @@ namespace Simulant.Simulation.Runtime
                 _environmentWorld = world;
                 WaitUntil(RestartNotBefore);
                 _wipeStartedAt = 0;
+                RestoreDeadPlayer();
 
                 _scheduler = new SimScheduler(HandleFailure, () => Interrupt(cancelCasts: false));
                 AttachNodeTrace(_scheduler);
@@ -151,6 +154,34 @@ namespace Simulant.Simulation.Runtime
                     StopCore();
                     throw;
                 }
+            }
+        }
+
+        /// <summary>
+        /// 本機角色若仍是倒地狀態就恢復（繁中服分支新增）。模擬中的陣亡會把本機角色切到死亡模式，
+        /// 這個狀態只存在於本機客戶端，伺服器不會幫忙解除；所以每一輪結束與開始時都檢查一次。
+        /// 防火牆關閉時代表角色狀態來自真實伺服器，不處理。
+        /// </summary>
+        private void RestoreDeadPlayer()
+        {
+            try
+            {
+                if (!_host.FirewallEnabled)
+                    return;
+
+                var player = _host.EntityProvider.GetMyself();
+                if (player == null || !player.IsAlive || (player.HP != 0 && player.Mode != CharacterModes.Dead))
+                    return;
+
+                if (player.HP == 0)
+                    player.SetNetworkVitals(player.MaxHP, checked((ushort)player.MaxMp));
+                player.ActorControl(ActorControlCategory.SetStatus, (uint)CharacterModes.Normal);
+                player.ActorControl(ActorControlCategory.RaiseAnimation);
+                _host.LogSim("本機角色仍為倒地狀態，已恢復為可操作。");
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("恢復本機角色的倒地狀態失敗：" + error.Message + "。如果角色無法操作，請使用「解除卡死」。");
             }
         }
 
@@ -342,6 +373,7 @@ namespace Simulant.Simulation.Runtime
                     }
                     finally
                     {
+                        RestoreDeadPlayer();
                         _entityManager.Clear();
                     }
                     _host.LogSim("模擬已停止。");

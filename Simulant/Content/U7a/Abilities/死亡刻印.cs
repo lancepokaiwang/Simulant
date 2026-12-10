@@ -8,8 +8,11 @@ namespace Simulant.Content.U7a.Abilities
         /// <summary>分摊人数不足时，给每名实际参与者增加一层死亡刻印并刷新时长。</summary>
         internal static void ApplyIfUnderfilled(MechanicResult result, int required, SimActor source)
         {
-            if (result.Participants.Count >= required)
+            // 同一次判定只處理一次：原作者在演出回呼裡呼叫，失誤致死的統一處理在回報失誤時也會呼叫（繁中服分支新增）。
+            if (result.UnderfillPenaltyApplied || result.Participants.Count >= required)
                 return;
+
+            result.UnderfillPenaltyApplied = true;
 
             foreach (var member in result.Participants)
             {
@@ -18,10 +21,10 @@ namespace Simulant.Content.U7a.Abilities
                     continue;
 
                 var stacks = actor.AdjustStatusStacks(StatusId.死亡刻印, 1, 600, source);
-                // 繁中服移植新增（依使用者說明）：人數不足的分攤同時附加傷害降低；已經有刻印的人再吃一次會立刻陣亡。
-                actor.SetStatus(StatusId.伤害降低, 180, 0xA6, source);
+                // 繁中服分支新增（依使用者說明）：分攤人數不足只附加刻印，不附加傷害降低；
+                // 已經有刻印的人再吃一次會陣亡，實際處理（紀錄、全滅判定）交給預設。
                 if (stacks >= 2 && Presets.U7aPreset.DeathOnFailure)
-                    actor.TakeDamage(actor.Entity.HP);
+                    result.PenaltyDeaths.Add(member.Slot);
             }
         }
     }

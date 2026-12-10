@@ -88,7 +88,10 @@ namespace Simulant.Simulation.Mechanics
                 reason = reason == null ? ruleFailure : reason + " " + ruleFailure;
 
             return new MechanicResult(snapshot, participants, reason == null, reason, center, heading,
-                failureSeverity: FailureSeverity);
+                failureSeverity: FailureSeverity)
+            {
+                MinimumPlayers = minimum
+            };
         }
     }
 }
