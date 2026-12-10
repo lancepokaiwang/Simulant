@@ -49,9 +49,11 @@ namespace Simulant.Content.NecronEx.Presets
 
                     var omen = action.Omen.RowId == 0 ? "" : action.Omen.ValueNullable?.Path.ExtractText() ?? "";
                     var omenAlt = action.OmenAlt.RowId == 0 ? "" : action.OmenAlt.ValueNullable?.Path.ExtractText() ?? "";
-                    _host.LogSim(FormattableString.Invariant(
-                        $"[技能資料] {id:X4} {action.Name.ExtractText()}：CastType={action.CastType}，EffectRange={action.EffectRange}，XAxisModifier={action.XAxisModifier}，" +
-                        $"Cast={action.Cast100ms / 10f:0.0}+{action.ExtraCastTime100ms / 10f:0.0}，Omen={action.Omen.RowId}:{omen}，OmenAlt={action.OmenAlt.RowId}:{omenAlt}"));
+                    var shape = FormattableString.Invariant(
+                        $"[技能資料] {id:X4} {action.Name.ExtractText()}：CastType={action.CastType}，EffectRange={action.EffectRange}，XAxisModifier={action.XAxisModifier}，");
+                    var extra = FormattableString.Invariant(
+                        $"Cast={action.Cast100ms / 10f:0.0}+{action.ExtraCastTime100ms / 10f:0.0}，Omen={action.Omen.RowId}:{omen}，OmenAlt={action.OmenAlt.RowId}:{omenAlt}");
+                    _host.LogSim(shape + extra);
                 }
 
                 _host.LogSim("技能資料輸出完成，可停止模擬。");
