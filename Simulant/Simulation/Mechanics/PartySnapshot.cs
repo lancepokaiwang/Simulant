@@ -81,13 +81,15 @@ namespace Simulant.Simulation.Mechanics
         public IReadOnlyList<PartyMemberSnapshot> InArea(ActionArea area, Vector2 center, float heading = 0, SimActor exclude = null)
         {
             area.Contains(center, center, heading);
-            return Array.AsReadOnly(Members.Where(member => !IsExcluded(member, exclude) && area.Contains(member.Position, center, heading)).ToArray());
+            // 已陣亡的隊員不會被任何範圍判定命中（繁中服分支新增）。
+            return Array.AsReadOnly(Members.Where(member => !IsExcluded(member, exclude) && !IsDead(member)
+                && area.Contains(member.Position, center, heading)).ToArray());
         }
 
         public bool AnyInArea(ActionArea area, Vector2 center, float heading = 0, SimActor exclude = null)
         {
             area.Contains(center, center, heading);
-            return Members.Any(member => !IsExcluded(member, exclude) && area.Contains(member.Position, center, heading));
+            return Members.Any(member => !IsExcluded(member, exclude) && !IsDead(member) && area.Contains(member.Position, center, heading));
         }
 
         public PartyMemberSnapshot Get(int slot)
