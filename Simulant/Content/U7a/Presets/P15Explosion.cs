@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Abilities;
 using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -216,7 +217,9 @@ namespace Simulant.Content.U7a.Presets
                 timeline
                     .At(LineAt + 0.1, () => MoveAll(slot => Spot(Lane(slot, KnockbackWait), 0.3f),
                         KnockbackAt - 0.4, KnockbackAt + 0.05, urgent: true), "靠到中線旁準備擊退")
-                    .At(KnockbackAt, ResolveKnockback, "向兩側擊退")
+                    // 火的擊退無法用防擊退技能抵銷（使用者說明）。
+                    .At(KnockbackAt, () => SidewaysKnockback.Resolve(this, WideHelper, ActionId.踩塔_火燃爆, North, KnockbackDistance,
+                        ignoreImmunity: true), "向兩側擊退")
                     .At(KnockbackAt + 0.9, () => MoveAll(slot => Spot(FinalPosition(slot), 1.2f),
                         TowersAt - 0.5, BurnMarksAt + 0.3, urgent: true), "進塔");
             }
@@ -230,22 +233,10 @@ namespace Simulant.Content.U7a.Presets
                 .At(TowersAt, ResolveTowers, "三座塔結算")
                 .At(BurnMarksAt, () =>
                 {
-                    ResolveBurnMarks();
+                    BurnMark.Detonate(this);
                     Boss.FollowTopEnmity = _followMode;
                 }, "爆印引爆")
                 .At(BurnMarksAt + 1.5, Complete, "踩塔結束");
-        }
-
-        private void ResolveKnockback()
-        {
-            PointEffect(WideHelper, ActionId.踩塔_火燃爆, Center, North, Eden.Party);
-            var east = Eden.Party.Where(actor => actor.Pos.X >= Center.X).ToArray();
-            var west = Eden.Party.Where(actor => actor.Pos.X < Center.X).ToArray();
-            // 火的擊退無法用防擊退技能抵銷（使用者說明）。
-            if (east.Length != 0)
-                SimKnockback.Resolve(Scheduler, east, KnockbackEffect.Directional((float)(Math.PI / 2), KnockbackDistance, 0.8f), ignoreImmunity: true);
-            if (west.Length != 0)
-                SimKnockback.Resolve(Scheduler, west, KnockbackEffect.Directional((float)(-Math.PI / 2), KnockbackDistance, 0.8f), ignoreImmunity: true);
         }
 
         private void ResolveTowers()
@@ -276,28 +267,6 @@ namespace Simulant.Content.U7a.Presets
                 towers.Add(tower);
             }
             Run(towers);
-        }
-
-        private void ResolveBurnMarks()
-        {
-            var snapshot = PartySnapshot.Capture(Eden.Party);
-            // 爆印跟著身上帶有連鎖爆印、而且還活著的人；持有者已陣亡時不會引爆。
-            var first = FindAliveWithStatus(StatusId.连锁爆印);
-            if (first < 0)
-                return;
-
-            Eden.Party[first].RemoveStatus(StatusId.连锁爆印);
-            var targets = new List<int> { first };
-            // 第二個圈在離持有者最近、還活著的人身上。
-            var nearest = snapshot.Nearest(snapshot.Get(first).Position, 1, Eden.Party[first]);
-            if (nearest.Count != 0)
-                targets.Add(nearest[0].Slot);
-            Run(targets.Select(slot =>
-            {
-                var mark = Spread("連鎖爆印", slot, ActionId.爆印, protectCrystal: false);
-                mark.LockedSnapshot = snapshot;
-                return (SimMechanic)mark;
-            }));
         }
     }
 }

@@ -193,7 +193,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         /// <summary>找出身上帶有指定狀態、而且還活著的隊員；沒有時回傳 -1。陣亡者身上的狀態視為已消失。</summary>
-        protected int FindAliveWithStatus(StatusId status)
+        protected internal int FindAliveWithStatus(StatusId status)
         {
             for (var slot = 0; slot < Eden.Party.Count; slot++)
                 if (IsAlive(slot) && Eden.Party[slot].Entity.HasStatus(status))
@@ -277,7 +277,7 @@ namespace Simulant.Content.U7a.Presets
             return actor;
         }
 
-        protected void PointEffect(int helper, ActionId action, Vector2 position, float heading = 0,
+        protected internal void PointEffect(int helper, ActionId action, Vector2 position, float heading = 0,
             IEnumerable<SimActor> hitTargets = null)
         {
             var actor = Helper(helper, position, heading);

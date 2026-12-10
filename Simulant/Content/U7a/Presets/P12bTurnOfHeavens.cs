@@ -400,7 +400,8 @@ namespace Simulant.Content.U7a.Presets
                 .At(FireLineAt, () => Run(Line("火直線", ActionId.光轮召唤_燃烧击火, south, 10)), "火直線結算")
                 .At(FireLineAt + 0.1, () => MoveAll(slot => Spot(LanePosition(slot, KnockbackWait), 0.4f),
                     T + KnockbackAt - 0.4, T + KnockbackAt + 0.05, urgent: true), "穿進場中準備擊退")
-                .At(KnockbackAt, ResolveKnockback, "向兩側擊退")
+                .At(KnockbackAt, () => SidewaysKnockback.Resolve(this, BlastburnHelper, ActionId.光轮召唤_火燃爆, 0, KnockbackDistance,
+                    ignoreImmunity: false), "向兩側擊退")
                 .At(KnockbackAt + 0.05, () => MoveAll(slot => Spot(LanePosition(slot, StackDistance), 0.5f),
                     T + KnockbackAt + 2.6, T + StacksAt + 0.2, urgent: true), "擊退中持續往場中走，回到中線旁準備分攤")
                 .At(HalosAt, ResolveHalos, "光輪爆炸")
@@ -464,17 +465,6 @@ namespace Simulant.Content.U7a.Presets
                 halos.Add(circle);
             }
             Run(halos);
-        }
-
-        private void ResolveKnockback()
-        {
-            PointEffect(BlastburnHelper, ActionId.光轮召唤_火燃爆, Center, 0, Eden.Party);
-            var east = Eden.Party.Where(actor => actor.Pos.X >= Center.X).ToArray();
-            var west = Eden.Party.Where(actor => actor.Pos.X < Center.X).ToArray();
-            if (east.Length != 0)
-                SimKnockback.Resolve(Scheduler, east, KnockbackEffect.Directional((float)(Math.PI / 2), KnockbackDistance, 0.8f));
-            if (west.Length != 0)
-                SimKnockback.Resolve(Scheduler, west, KnockbackEffect.Directional((float)(-Math.PI / 2), KnockbackDistance, 0.8f));
         }
 
         private void ApplyFetters()
