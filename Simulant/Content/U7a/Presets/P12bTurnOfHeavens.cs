@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -86,22 +87,20 @@ namespace Simulant.Content.U7a.Presets
         // （cactbot 時間軸：暴風破第一發 56.6、光輪召喚讀條結束 63.8，讀條 7 秒）。
         // 依公開 FFLogs 記錄（RrMJFhDNnHYkVfL1 fight 3）：分身 48.895 秒開始讀暴風破（顯示 6.7 秒）、56.480 秒第一發；
         // 56.924 秒開始讀光輪召喚（顯示 6.7 秒），即暴風破讀條開始後 8.03 秒。
-        private const float ConeCastDuration = 6.7f;
-        private const double FirstConeAt = 7.585;
-        private const double ConeInterval = 2.05;
+        // 暴風破的數值集中在 Data/CyclonicBreakData.cs（與本體版共用，含各項來源）；這裡保留原本的名稱。
+        private const float ConeCastDuration = CyclonicBreakData.ImageCastDuration;
+        private const double FirstConeAt = CyclonicBreakData.ImageFirstConeAt;
+        private const double ConeInterval = CyclonicBreakData.ConeInterval;
         private const double LastConeAt = FirstConeAt + ConeInterval * 3;
-        private const double T = 8.03;
-        private const float ConeRange = 60;
-        private const float ConeAngle = 22.5f;
-        private const float SpotRadius = 8;
-        private const float PairRadius = 7;
-        private const float SpreadRadius = 9.5f;
-        private static readonly double HalfStep = Math.PI / 8;
-        private static readonly double[] SpotHeadings =
-        {
-            Math.PI, 0, Math.PI * 1.5, Math.PI * 0.5, -Math.PI * 0.25, Math.PI * 0.25, Math.PI * 1.25, Math.PI * 0.75
-        };
-        private static readonly int[] Partners = { 6, 5, 4, 7, 2, 1, 0, 3 };
+        private const double T = CyclonicBreakData.TurnOfHeavensCastAt;
+        private const float ConeRange = CyclonicBreakData.ConeRange;
+        private const float ConeAngle = CyclonicBreakData.ConeAngle;
+        private const float SpotRadius = CyclonicBreakData.SpotRadius;
+        private const float PairRadius = CyclonicBreakData.PairRadius;
+        private const float SpreadRadius = CyclonicBreakData.SpreadRadius;
+        private static readonly double HalfStep = CyclonicBreakData.HalfStep;
+        private static readonly double[] SpotHeadings = CyclonicBreakData.SpotHeadings;
+        private static readonly int[] Partners = CyclonicBreakData.Partners;
         private readonly float[] _coneHeadings = new float[8];
         private readonly bool[] _coneActive = new bool[8];
         private bool _coneStack;

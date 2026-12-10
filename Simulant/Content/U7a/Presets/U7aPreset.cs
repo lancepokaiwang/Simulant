@@ -69,6 +69,7 @@ namespace Simulant.Content.U7a.Presets
         {
             AdoptRuntime(parent);
             Embedded = true;
+            _root = parent._root ?? parent;
             PlayerSlot = parent.PlayerSlot;
             PrepareExercise();
         }
@@ -481,6 +482,8 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         internal static bool DeathOnFailure => PluginHost.Instance?.Configuration.DeathOnFailure ?? true;
         private bool _wipeScheduled;
+        // 串接執行時各段共用最外層的全滅旗標，全滅只結束一次。
+        private U7aPreset _root;
 
         private void Kill(IEnumerable<int> slots)
         {
@@ -498,9 +501,10 @@ namespace Simulant.Content.U7a.Presets
                     GameChat.SendEcho("【你已陣亡】模擬會繼續進行，可按「停止模擬」結束或重新開始。", playSound: true);
             }
 
-            if (_wipeScheduled || Eden.Party.Any(actor => actor.IsActive && actor.Entity.HP != 0))
+            var root = _root ?? this;
+            if (root._wipeScheduled || Eden.Party.Any(actor => actor.IsActive && actor.Entity.HP != 0))
                 return;
-            _wipeScheduled = true;
+            root._wipeScheduled = true;
             Scheduler.ScheduleAfter(1.5, () => throw new SimMechanicFailedException("全滅", "全員陣亡。"), "全員陣亡，結束模擬");
         }
 
