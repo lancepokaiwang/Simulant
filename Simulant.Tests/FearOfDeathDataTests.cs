@@ -123,6 +123,32 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Pre_positions_and_the_walk_to_the_bait_spot_never_enter_a_circle()
+        {
+            // 隨機取點的半徑也要算進去。
+            var margin = FearOfDeathData.CircleRadius + FearOfDeathData.PrePositionRadius + 0.3f;
+            foreach (var hands in FearOfDeathData.Patterns)
+            {
+                var positions = BaitPositions(hands);
+                for (var slot = 0; slot < 8; slot++)
+                    for (var step = 0; step <= 20; step++)
+                    {
+                        var point = Vector2.Lerp(FearOfDeathData.PrePositions[slot], positions[slot], step / 20f);
+                        foreach (var hand in hands)
+                            Assert.True(Vector2.Distance(point, hand) > margin,
+                                $"位置 {slot} 從預備站位走到引導站位時，在 {point} 太靠近觸手 {hand}");
+                    }
+            }
+        }
+
+        [Fact]
+        public void Pre_positions_are_on_the_members_own_side()
+        {
+            for (var slot = 0; slot < 8; slot++)
+                Assert.Equal(slot % 2 == 0, FearOfDeathData.PrePositions[slot].X < FearOfDeathData.MiddleX);
+        }
+
+        [Fact]
         public void Each_line_hits_only_its_own_baiter()
         {
             foreach (var hands in FearOfDeathData.Patterns)

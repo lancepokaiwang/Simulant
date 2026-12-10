@@ -215,7 +215,7 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>
         /// 回報一次失誤並執行處罰。規則（2026-12-10 使用者同意）：
         /// 致命失誤——被打到的人與造成失誤的人陣亡，模擬繼續，全員陣亡才結束；
-        /// 非致命失誤——參與的人附加 60 秒的受傷加重並提示。
+        /// 非致命失誤——參與的人附加一層 60 秒的受傷加重並提示。
         /// 「失誤致死」設定關閉時恢復原作者的行為：致命失誤直接中斷模擬。
         /// </summary>
         internal void Report(MechanicError error, MechanicResult result = null)
@@ -242,9 +242,10 @@ namespace Simulant.Content.NecronEx.Presets
                     break;
                 case PenaltyKind.MortalityMark:
                 case PenaltyKind.DamageDown:
+                    // 記錄檔中的受傷加重是可疊層的狀態，每次失誤加一層並重設為 60 秒。
                     foreach (var member in result.Participants)
                         if (IsAlive(member.Slot))
-                            Arena.Party[member.Slot].SetStatus(StatusId.受傷加重, 60, 0, Boss);
+                            Arena.Party[member.Slot].AdjustStatusStacks(StatusId.受傷加重, 1, 60, Boss);
                     break;
             }
         }
