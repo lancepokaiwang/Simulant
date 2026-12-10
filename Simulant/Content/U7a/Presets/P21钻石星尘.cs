@@ -30,10 +30,32 @@ namespace Simulant.Content.U7a.Presets
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 11, 26);
         public override string Description => "鋼鐵月環 + 扇形/冰花，擊退後分攤放圈，處理背對、滑冰、雙劍技。";
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> 
-        { 
-            RoleOption<Role8>(nameof(PlayerSlot)) 
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            // 繁中服移植時新增，規則依使用者說明與日服巨集。
+            new CheckBoxOption(nameof(JpStyle), "日野打法", false,
+                "散開：MT 北、ST 南、H1 西、H2 東、D1 西南、D2 東南、D3 西北、D4 東北，一人一個方位；" +
+                "第一波冰花與點名圈同軸時全員順時針轉 45 度。擊退：MT 組去 1、A、4、D，ST 組去 B、2、C、3。" +
+                "取消勾選時使用原本的國服走法。"),
+            new CheckBoxOption(nameof(JpBothCounterclockwise), "日野：一組逆時針時另一組也逆時針", false,
+                "只在勾選「日野打法」時有效。分身在其中一組的左手 45 度時，預設是那一組逆時針、另一組照常順時針（野隊常用）；" +
+                "勾選後兩組一起逆時針。")
         };
+
+        [SimOption(Optional = true)] public bool JpBothCounterclockwise { get; set; }
+
+        [SimOption(Optional = true)] public bool JpStyle { get; set; }
+        // 方位編號 0 為北，遞增為逆時針（1 西北、2 西、3 西南、4 南、5 東南、6 東、7 東北）。
+        private static readonly int[] JpDirection = { 0, 4, 2, 6, 3, 5, 1, 7 };
+
+        // 各組被擊退到的方位。國服：MT 組取第一波冰花軸線上北、西北、西、西南的一端。
+        // 日野：MT 組去 A（北）、4（西北）、D（西）、1（東北），所以只有東北–西南這條軸線兩組對調。
+        private int GroupDirection(int group)
+            => JpStyle && First == 3 ? (group == 0 ? 7 : 3) : First + group * 4;
+
+        // 以正北為 0 度、逆時針為正的極座標（日野打法的站位用角度描述）。
+        private static Vector2 AtDegrees(int angle, float radius) => Polar(radius, π + angle.Deg());
 
         private const double SouthernJumpAt = -1.367;
 
@@ -93,7 +115,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         internal SimPosition OpeningArea(Vector2 center, int slot)
-            => SimPosition.Ellipse(center + PolarDir8(4, P2SpreadDir8[slot]), MaxTolerance);
+            => SimPosition.Ellipse(center + PolarDir8(4, JpStyle ? JpDirection[slot] : P2SpreadDir8[slot]), MaxTolerance);
 
         internal SimPosition KickArea(Vector2 center, int slot)
         {
@@ -114,7 +136,7 @@ namespace Simulant.Content.U7a.Presets
             return BaitArea(center, slot, true, Axe ? 19.2f : 8.05f, 0.55f, Axe ? 1.55 : 3.1);
         }
 
-        private double KnockbackHeading(int group) => (First + group * 4).Dir8ToRad();
+        private double KnockbackHeading(int group) => GroupDirection(group).Dir8ToRad();
 
         internal SimPosition KnockbackArea(Vector2 center, int group)
         {
@@ -131,13 +153,25 @@ namespace Simulant.Content.U7a.Presets
 
         private int TrailIndex(int group)
         {
-            var relative = Mod(Reflection - First - group * 4, 8);
+            var relative = Mod(Reflection - GroupDirection(group), 8);
             return relative >= 4 ? 0 : 1;
         }
+
+        // 日野打法中兩組相向而行的情況：分身在其中一組的左手 45 度。位置依使用者提供的攻略影片截圖量得。
+        // 以分身方位為 0 度（逆時針為正）：逆時針那組從 45 度走到約 105 度（每次約 20 度），
+        // 順時針那組從 225 度走到 180 度（每次 15 度），滑冰點一個在分身處，另一個在約 150 度的空檔。
+        private bool JpConverging => JpStyle && !JpBothCounterclockwise && TrailCase == 3;
+        private const int JpCounterclockwiseStep = 20;
+        private const int JpClockwiseStep = 15;
+        private const int JpFrontAngle = 150;
+        private const float JpFrontRadius = 17;
 
         private int StackAngle(int route, int wave)
         {
             var angles = TrailAngles[TrailCase];
+            // 日野：左手 45 度有分身的那一組（路線 0）逆時針，另一組（路線 1）順時針，兩組都慢速移動（使用者說明）。
+            if (JpConverging)
+                return route == 1 ? angles.Start - 180 - JpClockwiseStep * wave : angles.Start + JpCounterclockwiseStep * wave;
             return angles.Start + angles.Step * wave - 180 * route;
         }
 
@@ -155,6 +189,13 @@ namespace Simulant.Content.U7a.Presets
 
         private Vector2 IceOffset(float slot, bool behind)
         {
+            if (JpConverging && !behind)
+            {
+                var point = AtDegrees(Reflection * 45 + JpFrontAngle, JpFrontRadius);
+                var outward = Vector2.Normalize(point);
+                return point + new Vector2(outward.Y, -outward.X) * ((slot - 3.5f) * 0.3f);
+            }
+
             var side = behind ? 1 : -1;
             // 同轴时两侧落点横向让开冰圈，给正式滑冰留出穿场通道。
             var aligned = ReflectionOnKnockbackAxis;
@@ -168,6 +209,10 @@ namespace Simulant.Content.U7a.Presets
 
         internal SimPosition IceStartArea(Vector2 center, int group)
         {
+            // 日野相向而行時，兩組放完圈後順著各自的方向再往前走到空檔等待滑冰，不回頭穿過自己的圈。
+            if (JpConverging)
+                return SimPosition.Ellipse(center + AtDegrees(Reflection * 45 + JpFrontAngle, JpFrontRadius), 1.5f);
+
             var behind = StartsBehind(group);
             var offset = IceOffset(3.5f, behind);
             var dir8 = behind ? Reflection : Reflection + 4;
@@ -196,6 +241,14 @@ namespace Simulant.Content.U7a.Presets
         private SimPosition BaitArea(Vector2 center, int slot, bool marked, float radius, float radialTolerance, double angleTolerance)
         {
             var parity = (First % 2) ^ (marked ? 1 : 0);
+            if (JpStyle)
+            {
+                // 日野：一人一個方位；自己的方位與需要的正/斜方位不符時（第一波冰花與點名圈同軸），順時針轉 45 度。
+                var direction = JpDirection[slot];
+                if (direction % 2 != parity)
+                    direction = (direction + 7) % 8;
+                return SimPosition.AnnularSector(center, radius, direction.Dir8ToRad(), radialTolerance, angleTolerance.Deg());
+            }
             return SimPosition.AnnularSector(center, radius, (Cardinal[slot] + parity).Dir8ToRad(), radialTolerance, angleTolerance.Deg());
         }
 

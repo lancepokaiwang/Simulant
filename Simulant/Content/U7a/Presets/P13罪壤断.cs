@@ -28,7 +28,11 @@ namespace Simulant.Content.U7a.Presets
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             new CheckBoxOption(nameof(EastWest), "東西分組", false,
-                "勾選時南北兩側各排一行，奇數線去 D（西），偶數線去 B（東）。預設東西兩側各排一列，奇數線去 A（北），偶數線去 C（南）。")
+                "勾選時南北兩側各排一行，奇數線去 D（西），偶數線去 B（東）。預設東西兩側各排一列，奇數線去 A（北），偶數線去 C（南）。"),
+            // 繁中服移植時新增，站法依使用者說明。
+            new CheckBoxOption(nameof(SouthQueue), "繁中打法：南邊排隊", false,
+                "全員在南邊面向北，由西到東依 H1、H2、MT、ST、D1、D2、D3、D4 排一列。1、3 線去西邊，2、4 線去東邊；" +
+                "沒被連線的四人，前兩人去西邊、後兩人去東邊。雷線時優先級高的閒人站北、低的站南，中間是同側另一位被連線的人。")
         };
 
         private const float FettersDuration = 3.956f;
@@ -45,6 +49,8 @@ namespace Simulant.Content.U7a.Presets
         private bool[] _fire;
 
         [SimOption] public bool EastWest { get; set; }
+        [SimOption] public bool SouthQueue { get; set; }
+        private bool SideGroups => EastWest || SouthQueue;
         protected override double OpeningLeadIn => 3.7;
 
         protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
@@ -65,6 +71,8 @@ namespace Simulant.Content.U7a.Presets
         {
             var index = Array.IndexOf(QueuePriority, slot);
             var offset = new Vector2(index < 4 ? -7 : 7, (index % 4 - 1.5f) * 3);
+            if (SouthQueue)
+                return Spot(Center + new Vector2((index - 3.5f) * 2.2f, 8), 0.2f);
             return Spot(Center + Orient(offset, EastWest), 0.2f);
         }
 
@@ -84,7 +92,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-3.7, () => Eden.SetTankTarget(Boss), "絕命戰士仇恨");
+            BeforeOpening(-3.7, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
             BeforeOpening(-3.7, () => MoveAll(InitialPartyPosition, FirstLinkAt, 9, urgent: true), "罪壤斷全隊先排兩列");
             foreach (var time in new[] { -3.615, -0.573 })
                 BeforeOpening(time, AutoAttack, "絕命戰士普攻");
@@ -96,6 +104,9 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline().At(0, BuildFallOfFaith(Boss, 0, 0));
+            // 本體讀條到衝鋒結算期間鎖住面向，結束後恢復面向仇恨第一位（繁中服移植新增）。
+            timeline.At(0, () => Boss.FollowTopEnmity = EnmityFollowMode.Disabled, "罪壤斷期間首領不轉向");
+            timeline.At(13.4, () => Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly, "首領恢復面向仇恨第一位");
             for (var i = 0; i < _clones.Length; i++)
             {
                 var entrance = FirstCloneEntrance + CloneInterval * i;
@@ -166,6 +177,8 @@ namespace Simulant.Content.U7a.Presets
         {
             var target = _targets[wave];
             actor.TetherTo(Eden.Party[target], _fire[wave] ? 249u : 287u);
+            // 繁中服移植新增：被連線的人在小隊列表上顯示點名狀態，命中時移除。狀態編號是推測的。
+            Eden.Party[target].SetStatus(StatusId.连线点名, 14, 0, actor);
             var side = wave % 2;
             MoveInLine(target, side, wave / 2, at + 3, side == 0 ? 13.4 : 16.5);
 
@@ -190,7 +203,13 @@ namespace Simulant.Content.U7a.Presets
         }
 
         private void MoveInLine(int slot, int wave, int index, double arrive, double hold, bool spread = false)
-            => Move(slot, Spot(Center + Position(wave, index, !spread, EastWest), 0.2f), arrive, hold, urgent: true);
+        {
+            var offset = Position(wave, index, !spread, SideGroups);
+            // 繁中打法的雷線：優先級高的閒人（index 2）站北，低的（index 3）站南。
+            if (SouthQueue && spread && index >= 2)
+                offset.Y = index == 2 ? -Math.Abs(offset.Y) : Math.Abs(offset.Y);
+            Move(slot, Spot(Center + offset, 0.2f), arrive, hold, urgent: true);
+        }
 
         private static Vector2 Orient(Vector2 offset, bool eastWest) => eastWest ? new Vector2(offset.Y, offset.X) : offset;
 
@@ -225,6 +244,7 @@ namespace Simulant.Content.U7a.Presets
         {
             var target = _targets[wave];
             var position = _lockedPositions[wave];
+            Eden.Party[target].RemoveStatus(StatusId.连线点名);
             if (!_fire[wave])
             {
                 var helper = Helper(0, position);
