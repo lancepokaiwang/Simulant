@@ -90,12 +90,21 @@ namespace Simulant.Content.NecronEx.Presets
             BeforeOpening(-2, AttackTopEnmity, "首領普攻");
         }
 
+        protected override SimPosition InitialPartyPosition(int slot) => PreSpot(slot);
+
+        private static SimPosition PreSpot(int slot)
+            => Spot(FearOfDeathData.PrePositions[slot], FearOfDeathData.PrePositionRadius);
+
         private SimPosition BaitSpot(int slot)
             => Spot(FearOfDeathData.BaitPosition(_spots, Array.IndexOf(_assigned, slot)), 0.4f);
 
         protected override SimTimeline BuildExercise()
             => new SimTimeline()
-                .At(0, () => CastBoss(ActionId.死之恐懼, FearOfDeathData.CastShown), "死之恐懼讀條")
+                .At(0, () =>
+                {
+                    CastBoss(ActionId.死之恐懼, FearOfDeathData.CastShown);
+                    MoveAll(PreSpot, 3.5, CirclesAppearAt + 0.4, urgent: true);
+                }, "死之恐懼讀條，各自到預備站位")
                 .At(FearOfDeathData.RaidwideAt, () => Raidwide(ActionId.死之恐懼), "死之恐懼全體傷害")
                 .At(CirclesAppearAt, () =>
                 {
@@ -104,7 +113,8 @@ namespace Simulant.Content.NecronEx.Presets
                     for (var i = 0; i < _spots.Length; i++)
                         CastGround(i, ActionId.死之恐懼_圓, _spots[i], FearOfDeathData.CircleCastShown);
                 }, "觸手位置顯示圓形範圍")
-                .At(CirclesAppearAt + 0.6, () => MoveAll(BaitSpot, CirclesAt + 1.2, LinesAt + 0.2, urgent: true), "各自到觸手旁準備引導")
+                // 圓形範圍結算前就要站定，不能在走位途中被圓形打到。
+                .At(CirclesAppearAt + 0.4, () => MoveAll(BaitSpot, CirclesAt - 0.6, LinesAt + 0.2, urgent: true), "各自到觸手旁準備引導")
                 .At(CirclesAt, () =>
                 {
                     Run(_spots.Select((spot, i) => (SimMechanic)Avoid("觸手位置的圓形範圍", ActionId.死之恐懼_圓, spot, i,
@@ -157,6 +167,10 @@ namespace Simulant.Content.NecronEx.Presets
                         var hand = _hands[index];
                         hand.ActorSetPos(new Vector3(origin, 0), heading);
                         hand.ExecuteActionEffect(ActionId.壓潰_引導, hand, heading, result.HitActors, 8, 0.6f);
+                        // 實戰中每次命中都附加短暫的物理受傷加重。
+                        foreach (var member in result.Participants)
+                            if (IsAlive(member.Slot))
+                                member.Actor.SetStatus(StatusId.物理受傷加重, FearOfDeathData.LineVulnerabilityDuration, 0, Boss);
                     }
                 });
             }

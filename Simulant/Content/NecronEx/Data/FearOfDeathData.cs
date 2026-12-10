@@ -67,6 +67,24 @@ namespace Simulant.Content.NecronEx.Data
         internal const float InnerBaitDistance = 4.5f;
 
         /// <summary>
+        /// 讀條期間的預備站位，索引為小隊位置（0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4）。
+        /// 選在自己那一直排的「外面」：外側直排的人在觸手的場外側，內側北邊的人在觸手北邊，內側南邊的人在觸手南邊。
+        /// 這樣圓形範圍出現後只要沿著直排微調，走位途中不會穿過任何圓形範圍。三種排法都適用（有單元測試）。
+        /// 〔自訂〕參考記錄檔中全體傷害當下玩家的位置。
+        /// </summary>
+        internal static readonly Vector2[] PrePositions =
+        {
+            new Vector2(84, 92.5f), new Vector2(116, 92.5f),
+            new Vector2(84, 106.5f), new Vector2(116, 106.5f),
+            new Vector2(96, 85), new Vector2(104, 85),
+            new Vector2(96, 114), new Vector2(104, 114)
+        };
+        /// <summary>預備站位的隨機取點半徑。</summary>
+        internal const float PrePositionRadius = 0.5f;
+        /// <summary>觸手直線附帶的物理受傷加重持續秒數。〔記錄檔〕72 次命中都是 0.96 秒。</summary>
+        internal const float LineVulnerabilityDuration = 0.96f;
+
+        /// <summary>
         /// 每隻觸手由哪個隊員引導，回傳值的索引對應 hands 的索引，值為小隊位置（0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4）。
         /// 〔使用者〕依記錄檔中那一隊的做法：每個半場有兩個直排，坦克與治療在外側、DPS 在內側；同一直排裡北邊是坦克或 D1／D2，南邊是治療或 D3／D4。
         /// 左半場是 MT、H1、D1、D3，右半場是 ST、H2、D2、D4。記錄檔那一隊的 D1、D2 是近戰，D3、D4 是遠程。
