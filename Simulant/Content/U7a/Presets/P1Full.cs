@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
@@ -35,7 +36,7 @@ namespace Simulant.Content.U7a.Presets
             RoleOption<Role8>(nameof(PlayerSlot)),
             new CheckBoxOption(nameof(SouthQueue), "罪壤斷用繁中打法（南邊排隊）", true,
                 "與「P1-3 罪壤斷」的同名選項相同。取消勾選時使用該預設的預設站法。"),
-            new IntegerOption(nameof(KillTime), "首領血量歸零時間（秒，0 為不扣血）", 155, 160, 0,
+            new IntegerOption(nameof(KillTime), "首領血量歸零時間（秒，0 為不扣血）", P1Schedule.DefaultKillTime, 160, 0,
                 "首領血量會依時間等速下降，在開怪後這個秒數歸零並結束本輪；首領消失期間不扣血。" +
                 "這只是照時間播放，和實際輸出無關，不是真正的 DPS 檢測。狂暴在 150.5 秒開始讀條、160 秒讀完，預設在讀到一半時歸零。"),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
@@ -47,21 +48,22 @@ namespace Simulant.Content.U7a.Presets
         };
 
         // 以下時間以開怪（倒數結束）為零點。開怪後 7.4 秒才開始讀暴風破（cactbot：讀條結束 13.9，讀條 6.5 秒）。
-        private const double OpeningCastAt = 7.18;
-        private const double UtopianSkyAt = 31.11;
-        private const double ImageCyclonicAt = 48.9;
-        private const double BossReturnsAt = 80.27;
-        private const double FirstGloryAt = 81.52;
-        private const double FallOfFaithAt = 93.05;
-        private const double SecondGloryAt = 117.06;
-        private const double LastTankbusterAt = 125.57;
+        // 數值集中在 Data/P1Schedule.cs（含各項來源）；這裡保留原本的名稱，其餘程式碼不必更動。
+        private const double OpeningCastAt = P1Schedule.OpeningCastAt;
+        private const double UtopianSkyAt = P1Schedule.UtopianSkyAt;
+        private const double ImageCyclonicAt = P1Schedule.ImageCyclonicAt;
+        private const double BossReturnsAt = P1Schedule.BossReturnsAt;
+        private const double FirstGloryAt = P1Schedule.FirstGloryAt;
+        private const double FallOfFaithAt = P1Schedule.FallOfFaithAt;
+        private const double SecondGloryAt = P1Schedule.SecondGloryAt;
+        private const double LastTankbusterAt = P1Schedule.LastTankbusterAt;
         // 首領普攻。前八次取自公開 FFLogs 記錄的事件時間（毫秒級）；最後兩次那場已打完 P1，取自使用者提供的減傷時間軸截圖（精度 1 秒）。
         // 各段起點也依同一份記錄微調：樂園絕技爆印 40.38、分攤 50.19；分身暴風破第一發 56.48；光焰圓光 86.51、122.05；連鎖爆印銘刻 24.25、130.56。
         // 罪壤斷前後的三次（1:29、1:32、1:56）由罪壤斷預設自己安排，這裡不重複。
-        private static readonly double[] AutoAttacks = { 0.05, 3.08, 6.11, 26.65, 29.68, 81.43, 124.01, 132.17, 146.3, 149.3 };
-        private const float GloryCast = 5;
-        private const double EnrageAt = 150.5;
-        private const float EnrageCast = 9.7f;
+        private static readonly double[] AutoAttacks = P1Schedule.AutoAttacks;
+        private const float GloryCast = P1Schedule.GloryCast;
+        private const double EnrageAt = P1Schedule.EnrageAt;
+        private const float EnrageCast = P1Schedule.EnrageCast;
 
         private P10旋风破 _opening;
         private P11乐园绝技 _utopianSky;
@@ -71,7 +73,7 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption(Optional = true)] public bool SouthQueue { get; set; } = true;
         [SimOption(Optional = true)] public int Countdown { get; set; }
-        [SimOption(Optional = true)] public int KillTime { get; set; } = 155;
+        [SimOption(Optional = true)] public int KillTime { get; set; } = P1Schedule.DefaultKillTime;
         // 樂園絕技讀條結束後首領消失，到光輪召喚結束後才重新出現，這段期間不扣血。
         private const double BossLeavesAt = UtopianSkyAt + 4.5;
         [SimOption(Optional = true)] public int CountdownSound { get; set; } = 12;

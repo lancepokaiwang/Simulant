@@ -28,6 +28,8 @@
 		<Compile Include="..\Simulant\Core\Logging\NodeTraceFilter.cs" Link="Linked\NodeTraceFilter.cs" />
 		<Compile Include="..\Simulant\Core\ClientSelfCheck.cs" Link="Linked\ClientSelfCheck.cs" />
 		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
+		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\P1Schedule.cs" Link="Linked\P1Schedule.cs" />
 		<Compile Include="..\Simulant\Utils\Maths.cs" Link="Linked\Maths.cs" />
 		<Compile Include="..\Simulant\Utils\Maths.DirX.cs" Link="Linked\Maths.DirX.cs" />
 	</ItemGroup>

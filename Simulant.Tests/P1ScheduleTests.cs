@@ -1,0 +1,56 @@
+using Simulant.Content.U7a.Data;
+using System.Linq;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    /// <summary>
+    /// P1 時間表的對照測試。數值在搬進 P1Schedule 之前就已經由使用者實測過；
+    /// 這裡把它們固定住，之後有人改動數值時必須同時改這裡，等於強迫確認一次。
+    /// </summary>
+    public class P1ScheduleTests
+    {
+        [Fact]
+        public void Values_match_the_tested_schedule()
+        {
+            Assert.Equal(7.18, P1Schedule.OpeningCastAt);
+            Assert.Equal(31.11, P1Schedule.UtopianSkyAt);
+            Assert.Equal(48.9, P1Schedule.ImageCyclonicAt);
+            Assert.Equal(80.27, P1Schedule.BossReturnsAt);
+            Assert.Equal(81.52, P1Schedule.FirstGloryAt);
+            Assert.Equal(93.05, P1Schedule.FallOfFaithAt);
+            Assert.Equal(117.06, P1Schedule.SecondGloryAt);
+            Assert.Equal(125.57, P1Schedule.LastTankbusterAt);
+            Assert.Equal(150.5, P1Schedule.EnrageAt);
+            Assert.Equal(5f, P1Schedule.GloryCast);
+            Assert.Equal(9.7f, P1Schedule.EnrageCast);
+            Assert.Equal(155, P1Schedule.DefaultKillTime);
+            Assert.Equal(new[] { 0.05, 3.08, 6.11, 26.65, 29.68, 81.43, 124.01, 132.17, 146.3, 149.3 }, P1Schedule.AutoAttacks);
+        }
+
+        [Fact]
+        public void Phases_are_in_chronological_order()
+        {
+            var phases = new[]
+            {
+                P1Schedule.OpeningCastAt, P1Schedule.UtopianSkyAt, P1Schedule.ImageCyclonicAt, P1Schedule.BossReturnsAt,
+                P1Schedule.FirstGloryAt, P1Schedule.FallOfFaithAt, P1Schedule.SecondGloryAt, P1Schedule.LastTankbusterAt,
+                P1Schedule.EnrageAt
+            };
+            Assert.Equal(phases.OrderBy(time => time), phases);
+        }
+
+        [Fact]
+        public void Auto_attacks_are_in_order_and_stop_before_the_enrage_resolves()
+        {
+            Assert.Equal(P1Schedule.AutoAttacks.OrderBy(time => time), P1Schedule.AutoAttacks);
+            Assert.True(P1Schedule.AutoAttacks.Last() < P1Schedule.EnrageAt + P1Schedule.EnrageCast);
+        }
+
+        [Fact]
+        public void The_default_kill_time_falls_inside_the_enrage_cast()
+        {
+            Assert.InRange(P1Schedule.DefaultKillTime, P1Schedule.EnrageAt, P1Schedule.EnrageAt + P1Schedule.EnrageCast);
+        }
+    }
+}
