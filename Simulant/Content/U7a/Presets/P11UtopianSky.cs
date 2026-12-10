@@ -412,8 +412,13 @@ namespace Simulant.Content.U7a.Presets
                 for (var group = 0; group < 2; group++)
                 {
                     // 每組一個點名：治療為 H1、H2，坦克為 MT、ST。
-                    var target = _stackOnHealers ? Groups[group][1] : Groups[group][0];
-                    var stack = Stack("四人分攤", target, 4, Groups[group], ActionId.罪炎_四人分摊);
+                    var original = _stackOnHealers ? Groups[group][1] : Groups[group][0];
+                    var members = Groups[group];
+                    // 點名的人已陣亡時改點別人（使用者說明）。改點誰沒有資料，這裡從同組還活著的人裡選，全組的站位才仍然成立。
+                    var target = RetargetIfDead(original, slot => members.Contains(slot));
+                    if (target < 0)
+                        continue;
+                    var stack = Stack("四人分攤", target, 4, members, ActionId.罪炎_四人分摊);
                     stack.MaxPlayers = 4;
                     mechanics.Add(stack);
                 }

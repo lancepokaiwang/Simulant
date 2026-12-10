@@ -276,6 +276,8 @@ namespace Simulant.Content.U7a.Presets
         private static readonly ActionArea FlowerCircle = ActionArea.Circle(5);
         private readonly Vector2[] _flowers = new Vector2[4];
         private readonly bool[] _flowerActive = new bool[4];
+        // 兩組罪神聖分攤目前點在誰身上；開場為 H1、H2。
+        private readonly int[] _stackTargets = { 2, 3 };
         private readonly bool[] _sliding = new bool[8];
         private SimActor _reflection;
         private bool _bossAppeared;
@@ -534,11 +536,19 @@ namespace Simulant.Content.U7a.Presets
         private void ResolveStack(int wave)
         {
             var snapshot = PartySnapshot.Capture(Eden.Party);
-            // 繁中服分支新增：分攤點在治療身上；治療已陣亡時這一組的分攤不發生（與其他點名機制一致，實戰是否改點他人未查證）。
-            Run(Enumerable.Range(0, 2).Where(i => IsAlive(2 + i)).Select(i =>
+            // 繁中服分支新增：分攤原本點在治療身上；治療已陣亡時改點別人（使用者說明）。
+            // 改點誰沒有資料，這裡從同組還活著的人裡選，並沿用到之後幾輪；全組陣亡就沒有這個分攤。
+            for (var side = 0; side < 2; side++)
+            {
+                var parity = side;
+                if (_stackTargets[side] >= 0)
+                    _stackTargets[side] = RetargetIfDead(_stackTargets[side], slot => slot % 2 == parity);
+            }
+
+            Run(Enumerable.Range(0, 2).Where(i => _stackTargets[i] >= 0).Select(i =>
             {
                 var group = Enumerable.Range(0, 4).Select(index => i + 2 * index).ToArray();
-                var position = snapshot.Get(2 + i).Position;
+                var position = snapshot.Get(_stackTargets[i]).Position;
                 var mechanic = HitArea("罪神聖四人分攤", ActionArea.Circle(6), position, 0, result =>
                 {
                     GroundEffect(ConeHelper + i, ActionId.罪神圣_分摊, position, result.HitActors, 1.6f);

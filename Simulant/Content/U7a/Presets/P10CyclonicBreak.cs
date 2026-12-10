@@ -204,8 +204,13 @@ namespace Simulant.Content.U7a.Presets
             {
                 for (var i = 0; i < 4; i++)
                 {
-                    var target = _stackOnSupports ? i : i + 4;
-                    var stack = Stack("雙人分攤", target, 2, new[] { target, Partners[target] }, ActionId.旋风破_双人分摊);
+                    var original = _stackOnSupports ? i : i + 4;
+                    var pair = new[] { original, Partners[original] };
+                    // 點名的人已陣亡時改點別人（使用者說明）。改點誰沒有資料，這裡選他的搭檔，兩人原本的站位才仍然成立。
+                    var target = RetargetIfDead(original, slot => pair.Contains(slot));
+                    if (target < 0)
+                        continue;
+                    var stack = Stack("雙人分攤", target, 2, pair, ActionId.旋风破_双人分摊);
                     stack.MaxPlayers = 2;
                     mechanics.Add(stack);
                 }
