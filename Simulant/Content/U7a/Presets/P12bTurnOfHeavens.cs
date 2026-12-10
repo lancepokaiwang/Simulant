@@ -112,33 +112,29 @@ namespace Simulant.Content.U7a.Presets
         // 以下以光輪召喚開始讀條為零點，依同一份 FFLogs 記錄：雷燃燒擊與雷燃爆同時開始讀條（顯示 7.7、9.4 秒），雷燃爆 9.67 秒結算；
         // 火燃燒擊與火燃爆 6.02 秒開始讀條（顯示 7.7、9.7 秒），火燃爆 16.0 秒擊退；7.98 秒兩名玩家獲得獵物與死爆印（連線），
         // 8.02 秒連線分身開始讀罪壤刺（顯示 9.7 秒）；光輪 10.08 秒開始讀光炎（顯示 7.7 秒）；18.63 秒浮游拘束（3.96 秒）；22.01 秒分攤。
-        private const float CastDuration = 6.7f;
-        private const double LineCastAt = 0.0;
-        private const float LineCastDuration = 7.7f;
-        private const double LightningLineAt = 8.0;
-        private const double BurnoutAt = LightningLineAt + 1.7;
-        private const double HaloCastAt = BurnoutAt + 0.4;
-        private const double FireLineAt = HaloCastAt + 3.9;
-        private const double KnockbackAt = FireLineAt + 2;
-        private const double HalosAt = KnockbackAt + 2.1;
-        private const double StacksAt = HalosAt + 4;
-        private const double TetherAt = 7.98;
-        private const float FettersDuration = 3.96f;
-        private const double FettersAt = 18.63;
-        private const float HaloRadius = 15;
-        private const float LaneOffset = 5.4f;
-        private const float OuterWait = 12;
-        // 第一組直線沿東西向（B–D），擴寬後半寬 10，A、C 兩組要站在 10 以外。
-        private const float WaymarkRadius = 12.5f;
-        private const float InnerWait = 8.5f;
-        private const float KnockbackWait = 2.4f;
-        private const float KnockbackDistance = 15;
-        // 擊退後走回中線旁分攤；距中線 5、南北各 5.4 時離擴大的光輪（半徑 10）約 10.8。
-        private const float StackDistance = 5;
-        // 方位 0 為北，順時針遞增。火在西側時北、西北、西、西南為火；火雷可能整組對調（使用者確認）。
-        private static readonly bool[] WestHalo = { true, false, false, false, false, true, true, true };
-        // 依 MT、ST、H1、H2、D1、D2、D3、D4 的順序，數字大的優先留在原組。
-        private static readonly int[] Priority = { 0, 1, 3, 2, 0, 1, 2, 3 };
+        // 光輪召喚的數值集中在 Data/TurnOfHeavensData.cs（含各項來源）；這裡保留原本的名稱。
+        private const float CastDuration = TurnOfHeavensData.CastDuration;
+        private const double LineCastAt = TurnOfHeavensData.LineCastAt;
+        private const float LineCastDuration = TurnOfHeavensData.LineCastDuration;
+        private const double LightningLineAt = TurnOfHeavensData.LightningLineAt;
+        private const double BurnoutAt = TurnOfHeavensData.BurnoutAt;
+        private const double HaloCastAt = TurnOfHeavensData.HaloCastAt;
+        private const double FireLineAt = TurnOfHeavensData.FireLineAt;
+        private const double KnockbackAt = TurnOfHeavensData.KnockbackAt;
+        private const double HalosAt = TurnOfHeavensData.HalosAt;
+        private const double StacksAt = TurnOfHeavensData.StacksAt;
+        private const double TetherAt = TurnOfHeavensData.TetherAt;
+        private const float FettersDuration = TurnOfHeavensData.FettersDuration;
+        private const double FettersAt = TurnOfHeavensData.FettersAt;
+        private const float HaloRadius = TurnOfHeavensData.HaloRadius;
+        private const float LaneOffset = TurnOfHeavensData.LaneOffset;
+        private const float WaymarkRadius = TurnOfHeavensData.WaymarkRadius;
+        private const float InnerWait = TurnOfHeavensData.InnerWait;
+        private const float KnockbackWait = TurnOfHeavensData.KnockbackWait;
+        private const float KnockbackDistance = TurnOfHeavensData.KnockbackDistance;
+        private const float StackDistance = TurnOfHeavensData.StackDistance;
+        private static readonly bool[] WestHalo = TurnOfHeavensData.WestHalo;
+        private static readonly int[] Priority = TurnOfHeavensData.Priority;
 
         private readonly SimActor[] _images = new SimActor[6];
         private readonly SimActor[] _halos = new SimActor[8];

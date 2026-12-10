@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
@@ -64,31 +65,25 @@ namespace Simulant.Content.U7a.Presets
 
         private const int WideHelper = 8;
         private const int TowerHelperStart = 9;
-        private const float TankbusterCast = 5;
-        // FFLogs 記錄：連鎖爆印銘刻 125.571 秒開始讀條，135.59 秒塔出現、首領開始讀燃燒擊（顯示 6.2 秒）、塔讀爆炸（顯示 10.2 秒）。
-        private const double TowersAppearAt = TankbusterCast + 5.02;
-        private const float TowerCast = 10.5f;
-        private const float LineCast = 6.5f;
-        private const double LineAt = TowersAppearAt + LineCast;
-        private const double KnockbackAt = LineAt + 2;
-        private const double WideAt = LineAt + 1.7;
-        private const double TowersAt = TowersAppearAt + TowerCast;
-        private const double BurnMarksAt = TowersAt + 0.5;
+        // 數值集中在 Data/ExplosionData.cs（含各項來源）；這裡保留原本的名稱。
+        private const float TankbusterCast = ExplosionData.TankbusterCast;
+        private const double TowersAppearAt = ExplosionData.TowersAppearAt;
+        private const float TowerCast = ExplosionData.TowerCast;
+        private const float LineCast = ExplosionData.LineCast;
+        private const double LineAt = ExplosionData.LineAt;
+        private const double KnockbackAt = ExplosionData.KnockbackAt;
+        private const double WideAt = ExplosionData.WideAt;
+        private const double TowersAt = ExplosionData.TowersAt;
+        private const double BurnMarksAt = ExplosionData.BurnMarksAt;
         internal const double Duration = BurnMarksAt;
-        private const float TowerDistance = 15;
-        private const float TowerSpacing = 7.5f;
-        private const float TowerRadius = 4;
-        private const float WaitDistance = 7;
-        private const float KnockbackWait = 0.8f;
-        private const float KnockbackDistance = 15;
-        private static readonly int[][] Patterns =
-        {
-            new[] { 2, 2, 2 },
-            new[] { 1, 2, 3 }, new[] { 1, 3, 2 }, new[] { 2, 1, 3 }, new[] { 2, 3, 1 }, new[] { 3, 1, 2 }, new[] { 3, 2, 1 },
-            new[] { 1, 1, 4 }, new[] { 1, 4, 1 }, new[] { 4, 1, 1 }
-        };
-        // 首領回到場中並面向北（A 點）放直線（使用者說明）。判定從南側場邊往北涵蓋整條中線。
-        private static readonly Vector2 LineOrigin = new Vector2(0, 20);
+        private const float TowerDistance = ExplosionData.TowerDistance;
+        private const float TowerSpacing = ExplosionData.TowerSpacing;
+        private const float TowerRadius = ExplosionData.TowerRadius;
+        private const float WaitDistance = ExplosionData.WaitDistance;
+        private const float KnockbackWait = ExplosionData.KnockbackWait;
+        private const float KnockbackDistance = ExplosionData.KnockbackDistance;
+        private static readonly int[][] Patterns = ExplosionData.Patterns;
+        private static readonly Vector2 LineOrigin = ExplosionData.LineOrigin;
         private static readonly float North = (float)Math.PI;
 
         private bool _fire;
@@ -135,7 +130,7 @@ namespace Simulant.Content.U7a.Presets
 
         // 依使用者提供的攻略影片截圖量得（以塔半徑 4 為比例尺）：三座塔排成弧形，中塔在正東/正西約 17.5，
         // 北塔與南塔較靠內（離中線約 14），南北各偏約 11。
-        private static readonly Vector2[] TowerOffsets = { new Vector2(14, -11), new Vector2(17.5f, 0), new Vector2(14, 11) };
+        private static readonly Vector2[] TowerOffsets = ExplosionData.TowerOffsets;
 
         private Vector2 TowerPosition(int tower) => Center + new Vector2(_side * TowerOffsets[tower].X, TowerOffsets[tower].Y);
 
@@ -149,7 +144,7 @@ namespace Simulant.Content.U7a.Presets
 
         // 塔出現前不知道塔在哪一側，全隊先在首領南側集合，塔出現後才各自就位。
         private static SimPosition NeutralPosition => Spot(Center + new Vector2(0, 5), 2.5f);
-        private const double ReactionDelay = 0.8;
+        private const double ReactionDelay = ExplosionData.ReactionDelay;
         private EnmityFollowMode _followMode;
 
         protected override SimPosition InitialPartyPosition(int slot) => NeutralPosition;
