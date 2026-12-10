@@ -128,7 +128,7 @@ namespace Lumina.Excel
                 uint actual = header.GetColumnsHash();
 
                 // Never interpret an incompatible layout, even if the table name is unchanged.
-                if (attribute.ColumnHash.HasValue && attribute.ColumnHash.Value != actual)
+                if (attribute.ColumnHash.HasValue && !LegacySchema.Accept(name, attribute.ColumnHash.Value, actual) && attribute.ColumnHash.Value != actual)
                     throw new MismatchedColumnHashException(name, attribute.ColumnHash.Value, actual);
 
                 bool actualSubrows = header.Header.Variant == Data.Structs.Excel.ExcelVariant.Subrows;

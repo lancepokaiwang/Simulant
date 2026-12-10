@@ -11,6 +11,54 @@ namespace Simulant.Simulation.Runtime
         internal static readonly IReadOnlyList<string> Names4 = Array.AsReadOnly(Enum.GetNames(typeof(Role4)));
         private static readonly string[] Jobs =
         {
+            "冒险者",
+            "剑术",
+            "格斗",
+            "斧术",
+            "枪术",
+            "弓箭",
+            "幻术",
+            "咒术",
+            "刻木",
+            "锻铁",
+            "铸甲",
+            "雕金",
+            "制革",
+            "裁衣",
+            "炼金",
+            "烹调",
+            "采矿",
+            "园艺",
+            "捕鱼",
+            "骑士",
+            "武僧",
+            "战士",
+            "龙骑",
+            "诗人",
+            "白魔",
+            "黑魔",
+            "秘术",
+            "召唤",
+            "学者",
+            "双剑",
+            "忍者",
+            "机工",
+            "黑骑",
+            "占星",
+            "武士",
+            "赤魔",
+            "青魔",
+            "绝枪",
+            "舞者",
+            "钐镰",
+            "贤者",
+            "蝰蛇",
+            "绘灵"
+        };
+
+        // 繁中服客户端的字体缺少部分简体字，会显示为“=”。读取繁体中文数据时改用繁体简称，顺序与上表一致。
+        private static readonly string[] JobsTraditional =
+        {
             "冒險者",
             "劍術",
             "格鬥",
@@ -43,16 +91,16 @@ namespace Simulant.Simulation.Runtime
             "雙劍",
             "忍者",
             "機工",
-            "黑騎",
+            "暗騎",
             "占星",
             "武士",
             "赤魔",
             "青魔",
             "絕槍",
             "舞者",
-            "釤鐮",
+            "奪魂",
             "賢者",
-            "蝰蛇",
+            "毒蛇",
             "繪靈"
         };
 
@@ -65,7 +113,9 @@ namespace Simulant.Simulation.Runtime
             if ((byte)job >= Jobs.Length)
                 throw new ArgumentOutOfRangeException(nameof(job), "尚未定義該職業的中文簡稱。");
 
-            return roles[partyIndex - 1] + Jobs[(byte)job];
+            var language = Simulant.Game.Data.GameDataService.Instance?.Language;
+            var traditional = language == Lumina.Data.Language.TraditionalChinese || language == Lumina.Data.Language.ChineseTraditional;
+            return roles[partyIndex - 1] + (traditional ? JobsTraditional : Jobs)[(byte)job];
         }
     }
 }

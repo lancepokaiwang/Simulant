@@ -27,7 +27,8 @@ namespace Simulant.Game.FFCS.Client.LayoutEngine.Group
         internal const uint LastStartedTimelineFlag = 1;
         internal MemoryField<uint> LastStartedTimelineState => Ptr.Field<uint>(0x138);
 
-        [SigPattern("E8 * * * * EB ?? 41 80 F9")]
+        [SigPattern("E8 * * * * EB ?? 41 80 F9",
+            "48 83 EC ? 4C 8B C1 83 FA ? 73 ? 8B C2 0F B6 94 08 ? ? ? ?")] // 备选为函数入口签名，繁中服 7.3 与国际服均唯一命中。
         internal static IntPtr StopTimelineFuncPtr { get; set; }
 
         [SigPattern("E8 * * * * 0F B6 B6")]

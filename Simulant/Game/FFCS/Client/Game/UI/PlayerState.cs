@@ -22,11 +22,11 @@ namespace Simulant.Game.FFCS.Client.Game.UI
         /// <remarks> Index is ExpArrayIndex from the ClassJob sheet. </remarks>
         internal MemoryArray<short> _classJobLevels => Ptr.ArrayField<short>(0x8A, 35);
 
-        internal MemoryArray<int> _attributes => Ptr.ArrayField<int>(0x1A8, 74);
+        internal MemoryArray<int> _attributes => Ptr.ArrayField<int>(ClientLayout.V(0x1A8, 0x198), 74);
 
         // 从 PlayerClassInfo 处理函数追到当前等级更新，两枚标志随等级一并置位。
-        internal MemoryField<bool> TrackedTraitUnlocksDirty => Ptr.Field<bool>(0x910);
-        internal MemoryField<bool> TrackedActionUnlocksDirty => Ptr.Field<bool>(0x911);
+        internal MemoryField<bool> TrackedTraitUnlocksDirty => Ptr.Field<bool>(ClientLayout.V(0x910, 0x8C0));
+        internal MemoryField<bool> TrackedActionUnlocksDirty => Ptr.Field<bool>(ClientLayout.V(0x911, 0x8C1));
 
         // 项目便捷访问器，按属性枚举读写数组元素。
         public MemoryField<int> GetAttribute(PlayerAttribute attribute) => _attributes[(int)attribute];

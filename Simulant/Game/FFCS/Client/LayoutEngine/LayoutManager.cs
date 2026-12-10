@@ -22,6 +22,6 @@ namespace Simulant.Game.FFCS.Client.LayoutEngine
         internal IManagerBase ManagerBase => Ptr.As<IManagerBase>();
 
         // Maps instance type to the map keyed by (InstanceId << 32) | SubId.
-        internal MemoryField<StdMap> InstancesByType => Ptr.Field<StdMap>(0x268);
+        internal MemoryField<StdMap> InstancesByType => Ptr.Field<StdMap>(ClientLayout.V(0x268, 0x248));
     }
 }

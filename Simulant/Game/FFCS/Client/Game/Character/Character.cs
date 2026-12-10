@@ -77,23 +77,23 @@ namespace Simulant.Game.FFCS.Client.Game.Character
         public MemoryBitField InCombat => CharacterData.InCombat;
 
         #endregion
-        public EmoteController EmoteController => Ptr.As<EmoteController>(0x630);
-        public DrawDataContainer DrawData => Ptr.As<DrawDataContainer>(0x6F8);
-        public TimelineContainer Timeline => Ptr.As<TimelineContainer>(0xA30);
-        public VfxContainer Vfx => Ptr.As<VfxContainer>(0x1988);
-        public CharacterSetupContainer CharacterSetup => Ptr.As<CharacterSetupContainer>(0x1B10);
-        public ModelContainer ModelContainer => Ptr.As<ModelContainer>(0x1B28);
-        public MemoryField<float> Alpha => Ptr.Field<float>(0x22E8);
-        public MemoryField<ulong> AccountId => Ptr.Field<ulong>(0x2350);
-        public MemoryField<ulong> ContentId => Ptr.Field<ulong>(0x2358);
-        public MemoryField<ushort> CurrentWorld => Ptr.Field<ushort>(0x2360);
-        public MemoryField<ushort> HomeWorld => Ptr.Field<ushort>(0x2362);
-        public MemoryField<CharacterModes> Mode => Ptr.Field<CharacterModes>(0x2364);
-        public MemoryField<byte> ModeParam => Ptr.Field<byte>(0x2365);
+        public EmoteController EmoteController => Ptr.As<EmoteController>(ClientLayout.V(0x630, 0x620));
+        public DrawDataContainer DrawData => Ptr.As<DrawDataContainer>(ClientLayout.V(0x6F8, 0x6E8));
+        public TimelineContainer Timeline => Ptr.As<TimelineContainer>(ClientLayout.V(0xA30, 0xA20));
+        public VfxContainer Vfx => Ptr.As<VfxContainer>(ClientLayout.V(0x1988, 0x1978));
+        public CharacterSetupContainer CharacterSetup => Ptr.As<CharacterSetupContainer>(ClientLayout.V(0x1B10, 0x1B00));
+        public ModelContainer ModelContainer => Ptr.As<ModelContainer>(ClientLayout.V(0x1B28, 0x1B18));
+        public MemoryField<float> Alpha => Ptr.Field<float>(ClientLayout.V(0x22E8, 0x22D8));
+        public MemoryField<ulong> AccountId => Ptr.Field<ulong>(ClientLayout.V(0x2350, 0x2340));
+        public MemoryField<ulong> ContentId => Ptr.Field<ulong>(ClientLayout.V(0x2358, 0x2348));
+        public MemoryField<ushort> CurrentWorld => Ptr.Field<ushort>(ClientLayout.V(0x2360, 0x2350));
+        public MemoryField<ushort> HomeWorld => Ptr.Field<ushort>(ClientLayout.V(0x2362, 0x2352));
+        public MemoryField<CharacterModes> Mode => Ptr.Field<CharacterModes>(ClientLayout.V(0x2364, 0x2354));
+        public MemoryField<byte> ModeParam => Ptr.Field<byte>(ClientLayout.V(0x2365, 0x2355));
 
         // The fields below are from BattleChara, just put here for simplicity
-        public StatusManager StatusManager => Ptr.As<StatusManager>(0x23B0);
-        public CastInfo CastInfo => Ptr.As<CastInfo>(0x2790);
+        public StatusManager StatusManager => Ptr.As<StatusManager>(ClientLayout.V(0x23B0, 0x23A0));
+        public CastInfo CastInfo => Ptr.As<CastInfo>(ClientLayout.V(0x2790, 0x2780));
 
         // public ActionEffectHandler ActionEffectHandler => Ptr.As<ActionEffectHandler>(0x2900);
         [SigPattern("E8 * * * * 45 84 FF 75 40")]

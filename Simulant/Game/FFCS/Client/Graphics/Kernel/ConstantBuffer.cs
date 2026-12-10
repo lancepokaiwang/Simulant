@@ -15,7 +15,7 @@ namespace Simulant.Game.FFCS.Client.Graphics.Kernel
     {
         internal const byte DefaultLoadSourcePointerFlags = 2;
 
-        [SigPattern("E8 * * * * 45 33 DB 48 85 C0")]
+        [SigPattern("E8 * * * * 45 33 DB 48 85 C0", "E8 * * * * 45 0F B6 FC 48 85 C0")] // 繁中服 7.3（2026.11.05）备选签名。
         internal static IntPtr LoadSourcePointerFuncPtr { get; set; }
 
         public IntPtr Ptr { get; set; }

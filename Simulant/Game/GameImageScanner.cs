@@ -22,8 +22,12 @@ namespace Simulant.Game
         /// <summary>
         /// 游戏入口函数，选用了与 PostNamazu 不同的以免冲突。
         /// </summary>
-        private const string GameEntryReference =
-            "48 8D 0D * * * * 48 89 18 48 89 70 20 48 89 48 18 48 89 70 28 48 89 70 30 EB ? 48 8B C6 4C 8B C0 BA 25 00 00 00 49 8B CE E8 ? ? ? ?";
+        // 繁中服 7.3（2026.11.05）的任务槽位为 0x26，相邻槽位为 0x09 和 0x28，回调入口指令与国际服相同。
+        private static readonly string[] GameEntryReferences =
+        {
+            "48 8D 0D * * * * 48 89 18 48 89 70 20 48 89 48 18 48 89 70 28 48 89 70 30 EB ? 48 8B C6 4C 8B C0 BA 25 00 00 00 49 8B CE E8 ? ? ? ?",
+            "48 8D 0D * * * * 48 89 18 48 89 70 20 48 89 48 18 48 89 70 28 48 89 70 30 EB ? 48 8B C6 4C 8B C0 BA 26 00 00 00 49 8B CE E8 ? ? ? ?"
+        };
 
         internal const int FrameEntryCopyBytes = 5;
 
@@ -33,6 +37,7 @@ namespace Simulant.Game
         private readonly byte[] _text;
         private readonly int _textRva;
         private Dictionary<string, ScanPattern> _preparedPatterns;
+        private bool _isLegacy73;
 
         private GameImageScanner(string imagePath)
         {
@@ -49,14 +54,15 @@ namespace Simulant.Game
             if (!file.Matches(new GameImageFile(file.Path)))
                 throw new IOException("遊戲 EXE 在掃描期間發生變化，請重試連線。");
 
-            return new GameImageScan(file, entryRva, original, addresses);
+            return new GameImageScan(file, entryRva, original, addresses, scanner._isLegacy73);
         }
 
         /// <summary>定位 Framework 的 UI 更新回调，从磁盘提取入口的 10 字节并校验待搬运的指令。</summary>
         private int FindFrameEntry(out byte[] original)
         {
             const int entryLength = 10;
-            var rva = FindSignature(GameEntryReference)?.TargetRva;
+            var rva = FindSignature(GameEntryReferences)?.TargetRva;
+            _isLegacy73 = FindSignature(GameEntryReferences[1]).HasValue;
             if (!rva.HasValue || rva.Value < _textRva)
                 throw new InvalidOperationException("未找到此客戶端版本的框架 UI 更新入口。");
 
@@ -89,7 +95,7 @@ namespace Simulant.Game
             var prepared = new Dictionary<string, ScanPattern>(StringComparer.Ordinal);
             var candidatesByPair = new List<ScanPattern>[1 << 16];
             var pairFrequencies = SamplePairFrequencies();
-            foreach (var pattern in patterns.Append(GameEntryReference).Distinct(StringComparer.Ordinal))
+            foreach (var pattern in patterns.Concat(GameEntryReferences).Distinct(StringComparer.Ordinal))
             {
                 if (pattern == null)
                     continue;
@@ -368,13 +374,16 @@ namespace Simulant.Game
         internal int EntryRva { get; }
         internal byte[] EntryBytes { get; }
         internal IReadOnlyDictionary<PropertyInfo, SignatureMatch?> Addresses { get; }
+        /// <summary>命中的是 7.3x 分支（繁中服）的框架入口签名。</summary>
+        internal bool IsLegacy73 { get; }
 
-        internal GameImageScan(GameImageFile file, int entryRva, byte[] entryBytes, IReadOnlyDictionary<PropertyInfo, SignatureMatch?> addresses)
+        internal GameImageScan(GameImageFile file, int entryRva, byte[] entryBytes, IReadOnlyDictionary<PropertyInfo, SignatureMatch?> addresses, bool isLegacy73)
         {
             File = file;
             EntryRva = entryRva;
             EntryBytes = entryBytes;
             Addresses = addresses;
+            IsLegacy73 = isLegacy73;
         }
     }
 }

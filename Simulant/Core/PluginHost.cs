@@ -891,6 +891,7 @@ namespace Simulant.Core
 
                     try
                     {
+                        ClientLayout.Apply(image);
                         GameInterop.Connect(process, module.BaseAddress, image, LogWarning);
                         SigAddressScanner.Bind(image, module.BaseAddress);
 

@@ -7,7 +7,7 @@ namespace Simulant.Core.Firewall
     internal sealed partial class FirewallService
     {
         private static ActionRequest ReadActionRequest(QueueSlot slot, ushort executeCommandOpcode,
-            ushort executeLocationCommandOpcode)
+            ushort executeLocationCommandOpcode, ushort groundActionRequestOpcode)
         {
             var opcode = (ushort)slot.Opcode;
             var length = slot.Length;
@@ -31,6 +31,20 @@ namespace Simulant.Core.Firewall
                     return new ActionRequest(ActionRequestKind.PetCommand, opcode, length, command.Param1, ActionType.PetAction,
                         0, 0, 0, 0, target, position, null);
                 }
+            }
+
+            if (ClientLayout.IsLegacy73 && length != TargetedGroundActionRequestLength)
+            {
+                // 7.3x：普通与地面请求等长，按 opcode 区分；正文布局见 ActionBody73。
+                var legacy = slot.Action73;
+                var legacyRotation = PacketCodec.DecodeUShortHeading(legacy.Rotation);
+                var legacyFacing = PacketCodec.DecodeUShortHeading(legacy.Facing);
+                if (groundActionRequestOpcode != 0 && opcode == groundActionRequestOpcode)
+                    return new ActionRequest(ActionRequestKind.Ground, opcode, length, legacy.ActionId, (ActionType)legacy.ActionType,
+                        legacy.SourceSequence, legacy.CastProc, legacyRotation, legacyFacing, null, ToActPosition(legacy.GroundPosition), null);
+
+                return new ActionRequest(ActionRequestKind.Normal, opcode, length, legacy.ActionId, (ActionType)legacy.ActionType,
+                    legacy.SourceSequence, legacy.CastProc, legacyRotation, legacyFacing, legacy.TargetId, null, legacy.ExtraParam);
             }
 
             var action = slot.Action;
