@@ -368,3 +368,11 @@ FodyWeavers.xsd
 # 本地调查、临时脚本与个人 skill
 /.local/
 /AGENTS.md
+
+# 繁中服移植：本機建置與暫存檔
+build-request.txt
+build-output.txt
+tc73_batch*.tar
+tc73_p11fix.py
+phase0_s2t.tar
+Simulant-backup-*.tar
