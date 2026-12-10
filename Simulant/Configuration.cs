@@ -33,6 +33,8 @@ namespace Simulant
         public bool DeveloperMode { get; set; }
         public string FfxivPath { get; set; } = string.Empty;
         public GameDataLanguage GameDataLanguage { get; set; } = GameDataLanguage.Auto;
+        /// <summary>客戶端版本：Auto 跟隨自動偵測，其餘為手動指定（繁中服分支新增）。</summary>
+        public Game.ClientProfileChoice ClientProfile { get; set; } = Game.ClientProfileChoice.Auto;
 
         public StudioSettings Studio { get; set; } = StudioSettings.Default;
 
@@ -70,6 +72,7 @@ namespace Simulant
                 DeveloperMode = DeveloperMode,
                 FfxivPath = FfxivPath?.Trim() ?? string.Empty,
                 GameDataLanguage = GameDataLanguage,
+                ClientProfile = ClientProfile,
                 Studio = Studio.WithClampedSize(),
                 Presets = (Presets ?? new List<PresetConfiguration>()).Where(preset => preset.Options.Count != 0)
                     .Select(preset => new PresetConfiguration

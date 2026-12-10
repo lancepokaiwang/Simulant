@@ -696,6 +696,7 @@ namespace Simulant.Core
                 LogError("地址掃描失敗：" + SigAddressScanner.GetPropKey(address.Key));
 
             LogRuntime($"EXE 掃描完成，定位地址 {image.Addresses.Count(address => address.Value.HasValue)} / {image.Addresses.Count}。");
+            LogMissingAddresses(image);
             return image;
         }
 
@@ -903,7 +904,7 @@ namespace Simulant.Core
 
                     try
                     {
-                        ClientLayout.Apply(image);
+                        ClientLayout.Apply(image, Configuration.ClientProfile);
                         GameInterop.Connect(process, module.BaseAddress, image, LogWarning);
                         SigAddressScanner.Bind(image, module.BaseAddress);
 
@@ -929,6 +930,7 @@ namespace Simulant.Core
 
                 LogRuntime($"已連線 FFXIV 程序（PID {identity.Id}），開始監聽 sim 默語命令。");
                 LogClientLayout();
+                RunClientSelfCheck();
                 _statusLabel.Text = "仿生石已連線遊戲。";
                 return true;
             }

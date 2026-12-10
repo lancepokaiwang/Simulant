@@ -1,4 +1,5 @@
 using Simulant.Core;
+using Simulant.Game;
 using Simulant.Game.Data;
 using Simulant.Simulation;
 using Simulant.Simulation.Options;
@@ -19,6 +20,10 @@ namespace Simulant.UI
         private readonly Configuration _draft;
         private readonly List<SimOptionBase> _partyOptions;
         private readonly List<SimOptionBase> _miscOptions;
+        // 伺服器（客戶端版本）下拉選單：開啟視窗時原本儲存的值、當下顯示的值與偵測結果（繁中服分支新增）。
+        private readonly ClientProfileChoice _storedProfile;
+        private readonly ClientProfileChoice _shownProfile;
+        private readonly ClientProfile _detectedProfile;
 
         internal ConfigurationForm(PluginHost host)
         {
@@ -62,8 +67,20 @@ namespace Simulant.UI
             var miscTable = new TableLayoutPanel();
             var developerMode = new CheckBoxOption(nameof(Configuration.DeveloperMode), "開發者模式", _draft.DeveloperMode,
                 "允許在任意地圖啟用防火牆，並在未啟用防火牆時使用除錯功能。");
+            _storedProfile = _draft.ClientProfile;
+            _detectedProfile = host.PluginReady ? ClientLayout.Detected : null;
+            _shownProfile = ClientProfile.Shown(_storedProfile, _detectedProfile);
+            var profileNames = new Map<ClientProfileChoice>();
+            foreach (var profile in ClientProfile.All)
+                profileNames[profile.Choice] = profile.DisplayName;
             _miscOptions = new List<SimOptionBase>
             {
+                new ComboBoxOption<ClientProfileChoice>(nameof(Configuration.ClientProfile), "伺服器（客戶端版本）", _shownProfile, profileNames,
+                    (_detectedProfile != null
+                        ? "已自動偵測到：" + _detectedProfile.DisplayName + "。"
+                        : "尚未連線遊戲，連線後會自動偵測並選好。") +
+                    "\n一般不需要更改；只有偵測結果不對時才手動指定。選錯版本會讀到錯誤的資料，嚴重時可能讓遊戲當掉。" +
+                    "\n更改後按主畫面的「重試連線」，或重新載入外掛才會生效。"),
                 new FilePathOption(nameof(Configuration.FfxivPath), "FFXIV 安裝路徑", _draft.FfxivPath,
                     "FFXIV 客戶端|ffxiv_dx11.exe",
                     "用於在遊戲啟動前預掃 EXE 和讀取遊戲資源。連線時以 FFXIV 解析外掛繫結的客戶端為準。首次成功連線後會自動儲存尚未設定的路徑。"),
@@ -205,6 +222,17 @@ namespace Simulant.UI
 
                 foreach (var option in _miscOptions)
                     option.ApplyTo(_draft);
+
+                // 下拉選單顯示的是「實際採用的版本」；和偵測結果相同就存成自動，不同才存成手動指定。
+                var chosen = _draft.ClientProfile;
+                var toStore = ClientProfile.ToStore(chosen, _shownProfile, _storedProfile, _detectedProfile);
+                if (toStore != ClientProfileChoice.Auto && toStore != _storedProfile && _detectedProfile != null &&
+                    MessageBox.Show(this,
+                        "自動偵測到的客戶端是「" + _detectedProfile.DisplayName + "」，你選的是「" + ClientProfile.Of(chosen).DisplayName + "」。\n" +
+                        "版本選錯會讀到錯誤的資料，嚴重時可能讓遊戲當掉。確定要手動指定嗎？",
+                        "手動指定客戶端版本", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    return;
+                _draft.ClientProfile = toStore;
 
                 _host.SaveConfiguration(_draft);
                 DialogResult = DialogResult.OK;
