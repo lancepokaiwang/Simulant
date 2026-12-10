@@ -15,6 +15,11 @@ namespace Simulant.Core
         internal const string ReleasesUrl = "https://github.com/MnFeN/Simulant/releases";
         internal const string FallbackVersionUrl = "https://1824544011.cdn.123clouddisk.com/1824544011/Simulant/version.txt";
         internal const string FallbackDownloadUrl = "https://1824544011.cdn.123clouddisk.com/1824544011/Simulant/Simulant.dll";
+        /// <summary>
+        /// 繁中服分支：停用更新檢查與自動安裝。更新來源是原作者的發布頁與網盤，
+        /// 安裝後會把繁中版的 DLL 換成原版（原版不支援繁中服客戶端）。
+        /// </summary>
+        internal static readonly bool Enabled = false;
         private readonly PluginHost _host;
         private readonly Version _currentVersion;
         private readonly HttpClient _http;
@@ -60,6 +65,12 @@ namespace Simulant.Core
 
         private async Task RunAsync(bool install)
         {
+            if (!Enabled)
+            {
+                _host.LogRuntime($"繁中版已停用更新檢查與自動安裝（更新來源是原版，安裝後會覆蓋繁中版）。目前版本 {_currentVersion}。");
+                return;
+            }
+
             lock (_gate)
             {
                 if (_disposed)
