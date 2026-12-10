@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Abilities;
 using Simulant.Content.U7a.Data;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
@@ -93,16 +94,9 @@ namespace Simulant.Content.U7a.Presets
         private const double ConeInterval = CyclonicBreakData.ConeInterval;
         private const double LastConeAt = FirstConeAt + ConeInterval * 3;
         private const double T = CyclonicBreakData.TurnOfHeavensCastAt;
-        private const float ConeRange = CyclonicBreakData.ConeRange;
-        private const float ConeAngle = CyclonicBreakData.ConeAngle;
-        private const float SpotRadius = CyclonicBreakData.SpotRadius;
-        private const float PairRadius = CyclonicBreakData.PairRadius;
-        private const float SpreadRadius = CyclonicBreakData.SpreadRadius;
-        private static readonly double HalfStep = CyclonicBreakData.HalfStep;
-        private static readonly double[] SpotHeadings = CyclonicBreakData.SpotHeadings;
-        private static readonly int[] Partners = CyclonicBreakData.Partners;
-        private readonly float[] _coneHeadings = new float[8];
-        private readonly bool[] _coneActive = new bool[8];
+        // 扇形連發與分攤／分散的邏輯在 Abilities/CyclonicBreak.cs，與本體版共用；分身版的扇形從場中發射。
+        private CyclonicBreak _cones;
+        private CyclonicBreak Cones => _cones ?? (_cones = new CyclonicBreak(this, HaloHelperStart, () => Center));
         private bool _coneStack;
         private bool _coneStackOnSupports;
 
@@ -220,80 +214,15 @@ namespace Simulant.Content.U7a.Presets
 
         protected override SimPosition InitialPartyPosition(int slot) => Spot(SpotPosition(slot), 0.3f);
 
-        private static Vector2 SpotPosition(int slot) => Center + SpotRadius * UnitVector(SpotHeadings[slot]);
+        private static Vector2 SpotPosition(int slot) => CyclonicBreak.SpotPosition(Center, slot);
 
-        private Vector2 HalfStepPosition(int slot)
-        {
-            // 分攤時 DPS 順時針、坦克與治療逆時針，兩人在中間會合；分散時全員順時針並站遠。
-            var clockwise = !_coneStack || slot >= 4;
-            var heading = SpotHeadings[slot] + (clockwise ? -HalfStep : HalfStep);
-            return Center + (_coneStack ? PairRadius : SpreadRadius) * UnitVector(heading);
-        }
+        private Vector2 HalfStepPosition(int slot) => CyclonicBreak.HalfStepPosition(Center, slot, _coneStack);
 
-        private void FirstCones()
-        {
-            var snapshot = PartySnapshot.Capture(Eden.Party);
-            var origin = Center;
-            var cones = new List<SimMechanic>();
-            for (var i = 0; i < 8; i++)
-            {
-                var slot = i;
-                // 扇形只瞄準還活著的人；沒有被瞄準的人，後續三發也不存在。
-                _coneActive[slot] = IsAlive(slot);
-                if (!_coneActive[slot])
-                    continue;
-                var heading = (float)origin.HeadingTo(snapshot.Get(slot).Position);
-                _coneHeadings[slot] = heading;
-                var cone = HitArea("第一發扇形引導", ActionArea.Cone(ConeRange, ConeAngle), origin, heading, result =>
-                {
-                    var helper = Helper(HaloHelperStart + slot, origin, heading);
-                    helper.ExecuteActionEffect(ActionId.旋风破_首发, helper, heading, result.HitActors, 1, 0.6f);
-                }, new[] { slot });
-                cone.LockedSnapshot = snapshot;
-                cones.Add(cone);
-            }
-            Run(cones);
-        }
+        private void FirstCones() => Cones.FirstCones();
 
-        private void FollowUpCones(string name, int steps)
-        {
-            var cones = new List<SimMechanic>();
-            for (var i = 0; i < 8; i++)
-            {
-                if (!_coneActive[i])
-                    continue;
-                var heading = (float)(_coneHeadings[i] - steps * HalfStep);
-                cones.Add(Avoid(name, ActionId.旋风破_后续, Center, HaloHelperStart + i, ActionArea.Cone(ConeRange, ConeAngle), heading,
-                    MechanicFailureSeverity.Fatal));
-            }
-            Run(cones);
-        }
+        private void FollowUpCones(string name, int steps) => Cones.FollowUpCones(name, steps);
 
-        private void ResolveConeStackOrSpread()
-        {
-            var mechanics = new List<SimMechanic>();
-            if (_coneStack)
-            {
-                for (var i = 0; i < 4; i++)
-                {
-                    var original = _coneStackOnSupports ? i : i + 4;
-                    var pair = new[] { original, Partners[original] };
-                    // 點名的人已陣亡時改點別人（使用者說明）。改點誰沒有資料，這裡選他的搭檔，兩人原本的站位才仍然成立。
-                    var target = RetargetIfDead(original, slot => pair.Contains(slot));
-                    if (target < 0)
-                        continue;
-                    var stack = Stack("雙人分攤", target, 2, pair, ActionId.旋风破_双人分摊);
-                    stack.MaxPlayers = 2;
-                    mechanics.Add(stack);
-                }
-            }
-            else
-            {
-                for (var slot = 0; slot < 8; slot++)
-                    mechanics.Add(Spread("八人分散", slot, ActionId.旋风破_分散, protectCrystal: false));
-            }
-            Run(mechanics);
-        }
+        private void ResolveConeStackOrSpread() => Cones.ResolveStackOrSpread(_coneStack, _coneStackOnSupports);
 
         private SimTimeline BuildCones()
         {

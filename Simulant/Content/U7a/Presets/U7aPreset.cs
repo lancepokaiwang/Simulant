@@ -178,7 +178,7 @@ namespace Simulant.Content.U7a.Presets
         /// 點名在開場就隨機決定好；輪到這個機制時原定目標若已陣亡，從還活著、符合條件的人裡隨機改選一位。
         /// 沒有人可選時回傳 -1，呼叫端應取消這個點名。
         /// </summary>
-        protected int RetargetIfDead(int slot, Func<int, bool> eligible = null)
+        protected internal int RetargetIfDead(int slot, Func<int, bool> eligible = null)
         {
             if (IsAlive(slot))
                 return slot;
@@ -302,7 +302,7 @@ namespace Simulant.Content.U7a.Presets
                 Run(group.Count == 1 ? group[0] : new MechanicGroup(group));
         }
 
-        protected AreaMechanic Avoid(string name, ActionId action, Vector2 center, int? helper = null, ActionArea? area = null, float heading = 0,
+        protected internal AreaMechanic Avoid(string name, ActionId action, Vector2 center, int? helper = null, ActionArea? area = null, float heading = 0,
             MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal)
             => new AreaMechanic(name, area ?? ActionArea.FromAction(action), center)
             {
@@ -325,7 +325,7 @@ namespace Simulant.Content.U7a.Presets
             => WithStackEffects(黑暗狂水.CreateStack(Eden.EntityManager, name, target, expected),
                 ActionId.黑暗狂水_分摊, target, expected);
 
-        protected AreaMechanic Stack(string name, int target, int minimum, IEnumerable<int> expected, ActionId action)
+        protected internal AreaMechanic Stack(string name, int target, int minimum, IEnumerable<int> expected, ActionId action)
             => WithStackEffects(new AreaMechanic(name, ActionArea.FromAction(action), centerSlot: target)
             {
                 MinPlayers = minimum
@@ -346,7 +346,7 @@ namespace Simulant.Content.U7a.Presets
             return ProtectCrystal(stack, target);
         }
 
-        protected AreaMechanic Spread(string name, int target, ActionId action = ActionId.暗炎喷发_结算, bool protectCrystal = true, ActionArea? area = null)
+        protected internal AreaMechanic Spread(string name, int target, ActionId action = ActionId.暗炎喷发_结算, bool protectCrystal = true, ActionArea? area = null)
         {
             var mechanic = new AreaMechanic(name, area ?? ActionArea.FromAction(action), centerSlot: target)
             {
