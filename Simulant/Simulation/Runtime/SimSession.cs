@@ -42,6 +42,9 @@ namespace Simulant.Simulation.Runtime
 
         public int RandomSeed { get; }
         public bool IsRunning => _scheduler?.IsRunning == true;
+        private int _exerciseCompleted;
+        /// <summary>本輪練習已演完（預設呼叫了完成通知）。</summary>
+        internal bool ExerciseCompleted => Volatile.Read(ref _exerciseCompleted) != 0;
         internal bool HasPendingCleanup => _entityManager.HasPendingCleanup || _waymarksPendingCleanup ||
             _initialMapEffects != null || Volatile.Read(ref _failureRetained) != 0;
         internal long RestartNotBefore => _wipeStartedAt == 0 ? 0 : _wipeStartedAt + Stopwatch.Frequency / 2;
@@ -109,6 +112,7 @@ namespace Simulant.Simulation.Runtime
                     _entityManager.BehaviorRandom = new Random(random.Next());
                     _run = _preset.CreateRun(_host);
                     _run.FinishTimeline = FinishTimeline;
+                    _run.ExerciseCompleted = () => Volatile.Write(ref _exerciseCompleted, 1);
                     _run.Random = random;
                     _entityManager.Scheduler = _scheduler;
                     _run.Scheduler = _scheduler;
@@ -170,6 +174,12 @@ namespace Simulant.Simulation.Runtime
                 {
                     if (!alreadyReported)
                         GameChat.SendEcho(reason, playSound: true);
+                    // 繁中服移植新增：明確告知模擬已經中止，避免誤以為插件故障。
+                    var notice = error is SimMechanicFailedException
+                        ? "【模擬已終止】機制失敗（致命傷害或全滅條件），本輪到此為止。請按「開始模擬」或「重複上場」重新開始。"
+                        : "【模擬已終止】模擬執行時發生錯誤，詳情請看 ACT 的插件紀錄。請按「停止模擬」後重新開始。";
+                    _host.LogSim(notice);
+                    GameChat.SendEcho(notice, playSound: !alreadyReported ? false : true);
                 }
                 catch (Exception chatError)
                 {

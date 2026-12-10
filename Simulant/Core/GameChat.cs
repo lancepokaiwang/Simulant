@@ -13,6 +13,10 @@ namespace Simulant.Core
         public static void SendEcho(string text, bool playSound = false)
             => SendCommand((playSound ? "/e <se.11>\n" : "/e ") + text);
 
+        /// <summary>以遊戲內建的聊天音效（&lt;se.1&gt; 到 &lt;se.16&gt;）送出默語；soundEffect 為 0 時無聲。</summary>
+        public static void SendEcho(string text, int soundEffect)
+            => SendCommand((soundEffect >= 1 && soundEffect <= 16 ? "/e <se." + soundEffect + ">\n" : "/e ") + text);
+
         public static void SendCommand(string command)
         {
             if (string.IsNullOrEmpty(command) || command[0] != '/' || command.IndexOf('\0') >= 0)

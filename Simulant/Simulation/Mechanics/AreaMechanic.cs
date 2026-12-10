@@ -69,7 +69,9 @@ namespace Simulant.Simulation.Mechanics
             snapshot = LockedSnapshot ?? snapshot;
             var center = CenterAtResolve?.Invoke(snapshot) ?? Center;
             var heading = HeadingAtResolve?.Invoke(snapshot) ?? Heading;
-            var participants = snapshot.InArea(Area, center, heading, Exclude);
+            // 已陣亡的隊員不再被判定命中，也不算進分攤或踩塔人數（繁中服移植新增）。
+            var participants = snapshot.InArea(Area, center, heading, Exclude)
+                .Where(member => member.Actor == null || !member.Actor.IsActive || member.Actor.Entity.HP != 0).ToList();
             var minimum = RequiredPlayers ?? MinPlayers;
             var maximum = RequiredPlayers ?? MaxPlayers;
             string reason = null;

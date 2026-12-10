@@ -27,12 +27,105 @@ namespace Simulant.UI
         private bool _displayedPendingCleanup;
         private bool _displayedReadyToStart;
         private bool _displayedReadyToRetry;
+        // 連續練習（繁中服移植新增）：一輪演完後自動再開始，直到達到指定次數。
+        private readonly NumericTextBoxEx _numRepeat;
+        // 指定種子（繁中服移植新增）：填入紀錄裡的「本場模擬種子」即可重現同一場的隨機結果。
+        private readonly TextBoxEx _txtSeed;
+        private int _loopTotal;
+        private int _loopRemaining;
+        private DateTime? _loopNextAt;
+        private const double LoopRestartDelaySeconds = 3;
 
         public PresetControl()
         {
             InitializeComponent();
             toolTip.SetToolTip(btnRetry, "清理當前模擬，恢復本階段場地和出生點，使用上一場的種子再次開始。");
             _optionEditor = new OptionEditor(tableOptions, toolTip);
+            _numRepeat = new NumericTextBoxEx
+            {
+                Minimum = 1,
+                Maximum = 99,
+                Value = 1,
+                Width = 26,
+                Anchor = AnchorStyles.None,
+                Margin = new Padding(2, 0, 2, 0),
+                TextAlign = HorizontalAlignment.Center,
+                Font = WorkbenchTheme.BodyFont,
+                AccessibleName = "連續練習輪數"
+            };
+            // 與按鈕同高的深色欄位：「連續 [n] 輪」。
+            var repeatBox = new TableLayoutPanel
+            {
+                ColumnCount = 3,
+                RowCount = 1,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(7, 0, 0, 0),
+                Padding = new Padding(8, 0, 8, 0),
+                BackColor = WorkbenchTheme.Field
+            };
+            repeatBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            repeatBox.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            repeatBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            repeatBox.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            repeatBox.Paint += (sender, e) =>
+            {
+                using (var pen = new System.Drawing.Pen(WorkbenchTheme.Stroke))
+                    e.Graphics.DrawRectangle(pen, 0, 0, repeatBox.Width - 1, repeatBox.Height - 1);
+            };
+            Label RepeatCaption(string text) => new Label
+            {
+                Text = text,
+                AutoSize = true,
+                Anchor = AnchorStyles.None,
+                Margin = Padding.Empty,
+                Font = WorkbenchTheme.SmallFont,
+                ForeColor = WorkbenchTheme.Muted,
+                BackColor = WorkbenchTheme.Field
+            };
+            repeatBox.Controls.Add(RepeatCaption("連續"), 0, 0);
+            repeatBox.Controls.Add(_numRepeat, 1, 0);
+            repeatBox.Controls.Add(RepeatCaption("輪"), 2, 0);
+            toolTip.SetToolTip(repeatBox, "連續練習輪數。大於 1 時，每輪演完後會自動開始下一輪，按「停止模擬」可中斷。");
+            toolTip.SetToolTip(_numRepeat, "連續練習輪數。大於 1 時，每輪演完後會自動開始下一輪，按「停止模擬」可中斷。");
+            actions.ColumnCount = 5;
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112F));
+            actions.Controls.Add(repeatBox, 3, 0);
+
+            _txtSeed = new TextBoxEx
+            {
+                BorderStyle = BorderStyle.None,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(4, 0, 0, 0),
+                MaxLength = 10,
+                ImeMode = ImeMode.Disable,
+                Font = WorkbenchTheme.BodyFont,
+                AccessibleName = "指定種子"
+            };
+            var seedBox = new TableLayoutPanel
+            {
+                ColumnCount = 2,
+                RowCount = 1,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(7, 0, 0, 0),
+                Padding = new Padding(8, 0, 8, 0),
+                BackColor = WorkbenchTheme.Field
+            };
+            seedBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            seedBox.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            seedBox.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            seedBox.Paint += (sender, e) =>
+            {
+                using (var pen = new System.Drawing.Pen(WorkbenchTheme.Stroke))
+                    e.Graphics.DrawRectangle(pen, 0, 0, seedBox.Width - 1, seedBox.Height - 1);
+            };
+            seedBox.Controls.Add(RepeatCaption("種子"), 0, 0);
+            seedBox.Controls.Add(_txtSeed, 1, 0);
+            const string seedTip = "指定隨機種子。填入紀錄裡「本場模擬種子」的數字，就會重現那一場的點名、火雷等隨機結果；留空則每場隨機。" +
+                "選項不同或插件更新後，同一個種子的結果可能不同。";
+            toolTip.SetToolTip(seedBox, seedTip);
+            toolTip.SetToolTip(_txtSeed, seedTip);
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168F));
+            actions.Controls.Add(seedBox, 4, 0);
             optionsScroll.SetContent(optionsContent);
             _optionEditor.ValueChanged += SavePresetOptions;
             _sessionStateTimer = new System.Windows.Forms.Timer(components)
@@ -49,6 +142,7 @@ namespace Simulant.UI
                     UpdateButtons();
 
                 UpdateQuickControls();
+                TickLoop();
             };
 
             Disposed += (sender, e) =>
@@ -68,6 +162,7 @@ namespace Simulant.UI
 
         internal void LoadPreset(SimPresetBase preset)
         {
+            CancelLoop();
             StopCurrentSession();
 
             if (!ReferenceEquals(_preset, preset))
@@ -96,6 +191,8 @@ namespace Simulant.UI
 
         internal void ClearPreset()
         {
+            _loopRemaining = 0;
+            _loopNextAt = null;
             StopCurrentSession();
 
             _preset = null;
@@ -157,7 +254,40 @@ namespace Simulant.UI
             => _optionEditor.Clear();
 
         private void btnStart_Click(object sender, EventArgs e)
-            => StartCurrentSession();
+        {
+            _loopTotal = (int)_numRepeat.Value;
+            _loopRemaining = _loopTotal - 1;
+            _loopNextAt = null;
+            if (_loopTotal > 1)
+                _host?.LogSim($"連續練習：共 {_loopTotal} 輪，現在是第 1 輪。");
+            StartCurrentSession();
+        }
+
+        private void CancelLoop()
+        {
+            _loopRemaining = 0;
+            _loopNextAt = null;
+        }
+
+        private void TickLoop()
+        {
+            if (_loopRemaining <= 0 || _preparingStart || _session?.ExerciseCompleted != true)
+                return;
+
+            if (_loopNextAt == null)
+            {
+                _loopNextAt = DateTime.UtcNow.AddSeconds(LoopRestartDelaySeconds);
+                return;
+            }
+
+            if (DateTime.UtcNow < _loopNextAt.Value)
+                return;
+
+            _loopNextAt = null;
+            _loopRemaining--;
+            _host?.LogSim($"連續練習：開始第 {_loopTotal - _loopRemaining} / {_loopTotal} 輪。");
+            StartCurrentSession();
+        }
 
         private void btnRetry_Click(object sender, EventArgs e)
             => RetryCurrentSession();
@@ -199,6 +329,22 @@ namespace Simulant.UI
                     }
 
                     seed = attempt.Value.Seed;
+                }
+
+                if (!retry)
+                {
+                    var text = _txtSeed.Text.Trim();
+                    if (text.Length != 0)
+                    {
+                        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var manual))
+                        {
+                            CancelLoop();
+                            _host.LogWarning($"種子「{text}」不是有效的數字（0 到 2147483647），請修正或清空後再開始。");
+                            return;
+                        }
+
+                        seed = manual;
+                    }
                 }
 
                 // 只在实际启动时读取原生区域编号，状态轮询不访问游戏内存。
@@ -265,6 +411,7 @@ namespace Simulant.UI
         private void btnEnd_Click(object sender, EventArgs e)
         {
             _host?.LogVerbose("點選 btnEnd");
+            CancelLoop();
             StopCurrentSession();
             UpdateButtons();
         }

@@ -201,7 +201,7 @@ namespace Simulant.Simulation.Mechanics
                 {
                     Failed?.Invoke(result);
 
-                    if (result.FailureSeverity == MechanicFailureSeverity.Fatal)
+                    if (result.FailureSeverity == MechanicFailureSeverity.Fatal && !result.ContinueAfterFatal)
                         throw new SimMechanicFailedException(Name, result.Reason, result.FailureReported);
                 }
 
