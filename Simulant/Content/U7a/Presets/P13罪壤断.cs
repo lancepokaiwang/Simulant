@@ -47,6 +47,8 @@ namespace Simulant.Content.U7a.Presets
         private int[] _targets;
         private int[] _free;
         private bool[] _fire;
+        // 被連線的人陣亡後，那一道連線取消，不再有拘束、衝鋒與結算（繁中服分支新增）。
+        private readonly bool[] _cancelled = new bool[4];
 
         [SimOption] public bool EastWest { get; set; }
         [SimOption] public bool SouthQueue { get; set; }
@@ -153,8 +155,11 @@ namespace Simulant.Content.U7a.Presets
                 .At(castEffectAt, () => caster.ExecuteActionEffect(castAction, caster, null, null, 1, 0.6f), "罪壤斷讀條結算")
                 .At(lockAt, () => Lock(wave, caster), "解除連線並施加浮空拘束")
                 .After(0.52, () => caster.ActorControl(ActorControlCategory.SetModelState, 28), "施法者蓄力姿態")
-                .At(chargeAt, () => caster.ExecuteActionEffect(chargeAction, Eden.Party[_targets[wave]], _chargeHeadings[wave], null, 1, 3.1f),
-                    "雷火衝鋒")
+                .At(chargeAt, () =>
+                {
+                    if (!_cancelled[wave])
+                        caster.ExecuteActionEffect(chargeAction, Eden.Party[_targets[wave]], _chargeHeadings[wave], null, 1, 3.1f);
+                }, "雷火衝鋒")
                 .After(hitDelay, () => ResolveHit(wave), "火線分攤或雷線點名結算")
                 .After(0.12, () => caster.ActorControl(ActorControlCategory.SetModelState, 0), "施法者恢復姿態");
 
@@ -175,12 +180,25 @@ namespace Simulant.Content.U7a.Presets
 
         private void Link(int wave, SimActor actor, double at)
         {
-            var target = _targets[wave];
-            actor.TetherTo(Eden.Party[target], _fire[wave] ? 249u : 287u);
-            // 繁中服移植新增：被連線的人在小隊列表上顯示點名狀態，命中時移除。狀態編號是推測的。
-            Eden.Party[target].SetStatus(StatusId.连线点名, 14, 0, actor);
-            var side = wave % 2;
-            MoveInLine(target, side, wave / 2, at + 3, side == 0 ? 13.4 : 16.5);
+            // 原定被連線的人若已陣亡，從還沒被連線的活人裡改選（繁中服分支新增：首領的機制不會對陣亡者使用）。
+            var retargeted = RetargetIfDead(_targets[wave], slot => !_targets.Contains(slot));
+            if (retargeted < 0)
+                _cancelled[wave] = true;
+            else
+            {
+                if (retargeted != _targets[wave])
+                {
+                    _targets[wave] = retargeted;
+                    _free = QueuePriority.Where(slot => !_targets.Contains(slot)).ToArray();
+                }
+
+                var target = _targets[wave];
+                actor.TetherTo(Eden.Party[target], _fire[wave] ? 249u : 287u);
+                // 繁中服移植新增：被連線的人在小隊列表上顯示點名狀態，命中時移除。狀態編號是推測的。
+                Eden.Party[target].SetStatus(StatusId.连线点名, 14, 0, actor);
+                var side = wave % 2;
+                MoveInLine(target, side, wave / 2, at + 3, side == 0 ? 13.4 : 16.5);
+            }
 
             if (wave == _targets.Length - 1)
             {
@@ -226,6 +244,18 @@ namespace Simulant.Content.U7a.Presets
         private void Lock(int wave, SimActor actor)
         {
             var slot = _targets[wave];
+            if (_cancelled[wave])
+                return;
+
+            // 連線期間陣亡：連線消失，這一道到此為止。
+            if (!IsAlive(slot))
+            {
+                _cancelled[wave] = true;
+                actor.CancelTether();
+                Eden.Party[slot].RemoveStatus(StatusId.连线点名);
+                return;
+            }
+
             var player = Eden.Party[slot];
             _lockedPositions[wave] = player.JudgementPosition;
             _chargeHeadings[wave] = (float)actor.Pos.HeadingTo(_lockedPositions[wave]);
@@ -244,7 +274,17 @@ namespace Simulant.Content.U7a.Presets
         {
             var target = _targets[wave];
             var position = _lockedPositions[wave];
+            if (_cancelled[wave])
+                return;
+
             Eden.Party[target].RemoveStatus(StatusId.连线点名);
+            // 拘束後才陣亡：衝鋒落空，沒有分攤或扇形。
+            if (!IsAlive(target))
+            {
+                _cancelled[wave] = true;
+                return;
+            }
+
             if (!_fire[wave])
             {
                 var helper = Helper(0, position);
@@ -254,8 +294,9 @@ namespace Simulant.Content.U7a.Presets
             }
 
             var snapshot = PartySnapshot.Capture(Eden.Party);
-            var nearest = snapshot.Nearest(position, 1, Eden.Party[target])[0];
-            var heading = (float)position.HeadingTo(nearest.Position);
+            // 火線朝離目標最近、還活著的人發射；沒有其他活人時朝目標自己的面向。
+            var candidates = snapshot.Nearest(position, 1, Eden.Party[target]);
+            var heading = candidates.Count != 0 ? (float)position.HeadingTo(candidates[0].Position) : Eden.Party[target].Heading;
             var mechanic = HitArea("火線四人分攤", ActionArea.Cone(60, 90), position, heading, result =>
             {
                 var helper = Helper(0, position, heading);
@@ -268,6 +309,9 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveLightningCones(int wave)
         {
+            if (_cancelled[wave])
+                return;
+
             var snapshot = PartySnapshot.Capture(Eden.Party);
             var target = _targets[wave];
             var position = _lockedPositions[wave];

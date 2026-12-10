@@ -41,8 +41,11 @@ namespace Simulant.Simulation.Mechanics
         public AreaMechanic(string name, ActionArea area, int centerSlot)
             : this(name, area)
         {
+            _centerSlot = centerSlot;
             CenterAtResolve = snapshot => snapshot.Get(centerSlot).Position;
         }
+
+        private readonly int? _centerSlot;
 
         /// <summary>比较实际参与者和预定槽位，忽略名单的排列顺序。</summary>
         public static string CheckPartyAssignment(IReadOnlyList<PartyMemberSnapshot> participants, IEnumerable<int> expected)
@@ -67,11 +70,19 @@ namespace Simulant.Simulation.Mechanics
         protected override MechanicResult Evaluate(PartySnapshot snapshot)
         {
             snapshot = LockedSnapshot ?? snapshot;
+
+            // 以某位隊員為中心的機制（點名分散、點名分攤等）：該隊員已陣亡時，這個機制不會發生（繁中服分支新增，依使用者說明）。
+            if (_centerSlot.HasValue && snapshot.IsDead(_centerSlot.Value))
+                return new MechanicResult(snapshot, Array.Empty<PartyMemberSnapshot>(), true, failureSeverity: FailureSeverity)
+                {
+                    Skipped = true
+                };
+
             var center = CenterAtResolve?.Invoke(snapshot) ?? Center;
             var heading = HeadingAtResolve?.Invoke(snapshot) ?? Heading;
             // 已陣亡的隊員不再被判定命中，也不算進分攤或踩塔人數（繁中服移植新增）。
             var participants = snapshot.InArea(Area, center, heading, Exclude)
-                .Where(member => member.Actor == null || !member.Actor.IsActive || member.Actor.Entity.HP != 0).ToList();
+                .Where(member => !PartySnapshot.IsDead(member)).ToList();
             var minimum = RequiredPlayers ?? MinPlayers;
             var maximum = RequiredPlayers ?? MaxPlayers;
             string reason = null;

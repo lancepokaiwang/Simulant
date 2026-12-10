@@ -4,6 +4,7 @@ using Simulant.Game.FFCS.Client.Network;
 using Simulant.Game.FFCS.Client.UI;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 namespace Simulant.Simulation.Runtime
@@ -33,8 +34,12 @@ namespace Simulant.Simulation.Runtime
             IEnumerable<SimActor> hitTargets, int? packetTargetCapacity, float animationLock)
         {
             Entity.ExecuteActionEffect(actionId, target?.Entity, heading, animationLock);
-            CombatLog?.Ability(Entity, actionId, target?.Entity, null, heading, animationLock, hitTargets, packetTargetCapacity);
+            CombatLog?.Ability(Entity, actionId, target?.Entity, null, heading, animationLock, AliveOnly(hitTargets), packetTargetCapacity);
         }
+
+        /// <summary>機制的命中名單不包含已陣亡的角色（繁中服分支新增）；只影響產生的戰鬥紀錄。</summary>
+        private static IEnumerable<SimActor> AliveOnly(IEnumerable<SimActor> hitTargets)
+            => hitTargets?.Where(actor => actor == null || !actor.IsActive || actor.Entity.HP != 0).ToArray();
 
         public void ExecuteActionEffectAt<TActionEnum>(TActionEnum actionId, Vector3 position, float heading,
             float animationLock = 0, IEnumerable<SimActor> hitTargets = null, int? packetTargetCapacity = null)
@@ -47,7 +52,7 @@ namespace Simulant.Simulation.Runtime
             IEnumerable<SimActor> hitTargets = null, int? packetTargetCapacity = null)
         {
             Entity.ExecuteActionEffectAt(actionId, position, heading, animationLock);
-            CombatLog?.Ability(Entity, actionId, null, position, heading, animationLock, hitTargets, packetTargetCapacity);
+            CombatLog?.Ability(Entity, actionId, null, position, heading, animationLock, AliveOnly(hitTargets), packetTargetCapacity);
         }
 
         public void ActorMove(Vector3 position, float heading, byte speed = 20, ActorMoveFlags flags = ActorMoveFlags.None)

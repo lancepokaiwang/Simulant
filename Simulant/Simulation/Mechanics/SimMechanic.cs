@@ -176,7 +176,9 @@ namespace Simulant.Simulation.Mechanics
                     return;
                 }
 
-                Visual?.Invoke(result);
+                // 目標已陣亡而略過的機制沒有演出（繁中服分支新增）。
+                if (!result.Skipped)
+                    Visual?.Invoke(result);
             }
         }
 
@@ -199,7 +201,11 @@ namespace Simulant.Simulation.Mechanics
                 if (Simulant.Core.Logging.SimTrace.Enabled && !(this is MechanicGroup))
                     Simulant.Core.Logging.SimTrace.Write(Simulant.Core.Logging.SimTrace.DescribeMechanic(Name, result));
 
-                if (result.Success)
+                if (result.Skipped)
+                {
+                    // 略過的機制不算成功也不算失敗；收尾回呼仍然執行，流程才不會卡住。
+                }
+                else if (result.Success)
                     Succeeded?.Invoke(result);
                 else
                 {

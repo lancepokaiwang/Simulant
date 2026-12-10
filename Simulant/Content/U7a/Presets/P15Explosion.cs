@@ -181,6 +181,9 @@ namespace Simulant.Content.U7a.Presets
                 .At(TankbusterCast, () =>
                 {
                     var tank = TopEnmity();
+                    // 仇恨列表已排除陣亡者；全員陣亡時沒有目標。
+                    if (!tank.IsActive || tank.Entity.HP == 0)
+                        return;
                     Boss.ExecuteActionEffect(ActionId.连锁爆印刻, tank, null, null, 1, 0.6f);
                     tank.SetStatus(StatusId.连锁爆印, (float)(BurnMarksAt - TankbusterCast), 0, Boss);
                 }, "連鎖爆印銘刻結算")
@@ -283,17 +286,18 @@ namespace Simulant.Content.U7a.Presets
         private void ResolveBurnMarks()
         {
             var snapshot = PartySnapshot.Capture(Eden.Party);
-            var top = TopEnmity();
-            var first = 0;
-            for (var slot = 0; slot < Eden.Party.Count; slot++)
-            {
-                if (ReferenceEquals(Eden.Party[slot], top))
-                    first = slot;
-            }
+            // 爆印跟著身上帶有連鎖爆印、而且還活著的人；持有者已陣亡時不會引爆。
+            var first = FindAliveWithStatus(StatusId.连锁爆印);
+            if (first < 0)
+                return;
 
-            var second = snapshot.Nearest(snapshot.Get(first).Position, 1, Eden.Party[first])[0].Slot;
             Eden.Party[first].RemoveStatus(StatusId.连锁爆印);
-            Run(new[] { first, second }.Select(slot =>
+            var targets = new List<int> { first };
+            // 第二個圈在離持有者最近、還活著的人身上。
+            var nearest = snapshot.Nearest(snapshot.Get(first).Position, 1, Eden.Party[first]);
+            if (nearest.Count != 0)
+                targets.Add(nearest[0].Slot);
+            Run(targets.Select(slot =>
             {
                 var mark = Spread("連鎖爆印", slot, ActionId.爆印, protectCrystal: false);
                 mark.LockedSnapshot = snapshot;

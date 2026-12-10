@@ -103,6 +103,7 @@ namespace Simulant.Content.U7a.Presets
         };
         private static readonly int[] Partners = { 6, 5, 4, 7, 2, 1, 0, 3 };
         private readonly float[] _coneHeadings = new float[8];
+        private readonly bool[] _coneActive = new bool[8];
         private bool _coneStack;
         private bool _coneStackOnSupports;
 
@@ -171,17 +172,41 @@ namespace Simulant.Content.U7a.Presets
             var first = Random.Next(8);
             var second = (first + 1 + Random.Next(7)) % 8;
             _tethered = new[] { first, second };
+            AssignLanes();
+        }
 
+        // 依被連線的兩人決定 TH 與 DPS 各走哪一側；兩人同組時依優先級換位。連線改選後要重新計算。
+        private void AssignLanes()
+        {
             for (var slot = 0; slot < 8; slot++)
                 _lanes[slot] = slot < 4 ? -1 : 1;
-            if (_lanes[first] == _lanes[second])
+
+            var first = _tethered[0];
+            var second = _tethered[1];
+            if (first < 0 || second < 0 || _lanes[first] != _lanes[second])
+                return;
+
+            var flex = Priority[first] < Priority[second] ? first : second;
+            // 另一組固定由 MT 或 D1 換過來。
+            var partner = _lanes[flex] < 0 ? 4 : 0;
+            _lanes[flex] = -_lanes[flex];
+            _lanes[partner] = -_lanes[partner];
+        }
+
+        // 原定被連線的人若已陣亡，改連還活著的人（首領的機制不會對陣亡者使用）；沒有人可選時取消那條連線。
+        private void RetargetTethers()
+        {
+            var changed = false;
+            for (var i = 0; i < _tethered.Length; i++)
             {
-                var flex = Priority[first] < Priority[second] ? first : second;
-                // 另一組固定由 MT 或 D1 換過來。
-                var partner = _lanes[flex] < 0 ? 4 : 0;
-                _lanes[flex] = -_lanes[flex];
-                _lanes[partner] = -_lanes[partner];
+                var other = _tethered[1 - i];
+                var chosen = RetargetIfDead(_tethered[i], slot => slot != other);
+                changed |= chosen != _tethered[i];
+                _tethered[i] = chosen;
             }
+
+            if (changed)
+                AssignLanes();
         }
 
         private static Vector2 HaloPosition(int clockSpot) => Center + HaloRadius * UnitVector(Math.PI - clockSpot * Math.PI / 4);
@@ -218,6 +243,10 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < 8; i++)
             {
                 var slot = i;
+                // 扇形只瞄準還活著的人；沒有被瞄準的人，後續三發也不存在。
+                _coneActive[slot] = IsAlive(slot);
+                if (!_coneActive[slot])
+                    continue;
                 var heading = (float)origin.HeadingTo(snapshot.Get(slot).Position);
                 _coneHeadings[slot] = heading;
                 var cone = HitArea("第一發扇形引導", ActionArea.Cone(ConeRange, ConeAngle), origin, heading, result =>
@@ -236,6 +265,8 @@ namespace Simulant.Content.U7a.Presets
             var cones = new List<SimMechanic>();
             for (var i = 0; i < 8; i++)
             {
+                if (!_coneActive[i])
+                    continue;
                 var heading = (float)(_coneHeadings[i] - steps * HalfStep);
                 cones.Add(Avoid(name, ActionId.旋风破_后续, Center, HaloHelperStart + i, ActionArea.Cone(ConeRange, ConeAngle), heading,
                     MechanicFailureSeverity.Fatal));
@@ -409,8 +440,11 @@ namespace Simulant.Content.U7a.Presets
                 {
                     // 光輪召喚讀條結束時，光輪與連線同時出現（連線時間取自 FFLogs 記錄的獵物狀態；光輪出現時間依使用者說明與連線同時）。
                     ShowHalos(true);
+                    RetargetTethers();
                     for (var i = 0; i < _tethered.Length; i++)
                     {
+                        if (_tethered[i] < 0)
+                            continue;
                         var image = _images[3 + i];
                         var player = Eden.Party[_tethered[i]];
                         image.TetherTo(player, 249u);
@@ -452,6 +486,8 @@ namespace Simulant.Content.U7a.Presets
                 {
                     for (var i = 0; i < _tethered.Length; i++)
                     {
+                        if (!IsAlive(_tethered[i]))
+                            continue;
                         var image = _images[3 + i];
                         var player = Eden.Party[_tethered[i]];
                         image.ExecuteActionEffect(ActionId.光轮召唤_急冲刺, player, (float)image.Pos.HeadingTo(player.Pos), null, 1, 3.1f);
@@ -517,8 +553,15 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < _tethered.Length; i++)
             {
                 var image = _images[3 + i];
-                var player = Eden.Party[_tethered[i]];
                 image.CancelTether();
+                // 被連線的人在這之前陣亡：連線消失，這一側不再有拘束與分攤。
+                if (!IsAlive(_tethered[i]))
+                {
+                    _tethered[i] = -1;
+                    continue;
+                }
+
+                var player = Eden.Party[_tethered[i]];
                 image.ExecuteActionEffect(ActionId.浮游拘束, player, (float)image.Pos.HeadingTo(player.Pos), null, 1, 2.1f);
                 Eden.EntityManager.SetMovementLockStatus(player, (ushort)StatusId.浮游拘束, FettersDuration, 0xC8, image);
                 player.SuspendBehavior(FettersDuration);
@@ -540,6 +583,8 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < _tethered.Length; i++)
             {
                 var target = _tethered[i];
+                if (target < 0)
+                    continue;
                 var image = _images[3 + i];
                 var lane = _lanes[target];
                 var group = Enumerable.Range(0, 8).Where(slot => _lanes[slot] == lane).ToArray();
