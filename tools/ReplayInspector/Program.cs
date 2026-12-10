@@ -11,11 +11,11 @@ namespace Simulant.ReplayTool
         {
             if (args.Length == 0 || args[0] == "--help")
             {
-                Console.WriteLine("回放只讀檢查和轉換工具");
-                Console.WriteLine("Simulant.ReplayInspector.exe <回放.dat> [--output <新目錄>] [--profile CN7.57|CN7.58]");
-                Console.WriteLine("Simulant.ReplayInspector.exe convert <回放.dat> --profile CN7.58 [--start-ms <毫秒>] [--end-ms <毫秒>] [--output <新目錄>]");
-                Console.WriteLine("Simulant.ReplayInspector.exe generate <timeline.json> --output <新C#檔案>");
-                Console.WriteLine("Simulant.ReplayInspector.exe health <回放.dat> --actor-id <十六進位制ID> --start-ms <毫秒> --end-ms <毫秒> [--output <新目錄>]");
+                Console.WriteLine("回放只读检查和转换工具");
+                Console.WriteLine("Simulant.ReplayInspector.exe <回放.dat> [--output <新目录>] [--profile CN7.57|CN7.58]");
+                Console.WriteLine("Simulant.ReplayInspector.exe convert <回放.dat> --profile CN7.58 [--start-ms <毫秒>] [--end-ms <毫秒>] [--output <新目录>]");
+                Console.WriteLine("Simulant.ReplayInspector.exe generate <timeline.json> --output <新C#文件>");
+                Console.WriteLine("Simulant.ReplayInspector.exe health <回放.dat> --actor-id <十六进制ID> --start-ms <毫秒> --end-ms <毫秒> [--output <新目录>]");
                 return args.Length == 0 ? 2 : 0;
             }
 
@@ -26,7 +26,7 @@ namespace Simulant.ReplayTool
                 var health = args[0] == "health";
                 var inputIndex = convert || generate || health ? 1 : 0;
                 if (args.Length <= inputIndex)
-                    throw new ArgumentException("缺少輸入檔案。");
+                    throw new ArgumentException("缺少输入文件。");
 
                 var input = args[inputIndex];
                 string output = null, profile = null;
@@ -37,7 +37,7 @@ namespace Simulant.ReplayTool
                 {
                     var option = args[i];
                     if (++i >= args.Length)
-                        throw new ArgumentException("缺少引數值：" + option);
+                        throw new ArgumentException("缺少参数值：" + option);
 
                     switch (option)
                     {
@@ -56,19 +56,19 @@ namespace Simulant.ReplayTool
                         case "--actor-id" when health:
                             var value = args[i].StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? args[i].Substring(2) : args[i];
                             if (!uint.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out actorId) || actorId == 0)
-                                throw new ArgumentException("--actor-id 需要有效的十六進位制實體 ID。");
+                                throw new ArgumentException("--actor-id 需要有效的十六进制实体 ID。");
                             break;
                         default:
-                            throw new ArgumentException("無法識別引數：" + option);
+                            throw new ArgumentException("无法识别参数：" + option);
                     }
                 }
 
                 if (generate)
                 {
                     if (output == null)
-                        throw new ArgumentException("請指定 --output 和新的 C# 檔名。");
+                        throw new ArgumentException("请指定 --output 和新的 C# 文件名。");
                     ReplayConversion.Generate(input, output);
-                    Console.WriteLine("C# 時間軸底稿：" + Path.GetFullPath(output));
+                    Console.WriteLine("C# 时间轴底稿：" + Path.GetFullPath(output));
                     return 0;
                 }
 
@@ -79,8 +79,8 @@ namespace Simulant.ReplayTool
                 if (convert)
                 {
                     ReplayConversion.Convert(input, output, profile, startMs, endMs);
-                    Console.WriteLine("匯出完成：" + Path.GetFullPath(output));
-                    Console.WriteLine("時間軸位於 timeline.json 和 timeline.g.cs，整份回放的調查清單位於 summary.md 和 TSV 檔案。");
+                    Console.WriteLine("导出完成：" + Path.GetFullPath(output));
+                    Console.WriteLine("时间轴位于 timeline.json 和 timeline.g.cs，整份回放的调查清单位于 summary.md 和 TSV 文件。");
                     return 0;
                 }
 
@@ -89,20 +89,20 @@ namespace Simulant.ReplayTool
                     if (actorId == 0 || endMs == uint.MaxValue)
                         throw new ArgumentException("血量提取需要 --actor-id 和 --end-ms。");
                     ReplayHealthExport.Export(input, output, profile, actorId, startMs, endMs);
-                    Console.WriteLine("血量樣本：" + Path.Combine(Path.GetFullPath(output), "health.tsv"));
+                    Console.WriteLine("血量样本：" + Path.Combine(Path.GetFullPath(output), "health.tsv"));
                     return 0;
                 }
 
                 var result = ReplayInspector.Export(input, output, profile);
-                Console.WriteLine(FormattableString.Invariant($"讀取完成：{result.PacketCount} 條記錄，{result.OpcodeCount} 種 opcode，最大時間 {result.MaxTimestampMs / 1000.0:F3} 秒。"));
-                Console.WriteLine("原檔案 SHA-256：" + result.Sha256);
-                Console.WriteLine("輸出目錄：" + result.OutputDirectory);
-                Console.WriteLine("請先檢視 summary.md 與 opcodes.csv；全部記錄位於 packets.csv。");
+                Console.WriteLine(FormattableString.Invariant($"读取完成：{result.PacketCount} 条记录，{result.OpcodeCount} 种 opcode，最大时间 {result.MaxTimestampMs / 1000.0:F3} 秒。"));
+                Console.WriteLine("原文件 SHA-256：" + result.Sha256);
+                Console.WriteLine("输出目录：" + result.OutputDirectory);
+                Console.WriteLine("请先查看 summary.md 与 opcodes.csv；全部记录位于 packets.csv。");
                 return 0;
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine("回放處理失敗：" + ex.Message);
+                Console.Error.WriteLine("回放处理失败：" + ex.Message);
                 return 1;
             }
         }
@@ -110,7 +110,7 @@ namespace Simulant.ReplayTool
         private static uint ParseMilliseconds(string value, string option)
         {
             if (!uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var milliseconds))
-                throw new ArgumentException(option + " 需要非負的整數毫秒。");
+                throw new ArgumentException(option + " 需要非负的整数毫秒。");
 
             return milliseconds;
         }

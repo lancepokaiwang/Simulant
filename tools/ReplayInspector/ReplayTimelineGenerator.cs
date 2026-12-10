@@ -36,7 +36,7 @@ namespace Simulant.Replay
                     var label = new string(e.Kind.Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
                     Pending.TryGetValue(label, out var count);
                     Pending[label] = count + 1;
-                    _nodes.Add($"// 待核對 {time}s {label}，記錄 {e.Record}，實體 {e.Actor?.ToString() ?? "無"}");
+                    _nodes.Add($"// 待核对 {time}s {label}，记录 {e.Record}，实体 {e.Actor?.ToString() ?? "无"}");
                 }
                 else if (statement.Length != 0)
                 {
@@ -45,8 +45,8 @@ namespace Simulant.Replay
                 }
             }
 
-            _writer.WriteLine("// 回放時間軸底稿。接入時提供小隊對應關係，複核點名、命中與隨機邏輯。");
-            _writer.WriteLine($"// 區域 {_document.TerritoryId}，視窗 {_document.StartMs}–{_document.EndMs} ms。");
+            _writer.WriteLine("// 回放时间轴底稿。接入时提供小队对应关系，复核点名、命中与随机逻辑。");
+            _writer.WriteLine($"// 区域 {_document.TerritoryId}，窗口 {_document.StartMs}–{_document.EndMs} ms。");
             _writer.WriteLine("using Simulant.Core.Entity;");
             _writer.WriteLine("using Simulant.Game;");
             _writer.WriteLine("using Simulant.Game.FFCS.Client.Game.Network;");
@@ -252,7 +252,7 @@ namespace Simulant.Replay
         private static string Float(float value)
         {
             if (!ReplayPosition.Finite(value))
-                throw new InvalidDataException("時間軸包含非有限數。");
+                throw new InvalidDataException("时间轴包含非有限数。");
 
             return value.ToString("R", CultureInfo.InvariantCulture) + "f";
         }

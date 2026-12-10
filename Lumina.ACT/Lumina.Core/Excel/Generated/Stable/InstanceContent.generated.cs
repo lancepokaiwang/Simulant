@@ -36,8 +36,8 @@ namespace Lumina.Excel.Sheets
         public global::Lumina.Excel.Collection<ushort> BossCurrencyB => new global::Lumina.Excel.Collection<ushort>(page, offset, offset, BossCurrencyBCtor, 5);
         public global::Lumina.Excel.Collection<ushort> BossCurrencyC => new global::Lumina.Excel.Collection<ushort>(page, offset, offset, BossCurrencyCCtor, 5);
         public ushort Unknown1 => page.ReadUInt16(offset + 88);
-        public byte Unknown8 => page.ReadUInt8(offset + 90);
-        public bool LimitedTimeBonus => page.ReadPackedBool(offset + 91, 0);
+        public byte Unknown8 => (global::Lumina.Excel.LegacySchema.On ? default(byte) : page.ReadUInt8(offset + 90));
+        public bool LimitedTimeBonus => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(91, 90), (byte)global::Lumina.Excel.LegacySchema.O(0, 0));
         public global::Lumina.Excel.RowRef<Cutscene> Cutscene => new global::Lumina.Excel.RowRef<Cutscene>(page.Module, page.ReadUInt32(offset + 92), page.Language);
         /// <summary>
         /// Points to the game object ID of the exit range.
@@ -69,18 +69,18 @@ namespace Lumina.Excel.Sheets
         public short PartyCondition => page.ReadInt16(offset + 156);
         public global::Lumina.Excel.RowRef<InstanceContentType> InstanceContentType => new global::Lumina.Excel.RowRef<InstanceContentType>(page.Module, (uint)page.ReadUInt8(offset + 158), page.Language);
         public byte WeekRestriction => page.ReadUInt8(offset + 159);
-        public byte Unknown9 => page.ReadUInt8(offset + 160);
-        public global::Lumina.Excel.RowRef<QTE> QTE1 => new global::Lumina.Excel.RowRef<QTE>(page.Module, (uint)page.ReadUInt8(offset + 161), page.Language);
-        public global::Lumina.Excel.RowRef<QTE> QTE2 => new global::Lumina.Excel.RowRef<QTE>(page.Module, (uint)page.ReadUInt8(offset + 162), page.Language);
-        public byte Unknown12 => page.ReadUInt8(offset + 163);
-        public global::Lumina.Excel.RowRef<ContentAttributeRect> ContentAttributeRect => new global::Lumina.Excel.RowRef<ContentAttributeRect>(page.Module, (uint)page.ReadUInt8(offset + 164), page.Language);
-        public byte Unknown13 => page.ReadUInt8(offset + 165);
-        public bool Unknown14 => page.ReadPackedBool(offset + 166, 0);
-        public bool Unknown15 => page.ReadPackedBool(offset + 166, 1);
-        public bool Unknown16 => page.ReadPackedBool(offset + 166, 2);
-        public bool Unknown17 => page.ReadPackedBool(offset + 166, 3);
-        public bool Unknown18 => page.ReadPackedBool(offset + 166, 4);
-        public bool AllowPhoenixDown => page.ReadPackedBool(offset + 166, 5);
+        public byte Unknown9 => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(160, 161));
+        public global::Lumina.Excel.RowRef<QTE> QTE1 => new global::Lumina.Excel.RowRef<QTE>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(161, 162)), page.Language);
+        public global::Lumina.Excel.RowRef<QTE> QTE2 => new global::Lumina.Excel.RowRef<QTE>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(162, 163)), page.Language);
+        public byte Unknown12 => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(163, 164));
+        public global::Lumina.Excel.RowRef<ContentAttributeRect> ContentAttributeRect => new global::Lumina.Excel.RowRef<ContentAttributeRect>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(164, 165)), page.Language);
+        public byte Unknown13 => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(165, 166));
+        public bool Unknown14 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(166, 167), (byte)global::Lumina.Excel.LegacySchema.O(0, 0));
+        public bool Unknown15 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(166, 167), (byte)global::Lumina.Excel.LegacySchema.O(1, 1));
+        public bool Unknown16 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(166, 167), (byte)global::Lumina.Excel.LegacySchema.O(2, 2));
+        public bool Unknown17 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(166, 167), (byte)global::Lumina.Excel.LegacySchema.O(3, 3));
+        public bool Unknown18 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(166, 167), (byte)global::Lumina.Excel.LegacySchema.O(4, 4));
+        public bool AllowPhoenixDown => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(166, 167), (byte)global::Lumina.Excel.LegacySchema.O(5, 5));
 
         private static uint BossExpCtor(global::Lumina.Excel.ExcelPage page, uint parentOffset, uint offset, uint i) => page.ReadUInt32(offset + 16 + i * 4);
         private static ushort BossCurrencyACtor(global::Lumina.Excel.ExcelPage page, uint parentOffset, uint offset, uint i) => page.ReadUInt16(offset + 58 + i * 2);

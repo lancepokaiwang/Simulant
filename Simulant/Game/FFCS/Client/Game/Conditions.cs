@@ -14,7 +14,8 @@ namespace Simulant.Game.FFCS.Client.Game
 
         // FFCS 未声明。国服 7.59。从 EventFramework.InteractWithHandlerFromSelector 写入事件占用处找到。
         // 按条件编号更新对应字节，Occupied 改变时同步可见性，收包更新也逐项调用此入口。
-        [SigPattern("83 FA 70 7D ?? 53 48 83 EC 20 48 63 C2 41 0F B6 D8")]
+        [SigPattern("83 FA 70 7D ?? 53 48 83 EC 20 48 63 C2 41 0F B6 D8",
+            "83 FA 68 7D ?? 53 48 83 EC 20 48 63 C2 41 0F B6 D8")] // 繁中服 7.3（2026.11.05）备选签名。
         public static IntPtr SetFuncPtr { get; set; }
 
         internal void Set(int index, bool value) => SetFuncPtr.Call(Ptr, index, value);

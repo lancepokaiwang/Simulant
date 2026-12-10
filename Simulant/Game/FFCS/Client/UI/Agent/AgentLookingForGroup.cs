@@ -11,14 +11,14 @@ namespace Simulant.Game.FFCS.Client.UI.Agent
         /// 上一次查看的招募详情。
         /// </summary>
         public Detailed LastViewedListing
-            => Ptr.As<Detailed>(0x2CA0);
+            => Ptr.As<Detailed>(ClientLayout.V(0x2CA0, 0x27D8));
 
         /// <summary>
         /// 当前打开的招募详情的 Content ID。<br />
         /// 仅在招募详情打开期间为非 0。
         /// </summary>
         public ulong ListingContentId
-            => Ptr.Read<ulong>(0x3620);
+            => Ptr.Read<ulong>(ClientLayout.V(0x3620, 0x3158));
 
         /// <summary>
         /// 招募详情数据。

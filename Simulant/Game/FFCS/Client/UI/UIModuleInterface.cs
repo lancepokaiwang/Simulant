@@ -23,7 +23,7 @@ namespace Simulant.Game.FFCS.Client.UI
             => Ptr.CallVFunc<IntPtr>(35).As<InfoModule>();
 
         internal UIInputData GetUIInputData() 
-            => Ptr.CallVFunc<IntPtr>(81).As<UIInputData>();
+            => Ptr.CallVFunc<IntPtr>(ClientLayout.V(81, 78)).As<UIInputData>();
 
         // FFCS 未声明。国服 7.58、7.59，国际服 7.58。
         // AgentLobby 原生登出使用虚槽 2 清除输入掩码，该入口按 ushort 掩码更新 UIInputModule。
@@ -32,10 +32,10 @@ namespace Simulant.Game.FFCS.Client.UI
             => Ptr.CallVFunc(2, (ushort)2, true);
 
         internal void HandlePacket(UIModulePacketType type, uint uintParam, IntPtr packet)
-            => Ptr.CallVFunc(125, (int)type, uintParam, packet);
+            => Ptr.CallVFunc(ClientLayout.V(125, 122), (int)type, uintParam, packet);
 
         internal void ToggleUi(UiFlags flags, bool enable, bool disableTransition = true)
-            => Ptr.CallVFunc(159, (int)flags, enable, disableTransition);
+            => Ptr.CallVFunc(ClientLayout.V(159, 156), (int)flags, enable, disableTransition);
     }
 
     internal enum UIModulePacketType

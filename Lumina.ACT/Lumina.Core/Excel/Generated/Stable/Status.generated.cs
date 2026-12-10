@@ -48,17 +48,17 @@ namespace Lumina.Excel.Sheets
         public bool Transfiguration => page.ReadPackedBool(offset + 33, 4);
         public bool IsGaze => page.ReadPackedBool(offset + 33, 5);
         public bool CanDispel => page.ReadPackedBool(offset + 33, 6);
-        public bool Unknown8 => page.ReadPackedBool(offset + 33, 7);
-        public bool InflictedByActor => page.ReadPackedBool(offset + 34, 0);
-        public bool IsPermanent => page.ReadPackedBool(offset + 34, 1);
-        public bool NoLogVfx => page.ReadPackedBool(offset + 34, 2);
-        public bool Unknown5 => page.ReadPackedBool(offset + 34, 3);
-        public bool CanStatusOff => page.ReadPackedBool(offset + 34, 4);
-        public bool IsFcBuff => page.ReadPackedBool(offset + 34, 5);
-        public bool Invisibility => page.ReadPackedBool(offset + 34, 6);
-        public bool Unknown6 => page.ReadPackedBool(offset + 34, 7);
-        public bool Unknown_70_2 => page.ReadPackedBool(offset + 35, 0);
-        public bool Unknown7 => page.ReadPackedBool(offset + 35, 1);
+        public bool Unknown8 => (!global::Lumina.Excel.LegacySchema.On && page.ReadPackedBool(offset + 33, 7));
+        public bool InflictedByActor => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(34, 33), (byte)global::Lumina.Excel.LegacySchema.O(0, 7));
+        public bool IsPermanent => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(34, 34), (byte)global::Lumina.Excel.LegacySchema.O(1, 0));
+        public bool NoLogVfx => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(34, 34), (byte)global::Lumina.Excel.LegacySchema.O(2, 1));
+        public bool Unknown5 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(34, 34), (byte)global::Lumina.Excel.LegacySchema.O(3, 2));
+        public bool CanStatusOff => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(34, 34), (byte)global::Lumina.Excel.LegacySchema.O(4, 3));
+        public bool IsFcBuff => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(34, 34), (byte)global::Lumina.Excel.LegacySchema.O(5, 4));
+        public bool Invisibility => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(34, 34), (byte)global::Lumina.Excel.LegacySchema.O(6, 5));
+        public bool Unknown6 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(34, 34), (byte)global::Lumina.Excel.LegacySchema.O(7, 6));
+        public bool Unknown_70_2 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(35, 34), (byte)global::Lumina.Excel.LegacySchema.O(0, 7));
+        public bool Unknown7 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(35, 35), (byte)global::Lumina.Excel.LegacySchema.O(1, 0));
 
         static public Status Create(global::Lumina.Excel.ExcelPage page, uint offset, uint row) => new Status(page, offset, row);
     }

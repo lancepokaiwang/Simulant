@@ -38,4 +38,28 @@ namespace Simulant.Game.NetworkC2S
         /// <summary>带目标地面请求的原生落点。</summary>
         [FieldOffset(0x18)] internal Vector3 TargetedGroundPosition;
     }
+
+    // 繁中服 7.3（2026.11.05）。普通与地面技能请求的描述符长度同为 0x30，正文头部字段顺序与 7.58 不同；
+    // 带目标地面请求（长度 0x38）与 7.58 布局一致，仍用 ActionBody 读取。
+    // 普通请求构包函数 RVA 0xA709C0，地面请求 0xA70AC0：CastProc、ActionType 在前，ActionId 在 +0x04，
+    // 请求序号、施法者朝向、动作朝向依次在 +0x08、+0x0A、+0x0C。
+    /// <summary>7.3x 客户端普通和地面技能请求的正文布局。</summary>
+    [StructLayout(LayoutKind.Explicit, Size = Size)]
+    internal struct ActionBody73
+    {
+        internal const int Size = 0x28;
+
+        [FieldOffset(0x00)] internal byte CastProc;
+        [FieldOffset(0x01)] internal byte ActionType;
+        [FieldOffset(0x04)] internal uint ActionId;
+        [FieldOffset(0x08)] internal ushort SourceSequence;
+        [FieldOffset(0x0A)] internal ushort Rotation;
+        [FieldOffset(0x0C)] internal ushort Facing;
+        /// <summary>普通请求的完整目标身份。</summary>
+        [FieldOffset(0x10)] internal ulong TargetId;
+        /// <summary>地面请求的原生落点。</summary>
+        [FieldOffset(0x10)] internal Vector3 GroundPosition;
+        /// <summary>普通请求的附加参数。</summary>
+        [FieldOffset(0x18)] internal uint ExtraParam;
+    }
 }

@@ -19,11 +19,11 @@ namespace Simulant.Game.FFCS.Client.UI.Agent
         internal ZoneLoginCallbackInterface ZoneLoginCallbackInterface => Ptr.As<ZoneLoginCallbackInterface>(0x38);
 
         // 国服/国际服 7.58。沿 Update、PlayerSetup 和 OnZoneLogin 核对阶段及登录字段。
-        internal MemoryField<byte> LobbyUpdateStage => Ptr.Field<byte>(0x129C);
-        internal MemoryField<byte> LobbyUIStage => Ptr.Field<byte>(0x129F);
+        internal MemoryField<byte> LobbyUpdateStage => Ptr.Field<byte>(ClientLayout.V(0x129C, 0x11D4));
+        internal MemoryField<byte> LobbyUIStage => Ptr.Field<byte>(ClientLayout.V(0x129F, 0x11D7));
         // set in ProcessPacketPlayerSetup, unset in LogoutCallbackInterface_OnLogout
-        internal MemoryField<bool> IsLoggedIn => Ptr.Field<bool>(0x12D8);
+        internal MemoryField<bool> IsLoggedIn => Ptr.Field<bool>(ClientLayout.V(0x12D8, 0x1210));
         // set in ZoneLoginCallbackInterface_OnZoneLogin (+0x38)
-        internal MemoryField<bool> IsLoggedIntoZone => Ptr.Field<bool>(0x12D9);
+        internal MemoryField<bool> IsLoggedIntoZone => Ptr.Field<bool>(ClientLayout.V(0x12D9, 0x1211));
     }
 }
