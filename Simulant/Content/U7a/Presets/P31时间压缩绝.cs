@@ -19,7 +19,7 @@ namespace Simulant.Content.U7a.Presets
 {
     internal enum RelativitySolution
     {
-        CN, CNHTDH, NA
+        CN, CNHTDH, NA, JP
     }
 
     internal enum RelativityDebuff
@@ -46,7 +46,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 [RelativitySolution.CN] = "國服",
                 [RelativitySolution.CNHTDH] = "國服（但改為 HTDH 優先順序）",
-                [RelativitySolution.NA] = "美服"
+                [RelativitySolution.NA] = "美服",
+                [RelativitySolution.JP] = "日服（跡部王國改：H1 H2 MT ST D1-4）"
             }),
             new ComboBoxOption<RelativityDebuff>(nameof(Initial), "初始點名", RelativityDebuff.Random, new Map<RelativityDebuff>
             {
@@ -372,7 +373,11 @@ namespace Simulant.Content.U7a.Presets
                     constrainSelf ? self - start : -1, constrainSelf ? (Predicate<int>)(code => Kind(code) == initial) : null);
                 Array.Copy(group, 0, Codes, start, 4);
             }
-            var priority = solution == RelativitySolution.CNHTDH ? new[] { 2, 0, 1, 4, 5, 6, 7, 3 } :
+            // 日服野隊（跡部王國改）的站位與國服解法相同：以黃線砂時計三角形的頂點為北，
+            // 南為 TH 短火或 TH 冰，西為 TH 中火，西南、東南為 TH 長火；北為 DPS 長火或 DPS 冰，東為 DPS 中火，西北、東北為 DPS 短火。
+            // 差別只在同類點名的左右優先級：西 ← H1 H2 MT ST D1 D2 D3 D4 → 東。
+            var priority = solution == RelativitySolution.JP ? new[] { 2, 3, 0, 1, 4, 5, 6, 7 } :
+                solution == RelativitySolution.CNHTDH ? new[] { 2, 0, 1, 4, 5, 6, 7, 3 } :
                 solution == RelativitySolution.NA ? new[] { 1, 0, 2, 3, 5, 4, 6, 7 } : Enumerable.Range(0, 8).ToArray();
             Codes[priority.Last(i => Codes[i] == 3)] = 4;
             Codes[priority.Last(i => Codes[i] == 5)] = 6;
