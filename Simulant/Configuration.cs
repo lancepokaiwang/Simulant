@@ -28,6 +28,8 @@ namespace Simulant
         public double SimLatency { get; set; } = 0.35;
         public double SlidecastWindow { get; set; } = 0.50;
         public bool GenerateActLogs { get; set; }
+        /// <summary>把執行日誌另外寫進 .log 檔（繁中服分支新增）。</summary>
+        public bool WriteLogFile { get; set; } = true;
         public bool DeveloperMode { get; set; }
         public string FfxivPath { get; set; } = string.Empty;
         public GameDataLanguage GameDataLanguage { get; set; } = GameDataLanguage.Auto;
@@ -64,6 +66,7 @@ namespace Simulant
                 SimLatency = SimLatency,
                 SlidecastWindow = SlidecastWindow,
                 GenerateActLogs = GenerateActLogs,
+                WriteLogFile = WriteLogFile,
                 DeveloperMode = DeveloperMode,
                 FfxivPath = FfxivPath?.Trim() ?? string.Empty,
                 GameDataLanguage = GameDataLanguage,

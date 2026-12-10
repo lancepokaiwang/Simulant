@@ -91,6 +91,10 @@ namespace Simulant.UI
                     max: 1, decimalPlaces: 2, hint: "防火牆開啟時，讀條剩餘時間在此範圍內的走動可以保留讀條。設為 0 時，讀條期間的走動都會打斷。"),
                 new CheckBoxOption(nameof(Configuration.GenerateActLogs), "生成 ACT 日誌（實驗性）", _draft.GenerateActLogs,
                     "開啟後可生成對應的 ACT 及網路日誌，供 Triggernometry 等外掛使用。"),
+                new CheckBoxOption(nameof(Configuration.WriteLogFile), "輸出日誌檔（.log）", _draft.WriteLogFile,
+                    "把執行日誌另外寫進外掛 DLL 所在資料夾底下的 " + Core.PluginHost.LogFolderName + " 資料夾，回報問題時可以附上。\n" +
+                    "每次啟動外掛一個檔案，只保留最近 20 個；在執行日誌頁按右鍵可以開啟資料夾。\n" +
+                    "檔案內容可能包含遊戲安裝路徑，公開分享前請先看過。"),
                 developerMode
             };
             miscTab.Controls.Add(miscTable);

@@ -195,6 +195,10 @@ namespace Simulant.Simulation.Mechanics
 
                 Result = result;
 
+                // 機制組的結果由各個子機制分別記錄，這裡不重複（繁中服分支新增）。
+                if (Simulant.Core.Logging.SimTrace.Enabled && !(this is MechanicGroup))
+                    Simulant.Core.Logging.SimTrace.Write(Simulant.Core.Logging.SimTrace.DescribeMechanic(Name, result));
+
                 if (result.Success)
                     Succeeded?.Invoke(result);
                 else

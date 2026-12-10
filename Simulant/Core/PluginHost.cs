@@ -30,7 +30,7 @@ using System.Windows.Forms;
 
 namespace Simulant.Core
 {
-    public sealed class PluginHost
+    public sealed partial class PluginHost
     {
         public static PluginHost Instance { get; set; } // 由 PluginMain 在启用和卸载时维护。
 
@@ -583,6 +583,7 @@ namespace Simulant.Core
         {
             _statusLabel = pluginStatusText;
             pluginScreenSpace.Text = "仿生石";
+            StartFileLog();
 
             try
             {
@@ -596,6 +597,7 @@ namespace Simulant.Core
                 LogError("讀取或建立全域性配置失敗，本次使用預設設定，已有檔案保持不變：" + error);
             }
 
+            FileLog?.SetEnabled(Configuration.WriteLogFile);
             _gameDataLanguage = Configuration.GameDataLanguage;
             Updater = new PluginUpdater(this, typeof(PluginMain).Assembly.GetName().Version);
             _ui = new SimulantUI(this)
@@ -755,6 +757,7 @@ namespace Simulant.Core
                 snapshot.Save(ConfigurationPath);
 
                 Configuration = snapshot;
+                FileLog?.SetEnabled(snapshot.WriteLogFile);
             }
 
             if (stopDebug)
@@ -916,6 +919,7 @@ namespace Simulant.Core
                 }
 
                 LogRuntime($"已連線 FFXIV 程序（PID {identity.Id}），開始監聽 sim 默語命令。");
+                LogClientLayout();
                 _statusLabel.Text = "仿生石已連線遊戲。";
                 return true;
             }
@@ -1078,6 +1082,7 @@ namespace Simulant.Core
                         _statusLabel.Text = "外掛已解除安裝";
 
                     _disposeCompleted = true;
+                    StopFileLog();
                 }
                 catch
                 {
@@ -1320,6 +1325,7 @@ namespace Simulant.Core
         internal void Log(LogType type, string message)
         {
             PluginLog.Add(type, message);
+            FileLog?.Write(type, message);
             _ui?.RefreshLogView();
         }
 

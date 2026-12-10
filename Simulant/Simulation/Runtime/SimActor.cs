@@ -38,6 +38,15 @@ namespace Simulant.Simulation.Runtime
         public bool IsKnockbackImmune => IsActive && Entity.IsKnockbackImmune;
         public bool IsInvulnerable => IsActive && Entity.IsInvulnerable;
         public uint Id => Entity.Id;
+
+        /// <summary>日誌追蹤用的標示（模擬隊員為職能加職業簡稱）；未指定時用實體編號（繁中服分支新增）。</summary>
+        internal string TraceLabel
+        {
+            get => _traceLabel ?? Id.ToString("X8");
+            set => _traceLabel = value;
+        }
+
+        private string _traceLabel;
         public IntPtr Address => Entity.Address;
 
         /// <inheritdoc cref="SetStatus(ushort, float, ushort, SimActor)"/>
