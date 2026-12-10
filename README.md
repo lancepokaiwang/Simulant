@@ -1,5 +1,15 @@
 # 仿生石 · Simulant
 
+> [!IMPORTANT]
+> **這是繁體中文版（繁中服）分支。** 在原版 0.5.0.0 的基礎上修改，讓外掛能在 FFXIV 繁體中文版 7.3x 客戶端執行，並新增絕伊甸 P1 的練習內容。
+> 原版不支援繁中服客戶端；繁中版也已停用自動更新，避免被原版覆蓋。
+>
+> - [使用說明](docs/使用說明.md)：安裝、操作、各預設、設定、疑難排解
+> - [開發說明](docs/開發說明.md)：分支、編譯與測試、程式結構、合併上游、發布流程
+> - [待辦與未完成清單](TC-PORT-TODO.md)
+>
+> 以下是原作者的說明，內容以原版為準。
+
 - 基于 ACT、使用游戏内原生画面的 FFXIV 本地副本模拟插件。    
 An ACT plugin for local FFXIV raid simulation using native in-game rendering.
 

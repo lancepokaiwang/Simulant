@@ -380,3 +380,6 @@ Simulant-backup-*.tar
 # 日誌檔與本機備份的 DLL
 SimulantLogs/
 dll-backup/
+
+# 發布包（make-release.ps1 產生）
+/release/
