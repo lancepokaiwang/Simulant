@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
@@ -63,31 +64,24 @@ namespace Simulant.Content.U7a.Presets
         };
 
         private const int LineHelperStart = 8;
-        private const float CastDuration = 4;
-        private const double ImagesAppearAt = CastDuration + 1.0;
-        private const double ArmsRaisedAt = CastDuration + 5.2;
-        private const double BurnMarkAt = ArmsRaisedAt + 0.2;
-        private const double LinesAt = BurnMarkAt + 8.9;
-        private const double StackSpreadAt = LinesAt + 0.8;
-        private const float EdgeRadius = 19;
-        private const float ImageRadius = 20;
-        private const float LineLength = 50;
-        private const float LineWidth = 16;
-        private const float StackDistance = 16;
-        private static readonly double StInitialOffset = 38 * Math.PI / 180;
-        // 依 MT、ST、H1、H2、D1、D2、D3、D4 的順序；方位編號 0 為北，順時針遞增。
-        // 這個機制 ST 與 D4 互換方位：ST 在東北靠近 MT，負責吃第二個連鎖爆印；D4 去南。
-        private static readonly int[] ClockSpots = { 0, 1, 6, 2, 5, 3, 7, 4 };
-        // 分散時在安全線一端的四個點（沿線距離、橫向偏移），依坦克、治療、DPS、DPS 的順序。
-        private static readonly Vector2[] SpreadOffsets =
-        {
-            new Vector2(19, 0), new Vector2(13.5f, 0), new Vector2(19, 5.5f), new Vector2(19, -5.5f)
-        };
-        private static readonly int[][] Groups = { new[] { 0, 2, 4, 6 }, new[] { 1, 3, 5, 7 } };
-
-        // 霧中只看得到身邊的分身。相鄰方位的分身距離約 15，自己身後的約 1。
-        private const float ImageVisibleRange = 9;
-        private const double VisibilityInterval = 0.25;
+        // 數值集中在 Data/UtopianSkyData.cs（含各項來源）；這裡保留原本的名稱。
+        private const float CastDuration = UtopianSkyData.CastDuration;
+        private const double ImagesAppearAt = UtopianSkyData.ImagesAppearAt;
+        private const double ArmsRaisedAt = UtopianSkyData.ArmsRaisedAt;
+        private const double BurnMarkAt = UtopianSkyData.BurnMarkAt;
+        private const double LinesAt = UtopianSkyData.LinesAt;
+        private const double StackSpreadAt = UtopianSkyData.StackSpreadAt;
+        private const float EdgeRadius = UtopianSkyData.EdgeRadius;
+        private const float ImageRadius = UtopianSkyData.ImageRadius;
+        private const float LineLength = UtopianSkyData.LineLength;
+        private const float LineWidth = UtopianSkyData.LineWidth;
+        private const float StackDistance = UtopianSkyData.StackDistance;
+        private static readonly double StInitialOffset = UtopianSkyData.StInitialOffset;
+        private static readonly int[] ClockSpots = UtopianSkyData.ClockSpots;
+        private static readonly Vector2[] SpreadOffsets = UtopianSkyData.SpreadOffsets;
+        private static readonly int[][] Groups = UtopianSkyData.Groups;
+        private const float ImageVisibleRange = UtopianSkyData.ImageVisibleRange;
+        private const double VisibilityInterval = UtopianSkyData.VisibilityInterval;
         private readonly SimActor[] _images = new SimActor[8];
         private readonly bool[] _imageShown = new bool[8];
         private bool _fogActive;
