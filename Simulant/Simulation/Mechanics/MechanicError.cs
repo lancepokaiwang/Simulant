@@ -31,10 +31,10 @@ namespace Simulant.Simulation.Mechanics
             bool isBoundary = false)
         {
             if (string.IsNullOrWhiteSpace(description))
-                throw new ArgumentException("机制描述不能为空。", nameof(description));
+                throw new ArgumentException("機制描述不能為空。", nameof(description));
 
             if (source < 0 || expectedTarget < 0 || actualTarget < 0)
-                throw new ArgumentOutOfRangeException(nameof(source), "点名或引导目标下标不能为负数。");
+                throw new ArgumentOutOfRangeException(nameof(source), "點名或引導目標下標不能為負數。");
 
             Description = description.TrimEnd('：', '。', ' ');
             Reason = reason;
@@ -98,39 +98,39 @@ namespace Simulant.Simulation.Mechanics
                 return name(Actual[0]) + " 踩到了" + Description + "。";
 
             if (!_isBait && !Source.HasValue && Expected?.Count == 0)
-                return Description + "技能击中了 " + Names(Actual, null, name) + "。";
+                return Description + "技能擊中了 " + Names(Actual, null, name) + "。";
 
             var lines = new List<string>
             {
-                Description + "处理错误："
+                Description + "處理錯誤："
             };
 
             if (Expected != null)
             {
-                lines.Add($"· 应有 {Expected.Count} 人：" + Names(Expected, ExpectedTarget, name));
-                lines.Add($"· 实际 {Actual.Count} 人：" + Names(Actual, ActualTarget, name));
+                lines.Add($"· 應有 {Expected.Count} 人：" + Names(Expected, ExpectedTarget, name));
+                lines.Add($"· 實際 {Actual.Count} 人：" + Names(Actual, ActualTarget, name));
 
                 if (Missing.Count != 0)
                     lines.Add("· 缺少：" + Names(Missing, null, name));
 
                 if (Extra.Count != 0)
-                    lines.Add("· 多余：" + Names(Extra, null, name));
+                    lines.Add("· 多餘：" + Names(Extra, null, name));
             }
             else
                 lines.Add($"· 涉及 {Actual.Count} 人：" + Names(Actual, null, name));
 
             if (_isBait && ExpectedTarget != ActualTarget)
-                lines.Add($"· 引导目标：应为 {name(ExpectedTarget.Value)}，实际 " + (ActualTarget.HasValue ? name(ActualTarget.Value) : "无"));
+                lines.Add($"· 引導目標：應為 {name(ExpectedTarget.Value)}，實際 " + (ActualTarget.HasValue ? name(ActualTarget.Value) : "無"));
             else if (!_isBait && Source.HasValue && (!Expected.Contains(Source.Value) || !Actual.Contains(Source.Value)))
-                lines.Add("· 点名：" + name(Source.Value));
+                lines.Add("· 點名：" + name(Source.Value));
 
             if (!string.IsNullOrWhiteSpace(Reason))
                 lines.Add("· 判定：" + Reason.TrimEnd('。'));
 
             if (!string.IsNullOrEmpty(_detail))
-                lines.Add("· 说明：" + _detail.TrimEnd('。'));
+                lines.Add("· 說明：" + _detail.TrimEnd('。'));
 
-            lines.Add("· 推测：" + InferSelf(selfSlot));
+            lines.Add("· 推測：" + InferSelf(selfSlot));
             return string.Join("\n", lines);
         }
 
@@ -146,29 +146,29 @@ namespace Simulant.Simulation.Mechanics
             if (_isBait && ExpectedTarget != ActualTarget)
             {
                 if (ExpectedTarget == selfSlot)
-                    return "自身未去引导";
+                    return "自身未去引導";
 
                 if (ActualTarget == selfSlot)
-                    return "自身不应引导";
+                    return "自身不應引導";
             }
 
             if (Missing.Contains(selfSlot.Value))
-                return "自身未参与";
+                return "自身未參與";
 
             if (Extra.Contains(selfSlot.Value))
-                return "自身不应参与";
+                return "自身不應參與";
 
             if (_isBait && ExpectedTarget == selfSlot && ActualTarget == selfSlot)
                 return "可能是自身站歪了";
 
             if (Source == selfSlot)
-                return "自身被点名且站位错误";
+                return "自身被點名且站位錯誤";
 
             return "未知";
         }
 
         private static string Names(IReadOnlyList<int> slots, int? target, Func<int, string> name)
-            => slots.Count == 0 ? "无" : string.Join(" ", slots.Select(slot => slot == target ? "[" + name(slot) + "]" : name(slot)));
+            => slots.Count == 0 ? "無" : string.Join(" ", slots.Select(slot => slot == target ? "[" + name(slot) + "]" : name(slot)));
 
         private static IReadOnlyList<int> Freeze(IEnumerable<int> slots)
         {
@@ -178,7 +178,7 @@ namespace Simulant.Simulation.Mechanics
             var values = slots.Distinct().OrderBy(slot => slot).ToArray();
 
             if (values.Any(slot => slot < 0))
-                throw new ArgumentOutOfRangeException(nameof(slots), "队员下标不能为负数。");
+                throw new ArgumentOutOfRangeException(nameof(slots), "隊員下標不能為負數。");
 
             return Array.AsReadOnly(values);
         }

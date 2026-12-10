@@ -266,7 +266,7 @@ namespace Simulant.Simulation.Runtime
                 // 日志是可选副作用。插件重启或实体失效时照常运行模拟，重复失败只提醒一次。
                 if (Interlocked.Exchange(ref _writeFailed, 1) == 0)
                 {
-                    try { _warning?.Invoke("生成 ACT 日志失败：" + ex.Message); }
+                    try { _warning?.Invoke("生成 ACT 日誌失敗：" + ex.Message); }
                     catch { /* 记录失败不能中断模拟。 */ }
                 }
             }

@@ -36,12 +36,12 @@ namespace Simulant.Content.U6a.Presets
         public override int Level => 90;
 
         protected static ComboBoxOption<TrinityOrder> BaitOrderOption()
-            => new ComboBoxOption<TrinityOrder>(nameof(BaitOrder), "三剑一体接刀顺序",
+            => new ComboBoxOption<TrinityOrder>(nameof(BaitOrder), "三劍一體接刀順序",
                 TrinityOrder.MeleeRangedHealers, new Map<TrinityOrder>
                 {
-                    [TrinityOrder.MeleeRangedHealers] = "轮流：D12 - D34 - H12",
-                    [TrinityOrder.HealersMeleeRanged] = "轮流：H12 - D12 - D34",
-                    [TrinityOrder.MeleeRanged] = "轮流：D12 - D34"
+                    [TrinityOrder.MeleeRangedHealers] = "輪流：D12 - D34 - H12",
+                    [TrinityOrder.HealersMeleeRanged] = "輪流：H12 - D12 - D34",
+                    [TrinityOrder.MeleeRanged] = "輪流：D12 - D34"
                 });
 
         internal static readonly Vector2 Center = new Vector2(100, 100);
@@ -67,13 +67,13 @@ namespace Simulant.Content.U6a.Presets
 
         protected sealed override void BuildTimeline(SimTimeline timeline)
         {
-            timeline.At(0, () => Arena.GeneratePartyMembers((int)PlayerSlot, PrepareEnemies), "准备绝龙诗 P7 小队");
+            timeline.At(0, () => Arena.GeneratePartyMembers((int)PlayerSlot, PrepareEnemies), "準備絕龍詩 P7 小隊");
         }
 
         private void PrepareEnemies()
         {
             var ready = SimScene.WhenAllActorsReady(Helpers.Length + 1, () =>
-                Scheduler.ScheduleAfter(2, Begin, "龙威骑神与演出实体就绪"));
+                Scheduler.ScheduleAfter(2, Begin, "龍威騎神與演出實體就緒"));
             var heading = InitialBossPosition == Center ? π : InitialBossPosition.HeadingTo(Center);
             Arena.PrepareThordan(InitialBossPosition, (float)heading, InitialBossTargetable, ready);
             Arena.SpawnHelpers(Helpers, new Vector3(Center, 0), ready, Scene.BossName);
@@ -100,9 +100,9 @@ namespace Simulant.Content.U6a.Presets
             timeline.At(at, () =>
             {
                 VfxManager.ShowLockOn(Arena.Party[PlayerIndex].Address, "m0489trg_a0c");
-                _host.LogSim($"［绝龙诗］{_preset.Name}练习完成。");
-            }, "完成练习");
-            timeline.At(at + 3, FinishTimeline, "回收绝龙诗 P7 模拟实体");
+                _host.LogSim($"［絕龍詩］{_preset.Name}練習完成。");
+            }, "完成練習");
+            timeline.At(at + 3, FinishTimeline, "回收絕龍詩 P7 模擬實體");
         }
 
         internal Vector2 MainTankDirection
@@ -171,7 +171,7 @@ namespace Simulant.Content.U6a.Presets
             };
 
         internal void Resolve(IEnumerable<SimMechanic> group)
-            => Arena.EntityManager.RunMechanic(new MechanicGroup(group) { Name = "绝龙诗 P7" });
+            => Arena.EntityManager.RunMechanic(new MechanicGroup(group) { Name = "絕龍詩 P7" });
 
         internal void Report(MechanicError error, MechanicResult result = null)
         {

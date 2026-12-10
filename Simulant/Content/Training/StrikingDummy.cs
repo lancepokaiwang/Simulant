@@ -21,23 +21,23 @@ namespace Simulant.Content.Training
         internal const int ArenaTerritoryId = 1083;
 
         public override int TerritoryId => ArenaTerritoryId;
-        public override string Name => "打木桩";
+        public override string Name => "打木樁";
         public override string Author => "Simulant";
         public override DateTime LastUpdated => new DateTime(2026, 12, 4);
         public override PhaseData Phase => PhaseData.TerritoryDefaults;
         public override int Level => 100;
-        public override string Description => "用于测试战斗循环";
+        public override string Description => "用於測試戰鬥迴圈";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            new CheckBoxOption(nameof(FollowPlayer), "跟随玩家", false),
-            new ComboBoxOption<int>(nameof(SheepCount), "羊的数量", 1, new Map<int>
+            new CheckBoxOption(nameof(FollowPlayer), "跟隨玩家", false),
+            new ComboBoxOption<int>(nameof(SheepCount), "羊的數量", 1, new Map<int>
             {
                 [1] = "1 只",
                 [2] = "2 只",
                 [4] = "4 只",
                 [9] = "9 只",
-                [25] = "你不要过来啊"
+                [25] = "你不要過來啊"
             })
         };
 
@@ -153,7 +153,7 @@ namespace Simulant.Content.Training
                 sheep[index] = (actor, due);
                 nextCheck = Math.Min(nextCheck, due);
             }
-            Scheduler.Schedule(nextCheck, () => CheckAttacks(player, sheep), "检查羊的普攻");
+            Scheduler.Schedule(nextCheck, () => CheckAttacks(player, sheep), "檢查羊的普攻");
         }
 
         private static bool IsInAttackRange(SimActor sheep, Vector2 playerPosition)

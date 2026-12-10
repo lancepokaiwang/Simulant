@@ -48,14 +48,14 @@ namespace Simulant.Core.Entity
                 var failures = RetryFailedCreationsCore();
 
                 if (failures != null)
-                    throw new AggregateException("部分失败创建尚未回收，记录已保留。", failures);
+                    throw new AggregateException("部分失敗建立尚未回收，記錄已保留。", failures);
             }
         }
 
         private LocalCharacterCreation CaptureLocalCreationContext(ClientObjectManager manager)
         {
             var memory = GameInterop.Connection?.Memory
-                ?? throw new InvalidOperationException("本地角色创建无法访问当前游戏进程。");
+                ?? throw new InvalidOperationException("本地角色建立無法訪問當前遊戲程序。");
             var creation = new LocalCharacterCreation
             {
                 WorldGeneration = _localCreationGeneration,
@@ -78,7 +78,7 @@ namespace Simulant.Core.Entity
                 creation.Memory.ProcessHandle != creation.ProcessHandle || memory.ProcessHandle != creation.ProcessHandle ||
                 creation.ManagerAddress == IntPtr.Zero || ClientObjectManager.InstancePtr != creation.ManagerAddress ||
                 creation.ObjectManagerAddress == IntPtr.Zero || GameObjectManager.InstancePtr != creation.ObjectManagerAddress)
-                throw new InvalidOperationException("本地失败分配所属的世界、内存实例或对象管理器已变化，不能调用旧地址回收。");
+                throw new InvalidOperationException("本地失敗分配所屬的世界、記憶體例項或物件管理器已變化，不能呼叫舊地址回收。");
         }
 
         private EntityObservation ReadLocalCreationIdentity(LocalCharacterCreation creation)
@@ -103,14 +103,14 @@ namespace Simulant.Core.Entity
 
             if (pointer == IntPtr.Zero || indexedPointer != pointer ||
                 (creation.NativeAddress != IntPtr.Zero && pointer != creation.NativeAddress))
-                throw new InvalidOperationException($"本地失败分配 #{creation.LocalIndex} 的两个对象表与原指针不一致。");
+                throw new InvalidOperationException($"本地失敗分配 #{creation.LocalIndex} 的兩個物件表與原指標不一致。");
 
             var native = pointer.As<GameObject>();
 
             if (creation.Memory.Read<ushort>(native.ObjectIndex.Ptr) != creation.ObjectSlot)
             {
                 creation.OwnershipConflict = true;
-                throw new InvalidOperationException($"本地失败分配 #{creation.LocalIndex} 的对象槽位已变化。");
+                throw new InvalidOperationException($"本地失敗分配 #{creation.LocalIndex} 的物件槽位已變化。");
             }
 
             var observed = new EntityObservation(pointer, creation.Memory.Read<uint>(native.EntityId.Ptr),
@@ -127,7 +127,7 @@ namespace Simulant.Core.Entity
                 creation.OwnershipConflict = true;
 
             if (currentLocalPointer != pointer || currentIndexedPointer != pointer)
-                throw new InvalidOperationException($"读取本地失败分配 #{creation.LocalIndex} 身份时对象表发生了变化。");
+                throw new InvalidOperationException($"讀取本地失敗分配 #{creation.LocalIndex} 身份時物件表發生了變化。");
 
             return observed;
         }
@@ -163,17 +163,17 @@ namespace Simulant.Core.Entity
                     try
                     {
                         if (creation.OwnershipConflict)
-                            throw new InvalidOperationException($"本地失败分配 #{creation.LocalIndex} 已观察到槽位归属冲突，不能重新认领；记录保留至世界重置。");
+                            throw new InvalidOperationException($"本地失敗分配 #{creation.LocalIndex} 已觀察到槽位歸屬衝突，不能重新認領；記錄保留至世界重置。");
 
                         if (!creation.Observation.HasValue || creation.NativeAddress == IntPtr.Zero)
-                            throw new InvalidOperationException($"本地失败分配 #{creation.LocalIndex} 的原始身份未确认，不能安全回收；记录保留至世界重置。",
+                            throw new InvalidOperationException($"本地失敗分配 #{creation.LocalIndex} 的原始身份未確認，不能安全回收；記錄保留至世界重置。",
                                 creation.IdentityError);
 
                         if (!ReadLocalCreationIdentity(creation).Equals(creation.Observation.Value) ||
                             (creation.Entity != null && !_registry.MatchesCurrent(creation.Entity)))
                         {
                             creation.OwnershipConflict = true;
-                            throw new InvalidOperationException($"本地失败分配 #{creation.LocalIndex} 的实体身份已变化，不能按槽位删除。");
+                            throw new InvalidOperationException($"本地失敗分配 #{creation.LocalIndex} 的實體身份已變化，不能按槽位刪除。");
                         }
 
                         EnsureLocalCreationContext(creation);
@@ -183,7 +183,7 @@ namespace Simulant.Core.Entity
                     catch (Exception error)
                     {
                         (failures ?? (failures = new List<Exception>())).Add(error);
-                        LogCleanupError("重试回收失败创建时出错：", error);
+                        LogCleanupError("重試回收失敗建立時出錯：", error);
                     }
                 }
             }

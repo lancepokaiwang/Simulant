@@ -16,7 +16,7 @@ namespace Simulant.Core
         public static void SendCommand(string command)
         {
             if (string.IsNullOrEmpty(command) || command[0] != '/' || command.IndexOf('\0') >= 0)
-                throw new ArgumentException("聊天指令必须以 / 开头，且不得含空字符。", nameof(command));
+                throw new ArgumentException("聊天指令必須以 / 開頭，且不得含空字元。", nameof(command));
 
             GameFunctions.CheckStatus(RaptureShellModule.ProcessChatBoxFuncPtr);
             var ui = Framework.Instance.UIModule;
@@ -27,13 +27,13 @@ namespace Simulant.Core
             var capacity = Math.Max(text.Length, 0x40);
             var buffer = memory.AllocateMemory(size + capacity);
             if (buffer == IntPtr.Zero)
-                throw new InvalidOperationException("无法分配聊天指令缓冲区。");
+                throw new InvalidOperationException("無法分配聊天指令緩衝區。");
 
             try
             {
                 var textPtr = buffer + size;
                 if (memory.WriteBytes(textPtr, text) != text.Length)
-                    throw new InvalidOperationException("未能完整写入聊天指令。");
+                    throw new InvalidOperationException("未能完整寫入聊天指令。");
                 memory.Write(buffer, new Utf8String
                 {
                     Text = textPtr,

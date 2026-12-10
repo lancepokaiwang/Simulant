@@ -29,7 +29,7 @@ namespace Simulant.Content.U7b.Presets
         public override WaymarkLayout Waymarks => Scene.Waymarks;
         public override int Level => 100;
         public override string Description =>
-            "7.x 客户端需要在本次游戏运行中实际进入过绝妖星，才能解密本体模型和部分读条名称。";
+            "7.x 客戶端需要在本次遊戲執行中實際進入過絕妖星，才能解密本體模型和部分讀條名稱。";
 
         internal static readonly Vector2 Center = new Vector2(100, 100);
         protected static readonly int[] AllSlots = Enumerable.Range(0, 8).ToArray();
@@ -63,13 +63,13 @@ namespace Simulant.Content.U7b.Presets
                 }
                 else
                     Arena.GeneratePartyMembers((int)PlayerSlot, PrepareActors);
-            }, "准备绝妖星 P5 小队");
+            }, "準備絕妖星 P5 小隊");
         }
 
         private void PrepareActors()
         {
             var ready = SimScene.WhenAllActorsReady(Helpers.Length + 1, () =>
-                Scheduler.ScheduleAfter(2, BeginExercise, "凯夫卡与演出实体就绪"));
+                Scheduler.ScheduleAfter(2, BeginExercise, "凱夫卡與演出實體就緒"));
             Arena.PrepareKefka(ready);
             Arena.SpawnHelpers(Helpers, new Vector3(Center, 0), ready, Scene.BossNameId);
         }
@@ -100,9 +100,9 @@ namespace Simulant.Content.U7b.Presets
             {
                 if (!_failed)
                     VfxManager.ShowLockOn(Arena.Party[LocalSlot].Address, "m0489trg_a0c");
-                _host.LogSim($"［绝妖星］{_preset.Name}练习完成。");
-            }, "完成练习");
-            timeline.At(at + 3, FinishTimeline, "回收绝妖星 P5 模拟实体与场地");
+                _host.LogSim($"［絕妖星］{_preset.Name}練習完成。");
+            }, "完成練習");
+            timeline.At(at + 3, FinishTimeline, "回收絕妖星 P5 模擬實體與場地");
         }
 
         internal void Move(int slot, Vector2 position, double arrive, double hold, float tolerance = 0.24f, bool urgent = false)
@@ -165,7 +165,7 @@ namespace Simulant.Content.U7b.Presets
             {
                 LockedSnapshot = snapshot,
                 Check = players => exact ? AreaMechanic.CheckPartyAssignment(players, expected)
-                    : expected.All(slot => players.Any(player => player.Slot == slot)) ? null : "必要的分摊成员未在范围内。",
+                    : expected.All(slot => players.Any(player => player.Slot == slot)) ? null : "必要的分攤成員未在範圍內。",
                 Visual = result =>
                 {
                     var caster = action == ActionId.混沌涡旋_分散 || action == ActionId.遗弃末狱
@@ -178,7 +178,7 @@ namespace Simulant.Content.U7b.Presets
         }
 
         internal void Resolve(IEnumerable<SimMechanic> mechanics)
-            => Arena.EntityManager.RunMechanic(new MechanicGroup(mechanics) { Name = "绝妖星 P5" });
+            => Arena.EntityManager.RunMechanic(new MechanicGroup(mechanics) { Name = "絕妖星 P5" });
 
         internal void Report(MechanicError error, MechanicResult result = null)
         {

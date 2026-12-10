@@ -465,7 +465,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         {
             var entities = Entities;
             // 先保留铃作为治疗演出的来源，动作结束后再回收。停止模拟时由实体管理器回收。
-            entities.Scheduler.ScheduleAfter(BellHealAnimationLock, () => entities.Delete(bell), "回收完成治疗的礼仪之铃");
+            entities.Scheduler.ScheduleAfter(BellHealAnimationLock, () => entities.Delete(bell), "回收完成治療的禮儀之鈴");
             effect.Visual = null;
         }
 

@@ -90,7 +90,7 @@
             this.btnOk.Size = new System.Drawing.Size(179, 41);
             this.btnOk.TabIndex = 1;
             this.btnOk.TabStop = false;
-            this.btnOk.Text = "确认";
+            this.btnOk.Text = "確認";
             this.btnOk.Tone = ButtonTone.Primary;
             this.btnOk.Click += new System.EventHandler(this.btnOk_Click);
             //
@@ -128,7 +128,7 @@
             this.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
             this.Name = "SimpleInputForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
-            this.Text = "标题";
+            this.Text = "標題";
             this.tableMain.ResumeLayout(false);
             this.tableMain.PerformLayout();
             this.ResumeLayout(false);

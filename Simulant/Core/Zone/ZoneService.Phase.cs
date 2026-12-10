@@ -21,7 +21,7 @@ namespace Simulant.Core.Zone
             try
             {
                 if (!IsInSimulatedTerritory)
-                    throw new InvalidOperationException("当前不在模拟区域中，无法进入阶段。");
+                    throw new InvalidOperationException("當前不在模擬區域中，無法進入階段。");
 
                 var openingEntrance = _openingEntrance;
                 var applied = await ApplyPhaseData(phaseData, applyMapEffects);
@@ -34,7 +34,7 @@ namespace Simulant.Core.Zone
             }
             catch (Exception ex)
             {
-                _host.LogError("进入阶段失败：" + ex.ToString());
+                _host.LogError("進入階段失敗：" + ex.ToString());
                 return false;
             }
         }
@@ -64,7 +64,7 @@ namespace Simulant.Core.Zone
             var bgm = useDefaults ? defaults.Bgm : phaseData.BGM;
             var mapEffectFlags = phaseData.MapEffectFlags;
             var clock = Stopwatch.StartNew();
-            _host.LogSim($"进入阶段 {phaseData.Name}：天气 {weather}，BGM {bgm}，坐标 {spawn?.ToString(null, System.Globalization.CultureInfo.InvariantCulture) ?? "null"}");
+            _host.LogSim($"進入階段 {phaseData.Name}：天氣 {weather}，BGM {bgm}，座標 {spawn?.ToString(null, System.Globalization.CultureInfo.InvariantCulture) ?? "null"}");
 
             void CheckCurrent(CancellationToken token)
             {
@@ -100,19 +100,19 @@ namespace Simulant.Core.Zone
                     var director = framework.IsNull() ? default : framework.ContentDirector;
                     var directorReady = !director.IsNull();
                     ready = !needsDirector || directorReady;
-                    state += $"；场地效果控制器已创建={directorReady}";
+                    state += $"；場地效果控制器已建立={directorReady}";
                     if (ready && useDefaults)
                     {
                         ready = EnvironmentService.TryReadDefaultMapEffects(director, defaults.RequiredMapEffectCount, out var flags);
                         mapEffectFlags = flags;
-                        state += $"；场地效果槽位已就绪={ready}";
+                        state += $"；場地效果槽位已就緒={ready}";
                     }
                 }
 
                 if (state != lastState)
                 {
                     lastState = state;
-                    _host.LogVerbose(FormattableString.Invariant($"[场地初始化] 区域 {territoryId}，{clock.Elapsed.TotalSeconds:F3} 秒：{state}"));
+                    _host.LogVerbose(FormattableString.Invariant($"[場地初始化] 區域 {territoryId}，{clock.Elapsed.TotalSeconds:F3} 秒：{state}"));
                 }
 
                 return ready;
@@ -125,7 +125,7 @@ namespace Simulant.Core.Zone
                 {
                     greenScreen.ActivateFloor();
                     SetSpawn(token);
-                    _host.LogRuntime("区域 1 已加载绿幕地板，角色已放置到场地内。");
+                    _host.LogRuntime("區域 1 已載入綠幕地板，角色已放置到場地內。");
                 }
                 else if (!placeBeforeReady)
                 {
@@ -154,7 +154,7 @@ namespace Simulant.Core.Zone
                 }
 
                 CheckCurrent(token);
-                _host.LogVerbose(FormattableString.Invariant($"[场地初始化] 区域 {territoryId}，{clock.Elapsed.TotalSeconds:F3} 秒：阶段「{phaseData.Name}」已就绪。"));
+                _host.LogVerbose(FormattableString.Invariant($"[場地初始化] 區域 {territoryId}，{clock.Elapsed.TotalSeconds:F3} 秒：階段「{phaseData.Name}」已就緒。"));
             });
         }
     }

@@ -16,7 +16,7 @@ namespace Simulant.UI
         internal static Bitmap LoadAction(GameDataService data, uint actionId)
         {
             var row = data.GetSheet<Lumina.Excel.Sheets.Action>().GetRow(actionId);
-            return Load(data, row.Icon) ?? throw new InvalidOperationException("未找到技能图标：" + actionId);
+            return Load(data, row.Icon) ?? throw new InvalidOperationException("未找到技能圖示：" + actionId);
         }
 
         internal static Bitmap Load(GameDataService data, int icon)

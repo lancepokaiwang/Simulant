@@ -33,7 +33,7 @@ namespace Simulant.UI
                 }
                 catch (Exception error)
                 {
-                    _host.LogWarning("鼠标传送失败：" + error.Message);
+                    _host.LogWarning("滑鼠傳送失敗：" + error.Message);
                 }
             };
             timer.Start();

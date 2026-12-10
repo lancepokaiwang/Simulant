@@ -24,14 +24,14 @@ namespace Simulant.Content.U7a.Presets
         public override string Name => "P5 完整";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 11, 23);
-        public override string Description => "连续练习 P5 的完整机制，包含三轮光尘之剑、两轮复乐园、两轮星灵之剑，以及潘多拉魔盒与失乐园。";
+        public override string Description => "連續練習 P5 的完整機制，包含三輪光塵之劍、兩輪復樂園、兩輪星靈之劍，以及潘多拉魔盒與失樂園。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            new LabelOption("沿用各阶段模拟中的可用选项。"),
+            new LabelOption("沿用各階段模擬中的可用選項。"),
             RoleOption<Role8>(nameof(PlayerSlot)),
-            new CheckBoxOption(nameof(ClearEnding), "播放过本收尾", true,
-                "在失乐园演出中击败潘多拉。取消勾选时播放完整狂暴结算。")
+            new CheckBoxOption(nameof(ClearEnding), "播放過本收尾", true,
+                "在失樂園演出中擊敗潘多拉。取消勾選時播放完整狂暴結算。")
         };
 
         private const float OpeningStunSeconds = 2;
@@ -96,7 +96,7 @@ namespace Simulant.Content.U7a.Presets
             Eden.EntityManager.ShowLimitBreakGauge(Eden.Party[Self], 3, 30_000);
 
             Scheduler.ScheduleAfter(OpeningStunSeconds,
-                () => Eden.EntityManager.CombatLog?.Director(_host.ZoneService.ContentDirectorId, 0x8000001B, 1, 0, 0, 0), "全队击倒解除");
+                () => Eden.EntityManager.CombatLog?.Director(_host.ZoneService.ContentDirectorId, 0x8000001B, 1, 0, 0, 0), "全隊擊倒解除");
         }
 
         protected override SimTimeline BuildExercise()
@@ -107,10 +107,10 @@ namespace Simulant.Content.U7a.Presets
                 Eden.Pandora.SetTargetable(true);
                 Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly;
                 HealthTrack.Play(Eden.Pandora, Scheduler, Origin);
-            }, "潘多拉可选中并开始血量回放");
+            }, "潘多拉可選中並開始血量回放");
             timeline.AtEach(LimitBreakBonuses, bonus => bonus.At,
-                bonus => Eden.EntityManager.GainLimitBreak(bonus.Units, bonus.Presentation), _ => "极限技槽额外充能");
-            timeline.At(1.023, () => Eden.ShowDialogue(Self, 36, Scene.PandoraNameId), "潘多拉开场台词");
+                bonus => Eden.EntityManager.GainLimitBreak(bonus.Units, bonus.Presentation), _ => "極限技槽額外充能");
+            timeline.At(1.023, () => Eden.ShowDialogue(Self, 36, Scene.PandoraNameId), "潘多拉開場臺詞");
             PandoraAutoAttack.Add(timeline, this, 3.159, 3.835);
 
             FulgentBlade(0, 1);
@@ -154,19 +154,19 @@ namespace Simulant.Content.U7a.Presets
             {
                 Eden.LockPandoraFacing();
                 CastFrom(Eden.Pandora, ActionId.潘多拉魔盒, 11.7f, Eden.PandoraHeading);
-            }, "潘多拉魔盒读条");
-            timeline.At(0.889, () => Eden.ShowDialogue(Self, 34, Scene.PandoraNameId), "潘多拉魔盒起手台词");
-            timeline.At(7.930, () => Eden.ShowDialogue(Self, 38, Scene.PandoraNameId), "潘多拉魔盒结算前台词");
-            timeline.At(8.222, UseTankLimitBreakIfNeeded, "非坦克玩家由假坦克开启三级极限技");
+            }, "潘多拉魔盒讀條");
+            timeline.At(0.889, () => Eden.ShowDialogue(Self, 34, Scene.PandoraNameId), "潘多拉魔盒起手臺詞");
+            timeline.At(7.930, () => Eden.ShowDialogue(Self, 38, Scene.PandoraNameId), "潘多拉魔盒結算前臺詞");
+            timeline.At(8.222, UseTankLimitBreakIfNeeded, "非坦克玩家由假坦克開啟三級極限技");
             timeline.At(12.017, () =>
             {
                 Eden.Pandora.ExecuteActionEffect(ActionId.潘多拉魔盒, Eden.Pandora, Eden.PandoraHeading, Eden.Party, 8, 6.1f);
                 if (!Eden.EntityManager.TankLimitBreakActive)
-                    throw new SimMechanicFailedException("潘多拉魔盒", "结算时需要坦克三级极限技减伤。");
-            }, "潘多拉魔盒全屏结算");
-            timeline.At(13.960, () => Map(Memories, 0x10, 8), "场外回忆画面暗下");
-            timeline.At(18.12, () => Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "魔盒演出后恢复一仇转向");
-            timeline.At(19.072, () => Map(Memories, 0x20, 1), "场外回忆画面恢复");
+                    throw new SimMechanicFailedException("潘多拉魔盒", "結算時需要坦克三級極限技減傷。");
+            }, "潘多拉魔盒全屏結算");
+            timeline.At(13.960, () => Map(Memories, 0x10, 8), "場外回憶畫面暗下");
+            timeline.At(18.12, () => Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "魔盒演出後恢復一仇轉向");
+            timeline.At(19.072, () => Map(Memories, 0x20, 1), "場外回憶畫面恢復");
             return timeline;
         }
 
@@ -184,38 +184,38 @@ namespace Simulant.Content.U7a.Presets
         {
             const double enrageAt = 21.5;
             var timeline = new SimTimeline();
-            timeline.At(0, () => Eden.ShowDialogue(Self, 48, Scene.PandoraNameId), "潘多拉的失乐园台词");
+            timeline.At(0, () => Eden.ShowDialogue(Self, 48, Scene.PandoraNameId), "潘多拉的失樂園臺詞");
             timeline.At(0, () =>
             {
                 Eden.LockPandoraFacing();
                 Helper(0, Center, Eden.PandoraHeading).Cast(ActionId.失乐园_预兆, target: Helpers[0], castTime: 21.2f, executeOnFinish: false);
                 CastFrom(Eden.Pandora, ActionId.失乐园_读条, 11.7f, Eden.PandoraHeading);
-            }, "失乐园本体与辅助施法者读条");
-            timeline.At(5.429, () => Eden.ShowDialogue(Self, 49, Scene.GaiaNameId), "盖娅的失乐园台词");
-            timeline.At(10.501, () => Eden.ShowDialogue(Self, 50, Scene.RyneNameId), "琳的失乐园台词");
-            timeline.At(12.035, () => Eden.Pandora.ExecuteActionEffect(ActionId.失乐园_读条, Eden.Pandora, Eden.PandoraHeading, null, 1, 13.8f), "失乐园本体演出");
-            timeline.At(12.454, () => Eden.EntityManager.GainLimitBreak(30_000, 5), "失乐园读条中补满极限技槽");
+            }, "失樂園本體與輔助施法者讀條");
+            timeline.At(5.429, () => Eden.ShowDialogue(Self, 49, Scene.GaiaNameId), "蓋婭的失樂園臺詞");
+            timeline.At(10.501, () => Eden.ShowDialogue(Self, 50, Scene.RyneNameId), "琳的失樂園臺詞");
+            timeline.At(12.035, () => Eden.Pandora.ExecuteActionEffect(ActionId.失乐园_读条, Eden.Pandora, Eden.PandoraHeading, null, 1, 13.8f), "失樂園本體演出");
+            timeline.At(12.454, () => Eden.EntityManager.GainLimitBreak(30_000, 5), "失樂園讀條中補滿極限技槽");
             if (ClearEnding)
             {
                 const double defeatAt = enrageAt - 3;
                 const double completeAt = defeatAt + 1.639;
                 timeline.At(defeatAt, DefeatPandora, "潘多拉倒下");
-                timeline.At(defeatAt + 0.048, BeginClearScene, "过本黑屏");
+                timeline.At(defeatAt + 0.048, BeginClearScene, "過本黑屏");
                 timeline.At(defeatAt + 1.069, () =>
                 {
                     Eden.Pandora.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
                     Eden.Pandora.ActorControl(ActorControlCategory.PlayActionTimeline, 0x49);
                     _host.EnvironmentService.SetWeather(Scene.Complete.Weather, 0);
                     _host.EnvironmentService.SetBgm(Scene.Complete.BGM);
-                }, "隐藏潘多拉并切换过本天气和音乐");
-                timeline.At(defeatAt + 1.473, SpawnClearActors, "北侧出现琳和盖娅");
+                }, "隱藏潘多拉並切換過本天氣和音樂");
+                timeline.At(defeatAt + 1.473, SpawnClearActors, "北側出現琳和蓋婭");
                 timeline.At(completeAt, () =>
                 {
                     FinishClearTransition(30);
                     _clearTransitionActive = false;
                     Complete();
-                }, "过本黑屏结束");
-                timeline.At(completeAt + 1, () => Eden.Party[Self].ShowItemGain(TotemItemId, 1), "获得巫女图腾");
+                }, "過本黑屏結束");
+                timeline.At(completeAt + 1, () => Eden.Party[Self].ShowItemGain(TotemItemId, 1), "獲得巫女圖騰");
                 timeline.At(defeatAt + 8.079, () => Eden.Pandora.ActorControl(ActorControlCategory.DeadFadeOut), "潘多拉死亡淡出");
                 timeline.At(defeatAt + 9.917, () => Eden.EntityManager.Delete(Eden.Pandora), "回收潘多拉");
             }
@@ -224,8 +224,8 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(enrageAt, () =>
                 {
                     Helpers[0].ExecuteActionEffect(ActionId.失乐园_预兆, Helpers[0], Eden.PandoraHeading, Eden.Party, 8, 2.1f);
-                }, "失乐园狂暴结算");
-                timeline.At(enrageAt + 2.1, () => throw new SimMechanicFailedException("失乐园狂暴"), "狂暴结束");
+                }, "失樂園狂暴結算");
+                timeline.At(enrageAt + 2.1, () => throw new SimMechanicFailedException("失樂園狂暴"), "狂暴結束");
             }
             return timeline;
         }

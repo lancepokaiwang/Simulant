@@ -112,16 +112,16 @@ namespace Simulant.Core
         public override string ToString()
         {
             if (Kind == ActionRequestKind.CancelCast)
-                return $"[取消咏唱] 0x{Opcode:X4} 长度=0x{DescriptorLength:X}";
+                return $"[取消詠唱] 0x{Opcode:X4} 長度=0x{DescriptorLength:X}";
 
             if (Kind == ActionRequestKind.StatusOff)
-                return $"[取消状态] 0x{Opcode:X4} 长度=0x{DescriptorLength:X} 状态={StatusId} 来源={StatusSourceId?.ToString("X8") ?? "未指定"}";
+                return $"[取消狀態] 0x{Opcode:X4} 長度=0x{DescriptorLength:X} 狀態={StatusId} 來源={StatusSourceId?.ToString("X8") ?? "未指定"}";
 
             if (Kind == ActionRequestKind.PetCommand)
             {
-                var order = $"[宠物指令] 0x{Opcode:X4} 长度=0x{DescriptorLength:X} 指令={(PetCommand)ActionId} ({ActionId})";
+                var order = $"[寵物指令] 0x{Opcode:X4} 長度=0x{DescriptorLength:X} 指令={(PetCommand)ActionId} ({ActionId})";
                 return GroundPosition is Vector3 destination
-                    ? order + FormattableString.Invariant($" ACT 落点=({destination.X:F3}, {destination.Y:F3}, {destination.Z:F3})")
+                    ? order + FormattableString.Invariant($" ACT 落點=({destination.X:F3}, {destination.Y:F3}, {destination.Z:F3})")
                     : order;
             }
 
@@ -132,21 +132,21 @@ namespace Simulant.Core
                     label = "地面技能";
                     break;
                 case ActionRequestKind.TargetedGround:
-                    label = "带目标地面技能";
+                    label = "帶目標地面技能";
                     break;
                 default:
                     label = "普通技能";
                     break;
             }
 
-            var message = $"[{label}] 0x{Opcode:X4} 长度=0x{DescriptorLength:X} 技能={ActionId} (0x{ActionId:X}) 类型={(uint)ActionType} 序号={SourceSequence}" +
-                FormattableString.Invariant($" 咏唱修正={CastProc} (0x{(byte)CastProc:X2}) 施法者朝向={Rotation:F3} 动作朝向={Facing:F3}（弧度）");
+            var message = $"[{label}] 0x{Opcode:X4} 長度=0x{DescriptorLength:X} 技能={ActionId} (0x{ActionId:X}) 型別={(uint)ActionType} 序號={SourceSequence}" +
+                FormattableString.Invariant($" 詠唱修正={CastProc} (0x{(byte)CastProc:X2}) 施法者朝向={Rotation:F3} 動作朝向={Facing:F3}（弧度）");
             if (TargetId is ulong targetId)
-                message += $" 目标=0x{targetId:X16}";
+                message += $" 目標=0x{targetId:X16}";
             if (GroundPosition is Vector3 position)
-                message += FormattableString.Invariant($" ACT 落点=({position.X:F3}, {position.Y:F3}, {position.Z:F3})");
+                message += FormattableString.Invariant($" ACT 落點=({position.X:F3}, {position.Y:F3}, {position.Z:F3})");
             if (ExtraParam is uint extraParam)
-                message += $" 参数=0x{extraParam:X8}";
+                message += $" 引數=0x{extraParam:X8}";
 
             return message;
         }

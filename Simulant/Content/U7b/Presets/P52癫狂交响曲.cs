@@ -19,20 +19,20 @@ namespace Simulant.Content.U7b.Presets
     [PhaseSelectionOrder(5.2)]
     internal sealed class P52癫狂交响曲 : U7bPreset
     {
-        public override string Name => "P5-2 癫狂交响曲";
+        public override string Name => "P5-2 癲狂交響曲";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             SpreadOption(),
-            new CheckBoxOption(nameof(SecondOrchestra), "练习第二次癫狂（MT 开无敌）", false)
+            new CheckBoxOption(nameof(SecondOrchestra), "練習第二次癲狂（MT 開無敵）", false)
         };
 
         internal static ComboBoxOption<OrchestraSpread> SpreadOption()
             => new ComboBoxOption<OrchestraSpread>(nameof(Spread), "八方站位",
                 OrchestraSpread.Eden, new Map<OrchestraSpread>
                 {
-                    [OrchestraSpread.Eden] = "绝伊甸 P1 雾龙站位（正八方）",
-                    [OrchestraSpread.Omega] = "绝欧米茄 P1 分散站位（斜八方）"
+                    [OrchestraSpread.Eden] = "絕伊甸 P1 霧龍站位（正八方）",
+                    [OrchestraSpread.Omega] = "絕歐米茄 P1 分散站位（斜八方）"
                 });
 
         [SimOption] public OrchestraSpread Spread { get; set; }
@@ -74,8 +74,8 @@ namespace Simulant.Content.U7b.Presets
                 fight.Arena.PlayKefkaVoice(19496, 8206501);
                 for (var slot = 0; slot < 8; slot++)
                     fight.Move(slot, Position(spread, slot), offset + 5.55, offset + 5.95);
-            }, "癫狂交响曲读条与八方分散");
-            timeline.At(4.99, () => fight.BossEffect(ActionId.癫狂交响曲_读条), "癫狂交响曲起手");
+            }, "癲狂交響曲讀條與八方分散");
+            timeline.At(4.99, () => fight.BossEffect(ActionId.癫狂交响曲_读条), "癲狂交響曲起手");
             timeline.At(5.89, () =>
             {
                 var enmity = fight.Arena.EntityManager.GetPartyEnmityOrder(fight.Boss);
@@ -86,10 +86,10 @@ namespace Simulant.Content.U7b.Presets
                 }
                 var snapshot = PartySnapshot.Capture(fight.Arena.Party);
                 fight.Resolve(new[] { flare, holy }.Concat(firstHoly).Select((slot, index) =>
-                    fight.Targeted(snapshot, slot < 2 ? "癫狂交响曲／核爆点名" : "癫狂交响曲／第一轮神圣",
+                    fight.Targeted(snapshot, slot < 2 ? "癲狂交響曲／核爆點名" : "癲狂交響曲／第一輪神聖",
                         slot == flare || slot == holy ? ActionId.核爆 : ActionId.神圣, index, slot, new[] { slot },
                         after: result => ApplyMagicVulnerability(result, fight.Helpers[index], slot == flare || slot == holy ? 2.5f : 12f))));
-            }, "核爆与三人神圣分散结算");
+            }, "核爆與三人神聖分散結算");
             timeline.At(6.04, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
@@ -98,33 +98,33 @@ namespace Simulant.Content.U7b.Presets
                     var point = slot < 2 ? tankStack : Center + SpreadOffset(spread, slot, firstHoly.Contains(slot) ? 14.5 : 7.5);
                     fight.Move(slot, point, offset + 8.88, offset + 9.12, urgent: true);
                 }
-            }, "双坦集合，首轮神圣后退，另一组三人引导");
+            }, "雙坦集合，首輪神聖後退，另一組三人引導");
             timeline.At(6.49, () =>
             {
                 fight.Arena.Party[flare].SetStatus(StatusId.顺手加个核爆, 6, 0, fight.Boss);
                 fight.Arena.Party[holy].SetStatus(StatusId.顺手加个神圣, 6, 0, fight.Boss);
-            }, "施加顺手加个核爆与神圣");
-            timeline.At(8.16, () => fight.BossEffect(ActionId.癫狂交响曲_起手), "癫狂交响曲追加演出");
+            }, "施加順手加個核爆與神聖");
+            timeline.At(8.16, () => fight.BossEffect(ActionId.癫狂交响曲_起手), "癲狂交響曲追加演出");
             timeline.At(9.06, () =>
             {
                 var snapshot = PartySnapshot.Capture(fight.Arena.Party);
                 var closest = snapshot.Nearest(fight.Boss.Pos, 3).Select(member => member.Slot).ToArray();
                 var mechanics = new List<SimMechanic>
                 {
-                    fight.Targeted(snapshot, "癫狂交响曲／混沌核爆", ActionId.混沌核爆_分摊, 3, flare, 魔击.Tanks)
+                    fight.Targeted(snapshot, "癲狂交響曲／混沌核爆", ActionId.混沌核爆_分摊, 3, flare, 魔击.Tanks)
                 };
                 mechanics.AddRange(closest.Select((slot, index) =>
-                    fight.Targeted(snapshot, "癫狂交响曲／第二轮神圣", ActionId.神圣, index, slot, new[] { slot },
+                    fight.Targeted(snapshot, "癲狂交響曲／第二輪神聖", ActionId.神圣, index, slot, new[] { slot },
                         after: result => ApplyMagicVulnerability(result, fight.Helpers[index], 12))));
                 fight.Resolve(mechanics);
                 if (!closest.OrderBy(slot => slot).SequenceEqual(secondHoly.OrderBy(slot => slot)))
                 {
-                    var error = MechanicError.Fixed("癫狂交响曲／第二轮神圣引导", secondHoly, closest,
-                        "实际目标是离凯夫卡最近的三人，首轮吃过神圣的队员应后退。");
+                    var error = MechanicError.Fixed("癲狂交響曲／第二輪神聖引導", secondHoly, closest,
+                        "實際目標是離凱夫卡最近的三人，首輪吃過神聖的隊員應後退。");
                     fight.Report(error);
-                    throw new SimMechanicFailedException("癫狂交响曲／第二轮神圣引导", null, true);
+                    throw new SimMechanicFailedException("癲狂交響曲／第二輪神聖引導", null, true);
                 }
-            }, "混沌核爆与最近三人神圣结算");
+            }, "混沌核爆與最近三人神聖結算");
             timeline.At(9.15, () =>
             {
                 // 神圣坦接一仇并开无敌单吃神圣，核爆坦独自去场边。
@@ -134,12 +134,12 @@ namespace Simulant.Content.U7b.Presets
                 fight.Move(holy, tankStack - tankSide * 3.5f, offset + 12.20, offset + 12.7, urgent: true);
                 for (var slot = 2; slot < 8; slot++)
                     fight.Move(slot, crowd, offset + 12.20, offset + 12.7, 0.4f, urgent: true);
-            }, "核爆坦去场边，神圣坦接仇恨，大团远离核爆");
+            }, "核爆坦去場邊，神聖坦接仇恨，大團遠離核爆");
             timeline.At(11.25, () =>
             {
                 if (holy != fight.LocalSlot)
                     fight.Arena.EntityManager.UseInvulnerability(fight.Arena.Party[holy]);
-            }, "模拟神圣坦开无敌");
+            }, "模擬神聖坦開無敵");
             timeline.At(12.56, () =>
             {
                 var snapshot = PartySnapshot.Capture(fight.Arena.Party);
@@ -149,8 +149,8 @@ namespace Simulant.Content.U7b.Presets
                 var holyExpected = protectedTank ? new[] { holy } : firstHoly.Concat(new[] { holy }).ToArray();
                 fight.Resolve(new[]
                 {
-                    fight.Targeted(snapshot, "癫狂交响曲／核爆扩散", ActionId.核爆扩散, 0, flare, flareExpected),
-                    fight.Targeted(snapshot, "癫狂交响曲／混沌神圣", ActionId.混沌神圣_分摊, 1, holy, holyExpected)
+                    fight.Targeted(snapshot, "癲狂交響曲／核爆擴散", ActionId.核爆扩散, 0, flare, flareExpected),
+                    fight.Targeted(snapshot, "癲狂交響曲／混沌神聖", ActionId.混沌神圣_分摊, 1, holy, holyExpected)
                 });
                 fight.Arena.Party[flare].RemoveStatus(StatusId.顺手加个核爆);
                 fight.Arena.Party[holy].RemoveStatus(StatusId.顺手加个神圣);
@@ -159,12 +159,12 @@ namespace Simulant.Content.U7b.Presets
                 if (top != fight.Arena.Party[holy])
                 {
                     var actual = fight.Arena.Party.IndexOf(top);
-                    var error = MechanicError.Bait("癫狂交响曲／交换一仇", new[] { holy }, actual < 0 ? Array.Empty<int>() : new[] { actual },
-                        holy, actual < 0 ? (int?)null : actual, reason: "神圣坦应在核爆扩散前接走一仇。");
+                    var error = MechanicError.Bait("癲狂交響曲／交換一仇", new[] { holy }, actual < 0 ? Array.Empty<int>() : new[] { actual },
+                        holy, actual < 0 ? (int?)null : actual, reason: "神聖坦應在核爆擴散前接走一仇。");
                     fight.Report(error);
-                    throw new SimMechanicFailedException("癫狂交响曲／交换一仇", null, true);
+                    throw new SimMechanicFailedException("癲狂交響曲／交換一仇", null, true);
                 }
-            }, "核爆扩散、神圣分摊与一仇检查");
+            }, "核爆擴散、神聖分攤與一仇檢查");
             return timeline;
         }
 

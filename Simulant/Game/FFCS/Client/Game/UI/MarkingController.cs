@@ -39,12 +39,12 @@ namespace Simulant.Game.FFCS.Client.Game.UI
             var size = 8 * Marshal.SizeOf<FieldMarker>();
             var bytes = memory.ReadBytes(start, size);
             if (bytes == null || bytes.Length != size)
-                throw new InvalidOperationException("未能完整读取场地标点。");
+                throw new InvalidOperationException("未能完整讀取場地標點。");
 
             update(MemoryMarshal.Cast<byte, FieldMarker>(bytes.AsSpan()));
 
             if (memory.WriteBytes(start, bytes) != bytes.Length)
-                throw new InvalidOperationException("未能完整写入场地标点。");
+                throw new InvalidOperationException("未能完整寫入場地標點。");
         }
     }
 }

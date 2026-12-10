@@ -185,7 +185,7 @@ namespace Simulant.UI
             }
             catch (ArgumentException)
             {
-                RejectSearch("正则表达式格式不正确，请修改后重试。");
+                RejectSearch("正規表示式格式不正確，請修改後重試。");
                 return;
             }
 
@@ -224,7 +224,7 @@ namespace Simulant.UI
             }
             catch (TimeoutException)
             {
-                RejectSearch("正则筛选耗时过长，已保留原列表。请简化或清空表达式后重试。");
+                RejectSearch("正則篩選耗時過長，已保留原列表。請簡化或清空表示式後重試。");
                 return;
             }
 

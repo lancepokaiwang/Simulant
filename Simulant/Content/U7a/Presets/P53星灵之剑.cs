@@ -31,20 +31,20 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareBosses(Action<SimActor> ready) => Eden.PreparePandora(ready);
 
-        public override string Name => "P5-3 星灵之剑";
+        public override string Name => "P5-3 星靈之劍";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 11, 23);
-        public override string Description => "星灵之剑的四轮左右分摊。按所选顺序挡枪，回中躲开光暗余波，挡枪者受到耐性降低需要换边。";
+        public override string Description => "星靈之劍的四輪左右分攤。按所選順序擋槍，回中躲開光暗餘波，擋槍者受到耐性降低需要換邊。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             U7aExerciseOptions.Direction(nameof(Facing), "潘多拉朝向"),
-            new ComboBoxOption<PolarizingOrder>(nameof(Order), "挡枪职能顺序", DefaultOrder, new Map<PolarizingOrder>
+            new ComboBoxOption<PolarizingOrder>(nameof(Order), "擋槍職能順序", DefaultOrder, new Map<PolarizingOrder>
             {
-                [PolarizingOrder.TMRH] = "T → 近 → 远 → H",
-                [PolarizingOrder.THMR] = "T → H → 近 → 远",
-                [PolarizingOrder.TMRT] = "T → 近 → 远 → T"
+                [PolarizingOrder.TMRH] = "T → 近 → 遠 → H",
+                [PolarizingOrder.THMR] = "T → H → 近 → 遠",
+                [PolarizingOrder.TMRT] = "T → 近 → 遠 → T"
             })
         };
 
@@ -72,7 +72,7 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = _round.Build();
-            timeline.At(27.1, Complete, "星灵之剑结束");
+            timeline.At(27.1, Complete, "星靈之劍結束");
             return timeline;
         }
 
@@ -131,46 +131,46 @@ namespace Simulant.Content.U7a.Presets
                             .At("C", 0, 8).At("D", 0, 10.5));
                     }
                     MoveAll(slot => Stack(0, slot), BeamCastAt(0) - 0.35, BeamHitAt(0));
-                }, "就位并放置挡枪标点");
+                }, "就位並放置擋槍標點");
 
                 for (var round = 0; round < RoundCount; round++)
                     AddRound(timeline, round);
 
                 if (_occurrence == 1)
                 {
-                    timeline.At(19.279, () => Eden.ShowDialogue(_fight.Self, 41, Scene.GaiaNameId), "盖娅的星灵之剑台词");
-                    timeline.At(24.286, () => Eden.ShowDialogue(_fight.Self, 42, Scene.RyneNameId), "琳的星灵之剑台词");
+                    timeline.At(19.279, () => Eden.ShowDialogue(_fight.Self, 41, Scene.GaiaNameId), "蓋婭的星靈之劍臺詞");
+                    timeline.At(24.286, () => Eden.ShowDialogue(_fight.Self, 42, Scene.RyneNameId), "琳的星靈之劍臺詞");
                     PandoraAutoAttack.Add(timeline, _fight, 25.784, 26.463);
                 }
                 PandoraAutoAttack.Add(timeline, _fight, 22.599, 23.292);
-                timeline.At(22.78, () => Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "星灵之剑结束后跟随一仇转向");
+                timeline.At(22.78, () => Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "星靈之劍結束後跟隨一仇轉向");
                 return timeline;
             }
 
             private void AddRound(SimTimeline timeline, int round)
             {
                 var action = round == 0 ? ActionId.星灵之剑_首轮 : ActionId.星灵之剑_后续;
-                timeline.At(BossCastAt(round), () => CastFrom(Eden.Pandora, action, round == 0 ? 6.2f : 2.2f, Eden.PandoraHeading), $"第 {round + 1} 轮星灵之剑读条");
+                timeline.At(BossCastAt(round), () => CastFrom(Eden.Pandora, action, round == 0 ? 6.2f : 2.2f, Eden.PandoraHeading), $"第 {round + 1} 輪星靈之劍讀條");
                 timeline.At(BossHitAt(round), () =>
                 {
                     Eden.Pandora.ExecuteActionEffect(action, Eden.Pandora, Eden.PandoraHeading, null, 1, 2.1f);
                     var snapshot = PartySnapshot.Capture(Eden.Party);
                     for (var side = 0; side < BeamActions.Length; side++)
                         _fight.Helper(HelperIndex(round, side), Center, SelectBeam(snapshot, side));
-                }, $"第 {round + 1} 轮星灵之剑结算");
-                timeline.At(BeamCastAt(round), () => CastBeams(round), $"第 {round + 1} 轮光暗分摊锁定及读条");
+                }, $"第 {round + 1} 輪星靈之劍結算");
+                timeline.At(BeamCastAt(round), () => CastBeams(round), $"第 {round + 1} 輪光暗分攤鎖定及讀條");
                 var aftershock = AftershockAt(round);
                 timeline.At(BeamHitAt(round), () =>
                 {
                     ResolveBeams(round);
                     MoveAll(Dodge, aftershock - 0.25, aftershock, true);
-                }, $"第 {round + 1} 轮光暗分摊结算");
+                }, $"第 {round + 1} 輪光暗分攤結算");
                 timeline.At(aftershock, () =>
                 {
                     ResolveAftershocks(round);
                     if (round + 1 < RoundCount)
                         MoveAll(slot => Stack(round + 1, slot), BeamCastAt(round + 1) - 0.28, BeamHitAt(round + 1), true);
-                }, $"第 {round + 1} 轮光暗无目标余波");
+                }, $"第 {round + 1} 輪光暗無目標餘波");
             }
 
             private void CastBeams(int round)
@@ -202,7 +202,7 @@ namespace Simulant.Content.U7a.Presets
 
             private AreaMechanic Stack(int round, int side, PartySnapshot snapshot)
             {
-                var name = $"第 {round + 1} 轮{Colors[side]}之波涛";
+                var name = $"第 {round + 1} 輪{Colors[side]}之波濤";
                 var front = Front(round, side);
                 var target = _bait[side];
                 var heading = _beamHeading[side];
@@ -220,10 +220,10 @@ namespace Simulant.Content.U7a.Presets
                     Check = members =>
                     {
                         if (members.Any(DoubleHit))
-                            return "有队员同时站在光暗两道直线内。";
+                            return "有隊員同時站在光暗兩道直線內。";
                         if (members.Any(member => blocked.Contains(member.Slot)))
-                            return "有队员带着同属性耐性降低参加分摊。";
-                        return target == front ? null : "本轮最前方应由指定职能挡枪。";
+                            return "有隊員帶著同屬性耐性降低參加分攤。";
+                        return target == front ? null : "本輪最前方應由指定職能擋槍。";
                     },
                     Visual = result =>
                     {
@@ -234,7 +234,7 @@ namespace Simulant.Content.U7a.Presets
                         {
                             var slot = target.Value;
                             _resistanceUntil[side, slot] = _fight.Now + 16.6;
-                            _fight.Scheduler.ScheduleRelativeToNode(0.60, () => _fight.RefreshStatus(slot, ResistanceDown[side], 16, helper), "挡枪者获得耐性降低");
+                            _fight.Scheduler.ScheduleRelativeToNode(0.60, () => _fight.RefreshStatus(slot, ResistanceDown[side], 16, helper), "擋槍者獲得耐性降低");
                         }
                     },
                     Failed = result =>
@@ -255,7 +255,7 @@ namespace Simulant.Content.U7a.Presets
                 var snapshot = PartySnapshot.Capture(Eden.Party);
                 _fight.Run(Enumerable.Range(0, AftershockActions.Length).Select(side =>
                 {
-                    var name = $"第 {round + 1} 轮{Colors[side]}之波涛余波";
+                    var name = $"第 {round + 1} 輪{Colors[side]}之波濤餘波";
                     var heading = _beamHeading[side];
                     var helper = _fight.Helper(HelperIndex(round, side), Center, heading);
                     return new AreaMechanic(name, _beamArea, Center)

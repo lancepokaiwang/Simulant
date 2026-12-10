@@ -1326,10 +1326,10 @@ namespace Simulant.Replay
             int payloadLength, string profile = null)
         {
             if (payloadLength < 0 || payloadLength > ushort.MaxValue)
-                throw new ArgumentOutOfRangeException(nameof(payloadLength), "回放包正文长度必须在 0-65535 之间。");
+                throw new ArgumentOutOfRangeException(nameof(payloadLength), "回放包正文長度必須在 0-65535 之間。");
 
             if (!string.IsNullOrEmpty(profile) && profile != China757Profile && profile != China758Profile)
-                throw new ArgumentException("未支持的回放包版本配置：" + profile, nameof(profile));
+                throw new ArgumentException("未支援的回放包版本配置：" + profile, nameof(profile));
 
             string[] lengthCandidates;
 
@@ -1344,7 +1344,7 @@ namespace Simulant.Replay
                 {
                 "IDScramble"
                 },
-                    payloadLength == 4 ? "回放专用记录 0xF003，正文长度为 4。" : "回放专用记录 0xF003 的正文长度应为 4。",
+                    payloadLength == 4 ? "回放專用記錄 0xF003，正文長度為 4。" : "回放專用記錄 0xF003 的正文長度應為 4。",
                     null, RecordMarkerSourceUrl);
 
             if (opcode == 0xF001 || opcode == 0xF002)
@@ -1353,7 +1353,7 @@ namespace Simulant.Replay
                 {
                 opcode == 0xF001 ? "RSVData" : "RSFData"
                 },
-                    "回放专用记录；正文布局尚未核验，仅保留类型候选。",
+                    "回放專用記錄；正文佈局尚未核驗，僅保留型別候選。",
                     null, RecordMarkerSourceUrl);
 
             string mappedName;
@@ -1365,12 +1365,12 @@ namespace Simulant.Replay
                 Lengths.TryGetValue(mappedName, out expectedLengths);
 
             bool lengthMatches = expectedLengths != null && expectedLengths.Contains(payloadLength);
-            string buildEvidence = "回放内部构建号 0x" + gameVersion.ToString("X8", CultureInfo.InvariantCulture)
-                + " 尚未建立与版本配置的自动对应关系。";
+            string buildEvidence = "回放內部構建號 0x" + gameVersion.ToString("X8", CultureInfo.InvariantCulture)
+                + " 尚未建立與版本配置的自動對應關係。";
 
             if (!string.IsNullOrEmpty(profile) && mappedName != null)
             {
-                string evidence = "明确指定 " + profile + "；" + buildEvidence;
+                string evidence = "明確指定 " + profile + "；" + buildEvidence;
                 string source = profile == China758Profile ? China758SourceUrl :
                     mappedName == "UpdateParty" ? SupplementalOpcodeSourceUrl : OpcodeSourceUrl;
 
@@ -1379,7 +1379,7 @@ namespace Simulant.Replay
                         new[]
                     {
                     mappedName
-                    }, evidence + " opcode 与已知正文长度一致。",
+                    }, evidence + " opcode 與已知正文長度一致。",
                         profile, source);
 
                 if (expectedLengths != null)
@@ -1388,9 +1388,9 @@ namespace Simulant.Replay
                     {
                     mappedName
                     }.Concat(lengthCandidates),
-                        evidence + " opcode 对应 " + mappedName + "，但正文长度应为 "
+                        evidence + " opcode 對應 " + mappedName + "，但正文長度應為 "
                         + string.Join("/", expectedLengths.Select(value => value.ToString(CultureInfo.InvariantCulture)))
-                        + "，实为 " + payloadLength.ToString(CultureInfo.InvariantCulture) + "。",
+                        + "，實為 " + payloadLength.ToString(CultureInfo.InvariantCulture) + "。",
                         profile, source);
 
                 return new ReplayPacketClassification(null, ReplayPacketConfidence.SelectedProfileCandidate,
@@ -1398,7 +1398,7 @@ namespace Simulant.Replay
                 {
                     mappedName
                 }.Concat(lengthCandidates),
-                    evidence + " opcode 存在于来源表，正文长度尚未核验。",
+                    evidence + " opcode 存在於來源表，正文長度尚未核驗。",
                     profile, source);
             }
 
@@ -1409,15 +1409,15 @@ namespace Simulant.Replay
                 mappedName
                 }.Concat(lengthCandidates),
                     "未指定版本；CN 7.57 表中有相同 opcode"
-                    + (lengthMatches ? "，正文长度也一致；" : "，正文长度尚未核验；")
-                    + buildEvidence + "候选不能作为已确认事件。",
+                    + (lengthMatches ? "，正文長度也一致；" : "，正文長度尚未核驗；")
+                    + buildEvidence + "候選不能作為已確認事件。",
                     null, mappedName == "UpdateParty" ? SupplementalOpcodeSourceUrl : OpcodeSourceUrl);
 
             return new ReplayPacketClassification(null,
                 lengthCandidates.Length == 0 ? ReplayPacketConfidence.Unknown : ReplayPacketConfidence.LengthCandidate,
                 lengthCandidates,
-                lengthCandidates.Length == 0 ? "目录中无对应候选，保留原始 opcode 与正文。" :
-                    "仅正文长度相同；目录并不穷尽所有消息，单个候选也不能确认为包类型。",
+                lengthCandidates.Length == 0 ? "目錄中無對應候選，保留原始 opcode 與正文。" :
+                    "僅正文長度相同；目錄並不窮盡所有訊息，單個候選也不能確認為包型別。",
                 profile, LayoutSourceUrl + "；" + RecordLayoutSourceUrl);
         }
     }

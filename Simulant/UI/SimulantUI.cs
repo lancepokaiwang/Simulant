@@ -41,8 +41,8 @@ namespace Simulant.UI
             actionRequestTimer.Tick += (_, __) => _host.PollActionRequests();
             actionRequestTimer.Start();
             var toolTip = new ToolTip(components);
-            toolTip.SetToolTip(btnInitPlugin, "插件会自动连接游戏。需要重试时，请先关闭防火墙并完成清理。");
-            toolTip.SetToolTip(lblSpawnPoint, "候选来自游戏当前所在的地图，第一项为推荐出生点。");
+            toolTip.SetToolTip(btnInitPlugin, "外掛會自動連線遊戲。需要重試時，請先關閉防火牆並完成清理。");
+            toolTip.SetToolTip(lblSpawnPoint, "候選來自遊戲當前所在的地圖，第一項為推薦出生點。");
             logView.Bind(_host); // would RefreshLogView
             presetControl.Bind(_host);
             UpdateControlStates();
@@ -131,25 +131,25 @@ namespace Simulant.UI
             var menu = new ContextMenuStripEx(components) { ShowImageMargin = false };
             menu.Items.Add("配置", null, btnConfiguration_Click);
             var update = new ToolStripMenuItem("更新");
-            update.DropDownItems.Add("检查更新", null, async (_, __) => await _host.Updater.CheckAsync());
-            update.DropDownItems.Add("安装更新", null, async (_, __) => await _host.Updater.InstallAsync());
-            update.DropDownItems.Add("打开发布页面", null, (_, __) => _host.OpenReleasePage());
+            update.DropDownItems.Add("檢查更新", null, async (_, __) => await _host.Updater.CheckAsync());
+            update.DropDownItems.Add("安裝更新", null, async (_, __) => await _host.Updater.InstallAsync());
+            update.DropDownItems.Add("開啟發布頁面", null, (_, __) => _host.OpenReleasePage());
 
             menu.Items.Add(update);
-            var debug = new ToolStripMenuItem("调试功能");
-            _addEntityMenuItem = new ToolStripMenuItem("添加实体")
+            var debug = new ToolStripMenuItem("除錯功能");
+            _addEntityMenuItem = new ToolStripMenuItem("新增實體")
             {
-                ToolTipText = "单击生成网络 NPC 或场景物件；右键可生成玩家、使用本地备用方式或清理实体。未开启开发者模式时，生成实体需要启用防火墙。"
+                ToolTipText = "單擊生成網路 NPC 或場景物件；右鍵可生成玩家、使用本地備用方式或清理實體。未開啟開發者模式時，生成實體需要啟用防火牆。"
             };
-            _debugMenuItem = new ToolStripMenuItem("调试")
+            _debugMenuItem = new ToolStripMenuItem("除錯")
             {
-                ToolTipText = "单击测试网络 NPC；右键选择网络玩家、小队列表或本地三实体测试。运行时再次点击停止。"
+                ToolTipText = "單擊測試網路 NPC；右鍵選擇網路玩家、小佇列表或本地三實體測試。執行時再次點選停止。"
             };
             debug.DropDownItems.AddRange(new ToolStripItem[]
             {
                 _addEntityMenuItem, _debugMenuItem
             });
-            var resources = new ToolStripMenuItem("游戏资源");
+            var resources = new ToolStripMenuItem("遊戲資源");
 
             _exdResourceMenuItem = new ToolStripMenuItem("通用 exd", null, (_, __) => OpenExdBrowser());
 
@@ -159,7 +159,7 @@ namespace Simulant.UI
 
             resources.DropDownItems.Add(_actionResourceMenuItem);
             menu.Items.Add(resources);
-            menu.Items.Add("绿幕控制", null, (_, __) => OpenGreenScreen());
+            menu.Items.Add("綠幕控制", null, (_, __) => OpenGreenScreen());
             debug.DropDown.ShowItemToolTips = true;
             menu.Items.Add(debug);
             BindDebugMenuItem(menu, _addEntityMenuItem, ConfigureNetworkEntityMenu(), btnAddBNpc_Click);
@@ -235,7 +235,7 @@ namespace Simulant.UI
                     action = () =>
                     {
                         if (!byte.TryParse(arguments[1], out var level))
-                            throw new InvalidOperationException("职业切换命令需要有效的等级，例如 /e sim pld 100。");
+                            throw new InvalidOperationException("職業切換命令需要有效的等級，例如 /e sim pld 100。");
 
                         _host.ChangeSimPlayerJob(job, level);
                     };
@@ -257,7 +257,7 @@ namespace Simulant.UI
                 }
                 catch (Exception error)
                 {
-                    _host.LogError("执行模拟命令失败：" + error);
+                    _host.LogError("執行模擬命令失敗：" + error);
                 }
             }));
         }
@@ -301,7 +301,7 @@ namespace Simulant.UI
             var firewallEnabled = _host.FirewallEnabled;
             var firewallReady = pluginReady && firewallEnabled;
             var firewallPending = _host.FirewallService?.HasPendingCleanup == true || _host.ZoneService?.HasOfflinePractice == true;
-            lblConnection.Text = _host.IsInitializing ? "正在连接" : pluginReady ? "游戏已连接" : "未连接";
+            lblConnection.Text = _host.IsInitializing ? "正在連線" : pluginReady ? "遊戲已連線" : "未連線";
             lblConnection.ForeColor = pluginReady ? WorkbenchTheme.Accent : WorkbenchTheme.Muted;
 
             // 连接中或仍需清理防火墙时禁用手动重试。
@@ -366,13 +366,13 @@ namespace Simulant.UI
                         if (await zone.CanEnterOfflinePracticeFromTitleAsync(connection))
                         {
                             var choice = MessageBox.Show(this,
-                                "读入最近保存的角色配置？\n选择「否」将继续使用虚拟角色自己的配置。",
-                                "进入离线练习", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                                "讀入最近儲存的角色配置？\n選擇「否」將繼續使用虛擬角色自己的配置。",
+                                "進入離線練習", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
                             if (choice == DialogResult.Cancel || connection != GameInterop.Connection)
                                 return;
 
                             fromTitle = true;
-                            _host.LogSim("正在从标题界面进入离线练习……");
+                            _host.LogSim("正在從標題介面進入離線練習……");
                             if (!await zone.EnterOfflinePracticeAsync(choice == DialogResult.Yes))
                                 return;
                         }
@@ -384,11 +384,11 @@ namespace Simulant.UI
                 }
 
                 firewall.Enable();
-                _host.LogSim("防火墙已成功开启。");
+                _host.LogSim("防火牆已成功開啟。");
             }
             catch (Exception ex)
             {
-                _host.LogError("防火墙开启失败：" + ex.Message);
+                _host.LogError("防火牆開啟失敗：" + ex.Message);
                 if (fromTitle && zone.HasOfflinePractice)
                 {
                     try
@@ -397,7 +397,7 @@ namespace Simulant.UI
                     }
                     catch (Exception cleanupError)
                     {
-                        _host.LogError("离线进场失败后未能返回标题，请重试关闭防火墙：" + cleanupError.Message);
+                        _host.LogError("離線進場失敗後未能返回標題，請重試關閉防火牆：" + cleanupError.Message);
                     }
                 }
             }
@@ -417,29 +417,29 @@ namespace Simulant.UI
                 }
                 catch (Exception ex)
                 {
-                    _host.LogWarning(description + "：" + ex.Message + "；继续退出模拟并关闭防火墙。");
+                    _host.LogWarning(description + "：" + ex.Message + "；繼續退出模擬並關閉防火牆。");
                 }
             }
 
             try
             {
-                TryCleanup("取消阶段等待失败", _host.ZoneService.CancelPendingPhase);
-                TryCleanup("停止模拟失败", StopCurrentSession);
-                TryCleanup("停止调试失败", _host.StopDebugEntities);
-                TryCleanup("恢复小队失败", () => _host.PartyService?.RestoreAll());
-                TryCleanup("回收模拟实体失败", _host.EntitySpawner.Clear);
+                TryCleanup("取消階段等待失敗", _host.ZoneService.CancelPendingPhase);
+                TryCleanup("停止模擬失敗", StopCurrentSession);
+                TryCleanup("停止除錯失敗", _host.StopDebugEntities);
+                TryCleanup("恢復小隊失敗", () => _host.PartyService?.RestoreAll());
+                TryCleanup("回收模擬實體失敗", _host.EntitySpawner.Clear);
 
                 _host.FirewallService.Disable();
-                _host.LogSim("防火墙已成功关闭。");
+                _host.LogSim("防火牆已成功關閉。");
                 SetFirewallToggleChecked(false);
                 ShowZoneDisconnectNotice();
             }
             catch (Exception ex)
             {
                 if (_host.FirewallService.TryResetExitedProcess())
-                    _host.LogWarning("关闭防火墙的清理失败，但原绑定的 FF14 进程已退出，防火墙已重置：" + ex.Message);
+                    _host.LogWarning("關閉防火牆的清理失敗，但原繫結的 FF14 程序已退出，防火牆已重置：" + ex.Message);
                 else
-                    _host.LogError("防火墙关闭失败：" + ex.Message);
+                    _host.LogError("防火牆關閉失敗：" + ex.Message);
                 SetFirewallToggleChecked(_host.FirewallService.HasPendingCleanup);
             }
             finally
@@ -459,16 +459,16 @@ namespace Simulant.UI
                 var network = Framework.Instance.NetworkModuleProxy.NetworkModule;
                 if (network.ZoneClient.Get().IsZero())
                 {
-                    new TraySliderForm("服务器连接断开",
-                        "当前已处于离线状态，但防火墙拦截了返回标题界面，角色仍可保留在游戏中。\n\n" +
-                        "离线的原因可能是网络波动、服务器关闭、插件故障等。\n\n" +
-                        "你可以尝试重新开启防火墙使用模拟功能；如果要恢复联网，请关闭防火墙并返回角色界面，或重启游戏。", "确认")
+                    new TraySliderForm("伺服器連線斷開",
+                        "當前已處於離線狀態，但防火牆攔截了返回標題介面，角色仍可保留在遊戲中。\n\n" +
+                        "離線的原因可能是網路波動、伺服器關閉、外掛故障等。\n\n" +
+                        "你可以嘗試重新開啟防火牆使用模擬功能；如果要恢復聯網，請關閉防火牆並返回角色介面，或重啟遊戲。", "確認")
                         .Show(FindForm());
                 }
             }
             catch (Exception error)
             {
-                _host.LogWarning("显示区域连接提示失败：" + error.Message);
+                _host.LogWarning("顯示區域連線提示失敗：" + error.Message);
             }
         }
 
@@ -482,7 +482,7 @@ namespace Simulant.UI
         private void UpdateFirewallButton(bool enabled)
         {
             var colors = WorkbenchTheme.GetButtonColors(enabled ? ButtonTone.Primary : ButtonTone.Default);
-            chkToggleFirewall.Text = enabled ? "防火墙已开启" : "防火墙未开启";
+            chkToggleFirewall.Text = enabled ? "防火牆已開啟" : "防火牆未開啟";
             chkToggleFirewall.BackColor = colors.Background;
             chkToggleFirewall.ForeColor = enabled ? colors.Foreground : WorkbenchTheme.PaleRed;
         }
@@ -503,7 +503,7 @@ namespace Simulant.UI
         {
             if (!GameDataAvailable)
             {
-                _host.LogWarning("游戏数据尚未就绪，请等待加载完成后再打开检索窗口。");
+                _host.LogWarning("遊戲資料尚未就緒，請等待載入完成後再開啟檢索視窗。");
                 return;
             }
 
@@ -527,7 +527,7 @@ namespace Simulant.UI
                     var form = create();
                     form.ShowInTaskbar = true;
                     return form;
-                }, error => _host.LogError("工具窗口出错：" + error.Message));
+                }, error => _host.LogError("工具視窗出錯：" + error.Message));
             }
         }
 
@@ -560,10 +560,10 @@ namespace Simulant.UI
         private ContextMenuStrip ConfigureEntityTestMenu()
         {
             var menu = new ContextMenuStripEx(components);
-            menu.Items.Add("网络 NPC 测试", null, async (_, __) => await RunEntityTest(Test.EntityTestKind.NetworkNpc));
-            menu.Items.Add("网络玩家测试（职业套装与复制外观）", null, async (_, __) => await RunEntityTest(Test.EntityTestKind.NetworkPlayer));
-            menu.Items.Add("小队列表测试（血量、状态与仇恨）", null, async (_, __) => await RunEntityTest(Test.EntityTestKind.NetworkParty));
-            menu.Items.Add("本地三实体测试", null, async (_, __) => await RunEntityTest(Test.EntityTestKind.LocalEntities));
+            menu.Items.Add("網路 NPC 測試", null, async (_, __) => await RunEntityTest(Test.EntityTestKind.NetworkNpc));
+            menu.Items.Add("網路玩家測試（職業套裝與複製外觀）", null, async (_, __) => await RunEntityTest(Test.EntityTestKind.NetworkPlayer));
+            menu.Items.Add("小佇列表測試（血量、狀態與仇恨）", null, async (_, __) => await RunEntityTest(Test.EntityTestKind.NetworkParty));
+            menu.Items.Add("本地三實體測試", null, async (_, __) => await RunEntityTest(Test.EntityTestKind.LocalEntities));
             return menu;
         }
 
@@ -575,7 +575,7 @@ namespace Simulant.UI
             }
             catch (Exception ex)
             {
-                _host.LogError("测试执行出现异常：" + ex);
+                _host.LogError("測試執行出現異常：" + ex);
             }
         }
 
@@ -587,7 +587,7 @@ namespace Simulant.UI
         {
             if (!_host.PluginReady || _host.IsInitializing)
             {
-                _host.LogWarning("插件尚未完成初始化；如有未回收实体，请右键选择清理后再重试初始化。");
+                _host.LogWarning("外掛尚未完成初始化；如有未回收實體，請右鍵選擇清理後再重試初始化。");
                 return;
             }
 
@@ -597,10 +597,10 @@ namespace Simulant.UI
                 string result;
 
                 using (var form = new SimpleInputForm(
-                    "输入实体数据",
+                    "輸入實體資料",
 
-                    "BattleNpc:\n　参数 1：BaseID (uint)\n　　对于 BNpc 应为 1-999999\n　参数 2（可选）：NameID (uint)\n　参数 3（可选）：等级 (byte)\n\n" +
-                    "EventObject: \n　参数 1：BaseID (uint)\n　　对于 EObj 应为 2000001-2999999\n　参数 2（可选）：当前动画状态 (ushort)\n　　默认 1，通常为 2^n\n　参数 3（可选）：EObj 实体表索引\n　　默认 39，仅允许 0-39，重复时会覆盖已有实体",
+                    "BattleNpc:\n　引數 1：BaseID (uint)\n　　對於 BNpc 應為 1-999999\n　引數 2（可選）：NameID (uint)\n　引數 3（可選）：等級 (byte)\n\n" +
+                    "EventObject: \n　引數 1：BaseID (uint)\n　　對於 EObj 應為 2000001-2999999\n　引數 2（可選）：當前動畫狀態 (ushort)\n　　預設 1，通常為 2^n\n　引數 3（可選）：EObj 實體表索引\n　　預設 39，僅允許 0-39，重複時會覆蓋已有實體",
 
                     _addBNpcInputCache ?? "17839, 13561, 100"))
                 {
@@ -621,7 +621,7 @@ namespace Simulant.UI
 
                     if (local)
                     {
-                        var me = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("当前无法获取玩家实体。");
+                        var me = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("當前無法獲取玩家實體。");
                         var bnpc = _host.DebugEntities.SpawnBNpc(baseId, nameId, level);
                         bnpc.Pos3D = me.Pos3D;
                         bnpc.Heading = me.Heading;
@@ -649,7 +649,7 @@ namespace Simulant.UI
                     var timelineState = checked((ushort)(a2 ?? 1));
                     var objectIndex = checked((byte)(a3 ?? 39));
 
-                    var me = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("当前无法获取玩家实体。");
+                    var me = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("當前無法獲取玩家實體。");
                     var data = new EventObjectSpawnSpec
                     {
                         Index = objectIndex,
@@ -663,11 +663,11 @@ namespace Simulant.UI
                     _host.LogSim($"已生成 EObj: ID={eobj.Id:X8}, BaseID={baseId}, TimelineState={timelineState}, Index={eobj.Identity.Slot} ({data.Index}), Ptr={eobj.Address.Hex()}");
                 }
                 else
-                    throw new ArgumentOutOfRangeException(nameof(baseId), baseId, "BaseID 不属于 BattleNpc / EventObject 的有效范围。");
+                    throw new ArgumentOutOfRangeException(nameof(baseId), baseId, "BaseID 不屬於 BattleNpc / EventObject 的有效範圍。");
             }
             catch (Exception ex)
             {
-                _host.LogError("生成实体失败：" + ex);
+                _host.LogError("生成實體失敗：" + ex);
             }
         }
     }

@@ -37,19 +37,19 @@ namespace Simulant.Content.U7a.Abilities
                 if (!_watchingIcePuddles)
                 {
                     _watchingIcePuddles = true;
-                    fight.Scheduler.ScheduleAfter(IcePuddleActivationDelay, () => WatchIcePuddles(fight), "检查冰圈残留");
+                    fight.Scheduler.ScheduleAfter(IcePuddleActivationDelay, () => WatchIcePuddles(fight), "檢查冰圈殘留");
                 }
-            }, "生成冰圈残留");
+            }, "生成冰圈殘留");
             fight.Scheduler.Schedule(fight.Origin + fadeAt, () =>
             {
                 _icePuddles.Remove(index);
                 puddle?.SetEventState(7);
-            }, "冰圈残留消退");
+            }, "冰圈殘留消退");
             fight.Scheduler.Schedule(fight.Origin + removeAt, () =>
             {
                 if (puddle != null)
                     fight.Eden.EntityManager.Delete(puddle);
-            }, "回收冰圈残留");
+            }, "回收冰圈殘留");
         }
 
         private void WatchIcePuddles(U7aPreset fight)
@@ -67,9 +67,9 @@ namespace Simulant.Content.U7a.Abilities
                 var hit = snapshot.InArea(ActionArea.Circle(puddle.Radius), puddle.Center)
                     .Where(p => puddle.Hit.Add(p.Slot)).Select(p => p.Slot).ToArray();
                 if (hit.Length != 0)
-                    fight.Report(MechanicError.Rule("冰圈残留", hit, "进入了仍然生效的残留范围。"));
+                    fight.Report(MechanicError.Rule("冰圈殘留", hit, "進入了仍然生效的殘留範圍。"));
             }
-            fight.Scheduler.ScheduleAfter(0.12, () => WatchIcePuddles(fight), "检查冰圈残留");
+            fight.Scheduler.ScheduleAfter(0.12, () => WatchIcePuddles(fight), "檢查冰圈殘留");
         }
     }
 }

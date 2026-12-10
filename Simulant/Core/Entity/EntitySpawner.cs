@@ -58,10 +58,10 @@ namespace Simulant.Core.Entity
             {
                 EnsureWorldReady();
                 source = source ?? _provider.GetMyself()
-                    ?? throw new ArgumentException("未找到自身实体", nameof(source));
+                    ?? throw new ArgumentException("未找到自身實體", nameof(source));
 
                 if (source.ObjectKind != ObjectKind.Pc)
-                    throw new ArgumentException("实体源必须为玩家角色", nameof(source));
+                    throw new ArgumentException("實體源必須為玩家角色", nameof(source));
 
                 return CreateCharacter(true, (native, entityId) =>
                 {
@@ -107,7 +107,7 @@ namespace Simulant.Core.Entity
         private Character CreateCharacter(bool player, Action<NativeCharacter, uint> setup)
         {
             if (_failedLocalCreations.Count != 0)
-                throw new InvalidOperationException("上次本地角色创建失败后尚未完成回收，请先重试清理。");
+                throw new InvalidOperationException("上次本地角色建立失敗後尚未完成回收，請先重試清理。");
 
             var manager = ClientObjectManager.Instance;
             var creation = CaptureLocalCreationContext(manager);
@@ -117,7 +117,7 @@ namespace Simulant.Core.Entity
             var index = manager.CreateBattleCharacter();
 
             if (index >= ClientObjectManager.BattleCharaList.Count)
-                throw new InvalidOperationException($"生成实体失败：无效的本地实体索引 #{index}。");
+                throw new InvalidOperationException($"生成實體失敗：無效的本地實體索引 #{index}。");
 
             var localIndex = (ushort)index;
             creation.LocalIndex = localIndex;
@@ -131,14 +131,14 @@ namespace Simulant.Core.Entity
                 creation.NativeAddress = native.Ptr;
 
                 if (native.IsNull())
-                    throw new InvalidOperationException($"生成实体失败：本地实体索引 #{index} 对应空指针。");
+                    throw new InvalidOperationException($"生成實體失敗：本地實體索引 #{index} 對應空指標。");
 
                 setup(native, entityId);
                 var registered = _registry.RegisterCreated(native.ObjectIndex) as Character
-                    ?? throw new InvalidOperationException("生成实体失败：对象表中的实体不是角色。");
+                    ?? throw new InvalidOperationException("生成實體失敗：物件表中的實體不是角色。");
 
                 if (registered.Address != native.Ptr || registered.Id != (uint)native.EntityId)
-                    throw new InvalidOperationException("生成实体失败：对象表中的角色与新建资源不匹配。");
+                    throw new InvalidOperationException("生成實體失敗：物件表中的角色與新建資源不匹配。");
 
                 entity = registered;
                 _owned.Add(entity.Identity, new OwnedEntity
@@ -160,7 +160,7 @@ namespace Simulant.Core.Entity
                     EnsureLocalCreationContext(creation);
 
                     if (creation.OwnershipConflict)
-                        throw new InvalidOperationException($"本地失败分配 #{localIndex} 的槽位归属已发生冲突，不能按索引回收。");
+                        throw new InvalidOperationException($"本地失敗分配 #{localIndex} 的槽位歸屬已發生衝突，不能按索引回收。");
 
                     manager.DeleteObjectByIndex(localIndex, 0);
                 }
@@ -170,8 +170,8 @@ namespace Simulant.Core.Entity
                     if (creation.WorldGeneration == _localCreationGeneration)
                         _failedLocalCreations.Add(creation);
 
-                    LogCleanupError("角色初始化失败后回收失败：", cleanupError);
-                    throw new AggregateException("角色初始化及回收均失败。", setupError, cleanupError);
+                    LogCleanupError("角色初始化失敗後回收失敗：", cleanupError);
+                    throw new AggregateException("角色初始化及回收均失敗。", setupError, cleanupError);
                 }
 
                 throw;
@@ -199,7 +199,7 @@ namespace Simulant.Core.Entity
                 throw new ArgumentNullException(nameof(spec));
 
             if (spec.Index >= 40)
-                throw new ArgumentOutOfRangeException(nameof(spec), "EventObject 索引必须为 0-39。");
+                throw new ArgumentOutOfRangeException(nameof(spec), "EventObject 索引必須為 0-39。");
 
             // 构包校验失败时保留原槽位及其回收责任。
             return SpawnEventObject(spec.ToPacket(0));
@@ -231,7 +231,7 @@ namespace Simulant.Core.Entity
                         PositionZ = position.Y
                     });
                 }
-                throw new InvalidOperationException("没有空闲的场地对象槽位可用于生成技能区域。");
+                throw new InvalidOperationException("沒有空閒的場地物件槽位可用於生成技能區域。");
             }
         }
 
@@ -255,10 +255,10 @@ namespace Simulant.Core.Entity
                 {
                     PacketDispatcher.HandleSpawnObjectPacket(packet.EntityId, packet);
                     entity = _registry.RegisterCreated(slot) as EventObject
-                        ?? throw new InvalidOperationException($"生成实体失败：槽位 {slot} 中不是 EObj。");
+                        ?? throw new InvalidOperationException($"生成實體失敗：槽位 {slot} 中不是 EObj。");
 
                     if (entity.Id != packet.EntityId || (byte)entity.ObjectKind != packet.ObjectKind)
-                        throw new InvalidOperationException($"生成实体失败：槽位 {slot} 的场地对象身份不匹配。");
+                        throw new InvalidOperationException($"生成實體失敗：槽位 {slot} 的場地物件身份不匹配。");
 
                     _owned.Add(entity.Identity, new OwnedEntity
                     {
@@ -286,8 +286,8 @@ namespace Simulant.Core.Entity
                         }
                         catch (Exception cleanupError)
                         {
-                            LogCleanupError("EObj 初始化失败后回收失败：", cleanupError);
-                            throw new AggregateException("EObj 初始化及回收均失败。", setupError, cleanupError);
+                            LogCleanupError("EObj 初始化失敗後回收失敗：", cleanupError);
+                            throw new AggregateException("EObj 初始化及回收均失敗。", setupError, cleanupError);
                         }
                     }
 
@@ -369,7 +369,7 @@ namespace Simulant.Core.Entity
                 catch (Exception ex)
                 {
                     (failures ?? (failures = new List<Exception>())).Add(ex);
-                    LogCleanupError("回收网络实体失败：", ex);
+                    LogCleanupError("回收網路實體失敗：", ex);
                 }
             }
 
@@ -386,7 +386,7 @@ namespace Simulant.Core.Entity
                 catch (Exception ex)
                 {
                     (failures ?? (failures = new List<Exception>())).Add(ex);
-                    LogCleanupError("回收实体失败：", ex);
+                    LogCleanupError("回收實體失敗：", ex);
                 }
             }
 
@@ -396,7 +396,7 @@ namespace Simulant.Core.Entity
                 (failures ?? (failures = new List<Exception>())).AddRange(creationFailures);
 
             if (failures != null)
-                throw new AggregateException("部分本地实体回收失败。", failures);
+                throw new AggregateException("部分本地實體回收失敗。", failures);
         }
 
         private void LogCleanupError(string message, Exception error)
@@ -458,7 +458,7 @@ namespace Simulant.Core.Entity
             ThrowIfDisposed();
 
             if (!_worldReady)
-                throw new InvalidOperationException("实体世界尚未准备完成，暂时不能生成实体。");
+                throw new InvalidOperationException("實體世界尚未準備完成，暫時不能生成實體。");
         }
 
         private uint NextAvailableId(CharacterManager manager, GameObjectPtrs objects, bool player)
@@ -517,7 +517,7 @@ namespace Simulant.Core.Entity
                     current = maxIndex;
 
                 if (current == ushort.MaxValue)
-                    throw new InvalidOperationException("模拟实体的 ID 区间已用尽，不能继续分配。");
+                    throw new InvalidOperationException("模擬實體的 ID 區間已用盡，不能繼續分配。");
 
                 current++;
 

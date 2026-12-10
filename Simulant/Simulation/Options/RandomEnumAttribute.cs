@@ -16,21 +16,21 @@ namespace Simulant.Simulation.Options
         public RandomEnumAttribute(params object[] enumChoices)
         {
             if (enumChoices == null || enumChoices.Length == 0)
-                throw new ArgumentException("RandomEnum 选项不能为空。", nameof(enumChoices));
+                throw new ArgumentException("RandomEnum 選項不能為空。", nameof(enumChoices));
 
             Type enumType = enumChoices[0]?.GetType();
 
             if (enumType?.IsEnum != true)
-                throw new ArgumentException($"RandomEnum 选项类型 {enumType?.Name ?? "(null)"} 必须是 enum 枚举值。", nameof(enumChoices));
+                throw new ArgumentException($"RandomEnum 選項型別 {enumType?.Name ?? "(null)"} 必須是 enum 列舉值。", nameof(enumChoices));
 
             for (int i = 1; i < enumChoices.Length; i++)
             {
-                var choice = enumChoices[i] ?? throw new ArgumentException("RandomEnum 选项不能包含 null。", nameof(enumChoices));
+                var choice = enumChoices[i] ?? throw new ArgumentException("RandomEnum 選項不能包含 null。", nameof(enumChoices));
                 var type = choice.GetType();
 
                 if (type != enumType)
                 {
-                    throw new ArgumentException($"RandomEnum 选项包含不同的枚举类型：{type.FullName}, {enumType.FullName}。", nameof(enumChoices));
+                    throw new ArgumentException($"RandomEnum 選項包含不同的列舉型別：{type.FullName}, {enumType.FullName}。", nameof(enumChoices));
                 }
             }
 
@@ -55,7 +55,7 @@ namespace Simulant.Simulation.Options
         public static T ResolveRandom<T>(this T @enum, Random random)
         {
             if (!typeof(T).IsEnum)
-                throw new InvalidOperationException($"ResolveRandom 只能用于 enum 枚举类型，但传入了 {typeof(T).FullName}。");
+                throw new InvalidOperationException($"ResolveRandom 只能用於 enum 列舉型別，但傳入了 {typeof(T).FullName}。");
 
             if (random != null)
                 return ResolveChoices(@enum, random);
@@ -75,9 +75,9 @@ namespace Simulant.Simulation.Options
                     return value;
 
                 if (attr.EnumType != enumType)
-                    throw new InvalidOperationException($"RandomEnum 类型不匹配：字段类型为 {enumType.FullName}，但候选项类型为 {attr.EnumType.FullName}。");
+                    throw new InvalidOperationException($"RandomEnum 型別不匹配：欄位型別為 {enumType.FullName}，但候選項型別為 {attr.EnumType.FullName}。");
                 if (!visited.Add(value))
-                    throw new InvalidOperationException($"RandomEnum 存在循环引用：{enumType.FullName}.{value}。");
+                    throw new InvalidOperationException($"RandomEnum 存在迴圈引用：{enumType.FullName}.{value}。");
 
                 var choices = attr.Choices;
                 value = (T)choices[random.Next(choices.Length)];

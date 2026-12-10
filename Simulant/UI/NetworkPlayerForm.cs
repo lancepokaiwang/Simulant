@@ -11,49 +11,49 @@ namespace Simulant.UI
     {
         private static readonly string[] JobNames =
         {
-            "冒险者",
-            "剑术师",
-            "格斗家",
-            "斧术师",
-            "枪术师",
+            "冒險者",
+            "劍術師",
+            "格鬥家",
+            "斧術師",
+            "槍術師",
             "弓箭手",
-            "幻术师",
-            "咒术师",
+            "幻術師",
+            "咒術師",
             "刻木匠",
-            "锻铁匠",
-            "铸甲匠",
+            "鍛鐵匠",
+            "鑄甲匠",
             "雕金匠",
-            "制革匠",
+            "製革匠",
             "裁衣匠",
-            "炼金术士",
-            "烹调师",
-            "采矿工",
-            "园艺工",
-            "捕鱼人",
-            "骑士",
+            "鍊金術士",
+            "烹調師",
+            "採礦工",
+            "園藝工",
+            "捕魚人",
+            "騎士",
             "武僧",
-            "战士",
-            "龙骑士",
-            "吟游诗人",
-            "白魔法师",
-            "黑魔法师",
-            "秘术师",
-            "召唤师",
-            "学者",
-            "双剑师",
+            "戰士",
+            "龍騎士",
+            "吟遊詩人",
+            "白魔法師",
+            "黑魔法師",
+            "秘術師",
+            "召喚師",
+            "學者",
+            "雙劍師",
             "忍者",
-            "机工士",
-            "暗黑骑士",
-            "占星术士",
+            "機工士",
+            "暗黑騎士",
+            "占星術士",
             "武士",
-            "赤魔法师",
-            "青魔法师",
-            "绝枪战士",
+            "赤魔法師",
+            "青魔法師",
+            "絕槍戰士",
             "舞者",
-            "钐镰客",
-            "贤者",
-            "蝰蛇剑士",
-            "绘灵法师"
+            "釤鐮客",
+            "賢者",
+            "蝰蛇劍士",
+            "繪靈法師"
         };
 
         private readonly ComboBox _job = new ComboBoxEx
@@ -73,7 +73,7 @@ namespace Simulant.UI
         };
         private readonly CheckBox _jobEquipment = new CheckBoxEx
         {
-            Text = "优先使用职业预设装备",
+            Text = "優先使用職業預設裝備",
             Checked = true,
             AutoSize = true
         };
@@ -85,7 +85,7 @@ namespace Simulant.UI
 
         internal NetworkPlayerForm(Job initialJob, byte initialLevel, NetworkPlayerSpawnSpec previous)
         {
-            Text = "生成网络玩家";
+            Text = "生成網路玩家";
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -106,18 +106,18 @@ namespace Simulant.UI
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 330));
             var introduction = new Label
             {
-                Text = "角色将在你面前生成并保留，直到手动清理或退出模拟。\n外貌和饰品复制自身，装备可选择职业套装。",
+                Text = "角色將在你面前生成並保留，直到手動清理或退出模擬。\n外貌和飾品複製自身，裝備可選擇職業套裝。",
                 AutoSize = true,
                 Margin = new Padding(0, 0, 0, 12)
             };
             layout.Controls.Add(introduction, 0, 0);
             layout.SetColumnSpan(introduction, 2);
-            AddField(layout, 1, "职业", _job);
-            AddField(layout, 2, "等级", _level);
+            AddField(layout, 1, "職業", _job);
+            AddField(layout, 2, "等級", _level);
             AddField(layout, 3, "名字", _name);
             var nameHint = new Label
             {
-                Text = "名字留空时使用“模拟 + 职业名”。",
+                Text = "名字留空時使用“模擬 + 職業名”。",
                 AutoSize = true
             };
             layout.Controls.Add(nameHint, 1, 4);
@@ -174,7 +174,7 @@ namespace Simulant.UI
             {
                 Job = job,
                 Level = (byte)_level.Value,
-                Name = string.IsNullOrWhiteSpace(_name.Text) ? "模拟" + JobNames[(int)job] : _name.Text.Trim(),
+                Name = string.IsNullOrWhiteSpace(_name.Text) ? "模擬" + JobNames[(int)job] : _name.Text.Trim(),
                 UseJobEquipment = _jobEquipment.Checked
             };
         }
@@ -183,8 +183,8 @@ namespace Simulant.UI
         {
             var job = (Job)(_job.SelectedIndex + 1);
             _equipmentHint.Text = _jobEquipment.Checked && JobEquipment.Sets.ContainsKey(job)
-                ? "使用该职业的幻境·秘影武器与 99 级左侧蓝装护甲。"
-                : "复制自身全部装备；武器外观可能与所选职业不同。";
+                ? "使用該職業的幻境·秘影武器與 99 級左側藍裝護甲。"
+                : "複製自身全部裝備；武器外觀可能與所選職業不同。";
         }
 
         private static void AddField(TableLayoutPanel layout, int row, string title, Control input)

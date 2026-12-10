@@ -32,8 +32,8 @@ namespace Simulant.Game.Data
             Recorded = recorded;
         }
 
-        public override string ToString() => (Recorded ? "[实战施法] " : "") +
-            $"{(string.IsNullOrEmpty(Name) ? "未记录名称" : Name)} · BNpcBase {BaseId} · {Skeleton}";
+        public override string ToString() => (Recorded ? "[實戰施法] " : "") +
+            $"{(string.IsNullOrEmpty(Name) ? "未記錄名稱" : Name)} · BNpcBase {BaseId} · {Skeleton}";
 
         internal static bool IsModelTimeline(string key)
             => IsSkeletonTemplate(key) || GetFixedSkeleton(key) != null;

@@ -225,7 +225,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                         gauge.LotdTimer.Set(20000);
                         gauge.LotdState.Set(2);
                         _红莲龙血Expiry?.Cancel();
-                        _红莲龙血Expiry = Entities.Scheduler.ScheduleAfter(20, Clear红莲龙血, "结束红莲龙血");
+                        _红莲龙血Expiry = Entities.Scheduler.ScheduleAfter(20, Clear红莲龙血, "結束紅蓮龍血");
                         AddGaugeEffect(hits[0].Effects, 189, 2);
                         AddSourceStatus(player, hits[0].Effects, StatusId.死者之岸预备, 20);
                     }

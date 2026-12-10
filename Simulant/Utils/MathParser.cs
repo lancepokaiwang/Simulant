@@ -742,7 +742,7 @@ namespace Simulant.Utils
             }
             catch
             {
-                throw new FormatException($"无法将“{etString}”解析为艾欧泽亚时间：nextETms({string.Join(", ", input)})。");
+                throw new FormatException($"無法將“{etString}”解析為艾歐澤亞時間：nextETms({string.Join(", ", input)})。");
             }
 
             long epochTicks = DateTime.UtcNow.Ticks - new DateTime(1970, 1, 1).Ticks;
@@ -994,7 +994,7 @@ namespace Simulant.Utils
 
                 if (open >= close || open < 0)
                 {
-                    throw new ArithmeticException($"数学表达式中括号未闭合：'{string.Join(" ", tokens)}'。原始表达式：'{string.Join(" ", originalTokens)}'");
+                    throw new ArithmeticException($"數學表示式中括號未閉合：'{string.Join(" ", tokens)}'。原始表示式：'{string.Join(" ", originalTokens)}'");
                 }
 
                 // create a sublist of the tokens inside (...)
@@ -1142,7 +1142,7 @@ namespace Simulant.Utils
             }
             catch
             {
-                throw new ArithmeticException($"无法解析数学表达式 '{string.Join(" ", tokens)}'。原始表达式：'{string.Join(" ", originalTokens)}'");
+                throw new ArithmeticException($"無法解析數學表示式 '{string.Join(" ", tokens)}'。原始表示式：'{string.Join(" ", originalTokens)}'");
             }
 
             // 纯数值二元表达式只计算对应运算符，不必遍历其他运算符。
@@ -1268,13 +1268,13 @@ namespace Simulant.Utils
                 }
                 catch
                 {
-                    throw new ArithmeticException($"'{op}' 无法应用于表达式 '{string.Join(" ", tokens)}'。原始表达式：'{string.Join(" ", originalTokens)}'");
+                    throw new ArithmeticException($"'{op}' 無法應用於表示式 '{string.Join(" ", tokens)}'。原始表示式：'{string.Join(" ", originalTokens)}'");
                 }
             }
 
             if (tokens.Count != 1)
             {
-                throw new ArithmeticException($"无法解析数学表达式 '{string.Join(" ", tokens)}'。原始表达式：'{string.Join(" ", originalTokens)}'");
+                throw new ArithmeticException($"無法解析數學表示式 '{string.Join(" ", tokens)}'。原始表示式：'{string.Join(" ", originalTokens)}'");
             }
 
             return double.Parse(tokens[0], CultureInfo);
@@ -1322,7 +1322,7 @@ namespace Simulant.Utils
         { // a ?? b  means  (a is numeric) ? a : b
             if (opIndex == tokens.Count - 1) // [..., "??"]
             {
-                throw new ArithmeticException($"'??' 无法应用于表达式 '{string.Join(" ", tokens)}'。原始表达式：'{string.Join(" ", originalTokens)}'");
+                throw new ArithmeticException($"'??' 無法應用於表示式 '{string.Join(" ", tokens)}'。原始表示式：'{string.Join(" ", originalTokens)}'");
             }
             else if (opIndex == 0) // ["??", ...]
             {

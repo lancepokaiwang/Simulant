@@ -82,7 +82,7 @@ namespace Simulant.Core.Entity
                 if (!IsSupported(observed))
                 {
                     _entries[slot] = null;
-                    throw new InvalidOperationException($"槽位 {slot} 中没有可登记的实体。");
+                    throw new InvalidOperationException($"槽位 {slot} 中沒有可登記的實體。");
                 }
 
                 return Register(slot, observed.Value);

@@ -66,7 +66,7 @@ namespace Simulant.Core.Entity
             BeginSpawnNetworkCharacter(ObjectKind.Pc, spec.Targetable, index =>
             {
                 var source = spec.AppearanceSource ?? _provider.GetMyself()
-                    ?? throw new InvalidOperationException("未找到用于复制外观的玩家角色。");
+                    ?? throw new InvalidOperationException("未找到用於複製外觀的玩家角色。");
                 return spec.ToPacket(index, PlayerAppearanceSnapshot.Capture(source));
             }, PacketDispatcher.HandleSpawnPlayerPacket, out request, deferDispatch);
         }
@@ -109,7 +109,7 @@ namespace Simulant.Core.Entity
             {
                 ValidateNetworkRequestOwner(request);
                 if (!IsCurrentNetworkRequest(request) || request.CancellationRequested || request.SendPacket == null)
-                    throw new InvalidOperationException("网络角色生成包已经发送、取消或不属于当前世界。");
+                    throw new InvalidOperationException("網路角色生成包已經傳送、取消或不屬於當前世界。");
 
                 try
                 {
@@ -120,7 +120,7 @@ namespace Simulant.Core.Entity
                     var index = request.Index;
                     if (manager.GetBattleCharaPtr(index) != IntPtr.Zero ||
                         !objects[index * 2].IsNull() || !objects[index * 2 + 1].IsNull())
-                        throw new InvalidOperationException("预留的网络角色槽位已经被占用，本次未发送生成包。");
+                        throw new InvalidOperationException("預留的網路角色槽位已經被佔用，本次未傳送生成包。");
 
                     var send = request.SendPacket;
                     // 发包即使抛错也可能已入原生队列，此后按已发包回收。
@@ -135,8 +135,8 @@ namespace Simulant.Core.Entity
                     }
                     catch (Exception cleanupError)
                     {
-                        LogCleanupError("网络角色生成失败后取消失败：", cleanupError);
-                        throw new AggregateException("网络角色生成及取消均失败，清理记录已保留。", spawnError, cleanupError);
+                        LogCleanupError("網路角色生成失敗後取消失敗：", cleanupError);
+                        throw new AggregateException("網路角色生成及取消均失敗，清理記錄已保留。", spawnError, cleanupError);
                     }
 
                     throw;
@@ -149,7 +149,7 @@ namespace Simulant.Core.Entity
             EnsureWorldReady();
 
             if (_networkSpawnAllowed == null || !_networkSpawnAllowed())
-                throw new InvalidOperationException("当前不允许生成网络实体；请完成初始化，未开启开发者模式时还需启用防火墙。");
+                throw new InvalidOperationException("當前不允許生成網路實體；請完成初始化，未開啟開發者模式時還需啟用防火牆。");
 
             EnsureNetworkDespawnFunction();
             var spawnFunction = objectKind == ObjectKind.Pc
@@ -157,10 +157,10 @@ namespace Simulant.Core.Entity
                 : PacketDispatcher.HandleSpawnNpcPacketFuncPtr;
 
             if (spawnFunction == IntPtr.Zero)
-                throw new InvalidOperationException("对应的网络角色生成函数尚未定位。");
+                throw new InvalidOperationException("對應的網路角色生成函式尚未定位。");
 
             if (PacketDispatcher.HandleActorControlFuncPtr == IntPtr.Zero)
-                throw new InvalidOperationException("角色控制函数尚未定位，无法初始化网络角色的可选中状态。");
+                throw new InvalidOperationException("角色控制函式尚未定位，無法初始化網路角色的可選中狀態。");
         }
 
         /// <summary>将已在场的网络角色登记到现有的回收流程。</summary>
@@ -175,7 +175,7 @@ namespace Simulant.Core.Entity
                 if (slot == 0 || slot >= NetworkCharacterCapacity * 2 || (slot & 1) != 0 ||
                     CharacterManager.Instance().GetBattleCharaPtr(slot / 2) != entity.Address ||
                     GameObjectManager.Instance().Objects.IndexSorted[slot].Ptr != entity.Address)
-                    throw new InvalidOperationException("接管的角色在战斗角色表和对象表中的槽位不一致。");
+                    throw new InvalidOperationException("接管的角色在戰鬥角色表和物件表中的槽位不一致。");
 
                 var index = (byte)(slot / 2);
                 var request = new NetworkCharacterSpawnRequest(this, _networkWorldGeneration, index, entity.Id,
@@ -196,7 +196,7 @@ namespace Simulant.Core.Entity
                 ValidateNetworkRequestOwner(request);
 
                 if (!IsCurrentNetworkRequest(request) || request.CancellationRequested)
-                    throw new InvalidOperationException("网络角色生成请求已取消或不属于当前世界。");
+                    throw new InvalidOperationException("網路角色生成請求已取消或不屬於當前世界。");
 
                 if (request.SendPacket != null)
                     return null;
@@ -213,18 +213,18 @@ namespace Simulant.Core.Entity
                 if (pointer == IntPtr.Zero || indexed.IsNull())
                 {
                     if (pointer == IntPtr.Zero && indexed.IsNull() && !objects[objectSlot + 1].IsNull())
-                        throw new InvalidOperationException($"网络角色槽位 {request.Index} 的附属槽被其他对象占用。");
+                        throw new InvalidOperationException($"網路角色槽位 {request.Index} 的附屬槽被其他物件佔用。");
 
                     return null;
                 }
 
                 if (pointer != indexed.Ptr)
-                    throw new InvalidOperationException($"网络角色槽位 {request.Index} 的两个对象表指针不一致。");
+                    throw new InvalidOperationException($"網路角色槽位 {request.Index} 的兩個物件表指標不一致。");
 
                 if (request.Entity != null)
                 {
                     if (!_registry.MatchesCurrent(request.Entity))
-                        throw new InvalidOperationException("网络角色已经失效，不能重新登记旧生成请求。");
+                        throw new InvalidOperationException("網路角色已經失效，不能重新登記舊生成請求。");
 
                     return request.Entity;
                 }
@@ -232,7 +232,7 @@ namespace Simulant.Core.Entity
                 var entity = _registry.RegisterCreated(objectSlot) as Character;
 
                 if (entity == null || entity.Address != pointer || entity.Id != request.EntityId)
-                    throw new InvalidOperationException("网络角色登记失败：对象表中的角色与生成请求不匹配。");
+                    throw new InvalidOperationException("網路角色登記失敗：物件表中的角色與生成請求不匹配。");
 
                 RegisterNetworkCharacter(request, entity);
 
@@ -284,7 +284,7 @@ namespace Simulant.Core.Entity
                 return;
 
             if (request.Index == 0 || request.Index >= NetworkCharacterCapacity)
-                throw new ArgumentOutOfRangeException(nameof(request), "无效的模拟角色网络槽位。");
+                throw new ArgumentOutOfRangeException(nameof(request), "無效的模擬角色網路槽位。");
 
             request.CancellationRequested = true;
             if (request.SendPacket != null)
@@ -305,14 +305,14 @@ namespace Simulant.Core.Entity
             ValidateNetworkOccupant(request, indexed.Ptr);
 
             if (pointer != IntPtr.Zero && indexed.Ptr != IntPtr.Zero && pointer != indexed.Ptr)
-                throw new InvalidOperationException($"无法回收网络角色：槽位 {request.Index} 的两个对象表指针不一致。");
+                throw new InvalidOperationException($"無法回收網路角色：槽位 {request.Index} 的兩個物件表指標不一致。");
 
             if (pointer == IntPtr.Zero && indexed.IsNull() && !objects[objectSlot + 1].IsNull())
-                throw new InvalidOperationException($"无法回收网络角色：槽位 {request.Index} 只剩无法确认归属的附属对象。");
+                throw new InvalidOperationException($"無法回收網路角色：槽位 {request.Index} 只剩無法確認歸屬的附屬物件。");
 
             if ((pointer != IntPtr.Zero || !indexed.IsNull()) && request.Entity != null &&
                 !_registry.MatchesCurrent(request.Entity))
-                throw new InvalidOperationException($"无法回收网络角色：槽位 {request.Index} 的生命周期已变化，清理记录已保留。");
+                throw new InvalidOperationException($"無法回收網路角色：槽位 {request.Index} 的生命週期已變化，清理記錄已保留。");
 
             // 空槽也要发取消包，否则尚未消费的生成包仍会在后续帧创建角色。
             if (request.Entity != null)
@@ -322,7 +322,7 @@ namespace Simulant.Core.Entity
 
             if (manager.GetBattleCharaPtr(request.Index) != IntPtr.Zero ||
                 !objects[objectSlot].IsNull() || !objects[objectSlot + 1].IsNull())
-                throw new InvalidOperationException($"网络角色槽位 {request.Index} 尚未清空，保留记录以便重试回收。");
+                throw new InvalidOperationException($"網路角色槽位 {request.Index} 尚未清空，保留記錄以便重試回收。");
 
             if (request.Entity != null)
                 _owned.Remove(request.Entity.Identity);
@@ -348,7 +348,7 @@ namespace Simulant.Core.Entity
                     return index;
             }
 
-            throw new InvalidOperationException("没有可用的网络角色槽位，不能生成模拟角色。");
+            throw new InvalidOperationException("沒有可用的網路角色槽位，不能生成模擬角色。");
         }
 
         private void ValidateNetworkOccupant(NetworkCharacterSpawnRequest request, IntPtr pointer)
@@ -361,7 +361,7 @@ namespace Simulant.Core.Entity
             if (native.EntityId != request.EntityId || native.ObjectKind != request.ObjectKind ||
                 native.ObjectIndex != request.Index * 2 ||
                 (request.Entity != null && request.Entity.Address != pointer))
-                throw new InvalidOperationException($"网络角色槽位 {request.Index} 已被其他实体占用，不能按槽位删除；清理记录已保留。");
+                throw new InvalidOperationException($"網路角色槽位 {request.Index} 已被其他實體佔用，不能按槽位刪除；清理記錄已保留。");
         }
 
         private bool IsCurrentNetworkRequest(NetworkCharacterSpawnRequest request)
@@ -371,13 +371,13 @@ namespace Simulant.Core.Entity
         private void ValidateNetworkRequestOwner(NetworkCharacterSpawnRequest request)
         {
             if (!ReferenceEquals(request.Owner, this))
-                throw new ArgumentException("网络角色生成请求属于另一个资源管理器。", nameof(request));
+                throw new ArgumentException("網路角色生成請求屬於另一個資源管理器。", nameof(request));
         }
 
         private static void EnsureNetworkTables()
         {
             if (CharacterManager.InstancePtr == IntPtr.Zero || GameObjectManager.InstancePtr == IntPtr.Zero)
-                throw new InvalidOperationException("网络角色对象表尚未初始化。");
+                throw new InvalidOperationException("網路角色物件表尚未初始化。");
         }
 
         private static void EnsureNetworkDespawnFunction()
@@ -385,7 +385,7 @@ namespace Simulant.Core.Entity
             EnsureNetworkTables();
 
             if (PacketDispatcher.HandleDespawnCharacterPacketFuncPtr == IntPtr.Zero)
-                throw new InvalidOperationException("网络角色回收函数尚未定位。");
+                throw new InvalidOperationException("網路角色回收函式尚未定位。");
         }
 
     }

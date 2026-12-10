@@ -101,7 +101,7 @@ namespace Simulant.Game
             Memory = GameInterop.Connection?.Memory;
             _ptrProperty = (PropertyInfo)((MemberExpression)ptrSelector.Body).Member;
             _metadata = _ptrProperty.GetCustomAttribute<PatchAttribute>()
-                ?? throw new InvalidOperationException($"属性 {_ptrProperty.Name} 缺少 [Patch] 标注。");
+                ?? throw new InvalidOperationException($"屬性 {_ptrProperty.Name} 缺少 [Patch] 標註。");
             _overwriteBytes = buildCave == null ? PadWithNops(overwriteBytes ?? Array.Empty<byte>(), _metadata.Length) : null;
             _warnOnByteMismatch = warnOnByteMismatch;
             _caveSize = caveSize;
@@ -119,11 +119,11 @@ namespace Simulant.Game
             var replacement = _overwriteBytes;
             if (_buildCave != null)
             {
-                CavePtr = Memory.AllocateMemory(_caveSize).ThrowIfZero($"无法分配{_ptrProperty.Name}的代码洞。");
+                CavePtr = Memory.AllocateMemory(_caveSize).ThrowIfZero($"無法分配{_ptrProperty.Name}的程式碼洞。");
 
                 var caveBytes = _buildCave(this);
                 if (caveBytes.Length > _caveSize)
-                    throw new InvalidOperationException($"{_ptrProperty.Name}的代码洞指令长度无效。");
+                    throw new InvalidOperationException($"{_ptrProperty.Name}的程式碼洞指令長度無效。");
 
                 WriteExact(CavePtr, caveBytes);
                 replacement = PadWithNops(JumpTo(CavePtr), OriginalBytes.Length);
@@ -157,7 +157,7 @@ namespace Simulant.Game
                 }
                 catch (Exception disableError)
                 {
-                    throw new AggregateException($"{_ptrProperty.Name}启用失败，恢复记录已保留。", enableError, disableError);
+                    throw new AggregateException($"{_ptrProperty.Name}啟用失敗，恢復記錄已保留。", enableError, disableError);
                 }
 
                 error = enableError;
@@ -177,7 +177,7 @@ namespace Simulant.Game
 
             EnsureProcess();
             if (!Memory.FreeMemory(CavePtr))
-                throw new InvalidOperationException($"{_ptrProperty.Name}的代码洞尚未释放，清理记录已保留。");
+                throw new InvalidOperationException($"{_ptrProperty.Name}的程式碼洞尚未釋放，清理記錄已保留。");
 
             CavePtr = IntPtr.Zero;
         }
@@ -237,7 +237,7 @@ namespace Simulant.Game
         internal void EnsureProcess()
         {
             if (!IsProcessAvailable)
-                throw new InvalidOperationException($"无法访问{_ptrProperty.Name}所属的进程。");
+                throw new InvalidOperationException($"無法訪問{_ptrProperty.Name}所屬的程序。");
         }
 
         /// <summary>从客户端签名取得实际覆写地址和需要补执行的原指令。</summary>
@@ -249,15 +249,15 @@ namespace Simulant.Game
             var address = (IntPtr)_ptrProperty.GetValue(null);
 
             if (connection != GameInterop.Connection || Memory != connection.Memory)
-                throw new InvalidOperationException("定位补丁入口期间游戏进程已变化。");
+                throw new InvalidOperationException("定位補丁入口期間遊戲程序已變化。");
 
             if (address != resolved)
-                throw new InvalidOperationException($"{_ptrProperty.Name} 地址与客户端签名定位结果不匹配。");
+                throw new InvalidOperationException($"{_ptrProperty.Name} 地址與客戶端簽名定位結果不匹配。");
 
             var start = checked(signature.TargetRva - signature.MatchRva + _metadata.Offset);
             var length = _metadata.Length;
             if (length == 0 || (_buildCave != null && (_caveSize <= 0 || length < JumpLength)))
-                throw new InvalidOperationException($"{_ptrProperty.Name}的指令长度或代码洞大小无效。");
+                throw new InvalidOperationException($"{_ptrProperty.Name}的指令長度或程式碼洞大小無效。");
 
             EnsureProcess();
             return (resolved + _metadata.Offset, new ArraySegment<byte>(signature.MatchBytes, start, length));
@@ -281,13 +281,13 @@ namespace Simulant.Game
 
                 var expectedText = FormatPatchBytes(expected, length);
                 var actualText = FormatPatchBytes(actualWithContext, length);
-                var comparison = $"{_ptrProperty.Name} 处预期为 {expectedText}，实际为 {actualText}。";
+                var comparison = $"{_ptrProperty.Name} 處預期為 {expectedText}，實際為 {actualText}。";
 
                 if (logWarning == null)
                 {
                     throw new Exception(comparison);
                 }
-                logWarning?.Invoke($"{_ptrProperty.Name} 处实际内存与客户端文件不一致。仍将尝试安装 Hook，这可能导致游戏崩溃。若 ACT 此前未异常退出，且游戏随后崩溃，请自行关闭部分卫月插件后重启排查。");
+                logWarning?.Invoke($"{_ptrProperty.Name} 處實際記憶體與客戶端檔案不一致。仍將嘗試安裝 Hook，這可能導致遊戲崩潰。若 ACT 此前未異常退出，且遊戲隨後崩潰，請自行關閉部分衛月外掛後重啟排查。");
                 logWarning?.Invoke(comparison);
             }
 
@@ -328,7 +328,7 @@ namespace Simulant.Game
             {
                 if (!current.SequenceEqual(_replacement) &&
                     (!_incompleteWrite || !ContainsOnlyKnownBytes(current)))
-                    throw new InvalidOperationException($"{_ptrProperty.Name}的补丁已被其他代码改写，恢复记录已保留。");
+                    throw new InvalidOperationException($"{_ptrProperty.Name}的補丁已被其他程式碼改寫，恢復記錄已保留。");
 
                 _incompleteWrite = true;
                 WriteExact(TargetPtr, OriginalBytes);

@@ -37,7 +37,7 @@ namespace Simulant.Simulation.Mechanics
             IEnumerable<MechanicResult> children = null, MechanicFailureSeverity failureSeverity = MechanicFailureSeverity.Fatal)
         {
             if (failureSeverity != MechanicFailureSeverity.Warning && failureSeverity != MechanicFailureSeverity.Fatal)
-                throw new ArgumentOutOfRangeException(nameof(failureSeverity), "机制失败级别无效。");
+                throw new ArgumentOutOfRangeException(nameof(failureSeverity), "機制失敗級別無效。");
 
             Snapshot = snapshot ?? throw new ArgumentNullException(nameof(snapshot));
 

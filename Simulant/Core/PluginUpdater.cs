@@ -67,7 +67,7 @@ namespace Simulant.Core
 
                 if (_running)
                 {
-                    _host.LogRuntime("正在检查或安装更新，请稍候。");
+                    _host.LogRuntime("正在檢查或安裝更新，請稍候。");
                     return;
                 }
 
@@ -77,8 +77,8 @@ namespace Simulant.Core
             var release = install ? _pendingRelease : null;
             _pendingRelease = null;
 
-            string Source() => $"（{release?.Source ?? "GitHub / 123 网盘"}）";
-            string UpdatedMessage() => $"已从 {_currentVersion} 版本更新至 {release.Version} 版本{Source()}。插件对游戏版本敏感，如果涉及游戏更新，建议重启 ACT。";
+            string Source() => $"（{release?.Source ?? "GitHub / 123 網盤"}）";
+            string UpdatedMessage() => $"已從 {_currentVersion} 版本更新至 {release.Version} 版本{Source()}。外掛對遊戲版本敏感，如果涉及遊戲更新，建議重啟 ACT。";
 
             try
             {
@@ -98,7 +98,7 @@ namespace Simulant.Core
 
                 if (release.Version < _currentVersion || (!install && release.Version == _currentVersion))
                 {
-                    _host.LogRuntime($"当前版本 {_currentVersion}，暂无更新。{Source()}");
+                    _host.LogRuntime($"當前版本 {_currentVersion}，暫無更新。{Source()}");
                     return;
                 }
 
@@ -107,7 +107,7 @@ namespace Simulant.Core
                     _pendingRelease = release;
                     if (!_host.Configuration.AutoInstallUpdates)
                     {
-                        _host.LogWarning($"当前版本 {_currentVersion}，检查到新版本 {release.Version}，请在左侧菜单中下载更新{Source()}");
+                        _host.LogWarning($"當前版本 {_currentVersion}，檢查到新版本 {release.Version}，請在左側選單中下載更新{Source()}");
                         return;
                     }
                 }
@@ -127,11 +127,11 @@ namespace Simulant.Core
                     return;
 
                 if (release != null)
-                    _host.LogWarning($"当前版本 {_currentVersion}，检查到新版本 {release.Version}，但访问 {release.Source} 下载失败，请在左侧菜单中手动安装更新{Source()}");
+                    _host.LogWarning($"當前版本 {_currentVersion}，檢查到新版本 {release.Version}，但訪問 {release.Source} 下載失敗，請在左側選單中手動安裝更新{Source()}");
                 else
-                    _host.LogWarning($"从 GitHub 及 123 网盘尝试获取更新均失败。{Source()}");
+                    _host.LogWarning($"從 GitHub 及 123 網盤嘗試獲取更新均失敗。{Source()}");
 
-                _host.LogRuntime("更新失败原因：" + error.Message);
+                _host.LogRuntime("更新失敗原因：" + error.Message);
             }
             finally
             {
@@ -155,7 +155,7 @@ namespace Simulant.Core
             catch (Exception) when (!_stop.IsCancellationRequested)
             {
                 var version = ParseVersion(await GetTextAsync(FallbackVersionUrl).ConfigureAwait(false));
-                return new Release(version, "123 网盘", FallbackDownloadUrl);
+                return new Release(version, "123 網盤", FallbackDownloadUrl);
             }
         }
 
@@ -176,7 +176,7 @@ namespace Simulant.Core
         private async Task DownloadAndReplaceAsync(Release release, string path)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
-                throw new IOException("未找到 ACT 登记的插件文件，无法确定更新位置。");
+                throw new IOException("未找到 ACT 登記的外掛檔案，無法確定更新位置。");
 
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
 
@@ -195,14 +195,14 @@ namespace Simulant.Core
 
                         if (response.Content.Headers.ContentLength.HasValue &&
                             new FileInfo(temporary).Length != response.Content.Headers.ContentLength.Value)
-                            throw new InvalidDataException("下载的 DLL 长度不完整。");
+                            throw new InvalidDataException("下載的 DLL 長度不完整。");
                     }
                 }
 
                 var assembly = AssemblyName.GetAssemblyName(temporary);
 
                 if (assembly.Name != "Simulant" || assembly.Version != release.Version)
-                    throw new InvalidDataException("下载的 DLL 名称或版本与发布版本不符。");
+                    throw new InvalidDataException("下載的 DLL 名稱或版本與釋出版本不符。");
 
                 lock (_gate)
                 {
@@ -225,7 +225,7 @@ namespace Simulant.Core
                 RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
 
             if (!match.Success)
-                throw new InvalidDataException("GitHub 发布页面没有可识别的版本。");
+                throw new InvalidDataException("GitHub 釋出頁面沒有可識別的版本。");
 
             var tag = WebUtility.HtmlDecode(match.Groups[1].Value);
             ParseVersion(Uri.UnescapeDataString(tag));
@@ -240,7 +240,7 @@ namespace Simulant.Core
                 value = value.Substring(1);
 
             if (!Version.TryParse(value, out var version))
-                throw new InvalidDataException("更新版本号格式无效。");
+                throw new InvalidDataException("更新版本號格式無效。");
 
             return new Version(version.Major, version.Minor, Math.Max(0, version.Build), Math.Max(0, version.Revision));
         }

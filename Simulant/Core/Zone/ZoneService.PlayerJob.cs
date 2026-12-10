@@ -37,7 +37,7 @@ namespace Simulant.Core.Zone
             {
                 EnsureWorld(worldVersion);
                 var player = _host.EntityProvider.GetMyself()
-                    ?? throw new InvalidOperationException("无法获取玩家实体，不能恢复原职业。");
+                    ?? throw new InvalidOperationException("無法獲取玩家實體，不能恢復原職業。");
                 RestorePlayerClass(player, original);
             });
         }
@@ -58,7 +58,7 @@ namespace Simulant.Core.Zone
             var job = (Job)classJob.RowId;
             (Job Job, ulong Mainhand, ulong Offhand) initJobState;
             lock (_stateGate)
-                initJobState = (_initialState ?? throw new InvalidOperationException("尚未记录开启防火墙前的角色状态。")).JobState;
+                initJobState = (_initialState ?? throw new InvalidOperationException("尚未記錄開啟防火牆前的角色狀態。")).JobState;
 
             var weapons = initJobState.Job == job ? default : JobEquipment.GetWeapons(classJob);
             GameInterop.Connection.RunInFrame(() =>

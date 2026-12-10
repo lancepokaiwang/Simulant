@@ -49,7 +49,7 @@ namespace Simulant.Simulation.Runtime
         {
             SimTimeline.ValidateSeconds(duration, nameof(duration));
             if (duration == 0)
-                throw new ArgumentOutOfRangeException(nameof(duration), "地面效果的持续时间必须大于零。");
+                throw new ArgumentOutOfRangeException(nameof(duration), "地面效果的持續時間必須大於零。");
 
             lock (_gate)
             {

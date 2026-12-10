@@ -43,7 +43,7 @@ namespace Simulant.Game.FFCS.Client.Game.Object
         public bool IsSharedGroupLoaded()
         {
             if (IsSharedGroupLoadedFuncPtr == IntPtr.Zero)
-                throw new InvalidOperationException("尚未定位场地组加载状态查询函数。");
+                throw new InvalidOperationException("尚未定位場地組載入狀態查詢函式。");
 
             return IsSharedGroupLoadedFuncPtr.Call<bool>(Ptr);
         }

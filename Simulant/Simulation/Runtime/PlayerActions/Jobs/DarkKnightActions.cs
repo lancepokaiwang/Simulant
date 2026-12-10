@@ -394,7 +394,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 }
                 else
                     ResolvePetAttack(pet, enemy, action, WeaponAttackType, falloff);
-            }, "结算英雄的掠影");
+            }, "結算英雄的掠影");
         }
     }
 }

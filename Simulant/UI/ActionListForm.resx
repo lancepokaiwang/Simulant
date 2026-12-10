@@ -124,19 +124,19 @@
     <value>188, 17</value>
   </metadata>
   <data name="lblExpression.ToolTip" xml:space="preserve">
-    <value>使用触发器数学语法，例如：ID &gt; 30000 &amp;&amp; min(X, Y) &gt; 0
+    <value>使用觸發器數學語法，例如：ID &gt; 30000 &amp;&amp; min(X, Y) &gt; 0
 
-属性名大小写不敏感：
-id：十进制 ID；t：咏唱秒数；omen：预兆 ID；shape：形状 ID（0—17）
-vfx：咏唱特效 ID；x、y：范围；category：技能类型
-attack：攻击类型；aspect：属性；animationEnd：结束时间轴 ID</value>
+屬性名大小寫不敏感：
+id：十進位制 ID；t：詠唱秒數；omen：預兆 ID；shape：形狀 ID（0—17）
+vfx：詠唱特效 ID；x、y：範圍；category：技能型別
+attack：攻擊型別；aspect：屬性；animationEnd：結束時間軸 ID</value>
   </data>
   <data name="txtExpression.ToolTip" xml:space="preserve">
-    <value>使用触发器数学语法，例如：ID &gt; 30000 &amp;&amp; min(X, Y) &gt; 0
+    <value>使用觸發器數學語法，例如：ID &gt; 30000 &amp;&amp; min(X, Y) &gt; 0
 
-属性名大小写不敏感：
-id：十进制 ID；t：咏唱秒数；omen：预兆 ID；shape：形状 ID（0—17）
-vfx：咏唱特效 ID；x、y：范围；category：技能类型
-attack：攻击类型；aspect：属性；animationEnd：结束时间轴 ID</value>
+屬性名大小寫不敏感：
+id：十進位制 ID；t：詠唱秒數；omen：預兆 ID；shape：形狀 ID（0—17）
+vfx：詠唱特效 ID；x、y：範圍；category：技能型別
+attack：攻擊型別；aspect：屬性；animationEnd：結束時間軸 ID</value>
   </data>
 </root>

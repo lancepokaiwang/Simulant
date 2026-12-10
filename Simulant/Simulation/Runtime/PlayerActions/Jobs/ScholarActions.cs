@@ -400,7 +400,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                         {
                             GetGauge().SeraphTimer.Set(0);
                             SummonFairy(player);
-                        }, "炽天使退场");
+                        }, "熾天使退場");
                     });
                     AddGaugeEffect(effects, 157, 0);
                     break;
@@ -565,7 +565,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             {
                 if (pet.IsActive)
                     Resolve仙女技能(player, pet, real, seraph);
-            }, "宠物结算仙女指令");
+            }, "寵物結算仙女指令");
         }
 
         private void Resolve仙女技能(Character player, SimActor pet, ActionId real, bool seraph)
@@ -606,7 +606,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         {
             End异想的融光(player);
             _契约Target = target;
-            _pending契约 = Entities.Scheduler.Schedule(resolvedAt + 0.530, () => Resolve异想的融光(player, pet, target), "仙女发动异想的融光");
+            _pending契约 = Entities.Scheduler.Schedule(resolvedAt + 0.530, () => Resolve异想的融光(player, pet, target), "仙女發動異想的融光");
         }
 
         private void Resolve异想的融光(Character player, SimActor pet, Character target)
@@ -657,7 +657,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     if (gauge.Get() == 0)
                         End异想的融光(player);
                 });
-            }, "施加异想的融光");
+            }, "施加異想的融光");
         }
 
         private void End异想的融光(Character player)

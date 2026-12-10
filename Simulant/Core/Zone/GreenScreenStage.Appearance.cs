@@ -83,7 +83,7 @@ namespace Simulant.Core.Zone
             var material = _floorMaterial.Material.ThrowIfNull();
             if (material.MaterialResourceHandle.Ptr != _floorMaterial.Ptr)
             {
-                throw new InvalidOperationException("地板材质不属于当前绿幕场景。");
+                throw new InvalidOperationException("地板材質不屬於當前綠幕場景。");
             }
 
             var package = _floorMaterial.ShaderPackageResourceHandle.ThrowIfNull().ShaderPackage.ThrowIfNull();
@@ -92,7 +92,7 @@ namespace Simulant.Core.Zone
             var source = buffer.TryGetSourcePointer();
             if (source.IsZero() || size <= 0 || size != package.MaterialConstantBufferSize.Get())
             {
-                throw new InvalidOperationException("地板材质的着色器常量缓冲区不可读。");
+                throw new InvalidOperationException("地板材質的著色器常量緩衝區不可讀。");
             }
 
             var count = package.MaterialElementCount.Get();
@@ -100,7 +100,7 @@ namespace Simulant.Core.Zone
             var data = source.ReadBytes(size);
             if (data?.Length != size)
             {
-                throw new InvalidOperationException("未能完整读取地板材质的着色器常量。");
+                throw new InvalidOperationException("未能完整讀取地板材質的著色器常量。");
             }
             using (var writer = new BinaryWriter(new MemoryStream(data)))
             {
@@ -109,7 +109,7 @@ namespace Simulant.Core.Zone
                     var element = elements.SingleOrDefault(item => item.CRC == id);
                     if (element.Size != sizeof(float) * values.Length || element.Offset + element.Size > data.Length)
                     {
-                        throw new InvalidOperationException($"地板材质的着色器常量 {id:X8} 不匹配。");
+                        throw new InvalidOperationException($"地板材質的著色器常量 {id:X8} 不匹配。");
                     }
 
                     writer.BaseStream.Position = element.Offset;
@@ -123,7 +123,7 @@ namespace Simulant.Core.Zone
             var destination = buffer.LoadSourcePointer(0, size);
             if (destination.IsZero() || _connection.Memory.WriteBytes(destination, data) != size)
             {
-                throw new InvalidOperationException("未能完整写入地板材质的着色器常量。");
+                throw new InvalidOperationException("未能完整寫入地板材質的著色器常量。");
             }
         }
 
@@ -133,14 +133,14 @@ namespace Simulant.Core.Zone
             var instance = world.GetLayoutInstance(InstanceType.Light, id);
             if (instance.IsNull() || instance.Layout.Ptr != layout.Ptr)
             {
-                throw new InvalidOperationException("绿幕场景的灯光实例尚未加载。");
+                throw new InvalidOperationException("綠幕場景的燈光例項尚未載入。");
             }
 
             var light = instance.Ptr.As<LightLayoutInstance>().GraphicsObject.ThrowIfNull();
             var renderLight = light.RenderLight.ThrowIfNull();
             if (renderLight.LightShape != shape)
             {
-                throw new InvalidOperationException("绿幕场景的灯光类型不符。");
+                throw new InvalidOperationException("綠幕場景的燈光型別不符。");
             }
 
             // 原生灯光 SetColor 会把输入颜色各分量平方后交给渲染器。

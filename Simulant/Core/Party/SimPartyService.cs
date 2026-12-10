@@ -72,30 +72,30 @@ namespace Simulant.Core.Party
                 _host.EnsureDebugAllowed();
 
                 if (_owner != null && !ReferenceEquals(_owner, owner))
-                    throw new InvalidOperationException("已有另一场模拟占用原生小队列表，请先停止它。");
+                    throw new InvalidOperationException("已有另一場模擬佔用原生小佇列表，請先停止它。");
 
                 if (members == null || members.Count < 2 || members.Count > UpdateHatePacket.Capacity)
-                    throw new ArgumentException("模拟小队必须包含自己及队员，共 2-8 人。", nameof(members));
+                    throw new ArgumentException("模擬小隊必須包含自己及隊員，共 2-8 人。", nameof(members));
 
                 var self = _host.EntityProvider.GetMyself();
 
                 if (self == null || !self.IsAlive)
-                    throw new InvalidOperationException("无法取得当前玩家。");
+                    throw new InvalidOperationException("無法取得當前玩家。");
 
                 var ids = new HashSet<uint>();
 
                 foreach (var actor in members)
                 {
                     if (actor == null || !actor.IsActive || !actor.Entity.IsAlive || actor.Entity.ObjectKind != ObjectKind.Pc || !ids.Add(actor.Id))
-                        throw new ArgumentException("小队成员必须是有效且不重复的玩家实体。", nameof(members));
+                        throw new ArgumentException("小隊成員必須是有效且不重複的玩家實體。", nameof(members));
 
                     if (actor.Id != self.Id && ((actor.Id & 0xFFFF0000) != 0x10FF0000 ||
                         actor.Entity.Native.ObjectIndex < 2 || actor.Entity.Native.ObjectIndex >= 200 || actor.Entity.Native.ObjectIndex % 2 != 0))
-                        throw new ArgumentException("其他队员必须通过网络管线生成。", nameof(members));
+                        throw new ArgumentException("其他隊員必須透過網路管線生成。", nameof(members));
                 }
 
                 if (!ids.Contains(self.Id))
-                    throw new ArgumentException("模拟小队必须包含当前玩家。", nameof(members));
+                    throw new ArgumentException("模擬小隊必須包含當前玩家。", nameof(members));
 
                 var ordered = members.OrderByDescending(a => a.Id == self.Id).ToArray();
                 var packet = new UpdatePartyPacket
@@ -159,7 +159,7 @@ namespace Simulant.Core.Party
         private unsafe void Capture(int worldVersion)
         {
             _snapshotVersion = worldVersion;
-            _memory = GameInterop.Connection?.Memory ?? throw new InvalidOperationException("无法访问游戏内存。");
+            _memory = GameInterop.Connection?.Memory ?? throw new InvalidOperationException("無法訪問遊戲記憶體。");
             _process = _memory.ProcessHandle;
             _group = GroupManager.InstancePtr;
             _uiState = UIState.InstancePtr;
@@ -169,10 +169,10 @@ namespace Simulant.Core.Party
             uint leader = group.PartyLeaderIndex;
 
             if (count > 8 || (count != 0 && leader >= count))
-                throw new InvalidOperationException("原生小队人数或队长索引异常，请核对客户端版本与结构布局。");
+                throw new InvalidOperationException("原生小隊人數或隊長索引異常，請核對客戶端版本與結構佈局。");
 
             if (group.AllianceFlags != 0)
-                throw new InvalidOperationException("当前处于团队中，请先离开团队再使用模拟小队。");
+                throw new InvalidOperationException("當前處於團隊中，請先離開團隊再使用模擬小隊。");
 
             _original = new UpdatePartyPacket
             {
@@ -286,13 +286,13 @@ namespace Simulant.Core.Party
             lock (_gate)
             {
                 if (!IsOwnedBy(owner))
-                    throw new InvalidOperationException("本会话尚未显示模拟小队。");
+                    throw new InvalidOperationException("本會話尚未顯示模擬小隊。");
 
                 if ((targetId & 0xFFFF0000) != 0x40FF0000 || !_host.EntityProvider.GetCharacters().Any(e => e.Id == targetId && e.IsAlive))
-                    throw new ArgumentException("仇恨目标必须是有效的模拟战斗实体。", nameof(targetId));
+                    throw new ArgumentException("仇恨目標必須是有效的模擬戰鬥實體。", nameof(targetId));
 
                 if (members == null || enmity == null || members.Count != enmity.Count || members.Count > UpdateHatePacket.Capacity)
-                    throw new ArgumentException("仇恨值必须与小队成员一一对应。");
+                    throw new ArgumentException("仇恨值必須與小隊成員一一對應。");
 
                 var ids = new HashSet<uint>();
                 var entries = new List<UpdateHatePacketMember>();
@@ -305,7 +305,7 @@ namespace Simulant.Core.Party
                         actor.Id == 0 || actor.Id == 0xE0000000 || !ids.Add(actor.Id) ||
                         !Enumerable.Range(0, _shown.MemberCount).Any(j => _shown.GetMember(j).EntityId == actor.Id) ||
                         enmity[i] < 0 || enmity[i] > 100)
-                        throw new ArgumentException("仇恨成员必须在本小队中且不重复，数值范围为 0-100。");
+                        throw new ArgumentException("仇恨成員必須在本小隊中且不重複，數值範圍為 0-100。");
 
                     entries.Add(new UpdateHatePacketMember
                     {
@@ -318,12 +318,12 @@ namespace Simulant.Core.Party
 
                 if (TargetSystem.InstancePtr == IntPtr.Zero || PacketDispatcher.HandleUpdateHatePacketFuncPtr == IntPtr.Zero ||
                     PacketDispatcher.HandleActorControlFuncPtr == IntPtr.Zero)
-                    throw new InvalidOperationException("目标系统或仇恨、战斗状态更新函数尚未定位，请重新初始化。");
+                    throw new InvalidOperationException("目標系統或仇恨、戰鬥狀態更新函式尚未定位，請重新初始化。");
 
                 var target = _host.EntityProvider.GetCharacters().First(e => e.Id == targetId && e.IsAlive);
 
                 if (target.ObjectKind != ObjectKind.BattleNpc)
-                    throw new ArgumentException("仇恨目标必须是模拟战斗 NPC。", nameof(targetId));
+                    throw new ArgumentException("仇恨目標必須是模擬戰鬥 NPC。", nameof(targetId));
 
                 var packet = new UpdateHatePacket
                 {
@@ -352,7 +352,7 @@ namespace Simulant.Core.Party
             var self = _host.EntityProvider.GetMyself();
 
             if (self == null || !self.IsAlive)
-                throw new InvalidOperationException("无法取得当前玩家以进入模拟战斗。");
+                throw new InvalidOperationException("無法取得當前玩家以進入模擬戰鬥。");
 
             var wasInCombat = self.Native.InCombat.Get();
             // Sapphire 的 SetBattle 使用 a1=1 入战；先登记责任，兼容调用部分成功后抛错。
@@ -376,7 +376,7 @@ namespace Simulant.Core.Party
 
                 EnsureContext();
                 if (TargetSystem.InstancePtr != _targetSystem)
-                    throw new InvalidOperationException("目标系统已变化，停止更新旧场景的仇恨。");
+                    throw new InvalidOperationException("目標系統已變化，停止更新舊場景的仇恨。");
 
                 var selected = GetSelectedTarget();
 
@@ -545,7 +545,7 @@ namespace Simulant.Core.Party
                 _memory == null || current == null || _memory != current ||
                 !_memory.IsProcessOpen || _process == IntPtr.Zero || current.ProcessHandle != _process || _memory.ProcessHandle != _process ||
                 _group == IntPtr.Zero || GroupManager.InstancePtr != _group || _uiState == IntPtr.Zero || UIState.InstancePtr != _uiState)
-                throw new InvalidOperationException("模拟小队所属的进程或原生结构已变化，不能写回旧快照。");
+                throw new InvalidOperationException("模擬小隊所屬的程序或原生結構已變化，不能寫回舊快照。");
         }
 
         private void VerifyRoster(UpdatePartyPacket packet)
@@ -553,11 +553,11 @@ namespace Simulant.Core.Party
             var group = GroupManager.Instance().MainGroup;
 
             if (group.MemberCount != packet.MemberCount)
-                throw new InvalidOperationException("客户端未接受小队人数，请核对小队更新函数和结构布局。");
+                throw new InvalidOperationException("客戶端未接受小隊人數，請核對小隊更新函式和結構佈局。");
 
             for (var i = 0; i < packet.MemberCount; i++)
                 if (group.GetPartyMember(i).EntityId != packet.GetMember(i).EntityId)
-                    throw new InvalidOperationException("客户端小队成员与请求不符，已保留恢复责任。");
+                    throw new InvalidOperationException("客戶端小隊成員與請求不符，已保留恢復責任。");
         }
 
         private byte[] ReadExact(IntPtr address, int count)
@@ -565,7 +565,7 @@ namespace Simulant.Core.Party
             var data = _memory.ReadBytes(address, count);
 
             if (data == null || data.Length != count)
-                throw new InvalidOperationException("读取原生小队快照不完整。");
+                throw new InvalidOperationException("讀取原生小隊快照不完整。");
 
             return data;
         }
@@ -575,7 +575,7 @@ namespace Simulant.Core.Party
             EnsureContext();
 
             if (_memory.WriteBytes(address, data) != data.Length)
-                throw new InvalidOperationException("写入原生小队数据不完整，请重试停止模拟。");
+                throw new InvalidOperationException("寫入原生小隊資料不完整，請重試停止模擬。");
         }
 
         private static unsafe void CopyName(byte[] source, byte* destination)
@@ -597,7 +597,7 @@ namespace Simulant.Core.Party
         private static void CopyStatuses(byte[] values, ref UpdatePartyPacketMember member)
         {
             if (values == null || values.Length < UpdatePartyPacketMember.StatusCount * 0x10)
-                throw new InvalidOperationException("读取小队状态数据不完整。");
+                throw new InvalidOperationException("讀取小隊狀態資料不完整。");
 
             for (var i = 0; i < UpdatePartyPacketMember.StatusCount; i++)
             {

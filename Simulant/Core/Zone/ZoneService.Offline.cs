@@ -66,7 +66,7 @@ namespace Simulant.Core.Zone
 
         internal Task<bool> EnterOfflinePracticeAsync(bool importLatestProfile)
         {
-            var connection = GameInterop.Connection ?? throw new InvalidOperationException("游戏已断开连接。");
+            var connection = GameInterop.Connection ?? throw new InvalidOperationException("遊戲已斷開連線。");
             return _offlineEntry.ApplyAsync(async token =>
             {
                 void InFrame(System.Action action) => connection.RunInFrame(() =>
@@ -100,7 +100,7 @@ namespace Simulant.Core.Zone
                     inputFiles = input.UserFileEvent.UserFileManager;
                     input.LoadDefaultKeybind(1, 0);
                 });
-                await WaitUntil(() => inputFiles.PendingResourceHandle.Get() == IntPtr.Zero, "默认键位资源加载");
+                await WaitUntil(() => inputFiles.PendingResourceHandle.Get() == IntPtr.Zero, "預設鍵位資源載入");
                 var commonConfig = await Task.Run(() => OfflineCharacterProfile.Prepare(gameDirectory, documentsDirectory, importLatestProfile), token);
 
                 var loader = default(CharacterConfigLoader);
@@ -109,16 +109,16 @@ namespace Simulant.Core.Zone
                     RequireOfflineTitle();
                     loader = Framework.Instance.CharacterConfigLoader;
                     if (!loader.Load(OfflineCharacterProfile.SimCharacterId, 0x3FFF))
-                        throw new InvalidOperationException("客户端未接受虚拟角色配置的读取请求。");
+                        throw new InvalidOperationException("客戶端未接受虛擬角色配置的讀取請求。");
                 });
-                await WaitUntil(() => !loader.IsLoading.Get(), "虚拟角色配置读取");
+                await WaitUntil(() => !loader.IsLoading.Get(), "虛擬角色配置讀取");
 
                 _host.PrepareEntityWorldChange(OfflineInn);
                 var lobby = default(AgentLobby);
                 InFrame(() =>
                 {
                     RequireOfflineTitle();
-                    lobby = Framework.Instance.UIModule.AgentModule.Lobby.ThrowIfNull("无法获取大厅状态。");
+                    lobby = Framework.Instance.UIModule.AgentModule.Lobby.ThrowIfNull("無法獲取大廳狀態。");
                     // 离线批量读取结束后，共通设置仍可能是标题界面的默认值。
                     if (!string.IsNullOrEmpty(commonConfig))
                         Framework.Instance.SystemConfig.UiConfig.LoadFromText(commonConfig);
@@ -128,10 +128,10 @@ namespace Simulant.Core.Zone
                     StartOfflineLogin(lobby, setup, stats, spawn.Common.Position);
                 });
 
-                await WaitUntil(() => IsMapReady(OfflineInn, out _), "后桅旅店布局就绪");
+                await WaitUntil(() => IsMapReady(OfflineInn, out _), "後桅旅店佈局就緒");
                 token.ThrowIfCancellationRequested();
                 PacketDispatcher.HandleSpawnPlayerPacket(OfflineEntityId, spawn);
-                await WaitUntil(() => !Control.Instance().LocalPlayer.IsNull() && WarpInfo.Instance().State == 0 && lobby.LobbyUpdateStage == 1, "本机角色与入区界面就绪");
+                await WaitUntil(() => !Control.Instance().LocalPlayer.IsNull() && WarpInfo.Instance().State == 0 && lobby.LobbyUpdateStage == 1, "本機角色與入區介面就緒");
                 InFrame(() => FinishOfflineEntry(data, questFlags));
                 _host.CompleteEntityWorldChange();
             });
@@ -155,7 +155,7 @@ namespace Simulant.Core.Zone
             connection.RunInFrame(() =>
             {
                 EnsureOfflineConnection(connection);
-                lobby = Framework.Instance.UIModule.AgentModule.Lobby.ThrowIfNull("无法获取大厅状态。");
+                lobby = Framework.Instance.UIModule.AgentModule.Lobby.ThrowIfNull("無法獲取大廳狀態。");
                 // 进场可能在 ZoneInit 前失败，此时仍在标题，但已写入本机 ID。
                 if (!IsLoggingOut(lobby) && (!IsAtTitle() || Control.Instance().LocalPlayerEntityId == OfflineEntityId))
                 {
@@ -170,7 +170,7 @@ namespace Simulant.Core.Zone
                 if (!IsLoggingOut(lobby) && IsAtTitle() && Control.Instance().LocalPlayer.IsNull())
                     break;
                 if (clock.Elapsed.TotalSeconds >= 8)
-                    throw new TimeoutException("等待离线角色登出超过 8 秒，可以重试关闭防火墙。");
+                    throw new TimeoutException("等待離線角色登出超過 8 秒，可以重試關閉防火牆。");
 
                 Thread.Sleep(50);
             }
@@ -178,13 +178,13 @@ namespace Simulant.Core.Zone
             InvalidateWorld();
             _offlineConnection = null;
             _host.CompleteEntityWorldChange();
-            _host.LogSim("已结束离线练习，返回标题界面。");
+            _host.LogSim("已結束離線練習，返回標題介面。");
         }
 
         private static void EnsureOfflineConnection(GameConnection connection)
         {
             if (!ReferenceEquals(connection, GameInterop.Connection) || !GameInterop.IsReady)
-                throw new InvalidOperationException("离线练习所属的游戏连接已失效。");
+                throw new InvalidOperationException("離線練習所屬的遊戲連線已失效。");
         }
 
         private static bool HasTcpConnection(int processId)
@@ -200,13 +200,13 @@ namespace Simulant.Core.Zone
         {
             var network = Framework.Instance.NetworkModuleProxy.NetworkModule;
             if (!network.ZoneClient.Get().IsZero() || !network.ChatClient.Get().IsZero() || GameMain.Instance.ConnectedToZone)
-                throw new InvalidOperationException("客户端存在游戏区域或聊天连接，无法执行标题界面的离线操作。");
+                throw new InvalidOperationException("客戶端存在遊戲區域或聊天連線，無法執行標題介面的離線操作。");
         }
 
         private void RequireOfflineTitle()
         {
             if (!IsAtTitle())
-                throw new InvalidOperationException("请等待游戏回到空闲的标题界面后再进入离线练习。");
+                throw new InvalidOperationException("請等待遊戲回到空閒的標題介面後再進入離線練習。");
             EnsureDisconnected();
         }
 
@@ -220,7 +220,7 @@ namespace Simulant.Core.Zone
         private static SpawnPlayerPacket CreateOfflinePlayerSpawn(GameDataService data, BNpcBase npc, BNpcCustomize customize)
         {
             var point = TerritorySpawnData.Scan(data, data.GetSheet<TerritoryType>().GetRow(OfflineInn)).Recommended
-                ?? throw new InvalidOperationException("后桅旅店没有可用的本机出生点。");
+                ?? throw new InvalidOperationException("後桅旅店沒有可用的本機出生點。");
             // 模型和服装来自 Simulant，手中的武器按当前职业加载。
             var (mainhand, offhand, _, _) = JobEquipment.GetWeapons(data.GetSheet<ClassJob>().GetRow((uint)OfflineJob));
             var appearance = new PlayerAppearanceSnapshot
@@ -327,7 +327,7 @@ namespace Simulant.Core.Zone
             {
                 var index = parameters.GetRow((uint)attribute).PacketIndex;
                 if ((uint)index >= 30)
-                    throw new InvalidOperationException($"属性 {attribute} 的索引超出本机角色属性范围。");
+                    throw new InvalidOperationException($"屬性 {attribute} 的索引超出本機角色屬性範圍。");
 
                 stats.Attributes[index] = attribute == PlayerAttribute.Haste ? 100 : speed;
             }

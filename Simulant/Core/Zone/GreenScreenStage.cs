@@ -12,7 +12,7 @@ namespace Simulant.Core.Zone
     internal sealed partial class GreenScreenStage : IDisposable
     {
         internal const int TerritoryId = 1;
-        internal const string Name = "绿幕";
+        internal const string Name = "綠幕";
 
         private readonly GameConnection _connection;
         private readonly string _directory;
@@ -27,10 +27,10 @@ namespace Simulant.Core.Zone
 
         internal static GreenScreenStage Load()
         {
-            var connection = GameInterop.Connection ?? throw new InvalidOperationException("游戏尚未连接。");
+            var connection = GameInterop.Connection ?? throw new InvalidOperationException("遊戲尚未連線。");
             var game = GameDataService.Instance;
             if (!game.GetSheet<TerritoryType>().GetRow(TerritoryId).Bg.IsEmpty)
-                throw new InvalidOperationException("区域 1 已有场景路径，无法加载绿幕。");
+                throw new InvalidOperationException("區域 1 已有場景路徑，無法載入綠幕。");
 
             var id = Guid.NewGuid().ToString("N");
             var assets = GreenScreenScene.Build(game);
@@ -72,11 +72,11 @@ namespace Simulant.Core.Zone
                 var actual = layout.ManagerBase.Id.Get();
                 var expected = _resources[_resources.Count - 1].Id.Get();
                 if (layout.TerritoryTypeId.Get() != TerritoryId || actual != expected)
-                    throw new InvalidOperationException($"区域 1 未使用绿幕场景。当前 LVB {actual:X8}，预期 {expected:X8}。");
+                    throw new InvalidOperationException($"區域 1 未使用綠幕場景。當前 LVB {actual:X8}，預期 {expected:X8}。");
 
                 var floor = world.GetLayoutInstance(InstanceType.BgPart, GreenScreenScene.FloorInstanceId);
                 if (floor.IsNull() || floor.Layout.Ptr != layout.Ptr)
-                    throw new InvalidOperationException("绿幕场景已加载，地板实例未创建。");
+                    throw new InvalidOperationException("綠幕場景已載入，地板例項未建立。");
 
                 if (!floor.IsActive)
                 {

@@ -90,7 +90,7 @@ namespace Simulant.Game.Data
                             }
                             catch (Exception error)
                             {
-                                warning?.Invoke($"读取时间轴 {timeline} 失败：{error.Message}");
+                                warning?.Invoke($"讀取時間軸 {timeline} 失敗：{error.Message}");
                             }
                         }
 
@@ -135,21 +135,21 @@ namespace Simulant.Game.Data
             switch (shape)
             {
                 case 0:
-                    return "无 (0)";
+                    return "無 (0)";
                 case 1:
-                    return "单体 (1)";
+                    return "單體 (1)";
                 case 2:
-                    return "圆形 (2)";
+                    return "圓形 (2)";
                 case 3:
                     return "扇形+ (3)";
                 case 4:
                     return "矩形+ (4)";
                 case 5:
-                    return "圆形+ (5)";
+                    return "圓形+ (5)";
                 case 8:
                     return "矩形至 (8)";
                 case 10:
-                    return "月环 (10)";
+                    return "月環 (10)";
                 case 11:
                     return "十字 (11)";
                 case 12:
@@ -184,7 +184,7 @@ namespace Simulant.Game.Data
                     return copying ? Name : DisplayName;
                 case 3:
                     return copying ? CastTime.ToString("0.0", CultureInfo.InvariantCulture) :
-                    CastTime == 0 ? "瞬时" : CastTime.ToString("0.0", CultureInfo.InvariantCulture) + " s";
+                    CastTime == 0 ? "瞬時" : CastTime.ToString("0.0", CultureInfo.InvariantCulture) + " s";
                 case 4:
                     return ShapeName(Shape);
                 case 5:
@@ -194,7 +194,7 @@ namespace Simulant.Game.Data
                 case 7:
                     return NamedValue(Category, CategoryNames);
                 case 8:
-                    return Attack == -1 ? "无 (-1)" : NamedValue(Attack, AttackNames);
+                    return Attack == -1 ? "無 (-1)" : NamedValue(Attack, AttackNames);
                 case 9:
                     return NamedValue(Aspect, AspectNames);
                 case 10:
@@ -243,45 +243,45 @@ namespace Simulant.Game.Data
             "",
             "普攻",
             "魔法",
-            "战技",
+            "戰技",
             "能力",
             "物品",
-            "采集",
-            "生产",
+            "採集",
+            "生產",
             "事件",
             "LB",
-            "系统",
-            "系统2",
-            "坐骑",
+            "系統",
+            "系統2",
+            "坐騎",
             "特殊",
-            "交互",
+            "互動",
             "LB2",
             "未知",
-            "炮击",
-            "时尚"
+            "炮擊",
+            "時尚"
         };
         private static readonly string[] AttackNames =
         {
             "",
-            "斩击",
+            "斬擊",
             "突刺",
-            "打击",
-            "射击",
+            "打擊",
+            "射擊",
             "魔法",
             "吐息",
             "音波",
-            "极限"
+            "極限"
         };
         private static readonly string[] AspectNames =
         {
             "",
             "火",
             "冰",
-            "风",
+            "風",
             "土",
             "雷",
             "水",
-            "无"
+            "無"
         };
 
         internal void GetScales(out float x, out float y)
@@ -371,7 +371,7 @@ namespace Simulant.Game.Data
         internal static string ExportActions(IEnumerable<ActionResource> rows)
             => new XElement("ActionBundle", new XElement("Actions", rows.Select((row, i) => new XElement("Action",
                 new XAttribute("OrderNumber", i + 1), new XAttribute("ActionType", "DictVariable"),
-                new XAttribute("DictVariableOp", "Set"), new XAttribute("DictVariableName", "简易播报"),
+                new XAttribute("DictVariableOp", "Set"), new XAttribute("DictVariableName", "簡易播報"),
                 new XAttribute("DictVariableKey", row.HexId), new XAttribute("DictVariableValue", row.OmenCommand()))))).ToString();
     }
 

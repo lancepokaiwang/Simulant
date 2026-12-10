@@ -17,7 +17,7 @@ namespace Simulant
             var source = _host.EntityProvider.GetMyself();
 
             if (source == null || !source.IsAlive)
-                throw new InvalidOperationException("未找到有效的自身玩家，无法复制外观。");
+                throw new InvalidOperationException("未找到有效的自身玩家，無法複製外觀。");
 
             var origin = source.Pos3D;
             var heading = source.Heading;
@@ -31,9 +31,9 @@ namespace Simulant
             };
             var names = new[]
             {
-                "模拟骑士",
-                "模拟白魔",
-                "模拟画家"
+                "模擬騎士",
+                "模擬白魔",
+                "模擬畫家"
             };
             var actors = new SimActor[jobs.Length];
             var readyCount = 0;
@@ -57,21 +57,21 @@ namespace Simulant
                     run.Actors.Add(actor);
                     CheckNetworkEntityTables(run, actor);
                     CheckEntityTest(run, actor.Entity.ObjectKind == ObjectKind.Pc && actor.Entity.Job == spec.Job,
-                        $"{spec.Name} 的玩家类型与职业正确");
+                        $"{spec.Name} 的玩家型別與職業正確");
                     CheckEntityTest(run, Vector3.Distance(actor.Pos3D, spec.Pos) < 0.15f,
-                        $"{spec.Name} 的出生位置正确");
-                    LogEntityTest(run, $"{spec.Name}：实体 {actor.Id:X8}，网络槽 {actor.Entity.Identity.Slot / 2}；" +
-                        (JobEquipment.Sets.ContainsKey(spec.Job) ? "使用幻境·秘影武器与 99 级职业蓝装护甲，外貌复制自身。" : "没有对应的职业套装，保留自身装备与外貌。"));
+                        $"{spec.Name} 的出生位置正確");
+                    LogEntityTest(run, $"{spec.Name}：實體 {actor.Id:X8}，網路槽 {actor.Entity.Identity.Slot / 2}；" +
+                        (JobEquipment.Sets.ContainsKey(spec.Job) ? "使用幻境·秘影武器與 99 級職業藍裝護甲，外貌複製自身。" : "沒有對應的職業套裝，保留自身裝備與外貌。"));
 
                     WaitForNetworkTargetability(run, actor, true, () =>
                     {
-                        CheckEntityTest(run, true, $"{spec.Name} 完成入场并可选中");
+                        CheckEntityTest(run, true, $"{spec.Name} 完成入場並可選中");
 
                         if (++readyCount != actors.Length)
                             return;
 
-                        LogEntityTest(run, "三名模拟玩家已就绪，停留四秒供检查外貌、装备、染色和名字；之后同时向前移动。");
-                        run.Scheduler.ScheduleAfter(4, () => MoveNetworkPlayers(run, actors, forward, heading), "移动网络模拟玩家");
+                        LogEntityTest(run, "三名模擬玩家已就緒，停留四秒供檢查外貌、裝備、染色和名字；之後同時向前移動。");
+                        run.Scheduler.ScheduleAfter(4, () => MoveNetworkPlayers(run, actors, forward, heading), "行動網路模擬玩家");
                     });
                 });
             }
@@ -89,12 +89,12 @@ namespace Simulant
 
                 WaitForNetworkMove(run, actor, target, run.Scheduler.ElapsedSeconds + 6, () =>
                 {
-                    CheckEntityTest(run, actor.Entity.IsTargetable, $"模拟玩家 {actor.Id:X8} 移动后仍可选中");
+                    CheckEntityTest(run, actor.Entity.IsTargetable, $"模擬玩家 {actor.Id:X8} 移動後仍可選中");
 
                     if (++arrivedCount != actors.Length)
                         return;
 
-                    LogEntityTest(run, "三名模拟玩家均已到达，两秒后检查网络槽清空并结束测试。");
+                    LogEntityTest(run, "三名模擬玩家均已到達，兩秒後檢查網路槽清空並結束測試。");
 
                     run.Scheduler.ScheduleAfter(2, () =>
                     {
@@ -105,11 +105,11 @@ namespace Simulant
                             CheckEntityTest(run, !current.IsActive && !current.Entity.IsAlive &&
                                 CharacterManager.Instance().GetBattleCharaPtr(slot / 2) == IntPtr.Zero &&
                                 GameObjectManager.Instance().Objects.IndexSorted[slot].IsNull(),
-                                $"模拟玩家 {current.Id:X8} 已回收，网络槽已清空");
+                                $"模擬玩家 {current.Id:X8} 已回收，網路槽已清空");
                         }
 
-                        StopEntityBehaviorTest(run, "网络玩家测试正常完成");
-                    }, "回收网络模拟玩家");
+                        StopEntityBehaviorTest(run, "網路玩家測試正常完成");
+                    }, "回收網路模擬玩家");
                 });
             }
         }

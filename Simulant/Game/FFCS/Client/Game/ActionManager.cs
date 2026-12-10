@@ -32,7 +32,7 @@ namespace Simulant.Game.FFCS.Client.Game
             var memory = GameInterop.Connection.Memory;
             var result = memory.AllocateMemory(0x20);
             if (result == IntPtr.Zero)
-                throw new InvalidOperationException("无法分配地面选点缓冲区。");
+                throw new InvalidOperationException("無法分配地面選點緩衝區。");
 
             try
             {

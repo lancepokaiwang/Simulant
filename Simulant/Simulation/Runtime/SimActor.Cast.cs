@@ -99,7 +99,7 @@ namespace Simulant.Simulation.Runtime
                 void ScheduleEffect()
                 {
                     state.EffectCompletion = scheduler.ScheduleAfter(duration + delayAfterCast,
-                        () => PlayCastEffect(state, action, packetTargetCapacity), "技能 " + actionId + " 结算演出");
+                        () => PlayCastEffect(state, action, packetTargetCapacity), "技能 " + actionId + " 結算演出");
                 }
 
                 try
@@ -108,7 +108,7 @@ namespace Simulant.Simulation.Runtime
                     if (executeOnFinish && extraCastTime > 0)
                         ScheduleEffect();
                     state.DisplayCompletion = scheduler.ScheduleAfter(duration + extraCastTime,
-                        () => FinishCastDisplay(state), "技能 " + actionId + " 读条显示结束");
+                        () => FinishCastDisplay(state), "技能 " + actionId + " 讀條顯示結束");
                     if (executeOnFinish && extraCastTime == 0)
                         ScheduleEffect();
 

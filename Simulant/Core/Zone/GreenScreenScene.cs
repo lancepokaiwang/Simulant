@@ -54,7 +54,7 @@ namespace Simulant.Core.Zone
         }
 
         private static T ReadTemplate<T>(GameDataService game, string path) where T : FileResource
-            => game.GetFile<T>(path) ?? throw new FileNotFoundException("找不到生成绿幕场景所需的模板。", path);
+            => game.GetFile<T>(path) ?? throw new FileNotFoundException("找不到生成綠幕場景所需的模板。", path);
 
         private static byte[] BuildLayout(byte[] source, string background)
         {
@@ -63,7 +63,7 @@ namespace Simulant.Core.Zone
             if (Encoding.ASCII.GetString(bytes, 0, 4) != "LVB1" || Encoding.ASCII.GetString(bytes, 12, 4) != "SCN1"
                 || BitConverter.ToInt32(bytes, scene + 4) != 0 || BitConverter.ToInt32(bytes, scene + 0x18) < 1)
             {
-                throw new InvalidDataException("绿幕使用的 LVB 模板结构不符。");
+                throw new InvalidDataException("綠幕使用的 LVB 模板結構不符。");
             }
 
             var references = scene + BitConverter.ToInt32(bytes, scene + 0x14);
@@ -71,7 +71,7 @@ namespace Simulant.Core.Zone
             var end = Array.IndexOf(bytes, (byte)0, first);
             if (end < first || !Encoding.ASCII.GetString(bytes, first, end - first).EndsWith("/level/bg.lgb", StringComparison.Ordinal))
             {
-                throw new InvalidDataException("LVB 模板的首个场景层路径不符。");
+                throw new InvalidDataException("LVB 模板的首個場景層路徑不符。");
             }
 
             ReplaceString(bytes, first, end - first, background);
@@ -184,14 +184,14 @@ namespace Simulant.Core.Zone
                 || header.MeshCount != 1 || header.MaterialCount != 1 || header.SubmeshCount != 0 || header.BoneCount != 0
                 || header.ElementIdCount != 0 || header.ExtraLodEnabled || header.ShapeCount != 0)
             {
-                throw new InvalidDataException("绿幕使用的 MDL 模板结构不符。");
+                throw new InvalidDataException("綠幕使用的 MDL 模板結構不符。");
             }
 
             var mesh = model.Meshes[0];
             if (mesh.VertexStreamCount != 2 || mesh.VertexBufferStride[0] != 8 || mesh.VertexBufferStride[1] != 20
                 || mesh.StartIndex != 0 || mesh.MaterialIndex != 0)
             {
-                throw new InvalidDataException("绿幕 MDL 模板的缓冲布局不符。");
+                throw new InvalidDataException("綠幕 MDL 模板的緩衝佈局不符。");
             }
 
             var bytes = (byte[])model.Data.Clone();
@@ -200,7 +200,7 @@ namespace Simulant.Core.Zone
             var materialEnd = Array.IndexOf(model.Strings, (byte)0, materialOffset);
             if (materialEnd < materialOffset)
             {
-                throw new InvalidDataException("绿幕 MDL 模板的材质路径不完整。");
+                throw new InvalidDataException("綠幕 MDL 模板的材質路徑不完整。");
             }
 
             ReplaceString(bytes, strings + materialOffset, materialEnd - materialOffset, material);
@@ -310,18 +310,18 @@ namespace Simulant.Core.Zone
             var shaderOffset = header.ShaderPackageNameOffset;
             if (!material.Strings.Skip(shaderOffset).Take(shader.Length).SequenceEqual(shader))
             {
-                throw new InvalidDataException("绿幕使用的材质着色器不符。");
+                throw new InvalidDataException("綠幕使用的材質著色器不符。");
             }
 
             if (header.FileSize != material.Data.Length)
             {
-                throw new InvalidDataException("绿幕材质的文件大小不符。");
+                throw new InvalidDataException("綠幕材質的檔案大小不符。");
             }
 
             var textureLayers = Array.FindIndex(material.ShaderKeys, key => key.Category == textureLayersKey);
             if (textureLayers < 0)
             {
-                throw new InvalidDataException("绿幕材质缺少贴图层着色器键。");
+                throw new InvalidDataException("綠幕材質缺少貼圖層著色器鍵。");
             }
 
             // 保留着色器需要的采样器，颜色与高光强度由常量控制，采样用纯白占位图。
@@ -341,7 +341,7 @@ namespace Simulant.Core.Zone
                 var end = Array.IndexOf(material.Strings, (byte)0, offset);
                 if (end < offset)
                 {
-                    throw new InvalidDataException("绿幕材质的贴图路径不完整。");
+                    throw new InvalidDataException("綠幕材質的貼圖路徑不完整。");
                 }
 
                 ReplaceString(bytes, strings + offset, end - offset, white);
@@ -355,7 +355,7 @@ namespace Simulant.Core.Zone
                     if (constant.ValueSize != sizeof(float) * components.Length
                         || constant.ValueOffset + constant.ValueSize > material.MaterialHeader.ShaderValueListSize)
                     {
-                        throw new InvalidDataException($"绿幕材质的常量 {id:X8} 大小异常。");
+                        throw new InvalidDataException($"綠幕材質的常量 {id:X8} 大小異常。");
                     }
 
                     WriteAt(writer, values + constant.ValueOffset, w =>
@@ -381,7 +381,7 @@ namespace Simulant.Core.Zone
             var replacement = Encoding.ASCII.GetBytes(value);
             if (replacement.Length > length)
             {
-                throw new InvalidDataException("绿幕资源路径超出模板字符串的容量。");
+                throw new InvalidDataException("綠幕資源路徑超出模板字串的容量。");
             }
 
             Array.Clear(bytes, start, length);

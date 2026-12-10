@@ -15,7 +15,7 @@ namespace Simulant.Content.U7b.Presets
     [PhaseSelectionOrder(5.1)]
     internal sealed class P51洪水 : U7bPreset
     {
-        public override string Name => "P5-1 洪水（四连水波）";
+        public override string Name => "P5-1 洪水（四連水波）";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot))
@@ -52,8 +52,8 @@ namespace Simulant.Content.U7b.Presets
                 fight.CastBoss(ActionId.洪水_读条, 4.7f);
                 fight.Arena.PlayKefkaVoice(19494, 8206499);
                 fight.MoveParty(first, offset + 5.75, offset + 9.25, 0.35f);
-            }, "洪水读条与四连水波起跑");
-            timeline.At(4.98, () => fight.BossEffect(ActionId.洪水_读条), "洪水本体结算");
+            }, "洪水讀條與四連水波起跑");
+            timeline.At(4.98, () => fight.BossEffect(ActionId.洪水_读条), "洪水本體結算");
 
             for (var wave = 0; wave < 4; wave++)
             {
@@ -68,7 +68,7 @@ namespace Simulant.Content.U7b.Presets
                 // 施法者在中段，读条落点和判定矩形从后缘起算。
                 var startOffset = forward * 20;
 
-                var name = $"第 {wave + 1} 组水波";
+                var name = $"第 {wave + 1} 組水波";
                 var stack = $"第 {wave + 1} 次混沌洪水";
                 var target = stacks[wave];
                 var omen = 0.1 + wave * 1.01;
@@ -79,7 +79,7 @@ namespace Simulant.Content.U7b.Presets
                 {
                     for (var i = 0; i < positions.Length; i++)
                         fight.CastAt(helper + i, ActionId.洪水_水波预兆, positions[i], heading, 1.2f, omenPosition: positions[i] - startOffset);
-                }, name + "预兆");
+                }, name + "預兆");
                 timeline.At(omen + 1.47, () =>
                 {
                     for (var i = 0; i < positions.Length; i++)
@@ -87,18 +87,18 @@ namespace Simulant.Content.U7b.Presets
                         var caster = fight.Helpers[helper + i];
                         caster.ExecuteActionEffect(ActionId.洪水_水波预兆, caster, heading);
                     }
-                }, name + "显示");
+                }, name + "顯示");
                 timeline.At(hit - 0.09, () => fight.Resolve(new[]
                 {
                     fight.Targeted(PartySnapshot.Capture(fight.Arena.Party), stack, ActionId.混沌洪水_分摊, 6, target, AllSlots)
-                }), stack + "分摊");
+                }), stack + "分攤");
                 timeline.At(hit, () => fight.Resolve(positions.Select((position, i) =>
-                    fight.Ground(name + (i == 0 ? "（内侧）" : "（外侧）"), ActionId.洪水_水波, helper + i, position - startOffset, heading,
-                        severity: MechanicFailureSeverity.Warning, casterPosition: position))), name + "结算");
+                    fight.Ground(name + (i == 0 ? "（內側）" : "（外側）"), ActionId.洪水_水波, helper + i, position - startOffset, heading,
+                        severity: MechanicFailureSeverity.Warning, casterPosition: position))), name + "結算");
             }
 
-            timeline.At(6.23, () => fight.MoveParty(middle, offset + 7.91, offset + 9.25, 0.32f, urgent: true), "穿过第一组水波");
-            timeline.At(7.25, () => fight.MoveParty(last, offset + 8.96, offset + 9.35, 0.32f, urgent: true), "穿过第二组水波");
+            timeline.At(6.23, () => fight.MoveParty(middle, offset + 7.91, offset + 9.25, 0.32f, urgent: true), "穿過第一組水波");
+            timeline.At(7.25, () => fight.MoveParty(last, offset + 8.96, offset + 9.35, 0.32f, urgent: true), "穿過第二組水波");
             return timeline;
         }
     }

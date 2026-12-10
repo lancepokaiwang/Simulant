@@ -51,7 +51,7 @@ namespace Simulant.Core
             Vector3 scale, object owner, Vector4? color = null)
         {
             if (resource.IsNull())
-                throw new ArgumentException("静态特效需要已加载的资源句柄。", nameof(resource));
+                throw new ArgumentException("靜態特效需要已載入的資源控制代碼。", nameof(resource));
 
             ShowStaticCore(path, position, rotation, scale, owner, color, resource: resource);
         }
@@ -71,7 +71,7 @@ namespace Simulant.Core
                 var resourceId = hasResource ? resource.Id.Get() : 0u;
                 var native = VfxObject.CreateStatic(path, StaticVfxPool);
                 if (native.IsNull())
-                    throw new InvalidOperationException("无法创建静态特效：" + path);
+                    throw new InvalidOperationException("無法建立靜態特效：" + path);
 
                 var effect = new Effect
                 {
@@ -122,12 +122,12 @@ namespace Simulant.Core
         public static void ShowActor(string path, IntPtr source, IntPtr target)
         {
             if (string.IsNullOrEmpty(path) || !path.EndsWith(".avfx", StringComparison.OrdinalIgnoreCase) || path.IndexOf('\0') >= 0)
-                throw new ArgumentException("实体特效需要有效的 .avfx 资源路径。", nameof(path));
+                throw new ArgumentException("實體特效需要有效的 .avfx 資源路徑。", nameof(path));
 
             // 当前的点名和实体预览由游戏自行结束。
             lock (Gate)
                 if (VfxObject.CreateActor(path, source, target, -1f, 0, 0, 0).Ptr == IntPtr.Zero)
-                    throw new InvalidOperationException("无法创建实体特效：" + path);
+                    throw new InvalidOperationException("無法建立實體特效：" + path);
         }
 
         public static void Remove(object owner)
@@ -232,7 +232,7 @@ namespace Simulant.Core
             }
             catch (Exception error)
             {
-                PluginHost.Instance?.LogWarning("换图时清理静态特效失败：" + (error.InnerException?.Message ?? error.Message));
+                PluginHost.Instance?.LogWarning("換圖時清理靜態特效失敗：" + (error.InnerException?.Message ?? error.Message));
             }
         }
 
@@ -295,7 +295,7 @@ namespace Simulant.Core
             }
 
             if (failure != null)
-                PluginHost.Instance?.LogWarning("清理到期预兆失败：" + failure.Message);
+                PluginHost.Instance?.LogWarning("清理到期預兆失敗：" + failure.Message);
         }
 
         private static void RemoveWhere(Predicate<Effect> matches)

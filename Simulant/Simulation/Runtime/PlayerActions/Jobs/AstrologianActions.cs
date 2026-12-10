@@ -511,7 +511,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     RemoveStatus(player, StatusId.地星主宰);
                     ApplyStatus(player, StatusId.巨星主宰, 10);
                 }
-            }, "强化地星");
+            }, "強化地星");
         }
 
         private static void Detonate地星(Character player, SimEntityManager.GroundEffect star, bool empowered, double resolvedAt)
@@ -540,7 +540,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     (uint)action, WeaponAttackType);
                 entities.ResolvePetAction(entities.Attach(visual), action, visual, hits);
                 entities.Scheduler.ScheduleAfter(0.6, () => entities.Delete(visual), "回收地星");
-            }, "结算地星爆炸");
+            }, "結算地星爆炸");
         }
 
         private uint Get小宇宙Healing(Character member)

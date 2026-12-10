@@ -45,7 +45,7 @@ namespace Simulant.UI
             {
                 System.Action play = () => PreviewSelfTimeline(row);
                 menu.DefaultAction = play;
-                menu.DropDownItems.Add("在自身播放时间轴", null, (_, __) => play());
+                menu.DropDownItems.Add("在自身播放時間軸", null, (_, __) => play());
             }
             else if (row.CanPlayOnNpc)
                 AddTimelineCasterItems(row, menu);
@@ -59,7 +59,7 @@ namespace Simulant.UI
                 var effects = menu.DropDownItems;
                 if (effects.Count != 0)
                 {
-                    var singleEffects = new ToolStripMenuItem("单项特效");
+                    var singleEffects = new ToolStripMenuItem("單項特效");
                     effects.Add(singleEffects);
                     effects = singleEffects.DropDownItems;
                 }
@@ -75,7 +75,7 @@ namespace Simulant.UI
             if (!ActionNpcIndex.Casters.TryGetValue(row.Id, out var recorded))
                 recorded = Array.Empty<uint>();
 
-            menu.DropDownItems.Add("选择实体", null, async (_, __) => await PreviewTimelineAsync(row, recorded));
+            menu.DropDownItems.Add("選擇實體", null, async (_, __) => await PreviewTimelineAsync(row, recorded));
             var fixedSkeleton = ActionTimelineModel.GetFixedSkeleton(row.AnimationEnd) != null;
             if (!fixedSkeleton && recorded.Length == 0)
                 return;
@@ -111,12 +111,12 @@ namespace Simulant.UI
             try
             {
                 if (_host == null)
-                    throw new InvalidOperationException("请先初始化插件并进入游戏。");
+                    throw new InvalidOperationException("請先初始化外掛並進入遊戲。");
 
                 _host.EnsureDebugAllowed();
-                var player = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("没有找到当前玩家。");
+                var player = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("沒有找到當前玩家。");
                 var data = GameDataService.Instance;
-                lblResult.Text = "正在查找兼容模型……";
+                lblResult.Text = "正在查詢相容模型……";
                 ActionTimelineModel? model;
                 if (caster.HasValue)
                 {
@@ -124,21 +124,21 @@ namespace Simulant.UI
                         recorded.Contains(caster.Value.BaseId)), _lifetimeToken);
                     _lifetimeToken.ThrowIfCancellationRequested();
                     if (!model.HasValue)
-                        throw new InvalidOperationException($"BNpcBase {caster.Value.BaseId} 缺少兼容的时间轴资源。");
+                        throw new InvalidOperationException($"BNpcBase {caster.Value.BaseId} 缺少相容的時間軸資源。");
                 }
                 else
                 {
                     var models = await Task.Run(() => ActionTimelineModel.Find(data, row.AnimationEnd, recorded, _lifetimeToken), _lifetimeToken);
                     _lifetimeToken.ThrowIfCancellationRequested();
                     if (models.Length == 0)
-                        throw new InvalidOperationException($"没有找到含 {row.AnimationEnd} 的战斗 NPC 模型。");
+                        throw new InvalidOperationException($"沒有找到含 {row.AnimationEnd} 的戰鬥 NPC 模型。");
 
                     model = SelectTimelineModel(models);
                 }
 
                 if (!model.HasValue)
                 {
-                    lblResult.Text = "已取消预览。";
+                    lblResult.Text = "已取消預覽。";
                     return;
                 }
 
@@ -148,7 +148,7 @@ namespace Simulant.UI
                 _host.EnsureDebugAllowed();
 
                 if (!player.IsAlive)
-                    throw new InvalidOperationException("查找期间已切换区域，请重新预览。");
+                    throw new InvalidOperationException("查詢期間已切換區域，請重新預覽。");
 
                 StartTimelinePreview(player, selected, unchecked((ushort)row.AnimationEndId), duration);
             }
@@ -157,7 +157,7 @@ namespace Simulant.UI
             }
             catch (Exception error)
             {
-                ShowError("预览结束时间轴失败", error);
+                ShowError("預覽結束時間軸失敗", error);
             }
             finally
             {
@@ -169,7 +169,7 @@ namespace Simulant.UI
         {
             using (var dialog = new FormEx
             {
-                Text = "选择实体",
+                Text = "選擇實體",
                 ClientSize = new Size(Font.Height * 34, Font.Height * 21),
                 MinimumSize = new Size(Font.Height * 23, Font.Height * 14),
                 StartPosition = FormStartPosition.CenterParent,
@@ -198,8 +198,8 @@ namespace Simulant.UI
                     ForeColor = dialog.ForeColor,
                     IntegralHeight = false
                 };
-                var play = new ButtonEx { Text = "预览", AutoSize = true, DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right };
-                layout.Controls.Add(new Label { Text = "搜索实体名、BNpcBase、BNpcName 或骨架编号", AutoSize = true }, 0, 0);
+                var play = new ButtonEx { Text = "預覽", AutoSize = true, DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right };
+                layout.Controls.Add(new Label { Text = "搜尋實體名、BNpcBase、BNpcName 或骨架編號", AutoSize = true }, 0, 0);
                 layout.Controls.Add(filter, 0, 1);
                 layout.Controls.Add(choices, 0, 2);
                 layout.Controls.Add(play, 0, 3);
@@ -276,19 +276,19 @@ namespace Simulant.UI
             try
             {
                 if (_host == null)
-                    throw new InvalidOperationException("请先初始化插件并进入游戏。");
+                    throw new InvalidOperationException("請先初始化外掛並進入遊戲。");
 
                 _host.EnsureDebugAllowed();
-                var player = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("没有找到当前玩家。");
+                var player = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("沒有找到當前玩家。");
                 ClearTimelinePreview();
 
                 var timelineId = unchecked((ushort)row.AnimationEndId);
                 player.PlayBlendTimeline(timelineId);
-                lblResult.Text = $"已在自身播放时间轴 {timelineId}";
+                lblResult.Text = $"已在自身播放時間軸 {timelineId}";
             }
             catch (Exception error)
             {
-                ShowError("预览结束时间轴失败", error);
+                ShowError("預覽結束時間軸失敗", error);
             }
         }
 
@@ -302,8 +302,8 @@ namespace Simulant.UI
             _drawRequestedAt = Stopwatch.GetTimestamp();
             _previewTimelineId = timelineId;
             _timelineDisplayMilliseconds = duration.HasValue ? (int)duration.Value.TotalMilliseconds + 3000 : 20000;
-            _timelineResult = $"已播放时间轴 {timelineId} · {model}";
-            lblResult.Text = "正在加载预览模型……";
+            _timelineResult = $"已播放時間軸 {timelineId} · {model}";
+            lblResult.Text = "正在載入預覽模型……";
             _timelineTimer.Interval = 100;
             _timelineTimer.Start();
         }
@@ -321,7 +321,7 @@ namespace Simulant.UI
                 if (_timelineActor.Entity.Native.DrawObject.Ptr == IntPtr.Zero)
                 {
                     if (Stopwatch.GetTimestamp() - _drawRequestedAt >= 5 * Stopwatch.Frequency)
-                        throw new TimeoutException("预览模型加载超时，可尝试其他兼容模型。");
+                        throw new TimeoutException("預覽模型載入超時，可嘗試其他相容模型。");
 
                     return;
                 }
@@ -334,7 +334,7 @@ namespace Simulant.UI
             catch (Exception error)
             {
                 TryClearTimelinePreview();
-                ShowError("播放结束时间轴失败", error);
+                ShowError("播放結束時間軸失敗", error);
             }
         }
 
@@ -354,7 +354,7 @@ namespace Simulant.UI
             }
             catch (Exception error)
             {
-                _host?.LogWarning("清理时间轴预览实体失败：" + error.Message);
+                _host?.LogWarning("清理時間軸預覽實體失敗：" + error.Message);
             }
         }
     }

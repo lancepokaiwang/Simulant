@@ -64,7 +64,7 @@ namespace Simulant.UI
         private void UpdateItemHeight()
         {
             if (DrawMode == DrawMode.OwnerDrawFixed)
-                ItemHeight = TextRenderer.MeasureText("国", Font).Height + 6;
+                ItemHeight = TextRenderer.MeasureText("國", Font).Height + 6;
         }
 
         protected override void OnDrawItem(DrawItemEventArgs e)

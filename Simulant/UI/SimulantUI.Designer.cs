@@ -169,7 +169,7 @@ namespace Simulant.UI
             //
             // lblConnection
             //
-            this.lblConnection.Text = "未连接";
+            this.lblConnection.Text = "未連線";
             this.lblConnection.Dock = DockStyle.Fill;
             this.lblConnection.Margin = new Padding(0, 0, 12, 0);
             this.lblConnection.TextAlign = ContentAlignment.MiddleRight;
@@ -179,7 +179,7 @@ namespace Simulant.UI
             //
             // btnInitPlugin
             //
-            this.btnInitPlugin.Text = "重试连接";
+            this.btnInitPlugin.Text = "重試連線";
             this.btnInitPlugin.Dock = DockStyle.Fill;
             this.btnInitPlugin.Margin = new Padding(0, 5, 8, 5);
             this.btnInitPlugin.TabIndex = 0;
@@ -188,13 +188,13 @@ namespace Simulant.UI
             //
             // chkToggleFirewall
             //
-            this.chkToggleFirewall.Text = "防火墙未开启";
+            this.chkToggleFirewall.Text = "防火牆未開啟";
             this.chkToggleFirewall.Appearance = Appearance.Button;
             this.chkToggleFirewall.Style = CheckBoxStyle.ToggleButton;
             this.chkToggleFirewall.TextAlign = ContentAlignment.MiddleCenter;
             this.chkToggleFirewall.Dock = DockStyle.Fill;
             this.chkToggleFirewall.Margin = new Padding(0, 5, 8, 5);
-            this.chkToggleFirewall.AccessibleName = "防火墙";
+            this.chkToggleFirewall.AccessibleName = "防火牆";
             this.chkToggleFirewall.TabIndex = 1;
             this.chkToggleFirewall.Name = "chkToggleFirewall";
             this.chkToggleFirewall.CheckedChanged += new EventHandler(this.chkToggleFirewall_CheckedChanged);
@@ -210,7 +210,7 @@ namespace Simulant.UI
             //
             // btnMenu
             //
-            this.btnMenu.Text = "菜单";
+            this.btnMenu.Text = "選單";
             this.btnMenu.Dock = DockStyle.Fill;
             this.btnMenu.Margin = new Padding(0, 5, 0, 5);
             this.btnMenu.TabIndex = 3;
@@ -284,7 +284,7 @@ namespace Simulant.UI
             //
             // lblRegionTitle
             //
-            this.lblRegionTitle.Text = "模拟区域";
+            this.lblRegionTitle.Text = "模擬區域";
             this.lblRegionTitle.Dock = DockStyle.Fill;
             this.lblRegionTitle.Margin = Padding.Empty;
             this.lblRegionTitle.TextAlign = ContentAlignment.MiddleLeft;
@@ -307,7 +307,7 @@ namespace Simulant.UI
             //
             // btnSelectTerritory
             //
-            this.btnSelectTerritory.Text = "选择区域";
+            this.btnSelectTerritory.Text = "選擇區域";
             this.btnSelectTerritory.Dock = DockStyle.Fill;
             this.btnSelectTerritory.Margin = new Padding(6, 0, 0, 0);
             this.btnSelectTerritory.TabIndex = 0;
@@ -330,7 +330,7 @@ namespace Simulant.UI
             //
             // lblTerritoryId
             //
-            this.lblTerritoryId.Text = "区域 ID";
+            this.lblTerritoryId.Text = "區域 ID";
             this.lblTerritoryId.Dock = DockStyle.Fill;
             this.lblTerritoryId.Margin = Padding.Empty;
             this.lblTerritoryId.TextAlign = ContentAlignment.MiddleLeft;
@@ -340,7 +340,7 @@ namespace Simulant.UI
             //
             // numTerritoryId
             //
-            this.numTerritoryId.AccessibleName = "区域 ID";
+            this.numTerritoryId.AccessibleName = "區域 ID";
             this.numTerritoryId.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             this.numTerritoryId.Margin = Padding.Empty;
             this.numTerritoryId.Maximum = new decimal(new int[] { 65535, 0, 0, 0 });
@@ -372,7 +372,7 @@ namespace Simulant.UI
             //
             // lblZoneName
             //
-            this.lblZoneName.Text = "未选择区域";
+            this.lblZoneName.Text = "未選擇區域";
             this.lblZoneName.Dock = DockStyle.Fill;
             this.lblZoneName.Margin = Padding.Empty;
             this.lblZoneName.TextAlign = ContentAlignment.MiddleLeft;
@@ -392,7 +392,7 @@ namespace Simulant.UI
             //
             // lblPhase
             //
-            this.lblPhase.Text = "阶段 / 模拟";
+            this.lblPhase.Text = "階段 / 模擬";
             this.lblPhase.Dock = DockStyle.Fill;
             this.lblPhase.Margin = Padding.Empty;
             this.lblPhase.TextAlign = ContentAlignment.MiddleLeft;
@@ -402,7 +402,7 @@ namespace Simulant.UI
             //
             // cbxPhase
             //
-            this.cbxPhase.AccessibleName = "阶段 / 预设";
+            this.cbxPhase.AccessibleName = "階段 / 預設";
             this.cbxPhase.Dock = DockStyle.Fill;
             this.cbxPhase.Margin = Padding.Empty;
             this.cbxPhase.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -430,7 +430,7 @@ namespace Simulant.UI
             //
             // btnSimEnter
             //
-            this.btnSimEnter.Text = "加载区域";
+            this.btnSimEnter.Text = "載入區域";
             this.btnSimEnter.Dock = DockStyle.Fill;
             this.btnSimEnter.Margin = new Padding(0, 0, 5, 0);
             this.btnSimEnter.Tone = ButtonTone.Primary;
@@ -439,7 +439,7 @@ namespace Simulant.UI
             //
             // btnSimExit
             //
-            this.btnSimExit.Text = "退出模拟";
+            this.btnSimExit.Text = "退出模擬";
             this.btnSimExit.Dock = DockStyle.Fill;
             this.btnSimExit.Margin = new Padding(0, 0, 5, 0);
             this.btnSimExit.TabIndex = 1;
@@ -448,7 +448,7 @@ namespace Simulant.UI
             //
             // btnEnvironment
             //
-            this.btnEnvironment.Text = "场景调整";
+            this.btnEnvironment.Text = "場景調整";
             this.btnEnvironment.Dock = DockStyle.Fill;
             this.btnEnvironment.Margin = Padding.Empty;
             this.btnEnvironment.TabIndex = 2;
@@ -476,7 +476,7 @@ namespace Simulant.UI
             // lblSpawnPoint
             //
             this.lblSpawnPoint.Name = "lblSpawnPoint";
-            this.lblSpawnPoint.Text = "出生点";
+            this.lblSpawnPoint.Text = "出生點";
             this.lblSpawnPoint.Dock = DockStyle.Fill;
             this.lblSpawnPoint.Margin = Padding.Empty;
             this.lblSpawnPoint.TextAlign = ContentAlignment.MiddleLeft;
@@ -485,7 +485,7 @@ namespace Simulant.UI
             // cbxSpawnPoint
             //
             this.cbxSpawnPoint.Name = "cbxSpawnPoint";
-            this.cbxSpawnPoint.AccessibleName = "当前地图的出生点";
+            this.cbxSpawnPoint.AccessibleName = "當前地圖的出生點";
             this.cbxSpawnPoint.Dock = DockStyle.Fill;
             this.cbxSpawnPoint.Margin = Padding.Empty;
             this.cbxSpawnPoint.DropDownStyle = ComboBoxStyle.DropDownList;

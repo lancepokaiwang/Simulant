@@ -28,9 +28,9 @@ namespace Simulant.Content.U7a.Abilities
                 if (vfx != 0)
                     shiva.ActorControl(ActorControlCategory.TargetVFX, vfx, shiva.Id, shiva.Id, 4700);
                 U7aPreset.Voice(shiva, 8205525);
-            }, spread ? "放逐：分散读条" : "放逐：双人分摊读条");
-            timeline.At(moveAt ?? castAt, () => move(circlesAt - 0.3, circlesAt + 0.2), "移动到放逐站位");
-            timeline.At(effectAt, () => fight.Eden.Shiva.ExecuteActionEffect(action, fight.Eden.Shiva, null, null, 1, 3.1f), "放逐读条结算");
+            }, spread ? "放逐：分散讀條" : "放逐：雙人分攤讀條");
+            timeline.At(moveAt ?? castAt, () => move(circlesAt - 0.3, circlesAt + 0.2), "移動到放逐站位");
+            timeline.At(effectAt, () => fight.Eden.Shiva.ExecuteActionEffect(action, fight.Eden.Shiva, null, null, 1, 3.1f), "放逐讀條結算");
             timeline.At(circlesAt, () =>
             {
                 var snapshot = PartySnapshot.Capture(fight.Eden.Party);
@@ -39,7 +39,7 @@ namespace Simulant.Content.U7a.Abilities
                 {
                     var position = snapshot.Get(target).Position;
                     var assignment = spread ? new[] { target } : new[] { target, partners[target] };
-                    var hit = fight.HitArea(spread ? "放逐分散" : "放逐双人分摊", ActionArea.Circle(5), position, 0, result =>
+                    var hit = fight.HitArea(spread ? "放逐分散" : "放逐雙人分攤", ActionArea.Circle(5), position, 0, result =>
                     {
                         fight.GroundEffect(helper, spread ? ActionId.分裂强放逐 : ActionId.强放逐_分摊, position, result.HitActors);
                         fight.RefreshStatus(result, StatusId.魔法受伤加重, 1.956f, fight.Helpers[helper]);
@@ -48,7 +48,7 @@ namespace Simulant.Content.U7a.Abilities
                     return (SimMechanic)hit;
                 });
                 fight.Run(mechanics);
-            }, "放逐范围判定");
+            }, "放逐範圍判定");
         }
 
     }

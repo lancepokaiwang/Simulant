@@ -156,7 +156,7 @@ namespace Simulant.Simulation.Runtime
         internal void ShowLimitBreakGauge(SimActor player, uint bars, uint units)
         {
             if (bars < 1 || bars > 3)
-                throw new ArgumentOutOfRangeException(nameof(bars), "极限技量表需有一至三格。");
+                throw new ArgumentOutOfRangeException(nameof(bars), "極限技量表需有一至三格。");
 
             lock (_gate)
             {
@@ -176,7 +176,7 @@ namespace Simulant.Simulation.Runtime
                 return;
 
             SimScheduledAction tick = null;
-            tick = _scheduler.ScheduleRelativeToNode(LimitBreakChargeInterval, () => ChargeLimitBreak(tick), "极限技槽自然充能");
+            tick = _scheduler.ScheduleRelativeToNode(LimitBreakChargeInterval, () => ChargeLimitBreak(tick), "極限技槽自然充能");
             _limitBreakChargeTick = tick;
         }
 
@@ -299,7 +299,7 @@ namespace Simulant.Simulation.Runtime
                     return false;
             }
 
-            _scheduler.ScheduleAfter(0, () => BeginLimitBreak(source, target, action, level, hostile, request), "开始模拟极限技");
+            _scheduler.ScheduleAfter(0, () => BeginLimitBreak(source, target, action, level, hostile, request), "開始模擬極限技");
             _limitBreakPending = true;
             return true;
         }
@@ -337,7 +337,7 @@ namespace Simulant.Simulation.Runtime
                 source.Cast(action.RowId, target: target, castTime: duration, omenPosition: action.TargetArea ? (Vector3?)point : null,
                     omenHeading: facing, executeOnFinish: false);
                 _scheduler.ScheduleRelativeToNode(duration + 0.3,
-                    () => FinishLimitBreak(source, target, action, level, point, facing, hostile), "模拟极限技结算");
+                    () => FinishLimitBreak(source, target, action, level, point, facing, hostile), "模擬極限技結算");
             }
         }
 

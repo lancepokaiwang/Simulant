@@ -23,11 +23,11 @@ namespace Simulant.Game
         internal static ResourceHandle Load(string path, byte[] asset, Action<ParsedAvfx> validateParsedEffect = null)
         {
             if (string.IsNullOrEmpty(path))
-                throw new ArgumentException("AVFX 资源路径不能为空。", nameof(path));
+                throw new ArgumentException("AVFX 資源路徑不能為空。", nameof(path));
             if (asset == null)
                 throw new ArgumentNullException(nameof(asset));
             if (asset.Length == 0)
-                throw new ArgumentException("AVFX 数据不能为空。", nameof(asset));
+                throw new ArgumentException("AVFX 資料不能為空。", nameof(asset));
 
             GameFunctions.CheckStatus(ResourceHandle.GetAsyncFuncPtr, ResourceHandle.DecRefFuncPtr);
             GameFunctions.CheckStatus(ParseResourceFuncPtr, SetupCompleteFuncPtr, ResourceVTable);
@@ -40,32 +40,32 @@ namespace Simulant.Game
             };
             var handle = ResourceHandle.GetAsync(path, RemoteInput.Struct(parameters));
             if (handle.IsNull())
-                throw new InvalidOperationException("客户端未能注册 AVFX 资源句柄。");
+                throw new InvalidOperationException("客戶端未能註冊 AVFX 資源控制代碼。");
 
             try
             {
                 if (handle.Ptr.ReadPtr() != ResourceVTable || !handle.SkipsSqPackRead ||
                     handle.ReadState.Get() != 1 || handle.LoadState.Get() != 1)
-                    throw new InvalidOperationException("AVFX 资源句柄未进入预期的等待状态。");
+                    throw new InvalidOperationException("AVFX 資源控制代碼未進入預期的等待狀態。");
 
                 var resource = handle.Ptr.As<ApricotResourceHandle>().VfxResourceObject;
                 if (resource.IsNull() || resource.ApricotResourceHandle.Ptr != handle.Ptr)
-                    throw new InvalidOperationException("AVFX 资源对象未正确初始化。");
+                    throw new InvalidOperationException("AVFX 資源物件未正確初始化。");
 
                 // 原生文件加载流程也是解析返回后即可释放 AVFX 输入缓冲。
                 if (ParseResourceFuncPtr.Call<byte>(resource.Ptr, RemoteInput.FromBytes(asset), (uint)asset.Length, handle.Ptr) == 0)
-                    throw new InvalidOperationException("客户端未能解析 AVFX 数据。");
+                    throw new InvalidOperationException("客戶端未能解析 AVFX 資料。");
 
                 var resourceFields = resource.Ptr.As<VfxResourceObjectFields>();
                 var parsed = resourceFields.ParsedEffect;
                 if (parsed.IsNull())
-                    throw new InvalidOperationException("客户端未能生成解析后的 AVFX 资源。");
+                    throw new InvalidOperationException("客戶端未能生成解析後的 AVFX 資源。");
                 validateParsedEffect?.Invoke(parsed);
 
                 handle.LoadState.Set(7);
                 SetupCompleteFuncPtr.Call(handle.Ptr);
                 if (!resourceFields.IsPrepared)
-                    throw new InvalidOperationException("客户端未能完成 AVFX 渲染资源的初始化。");
+                    throw new InvalidOperationException("客戶端未能完成 AVFX 渲染資源的初始化。");
 
                 handle.ReadResult.Set(1);
                 handle.ReadState.Set(2);

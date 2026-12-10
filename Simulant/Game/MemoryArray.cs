@@ -38,11 +38,11 @@ namespace Simulant.Game
         }
 
         public T[] Get() => Decode(_basePtr.ReadBytes(_byteCount, _offset))
-            ?? throw new InvalidOperationException("读取定长数组不完整。");
+            ?? throw new InvalidOperationException("讀取定長陣列不完整。");
 
         internal bool TryGet(ExternalProcessMemory memory, out T[] values)
         {
-            _basePtr.ThrowIfZero(nameof(TryGet), _offset, "读取定长数组");
+            _basePtr.ThrowIfZero(nameof(TryGet), _offset, "讀取定長陣列");
             values = Decode(memory.ReadBytes(Ptr, _byteCount));
             return values != null;
         }

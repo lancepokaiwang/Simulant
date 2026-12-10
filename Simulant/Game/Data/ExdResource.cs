@@ -69,11 +69,11 @@ namespace Simulant.Game.Data
                     catch (MismatchedColumnHashException)
                     {
                         type = null;
-                        notice = "字段定义与客户端不匹配，显示原始列。";
+                        notice = "欄位定義與客戶端不匹配，顯示原始列。";
                     }
                 }
                 else
-                    notice = "暂无强类型定义，显示原始列。";
+                    notice = "暫無強型別定義，顯示原始列。";
 
                 var fields = type == null ? null : Fields(type);
                 var factory = type == null ? null : Factory(type);
@@ -212,7 +212,7 @@ namespace Simulant.Game.Data
                 }
                 catch (Exception error)
                 {
-                    return "读取失败：" + (error is TargetInvocationException ? error.InnerException ?? error : error).Message;
+                    return "讀取失敗：" + (error is TargetInvocationException ? error.InnerException ?? error : error).Message;
                 }
             }
 
@@ -244,7 +244,7 @@ namespace Simulant.Game.Data
                     return Reference(type.GetGenericArguments()[0], (uint)type.GetProperty("RowId").GetValue(value));
 
                 if (depth >= 4)
-                    return "（嵌套内容）";
+                    return "（巢狀內容）";
 
                 if (value is IEnumerable items)
                     return "[" + string.Join("; ", items.Cast<object>().Select(item => Format(item, depth + 1))) + "]";
@@ -264,7 +264,7 @@ namespace Simulant.Game.Data
                     return found;
 
                 if (_incompatible.Contains(type))
-                    return key + "（字段定义不匹配）";
+                    return key + "（欄位定義不匹配）";
 
                 try
                 {
@@ -278,7 +278,7 @@ namespace Simulant.Game.Data
                     var rows = _excel.GetSheet(name).GetRows(id);
 
                     if (rows.Count == 0)
-                        return _references[key] = key + "（无对应行）";
+                        return _references[key] = key + "（無對應行）";
 
                     var fields = GetFields(type).Where(field => field.PropertyType == typeof(ReadOnlySeString) || field.PropertyType == typeof(string))
                         .OrderBy(field =>
@@ -301,11 +301,11 @@ namespace Simulant.Game.Data
                 catch (MismatchedColumnHashException)
                 {
                     _incompatible.Add(type);
-                    return key + "（字段定义不匹配）";
+                    return key + "（欄位定義不匹配）";
                 }
                 catch (System.IO.FileNotFoundException)
                 {
-                    return _references[key] = key + "（客户端没有此表）";
+                    return _references[key] = key + "（客戶端沒有此表）";
                 }
             }
         }

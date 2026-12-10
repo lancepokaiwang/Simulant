@@ -91,7 +91,7 @@ namespace Simulant.Simulation.Runtime
             }
 
             if (errors != null)
-                throw new AggregateException("部分机制或移动中断失败，已保留现场及清理责任。", errors);
+                throw new AggregateException("部分機制或移動中斷失敗，已保留現場及清理責任。", errors);
         }
 
         private void ClearMechanics()
@@ -116,7 +116,7 @@ namespace Simulant.Simulation.Runtime
             }
 
             if (errors != null)
-                throw new AggregateException("部分机制清理失败，已保留角色和清理责任。", errors);
+                throw new AggregateException("部分機制清理失敗，已保留角色和清理責任。", errors);
         }
     }
 }

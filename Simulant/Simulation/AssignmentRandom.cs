@@ -20,15 +20,15 @@ namespace Simulant.Simulation
             if (random == null)
                 throw new ArgumentNullException(nameof(random));
             if ((selfMatches != null || equalGroupPriority != null) && (self < 0 || self >= pool.Count))
-                throw new ArgumentOutOfRangeException(nameof(self), "自身下标必须位于点名名额池内。");
+                throw new ArgumentOutOfRangeException(nameof(self), "自身下標必須位於點名名額池內。");
 
             var rank = -1;
             if (equalGroupPriority != null)
             {
                 if (!equalGroupPriority.OrderBy(slot => slot).SequenceEqual(Enumerable.Range(0, pool.Count)))
-                    throw new ArgumentException("优先级必须包含点名池中的每个玩家且不重复。", nameof(equalGroupPriority));
+                    throw new ArgumentException("優先順序必須包含點名池中的每個玩家且不重複。", nameof(equalGroupPriority));
                 if (pool.GroupBy(value => value).Any(group => group.Count() != 2))
-                    throw new ArgumentException("按优先级均衡分组要求每种点名恰好两人。", nameof(pool));
+                    throw new ArgumentException("按優先順序均衡分組要求每種點名恰好兩人。", nameof(pool));
                 rank = Array.IndexOf(equalGroupPriority.ToArray(), self);
             }
             var preferredGroup = rank > 0 && rank < pool.Count - 1 ? random.Next(2) : -1;
@@ -40,7 +40,7 @@ namespace Simulant.Simulation
                 var candidates = Enumerable.Range(0, remaining.Count)
                     .Where(index => selfMatches == null || selfMatches(remaining[index])).ToArray();
                 if (candidates.Length == 0)
-                    throw new InvalidOperationException("点名名额池中没有符合自身要求的点名。");
+                    throw new InvalidOperationException("點名名額池中沒有符合自身要求的點名。");
                 var selected = candidates[random.Next(candidates.Length)];
                 result[self] = remaining[selected];
                 assigned[self] = true;

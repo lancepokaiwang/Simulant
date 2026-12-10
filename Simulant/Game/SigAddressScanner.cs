@@ -42,7 +42,7 @@ namespace Simulant.Game
                 return;
             }
 
-            throw new InvalidOperationException("属性不是 IntPtr 或指针类型：" + GetPropKey(ptrProp));
+            throw new InvalidOperationException("屬性不是 IntPtr 或指標型別：" + GetPropKey(ptrProp));
         }
 
         private static IEnumerable<PropertyInfo> GetSigPatternProperties() => SigPatternProperties.Value;

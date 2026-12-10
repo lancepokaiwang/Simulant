@@ -20,7 +20,7 @@ namespace Simulant.Simulation.Mechanics
         private bool _cleanupCallbackFinished;
         private Action<SimMechanic> _released;
 
-        public string Name { get; set; } = "机制";
+        public string Name { get; set; } = "機制";
         public double ResolveAfter { get; set; }
         public Action<MechanicContext> Started { get; set; }
         public Action<MechanicContext> Cleanup { get; set; }
@@ -38,7 +38,7 @@ namespace Simulant.Simulation.Mechanics
         internal void Claim(MechanicContext context, Action<SimMechanic> released = null)
         {
             if (Interlocked.CompareExchange(ref _claimAttempted, 1, 0) != 0)
-                throw new InvalidOperationException("机制实例只能运行一次；重复播放请创建新实例。");
+                throw new InvalidOperationException("機制例項只能執行一次；重複播放請建立新例項。");
 
             lock (_gate)
             {
@@ -113,7 +113,7 @@ namespace Simulant.Simulation.Mechanics
             lock (_gate)
             {
                 if (!_claimed || _stopping || _completed)
-                    throw new InvalidOperationException("机制尚未开始或正在停止，不能继续添加节点。");
+                    throw new InvalidOperationException("機制尚未開始或正在停止，不能繼續新增節點。");
 
                 var node = Context.Scheduler.ScheduleRelativeToNode(seconds, () =>
                 {
@@ -157,9 +157,9 @@ namespace Simulant.Simulation.Mechanics
             lock (_gate)
             {
                 if (!_claimed || _stopping)
-                    throw new InvalidOperationException("已停止的机制不能继续判定。");
+                    throw new InvalidOperationException("已停止的機制不能繼續判定。");
 
-                return Evaluate(snapshot) ?? throw new InvalidOperationException("机制没有返回判定结果。");
+                return Evaluate(snapshot) ?? throw new InvalidOperationException("機制沒有返回判定結果。");
             }
         }
 
@@ -241,7 +241,7 @@ namespace Simulant.Simulation.Mechanics
                     }
 
                     if (errors != null)
-                        throw new AggregateException("部分子机制清理失败，请重试停止。", errors);
+                        throw new AggregateException("部分子機制清理失敗，請重試停止。", errors);
 
                     if (_begun && Context.IsWorldValid)
                     {

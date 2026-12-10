@@ -49,7 +49,7 @@ namespace Simulant.Core.Entity
             {
                 if (!GameInterop.IsReady || UIState.InstancePtr == IntPtr.Zero ||
                     PacketDispatcher.HandleUpdateHaterPacketFuncPtr == IntPtr.Zero)
-                    throw new InvalidOperationException("原生敌对列表尚未就绪。");
+                    throw new InvalidOperationException("原生敵對列表尚未就緒。");
 
                 _connection = GameInterop.Connection;
                 _uiState = UIState.InstancePtr;
@@ -63,7 +63,7 @@ namespace Simulant.Core.Entity
                 if (!_warned)
                 {
                     _warned = true;
-                    _host.LogWarning("更新模拟敌对列表失败：" + error.Message);
+                    _host.LogWarning("更新模擬敵對列表失敗：" + error.Message);
                 }
             }
         }
@@ -149,7 +149,7 @@ namespace Simulant.Core.Entity
 
                 if (_uiState.As<UIState>().Hater.ReadEntries().Any(entry =>
                     _published.Contains(entry.EntityId) && !included.Contains(entry.EntityId)))
-                    throw new InvalidOperationException("仍可读到应移除的模拟敌对条目。");
+                    throw new InvalidOperationException("仍可讀到應移除的模擬敵對條目。");
             }
 
             _published.IntersectWith(included);
@@ -219,7 +219,7 @@ namespace Simulant.Core.Entity
                 return false;
 
             if (markers.Ptr.Read<uint>(slot * sizeof(uint)) != entityId)
-                throw new InvalidOperationException("未能更新原生敌对列表字母。");
+                throw new InvalidOperationException("未能更新原生敵對列表字母。");
 
             return true;
         }

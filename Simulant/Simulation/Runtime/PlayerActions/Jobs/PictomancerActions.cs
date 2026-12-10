@@ -328,7 +328,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 PlaceStarryField(player, request);
             if (action == ActionId.天星棱光)
                 // 天星棱光主效果结算后，再单独结算治疗。
-                Entities.Scheduler.Schedule(resolvedAt + 1.252, () => Resolve天星棱光治疗(player, target), "结算天星棱光治疗");
+                Entities.Scheduler.Schedule(resolvedAt + 1.252, () => Resolve天星棱光治疗(player, target), "結算天星稜光治療");
             return true;
         }
 
@@ -414,7 +414,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             }
             catch (InvalidOperationException error)
             {
-                PluginHost.Instance.LogWarning("星空构想范围特效未能播放：" + error.Message);
+                PluginHost.Instance.LogWarning("星空構想範圍特效未能播放：" + error.Message);
             }
             UpdateInspirationForPlayer(player, field.Contains(player));
         }

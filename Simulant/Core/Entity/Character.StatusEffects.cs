@@ -25,7 +25,7 @@ namespace Simulant.Core.Entity
                     while (slot < 30 && StatusManager.ReadStatusId(table, slot * StatusManager.StatusSize) != 0)
                         slot++;
                     if (slot == 30)
-                        throw new InvalidOperationException($"角色前 30 个状态槽已满，无法添加模拟状态 {statusId}。");
+                        throw new InvalidOperationException($"角色前 30 個狀態槽已滿，無法新增模擬狀態 {statusId}。");
                 }
 
                 manager.SetStatus(slot, statusId, seconds, param, sourceId, true);
@@ -34,7 +34,7 @@ namespace Simulant.Core.Entity
                 matches = effect.StatusId == statusId && effect.Param == param && actualSource.Id == sourceId;
             });
             if (!matches)
-                PluginHost.Instance?.LogWarning($"目标 0x{Id:X8} 的状态 0x{statusId:X4} 写入后读回值不符。");
+                PluginHost.Instance?.LogWarning($"目標 0x{Id:X8} 的狀態 0x{statusId:X4} 寫入後讀回值不符。");
         }
 
         /// <summary>从同一份状态表快照读取指定状态的参数和剩余时间。</summary>

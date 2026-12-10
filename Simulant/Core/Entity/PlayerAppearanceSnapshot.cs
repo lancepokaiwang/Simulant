@@ -22,7 +22,7 @@ namespace Simulant.Core.Entity
                 throw new ArgumentNullException(nameof(data));
 
             if (data.Length != 0x268)
-                throw new ArgumentException("玩家外观数据长度必须为 0x268 字节。", nameof(data));
+                throw new ArgumentException("玩家外觀資料長度必須為 0x268 位元組。", nameof(data));
 
             // FFXIVClientStructs aad0de66：DrawDataContainer.cs。
             // 原生装备每项八字节，网络包使用前四字节，并单独存放第二染色。

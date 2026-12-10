@@ -129,7 +129,7 @@ namespace Simulant.Simulation.Runtime
                     continue;
                 }
 
-                var scheduled = _scheduler.Schedule(applyAt, () => ApplyActionStatus(status), "施加技能状态");
+                var scheduled = _scheduler.Schedule(applyAt, () => ApplyActionStatus(status), "施加技能狀態");
                 status.OnScheduled?.Invoke(scheduled);
             }
         }

@@ -33,11 +33,11 @@ namespace Simulant.Game
             // 解析插件会复用 Process，SimuMagic 初始化时直接读取 Threads[0]。
             process.Refresh();
             if (process.Threads.Count == 0)
-                throw new InvalidOperationException($"解析插件绑定的 FF14 进程（PID {process.Id}）线程数为 0，无法连接。请确认解析插件绑定的游戏进程。");
+                throw new InvalidOperationException($"解析外掛繫結的 FF14 程序（PID {process.Id}）執行緒數為 0，無法連線。請確認解析外掛繫結的遊戲程序。");
 
             var entry = imageBase + image.EntryRva;
             if (RestoreFrameEntry(process, entry, image.EntryBytes))
-                logWarning("检测到疑似 ACT 异常退出留下的内存跳转，已自动恢复框架 UI 更新入口的原始指令。");
+                logWarning("檢測到疑似 ACT 異常退出留下的記憶體跳轉，已自動恢復框架 UI 更新入口的原始指令。");
 
             // SimuMagic 使用已校验的 Framework UI 更新回调作为原生调用执行入口。
             var native = new ExternalProcessMemory(process, true, false, entry, false, GameImageScanner.FrameEntryCopyBytes, true);
@@ -61,16 +61,16 @@ namespace Simulant.Game
                 return false;
 
             if (!actual.Skip(copyBytes).SequenceEqual(original.Skip(copyBytes)))
-                throw new InvalidOperationException("框架 UI 更新入口后 5 字节与磁盘不一致。");
+                throw new InvalidOperationException("框架 UI 更新入口後 5 位元組與磁碟不一致。");
             // SimuMagic 在入口写入 5 字节的 E9 rel32 跳转，后续字节仍应与 EXE 相同。
             if (actual[0] != 0xE9)
-                throw new InvalidOperationException("框架 UI 更新入口前 5 字节已变更，未识别到可恢复的入口跳转。");
+                throw new InvalidOperationException("框架 UI 更新入口前 5 位元組已變更，未識別到可恢復的入口跳轉。");
 
             using (var memory = new ExternalProcessMemory(process, false, false, IntPtr.Zero, false, 0, false))
             {
                 memory.WriteBytes(entry, original.Take(copyBytes).ToArray());
                 if (!FlushInstructionCache(memory.ProcessHandle, entry, new UIntPtr(copyBytes)))
-                    throw new InvalidOperationException("框架 UI 更新入口恢复失败。");
+                    throw new InvalidOperationException("框架 UI 更新入口恢復失敗。");
             }
 
             return true;
@@ -81,7 +81,7 @@ namespace Simulant.Game
             var bytes = new byte[length];
             if (!ReadProcessMemory(process, entry, bytes, new UIntPtr((uint)length), out var read) ||
                 read.ToUInt64() != (uint)length)
-                throw new InvalidOperationException("框架 UI 更新入口不可读。");
+                throw new InvalidOperationException("框架 UI 更新入口不可讀。");
 
             return bytes;
         }
