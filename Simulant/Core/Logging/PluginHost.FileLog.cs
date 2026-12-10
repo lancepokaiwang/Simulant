@@ -1,5 +1,4 @@
 using Simulant.Core.Logging;
-using Simulant.Game;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -104,11 +103,6 @@ namespace Simulant.Core
             PluginLog.Add(LogType.Warning, message);
             _ui?.RefreshLogView();
         }
-
-        /// <summary>連上遊戲後記下客戶端版型，回報問題時不必再問使用者是哪個伺服器。</summary>
-        private void LogClientLayout()
-            => LogRuntime("客戶端版型：" + (ClientLayout.IsLegacy73 ? "7.3x 分支（繁中服）" : "7.58（國服／國際服）")
-                + "，遊戲資料語言：" + (_gameData?.Language.ToString() ?? "尚未載入"));
 
         /// <summary>在檔案總管開啟日誌資料夾。</summary>
         internal void OpenLogFolder()

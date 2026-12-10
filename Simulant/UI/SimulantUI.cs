@@ -383,6 +383,8 @@ namespace Simulant.UI
                     }
                 }
 
+                // 進入模擬前再核對一次客戶端版本（連線當下可能還沒登入角色）。
+                _host.RunClientSelfCheck();
                 firewall.Enable();
                 _host.LogSim("防火牆已成功開啟。");
             }
