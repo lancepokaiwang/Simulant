@@ -60,6 +60,41 @@ namespace Simulant.Content.U7a.Presets
             Helpers = new SimActor[helperCount];
         }
 
+        // ── 作為「完整流程」的子段落執行（繁中服移植新增）──
+        /// <summary>為 true 時本預設由另一個預設串接執行，不自行結束本輪。</summary>
+        internal bool Embedded { get; private set; }
+
+        internal void Embed(U7aPreset parent)
+        {
+            AdoptRuntime(parent);
+            Embedded = true;
+            PlayerSlot = parent.PlayerSlot;
+            PrepareExercise();
+        }
+
+        internal void EmbedActors(U7aPreset parent, Action ready)
+        {
+            Boss = parent.Boss;
+            Array.Copy(parent.Helpers, Helpers, Math.Min(Helpers.Length, parent.Helpers.Length));
+            PrepareAdditionalActors(ready);
+        }
+
+        internal SimPosition EmbedInitialPosition(int slot) => InitialPartyPosition(slot);
+
+        /// <summary>把子段落排進父時間軸：offset 為子段落零點相對父零點的秒數，preludeLead 為開場前置動作提前的秒數。</summary>
+        internal void EmbedInto(SimTimeline timeline, U7aPreset parent, double offset, double preludeLead)
+        {
+            Origin = parent.Origin + offset;
+            // 前置動作本身用 BeforeOpening 排程；起點早於父時間軸零點時直接排入。
+            if (offset - preludeLead < 0)
+                SchedulePrelude();
+            else
+                timeline.At(offset - preludeLead, SchedulePrelude, Name + "：前置動作");
+            timeline.At(offset, BuildExercise());
+        }
+
+        internal void EmbedStop() => OnStop();
+
         protected sealed override void BuildTimeline(SimTimeline timeline)
         {
             _marked.Clear();
@@ -256,7 +291,8 @@ namespace Simulant.Content.U7a.Presets
             stack.Visual = result =>
             {
                 TargetEffect(target, action, target, result.HitActors);
-                if (action == ActionId.黑暗狂水_分摊 || action == ActionId.黑暗神圣)
+                // 原作者只對 P3 的兩種分攤附加刻印；啟用失誤致死時所有分攤一律處理（使用者說明）。
+                if (DeathOnFailure || action == ActionId.黑暗狂水_分摊 || action == ActionId.黑暗神圣)
                     死亡刻印.ApplyIfUnderfilled(result, stack.RequiredPlayers ?? stack.MinPlayers.Value, Boss);
             };
             stack.Failed = result => Report(result.DescribeFailure(stack.Name, expected, target)
@@ -316,17 +352,45 @@ namespace Simulant.Content.U7a.Presets
             if (_complete)
                 return;
             var outside = Enumerable.Range(0, Eden.Party.Count).Where(i => Vector2.DistanceSquared(Eden.Party[i].JudgementPosition, Center) > 400).ToArray();
-            foreach (var slot in outside)
-                Report(MechanicError.Boundary("電網", slot));
-            if (outside.Length != 0)
-                throw new SimMechanicFailedException("電網", "有人觸碰了場外電網。", alreadyReported: true);
+            if (DeathOnFailure)
+            {
+                // 碰到場外電網的人陣亡，模擬繼續；已陣亡的不重複處理。
+                var alive = outside.Where(slot => Eden.Party[slot].IsActive && Eden.Party[slot].Entity.HP != 0).ToArray();
+                foreach (var slot in alive)
+                    Report(MechanicError.Boundary("電網", slot));
+                Kill(alive);
+            }
+            else
+            {
+                foreach (var slot in outside)
+                    Report(MechanicError.Boundary("電網", slot));
+                if (outside.Length != 0)
+                    throw new SimMechanicFailedException("電網", "有人觸碰了場外電網。", alreadyReported: true);
+            }
             Scheduler.ScheduleAfter(0.1, CheckArena, "電網檢查");
         }
 
         internal void Map(uint index, ushort playTimelineMask, ushort? saveTimelineMask = null)
             => Eden.PlayMapEffect(index, playTimelineMask, saveTimelineMask);
 
-        protected override void OnStop() => ClearPartyMarks();
+        protected override void OnStop()
+        {
+            ClearPartyMarks();
+            // 模擬結束時自己若還是陣亡狀態，先復活，避免停止後角色卡在倒地。
+            try
+            {
+                if (!Embedded && CurrentScene != null && Self < Eden.Party.Count)
+                {
+                    var me = Eden.Party[Self];
+                    if (me.IsActive && me.Entity.HP == 0)
+                        me.Revive(me.Entity.MaxHP);
+                }
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("停止模擬時復活自身失敗：" + error.Message);
+            }
+        }
 
         protected void MarkOffender(int slot)
         {
@@ -344,14 +408,58 @@ namespace Simulant.Content.U7a.Presets
             GameChat.SendEcho(message, playSound: true);
             if (result != null)
                 result.FailureReported = true;
+            if (DeathOnFailure && result != null && !result.Success && result.FailureSeverity == MechanicFailureSeverity.Fatal)
+            {
+                Kill(result.Participants.Select(member => member.Slot).Concat(error.Offenders).Distinct());
+                result.ContinueAfterFatal = true;
+            }
+            else if (DeathOnFailure && result != null && !result.Success && Boss != null)
+            {
+                // 非致命的失誤：吃到傷害的人附加傷害降低（使用者說明）。
+                ApplyDamageDown(result.Participants.Select(member => member.Slot)
+                    .Where(slot => Eden.Party[slot].IsActive && Eden.Party[slot].Entity.HP != 0), Boss);
+            }
+        }
+
+        /// <summary>
+        /// 致命失誤時讓吃到傷害或造成失誤的人陣亡，模擬繼續進行；全員陣亡才結束（繁中服移植新增，依使用者要求）。
+        /// 設為 false 時恢復原作者的行為：致命失誤直接中斷模擬並保留現場。
+        /// </summary>
+        internal static bool DeathOnFailure = true;
+        private bool _wipeScheduled;
+
+        private void Kill(IEnumerable<int> slots)
+        {
+            foreach (var slot in slots)
+            {
+                if (slot < 0 || slot >= Eden.Party.Count)
+                    continue;
+                var actor = Eden.Party[slot];
+                if (!actor.IsActive || actor.Entity.HP == 0)
+                    continue;
+                actor.TakeDamage(actor.Entity.HP);
+                var notice = $"{Roles[slot]} 陣亡。" + (slot == Self ? "（你已陣亡，模擬會繼續進行，可按「停止模擬」結束。）" : string.Empty);
+                _host.LogSim(notice);
+                if (slot == Self)
+                    GameChat.SendEcho("【你已陣亡】模擬會繼續進行，可按「停止模擬」結束或重新開始。", playSound: true);
+            }
+
+            if (_wipeScheduled || Eden.Party.Any(actor => actor.IsActive && actor.Entity.HP != 0))
+                return;
+            _wipeScheduled = true;
+            Scheduler.ScheduleAfter(1.5, () => throw new SimMechanicFailedException("全滅", "全員陣亡。"), "全員陣亡，結束模擬");
         }
 
         protected void Complete()
         {
+            if (Embedded)
+                return;
+
             _complete = true;
             if (!_failedSelf)
                 VfxManager.ShowLockOn(Eden.Party[Self].Address, "m0489trg_a0c");
             _host.LogSim("本輪機制已結束，可停止或重新開始模擬。");
+            NotifyExerciseCompleted();
         }
 
         protected void SpawnMechanicActor(uint id, uint name, ushort model, uint layout, Vector2 position, float heading,
@@ -375,6 +483,13 @@ namespace Simulant.Content.U7a.Presets
 
         protected static void Play(SimActor actor, uint timeline) => actor.ActorControl(ActorControlCategory.PlayActionTimeline, timeline);
         internal static void Voice(SimActor actor, uint voice) => actor.ActorControl(ActorControlCategory.PlayVoiceLine, voice);
+        /// <summary>設定開場仇恨，並讓首領平常面向仇恨第一位（繁中服移植新增，依使用者說明；需要固定方向的機制自行暫時鎖定）。</summary>
+        protected void FaceTopEnmity(SimActor boss)
+        {
+            Eden.SetTankTarget(boss);
+            boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+        }
+
         protected void BeforeOpening(double relativeTime, Action action, string name)
             => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, Origin + relativeTime), action, name);
 

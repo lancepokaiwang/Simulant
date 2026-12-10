@@ -1,0 +1,235 @@
+using Simulant.Core.Environment;
+using Simulant.Core;
+using Simulant.Game;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using Simulant.Simulation;
+using System.Numerics;
+using System.Collections.Generic;
+using System.Linq;
+using System;
+
+namespace Simulant.Content.U7a.Presets
+{
+    // 繁中服移植時新增：把 P1 現有的預設依實戰順序串起來。
+    // 各段的起點取自 cactbot futures_rewritten.txt 與一份公開 FFLogs 記錄的技能時間，並與使用者提供的減傷時間軸截圖核對（以開怪為零點）：
+    //   暴風破讀條 7.4、樂園絕技 31.2、暴風破（分身）48.9、本體重新出現 80.4、光焰圓光 81.5、罪壤斷 93.3、
+    //   光焰圓光 117.3、連鎖爆印銘刻 125.8、狂暴讀條 150.5。
+    // 連鎖爆印銘刻＋踩塔由 P15 負責；狂暴讀條在爆印引爆後開始（cactbot：狂暴開始讀條 150.5、結算 160.2，換算為 143.1 與 152.8）。
+    [PhaseSelectionOrder(1.9)]
+    internal sealed class P1完整 : U7aPreset
+    {
+        public override string Name => "P1 完整";
+        public override string Author => "Claude（串接現有預設）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 9);
+        public override PhaseData Phase => Scene.P1;
+        public override string Description => "繁中服移植時新增，沒有實戰回放可對照。\n\n" +
+            "依實戰順序連續演出：暴風破＋連鎖爆印銘刻 → 樂園絕技 → 暴風破（分身）＋光輪召喚 → 光焰圓光 → 罪壤斷 → 光焰圓光 → 連鎖爆印銘刻＋踩塔 → 狂暴。\n\n" +
+            "實戰要在狂暴讀完前打完 P1，這裡沒有模擬首領血量，狂暴讀完就結束本輪。各段的分攤/分散、火雷等一律隨機；" +
+            "各段的細節與單獨練習時相同，光輪召喚與踩塔的部分仍待實戰記錄校正。";
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            U7aExerciseOptions.Player(),
+            new CheckBoxOption(nameof(SouthQueue), "罪壤斷用繁中打法（南邊排隊）", true,
+                "與「P1-3 罪壤斷」的同名選項相同。取消勾選時使用該預設的預設站法。"),
+            new IntegerOption(nameof(KillTime), "首領血量歸零時間（秒，0 為不扣血）", 155, 160, 0,
+                "首領血量會依時間等速下降，在開怪後這個秒數歸零並結束本輪；首領消失期間不扣血。" +
+                "這只是照時間播放，和實際輸出無關，不是真正的 DPS 檢測。狂暴在 150.5 秒開始讀條、160 秒讀完，預設在讀到一半時歸零。"),
+            new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
+                "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
+            new IntegerOption(nameof(CountdownSound), "倒數音效（每秒）", 12, 16, 0,
+                "最後 5 秒每秒播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
+            new IntegerOption(nameof(StartSound), "倒數音效（開始與結束）", 4, 16, 0,
+                "倒數開始與戰鬥開始時播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。")
+        };
+
+        // 以下時間以開怪（倒數結束）為零點。開怪後 7.4 秒才開始讀暴風破（cactbot：讀條結束 13.9，讀條 6.5 秒）。
+        private const double OpeningCastAt = 7.18;
+        private const double UtopianSkyAt = 31.11;
+        private const double ImageCyclonicAt = 48.9;
+        private const double BossReturnsAt = 80.27;
+        private const double FirstGloryAt = 81.52;
+        private const double FallOfFaithAt = 93.05;
+        private const double SecondGloryAt = 117.06;
+        private const double LastTankbusterAt = 125.57;
+        // 首領普攻。前八次取自公開 FFLogs 記錄的事件時間（毫秒級）；最後兩次那場已打完 P1，取自使用者提供的減傷時間軸截圖（精度 1 秒）。
+        // 各段起點也依同一份記錄微調：樂園絕技爆印 40.38、分攤 50.19；分身暴風破第一發 56.48；光焰圓光 86.51、122.05；連鎖爆印銘刻 24.25、130.56。
+        // 罪壤斷前後的三次（1:29、1:32、1:56）由罪壤斷預設自己安排，這裡不重複。
+        private static readonly double[] AutoAttacks = { 0.05, 3.08, 6.11, 26.65, 29.68, 81.43, 124.01, 132.17, 146.3, 149.3 };
+        private const float GloryCast = 5;
+        private const double EnrageAt = 150.5;
+        private const float EnrageCast = 9.7f;
+
+        private P10旋风破 _opening;
+        private P11乐园绝技 _utopianSky;
+        private P12b光轮召唤 _turnOfHeavens;
+        private P13罪壤断 _fallOfFaith;
+        private P15踩塔 _explosions;
+
+        [SimOption(Optional = true)] public bool SouthQueue { get; set; } = true;
+        [SimOption(Optional = true)] public int Countdown { get; set; }
+        [SimOption(Optional = true)] public int KillTime { get; set; } = 155;
+        // 樂園絕技讀條結束後首領消失，到光輪召喚結束後才重新出現，這段期間不扣血。
+        private const double BossLeavesAt = UtopianSkyAt + 4.5;
+        [SimOption(Optional = true)] public int CountdownSound { get; set; } = 12;
+        [SimOption(Optional = true)] public int StartSound { get; set; } = 4;
+        private const double BaseLeadIn = 4;
+        protected override double OpeningLeadIn => Math.Max(BaseLeadIn, Countdown);
+
+        public P1完整() : base(18, 9707)
+        {
+        }
+
+        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
+
+        protected override void PrepareExercise()
+        {
+            _opening = new P10旋风破 { SkipOpeningAttacks = true };
+            _utopianSky = new P11乐园绝技();
+            _turnOfHeavens = new P12b光轮召唤 { EmbedDelay = 2 };
+            _fallOfFaith = new P13罪壤断 { SouthQueue = SouthQueue };
+            _explosions = new P15踩塔();
+            foreach (var part in Parts)
+                part.Embed(this);
+        }
+
+        private IEnumerable<U7aPreset> Parts => new U7aPreset[] { _opening, _utopianSky, _turnOfHeavens, _fallOfFaith, _explosions };
+
+        // 全隊從副本入口開始（P1 的進場座標 <100, 115>，即場地中心往南 15）。
+        protected override SimPosition InitialPartyPosition(int slot) => Spot(Center + new Vector2(0, 15), 1.8f);
+
+        protected override void PrepareAdditionalActors(Action ready)
+        {
+            // 依序讓各段生成自己的分身與光輪，全部就緒後才開始。
+            var parts = Parts.ToArray();
+            void Next(int index)
+            {
+                if (index == parts.Length)
+                    ready();
+                else
+                    parts[index].EmbedActors(this, () => Next(index + 1));
+            }
+            Next(0);
+        }
+
+        protected override void SchedulePrelude()
+        {
+            // 開怪前隊友不動手：先清掉戰鬥目標，開怪時再建立仇恨並指回首領。
+            Eden.EntityManager.SetCombatTarget(null);
+            BeforeOpening(0, () =>
+            {
+                FaceTopEnmity(Boss);
+                Eden.EntityManager.SetCombatTarget(Boss);
+            }, "開怪：建立仇恨，隊友開始攻擊");
+            if (Countdown > 0)
+            {
+                // 倒數期間隊友留在入口，戰鬥開始才走位（使用者說明）。
+                BeforeOpening(-Countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {Countdown} 秒。", StartSound), "開場倒數");
+                for (var second = Math.Min(5, Countdown - 1); second >= 1; second--)
+                {
+                    var remaining = second;
+                    BeforeOpening(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownSound), "開場倒數");
+                }
+                BeforeOpening(0, () => GameChat.SendEcho("戰鬥開始！", StartSound), "開場倒數結束");
+            }
+
+            foreach (var time in new[] { -3.95, -2.5, -1.0 })
+            {
+                BeforeOpening(time, () =>
+                {
+                    _utopianSky.HideAllImages();
+                    _turnOfHeavens.HideEverything();
+                }, "隱藏後面段落才會出現的分身與光輪");
+            }
+        }
+
+        private SimActor TopEnmity() => Eden.EntityManager.GetPartyEnmityOrder(Boss).FirstOrDefault() ?? Eden.Party[0];
+
+        private void Glory(SimTimeline timeline, double at)
+            => timeline
+                .At(at, () => CastFrom(Boss, ActionId.光焰圆光, GloryCast - 0.3f), "光焰圓光讀條")
+                .At(at + GloryCast, () => Boss.ExecuteActionEffect(ActionId.光焰圆光, Boss, null, Eden.Party, 8, 0.8f), "光焰圓光全體傷害");
+
+        protected override SimTimeline BuildExercise()
+        {
+            var timeline = new SimTimeline();
+            timeline.At(0, () => MoveAll(slot => _opening.EmbedInitialPosition(slot), 4.5, OpeningCastAt, urgent: true),
+                "開怪，隊友從入口走到八方位");
+            if (KillTime > 0)
+                AddHealthTrack(timeline);
+            foreach (var time in AutoAttacks)
+                timeline.At(time, () => AttackTopEnmity(ActionId.攻击_绝命战士), "絕命戰士普攻");
+            _opening.EmbedInto(timeline, this, OpeningCastAt, 0.5);
+            _utopianSky.EmbedInto(timeline, this, UtopianSkyAt, 4);
+            _turnOfHeavens.EmbedInto(timeline, this, ImageCyclonicAt, 0.5);
+            timeline.At(BossReturnsAt, () =>
+            {
+                _turnOfHeavens.HideEverything();
+                Play(Boss, 7747);
+                Boss.SetTargetable(true);
+                Eden.EntityManager.SetEnemyListVisibility(Boss, true);
+            }, "絕命戰士本體重新出現");
+            Glory(timeline, FirstGloryAt);
+            _fallOfFaith.EmbedInto(timeline, this, FallOfFaithAt, 3.8);
+            Glory(timeline, SecondGloryAt);
+            _explosions.EmbedInto(timeline, this, LastTankbusterAt, 0.2);
+            timeline
+                .At(EnrageAt, () => CastFrom(Boss, ActionId.光焰圆光_狂暴, EnrageCast), "狂暴讀條")
+                .At(EnrageAt + EnrageCast, () =>
+                {
+                    Boss.ExecuteActionEffect(ActionId.光焰圆光_狂暴, Boss, null, Eden.Party, 8, 0.8f);
+                    _host.LogSim("P1 完整：狂暴讀條結束。實戰要在這之前打完 P1，本輪到此為止。");
+                }, "狂暴結算")
+                .At(EnrageAt + EnrageCast + 2, Complete, "P1 完整結束");
+            return timeline;
+        }
+
+        // 簡單版血量：依時間等速下降，與實際輸出無關。首領可被攻擊的時間為開怪到消失、重新出現到歸零。
+        private void AddHealthTrack(SimTimeline timeline)
+        {
+            double kill = Math.Max(KillTime, 20);
+            timeline.At(0, () =>
+            {
+                var max = Boss.Entity.MaxHP;
+                if (max < 2)
+                    return;
+
+                (double, uint)[] samples;
+                if (kill <= BossLeavesAt)
+                    samples = new[] { (0d, max), (kill, 1u) };
+                else if (kill <= BossReturnsAt + 1)
+                    samples = new[] { (0d, max), (BossLeavesAt, 1u) };
+                else
+                {
+                    var active = BossLeavesAt + (kill - BossReturnsAt);
+                    var atLeave = (uint)Math.Max(1, max * (1 - BossLeavesAt / active));
+                    samples = new[] { (0d, max), (BossLeavesAt, atLeave), (BossReturnsAt, atLeave), (kill, 1u) };
+                }
+                new SimHealthTrack(samples).Play(Boss, Scheduler, Origin);
+            }, "開始播放首領血量");
+
+            if (kill < EnrageAt + EnrageCast)
+            {
+                timeline.At(kill, () =>
+                {
+                    _host.LogSim($"P1 完整：首領血量在 {kill:0} 秒歸零，本輪結束（血量依時間播放，與實際輸出無關）。");
+                    GameChat.SendEcho("首領血量歸零，P1 結束。", StartSound);
+                    Boss.SetTargetable(false);
+                    Play(Boss, 7737);
+                    Complete();
+                }, "首領血量歸零");
+                timeline.At(kill + 2.5, () => FinishTimeline?.Invoke(), "回收 P1 完整的模擬實體");
+            }
+        }
+
+        protected override void OnStop()
+        {
+            if (_utopianSky != null)
+                _utopianSky.EmbedStop();
+            base.OnStop();
+        }
+    }
+}
