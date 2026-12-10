@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Abilities;
 using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -214,7 +215,7 @@ namespace Simulant.Content.U7a.Presets
                             _images[i].ActorControl(ActorControlCategory.SetModelState, 4);
                     }
                 }, "三個分身舉手")
-                .At(BurnMarkAt, ResolveBurnMarks, "連鎖爆印引爆")
+                .At(BurnMarkAt, () => BurnMark.Detonate(this), "連鎖爆印引爆")
                 .At(BurnMarkAt + 0.2, () => Move(1, Spot(ClockPosition(ClockSpots[1], EdgeRadius), 0.3f),
                     BurnMarkAt + 1.2, BurnMarkAt + 1.3, urgent: true), "ST 靠回東北方位")
                 .At(ArmsRaisedAt + 0.6, FidgetSafePlayers, "安全位的隊友小幅晃動")
@@ -306,28 +307,6 @@ namespace Simulant.Content.U7a.Presets
         }
 
         private SimActor TopEnmity() => Eden.EntityManager.GetPartyEnmityOrder(Boss).FirstOrDefault() ?? Eden.Party[0];
-
-        private void ResolveBurnMarks()
-        {
-            var snapshot = PartySnapshot.Capture(Eden.Party);
-            // 爆印跟著身上帶有連鎖爆印、而且還活著的人；持有者已陣亡時不會引爆。
-            var first = FindAliveWithStatus(StatusId.连锁爆印);
-            if (first < 0)
-                return;
-
-            Eden.Party[first].RemoveStatus(StatusId.连锁爆印);
-            var targets = new List<int> { first };
-            // 第二個圈在離持有者最近、還活著的人身上。
-            var nearest = snapshot.Nearest(snapshot.Get(first).Position, 1, Eden.Party[first]);
-            if (nearest.Count != 0)
-                targets.Add(nearest[0].Slot);
-            Run(targets.Select(slot =>
-            {
-                var mark = Spread("連鎖爆印", slot, ActionId.爆印, protectCrystal: false);
-                mark.LockedSnapshot = snapshot;
-                return (SimMechanic)mark;
-            }));
-        }
 
         // 安全線上的隊友不需要進中央，但實戰中仍可能稍微走動（使用者說明）。幅度與機率是自訂的，沒有資料依據。
         private void FidgetSafePlayers()

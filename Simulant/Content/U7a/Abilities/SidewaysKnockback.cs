@@ -1,0 +1,33 @@
+using Simulant.Content.U7a.Presets;
+using Simulant.Simulation.Runtime;
+using System;
+using System.Linq;
+
+namespace Simulant.Content.U7a.Abilities
+{
+    /// <summary>
+    /// 絕伊甸 P1 火直線的第二段：以南北中線為界，把全隊往東、西兩側擊退（繁中服分支新增）。
+    /// 光輪召喚與踩塔共用這一份，差別只有特效的技能與輔助施法者、擊退距離、能否用防擊退技能抵銷。
+    /// </summary>
+    internal static class SidewaysKnockback
+    {
+        private const float Duration = 0.8f;
+
+        /// <param name="helper">播放特效的輔助施法者編號。</param>
+        /// <param name="effectHeading">特效的面向。</param>
+        /// <param name="ignoreImmunity">為 true 時防擊退技能無效。</param>
+        internal static void Resolve(U7aPreset fight, int helper, ActionId action, float effectHeading, float distance, bool ignoreImmunity)
+        {
+            var party = fight.Eden.Party;
+            var center = Scene.Center;
+            fight.PointEffect(helper, action, center, effectHeading, party);
+            // 站在中線上的人算東側。
+            var east = party.Where(actor => actor.Pos.X >= center.X).ToArray();
+            var west = party.Where(actor => actor.Pos.X < center.X).ToArray();
+            if (east.Length != 0)
+                SimKnockback.Resolve(fight.Scheduler, east, KnockbackEffect.Directional((float)(Math.PI / 2), distance, Duration), ignoreImmunity: ignoreImmunity);
+            if (west.Length != 0)
+                SimKnockback.Resolve(fight.Scheduler, west, KnockbackEffect.Directional((float)(-Math.PI / 2), distance, Duration), ignoreImmunity: ignoreImmunity);
+        }
+    }
+}
