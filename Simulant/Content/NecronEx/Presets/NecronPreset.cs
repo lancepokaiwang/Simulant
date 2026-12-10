@@ -1,0 +1,249 @@
+using Simulant.Core;
+using Simulant.Core.Entity;
+using Simulant.Core.Environment;
+using Simulant.Game;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.NecronEx.Presets
+{
+    /// <summary>
+    /// 極 永恆黑暗殲滅戰各預設共用的小隊、首領、走位與失誤處理（繁中服分支新增）。
+    /// 做法比照絕伊甸的 U7aPreset：每個副本有自己的基底類別，共用的規則（處罰、陣亡者的處理）在 Simulation 底下。
+    /// </summary>
+    internal abstract class NecronPreset : SimPresetBase
+    {
+        public sealed override int TerritoryId => Scene.TerritoryId;
+        public sealed override int Level => 100;
+        // 階段的天氣、音樂與場地效果尚未定義，先用地圖的預設值。
+        public override PhaseData Phase => PhaseData.TerritoryDefaults;
+
+        protected static Vector2 Center => Scene.Center;
+        internal readonly SimActor[] Helpers;
+        internal override SimScene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
+        internal Scene Arena => (Scene)CurrentScene;
+        protected SimActor Boss { get; private set; }
+        /// <summary>本預設時間軸零點在排程器上的時間。</summary>
+        internal double Origin;
+        internal double Now => Scheduler.ElapsedSeconds - Origin;
+        internal int Self => (int)PlayerSlot - 1;
+        /// <summary>場景就緒後到時間軸零點之間的準備秒數，用來安排開場的普攻與站位。</summary>
+        protected virtual double OpeningLeadIn => 0;
+        private readonly HashSet<int> _marked = new HashSet<int>();
+        private bool _failedSelf;
+        private bool _wipeScheduled;
+
+        [SimOption(Optional = true)]
+        public Role8 PlayerSlot { get; set; } = Role8.MT;
+
+        protected NecronPreset(int helperCount)
+        {
+            Helpers = new SimActor[helperCount];
+        }
+
+        protected sealed override void BuildTimeline(SimTimeline timeline)
+        {
+            PrepareExercise();
+            timeline.At(0, () => Arena.GeneratePartyMembers((int)PlayerSlot, PrepareScene), "準備模擬小隊和場景");
+        }
+
+        /// <summary>每輪開始時決定隨機結果。</summary>
+        protected virtual void PrepareExercise()
+        {
+        }
+
+        protected abstract SimTimeline BuildExercise();
+        protected virtual SimPosition InitialPartyPosition(int slot) => Spot(Center, 4);
+
+        /// <summary>安排時間軸零點之前的動作（仇恨、普攻等），用 BeforeOpening 排程。</summary>
+        protected virtual void SchedulePrelude()
+        {
+        }
+
+        private void PrepareScene()
+        {
+            for (var slot = 0; slot < Arena.Party.Count; slot++)
+            {
+                if (slot == Self)
+                    continue;
+                Arena.Party[slot].Pos = InitialPartyPosition(slot).Sample(Random);
+                // 面向北（首領在場地北側）。
+                Arena.Party[slot].Heading = (float)Math.PI;
+            }
+
+            var actorReady = SimScene.WhenAllActorsReady(Helpers.Length + 1,
+                () => Scheduler.ScheduleAfter(2, BeginExercise, "場景就緒後開始機制"));
+            Arena.PrepareNecron(actor =>
+            {
+                Boss = actor;
+                actorReady();
+            });
+            Arena.SpawnHelpers(Helpers, new Vector3(Center, 0), actorReady, Scene.NecronNameId);
+        }
+
+        private void BeginExercise()
+        {
+            var start = Scheduler.ElapsedSeconds;
+            Origin = start + OpeningLeadIn;
+            Arena.EntityManager.SetCombatTarget(Boss);
+            SchedulePrelude();
+            Scheduler.PlayAt(BuildExercise(), Origin, notBefore: start);
+        }
+
+        // ── 走位 ──
+
+        protected static SimPosition Spot(Vector2 position, float radius = 0.8f) => SimPosition.Ellipse(position, radius);
+
+        /// <summary>指揮模擬隊員走位；自己與已陣亡的人不受指揮。時間以本預設的零點為準。</summary>
+        internal void Move(int slot, SimPosition position, double arrive, double hold, bool urgent = false)
+        {
+            if (slot != Self && IsAlive(slot))
+                Arena.Party[slot].MoveForMechanic(position, Origin + arrive, Origin + hold, urgent);
+        }
+
+        internal void MoveAll(Func<int, SimPosition> destination, double arrive, double hold, bool urgent = false)
+        {
+            for (var slot = 0; slot < Arena.Party.Count; slot++)
+                Move(slot, destination(slot), arrive, hold, urgent);
+        }
+
+        // ── 陣亡者 ──（首領的機制不會對已陣亡的人使用）
+
+        protected internal bool IsAlive(int slot)
+            => slot >= 0 && slot < Arena.Party.Count && Arena.Party[slot].IsActive && Arena.Party[slot].Entity.HP != 0;
+
+        protected IEnumerable<SimActor> AliveParty => Arena.Party.Where(actor => actor.IsActive && actor.Entity.HP != 0);
+
+        // ── 首領 ──
+
+        /// <summary>設定開場仇恨（MT 第一、ST 第二），並讓首領選中 MT。這個首領不會轉向仇恨目標。</summary>
+        protected void SetOpeningEnmity()
+        {
+            Arena.EntityManager.SetPartyEnmity(Boss, 100, 85, 20, 20, 25, 25, 25, 25);
+            Boss.Entity.SetNetworkTarget(Arena.Party[0].Entity);
+        }
+
+        /// <summary>仇恨第一位、而且還活著的隊員；全員陣亡時為 null。</summary>
+        protected SimActor TopEnmity()
+            => Arena.EntityManager.GetPartyEnmityOrder(Boss).FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
+
+        protected void AttackTopEnmity()
+        {
+            var target = TopEnmity();
+            if (target != null)
+                Boss.ExecuteActionEffect(ActionId.普攻, target, null, null, 1, 0.1f);
+        }
+
+        /// <summary>首領對自己讀條（只顯示讀條列，結算由時間軸另外安排）。</summary>
+        protected void CastBoss(ActionId action, float seconds)
+            => Boss.Cast(action, target: Boss, castTime: seconds, executeOnFinish: false);
+
+        internal SimActor Helper(int index, Vector2 position, float heading = 0)
+        {
+            var actor = Helpers[index];
+            // 輔助施法者只負責播放瞬間的特效，先同步位置與面向再施放。
+            actor.ActorSetPos(new Vector3(position, 0), heading);
+            return actor;
+        }
+
+        protected void BeforeOpening(double relativeTime, Action action, string name)
+            => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, Origin + relativeTime), action, name);
+
+        // ── 判定 ──
+
+        internal void Run(SimMechanic mechanic) => Arena.EntityManager.RunMechanic(mechanic);
+
+        internal void Run(IEnumerable<SimMechanic> mechanics)
+        {
+            var group = mechanics as IReadOnlyList<SimMechanic> ?? mechanics.ToArray();
+            if (group.Count != 0)
+                Run(group.Count == 1 ? group[0] : new MechanicGroup(group));
+        }
+
+        /// <summary>
+        /// 回報一次失誤並執行處罰。規則（2026-12-10 使用者同意）：
+        /// 致命失誤——被打到的人與造成失誤的人陣亡，模擬繼續，全員陣亡才結束；
+        /// 非致命失誤——參與的人附加 60 秒的受傷加重並提示。
+        /// 「失誤致死」設定關閉時恢復原作者的行為：致命失誤直接中斷模擬。
+        /// </summary>
+        internal void Report(MechanicError error, MechanicResult result = null)
+        {
+            foreach (var slot in error.Offenders)
+                MarkOffender(slot);
+            var message = FormattableString.Invariant($"[{_preset.Name}] {Now:0.000} 秒：") + error.Format(Self, s => Roles[s]);
+            _host.LogWarning(message);
+            GameChat.SendEcho(message, playSound: true);
+            if (result == null)
+                return;
+
+            result.FailureReported = true;
+            if (!DeathOnFailure || result.Success)
+                return;
+
+            // 處罰的種類由 Simulation/Mechanics/FailurePenalty.cs 決定（有單元測試）；這個副本沒有刻印，非致命的一律附加受傷加重。
+            switch (FailurePenalty.Decide(result.Success, result.Skipped, result.FailureSeverity == MechanicFailureSeverity.Fatal,
+                result.MinimumPlayers, result.Participants.Count))
+            {
+                case PenaltyKind.Death:
+                    Kill(result.Participants.Select(member => member.Slot).Concat(error.Offenders).Distinct());
+                    result.ContinueAfterFatal = true;
+                    break;
+                case PenaltyKind.MortalityMark:
+                case PenaltyKind.DamageDown:
+                    foreach (var member in result.Participants)
+                        if (IsAlive(member.Slot))
+                            Arena.Party[member.Slot].SetStatus(StatusId.受傷加重, 60, 0, Boss);
+                    break;
+            }
+        }
+
+        internal static bool DeathOnFailure => PluginHost.Instance?.Configuration.DeathOnFailure ?? true;
+
+        private void MarkOffender(int slot)
+        {
+            _failedSelf |= slot == Self;
+            if (slot >= 0 && slot < Arena.Party.Count && _marked.Add(slot))
+                VfxManager.ShowLockOn(Arena.Party[slot].Address, "m0489trg_b0c");
+        }
+
+        /// <summary>讓指定的隊員陣亡。失誤致死關閉時改為中斷模擬。全員陣亡時結束本輪。</summary>
+        protected void Kill(IEnumerable<int> slots, string mechanicName = "失誤")
+        {
+            var targets = slots.Where(IsAlive).Distinct().ToArray();
+            if (targets.Length == 0)
+                return;
+
+            if (!DeathOnFailure)
+                throw new SimMechanicFailedException(mechanicName, "有人受到致命傷害。", alreadyReported: true);
+
+            foreach (var slot in targets)
+            {
+                var actor = Arena.Party[slot];
+                actor.TakeDamage(actor.Entity.HP);
+                _host.LogSim($"{Roles[slot]} 陣亡。" + (slot == Self ? "（你已陣亡，模擬會繼續進行，可按「停止模擬」結束。）" : string.Empty));
+                if (slot == Self)
+                    GameChat.SendEcho("【你已陣亡】模擬會繼續進行，可按「停止模擬」結束或重新開始。", playSound: true);
+            }
+
+            if (_wipeScheduled || AliveParty.Any())
+                return;
+            _wipeScheduled = true;
+            Scheduler.ScheduleAfter(1.5, () => throw new SimMechanicFailedException("全滅", "全員陣亡。"), "全員陣亡，結束模擬");
+        }
+
+        protected void Complete()
+        {
+            if (!_failedSelf && IsAlive(Self))
+                VfxManager.ShowLockOn(Arena.Party[Self].Address, "m0489trg_a0c");
+            _host.LogSim("本輪機制已結束，可停止或重新開始模擬。");
+            NotifyExerciseCompleted();
+        }
+    }
+}

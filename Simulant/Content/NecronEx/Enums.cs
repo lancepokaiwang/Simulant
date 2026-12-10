@@ -6,9 +6,22 @@ namespace Simulant.Content.NecronEx
     /// </summary>
     internal enum ActionId : uint
     {
-        /// <summary>首領普攻，約每 3 秒一次。</summary>
+        /// <summary>首領普攻，沒有讀條時約每 3 秒一次。</summary>
         普攻 = 0xAE47,
-        /// <summary>青藍衝擊的讀條（記錄檔顯示 5.7 秒，首領對自己施放）。</summary>
+        /// <summary>青藍衝擊的讀條（讀條列顯示 5.7 秒，首領對自己施放）。</summary>
         青藍衝擊_讀條 = 0xAE30,
+        /// <summary>青藍衝擊的扇形傷害，兩段都是這個編號。</summary>
+        青藍衝擊_扇形 = 0xAE31,
+        /// <summary>青藍衝擊第二段之前首領自己的動作。</summary>
+        青藍衝擊_第二段動作 = 0xAE32,
+    }
+
+    /// <summary>狀態編號，取自同一份 ACT 記錄檔。</summary>
+    internal enum StatusId : ushort
+    {
+        /// <summary>機制附帶的短時間易傷（青藍衝擊為 4.96 秒）。</summary>
+        魔法受傷加重 = 0xB7D,
+        /// <summary>記錄檔中由首領附加、持續 60 秒的易傷；本模擬用作非致命失誤的處罰。</summary>
+        受傷加重 = 0x6FD,
     }
 }
