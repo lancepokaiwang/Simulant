@@ -67,7 +67,7 @@ namespace Simulant.Core
         {
             if (!Enabled)
             {
-                _host.LogRuntime($"繁中版已停用更新檢查與自動安裝（更新來源是原版，安裝後會覆蓋繁中版）。目前版本 {_currentVersion}。");
+                _host.LogRuntime($"{TcBuild.Describe(_currentVersion)}。已停用更新檢查與自動安裝（更新來源是原版，安裝後會覆蓋繁中版）；新版請到選單「更新 → 開啟發布頁面」手動下載。");
                 return;
             }
 

@@ -27,6 +27,7 @@
 		<Compile Include="..\Simulant\Core\Logging\LogFileFormat.cs" Link="Linked\LogFileFormat.cs" />
 		<Compile Include="..\Simulant\Core\Logging\NodeTraceFilter.cs" Link="Linked\NodeTraceFilter.cs" />
 		<Compile Include="..\Simulant\Core\ClientSelfCheck.cs" Link="Linked\ClientSelfCheck.cs" />
+		<Compile Include="..\Simulant\Core\TcBuild.cs" Link="Linked\TcBuild.cs" />
 		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\P1Schedule.cs" Link="Linked\P1Schedule.cs" />

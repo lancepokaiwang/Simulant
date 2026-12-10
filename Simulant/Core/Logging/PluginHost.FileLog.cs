@@ -88,7 +88,7 @@ namespace Simulant.Core
         /// <summary>每個日誌檔開頭的環境資訊。不包含電腦名稱、帳號名稱與任何路徑。</summary>
         private IEnumerable<string> DescribeEnvironment()
         {
-            yield return "外掛版本：" + typeof(PluginMain).Assembly.GetName().Version;
+            yield return "外掛版本：" + TcBuild.Describe(typeof(PluginMain).Assembly.GetName().Version);
             yield return "作業系統：" + System.Environment.OSVersion.VersionString + (System.Environment.Is64BitProcess ? "，64 位元程序" : "，32 位元程序");
             yield return ".NET：" + RuntimeInformation.FrameworkDescription;
             yield return "ACT 版本：" + Application.ProductVersion;

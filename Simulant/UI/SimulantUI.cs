@@ -29,6 +29,8 @@ namespace Simulant.UI
         public SimulantUI()
         {
             InitializeComponent();
+            // 繁中服分支：在標題旁顯示繁中版編號，方便分辨載入的是不是繁中版。
+            lblBrandEnglish.Text = "SIMULANT · 繁中版 " + TcBuild.Label(typeof(SimulantUI).Assembly.GetName().Version);
             UpdateFirewallButton(false);
         }
 
@@ -129,6 +131,8 @@ namespace Simulant.UI
         private void ConfigureMainMenu()
         {
             var menu = new ContextMenuStripEx(components) { ShowImageMargin = false };
+            // 繁中服分支：選單第一項顯示版本，僅供查看。
+            menu.Items.Add(new ToolStripMenuItem(TcBuild.Describe(typeof(SimulantUI).Assembly.GetName().Version)) { Enabled = false });
             menu.Items.Add("配置", null, btnConfiguration_Click);
             var update = new ToolStripMenuItem("更新");
             update.DropDownItems.Add("檢查更新", null, async (_, __) => await _host.Updater.CheckAsync());
