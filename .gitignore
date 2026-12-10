@@ -376,3 +376,7 @@ tc73_batch*.tar
 tc73_p11fix.py
 phase0_s2t.tar
 Simulant-backup-*.tar
+
+# 日誌檔與本機備份的 DLL
+SimulantLogs/
+dll-backup/

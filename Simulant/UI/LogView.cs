@@ -52,6 +52,9 @@ namespace Simulant.UI
         internal void Bind(PluginHost host)
         {
             _host = host;
+            // 繁中服分支新增：從右鍵選單開啟日誌檔所在的資料夾。
+            ctxRightClickMenu.Items.Add(new ToolStripSeparator());
+            ctxRightClickMenu.Items.Add(new ToolStripMenuItem("開啟日誌資料夾", null, (sender, e) => _host?.OpenLogFolder()));
             _refreshTimer.Start();
             RefreshLogView();
         }

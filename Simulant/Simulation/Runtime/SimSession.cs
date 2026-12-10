@@ -2,6 +2,7 @@ using Simulant.ACT;
 using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
+using Simulant.Core.Logging;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Timeline;
 using System;
@@ -104,6 +105,7 @@ namespace Simulant.Simulation.Runtime
                 _wipeStartedAt = 0;
 
                 _scheduler = new SimScheduler(HandleFailure, () => Interrupt(cancelCasts: false));
+                AttachNodeTrace(_scheduler);
 
                 try
                 {
@@ -120,6 +122,7 @@ namespace Simulant.Simulation.Runtime
                     _entityManager.PlayerBehavior = _host.Configuration.SimulatedParty.Copy();
                     _entityManager.SelfJudgementAdvance = _host.Configuration.SimLatency;
                     _run.Prepare(_entityManager);
+                    LogSessionParameters(world);
 
                     _initialMapEffects = _preset.InitialMapEffects;
                     _nextMapEffectToRestore = 0;
@@ -149,6 +152,33 @@ namespace Simulant.Simulation.Runtime
                     throw;
                 }
             }
+        }
+
+        /// <summary>把時間軸節點的執行情況寫進日誌檔（只在啟用日誌檔時；繁中服分支新增）。</summary>
+        private static void AttachNodeTrace(SimScheduler scheduler)
+        {
+            if (!SimTrace.Enabled)
+                return;
+
+            var filter = new NodeTraceFilter();
+            // 只有排程執行緒會呼叫，filter 不需要加鎖。
+            scheduler.NodeTrace = (name, due, actual) =>
+            {
+                if (filter.ShouldLog(name, actual, out var suppressed))
+                    SimTrace.Write(SimTrace.DescribeNode(name, due, actual, suppressed));
+            };
+        }
+
+        /// <summary>記下重現本場模擬需要的條件；選項另由預設在載入時逐項記錄。</summary>
+        private void LogSessionParameters(int world)
+        {
+            var behavior = _entityManager.PlayerBehavior;
+            _host.LogSim(FormattableString.Invariant(
+                $"模擬條件：預設類別 {_preset.GetType().Name}，區域 {_preset.TerritoryId}，等級 {_preset.Level}，種子 {RandomSeed}，") +
+                FormattableString.Invariant(
+                $"判定延遲 {_host.Configuration.SimLatency:0.00} 秒，滑步視窗 {_host.Configuration.SlidecastWindow:0.00} 秒，世界序號 {world}，") +
+                FormattableString.Invariant(
+                $"隊員行為：攻擊 {behavior.AttackTarget}、走動半徑 {behavior.IdleRadius:0.##}、繞路角度 {behavior.RouteAngleDegrees:0.##}、延遲到位 {behavior.DelayArrival}。"));
         }
 
         private void HandleFailure(Exception error, string node)

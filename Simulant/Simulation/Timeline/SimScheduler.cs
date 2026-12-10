@@ -75,6 +75,9 @@ namespace Simulant.Simulation.Timeline
 
         public bool IsSchedulerThread => Thread.CurrentThread == _worker;
 
+        /// <summary>每個節點開始執行前呼叫（名稱、排定秒數、實際秒數），供日誌追蹤使用；回呼的例外會被忽略（繁中服分支新增）。</summary>
+        internal Action<string, double, double> NodeTrace { get; set; }
+
         internal bool IsDrainingFailure
         {
             get
@@ -289,6 +292,8 @@ namespace Simulant.Simulation.Timeline
         {
             while (TryTakeNext(out var node, out var action))
             {
+                TraceNode(node);
+
                 try
                 {
                     action();
@@ -312,6 +317,21 @@ namespace Simulant.Simulation.Timeline
                 }
                 catch
                 { /* 清理回调失败后仍保留现场，等待显式停止。 */ }
+            }
+        }
+
+        private void TraceNode(SimScheduledAction node)
+        {
+            var trace = NodeTrace;
+            if (trace == null)
+                return;
+
+            try
+            {
+                trace(node.Name, node.Seconds, ElapsedSeconds);
+            }
+            catch
+            { /* 追蹤失敗不能影響時間軸。 */
             }
         }
 

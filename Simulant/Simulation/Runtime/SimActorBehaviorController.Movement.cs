@@ -126,6 +126,12 @@ namespace Simulant.Simulation.Runtime
                 var now = Math.Max(_scheduler.ElapsedSeconds, state.SuspendedUntil);
                 var position = _movement.PositionAfterKnockback(actor);
                 var hasWaypoints = waypoints?.Count > 0;
+
+                if (Simulant.Core.Logging.SimTrace.Enabled)
+                    Simulant.Core.Logging.SimTrace.Write(FormattableString.Invariant(
+                        $"[走位] {actor.TraceLabel} ({position.X:0.00}, {position.Y:0.00}) → ({destination.X:0.00}, {destination.Y:0.00})，") +
+                        FormattableString.Invariant($"到位 {arriveBy:0.000}，停留至 {holdUntil:0.000}") +
+                        (urgent ? "，緊急" : string.Empty) + (gapClose ? "，突進" : string.Empty) + (hasWaypoints ? "，指定途經點" : string.Empty));
                 // 关闭延迟与紧急意图都直接就位，不让自动读条、滑步、贪刀或绕路推迟移动。
                 var immediate = urgent || hasWaypoints || !state.Options.DelayArrival;
                 var plan = new MovePlan

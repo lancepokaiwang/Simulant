@@ -143,10 +143,14 @@ namespace Simulant.Simulation
             }
 
             var partyNames = partyJobs.Select((job, slot) => SimPartyNames.Get(slot + 1, job, partyJobs.Length)).ToArray();
+            // 日誌追蹤用職能簡稱標示隊員，需要知道是八人還是四人小隊（繁中服分支新增）。
+            Simulant.Core.Logging.SimTrace.SetPartySize(partyJobs.Length);
+            _host.LogSim("模擬小隊職業：" + string.Join("、", partyNames.Select((name, slot) => slot == myPartyIdx - 1 ? name + "（自己）" : name)));
             var position = myself.Pos3D;
             var heading = myself.Heading;
             var members = new SimActor[partyJobs.Length];
             members[myPartyIdx - 1] = EntityManager.Attach(myself);
+            members[myPartyIdx - 1].TraceLabel = partyNames[myPartyIdx - 1];
             EntityManager.SetTemporaryName(members[myPartyIdx - 1], partyNames[myPartyIdx - 1]);
             _preparingParty = true;
 
@@ -187,6 +191,7 @@ namespace Simulant.Simulation
             }, (slot, player) =>
             {
                 members[slot] = player;
+                player.TraceLabel = partyNames[slot];
                 actorReady();
             });
         }
