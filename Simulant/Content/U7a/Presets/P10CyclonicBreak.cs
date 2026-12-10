@@ -83,6 +83,7 @@ namespace Simulant.Content.U7a.Presets
         private static readonly int[] Partners = { 6, 5, 4, 7, 2, 1, 0, 3 };
 
         private readonly float[] _coneHeadings = new float[8];
+        private readonly bool[] _coneActive = new bool[8];
         private bool _stack;
         private bool _stackOnSupports;
 
@@ -164,6 +165,10 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < 8; i++)
             {
                 var slot = i;
+                // 扇形只瞄準還活著的人；沒有被瞄準的人，後續三發也不存在。
+                _coneActive[slot] = IsAlive(slot);
+                if (!_coneActive[slot])
+                    continue;
                 var heading = (float)origin.HeadingTo(snapshot.Get(slot).Position);
                 _coneHeadings[slot] = heading;
                 var cone = HitArea("第一發扇形引導", ActionArea.Cone(ConeRange, ConeAngle), origin, heading, result =>
@@ -183,6 +188,8 @@ namespace Simulant.Content.U7a.Presets
             var cones = new List<SimMechanic>();
             for (var i = 0; i < 8; i++)
             {
+                if (!_coneActive[i])
+                    continue;
                 var heading = (float)(_coneHeadings[i] - steps * HalfStep);
                 cones.Add(Avoid(name, ActionId.旋风破_后续, origin, ConeHelperStart + i, ActionArea.Cone(ConeRange, ConeAngle), heading,
                     MechanicFailureSeverity.Fatal));
@@ -219,6 +226,9 @@ namespace Simulant.Content.U7a.Presets
         private void ResolveTankbuster()
         {
             var tank = TopEnmity();
+            // 仇恨列表已排除陣亡者；全員陣亡時沒有目標。
+            if (!tank.IsActive || tank.Entity.HP == 0)
+                return;
             Boss.ExecuteActionEffect(ActionId.连锁爆印刻, tank, null, null, 1, 0.6f);
             // 實戰中這個狀態會在樂園絕技期間引爆（坦克與最近的一人各吃一個圓形範圍），本預設只演到上狀態為止。
             tank.SetStatus(StatusId.连锁爆印, PowderMarkDuration, 0, Boss);

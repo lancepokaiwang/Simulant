@@ -160,8 +160,45 @@ namespace Simulant.Content.U7a.Presets
 
         internal void Move(int slot, SimPosition position, double arrive, double hold, bool urgent = false, bool gapClose = false)
         {
-            if (slot != Self)
+            if (slot != Self && IsAlive(slot))
                 Eden.Party[slot].MoveForMechanic(position, Origin + arrive, Origin + hold, urgent, gapClose: gapClose);
+        }
+
+        // ── 陣亡隊員的處理（繁中服分支新增，依使用者說明：首領的機制不會對已陣亡的人使用）──
+
+        /// <summary>隊員是否還活著（在場且血量不為零）。</summary>
+        protected internal bool IsAlive(int slot)
+            => slot >= 0 && slot < Eden.Party.Count && Eden.Party[slot].IsActive && Eden.Party[slot].Entity.HP != 0;
+
+        /// <summary>目前還活著的隊員，用於全體攻擊的命中名單。</summary>
+        protected IEnumerable<SimActor> AliveParty => Eden.Party.Where(actor => actor.IsActive && actor.Entity.HP != 0);
+
+        /// <summary>
+        /// 點名在開場就隨機決定好；輪到這個機制時原定目標若已陣亡，從還活著、符合條件的人裡隨機改選一位。
+        /// 沒有人可選時回傳 -1，呼叫端應取消這個點名。
+        /// </summary>
+        protected int RetargetIfDead(int slot, Func<int, bool> eligible = null)
+        {
+            if (IsAlive(slot))
+                return slot;
+
+            var candidates = Enumerable.Range(0, Eden.Party.Count)
+                .Where(candidate => IsAlive(candidate) && (eligible == null || eligible(candidate))).ToArray();
+            var chosen = candidates.Length == 0 ? -1 : candidates[Random.Next(candidates.Length)];
+            _host.LogSim(chosen < 0
+                ? $"原定點名的 {Roles[slot]} 已陣亡，沒有其他人可以改選，取消這個點名。"
+                : $"原定點名的 {Roles[slot]} 已陣亡，改為點名 {Roles[chosen]}。");
+            return chosen;
+        }
+
+        /// <summary>找出身上帶有指定狀態、而且還活著的隊員；沒有時回傳 -1。陣亡者身上的狀態視為已消失。</summary>
+        protected int FindAliveWithStatus(StatusId status)
+        {
+            for (var slot = 0; slot < Eden.Party.Count; slot++)
+                if (IsAlive(slot) && Eden.Party[slot].Entity.HasStatus(status))
+                    return slot;
+
+            return -1;
         }
 
         internal void MoveAll(Func<int, SimPosition> destination, double arrive, double hold, bool urgent = false, bool gapClose = false)
@@ -171,11 +208,20 @@ namespace Simulant.Content.U7a.Presets
         }
 
         protected void Status(int slot, StatusId status, float seconds, ushort param = 0)
-            => Eden.Party[slot].SetStatus(status, seconds, param, Boss);
+        {
+            // 已陣亡的人不會被附加機制狀態。
+            if (IsAlive(slot))
+                Eden.Party[slot].SetStatus(status, seconds, param, Boss);
+        }
 
         protected void ClearStatus(int slot, StatusId status) => Eden.Party[slot].RemoveStatus(status);
 
-        protected void Icon(int slot, uint icon) => Eden.Party[slot].ActorControl(ActorControlCategory.TargetIcon, icon, Eden.Party[slot].Id);
+        protected void Icon(int slot, uint icon)
+        {
+            // 已陣亡的人不會被點名。
+            if (IsAlive(slot))
+                Eden.Party[slot].ActorControl(ActorControlCategory.TargetIcon, icon, Eden.Party[slot].Id);
+        }
 
         protected void ApplyDelayedDarkWater(int slot, float duration, float markerDuration)
         {
@@ -238,7 +284,10 @@ namespace Simulant.Content.U7a.Presets
         }
 
         protected void TargetEffect(ActionId action, int target, IEnumerable<SimActor> hitTargets = null)
-            => Helper(target, Eden.Party[target].Pos).ExecuteActionEffect(action, Eden.Party[target], hitTargets: hitTargets);
+        {
+            if (IsAlive(target))
+                Helper(target, Eden.Party[target].Pos).ExecuteActionEffect(action, Eden.Party[target], hitTargets: hitTargets);
+        }
 
         internal void GroundEffect(int helper, ActionId action, Vector2 position, IEnumerable<SimActor> hit = null, float duration = 2.1f)
             => Helper(helper, position).ExecuteActionEffectAt(action, new Vector3(position, -0.0153f), 0, duration, hit, 8);
@@ -507,6 +556,9 @@ namespace Simulant.Content.U7a.Presets
 
         internal void RefreshStatus(int slot, StatusId id, float duration, SimActor source, ushort param = 0)
         {
+            if (!IsAlive(slot))
+                return;
+
             ClearStatus(slot, id);
             Eden.Party[slot].SetStatus(id, duration, param, source);
         }

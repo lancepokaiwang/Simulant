@@ -99,6 +99,20 @@ namespace Simulant.Simulation.Mechanics
             throw new InvalidOperationException($"站位快照中沒有候選下標為 {slot} 的有效角色。");
         }
 
+        /// <summary>隊員是否已陣亡（仍在場但血量為零）。離線測試用的純座標成員視為存活（繁中服分支新增）。</summary>
+        internal static bool IsDead(PartyMemberSnapshot member)
+            => member.Actor != null && member.Actor.IsActive && member.Actor.Entity.HP == 0;
+
+        /// <summary>指定下標的隊員是否已陣亡；不在快照內的下標回傳 false。</summary>
+        public bool IsDead(int slot)
+        {
+            foreach (var member in Members)
+                if (member.Slot == slot)
+                    return IsDead(member);
+
+            return false;
+        }
+
         public PartyMemberSnapshot? Nearest(Vector2 center, SimActor exclude = null)
         {
             var nearest = Nearest(center, 1, exclude);
@@ -112,7 +126,8 @@ namespace Simulant.Simulation.Mechanics
             if (count < 0)
                 throw new ArgumentOutOfRangeException(nameof(count), "最近成員數量不能為負數。");
 
-            return Array.AsReadOnly(Members.Where(member => !IsExcluded(member, exclude))
+            // 引導類機制只會選還活著的人（繁中服分支新增）。
+            return Array.AsReadOnly(Members.Where(member => !IsExcluded(member, exclude) && !IsDead(member))
                 .OrderBy(member => Vector2.DistanceSquared(member.Position, center)).ThenBy(member => member.Slot).Take(count).ToArray());
         }
 

@@ -172,7 +172,10 @@ namespace Simulant.Content.U7a.Presets
                 // 串接執行時仇恨與普攻由完整流程統一安排。
                 if (!Embedded)
                     FaceTopEnmity(Boss);
-                TopEnmity().SetStatus(StatusId.连锁爆印, (float)(4 + BurnMarkAt), 0, Boss);
+                // 串接執行時狀態來自前一段的連鎖爆印銘刻，這裡只對還活著的持有者校正剩餘時間；持有者已陣亡就不會有爆印。
+                var holder = Embedded ? FindAliveWithStatus(StatusId.连锁爆印) : Eden.Party.IndexOf(TopEnmity());
+                if (IsAlive(holder))
+                    Eden.Party[holder].SetStatus(StatusId.连锁爆印, (float)(4 + BurnMarkAt), 0, Boss);
             }, "絕命戰士仇恨與連鎖爆印");
             if (!Embedded)
                 BeforeOpening(-3, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
@@ -313,17 +316,18 @@ namespace Simulant.Content.U7a.Presets
         private void ResolveBurnMarks()
         {
             var snapshot = PartySnapshot.Capture(Eden.Party);
-            var top = TopEnmity();
-            var first = 0;
-            for (var slot = 0; slot < Eden.Party.Count; slot++)
-            {
-                if (ReferenceEquals(Eden.Party[slot], top))
-                    first = slot;
-            }
+            // 爆印跟著身上帶有連鎖爆印、而且還活著的人；持有者已陣亡時不會引爆。
+            var first = FindAliveWithStatus(StatusId.连锁爆印);
+            if (first < 0)
+                return;
 
-            var second = snapshot.Nearest(snapshot.Get(first).Position, 1, Eden.Party[first])[0].Slot;
             Eden.Party[first].RemoveStatus(StatusId.连锁爆印);
-            Run(new[] { first, second }.Select(slot =>
+            var targets = new List<int> { first };
+            // 第二個圈在離持有者最近、還活著的人身上。
+            var nearest = snapshot.Nearest(snapshot.Get(first).Position, 1, Eden.Party[first]);
+            if (nearest.Count != 0)
+                targets.Add(nearest[0].Slot);
+            Run(targets.Select(slot =>
             {
                 var mark = Spread("連鎖爆印", slot, ActionId.爆印, protectCrystal: false);
                 mark.LockedSnapshot = snapshot;

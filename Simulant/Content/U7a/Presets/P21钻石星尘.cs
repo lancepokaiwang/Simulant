@@ -275,6 +275,7 @@ namespace Simulant.Content.U7a.Presets
         private static readonly ActionArea FlowerCross = ActionArea.Cross(40, 5);
         private static readonly ActionArea FlowerCircle = ActionArea.Circle(5);
         private readonly Vector2[] _flowers = new Vector2[4];
+        private readonly bool[] _flowerActive = new bool[4];
         private readonly bool[] _sliding = new bool[8];
         private SimActor _reflection;
         private bool _bossAppeared;
@@ -470,8 +471,13 @@ namespace Simulant.Content.U7a.Presets
         private void ResolveIceMarkers()
         {
             var snapshot = PartySnapshot.Capture(Eden.Party);
-            Run(Marked.Select((slot, i) =>
+            // 繁中服分支新增：被點名的人已陣亡時沒有冰石，之後也不會長出那一朵冰花。
+            for (var i = 0; i < Marked.Length; i++)
+                _flowerActive[i] = IsAlive(Marked[i]);
+            Run(Marked.Select((slot, i) => (slot, i)).Where(mark => _flowerActive[mark.i]).Select(mark =>
             {
+                var slot = mark.slot;
+                var i = mark.i;
                 var position = _flowers[i] = snapshot.Get(slot).Position;
                 var mechanic = HitArea("冰石分散", FlowerCircle, position, 0, result =>
                 {
@@ -487,6 +493,8 @@ namespace Simulant.Content.U7a.Presets
         {
             for (var i = 0; i < _flowers.Length; i++)
             {
+                if (!_flowerActive[i])
+                    continue;
                 var index = FlowerHelper + 3 * i;
                 for (var shape = 0; shape < 3; shape++)
                     CastFrom(Helper(index + shape, _flowers[i], shape == 2 ? -πf / 4 : 0),
@@ -496,7 +504,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveFlowers()
         {
-            Run(Enumerable.Range(0, 12).Select(i =>
+            Run(Enumerable.Range(0, 12).Where(i => _flowerActive[i / 3]).Select(i =>
             {
                 var helper = Helpers[FlowerHelper + i];
                 var heading = i % 3 == 2 ? -πf / 4 : 0;
@@ -526,10 +534,11 @@ namespace Simulant.Content.U7a.Presets
         private void ResolveStack(int wave)
         {
             var snapshot = PartySnapshot.Capture(Eden.Party);
-            Run(Enumerable.Range(0, 2).Select(i =>
+            // 繁中服分支新增：分攤原本點在治療身上；治療已陣亡時改點同組還活著的人（順序為坦克、近戰、遠程，這是推測），全組陣亡就沒有這個分攤。
+            Run(Enumerable.Range(0, 2).Where(i => StackTarget(i) >= 0).Select(i =>
             {
                 var group = Enumerable.Range(0, 4).Select(index => i + 2 * index).ToArray();
-                var position = snapshot.Get(2 + i).Position;
+                var position = snapshot.Get(StackTarget(i)).Position;
                 var mechanic = HitArea("罪神聖四人分攤", ActionArea.Circle(6), position, 0, result =>
                 {
                     GroundEffect(ConeHelper + i, ActionId.罪神圣_分摊, position, result.HitActors, 1.6f);
@@ -539,6 +548,15 @@ namespace Simulant.Content.U7a.Presets
                 mechanic.LockedSnapshot = snapshot;
                 return (SimMechanic)mechanic;
             }));
+        }
+
+        private int StackTarget(int group)
+        {
+            foreach (var slot in new[] { 2 + group, group, 4 + group, 6 + group })
+                if (IsAlive(slot))
+                    return slot;
+
+            return -1;
         }
 
         private void SwapArmor()
@@ -731,7 +749,10 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(57.942, () =>
             {
                 // 射线特效跟随本体模型。结算前同步转向，判定使用同一朝向。
-                _rayHeading = (float)Center.HeadingTo(Eden.Party[0].JudgementPosition);
+                // 繁中服分支新增：原作者固定瞄準 MT；MT 已陣亡時改瞄準仇恨最高、還活著的人（改選規則是推測）。
+                var rayTarget = IsAlive(0) ? Eden.Party[0]
+                    : Eden.EntityManager.GetPartyEnmityOrder(Shiva).FirstOrDefault() ?? Eden.Party[0];
+                _rayHeading = (float)Center.HeadingTo(rayTarget.JudgementPosition);
                 Shiva.ActorMove(Shiva.Pos3D, _rayHeading, 90);
             }, "神聖射線鎖定面向");
             timeline.At(58.068, () =>

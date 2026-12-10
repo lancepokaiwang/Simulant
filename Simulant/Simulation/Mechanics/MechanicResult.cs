@@ -17,6 +17,8 @@ namespace Simulant.Simulation.Mechanics
         public bool FailureReported { get; set; }
         /// <summary>失敗已由預設自行處理（例如讓失誤者陣亡）時設為 true，致命失敗不再中斷模擬（繁中服移植新增）。</summary>
         public bool ContinueAfterFatal { get; set; }
+        /// <summary>機制的目標已陣亡，這次機制沒有發生：不播放演出、不判定成敗（繁中服分支新增）。</summary>
+        public bool Skipped { get; internal set; }
         /// <summary>判定時要求的最少人數（由範圍判定填入）；兩人以上視為分攤類，用來決定失誤的懲罰（繁中服分支新增）。</summary>
         public int? MinimumPlayers { get; internal set; }
         /// <summary>人數不足的刻印已經附加過，避免同一次判定重複處理（繁中服分支新增）。</summary>

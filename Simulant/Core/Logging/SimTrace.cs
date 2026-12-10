@@ -55,6 +55,9 @@ namespace Simulant.Core.Logging
             if (result == null)
                 return "[判定] " + name + "：沒有結果";
 
+            if (result.Skipped)
+                return "[判定] " + (string.IsNullOrEmpty(name) ? "未命名" : name) + "：略過（目標已陣亡）";
+
             var builder = new StringBuilder(160);
             builder.Append("[判定] ").Append(string.IsNullOrEmpty(name) ? "未命名" : name).Append("：");
             builder.Append(result.Success ? "成功" : result.FailureSeverity == MechanicFailureSeverity.Fatal ? "失敗（致命）" : "失敗（警告）");
