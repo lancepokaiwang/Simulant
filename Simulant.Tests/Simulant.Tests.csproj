@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+		單元測試（繁中服分支新增）。
+		只測不需要遊戲與 ACT 的純邏輯：直接把主專案裡對應的原始檔連結進來編譯，
+		不引用 Simulant.dll，所以不需要 ACT、FFXIV 解析外掛或遊戲本體就能執行。
+		執行：dotnet test Simulant.Tests\Simulant.Tests.csproj
+		要測新的檔案時，在下面的 ItemGroup 加一行 Compile Include；該檔案不能依賴遊戲記憶體或 WinForms。
+	-->
+	<PropertyGroup>
+		<TargetFramework>net48</TargetFramework>
+		<LangVersion>7.3</LangVersion>
+		<RootNamespace>Simulant.Tests</RootNamespace>
+		<IsPackable>false</IsPackable>
+		<AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Reference Include="System.Numerics" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+		<PackageReference Include="xunit" Version="2.9.2" />
+		<PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Simulant\Core\PluginLog.cs" Link="Linked\PluginLog.cs" />
+		<Compile Include="..\Simulant\Core\Logging\LogFileFormat.cs" Link="Linked\LogFileFormat.cs" />
+		<Compile Include="..\Simulant\Core\Logging\NodeTraceFilter.cs" Link="Linked\NodeTraceFilter.cs" />
+		<Compile Include="..\Simulant\Core\ClientSelfCheck.cs" Link="Linked\ClientSelfCheck.cs" />
+		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
+		<Compile Include="..\Simulant\Utils\Maths.cs" Link="Linked\Maths.cs" />
+		<Compile Include="..\Simulant\Utils\Maths.DirX.cs" Link="Linked\Maths.DirX.cs" />
+	</ItemGroup>
+
+</Project>
