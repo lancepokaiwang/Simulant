@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
@@ -63,24 +64,21 @@ namespace Simulant.Content.U7a.Presets
         private const int ConeHelperStart = 8;
         // 以下時間依公開 FFLogs 記錄（RrMJFhDNnHYkVfL1 fight 3）校正：開怪後 7.179 秒開始讀條（顯示 6.2 秒）、14.262 秒第一發、每發間隔 2.05 秒；
         // 19.249 秒開始讀連鎖爆印銘刻（顯示 4.7 秒）、24.246 秒附加連鎖爆印（16 秒）。
-        private const float CastDuration = 6.2f;
-        private const double FirstConeAt = 7.08;
-        private const double ConeInterval = 2.05;
-        private const float ConeRange = 60;
-        private const float ConeAngle = 22.5f;
-        private const float SpotRadius = 8;
-        private const float PairRadius = 7;
-        private const float SpreadRadius = 9.5f;
-        private const double TankbusterCastAt = FirstConeAt + ConeInterval * 2 + 0.89;
-        private const float TankbusterCastDuration = 4.7f;
-        private const float PowderMarkDuration = 16;
-        private static readonly double HalfStep = Math.PI / 8;
-        // 依 MT、ST、H1、H2、D1、D2、D3、D4 的順序。朝向 π 為北、π/2 為東、0 為南，數值減少為順時針。
-        private static readonly double[] SpotHeadings =
-        {
-            Math.PI, 0, Math.PI * 1.5, Math.PI * 0.5, -Math.PI * 0.25, Math.PI * 0.25, Math.PI * 1.25, Math.PI * 0.75
-        };
-        private static readonly int[] Partners = { 6, 5, 4, 7, 2, 1, 0, 3 };
+        // 數值集中在 Data/CyclonicBreakData.cs（與分身版共用，含各項來源）；這裡保留原本的名稱。
+        private const float CastDuration = CyclonicBreakData.BossCastDuration;
+        private const double FirstConeAt = CyclonicBreakData.BossFirstConeAt;
+        private const double ConeInterval = CyclonicBreakData.ConeInterval;
+        private const float ConeRange = CyclonicBreakData.ConeRange;
+        private const float ConeAngle = CyclonicBreakData.ConeAngle;
+        private const float SpotRadius = CyclonicBreakData.SpotRadius;
+        private const float PairRadius = CyclonicBreakData.PairRadius;
+        private const float SpreadRadius = CyclonicBreakData.SpreadRadius;
+        private const double TankbusterCastAt = CyclonicBreakData.BossTankbusterCastAt;
+        private const float TankbusterCastDuration = CyclonicBreakData.TankbusterCastDuration;
+        private const float PowderMarkDuration = CyclonicBreakData.PowderMarkDuration;
+        private static readonly double HalfStep = CyclonicBreakData.HalfStep;
+        private static readonly double[] SpotHeadings = CyclonicBreakData.SpotHeadings;
+        private static readonly int[] Partners = CyclonicBreakData.Partners;
 
         private readonly float[] _coneHeadings = new float[8];
         private readonly bool[] _coneActive = new bool[8];

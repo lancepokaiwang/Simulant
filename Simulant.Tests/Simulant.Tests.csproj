@@ -30,6 +30,7 @@
 		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\P1Schedule.cs" Link="Linked\P1Schedule.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\CyclonicBreakData.cs" Link="Linked\CyclonicBreakData.cs" />
 		<Compile Include="..\Simulant\Utils\Maths.cs" Link="Linked\Maths.cs" />
 		<Compile Include="..\Simulant\Utils\Maths.DirX.cs" Link="Linked\Maths.DirX.cs" />
 	</ItemGroup>
