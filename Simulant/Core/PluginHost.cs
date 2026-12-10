@@ -639,7 +639,8 @@ namespace Simulant.Core
         {
             try
             {
-                Process.Start(new ProcessStartInfo(PluginUpdater.ReleasesUrl)
+                // 繁中服分支：開啟繁中版的發布頁面，不是原版的。
+                Process.Start(new ProcessStartInfo(TcBuild.ReleasesUrl)
                 {
                     UseShellExecute = true
                 });
