@@ -452,16 +452,23 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         private void ApplyFailurePenalty(MechanicError error, MechanicResult result)
         {
-            if (result.FailureSeverity == MechanicFailureSeverity.Fatal)
+            // 規則本身在 Simulation/Mechanics/FailurePenalty.cs（有單元測試），這裡只負責執行。
+            switch (FailurePenalty.Decide(result.Success, result.Skipped, result.FailureSeverity == MechanicFailureSeverity.Fatal,
+                result.MinimumPlayers, result.Participants.Count))
             {
-                Kill(result.Participants.Select(member => member.Slot).Concat(error.Offenders).Distinct());
-                result.ContinueAfterFatal = true;
+                case PenaltyKind.Death:
+                    Kill(result.Participants.Select(member => member.Slot).Concat(error.Offenders).Distinct());
+                    result.ContinueAfterFatal = true;
+                    break;
+                case PenaltyKind.MortalityMark:
+                    死亡刻印.ApplyIfUnderfilled(result, result.MinimumPlayers.Value, Boss);
+                    break;
+                case PenaltyKind.DamageDown:
+                    if (Boss != null)
+                        ApplyDamageDown(result.Participants.Select(member => member.Slot)
+                            .Where(slot => Eden.Party[slot].IsActive && Eden.Party[slot].Entity.HP != 0), Boss);
+                    break;
             }
-            else if (result.MinimumPlayers >= 2)
-                死亡刻印.ApplyIfUnderfilled(result, result.MinimumPlayers.Value, Boss);
-            else if (Boss != null)
-                ApplyDamageDown(result.Participants.Select(member => member.Slot)
-                    .Where(slot => Eden.Party[slot].IsActive && Eden.Party[slot].Entity.HP != 0), Boss);
 
             // 刻印疊到第二層的人（包含原作者在演出回呼裡附加的）在這裡統一陣亡。
             if (result.PenaltyDeaths.Count != 0)
@@ -472,7 +479,7 @@ namespace Simulant.Content.U7a.Presets
         /// 致命失誤時讓吃到傷害或造成失誤的人陣亡，模擬繼續進行；全員陣亡才結束（繁中服移植新增，依使用者要求）。
         /// 設為 false 時恢復原作者的行為：致命失誤直接中斷模擬並保留現場。
         /// </summary>
-        internal static bool DeathOnFailure = true;
+        internal static bool DeathOnFailure => PluginHost.Instance?.Configuration.DeathOnFailure ?? true;
         private bool _wipeScheduled;
 
         private void Kill(IEnumerable<int> slots)

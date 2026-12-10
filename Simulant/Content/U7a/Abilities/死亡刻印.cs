@@ -23,7 +23,7 @@ namespace Simulant.Content.U7a.Abilities
                 var stacks = actor.AdjustStatusStacks(StatusId.死亡刻印, 1, 600, source);
                 // 繁中服分支新增（依使用者說明）：分攤人數不足只附加刻印，不附加傷害降低；
                 // 已經有刻印的人再吃一次會陣亡，實際處理（紀錄、全滅判定）交給預設。
-                if (stacks >= 2 && Presets.U7aPreset.DeathOnFailure)
+                if (FailurePenalty.MarkIsFatal(stacks) && Presets.U7aPreset.DeathOnFailure)
                     result.PenaltyDeaths.Add(member.Slot);
             }
         }
