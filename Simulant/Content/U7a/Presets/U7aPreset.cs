@@ -287,8 +287,8 @@ namespace Simulant.Content.U7a.Presets
             stack.Visual = result =>
             {
                 TargetEffect(action, target, result.HitActors);
-                // 原作者只對 P3 的兩種分攤附加刻印；啟用失誤致死時所有分攤一律處理（使用者說明）。
-                if (DeathOnFailure || action == ActionId.黑暗狂水_分摊 || action == ActionId.黑暗神圣)
+                // 其他分攤在啟用失誤致死時由 Report 統一附加刻印。
+                if (action == ActionId.黑暗狂水_分摊 || action == ActionId.黑暗神圣)
                     死亡刻印.ApplyIfUnderfilled(result, stack.RequiredPlayers ?? stack.MinPlayers.Value, Boss);
             };
             stack.Failed = result => Report(result.DescribeFailure(stack.Name, expected, target)
@@ -371,24 +371,8 @@ namespace Simulant.Content.U7a.Presets
         internal void Map(uint index, ushort playTimelineMask, ushort? saveTimelineMask = null)
             => Eden.PlayMapEffect(index, playTimelineMask, saveTimelineMask);
 
-        protected override void OnStop()
-        {
-            ClearPartyMarks();
-            // 模擬結束時自己若還是陣亡狀態，先復活，避免停止後角色卡在倒地。
-            try
-            {
-                if (!Embedded && CurrentScene != null && Self < Eden.Party.Count)
-                {
-                    var me = Eden.Party[Self];
-                    if (me.IsActive && me.Entity.HP == 0)
-                        me.Revive(me.Entity.MaxHP);
-                }
-            }
-            catch (Exception error)
-            {
-                _host.LogWarning("停止模擬時復活自身失敗：" + error.Message);
-            }
-        }
+        // 本機角色若仍倒地，由 SimSession 在每輪結束時統一恢復。
+        protected override void OnStop() => ClearPartyMarks();
 
         protected void MarkOffender(int slot)
         {
@@ -406,17 +390,33 @@ namespace Simulant.Content.U7a.Presets
             GameChat.SendEcho(message, playSound: true);
             if (result != null)
                 result.FailureReported = true;
-            if (DeathOnFailure && result != null && !result.Success && result.FailureSeverity == MechanicFailureSeverity.Fatal)
+            if (DeathOnFailure && result != null && !result.Success)
+                ApplyFailurePenalty(error, result);
+        }
+
+        /// <summary>
+        /// 失誤的懲罰（繁中服分支新增，規則依使用者說明）：
+        /// 致命失誤——吃到的人與造成失誤的人陣亡；
+        /// 分攤類（要求兩人以上）人數不足——參與者附加死亡刻印（繁中服客戶端顯示為破滅刻印），第二層陣亡，不附加傷害降低；
+        /// 分攤類人數足夠但名單不符——只提示，不處罰；
+        /// 單體類的非致命失誤——吃到的人附加傷害降低。
+        /// </summary>
+        private void ApplyFailurePenalty(MechanicError error, MechanicResult result)
+        {
+            if (result.FailureSeverity == MechanicFailureSeverity.Fatal)
             {
                 Kill(result.Participants.Select(member => member.Slot).Concat(error.Offenders).Distinct());
                 result.ContinueAfterFatal = true;
             }
-            else if (DeathOnFailure && result != null && !result.Success && Boss != null)
-            {
-                // 非致命的失誤：吃到傷害的人附加傷害降低（使用者說明）。
+            else if (result.MinimumPlayers >= 2)
+                死亡刻印.ApplyIfUnderfilled(result, result.MinimumPlayers.Value, Boss);
+            else if (Boss != null)
                 ApplyDamageDown(result.Participants.Select(member => member.Slot)
                     .Where(slot => Eden.Party[slot].IsActive && Eden.Party[slot].Entity.HP != 0), Boss);
-            }
+
+            // 刻印疊到第二層的人（包含原作者在演出回呼裡附加的）在這裡統一陣亡。
+            if (result.PenaltyDeaths.Count != 0)
+                Kill(result.PenaltyDeaths.ToArray());
         }
 
         /// <summary>

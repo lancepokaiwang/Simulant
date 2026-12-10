@@ -17,6 +17,12 @@ namespace Simulant.Simulation.Mechanics
         public bool FailureReported { get; set; }
         /// <summary>失敗已由預設自行處理（例如讓失誤者陣亡）時設為 true，致命失敗不再中斷模擬（繁中服移植新增）。</summary>
         public bool ContinueAfterFatal { get; set; }
+        /// <summary>判定時要求的最少人數（由範圍判定填入）；兩人以上視為分攤類，用來決定失誤的懲罰（繁中服分支新增）。</summary>
+        public int? MinimumPlayers { get; internal set; }
+        /// <summary>人數不足的刻印已經附加過，避免同一次判定重複處理（繁中服分支新增）。</summary>
+        internal bool UnderfillPenaltyApplied { get; set; }
+        /// <summary>懲罰處理後應陣亡的隊員下標，交由預設統一處理紀錄與全滅判定（繁中服分支新增）。</summary>
+        internal List<int> PenaltyDeaths { get; } = new List<int>();
         public Vector2 Center { get; }
         public float Heading { get; }
         public IReadOnlyList<MechanicResult> Children { get; }

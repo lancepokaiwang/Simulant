@@ -293,6 +293,15 @@ namespace Simulant.Core
                         var player = EntityProvider.GetMyself();
                         if (player != null)
                         {
+                            // 繁中服分支新增：模擬中的陣亡會把本機角色切到死亡模式。防火牆開啟時這個狀態只存在於本機，一併解除。
+                            if (FirewallEnabled && (player.HP == 0 || player.Mode == Simulant.Game.FFCS.Client.Game.Character.CharacterModes.Dead))
+                            {
+                                if (player.HP == 0)
+                                    player.SetNetworkVitals(player.MaxHP, checked((ushort)player.MaxMp));
+                                player.ActorControl(ActorControlCategory.SetStatus,
+                                    (uint)Simulant.Game.FFCS.Client.Game.Character.CharacterModes.Normal);
+                            }
+
                             player.Native.RenderFlags.Set(VisibilityFlags.None);
                             player.Redraw();
                         }

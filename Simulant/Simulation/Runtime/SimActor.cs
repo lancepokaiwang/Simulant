@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Threading;
+using CharacterModes = Simulant.Game.FFCS.Client.Game.Character.CharacterModes;
 using GeneralStatusId = Simulant.Simulation.Runtime.PlayerActions.GeneralActions.StatusId;
 using Job = Simulant.Game.FFCS.Client.Game.Character.Job;
 using static Simulant.Utils.Maths;
@@ -102,6 +103,8 @@ namespace Simulant.Simulation.Runtime
                 StopCasting();
                 StopMoving();
                 ActorControl(ActorControlCategory.DeathAnimation);
+                // 繁中服分支新增：同時切到死亡模式。只播放死亡動作時，本機角色之後仍可移動。
+                ActorControl(ActorControlCategory.SetStatus, (uint)CharacterModes.Dead);
             }
 
             return lost;
@@ -115,6 +118,8 @@ namespace Simulant.Simulation.Runtime
                 return false;
 
             Entity.SetNetworkVitals(hp, mp);
+            // 繁中服分支新增：離開 TakeDamage 設定的死亡模式。
+            ActorControl(ActorControlCategory.SetStatus, (uint)CharacterModes.Normal);
             ActorControl(ActorControlCategory.RaiseAnimation);
             RemoveStatus(GeneralStatusId.复活);
 
