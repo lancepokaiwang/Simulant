@@ -120,7 +120,7 @@ namespace Simulant.UI
             //
             // lblCurrentPreset
             //
-            this.lblCurrentPreset.Text = "当前模拟";
+            this.lblCurrentPreset.Text = "當前模擬";
             this.lblCurrentPreset.Dock = DockStyle.Fill;
             this.lblCurrentPreset.Margin = Padding.Empty;
             this.lblCurrentPreset.TextAlign = ContentAlignment.MiddleLeft;
@@ -140,7 +140,7 @@ namespace Simulant.UI
             //
             // lblPreset
             //
-            this.lblPreset.Text = "选择模拟";
+            this.lblPreset.Text = "選擇模擬";
             this.lblPreset.Dock = DockStyle.Fill;
             this.lblPreset.Margin = Padding.Empty;
             this.lblPreset.TextAlign = ContentAlignment.MiddleLeft;
@@ -183,7 +183,7 @@ namespace Simulant.UI
             //
             // rtbInfo
             //
-            this.rtbInfo.AccessibleName = "预设说明";
+            this.rtbInfo.AccessibleName = "預設說明";
             this.rtbInfo.Dock = DockStyle.Fill;
             this.rtbInfo.Margin = new Padding(0, 9, 0, 10);
             this.rtbInfo.ReadOnly = true;
@@ -208,7 +208,7 @@ namespace Simulant.UI
             //
             // btnStart
             //
-            this.btnStart.Text = "开始模拟";
+            this.btnStart.Text = "開始模擬";
             this.btnStart.Dock = DockStyle.Fill;
             this.btnStart.Margin = new Padding(0, 0, 7, 0);
             this.btnStart.Tone = ButtonTone.Start;
@@ -218,7 +218,7 @@ namespace Simulant.UI
             //
             // btnRetry
             //
-            this.btnRetry.Text = "重复上场";
+            this.btnRetry.Text = "重複上場";
             this.btnRetry.Dock = DockStyle.Fill;
             this.btnRetry.Margin = new Padding(0, 0, 7, 0);
             this.btnRetry.Tone = ButtonTone.Repeat;
@@ -228,7 +228,7 @@ namespace Simulant.UI
             //
             // btnEnd
             //
-            this.btnEnd.Text = "停止模拟";
+            this.btnEnd.Text = "停止模擬";
             this.btnEnd.Dock = DockStyle.Fill;
             this.btnEnd.Margin = Padding.Empty;
             this.btnEnd.Tone = ButtonTone.Danger;
@@ -260,7 +260,7 @@ namespace Simulant.UI
             //
             // lblOptionsHeading
             //
-            this.lblOptionsHeading.Text = "模拟参数";
+            this.lblOptionsHeading.Text = "模擬引數";
             this.lblOptionsHeading.Dock = DockStyle.Fill;
             this.lblOptionsHeading.Margin = Padding.Empty;
             this.lblOptionsHeading.TextAlign = ContentAlignment.MiddleLeft;
@@ -303,7 +303,7 @@ namespace Simulant.UI
             //
             // lblNoOptions
             //
-            this.lblNoOptions.Text = "选择模拟后可调整参数";
+            this.lblNoOptions.Text = "選擇模擬後可調整引數";
             this.lblNoOptions.Dock = DockStyle.Top;
             this.lblNoOptions.Margin = Padding.Empty;
             this.lblNoOptions.TextAlign = ContentAlignment.MiddleLeft;

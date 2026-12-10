@@ -267,7 +267,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     if (player.Level >= 92)
                         AddSourceStatus(player, effects, StatusId.祭牲预备, 30);
                     _夜游魂Expiry?.Cancel();
-                    _夜游魂Expiry = Entities.Scheduler.ScheduleAfter(30, () => EndEnshroud(player), "结束夜游魂衣");
+                    _夜游魂Expiry = Entities.Scheduler.ScheduleAfter(30, () => EndEnshroud(player), "結束夜遊魂衣");
                     break;
                 case ActionId.虚无收割:
                 case ActionId.交错收割:

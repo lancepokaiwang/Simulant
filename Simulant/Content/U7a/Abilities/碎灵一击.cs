@@ -10,7 +10,7 @@ namespace Simulant.Content.U7a.Abilities
 {
     internal sealed class 碎灵一击
     {
-        internal const string Name = "碎灵一击分散";
+        internal const string Name = "碎靈一擊分散";
         internal readonly ActionArea Area = ActionArea.FromAction(ActionId.碎灵一击_结算);
         internal readonly PartyMemberSnapshot Target;
         private readonly SimEntityManager _entities;

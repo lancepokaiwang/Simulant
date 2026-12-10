@@ -19,15 +19,15 @@ namespace Simulant.ACT
                 throw new ArgumentNullException(nameof(payload));
 
             if (payload.IndexOf('\r') >= 0 || payload.IndexOf('\n') >= 0)
-                throw new ArgumentException("网络日志内容必须在同一行。", nameof(payload));
+                throw new ArgumentException("網路日誌內容必須在同一行。", nameof(payload));
 
             var parser = XivPluginInterop.plugin;
             if (parser?.PluginStarted != true)
-                throw new InvalidOperationException("FF14 解析插件尚未启动。");
+                throw new InvalidOperationException("FF14 解析外掛尚未啟動。");
 
             var services = ContainerField?.GetValue(parser) as IServiceProvider;
             var output = services?.GetService(typeof(ILogOutput)) as ILogOutput
-                ?? throw new InvalidOperationException("无法获取 FF14 解析插件的日志写入服务。");
+                ?? throw new InvalidOperationException("無法獲取 FF14 解析外掛的日誌寫入服務。");
 
             output.WriteLine((LogMessageType)id, timestamp?.LocalDateTime ?? DateTime.Now, payload);
         }

@@ -68,7 +68,7 @@ namespace Simulant.Content.U5a
             }
             );
             P3时停 = new PhaseData(
-                "P3 时停", 72, 0x2D4,
+                "P3 時停", 72, 0x2D4,
                 new ushort?[8]
             {
                 null, 0x1, 0x1, 0x1, 0x4, 0x4, 0x4, 0x1

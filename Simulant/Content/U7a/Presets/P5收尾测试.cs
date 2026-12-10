@@ -12,16 +12,16 @@ namespace Simulant.Content.U7a.Presets
     [PhaseSelectionOrder(5.01)]
     internal sealed class P5收尾测试 : P5完整
     {
-        public override string Name => "P5 收尾测试";
+        public override string Name => "P5 收尾測試";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 11, 23);
-        public override string Description => "从失乐园读条开始，检查 P5 的过本收尾。";
+        public override string Description => "從失樂園讀條開始，檢查 P5 的過本收尾。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
-            new CheckBoxOption(nameof(UseNativeClearEvent), "播放原生过场（测试）", false,
-                "开启防火墙后，按回放执行副本过本 Event。")
+            new CheckBoxOption(nameof(UseNativeClearEvent), "播放原生過場（測試）", false,
+                "開啟防火牆後，按回放執行副本過本 Event。")
         };
 
         private const byte ClearEventType = 0x0D;
@@ -53,11 +53,11 @@ namespace Simulant.Content.U7a.Presets
             }
 
             if (!_host.FirewallService.IsEnabled)
-                throw new InvalidOperationException("播放原生过场测试需要开启防火墙。");
+                throw new InvalidOperationException("播放原生過場測試需要開啟防火牆。");
 
             var eventId = _host.ZoneService.ContentDirectorId;
             if (eventId == 0 || !PacketDispatcher.EventHandlersReady)
-                throw new InvalidOperationException("当前副本的原生过场入口未就绪。");
+                throw new InvalidOperationException("當前副本的原生過場入口未就緒。");
 
             var playerId = (ulong)Eden.Party[Self].Id;
             _clearEventId = eventId;

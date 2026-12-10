@@ -46,58 +46,58 @@ namespace Simulant.Content.U7a.Presets
     {
         protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareOracle(ready);
 
-        public override string Name => "P3-2 启示";
+        public override string Name => "P3-2 啟示";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 11, 16);
         public override PhaseData Phase => Scene.P3;
-        public override string Description => "从黑暗狂水点名开始，处理三轮四人分摊、碎灵一击、启示地火、八人分散及死刑击退。";
+        public override string Description => "從黑暗狂水點名開始，處理三輪四人分攤、碎靈一擊、啟示地火、八人分散及死刑擊退。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
-            new ComboBoxOption<ApocalypseSolution>(nameof(Solution), "分散与分摊的分组及优先级", ApocalypseSolution.SingleReverseD, new Map<ApocalypseSolution>
+            new ComboBoxOption<ApocalypseSolution>(nameof(Solution), "分散與分攤的分組及優先順序", ApocalypseSolution.SingleReverseD, new Map<ApocalypseSolution>
             {
-                [ApocalypseSolution.DoubleCN] = "双分组：H12 > T12 > D1-4（MMW）",
-                [ApocalypseSolution.DoubleHTDH] = "双分组：H1 > T12 > D1-4 > H2",
-                [ApocalypseSolution.DoubleNA] = "双分组：H21 > T21 > D1-4（美服）",
-                [ApocalypseSolution.SingleTHD] = "单分组：T12 > H12 > D1-4",
-                [ApocalypseSolution.SingleReverseD] = "单分组：T12 > H12 > D4-1（MMW）",
-                [ApocalypseSolution.SingleHTDH] = "单分组：H1 > T12 > D1-4 > H2",
-                [ApocalypseSolution.SingleJP] = "单分组：H21 > T21 > D1-4（日服）",
-                [ApocalypseSolution.SingleBalanced] = "单分组：自动分配每组双近双远（含头顶标点）"
+                [ApocalypseSolution.DoubleCN] = "雙分組：H12 > T12 > D1-4（MMW）",
+                [ApocalypseSolution.DoubleHTDH] = "雙分組：H1 > T12 > D1-4 > H2",
+                [ApocalypseSolution.DoubleNA] = "雙分組：H21 > T21 > D1-4（美服）",
+                [ApocalypseSolution.SingleTHD] = "單分組：T12 > H12 > D1-4",
+                [ApocalypseSolution.SingleReverseD] = "單分組：T12 > H12 > D4-1（MMW）",
+                [ApocalypseSolution.SingleHTDH] = "單分組：H1 > T12 > D1-4 > H2",
+                [ApocalypseSolution.SingleJP] = "單分組：H21 > T21 > D1-4（日服）",
+                [ApocalypseSolution.SingleBalanced] = "單分組：自動分配每組雙近雙遠（含頭頂標點）"
             }),
-            new CheckBoxOption(nameof(SwapMeleeSpread), "地火分散同组近战点位互换", false,
-                "交换每组靠外的两个地火分散点，以分组换位后分到的点位为准。\n\n" +
-                "地火分散时，同组四个点位的分配在不同攻略中可能有所出入。\n" +
-                "如果你认为地火分散时，同组近战两人的点位与你的预期不同，可切换此选项令同组的两人站位互换。\n\n" +
-                "注意，单分组攻略换位后存在灵性分配站位的弊端，不属于此选项范畴。比如此选项不会使换到另一组的近战挤走 T 的位置。"),
-            new CheckBoxOption(nameof(SwapRangedSpread), "地火分散同组远程点位互换", false,
-                "交换每组靠外的两个地火分散点，以分组换位后分到的点位为准，详见前一选项。"),
-            new ComboBoxOption<ApocalypseReference>(nameof(HalfReference), "地火分散划分半场的方式", ApocalypseReference.GroupSafe, new Map<ApocalypseReference>
+            new CheckBoxOption(nameof(SwapMeleeSpread), "地火分散同組近戰點位互換", false,
+                "交換每組靠外的兩個地火分散點，以分組換位後分到的點位為準。\n\n" +
+                "地火分散時，同組四個點位的分配在不同攻略中可能有所出入。\n" +
+                "如果你認為地火分散時，同組近戰兩人的點位與你的預期不同，可切換此選項令同組的兩人站位互換。\n\n" +
+                "注意，單分組攻略換位後存在靈性分配站位的弊端，不屬於此選項範疇。比如此選項不會使換到另一組的近戰擠走 T 的位置。"),
+            new CheckBoxOption(nameof(SwapRangedSpread), "地火分散同組遠端點位互換", false,
+                "交換每組靠外的兩個地火分散點，以分組換位後分到的點位為準，詳見前一選項。"),
+            new ComboBoxOption<ApocalypseReference>(nameof(HalfReference), "地火分散劃分半場的方式", ApocalypseReference.GroupSafe, new Map<ApocalypseReference>
             {
-                [ApocalypseReference.FirstFire] = "初始地火基准，然后反向找安全区（美服）",
-                [ApocalypseReference.GroupSafe] = "三人安全区基准，即地火逆 45° 的安全区",
-                [ApocalypseReference.DriverSafe] = "单人安全区基准，即地火垂直 90° 的安全区"
+                [ApocalypseReference.FirstFire] = "初始地火基準，然後反向找安全區（美服）",
+                [ApocalypseReference.GroupSafe] = "三人安全區基準，即地火逆 45° 的安全區",
+                [ApocalypseReference.DriverSafe] = "單人安全區基準，即地火垂直 90° 的安全區"
             }),
-            new ComboBoxOption<ApocalypseHalf>(nameof(Half), "半场分界线", ApocalypseHalf.NorthToSouthwest, new Map<ApocalypseHalf>
+            new ComboBoxOption<ApocalypseHalf>(nameof(Half), "半場分界線", ApocalypseHalf.NorthToSouthwest, new Map<ApocalypseHalf>
             {
-                [ApocalypseHalf.NorthToSouthwest] = "正北至西南为 MT 组（国/美服）",
-                [ApocalypseHalf.NortheastToWest] = "东北至正西为 MT 组（日服）"
+                [ApocalypseHalf.NorthToSouthwest] = "正北至西南為 MT 組（國/美服）",
+                [ApocalypseHalf.NortheastToWest] = "東北至正西為 MT 組（日服）"
             }),
-            RoleOption(nameof(BaitTank), "死刑跳跃引导", Role8.MT, Role8.ST),
-            new ComboBoxOption<ApocalypseDebuff>(nameof(Initial), "初始点名", ApocalypseDebuff.Random, new Map<ApocalypseDebuff>
+            RoleOption(nameof(BaitTank), "死刑跳躍引導", Role8.MT, Role8.ST),
+            new ComboBoxOption<ApocalypseDebuff>(nameof(Initial), "初始點名", ApocalypseDebuff.Random, new Map<ApocalypseDebuff>
             {
-                [ApocalypseDebuff.Random] = "随机",
-                [ApocalypseDebuff.None] = "无水",
+                [ApocalypseDebuff.Random] = "隨機",
+                [ApocalypseDebuff.None] = "無水",
                 [ApocalypseDebuff.ShortWater] = "短水",
                 [ApocalypseDebuff.MediumWater] = "中水",
-                [ApocalypseDebuff.LongWater] = "长水"
+                [ApocalypseDebuff.LongWater] = "長水"
             }),
-            new CheckBoxOption(nameof(EqualGroups), "等概率分组代替等概率点名", true,
-                "对于优先级靠近两侧的职能，等概率点名的真随机会导致很难练到换位的情况，故此推荐等概率分组的伪随机点名以便练习。\n\n" +
-                "开启此选项后，会调整全队点名的生成算法，使玩家当前所选职能被分到两组的概率相等。\n\n" +
-                "此选项对于优先级最高、最低的玩家无效。"),
+            new CheckBoxOption(nameof(EqualGroups), "等機率分組代替等機率點名", true,
+                "對於優先順序靠近兩側的職能，等機率點名的真隨機會導致很難練到換位的情況，故此推薦等機率分組的偽隨機點名以便練習。\n\n" +
+                "開啟此選項後，會調整全隊點名的生成演算法，使玩家當前所選職能被分到兩組的機率相等。\n\n" +
+                "此選項對於優先順序最高、最低的玩家無效。"),
             U7aExerciseOptions.Direction(nameof(StartDirection), "地火起始方向"),
-            U7aExerciseOptions.Turn(nameof(Rotation), "地火旋转")
+            U7aExerciseOptions.Turn(nameof(Rotation), "地火旋轉")
         };
 
         [SimOption] public ApocalypseSolution Solution { get; set; }
@@ -134,14 +134,14 @@ namespace Simulant.Content.U7a.Presets
                     MoveAll(slot => Eden.Party[slot].Pos, 13.9, 15.65);
                 else
                     MoveAll(InitialStack, 13.9, 15.65);
-            }, "黑暗狂水读条并显示分摊标记");
-            timeline.At(4.88, () => Eden.Oracle.ExecuteActionEffect(ActionId.黑暗狂水_读条, Eden.Oracle), "黑暗狂水读条结束演出");
+            }, "黑暗狂水讀條並顯示分攤標記");
+            timeline.At(4.88, () => Eden.Oracle.ExecuteActionEffect(ActionId.黑暗狂水_读条, Eden.Oracle), "黑暗狂水讀條結束演出");
             timeline.At(4.98, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
                     if (Orders[slot] != 0)
                         TargetEffect(ActionId.黑暗狂水_点名, slot);
-            }, "延迟水点名演出");
+            }, "延遲水點名演出");
             timeline.At(5.54, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
@@ -159,65 +159,65 @@ namespace Simulant.Content.U7a.Presets
                     for (var slot = 0; slot < 8; slot++)
                         if (PositionOwners[slot] != slot)
                             Move(slot, InitialStack(slot), 13.9, 15.65);
-            }, "赋予三组延迟水分摊");
+            }, "賦予三組延遲水分攤");
             var waterMarks = new[] { 10.52, 28.52, 38.55 };
             timeline.AtEach(Enumerable.Range(0, waterMarks.Length), round => waterMarks[round], round =>
             {
                 for (var group = 0; group < 2; group++)
                     ShowDarkWaterStackMarker(Target(round, group));
-            }, _ => "延迟水分摊标记");
-            timeline.At(8.05, () => Eden.Oracle.Cast(ActionId.启示_读条, target: Eden.Oracle), "启示读条");
-            timeline.At(8.42, SpawnLights, "生成启示地火光点");
-            timeline.At(12.77, () => Map(0x29, 0x20), "启示场地魔法阵");
-            timeline.At(37.96, () => Map(0x29, 8), "启示地火场地效果结束");
-            timeline.At(14.17, () => Eden.Oracle.Cast(ActionId.碎灵一击_读条, executeOnFinish: false), "碎灵一击读条");
-            timeline.At(15.56, () => ResolveWater(0), "第一轮四人水分摊");
+            }, _ => "延遲水分攤標記");
+            timeline.At(8.05, () => Eden.Oracle.Cast(ActionId.启示_读条, target: Eden.Oracle), "啟示讀條");
+            timeline.At(8.42, SpawnLights, "生成啟示地火光點");
+            timeline.At(12.77, () => Map(0x29, 0x20), "啟示場地魔法陣");
+            timeline.At(37.96, () => Map(0x29, 8), "啟示地火場地效果結束");
+            timeline.At(14.17, () => Eden.Oracle.Cast(ActionId.碎灵一击_读条, executeOnFinish: false), "碎靈一擊讀條");
+            timeline.At(15.56, () => ResolveWater(0), "第一輪四人水分攤");
             timeline.At(15.61, () =>
             {
                 var positions = SampleFirstJump(Random);
                 MoveAll(slot => positions[slot], 17.32, 18.7, true);
-            }, "水分摊后散开躲碎灵一击");
-            timeline.At(17.24, () => Eden.Oracle.ExecuteActionEffect(ActionId.碎灵一击_读条, Eden.Oracle), "碎灵一击读条结束演出");
-            timeline.At(17.52, () => ResolveSpiritTaker(Eden.Oracle), "碎灵一击锁定与跳跃");
+            }, "水分攤後散開躲碎靈一擊");
+            timeline.At(17.24, () => Eden.Oracle.ExecuteActionEffect(ActionId.碎灵一击_读条, Eden.Oracle), "碎靈一擊讀條結束演出");
+            timeline.At(17.52, () => ResolveSpiritTaker(Eden.Oracle), "碎靈一擊鎖定與跳躍");
             timeline.At(20.34, () =>
             {
                 Eden.Oracle.ExecuteActionEffectAt(ActionId.跳跃_暗, new Vector3(Center, 0), πf);
                 Eden.Oracle.ActorMove(new Vector3(Center, 0), πf, 0);
                 MoveAll(Spread, 25.1, 28.95, true);
-            }, "回场并进入启示分散安全区");
+            }, "回場並進入啟示分散安全區");
             timeline.At(23.7, () =>
             {
                 Eden.Oracle.Cast(ActionId.暗炎喷发_读条, executeOnFinish: false);
                 for (var i = 0; i < 8; i++)
                     Icon(i, 139);
-            }, "暗炎喷发八人分散读条");
+            }, "暗炎噴發八人分散讀條");
             timeline.AtEach(Enumerable.Range(0, ExplosionCount), ExplosionAt,
-                wave => Run(Explosions(wave).Select(point => Avoid("启示地火", ActionId.启示_地火, point,
-                    severity: MechanicFailureSeverity.Warning))), wave => $"第 {wave + 1} 轮启示地火");
-            timeline.At(27.64, () => Eden.Oracle.ExecuteActionEffect(ActionId.暗炎喷发_读条, Eden.Oracle), "暗炎喷发读条结束演出");
-            timeline.At(28.69, () => Run(Enumerable.Range(0, 8).Select(i => Spread(Roles[i] + "的暗炎喷发", i))), "八人暗炎喷发判定");
+                wave => Run(Explosions(wave).Select(point => Avoid("啟示地火", ActionId.启示_地火, point,
+                    severity: MechanicFailureSeverity.Warning))), wave => $"第 {wave + 1} 輪啟示地火");
+            timeline.At(27.64, () => Eden.Oracle.ExecuteActionEffect(ActionId.暗炎喷发_读条, Eden.Oracle), "暗炎噴發讀條結束演出");
+            timeline.At(28.69, () => Run(Enumerable.Range(0, 8).Select(i => Spread(Roles[i] + "的暗炎噴發", i))), "八人暗炎噴發判定");
             // 外侧两人先经过前方近战的分散点，再回分摊组，不能斜穿相邻地火的圆边。
             timeline.At(28.74, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
                     Move(slot, ReturnGate(slot), SpreadIndices[slot] >= 2 ? 30.2 : 29.65, 30.45, true);
-            }, "分散后离开地火夹角");
+            }, "分散後離開地火夾角");
             timeline.At(30.45, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
                     Move(slot, SecondStack(slot), 33.4, 34.65, true);
-            }, "沿安全方向按分摊组回中");
-            timeline.At(31.41, () => Eden.Oracle.Cast(ActionId.暗夜舞蹈_读条, executeOnFinish: false), "至黑之舞读条");
-            timeline.At(34.53, () => ResolveWater(1), "第二轮四人水分摊");
-            timeline.At(34.55, () => Move(TankSlot, TankPosition, 36.35, 37.84, true), "分摊后坦克边出人群边转至 45° 贴边引导");
-            timeline.At(36.35, () => Eden.Oracle.ExecuteActionEffect(ActionId.暗夜舞蹈_读条, Eden.Oracle), "至黑之舞读条结束演出");
-            timeline.At(36.81, BeginDance, "至黑之舞远点跳跃");
-            timeline.At(39.599, Knockback, "至黑之舞击退演出与锁定");
-            timeline.At(40.5, () => MoveAll(i => FinalStack(i, _dance), 42.6, 44.2, true, gapClose: true), "击退后近战突进并准备第三轮分摊");
-            timeline.At(43.56, () => ResolveWater(2), "第三轮四人水分摊");
-            timeline.At(43.65, () => MoveAll(_ => AfterFinalStack(_dance), 45.2, 49.1), "分摊结束后回到 Boss 身后集合");
-            timeline.At(43.96, () => Eden.Oracle.Cast(ActionId.脉冲星震波, target: Eden.Oracle), "脉冲星震波读条");
-            timeline.At(49.1, Complete, "完成启示练习");
+            }, "沿安全方向按分攤組回中");
+            timeline.At(31.41, () => Eden.Oracle.Cast(ActionId.暗夜舞蹈_读条, executeOnFinish: false), "至黑之舞讀條");
+            timeline.At(34.53, () => ResolveWater(1), "第二輪四人水分攤");
+            timeline.At(34.55, () => Move(TankSlot, TankPosition, 36.35, 37.84, true), "分攤後坦克邊出人群邊轉至 45° 貼邊引導");
+            timeline.At(36.35, () => Eden.Oracle.ExecuteActionEffect(ActionId.暗夜舞蹈_读条, Eden.Oracle), "至黑之舞讀條結束演出");
+            timeline.At(36.81, BeginDance, "至黑之舞遠點跳躍");
+            timeline.At(39.599, Knockback, "至黑之舞擊退演出與鎖定");
+            timeline.At(40.5, () => MoveAll(i => FinalStack(i, _dance), 42.6, 44.2, true, gapClose: true), "擊退後近戰突進並準備第三輪分攤");
+            timeline.At(43.56, () => ResolveWater(2), "第三輪四人水分攤");
+            timeline.At(43.65, () => MoveAll(_ => AfterFinalStack(_dance), 45.2, 49.1), "分攤結束後回到 Boss 身後集合");
+            timeline.At(43.96, () => Eden.Oracle.Cast(ActionId.脉冲星震波, target: Eden.Oracle), "脈衝星震波讀條");
+            timeline.At(49.1, Complete, "完成啟示練習");
             return timeline;
         }
 
@@ -227,7 +227,7 @@ namespace Simulant.Content.U7a.Presets
             for (var group = 0; group < 2; group++)
             {
                 var target = Target(round, group);
-                mechanics.Add(DarkWaterStack($"第{round + 1}轮{Roles[target]}的黑暗狂水", target, Group(group)));
+                mechanics.Add(DarkWaterStack($"第{round + 1}輪{Roles[target]}的黑暗狂水", target, Group(group)));
             }
             var water = new MechanicGroup(mechanics);
             if (round == 2)
@@ -244,7 +244,7 @@ namespace Simulant.Content.U7a.Presets
             _danceHeading = (float)Eden.Oracle.Pos.HeadingTo(targetPosition);
             var buster = Spread("至黑之舞死刑", target, ActionId.暗夜舞蹈_死刑, false);
             buster.LockedSnapshot = snapshot;
-            buster.Check = _ => target != TankSlot ? $"应由 {Roles[TankSlot]} 引导，实际为 {Roles[target]}。" : null;
+            buster.Check = _ => target != TankSlot ? $"應由 {Roles[TankSlot]} 引導，實際為 {Roles[target]}。" : null;
             buster.Failed = result => Report(result.DescribeBaitFailure("至黑之舞死刑", new[] { TankSlot }, TankSlot, target)
                 .WithAttribution(target == Self || TankSlot == Self || result.Participants.Any(p => p.Slot == Self)
                     ? new[] { Self } : Array.Empty<int>()), result);
@@ -255,7 +255,7 @@ namespace Simulant.Content.U7a.Presets
                 SimKnockback.Resolve(Scheduler, result.HitActors, KnockbackEffect.RadialFromRow(targetPosition, SpiritTakerKnockbackRow),
                     movementAt: Scheduler.ElapsedSeconds + 1.02, exclude: Eden.Party[target],
                     beforeMovement: () => Eden.Oracle.ActorMove(new Vector3(_dance, 0), _danceHeading, 0),
-                    afterMovement: () => ReturnForKnockback(target), name: "至黑之舞落点与死刑击退");
+                    afterMovement: () => ReturnForKnockback(target), name: "至黑之舞落點與死刑擊退");
             };
             Run(buster);
             for (var i = 0; i < 8; i++)
@@ -275,7 +275,7 @@ namespace Simulant.Content.U7a.Presets
         {
             // 演出时锁定击退目标，实际位移从时间轴 40.35 秒开始。
             SimKnockback.Resolve(Scheduler, Eden.Party, KnockbackEffect.RadialFromRow(_dance, 201),
-                movementAt: Origin + 40.35, name: "至黑之舞击退位移开始");
+                movementAt: Origin + 40.35, name: "至黑之舞擊退位移開始");
             Eden.Oracle.ActorMove(new Vector3(_dance, 0), _danceHeading, 0);
             Eden.Oracle.ExecuteActionEffectAt(ActionId.暗夜舞蹈_跳跃, new Vector3(_dance, 0), _danceHeading);
         }
@@ -317,7 +317,7 @@ namespace Simulant.Content.U7a.Presets
                         Eden.EntityManager.PlayEObjAnimation(_lights[dir8], 4, animation);
                         Eden.EntityManager.PlayEObjAnimation(_lights[(dir8 + 4) % 8], 4, animation);
                     }
-                }, "启示光点步进演出");
+                }, "啟示光點步進演出");
             }
         }
 

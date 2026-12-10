@@ -37,21 +37,21 @@ namespace Simulant.Core
             lock (_gate)
             {
                 if (!Enabled || _host.IsInitializing)
-                    throw new InvalidOperationException("请先开启防火墙，等待插件与当前区域就绪后再切换职业。");
+                    throw new InvalidOperationException("請先開啟防火牆，等待外掛與當前區域就緒後再切換職業。");
 
                 var data = GameDataService.Instance;
                 var levels = data.GetSheet<ParamGrow>();
                 var maxLevel = levels.GetRowAt(levels.Count - 1).RowId;
                 if (level > maxLevel)
-                    throw new ArgumentOutOfRangeException(nameof(level), level, $"职业等级不能超过当前客户端的 {maxLevel} 级。");
+                    throw new ArgumentOutOfRangeException(nameof(level), level, $"職業等級不能超過當前客戶端的 {maxLevel} 級。");
 
                 var state = PlayerState.Instance().ThrowIfNull();
                 if (!data.GetSheet<ClassJob>().TryGetRow((uint)job, out var classJob) ||
                     classJob.ExpArrayIndex < 0 || classJob.ExpArrayIndex >= state._classJobLevels.Length)
-                    throw new ArgumentException($"无法切换到职业 {job}。", nameof(job));
+                    throw new ArgumentException($"無法切換到職業 {job}。", nameof(job));
 
                 var player = _host.EntityProvider.GetMyself()
-                    ?? throw new InvalidOperationException("无法获取玩家实体，不能切换职业。");
+                    ?? throw new InvalidOperationException("無法獲取玩家實體，不能切換職業。");
                 ResetCore(endingSimulation: true, keepEncounter: true);
 
                 _host.ZoneService.ChangeSimPlayerClassJob(player, classJob);
@@ -61,7 +61,7 @@ namespace Simulant.Core
                 ResetCooldowns();
             }
 
-            _host.LogSim($"已切换模拟职业为 {job}，等级 {level}。");
+            _host.LogSim($"已切換模擬職業為 {job}，等級 {level}。");
         }
 
         private void PrepareSimPlayer(byte level)

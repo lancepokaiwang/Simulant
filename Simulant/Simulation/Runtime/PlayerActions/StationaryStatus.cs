@@ -38,7 +38,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
 
                 onApply?.Invoke();
                 if (interval > 0)
-                    _scheduled = scheduler.ScheduleAfter(interval, Tick, "持续发动本机技能");
+                    _scheduled = scheduler.ScheduleAfter(interval, Tick, "持續發動本機技能");
             }, onScheduled: pending => _scheduled = pending);
 
             void Tick()
@@ -48,7 +48,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
                     return;
                 tick();
                 if (interval > 0)
-                    _scheduled = scheduler.ScheduleAfter(interval, Tick, "持续发动本机技能");
+                    _scheduled = scheduler.ScheduleAfter(interval, Tick, "持續發動本機技能");
             }
         }
 

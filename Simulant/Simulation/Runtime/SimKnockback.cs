@@ -45,11 +45,11 @@ namespace Simulant.Simulation.Runtime
                 return (_distance, _duration);
 
             if (!GameDataService.Instance.GetSheet<Lumina.Excel.Sheets.Knockback>().TryGetRow(_rowId.Value, out var row))
-                throw new InvalidOperationException(FormattableString.Invariant($"击退效果引用的 Knockback 行 {_rowId.Value} 不存在。"));
+                throw new InvalidOperationException(FormattableString.Invariant($"擊退效果引用的 Knockback 行 {_rowId.Value} 不存在。"));
 
             var distance = row.Distance + _additionalDistance;
             if (row.Speed == 0 || distance == 0)
-                throw new InvalidOperationException(FormattableString.Invariant($"Knockback 行 {_rowId.Value} 的击退距离或速度为零。"));
+                throw new InvalidOperationException(FormattableString.Invariant($"Knockback 行 {_rowId.Value} 的擊退距離或速度為零。"));
 
             return (distance, distance / (float)row.Speed);
         }
@@ -96,7 +96,7 @@ namespace Simulant.Simulation.Runtime
             }
 
             if (movementAt.HasValue)
-                scheduler.Schedule(movementAt.Value, Apply, name ?? "击退位移开始", finishOnMechanicFailure: true);
+                scheduler.Schedule(movementAt.Value, Apply, name ?? "擊退位移開始", finishOnMechanicFailure: true);
             else
                 Apply();
         }

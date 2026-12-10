@@ -66,7 +66,7 @@ namespace Simulant.Core.Entity
             }
 
             if (!weapon.HasValue || weapon.Value.ModelMain == 0)
-                throw new InvalidOperationException($"未找到职业 {(Job)job.RowId} 的主手武器外观。");
+                throw new InvalidOperationException($"未找到職業 {(Job)job.RowId} 的主手武器外觀。");
 
             return GetWeapons(weapon.Value.RowId, job.ItemStartingWeaponOffHand.RowId);
         }

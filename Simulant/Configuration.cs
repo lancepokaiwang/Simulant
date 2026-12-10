@@ -44,13 +44,13 @@ namespace Simulant
         internal Configuration Copy()
         {
             if (SimulatedParty == null)
-                throw new InvalidOperationException("全局配置缺少模拟队员设置。");
+                throw new InvalidOperationException("全域性配置缺少模擬隊員設定。");
 
             if (double.IsNaN(SimLatency) || SimLatency < 0 || SimLatency > 1)
-                throw new InvalidOperationException("模拟延迟必须在 0 到 1 秒之间。");
+                throw new InvalidOperationException("模擬延遲必須在 0 到 1 秒之間。");
 
             if (double.IsNaN(SlidecastWindow) || SlidecastWindow < 0 || SlidecastWindow > 1)
-                throw new InvalidOperationException("滑步窗口必须在 0 到 1 秒之间。");
+                throw new InvalidOperationException("滑步視窗必須在 0 到 1 秒之間。");
 
             return new Configuration
             {

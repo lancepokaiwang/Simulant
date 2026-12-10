@@ -137,7 +137,7 @@ namespace Simulant.Simulation.Runtime
             {
                 EnsureActive();
                 if (BossBehaviorController == null)
-                    throw new InvalidOperationException("只有本会话生成的网络战斗 NPC 可以跟随一仇。");
+                    throw new InvalidOperationException("只有本會話生成的網路戰鬥 NPC 可以跟隨一仇。");
 
                 BossBehaviorController.SetEnmityFollowMode(this, value);
             }
@@ -170,7 +170,7 @@ namespace Simulant.Simulation.Runtime
             // 状态表一次读取，不在高频采样中调用原生 HasStatus 函数。
             var position = Entity.Pos3D;
             _judgementHistory.Add(_judgementClock.ElapsedSeconds, position, Entity.ReadInvulnerability(), Entity.Heading);
-            _judgementSample = _judgementClock.ScheduleAfter(0.02, SampleJudgementPosition, "记录自身判定位置");
+            _judgementSample = _judgementClock.ScheduleAfter(0.02, SampleJudgementPosition, "記錄自身判定位置");
         }
 
         public Vector2 Pos
@@ -239,7 +239,7 @@ namespace Simulant.Simulation.Runtime
             EnsureActive();
 
             if (BehaviorController == null)
-                throw new InvalidOperationException("该角色不是本会话生成的网络假玩家。");
+                throw new InvalidOperationException("該角色不是本會話生成的網路假玩家。");
 
             BehaviorController.Configure(this, options);
         }
@@ -267,7 +267,7 @@ namespace Simulant.Simulation.Runtime
             EnsureActive();
 
             if (BehaviorController == null)
-                throw new InvalidOperationException("机制走位只支持本会话生成的网络假玩家。");
+                throw new InvalidOperationException("機制走位只支援本會話生成的網路假玩家。");
 
             BehaviorController.MoveForMechanic(this, destination, arriveBy, holdUntil ?? arriveBy, urgent, northHeading, gapClose,
                 waypoints: waypoints);
@@ -279,7 +279,7 @@ namespace Simulant.Simulation.Runtime
             EnsureActive();
 
             if (BehaviorController == null)
-                throw new InvalidOperationException("机制突进只支持本会话生成的网络假玩家。");
+                throw new InvalidOperationException("機制突進只支援本會話生成的網路假玩家。");
 
             BehaviorController.MoveForMechanic(this, Pos, holdUntil, holdUntil, urgent: true,
                 northHeading: π, gapClose: true, gapCloseOnly: true);
@@ -295,7 +295,7 @@ namespace Simulant.Simulation.Runtime
             EnsureActive();
 
             if (BehaviorController == null)
-                throw new InvalidOperationException("机制跟随只支持本会话生成的网络假玩家。");
+                throw new InvalidOperationException("機制跟隨只支援本會話生成的網路假玩家。");
 
             BehaviorController.FollowForMechanic(this, destination, until, northHeading);
         }
@@ -306,7 +306,7 @@ namespace Simulant.Simulation.Runtime
             EnsureActive();
 
             if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0)
-                throw new ArgumentOutOfRangeException(nameof(seconds), "行为暂停时间必须为非负有限数。");
+                throw new ArgumentOutOfRangeException(nameof(seconds), "行為暫停時間必須為非負有限數。");
 
             BehaviorController?.Suspend(this, seconds);
             BossBehaviorController?.SuspendBoss(this, seconds);
@@ -349,12 +349,12 @@ namespace Simulant.Simulation.Runtime
             EnsureActive();
 
             if (float.IsNaN(heading) || float.IsInfinity(heading))
-                throw new ArgumentOutOfRangeException(nameof(heading), "朝向必须为有限数。");
+                throw new ArgumentOutOfRangeException(nameof(heading), "朝向必須為有限數。");
 
             var slot = Entity.Identity.Slot;
 
             if (slot < 2 || slot >= 200 || (slot & 1) != 0)
-                throw new InvalidOperationException("网络转向只支持网络角色，不能用于自身玩家或本地备用实体。");
+                throw new InvalidOperationException("網路轉向只支援網路角色，不能用於自身玩家或本地備用實體。");
 
             StopMoving();
             ActorMove(Entity.Pos3D, heading);
@@ -416,7 +416,7 @@ namespace Simulant.Simulation.Runtime
         private void EnsureActive()
         {
             if (!IsActive)
-                throw new InvalidOperationException("该角色已不再参与本次模拟。");
+                throw new InvalidOperationException("該角色已不再參與本次模擬。");
         }
     }
 }

@@ -37,7 +37,7 @@ namespace Simulant.UI
             };
             var partyTab = new TabPageEx
             {
-                Text = "模拟队员",
+                Text = "模擬隊員",
                 AutoScroll = true,
                 Padding = new Padding(14)
             };
@@ -45,7 +45,7 @@ namespace Simulant.UI
             var toolTip = new ToolTip(_components)
             {
                 AutoPopDelay = 60000,
-                ToolTipTitle = "说明",
+                ToolTipTitle = "說明",
                 ToolTipIcon = ToolTipIcon.Info
             };
             _partyOptions = CreatePartyOptions(_draft.SimulatedParty);
@@ -55,42 +55,42 @@ namespace Simulant.UI
 
             var miscTab = new TabPageEx
             {
-                Text = "杂项",
+                Text = "雜項",
                 AutoScroll = true,
                 Padding = new Padding(14)
             };
             var miscTable = new TableLayoutPanel();
-            var developerMode = new CheckBoxOption(nameof(Configuration.DeveloperMode), "开发者模式", _draft.DeveloperMode,
-                "允许在任意地图启用防火墙，并在未启用防火墙时使用调试功能。");
+            var developerMode = new CheckBoxOption(nameof(Configuration.DeveloperMode), "開發者模式", _draft.DeveloperMode,
+                "允許在任意地圖啟用防火牆，並在未啟用防火牆時使用除錯功能。");
             _miscOptions = new List<SimOptionBase>
             {
-                new FilePathOption(nameof(Configuration.FfxivPath), "FFXIV 安装路径", _draft.FfxivPath,
-                    "FFXIV 客户端|ffxiv_dx11.exe",
-                    "用于在游戏启动前预扫 EXE 和读取游戏资源。连接时以 FFXIV 解析插件绑定的客户端为准。首次成功连接后会自动保存尚未设置的路径。"),
-                new ComboBoxOption<GameDataLanguage>(nameof(Configuration.GameDataLanguage), "游戏数据语言", _draft.GameDataLanguage,
+                new FilePathOption(nameof(Configuration.FfxivPath), "FFXIV 安裝路徑", _draft.FfxivPath,
+                    "FFXIV 客戶端|ffxiv_dx11.exe",
+                    "用於在遊戲啟動前預掃 EXE 和讀取遊戲資源。連線時以 FFXIV 解析外掛繫結的客戶端為準。首次成功連線後會自動儲存尚未設定的路徑。"),
+                new ComboBoxOption<GameDataLanguage>(nameof(Configuration.GameDataLanguage), "遊戲資料語言", _draft.GameDataLanguage,
                     new Map<GameDataLanguage>
                     {
-                        [GameDataLanguage.Auto] = "自动",
-                        [GameDataLanguage.CHS]  = "简体中文（国服）",
-                        [GameDataLanguage.EN]   = "英语（国际服）",
-                        [GameDataLanguage.CHT]  = "繁体中文（繁中服）",
-                        [GameDataLanguage.KR]   = "韩语（韩服）",
-                        [GameDataLanguage.JP]   = "日语（国际服）",
-                        [GameDataLanguage.DE]   = "德语（国际服）",
-                        [GameDataLanguage.FR]   = "法语（国际服）"
-                    }, "保存后重新加载插件生效。"),
-                new CheckBoxOption(nameof(Configuration.AutoInstallUpdates), "自动安装更新", _draft.AutoInstallUpdates,
-                    "开启插件时异步检查更新；发现新版本后自动下载安装，重启 ACT 后生效。"),
-                new CheckBoxOption(nameof(Configuration.QuickControlsEnabled), "模拟期间启用快捷控制悬浮窗", _draft.QuickControlsEnabled,
-                    "选中模拟预设并进入副本后，显示置顶的模拟控制与冲刺、防击退按钮。单击图标执行操作，按住拖动移动窗口，拖动边缘调整大小；退出副本后自动关闭。"),
-                new ComboBoxOption<Keys>(nameof(Configuration.GroundTeleportKey), "鼠标传送快捷键", _draft.GroundTeleportKey,
-                    CreateGroundTeleportKeys(), "开启防火墙后，按键传送到鼠标指向的地面。"),
-                new DecimalOption(nameof(Configuration.SimLatency), "模拟判定延迟（秒）", _draft.SimLatency, 1, 0, 2,
-                    "判定采用自身此前的位置和防击退状态，模拟服务器提前判定；不影响假队员、演出和报错时间。设为 0 关闭，下次模拟生效。\n此延迟与网络延迟不同，建议不低于 0.30 s 以反映真实副本情况。"),
-                new DecimalOption(nameof(Configuration.SlidecastWindow), "本机滑步窗口（秒）", _draft.SlidecastWindow,
-                    max: 1, decimalPlaces: 2, hint: "防火墙开启时，读条剩余时间在此范围内的走动可以保留读条。设为 0 时，读条期间的走动都会打断。"),
-                new CheckBoxOption(nameof(Configuration.GenerateActLogs), "生成 ACT 日志（实验性）", _draft.GenerateActLogs,
-                    "开启后可生成对应的 ACT 及网络日志，供 Triggernometry 等插件使用。"),
+                        [GameDataLanguage.Auto] = "自動",
+                        [GameDataLanguage.CHS]  = "簡體中文（國服）",
+                        [GameDataLanguage.EN]   = "英語（國際服）",
+                        [GameDataLanguage.CHT]  = "繁體中文（繁中服）",
+                        [GameDataLanguage.KR]   = "韓語（韓服）",
+                        [GameDataLanguage.JP]   = "日語（國際服）",
+                        [GameDataLanguage.DE]   = "德語（國際服）",
+                        [GameDataLanguage.FR]   = "法語（國際服）"
+                    }, "儲存後重新載入外掛生效。"),
+                new CheckBoxOption(nameof(Configuration.AutoInstallUpdates), "自動安裝更新", _draft.AutoInstallUpdates,
+                    "開啟外掛時非同步檢查更新；發現新版本後自動下載安裝，重啟 ACT 後生效。"),
+                new CheckBoxOption(nameof(Configuration.QuickControlsEnabled), "模擬期間啟用快捷控制懸浮窗", _draft.QuickControlsEnabled,
+                    "選中模擬預設並進入副本後，顯示置頂的模擬控制與衝刺、防擊退按鈕。單擊圖示執行操作，按住拖動移動視窗，拖動邊緣調整大小；退出副本後自動關閉。"),
+                new ComboBoxOption<Keys>(nameof(Configuration.GroundTeleportKey), "滑鼠傳送快捷鍵", _draft.GroundTeleportKey,
+                    CreateGroundTeleportKeys(), "開啟防火牆後，按鍵傳送到滑鼠指向的地面。"),
+                new DecimalOption(nameof(Configuration.SimLatency), "模擬判定延遲（秒）", _draft.SimLatency, 1, 0, 2,
+                    "判定採用自身此前的位置和防擊退狀態，模擬伺服器提前判定；不影響假隊員、演出和報錯時間。設為 0 關閉，下次模擬生效。\n此延遲與網路延遲不同，建議不低於 0.30 s 以反映真實副本情況。"),
+                new DecimalOption(nameof(Configuration.SlidecastWindow), "本機滑步視窗（秒）", _draft.SlidecastWindow,
+                    max: 1, decimalPlaces: 2, hint: "防火牆開啟時，讀條剩餘時間在此範圍內的走動可以保留讀條。設為 0 時，讀條期間的走動都會打斷。"),
+                new CheckBoxOption(nameof(Configuration.GenerateActLogs), "生成 ACT 日誌（實驗性）", _draft.GenerateActLogs,
+                    "開啟後可生成對應的 ACT 及網路日誌，供 Triggernometry 等外掛使用。"),
                 developerMode
             };
             miscTab.Controls.Add(miscTable);
@@ -99,8 +99,8 @@ namespace Simulant.UI
             developerCheckBox.CheckedChanged += (_, __) =>
             {
                 if (developerCheckBox.Checked && MessageBox.Show(this,
-                    "该选项开启后不会限制非预期的危险操作，可能会将异常数据发送至服务器。",
-                    "开启开发者模式", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    "該選項開啟後不會限制非預期的危險操作，可能會將異常資料傳送至伺服器。",
+                    "開啟開發者模式", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                     developerCheckBox.Checked = false;
             };
             tabs.TabPages.Add(miscTab);
@@ -120,7 +120,7 @@ namespace Simulant.UI
             };
             var save = new ButtonEx
             {
-                Text = "保存",
+                Text = "儲存",
                 Tone = ButtonTone.Primary,
                 AutoSize = true
             };
@@ -155,14 +155,14 @@ namespace Simulant.UI
 
         private static List<SimOptionBase> CreatePartyOptions(SimActorBehaviorOptions value) => new List<SimOptionBase>
         {
-            new LabelOption("用于所有预设的模拟队员，不接管自己的角色。\r\n保存后从下一次模拟开始生效。"),
-            new CheckBoxOption(nameof(value.AttackTarget), "保持攻击 Boss", value.AttackTarget, "仅作为演出效果"),
-            new DecimalOption(nameof(value.IdleRadius), "空闲走动半径范围（米）", value.IdleRadius, 3, 0, 1,
-                "没有机制站位约束时，原地小范围随机走动的半径，仅作为演出效果"),
-            new DecimalOption(nameof(value.RouteAngleDegrees), "绕路角度范围（°）", value.RouteAngleDegrees, 90, 0, 0,
-                "时间允许时，走位过程中随机加入的小幅转折，仅作为演出效果"),
-            new CheckBoxOption(nameof(value.DelayArrival), "延迟到达安全位置", value.DelayArrival,
-                "防止模拟实体过早到达正确位置，干扰判断机制"),
+            new LabelOption("用於所有預設的模擬隊員，不接管自己的角色。\r\n儲存後從下一次模擬開始生效。"),
+            new CheckBoxOption(nameof(value.AttackTarget), "保持攻擊 Boss", value.AttackTarget, "僅作為演出效果"),
+            new DecimalOption(nameof(value.IdleRadius), "空閒走動半徑範圍（米）", value.IdleRadius, 3, 0, 1,
+                "沒有機制站位約束時，原地小範圍隨機走動的半徑，僅作為演出效果"),
+            new DecimalOption(nameof(value.RouteAngleDegrees), "繞路角度範圍（°）", value.RouteAngleDegrees, 90, 0, 0,
+                "時間允許時，走位過程中隨機加入的小幅轉折，僅作為演出效果"),
+            new CheckBoxOption(nameof(value.DelayArrival), "延遲到達安全位置", value.DelayArrival,
+                "防止模擬實體過早到達正確位置，干擾判斷機制"),
         };
 
         private static Map<Keys> CreateGroundTeleportKeys()
@@ -170,7 +170,7 @@ namespace Simulant.UI
             var keys = new Map<Keys>
             {
                 [Keys.None] = "禁用",
-                [Keys.OemSemicolon] = "分号（;）",
+                [Keys.OemSemicolon] = "分號（;）",
                 [Keys.Oemtilde] = "`",
                 [Keys.OemMinus] = "-",
                 [Keys.Oemplus] = "=",
@@ -207,8 +207,8 @@ namespace Simulant.UI
             }
             catch (Exception error)
             {
-                _host.LogError("保存全局配置失败：" + error);
-                MessageBox.Show(this, "配置保存失败：" + error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _host.LogError("儲存全域性配置失敗：" + error);
+                MessageBox.Show(this, "配置儲存失敗：" + error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

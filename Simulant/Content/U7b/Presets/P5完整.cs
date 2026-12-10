@@ -14,7 +14,7 @@ namespace Simulant.Content.U7b.Presets
     [PhaseSelectionOrder(5.9)]
     internal sealed class P5完整 : U7bPreset
     {
-        public override string Name => "P5 完整阶段";
+        public override string Name => "P5 完整階段";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
@@ -48,7 +48,7 @@ namespace Simulant.Content.U7b.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
-            timeline.At(0, () => HealthTrack.Play(Boss, Scheduler, Origin), "开始回放本体血量");
+            timeline.At(0, () => HealthTrack.Play(Boss, Scheduler, Origin), "開始回放本體血量");
 
             // 时间轴以本体可选中为零点。
             BuildUltima(timeline, 3.13);
@@ -68,7 +68,7 @@ namespace Simulant.Content.U7b.Presets
             魔击.Add(timeline, this, new[] { 142.09, 145.22, 148.35 }, 0, invulnerableTank: true);
             const double forsaken = 149.68;
             timeline.At(forsaken, P55遗弃末世.BuildRound(this, forsaken, completePhase: true));
-            timeline.At(194.25, () => CastBoss(ActionId.遗弃末点, 25.7f), "遗弃末点读条");
+            timeline.At(194.25, () => CastBoss(ActionId.遗弃末点, 25.7f), "遺棄末點讀條");
             timeline.At(212.913, () =>
             {
                 Boss.StopCasting();
@@ -77,7 +77,7 @@ namespace Simulant.Content.U7b.Presets
                 Boss.ActorControl(ActorControlCategory.SetStatus, 2);
                 Boss.SetTargetable(false);
                 Arena.EntityManager.SetCombatTarget(null);
-            }, "完成阶段，凯夫卡倒下");
+            }, "完成階段，凱夫卡倒下");
             Finish(timeline, 214.3);
             return timeline;
 
@@ -87,13 +87,13 @@ namespace Simulant.Content.U7b.Presets
 
         private void BuildUltima(SimTimeline timeline, double start)
         {
-            timeline.At(start, () => CastBoss(ActionId.连续究极_读条, 3.7f), "连续究极读条");
-            timeline.At(start + 3.98, () => BossEffect(ActionId.连续究极_读条), "连续究极起手");
+            timeline.At(start, () => CastBoss(ActionId.连续究极_读条, 3.7f), "連續究極讀條");
+            timeline.At(start + 3.98, () => BossEffect(ActionId.连续究极_读条), "連續究極起手");
             timeline.Repeat(start + 5.1, 0.7, 4, hit =>
             {
                 var caster = Helper(hit, Center, Boss.Heading);
                 caster.ExecuteActionEffect(ActionId.连续究极_结算, caster, hitTargets: Arena.Party, packetTargetCapacity: 8);
-            }, "连续究极结算");
+            }, "連續究極結算");
         }
     }
 }

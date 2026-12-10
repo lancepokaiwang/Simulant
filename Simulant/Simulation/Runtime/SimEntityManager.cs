@@ -104,37 +104,37 @@ namespace Simulant.Simulation.Runtime
                 lock (_gate)
                 {
                     if (_isClearing)
-                        throw new InvalidOperationException("正在清理本次模拟，不能更换调度器。");
+                        throw new InvalidOperationException("正在清理本次模擬，不能更換排程器。");
 
                     if (ReferenceEquals(_scheduler, value))
                         return;
 
                     if (_spawner.HasPendingCreationCleanup)
-                        throw new InvalidOperationException("宿主仍有未交付的失败创建，请先重试清理后开始模拟。");
+                        throw new InvalidOperationException("宿主仍有未交付的失敗建立，請先重試清理後開始模擬。");
 
                     if (_movement?.HasPendingCleanup == true)
-                        throw new InvalidOperationException("上次模拟的移动尚未停止，请先重试清理后开始模拟。");
+                        throw new InvalidOperationException("上次模擬的移動尚未停止，請先重試清理後開始模擬。");
 
                     if (_partyService?.IsOwnedBy(this) == true)
-                        throw new InvalidOperationException("上次模拟的小队列表尚未恢复，请先重试清理。");
+                        throw new InvalidOperationException("上次模擬的小佇列表尚未恢復，請先重試清理。");
 
                     if (_combatPlayerToRestore != null)
-                        throw new InvalidOperationException("上次模拟的战斗状态尚未恢复，请先重试清理。");
+                        throw new InvalidOperationException("上次模擬的戰鬥狀態尚未恢復，請先重試清理。");
 
                     if (EnemyList?.HasPendingCleanup == true)
-                        throw new InvalidOperationException("上次模拟的敌对列表尚未恢复，请先重试清理。");
+                        throw new InvalidOperationException("上次模擬的敵對列表尚未恢復，請先重試清理。");
 
                     if (_statuses.Count != 0 || _movementLockPlayer != null)
-                        throw new InvalidOperationException("上次模拟的点名状态尚未清理，请先重试停止。");
+                        throw new InvalidOperationException("上次模擬的點名狀態尚未清理，請先重試停止。");
 
                     if (_names.Count != 0)
-                        throw new InvalidOperationException("上次模拟的玩家名字尚未恢复，请先重试停止。");
+                        throw new InvalidOperationException("上次模擬的玩家名字尚未恢復，請先重試停止。");
 
                     if (_mechanics.Count != 0)
-                        throw new InvalidOperationException("上次模拟的机制尚未清理，请先重试停止。");
+                        throw new InvalidOperationException("上次模擬的機制尚未清理，請先重試停止。");
 
                     if (_actors.Count != 0 || _owned.Count != 0 || _networkSpawns.Count != 0 || _groundEffects.Count != 0)
-                        throw new InvalidOperationException("更换调度器前必须清理本次模拟。");
+                        throw new InvalidOperationException("更換排程器前必須清理本次模擬。");
 
                     _movement?.Dispose();
                     _behaviors?.Dispose();
@@ -165,7 +165,7 @@ namespace Simulant.Simulation.Runtime
                 EnsureAcceptingEntities();
 
                 if (_partyService != null && !ReferenceEquals(_partyService, service) && _partyService.IsOwnedBy(this))
-                    throw new InvalidOperationException("本会话已借用另一个小队列表，必须先恢复。");
+                    throw new InvalidOperationException("本會話已借用另一個小佇列表，必須先恢復。");
 
                 _partyService = service;
                 service.Show(this, Party);
@@ -181,7 +181,7 @@ namespace Simulant.Simulation.Runtime
             lock (_gate)
             {
                 if (Party.Count < 2)
-                    throw new InvalidOperationException("设置第二名 Boss 的仇恨前需要准备模拟小队。");
+                    throw new InvalidOperationException("設定第二名 Boss 的仇恨前需要準備模擬小隊。");
 
                 var percentages = DefaultPartyEnmity.Take(Party.Count).ToArray();
                 // 双 Boss 的第二张表由 ST 担任一仇。
@@ -203,10 +203,10 @@ namespace Simulant.Simulation.Runtime
                 var partyShown = _partyService?.IsOwnedBy(this) == true;
                 var solo = Party.Count == 1 && Party[0]?.IsActive == true && Party[0].Entity.Identity.Slot == 0;
                 if (!target.IsActive || (!partyShown && !solo))
-                    throw new InvalidOperationException("请先准备模拟小队或单人练习者，并指定有效目标。");
+                    throw new InvalidOperationException("請先準備模擬小隊或單人練習者，並指定有效目標。");
 
                 if (enmity?.Length != Party.Count || enmity.Any(value => value < 0 || value > 100))
-                    throw new ArgumentException("仇恨值需与小队一一对应，范围为 0-100。", nameof(enmity));
+                    throw new ArgumentException("仇恨值需與小隊一一對應，範圍為 0-100。", nameof(enmity));
 
                 RegisterPartyEnmity(target, enmity);
                 if (alsoSetCombatTarget)
@@ -259,7 +259,7 @@ namespace Simulant.Simulation.Runtime
                 if (target != null && (!target.IsActive || !_owned.Contains(target.Entity) ||
                     target.Entity.ObjectKind != Simulant.Game.FFCS.Client.Game.Object.ObjectKind.BattleNpc ||
                     target.Entity.Identity.Slot < 2 || target.Entity.Identity.Slot >= 200 || (target.Entity.Identity.Slot & 1) != 0))
-                    throw new ArgumentException("战斗目标必须是本会话拥有的有效网络战斗 NPC。", nameof(target));
+                    throw new ArgumentException("戰鬥目標必須是本會話擁有的有效網路戰鬥 NPC。", nameof(target));
 
                 if (target != null && Party.Count > 1 && _partyService?.IsOwnedBy(this) == true && !_partyEnmity.ContainsKey(target))
                     RegisterPartyEnmity(target, DefaultPartyEnmity.Take(Party.Count).ToArray());
@@ -324,7 +324,7 @@ namespace Simulant.Simulation.Runtime
                     _partyService.RefreshEnmity(this);
                     SchedulePartyEnmity();
                 }
-            }, "检查模拟目标的仇恨显示");
+            }, "檢查模擬目標的仇恨顯示");
         }
 
         internal void StartEnemyListLettersAt(char letter) => EnemyList?.StartLettersAt(letter);
@@ -386,7 +386,7 @@ namespace Simulant.Simulation.Runtime
 
                     ScheduleEnemyList();
                 }
-            }, "同步模拟敌对列表");
+            }, "同步模擬敵對列表");
         }
 
         public SimActor SpawnPlayer(Job job)
@@ -476,7 +476,7 @@ namespace Simulant.Simulation.Runtime
                 throw new ArgumentNullException(nameof(entity));
 
             if (!entity.IsAlive)
-                throw new InvalidOperationException("不能关联已经失效的实体。");
+                throw new InvalidOperationException("不能關聯已經失效的實體。");
 
             lock (_gate)
             {
@@ -508,7 +508,7 @@ namespace Simulant.Simulation.Runtime
                     return;
 
                 if (!_isClearing && _mechanics.Any(mechanic => mechanic.HasFailedCleanup))
-                    throw new InvalidOperationException("仍有机制尚未清理，不能提前解除角色关联，请重试停止模拟。");
+                    throw new InvalidOperationException("仍有機制尚未清理，不能提前解除角色關聯，請重試停止模擬。");
 
                 ClearStatuses(actor.Entity);
                 RestoreNames(actor.Entity);
@@ -551,7 +551,7 @@ namespace Simulant.Simulation.Runtime
                     return;
 
                 if (!_isClearing && _mechanics.Any(mechanic => mechanic.HasFailedCleanup))
-                    throw new InvalidOperationException("仍有机制尚未清理，不能提前回收实体，请重试停止模拟。");
+                    throw new InvalidOperationException("仍有機制尚未清理，不能提前回收實體，請重試停止模擬。");
 
                 ClearPlayerPet(entity.Identity);
                 ClearStatuses(entity);
@@ -586,7 +586,7 @@ namespace Simulant.Simulation.Runtime
                     return;
 
                 if (_mechanics.Any(mechanic => mechanic.IsCleaning))
-                    throw new InvalidOperationException("不能在机制清理回调中再次清理整个会话；请在回调返回后停止。");
+                    throw new InvalidOperationException("不能在機制清理回撥中再次清理整個會話；請在回撥返回後停止。");
 
                 networkSpawns = _networkSpawns.ToArray();
                 actors = _actors.Values.ToArray();
@@ -707,13 +707,13 @@ namespace Simulant.Simulation.Runtime
         private void EnsureAcceptingEntities()
         {
             if (!_acceptingEntities)
-                throw new InvalidOperationException("尚未开始模拟，或模拟已停止。");
+                throw new InvalidOperationException("尚未開始模擬，或模擬已停止。");
         }
 
         internal SimActor GetPartyMember(int partyIndex)
         {
             if (partyIndex < 1 || partyIndex > Party.Count)
-                throw new ArgumentOutOfRangeException(nameof(partyIndex), $"小队成员索引必须在范围内（1-{Party.Count}）。");
+                throw new ArgumentOutOfRangeException(nameof(partyIndex), $"小隊成員索引必須在範圍內（1-{Party.Count}）。");
 
             return Party[partyIndex - 1];
         }

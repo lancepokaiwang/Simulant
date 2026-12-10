@@ -19,7 +19,7 @@ namespace Simulant.ActionNpcTool
         {
             if (args.Length < 3)
             {
-                Console.Error.WriteLine("用法：ActionNpcIndex <客户端目录> <施法记录 CSV> <原始网络日志、ZIP 或目录> [更多输入]");
+                Console.Error.WriteLine("用法：ActionNpcIndex <客戶端目錄> <施法記錄 CSV> <原始網路日誌、ZIP 或目錄> [更多輸入]");
                 return 1;
             }
 
@@ -27,7 +27,7 @@ namespace Simulant.ActionNpcTool
             {
                 var output = Path.GetFullPath(args[1]);
                 if (!output.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
-                    throw new ArgumentException("请选择 CSV 文件作为输出路径。");
+                    throw new ArgumentException("請選擇 CSV 檔案作為輸出路徑。");
 
                 var namesFile = string.Equals(Path.GetFileName(output), "ActionCasters.csv", StringComparison.OrdinalIgnoreCase)
                     ? "BNpcNames.csv" : Path.GetFileNameWithoutExtension(output) + ".Names.csv";
@@ -44,11 +44,11 @@ namespace Simulant.ActionNpcTool
                     else if (File.Exists(path))
                         files.Add(path);
                     else
-                        throw new FileNotFoundException("未找到日志或目录。", path);
+                        throw new FileNotFoundException("未找到日誌或目錄。", path);
                 }
                 var logs = EnumerateLogs(files).OrderByDescending(log => log.Length).ToArray();
                 if (logs.Length == 0)
-                    throw new InvalidOperationException("未找到要扫描的日志。");
+                    throw new InvalidOperationException("未找到要掃描的日誌。");
 
                 var watch = Stopwatch.StartNew();
                 var (wantedActions, validNameIds) = LoadGameIndexes(args[0]);
@@ -63,7 +63,7 @@ namespace Simulant.ActionNpcTool
                         scanner.Scan(log.Path, log.EntryIndex);
                         var count = Interlocked.Increment(ref completed);
                         if (count % 25 == 0)
-                            Console.WriteLine($"已扫描 {count}/{logs.Length} 份日志。");
+                            Console.WriteLine($"已掃描 {count}/{logs.Length} 份日誌。");
 
                         return scanner;
                     }, scanner =>
@@ -88,7 +88,7 @@ namespace Simulant.ActionNpcTool
                     WriteIndex(output, NpcIndexCsv.ActionHeader, casters.OrderBy(entry => entry.Key)
                         .SelectMany(entry => entry.Value.OrderBy(id => id).Select(id => (entry.Key, id))));
                 }
-                Console.WriteLine($"已扫描 {logs.Length} 份日志，匹配 {scannedActions} 个技能，索引共 {casters.Count} 个技能和 {names.Count} 个 BNpcBase 的名称，耗时 {watch.Elapsed.TotalSeconds:F2} 秒。");
+                Console.WriteLine($"已掃描 {logs.Length} 份日誌，匹配 {scannedActions} 個技能，索引共 {casters.Count} 個技能和 {names.Count} 個 BNpcBase 的名稱，耗時 {watch.Elapsed.TotalSeconds:F2} 秒。");
                 return 0;
             }
             catch (Exception error)
@@ -129,7 +129,7 @@ namespace Simulant.ActionNpcTool
                     .Where(row => row.AnimationEnd.ValueNullable?.Key.ExtractText().IndexOf("[SKL_ID]", StringComparison.Ordinal) >= 0)
                     .Select(row => row.RowId).ToArray();
                 if (ids.Length == 0)
-                    throw new InvalidOperationException("当前客户端未找到含 [SKL_ID] 的技能。");
+                    throw new InvalidOperationException("當前客戶端未找到含 [SKL_ID] 的技能。");
 
                 var wanted = new bool[checked(ids.Max() + 1)];
                 foreach (var id in ids)

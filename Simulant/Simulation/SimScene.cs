@@ -117,16 +117,16 @@ namespace Simulant.Simulation
             SimTimeline.ValidateAction(onReady, nameof(onReady));
 
             if (_preparingParty || Party.Count != 0)
-                throw new InvalidOperationException("本次模拟已准备小队，不能重复追加队员；请停止并完成清理后重新开始。");
+                throw new InvalidOperationException("本次模擬已準備小隊，不能重複追加隊員；請停止並完成清理後重新開始。");
 
             partyRoles = partyRoles ?? DefaultPartyRoles;
             if (myPartyIdx < 1 || myPartyIdx > partyRoles.Count)
-                throw new ArgumentOutOfRangeException(nameof(myPartyIdx), $"小队职能序号必须在小队范围内（1-{partyRoles.Count}）。");
+                throw new ArgumentOutOfRangeException(nameof(myPartyIdx), $"小隊職能序號必須在小隊範圍內（1-{partyRoles.Count}）。");
 
             var myself = _host.EntityProvider.GetMyself();
 
             if (myself == null || !myself.IsAlive)
-                throw new InvalidOperationException("未找到有效的自身玩家，无法准备模拟小队。");
+                throw new InvalidOperationException("未找到有效的自身玩家，無法準備模擬小隊。");
 
             var myJob = myself.Job;
             var usedJobs = new HashSet<Job>
@@ -277,7 +277,7 @@ namespace Simulant.Simulation
 
             var jobs = JobsByRole[_role];
             if (jobs.Length == 0)
-                throw new InvalidOperationException($"无法为队员 # {partyIndex} 的职能 {_role} 分配合适的职业。");
+                throw new InvalidOperationException($"無法為隊員 # {partyIndex} 的職能 {_role} 分配合適的職業。");
 
             var available = jobs.Where(job => !usedJobs.Contains(job));
             return _ascending

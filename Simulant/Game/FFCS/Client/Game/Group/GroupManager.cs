@@ -31,7 +31,7 @@ namespace Simulant.Game.FFCS.Client.Game.Group
             public PartyMember GetPartyMember(int index)
             {
                 if ((uint)index >= Capacity)
-                    throw new ArgumentOutOfRangeException(nameof(index), "小队成员索引必须为 0-7。");
+                    throw new ArgumentOutOfRangeException(nameof(index), "小隊成員索引必須為 0-7。");
 
                 return Ptr.As<PartyMember>(index * PartyMember.Size);
             }

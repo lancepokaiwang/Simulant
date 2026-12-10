@@ -58,10 +58,10 @@ namespace Simulant.Core.Environment
         public WaymarkLayout Circle(string order, bool startFromNorth, params double[] radii)
         {
             if (string.IsNullOrEmpty(order) || order.Length > 8)
-                throw new ArgumentException("圆周排列需要提供 1～8 个标点名。", nameof(order));
+                throw new ArgumentException("圓周排列需要提供 1～8 個標點名。", nameof(order));
 
             if (radii == null || radii.Length == 0)
-                throw new ArgumentException("圆周排列需要提供至少一个半径。", nameof(radii));
+                throw new ArgumentException("圓周排列需要提供至少一個半徑。", nameof(radii));
 
             foreach (var radius in radii)
                 ValidateRadius(radius);
@@ -73,7 +73,7 @@ namespace Simulant.Core.Environment
                 var index = Marks.IndexOf(char.ToUpperInvariant(order[i]));
 
                 if (index < 0 || (used & (1 << index)) != 0)
-                    throw new ArgumentException("标点名必须为 ABCD1234，且不能重复。", nameof(order));
+                    throw new ArgumentException("標點名必須為 ABCD1234，且不能重複。", nameof(order));
 
                 used |= 1 << index;
             }
@@ -101,7 +101,7 @@ namespace Simulant.Core.Environment
             var index = mark != null && mark.Length == 1 ? Marks.IndexOf(char.ToUpperInvariant(mark[0])) : -1;
 
             if (index < 0)
-                throw new ArgumentException("标点名必须为单个 A～D 或 1～4。", nameof(mark));
+                throw new ArgumentException("標點名必須為單個 A～D 或 1～4。", nameof(mark));
 
             return index;
         }
@@ -109,13 +109,13 @@ namespace Simulant.Core.Environment
         private static void ValidateAngle(double angle)
         {
             if (double.IsNaN(angle) || double.IsInfinity(angle))
-                throw new ArgumentOutOfRangeException(nameof(angle), "标点角度必须是有限数值。");
+                throw new ArgumentOutOfRangeException(nameof(angle), "標點角度必須是有限數值。");
         }
 
         private static void ValidateRadius(double radius)
         {
             if (double.IsNaN(radius) || double.IsInfinity(radius) || radius < 0)
-                throw new ArgumentOutOfRangeException(nameof(radius), "标点半径必须是有限的非负数。");
+                throw new ArgumentOutOfRangeException(nameof(radius), "標點半徑必須是有限的非負數。");
         }
 
         private static void ValidatePosition(Vector3 position)
@@ -123,7 +123,7 @@ namespace Simulant.Core.Environment
             if (float.IsNaN(position.X) || float.IsInfinity(position.X) ||
                 float.IsNaN(position.Y) || float.IsInfinity(position.Y) ||
                 float.IsNaN(position.Z) || float.IsInfinity(position.Z))
-                throw new ArgumentOutOfRangeException(nameof(position), "标点坐标必须是有限数值。");
+                throw new ArgumentOutOfRangeException(nameof(position), "標點座標必須是有限數值。");
         }
     }
 }

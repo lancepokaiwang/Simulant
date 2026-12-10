@@ -67,7 +67,7 @@ namespace Simulant.UI
             Opacity = 0.88;
             StartPosition = FormStartPosition.Manual;
             BackColor = WorkbenchTheme.QuickControl.Background;
-            AccessibleName = "模拟快捷控制";
+            AccessibleName = "模擬快捷控制";
             DoubleBuffered = true;
             SetStyle(ControlStyles.ResizeRedraw, true);
 
@@ -210,7 +210,7 @@ namespace Simulant.UI
                         e.Graphics.DrawImage(_jobSelectionIcon, new RectangleF(x - iconSize / 2, y - iconSize / 2, iconSize, iconSize));
                     }
                     else
-                        TextRenderer.DrawText(e.Graphics, "职", WorkbenchTheme.SmallFont, Rectangle.Round(bounds), accent,
+                        TextRenderer.DrawText(e.Graphics, "職", WorkbenchTheme.SmallFont, Rectangle.Round(bounds), accent,
                             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                     continue;
                 }

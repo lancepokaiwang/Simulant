@@ -119,7 +119,7 @@ namespace Simulant.Core
         {
             {
                 LogType.Error,
-                "错误"
+                "錯誤"
             },
             {
                 LogType.Warning,
@@ -127,15 +127,15 @@ namespace Simulant.Core
             },
             {
                 LogType.Runtime,
-                "运行"
+                "執行"
             },
             {
                 LogType.Sim,
-                "模拟"
+                "模擬"
             },
             {
                 LogType.Verbose,
-                "详细"
+                "詳細"
             },
         };
     }

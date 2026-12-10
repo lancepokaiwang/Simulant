@@ -13,7 +13,7 @@ namespace Simulant.Core.Entity
                 throw new ArgumentNullException(nameof(source));
 
             if (source.ObjectKind != ObjectKind.Pc)
-                throw new ArgumentException("外观来源必须是玩家角色。", nameof(source));
+                throw new ArgumentException("外觀來源必須是玩家角色。", nameof(source));
 
             var native = source.Native;
             var result = FromDrawData(native.DrawData.ReadAppearanceData());
@@ -34,11 +34,11 @@ namespace Simulant.Core.Entity
             }
             catch (DecoderFallbackException error)
             {
-                throw new InvalidOperationException("玩家名字不是有效的 UTF-8 文本。", error);
+                throw new InvalidOperationException("玩家名字不是有效的 UTF-8 文字。", error);
             }
 
             if (!source.IsAlive)
-                throw new InvalidOperationException("复制外观期间来源玩家已经失效，本次未发送生成包。");
+                throw new InvalidOperationException("複製外觀期間來源玩家已經失效，本次未傳送生成包。");
 
             return result;
         }

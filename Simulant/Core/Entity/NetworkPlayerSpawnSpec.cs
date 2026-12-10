@@ -33,36 +33,36 @@ namespace Simulant.Core.Entity
                 throw new ArgumentNullException(nameof(appearance));
 
             if ((byte)Job < (byte)Job.GLA || (byte)Job > (byte)Job.PCT)
-                throw new ArgumentOutOfRangeException(nameof(Job), "请选择有效职业，不能使用冒险者或未实现的职业编号。");
+                throw new ArgumentOutOfRangeException(nameof(Job), "請選擇有效職業，不能使用冒險者或未實現的職業編號。");
 
             var level = Level ?? appearance.Level;
 
             if (level == 0)
-                throw new ArgumentOutOfRangeException(nameof(Level), "网络玩家等级必须大于零。");
+                throw new ArgumentOutOfRangeException(nameof(Level), "網路玩家等級必須大於零。");
 
             if (!IsFinite(Pos.X) || !IsFinite(Pos.Y) || !IsFinite(Pos.Z))
-                throw new ArgumentOutOfRangeException(nameof(Pos), "位置的各坐标分量必须为有限数。");
+                throw new ArgumentOutOfRangeException(nameof(Pos), "位置的各座標分量必須為有限數。");
 
             if (!IsFinite(Heading))
-                throw new ArgumentOutOfRangeException(nameof(Heading), "朝向必须为有限数。");
+                throw new ArgumentOutOfRangeException(nameof(Heading), "朝向必須為有限數。");
 
             var health = HealthPoints ?? MaxHealthPoints;
 
             if (MaxHealthPoints == 0 || health == 0 || health > MaxHealthPoints)
-                throw new ArgumentOutOfRangeException(nameof(HealthPoints), "当前生命值和最大生命值必须为正数，且当前值不能超过最大值。");
+                throw new ArgumentOutOfRangeException(nameof(HealthPoints), "當前生命值和最大生命值必須為正數，且當前值不能超過最大值。");
 
             var resource = ResourcePoints ?? MaxResourcePoints;
 
             if (resource > MaxResourcePoints)
-                throw new ArgumentOutOfRangeException(nameof(ResourcePoints), "当前资源值不能超过最大资源值。");
+                throw new ArgumentOutOfRangeException(nameof(ResourcePoints), "當前資源值不能超過最大資源值。");
 
             if (appearance.Customize == null || appearance.Customize.Length != 26 ||
                 appearance.Equipment == null || appearance.Equipment.Length != 10 ||
                 appearance.Stain2 == null || appearance.Stain2.Length != 10 ||
                 appearance.Glasses == null || appearance.Glasses.Length != 2)
-                throw new ArgumentException("玩家外观快照的数据长度不完整。", nameof(appearance));
+                throw new ArgumentException("玩家外觀快照的資料長度不完整。", nameof(appearance));
 
-            var name = PacketCodec.EncodeActorName(Name ?? appearance.Name ?? "模拟玩家");
+            var name = PacketCodec.EncodeActorName(Name ?? appearance.Name ?? "模擬玩家");
             var packet = new SpawnPlayerPacket
             {
                 HomeWorldId = appearance.HomeWorld,

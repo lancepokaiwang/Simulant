@@ -73,7 +73,7 @@ namespace Simulant.Core.Firewall
                     }
                     catch (Exception rollbackError)
                     {
-                        throw new AggregateException("开启防火墙失败，且回滚失败。清理记录已保留。",
+                        throw new AggregateException("開啟防火牆失敗，且回滾失敗。清理記錄已保留。",
                             enableError, rollbackError);
                     }
 
@@ -86,7 +86,7 @@ namespace Simulant.Core.Firewall
         {
             var zone = _host.ZoneService;
             if ((zone.HasPendingReturn || (IsEnabled && !zone.HasOfflinePractice)) && !zone.ExitToInitialTerritory())
-                throw new InvalidOperationException("未能恢复开启防火墙前的区域或角色状态，防火墙保持原状。");
+                throw new InvalidOperationException("未能恢復開啟防火牆前的區域或角色狀態，防火牆保持原狀。");
             zone.ExitOfflinePractice();
             try
             {
@@ -164,9 +164,9 @@ namespace Simulant.Core.Firewall
             }
             catch (Exception error)
             {
-                _host.LogWarning($"游戏进程已退出，恢复解析插件收包计时器失败：{error.Message}");
+                _host.LogWarning($"遊戲程序已退出，恢復解析外掛收包計時器失敗：{error.Message}");
             }
-            _host.LogWarning("关闭防火墙时清理失败，但原绑定的 FF14 进程已退出，已重置防火墙记录。");
+            _host.LogWarning("關閉防火牆時清理失敗，但原繫結的 FF14 程序已退出，已重置防火牆記錄。");
         }
 
         private void ResetPlayerActions()
@@ -177,7 +177,7 @@ namespace Simulant.Core.Firewall
             }
             catch (Exception error)
             {
-                _host.LogWarning($"重置本机模拟技能失败：{error.Message}");
+                _host.LogWarning($"重置本機模擬技能失敗：{error.Message}");
             }
         }
     }

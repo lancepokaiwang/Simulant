@@ -34,9 +34,9 @@ namespace Simulant.Replay
         internal static void Convert(string inputPath, string outputDirectory, string profile, uint startMs, uint endMs)
         {
             if (profile != ReplayPacketCatalog.China758Profile)
-                throw new ArgumentException("回放转换目前支持已核对的 CN7.58。");
+                throw new ArgumentException("回放轉換目前支援已核對的 CN7.58。");
             if (endMs < startMs)
-                throw new ArgumentException("区间结束时间必须大于或等于开始时间。");
+                throw new ArgumentException("區間結束時間必須大於或等於開始時間。");
 
             var input = Path.GetFullPath(inputPath);
             var output = ReplayInspector.ValidateOutputDirectory(input, outputDirectory);
@@ -48,7 +48,7 @@ namespace Simulant.Replay
                 using (var reader = new ReplayReader(stream, true))
                 {
                     if (reader.Header.GameVersion != AuditedBuild)
-                        throw new InvalidDataException($"该录像的构建号为 0x{reader.Header.GameVersion:X8}。当前转换器已核对的构建为 0x{AuditedBuild:X8}。");
+                        throw new InvalidDataException($"該錄影的構建號為 0x{reader.Header.GameVersion:X8}。當前轉換器已核對的構建為 0x{AuditedBuild:X8}。");
 
                     var document = new ReplayTimelineDocument
                     {
@@ -84,7 +84,7 @@ namespace Simulant.Replay
             Directory.CreateDirectory(output);
             using (var unresolved = Writer(output, "unresolved.tsv"))
             {
-                unresolved.WriteLine("记录\t偏移\t时间毫秒\t操作码\t类型\t长度\t对象ID\t正文HEX");
+                unresolved.WriteLine("記錄\t偏移\t時間毫秒\t操作碼\t型別\t長度\t物件ID\t正文HEX");
                 foreach (var packet in reader.ReadPackets())
                 {
                     if (!initialCaptured && packet.TimestampMs >= document.StartMs)
@@ -117,7 +117,7 @@ namespace Simulant.Replay
             }
 
             if (!initialCaptured || count == 0)
-                throw new InvalidDataException("指定区间开始时间超出回放记录的时间范围。");
+                throw new InvalidDataException("指定區間開始時間超出回放記錄的時間範圍。");
             document.EndMs = Math.Min(document.EndMs, maxMs);
             decoder.PruneUnusedEntities();
 
@@ -145,14 +145,14 @@ namespace Simulant.Replay
             using (var input = File.OpenRead(inputPath))
                 document = Serializer().ReadObject(input) as ReplayTimelineDocument;
             if (document?.SchemaVersion != ReplayTimelineDocument.CurrentSchemaVersion)
-                throw new InvalidDataException("不支持此时间轴 JSON 的 SchemaVersion。");
+                throw new InvalidDataException("不支援此時間軸 JSON 的 SchemaVersion。");
             if (document.Entities == null || document.InitialState == null || document.Events == null ||
                 document.InitialState.Concat(document.Events).Any(e => e == null || string.IsNullOrEmpty(e.Kind) || e.TimeMs < 0))
-                throw new InvalidDataException("时间轴 JSON 缺失实体表或事件字段，或包含负时间。");
+                throw new InvalidDataException("時間軸 JSON 缺失實體表或事件欄位，或包含負時間。");
 
             var path = Path.GetFullPath(outputPath);
             if (File.Exists(path) || Directory.Exists(path))
-                throw new IOException("生成目标已存在，请指定新的 C# 文件。");
+                throw new IOException("生成目標已存在，請指定新的 C# 檔案。");
 
             using (var draft = new StringWriter(Culture))
             {
@@ -190,10 +190,10 @@ namespace Simulant.Replay
         private static void WriteCoverage(string output, Dictionary<int, Group> groups, Dictionary<int, Group> controls,
             Dictionary<int, ReplayPacketClassification> classifications)
         {
-            const string Counts = "时间轴\t参考\t过滤\t待核对\t首次毫秒\t末次毫秒\t第一条偏移";
+            const string Counts = "時間軸\t參考\t過濾\t待核對\t首次毫秒\t末次毫秒\t第一條偏移";
             using (var writer = Writer(output, "packets.tsv"))
             {
-                writer.WriteLine("操作码\t长度\t类型\t识别\t候选\t" + Counts);
+                writer.WriteLine("操作碼\t長度\t型別\t識別\t候選\t" + Counts);
                 foreach (var entry in groups.OrderBy(pair => pair.Value.First.Opcode).ThenBy(pair => pair.Value.First.Payload.Length))
                 {
                     var p = entry.Value.First;
@@ -204,7 +204,7 @@ namespace Simulant.Replay
 
             using (var writer = Writer(output, "actor-control.tsv"))
             {
-                writer.WriteLine("操作码\t子类型\t含义\t" + Counts);
+                writer.WriteLine("操作碼\t子型別\t含義\t" + Counts);
                 foreach (var entry in controls.OrderBy(pair => pair.Key))
                 {
                     var category = (ushort)entry.Key;
@@ -224,26 +224,26 @@ namespace Simulant.Replay
         {
             using (var writer = Writer(output, "summary.md"))
             {
-                writer.WriteLine("# 回放转换报告");
+                writer.WriteLine("# 回放轉換報告");
                 writer.WriteLine();
-                writer.WriteLine($"- 来源 {document.Source.File}，SHA-256 {document.Source.Sha256}。");
-                writer.WriteLine($"- 容器格式 {document.Source.Format}，客户端构建 0x{document.Source.Build:X8}，包版本 {document.Source.Profile}。");
-                writer.WriteLine($"- 区域 {document.TerritoryId}，副本匹配编号 {document.DutyId}，分析窗口 {document.StartMs}–{document.EndMs} 毫秒。");
-                writer.WriteLine($"- 全文件 {count} 条记录，{groups.Count} 个 opcode 与长度组合，{controls.Count} 个 ActorControl 包族与子类型组合，{regressions} 处原始时间回退。");
-                writer.WriteLine($"- 全文件用途计数为时间轴 {Total(groups, ReplayPacketUse.Timeline)}，参考 {Total(groups, ReplayPacketUse.Reference)}，过滤 {Total(groups, ReplayPacketUse.Filtered)}，待核对 {Total(groups, ReplayPacketUse.Unresolved)}。");
-                writer.WriteLine($"- JSON 含 {document.Entities.Count} 个实体生命周期，{document.InitialState.Count} 条初始状态，{document.Events.Count} 条区间事件。");
-                writer.WriteLine($"- C# 写入 {generator.NodeCount} 个调度节点，{generator.Pending.Values.Sum()} 条待核对注释。");
+                writer.WriteLine($"- 來源 {document.Source.File}，SHA-256 {document.Source.Sha256}。");
+                writer.WriteLine($"- 容器格式 {document.Source.Format}，客戶端構建 0x{document.Source.Build:X8}，包版本 {document.Source.Profile}。");
+                writer.WriteLine($"- 區域 {document.TerritoryId}，副本匹配編號 {document.DutyId}，分析視窗 {document.StartMs}–{document.EndMs} 毫秒。");
+                writer.WriteLine($"- 全檔案 {count} 條記錄，{groups.Count} 個 opcode 與長度組合，{controls.Count} 個 ActorControl 包族與子型別組合，{regressions} 處原始時間回退。");
+                writer.WriteLine($"- 全檔案用途計數為時間軸 {Total(groups, ReplayPacketUse.Timeline)}，參考 {Total(groups, ReplayPacketUse.Reference)}，過濾 {Total(groups, ReplayPacketUse.Filtered)}，待核對 {Total(groups, ReplayPacketUse.Unresolved)}。");
+                writer.WriteLine($"- JSON 含 {document.Entities.Count} 個實體生命週期，{document.InitialState.Count} 條初始狀態，{document.Events.Count} 條區間事件。");
+                writer.WriteLine($"- C# 寫入 {generator.NodeCount} 個排程節點，{generator.Pending.Values.Sum()} 條待核對註釋。");
                 writer.WriteLine();
-                writer.WriteLine("时间轴数据按记录顺序保存。同毫秒的事件保留原顺序。相对时间从区间起点计，坐标使用 Z 高度。");
-                writer.WriteLine("unresolved.tsv 保存未归一化记录的完整负载和偏移，packets.tsv 与 actor-control.tsv 覆盖全文件。");
-                writer.WriteLine("timeline.g.cs 用于复核后接入现有模拟，点名规则和机制判定由脚本作者定义。");
+                writer.WriteLine("時間軸資料按記錄順序儲存。同毫秒的事件保留原順序。相對時間從區間起點計，座標使用 Z 高度。");
+                writer.WriteLine("unresolved.tsv 儲存未歸一化記錄的完整負載和偏移，packets.tsv 與 actor-control.tsv 覆蓋全檔案。");
+                writer.WriteLine("timeline.g.cs 用於複核後接入現有模擬，點名規則和機制判定由指令碼作者定義。");
 
                 WriteEntrySummary(writer, document, groups, classifications);
 
                 if (generator.Pending.Count > 0)
                 {
                     writer.WriteLine();
-                    writer.WriteLine("| 底稿待核对 | 事件数 |");
+                    writer.WriteLine("| 底稿待核對 | 事件數 |");
                     writer.WriteLine("| --- | ---: |");
                     foreach (var kind in generator.Pending.OrderByDescending(item => item.Value).ThenBy(item => item.Key))
                         writer.WriteLine($"| {kind.Key} | {kind.Value} |");
@@ -252,7 +252,7 @@ namespace Simulant.Replay
                 if (reader.Chapters.Count > 0)
                 {
                     writer.WriteLine();
-                    writer.WriteLine("| 章节 | 类型 | 毫秒 | 区内偏移 |");
+                    writer.WriteLine("| 章節 | 型別 | 毫秒 | 區內偏移 |");
                     writer.WriteLine("| ---: | ---: | ---: |");
                     foreach (var chapter in reader.Chapters)
                         writer.WriteLine($"| {chapter.Index} | {chapter.Type} | {chapter.TimestampMs} | 0x{chapter.Offset:X} |");
@@ -274,7 +274,7 @@ namespace Simulant.Replay
                 return;
 
             writer.WriteLine();
-            writer.WriteLine("| 多条目包与场地效果 | Opcode | 全回放包数 | 条目处理 |");
+            writer.WriteLine("| 多條目包與場地效果 | Opcode | 全回放包數 | 條目處理 |");
             writer.WriteLine("| --- | --- | ---: | --- |");
             foreach (var entry in packets)
                 writer.WriteLine($"| {entry.Name} | 0x{entry.Group.First.Opcode:X4} | {entry.Group.Counts.Sum()} | {entry.Handling} |");
@@ -285,42 +285,42 @@ namespace Simulant.Replay
                 var mapEffects = document.Events.Count(e => e.Kind == "MapEffect");
                 var mapStates = document.Events.Count(e => e.Kind == "MapEffectState");
                 writer.WriteLine();
-                writer.WriteLine($"所选区间的 JSON 含 {initialMapEffects} 项起始槽位状态、{mapEffects} 条 MapEffect 和 {mapStates} 条 MapEffectState。");
+                writer.WriteLine($"所選區間的 JSON 含 {initialMapEffects} 項起始槽位狀態、{mapEffects} 條 MapEffect 和 {mapStates} 條 MapEffectState。");
             }
         }
 
         private static string DescribeEntries(string name)
         {
             if (name.StartsWith("MapEffect", StringComparison.Ordinal))
-                return name == "MapEffectStateSnapshot" ? "按变化槽位生成 MapEffectState" : "每个槽位生成一条 MapEffect";
+                return name == "MapEffectStateSnapshot" ? "按變化槽位生成 MapEffectState" : "每個槽位生成一條 MapEffect";
             if (name.StartsWith("ActionEffect", StringComparison.Ordinal))
-                return "每次结算保留一个事件，保留逐目标效果数组，C# 传入命中名单";
+                return "每次結算保留一個事件，保留逐目標效果陣列，C# 傳入命中名單";
             if (name.StartsWith("EffectResult", StringComparison.Ordinal))
-                return "逐条读取确认和附带的状态效果，关联相应结算";
+                return "逐條讀取確認和附帶的狀態效果，關聯相應結算";
             if (name == "StatusEffectList2" || name == "StatusEffectList3")
-                return "待核对负载布局";
+                return "待核對負載佈局";
             if (name.IndexOf("StatusEffectList", StringComparison.Ordinal) >= 0)
-                return "逐槽比较状态，导出新增、刷新和移除";
+                return "逐槽比較狀態，匯出新增、重新整理和移除";
 
             switch (name)
             {
                 case "ActorTimelineBatch":
-                    return "每个实体和时间轴配对生成一条 PlayTimeline";
+                    return "每個實體和時間軸配對生成一條 PlayTimeline";
                 case "PlaceFieldMarkerPreset":
-                    return "展开八个标点槽位，保留启用及清除状态";
+                    return "展開八個標點槽位，保留啟用及清除狀態";
                 case "UpdateParty":
-                    return "遍历成员，维护小队槽位并保留可解析的名单";
+                    return "遍歷成員，維護小隊槽位並保留可解析的名單";
                 case "PlayerSpawn":
                 case "NpcSpawn":
                 case "NpcSpawn2":
-                    return "生成单个实体，逐槽读取附带的初始状态";
+                    return "生成單個實體，逐槽讀取附帶的初始狀態";
                 case "UpdateHate":
                 case "UpdateHater":
-                    return "仇恨列表包，作为调查参考";
+                    return "仇恨列表包，作為調查參考";
                 case "UpdatePartyMemberPositions":
-                    return "小队位置同步，按过滤规则跳过";
+                    return "小隊位置同步，按過濾規則跳過";
                 case "ContentDirectorSlotAssignments":
-                    return "副本控制器槽分配，作为调查参考";
+                    return "副本控制器槽分配，作為調查參考";
                 default:
                     return null;
             }

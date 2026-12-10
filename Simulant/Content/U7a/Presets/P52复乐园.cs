@@ -60,23 +60,23 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareBosses(Action<SimActor> ready) => Eden.PreparePandora(ready);
 
-        public override string Name => "P5-2 复乐园";
+        public override string Name => "P5-2 復樂園";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 11, 23);
         public override WaymarkLayout Waymarks => WaymarkLayout.Center(100, 100).Circle("A14C32", true, 8);
         public override string Description => 
-            "复乐园 / 光与暗的孤翼。双 T 换仇，依次引导扇形和远近连线。其余人按所选方式分配三座双人塔。";
+            "復樂園 / 光與暗的孤翼。雙 T 換仇，依次引導扇形和遠近連線。其餘人按所選方式分配三座雙人塔。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             new ComboBoxOption<ParadiseTowerRule>(nameof(TowerRule), "踩塔分配方式", DefaultTowerRule, new Map<ParadiseTowerRule>
             {
-                [ParadiseTowerRule.FirstWing] = "按首翼（后、危险侧、安全侧）",
-                [ParadiseTowerRule.LeftRight] = "按左右（后、左、右）",
-                [ParadiseTowerRule.SpawnOrder] = "按出塔顺序（后、第二塔、第三塔）"
-            }, "首塔为后。左右以从首塔面向场中为准。"),
-            new ComboBoxOption<ParadiseTowerGroups>(nameof(TowerGroups), "踩塔者顺序", DefaultTowerGroups, new Map<ParadiseTowerGroups>
+                [ParadiseTowerRule.FirstWing] = "按首翼（後、危險側、安全側）",
+                [ParadiseTowerRule.LeftRight] = "按左右（後、左、右）",
+                [ParadiseTowerRule.SpawnOrder] = "按出塔順序（後、第二塔、第三塔）"
+            }, "首塔為後。左右以從首塔面向場中為準。"),
+            new ComboBoxOption<ParadiseTowerGroups>(nameof(TowerGroups), "踩塔者順序", DefaultTowerGroups, new Map<ParadiseTowerGroups>
             {
                 [ParadiseTowerGroups.H12D12D34] = "H12 D12 D34",
                 [ParadiseTowerGroups.H12D34D12] = "H12 D34 D12",
@@ -84,20 +84,20 @@ namespace Simulant.Content.U7a.Presets
                 [ParadiseTowerGroups.D12D34H12] = "D12 D34 H12",
                 [ParadiseTowerGroups.D34H12D12] = "D34 H12 D12",
                 [ParadiseTowerGroups.D34D12H12] = "D34 D12 H12"
-            }, "三组依次对应所选分配方式的三座塔。"),
+            }, "三組依次對應所選分配方式的三座塔。"),
             new ComboBoxOption<ParadiseTower>(nameof(FirstTower), "第一塔位置", ParadiseTower.Random, new Map<ParadiseTower>
             {
-                [ParadiseTower.Random] = "随机",
+                [ParadiseTower.Random] = "隨機",
                 [ParadiseTower.South] = "南",
-                [ParadiseTower.Northeast] = "东北",
+                [ParadiseTower.Northeast] = "東北",
                 [ParadiseTower.Northwest] = "西北"
             }),
-            U7aExerciseOptions.Turn(nameof(Rotation), "塔出现顺序"),
-            new ComboBoxOption<ParadiseWings>(nameof(Wings), "光暗顺序", ParadiseWings.Random, new Map<ParadiseWings>
+            U7aExerciseOptions.Turn(nameof(Rotation), "塔出現順序"),
+            new ComboBoxOption<ParadiseWings>(nameof(Wings), "光暗順序", ParadiseWings.Random, new Map<ParadiseWings>
             {
-                [ParadiseWings.Random] = "随机",
-                [ParadiseWings.DarkFirst] = "先暗后光",
-                [ParadiseWings.LightFirst] = "先光后暗"
+                [ParadiseWings.Random] = "隨機",
+                [ParadiseWings.DarkFirst] = "先暗後光",
+                [ParadiseWings.LightFirst] = "先光後暗"
             })
         };
 
@@ -135,7 +135,7 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = _round.Build();
-            timeline.At(28.35, Complete, "复乐园结束");
+            timeline.At(28.35, Complete, "復樂園結束");
             return timeline;
         }
 
@@ -189,7 +189,7 @@ namespace Simulant.Content.U7a.Presets
                 var thirdTowerHit = _occurrence == 1 ? 21.358 : 21.388;
                 var timeline = new SimTimeline();
                 if (_occurrence == 1)
-                    timeline.At(0, () => Eden.ShowDialogue(_fight.Self, 35, Scene.PandoraNameId), "潘多拉的复乐园台词");
+                    timeline.At(0, () => Eden.ShowDialogue(_fight.Self, 35, Scene.PandoraNameId), "潘多拉的復樂園臺詞");
 
                 timeline.At(0, () =>
                 {
@@ -198,19 +198,19 @@ namespace Simulant.Content.U7a.Presets
                     _openingHeading = Eden.PandoraHeading;
                     Eden.LockPandoraFacing();
                     CastFrom(Eden.Pandora, ActionId.复乐园, 3.7f, Eden.PandoraHeading);
-                }, "复乐园读条");
-                timeline.At(4.008, () => Eden.Pandora.ExecuteActionEffect(ActionId.复乐园, Eden.Pandora, Eden.PandoraHeading, null, 1, 3.1f), "复乐园结算");
+                }, "復樂園讀條");
+                timeline.At(4.008, () => Eden.Pandora.ExecuteActionEffect(ActionId.复乐园, Eden.Pandora, Eden.PandoraHeading, null, 1, 3.1f), "復樂園結算");
                 timeline.At(4.803, () =>
                 {
                     ShowTower(0);
                     Move(_initialTank, FirstRolePosition(0), 9, firstTowerHit);
                     foreach (var slot in TowerPair(0))
                         Move(slot, Spot(TowerCenter(0)), 8.5, firstTowerHit);
-                }, "第一塔出现");
+                }, "第一塔出現");
                 if (_occurrence == 1)
                 {
-                    timeline.At(5.949, () => Eden.ShowDialogue(_fight.Self, 39, Scene.RyneNameId), "琳的复乐园台词");
-                    timeline.At(11.015, () => Eden.ShowDialogue(_fight.Self, 40, Scene.GaiaNameId), "盖娅的复乐园台词");
+                    timeline.At(5.949, () => Eden.ShowDialogue(_fight.Self, 39, Scene.RyneNameId), "琳的復樂園臺詞");
+                    timeline.At(11.015, () => Eden.ShowDialogue(_fight.Self, 40, Scene.GaiaNameId), "蓋婭的復樂園臺詞");
                 }
                 timeline.At(7.014, () =>
                 {
@@ -218,35 +218,35 @@ namespace Simulant.Content.U7a.Presets
                     Eden.Pandora.ActorControl(ActorControlCategory.SetModelState, 4);
                     StartTether(0);
                     MoveAll(FirstPosition, 13.75, Math.Max(firstTowerHit, firstCleave));
-                }, "首翼亮起与连线");
-                timeline.At(7.117, () => CastFrom(Eden.Pandora, opening, 6.6f, Eden.PandoraHeading), "光与暗的孤翼读条");
-                timeline.At(8.300, () => ShowTower(1), "第二塔出现");
-                timeline.At(11.751, () => ShowTower(2), "第三塔出现");
-                timeline.At(11.4, () => UseTankAction(TankForWing(1), provoke: true), "另一名坦克挑衅");
+                }, "首翼亮起與連線");
+                timeline.At(7.117, () => CastFrom(Eden.Pandora, opening, 6.6f, Eden.PandoraHeading), "光與暗的孤翼讀條");
+                timeline.At(8.300, () => ShowTower(1), "第二塔出現");
+                timeline.At(11.751, () => ShowTower(2), "第三塔出現");
+                timeline.At(11.4, () => UseTankAction(TankForWing(1), provoke: true), "另一名坦克挑釁");
                 timeline.At(12.5, () =>
                 {
                     if (Eden.PandoraMainTank == TankForWing(1))
                         UseTankAction(_initialTank, provoke: false);
                 }, "原一仇退避");
-                timeline.At(14.001, () => Eden.Pandora.ExecuteActionEffect(opening, Eden.Pandora, Eden.PandoraHeading, null, 1, 0.2f), "光与暗的孤翼读条结算");
+                timeline.At(14.001, () => Eden.Pandora.ExecuteActionEffect(opening, Eden.Pandora, Eden.PandoraHeading, null, 1, 0.2f), "光與暗的孤翼讀條結算");
                 AddTowerResolution(timeline, 0, 14.249, firstTowerHit);
                 timeline.At(firstCleave, () => ResolveCleave(0), "第一翼扇形");
                 timeline.At(Math.Max(firstTowerHit, firstCleave), () => MoveAll(SecondPosition, 17.62, thirdTowerHit, true),
-                    "穿场到后两塔及第二翼引导位");
-                timeline.At(15.140, () => ResolveTether(0), "第一翼连线死刑");
-                timeline.At(15.528, () => StartTether(1), "切换第二翼连线");
+                    "穿場到後兩塔及第二翼引導位");
+                timeline.At(15.140, () => ResolveTether(0), "第一翼連線死刑");
+                timeline.At(15.528, () => StartTether(1), "切換第二翼連線");
                 AddTowerResolution(timeline, 1, 17.777, SecondTowerHit);
                 timeline.At(SecondCleave, () => ResolveCleave(1), "第二翼扇形");
-                timeline.At(18.797, () => Eden.Pandora.ActorControl(ActorControlCategory.SetModelState, 0), "孤翼模型恢复");
-                timeline.At(18.860, () => ResolveTether(1), "第二翼连线死刑");
-                timeline.At(19.486, () => Eden.Pandora.CancelTether(), "孤翼连线结束");
+                timeline.At(18.797, () => Eden.Pandora.ActorControl(ActorControlCategory.SetModelState, 0), "孤翼模型恢復");
+                timeline.At(18.860, () => ResolveTether(1), "第二翼連線死刑");
+                timeline.At(19.486, () => Eden.Pandora.CancelTether(), "孤翼連線結束");
                 AddTowerResolution(timeline, 2, 21.268, thirdTowerHit);
                 timeline.At(thirdTowerHit + 0.05, () =>
                 {
                     Move(TankForWing(1), Spot(Center + new Vector2(0, -8), 0.4f), 23.40, 23.40, true);
                     Move(_initialTank, Spot(Center + new Vector2(0, 8), 0.4f), 23.40, 23.40, true);
                     Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly;
-                }, "三塔结束后由当前一仇拉正");
+                }, "三塔結束後由當前一仇拉正");
                 if (_occurrence == 1)
                 {
                     PandoraAutoAttack.Add(timeline, _fight, 23.628, 24.383);
@@ -281,7 +281,7 @@ namespace Simulant.Content.U7a.Presets
                         _fight.Map(slot, 0x80, 0x40);
                     _towerCounts[wave] = count;
                 }
-                _fight.Scheduler.ScheduleAfter(0.12, () => RefreshTower(wave), "刷新双人塔人数演出");
+                _fight.Scheduler.ScheduleAfter(0.12, () => RefreshTower(wave), "重新整理雙人塔人數演出");
             }
 
             private void AddTowerResolution(SimTimeline timeline, int wave, double hide, double hit)
@@ -292,13 +292,13 @@ namespace Simulant.Content.U7a.Presets
                     _towerCounts[wave] = -1;
                     _fight.Helper(1, tower, (float)tower.HeadingTo(Center));
                     _fight.Map(TowerMapSlot(wave), 8, 4);
-                }, $"第 {wave + 1} 塔结束预兆");
-                timeline.At(hit, () => ResolveTower(wave, tower), $"第 {wave + 1} 塔结算");
+                }, $"第 {wave + 1} 塔結束預兆");
+                timeline.At(hit, () => ResolveTower(wave, tower), $"第 {wave + 1} 塔結算");
             }
 
             private void ResolveTower(int wave, Vector2 point)
             {
-                var name = $"第 {wave + 1} 座双人塔";
+                var name = $"第 {wave + 1} 座雙人塔";
                 var snapshot = PartySnapshot.Capture(Eden.Party);
                 var vulnerable = snapshot.Members.Where(member => _fight.Now < _magicVulnerableUntil[member.Slot]).Select(member => member.Slot).ToArray();
                 var expected = TowerPair(wave);
@@ -306,7 +306,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     LockedSnapshot = snapshot,
                     MinPlayers = 2,
-                    Check = members => members.Any(member => vulnerable.Contains(member.Slot)) ? "有队员在魔法受伤加重期间踩塔。" : null,
+                    Check = members => members.Any(member => vulnerable.Contains(member.Slot)) ? "有隊員在魔法受傷加重期間踩塔。" : null,
                     Visual = result =>
                     {
                         var helper = _fight.Helpers[1];
@@ -341,7 +341,7 @@ namespace Simulant.Content.U7a.Presets
                     return;
                 var snapshot = PartySnapshot.Capture(Eden.Party);
                 ShowTether(wave, FindTetherTarget(snapshot, wave, wave == 0 ? _firstCleaveTarget : Eden.PandoraMainTank));
-                _fight.Scheduler.ScheduleAfter(0.12, () => RefreshTether(wave), "按距离更新孤翼连线");
+                _fight.Scheduler.ScheduleAfter(0.12, () => RefreshTether(wave), "按距離更新孤翼連線");
             }
 
             private int FindTetherTarget(PartySnapshot snapshot, int wave, int cleaveTarget)
@@ -380,7 +380,7 @@ namespace Simulant.Content.U7a.Presets
                     Heading = CleaveHeading(facing, dark),
                     FailureSeverity = MechanicFailureSeverity.Warning,
                     MaxPlayers = 1,
-                    Check = _ => target == expected ? null : "本次扇形没有由应有的坦克承伤，请检查换仇时机。",
+                    Check = _ => target == expected ? null : "本次扇形沒有由應有的坦克承傷，請檢查換仇時機。",
                     Visual = result =>
                     {
                         Eden.Pandora.ExecuteActionEffect(action, Eden.Pandora, facing, result.HitActors,
@@ -406,7 +406,7 @@ namespace Simulant.Content.U7a.Presets
                 var expected = TankForWing(1 - wave);
                 var dark = Dark(wave);
                 var action = dark ? ActionId.光与暗的孤翼_近连线 : ActionId.光与暗的孤翼_远连线;
-                var name = $"第 {wave + 1} 翼{(dark ? "最近" : "最远")}连线死刑";
+                var name = $"第 {wave + 1} 翼{(dark ? "最近" : "最遠")}連線死刑";
                 var helper = _fight.Helper(0, Center, _openingHeading);
                 var area = ActionArea.FromAction(action);
                 var vulnerable = snapshot.Members.Where(member => _fight.Now < _magicVulnerableUntil[member.Slot]).Select(member => member.Slot).ToArray();
@@ -415,8 +415,8 @@ namespace Simulant.Content.U7a.Presets
                     LockedSnapshot = snapshot,
                     FailureSeverity = MechanicFailureSeverity.Warning,
                     MaxPlayers = 1,
-                    Check = members => actual != expected ? "坦克需要按亮翼引导最近或最远连线。" :
-                        members.Any(member => vulnerable.Contains(member.Slot)) ? "有队员带着魔法受伤加重吃到连线死刑。" : null,
+                    Check = members => actual != expected ? "坦克需要按亮翼引導最近或最遠連線。" :
+                        members.Any(member => vulnerable.Contains(member.Slot)) ? "有隊員帶著魔法受傷加重吃到連線死刑。" : null,
                     Visual = result =>
                     {
                         helper.ExecuteActionEffect(action, Eden.Party[actual], _openingHeading, result.HitActors,

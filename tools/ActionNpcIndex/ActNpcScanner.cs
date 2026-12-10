@@ -42,7 +42,7 @@ namespace Simulant.ActionNpcTool
             }
             catch (Exception error) when (error is IOException || error is InvalidDataException)
             {
-                throw new IOException($"读取日志失败：{path}", error);
+                throw new IOException($"讀取日誌失敗：{path}", error);
             }
         }
 

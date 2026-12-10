@@ -47,7 +47,7 @@ namespace Simulant.Simulation.Geometry
             RequireLength(minor, nameof(semiMinor));
 
             if (minor > semiMajor)
-                throw new ArgumentOutOfRangeException(nameof(semiMinor), "半短轴不能大于半长轴。");
+                throw new ArgumentOutOfRangeException(nameof(semiMinor), "半短軸不能大於半長軸。");
 
             return new SimPosition(Shape.Ellipse, pos, semiMajor, minor, heading);
         }
@@ -59,7 +59,7 @@ namespace Simulant.Simulation.Geometry
             RequireLength(halfWidth, nameof(halfWidth));
 
             if (halfWidth > halfLength)
-                throw new ArgumentOutOfRangeException(nameof(halfWidth), "半宽不能大于半长，heading 始终表示长边朝向。");
+                throw new ArgumentOutOfRangeException(nameof(halfWidth), "半寬不能大於半長，heading 始終表示長邊朝向。");
 
             return new SimPosition(Shape.Rectangle, pos, halfLength, halfWidth, heading);
         }
@@ -75,10 +75,10 @@ namespace Simulant.Simulation.Geometry
             RequireFinite(Δθ, nameof(Δθ));
 
             if (Δr > r0)
-                throw new ArgumentOutOfRangeException(nameof(Δr), "径向半宽不能大于中间半径。");
+                throw new ArgumentOutOfRangeException(nameof(Δr), "徑向半寬不能大於中間半徑。");
 
             if (Δθ < 0 || Δθ > π)
-                throw new ArgumentOutOfRangeException(nameof(Δθ), "扇环角度半宽必须在 0 至 π 弧度之间。");
+                throw new ArgumentOutOfRangeException(nameof(Δθ), "扇環角度半寬必須在 0 至 π 弧度之間。");
 
             var outer = r0 + Δr;
             RequireLength(outer, nameof(r0));
@@ -198,19 +198,19 @@ namespace Simulant.Simulation.Geometry
         private static void RequirePosition(Vector2 pos)
         {
             if (!IsFinite(pos.X) || !IsFinite(pos.Y))
-                throw new ArgumentOutOfRangeException(nameof(pos), "点位坐标必须是有限数值。");
+                throw new ArgumentOutOfRangeException(nameof(pos), "點位座標必須是有限數值。");
         }
 
         private static void RequireLength(float value, string name)
         {
             if (!IsFinite(value) || value < 0)
-                throw new ArgumentOutOfRangeException(name, "点位范围的轴长、边长和半径必须是非负有限数值。");
+                throw new ArgumentOutOfRangeException(name, "點位範圍的軸長、邊長和半徑必須是非負有限數值。");
         }
 
         private static void RequireFinite(double value, string name)
         {
             if (!IsFinite(value))
-                throw new ArgumentOutOfRangeException(name, "点位角度必须是有限数值，单位为弧度。");
+                throw new ArgumentOutOfRangeException(name, "點位角度必須是有限數值，單位為弧度。");
         }
 
         private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);

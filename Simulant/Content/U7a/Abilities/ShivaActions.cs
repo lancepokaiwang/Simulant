@@ -22,7 +22,7 @@ namespace Simulant.Content.U7a.Abilities
 
         internal static void Kick(U7aPreset fight, SimActor actor, ActionId action, ActionArea area)
         {
-            fight.Run(fight.HitArea(action == ActionId.阔斧回旋踢 ? "斧踢" : "镰踢月环", area, actor.Pos, actor.Heading, result =>
+            fight.Run(fight.HitArea(action == ActionId.阔斧回旋踢 ? "斧踢" : "鐮踢月環", area, actor.Pos, actor.Heading, result =>
                 actor.ExecuteActionEffect(action, actor, result.Heading, result.HitActors, 8, 2.1f), Array.Empty<int>()));
         }
     }

@@ -19,7 +19,7 @@ namespace Simulant.Content.S4b.Presets
         internal override SimScene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
 
         public override int TerritoryId { get; } = 755;
-        public override string Name { get; } = "本体 异三角";
+        public override string Name { get; } = "本體 異三角";
         public override string Author { get; } = "阿洛";
         public override DateTime LastUpdated { get; } = new DateTime(2026, 6, 1);
         public override PhaseData Phase { get; } = Scene.本体P1;
@@ -28,10 +28,10 @@ namespace Simulant.Content.S4b.Presets
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            new ComboBoxOption<bool>(nameof(VerifyEntranceMovement), "入场移动验证", false,
+            new ComboBoxOption<bool>(nameof(VerifyEntranceMovement), "入場移動驗證", false,
                 new Map<bool>
             {
-                [false ] = "关闭", [true ] = "开启：移动到场中后施法"
+                [false ] = "關閉", [true ] = "開啟：移動到場中後施法"
             }),
         };
 
@@ -48,18 +48,18 @@ namespace Simulant.Content.S4b.Presets
             {
                 // 准备 3 秒后，以本体读条为机制时间轴的零点。
                 var mechanic = new SimTimeline();
-                mechanic.At(0, () => boss.Cast(ActionId.异三角_读条), "异三角读条");
-                mechanic.At(3.2, () => StartTriangles(2), "第一组异三角");
-                mechanic.At(5.2, () => StartTriangles(2), "第二组异三角");
-                mechanic.At(7.2, () => StartTriangles(3), "第三组异三角");
-                mechanic.At(20, () => CurrentScene.EntityManager.Delete(boss), "回收本体");
+                mechanic.At(0, () => boss.Cast(ActionId.异三角_读条), "異三角讀條");
+                mechanic.At(3.2, () => StartTriangles(2), "第一組異三角");
+                mechanic.At(5.2, () => StartTriangles(2), "第二組異三角");
+                mechanic.At(7.2, () => StartTriangles(3), "第三組異三角");
+                mechanic.At(20, () => CurrentScene.EntityManager.Delete(boss), "回收本體");
 
                 if (VerifyEntranceMovement)
                     boss.MoveNetworkTo(Vector2.Zero, speedParam: 30,
-                        onArrived: () => Scheduler.ScheduleAfter(1, () => Play(mechanic), "入场后开始异三角"));
+                        onArrived: () => Scheduler.ScheduleAfter(1, () => Play(mechanic), "入場後開始異三角"));
                 else
-                    Scheduler.ScheduleAfter(3, () => Play(mechanic), "本体就绪后开始异三角");
-            }), "生成异三角本体");
+                    Scheduler.ScheduleAfter(3, () => Play(mechanic), "本體就緒後開始異三角");
+            }), "生成異三角本體");
         }
 
         private void StartTriangles(int count)
@@ -77,9 +77,9 @@ namespace Simulant.Content.S4b.Presets
             _remainingTriangles.RemoveAt(pick);
             var eobj = CurrentScene.EntityManager.SpawnEObj(triangle.CreateSpawnSpec(index));
             var timeline = new SimTimeline();
-            timeline.At(1.1, () => CurrentScene.EntityManager.PlayEObjAnimation(eobj, 0, 0x20), "异三角出现");
-            timeline.At(2.6, () => CurrentScene.EntityManager.PlayEObjAnimation(eobj, 0, 0x80), "异三角旋转");
-            timeline.At(9.6, () => CurrentScene.EntityManager.PlayEObjAnimation(eobj, 0, 0x8), "异三角消失");
+            timeline.At(1.1, () => CurrentScene.EntityManager.PlayEObjAnimation(eobj, 0, 0x20), "異三角出現");
+            timeline.At(2.6, () => CurrentScene.EntityManager.PlayEObjAnimation(eobj, 0, 0x80), "異三角旋轉");
+            timeline.At(9.6, () => CurrentScene.EntityManager.PlayEObjAnimation(eobj, 0, 0x8), "異三角消失");
 
             timeline.At(9.7, () =>
             {
@@ -89,7 +89,7 @@ namespace Simulant.Content.S4b.Presets
                         actor.Execute(ActionId.异三角_爆炸);
                         Scheduler.ScheduleAfter(3, () => CurrentScene.EntityManager.Delete(actor), "回收技能假人");
                     });
-            }, "异三角爆炸");
+            }, "異三角爆炸");
 
             return timeline;
         }

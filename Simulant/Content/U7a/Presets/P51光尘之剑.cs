@@ -26,18 +26,18 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareBosses(Action<SimActor> ready) => Eden.PreparePandora(ready);
 
-        public override string Name { get; } = "P5-1 光尘之剑";
+        public override string Name { get; } = "P5-1 光塵之劍";
         public override string Author { get; } = "阿洛";
         public override DateTime LastUpdated { get; } = new DateTime(2026, 11, 23);
-                public override string Description { get; } = "躲避光尘之剑地火，随后处理死亡轮回。面向 Boss 一组左二组右。开启模拟队友后可练习两组四人分摊。";
+                public override string Description { get; } = "躲避光塵之劍地火，隨後處理死亡輪迴。面向 Boss 一組左二組右。開啟模擬隊友後可練習兩組四人分攤。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            new CheckBoxOption(nameof(GenerateSimulatedParty), "生成模拟队友", false),
+            new CheckBoxOption(nameof(GenerateSimulatedParty), "生成模擬隊友", false),
             RoleOption<Role8>(nameof(PlayerSlot)),
-            U7aExerciseOptions.Direction4(nameof(CenterDir4), "地火安全点相对于中心的方向"),
-            U7aExerciseOptions.Direction4(nameof(FirstLineDir4), "地火第一根线相对于安全点的方向"),
-            U7aExerciseOptions.Turn(nameof(RotateDirection), "地火旋转方向"),
+            U7aExerciseOptions.Direction4(nameof(CenterDir4), "地火安全點相對於中心的方向"),
+            U7aExerciseOptions.Direction4(nameof(FirstLineDir4), "地火第一根線相對於安全點的方向"),
+            U7aExerciseOptions.Turn(nameof(RotateDirection), "地火旋轉方向"),
         };
 
         [SimOption] internal bool GenerateSimulatedParty { get; set; }
@@ -62,7 +62,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 Complete();
                 Eden.EntityManager.Delete(Eden.Pandora);
-            }, "光尘之剑练习结束");
+            }, "光塵之劍練習結束");
             return timeline;
         }
 
@@ -141,15 +141,15 @@ namespace Simulant.Content.U7a.Presets
                 {
                     Eden.LockPandoraFacing();
                     CastFrom(Eden.Pandora, ActionId.光尘之剑, 5.7f, Eden.PandoraHeading);
-                }, "光尘之剑读条");
-                timeline.At(0.10, SpawnLines, "生成六条地火线");
-                timeline.At(5.98, () => Eden.Pandora.ExecuteActionEffect(ActionId.光尘之剑, Eden.Pandora, Eden.PandoraHeading, Eden.Party, 8, 3.1f), "光尘之剑全屏分伤结算");
+                }, "光塵之劍讀條");
+                timeline.At(0.10, SpawnLines, "生成六條地火線");
+                timeline.At(5.98, () => Eden.Pandora.ExecuteActionEffect(ActionId.光尘之剑, Eden.Pandora, Eden.PandoraHeading, Eden.Party, 8, 3.1f), "光塵之劍全屏分傷結算");
                 timeline.At(FineLinesAt, () =>
                 {
                     foreach (var line in _lineObjects)
                         Eden.EntityManager.PlayEObjAnimation(line, 1, 2);
-                }, "六条地火细线出现");
-                timeline.At(9.10, () => Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "地火后跟随一仇转向");
+                }, "六條地火細線出現");
+                timeline.At(9.10, () => Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "地火後跟隨一仇轉向");
 
                 _remainingFlares.Clear();
                 for (var index = 0; index < _lines.Length; index++)
@@ -163,10 +163,10 @@ namespace Simulant.Content.U7a.Presets
                     _stackCastOrigin = Eden.Pandora.Pos;
                     _stackCastHeading = Eden.PandoraHeading;
                     CastFrom(Eden.Pandora, ActionId.死亡轮回_潘多拉读条, 7.7f, Eden.PandoraHeading);
-                }, "死亡轮回读条");
-                timeline.At(32.88, () => Eden.Pandora.ExecuteActionEffect(ActionId.死亡轮回_潘多拉读条, Eden.Pandora, Eden.PandoraHeading, null, 1, 3.1f), "死亡轮回本体结算");
-                timeline.At(SplitHit, ResolveStacks, "两组四人分摊结算");
-                timeline.At(35.95, () => Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "双分摊后恢复一仇转向");
+                }, "死亡輪迴讀條");
+                timeline.At(32.88, () => Eden.Pandora.ExecuteActionEffect(ActionId.死亡轮回_潘多拉读条, Eden.Pandora, Eden.PandoraHeading, null, 1, 3.1f), "死亡輪迴本體結算");
+                timeline.At(SplitHit, ResolveStacks, "兩組四人分攤結算");
+                timeline.At(35.95, () => Eden.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "雙分攤後恢復一仇轉向");
                 AddDialogueAndAutos(timeline);
                 return timeline;
             }
@@ -175,15 +175,15 @@ namespace Simulant.Content.U7a.Presets
             {
                 if (_occurrence == 2)
                 {
-                    timeline.At(15.300, () => Eden.ShowDialogue(_fight.Self, 43, Scene.RyneNameId), "琳的第二轮地火台词");
-                    timeline.At(20.307, () => Eden.ShowDialogue(_fight.Self, 44, Scene.GaiaNameId), "盖娅的第二轮地火台词");
-                    timeline.At(27.392, () => Eden.ShowDialogue(_fight.Self, 37, Scene.PandoraNameId), "潘多拉的第二轮地火台词");
+                    timeline.At(15.300, () => Eden.ShowDialogue(_fight.Self, 43, Scene.RyneNameId), "琳的第二輪地火臺詞");
+                    timeline.At(20.307, () => Eden.ShowDialogue(_fight.Self, 44, Scene.GaiaNameId), "蓋婭的第二輪地火臺詞");
+                    timeline.At(27.392, () => Eden.ShowDialogue(_fight.Self, 37, Scene.PandoraNameId), "潘多拉的第二輪地火臺詞");
                 }
                 else if (_occurrence == 3)
                 {
-                    timeline.At(24.853, () => Eden.ShowDialogue(_fight.Self, 45, Scene.GaiaNameId), "盖娅的第三轮地火台词");
-                    timeline.At(29.858, () => Eden.ShowDialogue(_fight.Self, 46, Scene.RyneNameId), "琳的第三轮地火台词");
-                    timeline.At(34.836, () => Eden.ShowDialogue(_fight.Self, 47, Scene.PandoraNameId), "潘多拉的第三轮地火台词");
+                    timeline.At(24.853, () => Eden.ShowDialogue(_fight.Self, 45, Scene.GaiaNameId), "蓋婭的第三輪地火臺詞");
+                    timeline.At(29.858, () => Eden.ShowDialogue(_fight.Self, 46, Scene.RyneNameId), "琳的第三輪地火臺詞");
+                    timeline.At(34.836, () => Eden.ShowDialogue(_fight.Self, 47, Scene.PandoraNameId), "潘多拉的第三輪地火臺詞");
                 }
 
                 PandoraAutoAttack.Add(timeline, _fight, 9.152, 9.830);
@@ -211,7 +211,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 var line = _lines[index];
                 var firstHit = FirstHitAt(index / 2);
-                timeline.At(firstHit - GlowLead, () => Eden.EntityManager.PlayEObjAnimation(_lineObjects[index], 0x20, 0x10), "地火线发光");
+                timeline.At(firstHit - GlowLead, () => Eden.EntityManager.PlayEObjAnimation(_lineObjects[index], 0x20, 0x10), "地火線發光");
                 timeline.At(firstHit - 6.94, () =>
                 {
                     for (var side = 0; side < FirstActions.Length; side++)
@@ -221,9 +221,9 @@ namespace Simulant.Content.U7a.Presets
                         helper.Cast(FirstActions[side], target: helper, castTime: 6.7f, omenHeading: heading,
                             omenDelay: 0, executeOnFinish: false);
                     }
-                }, "地火光暗预兆");
-                timeline.At(firstHit - 0.06, () => Eden.EntityManager.PlayEObjAnimation(_lineObjects[index], 4, 8), "地火双向箭头");
-                timeline.At(firstHit + 2.12, () => Eden.EntityManager.Delete(_lineObjects[index]), "地火线消失");
+                }, "地火光暗預兆");
+                timeline.At(firstHit - 0.06, () => Eden.EntityManager.PlayEObjAnimation(_lineObjects[index], 4, 8), "地火雙向箭頭");
+                timeline.At(firstHit + 2.12, () => Eden.EntityManager.Delete(_lineObjects[index]), "地火線消失");
 
                 for (var side = 0; side < FirstActions.Length; side++)
                 {
@@ -238,7 +238,7 @@ namespace Simulant.Content.U7a.Presets
                         if (Vector2.DistanceSquared(point, Center) > LastLineOriginRadius * LastLineOriginRadius)
                             break;
                         var action = step == 0 ? firstAction : stepAction;
-                        var name = step == 0 ? "地火首段" : "地火推进";
+                        var name = step == 0 ? "地火首段" : "地火推進";
                         var hit = firstHit + step * 2.055;
                         timeline.At(hit, () => ResolveLine(helperIndex, action, point, heading, name), name);
                         if (hit >= SplitFormationAt)
@@ -267,8 +267,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 var firstHit = FirstHitAt(0);
                 var glow = firstHit - GlowLead;
-                timeline.At(FineLinesAt, () => _fight.MoveAll(_ => _approachArea, _offset + glow, _offset + glow), "细线出现后靠近地火一侧");
-                AddMove(glow, 0, SafePocket(0, 11), firstHit, true, "首组发光后确定地火安全区");
+                timeline.At(FineLinesAt, () => _fight.MoveAll(_ => _approachArea, _offset + glow, _offset + glow), "細線出現後靠近地火一側");
+                AddMove(glow, 0, SafePocket(0, 11), firstHit, true, "首組發光後確定地火安全區");
 
                 for (var group = 0; group < LineGroups; group++)
                 {
@@ -279,7 +279,7 @@ namespace Simulant.Content.U7a.Presets
                     {
                         var nextHit = FirstHitAt(nextLeg);
                         AddMove(nextHit + 0.24, nextLeg, SafePocket(nextLeg, 11), nextHit + 1.78,
-                            false, "多次穿线的队员转入下一对地火安全区");
+                            false, "多次穿線的隊員轉入下一對地火安全區");
                     }
                 }
 
@@ -293,13 +293,13 @@ namespace Simulant.Content.U7a.Presets
                         var arrive = approach.HasValue ? SplitAfterFlareAt - 0.27 : SplitHit - 0.35;
                         _fight.Move(slot, approach ?? _stackAreas[side], _offset + arrive, _offset + SplitHit);
                     }
-                }, "地火末段分成两组");
+                }, "地火末段分成兩組");
                 timeline.At(SplitAfterFlareAt, () =>
                 {
                     for (var slot = 0; slot < Eden.Party.Count; slot++)
                         if (_stackApproach[slot & 1].HasValue)
                             _fight.Move(slot, _stackAreas[slot & 1], _offset + SplitHit - 0.12, _offset + SplitHit, urgent: true);
-                }, "最后一组地火通过后进入分摊区");
+                }, "最後一組地火透過後進入分攤區");
 
                 void AddMove(double time, int leg, Vector2 pocket, double arrive, bool moveBoth, string name)
                     => timeline.At(time, () => MoveToSafeAreas(leg, pocket, arrive, moveBoth), name);
@@ -332,7 +332,7 @@ namespace Simulant.Content.U7a.Presets
                     var distance = Distance(Eden.Party[member].Pos, destination.Midpoint()) + destination.DeviationRadius;
                     var spare = deadline - _fight.Now - distance / 6 - 0.18;
                     var delay = Max(0, Min(0.58, spare)) * (0.15 + 0.85 * _fight.Random.NextDouble());
-                    _fight.Scheduler.ScheduleAfter(delay, () => _fight.Move(member, destination, deadline, _offset + SplitFormationAt), "队员穿地火");
+                    _fight.Scheduler.ScheduleAfter(delay, () => _fight.Move(member, destination, deadline, _offset + SplitFormationAt), "隊員穿地火");
                 }
 
                 _previousMainTank = mainTank;
@@ -367,7 +367,7 @@ namespace Simulant.Content.U7a.Presets
                     CanStackAt(point, StackTolerance, SplitFormationAt));
                 if (!FindStackPair(early, pocket, leftReference, rightReference) &&
                     !FindStackPair(points.Where(point => CanStackAt(point, StackTolerance, SplitAfterFlareAt)), pocket, leftReference, rightReference))
-                    throw new InvalidOperationException("无法为死亡轮回找到两侧的分摊区域。");
+                    throw new InvalidOperationException("無法為死亡輪迴找到兩側的分攤區域。");
 
                 var forward = UnitVector(_stackCastHeading);
                 for (var side = 0; side < _stackPositions.Length; side++)
@@ -490,7 +490,7 @@ namespace Simulant.Content.U7a.Presets
                     }
 
                     var member = target.Value;
-                    var name = $"双分摊第 {side + 1} 组";
+                    var name = $"雙分攤第 {side + 1} 組";
                     var expected = _fight.Solo ? new[] { _fight.Self } :
                         Enumerable.Range(0, Eden.Party.Count).Where(slot => (slot & 1) == side).ToArray();
                     stacks.Add(new AreaMechanic(name, _stackArea, location)

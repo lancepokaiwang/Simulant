@@ -16,7 +16,7 @@ namespace Simulant.Game
                 throw new ArgumentNullException(nameof(name));
 
             if (name.IndexOf('\0') >= 0)
-                throw new ArgumentException("实体名字不能包含空字符。", nameof(name));
+                throw new ArgumentException("實體名字不能包含空字元。", nameof(name));
 
             var bytes = new byte[32];
 
@@ -29,7 +29,7 @@ namespace Simulant.Game
             }
             catch (EncoderFallbackException error)
             {
-                throw new ArgumentException("实体名字包含无效的 Unicode 字符。", nameof(name), error);
+                throw new ArgumentException("實體名字包含無效的 Unicode 字元。", nameof(name), error);
             }
 
             return bytes;
@@ -53,7 +53,7 @@ namespace Simulant.Game
         public static ushort EncodeUShortCoord(float coord)
         {
             if (float.IsNaN(coord) || float.IsInfinity(coord))
-                throw new ArgumentOutOfRangeException(nameof(coord), "坐标必须为有限数。");
+                throw new ArgumentOutOfRangeException(nameof(coord), "座標必須為有限數。");
 
             // 先在浮点范围内截断，避免极大坐标转成整数时溢出并反向落到下界。
             var raw = Math.Round((coord + 1000.0) / CoordScale);
@@ -81,7 +81,7 @@ namespace Simulant.Game
         public static ushort EncodeUShortHeading(float heading)
         {
             if (float.IsNaN(heading) || float.IsInfinity(heading))
-                throw new ArgumentOutOfRangeException(nameof(heading), "朝向必须为有限数。");
+                throw new ArgumentOutOfRangeException(nameof(heading), "朝向必須為有限數。");
 
             var normalized = Mod(heading + π, π2);
             var raw = (int)Math.Round(normalized / HeadingScale);

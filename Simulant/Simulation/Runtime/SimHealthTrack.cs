@@ -12,7 +12,7 @@ namespace Simulant.Simulation.Runtime
         public SimHealthTrack(params (double Seconds, uint Hp)[] samples)
         {
             if (samples == null || samples.Length == 0)
-                throw new ArgumentException("血量时间轴至少需要一个采样点。", nameof(samples));
+                throw new ArgumentException("血量時間軸至少需要一個取樣點。", nameof(samples));
 
             _samples = ((double Seconds, uint Hp)[])samples.Clone();
             for (var index = 0; index < _samples.Length; index++)
@@ -20,7 +20,7 @@ namespace Simulant.Simulation.Runtime
                 var time = _samples[index].Seconds;
                 SimTimeline.ValidateSeconds(time, nameof(samples));
                 if (index > 0 && time <= _samples[index - 1].Seconds)
-                    throw new ArgumentException("血量采样时间必须严格递增。", nameof(samples));
+                    throw new ArgumentException("血量取樣時間必須嚴格遞增。", nameof(samples));
             }
         }
 
@@ -54,7 +54,7 @@ namespace Simulant.Simulation.Runtime
             SimTimeline.ValidateSeconds(startSeconds, nameof(startSeconds));
 
             var end = startSeconds + _samples[_samples.Length - 1].Seconds;
-            scheduler.Schedule(startSeconds, Update, "开始回放实体血量");
+            scheduler.Schedule(startSeconds, Update, "開始回放實體血量");
 
             void Update()
             {
@@ -67,7 +67,7 @@ namespace Simulant.Simulation.Runtime
                     actor.SetHp(hp);
 
                 if (now < end)
-                    scheduler.Schedule(Math.Min(end, now + UpdateInterval), Update, "插值更新实体血量");
+                    scheduler.Schedule(Math.Min(end, now + UpdateInterval), Update, "插值更新實體血量");
             }
         }
     }

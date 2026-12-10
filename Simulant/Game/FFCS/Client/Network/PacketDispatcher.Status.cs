@@ -15,7 +15,7 @@ namespace Simulant.Game.FFCS.Client.Network
             var function = HandleStatusEffectListDoublePacketFuncPtr;
 
             if (function == IntPtr.Zero)
-                throw new InvalidOperationException("原生角色状态更新函数尚未定位。");
+                throw new InvalidOperationException("原生角色狀態更新函式尚未定位。");
 
             function.Call(entityId, RemoteInput.Struct(packet), (byte)0);
         }

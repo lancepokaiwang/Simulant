@@ -54,7 +54,7 @@ namespace Simulant.Utils
                 throw new ArgumentNullException(nameof(costSelector));
 
             if (src.Length != tgt.Length)
-                throw new ArgumentException("src 和 tgt 的长度必须相同。");
+                throw new ArgumentException("src 和 tgt 的長度必須相同。");
 
             int n = src.Length;
 
@@ -62,7 +62,7 @@ namespace Simulant.Utils
                 return (new int[0], 0);
 
             if (n > 30)
-                throw new ArgumentOutOfRangeException(nameof(src), "元素数量过大。");
+                throw new ArgumentOutOfRangeException(nameof(src), "元素數量過大。");
 
             double[,] cost = new double[n, n];
 
@@ -73,7 +73,7 @@ namespace Simulant.Utils
                     double value = costSelector(src[i], tgt[j]);
 
                     if (double.IsNaN(value) || double.IsInfinity(value))
-                        throw new ArgumentException(FormattableString.Invariant($"组 ({i}, {j}) 返回了无效值 {value}。"));
+                        throw new ArgumentException(FormattableString.Invariant($"組 ({i}, {j}) 返回了無效值 {value}。"));
 
                     cost[i, j] = value;
                 }
@@ -135,7 +135,7 @@ namespace Simulant.Utils
                 int srcIndex = prevChoice[curMask];
 
                 if (srcIndex < 0)
-                    throw new InvalidOperationException("未能还原完整匹配结果。");
+                    throw new InvalidOperationException("未能還原完整匹配結果。");
 
                 matchByTgt[tgtIndex] = srcIndex;
                 curMask = prevMask[curMask];

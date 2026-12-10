@@ -26,7 +26,7 @@ namespace Simulant.Core.Entity
             var native = Native;
             var index = native.ObjectIndex;
             if ((ObjectKind != ObjectKind.Pc && ObjectKind != ObjectKind.BattleNpc) || index >= 200 || index % 2 != 0)
-                throw new InvalidOperationException("指定位置的技能演出只支持战斗实体列表中的网络角色。");
+                throw new InvalidOperationException("指定位置的技能演出只支援戰鬥實體列表中的網路角色。");
 
             ReceiveVisual(Id, native.Ptr, actionId, heading,
                 new Vector3(position.X, position.Z, position.Y), new GameObjectId
@@ -69,7 +69,7 @@ namespace Simulant.Core.Entity
             if ((ObjectKind != ObjectKind.Pc && ObjectKind != ObjectKind.BattleNpc) ||
                 (target.ObjectKind != ObjectKind.Pc && target.ObjectKind != ObjectKind.BattleNpc) ||
                 sourceIndex >= 200 || sourceIndex % 2 != 0 || targetIndex >= 200 || targetIndex % 2 != 0)
-                throw new InvalidOperationException("带目标的技能演出只支持战斗实体列表中的网络角色。");
+                throw new InvalidOperationException("帶目標的技能演出只支援戰鬥實體列表中的網路角色。");
 
             ReceiveVisual(Id, sourceNative.Ptr, actionId, heading ?? sourceNative.Rotation,
                 targetNative.Position, new GameObjectId
@@ -143,26 +143,26 @@ namespace Simulant.Core.Entity
             ReadOnlySpan<ActionEffectHandler.TargetEffects> targetEffects, ReadOnlySpan<GameObjectId> targetIds)
         {
             if (ActionEffectHandler.ReceiveFuncPtr == IntPtr.Zero)
-                throw new InvalidOperationException("原生技能结算接收函数尚未定位。");
+                throw new InvalidOperationException("原生技能結算接收函式尚未定位。");
 
             if (casterPtr == IntPtr.Zero || casterEntityId == 0 || casterEntityId == 0xE0000000)
-                throw new ArgumentException("技能演出的施法者身份或地址无效。", nameof(casterEntityId));
+                throw new ArgumentException("技能演出的施法者身份或地址無效。", nameof(casterEntityId));
 
             if (animationTargetId.ObjectId == 0)
-                throw new ArgumentException("技能演出的动画目标身份无效。", nameof(animationTargetId));
+                throw new ArgumentException("技能演出的動畫目標身份無效。", nameof(animationTargetId));
 
             foreach (var targetId in targetIds)
                 if (targetId.ObjectId == 0 || targetId.ObjectId == 0xE0000000)
-                    throw new ArgumentException("技能结算的受击目标身份无效。", nameof(targetIds));
+                    throw new ArgumentException("技能結算的受擊目標身份無效。", nameof(targetIds));
 
             if (actionId == 0 || actionId > ushort.MaxValue)
-                throw new ArgumentOutOfRangeException(nameof(actionId), "技能编号必须能够写入演出技能字段。");
+                throw new ArgumentOutOfRangeException(nameof(actionId), "技能編號必須能夠寫入演出技能欄位。");
 
             if (!IsFinite(targetPosition.X) || !IsFinite(targetPosition.Y) || !IsFinite(targetPosition.Z))
-                throw new ArgumentOutOfRangeException(nameof(targetPosition), "技能目标坐标必须为有限数。");
+                throw new ArgumentOutOfRangeException(nameof(targetPosition), "技能目標座標必須為有限數。");
 
             if (!IsFinite(animationLock) || animationLock < 0)
-                throw new ArgumentOutOfRangeException(nameof(animationLock), "技能动画锁时长必须为非负有限数。");
+                throw new ArgumentOutOfRangeException(nameof(animationLock), "技能動畫鎖時長必須為非負有限數。");
 
             var rotation = PacketCodec.EncodeUShortHeading(heading);
             var sequence = unchecked((uint)Interlocked.Increment(ref _globalSequence));

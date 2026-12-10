@@ -23,7 +23,7 @@ namespace Simulant.Simulation.Mechanics
         public void ScheduleAfter(double seconds, Action action, string name = null)
         {
             if (_schedule == null)
-                throw new InvalidOperationException("机制尚未绑定生命周期，不能添加节点。");
+                throw new InvalidOperationException("機制尚未繫結生命週期，不能新增節點。");
 
             _schedule(seconds, action, name);
         }
@@ -37,7 +37,7 @@ namespace Simulant.Simulation.Mechanics
             _worldAnchors = actors.Where(actor => actor != null && actor.IsActive).Select(actor => actor.Entity).ToArray();
 
             if (_worldAnchors.Length == 0)
-                throw new InvalidOperationException("机制至少需要一名有效候选角色作为世界身份依据。");
+                throw new InvalidOperationException("機制至少需要一名有效候選角色作為世界身份依據。");
         }
 
         private MechanicContext(MechanicContext original, Action<double, Action, string> schedule)

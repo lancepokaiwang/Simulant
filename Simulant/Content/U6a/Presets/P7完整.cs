@@ -17,15 +17,15 @@ namespace Simulant.Content.U6a.Presets
     [PhaseSelectionOrder(7.9)]
     internal sealed class P7完整 : U6aPreset
     {
-        public override string Name => "P7 完整阶段";
-        public override string Description => "从异史终结开始，连续练习百京核爆剑、死亡轮回剑、十亿核爆剑及八组三剑一体。";
+        public override string Name => "P7 完整階段";
+        public override string Description => "從異史終結開始，連續練習百京核爆劍、死亡輪迴劍、十億核爆劍及八組三劍一體。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             P71百京核爆剑.FireStrategyOption(),
             P72死亡轮回剑.TowerGroupsOption(),
             BaitOrderOption(),
-            new CheckBoxOption(nameof(PlayEnrage), "直至无尽顿悟剑狂暴结算", false)
+            new CheckBoxOption(nameof(PlayEnrage), "直至無盡頓悟劍狂暴結算", false)
         };
 
         // 本体血量曲线以异史终结结算为零点。
@@ -53,7 +53,7 @@ namespace Simulant.Content.U6a.Presets
         {
             var timeline = new SimTimeline();
             if (!PlayEnrage)
-                timeline.At(0, () => Health.Play(Boss, Scheduler, Origin), "开始回放本体血量");
+                timeline.At(0, () => Health.Play(Boss, Scheduler, Origin), "開始回放本體血量");
 
             // 时间轴从异史终结结算开始。
             timeline.At(0, () =>
@@ -62,11 +62,11 @@ namespace Simulant.Content.U6a.Presets
                 _openingMusic = true;
                 _host.EnvironmentService.SetBgm(1);
                 PointEffect(2, ActionId.异史终结, Center + new Vector2(0, -12), Arena.Party);
-            }, "异史终结");
-            timeline.At(4.939, () => Boss.ActorSetPos(new Vector3(Center, 0), 0), "龙威骑神托尔丹回中");
-            timeline.At(8.992, () => Boss.SetTargetable(true), "龙威骑神托尔丹可选中");
-            timeline.At(9.074, () => Boss.ActorControl(ActorControlCategory.PlayActionTimeline, 0x1E43), "阶段开场演出");
-            timeline.At(12.059, RestoreOpeningMusic, "切换至 P7 战斗音乐");
+            }, "異史終結");
+            timeline.At(4.939, () => Boss.ActorSetPos(new Vector3(Center, 0), 0), "龍威騎神托爾丹回中");
+            timeline.At(8.992, () => Boss.SetTargetable(true), "龍威騎神托爾丹可選中");
+            timeline.At(9.074, () => Boss.ActorControl(ActorControlCategory.PlayActionTimeline, 0x1E43), "階段開場演出");
+            timeline.At(12.059, RestoreOpeningMusic, "切換至 P7 戰鬥音樂");
 
             var starts = new[] { 13.275, 34.404, 58.966, 92.133, 113.388, 138.839, 172.075, 193.222 };
             var trinity = new[] { 28.461, 52.980, 86.118, 107.314, 132.849, 165.985, 187.217, 213.755 };
@@ -78,22 +78,22 @@ namespace Simulant.Content.U6a.Presets
                 {
                     case 0:
                         timeline.At(start, () => Play(P71百京核爆剑.BuildRound(this, start, occurrence, MainTankDirection, FireStrategy)),
-                            $"第 {occurrence} 轮百京核爆剑");
+                            $"第 {occurrence} 輪百京核爆劍");
                         break;
                     case 1:
                         timeline.At(start, () => Play(P72死亡轮回剑.BuildRound(this, start, occurrence, MainTankDirection, TowerGroups)),
-                            $"第 {occurrence} 轮死亡轮回剑");
+                            $"第 {occurrence} 輪死亡輪迴劍");
                         break;
                     case 2:
                         timeline.At(start, () => Play(P73十亿核爆剑.BuildRound(this, start, occurrence, MainTankDirection)),
-                            $"第 {occurrence} 轮十亿核爆剑");
+                            $"第 {occurrence} 輪十億核爆劍");
                         break;
                 }
                 Trinity.Add(timeline, i, trinity[i], i % 3 == 0 ? start + 12.64 : 0);
             }
 
             const double enrage = 219.828;
-            timeline.At(enrage, () => Play(BuildEnrage(enrage)), "无尽顿悟剑");
+            timeline.At(enrage, () => Play(BuildEnrage(enrage)), "無盡頓悟劍");
             if (PlayEnrage)
                 return timeline;
             timeline.At(222.722, () =>
@@ -106,7 +106,7 @@ namespace Simulant.Content.U6a.Presets
                 Boss.ActorControl(ActorControlCategory.SetStatus, 2);
                 Boss.SetTargetable(false);
                 Arena.EntityManager.SetCombatTarget(null);
-            }, "击败龙威骑神托尔丹");
+            }, "擊敗龍威騎神托爾丹");
             Finish(timeline, 224);
             return timeline;
         }
@@ -122,7 +122,7 @@ namespace Simulant.Content.U6a.Presets
                 CastBoss(ActionId.无尽顿悟剑_读条, 9.7f, front);
                 for (var i = 0; i < 3; i++)
                     CastAt(i, actions[i], centers[i], 0, 10.4f);
-            }, "无尽顿悟剑读条");
+            }, "無盡頓悟劍讀條");
             if (!PlayEnrage)
                 return timeline;
 
@@ -136,33 +136,33 @@ namespace Simulant.Content.U6a.Presets
                     Move(firstSoakers[i], centers[i], start + 10.44, start + 10.90);
                 foreach (var slot in Slots.Except(firstSoakers))
                     Move(slot, Center, start + 10.44, start + 13.92);
-            }, "无尽顿悟剑安排三座单人塔");
-            timeline.At(9.99, () => BossEffect(ActionId.无尽顿悟剑_读条, front), "无尽顿悟剑起手");
+            }, "無盡頓悟劍安排三座單人塔");
+            timeline.At(9.99, () => BossEffect(ActionId.无尽顿悟剑_读条, front), "無盡頓悟劍起手");
             timeline.At(10.69, () =>
             {
                 var snapshot = PartySnapshot.Capture(Arena.Party);
                 for (var i = 0; i < centers.Length; i++)
                     HitEnrageTower(snapshot, i, actions[i]);
-            }, "无尽顿悟剑三塔结算");
+            }, "無盡頓悟劍三塔結算");
             timeline.At(10.8, () =>
             {
                 for (var i = 0; i < secondSoakers.Length; i++)
                     Move(secondSoakers[i], centers[i], start + 13.68, start + 13.98);
-            }, "无尽顿悟剑安排后续踩塔");
+            }, "無盡頓悟劍安排後續踩塔");
             var pulses = new[] { (Swing: 13.11, Hit: 13.92, Blast: 14.99), (Swing: 16.16, Hit: 16.97, Blast: 18.05) };
             for (var pulse = 0; pulse < pulses.Length; pulse++)
             {
                 var timing = pulses[pulse];
                 var final = pulse == pulses.Length - 1;
                 var empty = new List<int>();
-                timeline.At(timing.Swing, () => BossEffect(ActionId.无尽顿悟剑_挥剑, front), "无尽顿悟剑挥剑");
+                timeline.At(timing.Swing, () => BossEffect(ActionId.无尽顿悟剑_挥剑, front), "無盡頓悟劍揮劍");
                 timeline.At(timing.Hit, () =>
                 {
                     var snapshot = PartySnapshot.Capture(Arena.Party);
                     for (var i = 0; i < centers.Length; i++)
                         if (!HitEnrageTower(snapshot, i, ActionId.无尽顿悟剑_塔内攻击))
                             empty.Add(i);
-                }, "无尽顿悟剑塔内攻击");
+                }, "無盡頓悟劍塔內攻擊");
                 timeline.At(timing.Blast, () =>
                 {
                     var survivors = Arena.Party.Where(actor => !spent.Contains(actor)).ToArray();
@@ -171,8 +171,8 @@ namespace Simulant.Content.U6a.Presets
                     if (empty.Count != 0)
                         spent.UnionWith(survivors.Where(actor => !actor.JudgementInvulnerable));
                     if (final)
-                        throw new SimMechanicFailedException("无尽顿悟剑狂暴");
-                }, "无尽顿悟剑漏塔结算");
+                        throw new SimMechanicFailedException("無盡頓悟劍狂暴");
+                }, "無盡頓悟劍漏塔結算");
             }
             return timeline;
 

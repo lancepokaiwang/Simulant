@@ -16,7 +16,7 @@ namespace Simulant.Content.U7b.Presets
     [PhaseSelectionOrder(5.5)]
     internal sealed class P55遗弃末世 : U7bPreset
     {
-        public override string Name => "P5-5 遗弃末世（软狂暴）";
+        public override string Name => "P5-5 遺棄末世（軟狂暴）";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot))
@@ -69,8 +69,8 @@ namespace Simulant.Content.U7b.Presets
                 fight.CastBoss(ActionId.遗弃末世_读条, 9.7f);
                 fight.Helper(3, Center, fight.Boss.Heading);
                 fight.MoveParty(Center + new Vector2(0, -12), offset + 9.55, offset + 10.05);
-            }, "遗弃末世读条与集合");
-            timeline.At(9.99, () => fight.BossEffect(ActionId.遗弃末世_读条, fight.Arena.Party), "遗弃末世首次全屏");
+            }, "遺棄末世讀條與集合");
+            timeline.At(9.99, () => fight.BossEffect(ActionId.遗弃末世_读条, fight.Arena.Party), "遺棄末世首次全屏");
             for (var i = 0; i < ground.Length; i++)
             {
                 var round = i;
@@ -86,33 +86,33 @@ namespace Simulant.Content.U7b.Presets
                 {
                     fight.Arena.Party[target].ActorControl(ActorControlCategory.TargetIcon, 0xA1, fight.Arena.Party[target].Id);
                     fight.MoveParty(safe, offset + hit - 0.2, holdUntil, 0.35f, urgent: true);
-                }, $"遗弃末世第 {round + 1} 轮分摊点名");
+                }, $"遺棄末世第 {round + 1} 輪分攤點名");
                 timeline.At(appear, () =>
                 {
                     fight.CastAt(0, ActionId.遗弃末地, first, 0, 4.7f);
                     fight.CastAt(1, ActionId.遗弃末地, second, 0, 4.7f);
                     fight.CastAt(2, ActionId.遗弃末世_橙圈, orange, 0, 4.7f);
-                }, $"遗弃末世第 {round + 1} 轮地面预兆");
-                timeline.At(appear + 1.92, () => fight.Arena.PlayMapEffect((uint)(0x1D + round), 0x20, 0x10), "瓦砾之塔变色");
+                }, $"遺棄末世第 {round + 1} 輪地面預兆");
+                timeline.At(appear + 1.92, () => fight.Arena.PlayMapEffect((uint)(0x1D + round), 0x20, 0x10), "瓦礫之塔變色");
                 timeline.At(hit + 0.01, () =>
                 {
                     fight.Resolve(new[]
                     {
-                        fight.Ground($"遗弃末世第 {round + 1} 轮／遗弃末地（紫圈）", ActionId.遗弃末地, 0, first, area: holeArea),
-                        fight.Ground($"遗弃末世第 {round + 1} 轮／遗弃末地（紫圈）", ActionId.遗弃末地, 1, second, area: holeArea),
-                        fight.Ground($"遗弃末世第 {round + 1} 轮／橙圈", ActionId.遗弃末世_橙圈, 2, orange, area: orangeArea),
-                        fight.Targeted(PartySnapshot.Capture(fight.Arena.Party), $"遗弃末世第 {round + 1} 轮／遗弃末狱（分摊）", ActionId.遗弃末狱, 3, target, AllSlots)
+                        fight.Ground($"遺棄末世第 {round + 1} 輪／遺棄末地（紫圈）", ActionId.遗弃末地, 0, first, area: holeArea),
+                        fight.Ground($"遺棄末世第 {round + 1} 輪／遺棄末地（紫圈）", ActionId.遗弃末地, 1, second, area: holeArea),
+                        fight.Ground($"遺棄末世第 {round + 1} 輪／橙圈", ActionId.遗弃末世_橙圈, 2, orange, area: orangeArea),
+                        fight.Targeted(PartySnapshot.Capture(fight.Arena.Party), $"遺棄末世第 {round + 1} 輪／遺棄末獄（分攤）", ActionId.遗弃末狱, 3, target, AllSlots)
                     });
-                }, $"遗弃末世第 {round + 1} 轮地面与分摊结算");
+                }, $"遺棄末世第 {round + 1} 輪地面與分攤結算");
                 timeline.At(hit + 0.60, () =>
                 {
                     fight.Arena.PlayMapEffect(pattern.FirstSlot, 0x20, 0x10);
                     fight.Arena.PlayMapEffect(pattern.SecondSlot, 0x20, 0x10);
                     holes.Add(first);
                     holes.Add(second);
-                }, "紫圈变为黑洞");
+                }, "紫圈變為黑洞");
                 if (round < 3)
-                    timeline.At(hit + 3.1, () => fight.BossEffect(ActionId.遗弃末世_追加全屏, fight.Arena.Party), "遗弃末世追加全屏");
+                    timeline.At(hit + 3.1, () => fight.BossEffect(ActionId.遗弃末世_追加全屏, fight.Arena.Party), "遺棄末世追加全屏");
             }
             timeline.Repeat(holeCheckStart, holeCheckInterval, holeChecks, _ =>
             {
@@ -121,9 +121,9 @@ namespace Simulant.Content.U7b.Presets
                     (hole == Center ? holeArea : persistentHole).Contains(member.Position, hole, 0))).Select(member => member.Slot).ToArray();
                 if (fallen.Length == 0)
                     return;
-                fight.Report(MechanicError.Rule("遗弃末世／黑洞", fallen, "角色进入已形成的黑洞。").WithAttribution(fallen));
-                throw new SimMechanicFailedException("遗弃末世／黑洞", null, true);
-            }, "检查持续黑洞");
+                fight.Report(MechanicError.Rule("遺棄末世／黑洞", fallen, "角色進入已形成的黑洞。").WithAttribution(fallen));
+                throw new SimMechanicFailedException("遺棄末世／黑洞", null, true);
+            }, "檢查持續黑洞");
             if (completePhase)
             {
                 timeline.At(45.47, () =>
@@ -131,7 +131,7 @@ namespace Simulant.Content.U7b.Presets
                     for (uint slot = 0x1D; slot <= 0x20; slot++)
                         fight.Arena.PlayMapEffect(slot, 8, 4);
                     fight.Arena.PlayMapEffect(0x21, 0x10, 8);
-                }, "软狂暴瓦砾之塔切换至最终演出");
+                }, "軟狂暴瓦礫之塔切換至最終演出");
             }
             return timeline;
         }

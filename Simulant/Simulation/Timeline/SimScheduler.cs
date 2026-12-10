@@ -378,7 +378,7 @@ namespace Simulant.Simulation.Timeline
                 {
                     // 从第一次失败开始计时，期间后续判定仍按原时间运行并报告结果。
                     if (!_failed)
-                        Enqueue(_clock.Elapsed.TotalSeconds + MechanicFailureDelay, BeginFailureDrain, "机制失败后中断时间轴");
+                        Enqueue(_clock.Elapsed.TotalSeconds + MechanicFailureDelay, BeginFailureDrain, "機制失敗後中斷時間軸");
                 }
                 else
                     CancelCore();
