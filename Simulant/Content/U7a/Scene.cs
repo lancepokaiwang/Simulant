@@ -42,7 +42,7 @@ namespace Simulant.Content.U7a
 
             var p1Effects = mapEffects.ToList();
             P1 = new PhaseData("P1", 2, 20134, p1Effects);
-            P1_Fog = new PhaseData("P1 雾龙", 4, 20134, p1Effects);
+            P1_Fog = new PhaseData("P1 霧龍", 4, 20134, p1Effects);
 
             var p2Effects = mapEffects.ToList();
             p2Effects[0x17] = 0x2; // p2 普通地板
@@ -70,7 +70,7 @@ namespace Simulant.Content.U7a
             P5 = new PhaseData("P5", 108, 20099, p5Effects);
 
             var completeEffects = mapEffects.ToList();
-            Complete = new PhaseData("过本", 1, 18, completeEffects);
+            Complete = new PhaseData("過本", 1, 18, completeEffects);
         }
 
         internal static readonly Vector2 Center = new Vector2(100, 100);
@@ -167,7 +167,7 @@ namespace Simulant.Content.U7a
                 EntityManager.SetPartyEnmity(Oracle, alsoSetCombatTarget: false, 63, 100, 5, 5, 10, 10, 10, 10);
                 actorReady();
             });
-            SpawnCrystal(169245, actorReady, message => _host.LogVerbose("[时间结晶] " + message));
+            SpawnCrystal(169245, actorReady, message => _host.LogVerbose("[時間結晶] " + message));
             SpawnWyrm(south, 0, actorReady);
         }
 

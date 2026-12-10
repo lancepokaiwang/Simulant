@@ -13,7 +13,7 @@ namespace Simulant.UI
         private readonly Timer _update = new Timer { Interval = 80 };
         private readonly TabControlEx _tabs = new TabControlEx { Dock = DockStyle.Fill, Padding = new Point(14, 6) };
         private readonly LabelEx _status = new LabelEx { AutoSize = true, Tone = LabelTone.Muted, Margin = new Padding(0, 8, 0, 0) };
-        private readonly ButtonEx _reset = MakeButton("重置默认值");
+        private readonly ButtonEx _reset = MakeButton("重置預設值");
         private GreenScreenStage _stage;
         private GreenScreenAppearance _appearance = GreenScreenAppearance.Default;
         private event Action LoadValues;
@@ -23,7 +23,7 @@ namespace Simulant.UI
         internal GreenScreenForm(PluginHost host)
         {
             _host = host;
-            Text = "绿幕控制";
+            Text = "綠幕控制";
             Icon = PluginWindowIcon;
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Font;
@@ -34,7 +34,7 @@ namespace Simulant.UI
 
             var pin = new CheckBoxEx
             {
-                Text = "窗口置顶",
+                Text = "視窗置頂",
                 Checked = true,
                 Style = CheckBoxStyle.Switch,
                 AutoSize = true,
@@ -51,18 +51,18 @@ namespace Simulant.UI
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            header.Controls.Add(new LabelEx { Text = "区域 1 · 绿幕", AutoSize = true, Tone = LabelTone.Heading, Anchor = AnchorStyles.Left }, 0, 0);
+            header.Controls.Add(new LabelEx { Text = "區域 1 · 綠幕", AutoSize = true, Tone = LabelTone.Heading, Anchor = AnchorStyles.Left }, 0, 0);
             header.Controls.Add(pin, 1, 0);
             header.Controls.Add(_reset, 2, 0);
 
             var floor = AddTab("地板");
             AddColor(floor, () => _appearance.FloorColor, rgb => _appearance.FloorColor = rgb);
-            AddMaterialValue(floor, "自发光", 2, () => _appearance.Emission, v => _appearance.Emission = v);
+            AddMaterialValue(floor, "自發光", 2, () => _appearance.Emission, v => _appearance.Emission = v);
             AddMaterialValue(floor, "漫反射", 1, () => _appearance.Diffuse, v => _appearance.Diffuse = v);
             AddMaterialValue(floor, "高光", 1, () => _appearance.Specular, v => _appearance.Specular = v);
             AddMaterialValue(floor, "泛光", 1, () => _appearance.Glare, v => _appearance.Glare = v);
-            AddLightTab("场内灯", 32, () => _appearance.PointLight, v => _appearance.PointLight = v);
-            AddLightTab("全局光照", 4, () => _appearance.WorldLight, v => _appearance.WorldLight = v);
+            AddLightTab("場內燈", 32, () => _appearance.PointLight, v => _appearance.PointLight = v);
+            AddLightTab("全域性光照", 4, () => _appearance.WorldLight, v => _appearance.WorldLight = v);
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -95,7 +95,7 @@ namespace Simulant.UI
         {
             var grid = AddTab(title);
             AddColor(grid, () => new Vector3(get().X, get().Y, get().Z), rgb => set(new Vector4(rgb, get().W)));
-            AddMaterialValue(grid, "强度", max, () => get().W, value =>
+            AddMaterialValue(grid, "強度", max, () => get().W, value =>
             {
                 var light = get();
                 light.W = value;
@@ -106,7 +106,7 @@ namespace Simulant.UI
         private void AddColor(TableLayoutPanel grid, Func<Vector3> get, Action<Vector3> set)
         {
             var preview = new Panel { Anchor = AnchorStyles.Left | AnchorStyles.Right, Height = 22, Margin = new Padding(0, 3, 8, 3) };
-            var choose = MakeButton("选色");
+            var choose = MakeButton("選色");
             var rgb = get();
             void UpdatePreview()
             {
@@ -127,7 +127,7 @@ namespace Simulant.UI
                 }
             };
 
-            AddRow(grid, new LabelEx { Text = "颜色", Tone = LabelTone.Heading, AutoSize = true, Anchor = AnchorStyles.Left }, preview, choose);
+            AddRow(grid, new LabelEx { Text = "顏色", Tone = LabelTone.Heading, AutoSize = true, Anchor = AnchorStyles.Left }, preview, choose);
             void Change(Vector3 color)
             {
                 set(color);
@@ -235,7 +235,7 @@ namespace Simulant.UI
                 if (enabled)
                 {
                     SetValues(stage.Appearance);
-                    _status.Text = "调节即时生效";
+                    _status.Text = "調節即時生效";
                 }
             }
 
@@ -243,7 +243,7 @@ namespace Simulant.UI
             _reset.Enabled = enabled;
             if (!enabled)
             {
-                _status.Text = "进入区域 1 后可调节";
+                _status.Text = "進入區域 1 後可調節";
             }
         }
 
@@ -260,13 +260,13 @@ namespace Simulant.UI
             {
                 if (_stage?.TryApplyAppearance(_appearance) == true)
                 {
-                    _status.Text = "调节即时生效";
+                    _status.Text = "調節即時生效";
                 }
             }
             catch (Exception error)
             {
-                _status.Text = "调节失败，详情见日志";
-                _host.LogError("调节绿幕失败：" + error.Message);
+                _status.Text = "調節失敗，詳情見日誌";
+                _host.LogError("調節綠幕失敗：" + error.Message);
                 SetValues(_stage.Appearance);
             }
         }

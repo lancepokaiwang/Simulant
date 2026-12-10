@@ -17,17 +17,17 @@ namespace Simulant.Content.U7a.Presets
     [PhaseSelectionOrder(1.3)]
     internal sealed class P13罪壤断 : U7aPreset
     {
-        public override string Name => "P1-3 罪壤断";
+        public override string Name => "P1-3 罪壤斷";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 11, 22);
         public override PhaseData Phase => Scene.P1;
-        public override string Description => "暂未完成。\n\n罪壤断的四根雷火线。默认在东西两侧排队，奇数线去 A，偶数线去 C。四线出现后，无连线者按 H1、H2、MT、ST、D1、D2、D3、D4 的顺序补位，前两人去奇数线。火线四人分摊，雷线三向引导。";
+        public override string Description => "暫未完成。\n\n罪壤斷的四根雷火線。預設在東西兩側排隊，奇數線去 A，偶數線去 C。四線出現後，無連線者按 H1、H2、MT、ST、D1、D2、D3、D4 的順序補位，前兩人去奇數線。火線四人分攤，雷線三向引導。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             U7aExerciseOptions.Player(),
-            new CheckBoxOption(nameof(EastWest), "东西分组", false,
-                "勾选时南北两侧各排一行，奇数线去 D（西），偶数线去 B（东）。默认东西两侧各排一列，奇数线去 A（北），偶数线去 C（南）。")
+            new CheckBoxOption(nameof(EastWest), "東西分組", false,
+                "勾選時南北兩側各排一行，奇數線去 D（西），偶數線去 B（東）。預設東西兩側各排一列，奇數線去 A（北），偶數線去 C（南）。")
         };
 
         private const float FettersDuration = 3.956f;
@@ -83,11 +83,11 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-3.7, () => Eden.SetTankTarget(Boss), "绝命战士仇恨");
-            BeforeOpening(-3.7, () => MoveAll(InitialPartyPosition, FirstLinkAt, 9, urgent: true), "罪壤断全队先排两列");
+            BeforeOpening(-3.7, () => Eden.SetTankTarget(Boss), "絕命戰士仇恨");
+            BeforeOpening(-3.7, () => MoveAll(InitialPartyPosition, FirstLinkAt, 9, urgent: true), "罪壤斷全隊先排兩列");
             foreach (var time in new[] { -3.615, -0.573 })
-                BeforeOpening(time, AutoAttack, "绝命战士普攻");
-            BeforeOpening(FirstLinkAt, () => Link(0, Boss, FirstLinkAt), "罪壤断第一道连线");
+                BeforeOpening(time, AutoAttack, "絕命戰士普攻");
+            BeforeOpening(FirstLinkAt, () => Link(0, Boss, FirstLinkAt), "罪壤斷第一道連線");
         }
 
         private void AutoAttack() => AttackTopEnmity(ActionId.攻击_绝命战士);
@@ -101,10 +101,10 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(entrance, BuildCloneFallOfFaith(_clones[i], i + 1, entrance));
             }
 
-            timeline.At(13.56, () => PositionSide(2, 14.92, 19.1), "奇数线换位");
-            timeline.At(16.69, () => PositionSide(3, 17.45, 21.6), "偶数线换位");
-            timeline.At(22.670, AutoAttack, "绝命战士普攻");
-            timeline.At(24.45, Complete, "罪壤断结束");
+            timeline.At(13.56, () => PositionSide(2, 14.92, 19.1), "奇數線換位");
+            timeline.At(16.69, () => PositionSide(3, 17.45, 21.6), "偶數線換位");
+            timeline.At(22.670, AutoAttack, "絕命戰士普攻");
+            timeline.At(24.45, Complete, "罪壤斷結束");
             return timeline;
         }
 
@@ -114,13 +114,13 @@ namespace Simulant.Content.U7a.Presets
             const double tetherAt = appearAt + 1.035;
             var point = Center + Direction(Math.PI + (2 - wave) * Math.PI / 4) * 20;
             return new SimTimeline()
-                .At(0, () => clone.ActorSetPos(new Vector3(point, 0), Heading(Center - point)), "分身移至入场位置")
+                .At(0, () => clone.ActorSetPos(new Vector3(point, 0), Heading(Center - point)), "分身移至入場位置")
                 .At(appearAt, () =>
                 {
                     Play(clone, 7747);
                     Eden.EntityManager.SetEnemyListVisibility(clone, true);
-                }, "绝命战士分身现身")
-                .At(tetherAt, () => Link(wave, clone, entrance + tetherAt), "罪壤断连线")
+                }, "絕命戰士分身現身")
+                .At(tetherAt, () => Link(wave, clone, entrance + tetherAt), "罪壤斷連線")
                 .At(tetherAt + 0.055, BuildFallOfFaith(clone, wave, entrance + tetherAt + 0.055));
         }
 
@@ -136,25 +136,25 @@ namespace Simulant.Content.U7a.Presets
             var castAction = fire ? ActionId.罪壤断_火读条 : ActionId.罪壤断_雷读条;
             var chargeAction = fire ? ActionId.急冲刺_火 : ActionId.急冲刺_雷;
             var timeline = new SimTimeline()
-                .At(0, () => CastFrom(caster, castAction, (float)castDuration), "罪壤断读条")
-                .At(castEffectAt, () => caster.ExecuteActionEffect(castAction, caster, null, null, 1, 0.6f), "罪壤断读条结算")
-                .At(lockAt, () => Lock(wave, caster), "解除连线并施加浮空拘束")
-                .After(0.52, () => caster.ActorControl(ActorControlCategory.SetModelState, 28), "施法者蓄力姿态")
+                .At(0, () => CastFrom(caster, castAction, (float)castDuration), "罪壤斷讀條")
+                .At(castEffectAt, () => caster.ExecuteActionEffect(castAction, caster, null, null, 1, 0.6f), "罪壤斷讀條結算")
+                .At(lockAt, () => Lock(wave, caster), "解除連線並施加浮空拘束")
+                .After(0.52, () => caster.ActorControl(ActorControlCategory.SetModelState, 28), "施法者蓄力姿態")
                 .At(chargeAt, () => caster.ExecuteActionEffect(chargeAction, Eden.Party[_targets[wave]], _chargeHeadings[wave], null, 1, 3.1f),
-                    "雷火冲锋")
-                .After(hitDelay, () => ResolveHit(wave), "火线分摊或雷线点名结算")
-                .After(0.12, () => caster.ActorControl(ActorControlCategory.SetModelState, 0), "施法者恢复姿态");
+                    "雷火衝鋒")
+                .After(hitDelay, () => ResolveHit(wave), "火線分攤或雷線點名結算")
+                .After(0.12, () => caster.ActorControl(ActorControlCategory.SetModelState, 0), "施法者恢復姿態");
 
             if (!fire)
             {
                 timeline.At(lockAt, () => PositionSide(wave, castAt + hitAt - 0.2, castAt + hitAt + 0.45, spread: true),
-                    "雷线队尾向两侧分散");
-                timeline.At(hitAt + 0.33, () => ResolveLightningCones(wave), "雷线三道扇形结算");
+                    "雷線隊尾向兩側分散");
+                timeline.At(hitAt + 0.33, () => ResolveLightningCones(wave), "雷線三道扇形結算");
             }
             if (wave != 0)
             {
-                timeline.At(hitAt + 1.72, () => Play(caster, 7737), "绝命战士分身退场")
-                    .After(1.1, () => Eden.EntityManager.SetEnemyListVisibility(caster, false), "分身退出敌对列表")
+                timeline.At(hitAt + 1.72, () => Play(caster, 7737), "絕命戰士分身退場")
+                    .After(1.1, () => Eden.EntityManager.SetEnemyListVisibility(caster, false), "分身退出敵對列表")
                     .After(0.4, () => Eden.EntityManager.Delete(caster), "回收分身");
             }
             return timeline;
@@ -234,7 +234,7 @@ namespace Simulant.Content.U7a.Presets
             var snapshot = PartySnapshot.Capture(Eden.Party);
             var nearest = Nearest(snapshot, position, 1, slot => slot != target)[0];
             var heading = Heading(snapshot.Get(nearest).Position - position);
-            var mechanic = HitArea("火线四人分摊", ActionArea.Cone(60, 90), position, heading, result =>
+            var mechanic = HitArea("火線四人分攤", ActionArea.Cone(60, 90), position, heading, result =>
             {
                 var helper = Helper(0, position, heading);
                 helper.ExecuteActionEffect(ActionId.罪烈焰, helper, heading, result.HitActors, 8, 0.6f);
@@ -253,7 +253,7 @@ namespace Simulant.Content.U7a.Presets
             Run(Nearest(snapshot, position, 3, slot => slot != target).Select((slot, i) =>
             {
                 var heading = Heading(snapshot.Get(slot).Position - position);
-                var cone = HitArea("雷线扇形", ActionArea.Cone(60, 120), position, heading, result =>
+                var cone = HitArea("雷線扇形", ActionArea.Cone(60, 120), position, heading, result =>
                 {
                     var helper = Helper(i + 1, position, heading);
                     helper.ExecuteActionEffect(ActionId.弓形冲波, helper, heading, result.HitActors, 1, 0.6f);

@@ -24,10 +24,10 @@ namespace Simulant.Game.FFCS.Client.Network
         public static IntPtr HandleSpawnPlayerPacketFuncPtr { get; set; }
 
         public static void HandleSpawnPlayerPacket(uint targetId, IntPtr packetPtr) // SpawnPlayerPacket*
-            => HandleSpawnPlayerPacketFuncPtr.ThrowIfZero("网络玩家生成函数尚未定位。").Call(targetId, packetPtr);
+            => HandleSpawnPlayerPacketFuncPtr.ThrowIfZero("網路玩家生成函式尚未定位。").Call(targetId, packetPtr);
 
         public static void HandleSpawnPlayerPacket(uint targetId, SpawnPlayerPacket packet)
-            => HandleSpawnPlayerPacketFuncPtr.ThrowIfZero("网络玩家生成函数尚未定位。")
+            => HandleSpawnPlayerPacketFuncPtr.ThrowIfZero("網路玩家生成函式尚未定位。")
                 .Call(targetId, RemoteInput.Struct(packet));
 
         // 收包函数 SpawnNpc 分支调用的函数
@@ -37,7 +37,7 @@ namespace Simulant.Game.FFCS.Client.Network
         public static IntPtr HandleSpawnNpcPacketFuncPtr { get; set; }
 
         public static void HandleSpawnNpcPacket(uint targetId, SpawnNpcPacket packet)
-            => HandleSpawnNpcPacketFuncPtr.ThrowIfZero("网络角色生成函数尚未定位。")
+            => HandleSpawnNpcPacketFuncPtr.ThrowIfZero("網路角色生成函式尚未定位。")
                 .Call(targetId, RemoteInput.Struct(packet));
 
         // AnoMech 1646a706：角色删除包包含 CharacterManager 的索引，也能取消尚未消费的生成包。
@@ -45,7 +45,7 @@ namespace Simulant.Game.FFCS.Client.Network
         public static IntPtr HandleDespawnCharacterPacketFuncPtr { get; set; }
 
         public static void HandleDespawnCharacterPacket(DespawnCharacterPacket packet)
-            => HandleDespawnCharacterPacketFuncPtr.ThrowIfZero("网络角色回收函数尚未定位。")
+            => HandleDespawnCharacterPacketFuncPtr.ThrowIfZero("網路角色回收函式尚未定位。")
                 .Call(0ul, RemoteInput.Struct(packet));
 
         // AnoMech 1646a706：EObj 专用回收，索引属于 EventObjectManager 的 40 个槽位。
@@ -55,9 +55,9 @@ namespace Simulant.Game.FFCS.Client.Network
         public static void HandleDespawnObjectPacket(byte index)
         {
             if (index >= 40)
-                throw new ArgumentOutOfRangeException(nameof(index), "EObj 索引必须为 0-39。");
+                throw new ArgumentOutOfRangeException(nameof(index), "EObj 索引必須為 0-39。");
 
-            HandleDespawnObjectPacketFuncPtr.ThrowIfZero("EObj 回收函数尚未定位。")
+            HandleDespawnObjectPacketFuncPtr.ThrowIfZero("EObj 回收函式尚未定位。")
                 .Call(0u, RemoteInput.Struct(index));
         }
 
@@ -78,7 +78,7 @@ namespace Simulant.Game.FFCS.Client.Network
         public static IntPtr HandleActorMovePacketFuncPtr { get; set; }
 
         public static IntPtr HandleActorMovePacket(uint objectId, ActorMovePacket actorMovePayload)
-            => HandleActorMovePacketFuncPtr.ThrowIfZero("网络角色移动函数尚未定位。")
+            => HandleActorMovePacketFuncPtr.ThrowIfZero("網路角色移動函式尚未定位。")
                 .Call<IntPtr>(objectId, RemoteInput.Struct(actorMovePayload));
 
         // 国服/国际服 7.58。签名来自 AnoMech 1646a706。
@@ -87,7 +87,7 @@ namespace Simulant.Game.FFCS.Client.Network
         public static IntPtr HandleActorSetPosPacketFuncPtr { get; set; }
 
         public static void HandleActorSetPosPacket(uint objectId, ActorSetPosPacket packet)
-            => HandleActorSetPosPacketFuncPtr.ThrowIfZero("网络角色瞬移函数尚未定位。")
+            => HandleActorSetPosPacketFuncPtr.ThrowIfZero("網路角色瞬移函式尚未定位。")
                 .Call(objectId, RemoteInput.Struct(packet));
 
         // 只在 CharacterManager 的 100 个网络角色槽中按 EntityId 查找角色，本地 ClientObjectManager 对象会被忽略。
@@ -98,7 +98,7 @@ namespace Simulant.Game.FFCS.Client.Network
 
         /// <summary>通过客户端原生收包函数开始读条，其他插件可观察到与实战相同的 ActorCast。</summary>
         public static void HandleActorCastPacket(uint entityId, ActorCastPacket packet)
-            => HandleActorCastPacketFuncPtr.ThrowIfZero("原生读条函数尚未定位。")
+            => HandleActorCastPacketFuncPtr.ThrowIfZero("原生讀條函式尚未定位。")
                 .Call(entityId, RemoteInput.Struct(packet));
 
         // 改为使用 EventFramework 层的入口。
@@ -119,7 +119,7 @@ namespace Simulant.Game.FFCS.Client.Network
         {
             // 原生调用边界仍传 ushort，避免把枚举对象交给 GreyMagic 参数转换。
             // 独立目标参数按值传入完整的 GameObjectId.Id。
-            return HandleActorControlFuncPtr.ThrowIfZero($"网络角色控制函数尚未定位。")
+            return HandleActorControlFuncPtr.ThrowIfZero($"網路角色控制函式尚未定位。")
                 .Call<IntPtr>(objectId, (ushort)category, a1, a2, a3, a4, a5, a6, a7, a8, targetId, unk);
         }
 

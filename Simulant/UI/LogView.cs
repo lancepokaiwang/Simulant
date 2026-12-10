@@ -112,7 +112,7 @@ namespace Simulant.UI
                 }
                 catch (ArgumentException)
                 {
-                    RejectLogFilter("正则表达式格式不正确，请修改后重试。");
+                    RejectLogFilter("正規表示式格式不正確，請修改後重試。");
                 }
             }
 
@@ -139,7 +139,7 @@ namespace Simulant.UI
                         {
                             if (timer.ElapsedMilliseconds >= 200)
                             {
-                                RejectLogFilter("正则筛选耗时过长，已暂停筛选并保留原列表。请简化或清空表达式后重试。");
+                                RejectLogFilter("正則篩選耗時過長，已暫停篩選並保留原列表。請簡化或清空表示式後重試。");
                                 return;
                             }
 
@@ -153,7 +153,7 @@ namespace Simulant.UI
             }
             catch (RegexMatchTimeoutException)
             {
-                RejectLogFilter("正则匹配超时，已暂停筛选并保留原列表。请简化或清空表达式后重试。");
+                RejectLogFilter("正則匹配超時，已暫停篩選並保留原列表。請簡化或清空表示式後重試。");
                 return;
             }
 

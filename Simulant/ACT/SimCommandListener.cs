@@ -27,7 +27,7 @@ namespace Simulant.ACT
         internal void Start(FormActMain source)
         {
             if (source == null || source.IsDisposed)
-                throw new InvalidOperationException("无法订阅解析日志：ACT 主窗口尚未就绪或已经关闭。");
+                throw new InvalidOperationException("無法訂閱解析日誌：ACT 主視窗尚未就緒或已經關閉。");
 
             if (_listening && ReferenceEquals(_source, source))
                 return;
@@ -63,7 +63,7 @@ namespace Simulant.ACT
             }
             catch (Exception error)
             {
-                ReportError("读取模拟命令日志失败：" + error);
+                ReportError("讀取模擬命令日誌失敗：" + error);
             }
         }
 
@@ -84,7 +84,7 @@ namespace Simulant.ACT
                 }
                 catch (Exception error)
                 {
-                    ReportError("处理模拟命令失败：" + error);
+                    ReportError("處理模擬命令失敗：" + error);
                 }
             }
         }

@@ -107,7 +107,7 @@ namespace Simulant.ACT
             }
             catch (Exception error)
             {
-                warn?.Invoke("写入 Triggernometry 模拟小队变量失败：" + error.GetBaseException().Message);
+                warn?.Invoke("寫入 Triggernometry 模擬小隊變數失敗：" + error.GetBaseException().Message);
             }
         }
 

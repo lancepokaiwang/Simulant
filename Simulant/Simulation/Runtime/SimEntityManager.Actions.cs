@@ -357,10 +357,10 @@ namespace Simulant.Simulation.Runtime
                 throw new ArgumentNullException(nameof(actor));
 
             if (statusId == 0)
-                throw new ArgumentOutOfRangeException(nameof(statusId), "状态编号不能为零。");
+                throw new ArgumentOutOfRangeException(nameof(statusId), "狀態編號不能為零。");
 
             if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0)
-                throw new ArgumentOutOfRangeException(nameof(seconds), "状态持续时间必须为非负有限秒数，0 表示常驻。");
+                throw new ArgumentOutOfRangeException(nameof(seconds), "狀態持續時間必須為非負有限秒數，0 表示常駐。");
 
             lock (_gate)
             {
@@ -512,7 +512,7 @@ namespace Simulant.Simulation.Runtime
                     if (_acceptingEntities && actor.IsAlive && owned.Source.IsAlive)
                         owned.OnExpire?.Invoke(actor);
                 }
-            }, "移除到期模拟状态");
+            }, "移除到期模擬狀態");
 
         private void ForgetStatus(OwnedStatus owned)
         {
@@ -652,7 +652,7 @@ namespace Simulant.Simulation.Runtime
         private void EnsureStatusActor(SimActor actor)
         {
             if (!actor.IsActive || !_actors.TryGetValue(actor.Entity.Identity, out var current) || !ReferenceEquals(current, actor))
-                throw new InvalidOperationException("状态的目标和来源必须是本会话的活动角色。");
+                throw new InvalidOperationException("狀態的目標和來源必須是本會話的活動角色。");
         }
 
         private void RemoveOwnedStatus(OwnedStatus owned)
@@ -687,7 +687,7 @@ namespace Simulant.Simulation.Runtime
                 RefreshMovementLocks();
 
                 if (errors != null)
-                    throw new AggregateException("部分模拟点名清理失败，已保留实体与清理责任。", errors);
+                    throw new AggregateException("部分模擬點名清理失敗，已保留實體與清理責任。", errors);
             }
         }
 

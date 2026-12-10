@@ -46,7 +46,7 @@ namespace Simulant.Simulation.Options
         protected override void SetValue(T value)
         {
             if (!_options.TryGetIndex(value, out var index))
-                throw new System.ArgumentException($"选项「{_labelText}」已不支持配置中的取值。");
+                throw new System.ArgumentException($"選項「{_labelText}」已不支援配置中的取值。");
 
             ((ComboBox)Control).SelectedIndex = index;
         }

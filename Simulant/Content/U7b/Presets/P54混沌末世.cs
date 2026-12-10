@@ -21,17 +21,17 @@ namespace Simulant.Content.U7b.Presets
             AuxiliaryLinesOption(),
             ExaflareOrderOption(nameof(LeftExaFlareOrder), "左上"),
             ExaflareOrderOption(nameof(RightExaFlareOrder), "右上"),
-            new CheckBoxOption(nameof(UseSpreadDummies), "生成模拟小队", true)
+            new CheckBoxOption(nameof(UseSpreadDummies), "生成模擬小隊", true)
         };
 
         internal static CheckBoxOption AuxiliaryLinesOption()
-            => new CheckBoxOption(nameof(EnableAuxiliaryLines), "开启斜向辅助线", true);
+            => new CheckBoxOption(nameof(EnableAuxiliaryLines), "開啟斜向輔助線", true);
 
         internal static ComboBoxOption<ExaFlareOrder> ExaflareOrderOption(string property, string direction)
-            => new ComboBoxOption<ExaFlareOrder>(property, direction + "三轮地火出现顺序（面向源头）",
+            => new ComboBoxOption<ExaFlareOrder>(property, direction + "三輪地火出現順序（面向源頭）",
                 ExaFlareOrder.Random, new Map<ExaFlareOrder>
                 {
-                    [ExaFlareOrder.Random] = "随机",
+                    [ExaFlareOrder.Random] = "隨機",
                     [ExaFlareOrder.Line14_25_36] = "1/4列 - 2/5列 - 3/6列",
                     [ExaFlareOrder.Line14_36_25] = "1/4列 - 3/6列 - 2/5列",
                     [ExaFlareOrder.Line25_14_36] = "2/5列 - 1/4列 - 3/6列",
@@ -52,7 +52,7 @@ namespace Simulant.Content.U7b.Presets
 
         internal static (int First, int Second)[] RoundsFor(ExaFlareOrder order)
             => Patterns.FirstOrDefault(pattern => pattern.Order == order).Rounds
-                ?? throw new ArgumentException("地火列顺序无效：" + order);
+                ?? throw new ArgumentException("地火列順序無效：" + order);
 
         [SimOption] public ExaFlareOrder LeftExaFlareOrder { get; set; }
         [SimOption] public ExaFlareOrder RightExaFlareOrder { get; set; }
@@ -143,7 +143,7 @@ namespace Simulant.Content.U7b.Presets
             }
 
             if (float.IsPositiveInfinity(cost[LastTick, end]))
-                throw new InvalidOperationException("无法为模拟队员找到可在混沌涡旋结算前到达的地火安全路线。");
+                throw new InvalidOperationException("無法為模擬隊員找到可在混沌渦旋結算前到達的地火安全路線。");
 
             var route = new List<ExaflareLeg>();
             var endTick = LastTick;
@@ -236,8 +236,8 @@ namespace Simulant.Content.U7b.Presets
                     _fight.CastBoss(ActionId.混沌末世_读条, 3.7f);
                     if (_enableAuxiliaryLines)
                         CreateAuxiliaryLines(_fight);
-                }, "混沌末世读条与地火辅助线");
-                timeline.At(3.97, () => _fight.BossEffect(ActionId.混沌末世_读条), "混沌末世本体结算");
+                }, "混沌末世讀條與地火輔助線");
+                timeline.At(3.97, () => _fight.BossEffect(ActionId.混沌末世_读条), "混沌末世本體結算");
 
                 for (var i = 0; i < 6; i++)
                 {
@@ -254,7 +254,7 @@ namespace Simulant.Content.U7b.Presets
                     {
                         _fight.CastAt(helper, ActionId.混沌末世_地火预兆, lineA, heading, 3.7f);
                         _fight.CastAt(helper + 1, ActionId.混沌末世_地火预兆, lineB, heading, 3.7f);
-                    }, $"第 {wave + 1} 组地火预兆");
+                    }, $"第 {wave + 1} 組地火預兆");
                     for (var j = 0; j < 7; j++)
                     {
                         var step = j;
@@ -269,9 +269,9 @@ namespace Simulant.Content.U7b.Presets
                         blasts.Add(new ExaflareBlast(time, originB));
                         timeline.At(time, () => _fight.Resolve(new[]
                         {
-                            _fight.Ground($"地火第 {wave + 1} 组第 {step + 1} 次（{pair.First} 列）", action, source, originA, effectHeading),
-                            _fight.Ground($"地火第 {wave + 1} 组第 {step + 1} 次（{pair.Second} 列）", action, source + 1, originB, effectHeading)
-                        }), $"第 {wave + 1} 组第 {step + 1} 次地火结算");
+                            _fight.Ground($"地火第 {wave + 1} 組第 {step + 1} 次（{pair.First} 列）", action, source, originA, effectHeading),
+                            _fight.Ground($"地火第 {wave + 1} 組第 {step + 1} 次（{pair.Second} 列）", action, source + 1, originB, effectHeading)
+                        }), $"第 {wave + 1} 組第 {step + 1} 次地火結算");
                     }
                 }
 
@@ -285,13 +285,13 @@ namespace Simulant.Content.U7b.Presets
                         var route = Find(blasts, preferred, spread, _fight.Random);
                         var first = route[0];
                         timeline.At(0, () => _fight.Move(member, first.Position, _offset + 3.66, _offset + first.Arrival, 0.14f),
-                            "假队员进入各职能地火安全区");
+                            "假隊員進入各職能地火安全區");
                         for (var i = 1; i < route.Count; i++)
                         {
                             var leg = route[i];
                             var until = i + 1 < route.Count ? route[i + 1].Start : 21.97;
                             timeline.At(leg.Start, () => _fight.Move(member, leg.Position, _offset + leg.Arrival, _offset + until,
-                                0.14f, urgent: leg.Arrival - leg.Start < 2.2), "假队员转移到下一处安全区");
+                                0.14f, urgent: leg.Arrival - leg.Start < 2.2), "假隊員轉移到下一處安全區");
                         }
                     }
                 }
@@ -300,14 +300,14 @@ namespace Simulant.Content.U7b.Presets
                 {
                     _fight.CastBoss(ActionId.混沌涡旋_读条, 4.7f);
                     _fight.Arena.PlayKefkaVoice(19495, 8206500);
-                }, "混沌涡旋读条");
-                timeline.At(21.12, () => _fight.BossEffect(ActionId.混沌涡旋_读条), "混沌涡旋起手");
+                }, "混沌渦旋讀條");
+                timeline.At(21.12, () => _fight.BossEffect(ActionId.混沌涡旋_读条), "混沌渦旋起手");
                 timeline.At(22.02, () =>
                 {
                     var snapshot = PartySnapshot.Capture(_fight.Arena.Party);
-                    _fight.Resolve(_fight.Slots.Select(slot => _fight.Targeted(snapshot, "混沌涡旋／八方分散", ActionId.混沌涡旋_分散, slot, slot, new[] { slot })));
+                    _fight.Resolve(_fight.Slots.Select(slot => _fight.Targeted(snapshot, "混沌渦旋／八方分散", ActionId.混沌涡旋_分散, slot, slot, new[] { slot })));
                     VfxManager.Remove(_fight);
-                }, "混沌涡旋结算");
+                }, "混沌渦旋結算");
                 return timeline;
             }
 

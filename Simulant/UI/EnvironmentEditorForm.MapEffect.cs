@@ -26,7 +26,7 @@ namespace Simulant.UI
         private readonly MapEffectDetailGrid _bits = ConfigureGrid(new MapEffectDetailGrid(), 32);
         private readonly CheckBoxEx _showDetails = new CheckBoxEx
         {
-            Text = "详细信息", Style = CheckBoxStyle.Switch, Checked = true, Size = new Size(130, 30),
+            Text = "詳細資訊", Style = CheckBoxStyle.Switch, Checked = true, Size = new Size(130, 30),
             Margin = new Padding(0, 5, 12, 0)
         };
         private readonly TextBoxEx _mask = new TextBoxEx { Width = 124, MaxLength = LogFieldLength, TextAlign = HorizontalAlignment.Center };
@@ -47,9 +47,9 @@ namespace Simulant.UI
         {
             _slots.MultiSelect = true;
             _slots.ScrollBars = ScrollBars.Both;
-            _slots.Columns.Add(MakeContentColumn("布局ID"));
+            _slots.Columns.Add(MakeContentColumn("佈局ID"));
             _slots.Columns.Add(MakeContentColumn("槽位"));
-            _slots.Columns.Add(MakeContentColumn("场景资源"));
+            _slots.Columns.Add(MakeContentColumn("場景資源"));
             _slots.Columns.Add(MakeContentColumn("位置"));
             for (var bit = 0; bit < StateCount; bit++)
             {
@@ -84,7 +84,7 @@ namespace Simulant.UI
             };
             _bits.Columns.Add(MakeContentColumn("位"));
             _bits.Columns.Add(MakeContentColumn("值"));
-            _bits.Columns.Add(MakeColumn("名称", 0));
+            _bits.Columns.Add(MakeColumn("名稱", 0));
             _bits.CurrentCellChanged += (_, __) =>
             {
                 if (!_syncingBits && _inspectedSlot != null && _bits.CurrentRow?.Tag is ushort state)
@@ -128,7 +128,7 @@ namespace Simulant.UI
             _slots.FontChanged += (_, __) => FitMapStateColumns();
             _slots.DpiChangedAfterParent += (_, __) => FitMapStateColumns();
 
-            var tab = new TabPageEx { Text = "场地动画", Padding = new Padding(14) };
+            var tab = new TabPageEx { Text = "場地動畫", Padding = new Padding(14) };
             var layout = MakeRows();
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -285,7 +285,7 @@ namespace Simulant.UI
                 var values = new object[FirstStateColumn + StateCount];
                 values[0] = $"0x{slot.LayoutId:X}";
                 values[1] = slot.Index is int index ? $"0x{index:X2}" : null;
-                values[ResourceColumn] = resource?.Name ?? $"布局 #{slot.LayoutId}";
+                values[ResourceColumn] = resource?.Name ?? $"佈局 #{slot.LayoutId}";
                 if (resource != null)
                 {
                     var position = placement.Position;
@@ -294,9 +294,9 @@ namespace Simulant.UI
                 var row = _slots.Rows[_slots.Rows.Add(values)];
                 var item = new SceneAnimationRow(slot.Index, slot.LayoutId, row, resource);
                 row.Tag = item;
-                row.Cells[0].ToolTipText = $"布局 ID {slot.LayoutId}";
+                row.Cells[0].ToolTipText = $"佈局 ID {slot.LayoutId}";
                 row.Cells[1].ToolTipText = slot.Index?.ToString(CultureInfo.InvariantCulture);
-                row.Cells[ResourceColumn].ToolTipText = resource?.Path ?? $"布局 ID {slot.LayoutId}";
+                row.Cells[ResourceColumn].ToolTipText = resource?.Path ?? $"佈局 ID {slot.LayoutId}";
                 PaintMapSlot(item);
                 if (selected != null && selected.Index == slot.Index && selected.LayoutId == slot.LayoutId)
                     selectedRow = row;
@@ -346,7 +346,7 @@ namespace Simulant.UI
             }
 
             _effectNow.Text = slot?.Label ??
-                (_resources == null || _slots.Rows.Count > 0 ? string.Empty : "当前场景没有可预览的场地动画");
+                (_resources == null || _slots.Rows.Count > 0 ? string.Empty : "當前場景沒有可預覽的場地動畫");
             PaintMapDetails();
             UpdateMask();
         }
@@ -394,7 +394,7 @@ namespace Simulant.UI
             catch (Exception ex)
             {
                 if (!IsDisposed && !Disposing && ReferenceEquals(_resources, resources) && revision == _effectRevision)
-                    SetFeedback("读取场地效果失败。", ex);
+                    SetFeedback("讀取場地效果失敗。", ex);
             }
             finally
             {
@@ -480,8 +480,8 @@ namespace Simulant.UI
 
             PaintMapDetails();
             var message = mask == 0 && !slots[0].Index.HasValue
-                ? $"已停止 {count} / {slots.Length} 项场地动画。"
-                : $"状态 {ToStateValue(mask)} 已应用到 {count} / {slots.Length} 项场地动画。";
+                ? $"已停止 {count} / {slots.Length} 項場地動畫。"
+                : $"狀態 {ToStateValue(mask)} 已應用到 {count} / {slots.Length} 項場地動畫。";
             SetFeedback(message, failure, failed: count != slots.Length);
             RefreshSceneAnimations();
         }
@@ -504,7 +504,7 @@ namespace Simulant.UI
                 cell.Style.ForeColor = active ? WorkbenchTheme.Canvas : WorkbenchTheme.Muted;
                 cell.Style.SelectionBackColor = active ? WorkbenchTheme.Blue : Color.Empty;
                 cell.Style.SelectionForeColor = active ? WorkbenchTheme.Canvas : WorkbenchTheme.Muted;
-                cell.ToolTipText = name == null ? $"{ToStateValue(state)} · 此槽位没有对应的时间轴" :
+                cell.ToolTipText = name == null ? $"{ToStateValue(state)} · 此槽位沒有對應的時間軸" :
                     $"{ToStateValue(state)}  {name}" + (active ? $"  ·  {slot.StateSource}" : string.Empty);
             }
         }
@@ -572,7 +572,7 @@ namespace Simulant.UI
             var selected = _inspectedSlot != null;
             var slot = _inspectedSlot?.Index.HasValue == true;
             var enabled = selected && !_switchingSceneVariant && !_applyingEffects && _resources != null;
-            _maskLabel.Text = slot ? "ACT日志字段" : "动画掩码";
+            _maskLabel.Text = slot ? "ACT日誌欄位" : "動畫掩碼";
             _mask.Enabled = enabled;
             _stopAnimation.Visible = selected && !slot;
             _stopAnimation.Enabled = enabled && !slot;
@@ -599,7 +599,7 @@ namespace Simulant.UI
 
             internal int? Index { get; }
             internal uint LayoutId { get; }
-            internal string Label => Index is int index ? $"槽位 0x{index:X2}" : $"布局 0x{LayoutId:X}";
+            internal string Label => Index is int index ? $"槽位 0x{index:X2}" : $"佈局 0x{LayoutId:X}";
             internal DataGridViewRow Row { get; }
             internal string[] Names { get; } = new string[StateCount];
             internal ushort? State { get; private set; }
@@ -634,16 +634,16 @@ namespace Simulant.UI
                 }
 
                 if (_applied.HasValue)
-                    return SetState(_applied, "最近应用");
+                    return SetState(_applied, "最近應用");
 
                 // Phase data calls the playback routine directly. The packet's stored state can predate it.
                 if (simulated && _lastStarted.HasValue)
-                    return SetState(_lastStarted, "最近启动");
+                    return SetState(_lastStarted, "最近啟動");
                 if (recorded.HasValue)
-                    return SetState(recorded, "槽位记录");
+                    return SetState(recorded, "槽位記錄");
                 if (_lastStarted.HasValue || _lastPlayed.HasValue)
-                    return SetState(_lastStarted ?? _lastPlayed, "最近启动");
-                return SetState(null, playing.HasValue ? "场景默认，未记录时间轴" : null);
+                    return SetState(_lastStarted ?? _lastPlayed, "最近啟動");
+                return SetState(null, playing.HasValue ? "場景預設，未記錄時間軸" : null);
             }
 
             internal void Apply(ushort state)
@@ -653,13 +653,13 @@ namespace Simulant.UI
                     if (state == 0)
                         SetState(null, null);
                     else
-                        SetState(state, "最近应用");
+                        SetState(state, "最近應用");
                     return;
                 }
 
                 _applied = state;
                 _lastPlayed = null;
-                SetState(state, "最近应用");
+                SetState(state, "最近應用");
             }
 
             private bool SetState(ushort? state, string source)

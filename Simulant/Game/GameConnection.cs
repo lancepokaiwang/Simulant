@@ -71,7 +71,7 @@ namespace Simulant.Game
                 {
                     buffer = Memory.AllocateMemory(bufferSize);
                     if (buffer == IntPtr.Zero)
-                        throw new InvalidOperationException("无法分配原生调用参数的内存。");
+                        throw new InvalidOperationException("無法分配原生呼叫引數的記憶體。");
 
                     // 同一次调用的 RemoteInput 共用一块远程内存，每份数据的起始地址按 16 字节对齐。
                     var offset = 0;
@@ -83,7 +83,7 @@ namespace Simulant.Game
                         offset = AlignArgumentOffset(offset);
                         var pointer = buffer + offset;
                         if (Memory.WriteBytes(pointer, input.Bytes) != input.Bytes.Length)
-                            throw new InvalidOperationException($"未能完整写入第 {index + 1} 个原生调用参数。");
+                            throw new InvalidOperationException($"未能完整寫入第 {index + 1} 個原生呼叫引數。");
 
                         normalized[index] = pointer;
                         offset += input.Bytes.Length;
@@ -116,7 +116,7 @@ namespace Simulant.Game
         private static object NormalizeArgument(object value)
         {
             if (value == null)
-                throw new ArgumentException("原生调用参数不能为 null。", nameof(value));
+                throw new ArgumentException("原生呼叫引數不能為 null。", nameof(value));
 
             var type = value.GetType();
             if (type.IsEnum)
@@ -139,7 +139,7 @@ namespace Simulant.Game
                 case float _:
                 case double _: return value;
                 default:
-                    throw new ArgumentException($"不支持直接传递原生调用参数 {type.Name}。字符串和结构体可用 RemoteInput 包装。", nameof(value));
+                    throw new ArgumentException($"不支援直接傳遞原生呼叫引數 {type.Name}。字串和結構體可用 RemoteInput 包裝。", nameof(value));
             }
         }
 

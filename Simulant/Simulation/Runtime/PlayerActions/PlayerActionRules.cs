@@ -89,11 +89,11 @@ namespace Simulant.Simulation.Runtime.PlayerActions
         /// <summary>读取本机当前职业的量谱。职业与量谱类型由调用方对应。</summary>
         internal static TGauge GetGauge<TGauge>(Job job) where TGauge : struct, IMemoryObject
         {
-            var manager = JobGaugeManager.Instance().ThrowIfNull("未定位本机职业量谱管理器。");
+            var manager = JobGaugeManager.Instance().ThrowIfNull("未定位本機職業量譜管理器。");
             var currentJob = (Job)manager.ClassJobId.Get();
             var gauge = manager.CurrentGauge;
             if (currentJob != job || gauge == IntPtr.Zero)
-                throw new InvalidOperationException($"未能取得本机职业 {job} 的量谱。当前量谱职业为 {currentJob}。");
+                throw new InvalidOperationException($"未能取得本機職業 {job} 的量譜。當前量譜職業為 {currentJob}。");
 
             return gauge.As<TGauge>();
         }

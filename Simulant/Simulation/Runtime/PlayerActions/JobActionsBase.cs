@@ -26,7 +26,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
 
         protected static DevStateAttribute GetDevStateAttribute(Type type)
             => type.GetCustomAttribute<DevStateAttribute>()
-                ?? throw new InvalidOperationException($"职业类 {type.Name} 缺少 {nameof(DevStateAttribute)} 特性。");
+                ?? throw new InvalidOperationException($"職業類 {type.Name} 缺少 {nameof(DevStateAttribute)} 特性。");
 
         internal static JobActionsBase For(Job job) => Instances.TryGetValue(job, out var actions) ? actions : null;
 

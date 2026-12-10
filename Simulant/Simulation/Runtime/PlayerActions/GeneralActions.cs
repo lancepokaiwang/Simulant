@@ -297,7 +297,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
                 distance = Math.Min(distance, row.MaxDistance);
                 if (distance > 0)
                     actor.ApplyKnockback((float)Math.Atan2(delta.X, delta.Y), null, distance, distance / row.Speed);
-            }, "营救移动");
+            }, "營救移動");
         }
 
         private static void UseEnmityAction(Character player, ActionRequest request, bool is挑衅)

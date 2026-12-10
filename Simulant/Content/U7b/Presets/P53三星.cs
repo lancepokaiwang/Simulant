@@ -25,21 +25,21 @@ namespace Simulant.Content.U7b.Presets
         };
 
         internal static ComboBoxOption<TowerRotation> TowerOrderOption()
-            => new ComboBoxOption<TowerRotation>(nameof(TowerOrder), "火易伤组首轮找塔方式",
+            => new ComboBoxOption<TowerRotation>(nameof(TowerOrder), "火易傷組首輪找塔方式",
                 TowerRotation.Clockwise, new Map<TowerRotation>
                 {
-                    [TowerRotation.Clockwise] = "去火塔顺时针方向",
-                    [TowerRotation.Counterclockwise] = "去火塔逆时针方向",
+                    [TowerRotation.Clockwise] = "去火塔順時針方向",
+                    [TowerRotation.Counterclockwise] = "去火塔逆時針方向",
                     [TowerRotation.FireLightningIce] = "固定找雷",
                     [TowerRotation.FireIceLightning] = "固定找冰"
                 });
 
         internal static ComboBoxOption<bool> IdleClockwiseOption()
-            => new ComboBoxOption<bool>(nameof(IdleClockwise), "闲人组踩同色双塔中哪一个",
+            => new ComboBoxOption<bool>(nameof(IdleClockwise), "閒人組踩同色雙塔中哪一個",
                 true, new Map<bool>
                 {
-                    [true] = "偏顺时针／面向场外偏右",
-                    [false] = "偏逆时针／面向场外偏左"
+                    [true] = "偏順時針／面向場外偏右",
+                    [false] = "偏逆時針／面向場外偏左"
                 });
 
         [SimOption] public TowerRotation TowerOrder { get; set; }
@@ -98,7 +98,7 @@ namespace Simulant.Content.U7b.Presets
                 var doubles = new[] { 0, 1, 2 }.OrderBy(_ => _fight.Random.Next()).ToArray();
                 var picks = Enumerable.Range(0, 3).Select(_ => new[] { 0, 1, 2 }.OrderBy(i => _fight.Random.Next()).ToArray()).ToArray();
                 var towers = new EventObject[9];
-                timeline.At(0, () => _fight.CastBoss(ActionId.三星_读条, 4.7f), "三星读条");
+                timeline.At(0, () => _fight.CastBoss(ActionId.三星_读条, 4.7f), "三星讀條");
                 timeline.At(4.97, () =>
                 {
                     _fight.BossEffect(ActionId.三星_读条);
@@ -122,7 +122,7 @@ namespace Simulant.Content.U7b.Presets
                         });
                     }
                     ApplyTowerStatus(statusBySlot);
-                }, "出现三组元素塔并施加初始易伤");
+                }, "出現三組元素塔並施加初始易傷");
 
                 for (var i = 0; i < 3; i++)
                 {
@@ -155,11 +155,11 @@ namespace Simulant.Content.U7b.Presets
                     {
                         foreach (var index in active)
                             _fight.Arena.EntityManager.PlayEObjAnimation(towers[index], 0x20, 0x10);
-                    }, $"第 {round + 1} 轮三色塔发光");
+                    }, $"第 {round + 1} 輪三色塔發光");
                     if (round != 1)
                     {
-                        timeline.At(hit - 4.91, () => _fight.CastBoss(catastropheCast, 4f), "二选一的灾祟读条");
-                        timeline.At(hit - 0.65, () => _fight.BossEffect(catastropheCast), "二选一的灾祟起手");
+                        timeline.At(hit - 4.91, () => _fight.CastBoss(catastropheCast, 4f), "二選一的災祟讀條");
+                        timeline.At(hit - 0.65, () => _fight.BossEffect(catastropheCast), "二選一的災祟起手");
                     }
                     timeline.At(hit - 4.35, () =>
                     {
@@ -170,7 +170,7 @@ namespace Simulant.Content.U7b.Presets
                             var radiusOffset = round == 1 ? 0 : inner ? -1.65f : 1.65f;
                             _fight.Move(slot, position + radial * radiusOffset, _offset + hit - 0.24, _offset + hit + 0.35, 0.45f);
                         }
-                    }, $"第 {round + 1} 轮走向分配塔");
+                    }, $"第 {round + 1} 輪走向分配塔");
                     timeline.At(hit, () =>
                     {
                         var mechanics = new List<SimMechanic>();
@@ -180,7 +180,7 @@ namespace Simulant.Content.U7b.Presets
                             var helper = j;
                             var color = colors[tower];
                             var expected = AllSlots.Where(slot => AssignedTower(slot) == tower).ToArray();
-                            var name = $"三星第 {round + 1} 轮／{TowerAction[color]}（{TowerColors[color]}塔）";
+                            var name = $"三星第 {round + 1} 輪／{TowerAction[color]}（{TowerColors[color]}塔）";
                             mechanics.Add(new AreaMechanic(name, ActionArea.FromAction(TowerAction[color]), positions[tower])
                             {
                                 RequiredPlayers = 2,
@@ -201,14 +201,14 @@ namespace Simulant.Content.U7b.Presets
                             });
                         }
                         _fight.Resolve(mechanics);
-                    }, $"第 {round + 1} 轮三星踩塔");
+                    }, $"第 {round + 1} 輪三星踩塔");
                     if (round != 1)
                     {
                         var area = inner ? ActionArea.FromAction(catastrophe, innerRadius: 10) : ActionArea.FromAction(catastrophe);
                         timeline.At(hit + 0.18, () => _fight.Resolve(new[]
                         {
-                            _fight.Ground(inner ? "龙卷（月环）" : "地震（钢铁）", catastrophe, 5, Center, (float)Math.PI, area)
-                        }), inner ? "龙卷结算" : "地震结算");
+                            _fight.Ground(inner ? "龍捲（月環）" : "地震（鋼鐵）", catastrophe, 5, Center, (float)Math.PI, area)
+                        }), inner ? "龍捲結算" : "地震結算");
                     }
                 }
                 timeline.At(27.1, () =>
@@ -218,7 +218,7 @@ namespace Simulant.Content.U7b.Presets
                     foreach (var actor in _fight.Arena.Party)
                         foreach (var status in TowerStatus)
                             actor.RemoveStatus(status);
-                }, "移除三星塔与练习用元素易伤");
+                }, "移除三星塔與練習用元素易傷");
                 return timeline;
             }
 

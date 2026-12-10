@@ -22,10 +22,10 @@ namespace Simulant.Simulation.Mechanics
             var snapshot = children?.ToArray() ?? throw new ArgumentNullException(nameof(children));
 
             if (snapshot.Length == 0 || snapshot.Any(child => child == null) || snapshot.Distinct().Count() != snapshot.Length)
-                throw new ArgumentException("机制组必须包含至少一个不重复的有效子机制。", nameof(children));
+                throw new ArgumentException("機制組必須包含至少一個不重複的有效子機制。", nameof(children));
 
             _children = Array.AsReadOnly(snapshot);
-            Name = "机制组";
+            Name = "機制組";
         }
 
         protected override void OnStart()
@@ -34,7 +34,7 @@ namespace Simulant.Simulation.Mechanics
             foreach (var child in _children)
             {
                 if (child.ResolveAfter != 0)
-                    throw new InvalidOperationException("子机制的判定延迟必须为零，由机制组统一指定延迟。");
+                    throw new InvalidOperationException("子機制的判定延遲必須為零，由機制組統一指定延遲。");
 
                 child.Claim(Context);
                 _claimedChildren.Add(child);

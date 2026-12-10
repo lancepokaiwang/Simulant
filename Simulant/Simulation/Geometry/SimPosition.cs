@@ -47,7 +47,7 @@ namespace Simulant.Simulation.Geometry
             RequireLength(minor, nameof(semiMinor));
 
             if (minor > semiMajor)
-                throw new ArgumentOutOfRangeException(nameof(semiMinor), "半短轴不能大于半长轴。");
+                throw new ArgumentOutOfRangeException(nameof(semiMinor), "半短軸不能大於半長軸。");
 
             return new SimPosition(Shape.Ellipse, pos, semiMajor, minor, heading);
         }
@@ -59,7 +59,7 @@ namespace Simulant.Simulation.Geometry
             RequireLength(halfWidth, nameof(halfWidth));
 
             if (halfWidth > halfLength)
-                throw new ArgumentOutOfRangeException(nameof(halfWidth), "半宽不能大于半长，heading 始终表示长边朝向。");
+                throw new ArgumentOutOfRangeException(nameof(halfWidth), "半寬不能大於半長，heading 始終表示長邊朝向。");
 
             return new SimPosition(Shape.Rectangle, pos, halfLength, halfWidth, heading);
         }
@@ -75,10 +75,10 @@ namespace Simulant.Simulation.Geometry
             RequireFinite(angularTolerance, nameof(angularTolerance));
 
             if (radialTolerance > radius)
-                throw new ArgumentOutOfRangeException(nameof(radialTolerance), "径向半宽不能大于中间半径。");
+                throw new ArgumentOutOfRangeException(nameof(radialTolerance), "徑向半寬不能大於中間半徑。");
 
             if (angularTolerance < 0 || angularTolerance > Math.PI)
-                throw new ArgumentOutOfRangeException(nameof(angularTolerance), "扇环角度半宽必须在 0 至 π 弧度之间。");
+                throw new ArgumentOutOfRangeException(nameof(angularTolerance), "扇環角度半寬必須在 0 至 π 弧度之間。");
 
             var outer = radius + radialTolerance;
             RequireLength(outer, nameof(radius));
@@ -126,7 +126,7 @@ namespace Simulant.Simulation.Geometry
             RequireLength(scale, nameof(scale));
 
             if (scale > 1)
-                throw new ArgumentOutOfRangeException(nameof(scale), "缩小容差的比例不能大于一。");
+                throw new ArgumentOutOfRangeException(nameof(scale), "縮小容差的比例不能大於一。");
 
             if (_shape != Shape.AnnularSector)
                 return new SimPosition(_shape, Pos, _extent * scale, _secondary * scale, heading ?? Heading);
@@ -227,19 +227,19 @@ namespace Simulant.Simulation.Geometry
         private static void RequirePosition(Vector2 pos)
         {
             if (!IsFinite(pos.X) || !IsFinite(pos.Y))
-                throw new ArgumentOutOfRangeException(nameof(pos), "点位坐标必须是有限数值。");
+                throw new ArgumentOutOfRangeException(nameof(pos), "點位座標必須是有限數值。");
         }
 
         private static void RequireLength(float value, string name)
         {
             if (!IsFinite(value) || value < 0)
-                throw new ArgumentOutOfRangeException(name, "点位范围的轴长、边长和半径必须是非负有限数值。");
+                throw new ArgumentOutOfRangeException(name, "點位範圍的軸長、邊長和半徑必須是非負有限數值。");
         }
 
         private static void RequireFinite(double value, string name)
         {
             if (!IsFinite(value))
-                throw new ArgumentOutOfRangeException(name, "点位角度必须是有限数值，单位为弧度。");
+                throw new ArgumentOutOfRangeException(name, "點位角度必須是有限數值，單位為弧度。");
         }
 
         private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);

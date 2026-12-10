@@ -15,19 +15,19 @@ namespace Simulant.UI
         private ContextMenuStrip ConfigureNetworkEntityMenu()
         {
             var menu = new ContextMenuStripEx(components);
-            var npc = menu.Items.Add("生成网络 NPC…", null, (_, __) => RunManualEntityAction(SpawnManualNetworkNpc));
-            var player = menu.Items.Add("生成网络玩家…", null, (_, __) => RunManualEntityAction(SpawnManualNetworkPlayer));
-            var local = menu.Items.Add("本地生成（备用）…", null, (_, __) => RunManualEntityAction(() => SpawnManualEntity(true)));
+            var npc = menu.Items.Add("生成網路 NPC…", null, (_, __) => RunManualEntityAction(SpawnManualNetworkNpc));
+            var player = menu.Items.Add("生成網路玩家…", null, (_, __) => RunManualEntityAction(SpawnManualNetworkPlayer));
+            var local = menu.Items.Add("本地生成（備用）…", null, (_, __) => RunManualEntityAction(() => SpawnManualEntity(true)));
             menu.Items.Add(new ToolStripSeparator());
 
-            menu.Items.Add("清理调试与手动生成实体", null, (_, __) => RunManualEntityAction(() =>
+            menu.Items.Add("清理除錯與手動生成實體", null, (_, __) => RunManualEntityAction(() =>
             {
                 _host.StopDebugEntities();
 
                 if (_host.HasPendingDebugEntityCleanup)
-                    _host.LogWarning("调试已停止，部分实体仍待回收；请查看错误日志，再次执行清理可重试。");
+                    _host.LogWarning("除錯已停止，部分實體仍待回收；請檢視錯誤日誌，再次執行清理可重試。");
                 else
-                    _host.LogSim("已停止调试测试并清理手动生成实体。");
+                    _host.LogSim("已停止除錯測試並清理手動生成實體。");
             }));
 
             menu.Opening += (_, __) =>
@@ -49,7 +49,7 @@ namespace Simulant.UI
             }
             catch (Exception error)
             {
-                _host.LogError("手动实体操作失败：" + error);
+                _host.LogError("手動實體操作失敗：" + error);
             }
             finally
             {
@@ -64,7 +64,7 @@ namespace Simulant.UI
             var source = _host.EntityProvider.GetMyself();
 
             if (source == null || !source.IsAlive)
-                throw new InvalidOperationException("未找到有效的自身玩家，无法确定生成位置。");
+                throw new InvalidOperationException("未找到有效的自身玩家，無法確定生成位置。");
 
             return source;
         }
@@ -80,8 +80,8 @@ namespace Simulant.UI
             GetManualSpawnSource();
             string input;
 
-            using (var form = new SimpleInputForm("生成网络 NPC",
-                "依次填写：基础编号、名字编号（可选）、等级（可选）。\n例如：4909, 3765, 90\n\n角色将在你面前生成并保留，直到手动清理或退出模拟。", _networkNpcInput))
+            using (var form = new SimpleInputForm("生成網路 NPC",
+                "依次填寫：基礎編號、名字編號（可選）、等級（可選）。\n例如：4909, 3765, 90\n\n角色將在你面前生成並保留，直到手動清理或退出模擬。", _networkNpcInput))
                 input = form.GetInput();
 
             if (input == null)
@@ -101,7 +101,7 @@ namespace Simulant.UI
             };
             _host.DebugEntities.SpawnNetworkBNpc(spec, LogManualNetworkEntity);
             _networkNpcInput = input;
-            _host.LogSim("网络 NPC 生成请求已提交，正在等待角色就绪。");
+            _host.LogSim("網路 NPC 生成請求已提交，正在等待角色就緒。");
         }
 
         private void SpawnManualNetworkPlayer()
@@ -122,11 +122,11 @@ namespace Simulant.UI
             spec.Heading = source.Heading;
             _host.DebugEntities.SpawnNetworkPlayer(spec, LogManualNetworkEntity);
             _networkPlayerInput = spec;
-            _host.LogSim("网络玩家生成请求已提交，正在等待角色就绪。");
+            _host.LogSim("網路玩家生成請求已提交，正在等待角色就緒。");
         }
 
         private void LogManualNetworkEntity(SimActor actor)
-            => _host.LogSim($"网络角色已就绪：实体编号 {actor.Id:X8}，战斗列表槽号 {actor.Entity.Identity.Slot / 2}。" +
-                "请检查外观与选中状态；角色会保留，可从“菜单 → 调试功能 → 添加实体”的右键菜单清理。");
+            => _host.LogSim($"網路角色已就緒：實體編號 {actor.Id:X8}，戰鬥列表槽號 {actor.Entity.Identity.Slot / 2}。" +
+                "請檢查外觀與選中狀態；角色會保留，可從“選單 → 除錯功能 → 新增實體”的右鍵選單清理。");
     }
 }

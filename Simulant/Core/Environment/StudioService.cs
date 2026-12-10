@@ -58,10 +58,10 @@ namespace Simulant.Core.Environment
             _host.EnsureDebugAllowed();
             var layout = ReadActiveLayout();
             if (layout.Ptr == IntPtr.Zero)
-                throw new InvalidOperationException("请等待当前地图加载完成。");
+                throw new InvalidOperationException("請等待當前地圖載入完成。");
 
             if (!TryResolveTransform(out var position, out var rotation))
-                throw new InvalidOperationException("找不到当前角色，无法确定摄影棚的位置。");
+                throw new InvalidOperationException("找不到當前角色，無法確定攝影棚的位置。");
 
             RebuildModel(Settings, position, rotation);
             _layout = layout;
@@ -197,11 +197,11 @@ namespace Simulant.Core.Environment
         private static void ValidateStudioSchedule(AvfxResourceInterop.ParsedAvfx parsed)
         {
             if (parsed.SchedulerCount != 1)
-                throw new InvalidOperationException("摄影棚资源需要一个调度表。");
+                throw new InvalidOperationException("攝影棚資源需要一個排程表。");
 
             var scheduler = parsed.FirstScheduler;
             if (scheduler.IsNull() || scheduler.TriggerCount != StudioAvfx.TriggerCount || scheduler.Triggers.IsZero())
-                throw new InvalidOperationException("摄影棚资源缺少完整的调度触发槽。");
+                throw new InvalidOperationException("攝影棚資源缺少完整的排程觸發槽。");
         }
 
         private static (IntPtr Ptr, uint Territory) ReadActiveLayout()

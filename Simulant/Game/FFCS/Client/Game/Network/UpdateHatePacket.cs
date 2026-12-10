@@ -28,7 +28,7 @@ namespace Simulant.Game.FFCS.Client.Game.Network
             ValidateIndex(index);
 
             if (member.Enmity > 100)
-                throw new ArgumentOutOfRangeException(nameof(member), "仇恨百分比必须为 0-100。");
+                throw new ArgumentOutOfRangeException(nameof(member), "仇恨百分比必須為 0-100。");
 
             fixed (byte* members = Members)
                 ((UpdateHatePacketMember*)members)[index] = member;
@@ -37,7 +37,7 @@ namespace Simulant.Game.FFCS.Client.Game.Network
         private static void ValidateIndex(int index)
         {
             if ((uint)index >= Capacity)
-                throw new ArgumentOutOfRangeException(nameof(index), "目标仇恨包的成员索引必须为 0-7。");
+                throw new ArgumentOutOfRangeException(nameof(index), "目標仇恨包的成員索引必須為 0-7。");
         }
     }
 

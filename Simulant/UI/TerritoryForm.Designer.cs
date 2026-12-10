@@ -76,7 +76,7 @@
             this.btnOk.Padding = new System.Windows.Forms.Padding(20, 2, 20, 2);
             this.btnOk.Size = new System.Drawing.Size(124, 36);
             this.btnOk.TabIndex = 8;
-            this.btnOk.Text = "读取预设";
+            this.btnOk.Text = "讀取預設";
             this.btnOk.Tone = ButtonTone.Primary;
             this.btnOk.Click += new System.EventHandler(this.btnOk_Click);
             //
@@ -135,7 +135,7 @@
             // colPlace
             //
             this.colPlace.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
-            this.colPlace.HeaderText = "地点";
+            this.colPlace.HeaderText = "地點";
             this.colPlace.MinimumWidth = 6;
             this.colPlace.Name = "colPlace";
             this.colPlace.ReadOnly = true;
@@ -153,7 +153,7 @@
             //
             this.colRegion.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             this.colRegion.FillWeight = 70F;
-            this.colRegion.HeaderText = "区域";
+            this.colRegion.HeaderText = "區域";
             this.colRegion.MinimumWidth = 6;
             this.colRegion.Name = "colRegion";
             this.colRegion.ReadOnly = true;
@@ -162,7 +162,7 @@
             //
             this.colType.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             this.colType.FillWeight = 70F;
-            this.colType.HeaderText = "类型";
+            this.colType.HeaderText = "型別";
             this.colType.MinimumWidth = 6;
             this.colType.Name = "colType";
             this.colType.ReadOnly = true;
@@ -177,7 +177,7 @@
             this.lblFilter.Padding = new System.Windows.Forms.Padding(0, 2, 0, 2);
             this.lblFilter.Size = new System.Drawing.Size(74, 36);
             this.lblFilter.TabIndex = 3;
-            this.lblFilter.Text = "正则搜索";
+            this.lblFilter.Text = "正則搜尋";
             this.lblFilter.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             //
             // chkPresetOnly
@@ -188,7 +188,7 @@
             this.chkPresetOnly.Size = new System.Drawing.Size(180, 30);
             this.chkPresetOnly.Style = CheckBoxStyle.Switch;
             this.chkPresetOnly.TabIndex = 7;
-            this.chkPresetOnly.Text = "仅显示含预设区域";
+            this.chkPresetOnly.Text = "僅顯示含預設區域";
             this.chkPresetOnly.CheckedChanged += new System.EventHandler(this.chkPresetOnly_CheckedChanged);
             //
             // TerritoryForm
@@ -200,7 +200,7 @@
             this.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
             this.Name = "TerritoryForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
-            this.Text = "选择副本预设";
+            this.Text = "選擇副本預設";
             this.tableLeft.ResumeLayout(false);
             this.tableLeft.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dgvTerritory)).EndInit();

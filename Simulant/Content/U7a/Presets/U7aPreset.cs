@@ -75,7 +75,7 @@ namespace Simulant.Content.U7a.Presets
                 }
                 else
                     Eden.GeneratePartyMembers((int)PlayerSlot, PrepareScene);
-            }, "准备模拟小队和场景");
+            }, "準備模擬小隊和場景");
         }
 
         protected virtual void PrepareExercise()
@@ -98,7 +98,7 @@ namespace Simulant.Content.U7a.Presets
             }
 
             var actorReady = SimScene.WhenAllActorsReady(Helpers.Length + 1, () =>
-                PrepareAdditionalActors(() => Scheduler.ScheduleAfter(2, BeginExercise, "场景就绪后开始机制")));
+                PrepareAdditionalActors(() => Scheduler.ScheduleAfter(2, BeginExercise, "場景就緒後開始機制")));
             PrepareBosses(actor =>
             {
                 Boss = actor;
@@ -188,7 +188,7 @@ namespace Simulant.Content.U7a.Presets
                     failures.Add(ex);
                 }
             if (failures.Count != 0)
-                throw new AggregateException("清除小队头标失败。", failures);
+                throw new AggregateException("清除小隊頭標失敗。", failures);
         }
 
         internal SimActor Helper(int index, Vector2 position, float heading = 0)
@@ -305,7 +305,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     if (source.IsActive)
                         source.ActorMove(new Vector3(landing, 0), heading, 0);
-                }, "碎灵一击落点同步", finishOnMechanicFailure: true);
+                }, "碎靈一擊落點同步", finishOnMechanicFailure: true);
             };
             mechanic.Visual = hit.KnockbackFrom(target.Position);
             hit.Resolve(ProtectCrystal(mechanic, target.Slot));
@@ -317,10 +317,10 @@ namespace Simulant.Content.U7a.Presets
                 return;
             var outside = Enumerable.Range(0, Eden.Party.Count).Where(i => Vector2.DistanceSquared(Eden.Party[i].JudgementPosition, Center) > 400).ToArray();
             foreach (var slot in outside)
-                Report(MechanicError.Boundary("电网", slot));
+                Report(MechanicError.Boundary("電網", slot));
             if (outside.Length != 0)
-                throw new SimMechanicFailedException("电网", "有人触碰了场外电网。", alreadyReported: true);
-            Scheduler.ScheduleAfter(0.1, CheckArena, "电网检查");
+                throw new SimMechanicFailedException("電網", "有人觸碰了場外電網。", alreadyReported: true);
+            Scheduler.ScheduleAfter(0.1, CheckArena, "電網檢查");
         }
 
         internal void Map(uint index, ushort playTimelineMask, ushort? saveTimelineMask = null)
@@ -351,7 +351,7 @@ namespace Simulant.Content.U7a.Presets
             _complete = true;
             if (!_failedSelf)
                 VfxManager.ShowLockOn(Eden.Party[Self].Address, "m0489trg_a0c");
-            _host.LogSim("本轮机制已结束，可停止或重新开始模拟。");
+            _host.LogSim("本輪機制已結束，可停止或重新開始模擬。");
         }
 
         protected void SpawnMechanicActor(uint id, uint name, ushort model, uint layout, Vector2 position, float heading,
@@ -387,7 +387,7 @@ namespace Simulant.Content.U7a.Presets
             }
 
             if (delay > 0)
-                Scheduler.ScheduleRelativeToNode(delay, Apply, "结算机制状态", finishOnMechanicFailure: true);
+                Scheduler.ScheduleRelativeToNode(delay, Apply, "結算機制狀態", finishOnMechanicFailure: true);
             else
                 Apply();
         }

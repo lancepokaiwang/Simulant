@@ -27,12 +27,12 @@ namespace Simulant.Simulation.Runtime
                 throw new ArgumentNullException(nameof(destination));
 
             if (!Finite(until) || until <= _scheduler.ElapsedSeconds)
-                throw new ArgumentOutOfRangeException(nameof(until), "跟随结束时间必须为未来的有限时间。");
+                throw new ArgumentOutOfRangeException(nameof(until), "跟隨結束時間必須為未來的有限時間。");
 
             lock (_gate)
             {
                 if (_disposed || !_states.TryGetValue(actor, out var state) || !actor.IsActive)
-                    throw new InvalidOperationException("只有本会话生成的有效网络假玩家可以接收机制跟随意图。");
+                    throw new InvalidOperationException("只有本會話生成的有效網路假玩家可以接收機制跟隨意圖。");
 
                 var plan = new MovePlan
                 {
@@ -64,7 +64,7 @@ namespace Simulant.Simulation.Runtime
             var target = plan.Follow().Sample(plan.SampleFirst, plan.SampleSecond, plan.NorthHeading);
 
             if (Math.Abs(target.X) > 1000 || Math.Abs(target.Y) > 1000)
-                throw new ArgumentOutOfRangeException(nameof(target), "跟随目的地必须位于网络坐标范围内。");
+                throw new ArgumentOutOfRangeException(nameof(target), "跟隨目的地必須位於網路座標範圍內。");
 
             return target;
         }
@@ -109,18 +109,18 @@ namespace Simulant.Simulation.Runtime
             bool urgent, double northHeading, bool gapClose, bool gapCloseOnly = false, IReadOnlyList<Vector2> waypoints = null)
         {
             if (!Finite(arriveBy) || !Finite(holdUntil) || holdUntil < arriveBy)
-                throw new ArgumentException("目标时间必须有效，且保持站位的结束时间不能早于目标时间。");
+                throw new ArgumentException("目標時間必須有效，且保持站位的結束時間不能早於目標時間。");
 
             lock (_gate)
             {
                 if (_disposed || !_states.TryGetValue(actor, out var state) || !actor.IsActive)
-                    throw new InvalidOperationException("只有本会话生成的有效网络假玩家可以接收机制移动意图。");
+                    throw new InvalidOperationException("只有本會話生成的有效網路假玩家可以接收機制移動意圖。");
 
                 // 取点与相对北只在接收指令时解析一次，后续滑步、转折和截止判断共用同一个终点。
                 var destination = area.Sample(_random, northHeading);
 
                 if (Math.Abs(destination.X) > 1000 || Math.Abs(destination.Y) > 1000)
-                    throw new ArgumentOutOfRangeException(nameof(area), "移动目的地必须位于网络坐标范围内。");
+                    throw new ArgumentOutOfRangeException(nameof(area), "移動目的地必須位於網路座標範圍內。");
 
                 // 暂停期间可以接收下一段走位，但只能从击退落点、暂停结束后开始规划。
                 var now = Math.Max(_scheduler.ElapsedSeconds, state.SuspendedUntil);
@@ -175,7 +175,7 @@ namespace Simulant.Simulation.Runtime
                         foreach (var waypoint in waypoints)
                         {
                             if (!Finite(waypoint.X) || !Finite(waypoint.Y) || Math.Abs(waypoint.X) > 1000 || Math.Abs(waypoint.Y) > 1000)
-                                throw new ArgumentOutOfRangeException(nameof(waypoints), "途经点必须位于网络坐标范围内。");
+                                throw new ArgumentOutOfRangeException(nameof(waypoints), "途經點必須位於網路座標範圍內。");
                             plan.Points.Add(waypoint);
                         }
                         plan.Points.Add(destination);
@@ -433,7 +433,7 @@ namespace Simulant.Simulation.Runtime
                         return;
 
                 _sprintEffect(state.Actor, enabled);
-            }, enabled ? "显示模拟队员冲刺状态" : "移除模拟队员冲刺状态");
+            }, enabled ? "顯示模擬隊員衝刺狀態" : "移除模擬隊員衝刺狀態");
         }
 
         // 每段移动最多开启一次冲刺；下一条移动指令重新从正常跑速开始。

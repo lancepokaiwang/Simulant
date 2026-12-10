@@ -42,7 +42,7 @@ namespace Simulant.Core
                 }
 
                 if (scheduler.IsRunning)
-                    scheduler.ScheduleAfter(AutoAttackPollInterval, UpdatePlayerActions, "更新本机技能状态");
+                    scheduler.ScheduleAfter(AutoAttackPollInterval, UpdatePlayerActions, "更新本機技能狀態");
             }
 
             void Tick()
@@ -61,12 +61,12 @@ namespace Simulant.Core
                 {
                     // 按会话起点对齐三秒刻度，调度延迟时跳过已经错过的刻度。
                     var next = (Math.Floor(scheduler.ElapsedSeconds / PeriodicTickInterval) + 1) * PeriodicTickInterval;
-                    scheduler.Schedule(next, Tick, "自然回复与持续效果");
+                    scheduler.Schedule(next, Tick, "自然回覆與持續效果");
                 }
             }
 
-            scheduler.ScheduleAfter(AutoAttackPollInterval, UpdatePlayerActions, "更新本机技能状态");
-            scheduler.Schedule(PeriodicTickInterval, Tick, "自然回复与持续效果");
+            scheduler.ScheduleAfter(AutoAttackPollInterval, UpdatePlayerActions, "更新本機技能狀態");
+            scheduler.Schedule(PeriodicTickInterval, Tick, "自然回覆與持續效果");
         }
 
         private bool TryAutoAttack(SimEntityManager entities, Character player)

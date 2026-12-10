@@ -16,8 +16,8 @@ namespace Simulant.Content.U6a.Presets
     [PhaseSelectionOrder(7.1)]
     internal sealed class P71百京核爆剑 : U6aPreset
     {
-        public override string Name => "P7-1 百京核爆剑（地火）";
-        public override string Description => "练习三向地火、钢铁月环、两次接刀。";
+        public override string Name => "P7-1 百京核爆劍（地火）";
+        public override string Description => "練習三向地火、鋼鐵月環、兩次接刀。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             PlayerOption(),
@@ -29,10 +29,10 @@ namespace Simulant.Content.U6a.Presets
             => new ComboBoxOption<ExaflareStrategy>(nameof(FireStrategy), "地火解法",
                 ExaflareStrategy.OneThenMelee, new Map<ExaflareStrategy>
                 {
-                    [ExaflareStrategy.OneThenMelee] = "优先一步，备选近战两步",
-                    [ExaflareStrategy.OneThenRanged] = "优先一步，备选远程两步",
-                    [ExaflareStrategy.MeleeTwo] = "近战两步火",
-                    [ExaflareStrategy.RangedTwo] = "远程两步火"
+                    [ExaflareStrategy.OneThenMelee] = "優先一步，備選近戰兩步",
+                    [ExaflareStrategy.OneThenRanged] = "優先一步，備選遠端兩步",
+                    [ExaflareStrategy.MeleeTwo] = "近戰兩步火",
+                    [ExaflareStrategy.RangedTwo] = "遠端兩步火"
                 });
 
         [SimOption] public ExaflareStrategy FireStrategy { get; set; }
@@ -45,7 +45,7 @@ namespace Simulant.Content.U6a.Presets
         {
             const double start = 3;
             var timeline = new SimTimeline();
-            timeline.At(start, () => Play(new Round(this, start, 1, MainTankDirection, FireStrategy).Build()), "第 1 轮百京核爆剑");
+            timeline.At(start, () => Play(new Round(this, start, 1, MainTankDirection, FireStrategy).Build()), "第 1 輪百京核爆劍");
             Trinity.Add(timeline, 0, 18.17, 15.75);
             Finish(timeline, 24);
             return timeline;
@@ -135,7 +135,7 @@ namespace Simulant.Content.U6a.Presets
                 if (destination != Vector2.Zero)
                     return (start, cross, destination);
             }
-            throw new InvalidOperationException("无法按当前解法找到绝龙诗 P7 地火的安全走位。");
+            throw new InvalidOperationException("無法按當前解法找到絕龍詩 P7 地火的安全走位。");
         }
 
         private static bool Approach(Vector2 point, Vector2[] candidates, out Vector2 start)
@@ -185,7 +185,7 @@ namespace Simulant.Content.U6a.Presets
                 var directions = Enumerable.Range(0, 3).Select(_ => _fight.Random.Next(8)).ToArray();
                 var volleys = Blasts(_front, directions);
                 var route = Find(_front, directions, ice, _strategy, volleys);
-                var name = $"第 {_occurrence} 轮百京核爆剑";
+                var name = $"第 {_occurrence} 輪百京核爆劍";
                 timeline.At(0, () =>
                 {
                     _fight.CastBoss(ActionId.百京核爆剑_读条, 5.7f, _front);
@@ -194,19 +194,19 @@ namespace Simulant.Content.U6a.Presets
                         var blast = volleys[0][i];
                         _fight.CastAt(i, ActionId.百京核爆剑_初始地火, blast.Point, blast.Heading, 6.6f);
                     }
-                }, name + "本体与三向地火读条");
+                }, name + "本體與三向地火讀條");
                 timeline.At(0.95, () =>
                 {
                     foreach (var slot in Slots)
                         _fight.Move(slot, route.Start, _offset + 6.68, _offset + 7.16, 0.18f);
-                }, name + "准备钢铁或月环并等候地火");
-                timeline.At(5.96, () => _fight.BossEffect(ActionId.百京核爆剑_读条, _front), name + "本体结算");
+                }, name + "準備鋼鐵或月環並等候地火");
+                timeline.At(5.96, () => _fight.BossEffect(ActionId.百京核爆剑_读条, _front), name + "本體結算");
                 阿斯卡隆冰焰.Add(timeline, _fight, 0.933, 7.12, ice, _front, name);
                 timeline.At(7.18, () =>
                 {
                     foreach (var slot in Slots)
                         _fight.Move(slot, route.Cross, _offset + 8.65, _offset + (route.Exit.HasValue ? 8.86 : 12.65), 0.16f, urgent: true);
-                }, name + "穿过已结算的地火");
+                }, name + "穿過已結算的地火");
                 if (route.Exit.HasValue)
                 {
                     var destination = route.Exit.Value;
@@ -214,7 +214,7 @@ namespace Simulant.Content.U6a.Presets
                     {
                         foreach (var slot in Slots)
                             _fight.Move(slot, destination, _offset + 10.52, _offset + 12.65, 0.16f, urgent: true);
-                    }, name + "两步火转移至末次安全区");
+                    }, name + "兩步火轉移至末次安全區");
                 }
 
                 for (var wave = 0; wave < volleys.Length; wave++)
@@ -246,7 +246,7 @@ namespace Simulant.Content.U6a.Presets
                         }
                         if (mechanics.Count != 0)
                             _fight.Resolve(mechanics);
-                    }, name + $"第 {beat + 1} 次地火结算");
+                    }, name + $"第 {beat + 1} 次地火結算");
                 }
                 return timeline;
             }

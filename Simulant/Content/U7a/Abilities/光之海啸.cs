@@ -21,7 +21,7 @@ namespace Simulant.Content.U7a.Abilities
                 var target = targets[i];
                 var index = firstHelper + i;
                 var heading = U7aPreset.Heading(snapshot.Get(target).Position - source);
-                var cone = fight.HitArea("光之海啸扇形", area, source, heading, result =>
+                var cone = fight.HitArea("光之海嘯扇形", area, source, heading, result =>
                 {
                     var helper = fight.Helper(index, source, heading);
                     helper.ExecuteActionEffect(action, helper, heading, result.HitActors, 1, 2.1f);

@@ -16,8 +16,8 @@ namespace Simulant.Content.U6a.Presets
     [PhaseSelectionOrder(7.3)]
     internal sealed class P73十亿核爆剑 : U6aPreset
     {
-        public override string Name => "P7-3 十亿核爆剑（核爆）";
-        public override string Description => "练习钢铁或月环与三轮距离衰减，之后接两次三剑一体。";
+        public override string Name => "P7-3 十億核爆劍（核爆）";
+        public override string Description => "練習鋼鐵或月環與三輪距離衰減，之後接兩次三劍一體。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             PlayerOption(),
@@ -32,7 +32,7 @@ namespace Simulant.Content.U6a.Presets
         {
             const double start = 3;
             var timeline = new SimTimeline();
-            timeline.At(start, () => Play(new Round(this, start, 1, MainTankDirection).Build()), "第 1 轮十亿核爆剑");
+            timeline.At(start, () => Play(new Round(this, start, 1, MainTankDirection).Build()), "第 1 輪十億核爆劍");
             Trinity.Add(timeline, 2, 30.19);
             Finish(timeline, 36);
             return timeline;
@@ -60,10 +60,10 @@ namespace Simulant.Content.U6a.Presets
                 var turn = _fight.Random.Next(2) == 0 ? -1 : 1;
                 var centers = P72死亡轮回剑.TowerCenters(_front);
                 var first = _fight.Random.Next(centers.Length);
-                var name = $"第 {_occurrence} 轮十亿核爆剑";
+                var name = $"第 {_occurrence} 輪十億核爆劍";
                 var actions = new[] { ActionId.十亿核爆剑_第一击, ActionId.十亿核爆剑_第二击, ActionId.十亿核爆剑_第三击 };
-                timeline.At(0, () => _fight.CastBoss(ActionId.十亿核爆剑_读条, 7.7f, _front), name + "本体读条");
-                timeline.At(7.96, () => _fight.BossEffect(ActionId.十亿核爆剑_读条, _front), name + "读条结算");
+                timeline.At(0, () => _fight.CastBoss(ActionId.十亿核爆剑_读条, 7.7f, _front), name + "本體讀條");
+                timeline.At(7.96, () => _fight.BossEffect(ActionId.十亿核爆剑_读条, _front), name + "讀條結算");
                 阿斯卡隆冰焰.Add(timeline, _fight, 0.933, 9.12, ice, _front, name);
                 for (var i = 0; i < 3; i++)
                 {
@@ -76,12 +76,12 @@ namespace Simulant.Content.U6a.Presets
                     var moveStart = round == 0 ? 0.95 : hit - (round == 1 ? 3.7 : 3.85);
                     var safeRadius = round == 0 && ice ? 7.65f : 11;
                     var safe = Center - direction * safeRadius;
-                    timeline.At(0, () => _fight.CastAt(helper, cast, impact, 0, 8.7f + round * 4), name + $"第 {round + 1} 颗核爆读条");
+                    timeline.At(0, () => _fight.CastAt(helper, cast, impact, 0, 8.7f + round * 4), name + $"第 {round + 1} 顆核爆讀條");
                     timeline.At(moveStart, () =>
                     {
                         foreach (var slot in Slots)
                             _fight.Move(slot, safe, _offset + hit - 0.15, _offset + hit + 0.22, round == 0 && ice ? 0.15f : 0.35f, urgent: round != 0);
-                    }, name + $"远离第 {round + 1} 颗核爆");
+                    }, name + $"遠離第 {round + 1} 顆核爆");
                     timeline.At(hit, () =>
                     {
                         var snapshot = PartySnapshot.Capture(_fight.Arena.Party);
@@ -91,10 +91,10 @@ namespace Simulant.Content.U6a.Presets
                         var tooClose = snapshot.InArea(unsafeArea, impact).Select(member => member.Slot).ToArray();
                         if (tooClose.Length == 0)
                             return;
-                        var label = name + $"／第 {round + 1} 颗核爆";
-                        _fight.Report(MechanicError.Rule(label, tooClose, "距离爆点不足 21 米。").WithAttribution(tooClose));
+                        var label = name + $"／第 {round + 1} 顆核爆";
+                        _fight.Report(MechanicError.Rule(label, tooClose, "距離爆點不足 21 米。").WithAttribution(tooClose));
                         throw new SimMechanicFailedException(label, null, true);
-                    }, name + $"第 {round + 1} 颗核爆结算");
+                    }, name + $"第 {round + 1} 顆核爆結算");
                 }
                 return timeline;
             }

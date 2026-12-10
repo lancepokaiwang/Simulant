@@ -128,7 +128,7 @@ namespace Simulant.Core.Firewall
             _sendPacketPatch.Enable(_host.LogWarning);
             _sendZonePacketPatch?.Enable(_host.LogWarning);
             _sendZonePacketImmediatePatch?.Enable(_host.LogWarning);
-            _host.LogRuntime($"发包 Hook 已开启，仅放行心跳包 0x{passOpcode:X4}。");
+            _host.LogRuntime($"發包 Hook 已開啟，僅放行心跳包 0x{passOpcode:X4}。");
         }
 
         private byte[] BuildSendCave(Patch patch, out ushort passOpcode)
@@ -136,7 +136,7 @@ namespace Simulant.Core.Firewall
             _host.LogVerbose($"OnSendPacketFuncPtr at {(ulong)patch.TargetPtr:X}");
             _host.LogVerbose($"Send hook cave @ {(ulong)patch.CavePtr:X}");
 
-            var heartbeatAddress = AddressStore.HeartBeatOpcodeLocatePtr.ThrowIfZero("心跳包编号地址无效，本次不能开启发包拦截。");
+            var heartbeatAddress = AddressStore.HeartBeatOpcodeLocatePtr.ThrowIfZero("心跳包編號地址無效，本次不能開啟發包攔截。");
 
             patch.EnsureProcess();
             var heartbeatOpcode = patch.Memory.Read<ushort>(heartbeatAddress + 4);
@@ -148,7 +148,7 @@ namespace Simulant.Core.Firewall
             {
                 if (address == IntPtr.Zero)
                 {
-                    _host.LogWarning($"未定位{name}入口，已跳过其 Hook。");
+                    _host.LogWarning($"未定位{name}入口，已跳過其 Hook。");
                     return null;
                 }
 
@@ -161,9 +161,9 @@ namespace Simulant.Core.Firewall
             // 底层入口跳到代码洞起点。两个上游入口各自跳到同一代码洞内的后续跳板。
             captureBranches.Add(AppendSendTrampoline(cave, heartbeatOpcode, patch.TargetPtr, patch.ExpectedEntry));
             _sendZonePacketPatch = AppendUpstreamTrampoline(AddressStore.SendZonePacketFuncPtr,
-                () => AddressStore.SendZonePacketFuncPtr, "普通区域发送");
+                () => AddressStore.SendZonePacketFuncPtr, "普通區域傳送");
             _sendZonePacketImmediatePatch = AppendUpstreamTrampoline(AddressStore.SendZonePacketImmediateFuncPtr,
-                () => AddressStore.SendZonePacketImmediateFuncPtr, "立即区域发送");
+                () => AddressStore.SendZonePacketImmediateFuncPtr, "立即區域傳送");
 
             // 非心跳均在执行入口原指令前转入采集，处理完直接返回该入口的调用者。
             foreach (var branch in captureBranches)
@@ -172,7 +172,7 @@ namespace Simulant.Core.Firewall
 
             // 生成的指令只能占用队列之前的区域，队列头和槽位留给运行时读写。
             if (cave.Count > Cave.HeaderOffset)
-                throw new InvalidOperationException("发包代码超过预留空间。");
+                throw new InvalidOperationException("發包程式碼超過預留空間。");
 
             return cave.ToArray();
         }
@@ -196,7 +196,7 @@ namespace Simulant.Core.Firewall
             Patch.Disable(ref _sendZonePacketImmediatePatch);
             Patch.Disable(ref _sendZonePacketPatch);
             if (Patch.Disable(ref _sendPacketPatch))
-                _host.LogRuntime("发包 Hook 已关闭，恢复正常发包。");
+                _host.LogRuntime("發包 Hook 已關閉，恢復正常發包。");
         }
 
         private void AppendActionRequestCapture(List<byte> code, Patch patch, ushort heartbeatOpcode)
@@ -206,18 +206,18 @@ namespace Simulant.Core.Firewall
 
             var matches = new List<int>();
             AppendScannedRequestMatch(code, patch, AddressStore.ActionRequestOpcodeLocatePtr,
-                ActionRequestLength, heartbeatOpcode, "普通技能请求", matches);
+                ActionRequestLength, heartbeatOpcode, "普通技能請求", matches);
             AppendScannedRequestMatch(code, patch, AddressStore.GroundActionRequestOpcodeLocatePtr,
-                GroundActionRequestLength, heartbeatOpcode, "地面技能请求", matches);
+                GroundActionRequestLength, heartbeatOpcode, "地面技能請求", matches);
             AppendScannedRequestMatch(code, patch, AddressStore.TargetedGroundActionRequestOpcodeLocatePtr,
-                TargetedGroundActionRequestLength, heartbeatOpcode, "带目标地面技能请求", matches);
+                TargetedGroundActionRequestLength, heartbeatOpcode, "帶目標地面技能請求", matches);
             // UseAction 的 PetAction 分支发出命令 1800。回收、跟随和待命的目标构包与 ExecuteCommand 共用 opcode。
             // 只有地面移动确认后走 ExecuteLocationCommand，因位置参数而使用另一个 opcode。
             _executeCommandOpcode = AppendScannedRequestMatch(code, patch, AddressStore.ExecuteCommandOpcodeLocatePtr,
-                ExecuteCommandRequestsLength, heartbeatOpcode, "取消咏唱、取消状态或宠物指令", matches,
+                ExecuteCommandRequestsLength, heartbeatOpcode, "取消詠唱、取消狀態或寵物指令", matches,
                 CancelCastCommand, StatusOffCommand, PetOrderCommand);
             _executeLocationCommandOpcode = AppendScannedRequestMatch(code, patch, AddressStore.ExecuteLocationCommandOpcodeLocatePtr,
-                ExecuteCommandRequestsLength, heartbeatOpcode, "宠物移动指令", matches, PetOrderCommand);
+                ExecuteCommandRequestsLength, heartbeatOpcode, "寵物移動指令", matches, PetOrderCommand);
             code.AddRange(Patch.ReturnZero);
             _capturesActionRequests = matches.Count != 0;
             if (!_capturesActionRequests)
@@ -313,18 +313,18 @@ namespace Simulant.Core.Firewall
             }
             catch (Exception error)
             {
-                _host.LogWarning($"读取{name} opcode 失败，已跳过该类采集：{error.Message}");
+                _host.LogWarning($"讀取{name} opcode 失敗，已跳過該類採集：{error.Message}");
                 return 0;
             }
 
             if (opcode == 0 || opcode == heartbeatOpcode)
             {
-                _host.LogWarning($"{name} opcode 无效，已跳过该类采集。");
+                _host.LogWarning($"{name} opcode 無效，已跳過該類採集。");
                 return 0;
             }
 
             AppendRequestMatch(code, opcode, length, matches, commands);
-            _host.LogVerbose($"{name} opcode 为 0x{opcode:X4}。");
+            _host.LogVerbose($"{name} opcode 為 0x{opcode:X4}。");
             return opcode;
         }
 

@@ -329,7 +329,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 PlaceStarryField(player, request);
             if (action == ActionId.天星棱光)
                 // 国服 7.58 的 52 次配对中，治疗包在主包后 1252 ms 发出。
-                Entities.Scheduler.Schedule(resolvedAt + 1.252, () => Resolve天星棱光治疗(player, target), "结算天星棱光治疗");
+                Entities.Scheduler.Schedule(resolvedAt + 1.252, () => Resolve天星棱光治疗(player, target), "結算天星稜光治療");
             return true;
         }
 
@@ -415,7 +415,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             }
             catch (InvalidOperationException error)
             {
-                PluginHost.Instance.LogWarning("星空构想范围特效未能播放：" + error.Message);
+                PluginHost.Instance.LogWarning("星空構想範圍特效未能播放：" + error.Message);
             }
             UpdateInspirationForPlayer(player, field.Contains(player));
         }

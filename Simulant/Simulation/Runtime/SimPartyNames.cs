@@ -19,58 +19,58 @@ namespace Simulant.Simulation.Runtime
         };
         private static readonly string[] Jobs =
         {
-            "冒险者",
-            "剑术",
-            "格斗",
-            "斧术",
-            "枪术",
+            "冒險者",
+            "劍術",
+            "格鬥",
+            "斧術",
+            "槍術",
             "弓箭",
-            "幻术",
-            "咒术",
+            "幻術",
+            "咒術",
             "刻木",
-            "锻铁",
-            "铸甲",
+            "鍛鐵",
+            "鑄甲",
             "雕金",
-            "制革",
+            "製革",
             "裁衣",
-            "炼金",
-            "烹调",
-            "采矿",
-            "园艺",
-            "捕鱼",
-            "骑士",
+            "鍊金",
+            "烹調",
+            "採礦",
+            "園藝",
+            "捕魚",
+            "騎士",
             "武僧",
-            "战士",
-            "龙骑",
-            "诗人",
+            "戰士",
+            "龍騎",
+            "詩人",
             "白魔",
             "黑魔",
-            "秘术",
-            "召唤",
-            "学者",
-            "双剑",
+            "秘術",
+            "召喚",
+            "學者",
+            "雙劍",
             "忍者",
-            "机工",
-            "黑骑",
+            "機工",
+            "黑騎",
             "占星",
             "武士",
             "赤魔",
             "青魔",
-            "绝枪",
+            "絕槍",
             "舞者",
-            "钐镰",
-            "贤者",
+            "釤鐮",
+            "賢者",
             "蝰蛇",
-            "绘灵"
+            "繪靈"
         };
 
         internal static string Get(int partyIndex, Job job)
         {
             if (partyIndex < 1 || partyIndex > Roles.Length)
-                throw new ArgumentOutOfRangeException(nameof(partyIndex), "模拟职能序号必须在 1 至 8 之间。");
+                throw new ArgumentOutOfRangeException(nameof(partyIndex), "模擬職能序號必須在 1 至 8 之間。");
 
             if ((byte)job >= Jobs.Length)
-                throw new ArgumentOutOfRangeException(nameof(job), "尚未定义该职业的中文简称。");
+                throw new ArgumentOutOfRangeException(nameof(job), "尚未定義該職業的中文簡稱。");
 
             return Roles[partyIndex - 1] + Jobs[(byte)job];
         }

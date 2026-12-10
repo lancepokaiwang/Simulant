@@ -55,7 +55,7 @@ namespace Simulant.Simulation
             return run;
         }
 
-        public override string ToString() => $"[模拟] {Name}";
+        public override string ToString() => $"[模擬] {Name}";
 
         public SimSession CreateSimSession(PluginHost host)
             => CreateSimSession(host, null);
@@ -63,7 +63,7 @@ namespace Simulant.Simulation
         public SimSession CreateSimSession(PluginHost host, int? randomSeed)
         {
             if (!IsImplemented)
-                throw new InvalidOperationException($"预设「{Name}」尚未实现，暂不能开始模拟。");
+                throw new InvalidOperationException($"預設「{Name}」尚未實現，暫不能開始模擬。");
 
             return new SimSession(host, this, randomSeed);
         }
@@ -76,7 +76,7 @@ namespace Simulant.Simulation
 
         internal void Prepare(SimEntityManager entities)
         {
-            _host.LogSim($"正在开始模拟：{_preset.Name}（{_preset.Phase.Name}）");
+            _host.LogSim($"正在開始模擬：{_preset.Name}（{_preset.Phase.Name}）");
             CurrentScene = CreateScene(entities);
             LoadOptionsFrom(_preset.Options);
         }
@@ -87,26 +87,26 @@ namespace Simulant.Simulation
             var timeline = new SimTimeline();
             BuildTimeline(timeline);
             // 准备入口从当前时刻开始；网络实体的后续机制由就绪回调排入。
-            Scheduler.ScheduleAfter(0, () => Play(timeline), "开始时间轴");
-            _host.LogSim("模拟已开始。");
+            Scheduler.ScheduleAfter(0, () => Play(timeline), "開始時間軸");
+            _host.LogSim("模擬已開始。");
         }
 
         internal void Stop()
         {
             try
             {
-                _host.LogSim($"正在停止模拟：{_preset.Name}（{_preset.Phase.Name}）");
+                _host.LogSim($"正在停止模擬：{_preset.Name}（{_preset.Phase.Name}）");
                 OnStop();
             }
             catch (Exception ex)
             {
-                _host.LogError($"模拟停止失败：{ex}");
+                _host.LogError($"模擬停止失敗：{ex}");
             }
         }
 
         /// <summary>在调度线程上定义准备节点；网络实体就绪后再排入机制时间轴。时间单位为秒，节点应为短同步动作。</summary>
         protected virtual void BuildTimeline(SimTimeline timeline)
-            => throw new NotSupportedException("本预设没有定义时间轴。");
+            => throw new NotSupportedException("本預設沒有定義時間軸。");
 
         protected virtual void OnStop()
         {
@@ -142,13 +142,13 @@ namespace Simulant.Simulation
                 {
                     if (prop.GetCustomAttribute<SimOptionAttribute>().Optional)
                         continue;
-                    throw new InvalidOperationException($"配置选项 {GetType().Name} 的标记属性 {prop.Name} 在界面中未找到对应选项。");
+                    throw new InvalidOperationException($"配置選項 {GetType().Name} 的標記屬性 {prop.Name} 在介面中未找到對應選項。");
                 }
 
                 option.ApplyTo(this, Random);
 
                 var optionValue = prop.GetValue(this);
-                _host.LogSim(FormattableString.Invariant($"应用当前模拟选项：{prop.Name} = {optionValue}"));
+                _host.LogSim(FormattableString.Invariant($"應用當前模擬選項：{prop.Name} = {optionValue}"));
             }
         }
     }

@@ -24,7 +24,7 @@ namespace Simulant.Simulation.Runtime
                 throw new ArgumentNullException(nameof(actor));
 
             if (string.IsNullOrWhiteSpace(name))
-                throw new ArgumentException("临时名字不能为空。", nameof(name));
+                throw new ArgumentException("臨時名字不能為空。", nameof(name));
 
             var applied = new byte[64];
             var encoded = PacketCodec.EncodeActorName(name);
@@ -35,10 +35,10 @@ namespace Simulant.Simulation.Runtime
                 EnsureAcceptingEntities();
 
                 if (!actor.IsActive || !_actors.TryGetValue(actor.Entity.Identity, out var current) || !ReferenceEquals(current, actor))
-                    throw new InvalidOperationException("只能修改本会话活动角色的名字。");
+                    throw new InvalidOperationException("只能修改本會話活動角色的名字。");
 
                 if (_names.Any(n => n.Actor.Identity == actor.Entity.Identity))
-                    throw new InvalidOperationException("该角色已经有临时名字，请先完成恢复。");
+                    throw new InvalidOperationException("該角色已經有臨時名字，請先完成恢復。");
 
                 var owned = new TemporaryName
                 {
@@ -51,7 +51,7 @@ namespace Simulant.Simulation.Runtime
                 actor.Entity.SetNameBytes(applied);
 
                 if (!SameName(actor.Entity.ReadNameBytes(), applied))
-                    throw new InvalidOperationException("原生改名后未读到预期名字，已保留恢复责任。");
+                    throw new InvalidOperationException("原生改名後未讀到預期名字，已保留恢復責任。");
             }
         }
 
@@ -85,7 +85,7 @@ namespace Simulant.Simulation.Runtime
                             owned.Actor.SetNameBytes(owned.Original);
 
                             if (owned.Actor.IsAlive && !SameName(owned.Actor.ReadNameBytes(), owned.Original))
-                                throw new InvalidOperationException("原生名字恢复后未读到原名，请重试停止模拟。");
+                                throw new InvalidOperationException("原生名字恢復後未讀到原名，請重試停止模擬。");
                         }
 
                         _names.Remove(owned);
@@ -100,7 +100,7 @@ namespace Simulant.Simulation.Runtime
                 }
 
                 if (errors != null)
-                    throw new AggregateException("部分玩家原名尚未恢复，已保留恢复责任。", errors);
+                    throw new AggregateException("部分玩家原名尚未恢復，已保留恢復責任。", errors);
             }
         }
     }

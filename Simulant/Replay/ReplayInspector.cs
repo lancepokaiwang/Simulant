@@ -30,14 +30,14 @@ namespace Simulant.Replay
 
             if (string.Equals(comparedOutput, sourceDirectory, StringComparison.OrdinalIgnoreCase) ||
                 comparedOutput.StartsWith(sourceDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("输出目录不能位于原始回放目录内。", nameof(outputDirectory));
+                throw new ArgumentException("輸出目錄不能位於原始回放目錄內。", nameof(outputDirectory));
 
             if (Directory.Exists(output) || File.Exists(output))
-                throw new IOException("输出目录已存在，请指定新目录，避免覆盖已有结果。");
+                throw new IOException("輸出目錄已存在，請指定新目錄，避免覆蓋已有結果。");
 
             for (var ancestor = new DirectoryInfo(output); ancestor != null; ancestor = ancestor.Parent)
                 if (ancestor.Exists && (ancestor.Attributes & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("输出路径经过目录链接，无法保证避开原始回放目录，请使用实际目录。");
+                    throw new IOException("輸出路徑經過目錄連結，無法保證避開原始回放目錄，請使用實際目錄。");
 
             return output;
         }
@@ -45,10 +45,10 @@ namespace Simulant.Replay
         public static ReplayInspectionResult Export(string inputPath, string outputDirectory, string profile = null)
         {
             if (string.IsNullOrWhiteSpace(inputPath))
-                throw new ArgumentException("请指定回放文件。", nameof(inputPath));
+                throw new ArgumentException("請指定回放檔案。", nameof(inputPath));
 
             if (string.IsNullOrWhiteSpace(outputDirectory))
-                throw new ArgumentException("请指定输出目录。", nameof(outputDirectory));
+                throw new ArgumentException("請指定輸出目錄。", nameof(outputDirectory));
 
             var input = Path.GetFullPath(inputPath);
             var output = ValidateOutputDirectory(input, outputDirectory);
@@ -93,7 +93,7 @@ namespace Simulant.Replay
                     {
                         using (var writer = NewWriter(Path.Combine(output, "packets.csv.partial")))
                         {
-                            Csv(writer, "序号", "文件偏移", "时间毫秒", "时间", "对象ID", "opcode", "负载字节数", "类型", "识别等级", "候选类型", "依据", "负载前32字节");
+                            Csv(writer, "序號", "檔案偏移", "時間毫秒", "時間", "物件ID", "opcode", "負載位元組數", "型別", "識別等級", "候選型別", "依據", "負載前32位元組");
 
                             foreach (var packet in reader.ReadPackets())
                             {
@@ -135,7 +135,7 @@ namespace Simulant.Replay
                                     "0x" + packet.Opcode.ToString("X4", Culture), packet.Payload.Length,
                                     classification.Name ?? "", ConfidenceText(classification.Confidence),
                                     string.Join(" / ", classification.Candidates),
-                                    string.IsNullOrEmpty(classification.Profile) ? "未指定版本；详见 opcode 汇总" : classification.Profile + "；详见 opcode 汇总",
+                                    string.IsNullOrEmpty(classification.Profile) ? "未指定版本；詳見 opcode 彙總" : classification.Profile + "；詳見 opcode 彙總",
                                     Hex(packet.Payload, Math.Min(32, packet.Payload.Length)));
                             }
                         }
@@ -144,7 +144,7 @@ namespace Simulant.Replay
 
                         using (var writer = NewWriter(Path.Combine(output, "opcodes.csv.partial")))
                         {
-                            Csv(writer, "opcode", "负载字节数", "条数", "首次时间", "末次时间", "类型", "识别等级", "候选类型", "依据", "来源");
+                            Csv(writer, "opcode", "負載位元組數", "條數", "首次時間", "末次時間", "型別", "識別等級", "候選型別", "依據", "來源");
 
                             foreach (var group in groups.Values.OrderByDescending(g => g.Count).ThenBy(g => g.Opcode).ThenBy(g => g.Length))
                                 Csv(writer, "0x" + group.Opcode.ToString("X4", Culture), group.Length, group.Count,
@@ -155,7 +155,7 @@ namespace Simulant.Replay
 
                         using (var writer = NewWriter(Path.Combine(output, "chapters.csv.partial")))
                         {
-                            Csv(writer, "章节", "类型原值", "包流偏移", "时间毫秒", "时间", "指向记录边界");
+                            Csv(writer, "章節", "型別原值", "包流偏移", "時間毫秒", "時間", "指向記錄邊界");
 
                             foreach (var chapter in reader.Chapters)
                                 Csv(writer, chapter.Index, chapter.Type, "0x" + chapter.Offset.ToString("X", Culture),
@@ -173,7 +173,7 @@ namespace Simulant.Replay
                     }
                     catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is ArgumentException || ex is UnauthorizedAccessException)
                     {
-                        throw new IOException("回放清单生成失败；目录中的 .partial 文件不是完整结果：" + output + "。" + ex.Message, ex);
+                        throw new IOException("回放清單生成失敗；目錄中的 .partial 檔案不是完整結果：" + output + "。" + ex.Message, ex);
                     }
                 }
             }
@@ -186,48 +186,48 @@ namespace Simulant.Replay
             using (var writer = NewWriter(path))
             {
                 var header = reader.Header;
-                writer.WriteLine("# 回放网络包清单\n");
-                writer.WriteLine("- 输入：`" + Path.GetFileName(input) + "`");
+                writer.WriteLine("# 回放網路包清單\n");
+                writer.WriteLine("- 輸入：`" + Path.GetFileName(input) + "`");
                 writer.WriteLine("- SHA-256：`" + result.Sha256 + "`");
-                writer.WriteLine("- 文件大小：" + reader.Length.ToString(Culture) + " 字节；数据起点：`0x" + reader.DataOffset.ToString("X", Culture) + "`");
-                writer.WriteLine("- 回放格式：" + header.FormatVersion + "；内部构建号：`0x" + header.GameVersion.ToString("X8", Culture) + "`（" + header.GameVersion + "）");
-                writer.WriteLine("- 录制时间：" + header.TimestampUtc.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss zzz", Culture));
-                writer.WriteLine("- 副本匹配条件 ID：" + header.ContentFinderConditionId);
-                writer.WriteLine("- 记录：" + result.PacketCount + " 条；opcode：" + result.OpcodeCount + " 种；opcode／长度组合：" + groups.Length + " 种；对象 ID：" + objectCount + " 个");
-                writer.WriteLine("- 包流最大时间：" + FormatTime(result.MaxTimestampMs) + "；末条时间：" + FormatTime(result.LastTimestampMs));
-                writer.WriteLine("- 文件头总时长／显示时长：" + header.DeclaredDurationMs + " / " + header.DisplayedDurationMs + " 毫秒；声明数据长度：" + header.DeclaredDataLength);
-                writer.WriteLine("- 章节：" + reader.Chapters.Count + "；时间回退：" + backwards + " 次（保持文件顺序）");
-                writer.WriteLine("- opcode 版本选项：" + (string.IsNullOrEmpty(profile) ? "未指定，仅列出候选" : profile + "（指定版本，尚未验证回放内部构建号与版本表的对应关系）"));
+                writer.WriteLine("- 檔案大小：" + reader.Length.ToString(Culture) + " 位元組；資料起點：`0x" + reader.DataOffset.ToString("X", Culture) + "`");
+                writer.WriteLine("- 回放格式：" + header.FormatVersion + "；內部構建號：`0x" + header.GameVersion.ToString("X8", Culture) + "`（" + header.GameVersion + "）");
+                writer.WriteLine("- 錄製時間：" + header.TimestampUtc.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd HH:mm:ss zzz", Culture));
+                writer.WriteLine("- 副本匹配條件 ID：" + header.ContentFinderConditionId);
+                writer.WriteLine("- 記錄：" + result.PacketCount + " 條；opcode：" + result.OpcodeCount + " 種；opcode／長度組合：" + groups.Length + " 種；物件 ID：" + objectCount + " 個");
+                writer.WriteLine("- 包流最大時間：" + FormatTime(result.MaxTimestampMs) + "；末條時間：" + FormatTime(result.LastTimestampMs));
+                writer.WriteLine("- 檔案頭總時長／顯示時長：" + header.DeclaredDurationMs + " / " + header.DisplayedDurationMs + " 毫秒；宣告資料長度：" + header.DeclaredDataLength);
+                writer.WriteLine("- 章節：" + reader.Chapters.Count + "；時間回退：" + backwards + " 次（保持檔案順序）");
+                writer.WriteLine("- opcode 版本選項：" + (string.IsNullOrEmpty(profile) ? "未指定，僅列出候選" : profile + "（指定版本，尚未驗證回放內部構建號與版本表的對應關係）"));
                 writer.WriteLine();
 
                 if (header.DeclaredDataLength == 0 || header.DeclaredDurationMs == 0)
-                    writer.WriteLine("文件头的长度或时长为零，可能未完成录制收尾；本次依据实际文件边界读取，不能用头部零值判断没有战斗。包流已完整扫描至文件末尾。\n");
+                    writer.WriteLine("檔案頭的長度或時長為零，可能未完成錄製收尾；本次依據實際檔案邊界讀取，不能用頭部零值判斷沒有戰鬥。包流已完整掃描至檔案末尾。\n");
 
                 if (header.DeclaredDataLength != 0 && header.DeclaredDataLength != reader.Length - reader.DataOffset)
-                    writer.WriteLine("文件头声明的数据长度与实际包流长度不同；本次保留全部记录，未依据声明长度截断。\n");
+                    writer.WriteLine("檔案頭宣告的資料長度與實際包流長度不同；本次保留全部記錄，未依據宣告長度截斷。\n");
 
                 if (reader.Chapters.Any(c => !chapterBoundaries.Contains(c.Offset)))
-                    writer.WriteLine("部分章节未指向有效记录起点，详见 chapters.csv；不能直接使用这些章节跳转。\n");
+                    writer.WriteLine("部分章節未指向有效記錄起點，詳見 chapters.csv；不能直接使用這些章節跳轉。\n");
 
-                writer.WriteLine("## 识别结果\n");
+                writer.WriteLine("## 識別結果\n");
 
                 foreach (var item in classifications.OrderBy(p => p.Key))
-                    writer.WriteLine("- " + ConfidenceText(item.Key) + "：" + item.Value + " 条");
+                    writer.WriteLine("- " + ConfidenceText(item.Key) + "：" + item.Value + " 條");
 
-                writer.WriteLine("\n版本表匹配仍以所选版本为前提。仅有相同长度不能确认类型；未知包和长度冲突保留原始 opcode、偏移和负载预览，不会生成可执行模拟动作。\n");
-                writer.WriteLine("## 包类型分布\n");
-                writer.WriteLine("| opcode | 负载字节 | 条数 | 类型或候选 | 依据 | 首次 | 末次 |\n| --- | ---: | ---: | --- | --- | --- | --- |");
+                writer.WriteLine("\n版本表匹配仍以所選版本為前提。僅有相同長度不能確認型別；未知包和長度衝突保留原始 opcode、偏移和負載預覽，不會生成可執行模擬動作。\n");
+                writer.WriteLine("## 包型別分佈\n");
+                writer.WriteLine("| opcode | 負載位元組 | 條數 | 型別或候選 | 依據 | 首次 | 末次 |\n| --- | ---: | ---: | --- | --- | --- | --- |");
 
                 foreach (var group in groups.OrderByDescending(g => g.Count).ThenBy(g => g.Opcode).ThenBy(g => g.Length))
                     writer.WriteLine("| 0x" + group.Opcode.ToString("X4", Culture) + " | " + group.Length + " | " + group.Count + " | " +
                         (string.IsNullOrEmpty(group.Classification.Name) ? string.Join(" / ", group.Classification.Candidates) : group.Classification.Name).Replace("|", "\\|") + " | " +
                         ConfidenceText(group.Classification.Confidence) + " | " + FormatTime(group.FirstMs) + " | " + FormatTime(group.LastMs) + " |");
 
-                writer.WriteLine("\n## 后续时间轴提取\n");
-                writer.WriteLine("这一阶段产出包清单，不直接执行回放。后续需要按确认的包布局提取实体生命周期、位置与朝向、读条与技能结算、ActorControl 子事件、Director 与场景效果，再将原始实体 ID 映射为本次模拟实体。\n");
-                writer.WriteLine("DirectorUpdate 可出现在 ActorControlSelf 的子类别中，也存在独立 Director 包；应检查子类别与参数，不能只按 opcode 名称过滤。ActionEffect 同时含动画、目标和结算信息，后续需要区分演出重现与伤害模拟。初始状态、状态效果和场地对象也可能是还原机制所必需的数据。\n");
-                writer.WriteLine("- [逐条清单](packets.csv)：按文件顺序，含时间、对象、opcode、长度、识别依据与负载前 32 字节。\n- [opcode 汇总](opcodes.csv)：按 opcode 和长度分别计数，含来源链接。\n- [章节清单](chapters.csv)：保留原始章节类型并检查偏移。\n");
-                writer.WriteLine("读取结构参考：[Hypostasis FFXIVReplay](https://github.com/UnknownX7/Hypostasis/blob/c230760c7bbc85a6e37b8477012dcd92ab700dc7/Game/Structures/FFXIVReplay.cs)。opcode 来源与证据保存在汇总清单中。原始文件仅以只读方式打开，未上传或修改。");
+                writer.WriteLine("\n## 後續時間軸提取\n");
+                writer.WriteLine("這一階段產出包清單，不直接執行回放。後續需要按確認的包佈局提取實體生命週期、位置與朝向、讀條與技能結算、ActorControl 子事件、Director 與場景效果，再將原始實體 ID 對映為本次模擬實體。\n");
+                writer.WriteLine("DirectorUpdate 可出現在 ActorControlSelf 的子類別中，也存在獨立 Director 包；應檢查子類別與引數，不能只按 opcode 名稱過濾。ActionEffect 同時含動畫、目標和結算資訊，後續需要區分演出重現與傷害模擬。初始狀態、狀態效果和場地物件也可能是還原機制所必需的資料。\n");
+                writer.WriteLine("- [逐條清單](packets.csv)：按檔案順序，含時間、物件、opcode、長度、識別依據與負載前 32 位元組。\n- [opcode 彙總](opcodes.csv)：按 opcode 和長度分別計數，含來源連結。\n- [章節清單](chapters.csv)：保留原始章節型別並檢查偏移。\n");
+                writer.WriteLine("讀取結構參考：[Hypostasis FFXIVReplay](https://github.com/UnknownX7/Hypostasis/blob/c230760c7bbc85a6e37b8477012dcd92ab700dc7/Game/Structures/FFXIVReplay.cs)。opcode 來源與證據儲存在彙總清單中。原始檔案僅以只讀方式開啟，未上傳或修改。");
             }
         }
 
@@ -236,17 +236,17 @@ namespace Simulant.Replay
             switch (confidence)
             {
                 case ReplayPacketConfidence.LengthCandidate:
-                    return "仅长度候选";
+                    return "僅長度候選";
                 case ReplayPacketConfidence.OpcodeCandidate:
-                    return "版本未指定的 opcode 候选";
+                    return "版本未指定的 opcode 候選";
                 case ReplayPacketConfidence.SelectedProfileCandidate:
-                    return "指定版本候选，长度待核对";
+                    return "指定版本候選，長度待核對";
                 case ReplayPacketConfidence.SelectedProfileMatch:
-                    return "指定版本 opcode 与长度匹配";
+                    return "指定版本 opcode 與長度匹配";
                 case ReplayPacketConfidence.LengthConflict:
-                    return "版本表与长度冲突";
+                    return "版本表與長度衝突";
                 case ReplayPacketConfidence.RecordMarker:
-                    return "回放扩展记录";
+                    return "回放擴充套件記錄";
                 default:
                     return "未知";
             }

@@ -26,20 +26,20 @@ namespace Simulant.Core.Environment
 
         internal (CollisionHit[] Hits, bool GroundHit, Vector3[] Points) Scan(LiveEnvironment shown, int generation)
         {
-            var connection = GameInterop.Connection ?? throw new InvalidOperationException("游戏尚未连接。");
+            var connection = GameInterop.Connection ?? throw new InvalidOperationException("遊戲尚未連線。");
             (CollisionHit[] Hits, bool GroundHit, Vector3[] Points) result = default;
             connection.RunInFrame(() =>
             {
                 RequireDeveloperMode();
                 if (!ReferenceEquals(connection, GameInterop.Connection) || generation != _host.WorldGeneration ||
                     !_host.EnvironmentService.TryReadCurrent(out var current) || !shown.IsSameRegion(current))
-                    throw new InvalidOperationException("区域已变化，请等待加载后再扫描。");
+                    throw new InvalidOperationException("區域已變化，請等待載入後再掃描。");
 
-                var player = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("找不到当前玩家。");
+                var player = _host.EntityProvider.GetMyself() ?? throw new InvalidOperationException("找不到當前玩家。");
                 var world = LayoutWorld.Instance();
                 var active = ReadActiveLayout(world, current.TerritoryId);
                 if (active.IsNull())
-                    throw new InvalidOperationException("当前场地尚未加载完成。");
+                    throw new InvalidOperationException("當前場地尚未載入完成。");
 
                 var scope = (connection, generation, current.TerritoryId, active.Ptr);
                 if (_scope != scope)
@@ -71,16 +71,16 @@ namespace Simulant.Core.Environment
 
         internal void Toggle(CollisionHit hit)
         {
-            var connection = GameInterop.Connection ?? throw new InvalidOperationException("游戏尚未连接。");
+            var connection = GameInterop.Connection ?? throw new InvalidOperationException("遊戲尚未連線。");
             connection.RunInFrame(() =>
             {
                 RequireDeveloperMode();
                 if (!IsCurrentScope(connection))
                 {
-                    throw new InvalidOperationException("区域已变化，请重新扫描。");
+                    throw new InvalidOperationException("區域已變化，請重新掃描。");
                 }
 
-                var collider = FindCollider(ReadScenes(), hit).ThrowIfNull("碰撞体已卸载，请重新扫描。");
+                var collider = FindCollider(ReadScenes(), hit).ThrowIfNull("碰撞體已解除安裝，請重新掃描。");
                 var mask = collider.LayerMask.Get();
                 if (_disabled.TryGetValue(collider.Ptr, out var disabled))
                 {
@@ -100,7 +100,7 @@ namespace Simulant.Core.Environment
                 }
                 else
                 {
-                    throw new InvalidOperationException("该碰撞体已由游戏关闭，请重新扫描。");
+                    throw new InvalidOperationException("該碰撞體已由遊戲關閉，請重新掃描。");
                 }
             });
         }
@@ -136,7 +136,7 @@ namespace Simulant.Core.Environment
         {
             if (!_host.Configuration.DeveloperMode)
             {
-                throw new InvalidOperationException("碰撞体检查仅限开发者模式使用。");
+                throw new InvalidOperationException("碰撞體檢查僅限開發者模式使用。");
             }
         }
 
@@ -190,7 +190,7 @@ namespace Simulant.Core.Environment
             var wrappers = scenes.EnumerateScenes().Where(scene => !scene.Scene.IsNull()).ToArray();
             if (wrappers.Length == 0)
             {
-                throw new InvalidOperationException("当前没有已加载的碰撞场景。");
+                throw new InvalidOperationException("當前沒有已載入的碰撞場景。");
             }
 
             // 回传结构和射线输入共用一块远程缓冲区，各自按 16 字节对齐。
@@ -201,7 +201,7 @@ namespace Simulant.Core.Environment
             var memory = connection.Memory;
             var buffer = memory.AllocateMemory(argsOffset + 0x40);
             if (buffer == IntPtr.Zero)
-                throw new InvalidOperationException("无法分配碰撞查询缓冲区。");
+                throw new InvalidOperationException("無法分配碰撞查詢緩衝區。");
 
             try
             {

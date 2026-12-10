@@ -371,7 +371,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     var clone = _clone;
                     if (clone?.IsActive == true)
                         Entities.Scheduler.Schedule(resolvedAt + 分身结算延迟[ActionId.分身残影镰鼬],
-                            () => Resolve残影镰鼬(player, clone, target), "分身结算残影镰鼬");
+                            () => Resolve残影镰鼬(player, clone, target), "分身結算殘影鐮鼬");
                     return true;
                 case ActionId.天理人道:
                     if (!TryGetEnemy(player, request, out target) ||
@@ -589,7 +589,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 {
                     分身结算延迟.TryGetValue(attack, out var delay);
                     Entities.Scheduler.Schedule(result.ResolvedAt + delay,
-                        () => Resolve分身攻击(clone, attack, result.DamagedTargets), "结算分身攻击");
+                        () => Resolve分身攻击(clone, attack, result.DamagedTargets), "結算分身攻擊");
                 }
             });
         }
@@ -643,7 +643,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             {
                 if (clone.IsActive)
                     clone.Entity.ActorControl(ActorControlCategory.FadeOutAndHide);
-            }, "分身渐隐");
+            }, "分身漸隱");
         }
 
         private static bool TryGetDoton(Character player, out SimEntityManager.GroundEffect field)

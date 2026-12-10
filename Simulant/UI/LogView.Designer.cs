@@ -95,7 +95,7 @@ namespace Simulant.UI
             //
             // lblLogTitle
             //
-            this.lblLogTitle.Text = "运行日志";
+            this.lblLogTitle.Text = "執行日誌";
             this.lblLogTitle.Dock = DockStyle.None;
             this.lblLogTitle.Margin = new Padding(0, 0, 7, 5);
             this.lblLogTitle.TextAlign = ContentAlignment.MiddleLeft;
@@ -106,7 +106,7 @@ namespace Simulant.UI
             //
             // chkLogFilterAll
             //
-            this.chkLogFilterAll.Text = "全选";
+            this.chkLogFilterAll.Text = "全選";
             this.chkLogFilterAll.Style = CheckBoxStyle.Chip;
             this.chkLogFilterAll.UseAccentText = false;
             this.chkLogFilterAll.AutoCheck = false;
@@ -122,7 +122,7 @@ namespace Simulant.UI
             //
             // chkLogFilterError
             //
-            this.chkLogFilterError.Text = "错误";
+            this.chkLogFilterError.Text = "錯誤";
             this.chkLogFilterError.Style = CheckBoxStyle.Chip;
             this.chkLogFilterError.Tone = CheckBoxTone.Error;
             this.chkLogFilterError.Checked = true;
@@ -156,7 +156,7 @@ namespace Simulant.UI
             //
             // chkLogFilterRuntime
             //
-            this.chkLogFilterRuntime.Text = "运行";
+            this.chkLogFilterRuntime.Text = "執行";
             this.chkLogFilterRuntime.Style = CheckBoxStyle.Chip;
             this.chkLogFilterRuntime.Tone = CheckBoxTone.Success;
             this.chkLogFilterRuntime.Checked = true;
@@ -173,7 +173,7 @@ namespace Simulant.UI
             //
             // chkLogFilterSim
             //
-            this.chkLogFilterSim.Text = "模拟";
+            this.chkLogFilterSim.Text = "模擬";
             this.chkLogFilterSim.Style = CheckBoxStyle.Chip;
             this.chkLogFilterSim.Tone = CheckBoxTone.Info;
             this.chkLogFilterSim.Checked = true;
@@ -190,7 +190,7 @@ namespace Simulant.UI
             //
             // chkLogFilterVerbose
             //
-            this.chkLogFilterVerbose.Text = "详细";
+            this.chkLogFilterVerbose.Text = "詳細";
             this.chkLogFilterVerbose.Style = CheckBoxStyle.Chip;
             this.chkLogFilterVerbose.Tone = CheckBoxTone.Neutral;
             this.chkLogFilterVerbose.AutoCheck = false;
@@ -205,7 +205,7 @@ namespace Simulant.UI
             //
             // dgvLog
             //
-            this.dgvLog.AccessibleName = "运行日志";
+            this.dgvLog.AccessibleName = "執行日誌";
             this.dgvLog.Dock = DockStyle.Fill;
             this.dgvLog.Margin = Padding.Empty;
             this.dgvLog.ReadOnly = true;
@@ -230,7 +230,7 @@ namespace Simulant.UI
             // colTime
             //
             timeStyle.Font = new Font("Consolas", 10F);
-            this.colTime.HeaderText = "时间";
+            this.colTime.HeaderText = "時間";
             this.colTime.AutoSizeMode = DataGridViewAutoSizeColumnMode.DisplayedCells;
             this.colTime.MinimumWidth = 96;
             this.colTime.SortMode = DataGridViewColumnSortMode.NotSortable;
@@ -239,14 +239,14 @@ namespace Simulant.UI
             //
             // colType
             //
-            this.colType.HeaderText = "类别";
+            this.colType.HeaderText = "類別";
             this.colType.Width = 62;
             this.colType.SortMode = DataGridViewColumnSortMode.NotSortable;
             this.colType.Name = "colType";
             //
             // colText
             //
-            this.colText.HeaderText = "信息";
+            this.colText.HeaderText = "資訊";
             this.colText.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
             this.colText.SortMode = DataGridViewColumnSortMode.NotSortable;
             this.colText.Name = "colText";
@@ -259,13 +259,13 @@ namespace Simulant.UI
             //
             // mnuLogCopySelected
             //
-            this.mnuLogCopySelected.Text = "复制选中行";
+            this.mnuLogCopySelected.Text = "複製選中行";
             this.mnuLogCopySelected.Name = "mnuLogCopySelected";
             this.mnuLogCopySelected.Click += new EventHandler(this.mnuLogCopySelected_Click);
             //
             // mnuLogDeleteSelected
             //
-            this.mnuLogDeleteSelected.Text = "删除选中行";
+            this.mnuLogDeleteSelected.Text = "刪除選中行";
             this.mnuLogDeleteSelected.Name = "mnuLogDeleteSelected";
             this.mnuLogDeleteSelected.Click += new EventHandler(this.mnuLogDeleteSelected_Click);
             //
@@ -292,7 +292,7 @@ namespace Simulant.UI
             //
             // lblLogRegex
             //
-            this.lblLogRegex.Text = "正则搜索";
+            this.lblLogRegex.Text = "正則搜尋";
             this.lblLogRegex.Dock = DockStyle.Fill;
             this.lblLogRegex.Margin = Padding.Empty;
             this.lblLogRegex.TextAlign = ContentAlignment.MiddleLeft;
@@ -312,7 +312,7 @@ namespace Simulant.UI
             //
             // txtLogRegex
             //
-            this.txtLogRegex.AccessibleName = "正则搜索";
+            this.txtLogRegex.AccessibleName = "正則搜尋";
             this.txtLogRegex.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             this.txtLogRegex.Location = new Point(9, 6);
             this.txtLogRegex.Size = new Size(613, 20);
@@ -322,7 +322,7 @@ namespace Simulant.UI
             //
             // btnLogSearch
             //
-            this.btnLogSearch.Text = "搜索";
+            this.btnLogSearch.Text = "搜尋";
             this.btnLogSearch.Dock = DockStyle.Fill;
             this.btnLogSearch.Margin = Padding.Empty;
             this.btnLogSearch.Name = "btnLogSearch";

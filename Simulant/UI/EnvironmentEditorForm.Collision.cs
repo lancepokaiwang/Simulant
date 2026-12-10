@@ -11,8 +11,8 @@ namespace Simulant.UI
     internal sealed partial class EnvironmentEditorForm
     {
         private readonly DataGridViewEx _collisions = ConfigureGrid(new DataGridViewEx(), 32);
-        private readonly LabelEx _collisionStatus = MakeLabel("点击扫描，双击结果行开关碰撞。", LabelTone.Muted);
-        private readonly ButtonEx _collisionScan = new ButtonEx { Text = "扫描", Width = 80 };
+        private readonly LabelEx _collisionStatus = MakeLabel("點選掃描，雙擊結果行開關碰撞。", LabelTone.Muted);
+        private readonly ButtonEx _collisionScan = new ButtonEx { Text = "掃描", Width = 80 };
         private readonly CollisionInspector _collisionInspector;
         private readonly CancellationTokenSource _collisionLifetime = new CancellationTokenSource();
         private readonly TabPageEx _collisionTab;
@@ -23,22 +23,22 @@ namespace Simulant.UI
         {
             _collisions.ScrollBars = ScrollBars.Both;
             _collisions.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells;
-            _collisions.Columns.Add(MakeColumn("状态", 64));
-            _collisions.Columns.Add(MakeColumn("距离（m）", 76));
-            _collisions.Columns.Add(MakeColumn("碰撞类型", 94));
-            _collisions.Columns.Add(MakeColumn("材质", 104));
+            _collisions.Columns.Add(MakeColumn("狀態", 64));
+            _collisions.Columns.Add(MakeColumn("距離（m）", 76));
+            _collisions.Columns.Add(MakeColumn("碰撞型別", 94));
+            _collisions.Columns.Add(MakeColumn("材質", 104));
             _collisions.Columns.Add(MakeColumn("Layout ID", 128));
-            _collisions.Columns.Add(MakeColumn("布局类型", 101));
-            _collisions.Columns.Add(MakeColumn("图层", 68));
-            var path = MakeColumn("资源路径", 0);
+            _collisions.Columns.Add(MakeColumn("佈局型別", 101));
+            _collisions.Columns.Add(MakeColumn("圖層", 68));
+            var path = MakeColumn("資源路徑", 0);
             path.MinimumWidth = 180;
             _collisions.Columns.Add(path);
             _collisionScan.Click += (_, __) => ScanCollisions();
             _collisions.CellDoubleClick += (_, e) => ToggleCollision(e.RowIndex);
 
-            var tab = new TabPageEx { Text = "碰撞体", Padding = new Padding(14) };
+            var tab = new TabPageEx { Text = "碰撞體", Padding = new Padding(14) };
             var layout = MakeRows();
-            var warning = MakeLabel("关闭碰撞体会导致穿墙，请谨慎使用。", LabelTone.Small);
+            var warning = MakeLabel("關閉碰撞體會導致穿牆，請謹慎使用。", LabelTone.Small);
             warning.ForeColor = WorkbenchTheme.Yellow;
             warning.AutoEllipsis = false;
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
@@ -60,13 +60,13 @@ namespace Simulant.UI
 
             _collisions.Rows.Clear();
             _collisionScan.Enabled = false;
-            _collisionStatus.Text = "正在扫描碰撞体…";
+            _collisionStatus.Text = "正在掃描碰撞體…";
             _collisionGeneration = null;
             try
             {
                 var environment = _host.EnvironmentService;
                 if (environment == null || !environment.TryReadCurrent(out var shown))
-                    throw new InvalidOperationException("请等待当前区域加载完成。");
+                    throw new InvalidOperationException("請等待當前區域載入完成。");
 
                 var generation = _host.WorldGeneration;
                 var cancellation = _collisionLifetime.Token;
@@ -75,7 +75,7 @@ namespace Simulant.UI
                     return;
                 if (generation != _host.WorldGeneration ||
                     !environment.TryReadCurrent(out var current) || !shown.IsSameRegion(current))
-                    throw new InvalidOperationException("区域已变化，请重新扫描。");
+                    throw new InvalidOperationException("區域已變化，請重新掃描。");
 
                 foreach (var hit in hits)
                 {
@@ -89,10 +89,10 @@ namespace Simulant.UI
                     UpdateCollisionRow(row, hit.Enabled);
                 }
                 _collisionGeneration = generation;
-                var ground = groundHit ? "脚下地面已命中" : "脚下地面未命中";
+                var ground = groundHit ? "腳下地面已命中" : "腳下地面未命中";
                 var enabledCount = Array.FindAll(hits, hit => hit.Enabled).Length;
-                _collisionStatus.Text = enabledCount == 0 ? $"{ground}，水平 {CollisionInspector.Range:0} 米内无命中。" :
-                    $"{ground}，水平命中 {enabledCount} 个碰撞体。双击行切换。";
+                _collisionStatus.Text = enabledCount == 0 ? $"{ground}，水平 {CollisionInspector.Range:0} 米內無命中。" :
+                    $"{ground}，水平命中 {enabledCount} 個碰撞體。雙擊行切換。";
                 if (points.Length != 0)
                 {
                     await Task.Run(() => MarkCollisionPoints(points, generation, cancellation), cancellation);
@@ -130,7 +130,7 @@ namespace Simulant.UI
             {
                 _collisionInspector.Toggle(hit);
                 UpdateCollisionRow(row, hit.Enabled);
-                _collisionStatus.Text = hit.Enabled ? "碰撞已开启。" : "碰撞已关闭。双击可恢复。";
+                _collisionStatus.Text = hit.Enabled ? "碰撞已開啟。" : "碰撞已關閉。雙擊可恢復。";
             }
             catch (Exception error)
             {
@@ -141,7 +141,7 @@ namespace Simulant.UI
         private static void UpdateCollisionRow(DataGridViewRow row, bool enabled)
         {
             var status = row.Cells[0];
-            status.Value = enabled ? "开启" : "关闭";
+            status.Value = enabled ? "開啟" : "關閉";
             status.Style.ForeColor = enabled ? WorkbenchTheme.Green : WorkbenchTheme.PaleRed;
             status.Style.SelectionForeColor = status.Style.ForeColor;
         }
@@ -183,7 +183,7 @@ namespace Simulant.UI
             }
             catch (Exception error)
             {
-                _host.LogWarning("恢复碰撞体失败：" + error.Message);
+                _host.LogWarning("恢復碰撞體失敗：" + error.Message);
             }
         }
 
@@ -197,7 +197,7 @@ namespace Simulant.UI
                     _tabs.TabPages.Remove(_collisionTab);
                     _collisionGeneration = null;
                     _collisions.Rows.Clear();
-                    _collisionStatus.Text = "点击扫描，双击结果行开关碰撞。";
+                    _collisionStatus.Text = "點選掃描，雙擊結果行開關碰撞。";
                     RestoreCollisionChanges();
                 }
                 return;
@@ -213,7 +213,7 @@ namespace Simulant.UI
 
             _collisionGeneration = null;
             _collisions.Rows.Clear();
-            _collisionStatus.Text = "区域已变化，请重新扫描。";
+            _collisionStatus.Text = "區域已變化，請重新掃描。";
         }
     }
 }

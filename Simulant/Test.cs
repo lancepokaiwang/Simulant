@@ -260,7 +260,7 @@ namespace Simulant
             }, bnpc => bnpc.MoveNetworkTo(bnpc.Pos + new Vector2(0, 42), speedParam: 30, onArrived: () =>
             {
                 bnpc.Entity.PlayBlendTimeline(3201);
-                entities.Scheduler.ScheduleAfter(3, () => entities.Delete(bnpc), "回收移动测试角色");
+                entities.Scheduler.ScheduleAfter(3, () => entities.Delete(bnpc), "回收移動測試角色");
             }));
         }
 

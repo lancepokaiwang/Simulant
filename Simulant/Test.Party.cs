@@ -21,7 +21,7 @@ namespace Simulant
             var source = _host.EntityProvider.GetMyself();
 
             if (source == null || !source.IsAlive)
-                throw new InvalidOperationException("未找到有效的自身玩家，无法准备测试小队。");
+                throw new InvalidOperationException("未找到有效的自身玩家，無法準備測試小隊。");
 
             var origin = source.Pos3D;
             var heading = source.Heading;
@@ -41,13 +41,13 @@ namespace Simulant
             };
             var names = new[]
             {
-                "小队测试骑士",
-                "小队测试白魔",
-                "小队测试学者",
-                "小队测试武僧",
-                "小队测试龙骑",
-                "小队测试诗人",
-                "小队测试黑魔"
+                "小隊測試騎士",
+                "小隊測試白魔",
+                "小隊測試學者",
+                "小隊測試武僧",
+                "小隊測試龍騎",
+                "小隊測試詩人",
+                "小隊測試黑魔"
             };
             SimActor boss = null;
             var readyCount = 0;
@@ -112,14 +112,14 @@ namespace Simulant
 
                 if (matches)
                 {
-                    CheckEntityTest(run, true, "原生小队包含八人，实体编号与指定顺序一致");
+                    CheckEntityTest(run, true, "原生小隊包含八人，實體編號與指定順序一致");
                     BeginPartyTestObservation(run, members, boss);
                 }
                 else if (run.Scheduler.ElapsedSeconds >= deadline)
-                    throw new TimeoutException("原生小队名单未在五秒内更新为本次测试的八名成员。");
+                    throw new TimeoutException("原生小隊名單未在五秒內更新為本次測試的八名成員。");
                 else
                     WaitForPartyTestRoster(run, members, boss, deadline);
-            }, "等待原生小队名单更新");
+            }, "等待原生小隊名單更新");
         }
 
         private void BeginPartyTestObservation(EntityBehaviorRun run, SimActor[] members, SimActor boss)
@@ -130,7 +130,7 @@ namespace Simulant
             boss.Entity.ActorControl(ActorControlCategory.SetBattle, 1);
             SetPartyTestBossTarget(boss, first);
             run.Entities.SetPartyEnmity(boss, 5, 100, 90, 70, 60, 50, 40, 30);
-            LogEntityTest(run, $"八人小队已就绪，从现在开始观察三十秒。请选中前方 NPC（{boss.Id:X8}）查看仇恨：测试骑士最高、测试白魔其次；自身会临时进入战斗，结束时恢复原状态，不修改自身血量和状态效果。");
+            LogEntityTest(run, $"八人小隊已就緒，從現在開始觀察三十秒。請選中前方 NPC（{boss.Id:X8}）檢視仇恨：測試騎士最高、測試白魔其次；自身會臨時進入戰鬥，結束時恢復原狀態，不修改自身血量和狀態效果。");
 
             run.Scheduler.ScheduleAfter(5, () =>
             {
@@ -138,10 +138,10 @@ namespace Simulant
                 second.Entity.SetNetworkVitals(5000);
                 first.SetStatus(PartyTestRegen, 30);
                 second.SetStatus(PartyTestWeakness, 30);
-                LogEntityTest(run, "第一阶段：测试骑士降至 25% 血并获得“再生”，测试白魔降至 50% 血并获得“衰弱”。请观察小队血条和状态图标。");
+                LogEntityTest(run, "第一階段：測試騎士降至 25% 血並獲得“再生”，測試白魔降至 50% 血並獲得“衰弱”。請觀察小隊血條和狀態圖示。");
                 CheckPartyTestVitals(run, first, second, 2500, 5000, PartyTestRegen, PartyTestWeakness,
-                    "首次血量和状态已写入模拟玩家");
-            }, "小队测试降低血量并添加状态");
+                    "首次血量和狀態已寫入模擬玩家");
+            }, "小隊測試降低血量並新增狀態");
 
             run.Scheduler.ScheduleAfter(15, () =>
             {
@@ -152,23 +152,23 @@ namespace Simulant
                 second.SetStatus(PartyTestRegen, 30);
                 SetPartyTestBossTarget(boss, second);
                 run.Entities.SetPartyEnmity(boss, 10, 40, 100, 90, 80, 70, 60, 50);
-                LogEntityTest(run, "第二阶段：测试骑士改为 75% 血且移除状态，测试白魔改为 20% 血并换成“再生”；测试白魔的仇恨变为 100，测试骑士变为 40。");
+                LogEntityTest(run, "第二階段：測試騎士改為 75% 血且移除狀態，測試白魔改為 20% 血並換成“再生”；測試白魔的仇恨變為 100，測試騎士變為 40。");
                 CheckPartyTestVitals(run, first, second, 7500, 2000, 0, PartyTestRegen,
-                    "第二次血量和状态已写入模拟玩家");
-            }, "小队测试更新血量状态和仇恨");
+                    "第二次血量和狀態已寫入模擬玩家");
+            }, "小隊測試更新血量狀態和仇恨");
 
             run.Scheduler.ScheduleAfter(23, () =>
             {
                 first.Entity.SetNetworkVitals(first.Entity.MaxHP);
                 second.Entity.SetNetworkVitals(second.Entity.MaxHP);
                 second.RemoveStatus(PartyTestRegen);
-                LogEntityTest(run, "第三阶段：两名测试玩家恢复满血，本次添加的状态已移除；三十秒时恢复原小队并回收测试角色。");
+                LogEntityTest(run, "第三階段：兩名測試玩家恢復滿血，本次新增的狀態已移除；三十秒時恢復原小隊並回收測試角色。");
                 CheckPartyTestVitals(run, first, second, 10000, 10000, 0, 0,
-                    "模拟玩家已恢复满血并移除测试状态");
-            }, "小队测试恢复模拟玩家状态");
+                    "模擬玩家已恢復滿血並移除測試狀態");
+            }, "小隊測試恢復模擬玩家狀態");
 
-            run.Scheduler.ScheduleAfter(30, () => StopEntityBehaviorTest(run, "小队列表测试正常完成"),
-                "恢复原小队并结束小队列表测试");
+            run.Scheduler.ScheduleAfter(30, () => StopEntityBehaviorTest(run, "小佇列表測試正常完成"),
+                "恢復原小隊並結束小佇列表測試");
         }
 
         private static void SetPartyTestBossTarget(SimActor boss, SimActor target)
@@ -185,8 +185,8 @@ namespace Simulant
             var b = group.GetPartyMember(2);
             CheckEntityTest(run, a.EntityId.Get() == first.Id && b.EntityId.Get() == second.Id &&
                 a.CurrentHP.Get() == firstHp && b.CurrentHP.Get() == secondHp,
-                $"原生小队血量已同步（骑士 {a.CurrentHP.Get()}，白魔 {b.CurrentHP.Get()}）");
-            LogEntityTest(run, "角色和原生小队的血量均已核对，请再确认小队界面的血条、状态和仇恨显示。");
+                $"原生小隊血量已同步（騎士 {a.CurrentHP.Get()}，白魔 {b.CurrentHP.Get()}）");
+            LogEntityTest(run, "角色和原生小隊的血量均已核對，請再確認小隊介面的血條、狀態和仇恨顯示。");
         }
 
         private static bool PartyTestStatusMatches(StatusManager statuses, ushort expectedStatus)

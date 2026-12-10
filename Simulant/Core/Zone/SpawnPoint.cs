@@ -38,7 +38,7 @@ namespace Simulant.Core.Zone
             switch (Source)
             {
                 case SpawnPointSource.EntranceCircle:
-                    source = $"入场圈 {Circle.LayoutId:X}";
+                    source = $"入場圈 {Circle.LayoutId:X}";
                     break;
                 case SpawnPointSource.PublicContent:
                     source = "副本入口";
@@ -47,31 +47,31 @@ namespace Simulant.Core.Zone
                     source = "副本出口";
                     break;
                 case SpawnPointSource.Aetheryte:
-                    source = "传送水晶";
+                    source = "傳送水晶";
                     break;
                 case SpawnPointSource.Warp:
-                    source = "传送点";
+                    source = "傳送點";
                     break;
                 case SpawnPointSource.Level:
-                    source = "指定落点";
+                    source = "指定落點";
                     break;
                 case SpawnPointSource.EntranceRange:
-                    source = "入口范围";
+                    source = "入口範圍";
                     break;
                 case SpawnPointSource.GreenScreen:
-                    source = "绿幕场地";
+                    source = "綠幕場地";
                     break;
                 case SpawnPointSource.DeepDungeonBoss:
-                    source = "首领房间";
+                    source = "首領房間";
                     break;
                 case SpawnPointSource.DeepDungeonBossRange:
-                    source = "首领区域";
+                    source = "首領區域";
                     break;
                 case SpawnPointSource.MapCenter:
                     source = "模型估算";
                     break;
                 default:
-                    source = "出生范围";
+                    source = "出生範圍";
                     break;
             }
 

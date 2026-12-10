@@ -71,7 +71,7 @@ namespace Simulant.Simulation.Runtime
                     }
 
                     if (duration > 0)
-                        _scheduler.ScheduleAfter(duration, () => Delete(actor), "回收召唤物");
+                        _scheduler.ScheduleAfter(duration, () => Delete(actor), "回收召喚物");
                     onReady?.Invoke(actor);
                 }, timeoutSeconds: 5, onSpawned: actor =>
                 {
@@ -97,8 +97,8 @@ namespace Simulant.Simulation.Runtime
             {
                 if (pet.IsActive)
                     pet.ActorControl(ActorControlCategory.DeadFadeOut);
-            }, "播放宠物退场淡出");
-            _scheduler.ScheduleAfter(4, () => Delete(pet), "回收退场宠物");
+            }, "播放寵物退場淡出");
+            _scheduler.ScheduleAfter(4, () => Delete(pet), "回收退場寵物");
         }
 
         /// <summary>为需要命令或派生技能的本机宠物同步实体与宠物栏。</summary>
@@ -178,7 +178,7 @@ namespace Simulant.Simulation.Runtime
                     case PetCommand.跟随:
                     case PetCommand.截击:
                     case PetCommand.等待指示:
-                        GameChat.SendEcho($"<se.11> 暂未实现召唤兽{command}");
+                        GameChat.SendEcho($"<se.11> 暫未實現召喚獸{command}");
                         return true;
                     case PetCommand.移动 when destination is Vector3 position:
                         // 国服 7.58 回放中宝石兽常规跑动使用的速度参数为 60，约 6 米/秒。
@@ -305,10 +305,10 @@ namespace Simulant.Simulation.Runtime
 
             foreach (var callback in onReady.GetInvocationList())
                 if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), false))
-                    throw new ArgumentException("生成完成回调必须同步执行；延迟操作请另排时间轴节点。", nameof(onReady));
+                    throw new ArgumentException("生成完成回撥必須同步執行；延遲操作請另排時間軸節點。", nameof(onReady));
 
             if (double.IsNaN(timeoutSeconds) || double.IsInfinity(timeoutSeconds) || timeoutSeconds <= 0)
-                throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), "等待生成的超时必须是有限正数。");
+                throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), "等待生成的超時必須是有限正數。");
 
             lock (_gate)
             {
@@ -316,7 +316,7 @@ namespace Simulant.Simulation.Runtime
                 var deadline = _scheduler.ElapsedSeconds + timeoutSeconds;
 
                 if (double.IsInfinity(deadline))
-                    throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), "等待生成的截止时间超出范围。");
+                    throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), "等待生成的截止時間超出範圍。");
 
                 var pending = new PendingNetworkSpawn
                 {
@@ -364,7 +364,7 @@ namespace Simulant.Simulation.Runtime
                     }
                     catch (Exception cleanupError)
                     {
-                        throw new AggregateException("等待生成节点入队失败，取消请求也失败；已保留请求供清理重试。",
+                        throw new AggregateException("等待生成節點入隊失敗，取消請求也失敗；已保留請求供清理重試。",
                             scheduleError, cleanupError);
                     }
 
@@ -384,7 +384,7 @@ namespace Simulant.Simulation.Runtime
                 return;
 
             var generation = _networkGeneration;
-            _networkPoll = _scheduler.ScheduleAfter(0.016, () => PollNetworkSpawns(generation), "等待网络实体就绪");
+            _networkPoll = _scheduler.ScheduleAfter(0.016, () => PollNetworkSpawns(generation), "等待網路實體就緒");
         }
 
         private void PollNetworkSpawns(long generation)
@@ -420,7 +420,7 @@ namespace Simulant.Simulation.Runtime
                     {
                         // 保留请求记录，异常处理停止会话时仍会重试取消原生队列。
                         _spawner.CancelNetworkCharacter(pending.Request);
-                        throw new TimeoutException($"网络实体 {pending.Request.EntityId:X8} 未在期限内进入战斗列表。");
+                        throw new TimeoutException($"網路實體 {pending.Request.EntityId:X8} 未在期限內進入戰鬥列表。");
                     }
                 }
 

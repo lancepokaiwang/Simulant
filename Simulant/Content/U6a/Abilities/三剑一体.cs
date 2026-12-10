@@ -41,7 +41,7 @@ namespace Simulant.Content.U6a.Abilities
         {
             var firstBait = BaitSlot(_fight.BaitOrder, group);
             var expectedTank = group % 2;
-            var name = $"第 {group + 1} 组三剑一体";
+            var name = $"第 {group + 1} 組三劍一體";
             Vector2 front = default;
             timeline.At(Math.Max(earliest, firstHit - 3.8), () =>
             {
@@ -54,12 +54,12 @@ namespace Simulant.Content.U6a.Abilities
                     var hold = slot == firstBait || slot == firstBait + 1 ? firstHit + 0.12 : firstHit + 4.18;
                     _fight.Move(slot, Position(front, slot, firstBait), firstHit - 0.12, hold, urgent: true);
                 }
-            }, name + "调整双坦仇恨与首刀引导");
+            }, name + "調整雙坦仇恨與首刀引導");
             timeline.At(firstHit + 0.12, () =>
             {
                 _fight.Move(firstBait, Position(front, firstBait, firstBait + 1), firstHit + 3.9, firstHit + 4.22, urgent: true);
                 _fight.Move(firstBait + 1, Position(front, firstBait + 1, firstBait + 1), firstHit + 3.9, firstHit + 4.22, urgent: true);
-            }, name + "交换第二刀引导");
+            }, name + "交換第二刀引導");
             for (var i = 0; i < 2; i++)
             {
                 var pulse = i;
@@ -67,7 +67,7 @@ namespace Simulant.Content.U6a.Abilities
                 timeline.At(at - 1.07, () => _fight.BossEffect(ActionId.三剑一体_起手), name + "起手");
                 // 百京后的首刀会用到场中的钢铁或月环施法者。其他刀由三处起始施法者接手。
                 var helpers = group % 3 == 0 && pulse == 0 ? new[] { 2, 1, 3 } : new[] { 2, 1, 0 };
-                timeline.At(at, () => ResolveTrinity($"{name}／第 {pulse + 1} 刀", expectedTank, firstBait + pulse, helpers), name + "结算");
+                timeline.At(at, () => ResolveTrinity($"{name}／第 {pulse + 1} 刀", expectedTank, firstBait + pulse, helpers), name + "結算");
             }
         }
 
@@ -86,12 +86,12 @@ namespace Simulant.Content.U6a.Abilities
             _fight.Resolve(targets.Select((target, index) =>
             {
                 var point = snapshot.Get(target).Position;
-                var label = name + (index == 0 ? "／一仇暗刀" : index == 1 ? "／二仇光刀" : "／最近引导");
+                var label = name + (index == 0 ? "／一仇暗刀" : index == 1 ? "／二仇光刀" : "／最近引導");
                 return new AreaMechanic(label, ActionArea.FromAction(actions[index]), point)
                 {
                     LockedSnapshot = snapshot,
                     Check = players => target == expected[index] ? AreaMechanic.CheckPartyAssignment(players, new[] { target }) :
-                        index == 2 ? "引导以结算时离托尔丹最近的队员为准。" : "双坦需要按组交替一仇，防止同色易伤叠高。",
+                        index == 2 ? "引導以結算時離托爾丹最近的隊員為準。" : "雙坦需要按組交替一仇，防止同色易傷疊高。",
                     Visual = result =>
                     {
                         var actor = _fight.Helpers[helpers[index]];

@@ -15,7 +15,7 @@ namespace Simulant.Core.Zone
     {
         internal const ulong SimCharacterId = 0x004FFFFF_FFFFFFFFUL;
         private const string CharacterPrefix = "FFXIV_CHR";
-        private const string HintFileName = "Simulant 仿生石虚拟角色配置";
+        private const string HintFileName = "Simulant 仿生石虛擬角色配置";
 
         internal static string Prepare(string gameDirectory, string documentsDirectory, bool importLatest)
         {
@@ -26,7 +26,7 @@ namespace Simulant.Core.Zone
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             if (roots.Length == 0)
-                throw new DirectoryNotFoundException("找不到 FF14 的角色配置目录。");
+                throw new DirectoryNotFoundException("找不到 FF14 的角色配置目錄。");
             
             var simCharacterFolder = Path.Combine(roots[0], GetDirectoryName(SimCharacterId));
             if (!Directory.Exists(simCharacterFolder))
@@ -57,7 +57,7 @@ namespace Simulant.Core.Zone
                 .SelectMany(EnumerateDatFiles)
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .FirstOrDefault()?.Directory
-            ?? throw new DirectoryNotFoundException("未找到任何已有的角色配置文件。");
+            ?? throw new DirectoryNotFoundException("未找到任何已有的角色配置檔案。");
 
         /// <summary> 判断是否为非模拟的文件夹，如 FFXIV_CHR004000106789ABCD。 </summary>
         private static bool IsSavedCharacter(DirectoryInfo directory)

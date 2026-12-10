@@ -20,23 +20,23 @@ namespace Simulant.Content.U5a.Presets
         internal override SimScene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
 
         public override int TerritoryId => 887;
-        public override string Name => "P4 神圣大审判";
+        public override string Name => "P4 神聖大審判";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 11, 14);
         public override PhaseData Phase => Scene.P4;
         public override WaymarkLayout Waymarks => Scene.Waymarks;
         public override int Level => 80;
         public override string Description =>
-            "记忆三组地火预兆，依次躲避爆炸，株连分摊仅为演出效果。\n\n" +
-            "左、中、右指各包含 Boss 南侧三个地火之一的三组预兆。";
+            "記憶三組地火預兆，依次躲避爆炸，株連分攤僅為演出效果。\n\n" +
+            "左、中、右指各包含 Boss 南側三個地火之一的三組預兆。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             new ComboBoxOption<JudgmentOrder>(
-                nameof(FlareOrder), "地火刷新模式", JudgmentOrder.Random,
+                nameof(FlareOrder), "地火重新整理模式", JudgmentOrder.Random,
                 new Map<JudgmentOrder>
                 {
-                    [JudgmentOrder.Random] = "随机",
+                    [JudgmentOrder.Random] = "隨機",
                     [JudgmentOrder.LeftMiddleRight] = "左 - 中 - 右",
                     [JudgmentOrder.LeftRightMiddle] = "左 - 右 - 中",
                     [JudgmentOrder.MiddleLeftRight] = "中 - 左 - 右",
@@ -72,7 +72,7 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void BuildTimeline(SimTimeline timeline)
         {
-            timeline.At(0, () => ((Scene)CurrentScene).PrepareAlexander(PrepareFlareCasters), "生成完美亚历山大");
+            timeline.At(0, () => ((Scene)CurrentScene).PrepareAlexander(PrepareFlareCasters), "生成完美亞歷山大");
         }
 
         private void PrepareFlareCasters(SimActor boss)
@@ -108,38 +108,38 @@ namespace Simulant.Content.U5a.Presets
             CurrentScene.EntityManager.SetPartyEnmity(boss, 100);
             var order = Orders[(int)FlareOrder];
             var mechanic = new SimTimeline();
-            mechanic.At(0, () => boss.Cast(ActionId.神圣大审判_读条), "神圣大审判读条");
+            mechanic.At(0, () => boss.Cast(ActionId.神圣大审判_读条), "神聖大審判讀條");
 
             // 首组预兆在读条开始后 6.1 秒，之后间隔 2 秒。
             for (var i = 0; i < order.Length; i++)
             {
                 var group = groups[order[i]];
-                var name = $"第 {i + 1} 组（{order[i]}）地火";
+                var name = $"第 {i + 1} 組（{order[i]}）地火";
                 var showAt = 6.1 + 2 * i;
-                mechanic.At(showAt, () => group.ForEach(actor => actor.Cast(ActionId.神圣大审判_预兆)), name + "预兆");
+                mechanic.At(showAt, () => group.ForEach(actor => actor.Cast(ActionId.神圣大审判_预兆)), name + "預兆");
                 mechanic.At(showAt + 8, () => ResolveFlares(name, group, myself), name + "爆炸");
             }
 
             // 神圣大审判读条 2.7 秒，结束 3.5 秒后持续朝向玩家，直到株连开始读条。
-            mechanic.At(6.2, () => boss.FollowTopEnmity = EnmityFollowMode.FacingOnly, "完美亚历山大开始跟随一仇转向");
+            mechanic.At(6.2, () => boss.FollowTopEnmity = EnmityFollowMode.FacingOnly, "完美亞歷山大開始跟隨一仇轉向");
 
             mechanic.At(14.1, () =>
             {
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;
                 boss.Cast(ActionId.株连, target: myself);
-            }, "株连分摊读条并锁定面向");
+            }, "株連分攤讀條並鎖定面向");
 
             mechanic.At(20, () =>
             {
                 if (!_hit)
                     ShowResultMarker(myself, "m0489trg_a0c");
 
-                _host.LogSim(_hit ? "[神圣大审判] 三组地火结束，本次有地火命中。" : "[神圣大审判] 三组地火全部躲避成功。");
-            }, "神圣大审判结果");
+                _host.LogSim(_hit ? "[神聖大審判] 三組地火結束，本次有地火命中。" : "[神聖大審判] 三組地火全部躲避成功。");
+            }, "神聖大審判結果");
 
             // 保留最后的技能动画，手动取消仍由会话统一回收实体、预兆和标点。
-            mechanic.At(24, () => CurrentScene.EntityManager.Clear(), "回收神圣大审判实体");
-            Scheduler.ScheduleAfter(3, () => Play(mechanic), "实体就绪后开始神圣大审判");
+            mechanic.At(24, () => CurrentScene.EntityManager.Clear(), "回收神聖大審判實體");
+            Scheduler.ScheduleAfter(3, () => Play(mechanic), "實體就緒後開始神聖大審判");
         }
 
         private void ResolveFlares(string name, List<SimActor> casters, SimActor myself)
@@ -159,7 +159,7 @@ namespace Simulant.Content.U5a.Presets
                 {
                     _hit = true;
                     ShowResultMarker(myself, "m0489trg_b0c");
-                    var message = "[神圣大审判] " + MechanicError.Fixed(name, Array.Empty<int>(),
+                    var message = "[神聖大審判] " + MechanicError.Fixed(name, Array.Empty<int>(),
                         result.Children.SelectMany(child => child.Participants).Select(member => member.Slot))
                         .Format(null, slot => "自身");
                     _host.LogWarning(message);
@@ -170,7 +170,7 @@ namespace Simulant.Content.U5a.Presets
                     }
                     catch (Exception error)
                     {
-                        _host.LogWarning("[神圣大审判] 默语提示发送失败：" + error.Message);
+                        _host.LogWarning("[神聖大審判] 默語提示傳送失敗：" + error.Message);
                     }
                 },
             });
@@ -184,7 +184,7 @@ namespace Simulant.Content.U5a.Presets
             }
             catch (Exception error)
             {
-                _host.LogWarning("[神圣大审判] 结果提示特效显示失败：" + error.Message);
+                _host.LogWarning("[神聖大審判] 結果提示特效顯示失敗：" + error.Message);
             }
         }
     }

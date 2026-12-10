@@ -19,7 +19,7 @@ namespace Simulant.Game
         public static IntPtr ThrowIfZero(this IntPtr ptr, string callerName, int offset, string opDesc)
         {
             if (ptr == IntPtr.Zero)
-                throw new InvalidOperationException($"{callerName} 在 0x{offset:X} 处{opDesc}时指针为空。");
+                throw new InvalidOperationException($"{callerName} 在 0x{offset:X} 處{opDesc}時指標為空。");
 
             return ptr;
         }
@@ -30,21 +30,21 @@ namespace Simulant.Game
             [CallerMemberName] string callerName = "")
             where T : struct
         {
-            ptr.ThrowIfZero(callerName, offset, "读取");
+            ptr.ThrowIfZero(callerName, offset, "讀取");
             return GameInterop.Connection.Memory.Read<T>(ptr + offset);
         }
 
         public static IntPtr ReadPtr(this IntPtr ptr, int offset = 0,
             [CallerMemberName] string callerName = "")
         {
-            ptr.ThrowIfZero(callerName, offset, "读取 IntPtr ");
+            ptr.ThrowIfZero(callerName, offset, "讀取 IntPtr ");
             return GameInterop.Connection.Memory.Read<IntPtr>(ptr + offset);
         }
 
         public static byte[] ReadBytes(this IntPtr ptr, int count, int offset = 0,
             [CallerMemberName] string callerName = "")
         {
-            ptr.ThrowIfZero(callerName, offset, "读取字节数组");
+            ptr.ThrowIfZero(callerName, offset, "讀取位元組陣列");
             return GameInterop.Connection.Memory.ReadBytes(ptr + offset, count);
         }
 
@@ -77,21 +77,21 @@ namespace Simulant.Game
             [CallerMemberName] string callerName = "")
             where T : struct
         {
-            ptr.ThrowIfZero(callerName, offset, "写入");
+            ptr.ThrowIfZero(callerName, offset, "寫入");
             GameInterop.Connection.Memory.Write<T>(ptr + offset, value);
         }
 
         public static void WriteBytes(this IntPtr ptr, byte[] data, int offset = 0,
             [CallerMemberName] string callerName = "")
         {
-            ptr.ThrowIfZero(callerName, offset, "写入字节数组");
+            ptr.ThrowIfZero(callerName, offset, "寫入位元組陣列");
             GameInterop.Connection.Memory.WriteBytes(ptr + offset, data);
         }
 
         /// <summary>调用此地址处的游戏函数并等待执行完成。</summary>
         public static void Call(this IntPtr ptr, params object[] args)
         {
-            ptr.ThrowIfZero("Call", 0, "调用函数");
+            ptr.ThrowIfZero("Call", 0, "呼叫函式");
 
             GameInterop.Connection.Call(ptr, args);
         }
@@ -100,15 +100,15 @@ namespace Simulant.Game
         public static T Call<T>(this IntPtr ptr, params object[] args)
             where T : struct
         {
-            ptr.ThrowIfZero("Call", 0, "调用函数");
+            ptr.ThrowIfZero("Call", 0, "呼叫函式");
 
             return GameInterop.Connection.Call<T>(ptr, args);
         }
 
         public static IntPtr GetVFuncPtr(this IntPtr objectPtr, int idx, [CallerMemberName] string callerName = "")
         {
-            objectPtr.ThrowIfZero(callerName, 0, "获取虚函数指针");
-            var vTablePtr = objectPtr.Read<IntPtr>().ThrowIfZero(callerName, 0, "读取 vTable 指针");
+            objectPtr.ThrowIfZero(callerName, 0, "獲取虛擬函式指標");
+            var vTablePtr = objectPtr.Read<IntPtr>().ThrowIfZero(callerName, 0, "讀取 vTable 指標");
             return vTablePtr.As<VTable>()[idx];
         }
 

@@ -46,7 +46,7 @@ namespace Simulant.Simulation.Runtime
             if (player != null && _movementLockPlayer == null)
             {
                 if (Conditions.InstancePtr == IntPtr.Zero || Conditions.SetFuncPtr == IntPtr.Zero)
-                    throw new InvalidOperationException("本机移动限制函数尚未定位，请重新初始化。");
+                    throw new InvalidOperationException("本機移動限制函式尚未定位，請重新初始化。");
 
                 _originalMovementLock = Conditions.Instance().SufferingStatusAffliction.Get();
                 _movementLockPlayer = player;
@@ -66,7 +66,7 @@ namespace Simulant.Simulation.Runtime
                         _movementLockPoll = null;
                         RefreshMovementLocks();
                     }
-                }, "更新状态造成的移动限制");
+                }, "更新狀態造成的移動限制");
         }
 
         private void RestorePlayerMovement()

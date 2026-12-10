@@ -183,7 +183,7 @@ namespace Simulant.UI
             // 
             // col3
             // 
-            this.col3.HeaderText = "咏唱";
+            this.col3.HeaderText = "詠唱";
             this.col3.MinimumWidth = 6;
             this.col3.Name = "col3";
             this.col3.ReadOnly = true;
@@ -192,7 +192,7 @@ namespace Simulant.UI
             // col4
             // 
             this.col4.FillWeight = 140F;
-            this.col4.HeaderText = "形状";
+            this.col4.HeaderText = "形狀";
             this.col4.MinimumWidth = 6;
             this.col4.Name = "col4";
             this.col4.ReadOnly = true;
@@ -218,7 +218,7 @@ namespace Simulant.UI
             // 
             // col7
             // 
-            this.col7.HeaderText = "分类";
+            this.col7.HeaderText = "分類";
             this.col7.MinimumWidth = 6;
             this.col7.Name = "col7";
             this.col7.ReadOnly = true;
@@ -226,7 +226,7 @@ namespace Simulant.UI
             // 
             // col8
             // 
-            this.col8.HeaderText = "攻击";
+            this.col8.HeaderText = "攻擊";
             this.col8.MinimumWidth = 6;
             this.col8.Name = "col8";
             this.col8.ReadOnly = true;
@@ -235,7 +235,7 @@ namespace Simulant.UI
             // col9
             // 
             this.col9.FillWeight = 80F;
-            this.col9.HeaderText = "属性";
+            this.col9.HeaderText = "屬性";
             this.col9.MinimumWidth = 6;
             this.col9.Name = "col9";
             this.col9.ReadOnly = true;
@@ -244,7 +244,7 @@ namespace Simulant.UI
             // col10
             // 
             this.col10.FillWeight = 280F;
-            this.col10.HeaderText = "预兆名称 (ID)";
+            this.col10.HeaderText = "預兆名稱 (ID)";
             this.col10.MinimumWidth = 6;
             this.col10.Name = "col10";
             this.col10.ReadOnly = true;
@@ -253,7 +253,7 @@ namespace Simulant.UI
             // col11
             // 
             this.col11.FillWeight = 500F;
-            this.col11.HeaderText = "结束时间轴名称 (ID)";
+            this.col11.HeaderText = "結束時間軸名稱 (ID)";
             this.col11.MinimumWidth = 6;
             this.col11.Name = "col11";
             this.col11.ReadOnly = true;
@@ -277,7 +277,7 @@ namespace Simulant.UI
             this.miCopyCell.Name = "miCopyCell";
             this.miCopyCell.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.C)));
             this.miCopyCell.Size = new System.Drawing.Size(447, 28);
-            this.miCopyCell.Text = "复制当前单元格";
+            this.miCopyCell.Text = "複製當前單元格";
             this.miCopyCell.Click += new System.EventHandler(this.miCopyCell_Click);
             // 
             // miCopyTemplate
@@ -286,20 +286,20 @@ namespace Simulant.UI
             this.miCopyTemplate.ShortcutKeys = ((System.Windows.Forms.Keys)(((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Shift) 
             | System.Windows.Forms.Keys.C)));
             this.miCopyTemplate.Size = new System.Drawing.Size(447, 28);
-            this.miCopyTemplate.Text = "将选中行复制为简易播报动作模板";
+            this.miCopyTemplate.Text = "將選中行復製為簡易播報動作模板";
             this.miCopyTemplate.Click += new System.EventHandler(this.miCopyTemplate_Click);
             // 
             // miOmen
             // 
             this.miOmen.Name = "miOmen";
             this.miOmen.Size = new System.Drawing.Size(447, 28);
-            this.miOmen.Text = "显示 Omen";
+            this.miOmen.Text = "顯示 Omen";
             this.miOmen.Click += new System.EventHandler(this.miOmen_Click);
             // 
             // miPreviewTimeline
             //
             this.miPreviewTimeline.Name = "miPreviewTimeline";
-            this.miPreviewTimeline.Text = "预览结束时间轴特效";
+            this.miPreviewTimeline.Text = "預覽結束時間軸特效";
             //
             // layoutSidebar
             //
@@ -326,9 +326,9 @@ namespace Simulant.UI
             this.chkPreviewOnly.Name = "chkPreviewOnly";
             this.chkPreviewOnly.Style = Simulant.UI.CheckBoxStyle.Switch;
             this.chkPreviewOnly.TabIndex = 1;
-            this.chkPreviewOnly.Text = "可预览动画";
+            this.chkPreviewOnly.Text = "可預覽動畫";
             this.chkPreviewOnly.CheckedChanged += new System.EventHandler(this.filterSwitch_CheckedChanged);
-            this.toolTip.SetToolTip(this.chkPreviewOnly, "仅显示可以播放实体动画或独立特效的结束时间轴。");
+            this.toolTip.SetToolTip(this.chkPreviewOnly, "僅顯示可以播放實體動畫或獨立特效的結束時間軸。");
             //
             // chkPlayerOnly
             //
@@ -338,7 +338,7 @@ namespace Simulant.UI
             this.chkPlayerOnly.TabIndex = 2;
             this.chkPlayerOnly.Text = "玩家技能";
             this.chkPlayerOnly.CheckedChanged += new System.EventHandler(this.filterSwitch_CheckedChanged);
-            this.toolTip.SetToolTip(this.chkPlayerOnly, "仅显示玩家技能。");
+            this.toolTip.SetToolTip(this.chkPlayerOnly, "僅顯示玩家技能。");
             // 
             // panelShapes
             // 
@@ -382,7 +382,7 @@ namespace Simulant.UI
             this.chkShapeAll.Name = "chkShapeAll";
             this.chkShapeAll.Size = new System.Drawing.Size(57, 24);
             this.chkShapeAll.TabIndex = 0;
-            this.chkShapeAll.Text = "全选";
+            this.chkShapeAll.Text = "全選";
             this.chkShapeAll.UseVisualStyleBackColor = false;
             this.chkShapeAll.CheckedChanged += new System.EventHandler(this.chkShapeAll_CheckedChanged);
             // 
@@ -395,7 +395,7 @@ namespace Simulant.UI
             this.chkShape0.Name = "chkShape0";
             this.chkShape0.Size = new System.Drawing.Size(65, 24);
             this.chkShape0.TabIndex = 1;
-            this.chkShape0.Text = "无 (0)";
+            this.chkShape0.Text = "無 (0)";
             this.chkShape0.UseVisualStyleBackColor = false;
             this.chkShape0.CheckedChanged += new System.EventHandler(this.Shape_CheckedChanged);
             // 
@@ -408,7 +408,7 @@ namespace Simulant.UI
             this.chkShape1.Name = "chkShape1";
             this.chkShape1.Size = new System.Drawing.Size(80, 24);
             this.chkShape1.TabIndex = 2;
-            this.chkShape1.Text = "单体 (1)";
+            this.chkShape1.Text = "單體 (1)";
             this.chkShape1.UseVisualStyleBackColor = false;
             this.chkShape1.CheckedChanged += new System.EventHandler(this.Shape_CheckedChanged);
             // 
@@ -421,7 +421,7 @@ namespace Simulant.UI
             this.chkShape2.Name = "chkShape2";
             this.chkShape2.Size = new System.Drawing.Size(80, 24);
             this.chkShape2.TabIndex = 3;
-            this.chkShape2.Text = "圆形 (2)";
+            this.chkShape2.Text = "圓形 (2)";
             this.chkShape2.UseVisualStyleBackColor = false;
             this.chkShape2.CheckedChanged += new System.EventHandler(this.Shape_CheckedChanged);
             // 
@@ -460,7 +460,7 @@ namespace Simulant.UI
             this.chkShape5.Name = "chkShape5";
             this.chkShape5.Size = new System.Drawing.Size(91, 24);
             this.chkShape5.TabIndex = 6;
-            this.chkShape5.Text = "圆形+ (5)";
+            this.chkShape5.Text = "圓形+ (5)";
             this.chkShape5.UseVisualStyleBackColor = false;
             this.chkShape5.CheckedChanged += new System.EventHandler(this.Shape_CheckedChanged);
             // 
@@ -525,7 +525,7 @@ namespace Simulant.UI
             this.chkShape10.Name = "chkShape10";
             this.chkShape10.Size = new System.Drawing.Size(89, 24);
             this.chkShape10.TabIndex = 11;
-            this.chkShape10.Text = "月环 (10)";
+            this.chkShape10.Text = "月環 (10)";
             this.chkShape10.UseVisualStyleBackColor = false;
             this.chkShape10.CheckedChanged += new System.EventHandler(this.Shape_CheckedChanged);
             // 
@@ -651,8 +651,8 @@ namespace Simulant.UI
             this.chkNewOnly.Name = "chkNewOnly";
             this.chkNewOnly.Size = new System.Drawing.Size(138, 24);
             this.chkNewOnly.TabIndex = 0;
-            this.chkNewOnly.Text = "仅显示新增项 (?)";
-            this.toolTip.SetToolTip(this.chkNewOnly, "仅显示在最新版本中新增的技能。当前暂不比较旧版本，所有技能均视为非新增。");
+            this.chkNewOnly.Text = "僅顯示新增項 (?)";
+            this.toolTip.SetToolTip(this.chkNewOnly, "僅顯示在最新版本中新增的技能。當前暫不比較舊版本，所有技能均視為非新增。");
             this.chkNewOnly.UseVisualStyleBackColor = false;
             // 
             // chkKeepOnTop
@@ -664,7 +664,7 @@ namespace Simulant.UI
             this.chkKeepOnTop.Size = new System.Drawing.Size(130, 44);
             this.chkKeepOnTop.Style = Simulant.UI.CheckBoxStyle.Switch;
             this.chkKeepOnTop.TabIndex = 2;
-            this.chkKeepOnTop.Text = "窗口置顶";
+            this.chkKeepOnTop.Text = "視窗置頂";
             //
             // lblResult
             // 
@@ -674,7 +674,7 @@ namespace Simulant.UI
             this.lblResult.Name = "lblResult";
             this.lblResult.Size = new System.Drawing.Size(651, 44);
             this.lblResult.TabIndex = 3;
-            this.lblResult.Text = "正在准备……";
+            this.lblResult.Text = "正在準備……";
             this.lblResult.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
             // panelButtons
@@ -715,7 +715,7 @@ namespace Simulant.UI
             this.btnExport.Name = "btnExport";
             this.btnExport.Size = new System.Drawing.Size(96, 32);
             this.btnExport.TabIndex = 1;
-            this.btnExport.Text = "复制所选行";
+            this.btnExport.Text = "複製所選行";
             this.btnExport.UseVisualStyleBackColor = false;
             this.btnExport.Click += new System.EventHandler(this.btnExport_Click);
             // 
@@ -729,7 +729,7 @@ namespace Simulant.UI
             this.btnSearch.Name = "btnSearch";
             this.btnSearch.Size = new System.Drawing.Size(51, 32);
             this.btnSearch.TabIndex = 2;
-            this.btnSearch.Text = "搜索";
+            this.btnSearch.Text = "搜尋";
             this.btnSearch.UseVisualStyleBackColor = false;
             this.btnSearch.Click += new System.EventHandler(this.btnSearch_Click);
             // 
@@ -781,7 +781,7 @@ namespace Simulant.UI
             this.lblHexId.Size = new System.Drawing.Size(53, 20);
             this.lblHexId.TabIndex = 0;
             this.lblHexId.Text = "HexID";
-            this.toolTip.SetToolTip(this.lblHexId, "使用正则表达式过滤技能 HexID，大小写不敏感。");
+            this.toolTip.SetToolTip(this.lblHexId, "使用正規表示式過濾技能 HexID，大小寫不敏感。");
             // 
             // txtHexId
             // 
@@ -791,7 +791,7 @@ namespace Simulant.UI
             this.txtHexId.Name = "txtHexId";
             this.txtHexId.Size = new System.Drawing.Size(160, 27);
             this.txtHexId.TabIndex = 1;
-            this.toolTip.SetToolTip(this.txtHexId, "使用正则表达式过滤技能 HexID，大小写不敏感。");
+            this.toolTip.SetToolTip(this.txtHexId, "使用正規表示式過濾技能 HexID，大小寫不敏感。");
             // 
             // filterName
             // 
@@ -818,7 +818,7 @@ namespace Simulant.UI
             this.lblName.Size = new System.Drawing.Size(54, 20);
             this.lblName.TabIndex = 0;
             this.lblName.Text = "技能名";
-            this.toolTip.SetToolTip(this.lblName, "使用正则表达式过滤技能名称，大小写不敏感。");
+            this.toolTip.SetToolTip(this.lblName, "使用正規表示式過濾技能名稱，大小寫不敏感。");
             // 
             // txtName
             // 
@@ -828,7 +828,7 @@ namespace Simulant.UI
             this.txtName.Name = "txtName";
             this.txtName.Size = new System.Drawing.Size(218, 27);
             this.txtName.TabIndex = 1;
-            this.toolTip.SetToolTip(this.txtName, "使用正则表达式过滤技能名称，大小写不敏感。");
+            this.toolTip.SetToolTip(this.txtName, "使用正規表示式過濾技能名稱，大小寫不敏感。");
             // 
             // filterExpression
             // 
@@ -854,7 +854,7 @@ namespace Simulant.UI
             this.lblExpression.Name = "lblExpression";
             this.lblExpression.Size = new System.Drawing.Size(84, 20);
             this.lblExpression.TabIndex = 0;
-            this.lblExpression.Text = "过滤表达式";
+            this.lblExpression.Text = "過濾表示式";
             this.toolTip.SetToolTip(this.lblExpression, resources.GetString("lblExpression.ToolTip"));
             // 
             // txtExpression
@@ -891,8 +891,8 @@ namespace Simulant.UI
             this.lblOmen.Name = "lblOmen";
             this.lblOmen.Size = new System.Drawing.Size(97, 20);
             this.lblOmen.TabIndex = 0;
-            this.lblOmen.Text = "预兆 (Omen)";
-            this.toolTip.SetToolTip(this.lblOmen, "使用正则表达式过滤预兆名称。");
+            this.lblOmen.Text = "預兆 (Omen)";
+            this.toolTip.SetToolTip(this.lblOmen, "使用正規表示式過濾預兆名稱。");
             // 
             // txtOmen
             // 
@@ -902,7 +902,7 @@ namespace Simulant.UI
             this.txtOmen.Name = "txtOmen";
             this.txtOmen.Size = new System.Drawing.Size(189, 27);
             this.txtOmen.TabIndex = 1;
-            this.toolTip.SetToolTip(this.txtOmen, "使用正则表达式过滤预兆名称。");
+            this.toolTip.SetToolTip(this.txtOmen, "使用正規表示式過濾預兆名稱。");
             // 
             // filterAnimationEnd
             // 
@@ -928,8 +928,8 @@ namespace Simulant.UI
             this.lblAnimationEnd.Name = "lblAnimationEnd";
             this.lblAnimationEnd.Size = new System.Drawing.Size(84, 20);
             this.lblAnimationEnd.TabIndex = 0;
-            this.lblAnimationEnd.Text = "结束时间轴";
-            this.toolTip.SetToolTip(this.lblAnimationEnd, "使用正则表达式过滤结束时间轴名称。");
+            this.lblAnimationEnd.Text = "結束時間軸";
+            this.toolTip.SetToolTip(this.lblAnimationEnd, "使用正規表示式過濾結束時間軸名稱。");
             // 
             // txtAnimationEnd
             // 
@@ -939,7 +939,7 @@ namespace Simulant.UI
             this.txtAnimationEnd.Name = "txtAnimationEnd";
             this.txtAnimationEnd.Size = new System.Drawing.Size(193, 27);
             this.txtAnimationEnd.TabIndex = 1;
-            this.toolTip.SetToolTip(this.txtAnimationEnd, "使用正则表达式过滤结束时间轴名称。");
+            this.toolTip.SetToolTip(this.txtAnimationEnd, "使用正規表示式過濾結束時間軸名稱。");
             // 
             // toolTip
             // 
@@ -960,7 +960,7 @@ namespace Simulant.UI
             this.Font = new System.Drawing.Font("Microsoft YaHei UI", 9F);
             this.Name = "ActionListForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "FFXIV 技能检索";
+            this.Text = "FFXIV 技能檢索";
             this.Shown += new System.EventHandler(this.ActionListForm_Shown);
             this.layoutMain.ResumeLayout(false);
             this.layoutMain.PerformLayout();

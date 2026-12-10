@@ -17,11 +17,11 @@ namespace Simulant.UI
 
         private static readonly (int JobType, string Name)[] Roles =
         {
-            (1, "防护职业"),
-            (2, "治疗职业"),
-            (3, "近战职业"),
-            (4, "远程物理"),
-            (5, "远程魔法")
+            (1, "防護職業"),
+            (2, "治療職業"),
+            (3, "近戰職業"),
+            (4, "遠端物理"),
+            (5, "遠端魔法")
         };
 
         internal JobSelectionForm(GameDataService data, Action<Job> selectJob)
@@ -34,7 +34,7 @@ namespace Simulant.UI
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             Opacity = 0.96;
-            Text = "职业选择";
+            Text = "職業選擇";
             BackColor = WorkbenchTheme.QuickControl.Background;
             DoubleBuffered = true;
             AutoScroll = true;
@@ -61,7 +61,7 @@ namespace Simulant.UI
             var close = new PickerButton
             {
                 Text = "×",
-                AccessibleName = "关闭职业选择",
+                AccessibleName = "關閉職業選擇",
                 Font = WorkbenchTheme.SectionFont,
                 Anchor = AnchorStyles.Right,
                 Padding = new Padding(spacing),
@@ -78,20 +78,20 @@ namespace Simulant.UI
                 Anchor = AnchorStyles.Left,
                 Margin = new Padding(0, spacing, 0, spacing)
             };
-            var checkedLabel = MakeLabel("已检查", WorkbenchTheme.SmallFont, WorkbenchTheme.Green);
-            var uncheckedLabel = MakeLabel("未检查", WorkbenchTheme.SmallFont, WorkbenchTheme.Yellow);
+            var checkedLabel = MakeLabel("已檢查", WorkbenchTheme.SmallFont, WorkbenchTheme.Green);
+            var uncheckedLabel = MakeLabel("未檢查", WorkbenchTheme.SmallFont, WorkbenchTheme.Yellow);
             var legendMargin = new Padding(0, 0, spacing * 4, 0);
             checkedLabel.Margin = legendMargin;
             uncheckedLabel.Margin = legendMargin;
             legend.Controls.Add(checkedLabel);
             legend.Controls.Add(uncheckedLabel);
-            legend.Controls.Add(MakeLabel("未实现", WorkbenchTheme.SmallFont, WorkbenchTheme.Red));
+            legend.Controls.Add(MakeLabel("未實現", WorkbenchTheme.SmallFont, WorkbenchTheme.Red));
             layout.Controls.Add(legend, 0, 1);
             layout.SetColumnSpan(legend, 2);
 
             var hint = MakeLabel(
-                "多数职业仅有 100 级循环，可用指令调整职业和等级，如：/e sim PLD 100；\n" +
-                "暂未支持伤害量、破盾、直暴、身位、召唤兽跟随、异常效果。如果有其他问题欢迎反馈。",
+                "多數職業僅有 100 級迴圈，可用指令調整職業和等級，如：/e sim PLD 100；\n" +
+                "暫未支援傷害量、破盾、直暴、身位、召喚獸跟隨、異常效果。如果有其他問題歡迎反饋。",
                 WorkbenchTheme.SmallFont, WorkbenchTheme.Muted);
             hint.Margin = new Padding(0, 0, 0, spacing * 2);
             layout.Controls.Add(hint, 0, 2);

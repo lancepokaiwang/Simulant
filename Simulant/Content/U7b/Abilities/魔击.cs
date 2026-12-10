@@ -19,14 +19,14 @@ namespace Simulant.Content.U7b.Abilities
             {
                 for (var slot = 0; slot < 8; slot++)
                     fight.Move(slot, Position(slot), hits[0] - 0.12, hits[hits.Length - 1] + 0.1, urgent: true);
-            }, "按职能集合准备魔击");
+            }, "按職能集合準備魔擊");
 
             for (var i = 0; i < hits.Length; i++)
             {
                 var number = i + 1;
                 var healer = Healers[fight.Random.Next(Healers.Length)];
                 var damage = DamageDealers[fight.Random.Next(DamageDealers.Length)];
-                timeline.At(hits[i] - 0.8, () => fight.BossEffect(ActionId.魔击_起手), "魔击起手");
+                timeline.At(hits[i] - 0.8, () => fight.BossEffect(ActionId.魔击_起手), "魔擊起手");
                 timeline.At(hits[i], () =>
                 {
                     var first = fight.Arena.Party.IndexOf(fight.Arena.EntityManager.GetPartyEnmityOrder(fight.Boss).FirstOrDefault());
@@ -37,11 +37,11 @@ namespace Simulant.Content.U7b.Abilities
                     var snapshot = PartySnapshot.Capture(fight.Arena.Party);
                     fight.Resolve(new[]
                     {
-                        fight.Targeted(snapshot, $"第 {number} 次魔击（坦克）", ActionId.魔击_坦克, 0, first, tankGroup, exact: !solo),
-                        fight.Targeted(snapshot, $"第 {number} 次魔击（治疗）", ActionId.魔击_治疗, 1, healer, Healers),
-                        fight.Targeted(snapshot, $"第 {number} 次魔击（输出）", ActionId.魔击_输出, 2, damage, DamageDealers)
+                        fight.Targeted(snapshot, $"第 {number} 次魔擊（坦克）", ActionId.魔击_坦克, 0, first, tankGroup, exact: !solo),
+                        fight.Targeted(snapshot, $"第 {number} 次魔擊（治療）", ActionId.魔击_治疗, 1, healer, Healers),
+                        fight.Targeted(snapshot, $"第 {number} 次魔擊（輸出）", ActionId.魔击_输出, 2, damage, DamageDealers)
                     });
-                }, "三项职能分摊结算");
+                }, "三項職能分攤結算");
             }
         }
 

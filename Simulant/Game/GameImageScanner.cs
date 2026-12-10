@@ -47,7 +47,7 @@ namespace Simulant.Game
             var entryRva = scanner.FindFrameEntry(out var original);
             var addresses = SigAddressScanner.ResolveSignatures(scanner);
             if (!file.Matches(new GameImageFile(file.Path)))
-                throw new IOException("游戏 EXE 在扫描期间发生变化，请重试连接。");
+                throw new IOException("遊戲 EXE 在掃描期間發生變化，請重試連線。");
 
             return new GameImageScan(file, entryRva, original, addresses);
         }
@@ -58,11 +58,11 @@ namespace Simulant.Game
             const int entryLength = 10;
             var rva = FindSignature(GameEntryReference)?.TargetRva;
             if (!rva.HasValue || rva.Value < _textRva)
-                throw new InvalidOperationException("未找到此客户端版本的框架 UI 更新入口。");
+                throw new InvalidOperationException("未找到此客戶端版本的框架 UI 更新入口。");
 
             original = _text.Skip(rva.Value - _textRva).Take(entryLength).ToArray();
             if (original.Length != entryLength || !original.Take(FrameEntryCopyBytes).SequenceEqual(FrameEntryInstruction))
-                throw new InvalidOperationException("框架 UI 更新回调的入口指令已变化，无法按 5 字节搬运。");
+                throw new InvalidOperationException("框架 UI 更新回撥的入口指令已變化，無法按 5 位元組搬運。");
 
             return rva.Value;
         }
@@ -248,13 +248,13 @@ namespace Simulant.Game
                     part == "?" || part == "??" ? -1 : byte.Parse(part, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToArray();
                 FirstLiteral = Array.FindIndex(Bytes, value => value >= 0);
                 if (FirstLiteral < 0)
-                    throw new FormatException($"无效的地址签名 {pattern}。");
+                    throw new FormatException($"無效的地址簽名 {pattern}。");
 
                 RelativeOffset = Array.IndexOf(Bytes, -2);
                 RelativeEnd = Array.LastIndexOf(Bytes, -2) + 1;
                 if (RelativeOffset >= 0 && (RelativeEnd - RelativeOffset < 4 ||
                     Bytes.Skip(RelativeOffset).Take(RelativeEnd - RelativeOffset).Any(value => value != -2)))
-                    throw new FormatException($"无效的相对地址签名 {pattern}。");
+                    throw new FormatException($"無效的相對地址簽名 {pattern}。");
             }
 
             /// <summary>
@@ -294,7 +294,7 @@ namespace Simulant.Game
                 stream.Position = 0x3C;
                 stream.Position = reader.ReadInt32();
                 if (reader.ReadUInt32() != 0x4550 || reader.ReadUInt16() != 0x8664)
-                    throw new InvalidDataException("游戏客户端不是 x64 PE 文件。");
+                    throw new InvalidDataException("遊戲客戶端不是 x64 PE 檔案。");
                 var count = reader.ReadUInt16();
                 stream.Position += 12;
                 var optionalSize = reader.ReadUInt16();
@@ -313,11 +313,11 @@ namespace Simulant.Game
                     var length = Math.Min(virtualSize, rawSize);
                     var text = reader.ReadBytes(length);
                     if (text.Length != length)
-                        throw new InvalidDataException("游戏客户端的 .text 节读取不完整。");
+                        throw new InvalidDataException("遊戲客戶端的 .text 節讀取不完整。");
                     return text;
                 }
             }
-            throw new InvalidDataException("游戏客户端缺少 .text 节。");
+            throw new InvalidDataException("遊戲客戶端缺少 .text 節。");
         }
     }
 

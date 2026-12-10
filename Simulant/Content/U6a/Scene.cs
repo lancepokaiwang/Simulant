@@ -13,7 +13,7 @@ namespace Simulant.Content.U6a
     public sealed class Scene : SimScene
     {
         [PhaseSelectionOrder(7)]
-        public static readonly PhaseData P7 = new PhaseData("P7 龙威骑神托尔丹", 3, 907,
+        public static readonly PhaseData P7 = new PhaseData("P7 龍威騎神托爾丹", 3, 907,
             new ushort?[] { null, 4, 4, 4, 4, 4, 4, 4, 4 });
 
         internal Scene(PluginHost host, SimEntityManager entities) : base(host, entities)

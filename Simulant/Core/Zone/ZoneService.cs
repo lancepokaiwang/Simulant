@@ -119,7 +119,7 @@ namespace Simulant.Core.Zone
         {
             lock (_stateGate)
                 if (_worldVersion != worldVersion)
-                    throw new OperationCanceledException("地图操作所属的世界已经失效。");
+                    throw new OperationCanceledException("地圖操作所屬的世界已經失效。");
         }
 
         public bool TryEnterTerritory(int territoryId)
@@ -135,9 +135,9 @@ namespace Simulant.Core.Zone
                 lock (_stateGate)
                 {
                     if (_returnState == TerritoryReturnState.LoadRequested)
-                        throw new InvalidOperationException("尚未确认返回原区域，请先重试退出模拟。");
+                        throw new InvalidOperationException("尚未確認返回原區域，請先重試退出模擬。");
                     if (!_initialState.HasValue)
-                        throw new InvalidOperationException("请先开启防火墙，记录模拟前的区域和角色状态。");
+                        throw new InvalidOperationException("請先開啟防火牆，記錄模擬前的區域和角色狀態。");
 
                     worldVersion = _worldVersion;
                     if (territoryId == GreenScreenStage.TerritoryId)
@@ -174,8 +174,8 @@ namespace Simulant.Core.Zone
 
                 _openingEntrance = PrepareSpawns(territory, worldVersion);
                 var placeName = greenScreen != null ? GreenScreenStage.Name
-                    : territory?.PlaceName.ValueNullable?.Name.ExtractText() ?? "未知区域";
-                _host.LogSim($"已进入区域：{placeName} ({territoryId})");
+                    : territory?.PlaceName.ValueNullable?.Name.ExtractText() ?? "未知區域";
+                _host.LogSim($"已進入區域：{placeName} ({territoryId})");
 
                 return true;
             }
@@ -185,7 +185,7 @@ namespace Simulant.Core.Zone
             }
             catch (Exception ex)
             {
-                _host.LogError("进入区域失败：" + ex.ToString());
+                _host.LogError("進入區域失敗：" + ex.ToString());
                 return false;
             }
             finally
@@ -268,7 +268,7 @@ namespace Simulant.Core.Zone
                     {
                         EnsureWorld(worldVersion);
                         if (!IsMapReady(territoryId, out var state))
-                            throw new InvalidOperationException("恢复位置后，原区域尚未就绪：" + state);
+                            throw new InvalidOperationException("恢復位置後，原區域尚未就緒：" + state);
 
                         _returnState = TerritoryReturnState.InPlace;
                         greenScreen = _greenScreen;
@@ -280,8 +280,8 @@ namespace Simulant.Core.Zone
 
                 if (reloadTerritory)
                 {
-                    var placeName = territory?.PlaceName.ValueNullable?.Name.ExtractText() ?? "未知区域";
-                    _host.LogSim($"已返回真实区域：{placeName} ({territoryId})");
+                    var placeName = territory?.PlaceName.ValueNullable?.Name.ExtractText() ?? "未知區域";
+                    _host.LogSim($"已返回真實區域：{placeName} ({territoryId})");
                 }
 
                 return true;
@@ -292,7 +292,7 @@ namespace Simulant.Core.Zone
             }
             catch (Exception ex)
             {
-                _host.LogError("恢复原区域或角色状态失败：" + ex.Message);
+                _host.LogError("恢復原區域或角色狀態失敗：" + ex.Message);
                 return false;
             }
         }
@@ -305,7 +305,7 @@ namespace Simulant.Core.Zone
             }
             catch (Exception ex)
             {
-                _host.LogWarning("未能释放绿幕场景资源：" + ex.Message);
+                _host.LogWarning("未能釋放綠幕場景資源：" + ex.Message);
             }
         }
 
@@ -321,16 +321,16 @@ namespace Simulant.Core.Zone
 
                 territoryId = GameMain.Instance.ThrowIfNull().CurrentTerritoryTypeId.Get();
                 if (territoryId == 0)
-                    throw new InvalidOperationException("当前真实区域尚未就绪，无法记录开启防火墙前的状态。");
+                    throw new InvalidOperationException("當前真實區域尚未就緒，無法記錄開啟防火牆前的狀態。");
 
                 var player = _host.EntityProvider.GetMyself()
-                    ?? throw new InvalidOperationException("无法获取玩家实体，不能记录开启防火墙前的状态。");
+                    ?? throw new InvalidOperationException("無法獲取玩家實體，不能記錄開啟防火牆前的狀態。");
                 position = player.Pos3D;
                 _initialState = (territoryId, position, CapturePlayerJob(player));
             }
 
-            _host.LogRuntime($"已记录真实地图：{territoryId}");
-            _host.LogRuntime(FormattableString.Invariant($"已记录真实位置：{position.X}, {position.Y}, {position.Z}"));
+            _host.LogRuntime($"已記錄真實地圖：{territoryId}");
+            _host.LogRuntime(FormattableString.Invariant($"已記錄真實位置：{position.X}, {position.Y}, {position.Z}"));
         }
 
         internal void ClearInitialState()
@@ -356,7 +356,7 @@ namespace Simulant.Core.Zone
                     return;
 
                 if (clock.Elapsed.TotalSeconds >= 5)
-                    throw new TimeoutException($"等待原区域 {territoryId} 就绪超过 5 秒：{state}");
+                    throw new TimeoutException($"等待原區域 {territoryId} 就緒超過 5 秒：{state}");
 
                 Thread.Sleep(50);
             }
@@ -366,7 +366,7 @@ namespace Simulant.Core.Zone
         {
             EnsureWorld(worldVersion);
             var me = _host.EntityProvider.GetMyself()
-                ?? throw new InvalidOperationException("无法获取玩家实体，不能恢复真实位置。");
+                ?? throw new InvalidOperationException("無法獲取玩家實體，不能恢復真實位置。");
 
             EnsureWorld(worldVersion);
             // 这里直接设置 Pos 可能卡在半空中，实测 ActorSetPos 可以防止角色卡住
@@ -375,9 +375,9 @@ namespace Simulant.Core.Zone
             var actual = me.Pos3D;
             if (!(Vector3.Distance(actual, initialPosition) <= 0.1f))
                 throw new InvalidOperationException(FormattableString.Invariant(
-                    $"真实位置验证失败：期望 {initialPosition}，实际 {actual}。"));
+                    $"真實位置驗證失敗：期望 {initialPosition}，實際 {actual}。"));
 
-            _host.LogRuntime(FormattableString.Invariant($"已恢复真实位置：{actual.X}, {actual.Y}, {actual.Z}"));
+            _host.LogRuntime(FormattableString.Invariant($"已恢復真實位置：{actual.X}, {actual.Y}, {actual.Z}"));
         }
 
         private static bool IsMapReady(uint territoryId, out string state)
@@ -390,8 +390,8 @@ namespace Simulant.Core.Zone
             var layoutTerritory = layout.IsNull() ? 0u : layout.TerritoryTypeId;
             var layerFilterKey = layout.IsNull() ? 0u : layout.LayerFilterKey;
             var initState = layout.IsNull() ? -1 : layout.InitState.Get();
-            state = $"地图加载状态={loadState}，当前区域={currentTerritory}；"
-                + (layout.IsNull() ? "场地尚不存在" : $"场地区域={layoutTerritory}，版型={layerFilterKey}，初始化状态={initState}");
+            state = $"地圖載入狀態={loadState}，當前區域={currentTerritory}；"
+                + (layout.IsNull() ? "場地尚不存在" : $"場地區域={layoutTerritory}，版型={layerFilterKey}，初始化狀態={initState}");
 
             // 原生按指定版型加载时，LayoutManager 的区域编号为 0。
             var matchingLayout = layoutTerritory == territoryId ||
@@ -418,7 +418,7 @@ namespace Simulant.Core.Zone
         {
             EnsureWorld(worldVersion);
             var player = _host.EntityProvider.GetMyself()
-                ?? throw new InvalidOperationException("无法确认本机角色，不能清理旧区域。");
+                ?? throw new InvalidOperationException("無法確認本機角色，不能清理舊區域。");
             uint loadedDirectorId;
 
             lock (_stateGate)
@@ -441,7 +441,7 @@ namespace Simulant.Core.Zone
             }
 
             // 同一帧内按原生入口回收旧区域对象，再卸载布局。客户端的整区清理会同时销毁本机角色。
-            _host.LogVerbose("回收旧区域对象");
+            _host.LogVerbose("回收舊區域物件");
             EnsureWorld(worldVersion);
             ClearOtherCharacters(player.Address);
             ClientObjectManager.Instance.ThrowIfNull().DeleteAllObjects();
@@ -481,7 +481,7 @@ namespace Simulant.Core.Zone
             var manager = CharacterManager.Instance().ThrowIfNull();
             var characters = manager.BattleCharas.Get();
             if (player == IntPtr.Zero || Array.IndexOf(characters, player) < 0)
-                throw new InvalidOperationException("原生角色表中未找到本机角色，不能清理旧区域。");
+                throw new InvalidOperationException("原生角色表中未找到本機角色，不能清理舊區域。");
 
             for (var index = 0; index < characters.Length; index++)
             {
@@ -510,13 +510,13 @@ namespace Simulant.Core.Zone
                 }
                 catch (Exception ex)
                 {
-                    _host.LogWarning("DisableDraw 失败：" + ex.Message);
+                    _host.LogWarning("DisableDraw 失敗：" + ex.Message);
                 }
 
                 count++;
             }
 
-            _host.LogVerbose($"DisableDraw 时实体总数：{count}");
+            _host.LogVerbose($"DisableDraw 時實體總數：{count}");
         }
 
         private static uint ResolveContentDirectorId(TerritoryType? territory)

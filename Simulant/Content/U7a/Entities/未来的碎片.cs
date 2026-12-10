@@ -44,14 +44,14 @@ namespace Simulant.Content.U7a.Entities
                 if (hit)
                 {
                     mechanic.FailureSeverity = MechanicFailureSeverity.Fatal;
-                    _logHit?.Invoke(FormattableString.Invariant($"{mechanic.Name} 水晶命中判定：技能中心 ({center.X:0.000}, {center.Y:0.000})，水晶 ({crystalPosition.X:0.000}, {crystalPosition.Y:0.000})，水晶半径 {radius:0.000} 米，中心距离 {Vector2.Distance(center, crystalPosition):0.000} 米。"));
+                    _logHit?.Invoke(FormattableString.Invariant($"{mechanic.Name} 水晶命中判定：技能中心 ({center.X:0.000}, {center.Y:0.000})，水晶 ({crystalPosition.X:0.000}, {crystalPosition.Y:0.000})，水晶半徑 {radius:0.000} 米，中心距離 {Vector2.Distance(center, crystalPosition):0.000} 米。"));
                 }
                 return center;
             };
             mechanic.Check = members =>
             {
                 var reason = check?.Invoke(members);
-                return hit ? (reason == null ? "" : reason + " ") + "点名范围击碎了北侧水晶。" : reason;
+                return hit ? (reason == null ? "" : reason + " ") + "點名範圍擊碎了北側水晶。" : reason;
             };
             mechanic.Visual = result =>
             {
@@ -63,7 +63,7 @@ namespace Simulant.Content.U7a.Entities
             {
                 if (hit)
                     report(MechanicError.Rule(mechanic.Name, new[] { target }, result.Reason)
-                        .WithAttribution(target == self ? new[] { self } : Array.Empty<int>(), "自身点名范围击中了北侧水晶"), result);
+                        .WithAttribution(target == self ? new[] { self } : Array.Empty<int>(), "自身點名範圍擊中了北側水晶"), result);
                 else
                     failed?.Invoke(result);
             };
@@ -140,7 +140,7 @@ namespace Simulant.Content.U7a.Entities
                     {
                         actor.ActorControl(ActorControlCategory.SetModelState, ryne ? 5u : 31u);
                         ready();
-                    }, "冻结水晶内的幻影");
+                    }, "凍結水晶內的幻影");
                 });
             }
         }

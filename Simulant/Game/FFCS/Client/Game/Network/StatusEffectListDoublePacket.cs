@@ -68,7 +68,7 @@ namespace Simulant.Game.FFCS.Client.Game.Network
         private static void ValidateIndex(int index)
         {
             if ((uint)index >= StatusCount)
-                throw new ArgumentOutOfRangeException(nameof(index), "角色状态索引必须为 0-59。");
+                throw new ArgumentOutOfRangeException(nameof(index), "角色狀態索引必須為 0-59。");
         }
     }
 

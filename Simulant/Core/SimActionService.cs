@@ -69,7 +69,7 @@ namespace Simulant.Core
             }
             catch (Exception error)
             {
-                _host.LogWarning("重置技能冷却失败：" + error.Message);
+                _host.LogWarning("重置技能冷卻失敗：" + error.Message);
             }
         }
 
@@ -78,7 +78,7 @@ namespace Simulant.Core
             var cooldowns = manager._cooldowns;
             var emptyCooldowns = new byte[cooldowns.Length * RecastDetail.Size];
             if (connection.Memory.WriteBytes(cooldowns.Ptr, emptyCooldowns) != emptyCooldowns.Length)
-                throw new InvalidOperationException("未能完整重置技能冷却。");
+                throw new InvalidOperationException("未能完整重置技能冷卻。");
         }
 
         private void EnsureScheduler()
@@ -88,10 +88,10 @@ namespace Simulant.Core
 
             ClearActionEntities();
             if (_entities != null)
-                throw new InvalidOperationException("上次模拟的本机技能尚未清理。");
+                throw new InvalidOperationException("上次模擬的本機技能尚未清理。");
 
-            _scheduler = new SimScheduler((error, node) => _host.LogWarning("模拟技能失败：" + error.Message));
-            _entities = new SimEntityManager(_host.EntitySpawner, error => _host.LogWarning("清理模拟技能状态失败：" + error.Message))
+            _scheduler = new SimScheduler((error, node) => _host.LogWarning("模擬技能失敗：" + error.Message));
+            _entities = new SimEntityManager(_host.EntitySpawner, error => _host.LogWarning("清理模擬技能狀態失敗：" + error.Message))
             {
                 Scheduler = _scheduler,
                 CombatLog = new SimCombatLog(() => _host.Configuration.GenerateActLogs, XivNetworkLog.WriteLine, _host.LogWarning)
@@ -228,7 +228,7 @@ namespace Simulant.Core
             {
                 if (_pendingCast?.Request.SourceSequence == sequence)
                     _pendingCast = null;
-                _host.LogVerbose($"[咏唱取消] 技能={actionId} 序号={sequence} 原因={(byRequest ? "主动取消" : "移动")}");
+                _host.LogVerbose($"[詠唱取消] 技能={actionId} 序號={sequence} 原因={(byRequest ? "主動取消" : "移動")}");
             }
         }
 
@@ -279,7 +279,7 @@ namespace Simulant.Core
         private void QueueCapturedResult(Character player, ActionRequest request)
         {
             if (Enabled)
-                _scheduler.ScheduleAfter(0, () => ExecuteCapturedAction(player, request), "结算本机技能请求");
+                _scheduler.ScheduleAfter(0, () => ExecuteCapturedAction(player, request), "結算本機技能請求");
         }
 
         private JobActionsBase SelectJobActions(Job job) => _jobActions = JobActionsBase.For(job);

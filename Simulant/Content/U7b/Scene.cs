@@ -40,16 +40,16 @@ namespace Simulant.Content.U7b
 
             var p1Effects = mapEffects.ToList();
             P1_1 = new PhaseData("P1 前半", 77, 20293, p1Effects);
-            P1_2 = new PhaseData("P1 后半", 78, 20289, p1Effects); // 20289-20291
+            P1_2 = new PhaseData("P1 後半", 78, 20289, p1Effects); // 20289-20291
 
             var p21Effects = mapEffects.ToList();
-            P2_1 = new PhaseData("P2 金色场地", 79, 20292, p21Effects);
+            P2_1 = new PhaseData("P2 金色場地", 79, 20292, p21Effects);
 
             var p22Effects = mapEffects.ToList();
             p22Effects[0x11] = 0x4;
             p22Effects[0x12] = 0x4;
             p22Effects[0x0] = 0x40;
-            P2_2 = new PhaseData("P2 遗弃末世", 79, 20292, p22Effects);
+            P2_2 = new PhaseData("P2 遺棄末世", 79, 20292, p22Effects);
 
             var p34Effects = mapEffects.ToList();
             P34 = new PhaseData("P3-4", 174, 20293, p34Effects);
@@ -71,7 +71,7 @@ namespace Simulant.Content.U7b
 
             var completeEffects = p5Effects.ToList();
             completeEffects[0x23] = 0x1; // 像素小人
-            Complete = new PhaseData("过本", 175, 20294, completeEffects);
+            Complete = new PhaseData("過本", 175, 20294, completeEffects);
         }
 
         internal Scene(PluginHost host, SimEntityManager entities) : base(host, entities)

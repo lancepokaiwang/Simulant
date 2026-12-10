@@ -55,7 +55,7 @@ namespace Simulant.Simulation.Runtime
             _preset = preset ?? throw new ArgumentNullException(nameof(preset));
 
             _entityManager = new SimEntityManager(_host.EntitySpawner,
-                ex => _host.LogError("清理模拟实体失败：" + ex))
+                ex => _host.LogError("清理模擬實體失敗：" + ex))
             {
                 CombatLog = new SimCombatLog(() => _host.Configuration.GenerateActLogs, XivNetworkLog.WriteLine, _host.LogWarning),
                 EnemyList = new SimEnemyList(_host)
@@ -77,7 +77,7 @@ namespace Simulant.Simulation.Runtime
         public void Start()
         {
             if (Monitor.IsEntered(_lifecycleLock) || _scheduler?.IsSchedulerThread == true)
-                throw new InvalidOperationException("不能在本会话的启动、停止或时间轴节点内重启会话，请等待当前调用退出后再开始。");
+                throw new InvalidOperationException("不能在本會話的啟動、停止或時間軸節點內重啟會話，請等待當前呼叫退出後再開始。");
 
             lock (_lifecycleLock)
             {
@@ -85,7 +85,7 @@ namespace Simulant.Simulation.Runtime
                     throw new ObjectDisposedException(nameof(SimSession));
 
                 if (IsRunning)
-                    throw new InvalidOperationException("SimSession 已在运行中。");
+                    throw new InvalidOperationException("SimSession 已在執行中。");
 
                 var world = _host.WorldGeneration;
                 StopCore();
@@ -94,7 +94,7 @@ namespace Simulant.Simulation.Runtime
                     throw new ObjectDisposedException(nameof(SimSession));
 
                 if (HasPendingCleanup)
-                    throw new InvalidOperationException("上次模拟的实体或场地尚未完全清理，请先停止并重试清理。");
+                    throw new InvalidOperationException("上次模擬的實體或場地尚未完全清理，請先停止並重試清理。");
 
                 _environmentWorld = world;
                 WaitUntil(RestartNotBefore);
@@ -121,7 +121,7 @@ namespace Simulant.Simulation.Runtime
                     _nextMapEffectToRestore = 0;
                     var slot = 0;
                     if (!ApplyInitialMapEffects(ref slot))
-                        throw new OperationCanceledException("模拟所属区域已变更。");
+                        throw new OperationCanceledException("模擬所屬區域已變更。");
 
                     var waymarks = _preset.Waymarks;
                     if (waymarks != null)
@@ -131,7 +131,7 @@ namespace Simulant.Simulation.Runtime
                         GameMarkers.PlaceWaymarks(waymarks);
                     }
 
-                    _scheduler.Schedule(0, _run.Start, "初始化模拟");
+                    _scheduler.Schedule(0, _run.Start, "初始化模擬");
                     _directorId = _host.ZoneService?.ContentDirectorId ?? 0;
                     _host.PlayerActions.BeginSimulation(_entityManager, checked((byte)_preset.Level));
                     _host.PlayerActions.ResetCooldowns();
@@ -152,7 +152,7 @@ namespace Simulant.Simulation.Runtime
             Interlocked.Exchange(ref _failureRetained, 1);
             var alreadyReported = error is SimMechanicFailedException failure && failure.AlreadyReported;
             var reason = error is SimMechanicFailedException ? error.Message :
-                $"节点「{node ?? "未命名"}」执行失败：{error.Message}";
+                $"節點「{node ?? "未命名"}」執行失敗：{error.Message}";
 
             try
             {
@@ -162,7 +162,7 @@ namespace Simulant.Simulation.Runtime
                         _host.LogWarning(reason);
                 }
                 else
-                    _host.LogError($"时间轴节点「{node ?? "未命名"}」执行失败：{error}");
+                    _host.LogError($"時間軸節點「{node ?? "未命名"}」執行失敗：{error}");
             }
             finally
             {
@@ -173,7 +173,7 @@ namespace Simulant.Simulation.Runtime
                 }
                 catch (Exception chatError)
                 {
-                    _host.LogWarning("模拟错误的聊天提示发送失败：" + chatError.Message);
+                    _host.LogWarning("模擬錯誤的聊天提示傳送失敗：" + chatError.Message);
                 }
             }
         }
@@ -186,7 +186,7 @@ namespace Simulant.Simulation.Runtime
             }
             catch (Exception interruptError)
             {
-                _host.LogError("中断模拟行为失败，已保留清理责任：" + interruptError);
+                _host.LogError("中斷模擬行為失敗，已保留清理責任：" + interruptError);
             }
         }
 
@@ -282,7 +282,7 @@ namespace Simulant.Simulation.Runtime
                 if (_environmentWorld != _host.WorldGeneration)
                     return false;
                 if (effects[slot] is ushort mask && !_host.EnvironmentService.PlayMapEffectDirect((uint)slot, mask, logFailure: false))
-                    throw new InvalidOperationException($"无法应用场地效果（槽位 0x{slot:X2}，动画 0x{mask:X}）。");
+                    throw new InvalidOperationException($"無法應用場地效果（槽位 0x{slot:X2}，動畫 0x{mask:X}）。");
             }
             return _environmentWorld == _host.WorldGeneration;
         }
@@ -304,7 +304,7 @@ namespace Simulant.Simulation.Runtime
                     {
                         _entityManager.Clear();
                     }
-                    _host.LogSim("模拟已停止。");
+                    _host.LogSim("模擬已停止。");
                 }
                 else if (_entityManager.HasPendingCleanup)
                     _entityManager.Clear();
@@ -321,7 +321,7 @@ namespace Simulant.Simulation.Runtime
                     }
                     catch (Exception ex)
                     {
-                        _host.LogError("恢复模拟场地效果失败，请再次停止模拟重试：" + ex);
+                        _host.LogError("恢復模擬場地效果失敗，請再次停止模擬重試：" + ex);
                     }
                 }
                 if (clearWaymarks && _waymarksPendingCleanup)
@@ -334,7 +334,7 @@ namespace Simulant.Simulation.Runtime
                     }
                     catch (Exception ex)
                     {
-                        _host.LogError("清理模拟场地标点失败，已保留清理责任，请再次停止模拟重试：" + ex);
+                        _host.LogError("清理模擬場地標點失敗，已保留清理責任，請再次停止模擬重試：" + ex);
                     }
                 }
             }

@@ -140,7 +140,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     Summon宝石兽(player);
                 else
                     GetGauge().ReturnSummon.Set(宝石兽PetSheetId);
-            }, "初始化宝石兽");
+            }, "初始化寶石獸");
         }
 
         internal override void OnSimEnd(bool canWritePlayerState)
@@ -187,7 +187,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     effects.Add(new ActionEffect { Type = 0x3D });
                     var 守护之光判定 = ResolvePlayerAction(player, request, player, effects);
                     // 国服 7.58 回放中，主人技能结算至宝石兽结算的中位数约为 0.14 秒。
-                    Entities.Scheduler.Schedule(守护之光判定 + 0.1405, () => Resolve守护之光(player, carbuncle), "宝石兽发动守护之光");
+                    Entities.Scheduler.Schedule(守护之光判定 + 0.1405, () => Resolve守护之光(player, carbuncle), "寶石獸發動守護之光");
                     return true;
                 case ActionId.灼热之光:
                     hits = CreateHits(GetPartyInRange(player, request));
@@ -502,7 +502,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             ReplacePet(player, baseId, nameId, petId, pet =>
             {
                 if (action == ActionId.不死鸟召唤)
-                    Entities.Scheduler.Schedule(resolvedAt + 1.034, () => Apply不死鸟之翼(player, pet), "不死鸟发动不死鸟之翼");
+                    Entities.Scheduler.Schedule(resolvedAt + 1.034, () => Apply不死鸟之翼(player, pet), "不死鳥發動不死鳥之翼");
 
                 var pending = _pending迸发;
                 if (pending.HasValue)
@@ -517,13 +517,13 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     {
                         var enemy = IsEnemy(_lastEnemy) ? _lastEnemy : target;
                         ResolvePetAttack(pet, enemy, auto, WeaponAttackType);
-                    }, "亚灵神自动攻击");
+                    }, "亞靈神自動攻擊");
                 }
             }, duration, next);
         }
 
         private static void Queue迸发(SimActor pet, Character target, ActionId action, double time)
-            => Entities.Scheduler.Schedule(time, () => ResolvePetAttack(pet, target, action, WeaponAttackType, 50), "结算亚灵神迸发");
+            => Entities.Scheduler.Schedule(time, () => ResolvePetAttack(pet, target, action, WeaponAttackType, 50), "結算亞靈神迸發");
 
         private void Summon宝石神(Character player, Character target, Attunement element, double resolvedAt)
         {
@@ -536,7 +536,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             var attackAt = resolvedAt + (element == Attunement.火 ? 2.101 : 2.102);
             ReplacePet(player, baseId, nameId, petId, pet =>
                 Entities.Scheduler.Schedule(attackAt, () => ResolvePetAttack(pet, target, attack, WeaponAttackType, 50),
-                    "宝石召唤物攻击"), duration: 3);
+                    "寶石召喚物攻擊"), duration: 3);
         }
 
         private void ReplacePet(Character player, uint baseId, uint nameId, byte petId,
@@ -554,7 +554,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 {
                     if (sequence == _summonSequence)
                         Summon宝石兽(player, next亚灵神);
-                }, "召回宝石兽");
+                }, "召回寶石獸");
             }
 
             SpawnActionPet(player, baseId, nameId, petId, pet =>
@@ -571,7 +571,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 {
                     if (sequence == _summonSequence && pet.IsActive)
                         pet.Entity.ActorControl(ActorControlCategory.PlayEntranceTimeline, a1: 1, a2: 142);
-                }, "播放召唤兽入场动画");
+                }, "播放召喚獸入場動畫");
                 onReady?.Invoke(pet);
             }, displayFlags: petId == 宝石兽PetSheetId ? 0x40028u : 0x4002Bu);
         }
