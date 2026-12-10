@@ -68,68 +68,68 @@ namespace Lumina.Excel.Sheets
         /// </summary>
         public uint Unknown29 => page.ReadUInt32(offset + 56);
         public global::Lumina.Excel.RowRef<ContentCloseCycle> ContentCloseCycle => new global::Lumina.Excel.RowRef<ContentCloseCycle>(page.Module, page.ReadUInt32(offset + 60), page.Language);
-        public global::Lumina.Excel.RowRef UnlockCriteria => (((( /* UnlockType */page.ReadUInt8(offset + 112))) == 1) ? global::Lumina.Excel.RowRef.Create<Quest>(page.Module, page.ReadUInt32(offset + 64), page.Language) : (((( /* UnlockType */page.ReadUInt8(offset + 112))) == 2) ? global::Lumina.Excel.RowRef.Create<InstanceContent>(page.Module, page.ReadUInt32(offset + 64), page.Language) : (global::Lumina.Excel.RowRef.CreateUntyped(page.ReadUInt32(offset + 64), page.Language))));
-        public global::Lumina.Excel.RowRef UnlockCriteria2 => (((( /* UnlockType2 */page.ReadUInt8(offset + 113))) == 1) ? global::Lumina.Excel.RowRef.Create<Quest>(page.Module, page.ReadUInt32(offset + 68), page.Language) : (((( /* UnlockType2 */page.ReadUInt8(offset + 113))) == 2) ? global::Lumina.Excel.RowRef.Create<InstanceContent>(page.Module, page.ReadUInt32(offset + 68), page.Language) : (global::Lumina.Excel.RowRef.CreateUntyped(page.ReadUInt32(offset + 68), page.Language))));
+        public global::Lumina.Excel.RowRef UnlockCriteria => (((( /* UnlockType */page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(112, 108)))) == 1) ? global::Lumina.Excel.RowRef.Create<Quest>(page.Module, page.ReadUInt32(offset + 64), page.Language) : (((( /* UnlockType */page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(112, 108)))) == 2) ? global::Lumina.Excel.RowRef.Create<InstanceContent>(page.Module, page.ReadUInt32(offset + 64), page.Language) : (global::Lumina.Excel.RowRef.CreateUntyped(page.ReadUInt32(offset + 64), page.Language))));
+        public global::Lumina.Excel.RowRef UnlockCriteria2 => (((( /* UnlockType2 */page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(113, 109)))) == 1) ? global::Lumina.Excel.RowRef.Create<Quest>(page.Module, page.ReadUInt32(offset + 68), page.Language) : (((( /* UnlockType2 */page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(113, 109)))) == 2) ? global::Lumina.Excel.RowRef.Create<InstanceContent>(page.Module, page.ReadUInt32(offset + 68), page.Language) : (global::Lumina.Excel.RowRef.CreateUntyped(page.ReadUInt32(offset + 68), page.Language))));
         public global::Lumina.Excel.RowRef<JournalGenre> JournalGenre => new global::Lumina.Excel.RowRef<JournalGenre>(page.Module, page.ReadUInt32(offset + 72), page.Language);
         public global::Lumina.Excel.RowRef<ContentFinderConditionTransient> Transient => new global::Lumina.Excel.RowRef<ContentFinderConditionTransient>(page.Module, page.ReadUInt32(offset + 76), page.Language);
         public uint Image => page.ReadUInt32(offset + 80);
         public uint Icon => page.ReadUInt32(offset + 84);
         public int Unknown32 => page.ReadInt32(offset + 88);
-        public int Unknown58 => page.ReadInt32(offset + 92);
-        public global::Lumina.Excel.RowRef<TerritoryType> TerritoryType => new global::Lumina.Excel.RowRef<TerritoryType>(page.Module, (uint)page.ReadUInt16(offset + 96), page.Language);
-        public global::Lumina.Excel.RowRef Content => (((( /* ContentLinkType */page.ReadUInt8(offset + 106))) == 1) ? global::Lumina.Excel.RowRef.Create<InstanceContent>(page.Module, (uint)page.ReadUInt16(offset + 98), page.Language) : (((( /* ContentLinkType */page.ReadUInt8(offset + 106))) == 2) ? global::Lumina.Excel.RowRef.Create<PartyContent>(page.Module, (uint)page.ReadUInt16(offset + 98), page.Language) : (((( /* ContentLinkType */page.ReadUInt8(offset + 106))) == 3) ? global::Lumina.Excel.RowRef.Create<PublicContent>(page.Module, (uint)page.ReadUInt16(offset + 98), page.Language) : (((( /* ContentLinkType */page.ReadUInt8(offset + 106))) == 4) ? global::Lumina.Excel.RowRef.Create<GoldSaucerContent>(page.Module, (uint)page.ReadUInt16(offset + 98), page.Language) : (((( /* ContentLinkType */page.ReadUInt8(offset + 106))) == 5) ? global::Lumina.Excel.RowRef.Create<QuestBattle>(page.Module, (uint)page.ReadUInt16(offset + 98), page.Language) : (global::Lumina.Excel.RowRef.CreateUntyped((uint)page.ReadUInt16(offset + 98), page.Language)))))));
-        public ushort ItemLevelRequired => page.ReadUInt16(offset + 100);
-        public ushort ItemLevelSync => page.ReadUInt16(offset + 102);
-        public ushort SortKey => page.ReadUInt16(offset + 104);
-        public byte ContentLinkType => page.ReadUInt8(offset + 106);
-        public global::Lumina.Excel.RowRef<ExVersion> RequiredExVersion => new global::Lumina.Excel.RowRef<ExVersion>(page.Module, (uint)page.ReadUInt8(offset + 107), page.Language);
-        public global::Lumina.Excel.RowRef<ClassJobCategory> AcceptClassJobCategory => new global::Lumina.Excel.RowRef<ClassJobCategory>(page.Module, (uint)page.ReadUInt8(offset + 108), page.Language);
-        public global::Lumina.Excel.RowRef<ContentMemberType> ContentMemberType => new global::Lumina.Excel.RowRef<ContentMemberType>(page.Module, (uint)page.ReadUInt8(offset + 109), page.Language);
+        public int Unknown58 => (global::Lumina.Excel.LegacySchema.On ? default(int) : page.ReadInt32(offset + 92));
+        public global::Lumina.Excel.RowRef<TerritoryType> TerritoryType => new global::Lumina.Excel.RowRef<TerritoryType>(page.Module, (uint)page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(96, 92)), page.Language);
+        public global::Lumina.Excel.RowRef Content => (((( /* ContentLinkType */page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(106, 102)))) == 1) ? global::Lumina.Excel.RowRef.Create<InstanceContent>(page.Module, (uint)page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(98, 94)), page.Language) : (((( /* ContentLinkType */page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(106, 102)))) == 2) ? global::Lumina.Excel.RowRef.Create<PartyContent>(page.Module, (uint)page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(98, 94)), page.Language) : (((( /* ContentLinkType */page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(106, 102)))) == 3) ? global::Lumina.Excel.RowRef.Create<PublicContent>(page.Module, (uint)page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(98, 94)), page.Language) : (((( /* ContentLinkType */page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(106, 102)))) == 4) ? global::Lumina.Excel.RowRef.Create<GoldSaucerContent>(page.Module, (uint)page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(98, 94)), page.Language) : (((( /* ContentLinkType */page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(106, 102)))) == 5) ? global::Lumina.Excel.RowRef.Create<QuestBattle>(page.Module, (uint)page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(98, 94)), page.Language) : (global::Lumina.Excel.RowRef.CreateUntyped((uint)page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(98, 94)), page.Language)))))));
+        public ushort ItemLevelRequired => page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(100, 96));
+        public ushort ItemLevelSync => page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(102, 98));
+        public ushort SortKey => page.ReadUInt16(offset + global::Lumina.Excel.LegacySchema.O(104, 100));
+        public byte ContentLinkType => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(106, 102));
+        public global::Lumina.Excel.RowRef<ExVersion> RequiredExVersion => new global::Lumina.Excel.RowRef<ExVersion>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(107, 103)), page.Language);
+        public global::Lumina.Excel.RowRef<ClassJobCategory> AcceptClassJobCategory => new global::Lumina.Excel.RowRef<ClassJobCategory>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(108, 104)), page.Language);
+        public global::Lumina.Excel.RowRef<ContentMemberType> ContentMemberType => new global::Lumina.Excel.RowRef<ContentMemberType>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(109, 105)), page.Language);
         /// <summary>
         /// Used to control what is displayed as player count (Addon#10806, Addon#10805, etc.). Has some weird logic behind it.
         /// </summary>
-        public byte Unknown34 => page.ReadUInt8(offset + 110);
-        public byte QueueMaxPlayers => page.ReadUInt8(offset + 111);
-        public byte UnlockType => page.ReadUInt8(offset + 112);
-        public byte UnlockType2 => page.ReadUInt8(offset + 113);
-        public byte ClassJobLevelRequired => page.ReadUInt8(offset + 114);
-        public byte ClassJobLevelSync => page.ReadUInt8(offset + 115);
-        public global::Lumina.Excel.RowRef<LootModeType> LootModeType => new global::Lumina.Excel.RowRef<LootModeType>(page.Module, (uint)page.ReadUInt8(offset + 116), page.Language);
-        public global::Lumina.Excel.SubrowRef<RaidFinderParam> RaidFinderParam => new global::Lumina.Excel.SubrowRef<RaidFinderParam>(page.Module, (uint)page.ReadUInt8(offset + 117), page.Language);
-        public global::Lumina.Excel.RowRef<ContentType> ContentType => new global::Lumina.Excel.RowRef<ContentType>(page.Module, (uint)page.ReadUInt8(offset + 118), page.Language);
-        public global::Lumina.Excel.RowRef<ContentUICategory> ContentUICategory => new global::Lumina.Excel.RowRef<ContentUICategory>(page.Module, (uint)page.ReadUInt8(offset + 119), page.Language);
+        public byte Unknown34 => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(110, 106));
+        public byte QueueMaxPlayers => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(111, 107));
+        public byte UnlockType => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(112, 108));
+        public byte UnlockType2 => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(113, 109));
+        public byte ClassJobLevelRequired => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(114, 110));
+        public byte ClassJobLevelSync => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(115, 111));
+        public global::Lumina.Excel.RowRef<LootModeType> LootModeType => new global::Lumina.Excel.RowRef<LootModeType>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(116, 112)), page.Language);
+        public global::Lumina.Excel.SubrowRef<RaidFinderParam> RaidFinderParam => new global::Lumina.Excel.SubrowRef<RaidFinderParam>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(117, 113)), page.Language);
+        public global::Lumina.Excel.RowRef<ContentType> ContentType => new global::Lumina.Excel.RowRef<ContentType>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(118, 114)), page.Language);
+        public global::Lumina.Excel.RowRef<ContentUICategory> ContentUICategory => new global::Lumina.Excel.RowRef<ContentUICategory>(page.Module, (uint)page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(119, 115)), page.Language);
         /// <summary>
         /// Index in PlayerState.PenaltyTimestamps
         /// </summary>
-        public byte PenaltyTimestampArrayIndex => page.ReadUInt8(offset + 120);
-        public sbyte Unknown41 => page.ReadInt8(offset + 121);
-        public bool PvP => page.ReadPackedBool(offset + 122, 0);
-        public bool Unknown_70_2 => page.ReadPackedBool(offset + 122, 1);
+        public byte PenaltyTimestampArrayIndex => page.ReadUInt8(offset + global::Lumina.Excel.LegacySchema.O(120, 116));
+        public sbyte Unknown41 => page.ReadInt8(offset + global::Lumina.Excel.LegacySchema.O(121, 117));
+        public bool PvP => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(122, 118), (byte)global::Lumina.Excel.LegacySchema.O(0, 0));
+        public bool Unknown_70_2 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(122, 118), (byte)global::Lumina.Excel.LegacySchema.O(1, 1));
         /// <summary>
         /// If true, the players item level is always set to ItemLevelSync (up-sync and down-sync possible).
         /// </summary>
-        public bool FixedItemLevelSync => page.ReadPackedBool(offset + 122, 2);
-        public bool AllowUndersized => page.ReadPackedBool(offset + 122, 3);
-        public bool NeedsMemberInEveryParty => page.ReadPackedBool(offset + 122, 4);
-        public bool Unknown57 => page.ReadPackedBool(offset + 122, 5);
-        public bool AllowReplacement => page.ReadPackedBool(offset + 122, 6);
-        public bool AllowMinimumIL => page.ReadPackedBool(offset + 122, 7);
-        public bool AllowExplorerMode => page.ReadPackedBool(offset + 123, 0);
-        public bool RatedMatch => page.ReadPackedBool(offset + 123, 1);
-        public bool Rated => page.ReadPackedBool(offset + 123, 2);
-        public bool Unknown47 => page.ReadPackedBool(offset + 123, 3);
-        public bool IsInDutyFinder => page.ReadPackedBool(offset + 123, 4);
-        public bool HighEndDuty => page.ReadPackedBool(offset + 123, 5);
-        public bool Unknown49 => page.ReadPackedBool(offset + 123, 6);
-        public bool HasOnePlayerPerJobDetails => page.ReadPackedBool(offset + 123, 7);
-        public bool Unknown51 => page.ReadPackedBool(offset + 124, 0);
-        public bool DutyRecorderAllowed => page.ReadPackedBool(offset + 124, 1);
-        public bool Unknown52 => page.ReadPackedBool(offset + 124, 2);
-        public bool IsRegistrationHomeWorldLimited => page.ReadPackedBool(offset + 124, 3);
-        public bool Unknown54 => page.ReadPackedBool(offset + 124, 4);
-        public bool Unknown55 => page.ReadPackedBool(offset + 124, 5);
-        public bool Unknown56 => page.ReadPackedBool(offset + 124, 6);
-        public bool IsRegistrationAllowedFromAnyDataCenter => page.ReadPackedBool(offset + 124, 7);
+        public bool FixedItemLevelSync => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(122, 118), (byte)global::Lumina.Excel.LegacySchema.O(2, 2));
+        public bool AllowUndersized => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(122, 118), (byte)global::Lumina.Excel.LegacySchema.O(3, 3));
+        public bool NeedsMemberInEveryParty => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(122, 118), (byte)global::Lumina.Excel.LegacySchema.O(4, 4));
+        public bool Unknown57 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(122, 118), (byte)global::Lumina.Excel.LegacySchema.O(5, 5));
+        public bool AllowReplacement => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(122, 118), (byte)global::Lumina.Excel.LegacySchema.O(6, 6));
+        public bool AllowMinimumIL => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(122, 118), (byte)global::Lumina.Excel.LegacySchema.O(7, 7));
+        public bool AllowExplorerMode => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(123, 119), (byte)global::Lumina.Excel.LegacySchema.O(0, 0));
+        public bool RatedMatch => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(123, 119), (byte)global::Lumina.Excel.LegacySchema.O(1, 1));
+        public bool Rated => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(123, 119), (byte)global::Lumina.Excel.LegacySchema.O(2, 2));
+        public bool Unknown47 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(123, 119), (byte)global::Lumina.Excel.LegacySchema.O(3, 3));
+        public bool IsInDutyFinder => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(123, 119), (byte)global::Lumina.Excel.LegacySchema.O(4, 4));
+        public bool HighEndDuty => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(123, 119), (byte)global::Lumina.Excel.LegacySchema.O(5, 5));
+        public bool Unknown49 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(123, 119), (byte)global::Lumina.Excel.LegacySchema.O(6, 6));
+        public bool HasOnePlayerPerJobDetails => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(123, 119), (byte)global::Lumina.Excel.LegacySchema.O(7, 7));
+        public bool Unknown51 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(124, 120), (byte)global::Lumina.Excel.LegacySchema.O(0, 0));
+        public bool DutyRecorderAllowed => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(124, 120), (byte)global::Lumina.Excel.LegacySchema.O(1, 1));
+        public bool Unknown52 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(124, 120), (byte)global::Lumina.Excel.LegacySchema.O(2, 2));
+        public bool IsRegistrationHomeWorldLimited => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(124, 120), (byte)global::Lumina.Excel.LegacySchema.O(3, 3));
+        public bool Unknown54 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(124, 120), (byte)global::Lumina.Excel.LegacySchema.O(4, 4));
+        public bool Unknown55 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(124, 120), (byte)global::Lumina.Excel.LegacySchema.O(5, 5));
+        public bool Unknown56 => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(124, 120), (byte)global::Lumina.Excel.LegacySchema.O(6, 6));
+        public bool IsRegistrationAllowedFromAnyDataCenter => page.ReadPackedBool(offset + global::Lumina.Excel.LegacySchema.O(124, 120), (byte)global::Lumina.Excel.LegacySchema.O(7, 7));
 
         static public ContentFinderCondition Create(global::Lumina.Excel.ExcelPage page, uint offset, uint row) => new ContentFinderCondition(page, offset, row);
     }

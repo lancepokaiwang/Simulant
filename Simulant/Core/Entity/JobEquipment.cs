@@ -45,7 +45,10 @@ namespace Simulant.Core.Entity
         internal static (ulong Mainhand, ulong Offhand, uint MainhandItemId, uint OffhandItemId) GetWeapons(ClassJob job)
         {
             if (Sets.TryGetValue((Job)job.RowId, out var set))
-                return GetWeapons(set.MainhandItemId, set.OffhandItemId);
+            {
+                ResolveSetWeapons((Job)job.RowId, set.MainhandItemId, set.OffhandItemId, out var setMainhand, out var setOffhand);
+                return GetWeapons(setMainhand, setOffhand);
+            }
 
             var weapon = job.ItemStartingWeaponMainHand.ValueNullable;
             if (!weapon.HasValue || weapon.Value.ModelMain == 0)
@@ -77,6 +80,66 @@ namespace Simulant.Core.Entity
             var mainhand = items.GetRow(mainhandItemId);
             var offhand = items.GetRowOrDefault(offhandItemId)?.ModelMain ?? 0;
             return (mainhand.ModelMain, offhand != 0 ? offhand : mainhand.ModelSub, mainhandItemId, offhandItemId);
+        }
+
+        // 幻境·秘影武器在较旧的客户端（如繁中服 7.3x）不存在。缺少预设物品时，
+        // 改用该职业在当前客户端 Item 表中品级最高、带模型且有名称的主手或副手。
+        private static readonly Dictionary<(Job Job, bool Offhand), uint> FallbackWeapons = new Dictionary<(Job Job, bool Offhand), uint>();
+
+        private static void ResolveSetWeapons(Job job, uint mainhandItemId, uint offhandItemId, out uint mainhand, out uint offhand)
+        {
+            var items = GameDataService.Instance.GetSheet<Item>();
+            var mainhandRow = items.GetRowOrDefault(mainhandItemId);
+            mainhand = mainhandRow.HasValue && mainhandRow.Value.ModelMain != 0 ? mainhandItemId : FindFallbackWeapon(job, false);
+            if (mainhand == 0)
+                throw new InvalidOperationException($"未找到職業 {job} 的主手武器外觀。");
+
+            offhand = offhandItemId;
+            if (offhandItemId != 0)
+            {
+                var offhandRow = items.GetRowOrDefault(offhandItemId);
+                if (!offhandRow.HasValue || offhandRow.Value.ModelMain == 0)
+                    offhand = FindFallbackWeapon(job, true);
+            }
+        }
+
+        private static uint FindFallbackWeapon(Job job, bool offhand)
+        {
+            lock (FallbackWeapons)
+            {
+                if (FallbackWeapons.TryGetValue((job, offhand), out var cached))
+                    return cached;
+
+                uint best = 0;
+                uint bestLevel = 0;
+                var jobFlag = typeof(ClassJobCategory).GetProperty(job.ToString());
+                if (jobFlag != null)
+                {
+                    foreach (var row in GameDataService.Instance.GetSheet<Item>())
+                    {
+                        if (row.ModelMain == 0)
+                            continue;
+
+                        var slot = row.EquipSlotCategory.ValueNullable;
+                        if (!slot.HasValue || (offhand ? slot.Value.OffHand : slot.Value.MainHand) != 1)
+                            continue;
+
+                        var category = row.ClassJobCategory.ValueNullable;
+                        if (!category.HasValue || !(bool)jobFlag.GetValue(category.Value) || row.Name.ExtractText().Length == 0)
+                            continue;
+
+                        var level = row.LevelItem.RowId;
+                        if (best == 0 || level > bestLevel)
+                        {
+                            best = row.RowId;
+                            bestLevel = level;
+                        }
+                    }
+                }
+
+                FallbackWeapons[(job, offhand)] = best;
+                return best;
+            }
         }
 
         // 将当前物品数据转成原生更新包，供模拟切职后还原装备的完整数据（镶嵌等）。
@@ -113,7 +176,8 @@ namespace Simulant.Core.Entity
             if (!Sets.TryGetValue(job, out var set))
                 return false;
 
-            var (mainhand, offhand, _, _) = GetWeapons(set.MainhandItemId, set.OffhandItemId);
+            ResolveSetWeapons(job, set.MainhandItemId, set.OffhandItemId, out var mainhandItemId, out var offhandItemId);
+            var (mainhand, offhand, _, _) = GetWeapons(mainhandItemId, offhandItemId);
             common.MainhandWeaponModel = mainhand;
             common.OffhandWeaponModel = offhand;
 

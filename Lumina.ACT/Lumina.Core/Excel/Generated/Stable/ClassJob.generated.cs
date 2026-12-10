@@ -77,7 +77,7 @@ namespace Lumina.Excel.Sheets
         public sbyte DohDolJobIndex => page.ReadInt8(offset + 106);
         public global::Lumina.Excel.RowRef<MonsterNote> MonsterNote => new global::Lumina.Excel.RowRef<MonsterNote>(page.Module, (uint)page.ReadInt8(offset + 107), page.Language);
         public bool IsLimitedJob => page.ReadPackedBool(offset + 108, 0);
-        public bool Unknown10 => page.ReadPackedBool(offset + 108, 1);
+        public bool Unknown10 => (!global::Lumina.Excel.LegacySchema.On && page.ReadPackedBool(offset + 108, 1));
 
         static public ClassJob Create(global::Lumina.Excel.ExcelPage page, uint offset, uint row) => new ClassJob(page, offset, row);
     }

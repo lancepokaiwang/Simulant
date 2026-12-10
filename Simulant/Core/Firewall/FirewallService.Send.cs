@@ -99,6 +99,9 @@ namespace Simulant.Core.Firewall
             /// <summary>采集到的技能请求正文。</summary>
             [FieldOffset(BodyOffset)]
             internal ActionBody Action;
+            /// <summary>7.3x 客户端的普通、地面技能请求正文。</summary>
+            [FieldOffset(BodyOffset)]
+            internal ActionBody73 Action73;
             /// <summary>采集到的命令请求正文。</summary>
             [FieldOffset(BodyOffset)]
             internal ExecuteCommandBody Command;
@@ -110,6 +113,7 @@ namespace Simulant.Core.Firewall
         private Patch _sendZonePacketImmediatePatch;
         private bool _capturesActionRequests;
         private ushort _executeCommandOpcode;
+        private ushort _groundActionRequestOpcode;
         private ushort _executeLocationCommandOpcode;
         private uint _actionRequestsRead;
         private uint _actionRequestsDropped;
@@ -207,8 +211,9 @@ namespace Simulant.Core.Firewall
             var matches = new List<int>();
             AppendScannedRequestMatch(code, patch, AddressStore.ActionRequestOpcodeLocatePtr,
                 ActionRequestLength, heartbeatOpcode, "普通技能請求", matches);
-            AppendScannedRequestMatch(code, patch, AddressStore.GroundActionRequestOpcodeLocatePtr,
-                GroundActionRequestLength, heartbeatOpcode, "地面技能請求", matches);
+            // 7.3x 客户端的地面请求长度与普通请求相同，读取时改按 opcode 区分。
+            _groundActionRequestOpcode = AppendScannedRequestMatch(code, patch, AddressStore.GroundActionRequestOpcodeLocatePtr,
+                ClientLayout.IsLegacy73 ? ActionRequestLength : GroundActionRequestLength, heartbeatOpcode, "地面技能請求", matches);
             AppendScannedRequestMatch(code, patch, AddressStore.TargetedGroundActionRequestOpcodeLocatePtr,
                 TargetedGroundActionRequestLength, heartbeatOpcode, "帶目標地面技能請求", matches);
             // UseAction 的 PetAction 分支发出命令 1800。回收、跟随和待命的目标构包与 ExecuteCommand 共用 opcode。
@@ -404,7 +409,7 @@ namespace Simulant.Core.Firewall
             var slots = patch.Memory.ReadBytes(address, count * QueueSlot.Size);
             for (var i = 0; i < count; ++i)
                 requests[start + i] = ReadActionRequest(ReadQueueStruct<QueueSlot>(slots, i), _executeCommandOpcode,
-                    _executeLocationCommandOpcode);
+                    _executeLocationCommandOpcode, _groundActionRequestOpcode);
         }
 
         private static unsafe T ReadQueueStruct<T>(byte[] data, int index) where T : unmanaged

@@ -66,8 +66,8 @@ namespace Lumina.Excel.Sheets
         public bool Unknown14 => page.ReadPackedBool(offset + 60, 4);
         public bool Unknown15 => page.ReadPackedBool(offset + 60, 5);
         public bool Unknown16 => page.ReadPackedBool(offset + 60, 6);
-        public bool Unknown17 => page.ReadPackedBool(offset + 60, 7);
-        public bool Unknown18 => page.ReadPackedBool(offset + 61, 0);
+        public bool Unknown17 => (!global::Lumina.Excel.LegacySchema.On && page.ReadPackedBool(offset + 60, 7));
+        public bool Unknown18 => (!global::Lumina.Excel.LegacySchema.On && page.ReadPackedBool(offset + 61, 0));
 
         static public TerritoryType Create(global::Lumina.Excel.ExcelPage page, uint offset, uint row) => new TerritoryType(page, offset, row);
     }

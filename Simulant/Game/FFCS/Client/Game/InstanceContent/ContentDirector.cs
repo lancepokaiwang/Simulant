@@ -17,10 +17,10 @@ namespace Simulant.Game.FFCS.Client.Game.InstanceContent
         // private Director Director => Ptr.As<Director>();
         // #region Director
         // #endregion
-        public MemoryField<byte> ContentTypeRowId => Ptr.Field<byte>(0x4E6);
-        public MapEffectList MapEffects => Ptr.ReadPtr(0xC90).As<MapEffectList>();
+        public MemoryField<byte> ContentTypeRowId => Ptr.Field<byte>(ClientLayout.V(0x4E6, 0x542));
+        public MapEffectList MapEffects => Ptr.ReadPtr(ClientLayout.V(0xC90, 0xCE8)).As<MapEffectList>();
         /// <remarks> This might also be a countdown until the content starts (e.g. Frontlines), then the actual time left of the content. </remarks>
-        public MemoryField<float> ContentTimeLeft => Ptr.Field<float>(0xCF0);
+        public MemoryField<float> ContentTimeLeft => Ptr.Field<float>(ClientLayout.V(0xCF0, 0xD48));
 
         [SigPattern("E8 * * * * 3A C3 74 ?? 44 0F B7 C5")]
         public static IntPtr PlayMapEffectTimelineFuncPtr { get; set; }
@@ -29,14 +29,14 @@ namespace Simulant.Game.FFCS.Client.Game.InstanceContent
         public bool PlayMapEffectTimeline(uint index, ushort playTimelineIndex)
             => PlayMapEffectTimelineFuncPtr.Call<bool>(Ptr, index, playTimelineIndex);
 
-        public uint GetCurrentLevel() => Ptr.CallVFunc<uint>(304);
+        public uint GetCurrentLevel() => Ptr.CallVFunc<uint>(ClientLayout.V(304, 297));
 
-        public uint GetMaxLevel() => Ptr.CallVFunc<uint>(305);
+        public uint GetMaxLevel() => Ptr.CallVFunc<uint>(ClientLayout.V(305, 298));
 
         // 国服/国际服 7.58。
         // InstanceContentDirector 和 PublicContentDirector 的虚槽 331 读取各自的时限并将分钟换算为秒。
         /// <summary>获取副本时限，单位为秒。</summary>
-        public uint GetContentTimeMax() => Ptr.CallVFunc<uint>(331);
+        public uint GetContentTimeMax() => Ptr.CallVFunc<uint>(ClientLayout.V(331, 315));
 
         public struct MapEffectList : IMemoryObject
         {

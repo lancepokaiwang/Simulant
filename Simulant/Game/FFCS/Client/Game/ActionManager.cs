@@ -48,9 +48,9 @@ namespace Simulant.Game.FFCS.Client.Game
             }
         }
 
-        internal MemoryArray<RecastDetail> _cooldowns => Ptr.ArrayField<RecastDetail>(0x188, 80);
+        internal MemoryArray<RecastDetail> _cooldowns => Ptr.ArrayField<RecastDetail>(ClientLayout.V(0x188, 0x184), 80);
 
-        public MemoryField<float> DistanceToTargetHitbox => Ptr.Field<float>(0x7EC); // distance to target minus both self & target hitbox radius, clamped to 0
+        public MemoryField<float> DistanceToTargetHitbox => Ptr.Field<float>(ClientLayout.V(0x7EC, 0x7E8)); // distance to target minus both self & target hitbox radius, clamped to 0
 
         /// <summary>
         /// Initiate action execution.
