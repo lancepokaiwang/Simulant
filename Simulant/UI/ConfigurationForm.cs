@@ -96,8 +96,8 @@ namespace Simulant.UI
                         [GameDataLanguage.DE]   = "德語（國際服）",
                         [GameDataLanguage.FR]   = "法語（國際服）"
                     }, "儲存後重新載入外掛生效。"),
-                new CheckBoxOption(nameof(Configuration.AutoInstallUpdates), "自動安裝更新", _draft.AutoInstallUpdates,
-                    "開啟外掛時非同步檢查更新；發現新版本後自動下載安裝，重啟 ACT 後生效。"),
+                new CheckBoxOption(nameof(Configuration.AutoInstallUpdates), "自動安裝更新（繁中版已停用）", _draft.AutoInstallUpdates,
+                    "繁中版已停用更新檢查與自動安裝，這個選項目前沒有作用。更新來源是原版的發布頁，安裝後會把繁中版換回原版。"),
                 new CheckBoxOption(nameof(Configuration.QuickControlsEnabled), "模擬期間啟用快捷控制懸浮窗", _draft.QuickControlsEnabled,
                     "選中模擬預設並進入副本後，顯示置頂的模擬控制與衝刺、防擊退按鈕。單擊圖示執行操作，按住拖動移動視窗，拖動邊緣調整大小；退出副本後自動關閉。"),
                 new ComboBoxOption<Keys>(nameof(Configuration.GroundTeleportKey), "滑鼠傳送快捷鍵", _draft.GroundTeleportKey,
