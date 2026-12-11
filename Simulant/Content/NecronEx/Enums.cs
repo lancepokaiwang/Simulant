@@ -84,6 +84,11 @@ namespace Simulant.Content.NecronEx
         /// <summary>拖入的第二段（同一排，讀條列顯示 4.7 秒）。</summary>
         拖入_第二段 = 0xAF12,
 
+        /// <summary>青藍環波的讀條（讀條列顯示 3.7 秒）：場上出現數個青之魂塊，依序放出月環。</summary>
+        青藍環波 = 0xAE37,
+        /// <summary>青之魂塊的月環（讀條列顯示 6.7 秒）：靠近魂塊的地方安全。</summary>
+        青藍環波_月環 = 0xAE38,
+
         /// <summary>引導之翼的讀條（讀條列顯示 3.7 秒）。</summary>
         引導之翼 = 0xAE35,
         /// <summary>引導之翼：以每個人為中心、半徑 3 的分散小圈，結算後腳下長出觸手。</summary>

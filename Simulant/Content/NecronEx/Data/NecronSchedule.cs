@@ -27,6 +27,14 @@ namespace Simulant.Content.NecronEx.Data
         internal const double Grasp1 = 315.17;
         internal const double EndsEmbrace2 = 324.29;
         internal const double ColdGrip2 = 330.41;
+        /// <summary>第一次青藍連魂（接靈魂輪轉與青藍浪潮）。</summary>
+        internal const double SoulChain1 = 344.58;
+        /// <summary>第一次青藍環波（五個月環），期間有第二次黑暗巨腕（一隻）與單獨的青藍之魂。</summary>
+        internal const double RingWave1 = 393.49;
+        internal const double Grasp2 = 403.14;
+        internal const double SoulReaping3 = 414.75;
+        /// <summary>放出第三次青藍之魂的二重波／四重波，緊接在第五個月環之後。記錄檔的兩場都是二重波。</summary>
+        internal const double Blight3 = 427.93;
 
         /// <summary>
         /// 整場的首領普攻（打完的那一場）。目標是當下的仇恨第一位。194.40 到 330.32 之間是小怪與個人場地階段，首領不普攻。
