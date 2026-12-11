@@ -27,8 +27,8 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
         public override string Description => "繁中服分支新增，尚未實測。時間與巨手的位置取自實戰的 ACT 記錄檔。\n\n" +
-            "場地由北到南分成三排。一隻或兩隻巨手出現在場邊並與首領連線，約 11.4 秒後橫掃自己所在的那一整排。" +
-            "實戰中被掃到會被抓進異空間，要打死裡面的小怪才能回來；模擬器沒有重現異空間，被掃到視為陣亡。\n\n" +
+            "場地由北到南分成三排。一隻或兩隻巨手出現在場邊並與首領連線，約 11.4 秒後橫掃自己所在的那一整排，共兩段、相隔約 0.7 秒。" +
+            "實戰中被第二段掃到會被抓進異空間，要打死裡面的小怪才能回來；模擬器沒有重現異空間，被第二段掃到視為陣亡。只被第一段掃到沒有後果。\n\n" +
             "記錄檔中兩隻巨手出現過「中排＋南排」與「北排＋南排」，一隻巨手出現過北排、中排、南排。" +
             "巨手的模型與連線的外觀沒有實測過，可能和實戰不同。";
 
@@ -178,8 +178,25 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(GraspData.SecondAt + 0.6, Hide, "巨手消失")
                 .At(GraspData.SecondAt + 1.8, Complete, "黑暗巨腕結束");
 
+        /// <summary>
+        /// 拖入的兩段都是同一排。〔記錄檔〕只被第一段打到、第二段前離開的人沒有任何後果（三人次）；
+        /// 被第二段打到的人會被抓進異空間（兩人次）。所以第一段只播放演出，第二段才判定。
+        /// </summary>
         private void Resolve(bool first)
         {
+            if (first)
+            {
+                var snapshot = PartySnapshot.Capture(Arena.Party);
+                for (var i = 0; i < _rows.Length; i++)
+                {
+                    var heading = GraspData.HandHeading(_east[i]);
+                    var hit = snapshot.InArea(Sweep, GraspData.HandPosition(_rows[i], _east[i]), heading)
+                        .Where(member => !PartySnapshot.IsDead(member)).Select(member => member.Actor).ToArray();
+                    _handActors[i].ExecuteActionEffect(ActionId.拖入, _handActors[i], heading, hit, 8, 0.6f);
+                }
+                return;
+            }
+
             var sweeps = new List<SimMechanic>();
             for (var i = 0; i < _rows.Length; i++)
             {
@@ -194,16 +211,11 @@ namespace Simulant.Content.NecronEx.Presets
                     FailureSeverity = MechanicFailureSeverity.Fatal,
                     Visual = result =>
                     {
-                        if (first)
-                            _handActors[index].ExecuteActionEffect(ActionId.拖入, _handActors[index], heading, result.HitActors, 8, 0.6f);
-                        else
-                        {
-                            var helper = Helper(FirstSecondHelper + index, origin, heading);
-                            helper.ExecuteActionEffect(ActionId.拖入_第二段, helper, heading, result.HitActors, 8, 0.6f);
-                        }
+                        var helper = Helper(FirstSecondHelper + index, origin, heading);
+                        helper.ExecuteActionEffect(ActionId.拖入_第二段, helper, heading, result.HitActors, 8, 0.6f);
                     },
                     Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot),
-                        "被巨手掃到（實戰中會被抓進異空間）。").WithAttribution(result.Participants.Select(member => member.Slot)), result)
+                        "被巨手抓走（實戰中會被抓進異空間）。").WithAttribution(result.Participants.Select(member => member.Slot)), result)
                 });
             }
             Run(sweeps);

@@ -35,6 +35,9 @@ namespace Simulant.Content.NecronEx
         internal const uint GraspHandBaseId = 18704;
         internal const uint GraspTetherBaseId = 18909;
         internal const uint GraspNameId = 14235;
+        /// <summary>青之魂塊（青藍環波放月環的球）。〔記錄檔〕</summary>
+        internal const uint SoulOrbBaseId = 18864;
+        internal const uint SoulOrbNameId = 14095;
         internal const uint HandNameId = 14094;
         /// <summary>場地中心。記錄檔中各實體以 (100, 100) 為中心分布。</summary>
         internal static readonly Vector2 Center = new Vector2(100, 100);

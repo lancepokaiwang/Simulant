@@ -84,6 +84,36 @@ namespace Simulant.Content.NecronEx.Presets
 
         internal void EmbedStop() => OnStop();
 
+        private readonly Dictionary<string, SimActor[]> _sharedActors = new Dictionary<string, SimActor[]>();
+
+        /// <summary>
+        /// 取得一組機制用的實體（先放在場外遠處）。串接時同一個 key 的實體整個流程只生成一次，各段依序共用。
+        /// </summary>
+        protected void AcquireShared(string key, int count, uint baseId, uint nameId, Action<SimActor[]> ready)
+        {
+            if (Root._sharedActors.TryGetValue(key, out var existing) && existing.Length >= count)
+            {
+                ready(existing);
+                return;
+            }
+
+            var actors = new SimActor[count];
+            var actorReady = SimScene.WhenAllActorsReady(count, () =>
+            {
+                Root._sharedActors[key] = actors;
+                ready(actors);
+            });
+            for (var i = 0; i < count; i++)
+            {
+                var index = i;
+                SpawnMechanicActor(baseId, nameId, ParkedPosition, 0, actor =>
+                {
+                    actors[index] = actor;
+                    actorReady();
+                });
+            }
+        }
+
         /// <summary>取得本段要用的觸手：單獨執行時自己生成，串接時從共用的觸手裡拿。</summary>
         protected void AcquireHands(SimActor[] hands, Action ready)
         {
