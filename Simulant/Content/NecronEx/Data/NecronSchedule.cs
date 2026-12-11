@@ -64,6 +64,16 @@ namespace Simulant.Content.NecronEx.Data
         internal const double ColdGrip4 = 584.86;
         /// <summary>第二次大十字開始讀條；那一場在 610 秒左右打完。</summary>
         internal const double GrandCross2 = 597.06;
+        /// <summary>〔記錄檔〕那一場在第二次大十字進行到一半時把首領打倒（場地破壞後約 5 秒）。之後的內容記錄檔沒有。</summary>
+        internal const double LoggedKill = 610.42;
+        /// <summary>
+        /// 第二次大十字之後的中子環。〔攻略〕只寫順序：大十字（同第一次）→ 中子環（全體傷害＋恢復場地）→ 永遠之暗（狂暴），沒有時間。
+        /// 〔推論〕與大十字的間隔和第一次相同（177.29 − 133.04 = 44.25 秒）。第二次大十字開頭的時間與第一次相符
+        /// （讀條到場地破壞：第一次 8.09 秒、第二次 8.08 秒）。
+        /// </summary>
+        internal const double Neutron2 = GrandCross2 + (Neutron1 - GrandCross);
+        /// <summary>串接流程結束的時間：最後的中子環打完之後。狂暴「永遠之暗」的時間沒有資料，沒有製作。</summary>
+        internal const double EndingEndsAt = Neutron2 + 12;
 
         /// <summary>
         /// 整場的首領普攻（打完的那一場）。目標是當下的仇恨第一位。194.40 到 330.32 之間是小怪與個人場地階段，首領不普攻。
