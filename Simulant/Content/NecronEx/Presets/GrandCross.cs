@@ -61,7 +61,6 @@ namespace Simulant.Content.NecronEx.Presets
         private bool _supportsFirst;
         private bool _firstPuddleSupports;
         private bool _rotated;
-        private bool _broken;
         /// <summary>四個魂塊：第一對的兩個、第二對的兩個。</summary>
         private SimActor[] _orbs = new SimActor[4];
         private readonly Vector2?[] _target = new Vector2?[8];
@@ -157,23 +156,13 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void BreakArena()
         {
-            _broken = true;
+            ArenaBroken = true;
             Boss.ActorControl(ActorControlCategory.SetModelState, GrandCrossData.BossModelState);
             SendDirector(GrandCrossData.ArenaCommand, GrandCrossData.BreakArguments);
             OverrideArena(position => !GrandCrossData.InArena(position, -ArenaData.FallTolerance),
                 position => GrandCrossData.InArena(position, ArenaData.IdleEdgeMargin));
         }
 
-        private void RestoreArena()
-        {
-            if (!_broken)
-                return;
-            _broken = false;
-            SendDirector(GrandCrossData.ArenaCommand, GrandCrossData.RestoreArguments);
-            if (Boss != null && Boss.IsActive)
-                Boss.ActorControl(ActorControlCategory.SetModelState, 0);
-            ResetArena();
-        }
 
         // ── 旋轉的雷射 ──
 
@@ -356,17 +345,16 @@ namespace Simulant.Content.NecronEx.Presets
         protected override void OnStop()
         {
             base.OnStop();
-            if (_broken)
+            if (Embedded || CurrentScene == null || !ArenaBroken)
+                return;
+            try
             {
-                try
-                {
-                    RestoreArena();
-                }
-                catch (Exception)
-                {
-                    // 停止時場景可能已經在清理，恢復失敗不影響停止。
-                    _broken = false;
-                }
+                RestoreArena();
+            }
+            catch (Exception)
+            {
+                // 停止時場景可能已經在清理，恢復失敗不影響停止。
+                ArenaBroken = false;
             }
         }
     }
