@@ -26,10 +26,12 @@ namespace Simulant.Content.NecronEx.Presets
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
         public override string Description => "繁中服分支新增，尚未實測。小怪出現的時間、位置與技能取自實戰的 ACT 記錄檔（打完的那一場）。\n\n" +
             "首領讀中子環（全體傷害，被大十字破壞的場地在這時恢復），接著分三波出現觸手小怪，每一隻出現的位置會先有一個小圈：\n" +
-            "・招死之手（小觸手）每隔約 10 秒朝一名坦克放一條直線，可以躲。\n" +
-            "・邀死之手（大觸手）會點名一名坦克放死刑直線，其他人不要站在線上。\n\n" +
+            "・招死之手（小觸手）每隔約 10 秒朝牠的仇恨第一位放一條直線，可以躲。\n" +
+            "・邀死之手（大觸手）會對牠的仇恨第一位放帶死刑標記的直線，其他人不要站在線上；所以實戰由坦克去接大觸手。\n\n" +
             "實戰這是輸出檢測：計量槽滿之前要打完所有小怪。模擬器裡的小怪打不死，這裡照記錄檔那一場的時間讓牠們消失，計量槽也沒有顯示；" +
-            "所以這個預設只能練躲技能。小觸手瞄準哪一位坦克是隨機的（實戰應該是看仇恨）。";
+            "所以這個預設只能練躲技能。\n\n" +
+            "仇恨：每隻小怪有自己的仇恨表。第一隻大觸手一開始在 ST 身上、第二隻在 MT 身上（同記錄檔），小觸手由兩位坦克輪流；" +
+            "隊友不會搶仇恨，你是坦克時可以用挑釁把小怪拉到自己身上。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
 
@@ -136,7 +138,12 @@ namespace Simulant.Content.NecronEx.Presets
                     Level = 100,
                     Targetable = true,
                     EnemyListVisibility = true
-                }, actor => _adds[Key(wave, index)] = actor);
+                }, actor =>
+                {
+                    _adds[Key(wave, index)] = actor;
+                    // 每隻小怪有自己的仇恨表；不改變隊友共同攻擊的目標。
+                    Arena.EntityManager.SetPartyEnmity(actor, false, NeutronData.InitialEnmity(wave, index));
+                });
             }
         }
 
@@ -151,7 +158,7 @@ namespace Simulant.Content.NecronEx.Presets
                 Arena.EntityManager.Delete(actor);
         }
 
-        /// <summary>小怪開始讀條直線：方向在這時鎖定。小觸手隨機瞄準一位還活著的坦克，大觸手瞄準指定的坦克。</summary>
+        /// <summary>小怪開始讀條直線：方向在這時鎖定，瞄準這隻小怪當下的仇恨第一位（不一定是坦克）。</summary>
         private void CastLine(int wave, int index, double dies)
         {
             var actor = Add(wave, index);
@@ -159,12 +166,9 @@ namespace Simulant.Content.NecronEx.Presets
                 return;
 
             var add = NeutronData.Waves[wave][index];
-            var tanks = new[] { 0, 1 }.Where(IsAlive).ToArray();
-            int target;
-            if (add.Big)
-                target = IsAlive(NeutronData.BusterTarget(wave)) ? NeutronData.BusterTarget(wave) : tanks.DefaultIfEmpty(-1).First();
-            else
-                target = tanks.Length == 0 ? -1 : tanks[Random.Next(tanks.Length)];
+            var top = Arena.EntityManager.GetPartyEnmityOrder(actor).FirstOrDefault(member => member.IsActive && member.Entity.HP != 0)
+                ?? AliveParty.FirstOrDefault();
+            var target = top == null ? -1 : Arena.Party.IndexOf(top);
             if (target < 0)
                 return;
 
