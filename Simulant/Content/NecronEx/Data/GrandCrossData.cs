@@ -123,6 +123,14 @@ namespace Simulant.Content.NecronEx.Data
         }
 
         /// <summary>第一對（實體 18708）：每輪轉 150 度、5.25 秒轉完、連線後 5.59 秒發射、每 6.66 秒一輪，共三次。</summary>
+        // 魂塊移動的封包（記錄檔的 270 行）：大約每 0.31 秒一個，位置是沿著圓周的下一個點；
+        // 第一對移動時的速度參數是 0x4A、停下時 0x46，第二對是 0x7D、0x78。客戶端收到後自己把魂塊平順地移過去。
+        internal const double OrbMoveInterval = 0.3;
+        internal const byte OrbMoveSpeedA = 0x4A;
+        internal const byte OrbStopSpeedA = 0x46;
+        internal const byte OrbMoveSpeedB = 0x7D;
+        internal const byte OrbStopSpeedB = 0x78;
+
         internal static readonly Pair PairA = new Pair { Sweep = 150, SweepSeconds = 5.25, FireDelay = 5.59, Period = 6.66, Fires = 3 };
         /// <summary>第二對（實體 18761）：轉得比較快，每輪轉 315 度、6.9 秒轉完、連線後 7.60 秒發射、每 8.68 秒一輪，共兩次。</summary>
         internal static readonly Pair PairB = new Pair { Sweep = 315, SweepSeconds = 6.9, FireDelay = 7.60, Period = 8.68, Fires = 2 };

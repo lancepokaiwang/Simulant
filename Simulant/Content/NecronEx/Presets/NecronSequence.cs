@@ -19,8 +19,8 @@ namespace Simulant.Content.NecronEx.Presets
         private readonly List<(double At, NecronPreset Part)> _parts = new List<(double, NecronPreset)>();
         private const int HandCount = 8;
 
-        // 各段最多用到八個輔助施法者與八隻觸手。
-        protected NecronSequence() : base(8)
+        // 各段最多用到十三個輔助施法者（大十字）與八隻觸手。
+        protected NecronSequence() : base(13)
         {
         }
 

@@ -51,11 +51,15 @@ namespace Simulant.Content.NecronEx.Presets
 
         [SimOption] public GrandCrossFirst First { get; set; }
 
-        private const int LaserHelper = 0;
+        // 輔助施法者的分配。同一個施法者同時只能有一個讀條，所以讀條時間重疊的技能要用不同的施法者
+        // （記錄檔中兩批黃圈、塔、雷射也是各用各的）：
+        // 0–3 第一、三批黃圈與分散圈；4–7 塔、最後的十字、月環；8–11 第二、四批黃圈；12 雷射。
         private const int FirstTowerHelper = 4;
         private const int DonutHelper = 7;
+        private const int SecondPuddleHelper = 8;
+        private const int LaserHelper = 12;
+        private const int HelperCount = 13;
         private const double PollSeconds = 0.15;
-        private const double OrbUpdateSeconds = 0.1;
         private const double OrbsLeaveAt = 36.0;
         private const double RestoreAt = 43.5;
         private bool _supportsFirst;
@@ -63,6 +67,9 @@ namespace Simulant.Content.NecronEx.Presets
         private bool _rotated;
         /// <summary>四個魂塊：第一對的兩個、第二對的兩個。</summary>
         private SimActor[] _orbs = new SimActor[4];
+        /// <summary>各個魂塊上一次送出的目的地，以及是否已經送過停下的封包。</summary>
+        private readonly Vector2?[] _orbSent = new Vector2?[4];
+        private readonly bool[] _orbStopped = new bool[4];
         private readonly Vector2?[] _target = new Vector2?[8];
         private readonly Vector2[][] _puddles = new Vector2[4][];
 
@@ -71,7 +78,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override double OpeningLeadIn => 3;
 
-        public GrandCross() : base(8)
+        public GrandCross() : base(HelperCount)
         {
         }
 
@@ -145,8 +152,8 @@ namespace Simulant.Content.NecronEx.Presets
             AddLasers(timeline, GrandCrossData.PairA, true);
             AddLasers(timeline, GrandCrossData.PairB, false);
 
-            for (var time = GrandCrossData.OrbsAppearAt + 0.1; time < OrbsLeaveAt; time += OrbUpdateSeconds)
-                timeline.At(time, UpdateOrbs, "更新青之魂塊的位置");
+            for (var time = GrandCrossData.FirstTetherAt - GrandCrossData.OrbMoveInterval; time < OrbsLeaveAt; time += GrandCrossData.OrbMoveInterval)
+                timeline.At(time, UpdateOrbs, "青之魂塊移動");
             for (var time = 6.3; time < GrandCrossData.CrossAt; time += PollSeconds)
                 timeline.At(time, Direct, "大十字走位");
             return timeline;
@@ -169,6 +176,8 @@ namespace Simulant.Content.NecronEx.Presets
         private void SpawnOrbs()
         {
             _orbs = new SimActor[4];
+            Array.Clear(_orbSent, 0, _orbSent.Length);
+            Array.Clear(_orbStopped, 0, _orbStopped.Length);
             var orbs = _orbs;
             for (var i = 0; i < orbs.Length; i++)
             {
@@ -188,6 +197,10 @@ namespace Simulant.Content.NecronEx.Presets
             return GrandCrossData.At(angle, GrandCrossData.OrbDistance);
         }
 
+        /// <summary>
+        /// 送出魂塊的移動封包，做法同記錄檔：每隔一小段時間告訴客戶端下一個位置，由客戶端平順地移過去。
+        /// （原本每 0.1 秒直接改位置，畫面上是一格一格跳。）目的地取下一次送封包時應該在的位置，魂塊才不會落後。
+        /// </summary>
         private void UpdateOrbs()
         {
             for (var i = 0; i < _orbs.Length; i++)
@@ -195,8 +208,24 @@ namespace Simulant.Content.NecronEx.Presets
                 var actor = _orbs[i];
                 if (actor == null || !actor.IsActive)
                     continue;
-                var position = OrbPosition(i, Now);
-                actor.ActorSetPos(new Vector3(position, 0), HeadingToCenter(position));
+
+                var pairA = i < 2;
+                var position = OrbPosition(i, Now + GrandCrossData.OrbMoveInterval);
+                var from = _orbSent[i] ?? OrbPosition(i, Now);
+                if (Vector2.Distance(from, position) < 0.02f)
+                {
+                    // 停下來時送一次停止的封包，之後不重複送。
+                    if (_orbSent[i].HasValue && !_orbStopped[i])
+                        actor.ActorMove(new Vector3(position, 0), HeadingToCenter(position),
+                            pairA ? GrandCrossData.OrbStopSpeedA : GrandCrossData.OrbStopSpeedB);
+                    _orbStopped[i] = true;
+                    continue;
+                }
+
+                _orbSent[i] = position;
+                _orbStopped[i] = false;
+                actor.ActorMove(new Vector3(position, 0), (float)from.HeadingTo(position),
+                    pairA ? GrandCrossData.OrbMoveSpeedA : GrandCrossData.OrbMoveSpeedB);
             }
         }
 
@@ -250,13 +279,16 @@ namespace Simulant.Content.NecronEx.Presets
             var targets = Group(supports).ToArray();
             _puddles[index] = targets.Select(slot => Arena.Party[slot].Pos).ToArray();
             for (var i = 0; i < _puddles[index].Length; i++)
-                CastGround(i, ActionId.大十字_黃圈, _puddles[index][i], GrandCrossData.PuddleCastShown);
+                CastGround(PuddleHelper(index) + i, ActionId.大十字_黃圈, _puddles[index][i], GrandCrossData.PuddleCastShown);
         }
+
+        /// <summary>每一階段的兩批黃圈讀條時間重疊（相隔 2 秒、各讀 2.7 秒），所以各用一組施法者。</summary>
+        private static int PuddleHelper(int index) => index % 2 == 0 ? 0 : SecondPuddleHelper;
 
         private void ResolvePuddles(int index)
         {
             var positions = _puddles[index] ?? Array.Empty<Vector2>();
-            Run(positions.Select((position, i) => (SimMechanic)Avoid($"第 {index + 1} 批黃圈", ActionId.大十字_黃圈, position, i,
+            Run(positions.Select((position, i) => (SimMechanic)Avoid($"第 {index + 1} 批黃圈", ActionId.大十字_黃圈, position, PuddleHelper(index) + i,
                 ActionArea.Circle(GrandCrossData.PuddleRadius), severity: MechanicFailureSeverity.Warning)));
         }
 
