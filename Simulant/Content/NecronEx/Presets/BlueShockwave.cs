@@ -81,8 +81,11 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(0, () =>
                 {
                     CastBoss(ActionId.青藍衝擊_讀條, BlueShockwaveData.CastShown);
-                    // 記錄檔中每次讀條開始時首領身上都有這個標記（10 次皆有）；畫面上的樣子尚未確認。
-                    Boss.ActorControl(ActorControlCategory.TargetIcon, BlueShockwaveData.BossMarker, Boss.Id);
+                    // 場上的紅色扇形提示：標記掛在首領身上，指向讀條開始當下的仇恨第一位，並跟著他移動（使用者確認外觀；
+                    // 記錄檔 10 次讀條的標記對象都是當時的主坦）。
+                    var aimed = TopEnmity();
+                    if (aimed != null)
+                        Boss.ActorControl(ActorControlCategory.TargetIcon, BlueShockwaveData.BossMarker, aimed.Id);
                     MoveAll(Position, 3, SecondHitAt + 0.3, urgent: true);
                 }, "青藍衝擊讀條，全隊就位")
                 .At(BlueShockwaveData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍衝擊_讀條, Boss, null, null, 1, 0.6f), "青藍衝擊讀條結算")
