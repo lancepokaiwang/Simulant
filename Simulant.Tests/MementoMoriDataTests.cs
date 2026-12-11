@@ -26,6 +26,9 @@ namespace Simulant.Tests
             Assert.True(MementoMoriData.TailAt < MementoMoriData.SpreadCastAt);
             Assert.True(MementoMoriData.LinesCastAt + MementoMoriData.LinesCastShown < MementoMoriData.LinesAt);
             Assert.True(MementoMoriData.LinesAt < MementoMoriData.SpreadAt);
+            // 紫色區域在辣尾之後出現，大圈結算後才消失。
+            Assert.True(MementoMoriData.TailAt < MementoMoriData.ZoneAppearsAt);
+            Assert.True(MementoMoriData.SpreadAt < MementoMoriData.ZoneEndsAt);
         }
 
         [Fact]

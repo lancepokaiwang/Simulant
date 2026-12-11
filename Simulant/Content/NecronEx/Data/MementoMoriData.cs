@@ -29,6 +29,14 @@ namespace Simulant.Content.NecronEx.Data
         internal const double SpreadAt = 12.11;
         /// <summary>大圈附帶的魔法受傷加重持續秒數。</summary>
         internal const float SpreadVulnerabilityDuration = 1;
+        /// <summary>場中的紫色區域出現（場地效果啟動）。〔記錄檔〕7 次都在讀條後 6.08 到 6.09 秒。</summary>
+        internal const double ZoneAppearsAt = 6.08;
+        /// <summary>場中的紫色區域消失。〔記錄檔〕讀條後 16.04 到 16.06 秒，也就是大圈結算後還會留約 4 秒。</summary>
+        internal const double ZoneEndsAt = 16.04;
+        /// <summary>紫色區域使用的場地效果槽位，以及啟動、關閉時送出的數值。〔記錄檔〕</summary>
+        internal const uint ZoneMapEffectSlot = 0x18;
+        internal const ushort ZoneMapEffectOn = 0x2;
+        internal const ushort ZoneMapEffectOff = 0x8;
         /// <summary>場中持續傷害狀態的秒數。</summary>
         internal const float DotDuration = 15;
         /// <summary>分散標記的編號。</summary>
