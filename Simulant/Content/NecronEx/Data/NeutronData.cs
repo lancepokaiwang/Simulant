@@ -94,7 +94,55 @@ namespace Simulant.Content.NecronEx.Data
         internal const float BigLineLength = 40;
         internal const float LineWidth = 6;
 
-        // ── 小怪 ──〔記錄檔〕位置與被打倒的時間
+        // ── 小怪 ──
+        // 〔使用者說明〕哪一個洞出哪一種手是隨機的，但同一波不會出現兩隻大手。
+        // 〔記錄檔〕三場（其中一場只打到第一波）：每一波的數量固定是 3、4、3；第一、二波各有一隻大手，位置每場不同；
+        //           第三波兩場都沒有大手。洞的位置也不是每場都一樣，下面列出各波實際出現過的組合。
+        // 〔自訂〕每一波從出現過的位置組合裡抽一組；第一、二波隨機挑一個洞出大手，第三波沒有大手（只是照看到的兩場，沒有更多依據）。
+        internal static readonly Vector2[][][] HoleSets =
+        {
+            new[]
+            {
+                new[] { new Vector2(111, 97), new Vector2(97, 106), new Vector2(105, 91) },
+                new[] { new Vector2(89, 108), new Vector2(96, 97), new Vector2(114, 106) },
+                new[] { new Vector2(89, 91), new Vector2(105, 91), new Vector2(111, 97) }
+            },
+            new[]
+            {
+                new[] { new Vector2(112, 89), new Vector2(106, 108), new Vector2(88, 99), new Vector2(97, 89) }
+            },
+            new[]
+            {
+                new[] { new Vector2(104, 100), new Vector2(96, 97), new Vector2(89, 108) },
+                new[] { new Vector2(114, 106), new Vector2(96, 97), new Vector2(89, 108) }
+            }
+        };
+
+        /// <summary>
+        /// 抽出這一輪的小怪配置。被打倒的時間沿用記錄檔那一場：大手用該波大手的時間，小手依序用該波小手的時間
+        /// （這些時間只在不依輸出扣血、以及隊友自動扣血的速度上用到）。
+        /// </summary>
+        internal static NeutronAdd[][] Layout(Random random)
+        {
+            var layout = new NeutronAdd[Waves.Length][];
+            for (var wave = 0; wave < Waves.Length; wave++)
+            {
+                var holes = HoleSets[wave][random.Next(HoleSets[wave].Length)];
+                var logged = Waves[wave];
+                var hasBig = logged.Any(add => add.Big);
+                var big = hasBig ? random.Next(holes.Length) : -1;
+                var smallTimes = new Queue<double>(logged.Where(add => !add.Big).Select(add => add.DiesAfter));
+                layout[wave] = holes.Select((position, index) => new NeutronAdd
+                {
+                    Position = position,
+                    Big = index == big,
+                    DiesAfter = index == big ? logged.First(add => add.Big).DiesAfter : smallTimes.Dequeue()
+                }).ToArray();
+            }
+            return layout;
+        }
+
+        /// <summary>〔記錄檔〕打完的那一場的位置與被打倒的時間。</summary>
         internal static readonly NeutronAdd[][] Waves =
         {
             new[]
@@ -128,13 +176,16 @@ namespace Simulant.Content.NecronEx.Data
         /// 原本固定由兩位坦克輪流，使用者實測當坦克時一直被瞄準（2026-12-10），與記錄檔不符。
         /// 你是坦克時可以用挑釁把小怪拉到自己身上，之後那隻就一直瞄準你。
         /// </summary>
-        internal static int InitialTopEnmity(int wave, int index)
-            => Waves[wave][index].Big ? (wave == 0 ? 1 : 0) : (wave + index) % 2;
+        internal static int InitialTopEnmity(int wave, int index) => InitialTopEnmity(wave, index, Waves[wave][index].Big);
+
+        internal static int InitialTopEnmity(int wave, int index, bool big) => big ? (wave == 0 ? 1 : 0) : (wave + index) % 2;
 
         /// <summary>小怪出現時的仇恨表（百分比），索引為小隊位置：第一位 100、另一位坦克 60、其他人 20。〔自訂〕</summary>
-        internal static int[] InitialEnmity(int wave, int index)
+        internal static int[] InitialEnmity(int wave, int index) => InitialEnmity(wave, index, Waves[wave][index].Big);
+
+        internal static int[] InitialEnmity(int wave, int index, bool big)
         {
-            var top = InitialTopEnmity(wave, index);
+            var top = InitialTopEnmity(wave, index, big);
             return Enumerable.Range(0, 8).Select(slot => slot == top ? 100 : slot < 2 ? 60 : 20).ToArray();
         }
 
