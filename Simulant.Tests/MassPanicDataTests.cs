@@ -49,12 +49,14 @@ namespace Simulant.Tests
         public void Times_match_the_log()
         {
             // 記錄檔（群體恐慌讀條 442.05）：辣尾 453.14、直線 459.40、紫色區域 454.26 到 464.23、青藍衝擊 464.99 與 469.10。
-            Assert.Equal(453.14 - 442.05, MassPanicData.TailAt, 1);
-            Assert.Equal(459.40 - 442.05, MassPanicData.LinesAt, 1);
-            Assert.Equal(454.26 - 442.05, MassPanicData.ZoneFrom, 1);
-            Assert.Equal(464.23 - 442.05, MassPanicData.ZoneTo, 1);
-            Assert.Equal(464.99 - 442.05, MassPanicData.FirstConeAt, 1);
-            Assert.Equal(469.10 - 442.05, MassPanicData.SecondConeAt, 1);
+            // 用範圍比較，避免剛好落在四捨五入邊界。
+            void Near(double logged, double actual) => Assert.InRange(actual, logged - 442.05 - 0.06, logged - 442.05 + 0.06);
+            Near(453.14, MassPanicData.TailAt);
+            Near(459.40, MassPanicData.LinesAt);
+            Near(454.26, MassPanicData.ZoneFrom);
+            Near(464.23, MassPanicData.ZoneTo);
+            Near(464.99, MassPanicData.FirstConeAt);
+            Near(469.10, MassPanicData.SecondConeAt);
             Assert.Equal(NecronSchedule.MementoMori2 - NecronSchedule.MassPanic1, MassPanicData.MementoCastAt, 2);
             Assert.Equal(NecronSchedule.BlueShockwave3 - NecronSchedule.MassPanic1, MassPanicData.ShockwaveCastAt, 2);
         }
