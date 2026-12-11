@@ -2,7 +2,7 @@ using Simulant.Content.NecronEx.Data;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 
 namespace Simulant.Content.NecronEx.Presets
 {
@@ -14,7 +14,8 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>目前的流程是否依輸出扣血。</summary>
         protected bool DamageActive => Root.DamageEnabled;
 
-        private readonly Dictionary<uint, Action<uint>> _damageTargets = new Dictionary<uint, Action<uint>>();
+        // 查詢發生在玩家技能的執行緒，登記與移除發生在副本的執行緒。
+        private readonly ConcurrentDictionary<uint, Action<uint>> _damageTargets = new ConcurrentDictionary<uint, Action<uint>>();
 
         /// <summary>開始接收練習者的傷害：傷害數值改用記錄檔的平均，結算時交給登記的目標處理。</summary>
         private void EnableDamage()
@@ -24,6 +25,7 @@ namespace Simulant.Content.NecronEx.Presets
 
             var job = (uint)Arena.Party[Self].Entity.Job;
             var slot = Self;
+            _damageTargets.Clear();
             _host.LogSim(FormattableString.Invariant($"依輸出扣血：開啟。練習者職業編號 {job}，") +
                 (DamageLogData.ActionDamage.ContainsKey(job) ? "使用記錄檔裡這個職業每個技能的平均傷害。" : "記錄檔沒有這個職業，每一下都用這個位置的平均傷害。"));
             Arena.EntityManager.PlayerDamageResolver = (source, action, target) =>
@@ -38,7 +40,7 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>登記一個會被練習者打的目標；onPlayerDamage 在每次命中結算時收到傷害數值。</summary>
         protected void RegisterDamageTarget(SimActor actor, Action<uint> onPlayerDamage) => Root._damageTargets[actor.Id] = onPlayerDamage;
 
-        protected void UnregisterDamageTarget(SimActor actor) => Root._damageTargets.Remove(actor.Id);
+        protected void UnregisterDamageTarget(SimActor actor) => Root._damageTargets.TryRemove(actor.Id, out _);
 
         /// <summary>「依輸出扣血」的選項，各預設共用同一段說明。</summary>
         protected static CheckBoxOption DamageOption(string name)

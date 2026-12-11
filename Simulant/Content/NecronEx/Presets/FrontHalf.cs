@@ -38,8 +38,12 @@ namespace Simulant.Content.NecronEx.Presets
                 [SoulReapingWave.Two] = "二重波（記錄檔的四場都是這個）",
                 [SoulReapingWave.Four] = "四重波"
             }),
-            DamageOption(nameof(Damage))
+            DamageOption(nameof(Damage)),
+            CountdownOption(nameof(Countdown))
         };
+
+        [SimOption(Optional = true)] public int Countdown { get; set; }
+        protected override int CountdownSeconds => Countdown;
 
         [SimOption(Optional = true)] public bool Damage { get; set; }
         protected override bool DamageEnabled => Damage;

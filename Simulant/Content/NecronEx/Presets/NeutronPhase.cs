@@ -27,15 +27,16 @@ namespace Simulant.Content.NecronEx.Presets
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
         public override string Description => "繁中服分支新增，尚未實測。小怪出現的時間、位置與技能取自實戰的 ACT 記錄檔（打完的那一場）。\n\n" +
             "首領讀中子環（全體傷害，被大十字破壞的場地在這時恢復），接著分三波出現觸手小怪，每一隻出現的位置會先有一個小圈：\n" +
-            "・招死之手（小觸手）每隔約 10 秒朝牠的仇恨第一位放一條直線，可以躲。\n" +
+            "・招死之手（小觸手）每隔約 10 秒朝牠的仇恨第一位放一條直線，可以躲。每次瞄準的人是從活著的隊員裡隨機抽的" +
+            "（記錄檔中坦克、治療、DPS 都有被瞄準過）。\n" +
             "・邀死之手（大觸手）會對牠的仇恨第一位放帶死刑標記的直線，其他人不要站在線上；所以實戰由坦克去接大觸手。\n\n" +
             "實戰這是輸出檢測：計量槽滿之前要打完所有小怪。\n" +
             "・不勾「依輸出扣血」：小怪打不死，照記錄檔那一場的時間消失，只能練躲技能。\n" +
             "・勾選「依輸出扣血」：小怪有血量。隊友照記錄檔的輸出把每隻小怪打到只剩你那個位置該打的份（記錄檔中該位置對十隻小怪的直接傷害比例），" +
             "剩下的要你自己打；你打在哪一隻都算，多打的會算到其他小怪身上。計量槽全滿的時間（中子環讀條後約 69 秒，由記錄檔的累積速度推算）" +
             "還有小怪活著就全滅。計量槽本身沒有顯示，結束時在聊天視窗顯示用時與換算的計量槽數值。\n\n" +
-            "仇恨：每隻小怪有自己的仇恨表。第一隻大觸手一開始在 ST 身上、第二隻在 MT 身上（同記錄檔），小觸手由兩位坦克輪流；" +
-            "隊友不會搶仇恨，你是坦克時可以用挑釁把小怪拉到自己身上。";
+            "仇恨：每隻小怪有自己的仇恨表。第一隻大觸手一開始在 ST 身上、第二隻在 MT 身上（同記錄檔）；" +
+            "你是坦克時可以用挑釁把小怪拉到自己身上，被你挑釁的小觸手之後會一直瞄準你。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -51,6 +52,8 @@ namespace Simulant.Content.NecronEx.Presets
         private readonly List<NeutronLine> _lines = new List<NeutronLine>();
         private readonly Vector2?[] _target = new Vector2?[8];
         private readonly Dictionary<int, SimActor> _adds = new Dictionary<int, SimActor>();
+        /// <summary>每隻小觸手上一次由這裡指定的仇恨第一位；被挑釁走之後記為 -1，不再重抽。</summary>
+        private readonly Dictionary<int, int> _assignedTop = new Dictionary<int, int>();
 
         // ── 依輸出扣血 ──
         /// <summary>隊友（與練習者位置的寵物、持續傷害）已經對各隻小怪打掉的血量。</summary>
@@ -72,6 +75,7 @@ namespace Simulant.Content.NecronEx.Presets
         {
             _lines.Clear();
             _adds.Clear();
+            _assignedTop.Clear();
             _scripted.Clear();
             _credit = 0;
             _playerDealt = 0;
@@ -180,6 +184,7 @@ namespace Simulant.Content.NecronEx.Presets
                 }, actor =>
                 {
                     _adds[Key(wave, index)] = actor;
+                    _assignedTop[Key(wave, index)] = NeutronData.InitialTopEnmity(wave, index);
                     if (DamageActive)
                     {
                         _spawned++;
@@ -302,6 +307,31 @@ namespace Simulant.Content.NecronEx.Presets
             Kill(Enumerable.Range(0, Arena.Party.Count), "小怪階段的輸出檢測");
         }
 
+        /// <summary>
+        /// 小觸手每次讀條前重新抽一位活著的隊員當仇恨第一位（依據見 NeutronData.InitialTopEnmity 的說明）。
+        /// 如果仇恨第一位已經不是上次指定的人，表示有人用挑釁拉走了：之後這隻就留在那個人身上，不再重抽。
+        /// </summary>
+        private void RedrawTopEnmity(int wave, int index, SimActor actor)
+        {
+            var key = Key(wave, index);
+            if (!_assignedTop.TryGetValue(key, out var assigned) || assigned < 0)
+                return;
+
+            var top = Arena.EntityManager.GetPartyEnmityOrder(actor).FirstOrDefault(member => member.IsActive && member.Entity.HP != 0);
+            if (top != null && Arena.Party.IndexOf(top) != assigned && IsAlive(assigned))
+            {
+                _assignedTop[key] = -1;
+                return;
+            }
+
+            var alive = Enumerable.Range(0, Arena.Party.Count).Where(IsAlive).ToArray();
+            if (alive.Length == 0)
+                return;
+            var pick = alive[Random.Next(alive.Length)];
+            _assignedTop[key] = pick;
+            Arena.EntityManager.SetPartyEnmity(actor, false, Enumerable.Range(0, Arena.Party.Count).Select(slot => slot == pick ? 100 : 20).ToArray());
+        }
+
         /// <summary>小怪開始讀條直線：方向在這時鎖定，瞄準這隻小怪當下的仇恨第一位（不一定是坦克）。</summary>
         private void CastLine(int wave, int index, double dies)
         {
@@ -310,6 +340,8 @@ namespace Simulant.Content.NecronEx.Presets
                 return;
 
             var add = NeutronData.Waves[wave][index];
+            if (!add.Big)
+                RedrawTopEnmity(wave, index, actor);
             var top = Arena.EntityManager.GetPartyEnmityOrder(actor).FirstOrDefault(member => member.IsActive && member.Entity.HP != 0)
                 ?? AliveParty.FirstOrDefault();
             var target = top == null ? -1 : Arena.Party.IndexOf(top);
@@ -376,11 +408,11 @@ namespace Simulant.Content.NecronEx.Presets
                 if (slot == Self || !IsAlive(slot))
                     continue;
 
-                var destination = NeutronData.Evade(slot, NeutronData.Anchors[slot], _lines);
+                var destination = NeutronData.Dodge(slot, Arena.Party[slot].Pos, _target[slot], _lines, Now);
                 if (_target[slot].HasValue && Vector2.Distance(_target[slot].Value, destination) < 0.05f)
                     continue;
                 _target[slot] = destination;
-                Move(slot, Spot(destination, NeutronData.AnchorRadius), Now + 1.2, Math.Max(Now + 1.4, NeutronData.EndsAt + 1), urgent: true);
+                Move(slot, Spot(destination, 0.1f), Now + 1.2, Math.Max(Now + 1.4, NeutronData.EndsAt + 1), urgent: true);
             }
         }
     }
