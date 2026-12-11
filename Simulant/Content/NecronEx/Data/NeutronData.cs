@@ -110,8 +110,11 @@ namespace Simulant.Content.NecronEx.Data
         /// <summary>
         /// 小怪出現時仇恨第一位是誰（小隊位置）。小觸手與大觸手的直線都是打那隻小怪的仇恨第一位，不一定是坦克（使用者說明）；
         /// 因為大觸手的直線帶死刑標記，所以實戰預設由坦克去接大觸手。
-        /// 〔記錄檔〕第一隻大觸手打的是 ST、第二隻打的是 MT。小觸手一開始由誰接沒有資料，〔自訂〕由兩位坦克輪流。
-        /// 模擬器裡隊友不會搶仇恨；你是坦克時可以用挑釁把小怪拉到自己身上。
+        /// 〔記錄檔〕第一隻大觸手打的是 ST、第二隻打的是 MT。
+        /// 小觸手：這裡只是出現時的初始值（兩位坦克輪流）；實際每次讀條前會重新抽一個人（見 NeutronPhase.CastLine）。
+        /// 〔記錄檔〕兩場裡能從方向辨認出目標的 20 次小觸手直線：坦克 7 次（MT 1、ST 6）、治療 5 次、DPS 8 次，同一隻連續兩次多半瞄準不同的人。
+        /// 原本固定由兩位坦克輪流，使用者實測當坦克時一直被瞄準（2026-12-10），與記錄檔不符。
+        /// 你是坦克時可以用挑釁把小怪拉到自己身上，之後那隻就一直瞄準你。
         /// </summary>
         internal static int InitialTopEnmity(int wave, int index)
             => Waves[wave][index].Big ? (wave == 0 ? 1 : 0) : (wave + index) % 2;
@@ -179,6 +182,105 @@ namespace Simulant.Content.NecronEx.Data
                 if (Safe(candidate))
                     return candidate;
             return position;
+        }
+
+        // ── 考慮時間的躲法（2026-12-10：使用者實測時隊友被打到，改用這個）──
+        // 原本的 Evade 把所有讀條中的直線一視同仁、每次都從固定站位重新找安全點：新的直線一出現，隊友就離開原本安全的位置，
+        // 穿過另一條快要結算的直線而被打到。這裡改成依每條線結算的時間推算自己屆時會在哪裡，必要時先等舊的線結算再走。
+        /// <summary>推算隊友走路速度的下限與上限（每秒），以及開始移動前的延遲。〔自訂〕模擬日誌中隊友的速度約每秒 4.5 到 6。</summary>
+        internal const float DodgeSlowSpeed = 4.0f;
+        internal const float DodgeFastSpeed = 6.3f;
+        internal const double DodgeStartDelay = 0.4;
+        /// <summary>走在路上時離線的範圍至少這麼遠。</summary>
+        internal const float PathMargin = 0.4f;
+
+        private static readonly Vector2[] DodgeRing = Enumerable.Range(0, 64).Select(i =>
+        {
+            var radius = 2.5f * (i / 16 + 1);
+            var angle = (i % 16) * Math.PI / 8;
+            return new Vector2((float)(radius * Math.Sin(angle)), (float)(radius * Math.Cos(angle)));
+        }).ToArray();
+
+        /// <summary>
+        /// 目前在 current 的人，先等 wait 秒再走向 to，會被幾條線打到。每條線結算時他可能在的位置依速度的上下限取一段，整段都要在線外。
+        /// </summary>
+        private static int LinesHit(Vector2 current, Vector2 to, double wait, IReadOnlyList<NeutronLine> threats, double now)
+        {
+            var distance = Vector2.Distance(current, to);
+            var hit = 0;
+            foreach (var line in threats)
+            {
+                var time = line.At - now;
+                if (time <= wait + 0.05)
+                {
+                    if (InLine(line, current, PathMargin))
+                        hit++;
+                    continue;
+                }
+
+                time -= wait;
+                var low = Math.Min(distance, Math.Max(0, DodgeSlowSpeed * (time - DodgeStartDelay)));
+                var high = Math.Min(distance, DodgeFastSpeed * time);
+                var inside = false;
+                for (var step = 0; step <= 5 && !inside; step++)
+                {
+                    var travelled = (float)(low + (high - low) * step / 5);
+                    var arrived = travelled >= distance - 0.01f;
+                    var position = distance < 0.01f ? current : current + (to - current) / distance * travelled;
+                    inside = InLine(line, position, arrived ? SafetyMargin : PathMargin);
+                }
+                if (inside)
+                    hit++;
+            }
+            return hit;
+        }
+
+        /// <summary>
+        /// 第 slot 位隊員現在要往哪裡走。current 為目前的位置，held 為上一次決定的目的地，now 與各條線的結算時間用同一個零點。
+        /// 沒有直線時回固定站位；原本的目的地或固定站位走得到又不會被打就維持；否則在附近找最近、不會被任何一條線打到的點，
+        /// 找不到立刻能走的就留在原地等最早的線結算（傳回目前的位置）。自己是死刑目標的那條線不躲。
+        /// </summary>
+        internal static Vector2 Dodge(int slot, Vector2 current, Vector2? held, IReadOnlyList<NeutronLine> lines, double now)
+        {
+            var anchor = Anchors[slot];
+            var threats = lines.Where(line => line.Target != slot).ToArray();
+            if (threats.Length == 0)
+                return anchor;
+            if (held.HasValue && ArenaData.Contains(held.Value, 1) && LinesHit(current, held.Value, 0, threats, now) == 0)
+                return held.Value;
+            if (LinesHit(current, anchor, 0, threats, now) == 0)
+                return anchor;
+
+            var waits = new List<double> { 0 };
+            waits.AddRange(threats.Select(line => line.At - now + 0.15).Where(wait => wait > 0.15 && wait < 2.15).OrderBy(wait => wait));
+            var candidates = new List<Vector2> { current };
+            candidates.AddRange(DodgeRing.Select(offset => current + offset));
+            candidates.AddRange(Anchors);
+            candidates.AddRange(Fallbacks);
+
+            var found = false;
+            var best = current;
+            var bestHit = int.MaxValue;
+            var bestWait = double.MaxValue;
+            var bestDistance = float.MaxValue;
+            foreach (var candidate in candidates)
+            {
+                if (!ArenaData.Contains(candidate, 1))
+                    continue;
+                var distance = Vector2.Distance(current, candidate);
+                foreach (var wait in waits)
+                {
+                    var hit = LinesHit(current, candidate, wait, threats, now);
+                    if (found && (hit > bestHit || hit == bestHit && (wait > bestWait || wait == bestWait && distance >= bestDistance)))
+                        continue;
+                    found = true;
+                    best = candidate;
+                    bestHit = hit;
+                    bestWait = wait;
+                    bestDistance = distance;
+                }
+            }
+            return found && bestWait <= 0 ? best : current;
         }
 
         /// <summary>直線太多時依序嘗試的其他位置。〔自訂〕</summary>

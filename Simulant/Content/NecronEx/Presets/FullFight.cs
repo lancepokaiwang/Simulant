@@ -46,8 +46,12 @@ namespace Simulant.Content.NecronEx.Presets
             }),
             new CheckBoxOption(nameof(Hint), "青藍連魂時在聊天視窗提示釋放順序", false,
                 "練習用。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序；實戰要自己看輪盤。"),
-            DamageOption(nameof(Damage))
+            DamageOption(nameof(Damage)),
+            CountdownOption(nameof(Countdown))
         };
+
+        [SimOption(Optional = true)] public int Countdown { get; set; }
+        protected override int CountdownSeconds => Countdown;
 
         [SimOption] public BlueShockwaveTanks Tanks { get; set; }
         [SimOption] public PersonalArenaGap Gap { get; set; }

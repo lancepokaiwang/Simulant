@@ -210,8 +210,10 @@ namespace Simulant.Simulation.Runtime
                     PlayerActionRules.Add浴血Healing(hit.Effects);
 
             // 繁中服分支新增：練習者本人的傷害可以由副本決定數值，結算時通知副本扣血。沒有設定時不影響原本的流程。
+            // 練習者的技能由「玩家技能」那一邊的管理器結算，掛鉤則設在副本這一邊的管理器上，所以要從副本的管理器讀。
+            var damageOwner = PluginHost.Instance?.PlayerActions.EncounterEntities ?? this;
             List<(Character Target, uint Amount, int Index)> dealt = null;
-            var damageResolver = PlayerDamageResolver;
+            var damageResolver = damageOwner.PlayerDamageResolver;
             if (damageResolver != null && source.Identity.Slot == 0)
             {
                 for (var hitIndex = 0; hitIndex < hits.Count; hitIndex++)
@@ -236,14 +238,15 @@ namespace Simulant.Simulation.Runtime
             }
 
             source.ReceiveActionResults(request, actionId, animationTarget, position, animationLock, hits, facing);
-            var damageApplied = PlayerDamageApplied;
+            var damageApplied = damageOwner.PlayerDamageApplied;
             if (dealt != null && damageApplied != null)
             {
                 var damageTiming = GameDataService.Instance.GetActionEffectTiming(actionId, casterModelId);
                 foreach (var entry in dealt)
                 {
+                    // 排進副本那一邊的排程器，通知才會和副本的時間軸在同一條執行緒上執行。
                     var delay = damageTiming?.GetDelay(entry.Index) ?? StatusDelayInfo.DefaultInitDelay;
-                    _scheduler.Schedule(resolvedAt + delay, () => damageApplied(source, actionId, entry.Target, entry.Amount),
+                    damageOwner._scheduler.ScheduleAfter(delay, () => damageApplied(source, actionId, entry.Target, entry.Amount),
                         "結算練習者造成的傷害");
                 }
             }

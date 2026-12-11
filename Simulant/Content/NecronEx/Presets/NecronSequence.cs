@@ -1,6 +1,7 @@
 using Simulant.Content.NecronEx.Data;
 using Simulant.Core;
 using Simulant.Simulation;
+using Simulant.Simulation.Options;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -24,7 +25,19 @@ namespace Simulant.Content.NecronEx.Presets
         {
         }
 
-        protected override double OpeningLeadIn => 4;
+        private const double BaseLeadIn = 4;
+        protected override double OpeningLeadIn => Math.Max(BaseLeadIn, CountdownSeconds);
+
+        /// <summary>開場倒數的秒數，0 為不倒數。只有從開怪開始的流程才有意義。</summary>
+        protected virtual int CountdownSeconds => 0;
+        // 音效編號與絕伊甸「P1 完整」的預設相同：每秒 <se.12>，開始與結束 <se.4>。
+        private const int CountdownTickSound = 12;
+        private const int CountdownStartSound = 4;
+
+        /// <summary>「開場倒數秒數」的選項。倒數用聊天訊息與遊戲內建音效表示，做法同絕伊甸「P1 完整」。</summary>
+        protected static IntegerOption CountdownOption(string name)
+            => new IntegerOption(name, "開場倒數秒數", 0, 30, 0,
+                "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。倒數期間隊友不會動手，首領在倒數結束後才開始普攻與讀條。");
 
         /// <summary>流程開始的時間（以開怪為零點）。從中途開始的流程用它把實戰時間換算成自己的時間軸。</summary>
         protected virtual double StartsAt => 0;
@@ -77,7 +90,26 @@ namespace Simulant.Content.NecronEx.Presets
         }
 
         protected override void SchedulePrelude()
-            => BeforeOpening(-1, SetOpeningEnmity, "開場仇恨");
+        {
+            BeforeOpening(-1, SetOpeningEnmity, "開場仇恨");
+            var countdown = CountdownSeconds;
+            if (countdown <= 0)
+                return;
+
+            // 倒數期間隊友不動手：先清掉共同攻擊的目標，開怪時再指回首領。
+            Arena.EntityManager.SetCombatTarget(null);
+            BeforeOpening(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", CountdownStartSound), "開場倒數");
+            for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
+            {
+                var remaining = second;
+                BeforeOpening(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownTickSound), "開場倒數");
+            }
+            BeforeOpening(0, () =>
+            {
+                Arena.EntityManager.SetCombatTarget(Boss);
+                GameChat.SendEcho("戰鬥開始！", CountdownStartSound);
+            }, "開場倒數結束");
+        }
 
         protected override SimTimeline BuildExercise()
         {
