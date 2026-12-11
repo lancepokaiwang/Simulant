@@ -44,7 +44,7 @@ namespace Simulant.Content.NecronEx.Presets
             }),
             new ComboBoxOption<PersonalArenaGap>(nameof(Gap), "個人場地階段（無法重現）", PersonalArenaGap.Short, new Map<PersonalArenaGap>
             {
-                [PersonalArenaGap.Short] = "略過，只留幾秒空檔",
+                [PersonalArenaGap.Short] = "略過，首領消失約 8 秒後接後半",
                 [PersonalArenaGap.Real] = "照實際的時間等待（約一分鐘，冷卻時間才對得上）"
             }),
             new CheckBoxOption(nameof(Hint), "青藍連魂時在聊天視窗提示釋放順序", false,
@@ -89,6 +89,8 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(NecronSchedule.EternalDarknessUntargetable, () => Boss.SetTargetable(false), "首領變成不能選中")
                 // 首領在永世黑暗的演出結束後會消失，個人場地結束時重新出現。記錄檔只記到「模型狀態恢復」，
                 // 是哪個封包讓它恢復的沒有記錄；這裡先清掉隱身標志（推論），再照記錄檔播放重新出現的動作。
+                // 永世黑暗的演出最後首領會消失；這裡在記錄檔中模型變成隱藏的時間再明確設一次隱身（封包種類是推論），確保之後看不到。
+                .At(NecronSchedule.BossHidden, () => Boss.ActorControl(ActorControlCategory.ToggleInvisible, 1), "首領消失")
                 .At(Map(NecronSchedule.BossVisibleAgain), () => Boss.ActorControl(ActorControlCategory.ToggleInvisible, 0), "首領恢復顯示")
                 .At(Map(NecronSchedule.BossReappears),
                     () => Boss.ActorControl(ActorControlCategory.PlayActionTimeline, NecronSchedule.BossReappearTimeline), "首領重新出現的動作")
