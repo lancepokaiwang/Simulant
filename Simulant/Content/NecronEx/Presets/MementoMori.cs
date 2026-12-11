@@ -70,6 +70,12 @@ namespace Simulant.Content.NecronEx.Presets
         private readonly bool[] _burned = new bool[8];
         private bool _eastFourLines;
         private int _oddRow;
+        internal bool EastFourLines => _eastFourLines;
+        internal int OddRow => _oddRow;
+        /// <summary>串接時後面接的不是黑暗一擊（群體恐慌那一次接的是青藍衝擊），沒有八人分散。</summary>
+        internal bool NoSpread;
+        /// <summary>串接時由別的段落負責走位。</summary>
+        internal bool SkipMoves;
 
         protected override double OpeningLeadIn => 3;
 
@@ -110,8 +116,12 @@ namespace Simulant.Content.NecronEx.Presets
                     _host.LogSim($"死亡警告：{(_eastFourLines ? "東" : "西")}側四條直線，反向觸手在第 {_oddRow + 1} 排（Y {MementoMoriData.RowY[_oddRow]:0}）。");
                     CastBoss(action, MementoMoriData.CastShown);
                 }, "死亡警告讀條")
-                .At(0.8, () => MoveAll(slot => Spot(MementoMoriData.StagingPosition(slot, _eastFourLines), MementoMoriData.SpotRadius),
-                    TailAt - 0.8, HandsAppearAt + 0.6, urgent: true), "離開場地中間，到各自要去的那一側")
+                .At(0.8, () =>
+                {
+                    if (!SkipMoves)
+                        MoveAll(slot => Spot(MementoMoriData.StagingPosition(slot, _eastFourLines), MementoMoriData.SpotRadius),
+                            TailAt - 0.8, HandsAppearAt + 0.6, urgent: true);
+                }, "離開場地中間，到各自要去的那一側")
                 .At(TailAt, () => Run(AvoidFromBoss("死亡警告的辣尾", action,
                     ActionArea.Rectangle(MementoMoriData.TailLength, MementoMoriData.TailWidth), severity: MechanicFailureSeverity.Warning)), "辣尾結算")
                 .At(HandsAppearAt, () =>
@@ -122,10 +132,16 @@ namespace Simulant.Content.NecronEx.Presets
                 }, "場中出現五隻觸手")
                 .At(ZoneAppearsAt, () => ShowZone(true), "場中出現紫色區域")
                 .At(ZoneEndsAt, () => ShowZone(false), "場中的紫色區域消失")
-                .At(HandsAppearAt + 0.6, () => MoveAll(slot => Spot(MementoMoriData.SpreadPosition(slot, _eastFourLines, _oddRow),
-                    MementoMoriData.SpotRadius), MementoMoriData.SpreadCastAt, SpreadAt + 0.3, urgent: true), "看清楚反向的觸手後就分散位置")
+                .At(HandsAppearAt + 0.6, () =>
+                {
+                    if (!SkipMoves)
+                        MoveAll(slot => Spot(MementoMoriData.SpreadPosition(slot, _eastFourLines, _oddRow),
+                            MementoMoriData.SpotRadius), MementoMoriData.SpreadCastAt, SpreadAt + 0.3, urgent: true);
+                }, "看清楚反向的觸手後就分散位置")
                 .At(MementoMoriData.SpreadCastAt, () =>
                 {
+                    if (NoSpread)
+                        return;
                     CastBoss(ActionId.黑暗一擊_讀條, MementoMoriData.SpreadCastShown);
                     for (var slot = 0; slot < Arena.Party.Count; slot++)
                         Marker(slot, MementoMoriData.SpreadMarker);
@@ -137,7 +153,11 @@ namespace Simulant.Content.NecronEx.Presets
                             omenHeading: Heading(MementoMoriData.FacesEast(_eastFourLines, _oddRow, row)), executeOnFinish: false);
                 }, "五隻觸手讀條")
                 .At(LinesAt, ResolveLines, "五條橫向直線結算")
-                .At(SpreadAt, ResolveSpread, "八人大圈分散結算")
+                .At(SpreadAt, () =>
+                {
+                    if (!NoSpread)
+                        ResolveSpread();
+                }, "八人大圈分散結算")
                 .At(SpreadAt + 0.8, () =>
                 {
                     foreach (var hand in _hands)

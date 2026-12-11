@@ -89,6 +89,13 @@ namespace Simulant.Content.NecronEx
         /// <summary>青之魂塊的月環（讀條列顯示 6.7 秒）：靠近魂塊的地方安全。</summary>
         青藍環波_月環 = 0xAE38,
 
+        /// <summary>群體恐慌的讀條（讀條列顯示 3.7 秒）：場上出現十座塔。</summary>
+        群體恐慌 = 0xAE33,
+        /// <summary>恐慌之痕：塔裡站滿需要的人數時對塔裡的人結算，並附加 4 秒的魔法受傷加重。</summary>
+        恐慌之痕 = 0xAF13,
+        /// <summary>散佈：時限到了還沒踩掉的塔爆炸，全滅。</summary>
+        散佈_塔 = 0xAE34,
+
         /// <summary>引導之翼的讀條（讀條列顯示 3.7 秒）。</summary>
         引導之翼 = 0xAE35,
         /// <summary>引導之翼：以每個人為中心、半徑 3 的分散小圈，結算後腳下長出觸手。</summary>
