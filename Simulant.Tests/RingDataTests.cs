@@ -127,6 +127,23 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Either_sweep_order_leaves_a_safe_side_at_every_boundary_orb()
+        {
+            // 第二次青藍環波的巨手只有「北排＋南排」與「中排」兩種，各一次，順序不定。
+            // 不論哪一種先來，每個魂塊旁邊都有一邊不在被掃的排裡。
+            foreach (var swept in new[] { new[] { 0, 2 }, new[] { 1 } })
+                foreach (var orb in RingData.FourPositions)
+                {
+                    var spot = RingData.StandBeside(orb, swept);
+                    Assert.DoesNotContain(RingData.RowOf(spot), swept);
+                    Assert.False(RingData.InRing(orb, spot + new Vector2(0.8f, 0)));
+                    Assert.True(GraspData.InRow(RingData.RowOf(spot), spot));
+                    // 離被掃的那一排的邊界至少 1.5。
+                    Assert.True(Math.Abs(spot.Y - orb.Y) >= 1.5f);
+                }
+        }
+
+        [Fact]
         public void Second_ring_wave_sweeps_match_the_log()
         {
             // 記錄檔（青藍環波讀條 539.22）：月環 553.31、558.27、563.27、568.28；兩隻巨手 557.82 到 558.49，一隻巨手 567.43 到 568.10。
