@@ -68,6 +68,15 @@ namespace Simulant.Content.NecronEx.Data
         /// 記錄檔中所有人離兩條中線都在 5 以上。這個數值不確定。
         /// </summary>
         internal const float CrossHalfWidth = 4;
+        /// <summary>
+        /// 最後的十字的兩個施法者。〔記錄檔〕讀條前被放到 &lt;100, 88&gt;（面向南）與 &lt;88, 100&gt;（面向東），在那裡對自己讀條 3.7 秒，
+        /// 結算時八個人不論站哪裡都會被打到。〔使用者說明〕傷害隨距離衰減，所以要躲到角落。
+        /// （2026-12-10 前誤用了記錄檔另一行的座標，把施法者放在場外 50 遠的地方，畫面上看不到動畫也聽不到音效。）
+        /// </summary>
+        internal static readonly Vector2[] CrossCasters = { new Vector2(100, 88), new Vector2(88, 100) };
+        internal static readonly float[] CrossHeadings = { 0, (float)(Math.PI / 2) };
+        /// <summary>判定用的長條起點：沿著場地中線、長 100 的長條。〔自訂〕離中線 CrossHalfWidth 以內視為站得太近。</summary>
+        internal static readonly Vector2[] CrossBandOrigins = { new Vector2(100, 38), new Vector2(38, 100) };
 
         // ── 方位 ──
         // 角度一律以場地中心為原點、用度表示：0 為正東、90 為正南、180 為正西、-90 為正北；數值增加是順時針（從上方看）。
