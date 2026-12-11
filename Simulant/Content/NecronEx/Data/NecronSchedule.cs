@@ -35,6 +35,10 @@ namespace Simulant.Content.NecronEx.Data
         internal const double SoulReaping3 = 414.75;
         /// <summary>放出第三次青藍之魂的二重波／四重波，緊接在第五個月環之後。記錄檔的兩場都是二重波。</summary>
         internal const double Blight3 = 427.93;
+        /// <summary>群體恐慌（十座塔），同時有死亡警告（這次不接黑暗一擊）與青藍衝擊。</summary>
+        internal const double MassPanic1 = 442.05;
+        internal const double MementoMori2 = 448.18;
+        internal const double BlueShockwave3 = 457.83;
 
         /// <summary>
         /// 整場的首領普攻（打完的那一場）。目標是當下的仇恨第一位。194.40 到 330.32 之間是小怪與個人場地階段，首領不普攻。

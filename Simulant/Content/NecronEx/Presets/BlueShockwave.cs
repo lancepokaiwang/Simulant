@@ -57,6 +57,8 @@ namespace Simulant.Content.NecronEx.Presets
         internal double MoveDelay;
         /// <summary>串接時，第二段之後隊友 MT 把仇恨挑釁回來（記錄檔中兩次青藍衝擊都是 MT 吃第一段）。</summary>
         internal bool ProvokeBack;
+        /// <summary>串接時只指揮兩位坦克到東北、西北角，其他人由別的段落負責（群體恐慌時其他人在踩塔）。</summary>
+        internal bool TanksOnly;
         /// <summary>讀條開始時鎖定的第一段目標。</summary>
         private SimActor _aimed;
 
@@ -99,7 +101,16 @@ namespace Simulant.Content.NecronEx.Presets
                     _firstTank = _aimed != null && Arena.Party.IndexOf(_aimed) == 1 ? 1 : 0;
                     _secondTank = 1 - _firstTank;
                 }, "青藍衝擊讀條")
-                .At(MoveDelay, () => MoveAll(Position, MoveDelay + 3, SecondHitAt + 0.3, urgent: true), "全隊就位")
+                .At(MoveDelay, () =>
+                {
+                    if (!TanksOnly)
+                    {
+                        MoveAll(Position, MoveDelay + 3, SecondHitAt + 0.3, urgent: true);
+                        return;
+                    }
+                    Move(0, Spot(BlueShockwaveData.FirstTankSpot, 0.5f), MoveDelay + 3, SecondHitAt + 0.3, urgent: true);
+                    Move(1, Spot(BlueShockwaveData.SecondTankSpot, 0.5f), MoveDelay + 3, SecondHitAt + 0.3, urgent: true);
+                }, "全隊就位")
                 .At(BlueShockwaveData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍衝擊_讀條, Boss, null, null, 1, 0.6f), "青藍衝擊讀條結算")
                 .At(FirstHitAt - 1.5, () =>
                 {
