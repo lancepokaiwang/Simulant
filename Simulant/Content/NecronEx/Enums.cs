@@ -56,6 +56,10 @@ namespace Simulant.Content.NecronEx
         青藍波動_兩翼 = 0xAE40,
         /// <summary>儲存的辣尾：中間的直條（長 100、寬 12），兩側安全。</summary>
         青藍波動_辣尾 = 0xB081,
+        /// <summary>首領釋放儲存的兩翼時自己的動作（沒有範圍）。</summary>
+        青藍波動_兩翼動作 = 0xAE3F,
+        /// <summary>首領釋放儲存的辣尾時自己的動作（沒有範圍）。</summary>
+        青藍波動_辣尾動作 = 0xAE13,
 
         /// <summary>引導之翼的讀條（讀條列顯示 3.7 秒）。</summary>
         引導之翼 = 0xAE35,
