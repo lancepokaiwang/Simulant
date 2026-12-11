@@ -141,5 +141,31 @@ namespace Simulant.Tests
             // 記錄檔：永世黑暗在中子環讀條後 62.47 秒開始讀條。
             Assert.InRange(NeutronData.EndsAt, 239.76 - 177.29 - 0.06, 239.76 - 177.29 + 0.06);
         }
+
+        [Fact]
+        public void Layout_draws_holes_from_the_logged_sets_with_at_most_one_big_hand_per_wave()
+        {
+            var bigHoles = new HashSet<Vector2>();
+            for (var seed = 0; seed < 200; seed++)
+            {
+                var layout = NeutronData.Layout(new Random(seed));
+                Assert.Equal(new[] { 3, 4, 3 }, layout.Select(wave => wave.Length));
+                Assert.Equal(new[] { 1, 1, 0 }, layout.Select(wave => wave.Count(add => add.Big)));
+                for (var wave = 0; wave < layout.Length; wave++)
+                {
+                    var positions = layout[wave].Select(add => add.Position).ToArray();
+                    Assert.Contains(NeutronData.HoleSets[wave], holes => holes.SequenceEqual(positions));
+                    Assert.All(layout[wave], add => Assert.True(add.DiesAfter > 5 && ArenaData.Contains(add.Position, 2)));
+                    // 被打倒的時間是記錄檔那一波的時間重新分配。
+                    Assert.Equal(NeutronData.Waves[wave].Select(add => add.DiesAfter).OrderBy(time => time),
+                        layout[wave].Select(add => add.DiesAfter).OrderBy(time => time));
+                }
+                foreach (var add in layout.SelectMany(wave => wave).Where(add => add.Big))
+                    bigHoles.Add(add.Position);
+            }
+
+            // 大手出現的洞不固定：第一波 7 個不同的洞、第二波 4 個，都抽得到。
+            Assert.Equal(11, bigHoles.Count);
+        }
     }
 }

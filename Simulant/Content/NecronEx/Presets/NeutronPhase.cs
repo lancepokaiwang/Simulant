@@ -35,7 +35,9 @@ namespace Simulant.Content.NecronEx.Presets
             "・勾選「依輸出扣血」：小怪有血量。隊友照記錄檔的輸出把每隻小怪打到只剩你那個位置該打的份（記錄檔中該位置對十隻小怪的直接傷害比例），" +
             "剩下的要你自己打；你打在哪一隻都算，多打的會算到其他小怪身上。計量槽全滿的時間（中子環讀條後約 69 秒，由記錄檔的累積速度推算）" +
             "還有小怪活著就全滅。計量槽本身沒有顯示，結束時在聊天視窗顯示用時與換算的計量槽數值。\n\n" +
-            "小怪全部倒下之前首領不能選中（同記錄檔）。\n\n" +
+            "小怪全部倒下之前首領不能選中（同記錄檔）。\n" +
+            "每一波的洞從記錄檔出現過的位置組合裡抽一組；第一、二波各隨機一個洞出大觸手，同一波不會有兩隻大觸手（使用者說明），" +
+            "第三波沒有大觸手（記錄檔的兩場都是這樣）。\n\n" +
             "仇恨：每隻小怪有自己的仇恨表。第一隻大觸手一開始在 ST 身上、第二隻在 MT 身上（同記錄檔）；" +
             "你是坦克時可以用挑釁把小怪拉到自己身上，被你挑釁的小觸手之後會一直瞄準你。";
 
@@ -72,8 +74,12 @@ namespace Simulant.Content.NecronEx.Presets
         {
         }
 
+        /// <summary>這一輪的小怪配置（哪些洞、哪個洞是大手），每輪開始時抽一次。</summary>
+        private NeutronAdd[][] _waves = NeutronData.Waves;
+
         protected override void PrepareExercise()
         {
+            _waves = NeutronData.Layout(Random);
             _lines.Clear();
             _adds.Clear();
             _assignedTop.Clear();
@@ -101,6 +107,8 @@ namespace Simulant.Content.NecronEx.Presets
             var timeline = new SimTimeline()
                 .At(0, () =>
                 {
+                    _host.LogSim("小怪階段的配置：" + string.Join("；", _waves.Select((adds, wave) => $"第 {wave + 1} 波 " +
+                        string.Join(" ", adds.Select(add => FormattableString.Invariant($"{(add.Big ? "大" : "小")}<{add.Position.X:0}, {add.Position.Y:0}>"))))));
                     CastBoss(ActionId.中子環, NeutronData.CastShown);
                     MoveAll(slot => Spot(NeutronData.Anchors[slot], NeutronData.AnchorRadius), 4, 6, urgent: true);
                 }, "中子環讀條")
@@ -119,10 +127,10 @@ namespace Simulant.Content.NecronEx.Presets
                     .At(NeutronData.BossTargetableAt, () => Boss.SetTargetable(true), "首領恢復成可以選中")
                     .At(NeutronData.EndsAt + 0.5, Complete, "小怪階段結束");
 
-            for (var w = 0; w < NeutronData.Waves.Length; w++)
+            for (var w = 0; w < _waves.Length; w++)
             {
                 var wave = w;
-                var adds = NeutronData.Waves[wave];
+                var adds = _waves[wave];
                 var start = NeutronData.WaveAt[wave];
                 timeline
                     .At(start - 0.25, () => SpawnWave(wave), $"第 {wave + 1} 波小怪出現")
@@ -170,7 +178,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void SpawnWave(int wave)
         {
-            var adds = NeutronData.Waves[wave];
+            var adds = _waves[wave];
             for (var i = 0; i < adds.Length; i++)
             {
                 var index = i;
@@ -189,7 +197,7 @@ namespace Simulant.Content.NecronEx.Presets
                 }, actor =>
                 {
                     _adds[Key(wave, index)] = actor;
-                    _assignedTop[Key(wave, index)] = NeutronData.InitialTopEnmity(wave, index);
+                    _assignedTop[Key(wave, index)] = NeutronData.InitialTopEnmity(wave, index, adds[index].Big);
                     if (DamageActive)
                     {
                         _spawned++;
@@ -197,7 +205,7 @@ namespace Simulant.Content.NecronEx.Presets
                         RegisterDamageTarget(actor, amount => PlayerHit(wave, index, amount));
                     }
                     // 每隻小怪有自己的仇恨表；不改變隊友共同攻擊的目標。
-                    Arena.EntityManager.SetPartyEnmity(actor, false, NeutronData.InitialEnmity(wave, index));
+                    Arena.EntityManager.SetPartyEnmity(actor, false, NeutronData.InitialEnmity(wave, index, adds[index].Big));
                 });
             }
         }
@@ -252,14 +260,14 @@ namespace Simulant.Content.NecronEx.Presets
         /// </summary>
         private void DrainAdds()
         {
-            for (var wave = 0; wave < NeutronData.Waves.Length; wave++)
+            for (var wave = 0; wave < _waves.Length; wave++)
             {
-                for (var index = 0; index < NeutronData.Waves[wave].Length; index++)
+                for (var index = 0; index < _waves[wave].Length; index++)
                 {
                     if (Add(wave, index) == null || !_scripted.TryGetValue(Key(wave, index), out var done))
                         continue;
 
-                    var progress = Math.Min(1, Math.Max(0, (Now - NeutronData.WaveAt[wave]) / NeutronData.Waves[wave][index].DiesAfter));
+                    var progress = Math.Min(1, Math.Max(0, (Now - NeutronData.WaveAt[wave]) / _waves[wave][index].DiesAfter));
                     var delta = ScriptedShare * progress - done;
                     if (delta >= 1)
                     {
@@ -347,7 +355,7 @@ namespace Simulant.Content.NecronEx.Presets
             if (actor == null)
                 return;
 
-            var add = NeutronData.Waves[wave][index];
+            var add = _waves[wave][index];
             if (!add.Big)
                 RedrawTopEnmity(wave, index, actor);
             var top = Arena.EntityManager.GetPartyEnmityOrder(actor).FirstOrDefault(member => member.IsActive && member.Entity.HP != 0)
