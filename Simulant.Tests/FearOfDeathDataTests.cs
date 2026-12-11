@@ -166,13 +166,25 @@ namespace Simulant.Tests
         [Fact]
         public void Bait_positions_stay_inside_the_arena()
         {
-            // 場地以 (100, 100) 為中心；記錄檔中玩家最遠站到離中心約 17。
+            // 連同隨機取點的半徑都要在場地內，否則隊友會摔落。
             foreach (var hands in FearOfDeathData.Patterns)
                 foreach (var position in BaitPositions(hands))
-                {
-                    Assert.InRange(position.X, 81, 119);
-                    Assert.InRange(position.Y, 81, 119);
-                }
+                    Assert.True(ArenaData.Contains(position, 1), $"引導站位 {position} 太靠近場地邊緣");
+            foreach (var position in FearOfDeathData.PrePositions)
+                Assert.True(ArenaData.Contains(position, FearOfDeathData.PrePositionRadius + 0.5f), $"預備站位 {position} 太靠近場地邊緣");
+        }
+
+        [Fact]
+        public void Inner_baiters_keep_their_distance_when_pushed_sideways_by_the_edge()
+        {
+            foreach (var hands in FearOfDeathData.Patterns)
+            {
+                var slots = FearOfDeathData.AssignSlots(hands);
+                for (var i = 0; i < 8; i++)
+                    if (slots[i] >= 4)
+                        Assert.InRange(Vector2.Distance(FearOfDeathData.BaitPosition(hands, i), hands[i]),
+                            FearOfDeathData.InnerBaitDistance - 0.75f, FearOfDeathData.InnerBaitDistance + 0.01f);
+            }
         }
 
         [Fact]

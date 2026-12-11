@@ -1,3 +1,4 @@
+using Simulant.Content.NecronEx.Data;
 using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
@@ -39,6 +40,7 @@ namespace Simulant.Content.NecronEx.Presets
         private readonly HashSet<int> _marked = new HashSet<int>();
         private bool _failedSelf;
         private bool _wipeScheduled;
+        private bool _complete;
 
         [SimOption(Optional = true)]
         public Role8 PlayerSlot { get; set; } = Role8.MT;
@@ -96,8 +98,23 @@ namespace Simulant.Content.NecronEx.Presets
             var start = Scheduler.ElapsedSeconds;
             Origin = start + OpeningLeadIn;
             Arena.EntityManager.SetCombatTarget(Boss);
+            CheckArena();
             SchedulePrelude();
             Scheduler.PlayAt(BuildExercise(), Origin, notBefore: start);
+        }
+
+        /// <summary>走出場地的人摔落陣亡（使用者說明）。場地範圍在 Data/ArenaData.cs，是由技能範圍與記錄檔推得的。</summary>
+        private void CheckArena()
+        {
+            if (_complete)
+                return;
+
+            var fallen = Enumerable.Range(0, Arena.Party.Count)
+                .Where(slot => IsAlive(slot) && ArenaData.HasFallen(Arena.Party[slot].JudgementPosition)).ToArray();
+            foreach (var slot in fallen)
+                Report(MechanicError.Boundary("場地邊緣", slot));
+            Kill(fallen, "摔落");
+            Scheduler.ScheduleAfter(0.1, CheckArena, "場地邊緣檢查");
         }
 
         // ── 走位 ──
@@ -286,6 +303,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected void Complete()
         {
+            _complete = true;
             if (!_failedSelf && IsAlive(Self))
                 VfxManager.ShowLockOn(Arena.Party[Self].Address, "m0489trg_a0c");
             _host.LogSim("本輪機制已結束，可停止或重新開始模擬。");

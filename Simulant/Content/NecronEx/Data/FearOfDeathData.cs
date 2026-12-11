@@ -68,16 +68,17 @@ namespace Simulant.Content.NecronEx.Data
 
         /// <summary>
         /// 讀條期間的預備站位，索引為小隊位置（0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4）。
-        /// 選在自己那一直排的「外面」：外側直排的人在觸手的場外側，內側北邊的人在觸手北邊，內側南邊的人在觸手南邊。
-        /// 這樣圓形範圍出現後只要沿著直排微調，走位途中不會穿過任何圓形範圍。三種排法都適用（有單元測試）。
+        /// 外側直排的人在觸手的場外側，內側直排的人在北邊或南邊靠外側的角落。
+        /// 這樣圓形範圍出現後只要微調幾公尺，走位途中不會穿過任何圓形範圍，也不會走出場地。三種排法都適用（有單元測試）。
         /// 〔自訂〕參考記錄檔中全體傷害當下玩家的位置。
         /// </summary>
         internal static readonly Vector2[] PrePositions =
         {
             new Vector2(84, 92.5f), new Vector2(116, 92.5f),
             new Vector2(84, 106.5f), new Vector2(116, 106.5f),
-            new Vector2(96, 85), new Vector2(104, 85),
-            new Vector2(96, 114), new Vector2(104, 114)
+            // 場地南北只有 30，內側直排的觸手離南北邊緣最近只有 4，正北或正南沒有夠大的安全位置，所以在靠外側的角落待命。
+            new Vector2(91, 86.5f), new Vector2(109, 86.5f),
+            new Vector2(91, 113.5f), new Vector2(109, 113.5f)
         };
         /// <summary>預備站位的隨機取點半徑。</summary>
         internal const float PrePositionRadius = 0.5f;
@@ -123,7 +124,13 @@ namespace Simulant.Content.NecronEx.Data
             if (slot < 4)
                 return hand + new Vector2(left ? -OuterBaitDistance : OuterBaitDistance, 0);
             // D1、D2 在內側直排的北邊，往北；D3、D4 在南邊，往南。
-            return hand + new Vector2(0, slot < 6 ? -InnerBaitDistance : InnerBaitDistance);
+            // 靠近場地邊緣時不能再往北或往南，改成往場外側斜站，仍然和觸手保持同樣的距離。
+            // 記錄檔中玩家引導 Y 90 的觸手時也是站在西北或東北（例如觸手 (96, 90)，玩家在 (93.4, 86.5)）。
+            var y = slot < 6 ? hand.Y - InnerBaitDistance : hand.Y + InnerBaitDistance;
+            y = Math.Max(ArenaData.MinY + ArenaData.EdgeMargin, Math.Min(ArenaData.MaxY - ArenaData.EdgeMargin, y));
+            var vertical = Math.Abs(y - hand.Y);
+            var sideways = (float)Math.Sqrt(Math.Max(0, InnerBaitDistance * InnerBaitDistance - vertical * vertical));
+            return new Vector2(hand.X + (left ? -sideways : sideways), y);
         }
     }
 }
