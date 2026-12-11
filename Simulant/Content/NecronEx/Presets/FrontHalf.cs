@@ -1,5 +1,6 @@
 using Simulant.Content.NecronEx.Data;
 using Simulant.Core.Environment;
+using Simulant.Simulation;
 using Simulant.Simulation.Options;
 using System;
 using System.Collections.Generic;
