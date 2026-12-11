@@ -143,29 +143,47 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Layout_draws_holes_from_the_logged_sets_with_at_most_one_big_hand_per_wave()
+        public void Layout_uses_ten_distinct_logged_holes_and_two_big_hands_in_different_waves()
         {
             var bigHoles = new HashSet<Vector2>();
-            for (var seed = 0; seed < 200; seed++)
+            var bigWaves = new HashSet<string>();
+            var firstWaves = new HashSet<Vector2>();
+            for (var seed = 0; seed < 400; seed++)
             {
                 var layout = NeutronData.Layout(new Random(seed));
                 Assert.Equal(new[] { 3, 4, 3 }, layout.Select(wave => wave.Length));
-                Assert.Equal(new[] { 1, 1, 0 }, layout.Select(wave => wave.Count(add => add.Big)));
+                // 同一波最多一隻大手，每場兩隻。
+                Assert.All(layout, wave => Assert.InRange(wave.Count(add => add.Big), 0, 1));
+                Assert.Equal(NeutronData.BigHands, layout.Sum(wave => wave.Count(add => add.Big)));
+                // 十個洞都不重複，而且都是記錄檔出現過的位置。
+                var positions = layout.SelectMany(wave => wave).Select(add => add.Position).ToArray();
+                Assert.Equal(10, positions.Distinct().Count());
+                Assert.All(positions, position => Assert.Contains(position, NeutronData.AllHoles));
+                Assert.All(positions, position => Assert.True(ArenaData.Contains(position, 2)));
+                // 第二波固定是四個洞的那一組。
+                Assert.Equal(NeutronData.Waves[1].Select(add => add.Position).OrderBy(p => p.X), layout[1].Select(add => add.Position).OrderBy(p => p.X));
                 for (var wave = 0; wave < layout.Length; wave++)
                 {
-                    var positions = layout[wave].Select(add => add.Position).ToArray();
-                    Assert.Contains(NeutronData.HoleSets[wave], holes => holes.SequenceEqual(positions));
-                    Assert.All(layout[wave], add => Assert.True(add.DiesAfter > 5 && ArenaData.Contains(add.Position, 2)));
-                    // 被打倒的時間是記錄檔那一波的時間重新分配。
+                    // 被打倒的時間是記錄檔那一波的時間重新分配，大手用最短的。
                     Assert.Equal(NeutronData.Waves[wave].Select(add => add.DiesAfter).OrderBy(time => time),
                         layout[wave].Select(add => add.DiesAfter).OrderBy(time => time));
+                    foreach (var add in layout[wave].Where(add => add.Big))
+                        Assert.Equal(layout[wave].Min(other => other.DiesAfter), add.DiesAfter);
                 }
+                // 第一隻大手瞄準 ST、第二隻瞄準 MT。
+                Assert.Equal(new[] { 1, 0 }, layout.SelectMany(wave => wave).Where(add => add.Big).Select(add => add.BigTarget));
+
                 foreach (var add in layout.SelectMany(wave => wave).Where(add => add.Big))
                     bigHoles.Add(add.Position);
+                bigWaves.Add(string.Concat(layout.Select(wave => wave.Any(add => add.Big) ? "1" : "0")));
+                foreach (var add in layout[0])
+                    firstWaves.Add(add.Position);
             }
 
-            // 大手出現的洞不固定：第一波 7 個不同的洞、第二波 4 個，都抽得到。
-            Assert.Equal(11, bigHoles.Count);
+            Assert.Equal(12, NeutronData.AllHoles.Distinct().Count());
+            Assert.Equal(12, bigHoles.Count);                                  // 每個洞都可能出大手
+            Assert.Equal(new[] { "011", "101", "110" }, bigWaves.OrderBy(pattern => pattern));   // 第三波也可能有大手
+            Assert.Equal(8, firstWaves.Count);                                 // 第一波可能是甲組或乙組
         }
     }
 }
