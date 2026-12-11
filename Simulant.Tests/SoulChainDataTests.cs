@@ -67,6 +67,32 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Wheel_slots_use_the_logged_tethers_and_sit_on_an_upright_circle()
+        {
+            // 記錄檔：第 1 到第 4 格的連線依序是 0x15B、0x15C、0x15D、0x15E。
+            Assert.Equal(new uint[] { 0x15B, 0x15C, 0x15D, 0x15E }, Enumerable.Range(0, 4).Select(SoulChainData.SlotTether));
+            var positions = Enumerable.Range(0, 4).Select(SoulChainData.WheelPosition).ToArray();
+            // 下、西、上、東：都在同一個直立的平面上，離圓心的距離相同。
+            Assert.All(positions, position => Assert.Equal(SoulChainData.WheelY, position.Y));
+            Assert.True(positions[0].Z < positions[1].Z && positions[1].Z < positions[2].Z);
+            Assert.True(positions[1].X < 100 && positions[3].X > 100);
+            Assert.Equal(positions[1].Z, positions[3].Z);
+            Assert.True(positions[0].Z > 0, "最下面的格子不能在地面以下");
+        }
+
+        [Fact]
+        public void Wheel_arrangement_matches_the_log()
+        {
+            // 存入時（下一個要放的是第 1 格）：第 1 格在下、第 2 格在西、第 3 格在上、第 4 格在東。
+            Assert.Equal(new[] { 0, 1, 2, 3 }, Enumerable.Range(0, 4).Select(slot => SoulChainData.WheelPositionOf(slot, 0)));
+            // 記錄檔：輪轉後從第 4 格開始的那一次，第 4 格在下、第 1 格在西、第 2 格在上、第 3 格在東。
+            Assert.Equal(0, SoulChainData.WheelPositionOf(3, 3));
+            Assert.Equal(1, SoulChainData.WheelPositionOf(0, 3));
+            Assert.Equal(2, SoulChainData.WheelPositionOf(1, 3));
+            Assert.Equal(3, SoulChainData.WheelPositionOf(2, 3));
+        }
+
+        [Fact]
         public void Inside_and_outside_spots_are_within_walking_distance()
         {
             for (var slot = 0; slot < 8; slot++)

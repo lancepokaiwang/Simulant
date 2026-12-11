@@ -32,7 +32,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
         public override string Description => "繁中服分支新增，尚未實測。時間與站位取自實戰的 ACT 記錄檔。\n\n" +
-            "首領先讀青藍之魂儲存一個技能，身前會出現標記。前半只會存兩翼（中間安全）或辣尾（兩側安全）；後半還可能存鋼鐵（遠離首領）或月環（靠近首領）。" +
+            "首領先讀青藍之魂儲存一個技能，身前會出現標記，讀完後輪盤的第一格會顯示存放了技能（實戰中是羅馬數字 I）。前半只會存兩翼（中間安全）或辣尾（兩側安全）；後半還可能存鋼鐵（遠離首領）或月環（靠近首領）。" +
             "接著讀二重波或四重波：從首領發出兩個或四個窄扇形，二重波每個扇形要四人分攤，四重波每個要兩人分攤。儲存的技能和扇形幾乎同時結算。\n\n" +
             "分組：二重波是 MT、H1、D1、D3 一組，ST、H2、D2、D4 一組；四重波是 MT＋D1、H1＋D3、ST＋D2、H2＋D4。" +
             "兩翼與月環站靠近首領的位置，辣尾與鋼鐵站遠離首領、偏兩側的位置。\n\n" +
@@ -101,6 +101,8 @@ namespace Simulant.Content.NecronEx.Presets
             _four = Wave == SoulReapingWave.Any ? Random.Next(2) == 0 : Wave == SoulReapingWave.Four;
         }
 
+        protected override void PrepareAdditionalActors(Action ready) => AcquireWheel(ready);
+
         protected override SimPosition InitialPartyPosition(int slot) => Spot(new Vector2(100, 96 + slot * 1.2f), 2.5f);
 
         protected override void SchedulePrelude()
@@ -130,14 +132,26 @@ namespace Simulant.Content.NecronEx.Presets
                         MoveAll(slot => StackSpot(slot, false), WaveCastAt - 0.5, WaveCastAt + 0.6, urgent: true);
                 }, "依儲存的技能到安全區集合")
                 .At(SoulReapingData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍之魂, Boss, null, null, 1, 0.6f), "青藍之魂讀條結算")
+                .At(SoulChainData.SingleSlotAt, () => StoreWheelSlot(0), "輪盤的第一格存入技能")
                 .At(WaveCastAt, () => CastBoss(wave, SoulReapingData.WaveCastShown), "二重波／四重波讀條")
                 .At(WaveCastAt + 0.6, () => MoveAll(slot => StackSpot(slot, _four), StoredCastAt - 1,
                     WavesAt + 0.3, urgent: true), "依讀條分成四人或兩人一組")
                 .At(SoulReapingData.WaveEffectAt + Shift, () => Boss.ExecuteActionEffect(wave, Boss, null, null, 1, 0.6f), "二重波／四重波讀條結算")
-                .At(StoredCastAt, () => CastStoredSoul(_kind, FirstStoredHelper), "儲存的技能讀條")
+                .At(StoredCastAt, () =>
+                {
+                    ClearWheelSlot(0);
+                    CastStoredSoul(_kind, FirstStoredHelper);
+                }, "儲存的技能讀條")
                 .At(SoulReapingData.StoredAt + Shift, () => ResolveStoredSoul(_kind, FirstStoredHelper), "儲存的技能結算")
                 .At(WavesAt, () => ResolveBlightWaves(_four, FirstConeHelper), "分攤扇形結算")
                 .At(WavesAt + 1.8, Complete, "青藍之魂結束");
+        }
+
+        // 中途停止時把輪盤上的格子收掉。
+        protected override void OnStop()
+        {
+            base.OnStop();
+            ClearWheel();
         }
     }
 }
