@@ -43,12 +43,16 @@ namespace Simulant.Content.NecronEx.Data
         internal const double BossReappears = 307.43;
         internal const uint BossReappearTimeline = 0x11D1;
         /// <summary>
-        /// 個人場地階段：模擬器無法把玩家傳送過去，整段略過。從永世黑暗的全體傷害之後，到第一次黑暗巨腕之前。
-        /// 縮短時只留下 PersonalArenaPause 秒的空檔。
+        /// 個人場地階段：模擬器無法把玩家傳送過去，整段略過。從首領完全消失之後，到第一次黑暗巨腕之前。
+        /// 縮短時只留下 PersonalArenaPause 秒的空檔（首領大約消失 8 秒後重新出現）。
         /// </summary>
-        internal const double PersonalArenaFrom = 257;
+        // 2026-12-11 使用者實測：原本從 257 秒就開始略過，首領消失前「粒子特效越來越濃」的演出（到 264.39 秒才完全消失）被切掉，
+        // 變成突然消失、大約一秒後又出現。改成等首領完全消失後才略過，並把消失的時間拉長到約 8 秒。
+        internal const double PersonalArenaFrom = 265.5;
         internal const double PersonalArenaTo = 311;
-        internal const double PersonalArenaPause = 4;
+        internal const double PersonalArenaPause = 11;
+        /// <summary>〔記錄檔〕首領的模型在這時變成隱藏（永世黑暗讀完後 14.67 秒）。</summary>
+        internal const double BossHidden = 264.39;
 
         // ── 後半（永世黑暗的個人場地結束之後）──
         /// <summary>第一次黑暗巨腕（兩隻），接著在安全的那一排放引導之翼的觸手，再躲暗黑死腕。</summary>
