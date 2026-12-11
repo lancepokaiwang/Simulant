@@ -194,6 +194,13 @@ namespace Simulant.Content.NecronEx.Presets
             => Helper(helper, position, heading).Cast(action, target: null, castTime: seconds, omenHeading: heading,
                 omenPosition: new Vector3(position, 0), executeOnFinish: false);
 
+        /// <summary>輔助施法者站在指定位置、朝指定方向讀條（只顯示，結算另外安排）。用於從施法者位置發出的直線等範圍。</summary>
+        protected void CastFromHelper(int helper, ActionId action, Vector2 position, float heading, float seconds)
+        {
+            var actor = Helper(helper, position, heading);
+            actor.Cast(action, target: actor, castTime: seconds, omenHeading: heading, executeOnFinish: false);
+        }
+
         /// <summary>首領對全隊的傷害演出（沒有判定）。</summary>
         protected void Raidwide(ActionId action)
             => Boss.ExecuteActionEffect(action, Boss, null, AliveParty, 8, 0.6f);
