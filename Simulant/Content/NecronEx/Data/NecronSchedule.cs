@@ -66,14 +66,22 @@ namespace Simulant.Content.NecronEx.Data
         internal const double GrandCross2 = 597.06;
         /// <summary>〔記錄檔〕那一場在第二次大十字進行到一半時把首領打倒（場地破壞後約 5 秒）。之後的內容記錄檔沒有。</summary>
         internal const double LoggedKill = 610.42;
+        // ── 第二次大十字之後（記錄檔沒有；時間取自 cactbot 的時間軸）──
+        // 來源：OverlayPlugin/cactbot 的 ui/raidboss/data/07-dt/trial/necron-ex.txt（2026-12-09 的版本，提交 36b206c）。
+        // 時間軸上第二次大十字各段的間隔和第一次相同（誤差 0.2 秒以內），所以第二次大十字沿用第一次的內容。
+        //   1289.2 大十字（傷害）→ 1333.3 中子環（讀條結束）→ 1336.0 中子環（傷害）→ 1355.6 永世黑暗（狂暴，技能 AE45）
+        /// <summary>第二次大十字之後的中子環開始讀條。〔cactbot〕大十字與中子環的讀條結束相隔 44.1 秒，兩者的讀條都是 6.7 秒。</summary>
+        internal const double Neutron2 = GrandCross2 + 44.1;
+        /// <summary>狂暴的永世黑暗結算。〔cactbot〕中子環讀條結束後 22.3 秒。</summary>
+        internal const double EnrageEffect = Neutron2 + 6.97 + 22.3;
         /// <summary>
-        /// 第二次大十字之後的中子環。〔攻略〕只寫順序：大十字（同第一次）→ 中子環（全體傷害＋恢復場地）→ 永遠之暗（狂暴），沒有時間。
-        /// 〔推論〕與大十字的間隔和第一次相同（177.29 − 133.04 = 44.25 秒）。第二次大十字開頭的時間與第一次相符
-        /// （讀條到場地破壞：第一次 8.09 秒、第二次 8.08 秒）。
+        /// 狂暴開始讀條。〔遊戲資料〕AE45 的詠唱是 10 秒，和第一次的永世黑暗（AE24）相同；
+        /// 〔記錄檔〕AE24 的讀條列顯示 9.7 秒、開始讀條後 9.96 秒結算，這裡假設 AE45 也一樣。
         /// </summary>
-        internal const double Neutron2 = GrandCross2 + (Neutron1 - GrandCross);
-        /// <summary>串接流程結束的時間：最後的中子環打完之後。狂暴「永遠之暗」的時間沒有資料，沒有製作。</summary>
-        internal const double EndingEndsAt = Neutron2 + 12;
+        internal const double Enrage = EnrageEffect - 9.96;
+        internal const float EnrageCastShown = 9.7f;
+        /// <summary>串接流程結束的時間：狂暴結算之後。</summary>
+        internal const double EndingEndsAt = EnrageEffect + 3;
 
         /// <summary>
         /// 整場的首領普攻（打完的那一場）。目標是當下的仇恨第一位。194.40 到 330.32 之間是小怪與個人場地階段，首領不普攻。

@@ -7,6 +7,7 @@ using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 namespace Simulant.Content.NecronEx.Presets
@@ -139,8 +140,8 @@ namespace Simulant.Content.NecronEx.Presets
         private bool _ending;
 
         /// <summary>
-        /// 加入結尾：第二次大十字（內容同第一次）與之後的中子環（全體傷害＋恢復場地，這次沒有小怪）。
-        /// 之後的狂暴「永遠之暗」沒有時間資料，沒有製作；時間的來源與推論見 NecronSchedule.Neutron2。
+        /// 加入結尾：第二次大十字（內容同第一次）、之後的中子環（全體傷害＋恢復場地，這次沒有小怪）、最後的狂暴（永世黑暗，全滅）。
+        /// 記錄檔那一場在第二次大十字途中就打倒首領，這一段的時間取自 cactbot 的時間軸，見 NecronSchedule.Neutron2。
         /// </summary>
         protected void AddEnding()
         {
@@ -156,12 +157,15 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(start + NeutronData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.中子環, Boss, null, null, 1, 0.6f), "最後的中子環讀條結算")
                 .At(start + NeutronData.ArenaRestoresAt, RestoreArena, "場地恢復")
                 .At(start + NeutronData.RaidwideAt, () => Raidwide(ActionId.中子環_全體), "最後的中子環全體傷害")
-                .At(Map(EndsAt) - 0.1, () =>
+                .At(Map(NecronSchedule.Enrage), () => CastBoss(ActionId.永世黑暗_狂暴, NecronSchedule.EnrageCastShown), "狂暴：永世黑暗讀條")
+                .At(Map(NecronSchedule.EnrageEffect), () =>
                 {
-                    const string message = "【模擬器】實戰接下來是狂暴「永遠之暗」。它的時間沒有資料，流程到這裡結束。";
-                    _host.LogSim(message);
+                    Boss.ExecuteActionEffect(ActionId.永世黑暗_狂暴, Boss, null, AliveParty, 8, 0.6f);
+                    const string message = "【狂暴】永世黑暗：時間到了還沒有打倒首領，全滅。";
+                    _host.LogWarning(message);
                     GameChat.SendEcho(message, playSound: true);
-                }, "結尾說明");
+                    Kill(Enumerable.Range(0, Arena.Party.Count), "狂暴");
+                }, "狂暴：永世黑暗結算，全滅");
         }
 
         // ── 首領血量（依輸出扣血）──
