@@ -41,6 +41,26 @@ namespace Simulant.Content.NecronEx
         黑暗一擊_讀條 = 0xAE39,
         /// <summary>黑暗一擊：以每個人為中心、半徑 10 的分散大圈。</summary>
         黑暗一擊_大圈 = 0xAE3A,
+
+        /// <summary>青藍之魂的讀條（讀條列顯示 3.7 秒）：儲存一個稍後才放的技能。</summary>
+        青藍之魂 = 0xAE0C,
+        /// <summary>青藍二重波的讀條（讀條列顯示 4.7 秒）：兩個扇形，各四人分攤。</summary>
+        青藍二重波 = 0xAE0D,
+        /// <summary>青藍四重波的讀條：四個扇形，各兩人分攤。</summary>
+        青藍四重波 = 0xAE0E,
+        /// <summary>二重波的分攤扇形。</summary>
+        衝擊波_二重 = 0xAE0F,
+        /// <summary>四重波的分攤扇形。</summary>
+        衝擊波_四重 = 0xAE10,
+        /// <summary>儲存的兩翼：東西兩條直條（各長 100、寬 12，讀條列顯示 0.7 秒），中間安全。</summary>
+        青藍波動_兩翼 = 0xAE40,
+        /// <summary>儲存的辣尾：中間的直條（長 100、寬 12），兩側安全。</summary>
+        青藍波動_辣尾 = 0xB081,
+
+        /// <summary>引導之翼的讀條（讀條列顯示 3.7 秒）。</summary>
+        引導之翼 = 0xAE35,
+        /// <summary>引導之翼：以每個人為中心、半徑 3 的分散小圈，結算後腳下長出觸手。</summary>
+        引導之翼_小圈 = 0xAE36,
     }
 
     /// <summary>狀態編號，取自同一份 ACT 記錄檔。</summary>
