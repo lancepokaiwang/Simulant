@@ -35,6 +35,14 @@ namespace Simulant.Content.NecronEx.Data
         internal const double EternalDarknessDamage = 256.14;
         internal const double BossTargetableAgain = 309.49;
         /// <summary>
+        /// 首領重新出現。〔記錄檔〕永世黑暗放完後首領會消失（264.39 模型狀態變成隱藏；玩家被送走後它從畫面上移除），
+        /// 回到場地時：307.17 模型狀態恢復、307.43 播放動作時間軸 0x11D1（ActorControl 0x197），309.49 恢復成可以選中。
+        /// 模擬器裡首領在永世黑暗的演出結束後一樣會消失（2026-12-11 使用者實測），所以要照這個順序讓它回來。
+        /// </summary>
+        internal const double BossVisibleAgain = 307.17;
+        internal const double BossReappears = 307.43;
+        internal const uint BossReappearTimeline = 0x11D1;
+        /// <summary>
         /// 個人場地階段：模擬器無法把玩家傳送過去，整段略過。從永世黑暗的全體傷害之後，到第一次黑暗巨腕之前。
         /// 縮短時只留下 PersonalArenaPause 秒的空檔。
         /// </summary>
