@@ -28,18 +28,38 @@ namespace Simulant.Content.NecronEx.Presets
             "首領讀中子環（全體傷害，被大十字破壞的場地在這時恢復），接著分三波出現觸手小怪，每一隻出現的位置會先有一個小圈：\n" +
             "・招死之手（小觸手）每隔約 10 秒朝牠的仇恨第一位放一條直線，可以躲。\n" +
             "・邀死之手（大觸手）會對牠的仇恨第一位放帶死刑標記的直線，其他人不要站在線上；所以實戰由坦克去接大觸手。\n\n" +
-            "實戰這是輸出檢測：計量槽滿之前要打完所有小怪。模擬器裡的小怪打不死，這裡照記錄檔那一場的時間讓牠們消失，計量槽也沒有顯示；" +
-            "所以這個預設只能練躲技能。\n\n" +
+            "實戰這是輸出檢測：計量槽滿之前要打完所有小怪。\n" +
+            "・不勾「依輸出扣血」：小怪打不死，照記錄檔那一場的時間消失，只能練躲技能。\n" +
+            "・勾選「依輸出扣血」：小怪有血量。隊友照記錄檔的輸出把每隻小怪打到只剩你那個位置該打的份（記錄檔中該位置對十隻小怪的直接傷害比例），" +
+            "剩下的要你自己打；你打在哪一隻都算，多打的會算到其他小怪身上。計量槽全滿的時間（中子環讀條後約 69 秒，由記錄檔的累積速度推算）" +
+            "還有小怪活著就全滅。計量槽本身沒有顯示，結束時在聊天視窗顯示用時與換算的計量槽數值。\n\n" +
             "仇恨：每隻小怪有自己的仇恨表。第一隻大觸手一開始在 ST 身上、第二隻在 MT 身上（同記錄檔），小觸手由兩位坦克輪流；" +
             "隊友不會搶仇恨，你是坦克時可以用挑釁把小怪拉到自己身上。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(nameof(Damage))
+        };
+
+        [SimOption(Optional = true)] public bool Damage { get; set; }
+        protected override bool DamageEnabled => Damage;
 
         private const int BusterHelper = 7;
         private const double PollSeconds = 0.2;
         private readonly List<NeutronLine> _lines = new List<NeutronLine>();
         private readonly Vector2?[] _target = new Vector2?[8];
         private readonly Dictionary<int, SimActor> _adds = new Dictionary<int, SimActor>();
+
+        // ── 依輸出扣血 ──
+        /// <summary>隊友（與練習者位置的寵物、持續傷害）已經對各隻小怪打掉的血量。</summary>
+        private readonly Dictionary<int, double> _scripted = new Dictionary<int, double>();
+        /// <summary>還沒用掉的傷害：練習者打超過的部分，以及小怪提早倒下時隊友原本要打在牠身上的部分。會分給隊友已經打完、還活著的小怪。</summary>
+        private double _credit;
+        private double _playerDealt;
+        private int _spawned;
+        private int _killed;
+        private bool _finished;
 
         protected override double OpeningLeadIn => 3;
 
@@ -51,6 +71,12 @@ namespace Simulant.Content.NecronEx.Presets
         {
             _lines.Clear();
             _adds.Clear();
+            _scripted.Clear();
+            _credit = 0;
+            _playerDealt = 0;
+            _spawned = 0;
+            _killed = 0;
+            _finished = false;
             Array.Clear(_target, 0, _target.Length);
         }
 
@@ -74,8 +100,14 @@ namespace Simulant.Content.NecronEx.Presets
                 }, "中子環讀條")
                 .At(NeutronData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.中子環, Boss, null, null, 1, 0.6f), "中子環讀條結算")
                 .At(NeutronData.ArenaRestoresAt, RestoreArena, "場地恢復")
-                .At(NeutronData.RaidwideAt, () => Raidwide(ActionId.中子環_全體), "中子環全體傷害")
-                .At(NeutronData.EndsAt + 0.5, Complete, "小怪階段結束");
+                .At(NeutronData.RaidwideAt, () => Raidwide(ActionId.中子環_全體), "中子環全體傷害");
+            // 依輸出扣血時，小怪活到被打倒為止，時限是計量槽全滿；否則照記錄檔的時間結束。
+            var damage = DamageActive;
+            var lastsUntil = damage ? NeutronData.GaugeFullAt : NeutronData.EndsAt;
+            if (damage)
+                timeline.At(NeutronData.GaugeFullAt, GaugeFull, "計量槽全滿");
+            else
+                timeline.At(NeutronData.EndsAt + 0.5, Complete, "小怪階段結束");
 
             for (var w = 0; w < NeutronData.Waves.Length; w++)
             {
@@ -97,17 +129,19 @@ namespace Simulant.Content.NecronEx.Presets
                 {
                     var index = i;
                     var add = adds[index];
-                    var dies = Math.Min(start + add.DiesAfter, NeutronData.EndsAt - 0.3);
-                    timeline.At(dies, () => RemoveAdd(wave, index), "小怪倒下");
+                    var dies = damage ? lastsUntil : Math.Min(start + add.DiesAfter, NeutronData.EndsAt - 0.3);
+                    if (!damage)
+                        timeline.At(dies, () => RemoveAdd(wave, index), "小怪倒下");
                     if (add.Big)
                     {
+                        // 記錄檔中大觸手都在第二次讀條前倒下，之後會不會再放沒有資料，這裡只放一次。
                         var cast = start + NeutronData.BigCast;
                         if (cast < dies)
                             timeline.At(cast, () => CastLine(wave, index, dies), "邀死之手讀條死刑");
                         continue;
                     }
 
-                    for (var cast = start + NeutronData.SmallFirstCast; cast < dies && cast < NeutronData.EndsAt - 3.5; cast += NeutronData.SmallCastInterval)
+                    for (var cast = start + NeutronData.SmallFirstCast; cast < dies && cast < lastsUntil - 3.5; cast += NeutronData.SmallCastInterval)
                     {
                         var at = cast;
                         timeline.At(at, () => CastLine(wave, index, dies), "招死之手讀條直線");
@@ -115,8 +149,12 @@ namespace Simulant.Content.NecronEx.Presets
                 }
             }
 
-            for (var time = 6.2; time < NeutronData.EndsAt; time += PollSeconds)
+            for (var time = 6.2; time < lastsUntil; time += PollSeconds)
+            {
                 timeline.At(time, Direct, "小怪階段走位");
+                if (damage && time > NeutronData.WaveAt[0])
+                    timeline.At(time, DrainAdds, "隊友對小怪的傷害");
+            }
             return timeline;
         }
 
@@ -127,7 +165,7 @@ namespace Simulant.Content.NecronEx.Presets
             {
                 var index = i;
                 var add = adds[index];
-                // 小怪可以選中、會出現在敵人列表，但模擬器裡打不掉牠的血。
+                // 小怪可以選中、會出現在敵人列表。不依輸出扣血時打不掉牠的血。
                 Arena.EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
                 {
                     BNpcBaseId = add.Big ? Scene.BigAddBaseId : Scene.SmallAddBaseId,
@@ -141,6 +179,12 @@ namespace Simulant.Content.NecronEx.Presets
                 }, actor =>
                 {
                     _adds[Key(wave, index)] = actor;
+                    if (DamageActive)
+                    {
+                        _spawned++;
+                        _scripted[Key(wave, index)] = 0;
+                        RegisterDamageTarget(actor, amount => PlayerHit(wave, index, amount));
+                    }
                     // 每隻小怪有自己的仇恨表；不改變隊友共同攻擊的目標。
                     Arena.EntityManager.SetPartyEnmity(actor, false, NeutronData.InitialEnmity(wave, index));
                 });
@@ -154,8 +198,107 @@ namespace Simulant.Content.NecronEx.Presets
         {
             var actor = Add(wave, index);
             _adds.Remove(Key(wave, index));
-            if (actor != null)
-                Arena.EntityManager.Delete(actor);
+            if (actor == null)
+                return;
+            UnregisterDamageTarget(actor);
+            Arena.EntityManager.Delete(actor);
+        }
+
+        // ── 依輸出扣血 ──
+
+        /// <summary>隊友要對一隻小怪打掉的血量：全部血量扣掉練習者那個位置該打的份。</summary>
+        private double ScriptedShare => DamageLogData.AddMaxHp * (1 - DamageShare.AddPlayerShare(Self));
+
+        /// <summary>扣一隻小怪的血，傳回沒有用掉的部分。血量歸零時小怪倒下，隊友原本還要打在牠身上的部分留給其他小怪。</summary>
+        private double HitAdd(int wave, int index, double amount)
+        {
+            var actor = Add(wave, index);
+            if (actor == null)
+                return amount;
+
+            var whole = (uint)Math.Floor(amount);
+            var lost = whole == 0 ? 0 : actor.TakeDamage(whole);
+            if (actor.Entity.HP != 0)
+                return 0;
+
+            _credit += Math.Max(0, ScriptedShare - _scripted[Key(wave, index)]);
+            RemoveAdd(wave, index);
+            _killed++;
+            if (_killed == _spawned && _spawned == DamageShare.AddCount)
+                AllAddsDown();
+            return amount - lost;
+        }
+
+        private void PlayerHit(int wave, int index, uint amount)
+        {
+            _playerDealt += amount;
+            _credit += HitAdd(wave, index, amount);
+        }
+
+        /// <summary>
+        /// 隊友的傷害：每隻小怪從出現到記錄檔中倒下的時間，等速打掉隊友該打的份。
+        /// 記錄檔裡每個人打哪幾隻差很多，這裡不照每個人的目標重現，只保留每隻小怪倒下的時間。
+        /// </summary>
+        private void DrainAdds()
+        {
+            for (var wave = 0; wave < NeutronData.Waves.Length; wave++)
+            {
+                for (var index = 0; index < NeutronData.Waves[wave].Length; index++)
+                {
+                    if (Add(wave, index) == null || !_scripted.TryGetValue(Key(wave, index), out var done))
+                        continue;
+
+                    var progress = Math.Min(1, Math.Max(0, (Now - NeutronData.WaveAt[wave]) / NeutronData.Waves[wave][index].DiesAfter));
+                    var delta = ScriptedShare * progress - done;
+                    if (delta >= 1)
+                    {
+                        _scripted[Key(wave, index)] = done + delta;
+                        HitAdd(wave, index, delta);
+                    }
+
+                    // 隊友的份打完了還活著：用掉還沒用掉的傷害。
+                    if (progress >= 1 && _credit >= 1 && Add(wave, index) != null)
+                    {
+                        var credit = _credit;
+                        _credit = 0;
+                        _credit += HitAdd(wave, index, credit);
+                    }
+                }
+            }
+        }
+
+        private string DamageSummary()
+        {
+            var expected = DamageShare.AddPlayerShare(Self) * DamageShare.AddCount * DamageLogData.AddMaxHp;
+            var percent = expected < 1 ? 100 : 100 * _playerDealt / expected;
+            return FormattableString.Invariant($"你對小怪的直接傷害 {_playerDealt:0}，記錄檔同位置是 {expected:0}（達成 {percent:0.0}%）。");
+        }
+
+        private void AllAddsDown()
+        {
+            if (_finished)
+                return;
+            _finished = true;
+            var message = FormattableString.Invariant($"【小怪階段】小怪全部打完：中子環讀條後 {Now:0.0} 秒，計量槽約 {NeutronData.GaugeAt(Now):0}／100") +
+                FormattableString.Invariant($"（記錄檔那一場約 {NeutronData.LoggedGauge / (NeutronData.GaugeFull / 100):0}）。") + DamageSummary();
+            _host.LogSim(message);
+            GameChat.SendEcho(message, playSound: false);
+            // 單獨練習時，至少演到記錄檔中這個階段結束的時間。
+            Scheduler.Schedule(Origin + Math.Max(Now + 1, NeutronData.EndsAt + 0.5), Complete, "小怪階段結束");
+        }
+
+        /// <summary>計量槽全滿時還有小怪活著：實戰是全滅（攻略：計量槽滿 100 前沒有打完全部小怪則團滅）。</summary>
+        private void GaugeFull()
+        {
+            if (_finished)
+                return;
+            _finished = true;
+            var message = FormattableString.Invariant($"【小怪階段】計量槽全滿時還有 {_spawned - _killed} 隻小怪沒打完，全滅。") + DamageSummary();
+            _host.LogWarning(message);
+            GameChat.SendEcho(message, playSound: true);
+            foreach (var key in _adds.Keys.ToArray())
+                RemoveAdd(key / 10, key % 10);
+            Kill(Enumerable.Range(0, Arena.Party.Count), "小怪階段的輸出檢測");
         }
 
         /// <summary>小怪開始讀條直線：方向在這時鎖定，瞄準這隻小怪當下的仇恨第一位（不一定是坦克）。</summary>
@@ -223,6 +366,10 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>隊友平常站在固定的位置；有直線在讀條時，站在線上的人讓開（死刑的目標留在原地承受）。</summary>
         private void Direct()
         {
+            // 依輸出扣血時走位會持續到計量槽全滿；小怪都打完、也過了記錄檔中階段結束的時間就停下。
+            if (_finished && Now > NeutronData.EndsAt + 0.5)
+                return;
+
             for (var slot = 0; slot < Arena.Party.Count; slot++)
             {
                 if (slot == Self || !IsAlive(slot))
@@ -232,7 +379,7 @@ namespace Simulant.Content.NecronEx.Presets
                 if (_target[slot].HasValue && Vector2.Distance(_target[slot].Value, destination) < 0.05f)
                     continue;
                 _target[slot] = destination;
-                Move(slot, Spot(destination, NeutronData.AnchorRadius), Now + 1.2, NeutronData.EndsAt + 1, urgent: true);
+                Move(slot, Spot(destination, NeutronData.AnchorRadius), Now + 1.2, Math.Max(Now + 1.4, NeutronData.EndsAt + 1), urgent: true);
             }
         }
     }

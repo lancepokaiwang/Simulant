@@ -54,6 +54,25 @@ namespace Simulant.Content.NecronEx.Data
         internal const double LineDelay = 2.99;
         /// <summary>下一個機制（永世黑暗）開始讀條的時間，也就是這個階段的長度。</summary>
         internal const double EndsAt = 62.47;
+
+        // ── 計量槽（依輸出扣血時用來判定時限）──
+        // 記錄檔：副本控制器指令 0x8000000C、參數 0x57 的數值，中子環讀條後 19.12 秒從 0 開始，每 0.49 秒送一次。
+        // 打完的那一場 42.99 秒後停在 8606，另一場 41.47 秒後停在 8303，兩場都是每秒約 200.2。
+        /// <summary>計量槽開始累積的時間（以中子環讀條為零點）。</summary>
+        internal const double GaugeStartsAt = 19.12;
+        internal const double GaugePerSecond = 200.2;
+        /// <summary>
+        /// 計量槽全滿的數值。推論：攻略寫「計量槽滿 100 前沒有打完全部小怪則團滅」，記錄檔的數值最高只到 8606（沒有滿過），
+        /// 這裡假設 100 對應 10000。
+        /// </summary>
+        internal const double GaugeFull = 10000;
+        internal const double GaugeFullAt = GaugeStartsAt + GaugeFull / GaugePerSecond;
+        /// <summary>打完的那一場最後停下的計量槽數值。</summary>
+        internal const double LoggedGauge = 8606;
+
+        /// <summary>某個時間點（以中子環讀條為零點）計量槽的數值，換算成 0 到 100。</summary>
+        internal static double GaugeAt(double time)
+            => Math.Max(0, Math.Min(GaugeFull, (time - GaugeStartsAt) * GaugePerSecond)) / (GaugeFull / 100);
         /// <summary>大觸手死刑的點名標記。</summary>
         internal const uint BusterMarker = 0x17D;
 

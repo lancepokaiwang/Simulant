@@ -144,6 +144,8 @@ namespace Simulant.Simulation.Runtime
                     _movement = new SimMovementController(value);
                     _behaviors = new SimActorBehaviorController(value, _movement, SetSprintEffect, BehaviorRandom);
                     _idleAreaFilter = null;
+                    PlayerDamageResolver = null;
+                    PlayerDamageApplied = null;
                     _castsEnabled = true;
                     _acceptingEntities = true;
                 }
@@ -151,6 +153,18 @@ namespace Simulant.Simulation.Runtime
         }
 
         private Func<System.Numerics.Vector2, bool> _idleAreaFilter;
+
+        /// <summary>
+        /// 決定練習者本人的技能對某個目標造成多少傷害（繁中服分支新增）。參數為施放者、技能編號、目標；傳回 null 表示維持原本固定的數值。
+        /// 沒有設定時行為與原本相同。每場模擬開始時會清除，由需要的副本自行設定。
+        /// </summary>
+        internal Func<Character, uint, Character, uint?> PlayerDamageResolver { get; set; }
+
+        /// <summary>
+        /// 練習者本人的傷害結算時的通知（繁中服分支新增）：施放者、技能編號、目標、傷害。只有 PlayerDamageResolver 給了數值的命中才會通知。
+        /// 模擬器原本不會扣敵人的血，由接到通知的副本自行處理。
+        /// </summary>
+        internal Action<Character, uint, Character, uint> PlayerDamageApplied { get; set; }
 
         /// <summary>
         /// 模擬隊員空閒走動可以到的範圍（繁中服分支新增）。每場模擬開始時會清除，由需要的場地自行設定。

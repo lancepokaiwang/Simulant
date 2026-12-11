@@ -195,6 +195,7 @@ namespace Simulant.Content.NecronEx.Presets
             var start = Scheduler.ElapsedSeconds;
             Origin = start + OpeningLeadIn;
             Arena.EntityManager.SetCombatTarget(Boss);
+            EnableDamage();
             CheckArena();
             SchedulePrelude();
             Scheduler.PlayAt(BuildExercise(), Origin, notBefore: start);
