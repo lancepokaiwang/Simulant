@@ -38,6 +38,23 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Back_half_parts_do_not_overlap()
+        {
+            // 每一段結束（最後一個判定）後，下一段才開始讀條。
+            Assert.True(NecronSchedule.ColdGrip2 + ColdGripData.CleaveAt < NecronSchedule.SoulChain1);
+            Assert.True(NecronSchedule.SoulChain1 + SoulChainData.ClearAt < NecronSchedule.RingWave1);
+            Assert.True(NecronSchedule.Blight3 + SoulReapingData.WavesAt - SoulReapingData.WaveCastAt < NecronSchedule.MassPanic1);
+            Assert.True(NecronSchedule.MassPanic1 + MassPanicData.Deadline < NecronSchedule.ColdGrip3 + 1.5);
+            Assert.True(NecronSchedule.BlueShockwave3 + BlueShockwaveData.SecondHitAt < NecronSchedule.ColdGrip3);
+            Assert.True(NecronSchedule.ColdGrip3 + ColdGripData.CleaveAt < NecronSchedule.SoulChain2);
+            Assert.True(NecronSchedule.SoulChain2 + SoulChainData.ClearAt < NecronSchedule.FearOfDeath3 + 3.5);
+            Assert.True(NecronSchedule.FearOfDeath3 + FearOfDeathData.LinesAt < NecronSchedule.RingWave2 + RingData.OrbsAppearAt);
+            Assert.True(NecronSchedule.RingWave2 + RingData.RingAt(3) < NecronSchedule.MementoMori3);
+            Assert.True(NecronSchedule.MementoMori3 + MementoMoriData.SpreadAt < NecronSchedule.ColdGrip4 + 1.5);
+            Assert.True(NecronSchedule.ColdGrip4 + ColdGripData.CleaveAt < NecronSchedule.GrandCross2);
+        }
+
+        [Fact]
         public void The_second_soul_matches_the_log_timing()
         {
             // 記錄檔：二重波讀條 118.92，儲存的技能 125.08，扇形 125.26。

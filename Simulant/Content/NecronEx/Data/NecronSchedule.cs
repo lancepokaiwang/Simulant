@@ -39,6 +39,18 @@ namespace Simulant.Content.NecronEx.Data
         internal const double MassPanic1 = 442.05;
         internal const double MementoMori2 = 448.18;
         internal const double BlueShockwave3 = 457.83;
+        // 以下是「機制復讀」，只有打完的那一場有記錄。
+        internal const double ColdGrip3 = 470.04;
+        internal const double SoulChain2 = 483.22;
+        internal const double FearOfDeath3 = 527.07;
+        /// <summary>第二次青藍環波（四個月環），期間有兩次黑暗巨腕：先兩隻、再一隻。</summary>
+        internal const double RingWave2 = 539.22;
+        internal const double Grasp3 = 546.38;
+        internal const double Grasp4 = 555.99;
+        internal const double MementoMori3 = 570.60;
+        internal const double ColdGrip4 = 584.86;
+        /// <summary>第二次大十字開始讀條；那一場在 610 秒左右打完。</summary>
+        internal const double GrandCross2 = 597.06;
 
         /// <summary>
         /// 整場的首領普攻（打完的那一場）。目標是當下的仇恨第一位。194.40 到 330.32 之間是小怪與個人場地階段，首領不普攻。

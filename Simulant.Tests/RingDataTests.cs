@@ -88,6 +88,62 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Four_ring_order_goes_around_once_and_reproduces_the_log()
+        {
+            // 記錄檔：東北 → 西北 → 西南 → 東南。
+            Assert.Equal(new[] { new Vector2(106, 95), new Vector2(94, 95), new Vector2(94, 105), new Vector2(106, 105) }, RingData.FourOrder(0, true));
+            for (var start = 0; start < 4; start++)
+                foreach (var forward in new[] { true, false })
+                {
+                    var order = RingData.FourOrder(start, forward);
+                    Assert.Equal(4, order.Distinct().Count());
+                    // 相鄰兩個魂塊相鄰（距離 10 或 12），不會跳到對角。
+                    for (var i = 1; i < 4; i++)
+                        Assert.True(Vector2.Distance(order[i - 1], order[i]) <= 12.1f);
+                }
+        }
+
+        [Fact]
+        public void Standing_beside_a_boundary_orb_reproduces_the_logged_dodges()
+        {
+            // 記錄檔：第 2 個月環（西北，Y 95）結算時巨手正在掃北排與南排，要站在中排；
+            // 第 4 個月環（東南，Y 105）結算時巨手剛掃完中排，要站在南排。
+            var second = RingData.StandBeside(new Vector2(94, 95), new[] { 0, 2 });
+            Assert.Equal(1, RingData.RowOf(second));
+            Assert.False(RingData.InRing(new Vector2(94, 95), second));
+            var fourth = RingData.StandBeside(new Vector2(106, 105), new[] { 1 });
+            Assert.Equal(2, RingData.RowOf(fourth));
+            Assert.False(RingData.InRing(new Vector2(106, 105), fourth));
+            // 沒有巨手時站靠場地中心的中排。
+            foreach (var orb in RingData.FourPositions)
+            {
+                var spot = RingData.StandBeside(orb, new int[0]);
+                Assert.Equal(1, RingData.RowOf(spot));
+                Assert.True(Math.Abs(spot.Y - 100) < 5 - 0.8f - 0.5f);
+                Assert.False(RingData.InRing(orb, spot + new Vector2(0.8f, 0)));
+            }
+            // 不在分界線上的魂塊（五個月環的版本）直接站在旁邊。
+            Assert.Equal(RingData.NorthEast, RingData.StandBeside(RingData.NorthEast, new[] { 0 }));
+        }
+
+        [Fact]
+        public void Second_ring_wave_sweeps_match_the_log()
+        {
+            // 記錄檔（青藍環波讀條 539.22）：月環 553.31、558.27、563.27、568.28；兩隻巨手 557.82 到 558.49，一隻巨手 567.43 到 568.10。
+            var firstFrom = NecronSchedule.Grasp3 - NecronSchedule.RingWave2 + GraspData.DragAt;
+            var firstTo = NecronSchedule.Grasp3 - NecronSchedule.RingWave2 + GraspData.SecondAt;
+            var secondFrom = NecronSchedule.Grasp4 - NecronSchedule.RingWave2 + GraspData.DragAt;
+            var secondTo = NecronSchedule.Grasp4 - NecronSchedule.RingWave2 + GraspData.SecondAt;
+            Assert.InRange(firstFrom, 557.82 - 539.22 - 0.06, 557.82 - 539.22 + 0.06);
+            Assert.InRange(secondTo, 568.10 - 539.22 - 0.06, 568.10 - 539.22 + 0.06);
+            // 第一次橫掃落在第 2 個月環前後 5 秒到後 1 秒的範圍內，第二次落在第 4 個的範圍內，所以站位會避開。
+            Assert.True(firstTo > RingData.RingAt(1) - 5 && firstFrom < RingData.RingAt(1) + 1);
+            Assert.True(secondTo > RingData.RingAt(3) - 5 && secondFrom < RingData.RingAt(3) + 1);
+            // 第二次橫掃不影響第 2 個月環。
+            Assert.False(secondTo > RingData.RingAt(1) - 5 && secondFrom < RingData.RingAt(1) + 1);
+        }
+
+        [Fact]
         public void Sweep_falls_between_the_second_and_third_rings()
         {
             // 攻略：巨手的判定在第 2 與第 3 個月環之間。

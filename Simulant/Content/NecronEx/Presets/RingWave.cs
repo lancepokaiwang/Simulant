@@ -18,21 +18,29 @@ namespace Simulant.Content.NecronEx.Presets
     [PhaseSelectionOrder(11)]
     internal sealed class RingWave : NecronPreset
     {
-        public override string Name => "11 青藍環波（五個月環）";
+        public override string Name => "11 青藍環波（月環）";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
         public override string Description => "繁中服分支新增，尚未實測。時間與魂塊的位置取自實戰的 ACT 記錄檔。\n\n" +
             "場地的四個角落與中心各出現一個青之魂塊，每隔 5 秒依序開始讀條（6.7 秒），讀完時放出月環：靠近魂塊的地方安全。" +
             "要連續躲五個，看哪一個魂塊在讀條就走過去站在它旁邊。\n\n" +
+            "後半第二次是四個月環的版本：魂塊在場地中心四周，同樣每隔 5 秒一個。\n\n" +
             "被月環打到會附加受傷加重。月環安全區的半徑（6）與順序的規則（同一側兩個 → 中間 → 另一側兩個）是由兩場記錄推得的，不確定。" +
             "魂塊的外觀與讀條的特效沒有實測過。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            new CheckBoxOption(nameof(Four), "四個月環的版本（後半第二次）", false,
+                "勾選時改為四個月環：魂塊在場地中心四周。記錄檔只有一次，順序的規則（從某一個開始繞一圈）是推論。")
+        };
 
-        /// <summary>串接時巨手要掃的那一排（0 北、1 中、2 南）；沒有巨手時為 -1。</summary>
-        internal int SweepRow = -1;
-        /// <summary>串接時巨手掃完的時間（以青藍環波讀條為零點）。</summary>
-        internal double SweepEndsAt;
+        [SimOption(Optional = true)] public bool Four { get => FourRings; set => FourRings = value; }
+
+        /// <summary>串接時巨手的橫掃：哪幾排、什麼時候開始與掃完（以青藍環波讀條為零點）。</summary>
+        internal readonly List<RingSweep> Sweeps = new List<RingSweep>();
+        /// <summary>四個月環的版本（後半第二次）。魂塊在場地中心四周、三排的分界線上。</summary>
+        internal bool FourRings;
         private Vector2[] _order = Array.Empty<Vector2>();
         private SimActor[] _orbs = Array.Empty<SimActor>();
         internal Vector2 LastRing => _order[_order.Length - 1];
@@ -44,7 +52,9 @@ namespace Simulant.Content.NecronEx.Presets
         }
 
         protected override void PrepareExercise()
-            => _order = RingData.Order(Random.Next(2) == 0, Random.Next(2) == 0, Random.Next(2) == 0);
+            => _order = FourRings
+                ? RingData.FourOrder(Random.Next(4), Random.Next(2) == 0)
+                : RingData.Order(Random.Next(2) == 0, Random.Next(2) == 0, Random.Next(2) == 0);
 
         protected override void PrepareAdditionalActors(Action ready)
             => AcquireShared("青之魂塊", RingData.Positions.Length, Scene.SoulOrbBaseId, Scene.SoulOrbNameId, actors =>
@@ -61,9 +71,19 @@ namespace Simulant.Content.NecronEx.Presets
             BeforeOpening(-2, AttackTopEnmity, "首領普攻");
         }
 
-        private static SimPosition Near(Vector2 orb) => Spot(orb, RingData.StandRadius);
         private static string Describe(Vector2 orb)
             => orb == RingData.Middle ? "中間" : (orb.X > 100 ? "東" : "西") + (orb.Y < 100 ? "北" : "南");
+
+        /// <summary>
+        /// 躲第 index 個月環時站的位置。魂塊在兩排的分界線上時（四個月環的版本），避開這個月環結算前後會被巨手掃的那一排。
+        /// </summary>
+        private SimPosition Near(int index)
+        {
+            var at = RingData.RingAt(index);
+            var swept = Sweeps.Where(sweep => sweep.To > at - 5 && sweep.From < at + 1).SelectMany(sweep => sweep.Rows).Distinct().ToArray();
+            var position = RingData.StandBeside(_order[index], swept);
+            return Spot(position, position == _order[index] ? RingData.StandRadius : 0.8f);
+        }
 
         protected override SimTimeline BuildExercise()
         {
@@ -81,7 +101,7 @@ namespace Simulant.Content.NecronEx.Presets
                     // 還不知道第一個是哪一個，先在場地中間等。
                     MoveAll(slot => Spot(RingData.Middle, 2), RingData.RingCastAt[0], RingData.RingCastAt[0] + 0.3, urgent: true);
                 }, "青之魂塊出現")
-                .At(RingData.RingCastAt[0] + 0.3, () => MoveAll(slot => Near(_order[0]), RingData.RingAt(0) - 1.5, RingData.RingAt(0) + 0.1, urgent: true),
+                .At(RingData.RingCastAt[0] + 0.3, () => MoveAll(slot => Near(0), RingData.RingAt(0) - 1.5, RingData.RingAt(0) + 0.1, urgent: true),
                     "走到第一個讀條的魂塊旁邊")
                 .At(RingData.RingAt(_order.Length - 1) + 2, Complete, "青藍環波結束");
 
@@ -102,26 +122,26 @@ namespace Simulant.Content.NecronEx.Presets
         }
 
         /// <summary>
-        /// 上一個月環結算後走向下一個。巨手要掃的是下一個魂塊所在的那一排、而且會在下一個月環結算前掃完時，
-        /// 先在那一排外面等巨手掃完再進去。
+        /// 上一個月環結算後走向下一個。五個月環的版本裡，巨手要掃中排、下一個魂塊又在中排、而且會在下一個月環結算前掃完時，
+        /// 先在中排外面等巨手掃完再進去。
         /// </summary>
         private void MoveToNext(int index)
         {
             var from = _order[index];
             var to = _order[index + 1];
             var nextAt = RingData.RingAt(index + 1);
-            var sweepPending = SweepRow >= 0 && Now < SweepEndsAt && SweepEndsAt < nextAt;
-            if (sweepPending && RingData.RowOf(to) == SweepRow && SweepRow == 1 && RingData.RowOf(from) != 1)
+            var pending = Sweeps.Where(sweep => Now < sweep.To && sweep.To < nextAt && sweep.Rows.Contains(1)).ToArray();
+            if (!FourRings && pending.Length != 0 && RingData.RowOf(to) == 1 && RingData.RowOf(from) != 1)
             {
                 var wait = RingData.WaitOutsideMiddleRow(from, to);
-                var resume = SweepEndsAt + 0.1;
+                var resume = pending.Max(sweep => sweep.To) + 0.1;
                 MoveAll(slot => Spot(wait, 1), resume - 0.6, resume, urgent: true);
-                Scheduler.Schedule(Origin + resume, () => MoveAll(slot => Near(to), nextAt - 0.4, nextAt + 0.1, urgent: true),
+                Scheduler.Schedule(Origin + resume, () => MoveAll(slot => Near(index + 1), nextAt - 0.4, nextAt + 0.1, urgent: true),
                     "巨手掃完，進中排躲月環");
                 return;
             }
 
-            MoveAll(slot => Near(to), nextAt - 1.5, nextAt + 0.1, urgent: true);
+            MoveAll(slot => Near(index + 1), nextAt - 1.5, nextAt + 0.1, urgent: true);
         }
 
         private void ResolveRing(int index)
