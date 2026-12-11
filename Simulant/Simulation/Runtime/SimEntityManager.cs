@@ -143,9 +143,26 @@ namespace Simulant.Simulation.Runtime
                     _simMarkers.Clear();
                     _movement = new SimMovementController(value);
                     _behaviors = new SimActorBehaviorController(value, _movement, SetSprintEffect, BehaviorRandom);
+                    _idleAreaFilter = null;
                     _castsEnabled = true;
                     _acceptingEntities = true;
                 }
+            }
+        }
+
+        private Func<System.Numerics.Vector2, bool> _idleAreaFilter;
+
+        /// <summary>
+        /// 模擬隊員空閒走動可以到的範圍（繁中服分支新增）。每場模擬開始時會清除，由需要的場地自行設定。
+        /// </summary>
+        internal Func<System.Numerics.Vector2, bool> IdleAreaFilter
+        {
+            get => _idleAreaFilter;
+            set
+            {
+                _idleAreaFilter = value;
+                if (_behaviors != null)
+                    _behaviors.IdleAreaFilter = value;
             }
         }
 
