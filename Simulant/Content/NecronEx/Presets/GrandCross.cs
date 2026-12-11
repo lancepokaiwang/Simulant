@@ -34,8 +34,9 @@ namespace Simulant.Content.NecronEx.Presets
             "2. 場外有兩對青之魂塊順時針旋轉，每一對之間的連線就是雷射的預告；轉到定位後沿著連線發射，穿過場地中心。兩對的速度不同，共發射五次。\n" +
             "3. 兩輪「分散＋踩塔」：一輪點名坦克與治療、另一輪點名 DPS（先後隨機）。沒被點名的那一組各踩一座塔，被點名的人身上有分散圈，不能進塔。\n" +
             "   站位固定：MT 北、ST 東、H1 西、H2 南、D1 西北、D2 東北、D3 西南、D4 東南；踩塔時站進塔裡，分散時站同一個方位靠外。\n" +
-            "4. 兩輪結束後回場地中間再引導兩批黃圈，然後到斜點貼邊躲最後的十字（橫向與縱向各一道）。\n\n" +
-            "推論或不確定的部分：圓形場地的半徑、最後十字的寬度、黃圈兩批各點哪四個人（這裡是坦克與治療一批、DPS 一批）。" +
+            "4. 兩輪結束後回場地中間再引導兩批黃圈，然後到斜點貼邊應付最後的十字：橫向與縱向各一道，全員都會被打到，" +
+            "實戰的傷害隨距離衰減；模擬器不算傷害量，離場地中線 4 以內記一次警告。\n\n" +
+            "推論或不確定的部分：圓形場地的半徑、最後十字算「太近」的距離、黃圈兩批各點哪四個人（這裡是坦克與治療一批、DPS 一批）。" +
             "場地被破壞的外觀是用副本控制器的指令重現的，沒有實測過；魂塊的旋轉是每 0.1 秒更新一次位置，可能不如實戰平順。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -122,8 +123,9 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(OrbsLeaveAt, RemoveOrbs, "青之魂塊消失")
                 .At(GrandCrossData.CrossCastAt, () =>
                 {
-                    CastFromHelper(FirstTowerHelper, ActionId.大十字_十字, new Vector2(100, 38), 0, GrandCrossData.CrossCastShown);
-                    CastFromHelper(FirstTowerHelper + 1, ActionId.大十字_十字, new Vector2(38, 100), (float)(Math.PI / 2), GrandCrossData.CrossCastShown);
+                    for (var i = 0; i < GrandCrossData.CrossCasters.Length; i++)
+                        CastFromHelper(FirstTowerHelper + i, ActionId.大十字_十字, GrandCrossData.CrossCasters[i], GrandCrossData.CrossHeadings[i],
+                            GrandCrossData.CrossCastShown);
                 }, "最後的十字讀條")
                 .At(GrandCrossData.CrossAt, ResolveCross, "最後的十字結算")
                 .At(RestoreAt, () =>
@@ -347,13 +349,29 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void ResolveCross()
         {
+            // 實戰這一下全員都會被打到，傷害隨距離衰減（使用者說明）；演出照記錄檔由兩個施法者各打全員一次。
+            // 模擬器不算傷害量，判定改成：離場地中線太近的人記一次警告。
             var band = ActionArea.Rectangle(100, GrandCrossData.CrossHalfWidth * 2);
-            Run(new SimMechanic[]
+            var mechanics = new List<SimMechanic>();
+            for (var i = 0; i < GrandCrossData.CrossCasters.Length; i++)
             {
-                Avoid("最後的十字（縱向）", ActionId.大十字_十字, new Vector2(100, 38), FirstTowerHelper, band, 0, MechanicFailureSeverity.Warning),
-                Avoid("最後的十字（橫向）", ActionId.大十字_十字, new Vector2(38, 100), FirstTowerHelper + 1, band, (float)(Math.PI / 2),
-                    MechanicFailureSeverity.Warning)
-            });
+                var index = i;
+                var name = index == 0 ? "最後的十字（縱向，離中線太近）" : "最後的十字（橫向，離中線太近）";
+                mechanics.Add(new AreaMechanic(name, band, GrandCrossData.CrossBandOrigins[index])
+                {
+                    Heading = GrandCrossData.CrossHeadings[index],
+                    MaxPlayers = 0,
+                    FailureSeverity = MechanicFailureSeverity.Warning,
+                    Visual = result =>
+                    {
+                        var actor = Helper(FirstTowerHelper + index, GrandCrossData.CrossCasters[index], GrandCrossData.CrossHeadings[index]);
+                        actor.ExecuteActionEffect(ActionId.大十字_十字, actor, GrandCrossData.CrossHeadings[index], AliveParty, 8, 0.6f);
+                    },
+                    Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot))
+                        .WithAttribution(result.Participants.Select(member => member.Slot)), result)
+                });
+            }
+            Run(mechanics);
         }
 
         // ── 隊友的走位 ──
