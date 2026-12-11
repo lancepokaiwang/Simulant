@@ -30,6 +30,17 @@ namespace Simulant.Content.NecronEx
         暗黑死腕_兩翼 = 0xAE44,
         /// <summary>暗氣流：三分之二的半場刀（長 100、寬 24，讀條列顯示 0.7 秒）。</summary>
         暗氣流 = 0xAE0B,
+
+        /// <summary>死亡警告的讀條與辣尾（讀條列顯示 4.7 秒，中間寬 12 的直條）：之後四隻觸手朝東放直線，東側只剩一排安全。</summary>
+        死亡警告_東側四線 = 0xAE15,
+        /// <summary>死亡警告：之後四隻觸手朝西放直線，西側只剩一排安全。</summary>
+        死亡警告_西側四線 = 0xAE16,
+        /// <summary>場中觸手的橫向直線（長 24、寬 6，讀條列顯示 2.7 秒）。</summary>
+        壓潰_場中 = 0xAE17,
+        /// <summary>黑暗一擊的讀條（讀條列顯示 3.7 秒）。</summary>
+        黑暗一擊_讀條 = 0xAE39,
+        /// <summary>黑暗一擊：以每個人為中心、半徑 10 的分散大圈。</summary>
+        黑暗一擊_大圈 = 0xAE3A,
     }
 
     /// <summary>狀態編號，取自同一份 ACT 記錄檔。</summary>
@@ -41,5 +52,7 @@ namespace Simulant.Content.NecronEx
         物理受傷加重 = 0xB7C,
         /// <summary>記錄檔中由首領附加、持續 60 秒的易傷；本模擬用作非致命失誤的處罰。</summary>
         受傷加重 = 0x6FD,
+        /// <summary>站在場中紫色區域時的持續傷害（記錄檔中為 15 秒）。</summary>
+        持續傷害 = 0x1035,
     }
 }

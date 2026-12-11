@@ -202,6 +202,44 @@ namespace Simulant.Content.NecronEx.Presets
             actor.Cast(action, target: actor, castTime: seconds, omenHeading: heading, executeOnFinish: false);
         }
 
+        /// <summary>從首領位置發出、要躲開的範圍，演出由首領自己播放。</summary>
+        protected internal AreaMechanic AvoidFromBoss(string name, ActionId action, ActionArea area, float heading = 0,
+            MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal)
+            => new AreaMechanic(name, area, new Vector2(Scene.NecronPosition.X, Scene.NecronPosition.Y))
+            {
+                Heading = heading,
+                MaxPlayers = 0,
+                FailureSeverity = severity,
+                Visual = result => Boss.ExecuteActionEffect(action, Boss, heading, result.HitActors, 8, 0.6f),
+                Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot))
+                    .WithAttribution(result.Participants.Select(member => member.Slot)), result)
+            };
+
+        /// <summary>以某位隊員為中心的分散：範圍內只能有他自己，重疊視為致命。該隊員已陣亡時不發生。</summary>
+        protected internal AreaMechanic Spread(string name, ActionId action, int target, float radius, int helper)
+        {
+            var mechanic = new AreaMechanic(name, ActionArea.Circle(radius), centerSlot: target)
+            {
+                MaxPlayers = 1,
+                FailureSeverity = MechanicFailureSeverity.Fatal
+            };
+            mechanic.Visual = result =>
+            {
+                if (IsAlive(target))
+                    Helper(helper, Arena.Party[target].Pos).ExecuteActionEffect(action, Arena.Party[target], hitTargets: result.HitActors);
+            };
+            mechanic.Failed = result => Report(result.DescribeFailure(name, new[] { target }, target)
+                .WithAttribution(result.Participants.Any(member => member.Slot == Self) ? new[] { Self } : Array.Empty<int>(), "可能是自身站得太近"), result);
+            return mechanic;
+        }
+
+        /// <summary>在隊員頭上顯示點名標記；已陣亡的人不會被點名。</summary>
+        protected void Marker(int slot, uint marker)
+        {
+            if (IsAlive(slot))
+                Arena.Party[slot].ActorControl(ActorControlCategory.TargetIcon, marker, Arena.Party[slot].Id);
+        }
+
         /// <summary>首領對全隊的傷害演出（沒有判定）。</summary>
         protected void Raidwide(ActionId action)
             => Boss.ExecuteActionEffect(action, Boss, null, AliveParty, 8, 0.6f);
