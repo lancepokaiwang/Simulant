@@ -231,18 +231,29 @@ namespace Simulant.Content.NecronEx.Presets
             return at >= SkipFrom ? at + SkipSeconds : at;
         }
 
-        private uint BossHp => Boss.Entity.HP;
+        /// <summary>
+        /// 首領目前的血量。由這裡自己記：實體身上的血量要等遊戲處理完封包才會更新，連續兩次扣血時讀到的會是舊值，
+        /// 會漏算傷害，血量歸零的那一下也可能沒有被發現。
+        /// </summary>
+        private double _bossHp;
 
         /// <summary>扣首領的血。流程在首領被打倒之前就結束時最少留 1；否則血量歸零就是打倒首領，本輪結束。</summary>
         private void HitBoss(double amount)
         {
-            var floor = CanDefeat ? 0u : 1u;
-            var hp = BossHp;
-            if (_defeated || amount < 1 || hp <= floor)
+            var floor = CanDefeat ? 0 : 1;
+            if (_defeated || amount <= 0 || _bossHp <= floor)
                 return;
-            Boss.TakeDamage((uint)Math.Min(amount, hp - floor));
-            if (CanDefeat && BossHp == 0)
-                BossDefeated();
+
+            _bossHp = Math.Max(floor, _bossHp - amount);
+            if (_bossHp >= 1)
+            {
+                Boss.SetHp((uint)Math.Ceiling(_bossHp));
+                return;
+            }
+
+            _bossHp = 0;
+            Boss.TakeDamage(uint.MaxValue);
+            BossDefeated();
         }
 
         private void BossDefeated()
@@ -275,6 +286,7 @@ namespace Simulant.Content.NecronEx.Presets
             _scriptedStart = Scripted(_realStart);
             _scriptedDone = 0;
             _playerDealt = 0;
+            _bossHp = DamageLogData.BossMaxHp;
             // 從中途開始的流程：首領的血量從記錄檔那個時間點的血量開始。
             HitBoss(DamageShare.BossTotal(_realStart));
             RegisterDamageTarget(Boss, amount =>
@@ -304,7 +316,7 @@ namespace Simulant.Content.NecronEx.Presets
             var real = RealTime(Now);
             var expected = PlayerDue(real) - PlayerDue(_realStart);
             var logged = 100.0 * (DamageLogData.BossMaxHp - DamageShare.BossTotal(real)) / DamageLogData.BossMaxHp;
-            var actual = 100.0 * BossHp / DamageLogData.BossMaxHp;
+            var actual = 100.0 * _bossHp / DamageLogData.BossMaxHp;
             var percent = expected < 1 ? 100 : 100 * _playerDealt / expected;
             var message = FormattableString.Invariant($"【輸出統計】你對首領的直接傷害 {_playerDealt:0}，記錄檔同位置同一段時間是 {expected:0}（達成 {percent:0.0}%）。") +
                 FormattableString.Invariant($"首領血量剩 {actual:0.0}%，記錄檔這時是 {logged:0.0}%。");
