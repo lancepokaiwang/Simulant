@@ -108,7 +108,8 @@ namespace Simulant.Content.NecronEx.Data
         //     三個洞的兩波：兩場是「乙、丙、甲」，只打到第一波的那一場第一波是甲。
         //   ・大手：第一、二波每場各一隻，位置每場不同；第三波兩場都沒有。
         // 〔自訂〕第二波用丙；第一、三波用甲、乙，順序隨機，第三個洞從看過的兩個裡隨機挑。因為三組不重疊，同一場不會重複出洞。
-        //         大手每場兩隻（看到的兩場都是兩隻），隨機落在三波中的兩波、該波隨機一個洞。「每場兩隻」沒有其他依據。
+        // 〔使用者說明，2026-12-11 確認〕大手每場剛好兩隻，唯一的限制是同一波不會出兩隻。
+        //         所以隨機落在三波中的兩波、該波隨機一個洞。
         private static readonly Vector2[] HolesA = { new Vector2(89, 108), new Vector2(96, 97) };
         private static readonly Vector2[] HolesAExtra = { new Vector2(114, 106), new Vector2(104, 100) };
         private static readonly Vector2[] HolesB = { new Vector2(105, 91), new Vector2(111, 97) };
