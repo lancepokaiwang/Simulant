@@ -50,7 +50,7 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>加入後半的各段。整場流程也用這個方法，確保兩邊的內容一致。</summary>
         internal static void AddBackHalf(NecronSequence owner, BlueShockwaveTanks tanks, bool hint)
         {
-            // 記錄檔的兩場第一次黑暗巨腕都是「中排＋南排」；這裡三種組合都可能出現。
+            // 第一次黑暗巨腕：「中排＋南排」或「北排＋南排」（使用者說明：不會同時佔住北排與中排）。
             GraspCombo.AddGraspCombo(owner, GraspPattern.TwoAny);
             owner.Add(NecronSchedule.SoulChain1, new SoulChain { Hint = hint });
             RingCombo.AddRingCombo(owner, GraspPattern.OneAny, SoulReapingStored.AnyOfFour, SoulReapingWave.Any);
