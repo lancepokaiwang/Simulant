@@ -60,8 +60,10 @@ namespace Simulant.Content.NecronEx.Presets
             owner.Add(NecronSchedule.FearOfDeath3, new FearOfDeath());
 
             // 第二次青藍環波：四個月環，期間先有兩隻巨手、再有一隻。兩次的時間重疊，用不同的實體；走位由青藍環波負責。
-            var first = owner.Add(NecronSchedule.Grasp3, new Grasp { Pattern = GraspPattern.TwoAny, SkipMoves = true });
-            var second = owner.Add(NecronSchedule.Grasp4, new Grasp { Pattern = GraspPattern.OneAny, SkipMoves = true, ActorSet = 1 });
+            // 巨手的排固定照記錄檔（先北排＋南排、再中排）：魂塊在排的分界線上，換成別的組合可能沒有地方可以同時躲月環與巨手，
+            // 只有一場記錄，無法確認實戰會不會出現別的組合。
+            var first = owner.Add(NecronSchedule.Grasp3, new Grasp { Pattern = GraspPattern.NorthSouth, SkipMoves = true });
+            var second = owner.Add(NecronSchedule.Grasp4, new Grasp { Pattern = GraspPattern.Middle, SkipMoves = true, ActorSet = 1 });
             var rings = new RingWave { FourRings = true };
             rings.Sweeps.Add(RingCombo.Sweep(first, NecronSchedule.Grasp3 - NecronSchedule.RingWave2));
             rings.Sweeps.Add(RingCombo.Sweep(second, NecronSchedule.Grasp4 - NecronSchedule.RingWave2));
