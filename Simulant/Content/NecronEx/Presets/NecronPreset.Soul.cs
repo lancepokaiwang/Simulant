@@ -7,6 +7,7 @@ using Simulant.Simulation.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.NecronEx.Presets
@@ -14,6 +15,56 @@ namespace Simulant.Content.NecronEx.Presets
     // 青藍之魂、青藍連魂共用的部分：儲存的四種技能（鋼鐵、月環、兩翼、辣尾）與二重／四重的扇形分攤。
     internal abstract partial class NecronPreset
     {
+        // ── 輪盤上存放技能的格子 ──
+        private SimActor[] _wheel = Array.Empty<SimActor>();
+        private readonly bool[] _wheelShown = new bool[4];
+
+        /// <summary>取得輪盤的四個格子（串接時整個流程共用）。</summary>
+        protected void AcquireWheel(Action ready)
+            => AcquireShared("輪盤的格子", 4, Scene.WheelSlotBaseId, Scene.NecronNameId, actors =>
+            {
+                _wheel = actors;
+                ready();
+            });
+
+        /// <summary>
+        /// 依「下一個要放的是第 nextSlot 格」排好還在輪盤上的格子：下一個要放的在最下面。
+        /// </summary>
+        protected void ArrangeWheel(int nextSlot)
+        {
+            for (var slot = 0; slot < _wheel.Length; slot++)
+                if (_wheelShown[slot])
+                    _wheel[slot].ActorSetPos(SoulChainData.WheelPosition(SoulChainData.WheelPositionOf(slot, nextSlot)), 0);
+        }
+
+        /// <summary>第 slot 格存入技能：格子出現在輪盤上並與首領連線（實戰中顯示羅馬數字）。</summary>
+        protected void StoreWheelSlot(int slot, int nextSlot = 0)
+        {
+            if (slot >= _wheel.Length)
+                return;
+            _wheelShown[slot] = true;
+            _wheel[slot].ActorSetPos(SoulChainData.WheelPosition(SoulChainData.WheelPositionOf(slot, nextSlot)), 0);
+            _wheel[slot].TetherTo(Boss, SoulChainData.SlotTether(slot));
+        }
+
+        /// <summary>第 slot 格的技能放出去了：連線消失，格子收回場外。</summary>
+        protected void ClearWheelSlot(int slot)
+        {
+            if (slot >= _wheel.Length || !_wheelShown[slot])
+                return;
+            _wheelShown[slot] = false;
+            if (!_wheel[slot].IsActive)
+                return;
+            _wheel[slot].CancelTether();
+            _wheel[slot].ActorSetPos(new Vector3(ParkedPosition, 0), 0);
+        }
+
+        protected void ClearWheel()
+        {
+            for (var slot = 0; slot < _wheel.Length; slot++)
+                ClearWheelSlot(slot);
+        }
+
         /// <summary>首領身上顯示儲存技能的標記。</summary>
         protected void ShowSoulMarker(SoulKind kind)
             => Boss.ActorControl(ActorControlCategory.TargetIcon, SoulReapingData.Marker(kind), Boss.Id);
@@ -119,8 +170,10 @@ namespace Simulant.Content.NecronEx.Presets
                     FailureSeverity = MechanicFailureSeverity.Warning,
                     Visual = result =>
                     {
+                        // 扇形由站在首領位置的輔助施法者朝被瞄準的人放出，技能的目標是施法者自己，方向由面向決定。
+                        // 記錄檔中這個技能不是以玩家為目標；以玩家為目標時特效會反過來，看起來像玩家打向首領（使用者回報）。
                         var helper = Helper(firstHelper + index, origin, heading);
-                        helper.ExecuteActionEffect(action, snapshot.Get(target).Actor, heading, result.HitActors, 8, 0.6f);
+                        helper.ExecuteActionEffect(action, helper, heading, result.HitActors, 8, 0.6f);
                         foreach (var member in result.Participants)
                             if (IsAlive(member.Slot))
                                 member.Actor.SetStatus(StatusId.魔法受傷加重, SoulReapingData.VulnerabilityDuration, 0, Boss);

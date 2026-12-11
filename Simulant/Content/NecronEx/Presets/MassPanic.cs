@@ -173,7 +173,8 @@ namespace Simulant.Content.NecronEx.Presets
             Scheduler.ScheduleAfter(MassPanicData.RemoveDelay, () => MapEffect(tower.MapSlot, MassPanicData.RemoveValue), "踩掉的塔消失");
 
             var helper = Helper(BurstHelper, tower.Position);
-            helper.ExecuteActionEffect(ActionId.恐慌之痕, helper, null, inside.Select(slot => Arena.Party[slot]), 8, 0.6f);
+            // 記錄檔中恐慌之痕是以塔的位置為落點的技能。
+            helper.ExecuteActionEffectAt(ActionId.恐慌之痕, new Vector3(tower.Position, 0), 0, 0.6f, inside.Select(slot => Arena.Party[slot]), 8);
             _host.LogSim($"群體恐慌：{Now:0.00} 秒踩掉 {tower.Required} 人塔 <{tower.Position.X:0}, {tower.Position.Y:0}>（{string.Join("、", inside.Select(slot => Roles[slot]))}）。");
 
             // 身上還有上一座塔的魔法受傷加重就再踩，會陣亡。

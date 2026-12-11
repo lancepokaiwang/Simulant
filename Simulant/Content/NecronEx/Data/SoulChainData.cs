@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Numerics;
 
 namespace Simulant.Content.NecronEx.Data
 {
@@ -47,6 +48,46 @@ namespace Simulant.Content.NecronEx.Data
         /// 從第 1 格開始（等於沒轉）沒有出現過，不列入。
         /// </summary>
         internal static readonly int[] StartSlots = { 1, 2, 3 };
+
+        // ── 輪盤上的格子 ──
+        /// <summary>
+        /// 存入第 1 到第 4 格時，那一格與首領之間的連線編號。〔記錄檔〕單獨的青藍之魂只有 0x15B，青藍連魂依序是 0x15B 到 0x15E；
+        /// 使用者說明：存放後輪盤上會出現羅馬數字 I 到 IV。〔推論〕羅馬數字就是這四種連線的外觀。
+        /// </summary>
+        internal const uint FirstSlotTether = 0x15B;
+        internal static uint SlotTether(int slot) => FirstSlotTether + (uint)slot;
+        /// <summary>青藍連魂：每個標記出現後多久，那一格出現連線。〔記錄檔〕</summary>
+        internal const double SlotDelay = 2.72;
+        /// <summary>單獨的青藍之魂：讀條開始後多久，第一格出現連線。〔記錄檔〕三次都是 4.74。</summary>
+        internal const double SingleSlotAt = 4.74;
+
+        /// <summary>
+        /// 輪盤是首領身前一個直立的圓，四個格子在圓上：下、西、上、東（從場地往首領看是順時針）。
+        /// 〔記錄檔〕四個格子的實體位置：半徑約 5.1，存入時依序是下（第 1 格）、西、上、東。
+        /// 實戰中這四個實體附著在首領的模型上，會跟著首領的動作前後上下移動（Y 約 79.7 到 84.1、圓心高度約 7.5 到 9.8）；
+        /// 模擬器不知道怎麼附著，只能放在固定的位置。〔自訂〕取存入期間的位置。
+        /// </summary>
+        internal const float WheelRadius = 5.116f;
+        internal const float WheelY = 82.9f;
+        internal const float WheelCenterHeight = 9.2f;
+
+        /// <summary>輪盤上第 position 個位置（0 下、1 西、2 上、3 東）的座標；Z 為高度。</summary>
+        internal static Vector3 WheelPosition(int position)
+        {
+            switch (((position % 4) + 4) % 4)
+            {
+                case 0: return new Vector3(100, WheelY, WheelCenterHeight - WheelRadius);
+                case 1: return new Vector3(100 - WheelRadius, WheelY, WheelCenterHeight);
+                case 2: return new Vector3(100, WheelY, WheelCenterHeight + WheelRadius);
+                default: return new Vector3(100 + WheelRadius, WheelY, WheelCenterHeight);
+            }
+        }
+
+        /// <summary>
+        /// 輪盤轉到「下一個要放的是第 nextSlot 格」時，第 slot 格在輪盤上的哪個位置：下一個要放的那一格在最下面，其餘照順序排。
+        /// 〔記錄檔〕靈魂輪轉後從第 4 格開始的那一次，第 4 格在下、第 1 格在西、第 2 格在上、第 3 格在東。
+        /// </summary>
+        internal static int WheelPositionOf(int slot, int nextSlot) => ((slot - nextSlot) % 4 + 4) % 4;
 
         /// <summary>釋放的順序：從 startSlot 那一格開始，照存入的順序繞一圈。</summary>
         internal static SoulKind[] ReleaseOrder(SoulKind[] stored, int startSlot)

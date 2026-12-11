@@ -82,6 +82,8 @@ namespace Simulant.Content.NecronEx.Presets
             _four = Wave == SoulReapingWave.Any ? Random.Next(2) == 0 : Wave == SoulReapingWave.Four;
         }
 
+        protected override void PrepareAdditionalActors(Action ready) => AcquireWheel(ready);
+
         protected override SimPosition InitialPartyPosition(int slot) => Spot(new Vector2(100, 96 + slot * 1.2f), 2.5f);
 
         protected override void SchedulePrelude()
@@ -112,6 +114,7 @@ namespace Simulant.Content.NecronEx.Presets
                 {
                     Boss.ExecuteActionEffect(ActionId.靈魂輪轉, Boss, null, null, 1, 0.6f);
                     SetPointer(0);
+                    ArrangeWheel(_startSlot);
                     if (Hint)
                         GameChat.SendEcho($"【提示】釋放順序：{Names(_order)}", playSound: false);
                 }, "靈魂輪轉讀條結算，輪盤轉到新的起點")
@@ -129,7 +132,9 @@ namespace Simulant.Content.NecronEx.Presets
             for (var i = 0; i < SoulChainData.MarkerAt.Length; i++)
             {
                 var index = i;
-                timeline.At(SoulChainData.MarkerAt[index], () => ShowSoulMarker(_stored[index]), $"存入第 {index + 1} 個技能的標記");
+                timeline
+                    .At(SoulChainData.MarkerAt[index], () => ShowSoulMarker(_stored[index]), $"存入第 {index + 1} 個技能的標記")
+                    .At(SoulChainData.MarkerAt[index] + SoulChainData.SlotDelay, () => StoreWheelSlot(index), $"輪盤的第 {index + 1} 格存入技能");
             }
 
             for (var i = 0; i < SoulChainData.ReleaseCastAt.Length; i++)
@@ -139,6 +144,12 @@ namespace Simulant.Content.NecronEx.Presets
                 var hitAt = castAt + SoulChainData.ReleaseDelay;
                 timeline
                     .At(castAt, () => CastStoredSoul(_order[index], FirstStoredHelper), $"第 {index + 1} 個技能讀條")
+                    // 放出去的那一格消失，輪盤轉到下一格。
+                    .At(castAt + SoulChainData.AdvanceDelay, () =>
+                    {
+                        ClearWheelSlot((_startSlot + index) % _order.Length);
+                        ArrangeWheel((_startSlot + index + 1) % _order.Length);
+                    }, $"輪盤的第 {(_startSlot + index) % 4 + 1} 格放完")
                     .At(hitAt, () => ResolveStoredSoul(_order[index], FirstStoredHelper), $"第 {index + 1} 個技能結算");
                 if (index + 1 < SoulChainData.ReleaseCastAt.Length)
                 {
@@ -162,6 +173,7 @@ namespace Simulant.Content.NecronEx.Presets
         protected override void OnStop()
         {
             base.OnStop();
+            ClearWheel();
             if (Boss != null && Boss.IsActive)
                 Boss.ActorControl(ActorControlCategory.SetModelState, 0);
         }
