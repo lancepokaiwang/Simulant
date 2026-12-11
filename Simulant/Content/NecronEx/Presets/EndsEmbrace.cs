@@ -44,19 +44,8 @@ namespace Simulant.Content.NecronEx.Presets
         {
         }
 
-        protected override void PrepareAdditionalActors(Action ready)
-        {
-            var actorReady = SimScene.WhenAllActorsReady(_hands.Length, ready);
-            for (var i = 0; i < _hands.Length; i++)
-            {
-                var index = i;
-                SpawnMechanicActor(Scene.HandBaseId, Scene.HandNameId, ParkedPosition, 0, actor =>
-                {
-                    _hands[index] = actor;
-                    actorReady();
-                });
-            }
-        }
+        // 觸手先放在場外遠處，要用時才移到位置上。
+        protected override void PrepareAdditionalActors(Action ready) => AcquireHands(_hands, ready);
 
         protected override SimPosition InitialPartyPosition(int slot) => DropSpot(slot);
 

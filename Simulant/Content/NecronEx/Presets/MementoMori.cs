@@ -86,20 +86,8 @@ namespace Simulant.Content.NecronEx.Presets
                 : (int)Row;
         }
 
-        protected override void PrepareAdditionalActors(Action ready)
-        {
-            // 觸手先生成在場外遠處，辣尾之後才移到場中。
-            var actorReady = SimScene.WhenAllActorsReady(_hands.Length, ready);
-            for (var i = 0; i < _hands.Length; i++)
-            {
-                var index = i;
-                SpawnMechanicActor(Scene.HandBaseId, Scene.HandNameId, ParkedPosition, 0, actor =>
-                {
-                    _hands[index] = actor;
-                    actorReady();
-                });
-            }
-        }
+        // 觸手先放在場外遠處，要用時才移到位置上。
+        protected override void PrepareAdditionalActors(Action ready) => AcquireHands(_hands, ready);
 
         // 開場在場地中間一帶，辣尾讀條時才往兩側散開。
         protected override SimPosition InitialPartyPosition(int slot) => Spot(new Vector2(100, 91 + slot * 2.6f), 1.5f);

@@ -43,6 +43,68 @@ namespace Simulant.Content.NecronEx.Presets
         private bool _wipeScheduled;
         private bool _complete;
 
+        // ── 作為串接流程的子段落執行（做法比照絕伊甸的 U7aPreset）──
+        /// <summary>為 true 時本預設由另一個預設串接執行，不自行準備場景，也不自行結束本輪。</summary>
+        internal bool Embedded { get; private set; }
+        private NecronPreset _root;
+        /// <summary>串接流程最上層的預設；單獨執行時是自己。失誤紀錄與全滅判斷都記在這裡。</summary>
+        private NecronPreset Root => _root ?? this;
+        /// <summary>串接流程共用的觸手。各段依序使用，不必每段各生成一批。</summary>
+        internal SimActor[] HandPool;
+
+        internal void Embed(NecronPreset parent)
+        {
+            AdoptRuntime(parent);
+            Embedded = true;
+            _root = parent.Root;
+            PlayerSlot = parent.PlayerSlot;
+            PrepareExercise();
+        }
+
+        internal void EmbedActors(NecronPreset parent, Action ready)
+        {
+            Boss = parent.Boss;
+            Array.Copy(parent.Helpers, Helpers, Helpers.Length);
+            PrepareAdditionalActors(ready);
+        }
+
+        /// <summary>把子段落排進父時間軸：offset 為子段落零點相對父零點的秒數。子段落各自的開場前置動作（仇恨、普攻）不會執行。</summary>
+        internal void EmbedInto(SimTimeline timeline, NecronPreset parent, double offset)
+        {
+            Origin = parent.Origin + offset;
+            timeline.At(offset, BuildExercise());
+        }
+
+        internal void EmbedStop() => OnStop();
+
+        /// <summary>取得本段要用的觸手：單獨執行時自己生成，串接時從共用的觸手裡拿。</summary>
+        protected void AcquireHands(SimActor[] hands, Action ready)
+        {
+            if (!Embedded)
+            {
+                SpawnHands(hands, ready);
+                return;
+            }
+
+            Array.Copy(Root.HandPool, hands, hands.Length);
+            ready();
+        }
+
+        /// <summary>生成觸手並放在場外遠處，要用時才移到位置上。</summary>
+        protected void SpawnHands(SimActor[] hands, Action ready)
+        {
+            var actorReady = SimScene.WhenAllActorsReady(hands.Length, ready);
+            for (var i = 0; i < hands.Length; i++)
+            {
+                var index = i;
+                SpawnMechanicActor(Scene.HandBaseId, Scene.HandNameId, ParkedPosition, 0, actor =>
+                {
+                    hands[index] = actor;
+                    actorReady();
+                });
+            }
+        }
+
         [SimOption(Optional = true)]
         public Role8 PlayerSlot { get; set; } = Role8.MT;
 
@@ -288,7 +350,8 @@ namespace Simulant.Content.NecronEx.Presets
         {
             foreach (var slot in error.Offenders)
                 MarkOffender(slot);
-            var message = FormattableString.Invariant($"[{_preset.Name}] {Now:0.000} 秒：") + error.Format(Self, s => Roles[s]);
+            // 串接時顯示所在段落的名稱，時間以整個流程的零點為準。
+            var message = FormattableString.Invariant($"[{(Embedded ? Name : _preset.Name)}] {Root.Now:0.000} 秒：") + error.Format(Self, s => Roles[s]);
             _host.LogWarning(message);
             GameChat.SendEcho(message, playSound: true);
             if (result == null)
@@ -320,8 +383,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void MarkOffender(int slot)
         {
-            _failedSelf |= slot == Self;
-            if (slot >= 0 && slot < Arena.Party.Count && _marked.Add(slot))
+            Root._failedSelf |= slot == Self;
+            if (slot >= 0 && slot < Arena.Party.Count && Root._marked.Add(slot))
                 VfxManager.ShowLockOn(Arena.Party[slot].Address, "m0489trg_b0c");
         }
 
@@ -344,14 +407,17 @@ namespace Simulant.Content.NecronEx.Presets
                     GameChat.SendEcho("【你已陣亡】模擬會繼續進行，可按「停止模擬」結束或重新開始。", playSound: true);
             }
 
-            if (_wipeScheduled || AliveParty.Any())
+            if (Root._wipeScheduled || AliveParty.Any())
                 return;
-            _wipeScheduled = true;
+            Root._wipeScheduled = true;
             Scheduler.ScheduleAfter(1.5, () => throw new SimMechanicFailedException("全滅", "全員陣亡。"), "全員陣亡，結束模擬");
         }
 
         protected void Complete()
         {
+            if (Embedded)
+                return;
+
             _complete = true;
             if (!_failedSelf && IsAlive(Self))
                 VfxManager.ShowLockOn(Arena.Party[Self].Address, "m0489trg_a0c");

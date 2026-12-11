@@ -62,9 +62,18 @@ namespace Simulant.Content.NecronEx.Presets
 
         private const int FirstStripHelper = 0;
         private const int FirstConeHelper = 2;
-        private const double WavesAt = SoulReapingData.WavesAt;
         private bool _wings;
         private bool _four;
+        internal bool Wings => _wings;
+        internal bool Four => _four;
+        /// <summary>
+        /// 二重波／四重波開始讀條的時間。預設緊接在青藍之魂之後；串接時第二次青藍之魂要隔約 38.6 秒才讀波，
+        /// 之後的時間（儲存的技能、扇形）都跟著順延。
+        /// </summary>
+        internal double WaveCastAt = SoulReapingData.WaveCastAt;
+        private double Shift => WaveCastAt - SoulReapingData.WaveCastAt;
+        private double StoredCastAt => SoulReapingData.StoredCastAt + Shift;
+        private double WavesAt => SoulReapingData.WavesAt + Shift;
 
         protected override double OpeningLeadIn => 3;
 
@@ -92,6 +101,8 @@ namespace Simulant.Content.NecronEx.Presets
         protected override SimTimeline BuildExercise()
         {
             var wave = _four ? ActionId.青藍四重波 : ActionId.青藍二重波;
+            // 儲存後隔很久才放的時候，中間還有別的機制，不在看到標記時就集合。
+            var immediate = Shift < 0.5;
             return new SimTimeline()
                 .At(0, () =>
                 {
@@ -101,15 +112,19 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(SoulReapingData.MarkerAt, () => Boss.ActorControl(ActorControlCategory.TargetIcon,
                     _wings ? SoulReapingData.WingsMarker : SoulReapingData.TailMarker, Boss.Id), "首領身上出現儲存技能的標記")
                 // 看到標記後先照四人一組的位置站；讀條出來如果是四重波再分成兩人一組。
-                .At(SoulReapingData.MarkerAt + 0.8, () => MoveAll(slot => StackSpot(slot, false), SoulReapingData.WaveCastAt - 0.5,
-                    SoulReapingData.WaveCastAt + 0.6, urgent: true), "依儲存的技能到安全區集合")
-                .At(SoulReapingData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍之魂, Boss, null, null, 1, 0.6f), "青藍之魂讀條結算")
-                .At(SoulReapingData.WaveCastAt, () => CastBoss(wave, SoulReapingData.WaveCastShown), "二重波／四重波讀條")
-                .At(SoulReapingData.WaveCastAt + 0.6, () => MoveAll(slot => StackSpot(slot, _four), SoulReapingData.StoredCastAt - 1,
-                    WavesAt + 0.3, urgent: true), "依讀條分成四人或兩人一組")
-                .At(SoulReapingData.WaveEffectAt, () => Boss.ExecuteActionEffect(wave, Boss, null, null, 1, 0.6f), "二重波／四重波讀條結算")
-                .At(SoulReapingData.StoredCastAt, () =>
+                .At(SoulReapingData.MarkerAt + 0.8, () =>
                 {
+                    if (immediate)
+                        MoveAll(slot => StackSpot(slot, false), WaveCastAt - 0.5, WaveCastAt + 0.6, urgent: true);
+                }, "依儲存的技能到安全區集合")
+                .At(SoulReapingData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍之魂, Boss, null, null, 1, 0.6f), "青藍之魂讀條結算")
+                .At(WaveCastAt, () => CastBoss(wave, SoulReapingData.WaveCastShown), "二重波／四重波讀條")
+                .At(WaveCastAt + 0.6, () => MoveAll(slot => StackSpot(slot, _four), StoredCastAt - 1,
+                    WavesAt + 0.3, urgent: true), "依讀條分成四人或兩人一組")
+                .At(SoulReapingData.WaveEffectAt + Shift, () => Boss.ExecuteActionEffect(wave, Boss, null, null, 1, 0.6f), "二重波／四重波讀條結算")
+                .At(StoredCastAt, () =>
+                {
+                    Boss.ExecuteActionEffect(_wings ? ActionId.青藍波動_兩翼動作 : ActionId.青藍波動_辣尾動作, Boss, null, null, 1, 0.6f);
                     if (_wings)
                     {
                         CastFromHelper(FirstStripHelper, ActionId.青藍波動_兩翼, ColdGripData.WestWing, 0, SoulReapingData.StoredCastShown);
@@ -118,7 +133,7 @@ namespace Simulant.Content.NecronEx.Presets
                     else
                         CastFromHelper(FirstStripHelper, ActionId.青藍波動_辣尾, SoulReapingData.TailOrigin, 0, SoulReapingData.StoredCastShown);
                 }, "儲存的技能讀條")
-                .At(SoulReapingData.StoredAt, ResolveStored, "儲存的技能結算")
+                .At(SoulReapingData.StoredAt + Shift, ResolveStored, "儲存的技能結算")
                 .At(WavesAt, ResolveWaves, "分攤扇形結算")
                 .At(WavesAt + 1.8, Complete, "青藍之魂結束");
         }

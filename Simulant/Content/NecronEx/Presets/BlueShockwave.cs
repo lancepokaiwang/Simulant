@@ -50,6 +50,13 @@ namespace Simulant.Content.NecronEx.Presets
         private const double FirstHitAt = BlueShockwaveData.FirstHitAt;
         private const double SecondHitAt = BlueShockwaveData.SecondHitAt;
         private int _firstTarget = -1;
+        /// <summary>讀條開始時仇恨第一位的坦克，以及另一位坦克。換坦時由後者挑釁；無敵單吃時由前者開無敵。</summary>
+        private int _firstTank;
+        private int _secondTank = 1;
+        /// <summary>串接時延後全隊走位的秒數（前一個機制還沒結束時使用）。</summary>
+        internal double MoveDelay;
+        /// <summary>串接時，第二段之後隊友 MT 把仇恨挑釁回來（記錄檔中兩次青藍衝擊都是 MT 吃第一段）。</summary>
+        internal bool ProvokeBack;
         /// <summary>讀條開始時鎖定的第一段目標。</summary>
         private SimActor _aimed;
 
@@ -89,25 +96,37 @@ namespace Simulant.Content.NecronEx.Presets
                     _aimed = TopEnmity();
                     if (_aimed != null)
                         Boss.ActorControl(ActorControlCategory.TargetIcon, BlueShockwaveData.BossMarker, _aimed.Id);
-                    MoveAll(Position, 3, SecondHitAt + 0.3, urgent: true);
-                }, "青藍衝擊讀條，全隊就位")
+                    _firstTank = _aimed != null && Arena.Party.IndexOf(_aimed) == 1 ? 1 : 0;
+                    _secondTank = 1 - _firstTank;
+                }, "青藍衝擊讀條")
+                .At(MoveDelay, () => MoveAll(Position, MoveDelay + 3, SecondHitAt + 0.3, urgent: true), "全隊就位")
                 .At(BlueShockwaveData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍衝擊_讀條, Boss, null, null, 1, 0.6f), "青藍衝擊讀條結算")
                 .At(FirstHitAt - 1.5, () =>
                 {
                     // 隊友 MT 選擇無敵單吃時，在第一段前開無敵。
-                    if (Tanks == BlueShockwaveTanks.Invulnerable && Self != 0 && IsAlive(0))
-                        Arena.EntityManager.UseInvulnerability(Arena.Party[0]);
+                    if (Tanks == BlueShockwaveTanks.Invulnerable && Self != _firstTank && IsAlive(_firstTank))
+                        Arena.EntityManager.UseInvulnerability(Arena.Party[_firstTank]);
                 }, "隊友坦克開啟無敵")
                 .At(FirstHitAt, () => ResolveCone("青藍衝擊第一段", second: false), "青藍衝擊第一段")
                 .At(FirstHitAt + 0.5, () =>
                 {
-                    // 換坦：隊友 ST 挑釁。ST 是玩家本人時由玩家自己處理。
-                    if (Tanks == BlueShockwaveTanks.Swap && Self != 1 && IsAlive(1))
-                        Arena.EntityManager.UsePartyEnmityAction(Arena.Party[1], true, Boss);
+                    // 換坦：沒吃第一段的那位坦克挑釁。他是玩家本人時由玩家自己處理。
+                    if (Tanks == BlueShockwaveTanks.Swap && Self != _secondTank && IsAlive(_secondTank))
+                        Arena.EntityManager.UsePartyEnmityAction(Arena.Party[_secondTank], true, Boss);
                 }, "隊友坦克挑釁")
                 .At(BlueShockwaveData.SecondEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍衝擊_第二段動作, Boss, null, null, 1, 0.6f), "青藍衝擊第二段動作")
                 .At(SecondHitAt, () => ResolveCone("青藍衝擊第二段", second: true), "青藍衝擊第二段")
-                .At(SecondHitAt + 0.85, AttackTopEnmity, "首領普攻")
+                .At(SecondHitAt + 0.85, () =>
+                {
+                    // 串接時普攻由整個流程統一安排。
+                    if (!Embedded)
+                        AttackTopEnmity();
+                }, "首領普攻")
+                .At(SecondHitAt + 2.0, () =>
+                {
+                    if (ProvokeBack && Tanks == BlueShockwaveTanks.Swap && Self != 0 && IsAlive(0) && TopEnmity() != Arena.Party[0])
+                        Arena.EntityManager.UsePartyEnmityAction(Arena.Party[0], true, Boss);
+                }, "隊友 MT 挑釁回來")
                 .At(SecondHitAt + 2.5, Complete, "青藍衝擊結束");
 
         private void ResolveCone(string name, bool second)

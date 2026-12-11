@@ -1,0 +1,57 @@
+using Simulant.Content.NecronEx.Data;
+using System.Linq;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    public class NecronScheduleTests
+    {
+        [Fact]
+        public void Front_half_casts_are_in_order()
+        {
+            var casts = new[]
+            {
+                NecronSchedule.BlueShockwave1, NecronSchedule.FearOfDeath1, NecronSchedule.ColdGrip1, NecronSchedule.MementoMori1,
+                NecronSchedule.SoulReaping1, NecronSchedule.SoulReaping2, NecronSchedule.FearOfDeath2, NecronSchedule.EndsEmbrace1,
+                NecronSchedule.BlueShockwave2, NecronSchedule.Blight2, NecronSchedule.GrandCross
+            };
+            Assert.Equal(casts.OrderBy(time => time), casts);
+        }
+
+        [Fact]
+        public void Each_front_half_mechanic_resolves_before_the_next_one_needs_the_party()
+        {
+            // 青藍衝擊第二段之後才是死之恐懼。
+            Assert.True(NecronSchedule.BlueShockwave1 + BlueShockwaveData.SecondHitAt < NecronSchedule.FearOfDeath1);
+            // 死之恐懼的直線結算後，暗黑死腕的走位（讀條後 1.5 秒）才開始。
+            Assert.True(NecronSchedule.FearOfDeath1 + FearOfDeathData.LinesAt < NecronSchedule.ColdGrip1 + 1.5);
+            Assert.True(NecronSchedule.ColdGrip1 + ColdGripData.CleaveAt < NecronSchedule.MementoMori1);
+            Assert.True(NecronSchedule.MementoMori1 + MementoMoriData.ZoneEndsAt < NecronSchedule.SoulReaping1);
+            Assert.True(NecronSchedule.SoulReaping1 + SoulReapingData.WavesAt < NecronSchedule.SoulReaping2);
+            Assert.True(NecronSchedule.FearOfDeath2 + FearOfDeathData.LinesAt < NecronSchedule.EndsEmbrace1 + EndsEmbraceData.DropAt);
+            // 引導之翼的直線在第二次青藍衝擊讀條開始後才結算，但早於第一段扇形。
+            Assert.True(NecronSchedule.EndsEmbrace1 + EndsEmbraceData.LinesAt > NecronSchedule.BlueShockwave2);
+            Assert.True(NecronSchedule.EndsEmbrace1 + EndsEmbraceData.LinesAt < NecronSchedule.BlueShockwave2 + 2.2);
+            Assert.True(NecronSchedule.BlueShockwave2 + BlueShockwaveData.SecondHitAt < NecronSchedule.Blight2);
+            // 放出儲存技能的扇形在大十字讀條前結算。
+            Assert.True(NecronSchedule.Blight2 + SoulReapingData.WavesAt - SoulReapingData.WaveCastAt < NecronSchedule.GrandCross);
+        }
+
+        [Fact]
+        public void The_second_soul_matches_the_log_timing()
+        {
+            // 記錄檔：二重波讀條 118.92，儲存的技能 125.08，扇形 125.26。
+            var shift = NecronSchedule.Blight2 - NecronSchedule.SoulReaping2 - SoulReapingData.WaveCastAt;
+            Assert.Equal(125.08, NecronSchedule.SoulReaping2 + SoulReapingData.StoredAt + shift, 1);
+            Assert.Equal(125.26, NecronSchedule.SoulReaping2 + SoulReapingData.WavesAt + shift, 1);
+        }
+
+        [Fact]
+        public void Auto_attacks_are_sorted_and_never_land_during_a_tank_buster()
+        {
+            Assert.Equal(NecronSchedule.FrontAutoAttacks.OrderBy(time => time), NecronSchedule.FrontAutoAttacks);
+            foreach (var start in new[] { NecronSchedule.BlueShockwave1, NecronSchedule.BlueShockwave2 })
+                Assert.DoesNotContain(NecronSchedule.FrontAutoAttacks, time => time > start && time < start + BlueShockwaveData.SecondHitAt);
+        }
+    }
+}
