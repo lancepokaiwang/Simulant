@@ -45,6 +45,11 @@ namespace Simulant.Content.NecronEx
         internal const uint LaserOrbBaseIdB = 18761;
         /// <summary>這個副本的副本控制器編號。〔記錄檔〕</summary>
         internal const uint DirectorId = 0x80034E89;
+        /// <summary>小怪階段的招死之手（小觸手）與邀死之手（大觸手）。〔記錄檔〕血量都是 463218。</summary>
+        internal const uint SmallAddBaseId = 18705;
+        internal const uint BigAddBaseId = 18706;
+        internal const uint BigAddNameId = 14096;
+        internal const uint AddMaxHp = 463218;
         internal const uint HandNameId = 14094;
         /// <summary>場地中心。記錄檔中各實體以 (100, 100) 為中心分布。</summary>
         internal static readonly Vector2 Center = new Vector2(100, 100);

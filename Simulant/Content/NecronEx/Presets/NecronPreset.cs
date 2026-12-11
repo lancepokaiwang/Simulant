@@ -217,12 +217,33 @@ namespace Simulant.Content.NecronEx.Presets
 
         // ── 場地形狀的變化（大十字會破壞場地外圈）──
         private Func<Vector2, bool> _hasFallen;
+        private bool _arenaBroken;
+        /// <summary>場地外圈目前是否被破壞（大十字破壞，中子環恢復）。記在流程的最上層。</summary>
+        protected bool ArenaBroken
+        {
+            get => Root._arenaBroken;
+            set => Root._arenaBroken = value;
+        }
 
         /// <summary>暫時改變場地的範圍：hasFallen 判斷是否摔落，idleAllowed 限制隊員空閒走動的範圍。</summary>
         protected void OverrideArena(Func<Vector2, bool> hasFallen, Func<Vector2, bool> idleAllowed)
         {
             Root._hasFallen = hasFallen;
             Arena.EntityManager.IdleAreaFilter = idleAllowed;
+        }
+
+        /// <summary>
+        /// 把被大十字破壞的場地恢復原狀（副本控制器的指令取自記錄檔；把首領的模型狀態設回 0 是推論）。場地沒有被破壞時什麼都不做。
+        /// </summary>
+        protected void RestoreArena()
+        {
+            if (!ArenaBroken)
+                return;
+            ArenaBroken = false;
+            SendDirector(GrandCrossData.ArenaCommand, GrandCrossData.RestoreArguments);
+            if (Boss != null && Boss.IsActive)
+                Boss.ActorControl(ActorControlCategory.SetModelState, 0);
+            ResetArena();
         }
 
         /// <summary>恢復成原本的長方形場地。</summary>
