@@ -167,6 +167,10 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void PrepareScene()
         {
+            // 這個場地走出去會摔落：隊員空閒時的隨意走動限制在場地內，離邊緣至少 IdleEdgeMargin。
+            // （使用者實測「前半完整」時，站在角落分散的隊員在兩個機制之間閒晃走出場地摔落。）
+            Arena.EntityManager.IdleAreaFilter = position => ArenaData.Contains(position, ArenaData.IdleEdgeMargin);
+
             for (var slot = 0; slot < Arena.Party.Count; slot++)
             {
                 if (slot == Self)

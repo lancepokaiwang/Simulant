@@ -20,6 +20,9 @@ namespace Simulant.Content.NecronEx.Data
         internal const float EdgeMargin = 1.2f;
 
         /// <summary>位置是否在場地內；margin 為正時要求離邊緣至少這麼遠，為負時放寬。</summary>
+        /// <summary>模擬隊員空閒走動時離場地邊緣的最小距離。〔自訂〕</summary>
+        internal const float IdleEdgeMargin = 0.6f;
+
         internal static bool Contains(Vector2 position, float margin = 0)
             => position.X >= MinX + margin && position.X <= MaxX - margin
                 && position.Y >= MinY + margin && position.Y <= MaxY - margin;

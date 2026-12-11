@@ -41,6 +41,11 @@ namespace Simulant.Simulation.Runtime
         private Vector2 _targetPosition;
         private float _targetRadius;
         private bool _disposed;
+        /// <summary>
+        /// 空閒走動可以到的範圍（繁中服分支新增）。有設定時，走動的目的地與途經點都必須通過這個判斷；
+        /// 用於會摔落的場地，避免隊員在場地邊緣閒晃時自己走出去。沒有設定時行為與原本相同。
+        /// </summary>
+        internal Func<Vector2, bool> IdleAreaFilter { get; set; }
         private const double TickSeconds = 0.1;
         private const double SlideSeconds = 0.45;
         private const byte RunSpeed = 60;
@@ -380,10 +385,16 @@ namespace Simulant.Simulation.Runtime
                 Destination = position,
                 HoldUntil = now
             };
+            // 繁中服分支新增：目的地在可走動的範圍之外時，這一次不走動。
+            var filter = IdleAreaFilter;
+            if (filter != null && !filter(position))
+                return;
+
             plan.Points.AddRange(CreateRoute(state.Actor.Pos, position, state.Options.RouteAngleDegrees, _random));
 
             // 空闲路线也使用角度绕路，但整条折线必须留在原站位的圆形范围内。
-            if (plan.Points.Exists(point => Distance(point, state.Anchor) > state.Options.IdleRadius))
+            if (plan.Points.Exists(point => Distance(point, state.Anchor) > state.Options.IdleRadius)
+                || filter != null && plan.Points.Exists(point => !filter(point)))
             {
                 plan.Points.Clear();
                 plan.Points.Add(position);
