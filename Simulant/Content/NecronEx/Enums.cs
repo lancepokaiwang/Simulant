@@ -96,6 +96,21 @@ namespace Simulant.Content.NecronEx
         /// <summary>散佈：時限到了還沒踩掉的塔爆炸，全滅。</summary>
         散佈_塔 = 0xAE34,
 
+        /// <summary>大十字的讀條（讀條列顯示 6.7 秒）：全體傷害，同時場地外圈被破壞。</summary>
+        大十字 = 0xAE18,
+        /// <summary>大十字讀條時的月環（以場地中心為圓心），結算後只剩中間的圓形場地。</summary>
+        大十字_月環 = 0xAE3C,
+        /// <summary>腳下的黃圈（半徑 3，讀條列顯示 2.7 秒）。</summary>
+        大十字_黃圈 = 0xAE1B,
+        /// <summary>被點名的人身上的分散圈（半徑 3）。</summary>
+        大十字_分散 = 0xAE1C,
+        /// <summary>放電：要有人踩的塔（半徑 3，讀條列顯示 4.7 秒）。</summary>
+        放電 = 0xAE1D,
+        /// <summary>旋轉的雷射：從青之魂塊穿過場地中心的直線（長 100、寬 4）。</summary>
+        大十字_雷射 = 0xAE19,
+        /// <summary>最後的十字：橫向與縱向兩道，離十字越遠傷害越低（讀條列顯示 3.7 秒）。</summary>
+        大十字_十字 = 0xAE1A,
+
         /// <summary>引導之翼的讀條（讀條列顯示 3.7 秒）。</summary>
         引導之翼 = 0xAE35,
         /// <summary>引導之翼：以每個人為中心、半徑 3 的分散小圈，結算後腳下長出觸手。</summary>

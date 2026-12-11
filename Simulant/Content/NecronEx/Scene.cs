@@ -40,6 +40,11 @@ namespace Simulant.Content.NecronEx
         internal const uint SoulOrbNameId = 14095;
         /// <summary>首領輪盤上的四個格子（存放技能的位置，實戰中顯示羅馬數字 I 到 IV）。名稱與首領相同。〔記錄檔〕</summary>
         internal const uint WheelSlotBaseId = 18757;
+        /// <summary>大十字旋轉雷射的青之魂塊：兩對各用不同的實體。〔記錄檔〕</summary>
+        internal const uint LaserOrbBaseIdA = 18708;
+        internal const uint LaserOrbBaseIdB = 18761;
+        /// <summary>這個副本的副本控制器編號。〔記錄檔〕</summary>
+        internal const uint DirectorId = 0x80034E89;
         internal const uint HandNameId = 14094;
         /// <summary>場地中心。記錄檔中各實體以 (100, 100) 為中心分布。</summary>
         internal static readonly Vector2 Center = new Vector2(100, 100);

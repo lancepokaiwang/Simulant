@@ -206,12 +206,46 @@ namespace Simulant.Content.NecronEx.Presets
             if (_complete)
                 return;
 
+            var hasFallen = _hasFallen ?? ArenaData.HasFallen;
             var fallen = Enumerable.Range(0, Arena.Party.Count)
-                .Where(slot => IsAlive(slot) && ArenaData.HasFallen(Arena.Party[slot].JudgementPosition)).ToArray();
+                .Where(slot => IsAlive(slot) && hasFallen(Arena.Party[slot].JudgementPosition)).ToArray();
             foreach (var slot in fallen)
                 Report(MechanicError.Boundary("場地邊緣", slot));
             Kill(fallen, "摔落");
             Scheduler.ScheduleAfter(0.1, CheckArena, "場地邊緣檢查");
+        }
+
+        // ── 場地形狀的變化（大十字會破壞場地外圈）──
+        private Func<Vector2, bool> _hasFallen;
+
+        /// <summary>暫時改變場地的範圍：hasFallen 判斷是否摔落，idleAllowed 限制隊員空閒走動的範圍。</summary>
+        protected void OverrideArena(Func<Vector2, bool> hasFallen, Func<Vector2, bool> idleAllowed)
+        {
+            Root._hasFallen = hasFallen;
+            Arena.EntityManager.IdleAreaFilter = idleAllowed;
+        }
+
+        /// <summary>恢復成原本的長方形場地。</summary>
+        protected void ResetArena()
+        {
+            Root._hasFallen = null;
+            Arena.EntityManager.IdleAreaFilter = position => ArenaData.Contains(position, ArenaData.IdleEdgeMargin);
+        }
+
+        /// <summary>
+        /// 透過副本控制器送出場地變化的指令（數值取自記錄檔）。不在這個副本裡時不送，只記錄一行。
+        /// </summary>
+        protected void SendDirector(uint command, params uint[] arguments)
+        {
+            var director = _host.ZoneService.ContentDirectorId;
+            if (director != Scene.DirectorId)
+            {
+                _host.LogSim(FormattableString.Invariant($"副本控制器編號是 {director:X8}，不是這個副本的 {Scene.DirectorId:X8}，略過場地變化的演出。"));
+                return;
+            }
+
+            foreach (var argument in arguments)
+                Arena.Party[Self].ActorControlSelf(ActorControlCategory.DirectorUpdate, director, command, argument);
         }
 
         // ── 走位 ──
