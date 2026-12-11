@@ -70,6 +70,8 @@ namespace Simulant.Content.NecronEx.Presets
         protected sealed override void PrepareExercise()
         {
             _parts.Clear();
+            _held = null;
+            _released = false;
             _ending = false;
             _defeated = false;
             BuildSequence();
@@ -114,26 +116,68 @@ namespace Simulant.Content.NecronEx.Presets
             }, "開場倒數結束");
         }
 
+        // ── 等小怪打完才繼續（依輸出扣血時）──
+        /// <summary>
+        /// 流程在這個實戰時間（以開怪為零點）之後的內容，要等小怪全部被打倒才開始；沒有這種地方時為 double.MaxValue。
+        /// 只有依輸出扣血時才會等：實戰是小怪打完首領才讀永世黑暗，打得比記錄檔快或慢，後面的內容都跟著提前或延後。
+        /// 不依輸出扣血時小怪照記錄檔的時間消失，時間軸固定。
+        /// </summary>
+        protected virtual double HoldAt => double.MaxValue;
+        /// <summary>等待中的節點（時間是原本排定的時間，以流程的零點起算）。</summary>
+        private SimTimeline.Node[] _held;
+        private bool _released;
+
         protected override SimTimeline BuildExercise()
         {
-            var timeline = new SimTimeline();
+            var hold = DamageEnabled && HoldAt > StartsAt && HoldAt < EndsAt;
+            var heldFrom = hold ? Map(HoldAt) : double.MaxValue;
+            var first = new SimTimeline();
+            var second = hold ? new SimTimeline() : first;
+            SimTimeline Stage(double mapped) => mapped >= heldFrom ? second : first;
+
             foreach (var time in AutoAttacks)
                 if (time >= StartsAt && time < EndsAt)
-                    timeline.At(Map(time), AttackTopEnmity, "首領普攻");
+                    Stage(Map(time)).At(Map(time), AttackTopEnmity, "首領普攻");
             foreach (var (at, part) in _parts)
-                part.EmbedInto(timeline, this, at);
+                part.EmbedInto(Stage(at), this, at);
             if (DamageEnabled)
             {
-                timeline.At(0, StartBossHealth, "設定首領血量");
+                first.At(0, StartBossHealth, "設定首領血量");
                 for (var time = 1.0; time < Map(EndsAt) - 0.1; time += 1)
-                    timeline.At(time, DrainBoss, "其他位置對首領的傷害");
-                timeline.At(Map(EndsAt) - 0.05, ReportDamage, "輸出統計");
+                    Stage(time).At(time, DrainBoss, "其他位置對首領的傷害");
+                second.At(Map(EndsAt) - 0.05, ReportDamage, "輸出統計");
             }
-            AddExtras(timeline);
+            // 有等待點的流程，額外的節點都在等待點之後（整場的永世黑暗）。
+            AddExtras(second);
             if (_ending)
-                AddEndingNodes(timeline);
-            timeline.At(Map(EndsAt), Complete, Name + "結束");
-            return timeline;
+                AddEndingNodes(second);
+            second.At(Map(EndsAt), Complete, Name + "結束");
+            if (hold)
+                _held = second.Snapshot();
+            return first;
+        }
+
+        /// <summary>
+        /// 小怪全部被打倒：後面的內容從現在開始。永世黑暗在最後一隻小怪倒下後 NeutronData.CastAfterAddsDown 秒開始讀條（同記錄檔），
+        /// 之後所有內容的時間跟著平移。做法是把流程的零點移動同樣的秒數，還沒開始的各段也一起移動。
+        /// </summary>
+        internal override void OnAddsCleared()
+        {
+            if (_held == null || _released)
+                return;
+            _released = true;
+
+            var heldFrom = Map(HoldAt);
+            var shift = Now + NeutronData.CastAfterAddsDown - heldFrom;
+            Origin += shift;
+            foreach (var (at, part) in _parts)
+                if (at >= heldFrom)
+                    part.Origin += shift;
+
+            var now = Scheduler.ElapsedSeconds;
+            foreach (var node in _held)
+                Scheduler.Schedule(Math.Max(now, Origin + node.Seconds), node.Action, node.Name);
+            _host.LogSim(FormattableString.Invariant($"小怪全部打倒，後面的內容比記錄檔的時間{(shift >= 0 ? "延後" : "提前")} {Math.Abs(shift):0.0} 秒。"));
         }
 
         // ── 結尾：第二次大十字與之後的中子環 ──
