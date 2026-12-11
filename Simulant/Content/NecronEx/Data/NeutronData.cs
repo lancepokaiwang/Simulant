@@ -89,9 +89,20 @@ namespace Simulant.Content.NecronEx.Data
         };
 
         /// <summary>
-        /// 大觸手的死刑打誰：〔記錄檔〕第一隻打 ST、第二隻打 MT。〔推論〕打的是那隻小怪的仇恨第一位，模擬器沒有模擬小怪的仇恨，照記錄檔的順序。
+        /// 小怪出現時仇恨第一位是誰（小隊位置）。小觸手與大觸手的直線都是打那隻小怪的仇恨第一位，不一定是坦克（使用者說明）；
+        /// 因為大觸手的直線帶死刑標記，所以實戰預設由坦克去接大觸手。
+        /// 〔記錄檔〕第一隻大觸手打的是 ST、第二隻打的是 MT。小觸手一開始由誰接沒有資料，〔自訂〕由兩位坦克輪流。
+        /// 模擬器裡隊友不會搶仇恨；你是坦克時可以用挑釁把小怪拉到自己身上。
         /// </summary>
-        internal static int BusterTarget(int wave) => wave == 0 ? 1 : 0;
+        internal static int InitialTopEnmity(int wave, int index)
+            => Waves[wave][index].Big ? (wave == 0 ? 1 : 0) : (wave + index) % 2;
+
+        /// <summary>小怪出現時的仇恨表（百分比），索引為小隊位置：第一位 100、另一位坦克 60、其他人 20。〔自訂〕</summary>
+        internal static int[] InitialEnmity(int wave, int index)
+        {
+            var top = InitialTopEnmity(wave, index);
+            return Enumerable.Range(0, 8).Select(slot => slot == top ? 100 : slot < 2 ? 60 : 20).ToArray();
+        }
 
         // ── 站位 ──
         /// <summary>

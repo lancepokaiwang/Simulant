@@ -80,7 +80,7 @@ namespace Simulant.Tests
             for (var wave = 0; wave < 2; wave++)
             {
                 var add = NeutronData.Waves[wave].Single(candidate => candidate.Big);
-                var target = NeutronData.BusterTarget(wave);
+                var target = NeutronData.InitialTopEnmity(wave, Array.FindIndex(NeutronData.Waves[wave], candidate => candidate.Big));
                 var aim = NeutronData.Anchors[target] - add.Position;
                 var line = new NeutronLine
                 {
@@ -92,8 +92,24 @@ namespace Simulant.Tests
                         Assert.False(NeutronData.InLine(line, NeutronData.Evade(slot, NeutronData.Anchors[slot], new[] { line }), 0.5f));
             }
             // 記錄檔：第一隻邀死之手打 ST，第二隻打 MT。
-            Assert.Equal(1, NeutronData.BusterTarget(0));
-            Assert.Equal(0, NeutronData.BusterTarget(1));
+            Assert.Equal(1, NeutronData.InitialTopEnmity(0, 2));
+            Assert.Equal(0, NeutronData.InitialTopEnmity(1, 3));
+        }
+
+        [Fact]
+        public void Every_add_starts_on_a_tank_with_a_valid_enmity_table()
+        {
+            for (var wave = 0; wave < NeutronData.Waves.Length; wave++)
+                for (var index = 0; index < NeutronData.Waves[wave].Length; index++)
+                {
+                    var table = NeutronData.InitialEnmity(wave, index);
+                    var top = NeutronData.InitialTopEnmity(wave, index);
+                    Assert.Equal(8, table.Length);
+                    Assert.InRange(top, 0, 1);
+                    Assert.Equal(100, table[top]);
+                    Assert.Equal(1, table.Count(value => value == table.Max()));
+                    Assert.All(table, value => Assert.InRange(value, 1, 100));
+                }
         }
 
         [Fact]
