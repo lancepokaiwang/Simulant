@@ -19,16 +19,18 @@ namespace Simulant.Content.NecronEx.Presets
     [PhaseSelectionOrder(18)]
     internal sealed class FullFight : NecronSequence
     {
-        public override string Name => "18 整場（開場到第二次大十字前）";
+        public override string Name => "18 整場（開場到最後的中子環）";
         public override string Author => "Claude（依 ACT 記錄檔串接）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
         public override string Description => "繁中服分支新增，尚未實測。依實戰的 ACT 記錄檔（打完的那一場）的時間連續演出：\n" +
-            "前半（預設 7）→ 大十字（16）→ 中子環＋小怪階段（17）→ 永世黑暗 → 後半（15）。到第二次大十字開始讀條前結束。\n\n" +
+            "前半（預設 7）→ 大十字（16）→ 中子環＋小怪階段（17）→ 永世黑暗 → 後半（15，含第二次大十字與最後的中子環）。\n" +
+            "記錄檔那一場在第二次大十字途中就把首領打倒了，之後沒有記錄：最後的中子環時間是照第一次的間隔推算的；" +
+            "再之後的狂暴「永遠之暗」沒有時間資料，沒有製作。\n\n" +
             "永世黑暗之後實戰會把每個人送到個人場地做職能檢測，約一分鐘後回來。模擬器不能把你傳送走，這一段略過：" +
             "預設只留幾秒的空檔就接後半；也可以選擇照實際的時間等待（約一分鐘沒有任何機制），這樣技能冷卻的時間才會和實戰對得上。\n\n" +
             "各段的細節與單獨練習時相同。\n\n" +
             "勾選「依輸出扣血」時會計算首領血量：其他七個位置照記錄檔那一場的輸出自動扣血，你要自己打出你那個位置的傷害，" +
-            "結束時在聊天視窗顯示你的傷害與記錄檔同位置的比較；這個流程在首領被打倒之前就結束，血量最少留 1。" +
+            "結束時在聊天視窗顯示你的傷害與記錄檔同位置的比較。血量歸零就是打倒首領，本輪結束（記錄檔那一場是 610 秒）。" +
             "小怪階段的規則與預設 17 相同（計量槽全滿前要打完）；小怪階段與個人場地期間打首領不計算；略過個人場地時，那段時間你該打的份自動補上。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -60,7 +62,7 @@ namespace Simulant.Content.NecronEx.Presets
         protected override bool DamageEnabled => Damage;
 
         protected override double[] AutoAttacks => NecronSchedule.AutoAttacks;
-        protected override double EndsAt => NecronSchedule.GrandCross2 - 2;
+        protected override double EndsAt => NecronSchedule.EndingEndsAt;
         protected override double SkipFrom => NecronSchedule.PersonalArenaFrom;
         protected override double SkipSeconds => Gap == PersonalArenaGap.Real
             ? 0
@@ -73,6 +75,7 @@ namespace Simulant.Content.NecronEx.Presets
             Add(NecronSchedule.GrandCross, new GrandCross { KeepArenaBroken = true });
             Add(NecronSchedule.Neutron1, new NeutronPhase());
             BackHalf.AddBackHalf(this, Tanks, Hint);
+            AddEnding();
         }
 
         protected override void AddExtras(SimTimeline timeline)

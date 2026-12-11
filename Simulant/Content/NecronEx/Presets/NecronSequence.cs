@@ -69,6 +69,8 @@ namespace Simulant.Content.NecronEx.Presets
         protected sealed override void PrepareExercise()
         {
             _parts.Clear();
+            _ending = false;
+            _defeated = false;
             BuildSequence();
         }
 
@@ -127,11 +129,46 @@ namespace Simulant.Content.NecronEx.Presets
                 timeline.At(Map(EndsAt) - 0.05, ReportDamage, "輸出統計");
             }
             AddExtras(timeline);
+            if (_ending)
+                AddEndingNodes(timeline);
             timeline.At(Map(EndsAt), Complete, Name + "結束");
             return timeline;
         }
 
+        // ── 結尾：第二次大十字與之後的中子環 ──
+        private bool _ending;
+
+        /// <summary>
+        /// 加入結尾：第二次大十字（內容同第一次）與之後的中子環（全體傷害＋恢復場地，這次沒有小怪）。
+        /// 之後的狂暴「永遠之暗」沒有時間資料，沒有製作；時間的來源與推論見 NecronSchedule.Neutron2。
+        /// </summary>
+        protected void AddEnding()
+        {
+            Add(NecronSchedule.GrandCross2, new GrandCross { KeepArenaBroken = true });
+            _ending = true;
+        }
+
+        private void AddEndingNodes(SimTimeline timeline)
+        {
+            var start = Map(NecronSchedule.Neutron2);
+            timeline
+                .At(start, () => CastBoss(ActionId.中子環, NeutronData.CastShown), "最後的中子環讀條")
+                .At(start + NeutronData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.中子環, Boss, null, null, 1, 0.6f), "最後的中子環讀條結算")
+                .At(start + NeutronData.ArenaRestoresAt, RestoreArena, "場地恢復")
+                .At(start + NeutronData.RaidwideAt, () => Raidwide(ActionId.中子環_全體), "最後的中子環全體傷害")
+                .At(Map(EndsAt) - 0.1, () =>
+                {
+                    const string message = "【模擬器】實戰接下來是狂暴「永遠之暗」。它的時間沒有資料，流程到這裡結束。";
+                    _host.LogSim(message);
+                    GameChat.SendEcho(message, playSound: true);
+                }, "結尾說明");
+        }
+
         // ── 首領血量（依輸出扣血）──
+        private bool _defeated;
+        /// <summary>流程有沒有演到記錄檔中首領被打倒的時間之後。有的話血量可以歸零（打倒首領），否則最少留 1。</summary>
+        private bool CanDefeat => EndsAt > NecronSchedule.LoggedKill;
+
         private double _realStart;
         private double _scriptedStart;
         private double _scriptedDone;
@@ -146,13 +183,27 @@ namespace Simulant.Content.NecronEx.Presets
 
         private uint BossHp => Boss.Entity.HP;
 
-        /// <summary>扣首領的血，但最少留 1：這個流程在首領被打倒之前就結束，不處理擊殺。</summary>
+        /// <summary>扣首領的血。流程在首領被打倒之前就結束時最少留 1；否則血量歸零就是打倒首領，本輪結束。</summary>
         private void HitBoss(double amount)
         {
+            var floor = CanDefeat ? 0u : 1u;
             var hp = BossHp;
-            if (amount < 1 || hp <= 1)
+            if (_defeated || amount < 1 || hp <= floor)
                 return;
-            Boss.TakeDamage((uint)Math.Min(amount, hp - 1));
+            Boss.TakeDamage((uint)Math.Min(amount, hp - floor));
+            if (CanDefeat && BossHp == 0)
+                BossDefeated();
+        }
+
+        private void BossDefeated()
+        {
+            ReportDamage();
+            _defeated = true;
+            var message = FormattableString.Invariant($"【首領被打倒】開怪後 {RealTime(Now):0.0} 秒（記錄檔那一場是 {NecronSchedule.LoggedKill:0.0} 秒）。本輪結束。");
+            _host.LogSim(message);
+            GameChat.SendEcho(message, playSound: true);
+            Complete();
+            Scheduler.ScheduleAfter(2.5, () => FinishTimeline?.Invoke(), "首領被打倒，回收模擬實體");
         }
 
         /// <summary>
@@ -198,6 +249,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void ReportDamage()
         {
+            if (_defeated)
+                return;
             var real = RealTime(Now);
             var expected = PlayerDue(real) - PlayerDue(_realStart);
             var logged = 100.0 * (DamageLogData.BossMaxHp - DamageShare.BossTotal(real)) / DamageLogData.BossMaxHp;
