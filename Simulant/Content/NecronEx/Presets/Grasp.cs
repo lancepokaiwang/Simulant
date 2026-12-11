@@ -121,7 +121,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override SimTimeline BuildExercise()
             => new SimTimeline()
-                .At(GraspData.AppearAt, () =>
+                // 實戰中巨手比讀條早 0.09 秒出現；時間軸不接受負的時間，這裡和讀條排在同一刻（先出現再讀條）。
+                .At(Math.Max(0, GraspData.AppearAt), () =>
                 {
                     _host.LogSim("黑暗巨腕：巨手在" + string.Join("、", _rows.Select((row, index) => RowNames[row] + (_east[index] ? "東緣" : "西緣"))) +
                         "，安全的是" + string.Join("、", Enumerable.Range(0, 3).Where(row => !_rows.Contains(row)).Select(row => RowNames[row])) + "。");
