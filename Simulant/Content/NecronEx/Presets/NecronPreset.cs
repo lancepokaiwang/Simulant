@@ -80,6 +80,13 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>依輸出扣血時，小怪階段的小怪全部被打倒了。串接的流程用這個通知決定後面的內容什麼時候開始。</summary>
         internal virtual void OnAddsCleared() { }
 
+        /// <summary>通知最上層的流程：小怪全部被打倒了。</summary>
+        protected void NotifyAddsCleared()
+        {
+            if (Embedded)
+                Root.OnAddsCleared();
+        }
+
         private readonly Dictionary<string, SimActor[]> _sharedActors = new Dictionary<string, SimActor[]>();
 
         /// <summary>
