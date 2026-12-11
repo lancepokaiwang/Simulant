@@ -35,6 +35,7 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\UtopianSkyData.cs" Link="Linked\UtopianSkyData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\TurnOfHeavensData.cs" Link="Linked\TurnOfHeavensData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\ExplosionData.cs" Link="Linked\ExplosionData.cs" />
+		<Compile Include="..\Simulant\Content\NecronEx\Data\ArenaData.cs" Link="Linked\NecronArenaData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\BlueShockwaveData.cs" Link="Linked\BlueShockwaveData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\FearOfDeathData.cs" Link="Linked\FearOfDeathData.cs" />
 		<Compile Include="..\Simulant\Utils\Maths.cs" Link="Linked\Maths.cs" />
