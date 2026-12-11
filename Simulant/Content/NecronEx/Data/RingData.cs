@@ -9,6 +9,17 @@ namespace Simulant.Content.NecronEx.Data
     /// <para>來源代號：〔記錄檔〕使用者提供的 ACT 記錄檔（2026-12-10）；〔遊戲資料〕繁中服客戶端的技能表；〔攻略〕xivstrat.cn；
     /// 〔推論〕由記錄檔推得；〔自訂〕為了讓模擬隊友站位而定的數值。</para>
     /// </summary>
+    /// <summary>青藍環波期間巨手的一次橫掃（時間以青藍環波讀條為零點）。</summary>
+    internal struct RingSweep
+    {
+        /// <summary>被掃的排（0 北、1 中、2 南）。</summary>
+        internal int[] Rows;
+        /// <summary>拖入第一段結算。</summary>
+        internal double From;
+        /// <summary>拖入第二段結算。</summary>
+        internal double To;
+    }
+
     internal static class RingData
     {
         // ── 時間 ──〔記錄檔〕
@@ -59,6 +70,42 @@ namespace Simulant.Content.NecronEx.Data
 
             return Side(eastFirst, firstSideNorthFirst).Concat(new[] { Middle }).Concat(Side(!eastFirst, secondSideNorthFirst)).ToArray();
         }
+
+        // ── 四個月環的版本 ──〔記錄檔〕後半第二次青藍環波，只有打完的那一場有記錄
+        /// <summary>四個魂塊的位置：場地中心四周，剛好在三排的分界線上（Y 95 與 105）。</summary>
+        internal static readonly Vector2[] FourPositions =
+        {
+            new Vector2(106, 95), new Vector2(94, 95), new Vector2(94, 105), new Vector2(106, 105)
+        };
+
+        /// <summary>
+        /// 四個月環的順序。〔記錄檔〕唯一的一次是「東北 → 西北 → 西南 → 東南」。
+        /// 〔推論〕從某一個開始繞一圈；起點與方向是否隨機沒有資料，這裡當作隨機。
+        /// </summary>
+        internal static Vector2[] FourOrder(int start, bool forward)
+            => Enumerable.Range(0, 4).Select(index => FourPositions[((start + (forward ? index : -index)) % 4 + 4) % 4]).ToArray();
+
+        /// <summary>
+        /// 魂塊在兩排的分界線上時，站在分界線的哪一邊：北邊（-1）或南邊（+1），離分界線 StandOffset。
+        /// 這個月環結算前後有巨手要掃其中一排時站另一排；都沒有時站靠場地中心的那一排。
+        /// sweptRows 為這段時間內會被掃的排。
+        /// </summary>
+        internal static Vector2 StandBeside(Vector2 orb, int[] sweptRows)
+        {
+            var northRow = RowOf(new Vector2(orb.X, orb.Y - 1));
+            var southRow = RowOf(new Vector2(orb.X, orb.Y + 1));
+            if (northRow == southRow)
+                return orb;
+
+            var preferNorth = orb.Y > 100;
+            var northSwept = sweptRows.Contains(northRow);
+            var southSwept = sweptRows.Contains(southRow);
+            var north = northSwept == southSwept ? preferNorth : southSwept;
+            return new Vector2(orb.X, orb.Y + (north ? -StandOffset : StandOffset));
+        }
+
+        /// <summary>站在分界線旁邊時離分界線的距離：要在月環的安全區（半徑 6）裡，也要明確在某一排裡。〔自訂〕</summary>
+        internal const float StandOffset = 2.5f;
 
         /// <summary>位置在哪一排（0 北、1 中、2 南），和黑暗巨腕的三排相同。</summary>
         internal static int RowOf(Vector2 position) => position.Y < 95 ? 0 : position.Y <= 105 ? 1 : 2;

@@ -1,0 +1,74 @@
+using Simulant.Content.NecronEx.Data;
+using Simulant.Core.Environment;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace Simulant.Content.NecronEx.Presets
+{
+    // 極 永恆黑暗殲滅戰的後半：個人場地結束後到第二次大十字之前（繁中服分支新增）。尚未在遊戲內實測。
+    // 把 8 到 14 的預設依記錄檔的實戰時間串起來，時間表在 Data/NecronSchedule.cs。
+    [PhaseSelectionOrder(15)]
+    internal sealed class BackHalf : NecronSequence
+    {
+        public override string Name => "15 後半完整（個人場地後到第二次大十字前）";
+        public override string Author => "Claude（依 ACT 記錄檔串接）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 10);
+        public override string Description => "繁中服分支新增，尚未實測。依實戰的 ACT 記錄檔（打完的那一場）的時間連續演出，約 4 分 40 秒：\n" +
+            "黑暗巨腕＋引導之翼＋暗黑死腕 → 青藍連魂＋靈魂輪轉＋青藍浪潮 → 青藍環波（五個）＋黑暗巨腕＋青藍之魂＋二重／四重波 → " +
+            "群體恐慌＋死亡警告＋青藍衝擊 → 暗黑死腕 → 青藍連魂＋靈魂輪轉＋青藍浪潮 → 死之恐懼 → 青藍環波（四個）＋黑暗巨腕兩次 → " +
+            "死亡警告＋黑暗一擊 → 暗黑死腕。到第二次大十字開始讀條前結束。\n\n" +
+            "各段的隨機結果每輪重新決定，細節與單獨練習時相同。沒有模擬首領血量。" +
+            "「暗黑死腕」之後的部分只有一場記錄；第二次青藍環波期間隊友躲巨手的走法是照同樣的原則訂的。";
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            new ComboBoxOption<BlueShockwaveTanks>(nameof(Tanks), "青藍衝擊的坦克處理方式", BlueShockwaveTanks.Swap, new Map<BlueShockwaveTanks>
+            {
+                [BlueShockwaveTanks.Swap] = "換坦",
+                [BlueShockwaveTanks.Invulnerable] = "吃第一段的坦克無敵單吃"
+            }),
+            new CheckBoxOption(nameof(Hint), "青藍連魂時在聊天視窗提示釋放順序", true,
+                "輪盤的外觀沒有實測過，可能看不到。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序。")
+        };
+
+        [SimOption] public BlueShockwaveTanks Tanks { get; set; }
+        [SimOption(Optional = true)] public bool Hint { get; set; } = true;
+
+        protected override double StartsAt => NecronSchedule.Grasp1;
+        protected override double[] AutoAttacks => NecronSchedule.AutoAttacks;
+        protected override double EndsAt => NecronSchedule.GrandCross2 - 2;
+
+        protected override SimPosition InitialPartyPosition(int slot) => Spot(new Vector2(100, 92 + slot * 2.2f), 2);
+
+        protected override void BuildSequence() => AddBackHalf(this, Tanks, Hint);
+
+        /// <summary>加入後半的各段。整場流程也用這個方法，確保兩邊的內容一致。</summary>
+        internal static void AddBackHalf(NecronSequence owner, BlueShockwaveTanks tanks, bool hint)
+        {
+            // 記錄檔的兩場第一次黑暗巨腕都是「中排＋南排」；這裡三種組合都可能出現。
+            GraspCombo.AddGraspCombo(owner, GraspPattern.TwoAny);
+            owner.Add(NecronSchedule.SoulChain1, new SoulChain { Hint = hint });
+            RingCombo.AddRingCombo(owner, GraspPattern.OneAny, SoulReapingStored.AnyOfFour, SoulReapingWave.Any);
+            PanicCombo.AddPanicCombo(owner, tanks);
+            owner.Add(NecronSchedule.ColdGrip3, new ColdGrip());
+            owner.Add(NecronSchedule.SoulChain2, new SoulChain { Hint = hint });
+            owner.Add(NecronSchedule.FearOfDeath3, new FearOfDeath());
+
+            // 第二次青藍環波：四個月環，期間先有兩隻巨手、再有一隻。兩次的時間重疊，用不同的實體；走位由青藍環波負責。
+            var first = owner.Add(NecronSchedule.Grasp3, new Grasp { Pattern = GraspPattern.TwoAny, SkipMoves = true });
+            var second = owner.Add(NecronSchedule.Grasp4, new Grasp { Pattern = GraspPattern.OneAny, SkipMoves = true, ActorSet = 1 });
+            var rings = new RingWave { FourRings = true };
+            rings.Sweeps.Add(RingCombo.Sweep(first, NecronSchedule.Grasp3 - NecronSchedule.RingWave2));
+            rings.Sweeps.Add(RingCombo.Sweep(second, NecronSchedule.Grasp4 - NecronSchedule.RingWave2));
+            owner.Add(NecronSchedule.RingWave2, rings);
+
+            owner.Add(NecronSchedule.MementoMori3, new MementoMori());
+            owner.Add(NecronSchedule.ColdGrip4, new ColdGrip());
+        }
+    }
+}

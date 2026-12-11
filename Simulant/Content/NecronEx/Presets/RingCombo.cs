@@ -61,16 +61,18 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override void BuildSequence() => AddRingCombo(this, Pattern, Stored, Wave);
 
+        /// <summary>把一次黑暗巨腕換算成青藍環波時間軸上的橫掃。offset 為黑暗巨腕讀條相對青藍環波讀條的秒數。</summary>
+        internal static RingSweep Sweep(Grasp grasp, double offset)
+            => new RingSweep { Rows = grasp.DangerRows, From = offset + GraspData.DragAt, To = offset + GraspData.SecondAt };
+
         /// <summary>加入這一組的各段。整場流程也用這個方法。</summary>
         internal static void AddRingCombo(NecronSequence owner, GraspPattern pattern, SoulReapingStored stored, SoulReapingWave wave)
         {
             // 月環期間的走位由青藍環波負責，巨手那一段不指揮隊友。
             var grasp = owner.Add(NecronSchedule.Grasp2, new Grasp { Pattern = pattern, SkipMoves = true });
-            owner.Add(NecronSchedule.RingWave1, new RingWave
-            {
-                SweepRow = grasp.DangerRows[0],
-                SweepEndsAt = NecronSchedule.Grasp2 - NecronSchedule.RingWave1 + GraspData.SecondAt
-            });
+            var rings = new RingWave();
+            rings.Sweeps.Add(Sweep(grasp, NecronSchedule.Grasp2 - NecronSchedule.RingWave1));
+            owner.Add(NecronSchedule.RingWave1, rings);
             // 第五個月環結算後才讀波，讀波之前不集合。
             owner.Add(NecronSchedule.SoulReaping3, new SoulReaping
             {

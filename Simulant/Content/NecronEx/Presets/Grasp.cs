@@ -53,6 +53,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         /// <summary>串接時由別的段落負責走位（例如同時在躲月環）。</summary>
         internal bool SkipMoves;
+        /// <summary>串接時用哪一組巨手的實體。兩次黑暗巨腕的時間重疊時（後半第二次青藍環波）要用不同的組。</summary>
+        internal int ActorSet;
         private const int FirstSecondHelper = 0;
         private int[] _rows = Array.Empty<int>();
         private bool[] _east = Array.Empty<bool>();
@@ -96,38 +98,15 @@ namespace Simulant.Content.NecronEx.Presets
         }
 
         protected override void PrepareAdditionalActors(Action ready)
-        {
-            // 串接時整個流程共用同一組巨手。
-            var shared = Embedded ? SharedGraspActors : null;
-            if (shared != null)
+            => AcquireShared("黑暗巨腕連線" + ActorSet, 2, Scene.GraspTetherBaseId, Scene.GraspNameId, tethers =>
             {
-                Array.Copy(shared, 0, _tetherActors, 0, 2);
-                Array.Copy(shared, 2, _handActors, 0, 2);
-                ready();
-                return;
-            }
-
-            var actorReady = SimScene.WhenAllActorsReady(4, () =>
-            {
-                if (Embedded)
-                    SharedGraspActors = _tetherActors.Concat(_handActors).ToArray();
-                ready();
+                Array.Copy(tethers, _tetherActors, 2);
+                AcquireShared("黑暗巨腕" + ActorSet, 2, Scene.GraspHandBaseId, Scene.GraspNameId, hands =>
+                {
+                    Array.Copy(hands, _handActors, 2);
+                    ready();
+                });
             });
-            for (var i = 0; i < 2; i++)
-            {
-                var index = i;
-                SpawnMechanicActor(Scene.GraspTetherBaseId, Scene.GraspNameId, ParkedPosition, 0, actor =>
-                {
-                    _tetherActors[index] = actor;
-                    actorReady();
-                });
-                SpawnMechanicActor(Scene.GraspHandBaseId, Scene.GraspNameId, ParkedPosition, 0, actor =>
-                {
-                    _handActors[index] = actor;
-                    actorReady();
-                });
-            }
-        }
 
         protected override SimPosition InitialPartyPosition(int slot) => Spot(new Vector2(100, 92 + slot * 2.2f), 2);
 
