@@ -36,9 +36,10 @@ namespace Simulant.Content.NecronEx.Presets
             "剩下的要你自己打；你打在哪一隻都算，多打的會算到其他小怪身上。計量槽全滿的時間（中子環讀條後約 69 秒，由記錄檔的累積速度推算）" +
             "還有小怪活著就全滅。計量槽本身沒有顯示，結束時在聊天視窗顯示用時與換算的計量槽數值。\n\n" +
             "小怪全部倒下之前首領不能選中（同記錄檔）。\n" +
-            "每一波的洞從記錄檔出現過的位置組合裡抽一組；第一、二波各隨機一個洞出大觸手，同一波不會有兩隻大觸手（使用者說明），" +
-            "第三波沒有大觸手（記錄檔的兩場都是這樣）。\n\n" +
-            "仇恨：每隻小怪有自己的仇恨表。第一隻大觸手一開始在 ST 身上、第二隻在 MT 身上（同記錄檔）；" +
+            "洞的位置隨機：記錄檔出現過 12 個洞，每場用其中 10 個（三波各 3、4、3 個），同一場不會重複出洞。" +
+            "大觸手每場兩隻，隨機落在三波中的兩波、該波隨機一個洞，同一波不會有兩隻（使用者說明；「每場兩隻」是照記錄檔的兩場）。" +
+            "這一場的第一隻大觸手一開始瞄準 ST、第二隻瞄準 MT。\n\n" +
+            "仇恨：每隻小怪有自己的仇恨表。" +
             "你是坦克時可以用挑釁把小怪拉到自己身上，被你挑釁的小觸手之後會一直瞄準你。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -197,7 +198,7 @@ namespace Simulant.Content.NecronEx.Presets
                 }, actor =>
                 {
                     _adds[Key(wave, index)] = actor;
-                    _assignedTop[Key(wave, index)] = NeutronData.InitialTopEnmity(wave, index, adds[index].Big);
+                    _assignedTop[Key(wave, index)] = NeutronData.InitialTopEnmity(wave, index, adds[index]);
                     if (DamageActive)
                     {
                         _spawned++;
@@ -205,7 +206,7 @@ namespace Simulant.Content.NecronEx.Presets
                         RegisterDamageTarget(actor, amount => PlayerHit(wave, index, amount));
                     }
                     // 每隻小怪有自己的仇恨表；不改變隊友共同攻擊的目標。
-                    Arena.EntityManager.SetPartyEnmity(actor, false, NeutronData.InitialEnmity(wave, index, adds[index].Big));
+                    Arena.EntityManager.SetPartyEnmity(actor, false, NeutronData.InitialEnmity(wave, index, adds[index]));
                 });
             }
         }
