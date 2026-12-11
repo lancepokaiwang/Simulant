@@ -36,7 +36,7 @@ namespace Simulant.Content.NecronEx.Presets
             "剩下的要你自己打；你打在哪一隻都算，多打的會算到其他小怪身上。計量槽全滿的時間（中子環讀條後約 69 秒，由記錄檔的累積速度推算）" +
             "還有小怪活著就全滅。計量槽本身沒有顯示，結束時在聊天視窗顯示用時與換算的計量槽數值。\n\n" +
             "小怪全部倒下之前首領不能選中（同記錄檔）。\n" +
-            "洞的位置隨機：記錄檔出現過 12 個洞，每場用其中 10 個（三波各 3、4、3 個），同一場不會重複出洞。" +
+            "洞的位置隨機：總共 12 個洞、分三組，每場用其中 10 個（三波各 3、4、3 個；第二波固定是同一組的四個洞），同一場不會重複出洞。" +
             "大觸手每場兩隻，隨機落在三波中的兩波、該波隨機一個洞，同一波不會有兩隻（使用者說明）。" +
             "這一場的第一隻大觸手一開始瞄準 ST、第二隻瞄準 MT。\n\n" +
             "隊友會把目標切到小怪身上（面向牠、做出攻擊動作）；依輸出扣血時，隊友的傷害是照記錄檔另外扣的，可以從小怪的血條看到。\n\n" +
@@ -263,7 +263,7 @@ namespace Simulant.Content.NecronEx.Presets
             _adds.Remove(key);
             _credit += Math.Max(0, ScriptedShare - _scripted[key]);
             actor.TakeDamage(uint.MaxValue);
-            Scheduler.ScheduleAfter(1.5, () =>
+            Scheduler.ScheduleAfter(NeutronData.RemovedAfterDown, () =>
             {
                 if (actor.IsActive)
                     Arena.EntityManager.Delete(actor);

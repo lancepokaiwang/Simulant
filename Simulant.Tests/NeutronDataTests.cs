@@ -184,6 +184,15 @@ namespace Simulant.Tests
             Assert.Equal(12, bigHoles.Count);                                  // 每個洞都可能出大手
             Assert.Equal(new[] { "011", "101", "110" }, bigWaves.OrderBy(pattern => pattern));   // 第三波也可能有大手
             Assert.Equal(8, firstWaves.Count);                                 // 第一波可能是甲組或乙組
+
+            // 第一、三波各用甲、乙其中一組的三個洞，而且是不同的組。
+            for (var seed = 0; seed < 50; seed++)
+            {
+                var layout = NeutronData.Layout(new Random(seed));
+                int Group(NeutronAdd[] wave) => Array.FindIndex(NeutronData.HoleGroups, group => wave.All(add => group.Contains(add.Position)));
+                Assert.Equal(new[] { 0, 1 }, new[] { Group(layout[0]), Group(layout[2]) }.OrderBy(group => group));
+                Assert.Equal(2, Group(layout[1]));
+            }
         }
     }
 }
