@@ -23,10 +23,11 @@ namespace Simulant.Content.NecronEx.Presets
     [PhaseSelectionOrder(8)]
     internal sealed class Grasp : NecronPreset
     {
-        public override string Name => "8 黑暗巨腕（拖入）";
+        public override string Name => "8 黑暗巨腕（拖入，單獨練習用）";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
         public override string Description => "繁中服分支新增，尚未實測。時間與巨手的位置取自實戰的 ACT 記錄檔。\n\n" +
+            "實戰中黑暗巨腕不會單獨出現：第一次接引導之翼與暗黑死腕（預設 9），之後都在青藍環波期間（預設 12、15）。這個預設只用來單獨看巨手橫掃的範圍。\n\n" +
             "場地由北到南分成三排。一隻或兩隻巨手出現在場邊並與首領連線，約 11.4 秒後橫掃自己所在的那一整排，共兩段、相隔約 0.7 秒。" +
             "實戰中被第二段掃到會被抓進異空間，要打死裡面的小怪才能回來；模擬器沒有重現異空間，被第二段掃到視為陣亡。只被第一段掃到沒有後果。\n\n" +
             "記錄檔中兩隻巨手出現過「中排＋南排」與「北排＋南排」，一隻巨手出現過北排、中排、南排。" +

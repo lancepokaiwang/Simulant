@@ -32,6 +32,13 @@ namespace Simulant.Content.NecronEx.Data
         internal const float RingCastShown = 6.7f;
         /// <summary>讀條開始到月環結算。</summary>
         internal const double RingDelay = 6.97;
+        /// <summary>生成魂塊的指令比出現的時間提早多久送出（生成需要一點時間）。〔自訂〕</summary>
+        internal const double SpawnLead = 0.3;
+        /// <summary>
+        /// 月環提示（往內縮的大圈）的動畫狀態：ActorControl 0x3E，第一組（0）、索引 1。〔記錄檔〕每個魂塊讀條前 0.09 秒收到。
+        /// </summary>
+        internal const uint ShrinkAnimationGroup = 0;
+        internal const uint ShrinkAnimationIndex = 1;
         /// <summary>月環結算後魂塊消失。</summary>
         internal const double OrbFadeDelay = 1.1;
 
