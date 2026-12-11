@@ -60,6 +60,12 @@ namespace Simulant.Content.NecronEx.Data
         /// </summary>
         internal const double BossUntargetableAt = 24.13;
         internal const double BossTargetableAt = 62.38;
+        /// <summary>
+        /// 〔記錄檔〕最後一隻小怪在 61.85 秒倒下，0.53 秒後首領恢復成可以選中，0.62 秒後開始讀永世黑暗。
+        /// 依輸出扣血時，小怪什麼時候打完，這兩件事就跟著什麼時候發生。
+        /// </summary>
+        internal const double TargetableAfterAddsDown = 0.53;
+        internal const double CastAfterAddsDown = 0.62;
 
         // ── 計量槽（依輸出扣血時用來判定時限）──
         // 記錄檔：副本控制器指令 0x8000000C、參數 0x57 的數值，中子環讀條後 19.12 秒從 0 開始，每 0.49 秒送一次。

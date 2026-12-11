@@ -31,7 +31,7 @@ namespace Simulant.Content.NecronEx.Presets
             "各段的細節與單獨練習時相同。\n\n" +
             "勾選「依輸出扣血」時會計算首領血量：其他七個位置照記錄檔那一場的輸出自動扣血，你要自己打出你那個位置的傷害，" +
             "結束時在聊天視窗顯示你的傷害與記錄檔同位置的比較。血量歸零就是打倒首領，本輪結束（記錄檔那一場是 610 秒）。" +
-            "小怪階段的規則與預設 17 相同（計量槽全滿前要打完）；小怪階段與個人場地期間打首領不計算；略過個人場地時，那段時間你該打的份自動補上。";
+            "小怪階段的規則與預設 17 相同（計量槽全滿前要打完）；小怪全部打倒後首領才讀永世黑暗，之後的內容跟著提前或延後；小怪階段與個人場地期間打首領不計算；略過個人場地時，那段時間你該打的份自動補上。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -64,6 +64,8 @@ namespace Simulant.Content.NecronEx.Presets
         protected override double[] AutoAttacks => NecronSchedule.AutoAttacks;
         protected override double EndsAt => NecronSchedule.EndingEndsAt;
         protected override double SkipFrom => NecronSchedule.PersonalArenaFrom;
+        // 依輸出扣血時，永世黑暗與之後的內容等小怪全部打倒才開始。
+        protected override double HoldAt => NecronSchedule.EternalDarkness;
         protected override double SkipSeconds => Gap == PersonalArenaGap.Real
             ? 0
             : NecronSchedule.PersonalArenaTo - NecronSchedule.PersonalArenaFrom - NecronSchedule.PersonalArenaPause;

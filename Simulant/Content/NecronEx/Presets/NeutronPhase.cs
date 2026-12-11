@@ -294,7 +294,10 @@ namespace Simulant.Content.NecronEx.Presets
                 FormattableString.Invariant($"（記錄檔那一場約 {NeutronData.LoggedGauge / (NeutronData.GaugeFull / 100):0}）。") + DamageSummary();
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
-            Boss.SetTargetable(true);
+            Scheduler.ScheduleAfter(NeutronData.TargetableAfterAddsDown, () => Boss.SetTargetable(true), "首領恢復成可以選中");
+            // 串接的流程：永世黑暗與之後的內容從現在開始。
+            if (Embedded)
+                Root.OnAddsCleared();
             // 單獨練習時，至少演到記錄檔中這個階段結束的時間。
             Scheduler.Schedule(Origin + Math.Max(Now + 1, NeutronData.EndsAt + 0.5), Complete, "小怪階段結束");
         }
