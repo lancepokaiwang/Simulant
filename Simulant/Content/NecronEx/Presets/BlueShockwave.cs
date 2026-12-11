@@ -29,7 +29,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
         public override string Description => "繁中服分支新增。時間與位置取自實戰的 ACT 記錄檔；扇形的角度是由命中紀錄推得的 90 度。\n\n" +
-            "首領讀條 5.7 秒，讀完後對仇恨第一位放兩段大範圍扇形，兩段相隔約 4.1 秒，每段都會附加約 5 秒的魔法受傷加重。" +
+            "首領讀條 5.7 秒，讀完後放兩段大範圍扇形，兩段相隔約 4.1 秒，每段都會附加約 5 秒的魔法受傷加重。第一段的目標在讀條開始時就鎖定（場上的紅色扇形提示會跟著他），讀條期間換坦也不會改變；第二段打當下的仇恨第一位。" +
             "同一個人沒開無敵連吃兩段會陣亡；坦克以外的人被扇形掃到也會陣亡。\n\n" +
             "站位：MT 在西北角吃第一段，ST 在東北角挑釁後吃第二段，其他人在場中集合。\n\n" +
             "你是 MT 時，隊友 ST 會在第一段後自動挑釁；你是 ST 時要自己挑釁。選「MT 無敵單吃」時沒有人挑釁，MT 要開無敵吃兩段（隊友 MT 會自動開）。";
@@ -50,6 +50,8 @@ namespace Simulant.Content.NecronEx.Presets
         private const double FirstHitAt = BlueShockwaveData.FirstHitAt;
         private const double SecondHitAt = BlueShockwaveData.SecondHitAt;
         private int _firstTarget = -1;
+        /// <summary>讀條開始時鎖定的第一段目標。</summary>
+        private SimActor _aimed;
 
         protected override double OpeningLeadIn => 4;
 
@@ -83,9 +85,10 @@ namespace Simulant.Content.NecronEx.Presets
                     CastBoss(ActionId.青藍衝擊_讀條, BlueShockwaveData.CastShown);
                     // 場上的紅色扇形提示：標記掛在首領身上，指向讀條開始當下的仇恨第一位，並跟著他移動（使用者確認外觀；
                     // 記錄檔 10 次讀條的標記對象都是當時的主坦）。
-                    var aimed = TopEnmity();
-                    if (aimed != null)
-                        Boss.ActorControl(ActorControlCategory.TargetIcon, BlueShockwaveData.BossMarker, aimed.Id);
+                    // 第一段的目標在讀條開始時就鎖定，讀條期間換坦也不會改變（使用者說明）。
+                    _aimed = TopEnmity();
+                    if (_aimed != null)
+                        Boss.ActorControl(ActorControlCategory.TargetIcon, BlueShockwaveData.BossMarker, _aimed.Id);
                     MoveAll(Position, 3, SecondHitAt + 0.3, urgent: true);
                 }, "青藍衝擊讀條，全隊就位")
                 .At(BlueShockwaveData.CastEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍衝擊_讀條, Boss, null, null, 1, 0.6f), "青藍衝擊讀條結算")
@@ -109,7 +112,9 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void ResolveCone(string name, bool second)
         {
-            var target = TopEnmity();
+            // 第一段打讀條開始時鎖定的人（他已陣亡時改打當下的仇恨第一位）；第二段打當下的仇恨第一位。
+            var locked = !second && _aimed != null && _aimed.IsActive && _aimed.Entity.HP != 0;
+            var target = locked ? _aimed : TopEnmity();
             if (target == null)
                 return;
 
