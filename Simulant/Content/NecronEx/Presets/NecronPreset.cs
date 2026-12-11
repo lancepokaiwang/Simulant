@@ -19,7 +19,7 @@ namespace Simulant.Content.NecronEx.Presets
     /// 極 永恆黑暗殲滅戰各預設共用的小隊、首領、走位與失誤處理（繁中服分支新增）。
     /// 做法比照絕伊甸的 U7aPreset：每個副本有自己的基底類別，共用的規則（處罰、陣亡者的處理）在 Simulation 底下。
     /// </summary>
-    internal abstract class NecronPreset : SimPresetBase
+    internal abstract partial class NecronPreset : SimPresetBase
     {
         public sealed override int TerritoryId => Scene.TerritoryId;
         public sealed override int Level => 100;

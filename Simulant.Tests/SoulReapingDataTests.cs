@@ -70,14 +70,17 @@ namespace Simulant.Tests
         public void Cones_aimed_at_one_group_never_reach_another(bool wings, bool four)
         {
             var groups = SoulReapingData.Groups(four);
-            // 被瞄準的人和別組的人各自在取點半徑內偏移時，夾角仍要大於半角。以站位離首領最近約 9 的情況估算，半徑 0.4 約等於 2.6 度。
-            var margin = SoulReapingData.ConeAngle / 2 + 2 * 2.6;
+            // 被瞄準的人和別組的人各自在取點半徑內偏移時，夾角仍要大於半角。取點半徑換算成的角度依各組離首領的距離而定。
+            double Jitter(Vector2 position)
+                => Math.Asin(SoulReapingData.SpotRadius / Vector2.Distance(position, SoulReapingData.TailOrigin)) * 180 / Math.PI;
             for (var a = 0; a < groups.Length; a++)
                 for (var b = a + 1; b < groups.Length; b++)
                 {
-                    var difference = Math.Abs(SoulReapingData.BearingFromBoss(SoulReapingData.GroupPosition(wings, four, a))
-                        - SoulReapingData.BearingFromBoss(SoulReapingData.GroupPosition(wings, four, b)));
-                    Assert.True(difference > margin, $"第 {a} 組與第 {b} 組從首領看只差 {difference:0.0} 度");
+                    var first = SoulReapingData.GroupPosition(wings, four, a);
+                    var second = SoulReapingData.GroupPosition(wings, four, b);
+                    var difference = Math.Abs(SoulReapingData.BearingFromBoss(first) - SoulReapingData.BearingFromBoss(second));
+                    var margin = SoulReapingData.ConeAngle / 2 + Jitter(first) + Jitter(second);
+                    Assert.True(difference > margin, $"第 {a} 組與第 {b} 組從首領看只差 {difference:0.0} 度（需要 {margin:0.0}）");
                 }
         }
 
@@ -91,6 +94,45 @@ namespace Simulant.Tests
                     var side = SoulReapingData.Position(slot, false, four).X;
                     Assert.True(side < 94 || side > 106);
                 }
+        }
+
+        [Theory]
+        [InlineData(SoulKind.Circle, false)]
+        [InlineData(SoulKind.Circle, true)]
+        [InlineData(SoulKind.Donut, false)]
+        [InlineData(SoulKind.Donut, true)]
+        [InlineData(SoulKind.Wings, false)]
+        [InlineData(SoulKind.Wings, true)]
+        [InlineData(SoulKind.Tail, false)]
+        [InlineData(SoulKind.Tail, true)]
+        public void Positions_for_every_stored_skill_are_outside_its_area(SoulKind kind, bool four)
+        {
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var position = SoulReapingData.Position(slot, kind, four);
+                foreach (var offset in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1) })
+                {
+                    var edge = position + offset * (SoulReapingData.SpotRadius + 0.2f);
+                    Assert.False(SoulReapingData.InStored(kind, edge), $"位置 {slot} 的站位 {edge} 在{SoulReapingData.Describe(kind)}的範圍內");
+                }
+            }
+        }
+
+        [Fact]
+        public void Inside_and_outside_positions_each_dodge_two_skills()
+        {
+            // 內側同時躲開月環與兩翼，外側同時躲開鋼鐵與辣尾，所以只需要兩組位置。
+            Assert.True(SoulReapingData.StandsInside(SoulKind.Donut));
+            Assert.True(SoulReapingData.StandsInside(SoulKind.Wings));
+            Assert.False(SoulReapingData.StandsInside(SoulKind.Circle));
+            Assert.False(SoulReapingData.StandsInside(SoulKind.Tail));
+        }
+
+        [Fact]
+        public void Markers_are_distinct()
+        {
+            var markers = new[] { SoulKind.Circle, SoulKind.Donut, SoulKind.Wings, SoulKind.Tail }.Select(SoulReapingData.Marker).ToArray();
+            Assert.Equal(new uint[] { 0x25C, 0x25D, 0x25E, 0x25F }, markers);
         }
 
         [Fact]
