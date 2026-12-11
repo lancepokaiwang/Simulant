@@ -54,6 +54,12 @@ namespace Simulant.Content.NecronEx.Data
         internal const double LineDelay = 2.99;
         /// <summary>下一個機制（永世黑暗）開始讀條的時間，也就是這個階段的長度。</summary>
         internal const double EndsAt = 62.47;
+        /// <summary>
+        /// 〔記錄檔〕首領在中子環讀條後 24.13 秒變成不能選中（第一波小怪出現後 1.3 秒），小怪全部倒下後（62.38 秒）才恢復。
+        /// 〔使用者說明〕所有小怪被打倒之前首領都不能選中。
+        /// </summary>
+        internal const double BossUntargetableAt = 24.13;
+        internal const double BossTargetableAt = 62.38;
 
         // ── 計量槽（依輸出扣血時用來判定時限）──
         // 記錄檔：副本控制器指令 0x8000000C、參數 0x57 的數值，中子環讀條後 19.12 秒從 0 開始，每 0.49 秒送一次。

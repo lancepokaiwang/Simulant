@@ -81,7 +81,11 @@ namespace Simulant.Content.NecronEx.Presets
         protected override void AddExtras(SimTimeline timeline)
             => timeline
                 .At(NecronSchedule.EternalDarkness, () => CastBoss(ActionId.永世黑暗, 9.7f), "永世黑暗讀條")
-                .At(NecronSchedule.EternalDarknessEffect, () =>
+                // 讀完時首領自己放出技能的演出（和狂暴是同一個動作），傷害在 6 秒多之後才由另一個實體打出，那時首領已經不能選中。
+                .At(NecronSchedule.EternalDarknessEffect, () => Boss.ExecuteActionEffect(ActionId.永世黑暗, Boss, null, null, 1, 0.6f), "永世黑暗讀條結算")
+                .At(NecronSchedule.EternalDarknessUntargetable, () => Boss.SetTargetable(false), "首領變成不能選中")
+                .At(Map(NecronSchedule.BossTargetableAgain), () => Boss.SetTargetable(true), "首領恢復成可以選中")
+                .At(NecronSchedule.EternalDarknessDamage, () =>
                 {
                     Raidwide(ActionId.永世黑暗_全體);
                     GameChat.SendEcho(Gap == PersonalArenaGap.Real
