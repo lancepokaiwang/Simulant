@@ -1,4 +1,5 @@
 using Simulant.Content.NecronEx.Data;
+using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
