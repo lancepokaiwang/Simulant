@@ -23,6 +23,7 @@ namespace Simulant.Content.NecronEx.Presets
     {
         public sealed override int TerritoryId => Scene.TerritoryId;
         public sealed override int Level => 100;
+        public override WaymarkLayout Waymarks => Scene.Waymarks;
         // 階段的天氣、音樂與場地效果尚未定義，先用地圖的預設值。
         public override PhaseData Phase => PhaseData.TerritoryDefaults;
 

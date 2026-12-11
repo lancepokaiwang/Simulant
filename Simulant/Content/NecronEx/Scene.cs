@@ -17,6 +17,14 @@ namespace Simulant.Content.NecronEx
     {
         internal const int TerritoryId = 1296;
 
+        /// <summary>
+        /// 場地標點。位置取自使用者提供的 ACT 記錄檔：實戰那一隊在 2026-12-10 兩次進本時放的標點，兩次完全相同。
+        /// A、D 在北緣兩側，B、C 在其南方內側，1、2 在西側，3、4 在東側（以場地中心為原點的偏移量）。
+        /// </summary>
+        public static readonly WaymarkLayout Waymarks = WaymarkLayout.Center(100, 100, 0)
+            .At("A", -4.5, -13.5).At("B", -2.34, -7.69).At("C", 2.34, -7.69).At("D", 4.5, -13.5)
+            .At("1", -12.31, -4.37).At("2", -7.32, -1.79).At("3", 7.32, -1.79).At("4", 12.31, -4.37);
+
         // 以下取自 ACT 記錄檔的實體資料（首領本體：最大血量 92,718,920）。
         internal const uint NecronBaseId = 18699;
         internal const uint NecronNameId = 14093;
