@@ -32,12 +32,12 @@ namespace Simulant.Content.NecronEx.Presets
                 [BlueShockwaveTanks.Swap] = "換坦",
                 [BlueShockwaveTanks.Invulnerable] = "吃第一段的坦克無敵單吃"
             }),
-            new CheckBoxOption(nameof(Hint), "青藍連魂時在聊天視窗提示釋放順序", true,
-                "輪盤的外觀沒有實測過，可能看不到。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序。")
+            new CheckBoxOption(nameof(Hint), "青藍連魂時在聊天視窗提示釋放順序", false,
+                "練習用。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序；實戰要自己看輪盤。")
         };
 
         [SimOption] public BlueShockwaveTanks Tanks { get; set; }
-        [SimOption(Optional = true)] public bool Hint { get; set; } = true;
+        [SimOption(Optional = true)] public bool Hint { get; set; }
 
         protected override double StartsAt => NecronSchedule.Grasp1;
         protected override double[] AutoAttacks => NecronSchedule.AutoAttacks;

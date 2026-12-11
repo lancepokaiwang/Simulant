@@ -31,8 +31,8 @@ namespace Simulant.Content.NecronEx.Presets
             "接著讀靈魂輪轉把輪盤轉到新的起點，再讀二重或四重青藍浪潮，然後從新的起點開始依序放出四個技能（相隔約 2.8 秒），" +
             "扇形分攤和第四個技能一起結算。\n\n" +
             "站位只有兩組：月環與兩翼站靠近首領的內側，鋼鐵與辣尾站遠離首領、偏兩側的外側；前三個技能照四人一組站，最後一個依二重／四重分組。\n\n" +
-            "注意：實戰是看首領身前的輪盤判斷新的起點。這裡只送出首領的模型狀態（數值取自記錄檔），輪盤的外觀沒有實測過，可能看不到；" +
-            "所以預設會在聊天視窗提示釋放順序，確認輪盤外觀正確後可以關掉。";
+            "存入時輪盤上會依序出現一到四顆菱形（羅馬數字 I 到 IV），靈魂輪轉後輪盤會轉到新的起點：最下面那一格先放。" +
+            "實戰中這些格子會跟著首領的動作擺動，這裡固定不動。需要的話可以勾選在聊天視窗提示釋放順序。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -50,13 +50,13 @@ namespace Simulant.Content.NecronEx.Presets
                 [SoulReapingWave.Two] = "二重青藍浪潮（四人一組）",
                 [SoulReapingWave.Four] = "四重青藍浪潮（兩人一組）"
             }),
-            new CheckBoxOption(nameof(Hint), "在聊天視窗提示釋放順序", true,
-                "輪盤的外觀沒有實測過，可能看不到。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序。")
+            new CheckBoxOption(nameof(Hint), "在聊天視窗提示釋放順序", false,
+                "練習用。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序；實戰要自己看輪盤。")
         };
 
         [SimOption] public SoulChainStart StartFrom { get; set; }
         [SimOption] public SoulReapingWave Wave { get; set; }
-        [SimOption(Optional = true)] public bool Hint { get; set; } = true;
+        [SimOption(Optional = true)] public bool Hint { get; set; }
 
         private const int FirstStoredHelper = 0;
         private const int FirstConeHelper = 2;
