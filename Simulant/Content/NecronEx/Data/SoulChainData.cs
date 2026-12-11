@@ -65,11 +65,13 @@ namespace Simulant.Content.NecronEx.Data
         /// 輪盤是首領身前一個直立的圓，四個格子在圓上：下、西、上、東（從場地往首領看是順時針）。
         /// 〔記錄檔〕四個格子的實體位置：半徑約 5.1，存入時依序是下（第 1 格）、西、上、東。
         /// 實戰中這四個實體附著在首領的模型上，會跟著首領的動作前後上下移動（Y 約 79.7 到 84.1、圓心高度約 7.5 到 9.8）；
-        /// 模擬器不知道怎麼附著，只能放在固定的位置。〔自訂〕取存入期間的位置。
+        /// 模擬器不知道怎麼附著，只能放在固定的位置。
+        /// 〔記錄檔〕取首領沒有在做大動作時的位置（青藍之魂剛開始讀條、靈魂輪轉剛結束時都是 Y 79.67、圓心高度 7.455）：
+        /// 模擬器裡的首領大多維持這個姿勢。先前取的是存入期間的位置（Y 82.9、高度 9.2），使用者實測比輪盤高了一點。
         /// </summary>
         internal const float WheelRadius = 5.116f;
-        internal const float WheelY = 82.9f;
-        internal const float WheelCenterHeight = 9.2f;
+        internal const float WheelY = 79.67f;
+        internal const float WheelCenterHeight = 7.455f;
 
         /// <summary>輪盤上第 position 個位置（0 下、1 西、2 上、3 東）的座標；Z 為高度。</summary>
         internal static Vector3 WheelPosition(int position)
