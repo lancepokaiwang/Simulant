@@ -51,6 +51,13 @@ namespace Simulant.Content.NecronEx.Presets
         private NecronPreset Root => _root ?? this;
         /// <summary>串接流程共用的觸手。各段依序使用，不必每段各生成一批。</summary>
         internal SimActor[] HandPool;
+        private SimActor[] _graspActors;
+        /// <summary>串接流程共用的黑暗巨腕實體（兩個連線用、兩個施放用），由第一個用到的段落生成。</summary>
+        protected SimActor[] SharedGraspActors
+        {
+            get => Root._graspActors;
+            set => Root._graspActors = value;
+        }
 
         internal void Embed(NecronPreset parent)
         {

@@ -56,6 +56,11 @@ namespace Simulant.Content.NecronEx.Presets
         {
         }
 
+        /// <summary>串接時指定躲兩翼與躲半場刀的位置（小隊位置、是否東側安全）；沒有指定時用預設的站位。</summary>
+        internal Func<int, bool, Vector2> WaitLayout;
+        internal Func<int, bool, Vector2> SafeLayout;
+        internal bool EastSafe => _eastSafe;
+
         protected override void PrepareExercise()
             => _eastSafe = Side == ColdGripSide.Any ? Random.Next(2) == 0 : Side == ColdGripSide.EastSafe;
 
@@ -83,7 +88,7 @@ namespace Simulant.Content.NecronEx.Presets
                     CastFromHelper(EastWingHelper, ActionId.暗黑死腕_兩翼, ColdGripData.EastWing, 0, ColdGripData.WingsCastShown);
                 }, "暗黑死腕讀條")
                 // 隊友看清楚是哪一側之後，站到中間直條裡靠安全側的位置。
-                .At(1.5, () => MoveAll(slot => Spot(ColdGripData.WaitPosition(slot, _eastSafe), ColdGripData.SpotRadius),
+                .At(1.5, () => MoveAll(slot => Spot(WaitLayout?.Invoke(slot, _eastSafe) ?? ColdGripData.WaitPosition(slot, _eastSafe), ColdGripData.SpotRadius),
                     WingsAt - 1, WingsAt + 0.1, urgent: true), "在中間靠安全側的位置躲兩翼")
                 .At(ColdGripData.CastEffectAt, () => Boss.ExecuteActionEffect(action, Boss, null, null, 1, 0.6f), "暗黑死腕讀條結算")
                 .At(WingsAt, () => Run(new SimMechanic[]
@@ -93,7 +98,7 @@ namespace Simulant.Content.NecronEx.Presets
                     Avoid("暗黑死腕東翼", ActionId.暗黑死腕_兩翼, ColdGripData.EastWing, EastWingHelper, Strip(ColdGripData.WingWidth),
                         severity: MechanicFailureSeverity.Warning)
                 }), "兩翼結算")
-                .At(WingsAt + 0.15, () => MoveAll(slot => Spot(ColdGripData.SafePosition(slot, _eastSafe), ColdGripData.SpotRadius),
+                .At(WingsAt + 0.15, () => MoveAll(slot => Spot(SafeLayout?.Invoke(slot, _eastSafe) ?? ColdGripData.SafePosition(slot, _eastSafe), ColdGripData.SpotRadius),
                     CleaveAt - 0.4, CleaveAt + 0.3, urgent: true), "移動到安全的三分之一")
                 .At(ColdGripData.CleaveCastAt, () => CastFromHelper(CleaveHelper, ActionId.暗氣流, ColdGripData.CleaveOrigin(_eastSafe), 0,
                     ColdGripData.CleaveCastShown), "半場刀讀條")
