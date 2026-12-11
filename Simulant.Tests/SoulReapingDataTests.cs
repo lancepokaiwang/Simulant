@@ -97,16 +97,17 @@ namespace Simulant.Tests
         }
 
         [Theory]
-        [InlineData(SoulKind.Circle, false)]
-        [InlineData(SoulKind.Circle, true)]
-        [InlineData(SoulKind.Donut, false)]
-        [InlineData(SoulKind.Donut, true)]
-        [InlineData(SoulKind.Wings, false)]
-        [InlineData(SoulKind.Wings, true)]
-        [InlineData(SoulKind.Tail, false)]
-        [InlineData(SoulKind.Tail, true)]
-        public void Positions_for_every_stored_skill_are_outside_its_area(SoulKind kind, bool four)
+        [InlineData((int)SoulKind.Circle, false)]
+        [InlineData((int)SoulKind.Circle, true)]
+        [InlineData((int)SoulKind.Donut, false)]
+        [InlineData((int)SoulKind.Donut, true)]
+        [InlineData((int)SoulKind.Wings, false)]
+        [InlineData((int)SoulKind.Wings, true)]
+        [InlineData((int)SoulKind.Tail, false)]
+        [InlineData((int)SoulKind.Tail, true)]
+        public void Positions_for_every_stored_skill_are_outside_its_area(int kindValue, bool four)
         {
+            var kind = (SoulKind)kindValue;
             for (var slot = 0; slot < 8; slot++)
             {
                 var position = SoulReapingData.Position(slot, kind, four);

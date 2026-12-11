@@ -37,7 +37,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
-            new ComboBoxOption<SoulChainStart>(nameof(Start), "靈魂輪轉後的起點", SoulChainStart.Any, new Map<SoulChainStart>
+            new ComboBoxOption<SoulChainStart>(nameof(StartFrom), "靈魂輪轉後的起點", SoulChainStart.Any, new Map<SoulChainStart>
             {
                 [SoulChainStart.Any] = "隨機",
                 [SoulChainStart.Second] = "從第 2 個存入的開始（2→3→4→1）",
@@ -54,7 +54,7 @@ namespace Simulant.Content.NecronEx.Presets
                 "輪盤的外觀沒有實測過，可能看不到。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序。")
         };
 
-        [SimOption] public SoulChainStart Start { get; set; }
+        [SimOption] public SoulChainStart StartFrom { get; set; }
         [SimOption] public SoulReapingWave Wave { get; set; }
         [SimOption(Optional = true)] public bool Hint { get; set; } = true;
 
@@ -75,9 +75,9 @@ namespace Simulant.Content.NecronEx.Presets
         protected override void PrepareExercise()
         {
             _stored = SoulChainData.Shuffle(Random);
-            _startSlot = Start == SoulChainStart.Any
+            _startSlot = StartFrom == SoulChainStart.Any
                 ? SoulChainData.StartSlots[Random.Next(SoulChainData.StartSlots.Length)]
-                : (int)Start;
+                : (int)StartFrom;
             _order = SoulChainData.ReleaseOrder(_stored, _startSlot);
             _four = Wave == SoulReapingWave.Any ? Random.Next(2) == 0 : Wave == SoulReapingWave.Four;
         }

@@ -7,17 +7,20 @@ namespace Simulant.Tests
 {
     public class SoulChainDataTests
     {
-        private const SoulKind C = SoulKind.Circle, D = SoulKind.Donut, E = SoulKind.Wings, F = SoulKind.Tail;
+        // 測試方法是公開的，參數不能用內部的列舉，所以用整數表示四種技能。
+        private const int C = (int)SoulKind.Circle, D = (int)SoulKind.Donut, E = (int)SoulKind.Wings, F = (int)SoulKind.Tail;
+
+        private static SoulKind[] Kinds(int[] values) => values.Select(value => (SoulKind)value).ToArray();
 
         // 記錄檔的三次：存入順序、輪轉後首領的模型狀態、實際的釋放順序。
         [Theory]
         [InlineData(new[] { C, E, F, D }, 22u, new[] { D, C, E, F })]
         [InlineData(new[] { F, E, D, C }, 147u, new[] { E, D, C, F })]
         [InlineData(new[] { D, E, C, F }, 147u, new[] { E, C, F, D })]
-        public void Release_order_matches_the_three_logged_chains(SoulKind[] stored, uint stateAfterSpin, SoulKind[] released)
+        public void Release_order_matches_the_three_logged_chains(int[] stored, uint stateAfterSpin, int[] released)
         {
             var startSlot = Array.IndexOf(SoulChainData.PointerState, stateAfterSpin);
-            Assert.Equal(released, SoulChainData.ReleaseOrder(stored, startSlot));
+            Assert.Equal(Kinds(released), SoulChainData.ReleaseOrder(Kinds(stored), startSlot));
             Assert.Contains(startSlot, SoulChainData.StartSlots);
         }
 
@@ -35,7 +38,7 @@ namespace Simulant.Tests
         public void The_guide_example_starts_from_the_third_slot()
         {
             // 攻略的例子：依 3→4→1→2 的順序釋放。
-            Assert.Equal(new[] { E, F, C, D }, SoulChainData.ReleaseOrder(new[] { C, D, E, F }, 2));
+            Assert.Equal(Kinds(new[] { E, F, C, D }), SoulChainData.ReleaseOrder(Kinds(new[] { C, D, E, F }), 2));
         }
 
         [Fact]
@@ -43,7 +46,7 @@ namespace Simulant.Tests
         {
             var random = new Random(12345);
             for (var i = 0; i < 50; i++)
-                Assert.Equal(new[] { C, D, E, F }, SoulChainData.Shuffle(random).OrderBy(kind => kind));
+                Assert.Equal(Kinds(new[] { C, D, E, F }), SoulChainData.Shuffle(random).OrderBy(kind => kind));
         }
 
         [Fact]
