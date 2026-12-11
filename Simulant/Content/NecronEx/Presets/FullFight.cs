@@ -1,6 +1,7 @@
 using Simulant.Content.NecronEx.Data;
 using Simulant.Core;
 using Simulant.Core.Environment;
+using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Timeline;
@@ -86,6 +87,11 @@ namespace Simulant.Content.NecronEx.Presets
                 // 讀完時首領自己放出技能的演出（和狂暴是同一個動作），傷害在 6 秒多之後才由另一個實體打出，那時首領已經不能選中。
                 .At(NecronSchedule.EternalDarknessEffect, () => Boss.ExecuteActionEffect(ActionId.永世黑暗, Boss, null, null, 1, 0.6f), "永世黑暗讀條結算")
                 .At(NecronSchedule.EternalDarknessUntargetable, () => Boss.SetTargetable(false), "首領變成不能選中")
+                // 首領在永世黑暗的演出結束後會消失，個人場地結束時重新出現。記錄檔只記到「模型狀態恢復」，
+                // 是哪個封包讓它恢復的沒有記錄；這裡先清掉隱身標志（推論），再照記錄檔播放重新出現的動作。
+                .At(Map(NecronSchedule.BossVisibleAgain), () => Boss.ActorControl(ActorControlCategory.ToggleInvisible, 0), "首領恢復顯示")
+                .At(Map(NecronSchedule.BossReappears),
+                    () => Boss.ActorControl(ActorControlCategory.PlayActionTimeline, NecronSchedule.BossReappearTimeline), "首領重新出現的動作")
                 .At(Map(NecronSchedule.BossTargetableAgain), () => Boss.SetTargetable(true), "首領恢復成可以選中")
                 .At(NecronSchedule.EternalDarknessDamage, () =>
                 {
