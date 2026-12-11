@@ -61,6 +61,13 @@ namespace Simulant.Content.NecronEx
         /// <summary>首領釋放儲存的辣尾時自己的動作（沒有範圍）。</summary>
         青藍波動_辣尾動作 = 0xAE13,
 
+        /// <summary>黑暗巨腕的讀條（讀條列顯示 4.7 秒）：場邊的巨手與首領連線，之後橫掃所在的那一排。</summary>
+        黑暗巨腕 = 0xAE3E,
+        /// <summary>拖入：巨手橫掃一整排（長 36、寬 10，讀條列顯示 4 秒）。被打到會被抓進異空間。</summary>
+        拖入 = 0xAE2F,
+        /// <summary>拖入的第二段（同一排，讀條列顯示 4.7 秒）。</summary>
+        拖入_第二段 = 0xAF12,
+
         /// <summary>引導之翼的讀條（讀條列顯示 3.7 秒）。</summary>
         引導之翼 = 0xAE35,
         /// <summary>引導之翼：以每個人為中心、半徑 3 的分散小圈，結算後腳下長出觸手。</summary>

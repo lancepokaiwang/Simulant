@@ -36,6 +36,12 @@ namespace Simulant.Content.NecronEx.Presets
         private readonly SimActor[] _hands = new SimActor[8];
         private readonly Vector2?[] _handPositions = new Vector2?[8];
         private readonly float[] _headings = new float[8];
+        /// <summary>串接時指定放置觸手的位置（索引為小隊位置）；沒有指定時用記錄檔的平均位置。</summary>
+        internal Func<int, Vector2> DropLayout;
+        /// <summary>串接時指定引導的位置（小隊位置、自己觸手的位置）；沒有指定時站到觸手正南方。</summary>
+        internal Func<int, Vector2, Vector2> BaitLayout;
+        /// <summary>串接時直線鎖定後的躲避由後面的段落負責。</summary>
+        internal bool SkipDodge;
 
         protected override double OpeningLeadIn => 3;
 
@@ -49,7 +55,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override SimPosition InitialPartyPosition(int slot) => DropSpot(slot);
 
-        private static SimPosition DropSpot(int slot) => Spot(EndsEmbraceData.DropPositions[slot], EndsEmbraceData.DropSpotRadius);
+        private SimPosition DropSpot(int slot)
+            => Spot(DropLayout?.Invoke(slot) ?? EndsEmbraceData.DropPositions[slot], EndsEmbraceData.DropSpotRadius);
 
         protected override void SchedulePrelude()
         {
@@ -74,7 +81,8 @@ namespace Simulant.Content.NecronEx.Presets
                 {
                     for (var slot = 0; slot < Arena.Party.Count; slot++)
                         if (_handPositions[slot].HasValue)
-                            Move(slot, Spot(EndsEmbraceData.BaitPosition(_handPositions[slot].Value), 0.3f), LinesCastAt - 0.6, LinesCastAt + 0.1, urgent: true);
+                            Move(slot, Spot(BaitLayout?.Invoke(slot, _handPositions[slot].Value)
+                                ?? EndsEmbraceData.BaitPosition(_handPositions[slot].Value), 0.3f), LinesCastAt - 0.6, LinesCastAt + 0.1, urgent: true);
                 }, "站到自己觸手的南方準備引導")
                 .At(LinesCastAt, LockLines, "觸手鎖定方向並開始讀條")
                 .At(LinesAt, ResolveLines, "觸手直線結算")
@@ -129,7 +137,8 @@ namespace Simulant.Content.NecronEx.Presets
             }
 
             // 方向鎖定後，隊友各自找一個不會被任何直線蓋到的位置。
-            MoveAll(slot => Spot(EndsEmbraceData.ChooseDodge(slot, origins, headings, 0.9f), 0.3f), LinesAt - 0.8, LinesAt + 0.3, urgent: true);
+            if (!SkipDodge)
+                MoveAll(slot => Spot(EndsEmbraceData.ChooseDodge(slot, origins, headings, 0.9f), 0.3f), LinesAt - 0.8, LinesAt + 0.3, urgent: true);
         }
 
         private void ResolveLines()

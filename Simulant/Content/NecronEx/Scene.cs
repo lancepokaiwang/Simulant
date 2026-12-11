@@ -31,6 +31,10 @@ namespace Simulant.Content.NecronEx
         internal const uint NecronMaxHp = 92_718_920;
         /// <summary>觸手「招死之手」。</summary>
         internal const uint HandBaseId = 18700;
+        /// <summary>黑暗巨腕（場邊的巨手）：施放拖入的實體與連線用的實體。〔記錄檔〕</summary>
+        internal const uint GraspHandBaseId = 18704;
+        internal const uint GraspTetherBaseId = 18909;
+        internal const uint GraspNameId = 14235;
         internal const uint HandNameId = 14094;
         /// <summary>場地中心。記錄檔中各實體以 (100, 100) 為中心分布。</summary>
         internal static readonly Vector2 Center = new Vector2(100, 100);
