@@ -246,6 +246,23 @@ namespace Simulant.Content.NecronEx.Presets
             ResetArena();
         }
 
+        // 中途停止時，如果場地還是被破壞的狀態，由流程最上層的預設恢復。
+        protected override void OnStop()
+        {
+            base.OnStop();
+            if (Embedded || CurrentScene == null || !ArenaBroken)
+                return;
+            try
+            {
+                RestoreArena();
+            }
+            catch (Exception)
+            {
+                // 停止時場景可能已經在清理，恢復失敗不影響停止。
+                ArenaBroken = false;
+            }
+        }
+
         /// <summary>恢復成原本的長方形場地。</summary>
         protected void ResetArena()
         {

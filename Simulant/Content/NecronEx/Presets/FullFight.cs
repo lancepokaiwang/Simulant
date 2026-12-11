@@ -1,0 +1,79 @@
+using Simulant.Content.NecronEx.Data;
+using Simulant.Core;
+using Simulant.Core.Environment;
+using Simulant.Simulation;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+
+namespace Simulant.Content.NecronEx.Presets
+{
+    internal enum PersonalArenaGap
+    {
+        Short, Real
+    }
+
+    // 極 永恆黑暗殲滅戰的整場流程：開場到第二次大十字之前（繁中服分支新增）。尚未在遊戲內實測。
+    // 把前半、大十字、小怪階段、後半依記錄檔的實戰時間串起來；個人場地階段模擬器無法重現，略過。
+    [PhaseSelectionOrder(18)]
+    internal sealed class FullFight : NecronSequence
+    {
+        public override string Name => "18 整場（開場到第二次大十字前）";
+        public override string Author => "Claude（依 ACT 記錄檔串接）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 10);
+        public override string Description => "繁中服分支新增，尚未實測。依實戰的 ACT 記錄檔（打完的那一場）的時間連續演出：\n" +
+            "前半（預設 7）→ 大十字（16）→ 中子環＋小怪階段（17）→ 永世黑暗 → 後半（15）。到第二次大十字開始讀條前結束。\n\n" +
+            "永世黑暗之後實戰會把每個人送到個人場地做職能檢測，約一分鐘後回來。模擬器不能把你傳送走，這一段略過：" +
+            "預設只留幾秒的空檔就接後半；也可以選擇照實際的時間等待（約一分鐘沒有任何機制），這樣技能冷卻的時間才會和實戰對得上。\n\n" +
+            "沒有模擬首領與小怪的血量。各段的細節與單獨練習時相同。";
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            new ComboBoxOption<BlueShockwaveTanks>(nameof(Tanks), "青藍衝擊的坦克處理方式", BlueShockwaveTanks.Swap, new Map<BlueShockwaveTanks>
+            {
+                [BlueShockwaveTanks.Swap] = "換坦",
+                [BlueShockwaveTanks.Invulnerable] = "吃第一段的坦克無敵單吃"
+            }),
+            new ComboBoxOption<PersonalArenaGap>(nameof(Gap), "個人場地階段（無法重現）", PersonalArenaGap.Short, new Map<PersonalArenaGap>
+            {
+                [PersonalArenaGap.Short] = "略過，只留幾秒空檔",
+                [PersonalArenaGap.Real] = "照實際的時間等待（約一分鐘，冷卻時間才對得上）"
+            }),
+            new CheckBoxOption(nameof(Hint), "青藍連魂時在聊天視窗提示釋放順序", false,
+                "練習用。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序；實戰要自己看輪盤。")
+        };
+
+        [SimOption] public BlueShockwaveTanks Tanks { get; set; }
+        [SimOption] public PersonalArenaGap Gap { get; set; }
+        [SimOption(Optional = true)] public bool Hint { get; set; }
+
+        protected override double[] AutoAttacks => NecronSchedule.AutoAttacks;
+        protected override double EndsAt => NecronSchedule.GrandCross2 - 2;
+        protected override double SkipFrom => NecronSchedule.PersonalArenaFrom;
+        protected override double SkipSeconds => Gap == PersonalArenaGap.Real
+            ? 0
+            : NecronSchedule.PersonalArenaTo - NecronSchedule.PersonalArenaFrom - NecronSchedule.PersonalArenaPause;
+
+        protected override void BuildSequence()
+        {
+            FrontHalf.AddFrontHalf(this, Tanks, SoulReapingWave.Any);
+            // 大十字破壞的場地由中子環恢復。
+            Add(NecronSchedule.GrandCross, new GrandCross { KeepArenaBroken = true });
+            Add(NecronSchedule.Neutron1, new NeutronPhase());
+            BackHalf.AddBackHalf(this, Tanks, Hint);
+        }
+
+        protected override void AddExtras(SimTimeline timeline)
+            => timeline
+                .At(NecronSchedule.EternalDarkness, () => CastBoss(ActionId.永世黑暗, 9.7f), "永世黑暗讀條")
+                .At(NecronSchedule.EternalDarknessEffect, () =>
+                {
+                    Raidwide(ActionId.永世黑暗_全體);
+                    GameChat.SendEcho(Gap == PersonalArenaGap.Real
+                        ? "【模擬器】實戰在這裡會被送到個人場地（無法重現）。約一分鐘後接黑暗巨腕。"
+                        : "【模擬器】實戰在這裡會被送到個人場地（無法重現），已略過。馬上接黑暗巨腕。", playSound: true);
+                }, "永世黑暗全體傷害，個人場地階段略過");
+    }
+}

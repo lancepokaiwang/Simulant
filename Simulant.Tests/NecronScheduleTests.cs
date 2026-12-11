@@ -38,6 +38,22 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Middle_parts_follow_each_other_and_the_personal_arena_gap_is_empty()
+        {
+            // 前半最後的扇形結算後才讀大十字；大十字最後的十字結算後才讀中子環；小怪階段結束時剛好讀永世黑暗。
+            Assert.True(NecronSchedule.Blight2 + SoulReapingData.WavesAt - SoulReapingData.WaveCastAt < NecronSchedule.GrandCross);
+            Assert.True(NecronSchedule.GrandCross + GrandCrossData.CrossAt < NecronSchedule.Neutron1);
+            Assert.InRange(NecronSchedule.Neutron1 + NeutronData.EndsAt, NecronSchedule.EternalDarkness - 0.06, NecronSchedule.EternalDarkness + 0.06);
+            // 中子環恢復場地的時間在大十字之後。
+            Assert.True(NecronSchedule.Neutron1 + NeutronData.ArenaRestoresAt > NecronSchedule.GrandCross + GrandCrossData.CrossAt);
+            // 略過的那一段裡沒有任何機制與普攻：在永世黑暗的全體傷害之後、第一次黑暗巨腕出現之前。
+            Assert.True(NecronSchedule.PersonalArenaFrom > NecronSchedule.EternalDarknessEffect);
+            Assert.True(NecronSchedule.PersonalArenaTo < NecronSchedule.Grasp1 + GraspData.AppearAt);
+            Assert.DoesNotContain(NecronSchedule.AutoAttacks, time => time >= NecronSchedule.PersonalArenaFrom && time <= NecronSchedule.PersonalArenaTo);
+            Assert.True(NecronSchedule.PersonalArenaTo - NecronSchedule.PersonalArenaFrom > NecronSchedule.PersonalArenaPause);
+        }
+
+        [Fact]
         public void Back_half_parts_do_not_overlap()
         {
             // 每一段結束（最後一個判定）後，下一段才開始讀條。
