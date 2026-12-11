@@ -18,8 +18,8 @@ namespace Simulant.Tests
             Assert.InRange(NecronSchedule.EnrageEffect - NecronSchedule.Enrage, 9.9, 10.2);
             Assert.True(NecronSchedule.LoggedKill < NecronSchedule.Neutron2);
             Assert.True(NecronSchedule.EndingEndsAt > NecronSchedule.EnrageEffect);
-            // 首領的普攻排到狂暴讀條之後，而且是遞增的。
-            Assert.True(NecronSchedule.AutoAttacks.Last() > NecronSchedule.Enrage);
+            // 首領的普攻排到最後的中子環之後、狂暴讀條之前（記錄檔中最後一下在狂暴讀條前 2.1 秒），而且是遞增的。
+            Assert.InRange(NecronSchedule.AutoAttacks.Last(), NecronSchedule.Neutron2 + 9.6, NecronSchedule.Enrage);
             Assert.Equal(NecronSchedule.AutoAttacks.OrderBy(time => time), NecronSchedule.AutoAttacks);
         }
 
