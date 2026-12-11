@@ -133,7 +133,8 @@ namespace Simulant.Content.NecronEx.Presets
                 if (_target[slot] == destination)
                     continue;
                 _target[slot] = destination;
-                Move(slot, Spot(destination, MassPanicData.SpotRadius), Now + 2.5, MassPanicData.BurstAt, urgent: true);
+                // 停留的結束時間不能早於到位時間，所以一律設在塔爆炸之後。
+                Move(slot, Spot(destination, MassPanicData.SpotRadius), Now + 2, MassPanicData.BurstAt + 2, urgent: true);
             }
         }
 
