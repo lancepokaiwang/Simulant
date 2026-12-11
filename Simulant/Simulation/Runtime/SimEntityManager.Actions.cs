@@ -209,7 +209,44 @@ namespace Simulant.Simulation.Runtime
                 foreach (var hit in hits)
                     PlayerActionRules.Add浴血Healing(hit.Effects);
 
+            // 繁中服分支新增：練習者本人的傷害可以由副本決定數值，結算時通知副本扣血。沒有設定時不影響原本的流程。
+            List<(Character Target, uint Amount, int Index)> dealt = null;
+            var damageResolver = PlayerDamageResolver;
+            if (damageResolver != null && source.Identity.Slot == 0)
+            {
+                for (var hitIndex = 0; hitIndex < hits.Count; hitIndex++)
+                {
+                    var effects = hits[hitIndex].Effects;
+                    for (var effectIndex = 0; effectIndex < effects.Count; effectIndex++)
+                    {
+                        if (effects[effectIndex].Type != 0x03)
+                            continue;
+                        var amount = damageResolver(source, actionId, hits[hitIndex].Target);
+                        if (amount == null)
+                            continue;
+
+                        var effect = effects[effectIndex];
+                        effect.Param3 = (byte)(amount.Value >> 16);
+                        effect.Param4 = (byte)((effect.Param4 & ~0x40) | (amount.Value > ushort.MaxValue ? 0x40 : 0));
+                        effect.Value = (ushort)amount.Value;
+                        effects[effectIndex] = effect;
+                        (dealt ?? (dealt = new List<(Character, uint, int)>())).Add((hits[hitIndex].Target, amount.Value, hitIndex));
+                    }
+                }
+            }
+
             source.ReceiveActionResults(request, actionId, animationTarget, position, animationLock, hits, facing);
+            var damageApplied = PlayerDamageApplied;
+            if (dealt != null && damageApplied != null)
+            {
+                var damageTiming = GameDataService.Instance.GetActionEffectTiming(actionId, casterModelId);
+                foreach (var entry in dealt)
+                {
+                    var delay = damageTiming?.GetDelay(entry.Index) ?? StatusDelayInfo.DefaultInitDelay;
+                    _scheduler.Schedule(resolvedAt + delay, () => damageApplied(source, actionId, entry.Target, entry.Amount),
+                        "結算練習者造成的傷害");
+                }
+            }
             var encounter = PluginHost.Instance?.PlayerActions.EncounterEntities ?? this;
             if (encounter.EnterCombatOnHostileAction)
                 foreach (var hit in hits)

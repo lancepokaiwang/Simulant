@@ -26,7 +26,10 @@ namespace Simulant.Content.NecronEx.Presets
             "前半（預設 7）→ 大十字（16）→ 中子環＋小怪階段（17）→ 永世黑暗 → 後半（15）。到第二次大十字開始讀條前結束。\n\n" +
             "永世黑暗之後實戰會把每個人送到個人場地做職能檢測，約一分鐘後回來。模擬器不能把你傳送走，這一段略過：" +
             "預設只留幾秒的空檔就接後半；也可以選擇照實際的時間等待（約一分鐘沒有任何機制），這樣技能冷卻的時間才會和實戰對得上。\n\n" +
-            "沒有模擬首領與小怪的血量。各段的細節與單獨練習時相同。";
+            "各段的細節與單獨練習時相同。\n\n" +
+            "勾選「依輸出扣血」時會計算首領血量：其他七個位置照記錄檔那一場的輸出自動扣血，你要自己打出你那個位置的傷害，" +
+            "結束時在聊天視窗顯示你的傷害與記錄檔同位置的比較；這個流程在首領被打倒之前就結束，血量最少留 1。" +
+            "小怪階段的規則與預設 17 相同（計量槽全滿前要打完）；小怪階段與個人場地期間打首領不計算；略過個人場地時，那段時間你該打的份自動補上。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -42,12 +45,15 @@ namespace Simulant.Content.NecronEx.Presets
                 [PersonalArenaGap.Real] = "照實際的時間等待（約一分鐘，冷卻時間才對得上）"
             }),
             new CheckBoxOption(nameof(Hint), "青藍連魂時在聊天視窗提示釋放順序", false,
-                "練習用。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序；實戰要自己看輪盤。")
+                "練習用。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序；實戰要自己看輪盤。"),
+            DamageOption(nameof(Damage))
         };
 
         [SimOption] public BlueShockwaveTanks Tanks { get; set; }
         [SimOption] public PersonalArenaGap Gap { get; set; }
         [SimOption(Optional = true)] public bool Hint { get; set; }
+        [SimOption(Optional = true)] public bool Damage { get; set; }
+        protected override bool DamageEnabled => Damage;
 
         protected override double[] AutoAttacks => NecronSchedule.AutoAttacks;
         protected override double EndsAt => NecronSchedule.GrandCross2 - 2;

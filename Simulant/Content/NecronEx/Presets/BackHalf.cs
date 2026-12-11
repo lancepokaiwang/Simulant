@@ -21,7 +21,9 @@ namespace Simulant.Content.NecronEx.Presets
             "黑暗巨腕＋引導之翼＋暗黑死腕 → 青藍連魂＋靈魂輪轉＋青藍浪潮 → 青藍環波（五個）＋黑暗巨腕＋青藍之魂＋二重／四重波 → " +
             "群體恐慌＋死亡警告＋青藍衝擊 → 暗黑死腕 → 青藍連魂＋靈魂輪轉＋青藍浪潮 → 死之恐懼 → 青藍環波（四個）＋黑暗巨腕兩次 → " +
             "死亡警告＋黑暗一擊 → 暗黑死腕。到第二次大十字開始讀條前結束。\n\n" +
-            "各段的隨機結果每輪重新決定，細節與單獨練習時相同。沒有模擬首領血量。" +
+            "各段的隨機結果每輪重新決定，細節與單獨練習時相同。" +
+            "勾選「依輸出扣血」時會計算首領血量（從記錄檔中這個時間點的血量開始）：其他七個位置照記錄檔那一場的輸出自動扣血，你要自己打出你那個位置的傷害，" +
+            "結束時在聊天視窗顯示你的傷害與記錄檔同位置的比較；這個流程在首領被打倒之前就結束，血量最少留 1。" +
             "「暗黑死腕」之後的部分只有一場記錄；第二次青藍環波期間隊友躲巨手的走法是照同樣的原則訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -33,11 +35,14 @@ namespace Simulant.Content.NecronEx.Presets
                 [BlueShockwaveTanks.Invulnerable] = "吃第一段的坦克無敵單吃"
             }),
             new CheckBoxOption(nameof(Hint), "青藍連魂時在聊天視窗提示釋放順序", false,
-                "練習用。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序；實戰要自己看輪盤。")
+                "練習用。勾選時，靈魂輪轉讀完後會在聊天視窗顯示接下來四個技能的順序；實戰要自己看輪盤。"),
+            DamageOption(nameof(Damage))
         };
 
         [SimOption] public BlueShockwaveTanks Tanks { get; set; }
         [SimOption(Optional = true)] public bool Hint { get; set; }
+        [SimOption(Optional = true)] public bool Damage { get; set; }
+        protected override bool DamageEnabled => Damage;
 
         protected override double StartsAt => NecronSchedule.Grasp1;
         protected override double[] AutoAttacks => NecronSchedule.AutoAttacks;

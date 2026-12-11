@@ -18,7 +18,9 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Description => "繁中服分支新增，尚未實測。依實戰的 ACT 記錄檔的時間連續演出：\n" +
             "青藍衝擊 → 死之恐懼 → 暗黑死腕 → 死亡警告＋黑暗一擊 → 青藍之魂＋二重／四重波 → 青藍之魂（儲存，與上一次相反）→ " +
             "死之恐懼 → 引導之翼 → 青藍衝擊 → 二重／四重波（放出儲存的技能）。到大十字開始讀條前結束，約 131 秒。\n\n" +
-            "各段的隨機結果每輪重新決定，細節與單獨練習時相同。沒有模擬首領血量。\n\n" +
+            "各段的隨機結果每輪重新決定，細節與單獨練習時相同。\n\n" +
+            "勾選「依輸出扣血」時會計算首領血量：其他七個位置照記錄檔那一場的輸出自動扣血，你要自己打出你那個位置的傷害，" +
+            "結束時在聊天視窗顯示你的傷害與記錄檔同位置的比較；這個流程在首領被打倒之前就結束，血量最少留 1。" + "\n\n" +
             "換坦時，第二段之後隊友 MT 會把仇恨挑釁回來（記錄檔中兩次青藍衝擊都是 MT 吃第一段）；你是 MT 時要自己挑釁回來，" +
             "否則第二次青藍衝擊會變成 ST 吃第一段、你要挑釁吃第二段。";
 
@@ -35,8 +37,12 @@ namespace Simulant.Content.NecronEx.Presets
                 [SoulReapingWave.Any] = "隨機",
                 [SoulReapingWave.Two] = "二重波（記錄檔的四場都是這個）",
                 [SoulReapingWave.Four] = "四重波"
-            })
+            }),
+            DamageOption(nameof(Damage))
         };
+
+        [SimOption(Optional = true)] public bool Damage { get; set; }
+        protected override bool DamageEnabled => Damage;
 
         [SimOption] public BlueShockwaveTanks Tanks { get; set; }
         [SimOption] public SoulReapingWave SecondWave { get; set; }

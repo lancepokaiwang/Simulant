@@ -40,6 +40,8 @@
 		<Compile Include="..\Simulant\Content\NecronEx\Data\FearOfDeathData.cs" Link="Linked\FearOfDeathData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\ColdGripData.cs" Link="Linked\ColdGripData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\MementoMoriData.cs" Link="Linked\MementoMoriData.cs" />
+		<Compile Include="..\Simulant\Content\NecronEx\Data\DamageShare.cs" Link="Linked\DamageShare.cs" />
+		<Compile Include="..\Simulant\Content\NecronEx\Data\DamageLogData.cs" Link="Linked\DamageLogData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\NeutronData.cs" Link="Linked\NeutronData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\GrandCrossData.cs" Link="Linked\GrandCrossData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\MassPanicData.cs" Link="Linked\MassPanicData.cs" />

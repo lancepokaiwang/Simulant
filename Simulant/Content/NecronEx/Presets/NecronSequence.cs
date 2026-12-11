@@ -1,3 +1,5 @@
+using Simulant.Content.NecronEx.Data;
+using Simulant.Core;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Runtime;
@@ -85,9 +87,94 @@ namespace Simulant.Content.NecronEx.Presets
                     timeline.At(Map(time), AttackTopEnmity, "首領普攻");
             foreach (var (at, part) in _parts)
                 part.EmbedInto(timeline, this, at);
+            if (DamageEnabled)
+            {
+                timeline.At(0, StartBossHealth, "設定首領血量");
+                for (var time = 1.0; time < Map(EndsAt) - 0.1; time += 1)
+                    timeline.At(time, DrainBoss, "其他位置對首領的傷害");
+                timeline.At(Map(EndsAt) - 0.05, ReportDamage, "輸出統計");
+            }
             AddExtras(timeline);
             timeline.At(Map(EndsAt), Complete, Name + "結束");
             return timeline;
+        }
+
+        // ── 首領血量（依輸出扣血）──
+        private double _realStart;
+        private double _scriptedStart;
+        private double _scriptedDone;
+        private double _playerDealt;
+
+        /// <summary>把這個流程時間軸上的時間換算回實戰時間（以開怪為零點）。</summary>
+        private double RealTime(double now)
+        {
+            var at = now + StartsAt;
+            return at >= SkipFrom ? at + SkipSeconds : at;
+        }
+
+        private uint BossHp => Boss.Entity.HP;
+
+        /// <summary>扣首領的血，但最少留 1：這個流程在首領被打倒之前就結束，不處理擊殺。</summary>
+        private void HitBoss(double amount)
+        {
+            var hp = BossHp;
+            if (amount < 1 || hp <= 1)
+                return;
+            Boss.TakeDamage((uint)Math.Min(amount, hp - 1));
+        }
+
+        /// <summary>
+        /// 到實戰時間 real 為止，練習者要自己打的累計傷害。被略過的那段時間（個人場地）練習者沒有機會打，不算在內，改由自動扣血補上。
+        /// </summary>
+        private double PlayerDue(double real)
+        {
+            var due = DamageShare.BossDirect(Self, real);
+            if (SkipSeconds > 0 && real > SkipFrom)
+                due -= DamageShare.BossDirect(Self, Math.Min(real, SkipFrom + SkipSeconds)) - DamageShare.BossDirect(Self, SkipFrom);
+            return due;
+        }
+
+        private double Scripted(double real) => DamageShare.BossTotal(real) - PlayerDue(real);
+
+        private void StartBossHealth()
+        {
+            _realStart = RealTime(0);
+            _scriptedStart = Scripted(_realStart);
+            _scriptedDone = 0;
+            _playerDealt = 0;
+            // 從中途開始的流程：首領的血量從記錄檔那個時間點的血量開始。
+            HitBoss(DamageShare.BossTotal(_realStart));
+            RegisterDamageTarget(Boss, amount =>
+            {
+                // 記錄檔中沒有人打得到首領的時段（小怪階段、個人場地）不計算。
+                if (!DamageShare.BossHittable(RealTime(Now)))
+                    return;
+                _playerDealt += amount;
+                HitBoss(amount);
+            });
+        }
+
+        private void DrainBoss()
+        {
+            var target = Scripted(RealTime(Now)) - _scriptedStart;
+            var delta = target - _scriptedDone;
+            if (delta < 1)
+                return;
+            _scriptedDone = target;
+            HitBoss(delta);
+        }
+
+        private void ReportDamage()
+        {
+            var real = RealTime(Now);
+            var expected = PlayerDue(real) - PlayerDue(_realStart);
+            var logged = 100.0 * (DamageLogData.BossMaxHp - DamageShare.BossTotal(real)) / DamageLogData.BossMaxHp;
+            var actual = 100.0 * BossHp / DamageLogData.BossMaxHp;
+            var percent = expected < 1 ? 100 : 100 * _playerDealt / expected;
+            var message = FormattableString.Invariant($"【輸出統計】你對首領的直接傷害 {_playerDealt:0}，記錄檔同位置同一段時間是 {expected:0}（達成 {percent:0.0}%）。") +
+                FormattableString.Invariant($"首領血量剩 {actual:0.0}%，記錄檔這時是 {logged:0.0}%。");
+            _host.LogSim(message);
+            GameChat.SendEcho(message, playSound: false);
         }
 
         /// <summary>加入不屬於任何一段的節點。</summary>
