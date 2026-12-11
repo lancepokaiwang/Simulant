@@ -26,6 +26,16 @@ namespace Simulant.Content.NecronEx.Presets
 
         /// <summary>流程開始的時間（以開怪為零點）。從中途開始的流程用它把實戰時間換算成自己的時間軸。</summary>
         protected virtual double StartsAt => 0;
+        /// <summary>
+        /// 略過一段實戰時間：SkipFrom（以開怪為零點）之後的所有段落與普攻都提早 SkipSeconds 秒。
+        /// 用於模擬器無法重現的個人場地階段。預設不略過。
+        /// </summary>
+        protected virtual double SkipFrom => double.MaxValue;
+        protected virtual double SkipSeconds => 0;
+
+        /// <summary>把實戰時間（以開怪為零點）換算成這個流程時間軸上的時間。</summary>
+        protected double Map(double at) => (at >= SkipFrom ? at - SkipSeconds : at) - StartsAt;
+
         /// <summary>首領普攻的時間（以開怪為零點）。</summary>
         protected abstract double[] AutoAttacks { get; }
         /// <summary>流程結束的時間（以開怪為零點）。</summary>
@@ -37,7 +47,7 @@ namespace Simulant.Content.NecronEx.Presets
         internal T Add<T>(double at, T part) where T : NecronPreset
         {
             part.Embed(this);
-            _parts.Add((at - StartsAt, part));
+            _parts.Add((Map(at), part));
             return part;
         }
 
@@ -72,11 +82,11 @@ namespace Simulant.Content.NecronEx.Presets
             var timeline = new SimTimeline();
             foreach (var time in AutoAttacks)
                 if (time >= StartsAt && time < EndsAt)
-                    timeline.At(time - StartsAt, AttackTopEnmity, "首領普攻");
+                    timeline.At(Map(time), AttackTopEnmity, "首領普攻");
             foreach (var (at, part) in _parts)
                 part.EmbedInto(timeline, this, at);
             AddExtras(timeline);
-            timeline.At(EndsAt - StartsAt, Complete, Name + "結束");
+            timeline.At(Map(EndsAt), Complete, Name + "結束");
             return timeline;
         }
 

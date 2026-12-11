@@ -340,22 +340,5 @@ namespace Simulant.Content.NecronEx.Presets
                 Move(slot, Spot(destination, 0.25f), Now + 1.2, GrandCrossData.CrossAt + 1.5, urgent: true);
             }
         }
-
-        // 中途停止時把場地恢復。
-        protected override void OnStop()
-        {
-            base.OnStop();
-            if (Embedded || CurrentScene == null || !ArenaBroken)
-                return;
-            try
-            {
-                RestoreArena();
-            }
-            catch (Exception)
-            {
-                // 停止時場景可能已經在清理，恢復失敗不影響停止。
-                ArenaBroken = false;
-            }
-        }
     }
 }

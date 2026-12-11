@@ -22,6 +22,19 @@ namespace Simulant.Content.NecronEx.Data
         /// <summary>大十字開始讀條。</summary>
         internal const double GrandCross = 133.04;
 
+        // ── 中段 ──
+        internal const double Neutron1 = 177.29;
+        /// <summary>永世黑暗開始讀條（9.7 秒），讀完全體傷害，接著實戰會把每個人送到個人場地。</summary>
+        internal const double EternalDarkness = 239.76;
+        internal const double EternalDarknessEffect = 249.72;
+        /// <summary>
+        /// 個人場地階段：模擬器無法把玩家傳送過去，整段略過。從全體傷害後 2 秒左右，到第一次黑暗巨腕之前。
+        /// 縮短時只留下 PersonalArenaPause 秒的空檔。
+        /// </summary>
+        internal const double PersonalArenaFrom = 252;
+        internal const double PersonalArenaTo = 311;
+        internal const double PersonalArenaPause = 4;
+
         // ── 後半（永世黑暗的個人場地結束之後）──
         /// <summary>第一次黑暗巨腕（兩隻），接著在安全的那一排放引導之翼的觸手，再躲暗黑死腕。</summary>
         internal const double Grasp1 = 315.17;
