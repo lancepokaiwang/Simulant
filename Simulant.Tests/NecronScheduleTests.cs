@@ -7,6 +7,20 @@ namespace Simulant.Tests
     public class NecronScheduleTests
     {
         [Fact]
+        public void Ending_follows_the_cactbot_timeline()
+        {
+            // cactbot：大十字（傷害）1289.2 → 中子環（讀條結束）1333.3 → 狂暴 1355.6；兩個讀條都是開始後 6.97 秒結束。
+            Assert.Equal(1333.3 - 1289.2, NecronSchedule.Neutron2 - NecronSchedule.GrandCross2, 3);
+            Assert.Equal(1355.6 - 1333.3, NecronSchedule.EnrageEffect - (NecronSchedule.Neutron2 + 6.97), 3);
+            Assert.InRange(NecronSchedule.EnrageEffect, 670.0, 671.0);
+            Assert.True(NecronSchedule.Enrage > NecronSchedule.Neutron2 + 9.6);
+            Assert.True(NecronSchedule.LoggedKill < NecronSchedule.Neutron2);
+            Assert.True(NecronSchedule.EndingEndsAt > NecronSchedule.EnrageEffect);
+            // 第一次的間隔（記錄檔 44.25 秒）和 cactbot 第二次的 44.1 秒相差不到 0.3 秒。
+            Assert.InRange(NecronSchedule.Neutron1 - NecronSchedule.GrandCross, 43.8, 44.4);
+        }
+
+        [Fact]
         public void Front_half_casts_are_in_order()
         {
             var casts = new[]

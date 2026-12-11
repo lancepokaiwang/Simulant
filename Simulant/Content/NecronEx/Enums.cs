@@ -123,6 +123,8 @@ namespace Simulant.Content.NecronEx
         /// <summary>永世黑暗的讀條（讀條列顯示 9.7 秒）：全體傷害，之後實戰會把每個人送到個人場地。</summary>
         永世黑暗 = 0xAE24,
         永世黑暗_全體 = 0xAE25,
+        /// <summary>狂暴的永世黑暗（技能表：詠唱 10 秒、半徑 50 的圓形）。記錄檔沒有，時間取自 cactbot 的時間軸。</summary>
+        永世黑暗_狂暴 = 0xAE45,
 
         /// <summary>引導之翼的讀條（讀條列顯示 3.7 秒）。</summary>
         引導之翼 = 0xAE35,
