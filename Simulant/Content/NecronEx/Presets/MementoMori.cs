@@ -63,7 +63,9 @@ namespace Simulant.Content.NecronEx.Presets
         private const double LinesAt = MementoMoriData.LinesAt;
         private const double SpreadAt = MementoMoriData.SpreadAt;
         private const double HandsAppearAt = TailAt + 0.4;
-        private const double ZoneEndsAt = SpreadAt + 2;
+        private const double ZoneAppearsAt = MementoMoriData.ZoneAppearsAt;
+        private const double ZoneEndsAt = MementoMoriData.ZoneEndsAt;
+        private bool _zoneShown;
         private readonly SimActor[] _hands = new SimActor[5];
         private readonly bool[] _burned = new bool[8];
         private bool _eastFourLines;
@@ -130,6 +132,8 @@ namespace Simulant.Content.NecronEx.Presets
                         _hands[row].ActorSetPos(new Vector3(MementoMoriData.HandPosition(_eastFourLines, _oddRow, row), 0),
                             Heading(MementoMoriData.FacesEast(_eastFourLines, _oddRow, row)));
                 }, "場中出現五隻觸手")
+                .At(ZoneAppearsAt, () => ShowZone(true), "場中出現紫色區域")
+                .At(ZoneEndsAt, () => ShowZone(false), "場中的紫色區域消失")
                 .At(HandsAppearAt + 0.6, () => MoveAll(slot => Spot(MementoMoriData.SpreadPosition(slot, _eastFourLines, _oddRow),
                     MementoMoriData.SpotRadius), MementoMoriData.SpreadCastAt, SpreadAt + 0.3, urgent: true), "看清楚反向的觸手後就分散位置")
                 .At(MementoMoriData.SpreadCastAt, () =>
@@ -153,8 +157,8 @@ namespace Simulant.Content.NecronEx.Presets
                 }, "觸手消失")
                 .At(ZoneEndsAt + 0.5, Complete, "死亡警告結束");
 
-            // 辣尾之後場中留下持續傷害的區域，定時檢查有沒有人站在裡面。
-            for (var time = TailAt + 0.5; time < ZoneEndsAt; time += 0.5)
+            // 紫色區域存在期間，定時檢查有沒有人站在裡面。
+            for (var time = ZoneAppearsAt + 0.3; time < ZoneEndsAt; time += 0.5)
                 timeline.At(time, CheckZone, "場中持續傷害區域檢查");
             return timeline;
         }
@@ -196,6 +200,21 @@ namespace Simulant.Content.NecronEx.Presets
             Run(circles);
             foreach (var actor in AliveParty)
                 actor.SetStatus(StatusId.魔法受傷加重, MementoMoriData.SpreadVulnerabilityDuration, 0, Boss);
+        }
+
+        private void ShowZone(bool show)
+        {
+            if (_zoneShown == show)
+                return;
+            _zoneShown = show;
+            MapEffect(MementoMoriData.ZoneMapEffectSlot, show ? MementoMoriData.ZoneMapEffectOn : MementoMoriData.ZoneMapEffectOff);
+        }
+
+        // 中途停止時把紫色區域收掉，避免留在場上。
+        protected override void OnStop()
+        {
+            base.OnStop();
+            ShowZone(false);
         }
 
         private void CheckZone()

@@ -233,6 +233,9 @@ namespace Simulant.Content.NecronEx.Presets
             return mechanic;
         }
 
+        /// <summary>播放場地效果（地板上的區域、場地變化等）。槽位與數值取自記錄檔。</summary>
+        protected void MapEffect(uint slot, ushort value) => Arena.PlayMapEffect(slot, value);
+
         /// <summary>在隊員頭上顯示點名標記；已陣亡的人不會被點名。</summary>
         protected void Marker(int slot, uint marker)
         {
