@@ -63,11 +63,14 @@ namespace Simulant.Content.NecronEx.Data
         internal const double BossUntargetableAt = 24.13;
         internal const double BossTargetableAt = 62.38;
         /// <summary>
-        /// 〔記錄檔〕最後一隻小怪在 61.85 秒倒下，0.53 秒後首領恢復成可以選中，0.62 秒後開始讀永世黑暗。
+        /// 〔記錄檔，六場〕最後一隻小怪血量歸零的同時首領恢復成可以選中，0.09 秒後開始讀永世黑暗
+        /// （死亡行比血量歸零晚 1.96 秒，所以看起來像是首領先恢復、小怪才死）。
         /// 依輸出扣血時，小怪什麼時候打完，這兩件事就跟著什麼時候發生。
         /// </summary>
-        internal const double TargetableAfterAddsDown = 0.53;
-        internal const double CastAfterAddsDown = 0.62;
+        internal const double TargetableAfterAddsDown = 0.02;
+        internal const double CastAfterAddsDown = 0.11;
+        /// <summary>小怪血量歸零後多久從場上移除（記錄檔的死亡行）。</summary>
+        internal const double RemovedAfterDown = 1.96;
 
         // ── 計量槽（依輸出扣血時用來判定時限）──
         // 記錄檔：副本控制器指令 0x8000000C、參數 0x57 的數值，中子環讀條後 19.12 秒從 0 開始，每 0.49 秒送一次。
@@ -97,27 +100,26 @@ namespace Simulant.Content.NecronEx.Data
         internal const float LineWidth = 6;
 
         // ── 小怪 ──
-        // 〔使用者說明〕哪一個洞出哪一種手是隨機的；同一波不會出現兩隻大手；第三波也可能有大手；
-        //               洞的位置基本上就是那些，同一場出過洞的位置不會再出（使用者不確定，請我用記錄檔驗證）。
-        // 〔記錄檔〕三場（其中一場只打到第一波）：
-        //   ・每一波的數量固定是 3、4、3。兩場完整的都是十個洞、沒有重複的位置（驗證了上面那一點）。
-        //   ・三場總共出現 12 個不同的位置，可以分成三組：
-        //       甲：<89,108>、<96,97>，再加 <114,106> 或 <104,100> 其中一個（各看到 2 次、1 次）
-        //       乙：<105,91>、<111,97>，再加 <97,106> 或 <89,91> 其中一個（各 1 次）
-        //       丙：<112,89>、<106,108>、<88,99>、<97,89>（四個洞，兩場都在第二波）
-        //     三個洞的兩波：兩場是「乙、丙、甲」，只打到第一波的那一場第一波是甲。
-        //   ・大手：第一、二波每場各一隻，位置每場不同；第三波兩場都沒有。
-        // 〔自訂〕第二波用丙；第一、三波用甲、乙，順序隨機，第三個洞從看過的兩個裡隨機挑。因為三組不重疊，同一場不會重複出洞。
-        // 〔使用者說明，2026-12-11 確認〕大手每場剛好兩隻，唯一的限制是同一波不會出兩隻。
-        //         所以隨機落在三波中的兩波、該波隨機一個洞。
-        private static readonly Vector2[] HolesA = { new Vector2(89, 108), new Vector2(96, 97) };
-        private static readonly Vector2[] HolesAExtra = { new Vector2(114, 106), new Vector2(104, 100) };
-        private static readonly Vector2[] HolesB = { new Vector2(105, 91), new Vector2(111, 97) };
-        private static readonly Vector2[] HolesBExtra = { new Vector2(97, 106), new Vector2(89, 91) };
+        // 〔使用者說明〕哪一個洞出哪一種手是隨機的；大手每場剛好兩隻，唯一的限制是同一波不會出兩隻；
+        //               洞的位置基本上就是那些，同一場出過洞的位置不會再出。
+        // 〔記錄檔〕2026-12-10 三場（其中一場只打到第一波）＋ 2026-12-11 五場，共七場完整的小怪階段：
+        //   ・每一波的數量固定是 3、4、3，十個洞都不重複。總共只出現過 12 個位置，分成三組，每組四個：
+        //       甲：<89,108>、<96,97>、<104,100>、<114,106>
+        //       乙：<89,91>、<97,106>、<105,91>、<111,97>
+        //       丙：<88,99>、<97,89>、<106,108>、<112,89>
+        //   ・第二波七場都是丙的四個洞。第一波與第三波各用甲、乙其中一組的三個洞（四個裡少一個，少哪個每場不同），
+        //     兩波一定是不同的組；八場的第一波：甲三次、乙五次。
+        //   ・大手：七場都是兩隻、在不同的波：第一＋二波兩場、第二＋三波三場、第一＋三波兩場；出現的洞每場不同。
+        // 這裡照上面的規律抽：第一、三波隨機分到甲、乙，各自隨機少一個洞；大手隨機落在三波中的兩波、該波隨機一個洞。
+        private static readonly Vector2[] HolesA = { new Vector2(89, 108), new Vector2(96, 97), new Vector2(104, 100), new Vector2(114, 106) };
+        private static readonly Vector2[] HolesB = { new Vector2(89, 91), new Vector2(97, 106), new Vector2(105, 91), new Vector2(111, 97) };
         private static readonly Vector2[] HolesC = { new Vector2(112, 89), new Vector2(106, 108), new Vector2(88, 99), new Vector2(97, 89) };
 
+        /// <summary>甲、乙兩組（第一、三波用）與丙組（第二波用）。</summary>
+        internal static readonly Vector2[][] HoleGroups = { HolesA, HolesB, HolesC };
+
         /// <summary>記錄檔中出現過的全部 12 個洞。</summary>
-        internal static readonly Vector2[] AllHoles = HolesA.Concat(HolesAExtra).Concat(HolesB).Concat(HolesBExtra).Concat(HolesC).ToArray();
+        internal static readonly Vector2[] AllHoles = HolesA.Concat(HolesB).Concat(HolesC).ToArray();
         /// <summary>每場大手的數量。</summary>
         internal const int BigHands = 2;
 
@@ -128,8 +130,10 @@ namespace Simulant.Content.NecronEx.Data
         /// </summary>
         internal static NeutronAdd[][] Layout(Random random)
         {
-            var groupA = HolesA.Concat(new[] { HolesAExtra[random.Next(HolesAExtra.Length)] }).ToArray();
-            var groupB = HolesB.Concat(new[] { HolesBExtra[random.Next(HolesBExtra.Length)] }).ToArray();
+            var skipA = random.Next(HolesA.Length);
+            var skipB = random.Next(HolesB.Length);
+            var groupA = HolesA.Where((hole, index) => index != skipA).ToArray();
+            var groupB = HolesB.Where((hole, index) => index != skipB).ToArray();
             var holes = random.Next(2) == 0 ? new[] { groupA, HolesC, groupB } : new[] { groupB, HolesC, groupA };
             var noBigWave = random.Next(holes.Length);
             var bigOrder = 0;
@@ -152,28 +156,31 @@ namespace Simulant.Content.NecronEx.Data
             return layout;
         }
 
-        /// <summary>〔記錄檔〕打完的那一場的位置與被打倒的時間。</summary>
+        /// <summary>
+        /// 〔記錄檔〕2026-12-10 打完的那一場的位置與被打倒的時間（出現後幾秒血量歸零）。
+        /// 記錄檔的「死亡」那一行比血量歸零晚 1.96 秒（六場都是：首領在最後一隻的死亡行之前 1.96 秒恢復成可以選中），這裡已經扣掉。
+        /// </summary>
         internal static readonly NeutronAdd[][] Waves =
         {
             new[]
             {
-                new NeutronAdd { Position = new Vector2(111, 97), DiesAfter = 19.46 },
-                new NeutronAdd { Position = new Vector2(97, 106), DiesAfter = 22.81 },
-                new NeutronAdd { Position = new Vector2(105, 91), Big = true, BigTarget = 1, DiesAfter = 13.38 }
+                new NeutronAdd { Position = new Vector2(111, 97), DiesAfter = 17.50 },
+                new NeutronAdd { Position = new Vector2(97, 106), DiesAfter = 20.85 },
+                new NeutronAdd { Position = new Vector2(105, 91), Big = true, BigTarget = 1, DiesAfter = 11.42 }
             },
             new[]
             {
-                new NeutronAdd { Position = new Vector2(112, 89), DiesAfter = 23.39 },
-                new NeutronAdd { Position = new Vector2(106, 108), DiesAfter = 24.06 },
-                new NeutronAdd { Position = new Vector2(88, 99), DiesAfter = 34.29 },
-                new NeutronAdd { Position = new Vector2(97, 89), Big = true, DiesAfter = 16.29 }
+                new NeutronAdd { Position = new Vector2(112, 89), DiesAfter = 21.43 },
+                new NeutronAdd { Position = new Vector2(106, 108), DiesAfter = 22.10 },
+                new NeutronAdd { Position = new Vector2(88, 99), DiesAfter = 32.33 },
+                new NeutronAdd { Position = new Vector2(97, 89), Big = true, DiesAfter = 14.33 }
             },
             new[]
             {
-                new NeutronAdd { Position = new Vector2(104, 100), DiesAfter = 23.51 },
-                new NeutronAdd { Position = new Vector2(96, 97), DiesAfter = 24.23 },
-                // 記錄檔中最後一隻在永世黑暗開始讀條後才倒下；這裡讓它在階段結束前消失。
-                new NeutronAdd { Position = new Vector2(89, 108), DiesAfter = 26.6 }
+                new NeutronAdd { Position = new Vector2(104, 100), DiesAfter = 21.55 },
+                new NeutronAdd { Position = new Vector2(96, 97), DiesAfter = 22.27 },
+                // 最後一隻血量歸零的同時首領恢復成可以選中（62.38 秒）。
+                new NeutronAdd { Position = new Vector2(89, 108), DiesAfter = 27.13 }
             }
         };
 

@@ -383,3 +383,6 @@ dll-backup/
 
 # 發布包（make-release.ps1 產生）
 /release/
+
+# ACT 記錄檔（含其他玩家的名字，不能進版本庫）
+act_logs/
