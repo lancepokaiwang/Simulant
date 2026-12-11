@@ -39,6 +39,7 @@ namespace Simulant.Content.NecronEx.Presets
             "洞的位置隨機：記錄檔出現過 12 個洞，每場用其中 10 個（三波各 3、4、3 個），同一場不會重複出洞。" +
             "大觸手每場兩隻，隨機落在三波中的兩波、該波隨機一個洞，同一波不會有兩隻（使用者說明）。" +
             "這一場的第一隻大觸手一開始瞄準 ST、第二隻瞄準 MT。\n\n" +
+            "隊友會把目標切到小怪身上（面向牠、做出攻擊動作）；依輸出扣血時，隊友的傷害是照記錄檔另外扣的，可以從小怪的血條看到。\n\n" +
             "仇恨：每隻小怪有自己的仇恨表。" +
             "你是坦克時可以用挑釁把小怪拉到自己身上，被你挑釁的小觸手之後會一直瞄準你。";
 
@@ -64,6 +65,10 @@ namespace Simulant.Content.NecronEx.Presets
         private readonly Dictionary<int, double> _scripted = new Dictionary<int, double>();
         /// <summary>還沒用掉的傷害：練習者打超過的部分，以及小怪提早倒下時隊友原本要打在牠身上的部分。會分給隊友已經打完、還活著的小怪。</summary>
         private double _credit;
+        /// <summary>各隻小怪目前的血量（依輸出扣血時）。</summary>
+        private readonly Dictionary<int, double> _hp = new Dictionary<int, double>();
+        /// <summary>隊友目前一起攻擊的小怪。</summary>
+        private SimActor _focus;
         private double _playerDealt;
         private int _spawned;
         private int _killed;
@@ -85,6 +90,8 @@ namespace Simulant.Content.NecronEx.Presets
             _adds.Clear();
             _assignedTop.Clear();
             _scripted.Clear();
+            _hp.Clear();
+            _focus = null;
             _credit = 0;
             _playerDealt = 0;
             _spawned = 0;
@@ -203,6 +210,7 @@ namespace Simulant.Content.NecronEx.Presets
                     {
                         _spawned++;
                         _scripted[Key(wave, index)] = 0;
+                        _hp[Key(wave, index)] = DamageLogData.AddMaxHp;
                         RegisterDamageTarget(actor, amount => PlayerHit(wave, index, amount));
                     }
                     // 每隻小怪有自己的仇恨表；不改變隊友共同攻擊的目標。
@@ -229,24 +237,41 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>隊友要對一隻小怪打掉的血量：全部血量扣掉練習者那個位置該打的份。</summary>
         private double ScriptedShare => DamageLogData.AddMaxHp * (1 - DamageShare.AddPlayerShare(Self));
 
-        /// <summary>扣一隻小怪的血，傳回沒有用掉的部分。血量歸零時小怪倒下，隊友原本還要打在牠身上的部分留給其他小怪。</summary>
+        /// <summary>
+        /// 扣一隻小怪的血，傳回沒有用掉的部分。血量歸零時小怪倒下，隊友原本還要打在牠身上的部分留給其他小怪。
+        /// 血量由這裡自己記（_hp）：實體身上的血量要等遊戲處理完封包才會更新，連續兩次扣血時讀到的會是舊值——
+        /// 原本直接讀實體的血量，結果是打到零的小怪沒有被當成倒下（2026-12-11 使用者實測：小怪清不完）。
+        /// </summary>
         private double HitAdd(int wave, int index, double amount)
         {
+            var key = Key(wave, index);
             var actor = Add(wave, index);
-            if (actor == null)
+            if (actor == null || !_hp.TryGetValue(key, out var hp))
                 return amount;
 
-            var whole = (uint)Math.Floor(amount);
-            var lost = whole == 0 ? 0 : actor.TakeDamage(whole);
-            if (actor.Entity.HP != 0)
+            var used = Math.Min(amount, hp);
+            hp -= used;
+            if (hp >= 1)
+            {
+                _hp[key] = hp;
+                actor.SetHp((uint)Math.Ceiling(hp));
                 return 0;
+            }
 
-            _credit += Math.Max(0, ScriptedShare - _scripted[Key(wave, index)]);
-            RemoveAdd(wave, index);
+            // 倒下：播放倒下的動作，之後不再讀條、不再扣血；過一會兒才把實體移除。
+            _hp.Remove(key);
+            _adds.Remove(key);
+            _credit += Math.Max(0, ScriptedShare - _scripted[key]);
+            actor.TakeDamage(uint.MaxValue);
+            Scheduler.ScheduleAfter(1.5, () =>
+            {
+                if (actor.IsActive)
+                    Arena.EntityManager.Delete(actor);
+            }, "移除倒下的小怪");
             _killed++;
             if (_killed == _spawned && _spawned == DamageShare.AddCount)
                 AllAddsDown();
-            return amount - lost;
+            return amount - used;
         }
 
         private void PlayerHit(int wave, int index, uint amount)
@@ -414,8 +439,45 @@ namespace Simulant.Content.NecronEx.Presets
         }
 
         /// <summary>隊友平常站在固定的位置；有直線在讀條時，站在線上的人讓開（死刑的目標留在原地承受）。</summary>
+        /// <summary>
+        /// 讓隊友把目標切到小怪身上（會面向牠並做出攻擊動作）：選還活著、記錄檔中最早倒下的那一隻；沒有小怪時切回首領。
+        /// 隊友實際造成的傷害是另外照記錄檔扣的（DrainAdds），和這裡的動作無關。
+        /// </summary>
+        private void UpdateFocus()
+        {
+            SimActor focus = null;
+            var earliest = double.MaxValue;
+            for (var wave = 0; wave < _waves.Length; wave++)
+            {
+                for (var index = 0; index < _waves[wave].Length; index++)
+                {
+                    var actor = Add(wave, index);
+                    var dies = NeutronData.WaveAt[wave] + _waves[wave][index].DiesAfter;
+                    if (actor == null || dies >= earliest)
+                        continue;
+                    earliest = dies;
+                    focus = actor;
+                }
+            }
+
+            focus = focus ?? Boss;
+            if (ReferenceEquals(focus, _focus))
+                return;
+            _focus = focus;
+            try
+            {
+                Arena.EntityManager.SetCombatTarget(focus);
+            }
+            catch (ArgumentException exception)
+            {
+                // 只影響隊友的動作，不影響機制；記下來就好。
+                _host.LogWarning("小怪階段：無法把隊友的目標切到小怪身上。" + exception.Message);
+            }
+        }
+
         private void Direct()
         {
+            UpdateFocus();
             // 依輸出扣血時走位會持續到計量槽全滿；小怪都打完、也過了記錄檔中階段結束的時間就停下。
             if (_finished && Now > NeutronData.EndsAt + 0.5)
                 return;
