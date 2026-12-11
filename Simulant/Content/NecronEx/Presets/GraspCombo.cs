@@ -20,7 +20,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Description => "繁中服分支新增，尚未實測。時間與站位取自實戰的 ACT 記錄檔。\n\n" +
             "兩隻巨手橫掃三排裡的兩排，全隊躲到剩下的那一排；同時全員被點名引導之翼，直接在安全的那一排分散放觸手（東西各一群，每群兩列兩行）。" +
             "觸手長出來後走到場地中間，讓直線沿著這一排橫向打，鎖定後離開這一排；接著在中間躲暗黑死腕的兩翼，再去安全的那一側躲半場刀。\n\n" +
-            "記錄檔的兩場巨手都是「中排＋南排」（北排安全）；其他組合的走法是照同樣的原則訂的。";
+            "巨手只會是「中排＋南排」（北排安全）或「北排＋南排」（中排安全）。記錄檔的兩場都是前者；後者的走法是照同樣的原則訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -29,7 +29,6 @@ namespace Simulant.Content.NecronEx.Presets
             {
                 [GraspPattern.MiddleSouth] = "中排＋南排（北排安全，記錄檔的兩場都是這個）",
                 [GraspPattern.NorthSouth] = "北排＋南排（中排安全）",
-                [GraspPattern.NorthMiddle] = "北排＋中排（南排安全）",
                 [GraspPattern.TwoAny] = "隨機"
             })
         };

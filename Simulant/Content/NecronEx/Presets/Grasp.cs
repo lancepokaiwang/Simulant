@@ -15,6 +15,7 @@ namespace Simulant.Content.NecronEx.Presets
 {
     internal enum GraspPattern
     {
+        // NorthMiddle（北排＋中排）實戰不會出現，不提供選項、隨機時也不會抽到；保留是為了不改動其他項目的編號。
         Any, TwoAny, OneAny, MiddleSouth, NorthSouth, NorthMiddle, North, Middle, South
     }
 
@@ -30,7 +31,7 @@ namespace Simulant.Content.NecronEx.Presets
             "實戰中黑暗巨腕不會單獨出現：第一次接引導之翼與暗黑死腕（預設 9），之後都在青藍環波期間（預設 12、15）。這個預設只用來單獨看巨手橫掃的範圍。\n\n" +
             "場地由北到南分成三排。一隻或兩隻巨手出現在場邊並與首領連線，約 11.4 秒後橫掃自己所在的那一整排，共兩段、相隔約 0.7 秒。" +
             "實戰中被第二段掃到會被抓進異空間，要打死裡面的小怪才能回來；模擬器沒有重現異空間，被第二段掃到視為陣亡。只被第一段掃到沒有後果。\n\n" +
-            "記錄檔中兩隻巨手出現過「中排＋南排」與「北排＋南排」，一隻巨手出現過北排、中排、南排。" +
+            "兩隻巨手只會是「中排＋南排」或「北排＋南排」，不會同時佔住北排與中排（要留給玩家打得到首領的位置）；一隻巨手三排都可能。" +
             "巨手的模型與連線的外觀沒有實測過，可能和實戰不同。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -43,7 +44,6 @@ namespace Simulant.Content.NecronEx.Presets
                 [GraspPattern.OneAny] = "一隻（隨機）",
                 [GraspPattern.MiddleSouth] = "兩隻：中排＋南排（北排安全）",
                 [GraspPattern.NorthSouth] = "兩隻：北排＋南排（中排安全）",
-                [GraspPattern.NorthMiddle] = "兩隻：北排＋中排（南排安全）",
                 [GraspPattern.North] = "一隻：北排",
                 [GraspPattern.Middle] = "一隻：中排",
                 [GraspPattern.South] = "一隻：南排"
@@ -80,7 +80,8 @@ namespace Simulant.Content.NecronEx.Presets
             if (pattern == GraspPattern.Any)
                 pattern = Random.Next(2) == 0 ? GraspPattern.TwoAny : GraspPattern.OneAny;
             if (pattern == GraspPattern.TwoAny)
-                pattern = new[] { GraspPattern.MiddleSouth, GraspPattern.NorthSouth, GraspPattern.NorthMiddle }[Random.Next(3)];
+                // 兩隻巨手不會同時在北排與中排（使用者說明：要留給玩家打得到首領的位置），只有「中排＋南排」或「北排＋南排」。
+                pattern = new[] { GraspPattern.MiddleSouth, GraspPattern.NorthSouth }[Random.Next(2)];
             if (pattern == GraspPattern.OneAny)
                 pattern = new[] { GraspPattern.North, GraspPattern.Middle, GraspPattern.South }[Random.Next(3)];
             switch (pattern)
