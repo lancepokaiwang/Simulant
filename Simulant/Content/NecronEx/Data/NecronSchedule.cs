@@ -24,14 +24,21 @@ namespace Simulant.Content.NecronEx.Data
 
         // ── 中段 ──
         internal const double Neutron1 = 177.29;
-        /// <summary>永世黑暗開始讀條（9.7 秒），讀完全體傷害，接著實戰會把每個人送到個人場地。</summary>
+        /// <summary>
+        /// 永世黑暗開始讀條（9.7 秒）。〔記錄檔〕小怪全部倒下後首領先恢復成可以選中（239.67），接著讀條；
+        /// 249.72 讀完，首領自己放出技能的演出（AE24，沒有傷害）；256.05 首領變成不能選中，256.14 全體傷害（AE25，由另一個實體打出），
+        /// 接著實戰把每個人送到個人場地；309.49 首領恢復成可以選中。
+        /// </summary>
         internal const double EternalDarkness = 239.76;
         internal const double EternalDarknessEffect = 249.72;
+        internal const double EternalDarknessUntargetable = 256.05;
+        internal const double EternalDarknessDamage = 256.14;
+        internal const double BossTargetableAgain = 309.49;
         /// <summary>
-        /// 個人場地階段：模擬器無法把玩家傳送過去，整段略過。從全體傷害後 2 秒左右，到第一次黑暗巨腕之前。
+        /// 個人場地階段：模擬器無法把玩家傳送過去，整段略過。從永世黑暗的全體傷害之後，到第一次黑暗巨腕之前。
         /// 縮短時只留下 PersonalArenaPause 秒的空檔。
         /// </summary>
-        internal const double PersonalArenaFrom = 252;
+        internal const double PersonalArenaFrom = 257;
         internal const double PersonalArenaTo = 311;
         internal const double PersonalArenaPause = 4;
 

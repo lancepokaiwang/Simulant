@@ -161,6 +161,8 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(Map(NecronSchedule.EnrageEffect), () =>
                 {
                     Boss.ExecuteActionEffect(ActionId.永世黑暗_狂暴, Boss, null, AliveParty, 8, 0.6f);
+                    // 讀完之後首領不能選中（使用者說明）；狂暴之後戰鬥已經結束。
+                    Boss.SetTargetable(false);
                     const string message = "【狂暴】永世黑暗：時間到了還沒有打倒首領，全滅。";
                     _host.LogWarning(message);
                     GameChat.SendEcho(message, playSound: true);

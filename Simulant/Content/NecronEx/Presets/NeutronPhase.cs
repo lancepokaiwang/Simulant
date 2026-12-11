@@ -35,6 +35,7 @@ namespace Simulant.Content.NecronEx.Presets
             "・勾選「依輸出扣血」：小怪有血量。隊友照記錄檔的輸出把每隻小怪打到只剩你那個位置該打的份（記錄檔中該位置對十隻小怪的直接傷害比例），" +
             "剩下的要你自己打；你打在哪一隻都算，多打的會算到其他小怪身上。計量槽全滿的時間（中子環讀條後約 69 秒，由記錄檔的累積速度推算）" +
             "還有小怪活著就全滅。計量槽本身沒有顯示，結束時在聊天視窗顯示用時與換算的計量槽數值。\n\n" +
+            "小怪全部倒下之前首領不能選中（同記錄檔）。\n\n" +
             "仇恨：每隻小怪有自己的仇恨表。第一隻大觸手一開始在 ST 身上、第二隻在 MT 身上（同記錄檔）；" +
             "你是坦克時可以用挑釁把小怪拉到自己身上，被你挑釁的小觸手之後會一直瞄準你。";
 
@@ -109,10 +110,14 @@ namespace Simulant.Content.NecronEx.Presets
             // 依輸出扣血時，小怪活到被打倒為止，時限是計量槽全滿；否則照記錄檔的時間結束。
             var damage = DamageActive;
             var lastsUntil = damage ? NeutronData.GaugeFullAt : NeutronData.EndsAt;
+            // 小怪全部倒下之前首領不能選中。依輸出扣血時在最後一隻倒下的時候恢復，否則照記錄檔的時間。
+            timeline.At(NeutronData.BossUntargetableAt, () => Boss.SetTargetable(false), "首領變成不能選中");
             if (damage)
                 timeline.At(NeutronData.GaugeFullAt, GaugeFull, "計量槽全滿");
             else
-                timeline.At(NeutronData.EndsAt + 0.5, Complete, "小怪階段結束");
+                timeline
+                    .At(NeutronData.BossTargetableAt, () => Boss.SetTargetable(true), "首領恢復成可以選中")
+                    .At(NeutronData.EndsAt + 0.5, Complete, "小怪階段結束");
 
             for (var w = 0; w < NeutronData.Waves.Length; w++)
             {
@@ -289,6 +294,7 @@ namespace Simulant.Content.NecronEx.Presets
                 FormattableString.Invariant($"（記錄檔那一場約 {NeutronData.LoggedGauge / (NeutronData.GaugeFull / 100):0}）。") + DamageSummary();
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
+            Boss.SetTargetable(true);
             // 單獨練習時，至少演到記錄檔中這個階段結束的時間。
             Scheduler.Schedule(Origin + Math.Max(Now + 1, NeutronData.EndsAt + 0.5), Complete, "小怪階段結束");
         }

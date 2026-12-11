@@ -56,6 +56,15 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void 記錄檔結束之後首領一直打得到()
+        {
+            // 練習者還沒打完自己的份時會繼續打到狂暴（約 670 秒）。
+            Assert.Equal(610, DamageShare.LogEndsAt);
+            foreach (var time in new[] { 606.0, 610.0, 616.0, 640.0, 669.0 })
+                Assert.True(DamageShare.BossHittable(time));
+        }
+
+        [Fact]
         public void 技能傷害依序查技能_職業平均_位置平均()
         {
             var job = DamageLogData.ActionDamage.Keys.First();

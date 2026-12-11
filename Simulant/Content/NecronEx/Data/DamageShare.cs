@@ -35,7 +35,17 @@ namespace Simulant.Content.NecronEx.Data
         /// <summary>
         /// 記錄檔中這個時間點前後五秒有沒有人打到首領。沒有的話表示首領當時打不到（小怪階段、個人場地），練習者這時打首領不計算。
         /// </summary>
-        internal static bool BossHittable(double time) => BossTotal(time + DamageLogData.BucketSeconds) - BossTotal(time - DamageLogData.BucketSeconds) >= 1;
+        internal static bool BossHittable(double time)
+        {
+            // 記錄檔在首領被打倒時結束；之後（練習者還沒打完自己的份、繼續打到狂暴）首領一直打得到。
+            // 原本沒有這個判斷：記錄檔結束五秒後就一律當成打不到，血量停在練習者還沒打完的份不再下降（2026-12-11 使用者實測）。
+            if (time >= LogEndsAt - DamageLogData.BucketSeconds)
+                return true;
+            return BossTotal(time + DamageLogData.BucketSeconds) - BossTotal(time - DamageLogData.BucketSeconds) >= 1;
+        }
+
+        /// <summary>記錄檔的傷害資料涵蓋到開怪後幾秒（首領被打倒的時間，取到五秒的整數倍）。</summary>
+        internal static double LogEndsAt => (DamageLogData.BossDirect[0].Length - 1) * (double)DamageLogData.BucketSeconds;
 
         /// <summary>
         /// 練習者的一次命中造成多少傷害：先查自己職業的這個技能在記錄檔裡的平均；職業有資料但技能沒有時用職業的平均；
