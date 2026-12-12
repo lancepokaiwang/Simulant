@@ -280,8 +280,9 @@ namespace Simulant.Content.U7a.Presets
                     onZero: () => DamageMessage(FormattableString.Invariant($"永久冰晶的血量在 {Now:0.0} 秒打掉了（紀錄那一場是 74.9 秒）。"), echo: true));
                 _iceVeilHealth.Start();
             }
-            _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。模擬不計算血量，光水晶約 21 到 26 秒後依北、東、南、西的順序倒下（時間照實戰紀錄）。");
+            _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。光水晶不計算血量，約 21 到 26 秒後依北、東、南、西的順序倒下（時間照實戰紀錄）。");
             Poll(0.25, WatchVoidzones, "檢查出血區域");
+            AttackNextCrystal();
         }
 
         // ── 暗水晶的扇形 ──
@@ -460,10 +461,13 @@ namespace Simulant.Content.U7a.Presets
             crystal.CancelTether();
             crystal.TakeDamage(uint.MaxValue);
             crystal.Despawn(2, "回收光水晶");
+            AttackNextCrystal();
             if (_lightAlive.Any(alive => alive))
                 return;
 
-            _host.LogSim("四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打到 50% 以下；模擬不計算血量。");
+            _host.LogSim(DamageActive
+                ? "四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打掉。"
+                : "四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打到 50% 以下；模擬不計算永久冰晶的血量。");
             // 剩下的人回到各自方位，離場中 12 米。
             for (var slot = 0; slot < 8; slot++)
                 if (IsCardinal(slot))
@@ -483,6 +487,23 @@ namespace Simulant.Content.U7a.Presets
             helper.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
         }
 
+        /// <summary>
+        /// 模擬隊員的攻擊目標（使用者回報水晶沒人在打，2026-12-12）：依光水晶倒下的順序（北、東、南、西，〔自訂〕）打還在的第一個，
+        /// 四個都倒下後打永久冰晶。實戰各自打哪一個沒有資料，這裡全隊打同一個。只影響攻擊動作，不會讓隊員走過去。
+        /// </summary>
+        private void AttackNextCrystal()
+        {
+            var next = Enumerable.Range(0, 4).Where(i => _lightAlive[i]).Select(i => _light[i]).FirstOrDefault() ?? _iceVeil;
+            try
+            {
+                Scene.SetCombatTarget(next);
+            }
+            catch (ArgumentException error)
+            {
+                _host.LogWarning($"模擬隊員無法以水晶為攻擊目標：{error.Message}");
+            }
+        }
+
         private void BreakIceVeil()
         {
             if (_iceVeilHealth != null)
@@ -499,6 +520,7 @@ namespace Simulant.Content.U7a.Presets
             _iceVeil.StopCasting();
             _iceVeil.SetTargetable(false);
             _iceVeil.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+            Scene.SetCombatTarget(null);
             RestoreFloor();
             var message = "永久冰晶被擊碎（蓋婭本人沒有生成，只有碎冰擊的技能演出）。接下來是 P3。";
             _host.LogSim(message);
