@@ -19,11 +19,13 @@ namespace Simulant.Core.Environment
         /// <summary>
         /// 試驗用（繁中服分支新增）：實體編號放在不同參數位置的 SetTargetSign。
         /// 原本的寫法（layout 0，編號放在獨立的目標參數）在繁中服客戶端會把標記槽寫成 0，標記不顯示（2026-12-11 日誌）。
-        /// layout 1 另外把編號放在 a2，layout 2 放在 a3。
+        /// layout 1、2 另外把編號放在 a2、a3：實測讀回仍是 0。
+        /// layout 3–6 放在 a7、a8、a6、a5：推論是繁中服客戶端這個函式的參數比較少，我們傳的 a7 或 a8 落在它的目標參數位置上。
         /// </summary>
         internal static void Mark(MarkerType marker, uint entityId, uint sourceEntityId, int layout)
             => PacketDispatcher.HandleActorControl(sourceEntityId, ActorControlCategory.SetTargetSign,
-                (uint)marker, layout == 1 ? entityId : 0, layout == 2 ? entityId : 0, 0, 0, 0, 0, 0, entityId, 0);
+                (uint)marker, layout == 1 ? entityId : 0, layout == 2 ? entityId : 0, 0,
+                layout == 6 ? entityId : 0, layout == 5 ? entityId : 0, layout == 3 ? entityId : 0, layout == 4 ? entityId : 0, entityId, 0);
 
         internal static void ClearMarker(MarkerType marker, uint sourceEntityId = MarkingController.NoTarget)
             => Mark(marker, MarkingController.NoTarget, sourceEntityId);
