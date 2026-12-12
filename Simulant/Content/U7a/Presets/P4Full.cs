@@ -294,13 +294,12 @@ namespace Simulant.Content.U7a.Presets
                 Scene.SetCombatTarget(null);
                 Complete();
             }, "兩位首領無法選中，P4 完整結束");
-            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。P4 開場是琳被利用光之力、蓋亞呼喊的對話，接著希瓦召喚聖龍（5 號，另外排）。
-            InferredLine(timeline, 0.5, 17, RyneName, "P4 開場：不行……不會讓你得逞的");
-            InferredLine(timeline, 3.0, 18, RyneName, "P4 開場：啊——");
-            InferredLine(timeline, 5.0, 19, GaiaName, "P4 開場：琳！");
-            InferredLine(timeline, 7.5, 20, GaiaName, "P4 開場：她的靈魂會承受不住");
-            InferredLine(timeline, 10.5, 21, GaiaName, "P4 開場：哈——");
-            InferredLine(timeline, 13.0, 23, GaiaName, "P4 開場：琳，你還好嗎");
+            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。P4 開場是米特隆現身、暗之巫女自報名號的對話（原本放在 P3 開場，
+            // 使用者聽過後說反了，2026-12-12 對調），接著希瓦召喚聖龍（5 號，另外排）。
+            InferredLine(timeline, 0.5, 24, MitronName, "P4 開場：你可幫大忙了，蓋亞");
+            InferredLine(timeline, 3.5, 25, GaiaName, "P4 開場：你是……米特隆？！");
+            InferredLine(timeline, 7.0, 26, OracleName, "P4 開場：我是無影阿洛格里夫……");
+            InferredLine(timeline, 10.5, 27, OracleName, "P4 開場：為世界取回真正黑暗之人");
             InferredLine(timeline, OracleAppearsAt, 28, OracleName, "暗之巫女出現：連接並不夠完美");
             InferredLine(timeline, DarklitAt, 6, UsurperName, "光與暗的龍詩：編織出新的龍詩");
             InferredLine(timeline, AkhMornCastAt, 31, UsurperAndOracleName, "死亡輪迴：我們要帶來永久的和諧");
