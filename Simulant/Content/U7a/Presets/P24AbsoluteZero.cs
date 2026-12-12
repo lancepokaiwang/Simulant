@@ -515,6 +515,9 @@ namespace Simulant.Content.U7a.Presets
             if (_lightAlive.Any(alive => alive))
                 return;
 
+            // 〔攻略：tuufless FRU P2〕四個光水晶倒下後蓋婭喊「My power surges!」，日語語音 8205557「力があふれる」。
+            if (InferredDialogueActive)
+                Voice(_iceVeil, 8205557);
             _host.LogSim(DamageActive
                 ? "四個光水晶都倒下了。永久冰晶要打到 50% 以下，蓋婭的碎冰擊會打掉 50%；在無盡冰河讀完前沒倒下就全滅。"
                 : "四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打到 50% 以下；模擬不計算永久冰晶的血量。");

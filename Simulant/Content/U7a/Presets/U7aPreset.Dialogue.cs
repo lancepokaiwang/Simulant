@@ -37,6 +37,22 @@ namespace Simulant.Content.U7a.Presets
         internal const uint RyneAndGaiaName = 13699;    // 琳＆蓋亞
         internal const uint UsurperAndOracleName = 13700; // 濕婆・米特隆＆暗之巫女
 
+        /// <summary>
+        /// 只有語音、沒有文字的喊話（vo_line 的語音編號）。編號與內容：2026-12-12 從繁中客戶端取出 sound/voice/vo_line/*_ja.scd
+        /// 做日語語音辨識（sherpa-onnx reazonspeech）得知；絕伊甸是 8205508～8205581。時機一樣是〔推論〕。
+        /// </summary>
+        protected void InferredVoice(SimTimeline timeline, double at, Func<SimActor> speaker, uint voice, string note)
+        {
+            if (!InferredDialogueActive)
+                return;
+            timeline.At(at, () =>
+            {
+                var actor = speaker();
+                if (actor != null && actor.IsActive)
+                    Voice(actor, voice);
+            }, "語音（推論）：" + note);
+        }
+
         /// <summary>在時間軸上排一句推論時機的臺詞；選項關掉時不排。when 不成立時不播放（例如首領已經倒下）。</summary>
         protected void InferredLine(SimTimeline timeline, double at, uint index, uint speaker, string note, Func<bool> when = null)
         {
