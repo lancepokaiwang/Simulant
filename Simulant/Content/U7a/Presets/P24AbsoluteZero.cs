@@ -38,7 +38,7 @@ namespace Simulant.Content.U7a.Presets
         public override string Description =>
             "繁中版新增。時間照一份公開通關紀錄（FF Logs）校正過，位置取自公開資料，沒有在遊戲裡實測。不計算血量：光水晶與永久冰晶照那一場的時間倒下。\n\n" +
             "絕對零度讀條 10 秒，全體傷害後從場中擊退 10 米並凍結約 16 秒。之後場上出現四個光水晶（正點）與四個暗水晶（斜點）。\n" +
-            "· 光水晶：對最近的人腳下放圓圈（半徑 7 米，3.3 秒後爆炸）；之後改成連線最近的人，約每 2 秒打一次並留下出血區域。\n" +
+            "· 光水晶：對最近的人腳下放圓圈（半徑 7 米，3.3 秒後爆炸）；之後改成連線最近的人，約每 2 秒打一次並留下出血區域（踩到即死）。\n" +
             "· 暗水晶：對最近的人放細長扇形（3.3 秒後發動）。扇形不能打到光水晶和其他人。\n\n" +
             "日野站位：MT 北、ST 南、D1 西、D2 東，各自在自己的光水晶外側引導圓圈；\n" +
             "D3 西北、H1 東北、H2 西南、D4 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
@@ -499,7 +499,8 @@ namespace Simulant.Content.U7a.Presets
                 if (now < zone.From || zone.Reported[0] || Vector2.Distance(position, zone.Center) > 4)
                     continue;
                 zone.Reported[0] = true;
-                PunishHit(Self, "光水晶留下的出血區域", "踩進出血區域。", _iceVeil);
+                // 〔攻略〕使用者提供的攻略：連線判定後在玩家腳下留下印記，踩到會受到即死級的持續傷害（2026-12-12）。
+                PunishHit(Self, "光水晶留下的出血區域", "踩進出血區域（即死級的持續傷害）。", _iceVeil, lethal: true);
             }
             return true;
         }
