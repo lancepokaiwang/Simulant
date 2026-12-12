@@ -439,7 +439,8 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveStorm(int index, Vector2 position)
         {
-            if (!_crystalsActive)
+            // 光水晶倒下時，它還在讀條的圓圈跟著取消（使用者回報光水晶倒了還會放地板 AOE，2026-12-12）。
+            if (!_crystalsActive || !_lightAlive[index])
                 return;
 
             var snapshot = PartySnapshot.Capture(Scene.Party);
@@ -537,6 +538,9 @@ namespace Simulant.Content.U7a.Presets
             _lightAlive[index] = false;
             var crystal = _light[index];
             crystal.CancelTether();
+            // 〔推論〕施法者倒下，讀條中斷：取消它還沒爆炸的圓圈（輔助施法者 4＋index 專門放這顆光水晶的圓圈）。
+            // 倒下前已經命中的連線攻擊，留下的出血區域照常出現。
+            Scene.Helpers[4 + index]?.StopCasting();
             crystal.TakeDamage(uint.MaxValue);
             crystal.Despawn(2, "回收光水晶");
             AttackNextCrystal();
