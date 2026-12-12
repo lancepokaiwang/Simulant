@@ -37,7 +37,7 @@ namespace Simulant.Content.NecronEx.Presets
         internal bool? EastFourLines;
         internal int OddRow;
         private const int BurstHelper = 0;
-        private const double Poll = 0.1;
+        private const double PollInterval = 0.1;
         private readonly bool[] _done = new bool[MassPanicData.Towers.Length];
         private readonly int[] _shown = new int[MassPanicData.Towers.Length];
         private readonly int[] _leg = new int[8];
@@ -93,7 +93,7 @@ namespace Simulant.Content.NecronEx.Presets
             for (var time = 0.4; time < MassPanicData.Deadline; time += 0.25)
                 timeline.At(time, Direct, "踩塔走位");
             // 塔的判定：定時計算每座塔裡的人數。
-            for (var time = MassPanicData.TowersActiveAt; time < MassPanicData.Deadline; time += Poll)
+            for (var time = MassPanicData.TowersActiveAt; time < MassPanicData.Deadline; time += PollInterval)
                 timeline.At(time, UpdateTowers, "塔的人數檢查");
             return timeline;
         }
