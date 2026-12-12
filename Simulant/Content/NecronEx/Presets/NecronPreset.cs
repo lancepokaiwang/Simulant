@@ -426,9 +426,6 @@ namespace Simulant.Content.NecronEx.Presets
                     .WithAttribution(result.Participants.Select(member => member.Slot)), result)
             };
 
-        protected void ScheduleAtOrNow(double relativeTime, Action action, string name)
-            => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, Origin + relativeTime), action, name);
-
         // ── 判定 ──
 
         internal void Run(SimMechanic mechanic) => Arena.EntityManager.RunMechanic(mechanic);

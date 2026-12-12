@@ -256,7 +256,11 @@ namespace Simulant.Content.U7a
         }
 
         internal void TargetEffect(ActionId action, int target, IEnumerable<SimActor> hitTargets = null)
-            => PlaceHelper(target, Party[target].Pos).ExecuteActionEffect(action, Party[target], hitTargets: hitTargets);
+        {
+            // 繁中服分支新增：已陣亡的人不會成為技能的目標（合併上游 f0c10d6 前這個檢查在 U7aPreset.TargetEffect）。
+            if (Party[target].IsActive && Party[target].Entity.HP != 0)
+                PlaceHelper(target, Party[target].Pos).ExecuteActionEffect(action, Party[target], hitTargets: hitTargets);
+        }
 
         internal void GroundEffect(int helper, ActionId action, Vector2 position, IEnumerable<SimActor> hit = null, float duration = 2.1f)
             => PlaceHelper(helper, position).ExecuteActionEffectAt(action, new Vector3(position, -0.0153f), 0, duration, hit, 8);
