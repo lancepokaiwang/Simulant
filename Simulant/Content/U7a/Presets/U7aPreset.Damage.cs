@@ -259,7 +259,7 @@ namespace Simulant.Content.U7a.Presets
                 return;
             _running = true;
             _startTime = DataTime;
-            Hp = Math.Max(0, _data.MaxHp - FruDamageShare.Total(_data, _startTime));
+            Hp = FruDamageShare.Subtract(_data.MaxHp, FruDamageShare.Total(_data, _startTime));
             _lastDrain = _startTime;
             Show();
             _owner.RegisterDamageTarget(Actor, amount =>
@@ -308,7 +308,7 @@ namespace Simulant.Content.U7a.Presets
         {
             if (amount <= 0)
                 return;
-            Hp = Math.Max(0, Hp - amount);
+            Hp = FruDamageShare.Subtract(Hp, amount);
             Show();
             CheckZero();
         }

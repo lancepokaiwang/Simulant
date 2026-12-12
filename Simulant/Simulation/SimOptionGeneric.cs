@@ -35,8 +35,22 @@ namespace Simulant.Simulation
         internal override string SerializeCurrentValue()
             => TypeDescriptor.GetConverter(typeof(T)).ConvertToInvariantString(GetValue());
 
+        // 繁中服分支（2026-12-12）：串接子段落時選項沒有介面控制項，SetValue 會因為沒有控制項失敗，
+        // 存過的值全部「無法還原」。沒有控制項時先記下來，套用到預設時用它。有控制項時行為不變。
+        private bool _hasRestored;
+        private T _restored;
+
         internal override void RestoreValue(string value)
-            => SetValue((T)TypeDescriptor.GetConverter(typeof(T)).ConvertFromInvariantString(value));
+        {
+            var restored = (T)TypeDescriptor.GetConverter(typeof(T)).ConvertFromInvariantString(value);
+            if (Control == null)
+            {
+                _restored = restored;
+                _hasRestored = true;
+                return;
+            }
+            SetValue(restored);
+        }
 
         internal override void ApplyTo(object target, Random random = null)
         {
@@ -55,7 +69,7 @@ namespace Simulant.Simulation
             if (property.PropertyType != typeof(T))
                 throw new InvalidOperationException($"Option type mismatch: Option type = SimOption<{typeof(T).Name}>, {PropertyName} type = {property.PropertyType.Name}.");
 
-            var value = GetValue();
+            var value = Control == null && _hasRestored ? _restored : GetValue();
 
             if (typeof(T).IsEnum)
                 value = value.ResolveRandom(random);

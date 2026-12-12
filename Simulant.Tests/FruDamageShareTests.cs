@@ -7,6 +7,35 @@ namespace Simulant.Tests
     public class FruDamageShareTests
     {
         [Fact]
+        public void 照紀錄每半秒扣血到紀錄結束時血量剛好歸零()
+        {
+            // 2026-12-12 示範模式全程：P1 首領顯示 0.0% 卻沒有被打倒。分段扣的浮點誤差會留下比 1 點還少的血量。
+            foreach (var target in FruDamageShare.All)
+            {
+                for (var start = 0.0; start < 0.5; start += 0.0137)
+                {
+                    var hp = FruDamageShare.Subtract(target.MaxHp, FruDamageShare.Total(target, start));
+                    var from = start;
+                    for (var now = start + 0.5; now < target.LogEndsAt + 10; now += 0.5 + start / 50)
+                    {
+                        hp = FruDamageShare.Subtract(hp, FruDamageShare.Total(target, now) - FruDamageShare.Total(target, from));
+                        from = now;
+                    }
+                    Assert.Equal(0, hp);
+                }
+            }
+        }
+
+        [Fact]
+        public void 扣到剩不到一點血就算歸零()
+        {
+            Assert.Equal(0, FruDamageShare.Subtract(100, 99.6));
+            Assert.Equal(0, FruDamageShare.Subtract(100, 150));
+            Assert.Equal(2, FruDamageShare.Subtract(100, 98), 6);
+            Assert.Equal(100, FruDamageShare.Subtract(100, -5));
+        }
+
+        [Fact]
         public void 打倒的首領累計傷害等於血量上限()
         {
             foreach (var target in new[] { FruDamageData.P1, FruDamageData.IceVeil, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5 })
