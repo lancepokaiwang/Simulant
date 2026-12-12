@@ -150,7 +150,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected override SimPosition InitialPartyPosition(int slot) => NeutralPosition;
 
-        protected override void SchedulePrelude()
+        protected override void BeforeMainTimeline()
         {
             // 串接執行時仇恨與普攻由完整流程統一安排。
             if (Embedded)

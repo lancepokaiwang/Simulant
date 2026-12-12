@@ -36,7 +36,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
-        protected override void SchedulePrelude()
+        protected override void BeforeMainTimeline()
         {
             ScheduleAtOrNow(-4, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
             foreach (var time in new[] { -3.5, -0.5 })

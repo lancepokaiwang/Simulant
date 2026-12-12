@@ -40,7 +40,7 @@ namespace Simulant.Content.U7a.Presets
         protected override void PrepareBosses(Action<SimActor> ready)
             => Scene.PrepareIceMaiden(Center, 0, lightForm: false, ready: ready);
 
-        protected override void SchedulePrelude()
+        protected override void BeforeMainTimeline()
         {
             ScheduleAtOrNow(-4, () => Scene.SetTankTarget(Shiva), "冰巫女仇恨");
             foreach (var time in new[] { -3.5, -0.5 })

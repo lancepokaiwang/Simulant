@@ -160,7 +160,7 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        protected override void SchedulePrelude()
+        protected override void BeforeMainTimeline()
         {
             ScheduleAtOrNow(-4, () =>
             {

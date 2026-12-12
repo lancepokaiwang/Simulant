@@ -76,9 +76,9 @@ namespace Simulant.Content.U7a.Presets
             Origin = parent.Origin + offset;
             // 前置動作本身用 BeforeOpening 排程；起點早於父時間軸零點時直接排入。
             if (offset - preludeLead < 0)
-                SchedulePrelude();
+                BeforeMainTimeline();
             else
-                timeline.At(offset - preludeLead, SchedulePrelude, Name + "：前置動作");
+                timeline.At(offset - preludeLead, BeforeMainTimeline, Name + "：前置動作");
             timeline.At(offset, BuildExercise());
         }
 
