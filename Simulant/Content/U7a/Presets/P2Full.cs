@@ -2,6 +2,7 @@ using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
