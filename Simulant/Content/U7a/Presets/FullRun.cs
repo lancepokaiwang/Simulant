@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -32,7 +33,7 @@ namespace Simulant.Content.U7a.Presets
             "從 P1 開怪一路演到 P5 過本，全長約 17 分鐘。各階段的內容與「P1 完整」到「P5 完整」相同，" +
             "並沿用你在那五個預設與各機制單獨練習時選的選項（倒數秒數、P1 首領血量歸零時間、各機制的打法等）。\n\n" +
             "和實戰不同的地方：\n" +
-            "· 不計算首領血量：P1 在設定的歸零時間結束，P2 到 P4 演到該階段的時間上限就換下一個階段。\n" +
+            "· 不計算首領血量：P1 在「P1 完整」設定的歸零時間結束（早於 150 秒時改用 155 秒），P2 到 P4 演到該階段的時間上限就換下一個階段。\n" +
             "· 階段之間的過場演出沒有製作，只會清掉上一個階段的首領、切換場地與音樂，幾秒後下一個階段開始。\n" +
             "· 換階段時，陣亡的模擬隊員會復活（可取消勾選）。你自己陣亡的話不會復活，模擬仍會繼續。\n\n" +
             "建議先分別跑過各階段的「完整」預設，確認沒有問題再用這個。";
@@ -48,6 +49,7 @@ namespace Simulant.Content.U7a.Presets
 
         // 〔自訂〕上一個階段結束到清場、開始準備下一個階段的秒數。
         private const double TransitionSeconds = 3;
+        private const int MinimumP1KillTime = 150;
         private static readonly string[] PhaseNames = { "P2", "P3", "P4", "P5" };
 
         private P1完整 _p1;
@@ -68,6 +70,13 @@ namespace Simulant.Content.U7a.Presets
         {
             _p1 = new P1完整();
             _p1.EmbedWithSavedOptions(this);
+            // P1 各段的時間軸排到開怪後約 150 秒；首領太早倒下的話，後面的節點會用到已經清掉的首領。
+            // 所以全程裡歸零時間早於 150 秒（不含 0＝不扣血）時改用預設值。
+            if (_p1.KillTime > 0 && _p1.KillTime < MinimumP1KillTime)
+            {
+                _host.LogSim($"【全程】「P1 完整」的首領血量歸零時間設為 {_p1.KillTime} 秒，全程裡改用 {P1Schedule.DefaultKillTime} 秒。");
+                _p1.KillTime = P1Schedule.DefaultKillTime;
+            }
             _started.Add(_p1);
             _environment = Scene.P1;
         }
