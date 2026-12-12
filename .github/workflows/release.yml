@@ -1,0 +1,89 @@
+# 繁中版的自動發布（繁中版新增）。
+#
+# 什麼時候會執行：
+#   1. 推送到 tc-main，而且這次推送改到 Simulant/Core/TcBuild.cs（也就是版本編號加一）→ 編譯、測試、打包，建立 Release。
+#      同一個編號的標籤已經存在時不會重複發布。
+#   2. 推送到 dev，而且改到這個檔案 → 只試跑（編譯、測試、打包），不發布。用來確認這個流程本身沒有壞。
+#   3. 在 GitHub 的 Actions 分頁手動執行 → 只試跑，不發布。
+#
+# 發布包的內容由 make-release.ps1 決定，和在自己電腦上執行的結果相同。
+name: 發布繁中版
+
+on:
+  push:
+    branches: [tc-main, dev]
+    paths:
+      - 'Simulant/Core/TcBuild.cs'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: 取出原始碼（含子模組）
+        uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: 讀取版本編號，決定要不要發布
+        id: plan
+        shell: pwsh
+        run: |
+          $csproj = Get-Content -Raw -Encoding UTF8 'Simulant/Simulant.csproj'
+          $m = [regex]::Match($csproj, '<Version>(\d+)\.(\d+)\.(\d+)\.(\d+)</Version>')
+          if (-not $m.Success) { throw '在 Simulant.csproj 找不到四段式的 <Version>。' }
+          $numbers = '{0}.{1}.{2}' -f $m.Groups[1].Value, $m.Groups[2].Value, $m.Groups[3].Value
+          if ([int]$m.Groups[4].Value -gt 0) { $numbers = $numbers + '.' + $m.Groups[4].Value }
+          $tc = Get-Content -Raw -Encoding UTF8 'Simulant/Core/TcBuild.cs'
+          $r = [regex]::Match($tc, 'const\s+int\s+Revision\s*=\s*(\d+)\s*;')
+          if (-not $r.Success) { throw '在 TcBuild.cs 找不到 Revision。' }
+          $label = $numbers + '-tc.' + $r.Groups[1].Value
+          $tag = 'v' + $label
+
+          $publish = ($env:GITHUB_EVENT_NAME -eq 'push') -and ($env:GITHUB_REF -eq 'refs/heads/tc-main')
+          $existing = (git ls-remote --tags origin "refs/tags/$tag")
+          if ($publish -and $existing) {
+            Write-Output "標籤 $tag 已經存在，不重複發布。這次只試跑。"
+            $publish = $false
+          }
+
+          "label=$label" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "publish=$($publish.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          Write-Output "繁中版編號：$label；$(if ($publish) { '這次會發布' } else { '這次只試跑，不發布' })"
+
+      - name: 單元測試
+        shell: pwsh
+        run: dotnet test Simulant.Tests/Simulant.Tests.csproj -c Release --nologo
+
+      - name: 製作發布包
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File make-release.ps1
+
+      - name: 確認發布包
+        shell: pwsh
+        run: |
+          $zip = "release/Simulant-TC-${{ steps.plan.outputs.label }}.zip"
+          if (-not (Test-Path -LiteralPath $zip)) { throw "找不到 $zip" }
+          Get-Item -LiteralPath $zip | Format-List Name, Length
+          Get-Content -Encoding UTF8 "release/Simulant-TC-${{ steps.plan.outputs.label }}/版本資訊.txt"
+
+      - name: 建立 Release
+        if: steps.plan.outputs.publish == 'true'
+        shell: pwsh
+        run: |
+          $label = '${{ steps.plan.outputs.label }}'
+          $tag = '${{ steps.plan.outputs.tag }}'
+          $notes = "仿生石（Simulant）繁中版 $label`n`n安裝與使用方式請看壓縮檔裡的「使用說明.md」。`n對應提交：$env:GITHUB_SHA"
+          gh release create $tag "release/Simulant-TC-$label.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "繁中版 $label" --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw '建立 Release 失敗。' }
