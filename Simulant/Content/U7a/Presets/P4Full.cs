@@ -368,7 +368,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void HitAkhRhai()
         {
-            var snapshot = PartySnapshot.Capture(AliveParty);
+            var snapshot = PartySnapshot.Capture(Scene.Party);
             for (var i = 0; i < _puddles.Count; i++)
                 Scene.GroundEffect(i, (ActionId)AkhRhaiHit, _puddles[i], snapshot.InArea(AkhRhaiArea, _puddles[i]).Select(member => member.Actor), 0.3f);
 

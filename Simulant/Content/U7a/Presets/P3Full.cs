@@ -293,7 +293,7 @@ namespace Simulant.Content.U7a.Presets
 
             var origin = Scene.Oracle.Pos;
             var heading = (float)origin.HeadingTo(target.Pos);
-            var hit = PartySnapshot.Capture(AliveParty).InArea(BlackHaloArea, origin, heading);
+            var hit = PartySnapshot.Capture(Scene.Party).InArea(BlackHaloArea, origin, heading);
             Scene.Oracle.ExecuteActionEffect(BlackHalo, target, heading, hit.Select(member => member.Actor), 8, 0.6f);
 
             const string name = "黑色光環";

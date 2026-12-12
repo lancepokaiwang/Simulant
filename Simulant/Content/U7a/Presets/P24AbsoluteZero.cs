@@ -82,9 +82,13 @@ namespace Simulant.Content.U7a.Presets
         private static readonly double[] StormCastsAt = { 42.85, 46.15, 49.50, 52.76, 56.05, 59.35 };
         // 連線攻擊的命中時間（那一場只有三次，之後被連線的光水晶就倒了）。
         private static readonly double[] RayHitsAt = { 52.93, 54.99, 57.04 };
-        // 〔自訂〕出血區域持續多久沒有資料。
+        // 〔自訂〕出血區域持續多久沒有資料（從連線命中算起）。
         private const double VoidzoneSeconds = 8;
-        private const double VoidzoneActiveAfter = 0.7;
+        // 〔BossMod〕出血區域在連線命中後約 0.7 秒出現。
+        private const double VoidzoneAppearAfter = 0.7;
+        // 〔推論〕出現後多久開始傷人沒有資料；使用者選定出現後 1 秒才判定（2026-12-12）。
+        // 原本命中後 0.7 秒就判定、而且命中當下就顯示，加上 0.35 秒的位置延遲，實際只有約 0.35 秒可以跑（使用者回報）。
+        private const double VoidzoneActiveAfter = VoidzoneAppearAfter + 1.0;
         // 光水晶倒下的時間取自那一場；哪一個先倒沒有資料，〔自訂〕依北、東、南、西的順序。
         private static readonly double[] LightCrystalDiesAt = { 57.12, 58.82, 59.22, 61.62 };
         // 暗水晶停止、蓋婭放碎冰擊 72.84～72.92；永久冰晶消失 76.98。
@@ -345,7 +349,7 @@ namespace Simulant.Content.U7a.Presets
             if (!_crystalsActive || castAt + BaitCastSeconds >= GaiaAt)
                 return;
 
-            var snapshot = PartySnapshot.Capture(AliveParty);
+            var snapshot = PartySnapshot.Capture(Scene.Party);
             for (var i = 0; i < 4; i++)
             {
                 var index = i;
@@ -369,7 +373,7 @@ namespace Simulant.Content.U7a.Presets
             if (!_crystalsActive)
                 return;
 
-            var snapshot = PartySnapshot.Capture(AliveParty);
+            var snapshot = PartySnapshot.Capture(Scene.Party);
             var hit = snapshot.InArea(ConeArea, origin, heading);
             var helper = Scene.PlaceHelper(index, origin, heading);
             helper.ExecuteActionEffect(SinboundBlizzard, helper, heading, hit.Select(member => member.Actor), 8, 0.6f);
@@ -396,7 +400,7 @@ namespace Simulant.Content.U7a.Presets
             if (!_crystalsActive)
                 return;
 
-            var snapshot = PartySnapshot.Capture(AliveParty);
+            var snapshot = PartySnapshot.Capture(Scene.Party);
             for (var i = 0; i < 4; i++)
             {
                 if (!_lightAlive[i])
@@ -415,6 +419,22 @@ namespace Simulant.Content.U7a.Presets
             // 前三次圓圈：隊員在圓圈出現後離開原地；之後照 CardinalDodges。
             if (castAt < CardinalDodges[0].At - CardinalDodges[0].Lead)
                 StepCardinals();
+            // 〔攻略〕第二次圓圈判定時，光水晶連線離它最近的人（使用者說明，2026-12-12）。原本到連線攻擊命中時才顯示連線。
+            if (Array.IndexOf(StormCastsAt, castAt) == 1)
+                Scheduler.Schedule(Origin + castAt + BaitCastSeconds, AttachRayTethers, "光水晶連線最近的人");
+        }
+
+        private void AttachRayTethers()
+        {
+            if (!_crystalsActive)
+                return;
+            var snapshot = PartySnapshot.Capture(Scene.Party);
+            for (var i = 0; i < 4; i++)
+            {
+                var nearest = _lightAlive[i] ? snapshot.Nearest(LightCrystalPosition(i)) : null;
+                if (nearest.HasValue)
+                    _light[i].TetherTo(nearest.Value.Actor, RayTether);
+            }
         }
 
         private void ResolveStorm(int index, Vector2 position)
@@ -422,7 +442,7 @@ namespace Simulant.Content.U7a.Presets
             if (!_crystalsActive)
                 return;
 
-            var snapshot = PartySnapshot.Capture(AliveParty);
+            var snapshot = PartySnapshot.Capture(Scene.Party);
             var hit = snapshot.InArea(StormArea, position);
             var helper = Scene.PlaceHelper(4 + index, position);
             helper.ExecuteActionEffectAt(HiemalStorm, new Vector3(position, 0), 0, 0.6f, hit.Select(member => member.Actor), 8);
@@ -435,7 +455,7 @@ namespace Simulant.Content.U7a.Presets
             if (!_crystalsActive)
                 return;
 
-            var snapshot = PartySnapshot.Capture(AliveParty);
+            var snapshot = PartySnapshot.Capture(Scene.Party);
             for (var i = 0; i < 4; i++)
             {
                 if (!_lightAlive[i])
@@ -460,6 +480,11 @@ namespace Simulant.Content.U7a.Presets
         {
             var index = _voidzoneCount++;
             _voidzones.Add((position, Now + VoidzoneActiveAfter, Now + VoidzoneSeconds, new bool[1]));
+            Scheduler.ScheduleAfter(VoidzoneAppearAfter, () => SpawnVoidzoneObject(index, position), "出血區域出現");
+        }
+
+        private void SpawnVoidzoneObject(int index, Vector2 position)
+        {
             if (_voidzoneObjectFailed)
                 return;
 
@@ -475,7 +500,7 @@ namespace Simulant.Content.U7a.Presets
                     TargetableFlags = 5,
                     Pos = new Vector3(position, 0)
                 });
-                Scheduler.ScheduleAfter(VoidzoneSeconds, () => Scene.RemoveEObj(puddle), "回收出血區域");
+                Scheduler.ScheduleAfter(VoidzoneSeconds - VoidzoneAppearAfter, () => Scene.RemoveEObj(puddle), "回收出血區域");
             }
             catch (Exception ex)
             {
