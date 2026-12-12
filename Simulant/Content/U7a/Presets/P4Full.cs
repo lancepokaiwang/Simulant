@@ -92,6 +92,8 @@ namespace Simulant.Content.U7a.Presets
         private bool _puddleWarned;
 
         internal override double EmbedDuration => EndsAt;
+        // 〔自訂〕實戰打倒兩位首領後有約 77 秒的過場動畫〔BossMod〕，這裡沒有製作，只留 8 秒。
+        internal override double EmbedNextPhaseAt => EndsAt + 8;
         protected override bool IsP4 => true;
         protected override double OpeningLeadIn => 2;
 
@@ -191,7 +193,13 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Shiva.StopCasting();
                 _host.LogSim("P4 完整：狂暴讀條結束。實戰要在這之前打完 P4，本輪到此為止。接下來是 P5。");
             }, "狂暴讀條結束");
-            timeline.At(EndsAt, Complete, "P4 完整結束");
+            timeline.At(EndsAt, () =>
+            {
+                Scene.Oracle.SetTargetable(false);
+                Scene.Shiva.SetTargetable(false);
+                Scene.SetCombatTarget(null);
+                Complete();
+            }, "兩位首領無法選中，P4 完整結束");
             return timeline;
         }
 

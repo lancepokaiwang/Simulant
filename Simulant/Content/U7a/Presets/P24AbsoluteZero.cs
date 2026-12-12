@@ -76,7 +76,7 @@ namespace Simulant.Content.U7a.Presets
         private const double VoidzoneActiveAfter = 0.7;
         // 〔自訂〕光水晶依北、東、南、西的順序倒下；之後蓋婭擊碎永久冰晶。
         private static readonly double[] LightCrystalDiesAt = { 57.5, 58.5, 59.5, 60.5 };
-        private const double IceVeilBreaksAt = 68;
+        internal const double IceVeilBreaksAt = 68;
         private const double FrozenSeconds = 8;
 
         // ── 位置 ──〔BossMod〕

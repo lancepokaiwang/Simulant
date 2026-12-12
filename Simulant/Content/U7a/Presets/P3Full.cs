@@ -82,6 +82,8 @@ namespace Simulant.Content.U7a.Presets
         private P32启示 _apocalypse;
 
         internal override double EmbedDuration => EndsAt;
+        // 〔cactbot〕融合 500.0 → P4 希瓦可以選中 680.8。
+        internal override double EmbedNextPhaseAt => 180.8;
         protected override double OpeningLeadIn => 2;
 
         public P3完整() : base(12, 9707)
