@@ -422,9 +422,10 @@ namespace Simulant.Content.U7a.Presets
                 if (!actor.IsActive || actor.Entity.HP == 0)
                     continue;
                 actor.TakeDamage(actor.Entity.HP);
-                var notice = $"{Roles[slot]} 陣亡。" + (slot == Self ? "（你已陣亡，模擬會繼續進行，可按「停止模擬」結束。）" : string.Empty);
+                var isMe = slot == Self && !IsDemo;
+                var notice = $"{Roles[slot]} 陣亡。" + (isMe ? "（你已陣亡，模擬會繼續進行，可按「停止模擬」結束。）" : string.Empty);
                 _host.LogSim(notice);
-                if (slot == Self)
+                if (isMe)
                     GameChat.SendEcho("【你已陣亡】模擬會繼續進行，可按「停止模擬」結束或重新開始。", playSound: true);
             }
 

@@ -28,6 +28,11 @@ namespace Simulant.Simulation
 
         internal SimActor[] Helpers { get; private set; } = Array.Empty<SimActor>();
 
+        /// <summary>本機角色。一般情況下也是小隊名單裡自己的那一位；示範模式下不在名單裡（繁中服分支新增）。準備小隊後才有值。</summary>
+        internal SimActor LocalPlayer { get; private set; }
+        /// <summary>示範模式下代替本人站位的替身；不是示範模式時為 null（繁中服分支新增）。</summary>
+        internal SimActor StandIn { get; private set; }
+
         internal SimActor MT => EntityManager.GetPartyMember(1);
         internal SimActor ST => EntityManager.GetPartyMember(2);
         internal SimActor H1 => EntityManager.GetPartyMember(3);
@@ -47,6 +52,7 @@ namespace Simulant.Simulation
         internal SimActor PrepareSoloParty(bool enterCombatOnHostileAction = false)
         {
             var player = EntityManager.Attach(_host.EntityProvider.GetMyself());
+            LocalPlayer = player;
             Party.Add(player);
             EntityManager.EnterCombatOnHostileAction = enterCombatOnHostileAction;
             return player;
@@ -208,7 +214,11 @@ namespace Simulant.Simulation
         private bool _preparingParty;
 
         /// <summary>按职能顺序准备网络玩家，全部就绪后在调度线程继续；自己只借用，不重复生成。</summary>
-        internal void GeneratePartyMembers(int myPartyIdx, Action onReady, IReadOnlyList<AutoRole> partyRoles = null)
+        /// <remarks>
+        /// 繁中服分支新增 standIn（示範模式）：為 true 時自己的位子改由一位生成的替身站位，本人不在小隊名單裡、不受機制判定。
+        /// 遊戲的小隊列表必須包含本人且最多八人，所以列表上仍顯示本人，替身的仇恨顯示在本人那一格。
+        /// </remarks>
+        internal void GeneratePartyMembers(int myPartyIdx, Action onReady, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false)
         {
             SimTimeline.ValidateAction(onReady, nameof(onReady));
 
@@ -241,18 +251,27 @@ namespace Simulant.Simulation
             var partyNames = partyJobs.Select((job, slot) => SimPartyNames.Get(slot + 1, job, partyJobs.Length)).ToArray();
             // 日誌追蹤用職能簡稱標示隊員，需要知道是八人還是四人小隊（繁中服分支新增）。
             Simulant.Core.Logging.SimTrace.SetPartySize(partyJobs.Length);
-            _host.LogSim("模擬小隊職業：" + string.Join("、", partyNames.Select((name, slot) => slot == myPartyIdx - 1 ? name + "（自己）" : name)));
+            _host.LogSim("模擬小隊職業：" + string.Join("、", partyNames.Select((name, slot) => slot == myPartyIdx - 1 ? name + (standIn ? "（示範替身）" : "（自己）") : name)));
             var position = myself.Pos3D;
             var heading = myself.Heading;
             var members = new SimActor[partyJobs.Length];
-            members[myPartyIdx - 1] = EntityManager.Attach(myself);
-            members[myPartyIdx - 1].TraceLabel = partyNames[myPartyIdx - 1];
-            EntityManager.SetTemporaryName(members[myPartyIdx - 1], partyNames[myPartyIdx - 1]);
+            LocalPlayer = EntityManager.Attach(myself);
+            if (!standIn)
+            {
+                members[myPartyIdx - 1] = LocalPlayer;
+                members[myPartyIdx - 1].TraceLabel = partyNames[myPartyIdx - 1];
+                EntityManager.SetTemporaryName(members[myPartyIdx - 1], partyNames[myPartyIdx - 1]);
+            }
             _preparingParty = true;
 
             void CompleteParty()
             {
                 Party.AddRange(members);
+                if (standIn)
+                {
+                    StandIn = members[myPartyIdx - 1];
+                    EntityManager.SetPartyListProxy(StandIn, LocalPlayer);
+                }
 
                 if (members.Length > 1)
                     EntityManager.ShowParty(_host.PartyService);
@@ -261,16 +280,16 @@ namespace Simulant.Simulation
                 onReady();
             }
 
-            if (members.Length == 1)
+            if (members.Length == 1 && !standIn)
             {
                 CompleteParty();
                 return;
             }
 
-            var actorReady = WhenAllActorsReady(members.Length - 1, CompleteParty);
+            var actorReady = WhenAllActorsReady(standIn ? members.Length : members.Length - 1, CompleteParty);
             var specs = new NetworkPlayerSpawnSpec[partyJobs.Length];
             for (var i = 0; i < partyJobs.Length; i++)
-                if (i != myPartyIdx - 1)
+                if (standIn || i != myPartyIdx - 1)
                     specs[i] = new NetworkPlayerSpawnSpec
                     {
                         Job = partyJobs[i],
@@ -282,7 +301,8 @@ namespace Simulant.Simulation
 
             EntityManager.SpawnNetworkParty(specs, ids =>
             {
-                ids[myPartyIdx - 1] = myself.Id;
+                if (!standIn)
+                    ids[myPartyIdx - 1] = myself.Id;
                 TriggernometryPartyVariables.Write(ids, partyNames, partyJobs, myPartyIdx, _host.LogWarning);
             }, (slot, player) =>
             {

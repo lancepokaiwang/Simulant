@@ -115,14 +115,14 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(FirstHitAt - 1.5, () =>
                 {
                     // 隊友 MT 選擇無敵單吃時，在第一段前開無敵。
-                    if (Tanks == BlueShockwaveTanks.Invulnerable && Self != _firstTank && IsAlive(_firstTank))
+                    if (Tanks == BlueShockwaveTanks.Invulnerable && IsSimulated(_firstTank) && IsAlive(_firstTank))
                         Arena.EntityManager.UseInvulnerability(Arena.Party[_firstTank]);
                 }, "隊友坦克開啟無敵")
                 .At(FirstHitAt, () => ResolveCone("青藍衝擊第一段", second: false), "青藍衝擊第一段")
                 .At(FirstHitAt + 0.5, () =>
                 {
                     // 換坦：沒吃第一段的那位坦克挑釁。他是玩家本人時由玩家自己處理。
-                    if (Tanks == BlueShockwaveTanks.Swap && Self != _secondTank && IsAlive(_secondTank))
+                    if (Tanks == BlueShockwaveTanks.Swap && IsSimulated(_secondTank) && IsAlive(_secondTank))
                         Arena.EntityManager.UsePartyEnmityAction(Arena.Party[_secondTank], true, Boss);
                 }, "隊友坦克挑釁")
                 .At(BlueShockwaveData.SecondEffectAt, () => Boss.ExecuteActionEffect(ActionId.青藍衝擊_第二段動作, Boss, null, null, 1, 0.6f), "青藍衝擊第二段動作")
@@ -135,7 +135,7 @@ namespace Simulant.Content.NecronEx.Presets
                 }, "首領普攻")
                 .At(SecondHitAt + 2.0, () =>
                 {
-                    if (ProvokeBack && Tanks == BlueShockwaveTanks.Swap && Self != 0 && IsAlive(0) && TopEnmity() != Arena.Party[0])
+                    if (ProvokeBack && Tanks == BlueShockwaveTanks.Swap && IsSimulated(0) && IsAlive(0) && TopEnmity() != Arena.Party[0])
                         Arena.EntityManager.UsePartyEnmityAction(Arena.Party[0], true, Boss);
                 }, "隊友 MT 挑釁回來")
                 .At(SecondHitAt + 2.5, Complete, "青藍衝擊結束");

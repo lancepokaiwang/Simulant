@@ -126,7 +126,7 @@ namespace Simulant.Content.U7b.Presets
             timeline.At(9.15, () =>
             {
                 // 神圣坦接一仇并开无敌单吃神圣，核爆坦独自去场边。
-                if (holy != preset.Self)
+                if (preset.IsSimulated(holy))
                     scene.Party[holy].Provoke(scene.Kefka);
                 preset.Move(flare, edge, offset + 12.20, offset + 12.7, urgent: true);
                 preset.Move(holy, tankStack - tankSide * 3.5f, offset + 12.20, offset + 12.7, urgent: true);
@@ -135,7 +135,7 @@ namespace Simulant.Content.U7b.Presets
             }, "核爆坦去場邊，神聖坦接仇恨，大團遠離核爆");
             timeline.At(11.25, () =>
             {
-                if (holy != preset.Self)
+                if (preset.IsSimulated(holy))
                     scene.Party[holy].UseInvulnerability();
             }, "模擬神聖坦開無敵");
             timeline.At(12.56, () =>

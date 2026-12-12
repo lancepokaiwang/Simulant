@@ -145,7 +145,7 @@ namespace Simulant.Content.U7a.Presets
                 for (var i = 0; i < 8; i++)
                 {
                     Status(i, StatusId.眩晕, 4);
-                    if (i != Self)
+                    if (IsSimulated(i))
                         Scene.Party[i].FaceNetwork((float)Center.HeadingTo(_returnPoints[i].GroundPosition));
                 }
             }, "回返眩暈並調整假隊友朝向");
@@ -315,7 +315,7 @@ namespace Simulant.Content.U7a.Presets
                     _returnPoints[i] = new ReturnPoint(Scene.Party[i]);
                     ClearStatus(i, StatusId.延迟咏唱回返_时间压缩);
                     Status(i, StatusId.回返, early ? 24 : 14);
-                    _returnPoints[i].ShowTo(Scene.Party[Self]);
+                    _returnPoints[i].ShowTo(Me);
                 }
         }
 

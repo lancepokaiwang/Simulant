@@ -177,7 +177,7 @@ namespace Simulant.Content.NecronEx.Presets
 
             for (var slot = 0; slot < Arena.Party.Count; slot++)
             {
-                if (slot == Self)
+                if (!IsSimulated(slot))
                     continue;
                 Arena.Party[slot].Pos = InitialPartyPosition(slot).Sample(Random);
                 // 面向北（首領在場地北側）。
@@ -287,7 +287,8 @@ namespace Simulant.Content.NecronEx.Presets
             }
 
             foreach (var argument in arguments)
-                Arena.Party[Self].ActorControlSelf(ActorControlCategory.DirectorUpdate, director, command, argument);
+                // 場地變化的指令要送給本機角色；示範模式下本人不在小隊名單裡。
+                (Arena.LocalPlayer ?? Arena.Party[Self]).ActorControlSelf(ActorControlCategory.DirectorUpdate, director, command, argument);
         }
 
         // ── 走位 ──
@@ -499,8 +500,9 @@ namespace Simulant.Content.NecronEx.Presets
             {
                 var actor = Arena.Party[slot];
                 actor.TakeDamage(actor.Entity.HP);
-                _host.LogSim($"{Roles[slot]} 陣亡。" + (slot == Self ? "（你已陣亡，模擬會繼續進行，可按「停止模擬」結束。）" : string.Empty));
-                if (slot == Self)
+                var isMe = slot == Self && !IsDemo;
+                _host.LogSim($"{Roles[slot]} 陣亡。" + (isMe ? "（你已陣亡，模擬會繼續進行，可按「停止模擬」結束。）" : string.Empty));
+                if (isMe)
                     GameChat.SendEcho("【你已陣亡】模擬會繼續進行，可按「停止模擬」結束或重新開始。", playSound: true);
             }
 

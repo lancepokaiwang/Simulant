@@ -380,7 +380,7 @@ namespace Simulant.Content.NecronEx.Presets
         {
             for (var slot = 0; slot < Arena.Party.Count; slot++)
             {
-                if (slot == Self || !IsAlive(slot))
+                if (!IsSimulated(slot) || !IsAlive(slot))
                     continue;
 
                 var destination = GrandCrossData.Position(slot, Now + 0.1, _supportsFirst, _firstPuddleSupports, _rotated);

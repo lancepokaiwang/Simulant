@@ -119,7 +119,7 @@ namespace Simulant.Content.U6b.Presets
 
             foreach (var slot in Enumerable.Range(0, 8))
             {
-                if (slot == Self)
+                if (!IsSimulated(slot))
                     continue;
 
                 timeline.AtEach(Route(ArrowMode, Occurrence, slot), move => move.Start,

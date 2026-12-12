@@ -291,7 +291,7 @@ namespace Simulant.Content.U7a.Presets
             if (!_fogActive)
                 return;
 
-            var self = Scene.Party[Self].Pos;
+            var self = Me.Pos;
             for (var i = 0; i < _images.Length; i++)
             {
                 var show = Vector2.Distance(self, ClockPosition(i, ImageRadius)) <= ImageVisibleRange;
@@ -318,7 +318,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 var slot = i;
                 var spot = ClockSpots[slot];
-                if (slot == Self || _dangerousSpot[spot] || _dangerousSpot[(spot + 4) % 8])
+                if (!IsSimulated(slot) || _dangerousSpot[spot] || _dangerousSpot[(spot + 4) % 8])
                     continue;
 
                 var home = ClockPosition(spot, EdgeRadius);

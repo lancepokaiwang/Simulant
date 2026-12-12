@@ -59,7 +59,7 @@ namespace Simulant.Content.U7a.Presets
             if (eventId == 0 || !PacketDispatcher.EventHandlersReady)
                 throw new InvalidOperationException("當前副本的原生過場入口未就緒。");
 
-            var playerId = (ulong)Scene.Party[Self].Id;
+            var playerId = (ulong)Me.Id;
             _clearEventId = eventId;
             PacketDispatcher.HandleEventStartPacket(eventId, playerId, ClearEventType, 1, 1);
             PacketDispatcher.HandleEventPlayPacket(playerId, eventId, 3, 0x08502403,

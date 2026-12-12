@@ -1,5 +1,7 @@
 ﻿using Simulant.Core;
 using Simulant.Core.Environment;
+using Simulant.Game;
+using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Options;
@@ -47,6 +49,9 @@ namespace Simulant.Simulation
 
         /// <summary> 全部 Option，包括纯 Label 这种仅用于显示 UI 的假 Option。</summary>
         public abstract List<SimOptionBase> Options { get; }
+
+        /// <summary>介面實際顯示與儲存的選項：預設自己的 Options，加上共用基底自動附加的選項（繁中服分支新增，例如「示範」）。</summary>
+        internal virtual IReadOnlyList<SimOptionBase> AllOptions => Options;
 
         /// <summary>按零基小队下标取得八人队的职能简称。</summary>
         internal static IReadOnlyList<string> Roles => SimPartyNames.Names8;
@@ -121,7 +126,14 @@ namespace Simulant.Simulation
             try
             {
                 _host.LogSim($"正在停止模擬：{_preset.Name}（{_preset.Phase.Name}）");
-                OnStop();
+                try
+                {
+                    OnStop();
+                }
+                finally
+                {
+                    AfterStop();
+                }
             }
             catch (Exception ex)
             {
@@ -134,6 +146,11 @@ namespace Simulant.Simulation
             => throw new NotSupportedException("本預設沒有定義時間軸。");
 
         protected virtual void OnStop()
+        {
+        }
+
+        /// <summary>共用基底自己的收尾，在預設的 OnStop 之後執行（繁中服分支新增）。</summary>
+        private protected virtual void AfterStop()
         {
         }
 
@@ -231,6 +248,7 @@ namespace Simulant.Simulation
             AdoptRuntimeCore(parent);
             Scene = parent.Scene;
             PlayerSlot = parent.PlayerSlot;
+            DemoMode = parent.DemoMode;
         }
 
         /// <summary>這個位子的隊員目前是否接受走位指揮；副本可覆寫（例如已陣亡的人不走位）。繁中服分支新增。</summary>
@@ -242,6 +260,72 @@ namespace Simulant.Simulation
         public Role8 PlayerSlot { get; set; } = Role8.MT;
 
         protected static ComboBoxOption<Role8> Role8Option() => RoleOption<Role8>(nameof(PlayerSlot));
+
+        // ── 示範模式（繁中服分支新增）──
+        /// <summary>示範：自己的位子由替身照模擬隊員的走位跑，本人旁觀，不受機制判定。選項由 AllOptions 自動附加在職能選項後面。</summary>
+        [SimOption(IsOptional = true)]
+        public bool DemoMode { get; set; }
+
+        /// <summary>本輪是否為示範模式。單人練習沒有模擬隊員，不適用。</summary>
+        internal bool IsDemo => DemoMode && !IsSolo;
+
+        /// <summary>這個位子是否由模擬隊員（或示範替身）站位，也就是可以由時間軸指揮走位。自己的位子只有在示範模式下才是。</summary>
+        internal bool IsSimulated(int slot) => slot != Self || IsDemo;
+
+        /// <summary>本機角色。只有本機才看得到的演出（副本控制器指令、定點特效、獲得物品）要送給它；示範模式下它不在小隊名單裡。</summary>
+        internal SimActor Me => Scene.LocalPlayer ?? Scene.Party[Self];
+
+        private const MarkerType DemoMarker = MarkerType.Triangle;
+        private List<SimOptionBase> _allOptions;
+        private int _demoMarkWorld = -1;
+
+        internal sealed override IReadOnlyList<SimOptionBase> AllOptions
+        {
+            get
+            {
+                if (_allOptions != null)
+                    return _allOptions;
+
+                var options = new List<SimOptionBase>(Options);
+                var role = options.FindIndex(option => option.PropertyName == nameof(PlayerSlot));
+                // 只有讓使用者選職能的預設才有模擬隊員可以示範。
+                if (role >= 0 && !options.Exists(option => option.PropertyName == nameof(DemoMode)))
+                    options.Insert(role + 1, new CheckBoxOption(nameof(DemoMode), "示範（旁觀）", false,
+                        "勾選後，上面所選職能的位子由一位替身照模擬隊員的走位跑完整段，替身頭上有三角形標記。" +
+                        "你本人不在小隊裡，不會被點名，也不做失誤判定，可以自由走動觀看。" +
+                        "小隊列表上仍顯示你自己（遊戲的列表必須包含本人）。"));
+                return _allOptions = options;
+            }
+        }
+
+        private void AnnounceDemo()
+        {
+            if (!IsDemo || Scene.StandIn == null)
+                return;
+
+            var message = $"【示範模式】{Roles[Self]} 的位子由替身（頭上有三角形標記）示範走位；你本人不受機制判定。";
+            _host.LogSim(message);
+            GameChat.SendEcho(message, playSound: false);
+            try
+            {
+                _demoMarkWorld = _host.WorldGeneration;
+                Scene.Mark(DemoMarker, Scene.StandIn);
+            }
+            catch (Exception ex)
+            {
+                _demoMarkWorld = -1;
+                _host.LogWarning($"示範替身的標記沒有成功：{ex.Message}");
+            }
+        }
+
+        private protected override void AfterStop()
+        {
+            if (_demoMarkWorld < 0 || _demoMarkWorld != _host.WorldGeneration)
+                return;
+
+            _demoMarkWorld = -1;
+            Scene.ClearMark(DemoMarker);
+        }
 
         internal virtual bool IsSolo => false;
         /// <summary>本机在本轮小队中的下标；八人练习切换单练时，所选职能仍保存在 PlayerSlot。</summary>
@@ -256,7 +340,11 @@ namespace Simulant.Simulation
                 ready();
             }
             else
-                Scene.GeneratePartyMembers((int)PlayerSlot, ready);
+                Scene.GeneratePartyMembers((int)PlayerSlot, () =>
+                {
+                    AnnounceDemo();
+                    ready();
+                }, standIn: IsDemo);
         }
 
         /// <summary>组队开场时按槽位放置全队，默认朝北，也可朝向指定场地点。</summary>
@@ -276,7 +364,7 @@ namespace Simulant.Simulation
         internal void Move(int slot, SimPosition position, double arrive, double hold, bool urgent = false,
             bool gapClose = false, double northHeading = π)
         {
-            if (!IsSolo && slot != Self && CanDirect(slot))
+            if (!IsSolo && IsSimulated(slot) && CanDirect(slot))
                 Scene.Party[slot].MoveForMechanic(position, Origin + arrive, Origin + hold, urgent, northHeading, gapClose);
         }
 
@@ -294,7 +382,7 @@ namespace Simulant.Simulation
         {
             _host.LogSim($"正在開始模擬：{_preset.Name}（{_preset.Phase.Name}）");
             Scene = CreateScene(entities);
-            LoadOptionsFrom(_preset.Options);
+            LoadOptionsFrom(_preset.AllOptions);
         }
 
         internal sealed override void Start()
