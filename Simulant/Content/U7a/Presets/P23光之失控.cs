@@ -69,7 +69,7 @@ namespace Simulant.Content.U7a.Presets
                     "　初始繞首領站一圈，北半西到東為 H1、H2、MT、ST，南半西到東為 D1、D2、D3、D4\n" +
                     "　連線的六人依 H1、H2、MT、ST、D4、D3、D2、D1 的順序編為 1 到 6 號，依次踩西北、南、東北、西南、北、東南的塔\n" +
                     "　（塔由西到東：北排 1、5、3，南排 4、2、6；塔的位置與南北向六角星相同）\n" +
-                    "　放光圈的兩人依 H1 H2 MT ST D1 D2 D3 D4 的優先順序，前面的去北、後面的去南\n" +
+                    "　放光圈的兩人依 H1 H2 MT ST D1 D2 D3 D4 的優先順序，前面的在 1 號點（東北）起跑、後面的在 3 號點（西南）起跑\n" +
                     "　第二次強放逐的分攤在 DPS 的斜點：MT／D3 西北、H2／D4 東北、H1／D1 西南、ST／D2 東南"),
             new ComboBoxOption<LightRampantAssignment>(nameof(Assignment), "初始點名",
                 LightRampantAssignment.Random, new Map<LightRampantAssignment>
@@ -240,6 +240,10 @@ namespace Simulant.Content.U7a.Presets
                 available.RemoveAt(index);
             }
             Baits = baits.OrderBy(slot => _hammerPriority[slot]).ToArray();
+            // 日野：優先級高的在 1 號點（東北）起跑、低的在 3 號點（西南）起跑（使用者提供的攻略圖，2026-12-12）。
+            // 第一個起跑點（Trail[0] 轉 60 度）在西南偏南，所以日野反過來排。原本優先級高的在 3 號點，反了。
+            if (_jp)
+                Baits = Baits.Reverse().ToArray();
             Chain = order.Where(slot => !baits.Contains(slot)).ToArray();
 
             // 实际连线和重负沿重排后的顺序分配，队友踩塔和分组继续按配置的攻略优先级执行。
