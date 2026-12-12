@@ -228,7 +228,7 @@ namespace Simulant.Content.U7a.Presets
         private void PullTank(SimPosition turnPoint, Func<SimPosition> destination, double arrive, double hold, Action onTurn)
         {
             var tank = Scene.Party[0];
-            if (Self == 0)
+            if (!IsSimulated(0))
             {
                 Poll(0.1, CheckPlayerArrival, "檢查本機 MT 是否到達折返點");
                 return;

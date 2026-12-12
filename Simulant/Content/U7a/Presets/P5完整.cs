@@ -159,7 +159,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void UseTankLimitBreakIfNeeded()
         {
-            if (SimEntityManager.IsTankJob(Scene.Party[Self].Job))
+            if (!IsDemo && SimEntityManager.IsTankJob(Scene.Party[Self].Job))
                 return;
 
             var tank = Scene.Party.FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0 && SimEntityManager.IsTankJob(actor.Job));
