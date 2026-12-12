@@ -44,17 +44,28 @@ namespace Simulant.Content.U7a.Presets
             "· 換階段時，陣亡的模擬隊員會復活（可取消勾選）。你自己陣亡的話不會復活，模擬仍會繼續。\n" +
             "· 勾選「依輸出扣血」時，各階段的首領照那份紀錄扣血，你要打出自己那個位置的份；P1、P4、P5 在首領被打倒時轉場，" +
             "P1 狂暴、P2 永久冰晶時間切、P3 記憶終結時首領高於 20%、P4／P5 狂暴讀完還沒打倒都會全滅。\n\n" +
+            "開場倒數的三個選項和「P1 完整」相同，兩邊的設定會共用。\n\n" +
             "建議先分別跑過各階段的「完整」預設，確認沒有問題再用這個。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
             DamageOption(),
+            // 開場倒數：和「P1 完整」相同的三個選項（名稱與標籤相同，兩邊的設定會共用）。
+            new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
+                "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
+            new IntegerOption(nameof(CountdownSound), "倒數音效（每秒）", 12, 16, 0,
+                "最後 5 秒每秒播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
+            new IntegerOption(nameof(StartSound), "倒數音效（開始與結束）", 4, 16, 0,
+                "倒數開始與戰鬥開始時播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
             new CheckBoxOption(nameof(ReviveBetweenPhases), "換階段時復活陣亡的模擬隊員", true,
                 "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。")
         };
 
         [SimOption(IsOptional = true)] public bool ReviveBetweenPhases { get; set; } = true;
+        [SimOption(IsOptional = true)] public int Countdown { get; set; }
+        [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
+        [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
 
         // 下一個階段的實體在它的開場動作前這麼多秒開始生成（生成約需 1 秒）。
         private const double SpawnLead = 1.5;
@@ -79,6 +90,10 @@ namespace Simulant.Content.U7a.Presets
         {
             _p1 = new P1完整();
             _p1.EmbedWithSavedOptions(this);
+            // 倒數用全程自己的選項（原本只能沿用「P1 完整」存下的值，全程的介面上沒有）。
+            _p1.Countdown = Countdown;
+            _p1.CountdownSound = CountdownSound;
+            _p1.StartSound = StartSound;
             // P1 各段的時間軸排到開怪後約 150 秒；首領太早倒下的話，後面的節點會用到已經清掉的首領。
             // 所以全程裡歸零時間早於 150 秒（不含 0＝不扣血）時改用預設值。
             if (!DamageMode && _p1.KillTime < MinimumP1KillTime)
