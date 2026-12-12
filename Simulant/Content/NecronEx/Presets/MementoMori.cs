@@ -135,8 +135,10 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(HandsAppearAt + 0.6, () =>
                 {
                     if (!SkipMoves)
+                        // 站在分散位置直到場中的紫色區域消失。原本只站到大圈結算後 0.3 秒，之後隊員空閒走動會晃進還沒消失的紫色區域
+                        // （2026-12-11 使用者實測：ST 幾乎每次都踩到；記錄檔顯示都發生在停留結束之後）。
                         MoveAll(slot => Spot(MementoMoriData.SpreadPosition(slot, _eastFourLines, _oddRow),
-                            MementoMoriData.SpotRadius), MementoMoriData.SpreadCastAt, SpreadAt + 0.3, urgent: true);
+                            MementoMoriData.SpotRadius), MementoMoriData.SpreadCastAt, Math.Max(SpreadAt, ZoneEndsAt) + 0.3, urgent: true);
                 }, "看清楚反向的觸手後就分散位置")
                 .At(MementoMoriData.SpreadCastAt, () =>
                 {
