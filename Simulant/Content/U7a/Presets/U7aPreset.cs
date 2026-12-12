@@ -93,12 +93,17 @@ namespace Simulant.Content.U7a.Presets
 
         /// <summary>作為整個階段串接時，從本預設的零點算起到這個階段結束的秒數；不支援整階段串接的預設為 0。</summary>
         internal virtual double EmbedDuration => 0;
+        /// <summary>整場串接時，下一個階段的零點相對本階段零點的秒數（依公開時間軸的階段間隔；沒有資料的階段用自訂的間隔）。</summary>
+        internal virtual double EmbedNextPhaseAt => EmbedDuration + 6;
+        /// <summary>本預設的零點前需要多少秒的開場動作。</summary>
+        internal double EmbedLeadIn => OpeningLeadIn - OpeningAdvance;
 
         /// <summary>
         /// 把整個階段當成子段落，在父時間軸進行到一半時才開始（整場串接用）：
         /// 生成這個階段的首領與機制實體，就緒後照單獨執行時的順序開場。started 在零點決定後呼叫。
+        /// originAt 是希望的零點（排程器的絕對秒數）；實體來不及就緒時零點順延。
         /// </summary>
-        internal void EmbedPhase(U7aPreset parent, Action started)
+        internal void EmbedPhase(U7aPreset parent, Action started, double originAt = 0)
         {
             // 先採用使用者單獨練習本預設時存下的選項，再由 Embed 把職能與示範模式改回父預設的值。
             AdoptRuntime(parent);
@@ -107,10 +112,10 @@ namespace Simulant.Content.U7a.Presets
             PrepareBosses(actor =>
             {
                 Boss = actor;
-                PrepareAdditionalActors(() => Scheduler.ScheduleAfter(1, () =>
+                PrepareAdditionalActors(() => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds + 1, originAt - EmbedLeadIn), () =>
                 {
                     // 與單獨執行時的 BeginExercise 相同，只是不重設父預設的時間軸與電網檢查。
-                    Origin = Scheduler.ElapsedSeconds + OpeningLeadIn - OpeningAdvance;
+                    Origin = Scheduler.ElapsedSeconds + EmbedLeadIn;
                     Scene.SetCombatTarget(IsP4 ? Scene.Shiva : Boss);
                     BeforeMainTimeline();
                     Scheduler.PlayAt(BuildExercise(), Origin, Scheduler.ElapsedSeconds);

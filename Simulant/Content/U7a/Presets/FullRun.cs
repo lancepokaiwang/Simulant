@@ -20,8 +20,12 @@ namespace Simulant.Content.U7a.Presets
     // 生成該階段的首領，再照該階段單獨執行時的順序開場（U7aPreset.EmbedPhase）。
     // 每個階段的長度由各「完整」預設自己提供（EmbedDuration）。
     //
-    // 實戰的階段轉換有過場演出（P1→P2、P2→P3、P4→P5），這裡沒有製作，只留幾秒讓實體生成與隊員走位。
-    // 〔自訂〕階段之間的間隔秒數、換階段時模擬隊員復活，都沒有資料來源。
+    // 階段轉換是簡化的演出：上一個階段的首領無法選中或倒下 → 清場 → 間隔 → 場地與音樂切換、下一個階段開始
+    // （下一個階段的首領何時出現、何時可以選中，由該階段的「完整」預設自己安排）。
+    // 間隔（各「完整」預設的 EmbedNextPhaseAt）：
+    //   P2→P3〔cactbot〕永久冰晶被擊破後 11.2 秒融合；P3→P4〔cactbot〕融合後 180.8 秒希瓦可以選中。
+    //   P1→P2、P4→P5〔自訂〕：時間軸上這兩處是重新對時的點，沒有間隔的資料；P4→P5 實戰有約 77 秒的過場動畫，這裡沒有製作。
+    // 實戰轉場時首領的動作、台詞與鏡頭沒有資料，都沒有製作。〔自訂〕換階段時模擬隊員復活。
     [PhaseSelectionOrder(5.95)]
     internal sealed class 全程 : U7aPreset
     {
@@ -34,7 +38,8 @@ namespace Simulant.Content.U7a.Presets
             "並沿用你在那五個預設與各機制單獨練習時選的選項（倒數秒數、P1 首領血量歸零時間、各機制的打法等）。\n\n" +
             "和實戰不同的地方：\n" +
             "· 不計算首領血量：P1 在「P1 完整」設定的歸零時間結束（早於 150 秒時改用 155 秒），P2 到 P4 演到該階段的時間上限就換下一個階段。\n" +
-            "· 階段之間的過場演出沒有製作，只會清掉上一個階段的首領、切換場地與音樂，幾秒後下一個階段開始。\n" +
+            "· 階段轉換是簡化的：上一個階段的首領消失，隔幾秒切換場地與音樂，下一個階段的首領出現。" +
+            "P2→P3、P3→P4 的間隔照公開的時間軸；P1→P2 是首領倒下後 8.5 秒、P4→P5 是 8 秒（實戰那段約 77 秒的過場動畫沒有製作）。首領在轉場時的動作與台詞沒有製作。\n" +
             "· 換階段時，陣亡的模擬隊員會復活（可取消勾選）。你自己陣亡的話不會復活，模擬仍會繼續。\n\n" +
             "建議先分別跑過各階段的「完整」預設，確認沒有問題再用這個。";
 
@@ -47,8 +52,8 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption(IsOptional = true)] public bool ReviveBetweenPhases { get; set; } = true;
 
-        // 〔自訂〕上一個階段結束到清場、開始準備下一個階段的秒數。
-        private const double TransitionSeconds = 3;
+        // 下一個階段的實體在它的開場動作前這麼多秒開始生成（生成約需 1 秒）。
+        private const double SpawnLead = 1.5;
         private const int MinimumP1KillTime = 150;
         private static readonly string[] PhaseNames = { "P2", "P3", "P4", "P5" };
 
@@ -90,7 +95,7 @@ namespace Simulant.Content.U7a.Presets
             var timeline = new SimTimeline();
             // P1 的開場動作（倒數、建立仇恨）在開怪前就要開始，由 EmbedInto 立即排入。
             _p1.EmbedInto(timeline, this, 0, OpeningLeadIn);
-            timeline.At(_p1.EmbedDuration + TransitionSeconds, () => StartPhase(0), "P1 結束，準備 P2");
+            timeline.At(_p1.EmbedDuration + 0.2, () => EndPhase(_p1, 0), "P1 結束");
             return timeline;
         }
 
@@ -105,36 +110,55 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        private void StartPhase(int index)
+        /// <summary>上一個階段結束：清場，並在下一個階段的零點前生成它的首領。index 是下一個階段在 PhaseNames 裡的位置。</summary>
+        private void EndPhase(U7aPreset previous, int index)
         {
             var phase = CreatePhase(index);
             var name = PhaseNames[index];
+            // 下一個階段的零點（排程器的絕對秒數）。
+            var originAt = previous.Origin + previous.EmbedNextPhaseAt;
             StopParts();
             Scene.SetCombatTarget(null);
             Scene.ClearPhaseActors();
-            SwitchEnvironment(phase.Phase);
             if (ReviveBetweenPhases)
                 ReviveParty();
 
-            var message = $"【全程】進入 {name}。";
+            var wait = Math.Max(0, originAt - Scheduler.ElapsedSeconds);
+            var message = $"【全程】上一個階段結束，約 {wait:0} 秒後進入 {name}。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
 
             // 模擬隊員走到下一個階段的起始站位（各階段的起始站位都是固定座標）。
-            MoveAll(phase.EmbedInitialPosition, Now + 2.5, Now + 4);
+            MoveAll(phase.EmbedInitialPosition, Now + Math.Max(2.5, wait - 1), Now + Math.Max(4, wait));
+            Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, originAt - phase.EmbedLeadIn - SpawnLead),
+                () => BeginPhase(phase, index, originAt), $"生成 {name} 的首領");
+        }
+
+        private void BeginPhase(U7aPreset phase, int index, double originAt)
+        {
+            var name = PhaseNames[index];
             _started.Add(phase);
             phase.EmbedPhase(this, () =>
             {
+                // 場地、天氣與音樂在這個階段的零點切換。
+                Scheduler.Schedule(phase.Origin, () =>
+                {
+                    SwitchEnvironment(phase.Phase);
+                    var message = $"【全程】進入 {name}。";
+                    _host.LogSim(message);
+                    GameChat.SendEcho(message, playSound: false);
+                }, $"切換到 {name} 的場地");
+
                 var endsAt = phase.Origin + phase.EmbedDuration;
                 if (index + 1 < PhaseNames.Length)
-                    Scheduler.Schedule(endsAt + TransitionSeconds, () => StartPhase(index + 1), $"{name} 結束，準備 {PhaseNames[index + 1]}");
+                    Scheduler.Schedule(endsAt + 0.2, () => EndPhase(phase, index + 1), $"{name} 結束");
                 else
                     Scheduler.Schedule(endsAt + 1, () =>
                     {
                         _host.LogSim("【全程】P5 結束，全程演出完畢。");
                         Complete();
                     }, "全程結束");
-            });
+            }, originAt);
         }
 
         private void ReviveParty()

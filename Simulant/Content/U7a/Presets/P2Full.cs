@@ -65,6 +65,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override double OpeningLeadIn => 2;
         internal override double EmbedDuration => EndsAt;
+        // 〔cactbot〕永久冰晶被擊破 488.8 → 融合 500.0，相隔 11.2 秒。
+        internal override double EmbedNextPhaseAt => AbsoluteZeroAt + P24绝对零度.IceVeilBreaksAt + 11.2;
 
         // 輔助施法者的數量取各段中最多的（鑽石星塵 24 個），各段共用同一批。
         public P2完整() : base(24, 9707)
