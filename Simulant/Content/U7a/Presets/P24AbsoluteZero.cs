@@ -331,8 +331,9 @@ namespace Simulant.Content.U7a.Presets
                 if (hit.Any(member => member.Slot != Self))
                     Warn(name, "你引導的扇形打到了其他人。");
             }
-            else if (hit.Any(member => member.Slot == Self))
-                Warn(name, "被別人引導的扇形打到。");
+            // 引導的人自己不算（九場紀錄裡沒有人被扇形打到）；其他被打到的人：易傷＋傷害降低，易傷中再被打到陣亡。
+            foreach (var member in hit.Where(member => member.Slot != baiter).ToArray())
+                PunishHit(member.Slot, name, "被別人引導的扇形打到。", helper);
         }
 
         // ── 光水晶的圓圈與連線攻擊 ──
@@ -372,8 +373,8 @@ namespace Simulant.Content.U7a.Presets
             var hit = snapshot.InArea(StormArea, position);
             var helper = Scene.PlaceHelper(4 + index, position);
             helper.ExecuteActionEffectAt(HiemalStorm, new Vector3(position, 0), 0, 0.6f, hit.Select(member => member.Actor), 8);
-            if (hit.Any(member => member.Slot == Self))
-                Warn("光水晶的圓圈", "站在圓圈裡。");
+            foreach (var member in hit.ToArray())
+                PunishHit(member.Slot, "光水晶的圓圈", "站在圓圈裡。", helper);
         }
 
         private void HitRays()
@@ -395,8 +396,9 @@ namespace Simulant.Content.U7a.Presets
                 var hit = snapshot.InArea(RayArea, target.Position);
                 var helper = Scene.PlaceHelper(8 + i, target.Position);
                 helper.ExecuteActionEffect(HiemalRay, target.Actor, null, hit.Select(member => member.Actor), 8, 0.6f);
-                if (target.Slot != Self && hit.Any(member => member.Slot == Self))
-                    Warn("光水晶的連線攻擊", "站在被連線的人旁邊。");
+                // 連線攻擊本來就是打被連線的人（紀錄裡約 18% 血量、不附加易傷）；旁邊被波及的人才算失誤。
+                foreach (var member in hit.Where(member => member.Slot != target.Slot).ToArray())
+                    PunishHit(member.Slot, "光水晶的連線攻擊", "站在被連線的人旁邊。", helper);
                 AddVoidzone(target.Position);
             }
             StepCardinals(ray: true);
@@ -444,7 +446,7 @@ namespace Simulant.Content.U7a.Presets
                 if (now < zone.From || zone.Reported[0] || Vector2.Distance(position, zone.Center) > 4)
                     continue;
                 zone.Reported[0] = true;
-                Warn("光水晶留下的出血區域", "踩進出血區域。");
+                PunishHit(Self, "光水晶留下的出血區域", "踩進出血區域。", _iceVeil);
             }
             return true;
         }

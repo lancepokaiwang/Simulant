@@ -96,7 +96,6 @@ namespace Simulant.Content.U7a.Presets
         private P41光与暗的龙诗 _darklit;
         private P42时间结晶 _crystallize;
         private readonly List<Vector2> _puddles = new List<Vector2>();
-        private bool _puddleWarned;
         // 依輸出扣血：兩位首領都要打倒。四場紀錄都在 165.6 秒左右轉場（首領在 160 秒前後就已經歸零），
         // 所以在這之前打倒仍照 165.66 秒結束；來不及的話在狂暴讀條中打倒就立刻結束，讀完還沒打倒就全滅。
         // 無盡頓悟的血量差檢查沒有模擬（門檻沒有資料）。
@@ -341,13 +340,10 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < _puddles.Count; i++)
                 Scene.GroundEffect(i, (ActionId)AkhRhaiHit, _puddles[i], snapshot.InArea(AkhRhaiArea, _puddles[i]).Select(member => member.Actor), 0.3f);
 
-            if (_puddleWarned || IsDemo || !IsAlive(Self))
-                return;
-            if (_puddles.Any(puddle => snapshot.InArea(AkhRhaiArea, puddle).Any(member => member.Slot == Self)))
-            {
-                _puddleWarned = true;
-                Warn("天光輪迴", "站在圓圈裡（圓圈出現後要離開，傷害會連續 10 次）。");
-            }
+            // 每一下都算：第一下易傷＋傷害降低，0.58 秒後的下一下還在圈裡就陣亡（易傷 1.956 秒）。
+            var hitSlots = _puddles.SelectMany(puddle => snapshot.InArea(AkhRhaiArea, puddle).Select(member => member.Slot)).Distinct().ToArray();
+            foreach (var slot in hitSlots)
+                PunishHit(slot, "天光輪迴", "站在圓圈裡（圓圈出現後要離開，傷害會連續 10 次）。", Scene.Shiva);
         }
 
         // ── 死亡輪迴與無盡頓悟 ──
