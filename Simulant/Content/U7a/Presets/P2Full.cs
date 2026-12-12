@@ -138,7 +138,7 @@ namespace Simulant.Content.U7a.Presets
             var timeline = new SimTimeline();
             if (DamageActive)
             {
-                // 冰巫女在 P2 不會被打倒（紀錄那一場絕對零度時還剩 11.7%），這裡只照紀錄扣血顯示，沒有檢查。
+                // 冰巫女在 P2 不會被打倒（紀錄那一場絕對零度時還剩 14.1%），這裡只照紀錄扣血顯示，沒有檢查。
                 // 永久冰晶的檢查在「P2-4」那一段。
                 timeline.At(TargetableAt, () =>
                 {

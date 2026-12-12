@@ -33,11 +33,13 @@ namespace Simulant.Content.U7a.Data
         /// <summary>塔的半徑；量測塔位時以它為比例尺。〔攻略圖〕</summary>
         internal const float TowerRadius = 4;
         /// <summary>
-        /// 北、中、南三座塔相對場中的位置（塔在東側時；西側時 X 取負）：三座塔排成弧形，中塔較遠。〔攻略圖〕
+        /// 北、中、南三座塔相對場中的位置（塔在東側時；西側時 X 取負）：三座塔都離場中 16，北、南兩座偏離東西線 35 度。
+        /// 〔九場〕FF Logs 紀錄裡拖到踩塔的五場都相同（原本依〔攻略圖〕量得 (14, ±11)、(17.5, 0)）。
         /// </summary>
-        internal static readonly Vector2[] TowerOffsets = { new Vector2(14, -11), new Vector2(17.5f, 0), new Vector2(14, 11) };
+        internal static readonly Vector2[] TowerOffsets = { new Vector2(13.1f, -9.2f), new Vector2(16, 0), new Vector2(13.1f, 9.2f) };
         /// <summary>
-        /// 三座塔（北、中、南）各需要幾人：2-2-2、1-2-3 的六種排列、1-1-4 的三種排列，合計一定是六人。〔未記錄〕
+        /// 三座塔（北、中、南）各需要幾人：2-2-2、1-2-3 的六種排列、1-1-4 的三種排列，合計一定是六人。
+        /// 〔九場〕五場踩塔分別是 3-1-2、2-2-2、1-1-4、1-1-4、3-2-1，都在這些組合裡（人數由塔的技能編號得知，依 BossMod）。
         /// </summary>
         internal static readonly int[][] Patterns =
         {

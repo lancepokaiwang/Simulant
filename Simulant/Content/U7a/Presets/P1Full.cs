@@ -20,6 +20,7 @@ namespace Simulant.Content.U7a.Presets
     //   暴風破讀條 7.4、樂園絕技 31.2、暴風破（分身）48.9、本體重新出現 80.4、光焰圓光 81.5、罪壤斷 93.3、
     //   光焰圓光 117.3、連鎖爆印銘刻 125.8、狂暴讀條 150.5。
     // 連鎖爆印銘刻＋踩塔由 P15 負責；狂暴讀條在爆印引爆後開始（cactbot：狂暴開始讀條 150.5、結算 160.2，換算為 143.1 與 152.8）。
+    // 2026-12-12 起時間表改用九場 FF Logs 紀錄的中位數（見 Data/P1Schedule.cs），狂暴開始讀條為 151.12。
     [PhaseSelectionOrder(1.9)]
     internal sealed class P1完整 : U7aPreset
     {
@@ -39,7 +40,7 @@ namespace Simulant.Content.U7a.Presets
                 "與「P1-3 罪壤斷」的同名選項相同。取消勾選時使用該預設的預設站法。"),
             new IntegerOption(nameof(KillTime), "首領血量歸零時間（秒，0 為不扣血）", P1Schedule.DefaultKillTime, 160, 0,
                 "首領血量會依時間等速下降，在開怪後這個秒數歸零並結束本輪；首領消失期間不扣血。" +
-                "這只是照時間播放，和實際輸出無關，不是真正的 DPS 檢測。狂暴在 150.5 秒開始讀條、160 秒讀完，預設在讀到一半時歸零。"),
+                "這只是照時間播放，和實際輸出無關，不是真正的 DPS 檢測。狂暴在 151.1 秒開始讀條、約 161 秒讀完，預設在讀到約 2/3 時歸零（日野打法的建議）。"),
             DamageOption(),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
@@ -258,7 +259,7 @@ namespace Simulant.Content.U7a.Presets
             _defeatedAt = Now;
             _health?.Stop(report: true);
             _host.LogSim(byDamage
-                ? FormattableString.Invariant($"P1 完整：首領在 {Now:0.0} 秒被打倒（紀錄那一場是 138.3 秒）。")
+                ? FormattableString.Invariant($"P1 完整：首領在 {Now:0.0} 秒被打倒（紀錄那一場是 156.6 秒，狂暴讀條約 56%）。")
                 : $"P1 完整：首領血量在 {Now:0} 秒歸零，本輪結束（血量依時間播放，與實際輸出無關）。");
             GameChat.SendEcho("首領血量歸零，P1 結束。", StartSound);
             Boss.StopCasting();

@@ -67,7 +67,7 @@ namespace Simulant.Content.U7a.Presets
         internal override double EmbedDuration => PullLeadIn + 245.343 + 18.5 + 1.639;
         internal override bool EmbedEndsOnItsOwn => DamageActive;
         // 依輸出扣血：潘多拉在失樂園開始讀條前不會被打倒（下限 1，自訂）；之後歸零就播放過本收尾，失樂園讀完還沒打倒就全滅。
-        // 紀錄那一場在失樂園開始讀條後 7 秒打倒。
+        // 紀錄那一場在失樂園開始讀條後 12.2 秒打倒。
         private BossHealth _health;
         private bool _pandoraDefeated;
 
