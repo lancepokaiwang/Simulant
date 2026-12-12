@@ -50,11 +50,17 @@ namespace Simulant.Content.U7a.Presets
                     [RedMirrorAssignment.RangedRight] = "面朝紅鏡子遠右近左",
                     [RedMirrorAssignment.Clockwise] = "原地順時針找紅鏡子",
                     [RedMirrorAssignment.Counterclockwise] = "原地逆時針找紅鏡子"
-                }, "不對稱時，兩組各去離首輪站位近的紅鏡。")
+                }, "不對稱時，兩組各去離首輪站位近的紅鏡。"),
+            // 繁中服分支新增，站位依日野巨集（Lily Doll）與其中文解說的圖。
+            new CheckBoxOption(nameof(JpStyle), "日野打法", false,
+                "第一次引導（以白鏡在南看）：首領處 MT 西、ST 東、D1 西北、D2 東北，坦克在兩側、近戰在遠離白鏡的一側；" +
+                "白鏡處 H1 西、H2 東貼場邊，D3、D4 在各自補師的內側。紅鏡處遠端組同樣是 H1／D3 與 H2／D4 左右互換。" +
+                "取消勾選時使用原本的國服站位（坦克在遠離白鏡的一側、近戰在兩側，遠端組左右相反）。")
         };
 
         [SimOption] public ExerciseDirection BlueDirection { get; set; }
         [SimOption] public RedMirrorAssignment RedAssignment { get; set; }
+        [SimOption(IsOptional = true)] public bool JpStyle { get; set; }
         protected override double OpeningLeadIn => 0.82;
 
         public P22镜中奇遇() : base(8, 9707)
@@ -62,7 +68,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         protected override void PrepareExercise()
-            => _layout = new MirrorLayout(Random, BlueDirection, RedAssignment);
+            => _layout = new MirrorLayout(Random, BlueDirection, RedAssignment, JpStyle);
 
         protected override SimPosition InitialPartyPosition(int slot) => _layout.OpeningParty(slot);
 
@@ -303,6 +309,29 @@ namespace Simulant.Content.U7a.Presets
         };
         private readonly (int Angle, int Tolerance)[] _redOffsets;
 
+        // ── 日野站位（繁中服分支新增）──
+        // 角度的定義與上面相同：0 度是背向白鏡（首領組）或朝向場內（鏡邊組）的方向，面向鏡子時右手邊為正。
+        // 依日野巨集「D1 D2 ／ MT ● ST ／ D3 D4 ／ H1 藍 H2」（藍鏡畫在南邊）與解說圖：
+        // 首領組坦克在兩側、近戰在遠離白鏡的一側；鏡邊組和國服站位左右相反。
+        // 相鄰兩人至少隔 52 度（國服站位是 50 度）。角度是照圖估的，不是實測值。
+        private static readonly (int Angle, int Tolerance)[] JpWhiteOffsets =
+        {
+            (85, 3), (-85, 3), (82, 2), (-82, 2), (33, 3), (-33, 3), (40, 5), (-40, 5)
+        };
+        private readonly (int Angle, int Tolerance)[] _whiteOffsets;
+        private readonly bool _jp;
+
+        /// <summary>日野站位的鏡邊組與國服左右相反：H1 與 H2、D3 與 D4 互換落點。</summary>
+        private static (int Angle, int Tolerance)[] SwapFarSides((int Angle, int Tolerance)[] offsets)
+        {
+            var swapped = ((int Angle, int Tolerance)[])offsets.Clone();
+            swapped[2] = offsets[3];
+            swapped[3] = offsets[2];
+            swapped[6] = offsets[7];
+            swapped[7] = offsets[6];
+            return swapped;
+        }
+
         internal int White { get; }
         internal int NearRed { get; }
         internal int FarRed { get; }
@@ -313,13 +342,13 @@ namespace Simulant.Content.U7a.Presets
             : SimPosition.Ellipse(Center + PolarDir8(5, OpeningDir8), 3);
         internal SimPosition FirstPull => SimPosition.Ellipse(Center - PolarDir8(16.3f, White), 0.12f);
 
-        internal MirrorLayout(Random random, ExerciseDirection white, RedMirrorAssignment assignment)
+        internal MirrorLayout(Random random, ExerciseDirection white, RedMirrorAssignment assignment, bool jp = false)
             : this((int)white.ResolveRandom(random), RedMidpointOffset(random.Next(6)), assignment,
-                1 + 2 * random.Next(4), random.Next(2) == 0)
+                1 + 2 * random.Next(4), random.Next(2) == 0, jp)
         {
         }
 
-        internal MirrorLayout(int white, int redMidpointOffset, RedMirrorAssignment assignment, int opening, bool spread)
+        internal MirrorLayout(int white, int redMidpointOffset, RedMirrorAssignment assignment, int opening, bool spread, bool jp = false)
         {
             White = white;
             Spread = spread;
@@ -337,16 +366,20 @@ namespace Simulant.Content.U7a.Presets
             FarRed = farGoesLeft ? left : right;
             NearRed = farGoesLeft ? right : left;
             _redOffsets = farGoesLeft ? RedOffsetsNearClockwise : RedOffsetsNearCounterclockwise;
+            _jp = jp;
+            _whiteOffsets = jp ? JpWhiteOffsets : WhiteOffsets;
+            if (jp)
+                _redOffsets = SwapFarSides(_redOffsets);
         }
 
         internal static Vector2 MirrorPosition(int dir8) => Center + PolarDir8(20, dir8);
 
         internal SimPosition BossBait(int slot, Vector2 boss)
-            => Bait(boss, boss.HeadingTo(MirrorPosition(White)), WhiteOffsets[slot].Angle, 2);
+            => Bait(boss, boss.HeadingTo(MirrorPosition(White)), _whiteOffsets[slot].Angle, 2);
 
         internal SimPosition WhiteBait(int slot)
         {
-            var (angle, tolerance) = WhiteOffsets[slot];
+            var (angle, tolerance) = _whiteOffsets[slot];
             return Bait(MirrorPosition(White), White.Dir8ToRad(), angle, tolerance);
         }
 
@@ -398,7 +431,9 @@ namespace Simulant.Content.U7a.Presets
         private Vector2 FarBanishSpreadCenter(int slot)
         {
             // H2 沿远红镜方向留在场内，H1 偏离近红镜。D3、D4 站远红镜两侧。
-            var spreadOffset = FarSpreadOffsets[slot < 4 ? slot - 2 : slot - 4];
+            // 日野站位的 D3、D4 在紅鏡處左右互換，強放逐散開時也跟著互換，免得兩人交叉穿過（繁中服分支新增）。
+            var spreadSlot = _jp && slot >= 6 ? 13 - slot : slot;
+            var spreadOffset = FarSpreadOffsets[spreadSlot < 4 ? spreadSlot - 2 : spreadSlot - 4];
             var sideDir8 = slot < 4 ? NearRed : FarRed + 2;
             return Center + PolarDir8(spreadOffset.Y, FarRed) + PolarDir8(spreadOffset.X, sideDir8);
         }
