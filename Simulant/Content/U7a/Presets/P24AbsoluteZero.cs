@@ -487,8 +487,11 @@ namespace Simulant.Content.U7a.Presets
             {
                 _iceVeilHealth.Stop(report: true);
                 if (!_iceVeilHealth.Zeroed)
-                    throw new SimMechanicFailedException("永久冰晶",
-                        FormattableString.Invariant($"永久冰晶在時間切前沒有打掉（還剩 {_iceVeilHealth.Percent:0.0}%）。"));
+                {
+                    // 無盡冰河讀完：全員陣亡，永久冰晶不碎。
+                    EnrageWipe("無盡冰河", FormattableString.Invariant($"永久冰晶在時間切前沒有打掉（還剩 {_iceVeilHealth.Percent:0.0}%），"));
+                    return;
+                }
             }
             _crystalsActive = false;
             _iceVeil.StopCasting();

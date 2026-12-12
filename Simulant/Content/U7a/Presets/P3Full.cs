@@ -48,7 +48,7 @@ namespace Simulant.Content.U7a.Presets
             "補上的段落：\n" +
             "· 地獄審判：全隊血量變成 1，幾秒後補滿（只是演出）。\n" +
             "· 黑色光環：首領對一仇放扇形，兩位坦克要一起吃，其他人不能被打到。只判定你自己。\n" +
-            "· 脈衝星震波、記憶終結：全體傷害，只有讀條與演出。記憶終結是狂暴，實戰要在讀完前打完 P3，這裡不計算血量，讀完就結束。\n\n" +
+            "· 脈衝星震波、記憶終結：全體傷害，只有讀條與演出。記憶終結是狂暴：不計算血量時當作已經打到 20% 以下，只有全體傷害；勾選依輸出扣血時暗之巫女還有 20% 以上就全員陣亡。\n\n" +
             "各段的時間取自公開的時間軸；段落之間隊員走位的時機與黑色光環的站位是自訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
@@ -210,8 +210,8 @@ namespace Simulant.Content.U7a.Presets
                 {
                     _health.Stop(report: true);
                     if (_health.Percent >= MemorysEndThreshold)
-                        throw new SimMechanicFailedException("記憶終結",
-                            FormattableString.Invariant($"記憶終結結算時暗之巫女還有 {_health.Percent:0.0}%（要低於 {MemorysEndThreshold:0}%）。"));
+                        EnrageWipe("記憶終結",
+                            FormattableString.Invariant($"結算時暗之巫女還有 {_health.Percent:0.0}%（要低於 {MemorysEndThreshold:0}%），"));
                     return;
                 }
                 _host.LogSim("P3 完整：記憶終結讀條結束。實戰要在這之前打完 P3（首領血量低於 20% 時只是全體傷害）。");

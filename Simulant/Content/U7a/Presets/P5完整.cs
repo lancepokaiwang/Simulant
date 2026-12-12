@@ -208,8 +208,8 @@ namespace Simulant.Content.U7a.Presets
                     _health?.Stop(report: true);
                     Scene.Helpers[0].ExecuteActionEffect(ActionId.失乐园_预兆, Scene.Helpers[0], Scene.PandoraHeading, Scene.Party, 8, 2.1f);
                 }, "失樂園狂暴結算");
-                timeline.At(enrageAt + 2.1, () => throw new SimMechanicFailedException("失樂園狂暴",
-                    FormattableString.Invariant($"失樂園讀完時潘多拉還有 {_health?.Percent ?? 0:0.0}%。")), "狂暴結束");
+                timeline.At(enrageAt + 0.6, () => EnrageWipe("失樂園狂暴",
+                    FormattableString.Invariant($"失樂園讀完時潘多拉還有 {_health?.Percent ?? 0:0.0}%，")), "狂暴：全員陣亡");
                 // 潘多拉倒下後，失樂園剩下的演出不再播放。
                 return Guard(timeline, () => !_pandoraDefeated);
             }
@@ -224,7 +224,8 @@ namespace Simulant.Content.U7a.Presets
                 {
                     Scene.Helpers[0].ExecuteActionEffect(ActionId.失乐园_预兆, Scene.Helpers[0], Scene.PandoraHeading, Scene.Party, 8, 2.1f);
                 }, "失樂園狂暴結算");
-                timeline.At(enrageAt + 2.1, () => throw new SimMechanicFailedException("失樂園狂暴"), "狂暴結束");
+                // 繁中服分支：原本直接中斷模擬，改成全員陣亡後判定全滅。
+                timeline.At(enrageAt + 0.6, () => EnrageWipe("失樂園狂暴", "沒有播放過本收尾，"), "狂暴：全員陣亡");
             }
             return timeline;
         }

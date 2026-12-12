@@ -46,7 +46,7 @@ namespace Simulant.Content.U7a.Presets
             "補上的段落：\n" +
             "· 天光輪迴：每個人腳下出現圓圈，之後連續傷害 10 次。全隊先集合，圓圈出現後一起離開。只判定你自己有沒有站在圓圈裡。\n" +
             "· 第一次死亡輪迴：MT、ST 各帶四人分攤 4 次（MT 組在西、ST 組在東）；無盡頓悟：全員在場中偏南分攤。\n" +
-            "· 賦形、忘卻的此岸、狂暴（記憶終結＋絕對零度）：只有讀條與演出。實戰要在狂暴讀完前打完 P4，這裡不計算血量，讀完就結束。\n" +
+            "· 賦形、忘卻的此岸：只有讀條與演出。不計算血量時照實戰紀錄在 165.7 秒打倒兩位首領；勾選依輸出扣血時沒打倒就會讀狂暴（記憶終結＋絕對零度），讀完全員陣亡。\n" +
             "無盡頓悟在實戰中會檢查兩位首領的血量差，這裡沒有模擬。\n\n" +
             "各段的時間取自公開的時間軸；集合與躲避的位置、段落之間走位的時機是自訂的。";
 
@@ -244,25 +244,13 @@ namespace Simulant.Content.U7a.Presets
             }
             timeline.At(DefeatedAt, () =>
             {
-                if (DamageActive)
-                {
-                    if (BothZeroed)
-                        EndP4();
-                    return;
-                }
-                if (!Embedded)
-                    return;
-                // 整場串接：照實戰紀錄在這裡打倒 P4。
-                Scene.Oracle.StopCasting();
-                Scene.Shiva.StopCasting();
-                Scene.Oracle.SetTargetable(false);
-                Scene.Shiva.SetTargetable(false);
-                Scene.SetCombatTarget(null);
-                _host.LogSim("P4 完整：照實戰紀錄的時間打倒暗之巫女與希瓦（模擬不計算血量）。接下來是 P5。");
-            }, "打倒 P4（整場串接時）");
+                // 不扣血時照紀錄在這裡打倒 P4（單獨練習與整場串接都一樣）；依輸出扣血時要兩位首領都已歸零。
+                if (!DamageActive || BothZeroed)
+                    EndP4();
+            }, "打倒 P4");
             timeline.At(EnrageCastAt, () =>
             {
-                if (_ended || (Embedded && !DamageActive))
+                if (_ended)
                     return;
                 CastFrom(Scene.Oracle, (ActionId)MemorysEndP4, EnrageCast);
                 CastFrom(Scene.Shiva, (ActionId)AbsoluteZeroP4, EnrageCast);
@@ -271,19 +259,14 @@ namespace Simulant.Content.U7a.Presets
             {
                 if (_ended)
                     return;
-                if (DamageActive)
-                {
-                    _shivaHealth?.Stop(report: true);
-                    _oracleHealth?.Stop(report: true);
-                    throw new SimMechanicFailedException("狂暴", FormattableString.Invariant(
-                        $"狂暴讀完時首領還沒打倒（希瓦 {_shivaHealth?.Percent ?? 100:0.0}%、暗之巫女 {_oracleHealth?.Percent ?? 100:0.0}%）。"));
-                }
-                if (Embedded)
-                    return;
                 Scene.Oracle.StopCasting();
                 Scene.Shiva.StopCasting();
-                _host.LogSim("P4 完整：狂暴讀條結束。實戰要在這之前打完 P4，本輪到此為止。接下來是 P5。");
-            }, "狂暴讀條結束");
+                Scene.Oracle.ExecuteActionEffect(MemorysEndP4, Scene.Oracle, null, AliveParty, 8, 0.8f);
+                _shivaHealth?.Stop(report: true);
+                _oracleHealth?.Stop(report: true);
+                EnrageWipe("狂暴", FormattableString.Invariant(
+                    $"狂暴讀完時首領還沒打倒（希瓦 {_shivaHealth?.Percent ?? 100:0.0}%、暗之巫女 {_oracleHealth?.Percent ?? 100:0.0}%），"));
+            }, "狂暴結算");
             timeline.At(EndsAt, () =>
             {
                 if (_ended)
