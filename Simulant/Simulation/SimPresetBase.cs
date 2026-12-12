@@ -335,48 +335,25 @@ namespace Simulant.Simulation
             }
         }
 
-        // 替身頭上的標記（攻擊1）。走收包入口設定，設完讀回標記槽確認。
-        // 經過：原作者的參數排法在繁中服會把標記槽寫成 0、不顯示；用聊天指令（/target 名字 → /mk）也沒有成功（2026-12-11 日誌）。
-        // 這裡依序試幾種參數排法，讀回成功就停，並把結果寫進日誌。
+        // 替身頭上的標記（攻擊1）。繁中服要把目標放在另一個參數位置才設得上，見 GameMarkers.Mark。
         private const MarkerType DemoMarker = MarkerType.Attack1;
         private int _demoMarkWorld = -1;
-        private int _demoMarkLayout = -1;
-
-        private static string TargetSigns()
-        {
-            var controller = MarkingController.Instance;
-            if (controller.Ptr == IntPtr.Zero)
-                return "（讀不到）";
-            return string.Join(" ", Enumerable.Range(0, 17).Select(index => controller.TargetSign(index).ToString("X8")));
-        }
 
         private void ToggleStandInMark(bool marking)
         {
             var standIn = Scene?.StandIn;
-            var controller = MarkingController.Instance;
-            if (standIn == null || !standIn.IsActive || controller.Ptr == IntPtr.Zero)
+            if (standIn == null || !standIn.IsActive)
                 return;
 
             try
             {
-                var slot = (int)DemoMarker;
-                var source = Me?.Id ?? MarkingController.NoTarget;
-                var wanted = marking ? standIn.Id : MarkingController.NoTarget;
-                _host.LogSim($"示範替身的標記（{(marking ? "標上" : "取消")}）：替身 {standIn.Id:X8}，設定前的標記槽 {TargetSigns()}");
                 if (marking)
-                    _demoMarkWorld = _host.WorldGeneration;
-                var layouts = _demoMarkLayout >= 0 ? new[] { _demoMarkLayout } : new[] { 0, 3, 4, 5, 6 };
-                foreach (var layout in layouts)
                 {
-                    GameMarkers.Mark(DemoMarker, wanted, source, layout);
-                    var now = controller.TargetSign(slot);
-                    _host.LogSim($"示範替身的標記：參數排法 {layout}，標記槽 {slot} 讀回 {now:X8}" + (now == wanted ? "（成功）。" : "（不符）。"));
-                    if (now == wanted)
-                    {
-                        _demoMarkLayout = layout;
-                        return;
-                    }
+                    _demoMarkWorld = _host.WorldGeneration;
+                    Scene.Mark(DemoMarker, standIn);
                 }
+                else
+                    Scene.ClearMark(DemoMarker);
             }
             catch (Exception ex)
             {
