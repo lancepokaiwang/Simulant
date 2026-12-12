@@ -30,6 +30,7 @@
 		<Compile Include="..\Simulant\Core\TcBuild.cs" Link="Linked\TcBuild.cs" />
 		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
+		<Compile Include="..\Simulant\Core\SharedOptionStore.cs" Link="Linked\SharedOptionStore.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\P1Schedule.cs" Link="Linked\P1Schedule.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\CyclonicBreakData.cs" Link="Linked\CyclonicBreakData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\UtopianSkyData.cs" Link="Linked\UtopianSkyData.cs" />

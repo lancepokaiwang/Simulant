@@ -761,6 +761,8 @@ namespace Simulant.Core
                 var snapshot = configuration.Copy();
                 // 全局设置窗口打开期间，区域选择、预设、悬浮窗和摄影棚可能各自保存。
                 snapshot.Presets = Configuration.Copy().Presets;
+                snapshot.SharedOptions = SharedOptionStore.Copy(Configuration.SharedOptions);
+                snapshot.RepeatCount = Configuration.RepeatCount;
                 snapshot.QuickControlsLocation = Configuration.QuickControlsLocation;
                 snapshot.SelectedTerritoryId = Configuration.SelectedTerritoryId;
                 snapshot.SelectedPhaseKey = Configuration.SelectedPhaseKey;
@@ -830,6 +832,21 @@ namespace Simulant.Core
             }
         }
 
+        /// <summary>記住「連續 n 輪」的輪數（繁中服分支新增）。</summary>
+        internal void SaveRepeatCount(int count)
+        {
+            lock (_initLock)
+            {
+                if (Disposed || Configuration.RepeatCount == count)
+                    return;
+
+                var snapshot = Configuration.Copy();
+                snapshot.RepeatCount = count;
+                snapshot.Save(ConfigurationPath);
+                Configuration = snapshot;
+            }
+        }
+
         internal void SavePresetOptions(Simulation.SimPresetBase preset)
         {
             lock (_initLock)
@@ -840,7 +857,11 @@ namespace Simulant.Core
                 var snapshot = Configuration.Copy();
                 var values = preset.AllOptions.Select(option =>
                     new KeyValuePair<string, string>(option.PropertyName, option.SerializeValue()));
-                if (!snapshot.UpdatePreset(preset.GetType().FullName, values))
+                var presetChanged = snapshot.UpdatePreset(preset.GetType().FullName, values);
+                // 繁中服分支新增：同一個副本的其他預設也採用這次的選擇。
+                var sharedChanged = SharedOptionStore.Update(snapshot.SharedOptions, preset.TerritoryId, preset.AllOptions.Select(option =>
+                    new KeyValuePair<string, string>(option.ShareKey, option.SerializeCurrentValue())));
+                if (!presetChanged && !sharedChanged)
                     return;
 
                 snapshot.Save(ConfigurationPath);
