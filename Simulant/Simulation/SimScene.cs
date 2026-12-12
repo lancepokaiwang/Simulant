@@ -33,6 +33,8 @@ namespace Simulant.Simulation
         /// <summary>示範模式下代替本人站位的替身；不是示範模式時為 null（繁中服分支新增）。</summary>
         internal SimActor StandIn { get; private set; }
         internal const string StandInPrefix = "示範";
+        /// <summary>替身名字裡「示範」後面的部分（職能加職業簡稱）。</summary>
+        internal string StandInBaseName { get; private set; }
 
         internal SimActor MT => EntityManager.GetPartyMember(1);
         internal SimActor ST => EntityManager.GetPartyMember(2);
@@ -271,6 +273,7 @@ namespace Simulant.Simulation
                 if (standIn)
                 {
                     StandIn = members[myPartyIdx - 1];
+                    StandInBaseName = partyNames[myPartyIdx - 1];
                     EntityManager.SetPartyListProxy(StandIn, LocalPlayer);
                 }
 

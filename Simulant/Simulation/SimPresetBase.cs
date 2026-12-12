@@ -1,6 +1,7 @@
 ﻿using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
+using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Options;
@@ -306,6 +307,84 @@ namespace Simulant.Simulation
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
             ApplySpectatorStatuses();
+            // 替身剛生成時還不一定能被選中，稍後再標。
+            Scheduler.ScheduleAfter(1.5, () => ToggleStandInMark(marking: true), "標記示範替身");
+        }
+
+        // 替身頭上的標記：用聊天指令選中替身再下 /mk，和使用者手動操作相同（使用者實測手動可以顯示；
+        // 走收包入口的 Scene.Mark 實測沒有顯示，2026-12-11）。對同一個目標再下一次同樣的標記會取消，所以結束時再下一次。
+        private const string DemoMarkCommand = "/mk attack1 <t>";
+        private const int DemoMarkSlot = 0;
+        private int _demoMarkWorld = -1;
+
+        private static string TargetSigns()
+        {
+            var controller = MarkingController.Instance;
+            if (controller.Ptr == IntPtr.Zero)
+                return "（讀不到）";
+            return string.Join(" ", Enumerable.Range(0, 17).Select(index => controller.TargetSign(index).ToString("X8")));
+        }
+
+        private void ToggleStandInMark(bool marking)
+        {
+            var standIn = Scene?.StandIn;
+            if (standIn == null || !standIn.IsActive)
+                return;
+
+            try
+            {
+                var controller = MarkingController.Instance;
+                var already = controller.Ptr != IntPtr.Zero && controller.TargetSign(DemoMarkSlot) == standIn.Id;
+                _host.LogSim($"示範替身的標記（{(marking ? "標上" : "取消")}）：替身 {standIn.Id:X8}，指令前的標記槽 {TargetSigns()}");
+                // 已經標在替身身上時不再下指令，否則會變成取消。
+                if (marking == already)
+                    return;
+
+                if (marking)
+                    _demoMarkWorld = _host.WorldGeneration;
+                GameChat.SendCommand("/target " + SimScene.StandInPrefix + Scene.StandInBaseName);
+                Scheduler.ScheduleAfter(0.3, () =>
+                {
+                    try
+                    {
+                        GameChat.SendCommand(DemoMarkCommand);
+                    }
+                    catch (Exception ex)
+                    {
+                        _host.LogWarning($"示範替身的標記指令沒有成功：{ex.Message}");
+                    }
+                }, "對示範替身下標記指令");
+                Scheduler.ScheduleAfter(0.8, () => _host.LogSim($"示範替身的標記：指令後的標記槽 {TargetSigns()}"), "記錄標記結果");
+            }
+            catch (Exception ex)
+            {
+                _host.LogWarning($"示範替身的標記沒有成功：{ex.Message}");
+            }
+        }
+
+        private protected override void AfterStop()
+        {
+            if (_demoMarkWorld < 0 || _demoMarkWorld != _host.WorldGeneration)
+                return;
+
+            _demoMarkWorld = -1;
+            var standIn = Scene?.StandIn;
+            if (standIn == null || !standIn.IsActive)
+                return;
+
+            // 停止時排程器即將結束，直接下指令；標記槽讀得到而且不在替身身上時不動。
+            try
+            {
+                var controller = MarkingController.Instance;
+                if (controller.Ptr != IntPtr.Zero && controller.TargetSign(DemoMarkSlot) != standIn.Id)
+                    return;
+                GameChat.SendCommand("/target " + SimScene.StandInPrefix + Scene.StandInBaseName);
+                GameChat.SendCommand(DemoMarkCommand);
+            }
+            catch (Exception ex)
+            {
+                _host.LogWarning($"取消示範替身的標記沒有成功：{ex.Message}");
+            }
         }
 
         // 狀態編號查自繁中服客戶端的 Status 表（2026-12-11）：
