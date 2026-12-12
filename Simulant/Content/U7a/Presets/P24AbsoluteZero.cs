@@ -67,7 +67,14 @@ namespace Simulant.Content.U7a.Presets
         private const double RaidwideAt = 10.9;
         private const double KnockbackAt = 13.2;
         private const double FreezeAt = 13.71;
+        // 〔FF Logs〕光水晶與暗水晶在 32.16 秒有第一個動作，光水晶約 32.7～34.7 秒開始被打；永久冰晶 35.73 秒可以選中。
+        // （原本把 35.72 當成水晶出現的時間，2026-12-12 改。）
+        private const double CrystalsAppearAt = 32.16;
         private const double CrystalsAt = 35.72;
+        // 〔FF Logs〕九場紀錄：光水晶的血量上限 1,628,795；最後一下在倒下（死亡事件）前約 2.0 秒，開始被打約在出現後 0.5 秒。
+        private const uint LightCrystalMaxHp = 1628795;
+        private const double LightCrystalHitsFrom = CrystalsAppearAt + 0.5;
+        private const double LightCrystalDeathDelay = 2.0;
         private const double EnrageCastAt = 36.75;
         private const float EnrageCastSeconds = 40;
         private const float BaitCastSeconds = 3.3f;
@@ -137,17 +144,18 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < 4; i++)
             {
                 var index = i;
-                Spawn(LightCrystalBase, LightCrystalName, LightCrystalModel, actor => _light[index] = actor);
+                Spawn(LightCrystalBase, LightCrystalName, LightCrystalModel, actor => _light[index] = actor, LightCrystalMaxHp);
                 Spawn(DarkCrystalBase, DarkCrystalName, DarkCrystalModel, actor => _dark[index] = actor);
             }
             Spawn(IceVeilBase, IceVeilName, IceVeilModel, actor => _iceVeil = actor);
 
-            void Spawn(uint baseId, uint nameId, ushort model, Action<SimActor> assign)
+            void Spawn(uint baseId, uint nameId, ushort model, Action<SimActor> assign, uint maxHp = 10000)
                 => Scene.SpawnMechanicActor(new NetworkNpcSpawnSpec
                 {
                     BNpcBaseId = baseId,
                     BNpcNameId = nameId,
                     ModelCharaId = model,
+                    MaxHealthPoints = maxHp,
                     Pos = new Vector3(Parked, 0),
                     Heading = 0
                 }, actor =>
@@ -232,7 +240,8 @@ namespace Simulant.Content.U7a.Presets
                 .At(FreezeAt, FreezeArena, "冰巫女被冰封，場地結冰")
                 .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
                     CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
-                .At(CrystalsAt, ShowCrystals, "光水晶與暗水晶出現")
+                .At(CrystalsAppearAt, ShowCrystals, "光水晶與暗水晶出現")
+                .At(CrystalsAt, ShowIceVeil, "永久冰晶可以選中")
                 .At(EnrageCastAt, () => _iceVeil.Cast(EndlessIceAge, target: _iceVeil, castTime: EnrageCastSeconds, executeOnFinish: false),
                     "永久冰晶讀條（時間切）")
                 .At(GaiaAt, GaiaStrikes, "蓋婭的碎冰擊，暗水晶停止")
@@ -301,10 +310,22 @@ namespace Simulant.Content.U7a.Presets
                 _lightAlive[i] = true;
                 _dark[i].ActorSetPos(new Vector3(DarkCrystalPosition(i), 0), 0);
                 _dark[i].SetTargetable(true);
+                // 光水晶的血量照紀錄的時間播放（使用者回報光水晶不扣血）：開始被打到最後一下之間等速下降，
+                // 倒下（KillLightCrystal）前約 2 秒剩 1 點。不是依實際輸出計算。
+                var lastHitAt = LightCrystalDiesAt[i] - LightCrystalDeathDelay;
+                new SimHealthTrack((0, LightCrystalMaxHp), (lastHitAt - LightCrystalHitsFrom, 1u))
+                    .Play(_light[i], Scheduler, Origin + LightCrystalHitsFrom);
             }
+            _crystalsActive = true;
+            _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。光水晶的血量照實戰紀錄的時間下降，依北、東、南、西的順序倒下。");
+            Poll(0.25, WatchVoidzones, "檢查出血區域");
+            AttackNextCrystal();
+        }
+
+        private void ShowIceVeil()
+        {
             _iceVeil.SetTargetable(true);
             _iceVeil.SetEnemyListVisibility(true);
-            _crystalsActive = true;
             if (DamageActive)
             {
                 // 光水晶沒有計算血量，照紀錄的時間倒下；永久冰晶照紀錄扣血，要在被擊碎（時間切）前打掉。
@@ -312,9 +333,6 @@ namespace Simulant.Content.U7a.Presets
                     onZero: () => DamageMessage(FormattableString.Invariant($"永久冰晶的血量在 {Now:0.0} 秒打掉了（紀錄那一場是 74.9 秒）。"), echo: true));
                 _iceVeilHealth.Start();
             }
-            _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。光水晶不計算血量，約 21 到 26 秒後依北、東、南、西的順序倒下（時間照實戰紀錄）。");
-            Poll(0.25, WatchVoidzones, "檢查出血區域");
-            AttackNextCrystal();
         }
 
         // ── 暗水晶的扇形 ──
