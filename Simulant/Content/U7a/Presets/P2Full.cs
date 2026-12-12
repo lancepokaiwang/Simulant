@@ -21,6 +21,9 @@ namespace Simulant.Content.U7a.Presets
     //   鏡中奇遇：讀條結算 293.0 對應該預設的 2.9 秒，第一次強放逐 323.3 對應 33.27 秒 → 90.1
     //   光之失控：全體傷害 332.7 對應該預設的 4.971 秒，光之波動 370.8 對應 43.119 秒 → 127.7
     //   絕對零度：全體傷害 390.1 對應該預設的 10.9 秒 → 179.2
+    // 2026-12-12 改用一份公開通關紀錄（FF Logs）的實測值，零點以四劍斬開始讀條往前 10.3 秒推得（同 cactbot 的定義），
+    // 每個值是該段第一個讀條開始的時間：鏡中顯影 25.94、鏡中奇遇 90.10、光之失控 127.92、絕對零度 179.35。
+    // 和上面 cactbot 推得的值相差 0.1～0.2 秒。四劍斬第二擊 16.93（該預設是 10.3＋6.7＝17.0）沒有改。
     // 各預設自己的開場動作（首領跳躍、仇恨、普攻）排在各自起點之前，換算後和時間軸上的「跳到南側 224.5」「回場中 326.4」相符。
     //
     // 各段之間隊員怎麼走到下一段的起始站位，時間軸沒有資料，是自訂的。
@@ -33,7 +36,7 @@ namespace Simulant.Content.U7a.Presets
         public override string Author => "Claude（串接現有預設）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 11);
         public override string Description => "繁中版新增，沒有實戰記錄檔可對照。\n\n" +
-            "依實戰順序連續演出：四劍斬 → 鑽石星塵＋神聖射線 → 鏡中奇遇＋強放逐 → 光之失控＋強放逐＋光之波動 → 絕對零度～永久冰晶，全長約 4 分 10 秒。\n" +
+            "依實戰順序連續演出：四劍斬 → 鑽石星塵＋神聖射線 → 鏡中奇遇＋強放逐 → 光之失控＋強放逐＋光之波動 → 絕對零度～永久冰晶，全長約 4 分 17 秒。\n" +
             "各段的細節與單獨練習時相同，隨機的部分一律隨機。不計算血量；最後的永久冰晶階段時間到就結束。\n" +
             "各段的起點取自公開的時間軸；段落之間隊員走到下一段起始站位的時機是自訂的。";
 
@@ -48,14 +51,14 @@ namespace Simulant.Content.U7a.Presets
         [SimOption(IsOptional = true)] public bool JpStyle { get; set; } = true;
 
         private const double SlapAt = 10.3;
-        private const double DiamondDustAt = 25.85;
+        private const double DiamondDustAt = 25.94;
         private const double MirrorAt = 90.1;
-        private const double LightRampantAt = 127.7;
-        private const double AbsoluteZeroAt = 179.2;
+        private const double LightRampantAt = 127.92;
+        private const double AbsoluteZeroAt = 179.35;
         // 〔cactbot〕場地切換後 4.1 秒首領才能選中。
         private const double TargetableAt = 4.1;
-        // 絕對零度那一段從讀條到結束是 71 秒。
-        private const double EndsAt = AbsoluteZeroAt + 72;
+        // 絕對零度那一段從讀條到永久冰晶消失是 77 秒（FF Logs）。
+        private const double EndsAt = AbsoluteZeroAt + P24绝对零度.IceVeilBreaksAt + 0.5;
 
         private P20四剑斩 _slap;
         private P21钻石星尘 _diamondDust;
@@ -64,9 +67,11 @@ namespace Simulant.Content.U7a.Presets
         private P24绝对零度 _absoluteZero;
 
         protected override double OpeningLeadIn => 2;
+        // 整場串接時不必等實體就定位，首領生成好就開始。
+        internal override double EmbedLeadIn => 0;
         internal override double EmbedDuration => EndsAt;
-        // 〔cactbot〕永久冰晶被擊破 488.8 → 融合 500.0，相隔 11.2 秒。
-        internal override double EmbedNextPhaseAt => AbsoluteZeroAt + P24绝对零度.IceVeilBreaksAt + 11.2;
+        // 〔FF Logs〕永久冰晶消失後 11.26 秒融合（cactbot 是 11.2 秒）。
+        internal override double EmbedNextPhaseAt => AbsoluteZeroAt + P24绝对零度.IceVeilBreaksAt + 11.26;
 
         // 輔助施法者的數量取各段中最多的（鑽石星塵 24 個），各段共用同一批。
         public P2完整() : base(24, 9707)

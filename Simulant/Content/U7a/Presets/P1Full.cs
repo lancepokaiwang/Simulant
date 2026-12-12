@@ -66,9 +66,11 @@ namespace Simulant.Content.U7a.Presets
         private const float EnrageCast = P1Schedule.EnrageCast;
 
         private bool _defeated;
-        // 整場串接用：P1 在首領血量歸零後 2.5 秒結束（讓倒下的動作播完；沒有設定歸零時間時是狂暴讀完）。
+        // 整場串接用：P1 在首領血量歸零時結束（沒有設定歸零時間時是狂暴讀完）。
         internal override double EmbedDuration
-            => KillTime > 0 && Math.Max(KillTime, 20) < EnrageAt + EnrageCast ? Math.Max(KillTime, 20) + 2.5 : EnrageAt + EnrageCast + 2;
+            => KillTime > 0 && Math.Max(KillTime, 20) < EnrageAt + EnrageCast ? Math.Max(KillTime, 20) : EnrageAt + EnrageCast + 2;
+        // 〔FF Logs〕一份公開通關紀錄：首領血量歸零 0.17 秒後 P2 的場地切換（以四劍斬開始讀條往前 10.3 秒推得）。
+        internal override double EmbedNextPhaseAt => EmbedDuration + 0.17;
 
         private P10旋风破 _opening;
         private P11乐园绝技 _utopianSky;

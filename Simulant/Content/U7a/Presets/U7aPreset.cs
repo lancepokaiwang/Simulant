@@ -95,8 +95,8 @@ namespace Simulant.Content.U7a.Presets
         internal virtual double EmbedDuration => 0;
         /// <summary>整場串接時，下一個階段的零點相對本階段零點的秒數（依公開時間軸的階段間隔；沒有資料的階段用自訂的間隔）。</summary>
         internal virtual double EmbedNextPhaseAt => EmbedDuration + 6;
-        /// <summary>本預設的零點前需要多少秒的開場動作。</summary>
-        internal double EmbedLeadIn => OpeningLeadIn - OpeningAdvance;
+        /// <summary>整場串接時，本預設的零點前需要多少秒的開場動作。單獨執行時的等待（讓實體就定位）串接時不需要的階段可以覆寫成 0。</summary>
+        internal virtual double EmbedLeadIn => OpeningLeadIn - OpeningAdvance;
 
         /// <summary>
         /// 把整個階段當成子段落，在父時間軸進行到一半時才開始（整場串接用）：
@@ -112,7 +112,7 @@ namespace Simulant.Content.U7a.Presets
             PrepareBosses(actor =>
             {
                 Boss = actor;
-                PrepareAdditionalActors(() => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds + 1, originAt - EmbedLeadIn), () =>
+                PrepareAdditionalActors(() => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, originAt - EmbedLeadIn), () =>
                 {
                     // 與單獨執行時的 BeginExercise 相同，只是不重設父預設的時間軸與電網檢查。
                     Origin = Scheduler.ElapsedSeconds + EmbedLeadIn;

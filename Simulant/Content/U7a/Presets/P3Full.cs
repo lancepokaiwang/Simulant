@@ -28,6 +28,10 @@ namespace Simulant.Content.U7a.Presets
     //   時間壓縮：第一次火 21.853 秒對應 544.2、第一次鐳射 26.94 秒對應 549.4、回返後結算 53.88 秒對應 576.2 → 22.35
     //   啟示：水分攤 15.56 秒對應 624.8、暗炎噴發 28.69 秒對應 637.9、暗夜舞蹈 36.81 秒對應 646.0 → 109.2
     //
+    // 2026-12-12 改用一份公開通關紀錄（FF Logs）的實測值（以融合為 0 秒）：暗之巫女可選中 14.26、地獄審判開始讀條 14.35、
+    //   時間壓縮·絕開始讀條 22.60、脈衝星震波開始讀條 83.79、黑色光環開始讀條 91.95／結算 97.13、延遲詠唱・遞進開始讀條 104.32、
+    //   黑暗大水花（啟示的第一個讀條）開始 109.46、記憶終結開始讀條 162.11、暗之巫女無法選中 175.64、P4 希瓦可選中 181.05。
+    //   和上面 cactbot／BossMod 推得的值相差都在 0.4 秒內。啟示預設的最後脈衝星震波（109.46＋43.96＝153.42）與紀錄完全一致。
     // 〔自訂〕的部分：隊員在各段之間怎麼走位、黑色光環的站位（坦克在首領正面、其他人在背後）、
     //         地獄審判後血量幾秒補滿。這些沒有資料來源。
     [PhaseSelectionOrder(3.9)]
@@ -53,24 +57,24 @@ namespace Simulant.Content.U7a.Presets
         private const uint SpellInWaitingRefrain = 40269, MemorysEnd = 40300, MemorysEndRaidwide = 40335;
 
         // ── 時間 ──
-        private const double TargetableAt = 14.3;
-        private const double HellsJudgmentCastAt = 14.4;
+        private const double TargetableAt = 14.26;
+        private const double HellsJudgmentCastAt = 14.35;
         private const float HellsJudgmentCast = 4;
         private const double HealedAt = HellsJudgmentCastAt + HellsJudgmentCast + 3;
-        private const double RelativityAt = 22.35;
-        // 〔cactbot〕脈衝星震波 588.5（讀條 5 秒）、黑色光環 596.8（讀條 5 秒＋0.2 秒）、延遲詠唱・遞進 605.9（讀條 2 秒）。
+        private const double RelativityAt = 22.60;
+        // 〔FF Logs〕各讀條開始的時間與黑色光環結算的時間。
         private const float PulsarCast = 5;
-        private const double FirstPulsarCastAt = 88.5 - PulsarCast;
+        private const double FirstPulsarCastAt = 83.79;
         private const float BlackHaloCast = 5;
-        private const double BlackHaloHitAt = 96.8;
-        private const double BlackHaloCastAt = BlackHaloHitAt - 0.2 - BlackHaloCast;
-        private const double RefrainCastAt = 105.9 - 2;
-        private const double ApocalypseAt = 109.2;
+        private const double BlackHaloCastAt = 91.95;
+        private const double BlackHaloHitAt = 97.13;
+        private const double RefrainCastAt = 104.32;
+        private const double ApocalypseAt = 109.46;
         // 啟示預設在 43.96 秒開始讀最後的脈衝星震波。
         private const double LastPulsarHitAt = ApocalypseAt + 43.96 + PulsarCast;
         private const double EnrageCastAt = LastPulsarHitAt + 3.7;
         private const float EnrageCast = 10;
-        private const double BossLeavesAt = EnrageCastAt + EnrageCast + 3.5;
+        private const double BossLeavesAt = 175.64;
         private const double EndsAt = BossLeavesAt + 1;
 
         // 〔BossMod〕黑色光環是長 60 米的扇形，角度標註為「待確認」的 90 度。
@@ -82,9 +86,11 @@ namespace Simulant.Content.U7a.Presets
         private P32启示 _apocalypse;
 
         internal override double EmbedDuration => EndsAt;
-        // 〔cactbot〕融合 500.0 → P4 希瓦可以選中 680.8。
-        internal override double EmbedNextPhaseAt => 180.8;
+        // 〔FF Logs〕融合後 181.05 秒 P4 希瓦可以選中（cactbot 是 180.8）。
+        internal override double EmbedNextPhaseAt => 181.05;
         protected override double OpeningLeadIn => 2;
+        // 整場串接時不必等實體就定位，首領生成好就開始。
+        internal override double EmbedLeadIn => 0;
 
         public P3完整() : base(12, 9707)
         {
