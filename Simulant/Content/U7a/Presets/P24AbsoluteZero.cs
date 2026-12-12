@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
@@ -106,6 +107,9 @@ namespace Simulant.Content.U7a.Presets
         private readonly List<(Vector2 Center, double From, double Until, bool[] Reported)> _voidzones
             = new List<(Vector2, double, double, bool[])>();
         private SimActor _iceVeil;
+        // 依輸出扣血：永久冰晶。紀錄的時間以 P2 零點計，絕對零度在那一場的 179.35 秒開始讀條。
+        private const double LogAbsoluteZeroAt = 179.35;
+        private BossHealth _iceVeilHealth;
         private bool _crystalsActive;
         private bool _floorFrozen;
         private int _voidzoneCount;
@@ -269,6 +273,13 @@ namespace Simulant.Content.U7a.Presets
             _iceVeil.SetTargetable(true);
             _iceVeil.SetEnemyListVisibility(true);
             _crystalsActive = true;
+            if (DamageActive)
+            {
+                // 光水晶沒有計算血量，照紀錄的時間倒下；永久冰晶照紀錄扣血，要在被擊碎（時間切）前打掉。
+                _iceVeilHealth = new BossHealth(this, "永久冰晶", _iceVeil, FruDamageData.IceVeil, LogAbsoluteZeroAt,
+                    onZero: () => DamageMessage(FormattableString.Invariant($"永久冰晶的血量在 {Now:0.0} 秒打掉了（紀錄那一場是 74.9 秒）。"), echo: true));
+                _iceVeilHealth.Start();
+            }
             _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。模擬不計算血量，光水晶約 21 到 26 秒後依北、東、南、西的順序倒下（時間照實戰紀錄）。");
             Poll(0.25, WatchVoidzones, "檢查出血區域");
         }
@@ -472,6 +483,13 @@ namespace Simulant.Content.U7a.Presets
 
         private void BreakIceVeil()
         {
+            if (_iceVeilHealth != null)
+            {
+                _iceVeilHealth.Stop(report: true);
+                if (!_iceVeilHealth.Zeroed)
+                    throw new SimMechanicFailedException("永久冰晶",
+                        FormattableString.Invariant($"永久冰晶在時間切前沒有打掉（還剩 {_iceVeilHealth.Percent:0.0}%）。"));
+            }
             _crystalsActive = false;
             _iceVeil.StopCasting();
             _iceVeil.SetTargetable(false);
@@ -494,6 +512,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void OnStop()
         {
+            _iceVeilHealth?.Stop(report: false);
             try
             {
                 RestoreFloor();

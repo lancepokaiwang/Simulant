@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -43,6 +44,7 @@ namespace Simulant.Content.U7a.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
+            DamageOption(),
             new CheckBoxOption(nameof(JpStyle), "日野打法", true,
                 "勾選時各段都用日野打法：鑽石星塵與鏡中奇遇的「日野打法」、光之失控的「日野」解法、鏡子對稱時原地順時針找紅鏡。" +
                 "取消勾選時用各預設原本的國服打法（永久冰晶階段只有日野站位）。")
@@ -59,6 +61,10 @@ namespace Simulant.Content.U7a.Presets
         private const double TargetableAt = 4.1;
         // 絕對零度那一段從讀條到永久冰晶消失是 77 秒（FF Logs）。
         private const double EndsAt = AbsoluteZeroAt + P24绝对零度.IceVeilBreaksAt + 0.5;
+
+        // 〔FF Logs〕絕對零度讀完時冰巫女無法選中（讀條開始後 9.97 秒）。
+        private const double ShivaLeavesAt = AbsoluteZeroAt + 9.97;
+        private BossHealth _shivaHealth;
 
         private P20四剑斩 _slap;
         private P21钻石星尘 _diamondDust;
@@ -130,6 +136,17 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
+            if (DamageActive)
+            {
+                // 冰巫女在 P2 不會被打倒（紀錄那一場絕對零度時還剩 11.7%），這裡只照紀錄扣血顯示，沒有檢查。
+                // 永久冰晶的檢查在「P2-4」那一段。
+                timeline.At(TargetableAt, () =>
+                {
+                    _shivaHealth = new BossHealth(this, "冰巫女", Scene.Shiva, FruDamageData.P2, floor: 1);
+                    _shivaHealth.Start();
+                }, "依輸出扣血：冰巫女");
+                timeline.At(ShivaLeavesAt, () => _shivaHealth?.Stop(report: true), "依輸出扣血：冰巫女結束");
+            }
             timeline.At(TargetableAt, () =>
             {
                 Scene.Shiva.SetTargetable(true);
@@ -160,6 +177,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void OnStop()
         {
+            _shivaHealth?.Stop(report: false);
             try
             {
                 foreach (var part in Parts)

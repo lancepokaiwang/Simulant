@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Content.U7a.Abilities;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -29,6 +30,8 @@ namespace Simulant.Content.U7a.Presets
         {
             new LabelOption("沿用各階段模擬中的可用選項。"),
             Role8Option(),
+            // 繁中服分支新增：依輸出扣血（同極永恆黑暗）。
+            DamageOption(),
             new CheckBoxOption(nameof(ClearEnding), "播放過本收尾", true,
                 "在失樂園演出中擊敗潘多拉。取消勾選時播放完整狂暴結算。")
         };
@@ -62,6 +65,11 @@ namespace Simulant.Content.U7a.Presets
         protected override double OpeningLeadIn => Scene.PandoraOpeningStunSeconds + TargetableAfterStun;
         // 繁中服分支新增（整場串接用）：到過本黑屏結束為止，數值取自下面的時間軸（失樂園起點 PullLeadIn + 245.343，其後 18.5 + 1.639 秒）。
         internal override double EmbedDuration => PullLeadIn + 245.343 + 18.5 + 1.639;
+        internal override bool EmbedEndsOnItsOwn => DamageActive;
+        // 依輸出扣血：潘多拉在失樂園開始讀條前不會被打倒（下限 1，自訂）；之後歸零就播放過本收尾，失樂園讀完還沒打倒就全滅。
+        // 紀錄那一場在失樂園開始讀條後 7 秒打倒。
+        private BossHealth _health;
+        private bool _pandoraDefeated;
 
         public P5完整() : this(P51光尘之剑.HelperCount)
         {
@@ -95,7 +103,13 @@ namespace Simulant.Content.U7a.Presets
             {
                 Scene.Pandora.SetTargetable(true);
                 Scene.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly;
-                HealthTrack.Play(Scene.Pandora, Origin);
+                if (DamageActive)
+                {
+                    _health = new BossHealth(this, "潘多拉", Scene.Pandora, FruDamageData.P5, floor: 1, onZero: PlayDefeat);
+                    _health.Start();
+                }
+                else
+                    HealthTrack.Play(Scene.Pandora, Origin);
             }, "潘多拉可選中並開始血量回放");
             timeline.AtEach(LimitBreakBonuses, bonus => bonus.At,
                 bonus => Scene.EntityManager.GainLimitBreak(bonus.Units, bonus.Presentation), _ => "極限技槽額外充能");
@@ -174,6 +188,8 @@ namespace Simulant.Content.U7a.Presets
             const double enrageAt = 21.5;
             var timeline = new SimTimeline();
             timeline.At(0, () => Scene.ShowDialogue(Self, 48, Scene.PandoraNameId), "潘多拉的失樂園臺詞");
+            // 繁中服分支：依輸出扣血時，從失樂園開始讀條起潘多拉可以被打倒。
+            timeline.At(0, () => _health?.SetFloor(0), "依輸出扣血：潘多拉可以被打倒");
             timeline.At(0, () =>
             {
                 Scene.LockPandoraFacing();
@@ -184,29 +200,23 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(10.501, () => Scene.ShowDialogue(Self, 50, Scene.RyneNameId), "琳的失樂園臺詞");
             timeline.At(12.035, () => Scene.Pandora.ExecuteActionEffect(ActionId.失乐园_读条, Scene.Pandora, Scene.PandoraHeading, null, 1, 13.8f), "失樂園本體演出");
             timeline.At(12.454, () => Scene.EntityManager.GainLimitBreak(30_000, 5), "失樂園讀條中補滿極限技槽");
+            if (DamageActive)
+            {
+                // 繁中服分支：依輸出扣血時過本收尾由血量歸零觸發（PlayDefeat），這裡只放狂暴。
+                timeline.At(enrageAt, () =>
+                {
+                    _health?.Stop(report: true);
+                    Scene.Helpers[0].ExecuteActionEffect(ActionId.失乐园_预兆, Scene.Helpers[0], Scene.PandoraHeading, Scene.Party, 8, 2.1f);
+                }, "失樂園狂暴結算");
+                timeline.At(enrageAt + 2.1, () => throw new SimMechanicFailedException("失樂園狂暴",
+                    FormattableString.Invariant($"失樂園讀完時潘多拉還有 {_health?.Percent ?? 0:0.0}%。")), "狂暴結束");
+                // 潘多拉倒下後，失樂園剩下的演出不再播放。
+                return Guard(timeline, () => !_pandoraDefeated);
+            }
             if (ClearEnding)
             {
                 const double defeatAt = enrageAt - 3;
-                const double completeAt = defeatAt + 1.639;
-                timeline.At(defeatAt, DefeatPandora, "潘多拉倒下");
-                timeline.At(defeatAt + 0.048, BeginClearScene, "過本黑屏");
-                timeline.At(defeatAt + 1.069, () =>
-                {
-                    Scene.Pandora.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
-                    Scene.Pandora.ActorControl(ActorControlCategory.PlayActionTimeline, 0x49);
-                    _host.EnvironmentService.SetWeather(Scene.Complete.Weather, 0);
-                    _host.EnvironmentService.SetBgm(Scene.Complete.BGM);
-                }, "隱藏潘多拉並切換過本天氣和音樂");
-                timeline.At(defeatAt + 1.473, Scene.SpawnClearActors, "北側出現琳和蓋婭");
-                timeline.At(completeAt, () =>
-                {
-                    FinishClearTransition(30);
-                    _clearTransitionActive = false;
-                    Complete();
-                }, "過本黑屏結束");
-                timeline.At(completeAt + 1, () => Me.ShowItemGain(TotemItemId, 1), "獲得巫女圖騰");
-                timeline.At(defeatAt + 8.079, () => Scene.Pandora.ActorControl(ActorControlCategory.DeadFadeOut), "潘多拉死亡淡出");
-                timeline.At(defeatAt + 9.917, () => Scene.Pandora.Despawn(), "回收潘多拉");
+                timeline.At(defeatAt, PlayDefeat, "潘多拉倒下");
             }
             else
             {
@@ -217,6 +227,37 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(enrageAt + 2.1, () => throw new SimMechanicFailedException("失樂園狂暴"), "狂暴結束");
             }
             return timeline;
+        }
+
+        // 繁中服分支：原本排在失樂園時間軸裡的過本收尾抽成方法，依輸出扣血時在血量歸零的那一刻播放。各步驟的間隔與原本相同。
+        private void PlayDefeat()
+        {
+            if (_pandoraDefeated)
+                return;
+            _pandoraDefeated = true;
+            _health?.Stop(report: true);
+            const double completeAfter = 1.639;
+            DefeatPandora();
+            Scheduler.ScheduleAfter(0.048, BeginClearScene, "過本黑屏");
+            Scheduler.ScheduleAfter(1.069, () =>
+            {
+                Scene.Pandora.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+                Scene.Pandora.ActorControl(ActorControlCategory.PlayActionTimeline, 0x49);
+                _host.EnvironmentService.SetWeather(Scene.Complete.Weather, 0);
+                _host.EnvironmentService.SetBgm(Scene.Complete.BGM);
+            }, "隱藏潘多拉並切換過本天氣和音樂");
+            Scheduler.ScheduleAfter(1.473, Scene.SpawnClearActors, "北側出現琳和蓋婭");
+            Scheduler.ScheduleAfter(completeAfter, () =>
+            {
+                FinishClearTransition(30);
+                _clearTransitionActive = false;
+                Complete();
+                if (Embedded)
+                    NotifyEmbedFinished();
+            }, "過本黑屏結束");
+            Scheduler.ScheduleAfter(completeAfter + 1, () => Me.ShowItemGain(TotemItemId, 1), "獲得巫女圖騰");
+            Scheduler.ScheduleAfter(8.079, () => Scene.Pandora.ActorControl(ActorControlCategory.DeadFadeOut), "潘多拉死亡淡出");
+            Scheduler.ScheduleAfter(9.917, () => Scene.Pandora.Despawn(), "回收潘多拉");
         }
 
         private void DefeatPandora()
@@ -250,6 +291,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void OnStop()
         {
+            _health?.Stop(report: false);
             try
             {
                 if (_clearSceneWorld == _host.WorldGeneration)

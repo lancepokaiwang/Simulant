@@ -41,12 +41,15 @@ namespace Simulant.Content.U7a.Presets
             "· 不計算首領血量：P1 在「P1 完整」設定的歸零時間結束（早於 150 秒時改用 155 秒），P2 到 P4 照那份紀錄的時間換下一個階段（P3、P4 是打倒首領的時間）。\n" +
             "· 階段轉換是簡化的：上一個階段的首領消失，隔幾秒切換場地與音樂，下一個階段的首領出現。" +
             "P1→P2、P2→P3、P3→P4 的間隔照一份公開通關紀錄；P4→P5 實戰有約 77 秒的過場動畫，沒有製作，這裡只留 8 秒。首領在轉場時的動作與台詞沒有製作。\n" +
-            "· 換階段時，陣亡的模擬隊員會復活（可取消勾選）。你自己陣亡的話不會復活，模擬仍會繼續。\n\n" +
+            "· 換階段時，陣亡的模擬隊員會復活（可取消勾選）。你自己陣亡的話不會復活，模擬仍會繼續。\n" +
+            "· 勾選「依輸出扣血」時，各階段的首領照那份紀錄扣血，你要打出自己那個位置的份；P1、P4、P5 在首領被打倒時轉場，" +
+            "P1 狂暴、P2 永久冰晶時間切、P3 記憶終結時首領高於 20%、P4／P5 狂暴讀完還沒打倒都會全滅。\n\n" +
             "建議先分別跑過各階段的「完整」預設，確認沒有問題再用這個。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
+            DamageOption(),
             new CheckBoxOption(nameof(ReviveBetweenPhases), "換階段時復活陣亡的模擬隊員", true,
                 "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。")
         };
@@ -78,7 +81,7 @@ namespace Simulant.Content.U7a.Presets
             _p1.EmbedWithSavedOptions(this);
             // P1 各段的時間軸排到開怪後約 150 秒；首領太早倒下的話，後面的節點會用到已經清掉的首領。
             // 所以全程裡歸零時間早於 150 秒（不含 0＝不扣血）時改用預設值。
-            if (_p1.KillTime > 0 && _p1.KillTime < MinimumP1KillTime)
+            if (!DamageMode && _p1.KillTime > 0 && _p1.KillTime < MinimumP1KillTime)
             {
                 _host.LogSim($"【全程】「P1 完整」的首領血量歸零時間設為 {_p1.KillTime} 秒，全程裡改用 {P1Schedule.DefaultKillTime} 秒。");
                 _p1.KillTime = P1Schedule.DefaultKillTime;
@@ -95,8 +98,14 @@ namespace Simulant.Content.U7a.Presets
         {
             var timeline = new SimTimeline();
             // P1 的開場動作（倒數、建立仇恨）在開怪前就要開始，由 EmbedInto 立即排入。
-            _p1.EmbedInto(timeline, this, 0, OpeningLeadIn);
-            timeline.At(_p1.EmbedDuration + 0.2, () => EndPhase(_p1, 0), "P1 結束");
+            // 依輸出扣血時 P1 可能提早結束，剩下的節點要擋掉，不能留到 P2。
+            var p1 = new SimTimeline();
+            _p1.EmbedInto(p1, this, 0, OpeningLeadIn);
+            timeline.At(0, Guard(p1, () => !_p1.EmbedCancelled));
+            if (_p1.EmbedEndsOnItsOwn)
+                _p1.EmbedFinished = part => EndPhase(part, 0);
+            else
+                timeline.At(_p1.EmbedDuration + 0.2, () => EndPhase(_p1, 0), "P1 結束");
             return timeline;
         }
 
@@ -150,15 +159,26 @@ namespace Simulant.Content.U7a.Presets
                     GameChat.SendEcho(message, playSound: false);
                 }, $"切換到 {name} 的場地");
 
+                void Finish()
+                {
+                    _host.LogSim("【全程】P5 結束，全程演出完畢。");
+                    Complete();
+                }
+
+                if (phase.EmbedEndsOnItsOwn)
+                {
+                    // 依輸出扣血：首領被打倒時由該階段通知。
+                    if (index + 1 < PhaseNames.Length)
+                        phase.EmbedFinished = part => EndPhase(part, index + 1);
+                    else
+                        phase.EmbedFinished = _ => Scheduler.ScheduleAfter(1, Finish, "全程結束");
+                    return;
+                }
                 var endsAt = phase.Origin + phase.EmbedDuration;
                 if (index + 1 < PhaseNames.Length)
                     Scheduler.Schedule(endsAt + 0.2, () => EndPhase(phase, index + 1), $"{name} 結束");
                 else
-                    Scheduler.Schedule(endsAt + 1, () =>
-                    {
-                        _host.LogSim("【全程】P5 結束，全程演出完畢。");
-                        Complete();
-                    }, "全程結束");
+                    Scheduler.Schedule(endsAt + 1, Finish, "全程結束");
             }, originAt);
         }
 

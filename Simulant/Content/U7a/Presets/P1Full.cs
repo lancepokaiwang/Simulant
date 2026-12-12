@@ -3,6 +3,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -39,6 +40,7 @@ namespace Simulant.Content.U7a.Presets
             new IntegerOption(nameof(KillTime), "首領血量歸零時間（秒，0 為不扣血）", P1Schedule.DefaultKillTime, 160, 0,
                 "首領血量會依時間等速下降，在開怪後這個秒數歸零並結束本輪；首領消失期間不扣血。" +
                 "這只是照時間播放，和實際輸出無關，不是真正的 DPS 檢測。狂暴在 150.5 秒開始讀條、160 秒讀完，預設在讀到一半時歸零。"),
+            DamageOption(),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
             new IntegerOption(nameof(CountdownSound), "倒數音效（每秒）", 12, 16, 0,
@@ -66,9 +68,12 @@ namespace Simulant.Content.U7a.Presets
         private const float EnrageCast = P1Schedule.EnrageCast;
 
         private bool _defeated;
-        // 整場串接用：P1 在首領血量歸零時結束（沒有設定歸零時間時是狂暴讀完）。
+        // 整場串接用：P1 在首領血量歸零時結束（沒有設定歸零時間時是狂暴讀完；依輸出扣血時是實際被打倒的時間）。
         internal override double EmbedDuration
-            => KillTime > 0 && Math.Max(KillTime, 20) < EnrageAt + EnrageCast ? Math.Max(KillTime, 20) : EnrageAt + EnrageCast + 2;
+            => _defeatedAt ?? (KillTime > 0 && Math.Max(KillTime, 20) < EnrageAt + EnrageCast ? Math.Max(KillTime, 20) : EnrageAt + EnrageCast + 2);
+        internal override bool EmbedEndsOnItsOwn => DamageActive;
+        private double? _defeatedAt;
+        private BossHealth _health;
         // 〔FF Logs〕一份公開通關紀錄：首領血量歸零 0.17 秒後 P2 的場地切換（以四劍斬開始讀條往前 10.3 秒推得）。
         internal override double EmbedNextPhaseAt => EmbedDuration + 0.17;
 
@@ -167,7 +172,14 @@ namespace Simulant.Content.U7a.Presets
             var timeline = new SimTimeline();
             timeline.At(0, () => MoveAll(slot => _opening.EmbedInitialPosition(slot), 4.5, OpeningCastAt, urgent: true),
                 "開怪，隊友從入口走到八方位");
-            if (KillTime > 0)
+            if (DamageActive)
+                timeline.At(0, () =>
+                {
+                    // 依輸出扣血：首領的血量照紀錄扣，練習者自己的份要自己打（取代「首領血量歸零時間」）。
+                    _health = new BossHealth(this, "絕命戰士", Boss, FruDamageData.P1, onZero: () => Defeat(true));
+                    _health.Start();
+                }, "依輸出扣血：開始");
+            else if (KillTime > 0)
                 AddHealthTrack(timeline);
             foreach (var time in AutoAttacks)
                 timeline.At(time, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
@@ -197,6 +209,11 @@ namespace Simulant.Content.U7a.Presets
                     if (_defeated)
                         return;
                     Boss.ExecuteActionEffect(ActionId.光焰圆光_狂暴, Boss, null, Scene.Party, 8, 0.8f);
+                    if (DamageActive)
+                    {
+                        _health?.Stop(report: true);
+                        throw new SimMechanicFailedException("狂暴", FormattableString.Invariant($"首領在狂暴讀完前沒有被打倒（還剩 {_health?.Percent ?? 0:0.0}%）。"));
+                    }
                     _host.LogSim("P1 完整：狂暴讀條結束。實戰要在這之前打完 P1，本輪到此為止。");
                 }, "狂暴結算")
                 .At(EnrageAt + EnrageCast + 2, Complete, "P1 完整結束");
@@ -229,27 +246,35 @@ namespace Simulant.Content.U7a.Presets
 
             if (kill < EnrageAt + EnrageCast)
             {
-                timeline.At(kill, () =>
-                {
-                    _host.LogSim($"P1 完整：首領血量在 {kill:0} 秒歸零，本輪結束（血量依時間播放，與實際輸出無關）。");
-                    GameChat.SendEcho("首領血量歸零，P1 結束。", StartSound);
-                    _defeated = true;
-                    Boss.StopCasting();
-                    Boss.SetTargetable(false);
-                    Play(Boss, 7737);
-                    Complete();
-                }, "首領血量歸零");
-                // 串接成整場時由外層接著演 P2，不在這裡結束本輪。
-                timeline.At(kill + 2.5, () =>
-                {
-                    if (!Embedded)
-                        FinishTimeline?.Invoke();
-                }, "回收 P1 完整的模擬實體");
+                timeline.At(kill, () => Defeat(false), "首領血量歸零");
             }
+        }
+
+        private void Defeat(bool byDamage)
+        {
+            if (_defeated)
+                return;
+            _defeated = true;
+            _defeatedAt = Now;
+            _health?.Stop(report: true);
+            _host.LogSim(byDamage
+                ? FormattableString.Invariant($"P1 完整：首領在 {Now:0.0} 秒被打倒（紀錄那一場是 138.3 秒）。")
+                : $"P1 完整：首領血量在 {Now:0} 秒歸零，本輪結束（血量依時間播放，與實際輸出無關）。");
+            GameChat.SendEcho("首領血量歸零，P1 結束。", StartSound);
+            Boss.StopCasting();
+            Boss.SetTargetable(false);
+            Play(Boss, 7737);
+            Complete();
+            // 串接成整場時由外層接著演 P2，不在這裡結束本輪。
+            if (Embedded)
+                NotifyEmbedFinished();
+            else
+                Scheduler.ScheduleAfter(2.5, () => FinishTimeline?.Invoke(), "回收 P1 完整的模擬實體");
         }
 
         protected override void OnStop()
         {
+            _health?.Stop(report: false);
             if (_utopianSky != null)
                 _utopianSky.EmbedStop();
             base.OnStop();

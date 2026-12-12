@@ -18,7 +18,7 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.U7a.Presets
 {
     /// <summary>绝伊甸练习共用的小队、场景和判定演出；机制各自定义选项、解法与时间轴。</summary>
-    internal abstract class U7aPreset : SimPresetBase<Scene>
+    internal abstract partial class U7aPreset : SimPresetBase<Scene>
     {
         public sealed override int TerritoryId => 1238;
         public sealed override int Level => 100;
@@ -81,7 +81,12 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(offset, BuildExercise());
         }
 
-        internal void EmbedStop() => OnStop();
+        internal void EmbedStop()
+        {
+            // 串接時已經排進時間軸、還沒執行的節點不再執行（見 Guard）。
+            _embedCancelled = true;
+            OnStop();
+        }
 
         /// <summary>串接時採用使用者單獨練習本預設時存下的選項（職能與示範模式仍以父預設為準）。</summary>
         internal void EmbedWithSavedOptions(U7aPreset parent)
@@ -118,7 +123,7 @@ namespace Simulant.Content.U7a.Presets
                     Origin = Scheduler.ElapsedSeconds + EmbedLeadIn;
                     Scene.SetCombatTarget(IsP4 ? Scene.Shiva : Boss);
                     BeforeMainTimeline();
-                    Scheduler.PlayAt(BuildExercise(), Origin, Scheduler.ElapsedSeconds);
+                    Scheduler.PlayAt(Guard(BuildExercise(), () => !_embedCancelled), Origin, Scheduler.ElapsedSeconds);
                     started?.Invoke();
                 }, Name + "：階段開始"));
             });
