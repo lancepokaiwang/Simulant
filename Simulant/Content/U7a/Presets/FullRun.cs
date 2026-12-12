@@ -104,6 +104,7 @@ namespace Simulant.Content.U7a.Presets
                 mode,
                 Fixed(Copy(p13, "SouthQueue", nameof(P1SouthQueue), "P1 罪壤斷：南邊排隊"), FruStrategy.TcSouthQueue),
                 Fixed(Copy(p13, "EastWest", nameof(P1EastWest), "P1 罪壤斷：東西分組（南邊排隊時不使用）"), FruStrategy.TcEastWest),
+                Copy(new P20四剑斩().Options, "Handling", nameof(P2SlapHandling), "P2 四劍斬：處理方式"),
                 Fixed(Copy(p21, "JpStyle", nameof(P2JpStyle), "P2 鑽石星塵與鏡中奇遇：日野打法"), FruStrategy.TcJpStyle),
                 Copy(p21, "JpBothCounterclockwise", nameof(P2BothCounterclockwise), "P2 鑽石星塵：雙逆（不勾為單逆）"),
                 Fixed(Copy(p22, "RedAssignment", nameof(P2RedAssignment), "P2 鏡中奇遇：第二次紅鏡子分配"), FruStrategy.TcRedAssignment),
@@ -134,6 +135,7 @@ namespace Simulant.Content.U7a.Presets
         [SimOption(IsOptional = true)] public FruStrategyMode StrategyMode { get; set; }
         [SimOption(IsOptional = true)] public bool P1SouthQueue { get; set; }
         [SimOption(IsOptional = true)] public bool P1EastWest { get; set; }
+        [SimOption(IsOptional = true)] public QuadrupleSlapHandling P2SlapHandling { get; set; }
         [SimOption(IsOptional = true)] public bool P2JpStyle { get; set; }
         [SimOption(IsOptional = true)] public bool P2BothCounterclockwise { get; set; }
         [SimOption(IsOptional = true)] public RedMirrorAssignment P2RedAssignment { get; set; }
@@ -163,6 +165,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 SouthQueue = P1SouthQueue,
                 EastWest = P1EastWest,
+                SlapHandling = P2SlapHandling,
                 JpStyle = P2JpStyle,
                 JpBothCounterclockwise = P2BothCounterclockwise,
                 RedAssignment = P2RedAssignment,

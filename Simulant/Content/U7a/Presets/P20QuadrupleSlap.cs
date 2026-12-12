@@ -11,6 +11,13 @@ using System;
 
 namespace Simulant.Content.U7a.Presets
 {
+    /// <summary>四劍斬的處理方式（繁中服分支 2026-12-12，使用者說明：繁中打法通常 MT 開無敵單吃，也有隊伍換 T）。</summary>
+    internal enum QuadrupleSlapHandling
+    {
+        MtInvulnerable,
+        TankSwap
+    }
+
     // 繁中服移植時新增。原作者沒有這段機制的預設；資料取自 BossMod FRUStates.P2QuadrupleSlap、FRU.cs、FRUEnums.cs：
     // 第一擊對仇恨第一位讀條 5 秒（附加易傷），1.7 秒後第二擊讀條 2.5 秒，兩擊相隔 4.1 秒。
     // cactbot 記錄第一擊會附加狀態 0x1042，但持續時間查不到，本預設不附加狀態，改為同一人吃兩擊時提示。
@@ -23,8 +30,39 @@ namespace Simulant.Content.U7a.Presets
         public override DateTime LastUpdated => new DateTime(2026, 12, 9);
         public override string Description => "繁中服移植時新增，沒有實戰回放可對照。\n\n" +
             "兩段式死刑：第一擊讀條 5 秒並附加易傷，4.1 秒後第二擊。兩擊之間要換坦，或由同一人開無敵吃兩擊。\n\n" +
-            "隊友坦克會在第一擊後自動挑釁。你是副坦時要自己挑釁；同一人吃兩擊時只會提示，不會判定死亡（易傷狀態的持續時間查不到，沒有模擬）。";
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+            "處理方式（選項）：「MT 無敵單吃」時模擬的 MT 在第一擊前開無敵、兩擊都自己吃（繁中打法通常這樣）；「換 T」時隊友坦克在第一擊後自動挑釁，你是副坦時要自己挑釁。\n" +
+            "同一人吃兩擊時只會提示，不會判定死亡（易傷狀態的持續時間查不到，沒有模擬）。";
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            new ComboBoxOption<QuadrupleSlapHandling>(nameof(Handling), "處理方式", QuadrupleSlapHandling.MtInvulnerable, new Map<QuadrupleSlapHandling>
+            {
+                [QuadrupleSlapHandling.MtInvulnerable] = "MT 無敵單吃（繁中打法常見）",
+                [QuadrupleSlapHandling.TankSwap] = "換 T（副坦挑釁）"
+            })
+        };
+
+        [SimOption(IsOptional = true)] public QuadrupleSlapHandling Handling { get; set; }
+
+        // 坦克無敵：職業 → （技能, 狀態），編號已和繁中客戶端核對（2026-12-12）。
+        private static readonly Dictionary<uint, (uint Action, ushort Status)> Invulnerability = new Dictionary<uint, (uint, ushort)>
+        {
+            [19] = (30, 82),       // 騎士：神聖領域
+            [21] = (43, 409),      // 戰士：死鬥
+            [32] = (3638, 810),    // 暗黑騎士：行屍走肉
+            [37] = (16152, 1836)   // 絕槍戰士：超火流星
+        };
+        private static readonly ushort[] InvulnerabilityStatuses = { 82, 409, 810, 811, 1836 };
+
+        private void UseInvulnerability()
+        {
+            var tank = TopEnmity();
+            var slot = Scene.Party.IndexOf(tank);
+            if (slot < 0 || !IsSimulated(slot) || !Invulnerability.TryGetValue((uint)tank.Entity.Job, out var invulnerable))
+                return;
+            tank.ExecuteAction(invulnerable.Action, tank);
+            tank.SetStatus(invulnerable.Status, 10, 0, tank);
+        }
 
         private const float FirstCast = 5;
         private const double SecondCastAt = FirstCast + 1.7;
@@ -52,6 +90,11 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
             => new SimTimeline()
                 .At(0, () => Scene.Shiva.Cast(ActionId.四剑斩_第一击, target: TopEnmity(), castTime: FirstCast, executeOnFinish: false), "四劍斬第一擊讀條")
+                .At(FirstCast - 1.5, () =>
+                {
+                    if (Handling == QuadrupleSlapHandling.MtInvulnerable)
+                        UseInvulnerability();
+                }, "MT 開無敵")
                 .At(FirstCast, () =>
                 {
                     _firstTarget = TopEnmity();
@@ -59,6 +102,8 @@ namespace Simulant.Content.U7a.Presets
                 }, "四劍斬第一擊")
                 .At(FirstCast + 0.5, () =>
                 {
+                    if (Handling == QuadrupleSlapHandling.MtInvulnerable)
+                        return;
                     // 另一位坦克挑釁；那位坦克是玩家本人時由玩家自己處理。
                     for (var slot = 0; slot < 2 && slot < Scene.Party.Count; slot++)
                     {
@@ -72,7 +117,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     var target = TopEnmity();
                     Scene.Shiva.ExecuteActionEffect(ActionId.四剑斩_第二击, target, null, null, 1, 0.6f);
-                    if (ReferenceEquals(target, _firstTarget))
+                    if (ReferenceEquals(target, _firstTarget) && !InvulnerabilityStatuses.Any(status => target.Entity.HasStatus(status)))
                         _host.LogSim("四劍斬兩擊都打在同一人身上：實戰需要無敵，否則會因易傷死亡。");
                 }, "四劍斬第二擊")
                 .At(SecondCastAt + SecondCast + 2, Complete, "四劍斬結束");
