@@ -311,6 +311,27 @@ namespace Simulant.Simulation
             Scheduler.ScheduleAfter(1.5, () => ToggleStandInMark(marking: true), "標記示範替身");
         }
 
+        // 狀態編號查自繁中服客戶端的 Status 表（2026-12-11）：
+        // 626「無法發動技能」鎖技能、不鎖移動；3708「正在觀戰」帶有隱形類狀態共有的旗標（隱遁、透明等都有）。
+        // 使用者實測（2026-12-11）：本人變成半透明，而且無法使用技能。兩個狀態都是常駐，模擬結束時隨其他狀態一起清除。
+        private const ushort SpectatorNoActionStatus = 626;
+        private const ushort SpectatorTransparentStatus = 3708;
+
+        private void ApplySpectatorStatuses()
+        {
+            foreach (var status in new[] { SpectatorNoActionStatus, SpectatorTransparentStatus })
+            {
+                try
+                {
+                    Me.SetStatus(status, 0);
+                }
+                catch (Exception ex)
+                {
+                    _host.LogWarning($"示範模式：旁觀狀態 {status} 沒有附加成功：{ex.Message}");
+                }
+            }
+        }
+
         // 替身頭上的標記（攻擊1）。走收包入口設定，設完讀回標記槽確認。
         // 經過：原作者的參數排法在繁中服會把標記槽寫成 0、不顯示；用聊天指令（/target 名字 → /mk）也沒有成功（2026-12-11 日誌）。
         // 這裡依序試幾種參數排法，讀回成功就停，並把結果寫進日誌。
