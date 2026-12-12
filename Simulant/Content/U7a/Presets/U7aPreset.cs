@@ -470,6 +470,15 @@ namespace Simulant.Content.U7a.Presets
                 if (!actor.IsActive || actor.Entity.HP == 0)
                     continue;
                 actor.TakeDamage(actor.Entity.HP);
+                // 死亡會清掉身上的狀態（繁中服分支 2026-12-12，使用者說明）：被復活後不會留著傷害降低、易傷等。
+                try
+                {
+                    Scene.EntityManager.ClearStatusesOnDeath(actor);
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning($"{Roles[slot]} 陣亡時清除狀態失敗：{error.Message}");
+                }
                 var isMe = slot == Self && !IsDemo;
                 var notice = $"{Roles[slot]} 陣亡。" + (isMe ? "（你已陣亡，模擬會繼續進行，可按「停止模擬」結束。）" : string.Empty);
                 _host.LogSim(notice);

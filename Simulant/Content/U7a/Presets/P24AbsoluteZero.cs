@@ -75,7 +75,6 @@ namespace Simulant.Content.U7a.Presets
         private static readonly double[] StormCastsAt = { 42.85, 46.15, 49.50, 52.76, 56.05, 59.35 };
         // 連線攻擊的命中時間（那一場只有三次，之後被連線的光水晶就倒了）。
         private static readonly double[] RayHitsAt = { 52.93, 54.99, 57.04 };
-        private static double RaysFrom => RayHitsAt[0];
         // 〔自訂〕出血區域持續多久沒有資料。
         private const double VoidzoneSeconds = 8;
         private const double VoidzoneActiveAfter = 0.7;
@@ -83,6 +82,10 @@ namespace Simulant.Content.U7a.Presets
         private static readonly double[] LightCrystalDiesAt = { 57.12, 58.82, 59.22, 61.62 };
         // 暗水晶停止、蓋婭放碎冰擊 72.84～72.92；永久冰晶消失 76.98。
         private const double GaiaAt = 72.84;
+        // 〔FF Logs〕九場紀錄：碎冰擊在讀條 2.00～2.05 秒後命中永久冰晶，未減傷的傷害都是 1,256,902（血量上限 2,513,805 的 50%）；
+        // 永久冰晶剩不到 50% 時剛好打倒，否則由隊伍在無盡冰河讀完前補完（兩場是這樣）。
+        private const double GaiaHitAt = GaiaAt + 2;
+        private const double GaiaHitShare = 0.5;
         internal const double IceVeilBreaksAt = 76.98;
         // 凍結 13.71 到 29.62。
         private const double FrozenSeconds = 15.91;
@@ -103,7 +106,6 @@ namespace Simulant.Content.U7a.Presets
         private readonly SimActor[] _dark = new SimActor[4];
         private readonly bool[] _lightAlive = new bool[4];
         private readonly int[] _stormStep = new int[8];
-        private readonly int[] _rayStep = new int[8];
         private readonly List<(Vector2 Center, double From, double Until, bool[] Reported)> _voidzones
             = new List<(Vector2, double, double, bool[])>();
         private SimActor _iceVeil;
@@ -176,23 +178,42 @@ namespace Simulant.Content.U7a.Presets
         private static Vector2 DarkCrystalPosition(int index) => Center + PolarDir8(DarkCrystalRadius, index * 2 + 1);
 
         /// <summary>
-        /// 正點隊員躲圓圈與出血區域的走法〔自訂〕：圓圈階段在自己方位兩側各 12 度的兩個點之間來回（相距約 7.9 米）；
-        /// 連線攻擊階段每被打一次就沿場邊往前走 13 度（約 4.3 米），離開剛留下的出血區域。
+        /// 正點隊員躲圓圈的走法〔自訂〕：前三次圓圈在自己方位兩側各 12 度的兩個點之間來回（相距約 7.9 米）。
         /// </summary>
-        private void StepCardinals(bool ray)
+        private void StepCardinals()
         {
             for (var slot = 0; slot < 8; slot++)
             {
                 if (!IsCardinal(slot) || !_lightAlive[JpDir8[slot] / 2])
                     continue;
-                // 圓圈階段最後停在哪一側，連線攻擊階段就從那一側往另一側走。
-                var side = _stormStep[slot] % 2 == 0 ? -12 : 12;
-                int angle;
-                if (ray)
-                    angle = side - Math.Sign(side) * 13 * ++_rayStep[slot];
-                else
-                    angle = ++_stormStep[slot] % 2 == 0 ? -12 : 12;
+                var angle = ++_stormStep[slot] % 2 == 0 ? -12 : 12;
                 Move(slot, Spot(DutyPoint(slot, angle), 0.3f), Now + 1.6, Now + 30, urgent: true);
+            }
+        }
+
+        /// <summary>
+        /// 連線攻擊開始後正點隊員的走法〔自訂，2026-12-12 改〕：每個時間點衝刺到下一個點（半徑、相對自己方位的角度）。
+        /// 原本沿場邊每次走 13 度，會走回剛放下的圓圈裡（使用者回報示範替身陣亡）。
+        /// 這組點用模擬檢查過（跑速 6、衝刺 7.8 米／秒，tools 外的試算）：不進入圓圈與出血區域、圓圈與連線攻擊不波及斜點的隊友、
+        /// 自己仍是離自己的光水晶最近的人。
+        /// </summary>
+        private static readonly (double At, float Radius, double Degrees)[] CardinalDodges =
+        {
+            (52.76, 11, 0),      // 第四次圓圈＋第一次連線：往內退到光水晶內側
+            (54.99, 18, -32),    // 第二次連線
+            (57.04, 19.5f, -4),  // 第三次連線
+            (59.35, 12, -28)     // 第六次圓圈（只剩最後一個光水晶時）
+        };
+
+        private void DodgeCardinals(float radius, double degrees)
+        {
+            for (var slot = 0; slot < 8; slot++)
+            {
+                if (!IsCardinal(slot) || !_lightAlive[JpDir8[slot] / 2])
+                    continue;
+                var position = Center + Polar(radius, JpDir8[slot].Dir8ToRad() + degrees.Deg());
+                // 到位時間故意排得很緊，讓隊員衝刺（7.8 米／秒）。
+                Move(slot, Spot(position, 0.2f), Now + 0.3, Now + 30, urgent: true);
             }
         }
 
@@ -211,6 +232,8 @@ namespace Simulant.Content.U7a.Presets
                 .At(EnrageCastAt, () => _iceVeil.Cast(EndlessIceAge, target: _iceVeil, castTime: EnrageCastSeconds, executeOnFinish: false),
                     "永久冰晶讀條（時間切）")
                 .At(GaiaAt, GaiaStrikes, "蓋婭的碎冰擊，暗水晶停止")
+                .At(GaiaHitAt, () => _iceVeilHealth?.Strike(FruDamageData.IceVeil.MaxHp * GaiaHitShare), "碎冰擊命中永久冰晶（血量上限的 50%）")
+                .At(EnrageCastAt + EnrageCastSeconds, CheckIceVeilEnrage, "無盡冰河讀完")
                 .At(IceVeilBreaksAt, BreakIceVeil, "永久冰晶被擊碎")
                 .At(IceVeilBreaksAt + 0.5, Complete, "永久冰晶階段結束");
 
@@ -226,6 +249,11 @@ namespace Simulant.Content.U7a.Presets
             }
             foreach (var at in RayHitsAt)
                 timeline.At(at, HitRays, "光水晶的連線攻擊");
+            foreach (var dodge in CardinalDodges)
+            {
+                var step = dodge;
+                timeline.At(step.At, () => DodgeCardinals(step.Radius, step.Degrees), "正點隊員躲圓圈與出血區域");
+            }
             for (var i = 0; i < LightCrystalDiesAt.Length; i++)
             {
                 var index = i;
@@ -360,9 +388,9 @@ namespace Simulant.Content.U7a.Presets
                 helper.Cast(HiemalStorm, target: helper, omenPosition: new Vector3(position, 0), castTime: BaitCastSeconds, executeOnFinish: false);
                 Scheduler.Schedule(Origin + castAt + BaitCastSeconds, () => ResolveStorm(index, position), "光水晶的圓圈爆炸");
             }
-            // 隊員在圓圈出現後離開原地。
-            if (Now < RaysFrom)
-                StepCardinals(ray: false);
+            // 前三次圓圈：隊員在圓圈出現後離開原地；之後照 CardinalDodges。
+            if (castAt < CardinalDodges[0].At)
+                StepCardinals();
         }
 
         private void ResolveStorm(int index, Vector2 position)
@@ -402,7 +430,6 @@ namespace Simulant.Content.U7a.Presets
                     PunishHit(member.Slot, "光水晶的連線攻擊", "站在被連線的人旁邊。", helper);
                 AddVoidzone(target.Position);
             }
-            StepCardinals(ray: true);
         }
 
         private void AddVoidzone(Vector2 position)
@@ -417,7 +444,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 var puddle = Scene.SpawnEObj(new EventObjectSpawnSpec
                 {
-                    Index = (byte)(40 + index % 24),
+                    // 場地物件槽只有 0–39（原本寫 40 起，生成失敗）；24 起是原作者冰圈用的後段空閒區，這時冰圈已經清掉。
+                    Index = (byte)(24 + index % 16),
                     BaseId = RayVoidzoneObject,
                     EventId = 0x800375BF,
                     TargetableFlags = 5,
@@ -466,12 +494,17 @@ namespace Simulant.Content.U7a.Presets
                 return;
 
             _host.LogSim(DamageActive
-                ? "四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打掉。"
+                ? "四個光水晶都倒下了。永久冰晶要打到 50% 以下，蓋婭的碎冰擊會打掉 50%；在無盡冰河讀完前沒倒下就全滅。"
                 : "四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打到 50% 以下；模擬不計算永久冰晶的血量。");
-            // 剩下的人回到各自方位，離場中 12 米。
+            // 剩下的人等出血區域消失後回到各自方位，離場中 12 米（途中不穿過出血區域）。
+            var after = Math.Max(Now, _voidzones.Count == 0 ? Now : _voidzones.Max(zone => zone.Until)) + 0.2;
             for (var slot = 0; slot < 8; slot++)
                 if (IsCardinal(slot))
-                    Move(slot, Spot(Center + PolarDir8(12, JpDir8[slot]), 0.5f), Now + 3, Now + 30);
+                {
+                    var index = slot;
+                    Scheduler.Schedule(Origin + after, () => Move(index, Spot(Center + PolarDir8(12, JpDir8[index]), 0.5f), Now + 3, Now + 30, urgent: true),
+                        "正點隊員回到各自方位");
+                }
         }
 
         private void GaiaStrikes()
@@ -504,18 +537,24 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
+        // 依輸出扣血：無盡冰河讀完時永久冰晶還在就全滅（九場紀錄裡永久冰晶都在讀完前倒下）。
+        private void CheckIceVeilEnrage()
+        {
+            if (_iceVeilHealth == null)
+                return;
+            _iceVeilHealth.Stop(report: true);
+            if (_iceVeilHealth.Zeroed)
+                return;
+            _iceVeilFailed = true;
+            EnrageWipe("無盡冰河", FormattableString.Invariant($"永久冰晶在時間切前沒有打掉（還剩 {_iceVeilHealth.Percent:0.0}%，蓋婭的碎冰擊固定打 50%，隊伍要先打到 50% 以下），"));
+        }
+
+        private bool _iceVeilFailed;
+
         private void BreakIceVeil()
         {
-            if (_iceVeilHealth != null)
-            {
-                _iceVeilHealth.Stop(report: true);
-                if (!_iceVeilHealth.Zeroed)
-                {
-                    // 無盡冰河讀完：全員陣亡，永久冰晶不碎。
-                    EnrageWipe("無盡冰河", FormattableString.Invariant($"永久冰晶在時間切前沒有打掉（還剩 {_iceVeilHealth.Percent:0.0}%），"));
-                    return;
-                }
-            }
+            if (_iceVeilFailed)
+                return;
             _crystalsActive = false;
             _iceVeil.StopCasting();
             _iceVeil.SetTargetable(false);

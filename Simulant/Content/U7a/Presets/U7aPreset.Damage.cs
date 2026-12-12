@@ -318,6 +318,13 @@ namespace Simulant.Content.U7a.Presets
             CheckZero();
         }
 
+        /// <summary>劇情 NPC 的傷害（不算練習者的輸出），例如蓋婭的碎冰擊。</summary>
+        internal void Strike(double amount)
+        {
+            if (_running)
+                Hit(amount);
+        }
+
         /// <summary>改變血量下限；改成 0 時若血量已經歸零立刻觸發 onZero。</summary>
         internal void SetFloor(uint floor)
         {

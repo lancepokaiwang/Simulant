@@ -7,11 +7,21 @@ namespace Simulant.Tests
     public class FruDamageShareTests
     {
         [Fact]
+        public void 永久冰晶的全隊傷害不含蓋婭且加上蓋婭的五成剛好打倒()
+        {
+            // 蓋婭的碎冰擊固定打血量上限的 50%（九場紀錄），由 P24 自己演出，不在全隊的累計傷害裡。
+            var veil = FruDamageData.IceVeil;
+            var party = FruDamageShare.Total(veil, veil.LogEndsAt + 10);
+            Assert.True(party < veil.MaxHp);
+            Assert.True(party + veil.MaxHp * 0.5 >= veil.MaxHp);
+        }
+
+        [Fact]
         public void 照紀錄每半秒扣血到紀錄結束時血量剛好歸零()
         {
             // 2026-12-12 示範模式全程：P1 首領顯示 0.0% 卻沒有被打倒。分段扣的浮點誤差會留下比 1 點還少的血量。
             // 只測紀錄裡被打倒的目標（P2 希瓦、P3 在紀錄裡血量沒有歸零就換階段）。
-            foreach (var target in new[] { FruDamageData.P1, FruDamageData.IceVeil, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5 })
+            foreach (var target in new[] { FruDamageData.P1, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5 })
             {
                 for (var start = 0.0; start < 0.5; start += 0.0137)
                 {
@@ -39,7 +49,7 @@ namespace Simulant.Tests
         [Fact]
         public void 打倒的首領累計傷害等於血量上限()
         {
-            foreach (var target in new[] { FruDamageData.P1, FruDamageData.IceVeil, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5 })
+            foreach (var target in new[] { FruDamageData.P1, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5 })
             {
                 Assert.Equal(0, FruDamageShare.Total(target, 0));
                 Assert.Equal(target.MaxHp, FruDamageShare.Total(target, target.LogEndsAt + 10), 0);
