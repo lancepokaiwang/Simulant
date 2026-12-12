@@ -13,6 +13,8 @@ SIG={'Dragon Kick':20,'Spinning Edge':30,'Double Check':31,'Holy Spirit':19,'Har
  'Cascade':38,'Hissatsu: Shinten':34,'Verthunder III':35,'Burst Shot':23,'Void Reaping':39,'Dosis III':40,'Heavy Swing':21,'Gekko':34,
  'Saber Dance':38,'Fast Blade':19,'Fountainfall':38,'Raiton':30}
 ROLE={19:'T',21:'T',32:'T',37:'T',24:'H1',33:'H1',28:'H2',40:'H2',20:'M',22:'M',30:'M',34:'M',39:'M',41:'M',23:'R',31:'R',38:'R',25:'C',27:'C',35:'C',42:'C'}
+# 劇情 NPC 打首領的技能，不算全隊的輸出，由預設自己演出（例如蓋婭的碎冰擊固定打永久冰晶血量上限的 50%，見 P24AbsoluteZero）。
+SCRIPTED={0x9CB9}
 BOSS={'P1':17819,'P2':17823,'IceVeil':17829,'P3':17831,'P4Usurper':17833,'P4Oracle':17835,'P5':17839}
 def load(code):
     ev=json.load(open(D+code+'_events.json',encoding='utf-8-sig')); info=json.load(open(D+code+'_info.json',encoding='utf-8-sig'))
@@ -66,6 +68,13 @@ for name,g in BOSS.items():
         prev=[h for (tt,h) in hp if tt<=i*B]; total.append(mx-(prev[-1] if prev else mx))
     total[-1]=mx-hp[-1][1]
     for i in range(1,n): total[i]=max(total[i],total[i-1])
+    # 劇情 NPC 的傷害從全隊的累計傷害裡扣掉。
+    for e in d:
+        if e.get('abilityGameID') in SCRIPTED:
+            ts=T(e)-zero
+            for i in range(n):
+                if i*B>=ts or i==n-1: total[i]-=e['amount']
+            print('//',name,'scripted hit 0x%X at %.2f: %d'%(e['abilityGameID'],ts,e['amount']),file=sys.stderr)
     direct=[]
     for s in SLOT:
         pts=sorted((T(e)-zero,e['amount']) for e in d if e.get('sourceID')==s and not e.get('tick'))
