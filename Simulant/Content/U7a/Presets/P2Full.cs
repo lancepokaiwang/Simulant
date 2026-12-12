@@ -152,6 +152,8 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Shiva.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Shiva);
                 Scene.SetCombatTarget(Scene.Shiva);
+                // 〔九場〕冰巫女在場中面朝南出現，可選中後就跟隨一仇；鏡中奇遇、光之失控期間由各段自己設定。
+                FollowTank(Scene.Shiva);
             }, "冰巫女可以選中");
 
             // EmbedInto 後面兩個數字：段落的起點、該段開場動作最早提前幾秒。
@@ -166,6 +168,8 @@ namespace Simulant.Content.U7a.Presets
             _mirror.EmbedInto(timeline, this, MirrorAt, 1);
             // 光之失控從鏡中奇遇結束時的分散／分攤位置接著開始，不另外走位。
             _lightRampant.EmbedInto(timeline, this, LightRampantAt, 1.5);
+            // 〔九場〕光之失控結束後到絕對零度讀完，冰巫女跟隨一仇。
+            timeline.At(LightRampantAt + 44.6, () => FollowTank(Scene.Shiva), "冰巫女跟隨一仇");
             _absoluteZero.EmbedInto(timeline, this, AbsoluteZeroAt, 3);
             timeline.At(EndsAt, () =>
             {

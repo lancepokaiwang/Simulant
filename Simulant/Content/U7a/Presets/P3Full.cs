@@ -132,11 +132,19 @@ namespace Simulant.Content.U7a.Presets
             Next(0);
         }
 
+        // ── 暗之巫女的位置與面向〔九場〕（九場 FF Logs 公開通關紀錄都相同）──
+        // 在南 10 米、面朝北出現；21.49 秒瞬移到場中；時間壓縮期間不跟隨一仇；脈衝星震波起到啟示開始跟隨；
+        // 啟示由那一段自己處理跳躍，最後的脈衝星震波起又跟隨一仇。
+        private static readonly Vector2 OracleStart = new Vector2(0, 10);
+        private const double TeleportAt = 21.49;
+
         protected override void BeforeMainTimeline()
         {
             // 暗之巫女在地獄審判前才出現。
             Scene.Oracle.SetTargetable(false);
             Scene.Oracle.Entity.DisableDraw();
+            HoldBoss(Scene.Oracle);
+            Scene.Oracle.ActorSetPos(new Vector3(Center + OracleStart, 0), (float)Math.PI);
             Scene.EntityManager.SetCombatTarget(null);
         }
 
@@ -154,12 +162,18 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Oracle.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Oracle);
                 Scene.SetCombatTarget(Scene.Oracle);
+                FollowTank(Scene.Oracle);
                 if (DamageActive)
                 {
                     _health = new BossHealth(this, "暗之巫女", Scene.Oracle, FruDamageData.P3, floor: 1);
                     _health.Start();
                 }
             }, "暗之巫女出現");
+            timeline.At(TeleportAt, () =>
+            {
+                HoldBoss(Scene.Oracle);
+                ReturnBoss(Scene.Oracle, Center, (float)Math.PI);
+            }, "暗之巫女瞬移到場中");
             timeline.At(HellsJudgmentCastAt, () => CastFrom(Scene.Oracle, (ActionId)HellsJudgment, HellsJudgmentCast), "地獄審判讀條");
             timeline.At(HellsJudgmentCastAt + HellsJudgmentCast, ResolveHellsJudgment, "地獄審判：全隊血量變成 1");
             timeline.At(HealedAt, HealParty, "補滿血量");
@@ -170,6 +184,7 @@ namespace Simulant.Content.U7a.Presets
 
             timeline.At(FirstPulsarCastAt, () =>
             {
+                FollowTank(Scene.Oracle);
                 Scene.Oracle.Cast(ActionId.脉冲星震波, target: Scene.Oracle);
                 // 〔自訂〕坦克到首領正面（北），其他人到背後（南），準備黑色光環。
                 MoveAll(HaloPosition, BlackHaloCastAt, BlackHaloHitAt + 0.3);
@@ -182,7 +197,9 @@ namespace Simulant.Content.U7a.Presets
                 // 〔自訂〕黑色光環後走到啟示的起始站位。
                 MoveAll(_apocalypse.EmbedInitialPosition, ApocalypseAt - 0.5, ApocalypseAt + 0.5);
             }, "延遲詠唱・遞進讀條");
+            timeline.At(ApocalypseAt - 0.1, () => HoldBoss(Scene.Oracle), "啟示期間暗之巫女不跟隨一仇");
             _apocalypse.EmbedInto(timeline, this, ApocalypseAt, 0.5);
+            timeline.At(ApocalypseAt + 43.96, () => FollowTank(Scene.Oracle), "最後的脈衝星震波起跟隨一仇");
 
             timeline.At(EnrageCastAt, () => CastFrom(Scene.Oracle, (ActionId)MemorysEnd, EnrageCast), "記憶終結讀條（狂暴）");
             timeline.At(EnrageCastAt + EnrageCast, () =>

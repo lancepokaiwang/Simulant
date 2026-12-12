@@ -135,12 +135,26 @@ namespace Simulant.Content.U7a.Presets
         protected override void PrepareAdditionalActors(Action ready)
             => _darklit.EmbedActors(this, () => _crystallize.EmbedActors(ready));
 
+        // ── 首領的位置與面向〔九場〕（九場 FF Logs 公開通關紀錄）──
+        // 希瓦在北或南 10 米出現（九場裡北四場、南五場）、面朝場中，可選中後跟隨一仇；
+        // 暗之巫女約 25.4 秒在東 3.5 米出現；27.65 秒希瓦瞬移回場中、暗之巫女到南 5 米，準備光與暗的龍詩，之後由各段自己處理。
+        // 死亡輪迴時兩位首領在東西各 3.5 米（九場相同）。
+        private const double BossesRepositionAt = 27.65;
+        private static readonly Vector2 OracleAppearsOffset = new Vector2(3.5f, 0);
+
         protected override void BeforeMainTimeline()
         {
             // 暗之巫女在天光輪迴途中才出現；聖龍在「聖龍護甲」時才顯示。
             Scene.Oracle.SetTargetable(false);
             Scene.Oracle.Entity.DisableDraw();
             Scene.Wyrm.Entity.DisableDraw();
+            HoldBoss(Scene.Shiva);
+            HoldBoss(Scene.Oracle);
+            var south = Random.Next(2) == 0;
+            var start = Center + new Vector2(0, south ? 10 : -10);
+            var heading = south ? (float)Math.PI : 0f;
+            Scene.Shiva.ActorSetPos(new Vector3(start, 0), heading);
+            Scene.Wyrm.ActorSetPos(new Vector3(start, 0), heading);
         }
 
         protected override SimTimeline BuildExercise()
@@ -148,22 +162,39 @@ namespace Simulant.Content.U7a.Presets
             var timeline = new SimTimeline();
             timeline.At(0, () => MoveAll(_ => Spot(AkhRhaiStack, 1.2f), AkhRhaiBaitAt - 4, AkhRhaiBaitAt + 0.1), "集合，準備引導天光輪迴");
             timeline.At(MaterializationCastAt, () => CastFrom(Scene.Shiva, (ActionId)Materialization, 3), "賦形讀條");
-            timeline.At(DrachenArmorAt, () => Scene.Wyrm.EnableDraw(), "聖龍護甲：聖龍出現");
+            timeline.At(0, () =>
+            {
+                Scene.SetTankTarget(Scene.Shiva);
+                FollowTank(Scene.Shiva);
+            }, "希瓦可選中，跟隨一仇");
+            timeline.At(DrachenArmorAt, () =>
+            {
+                Scene.Wyrm.ActorSetPos(Scene.Shiva.Pos3D, Scene.Shiva.Heading);
+                Scene.Wyrm.EnableDraw();
+            }, "聖龍護甲：聖龍出現");
             timeline.At(AkhRhaiBaitAt, BaitAkhRhai, "天光輪迴：每人腳下出現圓圈");
             for (var i = 0; i < AkhRhaiHits; i++)
                 timeline.At(AkhRhaiFirstHitAt + i * (AkhRhaiLastHitAt - AkhRhaiFirstHitAt) / (AkhRhaiHits - 1), HitAkhRhai, "天光輪迴連續傷害");
             timeline.At(FirstEdgeCastAt, CastEdge, "忘卻的此岸讀條");
             timeline.At(OracleAppearsAt, () =>
             {
+                Scene.Oracle.ActorSetPos(new Vector3(Center + OracleAppearsOffset, 0), 0.77f);
                 Scene.Oracle.EnableDraw();
                 Scene.Oracle.SetTargetable(true);
             }, "暗之巫女出現");
+            timeline.At(BossesRepositionAt, () =>
+            {
+                HoldBoss(Scene.Shiva);
+                ReturnBoss(Scene.Shiva, Center, (float)Math.PI);
+                Scene.Wyrm.ActorMove(new Vector3(Center, 0), (float)Math.PI, 60);
+                ReturnBoss(Scene.Oracle, Center + new Vector2(0, 5), 0);
+            }, "希瓦回到場中、暗之巫女到南側，準備光與暗的龍詩");
             _darklit.EmbedInto(timeline, this, DarklitAt, 0.5);
 
             timeline.At(SecondEdgeCastAt, CastEdge, "忘卻的此岸讀條");
             timeline.At(OracleCenterAt, () =>
             {
-                // 〔自訂〕兩位首領的位置比照時間結晶預設結尾的死亡輪迴。
+                // 兩位首領的位置比照時間結晶預設結尾的死亡輪迴；九場紀錄都是東西各 3.5 米，相同。
                 Scene.Shiva.ActorMove(new Vector3(Center + new Vector2(-3.54f, 0), 0), 0, 90);
                 Scene.Wyrm.ActorMove(new Vector3(Center + new Vector2(-3.54f, 0), 0), 0, 60);
                 Scene.Oracle.ActorMove(new Vector3(Center + new Vector2(3.54f, 0), 0), 0, 90);
