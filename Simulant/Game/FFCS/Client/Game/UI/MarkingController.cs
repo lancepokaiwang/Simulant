@@ -17,6 +17,12 @@ namespace Simulant.Game.FFCS.Client.Game.UI
         public static MarkingController Instance => InstancePtr.As<MarkingController>();
         public IntPtr Ptr { get; set; }
 
+        /// <summary>
+        /// 目標標記（攻擊1 等）目前標在誰身上（繁中服分支新增，只讀，用來確認標記有沒有設成功）。
+        /// 偏移依 FFXIVClientStructs：17 個 8 位元組的物件編號從 0x10 開始，緊接著就是 0x98 的字母標記。
+        /// </summary>
+        internal uint TargetSign(int index) => Ptr.Read<uint>(0x10 + index * 8);
+
         internal MemoryArray<uint> LetterMarkers => Ptr.ArrayField<uint>(0x98, LetterCount);
 
         [StructLayout(LayoutKind.Explicit, Size = 0x20)]
