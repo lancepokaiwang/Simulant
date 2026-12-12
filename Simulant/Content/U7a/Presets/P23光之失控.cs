@@ -175,6 +175,14 @@ namespace Simulant.Content.U7a.Presets
             new Vector2(-8, 0), new Vector2(-5, -6), new Vector2(1.33f, -8),
             new Vector2(7.66f, -10), new Vector2(14, -12)
         };
+        // 日野：起跑點改在 1、3 號點正前方（離場中 8 米，東北／西南），第二個落點外移到離場中 10 米、
+        // 方位 87°／267°，讓前兩個落點仍相距約 6.7 米；第三個以後沿用原作者路線（使用者回報，2026-12-12）。
+        // 原作者路線起點在北北東／南南西，與 1、3 號點差 15 度。
+        private static readonly Vector2[] JpTrail =
+        {
+            new Vector2(-7.7274f, -2.0706f), new Vector2(-5.4464f, -8.3867f), new Vector2(1.33f, -8),
+            new Vector2(7.66f, -10), new Vector2(14, -12)
+        };
         private int[] _initialDir16;
         private int[] _chainPriority;
         private int[] _hammerPriority;
@@ -241,7 +249,7 @@ namespace Simulant.Content.U7a.Presets
             }
             Baits = baits.OrderBy(slot => _hammerPriority[slot]).ToArray();
             // 日野：優先級高的在 1 號點（東北）起跑、低的在 3 號點（西南）起跑（使用者提供的攻略圖，2026-12-12）。
-            // 第一個起跑點（Trail[0] 轉 60 度）在西南偏南，所以日野反過來排。原本優先級高的在 3 號點，反了。
+            // 第一個起跑點（JpTrail[0] 轉 60 度）在西南，所以日野反過來排。原本優先級高的在 3 號點，反了。
             if (_jp)
                 Baits = Baits.Reverse().ToArray();
             Chain = order.Where(slot => !baits.Contains(slot)).ToArray();
@@ -342,7 +350,7 @@ namespace Simulant.Content.U7a.Presets
 
         internal Vector2 Rotate(Vector2 offset) => offset.RotateDir(_rotationSteps, 6);
 
-        internal Vector2 HammerOffset(int side, int wave) => Rotate(Trail[wave] * (side == 0 ? 1 : -1));
+        internal Vector2 HammerOffset(int side, int wave) => Rotate((_jp ? JpTrail : Trail)[wave] * (side == 0 ? 1 : -1));
         private Vector2 StackOffset(int side) => Rotate(new Vector2(side == 0 ? -18 : 18,
             FirstOrbParity == _rotationSteps ? -3.8f : 3.8f));
 
