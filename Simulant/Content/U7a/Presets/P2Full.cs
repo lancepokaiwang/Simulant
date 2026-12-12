@@ -45,6 +45,7 @@ namespace Simulant.Content.U7a.Presets
         {
             Role8Option(),
             DamageOption(),
+            DialogueOption(),
             new CheckBoxOption(nameof(JpStyle), "日野打法", true,
                 "勾選時各段都用日野打法：鑽石星塵與鏡中奇遇的「日野打法」、光之失控的「日野」解法、鏡子對稱時原地順時針找紅鏡。" +
                 "取消勾選時用各預設原本的國服打法（永久冰晶階段只有日野站位）。")
@@ -185,6 +186,9 @@ namespace Simulant.Content.U7a.Presets
                 _host.LogSim("P2 完整：永久冰晶階段結束，本輪到此為止。");
                 Complete();
             }, "P2 完整結束");
+            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。
+            InferredLine(timeline, TargetableAt + 0.5, 3, UsurperName, "冰巫女出現：竟然企圖擾亂這份寂靜");
+            InferredLine(timeline, LightRampantAt, 4, UsurperName, "光之失控：光之力會帶來寂靜");
             return timeline;
         }
 
