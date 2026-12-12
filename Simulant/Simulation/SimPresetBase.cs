@@ -290,7 +290,7 @@ namespace Simulant.Simulation
                 if (role >= 0 && !options.Exists(option => option.PropertyName == nameof(DemoMode)))
                     options.Insert(role + 1, new CheckBoxOption(nameof(DemoMode), "示範（旁觀）", false,
                         "勾選後，上面所選職能的位子由一位替身照模擬隊員的走位跑完整段，替身的名字開頭是「示範」。" +
-                        "你本人不在小隊裡，不會被點名，也不做失誤判定，可以自由走動觀看。" +
+                        "你本人不在小隊裡，不會被點名，也不做失誤判定，不能使用技能，可以自由走動觀看。" +
                         "小隊列表上仍顯示你自己（遊戲的列表必須包含本人）。"));
                 return _allOptions = options;
             }
@@ -301,7 +301,9 @@ namespace Simulant.Simulation
             if (!IsDemo || Scene.StandIn == null)
                 return;
 
-            var message = $"【示範模式】{Roles[Self]} 的位子由替身（名字開頭是「{SimScene.StandInPrefix}」）示範走位；你本人不受機制判定。";
+            // 本人只旁觀：技能一律退回，避免打到首領或小怪。
+            Scene.EntityManager.PlayerActionsBlocked = true;
+            var message = $"【示範模式】{Roles[Self]} 的位子由替身（名字開頭是「{SimScene.StandInPrefix}」）示範走位；你本人不受機制判定，也不能使用技能。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
             MarkStandIn(0);
