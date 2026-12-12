@@ -235,7 +235,8 @@ namespace Simulant.Content.U7a
             if (openingStun)
                 foreach (var actor in Party)
                     actor.SetStatus(StatusId.击倒, PandoraOpeningStunSeconds, 3783, Helpers[0]);
-            EntityManager.ShowLimitBreakGauge(Party[playerSlot], 3, 30_000);
+            // 繁中服分支：極限技量表是本機的介面，示範模式下要交給本人而不是替身（替身是模擬出來的角色，收不到只給本機的控制）。
+            EntityManager.ShowLimitBreakGauge(LocalPlayer ?? Party[playerSlot], 3, 30_000);
             if (openingStun)
                 EntityManager.Scheduler.ScheduleAfter(PandoraOpeningStunSeconds,
                     () => LogDirector(0x8000001B, 1), "全隊擊倒解除");
