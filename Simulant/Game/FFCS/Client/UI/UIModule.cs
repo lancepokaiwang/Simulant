@@ -26,7 +26,15 @@ namespace Simulant.Game.FFCS.Client.UI
         // 淡入和淡出分别使用虚槽 148、149。
         /// <summary>使用区域切换的 FadeMiddle 层，帧数按 59.94 帧/秒计算。</summary>
         internal void FadeMiddle(bool toBlack, uint frames)
-            => Ptr.CallVFunc(toBlack ? 149 : 148, 0u, frames, 1u, (byte)0, 0u);
+        {
+            // 繁中服分支新增：虛槽 148、149 是國服／國際服 7.58 的編號，繁中服（7.3x）的對應編號沒有查到。
+            // 使用者實測（2026-12-11）：絕伊甸 P5 過本黑屏之後整個操作卡死（不能轉視角、按鍵沒反應），不開示範也一樣，要小退才恢復。
+            // 推論是在 7.3x 上這兩個編號是別的函式；查到正確編號之前，繁中服不做黑屏淡入淡出。
+            if (ClientLayout.IsLegacy73)
+                return;
+
+            Ptr.CallVFunc(toBlack ? 149 : 148, 0u, frames, 1u, (byte)0, 0u);
+        }
     }
 
     [Flags]
