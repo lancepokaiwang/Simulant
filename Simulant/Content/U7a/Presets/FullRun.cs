@@ -57,7 +57,6 @@ namespace Simulant.Content.U7a.Presets
             {
             Role8Option(),
             DamageOption(),
-            DialogueOption(),
             // 開場倒數：和「P1 完整」相同的三個選項（名稱與標籤相同，兩邊的設定會共用）。
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
@@ -305,8 +304,6 @@ namespace Simulant.Content.U7a.Presets
 
         private void PlayTransitionDialogue(int next)
         {
-            if (!InferredDialogue)
-                return;
             foreach (var line in TransitionLines.Where(line => line.Next == next))
             {
                 var spoken = line;
