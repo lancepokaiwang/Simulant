@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -49,7 +50,7 @@ namespace Simulant.Content.U7a.Presets
             "無盡頓悟在實戰中會檢查兩位首領的血量差，這裡沒有模擬。\n\n" +
             "各段的時間取自公開的時間軸；集合與躲避的位置、段落之間走位的時機是自訂的。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
 
         // ── 編號 ──〔BossMod〕FRUEnums.cs；技能名稱與讀條秒數已和繁中版客戶端的技能表核對（2026-12-12）。
         private const uint Materialization = 40246, AkhRhai = 40237, AkhRhaiHit = 40238;
@@ -96,10 +97,17 @@ namespace Simulant.Content.U7a.Presets
         private P42时间结晶 _crystallize;
         private readonly List<Vector2> _puddles = new List<Vector2>();
         private bool _puddleWarned;
+        // 依輸出扣血：兩位首領都要打倒。四場紀錄都在 165.6 秒左右轉場（首領在 160 秒前後就已經歸零），
+        // 所以在這之前打倒仍照 165.66 秒結束；來不及的話在狂暴讀條中打倒就立刻結束，讀完還沒打倒就全滅。
+        // 無盡頓悟的血量差檢查沒有模擬（門檻沒有資料）。
+        private BossHealth _shivaHealth, _oracleHealth;
+        private bool _ended;
+        private double? _endedAt;
 
-        internal override double EmbedDuration => Embedded ? DefeatedAt + 0.5 : EndsAt;
+        internal override double EmbedDuration => _endedAt ?? (Embedded ? DefeatedAt + 0.5 : EndsAt);
+        internal override bool EmbedEndsOnItsOwn => DamageActive;
         // 實戰打倒兩位首領後有約 77 秒（FF Logs：77.1 秒）的過場動畫才到 P5，這裡沒有製作。〔自訂〕只留 8 秒。
-        internal override double EmbedNextPhaseAt => (Embedded ? DefeatedAt : EndsAt) + 8;
+        internal override double EmbedNextPhaseAt => (_endedAt ?? (Embedded ? DefeatedAt : EndsAt)) + 8;
         protected override bool IsP4 => true;
         protected override double OpeningLeadIn => 2;
         // 整場串接時不必等實體就定位，首領生成好就開始。
@@ -190,8 +198,27 @@ namespace Simulant.Content.U7a.Presets
             }, "首領換位");
             _crystallize.EmbedInto(timeline, this, CrystallizeAt);
 
+            if (DamageActive)
+            {
+                timeline.At(0, () =>
+                {
+                    _shivaHealth = new BossHealth(this, "希瓦", Scene.Shiva, FruDamageData.P4Usurper, onZero: OnBossZero);
+                    _shivaHealth.Start();
+                }, "依輸出扣血：希瓦");
+                timeline.At(OracleAppearsAt, () =>
+                {
+                    _oracleHealth = new BossHealth(this, "暗之巫女", Scene.Oracle, FruDamageData.P4Oracle, onZero: OnBossZero);
+                    _oracleHealth.Start();
+                }, "依輸出扣血：暗之巫女");
+            }
             timeline.At(DefeatedAt, () =>
             {
+                if (DamageActive)
+                {
+                    if (BothZeroed)
+                        EndP4();
+                    return;
+                }
                 if (!Embedded)
                     return;
                 // 整場串接：照實戰紀錄在這裡打倒 P4。
@@ -204,13 +231,22 @@ namespace Simulant.Content.U7a.Presets
             }, "打倒 P4（整場串接時）");
             timeline.At(EnrageCastAt, () =>
             {
-                if (Embedded)
+                if (_ended || (Embedded && !DamageActive))
                     return;
                 CastFrom(Scene.Oracle, (ActionId)MemorysEndP4, EnrageCast);
                 CastFrom(Scene.Shiva, (ActionId)AbsoluteZeroP4, EnrageCast);
             }, "狂暴讀條（記憶終結＋絕對零度）");
             timeline.At(EnrageCastAt + EnrageCast, () =>
             {
+                if (_ended)
+                    return;
+                if (DamageActive)
+                {
+                    _shivaHealth?.Stop(report: true);
+                    _oracleHealth?.Stop(report: true);
+                    throw new SimMechanicFailedException("狂暴", FormattableString.Invariant(
+                        $"狂暴讀完時首領還沒打倒（希瓦 {_shivaHealth?.Percent ?? 100:0.0}%、暗之巫女 {_oracleHealth?.Percent ?? 100:0.0}%）。"));
+                }
                 if (Embedded)
                     return;
                 Scene.Oracle.StopCasting();
@@ -219,12 +255,46 @@ namespace Simulant.Content.U7a.Presets
             }, "狂暴讀條結束");
             timeline.At(EndsAt, () =>
             {
+                if (_ended)
+                    return;
                 Scene.Oracle.SetTargetable(false);
                 Scene.Shiva.SetTargetable(false);
                 Scene.SetCombatTarget(null);
                 Complete();
             }, "兩位首領無法選中，P4 完整結束");
             return timeline;
+        }
+
+        private bool BothZeroed => _shivaHealth != null && _oracleHealth != null && _shivaHealth.Zeroed && _oracleHealth.Zeroed;
+
+        private void OnBossZero()
+        {
+            // 在 165.66 秒之前打倒的話等到那時才轉場（同紀錄）；狂暴讀條中打倒的話立刻結束。
+            if (BothZeroed && Now >= DefeatedAt)
+                EndP4();
+        }
+
+        private void EndP4()
+        {
+            if (_ended)
+                return;
+            _ended = true;
+            _endedAt = Now;
+            _shivaHealth?.Stop(report: true);
+            _oracleHealth?.Stop(report: true);
+            Scene.Oracle.StopCasting();
+            Scene.Shiva.StopCasting();
+            Scene.Oracle.SetTargetable(false);
+            Scene.Shiva.SetTargetable(false);
+            Scene.SetCombatTarget(null);
+            DamageMessage(FormattableString.Invariant($"P4 完整：在 {Now:0.0} 秒打倒暗之巫女與希瓦（紀錄那一場 165.7 秒轉場）。"), echo: true);
+            if (Embedded)
+                NotifyEmbedFinished();
+            else
+            {
+                Complete();
+                Scheduler.ScheduleAfter(2.5, () => FinishTimeline?.Invoke(), "回收 P4 完整的模擬實體");
+            }
         }
 
         private void CastEdge()
@@ -293,6 +363,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void OnStop()
         {
+            _shivaHealth?.Stop(report: false);
+            _oracleHealth?.Stop(report: false);
             try
             {
                 try

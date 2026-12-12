@@ -1,0 +1,236 @@
+using Simulant.Content.U7a.Data;
+using Simulant.Core;
+using Simulant.Simulation;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Concurrent;
+
+namespace Simulant.Content.U7a.Presets
+{
+    // 依輸出扣血與整場串接的輔助（繁中服分支新增，2026-12-12）。規則同極永恆黑暗，數值見 Data/FruDamageShare.cs。
+    internal abstract partial class U7aPreset
+    {
+        /// <summary>依輸出扣血。由最上層的預設（各「完整」預設或全程）決定，串接的子段落跟著最上層。</summary>
+        [SimOption(IsOptional = true)]
+        public bool DamageMode { get; set; }
+
+        protected bool DamageActive => (_root ?? this).DamageMode;
+
+        protected static CheckBoxOption DamageOption()
+            => new CheckBoxOption(nameof(DamageMode), "依輸出扣血（要自己打出該位置的傷害）", false,
+                "勾選時，首領的血量照一份公開通關紀錄（FF Logs）那一場的輸出自動扣，你要用自己的攻擊打掉你那個位置的份；" +
+                "寵物與持續傷害自動扣。你的每一下傷害用紀錄裡同職業同技能的平均（紀錄裡沒有你的職業時用該位置的平均）。" +
+                "首領在狂暴讀完前沒打掉就全滅。不勾選時照原本的時間播放血量。");
+
+        // 查詢發生在玩家技能的執行緒，登記與移除發生在副本的執行緒。只用最上層預設的這一份。
+        private readonly ConcurrentDictionary<uint, Action<uint>> _damageTargets = new ConcurrentDictionary<uint, Action<uint>>();
+        private bool _damageHooked;
+
+        private void HookPlayerDamage()
+        {
+            var root = _root ?? this;
+            if (root._damageHooked)
+                return;
+            root._damageHooked = true;
+
+            if (IsDemo)
+            {
+                // 示範模式：替身不會攻擊，練習者那個位置的份也自動扣。
+                _host.LogSim("依輸出扣血：開啟（示範模式，八個位置的輸出都自動扣）。");
+                return;
+            }
+
+            var job = (uint)Scene.Party[Self].Entity.Job;
+            var slot = Self;
+            _host.LogSim(FormattableString.Invariant($"依輸出扣血：開啟。練習者職業編號 {job}，") +
+                (FruDamageData.ActionDamage.ContainsKey(job) ? "使用紀錄裡這個職業每個技能的平均傷害。" : "紀錄裡沒有這個職業，每一下都用這個位置的平均傷害。"));
+            Scene.EntityManager.PlayerDamageResolver = (source, action, target) =>
+                root._damageTargets.ContainsKey(target.Id) ? FruDamageShare.DamageFor(job, slot, action) : (uint?)null;
+            Scene.EntityManager.PlayerDamageApplied = (source, action, target, amount) =>
+            {
+                if (root._damageTargets.TryGetValue(target.Id, out var handler))
+                    handler(amount);
+            };
+        }
+
+        internal void RegisterDamageTarget(SimActor actor, Action<uint> onPlayerDamage)
+        {
+            HookPlayerDamage();
+            (_root ?? this)._damageTargets[actor.Id] = onPlayerDamage;
+        }
+
+        internal void UnregisterDamageTarget(SimActor actor) => (_root ?? this)._damageTargets.TryRemove(actor.Id, out _);
+
+        internal void DamageMessage(string message, bool echo)
+        {
+            _host.LogSim(message);
+            if (echo)
+                GameChat.SendEcho(message, playSound: false);
+        }
+
+        // ── 整場串接：提早結束的階段 ──
+
+        private volatile bool _embedCancelled;
+
+        /// <summary>
+        /// 讓時間軸的節點在 active 回傳 false 之後不再執行（整場串接時，提早結束的階段剩下的節點不能留到下一個階段）。
+        /// 節點自己另外排的後續動作（例如輪詢）不受影響。
+        /// </summary>
+        internal static SimTimeline Guard(SimTimeline timeline, Func<bool> active)
+        {
+            var guarded = new SimTimeline();
+            foreach (var node in timeline.Snapshot())
+            {
+                var action = node.Action;
+                guarded.At(node.Seconds, () =>
+                {
+                    if (active())
+                        action();
+                }, node.Name);
+            }
+            return guarded;
+        }
+
+        internal bool EmbedCancelled => _embedCancelled;
+
+        /// <summary>為 true 時本階段在整場串接裡自己決定何時結束（依輸出扣血時看首領何時被打倒），結束時呼叫 EmbedFinished。</summary>
+        internal virtual bool EmbedEndsOnItsOwn => false;
+        internal Action<U7aPreset> EmbedFinished { get; set; }
+        protected void NotifyEmbedFinished() => EmbedFinished?.Invoke(this);
+    }
+
+    /// <summary>
+    /// 一個首領的依輸出扣血（繁中服分支新增）：紀錄裡其他人的輸出照時間自動扣，練習者的直接命中由 U7aPreset 的掛鉤交過來。
+    /// 首領實體的血量依比例顯示，所以不必和紀錄的血量上限相同。
+    /// </summary>
+    internal sealed class BossHealth
+    {
+        private readonly U7aPreset _owner;
+        private readonly FruDamageTarget _data;
+        private readonly double _offset;
+        private readonly Action _onZero;
+        private bool _running;
+        private double _startTime;
+        private double _scriptedStart;
+        private double _scriptedDone;
+        private uint _floor;
+
+        /// <param name="offset">預設的時間（Now）加上這個值才是紀錄裡該階段的時間。</param>
+        /// <param name="floor">血量顯示的下限；不為 0 時首領不會被打倒（onZero 等下限改成 0 才會觸發）。</param>
+        internal BossHealth(U7aPreset owner, string name, SimActor actor, FruDamageTarget data, double offset = 0, uint floor = 0, Action onZero = null)
+        {
+            _owner = owner;
+            Name = name;
+            Actor = actor;
+            _data = data;
+            _offset = offset;
+            _floor = floor;
+            _onZero = onZero;
+        }
+
+        internal string Name { get; }
+        internal SimActor Actor { get; }
+        /// <summary>剩餘血量（以紀錄的血量上限計）。</summary>
+        internal double Hp { get; private set; }
+        internal double Percent => 100 * Hp / _data.MaxHp;
+        internal bool Zeroed { get; private set; }
+        internal double PlayerDealt { get; private set; }
+        internal bool Running => _running;
+
+        private double DataTime => _owner.Now + _offset;
+        private int ScriptSlot => _owner.IsDemo ? -1 : _owner.Self;
+
+        internal void Start()
+        {
+            if (_running || Actor == null)
+                return;
+            _running = true;
+            _startTime = DataTime;
+            Hp = Math.Max(0, _data.MaxHp - FruDamageShare.Total(_data, _startTime));
+            _scriptedStart = FruDamageShare.Scripted(_data, ScriptSlot, _startTime);
+            _scriptedDone = 0;
+            Show();
+            _owner.RegisterDamageTarget(Actor, amount =>
+            {
+                // 紀錄裡沒有人打得到這個首領的時段（消失、無法選中）不計算。
+                if (!_running || !FruDamageShare.Hittable(_data, DataTime))
+                    return;
+                PlayerDealt += amount;
+                Hit(amount);
+            });
+            _owner.Poll(0.5, () =>
+            {
+                if (!_running)
+                    return false;
+                Drain();
+                return true;
+            }, Name + "：依紀錄扣血");
+        }
+
+        private void Drain()
+        {
+            var target = FruDamageShare.Scripted(_data, ScriptSlot, DataTime) - _scriptedStart;
+            var delta = target - _scriptedDone;
+            if (delta < 1)
+                return;
+            _scriptedDone = target;
+            Hit(delta);
+        }
+
+        private void Hit(double amount)
+        {
+            if (amount <= 0)
+                return;
+            Hp = Math.Max(0, Hp - amount);
+            Show();
+            CheckZero();
+        }
+
+        /// <summary>改變血量下限；改成 0 時若血量已經歸零立刻觸發 onZero。</summary>
+        internal void SetFloor(uint floor)
+        {
+            _floor = floor;
+            Show();
+            CheckZero();
+        }
+
+        private void CheckZero()
+        {
+            if (Zeroed || !_running || Hp > 0 || _floor != 0)
+                return;
+            Zeroed = true;
+            _onZero?.Invoke();
+        }
+
+        private void Show()
+        {
+            if (Actor == null || !Actor.IsActive)
+                return;
+            var max = Actor.Entity.MaxHP;
+            if (max < 2)
+                return;
+            var shown = Math.Ceiling(Hp / _data.MaxHp * max);
+            Actor.SetHp((uint)Math.Max(_floor, Math.Min(max, shown)));
+        }
+
+        /// <summary>停止扣血。report 為 true 時在聊天欄報告練習者這一段的輸出。</summary>
+        internal void Stop(bool report)
+        {
+            if (!_running)
+                return;
+            _running = false;
+            _owner.UnregisterDamageTarget(Actor);
+            if (!report || ScriptSlot < 0)
+                return;
+            var now = DataTime;
+            var expected = FruDamageShare.Direct(_data, ScriptSlot, Math.Min(now, _data.LogEndsAt)) - FruDamageShare.Direct(_data, ScriptSlot, _startTime);
+            var logged = 100.0 * Math.Max(0, _data.MaxHp - FruDamageShare.Total(_data, now)) / _data.MaxHp;
+            var percent = expected < 1 ? 100 : 100 * PlayerDealt / expected;
+            _owner.DamageMessage(FormattableString.Invariant(
+                $"【輸出統計：{Name}】你的直接傷害 {PlayerDealt:0}，紀錄同位置同一段時間是 {expected:0}（達成 {percent:0}%）。") +
+                FormattableString.Invariant($"血量剩 {Percent:0.0}%，紀錄這時是 {logged:0.0}%。"), echo: true);
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -50,7 +51,12 @@ namespace Simulant.Content.U7a.Presets
             "· 脈衝星震波、記憶終結：全體傷害，只有讀條與演出。記憶終結是狂暴，實戰要在讀完前打完 P3，這裡不計算血量，讀完就結束。\n\n" +
             "各段的時間取自公開的時間軸；段落之間隊員走位的時機與黑色光環的站位是自訂的。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
+
+        // 依輸出扣血：記憶終結結算時暗之巫女的血量要低於 20%，否則全滅〔BossMod：MemorysEndRaidwide／MemorysEndEnrage 的註解〕。
+        // 紀錄那一場結算時還剩 13.8%。暗之巫女在 P3 不會被打倒（下限 1）。
+        private const double MemorysEndThreshold = 20;
+        private BossHealth _health;
 
         // ── 編號 ──〔BossMod〕FRUEnums.cs；技能名稱與讀條秒數已和繁中版客戶端的技能表核對（2026-12-12）。
         private const uint Junction = 40226, HellsJudgment = 40265, BlackHalo = 40290;
@@ -148,6 +154,11 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Oracle.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Oracle);
                 Scene.SetCombatTarget(Scene.Oracle);
+                if (DamageActive)
+                {
+                    _health = new BossHealth(this, "暗之巫女", Scene.Oracle, FruDamageData.P3, floor: 1);
+                    _health.Start();
+                }
             }, "暗之巫女出現");
             timeline.At(HellsJudgmentCastAt, () => CastFrom(Scene.Oracle, (ActionId)HellsJudgment, HellsJudgmentCast), "地獄審判讀條");
             timeline.At(HellsJudgmentCastAt + HellsJudgmentCast, ResolveHellsJudgment, "地獄審判：全隊血量變成 1");
@@ -178,6 +189,14 @@ namespace Simulant.Content.U7a.Presets
             {
                 var helper = Scene.PlaceHelper(ExtraHelper, Center);
                 helper.ExecuteActionEffect(MemorysEndRaidwide, helper, null, AliveParty, 8, 2.1f);
+                if (_health != null)
+                {
+                    _health.Stop(report: true);
+                    if (_health.Percent >= MemorysEndThreshold)
+                        throw new SimMechanicFailedException("記憶終結",
+                            FormattableString.Invariant($"記憶終結結算時暗之巫女還有 {_health.Percent:0.0}%（要低於 {MemorysEndThreshold:0}%）。"));
+                    return;
+                }
                 _host.LogSim("P3 完整：記憶終結讀條結束。實戰要在這之前打完 P3（首領血量低於 20% 時只是全體傷害）。");
             }, "記憶終結結算");
             timeline.At(BossLeavesAt, () =>
@@ -246,6 +265,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void OnStop()
         {
+            _health?.Stop(report: false);
             try
             {
                 foreach (var part in Parts)
