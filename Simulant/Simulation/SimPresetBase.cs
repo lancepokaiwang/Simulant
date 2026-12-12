@@ -311,11 +311,12 @@ namespace Simulant.Simulation
             Scheduler.ScheduleAfter(1.5, () => ToggleStandInMark(marking: true), "標記示範替身");
         }
 
-        // 替身頭上的標記：用聊天指令選中替身再下 /mk，和使用者手動操作相同（使用者實測手動可以顯示；
-        // 走收包入口的 Scene.Mark 實測沒有顯示，2026-12-11）。對同一個目標再下一次同樣的標記會取消，所以結束時再下一次。
-        private const string DemoMarkCommand = "/mk attack1 <t>";
-        private const int DemoMarkSlot = 0;
+        // 替身頭上的標記（攻擊1）。走收包入口設定，設完讀回標記槽確認。
+        // 經過：原作者的參數排法在繁中服會把標記槽寫成 0、不顯示；用聊天指令（/target 名字 → /mk）也沒有成功（2026-12-11 日誌）。
+        // 這裡依序試幾種參數排法，讀回成功就停，並把結果寫進日誌。
+        private const MarkerType DemoMarker = MarkerType.Attack1;
         private int _demoMarkWorld = -1;
+        private int _demoMarkLayout = -1;
 
         private static string TargetSigns()
         {
@@ -328,33 +329,30 @@ namespace Simulant.Simulation
         private void ToggleStandInMark(bool marking)
         {
             var standIn = Scene?.StandIn;
-            if (standIn == null || !standIn.IsActive)
+            var controller = MarkingController.Instance;
+            if (standIn == null || !standIn.IsActive || controller.Ptr == IntPtr.Zero)
                 return;
 
             try
             {
-                var controller = MarkingController.Instance;
-                var already = controller.Ptr != IntPtr.Zero && controller.TargetSign(DemoMarkSlot) == standIn.Id;
-                _host.LogSim($"示範替身的標記（{(marking ? "標上" : "取消")}）：替身 {standIn.Id:X8}，指令前的標記槽 {TargetSigns()}");
-                // 已經標在替身身上時不再下指令，否則會變成取消。
-                if (marking == already)
-                    return;
-
+                var slot = (int)DemoMarker;
+                var source = Me?.Id ?? MarkingController.NoTarget;
+                var wanted = marking ? standIn.Id : MarkingController.NoTarget;
+                _host.LogSim($"示範替身的標記（{(marking ? "標上" : "取消")}）：替身 {standIn.Id:X8}，設定前的標記槽 {TargetSigns()}");
                 if (marking)
                     _demoMarkWorld = _host.WorldGeneration;
-                GameChat.SendCommand("/target " + SimScene.StandInPrefix + Scene.StandInBaseName);
-                Scheduler.ScheduleAfter(0.3, () =>
+                var layouts = _demoMarkLayout >= 0 ? new[] { _demoMarkLayout } : new[] { 0, 1, 2 };
+                foreach (var layout in layouts)
                 {
-                    try
+                    GameMarkers.Mark(DemoMarker, wanted, source, layout);
+                    var now = controller.TargetSign(slot);
+                    _host.LogSim($"示範替身的標記：參數排法 {layout}，標記槽 {slot} 讀回 {now:X8}" + (now == wanted ? "（成功）。" : "（不符）。"));
+                    if (now == wanted)
                     {
-                        GameChat.SendCommand(DemoMarkCommand);
+                        _demoMarkLayout = layout;
+                        return;
                     }
-                    catch (Exception ex)
-                    {
-                        _host.LogWarning($"示範替身的標記指令沒有成功：{ex.Message}");
-                    }
-                }, "對示範替身下標記指令");
-                Scheduler.ScheduleAfter(0.8, () => _host.LogSim($"示範替身的標記：指令後的標記槽 {TargetSigns()}"), "記錄標記結果");
+                }
             }
             catch (Exception ex)
             {
@@ -368,44 +366,7 @@ namespace Simulant.Simulation
                 return;
 
             _demoMarkWorld = -1;
-            var standIn = Scene?.StandIn;
-            if (standIn == null || !standIn.IsActive)
-                return;
-
-            // 停止時排程器即將結束，直接下指令；標記槽讀得到而且不在替身身上時不動。
-            try
-            {
-                var controller = MarkingController.Instance;
-                if (controller.Ptr != IntPtr.Zero && controller.TargetSign(DemoMarkSlot) != standIn.Id)
-                    return;
-                GameChat.SendCommand("/target " + SimScene.StandInPrefix + Scene.StandInBaseName);
-                GameChat.SendCommand(DemoMarkCommand);
-            }
-            catch (Exception ex)
-            {
-                _host.LogWarning($"取消示範替身的標記沒有成功：{ex.Message}");
-            }
-        }
-
-        // 狀態編號查自繁中服客戶端的 Status 表（2026-12-11）：
-        // 626「無法發動技能」鎖技能、不鎖移動；3708「正在觀戰」帶有隱形類狀態共有的旗標（隱遁、透明等都有）。
-        // 使用者實測（2026-12-11）：本人變成半透明，而且無法使用技能。兩個狀態都是常駐，模擬結束時隨其他狀態一起清除。
-        private const ushort SpectatorNoActionStatus = 626;
-        private const ushort SpectatorTransparentStatus = 3708;
-
-        private void ApplySpectatorStatuses()
-        {
-            foreach (var status in new[] { SpectatorNoActionStatus, SpectatorTransparentStatus })
-            {
-                try
-                {
-                    Me.SetStatus(status, 0);
-                }
-                catch (Exception ex)
-                {
-                    _host.LogWarning($"示範模式：旁觀狀態 {status} 沒有附加成功：{ex.Message}");
-                }
-            }
+            ToggleStandInMark(marking: false);
         }
 
         internal virtual bool IsSolo => false;
