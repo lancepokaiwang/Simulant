@@ -73,7 +73,7 @@ namespace Simulant.Content.U7a.Presets
         internal void EmbedInto(SimTimeline timeline, U7aPreset parent, double offset, double preludeLead)
         {
             Origin = parent.Origin + offset;
-            // 前置動作本身用 BeforeOpening 排程；起點早於父時間軸零點時直接排入。
+            // 前置動作本身用 ScheduleAtOrNow 排程；起點早於父時間軸零點時直接排入。
             if (offset - preludeLead < 0)
                 BeforeMainTimeline();
             else
