@@ -20,7 +20,7 @@ namespace Simulant.Content.U7a.Abilities
         {
             var party = fight.Scene.Party;
             var center = Scene.Center;
-            fight.PointEffect(helper, action, center, effectHeading, party);
+            fight.Scene.PointEffect(helper, action, center, effectHeading, party);
             // 站在中線上的人算東側。
             var east = party.Where(actor => actor.Pos.X >= center.X).ToArray();
             var west = party.Where(actor => actor.Pos.X < center.X).ToArray();

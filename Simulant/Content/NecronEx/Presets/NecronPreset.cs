@@ -28,7 +28,9 @@ namespace Simulant.Content.NecronEx.Presets
         public override PhaseData Phase => PhaseData.TerritoryDefaults;
 
         protected static Vector2 Center => Scene.Center;
-        internal readonly SimActor[] Helpers;
+        /// <summary>承載技能演出的假人，整個流程共用場景上的同一批（串接時子段落用的數量不超過最上層）。</summary>
+        internal SimActor[] Helpers => Scene.Helpers;
+        private readonly int _helperCount;
         protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
         internal Scene Arena => Scene;
         protected SimActor Boss { get; private set; }
@@ -60,7 +62,6 @@ namespace Simulant.Content.NecronEx.Presets
         internal void EmbedActors(NecronPreset parent, Action ready)
         {
             Boss = parent.Boss;
-            Array.Copy(parent.Helpers, Helpers, Helpers.Length);
             PrepareAdditionalActors(ready);
         }
 
@@ -143,7 +144,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected NecronPreset(int helperCount)
         {
-            Helpers = new SimActor[helperCount];
+            _helperCount = helperCount;
         }
 
         protected sealed override void BuildTimeline(SimTimeline timeline)
@@ -183,14 +184,14 @@ namespace Simulant.Content.NecronEx.Presets
                 Arena.Party[slot].Heading = (float)Math.PI;
             }
 
-            var actorReady = SimScene.WhenAllActorsReady(Helpers.Length + 1,
+            var actorReady = SimScene.WhenAllActorsReady(_helperCount + 1,
                 () => PrepareAdditionalActors(() => Scheduler.ScheduleAfter(2, BeginExercise, "場景就緒後開始機制")));
             Arena.PrepareNecron(actor =>
             {
                 Boss = actor;
                 actorReady();
             });
-            Arena.SpawnHelpers(Helpers, new Vector3(Center, 0), actorReady, Scene.NecronNameId);
+            Arena.SpawnHelpers(_helperCount, new Vector3(Center, 0), actorReady, Scene.NecronNameId);
         }
 
         private void BeginExercise()

@@ -42,20 +42,20 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
-            ScheduleAtOrNow(-4, () => Scene.SetTankTarget(Shiva), "冰巫女仇恨");
+            ScheduleAtOrNow(-4, () => Scene.SetTankTarget(Scene.Shiva), "冰巫女仇恨");
             foreach (var time in new[] { -3.5, -0.5 })
                 ScheduleAtOrNow(time, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
         }
 
-        private SimActor TopEnmity() => Shiva.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
+        private SimActor TopEnmity() => Scene.Shiva.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
 
         protected override SimTimeline BuildExercise()
             => new SimTimeline()
-                .At(0, () => Shiva.Cast(ActionId.四剑斩_第一击, target: TopEnmity(), castTime: FirstCast, executeOnFinish: false), "四劍斬第一擊讀條")
+                .At(0, () => Scene.Shiva.Cast(ActionId.四剑斩_第一击, target: TopEnmity(), castTime: FirstCast, executeOnFinish: false), "四劍斬第一擊讀條")
                 .At(FirstCast, () =>
                 {
                     _firstTarget = TopEnmity();
-                    Shiva.ExecuteActionEffect(ActionId.四剑斩_第一击, _firstTarget, null, null, 1, 0.6f);
+                    Scene.Shiva.ExecuteActionEffect(ActionId.四剑斩_第一击, _firstTarget, null, null, 1, 0.6f);
                 }, "四劍斬第一擊")
                 .At(FirstCast + 0.5, () =>
                 {
@@ -64,14 +64,14 @@ namespace Simulant.Content.U7a.Presets
                     {
                         var tank = Scene.Party[slot];
                         if (!ReferenceEquals(tank, _firstTarget) && slot != Self)
-                            Scene.EntityManager.UsePartyEnmityAction(tank, true, Shiva);
+                            Scene.EntityManager.UsePartyEnmityAction(tank, true, Scene.Shiva);
                     }
                 }, "隊友坦克挑釁")
-                .At(SecondCastAt, () => Shiva.Cast(ActionId.四剑斩_第二击, target: TopEnmity(), castTime: SecondCast, executeOnFinish: false), "四劍斬第二擊讀條")
+                .At(SecondCastAt, () => Scene.Shiva.Cast(ActionId.四剑斩_第二击, target: TopEnmity(), castTime: SecondCast, executeOnFinish: false), "四劍斬第二擊讀條")
                 .At(SecondCastAt + SecondCast, () =>
                 {
                     var target = TopEnmity();
-                    Shiva.ExecuteActionEffect(ActionId.四剑斩_第二击, target, null, null, 1, 0.6f);
+                    Scene.Shiva.ExecuteActionEffect(ActionId.四剑斩_第二击, target, null, null, 1, 0.6f);
                     if (ReferenceEquals(target, _firstTarget))
                         _host.LogSim("四劍斬兩擊都打在同一人身上：實戰需要無敵，否則會因易傷死亡。");
                 }, "四劍斬第二擊")

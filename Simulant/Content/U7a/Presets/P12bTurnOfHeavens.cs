@@ -328,7 +328,7 @@ namespace Simulant.Content.U7a.Presets
                 var position = Center + ImagePositions[index];
                 var heading = index == 0 ? 0 : (float)position.HeadingTo(Center);
                 // 串接執行時分身要到這段機制才出現，先生成在場外遠處。
-                SpawnMechanicActor(17820, 9708, 3021, 0xA55BF5, Embedded ? Center + new Vector2(0, -300) : position, heading, actor =>
+                Scene.SpawnMechanicActor(17820, 9708, 3021, 0xA55BF5, Embedded ? Center + new Vector2(0, -300) : position, heading, actor =>
                 {
                     _images[index] = actor;
                     actorReady();
@@ -385,7 +385,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(LineCastAt, () =>
                 {
                     CastFrom(north, ActionId.光轮召唤_燃烧击雷, LineCastDuration);
-                    CastFrom(Helper(BurnoutHelper, north.Pos, north.Heading), ActionId.光轮召唤_雷燃爆, (float)(BurnoutAt - LineCastAt), north.Heading);
+                    CastFrom(Scene.PlaceHelper(BurnoutHelper, north.Pos, north.Heading), ActionId.光轮召唤_雷燃爆, (float)(BurnoutAt - LineCastAt), north.Heading);
                 }, "雷直線讀條")
                 .At(LightningLineAt, () => Scene.Run(Line("雷直線", ActionId.光轮召唤_燃烧击雷, north, 10)), "雷直線結算")
                 .At(BurnoutAt, () => Scene.Run(Avoid("雷直線擴寬", ActionId.光轮召唤_雷燃爆, north.Pos, BurnoutHelper,

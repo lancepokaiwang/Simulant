@@ -64,7 +64,6 @@ namespace Simulant.Content.U7a.Presets
         internal void EmbedActors(U7aPreset parent, Action ready)
         {
             Boss = parent.Boss;
-            Array.Copy(parent.Helpers, Helpers, Math.Min(Helpers.Length, parent.Helpers.Length));
             PrepareAdditionalActors(ready);
         }
 
