@@ -27,7 +27,9 @@ namespace Simulant.Core
             ["P41光与暗的龙诗.SquareSwap"] = "Right",
             // 巨集：「紅冰／風優先度（西← H1 MT ST D1 D2 D3 D4 H2 →東）」，對應原作者的「H1 MT ST D1-4 H2（日服）」。
             // 「Y字」是原作者時間結晶原本的預設解法，不必另外設定。
-            ["P42时间结晶.RedPriority"] = "23184567"
+            ["P42时间结晶.RedPriority"] = "23184567",
+            // 巨集：「青 Debuff：attack me 巨集」，招募用語的「自標」。
+            ["P42时间结晶.SelfMark"] = "True"
         };
 
         /// <summary>取得某個預設的某個選項在繁中服的預設值；沒有列出時為 null（沿用原作者的預設值）。</summary>
