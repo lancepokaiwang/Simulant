@@ -312,13 +312,16 @@ namespace Simulant.Simulation
         }
 
         // 狀態編號查自繁中服客戶端的 Status 表（2026-12-11）：
-        // 626「無法發動技能」鎖技能、不鎖移動；3708「正在觀戰」帶有隱形類狀態共有的旗標（隱遁、透明等都有）。
-        // 使用者實測（2026-12-11）：本人變成半透明，而且無法使用技能。兩個狀態都是常駐，模擬結束時隨其他狀態一起清除。
+        // 626「無法發動技能」鎖技能、不鎖移動；616「無形」的旗標和忍者的隱遁完全相同（隱形類狀態共有的旗標）。
+        // 原本半透明用的是 3708「正在觀戰」，使用者實測有變半透明、不能用技能，但之後回報整個操作卡死（不能轉視角、按鍵都沒反應，
+        // 關掉防火牆也一樣，2026-12-11）。原因沒有查明；3708 比其他隱形類狀態多一個和 1268「過場劇情中」相同的旗標，所以先換掉。
+        // 兩個狀態都是常駐，模擬結束時移除。
         private const ushort SpectatorNoActionStatus = 626;
-        private const ushort SpectatorTransparentStatus = 3708;
+        private const ushort SpectatorTransparentStatus = 616;
 
         private void ApplySpectatorStatuses()
         {
+            _spectating = true;
             foreach (var status in new[] { SpectatorNoActionStatus, SpectatorTransparentStatus })
             {
                 try
@@ -381,13 +384,39 @@ namespace Simulant.Simulation
             }
         }
 
+        private bool _spectating;
+
         private protected override void AfterStop()
         {
+            if (_spectating)
+            {
+                _spectating = false;
+                RemoveSpectatorStatuses();
+            }
+
             if (_demoMarkWorld < 0 || _demoMarkWorld != _host.WorldGeneration)
                 return;
 
             _demoMarkWorld = -1;
             ToggleStandInMark(marking: false);
+        }
+
+        // 模擬結束時會話會清掉自己附加的狀態；這裡先明確移除一次，不依賴之後的清理順序。
+        private void RemoveSpectatorStatuses()
+        {
+            foreach (var status in new[] { SpectatorNoActionStatus, SpectatorTransparentStatus })
+            {
+                try
+                {
+                    var me = Scene?.LocalPlayer;
+                    if (me != null && me.IsActive)
+                        me.RemoveStatus(status);
+                }
+                catch (Exception ex)
+                {
+                    _host.LogWarning($"示範模式：旁觀狀態 {status} 沒有移除成功：{ex.Message}");
+                }
+            }
         }
 
         internal virtual bool IsSolo => false;
