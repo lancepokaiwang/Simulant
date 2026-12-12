@@ -22,7 +22,7 @@ namespace Simulant.Tests
             Assert.Equal(20.52, ExplosionData.TowersAt, 10);
             Assert.Equal(21.02, ExplosionData.BurnMarksAt, 10);
             Assert.Equal(4f, ExplosionData.TowerRadius);
-            Assert.Equal(new[] { new Vector2(14, -11), new Vector2(17.5f, 0), new Vector2(14, 11) }, ExplosionData.TowerOffsets);
+            Assert.Equal(new[] { new Vector2(13.1f, -9.2f), new Vector2(16, 0), new Vector2(13.1f, 9.2f) }, ExplosionData.TowerOffsets);
             Assert.Equal(new Vector2(0, 20), ExplosionData.LineOrigin);
             Assert.Equal(15f, ExplosionData.KnockbackDistance);
             Assert.Equal(15f, ExplosionData.TowerDistance);

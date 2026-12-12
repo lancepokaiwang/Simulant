@@ -13,19 +13,19 @@ namespace Simulant.Tests
         [Fact]
         public void Values_match_the_tested_schedule()
         {
-            Assert.Equal(7.18, P1Schedule.OpeningCastAt);
+            Assert.Equal(7.43, P1Schedule.OpeningCastAt);
             Assert.Equal(31.11, P1Schedule.UtopianSkyAt);
             Assert.Equal(48.9, P1Schedule.ImageCyclonicAt);
             Assert.Equal(80.27, P1Schedule.BossReturnsAt);
             Assert.Equal(81.52, P1Schedule.FirstGloryAt);
             Assert.Equal(93.05, P1Schedule.FallOfFaithAt);
-            Assert.Equal(117.06, P1Schedule.SecondGloryAt);
-            Assert.Equal(125.57, P1Schedule.LastTankbusterAt);
-            Assert.Equal(150.5, P1Schedule.EnrageAt);
+            Assert.Equal(116.96, P1Schedule.SecondGloryAt);
+            Assert.Equal(125.48, P1Schedule.LastTankbusterAt);
+            Assert.Equal(151.12, P1Schedule.EnrageAt);
             Assert.Equal(5f, P1Schedule.GloryCast);
             Assert.Equal(9.7f, P1Schedule.EnrageCast);
-            Assert.Equal(155, P1Schedule.DefaultKillTime);
-            Assert.Equal(new[] { 0.05, 3.08, 6.11, 26.65, 29.68, 81.43, 124.01, 132.17, 146.3, 149.3 }, P1Schedule.AutoAttacks);
+            Assert.Equal(158, P1Schedule.DefaultKillTime);
+            Assert.Equal(new[] { 0.29, 3.32, 6.36, 26.85, 29.87, 81.42, 123.92, 132.87, 146.02, 149.04 }, P1Schedule.AutoAttacks);
         }
 
         [Fact]

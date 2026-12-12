@@ -58,9 +58,9 @@ namespace Simulant.Tests
         [Fact]
         public void 職業不在紀錄裡時用位置的平均()
         {
-            const uint warrior = 21;
-            Assert.False(FruDamageData.ActionDamage.ContainsKey(warrior));
-            Assert.Equal((uint)FruDamageData.SlotAverage[0], FruDamageShare.DamageFor(warrior, 0, 7));
+            const uint blueMage = 36;
+            Assert.False(FruDamageData.ActionDamage.ContainsKey(blueMage));
+            Assert.Equal((uint)FruDamageData.SlotAverage[0], FruDamageShare.DamageFor(blueMage, 0, 7));
             var samurai = FruDamageData.ActionDamage[34];
             var action = samurai.Keys.First();
             Assert.Equal((uint)samurai[action], FruDamageShare.DamageFor(34, 4, action));

@@ -54,7 +54,7 @@ namespace Simulant.Content.U7a.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
 
         // 依輸出扣血：記憶終結結算時暗之巫女的血量要低於 20%，否則全滅〔BossMod：MemorysEndRaidwide／MemorysEndEnrage 的註解〕。
-        // 紀錄那一場結算時還剩 13.8%。暗之巫女在 P3 不會被打倒（下限 1）。
+        // 紀錄那一場結算時還剩 13.1%。暗之巫女在 P3 不會被打倒（下限 1）。
         private const double MemorysEndThreshold = 20;
         private BossHealth _health;
 

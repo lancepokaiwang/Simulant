@@ -8,11 +8,13 @@ namespace Simulant.Content.U7a.Data
     /// <para>〔cactbot〕futures_rewritten.txt 的時間軸。</para>
     /// <para>〔截圖〕使用者提供的減傷時間軸截圖，精度 1 秒。</para>
     /// <para>〔原作者〕沿用原作者 P1-3 罪壤斷預設的數值。</para>
+    /// <para>〔九場〕2026-12-12 用九場 FF Logs 公開通關紀錄（含日服）校正：以樂園絕技開始讀條（31.11）對齊，取九場的中位數。
+    /// 九場之間相差多在 0.3 秒內。改動的是開場讀條、第二次光焰圓光、最後一次連鎖爆印銘刻、狂暴讀條與普攻；其餘和九場相差 0.02 秒內，沒有改。</para>
     /// </summary>
     internal static class P1Schedule
     {
-        /// <summary>暴風破＋連鎖爆印銘刻開始讀條。〔FFLogs〕</summary>
-        internal const double OpeningCastAt = 7.18;
+        /// <summary>暴風破＋連鎖爆印銘刻開始讀條。〔九場〕（原本 7.18〔FFLogs〕）</summary>
+        internal const double OpeningCastAt = 7.43;
         /// <summary>樂園絕技開始讀條。〔FFLogs〕</summary>
         internal const double UtopianSkyAt = 31.11;
         /// <summary>暴風破（分身）開始讀條，之後接光輪召喚。〔FFLogs〕</summary>
@@ -24,11 +26,11 @@ namespace Simulant.Content.U7a.Data
         /// <summary>罪壤斷開始讀條。〔FFLogs〕</summary>
         internal const double FallOfFaithAt = 93.05;
         /// <summary>第二次光焰圓光開始讀條。〔FFLogs〕</summary>
-        internal const double SecondGloryAt = 117.06;
+        internal const double SecondGloryAt = 116.96;
         /// <summary>最後一次連鎖爆印銘刻開始讀條，之後接踩塔。〔FFLogs〕</summary>
-        internal const double LastTankbusterAt = 125.57;
-        /// <summary>狂暴開始讀條。〔cactbot〕；〔截圖〕標示 2:35（155 秒），兩者不一致，尚未確認。</summary>
-        internal const double EnrageAt = 150.5;
+        internal const double LastTankbusterAt = 125.48;
+        /// <summary>狂暴開始讀條。〔九場〕其中五場拖到狂暴，都在樂園絕技後 119.95～120.13 秒開始讀（原本 150.5〔cactbot〕，截圖標示 2:35）。</summary>
+        internal const double EnrageAt = 151.12;
 
         /// <summary>光焰圓光的讀條秒數。〔FFLogs〕</summary>
         internal const float GloryCast = 5;
@@ -36,12 +38,12 @@ namespace Simulant.Content.U7a.Data
         internal const float EnrageCast = 9.7f;
 
         /// <summary>
-        /// 首領普攻的時間。前八次為〔FFLogs〕；最後兩次那場記錄已打完 P1，改依〔截圖〕，精度 1 秒。
+        /// 首領普攻的時間。〔九場〕的中位數（最後兩次只有拖到狂暴的五場有）。原本前八次為〔FFLogs〕、最後兩次依〔截圖〕。
         /// 罪壤斷前後的三次由罪壤斷預設自己安排（〔原作者〕），不在這張表裡。
         /// </summary>
-        internal static readonly double[] AutoAttacks = { 0.05, 3.08, 6.11, 26.65, 29.68, 81.43, 124.01, 132.17, 146.3, 149.3 };
+        internal static readonly double[] AutoAttacks = { 0.29, 3.32, 6.36, 26.85, 29.87, 81.42, 123.92, 132.87, 146.02, 149.04 };
 
-        /// <summary>「擊殺時間」選項的預設值：狂暴讀條約一半時擊殺（使用者指定）。</summary>
-        internal const int DefaultKillTime = 155;
+        /// <summary>「擊殺時間」選項的預設值：日野打法建議狂暴讀到約 2/3 時擊殺（使用者說明，2026-12-12；原本是讀到一半的 155）。</summary>
+        internal const int DefaultKillTime = 158;
     }
 }

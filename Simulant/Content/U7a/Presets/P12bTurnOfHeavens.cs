@@ -36,7 +36,8 @@ namespace Simulant.Content.U7a.Presets
     //   火連線在四人分攤（半徑 6）前 10.6 秒出現，分攤在光輪爆炸後 4 秒結算。
     // 依使用者提供的攻略圖與說明：光輪配置、第一組直線（雷，兩段）沿東西向、第二組直線（火，第二段擊退）沿南北向、
     // 開場兩組在 A、C 點、各時間點的站位、連線交換規則。
-    // 推論的部分：光輪距中心的距離（由圖量得約 15）、雷屬擴大時改站西側、五個分身的位置、
+    // 2026-12-12 用九場 FF Logs 紀錄確認：光輪離場中 15、分身的位置（已改成實測值）、兩組直線的方向、光輪分組、各技能的時間。
+    // 推論的部分：雷屬擴大時改站西側、
     // 浮游拘束的時間（借用罪壤斷的間隔）。光輪本體用資料表的模型生成，是否與實戰外觀相同未驗證。
     [PhaseSelectionOrder(1.2)]
     internal sealed class P12b光轮召唤 : U7aPreset
@@ -53,7 +54,7 @@ namespace Simulant.Content.U7a.Presets
             "回到中線旁處理兩組四人分攤。安全側是沒有擴大的那種光輪所在的一側。\n\n" +
             "分攤分為 TH 組（北）與 DPS 組（南）。同組兩人被連線時，優先級低的那位換到另一組，另一組由 MT 或 D1 換過來。" +
             "組內優先級 H1 > H2 > ST > MT、D4 > D3 > D2 > D1。\n\n" +
-            "分身的位置是推論；光輪本體的外觀未經實戰比對。";
+            "光輪與分身的位置、各技能的時間已和九場實戰紀錄核對；光輪本體的外觀未經實戰比對。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -200,11 +201,12 @@ namespace Simulant.Content.U7a.Presets
 
         private static Vector2 HaloPosition(int clockSpot) => Center + HaloRadius * UnitVector(Math.PI - clockSpot * Math.PI / 4);
         private Vector2 LanePosition(int slot, float distance) => Center + new Vector2(_safeSide * distance, _lanes[slot] * LaneOffset);
+        // 2026-12-12 依九場 FF Logs 公開通關紀錄校正（九場都相同）：雷直線的分身在西 20、火直線的分身在北 20、
+        // 連線（罪壤刺）的兩個分身在西南與東南、離場中 20，讀光輪召喚的分身在北 7.5。原本後三者是推論的東 20、南 20、北 12。
         private static readonly Vector2[] ImagePositions =
         {
-            new Vector2(0, 0), new Vector2(-20, 0), new Vector2(0, -20), new Vector2(20, 0), new Vector2(0, 20),
-            // 讀光輪召喚的分身站在 A 點附近（使用者說明）。
-            new Vector2(0, -12)
+            new Vector2(0, 0), new Vector2(-20, 0), new Vector2(0, -20), new Vector2(-14.142f, 14.142f), new Vector2(14.142f, 14.142f),
+            new Vector2(0, -7.5f)
         };
 
         // 開場 MT 組（MT、H1、D1、D3）在 A 點（北）、ST 組（ST、H2、D2、D4）在 C 點（南），光輪召喚開始後才出現光輪（使用者說明）。
