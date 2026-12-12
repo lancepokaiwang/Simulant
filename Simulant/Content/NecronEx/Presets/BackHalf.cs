@@ -42,8 +42,8 @@ namespace Simulant.Content.NecronEx.Presets
         };
 
         [SimOption] public BlueShockwaveTanks Tanks { get; set; }
-        [SimOption(Optional = true)] public bool Hint { get; set; }
-        [SimOption(Optional = true)] public bool Damage { get; set; }
+        [SimOption(IsOptional = true)] public bool Hint { get; set; }
+        [SimOption(IsOptional = true)] public bool Damage { get; set; }
         protected override bool DamageEnabled => Damage;
 
         protected override double StartsAt => NecronSchedule.Grasp1;

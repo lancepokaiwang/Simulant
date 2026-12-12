@@ -114,8 +114,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-3, SetOpeningEnmity, "開場仇恨");
-            BeforeOpening(-2, AttackTopEnmity, "首領普攻");
+            ScheduleAtOrNow(-3, SetOpeningEnmity, "開場仇恨");
+            ScheduleAtOrNow(-2, AttackTopEnmity, "首領普攻");
         }
 
         private static readonly string[] RowNames = { "北排", "中排", "南排" };

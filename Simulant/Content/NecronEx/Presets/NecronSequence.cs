@@ -96,20 +96,20 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-1, SetOpeningEnmity, "開場仇恨");
+            ScheduleAtOrNow(-1, SetOpeningEnmity, "開場仇恨");
             var countdown = CountdownSeconds;
             if (countdown <= 0)
                 return;
 
             // 倒數期間隊友不動手：先清掉共同攻擊的目標，開怪時再指回首領。
             Arena.EntityManager.SetCombatTarget(null);
-            BeforeOpening(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", CountdownStartSound), "開場倒數");
+            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", CountdownStartSound), "開場倒數");
             for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
             {
                 var remaining = second;
-                BeforeOpening(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownTickSound), "開場倒數");
+                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownTickSound), "開場倒數");
             }
-            BeforeOpening(0, () =>
+            ScheduleAtOrNow(0, () =>
             {
                 Arena.EntityManager.SetCombatTarget(Boss);
                 GameChat.SendEcho("戰鬥開始！", CountdownStartSound);

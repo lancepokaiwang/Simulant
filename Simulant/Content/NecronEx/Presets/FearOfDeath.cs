@@ -74,8 +74,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-3, SetOpeningEnmity, "開場仇恨");
-            BeforeOpening(-2, AttackTopEnmity, "首領普攻");
+            ScheduleAtOrNow(-3, SetOpeningEnmity, "開場仇恨");
+            ScheduleAtOrNow(-2, AttackTopEnmity, "首領普攻");
         }
 
         protected override SimPosition InitialPartyPosition(int slot) => PreSpot(slot);

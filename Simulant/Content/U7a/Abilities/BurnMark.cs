@@ -14,7 +14,7 @@ namespace Simulant.Content.U7a.Abilities
     {
         internal static void Detonate(U7aPreset fight)
         {
-            var party = fight.Eden.Party;
+            var party = fight.Scene.Party;
             var snapshot = PartySnapshot.Capture(party);
             // 爆印跟著身上帶有連鎖爆印、而且還活著的人；持有者已陣亡時不會引爆。
             var first = fight.FindAliveWithStatus(StatusId.连锁爆印);

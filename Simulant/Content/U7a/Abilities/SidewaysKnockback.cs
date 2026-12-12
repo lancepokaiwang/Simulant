@@ -18,7 +18,7 @@ namespace Simulant.Content.U7a.Abilities
         /// <param name="ignoreImmunity">為 true 時防擊退技能無效。</param>
         internal static void Resolve(U7aPreset fight, int helper, ActionId action, float effectHeading, float distance, bool ignoreImmunity)
         {
-            var party = fight.Eden.Party;
+            var party = fight.Scene.Party;
             var center = Scene.Center;
             fight.PointEffect(helper, action, center, effectHeading, party);
             // 站在中線上的人算東側。

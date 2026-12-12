@@ -39,7 +39,7 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
         protected override SimTimeline BuildExercise()
         {
@@ -52,7 +52,7 @@ namespace Simulant.Content.U7a.Presets
                     var message = $"臺詞編號 {index}";
                     _host.LogSim(message);
                     GameChat.SendEcho(message);
-                    Eden.ShowDialogue(Self, index, 9707);
+                    Scene.ShowDialogue(Self, index, 9707);
                 }, "播放臺詞");
             }
             return timeline.At(Count * Interval, Complete, "臺詞試聽結束");

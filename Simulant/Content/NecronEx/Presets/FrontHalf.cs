@@ -42,10 +42,10 @@ namespace Simulant.Content.NecronEx.Presets
             CountdownOption(nameof(Countdown))
         };
 
-        [SimOption(Optional = true)] public int Countdown { get; set; }
+        [SimOption(IsOptional = true)] public int Countdown { get; set; }
         protected override int CountdownSeconds => Countdown;
 
-        [SimOption(Optional = true)] public bool Damage { get; set; }
+        [SimOption(IsOptional = true)] public bool Damage { get; set; }
         protected override bool DamageEnabled => Damage;
 
         [SimOption] public BlueShockwaveTanks Tanks { get; set; }

@@ -50,7 +50,7 @@ namespace Simulant.Content.U7a.Abilities
         /// <summary>第一發：瞄準每名還活著的隊員，並記下方向供後續三發使用。</summary>
         internal void FirstCones()
         {
-            var snapshot = PartySnapshot.Capture(_fight.Eden.Party);
+            var snapshot = PartySnapshot.Capture(_fight.Scene.Party);
             var origin = _origin();
             var cones = new List<SimMechanic>();
             for (var i = 0; i < 8; i++)

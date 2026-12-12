@@ -89,7 +89,7 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
         protected override void PrepareExercise()
         {
@@ -108,9 +108,9 @@ namespace Simulant.Content.U7a.Presets
             // 完整流程自行安排開怪時的仇恨與普攻。
             if (SkipOpeningAttacks)
                 return;
-            BeforeOpening(-4, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
+            ScheduleAtOrNow(-4, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
             foreach (var time in new[] { -3.5, -0.5 })
-                BeforeOpening(time, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
+                ScheduleAtOrNow(time, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
         }
 
         protected override SimTimeline BuildExercise()
@@ -149,7 +149,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveStackOrSpread() => Cones.ResolveStackOrSpread(_stack, _stackOnSupports);
 
-        private SimActor TopEnmity() => Eden.EntityManager.GetPartyEnmityOrder(Boss).FirstOrDefault() ?? Eden.Party[0];
+        private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
 
         private void StartTankbuster()
             => Boss.Cast(ActionId.连锁爆印刻, target: TopEnmity(), castTime: TankbusterCastDuration, executeOnFinish: false);

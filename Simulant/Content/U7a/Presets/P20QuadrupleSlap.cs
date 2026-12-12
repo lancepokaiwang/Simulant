@@ -38,16 +38,16 @@ namespace Simulant.Content.U7a.Presets
         }
 
         protected override void PrepareBosses(Action<SimActor> ready)
-            => Eden.PrepareIceMaiden(Center, 0, lightForm: false, ready: ready);
+            => Scene.PrepareIceMaiden(Center, 0, lightForm: false, ready: ready);
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-4, () => Eden.SetTankTarget(Shiva), "冰巫女仇恨");
+            ScheduleAtOrNow(-4, () => Scene.SetTankTarget(Shiva), "冰巫女仇恨");
             foreach (var time in new[] { -3.5, -0.5 })
-                BeforeOpening(time, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
+                ScheduleAtOrNow(time, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
         }
 
-        private SimActor TopEnmity() => Eden.EntityManager.GetPartyEnmityOrder(Shiva).FirstOrDefault() ?? Eden.Party[0];
+        private SimActor TopEnmity() => Shiva.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
 
         protected override SimTimeline BuildExercise()
             => new SimTimeline()
@@ -60,11 +60,11 @@ namespace Simulant.Content.U7a.Presets
                 .At(FirstCast + 0.5, () =>
                 {
                     // 另一位坦克挑釁；那位坦克是玩家本人時由玩家自己處理。
-                    for (var slot = 0; slot < 2 && slot < Eden.Party.Count; slot++)
+                    for (var slot = 0; slot < 2 && slot < Scene.Party.Count; slot++)
                     {
-                        var tank = Eden.Party[slot];
+                        var tank = Scene.Party[slot];
                         if (!ReferenceEquals(tank, _firstTarget) && slot != Self)
-                            Eden.EntityManager.UsePartyEnmityAction(tank, true, Shiva);
+                            Scene.EntityManager.UsePartyEnmityAction(tank, true, Shiva);
                     }
                 }, "隊友坦克挑釁")
                 .At(SecondCastAt, () => Shiva.Cast(ActionId.四剑斩_第二击, target: TopEnmity(), castTime: SecondCast, executeOnFinish: false), "四劍斬第二擊讀條")

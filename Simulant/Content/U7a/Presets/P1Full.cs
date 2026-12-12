@@ -71,13 +71,13 @@ namespace Simulant.Content.U7a.Presets
         private P13罪壤断 _fallOfFaith;
         private P15踩塔 _explosions;
 
-        [SimOption(Optional = true)] public bool SouthQueue { get; set; } = true;
-        [SimOption(Optional = true)] public int Countdown { get; set; }
-        [SimOption(Optional = true)] public int KillTime { get; set; } = P1Schedule.DefaultKillTime;
+        [SimOption(IsOptional = true)] public bool SouthQueue { get; set; } = true;
+        [SimOption(IsOptional = true)] public int Countdown { get; set; }
+        [SimOption(IsOptional = true)] public int KillTime { get; set; } = P1Schedule.DefaultKillTime;
         // 樂園絕技讀條結束後首領消失，到光輪召喚結束後才重新出現，這段期間不扣血。
         private const double BossLeavesAt = UtopianSkyAt + 4.5;
-        [SimOption(Optional = true)] public int CountdownSound { get; set; } = 12;
-        [SimOption(Optional = true)] public int StartSound { get; set; } = 4;
+        [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
+        [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
         private const double BaseLeadIn = 4;
         protected override double OpeningLeadIn => Math.Max(BaseLeadIn, Countdown);
 
@@ -85,7 +85,7 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
         protected override void PrepareExercise()
         {
@@ -120,27 +120,27 @@ namespace Simulant.Content.U7a.Presets
         protected override void SchedulePrelude()
         {
             // 開怪前隊友不動手：先清掉戰鬥目標，開怪時再建立仇恨並指回首領。
-            Eden.EntityManager.SetCombatTarget(null);
-            BeforeOpening(0, () =>
+            Scene.EntityManager.SetCombatTarget(null);
+            ScheduleAtOrNow(0, () =>
             {
                 FaceTopEnmity(Boss);
-                Eden.EntityManager.SetCombatTarget(Boss);
+                Scene.EntityManager.SetCombatTarget(Boss);
             }, "開怪：建立仇恨，隊友開始攻擊");
             if (Countdown > 0)
             {
                 // 倒數期間隊友留在入口，戰鬥開始才走位（使用者說明）。
-                BeforeOpening(-Countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {Countdown} 秒。", StartSound), "開場倒數");
+                ScheduleAtOrNow(-Countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {Countdown} 秒。", StartSound), "開場倒數");
                 for (var second = Math.Min(5, Countdown - 1); second >= 1; second--)
                 {
                     var remaining = second;
-                    BeforeOpening(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownSound), "開場倒數");
+                    ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownSound), "開場倒數");
                 }
-                BeforeOpening(0, () => GameChat.SendEcho("戰鬥開始！", StartSound), "開場倒數結束");
+                ScheduleAtOrNow(0, () => GameChat.SendEcho("戰鬥開始！", StartSound), "開場倒數結束");
             }
 
             foreach (var time in new[] { -3.95, -2.5, -1.0 })
             {
-                BeforeOpening(time, () =>
+                ScheduleAtOrNow(time, () =>
                 {
                     _utopianSky.HideAllImages();
                     _turnOfHeavens.HideEverything();
@@ -148,12 +148,12 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        private SimActor TopEnmity() => Eden.EntityManager.GetPartyEnmityOrder(Boss).FirstOrDefault() ?? Eden.Party[0];
+        private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
 
         private void Glory(SimTimeline timeline, double at)
             => timeline
                 .At(at, () => CastFrom(Boss, ActionId.光焰圆光, GloryCast - 0.3f), "光焰圓光讀條")
-                .At(at + GloryCast, () => Boss.ExecuteActionEffect(ActionId.光焰圆光, Boss, null, Eden.Party, 8, 0.8f), "光焰圓光全體傷害");
+                .At(at + GloryCast, () => Boss.ExecuteActionEffect(ActionId.光焰圆光, Boss, null, Scene.Party, 8, 0.8f), "光焰圓光全體傷害");
 
         protected override SimTimeline BuildExercise()
         {
@@ -172,7 +172,7 @@ namespace Simulant.Content.U7a.Presets
                 _turnOfHeavens.HideEverything();
                 Play(Boss, 7747);
                 Boss.SetTargetable(true);
-                Eden.EntityManager.SetEnemyListVisibility(Boss, true);
+                Scene.EntityManager.SetEnemyListVisibility(Boss, true);
             }, "絕命戰士本體重新出現");
             Glory(timeline, FirstGloryAt);
             _fallOfFaith.EmbedInto(timeline, this, FallOfFaithAt, 3.8);
@@ -182,7 +182,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(EnrageAt, () => CastFrom(Boss, ActionId.光焰圆光_狂暴, EnrageCast), "狂暴讀條")
                 .At(EnrageAt + EnrageCast, () =>
                 {
-                    Boss.ExecuteActionEffect(ActionId.光焰圆光_狂暴, Boss, null, Eden.Party, 8, 0.8f);
+                    Boss.ExecuteActionEffect(ActionId.光焰圆光_狂暴, Boss, null, Scene.Party, 8, 0.8f);
                     _host.LogSim("P1 完整：狂暴讀條結束。實戰要在這之前打完 P1，本輪到此為止。");
                 }, "狂暴結算")
                 .At(EnrageAt + EnrageCast + 2, Complete, "P1 完整結束");

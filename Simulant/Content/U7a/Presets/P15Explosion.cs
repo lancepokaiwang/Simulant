@@ -101,7 +101,7 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
         protected override void PrepareExercise()
         {
@@ -155,12 +155,12 @@ namespace Simulant.Content.U7a.Presets
             // 串接執行時仇恨與普攻由完整流程統一安排。
             if (Embedded)
                 return;
-            BeforeOpening(-4, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
+            ScheduleAtOrNow(-4, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
             foreach (var time in new[] { -3.5, -0.5 })
-                BeforeOpening(time, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
+                ScheduleAtOrNow(time, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
         }
 
-        private SimActor TopEnmity() => Eden.EntityManager.GetPartyEnmityOrder(Boss).FirstOrDefault() ?? Eden.Party[0];
+        private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
 
         private static ActionId TowerAction(int count)
             => count == 1 ? ActionId.踩塔_爆炸1 : count == 2 ? ActionId.踩塔_爆炸2 : count == 3 ? ActionId.踩塔_爆炸3 : ActionId.踩塔_爆炸4;
@@ -209,7 +209,7 @@ namespace Simulant.Content.U7a.Presets
                     var line = Avoid(_fire ? "火直線" : "雷直線", lineAction, Center + LineOrigin, null, ActionArea.Rectangle(80, 10), North,
                         MechanicFailureSeverity.Fatal);
                     line.Visual = result => Boss.ExecuteActionEffect(lineAction, Boss, North, result.HitActors, 8, 0.6f);
-                    Run(line);
+                    Scene.Run(line);
                 }, "直線第一段結算");
 
             if (_fire)
@@ -225,7 +225,7 @@ namespace Simulant.Content.U7a.Presets
             }
             else
             {
-                timeline.At(WideAt, () => Run(Avoid("雷直線擴寬", ActionId.踩塔_雷燃爆, Center + LineOrigin, WideHelper,
+                timeline.At(WideAt, () => Scene.Run(Avoid("雷直線擴寬", ActionId.踩塔_雷燃爆, Center + LineOrigin, WideHelper,
                     ActionArea.Rectangle(80, 20), North, MechanicFailureSeverity.Fatal)), "雷直線擴寬結算");
             }
 
@@ -249,7 +249,7 @@ namespace Simulant.Content.U7a.Presets
                 var point = TowerPosition(index);
                 var name = $"{"北中南"[index]}塔（{count} 人）";
                 var expected = Enumerable.Range(0, 8).Where(slot => _tower[slot] == index).ToArray();
-                var snapshot = PartySnapshot.Capture(Eden.Party);
+                var snapshot = PartySnapshot.Capture(Scene.Party);
                 var tower = new AreaMechanic(name, ActionArea.Circle(TowerRadius), point)
                 {
                     LockedSnapshot = snapshot,
@@ -266,7 +266,7 @@ namespace Simulant.Content.U7a.Presets
                 tower.Failed = result => Report(result.DescribeFailure(name, expected), result);
                 towers.Add(tower);
             }
-            Run(towers);
+            Scene.Run(towers);
         }
     }
 }

@@ -94,14 +94,14 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption] public UtopianSkyVariant Variant { get; set; }
         [SimOption] public UtopianSkyStackRole StackRole { get; set; }
-        [SimOption(Optional = true)] public bool Fidget { get; set; } = true;
+        [SimOption(IsOptional = true)] public bool Fidget { get; set; } = true;
         protected override double OpeningLeadIn => 4;
 
         public P11乐园绝技() : base(16, 9707)
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
         protected override void PrepareExercise()
         {
@@ -162,27 +162,27 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-4, () =>
+            ScheduleAtOrNow(-4, () =>
             {
                 // 串接執行時仇恨與普攻由完整流程統一安排。
                 if (!Embedded)
                     FaceTopEnmity(Boss);
                 // 串接執行時狀態來自前一段的連鎖爆印銘刻，這裡只對還活著的持有者校正剩餘時間；持有者已陣亡就不會有爆印。
-                var holder = Embedded ? FindAliveWithStatus(StatusId.连锁爆印) : Eden.Party.IndexOf(TopEnmity());
+                var holder = Embedded ? FindAliveWithStatus(StatusId.连锁爆印) : Scene.Party.IndexOf(TopEnmity());
                 if (IsAlive(holder))
-                    Eden.Party[holder].SetStatus(StatusId.连锁爆印, (float)(4 + BurnMarkAt), 0, Boss);
+                    Scene.Party[holder].SetStatus(StatusId.连锁爆印, (float)(4 + BurnMarkAt), 0, Boss);
             }, "絕命戰士仇恨與連鎖爆印");
             if (!Embedded)
-                BeforeOpening(-3, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
+                ScheduleAtOrNow(-3, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
             foreach (var time in new[] { -3.9, -2.0, 0.0 })
             {
-                BeforeOpening(time, () =>
+                ScheduleAtOrNow(time, () =>
                 {
                     for (var i = 0; i < _images.Length; i++)
                         ShowImage(i, false, force: true);
                 }, "隱藏全部分身");
             }
-            BeforeOpening(-3.9, () => _host.LogVerbose($"[樂園絕技] 自身位置 {Eden.Party[Self].Pos}，危險方位 " +
+            ScheduleAtOrNow(-3.9, () => _host.LogVerbose($"[樂園絕技] 自身位置 {Scene.Party[Self].Pos}，危險方位 " +
                 string.Join(",", Enumerable.Range(0, 8).Where(i => _dangerousSpot[i]))), "記錄樂園絕技初始狀態");
         }
 
@@ -203,7 +203,7 @@ namespace Simulant.Content.U7a.Presets
                     // 實戰此時場地起霧，每個人只看得到自己身後的分身。
                     _host.EnvironmentService.SetWeather(Scene.P1_Fog.Weather, 2);
                     Boss.SetTargetable(false);
-                    Eden.EntityManager.SetEnemyListVisibility(Boss, false);
+                    Scene.EntityManager.SetEnemyListVisibility(Boss, false);
                 }, "絕命戰士消失")
                 .At(ImagesAppearAt, () => _fogActive = true, "霧中分身開始依距離顯示")
                 .At(ArmsRaisedAt, () =>
@@ -291,7 +291,7 @@ namespace Simulant.Content.U7a.Presets
             if (!_fogActive)
                 return;
 
-            var self = Eden.Party[Self].Pos;
+            var self = Scene.Party[Self].Pos;
             for (var i = 0; i < _images.Length; i++)
             {
                 var show = Vector2.Distance(self, ClockPosition(i, ImageRadius)) <= ImageVisibleRange;
@@ -306,7 +306,7 @@ namespace Simulant.Content.U7a.Presets
             _host.EnvironmentService.SetWeather(Scene.P1.Weather);
         }
 
-        private SimActor TopEnmity() => Eden.EntityManager.GetPartyEnmityOrder(Boss).FirstOrDefault() ?? Eden.Party[0];
+        private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
 
         // 安全線上的隊友不需要進中央，但實戰中仍可能稍微走動（使用者說明）。幅度與機率是自訂的，沒有資料依據。
         private void FidgetSafePlayers()
@@ -338,8 +338,8 @@ namespace Simulant.Content.U7a.Presets
                     // 回到原位的時間必須早於全員出發前往安全線兩端的時間，排不下就不再晃動。
                     if (back + 0.4 > ArmsRaisedAt + 4.5)
                         break;
-                    BeforeOpening(start, () => Move(slot, Spot(target, 0.1f), start + 0.35, start + 0.35 + stay), "隊友小幅走動");
-                    BeforeOpening(back, () => Move(slot, Spot(home, 0.3f), back + 0.4, ArmsRaisedAt + 4.7), "隊友回到原位");
+                    ScheduleAtOrNow(start, () => Move(slot, Spot(target, 0.1f), start + 0.35, start + 0.35 + stay), "隊友小幅走動");
+                    ScheduleAtOrNow(back, () => Move(slot, Spot(home, 0.3f), back + 0.4, ArmsRaisedAt + 4.7), "隊友回到原位");
                     time = back + 0.5 + Random.NextDouble() * 0.6;
                 }
             }
@@ -374,7 +374,7 @@ namespace Simulant.Content.U7a.Presets
                 line.Visual = result => image.ExecuteActionEffect(ActionId.爆破领域, image, heading, result.HitActors, 1, 0.6f);
                 lines.Add(line);
             }
-            Run(lines);
+            Scene.Run(lines);
         }
 
         private void ResolveStackOrSpread()
@@ -401,7 +401,7 @@ namespace Simulant.Content.U7a.Presets
                 for (var slot = 0; slot < 8; slot++)
                     mechanics.Add(Spread("八人分散", slot, ActionId.罪雷_分散, protectCrystal: false));
             }
-            Run(mechanics);
+            Scene.Run(mechanics);
         }
     }
 }
