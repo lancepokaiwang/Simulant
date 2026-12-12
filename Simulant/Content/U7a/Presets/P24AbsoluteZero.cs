@@ -1,0 +1,485 @@
+using Simulant.Core;
+using Simulant.Core.Entity;
+using Simulant.Core.Environment;
+using Simulant.Game;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using static Simulant.Utils.Maths;
+
+namespace Simulant.Content.U7a.Presets
+{
+    // 繁中服分支新增（2026-12-11，依使用者要求「就算跟真實副本有落差也無所謂」製作，沒有實戰記錄檔可對照）。
+    //
+    // 資料來源與可信度：
+    // 〔BossMod〕awgil/ffxiv_bossmod 的 FRU 模組（FRUEnums、FRUStates、P2AbsoluteZero）：實體與技能編號、技能範圍、
+    //   光水晶在離場中 15 米的正點、暗水晶在離場中 8 米的斜點、擊退 10 米、各段相隔的秒數。
+    // 〔cactbot〕futures_rewritten.txt：暗水晶扇形與光水晶圓圈每一次的時間。
+    // 〔遊戲資料〕繁中服客戶端的 BNpcBase、BNpcName、Action、Status 表：模型編號、名稱編號、讀條時間、範圍、凍結狀態的編號。
+    // 〔攻略〕使用者提供的日野攻略（Lily Doll 巨集）：站位與分工。
+    // 〔自訂〕沒有資料、自己定的：光水晶被打掉的時間、永久冰晶被擊碎的時間、連線攻擊開始的時間與留下的出血區域持續多久、
+    //   凍結的秒數、隊員的走位。模擬不計算血量，光水晶和永久冰晶都是時間到就倒。
+    [PhaseSelectionOrder(2.4)]
+    internal sealed class P24绝对零度 : U7aPreset
+    {
+        public override PhaseData Phase => Scene.P2;
+        public override string Name => "P2-4 絕對零度～永久冰晶";
+        public override string Author => "Claude（依 BossMod、cactbot、遊戲資料與日野攻略）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 11);
+        public override string Description =>
+            "繁中版新增，沒有實戰記錄檔可對照，時間與位置取自公開資料，細節和實戰會有落差。不計算血量：光水晶與永久冰晶時間到就會倒。\n\n" +
+            "絕對零度讀條 10 秒，全體傷害後從場中擊退 10 米並凍結。之後場上出現四個光水晶（正點）與四個暗水晶（斜點）。\n" +
+            "· 光水晶：對最近的人腳下放圓圈（半徑 7 米，3.3 秒後爆炸）；之後改成連線最近的人，每 2 秒打一次並留下出血區域。\n" +
+            "· 暗水晶：對最近的人放細長扇形（3.3 秒後發動）。扇形不能打到光水晶和其他人。\n\n" +
+            "日野站位：MT 北、ST 南、D1 西、D2 東，各自在自己的光水晶外側引導圓圈；\n" +
+            "D3 西北、H2 東北、H1 西南、D4 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
+            "只判定你自己：踩到圓圈、出血區域，被別人的扇形打到，或你引導的扇形打到光水晶或其他人時提示。";
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
+
+        // ── 編號 ──〔BossMod〕〔遊戲資料〕
+        private const uint LightCrystalBase = 17827, LightCrystalName = 13555;
+        private const ushort LightCrystalModel = 4353;
+        private const uint DarkCrystalBase = 17828, DarkCrystalName = 13556;
+        private const ushort DarkCrystalModel = 4354;
+        private const uint IceVeilBase = 17829, IceVeilName = 9358;
+        private const ushort IceVeilModel = 476;
+        private const uint AbsoluteZero = 0x9D20, AbsoluteZeroHit = 0x9D8D, SwellingFrost = 0x9D21;
+        private const uint HiemalStormVisual = 0x9D3F, HiemalStorm = 0x9D40, HiemalRay = 0x9D41;
+        private const uint SinboundBlizzardVisual = 0x9D42, SinboundBlizzard = 0x9D46, EndlessIceAge = 0x9D43;
+        private const uint RayTether = 84;
+        private const uint RayVoidzoneObject = 0x1EA1CB;
+        // 〔遊戲資料〕名稱是「凍結」、鎖移動與技能的狀態有好幾個，這裡用編號最新的一個；實戰用的是哪一個沒有資料。
+        private const ushort Frozen = 4150;
+
+        // ── 時間 ──以絕對零度開始讀條為 0 秒。〔BossMod〕各段相隔的秒數；〔cactbot〕每一次扇形與圓圈的時間。
+        private const float CastSeconds = 10;
+        private const double RaidwideAt = 10.9;
+        private const double KnockbackAt = 13.2;
+        private const double CrystalsAt = 32.1;
+        private const double EnrageCastAt = 36.8;
+        private const float EnrageCastSeconds = 40;
+        private const float BaitCastSeconds = 3.3f;
+        private static readonly double[] ConeCastsAt = { 41.9, 47.1, 52.2, 57.4, 62.7, 68.0 };
+        private static readonly double[] StormCastsAt = { 42.9, 46.1, 49.3, 52.4, 55.6, 58.8, 62.0, 65.2 };
+        // 〔自訂〕攻略只說「約第三四次開始」改成連線攻擊；BossMod 的註解說出血區域每 2 秒出現一個。
+        private const double RaysFrom = 52.6;
+        private const double RayInterval = 2;
+        private const double VoidzoneSeconds = 8;
+        private const double VoidzoneActiveAfter = 0.7;
+        // 〔自訂〕光水晶依北、東、南、西的順序倒下；之後蓋婭擊碎永久冰晶。
+        private static readonly double[] LightCrystalDiesAt = { 57.5, 58.5, 59.5, 60.5 };
+        private const double IceVeilBreaksAt = 68;
+        private const double FrozenSeconds = 8;
+
+        // ── 位置 ──〔BossMod〕
+        private const float LightCrystalRadius = 15;
+        private const float DarkCrystalRadius = 8;
+        private const float KnockbackDistance = 10;
+        private static readonly ActionArea StormArea = ActionArea.Circle(7);
+        private static readonly ActionArea RayArea = ActionArea.Circle(4);
+        // 〔BossMod〕扇形的半角是 10 度，長 50 米。
+        private static readonly ActionArea ConeArea = ActionArea.Cone(50, 20);
+        // 〔攻略〕日野站位，以 Dir8 表示（0 北、逆時針）：MT 北、ST 南、H1 西南、H2 東北、D1 西、D2 東、D3 西北、D4 東南。
+        private static readonly int[] JpDir8 = { 0, 4, 3, 7, 2, 6, 1, 5 };
+        private static Vector2 Parked => Center + new Vector2(0, -60);
+
+        private readonly SimActor[] _light = new SimActor[4];
+        private readonly SimActor[] _dark = new SimActor[4];
+        private readonly bool[] _lightAlive = new bool[4];
+        private readonly int[] _rayStep = new int[8];
+        private readonly List<(Vector2 Center, double From, double Until, bool[] Reported)> _voidzones
+            = new List<(Vector2, double, double, bool[])>();
+        private SimActor _iceVeil;
+        private bool _crystalsActive;
+        private bool _floorFrozen;
+        private int _voidzoneCount;
+        private bool _voidzoneObjectFailed;
+
+        protected override double OpeningLeadIn => 3;
+
+        // 輔助施法者：0–3 扇形、4–7 圓圈、8–11 連線攻擊。
+        public P24绝对零度() : base(12, LightCrystalName)
+        {
+        }
+
+        protected override void PrepareBosses(Action<SimActor> ready)
+            => Scene.PrepareIceMaiden(Center, 0, lightForm: true, ready: ready);
+
+        protected override SimPosition InitialPartyPosition(int slot) => PreKnockbackSpot(slot);
+
+        protected override void PrepareAdditionalActors(Action ready)
+        {
+            var actorReady = SimScene.WhenAllActorsReady(9, ready);
+            for (var i = 0; i < 4; i++)
+            {
+                var index = i;
+                Spawn(LightCrystalBase, LightCrystalName, LightCrystalModel, actor => _light[index] = actor);
+                Spawn(DarkCrystalBase, DarkCrystalName, DarkCrystalModel, actor => _dark[index] = actor);
+            }
+            Spawn(IceVeilBase, IceVeilName, IceVeilModel, actor => _iceVeil = actor);
+
+            void Spawn(uint baseId, uint nameId, ushort model, Action<SimActor> assign)
+                => Scene.SpawnMechanicActor(new NetworkNpcSpawnSpec
+                {
+                    BNpcBaseId = baseId,
+                    BNpcNameId = nameId,
+                    ModelCharaId = model,
+                    Pos = new Vector3(Parked, 0),
+                    Heading = 0
+                }, actor =>
+                {
+                    assign(actor);
+                    actorReady();
+                });
+        }
+
+        protected override void BeforeMainTimeline()
+        {
+            ScheduleAtOrNow(-3, () => Scene.SetTankTarget(Scene.Shiva), "冰巫女仇恨");
+            ScheduleAtOrNow(-2, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
+            ScheduleAtOrNow(-3, () => MoveAll(PreKnockbackSpot, 0.5, KnockbackAt - 0.2), "擊退前各自站在自己的方位");
+        }
+
+        // ── 站位 ──
+
+        private static bool IsCardinal(int slot) => JpDir8[slot] % 2 == 0;
+
+        /// <summary>擊退前離場中 6 米，擊退 10 米後落在 16 米處，不會碰到場邊。〔自訂〕</summary>
+        private static SimPosition PreKnockbackSpot(int slot)
+            => SimPosition.AnnularSector(Center, 6, JpDir8[slot].Dir8ToRad(), 0.3f, 2.0.Deg());
+
+        /// <summary>水晶階段的基本站位：正點的人在光水晶外側（離場中 19 米），斜點的人在暗水晶外側（離場中 9.5 米）。</summary>
+        private static Vector2 DutyPoint(int slot, double offsetDegrees = 0)
+            => Center + Polar(IsCardinal(slot) ? 19 : 9.5f, JpDir8[slot].Dir8ToRad() + offsetDegrees.Deg());
+
+        private static Vector2 LightCrystalPosition(int index) => Center + PolarDir8(LightCrystalRadius, index * 2);
+        private static Vector2 DarkCrystalPosition(int index) => Center + PolarDir8(DarkCrystalRadius, index * 2 + 1);
+
+        /// <summary>
+        /// 正點隊員躲圓圈與出血區域的走法〔自訂〕：圓圈階段在自己方位兩側各 12 度的兩個點之間來回（相距約 7.9 米）；
+        /// 連線攻擊階段每被打一次就沿場邊往前走 13 度（約 4.3 米），離開剛留下的出血區域。
+        /// </summary>
+        private void StepCardinals(bool ray)
+        {
+            for (var slot = 0; slot < 8; slot++)
+            {
+                if (!IsCardinal(slot) || !_lightAlive[JpDir8[slot] / 2])
+                    continue;
+                _rayStep[slot]++;
+                var step = _rayStep[slot];
+                var angle = ray ? -12 + 13 * step : (step % 2 == 0 ? -12 : 12);
+                Move(slot, Spot(DutyPoint(slot, angle), 0.3f), Now + 1.6, Now + 30, urgent: true);
+            }
+        }
+
+        // ── 時間軸 ──
+
+        protected override SimTimeline BuildExercise()
+        {
+            var timeline = new SimTimeline()
+                .At(0, () => CastFrom(Scene.Shiva, (ActionId)AbsoluteZero, CastSeconds), "絕對零度讀條")
+                .At(RaidwideAt, () => Scene.Shiva.ExecuteActionEffect(AbsoluteZeroHit, Scene.Shiva, null, AliveParty, 8, 2.1f), "絕對零度全體傷害")
+                .At(KnockbackAt, SwellingFrostKnockback, "擊退並凍結")
+                .At(KnockbackAt + 1.2, FreezeArena, "冰巫女被冰封，場地結冰")
+                .At(KnockbackAt + 1.2 + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
+                    CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
+                .At(CrystalsAt, ShowCrystals, "光水晶與暗水晶出現")
+                .At(EnrageCastAt, () => _iceVeil.Cast(EndlessIceAge, target: _iceVeil, castTime: EnrageCastSeconds, executeOnFinish: false),
+                    "永久冰晶讀條（時間切）")
+                .At(IceVeilBreaksAt, BreakIceVeil, "永久冰晶被擊碎")
+                .At(IceVeilBreaksAt + 3, Complete, "永久冰晶階段結束");
+
+            foreach (var at in ConeCastsAt)
+            {
+                var castAt = at;
+                timeline.At(castAt, () => CastCones(castAt), "暗水晶瞄準最近的人");
+            }
+            foreach (var at in StormCastsAt)
+            {
+                var castAt = at;
+                timeline.At(castAt, () => CastStorms(castAt), "光水晶在最近的人腳下放圓圈");
+            }
+            for (var at = RaysFrom; at < LightCrystalDiesAt.Max(); at += RayInterval)
+                timeline.At(at, HitRays, "光水晶的連線攻擊");
+            for (var i = 0; i < LightCrystalDiesAt.Length; i++)
+            {
+                var index = i;
+                timeline.At(LightCrystalDiesAt[index], () => KillLightCrystal(index), "光水晶被打倒");
+            }
+            return timeline;
+        }
+
+        private void SwellingFrostKnockback()
+        {
+            var helper = Scene.PlaceHelper(0, Center);
+            helper.ExecuteActionEffect(SwellingFrost, helper, null, AliveParty, 8, 2.1f);
+            SimKnockback.Resolve(Scheduler, AliveParty, KnockbackEffect.Radial(Center, KnockbackDistance, 0.6f),
+                suspendFor: FrozenSeconds + 1.2, name: "從場中擊退");
+        }
+
+        private void FreezeArena()
+        {
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+                if (IsAlive(slot))
+                    Scene.Party[slot].SetStatus(Frozen, (float)FrozenSeconds, 0, Scene.Shiva);
+
+            Scene.Shiva.StopCasting();
+            Scene.Shiva.SetTargetable(false);
+            Scene.Shiva.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+            Scene.SetCombatTarget(null);
+            // 場地效果的編號與數值取自原作者的 Scene.P25 與「P2-1 鑽石星塵」。
+            Scene.PlayMapEffect(0x17, 0x20, 16);
+            Scene.PlayMapEffect(0x18, 0x2, 1);
+            _floorFrozen = true;
+            _iceVeil.ActorSetPos(new Vector3(Center, 0), 0);
+        }
+
+        private void ShowCrystals()
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                _light[i].ActorSetPos(new Vector3(LightCrystalPosition(i), 0), 0);
+                _light[i].SetTargetable(true);
+                _light[i].SetEnemyListVisibility(true);
+                _lightAlive[i] = true;
+                _dark[i].ActorSetPos(new Vector3(DarkCrystalPosition(i), 0), 0);
+                _dark[i].SetTargetable(true);
+            }
+            _iceVeil.SetTargetable(true);
+            _iceVeil.SetEnemyListVisibility(true);
+            _crystalsActive = true;
+            _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。模擬不計算血量，光水晶約 25 秒後依北、東、南、西的順序倒下。");
+            Poll(0.25, WatchVoidzones, "檢查出血區域");
+        }
+
+        // ── 暗水晶的扇形 ──
+
+        private void CastCones(double castAt)
+        {
+            if (!_crystalsActive)
+                return;
+
+            var snapshot = PartySnapshot.Capture(AliveParty);
+            for (var i = 0; i < 4; i++)
+            {
+                var index = i;
+                var origin = DarkCrystalPosition(index);
+                var nearest = snapshot.Nearest(origin);
+                if (!nearest.HasValue)
+                    continue;
+
+                var target = nearest.Value;
+                var heading = (float)origin.HeadingTo(target.Position);
+                _dark[index].ActorMove(_dark[index].Pos3D, heading, 90);
+                _dark[index].Cast(SinboundBlizzardVisual, target: _dark[index], castTime: BaitCastSeconds, executeOnFinish: false);
+                var helper = Scene.PlaceHelper(index, origin, heading);
+                helper.Cast(SinboundBlizzard, target: helper, omenHeading: heading, castTime: BaitCastSeconds, executeOnFinish: false);
+                Scheduler.Schedule(Origin + castAt + BaitCastSeconds, () => ResolveCone(index, origin, heading, target.Slot), "暗水晶的扇形發動");
+            }
+        }
+
+        private void ResolveCone(int index, Vector2 origin, float heading, int baiter)
+        {
+            var snapshot = PartySnapshot.Capture(AliveParty);
+            var hit = snapshot.InArea(ConeArea, origin, heading);
+            var helper = Scene.PlaceHelper(index, origin, heading);
+            helper.ExecuteActionEffect(SinboundBlizzard, helper, heading, hit.Select(member => member.Actor), 8, 0.6f);
+
+            const string name = "暗水晶的扇形";
+            if (baiter == Self)
+            {
+                // 光水晶的身體半徑 1.5 米〔BossMod〕；這裡只看中心點，擦邊不算。
+                var crystals = Enumerable.Range(0, 4).Where(i => _lightAlive[i] && ConeArea.Contains(LightCrystalPosition(i), origin, heading)).ToArray();
+                if (crystals.Length != 0)
+                    Warn(name, "你引導的扇形打到了光水晶（實戰中被打到的光水晶會獲得 90% 減傷）。");
+                if (hit.Any(member => member.Slot != Self))
+                    Warn(name, "你引導的扇形打到了其他人。");
+            }
+            else if (hit.Any(member => member.Slot == Self))
+                Warn(name, "被別人引導的扇形打到。");
+        }
+
+        // ── 光水晶的圓圈與連線攻擊 ──
+
+        private void CastStorms(double castAt)
+        {
+            if (!_crystalsActive)
+                return;
+
+            var snapshot = PartySnapshot.Capture(AliveParty);
+            for (var i = 0; i < 4; i++)
+            {
+                if (!_lightAlive[i])
+                    continue;
+                var index = i;
+                var nearest = snapshot.Nearest(LightCrystalPosition(index));
+                if (!nearest.HasValue)
+                    continue;
+
+                var position = nearest.Value.Position;
+                _light[index].ExecuteActionEffect(HiemalStormVisual, _light[index], null, null, 1, 0.6f);
+                var helper = Scene.PlaceHelper(4 + index, position);
+                helper.Cast(HiemalStorm, target: helper, omenPosition: new Vector3(position, 0), castTime: BaitCastSeconds, executeOnFinish: false);
+                Scheduler.Schedule(Origin + castAt + BaitCastSeconds, () => ResolveStorm(index, position), "光水晶的圓圈爆炸");
+            }
+            // 隊員在圓圈出現後離開原地。
+            if (Now < RaysFrom)
+                StepCardinals(ray: false);
+        }
+
+        private void ResolveStorm(int index, Vector2 position)
+        {
+            var snapshot = PartySnapshot.Capture(AliveParty);
+            var hit = snapshot.InArea(StormArea, position);
+            var helper = Scene.PlaceHelper(4 + index, position);
+            helper.ExecuteActionEffectAt(HiemalStorm, new Vector3(position, 0), 0, 0.6f, hit.Select(member => member.Actor), 8);
+            if (hit.Any(member => member.Slot == Self))
+                Warn("光水晶的圓圈", "站在圓圈裡。");
+        }
+
+        private void HitRays()
+        {
+            if (!_crystalsActive)
+                return;
+
+            var snapshot = PartySnapshot.Capture(AliveParty);
+            for (var i = 0; i < 4; i++)
+            {
+                if (!_lightAlive[i])
+                    continue;
+                var nearest = snapshot.Nearest(LightCrystalPosition(i));
+                if (!nearest.HasValue)
+                    continue;
+
+                var target = nearest.Value;
+                _light[i].TetherTo(target.Actor, RayTether);
+                var hit = snapshot.InArea(RayArea, target.Position);
+                var helper = Scene.PlaceHelper(8 + i, target.Position);
+                helper.ExecuteActionEffect(HiemalRay, target.Actor, null, hit.Select(member => member.Actor), 8, 0.6f);
+                if (target.Slot != Self && hit.Any(member => member.Slot == Self))
+                    Warn("光水晶的連線攻擊", "站在被連線的人旁邊。");
+                AddVoidzone(target.Position);
+            }
+            StepCardinals(ray: true);
+        }
+
+        private void AddVoidzone(Vector2 position)
+        {
+            var index = _voidzoneCount++;
+            _voidzones.Add((position, Now + VoidzoneActiveAfter, Now + VoidzoneSeconds, new bool[1]));
+            if (_voidzoneObjectFailed)
+                return;
+
+            // 出血區域的地面特效〔BossMod：物件編號〕。生成的其他參數沒有資料，照原作者冰圈的寫法；顯示不出來時只影響外觀，判定照常。
+            try
+            {
+                var puddle = Scene.SpawnEObj(new EventObjectSpawnSpec
+                {
+                    Index = (byte)(40 + index % 24),
+                    BaseId = RayVoidzoneObject,
+                    EventId = 0x800375BF,
+                    TargetableFlags = 5,
+                    Pos = new Vector3(position, 0)
+                });
+                Scheduler.ScheduleAfter(VoidzoneSeconds, () => Scene.RemoveEObj(puddle), "回收出血區域");
+            }
+            catch (Exception ex)
+            {
+                _voidzoneObjectFailed = true;
+                _host.LogWarning($"出血區域的地面特效生成失敗，之後只做判定、不顯示：{ex.Message}");
+            }
+        }
+
+        private bool WatchVoidzones()
+        {
+            if (!_crystalsActive && _voidzones.Count == 0)
+                return false;
+
+            var now = Now;
+            _voidzones.RemoveAll(zone => now >= zone.Until);
+            if (!IsAlive(Self))
+                return true;
+            var position = Scene.Party[Self].JudgementPosition;
+            foreach (var zone in _voidzones)
+            {
+                if (now < zone.From || zone.Reported[0] || Vector2.Distance(position, zone.Center) > 4)
+                    continue;
+                zone.Reported[0] = true;
+                Warn("光水晶留下的出血區域", "踩進出血區域。");
+            }
+            return true;
+        }
+
+        private void KillLightCrystal(int index)
+        {
+            if (!_lightAlive[index])
+                return;
+            _lightAlive[index] = false;
+            var crystal = _light[index];
+            crystal.CancelTether();
+            crystal.TakeDamage(uint.MaxValue);
+            crystal.Despawn(2, "回收光水晶");
+            if (_lightAlive.Any(alive => alive))
+                return;
+
+            _host.LogSim("四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打到 50% 以下；模擬不計算血量。");
+            // 剩下的人回到各自方位，離場中 12 米。
+            for (var slot = 0; slot < 8; slot++)
+                if (IsCardinal(slot))
+                    Move(slot, Spot(Center + PolarDir8(12, JpDir8[slot]), 0.5f), Now + 3, Now + 30);
+        }
+
+        private void BreakIceVeil()
+        {
+            _crystalsActive = false;
+            _iceVeil.StopCasting();
+            _iceVeil.SetTargetable(false);
+            foreach (var crystal in _dark)
+            {
+                crystal.StopCasting();
+                crystal.SetTargetable(false);
+            }
+            RestoreFloor();
+            var message = "永久冰晶被擊碎（蓋婭的演出與轉場沒有製作）。接下來是 P3。";
+            _host.LogSim(message);
+            GameChat.SendEcho(message, playSound: false);
+        }
+
+        private void RestoreFloor()
+        {
+            if (!_floorFrozen)
+                return;
+            _floorFrozen = false;
+            // 數值取自原作者「P2-1 鑽石星塵」恢復地板與關閉場地物件的寫法。
+            Scene.PlayMapEffect(0x17, 0x40, 1);
+            Scene.PlayMapEffect(0x18, 0x8, 4);
+        }
+
+        protected override void OnStop()
+        {
+            try
+            {
+                RestoreFloor();
+            }
+            catch (Exception)
+            {
+                // 停止時場景可能已經在清理，恢復失敗不影響停止。
+            }
+            finally
+            {
+                base.OnStop();
+            }
+        }
+
+        private void Warn(string name, string reason)
+            => Report(MechanicError.Rule(name, new[] { Self }, reason).WithAttribution(new[] { Self }));
+    }
+}
