@@ -50,12 +50,33 @@ namespace Simulant.Content.U7a.Presets
             _host.LogSim(FormattableString.Invariant($"依輸出扣血：開啟。練習者職業編號 {job}，") +
                 (FruDamageData.ActionDamage.ContainsKey(job) ? "使用紀錄裡這個職業每個技能的平均傷害。" : "紀錄裡沒有這個職業，每一下都用這個位置的平均傷害。"));
             Scene.EntityManager.PlayerDamageResolver = (source, action, target) =>
-                root._damageTargets.ContainsKey(target.Id) ? FruDamageShare.DamageFor(job, slot, action) : (uint?)null;
+            {
+                if (!root._damageTargets.ContainsKey(target.Id))
+                    return null;
+                var amount = FruDamageShare.DamageFor(job, slot, action);
+                // 傷害降低、破滅刻印（死亡刻印）都是造成的傷害降低 90%（使用者說明）。
+                return OutputFactor(slot) < 1 ? (uint)(amount * DamageDownFactor) : amount;
+            };
             Scene.EntityManager.PlayerDamageApplied = (source, action, target, amount) =>
             {
                 if (root._damageTargets.TryGetValue(target.Id, out var handler))
                     handler(amount);
             };
+        }
+
+        /// <summary>傷害降低與破滅刻印造成的傷害倍率（降低 90%，使用者說明）。</summary>
+        internal const double DamageDownFactor = 0.1;
+
+        /// <summary>
+        /// 某位隊員目前的輸出倍率：陣亡 0；身上有傷害降低或破滅刻印（死亡刻印）0.1；否則 1。
+        /// 依輸出扣血時，模擬隊員照紀錄的輸出乘上這個倍率，練習者的每一下也乘上這個倍率（使用者要求：犯錯就打不掉）。
+        /// </summary>
+        internal double OutputFactor(int slot)
+        {
+            if (slot < 0 || slot >= Scene.Party.Count || !IsAlive(slot))
+                return 0;
+            var entity = Scene.Party[slot].Entity;
+            return entity.HasStatus(DamageDown) || entity.HasStatus(StatusId.死亡刻印) ? DamageDownFactor : 1;
         }
 
         internal void RegisterDamageTarget(SimActor actor, Action<uint> onPlayerDamage)
@@ -189,8 +210,7 @@ namespace Simulant.Content.U7a.Presets
         private readonly Action _onZero;
         private bool _running;
         private double _startTime;
-        private double _scriptedStart;
-        private double _scriptedDone;
+        private double _lastDrain;
         private uint _floor;
 
         /// <param name="offset">預設的時間（Now）加上這個值才是紀錄裡該階段的時間。</param>
@@ -225,8 +245,7 @@ namespace Simulant.Content.U7a.Presets
             _running = true;
             _startTime = DataTime;
             Hp = Math.Max(0, _data.MaxHp - FruDamageShare.Total(_data, _startTime));
-            _scriptedStart = FruDamageShare.Scripted(_data, ScriptSlot, _startTime);
-            _scriptedDone = 0;
+            _lastDrain = _startTime;
             Show();
             _owner.RegisterDamageTarget(Actor, amount =>
             {
@@ -245,14 +264,29 @@ namespace Simulant.Content.U7a.Presets
             }, Name + "：依紀錄扣血");
         }
 
+        /// <summary>
+        /// 每 0.5 秒照紀錄扣一次：這段時間全隊的傷害，扣掉練習者自己的直接傷害；其他位置陣亡的不算、有傷害降低或破滅刻印的只算 10%。
+        /// 只調整直接傷害，寵物與持續傷害照紀錄（資料沒有分到人）。
+        /// </summary>
         private void Drain()
         {
-            var target = FruDamageShare.Scripted(_data, ScriptSlot, DataTime) - _scriptedStart;
-            var delta = target - _scriptedDone;
-            if (delta < 1)
+            var now = DataTime;
+            var from = _lastDrain;
+            if (now <= from)
                 return;
-            _scriptedDone = target;
-            Hit(delta);
+            _lastDrain = now;
+            var amount = FruDamageShare.Total(_data, now) - FruDamageShare.Total(_data, from);
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var direct = FruDamageShare.Direct(_data, slot, now) - FruDamageShare.Direct(_data, slot, from);
+                if (direct <= 0)
+                    continue;
+                if (slot == ScriptSlot)
+                    amount -= direct;
+                else
+                    amount -= direct * (1 - _owner.OutputFactor(slot));
+            }
+            Hit(amount);
         }
 
         private void Hit(double amount)
