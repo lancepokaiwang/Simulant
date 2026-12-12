@@ -76,6 +76,38 @@ namespace Simulant.Content.U7a.Presets
             Kill(Enumerable.Range(0, Scene.Party.Count));
         }
 
+        /// <summary>易傷的秒數〔自訂〕：沒有實戰紀錄（九場通關紀錄裡沒人被這些技能打到），沿用原作者同類機制（強放逐、光之海嘯）的 1.956 秒。</summary>
+        protected const float PunishVulnerabilitySeconds = 1.956f;
+
+        /// <summary>
+        /// 被機制打到的處罰（2026-12-12 補上；給繁中服新做、沒有走通用判定的段落用，規則同 FailurePenalty 與使用者確認的「易傷時再被打到必死」）：
+        /// 身上已有易傷再被打到、或 lethal 為 true（傷害遠超過血量上限）就陣亡；否則附加易傷與傷害降低。
+        /// 關閉「失誤致死」時照原作者的行為：致命的直接中斷模擬，非致命的只提示。
+        /// </summary>
+        protected void PunishHit(int slot, string mechanic, string reason, SimActor source, bool lethal = false)
+        {
+            if (!IsAlive(slot))
+                return;
+            var actor = Scene.Party[slot];
+            var vulnerable = actor.Entity.HasStatus(StatusId.魔法受伤加重) || actor.Entity.HasStatus(StatusId.物理受伤加重);
+            var fatal = lethal || vulnerable;
+            var why = vulnerable && !lethal ? reason + "身上還有易傷又被打中。" : reason;
+            Report(Simulant.Simulation.Mechanics.MechanicError.Rule(mechanic, new[] { slot }, why).WithAttribution(new[] { slot }));
+            if (!DeathOnFailure)
+            {
+                if (fatal)
+                    throw new SimMechanicFailedException(mechanic, why, alreadyReported: true);
+                return;
+            }
+            if (fatal)
+            {
+                Kill(new[] { slot });
+                return;
+            }
+            actor.SetStatus(StatusId.魔法受伤加重, PunishVulnerabilitySeconds, 0, source ?? Boss);
+            ApplyDamageDown(new[] { slot }, source ?? Boss);
+        }
+
         internal void DamageMessage(string message, bool echo)
         {
             _host.LogSim(message);

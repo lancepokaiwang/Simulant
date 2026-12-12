@@ -269,15 +269,17 @@ namespace Simulant.Content.U7a.Presets
             Scene.Oracle.ExecuteActionEffect(BlackHalo, target, heading, hit.Select(member => member.Actor), 8, 0.6f);
 
             const string name = "黑色光環";
-            var selfHit = hit.Any(member => member.Slot == Self);
-            if (IsDemo || !IsAlive(Self))
+            // 〔FF Logs〕九場紀錄裡黑色光環一下約是血量上限的 237%：非坦克被打到必死。
+            foreach (var member in hit.Where(member => member.Slot >= 2).ToArray())
+                PunishHit(member.Slot, name, "不是坦克卻被扇形打到。", Scene.Oracle, lethal: true);
+            if (IsDemo || !IsAlive(Self) || Self >= 2)
                 return;
-            if (Self < 2 && !selfHit)
+            var selfHit = hit.Any(member => member.Slot == Self);
+            if (!selfHit)
                 Warn(name, "坦克沒有進扇形一起分攤。");
-            else if (Self >= 2 && selfHit)
-                Warn(name, "不是坦克卻被扇形打到。");
-            else if (Self < 2 && hit.Count(member => member.Slot < 2) < 2)
-                Warn(name, "扇形裡只有一位坦克（另一位沒有進來分攤）。");
+            else if (hit.Count(member => member.Slot < 2) < 2)
+                // 一位坦克單吃約 237%，實戰要開無敵；模擬器不判斷減傷技能，只提示。
+                Warn(name, "扇形裡只有一位坦克（另一位沒有進來分攤；沒開無敵的話實戰會死）。");
         }
 
         protected override void OnStop()
