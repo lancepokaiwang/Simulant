@@ -32,6 +32,9 @@ namespace Simulant.Simulation
                 TypeDescriptor.GetConverter(typeof(T)).ConvertToInvariantString(value);
         }
 
+        internal override string SerializeCurrentValue()
+            => TypeDescriptor.GetConverter(typeof(T)).ConvertToInvariantString(GetValue());
+
         internal override void RestoreValue(string value)
             => SetValue((T)TypeDescriptor.GetConverter(typeof(T)).ConvertFromInvariantString(value));
 

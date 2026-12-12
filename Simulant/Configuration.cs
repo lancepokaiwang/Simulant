@@ -48,6 +48,17 @@ namespace Simulant
 
         public bool ShouldSerializePresets() => Presets.Count != 0;
 
+        /// <summary>同一個副本裡各預設共用的選項值（繁中服分支新增，見 Core/SharedOptionStore.cs）。</summary>
+        [XmlArrayItem("Shared")]
+        public List<Core.SharedOptionConfiguration> SharedOptions { get; set; } = new List<Core.SharedOptionConfiguration>();
+
+        public bool ShouldSerializeSharedOptions() => SharedOptions.Count != 0;
+
+        /// <summary>「連續 n 輪」上次填的輪數（繁中服分支新增）。</summary>
+        public int RepeatCount { get; set; } = 1;
+
+        public bool ShouldSerializeRepeatCount() => RepeatCount > 1;
+
         /// <summary>读取指定单练保存的选项。使用默认设置的单练在配置中没有记录。</summary>
         internal PresetConfiguration OptionsFor<TPreset>() where TPreset : SimPresetBase
             => Presets.Find(preset => preset.Id == typeof(TPreset).FullName) ?? new PresetConfiguration();
@@ -82,6 +93,8 @@ namespace Simulant
                 GameDataLanguage = GameDataLanguage,
                 ClientProfile = ClientProfile,
                 Studio = Studio.WithClampedSize(),
+                SharedOptions = Core.SharedOptionStore.Copy(SharedOptions),
+                RepeatCount = RepeatCount < 1 ? 1 : RepeatCount,
                 Presets = (Presets ?? new List<PresetConfiguration>()).Where(preset => preset.Options.Count != 0)
                     .Select(preset => new PresetConfiguration
                     {

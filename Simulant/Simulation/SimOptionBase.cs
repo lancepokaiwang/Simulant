@@ -72,6 +72,13 @@ namespace Simulant.Simulation
         {
         }
 
+        /// <summary>目前的值，和預設值相同時也照樣傳回（繁中服分支新增，跨預設共用選項時使用）。純說明沒有值，傳回 null。</summary>
+        internal virtual string SerializeCurrentValue() => null;
+
+        /// <summary>跨預設共用選項時的識別：屬性名稱、選項型別、顯示文字都相同才視為同一個設定（繁中服分支新增）。</summary>
+        internal string ShareKey => string.IsNullOrEmpty(PropertyName) ? null
+            : Simulant.Core.SharedOptionStore.Key(PropertyName, GetType().ToString(), _labelText);
+
         internal virtual void ApplyTo(object target, Random random = null)
         {
             // Implemented in SimOption<T> and will be ignored when the option is not SimOption<T>, such as LabelOption.

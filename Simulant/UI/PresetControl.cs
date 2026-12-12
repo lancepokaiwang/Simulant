@@ -156,6 +156,19 @@ namespace Simulant.UI
         internal void Bind(PluginHost host)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
+            // 繁中服分支新增：還原並記住「連續 n 輪」。
+            _numRepeat.Value = Math.Max(_numRepeat.Minimum, Math.Min(_numRepeat.Maximum, host.Configuration.RepeatCount));
+            _numRepeat.ValueChanged += (sender, e) =>
+            {
+                try
+                {
+                    _host.SaveRepeatCount((int)_numRepeat.Value);
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning("儲存連續練習輪數失敗：" + error.Message);
+                }
+            };
             _sessionStateTimer.Start();
             UpdateButtons();
         }
@@ -215,8 +228,24 @@ namespace Simulant.UI
         private void RebuildOptions(SimPresetBase preset)
         {
             var saved = _host?.Configuration.Presets.Find(item => item.Id == preset.GetType().FullName);
+            var shared = _host?.Configuration.SharedOptions;
             _optionEditor.Build(preset.AllOptions, option =>
             {
+                // 繁中服分支新增：同一個副本的其他預設選過同一個選項時，優先採用那次的選擇。
+                // 這個預設不支援那個值時（例如只開放部分職能），改用它自己記住的值。
+                var sharedValue = SharedOptionStore.Find(shared, preset.TerritoryId, option.ShareKey);
+                if (sharedValue != null)
+                {
+                    try
+                    {
+                        option.RestoreValue(sharedValue);
+                        return;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
                 var value = saved?.Options.Find(item => item.Name == option.PropertyName);
                 if (value == null)
                     return;
