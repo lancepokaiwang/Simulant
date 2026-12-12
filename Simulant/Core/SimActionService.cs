@@ -326,9 +326,11 @@ namespace Simulant.Core
                 player.RejectActionResult(request, 582);
         }
 
-        private static bool RejectLockedAction(Character player, ActionRequest request)
+        private bool RejectLockedAction(Character player, ActionRequest request)
         {
-            if (!player.AreActionsLocked())
+            // 繁中服分支新增：示範模式下本人只旁觀，技能一律退回（衝刺等一般動作不受影響）。
+            var spectating = request.ActionType == ActionType.Action && EncounterEntities?.PlayerActionsBlocked == true;
+            if (!spectating && !player.AreActionsLocked())
                 return false;
 
             player.RejectActionResult(request, 572);

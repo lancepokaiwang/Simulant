@@ -121,6 +121,7 @@ namespace Simulant.Simulation.Runtime
                     _idleAreaFilter = null;
                     _listStandIn = null;
                     _listSelf = null;
+                    PlayerActionsBlocked = false;
                     PlayerDamageResolver = null;
                     PlayerDamageApplied = null;
                     _castsEnabled = true;
@@ -162,6 +163,9 @@ namespace Simulant.Simulation.Runtime
             _spawner = spawner ?? throw new ArgumentNullException(nameof(spawner));
             _onCleanupError = onCleanupError;
         }
+
+        /// <summary>為 true 時退回練習者本人的所有技能請求（繁中服分支新增，示範模式用）。每場模擬開始時清除。</summary>
+        internal volatile bool PlayerActionsBlocked;
 
         // 繁中服分支新增（示範模式）：遊戲的小隊列表必須包含本人，替身在列表與仇恨顯示上由本人那一格代表。
         private SimActor _listStandIn;
