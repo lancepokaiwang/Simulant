@@ -553,6 +553,20 @@ namespace Simulant.Content.U7a.Presets
                 Scene.EntityManager.SetActorTarget(Scene.Party[slot], null);
         }
 
+        // 依輸出扣血：無盡冰河讀完時永久冰晶還在就全滅（九場紀錄裡永久冰晶都在讀完前倒下）。
+        private void CheckIceVeilEnrage()
+        {
+            if (_iceVeilHealth == null)
+                return;
+            _iceVeilHealth.Stop(report: true);
+            if (_iceVeilHealth.Zeroed)
+                return;
+            _iceVeilFailed = true;
+            EnrageWipe("無盡冰河", FormattableString.Invariant($"永久冰晶在時間切前沒有打掉（還剩 {_iceVeilHealth.Percent:0.0}%，蓋婭的碎冰擊固定打 50%，隊伍要先打到 50% 以下），"));
+        }
+
+        private bool _iceVeilFailed;
+
         private void BreakIceVeil()
         {
             if (_iceVeilFailed)
