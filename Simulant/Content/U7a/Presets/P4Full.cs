@@ -304,7 +304,7 @@ namespace Simulant.Content.U7a.Presets
             InferredLine(timeline, DarklitAt, 6, UsurperName, "光與暗的龍詩：編織出新的龍詩");
             InferredLine(timeline, AkhMornCastAt, 31, UsurperAndOracleName, "死亡輪迴：我們要帶來永久的和諧");
             InferredLine(timeline, MornAfahCastAt, 32, UsurperAndOracleName, "無盡輪迴：活性與停滯完美平衡");
-            InferredLine(timeline, CrystallizeAt, 53, UsurperAndOracleName, "時間結晶：光與暗的力量匯聚於此");
+            // 53 號「光與暗的力量匯聚於此」（語音 8205529）原作者已放在時間結晶結尾的死亡輪迴（實戰錄下的時機），這裡不重複。
             InferredLine(timeline, CrystallizeAt + 40, 29, UsurperAndOracleName, "時間結晶途中：我將消除所有多餘的記憶");
             InferredLine(timeline, EnrageCastAt, 30, UsurperAndOracleName, "狂暴讀條：一同回歸黑暗吧", () => !_ended);
             return timeline;

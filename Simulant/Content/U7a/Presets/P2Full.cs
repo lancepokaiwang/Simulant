@@ -188,7 +188,8 @@ namespace Simulant.Content.U7a.Presets
             }, "P2 完整結束");
             // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。
             InferredLine(timeline, TargetableAt + 0.5, 3, UsurperName, "冰巫女出現：竟然企圖擾亂這份寂靜");
-            InferredLine(timeline, LightRampantAt, 4, UsurperName, "光之失控：光之力會帶來寂靜");
+            // 4 號（語音 8205527「光によりて静寂を」）：光之失控時說的是另一句（8205524，原作者），所以推論是絕對零度讀條。
+            InferredLine(timeline, AbsoluteZeroAt, 4, UsurperName, "絕對零度：光之力會帶來寂靜");
             return timeline;
         }
 

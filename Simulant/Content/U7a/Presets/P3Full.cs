@@ -252,6 +252,9 @@ namespace Simulant.Content.U7a.Presets
             InferredLine(timeline, RelativityAt + 40, 15, OracleName, "時間壓縮·絕：時間的流逝由我掌控");
             InferredLine(timeline, RefrainCastAt, 22, OracleName, "延遲詠唱·回響：延遲詠唱！");
             InferredLine(timeline, ApocalypseAt, 11, OracleName, "啟示：混沌的黑暗啊");
+            // 暗之巫女只有語音的喊話（8205573「闇にまつろえ」、8205574「闇を呼び降ろす」），時機〔推論〕。
+            InferredVoice(timeline, HellsJudgmentCastAt, () => Scene.Oracle, 8205574, "地獄審判：闇を呼び降ろす");
+            InferredVoice(timeline, BlackHaloCastAt, () => Scene.Oracle, 8205573, "黑色光環：闇にまつろえ");
             return timeline;
         }
 
