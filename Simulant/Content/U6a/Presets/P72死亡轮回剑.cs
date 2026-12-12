@@ -100,7 +100,7 @@ namespace Simulant.Content.U6a.Presets
             {
                 timeline.At(6.2, () =>
                 {
-                    if (blueTank != preset.Self)
+                    if (preset.IsSimulated(blueTank))
                         scene.Party[blueTank].UseInvulnerability();
                 }, "假隊員藍塔坦使用無敵");
             }

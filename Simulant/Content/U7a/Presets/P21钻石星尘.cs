@@ -565,7 +565,7 @@ namespace Simulant.Content.U7a.Presets
             _reflection.ActorControl(ActorControlCategory.StanceChange, 17);
             _reflection.ActorControl(ActorControlCategory.GainEffect, (uint)WeaponState, iceTransformation);
             if (_host.ZoneService.ContentDirectorId == 0x800375BF)
-                Scene.Party[Self].ActorControlSelf(ActorControlCategory.DirectorUpdate, 0x800375BF, 0x80000027,
+                Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, 0x800375BF, 0x80000027,
                     4, 2, 12809, Scene.Shiva.Id);
 
             var shiva = Scene.Shiva;
@@ -580,7 +580,7 @@ namespace Simulant.Content.U7a.Presets
         {
             for (var slot = 0; slot < 8; slot++)
             {
-                if (slot == Self)
+                if (!IsSimulated(slot))
                     continue;
                 var actor = Scene.Party[slot];
                 actor.SuspendBehavior(0.65);
@@ -672,7 +672,7 @@ namespace Simulant.Content.U7a.Presets
 
         private bool CanSlide(int slot)
         {
-            if (slot == Self || _sliding[slot])
+            if (!IsSimulated(slot) || _sliding[slot])
                 return false;
             var actor = Scene.Party[slot];
             return actor.IsActive && !actor.MovementLocked && actor.Entity.HP != 0;
@@ -729,7 +729,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void MoveToRay(int slot)
         {
-            if (slot == Self)
+            if (!IsSimulated(slot))
                 return;
             var actor = Scene.Party[slot];
             if (!actor.IsActive || actor.Entity.HP == 0)

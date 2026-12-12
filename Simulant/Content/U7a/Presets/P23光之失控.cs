@@ -104,7 +104,7 @@ namespace Simulant.Content.U7a.Presets
                 Scene.SetTankTarget(Scene.Shiva);
                 var hold = Math.Max(0, -Now);
                 for (var slot = 0; slot < Scene.Party.Count; slot++)
-                    if (slot != Self)
+                    if (IsSimulated(slot))
                         Scene.Party[slot].SuspendBehavior(hold);
             }, "冰巫女仇恨及放逐站位");
             // 先播放冰巫女的回场动作，再于读条前 0.542 秒同步落点。
@@ -710,7 +710,7 @@ namespace Simulant.Content.U7a.Presets
             for (var tower = 0; tower < 6; tower++)
             {
                 var slot = TowerPlayers[tower];
-                if (slot == Self)
+                if (!IsSimulated(slot))
                     continue;
                 var destination = OrbArea(slot, false);
                 var via = StackViaTower(tower);
@@ -832,7 +832,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void MoveAvoidingPuddles(int slot, SimPosition area, double until)
         {
-            if (slot == Self || !Scene.Party[slot].IsActive || until <= Now)
+            if (!IsSimulated(slot) || !Scene.Party[slot].IsActive || until <= Now)
                 return;
 
             var actor = Scene.Party[slot];

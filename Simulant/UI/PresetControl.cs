@@ -215,7 +215,7 @@ namespace Simulant.UI
         private void RebuildOptions(SimPresetBase preset)
         {
             var saved = _host?.Configuration.Presets.Find(item => item.Id == preset.GetType().FullName);
-            _optionEditor.Build(preset.Options, option =>
+            _optionEditor.Build(preset.AllOptions, option =>
             {
                 var value = saved?.Options.Find(item => item.Name == option.PropertyName);
                 if (value == null)

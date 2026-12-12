@@ -119,6 +119,8 @@ namespace Simulant.Simulation.Runtime
                     _movement = new SimMovementController(value);
                     _behaviors = new SimActorBehaviorController(value, _movement, SetSprintEffect, BehaviorRandom);
                     _idleAreaFilter = null;
+                    _listStandIn = null;
+                    _listSelf = null;
                     PlayerDamageResolver = null;
                     PlayerDamageApplied = null;
                     _castsEnabled = true;
@@ -161,6 +163,23 @@ namespace Simulant.Simulation.Runtime
             _onCleanupError = onCleanupError;
         }
 
+        // 繁中服分支新增（示範模式）：遊戲的小隊列表必須包含本人，替身在列表與仇恨顯示上由本人那一格代表。
+        private SimActor _listStandIn;
+        private SimActor _listSelf;
+
+        internal void SetPartyListProxy(SimActor standIn, SimActor self)
+        {
+            lock (_gate)
+            {
+                _listStandIn = standIn;
+                _listSelf = self;
+            }
+        }
+
+        /// <summary>送給遊戲小隊列表的名單：示範模式下把替身換成本人，其餘情況就是 Party。</summary>
+        private IReadOnlyList<SimActor> PartyForList()
+            => _listStandIn == null ? (IReadOnlyList<SimActor>)Party : Party.Select(actor => actor == _listStandIn ? _listSelf : actor).ToArray();
+
         internal void ShowParty(SimPartyService service)
         {
             if (service == null)
@@ -174,7 +193,7 @@ namespace Simulant.Simulation.Runtime
                     throw new InvalidOperationException("本會話已借用另一個小佇列表，必須先恢復。");
 
                 _partyService = service;
-                service.Show(this, Party);
+                service.Show(this, PartyForList());
                 CombatLog?.Party(Party);
             }
         }
@@ -231,7 +250,7 @@ namespace Simulant.Simulation.Runtime
         {
             var partyShown = _partyService?.IsOwnedBy(this) == true;
             if (partyShown)
-                _partyService.SetEnmity(this, target.Id, Party, percentages);
+                _partyService.SetEnmity(this, target.Id, PartyForList(), percentages);
 
             var entry = _enemyEntries.Find(item => item.Actor == target);
             var self = Party.FindIndex(actor => actor.Entity.Identity.Slot == 0);

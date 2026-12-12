@@ -235,7 +235,7 @@ namespace Simulant.Content.NecronEx.Presets
         // ── 依輸出扣血 ──
 
         /// <summary>隊友要對一隻小怪打掉的血量：全部血量扣掉練習者那個位置該打的份。</summary>
-        private double ScriptedShare => DamageLogData.AddMaxHp * (1 - DamageShare.AddPlayerShare(Self));
+        private double ScriptedShare => DamageLogData.AddMaxHp * (IsDemo ? 1 : 1 - DamageShare.AddPlayerShare(Self));
 
         /// <summary>
         /// 扣一隻小怪的血，傳回沒有用掉的部分。血量歸零時小怪倒下，隊友原本還要打在牠身上的部分留給其他小怪。
@@ -314,6 +314,9 @@ namespace Simulant.Content.NecronEx.Presets
 
         private string DamageSummary()
         {
+            if (IsDemo)
+                return "（示範模式，傷害全部自動計算。）";
+
             var expected = DamageShare.AddPlayerShare(Self) * DamageShare.AddCount * DamageLogData.AddMaxHp;
             var percent = expected < 1 ? 100 : 100 * _playerDealt / expected;
             return FormattableString.Invariant($"你對小怪的直接傷害 {_playerDealt:0}，記錄檔同位置是 {expected:0}（達成 {percent:0.0}%）。");
@@ -484,7 +487,7 @@ namespace Simulant.Content.NecronEx.Presets
 
             for (var slot = 0; slot < Arena.Party.Count; slot++)
             {
-                if (slot == Self || !IsAlive(slot))
+                if (!IsSimulated(slot) || !IsAlive(slot))
                     continue;
 
                 var destination = NeutronData.Dodge(slot, Arena.Party[slot].Pos, _target[slot], _lines, Now);

@@ -202,7 +202,7 @@ namespace Simulant.Content.U7a.Presets
                     _clearTransitionActive = false;
                     Complete();
                 }, "過本黑屏結束");
-                timeline.At(completeAt + 1, () => Scene.Party[Self].ShowItemGain(TotemItemId, 1), "獲得巫女圖騰");
+                timeline.At(completeAt + 1, () => Me.ShowItemGain(TotemItemId, 1), "獲得巫女圖騰");
                 timeline.At(defeatAt + 8.079, () => Scene.Pandora.ActorControl(ActorControlCategory.DeadFadeOut), "潘多拉死亡淡出");
                 timeline.At(defeatAt + 9.917, () => Scene.Pandora.Despawn(), "回收潘多拉");
             }

@@ -23,6 +23,14 @@ namespace Simulant.Content.NecronEx.Presets
             if (Embedded || !DamageEnabled)
                 return;
 
+            if (IsDemo)
+            {
+                // 示範模式：替身不會攻擊，練習者那個位置的份也由自動扣血補上；本人的攻擊不計算。
+                _damageTargets.Clear();
+                _host.LogSim("依輸出扣血：開啟（示範模式，八個位置的輸出都自動扣血）。");
+                return;
+            }
+
             var job = (uint)Arena.Party[Self].Entity.Job;
             var slot = Self;
             _damageTargets.Clear();

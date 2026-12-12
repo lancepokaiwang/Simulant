@@ -272,6 +272,10 @@ namespace Simulant.Content.NecronEx.Presets
         /// </summary>
         private double PlayerDue(double real)
         {
+            // 示範模式：練習者那個位置的份也自動扣血。
+            if (IsDemo)
+                return 0;
+
             var due = DamageShare.BossDirect(Self, real);
             if (SkipSeconds > 0 && real > SkipFrom)
                 due -= DamageShare.BossDirect(Self, Math.Min(real, SkipFrom + SkipSeconds)) - DamageShare.BossDirect(Self, SkipFrom);
@@ -311,7 +315,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void ReportDamage()
         {
-            if (_defeated)
+            // 示範模式沒有練習者自己的輸出可以統計。
+            if (_defeated || IsDemo)
                 return;
             var real = RealTime(Now);
             var expected = PlayerDue(real) - PlayerDue(_realStart);

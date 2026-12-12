@@ -312,7 +312,7 @@ namespace Simulant.Content.U7a.Presets
                 var departures = new SimTimeline();
                 for (var slot = 0; slot < _scene.Party.Count; slot++)
                 {
-                    if (slot == _preset.Self)
+                    if (!_preset.IsSimulated(slot))
                         continue;
 
                     var usesComplexRoute = UsesComplexRoute(slot, mainTank);

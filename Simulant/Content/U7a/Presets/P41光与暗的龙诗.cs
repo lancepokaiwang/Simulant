@@ -193,7 +193,7 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(24.35, () => MoveAll(FirstBait, 27.25, 27.9, true), "指定坦克引導最遠死刑");
             timeline.At(26.3, () =>
             {
-                if (NeedsInvulnerability && FirstTank != Self)
+                if (NeedsInvulnerability && IsSimulated(FirstTank))
                     Scene.Party[FirstTank].UseInvulnerability();
             }, "假坦克開啟本職業無敵");
             timeline.At(27.3, () =>

@@ -63,7 +63,7 @@ namespace Simulant.Content.U7a.Presets
                     for (var slot = 0; slot < 2 && slot < Scene.Party.Count; slot++)
                     {
                         var tank = Scene.Party[slot];
-                        if (!ReferenceEquals(tank, _firstTarget) && slot != Self)
+                        if (!ReferenceEquals(tank, _firstTarget) && IsSimulated(slot))
                             Scene.EntityManager.UsePartyEnmityAction(tank, true, Scene.Shiva);
                     }
                 }, "隊友坦克挑釁")

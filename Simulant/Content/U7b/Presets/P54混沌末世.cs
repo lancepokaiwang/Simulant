@@ -259,7 +259,7 @@ namespace Simulant.Content.U7b.Presets
 
             if (!preset.IsSolo)
             {
-                foreach (var slot in AllSlots.Where(i => i != preset.Self))
+                foreach (var slot in AllSlots.Where(i => preset.IsSimulated(i)))
                 {
                     var member = slot;
                     var preferred = Center + PartyOffsets[member];

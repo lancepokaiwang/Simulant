@@ -288,7 +288,7 @@ namespace Simulant.Content.U7a
             if (director != 0x800375BF)
                 return;
             // 由副本控制器读取原始台词、语音和显示时长。说话者存在时使用本场实体 ID。
-            Party[playerSlot].ActorControlSelf(ActorControlCategory.DirectorUpdate, director, 0x80000027,
+            (LocalPlayer ?? Party[playerSlot]).ActorControlSelf(ActorControlCategory.DirectorUpdate, director, 0x80000027,
                 textIndex, 2, nameId, nameId == PandoraNameId ? Pandora.Id : SimCombatLog.NoTarget);
         }
 

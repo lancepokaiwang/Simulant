@@ -219,13 +219,13 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(11.4, () =>
                 {
                     var tank = TankForWing(1);
-                    if (tank != _preset.Self)
+                    if (_preset.IsSimulated(tank))
                         _scene.Party[tank].Provoke(_scene.Pandora);
                 }, "另一名坦克挑釁");
                 timeline.At(12.5, () =>
                 {
                     var tank = TankForWing(1);
-                    if (_scene.PandoraMainTank == tank && _initialTank != _preset.Self)
+                    if (_scene.PandoraMainTank == tank && _preset.IsSimulated(_initialTank))
                         _scene.Party[_initialTank].Shirk(_scene.Party[tank]);
                 }, "原一仇退避");
                 timeline.At(14.001, () => _scene.Pandora.ExecuteActionEffect(opening, _scene.Pandora, _scene.PandoraHeading, null, 1, 0.2f), "光與暗的孤翼讀條結算");

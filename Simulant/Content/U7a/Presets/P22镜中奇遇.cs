@@ -211,7 +211,7 @@ namespace Simulant.Content.U7a.Presets
         private void FollowOtherMelee(double until)
         {
             foreach (var slot in NearGroup.Skip(1))
-                if (slot != Self)
+                if (IsSimulated(slot))
                     Scene.Party[slot].FollowForMechanic(() => Spot(Scene.Shiva.Pos, 2.5f), Origin + until);
         }
 

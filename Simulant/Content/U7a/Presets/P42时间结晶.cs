@@ -388,7 +388,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveIceWindDark()
         {
-            foreach (var slot in WaterGroup.Where(i => !IsRed(i) && i != Self))
+            foreach (var slot in WaterGroup.Where(i => !IsRed(i) && IsSimulated(i)))
                 Scene.Party[slot].StopMoving();
 
             var mechanics = new List<SimMechanic>();
@@ -587,7 +587,7 @@ namespace Simulant.Content.U7a.Presets
                 throw new SimMechanicFailedException("白圈分配", "藍色隊員未按頭標吃圈。");
             }
 
-            if (slot != Self)
+            if (IsSimulated(slot))
             {
                 // 光波还未离开右侧时先等候，之后跨进已爆炸的条带；南侧圈要在纵向第一道前撤出。
                 var leave = LeavePuddle(Scene.Party[slot].Pos, Now);
@@ -853,7 +853,7 @@ namespace Simulant.Content.U7a.Presets
                     timeline.At(enter + 1, () =>
                     {
                         var wind = Scene.Party[Red(CrystalDebuff.RedWind, groupSide)];
-                        foreach (var slot in WaterGroup.Where(i => !IsRed(i) && i != Self))
+                        foreach (var slot in WaterGroup.Where(i => !IsRed(i) && IsSimulated(i)))
                             Scene.Party[slot].FollowForMechanic(() => WindRider(wind.Pos), Origin + 24.837);
                     }, "穿入一秒後藍組持續對準紅風");
             }
@@ -940,7 +940,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 for (var slot = 0; slot < 8; slot++)
                 {
-                    if (slot == Self)
+                    if (!IsSimulated(slot))
                         continue;
 
                     var member = slot;
@@ -1058,7 +1058,7 @@ namespace Simulant.Content.U7a.Presets
                             Scene.Shiva.FaceNetwork(heading);
                             Scene.Shiva.Cast(ActionId.光之巨浪_读条, omenPosition: new Vector3(pos, 0), omenHeading: heading,
                                 castTime: duration, effectDelay: delay);
-                            Scene.Party[Self].Entity.PlayPositionVfx(2269, new Vector3(pos, 0));
+                            Me.Entity.PlayPositionVfx(2269, new Vector3(pos, 0));
                         }
 
                         MoveHelper(8 + w * 4 + s, pos, heading).Cast(s == 0 ? ActionId.光之巨浪_首段 : ActionId.光之巨浪_后续,
@@ -1097,7 +1097,7 @@ namespace Simulant.Content.U7a.Presets
             for (var slot = 0; slot < 8; slot++)
             {
                 _returnPoints[slot] = new ReturnPoint(Scene.Party[slot]);
-                _returnPoints[slot].ShowTo(Scene.Party[Self]);
+                _returnPoints[slot].ShowTo(Me);
                 ClearStatus(slot, StatusId.延迟咏唱回返_时间结晶);
                 Status(slot, StatusId.回返, 7);
             }

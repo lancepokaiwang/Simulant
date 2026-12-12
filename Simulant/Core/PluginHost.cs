@@ -838,7 +838,7 @@ namespace Simulant.Core
                     return;
 
                 var snapshot = Configuration.Copy();
-                var values = preset.Options.Select(option =>
+                var values = preset.AllOptions.Select(option =>
                     new KeyValuePair<string, string>(option.PropertyName, option.SerializeValue()));
                 if (!snapshot.UpdatePreset(preset.GetType().FullName, values))
                     return;
