@@ -44,6 +44,18 @@ namespace Simulant.Content.U7a.Data
             return cumulative[index] + (cumulative[index + 1] - cumulative[index]) * (position - index);
         }
 
+        /// <summary>
+        /// 從血量扣掉一段傷害。剩不到 1 點就算歸零：照紀錄分段扣時浮點誤差會留下極小的血量，
+        /// 首領顯示 0.0% 卻打不倒（2026-12-12 示範模式全程的 P1，使用者回報）。負的傷害不加血。
+        /// </summary>
+        internal static double Subtract(double hp, double amount)
+        {
+            if (amount <= 0)
+                return hp;
+            var left = hp - amount;
+            return left < 1 ? 0 : left;
+        }
+
         /// <summary>到該階段 time 秒為止，全隊對這個首領的累計傷害。</summary>
         internal static double Total(FruDamageTarget target, double time) => Interpolate(target.Total, time);
 
