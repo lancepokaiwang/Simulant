@@ -365,7 +365,7 @@ namespace Simulant.Simulation
                 _host.LogSim($"示範替身的標記（{(marking ? "標上" : "取消")}）：替身 {standIn.Id:X8}，設定前的標記槽 {TargetSigns()}");
                 if (marking)
                     _demoMarkWorld = _host.WorldGeneration;
-                var layouts = _demoMarkLayout >= 0 ? new[] { _demoMarkLayout } : new[] { 0, 1, 2 };
+                var layouts = _demoMarkLayout >= 0 ? new[] { _demoMarkLayout } : new[] { 0, 3, 4, 5, 6 };
                 foreach (var layout in layouts)
                 {
                     GameMarkers.Mark(DemoMarker, wanted, source, layout);
