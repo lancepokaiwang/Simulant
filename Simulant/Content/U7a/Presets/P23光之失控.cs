@@ -19,7 +19,9 @@ namespace Simulant.Content.U7a.Presets
     internal enum LightRampantStrategy
     {
         GreyNine,
-        Mmw
+        Mmw,
+        // 繁中服分支新增：日野主流（Lily Doll 巨集）。
+        Jp
     }
 
     internal enum LightRampantAssignment
@@ -54,14 +56,21 @@ namespace Simulant.Content.U7a.Presets
                 LightRampantStrategy.GreyNine, new Map<LightRampantStrategy>
                 {
                     [LightRampantStrategy.GreyNine] = "斜向六角星　（MMW / 灰九）",
-                    [LightRampantStrategy.Mmw] = "南北向六角星（MMW，THD）"
+                    [LightRampantStrategy.Mmw] = "南北向六角星（MMW，THD）",
+                    [LightRampantStrategy.Jp] = "日野（南北向六角星，踩塔 153／426）"
                 }, hint:
                     "· 斜向六角星（灰九）\n" +
                     "　初始正八方站位，以正北為起點，順時針為 MT、D4、ST、D2、H2、D1、H1、D3\n" +
                     "　六名連線玩家依次踩 C、1、2、4、3、A\n\n" +
                     "· 南北向六角星（THD）\n" +
                     "　初始斜八方站位，以西偏北為起點，順時針為 MT、ST、H1、H2、D4、D3、D2、D1\n" +
-                    "　六名連線玩家依次踩 1、C、2、4、A、3"),
+                    "　六名連線玩家依次踩 1、C、2、4、A、3\n\n" +
+                    "· 日野（繁中版新增，依 Lily Doll 巨集）\n" +
+                    "　初始繞首領站一圈，北半西到東為 H1、H2、MT、ST，南半西到東為 D1、D2、D3、D4\n" +
+                    "　連線的六人依 H1、H2、MT、ST、D4、D3、D2、D1 的順序編為 1 到 6 號，依次踩西北、南、東北、西南、北、東南的塔\n" +
+                    "　（塔由西到東：北排 1、5、3，南排 4、2、6；塔的位置與南北向六角星相同）\n" +
+                    "　放光圈的兩人依 H1 H2 MT ST D1 D2 D3 D4 的優先順序，前面的去北、後面的去南\n" +
+                    "　第二次強放逐的分攤在 DPS 的斜點：MT／D3 西北、H2／D4 東北、H1／D1 西南、ST／D2 東南"),
             new ComboBoxOption<LightRampantAssignment>(nameof(Assignment), "初始點名",
                 LightRampantAssignment.Random, new Map<LightRampantAssignment>
                 {
@@ -144,6 +153,20 @@ namespace Simulant.Content.U7a.Presets
         private static readonly int[] MmwHammerPriority = { 4, 6, 8, 7, 2, 1, 3, 5 };
         private static readonly int[] GreyNineTowerOrder = { 5, 1, 3, 0, 4, 2 };
         private static readonly int[] MmwTowerOrder = { 4, 0, 3, 1, 5, 2 };
+        // ── 日野（繁中服分支新增）──
+        // 依日野巨集與其中文解說：「固定踩塔順序 153／426，H1 固定 1 號，從 H1→H2→MT 開始編號，如此 D1 固定 6 號」。
+        // 編號順序 H1 H2 MT ST D4 D3 D2 D1 就是繞場一圈的順序，塔的對應（1 西北、2 南、3 東北、4 西南、5 北、6 東南）
+        // 和上面的南北向六角星完全相同，所以塔的表沿用 MmwTowerOrder，只有 TH 的先後不同。
+        // 初始站位：北半西到東 H1 H2 MT ST，南半西到東 D1 D2 D3 D4（解說頁建議繞首領站成一圈）。
+        private static readonly int[] JpInitDir16 = { 15, 13, 3, 1, 5, 7, 9, 11 };
+        private static readonly int[] JpChainPrio = { 2, 3, 0, 1, 7, 6, 5, 4 };
+        // 放光圈的兩人「根據優先級在南北待機」，優先級取巨集的「北／西← H1 H2 MT ST D1 D2 D3 D4 →南／東」。
+        private static readonly int[] JpHammerPrio = { 3, 4, 1, 2, 5, 6, 7, 8 };
+        // 第二次強放逐：巨集「X 字分攤 MT／D3、H2／D4、H1／D1、ST／D2」，在 DPS 所在的斜點處理。
+        private static readonly int[] JpBanishPartners = { 6, 5, 4, 7, 2, 1, 0, 3 };
+        // 日野的基本散開：MT 北、ST 南、H1 西、H2 東、D1 西南、D2 東南、D3 西北、D4 東北。
+        private static readonly int[] JpSpreadDir8 = { 0, 4, 2, 6, 3, 5, 1, 7 };
+        private bool _jp;
         private static readonly Vector2[] Trail =
         {
             new Vector2(-8, 0), new Vector2(-5, -6), new Vector2(1.33f, -8),
@@ -166,11 +189,12 @@ namespace Simulant.Content.U7a.Presets
 
         internal void AssignPositions(Random random, LightRampantStrategy strategy = LightRampantStrategy.GreyNine)
         {
-            var mmw = strategy == LightRampantStrategy.Mmw;
-            _initialDir16 = mmw ? MmwInitDir16 : GreyNineInitDir16;
+            _jp = strategy == LightRampantStrategy.Jp;
+            var mmw = strategy == LightRampantStrategy.Mmw || _jp;
+            _initialDir16 = _jp ? JpInitDir16 : mmw ? MmwInitDir16 : GreyNineInitDir16;
             _rotationSteps = mmw ? 1 : 0;
-            _chainPriority = mmw ? MmwChainPrio : GreyNineChainPrio;
-            _hammerPriority = mmw ? MmwHammerPriority : GreyNineHammerPrio;
+            _chainPriority = _jp ? JpChainPrio : mmw ? MmwChainPrio : GreyNineChainPrio;
+            _hammerPriority = _jp ? JpHammerPrio : mmw ? MmwHammerPriority : GreyNineHammerPrio;
             _towerOrder = mmw ? MmwTowerOrder : GreyNineTowerOrder;
             FirstOrbParity = random.Next(2) ^ _rotationSteps;
         }
@@ -508,7 +532,7 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(30.824, () => Scene.PlayMapEffect(21, 8, 4), "關閉中央塔");
             timeline.At(CenterTowerHit, ResolveCenterTower, "中央四人塔結算");
             强放逐.Add(timeline, this, _spread, castAt: 29.116, effectAt: 34.093, circlesAt: 34.154,
-                move: MoveForBanish, moveAt: 30.97, partners: LightBanishPartners);
+                move: MoveForBanish, moveAt: 30.97, partners: Strategy == LightRampantStrategy.Jp ? JpBanishPartners : LightBanishPartners);
         }
 
         private void AddFinalWaves(SimTimeline timeline)
@@ -847,14 +871,17 @@ namespace Simulant.Content.U7a.Presets
             }, Origin + until);
         }
 
-        private static Vector2 BanishOffset(int slot, bool spread)
-            => PolarDir8(spread ? 9.5f : 8, P2SpreadDir8[slot]);
+        private Vector2 BanishOffset(int slot, bool spread)
+            => PolarDir8(spread ? 9.5f : 8, (_jp ? JpSpreadDir8 : P2SpreadDir8)[slot]);
 
         private void MoveForBanish(double arrive, double hold)
         {
             MoveAll(slot =>
             {
-                var target = _spread || slot < 4 ? slot : LightBanishPartners[slot];
+                // 國服：DPS 去搭檔 TH 的方位；日野：TH 去搭檔 DPS 的斜點。
+                var target = _spread ? slot
+                    : _jp ? (slot >= 4 ? slot : JpBanishPartners[slot])
+                    : slot < 4 ? slot : LightBanishPartners[slot];
                 var offset = BanishOffset(target, _spread);
                 // 八人各有两米浮动，分散的相邻取样区域之间仍须留够五米。
                 return Spot(Center + (_spread ? offset * (12 / 9.5f) : offset), PositionTolerance);
