@@ -1,6 +1,7 @@
 using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Simulation;
+using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -92,7 +93,7 @@ namespace Simulant.Content.U7a.Presets
             var vulnerable = actor.Entity.HasStatus(StatusId.魔法受伤加重) || actor.Entity.HasStatus(StatusId.物理受伤加重);
             var fatal = lethal || vulnerable;
             var why = vulnerable && !lethal ? reason + "身上還有易傷又被打中。" : reason;
-            Report(Simulant.Simulation.Mechanics.MechanicError.Rule(mechanic, new[] { slot }, why).WithAttribution(new[] { slot }));
+            Report(MechanicError.Rule(mechanic, new[] { slot }, why).WithAttribution(new[] { slot }));
             if (!DeathOnFailure)
             {
                 if (fatal)
