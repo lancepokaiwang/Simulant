@@ -184,9 +184,10 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(BossesRepositionAt, () =>
             {
                 HoldBoss(Scene.Shiva);
-                ReturnBoss(Scene.Shiva, Center, (float)Math.PI);
-                Scene.Wyrm.ActorMove(new Vector3(Center, 0), (float)Math.PI, 60);
-                ReturnBoss(Scene.Oracle, Center + new Vector2(0, 5), 0);
+                // 聖龍比希瓦晚約 0.28 秒落地（同原作者時間結晶的跳躍）。
+                JumpBoss(Scene.Shiva, (uint)ActionId.跳跃_光, Center, (float)Math.PI,
+                    () => Scheduler.ScheduleAfter(0.28, () => Scene.Wyrm.ActorMove(new Vector3(Center, 0), (float)Math.PI, 60), "聖龍跟隨落點"));
+                JumpBoss(Scene.Oracle, (uint)ActionId.跳跃_暗, Center + new Vector2(0, 5), 0);
             }, "希瓦回到場中、暗之巫女到南側，準備光與暗的龍詩");
             _darklit.EmbedInto(timeline, this, DarklitAt, 0.5);
 
