@@ -32,7 +32,7 @@ namespace Simulant.Content.U7a.Presets
     [PhaseSelectionOrder(3.1)]
     internal sealed class P31时间压缩绝 : U7aPreset
     {
-        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareOracle(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareOracle(ready);
 
         public override string Name => "P3-1 時間壓縮·絕";
         public override string Author => "阿洛";
@@ -41,7 +41,7 @@ namespace Simulant.Content.U7a.Presets
         public override string Description => "";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            RoleOption<Role8>(nameof(PlayerSlot)),
+            Role8Option(),
             new ComboBoxOption<RelativitySolution>(nameof(Solution), "攻略解法", RelativitySolution.CN, new Map<RelativitySolution>
             {
                 [RelativitySolution.CN] = "國服",
@@ -74,8 +74,8 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
-            timeline.At(0, () => Map(0x28, 0x20), "切換時間壓縮地板");
-            timeline.At(0, () => Eden.Oracle.Cast(ActionId.时间压缩ꞏ绝, target: Eden.Oracle, castTime: FastOpening ? 1 : 9.7f), "時間壓縮·絕讀條");
+            timeline.At(0, () => Scene.PlayMapEffect(0x28, 0x20), "切換時間壓縮地板");
+            timeline.At(0, () => Scene.Oracle.Cast(ActionId.时间压缩ꞏ绝, target: Scene.Oracle, castTime: FastOpening ? 1 : 9.7f), "時間壓縮·絕讀條");
             timeline.At(10.74, Assign, "時間壓縮點名");
             timeline.At(10.774, () =>
             {
@@ -86,7 +86,7 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(10.81, () => HourglassMaps(2), "八方沙漏場地預兆");
             timeline.At(18.78, () => HourglassMaps(0x20), "沙漏場地效果進入等待階段");
             timeline.At(11.22, SpawnHourglasses, "生成八座沙漏");
-            timeline.At(14.06, () => Eden.Oracle.Cast(ActionId.限速, target: Eden.Oracle), "限速讀條");
+            timeline.At(14.06, () => Scene.Oracle.Cast(ActionId.限速, target: Scene.Oracle), "限速讀條");
             timeline.At(19.53, () =>
             {
                 for (var relativeDir8 = 0; relativeDir8 < 8; relativeDir8++)
@@ -115,7 +115,7 @@ namespace Simulant.Content.U7a.Presets
                         if (HourglassWave(relativeDir8) == wave)
                         {
                             var actor = _hourglasses[relativeDir8];
-                            Map(HourglassMapSlot(relativeDir8), 0x200);
+                            Scene.PlayMapEffect(HourglassMapSlot(relativeDir8), 0x200);
                             actor.SetStatus(StatusId.沙漏_旋转, 0, (ushort)(Spins[relativeDir8] < 0 ? 0x15C : 0x10D));
                         }
                 }, "沙漏旋轉方向與讀條");
@@ -146,7 +146,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     Status(i, StatusId.眩晕, 4);
                     if (i != Self)
-                        Eden.Party[i].FaceNetwork((float)Center.HeadingTo(_returnPoints[i].GroundPosition));
+                        Scene.Party[i].FaceNetwork((float)Center.HeadingTo(_returnPoints[i].GroundPosition));
                 }
             }, "回返眩暈並調整假隊友朝向");
             timeline.At(51.73, () =>
@@ -154,7 +154,7 @@ namespace Simulant.Content.U7a.Presets
                 for (var i = 0; i < 8; i++)
                 {
                     ClearStatus(i, StatusId.回返);
-                    _returnPoints[i].Return(Eden.Party[i]);
+                    _returnPoints[i].Return(Scene.Party[i]);
                 }
             }, "帶動畫返回記錄點");
             timeline.At(52.708, () =>
@@ -166,16 +166,16 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(54.74, () =>
             {
                 MoveAll(_ => Spot(Center, 1), 57.0, 58.2, true);
-                Eden.Oracle.Cast(ActionId.破盾一击_读条, executeOnFinish: false);
+                Scene.Oracle.Cast(ActionId.破盾一击_读条, executeOnFinish: false);
             }, "眩暈結束，破盾一擊讀條");
-            timeline.At(57.78, () => Eden.Oracle.ExecuteActionEffect(ActionId.破盾一击_读条, Eden.Oracle), "破盾一擊讀條結束演出");
-            timeline.At(58.15, () => Run(Stack("破盾一擊八人分攤", Random.Next(8), 8, Enumerable.Range(0, 8), ActionId.破盾一击_结算)), "破盾一擊判定");
+            timeline.At(57.78, () => Scene.Oracle.ExecuteActionEffect(ActionId.破盾一击_读条, Scene.Oracle), "破盾一擊讀條結束演出");
+            timeline.At(58.15, () => Scene.Run(Stack("破盾一擊八人分攤", Random.Next(8), 8, Enumerable.Range(0, 8), ActionId.破盾一击_结算)), "破盾一擊判定");
             timeline.At(59, Complete, "完成時間壓縮練習");
             timeline.At(61.23, () =>
             {
                 HourglassMaps(8);
                 foreach (var hourglass in _hourglasses)
-                    Eden.EntityManager.SetEnemyListVisibility(hourglass, false);
+                    hourglass.SetEnemyListVisibility(false);
             }, "沙漏退場");
             return timeline;
         }
@@ -197,21 +197,19 @@ namespace Simulant.Content.U7a.Presets
         private void SpawnHourglasses()
         {
             var actorReady = SimScene.WhenAllActorsReady(_hourglasses.Length, () =>
-                Scheduler.Schedule(Math.Max(Origin + 13.98, Scheduler.ElapsedSeconds), TetherHourglasses, "沙漏加減速連線"));
+                ScheduleAtOrNow(13.98, TetherHourglasses, "沙漏加減速連線"));
             for (var i = 0; i < _hourglasses.Length; i++)
             {
                 var slot = i;
                 var position = Hourglass(i);
-                Eden.EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
+                Scene.SpawnMechanicActor(new NetworkNpcSpawnSpec
                 {
                     BNpcBaseId = 17832,
                     BNpcNameId = 9825,
                     LayoutId = 0xA55C00,
-                    Level = 100,
                     MaxHealthPoints = 188300,
                     Pos = new Vector3(position, 0),
                     Heading = (float)(_northDir8 + i + 4).Dir8ToRad(),
-                    Targetable = false,
                     EnemyListVisibility = true
                 }, actor =>
                 {
@@ -225,14 +223,14 @@ namespace Simulant.Content.U7a.Presets
         {
             for (var relativeDir8 = 0; relativeDir8 < 8; relativeDir8++)
                 if (!wave.HasValue || HourglassWave(relativeDir8) == wave.Value)
-                    Map(HourglassMapSlot(relativeDir8), state);
+                    Scene.PlayMapEffect(HourglassMapSlot(relativeDir8), state);
         }
 
         private void TetherHourglasses()
         {
             for (var i = 0; i < 8; i++)
                 if (HourglassWave(i) != 1)
-                    _hourglasses[i].TetherTo(Eden.Oracle, HourglassWave(i) == 0 ? 134u : 133u);
+                    _hourglasses[i].TetherTo(Scene.Oracle, HourglassWave(i) == 0 ? 134u : 133u);
         }
 
         private void ResolveFire(int wave)
@@ -252,7 +250,7 @@ namespace Simulant.Content.U7a.Presets
                     mechanics.Add(new AreaMechanic("黑暗冰封月環", ActionArea.Donut(4, 12), centerSlot: target)
                     {
                         MaxPlayers = 0,
-                        Visual = result => TargetEffect(ActionId.黑暗冰封, target, result.HitActors),
+                        Visual = result => Scene.TargetEffect(ActionId.黑暗冰封, target, result.HitActors),
                         Failed = result => Report(result.DescribeFailure("黑暗冰封月環", Array.Empty<int>())
                             .WithAttribution(result.Participants.Select(p => p.Slot)), result)
                     });
@@ -262,12 +260,12 @@ namespace Simulant.Content.U7a.Presets
             ClearStatus(stack, StatusId.延迟咏唱黑暗神圣);
             mechanics.Add(Stack($"第{wave + 1}輪黑暗神聖", stack, 5,
                 Enumerable.Range(0, 8).Where(i => !HasFire(i, wave)), ActionId.黑暗神圣));
-            Run(mechanics);
+            Scene.Run(mechanics);
         }
 
         private void LockLasers(int wave)
         {
-            var snapshot = PartySnapshot.Capture(Eden.Party);
+            var snapshot = PartySnapshot.Capture(Scene.Party);
             var directions = Enumerable.Range(0, 8).Where(i => HourglassWave(i) == wave).ToArray();
             var headings = new float[8];
             var firstLasers = new List<SimMechanic>();
@@ -296,7 +294,7 @@ namespace Simulant.Content.U7a.Presets
             }
 
             // 同一轮先播放全部激光，再报告失败，避免第一道出错就取消其余演出。
-            Run(firstLasers);
+            Scene.Run(firstLasers);
             for (var step = 1; step <= 9; step++)
             {
                 var rotationStep = step;
@@ -304,7 +302,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     var lasers = directions.Select(relativeDir8 => Avoid("沙漏旋轉鐳射", ActionId.罪熔毁_旋转, Hourglass(relativeDir8), relativeDir8,
                         ActionArea.Rectangle(50, 5), headings[relativeDir8] + (Spins[relativeDir8] * rotationStep * 15f).Deg()));
-                    Run(lasers);
+                    Scene.Run(lasers);
                 }, "旋轉鐳射判定");
             }
         }
@@ -314,10 +312,10 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < 8; i++)
                 if (EarlyReturn(i) == early)
                 {
-                    _returnPoints[i] = new ReturnPoint(Eden.Party[i]);
+                    _returnPoints[i] = new ReturnPoint(Scene.Party[i]);
                     ClearStatus(i, StatusId.延迟咏唱回返_时间压缩);
                     Status(i, StatusId.回返, early ? 24 : 14);
-                    _returnPoints[i].ShowTo(Eden.Party[Self]);
+                    _returnPoints[i].ShowTo(Scene.Party[Self]);
                 }
         }
 
@@ -332,8 +330,8 @@ namespace Simulant.Content.U7a.Presets
                     ClearStatus(i, StatusId.延迟咏唱暗影之眼);
                     var gaze = new AreaMechanic(Roles[i] + "的暗影之眼", ActionArea.Circle(100), centerSlot: target)
                     {
-                        Visual = result => TargetEffect(ActionId.暗影之眼, target, result.HitActors),
-                        Check = members => members.Any(p => p.Slot != target && FacingGaze(p.Actor, p.Position, Eden.Party[target].JudgementPosition))
+                        Visual = result => Scene.TargetEffect(ActionId.暗影之眼, target, result.HitActors),
+                        Check = members => members.Any(p => p.Slot != target && FacingGaze(p.Actor, p.Position, Scene.Party[target].JudgementPosition))
                             ? "面前 90° 範圍記憶體在石化源。" : null,
                         Failed = result => Report(MechanicError.Rule("暗影之眼", result.Participants.Where(p => p.Slot != target &&
                             FacingGaze(p.Actor, p.Position, result.Center)).Select(p => p.Slot), result.Reason)
@@ -349,7 +347,7 @@ namespace Simulant.Content.U7a.Presets
                     mechanics.Add(Spread(Roles[i] + "的回返暗炎噴發", i));
                 }
             }
-            Run(mechanics);
+            Scene.Run(mechanics);
         }
 
         internal int[] Codes;

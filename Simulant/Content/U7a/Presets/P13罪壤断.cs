@@ -26,7 +26,7 @@ namespace Simulant.Content.U7a.Presets
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            RoleOption<Role8>(nameof(PlayerSlot)),
+            Role8Option(),
             new CheckBoxOption(nameof(EastWest), "東西分組", false,
                 "勾選時南北兩側各排一行，奇數線去 D（西），偶數線去 B（東）。預設東西兩側各排一列，奇數線去 A（北），偶數線去 C（南）。"),
             // 繁中服移植時新增，站法依使用者說明。
@@ -55,7 +55,7 @@ namespace Simulant.Content.U7a.Presets
         private bool SideGroups => EastWest || SouthQueue;
         protected override double OpeningLeadIn => 3.7;
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
         public P13罪壤断() : base(4, 9707)
         {
@@ -84,7 +84,7 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < _clones.Length; i++)
             {
                 var index = i;
-                SpawnMechanicActor(17820, 9708, 3021, 0xA55BF5, Center + new Vector2(0, -30), 0, actor =>
+                Scene.SpawnMechanicActor(17820, 9708, 3021, 0xA55BF5, Center + new Vector2(0, -30), 0, actor =>
                 {
                     _clones[index] = actor;
                     actorReady();
@@ -92,13 +92,13 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        protected override void SchedulePrelude()
+        protected override void BeforeMainTimeline()
         {
-            BeforeOpening(-3.7, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
-            BeforeOpening(-3.7, () => MoveAll(InitialPartyPosition, FirstLinkAt, 9, urgent: true), "罪壤斷全隊先排兩列");
+            ScheduleAtOrNow(-3.7, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
+            ScheduleAtOrNow(-3.7, () => MoveAll(InitialPartyPosition, FirstLinkAt, 9, urgent: true), "罪壤斷全隊先排兩列");
             foreach (var time in new[] { -3.615, -0.573 })
-                BeforeOpening(time, AutoAttack, "絕命戰士普攻");
-            BeforeOpening(FirstLinkAt, () => Link(0, Boss, FirstLinkAt), "罪壤斷第一道連線");
+                ScheduleAtOrNow(time, AutoAttack, "絕命戰士普攻");
+            ScheduleAtOrNow(FirstLinkAt, () => Link(0, Boss, FirstLinkAt), "罪壤斷第一道連線");
         }
 
         private void AutoAttack() => AttackTopEnmity(ActionId.AA_P1);
@@ -133,7 +133,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(appearAt, () =>
                 {
                     Play(clone, 7747);
-                    Eden.EntityManager.SetEnemyListVisibility(clone, true);
+                    clone.SetEnemyListVisibility(true);
                 }, "絕命戰士分身現身")
                 .At(tetherAt, () => Link(wave, clone, entrance + tetherAt), "罪壤斷連線")
                 .At(tetherAt + 0.055, BuildFallOfFaith(clone, wave, entrance + tetherAt + 0.055));
@@ -158,7 +158,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(chargeAt, () =>
                 {
                     if (!_cancelled[wave])
-                        caster.ExecuteActionEffect(chargeAction, Eden.Party[_targets[wave]], _chargeHeadings[wave], null, 1, 3.1f);
+                        caster.ExecuteActionEffect(chargeAction, Scene.Party[_targets[wave]], _chargeHeadings[wave], null, 1, 3.1f);
                 }, "雷火衝鋒")
                 .After(hitDelay, () => ResolveHit(wave), "火線分攤或雷線點名結算")
                 .After(0.12, () => caster.ActorControl(ActorControlCategory.SetModelState, 0), "施法者恢復姿態");
@@ -172,8 +172,8 @@ namespace Simulant.Content.U7a.Presets
             if (wave != 0)
             {
                 timeline.At(hitAt + 1.72, () => Play(caster, 7737), "絕命戰士分身退場")
-                    .After(1.1, () => Eden.EntityManager.SetEnemyListVisibility(caster, false), "分身退出敵對列表")
-                    .After(0.4, () => Eden.EntityManager.Delete(caster), "回收分身");
+                    .After(1.1, () => caster.SetEnemyListVisibility(false), "分身退出敵對列表")
+                    .After(0.4, () => caster.Despawn(), "回收分身");
             }
             return timeline;
         }
@@ -193,9 +193,9 @@ namespace Simulant.Content.U7a.Presets
                 }
 
                 var target = _targets[wave];
-                actor.TetherTo(Eden.Party[target], _fire[wave] ? 249u : 287u);
+                actor.TetherTo(Scene.Party[target], _fire[wave] ? 249u : 287u);
                 // 繁中服移植新增：被連線的人在小隊列表上顯示點名狀態，命中時移除。狀態編號是推測的。
-                Eden.Party[target].SetStatus(StatusId.连线点名, 14, 0, actor);
+                Scene.Party[target].SetStatus(StatusId.连线点名, 14, 0, actor);
                 var side = wave % 2;
                 MoveInLine(target, side, wave / 2, at + 3, side == 0 ? 13.4 : 16.5);
             }
@@ -252,11 +252,11 @@ namespace Simulant.Content.U7a.Presets
             {
                 _cancelled[wave] = true;
                 actor.CancelTether();
-                Eden.Party[slot].RemoveStatus(StatusId.连线点名);
+                Scene.Party[slot].RemoveStatus(StatusId.连线点名);
                 return;
             }
 
-            var player = Eden.Party[slot];
+            var player = Scene.Party[slot];
             _lockedPositions[wave] = player.JudgementPosition;
             _chargeHeadings[wave] = (float)actor.Pos.HeadingTo(_lockedPositions[wave]);
             actor.CancelTether();
@@ -264,9 +264,9 @@ namespace Simulant.Content.U7a.Presets
             actor.ExecuteActionEffect(ActionId.浮游拘束, player, _chargeHeadings[wave], null, 1, 2.1f);
             // 首次拘束追加单体吸引，落点取拘束时锁定的位置。
             if (wave == 0)
-                Helper(0, _lockedPositions[wave]).ExecuteActionEffect(ActionId.浮游拘束_追加, player, 0, null, 1, 1.1f);
+                Scene.PlaceHelper(0, _lockedPositions[wave]).ExecuteActionEffect(ActionId.浮游拘束_追加, player, 0, null, 1, 1.1f);
             // 原生效果中另有拘束分支；Status 2304 本身没有 LockMovement 位。
-            Eden.EntityManager.SetMovementLockStatus(player, (ushort)StatusId.浮游拘束, FettersDuration, 0xC8, actor);
+            Scene.EntityManager.SetMovementLockStatus(player, (ushort)StatusId.浮游拘束, FettersDuration, 0xC8, actor);
             player.SuspendBehavior(FettersDuration);
         }
 
@@ -277,7 +277,7 @@ namespace Simulant.Content.U7a.Presets
             if (_cancelled[wave])
                 return;
 
-            Eden.Party[target].RemoveStatus(StatusId.连线点名);
+            Scene.Party[target].RemoveStatus(StatusId.连线点名);
             // 拘束後才陣亡：衝鋒落空，沒有分攤或扇形。
             if (!IsAlive(target))
             {
@@ -287,24 +287,24 @@ namespace Simulant.Content.U7a.Presets
 
             if (!_fire[wave])
             {
-                var helper = Helper(0, position);
-                helper.ExecuteActionEffect(ActionId.罪雷, Eden.Party[target], 0, null, 1, 3.1f);
+                var helper = Scene.PlaceHelper(0, position);
+                helper.ExecuteActionEffect(ActionId.罪雷, Scene.Party[target], 0, null, 1, 3.1f);
                 RefreshStatus(target, StatusId.魔法受伤加重, 3.955f, helper);
                 return;
             }
 
-            var snapshot = PartySnapshot.Capture(Eden.Party);
+            var snapshot = PartySnapshot.Capture(Scene.Party);
             // 火線朝離目標最近、還活著的人發射；沒有其他活人時朝目標自己的面向。
-            var candidates = snapshot.Nearest(position, 1, Eden.Party[target]);
-            var heading = candidates.Count != 0 ? (float)position.HeadingTo(candidates[0].Position) : Eden.Party[target].Heading;
+            var candidates = snapshot.Nearest(position, 1, Scene.Party[target]);
+            var heading = candidates.Count != 0 ? (float)position.HeadingTo(candidates[0].Position) : Scene.Party[target].Heading;
             var mechanic = HitArea("火線四人分攤", ActionArea.Cone(60, 90), position, heading, result =>
             {
-                var helper = Helper(0, position, heading);
+                var helper = Scene.PlaceHelper(0, position, heading);
                 helper.ExecuteActionEffect(ActionId.罪烈焰, helper, heading, result.HitActors, 8, 0.6f);
                 RefreshStatus(result, StatusId.魔法受伤加重, 3.955f, helper);
             }, Group(wave));
             mechanic.LockedSnapshot = snapshot;
-            Run(mechanic);
+            Scene.Run(mechanic);
         }
 
         private void ResolveLightningCones(int wave)
@@ -312,20 +312,20 @@ namespace Simulant.Content.U7a.Presets
             if (_cancelled[wave])
                 return;
 
-            var snapshot = PartySnapshot.Capture(Eden.Party);
+            var snapshot = PartySnapshot.Capture(Scene.Party);
             var target = _targets[wave];
             var position = _lockedPositions[wave];
             var group = Group(wave);
-            Run(snapshot.Nearest(position, 3, Eden.Party[target]).Select((member, i) =>
+            Scene.Run(snapshot.Nearest(position, 3, Scene.Party[target]).Select((member, i) =>
             {
                 var heading = (float)position.HeadingTo(member.Position);
                 var cone = HitArea("雷線扇形", ActionArea.Cone(60, 120), position, heading, result =>
                 {
-                    var helper = Helper(i + 1, position, heading);
+                    var helper = Scene.PlaceHelper(i + 1, position, heading);
                     helper.ExecuteActionEffect(ActionId.弓形冲波, helper, heading, result.HitActors, 1, 0.6f);
                     RefreshStatus(result, StatusId.魔法受伤加重, 3.955f, helper);
                 }, group.Contains(member.Slot) ? new[] { member.Slot } : Array.Empty<int>());
-                cone.Exclude = Eden.Party[target];
+                cone.Exclude = Scene.Party[target];
                 cone.LockedSnapshot = snapshot;
                 return (SimMechanic)cone;
             }));

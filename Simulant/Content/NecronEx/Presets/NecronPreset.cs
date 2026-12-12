@@ -19,7 +19,7 @@ namespace Simulant.Content.NecronEx.Presets
     /// 極 永恆黑暗殲滅戰各預設共用的小隊、首領、走位與失誤處理（繁中服分支新增）。
     /// 做法比照絕伊甸的 U7aPreset：每個副本有自己的基底類別，共用的規則（處罰、陣亡者的處理）在 Simulation 底下。
     /// </summary>
-    internal abstract partial class NecronPreset : SimPresetBase
+    internal abstract partial class NecronPreset : SimPresetBase<Scene>
     {
         public sealed override int TerritoryId => Scene.TerritoryId;
         public sealed override int Level => 100;
@@ -29,13 +29,9 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected static Vector2 Center => Scene.Center;
         internal readonly SimActor[] Helpers;
-        internal override SimScene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
-        internal Scene Arena => (Scene)CurrentScene;
+        protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
+        internal Scene Arena => Scene;
         protected SimActor Boss { get; private set; }
-        /// <summary>本預設時間軸零點在排程器上的時間。</summary>
-        internal double Origin;
-        internal double Now => Scheduler.ElapsedSeconds - Origin;
-        internal int Self => (int)PlayerSlot - 1;
         /// <summary>場景就緒後到時間軸零點之間的準備秒數，用來安排開場的普攻與站位。</summary>
         protected virtual double OpeningLeadIn => 0;
         private readonly HashSet<int> _marked = new HashSet<int>();
@@ -145,9 +141,6 @@ namespace Simulant.Content.NecronEx.Presets
             }
         }
 
-        [SimOption(Optional = true)]
-        public Role8 PlayerSlot { get; set; } = Role8.MT;
-
         protected NecronPreset(int helperCount)
         {
             Helpers = new SimActor[helperCount];
@@ -156,7 +149,7 @@ namespace Simulant.Content.NecronEx.Presets
         protected sealed override void BuildTimeline(SimTimeline timeline)
         {
             PrepareExercise();
-            timeline.At(0, () => Arena.GeneratePartyMembers((int)PlayerSlot, PrepareScene), "準備模擬小隊和場景");
+            timeline.At(0, () => PrepareParty(PrepareScene), "準備模擬小隊和場景");
         }
 
         /// <summary>每輪開始時決定隨機結果。</summary>
@@ -202,13 +195,12 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void BeginExercise()
         {
-            var start = Scheduler.ElapsedSeconds;
-            Origin = start + OpeningLeadIn;
-            Arena.EntityManager.SetCombatTarget(Boss);
+            BeginTimeline(OpeningLeadIn);
+            Arena.SetCombatTarget(Boss);
             EnableDamage();
             CheckArena();
             SchedulePrelude();
-            Scheduler.PlayAt(BuildExercise(), Origin, notBefore: start);
+            PlayFromOrigin(BuildExercise());
         }
 
         /// <summary>走出場地的人摔落陣亡（使用者說明）。場地範圍在 Data/ArenaData.cs，是由技能範圍與記錄檔推得的。</summary>
@@ -261,7 +253,7 @@ namespace Simulant.Content.NecronEx.Presets
         protected override void OnStop()
         {
             base.OnStop();
-            if (Embedded || CurrentScene == null || !ArenaBroken)
+            if (Embedded || Scene == null || !ArenaBroken)
                 return;
             try
             {
@@ -301,18 +293,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected static SimPosition Spot(Vector2 position, float radius = 0.8f) => SimPosition.Ellipse(position, radius);
 
-        /// <summary>指揮模擬隊員走位；自己與已陣亡的人不受指揮。時間以本預設的零點為準。</summary>
-        internal void Move(int slot, SimPosition position, double arrive, double hold, bool urgent = false)
-        {
-            if (slot != Self && IsAlive(slot))
-                Arena.Party[slot].MoveForMechanic(position, Origin + arrive, Origin + hold, urgent);
-        }
-
-        internal void MoveAll(Func<int, SimPosition> destination, double arrive, double hold, bool urgent = false)
-        {
-            for (var slot = 0; slot < Arena.Party.Count; slot++)
-                Move(slot, destination(slot), arrive, hold, urgent);
-        }
+        /// <summary>已陣亡的隊員不受走位指揮；自己由共用基底略過。</summary>
+        protected internal override bool CanDirect(int slot) => IsAlive(slot);
 
         // ── 陣亡者 ──（首領的機制不會對已陣亡的人使用）
 
@@ -332,7 +314,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         /// <summary>仇恨第一位、而且還活著的隊員；全員陣亡時為 null。</summary>
         protected SimActor TopEnmity()
-            => Arena.EntityManager.GetPartyEnmityOrder(Boss).FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
+            => Boss.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
 
         protected void AttackTopEnmity()
         {
@@ -443,7 +425,7 @@ namespace Simulant.Content.NecronEx.Presets
                     .WithAttribution(result.Participants.Select(member => member.Slot)), result)
             };
 
-        protected void BeforeOpening(double relativeTime, Action action, string name)
+        protected void ScheduleAtOrNow(double relativeTime, Action action, string name)
             => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, Origin + relativeTime), action, name);
 
         // ── 判定 ──

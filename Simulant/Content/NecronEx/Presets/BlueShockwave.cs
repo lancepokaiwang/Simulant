@@ -81,10 +81,10 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-4, SetOpeningEnmity, "開場仇恨");
+            ScheduleAtOrNow(-4, SetOpeningEnmity, "開場仇恨");
             // 讀條前的兩次普攻。讀條開始後首領不普攻。
             foreach (var time in new[] { -1 - BlueShockwaveData.AutoAttackInterval, -1.0 })
-                BeforeOpening(time, AttackTopEnmity, "首領普攻");
+                ScheduleAtOrNow(time, AttackTopEnmity, "首領普攻");
         }
 
         protected override SimTimeline BuildExercise()

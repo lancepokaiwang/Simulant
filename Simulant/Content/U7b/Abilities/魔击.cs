@@ -14,33 +14,34 @@ namespace Simulant.Content.U7b.Abilities
         private static readonly int[] DamageDealers = { 4, 5, 6, 7 };
         internal static readonly int[] Tanks = { 0, 1 };
 
-        internal static void Add(SimTimeline timeline, U7bPreset fight, double[] hits, int tank, bool invulnerableTank = false)
+        internal static void Add(SimTimeline timeline, U7bPreset preset, double[] hits, int tank, bool invulnerableTank = false)
         {
+            var scene = preset.Scene;
             timeline.At(Math.Max(0, hits[0] - 4), () =>
             {
                 for (var slot = 0; slot < 8; slot++)
-                    fight.Move(slot, Position(slot), hits[0] - 0.12, hits[hits.Length - 1] + 0.1, urgent: true);
+                    preset.Move(slot, Position(slot), hits[0] - 0.12, hits[hits.Length - 1] + 0.1, urgent: true);
             }, "按職能集合準備魔擊");
 
             for (var i = 0; i < hits.Length; i++)
             {
                 var number = i + 1;
-                var healer = Healers[fight.Random.Next(Healers.Length)];
-                var damage = DamageDealers[fight.Random.Next(DamageDealers.Length)];
-                timeline.At(hits[i] - 0.8, () => fight.BossEffect(ActionId.魔击_起手), "魔擊起手");
+                var healer = Healers[preset.Random.Next(Healers.Length)];
+                var damage = DamageDealers[preset.Random.Next(DamageDealers.Length)];
+                timeline.At(hits[i] - 0.8, () => scene.PlayKefkaEffect(ActionId.魔击_本体), "魔擊起手");
                 timeline.At(hits[i], () =>
                 {
-                    var first = fight.Arena.Party.IndexOf(fight.Arena.EntityManager.GetPartyEnmityOrder(fight.Boss).FirstOrDefault());
+                    var first = scene.Party.IndexOf(scene.Kefka.GetPartyEnmityOrder().FirstOrDefault());
                     if (first < 0)
                         first = tank;
-                    var solo = invulnerableTank && fight.Arena.Party[first].JudgementInvulnerable;
+                    var solo = invulnerableTank && scene.Party[first].JudgementInvulnerable;
                     var tankGroup = solo ? new[] { first } : Tanks;
-                    var snapshot = PartySnapshot.Capture(fight.Arena.Party);
-                    fight.Resolve(new[]
+                    var snapshot = PartySnapshot.Capture(scene.Party);
+                    scene.Resolve(new[]
                     {
-                        fight.Targeted(snapshot, $"第 {number} 次魔擊（坦克）", ActionId.魔击_坦克, 0, first, tankGroup, exact: !solo),
-                        fight.Targeted(snapshot, $"第 {number} 次魔擊（治療）", ActionId.魔击_治疗, 1, healer, Healers),
-                        fight.Targeted(snapshot, $"第 {number} 次魔擊（輸出）", ActionId.魔击_输出, 2, damage, DamageDealers)
+                        preset.Targeted(snapshot, $"第 {number} 次魔擊（坦克）", ActionId.魔击_T, 0, first, tankGroup, exact: !solo),
+                        preset.Targeted(snapshot, $"第 {number} 次魔擊（治療）", ActionId.魔击_H, 1, healer, Healers),
+                        preset.Targeted(snapshot, $"第 {number} 次魔擊（輸出）", ActionId.魔击_D, 2, damage, DamageDealers)
                     });
                 }, "三項職能分攤結算");
             }

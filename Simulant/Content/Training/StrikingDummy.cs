@@ -1,5 +1,4 @@
 using Simulant.Core;
-using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Options;
@@ -15,9 +14,11 @@ using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.Training
 {
-    [SimTerritory(StrikingDummy.ArenaTerritoryId)]
-    internal sealed class StrikingDummy : SimPresetBase
+    [SimTerritory(ArenaTerritoryId)]
+    internal sealed class StrikingDummy : SimPresetBase<SimScene>
     {
+        protected override SimScene CreateScene(SimEntityManager entities) => new SimScene(_host, entities);
+
         internal const int ArenaTerritoryId = 1083;
 
         public override int TerritoryId => ArenaTerritoryId;
@@ -61,9 +62,7 @@ namespace Simulant.Content.Training
 
         private void SpawnSheep()
         {
-            CurrentScene.PrepareSoloParty();
-            var player = CurrentScene.Party[0];
-            CurrentScene.EntityManager.EnterCombatOnHostileAction = true;
+            var player = Scene.PrepareSoloParty(enterCombatOnHostileAction: true);
             var playerPosition = player.Pos;
             var offsets = GetSheepOffsets().ToArray();
             var sheep = new List<(SimActor Actor, double? AttackAt)>(offsets.Length);
@@ -73,22 +72,14 @@ namespace Simulant.Content.Training
             foreach (var offset in offsets)
             {
                 var position = Center + offset;
-                CurrentScene.EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
-                {
-                    BNpcBaseId = SheepBaseId,
-                    BNpcNameId = SheepNameId,
-                    MaxHealthPoints = SheepMaxHp,
-                    Level = 100,
-                    Pos = new Vector3(position, 0),
-                    Heading = (float)position.HeadingTo(playerPosition)
-                }, actor =>
+                Scene.SpawnEnemy(SheepBaseId, SheepNameId, 100, new Vector3(position, 0), (float)position.HeadingTo(playerPosition), actor =>
                 {
                     actor.Entity.HitboxRadius = SheepHitboxRadius;
-                    CurrentScene.EntityManager.SetPartyEnmity(actor, alsoSetCombatTarget: false, 100);
+                    actor.SetPartyEnmity(alsoSetCombatTarget: false, 100);
                     actor.FollowTopEnmity = followMode;
                     sheep.Add((actor, null));
                     allReady();
-                });
+                }, maxHp: SheepMaxHp);
             }
         }
 
@@ -168,7 +159,7 @@ namespace Simulant.Content.Training
             var damage = player.Entity.HP / 50;
             var effects = new List<ActionEffect>(1);
             PlayerActionRules.AddDamage(effects, SheepAutoAttack, weaponAttackType: 3, amount: damage);
-            CurrentScene.EntityManager.ResolveActionResults(sheep.Entity, null, player.Entity, SheepAutoAttack,
+            Scene.EntityManager.ResolveActionResults(sheep.Entity, null, player.Entity, SheepAutoAttack,
                 new[] { (player.Entity, effects) }, animationLockOverride: 0.1f);
             player.TakeDamage(damage);
         }

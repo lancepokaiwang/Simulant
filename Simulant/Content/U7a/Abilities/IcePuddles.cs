@@ -2,6 +2,7 @@ using Simulant.Content.U7a.Presets;
 using Simulant.Core.Entity;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Timeline;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -18,12 +19,14 @@ namespace Simulant.Content.U7a.Abilities
         internal IEnumerable<(Vector2 Center, float Radius)> Active(double now)
             => _icePuddles.Values.Where(puddle => now >= puddle.ActiveAt).Select(puddle => (puddle.Center, puddle.Radius));
 
-        internal void Add(U7aPreset fight, int index, Vector2 position, float radius, double spawnAt, double fadeAt, double removeAt)
+        internal void Add(U7aPreset preset, int index, Vector2 position, float radius, double spawnAt, double fadeAt, double removeAt)
         {
+            var scene = preset.Scene;
+            var timeline = new SimTimeline();
             EventObject puddle = null;
-            fight.Scheduler.Schedule(fight.Origin + spawnAt, () =>
+            timeline.At(spawnAt, () =>
             {
-                puddle = fight.Eden.EntityManager.SpawnEObj(new EventObjectSpawnSpec
+                puddle = scene.SpawnEObj(new EventObjectSpawnSpec
                 {
                     // 原生地景道具使用低位槽，冰圈从后段空闲区生成。
                     Index = (byte)(24 + index),
@@ -33,43 +36,44 @@ namespace Simulant.Content.U7a.Abilities
                     Pos = new Vector3(position, 0),
                     SharedGroupState = (uint)(0x500003 + index * 0x10000)
                 });
-                _icePuddles.Add(index, (position, radius, fight.Now + IcePuddleActivationDelay, new HashSet<int>()));
+                _icePuddles.Add(index, (position, radius, preset.Now + IcePuddleActivationDelay, new HashSet<int>()));
                 if (!_watchingIcePuddles)
                 {
                     _watchingIcePuddles = true;
-                    fight.Scheduler.ScheduleAfter(IcePuddleActivationDelay, () => WatchIcePuddles(fight), "檢查冰圈殘留");
+                    preset.Poll(0.12, () => WatchIcePuddles(preset), "檢查冰圈殘留", firstDelay: IcePuddleActivationDelay);
                 }
             }, "生成冰圈殘留");
-            fight.Scheduler.Schedule(fight.Origin + fadeAt, () =>
+            timeline.At(fadeAt, () =>
             {
                 _icePuddles.Remove(index);
                 puddle?.SetEventState(7);
             }, "冰圈殘留消退");
-            fight.Scheduler.Schedule(fight.Origin + removeAt, () =>
+            timeline.At(removeAt, () =>
             {
                 if (puddle != null)
-                    fight.Eden.EntityManager.Delete(puddle);
+                    scene.RemoveEObj(puddle);
             }, "回收冰圈殘留");
+            preset.PlayFromOrigin(timeline);
         }
 
-        private void WatchIcePuddles(U7aPreset fight)
+        private bool WatchIcePuddles(U7aPreset preset)
         {
             if (_icePuddles.Count == 0)
             {
                 _watchingIcePuddles = false;
-                return;
+                return false;
             }
-            var snapshot = PartySnapshot.Capture(fight.Eden.Party);
+            var snapshot = PartySnapshot.Capture(preset.Scene.Party);
             foreach (var puddle in _icePuddles.Values)
             {
-                if (fight.Now < puddle.ActiveAt)
+                if (preset.Now < puddle.ActiveAt)
                     continue;
                 var hit = snapshot.InArea(ActionArea.Circle(puddle.Radius), puddle.Center)
                     .Where(p => puddle.Hit.Add(p.Slot)).Select(p => p.Slot).ToArray();
                 if (hit.Length != 0)
-                    fight.Report(MechanicError.Rule("冰圈殘留", hit, "進入了仍然生效的殘留範圍。"));
+                    preset.Report(MechanicError.Rule("冰圈殘留", hit, "進入了仍然生效的殘留範圍。"));
             }
-            fight.Scheduler.ScheduleAfter(0.12, () => WatchIcePuddles(fight), "檢查冰圈殘留");
+            return true;
         }
     }
 }

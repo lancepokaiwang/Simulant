@@ -59,7 +59,7 @@ namespace Simulant.Content.U7a.Presets
     }
 
     [PhaseSelectionOrder(4.2)]
-    internal sealed class P42时间结晶 : SimPresetBase
+    internal sealed class P42时间结晶 : SimPresetBase<Scene>
     {
         public override int TerritoryId => 1238;
         public override string Name => "P4-2 時間結晶";
@@ -73,7 +73,7 @@ namespace Simulant.Content.U7a.Presets
             "藍色固定土水冰暗分別標記 1、2、3、4，面朝南側從左至右吃白圈。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            RoleOption<Role8>(nameof(PlayerSlot)),
+            Role8Option(),
             new ComboBoxOption<CrystalSolution>(nameof(Solution), "解法", CrystalSolution.YAntiKnockback,
                 new Map<CrystalSolution>
             {
@@ -120,9 +120,6 @@ namespace Simulant.Content.U7a.Presets
         };
 
         [SimOption]
-        internal Role8 PlayerSlot { get; set; }
-
-        [SimOption]
         internal CrystalSolution Solution { get; set; }
 
         [SimOption]
@@ -140,11 +137,10 @@ namespace Simulant.Content.U7a.Presets
         [SimOption]
         internal bool FastOpening { get; set; }
 
-        private int Self => (int)PlayerSlot - 1;
-
-        internal override SimScene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
-        private Scene Eden => (Scene)CurrentScene;
-        private readonly SimActor[] _sand = new SimActor[6], _heads = new SimActor[2], _helpers = new SimActor[19];
+        protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
+        private const int HelperCount = 19;
+        private const double DefaultHoldUntil = 120;
+        private readonly SimActor[] _sand = new SimActor[6], _heads = new SimActor[2];
         private readonly EventObject[] _puddles = new EventObject[4];
         private readonly Vector2[] _puddlePositions = new Vector2[4];
         private readonly ReturnPoint[] _returnPoints = new ReturnPoint[8];
@@ -154,42 +150,33 @@ namespace Simulant.Content.U7a.Presets
         private int[] _firstFront;
         private bool _markersOwned;
         private int _mistakes;
-        private double _origin;
-        private double Now => Scheduler.ElapsedSeconds - _origin;
 
         protected override void BuildTimeline(SimTimeline timeline)
         {
             // 希瓦和盖娅的敌对列表编号为 V、W，沙漏和龙头顺延。
-            Eden.EntityManager.StartEnemyListLettersAt('V');
+            Scene.StartEnemyListLettersAt('V');
             AssignPositions(Self, InitialDebuff, Wave, Purple, Random, RedPriority);
-            timeline.At(0, () => Eden.GeneratePartyMembers((int)PlayerSlot, PrepareActors), "準備時間結晶小隊");
+            timeline.At(0, () => PrepareParty(PrepareActors), "準備時間結晶小隊");
         }
 
         private void PrepareActors()
         {
-            for (var slot = 0; slot < 8; slot++)
-            {
-                Eden.Party[slot].Pos = Circle(Center, 5).Sample(Random);
-                Eden.Party[slot].Heading = πf;
-            }
+            PlaceParty(_ => Circle(Center, 5));
 
-            var actorReady = SimScene.WhenAllActorsReady(1 + _sand.Length + _helpers.Length, () =>
-                Scheduler.ScheduleAfter(3, BeginEncounter, "開始時間結晶雙讀條"));
+            var actorReady = WhenActorsReady(1 + _sand.Length + HelperCount, 3, BeginEncounter, "開始時間結晶雙讀條");
 
-            Eden.PrepareCrystallizeTime(actorReady);
+            Scene.PrepareCrystallizeTime(actorReady);
 
             for (var i = _sand.Length - 1; i >= 0; i--)
             {
                 var index = i;
-                Eden.EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
+                Scene.SpawnMechanicActor(new NetworkNpcSpawnSpec
                 {
                     BNpcBaseId = 17837,
                     BNpcNameId = 9823,
                     LayoutId = 0xA55C04,
                     Pos = new Vector3(Hourglass(i), 0),
-                    Heading = πf,
-                    Level = 100,
-                    Targetable = false
+                    Heading = πf
                 }, actor =>
                 {
                     _sand[index] = actor;
@@ -198,25 +185,24 @@ namespace Simulant.Content.U7a.Presets
                 });
             }
 
-            Eden.SpawnHelpers(_helpers, new Vector3(Center, 0), actorReady);
+            Scene.SpawnHelpers(HelperCount, new Vector3(Center, 0), actorReady);
         }
 
         private void BeginEncounter()
         {
-            var start = Scheduler.ElapsedSeconds;
             // 快速开场缩短等待，时间轴节点、走位期限与龙头轨迹仍共用同一零点。
-            _origin = start - (FastOpening ? 9 : 0);
-            Eden.EntityManager.SetCombatTarget(Eden.Shiva);
+            BeginTimeline(FastOpening ? -9 : 0);
+            Scene.SetCombatTarget(Scene.Shiva);
             // 双读条时南侧希瓦面朝南，中央暗之巫女面朝北。两者以自身为目标，保持各自朝向。
-            Eden.Shiva.Entity.SetNetworkTarget(Eden.Shiva.Entity);
-            Eden.Oracle.Entity.SetNetworkTarget(Eden.Oracle.Entity);
-            Eden.Shiva.FaceNetwork(0);
-            Eden.Oracle.FaceNetwork(πf);
-            Map(0x2E, 2);
+            Scene.Shiva.Entity.SetNetworkTarget(Scene.Shiva.Entity);
+            Scene.Oracle.Entity.SetNetworkTarget(Scene.Oracle.Entity);
+            Scene.Shiva.FaceNetwork(0);
+            Scene.Oracle.FaceNetwork(πf);
+            Scene.PlayMapEffect(0x2E, 2);
             _host.LogSim($"[時間結晶] 你的職能為 {Roles[Self]}，點名為 {Label(Debuffs[Self])}。");
-            Scheduler.PlayAt(BuildMechanicTimeline(), _origin, notBefore: start);
+            PlayFromOrigin(BuildMechanicTimeline());
 
-            CheckArena();
+            Poll(0.1, CheckArena, "電網即死檢查");
         }
 
         private void SpawnHeads()
@@ -225,13 +211,11 @@ namespace Simulant.Content.U7a.Presets
             for (var i = _heads.Length - 1; i >= 0; i--)
             {
                 var index = i;
-                Eden.EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
+                Scene.SpawnMechanicActor(new NetworkNpcSpawnSpec
                 {
                     BNpcBaseId = 17836,
                     BNpcNameId = 9323,
                     LayoutId = 0xA55C03,
-                    Level = 100,
-                    Targetable = false,
                     EnemyListVisibility = true,
                     Pos = new Vector3(i == 0 ? 98 : 102, 87, 0),
                     Heading = (i == 0 ? -90f : 90f).Deg()
@@ -239,31 +223,17 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        private void Move(int slot, SimPosition area, double arrival, double hold = 120, bool urgent = false)
+        private SimActor MoveHelper(int index, Vector2 position, float heading = 0)
         {
-            if (slot == Self)
-                return;
-
-            Eden.Party[slot].MoveForMechanic(area, _origin + arrival, _origin + hold, urgent);
-        }
-
-        private void MoveAll(Func<int, SimPosition> area, double arrival, double hold = 120, bool urgent = false)
-        {
-            for (var slot = 0; slot < 8; slot++)
-                Move(slot, area(slot), arrival, hold, urgent);
-        }
-
-        private SimActor Helper(int index, Vector2 position, float heading = 0)
-        {
-            var actor = _helpers[index];
+            var actor = Scene.Helpers[index];
             actor.ActorMove(new Vector3(position, 0), heading, 0);
             return actor;
         }
 
         private void Effect(int helper, ActionId action, int target, IEnumerable<SimActor> hitTargets = null)
-            => Helper(helper, Eden.Party[target].Pos).ExecuteActionEffect(action, Eden.Party[target], hitTargets: hitTargets);
-        private void Status(int slot, StatusId id, float seconds) => Eden.Party[slot].SetStatus(id, seconds, 0, Eden.Oracle);
-        private void ClearStatus(int slot, StatusId id) => Eden.Party[slot].RemoveStatus(id);
+            => MoveHelper(helper, Scene.Party[target].Pos).ExecuteActionEffect(action, Scene.Party[target], hitTargets: hitTargets);
+        private void Status(int slot, StatusId id, float seconds) => Scene.Party[slot].SetStatus(id, seconds, 0, Scene.Oracle);
+        private void ClearStatus(int slot, StatusId id) => Scene.Party[slot].RemoveStatus(id);
 
         private void Assign()
         {
@@ -283,27 +253,21 @@ namespace Simulant.Content.U7a.Presets
             _markersOwned = true;
 
             for (var i = 0; i < 4; i++)
-                Mark(i + 1, Eden.Party[BlueOrder[i]].Id);
+                Scene.Mark((MarkerType)i, Scene.Party[BlueOrder[i]]);
 
-            MoveAll(Initial, SandHits[0] - 1.2);
+            MoveAll(Initial, SandHits[0] - 1.2, DefaultHoldUntil);
         }
-
-        private void Mark(int number, uint id)
-            => Eden.EntityManager.Mark((MarkerType)(number - 1), id);
-
-        private void Map(uint index, ushort animation)
-            => Eden.PlayMapEffect(index, animation);
 
         protected override void OnStop()
         {
-            if (!_markersOwned || Eden.Oracle == null || !Eden.Oracle.IsActive)
+            if (!_markersOwned || Scene.Oracle == null || !Scene.Oracle.IsActive)
                 return;
 
             var failures = new List<Exception>();
             for (var i = 1; i <= 4; i++)
                 try
                 {
-                    Eden.EntityManager.Mark((MarkerType)(i - 1), SimCombatLog.NoTarget);
+                    Scene.ClearMark((MarkerType)(i - 1));
                 }
                 catch (Exception ex)
                 {
@@ -322,7 +286,7 @@ namespace Simulant.Content.U7a.Presets
 
             foreach (var slot in error.Offenders)
                 if (_marked.Add(slot))
-                    VfxManager.ShowLockOn(Eden.Party[slot].Address, "m0489trg_b0c");
+                    VfxManager.ShowLockOn(Scene.Party[slot].Address, "m0489trg_b0c");
 
             var message = FormattableString.Invariant($"[時間結晶] {Now:0.000} 秒：") + error.Format(Self, slot => Roles[slot]);
             _host.LogWarning(message);
@@ -358,7 +322,7 @@ namespace Simulant.Content.U7a.Presets
             mechanic.Visual = result =>
             {
                 if (action == ActionId.黑暗狂水_分摊 || action == ActionId.黑暗神圣)
-                    死亡刻印.ApplyIfUnderfilled(result, expected.Length, Eden.Oracle);
+                    死亡刻印.ApplyIfUnderfilled(result, expected.Length, Scene.Oracle);
                 if (visual != null)
                     visual(result);
                 else
@@ -370,7 +334,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         private AreaMechanic ProtectCrystal(AreaMechanic mechanic, int target)
-            => Eden.Crystal.Protect(mechanic, target, Self, Report);
+            => Scene.Crystal.Protect(mechanic, target, Self, Report);
 
         private int[] Responsible(MechanicResult result, int[] expected, int target)
         {
@@ -398,34 +362,34 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveSand(int wave)
         {
-            Eden.EntityManager.RunMechanic(new MechanicGroup(Enumerable.Range(0, 6).Where(i => HourglassWave(i) == wave)
+            Scene.Run(new MechanicGroup(Enumerable.Range(0, 6).Where(i => HourglassWave(i) == wave)
                 .Select(i => Avoid($"第 {wave + 1} 組沙漏", ActionArea.FromAction(ActionId.巨漩涡), Hourglass(i))))
             {
                 Name = "沙漏範圍判定"
             });
         }
 
-        private void ResolveWave(int wave, int step) => Eden.EntityManager.RunMechanic(Avoid($"第 {wave + 1} 組光波第 {step + 1} 次",
+        private void ResolveWave(int wave, int step) => Scene.Run(Avoid($"第 {wave + 1} 組光波第 {step + 1} 次",
             ActionArea.FromAction(step == 0 ? ActionId.光之巨浪_首段 : ActionId.光之巨浪_后续), WavePosition(wave, step), WaveHeading(wave)));
         private void ResolveWater()
         {
             var slot = Slot(CrystalDebuff.BlueWater);
             var expected = WaterGroup;
-            var water = 黑暗狂水.CreateStack(Eden.EntityManager, "黑暗狂水四人分攤", slot, expected);
-            Eden.EntityManager.RunMechanic(WithTargetEffects(water, ActionId.黑暗狂水_分摊, slot, expected, 0));
+            var water = 黑暗狂水.CreateStack(Scene, "黑暗狂水四人分攤", slot, expected);
+            Scene.Run(WithTargetEffects(water, ActionId.黑暗狂水_分摊, slot, expected, 0));
         }
 
         private void ResolveEarth()
         {
             var slot = Slot(CrystalDebuff.BlueEarth);
             ClearStatus(slot, StatusId.延迟咏唱黑暗神圣);
-            Eden.EntityManager.RunMechanic(Targeted("黑暗神聖五人分攤", ActionId.黑暗神圣, slot, EarthGroup, 0));
+            Scene.Run(Targeted("黑暗神聖五人分攤", ActionId.黑暗神圣, slot, EarthGroup, 0));
         }
 
         private void ResolveIceWindDark()
         {
             foreach (var slot in WaterGroup.Where(i => !IsRed(i) && i != Self))
-                Eden.Party[slot].StopMoving();
+                Scene.Party[slot].StopMoving();
 
             var mechanics = new List<SimMechanic>();
 
@@ -455,10 +419,10 @@ namespace Simulant.Content.U7a.Presets
 
                     mechanic.Visual = result =>
                     {
-                        var center = Eden.Party[target].Pos;
+                        var center = Scene.Party[target].Pos;
                         visual(result);
                         SimKnockback.Resolve(Scheduler, result.HitActors, KnockbackEffect.Radial(center, 30, 0.8f),
-                            exclude: Eden.Party[target], suspendFor: 0.9);
+                            exclude: Scene.Party[target], suspendFor: 0.9);
                     };
 
                     mechanics.Add(mechanic);
@@ -466,24 +430,24 @@ namespace Simulant.Content.U7a.Presets
                 else
                 {
                     // 技能表缺少预兆行。内圈半径指定为 3 米，外圈半径从技能表读取。
-                    var mechanic = Avoid(Roles[slot] + " 的黑暗冰封", ActionArea.FromAction(ActionId.黑暗冰封, innerRadius: 3), Eden.Party[slot].JudgementPosition, target: slot);
+                    var mechanic = Avoid(Roles[slot] + " 的黑暗冰封", ActionArea.FromAction(ActionId.黑暗冰封, innerRadius: 3), Scene.Party[slot].JudgementPosition, target: slot);
                     mechanic.Visual = result => Effect(target, ActionId.黑暗冰封, target, result.HitActors);
                     mechanics.Add(ProtectCrystal(mechanic, slot));
                 }
             }
 
-            Eden.EntityManager.RunMechanic(new MechanicGroup(mechanics)
+            Scene.Run(new MechanicGroup(mechanics)
             {
                 Name = "冰風暗同時結算"
             });
         }
 
-        private void WatchHeads()
+        private bool WatchHeads()
         {
             var time = Now;
 
             if (time > 50.8)
-                return;
+                return false;
 
             for (var index = 0; index < 2; index++)
             {
@@ -511,12 +475,12 @@ namespace Simulant.Content.U7a.Presets
                     TakePuddle(index, touched.Value);
             }
 
-            Scheduler.ScheduleAfter(0.1, WatchHeads, "龍頭與白圈接觸檢查");
+            return true;
         }
 
         private int? FindContact(Vector2 center, float radius, Func<int, bool> eligible)
-            => Enumerable.Range(0, Eden.Party.Count).Where(eligible)
-                .Select(slot => (Slot: slot, Position: Eden.Party[slot].JudgementPosition))
+            => Enumerable.Range(0, Scene.Party.Count).Where(eligible)
+                .Select(slot => (Slot: slot, Position: Scene.Party[slot].JudgementPosition))
                 .Where(member => Distance(member.Position, center) <= radius)
                 .OrderBy(member => Vector2.DistanceSquared(member.Position, center))
                 .Select(member => (int?)member.Slot).FirstOrDefault();
@@ -528,15 +492,14 @@ namespace Simulant.Content.U7a.Presets
             var area = ActionArea.FromAction(ActionId.圣龙气息);
             var name = $"{Roles[slot]} 的第 {_headHits[head] + 1} 次龍頭接觸爆炸";
 
-            Eden.EntityManager.RunMechanic(ProtectCrystal(new AreaMechanic(name, area, center)
+            Scene.Run(ProtectCrystal(new AreaMechanic(name, area, center)
             {
                 RequiredPlayers = 1,
                 Check = members => slot != expected ? "該龍頭應由 " + Roles[expected] + " 接觸。" : null,
                 Visual = result =>
                 {
-                    var helper = _helpers[16 + head];
                     // 辅助施法者立即定位到本次碰撞处；ActorMove 的插值尚未结束时不能播放原地特效。
-                    helper.ActorSetPos(new Vector3(center, 0), 0);
+                    var helper = Scene.PlaceHelper(16 + head, center);
                     // 圣龙气息按 ActionEffect8 写入日志，单人命中也记录 16 行。
                     helper.Execute(ActionId.圣龙气息, result.HitActors, packetTargetCapacity: 8);
                 },
@@ -569,16 +532,14 @@ namespace Simulant.Content.U7a.Presets
                         Scheduler.ScheduleAfter(0.7, () =>
                         {
                             _heads[head].Entity.DisableDraw();
-                            Eden.EntityManager.SetEnemyListVisibility(_heads[head], false);
+                            _heads[head].SetEnemyListVisibility(false);
                         }, "龍頭消失", finishOnMechanicFailure: true);
-                        foreach (var move in RedWindRoute(Eden.Party[slot].Pos, Now))
-                            Scheduler.Schedule(_origin + move.Start, () => Move(slot, move.Area, move.Arrival, urgent: true), "紅風撞頭後沿南側撤離");
+                        PlayRoute(slot, RedWindRoute(Scene.Party[slot].Pos, Now), "紅風撞頭後沿南側撤離");
                     }
                     else
                     {
                         _heads[head].ActorControl(Simulant.Game.ActorControlCategory.SetModelScale, 4);
-                        foreach (var move in RedIceRoute(side, Now))
-                            Scheduler.Schedule(_origin + move.Start, () => Move(slot, move.Area, move.Arrival, urgent: true), "紅冰撞頭後撤離");
+                        PlayRoute(slot, RedIceRoute(side, Now), "紅冰撞頭後撤離");
                     }
 
                     var number = PuddleNumber(slot);
@@ -591,7 +552,7 @@ namespace Simulant.Content.U7a.Presets
         {
             var index = number - 1;
             _puddlePositions[index] = center;
-            _puddles[index] = Eden.EntityManager.SpawnEObj(new EventObjectSpawnSpec
+            _puddles[index] = Scene.SpawnEObj(new EventObjectSpawnSpec
             {
                 Index = (byte)index,
                 BaseId = 0x1EBD41,
@@ -608,10 +569,7 @@ namespace Simulant.Content.U7a.Presets
         {
             _taken[index] = true;
             CleanseDragonCurse(slot);
-            var puddle = _puddles[index];
-            puddle.SetEventState(7);
-            // 先让已吃掉的白圈消退；停止模拟时也由实体管理器回收，不遗留 EObj 槽位。
-            Scheduler.ScheduleAfter(2, () => Eden.EntityManager.Delete(puddle), "回收已消退的白圈");
+            Scene.RemoveEObj(_puddles[index], exitState: 7, duration: 2, name: "回收已消退的白圈");
 
             if (slot != BlueOrder[index])
             {
@@ -632,8 +590,8 @@ namespace Simulant.Content.U7a.Presets
             if (slot != Self)
             {
                 // 光波还未离开右侧时先等候，之后跨进已爆炸的条带；南侧圈要在纵向第一道前撤出。
-                var leave = LeavePuddle(Eden.Party[slot].Pos, Now);
-                Scheduler.Schedule(_origin + leave.Start, () => Move(slot, leave.Area, leave.Arrival, urgent: true), "吃白圈後撤出下一道光波");
+                var leave = LeavePuddle(Scene.Party[slot].Pos, Now);
+                PlayRoute(slot, new[] { leave }, "吃白圈後撤出下一道光波");
             }
         }
 
@@ -657,9 +615,9 @@ namespace Simulant.Content.U7a.Presets
             throw new SimMechanicFailedException(name, "龍咒尚未解除。");
         }
 
-        private void CheckArena()
+        private bool CheckArena()
         {
-            var outside = Enumerable.Range(0, 8).Where(i => Vector2.DistanceSquared(Eden.Party[i].JudgementPosition, Center) > 400).ToArray();
+            var outside = Enumerable.Range(0, 8).Where(i => Vector2.DistanceSquared(Scene.Party[i].JudgementPosition, Center) > 400).ToArray();
             if (outside.Length != 0)
             {
                 foreach (var slot in outside)
@@ -668,7 +626,7 @@ namespace Simulant.Content.U7a.Presets
                 throw new SimMechanicFailedException("電網即死", "有人觸碰場外電網。", alreadyReported: true);
             }
 
-            Scheduler.ScheduleAfter(0.1, CheckArena, "電網即死檢查");
+            return true;
         }
 
         private void PlayStackHit(ActionId action, int target, PartySnapshot snapshot)
@@ -679,23 +637,23 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveSpiritTaker()
         {
-            var hit = new 碎灵一击(Eden.EntityManager, Self, Eden.Crystal, Random);
+            var hit = new 碎灵一击(Scene, Self, Random);
             var target = hit.Target;
             var mechanic = Targeted(碎灵一击.Name, ActionId.碎灵一击_结算, target.Slot, new[] { target.Slot }, 0,
                 hit.Area, hit.KnockbackFrom(target.Actor.Pos));
-            mechanic.Started = _ => Eden.Oracle.ExecuteActionEffect(ActionId.碎灵一击_结算, target.Actor);
+            mechanic.Started = _ => Scene.Oracle.ExecuteActionEffect(ActionId.碎灵一击_结算, target.Actor);
             hit.Resolve(mechanic);
         }
 
         private void BeginWing(int wave)
         {
-            var positions = Eden.Party.Select(actor => actor.JudgementPosition).ToArray();
+            var positions = Scene.Party.Select(actor => actor.JudgementPosition).ToArray();
             var order = FrontFour(positions, wave, wave == 0 ? FirstSide : SecondSide);
             var front = order.Take(4).ToArray();
 
             // 圣翼演出时锁定前排，命中时再施加易伤和击退。
-            SimKnockback.Resolve(Scheduler, Eden.Party, KnockbackEffect.DirectionalFromRow(WaveHeading(wave), 108),
-                movementAt: _origin + (wave == 0 ? 54.625 : 59.065),
+            SimKnockback.Resolve(Scheduler, Scene.Party, KnockbackEffect.DirectionalFromRow(WaveHeading(wave), 108),
+                movementAt: Origin + (wave == 0 ? 54.625 : 59.065),
                 beforeMovement: () =>
                 {
                     if (wave == 0)
@@ -704,9 +662,9 @@ namespace Simulant.Content.U7a.Presets
                         Status(slot, StatusId.魔法受伤加重, 6);
                 },
                 afterMovement: () => CheckWingOrder(wave, order, front), name: "聖翼命中與擊退");
-            Eden.Shiva.Execute(ActionId.神圣之翼_击退);
+            Scene.Shiva.Execute(ActionId.神圣之翼_击退);
 
-            foreach (var actor in Eden.Party)
+            foreach (var actor in Scene.Party)
                 actor.SuspendBehavior(wave == 0 ? 6.9 : 2.4);
         }
 
@@ -732,14 +690,14 @@ namespace Simulant.Content.U7a.Presets
 
             if (wave == 1)
                 // 等击退落地及延迟的电网检查完成，避免尚未判定出界就先显示成功。
-                Scheduler.ScheduleAfter(0.9 + Eden.EntityManager.SelfJudgementAdvance, () =>
+                Scheduler.ScheduleAfter(0.9 + Scene.Party[Self].JudgementAdvance, () =>
                 {
-                    if (_mistakes != 0 || !Eden.Party[Self].IsActive)
+                    if (_mistakes != 0 || !Scene.Party[Self].IsActive)
                         return;
 
                     try
                     {
-                        VfxManager.ShowLockOn(Eden.Party[Self].Address, "m0489trg_a0c");
+                        VfxManager.ShowLockOn(Scene.Party[Self].Address, "m0489trg_a0c");
                     }
                     catch (Exception ex)
                     {
@@ -754,10 +712,10 @@ namespace Simulant.Content.U7a.Presets
 
             timeline.At(0, () =>
             {
-                Map(0x28, 0x20);
+                Scene.PlayMapEffect(0x28, 0x20);
                 float? castTime = FastOpening ? 1f : (float?)null;
-                Eden.Oracle.Cast(ActionId.时间结晶_暗, castTime: castTime);
-                Eden.Shiva.Cast(ActionId.时间结晶_光, castTime: castTime);
+                Scene.Oracle.Cast(ActionId.时间结晶_暗, castTime: castTime);
+                Scene.Shiva.Cast(ActionId.时间结晶_光, castTime: castTime);
             }, "暗之巫女與希瓦的時間結晶雙讀條");
 
             timeline.At(10.8, Assign, "施加隨機點名與藍色頭標");
@@ -767,48 +725,48 @@ namespace Simulant.Content.U7a.Presets
                 foreach (var actor in _sand)
                 {
                     actor.EnableDraw();
-                    Eden.EntityManager.SetEnemyListVisibility(actor, true);
+                    actor.SetEnemyListVisibility(true);
                 }
 
                 for (uint i = 0x22; i <= 0x27; i++)
-                    Map(i, 2);
+                    Scene.PlayMapEffect(i, 2);
 
-                Eden.Crystal.Actor.Cast(ActionId.忘却的此岸);
+                Scene.Crystal.Actor.Cast(ActionId.忘却的此岸);
             }, "沙漏與北側水晶");
 
             timeline.At(13.1, () =>
             {
-                Eden.Shiva.SetTargetable(false);
+                Scene.Shiva.SetTargetable(false);
                 // 用隐藏动作时间轴让希瓦离场。
-                Eden.Shiva.ActorControl(ActorControlCategory.PlayActionTimeline, 0x11E5);
+                Scene.Shiva.ActorControl(ActorControlCategory.PlayActionTimeline, 0x11E5);
             }, "希瓦離場");
 
             timeline.At(14.169, () =>
             {
-                Eden.Oracle.SetTargetable(false);
+                Scene.Oracle.SetTargetable(false);
 
                 for (var i = 0; i < 6; i++)
                 {
                     var wave = HourglassWave(i);
 
                     if (wave != 1)
-                        _sand[i].TetherTo(Eden.Oracle, wave == 0 ? 134u : 133u);
+                        _sand[i].TetherTo(Scene.Oracle, wave == 0 ? 134u : 133u);
                 }
             }, "沙漏加減速連線");
 
             timeline.At(14.252, () =>
             {
                 SpawnHeads();
-                Eden.Oracle.Cast(ActionId.限速);
+                Scene.Oracle.Cast(ActionId.限速);
             }, "龍頭生成與時間加減速");
 
             timeline.At(15.903, () =>
             {
                 for (uint i = 0x22; i <= 0x27; i++)
-                    Map(i, 0x20);
+                    Scene.PlayMapEffect(i, 0x20);
             }, "時間結晶地板連線");
 
-            timeline.At(18.9, WatchHeads, "檢查龍頭與白圈接觸");
+            timeline.At(18.9, () => Poll(0.1, WatchHeads, "龍頭與白圈接觸檢查"), "檢查龍頭與白圈接觸");
 
             timeline.At(19.739, () =>
             {
@@ -820,7 +778,7 @@ namespace Simulant.Content.U7a.Presets
                         continue;
 
                     _sand[i].CancelTether();
-                    _helpers[i].ExecuteActionEffect(wave == 0 ? ActionId.神速 : ActionId.减速, _sand[i]);
+                    Scene.Helpers[i].ExecuteActionEffect(wave == 0 ? ActionId.神速 : ActionId.减速, _sand[i]);
                 }
             }, "沙漏速度變化");
 
@@ -859,7 +817,7 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(22.888 - (2 - wave) * 2.023, () =>
                 {
                     foreach (var slot in slots)
-                        Map(slot, 0x80);
+                        Scene.PlayMapEffect(slot, 0x80);
                 }, "地板時間線預告");
 
                 timeline.At(new[]
@@ -870,7 +828,7 @@ namespace Simulant.Content.U7a.Presets
                 }[wave], () =>
                 {
                     foreach (var slot in slots)
-                        Map(slot, 0x200);
+                        Scene.PlayMapEffect(slot, 0x200);
                 }, "地板時間線消退");
             }
 
@@ -884,35 +842,35 @@ namespace Simulant.Content.U7a.Presets
                 var enter = SandHits[0] + Random.NextDouble();
                 timeline.At(enter, () =>
                 {
-                    Move(Red(CrystalDebuff.RedWind, groupSide), Wind(groupSide), enter + 1, urgent: true);
+                    Move(Red(CrystalDebuff.RedWind, groupSide), Wind(groupSide), enter + 1, DefaultHoldUntil, urgent: true);
 
                     if (groupSide == -NorthSlowSide)
                         foreach (var slot in WaterGroup.Where(i => !IsRed(i)))
-                            Move(slot, WindApproach, enter + 1, urgent: true);
+                            Move(slot, WindApproach, enter + 1, DefaultHoldUntil, urgent: true);
                 }, "沙漏爆炸後紅風與同組藍色隊員穿入");
 
                 if (groupSide == -NorthSlowSide)
                     timeline.At(enter + 1, () =>
                     {
-                        var wind = Eden.Party[Red(CrystalDebuff.RedWind, groupSide)];
+                        var wind = Scene.Party[Red(CrystalDebuff.RedWind, groupSide)];
                         foreach (var slot in WaterGroup.Where(i => !IsRed(i) && i != Self))
-                            Eden.Party[slot].FollowForMechanic(() => WindRider(wind.Pos), _origin + 24.837);
+                            Scene.Party[slot].FollowForMechanic(() => WindRider(wind.Pos), Origin + 24.837);
                     }, "穿入一秒後藍組持續對準紅風");
             }
 
             timeline.At(22.888, ResolveWater, "黑暗狂水四人分攤");
-            timeline.At(22.888, () => Eden.Oracle.ActorControl(ActorControlCategory.PlayActionTimeline, 4576), "暗之巫女隱藏");
-            timeline.At(42.026, () => Eden.Oracle.ActorControl(ActorControlCategory.PlayActionTimeline, 4564), "暗之巫女顯現");
+            timeline.At(22.888, () => Scene.Oracle.ActorControl(ActorControlCategory.PlayActionTimeline, 4576), "暗之巫女隱藏");
+            timeline.At(42.026, () => Scene.Oracle.ActorControl(ActorControlCategory.PlayActionTimeline, 4564), "暗之巫女顯現");
 
-            AddJump(timeline, Eden.Shiva, ActionId.跳跃_光, 26.986, 27.702, WaveStart(0), 27.985);
-            AddJump(timeline, Eden.Shiva, ActionId.跳跃_光, 33.456, 34.173, WaveStart(1), 34.423);
-            AddJump(timeline, Eden.Shiva, ActionId.跳跃_光, 45.309, 45.942, Center, 46.226);
+            AddJump(timeline, Scene.Shiva, ActionId.跳跃_光, 26.986, 27.702, WaveStart(0), 27.985);
+            AddJump(timeline, Scene.Shiva, ActionId.跳跃_光, 33.456, 34.173, WaveStart(1), 34.423);
+            AddJump(timeline, Scene.Shiva, ActionId.跳跃_光, 45.309, 45.942, Center, 46.226);
 
             timeline.At(24.837, () =>
             {
                 // 希瓦先在场中播放回场动作，之后再去场边释放光波。
-                Eden.Shiva.ActorSetPos(new Vector3(Center, 0), 0);
-                Eden.Shiva.ActorControl(ActorControlCategory.PlayActionTimeline, 0x1E43);
+                Scene.Shiva.ActorSetPos(new Vector3(Center, 0), 0);
+                Scene.Shiva.ActorControl(ActorControlCategory.PlayActionTimeline, 0x1E43);
                 ResolveIceWindDark();
             }, "希瓦顯現與冰、風、暗同時結算");
 
@@ -920,7 +878,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 // 在击退期间提交目标，实体从完整落点规划，结束后自行开始跑步。
                 foreach (var slot in BlueOrder)
-                    Move(slot, StackFor(slot), 27.6, urgent: true);
+                    Move(slot, StackFor(slot), 27.6, DefaultHoldUntil, urgent: true);
             }, "擊退後五人分攤");
 
             timeline.At(25.8, () =>
@@ -932,17 +890,17 @@ namespace Simulant.Content.U7a.Presets
                 }
 
                 )
-                    Move(Red(CrystalDebuff.RedWind, side), side == NorthSlowSide ? WindWait : RedHead(side), 27.2, urgent: true);
+                    Move(Red(CrystalDebuff.RedWind, side), side == NorthSlowSide ? WindWait : RedHead(side), 27.2, DefaultHoldUntil, urgent: true);
             }, "紅風等候撞頭");
 
-            timeline.At(27.5, () => Move(Red(CrystalDebuff.RedWind, NorthSlowSide), RedHead(NorthSlowSide), 29.5, urgent: true), "第二輪沙漏後紅風撞頭");
+            timeline.At(27.5, () => Move(Red(CrystalDebuff.RedWind, NorthSlowSide), RedHead(NorthSlowSide), 29.5, DefaultHoldUntil, urgent: true), "第二輪沙漏後紅風撞頭");
             timeline.At(27.7, () => CheckCleansed(Enumerable.Range(0, 8).Where(i => Debuffs[i] == CrystalDebuff.RedIce), "紅冰龍頭"), "紅冰清除檢查");
             timeline.At(27.885, ResolveEarth, "黑暗神聖五人分攤");
 
             timeline.At(27.98, () =>
             {
                 foreach (var slot in BlueOrder)
-                    Move(slot, NorthRest, 32.1, urgent: true);
+                    Move(slot, NorthRest, 32.1, DefaultHoldUntil, urgent: true);
             }, "躲避最後一組沙漏與龍頭爆炸");
 
             AddWaveTimeline(timeline);
@@ -953,23 +911,23 @@ namespace Simulant.Content.U7a.Presets
                 for (var i = 0; i < 8; i++)
                     ClearStatus(i, StatusId.延迟咏唱寂灭);
 
-                Helper(18, Center).Execute(ActionId.寂灭);
+                MoveHelper(18, Center).Execute(ActionId.寂灭);
             }, "寂滅");
 
             timeline.At(RewindTime, SaveRewind, "記錄回返位置");
 
             timeline.At(44.16, () =>
             {
-                Eden.Oracle.ActorMove(new Vector3(Center + new Vector2(0, 5), 0), 0, 0);
-                Eden.Oracle.Cast(ActionId.碎灵一击_读条, castTime: 2.7f, effectDelay: 0.282f);
+                Scene.Oracle.ActorMove(new Vector3(Center + new Vector2(0, 5), 0), 0, 0);
+                Scene.Oracle.Cast(ActionId.碎灵一击_读条, castTime: 2.7f, effectDelay: 0.282f);
             }, "碎靈一擊讀條");
 
-            timeline.At(RewindTime, () => MoveAll(Spread, SpreadArrival, urgent: true), "回返記錄後分散");
+            timeline.At(RewindTime, () => MoveAll(Spread, SpreadArrival, DefaultHoldUntil, urgent: true), "回返記錄後分散");
 
             timeline.At(46.609, () =>
             {
-                Eden.Shiva.FaceNetwork((float)(WaveDir4(0) + 2).Dir4ToRad());
-                Eden.Shiva.Cast(ActionId.神圣之翼_首段, castTime: 4.4f, effectDelay: 0.283f);
+                Scene.Shiva.FaceNetwork((float)(WaveDir4(0) + 2).Dir4ToRad());
+                Scene.Shiva.Cast(ActionId.神圣之翼_首段, castTime: 4.4f, effectDelay: 0.283f);
             }, "第一次聖翼讀條");
 
             timeline.At(47.375, ResolveSpiritTaker, "碎靈一擊選人與跳躍判定");
@@ -987,7 +945,7 @@ namespace Simulant.Content.U7a.Presets
 
                     var member = slot;
                     timeline.At(ReturnDebuffEnd - 1 - Random.NextDouble() * 2,
-                        () => Eden.EntityManager.UseKnockbackImmunity(Eden.Party[member]), "假隊員使用防擊退");
+                        () => Scene.Party[member].UseKnockbackImmunity(), "假隊員使用防擊退");
                 }
             }
 
@@ -995,7 +953,7 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(51.774, Return, "回返傳送動畫");
             timeline.At(52.758, () => WingCast(0), "第一次聖翼擊退預備");
             timeline.At(53.241, () => BeginWing(0), "第一次聖翼演出與判定鎖定");
-            timeline.At(55.343, () => Eden.Shiva.Cast(ActionId.神圣之翼_后续, castTime: 0.2f, effectDelay: 0.25f), "第二次聖翼讀條");
+            timeline.At(55.343, () => Scene.Shiva.Cast(ActionId.神圣之翼_后续, castTime: 0.2f, effectDelay: 0.25f), "第二次聖翼讀條");
             timeline.At(57.264, () => WingCast(1), "第二次聖翼擊退預備");
             timeline.At(57.697, () => BeginWing(1), "第二次聖翼演出與判定鎖定");
 
@@ -1010,51 +968,51 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(61.55, () =>
             {
                 for (uint i = 0x22; i <= 0x27; i++)
-                    Map(i, 8);
+                    Scene.PlayMapEffect(i, 8);
 
                 foreach (var actor in _sand)
-                    Eden.EntityManager.SetEnemyListVisibility(actor, false);
+                    actor.SetEnemyListVisibility(false);
 
-                Map(0x28, 0x40);
+                Scene.PlayMapEffect(0x28, 0x40);
             }, "回場前場地效果");
 
-            AddJump(timeline, Eden.Shiva, ActionId.跳跃_光, 61.715, 62.483, Center + new Vector2(-3.54f, 0), 62.701);
-            AddJump(timeline, Eden.Oracle, ActionId.跳跃_暗, 61.715, 62.299, Center + new Vector2(3.54f, 0));
+            AddJump(timeline, Scene.Shiva, ActionId.跳跃_光, 61.715, 62.483, Center + new Vector2(-3.54f, 0), 62.701);
+            AddJump(timeline, Scene.Oracle, ActionId.跳跃_暗, 61.715, 62.299, Center + new Vector2(3.54f, 0));
 
             timeline.At(63.018, () =>
             {
-                Eden.Shiva.SetTargetable(true);
-                Eden.Oracle.SetTargetable(true);
+                Scene.Shiva.SetTargetable(true);
+                Scene.Oracle.SetTargetable(true);
             }, "雙 Boss 可選中");
 
             timeline.At(63.118, () =>
             {
-                Eden.Shiva.Cast(ActionId.死亡轮回_光读条, target: Eden.MT);
-                Eden.Oracle.Cast(ActionId.死亡轮回_暗读条, target: Eden.ST);
-                Eden.Shiva.ActorControl(ActorControlCategory.PlayVoiceLine, 0x7D34D9);
+                Scene.Shiva.Cast(ActionId.死亡轮回_光读条, target: Scene.MT);
+                Scene.Oracle.Cast(ActionId.死亡轮回_暗读条, target: Scene.ST);
+                Scene.Shiva.ActorControl(ActorControlCategory.PlayVoiceLine, 0x7D34D9);
             }, "死亡輪迴雙讀條");
 
             // 结尾只演出：死亡轮回分别点 MT、ST，无尽顿悟固定点 MT。
             for (var hit = 0; hit < 4; hit++)
                 timeline.At(68.018 + hit * 1.1, () =>
                 {
-                    var snapshot = PartySnapshot.Capture(Eden.Party);
+                    var snapshot = PartySnapshot.Capture(Scene.Party);
                     PlayStackHit(ActionId.死亡轮回_光结算, 0, snapshot);
                     PlayStackHit(ActionId.死亡轮回_暗结算, 1, snapshot);
                 }, $"死亡輪迴第 {hit + 1} 次演出");
 
             timeline.At(71.418, () =>
             {
-                Eden.Shiva.Cast(ActionId.无尽顿悟_光读条, target: Eden.MT);
-                Eden.Oracle.Cast(ActionId.无尽顿悟_暗读条, target: Eden.MT);
+                Scene.Shiva.Cast(ActionId.无尽顿悟_光读条, target: Scene.MT);
+                Scene.Oracle.Cast(ActionId.无尽顿悟_暗读条, target: Scene.MT);
                 MoveAll(_ => MornAfah, 75.8, 79);
             }, "無盡頓悟雙讀條與八人集合");
 
-            timeline.At(78.318, () => PlayStackHit(ActionId.无尽顿悟_光结算, 0, PartySnapshot.Capture(Eden.Party)), "無盡頓悟演出");
+            timeline.At(78.318, () => PlayStackHit(ActionId.无尽顿悟_光结算, 0, PartySnapshot.Capture(Scene.Party)), "無盡頓悟演出");
 
             timeline.At(81, () =>
             {
-                foreach (var actor in Eden.Party)
+                foreach (var actor in Scene.Party)
                     actor.SuspendBehavior(3600);
 
                 _host.LogSim($"[時間結晶] 流程結束，記錄 {_mistakes} 項失誤。點選停止可回收實體、頭標和場地標點。");
@@ -1075,7 +1033,7 @@ namespace Simulant.Content.U7a.Presets
             }, "Boss 跳躍技能演出");
             timeline.At(landing, () => actor.ActorMove(new Vector3(destination, 0), heading, 90), "Boss 跳躍落點");
             if (wyrmLanding.HasValue)
-                timeline.At(wyrmLanding.Value, () => Eden.Wyrm.ActorMove(new Vector3(destination, 0), heading, 60), "聖龍跟隨落點");
+                timeline.At(wyrmLanding.Value, () => Scene.Wyrm.ActorMove(new Vector3(destination, 0), heading, 60), "聖龍跟隨落點");
         }
 
         private void AddWaveTimeline(SimTimeline timeline)
@@ -1097,19 +1055,23 @@ namespace Simulant.Content.U7a.Presets
 
                         if (s == 0)
                         {
-                            Eden.Shiva.FaceNetwork(heading);
-                            Eden.Shiva.Cast(ActionId.光之巨浪_读条, omenPosition: new Vector3(pos, 0), omenHeading: heading,
+                            Scene.Shiva.FaceNetwork(heading);
+                            Scene.Shiva.Cast(ActionId.光之巨浪_读条, omenPosition: new Vector3(pos, 0), omenHeading: heading,
                                 castTime: duration, effectDelay: delay);
-                            Eden.Party[Self].Entity.PlayPositionVfx(2269, new Vector3(pos, 0));
+                            Scene.Party[Self].Entity.PlayPositionVfx(2269, new Vector3(pos, 0));
                         }
 
-                        Helper(8 + w * 4 + s, pos, heading).Cast(s == 0 ? ActionId.光之巨浪_首段 : ActionId.光之巨浪_后续,
+                        MoveHelper(8 + w * 4 + s, pos, heading).Cast(s == 0 ? ActionId.光之巨浪_首段 : ActionId.光之巨浪_后续,
                             omenPosition: new Vector3(pos, 0), omenHeading: heading, castTime: duration, effectDelay: delay);
                     }, "光波預兆與讀條");
 
                     timeline.At(hit, () => ResolveWave(w, s), $"第 {w + 1} 組光波第 {s + 1} 次");
                 }
         }
+
+        private void PlayRoute(int slot, IEnumerable<RouteStep> steps, string name)
+            => PlayFromOrigin(new SimTimeline().AtEach(steps, move => move.Start,
+                move => Move(slot, move.Area, move.Arrival, DefaultHoldUntil, urgent: true), _ => name));
 
         private void AddPuddleRoutes(SimTimeline timeline)
         {
@@ -1118,19 +1080,14 @@ namespace Simulant.Content.U7a.Presets
                 var puddles = Enumerable.Range(0, 4).Select(i => _puddles[i] == null ? PuddleDefault(i + 1) : _puddlePositions[i]).ToArray();
 
                 for (var slot = 0; slot < 8; slot++)
-                {
-                    var member = slot;
-
-                    foreach (var move in RewindRoute(slot, Eden.Party[slot].Pos, puddles))
-                        Scheduler.Schedule(_origin + move.Start, () => Move(member, move.Area, move.Arrival, urgent: true), "光波、白圈與回返走位");
-                }
+                    PlayRoute(slot, RewindRoute(slot, Scene.Party[slot].Pos, puddles), "光波、白圈與回返走位");
             }, "按白圈實際位置安排光波走位");
         }
 
         private void WingCast(int wave)
         {
-            Eden.Shiva.ActorMove(new Vector3(WaveStart(wave), 0), WaveHeading(wave), 0);
-            Eden.Shiva.Cast(ActionId.神圣之翼_击退);
+            Scene.Shiva.ActorMove(new Vector3(WaveStart(wave), 0), WaveHeading(wave), 0);
+            Scene.Shiva.Cast(ActionId.神圣之翼_击退);
         }
 
         private void SaveRewind()
@@ -1139,8 +1096,8 @@ namespace Simulant.Content.U7a.Presets
 
             for (var slot = 0; slot < 8; slot++)
             {
-                _returnPoints[slot] = new ReturnPoint(Eden.Party[slot]);
-                _returnPoints[slot].ShowTo(Eden.Party[Self]);
+                _returnPoints[slot] = new ReturnPoint(Scene.Party[slot]);
+                _returnPoints[slot].ShowTo(Scene.Party[Self]);
                 ClearStatus(slot, StatusId.延迟咏唱回返_时间结晶);
                 Status(slot, StatusId.回返, 7);
             }
@@ -1150,14 +1107,14 @@ namespace Simulant.Content.U7a.Presets
         {
             for (var slot = 0; slot < 8; slot++)
             {
-                var actor = Eden.Party[slot];
+                var actor = Scene.Party[slot];
                 actor.SuspendBehavior(9.3);
                 ClearStatus(slot, StatusId.回返);
                 Status(slot, StatusId.眩晕, 9);
             }
 
             for (var number = 1; number <= 4; number++)
-                Mark(number, 0xE0000000);
+                Scene.ClearMark((MarkerType)(number - 1));
             _markersOwned = false;
         }
 
@@ -1165,7 +1122,7 @@ namespace Simulant.Content.U7a.Presets
         {
             // 回返点在眩晕施加 1.015 秒后传送玩家。
             for (var slot = 0; slot < 8; slot++)
-                _returnPoints[slot].Return(Eden.Party[slot]);
+                _returnPoints[slot].Return(Scene.Party[slot]);
         }
 
         private static Vector2 Center => Scene.Center;

@@ -36,7 +36,7 @@ namespace Simulant.Content.NecronEx.Presets
                 "勾選時改為四個月環：魂塊在場地中心四周。記錄檔只有一次，順序的規則（從某一個開始繞一圈）是推論。")
         };
 
-        [SimOption(Optional = true)] public bool Four { get => FourRings; set => FourRings = value; }
+        [SimOption(IsOptional = true)] public bool Four { get => FourRings; set => FourRings = value; }
 
         /// <summary>串接時巨手的橫掃：哪幾排、什麼時候開始與掃完（以青藍環波讀條為零點）。</summary>
         internal readonly List<RingSweep> Sweeps = new List<RingSweep>();
@@ -61,8 +61,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-3, SetOpeningEnmity, "開場仇恨");
-            BeforeOpening(-2, AttackTopEnmity, "首領普攻");
+            ScheduleAtOrNow(-3, SetOpeningEnmity, "開場仇恨");
+            ScheduleAtOrNow(-2, AttackTopEnmity, "首領普攻");
         }
 
         private static string Describe(Vector2 orb)

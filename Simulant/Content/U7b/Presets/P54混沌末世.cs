@@ -18,17 +18,14 @@ namespace Simulant.Content.U7b.Presets
         public override string Name => "P5-4 混沌末世（地火）";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            RoleOption<Role8>(nameof(PlayerSlot)),
-            AuxiliaryLinesOption(),
+            Role8Option(),
+            new CheckBoxOption(nameof(EnableAuxiliaryLines), "開啟斜向輔助線", true),
             ExaflareOrderOption(nameof(LeftExaFlareOrder), "左上"),
             ExaflareOrderOption(nameof(RightExaFlareOrder), "右上"),
             new CheckBoxOption(nameof(UseSpreadDummies), "生成模擬小隊", true)
         };
 
-        internal static CheckBoxOption AuxiliaryLinesOption()
-            => new CheckBoxOption(nameof(EnableAuxiliaryLines), "開啟斜向輔助線", true);
-
-        internal static ComboBoxOption<ExaFlareOrder> ExaflareOrderOption(string property, string direction)
+        private static ComboBoxOption<ExaFlareOrder> ExaflareOrderOption(string property, string direction)
             => new ComboBoxOption<ExaFlareOrder>(property, direction + "三輪地火出現順序（面向源頭）",
                 ExaFlareOrder.Random, new Map<ExaFlareOrder>
                 {
@@ -60,7 +57,7 @@ namespace Simulant.Content.U7b.Presets
         [SimOption] public bool EnableAuxiliaryLines { get; set; }
         [SimOption] public bool UseSpreadDummies { get; set; } = true;
 
-        internal override bool Solo => !UseSpreadDummies;
+        internal override bool IsSolo => !UseSpreadDummies;
 
         public P54混沌末世() : base(12)
         {
@@ -189,16 +186,16 @@ namespace Simulant.Content.U7b.Presets
             return true;
         }
 
-        private static void CreateAuxiliaryLines(U7bPreset fight)
+        private static void CreateAuxiliaryLines(U7bPreset preset)
         {
             var scale = new Vector3(0.03f, 35 * (float)Math.Sqrt(2), 0.05f);
             var color = new Vector4(1, 1, 1, 0.5f);
             for (var line = 1; line <= 6; line++)
             {
                 VfxManager.ShowOmen("m131om_setu0f", new Vector3(LineStart(line, true), 0),
-                    πf / 4, scale, 22, fight, color);
+                    πf / 4, scale, 22, preset, color);
                 VfxManager.ShowOmen("m131om_setu0f", new Vector3(LineStart(line, false), 0),
-                    -πf / 4, scale, 22, fight, color);
+                    -πf / 4, scale, 22, preset, color);
             }
         }
 
@@ -208,20 +205,21 @@ namespace Simulant.Content.U7b.Presets
             Vector2.Zero, Vector2.Zero, new Vector2(0, -10), new Vector2(0, 10)
         };
 
-        internal static SimTimeline BuildRound(U7bPreset fight, double timelineOffset,
+        internal static SimTimeline BuildRound(U7bPreset preset, double timelineOffset,
             ExaFlareOrder leftOrder, ExaFlareOrder rightOrder, bool enableAuxiliaryLines)
         {
+            var scene = preset.Scene;
             var timeline = new SimTimeline();
             var blasts = new List<ExaflareBlast>();
             var left = RoundsFor(leftOrder);
             var right = RoundsFor(rightOrder);
             timeline.At(0, () =>
             {
-                fight.CastBoss(ActionId.混沌末世_读条, 3.7f);
+                scene.CastKefka(ActionId.混沌末世_读条, 3.7f);
                 if (enableAuxiliaryLines)
-                    CreateAuxiliaryLines(fight);
+                    CreateAuxiliaryLines(preset);
             }, "混沌末世讀條與地火輔助線");
-            timeline.At(3.97, () => fight.BossEffect(ActionId.混沌末世_读条), "混沌末世本體結算");
+            timeline.At(3.97, () => scene.PlayKefkaEffect(ActionId.混沌末世_读条), "混沌末世本體結算");
 
             for (var i = 0; i < 6; i++)
             {
@@ -236,8 +234,8 @@ namespace Simulant.Content.U7b.Presets
                 var helper = wave * 2;
                 timeline.At(at, () =>
                 {
-                    fight.CastAt(helper, ActionId.混沌末世_地火预兆, lineA, heading, 3.7f);
-                    fight.CastAt(helper + 1, ActionId.混沌末世_地火预兆, lineB, heading, 3.7f);
+                    scene.CastAt(helper, ActionId.混沌末世_地火预兆, lineA, heading, 3.7f);
+                    scene.CastAt(helper + 1, ActionId.混沌末世_地火预兆, lineB, heading, 3.7f);
                 }, $"第 {wave + 1} 組地火預兆");
                 for (var j = 0; j < 7; j++)
                 {
@@ -251,30 +249,30 @@ namespace Simulant.Content.U7b.Presets
                     var source = wave == 5 && step >= 3 ? (step - 3) * 2 : helper;
                     blasts.Add(new ExaflareBlast(time, originA));
                     blasts.Add(new ExaflareBlast(time, originB));
-                    timeline.At(time, () => fight.Resolve(new[]
+                    timeline.At(time, () => scene.Resolve(new[]
                     {
-                        fight.Ground($"地火第 {wave + 1} 組第 {step + 1} 次（{pair.First} 列）", action, source, originA, effectHeading),
-                        fight.Ground($"地火第 {wave + 1} 組第 {step + 1} 次（{pair.Second} 列）", action, source + 1, originB, effectHeading)
+                        preset.Ground($"地火第 {wave + 1} 組第 {step + 1} 次（{pair.First} 列）", action, source, originA, effectHeading),
+                        preset.Ground($"地火第 {wave + 1} 組第 {step + 1} 次（{pair.Second} 列）", action, source + 1, originB, effectHeading)
                     }), $"第 {wave + 1} 組第 {step + 1} 次地火結算");
                 }
             }
 
-            if (!fight.Solo)
+            if (!preset.IsSolo)
             {
-                foreach (var slot in AllSlots.Where(i => i != fight.LocalSlot))
+                foreach (var slot in AllSlots.Where(i => i != preset.Self))
                 {
                     var member = slot;
                     var preferred = Center + PartyOffsets[member];
                     var spread = ExaflareSpread(member);
-                    var route = Find(blasts, preferred, spread, fight.Random);
+                    var route = Find(blasts, preferred, spread, preset.Random);
                     var first = route[0];
-                    timeline.At(0, () => fight.Move(member, first.Position, timelineOffset + 3.66, timelineOffset + first.Arrival, 0.14f),
+                    timeline.At(0, () => preset.Move(member, first.Position, timelineOffset + 3.66, timelineOffset + first.Arrival, 0.14f),
                         "假隊員進入各職能地火安全區");
                     for (var i = 1; i < route.Count; i++)
                     {
                         var leg = route[i];
                         var until = i + 1 < route.Count ? route[i + 1].Start : 21.97;
-                        timeline.At(leg.Start, () => fight.Move(member, leg.Position, timelineOffset + leg.Arrival, timelineOffset + until,
+                        timeline.At(leg.Start, () => preset.Move(member, leg.Position, timelineOffset + leg.Arrival, timelineOffset + until,
                             0.14f, urgent: leg.Arrival - leg.Start < 2.2), "假隊員轉移到下一處安全區");
                     }
                 }
@@ -282,15 +280,15 @@ namespace Simulant.Content.U7b.Presets
 
             timeline.At(16.16, () =>
             {
-                fight.CastBoss(ActionId.混沌涡旋_读条, 4.7f);
-                fight.Arena.PlayKefkaVoice(19495, 8206500);
+                scene.CastKefka(ActionId.混沌涡旋_读条, 4.7f);
+                scene.PlayKefkaVoice(19495, 8206500);
             }, "混沌渦旋讀條");
-            timeline.At(21.12, () => fight.BossEffect(ActionId.混沌涡旋_读条), "混沌渦旋起手");
+            timeline.At(21.12, () => scene.PlayKefkaEffect(ActionId.混沌涡旋_读条), "混沌渦旋起手");
             timeline.At(22.02, () =>
             {
-                var snapshot = PartySnapshot.Capture(fight.Arena.Party);
-                fight.Resolve(fight.Slots.Select(slot => fight.Targeted(snapshot, "混沌渦旋／八方分散", ActionId.混沌涡旋_分散, slot, slot, new[] { slot })));
-                VfxManager.Remove(fight);
+                var snapshot = PartySnapshot.Capture(scene.Party);
+                scene.Resolve(Enumerable.Range(0, scene.Party.Count).Select(slot => preset.Targeted(snapshot, "混沌渦旋／八方分散", ActionId.混沌涡旋_分散, slot, slot, new[] { slot })));
+                VfxManager.Remove(preset);
             }, "混沌渦旋結算");
             return timeline;
         }

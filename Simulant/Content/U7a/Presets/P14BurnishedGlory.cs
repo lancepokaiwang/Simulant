@@ -34,19 +34,19 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-4, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
+            ScheduleAtOrNow(-4, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
             foreach (var time in new[] { -3.5, -0.5 })
-                BeforeOpening(time, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
+                ScheduleAtOrNow(time, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
         }
 
         protected override SimTimeline BuildExercise()
             => new SimTimeline()
                 .At(0, () => CastFrom(Boss, ActionId.光焰圆光, CastDuration), "光焰圓光讀條")
-                .At(CastDuration, () => Boss.ExecuteActionEffect(ActionId.光焰圆光, Boss, null, Eden.Party, 8, 0.8f), "光焰圓光全體傷害")
+                .At(CastDuration, () => Boss.ExecuteActionEffect(ActionId.光焰圆光, Boss, null, Scene.Party, 8, 0.8f), "光焰圓光全體傷害")
                 .At(CastDuration + 2.5, Complete, "光焰圓光結束");
     }
 }

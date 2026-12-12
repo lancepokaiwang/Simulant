@@ -148,7 +148,7 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Eden.PrepareFatebreaker(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
         protected override void PrepareExercise()
         {
@@ -307,7 +307,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 var index = i;
                 // 光輪本體：火為 BNpcBase 17821、雷為 17822（BossMod FRUEnums 的 0x459D、0x459E），模型由資料表決定。
-                Eden.EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
+                Scene.EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
                 {
                     BNpcBaseId = (WestHalo[index] == _fireWest) ? 17821u : 17822u,
                     // 光輪召喚開始前不該看到光輪，先生成在場外遠處。
@@ -339,17 +339,17 @@ namespace Simulant.Content.U7a.Presets
         protected override void SchedulePrelude()
         {
             // 實戰這段期間絕命戰士本體不在場上。
-            BeforeOpening(-4, () =>
+            ScheduleAtOrNow(-4, () =>
             {
                 Play(Boss, 7737);
                 Boss.SetTargetable(false);
-                Eden.EntityManager.SetEnemyListVisibility(Boss, false);
+                Scene.EntityManager.SetEnemyListVisibility(Boss, false);
                 // 分身不可選中，放進敵對列表才看得到讀條（罪壤斷的分身也是這樣處理）。
                 foreach (var image in new[] { _images[0], _images[1], _images[2], _images[5] })
-                    Eden.EntityManager.SetEnemyListVisibility(image, true);
+                    Scene.EntityManager.SetEnemyListVisibility(image, true);
             }, "絕命戰士本體退場，讀條的分身進敵對列表");
             foreach (var time in new[] { -3.9, -2.0, -0.1 })
-                BeforeOpening(time, () => ShowHalos(false), "光輪召喚前隱藏光輪");
+                ScheduleAtOrNow(time, () => ShowHalos(false), "光輪召喚前隱藏光輪");
         }
 
         protected override SimTimeline BuildExercise() => BuildCones().At(T, BuildTurnOfHeavens());
@@ -375,7 +375,7 @@ namespace Simulant.Content.U7a.Presets
                         if (_tethered[i] < 0)
                             continue;
                         var image = _images[3 + i];
-                        var player = Eden.Party[_tethered[i]];
+                        var player = Scene.Party[_tethered[i]];
                         image.TetherTo(player, 249u);
                         player.SetStatus(StatusId.连线点名, (float)(StacksAt - TetherAt), 0, image);
                         player.SetStatus(StatusId.死爆印, 15, 0, image);
@@ -387,8 +387,8 @@ namespace Simulant.Content.U7a.Presets
                     CastFrom(north, ActionId.光轮召唤_燃烧击雷, LineCastDuration);
                     CastFrom(Helper(BurnoutHelper, north.Pos, north.Heading), ActionId.光轮召唤_雷燃爆, (float)(BurnoutAt - LineCastAt), north.Heading);
                 }, "雷直線讀條")
-                .At(LightningLineAt, () => Run(Line("雷直線", ActionId.光轮召唤_燃烧击雷, north, 10)), "雷直線結算")
-                .At(BurnoutAt, () => Run(Avoid("雷直線擴寬", ActionId.光轮召唤_雷燃爆, north.Pos, BurnoutHelper,
+                .At(LightningLineAt, () => Scene.Run(Line("雷直線", ActionId.光轮召唤_燃烧击雷, north, 10)), "雷直線結算")
+                .At(BurnoutAt, () => Scene.Run(Avoid("雷直線擴寬", ActionId.光轮召唤_雷燃爆, north.Pos, BurnoutHelper,
                     ActionArea.Rectangle(80, 20), north.Heading, MechanicFailureSeverity.Fatal)), "雷直線擴寬結算")
                 .At(BurnoutAt + 0.1, () => MoveAll(slot => Spot(LanePosition(slot, InnerWait), 0.6f),
                     T + FireLineAt - 0.8, T + FireLineAt + 0.1, urgent: true), "TH 往偏北、DPS 往偏南的安全側，靠在中線旁等火直線")
@@ -397,7 +397,7 @@ namespace Simulant.Content.U7a.Presets
                     CastFrom(south, ActionId.光轮召唤_燃烧击火, LineCastDuration);
                 }, "火直線讀條")
                 .At(HaloCastAt, StartHalos, "光輪爆炸讀條")
-                .At(FireLineAt, () => Run(Line("火直線", ActionId.光轮召唤_燃烧击火, south, 10)), "火直線結算")
+                .At(FireLineAt, () => Scene.Run(Line("火直線", ActionId.光轮召唤_燃烧击火, south, 10)), "火直線結算")
                 .At(FireLineAt + 0.1, () => MoveAll(slot => Spot(LanePosition(slot, KnockbackWait), 0.4f),
                     T + KnockbackAt - 0.4, T + KnockbackAt + 0.05, urgent: true), "穿進場中準備擊退")
                 .At(KnockbackAt, () => SidewaysKnockback.Resolve(this, BlastburnHelper, ActionId.光轮召唤_火燃爆, 0, KnockbackDistance,
@@ -419,7 +419,7 @@ namespace Simulant.Content.U7a.Presets
                         if (!IsAlive(_tethered[i]))
                             continue;
                         var image = _images[3 + i];
-                        var player = Eden.Party[_tethered[i]];
+                        var player = Scene.Party[_tethered[i]];
                         image.ExecuteActionEffect(ActionId.光轮召唤_急冲刺, player, (float)image.Pos.HeadingTo(player.Pos), null, 1, 3.1f);
                     }
                 }, "分身持劍衝向被連線的人")
@@ -464,7 +464,7 @@ namespace Simulant.Content.U7a.Presets
                 circle.Visual = result => halo.ExecuteActionEffect(action, halo, 0, result.HitActors, 1, 0.6f);
                 halos.Add(circle);
             }
-            Run(halos);
+            Scene.Run(halos);
         }
 
         private void ApplyFetters()
@@ -480,9 +480,9 @@ namespace Simulant.Content.U7a.Presets
                     continue;
                 }
 
-                var player = Eden.Party[_tethered[i]];
+                var player = Scene.Party[_tethered[i]];
                 image.ExecuteActionEffect(ActionId.浮游拘束, player, (float)image.Pos.HeadingTo(player.Pos), null, 1, 2.1f);
-                Eden.EntityManager.SetMovementLockStatus(player, (ushort)StatusId.浮游拘束, FettersDuration, 0xC8, image);
+                Scene.EntityManager.SetMovementLockStatus(player, (ushort)StatusId.浮游拘束, FettersDuration, 0xC8, image);
                 player.SuspendBehavior(FettersDuration);
 
                 // 被浮空的人停在原地，同組的人改到他的位置集合分攤（使用者說明）。
@@ -510,10 +510,10 @@ namespace Simulant.Content.U7a.Presets
                 var stack = Stack("連線四人分攤", target, 4, group, ActionId.光轮召唤_罪炎分摊);
                 stack.MaxPlayers = 4;
                 // 輔助施法者放不出命中特效，改由衝過來的分身本體施放。
-                stack.Visual = result => image.ExecuteActionEffect(ActionId.光轮召唤_罪炎分摊, Eden.Party[target], null, result.HitActors, 8, 0.6f);
+                stack.Visual = result => image.ExecuteActionEffect(ActionId.光轮召唤_罪炎分摊, Scene.Party[target], null, result.HitActors, 8, 0.6f);
                 stacks.Add(stack);
             }
-            Run(stacks);
+            Scene.Run(stacks);
         }
     }
 }

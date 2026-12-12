@@ -56,7 +56,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         [SimOption] public SoulChainStart StartFrom { get; set; }
         [SimOption] public SoulReapingWave Wave { get; set; }
-        [SimOption(Optional = true)] public bool Hint { get; set; }
+        [SimOption(IsOptional = true)] public bool Hint { get; set; }
 
         private const int FirstStoredHelper = 0;
         private const int FirstConeHelper = 2;
@@ -88,8 +88,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override void SchedulePrelude()
         {
-            BeforeOpening(-3, SetOpeningEnmity, "開場仇恨");
-            BeforeOpening(-2, AttackTopEnmity, "首領普攻");
+            ScheduleAtOrNow(-3, SetOpeningEnmity, "開場仇恨");
+            ScheduleAtOrNow(-2, AttackTopEnmity, "首領普攻");
         }
 
         private static string Names(IEnumerable<SoulKind> kinds) => string.Join(" → ", kinds.Select(SoulReapingData.Describe));

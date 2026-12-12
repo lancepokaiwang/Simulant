@@ -133,7 +133,7 @@ namespace Simulant.Simulation.Runtime
                         FormattableString.Invariant($"到位 {arriveBy:0.000}，停留至 {holdUntil:0.000}") +
                         (urgent ? "，緊急" : string.Empty) + (gapClose ? "，突進" : string.Empty) + (hasWaypoints ? "，指定途經點" : string.Empty));
                 // 关闭延迟与紧急意图都直接就位，不让自动读条、滑步、贪刀或绕路推迟移动。
-                var immediate = urgent || hasWaypoints || !state.Options.DelayArrival;
+                var immediate = urgent || hasWaypoints || !state.Actor.BehaviorOptions.DelayArrival;
                 var plan = new MovePlan
                 {
                     Destination = destination,
@@ -147,7 +147,7 @@ namespace Simulant.Simulation.Runtime
                 };
                 var origin = position;
 
-                if (!immediate && state.Options.AttackTarget && state.Actions?.Melee == true &&
+                if (!immediate && state.Actor.BehaviorOptions.AttackTarget && state.Actions?.Melee == true &&
                     _target != null && _target.IsActive && _target.Entity.IsTargetable && _target.Entity.HP != 0)
                 {
                     var center = _target.Pos;
@@ -186,13 +186,13 @@ namespace Simulant.Simulation.Runtime
                         plan.RequiredRoute = new Queue<Vector2>(plan.Points);
                     }
                     else
-                        plan.Points.AddRange(CreateRoute(origin, destination, immediate ? 0 : state.Options.RouteAngleDegrees, _random));
+                        plan.Points.AddRange(CreateRoute(origin, destination, immediate ? 0 : state.Actor.BehaviorOptions.RouteAngleDegrees, _random));
 
                     if (plan.StageFirst && now + TravelTime(position, plan) + 1 > plan.Arrival)
                     {
                         plan.Points.Clear();
                         plan.StageFirst = false;
-                        plan.Points.AddRange(CreateRoute(position, destination, state.Options.RouteAngleDegrees, _random));
+                        plan.Points.AddRange(CreateRoute(position, destination, state.Actor.BehaviorOptions.RouteAngleDegrees, _random));
                     }
 
                     if (!hasWaypoints && now + TravelTime(position, plan) > arriveBy)
