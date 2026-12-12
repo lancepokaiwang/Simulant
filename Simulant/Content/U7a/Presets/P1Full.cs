@@ -198,7 +198,13 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(OpeningCastAt, () =>
             {
                 HoldBoss(Boss);
-                Boss.FaceNetwork((float)Math.PI);
+                // 暴風破的閃避點以場中為準（原作者的設計，首領在場中）；拉怪停下的位置每輪不同（2026-12-12 偏了 1.76 米，
+                // 第四發扇形打到 H2、D4，使用者回報），所以讀條開始時讓首領走回場中。
+                // FaceNetwork 會以目前位置重下移動指令，走回場中時改由 ActorMove 同時設定朝向。
+                if (Vector2.Distance(Boss.Pos, Center) > 0.2f)
+                    Boss.ActorMove(new Vector3(Center, 0), (float)Math.PI, 60);
+                else
+                    Boss.FaceNetwork((float)Math.PI);
                 Move(0, _opening.EmbedInitialPosition(0), OpeningCastAt + 3, OpeningCastAt + 7, urgent: true);
             }, "暴風破讀條：首領面向鎖定朝北，MT 去引導位");
             timeline.At(OpeningConesEndAt, () => FollowTank(Boss), "最後一發扇形後首領恢復跟隨一仇");
