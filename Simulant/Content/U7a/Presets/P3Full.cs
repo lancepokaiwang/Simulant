@@ -16,16 +16,16 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.U7a.Presets
 {
     // 繁中服分支新增（2026-12-12，依使用者要求）：把 P3 的兩個預設依實戰順序串起來，並補上原作者沒有做的段落
-    // （開場的連接＋地獄審判、時間壓縮後的脈衝星震波＋黑色光環、結尾的狂暴讀條）。做法比照「P2 完整」。
+    // （開場的融合＋地獄審判、時間壓縮後的脈衝星震波＋黑色光環、結尾的狂暴讀條）。做法比照「P2 完整」。
     //
-    // 時間以「連接」的全體傷害為 0 秒（cactbot 時間軸 futures_rewritten.txt 的 500.0）。
+    // 時間以「融合」的全體傷害為 0 秒（cactbot 時間軸 futures_rewritten.txt 的 500.0）。
     //   〔cactbot〕首領可選中 514.3、地獄審判 518.3、時間壓縮·絕讀條結束 532.4、破盾一擊 580.1、
-    //             脈衝星震波 588.5、黑色光環 596.8、延遲詠唱·遞迴 605.9、啟示 621.2、脈衝星震波 658.2、記憶終結 672.0、首領消失 675.4。
+    //             脈衝星震波 588.5、黑色光環 596.8、延遲詠唱・遞進 605.9、啟示 621.2、脈衝星震波 658.2、記憶終結 672.0、首領消失 675.4。
     //   〔BossMod〕（FRUStates.cs）各讀條長度與間隔：地獄審判 4 秒；時間壓縮·絕在地獄審判後 4.3 秒開始讀 10 秒；
     //             脈衝星震波 5 秒；黑色光環在脈衝星震波後 3.2 秒開始讀 5 秒、讀完 0.2 秒後結算；
-    //             延遲詠唱·遞迴在黑色光環後 7.2 秒開始讀 2 秒；記憶終結在最後的脈衝星震波後 3.7 秒開始讀 10 秒。
+    //             延遲詠唱・遞進在黑色光環後 7.2 秒開始讀 2 秒；記憶終結在最後的脈衝星震波後 3.7 秒開始讀 10 秒。
     // 兩個預設的起點由它們自己的時間軸與 cactbot 對照得出：
-    //   時間壓縮：讀條 9.7 秒，結束於 532.4 → 22.7
+    //   時間壓縮：第一次火 21.853 秒對應 544.2、第一次鐳射 26.94 秒對應 549.4、回返後結算 53.88 秒對應 576.2 → 22.35
     //   啟示：水分攤 15.56 秒對應 624.8、暗炎噴發 28.69 秒對應 637.9、暗夜舞蹈 36.81 秒對應 646.0 → 109.2
     //
     // 〔自訂〕的部分：隊員在各段之間怎麼走位、黑色光環的站位（坦克在首領正面、其他人在背後）、
@@ -38,7 +38,7 @@ namespace Simulant.Content.U7a.Presets
         public override string Author => "Claude（串接現有預設並補上缺少的段落）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 12);
         public override string Description => "繁中版新增，沒有實戰記錄檔可對照。\n\n" +
-            "依實戰順序連續演出：連接 → 地獄審判 → 時間壓縮·絕＋破盾一擊 → 脈衝星震波 → 黑色光環 → 啟示（含暗夜舞蹈）→ 脈衝星震波 → 記憶終結讀條，全長約 3 分鐘。\n" +
+            "依實戰順序連續演出：融合 → 地獄審判 → 時間壓縮·絕＋破盾一擊 → 脈衝星震波 → 黑色光環 → 啟示（含暗夜舞蹈）→ 脈衝星震波 → 記憶終結讀條，全長約 3 分鐘。\n" +
             "時間壓縮與啟示沿用你在「P3-1」「P3-2」單獨練習時選的選項（開場加速除外）。\n\n" +
             "補上的段落：\n" +
             "· 地獄審判：全隊血量變成 1，幾秒後補滿（只是演出）。\n" +
@@ -48,7 +48,7 @@ namespace Simulant.Content.U7a.Presets
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
 
-        // ── 編號 ──〔BossMod〕FRUEnums.cs
+        // ── 編號 ──〔BossMod〕FRUEnums.cs；技能名稱與讀條秒數已和繁中版客戶端的技能表核對（2026-12-12）。
         private const uint Junction = 40226, HellsJudgment = 40265, BlackHalo = 40290;
         private const uint SpellInWaitingRefrain = 40269, MemorysEnd = 40300, MemorysEndRaidwide = 40335;
 
@@ -57,14 +57,14 @@ namespace Simulant.Content.U7a.Presets
         private const double HellsJudgmentCastAt = 14.4;
         private const float HellsJudgmentCast = 4;
         private const double HealedAt = HellsJudgmentCastAt + HellsJudgmentCast + 3;
-        private const double RelativityAt = 22.7;
-        // 時間壓縮預設自己在 58.15 秒結算破盾一擊。〔BossMod〕脈衝星震波在那之後 3.5 秒開始讀。
-        private const double FirstPulsarCastAt = RelativityAt + 58.15 + 3.5;
+        private const double RelativityAt = 22.35;
+        // 〔cactbot〕脈衝星震波 588.5（讀條 5 秒）、黑色光環 596.8（讀條 5 秒＋0.2 秒）、延遲詠唱・遞進 605.9（讀條 2 秒）。
         private const float PulsarCast = 5;
-        private const double BlackHaloCastAt = FirstPulsarCastAt + PulsarCast + 3.2;
+        private const double FirstPulsarCastAt = 88.5 - PulsarCast;
         private const float BlackHaloCast = 5;
-        private const double BlackHaloHitAt = BlackHaloCastAt + BlackHaloCast + 0.2;
-        private const double RefrainCastAt = BlackHaloCastAt + BlackHaloCast + 7.2;
+        private const double BlackHaloHitAt = 96.8;
+        private const double BlackHaloCastAt = BlackHaloHitAt - 0.2 - BlackHaloCast;
+        private const double RefrainCastAt = 105.9 - 2;
         private const double ApocalypseAt = 109.2;
         // 啟示預設在 43.96 秒開始讀最後的脈衝星震波。
         private const double LastPulsarHitAt = ApocalypseAt + 43.96 + PulsarCast;
@@ -133,7 +133,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 var helper = Scene.PlaceHelper(ExtraHelper, Center);
                 helper.ExecuteActionEffect(Junction, helper, null, AliveParty, 8, 2.1f);
-            }, "連接：全體傷害");
+            }, "融合：全體傷害");
             timeline.At(TargetableAt, () =>
             {
                 Scene.Oracle.EnableDraw();
@@ -162,7 +162,7 @@ namespace Simulant.Content.U7a.Presets
                 CastFrom(Scene.Oracle, (ActionId)SpellInWaitingRefrain, 2);
                 // 〔自訂〕黑色光環後走到啟示的起始站位。
                 MoveAll(_apocalypse.EmbedInitialPosition, ApocalypseAt - 0.5, ApocalypseAt + 0.5);
-            }, "延遲詠唱·遞迴讀條");
+            }, "延遲詠唱・遞進讀條");
             _apocalypse.EmbedInto(timeline, this, ApocalypseAt, 0.5);
 
             timeline.At(EnrageCastAt, () => CastFrom(Scene.Oracle, (ActionId)MemorysEnd, EnrageCast), "記憶終結讀條（狂暴）");

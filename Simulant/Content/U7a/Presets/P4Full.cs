@@ -16,14 +16,14 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.U7a.Presets
 {
     // 繁中服分支新增（2026-12-12，依使用者要求）：把 P4 的兩個預設依實戰順序串起來，並補上原作者沒有做的段落
-    // （開場的具象化＋天光輪迴＋忘卻的此岸、龍詩之後的第一次死亡輪迴＋無盡頓悟、結尾的狂暴讀條）。
+    // （開場的賦形＋天光輪迴＋忘卻的此岸、龍詩之後的第一次死亡輪迴＋無盡頓悟、結尾的狂暴讀條）。
     //
     // 時間以希瓦可以選中為 0 秒（cactbot 時間軸 futures_rewritten.txt 的 680.8）。
-    //   〔cactbot〕具象化 689.2、天光輪迴 702.9（持續 5.1 秒）、忘卻的此岸 705.4、暗之巫女可選中 706.2、
+    //   〔cactbot〕賦形 689.2、天光輪迴 702.9（持續 5.1 秒）、忘卻的此岸 705.4、暗之巫女可選中 706.2、
     //             光與暗的龍詩 714.9、忘卻的此岸 744.4、暗之巫女回場中 745.4、死亡輪迴 750.7、無盡頓悟 760.8、
     //             換位 765.1、時間結晶 776.3、狂暴開始讀條 846.5、狂暴 856.5。
-    //   〔BossMod〕（FRUStates.cs）具象化在可選中後 5.1 秒開始讀 3 秒；讀完 11.2 秒後腳下出現天光輪迴的預兆（讀條 2.5 秒），
-    //             預兆出現 2.6 秒後第一次傷害、共 10 次，預兆出現 7.8 秒後結束；死亡輪迴讀 4 秒、讀完 0.9 秒後第一次分攤、
+    //   〔BossMod〕（FRUStates.cs、FRUEnums.cs）賦形讀 3 秒；天光輪迴的預兆讀條 2.5 秒，之後在原地連續傷害 10 次；
+    //             死亡輪迴讀 4 秒、讀完 0.9 秒後第一次分攤、
     //             之後每 1.1 秒一次共 4 次；無盡頓悟讀 6 秒、讀完 0.9 秒後分攤。
     // 兩個預設的起點由它們自己的時間軸與 cactbot 對照得出：
     //   光與暗的龍詩：雙塔 16.2 秒對應 726.1、真夜舞蹈最遠 27.78 秒對應 737.7 → 29.1
@@ -40,27 +40,29 @@ namespace Simulant.Content.U7a.Presets
         public override string Author => "Claude（串接現有預設並補上缺少的段落）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 12);
         public override string Description => "繁中版新增，沒有實戰記錄檔可對照。\n\n" +
-            "依實戰順序連續演出：具象化 → 天光輪迴＋忘卻的此岸 → 光與暗的龍詩 → 死亡輪迴＋無盡頓悟 → 時間結晶（含第二次死亡輪迴＋無盡頓悟）→ 狂暴讀條，全長約 3 分鐘。\n" +
+            "依實戰順序連續演出：賦形 → 天光輪迴＋忘卻的此岸 → 光與暗的龍詩 → 死亡輪迴＋無盡頓悟 → 時間結晶（含第二次死亡輪迴＋無盡頓悟）→ 狂暴讀條，全長約 3 分鐘。\n" +
             "龍詩與時間結晶沿用你在「P4-1」「P4-2」單獨練習時選的選項（開場加速除外）。\n\n" +
             "補上的段落：\n" +
             "· 天光輪迴：每個人腳下出現圓圈，之後連續傷害 10 次。全隊先集合，圓圈出現後一起離開。只判定你自己有沒有站在圓圈裡。\n" +
             "· 第一次死亡輪迴：MT、ST 各帶四人分攤 4 次（MT 組在西、ST 組在東）；無盡頓悟：全員在場中偏南分攤。\n" +
-            "· 具象化、忘卻的此岸、狂暴（記憶終結＋絕對零度）：只有讀條與演出。實戰要在狂暴讀完前打完 P4，這裡不計算血量，讀完就結束。\n" +
+            "· 賦形、忘卻的此岸、狂暴（記憶終結＋絕對零度）：只有讀條與演出。實戰要在狂暴讀完前打完 P4，這裡不計算血量，讀完就結束。\n" +
             "無盡頓悟在實戰中會檢查兩位首領的血量差，這裡沒有模擬。\n\n" +
             "各段的時間取自公開的時間軸；集合與躲避的位置、段落之間走位的時機是自訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
 
-        // ── 編號 ──〔BossMod〕FRUEnums.cs
+        // ── 編號 ──〔BossMod〕FRUEnums.cs；技能名稱與讀條秒數已和繁中版客戶端的技能表核對（2026-12-12）。
         private const uint Materialization = 40246, AkhRhai = 40237, AkhRhaiHit = 40238;
         private const uint MemorysEndP4 = 40305, AbsoluteZeroP4 = 40245;
 
         // ── 時間 ──
-        private const double MaterializationCastAt = 5.1;
-        private const double AkhRhaiBaitAt = 19.3;
+        // 〔cactbot〕賦形 689.2（讀條 3 秒）、聖龍護甲 700.4、天光輪迴第一次傷害 702.9、持續 5.1 秒。
+        private const double MaterializationCastAt = 8.4 - 3;
+        private const double DrachenArmorAt = 19.6;
+        private const double AkhRhaiBaitAt = 19.6;
         private const float AkhRhaiCast = 2.5f;
-        private const double AkhRhaiFirstHitAt = AkhRhaiBaitAt + 2.6;
-        private const double AkhRhaiLastHitAt = AkhRhaiBaitAt + 7.8;
+        private const double AkhRhaiFirstHitAt = 22.1;
+        private const double AkhRhaiLastHitAt = AkhRhaiFirstHitAt + 5.1;
         private const int AkhRhaiHits = 10;
         // 忘卻的此岸讀 5 秒〔BossMod〕，結算在 705.4 與 744.4〔cactbot〕。
         private const double FirstEdgeCastAt = 24.6 - 5;
@@ -71,7 +73,7 @@ namespace Simulant.Content.U7a.Presets
         private const double AkhMornCastAt = 65.0;
         private const double AkhMornFirstHitAt = AkhMornCastAt + 4 + 0.9;
         private const double AkhMornInterval = 1.1;
-        private const double MornAfahCastAt = 73.3;
+        private const double MornAfahCastAt = 73.1;
         private const double MornAfahHitAt = MornAfahCastAt + 6 + 0.9;
         private const double RepositionAt = 84.3;
         private const double CrystallizeAt = 85.6;
@@ -117,7 +119,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
-            // 暗之巫女在天光輪迴途中才出現；聖龍在具象化之後才顯示。
+            // 暗之巫女在天光輪迴途中才出現；聖龍在「聖龍護甲」時才顯示。
             Scene.Oracle.SetTargetable(false);
             Scene.Oracle.Entity.DisableDraw();
             Scene.Wyrm.Entity.DisableDraw();
@@ -127,8 +129,8 @@ namespace Simulant.Content.U7a.Presets
         {
             var timeline = new SimTimeline();
             timeline.At(0, () => MoveAll(_ => Spot(AkhRhaiStack, 1.2f), AkhRhaiBaitAt - 4, AkhRhaiBaitAt + 0.1), "集合，準備引導天光輪迴");
-            timeline.At(MaterializationCastAt, () => CastFrom(Scene.Shiva, (ActionId)Materialization, 3), "具象化讀條");
-            timeline.At(MaterializationCastAt + 3, () => Scene.Wyrm.EnableDraw(), "聖龍出現");
+            timeline.At(MaterializationCastAt, () => CastFrom(Scene.Shiva, (ActionId)Materialization, 3), "賦形讀條");
+            timeline.At(DrachenArmorAt, () => Scene.Wyrm.EnableDraw(), "聖龍護甲：聖龍出現");
             timeline.At(AkhRhaiBaitAt, BaitAkhRhai, "天光輪迴：每人腳下出現圓圈");
             for (var i = 0; i < AkhRhaiHits; i++)
                 timeline.At(AkhRhaiFirstHitAt + i * (AkhRhaiLastHitAt - AkhRhaiFirstHitAt) / (AkhRhaiHits - 1), HitAkhRhai, "天光輪迴連續傷害");
