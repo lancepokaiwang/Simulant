@@ -30,7 +30,7 @@ namespace Simulant.Content.U7a.Presets
         public override PhaseData Phase => Scene.P1;
         public override string Description => "繁中服移植時新增，沒有實戰回放可對照。\n\n" +
             "依實戰順序連續演出：暴風破＋連鎖爆印銘刻 → 樂園絕技 → 暴風破（分身）＋光輪召喚 → 光焰圓光 → 罪壤斷 → 光焰圓光 → 連鎖爆印銘刻＋踩塔 → 狂暴。\n\n" +
-            "實戰要在狂暴讀完前打完 P1，這裡沒有模擬首領血量，狂暴讀完就結束本輪。各段的分攤/分散、火雷等一律隨機；" +
+            "實戰要在狂暴讀完前打完 P1，首領血量照「首領血量歸零時間」播放（或勾選依輸出扣血），狂暴讀完前沒有歸零就全員陣亡。各段的分攤/分散、火雷等一律隨機；" +
             "各段的細節與單獨練習時相同，光輪召喚與踩塔的部分仍待實戰記錄校正。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -244,12 +244,10 @@ namespace Simulant.Content.U7a.Presets
                     if (_defeated)
                         return;
                     Boss.ExecuteActionEffect(ActionId.光焰圆光_狂暴, Boss, null, Scene.Party, 8, 0.8f);
-                    if (DamageActive)
-                    {
-                        _health?.Stop(report: true);
-                        throw new SimMechanicFailedException("狂暴", FormattableString.Invariant($"首領在狂暴讀完前沒有被打倒（還剩 {_health?.Percent ?? 0:0.0}%）。"));
-                    }
-                    _host.LogSim("P1 完整：狂暴讀條結束。實戰要在這之前打完 P1，本輪到此為止。");
+                    _health?.Stop(report: true);
+                    EnrageWipe("狂暴", _health != null
+                        ? FormattableString.Invariant($"首領在狂暴讀完前沒有被打倒（還剩 {_health.Percent:0.0}%），")
+                        : "首領在狂暴讀完前沒有被打倒（「首領血量歸零時間」設為 0 或晚於狂暴），");
                 }, "狂暴結算")
                 .At(EnrageAt + EnrageCast + 2, Complete, "P1 完整結束");
             return timeline;

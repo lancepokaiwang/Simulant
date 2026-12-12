@@ -6,6 +6,7 @@ using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Concurrent;
+using System.Linq;
 using System.Numerics;
 
 namespace Simulant.Content.U7a.Presets
@@ -63,6 +64,17 @@ namespace Simulant.Content.U7a.Presets
         }
 
         internal void UnregisterDamageTarget(SimActor actor) => (_root ?? this)._damageTargets.TryRemove(actor.Id, out _);
+
+        /// <summary>
+        /// 狂暴（或時間切）結算：全員陣亡，1.5 秒後判定全滅並結束模擬（繁中服分支，2026-12-12 補上；原本只結束本輪或直接中斷，沒有人陣亡）。
+        /// </summary>
+        protected void EnrageWipe(string mechanic, string reason)
+        {
+            var message = $"【{mechanic}】{reason}全員陣亡。";
+            _host.LogSim(message);
+            GameChat.SendEcho(message, playSound: true);
+            Kill(Enumerable.Range(0, Scene.Party.Count));
+        }
 
         internal void DamageMessage(string message, bool echo)
         {

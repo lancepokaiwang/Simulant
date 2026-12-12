@@ -81,7 +81,7 @@ namespace Simulant.Content.U7a.Presets
             _p1.EmbedWithSavedOptions(this);
             // P1 各段的時間軸排到開怪後約 150 秒；首領太早倒下的話，後面的節點會用到已經清掉的首領。
             // 所以全程裡歸零時間早於 150 秒（不含 0＝不扣血）時改用預設值。
-            if (!DamageMode && _p1.KillTime > 0 && _p1.KillTime < MinimumP1KillTime)
+            if (!DamageMode && _p1.KillTime < MinimumP1KillTime)
             {
                 _host.LogSim($"【全程】「P1 完整」的首領血量歸零時間設為 {_p1.KillTime} 秒，全程裡改用 {P1Schedule.DefaultKillTime} 秒。");
                 _p1.KillTime = P1Schedule.DefaultKillTime;
