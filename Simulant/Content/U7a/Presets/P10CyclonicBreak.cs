@@ -101,7 +101,17 @@ namespace Simulant.Content.U7a.Presets
 
         private static Vector2 SpotPosition(int slot) => CyclonicBreak.SpotPosition(Center, slot);
 
-        private Vector2 HalfStepPosition(int slot) => CyclonicBreak.HalfStepPosition(Center, slot, _stack);
+        // 繁中服分支（2026-12-12，使用者要求）：讀條開始後的站位以首領實際的位置為中心，不固定在場中。
+        // 整場串接時首領被 MT 拉到哪裡就停在哪裡（每輪不同），扇形從首領身上發射，隊員要跟著首領的位置調整。
+        // 單獨練習時首領在場中，結果和原本相同。
+        private Vector2 BossCenter => Boss != null && Boss.IsActive ? Boss.Pos : Center;
+
+        private Vector2 BossSpotPosition(int slot) => CyclonicBreak.SpotPosition(BossCenter, slot);
+
+        /// <summary>引導第一發的站位，以首領目前的位置為中心（整場串接時 MT 拉完怪用）。</summary>
+        internal SimPosition SpotNearBoss(int slot) => Spot(BossSpotPosition(slot), 0.3f);
+
+        private Vector2 HalfStepPosition(int slot) => CyclonicBreak.HalfStepPosition(BossCenter, slot, _stack);
 
         protected override void BeforeMainTimeline()
         {
@@ -120,7 +130,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(0, () =>
                 {
                     CastFrom(Boss, castAction, CastDuration);
-                    MoveAll(slot => Spot(SpotPosition(slot), 0.3f), 1, FirstConeAt + 0.05, urgent: true);
+                    MoveAll(slot => Spot(BossSpotPosition(slot), 0.3f), 1, FirstConeAt + 0.05, urgent: true);
                 }, "扇形連發讀條，全隊就引導位")
                 .At(CastDuration + 0.3, () => Boss.ExecuteActionEffect(castAction, Boss, null, null, 1, 0.6f), "扇形連發讀條結算")
                 .At(FirstConeAt, FirstCones, "第一發扇形：瞄準每名玩家")
@@ -131,7 +141,7 @@ namespace Simulant.Content.U7a.Presets
                     FollowUpCones("第二發扇形", 0);
                     ResolveStackOrSpread();
                 }, "第二發扇形與分攤/分散結算")
-                .At(FirstConeAt + ConeInterval + 0.1, () => MoveAll(slot => Spot(SpotPosition(slot), 0.3f),
+                .At(FirstConeAt + ConeInterval + 0.1, () => MoveAll(slot => Spot(BossSpotPosition(slot), 0.3f),
                     FirstConeAt + ConeInterval + 1.4, FirstConeAt + ConeInterval * 2 + 0.1, urgent: true), "回原位")
                 .At(FirstConeAt + ConeInterval * 2, () => FollowUpCones("第三發扇形", 1), "第三發扇形")
                 .At(FirstConeAt + ConeInterval * 2 + 0.1, () => MoveAll(slot => Spot(HalfStepPosition(slot), 0.25f),
