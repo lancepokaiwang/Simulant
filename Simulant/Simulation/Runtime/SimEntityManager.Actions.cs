@@ -739,6 +739,18 @@ namespace Simulant.Simulation.Runtime
             ForgetStatus(owned);
         }
 
+        /// <summary>
+        /// 繁中服分支新增（2026-12-12）：角色陣亡時清掉本會話跟這個角色有關的狀態（身上的，以及他施加的）。
+        /// 實戰死亡會清掉身上的狀態；不清的話，被復活後傷害降低等狀態還會留著（使用者回報）。
+        /// </summary>
+        internal void ClearStatusesOnDeath(SimActor actor)
+        {
+            if (actor == null)
+                return;
+            lock (_gate)
+                ClearStatuses(actor.Entity);
+        }
+
         private void ClearStatuses(EntityBase dependency = null)
         {
             lock (_gate)
