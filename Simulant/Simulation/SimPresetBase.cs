@@ -310,7 +310,7 @@ namespace Simulant.Simulation
 
         // 狀態編號查自繁中服客戶端的 Status 表（2026-12-11）：
         // 626「無法發動技能」鎖技能、不鎖移動；3708「正在觀戰」帶有隱形類狀態共有的旗標（隱遁、透明等都有）。
-        // 推論：帶這個旗標的狀態會讓自己的角色顯示成半透明，尚未實測。兩個狀態都是常駐，模擬結束時隨其他狀態一起清除。
+        // 使用者實測（2026-12-11）：本人變成半透明，而且無法使用技能。兩個狀態都是常駐，模擬結束時隨其他狀態一起清除。
         private const ushort SpectatorNoActionStatus = 626;
         private const ushort SpectatorTransparentStatus = 3708;
 
