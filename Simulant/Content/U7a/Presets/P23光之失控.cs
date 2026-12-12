@@ -87,7 +87,10 @@ namespace Simulant.Content.U7a.Presets
         [SimOption] public LightRampantAssignment Assignment { get; set; }
         protected override double OpeningLeadIn => 1.19;
 
-        private float InitialBossHeading => (float)_initialBossPosition.HeadingTo(Center);
+        // 繁中服分支：串接在「P2 完整」裡時，首領實際停在鏡中奇遇結束的位置，回場的面向以當時的位置為準。
+        private float InitialBossHeading => Embedded && Vector2.Distance(Scene.Shiva.Pos, Center) > 0.5f
+            ? (float)Scene.Shiva.Pos.HeadingTo(Center)
+            : (float)_initialBossPosition.HeadingTo(Center);
 
         public P23光之失控() : base(8, 9707)
         {

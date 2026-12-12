@@ -1,0 +1,174 @@
+using Simulant.Core;
+using Simulant.Core.Environment;
+using Simulant.Game;
+using Simulant.Simulation;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.U7a.Presets
+{
+    // 繁中服分支新增（2026-12-11，依使用者要求）：把 P2 的五個預設依實戰順序串起來，做法比照「P1 完整」。
+    //
+    // 各段的起點取自 cactbot 的時間軸（futures_rewritten.txt），以 P2 場地切換為 0 秒（時間軸的 200.0）：
+    //   四劍斬開始讀條 210.3 → 10.3
+    //   鑽石星塵：鑽石星塵結算 235.9 對應該預設的 10.079 秒，神聖射線 283.3 對應 57.368 秒 → 25.85
+    //   鏡中奇遇：讀條結算 293.0 對應該預設的 2.9 秒，第一次強放逐 323.3 對應 33.27 秒 → 90.1
+    //   光之失控：全體傷害 332.7 對應該預設的 4.971 秒，光之波動 370.8 對應 43.119 秒 → 127.7
+    //   絕對零度：全體傷害 390.1 對應該預設的 10.9 秒 → 179.2
+    // 各預設自己的開場動作（首領跳躍、仇恨、普攻）排在各自起點之前，換算後和時間軸上的「跳到南側 224.5」「回場中 326.4」相符。
+    //
+    // 各段之間隊員怎麼走到下一段的起始站位，時間軸沒有資料，是自訂的。
+    // 鑽石星塵、鏡中奇遇、光之失控是原作者的預設，串接時只設定選項，不改它們的內容。
+    [PhaseSelectionOrder(2.9)]
+    internal sealed class P2完整 : U7aPreset
+    {
+        public override PhaseData Phase => Scene.P2;
+        public override string Name => "P2 完整";
+        public override string Author => "Claude（串接現有預設）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 11);
+        public override string Description => "繁中版新增，沒有實戰記錄檔可對照。\n\n" +
+            "依實戰順序連續演出：四劍斬 → 鑽石星塵＋神聖射線 → 鏡中奇遇＋強放逐 → 光之失控＋強放逐＋光之波動 → 絕對零度～永久冰晶，全長約 4 分 10 秒。\n" +
+            "各段的細節與單獨練習時相同，隨機的部分一律隨機。不計算血量；最後的永久冰晶階段時間到就結束。\n" +
+            "各段的起點取自公開的時間軸；段落之間隊員走到下一段起始站位的時機是自訂的。";
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            Role8Option(),
+            new CheckBoxOption(nameof(JpStyle), "日野打法", true,
+                "勾選時各段都用日野打法：鑽石星塵與鏡中奇遇的「日野打法」、光之失控的「日野」解法、鏡子對稱時原地順時針找紅鏡。" +
+                "取消勾選時用各預設原本的國服打法（永久冰晶階段只有日野站位）。")
+        };
+
+        [SimOption(IsOptional = true)] public bool JpStyle { get; set; } = true;
+
+        private const double SlapAt = 10.3;
+        private const double DiamondDustAt = 25.85;
+        private const double MirrorAt = 90.1;
+        private const double LightRampantAt = 127.7;
+        private const double AbsoluteZeroAt = 179.2;
+        // 〔cactbot〕場地切換後 4.1 秒首領才能選中。
+        private const double TargetableAt = 4.1;
+        // 絕對零度那一段從讀條到結束是 71 秒。
+        private const double EndsAt = AbsoluteZeroAt + 72;
+
+        private P20四剑斩 _slap;
+        private P21钻石星尘 _diamondDust;
+        private P22镜中奇遇 _mirror;
+        private P23光之失控 _lightRampant;
+        private P24绝对零度 _absoluteZero;
+
+        protected override double OpeningLeadIn => 2;
+
+        // 輔助施法者的數量取各段中最多的（鑽石星塵 24 個），各段共用同一批。
+        public P2完整() : base(24, 9707)
+        {
+        }
+
+        protected override void PrepareBosses(Action<SimActor> ready)
+            => Scene.PrepareIceMaiden(Center, 0, lightForm: false, ready: ready);
+
+        protected override void PrepareExercise()
+        {
+            _slap = new P20四剑斩();
+            _diamondDust = new P21钻石星尘 { JpStyle = JpStyle };
+            _mirror = new P22镜中奇遇
+            {
+                BlueDirection = ExerciseDirection.Random,
+                RedAssignment = JpStyle ? RedMirrorAssignment.Clockwise : RedMirrorAssignment.RangedLeft,
+                JpStyle = JpStyle
+            };
+            _lightRampant = new P23光之失控
+            {
+                Strategy = JpStyle ? LightRampantStrategy.Jp : LightRampantStrategy.GreyNine,
+                Assignment = LightRampantAssignment.Random
+            };
+            _absoluteZero = new P24绝对零度();
+            foreach (var part in Parts)
+                part.Embed(this);
+        }
+
+        private IEnumerable<U7aPreset> Parts
+            => new U7aPreset[] { _slap, _diamondDust, _mirror, _lightRampant, _absoluteZero };
+
+        // 〔自訂〕P1 結束後全隊在場中附近。
+        protected override SimPosition InitialPartyPosition(int slot) => Spot(Center + new Vector2(0, 6), 2.5f);
+
+        protected override void PrepareAdditionalActors(Action ready)
+        {
+            // 依序讓各段生成自己的實體（映象、鏡子、水晶），全部就緒後才開始。
+            var parts = Parts.ToArray();
+            void Next(int index)
+            {
+                if (index == parts.Length)
+                    ready();
+                else
+                    parts[index].EmbedActors(this, () => Next(index + 1));
+            }
+            Next(0);
+        }
+
+        protected override void BeforeMainTimeline()
+        {
+            Scene.Shiva.SetTargetable(false);
+            Scene.EntityManager.SetCombatTarget(null);
+        }
+
+        protected override SimTimeline BuildExercise()
+        {
+            var timeline = new SimTimeline();
+            timeline.At(TargetableAt, () =>
+            {
+                Scene.Shiva.SetTargetable(true);
+                Scene.SetTankTarget(Scene.Shiva);
+                Scene.SetCombatTarget(Scene.Shiva);
+            }, "冰巫女可以選中");
+
+            // EmbedInto 後面兩個數字：段落的起點、該段開場動作最早提前幾秒。
+            _slap.EmbedInto(timeline, this, SlapAt, 4);
+            // 〔自訂〕四劍斬結束後走到鑽石星塵的起始站位。
+            timeline.At(DiamondDustAt - 4, () => MoveAll(_diamondDust.EmbedInitialPosition, DiamondDustAt - 1, DiamondDustAt + 13),
+                "走到鑽石星塵的起始站位");
+            _diamondDust.EmbedInto(timeline, this, DiamondDustAt, 1.5);
+            // 〔自訂〕神聖射線結束後走到鏡中奇遇的起始站位。
+            timeline.At(MirrorAt - 4, () => MoveAll(_mirror.EmbedInitialPosition, MirrorAt - 0.9, MirrorAt + 5),
+                "走到鏡中奇遇的起始站位");
+            _mirror.EmbedInto(timeline, this, MirrorAt, 1);
+            // 光之失控從鏡中奇遇結束時的分散／分攤位置接著開始，不另外走位。
+            _lightRampant.EmbedInto(timeline, this, LightRampantAt, 1.5);
+            _absoluteZero.EmbedInto(timeline, this, AbsoluteZeroAt, 3);
+            timeline.At(EndsAt, () =>
+            {
+                _host.LogSim("P2 完整：永久冰晶階段結束，本輪到此為止。");
+                Complete();
+            }, "P2 完整結束");
+            return timeline;
+        }
+
+        protected override void OnStop()
+        {
+            try
+            {
+                foreach (var part in Parts)
+                {
+                    try
+                    {
+                        part?.EmbedStop();
+                    }
+                    catch (Exception)
+                    {
+                        // 某一段的收尾失敗不影響其他段。
+                    }
+                }
+            }
+            finally
+            {
+                base.OnStop();
+            }
+        }
+    }
+}
