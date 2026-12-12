@@ -20,6 +20,7 @@ namespace Simulant.Content.U7a.Presets
         internal bool SouthQueue { get; set; }
         internal bool EastWest { get; set; }
         // P2
+        internal QuadrupleSlapHandling SlapHandling { get; set; }
         internal bool JpStyle { get; set; }
         internal bool JpBothCounterclockwise { get; set; }
         internal RedMirrorAssignment RedAssignment { get; set; }

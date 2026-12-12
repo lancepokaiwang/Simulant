@@ -90,7 +90,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareExercise()
         {
-            _slap = new P20四剑斩();
+            // 四劍斬：全程有設定攻略方式時照它，否則預設 MT 無敵單吃（繁中打法常見）。
+            _slap = new P20四剑斩 { Handling = RunStrategy?.SlapHandling ?? QuadrupleSlapHandling.MtInvulnerable };
             _diamondDust = new P21钻石星尘 { JpStyle = JpStyle };
             _mirror = new P22镜中奇遇
             {
