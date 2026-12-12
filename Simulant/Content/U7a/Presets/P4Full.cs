@@ -56,27 +56,33 @@ namespace Simulant.Content.U7a.Presets
         private const uint MemorysEndP4 = 40305, AbsoluteZeroP4 = 40245;
 
         // ── 時間 ──
-        // 〔cactbot〕賦形 689.2（讀條 3 秒）、聖龍護甲 700.4、天光輪迴第一次傷害 702.9、持續 5.1 秒。
-        private const double MaterializationCastAt = 8.4 - 3;
-        private const double DrachenArmorAt = 19.6;
-        private const double AkhRhaiBaitAt = 19.6;
+        // 〔FF Logs〕2026-12-12 改用一份公開通關紀錄的實測值（以希瓦可選中為 0 秒），和原本由 cactbot／BossMod 推得的值相差 0.2～0.7 秒。
+        private const double MaterializationCastAt = 5.23;
+        private const double DrachenArmorAt = 19.44;
+        // 天光輪迴：19.44 開始讀條（2.5 秒），22.02 起每 0.58 秒一次、共 10 次，最後一次 27.24。
+        private const double AkhRhaiBaitAt = 19.44;
         private const float AkhRhaiCast = 2.5f;
-        private const double AkhRhaiFirstHitAt = 22.1;
-        private const double AkhRhaiLastHitAt = AkhRhaiFirstHitAt + 5.1;
+        private const double AkhRhaiFirstHitAt = 22.02;
+        private const double AkhRhaiLastHitAt = 27.24;
         private const int AkhRhaiHits = 10;
-        // 忘卻的此岸讀 5 秒〔BossMod〕，結算在 705.4 與 744.4〔cactbot〕。
-        private const double FirstEdgeCastAt = 24.6 - 5;
-        private const double OracleAppearsAt = 25.4;
-        private const double DarklitAt = 29.1;
-        private const double SecondEdgeCastAt = 63.6 - 5;
-        private const double OracleCenterAt = 64.6;
-        private const double AkhMornCastAt = 65.0;
-        private const double AkhMornFirstHitAt = AkhMornCastAt + 4 + 0.9;
-        private const double AkhMornInterval = 1.1;
-        private const double MornAfahCastAt = 73.1;
-        private const double MornAfahHitAt = MornAfahCastAt + 6 + 0.9;
-        private const double RepositionAt = 84.3;
-        private const double CrystallizeAt = 85.6;
+        private const double FirstEdgeCastAt = 19.44;
+        private const double OracleAppearsAt = 25.41;
+        // 光與暗的龍詩開始讀條 28.84；龍詩預設的雙塔 16.2 秒對應紀錄的 45.02、真夜舞蹈最遠 27.78 秒對應 56.53，換算都是 28.75～28.84。
+        private const double DarklitAt = 28.84;
+        private const double SecondEdgeCastAt = 58.26;
+        private const double OracleCenterAt = 64.39;
+        // 死亡輪迴 65.64 開始讀條，70.51 起每 1.07 秒一次分攤共 4 次；無盡頓悟 73.81 開始讀條、80.69 分攤。
+        private const double AkhMornCastAt = 65.64;
+        private const double AkhMornFirstHitAt = 70.51;
+        private const double AkhMornInterval = 1.07;
+        private const double MornAfahCastAt = 73.81;
+        private const double MornAfahHitAt = 80.69;
+        private const double RepositionAt = 84.12;
+        // 時間結晶開始讀條 85.37；該預設的點名 10.8 秒對應紀錄的 96.18（換算 85.38）。
+        private const double CrystallizeAt = 85.37;
+        // 那一場在第二次無盡頓悟之後 165.66 打倒 P4（兩位首領同時無法選中），狂暴沒有讀。
+        // 整場串接時照這個時間結束；單獨練習時照 cactbot 的時間演出狂暴讀條。
+        private const double DefeatedAt = 165.66;
         private const double EnrageCastAt = 165.7;
         private const float EnrageCast = 10;
         private const double EndsAt = EnrageCastAt + EnrageCast + 1;
@@ -91,11 +97,13 @@ namespace Simulant.Content.U7a.Presets
         private readonly List<Vector2> _puddles = new List<Vector2>();
         private bool _puddleWarned;
 
-        internal override double EmbedDuration => EndsAt;
-        // 〔自訂〕實戰打倒兩位首領後有約 77 秒的過場動畫〔BossMod〕，這裡沒有製作，只留 8 秒。
-        internal override double EmbedNextPhaseAt => EndsAt + 8;
+        internal override double EmbedDuration => Embedded ? DefeatedAt + 0.5 : EndsAt;
+        // 實戰打倒兩位首領後有約 77 秒（FF Logs：77.1 秒）的過場動畫才到 P5，這裡沒有製作。〔自訂〕只留 8 秒。
+        internal override double EmbedNextPhaseAt => (Embedded ? DefeatedAt : EndsAt) + 8;
         protected override bool IsP4 => true;
         protected override double OpeningLeadIn => 2;
+        // 整場串接時不必等實體就定位，首領生成好就開始。
+        internal override double EmbedLeadIn => 0;
 
         // 輔助施法者的數量取各段中最多的（時間結晶），各段共用同一批；天光輪迴用前 8 個。
         public P4完整() : base(Math.Max(P42时间结晶.EmbedHelperCount, 11), 9707)
@@ -182,13 +190,29 @@ namespace Simulant.Content.U7a.Presets
             }, "首領換位");
             _crystallize.EmbedInto(timeline, this, CrystallizeAt);
 
+            timeline.At(DefeatedAt, () =>
+            {
+                if (!Embedded)
+                    return;
+                // 整場串接：照實戰紀錄在這裡打倒 P4。
+                Scene.Oracle.StopCasting();
+                Scene.Shiva.StopCasting();
+                Scene.Oracle.SetTargetable(false);
+                Scene.Shiva.SetTargetable(false);
+                Scene.SetCombatTarget(null);
+                _host.LogSim("P4 完整：照實戰紀錄的時間打倒暗之巫女與希瓦（模擬不計算血量）。接下來是 P5。");
+            }, "打倒 P4（整場串接時）");
             timeline.At(EnrageCastAt, () =>
             {
+                if (Embedded)
+                    return;
                 CastFrom(Scene.Oracle, (ActionId)MemorysEndP4, EnrageCast);
                 CastFrom(Scene.Shiva, (ActionId)AbsoluteZeroP4, EnrageCast);
             }, "狂暴讀條（記憶終結＋絕對零度）");
             timeline.At(EnrageCastAt + EnrageCast, () =>
             {
+                if (Embedded)
+                    return;
                 Scene.Oracle.StopCasting();
                 Scene.Shiva.StopCasting();
                 _host.LogSim("P4 完整：狂暴讀條結束。實戰要在這之前打完 P4，本輪到此為止。接下來是 P5。");

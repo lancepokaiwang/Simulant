@@ -361,7 +361,8 @@ namespace Simulant.Content.U7a
                     continue;
                 try
                 {
-                    actor.Despawn();
+                    // 留 2 秒讓倒下或離場的動作播完；下一個階段的首領同時開始生成。
+                    actor.Despawn(2, "回收上一個階段的實體");
                 }
                 catch (Exception)
                 {

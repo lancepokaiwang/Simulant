@@ -24,19 +24,20 @@ namespace Simulant.Content.U7a.Presets
     // 〔cactbot〕futures_rewritten.txt：暗水晶扇形與光水晶圓圈每一次的時間。
     // 〔遊戲資料〕繁中服客戶端的 BNpcBase、BNpcName、Action、Status 表：模型編號、名稱編號、讀條時間、範圍、凍結狀態的編號。
     // 〔攻略〕使用者提供的日野攻略（Lily Doll 巨集）：站位與分工。
-    // 〔自訂〕沒有資料、自己定的：光水晶被打掉的時間、永久冰晶被擊碎的時間、連線攻擊開始的時間與留下的出血區域持續多久、
-    //   凍結的秒數、隊員的走位。模擬不計算血量，光水晶和永久冰晶都是時間到就倒。
+    // 〔FF Logs〕2026-12-12 用一份公開的通關紀錄（FF Logs API 抓的敵方事件）校正：凍結的狀態編號與秒數、水晶出現、
+    //   每一次扇形／圓圈／連線攻擊的讀條時間、光水晶倒下、蓋婭擊碎永久冰晶的時間。這些是一場的實測值，光水晶倒下的時間取決於輸出。
+    // 〔自訂〕沒有資料、自己定的：出血區域持續多久、隊員的走位。模擬不計算血量，光水晶和永久冰晶都是時間到就倒。
     [PhaseSelectionOrder(2.4)]
     internal sealed class P24绝对零度 : U7aPreset
     {
         public override PhaseData Phase => Scene.P2;
         public override string Name => "P2-4 絕對零度～永久冰晶";
         public override string Author => "Claude（依 BossMod、cactbot、遊戲資料與日野攻略）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 11);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 12);
         public override string Description =>
-            "繁中版新增，沒有實戰記錄檔可對照，時間與位置取自公開資料，細節和實戰會有落差。不計算血量：光水晶與永久冰晶時間到就會倒。\n\n" +
-            "絕對零度讀條 10 秒，全體傷害後從場中擊退 10 米並凍結。之後場上出現四個光水晶（正點）與四個暗水晶（斜點）。\n" +
-            "· 光水晶：對最近的人腳下放圓圈（半徑 7 米，3.3 秒後爆炸）；之後改成連線最近的人，每 2 秒打一次並留下出血區域。\n" +
+            "繁中版新增。時間照一份公開通關紀錄（FF Logs）校正過，位置取自公開資料，沒有在遊戲裡實測。不計算血量：光水晶與永久冰晶照那一場的時間倒下。\n\n" +
+            "絕對零度讀條 10 秒，全體傷害後從場中擊退 10 米並凍結約 16 秒。之後場上出現四個光水晶（正點）與四個暗水晶（斜點）。\n" +
+            "· 光水晶：對最近的人腳下放圓圈（半徑 7 米，3.3 秒後爆炸）；之後改成連線最近的人，約每 2 秒打一次並留下出血區域。\n" +
             "· 暗水晶：對最近的人放細長扇形（3.3 秒後發動）。扇形不能打到光水晶和其他人。\n\n" +
             "日野站位：MT 北、ST 南、D1 西、D2 東，各自在自己的光水晶外側引導圓圈；\n" +
             "D3 西北、H2 東北、H1 西南、D4 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
@@ -56,28 +57,34 @@ namespace Simulant.Content.U7a.Presets
         private const uint SinboundBlizzardVisual = 0x9D42, SinboundBlizzard = 0x9D46, EndlessIceAge = 0x9D43;
         private const uint RayTether = 84;
         private const uint RayVoidzoneObject = 0x1EA1CB;
-        // 〔遊戲資料〕名稱是「凍結」、鎖移動與技能的狀態有好幾個，這裡用編號最新的一個；實戰用的是哪一個沒有資料。
-        private const ushort Frozen = 4150;
+        // 〔FF Logs〕實戰的凍結是狀態 1150（繁中版名稱「凍結」）。
+        private const ushort Frozen = 1150;
+        private const uint Icecrusher = 0x9CB9;
 
-        // ── 時間 ──以絕對零度開始讀條為 0 秒。〔BossMod〕各段相隔的秒數；〔cactbot〕每一次扇形與圓圈的時間。
+        // ── 時間 ──以絕對零度開始讀條為 0 秒。〔FF Logs〕除註明的以外都是那份通關紀錄的實測值（開始讀條的時間）。
         private const float CastSeconds = 10;
         private const double RaidwideAt = 10.9;
         private const double KnockbackAt = 13.2;
-        private const double CrystalsAt = 32.1;
-        private const double EnrageCastAt = 36.8;
+        private const double FreezeAt = 13.71;
+        private const double CrystalsAt = 35.72;
+        private const double EnrageCastAt = 36.75;
         private const float EnrageCastSeconds = 40;
         private const float BaitCastSeconds = 3.3f;
-        private static readonly double[] ConeCastsAt = { 41.9, 47.1, 52.2, 57.4, 62.7, 68.0 };
-        private static readonly double[] StormCastsAt = { 42.9, 46.1, 49.3, 52.4, 55.6, 58.8, 62.0, 65.2 };
-        // 〔自訂〕攻略只說「約第三四次開始」改成連線攻擊；BossMod 的註解說出血區域每 2 秒出現一個。
-        private const double RaysFrom = 52.6;
-        private const double RayInterval = 2;
+        private static readonly double[] ConeCastsAt = { 41.83, 47.22, 52.58, 57.97, 63.36, 68.74 };
+        private static readonly double[] StormCastsAt = { 42.85, 46.15, 49.50, 52.76, 56.05, 59.35 };
+        // 連線攻擊的命中時間（那一場只有三次，之後被連線的光水晶就倒了）。
+        private static readonly double[] RayHitsAt = { 52.93, 54.99, 57.04 };
+        private static double RaysFrom => RayHitsAt[0];
+        // 〔自訂〕出血區域持續多久沒有資料。
         private const double VoidzoneSeconds = 8;
         private const double VoidzoneActiveAfter = 0.7;
-        // 〔自訂〕光水晶依北、東、南、西的順序倒下；之後蓋婭擊碎永久冰晶。
-        private static readonly double[] LightCrystalDiesAt = { 57.5, 58.5, 59.5, 60.5 };
-        internal const double IceVeilBreaksAt = 68;
-        private const double FrozenSeconds = 8;
+        // 光水晶倒下的時間取自那一場；哪一個先倒沒有資料，〔自訂〕依北、東、南、西的順序。
+        private static readonly double[] LightCrystalDiesAt = { 57.12, 58.82, 59.22, 61.62 };
+        // 暗水晶停止、蓋婭放碎冰擊 72.84～72.92；永久冰晶消失 76.98。
+        private const double GaiaAt = 72.84;
+        internal const double IceVeilBreaksAt = 76.98;
+        // 凍結 13.71 到 29.62。
+        private const double FrozenSeconds = 15.91;
 
         // ── 位置 ──〔BossMod〕
         private const float LightCrystalRadius = 15;
@@ -193,14 +200,15 @@ namespace Simulant.Content.U7a.Presets
                 .At(0, () => CastFrom(Scene.Shiva, (ActionId)AbsoluteZero, CastSeconds), "絕對零度讀條")
                 .At(RaidwideAt, () => Scene.Shiva.ExecuteActionEffect(AbsoluteZeroHit, Scene.Shiva, null, AliveParty, 8, 2.1f), "絕對零度全體傷害")
                 .At(KnockbackAt, SwellingFrostKnockback, "擊退並凍結")
-                .At(KnockbackAt + 1.2, FreezeArena, "冰巫女被冰封，場地結冰")
-                .At(KnockbackAt + 1.2 + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
+                .At(FreezeAt, FreezeArena, "冰巫女被冰封，場地結冰")
+                .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
                     CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
                 .At(CrystalsAt, ShowCrystals, "光水晶與暗水晶出現")
                 .At(EnrageCastAt, () => _iceVeil.Cast(EndlessIceAge, target: _iceVeil, castTime: EnrageCastSeconds, executeOnFinish: false),
                     "永久冰晶讀條（時間切）")
+                .At(GaiaAt, GaiaStrikes, "蓋婭的碎冰擊，暗水晶停止")
                 .At(IceVeilBreaksAt, BreakIceVeil, "永久冰晶被擊碎")
-                .At(IceVeilBreaksAt + 3, Complete, "永久冰晶階段結束");
+                .At(IceVeilBreaksAt + 0.5, Complete, "永久冰晶階段結束");
 
             foreach (var at in ConeCastsAt)
             {
@@ -212,7 +220,7 @@ namespace Simulant.Content.U7a.Presets
                 var castAt = at;
                 timeline.At(castAt, () => CastStorms(castAt), "光水晶在最近的人腳下放圓圈");
             }
-            for (var at = RaysFrom; at < LightCrystalDiesAt.Max(); at += RayInterval)
+            foreach (var at in RayHitsAt)
                 timeline.At(at, HitRays, "光水晶的連線攻擊");
             for (var i = 0; i < LightCrystalDiesAt.Length; i++)
             {
@@ -227,7 +235,7 @@ namespace Simulant.Content.U7a.Presets
             var helper = Scene.PlaceHelper(0, Center);
             helper.ExecuteActionEffect(SwellingFrost, helper, null, AliveParty, 8, 2.1f);
             SimKnockback.Resolve(Scheduler, AliveParty, KnockbackEffect.Radial(Center, KnockbackDistance, 0.6f),
-                suspendFor: FrozenSeconds + 1.2, name: "從場中擊退");
+                suspendFor: FreezeAt - KnockbackAt + FrozenSeconds, name: "從場中擊退");
         }
 
         private void FreezeArena()
@@ -261,7 +269,7 @@ namespace Simulant.Content.U7a.Presets
             _iceVeil.SetTargetable(true);
             _iceVeil.SetEnemyListVisibility(true);
             _crystalsActive = true;
-            _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。模擬不計算血量，光水晶約 25 秒後依北、東、南、西的順序倒下。");
+            _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。模擬不計算血量，光水晶約 21 到 26 秒後依北、東、南、西的順序倒下（時間照實戰紀錄）。");
             Poll(0.25, WatchVoidzones, "檢查出血區域");
         }
 
@@ -270,7 +278,7 @@ namespace Simulant.Content.U7a.Presets
         private void CastCones(double castAt)
         {
             // 永久冰晶被擊碎前來不及發動的那一次不讀條。
-            if (!_crystalsActive || castAt + BaitCastSeconds >= IceVeilBreaksAt)
+            if (!_crystalsActive || castAt + BaitCastSeconds >= GaiaAt)
                 return;
 
             var snapshot = PartySnapshot.Capture(AliveParty);
@@ -449,18 +457,27 @@ namespace Simulant.Content.U7a.Presets
                     Move(slot, Spot(Center + PolarDir8(12, JpDir8[slot]), 0.5f), Now + 3, Now + 30);
         }
 
-        private void BreakIceVeil()
+        private void GaiaStrikes()
         {
             _crystalsActive = false;
-            _iceVeil.StopCasting();
-            _iceVeil.SetTargetable(false);
             foreach (var crystal in _dark)
             {
                 crystal.StopCasting();
                 crystal.SetTargetable(false);
             }
+            // 蓋婭本人沒有生成（她的外觀資料沒有對過），只在永久冰晶上播碎冰擊的技能演出。
+            var helper = Scene.PlaceHelper(0, Center);
+            helper.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
+        }
+
+        private void BreakIceVeil()
+        {
+            _crystalsActive = false;
+            _iceVeil.StopCasting();
+            _iceVeil.SetTargetable(false);
+            _iceVeil.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
             RestoreFloor();
-            var message = "永久冰晶被擊碎（蓋婭的演出與轉場沒有製作）。接下來是 P3。";
+            var message = "永久冰晶被擊碎（蓋婭本人沒有生成，只有碎冰擊的技能演出）。接下來是 P3。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
         }
