@@ -150,7 +150,7 @@ namespace Simulant.Content.U7a.Presets
                 var index = i;
                 var position = ClockPosition(index, ImageRadius);
                 // 串接執行時分身要到這段機制才出現，先生成在場外遠處。
-                SpawnMechanicActor(17820, 9708, 3021, 0xA55BF5, Embedded ? ParkedPosition : position, (float)position.HeadingTo(Center), actor =>
+                Scene.SpawnMechanicActor(17820, 9708, 3021, 0xA55BF5, Embedded ? ParkedPosition : position, (float)position.HeadingTo(Center), actor =>
                 {
                     _images[index] = actor;
                     // 分身在起霧後才依距離顯示；生成時先標記為顯示，下面統一隱藏。

@@ -27,7 +27,7 @@ namespace Simulant.Content.U7a.Abilities
             var nearest = snapshot.Nearest(snapshot.Get(first).Position, 1, party[first]);
             if (nearest.Count != 0)
                 targets.Add(nearest[0].Slot);
-            fight.Run(targets.Select(slot =>
+            fight.Scene.Run(targets.Select(slot =>
             {
                 var mark = fight.Spread("連鎖爆印", slot, ActionId.爆印, protectCrystal: false);
                 mark.LockedSnapshot = snapshot;

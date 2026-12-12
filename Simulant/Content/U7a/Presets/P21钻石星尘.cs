@@ -750,7 +750,7 @@ namespace Simulant.Content.U7a.Presets
                 // 射线特效跟随本体模型。结算前同步转向，判定使用同一朝向。
                 // 繁中服分支新增：原作者固定瞄準 MT；MT 已陣亡時改瞄準仇恨最高、還活著的人（改選規則是推測）。
                 var rayTarget = IsAlive(0) ? Scene.Party[0]
-                    : Shiva.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
+                    : Scene.Shiva.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
                 _rayHeading = (float)Center.HeadingTo(rayTarget.JudgementPosition);
                 Scene.Shiva.ActorMove(Scene.Shiva.Pos3D, _rayHeading, 90);
             }, "神聖射線鎖定面向");

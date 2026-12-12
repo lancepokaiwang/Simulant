@@ -64,13 +64,13 @@ namespace Simulant.Content.U7a.Abilities
                 _headings[slot] = heading;
                 var cone = _fight.HitArea("第一發扇形引導", Cone, origin, heading, result =>
                 {
-                    var helper = _fight.Helper(_helperStart + slot, origin, heading);
+                    var helper = _fight.Scene.PlaceHelper(_helperStart + slot, origin, heading);
                     helper.ExecuteActionEffect(ActionId.旋风破_首发, helper, heading, result.HitActors, 1, 0.6f);
                 }, new[] { slot });
                 cone.LockedSnapshot = snapshot;
                 cones.Add(cone);
             }
-            _fight.Run(cones);
+            _fight.Scene.Run(cones);
         }
 
         /// <summary>後續的扇形：steps 為相對第一發順時針偏轉的半格數（第二發 0、第三發 1、第四發 2）。</summary>
@@ -86,7 +86,7 @@ namespace Simulant.Content.U7a.Abilities
                 cones.Add(_fight.Avoid(name, ActionId.旋风破_后续, origin, _helperStart + i, Cone, heading,
                     MechanicFailureSeverity.Fatal));
             }
-            _fight.Run(cones);
+            _fight.Scene.Run(cones);
         }
 
         /// <summary>與第二發同時結算的雙人分攤（點四名坦補或四名 DPS）或八人分散。</summary>
@@ -113,7 +113,7 @@ namespace Simulant.Content.U7a.Abilities
                 for (var slot = 0; slot < 8; slot++)
                     mechanics.Add(_fight.Spread("八人分散", slot, ActionId.旋风破_分散, protectCrystal: false));
             }
-            _fight.Run(mechanics);
+            _fight.Scene.Run(mechanics);
         }
     }
 }

@@ -187,13 +187,13 @@ namespace Simulant.Content.U7a.Presets
                 {
                     _host.LogSim($"踩塔：塔在{(_side < 0 ? "西" : "東")}側，北、中、南分別需要 {_counts[0]}、{_counts[1]}、{_counts[2]} 人；直線為{(_fire ? "火（擊退）" : "雷（擴寬）")}。");
                     for (var i = 0; i < 3; i++)
-                        CastFrom(Helper(TowerHelperStart + i, TowerPosition(i), 0), TowerAction(_counts[i]), TowerCast - 0.3f);
+                        CastFrom(Scene.PlaceHelper(TowerHelperStart + i, TowerPosition(i), 0), TowerAction(_counts[i]), TowerCast - 0.3f);
                     // 直線固定沿南北中線（A–C）。首領平常會面向仇恨第一位，這裡讓它回到場中並鎖定面向北，特效才不會跟著轉向。
                     _followMode = Boss.FollowTopEnmity;
                     Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
                     Boss.ActorMove(new Vector3(Center, 0), North, 0);
                     CastFrom(Boss, lineAction, LineCast - 0.3f, North);
-                    CastFrom(Helper(WideHelper, Center + LineOrigin, North), _fire ? ActionId.踩塔_火燃爆 : ActionId.踩塔_雷燃爆,
+                    CastFrom(Scene.PlaceHelper(WideHelper, Center + LineOrigin, North), _fire ? ActionId.踩塔_火燃爆 : ActionId.踩塔_雷燃爆,
                         (float)((_fire ? KnockbackAt : WideAt) - TowersAppearAt), North);
                     // 雷：直接進塔（塔在擴寬範圍外）。火：先在直線外等第一段。
                 }, "三座塔出現，首領讀條直線")
@@ -257,7 +257,7 @@ namespace Simulant.Content.U7a.Presets
                     FailureSeverity = MechanicFailureSeverity.Fatal,
                     Visual = result =>
                     {
-                        var helper = Helper(TowerHelperStart + index, point, 0);
+                        var helper = Scene.PlaceHelper(TowerHelperStart + index, point, 0);
                         var filled = result.Participants.Count >= count;
                         helper.ExecuteActionEffect(filled ? TowerAction(count) : ActionId.踩塔_大爆炸, helper, 0,
                             filled ? result.HitActors : snapshot.Members.Select(member => member.Actor), 8, 0.6f);
