@@ -116,8 +116,15 @@ namespace Simulant.Content.U7a.Presets
                     [CrystalPurple.MainDiagonal] = "主斜向（＼）", 
                     [CrystalPurple.AntiDiagonal] = "副斜向（／）"
                 }),
-            U7aExerciseOptions.FastOpeningOption()
+            U7aExerciseOptions.FastOpeningOption(),
+            // 繁中服分支新增，依日野巨集「青 Debuff：attack me 巨集」。
+            new CheckBoxOption(nameof(SelfMark), "藍色點名自己標記（自標）", false,
+                "勾選時，藍色四人的 1 到 4 號標記順序隨機，模擬實戰中各自按巨集、先按先標；你拿到幾號每場不同，照頭上的號碼吃對應的白圈。" +
+                "取消勾選時是原本的做法：土、水、冰、暗固定標 1、2、3、4。")
         };
+
+        [SimOption(IsOptional = true)]
+        internal bool SelfMark { get; set; }
 
         [SimOption]
         internal CrystalSolution Solution { get; set; }
@@ -156,6 +163,12 @@ namespace Simulant.Content.U7a.Presets
             // 希瓦和盖娅的敌对列表编号为 V、W，沙漏和龙头顺延。
             Scene.StartEnemyListLettersAt('V');
             AssignPositions(Self, InitialDebuff, Wave, Purple, Random, RedPriority);
+            // 繁中服分支新增（自標）：標記順序改成隨機。BlueOrder 的第幾位就是幾號標記、吃幾號白圈，其他地方只把它當成藍色四人的名單。
+            if (SelfMark)
+            {
+                BlueOrder = BlueOrder.OrderBy(_ => Random.Next()).ToArray();
+                _host.LogSim("時間結晶（自標）：藍色標記 1 到 4 號依序是 " + string.Join("、", BlueOrder.Select(slot => Roles[slot])) + "。");
+            }
             timeline.At(0, () => PrepareParty(PrepareActors), "準備時間結晶小隊");
         }
 
