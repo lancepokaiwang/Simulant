@@ -46,6 +46,17 @@ namespace Simulant.UI
                     restore?.Invoke(option);
                     ObserveChanges(option.Control);
                 }
+
+                // 繁中服分支新增：依另一個選項鎖定的選項，在那個選項改變時更新。
+                foreach (var option in options)
+                {
+                    var controller = option?.LockController?.Control;
+                    if (controller == null)
+                        continue;
+                    var locked = option;
+                    WhenChanged(controller, locked.ApplyLock);
+                    locked.ApplyLock();
+                }
             }
             finally
             {
@@ -97,6 +108,14 @@ namespace Simulant.UI
             else
                 foreach (Control child in control.Controls)
                     ObserveChanges(child);
+        }
+
+        private static void WhenChanged(Control control, Action action)
+        {
+            if (control is ComboBox combo)
+                combo.SelectedIndexChanged += (sender, e) => action();
+            else if (control is CheckBox check)
+                check.CheckedChanged += (sender, e) => action();
         }
 
         private void OnValueChanged(object sender, EventArgs e)

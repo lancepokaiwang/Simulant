@@ -102,6 +102,15 @@ namespace Simulant.Content.U7a.Presets
                 Strategy = JpStyle ? LightRampantStrategy.Jp : LightRampantStrategy.GreyNine,
                 Assignment = LightRampantAssignment.Random
             };
+            // 全程設定攻略方式時照它（FruStrategy）。
+            if (RunStrategy != null)
+            {
+                _diamondDust.JpStyle = RunStrategy.JpStyle;
+                _diamondDust.JpBothCounterclockwise = RunStrategy.JpBothCounterclockwise;
+                _mirror.JpStyle = RunStrategy.JpStyle;
+                _mirror.RedAssignment = RunStrategy.RedAssignment;
+                _lightRampant.Strategy = RunStrategy.LightRampant;
+            }
             _absoluteZero = new P24绝对零度();
             foreach (var part in Parts)
                 part.Embed(this);

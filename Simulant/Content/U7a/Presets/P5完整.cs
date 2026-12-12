@@ -83,6 +83,12 @@ namespace Simulant.Content.U7a.Presets
         {
             _towerAssignment = P52复乐园.ConfiguredAssignment(_host.Configuration);
             _polarizingOrder = P53星灵之剑.ConfiguredOrder(_host.Configuration);
+            // 繁中服分支（2026-12-12）：全程設定攻略方式時照它（FruStrategy）。
+            if (RunStrategy != null)
+            {
+                _towerAssignment = (RunStrategy.TowerRule, RunStrategy.TowerGroups);
+                _polarizingOrder = RunStrategy.PolarizingOrder;
+            }
         }
 
         protected override SimPosition InitialPartyPosition(int slot) => Spot(Center + new Vector2(0, 14), 0.5f);

@@ -122,10 +122,23 @@ namespace Simulant.Content.U7a.Presets
         protected override void PrepareExercise()
         {
             _darklit = new P41光与暗的龙诗();
-            _darklit.EmbedWithSavedOptions(this);
+            // 全程設定攻略方式時照它（FruStrategy），取代各段存下的打法。
+            var strategy = RunStrategy;
+            _darklit.EmbedWithSavedOptions(this, strategy == null ? (Action)null : () =>
+            {
+                _darklit.Solution = strategy.Darklit;
+                _darklit.HourglassSwap = strategy.HourglassSwap;
+                _darklit.SquareSwap = strategy.SquareSwap;
+                _darklit.TankBait = strategy.DarklitTankBait;
+            });
             _darklit.FastOpening = false;
             _crystallize = new P42时间结晶();
-            _crystallize.Embed(this);
+            _crystallize.Embed(this, strategy == null ? (Action)null : () =>
+            {
+                _crystallize.Solution = strategy.Crystal;
+                _crystallize.RedPriority = strategy.RedPriority;
+                _crystallize.SelfMark = strategy.SelfMark;
+            });
         }
 
         // 〔自訂〕P3 結束後全隊在場中偏南。

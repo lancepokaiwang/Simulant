@@ -36,7 +36,7 @@ namespace Simulant.Content.U7a.Presets
         public override DateTime LastUpdated => new DateTime(2026, 12, 12);
         public override string Description => "繁中版新增，沒有實戰記錄檔可對照，也還沒有在遊戲裡完整跑過。\n\n" +
             "從 P1 開怪一路演到 P5 過本，全長約 17 分鐘。各階段的內容與「P1 完整」到「P5 完整」相同，" +
-            "並沿用你在那五個預設與各機制單獨練習時選的選項（倒數秒數、P1 首領血量歸零時間、各機制的打法等）。\n\n" +
+            "並沿用你在那五個預設單獨練習時選的其他選項（例如 P1 首領血量歸零時間）；打法用下面的「攻略方式」。\n\n" +
             "和實戰不同的地方：\n" +
             "· 不計算首領血量：P1 在「P1 完整」設定的歸零時間結束（早於 150 秒時改用預設的 158 秒），P2 到 P4 照那份紀錄的時間換下一個階段（P3、P4 是打倒首領的時間）。\n" +
             "· 階段轉換是簡化的：上一個階段的首領消失，隔幾秒切換場地與音樂，下一個階段的首領出現。" +
@@ -45,10 +45,16 @@ namespace Simulant.Content.U7a.Presets
             "· 勾選「依輸出扣血」時，各階段的首領照那份紀錄扣血，你要打出自己那個位置的份；P1、P4、P5 在首領被打倒時轉場，" +
             "P1 狂暴、P2 永久冰晶時間切、P3 記憶終結時首領高於 20%、P4／P5 狂暴讀完還沒打倒都會全滅。\n\n" +
             "開場倒數的三個選項和「P1 完整」相同，兩邊的設定會共用。\n\n" +
+            "攻略方式：選「繁中打法」時，有依據的項目鎖定不能改（日野打法、自標、安區、Y字等），沒有依據的項目和單逆／雙逆仍可調；" +
+            "選「自定義」時全部自己選。全程只用這裡的打法，不使用各機制預設單獨練習時存下的打法。\n\n" +
             "建議先分別跑過各階段的「完整」預設，確認沒有問題再用這個。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        public override List<SimOptionBase> Options { get; } = BuildOptions();
+
+        private static List<SimOptionBase> BuildOptions()
         {
+            var options = new List<SimOptionBase>
+            {
             Role8Option(),
             DamageOption(),
             // 開場倒數：和「P1 完整」相同的三個選項（名稱與標籤相同，兩邊的設定會共用）。
@@ -60,7 +66,131 @@ namespace Simulant.Content.U7a.Presets
                 "倒數開始與戰鬥開始時播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
             new CheckBoxOption(nameof(ReviveBetweenPhases), "換階段時復活陣亡的模擬隊員", true,
                 "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。")
-        };
+            };
+            options.AddRange(StrategyOptions());
+            return options;
+        }
+
+        // ── 攻略方式（繁中服分支 2026-12-12，使用者要求）──
+        // 下面的選項複製自各機制預設（選項內容、預設值與說明相同），只換屬性名稱與標籤。
+        // 繁中打法時，有依據的項目固定（FruStrategy.cs），其餘可調；自定義時全部可調。每場隨機的機制變化不列出，維持隨機。
+        private static IEnumerable<SimOptionBase> StrategyOptions()
+        {
+            var mode = new ComboBoxOption<FruStrategyMode>(nameof(StrategyMode), "攻略方式", FruStrategyMode.Tc, new Map<FruStrategyMode>
+            {
+                [FruStrategyMode.Tc] = "繁中打法（部分項目鎖定）",
+                [FruStrategyMode.Custom] = "自定義（全部自己選）"
+            }, "繁中打法：日野打法加繁中服的常見選擇（單逆或雙逆、自標、安區、Y字等）。有依據的項目鎖定不能改，沒有依據的項目仍可調。\n" +
+               "自定義：下面所有項目自己選。\n" +
+               "全程只用這裡的設定，不使用各機制預設單獨練習時存下的打法。");
+            Func<bool> tc = () => mode.GetValue<FruStrategyMode>() == FruStrategyMode.Tc;
+            SimOptionBase Fixed(SimOptionBase option, object value)
+                => option.LockWhen(mode, tc, Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
+
+            var p13 = new P13罪壤断().Options;
+            var p21 = new P21钻石星尘().Options;
+            var p22 = new P22镜中奇遇().Options;
+            var p23 = new P23光之失控().Options;
+            var p31 = new P31时间压缩绝().Options;
+            var p32 = new P32启示().Options;
+            var p41 = new P41光与暗的龙诗().Options;
+            var p42 = new P42时间结晶().Options;
+            var p52 = new P52复乐园().Options;
+            var p53 = new P53星灵之剑().Options;
+
+            return new[]
+            {
+                mode,
+                Fixed(Copy(p13, "SouthQueue", nameof(P1SouthQueue), "P1 罪壤斷：南邊排隊"), FruStrategy.TcSouthQueue),
+                Fixed(Copy(p13, "EastWest", nameof(P1EastWest), "P1 罪壤斷：東西分組（南邊排隊時不使用）"), FruStrategy.TcEastWest),
+                Fixed(Copy(p21, "JpStyle", nameof(P2JpStyle), "P2 鑽石星塵與鏡中奇遇：日野打法"), FruStrategy.TcJpStyle),
+                Copy(p21, "JpBothCounterclockwise", nameof(P2BothCounterclockwise), "P2 鑽石星塵：雙逆（不勾為單逆）"),
+                Fixed(Copy(p22, "RedAssignment", nameof(P2RedAssignment), "P2 鏡中奇遇：第二次紅鏡子分配"), FruStrategy.TcRedAssignment),
+                Fixed(Copy(p23, "Strategy", nameof(P2LightRampant), "P2 光之暴走：解法"), FruStrategy.TcLightRampant),
+                Fixed(Copy(p31, "Solution", nameof(P3Relativity), "P3 時間壓縮：解法"), FruStrategy.TcRelativity),
+                Copy(p32, "Solution", nameof(P3Apocalypse), "P3 啟示：分組及優先順序"),
+                Copy(p32, "SwapMeleeSpread", nameof(P3SwapMelee), "P3 啟示：地火分散近戰互換"),
+                Copy(p32, "SwapRangedSpread", nameof(P3SwapRanged), "P3 啟示：地火分散遠端互換"),
+                Fixed(Copy(p32, "HalfReference", nameof(P3HalfReference), "P3 啟示：劃分半場的方式"), FruStrategy.TcHalfReference),
+                Fixed(Copy(p32, "Half", nameof(P3Half), "P3 啟示：半場分界線"), FruStrategy.TcHalf),
+                Copy(p32, "BaitTank", nameof(P3BaitTank), "P3 啟示：死刑跳躍引導"),
+                Fixed(Copy(p41, "Solution", nameof(P4Darklit), "P4 光與暗的龍詩：解法"), FruStrategy.TcDarklit),
+                Copy(p41, "HourglassSwap", nameof(P4HourglassSwap), "P4 光與暗的龍詩：沙漏換位"),
+                Fixed(Copy(p41, "SquareSwap", nameof(P4SquareSwap), "P4 光與暗的龍詩：方形換位"), FruStrategy.TcSquareSwap),
+                Copy(p41, "TankBait", nameof(P4TankBait), "P4 光與暗的龍詩：死刑跳躍引導"),
+                Fixed(Copy(p42, "Solution", nameof(P4Crystal), "P4 時間結晶：解法"), FruStrategy.TcCrystal),
+                Fixed(Copy(p42, "RedPriority", nameof(P4RedPriority), "P4 時間結晶：紅組優先順序"), FruStrategy.TcRedPriority),
+                Fixed(Copy(p42, "SelfMark", nameof(P4SelfMark), "P4 時間結晶：自標"), FruStrategy.TcSelfMark),
+                Copy(p52, "TowerRule", nameof(P5TowerRule), "P5 復樂園：踩塔分配方式"),
+                Copy(p52, "TowerGroups", nameof(P5TowerGroups), "P5 復樂園：踩塔者順序"),
+                Copy(p53, "Order", nameof(P5PolarizingOrder), "P5 星靈之劍：擋槍職能順序")
+            };
+        }
+
+        private static SimOptionBase Copy(IEnumerable<SimOptionBase> source, string name, string property, string label)
+            => source.First(option => option.PropertyName == name).CloneAs(property, label);
+
+        [SimOption(IsOptional = true)] public FruStrategyMode StrategyMode { get; set; }
+        [SimOption(IsOptional = true)] public bool P1SouthQueue { get; set; }
+        [SimOption(IsOptional = true)] public bool P1EastWest { get; set; }
+        [SimOption(IsOptional = true)] public bool P2JpStyle { get; set; }
+        [SimOption(IsOptional = true)] public bool P2BothCounterclockwise { get; set; }
+        [SimOption(IsOptional = true)] public RedMirrorAssignment P2RedAssignment { get; set; }
+        [SimOption(IsOptional = true)] public LightRampantStrategy P2LightRampant { get; set; }
+        [SimOption(IsOptional = true)] public RelativitySolution P3Relativity { get; set; }
+        [SimOption(IsOptional = true)] public ApocalypseSolution P3Apocalypse { get; set; }
+        [SimOption(IsOptional = true)] public bool P3SwapMelee { get; set; }
+        [SimOption(IsOptional = true)] public bool P3SwapRanged { get; set; }
+        [SimOption(IsOptional = true)] public ApocalypseReference P3HalfReference { get; set; }
+        [SimOption(IsOptional = true)] public ApocalypseHalf P3Half { get; set; }
+        [SimOption(IsOptional = true)] public Role8 P3BaitTank { get; set; } = Role8.MT;
+        [SimOption(IsOptional = true)] public DarklitSolution P4Darklit { get; set; }
+        [SimOption(IsOptional = true)] public DiagonalSwap P4HourglassSwap { get; set; }
+        [SimOption(IsOptional = true)] public SideSwap P4SquareSwap { get; set; }
+        [SimOption(IsOptional = true)] public SomberDanceBait P4TankBait { get; set; }
+        [SimOption(IsOptional = true)] public CrystalSolution P4Crystal { get; set; }
+        [SimOption(IsOptional = true)] public string P4RedPriority { get; set; }
+        [SimOption(IsOptional = true)] public bool P4SelfMark { get; set; }
+        [SimOption(IsOptional = true)] public ParadiseTowerRule P5TowerRule { get; set; }
+        [SimOption(IsOptional = true)] public ParadiseTowerGroups P5TowerGroups { get; set; }
+        [SimOption(IsOptional = true)] public PolarizingOrder P5PolarizingOrder { get; set; }
+
+        /// <summary>依「攻略方式」組出各階段用的打法；繁中打法時固定的項目不管介面上的值，一律用繁中打法。</summary>
+        private FruStrategy BuildStrategy()
+        {
+            var strategy = new FruStrategy
+            {
+                SouthQueue = P1SouthQueue,
+                EastWest = P1EastWest,
+                JpStyle = P2JpStyle,
+                JpBothCounterclockwise = P2BothCounterclockwise,
+                RedAssignment = P2RedAssignment,
+                LightRampant = P2LightRampant,
+                Relativity = P3Relativity,
+                Apocalypse = P3Apocalypse,
+                SwapMeleeSpread = P3SwapMelee,
+                SwapRangedSpread = P3SwapRanged,
+                HalfReference = P3HalfReference,
+                Half = P3Half,
+                ApocalypseBaitTank = P3BaitTank,
+                Darklit = P4Darklit,
+                HourglassSwap = P4HourglassSwap,
+                SquareSwap = P4SquareSwap,
+                DarklitTankBait = P4TankBait,
+                Crystal = P4Crystal,
+                RedPriority = P4RedPriority,
+                SelfMark = P4SelfMark,
+                TowerRule = P5TowerRule,
+                TowerGroups = P5TowerGroups,
+                PolarizingOrder = P5PolarizingOrder
+            };
+            if (StrategyMode == FruStrategyMode.Tc)
+                strategy.ApplyTc();
+            _host.LogSim(StrategyMode == FruStrategyMode.Tc
+                ? $"【全程】攻略方式：繁中打法（{(strategy.JpBothCounterclockwise ? "雙逆" : "單逆")}）。"
+                : "【全程】攻略方式：自定義。");
+            return strategy;
+        }
 
         [SimOption(IsOptional = true)] public bool ReviveBetweenPhases { get; set; } = true;
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
@@ -88,6 +218,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareExercise()
         {
+            // 攻略方式要在各階段準備之前設好（各階段的 PrepareExercise 會讀 RunStrategy）。
+            SetStrategy(BuildStrategy());
             _p1 = new P1完整();
             _p1.EmbedWithSavedOptions(this);
             // 倒數用全程自己的選項（原本只能沿用「P1 完整」存下的值，全程的介面上沒有）。
