@@ -60,6 +60,8 @@ namespace Simulant.Content.U7a.Presets
         // 〔FF Logs〕2026-12-12 改用一份公開通關紀錄的實測值（以希瓦可選中為 0 秒），和原本由 cactbot／BossMod 推得的值相差 0.2～0.7 秒。
         private const double MaterializationCastAt = 5.23;
         private const double DrachenArmorAt = 19.44;
+        // 冰巫女的名稱編號（BNpcName），同原作者 P2 鏡中奇遇的喊話。
+        private const uint ShivaNameId = 12809;
         // 天光輪迴：19.44 開始讀條（2.5 秒），22.02 起每 0.58 秒一次、共 10 次，最後一次 27.24。
         private const double AkhRhaiBaitAt = 19.44;
         private const float AkhRhaiCast = 2.5f;
@@ -179,6 +181,9 @@ namespace Simulant.Content.U7a.Presets
                 Scene.SetTankTarget(Scene.Shiva);
                 FollowTank(Scene.Shiva);
             }, "希瓦可選中，跟隨一仇");
+            // 臺詞「來吧！聖龍！」（副本控制器臺詞 5 號，繁中客戶端 InstanceContentTextData 41805）。
+            // 〔攻略：Icy Veins FRU P4〕希瓦還是白衣形態時說，說完變成龍；確切時間沒有資料，〔推算〕放在聖龍出現前 3 秒。
+            timeline.At(DrachenArmorAt - 3, () => Scene.ShowDialogue(Self, 5, ShivaNameId), "希瓦的臺詞：來吧！聖龍！");
             timeline.At(DrachenArmorAt, () =>
             {
                 Scene.Wyrm.ActorSetPos(Scene.Shiva.Pos3D, Scene.Shiva.Heading);
