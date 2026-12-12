@@ -81,6 +81,9 @@ namespace Simulant.Content.U7a.Presets
             ScheduleAtOrNow(SouthernJumpAt, () => ShivaActions.StartJump(Scene.Shiva, SouthernLanding, 0), "冰巫女跳向南側");
             ScheduleAtOrNow(-0.567, () => ShivaActions.FinishJump(Scene.Shiva, SouthernLanding, 0), "冰巫女在南側落地");
             ScheduleAtOrNow(-0.455, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
+            // 日野打法：開場到分配頭標（13.165 秒）之前，隊員固定站在八方站位上，不隨意走動（繁中服分支新增）。
+            if (JpStyle)
+                ScheduleAtOrNow(SouthernJumpAt, () => MoveAll(slot => OpeningArea(Center, slot), 0.3, 13.1), "日野：固定在八方站位");
         }
 
         private const float MaxTolerance = 2;
@@ -114,8 +117,14 @@ namespace Simulant.Content.U7a.Presets
                 .Concat(new[] { (First + 2) % 8, (First + 6) % 8 }).ToArray();
         }
 
+        // 日野打法開場的八方站位（繁中服分支新增，依使用者要求）：每人站在自己方位的正中、離場中 6 米，誤差很小，
+        // 一眼看得出誰在哪個方位、之後有沒有轉 45 度。原本是離場中 4 米、可偏 2 米的一團。半徑是自訂的，沒有實戰依據。
+        private const float JpOpeningRadius = 6;
+
         internal SimPosition OpeningArea(Vector2 center, int slot)
-            => SimPosition.Ellipse(center + PolarDir8(4, JpStyle ? JpDirection[slot] : P2SpreadDir8[slot]), MaxTolerance);
+            => JpStyle
+                ? SimPosition.AnnularSector(center, JpOpeningRadius, JpDirection[slot].Dir8ToRad(), 0.25f, 1.5.Deg())
+                : SimPosition.Ellipse(center + PolarDir8(4, P2SpreadDir8[slot]), MaxTolerance);
 
         internal SimPosition KickArea(Vector2 center, int slot)
         {
