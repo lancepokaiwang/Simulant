@@ -130,13 +130,27 @@ namespace Simulant.Content.U7a.Presets
             Next(0);
         }
 
+        // ── 首領的位置與面向〔九場〕（2026-12-12，九場 FF Logs 公開通關紀錄都相同）──
+        // 開怪時首領在北 10 米、面朝南，MT 在第一個機制前把它拉到場中附近（紀錄約 5 秒，停在北 0.8 米左右）；
+        // 暴風破讀條開始到最後一發扇形，面向鎖定朝北；之後跟隨一仇。28.45 與 132.95 秒首領自己回到場中正中央。
+        private static readonly Vector2 BossStart = new Vector2(0, -10);
+        private static readonly double[] ReturnToCenterAt = { 28.45, 132.95 };
+        private static double OpeningConesEndAt => OpeningCastAt + CyclonicBreakData.BossFirstConeAt + CyclonicBreakData.ConeInterval * 3 + 0.05;
+
+        /// <summary>模擬 MT 開怪後要站的位置：首領停在離 MT 7.5 米（碰撞半徑 5 加追擊距離 2.5）處，也就是北 0.8 米。〔自訂〕</summary>
+        private Vector2 PullSpot => Center + new Vector2(0, -0.8f + Boss.Entity.HitboxRadius + 2.5f);
+
         protected override void BeforeMainTimeline()
         {
             // 開怪前隊友不動手：先清掉戰鬥目標，開怪時再建立仇恨並指回首領。
             Scene.EntityManager.SetCombatTarget(null);
+            HoldBoss(Boss);
+            Boss.ActorSetPos(new Vector3(Center + BossStart, 0), 0);
             ScheduleAtOrNow(0, () =>
             {
                 FaceTopEnmity(Boss);
+                // 開怪時首領可以被拉動（不論 MT 是不是練習者），把它拉到場中是 MT 的工作。
+                Boss.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 Scene.EntityManager.SetCombatTarget(Boss);
             }, "開怪：建立仇恨，隊友開始攻擊");
             if (Countdown > 0)
@@ -171,8 +185,22 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
-            timeline.At(0, () => MoveAll(slot => _opening.EmbedInitialPosition(slot), 4.5, OpeningCastAt, urgent: true),
-                "開怪，隊友從入口走到八方位");
+            timeline.At(0, () =>
+            {
+                for (var slot = 1; slot < Scene.Party.Count; slot++)
+                    Move(slot, _opening.EmbedInitialPosition(slot), 4.5, OpeningCastAt, urgent: true);
+                // 模擬 MT 先走到場中偏南把首領拉過來，暴風破開始讀條後再去自己的引導位。
+                Move(0, Spot(PullSpot, 0.3f), 2.4, OpeningCastAt, urgent: true);
+            }, "開怪，MT 把首領拉到場中，其他隊友從入口走到八方位");
+            timeline.At(OpeningCastAt, () =>
+            {
+                HoldBoss(Boss);
+                Boss.FaceNetwork((float)Math.PI);
+                Move(0, _opening.EmbedInitialPosition(0), OpeningCastAt + 3, OpeningCastAt + 7, urgent: true);
+            }, "暴風破讀條：首領面向鎖定朝北，MT 去引導位");
+            timeline.At(OpeningConesEndAt, () => FollowTank(Boss), "最後一發扇形後首領恢復跟隨一仇");
+            foreach (var at in ReturnToCenterAt)
+                timeline.At(at, () => ReturnBoss(Boss, Center, Boss.Heading), "首領回到場中");
             if (DamageActive)
                 timeline.At(0, () =>
                 {
@@ -193,11 +221,17 @@ namespace Simulant.Content.U7a.Presets
                 Play(Boss, 7747);
                 Boss.SetTargetable(true);
                 Scene.EntityManager.SetEnemyListVisibility(Boss, true);
+                Boss.ActorSetPos(new Vector3(Center, 0), Boss.Heading);
+                FollowTank(Boss);
             }, "絕命戰士本體重新出現");
             Glory(timeline, FirstGloryAt);
             _fallOfFaith.EmbedInto(timeline, this, FallOfFaithAt, 3.8);
+            // 罪壤斷那一段開場與結束時把首領設回「只轉向」；練習者是 MT 時改回可拉動。
+            timeline.At(FallOfFaithAt - 3.6, () => FollowTank(Boss), "首領跟隨一仇");
+            timeline.At(FallOfFaithAt + 13.5, () => FollowTank(Boss), "罪壤斷後首領跟隨一仇");
             Glory(timeline, SecondGloryAt);
             _explosions.EmbedInto(timeline, this, LastTankbusterAt, 0.2);
+            timeline.At(LastTankbusterAt - 3.9, () => FollowTank(Boss), "首領跟隨一仇");
             timeline
                 .At(EnrageAt, () =>
                 {

@@ -6,6 +6,7 @@ using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Concurrent;
+using System.Numerics;
 
 namespace Simulant.Content.U7a.Presets
 {
@@ -99,6 +100,36 @@ namespace Simulant.Content.U7a.Presets
         internal virtual bool EmbedEndsOnItsOwn => false;
         internal Action<U7aPreset> EmbedFinished { get; set; }
         protected void NotifyEmbedFinished() => EmbedFinished?.Invoke(this);
+
+        // ── 首領的移動與面向（2026-12-12，依九場 FF Logs 公開通關紀錄）──
+        // 實戰中首領沒有在讀條、也沒有被機制鎖住時會面向一仇，一仇離開碰撞半徑＋2.5 米（模擬器的追擊距離）就會跟過去。
+
+        /// <summary>練習者自己當 MT（不是示範模式）。</summary>
+        protected bool PlayerTanks => !IsDemo && Self == 0;
+
+        /// <summary>
+        /// 讓首領跟隨一仇：練習者是 MT 時面向並跟著移動（同實戰，可以把首領拉走）；由模擬隊員當 MT 時只轉向，
+        /// 首領留在原地，預設好的站位才不會被打亂。
+        /// </summary>
+        protected void FollowTank(SimActor boss)
+        {
+            if (boss != null && boss.IsActive)
+                boss.FollowTopEnmity = PlayerTanks ? EnmityFollowMode.MoveAndFace : EnmityFollowMode.FacingOnly;
+        }
+
+        /// <summary>首領不跟隨一仇（讀條、機制鎖定面向或瞬移期間）。</summary>
+        protected static void HoldBoss(SimActor boss)
+        {
+            if (boss != null && boss.IsActive)
+                boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+        }
+
+        /// <summary>首領瞬移回固定位置（實戰的「回到場中」）。heading：0 南、π/2 東、π 北。</summary>
+        protected static void ReturnBoss(SimActor boss, Vector2 position, float heading)
+        {
+            if (boss != null && boss.IsActive)
+                boss.ActorMove(new Vector3(position, 0), heading, 90);
+        }
     }
 
     /// <summary>
