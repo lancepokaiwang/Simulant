@@ -172,7 +172,7 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(TeleportAt, () =>
             {
                 HoldBoss(Scene.Oracle);
-                ReturnBoss(Scene.Oracle, Center, (float)Math.PI);
+                JumpBoss(Scene.Oracle, (uint)ActionId.跳跃_暗, Center, (float)Math.PI);
             }, "暗之巫女瞬移到場中");
             timeline.At(HellsJudgmentCastAt, () => CastFrom(Scene.Oracle, (ActionId)HellsJudgment, HellsJudgmentCast), "地獄審判讀條");
             timeline.At(HellsJudgmentCastAt + HellsJudgmentCast, ResolveHellsJudgment, "地獄審判：全隊血量變成 1");

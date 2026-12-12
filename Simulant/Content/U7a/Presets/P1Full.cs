@@ -200,7 +200,7 @@ namespace Simulant.Content.U7a.Presets
             }, "暴風破讀條：首領面向鎖定朝北，MT 去引導位");
             timeline.At(OpeningConesEndAt, () => FollowTank(Boss), "最後一發扇形後首領恢復跟隨一仇");
             foreach (var at in ReturnToCenterAt)
-                timeline.At(at, () => ReturnBoss(Boss, Center, Boss.Heading), "首領回到場中");
+                timeline.At(at, () => JumpBoss(Boss, FatebreakerJump, Center, Boss.Heading), "首領跳回場中");
             if (DamageActive)
                 timeline.At(0, () =>
                 {
