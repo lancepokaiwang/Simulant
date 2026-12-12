@@ -10,7 +10,8 @@ namespace Simulant.Tests
         public void 照紀錄每半秒扣血到紀錄結束時血量剛好歸零()
         {
             // 2026-12-12 示範模式全程：P1 首領顯示 0.0% 卻沒有被打倒。分段扣的浮點誤差會留下比 1 點還少的血量。
-            foreach (var target in FruDamageShare.All)
+            // 只測紀錄裡被打倒的目標（P2 希瓦、P3 在紀錄裡血量沒有歸零就換階段）。
+            foreach (var target in new[] { FruDamageData.P1, FruDamageData.IceVeil, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5 })
             {
                 for (var start = 0.0; start < 0.5; start += 0.0137)
                 {
