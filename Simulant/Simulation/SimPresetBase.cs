@@ -1,7 +1,6 @@
 ﻿using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
-using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Options;
@@ -275,9 +274,7 @@ namespace Simulant.Simulation
         /// <summary>本機角色。只有本機才看得到的演出（副本控制器指令、定點特效、獲得物品）要送給它；示範模式下它不在小隊名單裡。</summary>
         internal SimActor Me => Scene.LocalPlayer ?? Scene.Party[Self];
 
-        private const MarkerType DemoMarker = MarkerType.Triangle;
         private List<SimOptionBase> _allOptions;
-        private int _demoMarkWorld = -1;
 
         internal sealed override IReadOnlyList<SimOptionBase> AllOptions
         {
@@ -291,7 +288,7 @@ namespace Simulant.Simulation
                 // 只有讓使用者選職能的預設才有模擬隊員可以示範。
                 if (role >= 0 && !options.Exists(option => option.PropertyName == nameof(DemoMode)))
                     options.Insert(role + 1, new CheckBoxOption(nameof(DemoMode), "示範（旁觀）", false,
-                        "勾選後，上面所選職能的位子由一位替身照模擬隊員的走位跑完整段，替身頭上有三角形標記。" +
+                        "勾選後，上面所選職能的位子由一位替身照模擬隊員的走位跑完整段，替身的名字開頭是「示範」。" +
                         "你本人不在小隊裡，不會被點名，也不做失誤判定，可以自由走動觀看。" +
                         "小隊列表上仍顯示你自己（遊戲的列表必須包含本人）。"));
                 return _allOptions = options;
@@ -303,28 +300,9 @@ namespace Simulant.Simulation
             if (!IsDemo || Scene.StandIn == null)
                 return;
 
-            var message = $"【示範模式】{Roles[Self]} 的位子由替身（頭上有三角形標記）示範走位；你本人不受機制判定。";
+            var message = $"【示範模式】{Roles[Self]} 的位子由替身（名字開頭是「{SimScene.StandInPrefix}」）示範走位；你本人不受機制判定。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
-            try
-            {
-                _demoMarkWorld = _host.WorldGeneration;
-                Scene.Mark(DemoMarker, Scene.StandIn);
-            }
-            catch (Exception ex)
-            {
-                _demoMarkWorld = -1;
-                _host.LogWarning($"示範替身的標記沒有成功：{ex.Message}");
-            }
-        }
-
-        private protected override void AfterStop()
-        {
-            if (_demoMarkWorld < 0 || _demoMarkWorld != _host.WorldGeneration)
-                return;
-
-            _demoMarkWorld = -1;
-            Scene.ClearMark(DemoMarker);
         }
 
         internal virtual bool IsSolo => false;
