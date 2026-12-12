@@ -103,7 +103,7 @@ namespace Simulant.Content.U7a.Presets
 
         private Vector2 HalfStepPosition(int slot) => CyclonicBreak.HalfStepPosition(Center, slot, _stack);
 
-        protected override void SchedulePrelude()
+        protected override void BeforeMainTimeline()
         {
             // 完整流程自行安排開怪時的仇恨與普攻。
             if (SkipOpeningAttacks)

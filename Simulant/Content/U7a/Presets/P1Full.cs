@@ -117,7 +117,7 @@ namespace Simulant.Content.U7a.Presets
             Next(0);
         }
 
-        protected override void SchedulePrelude()
+        protected override void BeforeMainTimeline()
         {
             // 開怪前隊友不動手：先清掉戰鬥目標，開怪時再建立仇恨並指回首領。
             Scene.EntityManager.SetCombatTarget(null);

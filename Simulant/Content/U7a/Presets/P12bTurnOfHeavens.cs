@@ -336,7 +336,7 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        protected override void SchedulePrelude()
+        protected override void BeforeMainTimeline()
         {
             // 實戰這段期間絕命戰士本體不在場上。
             ScheduleAtOrNow(-4, () =>

@@ -14,9 +14,9 @@ namespace Simulant.Content.NecronEx.Presets
     // 開發用工具（繁中服分支新增）：把這個副本用到的技能在遊戲資料裡的範圍設定寫進日誌，
     // 用來決定每個機制的判定形狀。技能編號取自使用者提供的 ACT 記錄檔。
     [PhaseSelectionOrder(99)]
-    internal sealed class ActionDataDump : SimPresetBase
+    internal sealed class ActionDataDump : SimPresetBase<Scene>
     {
-        internal override SimScene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
+        protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
 
         public override int TerritoryId => Scene.TerritoryId;
         public override string Name => "工具：輸出技能資料";
@@ -37,7 +37,7 @@ namespace Simulant.Content.NecronEx.Presets
         protected override void BuildTimeline(SimTimeline timeline)
             => timeline.At(0, () =>
             {
-                CurrentScene.PrepareSoloParty();
+                Scene.PrepareSoloParty();
                 var sheet = GameDataService.Instance.GetSheet<ActionRow>();
                 foreach (var id in ActionIds)
                 {
