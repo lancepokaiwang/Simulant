@@ -94,6 +94,7 @@ namespace Simulant.Content.U7a.Presets
         private readonly SimActor[] _light = new SimActor[4];
         private readonly SimActor[] _dark = new SimActor[4];
         private readonly bool[] _lightAlive = new bool[4];
+        private readonly int[] _stormStep = new int[8];
         private readonly int[] _rayStep = new int[8];
         private readonly List<(Vector2 Center, double From, double Until, bool[] Reported)> _voidzones
             = new List<(Vector2, double, double, bool[])>();
@@ -173,9 +174,13 @@ namespace Simulant.Content.U7a.Presets
             {
                 if (!IsCardinal(slot) || !_lightAlive[JpDir8[slot] / 2])
                     continue;
-                _rayStep[slot]++;
-                var step = _rayStep[slot];
-                var angle = ray ? -12 + 13 * step : (step % 2 == 0 ? -12 : 12);
+                // 圓圈階段最後停在哪一側，連線攻擊階段就從那一側往另一側走。
+                var side = _stormStep[slot] % 2 == 0 ? -12 : 12;
+                int angle;
+                if (ray)
+                    angle = side - Math.Sign(side) * 13 * ++_rayStep[slot];
+                else
+                    angle = ++_stormStep[slot] % 2 == 0 ? -12 : 12;
                 Move(slot, Spot(DutyPoint(slot, angle), 0.3f), Now + 1.6, Now + 30, urgent: true);
             }
         }
@@ -264,7 +269,8 @@ namespace Simulant.Content.U7a.Presets
 
         private void CastCones(double castAt)
         {
-            if (!_crystalsActive)
+            // 永久冰晶被擊碎前來不及發動的那一次不讀條。
+            if (!_crystalsActive || castAt + BaitCastSeconds >= IceVeilBreaksAt)
                 return;
 
             var snapshot = PartySnapshot.Capture(AliveParty);
@@ -288,6 +294,9 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveCone(int index, Vector2 origin, float heading, int baiter)
         {
+            if (!_crystalsActive)
+                return;
+
             var snapshot = PartySnapshot.Capture(AliveParty);
             var hit = snapshot.InArea(ConeArea, origin, heading);
             var helper = Scene.PlaceHelper(index, origin, heading);
@@ -337,6 +346,9 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveStorm(int index, Vector2 position)
         {
+            if (!_crystalsActive)
+                return;
+
             var snapshot = PartySnapshot.Capture(AliveParty);
             var hit = snapshot.InArea(StormArea, position);
             var helper = Scene.PlaceHelper(4 + index, position);
