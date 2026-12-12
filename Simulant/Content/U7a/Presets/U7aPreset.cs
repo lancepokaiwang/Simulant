@@ -83,6 +83,42 @@ namespace Simulant.Content.U7a.Presets
 
         internal void EmbedStop() => OnStop();
 
+        /// <summary>串接時採用使用者單獨練習本預設時存下的選項（職能與示範模式仍以父預設為準）。</summary>
+        internal void EmbedWithSavedOptions(U7aPreset parent)
+        {
+            AdoptRuntime(parent);
+            LoadSavedOptions();
+            Embed(parent);
+        }
+
+        /// <summary>作為整個階段串接時，從本預設的零點算起到這個階段結束的秒數；不支援整階段串接的預設為 0。</summary>
+        internal virtual double EmbedDuration => 0;
+
+        /// <summary>
+        /// 把整個階段當成子段落，在父時間軸進行到一半時才開始（整場串接用）：
+        /// 生成這個階段的首領與機制實體，就緒後照單獨執行時的順序開場。started 在零點決定後呼叫。
+        /// </summary>
+        internal void EmbedPhase(U7aPreset parent, Action started)
+        {
+            // 先採用使用者單獨練習本預設時存下的選項，再由 Embed 把職能與示範模式改回父預設的值。
+            AdoptRuntime(parent);
+            LoadSavedOptions();
+            Embed(parent);
+            PrepareBosses(actor =>
+            {
+                Boss = actor;
+                PrepareAdditionalActors(() => Scheduler.ScheduleAfter(1, () =>
+                {
+                    // 與單獨執行時的 BeginExercise 相同，只是不重設父預設的時間軸與電網檢查。
+                    Origin = Scheduler.ElapsedSeconds + OpeningLeadIn - OpeningAdvance;
+                    Scene.SetCombatTarget(IsP4 ? Scene.Shiva : Boss);
+                    BeforeMainTimeline();
+                    Scheduler.PlayAt(BuildExercise(), Origin, Scheduler.ElapsedSeconds);
+                    started?.Invoke();
+                }, Name + "：階段開始"));
+            });
+        }
+
         protected sealed override void BuildTimeline(SimTimeline timeline)
         {
             PrepareExercise();

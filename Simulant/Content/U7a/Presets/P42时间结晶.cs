@@ -160,6 +160,12 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BuildTimeline(SimTimeline timeline)
         {
+            PrepareAssignments();
+            timeline.At(0, () => PrepareParty(PrepareActors), "準備時間結晶小隊");
+        }
+
+        private void PrepareAssignments()
+        {
             // 希瓦和盖娅的敌对列表编号为 V、W，沙漏和龙头顺延。
             Scene.StartEnemyListLettersAt('V');
             AssignPositions(Self, InitialDebuff, Wave, Purple, Random, RedPriority);
@@ -169,8 +175,37 @@ namespace Simulant.Content.U7a.Presets
                 BlueOrder = BlueOrder.OrderBy(_ => Random.Next()).ToArray();
                 _host.LogSim("時間結晶（自標）：藍色標記 1 到 4 號依序是 " + string.Join("、", BlueOrder.Select(slot => Roles[slot])) + "。");
             }
-            timeline.At(0, () => PrepareParty(PrepareActors), "準備時間結晶小隊");
         }
+
+        // ── 作為「P4 完整」的子段落執行（繁中服分支新增，2026-12-12）──
+        // 本預設不是 U7aPreset 的子類別，所以另外提供一組串接用的入口；單獨執行時的流程沒有改變。
+        /// <summary>為 true 時本預設由「P4 完整」串接執行：首領、聖龍、水晶與輔助施法者沿用前一段的，結束時不凍結小隊。</summary>
+        internal bool Embedded { get; private set; }
+        internal const int EmbedHelperCount = HelperCount;
+
+        /// <summary>採用父預設的執行環境，以及使用者單獨練習本預設時存下的選項（職能與示範模式以父預設為準）。</summary>
+        internal void Embed(SimPresetBase<Scene> parent)
+        {
+            AdoptRuntime(parent);
+            LoadSavedOptions();
+            AdoptRuntime(parent);
+            FastOpening = false;
+            Embedded = true;
+            PrepareAssignments();
+        }
+
+        /// <summary>只生成本段自己的沙漏。</summary>
+        internal void EmbedActors(Action ready) => SpawnSand(SimScene.WhenAllActorsReady(_sand.Length, ready));
+
+        /// <summary>把本段排進父時間軸：offset 為本段零點（雙讀條開始）相對父零點的秒數。</summary>
+        internal void EmbedInto(SimTimeline timeline, SimPresetBase<Scene> parent, double offset)
+        {
+            Origin = parent.Origin + offset;
+            timeline.At(offset, FaceBosses, "時間結晶：雙首領各自面向");
+            timeline.At(offset, BuildMechanicTimeline());
+        }
+
+        internal void EmbedStop() => OnStop();
 
         private void PrepareActors()
         {
@@ -179,7 +214,12 @@ namespace Simulant.Content.U7a.Presets
             var actorReady = WhenActorsReady(1 + _sand.Length + HelperCount, 3, BeginEncounter, "開始時間結晶雙讀條");
 
             Scene.PrepareCrystallizeTime(actorReady);
+            SpawnSand(actorReady);
+            Scene.SpawnHelpers(HelperCount, new Vector3(Center, 0), actorReady);
+        }
 
+        private void SpawnSand(Action actorReady)
+        {
             for (var i = _sand.Length - 1; i >= 0; i--)
             {
                 var index = i;
@@ -197,25 +237,28 @@ namespace Simulant.Content.U7a.Presets
                     actorReady();
                 });
             }
-
-            Scene.SpawnHelpers(HelperCount, new Vector3(Center, 0), actorReady);
         }
 
         private void BeginEncounter()
         {
             // 快速开场缩短等待，时间轴节点、走位期限与龙头轨迹仍共用同一零点。
             BeginTimeline(FastOpening ? -9 : 0);
+            FaceBosses();
+            Scene.PlayMapEffect(0x2E, 2);
+            _host.LogSim($"[時間結晶] 你的職能為 {Roles[Self]}，點名為 {Label(Debuffs[Self])}。");
+            PlayFromOrigin(BuildMechanicTimeline());
+
+            Poll(0.1, CheckArena, "電網即死檢查");
+        }
+
+        private void FaceBosses()
+        {
             Scene.SetCombatTarget(Scene.Shiva);
             // 双读条时南侧希瓦面朝南，中央暗之巫女面朝北。两者以自身为目标，保持各自朝向。
             Scene.Shiva.Entity.SetNetworkTarget(Scene.Shiva.Entity);
             Scene.Oracle.Entity.SetNetworkTarget(Scene.Oracle.Entity);
             Scene.Shiva.FaceNetwork(0);
             Scene.Oracle.FaceNetwork(πf);
-            Scene.PlayMapEffect(0x2E, 2);
-            _host.LogSim($"[時間結晶] 你的職能為 {Roles[Self]}，點名為 {Label(Debuffs[Self])}。");
-            PlayFromOrigin(BuildMechanicTimeline());
-
-            Poll(0.1, CheckArena, "電網即死檢查");
         }
 
         private void SpawnHeads()
@@ -1025,6 +1068,10 @@ namespace Simulant.Content.U7a.Presets
 
             timeline.At(81, () =>
             {
+                // 繁中服分支：串接執行時後面還有段落，不凍結小隊。
+                if (Embedded)
+                    return;
+
                 foreach (var actor in Scene.Party)
                     actor.SuspendBehavior(3600);
 

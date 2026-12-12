@@ -1,0 +1,216 @@
+using Simulant.Core;
+using Simulant.Core.Environment;
+using Simulant.Game;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Simulant.Content.U7a.Presets
+{
+    // 繁中服分支新增（2026-12-12，依使用者要求）：把 P1 到 P5 五個「完整」預設接成一場。
+    //
+    // 做法：P1 和單獨執行「P1 完整」時一樣，在開場就準備好；P2 之後的階段各有自己的首領與場地，
+    // 所以在上一個階段結束時才清場、切換場地（場地效果、天氣、音樂取自 Scene 裡各階段的 PhaseData）、
+    // 生成該階段的首領，再照該階段單獨執行時的順序開場（U7aPreset.EmbedPhase）。
+    // 每個階段的長度由各「完整」預設自己提供（EmbedDuration）。
+    //
+    // 實戰的階段轉換有過場演出（P1→P2、P2→P3、P4→P5），這裡沒有製作，只留幾秒讓實體生成與隊員走位。
+    // 〔自訂〕階段之間的間隔秒數、換階段時模擬隊員復活，都沒有資料來源。
+    [PhaseSelectionOrder(5.95)]
+    internal sealed class 全程 : U7aPreset
+    {
+        public override PhaseData Phase => Scene.P1;
+        public override string Name => "P1～P5 全程";
+        public override string Author => "Claude（串接各階段的完整預設）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 12);
+        public override string Description => "繁中版新增，沒有實戰記錄檔可對照，也還沒有在遊戲裡完整跑過。\n\n" +
+            "從 P1 開怪一路演到 P5 過本，全長約 17 分鐘。各階段的內容與「P1 完整」到「P5 完整」相同，" +
+            "並沿用你在那五個預設與各機制單獨練習時選的選項（倒數秒數、P1 首領血量歸零時間、各機制的打法等）。\n\n" +
+            "和實戰不同的地方：\n" +
+            "· 不計算首領血量：P1 在設定的歸零時間結束，P2 到 P4 演到該階段的時間上限就換下一個階段。\n" +
+            "· 階段之間的過場演出沒有製作，只會清掉上一個階段的首領、切換場地與音樂，幾秒後下一個階段開始。\n" +
+            "· 換階段時，陣亡的模擬隊員會復活（可取消勾選）。你自己陣亡的話不會復活，模擬仍會繼續。\n\n" +
+            "建議先分別跑過各階段的「完整」預設，確認沒有問題再用這個。";
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            Role8Option(),
+            new CheckBoxOption(nameof(ReviveBetweenPhases), "換階段時復活陣亡的模擬隊員", true,
+                "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。")
+        };
+
+        [SimOption(IsOptional = true)] public bool ReviveBetweenPhases { get; set; } = true;
+
+        // 〔自訂〕上一個階段結束到清場、開始準備下一個階段的秒數。
+        private const double TransitionSeconds = 3;
+        private static readonly string[] PhaseNames = { "P2", "P3", "P4", "P5" };
+
+        private P1完整 _p1;
+        private readonly List<U7aPreset> _started = new List<U7aPreset>();
+        private PhaseData _environment;
+        private int? _environmentWorld;
+
+        protected override double OpeningLeadIn => _p1?.EmbedLeadIn ?? 4;
+
+        // 輔助施法者的數量取各階段中最多的，全程共用同一批。
+        public 全程() : base(Math.Max(Math.Max(24, P42时间结晶.EmbedHelperCount), P51光尘之剑.HelperCount), 9707)
+        {
+        }
+
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
+
+        protected override void PrepareExercise()
+        {
+            _p1 = new P1完整();
+            _p1.EmbedWithSavedOptions(this);
+            _started.Add(_p1);
+            _environment = Scene.P1;
+        }
+
+        protected override SimPosition InitialPartyPosition(int slot) => _p1.EmbedInitialPosition(slot);
+
+        protected override void PrepareAdditionalActors(Action ready) => _p1.EmbedActors(this, ready);
+
+        protected override SimTimeline BuildExercise()
+        {
+            var timeline = new SimTimeline();
+            // P1 的開場動作（倒數、建立仇恨）在開怪前就要開始，由 EmbedInto 立即排入。
+            _p1.EmbedInto(timeline, this, 0, OpeningLeadIn);
+            timeline.At(_p1.EmbedDuration + TransitionSeconds, () => StartPhase(0), "P1 結束，準備 P2");
+            return timeline;
+        }
+
+        private static U7aPreset CreatePhase(int index)
+        {
+            switch (index)
+            {
+                case 0: return new P2完整();
+                case 1: return new P3完整();
+                case 2: return new P4完整();
+                default: return new P5完整();
+            }
+        }
+
+        private void StartPhase(int index)
+        {
+            var phase = CreatePhase(index);
+            var name = PhaseNames[index];
+            StopParts();
+            Scene.SetCombatTarget(null);
+            Scene.ClearPhaseActors();
+            SwitchEnvironment(phase.Phase);
+            if (ReviveBetweenPhases)
+                ReviveParty();
+
+            var message = $"【全程】進入 {name}。";
+            _host.LogSim(message);
+            GameChat.SendEcho(message, playSound: false);
+
+            // 模擬隊員走到下一個階段的起始站位（各階段的起始站位都是固定座標）。
+            MoveAll(phase.EmbedInitialPosition, Now + 2.5, Now + 4);
+            _started.Add(phase);
+            phase.EmbedPhase(this, () =>
+            {
+                var endsAt = phase.Origin + phase.EmbedDuration;
+                if (index + 1 < PhaseNames.Length)
+                    Scheduler.Schedule(endsAt + TransitionSeconds, () => StartPhase(index + 1), $"{name} 結束，準備 {PhaseNames[index + 1]}");
+                else
+                    Scheduler.Schedule(endsAt + 1, () =>
+                    {
+                        _host.LogSim("【全程】P5 結束，全程演出完畢。");
+                        Complete();
+                    }, "全程結束");
+            });
+        }
+
+        private void ReviveParty()
+        {
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+            {
+                var actor = Scene.Party[slot];
+                if (!IsSimulated(slot) || !actor.IsActive || actor.Entity.HP != 0)
+                    continue;
+                try
+                {
+                    actor.Revive(actor.Entity.MaxHP);
+                    _host.LogSim($"【全程】{Roles[slot]} 在換階段時復活。");
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning($"【全程】{Roles[slot]} 復活失敗：{error.Message}");
+                }
+            }
+        }
+
+        // 場地效果的寫法比照模擬開始時套用階段初始狀態的做法：把下一個階段有設定的槽位設成它的初始值；
+        // 兩個階段都是預設值（0x4）的槽位不必重送。
+        private void SwitchEnvironment(PhaseData next)
+        {
+            try
+            {
+                var previous = _environment?.MapEffectFlags;
+                var effects = next.MapEffectFlags;
+                for (var slot = 0; slot < effects.Count; slot++)
+                {
+                    if (!(effects[slot] is ushort mask))
+                        continue;
+                    var before = previous != null && slot < previous.Count ? previous[slot] : null;
+                    if (before != mask || mask != 0x4)
+                        Scene.PlayMapEffect((uint)slot, mask);
+                }
+                _environmentWorld = _host.WorldGeneration;
+                _host.EnvironmentService.SetWeather(next.Weather);
+                _host.EnvironmentService.SetBgm(next.BGM);
+                _environment = next;
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"【全程】切換到 {next.Name} 的場地失敗，機制仍會繼續：{error.Message}");
+            }
+        }
+
+        private void StopParts()
+        {
+            foreach (var part in _started)
+            {
+                try
+                {
+                    part.EmbedStop();
+                }
+                catch (Exception)
+                {
+                    // 某一個階段的收尾失敗不影響其他階段。
+                }
+            }
+            _started.Clear();
+        }
+
+        protected override void OnStop()
+        {
+            try
+            {
+                StopParts();
+                // 場地效果由模擬工作階段還原成開始時的階段（P1）；天氣與音樂在這裡還原。
+                if (_environmentWorld == _host.WorldGeneration && !ReferenceEquals(_environment, Scene.P1))
+                {
+                    _host.EnvironmentService.SetBgm(Scene.P1.BGM);
+                    _host.EnvironmentService.SetWeather(Scene.P1.Weather);
+                }
+            }
+            catch (Exception)
+            {
+                // 停止時場景可能已經在清理，還原失敗不影響停止。
+            }
+            finally
+            {
+                _environmentWorld = null;
+                base.OnStop();
+            }
+        }
+    }
+}

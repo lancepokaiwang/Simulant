@@ -60,6 +60,8 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption(IsOptional = true)] public bool ClearEnding { get; set; } = true;
         protected override double OpeningLeadIn => Scene.PandoraOpeningStunSeconds + TargetableAfterStun;
+        // 繁中服分支新增（整場串接用）：到過本黑屏結束為止，數值取自下面的時間軸（失樂園起點 PullLeadIn + 245.343，其後 18.5 + 1.639 秒）。
+        internal override double EmbedDuration => PullLeadIn + 245.343 + 18.5 + 1.639;
 
         public P5完整() : this(P51光尘之剑.HelperCount)
         {
