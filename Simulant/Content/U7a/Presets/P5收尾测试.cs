@@ -19,7 +19,7 @@ namespace Simulant.Content.U7a.Presets
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            RoleOption<Role8>(nameof(PlayerSlot)),
+            Role8Option(),
             new CheckBoxOption(nameof(UseNativeClearEvent), "播放原生過場（測試）", false,
                 "開啟防火牆後，按回放執行副本過本 Event。")
         };
@@ -35,11 +35,11 @@ namespace Simulant.Content.U7a.Presets
 
         protected override double OpeningLeadIn => 0;
 
-        protected override void SchedulePrelude()
+        protected override void BeforeMainTimeline()
         {
-            Eden.Pandora.Entity.SetNetworkVitals(4_419_532);
-            Eden.Pandora.SetTargetable(true);
-            Eden.EntityManager.ShowLimitBreakGauge(Eden.Party[Self], 3, 30_000);
+            Scene.Pandora.Entity.SetNetworkVitals(4_419_532);
+            Scene.Pandora.SetTargetable(true);
+            Scene.PreparePandoraParty(Self, openingStun: false);
         }
 
         protected override SimTimeline BuildExercise() => ParadiseLost();
@@ -59,7 +59,7 @@ namespace Simulant.Content.U7a.Presets
             if (eventId == 0 || !PacketDispatcher.EventHandlersReady)
                 throw new InvalidOperationException("當前副本的原生過場入口未就緒。");
 
-            var playerId = (ulong)Eden.Party[Self].Id;
+            var playerId = (ulong)Scene.Party[Self].Id;
             _clearEventId = eventId;
             PacketDispatcher.HandleEventStartPacket(eventId, playerId, ClearEventType, 1, 1);
             PacketDispatcher.HandleEventPlayPacket(playerId, eventId, 3, 0x08502403,

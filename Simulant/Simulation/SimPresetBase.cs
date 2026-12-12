@@ -1,5 +1,6 @@
 ﻿using Simulant.Core;
 using Simulant.Core.Environment;
+using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
@@ -7,7 +8,9 @@ using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Reflection;
+using static Simulant.Utils.Maths;
 
 namespace Simulant.Simulation
 {
@@ -111,28 +114,8 @@ namespace Simulant.Simulation
             return new SimSession(host, this, randomSeed);
         }
 
-        /// <summary>本轮练习共享的场景，在加载预设选项前创建。</summary>
-        internal SimScene CurrentScene { get; private set; }
-
-        /// <summary>有专用场景的副本在每轮开始时创建自己的实例。</summary>
-        internal virtual SimScene CreateScene(SimEntityManager entities) => new SimScene(_host, entities);
-
-        internal void Prepare(SimEntityManager entities)
-        {
-            _host.LogSim($"正在開始模擬：{_preset.Name}（{_preset.Phase.Name}）");
-            CurrentScene = CreateScene(entities);
-            LoadOptionsFrom(_preset.Options);
-        }
-
-        internal void Start()
-        {
-            CurrentScene.EntityManager.Attach(_host.EntityProvider.GetMyself());
-            var timeline = new SimTimeline();
-            BuildTimeline(timeline);
-            // 准备入口从当前时刻开始；网络实体的后续机制由就绪回调排入。
-            Scheduler.ScheduleAfter(0, () => Play(timeline), "開始時間軸");
-            _host.LogSim("模擬已開始。");
-        }
+        internal abstract void Prepare(SimEntityManager entities);
+        internal abstract void Start();
 
         internal void Stop()
         {
@@ -159,14 +142,54 @@ namespace Simulant.Simulation
         protected void Play(SimTimeline timeline, double delaySeconds = 0)
             => Scheduler.Play(timeline, delaySeconds);
 
-        /// <summary>把一次机制接入子时间轴；开始、判定和清理由当前会话管理。</summary>
-        protected SimTimeline Mechanic(SimMechanic mechanic)
+        /// <summary>默认立即初检。指定激活延迟时从实际时刻起等待，此后每次从检查结束时计时。</summary>
+        internal void Poll(double interval, Func<bool> update, string name, double firstDelay = 0)
         {
-            if (mechanic == null)
-                throw new ArgumentNullException(nameof(mechanic));
-
-            return new SimTimeline().At(0, () => CurrentScene.EntityManager.RunMechanic(mechanic), mechanic.Name);
+            void Check()
+            {
+                if (update())
+                    Scheduler.ScheduleAfter(interval, Check, name);
+            }
+            if (firstDelay == 0)
+                Check();
+            else
+                Scheduler.ScheduleAfter(firstDelay, Check, name);
         }
+
+        private double _timelineStartedAt;
+        internal double Origin { get; private set; }
+        internal double Now => Scheduler.ElapsedSeconds - Origin;
+
+        /// <summary>记录实体就绪后的实际起点；快进和开场准备通过偏移量共用这个零点。</summary>
+        protected void BeginTimeline(double offset = 0)
+        {
+            _timelineStartedAt = Scheduler.ElapsedSeconds;
+            Origin = _timelineStartedAt + offset;
+        }
+
+        /// <summary>按本轮零点排入节点；快进跳过的时段在实际开场时按原顺序处理。</summary>
+        internal void PlayFromOrigin(SimTimeline timeline)
+            => Scheduler.PlayAt(timeline, Origin, _timelineStartedAt);
+
+        /// <summary>按机制零点安排一个步骤。开场前可用负偏移，已到期的步骤从当前实际时刻入队。</summary>
+        protected void ScheduleAtOrNow(double relativeTime, Action action, string name)
+            => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, Origin + relativeTime), action, name);
+
+        /// <summary>在开场节点中展开子轴，保留它与已经入队的同刻节点的顺序。</summary>
+        protected void QueueFromOrigin(SimTimeline timeline, string name)
+            => Scheduler.Schedule(Origin, () => Play(timeline), name);
+
+        /// <summary>从实体实际就绪或到达时刻起等待，再开始播放机制。</summary>
+        protected void PlayAfterReady(SimTimeline timeline, double delaySeconds, string name)
+            => Scheduler.ScheduleAfter(delaySeconds, () => Play(timeline), name);
+
+        /// <summary>全部实体就绪后先应用开场状态，再从该时刻等待入场演出。</summary>
+        protected Action WhenActorsReady(int count, double delaySeconds, Action begin, string name, Action onAllReady = null)
+            => SimScene.WhenAllActorsReady(count, () =>
+            {
+                onAllReady?.Invoke();
+                Scheduler.ScheduleAfter(delaySeconds, begin, name);
+            });
 
         internal void LoadOptionsFrom(IEnumerable<SimOptionBase> options)
         {
@@ -183,7 +206,7 @@ namespace Simulant.Simulation
             {
                 if (!dict.TryGetValue(prop.Name, out var option))
                 {
-                    if (prop.GetCustomAttribute<SimOptionAttribute>().Optional)
+                    if (prop.GetCustomAttribute<SimOptionAttribute>().IsOptional)
                         continue;
                     throw new InvalidOperationException($"配置選項 {GetType().Name} 的標記屬性 {prop.Name} 在介面中未找到對應選項。");
                 }
@@ -196,9 +219,96 @@ namespace Simulant.Simulation
         }
     }
 
+    /// <summary>由预设声明本轮场景类型，创建的同一实例供时间轴和机制使用。</summary>
+    public abstract class SimPresetBase<TScene> : SimPresetBase where TScene : SimScene
+    {
+        /// <summary>本轮练习共享的场景，在加载预设选项前创建。</summary>
+        internal TScene Scene { get; private set; }
+
+        // 可考虑：class Role8SimPreset<TScene> : SimPresetBase<TScene>
+        /// <summary>八人队练习选择的职能。预设在 Options 中加入 PlayerSlotOption() 时才显示。</summary>
+        [SimOption(IsOptional = true)]
+        public Role8 PlayerSlot { get; set; } = Role8.MT;
+
+        protected static ComboBoxOption<Role8> Role8Option() => RoleOption<Role8>(nameof(PlayerSlot));
+
+        internal virtual bool IsSolo => false;
+        /// <summary>本机在本轮小队中的下标；八人练习切换单练时，所选职能仍保存在 PlayerSlot。</summary>
+        internal int Self => IsSolo ? 0 : (int)PlayerSlot - 1;
+
+        /// <summary>按所选职能生成八人队，或在单练时借用本机。队员就绪后继续开场。</summary>
+        protected void PrepareParty(Action ready)
+        {
+            if (IsSolo)
+            {
+                Scene.PrepareSoloParty();
+                ready();
+            }
+            else
+                Scene.GeneratePartyMembers((int)PlayerSlot, ready);
+        }
+
+        /// <summary>组队开场时按槽位放置全队，默认朝北，也可朝向指定场地点。</summary>
+        protected void PlaceParty(Func<int, SimPosition> destination, Vector2? faceTowards = null)
+        {
+            if (IsSolo)
+                return;
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+            {
+                var actor = Scene.Party[slot];
+                actor.Pos = destination(slot).Sample(Random);
+                actor.Heading = faceTowards.HasValue ? (float)actor.Pos.HeadingTo(faceTowards.Value) : πf;
+            }
+        }
+
+        /// <summary>按本轮机制的相对时刻指挥假队员到位和保持站位。</summary>
+        internal void Move(int slot, SimPosition position, double arrive, double hold, bool urgent = false,
+            bool gapClose = false, double northHeading = π)
+        {
+            if (!IsSolo && slot != Self)
+                Scene.Party[slot].MoveForMechanic(position, Origin + arrive, Origin + hold, urgent, northHeading, gapClose);
+        }
+
+        internal void MoveAll(Func<int, SimPosition> destination, double arrive, double hold, bool urgent = false,
+            bool gapClose = false, double northHeading = π)
+        {
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+                Move(slot, destination(slot), arrive, hold, urgent, gapClose, northHeading);
+        }
+
+        /// <summary>有专用场景的副本在每轮开始时创建自己的实例。</summary>
+        protected abstract TScene CreateScene(SimEntityManager entities);
+
+        internal sealed override void Prepare(SimEntityManager entities)
+        {
+            _host.LogSim($"正在開始模擬：{_preset.Name}（{_preset.Phase.Name}）");
+            Scene = CreateScene(entities);
+            LoadOptionsFrom(_preset.Options);
+        }
+
+        internal sealed override void Start()
+        {
+            Scene.EntityManager.Attach(_host.EntityProvider.GetMyself());
+            var timeline = new SimTimeline();
+            BuildTimeline(timeline);
+            // 准备入口从当前时刻开始；网络实体的后续机制由就绪回调排入。
+            Scheduler.ScheduleAfter(0, () => Play(timeline), "開始時間軸");
+            _host.LogSim("模擬已開始。");
+        }
+
+        /// <summary>把一次机制接入子时间轴；开始、判定和清理由当前会话管理。</summary>
+        protected SimTimeline Mechanic(SimMechanic mechanic)
+        {
+            if (mechanic == null)
+                throw new ArgumentNullException(nameof(mechanic));
+
+            return new SimTimeline().At(0, () => Scene.Run(mechanic), mechanic.Name);
+        }
+    }
+
     [AttributeUsage(AttributeTargets.Property)]
     public sealed class SimOptionAttribute : Attribute
     {
-        public bool Optional { get; set; }
+        public bool IsOptional { get; set; }
     }
 }

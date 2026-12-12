@@ -3,6 +3,8 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Mechanics;
+using System.Collections.Generic;
 using Simulant.Simulation;
 using System.Linq;
 using System.Numerics;
@@ -79,26 +81,19 @@ namespace Simulant.Content.U7b
         {
         }
 
+        internal uint DirectorId => _host.ZoneService.ContentDirectorId;
         internal const uint BossNameId = 7131;
         internal const uint BossMaxHp = 5694_3803;
         internal SimActor Kefka { get; private set; }
 
         internal void PrepareKefka(Action ready)
         {
-            EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
-            {
-                BNpcBaseId = 19511,
-                BNpcNameId = BossNameId,
-                MaxHealthPoints = BossMaxHp,
-                Level = 100,
-                Pos = new Vector3(100, 100, 0),
-                Heading = πf
-            }, actor =>
+            SpawnEnemy(19511, BossNameId, 100, new Vector3(100, 100, 0), πf, actor =>
             {
                 Kefka = actor;
                 actor.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 ready();
-            });
+            }, maxHp: BossMaxHp);
         }
 
         internal void StartKefkaCombat(int mainTank)
@@ -106,14 +101,13 @@ namespace Simulant.Content.U7b
             var enmity = new[] { 100, 90, 12, 12, 15, 15, 15, 15 };
             enmity[mainTank] = 100;
             enmity[1 - mainTank] = 90;
-            EntityManager.SetPartyEnmity(Kefka, Party.Count == 1 ? new[] { 100 } : enmity);
-            EntityManager.SetCombatTarget(Kefka);
+            Kefka.SetPartyEnmity(Party.Count == 1 ? new[] { 100 } : enmity);
         }
 
         internal SimActor[] ForsakenCasters { get; } = new SimActor[4];
 
         internal void StartForsakenCombat()
-            => EntityManager.SetPartyEnmity(ForsakenCasters[0], 100, 90, 30, 30, 50, 50, 50, 50);
+            => ForsakenCasters[0].SetPartyEnmity(100, 90, 30, 30, 50, 50, 50, 50);
 
         internal void PrepareForsakenCasters(Action ready)
         {
@@ -143,6 +137,22 @@ namespace Simulant.Content.U7b
                 });
             }
         }
+
+        internal void CastKefka(ActionId action, float seconds)
+            => Kefka.Cast(action, target: Kefka, castTime: seconds, executeOnFinish: false, omenHeading: Kefka.Heading);
+
+        internal void PlayKefkaEffect(ActionId action, IEnumerable<SimActor> targets = null)
+            => Kefka.ExecuteActionEffect(action, Kefka, hitTargets: targets, packetTargetCapacity: targets == null ? 1 : 8);
+
+        internal void CastAt(int helper, ActionId action, Vector2 position, float heading, float seconds, Vector2? omenPosition = null)
+        {
+            var actor = PlaceHelper(helper, position, heading);
+            actor.Cast(action, target: actor, omenPosition: new Vector3(omenPosition ?? position, 0), omenHeading: heading,
+                castTime: seconds, executeOnFinish: false);
+        }
+
+        internal void Resolve(IEnumerable<SimMechanic> mechanics)
+            => Run(new MechanicGroup(mechanics) { Name = "絕妖星 P5" });
 
         // 播放凯夫卡的语音时同步写入对应的 NpcYell 日志。
         internal void PlayKefkaVoice(ushort npcYell, uint voiceLine)
