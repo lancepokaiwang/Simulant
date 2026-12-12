@@ -135,7 +135,7 @@ namespace Simulant.UI
                     PaintToggleButton(e.Graphics, borderColor);
                     break;
                 case CheckBoxStyle.Switch:
-                    PaintSwitch(e.Graphics, active, accent, borderColor);
+                    PaintSwitch(e.Graphics, active, CheckState != CheckState.Unchecked, accent, borderColor);
                     break;
                 default:
                     PaintCheck(e.Graphics, active, accent, borderColor);
@@ -185,14 +185,15 @@ namespace Simulant.UI
                 Invalidate();
         }
 
-        private void PaintSwitch(Graphics graphics, bool active, Color accent, Color border)
+        // 繁中服分支（2026-12-12）：on 是否勾選，與是否可用分開。停用（鎖定）且勾選的開關原本畫成關閉，改成圓點在右、顏色變暗。
+        private void PaintSwitch(Graphics graphics, bool active, bool on, Color accent, Color border)
         {
             var height = Math.Min(Height - 3, 22);
             var track = new RectangleF(0.5F, (Height - height) / 2F, Math.Min(37, Width - 1), height);
-            PaintTrack(graphics, track, height / 2, active, border);
+            PaintTrack(graphics, track, height / 2, on, border);
             var dot = Math.Max(1, height - 8);
             using (var thumb = new SolidBrush(active ? accent : WorkbenchTheme.Dim))
-                graphics.FillEllipse(thumb, active ? track.Right - dot - 4 : track.Left + 4,
+                graphics.FillEllipse(thumb, on ? track.Right - dot - 4 : track.Left + 4,
                     track.Top + (height - dot) / 2, dot, dot);
 
             if (!string.IsNullOrEmpty(Text))
