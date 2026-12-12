@@ -18,7 +18,9 @@ namespace Simulant.Content.U7a
     [SimTerritory(1238)]
     public sealed class Scene : SimScene
     {
-        public static readonly WaymarkLayout Waymarks = WaymarkLayout.Center(100, 100, 0).Circle("A1D4C3B2", true, 10);
+        // 繁中服的標點：A 北、B 東、C 南、D 西，1 東北、2 東南、3 西南、4 西北（使用者確認，2026-12-12）。
+        // 原作者是 1 西北、2 東北、3 東南、4 西南（"A1D4C3B2"）。標點只用於顯示，不影響判定。
+        public static readonly WaymarkLayout Waymarks = WaymarkLayout.Center(100, 100, 0).Circle("A4D3C2B1", true, 10);
 
         [PhaseSelectionOrder(1)]
         public static readonly PhaseData P1;
