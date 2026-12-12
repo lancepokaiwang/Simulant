@@ -406,15 +406,19 @@ namespace Simulant.Content.U7a.Presets
         internal Func<int, SimPosition> BanishPositions(int[] partners, Vector2 boss, float hitboxRadius)
         {
             var near = Spread ? NearBanishSpread(boss, hitboxRadius) : NearBanishStack(boss);
+            // 雙人分攤：遠組兩對各取兩人散開點的中點。D3、D4 互換與否，兩對中點的距離不同（約 7.7 米或 1.5 米，
+            // 看近紅鏡在遠紅鏡的哪一側），取兩對分得比較開的那一種（使用者回報 DD 跟奶媽黏在一起，2026-12-12）。
+            Vector2 Midpoint(int slot, bool swap) => (FarBanishSpreadCenter(slot, swap) + FarBanishSpreadCenter(partners[slot], swap)) * 0.5f;
+            float Separation(bool swap) => Distance(Midpoint(2, swap), Midpoint(3, swap));
+            var swapStack = !IsNear(2) && !IsNear(3) && Separation(true) > Separation(false);
             return slot =>
             {
                 if (IsNear(slot))
                     return near(slot);
-                var spreadCenter = FarBanishSpreadCenter(slot);
                 if (Spread)
-                    return SimPosition.Ellipse(spreadCenter, FarSpreadTolerance);
+                    return SimPosition.Ellipse(FarBanishSpreadCenter(slot, _jp), FarSpreadTolerance);
 
-                var midpoint = (spreadCenter + FarBanishSpreadCenter(partners[slot])) * 0.5f;
+                var midpoint = Midpoint(slot, swapStack);
                 return SimPosition.Ellipse(midpoint, 0.2f);
             };
         }
@@ -428,11 +432,11 @@ namespace Simulant.Content.U7a.Presets
             return slot => SimPosition.Ellipse(midpoint + ((slot & 1) == 0 ? lateral : -lateral), 0.2f);
         }
 
-        private Vector2 FarBanishSpreadCenter(int slot)
+        private Vector2 FarBanishSpreadCenter(int slot, bool swapRanged)
         {
             // H2 沿远红镜方向留在场内，H1 偏离近红镜。D3、D4 站远红镜两侧。
             // 日野站位的 D3、D4 在紅鏡處左右互換，強放逐散開時也跟著互換，免得兩人交叉穿過（繁中服分支新增）。
-            var spreadSlot = _jp && slot >= 6 ? 13 - slot : slot;
+            var spreadSlot = swapRanged && slot >= 6 ? 13 - slot : slot;
             var spreadOffset = FarSpreadOffsets[spreadSlot < 4 ? spreadSlot - 2 : spreadSlot - 4];
             var sideDir8 = slot < 4 ? NearRed : FarRed + 2;
             return Center + PolarDir8(spreadOffset.Y, FarRed) + PolarDir8(spreadOffset.X, sideDir8);
