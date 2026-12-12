@@ -32,6 +32,7 @@ namespace Simulant.Simulation
         internal SimActor LocalPlayer { get; private set; }
         /// <summary>示範模式下代替本人站位的替身；不是示範模式時為 null（繁中服分支新增）。</summary>
         internal SimActor StandIn { get; private set; }
+        internal const string StandInPrefix = "示範";
 
         internal SimActor MT => EntityManager.GetPartyMember(1);
         internal SimActor ST => EntityManager.GetPartyMember(2);
@@ -293,7 +294,8 @@ namespace Simulant.Simulation
                     specs[i] = new NetworkPlayerSpawnSpec
                     {
                         Job = partyJobs[i],
-                        Name = partyNames[i],
+                        // 示範替身的名字前面加「示範」，方便在八個人裡認出來（頭上的目標標記實測沒有顯示，2026-12-11）。
+                        Name = standIn && i == myPartyIdx - 1 ? StandInPrefix + partyNames[i] : partyNames[i],
                         AppearanceSource = myself,
                         Pos = position,
                         Heading = heading,
