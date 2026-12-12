@@ -169,7 +169,19 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Oracle.Cast(ActionId.破盾一击_读条, executeOnFinish: false);
             }, "眩暈結束，破盾一擊讀條");
             timeline.At(57.78, () => Scene.Oracle.ExecuteActionEffect(ActionId.破盾一击_读条, Scene.Oracle), "破盾一擊讀條結束演出");
-            timeline.At(58.15, () => Scene.Run(Stack("破盾一擊八人分攤", Random.Next(8), 8, Enumerable.Range(0, 8), ActionId.破盾一击_结算)), "破盾一擊判定");
+            timeline.At(58.15, () =>
+            {
+                var target = Random.Next(8);
+                var stack = Stack("破盾一擊八人分攤", target, 8, Enumerable.Range(0, 8), ActionId.破盾一击_结算);
+                // 繁中服分支（2026-12-12，使用者回報沒有槌地的演出）：〔FF Logs〕這一下是暗之巫女自己放的（不是輔助施法者），
+                // 所以由首領對被點名的人施放，才會有槌子砸地的動作。
+                stack.Visual = result =>
+                {
+                    if (Scene.Party[target].IsActive && Scene.Party[target].Entity.HP != 0)
+                        Scene.Oracle.ExecuteActionEffect(ActionId.破盾一击_结算, Scene.Party[target], hitTargets: result.HitActors);
+                };
+                Scene.Run(stack);
+            }, "破盾一擊判定");
             timeline.At(59, Complete, "完成時間壓縮練習");
             timeline.At(61.23, () =>
             {
