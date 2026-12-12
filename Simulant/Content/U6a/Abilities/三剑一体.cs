@@ -48,7 +48,7 @@ namespace Simulant.Content.U6a.Abilities
             {
                 front = scene.MainTankDirection;
                 var order = scene.Thordan.GetPartyEnmityOrder();
-                if (expectedTank != _preset.Self && order.FirstOrDefault() != scene.Party[expectedTank])
+                if (_preset.IsSimulated(expectedTank) && order.FirstOrDefault() != scene.Party[expectedTank])
                     scene.Party[expectedTank].Provoke(scene.Thordan);
                 foreach (var slot in U6aPreset.Slots)
                 {
