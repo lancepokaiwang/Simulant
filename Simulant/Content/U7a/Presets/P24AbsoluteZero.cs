@@ -194,15 +194,17 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>
         /// 連線攻擊開始後正點隊員的走法〔自訂，2026-12-12 改〕：每個時間點衝刺到下一個點（半徑、相對自己方位的角度）。
         /// 原本沿場邊每次走 13 度，會走回剛放下的圓圈裡（使用者回報示範替身陣亡）。
-        /// 這組點用模擬檢查過（跑速 6、衝刺 7.8 米／秒，tools 外的試算）：不進入圓圈與出血區域、圓圈與連線攻擊不波及斜點的隊友、
-        /// 自己仍是離自己的光水晶最近的人。
+        /// 第一版在遊戲裡失敗：判定用 0.35 秒前的位置，被打到才起跑的話圓圈會放在起跑點、出血區域也跑不出去。
+        /// 現在在機制前提早起跑（Lead 秒），讓圓圈與出血區域落在身後。
+        /// 這組點用 tools/sim/p24_dodge_check.py 檢查過（跑速 6、衝刺 7.8 米／秒，反應延遲 0.35～0.65 秒都試過）：
+        /// 不進入圓圈與出血區域、圓圈與連線攻擊不波及斜點的隊友、自己仍是離自己的光水晶最近的人，最小安全距離約 0.5 米。
         /// </summary>
-        private static readonly (double At, float Radius, double Degrees)[] CardinalDodges =
+        internal static readonly (double At, double Lead, float Radius, double Degrees)[] CardinalDodges =
         {
-            (52.76, 11, 0),      // 第四次圓圈＋第一次連線：往內退到光水晶內側
-            (54.99, 18, -32),    // 第二次連線
-            (57.04, 19.5f, -4),  // 第三次連線
-            (59.35, 12, -28)     // 第六次圓圈（只剩最後一個光水晶時）
+            (52.76, 0.6, 11, 32),      // 第四次圓圈＋第一次連線：往內退到光水晶內側
+            (54.99, 1.2, 19.5f, -32),  // 第二次連線
+            (57.04, 0.6, 19.5f, 0),    // 第三次連線
+            (59.35, 0, 14, -24)        // 第六次圓圈（只剩最後一個光水晶時）
         };
 
         private void DodgeCardinals(float radius, double degrees)
@@ -252,7 +254,7 @@ namespace Simulant.Content.U7a.Presets
             foreach (var dodge in CardinalDodges)
             {
                 var step = dodge;
-                timeline.At(step.At, () => DodgeCardinals(step.Radius, step.Degrees), "正點隊員躲圓圈與出血區域");
+                timeline.At(step.At - step.Lead, () => DodgeCardinals(step.Radius, step.Degrees), "正點隊員躲圓圈與出血區域");
             }
             for (var i = 0; i < LightCrystalDiesAt.Length; i++)
             {
@@ -389,7 +391,7 @@ namespace Simulant.Content.U7a.Presets
                 Scheduler.Schedule(Origin + castAt + BaitCastSeconds, () => ResolveStorm(index, position), "光水晶的圓圈爆炸");
             }
             // 前三次圓圈：隊員在圓圈出現後離開原地；之後照 CardinalDodges。
-            if (castAt < CardinalDodges[0].At)
+            if (castAt < CardinalDodges[0].At - CardinalDodges[0].Lead)
                 StepCardinals();
         }
 
@@ -521,15 +523,23 @@ namespace Simulant.Content.U7a.Presets
         }
 
         /// <summary>
-        /// 模擬隊員的攻擊目標（使用者回報水晶沒人在打，2026-12-12）：依光水晶倒下的順序（北、東、南、西，〔自訂〕）打還在的第一個，
-        /// 四個都倒下後打永久冰晶。實戰各自打哪一個沒有資料，這裡全隊打同一個。只影響攻擊動作，不會讓隊員走過去。
+        /// 模擬隊員的攻擊目標（使用者回報水晶沒人在打，2026-12-12）：光水晶還在時永久冰晶無敵，
+        /// 坦克／近戰打自己那一區的光水晶，治療／遠程幫同一個輕小隊的坦克／近戰打同一個〔攻略：tuufless FRU P2；使用者說明〕。
+        /// 日野站位下同組的斜點在正點的逆時針方向 45 度（西北 D3→北 MT、西南 H1→西 D1、東南 D4→南 ST、東北 H2→東 D2）。
+        /// 自己那個光水晶倒了就去打還在的下一個，四個都倒下後全隊打永久冰晶。只影響攻擊動作，不會讓隊員走過去。
         /// </summary>
         private void AttackNextCrystal()
         {
-            var next = Enumerable.Range(0, 4).Where(i => _lightAlive[i]).Select(i => _light[i]).FirstOrDefault() ?? _iceVeil;
             try
             {
-                Scene.SetCombatTarget(next);
+                Scene.SetCombatTarget(_iceVeil);
+                for (var slot = 0; slot < Scene.Party.Count && slot < 8; slot++)
+                {
+                    var dir = JpDir8[slot];
+                    var own = IsCardinal(slot) ? dir / 2 : (dir + 7) % 8 / 2;
+                    var index = Enumerable.Range(0, 4).Select(step => (own + step) % 4).Where(i => _lightAlive[i]).DefaultIfEmpty(-1).First();
+                    Scene.EntityManager.SetActorTarget(Scene.Party[slot], index < 0 ? null : _light[index]);
+                }
             }
             catch (ArgumentException error)
             {
@@ -537,19 +547,11 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        // 依輸出扣血：無盡冰河讀完時永久冰晶還在就全滅（九場紀錄裡永久冰晶都在讀完前倒下）。
-        private void CheckIceVeilEnrage()
+        private void ClearActorTargets()
         {
-            if (_iceVeilHealth == null)
-                return;
-            _iceVeilHealth.Stop(report: true);
-            if (_iceVeilHealth.Zeroed)
-                return;
-            _iceVeilFailed = true;
-            EnrageWipe("無盡冰河", FormattableString.Invariant($"永久冰晶在時間切前沒有打掉（還剩 {_iceVeilHealth.Percent:0.0}%，蓋婭的碎冰擊固定打 50%，隊伍要先打到 50% 以下），"));
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+                Scene.EntityManager.SetActorTarget(Scene.Party[slot], null);
         }
-
-        private bool _iceVeilFailed;
 
         private void BreakIceVeil()
         {
@@ -559,6 +561,7 @@ namespace Simulant.Content.U7a.Presets
             _iceVeil.StopCasting();
             _iceVeil.SetTargetable(false);
             _iceVeil.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+            ClearActorTargets();
             Scene.SetCombatTarget(null);
             RestoreFloor();
             var message = "永久冰晶被擊碎（蓋婭本人沒有生成，只有碎冰擊的技能演出）。接下來是 P3。";
@@ -581,6 +584,7 @@ namespace Simulant.Content.U7a.Presets
             _iceVeilHealth?.Stop(report: false);
             try
             {
+                ClearActorTargets();
                 RestoreFloor();
             }
             catch (Exception)

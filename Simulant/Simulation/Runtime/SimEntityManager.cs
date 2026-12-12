@@ -307,6 +307,25 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        /// <summary>
+        /// 繁中服分支新增（2026-12-12）：指定某位假隊員自己的攻擊目標（例如各組打自己那一區的小怪），null 改回共同目標。
+        /// 條件同共同戰鬥目標；只在已有共同目標（入戰）時生效。
+        /// </summary>
+        internal void SetActorTarget(SimActor actor, SimActor target)
+        {
+            lock (_gate)
+            {
+                EnsureAcceptingEntities();
+                if (target != null && (!target.IsActive || !_owned.Contains(target.Entity) ||
+                    target.Entity.ObjectKind != Simulant.Game.FFCS.Client.Game.Object.ObjectKind.BattleNpc ||
+                    target.Entity.Identity.Slot < 2 || target.Entity.Identity.Slot >= 200 || (target.Entity.Identity.Slot & 1) != 0))
+                    throw new ArgumentException("攻擊目標必須是本會話擁有的有效網路戰鬥 NPC。", nameof(target));
+                if (target != null && Party.Count > 1 && _partyService?.IsOwnedBy(this) == true && !_partyEnmity.ContainsKey(target))
+                    RegisterPartyEnmity(target, DefaultPartyEnmity.Take(Party.Count).ToArray());
+                _behaviors.SetActorTarget(actor, target);
+            }
+        }
+
         private bool TryEnterCombatFromAction(Character source, Character target)
         {
             if (target == null)
