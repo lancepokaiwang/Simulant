@@ -1,6 +1,7 @@
 ﻿using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
+using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Options;
@@ -303,6 +304,49 @@ namespace Simulant.Simulation
             var message = $"【示範模式】{Roles[Self]} 的位子由替身（名字開頭是「{SimScene.StandInPrefix}」）示範走位；你本人不受機制判定。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
+            MarkStandIn(0);
+            // 生成當下設的標記實測沒有顯示（2026-12-11）；使用者之後手動對替身下 /mk 可以顯示，所以稍後再設一次，並把結果寫進日誌。
+            Scheduler.ScheduleAfter(2.5, () => MarkStandIn(1), "再次標記示範替身");
+        }
+
+        private const MarkerType DemoMarker = MarkerType.Triangle;
+        private int _demoMarkWorld = -1;
+
+        private void MarkStandIn(int attempt)
+        {
+            var standIn = Scene?.StandIn;
+            if (standIn == null || !standIn.IsActive)
+                return;
+
+            try
+            {
+                var controller = MarkingController.Instance;
+                var before = controller.Ptr == IntPtr.Zero ? 0 : controller.TargetSign((int)DemoMarker);
+                if (attempt > 0 && before == standIn.Id)
+                {
+                    _host.LogSim($"示範替身的標記：第 {attempt + 1} 次檢查時已經在替身身上（{before:X8}）。");
+                    return;
+                }
+
+                _demoMarkWorld = _host.WorldGeneration;
+                Scene.Mark(DemoMarker, standIn);
+                var after = controller.Ptr == IntPtr.Zero ? 0 : controller.TargetSign((int)DemoMarker);
+                _host.LogSim($"示範替身的標記：第 {attempt + 1} 次設定，替身 {standIn.Id:X8}，設定前標記槽 {before:X8}，設定後 {after:X8}" +
+                    (after == standIn.Id ? "（已寫入）。" : "（沒有寫入）。"));
+            }
+            catch (Exception ex)
+            {
+                _host.LogWarning($"示範替身的標記沒有成功：{ex.Message}");
+            }
+        }
+
+        private protected override void AfterStop()
+        {
+            if (_demoMarkWorld < 0 || _demoMarkWorld != _host.WorldGeneration)
+                return;
+
+            _demoMarkWorld = -1;
+            Scene.ClearMark(DemoMarker);
         }
 
         internal virtual bool IsSolo => false;
