@@ -100,7 +100,9 @@ namespace Simulant.Content.U7a.Presets
         private static readonly ActionArea ConeArea = ActionArea.Cone(50, 20);
         // 〔攻略〕日野站位，以 Dir8 表示（0 北、逆時針）：MT 北、ST 南、H1 西南、H2 東北、D1 西、D2 東、D3 西北、D4 東南。
         private static readonly int[] JpDir8 = { 0, 4, 3, 7, 2, 6, 1, 5 };
-        private static Vector2 Parked => Center + new Vector2(0, -60);
+        // 水晶與永久冰晶在進入 P2 時就生成，待命到冰晶階段。原本放在 60 米外，場上看得到（使用者回報場外有一顆紫色水晶），
+        // 改成和 P1 樂園絕技的分身一樣放在 300 米外。
+        private static Vector2 Parked => Center + new Vector2(0, -300);
 
         private readonly SimActor[] _light = new SimActor[4];
         private readonly SimActor[] _dark = new SimActor[4];
