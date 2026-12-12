@@ -501,8 +501,8 @@ namespace Simulant.Content.U7a.Presets
             for (var slot = 0; slot < 8; slot++)
                 if (IsCardinal(slot))
                 {
-                    var index = slot;
-                    Scheduler.Schedule(Origin + after, () => Move(index, Spot(Center + PolarDir8(12, JpDir8[index]), 0.5f), Now + 3, Now + 30, urgent: true),
+                    var member = slot;
+                    Scheduler.Schedule(Origin + after, () => Move(member, Spot(Center + PolarDir8(12, JpDir8[member]), 0.5f), Now + 3, Now + 30, urgent: true),
                         "正點隊員回到各自方位");
                 }
         }
