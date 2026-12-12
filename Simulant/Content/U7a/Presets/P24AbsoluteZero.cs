@@ -41,7 +41,7 @@ namespace Simulant.Content.U7a.Presets
             "· 光水晶：對最近的人腳下放圓圈（半徑 7 米，3.3 秒後爆炸）；之後改成連線最近的人，約每 2 秒打一次並留下出血區域。\n" +
             "· 暗水晶：對最近的人放細長扇形（3.3 秒後發動）。扇形不能打到光水晶和其他人。\n\n" +
             "日野站位：MT 北、ST 南、D1 西、D2 東，各自在自己的光水晶外側引導圓圈；\n" +
-            "D3 西北、H2 東北、H1 西南、D4 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
+            "D3 西北、H1 東北、H2 西南、D4 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
             "只判定你自己：踩到圓圈、出血區域，被別人的扇形打到，或你引導的扇形打到光水晶或其他人時提示。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
@@ -105,8 +105,10 @@ namespace Simulant.Content.U7a.Presets
         private static readonly ActionArea RayArea = ActionArea.Circle(4);
         // 〔BossMod〕扇形的半角是 10 度，長 50 米。
         private static readonly ActionArea ConeArea = ActionArea.Cone(50, 20);
-        // 〔攻略〕日野站位，以 Dir8 表示（0 北、逆時針）：MT 北、ST 南、H1 西南、H2 東北、D1 西、D2 東、D3 西北、D4 東南。
-        private static readonly int[] JpDir8 = { 0, 4, 3, 7, 2, 6, 1, 5 };
+        // 〔攻略〕日野站位，以 Dir8 表示（0 北、逆時針）：MT 北、ST 南、H1 東北、H2 西南、D1 西、D2 東、D3 西北、D4 東南。
+        // 擊退分組照日野：MT 組（MT、H1、D1、D3）在 1、A、4、D，ST 組（ST、H2、D2、D4）在 B、2、C、3（使用者提供的攻略圖，2026-12-12）。
+        // 原本 H1 西南、H2 東北，兩個治療放反了。
+        private static readonly int[] JpDir8 = { 0, 4, 7, 3, 2, 6, 1, 5 };
         // 水晶與永久冰晶在進入 P2 時就生成，待命到冰晶階段。原本放在 60 米外，場上看得到（使用者回報場外有一顆紫色水晶），
         // 改成和 P1 樂園絕技的分身一樣放在 300 米外。
         private static Vector2 Parked => Center + new Vector2(0, -300);
@@ -548,7 +550,7 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>
         /// 模擬隊員的攻擊目標（使用者回報水晶沒人在打，2026-12-12）：光水晶還在時永久冰晶無敵，
         /// 坦克／近戰打自己那一區的光水晶，治療／遠程幫同一個輕小隊的坦克／近戰打同一個〔攻略：tuufless FRU P2；使用者說明〕。
-        /// 日野站位下同組的斜點在正點的逆時針方向 45 度（西北 D3→北 MT、西南 H1→西 D1、東南 D4→南 ST、東北 H2→東 D2）。
+        /// 日野站位下同組的斜點在正點的順時針方向 45 度（西北 D3→西 D1、東北 H1→北 MT、西南 H2→南 ST、東南 D4→東 D2）。
         /// 自己那個光水晶倒了就去打還在的下一個，四個都倒下後全隊打永久冰晶。只影響攻擊動作，不會讓隊員走過去。
         /// </summary>
         private void AttackNextCrystal()
@@ -559,7 +561,7 @@ namespace Simulant.Content.U7a.Presets
                 for (var slot = 0; slot < Scene.Party.Count && slot < 8; slot++)
                 {
                     var dir = JpDir8[slot];
-                    var own = IsCardinal(slot) ? dir / 2 : (dir + 7) % 8 / 2;
+                    var own = IsCardinal(slot) ? dir / 2 : (dir + 1) % 8 / 2;
                     var index = Enumerable.Range(0, 4).Select(step => (own + step) % 4).Where(i => _lightAlive[i]).DefaultIfEmpty(-1).First();
                     Scene.EntityManager.SetActorTarget(Scene.Party[slot], index < 0 ? null : _light[index]);
                 }
