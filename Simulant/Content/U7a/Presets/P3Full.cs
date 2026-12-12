@@ -108,8 +108,18 @@ namespace Simulant.Content.U7a.Presets
         {
             _relativity = new P31时间压缩绝();
             _apocalypse = new P32启示();
-            foreach (var part in Parts)
-                part.EmbedWithSavedOptions(this);
+            // 全程設定攻略方式時照它（FruStrategy），取代各段存下的打法。
+            var strategy = RunStrategy;
+            _relativity.EmbedWithSavedOptions(this, strategy == null ? (Action)null : () => _relativity.Solution = strategy.Relativity);
+            _apocalypse.EmbedWithSavedOptions(this, strategy == null ? (Action)null : () =>
+            {
+                _apocalypse.Solution = strategy.Apocalypse;
+                _apocalypse.SwapMeleeSpread = strategy.SwapMeleeSpread;
+                _apocalypse.SwapRangedSpread = strategy.SwapRangedSpread;
+                _apocalypse.HalfReference = strategy.HalfReference;
+                _apocalypse.Half = strategy.Half;
+                _apocalypse.BaitTank = strategy.ApocalypseBaitTank;
+            });
             // 串接時各段照實戰的讀條長度。
             _relativity.FastOpening = false;
         }

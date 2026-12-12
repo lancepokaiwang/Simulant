@@ -27,6 +27,44 @@ namespace Simulant.Simulation
 
         protected abstract Control CreateControl(OptionEditor editor);
 
+        // ── 繁中服分支新增（2026-12-12）：複製選項、依另一個選項鎖定 ──
+
+        /// <summary>複製這個選項（選項清單、預設值與說明相同），改用另一個屬性名稱與標籤。介面控制項不複製。</summary>
+        internal SimOptionBase CloneAs(string propertyName, string labelText)
+        {
+            var copy = (SimOptionBase)MemberwiseClone();
+            copy.PropertyName = propertyName;
+            copy._labelText = labelText;
+            copy.Label = null;
+            copy.Control = null;
+            copy.LockController = null;
+            return copy;
+        }
+
+        /// <summary>控制本選項鎖定與否的選項；沒有時為 null。</summary>
+        internal SimOptionBase LockController { get; private set; }
+        private Func<bool> _lockWhen;
+        private string _lockValue;
+
+        /// <summary>controller 的值使 when 成立時，本選項固定為 value（序列化後的值）且不能修改。只影響介面，執行時的值由預設自己確保。</summary>
+        internal SimOptionBase LockWhen(SimOptionBase controller, Func<bool> when, string value)
+        {
+            LockController = controller;
+            _lockWhen = when;
+            _lockValue = value;
+            return this;
+        }
+
+        internal void ApplyLock()
+        {
+            if (LockController == null || Control == null)
+                return;
+            var locked = _lockWhen();
+            if (locked)
+                RestoreValue(_lockValue);
+            Control.Enabled = !locked;
+        }
+
         internal virtual void CreateUI(OptionEditor editor, ToolTip toolTip)
         {
             Label = CreateLabel(editor);

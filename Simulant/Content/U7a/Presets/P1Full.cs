@@ -105,7 +105,10 @@ namespace Simulant.Content.U7a.Presets
             _opening = new P10旋风破 { SkipOpeningAttacks = true };
             _utopianSky = new P11乐园绝技();
             _turnOfHeavens = new P12b光轮召唤 { EmbedDelay = 2 };
-            _fallOfFaith = new P13罪壤断 { SouthQueue = SouthQueue };
+            // 全程設定攻略方式時照它（FruStrategy），否則照本預設的選項。
+            _fallOfFaith = RunStrategy != null
+                ? new P13罪壤断 { SouthQueue = RunStrategy.SouthQueue, EastWest = RunStrategy.EastWest }
+                : new P13罪壤断 { SouthQueue = SouthQueue };
             _explosions = new P15踩塔();
             foreach (var part in Parts)
                 part.Embed(this);

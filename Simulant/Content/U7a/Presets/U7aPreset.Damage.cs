@@ -21,6 +21,11 @@ namespace Simulant.Content.U7a.Presets
 
         protected bool DamageActive => (_root ?? this).DamageMode;
 
+        /// <summary>全程設定的攻略方式（FruStrategy.cs）；單獨執行各預設時為 null，照各預設自己的選項。</summary>
+        internal FruStrategy RunStrategy => (_root ?? this)._strategy;
+        private FruStrategy _strategy;
+        protected void SetStrategy(FruStrategy strategy) => _strategy = strategy;
+
         protected static CheckBoxOption DamageOption()
             => new CheckBoxOption(nameof(DamageMode), "依輸出扣血（要自己打出該位置的傷害）", false,
                 "勾選時，首領的血量照一份公開通關紀錄（FF Logs）那一場的輸出自動扣，你要用自己的攻擊打掉你那個位置的份；" +

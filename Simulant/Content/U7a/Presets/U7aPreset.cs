@@ -89,10 +89,12 @@ namespace Simulant.Content.U7a.Presets
         }
 
         /// <summary>串接時採用使用者單獨練習本預設時存下的選項（職能與示範模式仍以父預設為準）。</summary>
-        internal void EmbedWithSavedOptions(U7aPreset parent)
+        /// <param name="adjust">在讀入存下的選項之後、準備本段之前執行，用來改掉部分選項（例如全程的攻略方式）。</param>
+        internal void EmbedWithSavedOptions(U7aPreset parent, Action adjust = null)
         {
             AdoptRuntime(parent);
             LoadSavedOptions();
+            adjust?.Invoke();
             Embed(parent);
         }
 

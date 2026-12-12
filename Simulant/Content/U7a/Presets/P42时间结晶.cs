@@ -184,10 +184,12 @@ namespace Simulant.Content.U7a.Presets
         internal const int EmbedHelperCount = HelperCount;
 
         /// <summary>採用父預設的執行環境，以及使用者單獨練習本預設時存下的選項（職能與示範模式以父預設為準）。</summary>
-        internal void Embed(SimPresetBase<Scene> parent)
+        /// <param name="adjust">讀入存下的選項之後執行，用來改掉部分選項（全程的攻略方式，繁中服分支 2026-12-12）。</param>
+        internal void Embed(SimPresetBase<Scene> parent, Action adjust = null)
         {
             AdoptRuntime(parent);
             LoadSavedOptions();
+            adjust?.Invoke();
             AdoptRuntime(parent);
             FastOpening = false;
             Embedded = true;
