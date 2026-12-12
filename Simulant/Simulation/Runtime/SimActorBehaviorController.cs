@@ -26,6 +26,8 @@ namespace Simulant.Simulation.Runtime
             public MovePlan Move;
             public bool Sprinting;
             public SimScheduledAction SprintEffect;
+            /// <summary>這位隊員自己的攻擊目標（繁中服分支新增）；null 時用共同目標。</summary>
+            public SimActor Target;
         }
 
         private readonly object _gate = new object();
@@ -214,67 +216,113 @@ namespace Simulant.Simulation.Runtime
 
                 foreach (var state in _states.Values)
                 {
-                    var actor = state.Actor;
-
-                    if (!actor.IsActive)
-                        continue;
-
-                    if (actor.MovementLocked)
+                    // 繁中服分支新增（2026-12-12）：隊員有自己的攻擊目標時，這一輪暫時換成它（還在場上才算），處理完換回共同目標。
+                    var own = state.Target != null && state.Target.IsActive ? state.Target : null;
+                    if (own == null || !inCombat)
                     {
-                        if (state.Move != null)
-                            state.Move.Running = false;
-
+                        TickState(state, now, inCombat, targetable);
                         continue;
                     }
 
-                    if (!CanResumeMovement(state, now))
-                        continue;
-
-                    if (!state.Initialized)
+                    var shared = _target;
+                    var sharedPosition = _targetPosition;
+                    var sharedRadius = _targetRadius;
+                    try
                     {
-                        state.Anchor = actor.Pos;
-                        state.Initialized = true;
-                        state.NextIdle = now + 3 + _random.NextDouble() * 3;
+                        _target = own;
+                        _targetPosition = own.Pos;
+                        _targetRadius = own.Entity.HitboxRadius;
+                        TickState(state, now, inCombat, own.Entity.IsTargetable && own.Entity.HP != 0);
                     }
-
-                    if (actor.Entity.HP == 0)
+                    finally
                     {
-                        CancelOwnCast(state);
-                        _movement.Stop(actor);
-                        SetSprintEffect(state, false);
-                        continue;
+                        _target = shared;
+                        _targetPosition = sharedPosition;
+                        _targetRadius = sharedRadius;
                     }
-
-                    if (!targetable || !state.Actor.BehaviorOptions.AttackTarget)
-                        CancelMeleeApproach(state, now);
-
-                    UpdateMovement(state, now);
-                    RefreshCombat(state, now, inCombat, targetable);
-
-                    if (!inCombat)
-                    {
-                        CancelOwnCast(state);
-                        continue;
-                    }
-
-                    if (targetable && state.Actor.BehaviorOptions.AttackTarget)
-                    {
-                        UpdateMeleeReturn(state, now);
-
-                        if (now >= state.NextFacing && !actor.IsMoving)
-                        {
-                            FaceTarget(actor);
-                            state.NextFacing = now + 0.5;
-                        }
-
-                        UpdateAction(state, now);
-                    }
-                    else
-                        CancelOwnCast(state);
-
-                    UpdateIdle(state, now, targetable);
                 }
 
+                QueueTick();
+            }
+        }
+
+        private void TickState(State state, double now, bool inCombat, bool targetable)
+        {
+            var actor = state.Actor;
+
+            if (!actor.IsActive)
+                return;
+
+            if (actor.MovementLocked)
+            {
+                if (state.Move != null)
+                    state.Move.Running = false;
+
+                return;
+            }
+
+            if (!CanResumeMovement(state, now))
+                return;
+
+            if (!state.Initialized)
+            {
+                state.Anchor = actor.Pos;
+                state.Initialized = true;
+                state.NextIdle = now + 3 + _random.NextDouble() * 3;
+            }
+
+            if (actor.Entity.HP == 0)
+            {
+                CancelOwnCast(state);
+                _movement.Stop(actor);
+                SetSprintEffect(state, false);
+                return;
+            }
+
+            if (!targetable || !state.Actor.BehaviorOptions.AttackTarget)
+                CancelMeleeApproach(state, now);
+
+            UpdateMovement(state, now);
+            RefreshCombat(state, now, inCombat, targetable);
+
+            if (!inCombat)
+            {
+                CancelOwnCast(state);
+                return;
+            }
+
+            if (targetable && state.Actor.BehaviorOptions.AttackTarget)
+            {
+                UpdateMeleeReturn(state, now);
+
+                if (now >= state.NextFacing && !actor.IsMoving)
+                {
+                    FaceTarget(actor);
+                    state.NextFacing = now + 0.5;
+                }
+
+                UpdateAction(state, now);
+            }
+            else
+                CancelOwnCast(state);
+
+            UpdateIdle(state, now, targetable);
+        }
+
+        /// <summary>
+        /// 繁中服分支新增（2026-12-12）：指定某位隊員自己的攻擊目標，取代共同目標；傳 null 改回共同目標。
+        /// 只在有共同目標（入戰）時生效；自己的目標離場後自動改回共同目標。
+        /// </summary>
+        internal void SetActorTarget(SimActor actor, SimActor target)
+        {
+            lock (_gate)
+            {
+                if (_disposed || !_states.TryGetValue(actor, out var state) || ReferenceEquals(state.Target, target))
+                    return;
+                state.Target = target;
+                CancelOwnCast(state);
+                state.NextRefresh = 0;
+                state.NextAction = _scheduler.ElapsedSeconds + 0.2 + _random.NextDouble() * 0.8;
                 QueueTick();
             }
         }
