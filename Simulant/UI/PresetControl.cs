@@ -248,7 +248,22 @@ namespace Simulant.UI
 
                 var value = saved?.Options.Find(item => item.Name == option.PropertyName);
                 if (value == null)
+                {
+                    // 繁中服分支新增：使用者沒有選過時，套用繁中服常用打法的預設值（見 Core/TcDefaults.cs）。
+                    var tcDefault = TcDefaults.Find(preset.GetType().Name, option.PropertyName);
+                    if (tcDefault != null)
+                    {
+                        try
+                        {
+                            option.RestoreValue(tcDefault);
+                        }
+                        catch (Exception error)
+                        {
+                            _host.LogWarning($"預設「{preset.Name}」的選項「{option.PropertyName}」無法套用繁中服預設值：{error.Message}");
+                        }
+                    }
                     return;
+                }
 
                 try
                 {
