@@ -57,6 +57,7 @@ namespace Simulant.Content.U7a.Presets
             {
             Role8Option(),
             DamageOption(),
+            DialogueOption(),
             // 開場倒數：和「P1 完整」相同的三個選項（名稱與標籤相同，兩邊的設定會共用）。
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
@@ -281,6 +282,7 @@ namespace Simulant.Content.U7a.Presets
                 ReviveParty();
 
             var wait = Math.Max(0, originAt - Scheduler.ElapsedSeconds);
+            PlayTransitionDialogue(index);
             var message = $"【全程】上一個階段結束，約 {wait:0} 秒後進入 {name}。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
@@ -289,6 +291,24 @@ namespace Simulant.Content.U7a.Presets
             MoveAll(phase.EmbedInitialPosition, Now + Math.Max(2.5, wait - 1), Now + Math.Max(4, wait));
             Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, originAt - phase.EmbedLeadIn - SpawnLead),
                 () => BeginPhase(phase, index, originAt), $"生成 {name} 的首領");
+        }
+
+        // 轉場臺詞〔推論〕（見 U7aPreset.Dialogue.cs）：P2→P3 是蓋婭擊碎永久冰晶後的冰項鍊回憶，P4→P5 是琳與蓋亞的約定、兩位巫女合而為一。
+        private static readonly (int Next, double After, uint Index, uint Speaker)[] TransitionLines =
+        {
+            (1, 0.5, 7, GaiaImageName), (1, 3.0, 8, RyneImageName), (1, 5.5, 9, GaiaImageName), (1, 8.0, 10, GaiaName),
+            (3, 0.5, 33, RyneAndGaiaName), (3, 4.0, 55, UsurperAndOracleName)
+        };
+
+        private void PlayTransitionDialogue(int next)
+        {
+            if (!InferredDialogue)
+                return;
+            foreach (var line in TransitionLines.Where(line => line.Next == next))
+            {
+                var spoken = line;
+                Scheduler.ScheduleAfter(spoken.After, () => Scene.ShowDialogue(Self, spoken.Index, spoken.Speaker), $"臺詞（推論）：轉場 {spoken.Index} 號");
+            }
         }
 
         private void BeginPhase(U7aPreset phase, int index, double originAt)

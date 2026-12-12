@@ -50,7 +50,7 @@ namespace Simulant.Content.U7a.Presets
             "無盡頓悟在實戰中會檢查兩位首領的血量差，這裡沒有模擬。\n\n" +
             "各段的時間取自公開的時間軸；集合與躲避的位置、段落之間走位的時機是自訂的。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), DialogueOption() };
 
         // ── 編號 ──〔BossMod〕FRUEnums.cs；技能名稱與讀條秒數已和繁中版客戶端的技能表核對（2026-12-12）。
         private const uint Materialization = 40246, AkhRhai = 40237, AkhRhaiHit = 40238;
@@ -294,6 +294,20 @@ namespace Simulant.Content.U7a.Presets
                 Scene.SetCombatTarget(null);
                 Complete();
             }, "兩位首領無法選中，P4 完整結束");
+            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。P4 開場是琳被利用光之力、蓋亞呼喊的對話，接著希瓦召喚聖龍（5 號，另外排）。
+            InferredLine(timeline, 0.5, 17, RyneName, "P4 開場：不行……不會讓你得逞的");
+            InferredLine(timeline, 3.0, 18, RyneName, "P4 開場：啊——");
+            InferredLine(timeline, 5.0, 19, GaiaName, "P4 開場：琳！");
+            InferredLine(timeline, 7.5, 20, GaiaName, "P4 開場：她的靈魂會承受不住");
+            InferredLine(timeline, 10.5, 21, GaiaName, "P4 開場：哈——");
+            InferredLine(timeline, 13.0, 23, GaiaName, "P4 開場：琳，你還好嗎");
+            InferredLine(timeline, OracleAppearsAt, 28, OracleName, "暗之巫女出現：連接並不夠完美");
+            InferredLine(timeline, DarklitAt, 6, UsurperName, "光與暗的龍詩：編織出新的龍詩");
+            InferredLine(timeline, AkhMornCastAt, 31, UsurperAndOracleName, "死亡輪迴：我們要帶來永久的和諧");
+            InferredLine(timeline, MornAfahCastAt, 32, UsurperAndOracleName, "無盡輪迴：活性與停滯完美平衡");
+            InferredLine(timeline, CrystallizeAt, 53, UsurperAndOracleName, "時間結晶：光與暗的力量匯聚於此");
+            InferredLine(timeline, CrystallizeAt + 40, 29, UsurperAndOracleName, "時間結晶途中：我將消除所有多餘的記憶");
+            InferredLine(timeline, EnrageCastAt, 30, UsurperAndOracleName, "狂暴讀條：一同回歸黑暗吧", () => !_ended);
             return timeline;
         }
 

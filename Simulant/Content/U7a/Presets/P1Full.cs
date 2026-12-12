@@ -42,6 +42,7 @@ namespace Simulant.Content.U7a.Presets
                 "首領血量會依時間等速下降，在開怪後這個秒數歸零並結束本輪；首領消失期間不扣血。" +
                 "這只是照時間播放，和實際輸出無關，不是真正的 DPS 檢測。狂暴在 151.1 秒開始讀條、約 161 秒讀完，預設在讀到約 2/3 時歸零（日野打法的建議）。"),
             DamageOption(),
+            DialogueOption(),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
             new IntegerOption(nameof(CountdownSound), "倒數音效（每秒）", 12, 16, 0,
@@ -255,6 +256,10 @@ namespace Simulant.Content.U7a.Presets
                         : "首領在狂暴讀完前沒有被打倒（「首領血量歸零時間」設為 0 或晚於狂暴），");
                 }, "狂暴結算")
                 .At(EnrageAt + EnrageCast + 2, Complete, "P1 完整結束");
+            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。
+            InferredLine(timeline, 1.0, 0, FatebreakerName, "開怪：現在是履行諾言的時候了");
+            InferredLine(timeline, UtopianSkyAt, 1, FatebreakerName, "樂園絕技：讓我看看你的力量究竟有多強");
+            InferredLine(timeline, EnrageAt + 0.5, 2, FatebreakerName, "狂暴讀條：只有我才能保護她", () => !_defeated);
             return timeline;
         }
 

@@ -51,7 +51,7 @@ namespace Simulant.Content.U7a.Presets
             "· 脈衝星震波、記憶終結：全體傷害，只有讀條與演出。記憶終結是狂暴：不計算血量時當作已經打到 20% 以下，只有全體傷害；勾選依輸出扣血時暗之巫女還有 20% 以上就全員陣亡。\n\n" +
             "各段的時間取自公開的時間軸；段落之間隊員走位的時機與黑色光環的站位是自訂的。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), DialogueOption() };
 
         // 依輸出扣血：記憶終結結算時暗之巫女的血量要低於 20%，否則全滅〔BossMod：MemorysEndRaidwide／MemorysEndEnrage 的註解〕。
         // 紀錄那一場結算時還剩 13.1%。暗之巫女在 P3 不會被打倒（下限 1）。
@@ -237,6 +237,18 @@ namespace Simulant.Content.U7a.Presets
                 _host.LogSim("P3 完整：本輪到此為止。接下來是 P4。");
                 Complete();
             }, "P3 完整結束");
+            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。融合後、暗之巫女可以選中前是米特隆附身蓋亞的對話。
+            InferredLine(timeline, 1.0, 24, MitronName, "融合：你可幫大忙了，蓋亞");
+            InferredLine(timeline, 4.0, 25, GaiaName, "融合：你是……米特隆？！");
+            InferredLine(timeline, 7.5, 26, OracleName, "暗之巫女登場（一）");
+            InferredLine(timeline, 11.0, 27, OracleName, "暗之巫女登場（二）");
+            InferredLine(timeline, RelativityAt, 12, OracleName, "時間壓縮·絕：過去……現在……未來……");
+            InferredLine(timeline, RelativityAt + 12, 13, OracleName, "時間壓縮·絕：無限的可能性");
+            InferredLine(timeline, RelativityAt + 26, 14, OracleName, "時間壓縮·絕：痛苦轉瞬，喜悅永恆");
+            InferredLine(timeline, RelativityAt + 40, 15, OracleName, "時間壓縮·絕：時間的流逝由我掌控");
+            InferredLine(timeline, RefrainCastAt, 22, OracleName, "延遲詠唱·回響：延遲詠唱！");
+            InferredLine(timeline, ApocalypseAt, 11, OracleName, "啟示：混沌的黑暗啊");
+            InferredLine(timeline, BossLeavesAt - 5, 16, OracleName, "P3 結束前：那就利用你體內的光之力吧");
             return timeline;
         }
 
