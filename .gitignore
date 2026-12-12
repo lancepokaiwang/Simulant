@@ -386,3 +386,7 @@ dll-backup/
 
 # ACT 記錄檔（含其他玩家的名字，不能進版本庫）
 act_logs/
+
+# FF Logs API 憑證與抓回來的戰報資料（憑證不能進版本庫；戰報資料含其他玩家的編號與場次）
+fflogs_api/
+fflogs_data/
