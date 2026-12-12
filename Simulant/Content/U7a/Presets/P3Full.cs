@@ -237,18 +237,21 @@ namespace Simulant.Content.U7a.Presets
                 _host.LogSim("P3 完整：本輪到此為止。接下來是 P4。");
                 Complete();
             }, "P3 完整結束");
-            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。融合後、暗之巫女可以選中前是米特隆附身蓋亞的對話。
-            InferredLine(timeline, 1.0, 24, MitronName, "融合：你可幫大忙了，蓋亞");
-            InferredLine(timeline, 4.0, 25, GaiaName, "融合：你是……米特隆？！");
-            InferredLine(timeline, 7.5, 26, OracleName, "暗之巫女登場（一）");
-            InferredLine(timeline, 11.0, 27, OracleName, "暗之巫女登場（二）");
+            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。融合後、暗之巫女可以選中前是暗之巫女利用琳的光之力、蓋亞呼喊的對話
+            // （原本放在 P4 開場，使用者聽過後說 P3 和 P4 的開場反了，2026-12-12 對調）。
+            InferredLine(timeline, 1.0, 16, OracleName, "P3 開場：那就利用你體內的光之力吧");
+            InferredLine(timeline, 3.5, 17, RyneName, "P3 開場：不行……不會讓你得逞的");
+            InferredLine(timeline, 6.0, 18, RyneName, "P3 開場：啊——");
+            InferredLine(timeline, 7.5, 19, GaiaName, "P3 開場：琳！");
+            InferredLine(timeline, 9.5, 20, GaiaName, "P3 開場：她的靈魂會承受不住");
+            InferredLine(timeline, 11.5, 21, GaiaName, "P3 開場：哈——");
+            InferredLine(timeline, 13.5, 23, GaiaName, "P3 開場：琳，你還好嗎");
             InferredLine(timeline, RelativityAt, 12, OracleName, "時間壓縮·絕：過去……現在……未來……");
             InferredLine(timeline, RelativityAt + 12, 13, OracleName, "時間壓縮·絕：無限的可能性");
             InferredLine(timeline, RelativityAt + 26, 14, OracleName, "時間壓縮·絕：痛苦轉瞬，喜悅永恆");
             InferredLine(timeline, RelativityAt + 40, 15, OracleName, "時間壓縮·絕：時間的流逝由我掌控");
             InferredLine(timeline, RefrainCastAt, 22, OracleName, "延遲詠唱·回響：延遲詠唱！");
             InferredLine(timeline, ApocalypseAt, 11, OracleName, "啟示：混沌的黑暗啊");
-            InferredLine(timeline, BossLeavesAt - 5, 16, OracleName, "P3 結束前：那就利用你體內的光之力吧");
             return timeline;
         }
 
