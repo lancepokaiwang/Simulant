@@ -208,6 +208,36 @@ namespace Simulant.Simulation
                 Scheduler.ScheduleAfter(delaySeconds, begin, name);
             });
 
+        /// <summary>
+        /// 串接執行時，讓子段落採用使用者單獨練習該預設時的選項（繁中服分支新增）。
+        /// 順序與介面相同：同副本共用的選擇 → 該預設存過的值 → 繁中服預設值（TcDefaults）→ 選項本身的預設值。
+        /// 職能與示範模式由呼叫端在之後改回父預設的值。
+        /// </summary>
+        internal void LoadSavedOptions()
+        {
+            var saved = _host.Configuration.Presets.Find(item => item.Id == GetType().FullName);
+            var shared = _host.Configuration.SharedOptions;
+            foreach (var option in AllOptions)
+            {
+                if (string.IsNullOrEmpty(option.PropertyName))
+                    continue;
+
+                try
+                {
+                    var value = SharedOptionStore.Find(shared, TerritoryId, option.ShareKey)
+                        ?? saved?.Options.Find(item => item.Name == option.PropertyName)?.Value
+                        ?? TcDefaults.Find(GetType().Name, option.PropertyName);
+                    if (value != null)
+                        option.RestoreValue(value);
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning($"串接「{Name}」時選項「{option.PropertyName}」無法還原，改用預設值：{error.Message}");
+                }
+            }
+            LoadOptionsFrom(AllOptions);
+        }
+
         internal void LoadOptionsFrom(IEnumerable<SimOptionBase> options)
         {
             // 传入的所有 UI 选项构建为字典，过滤掉非 SimOption<T> 子类（没有 PropertyName）

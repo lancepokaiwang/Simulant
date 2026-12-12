@@ -65,6 +65,12 @@ namespace Simulant.Content.U7a.Presets
         private const double EnrageAt = P1Schedule.EnrageAt;
         private const float EnrageCast = P1Schedule.EnrageCast;
 
+        private bool _defeated;
+        // 整場串接用：P1 在首領血量歸零時結束（沒有設定歸零時間時是狂暴讀完）。
+        internal override double EmbedDuration
+            => KillTime > 0 && Math.Max(KillTime, 20) < EnrageAt + EnrageCast ? Math.Max(KillTime, 20) : EnrageAt + EnrageCast + 2;
+        internal double EmbedLeadIn => OpeningLeadIn;
+
         private P10旋风破 _opening;
         private P11乐园绝技 _utopianSky;
         private P12b光轮召唤 _turnOfHeavens;
@@ -179,9 +185,16 @@ namespace Simulant.Content.U7a.Presets
             Glory(timeline, SecondGloryAt);
             _explosions.EmbedInto(timeline, this, LastTankbusterAt, 0.2);
             timeline
-                .At(EnrageAt, () => CastFrom(Boss, ActionId.光焰圆光_狂暴, EnrageCast), "狂暴讀條")
+                .At(EnrageAt, () =>
+                {
+                    if (!_defeated)
+                        CastFrom(Boss, ActionId.光焰圆光_狂暴, EnrageCast);
+                }, "狂暴讀條")
                 .At(EnrageAt + EnrageCast, () =>
                 {
+                    // 串接成整場時首領已經倒下，後面接 P2，不演出狂暴。
+                    if (_defeated)
+                        return;
                     Boss.ExecuteActionEffect(ActionId.光焰圆光_狂暴, Boss, null, Scene.Party, 8, 0.8f);
                     _host.LogSim("P1 完整：狂暴讀條結束。實戰要在這之前打完 P1，本輪到此為止。");
                 }, "狂暴結算")
@@ -219,11 +232,18 @@ namespace Simulant.Content.U7a.Presets
                 {
                     _host.LogSim($"P1 完整：首領血量在 {kill:0} 秒歸零，本輪結束（血量依時間播放，與實際輸出無關）。");
                     GameChat.SendEcho("首領血量歸零，P1 結束。", StartSound);
+                    _defeated = true;
+                    Boss.StopCasting();
                     Boss.SetTargetable(false);
                     Play(Boss, 7737);
                     Complete();
                 }, "首領血量歸零");
-                timeline.At(kill + 2.5, () => FinishTimeline?.Invoke(), "回收 P1 完整的模擬實體");
+                // 串接成整場時由外層接著演 P2，不在這裡結束本輪。
+                timeline.At(kill + 2.5, () =>
+                {
+                    if (!Embedded)
+                        FinishTimeline?.Invoke();
+                }, "回收 P1 完整的模擬實體");
             }
         }
 

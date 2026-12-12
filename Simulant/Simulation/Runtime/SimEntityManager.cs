@@ -205,6 +205,13 @@ namespace Simulant.Simulation.Runtime
         internal void SetPartyEnmity(SimActor target, params int[] enmity)
             => SetPartyEnmity(target, true, enmity);
 
+        /// <summary>目前由本輪模擬管理的所有角色（小隊、輔助施法者、首領與機制實體）。繁中服分支新增，供整場串接在換階段時清場。</summary>
+        internal SimActor[] SnapshotActors()
+        {
+            lock (_gate)
+                return _actors.Values.ToArray();
+        }
+
         internal void SetSecondaryBossEnmity(SimActor target)
         {
             lock (_gate)

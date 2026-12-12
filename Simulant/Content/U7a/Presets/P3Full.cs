@@ -1,0 +1,264 @@
+using Simulant.Core;
+using Simulant.Core.Environment;
+using Simulant.Game;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using static Simulant.Utils.Maths;
+
+namespace Simulant.Content.U7a.Presets
+{
+    // 繁中服分支新增（2026-12-12，依使用者要求）：把 P3 的兩個預設依實戰順序串起來，並補上原作者沒有做的段落
+    // （開場的連接＋地獄審判、時間壓縮後的脈衝星震波＋黑色光環、結尾的狂暴讀條）。做法比照「P2 完整」。
+    //
+    // 時間以「連接」的全體傷害為 0 秒（cactbot 時間軸 futures_rewritten.txt 的 500.0）。
+    //   〔cactbot〕首領可選中 514.3、地獄審判 518.3、時間壓縮·絕讀條結束 532.4、破盾一擊 580.1、
+    //             脈衝星震波 588.5、黑色光環 596.8、延遲詠唱·遞迴 605.9、啟示 621.2、脈衝星震波 658.2、記憶終結 672.0、首領消失 675.4。
+    //   〔BossMod〕（FRUStates.cs）各讀條長度與間隔：地獄審判 4 秒；時間壓縮·絕在地獄審判後 4.3 秒開始讀 10 秒；
+    //             脈衝星震波 5 秒；黑色光環在脈衝星震波後 3.2 秒開始讀 5 秒、讀完 0.2 秒後結算；
+    //             延遲詠唱·遞迴在黑色光環後 7.2 秒開始讀 2 秒；記憶終結在最後的脈衝星震波後 3.7 秒開始讀 10 秒。
+    // 兩個預設的起點由它們自己的時間軸與 cactbot 對照得出：
+    //   時間壓縮：讀條 9.7 秒，結束於 532.4 → 22.7
+    //   啟示：水分攤 15.56 秒對應 624.8、暗炎噴發 28.69 秒對應 637.9、暗夜舞蹈 36.81 秒對應 646.0 → 109.2
+    //
+    // 〔自訂〕的部分：隊員在各段之間怎麼走位、黑色光環的站位（坦克在首領正面、其他人在背後）、
+    //         地獄審判後血量幾秒補滿。這些沒有資料來源。
+    [PhaseSelectionOrder(3.9)]
+    internal sealed class P3完整 : U7aPreset
+    {
+        public override PhaseData Phase => Scene.P3;
+        public override string Name => "P3 完整";
+        public override string Author => "Claude（串接現有預設並補上缺少的段落）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 12);
+        public override string Description => "繁中版新增，沒有實戰記錄檔可對照。\n\n" +
+            "依實戰順序連續演出：連接 → 地獄審判 → 時間壓縮·絕＋破盾一擊 → 脈衝星震波 → 黑色光環 → 啟示（含暗夜舞蹈）→ 脈衝星震波 → 記憶終結讀條，全長約 3 分鐘。\n" +
+            "時間壓縮與啟示沿用你在「P3-1」「P3-2」單獨練習時選的選項（開場加速除外）。\n\n" +
+            "補上的段落：\n" +
+            "· 地獄審判：全隊血量變成 1，幾秒後補滿（只是演出）。\n" +
+            "· 黑色光環：首領對一仇放扇形，兩位坦克要一起吃，其他人不能被打到。只判定你自己。\n" +
+            "· 脈衝星震波、記憶終結：全體傷害，只有讀條與演出。記憶終結是狂暴，實戰要在讀完前打完 P3，這裡不計算血量，讀完就結束。\n\n" +
+            "各段的時間取自公開的時間軸；段落之間隊員走位的時機與黑色光環的站位是自訂的。";
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
+
+        // ── 編號 ──〔BossMod〕FRUEnums.cs
+        private const uint Junction = 40226, HellsJudgment = 40265, BlackHalo = 40290;
+        private const uint SpellInWaitingRefrain = 40269, MemorysEnd = 40300, MemorysEndRaidwide = 40335;
+
+        // ── 時間 ──
+        private const double TargetableAt = 14.3;
+        private const double HellsJudgmentCastAt = 14.4;
+        private const float HellsJudgmentCast = 4;
+        private const double HealedAt = HellsJudgmentCastAt + HellsJudgmentCast + 3;
+        private const double RelativityAt = 22.7;
+        // 時間壓縮預設自己在 58.15 秒結算破盾一擊。〔BossMod〕脈衝星震波在那之後 3.5 秒開始讀。
+        private const double FirstPulsarCastAt = RelativityAt + 58.15 + 3.5;
+        private const float PulsarCast = 5;
+        private const double BlackHaloCastAt = FirstPulsarCastAt + PulsarCast + 3.2;
+        private const float BlackHaloCast = 5;
+        private const double BlackHaloHitAt = BlackHaloCastAt + BlackHaloCast + 0.2;
+        private const double RefrainCastAt = BlackHaloCastAt + BlackHaloCast + 7.2;
+        private const double ApocalypseAt = 109.2;
+        // 啟示預設在 43.96 秒開始讀最後的脈衝星震波。
+        private const double LastPulsarHitAt = ApocalypseAt + 43.96 + PulsarCast;
+        private const double EnrageCastAt = LastPulsarHitAt + 3.7;
+        private const float EnrageCast = 10;
+        private const double BossLeavesAt = EnrageCastAt + EnrageCast + 3.5;
+        private const double EndsAt = BossLeavesAt + 1;
+
+        // 〔BossMod〕黑色光環是長 60 米的扇形，角度標註為「待確認」的 90 度。
+        private static readonly ActionArea BlackHaloArea = ActionArea.Cone(60, 90);
+        // 輔助施法者：時間壓縮與啟示用 0–10，這裡另外用第 11 個。
+        private const int ExtraHelper = 11;
+
+        private P31时间压缩绝 _relativity;
+        private P32启示 _apocalypse;
+
+        internal override double EmbedDuration => EndsAt;
+        protected override double OpeningLeadIn => 2;
+
+        public P3完整() : base(12, 9707)
+        {
+        }
+
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareOracle(ready);
+
+        protected override void PrepareExercise()
+        {
+            _relativity = new P31时间压缩绝();
+            _apocalypse = new P32启示();
+            foreach (var part in Parts)
+                part.EmbedWithSavedOptions(this);
+            // 串接時各段照實戰的讀條長度。
+            _relativity.FastOpening = false;
+        }
+
+        private IEnumerable<U7aPreset> Parts => new U7aPreset[] { _relativity, _apocalypse };
+
+        // 〔自訂〕P2 結束後全隊在場中偏南。
+        protected override SimPosition InitialPartyPosition(int slot) => Spot(Center + new Vector2(0, 6), 2.5f);
+
+        protected override void PrepareAdditionalActors(Action ready)
+        {
+            var parts = Parts.ToArray();
+            void Next(int index)
+            {
+                if (index == parts.Length)
+                    ready();
+                else
+                    parts[index].EmbedActors(this, () => Next(index + 1));
+            }
+            Next(0);
+        }
+
+        protected override void BeforeMainTimeline()
+        {
+            // 暗之巫女在地獄審判前才出現。
+            Scene.Oracle.SetTargetable(false);
+            Scene.Oracle.Entity.DisableDraw();
+            Scene.EntityManager.SetCombatTarget(null);
+        }
+
+        protected override SimTimeline BuildExercise()
+        {
+            var timeline = new SimTimeline();
+            timeline.At(0, () =>
+            {
+                var helper = Scene.PlaceHelper(ExtraHelper, Center);
+                helper.ExecuteActionEffect(Junction, helper, null, AliveParty, 8, 2.1f);
+            }, "連接：全體傷害");
+            timeline.At(TargetableAt, () =>
+            {
+                Scene.Oracle.EnableDraw();
+                Scene.Oracle.SetTargetable(true);
+                Scene.SetTankTarget(Scene.Oracle);
+                Scene.SetCombatTarget(Scene.Oracle);
+            }, "暗之巫女出現");
+            timeline.At(HellsJudgmentCastAt, () => CastFrom(Scene.Oracle, (ActionId)HellsJudgment, HellsJudgmentCast), "地獄審判讀條");
+            timeline.At(HellsJudgmentCastAt + HellsJudgmentCast, ResolveHellsJudgment, "地獄審判：全隊血量變成 1");
+            timeline.At(HealedAt, HealParty, "補滿血量");
+            // 〔自訂〕地獄審判後走到時間壓縮的起始站位。
+            timeline.At(RelativityAt - 3, () => MoveAll(_relativity.EmbedInitialPosition, RelativityAt - 0.5, RelativityAt + 10),
+                "走到時間壓縮的起始站位");
+            _relativity.EmbedInto(timeline, this, RelativityAt, 0.5);
+
+            timeline.At(FirstPulsarCastAt, () =>
+            {
+                Scene.Oracle.Cast(ActionId.脉冲星震波, target: Scene.Oracle);
+                // 〔自訂〕坦克到首領正面（北），其他人到背後（南），準備黑色光環。
+                MoveAll(HaloPosition, BlackHaloCastAt, BlackHaloHitAt + 0.3);
+            }, "脈衝星震波讀條");
+            timeline.At(BlackHaloCastAt, CastBlackHalo, "黑色光環讀條");
+            timeline.At(BlackHaloHitAt, ResolveBlackHalo, "黑色光環判定");
+            timeline.At(RefrainCastAt, () =>
+            {
+                CastFrom(Scene.Oracle, (ActionId)SpellInWaitingRefrain, 2);
+                // 〔自訂〕黑色光環後走到啟示的起始站位。
+                MoveAll(_apocalypse.EmbedInitialPosition, ApocalypseAt - 0.5, ApocalypseAt + 0.5);
+            }, "延遲詠唱·遞迴讀條");
+            _apocalypse.EmbedInto(timeline, this, ApocalypseAt, 0.5);
+
+            timeline.At(EnrageCastAt, () => CastFrom(Scene.Oracle, (ActionId)MemorysEnd, EnrageCast), "記憶終結讀條（狂暴）");
+            timeline.At(EnrageCastAt + EnrageCast, () =>
+            {
+                var helper = Scene.PlaceHelper(ExtraHelper, Center);
+                helper.ExecuteActionEffect(MemorysEndRaidwide, helper, null, AliveParty, 8, 2.1f);
+                _host.LogSim("P3 完整：記憶終結讀條結束。實戰要在這之前打完 P3（首領血量低於 20% 時只是全體傷害）。");
+            }, "記憶終結結算");
+            timeline.At(BossLeavesAt, () =>
+            {
+                Scene.Oracle.StopCasting();
+                Scene.Oracle.SetTargetable(false);
+                Scene.SetCombatTarget(null);
+            }, "暗之巫女無法選中");
+            timeline.At(EndsAt, () =>
+            {
+                _host.LogSim("P3 完整：本輪到此為止。接下來是 P4。");
+                Complete();
+            }, "P3 完整結束");
+            return timeline;
+        }
+
+        private void ResolveHellsJudgment()
+        {
+            Scene.Oracle.ExecuteActionEffect(HellsJudgment, Scene.Oracle, null, AliveParty, 8, 2.1f);
+            foreach (var actor in AliveParty)
+                actor.Entity.SetNetworkVitals(1);
+        }
+
+        private void HealParty()
+        {
+            foreach (var actor in AliveParty)
+                actor.Entity.SetNetworkVitals(actor.Entity.MaxHP);
+        }
+
+        private SimPosition HaloPosition(int slot)
+            => slot < 2 ? Spot(Center + new Vector2(slot == 0 ? -0.8f : 0.8f, -8), 0.4f) : Spot(Center + new Vector2(0, 8), 2);
+
+        private SimActor HaloTarget()
+            => Scene.Oracle.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
+
+        private void CastBlackHalo()
+        {
+            var target = HaloTarget();
+            if (target == null)
+                return;
+            CastFrom(Scene.Oracle, (ActionId)BlackHalo, BlackHaloCast, (float)Scene.Oracle.Pos.HeadingTo(target.Pos));
+        }
+
+        private void ResolveBlackHalo()
+        {
+            var target = HaloTarget();
+            if (target == null)
+                return;
+
+            var origin = Scene.Oracle.Pos;
+            var heading = (float)origin.HeadingTo(target.Pos);
+            var hit = PartySnapshot.Capture(AliveParty).InArea(BlackHaloArea, origin, heading);
+            Scene.Oracle.ExecuteActionEffect(BlackHalo, target, heading, hit.Select(member => member.Actor), 8, 0.6f);
+
+            const string name = "黑色光環";
+            var selfHit = hit.Any(member => member.Slot == Self);
+            if (IsDemo || !IsAlive(Self))
+                return;
+            if (Self < 2 && !selfHit)
+                Warn(name, "坦克沒有進扇形一起分攤。");
+            else if (Self >= 2 && selfHit)
+                Warn(name, "不是坦克卻被扇形打到。");
+            else if (Self < 2 && hit.Count(member => member.Slot < 2) < 2)
+                Warn(name, "扇形裡只有一位坦克（另一位沒有進來分攤）。");
+        }
+
+        protected override void OnStop()
+        {
+            try
+            {
+                foreach (var part in Parts)
+                {
+                    try
+                    {
+                        part?.EmbedStop();
+                    }
+                    catch (Exception)
+                    {
+                        // 某一段的收尾失敗不影響其他段。
+                    }
+                }
+            }
+            finally
+            {
+                base.OnStop();
+            }
+        }
+
+        private void Warn(string name, string reason)
+            => Report(MechanicError.Rule(name, new[] { Self }, reason).WithAttribution(new[] { Self }));
+    }
+}

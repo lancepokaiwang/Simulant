@@ -345,6 +345,36 @@ namespace Simulant.Content.U7a
             });
         }
 
+        /// <summary>
+        /// 整場串接換階段時清場（繁中服分支新增）：回收上一個階段的首領與機制實體，只留下小隊、寵物與輔助施法者。
+        /// 階段實體的引用一併清掉，避免後面的階段誤用已回收的水晶。
+        /// </summary>
+        internal void ClearPhaseActors()
+        {
+            var keep = new HashSet<SimActor>(Party);
+            keep.UnionWith(Helpers);
+            if (LocalPlayer != null)
+                keep.Add(LocalPlayer);
+            foreach (var actor in EntityManager.SnapshotActors())
+            {
+                if (keep.Contains(actor) || actor.PetOwner.HasValue || !actor.IsActive)
+                    continue;
+                try
+                {
+                    actor.Despawn();
+                }
+                catch (Exception)
+                {
+                    // 個別實體回收失敗不影響換階段；本輪結束時會統一清理。
+                }
+            }
+            Crystal = null;
+            Pandora = null;
+            Oracle = null;
+            Shiva = null;
+            Wyrm = null;
+        }
+
         /// <summary>在通关场景北侧生成琳和盖娅。</summary>
         internal void SpawnClearActors()
         {
