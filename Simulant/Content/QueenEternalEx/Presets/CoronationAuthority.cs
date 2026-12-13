@@ -49,7 +49,7 @@ namespace Simulant.Content.QueenEternalEx.Presets
         private const double FlareIconAt = 298.28, HeelIconAt = 302.30, FlareAt = 303.38, HeelAt = 307.40;
         private const double KnockbackCastAt = 299.40, KnockbackAt = 314.37;
         private static readonly double[] RaidwideTicks = { 299.98, 301.27, 302.79, 304.31, 305.79, 306.77, 307.80, 308.78, 309.81, 310.80 };
-        private const double EternalCastAt = 326.74, EternalAt = 336.73, EndAt = 341;
+        private const double EternalCastAt = 326.74, EternalAt = 336.73, EndAt = 337.2;
 
         // 終端發射的四個場邊實體〔記錄檔〕：北（面南）、東（面西）、南（面北）、西（面東）。
         private static readonly float[] EdgeHeadings = { 0, -(float)Math.PI / 2, (float)Math.PI, (float)Math.PI / 2 };

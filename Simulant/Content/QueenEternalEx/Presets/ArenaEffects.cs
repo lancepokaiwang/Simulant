@@ -26,6 +26,14 @@ namespace Simulant.Content.QueenEternalEx.Presets
                     preset.MapEffect(1, 0x00020001);
                     preset.MapEffect(2, 0x00020001);
                     break;
+                case ArenaShape.EarthPlatforms:
+                    // 〔記錄檔〕二階段變成土平台：指令 0、4。
+                    preset.SendDirector(ArenaCommand, 0, 4);
+                    break;
+                case ArenaShape.Ice:
+                    // 〔記錄檔〕二階段變成冰平台：指令 0，接著逐步加到 0x3FFF8（這裡直接送最後的值）。
+                    preset.SendDirector(ArenaCommand, 0, 0x3FFF8);
+                    break;
                 case ArenaShape.Normal:
                     // 〔記錄檔〕世界破碎結算 1.52 秒後：指令 0、1；從風之虛景恢復時槽 0 是 0x00080004、槽 1 是 0x00040004。
                     preset.SendDirector(ArenaCommand, 0, 1);

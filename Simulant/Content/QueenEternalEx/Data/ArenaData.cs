@@ -12,6 +12,10 @@ namespace Simulant.Content.QueenEternalEx.Data
         Wind,
         /// <summary>土之虛景：東西兩個平台，其餘地方大家飄在空中（重力異常），範圍同正方形場地。</summary>
         Earth,
+        /// <summary>二階段的土平台：只有東西兩個平台，其他地方會摔落。〔BossMod〕</summary>
+        EarthPlatforms,
+        /// <summary>二階段的冰平台：東、西兩條長平台與中間的窄平台。〔BossMod〕</summary>
+        Ice,
     }
 
     /// <summary>
@@ -50,6 +54,11 @@ namespace Simulant.Content.QueenEternalEx.Data
                     return InRect(p, -WindPlatformHalfWidth, WindPlatformHalfWidth, WindNorthTop, WindNorthBottom)
                         || InRect(p, -WindPlatformHalfWidth, WindPlatformHalfWidth, WindSouthTop, WindSouthBottom)
                         || InConvex(p, WindDiagonal1) || InConvex(p, WindDiagonal2);
+                case ArenaShape.EarthPlatforms:
+                    return OnEarthPlatform(p);
+                case ArenaShape.Ice:
+                    // 〔BossMod〕西、東平台 x ±8～±16、y −20～10；中間 x −2～2、y −10～10。
+                    return (Math.Abs(p.X) >= 8 && Math.Abs(p.X) <= 16 && p.Y >= -20 && p.Y <= 10) || InRect(p, -2, 2, -10, 10);
                 default:
                     return Math.Abs(p.X) <= HalfSize && Math.Abs(p.Y) <= HalfSize;
             }

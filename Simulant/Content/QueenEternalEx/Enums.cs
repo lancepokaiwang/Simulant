@@ -118,6 +118,38 @@ namespace Simulant.Content.QueenEternalEx
         永恆君權 = 0xA04A,
         /// <summary>永恆君權的全體傷害。</summary>
         永恆君權_全體 = 0xA04B,
+
+        /// <summary>二階段首領出現的動作。</summary>
+        二階段開始 = 0xA04D,
+        /// <summary>二階段兩隻手的普攻。</summary>
+        普攻_二階段 = 0xA009,
+        /// <summary>激進切換的讀條（讀條列顯示 10.7 秒）：讀完場地變成左或右邊預告的平台。〔BossMod〕</summary>
+        激進切換 = 0xA04F,
+        /// <summary>激進切換：每個人身上半徑 5 的分散（讀條列顯示 9.7 秒）。〔BossMod〕</summary>
+        激進切換_分散 = 0xA050,
+        /// <summary>二階段的世界破碎：全體傷害，場地恢復原狀。</summary>
+        世界破碎_二階段 = 0x7692,
+        /// <summary>空間扭曲的讀條（讀條列顯示 3.7 秒）。</summary>
+        空間扭曲 = 0xA052,
+        /// <summary>空間扭曲：往南推進的地火第一下（半徑 6，讀條列顯示 4.7 秒）。〔BossMod〕</summary>
+        空間扭曲_第一下 = 0xA053,
+        /// <summary>空間扭曲：地火之後每 1.1 秒往南 8.5 米。</summary>
+        空間扭曲_推進 = 0xA054,
+        /// <summary>女王之手的讀條（讀條列顯示 4.7 秒）。</summary>
+        女王之手 = 0xA055,
+        /// <summary>女王之手：北半場（長 20、寬 40）。〔BossMod〕</summary>
+        女王之手_半場 = 0xA056,
+        /// <summary>女王之手：西南的坦克塔（半徑 4，讀條列顯示 5.9 秒）。〔BossMod〕</summary>
+        女王之手_塔一 = 0xA057,
+        /// <summary>女王之手：東南的坦克塔（讀條列顯示 8.6 秒）。</summary>
+        女王之手_塔二 = 0x76D2,
+        /// <summary>垂死的記憶：連續全體傷害。</summary>
+        垂死的記憶 = 0xA059,
+        垂死的記憶_最後 = 0x4E4A,
+        /// <summary>放逐射線的讀條（讀條列顯示 4.7 秒）：之後連續的直線分攤（寬 10）。〔BossMod〕</summary>
+        放逐射線 = 0xA05A,
+        放逐射線_直線 = 0xA05B,
+        放逐射線_最後 = 0xA05C,
     }
 
     /// <summary>狀態編號，取自同一份 ACT 記錄檔。</summary>

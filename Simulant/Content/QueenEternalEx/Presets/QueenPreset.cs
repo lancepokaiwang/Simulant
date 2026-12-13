@@ -46,7 +46,9 @@ namespace Simulant.Content.QueenEternalEx.Presets
         internal bool Embedded { get; private set; }
         private QueenPreset _root;
         /// <summary>串接流程最上層的預設；單獨執行時是自己。失誤紀錄與全滅判斷都記在這裡。</summary>
-        private QueenPreset Root => _root ?? this;
+        protected QueenPreset Root => _root ?? this;
+        /// <summary>二階段的首領：串接時整個流程只生成一次。</summary>
+        internal SimActor QueenP2;
         internal void Embed(QueenPreset parent)
         {
             AdoptRuntime(parent);
@@ -287,13 +289,23 @@ namespace Simulant.Content.QueenEternalEx.Presets
         /// <summary>一階段首領的兩隻手。〔記錄檔：(102, 80) 那隻打 MT，(98, 80) 那隻打 ST〕</summary>
         private readonly SimActor[] _hands = new SimActor[2];
 
+        /// <summary>二階段：換成二階段的首領（之後的讀條、普攻仇恨都用它）。</summary>
+        protected void ReplaceBoss(SimActor actor)
+        {
+            Boss = actor;
+            Arena.SetCombatTarget(actor);
+        }
+
+        /// <summary>普攻用的技能（二階段換成 0xA009）。</summary>
+        protected ActionId AutoAttackAction = ActionId.普攻;
+
         /// <summary>兩隻手各普攻一名坦克：仇恨第一與第二、而且還活著的人（記錄檔中兩隻手同時出手）。</summary>
         protected void AttackTanks()
         {
             var order = Boss.GetPartyEnmityOrder().Where(actor => actor.IsActive && actor.Entity.HP != 0).Take(2).ToArray();
             for (var i = 0; i < order.Length && i < _hands.Length; i++)
                 if (_hands[i] != null && _hands[i].IsActive)
-                    _hands[i].ExecuteActionEffect(ActionId.普攻, order[i], null, null, 1, 0.1f);
+                    _hands[i].ExecuteActionEffect(AutoAttackAction, order[i], null, null, 1, 0.1f);
         }
 
         /// <summary>從 from 秒到 until 秒之間，每 3.04 秒普攻一次（記錄檔的間隔）。</summary>
