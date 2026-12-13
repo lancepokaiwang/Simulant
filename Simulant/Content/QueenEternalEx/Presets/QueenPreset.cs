@@ -191,6 +191,7 @@ namespace Simulant.Content.QueenEternalEx.Presets
 
         private void BeginExercise()
         {
+            LogMapEffectSlots("開始模擬");
             BeginTimeline(OpeningLeadIn);
             Arena.SetCombatTarget(Boss);
             CheckArena();
@@ -230,6 +231,22 @@ namespace Simulant.Content.QueenEternalEx.Presets
             Root._fallsSuspended = false;
             ArenaEffects.Play(this, from, shape);
             ResetIdleArea();
+            // 診斷：場地變化在遊戲裡沒有出現（使用者 2026-12-12 回報風之虛景），記錄切換前後各槽位的狀態。
+            LogMapEffectSlots($"切換成{shape}之前");
+            Scheduler.ScheduleAfter(1.5, () => LogMapEffectSlots($"切換成{shape} 1.5 秒後"), "記錄場地效果槽位");
+        }
+
+        /// <summary>診斷：把各場地效果槽位的狀態寫進日誌（詳細層級）。</summary>
+        internal void LogMapEffectSlots(string label)
+        {
+            try
+            {
+                _host.LogVerbose($"[場地效果槽位] {label}：{_host.EnvironmentService.DescribeMapEffectSlots()}");
+            }
+            catch (Exception ex)
+            {
+                _host.LogVerbose($"[場地效果槽位] {label}：讀取失敗 {ex.Message}");
+            }
         }
 
         /// <summary>暫時不判定摔落（場地變形的過渡期），直到下一次 ChangeArena。</summary>
