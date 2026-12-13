@@ -53,6 +53,10 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption] public ExerciseDirection Facing { get; set; }
         [SimOption] public PolarizingOrder Order { get; set; }
+        /// <summary>第幾輪（1～2，不是介面選項；繁中服分支新增，模擬重播）。</summary>
+        internal int RoundOccurrence { get; set; } = 1;
+        /// <summary>從 P5 完整的某一輪開始重播時，那一輪實際用的潘多拉面向（弧度；不是介面選項，繁中服分支新增）。</summary>
+        internal float? RoundFacing { get; set; }
 
         private Round _round;
 
@@ -61,7 +65,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         protected override void PrepareExercise()
-            => _round = new Round(this, 0, 1, Order, (float)Facing.DirToRad(8));
+            => _round = new Round(this, 0, RoundOccurrence, Order, RoundFacing ?? (float)Facing.DirToRad(8));
 
         protected override SimPosition InitialPartyPosition(int slot) => _round.InitialPartyPosition(slot);
 
@@ -72,7 +76,7 @@ namespace Simulant.Content.U7a.Presets
             return timeline;
         }
 
-        internal sealed class Round
+        internal sealed class Round : Simulant.SimReplay.IReplaySegmentOwner
         {
             private const int RoundCount = 4;
             private const double RoundInterval = 4.645;
@@ -98,6 +102,8 @@ namespace Simulant.Content.U7a.Presets
             private readonly float[] _beamHeading = new float[2];
             private readonly double[,] _resistanceUntil = new double[2, 8];
 
+            private volatile bool _facingDecided;
+
             internal Round(U7aPreset preset, double offset, int occurrence, PolarizingOrder order, float? facing = null)
             {
                 _preset = preset;
@@ -108,6 +114,23 @@ namespace Simulant.Content.U7a.Presets
                 _startFacing = facing;
                 _beamArea = ActionArea.FromAction(BeamActions[0]);
                 _facing = facing.GetValueOrDefault();
+                // 繁中服分支（模擬重播，使用者決定 2026-12-13）：P5 完整裡每一輪星靈之劍是自己的段落（鍵是單獨預設的類別全名）。
+                // 這一輪沒有抽籤，段落用來對齊時間與從這一輪開始重播。
+                if (!(preset is P53星灵之剑))
+                    preset.IssueRoundSegment(this, typeof(P53星灵之剑), preset.Origin + offset);
+            }
+
+            /// <summary>單獨預設的選項值，加上實際用的潘多拉面向（這一輪開始後才知道）。</summary>
+            IReadOnlyList<KeyValuePair<string, string>> Simulant.SimReplay.IReplaySegmentOwner.DescribeOptionValues()
+            {
+                var values = new List<KeyValuePair<string, string>>
+                {
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(Order), _order),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(RoundOccurrence), _occurrence)
+                };
+                if (_facingDecided)
+                    values.Add(Simulant.SimReplay.ReplayOptionValue.Of(nameof(RoundFacing), (float?)_facing));
+                return values;
             }
 
             internal SimPosition InitialPartyPosition(int slot) => Stack(0, slot);
@@ -118,6 +141,7 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(0, () =>
                 {
                     _facing = _startFacing ?? _scene.PandoraHeading;
+                    _facingDecided = true;
                     _scene.LockPandoraFacing();
                     if (_startFacing.HasValue)
                     {

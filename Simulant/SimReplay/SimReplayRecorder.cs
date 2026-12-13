@@ -96,6 +96,10 @@ namespace Simulant.SimReplay
         internal void Anchor(SimPresetBase run, double origin)
             => Guard(() => Emit(SimReplayLines.Anchor(Now, run.SegmentKey, run.Segment?.Occurrence ?? 0, origin)));
 
+        /// <summary>不是預設的段落（串接時拆成段落的回合）的零點。</summary>
+        internal void Anchor(SegmentStreams streams, double origin)
+            => Guard(() => Emit(SimReplayLines.Anchor(Now, streams.Key, streams.Occurrence, origin)));
+
         /// <summary>每 0.1 秒取樣一次隊員與敵人，直到記錄結束。</summary>
         internal void BeginSampling(SimScheduler scheduler, SimPresetBase run)
         {
@@ -182,7 +186,7 @@ namespace Simulant.SimReplay
                     try
                     {
                         // 父預設可能在串接後用程式改過子段落的選項，所以結尾才記，記的是段落實際用的值。
-                        if (segment.Owner is SimPresetBase owner)
+                        if (segment.Owner is IReplaySegmentOwner owner)
                             foreach (var option in owner.DescribeOptionValues())
                                 lines.Add(SimReplayLines.OptionValue(segment.Key, segment.Occurrence, option.Key, option.Value));
                     }

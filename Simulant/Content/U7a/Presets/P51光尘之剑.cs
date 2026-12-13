@@ -44,6 +44,11 @@ namespace Simulant.Content.U7a.Presets
         [SimOption] internal Dir4 CenterDir4 { get; set; }
         [SimOption] internal Dir4 FirstLineDir4 { get; set; }
         [SimOption] internal ExerciseTurn RotateDirection { get; set; }
+        /// <summary>
+        /// 第幾輪（1～3，不是介面選項；繁中服分支新增，模擬重播）。從 P5 完整的第 2、3 輪開始重播時設定，
+        /// 臺詞與自動攻擊照那一輪。
+        /// </summary>
+        internal int RoundOccurrence { get; set; } = 1;
 
         private Round _round;
         internal override bool IsSolo => !GenerateSimulatedParty;
@@ -53,7 +58,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         protected override void PrepareExercise()
-            => _round = new Round(this, 0, 1, CenterDir4, FirstLineDir4, RotateDirection);
+            => _round = new Round(this, 0, RoundOccurrence, CenterDir4, FirstLineDir4, RotateDirection);
 
         protected override SimTimeline BuildExercise()
         {
@@ -66,7 +71,7 @@ namespace Simulant.Content.U7a.Presets
             return timeline;
         }
 
-        internal sealed class Round
+        internal sealed class Round : Simulant.SimReplay.IReplaySegmentOwner
         {
             private const float StepDistance = 5;
             private const float LastLineOriginRadius = 22.001f;
@@ -114,7 +119,11 @@ namespace Simulant.Content.U7a.Presets
             private float _stackCastHeading;
             private Vector2 _leftOfBoss;
             private int _previousMainTank = -1;
+            // 繁中服分支（模擬重播）：這一輪的段落亂數與實際用的選項值。
+            private readonly Random _random;
+            private readonly KeyValuePair<string, string>[] _replayOptions;
 
+            /// <param name="center">地火安全點方向；Random 時用這一輪的開場亂數決定（和單獨執行時依屬性順序抽的相同）。</param>
             internal Round(U7aPreset preset, double offset, int occurrence,
                 Dir4 center, Dir4 firstLine, ExerciseTurn rotation)
             {
@@ -122,6 +131,22 @@ namespace Simulant.Content.U7a.Presets
                 _scene = preset.Scene;
                 _offset = offset;
                 _occurrence = occurrence;
+                // 繁中服分支（模擬重播，使用者決定 2026-12-13）：P5 完整裡每一輪光塵之劍是自己的段落，
+                // 段落鍵是單獨預設的類別全名，從這一輪開始重播時單獨的預設拿到相同的亂數。單獨執行時就是預設本身的段落。
+                var streams = preset is P51光尘之剑 ? null : preset.IssueRoundSegment(this, typeof(P51光尘之剑), preset.Origin + offset);
+                _random = streams?.Exercise ?? preset.Random;
+                var opening = streams?.Opening ?? preset.OpeningRandom ?? preset.Random;
+                center = center.ResolveRandom(opening);
+                firstLine = firstLine.ResolveRandom(opening);
+                rotation = rotation.ResolveRandom(opening);
+                _replayOptions = new[]
+                {
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(GenerateSimulatedParty), true),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(CenterDir4), center),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(FirstLineDir4), firstLine),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(RotateDirection), rotation),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(RoundOccurrence), occurrence)
+                };
                 var centerDir4 = (int)center;
                 var firstDir8 = (int)firstLine * 2;
                 var innerOffset = PolarDir4(Sqrt(50), centerDir4);
@@ -134,6 +159,8 @@ namespace Simulant.Content.U7a.Presets
                 var cornerDirN8 = turn > 0 ? firstDir8 : firstDir8 - 1;
                 _simpleDirsN8 = new[] { cornerDirN8 + 4, cornerDirN8 - turn, cornerDirN8 + turn, cornerDirN8 + 4 };
             }
+
+            IReadOnlyList<KeyValuePair<string, string>> Simulant.SimReplay.IReplaySegmentOwner.DescribeOptionValues() => _replayOptions;
 
             internal SimTimeline Build()
             {
@@ -333,7 +360,8 @@ namespace Simulant.Content.U7a.Presets
                     // 按队员还要走的距离分配反应余量，实际取点和走位继续交给实体。
                     var distance = Distance(_scene.Party[member].Pos, destination.Midpoint()) + destination.DeviationRadius;
                     var spare = deadline - _preset.Now - distance / 6 - 0.18;
-                    var delay = Max(0, Min(0.58, spare)) * (0.15 + 0.85 * _preset.Random.NextDouble());
+                    // 繁中服分支（模擬重播）：改用這一輪自己的段落亂數。
+                    var delay = Max(0, Min(0.58, spare)) * (0.15 + 0.85 * _random.NextDouble());
                     departures.At(_preset.Now + delay, () => _preset.Move(member, destination, deadline, _offset + SplitFormationAt), "隊員穿地火");
                 }
 

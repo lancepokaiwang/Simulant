@@ -82,8 +82,10 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareExercise()
         {
-            _towerAssignment = P52复乐园.ConfiguredAssignment(_host.Configuration);
-            _polarizingOrder = P53星灵之剑.ConfiguredOrder(_host.Configuration);
+            // 繁中服分支（模擬重播）：讀的是 P5-2／P5-3 存下的選項，經過 ReplayableSetting 記進重播檔，重播時照紀錄取回。
+            var assignment = P52复乐园.ConfiguredAssignment(_host.Configuration);
+            _towerAssignment = (ReplayableSetting("P52.TowerRule", assignment.Rule), ReplayableSetting("P52.TowerGroups", assignment.Groups));
+            _polarizingOrder = ReplayableSetting("P53.Order", P53星灵之剑.ConfiguredOrder(_host.Configuration));
             // 繁中服分支（2026-12-12）：全程設定攻略方式時照它（FruStrategy）。
             if (RunStrategy != null)
             {
@@ -134,20 +136,20 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(PullLeadIn + 245.343, ParadiseLost());
             return timeline;
 
+            // 繁中服分支（模擬重播，使用者決定 2026-12-13）：每一輪是自己的段落，隨機的方向由那一輪的段落亂數決定，
+            // 不再用 P5 完整的亂數；同一個種子的結果因此和以前不同。
             void FulgentBlade(double start, int occurrence)
             {
                 var offset = PullLeadIn + start;
                 timeline.At(offset, new P51光尘之剑.Round(this, offset, occurrence,
-                    Dir4.Random.ResolveRandom(Random), Dir4.Random.ResolveRandom(Random),
-                    ExerciseTurn.Random.ResolveRandom(Random)).Build());
+                    Dir4.Random, Dir4.Random, ExerciseTurn.Random).Build());
             }
 
             void ParadiseRegained(double start, int occurrence)
             {
                 var offset = PullLeadIn + start;
                 timeline.At(offset, new P52复乐园.Round(this, offset, occurrence,
-                    ParadiseTower.Random.ResolveRandom(Random), ExerciseTurn.Random.ResolveRandom(Random),
-                    ParadiseWings.Random.ResolveRandom(Random), _towerAssignment.Rule, _towerAssignment.Groups).Build());
+                    ParadiseTower.Random, ExerciseTurn.Random, ParadiseWings.Random, _towerAssignment.Rule, _towerAssignment.Groups).Build());
             }
 
             void PolarizingStrikes(double start, int occurrence)

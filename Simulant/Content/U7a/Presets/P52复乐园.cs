@@ -112,6 +112,8 @@ namespace Simulant.Content.U7a.Presets
         [SimOption] public ParadiseWings Wings { get; set; }
         [SimOption] public ParadiseTowerRule TowerRule { get; set; }
         [SimOption] public ParadiseTowerGroups TowerGroups { get; set; }
+        /// <summary>第幾輪（1～2，不是介面選項；繁中服分支新增，模擬重播）。從 P5 完整的第 2 輪開始重播時設定。</summary>
+        internal int RoundOccurrence { get; set; } = 1;
 
         private Round _round;
 
@@ -120,7 +122,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         protected override void PrepareExercise()
-            => _round = new Round(this, 0, 1, FirstTower, Rotation, Wings, TowerRule, TowerGroups);
+            => _round = new Round(this, 0, RoundOccurrence, FirstTower, Rotation, Wings, TowerRule, TowerGroups);
 
         protected override SimPosition InitialPartyPosition(int slot)
             => Spot(Center + new Vector2((slot & 1) == 0 ? -1.5f : 1.5f, slot < 2 ? -8 : 5), 0.8f);
@@ -132,7 +134,7 @@ namespace Simulant.Content.U7a.Presets
             return timeline;
         }
 
-        internal sealed class Round
+        internal sealed class Round : Simulant.SimReplay.IReplaySegmentOwner
         {
             private const double SecondTowerHit = 17.890;
             private const double SecondCleave = 18.081;
@@ -153,6 +155,10 @@ namespace Simulant.Content.U7a.Presets
             private int _firstCleaveTarget;
             private float _openingHeading;
 
+            // 繁中服分支（模擬重播）：這一輪實際用的選項值。
+            private readonly KeyValuePair<string, string>[] _replayOptions;
+
+            /// <param name="firstTower">第一塔；Random 時用這一輪的開場亂數決定（和單獨執行時依屬性順序抽的相同）。</param>
             internal Round(U7aPreset preset, double offset, int occurrence,
                 ParadiseTower firstTower, ExerciseTurn rotation, ParadiseWings wings, ParadiseTowerRule rule, ParadiseTowerGroups groups)
             {
@@ -160,6 +166,21 @@ namespace Simulant.Content.U7a.Presets
                 _scene = preset.Scene;
                 _offset = offset;
                 _occurrence = occurrence;
+                // 繁中服分支（模擬重播，使用者決定 2026-12-13）：P5 完整裡每一輪復樂園是自己的段落（鍵是單獨預設的類別全名）。
+                var streams = preset is P52复乐园 ? null : preset.IssueRoundSegment(this, typeof(P52复乐园), preset.Origin + offset);
+                var opening = streams?.Opening ?? preset.OpeningRandom ?? preset.Random;
+                firstTower = firstTower.ResolveRandom(opening);
+                rotation = rotation.ResolveRandom(opening);
+                wings = wings.ResolveRandom(opening);
+                _replayOptions = new[]
+                {
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(FirstTower), firstTower),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(Rotation), rotation),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(Wings), wings),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(TowerRule), rule),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(TowerGroups), groups),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(RoundOccurrence), occurrence)
+                };
                 _firstDirN3 = (int)firstTower + 1; // 三塔枚举从南起算，南对应 dirN3 的 1。
                 _step = rotation == ExerciseTurn.Clockwise ? -1 : 1;
                 _darkFirst = wings == ParadiseWings.DarkFirst;
@@ -174,6 +195,8 @@ namespace Simulant.Content.U7a.Presets
                 _shownTether = -1;
                 _trackingWing = -1;
             }
+
+            IReadOnlyList<KeyValuePair<string, string>> Simulant.SimReplay.IReplaySegmentOwner.DescribeOptionValues() => _replayOptions;
 
             internal SimTimeline Build()
             {

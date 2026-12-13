@@ -29,7 +29,7 @@ namespace Simulant.Simulation
     }
 
     /// <summary>练习的场地、选项和时间轴入口。每轮使用独立实例执行，界面实例保留选项。</summary>
-    public abstract class SimPresetBase
+    public abstract class SimPresetBase : Simulant.SimReplay.IReplaySegmentOwner
     {
         public abstract int TerritoryId
         {
@@ -135,6 +135,43 @@ namespace Simulant.Simulation
             Simulant.SimReplay.ReplayCapture.Current?.Setting(this, name, liveValue);
             return liveValue;
         }
+
+        /// <summary><see cref="ReplayableSetting(string, string)"/> 的型別版本：值用不變文化字串記錄與取回。</summary>
+        internal T ReplayableSetting<T>(string name, T liveValue)
+        {
+            var converter = System.ComponentModel.TypeDescriptor.GetConverter(typeof(T));
+            var text = ReplayableSetting(name, converter.ConvertToInvariantString(liveValue));
+            try
+            {
+                return (T)converter.ConvertFromInvariantString(text);
+            }
+            catch (Exception)
+            {
+                // 紀錄的值在這個版本已經不存在（例如列舉改名）：用目前的值。
+                return liveValue;
+            }
+        }
+
+        /// <summary>
+        /// 串接時拆成獨立段落的回合（不是預設，例如 P5 完整裡的光塵之劍）索取自己的段落亂數（繁中服分支新增，模擬重播）。
+        /// 段落鍵用單獨預設的類別全名，所以從這一輪開始重播時，單獨的預設拿到的亂數和當時相同。
+        /// </summary>
+        /// <param name="owner">回合本身；結尾記錄選項值時用（實作 IReplaySegmentOwner 時）。</param>
+        /// <param name="standalone">這種回合的單獨預設型別。</param>
+        /// <param name="origin">這一輪的零點（排程器的絕對秒數）。</param>
+        /// <returns>沒有段落亂數來源（舊流程）時為 null。</returns>
+        internal SegmentStreams IssueRoundSegment(object owner, Type standalone, double origin)
+        {
+            if (RandomSource == null)
+                return null;
+
+            var streams = RandomSource.Issue(owner, standalone.FullName, Segment);
+            Simulant.SimReplay.ReplayCapture.Current?.Segment(streams);
+            Simulant.SimReplay.ReplayCapture.Current?.Anchor(streams, origin);
+            return streams;
+        }
+
+        IReadOnlyList<KeyValuePair<string, string>> Simulant.SimReplay.IReplaySegmentOwner.DescribeOptionValues() => DescribeOptionValues();
 
         /// <summary>本段落目前每個選項屬性的值（屬性名稱、不變文化字串），重播檔結尾記錄用（繁中服分支新增，模擬重播）。</summary>
         internal IReadOnlyList<KeyValuePair<string, string>> DescribeOptionValues()

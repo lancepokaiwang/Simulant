@@ -168,9 +168,16 @@ namespace Simulant.Simulation
         private readonly Dictionary<string, int> _occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly List<SegmentStreams> _issued = new List<SegmentStreams>();
 
-        internal SegmentRandomSource(int sessionSeed)
+        /// <param name="firstOccurrence">
+        /// 某個段落鍵第一次發出時從第幾次開始（0 起算）。從段落開始重播時用：
+        /// 例如紀錄裡第 3 輪光塵之劍，單獨執行時第一次發出的就要是第 2 次（0 起算）的亂數。
+        /// </param>
+        internal SegmentRandomSource(int sessionSeed, IReadOnlyDictionary<string, int> firstOccurrence = null)
         {
             SessionSeed = sessionSeed;
+            if (firstOccurrence != null)
+                foreach (var pair in firstOccurrence)
+                    _occurrences[pair.Key ?? string.Empty] = Math.Max(0, pair.Value);
         }
 
         internal int SessionSeed { get; }

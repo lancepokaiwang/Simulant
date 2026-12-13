@@ -1,5 +1,6 @@
 using Simulant.Simulation;
 using System;
+using System.Collections.Generic;
 using Xunit;
 
 namespace Simulant.Tests
@@ -97,6 +98,29 @@ namespace Simulant.Tests
             var child = source.Issue(new object(), "Child", root);
             Assert.Null(root.Parent);
             Assert.Same(root, child.Parent);
+        }
+
+        [Fact]
+        public void First_occurrence_can_start_later()
+        {
+            var full = new SegmentRandomSource(77);
+            full.Issue(new object(), "P51");
+            full.Issue(new object(), "P51");
+            var third = full.Issue(new object(), "P51");
+
+            var entry = new SegmentRandomSource(77, new Dictionary<string, int> { ["P51"] = 2 });
+            var first = entry.Issue(new object(), "P51");
+            Assert.Equal(2, first.Occurrence);
+            Assert.Equal(third.Exercise.Seed, first.Exercise.Seed);
+            Assert.Equal(third.Opening.Next(), first.Opening.Next());
+            Assert.Equal(3, entry.Issue(new object(), "P51").Occurrence);
+        }
+
+        [Fact]
+        public void Other_keys_still_start_at_zero()
+        {
+            var entry = new SegmentRandomSource(77, new Dictionary<string, int> { ["P51"] = 2 });
+            Assert.Equal(0, entry.Issue(new object(), "P52").Occurrence);
         }
 
         [Fact]
