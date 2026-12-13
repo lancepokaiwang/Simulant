@@ -1,4 +1,6 @@
 using Simulant.Core.Entity;
+using Simulant.Game;
+using Simulant.Simulation.Mechanics;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
