@@ -57,6 +57,22 @@ namespace Simulant.Core
             }
         }
 
+        /// <summary>
+        /// 暫停練習者技能那一邊的排程（週期效果、自動攻擊等）；繁中服分支新增，模擬重播暫停時和副本的排程一起停。
+        /// </summary>
+        internal void PauseSimulation()
+        {
+            lock (_gate)
+                _scheduler?.Pause();
+        }
+
+        /// <summary>恢復 <see cref="PauseSimulation"/> 暫停的排程（繁中服分支新增）。</summary>
+        internal void ResumeSimulation()
+        {
+            lock (_gate)
+                _scheduler?.Resume();
+        }
+
         internal void ResetCooldowns()
         {
             if (!_host.FirewallEnabled)

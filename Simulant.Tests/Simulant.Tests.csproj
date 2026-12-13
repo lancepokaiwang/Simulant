@@ -65,6 +65,10 @@
 		<Compile Include="..\Simulant\SimReplay\SimReplayReader.cs" Link="Linked\SimReplayReader.cs" />
 		<Compile Include="..\Simulant\SimReplay\SimReplayWriter.cs" Link="Linked\SimReplayWriter.cs" />
 		<Compile Include="..\Simulant\SimReplay\SimReplayFiles.cs" Link="Linked\SimReplayFiles.cs" />
+		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduler.cs" Link="Linked\SimScheduler.cs" />
+		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduledAction.cs" Link="Linked\SimScheduledAction.cs" />
+		<Compile Include="..\Simulant\Simulation\Timeline\SimTimeline.cs" Link="Linked\SimTimeline.cs" />
+		<Compile Include="..\Simulant\Simulation\Mechanics\SimMechanicFailedException.cs" Link="Linked\SimMechanicFailedException.cs" />
 	</ItemGroup>
 
 </Project>

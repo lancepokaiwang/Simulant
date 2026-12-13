@@ -26,6 +26,8 @@ namespace Simulant.Simulation.Timeline
         private bool _drainingFailure;
         private bool _disposed;
         private bool _executing;
+        // 繁中服分支（模擬重播）：暫停時時鐘停止、不取出任何節點。
+        private bool _paused;
         private double _currentNodeSeconds;
         private double _nativePresentationUntil;
 
@@ -75,6 +77,48 @@ namespace Simulant.Simulation.Timeline
 
         public bool IsSchedulerThread => Thread.CurrentThread == _worker;
 
+        /// <summary>是否暫停中（繁中服分支新增，模擬重播用）。</summary>
+        internal bool IsPaused
+        {
+            get
+            {
+                lock (_gate)
+                    return _paused;
+            }
+        }
+
+        /// <summary>
+        /// 暫停（繁中服分支新增，模擬重播用）：時鐘停止，正在執行的節點跑完後不再取出節點；暫停中照常可以排入節點。
+        /// 已停止的排程器不受影響。
+        /// </summary>
+        internal void Pause()
+        {
+            lock (_gate)
+            {
+                if (_cancelled || _paused)
+                    return;
+
+                _paused = true;
+                _clock.Stop();
+                Monitor.PulseAll(_gate);
+            }
+        }
+
+        /// <summary>從暫停的時間點繼續（繁中服分支新增）。已停止的排程器不會恢復。</summary>
+        internal void Resume()
+        {
+            lock (_gate)
+            {
+                if (_cancelled || !_paused)
+                    return;
+
+                _paused = false;
+                if (_started)
+                    _clock.Start();
+                Monitor.PulseAll(_gate);
+            }
+        }
+
         /// <summary>每個節點開始執行前呼叫（名稱、排定秒數、實際秒數），供日誌追蹤使用；回呼的例外會被忽略（繁中服分支新增）。</summary>
         internal Action<string, double, double> NodeTrace { get; set; }
 
@@ -97,7 +141,9 @@ namespace Simulant.Simulation.Timeline
                 if (_started)
                     return;
 
-                _clock.Start();
+                // 繁中服分支（模擬重播）：開始前就暫停時，時鐘等恢復才開始走。
+                if (!_paused)
+                    _clock.Start();
 
                 try
                 {
@@ -344,6 +390,13 @@ namespace Simulant.Simulation.Timeline
             {
                 while (!_cancelled)
                 {
+                    // 繁中服分支（模擬重播）：暫停中不取出節點，等恢復或停止。
+                    if (_paused)
+                    {
+                        Monitor.Wait(_gate);
+                        continue;
+                    }
+
                     if (_heap.Count == 0 && !_drainingFailure)
                     {
                         Monitor.Wait(_gate);
