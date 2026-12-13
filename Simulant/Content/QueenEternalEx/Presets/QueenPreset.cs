@@ -206,8 +206,10 @@ namespace Simulant.Content.QueenEternalEx.Presets
                 return;
 
             var shape = Root._fallsSuspended ? ArenaShape.Normal : Shape;
+            // 土之虛景浮空的人可以在平台以外的地方（正方形範圍內）。
             var fallen = Enumerable.Range(0, Arena.Party.Count)
-                .Where(slot => IsAlive(slot) && !ArenaData.Contains(shape, Arena.Party[slot].JudgementPosition - Center)).ToArray();
+                .Where(slot => IsAlive(slot) && !ArenaData.Contains(shape == ArenaShape.Earth && IsFlying(slot) ? ArenaShape.Normal : shape,
+                    Arena.Party[slot].JudgementPosition - Center)).ToArray();
             foreach (var slot in fallen)
                 Report(MechanicError.Boundary("場地邊緣", slot));
             Kill(fallen, "摔落");
@@ -251,15 +253,95 @@ namespace Simulant.Content.QueenEternalEx.Presets
 
         /// <summary>暫時不判定摔落（場地變形的過渡期），直到下一次 ChangeArena。</summary>
         protected void SuspendFalls() => Root._fallsSuspended = true;
+        /// <summary>恢復摔落判定（不換場地時用）。</summary>
+        protected void ResumeFalls() => Root._fallsSuspended = false;
         private bool _fallsSuspended;
 
+        // ── 浮空（土之虛景的重力異常）──
+        private readonly bool[] _flying = new bool[8];
+        /// <summary>浮空或落地時，自己對自己播放的特效。〔記錄檔：ActorControl 0xB8，參數 0x94D〕</summary>
+        private const uint GravityToggleVfx = 0x94D;
+        /// <summary>重力固定的秒數。〔記錄檔：約 1.0～1.3 秒〕</summary>
+        internal const float GravityLockSeconds = 1.1f;
+        private const float PermanentStatusSeconds = 9999;
+
+        /// <summary>這名隊員目前是否浮空。</summary>
+        protected bool IsFlying(int slot) => slot >= 0 && slot < Root._flying.Length && Root._flying[slot];
+
+        /// <summary>浮空或落地：附加或移除重力異常與同時出現的狀態，並附加約 1 秒的重力固定。</summary>
+        protected void SetFlying(int slot, bool flying)
+        {
+            if (slot < 0 || slot >= Root._flying.Length || Root._flying[slot] == flying)
+                return;
+            Root._flying[slot] = flying;
+            if (slot >= Arena.Party.Count || !Arena.Party[slot].IsActive)
+                return;
+            var actor = Arena.Party[slot];
+            actor.ActorControl(ActorControlCategory.TargetVFX, GravityToggleVfx, actor.Id, actor.Id);
+            actor.SetStatus(StatusId.重力固定, GravityLockSeconds, 0, Boss);
+            if (flying)
+            {
+                actor.SetStatus(StatusId.重力異常, PermanentStatusSeconds, 0x15E, Boss);
+                actor.SetStatus(StatusId.重力異常_附帶2, PermanentStatusSeconds, 0, Boss);
+                actor.SetStatus(StatusId.重力異常_附帶1, PermanentStatusSeconds, 0x21, Boss);
+            }
+            else
+            {
+                actor.RemoveStatus(StatusId.重力異常, Boss);
+                actor.RemoveStatus(StatusId.重力異常_附帶2, Boss);
+                actor.RemoveStatus(StatusId.重力異常_附帶1, Boss);
+            }
+        }
+
+        /// <summary>全員落地（土之虛景結束或停止模擬時）。</summary>
+        protected void ClearFlying()
+        {
+            for (var slot = 0; slot < Root._flying.Length; slot++)
+            {
+                if (!Root._flying[slot])
+                    continue;
+                Root._flying[slot] = false;
+                if (slot >= Arena.Party.Count || !Arena.Party[slot].IsActive)
+                    continue;
+                var actor = Arena.Party[slot];
+                actor.RemoveStatus(StatusId.重力異常, Boss);
+                actor.RemoveStatus(StatusId.重力異常_附帶2, Boss);
+                actor.RemoveStatus(StatusId.重力異常_附帶1, Boss);
+            }
+        }
+
+        /// <summary>經過途經點（絕對座標）再到站位；沒有途經點時同 Move（急）。</summary>
+        protected void MoveVia(int slot, IReadOnlyList<Vector2> waypoints, SimPosition destination, double arrive, double hold)
+        {
+            if (waypoints == null || waypoints.Count == 0)
+            {
+                Move(slot, destination, arrive, hold, urgent: true);
+                return;
+            }
+            if (!IsSolo && IsSimulated(slot) && CanDirect(slot))
+                Scene.Party[slot].MoveForMechanic(destination, waypoints, Origin + arrive, Origin + hold);
+        }
+
         private void ResetIdleArea()
-            => Arena.EntityManager.IdleAreaFilter = position => ArenaData.Contains(Shape, position - Center, ArenaData.IdleEdgeMargin);
+            => Arena.EntityManager.IdleAreaFilter = position => ArenaData.Contains(Shape, position - Center, ArenaData.IdleEdgeMargin)
+                // 土之虛景空閒時不要走進重力井（會切換浮空）。
+                && (Shape != ArenaShape.Earth || ArenaData.GravityWells.All(well => Vector2.Distance(position - Center, well) > ArenaData.GravityWellRadius + 1));
 
         // 中途停止時，如果場地還是變形的狀態，由流程最上層的預設恢復。
         protected override void OnStop()
         {
             base.OnStop();
+            if (!Embedded && Scene != null)
+            {
+                try
+                {
+                    ClearFlying();
+                }
+                catch (Exception)
+                {
+                    // 停止時隊員可能已經被清除。
+                }
+            }
             if (Embedded || Scene == null || Shape == ArenaShape.Normal)
                 return;
             try

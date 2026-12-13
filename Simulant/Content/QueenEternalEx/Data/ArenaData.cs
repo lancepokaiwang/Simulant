@@ -54,6 +54,8 @@ namespace Simulant.Content.QueenEternalEx.Data
                     return InRect(p, -WindPlatformHalfWidth, WindPlatformHalfWidth, WindNorthTop, WindNorthBottom)
                         || InRect(p, -WindPlatformHalfWidth, WindPlatformHalfWidth, WindSouthTop, WindSouthBottom)
                         || InConvex(p, WindDiagonal1) || InConvex(p, WindDiagonal2);
+                case ArenaShape.Earth:
+                    // 土之虛景：沒有浮空的人只能站在平台上；浮空的人由 QueenPreset 改用正方形判定。
                 case ArenaShape.EarthPlatforms:
                     return OnEarthPlatform(p);
                 case ArenaShape.Ice:
@@ -67,6 +69,22 @@ namespace Simulant.Content.QueenEternalEx.Data
         /// <summary>土之虛景的平台：東西各一個，中心 (±8, −6)、半寬 4、半高 8。〔BossMod〕</summary>
         internal static bool OnEarthPlatform(Vector2 offset)
             => Math.Abs(Math.Abs(offset.X) - 8) <= 4 && Math.Abs(offset.Y + 6) <= 8;
+
+        /// <summary>
+        /// 土之虛景平台上的重力井（使用者稱「浮空裝置」）：踩進去浮空，再踩一次落地。
+        /// 〔推論〕位置與半徑由記錄檔裡切換浮空的瞬間各人的位置推得：中心在兩個平台的中央 (±8, −6)，切換時離中心約 1～3 米，取半徑 2.5。
+        /// </summary>
+        internal static readonly Vector2[] GravityWells = { new Vector2(-8, -6), new Vector2(8, -6) };
+        internal const float GravityWellRadius = 2.5f;
+
+        /// <summary>offset 所在的重力井編號（0 西、1 東），不在井裡為 −1。</summary>
+        internal static int GravityWellAt(Vector2 offset)
+        {
+            for (var i = 0; i < GravityWells.Length; i++)
+                if (Vector2.Distance(offset, GravityWells[i]) <= GravityWellRadius)
+                    return i;
+            return -1;
+        }
 
         private static bool InRect(Vector2 p, float x0, float x1, float y0, float y1) => p.X >= x0 && p.X <= x1 && p.Y >= y0 && p.Y <= y1;
 
