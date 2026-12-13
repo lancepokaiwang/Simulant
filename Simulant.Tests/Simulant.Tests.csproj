@@ -58,6 +58,7 @@
 		<Compile Include="..\Simulant\Simulation\Geometry\ActionArea.cs" Link="Linked\ActionArea.cs" />
 		<Compile Include="..\Simulant\Utils\Maths.cs" Link="Linked\Maths.cs" />
 		<Compile Include="..\Simulant\Utils\Maths.DirX.cs" Link="Linked\Maths.DirX.cs" />
+		<Compile Include="..\Simulant\Simulation\SegmentRandom.cs" Link="Linked\SegmentRandom.cs" />
 	</ItemGroup>
 
 </Project>
