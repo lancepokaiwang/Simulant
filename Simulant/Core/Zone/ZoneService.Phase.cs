@@ -104,6 +104,7 @@ namespace Simulant.Core.Zone
                     if (ready && useDefaults)
                     {
                         ready = EnvironmentService.TryReadDefaultMapEffects(director, defaults.RequiredMapEffectCount, out var flags);
+                        PhaseData.ApplyDefaultOverrides((int)territoryId, flags);
                         mapEffectFlags = flags;
                         state += $"；場地效果槽位已就緒={ready}";
                     }

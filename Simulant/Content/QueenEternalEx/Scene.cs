@@ -4,6 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Runtime;
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace Simulant.Content.QueenEternalEx
@@ -37,6 +38,22 @@ namespace Simulant.Content.QueenEternalEx
         internal const uint TwisterNameId = 13612;
         /// <summary>這個副本的副本控制器編號。〔記錄檔：兩次進本都相同〕</summary>
         internal const uint DirectorId = 0x80034E83;
+
+        /// <summary>
+        /// 場地紅色警報特效的槽位〔記錄檔〕：絕對君權與永恆君權讀條開始時播放 0x0008（之後狀態 0x0004，警報開啟），
+        /// 結束時播放 0x0002（之後狀態 0x0001，警報關閉）。
+        /// </summary>
+        internal const int AlarmMapEffectSlot = 0x03;
+        internal const ushort AlarmOffTimeline = 0x0001;
+
+        /// <summary>
+        /// 「自動讀取」時改用的槽位動畫。通用預設把每個槽位設成 4，這個槽位的 4 是紅色警報開啟的樣子（使用者 2026-12-12 回報），
+        /// 實戰開打時沒有警報，所以改成關閉的狀態。記錄檔沒有進場時的初始狀態，其他槽位維持通用預設。
+        /// </summary>
+        internal static readonly IReadOnlyDictionary<int, ushort> DefaultMapEffectOverrides = new Dictionary<int, ushort>
+        {
+            [AlarmMapEffectSlot] = AlarmOffTimeline,
+        };
 
         /// <summary>場地中心。</summary>
         internal static readonly Vector2 Center = new Vector2(100, 100);

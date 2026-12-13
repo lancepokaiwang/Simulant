@@ -28,6 +28,10 @@ namespace Simulant.Content.QueenEternalEx.Presets
         // 階段的天氣、音樂與場地效果尚未定義，先用地圖的預設值。
         public override PhaseData Phase => PhaseData.TerritoryDefaults;
 
+        /// <summary>開始與停止模擬時關閉紅色警報（絕對君權、永恆君權開啟；中途停止時不會留著）。</summary>
+        public override IReadOnlyList<ushort?> InitialMapEffects { get; } =
+            Enumerable.Range(0, Scene.AlarmMapEffectSlot + 1).Select(slot => slot == Scene.AlarmMapEffectSlot ? Scene.AlarmOffTimeline : (ushort?)null).ToArray();
+
         protected static Vector2 Center => Scene.Center;
         /// <summary>承載技能演出的假人，整個流程共用場景上的同一批（串接時子段落用的數量不超過最上層）。</summary>
         internal SimActor[] Helpers => Scene.Helpers;

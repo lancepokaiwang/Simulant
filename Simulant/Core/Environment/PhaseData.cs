@@ -33,6 +33,40 @@ namespace Simulant.Core.Environment
             => $"[階段] {Name}";
 
         private static Dictionary<int, Type> _territoryCache = null;
+
+        /// <summary>
+        /// 「自動讀取」時個別槽位改用的動畫（繁中服分支新增）。通用的預設是把當前場景有的槽位都播放 4，
+        /// 少數副本有槽位在 4 時是特效開啟的樣子（例如極 永恆女王的紅色警報），由場景類別的靜態欄位
+        /// <c>DefaultMapEffectOverrides</c>（槽位 → 動畫）指定。只改當前場景有的槽位。
+        /// </summary>
+        internal static void ApplyDefaultOverrides(int territoryId, ushort?[] flags)
+        {
+            var type = GetTerritoryType(territoryId);
+            var field = type?.GetField("DefaultMapEffectOverrides", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            if (field == null)
+                return;
+            RuntimeHelpers.RunClassConstructor(type.TypeHandle);
+            if (!(field.GetValue(null) is IReadOnlyDictionary<int, ushort> overrides))
+                return;
+            foreach (var pair in overrides)
+                if (pair.Key >= 0 && pair.Key < flags.Length && flags[pair.Key].HasValue)
+                    flags[pair.Key] = pair.Value;
+        }
+
+        private static Type GetTerritoryType(int territoryId)
+        {
+            _territoryCache = _territoryCache ?? Assembly.GetExecutingAssembly()
+                .GetTypes()
+                .Select(t => new
+                {
+                    Type = t,
+                    Attr = t.GetCustomAttribute<SimTerritoryAttribute>()
+                })
+                .Where(x => x.Attr != null)
+                .ToDictionary(x => x.Attr.TerritoryId, x => x.Type); // does not allow duplicated ids for now
+            return _territoryCache.TryGetValue(territoryId, out var type) ? type : null;
+        }
+
         public static List<PhaseData> GetPhases(int territoryId)
         {
             _territoryCache = _territoryCache ?? Assembly.GetExecutingAssembly()
