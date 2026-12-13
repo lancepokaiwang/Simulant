@@ -568,15 +568,29 @@ namespace Simulant.Content.QueenEternalEx.Presets
                 var well = ArenaData.GravityWells[i];
                 if (SegmentDistance(a, b, well) >= WellAvoidRadius)
                     continue;
-                var candidates = new[] { new Vector2(0, -3.6f), new Vector2(0, 3.6f), new Vector2(-3.6f, 0), new Vector2(3.6f, 0) }
-                    .Select(d => well + d)
+                var around = AroundWell.Select(d => well + d).ToArray();
+                var single = around
                     .Where(c => SegmentDistance(a, c, well) >= WellAvoidRadius && SegmentDistance(c, b, well) >= WellAvoidRadius)
                     .OrderBy(c => Vector2.Distance(a, c) + Vector2.Distance(c, b)).ToArray();
-                if (candidates.Length > 0)
-                    return new[] { candidates[0] };
+                if (single.Length > 0)
+                    return new[] { single[0] };
+                // 起點或終點離井很近時（例如隕石的兩個位置在井的兩側），繞兩個點。
+                var pair = around.SelectMany(c1 => around.Where(c2 => c2 != c1).Select(c2 => (c1, c2)))
+                    .Where(x => SegmentDistance(a, x.c1, well) >= WellAvoidRadius && SegmentDistance(x.c1, x.c2, well) >= WellAvoidRadius
+                        && SegmentDistance(x.c2, b, well) >= WellAvoidRadius)
+                    .OrderBy(x => Vector2.Distance(a, x.c1) + Vector2.Distance(x.c1, x.c2) + Vector2.Distance(x.c2, b)).ToArray();
+                if (pair.Length > 0)
+                    return new[] { pair[0].c1, pair[0].c2 };
             }
             return Array.Empty<Vector2>();
         }
+
+        /// <summary>繞井的途經點（相對井的中心，離中心 3.6～4.2 米，都在平台上）。</summary>
+        private static readonly Vector2[] AroundWell =
+        {
+            new Vector2(0, -3.6f), new Vector2(0, 3.6f), new Vector2(-3.6f, 0), new Vector2(3.6f, 0),
+            new Vector2(-3, -3), new Vector2(3, -3), new Vector2(-3, 3), new Vector2(3, 3),
+        };
 
         private static float SegmentDistance(Vector2 a, Vector2 b, Vector2 p)
         {

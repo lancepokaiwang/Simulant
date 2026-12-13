@@ -224,7 +224,20 @@ namespace Simulant.Content.QueenEternalEx.Presets
                     // 場地變形前先站到兩條斜通道的交叉點（記錄檔：大家在變形前從首領前面走到這裡）。
                     MoveAll(slot => Spot(Center + Crossing, 1), WindArenaAt - 0.3, LawsOfWindCastAt + 1, urgent: true);
                 }, "虛景切換（風）")
-                .At(WindArenaAt, () => ChangeArena(ArenaShape.Wind), "場地變成風之虛景")
+                .At(WindArenaAt, () =>
+                {
+                    ChangeArena(ArenaShape.Wind);
+                    // 〔記錄檔〕虛景切換後全員被送到兩條斜通道的交叉點 (0, −7.5)。途中不判定摔落。
+                    SuspendFalls();
+                    foreach (var actor in AliveParty.ToArray())
+                    {
+                        var target = Center + Crossing;
+                        var distance = Vector2.Distance(actor.Pos, target);
+                        if (distance >= 0.05f)
+                            SimKnockback.Resolve(Scheduler, new[] { actor }, KnockbackEffect.Directional((float)actor.Pos.HeadingTo(target), distance, 0.8f), ignoreImmunity: true);
+                    }
+                }, "場地變成風之虛景")
+                .At(WindArenaAt + 1.1, ResumeFalls, "落到交叉點")
                 .At(LawsOfWindCastAt, () => CastBoss(ActionId.風之律法, LawsOfWindCastShown), "風之律法讀條")
                 .At(LawsOfWindCastAt + 1.2, () => MoveAll(slot => GroupSpot(slot, GroupOf(slot) == 0 ? AeroquellWest : AeroquellEast, 0.6f),
                     AeroquellAt - 1, AeroquellAt + 0.2, urgent: true), "兩組到斜通道上準備分攤")
