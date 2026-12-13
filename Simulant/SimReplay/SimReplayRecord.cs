@@ -27,6 +27,28 @@ namespace Simulant.SimReplay
         internal EndEntry End;
         /// <summary>最後一行寫到一半就中斷（插件或遊戲當掉），已略過那一行。</summary>
         internal bool Truncated;
+
+        /// <summary>
+        /// 最上層預設（標頭 preset，第 0 次）結尾時某個選項屬性的值（OV 行）。
+        /// 依輸出扣血這類由最上層決定的選項，從段落開始重播時要照這個值。
+        /// </summary>
+        internal bool TryGetRootOptionValue(string property, out string value)
+        {
+            value = null;
+            if (!Header.TryGetValue("preset", out var root) || string.IsNullOrEmpty(root))
+                return false;
+
+            foreach (var entry in OptionValues)
+            {
+                if (entry.SegmentKey == root && entry.Occurrence == 0 && entry.Property == property)
+                {
+                    value = entry.Value;
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     internal sealed class SettingEntry

@@ -264,20 +264,26 @@ namespace Simulant.UI
             CloseReplayControls();
             var host = _host;
             _replayControlsLaunch = launch;
+            // 最終審查 I-1：外掛自己關掉這個視窗（開始下一場、換一個重播）時先斷開連結，視窗送出的停止就不會停掉新的模擬。
+            var link = new ReplayWindowLink();
+            _replayControlsLink = link;
             _replayControls = FormEx.ShowOnSta(() => new ReplayControlForm(launch.Model, ReadReplayState,
                     segment => PostQuickControlAction(() => _ = StartReplayAsync(segment, retry: true)),
                     () => PostQuickControlAction(PlayReplay),
                     () => PostQuickControlAction(() => _session?.Pause()),
-                    () => PostQuickControlAction(() =>
+                    link.Guard(() => PostQuickControlAction(() =>
                     {
+                        if (link.IsDetached)
+                            return;
                         CancelLoop();
                         StopCurrentSession();
-                    })),
+                    }))),
                 error => host.LogError("重播視窗出錯：" + error.Message),
                 form => form.Show());
         }
 
         private ReplayLaunch _replayControlsLaunch;
+        private ReplayWindowLink _replayControlsLink;
 
         /// <summary>播放：暫停中就恢復；已經結束就從同一個起點重新開始。</summary>
         private void PlayReplay()
@@ -297,13 +303,14 @@ namespace Simulant.UI
             var controls = _replayControls;
             _replayControls = null;
             _replayControlsLaunch = null;
+            // 由這裡關閉時不要再要求停止：在關閉之前、同一個執行緒上斷開（不能用 TryPost，關閉中送出的動作會被略過）。
+            _replayControlsLink?.Detach();
+            _replayControlsLink = null;
             if (controls == null)
                 return;
 
             try
             {
-                // 由這裡關閉時不要再要求停止。
-                controls.TryPost(form => form.OwnerClosing = true);
                 controls.Dispose();
             }
             catch (Exception error)

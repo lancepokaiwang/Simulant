@@ -241,6 +241,38 @@ namespace Simulant.Simulation
                 actor.TakeDamage(actor.Entity.HP);
         }
 
+        /// <summary>
+        /// 由流程最上層的預設決定、串接的子段落跟著最上層的選項屬性名稱（繁中服分支新增，模擬重播，最終審查 I-3），
+        /// 例如依輸出扣血。從段落開始重播時，單獨的預設自己就是最上層，這些屬性要照紀錄裡最上層預設當時的值。
+        /// </summary>
+        internal virtual IEnumerable<string> RootGovernedOptions => Array.Empty<string>();
+
+        /// <summary>從段落開始重播時，把 <see cref="RootGovernedOptions"/> 設成紀錄最上層預設結尾時的值；紀錄沒有時不動。</summary>
+        private protected void ApplyRootGovernedOptions(Simulant.SimReplay.ReplayPlayback replay)
+        {
+            foreach (var name in RootGovernedOptions)
+            {
+                if (!replay.Record.TryGetRootOptionValue(name, out var raw))
+                    continue;
+
+                var property = GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (property == null || !property.CanWrite || property.GetIndexParameters().Length != 0)
+                    continue;
+
+                try
+                {
+                    var value = raw == null ? null
+                        : System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString(raw);
+                    property.SetValue(this, value);
+                    _host.LogSim(FormattableString.Invariant($"重播：選項 {name} = {value}（照紀錄最上層預設當時的值）"));
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning($"重播：「{Name}」的屬性「{name}」無法設成最上層的「{raw}」：{error.Message}");
+                }
+            }
+        }
+
         // ── 重播記錄需要的資訊（繁中服分支新增）；由有場景的子類別提供 ──
         /// <summary>練習者在小隊中的位子（0 起算）；沒有小隊時為 -1。</summary>
         internal virtual int ReplaySelf => -1;
@@ -756,7 +788,10 @@ namespace Simulant.Simulation
                 LoadOptionsFrom(AllOptions);
 
             if (fromSegment)
+            {
                 ApplyRecordedOptionValues(replay);
+                ApplyRootGovernedOptions(replay);
+            }
 
             PlayerSlot = (Role8)(replay.Self + 1);
             DemoMode = replay.Demo;

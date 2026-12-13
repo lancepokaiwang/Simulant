@@ -115,5 +115,73 @@ namespace Simulant.Tests
         [Fact]
         public void Empty_record_has_no_segments()
             => Assert.Empty(ReplaySegments.Build(new SimReplayRecord(), key => true));
+
+        // 最終審查 I-2：從段落開始時，單獨的預設自己演完就停（規格第 5 節），不要播到下一段的零點。
+        [Fact]
+        public void Segment_replay_stops_shortly_after_the_standalone_preset_completes()
+        {
+            var record = FullRun();
+            var round = ReplaySegments.Build(record, key => true).Single(s => s.Key == "P5-1" && s.Occurrence == 0);
+            Assert.Equal(332, ReplaySegments.StopAt(record, round, completedAt: 330));
+            Assert.Equal(400, ReplaySegments.StopAt(record, round, completedAt: null));
+            Assert.Equal(400, ReplaySegments.StopAt(record, round, completedAt: 399));
+        }
+
+        [Fact]
+        public void Whole_run_replay_does_not_stop_at_completion()
+            => Assert.Equal(502, ReplaySegments.StopAt(FullRun(), null, completedAt: 330));
+
+        [Fact]
+        public void Segment_comparison_ends_where_the_standalone_preset_completed()
+        {
+            var round = ReplaySegments.Build(FullRun(), key => true).Single(s => s.Key == "P5-1" && s.Occurrence == 0);
+            Assert.Equal(330, ReplaySegments.ComparisonEnd(332, round, completedAt: 330));
+            Assert.Equal(350, ReplaySegments.ComparisonEnd(350, round, completedAt: null));
+            Assert.Equal(400, ReplaySegments.ComparisonEnd(450, round, completedAt: null));
+            Assert.Equal(450, ReplaySegments.ComparisonEnd(450, null, completedAt: 330));
+        }
+
+        // 最終審查 I-3：依輸出扣血等由最上層決定的選項，從段落開始時要照紀錄最上層預設的值。
+        [Fact]
+        public void Root_option_value_comes_from_the_recorded_top_preset()
+        {
+            var record = new SimReplayRecord();
+            record.Header["preset"] = "Ns.FullRun";
+            record.OptionValues.Add(new OptionValueEntry { SegmentKey = "Ns.P1Full", Occurrence = 0, Property = "DamageMode", Value = "False" });
+            record.OptionValues.Add(new OptionValueEntry { SegmentKey = "Ns.FullRun", Occurrence = 0, Property = "DamageMode", Value = "True" });
+            Assert.True(record.TryGetRootOptionValue("DamageMode", out var value));
+            Assert.Equal("True", value);
+            Assert.False(record.TryGetRootOptionValue("Damage", out _));
+        }
+
+        [Fact]
+        public void Root_option_is_unknown_without_a_preset_header()
+        {
+            var record = new SimReplayRecord();
+            record.OptionValues.Add(new OptionValueEntry { SegmentKey = "Ns.FullRun", Occurrence = 0, Property = "DamageMode", Value = "True" });
+            Assert.False(record.TryGetRootOptionValue("DamageMode", out _));
+        }
+
+        // 最終審查 I-1：外掛自己關掉浮動視窗時，視窗的「停止」不能再停掉剛開始的模擬。
+        [Fact]
+        public void Window_link_runs_the_action_while_attached()
+        {
+            var link = new ReplayWindowLink();
+            var calls = 0;
+            link.Guard(() => calls++)();
+            Assert.Equal(1, calls);
+        }
+
+        [Fact]
+        public void Window_link_drops_the_action_after_detach()
+        {
+            var link = new ReplayWindowLink();
+            var calls = 0;
+            var stop = link.Guard(() => calls++);
+            link.Detach();
+            stop();
+            Assert.Equal(0, calls);
+            Assert.True(link.IsDetached);
+        }
     }
 }

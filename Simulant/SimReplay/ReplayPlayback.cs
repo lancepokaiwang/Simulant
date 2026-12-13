@@ -228,6 +228,39 @@ namespace Simulant.SimReplay
         /// <summary>從段落開始、該段落的零點對上紀錄的那一刻呼叫（在排程執行緒上），用來還原當時的狀態。</summary>
         internal Action StartReached { get; set; }
 
+        private double? _completedAt;
+
+        /// <summary>從段落開始時，單獨的預設自己演完的時間（紀錄的時鐘）；還沒演完或從頭重播時為 null。</summary>
+        internal double? CompletedAt
+        {
+            get
+            {
+                lock (_gate)
+                    return _completedAt;
+            }
+        }
+
+        /// <summary>
+        /// 單獨的預設演完（NotifyExerciseCompleted，最終審查 I-2）：從段落開始時記下時間，驅動在這之後不久結束重播，
+        /// 結束時也不拿之後（屬於父預設）的判定與失敗比對。只記第一次。
+        /// </summary>
+        internal void OnExerciseCompleted()
+        {
+            if (StartSegment == null || !StartAligned)
+                return;
+
+            var now = RecordedNow;
+            lock (_gate)
+            {
+                if (_completedAt.HasValue)
+                    return;
+                _completedAt = now;
+            }
+
+            _host?.LogSim(string.Format(CultureInfo.InvariantCulture, "重播：段落「{0}」在紀錄第 {1:0.0} 秒演完，稍後結束重播。",
+                StartSegment.Key, now));
+        }
+
         /// <summary>重播中某段落設定了零點：對齊紀錄的時間；是起點段落的第一次時還原當時的狀態。</summary>
         internal void OnAnchor(string segmentKey, int occurrence, double liveOrigin)
         {
@@ -321,9 +354,12 @@ namespace Simulant.SimReplay
                 return;
 
             var now = RecordedNow;
-            var end = StartSegment?.RecordedEnd ?? double.PositiveInfinity;
-            foreach (var missing in Judgements.Unmatched(Math.Min(now, end) - UnmatchedMargin))
-                AddDiff(Math.Min(now, end), missing);
+            // 段落結尾，以及單獨的預設演完的時間（之後是父預設的內容，重播不會出現）。
+            var completedAt = CompletedAt;
+            var end = ReplaySegments.ComparisonEnd(double.PositiveInfinity, StartSegment, completedAt);
+            var compareUntil = ReplaySegments.ComparisonEnd(now, StartSegment, completedAt);
+            foreach (var missing in Judgements.Unmatched(Math.Min(compareUntil, now - UnmatchedMargin)))
+                AddDiff(compareUntil, missing);
 
             var recorded = Record.End;
             var recordedFailure = recorded != null && recorded.Result == "failed" && recorded.T <= end ? recorded : null;

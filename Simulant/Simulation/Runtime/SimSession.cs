@@ -128,7 +128,12 @@ namespace Simulant.Simulation.Runtime
                     _entityManager.BehaviorRandom = new Random(random.Next());
                     _run = _preset.CreateRun(_host);
                     _run.FinishTimeline = FinishTimeline;
-                    _run.ExerciseCompleted = () => Volatile.Write(ref _exerciseCompleted, 1);
+                    _run.ExerciseCompleted = () =>
+                    {
+                        Volatile.Write(ref _exerciseCompleted, 1);
+                        // 繁中服分支（模擬重播，最終審查 I-2）：從段落開始時，單獨的預設演完就結束重播。
+                        _replay?.OnExerciseCompleted();
+                    };
                     // 繁中服分支（模擬重播）：先開始記錄，之後發出的段落亂數、選項、零點都會寫進重播檔。
                     // 重播本身不記錄；改成掛上重播，之後的選項、設定、零點與判定都照紀錄對照。
                     if (_replay == null)

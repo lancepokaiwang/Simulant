@@ -104,9 +104,6 @@ namespace Simulant.UI
         private ReplayViewState _state = ReplayViewState.Idle;
         private string _shownTip;
 
-        /// <summary>由擁有者關閉（不是使用者按關閉）時設為 true，關閉時不再要求停止。</summary>
-        internal volatile bool OwnerClosing;
-
         internal ReplayControlForm(ReplayControlModel model, Func<ReplayViewState> poll, Action<ReplaySegment> startFrom,
             Action play, Action pause, Action stop)
         {
@@ -383,8 +380,9 @@ namespace Simulant.UI
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            // 使用者關閉視窗等於停止重播。
-            if (!OwnerClosing && e.CloseReason == CloseReason.UserClosing)
+            // 使用者關閉視窗等於停止重播。外掛自己關閉時（Form.Close 也是 UserClosing），
+            // 擁有者先斷開 ReplayWindowLink，這裡的停止就不會生效。
+            if (e.CloseReason == CloseReason.UserClosing)
                 _stop?.Invoke();
             base.OnFormClosing(e);
         }

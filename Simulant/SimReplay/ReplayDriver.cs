@@ -42,7 +42,6 @@ namespace Simulant.SimReplay
         private readonly SimEntityManager _entities;
         private readonly Action _reachEnd;
         private readonly IReadOnlyList<ReplaySegment> _segments;
-        private readonly double _stopAt;
         private readonly SimActor[] _driven;
         private readonly Vector3?[] _sent;
         private readonly byte[] _speed;
@@ -65,7 +64,6 @@ namespace Simulant.SimReplay
             _entities = entities ?? throw new ArgumentNullException(nameof(entities));
             _reachEnd = reachEnd;
             _segments = ReplaySegments.Build(playback.Record, _ => false);
-            _stopAt = ReplaySegments.StopAt(playback.Record, playback.StartSegment);
 
             var size = Math.Max(playback.PartySize, playback.Track.PartySize);
             _driven = new SimActor[size];
@@ -111,7 +109,7 @@ namespace Simulant.SimReplay
 
         private void Step()
         {
-            // 從段落開始：段落的零點對上紀錄之前不知道現在對應紀錄的哪裡，隊員維持單獨執行時的開場。
+            // 從段落開始：段落的零點對上紀錄之前不知道現在對應紀錄的哪裡，驅動不動；隊員已被接管，停在生成的位置。
             if (!_playback.StartAligned)
             {
                 if (_playback.Now > AlignWarningAfter)
@@ -122,10 +120,13 @@ namespace Simulant.SimReplay
             }
 
             var t = _playback.RecordedNow;
-            if (t >= _stopAt)
+            // 段落結尾或紀錄結尾；從段落開始時，單獨的預設演完之後不久也停（最終審查 I-2）。
+            var completedAt = _playback.CompletedAt;
+            if (t >= ReplaySegments.StopAt(_playback.Record, _playback.StartSegment, completedAt))
             {
                 _ended = true;
-                _host?.LogSim(string.Format(CultureInfo.InvariantCulture, "重播到達紀錄的結尾（紀錄第 {0:0.0} 秒），結束重播。", t));
+                _host?.LogSim(string.Format(CultureInfo.InvariantCulture,
+                    completedAt.HasValue ? "重播：段落已經演完（紀錄第 {0:0.0} 秒），結束重播。" : "重播到達紀錄的結尾（紀錄第 {0:0.0} 秒），結束重播。", t));
                 _reachEnd?.Invoke();
                 return;
             }

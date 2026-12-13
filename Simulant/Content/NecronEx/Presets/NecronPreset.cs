@@ -511,6 +511,12 @@ namespace Simulant.Content.NecronEx.Presets
                 base.ReplayRestoreDeath(slot);
         }
 
+        /// <summary>
+        /// 繁中服分支（模擬重播）：依輸出扣血由最上層決定（DamageActive = Root.DamageEnabled），從段落開始時照紀錄最上層的值。
+        /// 各預設的選項屬性都叫 Damage；沒有這個屬性的預設略過。
+        /// </summary>
+        internal override IEnumerable<string> RootGovernedOptions => new[] { "Damage" };
+
         /// <summary>讓指定的隊員陣亡。失誤致死關閉時改為中斷模擬。全員陣亡時結束本輪。</summary>
         protected void Kill(IEnumerable<int> slots, string mechanicName = "失誤")
         {

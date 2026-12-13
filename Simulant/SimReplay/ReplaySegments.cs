@@ -29,15 +29,27 @@ namespace Simulant.SimReplay
         /// 重播要在紀錄的哪個時間結束：段落在紀錄結束之前就結束時停在段落結尾；
         /// 自然結束的紀錄多等 <see cref="NaturalEndGrace"/> 秒（失敗或完成的時間可能差一點）；手動停止的紀錄停在停止的時間；
         /// 沒有結尾（插件中途關閉）時停在最後一筆軌跡。
+        /// 從段落開始時，單獨的預設自己演完（completedAt，紀錄的時鐘）也停，同樣多等 <see cref="NaturalEndGrace"/> 秒。
         /// </summary>
-        internal static double StopAt(SimReplayRecord record, ReplaySegment start)
+        internal static double StopAt(SimReplayRecord record, ReplaySegment start, double? completedAt = null)
         {
             var end = record.End?.T ?? (record.Party.Count > 0 ? record.Party[record.Party.Count - 1].T : 0);
             var natural = record.End != null && (record.End.Result == "completed" || record.End.Result == "failed");
             var segmentEnd = start?.RecordedEnd;
-            if (segmentEnd.HasValue && segmentEnd.Value < end - 0.01)
-                return segmentEnd.Value;
-            return natural ? end + NaturalEndGrace : end;
+            var stop = segmentEnd.HasValue && segmentEnd.Value < end - 0.01 ? segmentEnd.Value
+                : natural ? end + NaturalEndGrace : end;
+            // 單獨的預設演完之後是父預設的內容（例如 P5-3 之後的潘朵拉魔盒），不屬於這一段。
+            return start != null && completedAt.HasValue ? Math.Min(stop, completedAt.Value + NaturalEndGrace) : stop;
+        }
+
+        /// <summary>
+        /// 結束時拿紀錄比對到哪個時間為止（紀錄的時鐘）：重播到的時間、段落結尾，以及從段落開始時單獨的預設演完的時間，取最早的。
+        /// 之後的判定與失敗屬於父預設，重播不會出現，不算差異。
+        /// </summary>
+        internal static double ComparisonEnd(double now, ReplaySegment start, double? completedAt)
+        {
+            var end = Math.Min(now, start?.RecordedEnd ?? double.PositiveInfinity);
+            return start != null && completedAt.HasValue ? Math.Min(end, completedAt.Value) : end;
         }
 
         /// <param name="hasStandalonePreset">這個段落鍵（預設類型的完整名稱）有沒有可以單獨執行的預設。</param>
