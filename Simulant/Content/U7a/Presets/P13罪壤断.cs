@@ -294,12 +294,17 @@ namespace Simulant.Content.U7a.Presets
             }
 
             var snapshot = PartySnapshot.Capture(Scene.Party);
+            // 繁中服分支：扇形頂點改用被連線者在判定快照裡的位置，不用拘束時鎖定的位置。
+            // 原因：判定只看角色中心點，頂點用鎖定位置時，被連線者只要比頂點往後偏一點（NPC 實測 0.01 米、
+            // 玩家因判定延遲偏 0.3 米）就被算成沒參與自己的分攤，連帶讓同組受罰死亡。
+            // 實戰中被連線者一定參與火線分攤〔使用者確認〕；頂點與他的快照位置相同時，距離為 0，必定命中。
+            var origin = snapshot.Get(target).Position;
             // 火線朝離目標最近、還活著的人發射；沒有其他活人時朝目標自己的面向。
-            var candidates = snapshot.Nearest(position, 1, Scene.Party[target]);
-            var heading = candidates.Count != 0 ? (float)position.HeadingTo(candidates[0].Position) : Scene.Party[target].Heading;
-            var mechanic = HitArea("火線四人分攤", ActionArea.Cone(60, 90), position, heading, result =>
+            var candidates = snapshot.Nearest(origin, 1, Scene.Party[target]);
+            var heading = candidates.Count != 0 ? (float)origin.HeadingTo(candidates[0].Position) : Scene.Party[target].Heading;
+            var mechanic = HitArea("火線四人分攤", ActionArea.Cone(60, 90), origin, heading, result =>
             {
-                var helper = Scene.PlaceHelper(0, position, heading);
+                var helper = Scene.PlaceHelper(0, origin, heading);
                 helper.ExecuteActionEffect(ActionId.罪烈焰, helper, heading, result.HitActors, 8, 0.6f);
                 RefreshStatus(result, StatusId.魔法受伤加重, 3.955f, helper);
             }, Group(wave));
