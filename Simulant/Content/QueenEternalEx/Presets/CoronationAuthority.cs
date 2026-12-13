@@ -147,7 +147,19 @@ namespace Simulant.Content.QueenEternalEx.Presets
                     foreach (var edge in _edges)
                         edge?.ActorSetPos(new Vector3(ParkedPosition, 0), 0);
                 }, "場邊實體移除")
-                .At(R(SpreadAt) + 0.5, () => MoveAll(slot => Spot(Center + PuddlePath[0] + Offset(slot), 0.2f), R(AuthorityAt) - 1, R(PuddleWaves[0]) + 0.1), "到東北角集合")
+                // 西北角的人沿著北邊走會碰到首領的判定圈，繞路時走出場地（2026-12-12 H1 因此摔落）；改從場中繞過去。
+                .At(R(SpreadAt) + 0.5, () =>
+                {
+                    for (var slot = 0; slot < 8; slot++)
+                    {
+                        if (!IsAlive(slot))
+                            continue;
+                        var from = Arena.Party[slot].Pos;
+                        var to = Center + PuddlePath[0] + Offset(slot);
+                        var waypoints = SegmentDistanceToBoss(from, to) < BossAvoidRadius ? new[] { Center + new Vector2(0, -8) } : new Vector2[0];
+                        MoveVia(slot, waypoints, Spot(to, 0.2f), R(AuthorityAt) - 1, R(PuddleWaves[0]) + 0.1);
+                    }
+                }, "到東北角集合")
                 .At(R(AuthorityCastAt), () =>
                 {
                     CastBoss(ActionId.絕對君權, 9.7f);
@@ -200,6 +212,17 @@ namespace Simulant.Content.QueenEternalEx.Presets
             foreach (var at in RaidwideTicks)
                 timeline.At(R(at), () => Helper(12, BossXY).ExecuteActionEffect(ActionId.絕對君權_全體, Helpers[12], null, AliveParty, 8, 0.1f), "絕對君權的全體傷害");
             return timeline;
+        }
+
+        private const float BossAvoidRadius = 7;
+
+        private static float SegmentDistanceToBoss(Vector2 a, Vector2 b)
+        {
+            var p = BossXY;
+            var ab = b - a;
+            var lengthSquared = ab.LengthSquared();
+            var t = lengthSquared < 1e-6f ? 0 : Math.Max(0, Math.Min(1, Vector2.Dot(p - a, ab) / lengthSquared));
+            return Vector2.Distance(a + ab * t, p);
         }
 
         private static Vector2 Offset(int slot) => new Vector2((slot % 4 - 1.5f) * 0.6f, (slot / 4 - 0.5f) * 0.6f);
