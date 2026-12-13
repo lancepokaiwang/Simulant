@@ -114,6 +114,8 @@
 		</Reference>
 		<Reference Include="Microsoft.VisualBasic" />
 		<Reference Include="System.Core" />
+		<!-- 繁中服分支新增：錯誤回報用 ZipArchive 打包（Core/Logging/BugReport.cs）。 -->
+		<Reference Include="System.IO.Compression" />
 		<Reference Include="System.Drawing" />
 		<Reference Include="System.Management" />
 		<Reference Include="System.Windows.Forms" />
