@@ -34,7 +34,9 @@ dotnet test Simulant.Tests\Simulant.Tests.csproj -c Release
   **每次發布都要在 `docs/更新紀錄.md` 寫這一版新增或修改了什麼功能**（使用者要求）；發布流程拿它當 Release 的說明，沒寫會停止發布。
   `.github/workflows/release.yml` 會編譯、測試、打包並建立 GitHub Release（`Simulant-TC-<版本>.zip`）。標籤由流程建立，不要手動建。
 - `queen-eternal-ex`：極 永恆女王殲滅戰（未完成，暫停中），詳情見 `TC-PORT-TODO.md`。
-- 原作者的更新：**不要整個合併**，逐一 cherry-pick 需要的提交（fork 已大幅分歧）。
+- 原作者的更新：逐一檢視上游的每個提交，目標是**盡量把原作者的新功能與改動合進來**（使用者決定 2026-12-13）。
+  預設是合進來；不合或改寫的要在合併紀錄寫原因。小修正用 cherry-pick，新副本或大範圍重構用先翻譯再合併的腳本，
+  做法見 `docs/開發說明/07-合併上游與發布.md`。
 - 提交作者：`Lance Wang <lancepokaiwang@users.noreply.github.com>`（這個 repo 的 git config 已設定）。
 - 可以自己推送到 fork。不要 force push；有風險的 git 操作（刪分支、重寫歷史、大量刪檔）先備份並先問使用者。
 - **推送的內容裡不能有**：本機的絕對路徑、其他玩家的名字或編號、FF Logs 的 API 憑證。
