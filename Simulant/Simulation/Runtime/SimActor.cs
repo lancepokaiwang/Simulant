@@ -49,6 +49,10 @@ namespace Simulant.Simulation.Runtime
         }
 
         private string _traceLabel;
+
+        /// <summary>生成這個角色時用的 BNpcBase／BNpcName 編號；不是由 SpawnNetworkBNpc 生成的角色為 0（繁中服分支新增，重播檔用來辨認敵人）。</summary>
+        internal uint BNpcBaseId { get; set; }
+        internal uint BNpcNameId { get; set; }
         public IntPtr Address => Entity.Address;
 
         /// <inheritdoc cref="SetStatus(ushort, float, ushort, SimActor)"/>

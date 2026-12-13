@@ -201,6 +201,10 @@ namespace Simulant.Simulation.Mechanics
                 if (Simulant.Core.Logging.SimTrace.Enabled && !(this is MechanicGroup))
                     Simulant.Core.Logging.SimTrace.Write(Simulant.Core.Logging.SimTrace.DescribeMechanic(Name, result));
 
+                // 繁中服分支（模擬重播）：記下判定結果；機制組同樣由子機制分別記錄。
+                if (!(this is MechanicGroup))
+                    Simulant.SimReplay.ReplayCapture.Current?.Judgement(Name, result);
+
                 if (result.Skipped)
                 {
                     // 略過的機制不算成功也不算失敗；收尾回呼仍然執行，流程才不會卡住。

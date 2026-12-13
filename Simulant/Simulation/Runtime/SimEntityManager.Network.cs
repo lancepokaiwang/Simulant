@@ -49,9 +49,14 @@ namespace Simulant.Simulation.Runtime
             var tether = spec.TetherId;
             var animation = spec.AnimationState;
             var enemyListVisibility = spec.EnemyListVisibility;
+            var baseId = spec.BNpcBaseId;
+            var nameId = spec.BNpcNameId;
             QueueNetworkSpawn((out NetworkCharacterSpawnRequest request) => _spawner.BeginSpawnNetworkBNpc(spec, out request),
                 onReady, timeoutSeconds, actor =>
                 {
+                    // 繁中服分支（模擬重播）：記下生成編號，重播檔用來辨認敵人。
+                    actor.BNpcBaseId = baseId;
+                    actor.BNpcNameId = nameId;
                     RegisterEnemy(actor, enemyListVisibility);
                     CombatLog?.SpawnNpc(actor.Id, parent, tether, animation);
                 });

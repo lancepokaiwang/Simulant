@@ -199,6 +199,9 @@ namespace Simulant.Simulation.Runtime
         {
             var groundPosition = positionOverride ?? request?.GroundPosition;
             var position = groundPosition ?? animationTarget?.Pos3D ?? source.Pos3D;
+            // 繁中服分支（模擬重播）：記下練習者（本機角色）施放的技能與結果。
+            if (source.Identity.Slot == 0)
+                Simulant.SimReplay.ReplayCapture.Current?.PlayerAction(actionId, animationTarget, groundPosition ?? source.Pos3D, hits);
             var animationLock = animationLockOverride ?? PlayerActionRules.GetAnimationLock(request, actionId);
             var facing = facingOverride ?? request?.Facing ?? source.Heading;
             var resolvedAt = playerJudgementAt ?? _scheduler.ElapsedSeconds;
@@ -447,6 +450,8 @@ namespace Simulant.Simulation.Runtime
                     _statuses.Add(owned);
                 }
                 actor.Entity.SetStatus(statusId, seconds, param, source.Entity);
+                // 繁中服分支（模擬重播）：記下狀態的加上。
+                Simulant.SimReplay.ReplayCapture.Current?.Status(true, statusId, actor.Entity, source.Entity, seconds, param);
 
                 owned.LockMovement = lockMovement || found && row.LockMovement;
                 owned.BreaksOnDamage = breaksOnDamage;
@@ -601,6 +606,8 @@ namespace Simulant.Simulation.Runtime
             owned.Expiry = null;
             owned.IntervalTick?.Cancel();
             owned.IntervalTick = null;
+            // 繁中服分支（模擬重播）：記下狀態的移除（不論是否產生 ACT 紀錄）。
+            Simulant.SimReplay.ReplayCapture.Current?.Status(false, owned.StatusId, owned.Actor, owned.Source, 0, owned.LoggedParam ?? 0);
             if (owned.LoggedParam.HasValue && owned.Actor.IsAlive)
                 CombatLog?.Status(false, owned.StatusId, 0, owned.LoggedParam.Value, owned.Source, owned.Actor);
             owned.LoggedParam = null;

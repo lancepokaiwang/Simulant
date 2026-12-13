@@ -85,6 +85,9 @@ namespace Simulant.Core
             return Path.Combine(pluginDirectory, LogFolderName);
         }
 
+        /// <summary>重播檔的資料夾：日誌資料夾底下的 Replays（模擬重播用）。</summary>
+        internal string ResolveReplayDirectory() => Path.Combine(ResolveLogDirectory(), Simulant.SimReplay.SimReplayFiles.FolderName);
+
         /// <summary>每個日誌檔開頭的環境資訊。不包含電腦名稱、帳號名稱與任何路徑。</summary>
         private IEnumerable<string> DescribeEnvironment()
         {

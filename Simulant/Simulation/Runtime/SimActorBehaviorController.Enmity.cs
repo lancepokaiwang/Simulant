@@ -78,6 +78,8 @@ namespace Simulant.Simulation.Runtime
 
                 var state = GetBossState(boss);
                 state.EnmityOrder = enmityOrder;
+                // 繁中服分支（模擬重播）：記下仇恨順序的變化。
+                Simulant.SimReplay.ReplayCapture.Current?.Enmity(boss, enmityOrder);
 
                 if (state.Mode != EnmityFollowMode.Disabled)
                     QueueTick(immediate: true);

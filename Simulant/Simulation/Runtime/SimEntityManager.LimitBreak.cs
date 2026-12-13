@@ -300,6 +300,8 @@ namespace Simulant.Simulation.Runtime
             }
 
             _scheduler.ScheduleAfter(0, () => BeginLimitBreak(source, target, action, level, hostile, request), "開始模擬極限技");
+            // 繁中服分支（模擬重播）：記下誰放了幾級極限技（隊員與練習者都經過這裡）。
+            Simulant.SimReplay.ReplayCapture.Current?.LimitBreak(source, level);
             _limitBreakPending = true;
             return true;
         }

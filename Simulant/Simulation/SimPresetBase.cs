@@ -115,10 +115,25 @@ namespace Simulant.Simulation
         internal void UseSegmentRandom(SegmentRandomSource source)
         {
             RandomSource = source ?? throw new ArgumentNullException(nameof(source));
+            var previous = Segment;
             Segment = source.Issue(this, SegmentKey);
             Random = Segment.Exercise;
             OpeningRandom = Segment.Opening;
+            if (!ReferenceEquals(previous, Segment))
+                Simulant.SimReplay.ReplayCapture.Current?.Segment(Segment);
         }
+
+        // ── 重播記錄需要的資訊（繁中服分支新增）；由有場景的子類別提供 ──
+        /// <summary>練習者在小隊中的位子（0 起算）；沒有小隊時為 -1。</summary>
+        internal virtual int ReplaySelf => -1;
+        /// <summary>本輪是否為示範模式。</summary>
+        internal virtual bool ReplayDemo => false;
+        /// <summary>依位子排列的小隊。</summary>
+        internal virtual IReadOnlyList<SimActor> ReplayParty => Array.Empty<SimActor>();
+        /// <summary>本機角色。</summary>
+        internal virtual SimActor ReplayLocalPlayer => null;
+        /// <summary>要記錄軌跡的敵人：本輪的角色扣掉小隊、本機角色與技能假人。</summary>
+        internal virtual IEnumerable<SimActor> ReplayEnemies => Enumerable.Empty<SimActor>();
 
         /// <summary>为会话创建独立的执行实例，界面保存的选项在每轮开始时读入。</summary>
         internal SimPresetBase CreateRun(PluginHost host)
@@ -198,7 +213,18 @@ namespace Simulant.Simulation
 
         private double _timelineStartedAt;
         // 繁中服分支：串接執行的子段落需要把零點設成父時間軸上的位置，因此開放給組件內設定。
-        internal double Origin { get; set; }
+        // 繁中服分支（模擬重播）：每次設定零點都記進重播檔，重播時用來對齊各段的時間。
+        internal double Origin
+        {
+            get => _origin;
+            set
+            {
+                _origin = value;
+                Simulant.SimReplay.ReplayCapture.Current?.Anchor(this, value);
+            }
+        }
+
+        private double _origin;
         internal double Now => Scheduler.ElapsedSeconds - Origin;
 
         /// <summary>记录实体就绪后的实际起点；快进和开场准备通过偏移量共用这个零点。</summary>
@@ -287,6 +313,9 @@ namespace Simulant.Simulation
 
                 var optionValue = prop.GetValue(this);
                 _host.LogSim(FormattableString.Invariant($"應用當前模擬選項：{prop.Name} = {optionValue}"));
+                // 繁中服分支（模擬重播）：記下選項的原始值與實際套用的值（隨機選項抽出的結果）。
+                Simulant.SimReplay.ReplayCapture.Current?.Option(this, prop.Name, option.SerializeCurrentValue(),
+                    optionValue == null ? null : System.ComponentModel.TypeDescriptor.GetConverter(prop.PropertyType).ConvertToInvariantString(optionValue));
             }
         }
     }
@@ -329,6 +358,29 @@ namespace Simulant.Simulation
 
         /// <summary>本機角色。只有本機才看得到的演出（副本控制器指令、定點特效、獲得物品）要送給它；示範模式下它不在小隊名單裡。</summary>
         internal SimActor Me => Scene.LocalPlayer ?? Scene.Party[Self];
+
+        internal override int ReplaySelf => IsSolo ? 0 : Self;
+        internal override bool ReplayDemo => IsDemo;
+        internal override IReadOnlyList<SimActor> ReplayParty => Scene?.Party;
+        internal override SimActor ReplayLocalPlayer => Scene?.LocalPlayer;
+
+        internal override IEnumerable<SimActor> ReplayEnemies
+        {
+            get
+            {
+                var scene = Scene;
+                if (scene == null)
+                    return Enumerable.Empty<SimActor>();
+
+                var excluded = new HashSet<SimActor>(scene.Party);
+                if (scene.LocalPlayer != null)
+                    excluded.Add(scene.LocalPlayer);
+                foreach (var helper in scene.Helpers)
+                    if (helper != null)
+                        excluded.Add(helper);
+                return scene.EntityManager.SnapshotActors().Where(actor => !excluded.Contains(actor)).ToArray();
+            }
+        }
 
         private List<SimOptionBase> _allOptions;
 

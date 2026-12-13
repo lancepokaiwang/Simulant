@@ -5,11 +5,15 @@ using Simulant.Core.Environment;
 using Simulant.Core.Logging;
 using Simulant.Game;
 using CharacterModes = Simulant.Game.FFCS.Client.Game.Character.CharacterModes;
+using Simulant.SimReplay;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 
@@ -75,6 +79,7 @@ namespace Simulant.Simulation.Runtime
             if (Volatile.Read(ref _failureRetained) != 0)
                 return;
 
+            EndRecording("completed", string.Empty);
             _scheduler.Cancel();
             // 自然收尾时保留场地标点，显式停止时再清除并发送重开通知。
             Cleanup(clearWaymarks: false);
@@ -118,6 +123,8 @@ namespace Simulant.Simulation.Runtime
                     _run = _preset.CreateRun(_host);
                     _run.FinishTimeline = FinishTimeline;
                     _run.ExerciseCompleted = () => Volatile.Write(ref _exerciseCompleted, 1);
+                    // 繁中服分支（模擬重播）：先開始記錄，之後發出的段落亂數、選項、零點都會寫進重播檔。
+                    _recorder = StartRecording();
                     // 繁中服分支（模擬重播）：機制亂數改成每個段落各自一條，由種子導出；隊員行為仍用上面那條。
                     SegmentRandom = new SegmentRandomSource(RandomSeed);
                     _untracedSegmentRandom = SegmentRandom;
@@ -129,6 +136,7 @@ namespace Simulant.Simulation.Runtime
                     _entityManager.SelfJudgementAdvance = _host.Configuration.SimLatency;
                     _run.Prepare(_entityManager);
                     LogSessionParameters(world);
+                    WriteRecordingHeader();
 
                     _initialMapEffects = _preset.InitialMapEffects;
                     _nextMapEffectToRestore = 0;
@@ -149,6 +157,11 @@ namespace Simulant.Simulation.Runtime
                     _host.PlayerActions.BeginSimulation(_entityManager, checked((byte)_preset.Level));
                     _host.PlayerActions.ResetCooldowns();
                     _roundStarted = true;
+                    if (_recorder != null)
+                    {
+                        _recorder.BeginSampling(_scheduler, _run);
+                        _host.LogSim("本場重播檔：" + _recorder.FileName);
+                    }
                     _scheduler.Start();
                 }
                 catch
@@ -203,6 +216,77 @@ namespace Simulant.Simulation.Runtime
             };
         }
 
+        // ── 重播檔記錄（繁中服分支新增）──
+        private SimReplayRecorder _recorder;
+        private DateTime _recordingStartedAt;
+
+        /// <summary>建立本場的重播檔。檔案在這裡同步建立，檔名才不會和緊接著開始的下一場相同；失敗只警告，本場不記錄。</summary>
+        private SimReplayRecorder StartRecording()
+        {
+            try
+            {
+                var directory = _host.ResolveReplayDirectory();
+                Directory.CreateDirectory(directory);
+                try
+                {
+                    SimReplayFiles.Prune(directory, SimReplayFiles.Keep - 1);
+                }
+                catch (Exception)
+                { /* 清不掉舊檔不影響本場記錄。 */
+                }
+                _recordingStartedAt = DateTime.Now;
+                var path = SimReplayFiles.UniquePath(directory, SimReplayFiles.FileName(_recordingStartedAt, _preset.TerritoryId, RandomSeed));
+                var stream = new StreamWriter(path, false, new UTF8Encoding(true));
+                Action<string> report = message => _host.LogWarning("重播檔寫入失敗，本場停止記錄：" + message);
+                var recorder = new SimReplayRecorder(new SimReplayWriter(() => stream, report), () => _scheduler.ElapsedSeconds,
+                    Path.GetFileName(path), report);
+                ReplayCapture.Attach(recorder);
+                return recorder;
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("無法建立重播檔，本場不記錄：" + error.Message);
+                return null;
+            }
+        }
+
+        /// <summary>重現本場需要的條件。選項、段落亂數與零點由各處掛勾另外寫入。</summary>
+        private void WriteRecordingHeader()
+        {
+            var recorder = _recorder;
+            if (recorder == null)
+                return;
+
+            var config = _host.Configuration;
+            var behavior = _entityManager.PlayerBehavior;
+            recorder.Header("plugin", TcBuild.Describe(typeof(PluginMain).Assembly.GetName().Version));
+            recorder.Header("client", ClientLayout.Active.DisplayName);
+            recorder.Header("preset", _preset.GetType().FullName);
+            recorder.Header("presetName", _preset.Name);
+            recorder.Header("territory", _preset.TerritoryId.ToString(CultureInfo.InvariantCulture));
+            recorder.Header("level", _preset.Level.ToString(CultureInfo.InvariantCulture));
+            recorder.Header("seed", RandomSeed.ToString(CultureInfo.InvariantCulture));
+            recorder.Header("self", _run.ReplaySelf.ToString(CultureInfo.InvariantCulture));
+            recorder.Header("demo", _run.ReplayDemo ? "1" : "0");
+            recorder.Header("latency", config.SimLatency.ToString("0.###", CultureInfo.InvariantCulture));
+            recorder.Header("slidecast", config.SlidecastWindow.ToString("0.###", CultureInfo.InvariantCulture));
+            recorder.Header("behavior", FormattableString.Invariant(
+                $"attack={behavior.AttackTarget};idleRadius={behavior.IdleRadius:0.##};routeAngle={behavior.RouteAngleDegrees:0.##};delayArrival={behavior.DelayArrival}"));
+            recorder.Header("started", _recordingStartedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            recorder.Header("file", recorder.FileName);
+        }
+
+        /// <summary>寫入結果並關檔。結果以第一次呼叫為準（例如機制失敗之後再按停止，結果仍是失敗）。</summary>
+        private void EndRecording(string result, string reason)
+        {
+            var recorder = Interlocked.Exchange(ref _recorder, null);
+            if (recorder == null)
+                return;
+
+            recorder.End(result, reason, SegmentRandom?.Issued ?? Array.Empty<SegmentStreams>());
+            ReplayCapture.Detach(recorder);
+        }
+
         /// <summary>本場模擬的段落亂數來源（繁中服分支新增，模擬重播用）。</summary>
         internal SegmentRandomSource SegmentRandom { get; private set; }
         private SegmentRandomSource _untracedSegmentRandom;
@@ -241,6 +325,7 @@ namespace Simulant.Simulation.Runtime
             var alreadyReported = error is SimMechanicFailedException failure && failure.AlreadyReported;
             var reason = error is SimMechanicFailedException ? error.Message :
                 $"節點「{node ?? "未命名"}」執行失敗：{error.Message}";
+            EndRecording(error is SimMechanicFailedException ? "failed" : "error", reason);
 
             try
             {
@@ -299,6 +384,7 @@ namespace Simulant.Simulation.Runtime
 
         private void StopCore()
         {
+            EndRecording("stopped", string.Empty);
             // Dispose 先取消并等待当前节点退出，再允许释放节点引用的原生实体。
             _scheduler?.Dispose();
             if (Interlocked.Exchange(ref _stopping, 1) != 0)
