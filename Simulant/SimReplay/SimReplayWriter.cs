@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Threading;
 
@@ -16,6 +18,8 @@ namespace Simulant.SimReplay
         private readonly Func<TextWriter> _open;
         private readonly Action<string> _reportFailure;
         private readonly Thread _thread;
+        // Write 與 Finish 共用：Finish 放進最後幾行並停止收件是一次完成的，其他執行緒的行不會排在最後一行之後。
+        private readonly object _sync = new object();
         private volatile bool _failed;
         private int _reported;
 
@@ -42,26 +46,47 @@ namespace Simulant.SimReplay
             if (_failed || line == null)
                 return;
 
-            try
+            bool added;
+            lock (_sync)
             {
-                if (!_queue.TryAdd(line))
-                    Fail("寫檔速度跟不上，暫存的資料已滿。");
+                if (_queue.IsAddingCompleted)
+                    return;
+                added = _queue.TryAdd(line);
             }
-            catch (InvalidOperationException)
-            { /* 已經呼叫過 Complete（或已釋放），之後的行一律不寫。 */
+
+            if (!added)
+                Fail("寫檔速度跟不上，暫存的資料已滿。");
+        }
+
+        /// <summary>放進最後幾行（之後的 Write 一律不寫），然後和 Complete 一樣等寫完。只有第一次呼叫會放行。</summary>
+        internal bool Finish(IEnumerable<string> lastLines, int timeoutMilliseconds)
+        {
+            var overflow = false;
+            lock (_sync)
+            {
+                if (!_queue.IsAddingCompleted)
+                {
+                    if (!_failed)
+                        foreach (var line in lastLines ?? Enumerable.Empty<string>())
+                            if (line != null && !_queue.TryAdd(line))
+                            {
+                                overflow = true;
+                                break;
+                            }
+                    _queue.CompleteAdding();
+                }
             }
+
+            if (overflow)
+                Fail("寫檔速度跟不上，暫存的資料已滿。");
+            return _thread.Join(timeoutMilliseconds);
         }
 
         /// <summary>寫完剩下的行並關檔。可以重複呼叫；逾時傳回 false（背景執行緒仍會繼續寫完）。</summary>
         internal bool Complete(int timeoutMilliseconds)
         {
-            try
-            {
+            lock (_sync)
                 _queue.CompleteAdding();
-            }
-            catch (ObjectDisposedException)
-            { /* 已釋放。 */
-            }
 
             return _thread.Join(timeoutMilliseconds);
         }

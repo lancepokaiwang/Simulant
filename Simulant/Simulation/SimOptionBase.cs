@@ -113,6 +113,12 @@ namespace Simulant.Simulation
         /// <summary>目前的值，和預設值相同時也照樣傳回（繁中服分支新增，跨預設共用選項時使用）。純說明沒有值，傳回 null。</summary>
         internal virtual string SerializeCurrentValue() => null;
 
+        /// <summary>
+        /// 套用到預設時實際用的值（沒有介面控制項時是還原的值，見 ApplyTo），隨機選項保留抽籤前的原始選擇。
+        /// 繁中服分支新增：重播檔記錄串接子預設的選項用；SerializeCurrentValue 在沒有控制項時只會傳回預設值。
+        /// </summary>
+        internal virtual string SerializeAppliedValue() => SerializeCurrentValue();
+
         /// <summary>跨預設共用選項時的識別：屬性名稱、選項型別、顯示文字都相同才視為同一個設定（繁中服分支新增）。</summary>
         internal string ShareKey => string.IsNullOrEmpty(PropertyName) ? null
             : Simulant.Core.SharedOptionStore.Key(PropertyName, GetType().ToString(), _labelText);

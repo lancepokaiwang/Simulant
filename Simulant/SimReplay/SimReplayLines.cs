@@ -13,6 +13,7 @@ namespace Simulant.SimReplay
     {
         internal const string HeaderKind = "H";
         internal const string OptionKind = "O";
+        internal const string OptionValueKind = "OV";
         internal const string SegmentKind = "S";
         internal const string AnchorKind = "A";
         internal const string EnemyKind = "E";
@@ -37,6 +38,10 @@ namespace Simulant.SimReplay
 
         internal static string Option(string segmentKey, int occurrence, string property, string raw, string resolved)
             => Join(OptionKind, segmentKey, Int(occurrence), property, raw, resolved);
+
+        /// <summary>段落結束時實際的選項值（包括父預設在程式裡改過的），從某個段落開始重播時直接套用。</summary>
+        internal static string OptionValue(string segmentKey, int occurrence, string property, string value)
+            => Join(OptionValueKind, segmentKey, Int(occurrence), property, value);
 
         internal static string Segment(string segmentKey, int occurrence, int exerciseSeed)
             => Join(SegmentKind, segmentKey, Int(occurrence), Int(exerciseSeed));
@@ -66,6 +71,13 @@ namespace Simulant.SimReplay
         internal static string Status(double t, bool adding, ushort statusId, string target, string source, float seconds, ushort param)
             => Join(StatusKind, Num(t), adding ? "+" : "-", Int(statusId), target, source, Num(seconds), Int(param));
 
+        /// <summary>加上狀態時多記效果欄位：護盾量、受傷消失、持續量、是否回復、間隔、定身、到期時間（空白表示依持續時間）。</summary>
+        internal static string Status(double t, bool adding, ushort statusId, string target, string source, float seconds, ushort param,
+            StatusDetail detail)
+            => Join(StatusKind, Num(t), adding ? "+" : "-", Int(statusId), target, source, Num(seconds), Int(param),
+                Int(detail.Value), Flag(detail.BreaksOnDamage), Int(detail.PeriodicAmount), Flag(detail.PeriodicHealing),
+                Num(detail.TickInterval), Flag(detail.LockMovement), detail.ExpiresAt.HasValue ? Num(detail.ExpiresAt.Value) : string.Empty);
+
         internal static string Enmity(double t, string boss, IReadOnlyList<string> order)
             => Join(EnmityKind, Num(t), boss, string.Join(",", order));
 
@@ -87,6 +99,8 @@ namespace Simulant.SimReplay
             => Join(DigestKind, segmentKey, Int(occurrence), Int(draws), digest.ToString("X16", System.Globalization.CultureInfo.InvariantCulture));
 
         internal static string End(double t, string result, string reason) => Join(EndKind, Num(t), result, reason);
+
+        private static string Flag(bool value) => value ? "1" : "0";
 
         private static string Sample(ActorSample sample)
             => Group(Num(sample.X), Num(sample.Y), Num(sample.Z), Num(sample.Heading),

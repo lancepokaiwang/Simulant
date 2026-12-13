@@ -199,9 +199,6 @@ namespace Simulant.Simulation.Runtime
         {
             var groundPosition = positionOverride ?? request?.GroundPosition;
             var position = groundPosition ?? animationTarget?.Pos3D ?? source.Pos3D;
-            // 繁中服分支（模擬重播）：記下練習者（本機角色）施放的技能與結果。
-            if (source.Identity.Slot == 0)
-                Simulant.SimReplay.ReplayCapture.Current?.PlayerAction(actionId, animationTarget, groundPosition ?? source.Pos3D, hits);
             var animationLock = animationLockOverride ?? PlayerActionRules.GetAnimationLock(request, actionId);
             var facing = facingOverride ?? request?.Facing ?? source.Heading;
             var resolvedAt = playerJudgementAt ?? _scheduler.ElapsedSeconds;
@@ -237,6 +234,9 @@ namespace Simulant.Simulation.Runtime
                 }
             }
 
+            // 繁中服分支（模擬重播）：記下練習者（本機角色）施放的技能與結果；放在浴血回復與副本扣血都算好之後。
+            if (source.Identity.Slot == 0)
+                Simulant.SimReplay.ReplayCapture.Current?.PlayerAction(actionId, animationTarget, groundPosition ?? source.Pos3D, hits);
             source.ReceiveActionResults(request, actionId, animationTarget, position, animationLock, hits, facing);
             var damageApplied = damageOwner.PlayerDamageApplied;
             if (dealt != null && damageApplied != null)
@@ -450,8 +450,10 @@ namespace Simulant.Simulation.Runtime
                     _statuses.Add(owned);
                 }
                 actor.Entity.SetStatus(statusId, seconds, param, source.Entity);
-                // 繁中服分支（模擬重播）：記下狀態的加上。
-                Simulant.SimReplay.ReplayCapture.Current?.Status(true, statusId, actor.Entity, source.Entity, seconds, param);
+                // 繁中服分支（模擬重播）：記下狀態的加上，包括護盾量與持續效果（重播時要照樣施加，減傷與護盾的結果才會相同）。
+                Simulant.SimReplay.ReplayCapture.Current?.Status(true, statusId, actor.Entity, source.Entity, seconds, param,
+                    new Simulant.SimReplay.StatusDetail(value, breaksOnDamage, periodicAmount, periodicHealing, tickInterval,
+                        lockMovement || found && row.LockMovement, expiresAt));
 
                 owned.LockMovement = lockMovement || found && row.LockMovement;
                 owned.BreaksOnDamage = breaksOnDamage;

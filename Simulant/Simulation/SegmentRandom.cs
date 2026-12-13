@@ -137,13 +137,17 @@ namespace Simulant.Simulation
     /// <summary>一個段落實例拿到的亂數：機制用的段落亂數，以及單獨執行時開場用的亂數。</summary>
     internal sealed class SegmentStreams
     {
-        internal SegmentStreams(string key, int occurrence, TracingRandom exercise, Random opening)
+        internal SegmentStreams(string key, int occurrence, TracingRandom exercise, Random opening, object owner = null)
         {
             Key = key;
             Occurrence = occurrence;
             Exercise = exercise;
             Opening = opening;
+            Owner = owner;
         }
+
+        /// <summary>索取這組亂數的段落實例（重播檔結尾用來記下該段落實際的選項值）。</summary>
+        internal object Owner { get; }
 
         internal string Key { get; }
         internal int Occurrence { get; }
@@ -191,7 +195,7 @@ namespace Simulant.Simulation
                 _occurrences[key] = occurrence + 1;
                 var streams = new SegmentStreams(key, occurrence,
                     new TracingRandom(SegmentSeeds.Derive(SessionSeed, key, occurrence, SegmentSeeds.ExerciseStream)),
-                    new Random(SegmentSeeds.Derive(SessionSeed, key, occurrence, SegmentSeeds.OpeningStream)));
+                    new Random(SegmentSeeds.Derive(SessionSeed, key, occurrence, SegmentSeeds.OpeningStream)), owner);
                 _byOwner.Add(owner, streams);
                 _issued.Add(streams);
                 return streams;

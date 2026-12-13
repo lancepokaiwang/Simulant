@@ -9,6 +9,7 @@ namespace Simulant.SimReplay
         internal int Version;
         internal readonly Dictionary<string, string> Header = new Dictionary<string, string>();
         internal readonly List<OptionEntry> Options = new List<OptionEntry>();
+        internal readonly List<OptionValueEntry> OptionValues = new List<OptionValueEntry>();
         internal readonly List<SegmentEntry> Segments = new List<SegmentEntry>();
         internal readonly List<AnchorEntry> Anchors = new List<AnchorEntry>();
         internal readonly List<EnemyEntry> Enemies = new List<EnemyEntry>();
@@ -23,6 +24,14 @@ namespace Simulant.SimReplay
         internal readonly List<DigestEntry> Digests = new List<DigestEntry>();
         /// <summary>沒有 END 行時為 null，代表檔案不完整（插件或遊戲在記錄途中結束）。</summary>
         internal EndEntry End;
+        /// <summary>最後一行寫到一半就中斷（插件或遊戲當掉），已略過那一行。</summary>
+        internal bool Truncated;
+    }
+
+    internal sealed class OptionValueEntry
+    {
+        internal string SegmentKey, Property, Value;
+        internal int Occurrence;
     }
 
     internal sealed class OptionEntry
@@ -78,6 +87,8 @@ namespace Simulant.SimReplay
         internal ushort StatusId, Param;
         internal string Target, Source;
         internal float Seconds;
+        /// <summary>加上狀態時的效果欄位；移除的行或舊格式為 null。</summary>
+        internal StatusDetail? Detail;
     }
 
     internal sealed class EnmityEvent

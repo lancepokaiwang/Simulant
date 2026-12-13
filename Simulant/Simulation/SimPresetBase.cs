@@ -123,6 +123,20 @@ namespace Simulant.Simulation
                 Simulant.SimReplay.ReplayCapture.Current?.Segment(Segment);
         }
 
+        /// <summary>本段落目前每個選項屬性的值（屬性名稱、不變文化字串），重播檔結尾記錄用（繁中服分支新增，模擬重播）。</summary>
+        internal IReadOnlyList<KeyValuePair<string, string>> DescribeOptionValues()
+            => GetType()
+                .GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(property => property.CanRead && property.GetIndexParameters().Length == 0 &&
+                    property.GetCustomAttribute<SimOptionAttribute>() != null)
+                .Select(property =>
+                {
+                    var value = property.GetValue(this);
+                    return new KeyValuePair<string, string>(property.Name, value == null ? null :
+                        System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertToInvariantString(value));
+                })
+                .ToArray();
+
         // ── 重播記錄需要的資訊（繁中服分支新增）；由有場景的子類別提供 ──
         /// <summary>練習者在小隊中的位子（0 起算）；沒有小隊時為 -1。</summary>
         internal virtual int ReplaySelf => -1;
@@ -314,7 +328,7 @@ namespace Simulant.Simulation
                 var optionValue = prop.GetValue(this);
                 _host.LogSim(FormattableString.Invariant($"應用當前模擬選項：{prop.Name} = {optionValue}"));
                 // 繁中服分支（模擬重播）：記下選項的原始值與實際套用的值（隨機選項抽出的結果）。
-                Simulant.SimReplay.ReplayCapture.Current?.Option(this, prop.Name, option.SerializeCurrentValue(),
+                Simulant.SimReplay.ReplayCapture.Current?.Option(this, prop.Name, option.SerializeAppliedValue(),
                     optionValue == null ? null : System.ComponentModel.TypeDescriptor.GetConverter(prop.PropertyType).ConvertToInvariantString(optionValue));
             }
         }

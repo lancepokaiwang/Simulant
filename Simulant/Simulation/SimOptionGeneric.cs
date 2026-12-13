@@ -35,6 +35,10 @@ namespace Simulant.Simulation
         internal override string SerializeCurrentValue()
             => TypeDescriptor.GetConverter(typeof(T)).ConvertToInvariantString(GetValue());
 
+        // 繁中服分支（模擬重播）：和 ApplyTo 取同一個值。
+        internal override string SerializeAppliedValue()
+            => TypeDescriptor.GetConverter(typeof(T)).ConvertToInvariantString(Control == null && _hasRestored ? _restored : GetValue());
+
         // 繁中服分支（2026-12-12）：串接子段落時選項沒有介面控制項，SetValue 會因為沒有控制項失敗，
         // 存過的值全部「無法還原」。沒有控制項時先記下來，套用到預設時用它。有控制項時行為不變。
         private bool _hasRestored;

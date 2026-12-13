@@ -197,8 +197,75 @@ namespace Simulant.Tests
         [Fact]
         public void Malformed_known_line_throws_with_line_number()
         {
-            var error = Assert.Throws<FormatException>(() => ReadLines(SimReplayLines.Header(), "D\tnot-a-number\t3"));
+            // 格式錯誤的行後面還有資料，代表不是寫到一半被截斷，而是檔案壞了。
+            var error = Assert.Throws<FormatException>(() => ReadLines(SimReplayLines.Header(), "D\tnot-a-number\t3",
+                SimReplayLines.End(2, "completed", "")));
             Assert.Contains("第 2 行", error.Message);
+        }
+
+        [Fact]
+        public void A_cut_off_last_line_without_END_is_ignored()
+        {
+            var record = ReadLines(SimReplayLines.Header(), SimReplayLines.Death(1, 2), "P\t1.5\t100,1");
+            Assert.True(record.Truncated);
+            Assert.Single(record.Lives);
+            Assert.Empty(record.Party);
+            Assert.Null(record.End);
+        }
+
+        [Fact]
+        public void A_complete_file_is_not_marked_truncated()
+            => Assert.False(ReadLines(SimReplayLines.Header(), SimReplayLines.End(2, "completed", "")).Truncated);
+
+        [Fact]
+        public void A_malformed_line_after_END_still_throws()
+        {
+            var error = Assert.Throws<FormatException>(() => ReadLines(SimReplayLines.Header(),
+                SimReplayLines.End(2, "completed", ""), "D\tnot-a-number\t3"));
+            Assert.Contains("第 3 行", error.Message);
+        }
+
+        [Fact]
+        public void Status_details_round_trip()
+        {
+            var detail = new StatusDetail(value: 45000, breaksOnDamage: true, periodicAmount: 1200, periodicHealing: true,
+                tickInterval: 3, lockMovement: true, expiresAt: 61.25);
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.Status(10, true, 1178, "p0", "p0", 7f, 0, detail),
+                SimReplayLines.Status(11, false, 1178, "p0", "p0", 0f, 0));
+
+            var added = record.Statuses[0].Detail;
+            Assert.True(added.HasValue);
+            Assert.Equal(45000u, added.Value.Value);
+            Assert.True(added.Value.BreaksOnDamage);
+            Assert.Equal(1200u, added.Value.PeriodicAmount);
+            Assert.True(added.Value.PeriodicHealing);
+            Assert.Equal(3, added.Value.TickInterval, 4);
+            Assert.True(added.Value.LockMovement);
+            Assert.Equal(61.25, added.Value.ExpiresAt.Value, 4);
+            Assert.Null(record.Statuses[1].Detail);
+        }
+
+        [Fact]
+        public void Status_detail_without_explicit_expiry_round_trips_as_null()
+        {
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.Status(10, true, 1178, "p0", "p0", 7f, 0, new StatusDetail(0, false, 0, false, 0, false, null)));
+            Assert.Null(record.Statuses[0].Detail.Value.ExpiresAt);
+        }
+
+        [Fact]
+        public void Option_values_round_trip()
+        {
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.OptionValue("Simulant.Content.U7a.Presets.P13罪壤断", 0, "SouthQueue", "MtFirst"),
+                SimReplayLines.OptionValue("Simulant.Content.U7a.Presets.P13罪壤断", 0, "Note", null));
+
+            Assert.Equal(2, record.OptionValues.Count);
+            var first = record.OptionValues[0];
+            Assert.Equal(("Simulant.Content.U7a.Presets.P13罪壤断", 0, "SouthQueue", "MtFirst"),
+                (first.SegmentKey, first.Occurrence, first.Property, first.Value));
+            Assert.Equal("", record.OptionValues[1].Value);
         }
 
         [Fact]

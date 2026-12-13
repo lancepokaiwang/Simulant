@@ -92,8 +92,12 @@ namespace Simulant.SimReplay
             });
         }
 
-        internal void Status(bool adding, ushort statusId, Character target, Character source, float seconds, ushort param)
-            => Guard(() => Emit(SimReplayLines.Status(Now, adding, statusId, Reference(target), Reference(source), seconds, param)));
+        /// <param name="detail">加上狀態時的效果欄位（護盾量、持續效果等）；移除時為 null。</param>
+        internal void Status(bool adding, ushort statusId, Character target, Character source, float seconds, ushort param,
+            StatusDetail? detail = null)
+            => Guard(() => Emit(detail.HasValue
+                ? SimReplayLines.Status(Now, adding, statusId, Reference(target), Reference(source), seconds, param, detail.Value)
+                : SimReplayLines.Status(Now, adding, statusId, Reference(target), Reference(source), seconds, param)));
 
         internal void Enmity(SimActor boss, IReadOnlyList<SimActor> order)
             => Guard(() => Emit(SimReplayLines.Enmity(Now, Reference(boss),
@@ -133,21 +137,49 @@ namespace Simulant.SimReplay
             });
         }
 
-        /// <summary>寫入每個段落的亂數摘要與結果，然後關檔（最多等 3 秒）。只有第一次呼叫有效。</summary>
+        /// <summary>
+        /// 寫入每個段落實際的選項值（OV）、亂數摘要（RD）與結果（END），然後關檔（最多等 3 秒）。只有第一次呼叫有效。
+        /// 最後這幾行由寫入器一次放進佇列並停止收件，其他執行緒的行不會排在 END 之後。記錄已經因錯誤停止時只關檔。
+        /// </summary>
         internal void End(string result, string reason, IEnumerable<SegmentStreams> issued)
         {
             if (Interlocked.Exchange(ref _ended, 1) != 0)
                 return;
 
-            Guard(() =>
-            {
-                foreach (var segment in issued ?? Enumerable.Empty<SegmentStreams>())
-                    Emit(SimReplayLines.Digest(segment.Key, segment.Occurrence, segment.Exercise.Draws, segment.Exercise.Digest));
-                Emit(SimReplayLines.End(Now, result, reason));
-            });
-
+            var failed = _stopped;
             _stopped = true;
-            _writer.Complete(3000);
+            var lines = new List<string>();
+            if (!failed)
+            {
+                var segments = (issued ?? Enumerable.Empty<SegmentStreams>()).ToArray();
+                foreach (var segment in segments)
+                {
+                    try
+                    {
+                        // 父預設可能在串接後用程式改過子段落的選項，所以結尾才記，記的是段落實際用的值。
+                        if (segment.Owner is SimPresetBase owner)
+                            foreach (var option in owner.DescribeOptionValues())
+                                lines.Add(SimReplayLines.OptionValue(segment.Key, segment.Occurrence, option.Key, option.Value));
+                    }
+                    catch (Exception)
+                    { /* 某個段落讀不到選項值時略過它，其餘照寫。 */
+                    }
+                }
+
+                try
+                {
+                    foreach (var segment in segments)
+                        lines.Add(SimReplayLines.Digest(segment.Key, segment.Occurrence, segment.Exercise.Draws, segment.Exercise.Digest));
+                    lines.Add(SimReplayLines.End(Now, result, reason));
+                }
+                catch (Exception error)
+                {
+                    lines.Clear();
+                    Report(error);
+                }
+            }
+
+            _writer.Finish(lines, 3000);
         }
 
         private void Sample()
@@ -201,11 +233,20 @@ namespace Simulant.SimReplay
                 if (actor == null || !actor.IsActive)
                     continue;
 
-                var entity = actor.Entity;
-                var position = entity.Pos3D;
-                var alive = entity.HP != 0;
-                samples[slot] = new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.HP, entity.MaxHP, alive);
-                _alive[slot] = alive;
+                try
+                {
+                    var entity = actor.Entity;
+                    var position = entity.Pos3D;
+                    var alive = entity.HP != 0;
+                    samples[slot] = new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.HP, entity.MaxHP, alive);
+                    _alive[slot] = alive;
+                }
+                catch (Exception)
+                {
+                    // 檢查之後角色剛好消失：這一筆沿用上一筆的存活狀態，不當成陣亡，也不停止記錄。
+                    if (previous != null && slot < previous.Length)
+                        _alive[slot] = previous[slot];
+                }
             }
 
             Emit(SimReplayLines.Party(t, samples));
@@ -227,14 +268,25 @@ namespace Simulant.SimReplay
             if (enemy == null || !enemy.IsActive || enemy.BNpcBaseId == 0 || enemy.BNpcBaseId == InvisibleDummyBaseId)
                 return;
 
-            var entity = enemy.Entity;
-            var reference = EnemyReference(entity.Id);
-            if (_knownEnemies.Add(entity.Id))
-                Emit(SimReplayLines.Enemy(t, reference, enemy.BNpcBaseId, enemy.BNpcNameId));
+            ActorSample sample;
+            uint id;
+            try
+            {
+                var entity = enemy.Entity;
+                id = entity.Id;
+                var position = entity.Pos3D;
+                sample = new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.HP, entity.MaxHP, entity.IsTargetable);
+            }
+            catch (Exception)
+            {
+                // 檢查之後敵人剛好消失：略過這一筆，不停止記錄。
+                return;
+            }
 
-            var position = entity.Pos3D;
-            Emit(SimReplayLines.EnemySample(t, reference,
-                new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.HP, entity.MaxHP, entity.IsTargetable)));
+            var reference = EnemyReference(id);
+            if (_knownEnemies.Add(id))
+                Emit(SimReplayLines.Enemy(t, reference, enemy.BNpcBaseId, enemy.BNpcNameId));
+            Emit(SimReplayLines.EnemySample(t, reference, sample));
         }
 
         private string Reference(SimActor actor) => actor == null || !actor.IsActive ? SimReplayLines.NoReference : Reference(actor.Entity);
@@ -287,16 +339,21 @@ namespace Simulant.SimReplay
             catch (Exception error)
             {
                 _stopped = true;
-                if (Interlocked.Exchange(ref _failureReported, 1) != 0)
-                    return;
+                Report(error);
+            }
+        }
 
-                try
-                {
-                    _reportFailure?.Invoke("記錄發生錯誤：" + error.Message);
-                }
-                catch
-                { /* 回報失敗不能影響模擬。 */
-                }
+        private void Report(Exception error)
+        {
+            if (Interlocked.Exchange(ref _failureReported, 1) != 0)
+                return;
+
+            try
+            {
+                _reportFailure?.Invoke("記錄發生錯誤：" + error.Message);
+            }
+            catch
+            { /* 回報失敗不能影響模擬。 */
             }
         }
     }

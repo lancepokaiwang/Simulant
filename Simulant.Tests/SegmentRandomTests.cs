@@ -78,6 +78,18 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Issued_streams_remember_their_owner()
+        {
+            var source = new SegmentRandomSource(1);
+            var first = new object();
+            var second = new object();
+            source.Issue(first, "A");
+            source.Issue(second, "A");
+            Assert.Same(first, source.Issued[0].Owner);
+            Assert.Same(second, source.Issued[1].Owner);
+        }
+
+        [Fact]
         public void Issue_returns_the_same_streams_for_the_same_owner()
         {
             var source = new SegmentRandomSource(42);

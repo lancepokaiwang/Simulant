@@ -89,6 +89,28 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Finish_writes_the_last_lines_and_drops_later_writes()
+        {
+            var path = Path.Combine(_directory, "c.simrec");
+            var writer = new SimReplayWriter(() => new StreamWriter(path, false, new UTF8Encoding(true)), _ => { });
+            writer.Write("SIMREC\t1");
+            Assert.True(writer.Finish(new[] { "RD\tk\t0\t1\t0000000000000001", "END\t1\tstopped\t" }, 5000));
+            writer.Write("late");
+            Assert.True(writer.Finish(new[] { "again" }, 5000));
+            Assert.Equal(new[] { "SIMREC\t1", "RD\tk\t0\t1\t0000000000000001", "END\t1\tstopped\t" },
+                File.ReadAllLines(path, Encoding.UTF8));
+        }
+
+        [Fact]
+        public void Finish_closes_the_file_even_after_a_failure()
+        {
+            var writer = new SimReplayWriter(() => throw new IOException("唯讀"), _ => { });
+            writer.Write("SIMREC\t1");
+            Assert.True(writer.Finish(new[] { "END\t1\tstopped\t" }, 5000));
+            Assert.True(writer.Failed);
+        }
+
+        [Fact]
         public void FileName_uses_ascii_only()
         {
             var name = SimReplayFiles.FileName(new DateTime(2026, 12, 13, 11, 13, 36), 1238, 1366135771);

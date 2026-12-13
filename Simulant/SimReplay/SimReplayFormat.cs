@@ -123,6 +123,31 @@ namespace Simulant.SimReplay
         internal bool Flag;
     }
 
+    /// <summary>狀態除了編號、秒數、參數之外的效果：護盾量、受傷時消失、持續回復或傷害、定身、明確的到期時間。</summary>
+    internal struct StatusDetail
+    {
+        internal StatusDetail(uint value, bool breaksOnDamage, uint periodicAmount, bool periodicHealing,
+            double tickInterval, bool lockMovement, double? expiresAt)
+        {
+            Value = value;
+            BreaksOnDamage = breaksOnDamage;
+            PeriodicAmount = periodicAmount;
+            PeriodicHealing = periodicHealing;
+            TickInterval = tickInterval;
+            LockMovement = lockMovement;
+            ExpiresAt = expiresAt;
+        }
+
+        internal readonly uint Value;
+        internal readonly bool BreaksOnDamage;
+        internal readonly uint PeriodicAmount;
+        internal readonly bool PeriodicHealing;
+        internal readonly double TickInterval;
+        internal readonly bool LockMovement;
+        /// <summary>排程秒數；null 表示依持續時間計算。</summary>
+        internal readonly double? ExpiresAt;
+    }
+
     /// <summary>技能對單一目標的一個效果，欄位和遊戲的 ActionEffect 相同。</summary>
     internal struct EffectSample : IEquatable<EffectSample>
     {

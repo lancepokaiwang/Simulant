@@ -19,6 +19,8 @@ namespace Simulant.SimReplay
             var record = new SimReplayRecord();
             var lineNumber = 0;
             string line;
+            // 格式錯誤的行先記著：如果它是最後一行而且沒有 END，代表寫到一半中斷，略過即可；後面還有資料就是檔案壞了。
+            FormatException pending = null;
 
             while ((line = reader.ReadLine()) != null)
             {
@@ -32,18 +34,28 @@ namespace Simulant.SimReplay
                 if (line.Length == 0)
                     continue;
 
+                if (pending != null)
+                    throw pending;
+
                 try
                 {
                     ReadLine(Split(line), record);
                 }
                 catch (Exception error) when (error is FormatException || error is OverflowException || error is IndexOutOfRangeException)
                 {
-                    throw new FormatException($"重播檔第 {lineNumber} 行格式錯誤：{error.Message}", error);
+                    pending = new FormatException($"重播檔第 {lineNumber} 行格式錯誤：{error.Message}", error);
                 }
             }
 
             if (lineNumber == 0)
                 throw new FormatException("重播檔第 1 行：檔案是空的。");
+
+            if (pending != null)
+            {
+                if (record.End != null)
+                    throw pending;
+                record.Truncated = true;
+            }
 
             return record;
         }
@@ -69,6 +81,9 @@ namespace Simulant.SimReplay
                     break;
                 case SimReplayLines.OptionKind:
                     record.Options.Add(new OptionEntry { SegmentKey = f[1], Occurrence = ParseInt(f[2]), Property = f[3], Raw = f[4], Resolved = f[5] });
+                    break;
+                case SimReplayLines.OptionValueKind:
+                    record.OptionValues.Add(new OptionValueEntry { SegmentKey = f[1], Occurrence = ParseInt(f[2]), Property = f[3], Value = f[4] });
                     break;
                 case SimReplayLines.SegmentKind:
                     record.Segments.Add(new SegmentEntry { SegmentKey = f[1], Occurrence = ParseInt(f[2]), Seed = ParseInt(f[3]) });
@@ -98,7 +113,8 @@ namespace Simulant.SimReplay
                         Target = f[4],
                         Source = f[5],
                         Seconds = ParseFloat(f[6]),
-                        Param = ParseUShort(f[7])
+                        Param = ParseUShort(f[7]),
+                        Detail = f.Length >= 15 ? ParseStatusDetail(f) : (StatusDetail?)null
                     });
                     break;
                 case SimReplayLines.EnmityKind:
@@ -132,6 +148,19 @@ namespace Simulant.SimReplay
                     record.End = new EndEntry { T = ParseNum(f[1]), Result = f[2], Reason = f[3] };
                     break;
             }
+        }
+
+        private static StatusDetail ParseStatusDetail(string[] f)
+            => new StatusDetail(ParseUInt(f[8]), ParseFlag(f[9]), ParseUInt(f[10]), ParseFlag(f[11]), ParseNum(f[12]), ParseFlag(f[13]),
+                f[14].Length == 0 ? (double?)null : ParseNum(f[14]));
+
+        private static bool ParseFlag(string text)
+        {
+            if (text == "1")
+                return true;
+            if (text == "0")
+                return false;
+            throw new FormatException($"旗標應為 0 或 1，實際為「{text}」。");
         }
 
         private static ActorSample ParseSample(string text)
