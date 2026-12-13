@@ -107,8 +107,16 @@ namespace Simulant.Content.U7a.Presets
 
         internal override double EmbedDuration => _endedAt ?? (Embedded ? DefeatedAt + 0.5 : EndsAt);
         internal override bool EmbedEndsOnItsOwn => DamageActive;
-        // 實戰打倒兩位首領後有約 77 秒（FF Logs：77.1 秒）的過場動畫才到 P5，這裡沒有製作。〔自訂〕只留 8 秒。
-        internal override double EmbedNextPhaseAt => (_endedAt ?? (Embedded ? DefeatedAt : EndsAt)) + 8;
+        // 實戰兩位首領無法選中後約 77 秒才到 P5（FF Logs 兩場：77.1、77.7 秒），中間是過場動畫。
+        // 2026-12-13 使用者要求照紀錄留出這段時間（原本〔自訂〕只留 8 秒）；動畫本身沒有製作，期間播轉場臺詞。
+        internal const double TransitionToP5 = 77.1;
+        internal override double EmbedNextPhaseAt => (_endedAt ?? (Embedded ? DefeatedAt : EndsAt)) + TransitionToP5;
+
+        // 串接時一開始只顯示希瓦（暗之巫女、聖龍由本階段之後顯示）。
+        protected override IEnumerable<SimActor> TransitionRevealed()
+        {
+            yield return Scene.Shiva;
+        }
         protected override bool IsP4 => true;
         protected override double OpeningLeadIn => 2;
         // 整場串接時不必等實體就定位，首領生成好就開始。
@@ -178,6 +186,8 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(MaterializationCastAt, () => CastFrom(Scene.Shiva, (ActionId)Materialization, 3), "賦形讀條");
             timeline.At(0, () =>
             {
+                // 〔FF Logs 兩場〕希瓦在 P4 開始時（賦形讀條前約 5.2 秒）可以選中。
+                Scene.Shiva.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Shiva);
                 FollowTank(Scene.Shiva);
             }, "希瓦可選中，跟隨一仇");

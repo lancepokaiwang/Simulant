@@ -24,7 +24,8 @@ namespace Simulant.Content.U7a.Presets
     // （下一個階段的首領何時出現、何時可以選中，由該階段的「完整」預設自己安排）。
     // 間隔（各「完整」預設的 EmbedNextPhaseAt），2026-12-12 用一份公開通關紀錄（FF Logs）校正：
     //   P1→P2 首領血量歸零後 0.17 秒切換場地；P2→P3 永久冰晶消失後 11.26 秒融合；P3→P4 融合後 181.05 秒希瓦可以選中；
-    //   P4→P5 兩位首領無法選中後 77.1 秒潘多拉可以選中——這段是過場動畫，沒有製作，〔自訂〕只留 8 秒。
+    //   P4→P5 兩位首領無法選中後 77.1 秒潘多拉可以選中——這段是過場動畫，動畫沒有製作，但照紀錄留出時間（2026-12-13 使用者要求）。
+    //   2026-12-13 用兩份 FF Logs 檢查各階段首領可以選中與無法選中的時刻，見各「完整」預設；串接時下一個階段的首領生成後先隱藏、不可選中（U7aPreset.EmbedPhase）。
     //   P1→P2 實際上要等下一個階段的首領生成（約 1 秒），會比紀錄晚一點。
     // 實戰轉場時首領的動作、台詞與鏡頭沒有資料，都沒有製作。〔自訂〕換階段時模擬隊員復活。
     [PhaseSelectionOrder(5.95)]
@@ -297,12 +298,12 @@ namespace Simulant.Content.U7a.Presets
 
         // 轉場臺詞：灰機 wiki〈光暗未来绝境战〉的副本台詞（2026-12-13）。P2→P3 是永久冰晶被擊碎後蓋婭與希瓦·米特隆的對話；
         // P4→P5 是希瓦·米特隆與暗之巫女合而為一、潘多拉·米特隆現身。順序與說話者取自 wiki，秒數是〔推論〕
-        // （P4→P5 只有約 8 秒，八句排得很密；P5 開場的 36 號由 P5 完整播放）。
+        // （P4→P5 約 77 秒的過場；FF Logs 記到希瓦在無法選中後約 9 秒還有動作，推論 54、55 號在那之前；P5 開場的 36 號由 P5 完整播放）。
         private static readonly (int Next, double After, uint Index, uint Speaker)[] TransitionLines =
         {
             (1, 0.5, 23, GaiaName), (1, 4.0, 24, UsurperName),
-            (3, 0.3, 54, UsurperName), (3, 1.2, 55, UsurperName), (3, 2.1, 56, GaiaName), (3, 3.0, 58, Scene.PandoraNameId),
-            (3, 3.9, 59, GaiaName), (3, 4.8, 60, RyneName), (3, 5.7, 61, Scene.PandoraNameId), (3, 6.8, 33, Scene.PandoraNameId)
+            (3, 2.0, 54, UsurperName), (3, 7.0, 55, UsurperName), (3, 18.0, 56, GaiaName), (3, 28.0, 58, Scene.PandoraNameId),
+            (3, 38.0, 59, GaiaName), (3, 46.0, 60, RyneName), (3, 54.0, 61, Scene.PandoraNameId), (3, 70.0, 33, Scene.PandoraNameId)
         };
 
         private void PlayTransitionDialogue(int next)

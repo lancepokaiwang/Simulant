@@ -148,6 +148,9 @@ namespace Simulant.Content.U7a.Presets
         private static readonly Vector2 OracleStart = new Vector2(0, 10);
         private const double TeleportAt = 21.49;
 
+        // 暗之巫女在融合後（TargetableAt）才出現。
+        protected override IEnumerable<SimActor> TransitionRevealed() => Enumerable.Empty<SimActor>();
+
         protected override void BeforeMainTimeline()
         {
             // 暗之巫女在地獄審判前才出現。

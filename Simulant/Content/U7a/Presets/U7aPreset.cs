@@ -119,16 +119,40 @@ namespace Simulant.Content.U7a.Presets
             PrepareBosses(actor =>
             {
                 Boss = actor;
+                // 繁中服分支：串接時下一個階段的首領在上一個階段結束後先生成，生成時預設在場中、可以選中。
+                // 實戰（FF Logs）首領要到該階段開始才出現、到各階段自己排的時間才可以選中，
+                // 所以生成後先隱藏並設為不可選中，到階段的零點才顯示 TransitionRevealed 裡的實體；可選中的時間由各階段自己安排。
+                ConcealForTransition();
                 PrepareAdditionalActors(() => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, originAt - EmbedLeadIn), () =>
                 {
                     // 與單獨執行時的 BeginExercise 相同，只是不重設父預設的時間軸與電網檢查。
                     Origin = Scheduler.ElapsedSeconds + EmbedLeadIn;
                     Scene.SetCombatTarget(IsP4 ? Scene.Shiva : Boss);
                     BeforeMainTimeline();
+                    foreach (var shown in TransitionRevealed())
+                        if (shown != null && shown.IsActive)
+                            shown.EnableDraw();
                     Scheduler.PlayAt(Guard(BuildExercise(), () => !_embedCancelled), Origin, Scheduler.ElapsedSeconds);
                     started?.Invoke();
                 }, Name + "：階段開始"));
             });
+        }
+
+        /// <summary>整場串接時，本階段開始的那一刻要顯示的實體（其餘由本階段自己顯示）。預設是主首領。</summary>
+        protected virtual IEnumerable<SimActor> TransitionRevealed()
+        {
+            yield return Boss;
+        }
+
+        private void ConcealForTransition()
+        {
+            foreach (var actor in new[] { Boss, Scene.Shiva, Scene.Oracle, Scene.Pandora, Scene.Wyrm }.Distinct())
+            {
+                if (actor == null || !actor.IsActive)
+                    continue;
+                actor.SetTargetable(false);
+                actor.Entity.DisableDraw();
+            }
         }
 
         protected sealed override void BuildTimeline(SimTimeline timeline)

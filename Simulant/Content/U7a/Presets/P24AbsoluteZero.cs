@@ -242,6 +242,8 @@ namespace Simulant.Content.U7a.Presets
         {
             var timeline = new SimTimeline()
                 .At(0, () => CastFrom(Scene.Shiva, (ActionId)AbsoluteZero, CastSeconds), "絕對零度讀條")
+                // 〔FF Logs 兩場〕冰巫女在絕對零度讀完的那一刻（讀條開始後約 10.0 秒、全體傷害前 0.9 秒）變成無法選中。
+                .At(RaidwideAt - 0.9, () => Scene.Shiva.SetTargetable(false), "冰巫女無法選中")
                 .At(RaidwideAt, () => Scene.Shiva.ExecuteActionEffect(AbsoluteZeroHit, Scene.Shiva, null, AliveParty, 8, 2.1f), "絕對零度全體傷害")
                 .At(KnockbackAt, SwellingFrostKnockback, "擊退並凍結")
                 .At(FreezeAt, FreezeArena, "冰巫女被冰封，場地結冰")
