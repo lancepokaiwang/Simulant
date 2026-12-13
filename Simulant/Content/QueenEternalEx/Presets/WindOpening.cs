@@ -1,4 +1,5 @@
 using Simulant.Content.QueenEternalEx.Data;
+using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
