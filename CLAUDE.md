@@ -48,8 +48,8 @@ dotnet test Simulant.Tests\Simulant.Tests.csproj -c Release
 
 每次改功能都要一起更新：
 
-- `docs/使用說明.md`：給使用者，越詳細越好。
-- `docs/開發說明.md`：給開發者。
+- `docs/使用說明.md` 與 `docs/使用說明/`：給使用者，越詳細越好。改到哪個主題就改哪一頁，新增頁面時目錄頁也要加連結。
+- `docs/開發說明.md` 與 `docs/開發說明/`：給開發者，同上。
 - `TC-PORT-TODO.md`：待辦、狀態、已知問題、未實測的項目。
 
 ## 程式慣例
