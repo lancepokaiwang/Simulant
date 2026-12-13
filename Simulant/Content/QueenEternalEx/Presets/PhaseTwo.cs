@@ -206,7 +206,9 @@ namespace Simulant.Content.QueenEternalEx.Presets
                     MapEffect(0x0C, _turnLeft[index] ? 0x01000080u : 0x08000400u);
                     var next = Next(index);
                     _host.LogSim($"激進切換第 {index + 1} 次：左{ShapeName(_options[index][0])}、右{ShapeName(_options[index][1])}，往{(_turnLeft[index] ? "左" : "右")}轉，變成{ShapeName(next)}。");
-                    MoveAll(slot => PlatformSpot(next, slot), R(castAt + ShiftEndDelay) - 0.8, R(castAt + SpreadDelay) + 0.5, urgent: true);
+                    // 先在目前的平台上走到最靠近新位置的地方，讀完再過去。
+                    var current = Shape;
+                    MoveAll(slot => Spot(ClosestInside(current, PlatformSpot(next, slot).Pos), 0.2f), R(castAt + ShiftEndDelay) - 0.6, R(castAt + ShiftEndDelay) + 0.05, urgent: true);
                 }, "預告往哪邊轉")
                 .At(R(castAt + SpreadCastDelay), CastSpreads, "激進切換的分散")
                 .At(R(castAt + ShiftEndDelay), () =>
@@ -214,10 +216,13 @@ namespace Simulant.Content.QueenEternalEx.Presets
                     Boss.ExecuteActionEffect(ActionId.激進切換, Boss, null, AliveParty, 8, 0.1f);
                     MapEffect(0x1C, 0x00080004);
                     MapEffect(0x0D, 0x00080004);
-                    ChangeArena(Next(index));
-                }, "激進切換：場地變形")
+                    // 〔推論〕記錄檔中副本控制器在讀完 1.38 秒後才換場地，期間有人從舊平台走到新平台；這段時間不判定摔落。
+                    SuspendFalls();
+                    MoveAll(slot => PlatformSpot(Next(index), slot), R(castAt + ShiftEndDelay) + 1.3, R(castAt + SpreadDelay) + 0.5, urgent: true);
+                }, "激進切換讀完")
                 .At(R(castAt + ShiftEndDelay + 1.38), () =>
                 {
+                    ChangeArena(Next(index));
                     MapEffect(0x0C, _turnLeft[index] ? 0x02000001u : 0x10000001u);
                     MapEffect(ShapeSlot(Next(index)), _turnLeft[index] ? 0x00800008u : 0x00400008u);
                     var other = _turnLeft[index] ? _options[index][1] : _options[index][0];
@@ -227,6 +232,29 @@ namespace Simulant.Content.QueenEternalEx.Presets
         }
 
         private ArenaShape Next(int index) => _turnLeft[index] ? _options[index][0] : _options[index][1];
+
+        /// <summary>shape 範圍內離 target 最近的點（離邊緣至少 0.8 米），以 0.5 米的格子搜尋。</summary>
+        private static Vector2 ClosestInside(ArenaShape shape, Vector2 target)
+        {
+            if (ArenaData.Contains(shape, target - Center, 0.8f))
+                return target;
+            var best = target;
+            var bestDistance = float.MaxValue;
+            for (var x = -20f; x <= 20f; x += 0.5f)
+                for (var y = -20f; y <= 20f; y += 0.5f)
+                {
+                    var offset = new Vector2(x, y);
+                    if (!ArenaData.Contains(shape, offset, 0.8f))
+                        continue;
+                    var distance = Vector2.DistanceSquared(Center + offset, target);
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        best = Center + offset;
+                    }
+                }
+            return best;
+        }
 
         /// <summary>各平台上八個人的分散位置（彼此至少隔 5 米以上；MT 組在西、ST 組在東）。</summary>
         private static SimPosition PlatformSpot(ArenaShape shape, int slot)

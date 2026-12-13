@@ -200,7 +200,7 @@ namespace Simulant.Content.QueenEternalEx.Presets
             if (_complete)
                 return;
 
-            var shape = Shape;
+            var shape = Root._fallsSuspended ? ArenaShape.Normal : Shape;
             var fallen = Enumerable.Range(0, Arena.Party.Count)
                 .Where(slot => IsAlive(slot) && !ArenaData.Contains(shape, Arena.Party[slot].JudgementPosition - Center)).ToArray();
             foreach (var slot in fallen)
@@ -223,9 +223,14 @@ namespace Simulant.Content.QueenEternalEx.Presets
         {
             var from = Shape;
             Shape = shape;
+            Root._fallsSuspended = false;
             ArenaEffects.Play(this, from, shape);
             ResetIdleArea();
         }
+
+        /// <summary>暫時不判定摔落（場地變形的過渡期），直到下一次 ChangeArena。</summary>
+        protected void SuspendFalls() => Root._fallsSuspended = true;
+        private bool _fallsSuspended;
 
         private void ResetIdleArea()
             => Arena.EntityManager.IdleAreaFilter = position => ArenaData.Contains(Shape, position - Center, ArenaData.IdleEdgeMargin);
