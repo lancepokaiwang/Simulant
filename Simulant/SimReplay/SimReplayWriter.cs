@@ -26,7 +26,7 @@ namespace Simulant.SimReplay
         /// <param name="open">第一次寫入時在背景執行緒呼叫，回傳要寫入的 TextWriter。</param>
         /// <param name="reportFailure">失敗時呼叫一次，參數是原因。</param>
         /// <param name="capacity">佇列最多暫存幾行；滿了代表寫檔跟不上，停止記錄。</param>
-        internal SimReplayWriter(Func<TextWriter> open, Action<string> reportFailure, int capacity = 200000)
+        internal SimReplayWriter(Func<TextWriter> open, Action<string> reportFailure, int capacity = 50000)
         {
             _open = open ?? throw new ArgumentNullException(nameof(open));
             _reportFailure = reportFailure;

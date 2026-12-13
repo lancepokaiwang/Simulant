@@ -255,6 +255,84 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Segment_parent_round_trips()
+        {
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.Segment("Root", 0, 11),
+                SimReplayLines.Segment("Child", 1, 22, "Root", 0));
+            Assert.Null(record.Segments[0].ParentKey);
+            Assert.Equal(-1, record.Segments[0].ParentOccurrence);
+            Assert.Equal(("Root", 0), (record.Segments[1].ParentKey, record.Segments[1].ParentOccurrence));
+            Assert.Equal(22, record.Segments[1].Seed);
+        }
+
+        [Fact]
+        public void Status_origin_round_trips()
+        {
+            var detail = new StatusDetail(0, false, 0, false, 0, false, null);
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.Status(1, true, 1191, "p0", "p0", 20f, 0, detail, fromPlayerActions: true),
+                SimReplayLines.Status(2, false, 1191, "p0", "p0", 0f, 0, null, fromPlayerActions: true),
+                SimReplayLines.Status(3, true, 2941, "p1", "e4000ABCD", 30f, 0, detail, fromPlayerActions: false));
+            Assert.True(record.Statuses[0].FromPlayerActions);
+            Assert.NotNull(record.Statuses[0].Detail);
+            Assert.True(record.Statuses[1].FromPlayerActions);
+            Assert.Null(record.Statuses[1].Detail);
+            Assert.False(record.Statuses[2].FromPlayerActions);
+        }
+
+        [Fact]
+        public void Action_origin_round_trips()
+        {
+            var hits = new List<KeyValuePair<string, IReadOnlyList<EffectSample>>>();
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.PlayerAction(1, 7531, "p0", new Vector3(1, 2, 3), hits, fromPlayerActions: true),
+                SimReplayLines.PlayerAction(2, 7533, "e4000ABCD", new Vector3(1, 2, 3), hits, fromPlayerActions: false));
+            Assert.True(record.Actions[0].FromPlayerActions);
+            Assert.False(record.Actions[1].FromPlayerActions);
+            Assert.Empty(record.Actions[0].Hits);
+        }
+
+        [Fact]
+        public void LimitBreak_target_round_trips()
+        {
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.LimitBreak(5, "p0", 3, "e4000ABCD", new Vector3(100, 95.5f, 0)),
+                SimReplayLines.LimitBreak(6, "p1", 3, "p1", null));
+            Assert.Equal("e4000ABCD", record.LimitBreaks[0].Target);
+            Assert.Equal(new Vector3(100, 95.5f, 0), record.LimitBreaks[0].Ground.Value);
+            Assert.Equal("p1", record.LimitBreaks[1].Target);
+            Assert.Null(record.LimitBreaks[1].Ground);
+        }
+
+        [Fact]
+        public void Settings_round_trip()
+        {
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.Setting("Simulant.Content.U7a.Presets.P5完整", 0, "TowerRule", "Hino"),
+                SimReplayLines.Setting("Simulant.Content.U7a.Presets.P5完整", 0, "Empty", null));
+            Assert.Equal(2, record.Settings.Count);
+            var first = record.Settings[0];
+            Assert.Equal(("Simulant.Content.U7a.Presets.P5完整", 0, "TowerRule", "Hino"), (first.SegmentKey, first.Occurrence, first.Name, first.Value));
+            Assert.Equal("", record.Settings[1].Value);
+        }
+
+        [Fact]
+        public void Old_lines_without_new_fields_still_read()
+        {
+            var record = ReadLines(SimReplayLines.Header(),
+                "S\tRoot\t0\t11",
+                "ST\t1\t+\t1191\tp0\tp0\t20\t0",
+                "AC\t1\t7531\tp0\t1,2,3\t",
+                "LB\t5\tp0\t3");
+            Assert.Null(record.Segments[0].ParentKey);
+            Assert.False(record.Statuses[0].FromPlayerActions);
+            Assert.False(record.Actions[0].FromPlayerActions);
+            Assert.Null(record.LimitBreaks[0].Target);
+            Assert.Null(record.LimitBreaks[0].Ground);
+        }
+
+        [Fact]
         public void Option_values_round_trip()
         {
             var record = ReadLines(SimReplayLines.Header(),

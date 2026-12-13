@@ -10,6 +10,7 @@ namespace Simulant.SimReplay
         internal readonly Dictionary<string, string> Header = new Dictionary<string, string>();
         internal readonly List<OptionEntry> Options = new List<OptionEntry>();
         internal readonly List<OptionValueEntry> OptionValues = new List<OptionValueEntry>();
+        internal readonly List<SettingEntry> Settings = new List<SettingEntry>();
         internal readonly List<SegmentEntry> Segments = new List<SegmentEntry>();
         internal readonly List<AnchorEntry> Anchors = new List<AnchorEntry>();
         internal readonly List<EnemyEntry> Enemies = new List<EnemyEntry>();
@@ -28,6 +29,12 @@ namespace Simulant.SimReplay
         internal bool Truncated;
     }
 
+    internal sealed class SettingEntry
+    {
+        internal string SegmentKey, Name, Value;
+        internal int Occurrence;
+    }
+
     internal sealed class OptionValueEntry
     {
         internal string SegmentKey, Property, Value;
@@ -44,6 +51,9 @@ namespace Simulant.SimReplay
     {
         internal string SegmentKey;
         internal int Occurrence, Seed;
+        /// <summary>串接時的父段落；根段落或舊格式為 null／-1。</summary>
+        internal string ParentKey;
+        internal int ParentOccurrence = -1;
     }
 
     internal sealed class AnchorEntry
@@ -89,6 +99,8 @@ namespace Simulant.SimReplay
         internal float Seconds;
         /// <summary>加上狀態時的效果欄位；移除的行或舊格式為 null。</summary>
         internal StatusDetail? Detail;
+        /// <summary>由練習者技能那一邊的管理器施加（練習者自己的技能造成的）；舊格式為 false。</summary>
+        internal bool FromPlayerActions;
     }
 
     internal sealed class EnmityEvent
@@ -104,6 +116,8 @@ namespace Simulant.SimReplay
         internal uint ActionId;
         internal string AnimationTarget;
         internal Vector3 Position;
+        /// <summary>由練習者技能那一邊的管理器結算；false 是副本管理器（挑釁、退避、極限技結算）或舊格式。</summary>
+        internal bool FromPlayerActions;
         internal readonly List<KeyValuePair<string, EffectSample[]>> Hits = new List<KeyValuePair<string, EffectSample[]>>();
     }
 
@@ -112,6 +126,9 @@ namespace Simulant.SimReplay
         internal double T;
         internal string Reference;
         internal int Level;
+        /// <summary>極限技的目標與地面座標；舊格式為 null。</summary>
+        internal string Target;
+        internal Vector3? Ground;
     }
 
     internal sealed class JudgementEvent

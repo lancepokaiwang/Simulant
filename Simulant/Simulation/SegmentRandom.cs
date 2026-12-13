@@ -137,14 +137,19 @@ namespace Simulant.Simulation
     /// <summary>一個段落實例拿到的亂數：機制用的段落亂數，以及單獨執行時開場用的亂數。</summary>
     internal sealed class SegmentStreams
     {
-        internal SegmentStreams(string key, int occurrence, TracingRandom exercise, Random opening, object owner = null)
+        internal SegmentStreams(string key, int occurrence, TracingRandom exercise, Random opening, object owner = null,
+            SegmentStreams parent = null)
         {
             Key = key;
             Occurrence = occurrence;
             Exercise = exercise;
             Opening = opening;
             Owner = owner;
+            Parent = parent;
         }
+
+        /// <summary>串接時父段落的亂數；根段落為 null。重播時用來判斷段落的範圍（子孫段落不算「下一段」）。</summary>
+        internal SegmentStreams Parent { get; }
 
         /// <summary>索取這組亂數的段落實例（重播檔結尾用來記下該段落實際的選項值）。</summary>
         internal object Owner { get; }
@@ -180,7 +185,7 @@ namespace Simulant.Simulation
             }
         }
 
-        internal SegmentStreams Issue(object owner, string segmentKey)
+        internal SegmentStreams Issue(object owner, string segmentKey, SegmentStreams parent = null)
         {
             if (owner == null)
                 throw new ArgumentNullException(nameof(owner));
@@ -195,7 +200,7 @@ namespace Simulant.Simulation
                 _occurrences[key] = occurrence + 1;
                 var streams = new SegmentStreams(key, occurrence,
                     new TracingRandom(SegmentSeeds.Derive(SessionSeed, key, occurrence, SegmentSeeds.ExerciseStream)),
-                    new Random(SegmentSeeds.Derive(SessionSeed, key, occurrence, SegmentSeeds.OpeningStream)), owner);
+                    new Random(SegmentSeeds.Derive(SessionSeed, key, occurrence, SegmentSeeds.OpeningStream)), owner, parent);
                 _byOwner.Add(owner, streams);
                 _issued.Add(streams);
                 return streams;

@@ -86,7 +86,17 @@ namespace Simulant.SimReplay
                     record.OptionValues.Add(new OptionValueEntry { SegmentKey = f[1], Occurrence = ParseInt(f[2]), Property = f[3], Value = f[4] });
                     break;
                 case SimReplayLines.SegmentKind:
-                    record.Segments.Add(new SegmentEntry { SegmentKey = f[1], Occurrence = ParseInt(f[2]), Seed = ParseInt(f[3]) });
+                    record.Segments.Add(new SegmentEntry
+                    {
+                        SegmentKey = f[1],
+                        Occurrence = ParseInt(f[2]),
+                        Seed = ParseInt(f[3]),
+                        ParentKey = f.Length > 4 && f[4].Length > 0 ? f[4] : null,
+                        ParentOccurrence = f.Length > 5 && f[5].Length > 0 ? ParseInt(f[5]) : -1
+                    });
+                    break;
+                case SimReplayLines.SettingKind:
+                    record.Settings.Add(new SettingEntry { SegmentKey = f[1], Occurrence = ParseInt(f[2]), Name = f[3], Value = f[4] });
                     break;
                 case SimReplayLines.AnchorKind:
                     record.Anchors.Add(new AnchorEntry { T = ParseNum(f[1]), SegmentKey = f[2], Occurrence = ParseInt(f[3]), Origin = ParseNum(f[4]) });
@@ -114,7 +124,8 @@ namespace Simulant.SimReplay
                         Source = f[5],
                         Seconds = ParseFloat(f[6]),
                         Param = ParseUShort(f[7]),
-                        Detail = f.Length >= 15 ? ParseStatusDetail(f) : (StatusDetail?)null
+                        Detail = f.Length >= 15 && f[8].Length > 0 ? ParseStatusDetail(f) : (StatusDetail?)null,
+                        FromPlayerActions = f.Length > 15 && f[15] == "p"
                     });
                     break;
                 case SimReplayLines.EnmityKind:
@@ -124,7 +135,14 @@ namespace Simulant.SimReplay
                     record.Actions.Add(ParseAction(f));
                     break;
                 case SimReplayLines.LimitBreakKind:
-                    record.LimitBreaks.Add(new LimitBreakEvent { T = ParseNum(f[1]), Reference = f[2], Level = ParseInt(f[3]) });
+                    record.LimitBreaks.Add(new LimitBreakEvent
+                    {
+                        T = ParseNum(f[1]),
+                        Reference = f[2],
+                        Level = ParseInt(f[3]),
+                        Target = f.Length > 4 && f[4].Length > 0 ? f[4] : null,
+                        Ground = f.Length > 5 && f[5].Length > 0 ? ParseVector(f[5]) : (Vector3?)null
+                    });
                     break;
                 case SimReplayLines.JudgementKind:
                     record.Judgements.Add(new JudgementEvent
@@ -148,6 +166,14 @@ namespace Simulant.SimReplay
                     record.End = new EndEntry { T = ParseNum(f[1]), Result = f[2], Reason = f[3] };
                     break;
             }
+        }
+
+        private static Vector3 ParseVector(string text)
+        {
+            var v = text.Split(',');
+            if (v.Length != 3)
+                throw new FormatException($"座標應有 3 個值，實際 {v.Length} 個。");
+            return new Vector3(ParseFloat(v[0]), ParseFloat(v[1]), ParseFloat(v[2]));
         }
 
         private static StatusDetail ParseStatusDetail(string[] f)
@@ -175,13 +201,13 @@ namespace Simulant.SimReplay
 
         private static ActionEvent ParseAction(string[] f)
         {
-            var position = f[4].Split(',');
             var action = new ActionEvent
             {
                 T = ParseNum(f[1]),
                 ActionId = ParseUInt(f[2]),
                 AnimationTarget = f[3],
-                Position = new Vector3(ParseFloat(position[0]), ParseFloat(position[1]), ParseFloat(position[2]))
+                Position = ParseVector(f[4]),
+                FromPlayerActions = f.Length > 6 && f[6] == "p"
             };
 
             foreach (var target in SplitList(f[5], ';'))

@@ -14,6 +14,7 @@ namespace Simulant.SimReplay
         internal const string HeaderKind = "H";
         internal const string OptionKind = "O";
         internal const string OptionValueKind = "OV";
+        internal const string SettingKind = "K";
         internal const string SegmentKind = "S";
         internal const string AnchorKind = "A";
         internal const string EnemyKind = "E";
@@ -43,8 +44,14 @@ namespace Simulant.SimReplay
         internal static string OptionValue(string segmentKey, int occurrence, string property, string value)
             => Join(OptionValueKind, segmentKey, Int(occurrence), property, value);
 
-        internal static string Segment(string segmentKey, int occurrence, int exerciseSeed)
-            => Join(SegmentKind, segmentKey, Int(occurrence), Int(exerciseSeed));
+        /// <param name="parentKey">串接時的父段落；根段落為 null（寫成空白欄位）。</param>
+        internal static string Segment(string segmentKey, int occurrence, int exerciseSeed, string parentKey = null, int parentOccurrence = -1)
+            => Join(SegmentKind, segmentKey, Int(occurrence), Int(exerciseSeed), parentKey,
+                parentKey == null ? string.Empty : Int(parentOccurrence));
+
+        /// <summary>段落讀了全域設定或其他預設存下的值（例如 P5 的踩塔規則），重播時照紀錄取回。</summary>
+        internal static string Setting(string segmentKey, int occurrence, string name, string value)
+            => Join(SettingKind, segmentKey, Int(occurrence), name, value);
 
         internal static string Anchor(double t, string segmentKey, int occurrence, double origin)
             => Join(AnchorKind, Num(t), segmentKey, Int(occurrence), Num(origin));
@@ -78,19 +85,44 @@ namespace Simulant.SimReplay
                 Int(detail.Value), Flag(detail.BreaksOnDamage), Int(detail.PeriodicAmount), Flag(detail.PeriodicHealing),
                 Num(detail.TickInterval), Flag(detail.LockMovement), detail.ExpiresAt.HasValue ? Num(detail.ExpiresAt.Value) : string.Empty);
 
+        /// <summary>
+        /// 完整的狀態行：效果欄位（移除時空白）之後再記來源管理器，p 是練習者技能那一邊（練習者自己施放的技能造成的），e 是副本。
+        /// 重播時只重新施加 p 的狀態，副本的狀態由機制程式重新產生。
+        /// </summary>
+        internal static string Status(double t, bool adding, ushort statusId, string target, string source, float seconds, ushort param,
+            StatusDetail? detail, bool fromPlayerActions)
+        {
+            var fields = new List<string> { Num(t), adding ? "+" : "-", Int(statusId), target, source, Num(seconds), Int(param) };
+            if (detail.HasValue)
+            {
+                var d = detail.Value;
+                fields.AddRange(new[] { Int(d.Value), Flag(d.BreaksOnDamage), Int(d.PeriodicAmount), Flag(d.PeriodicHealing),
+                    Num(d.TickInterval), Flag(d.LockMovement), d.ExpiresAt.HasValue ? Num(d.ExpiresAt.Value) : string.Empty });
+            }
+            else
+            {
+                fields.AddRange(Enumerable.Repeat(string.Empty, 7));
+            }
+            fields.Add(Origin(fromPlayerActions));
+            return Join(StatusKind, fields.ToArray());
+        }
+
         internal static string Enmity(double t, string boss, IReadOnlyList<string> order)
             => Join(EnmityKind, Num(t), boss, string.Join(",", order));
 
+        /// <param name="fromPlayerActions">由練習者技能那一邊的管理器結算（一般技能）為 true；副本管理器結算（挑釁、退避、極限技）為 false。</param>
         internal static string PlayerAction(double t, uint actionId, string animationTarget, Vector3 position,
-            IReadOnlyList<KeyValuePair<string, IReadOnlyList<EffectSample>>> hits)
+            IReadOnlyList<KeyValuePair<string, IReadOnlyList<EffectSample>>> hits, bool fromPlayerActions = false)
         {
             var targets = hits.Select(hit => hit.Key + "=" + string.Join("+", hit.Value.Select(Effect)));
             return Join(ActionKind, Num(t), Int(actionId), animationTarget,
-                Group(Num(position.X), Num(position.Y), Num(position.Z)), string.Join(";", targets));
+                Group(Num(position.X), Num(position.Y), Num(position.Z)), string.Join(";", targets), Origin(fromPlayerActions));
         }
 
-        internal static string LimitBreak(double t, string reference, int level)
-            => Join(LimitBreakKind, Num(t), reference, Int(level));
+        /// <param name="target">極限技的目標（坦克、治療的是自己）；ground 是地面座標，沒有時為 null。</param>
+        internal static string LimitBreak(double t, string reference, int level, string target = null, Vector3? ground = null)
+            => Join(LimitBreakKind, Num(t), reference, Int(level), target ?? NoReference,
+                ground.HasValue ? Group(Num(ground.Value.X), Num(ground.Value.Y), Num(ground.Value.Z)) : string.Empty);
 
         internal static string Judgement(double t, string name, string outcome, IReadOnlyList<int> slots)
             => Join(JudgementKind, Num(t), name, outcome, string.Join(",", slots.Select(slot => Int(slot))));
@@ -101,6 +133,8 @@ namespace Simulant.SimReplay
         internal static string End(double t, string result, string reason) => Join(EndKind, Num(t), result, reason);
 
         private static string Flag(bool value) => value ? "1" : "0";
+
+        private static string Origin(bool fromPlayerActions) => fromPlayerActions ? "p" : "e";
 
         private static string Sample(ActorSample sample)
             => Group(Num(sample.X), Num(sample.Y), Num(sample.Z), Num(sample.Heading),

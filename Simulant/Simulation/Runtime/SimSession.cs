@@ -79,7 +79,8 @@ namespace Simulant.Simulation.Runtime
             if (Volatile.Read(ref _failureRetained) != 0)
                 return;
 
-            EndRecording("completed", string.Empty);
+            // 在排程執行緒上：不等寫檔完成，背景會寫完並關檔。
+            EndRecording("completed", string.Empty, waitMilliseconds: 0);
             _scheduler.Cancel();
             // 自然收尾时保留场地标点，显式停止时再清除并发送重开通知。
             Cleanup(clearWaymarks: false);
@@ -164,9 +165,11 @@ namespace Simulant.Simulation.Runtime
                     }
                     _scheduler.Start();
                 }
-                catch
+                catch (Exception error)
                 {
                     _roundStarted = false;
+                    // 繁中服分支（模擬重播）：開始失敗時重播檔記成錯誤與原因，不是一般的停止。
+                    EndRecording("error", "開始模擬失敗：" + error.Message, waitMilliseconds: 3000);
                     StopCore();
                     throw;
                 }
@@ -237,9 +240,21 @@ namespace Simulant.Simulation.Runtime
                 _recordingStartedAt = DateTime.Now;
                 var path = SimReplayFiles.UniquePath(directory, SimReplayFiles.FileName(_recordingStartedAt, _preset.TerritoryId, RandomSeed));
                 var stream = new StreamWriter(path, false, new UTF8Encoding(true));
-                Action<string> report = message => _host.LogWarning("重播檔寫入失敗，本場停止記錄：" + message);
-                var recorder = new SimReplayRecorder(new SimReplayWriter(() => stream, report), () => _scheduler.ElapsedSeconds,
-                    Path.GetFileName(path), report);
+                SimReplayRecorder recorder;
+                try
+                {
+                    Action<string> report = message => _host.LogWarning("重播檔寫入失敗，本場停止記錄：" + message);
+                    recorder = new SimReplayRecorder(new SimReplayWriter(() => stream, report), () => _scheduler.ElapsedSeconds,
+                        Path.GetFileName(path), report);
+                }
+                catch
+                {
+                    // 寫入器或記錄器建立失敗：關掉已經開啟的檔案，不留下鎖住的空檔。
+                    stream.Dispose();
+                    throw;
+                }
+                // 一開始就綁定這一場，準備階段施加的狀態也能把隊員寫成位子編號。
+                recorder.Bind(_run);
                 ReplayCapture.Attach(recorder);
                 return recorder;
             }
@@ -270,6 +285,7 @@ namespace Simulant.Simulation.Runtime
             recorder.Header("demo", _run.ReplayDemo ? "1" : "0");
             recorder.Header("latency", config.SimLatency.ToString("0.###", CultureInfo.InvariantCulture));
             recorder.Header("slidecast", config.SlidecastWindow.ToString("0.###", CultureInfo.InvariantCulture));
+            recorder.Header("deathOnFailure", config.DeathOnFailure ? "1" : "0");
             recorder.Header("behavior", FormattableString.Invariant(
                 $"attack={behavior.AttackTarget};idleRadius={behavior.IdleRadius:0.##};routeAngle={behavior.RouteAngleDegrees:0.##};delayArrival={behavior.DelayArrival}"));
             recorder.Header("started", _recordingStartedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
@@ -277,13 +293,14 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>寫入結果並關檔。結果以第一次呼叫為準（例如機制失敗之後再按停止，結果仍是失敗）。</summary>
-        private void EndRecording(string result, string reason)
+        /// <param name="waitMilliseconds">最多等寫完幾毫秒；從排程執行緒呼叫時傳 0，不拖住時間軸。</param>
+        private void EndRecording(string result, string reason, int waitMilliseconds)
         {
             var recorder = Interlocked.Exchange(ref _recorder, null);
             if (recorder == null)
                 return;
 
-            recorder.End(result, reason, SegmentRandom?.Issued ?? Array.Empty<SegmentStreams>());
+            recorder.End(result, reason, SegmentRandom?.Issued ?? Array.Empty<SegmentStreams>(), waitMilliseconds);
             ReplayCapture.Detach(recorder);
         }
 
@@ -325,7 +342,7 @@ namespace Simulant.Simulation.Runtime
             var alreadyReported = error is SimMechanicFailedException failure && failure.AlreadyReported;
             var reason = error is SimMechanicFailedException ? error.Message :
                 $"節點「{node ?? "未命名"}」執行失敗：{error.Message}";
-            EndRecording(error is SimMechanicFailedException ? "failed" : "error", reason);
+            EndRecording(error is SimMechanicFailedException ? "failed" : "error", reason, waitMilliseconds: 0);
 
             try
             {
@@ -384,7 +401,7 @@ namespace Simulant.Simulation.Runtime
 
         private void StopCore()
         {
-            EndRecording("stopped", string.Empty);
+            EndRecording("stopped", string.Empty, waitMilliseconds: 3000);
             // Dispose 先取消并等待当前节点退出，再允许释放节点引用的原生实体。
             _scheduler?.Dispose();
             if (Interlocked.Exchange(ref _stopping, 1) != 0)

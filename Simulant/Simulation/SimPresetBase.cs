@@ -92,7 +92,7 @@ namespace Simulant.Simulation
             // 繁中服分支（模擬重播）：子段落改用自己的段落亂數，單獨重跑這一段時點名、火雷才會和全程相同。
             // 同一個實例重複 AdoptRuntime（例如先 EmbedWithSavedOptions 再 Embed）會拿到同一組，不會多算出現次數。
             if (parent.RandomSource != null)
-                UseSegmentRandom(parent.RandomSource);
+                UseSegmentRandom(parent.RandomSource, parent.Segment);
             else
                 Random = parent.Random;
             FinishTimeline = parent.FinishTimeline;
@@ -112,15 +112,28 @@ namespace Simulant.Simulation
         protected internal Random OpeningRandom { get; private set; }
 
         /// <summary>從來源取得這個段落實例的亂數：機制用 Random，開場用 OpeningRandom。</summary>
-        internal void UseSegmentRandom(SegmentRandomSource source)
+        /// <param name="parent">串接時父預設的段落；根段落為 null。重播用它算出每個段落在哪裡結束。</param>
+        internal void UseSegmentRandom(SegmentRandomSource source, SegmentStreams parent = null)
         {
             RandomSource = source ?? throw new ArgumentNullException(nameof(source));
             var previous = Segment;
-            Segment = source.Issue(this, SegmentKey);
+            Segment = source.Issue(this, SegmentKey, parent);
             Random = Segment.Exercise;
             OpeningRandom = Segment.Opening;
             if (!ReferenceEquals(previous, Segment))
                 Simulant.SimReplay.ReplayCapture.Current?.Segment(Segment);
+        }
+
+        /// <summary>
+        /// 段落讀取全域設定或其他預設存下的值時經過這裡（繁中服分支新增，模擬重播）：
+        /// 記錄時寫進重播檔並傳回目前的值；重播時傳回紀錄裡的值（紀錄沒有時用目前的值），重播結果才會和當時相同。
+        /// </summary>
+        /// <param name="name">設定名稱，同一段落內不重複。</param>
+        /// <param name="liveValue">目前設定的值（不變文化字串）。</param>
+        internal string ReplayableSetting(string name, string liveValue)
+        {
+            Simulant.SimReplay.ReplayCapture.Current?.Setting(this, name, liveValue);
+            return liveValue;
         }
 
         /// <summary>本段落目前每個選項屬性的值（屬性名稱、不變文化字串），重播檔結尾記錄用（繁中服分支新增，模擬重播）。</summary>
@@ -328,8 +341,8 @@ namespace Simulant.Simulation
                 var optionValue = prop.GetValue(this);
                 _host.LogSim(FormattableString.Invariant($"應用當前模擬選項：{prop.Name} = {optionValue}"));
                 // 繁中服分支（模擬重播）：記下選項的原始值與實際套用的值（隨機選項抽出的結果）。
-                Simulant.SimReplay.ReplayCapture.Current?.Option(this, prop.Name, option.SerializeAppliedValue(),
-                    optionValue == null ? null : System.ComponentModel.TypeDescriptor.GetConverter(prop.PropertyType).ConvertToInvariantString(optionValue));
+                // 值的轉換在記錄器的保護範圍內做，轉換失敗只停止記錄，不影響載入選項。
+                Simulant.SimReplay.ReplayCapture.Current?.Option(this, prop, option, optionValue);
             }
         }
     }

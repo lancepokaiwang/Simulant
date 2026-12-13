@@ -235,8 +235,10 @@ namespace Simulant.Simulation.Runtime
             }
 
             // 繁中服分支（模擬重播）：記下練習者（本機角色）施放的技能與結果；放在浴血回復與副本扣血都算好之後。
+            // 同時記下由哪一邊的管理器結算：練習者技能那一邊是一般技能，副本這一邊是挑釁、退避等由副本代為結算的技能。
             if (source.Identity.Slot == 0)
-                Simulant.SimReplay.ReplayCapture.Current?.PlayerAction(actionId, animationTarget, groundPosition ?? source.Pos3D, hits);
+                Simulant.SimReplay.ReplayCapture.Current?.PlayerAction(actionId, animationTarget, source, groundPosition, hits,
+                    ReferenceEquals(this, PluginHost.Instance?.PlayerActions?.Entities));
             source.ReceiveActionResults(request, actionId, animationTarget, position, animationLock, hits, facing);
             var damageApplied = damageOwner.PlayerDamageApplied;
             if (dealt != null && damageApplied != null)
@@ -451,9 +453,11 @@ namespace Simulant.Simulation.Runtime
                 }
                 actor.Entity.SetStatus(statusId, seconds, param, source.Entity);
                 // 繁中服分支（模擬重播）：記下狀態的加上，包括護盾量與持續效果（重播時要照樣施加，減傷與護盾的結果才會相同）。
+                // 來源管理器是練習者技能那一邊時，重播要照樣施加；副本施加的由機制程式重新產生。
                 Simulant.SimReplay.ReplayCapture.Current?.Status(true, statusId, actor.Entity, source.Entity, seconds, param,
                     new Simulant.SimReplay.StatusDetail(value, breaksOnDamage, periodicAmount, periodicHealing, tickInterval,
-                        lockMovement || found && row.LockMovement, expiresAt));
+                        lockMovement || found && row.LockMovement, expiresAt),
+                    ReferenceEquals(this, PluginHost.Instance?.PlayerActions?.Entities));
 
                 owned.LockMovement = lockMovement || found && row.LockMovement;
                 owned.BreaksOnDamage = breaksOnDamage;
@@ -609,7 +613,8 @@ namespace Simulant.Simulation.Runtime
             owned.IntervalTick?.Cancel();
             owned.IntervalTick = null;
             // 繁中服分支（模擬重播）：記下狀態的移除（不論是否產生 ACT 紀錄）。
-            Simulant.SimReplay.ReplayCapture.Current?.Status(false, owned.StatusId, owned.Actor, owned.Source, 0, owned.LoggedParam ?? 0);
+            Simulant.SimReplay.ReplayCapture.Current?.Status(false, owned.StatusId, owned.Actor, owned.Source, 0, owned.LoggedParam ?? 0,
+                null, ReferenceEquals(this, PluginHost.Instance?.PlayerActions?.Entities));
             if (owned.LoggedParam.HasValue && owned.Actor.IsAlive)
                 CombatLog?.Status(false, owned.StatusId, 0, owned.LoggedParam.Value, owned.Source, owned.Actor);
             owned.LoggedParam = null;

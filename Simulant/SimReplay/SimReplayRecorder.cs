@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Reflection;
 using System.Threading;
 using ActionEffect = Simulant.Game.FFCS.Client.Game.Character.ActionEffectHandler.Effect;
 
@@ -68,11 +69,29 @@ namespace Simulant.SimReplay
         internal void Header(string key, string value)
             => Guard(() => Emit(SimReplayLines.HeaderEntry(key, value)));
 
-        internal void Option(SimPresetBase run, string property, string raw, string resolved)
-            => Guard(() => Emit(SimReplayLines.Option(run.SegmentKey, run.Segment?.Occurrence ?? 0, property, raw, resolved)));
+        /// <summary>
+        /// 一開始就記住這一場的預設，之後準備階段（Prepare）施加的狀態、技能也能把隊員寫成 p&lt;位子&gt;。
+        /// </summary>
+        internal void Bind(SimPresetBase run)
+        {
+            lock (_gate)
+                _run = run;
+        }
 
+        /// <summary>記下選項的原始值與實際套用的值。值的轉換也在保護範圍內，轉換失敗只停止記錄，不影響載入選項。</summary>
+        internal void Option(SimPresetBase run, PropertyInfo property, SimOptionBase option, object value)
+            => Guard(() => Emit(SimReplayLines.Option(run.SegmentKey, run.Segment?.Occurrence ?? 0, property.Name,
+                option.SerializeAppliedValue(),
+                value == null ? null : System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertToInvariantString(value))));
+
+        /// <summary>段落與它的父段落（根段落沒有父段落）；重播用父段落算出每個段落在哪裡結束。</summary>
         internal void Segment(SegmentStreams streams)
-            => Guard(() => Emit(SimReplayLines.Segment(streams.Key, streams.Occurrence, streams.Exercise.Seed)));
+            => Guard(() => Emit(SimReplayLines.Segment(streams.Key, streams.Occurrence, streams.Exercise.Seed,
+                streams.Parent?.Key, streams.Parent?.Occurrence ?? -1)));
+
+        /// <summary>段落讀到的全域設定或其他預設存下的值（重播時照紀錄取回）。</summary>
+        internal void Setting(SimPresetBase run, string name, string value)
+            => Guard(() => Emit(SimReplayLines.Setting(run.SegmentKey, run.Segment?.Occurrence ?? 0, name, value)));
 
         internal void Anchor(SimPresetBase run, double origin)
             => Guard(() => Emit(SimReplayLines.Anchor(Now, run.SegmentKey, run.Segment?.Occurrence ?? 0, origin)));
@@ -93,21 +112,24 @@ namespace Simulant.SimReplay
         }
 
         /// <param name="detail">加上狀態時的效果欄位（護盾量、持續效果等）；移除時為 null。</param>
+        /// <param name="fromPlayerActions">由練習者技能那一邊的管理器施加（練習者自己的技能造成）時為 true。</param>
         internal void Status(bool adding, ushort statusId, Character target, Character source, float seconds, ushort param,
-            StatusDetail? detail = null)
-            => Guard(() => Emit(detail.HasValue
-                ? SimReplayLines.Status(Now, adding, statusId, Reference(target), Reference(source), seconds, param, detail.Value)
-                : SimReplayLines.Status(Now, adding, statusId, Reference(target), Reference(source), seconds, param)));
+            StatusDetail? detail, bool fromPlayerActions)
+            => Guard(() => Emit(SimReplayLines.Status(Now, adding, statusId, Reference(target), Reference(source), seconds, param,
+                detail, fromPlayerActions)));
 
         internal void Enmity(SimActor boss, IReadOnlyList<SimActor> order)
             => Guard(() => Emit(SimReplayLines.Enmity(Now, Reference(boss),
                 (order ?? Array.Empty<SimActor>()).Select(Reference).ToArray())));
 
-        internal void PlayerAction(uint actionId, Character animationTarget, Vector3 position,
-            IReadOnlyList<(Character Target, List<ActionEffect> Effects)> hits)
+        /// <param name="ground">地面技能的座標；沒有時用施放者的位置（在保護範圍內讀取）。</param>
+        /// <param name="fromPlayerActions">由練習者技能那一邊的管理器結算時為 true；副本管理器（挑釁、退避）為 false。</param>
+        internal void PlayerAction(uint actionId, Character animationTarget, Character source, Vector3? ground,
+            IReadOnlyList<(Character Target, List<ActionEffect> Effects)> hits, bool fromPlayerActions)
         {
             Guard(() =>
             {
+                var position = ground ?? source.Pos3D;
                 var targets = (hits ?? Array.Empty<(Character, List<ActionEffect>)>())
                     .Select(hit => new KeyValuePair<string, IReadOnlyList<EffectSample>>(Reference(hit.Target),
                         (hit.Effects ?? new List<ActionEffect>())
@@ -115,12 +137,14 @@ namespace Simulant.SimReplay
                                 effect.Param3, effect.Param4, effect.Value))
                             .ToArray()))
                     .ToArray();
-                Emit(SimReplayLines.PlayerAction(Now, actionId, Reference(animationTarget), position, targets));
+                Emit(SimReplayLines.PlayerAction(Now, actionId, Reference(animationTarget), position, targets, fromPlayerActions));
             });
         }
 
-        internal void LimitBreak(SimActor actor, int level)
-            => Guard(() => Emit(SimReplayLines.LimitBreak(Now, Reference(actor), level)));
+        /// <param name="target">極限技的目標（坦克、治療的是自己）。</param>
+        /// <param name="ground">地面極限技的座標；沒有時為 null。</param>
+        internal void LimitBreak(SimActor actor, int level, SimActor target, Vector3? ground)
+            => Guard(() => Emit(SimReplayLines.LimitBreak(Now, Reference(actor), level, Reference(target), ground)));
 
         internal void Judgement(string name, MechanicResult result)
         {
@@ -138,10 +162,11 @@ namespace Simulant.SimReplay
         }
 
         /// <summary>
-        /// 寫入每個段落實際的選項值（OV）、亂數摘要（RD）與結果（END），然後關檔（最多等 3 秒）。只有第一次呼叫有效。
+        /// 寫入每個段落實際的選項值（OV）、亂數摘要（RD）與結果（END），然後關檔。只有第一次呼叫有效。
         /// 最後這幾行由寫入器一次放進佇列並停止收件，其他執行緒的行不會排在 END 之後。記錄已經因錯誤停止時只關檔。
         /// </summary>
-        internal void End(string result, string reason, IEnumerable<SegmentStreams> issued)
+        /// <param name="waitMilliseconds">最多等寫完幾毫秒。從排程執行緒結束時傳 0，不讓寫檔拖住時間軸（背景仍會寫完）。</param>
+        internal void End(string result, string reason, IEnumerable<SegmentStreams> issued, int waitMilliseconds)
         {
             if (Interlocked.Exchange(ref _ended, 1) != 0)
                 return;
@@ -179,7 +204,7 @@ namespace Simulant.SimReplay
                 }
             }
 
-            _writer.Finish(lines, 3000);
+            _writer.Finish(lines, waitMilliseconds);
         }
 
         private void Sample()
@@ -206,7 +231,8 @@ namespace Simulant.SimReplay
             {
                 try
                 {
-                    _scheduler.ScheduleAfter(SampleInterval, Sample, SampleNodeName);
+                    // 以這個節點排定的時間為基準，取樣間隔不會因為節點延遲而越拉越長。
+                    _scheduler.ScheduleRelativeToNode(SampleInterval, Sample, SampleNodeName);
                 }
                 catch (Exception)
                 { /* 排程已停止：模擬結束，取樣跟著結束。 */
@@ -231,7 +257,11 @@ namespace Simulant.SimReplay
             {
                 var actor = party[slot];
                 if (actor == null || !actor.IsActive)
+                {
+                    // 暫時不在場上（例如重新生成中）：沿用上一筆的存活狀態，不當成陣亡；還沒有上一筆時當成存活。
+                    _alive[slot] = previous == null || slot >= previous.Length || previous[slot];
                     continue;
+                }
 
                 try
                 {
@@ -244,8 +274,7 @@ namespace Simulant.SimReplay
                 catch (Exception)
                 {
                     // 檢查之後角色剛好消失：這一筆沿用上一筆的存活狀態，不當成陣亡，也不停止記錄。
-                    if (previous != null && slot < previous.Length)
-                        _alive[slot] = previous[slot];
+                    _alive[slot] = previous == null || slot >= previous.Length || previous[slot];
                 }
             }
 
@@ -331,6 +360,13 @@ namespace Simulant.SimReplay
         {
             if (_stopped)
                 return;
+
+            // 寫入器已經失敗（例如磁碟寫不進去）：不再組字串，省下每 0.1 秒的工作。
+            if (_writer.Failed)
+            {
+                _stopped = true;
+                return;
+            }
 
             try
             {

@@ -90,6 +90,16 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Issued_streams_remember_their_parent()
+        {
+            var source = new SegmentRandomSource(1);
+            var root = source.Issue(new object(), "Root");
+            var child = source.Issue(new object(), "Child", root);
+            Assert.Null(root.Parent);
+            Assert.Same(root, child.Parent);
+        }
+
+        [Fact]
         public void Issue_returns_the_same_streams_for_the_same_owner()
         {
             var source = new SegmentRandomSource(42);
