@@ -147,6 +147,24 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void ComposeText_masks_the_user_profile_folder()
+        {
+            // 玩家可能把執行日誌頁上的錯誤訊息（沒有遮蔽）貼進描述；選項值也可能是檔案路徑。
+            var content = Content();
+            content.UserProfile = @"C:\Users\Someone";
+            content.Description = @"錯誤：找不到 C:\Users\Someone\AppData\x.txt";
+            content.Steps = @"開啟 c:\users\someone\Desktop";
+            content.State = new[] { @"　檔案 = C:\Users\Someone\a.json" };
+
+            var text = BugReport.ComposeText(content, Array.Empty<string>());
+
+            Assert.Contains(@"錯誤：找不到 %USERPROFILE%\AppData\x.txt", text);
+            Assert.Contains(@"開啟 %USERPROFILE%\Desktop", text);
+            Assert.Contains(@"　檔案 = %USERPROFILE%\a.json", text);
+            Assert.DoesNotContain("Someone", text, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
         public void ComposeText_omits_state_section_when_not_requested()
         {
             var text = BugReport.ComposeText(Content(), Array.Empty<string>());

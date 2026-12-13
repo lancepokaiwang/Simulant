@@ -345,6 +345,18 @@ namespace Simulant.UI
             _chkPreviousLog.Enabled = !_packing && _previousLogs.Count > 0;
         }
 
+        private static string UserProfileFolder()
+        {
+            try
+            {
+                return System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         /// <summary>1 MB 以上用 MB（一位小數），以下用 KB，避免小檔案顯示成 0.0 MB。</summary>
         private static string FormatSize(long bytes)
             => bytes >= 1024 * 1024
@@ -367,7 +379,8 @@ namespace Simulant.UI
                     .Concat(new[] { "客戶端版本：" + ClientLayout.Active.DisplayName })
                     .ToList(),
                 State = _chkState.Checked ? _state : null,
-                Attachments = Attachments()
+                Attachments = Attachments(),
+                UserProfile = UserProfileFolder()
             };
             var reports = Path.Combine(_logDirectory, BugReport.FolderName);
             var fileLog = _host.FileLog;

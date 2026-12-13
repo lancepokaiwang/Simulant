@@ -33,6 +33,11 @@ namespace Simulant.Core.Logging
         /// <summary>目前的區域、預設、選項等；null＝使用者沒有勾選。</summary>
         internal IReadOnlyList<string> State;
         internal IReadOnlyList<BugReportAttachment> Attachments;
+        /// <summary>
+        /// 使用者個人資料夾；report.txt 裡出現時換成 %USERPROFILE%（同日誌檔的規則）。
+        /// 玩家可能把執行日誌頁上沒有遮蔽的錯誤訊息貼進描述，選項值也可能是檔案路徑。null 時不遮蔽。
+        /// </summary>
+        internal string UserProfile;
     }
 
     /// <summary>
@@ -123,26 +128,27 @@ namespace Simulant.Core.Logging
 
             var text = new StringBuilder();
             void Line(string value = "") => text.Append(value).Append(NewLine);
+            string Clean(string value) => LogFileFormat.Redact(Normalize(value), content.UserProfile);
 
             Line("Simulant 問題回報");
             Line("建立時間：" + content.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             Line();
             Line("== 發生了什麼事 ==");
-            Line(Normalize(content.Description));
+            Line(Clean(content.Description));
             Line();
             Line("== 怎麼重現／原本預期會怎樣 ==");
-            Line(string.IsNullOrWhiteSpace(content.Steps) ? "（未填寫）" : Normalize(content.Steps));
+            Line(string.IsNullOrWhiteSpace(content.Steps) ? "（未填寫）" : Clean(content.Steps));
             Line();
             Line("== 環境 ==");
             foreach (var item in content.Environment ?? Array.Empty<string>())
-                Line(Normalize(item));
+                Line(Clean(item));
 
             if (content.State != null)
             {
                 Line();
                 Line("== 目前狀態 ==");
                 foreach (var item in content.State)
-                    Line(Normalize(item));
+                    Line(Clean(item));
             }
 
             Line();
@@ -152,7 +158,7 @@ namespace Simulant.Core.Logging
             if (attachments.Count == 0)
                 Line("（沒有）");
             for (var i = 0; i < attachments.Count; i++)
-                Line(string.IsNullOrEmpty(attachments[i].Note) ? names[i] : names[i] + "　" + Normalize(attachments[i].Note));
+                Line(string.IsNullOrEmpty(attachments[i].Note) ? names[i] : names[i] + "　" + Clean(attachments[i].Note));
             foreach (var item in skipped ?? Array.Empty<string>())
                 Line("無法附上：" + item);
 
@@ -197,7 +203,8 @@ namespace Simulant.Core.Logging
                         Steps = content.Steps,
                         Environment = content.Environment,
                         State = content.State,
-                        Attachments = included
+                        Attachments = included,
+                        UserProfile = content.UserProfile
                     };
                     var report = archive.CreateEntry(TextEntryName, CompressionLevel.Optimal);
                     using (var writer = new StreamWriter(report.Open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)))
