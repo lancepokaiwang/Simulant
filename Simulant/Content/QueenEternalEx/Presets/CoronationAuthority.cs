@@ -40,6 +40,13 @@ namespace Simulant.Content.QueenEternalEx.Presets
 
         private const double ProsecutionAt = 249.57;
         private const double CoronationCastAt = 260.83, CoronationIconAt = 262.75, CoronationAt = 263.82, TetherAt = 265.93, RegaliaAt = 276.03;
+        /// <summary>
+        /// 場邊實體的外觀〔記錄檔〕：264.85 播放動作 0x11D2（場邊出現三角形），之後跟著兩名連線者移動到約 275.7，
+        /// 278.1 播放 0x11E0（消失），278.93 實體移除。
+        /// </summary>
+        private const double EdgeAppearAt = 264.85, EdgeFollowUntil = 275.7, EdgeVanishAt = 278.1, EdgeRemoveAt = 278.93;
+        private const uint EdgeAppearTimeline = 0x11D2, EdgeVanishTimeline = 0x11E0;
+        private const double EdgeFollowInterval = 0.3;
         private const double RayCastAt = 267.00, RayAt = 269.99, SpreadCastAt = 271.16, SpreadAt = 277.15;
         private const float RegaliaWidth = 12, RegaliaLength = 100, SpreadRadius = 16;
         private const double AuthorityCastAt = 283.32, AuthorityAt = 293.28;
@@ -123,12 +130,23 @@ namespace Simulant.Content.QueenEternalEx.Presets
                         Marker(slot, 0x01);
                 }, "終端發射的頭標")
                 .At(R(CoronationAt), () => Boss.ExecuteActionEffect(ActionId.終端發射, Boss, null, null, 1, 0.1f), "終端發射")
+                .At(R(EdgeAppearAt), ShowEdges, "場邊實體出現")
                 .At(R(TetherAt), AttachCoronation, "連到場邊的實體")
                 .At(R(RayCastAt), () => CastBoss(ActionId.原子射線, 2.7f), "原子射線讀條")
                 .At(R(RayAt), () => Boss.ExecuteActionEffect(ActionId.原子射線, Boss, null, null, 1, 0.1f), "原子射線")
                 .At(R(SpreadCastAt), CastSpreads, "原子射線的分散")
                 .At(R(RegaliaAt), ResolveRegalia, "王法無情")
                 .At(R(SpreadAt), ResolveSpreads, "原子射線的分散結算")
+                .At(R(EdgeVanishAt), () =>
+                {
+                    foreach (var edge in _edges)
+                        edge?.ActorControl(ActorControlCategory.PlayActionTimeline, EdgeVanishTimeline);
+                }, "場邊實體消失")
+                .At(R(EdgeRemoveAt), () =>
+                {
+                    foreach (var edge in _edges)
+                        edge?.ActorSetPos(new Vector3(ParkedPosition, 0), 0);
+                }, "場邊實體移除")
                 .At(R(SpreadAt) + 0.5, () => MoveAll(slot => Spot(Center + PuddlePath[0] + Offset(slot), 0.2f), R(AuthorityAt) - 1, R(PuddleWaves[0]) + 0.1), "到東北角集合")
                 .At(R(AuthorityCastAt), () =>
                 {
@@ -188,8 +206,32 @@ namespace Simulant.Content.QueenEternalEx.Presets
 
         // ── 終端發射與原子射線 ──
 
+        private void ShowEdges()
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var edge = _edges[i];
+                if (edge == null)
+                    continue;
+                edge.ActorSetPos(new Vector3(EdgePosition(i, null), 0), EdgeHeadings[i]);
+                edge.ActorControl(ActorControlCategory.PlayActionTimeline, EdgeAppearTimeline);
+            }
+        }
+
+        /// <summary>連線之後場邊實體跟著兩名連線者移動（記錄檔約每 0.3 秒更新一次位置）。</summary>
+        private void FollowEdges(int remaining)
+        {
+            if (remaining <= 0)
+                return;
+            for (var i = 0; i < 4; i++)
+                _edges[i]?.ActorSetPos(new Vector3(EdgePosition(i, null), 0), EdgeHeadings[i]);
+            Scheduler.ScheduleAfter(EdgeFollowInterval, () => FollowEdges(remaining - 1), "場邊實體跟著連線者");
+        }
+
         private void AttachCoronation()
         {
+            var follows = (int)((EdgeFollowUntil - TetherAt) / EdgeFollowInterval);
+            Scheduler.ScheduleAfter(EdgeFollowInterval, () => FollowEdges(follows), "場邊實體跟著連線者");
             for (var i = 0; i < 4; i++)
             {
                 var edge = _edges[i];

@@ -483,7 +483,17 @@ namespace Simulant.Content.NecronEx.Presets
         {
             Root._failedSelf |= slot == Self;
             if (slot >= 0 && slot < Arena.Party.Count && Root._marked.Add(slot))
-                VfxManager.ShowLockOn(Arena.Party[slot].Address, "m0489trg_b0c");
+            {
+                // 失誤標記只是外觀，建立失敗（例如那個實體目前沒有模型）不能中斷模擬（2026-12-12 使用者回報因此終止）。
+                try
+                {
+                    VfxManager.ShowLockOn(Arena.Party[slot].Address, "m0489trg_b0c");
+                }
+                catch (Exception ex)
+                {
+                    _host.LogWarning($"{Roles[slot]} 的失誤標記無法顯示：{ex.Message}");
+                }
+            }
         }
 
         /// <summary>讓指定的隊員陣亡。失誤致死關閉時改為中斷模擬。全員陣亡時結束本輪。</summary>
