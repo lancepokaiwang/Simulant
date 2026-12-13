@@ -6,6 +6,7 @@ using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
@@ -288,6 +289,36 @@ namespace Simulant.Content.QueenEternalEx.Presets
 
         /// <summary>一階段首領的兩隻手。〔記錄檔：(102, 80) 那隻打 MT，(98, 80) 那隻打 ST〕</summary>
         private readonly SimActor[] _hands = new SimActor[2];
+
+        // ── 開場倒數（使用者規則：從開怪開始的預設都要有）──
+        // 音效編號與絕伊甸「P1 完整」相同：每秒 <se.12>，開始與結束 <se.4>。
+        private const int CountdownTickSound = 12;
+        private const int CountdownStartSound = 4;
+
+        /// <summary>「開場倒數秒數」的選項，做法同極 永恆黑暗與絕伊甸。</summary>
+        protected static IntegerOption CountdownOption(string name)
+            => new IntegerOption(name, "開場倒數秒數", 0, 30, 0,
+                "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。倒數期間隊友不會動手，首領在倒數結束後才開始普攻與讀條。");
+
+        /// <summary>安排開場倒數（OpeningLeadIn 要大於等於倒數秒數）。</summary>
+        protected void ScheduleCountdown(int countdown)
+        {
+            if (countdown <= 0)
+                return;
+            // 倒數期間隊友不動手：先清掉共同攻擊的目標，開怪時再指回首領。
+            Arena.EntityManager.SetCombatTarget(null);
+            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", CountdownStartSound), "開場倒數");
+            for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
+            {
+                var remaining = second;
+                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownTickSound), "開場倒數");
+            }
+            ScheduleAtOrNow(0, () =>
+            {
+                Arena.EntityManager.SetCombatTarget(Boss);
+                GameChat.SendEcho("戰鬥開始！", CountdownStartSound);
+            }, "開場倒數結束");
+        }
 
         /// <summary>二階段：換成二階段的首領（之後的讀條、普攻仇恨都用它）。</summary>
         protected void ReplaceBoss(SimActor actor)

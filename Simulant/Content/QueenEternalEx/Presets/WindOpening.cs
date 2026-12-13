@@ -43,10 +43,12 @@ namespace Simulant.Content.QueenEternalEx.Presets
                 [LegitimateForceOrder.Random] = "隨機",
                 [LegitimateForceOrder.EastFirst] = "先打東半場",
                 [LegitimateForceOrder.WestFirst] = "先打西半場",
-            })
+            }),
+            CountdownOption(nameof(Countdown))
         };
 
         [SimOption] public LegitimateForceOrder ForceOrder { get; set; }
+        [SimOption(IsOptional = true)] public int Countdown { get; set; }
 
         /// <summary>MT 組與 ST 組（各自圍著自己的治療）。</summary>
         internal static readonly int[][] Groups = { new[] { 0, 2, 4, 6 }, new[] { 1, 3, 5, 7 } };
@@ -61,7 +63,7 @@ namespace Simulant.Content.QueenEternalEx.Presets
         private readonly int[] _chainPartner = new int[8];
         private readonly bool[] _chainBroken = new bool[8];
 
-        protected override double OpeningLeadIn => 3;
+        protected override double OpeningLeadIn => Math.Max(3, Countdown);
 
         // 輔助施法者：0 全體傷害、1～2 兩條直線、3～4 兩個風爆、5～12 八人的擊退。
         public WindOpening() : base(13)
@@ -93,7 +95,10 @@ namespace Simulant.Content.QueenEternalEx.Presets
             });
 
         protected override void SchedulePrelude()
-            => ScheduleAtOrNow(-3, SetOpeningEnmity, "開場仇恨");
+        {
+            ScheduleAtOrNow(-3, SetOpeningEnmity, "開場仇恨");
+            ScheduleCountdown(Countdown);
+        }
 
         protected override SimPosition InitialPartyPosition(int slot) => Spot(Center + OpeningPositions[slot], 1);
 
