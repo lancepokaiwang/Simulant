@@ -65,6 +65,9 @@
 		<Compile Include="..\Simulant\SimReplay\SimReplayReader.cs" Link="Linked\SimReplayReader.cs" />
 		<Compile Include="..\Simulant\SimReplay\SimReplayWriter.cs" Link="Linked\SimReplayWriter.cs" />
 		<Compile Include="..\Simulant\SimReplay\SimReplayFiles.cs" Link="Linked\SimReplayFiles.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayTimeMap.cs" Link="Linked\ReplayTimeMap.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayTrack.cs" Link="Linked\ReplayTrack.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayEnemyMap.cs" Link="Linked\ReplayEnemyMap.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduler.cs" Link="Linked\SimScheduler.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduledAction.cs" Link="Linked\SimScheduledAction.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimTimeline.cs" Link="Linked\SimTimeline.cs" />
