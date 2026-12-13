@@ -10,6 +10,8 @@ namespace Simulant.Content.QueenEternalEx.Data
         Normal,
         /// <summary>風之虛景：北、南兩個平台，加上兩條斜的通道。</summary>
         Wind,
+        /// <summary>土之虛景：東西兩個平台，其餘地方大家飄在空中（重力異常），範圍同正方形場地。</summary>
+        Earth,
     }
 
     /// <summary>
@@ -52,6 +54,10 @@ namespace Simulant.Content.QueenEternalEx.Data
                     return Math.Abs(p.X) <= HalfSize && Math.Abs(p.Y) <= HalfSize;
             }
         }
+
+        /// <summary>土之虛景的平台：東西各一個，中心 (±8, −6)、半寬 4、半高 8。〔BossMod〕</summary>
+        internal static bool OnEarthPlatform(Vector2 offset)
+            => Math.Abs(Math.Abs(offset.X) - 8) <= 4 && Math.Abs(offset.Y + 6) <= 8;
 
         private static bool InRect(Vector2 p, float x0, float x1, float y0, float y1) => p.X >= x0 && p.X <= x1 && p.Y >= y0 && p.Y <= y1;
 

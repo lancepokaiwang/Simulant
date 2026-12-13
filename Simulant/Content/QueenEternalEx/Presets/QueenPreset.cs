@@ -336,6 +336,31 @@ namespace Simulant.Content.QueenEternalEx.Presets
                 }, "訴諸武力第二下");
         }
 
+        /// <summary>合法武力的讀條（7.7 秒）：讀條的目標位置在首領東或西 15 米、北 10 米。〔記錄檔〕</summary>
+        protected void CastLegitimateForce(bool eastFirst)
+        {
+            var action = eastFirst ? ActionId.合法武力_先東 : ActionId.合法武力_先西;
+            Boss.Cast(action, target: null, castTime: 7.7f, omenHeading: 0,
+                omenPosition: new Vector3(Scene.BossPosition.X + (eastFirst ? 15 : -15), Scene.BossPosition.Y - 10, 0), executeOnFinish: false);
+            _host.LogSim($"合法武力：先打{(eastFirst ? "東" : "西")}半場。");
+        }
+
+        /// <summary>合法武力的一段：半場（寬 30、長 60）〔BossMod〕，打到就陣亡。讀條後 8.0 秒第一段、再 3.13 秒第二段。〔記錄檔〕</summary>
+        protected void ResolveLegitimateForce(bool first, bool eastFirst)
+        {
+            var east = first == eastFirst;
+            var action = first ? (eastFirst ? ActionId.合法武力_先東 : ActionId.合法武力_先西) : (eastFirst ? ActionId.合法武力_後西 : ActionId.合法武力_後東);
+            var origin = new Vector2(Scene.BossPosition.X + (east ? 15 : -15), Scene.BossPosition.Y - 10);
+            Run(new AreaMechanic($"合法武力（{(east ? "東" : "西")}半場）", ActionArea.Rectangle(60, 30), origin)
+            {
+                MaxPlayers = 0,
+                FailureSeverity = MechanicFailureSeverity.Fatal,
+                Visual = result => Boss.ExecuteActionEffect(action, Boss, 0, result.HitActors, 8, 0.6f),
+                Failed = result => Report(MechanicError.Fixed("合法武力", Array.Empty<int>(), result.Participants.Select(member => member.Slot))
+                    .WithAttribution(result.Participants.Select(member => member.Slot)), result)
+            });
+        }
+
         private void HitTankbuster(ActionId action, SimActor target)
         {
             if (target == null)

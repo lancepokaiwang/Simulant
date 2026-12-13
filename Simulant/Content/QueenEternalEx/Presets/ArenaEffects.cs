@@ -19,12 +19,28 @@ namespace Simulant.Content.QueenEternalEx.Presets
                     preset.MapEffect(0, 0x00020001);
                     preset.MapEffect(1, 0x00020001);
                     break;
+                case ArenaShape.Earth:
+                    // 〔記錄檔〕虛景切換（土）結算 1.52 秒後：指令 0、4，槽 0、1、2 都是 0x00020001；再 1.56 秒後槽 0x0E、0x0F。
+                    preset.SendDirector(ArenaCommand, 0, 4);
+                    preset.MapEffect(0, 0x00020001);
+                    preset.MapEffect(1, 0x00020001);
+                    preset.MapEffect(2, 0x00020001);
+                    break;
                 case ArenaShape.Normal:
                     // 〔記錄檔〕世界破碎結算 1.52 秒後：指令 0、1；從風之虛景恢復時槽 0 是 0x00080004、槽 1 是 0x00040004。
                     preset.SendDirector(ArenaCommand, 0, 1);
                     if (from == ArenaShape.Wind)
                     {
                         preset.MapEffect(0, 0x00080004);
+                        preset.MapEffect(1, 0x00040004);
+                    }
+                    else if (from == ArenaShape.Earth)
+                    {
+                        // 〔記錄檔〕從土之虛景恢復：槽 2 是 0x00400004，槽 0、0x0E、0x0F 是 0x00080004，槽 1 是 0x00040004。
+                        preset.MapEffect(2, 0x00400004);
+                        preset.MapEffect(0, 0x00080004);
+                        preset.MapEffect(0x0E, 0x00080004);
+                        preset.MapEffect(0x0F, 0x00080004);
                         preset.MapEffect(1, 0x00040004);
                     }
                     break;
