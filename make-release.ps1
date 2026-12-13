@@ -1,6 +1,6 @@
 ﻿# 產生 Simulant 繁中版的發布包。在這個資料夾開 PowerShell 執行：
 #   powershell -ExecutionPolicy Bypass -File make-release.ps1
-# 會先以 Release 組態編譯，再把 Simulant.dll、使用說明、授權檔與版本資訊打包成
+# 會先以 Release 組態編譯，再把 Simulant.dll、使用說明、更新紀錄、授權檔與版本資訊打包成
 #   release\Simulant-TC-<繁中版編號>.zip
 # 這個檔案必須存成帶 BOM 的 UTF-8，否則 Windows PowerShell 會把中文讀成亂碼。
 $ErrorActionPreference = 'Stop'
@@ -47,7 +47,7 @@ try {
     }
 
     $dll = Join-Path $PSScriptRoot 'Simulant\bin\Release\Simulant.dll'
-    $required = @($dll, (Join-Path $PSScriptRoot 'docs\使用說明.md'), (Join-Path $PSScriptRoot 'LICENSE'), (Join-Path $PSScriptRoot 'COPYING.md'))
+    $required = @($dll, (Join-Path $PSScriptRoot 'docs\使用說明.md'), (Join-Path $PSScriptRoot 'docs\更新紀錄.md'), (Join-Path $PSScriptRoot 'LICENSE'), (Join-Path $PSScriptRoot 'COPYING.md'))
     foreach ($file in $required) {
         if (-not (Test-Path -LiteralPath $file)) { throw ('找不到要打包的檔案：' + (Split-Path -Leaf $file)) }
     }
@@ -72,7 +72,7 @@ try {
         '原始碼（GPLv3）：https://github.com/lancepokaiwang/Simulant',
         '原版：https://github.com/MnFeN/Simulant',
         '',
-        '安裝與使用方式請看「使用說明.md」。授權條款見 LICENSE，第三方內容說明見 COPYING.md。'
+        '安裝與使用方式請看「使用說明.md」，這一版新增或修改的功能見「更新紀錄.md」。授權條款見 LICENSE，第三方內容說明見 COPYING.md。'
     )
     [System.IO.File]::WriteAllLines((Join-Path $stage '版本資訊.txt'), $info, $utf8Bom)
 

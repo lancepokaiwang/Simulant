@@ -31,6 +31,7 @@ dotnet test Simulant.Tests\Simulant.Tests.csproj -c Release
 
 - `dev`：日常開發。`tc-main`：發布用。`main`：原作者的原版，不放我們的修改（遠端 `upstream` 是原作者的 repo）。
 - 發布：把 `Simulant/Core/TcBuild.cs` 的 `Revision` 加一、更新文件，提交到 dev，再把 `tc-main` 快轉到 dev 並推送。
+  **每次發布都要在 `docs/更新紀錄.md` 寫這一版新增或修改了什麼功能**（使用者要求）；發布流程拿它當 Release 的說明，沒寫會停止發布。
   `.github/workflows/release.yml` 會編譯、測試、打包並建立 GitHub Release（`Simulant-TC-<版本>.zip`）。標籤由流程建立，不要手動建。
 - `queen-eternal-ex`：極 永恆女王殲滅戰（未完成，暫停中），詳情見 `TC-PORT-TODO.md`。
 - 原作者的更新：**不要整個合併**，逐一 cherry-pick 需要的提交（fork 已大幅分歧）。

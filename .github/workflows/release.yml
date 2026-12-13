@@ -6,6 +6,9 @@
 #   2. 推送到 dev，而且改到這個檔案 → 只試跑（編譯、測試、打包），不發布。用來確認這個流程本身沒有壞。
 #   3. 在 GitHub 的 Actions 分頁手動執行 → 只試跑，不發布。
 #
+# Release 的說明取自 docs/更新紀錄.md 裡這個版本的段落（「## <版本>」到下一個「## 」之前）。
+# 要發布時找不到這一段就停止，不建立 Release：每一版都要寫明新增或修改了什麼功能。
+#
 # 發布包的內容由 make-release.ps1 決定，和在自己電腦上執行的結果相同。
 name: 發布繁中版
 
@@ -57,6 +60,21 @@ jobs:
             $publish = $false
           }
 
+          # 這一版的更新內容（docs/更新紀錄.md）。
+          $changelog = Get-Content -Raw -Encoding UTF8 'docs/更新紀錄.md'
+          $section = [regex]::Match($changelog, '(?ms)^## ' + [regex]::Escape($label) + '[^\r\n]*\r?\n(.*?)(?=^## |\z)')
+          $changes = if ($section.Success) { $section.Groups[1].Value.Trim() } else { '' }
+          if (-not $changes) {
+            $message = "docs/更新紀錄.md 裡沒有 ## $label 這一段（這一版新增或修改的功能）。"
+            if ($publish) { throw ($message + '請先寫好再發布。') }
+            Write-Output ('注意：' + $message + '發布前要補上。')
+          }
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          $notes = "仿生石（Simulant）繁中版 $label`n`n$changes`n`n---`n安裝與使用方式請看壓縮檔裡的「使用說明.md」，更新內容也在「更新紀錄.md」。`n對應提交：$env:GITHUB_SHA"
+          [System.IO.File]::WriteAllText($notesFile, $notes, (New-Object System.Text.UTF8Encoding($false)))
+          Get-Content -Encoding UTF8 $notesFile
+
+          "notes=$notesFile" >> $env:GITHUB_OUTPUT
           "label=$label" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "publish=$($publish.ToString().ToLower())" >> $env:GITHUB_OUTPUT
@@ -84,6 +102,5 @@ jobs:
         run: |
           $label = '${{ steps.plan.outputs.label }}'
           $tag = '${{ steps.plan.outputs.tag }}'
-          $notes = "仿生石（Simulant）繁中版 $label`n`n安裝與使用方式請看壓縮檔裡的「使用說明.md」。`n對應提交：$env:GITHUB_SHA"
-          gh release create $tag "release/Simulant-TC-$label.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "繁中版 $label" --notes $notes
+          gh release create $tag "release/Simulant-TC-$label.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "繁中版 $label" --notes-file '${{ steps.plan.outputs.notes }}'
           if ($LASTEXITCODE -ne 0) { throw '建立 Release 失敗。' }
