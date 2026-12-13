@@ -179,7 +179,8 @@ namespace Simulant.Content.NecronEx.Presets
             {
                 if (!IsSimulated(slot))
                     continue;
-                Arena.Party[slot].Pos = InitialPartyPosition(slot).Sample(Random);
+                // 繁中服分支（模擬重播）：開場擺位只在單獨執行時發生，改用開場亂數，不消耗段落亂數。
+                Arena.Party[slot].Pos = InitialPartyPosition(slot).Sample(OpeningRandom ?? Random);
                 // 面向北（首領在場地北側）。
                 Arena.Party[slot].Heading = (float)Math.PI;
             }

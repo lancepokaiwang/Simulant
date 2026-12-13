@@ -89,12 +89,36 @@ namespace Simulant.Simulation
             _host = parent._host;
             _preset = parent._preset;
             Scheduler = parent.Scheduler;
-            Random = parent.Random;
+            // 繁中服分支（模擬重播）：子段落改用自己的段落亂數，單獨重跑這一段時點名、火雷才會和全程相同。
+            // 同一個實例重複 AdoptRuntime（例如先 EmbedWithSavedOptions 再 Embed）會拿到同一組，不會多算出現次數。
+            if (parent.RandomSource != null)
+                UseSegmentRandom(parent.RandomSource);
+            else
+                Random = parent.Random;
             FinishTimeline = parent.FinishTimeline;
         }
 
         /// <summary>本场模拟的机制随机源。在加载选项、构建时间轴和执行节点时可用。</summary>
         protected internal Random Random { get; internal set; }
+
+        // ── 段落亂數（繁中服分支新增，模擬重播用）──
+        /// <summary>本場模擬的段落亂數來源；由會話建立，子段落沿用父預設的來源。</summary>
+        internal SegmentRandomSource RandomSource { get; private set; }
+        /// <summary>這個段落實例拿到的亂數。</summary>
+        internal SegmentStreams Segment { get; private set; }
+        /// <summary>段落的識別：預設的類別全名。</summary>
+        internal string SegmentKey => GetType().FullName;
+        /// <summary>只在單獨執行時才跑的開場抽籤（選項的隨機值、開場擺位）用這條，不消耗段落亂數。</summary>
+        protected internal Random OpeningRandom { get; private set; }
+
+        /// <summary>從來源取得這個段落實例的亂數：機制用 Random，開場用 OpeningRandom。</summary>
+        internal void UseSegmentRandom(SegmentRandomSource source)
+        {
+            RandomSource = source ?? throw new ArgumentNullException(nameof(source));
+            Segment = source.Issue(this, SegmentKey);
+            Random = Segment.Exercise;
+            OpeningRandom = Segment.Opening;
+        }
 
         /// <summary>为会话创建独立的执行实例，界面保存的选项在每轮开始时读入。</summary>
         internal SimPresetBase CreateRun(PluginHost host)
@@ -258,7 +282,8 @@ namespace Simulant.Simulation
                     throw new InvalidOperationException($"配置選項 {GetType().Name} 的標記屬性 {prop.Name} 在介面中未找到對應選項。");
                 }
 
-                option.ApplyTo(this, Random);
+                // 繁中服分支（模擬重播）：選項的隨機值用開場亂數，單獨執行與串接時都不消耗段落亂數。
+                option.ApplyTo(this, OpeningRandom ?? Random);
 
                 var optionValue = prop.GetValue(this);
                 _host.LogSim(FormattableString.Invariant($"應用當前模擬選項：{prop.Name} = {optionValue}"));
@@ -454,7 +479,8 @@ namespace Simulant.Simulation
             for (var slot = 0; slot < Scene.Party.Count; slot++)
             {
                 var actor = Scene.Party[slot];
-                actor.Pos = destination(slot).Sample(Random);
+                // 繁中服分支（模擬重播）：開場擺位只在單獨執行時發生，改用開場亂數。
+                actor.Pos = destination(slot).Sample(OpeningRandom ?? Random);
                 actor.Heading = faceTowards.HasValue ? (float)actor.Pos.HeadingTo(faceTowards.Value) : πf;
             }
         }

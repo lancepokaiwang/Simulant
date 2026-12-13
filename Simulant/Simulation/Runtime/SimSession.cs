@@ -118,7 +118,10 @@ namespace Simulant.Simulation.Runtime
                     _run = _preset.CreateRun(_host);
                     _run.FinishTimeline = FinishTimeline;
                     _run.ExerciseCompleted = () => Volatile.Write(ref _exerciseCompleted, 1);
-                    _run.Random = random;
+                    // 繁中服分支（模擬重播）：機制亂數改成每個段落各自一條，由種子導出；隊員行為仍用上面那條。
+                    SegmentRandom = new SegmentRandomSource(RandomSeed);
+                    _untracedSegmentRandom = SegmentRandom;
+                    _run.UseSegmentRandom(SegmentRandom);
                     _entityManager.Scheduler = _scheduler;
                     _run.Scheduler = _scheduler;
                     // 行为来自插件全局配置；每次模拟取独立快照，不受窗口编辑或预设切换影响。
@@ -198,6 +201,26 @@ namespace Simulant.Simulation.Runtime
                 if (filter.ShouldLog(name, actual, out var suppressed))
                     SimTrace.Write(SimTrace.DescribeNode(name, due, actual, suppressed));
             };
+        }
+
+        /// <summary>本場模擬的段落亂數來源（繁中服分支新增，模擬重播用）。</summary>
+        internal SegmentRandomSource SegmentRandom { get; private set; }
+        private SegmentRandomSource _untracedSegmentRandom;
+
+        /// <summary>
+        /// 把每個段落用了幾次亂數與結果摘要寫進日誌檔（繁中服分支新增）。
+        /// 用同一個種子分別跑全程與單獨一段，同一段的摘要相同，代表單獨重跑時抽籤和全程一致。
+        /// </summary>
+        private void TraceSegmentRandom()
+        {
+            // 同一個會話可能多次經過停止流程；每場只寫一次。
+            var source = Interlocked.Exchange(ref _untracedSegmentRandom, null);
+            if (source == null || !SimTrace.Enabled)
+                return;
+
+            foreach (var segment in source.Issued)
+                SimTrace.Write(FormattableString.Invariant(
+                    $"[段落亂數] {segment.Key} 第 {segment.Occurrence} 次：種子 {segment.Exercise.Seed}，抽 {segment.Exercise.Draws} 次，摘要 {segment.Exercise.Digest:X16}"));
         }
 
         /// <summary>記下重現本場模擬需要的條件；選項另由預設在載入時逐項記錄。</summary>
@@ -280,6 +303,8 @@ namespace Simulant.Simulation.Runtime
             _scheduler?.Dispose();
             if (Interlocked.Exchange(ref _stopping, 1) != 0)
                 return;
+
+            TraceSegmentRandom();
 
             try
             {
