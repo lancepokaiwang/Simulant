@@ -48,6 +48,55 @@ namespace Simulant.Content.QueenEternalEx
 
         /// <summary>世界破碎：全體傷害，場地恢復原狀。讀條列顯示 4.7 秒。</summary>
         世界破碎 = 0xA01C,
+
+        /// <summary>訴諸武力：對 MT 的死刑（讀條列顯示 4.7 秒）。〔BossMod：之後換 T〕</summary>
+        訴諸武力 = 0xA00A,
+        /// <summary>訴諸武力的第二下（打另一名坦克，3.17 秒後）。</summary>
+        訴諸武力_第二下 = 0xA00B,
+        /// <summary>分治法的讀條（讀條列顯示 7.2 秒）。</summary>
+        分治法 = 0xA017,
+        /// <summary>分治法：從首領朝被點名的人放的直線（寬 5、長 60），一個一個來。〔BossMod〕</summary>
+        分治法_引導 = 0xA018,
+        /// <summary>分治法：八條直線在原處重放一次（讀條列顯示 2.7 秒）。</summary>
+        分治法_重放 = 0x7729,
+        /// <summary>王土：全體傷害（讀條列顯示 4.7 秒）。</summary>
+        王土 = 0xA04E,
+
+        /// <summary>虛景切換（土）：全體傷害，場地變成土之虛景。</summary>
+        虛景切換_土 = 0xA01A,
+        /// <summary>土之律法的讀條（讀條列顯示 3.7 秒）。</summary>
+        土之律法 = 0xA028,
+        /// <summary>土之律法的塔（半徑 2，一人一座）。〔BossMod〕</summary>
+        爆炸 = 0xA029,
+        /// <summary>沒人踩的塔：半徑 30 的大爆炸。〔BossMod〕</summary>
+        大爆炸 = 0xA02A,
+        /// <summary>重力帝國的讀條（讀條列顯示 6.7 秒）。</summary>
+        重力帝國 = 0xA02B,
+        /// <summary>重力之柱：以被點名的人為中心、半徑 10 的大圈（讀條列顯示 7.7 秒）。〔BossMod〕</summary>
+        重力之柱 = 0xA02C,
+        /// <summary>重力射線：從首領朝連線的人放的扇形（長 50、張角 60 度）。〔BossMod〕</summary>
+        重力射線 = 0xA02D,
+        /// <summary>隕石衝擊：首領的動作。</summary>
+        隕石衝擊 = 0xA02E,
+        /// <summary>隕石落在平台上（半徑 4），留下岩石。〔BossMod〕</summary>
+        隕石衝擊_平台 = 0xA02F,
+        /// <summary>隕石落到平台外（只打被點名的人）。</summary>
+        隕石衝擊_落下 = 0xA030,
+        /// <summary>岩石被打碎。</summary>
+        岩石碎裂 = 0xA032,
+        /// <summary>重力炸裂的讀條（讀條列顯示 4.7 秒）：之後重力球分四波衝向岩石，要躲在岩石後面。</summary>
+        重力炸裂 = 0xA033,
+        /// <summary>重力球的衝擊（寬 3）。〔BossMod〕</summary>
+        重力炸裂_衝擊 = 0xA034,
+
+        /// <summary>終端發射的讀條（讀條列顯示 2.7 秒）：之後兩人一組連到場邊的四個實體。</summary>
+        終端發射 = 0xA013,
+        /// <summary>王法無情：從場邊實體橫越場地的直線（寬 12、長 100）。〔BossMod〕</summary>
+        王法無情 = 0xA014,
+        /// <summary>原子射線的讀條（讀條列顯示 2.7 秒）。</summary>
+        原子射線 = 0xA015,
+        /// <summary>原子射線：每個人身上半徑 16 的分散（讀條列顯示 5.7 秒）。〔BossMod〕</summary>
+        原子射線_分散 = 0xA016,
     }
 
     /// <summary>狀態編號，取自同一份 ACT 記錄檔。</summary>
@@ -63,5 +112,7 @@ namespace Simulant.Content.QueenEternalEx
         西風紋 = 0x105E,
         /// <summary>苦痛鎖鏈（記錄檔中 22 秒，拉斷就消失）。</summary>
         苦痛鎖鏈 = 0xE03,
+        /// <summary>訴諸武力附加的打擊耐性降低（記錄檔中 4 秒）。再被第二下打到視為陣亡。</summary>
+        打擊耐性降低 = 0xC3C,
     }
 }

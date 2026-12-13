@@ -305,6 +305,58 @@ namespace Simulant.Content.QueenEternalEx.Presets
 
         internal const double AutoAttackInterval = 3.04;
 
+        /// <summary>本段在整場戰鬥中的開始時間（開怪為零點）。各段的資料都用整場的時間，排進本段時間軸時減掉這個值。</summary>
+        internal virtual double StartAt => 0;
+
+        /// <summary>整場的時間換成本段時間軸的時間。</summary>
+        protected double R(double fightTime) => fightTime - StartAt;
+
+        /// <summary>
+        /// 訴諸武力（死刑換 T）〔記錄檔〕：讀條 4.7 秒打 MT（頭標 0xDA），3.17 秒後第二下打 ST。
+        /// 被打到的人附加打擊耐性降低（4 秒），身上已有的人再被打到視為陣亡；坦克以外的人被打到也視為陣亡（傷害遠超過血量）。
+        /// </summary>
+        protected void AddProsecution(SimTimeline timeline, double castAt)
+        {
+            timeline.At(R(castAt), () =>
+            {
+                var target = TopEnmity();
+                if (target == null)
+                    return;
+                Boss.Cast(ActionId.訴諸武力, target: target, castTime: 4.7f, executeOnFinish: false);
+                var slot = Arena.Party.IndexOf(target);
+                if (slot >= 0)
+                    Marker(slot, 0xDA);
+            }, "訴諸武力讀條")
+                .At(R(castAt + 4.96), () => HitTankbuster(ActionId.訴諸武力, TopEnmity()), "訴諸武力第一下")
+                .At(R(castAt + 8.13), () =>
+                {
+                    // 第二下打 ST；ST 已陣亡時打 MT。〔推論：實戰是換 T 後的仇恨第一位〕
+                    var target = IsAlive(1) ? Arena.Party[1] : TopEnmity();
+                    HitTankbuster(ActionId.訴諸武力_第二下, target);
+                }, "訴諸武力第二下");
+        }
+
+        private void HitTankbuster(ActionId action, SimActor target)
+        {
+            if (target == null)
+                return;
+            var slot = Arena.Party.IndexOf(target);
+            Boss.ExecuteActionEffect(action, target, null, new[] { target }, 1, 0.6f);
+            if (slot < 0 || !IsAlive(slot))
+                return;
+            if (slot > 1)
+            {
+                PunishHit(slot, "訴諸武力", "坦克以外的人吃到死刑。", Boss, lethal: true);
+                return;
+            }
+            if (target.Entity.HasStatus(StatusId.打擊耐性降低))
+            {
+                PunishHit(slot, "訴諸武力", "同一名坦克連吃兩下死刑（要換 T）。", Boss, lethal: true);
+                return;
+            }
+            target.SetStatus(StatusId.打擊耐性降低, 4, 0, Boss);
+        }
+
         /// <summary>仇恨第一位、而且還活著的隊員；全員陣亡時為 null。</summary>
         protected SimActor TopEnmity()
             => Boss.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
