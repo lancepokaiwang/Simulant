@@ -48,6 +48,8 @@ namespace Simulant.UI
             toolTip.SetToolTip(btnInitPlugin, "外掛會自動連線遊戲。需要重試時，請先關閉防火牆並完成清理。");
             toolTip.SetToolTip(lblSpawnPoint, "候選來自遊戲當前所在的地圖，第一項為推薦出生點。");
             logView.Bind(_host); // would RefreshLogView
+            // 繁中服分支新增（錯誤回報）：執行日誌的右鍵選單也能開回報視窗。
+            logView.BugReportRequested += OpenBugReport;
             presetControl.Bind(_host);
             UpdateControlStates();
             Disposed += (_, __) => CloseToolWindows();
@@ -124,6 +126,13 @@ namespace Simulant.UI
                 form.ShowDialog(this);
         }
 
+        /// <summary>開啟錯誤回報視窗（繁中服分支新增）。目前的預設與選項在開視窗的這一刻讀取。</summary>
+        internal void OpenBugReport()
+        {
+            using (var form = new BugReportForm(_host, presetControl.DescribeForReport()))
+                form.ShowDialog(this);
+        }
+
         private void btnResetPlayerConditions_Click(object sender, EventArgs e)
             => _host.ResetPlayerConditions();
 
@@ -136,6 +145,8 @@ namespace Simulant.UI
             // 繁中服分支：選單第一項顯示版本，僅供查看。
             menu.Items.Add(new ToolStripMenuItem(TcBuild.Describe(typeof(SimulantUI).Assembly.GetName().Version)) { Enabled = false });
             menu.Items.Add("配置", null, btnConfiguration_Click);
+            // 繁中服分支新增（錯誤回報）：打包日誌、重播檔與目前狀態，方便玩家回報問題。
+            menu.Items.Add("回報問題…", null, (_, __) => OpenBugReport());
             var update = new ToolStripMenuItem("更新");
             update.DropDownItems.Add("檢查更新", null, async (_, __) => await _host.Updater.CheckAsync());
             update.DropDownItems.Add("安裝更新", null, async (_, __) => await _host.Updater.InstallAsync());

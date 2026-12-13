@@ -49,12 +49,17 @@ namespace Simulant.UI
             _refreshTimer.Tick += (sender, e) => RefreshPendingLogs();
         }
 
+        /// <summary>右鍵選單按了「回報問題…」（繁中服分支新增，錯誤回報）。</summary>
+        internal event Action BugReportRequested;
+
         internal void Bind(PluginHost host)
         {
             _host = host;
             // 繁中服分支新增：從右鍵選單開啟日誌檔所在的資料夾。
             ctxRightClickMenu.Items.Add(new ToolStripSeparator());
             ctxRightClickMenu.Items.Add(new ToolStripMenuItem("開啟日誌資料夾", null, (sender, e) => _host?.OpenLogFolder()));
+            // 繁中服分支新增（錯誤回報）：視窗由 SimulantUI 開，它才拿得到目前的預設與選項。
+            ctxRightClickMenu.Items.Add(new ToolStripMenuItem("回報問題…", null, (sender, e) => BugReportRequested?.Invoke()));
             _refreshTimer.Start();
             RefreshLogView();
         }

@@ -50,9 +50,9 @@ namespace Simulant.Core
 
         /// <summary>
         /// 優先使用外掛 DLL 所在的資料夾；取不到時退回 ACT 的 Config 資料夾。
-        /// 由日誌的背景執行緒在第一次寫檔時呼叫。
+        /// 由日誌的背景執行緒在第一次寫檔時呼叫；錯誤回報視窗也用它找日誌資料夾。
         /// </summary>
-        private string ResolveLogDirectory()
+        internal string ResolveLogDirectory()
         {
             string pluginDirectory = null;
 
@@ -88,8 +88,8 @@ namespace Simulant.Core
         /// <summary>重播檔的資料夾：日誌資料夾底下的 Replays（模擬重播用）。</summary>
         internal string ResolveReplayDirectory() => Path.Combine(ResolveLogDirectory(), Simulant.SimReplay.SimReplayFiles.FolderName);
 
-        /// <summary>每個日誌檔開頭的環境資訊。不包含電腦名稱、帳號名稱與任何路徑。</summary>
-        private IEnumerable<string> DescribeEnvironment()
+        /// <summary>每個日誌檔開頭的環境資訊。不包含電腦名稱、帳號名稱與任何路徑。錯誤回報的 report.txt 也用這一份。</summary>
+        internal IEnumerable<string> DescribeEnvironment()
         {
             yield return "外掛版本：" + TcBuild.Describe(typeof(PluginMain).Assembly.GetName().Version);
             yield return "作業系統：" + System.Environment.OSVersion.VersionString + (System.Environment.Is64BitProcess ? "，64 位元程序" : "，32 位元程序");

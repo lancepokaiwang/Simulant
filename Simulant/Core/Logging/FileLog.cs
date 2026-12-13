@@ -259,7 +259,7 @@ namespace Simulant.Core.Logging
             }
         }
 
-        /// <summary>等待佇列裡的紀錄寫進檔案，最多等指定的毫秒數。只在程序即將結束時使用。</summary>
+        /// <summary>等待佇列裡的紀錄寫進檔案，最多等指定的毫秒數。在程序即將結束時與建立錯誤回報前使用。</summary>
         internal void Drain(int milliseconds)
         {
             try
