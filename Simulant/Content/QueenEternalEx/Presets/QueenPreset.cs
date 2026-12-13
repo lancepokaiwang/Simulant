@@ -347,8 +347,10 @@ namespace Simulant.Content.QueenEternalEx.Presets
         /// <summary>從 from 秒到 until 秒之間，每 3.04 秒普攻一次（記錄檔的間隔）。</summary>
         protected void ScheduleAutoAttacks(SimTimeline timeline, double from, double until)
         {
+            // 記錄檔的普攻時間可能早於本段的起點（例如分治法那段的第一下在 103.90，段落從 104 開始），時間軸不接受負數，略過。
             for (var at = from; at < until; at += AutoAttackInterval)
-                timeline.At(at, AttackTanks, "兩隻手普攻坦克");
+                if (at >= 0)
+                    timeline.At(at, AttackTanks, "兩隻手普攻坦克");
         }
 
         internal const double AutoAttackInterval = 3.04;
