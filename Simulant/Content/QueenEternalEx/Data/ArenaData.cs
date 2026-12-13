@@ -1,0 +1,78 @@
+using System;
+using System.Numerics;
+
+namespace Simulant.Content.QueenEternalEx.Data
+{
+    /// <summary>場地的形狀（繁中服分支新增）。</summary>
+    internal enum ArenaShape
+    {
+        /// <summary>平常的正方形場地（邊長 40）。</summary>
+        Normal,
+        /// <summary>風之虛景：北、南兩個平台，加上兩條斜的通道。</summary>
+        Wind,
+    }
+
+    /// <summary>
+    /// 極 永恆女王殲滅戰的場地範圍（繁中服分支新增）。走出場地會摔落陣亡。
+    /// 形狀取自 BossMod 的 Ex3Sphene 模組（〔BossMod〕），以場地中心 (100, 100) 為原點，北為 −Y。
+    /// </summary>
+    internal static class ArenaData
+    {
+        /// <summary>正方形場地的半邊長。〔BossMod〕</summary>
+        internal const float HalfSize = 20;
+        /// <summary>隊員空閒時隨意走動，離場地邊緣至少這麼遠。</summary>
+        internal const float IdleEdgeMargin = 1.5f;
+
+        // 風之虛景〔BossMod〕：北平台 x −12.5～12.5、y −20～−15；南平台 x −12.5～12.5、y 0～5；
+        // 兩條斜通道連接北平台與南平台，在 (0, −7.5) 附近交叉。
+        private static readonly Vector2[] WindDiagonal1 = { new Vector2(-11, -15), new Vector2(-3.5f, -15), new Vector2(11, 0), new Vector2(3.5f, 0) };
+        private static readonly Vector2[] WindDiagonal2 = { new Vector2(3.5f, -15), new Vector2(11, -15), new Vector2(-3.5f, 0), new Vector2(-11, 0) };
+        internal const float WindPlatformHalfWidth = 12.5f;
+        internal const float WindNorthTop = -20, WindNorthBottom = -15, WindSouthTop = 0, WindSouthBottom = 5;
+
+        /// <summary>offset（相對場地中心）是否在場地內，而且離邊緣至少 margin。</summary>
+        internal static bool Contains(ArenaShape shape, Vector2 offset, float margin = 0)
+        {
+            if (margin <= 0)
+                return ContainsPoint(shape, offset);
+            // 往四個方向各偏 margin 都還在場地內，才算離邊緣夠遠（只用於隊員空閒時的走動範圍）。
+            return ContainsPoint(shape, offset) && ContainsPoint(shape, offset + new Vector2(margin, 0)) && ContainsPoint(shape, offset - new Vector2(margin, 0))
+                && ContainsPoint(shape, offset + new Vector2(0, margin)) && ContainsPoint(shape, offset - new Vector2(0, margin));
+        }
+
+        private static bool ContainsPoint(ArenaShape shape, Vector2 p)
+        {
+            switch (shape)
+            {
+                case ArenaShape.Wind:
+                    return InRect(p, -WindPlatformHalfWidth, WindPlatformHalfWidth, WindNorthTop, WindNorthBottom)
+                        || InRect(p, -WindPlatformHalfWidth, WindPlatformHalfWidth, WindSouthTop, WindSouthBottom)
+                        || InConvex(p, WindDiagonal1) || InConvex(p, WindDiagonal2);
+                default:
+                    return Math.Abs(p.X) <= HalfSize && Math.Abs(p.Y) <= HalfSize;
+            }
+        }
+
+        private static bool InRect(Vector2 p, float x0, float x1, float y0, float y1) => p.X >= x0 && p.X <= x1 && p.Y >= y0 && p.Y <= y1;
+
+        /// <summary>凸多邊形（頂點依序排列，順時針或逆時針皆可）是否包含 p（含邊界）。</summary>
+        internal static bool InConvex(Vector2 p, Vector2[] polygon)
+        {
+            var sign = 0;
+            for (var i = 0; i < polygon.Length; i++)
+            {
+                var a = polygon[i];
+                var b = polygon[(i + 1) % polygon.Length];
+                var cross = (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+                if (Math.Abs(cross) < 1e-6f)
+                    continue;
+                var s = cross > 0 ? 1 : -1;
+                if (sign == 0)
+                    sign = s;
+                else if (s != sign)
+                    return false;
+            }
+            return true;
+        }
+    }
+}

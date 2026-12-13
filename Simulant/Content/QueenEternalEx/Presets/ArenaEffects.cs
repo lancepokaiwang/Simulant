@@ -1,0 +1,34 @@
+using Simulant.Content.QueenEternalEx.Data;
+
+namespace Simulant.Content.QueenEternalEx.Presets
+{
+    /// <summary>
+    /// 場地變形的演出（繁中服分支新增）：副本控制器指令 0x8000000D 與場地效果，數值全部取自記錄檔（2026-12-12 兩次通關都相同）。
+    /// </summary>
+    internal static class ArenaEffects
+    {
+        internal const uint ArenaCommand = 0x8000000D;
+
+        internal static void Play(QueenPreset preset, ArenaShape from, ArenaShape to)
+        {
+            switch (to)
+            {
+                case ArenaShape.Wind:
+                    // 〔記錄檔〕虛景切換（風）結算 1.52 秒後：指令 0、2，場地效果槽 0 與 1 都是 0x00020001。
+                    preset.SendDirector(ArenaCommand, 0, 2);
+                    preset.MapEffect(0, 0x00020001);
+                    preset.MapEffect(1, 0x00020001);
+                    break;
+                case ArenaShape.Normal:
+                    // 〔記錄檔〕世界破碎結算 1.52 秒後：指令 0、1；從風之虛景恢復時槽 0 是 0x00080004、槽 1 是 0x00040004。
+                    preset.SendDirector(ArenaCommand, 0, 1);
+                    if (from == ArenaShape.Wind)
+                    {
+                        preset.MapEffect(0, 0x00080004);
+                        preset.MapEffect(1, 0x00040004);
+                    }
+                    break;
+            }
+        }
+    }
+}
