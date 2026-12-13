@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using static Simulant.SimReplay.SimReplayFormat;
+
+namespace Simulant.SimReplay
+{
+    /// <summary>讀取重播檔（繁中服分支新增）。不認得的種類略過，方便日後加新的行。</summary>
+    internal static class SimReplayReader
+    {
+        internal static SimReplayRecord Read(TextReader reader)
+        {
+            if (reader == null)
+                throw new ArgumentNullException(nameof(reader));
+
+            var record = new SimReplayRecord();
+            var lineNumber = 0;
+            string line;
+
+            while ((line = reader.ReadLine()) != null)
+            {
+                lineNumber++;
+                if (lineNumber == 1)
+                {
+                    ReadHeader(line, record);
+                    continue;
+                }
+
+                if (line.Length == 0)
+                    continue;
+
+                try
+                {
+                    ReadLine(Split(line), record);
+                }
+                catch (Exception error) when (error is FormatException || error is OverflowException || error is IndexOutOfRangeException)
+                {
+                    throw new FormatException($"重播檔第 {lineNumber} 行格式錯誤：{error.Message}", error);
+                }
+            }
+
+            if (lineNumber == 0)
+                throw new FormatException("重播檔第 1 行：檔案是空的。");
+
+            return record;
+        }
+
+        private static void ReadHeader(string line, SimReplayRecord record)
+        {
+            var fields = Split(line.TrimStart('﻿'));
+            if (fields.Length < 2 || fields[0] != Magic)
+                throw new FormatException("重播檔第 1 行：不是重播檔（開頭不是 " + Magic + "）。");
+
+            if (!int.TryParse(fields[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var version) || version != SimReplayFormat.Version)
+                throw new FormatException($"重播檔第 1 行：格式版本 {fields[1]} 不支援，這個版本的插件只能讀版本 {SimReplayFormat.Version}。");
+
+            record.Version = version;
+        }
+
+        private static void ReadLine(string[] f, SimReplayRecord record)
+        {
+            switch (f[0])
+            {
+                case SimReplayLines.HeaderKind:
+                    record.Header[f[1]] = f[2];
+                    break;
+                case SimReplayLines.OptionKind:
+                    record.Options.Add(new OptionEntry { SegmentKey = f[1], Occurrence = ParseInt(f[2]), Property = f[3], Raw = f[4], Resolved = f[5] });
+                    break;
+                case SimReplayLines.SegmentKind:
+                    record.Segments.Add(new SegmentEntry { SegmentKey = f[1], Occurrence = ParseInt(f[2]), Seed = ParseInt(f[3]) });
+                    break;
+                case SimReplayLines.AnchorKind:
+                    record.Anchors.Add(new AnchorEntry { T = ParseNum(f[1]), SegmentKey = f[2], Occurrence = ParseInt(f[3]), Origin = ParseNum(f[4]) });
+                    break;
+                case SimReplayLines.EnemyKind:
+                    record.Enemies.Add(new EnemyEntry { T = ParseNum(f[1]), Reference = f[2], BaseId = ParseUInt(f[3]), NameId = ParseUInt(f[4]) });
+                    break;
+                case SimReplayLines.PartyKind:
+                    record.Party.Add(new PartyFrame { T = ParseNum(f[1]), Members = f.Skip(2).Select(ParseSample).ToArray() });
+                    break;
+                case SimReplayLines.EnemySampleKind:
+                    record.EnemyFrames.Add(new EnemyFrame { T = ParseNum(f[1]), Reference = f[2], Sample = ParseSample(f[3]) });
+                    break;
+                case SimReplayLines.DeathKind:
+                case SimReplayLines.RaiseKind:
+                    record.Lives.Add(new LifeEvent { T = ParseNum(f[1]), Slot = ParseInt(f[2]), Died = f[0] == SimReplayLines.DeathKind });
+                    break;
+                case SimReplayLines.StatusKind:
+                    record.Statuses.Add(new StatusEvent
+                    {
+                        T = ParseNum(f[1]),
+                        Adding = f[2] == "+",
+                        StatusId = ParseUShort(f[3]),
+                        Target = f[4],
+                        Source = f[5],
+                        Seconds = ParseFloat(f[6]),
+                        Param = ParseUShort(f[7])
+                    });
+                    break;
+                case SimReplayLines.EnmityKind:
+                    record.Enmity.Add(new EnmityEvent { T = ParseNum(f[1]), Boss = f[2], Order = SplitList(f[3], ',').ToArray() });
+                    break;
+                case SimReplayLines.ActionKind:
+                    record.Actions.Add(ParseAction(f));
+                    break;
+                case SimReplayLines.LimitBreakKind:
+                    record.LimitBreaks.Add(new LimitBreakEvent { T = ParseNum(f[1]), Reference = f[2], Level = ParseInt(f[3]) });
+                    break;
+                case SimReplayLines.JudgementKind:
+                    record.Judgements.Add(new JudgementEvent
+                    {
+                        T = ParseNum(f[1]),
+                        Name = f[2],
+                        Outcome = f[3],
+                        Slots = SplitList(f[4], ',').Select(ParseInt).ToArray()
+                    });
+                    break;
+                case SimReplayLines.DigestKind:
+                    record.Digests.Add(new DigestEntry
+                    {
+                        SegmentKey = f[1],
+                        Occurrence = ParseInt(f[2]),
+                        Draws = ParseLong(f[3]),
+                        Digest = ulong.Parse(f[4], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
+                    });
+                    break;
+                case SimReplayLines.EndKind:
+                    record.End = new EndEntry { T = ParseNum(f[1]), Result = f[2], Reason = f[3] };
+                    break;
+            }
+        }
+
+        private static ActorSample ParseSample(string text)
+        {
+            var v = text.Split(',');
+            if (v.Length != 7)
+                throw new FormatException($"角色資料應有 7 個值，實際 {v.Length} 個。");
+
+            return new ActorSample(ParseFloat(v[0]), ParseFloat(v[1]), ParseFloat(v[2]), ParseFloat(v[3]),
+                ParseUInt(v[4]), ParseUInt(v[5]), v[6] == "1");
+        }
+
+        private static ActionEvent ParseAction(string[] f)
+        {
+            var position = f[4].Split(',');
+            var action = new ActionEvent
+            {
+                T = ParseNum(f[1]),
+                ActionId = ParseUInt(f[2]),
+                AnimationTarget = f[3],
+                Position = new Vector3(ParseFloat(position[0]), ParseFloat(position[1]), ParseFloat(position[2]))
+            };
+
+            foreach (var target in SplitList(f[5], ';'))
+            {
+                var separator = target.IndexOf('=');
+                if (separator < 0)
+                    throw new FormatException($"技能目標「{target}」缺少「=」。");
+
+                var effects = SplitList(target.Substring(separator + 1), '+').Select(ParseEffect).ToArray();
+                action.Hits.Add(new KeyValuePair<string, EffectSample[]>(target.Substring(0, separator), effects));
+            }
+
+            return action;
+        }
+
+        private static EffectSample ParseEffect(string text)
+        {
+            var v = text.Split('.');
+            if (v.Length != 7)
+                throw new FormatException($"技能效果應有 7 個值，實際 {v.Length} 個。");
+
+            return new EffectSample(ParseByte(v[0]), ParseByte(v[1]), ParseByte(v[2]), ParseByte(v[3]),
+                ParseByte(v[4]), ParseByte(v[5]), ParseUShort(v[6]));
+        }
+    }
+}

@@ -59,6 +59,10 @@
 		<Compile Include="..\Simulant\Utils\Maths.cs" Link="Linked\Maths.cs" />
 		<Compile Include="..\Simulant\Utils\Maths.DirX.cs" Link="Linked\Maths.DirX.cs" />
 		<Compile Include="..\Simulant\Simulation\SegmentRandom.cs" Link="Linked\SegmentRandom.cs" />
+		<Compile Include="..\Simulant\SimReplay\SimReplayFormat.cs" Link="Linked\SimReplayFormat.cs" />
+		<Compile Include="..\Simulant\SimReplay\SimReplayLines.cs" Link="Linked\SimReplayLines.cs" />
+		<Compile Include="..\Simulant\SimReplay\SimReplayRecord.cs" Link="Linked\SimReplayRecord.cs" />
+		<Compile Include="..\Simulant\SimReplay\SimReplayReader.cs" Link="Linked\SimReplayReader.cs" />
 	</ItemGroup>
 
 </Project>

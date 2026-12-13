@@ -1,0 +1,212 @@
+using Simulant.SimReplay;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Numerics;
+using System.Threading;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    public class SimReplayFormatTests
+    {
+        [Fact]
+        public void Escape_round_trips_tabs_newlines_and_backslashes()
+        {
+            const string text = "原因：站錯\n判定時站位：MT (1.00, 2.00)\t\\尾\r";
+            var line = SimReplayFormat.Join("J", "12.5", text);
+            Assert.DoesNotContain("\n", line);
+            Assert.DoesNotContain("\r", line);
+            Assert.Equal(new[] { "J", "12.5", text }, SimReplayFormat.Split(line));
+        }
+
+        [Fact]
+        public void Null_fields_are_written_as_empty()
+        {
+            Assert.Equal(new[] { "H", "key", "" }, SimReplayFormat.Split(SimReplayFormat.Join("H", "key", null)));
+        }
+
+        [Fact]
+        public void Numbers_use_invariant_culture()
+        {
+            var original = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
+                Assert.Equal("1.5", SimReplayFormat.Num(1.5));
+                Assert.Equal("100.1235", SimReplayFormat.Num(100.12345));
+                Assert.Equal("-3", SimReplayFormat.Num(-3.0));
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = original;
+            }
+        }
+
+        private static SimReplayRecord ReadLines(params string[] lines)
+            => SimReplayReader.Read(new StringReader(string.Join("\r\n", lines)));
+
+        private static ActorSample Sample(float x, uint hp, bool flag)
+            => new ActorSample(x, x + 1, 0.5f, 3.1416f, hp, 200000, flag);
+
+        [Fact]
+        public void Every_line_kind_round_trips_through_the_reader()
+        {
+            var party = new ActorSample[8];
+            for (var i = 0; i < 8; i++)
+                party[i] = Sample(90 + i, (uint)(1000 * i), i != 3);
+
+            var hits = new List<KeyValuePair<string, IReadOnlyList<EffectSample>>>
+            {
+                new KeyValuePair<string, IReadOnlyList<EffectSample>>("e4000ABCD", new[] { new EffectSample(3, 1, 2, 3, 4, 5, 12345), new EffectSample(14, 0, 0, 0, 0, 0, 82) }),
+                new KeyValuePair<string, IReadOnlyList<EffectSample>>("p1", new[] { new EffectSample(4, 0, 0, 0, 0, 0, 7000) })
+            };
+
+            var record = ReadLines(
+                SimReplayLines.Header(),
+                SimReplayLines.HeaderEntry("preset", "Simulant.Content.U7a.Presets.全程"),
+                SimReplayLines.HeaderEntry("seed", "1366135771"),
+                SimReplayLines.Option("Simulant.Content.U7a.Presets.全程", 0, "StrategyMode", "Tc", "Tc"),
+                SimReplayLines.Segment("Simulant.Content.U7a.Presets.P13罪壤断", 1, 577911453),
+                SimReplayLines.Anchor(12.3456, "Simulant.Content.U7a.Presets.P13罪壤断", 1, 20.5),
+                SimReplayLines.Enemy(1.1, "e4000ABCD", 17819, 13554),
+                SimReplayLines.Party(2.25, party),
+                SimReplayLines.EnemySample(2.25, "e4000ABCD", Sample(100, 999, true)),
+                SimReplayLines.Death(30.1, 3),
+                SimReplayLines.Raise(45.2, 3),
+                SimReplayLines.Status(5.5, true, 2941, "p0", "e4000ABCD", 30.25f, 2),
+                SimReplayLines.Status(6, false, 2941, "p0", "-", 0, 0),
+                SimReplayLines.Enmity(7, "e4000ABCD", new[] { "p1", "p0", "me" }),
+                SimReplayLines.PlayerAction(8.125, 7533, "e4000ABCD", new Vector3(100.5f, 99.25f, 0), hits),
+                SimReplayLines.LimitBreak(9, "p0", 3),
+                SimReplayLines.Judgement(10, "第一發扇形引導", "fatal", new[] { 0, 4 }),
+                SimReplayLines.Judgement(11, "空的判定", "skip", new int[0]),
+                SimReplayLines.Digest("Simulant.Content.U7a.Presets.全程", 0, 123, 0xABCDEF0123456789UL),
+                SimReplayLines.End(600.5, "failed", "全滅：全員陣亡。\n第二行"));
+
+            Assert.Equal(1, record.Version);
+            Assert.Equal("Simulant.Content.U7a.Presets.全程", record.Header["preset"]);
+            Assert.Equal("1366135771", record.Header["seed"]);
+
+            var option = Assert.Single(record.Options);
+            Assert.Equal(("Simulant.Content.U7a.Presets.全程", 0, "StrategyMode", "Tc", "Tc"),
+                (option.SegmentKey, option.Occurrence, option.Property, option.Raw, option.Resolved));
+
+            var segment = Assert.Single(record.Segments);
+            Assert.Equal(("Simulant.Content.U7a.Presets.P13罪壤断", 1, 577911453), (segment.SegmentKey, segment.Occurrence, segment.Seed));
+
+            var anchor = Assert.Single(record.Anchors);
+            Assert.Equal(12.3456, anchor.T, 4);
+            Assert.Equal(20.5, anchor.Origin, 4);
+            Assert.Equal(1, anchor.Occurrence);
+
+            var enemy = Assert.Single(record.Enemies);
+            Assert.Equal(("e4000ABCD", 17819u, 13554u), (enemy.Reference, enemy.BaseId, enemy.NameId));
+
+            var frame = Assert.Single(record.Party);
+            Assert.Equal(2.25, frame.T, 4);
+            Assert.Equal(8, frame.Members.Length);
+            for (var i = 0; i < 8; i++)
+                AssertSample(party[i], frame.Members[i]);
+
+            var enemyFrame = Assert.Single(record.EnemyFrames);
+            Assert.Equal("e4000ABCD", enemyFrame.Reference);
+            AssertSample(Sample(100, 999, true), enemyFrame.Sample);
+
+            Assert.Equal(2, record.Lives.Count);
+            Assert.True(record.Lives[0].Died);
+            Assert.False(record.Lives[1].Died);
+            Assert.Equal(3, record.Lives[1].Slot);
+
+            Assert.Equal(2, record.Statuses.Count);
+            var added = record.Statuses[0];
+            Assert.True(added.Adding);
+            Assert.Equal(((ushort)2941, "p0", "e4000ABCD", (ushort)2), (added.StatusId, added.Target, added.Source, added.Param));
+            Assert.Equal(30.25f, added.Seconds, 4);
+            Assert.False(record.Statuses[1].Adding);
+            Assert.Equal("-", record.Statuses[1].Source);
+
+            var enmity = Assert.Single(record.Enmity);
+            Assert.Equal("e4000ABCD", enmity.Boss);
+            Assert.Equal(new[] { "p1", "p0", "me" }, enmity.Order);
+
+            var action = Assert.Single(record.Actions);
+            Assert.Equal(7533u, action.ActionId);
+            Assert.Equal("e4000ABCD", action.AnimationTarget);
+            Assert.Equal(100.5f, action.Position.X, 4);
+            Assert.Equal(99.25f, action.Position.Y, 4);
+            Assert.Equal(2, action.Hits.Count);
+            Assert.Equal("e4000ABCD", action.Hits[0].Key);
+            Assert.Equal(new[] { new EffectSample(3, 1, 2, 3, 4, 5, 12345), new EffectSample(14, 0, 0, 0, 0, 0, 82) }, action.Hits[0].Value);
+            Assert.Equal("p1", action.Hits[1].Key);
+            Assert.Equal(new[] { new EffectSample(4, 0, 0, 0, 0, 0, 7000) }, action.Hits[1].Value);
+
+            var limitBreak = Assert.Single(record.LimitBreaks);
+            Assert.Equal(("p0", 3), (limitBreak.Reference, limitBreak.Level));
+
+            Assert.Equal(2, record.Judgements.Count);
+            Assert.Equal("第一發扇形引導", record.Judgements[0].Name);
+            Assert.Equal("fatal", record.Judgements[0].Outcome);
+            Assert.Equal(new[] { 0, 4 }, record.Judgements[0].Slots);
+            Assert.Empty(record.Judgements[1].Slots);
+
+            var digest = Assert.Single(record.Digests);
+            Assert.Equal((123L, 0xABCDEF0123456789UL), (digest.Draws, digest.Digest));
+
+            Assert.NotNull(record.End);
+            Assert.Equal("failed", record.End.Result);
+            Assert.Equal("全滅：全員陣亡。\n第二行", record.End.Reason);
+            Assert.Equal(600.5, record.End.T, 4);
+        }
+
+        private static void AssertSample(ActorSample expected, ActorSample actual)
+        {
+            Assert.Equal(expected.X, actual.X, 4);
+            Assert.Equal(expected.Y, actual.Y, 4);
+            Assert.Equal(expected.Z, actual.Z, 4);
+            Assert.Equal(expected.Heading, actual.Heading, 4);
+            Assert.Equal(expected.Hp, actual.Hp);
+            Assert.Equal(expected.MaxHp, actual.MaxHp);
+            Assert.Equal(expected.Flag, actual.Flag);
+        }
+
+        [Fact]
+        public void Missing_end_line_means_incomplete()
+        {
+            var record = ReadLines(SimReplayLines.Header(), SimReplayLines.HeaderEntry("seed", "1"));
+            Assert.Null(record.End);
+        }
+
+        [Fact]
+        public void A_leading_byte_order_mark_is_accepted()
+        {
+            var record = ReadLines("﻿" + SimReplayLines.Header(), SimReplayLines.End(1, "completed", ""));
+            Assert.Equal("completed", record.End.Result);
+        }
+
+        [Fact]
+        public void Wrong_magic_or_version_throws_with_line_number()
+        {
+            var version = Assert.Throws<FormatException>(() => ReadLines("SIMREC\t2"));
+            Assert.Contains("第 1 行", version.Message);
+            var magic = Assert.Throws<FormatException>(() => ReadLines("HELLO\t1"));
+            Assert.Contains("第 1 行", magic.Message);
+        }
+
+        [Fact]
+        public void Malformed_known_line_throws_with_line_number()
+        {
+            var error = Assert.Throws<FormatException>(() => ReadLines(SimReplayLines.Header(), "D\tnot-a-number\t3"));
+            Assert.Contains("第 2 行", error.Message);
+        }
+
+        [Fact]
+        public void Unknown_kinds_are_ignored()
+        {
+            var record = ReadLines(SimReplayLines.Header(), "ZZ\t1\t2", SimReplayLines.Death(1, 2), SimReplayLines.End(2, "completed", ""));
+            Assert.Single(record.Lives);
+            Assert.NotNull(record.End);
+        }
+    }
+}
