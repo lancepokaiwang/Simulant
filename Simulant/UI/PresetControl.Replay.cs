@@ -47,12 +47,18 @@ namespace Simulant.UI
                 var territory = GameMain.Instance.ThrowIfNull().CurrentTerritoryTypeId.Get();
                 string path;
                 ReplaySummary summary;
-                using (var dialog = new ReplayListForm(_host.ResolveReplayDirectory(), territory))
+                ReplaySegment start;
+                SimReplayRecord record;
+                ReplayControlModel model;
+                using (var dialog = new ReplayListForm(_host.ResolveReplayDirectory(), territory, LoadReplayForList))
                 {
                     if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
                         return;
                     path = dialog.SelectedPath;
                     summary = dialog.SelectedSummary;
+                    start = dialog.SelectedStart;
+                    record = dialog.SelectedRecord;
+                    model = dialog.SelectedModel;
                 }
 
                 var rootType = FindPresetType(summary.Get("preset"));
@@ -68,10 +74,12 @@ namespace Simulant.UI
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                     return;
 
-                SimReplayRecord record;
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var reader = new StreamReader(stream, Encoding.UTF8))
-                    record = SimReplayReader.Read(reader);
+                if (record == null || model == null)
+                {
+                    record = ReadReplayRecord(path);
+                    model = BuildReplayModel(record, summary);
+                    start = null;
+                }
 
                 _replayLaunch = new ReplayLaunch
                 {
@@ -79,9 +87,10 @@ namespace Simulant.UI
                     FileName = System.IO.Path.GetFileName(path),
                     Record = record,
                     RootType = rootType,
-                    Model = BuildReplayModel(record, summary)
+                    Model = model
                 };
-                _ = StartReplayAsync(null, retry: false);
+                // 從清單直接選段落時，和浮動視窗的「從這段開始」一樣先把場地恢復成該段落預設的開場狀態。
+                _ = StartReplayAsync(start, retry: start != null);
             }
             catch (Exception error)
             {
@@ -90,6 +99,20 @@ namespace Simulant.UI
         }
 
         private static string CurrentPlugin => TcBuild.Describe(typeof(PluginMain).Assembly.GetName().Version);
+
+        private static SimReplayRecord ReadReplayRecord(string path)
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var reader = new StreamReader(stream, Encoding.UTF8))
+                return SimReplayReader.Read(reader);
+        }
+
+        /// <summary>重播清單選中一場時在背景呼叫：讀出整個紀錄並算好段落選單。</summary>
+        private (SimReplayRecord Record, ReplayControlModel Model) LoadReplayForList(string path, ReplaySummary summary)
+        {
+            var record = ReadReplayRecord(path);
+            return (record, BuildReplayModel(record, summary));
+        }
 
         /// <summary>依類別全名找預設型別（非抽象、有無參數建構子）；找不到時為 null。</summary>
         private static Type FindPresetType(string fullName)
@@ -188,6 +211,9 @@ namespace Simulant.UI
                     _host.LogWarning("重播：找不到段落「" + (start?.Key ?? launch.Record.Header.FirstOrDefault(pair => pair.Key == "preset").Value) + "」的預設。");
                     return;
                 }
+
+                // 段落選錯時（2026-12-13 選 P1-2 卻開始 P1-1）只能從日誌回推，所以記下浮動視窗或清單送來的是哪一段。
+                _host.LogSim("重播：起點「" + launch.Model.LabelOf(start) + "」。");
 
                 // 用新建立的預設實例：重播的選項照紀錄，不讀也不改介面上的預設。
                 var preset = CreatePreset(type);

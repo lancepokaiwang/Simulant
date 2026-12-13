@@ -74,6 +74,7 @@
 		<Compile Include="..\Simulant\SimReplay\ReplayEvents.cs" Link="Linked\ReplayEvents.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplaySummary.cs" Link="Linked\ReplaySummary.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayWindowLink.cs" Link="Linked\ReplayWindowLink.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayLibrary.cs" Link="Linked\ReplayLibrary.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduler.cs" Link="Linked\SimScheduler.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduledAction.cs" Link="Linked\SimScheduledAction.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimTimeline.cs" Link="Linked\SimTimeline.cs" />

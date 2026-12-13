@@ -112,6 +112,7 @@
 		<Reference Include="SimuMagic" Condition="'$(NativeTestBuild)' != 'true'">
 			<HintPath>Costura64\SimuMagic.dll</HintPath>
 		</Reference>
+		<Reference Include="Microsoft.VisualBasic" />
 		<Reference Include="System.Core" />
 		<Reference Include="System.Drawing" />
 		<Reference Include="System.Management" />

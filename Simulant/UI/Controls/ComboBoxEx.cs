@@ -19,6 +19,21 @@ namespace Simulant.UI
             UpdateItemHeight();
         }
 
+        // 繁中服分支（2026-12-13）：重播浮動視窗疊在遊戲上，玩家用滾輪縮放鏡頭時游標停在選單上，
+        // 選項會在沒展開的情況下被滾動改掉（實際發生過：選了 P1-2，按下去開始的是 P1-1）。
+        // 開啟後，只有展開清單時才接受滾輪；預設關閉，原作者的選單行為不變。
+        [System.ComponentModel.DefaultValue(false)]
+        public bool IgnoreWheelWhenClosed { get; set; }
+
+        private const int WmMouseWheel = 0x020A;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmMouseWheel && IgnoreWheelWhenClosed && !DroppedDown)
+                return;
+            base.WndProc(ref m);
+        }
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);

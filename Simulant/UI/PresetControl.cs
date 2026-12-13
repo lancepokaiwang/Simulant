@@ -71,7 +71,7 @@ namespace Simulant.UI
                 ColumnCount = 3,
                 RowCount = 1,
                 Dock = DockStyle.Fill,
-                Margin = new Padding(7, 0, 0, 0),
+                Margin = new Padding(0, 0, 6, 2),
                 Padding = new Padding(8, 0, 8, 0),
                 BackColor = WorkbenchTheme.Field
             };
@@ -99,9 +99,6 @@ namespace Simulant.UI
             repeatBox.Controls.Add(RepeatCaption("輪"), 2, 0);
             toolTip.SetToolTip(repeatBox, "連續練習輪數。大於 1 時，每輪演完後會自動開始下一輪，按「停止模擬」可中斷。");
             toolTip.SetToolTip(_numRepeat, "連續練習輪數。大於 1 時，每輪演完後會自動開始下一輪，按「停止模擬」可中斷。");
-            actions.ColumnCount = 5;
-            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112F));
-            actions.Controls.Add(repeatBox, 3, 0);
 
             _txtSeed = new TextBoxEx
             {
@@ -118,7 +115,7 @@ namespace Simulant.UI
                 ColumnCount = 2,
                 RowCount = 1,
                 Dock = DockStyle.Fill,
-                Margin = new Padding(7, 0, 0, 0),
+                Margin = new Padding(0, 0, 6, 2),
                 Padding = new Padding(8, 0, 8, 0),
                 BackColor = WorkbenchTheme.Field
             };
@@ -136,23 +133,47 @@ namespace Simulant.UI
                 "選項不同或插件更新後，同一個種子的結果可能不同。";
             toolTip.SetToolTip(seedBox, seedTip);
             toolTip.SetToolTip(_txtSeed, seedTip);
-            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168F));
-            actions.Controls.Add(seedBox, 4, 0);
 
             // 繁中服分支新增：重播以前的場次（模擬重播）。
             _btnReplay = new ButtonEx
             {
-                Text = "重播",
+                Text = "重播…",
                 Dock = DockStyle.Fill,
-                Margin = new Padding(7, 0, 0, 0),
+                Margin = new Padding(0, 0, 0, 2),
                 Tone = ButtonTone.Primary,
+                Font = WorkbenchTheme.SmallFont,
                 AccessibleName = "重播"
             };
             _btnReplay.Click += (sender, e) => ShowReplayList();
             toolTip.SetToolTip(_btnReplay, "選一個以前的場次重播：照當時的模式、選項與種子重跑，八個位子照紀錄走位，你本人旁觀。");
-            actions.ColumnCount = 6;
-            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76F));
-            actions.Controls.Add(_btnReplay, 5, 0);
+
+            // 繁中服分支（2026-12-13）：按鈕改成兩排、高 28。原本六個欄位擠在同一排，
+            // 預設頁不夠寬時「開始模擬／重複上場／停止模擬」被擠成細條。上排三顆等寬，下排是連續 n 輪、種子與重播。
+            overview.RowStyles[4] = new RowStyle(SizeType.Absolute, 62F);
+            actions.RowCount = 2;
+            actions.RowStyles.Clear();
+            actions.RowStyles.Add(new RowStyle(SizeType.Absolute, 32F));
+            actions.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
+            btnStart.Margin = new Padding(0, 0, 6, 4);
+            btnRetry.Margin = new Padding(0, 0, 6, 4);
+            btnEnd.Margin = new Padding(0, 0, 0, 4);
+            var extras = new TableLayoutPanel
+            {
+                ColumnCount = 3,
+                RowCount = 1,
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty
+            };
+            extras.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104F));
+            extras.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            extras.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72F));
+            extras.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            extras.Controls.Add(repeatBox, 0, 0);
+            extras.Controls.Add(seedBox, 1, 0);
+            extras.Controls.Add(_btnReplay, 2, 0);
+            actions.Controls.Add(extras, 0, 1);
+            actions.SetColumnSpan(extras, 3);
             optionsScroll.SetContent(optionsContent);
             _optionEditor.ValueChanged += SavePresetOptions;
             _sessionStateTimer = new System.Windows.Forms.Timer(components)

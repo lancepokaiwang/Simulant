@@ -31,6 +31,8 @@ namespace Simulant.UI
             InitializeComponent();
             // 繁中服分支：在標題旁顯示繁中版編號，方便分辨載入的是不是繁中版。
             lblBrandEnglish.Text = "SIMULANT · 繁中版 " + TcBuild.Label(typeof(SimulantUI).Assembly.GetName().Version);
+            // 繁中服分支：精簡主視窗的按鈕（見 SimulantUI.Compact.cs）。
+            ApplyCompactLayout();
             UpdateFirewallButton(false);
         }
 
@@ -305,11 +307,12 @@ namespace Simulant.UI
             var firewallEnabled = _host.FirewallEnabled;
             var firewallReady = pluginReady && firewallEnabled;
             var firewallPending = _host.FirewallService?.HasPendingCleanup == true || _host.ZoneService?.HasOfflinePractice == true;
-            lblConnection.Text = _host.IsInitializing ? "正在連線" : pluginReady ? "遊戲已連線" : "未連線";
             lblConnection.ForeColor = pluginReady ? WorkbenchTheme.Accent : WorkbenchTheme.Muted;
 
             // 连接中或仍需清理防火墙时禁用手动重试。
             btnInitPlugin.Enabled = !_host.IsInitializing && !_switchingTerritory && !firewallPending;
+            // 繁中服分支：「重試連線」併進連線狀態，可以重試時狀態後面加「↻」（SimulantUI.Compact.cs）。
+            UpdateConnectionChip(_host.IsInitializing ? "正在連線" : pluginReady ? "遊戲已連線" : "未連線");
 
             // 游戏数据加载完：允许选地图、输入区域 ID、选择阶段
             btnSelectTerritory.Enabled = gameDataReady && !_switchingTerritory;
@@ -487,10 +490,10 @@ namespace Simulant.UI
 
         private void UpdateFirewallButton(bool enabled)
         {
-            var colors = WorkbenchTheme.GetButtonColors(enabled ? ButtonTone.Primary : ButtonTone.Default);
-            chkToggleFirewall.Text = enabled ? "防火牆已開啟" : "防火牆未開啟";
-            chkToggleFirewall.BackColor = colors.Background;
-            chkToggleFirewall.ForeColor = enabled ? colors.Foreground : WorkbenchTheme.PaleRed;
+            // 繁中服分支（2026-12-13）：防火牆改成小開關（SimulantUI.Compact.cs），文字縮短、開啟時用強調色，未開啟仍是紅字。
+            chkToggleFirewall.Text = enabled ? "防火牆 已開" : "防火牆 未開";
+            chkToggleFirewall.BackColor = WorkbenchTheme.Surface;
+            chkToggleFirewall.ForeColor = enabled ? WorkbenchTheme.Accent : WorkbenchTheme.PaleRed;
         }
 
         #endregion Firewall
