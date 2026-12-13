@@ -24,6 +24,9 @@ namespace Simulant.UI
         private ToolTip _collapseToolTip;
         private int _reportedCollapsedHeight = -1;
         private bool _heightCheckPending;
+        // 提示是否顯示。不讀 _lblErrorHint.Visible：外掛分頁不在前景時它一律是 false，
+        // 但 TableLayoutPanel 照本地狀態排版，用它算高度會把日誌區縮錯（實測）。
+        private bool _hintShown;
 
         /// <summary>日誌是否摺起來。建構完成時為 true。</summary>
         internal bool Collapsed { get; private set; }
@@ -38,7 +41,7 @@ namespace Simulant.UI
             {
                 var width = ClientSize.Width - Padding.Horizontal - logCard.Padding.Horizontal;
                 var hintHeight = 0;
-                if (_lblErrorHint.Visible)
+                if (_hintShown)
                 {
                     var hint = _lblErrorHint.PreferredSize;
                     width -= hint.Width + _lblErrorHint.Margin.Horizontal;
@@ -185,21 +188,26 @@ namespace Simulant.UI
         private List<LogItem> CurrentErrors()
             => _host != null && _host.PluginLog.Snapshot().TryGetValue(LogType.Error, out var errors) ? errors : null;
 
-        /// <summary>摺起來時的重新整理：只更新錯誤提示（數量由 UpdateLogCounts 更新）。</summary>
+        /// <summary>摺起來時的重新整理：更新錯誤提示（數量由 UpdateLogCounts 更新）並檢查標題列高度。</summary>
         private void UpdateErrorHint()
-            => SetErrorHint(_newErrors.Check(_logSnapshot.TryGetValue(LogType.Error, out var errors) ? errors : null));
+        {
+            SetErrorHint(_newErrors.Check(_logSnapshot.TryGetValue(LogType.Error, out var errors) ? errors : null));
+            // 數字變長會讓篩選按鈕變寬、換行（實測：「詳細 30000」讓高度從 60 變成 94），這裡不在版面配置途中，可以直接檢查。
+            NotifyCollapsedHeight();
+        }
 
         private void SetErrorHint(NewErrors errors)
         {
             var visible = errors.Count > 0;
             var text = visible ? NewErrorTracker.HintText(errors.Count) : string.Empty;
-            if (_lblErrorHint.Visible == visible && _lblErrorHint.Text == text)
+            if (_hintShown == visible && _lblErrorHint.Text == text)
             {
                 if (visible)
                     _collapseToolTip.SetToolTip(_lblErrorHint, NewErrorTracker.Describe(errors.Latest));
                 return;
             }
 
+            _hintShown = visible;
             _lblErrorHint.Text = text;
             _lblErrorHint.Visible = visible;
             _collapseToolTip.SetToolTip(_lblErrorHint, visible ? NewErrorTracker.Describe(errors.Latest) : null);
