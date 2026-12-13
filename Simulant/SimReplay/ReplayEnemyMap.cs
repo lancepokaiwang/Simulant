@@ -56,6 +56,13 @@ namespace Simulant.SimReplay
             }
         }
 
+        /// <summary>已經配對過的敵人在紀錄裡的參照（不會新配對）。</summary>
+        internal bool TryReference(uint liveId, out string reference)
+        {
+            lock (_gate)
+                return _byLive.TryGetValue(liveId, out reference);
+        }
+
         internal bool TryLive(string reference, out uint liveId)
         {
             lock (_gate)

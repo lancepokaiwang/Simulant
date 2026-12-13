@@ -14,6 +14,12 @@ namespace Simulant.Content.U7a.Abilities
         internal void ShowTo(SimActor self) => self.Entity.PlayPositionVfx(1013, _position);
 
         // 回返保留传送当下的面向，0xF1 让客户端在 return_warp 动画中完成位移。
-        internal void Return(SimActor member) => member.Entity.WarpWithAnimation(_position, member.Heading, 8488);
+        // 繁中服分支（模擬重播）：重播驅動的角色不回返，軌跡已經包含當時的回返位移。
+        internal void Return(SimActor member)
+        {
+            if (member.ReplayDriven)
+                return;
+            member.Entity.WarpWithAnimation(_position, member.Heading, 8488);
+        }
     }
 }

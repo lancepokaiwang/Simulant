@@ -25,6 +25,12 @@ namespace Simulant.Simulation.Runtime
         internal SimActorBehaviorOptions BehaviorOptions { get; set; }
         internal SimActorBehaviorController BossBehaviorController { get; set; }
         internal bool MovementLocked { get; set; }
+        /// <summary>
+        /// 由重播驅動（繁中服分支新增，模擬重播）：這個角色只照紀錄移動，其他移動來源（機制走位、閒晃、突進、擊退、
+        /// 直接設定位置與面向、移動類的 ActorControl、回返）一律略過；攻擊等不影響位置的動作照常。
+        /// 重播驅動自己直接呼叫 Entity.ActorMove／ActorSetPos，不經過這些入口。
+        /// </summary>
+        internal volatile bool ReplayDriven;
 
         internal SimActor(Character entity, SimEntityManager manager, SimMovementController movement)
         {
@@ -136,6 +142,10 @@ namespace Simulant.Simulation.Runtime
 
         internal void SetHp(uint hp)
         {
+            // 繁中服分支（模擬重播）：已經對到紀錄的敵人，血量由重播照紀錄設定。
+            if (Simulant.SimReplay.ReplayPlayback.Current?.ControlsHp(this) == true)
+                return;
+
             var previous = Entity.HP;
             Entity.SetNetworkVitals(hp);
             if (hp >= previous)
@@ -231,6 +241,9 @@ namespace Simulant.Simulation.Runtime
             set
             {
                 EnsureActive();
+                // 繁中服分支（模擬重播）：重播驅動的角色只照紀錄移動。
+                if (ReplayDriven)
+                    return;
                 Entity.Pos = value;
             }
         }
@@ -246,6 +259,8 @@ namespace Simulant.Simulation.Runtime
             set
             {
                 EnsureActive();
+                if (ReplayDriven)
+                    return;
                 Entity.Pos3D = value;
             }
         }
@@ -262,6 +277,8 @@ namespace Simulant.Simulation.Runtime
             set
             {
                 EnsureActive();
+                if (ReplayDriven)
+                    return;
                 Entity.Heading = value;
             }
         }
@@ -394,6 +411,9 @@ namespace Simulant.Simulation.Runtime
         public void FaceNetwork(float heading)
         {
             EnsureActive();
+            // 繁中服分支（模擬重播）：面向也照紀錄。
+            if (ReplayDriven)
+                return;
 
             if (float.IsNaN(heading) || float.IsInfinity(heading))
                 throw new ArgumentOutOfRangeException(nameof(heading), "朝向必須為有限數。");

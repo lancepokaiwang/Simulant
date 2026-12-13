@@ -57,12 +57,17 @@ namespace Simulant.Simulation.Runtime
 
         public void ActorMove(Vector3 position, float heading, byte speed = 20, ActorMoveFlags flags = ActorMoveFlags.None)
         {
+            // 繁中服分支（模擬重播）：重播驅動的角色只照紀錄移動（驅動直接呼叫 Entity.ActorMove）。
+            if (ReplayDriven)
+                return;
             Entity.ActorMove(position, heading, speed, flags);
             CombatLog?.Move(Id, position, heading, speed, flags);
         }
 
         public void ActorSetPos(Vector3 position, float heading)
         {
+            if (ReplayDriven)
+                return;
             Entity.ActorSetPos(position, heading);
             CombatLog?.SetPosition(Id, position, heading);
         }
@@ -94,6 +99,10 @@ namespace Simulant.Simulation.Runtime
         /// <summary>调用普通 ActorControl，按类别生成解析插件或 OverlayPlugin 对应的日志。</summary>
         public IntPtr ActorControl(ActorControlCategory category, uint a1 = 0, uint a2 = 0, uint a3 = 0, uint a4 = 0)
         {
+            // 繁中服分支（模擬重播）：移動類的 ActorControl（時間軸位移、收尾到伺服器位置、帶動畫的傳送）不送給重播驅動的角色。
+            if (ReplayDriven && (category == ActorControlCategory.PlayRemoteTimelineMove ||
+                category == ActorControlCategory.FinishTimelineMoveAtServerPosition || category == ActorControlCategory.WarpWithAnimation))
+                return IntPtr.Zero;
             var result = Entity.ActorControl(category, a1, a2, a3, a4);
             if (CombatLog?.Enabled != true)
                 return result;

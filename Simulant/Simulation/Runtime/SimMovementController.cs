@@ -102,6 +102,13 @@ namespace Simulant.Simulation.Runtime
                 if (actor.MovementLocked)
                     return;
 
+                // 繁中服分支（模擬重播）：重播驅動的角色不接受其他移動；到達回呼照常執行，等待到達的流程才不會卡住。
+                if (actor.ReplayDriven)
+                {
+                    SkipForReplay(onArrived);
+                    return;
+                }
+
                 StopCore(actor);
 
                 if (!actor.IsActive)
@@ -180,6 +187,10 @@ namespace Simulant.Simulation.Runtime
             if (actor == null)
                 throw new ArgumentNullException(nameof(actor));
 
+            // 繁中服分支（模擬重播）：軌跡已經包含當時的擊退。
+            if (actor.ReplayDriven)
+                return;
+
             if (float.IsNaN(heading) || float.IsInfinity(heading))
                 throw new ArgumentOutOfRangeException(nameof(heading), "擊退方向必須為有限數。");
 
@@ -221,6 +232,13 @@ namespace Simulant.Simulation.Runtime
         {
             if (actor == null)
                 throw new ArgumentNullException(nameof(actor));
+
+            // 繁中服分支（模擬重播）：重播驅動的角色不接受其他移動（包括擊退、突進、滑冰），軌跡已經包含當時的位移。
+            if (actor.ReplayDriven)
+            {
+                SkipForReplay(onArrived);
+                return;
+            }
 
             ValidatePosition(target, nameof(target));
 
@@ -303,6 +321,21 @@ namespace Simulant.Simulation.Runtime
                     _moving.Remove(movement);
                     throw;
                 }
+            }
+        }
+
+        /// <summary>略過重播驅動角色的移動時，到達回呼改在下一個節點執行（繁中服分支新增）。</summary>
+        private void SkipForReplay(Action onArrived)
+        {
+            if (onArrived == null)
+                return;
+
+            try
+            {
+                _scheduler.ScheduleAfter(0, onArrived, "重播：略過移動後的到達回呼");
+            }
+            catch (InvalidOperationException)
+            { /* 排程已停止（包括已釋放）：模擬結束。 */
             }
         }
 

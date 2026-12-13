@@ -33,6 +33,8 @@ namespace Simulant.Simulation
         /// <summary>示範模式下代替本人站位的替身；不是示範模式時為 null（繁中服分支新增）。</summary>
         internal SimActor StandIn { get; private set; }
         internal const string StandInPrefix = "示範";
+        /// <summary>這一輪替身名字開頭實際用的字（示範或重播；繁中服分支新增）。</summary>
+        internal string StandInLabel { get; private set; } = StandInPrefix;
         /// <summary>替身名字裡「示範」後面的部分（職能加職業簡稱）。</summary>
         internal string StandInBaseName { get; private set; }
 
@@ -221,7 +223,10 @@ namespace Simulant.Simulation
         /// 繁中服分支新增 standIn（示範模式）：為 true 時自己的位子改由一位生成的替身站位，本人不在小隊名單裡、不受機制判定。
         /// 遊戲的小隊列表必須包含本人且最多八人，所以列表上仍顯示本人，替身的仇恨顯示在本人那一格。
         /// </remarks>
-        internal void GeneratePartyMembers(int myPartyIdx, Action onReady, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false)
+        /// <param name="standInPrefix">替身名字開頭的字；null 為「示範」（繁中服分支新增，重播用「重播」）。</param>
+        /// <param name="practitionerJob">自己那一格的職業；null 為本機角色目前的職業（繁中服分支新增，重播時照紀錄）。</param>
+        internal void GeneratePartyMembers(int myPartyIdx, Action onReady, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false,
+            string standInPrefix = null, Job? practitionerJob = null)
         {
             SimTimeline.ValidateAction(onReady, nameof(onReady));
 
@@ -237,7 +242,9 @@ namespace Simulant.Simulation
             if (myself == null || !myself.IsAlive)
                 throw new InvalidOperationException("未找到有效的自身玩家，無法準備模擬小隊。");
 
-            var myJob = myself.Job;
+            // 繁中服分支（模擬重播）：重播時用紀錄的職業，其餘隊員依職能挑出的職業才會和當時相同。
+            var myJob = practitionerJob ?? myself.Job;
+            StandInLabel = standInPrefix ?? StandInPrefix;
             var usedJobs = new HashSet<Job>
             {
                 myJob
@@ -254,7 +261,7 @@ namespace Simulant.Simulation
             var partyNames = partyJobs.Select((job, slot) => SimPartyNames.Get(slot + 1, job, partyJobs.Length)).ToArray();
             // 日誌追蹤用職能簡稱標示隊員，需要知道是八人還是四人小隊（繁中服分支新增）。
             Simulant.Core.Logging.SimTrace.SetPartySize(partyJobs.Length);
-            _host.LogSim("模擬小隊職業：" + string.Join("、", partyNames.Select((name, slot) => slot == myPartyIdx - 1 ? name + (standIn ? "（示範替身）" : "（自己）") : name)));
+            _host.LogSim("模擬小隊職業：" + string.Join("、", partyNames.Select((name, slot) => slot == myPartyIdx - 1 ? name + (standIn ? "（" + StandInLabel + "替身）" : "（自己）") : name)));
             var position = myself.Pos3D;
             var heading = myself.Heading;
             var members = new SimActor[partyJobs.Length];
@@ -298,7 +305,7 @@ namespace Simulant.Simulation
                     {
                         Job = partyJobs[i],
                         // 示範替身的名字前面加「示範」，方便在八個人裡認出來（頭上的目標標記實測沒有顯示，2026-12-11）。
-                        Name = standIn && i == myPartyIdx - 1 ? StandInPrefix + partyNames[i] : partyNames[i],
+                        Name = standIn && i == myPartyIdx - 1 ? StandInLabel + partyNames[i] : partyNames[i],
                         AppearanceSource = myself,
                         Pos = position,
                         Heading = heading,

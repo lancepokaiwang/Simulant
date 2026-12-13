@@ -479,7 +479,9 @@ namespace Simulant.Content.U7a.Presets
         /// 致命失誤時讓吃到傷害或造成失誤的人陣亡，模擬繼續進行；全員陣亡才結束（繁中服移植新增，依使用者要求）。
         /// 設為 false 時恢復原作者的行為：致命失誤直接中斷模擬並保留現場。
         /// </summary>
-        internal static bool DeathOnFailure => PluginHost.Instance?.Configuration.DeathOnFailure ?? true;
+        // 繁中服分支（模擬重播）：重播時用紀錄當時的設定。
+        internal static bool DeathOnFailure => Simulant.SimReplay.ReplayPlayback.Current?.DeathOnFailure
+            ?? PluginHost.Instance?.Configuration.DeathOnFailure ?? true;
         private bool _wipeScheduled;
         // 串接執行時各段共用最外層的全滅旗標，全滅只結束一次。
         private U7aPreset _root;

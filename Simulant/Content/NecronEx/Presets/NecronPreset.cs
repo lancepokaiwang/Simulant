@@ -478,7 +478,9 @@ namespace Simulant.Content.NecronEx.Presets
             }
         }
 
-        internal static bool DeathOnFailure => PluginHost.Instance?.Configuration.DeathOnFailure ?? true;
+        // 繁中服分支（模擬重播）：重播時用紀錄當時的設定。
+        internal static bool DeathOnFailure => Simulant.SimReplay.ReplayPlayback.Current?.DeathOnFailure
+            ?? PluginHost.Instance?.Configuration.DeathOnFailure ?? true;
 
         private void MarkOffender(int slot)
         {

@@ -59,10 +59,14 @@ namespace Simulant.Simulation.Runtime
         internal static int DelayMillisecondsUntil(long timestamp)
             => (int)Math.Ceiling(Math.Max(0, timestamp - Stopwatch.GetTimestamp()) * 1000d / Stopwatch.Frequency);
 
-        internal SimSession(PluginHost host, SimPresetBase preset, int? randomSeed = null)
+        /// <param name="replay">
+        /// 繁中服分支（模擬重播）：照這份紀錄重播；這時不記錄重播檔，判定延遲、隊員行為、失誤致死用紀錄的值。
+        /// </param>
+        internal SimSession(PluginHost host, SimPresetBase preset, int? randomSeed = null, ReplayPlayback replay = null)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             _preset = preset ?? throw new ArgumentNullException(nameof(preset));
+            _replay = replay;
 
             _entityManager = new SimEntityManager(_host.EntitySpawner,
                 ex => _host.LogError("清理模擬實體失敗：" + ex))
@@ -81,6 +85,7 @@ namespace Simulant.Simulation.Runtime
 
             // 在排程執行緒上：不等寫檔完成，背景會寫完並關檔。
             EndRecording("completed", string.Empty, waitMilliseconds: 0);
+            EndReplay("completed", string.Empty);
             _scheduler.Cancel();
             // 自然收尾时保留场地标点，显式停止时再清除并发送重开通知。
             Cleanup(clearWaymarks: false);
@@ -125,16 +130,26 @@ namespace Simulant.Simulation.Runtime
                     _run.FinishTimeline = FinishTimeline;
                     _run.ExerciseCompleted = () => Volatile.Write(ref _exerciseCompleted, 1);
                     // 繁中服分支（模擬重播）：先開始記錄，之後發出的段落亂數、選項、零點都會寫進重播檔。
-                    _recorder = StartRecording();
+                    // 重播本身不記錄；改成掛上重播，之後的選項、設定、零點與判定都照紀錄對照。
+                    if (_replay == null)
+                        _recorder = StartRecording();
+                    else
+                    {
+                        _replay.BindClock(() => _scheduler.ElapsedSeconds);
+                        ReplayPlayback.Attach(_replay);
+                        _host.LogSim(_replay.DescribeStart(TcBuild.Describe(typeof(PluginMain).Assembly.GetName().Version)));
+                    }
                     // 繁中服分支（模擬重播）：機制亂數改成每個段落各自一條，由種子導出；隊員行為仍用上面那條。
-                    SegmentRandom = new SegmentRandomSource(RandomSeed);
+                    // 從段落開始重播時，那個段落的亂數從紀錄裡的第幾次開始。
+                    SegmentRandom = new SegmentRandomSource(RandomSeed, _replay?.FirstOccurrence);
                     _untracedSegmentRandom = SegmentRandom;
                     _run.UseSegmentRandom(SegmentRandom);
                     _entityManager.Scheduler = _scheduler;
                     _run.Scheduler = _scheduler;
                     // 行为来自插件全局配置；每次模拟取独立快照，不受窗口编辑或预设切换影响。
-                    _entityManager.PlayerBehavior = _host.Configuration.SimulatedParty.Copy();
-                    _entityManager.SelfJudgementAdvance = _host.Configuration.SimLatency;
+                    _entityManager.PlayerBehavior = _replay?.Behavior(_host.Configuration.SimulatedParty)
+                        ?? _host.Configuration.SimulatedParty.Copy();
+                    _entityManager.SelfJudgementAdvance = _replay?.Latency ?? _host.Configuration.SimLatency;
                     _run.Prepare(_entityManager);
                     LogSessionParameters(world);
                     WriteRecordingHeader();
@@ -170,6 +185,7 @@ namespace Simulant.Simulation.Runtime
                     _roundStarted = false;
                     // 繁中服分支（模擬重播）：開始失敗時重播檔記成錯誤與原因，不是一般的停止。
                     EndRecording("error", "開始模擬失敗：" + error.Message, waitMilliseconds: 3000);
+                    EndReplay("error", "開始重播失敗：" + error.Message);
                     StopCore();
                     throw;
                 }
@@ -286,6 +302,10 @@ namespace Simulant.Simulation.Runtime
             recorder.Header("latency", config.SimLatency.ToString("0.###", CultureInfo.InvariantCulture));
             recorder.Header("slidecast", config.SlidecastWindow.ToString("0.###", CultureInfo.InvariantCulture));
             recorder.Header("deathOnFailure", config.DeathOnFailure ? "1" : "0");
+            // 隊員的職業由練習者的職業決定（其餘依職能依序挑），重播時用同一個職業才會是同一組隊員。
+            var job = _host.EntityProvider.GetMyself()?.Job;
+            if (job.HasValue)
+                recorder.Header("job", ((byte)job.Value).ToString(CultureInfo.InvariantCulture));
             recorder.Header("behavior", FormattableString.Invariant(
                 $"attack={behavior.AttackTarget};idleRadius={behavior.IdleRadius:0.##};routeAngle={behavior.RouteAngleDegrees:0.##};delayArrival={behavior.DelayArrival}"));
             recorder.Header("started", _recordingStartedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
@@ -302,6 +322,33 @@ namespace Simulant.Simulation.Runtime
 
             recorder.End(result, reason, SegmentRandom?.Issued ?? Array.Empty<SegmentStreams>(), waitMilliseconds);
             ReplayCapture.Detach(recorder);
+        }
+
+        // ── 重播（繁中服分支新增）──
+        private readonly ReplayPlayback _replay;
+
+        /// <summary>這一場是重播時的重播；一般模擬為 null。</summary>
+        internal ReplayPlayback Replay => _replay;
+
+        /// <summary>重播結束：寫總結並卸下。只有第一次呼叫有效。</summary>
+        private void EndReplay(string result, string reason)
+        {
+            var replay = _replay;
+            if (replay == null || ReplayPlayback.Current != replay)
+                return;
+
+            try
+            {
+                replay.Finish(result, reason);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("重播總結失敗：" + error.Message);
+            }
+            finally
+            {
+                ReplayPlayback.Detach(replay);
+            }
         }
 
         /// <summary>本場模擬的段落亂數來源（繁中服分支新增，模擬重播用）。</summary>
@@ -331,7 +378,7 @@ namespace Simulant.Simulation.Runtime
             _host.LogSim(FormattableString.Invariant(
                 $"模擬條件：預設類別 {_preset.GetType().Name}，區域 {_preset.TerritoryId}，等級 {_preset.Level}，種子 {RandomSeed}，") +
                 FormattableString.Invariant(
-                $"判定延遲 {_host.Configuration.SimLatency:0.00} 秒，滑步視窗 {_host.Configuration.SlidecastWindow:0.00} 秒，世界序號 {world}，") +
+                $"判定延遲 {_entityManager.SelfJudgementAdvance:0.00} 秒，滑步視窗 {_host.Configuration.SlidecastWindow:0.00} 秒，世界序號 {world}，") +
                 FormattableString.Invariant(
                 $"隊員行為：攻擊 {behavior.AttackTarget}、走動半徑 {behavior.IdleRadius:0.##}、繞路角度 {behavior.RouteAngleDegrees:0.##}、延遲到位 {behavior.DelayArrival}。"));
         }
@@ -343,6 +390,7 @@ namespace Simulant.Simulation.Runtime
             var reason = error is SimMechanicFailedException ? error.Message :
                 $"節點「{node ?? "未命名"}」執行失敗：{error.Message}";
             EndRecording(error is SimMechanicFailedException ? "failed" : "error", reason, waitMilliseconds: 0);
+            EndReplay(error is SimMechanicFailedException ? "failed" : "error", reason);
 
             try
             {
@@ -402,6 +450,7 @@ namespace Simulant.Simulation.Runtime
         private void StopCore()
         {
             EndRecording("stopped", string.Empty, waitMilliseconds: 3000);
+            EndReplay("stopped", string.Empty);
             // Dispose 先取消并等待当前节点退出，再允许释放节点引用的原生实体。
             _scheduler?.Dispose();
             if (Interlocked.Exchange(ref _stopping, 1) != 0)

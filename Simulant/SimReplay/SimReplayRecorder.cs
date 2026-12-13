@@ -157,11 +157,7 @@ namespace Simulant.SimReplay
                 if (result == null)
                     return;
 
-                var outcome = result.Skipped ? "skip"
-                    : result.Success ? "ok"
-                    : result.FailureSeverity == MechanicFailureSeverity.Fatal ? "fatal" : "warn";
-                var slots = (result.Participants ?? Array.Empty<PartyMemberSnapshot>()).Select(member => member.Slot).ToArray();
-                Emit(SimReplayLines.Judgement(Now, name, outcome, slots));
+                Emit(SimReplayLines.Judgement(Now, name, ReplayOutcome.Of(result), ReplayOutcome.Slots(result)));
             });
         }
 

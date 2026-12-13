@@ -43,5 +43,15 @@ namespace Simulant.Tests
             Assert.Equal(500u, live);
             Assert.False(map.TryLive("eB", out _));
         }
+
+        [Fact]
+        public void Matched_live_enemy_can_be_looked_up_without_matching()
+        {
+            var map = new ReplayEnemyMap(new[] { Enemy(0, "eA", 10) });
+            Assert.False(map.TryReference(500, out _));
+            map.Match(500, 10, 1);
+            Assert.True(map.TryReference(500, out var reference));
+            Assert.Equal("eA", reference);
+        }
     }
 }

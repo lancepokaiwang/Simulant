@@ -253,6 +253,23 @@ namespace Simulant.Simulation.Runtime
             if (!actor.IsActive)
                 return;
 
+            // 繁中服分支（模擬重播）：重播驅動的角色只保留攻擊動作；走位、閒晃、轉向、突進都由重播決定。
+            if (actor.ReplayDriven)
+            {
+                if (actor.Entity.HP == 0)
+                {
+                    CancelOwnCast(state);
+                    return;
+                }
+
+                RefreshCombat(state, now, inCombat, targetable);
+                if (inCombat && targetable && actor.BehaviorOptions.AttackTarget)
+                    UpdateAction(state, now);
+                else
+                    CancelOwnCast(state);
+                return;
+            }
+
             if (actor.MovementLocked)
             {
                 if (state.Move != null)

@@ -132,6 +132,10 @@ namespace Simulant.Simulation
         /// <param name="liveValue">目前設定的值（不變文化字串）。</param>
         internal string ReplayableSetting(string name, string liveValue)
         {
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay != null)
+                return replay.TryGetSetting(SegmentKey, Segment?.Occurrence ?? 0, name, out var recorded) ? recorded : liveValue;
+
             Simulant.SimReplay.ReplayCapture.Current?.Setting(this, name, liveValue);
             return liveValue;
         }
@@ -168,6 +172,7 @@ namespace Simulant.Simulation
             var streams = RandomSource.Issue(owner, standalone.FullName, Segment);
             Simulant.SimReplay.ReplayCapture.Current?.Segment(streams);
             Simulant.SimReplay.ReplayCapture.Current?.Anchor(streams, origin);
+            Simulant.SimReplay.ReplayPlayback.Current?.OnAnchor(streams.Key, streams.Occurrence, origin);
             return streams;
         }
 
@@ -285,6 +290,8 @@ namespace Simulant.Simulation
             {
                 _origin = value;
                 Simulant.SimReplay.ReplayCapture.Current?.Anchor(this, value);
+                // 重播時用同一段落第幾次設定零點對上紀錄，把軌跡、技能、血量平移到現在的零點。
+                Simulant.SimReplay.ReplayPlayback.Current?.OnAnchor(SegmentKey, Segment?.Occurrence ?? 0, value);
             }
         }
 
@@ -331,6 +338,11 @@ namespace Simulant.Simulation
         {
             var saved = _host.Configuration.Presets.Find(item => item.Id == GetType().FullName);
             var shared = _host.Configuration.SharedOptions;
+            // 繁中服分支（模擬重播）：重播時改用紀錄裡這個段落當時套用的原始值，不讀使用者現在存下的選項。
+            IReadOnlyDictionary<string, string> recorded = null;
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay != null && !replay.TryGetSavedOptions(SegmentKey, Segment?.Occurrence ?? 0, out recorded))
+                _host.LogWarning($"重播：紀錄裡沒有「{Name}」的選項，改用目前存下的選項，結果可能和當時不同。");
             foreach (var option in AllOptions)
             {
                 if (string.IsNullOrEmpty(option.PropertyName))
@@ -338,7 +350,9 @@ namespace Simulant.Simulation
 
                 try
                 {
-                    var value = SharedOptionStore.Find(shared, TerritoryId, option.ShareKey)
+                    var value = recorded != null
+                        ? (recorded.TryGetValue(option.PropertyName, out var raw) ? raw : null)
+                        : SharedOptionStore.Find(shared, TerritoryId, option.ShareKey)
                         ?? saved?.Options.Find(item => item.Name == option.PropertyName)?.Value
                         ?? TcDefaults.Find(GetType().Name, option.PropertyName);
                     if (value != null)
@@ -417,6 +431,15 @@ namespace Simulant.Simulation
         /// <summary>本輪是否為示範模式。單人練習沒有模擬隊員，不適用。</summary>
         internal bool IsDemo => DemoMode && !IsSolo;
 
+        /// <summary>
+        /// 這一場是重播（繁中服分支新增）。機制邏輯照紀錄的模式（IsDemo、IsSimulated 不變），
+        /// 但練習者那一格一律由替身站位，本人旁觀。
+        /// </summary>
+        internal bool IsReplay => Simulant.SimReplay.ReplayPlayback.Current != null;
+
+        /// <summary>本人是否旁觀（示範或重播）：自己的位子由替身站位，本人不受判定、不能用技能。</summary>
+        internal bool IsSpectating => IsDemo || IsReplay && !IsSolo;
+
         /// <summary>這個位子是否由模擬隊員（或示範替身）站位，也就是可以由時間軸指揮走位。自己的位子只有在示範模式下才是。</summary>
         internal bool IsSimulated(int slot) => slot != Self || IsDemo;
 
@@ -469,12 +492,15 @@ namespace Simulant.Simulation
 
         private void AnnounceDemo()
         {
-            if (!IsDemo || Scene.StandIn == null)
+            if (!IsSpectating || Scene.StandIn == null)
                 return;
 
             // 本人只旁觀：技能一律退回，避免打到首領或小怪。
             Scene.EntityManager.PlayerActionsBlocked = true;
-            var message = $"【示範模式】{Roles[Self]} 的位子由替身（名字開頭是「{SimScene.StandInPrefix}」）示範走位；你本人不受機制判定，也不能使用技能。";
+            // 繁中服分支（模擬重播）：重播時同樣旁觀，訊息不同。
+            var message = IsReplay
+                ? $"【重播】{Roles[Self]} 的位子由替身（名字開頭是「{Scene.StandInLabel}」）照紀錄站位與施放技能；你本人不受機制判定，也不能使用技能。"
+                : $"【示範模式】{Roles[Self]} 的位子由替身（名字開頭是「{Scene.StandInLabel}」）示範走位；你本人不受機制判定，也不能使用技能。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
             ApplySpectatorStatuses();
@@ -567,6 +593,25 @@ namespace Simulant.Simulation
             }
         }
 
+        /// <summary>
+        /// 重播：八個位子只由重播驅動移動（繁中服分支新增）。一般模式的紀錄，練習者當時的技能由重播照紀錄施放，
+        /// 所以替身不自動攻擊；示範模式的紀錄當時替身就會自動攻擊，照舊。
+        /// </summary>
+        private void TakeOverPartyForReplay()
+        {
+            foreach (var member in Scene.Party)
+                if (member != null)
+                    member.ReplayDriven = true;
+
+            var standIn = Scene.StandIn;
+            if (!IsDemo && standIn?.BehaviorOptions != null)
+            {
+                var options = standIn.BehaviorOptions.Copy();
+                options.AttackTarget = false;
+                standIn.BehaviorOptions = options;
+            }
+        }
+
         internal virtual bool IsSolo => false;
         /// <summary>本机在本轮小队中的下标；八人练习切换单练时，所选职能仍保存在 PlayerSlot。</summary>
         internal int Self => IsSolo ? 0 : (int)PlayerSlot - 1;
@@ -582,9 +627,14 @@ namespace Simulant.Simulation
             else
                 Scene.GeneratePartyMembers((int)PlayerSlot, () =>
                 {
+                    if (IsReplay)
+                        TakeOverPartyForReplay();
                     AnnounceDemo();
                     ready();
-                }, standIn: IsDemo);
+                }, standIn: IsSpectating,
+                    // 繁中服分支（模擬重播）：替身名字開頭改成「重播」；職業照紀錄，隊員的職業組合才會和當時相同。
+                    standInPrefix: IsReplay ? Simulant.SimReplay.ReplayPlayback.StandInPrefix : null,
+                    practitionerJob: Simulant.SimReplay.ReplayPlayback.Current?.Job);
         }
 
         /// <summary>组队开场时按槽位放置全队，默认朝北，也可朝向指定场地点。</summary>

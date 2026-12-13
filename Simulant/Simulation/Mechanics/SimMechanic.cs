@@ -203,7 +203,11 @@ namespace Simulant.Simulation.Mechanics
 
                 // 繁中服分支（模擬重播）：記下判定結果；機制組同樣由子機制分別記錄。
                 if (!(this is MechanicGroup))
+                {
                     Simulant.SimReplay.ReplayCapture.Current?.Judgement(Name, result);
+                    // 重播時和紀錄比對，不同就列為差異。
+                    Simulant.SimReplay.ReplayPlayback.Current?.OnJudgement(Name, result);
+                }
 
                 if (result.Skipped)
                 {
