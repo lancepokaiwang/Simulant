@@ -188,7 +188,7 @@ namespace Simulant.Content.U7a.Presets
             }, "P2 完整結束");
             // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。
             InferredLine(timeline, TargetableAt + 0.5, 3, UsurperName, "冰巫女出現：竟然企圖擾亂這份寂靜");
-            // 4 號改在鑽石星塵的閃光護甲發動時（P21钻石星尘.ArmorEffects，灰機 wiki）。
+            // 4 號由原作者排在鑽石星塵冰光形態交換時（P21钻石星尘.SwapArmor，閃光護甲附加的那一刻），和灰機 wiki 的「發動閃光護甲」一致，這裡不重複。
             return timeline;
         }
 
