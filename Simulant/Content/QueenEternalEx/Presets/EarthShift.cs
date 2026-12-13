@@ -83,6 +83,14 @@ namespace Simulant.Content.QueenEternalEx.Presets
         private const float MeteorRadius = 4;
         private const int MaxBoulders = 8;
         private static readonly Vector2[] OrbPositions = { new Vector2(92, 79.5f), new Vector2(108, 79.5f) };
+        /// <summary>
+        /// 〔記錄檔〕重力炸裂讀條後 0.04 秒出現八顆重力球（首領左右手各四顆），依發射順序：
+        /// 西 92、89、95、92，東 108、105、111、108（y 都是 79.5）。每一波各側由下一顆移到 92／108 發射，3.84 秒後消失。
+        /// 記錄檔裡兩顆的座標完全相同（實際上可能高度不同，記錄檔沒有高度差）。
+        /// </summary>
+        private static readonly float[][] OrbStartX = { new[] { 92f, 89f, 95f, 92f }, new[] { 108f, 105f, 111f, 108f } };
+        private const double OrbSpawnDelay = 0.04, OrbRemoveDelay = 3.84;
+        private const int OrbsPerSide = 4;
         private const float BlowHalfWidth = 1.5f;
 
         private static readonly int[][] Groups = WindOpening.Groups;
@@ -92,7 +100,7 @@ namespace Simulant.Content.QueenEternalEx.Presets
         private readonly int[] _tower2 = new int[4];
         private readonly SimActor[] _boulderActors = new SimActor[MaxBoulders];
         private readonly List<(Vector2 Position, SimActor Actor)> _boulders = new List<(Vector2, SimActor)>();
-        private readonly SimActor[] _orbs = new SimActor[2];
+        private readonly SimActor[] _orbs = new SimActor[2 * OrbsPerSide];
         private int _boulderCount;
         private readonly bool[] _eastLanding = new bool[8];
         private readonly bool[] _inWell = new bool[8];
@@ -140,9 +148,9 @@ namespace Simulant.Content.QueenEternalEx.Presets
             => AcquireShared("boulder", MaxBoulders, 18045, 13613, boulders =>
             {
                 Array.Copy(boulders, _boulderActors, MaxBoulders);
-                AcquireShared("gravity-orb", 2, 18046, 13614, orbs =>
+                AcquireShared("gravity-orb", 2 * OrbsPerSide, 18046, 13614, orbs =>
                 {
-                    Array.Copy(orbs, _orbs, 2);
+                    Array.Copy(orbs, _orbs, _orbs.Length);
                     ready();
                 });
             });
@@ -237,15 +245,24 @@ namespace Simulant.Content.QueenEternalEx.Presets
             timeline.At(R(BlowCastAt), () =>
             {
                 CastBoss(ActionId.重力炸裂, 4.7f);
-                for (var i = 0; i < 2; i++)
-                    _orbs[i]?.ActorSetPos(new Vector3(OrbPositions[i], 0), 0);
+                Scheduler.ScheduleAfter(OrbSpawnDelay, () =>
+                {
+                    for (var side = 0; side < 2; side++)
+                        for (var k = 0; k < OrbsPerSide; k++)
+                            _orbs[side * OrbsPerSide + k]?.ActorSetPos(new Vector3(OrbStartX[side][k], OrbPositions[side].Y, 0), 0);
+                }, "重力球出現");
                 MoveBehindBoulders(R(WaveAt[0]) - 0.6);
             }, "重力炸裂讀條")
                 .At(R(BlowAt), () => Boss.ExecuteActionEffect(ActionId.重力炸裂, Boss, null, null, 1, 0.1f), "重力炸裂");
             for (var w = 0; w < WaveAt.Length; w++)
             {
                 var wave = w;
-                timeline.At(R(WaveAt[wave]), ResolveWave, "重力球衝擊")
+                timeline.At(R(WaveAt[wave]), () => ResolveWave(wave), "重力球衝擊")
+                    .At(R(WaveAt[wave]) + OrbRemoveDelay, () =>
+                    {
+                        for (var side = 0; side < 2; side++)
+                            _orbs[side * OrbsPerSide + wave]?.ActorSetPos(new Vector3(ParkedPosition, 0), 0);
+                    }, "重力球消失")
                     .At(R(WaveAt[wave]) + 0.49, () =>
                     {
                         DestroyNearest();
@@ -449,13 +466,15 @@ namespace Simulant.Content.QueenEternalEx.Presets
         }
 
         /// <summary>重力球衝擊：每個人自己那一側的重力球到他之間要隔著岩石（寬 1.5 內有岩石），否則陣亡。〔BossMod〕</summary>
-        private void ResolveWave()
+        private void ResolveWave(int wave)
         {
             var snapshot = PartySnapshot.Capture(Scene.Party);
             for (var side = 0; side < 2; side++)
             {
-                var orb = _orbs[side];
+                var orb = _orbs[side * OrbsPerSide + Math.Min(wave, OrbsPerSide - 1)];
                 var target = Nearest(side);
+                if (orb != null && target.HasValue)
+                    orb.ActorSetPos(new Vector3(OrbPositions[side], 0), (float)OrbPositions[side].HeadingTo(target.Value.Position));
                 if (orb != null && target.HasValue)
                     orb.ExecuteActionEffect(ActionId.重力炸裂_衝擊, target.Value.Actor ?? orb, null, null, 1, 0.1f);
             }
