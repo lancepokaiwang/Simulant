@@ -66,11 +66,19 @@ namespace Simulant.Core
                 _scheduler?.Pause();
         }
 
-        /// <summary>恢復 <see cref="PauseSimulation"/> 暫停的排程（繁中服分支新增）。</summary>
+        /// <summary>恢復 <see cref="PauseSimulation"/> 暫停的排程，並在這一邊的排程上用剩餘時間重送狀態（繁中服分支新增）。</summary>
         internal void ResumeSimulation()
         {
             lock (_gate)
-                _scheduler?.Resume();
+            {
+                var scheduler = _scheduler;
+                var entities = _entities;
+                if (scheduler == null)
+                    return;
+                scheduler.Resume();
+                if (entities != null)
+                    scheduler.ScheduleAfter(0, entities.RefreshStatusTimers, "恢復模擬：重送練習者的狀態");
+            }
         }
 
         internal void ResetCooldowns()

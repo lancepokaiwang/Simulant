@@ -155,6 +155,26 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        /// <summary>
+        /// 繁中服分支（模擬重播）：暫停後恢復時，用剩餘時間重送進行中的讀條。暫停期間客戶端的讀條繼續走，
+        /// 重送後讀條條會和排程同時結束（讀條會從頭顯示剩下的長度）。
+        /// </summary>
+        internal void RefreshCast()
+        {
+            lock (_castGate)
+            {
+                var state = _cast;
+                if (state == null || !IsActive)
+                    return;
+                var remaining = state.EndsAt - Manager.Scheduler.ElapsedSeconds;
+                if (remaining <= 0.05)
+                    return;
+                Entity.ActorCast((ushort)state.ActionId, ActionType.Action, 0, state.ActionId, (float)remaining,
+                    state.Target?.Id ?? 0xE0000000u, state.OmenHeading ?? Entity.Heading, state.Interruptible,
+                    state.OmenPosition ?? Entity.Pos3D);
+            }
+        }
+
         internal bool HasPendingAction
         {
             get

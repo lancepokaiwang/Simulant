@@ -275,6 +275,17 @@ namespace Simulant.Simulation
             return new SimSession(host, this, randomSeed);
         }
 
+        /// <summary>重播用的會話（繁中服分支新增）：種子照紀錄。呼叫端應該傳入新建立的預設實例，不要用介面上的那一個。</summary>
+        internal SimSession CreateReplaySession(PluginHost host, Simulant.SimReplay.ReplayPlayback replay)
+        {
+            if (!IsImplemented)
+                throw new InvalidOperationException($"預設「{Name}」尚未實現，不能重播。");
+            if (replay == null)
+                throw new ArgumentNullException(nameof(replay));
+
+            return new SimSession(host, this, replay.Seed, replay);
+        }
+
         internal abstract void Prepare(SimEntityManager entities);
         internal abstract void Start();
 

@@ -435,6 +435,33 @@ namespace Simulant.Simulation.Runtime
                 tickInterval: value.TickInterval, value: value.Value);
         }
 
+        /// <summary>
+        /// 繁中服分支（模擬重播）：暫停後恢復時，用剩餘時間重送本會話的狀態。暫停期間排程的時鐘停了，
+        /// 客戶端顯示的倒數卻繼續走；重送後兩邊再次相同。常駐狀態不用重送。在本管理器的排程執行緒上呼叫。
+        /// </summary>
+        internal void RefreshStatusTimers()
+        {
+            lock (_gate)
+            {
+                var now = _scheduler.ElapsedSeconds;
+                foreach (var owned in _statuses.ToArray())
+                {
+                    if (double.IsInfinity(owned.ExpiresAt) || !owned.Actor.IsAlive)
+                        continue;
+                    var remaining = owned.ExpiresAt - now;
+                    if (remaining <= 0.05 || !owned.TryGetParam(out var param))
+                        continue;
+                    try
+                    {
+                        owned.Actor.SetStatus(owned.StatusId, (float)remaining, param, owned.Source);
+                    }
+                    catch (Exception)
+                    { /* 角色剛好消失：狀態會在到期時清掉。 */
+                    }
+                }
+            }
+        }
+
         /// <summary>施加可被伤害直接击破的护盾状态。</summary>
         internal void SetShieldStatus(SimActor actor, ushort statusId, float seconds, ushort param, SimActor source)
             => ApplyStatus(actor, statusId, seconds, param, source, breaksOnDamage: true);

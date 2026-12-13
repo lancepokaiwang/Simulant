@@ -3,8 +3,13 @@ using Simulant.Simulation;
 using Simulant.Game;
 using Simulant.Game.FFCS.Client.Game;
 using Simulant.Simulation.Runtime;
+using Simulant.SimReplay;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -31,6 +36,13 @@ namespace Simulant.UI
         private readonly NumericTextBoxEx _numRepeat;
         // 指定種子（繁中服移植新增）：填入紀錄裡的「本場模擬種子」即可重現同一場的隨機結果。
         private readonly TextBoxEx _txtSeed;
+        // 模擬重播（繁中服分支新增）。
+        private readonly ButtonEx _btnReplay;
+        private ReplayLaunch _replayLaunch;
+        private ReplayRun _replayRun;
+        private ReplaySegment _replayStart;
+        private bool _lastWasReplay;
+        private FormEx.StaWindow<ReplayControlForm> _replayControls;
         private int _loopTotal;
         private int _loopRemaining;
         private DateTime? _loopNextAt;
@@ -126,6 +138,21 @@ namespace Simulant.UI
             toolTip.SetToolTip(_txtSeed, seedTip);
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168F));
             actions.Controls.Add(seedBox, 4, 0);
+
+            // 繁中服分支新增：重播以前的場次（模擬重播）。
+            _btnReplay = new ButtonEx
+            {
+                Text = "重播",
+                Dock = DockStyle.Fill,
+                Margin = new Padding(7, 0, 0, 0),
+                Tone = ButtonTone.Primary,
+                AccessibleName = "重播"
+            };
+            _btnReplay.Click += (sender, e) => ShowReplayList();
+            toolTip.SetToolTip(_btnReplay, "選一個以前的場次重播：照當時的模式、選項與種子重跑，八個位子照紀錄走位，你本人旁觀。");
+            actions.ColumnCount = 6;
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76F));
+            actions.Controls.Add(_btnReplay, 5, 0);
             optionsScroll.SetContent(optionsContent);
             _optionEditor.ValueChanged += SavePresetOptions;
             _sessionStateTimer = new System.Windows.Forms.Timer(components)
@@ -148,6 +175,7 @@ namespace Simulant.UI
             Disposed += (sender, e) =>
             {
                 CloseQuickControls();
+                CloseReplayControls();
                 StopCurrentSession();
             };
             ClearPreset();
@@ -177,6 +205,7 @@ namespace Simulant.UI
         {
             CancelLoop();
             StopCurrentSession();
+            CloseReplayControls();
 
             if (!ReferenceEquals(_preset, preset))
                 _lastAttempt = null;
@@ -207,6 +236,7 @@ namespace Simulant.UI
             _loopRemaining = 0;
             _loopNextAt = null;
             StopCurrentSession();
+            CloseReplayControls();
 
             _preset = null;
             _lastAttempt = null;
@@ -340,7 +370,16 @@ namespace Simulant.UI
             => await StartCurrentSessionAsync(retry: false);
 
         internal async void RetryCurrentSession()
-            => await StartCurrentSessionAsync(retry: true);
+        {
+            // 繁中服分支（模擬重播）：上一場是重播時，「重複上次」用同一個起點再重播。
+            if (_lastWasReplay && _replayLaunch != null)
+            {
+                await StartReplayAsync(_replayStart, retry: true);
+                return;
+            }
+
+            await StartCurrentSessionAsync(retry: true);
+        }
 
         private bool CanRetry => _lastAttempt?.World == _host?.WorldGeneration &&
             _host?.ZoneService?.IsInSimulatedTerritory == true;
@@ -401,6 +440,12 @@ namespace Simulant.UI
                 }
 
                 StopCurrentSession();
+                // 繁中服分支（模擬重播）：開始一般的模擬時，重播的浮動視窗關掉。
+                if (_lastWasReplay || _replayControls != null)
+                {
+                    _lastWasReplay = false;
+                    CloseReplayControls();
+                }
                 if (_session != null || !await PrepareNextStart(preset, retry))
                     return;
 
@@ -518,6 +563,7 @@ namespace Simulant.UI
             btnStart.Enabled = hasHost && hasPreset && _preset.IsImplemented && _displayedReadyToStart;
             btnRetry.Enabled = btnStart.Enabled && _displayedReadyToRetry;
             btnEnd.Enabled = hasHost && (isRunning || hasPendingCleanup || _preparingStart);
+            _btnReplay.Enabled = hasHost && _displayedReadyToStart;
             lblRunState.Text = !hasPreset ? string.Empty : _preparingStart ? "準備下一輪" :
                 isRunning ? "模擬中" : hasPendingCleanup ? "等待清理" : btnStart.Enabled ? "可開始" : "等待就緒";
             lblRunState.ForeColor = _preparingStart ? WorkbenchTheme.Muted :

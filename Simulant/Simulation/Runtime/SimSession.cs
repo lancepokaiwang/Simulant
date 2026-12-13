@@ -333,6 +333,57 @@ namespace Simulant.Simulation.Runtime
         /// <summary>這一場是重播時的重播；一般模擬為 null。</summary>
         internal ReplayPlayback Replay => _replay;
 
+        /// <summary>是否暫停中（重播的浮動視窗用）。</summary>
+        internal bool IsPaused => _scheduler?.IsPaused == true;
+
+        /// <summary>
+        /// 暫停（繁中服分支新增，模擬重播）：副本的排程器與練習者技能的排程器一起停，時鐘不走、沒有節點執行。
+        /// </summary>
+        internal bool Pause()
+        {
+            var scheduler = _scheduler;
+            if (scheduler == null || !IsRunning || scheduler.IsPaused)
+                return false;
+            scheduler.Pause();
+            _host.PlayerActions.PauseSimulation();
+            if (_replay != null)
+                _replay.Paused = true;
+            _host.LogSim("模擬已暫停。");
+            return true;
+        }
+
+        /// <summary>
+        /// 從暫停恢復：先讓排程器繼續，再在排程執行緒上用剩餘時間重送所有狀態與進行中的讀條，客戶端的倒數才會和排程相同。
+        /// </summary>
+        internal bool Resume()
+        {
+            var scheduler = _scheduler;
+            if (scheduler == null || !IsRunning || !scheduler.IsPaused)
+                return false;
+            if (_replay != null)
+                _replay.Paused = false;
+            scheduler.Resume();
+            _host.PlayerActions.ResumeSimulation();
+            var entities = _entityManager;
+            scheduler.ScheduleAfter(0, () =>
+            {
+                entities.RefreshStatusTimers();
+                foreach (var actor in entities.SnapshotActors())
+                {
+                    try
+                    {
+                        actor.RefreshCast();
+                    }
+                    catch (Exception error)
+                    {
+                        _host.LogWarning("恢復時重送讀條失敗：" + error.Message);
+                    }
+                }
+            }, "恢復模擬：重送狀態與讀條");
+            _host.LogSim("模擬已恢復。");
+            return true;
+        }
+
         /// <summary>重播播到紀錄（或段落）的結尾：當成自然結束收尾，保留場地。在排程執行緒上呼叫。</summary>
         private void ReachReplayEnd()
         {
