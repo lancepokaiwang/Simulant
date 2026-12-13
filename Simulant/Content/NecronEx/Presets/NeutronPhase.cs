@@ -286,6 +286,25 @@ namespace Simulant.Content.NecronEx.Presets
         /// </summary>
         private void DrainAdds()
         {
+            // 繁中服分支（模擬重播）：重播時小怪血量照紀錄的比例，倒下的時間與順序因此和當時相同。
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay != null)
+            {
+                for (var wave = 0; wave < _waves.Length; wave++)
+                {
+                    for (var index = 0; index < _waves[wave].Length; index++)
+                    {
+                        var actor = Add(wave, index);
+                        if (actor == null || !_hp.TryGetValue(Key(wave, index), out var hp) || !replay.RecordedHpFraction(actor, out var fraction))
+                            continue;
+                        var recorded = fraction * DamageLogData.AddMaxHp;
+                        if (recorded < hp)
+                            HitAdd(wave, index, hp - recorded);
+                    }
+                }
+                return;
+            }
+
             for (var wave = 0; wave < _waves.Length; wave++)
             {
                 for (var index = 0; index < _waves[wave].Length; index++)

@@ -22,6 +22,24 @@ namespace Simulant.SimReplay
 
     internal static class ReplaySegments
     {
+        /// <summary>紀錄是自然結束（完成或失敗）時，重播多等這麼久讓它自己結束；過了才由驅動結束。</summary>
+        internal const double NaturalEndGrace = 2;
+
+        /// <summary>
+        /// 重播要在紀錄的哪個時間結束：段落在紀錄結束之前就結束時停在段落結尾；
+        /// 自然結束的紀錄多等 <see cref="NaturalEndGrace"/> 秒（失敗或完成的時間可能差一點）；手動停止的紀錄停在停止的時間；
+        /// 沒有結尾（插件中途關閉）時停在最後一筆軌跡。
+        /// </summary>
+        internal static double StopAt(SimReplayRecord record, ReplaySegment start)
+        {
+            var end = record.End?.T ?? (record.Party.Count > 0 ? record.Party[record.Party.Count - 1].T : 0);
+            var natural = record.End != null && (record.End.Result == "completed" || record.End.Result == "failed");
+            var segmentEnd = start?.RecordedEnd;
+            if (segmentEnd.HasValue && segmentEnd.Value < end - 0.01)
+                return segmentEnd.Value;
+            return natural ? end + NaturalEndGrace : end;
+        }
+
         /// <param name="hasStandalonePreset">這個段落鍵（預設類型的完整名稱）有沒有可以單獨執行的預設。</param>
         internal static IReadOnlyList<ReplaySegment> Build(SimReplayRecord record, Func<string, bool> hasStandalonePreset)
         {

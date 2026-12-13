@@ -261,7 +261,15 @@ namespace Simulant.Simulation.Runtime
                 return QueueLimitBreak(actor, 0, requiredLevel);
         }
 
-        private bool QueueLimitBreak(SimActor source, uint requestedAction, int requiredLevel, ActionRequest request = null)
+        /// <summary>繁中服分支（模擬重播）：照紀錄的目標施放；目標不在場或不能選時照原本的規則選。</summary>
+        internal bool UsePartyLimitBreak(SimActor actor, int requiredLevel, SimActor preferredTarget)
+        {
+            lock (_gate)
+                return QueueLimitBreak(actor, 0, requiredLevel, preferredTarget: preferredTarget);
+        }
+
+        private bool QueueLimitBreak(SimActor source, uint requestedAction, int requiredLevel, ActionRequest request = null,
+            SimActor preferredTarget = null)
         {
             var level = (int)(_limitBreakUnits / LimitBreakBarUnits);
             if (!_acceptingEntities || !_scheduler.IsRunning || _limitBreakPending || level < requiredLevel ||
@@ -288,6 +296,8 @@ namespace Simulant.Simulation.Runtime
                     if (target == null && action.TargetArea && request.GroundPosition.HasValue)
                         target = enemies.FirstOrDefault();
                 }
+                else if (preferredTarget != null && enemies.Contains(preferredTarget))
+                    target = preferredTarget;
                 else
                 {
                     var softTarget = SimPartyService.GetSelectedTarget(preferSoftTarget: true);

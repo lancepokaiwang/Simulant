@@ -144,6 +144,11 @@ namespace Simulant.Simulation.Runtime
             }
 
             var action = request?.ActionId ?? (uint)(provoke ? GeneralActionId.挑衅 : GeneralActionId.退避);
+            // 繁中服分支（模擬重播）：練習者的挑釁、退避走 ResolveAction，不經過 ResolveActionResults 的記錄；在這裡另外記下，
+            // 重播時由替身照樣施放。隊員由時間軸施放的（沒有 request）由重播重新產生，不記。
+            if (request != null && source.Entity.Identity.Slot == 0)
+                Simulant.SimReplay.ReplayCapture.Current?.PlayerAction(action, target.Entity, source.Entity, null,
+                    Array.Empty<(Character, List<ActionEffect>)>(), fromPlayerActions: false);
             ResolveAction(source.Entity, request, target.Entity, action, Array.Empty<ActionEffect>());
         }
 
@@ -416,6 +421,19 @@ namespace Simulant.Simulation.Runtime
 
         internal void SetMovementLockStatus(SimActor actor, ushort statusId, float seconds, ushort param, SimActor source)
             => ApplyStatus(actor, statusId, seconds, param, source, lockMovement: true);
+
+        /// <summary>
+        /// 繁中服分支（模擬重播）：照紀錄施加練習者技能造成的狀態，護盾量、持續效果、鎖移動都照紀錄。
+        /// 到期時間用持續秒數重新計算（紀錄裡的到期時間是另一個時鐘）。
+        /// </summary>
+        internal void ReplayStatus(SimActor actor, ushort statusId, float seconds, ushort param, SimActor source,
+            Simulant.SimReplay.StatusDetail? detail)
+        {
+            var value = detail ?? default(Simulant.SimReplay.StatusDetail);
+            ApplyStatus(actor, statusId, seconds, param, source ?? actor, lockMovement: value.LockMovement,
+                breaksOnDamage: value.BreaksOnDamage, periodicAmount: value.PeriodicAmount, periodicHealing: value.PeriodicHealing,
+                tickInterval: value.TickInterval, value: value.Value);
+        }
 
         /// <summary>施加可被伤害直接击破的护盾状态。</summary>
         internal void SetShieldStatus(SimActor actor, ushort statusId, float seconds, ushort param, SimActor source)

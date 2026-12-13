@@ -305,6 +305,21 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void DrainBoss()
         {
+            // 繁中服分支（模擬重播）：重播時首領血量照紀錄的比例，被打倒的時間因此和當時相同（最多晚一次扣血的間隔）。
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay != null)
+            {
+                if (!_defeated && replay.RecordedHpFraction(Boss, out var fraction))
+                {
+                    var recorded = fraction * DamageLogData.BossMaxHp;
+                    if (recorded < _bossHp)
+                        HitBoss(_bossHp - recorded);
+                    else
+                        _bossHp = recorded;
+                }
+                return;
+            }
+
             var target = Scripted(RealTime(Now)) - _scriptedStart;
             var delta = target - _scriptedDone;
             if (delta < 1)
@@ -315,8 +330,8 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void ReportDamage()
         {
-            // 示範模式沒有練習者自己的輸出可以統計。
-            if (_defeated || IsDemo)
+            // 示範模式沒有練習者自己的輸出可以統計；重播時本人也沒有輸出（繁中服分支）。
+            if (_defeated || IsDemo || IsReplay)
                 return;
             var real = RealTime(Now);
             var expected = PlayerDue(real) - PlayerDue(_realStart);

@@ -38,7 +38,7 @@ namespace Simulant.SimReplay
     {
         internal const double SampleInterval = 0.1;
         internal const string SampleNodeName = "記錄重播軌跡";
-        private const uint InvisibleDummyBaseId = 9020;
+        internal const uint InvisibleDummyBaseId = 9020;
 
         private readonly SimReplayWriter _writer;
         private readonly Func<double> _clock;

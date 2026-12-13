@@ -178,6 +178,9 @@ namespace Simulant.Simulation.Runtime
                         _recorder.BeginSampling(_scheduler, _run);
                         _host.LogSim("本場重播檔：" + _recorder.FileName);
                     }
+                    // 繁中服分支（模擬重播）：重播驅動照紀錄移動八個位子、設定敵人血量、由替身做練習者當時的事。
+                    if (_replay != null)
+                        new ReplayDriver(_host, _replay, _scheduler, _run, _entityManager, ReachReplayEnd).Begin();
                     _scheduler.Start();
                 }
                 catch (Exception error)
@@ -329,6 +332,13 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>這一場是重播時的重播；一般模擬為 null。</summary>
         internal ReplayPlayback Replay => _replay;
+
+        /// <summary>重播播到紀錄（或段落）的結尾：當成自然結束收尾，保留場地。在排程執行緒上呼叫。</summary>
+        private void ReachReplayEnd()
+        {
+            EndReplay("completed", "到達紀錄的結尾");
+            FinishTimeline();
+        }
 
         /// <summary>重播結束：寫總結並卸下。只有第一次呼叫有效。</summary>
         private void EndReplay(string result, string reason)

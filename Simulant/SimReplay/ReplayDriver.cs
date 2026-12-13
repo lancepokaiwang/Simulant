@@ -1,0 +1,486 @@
+using Simulant.Core;
+using Simulant.Core.Entity;
+using Simulant.Game;
+using Simulant.Game.Data;
+using Simulant.Simulation;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using ActionEffect = Simulant.Game.FFCS.Client.Game.Character.ActionEffectHandler.Effect;
+using BNpcName = Lumina.Excel.Sheets.BNpcName;
+
+namespace Simulant.SimReplay
+{
+    /// <summary>
+    /// 重播驅動（繁中服分支新增）：排程節點「重播驅動」每 0.1 秒照紀錄移動八個位子、設定敵人血量、
+    /// 由替身照樣做練習者當時的事，並比對陣亡與首領位置；播到紀錄的結尾時結束重播。
+    /// 在排程執行緒上執行，所以暫停時（排程器暫停）不會動。
+    /// </summary>
+    internal sealed class ReplayDriver
+    {
+        internal const double Interval = 0.1;
+        internal const string NodeName = "重播驅動";
+        // 陣亡、首領位置和紀錄不同持續這麼久才算差異。
+        private const double Persistence = 1;
+        private const float BossDistance = 3;
+        // 原地轉向超過這個角度（弧度）才送封包。
+        private const double TurnThreshold = 0.05;
+        // 極限技放不出來（例如還在前一個技能的動作裡）時，這麼久之內每一格重試一次。
+        private const double LimitBreakRetry = 1;
+        private const byte DefaultSpeedParam = 20;
+
+        private readonly PluginHost _host;
+        private readonly ReplayPlayback _playback;
+        private readonly SimScheduler _scheduler;
+        private readonly SimPresetBase _run;
+        private readonly SimEntityManager _entities;
+        private readonly Action _reachEnd;
+        private readonly IReadOnlyList<ReplaySegment> _segments;
+        private readonly double _stopAt;
+        private readonly SimActor[] _driven;
+        private readonly Vector3?[] _sent;
+        private readonly byte[] _speed;
+        private readonly double?[] _lifeSince;
+        private readonly bool[] _lifeReported;
+        private readonly Dictionary<string, double> _bossSince = new Dictionary<string, double>();
+        private readonly HashSet<string> _bossReported = new HashSet<string>();
+        private readonly HashSet<string> _warned = new HashSet<string>();
+        private int _nextEvent;
+        private bool _ended;
+
+        /// <param name="reachEnd">播到紀錄（或段落）的結尾時呼叫，在排程執行緒上。</param>
+        internal ReplayDriver(PluginHost host, ReplayPlayback playback, SimScheduler scheduler, SimPresetBase run,
+            SimEntityManager entities, Action reachEnd)
+        {
+            _host = host;
+            _playback = playback ?? throw new ArgumentNullException(nameof(playback));
+            _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
+            _run = run ?? throw new ArgumentNullException(nameof(run));
+            _entities = entities ?? throw new ArgumentNullException(nameof(entities));
+            _reachEnd = reachEnd;
+            _segments = ReplaySegments.Build(playback.Record, _ => false);
+            _stopAt = ReplaySegments.StopAt(playback.Record, playback.StartSegment);
+
+            var size = Math.Max(playback.PartySize, playback.Track.PartySize);
+            _driven = new SimActor[size];
+            _sent = new Vector3?[size];
+            _speed = Enumerable.Repeat(DefaultSpeedParam, size).ToArray();
+            _lifeSince = new double?[size];
+            _lifeReported = new bool[size];
+
+            // 從段落開始時，段落之前的練習者事件由狀態還原處理，不再重做。
+            var from = playback.StartSegment?.RecordedOrigin ?? double.NegativeInfinity;
+            while (_nextEvent < playback.Events.Count && playback.Events[_nextEvent].T < from)
+                _nextEvent++;
+        }
+
+        internal void Begin() => _scheduler.ScheduleAfter(Interval, Tick, NodeName);
+
+        private void Tick()
+        {
+            if (_ended)
+                return;
+
+            try
+            {
+                if (!_playback.Paused)
+                    Step();
+            }
+            catch (Exception error)
+            {
+                WarnOnce("step", "重播驅動發生錯誤（之後同樣的錯誤不再顯示）：" + error.Message);
+            }
+
+            if (_ended)
+                return;
+
+            try
+            {
+                // 以這個節點排定的時間為基準，間隔不會因為節點延遲而越拉越長。
+                _scheduler.ScheduleRelativeToNode(Interval, Tick, NodeName);
+            }
+            catch (Exception)
+            { /* 排程已停止：模擬結束，驅動跟著結束。 */
+            }
+        }
+
+        private void Step()
+        {
+            var t = _playback.RecordedNow;
+            if (t >= _stopAt)
+            {
+                _ended = true;
+                _host?.LogSim(string.Format(CultureInfo.InvariantCulture, "重播到達紀錄的結尾（紀錄第 {0:0.0} 秒），結束重播。", t));
+                _reachEnd?.Invoke();
+                return;
+            }
+
+            DriveParty(t);
+            DriveEnemies(t);
+            PlayEvents(t);
+        }
+
+        // ── 隊伍 ──
+
+        private void DriveParty(double t)
+        {
+            var party = _run.ReplayParty ?? Array.Empty<SimActor>();
+            var count = Math.Min(party.Count, Math.Min(_driven.Length, _playback.Track.PartySize));
+            for (var slot = 0; slot < count; slot++)
+            {
+                var actor = party[slot];
+                if (actor == null || !actor.IsActive)
+                    continue;
+
+                if (!ReferenceEquals(_driven[slot], actor))
+                {
+                    // 新的角色（例如換階段重新生成）：從它目前的位置開始。
+                    _driven[slot] = actor;
+                    _sent[slot] = null;
+                }
+
+                try
+                {
+                    MoveMember(slot, actor, t);
+                    CompareLife(slot, actor, t);
+                }
+                catch (Exception error)
+                {
+                    WarnOnce("party" + slot.ToString(CultureInfo.InvariantCulture),
+                        ReplayRoles.Slot(slot, _playback.PartySize) + " 的重播移動失敗：" + error.Message);
+                }
+            }
+        }
+
+        private void MoveMember(int slot, SimActor actor, double t)
+        {
+            var entity = actor.Entity;
+            if (entity.HP == 0)
+                return;
+
+            // 送的是「伺服器位置」，客戶端會平滑追上；往前看一格，畫面上的位置才會和紀錄同時。
+            var at = t + Interval;
+            // 一般模式的紀錄：練習者本人的判定位置是延後判定延遲的位置，替身就延後這麼久走，判定才會相同。
+            if (slot == _playback.Self && !_playback.Demo)
+                at -= _playback.Latency;
+            if (!_playback.Track.TryParty(slot, at, out var point))
+                return;
+
+            var current = entity.Pos3D;
+            var from = _sent[slot] ?? current;
+            var plan = ReplayMotion.Plan(from, point.Position, Interval);
+            // 畫面上的位置和要去的地方差太多（剛開始或被其他東西拉開）：直接瞬移過去。
+            if (plan.Kind != MotionKind.Teleport && Horizontal(current, point.Position) > ReplayMotion.TeleportDistance)
+                plan = new MotionPlan { Kind = MotionKind.Teleport };
+
+            switch (plan.Kind)
+            {
+                case MotionKind.Teleport:
+                    entity.ActorSetPos(point.Position, point.Heading);
+                    _sent[slot] = point.Position;
+                    break;
+                case MotionKind.Walk:
+                    entity.ActorMove(point.Position, point.Heading, plan.SpeedParam);
+                    _sent[slot] = point.Position;
+                    _speed[slot] = plan.SpeedParam;
+                    break;
+                default:
+                    // 原地轉向：沿用上一次的速度，客戶端還在追上一個位置時不會被打斷。
+                    if (AngleBetween(entity.Heading, point.Heading) > TurnThreshold)
+                        entity.ActorMove(from, point.Heading, _speed[slot]);
+                    _sent[slot] = from;
+                    break;
+            }
+        }
+
+        private void CompareLife(int slot, SimActor actor, double t)
+        {
+            if (!_playback.Track.TryParty(slot, t, out var point))
+                return;
+
+            var recordedAlive = point.Flag;
+            var liveAlive = actor.Entity.HP != 0;
+            if (recordedAlive == liveAlive)
+            {
+                _lifeSince[slot] = null;
+                _lifeReported[slot] = false;
+                return;
+            }
+
+            if (_lifeSince[slot] == null)
+                _lifeSince[slot] = t;
+            if (_lifeReported[slot] || t - _lifeSince[slot].Value < Persistence)
+                return;
+
+            _lifeReported[slot] = true;
+            var role = ReplayRoles.Slot(slot, _playback.PartySize);
+            _playback.AddDiff(_lifeSince[slot].Value, string.Format(CultureInfo.InvariantCulture,
+                "紀錄第 {0:0.0} 秒：{1} 重播{2}，紀錄{3}", _lifeSince[slot].Value, role,
+                liveAlive ? "還活著" : "陣亡", liveAlive ? "已陣亡" : "還活著"));
+        }
+
+        // ── 敵人 ──
+
+        private void DriveEnemies(double t)
+        {
+            foreach (var enemy in _run.ReplayEnemies)
+            {
+                if (enemy == null || !enemy.IsActive || enemy.BNpcBaseId == 0 || enemy.BNpcBaseId == SimReplayRecorder.InvisibleDummyBaseId)
+                    continue;
+
+                try
+                {
+                    DriveEnemy(enemy, t);
+                }
+                catch (Exception error)
+                {
+                    WarnOnce("enemy" + enemy.BNpcBaseId.ToString(CultureInfo.InvariantCulture),
+                        "重播設定敵人血量失敗：" + error.Message);
+                }
+            }
+        }
+
+        private void DriveEnemy(SimActor enemy, double t)
+        {
+            var entity = enemy.Entity;
+            // 紀錄裡已經消失的敵人不配對（從段落開始時尤其重要）。
+            var reference = _playback.Enemies.Match(entity.Id, enemy.BNpcBaseId, enemy.BNpcNameId,
+                candidate => (_playback.Track.EnemyLastSeen(candidate) ?? double.NegativeInfinity) >= t - 1);
+            if (reference == null || !_playback.Track.TryEnemy(reference, t, out var point) || point.MaxHp == 0)
+                return;
+
+            var max = entity.MaxHP;
+            if (max != 0)
+            {
+                var fraction = Math.Max(0, Math.Min(1, (double)point.Hp / point.MaxHp));
+                var hp = (uint)Math.Min(max, Math.Ceiling(fraction * max));
+                if (entity.HP != hp)
+                    entity.SetNetworkVitals(hp);
+            }
+
+            CompareBossPosition(reference, enemy, point, t);
+        }
+
+        private void CompareBossPosition(string reference, SimActor enemy, TrackPoint point, double t)
+        {
+            var entity = enemy.Entity;
+            // 只比對選得到的（首領與要打的小怪）；機制用的看不見的實體由機制自己決定位置。
+            if (!point.Flag || !entity.IsTargetable)
+            {
+                _bossSince.Remove(reference);
+                return;
+            }
+
+            if (Horizontal(entity.Pos3D, point.Position) <= BossDistance)
+            {
+                _bossSince.Remove(reference);
+                return;
+            }
+
+            if (!_bossSince.TryGetValue(reference, out var since))
+                _bossSince[reference] = since = t;
+            if (t - since < Persistence)
+                return;
+
+            // 每個首領在每個段落只報一次。
+            var key = reference + "@" + CurrentSegment(t);
+            if (!_bossReported.Add(key))
+                return;
+
+            var position = entity.Pos3D;
+            _playback.AddDiff(since, string.Format(CultureInfo.InvariantCulture,
+                "紀錄第 {0:0.0} 秒：{1} 的位置和紀錄差 {2:0.0} 米（重播 {3:0.0}, {4:0.0}，紀錄 {5:0.0}, {6:0.0}）",
+                since, EnemyName(enemy), Horizontal(position, point.Position), position.X, position.Y, point.Position.X, point.Position.Y));
+        }
+
+        private string CurrentSegment(double t)
+        {
+            ReplaySegment current = null;
+            foreach (var segment in _segments)
+                if (segment.RecordedOrigin <= t && t < segment.RecordedEnd)
+                    current = segment;
+            return current == null ? string.Empty : current.Key + "#" + current.Occurrence.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static string EnemyName(SimActor enemy)
+        {
+            try
+            {
+                var name = ActionTimelineModel.GetName(GameDataService.Instance.GetSheet<BNpcName>(), enemy.BNpcNameId);
+                if (!string.IsNullOrEmpty(name))
+                    return name;
+            }
+            catch (Exception)
+            { /* 名稱讀不到時用編號。 */
+            }
+            return "敵人 #" + enemy.BNpcNameId.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // ── 練習者事件 ──
+
+        /// <summary>把下一格之內的練習者事件排在各自的時間（比每 0.1 秒做一次準）。</summary>
+        private void PlayEvents(double t)
+        {
+            var events = _playback.Events;
+            while (_nextEvent < events.Count && events[_nextEvent].T < t + Interval)
+            {
+                var next = events[_nextEvent++];
+                _scheduler.ScheduleAfter(Math.Max(0, next.T - t), () => SafePlay(next), "重播練習者的事件");
+            }
+        }
+
+        private void SafePlay(ReplayEvent next)
+        {
+            if (_ended)
+                return;
+
+            try
+            {
+                Play(next);
+            }
+            catch (Exception error)
+            {
+                WarnOnce("event" + next.Kind, "重播練習者的事件失敗（" + next.Kind + "）：" + error.Message);
+            }
+        }
+
+        private void Play(ReplayEvent next)
+        {
+            var standIn = StandIn();
+            if (standIn == null)
+                return;
+
+            switch (next.Kind)
+            {
+                case ReplayEventKind.Action:
+                    PlayAction(standIn, next.Action);
+                    break;
+                case ReplayEventKind.Provoke:
+                case ReplayEventKind.Shirk:
+                    {
+                        var target = Actor(next.Action.AnimationTarget);
+                        if (target != null)
+                            _entities.UsePartyEnmityAction(standIn, next.Kind == ReplayEventKind.Provoke, target);
+                        break;
+                    }
+                case ReplayEventKind.LimitBreak:
+                    PlayLimitBreak(standIn, next);
+                    break;
+                case ReplayEventKind.StatusAdd:
+                    {
+                        var status = next.Status;
+                        var target = Actor(status.Target);
+                        if (target == null)
+                            return;
+                        var source = Actor(status.Source) ?? target;
+                        _entities.ReplayStatus(target, status.StatusId, status.Seconds, status.Param, source, status.Detail);
+                        break;
+                    }
+                case ReplayEventKind.StatusRemove:
+                    {
+                        var status = next.Status;
+                        var target = Actor(status.Target);
+                        if (target == null)
+                            return;
+                        var source = Actor(status.Source);
+                        _entities.RemoveStatus(target.Entity, status.StatusId, source?.Entity.Id);
+                        break;
+                    }
+            }
+        }
+
+        private void PlayLimitBreak(SimActor standIn, ReplayEvent next)
+        {
+            var limitBreak = next.LimitBreak;
+            if (_entities.UsePartyLimitBreak(standIn, limitBreak.Level, Actor(limitBreak.Target)))
+                return;
+
+            // 可能還在前一個技能的動作裡：一秒內重試。
+            if (_playback.RecordedNow - limitBreak.T < LimitBreakRetry)
+            {
+                _scheduler.ScheduleAfter(Interval, () => SafePlay(next), "重播練習者的極限技（重試）");
+                return;
+            }
+
+            _playback.AddDiff(limitBreak.T, string.Format(CultureInfo.InvariantCulture,
+                "紀錄第 {0:0.0} 秒：練習者的 {1} 級極限技重播時放不出來（量表不足、替身無法行動或正在施放其他極限技）",
+                limitBreak.T, limitBreak.Level));
+        }
+
+        private void PlayAction(SimActor standIn, ActionEvent action)
+        {
+            var hits = new List<(Character Target, List<ActionEffect> Effects)>();
+            foreach (var hit in action.Hits)
+            {
+                var target = Actor(hit.Key);
+                if (target == null)
+                    continue;
+                hits.Add((target.Entity, hit.Value.Select(effect => new ActionEffect
+                {
+                    Type = effect.Type,
+                    Param0 = effect.P0,
+                    Param1 = effect.P1,
+                    Param2 = effect.P2,
+                    Param3 = effect.P3,
+                    Param4 = effect.P4,
+                    Value = effect.Value
+                }).ToList()));
+            }
+
+            var animationTarget = Actor(action.AnimationTarget);
+            // 沒有動畫目標的是地面技能：照紀錄的座標施放。
+            Vector3? ground = animationTarget == null ? action.Position : (Vector3?)null;
+            _entities.ResolveActionResults(standIn.Entity, null, animationTarget?.Entity, action.ActionId, hits, positionOverride: ground);
+        }
+
+        /// <summary>練習者那一格（重播時由替身站位）。</summary>
+        private SimActor StandIn()
+        {
+            var party = _run.ReplayParty;
+            var self = _playback.Self;
+            if (party == null || self < 0 || self >= party.Count)
+                return null;
+            var actor = party[self];
+            return actor != null && actor.IsActive ? actor : null;
+        }
+
+        /// <summary>紀錄裡的參照對應到現在的角色：p&lt;位子&gt; 是隊員，e&lt;編號&gt; 是已配對的敵人；me（示範模式的本人）與其他的不處理。</summary>
+        private SimActor Actor(string reference)
+        {
+            if (string.IsNullOrEmpty(reference) || reference == SimReplayLines.NoReference)
+                return null;
+
+            if (reference[0] == 'p' && int.TryParse(reference.Substring(1), NumberStyles.Integer, CultureInfo.InvariantCulture, out var slot))
+            {
+                var party = _run.ReplayParty;
+                if (party == null || slot < 0 || slot >= party.Count)
+                    return null;
+                var member = party[slot];
+                return member != null && member.IsActive ? member : null;
+            }
+
+            if (reference[0] == 'e' && _playback.Enemies.TryLive(reference, out var liveId))
+                return _run.ReplayEnemies.FirstOrDefault(actor => actor != null && actor.IsActive && actor.Entity.Id == liveId);
+
+            return null;
+        }
+
+        private void WarnOnce(string key, string message)
+        {
+            if (_warned.Add(key))
+                _host?.LogWarning(message);
+        }
+
+        private static float Horizontal(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Y - b.Y).Length();
+
+        private static double AngleBetween(float a, float b)
+        {
+            var difference = Math.Abs(a - b) % (2 * Math.PI);
+            return difference > Math.PI ? 2 * Math.PI - difference : difference;
+        }
+    }
+}

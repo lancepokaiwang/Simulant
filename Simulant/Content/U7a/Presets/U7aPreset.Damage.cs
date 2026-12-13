@@ -290,6 +290,20 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         private void Drain()
         {
+            // 繁中服分支（模擬重播）：重播時血量照紀錄的比例，歸零換階段的時間因此和當時相同（最多晚一次扣血的間隔）。
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay != null)
+            {
+                if (replay.RecordedHpFraction(Actor, out var fraction))
+                {
+                    _lastDrain = DataTime;
+                    Hp = fraction * _data.MaxHp;
+                    Show();
+                    CheckZero();
+                }
+                return;
+            }
+
             var now = DataTime;
             var from = _lastDrain;
             if (now <= from)
@@ -311,7 +325,8 @@ namespace Simulant.Content.U7a.Presets
 
         private void Hit(double amount)
         {
-            if (amount <= 0)
+            // 繁中服分支（模擬重播）：重播時血量只照紀錄（紀錄已經包含所有傷害）。
+            if (amount <= 0 || Simulant.SimReplay.ReplayPlayback.Current != null)
                 return;
             Hp = FruDamageShare.Subtract(Hp, amount);
             Show();
@@ -359,7 +374,8 @@ namespace Simulant.Content.U7a.Presets
                 return;
             _running = false;
             _owner.UnregisterDamageTarget(Actor);
-            if (!report || ScriptSlot < 0)
+            // 繁中服分支（模擬重播）：重播時本人沒有輸出，不報告。
+            if (!report || ScriptSlot < 0 || Simulant.SimReplay.ReplayPlayback.Current != null)
                 return;
             var now = DataTime;
             var expected = FruDamageShare.Direct(_data, ScriptSlot, Math.Min(now, _data.LogEndsAt)) - FruDamageShare.Direct(_data, ScriptSlot, _startTime);

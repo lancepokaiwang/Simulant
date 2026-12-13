@@ -50,6 +50,42 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Natural_end_waits_a_little_for_the_replay_to_end_itself()
+        {
+            var record = FullRun();
+            Assert.Equal(502, ReplaySegments.StopAt(record, null));
+            record.End = new EndEntry { T = 450, Result = "failed" };
+            Assert.Equal(452, ReplaySegments.StopAt(record, null));
+        }
+
+        [Fact]
+        public void Stopped_recording_ends_where_it_was_stopped()
+        {
+            var record = FullRun();
+            record.End = new EndEntry { T = 450, Result = "stopped" };
+            Assert.Equal(450, ReplaySegments.StopAt(record, null));
+        }
+
+        [Fact]
+        public void Segment_that_ends_before_the_recording_stops_at_its_end()
+        {
+            var record = FullRun();
+            var segments = ReplaySegments.Build(record, key => true);
+            Assert.Equal(100, ReplaySegments.StopAt(record, segments.Single(s => s.Key == "P1")));
+            // 最後一段和整個紀錄同時結束：照自然結束等一下。
+            Assert.Equal(502, ReplaySegments.StopAt(record, segments.Single(s => s.Key == "P5-1" && s.Occurrence == 1)));
+        }
+
+        [Fact]
+        public void Recording_without_end_stops_at_the_last_party_frame()
+        {
+            var record = FullRun();
+            record.End = null;
+            record.Party.Add(new PartyFrame { T = 321.5, Members = new ActorSample[0] });
+            Assert.Equal(321.5, ReplaySegments.StopAt(record, null));
+        }
+
+        [Fact]
         public void Entry_points_need_a_standalone_preset_and_a_parent()
         {
             var segments = ReplaySegments.Build(FullRun(), key => key != "P1a");
