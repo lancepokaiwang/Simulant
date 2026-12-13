@@ -192,6 +192,8 @@ namespace Simulant.Content.QueenEternalEx.Presets
         private void BeginExercise()
         {
             LogMapEffectSlots("開始模擬");
+            if (!Embedded)
+                LogSceneGroups();
             BeginTimeline(OpeningLeadIn);
             Arena.SetCombatTarget(Boss);
             CheckArena();
@@ -236,6 +238,33 @@ namespace Simulant.Content.QueenEternalEx.Presets
             // 診斷：場地變化在遊戲裡沒有出現（使用者 2026-12-12 回報風之虛景），記錄切換前後各槽位的狀態。
             LogMapEffectSlots($"切換成{shape}之前");
             Scheduler.ScheduleAfter(1.5, () => LogMapEffectSlots($"切換成{shape} 1.5 秒後"), "記錄場地效果槽位");
+        }
+
+        /// <summary>
+        /// 診斷：列出這個區域的場景版型與所有有動畫的場地組（佈局 ID、檔名、位置、各時間軸的名稱），
+        /// 用來找風、土虛景的地板是哪一組（2026-12-12 地板沒有變化）。
+        /// </summary>
+        private void LogSceneGroups()
+        {
+            try
+            {
+                var data = Simulant.Game.Data.TerritoryEnvironmentData.Load(Simulant.Game.Data.GameDataService.Instance, (uint)Scene.TerritoryId);
+                _host.LogVerbose("[場地組] 場景版型：" + string.Join("、", data.LayerSetKeys));
+                foreach (var entry in data.SharedGroups.OrderBy(e => e.Key))
+                {
+                    var resource = entry.Value.Resource;
+                    if (resource.Timelines.Length == 0)
+                        continue;
+                    var position = entry.Value.Position;
+                    _host.LogVerbose(FormattableString.Invariant(
+                        $"[場地組] 0x{entry.Key:X} {resource.Path} ({position.X:0.0}, {position.Y:0.0}, {position.Z:0.0})：")
+                        + string.Join("；", resource.Timelines.Select(t => FormattableString.Invariant($"{t.Mask:X}={t.Name}"))));
+                }
+            }
+            catch (Exception ex)
+            {
+                _host.LogVerbose("[場地組] 讀取失敗：" + ex.Message);
+            }
         }
 
         /// <summary>診斷：把各場地效果槽位的狀態寫進日誌（詳細層級）。</summary>
