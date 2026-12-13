@@ -97,6 +97,27 @@ namespace Simulant.Content.QueenEternalEx
         原子射線 = 0xA015,
         /// <summary>原子射線：每個人身上半徑 16 的分散（讀條列顯示 5.7 秒）。〔BossMod〕</summary>
         原子射線_分散 = 0xA016,
+
+        /// <summary>絕對君權的讀條（讀條列顯示 9.7 秒）。</summary>
+        絕對君權 = 0xA041,
+        /// <summary>絕對君權：首領開始連續全體傷害的動作。</summary>
+        絕對君權_全體開始 = 0xA042,
+        /// <summary>絕對君權：腳下的圓形（半徑 8，讀條列顯示 3.7 秒），四個一波。〔BossMod〕</summary>
+        絕對君權_圓形 = 0xA043,
+        /// <summary>絕對君權：連續全體傷害。</summary>
+        絕對君權_全體 = 0xA044,
+        /// <summary>絕對君權：擊退（往南 30 米，讀條列顯示 14.7 秒）。〔BossMod〕</summary>
+        絕對君權_擊退 = 0xA045,
+        /// <summary>絕對君權：DPS 身上的大圈（距離越近傷害越高）。</summary>
+        絕對君權_大圈 = 0xA046,
+        /// <summary>絕對君權：治療身上的分攤（半徑 6）。〔BossMod〕</summary>
+        絕對君權_分攤 = 0xA047,
+        /// <summary>絕對君權：每個人身上的雙人分攤（半徑 3，身邊要有人）。〔BossMod〕</summary>
+        絕對君權_雙人 = 0xA048,
+        /// <summary>永恆君權的讀條（讀條列顯示 9.7 秒）：轉二階段。</summary>
+        永恆君權 = 0xA04A,
+        /// <summary>永恆君權的全體傷害。</summary>
+        永恆君權_全體 = 0xA04B,
     }
 
     /// <summary>狀態編號，取自同一份 ACT 記錄檔。</summary>
