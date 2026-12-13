@@ -292,7 +292,8 @@ namespace Simulant.Content.U7a
                 return;
             // 由副本控制器读取原始台词、语音和显示时长。说话者存在时使用本场实体 ID。
             (LocalPlayer ?? Party[playerSlot]).ActorControlSelf(ActorControlCategory.DirectorUpdate, director, 0x80000027,
-                textIndex, 2, nameId, nameId == PandoraNameId ? Pandora.Id : SimCombatLog.NoTarget);
+                // 繁中服分支：P4→P5 轉場臺詞由潘多拉說的時候潘多拉還沒生成，沒有實體時不指定說話者（2026-12-13 曾因此終止）。
+                textIndex, 2, nameId, nameId == PandoraNameId && Pandora != null && Pandora.IsActive ? Pandora.Id : SimCombatLog.NoTarget);
         }
 
         private void SpawnOracle(Vector2 position, Action ready, uint baseId = 17835, uint layoutId = 0xA55C02)
