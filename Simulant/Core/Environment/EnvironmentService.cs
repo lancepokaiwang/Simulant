@@ -8,7 +8,6 @@ using Simulant.Game.FFCS.Client.LayoutEngine;
 using Simulant.Game.FFCS.Client.LayoutEngine.Group;
 using Simulant.Game.FFCS.Client.System.Framework;
 using System;
-using System.Collections.Generic;
 
 namespace Simulant.Core.Environment
 {
@@ -121,31 +120,6 @@ namespace Simulant.Core.Environment
                 world.ActiveLayout.Ptr == active.Ptr && world.GlobalLayout.Ptr == global.Ptr &&
                 ReferenceEquals(GameInterop.Connection, connection)
                 ? result : null;
-        }
-
-        /// <summary>
-        /// 診斷用（繁中服分支新增）：列出目前每個場地效果槽位的佈局 ID、對應的場地組有沒有載入、記錄的狀態與正在播放的動畫。
-        /// 用來確認場地變化沒有出現時，是槽位沒有對應的場地組，還是動畫沒有播放。
-        /// </summary>
-        internal string DescribeMapEffectSlots()
-        {
-            if (!TryReadCurrent(out var current))
-                return "無法讀取目前的場地。";
-            var targets = new (int? Index, uint LayoutId)[current.SlotCount];
-            for (var slot = 0; slot < current.SlotCount; slot++)
-                targets[slot] = (slot, (uint)current.MapEffects.GetItem(slot).LayoutId);
-            var playback = ReadSceneAnimationPlayback(current, targets);
-            var groups = ReadCurrentSharedGroups();
-            var parts = new List<string>();
-            for (var slot = 0; slot < targets.Length; slot++)
-            {
-                var layoutId = targets[slot].LayoutId;
-                var loaded = layoutId != 0 && groups?.HasInstance(layoutId) == true;
-                var state = playback?[slot];
-                parts.Add(FormattableString.Invariant(
-                    $"{slot:X2}:{layoutId}{(loaded ? "" : "(未載入)")} 記錄={state?.Recorded?.ToString("X") ?? "-"} 播放={state?.Playing?.ToString("X") ?? "-"}"));
-            }
-            return FormattableString.Invariant($"區域 {current.TerritoryId}，版型 {current.LayerFilterKey}，槽位 {current.SlotCount} 個：") + string.Join("；", parts);
         }
 
         internal static bool TryReadDefaultMapEffects(ContentDirector director, int requiredCount, out ushort?[] flags)
