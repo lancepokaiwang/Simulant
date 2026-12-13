@@ -257,6 +257,16 @@ namespace Simulant.Content.U7a.Presets
                 .At(IceVeilBreaksAt, BreakIceVeil, "永久冰晶被擊碎")
                 .At(IceVeilBreaksAt + 0.5, Complete, "永久冰晶階段結束");
 
+            // 臺詞：灰機 wiki〈光暗未来绝境战〉的副本台詞（2026-12-13 使用者提供）。誰說、在哪個機制說取自 wiki；
+            // wiki 沒寫觸發條件的句子只知道順序，秒數是〔推論〕。23、24 號在 P2→P3 轉場（FullRun.TransitionLines）。
+            InferredLine(timeline, 0, 16, UsurperName, "絕對零度讀條：那就利用你體內的光之力吧");
+            InferredLine(timeline, 3.5, 17, RyneName, "絕對零度讀條：不行……不會讓你得逞的");
+            InferredLine(timeline, FreezeAt, 18, RyneName, "永久冰晶：啊——");
+            InferredLine(timeline, FreezeAt + 3, 19, GaiaName, "永久冰晶：琳！");
+            InferredLine(timeline, FreezeAt + 6, 20, GaiaName, "永久冰晶：她的靈魂會承受不住");
+            InferredLine(timeline, CrystalsAppearAt - 1, 21, GaiaName, "永久冰晶：哈——");
+            InferredLine(timeline, CrystalsAppearAt + 1.5, 22, GaiaName, "永久冰晶：延遲詠唱！");
+
             foreach (var at in ConeCastsAt)
             {
                 var castAt = at;
@@ -549,7 +559,8 @@ namespace Simulant.Content.U7a.Presets
                 return;
 
             // 〔攻略：tuufless FRU P2〕四個光水晶倒下後蓋婭喊「My power surges!」，日語語音 8205557「力があふれる」。
-            Voice(_iceVeil, 8205557);
+            // 灰機 wiki：蓋婭（四個暗水晶都沒有被破壞時）的喊話 18313「力量湧現出來了！」，連同文字一起顯示。
+            Scene.Yell(_iceVeil, 8205557, (ushort)GaiaName, 18313);
             _host.LogSim(DamageActive
                 ? "四個光水晶都倒下了。永久冰晶要打到 50% 以下，蓋婭的碎冰擊會打掉 50%；在無盡冰河讀完前沒倒下就全滅。"
                 : "四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打到 50% 以下；模擬不計算永久冰晶的血量。");

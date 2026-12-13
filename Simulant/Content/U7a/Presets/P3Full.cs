@@ -237,21 +237,15 @@ namespace Simulant.Content.U7a.Presets
                 _host.LogSim("P3 完整：本輪到此為止。接下來是 P4。");
                 Complete();
             }, "P3 完整結束");
-            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。融合後、暗之巫女可以選中前是暗之巫女利用琳的光之力、蓋亞呼喊的對話
-            // （原本放在 P4 開場，使用者聽過後說 P3 和 P4 的開場反了，2026-12-12 對調）。
-            InferredLine(timeline, 1.0, 16, OracleName, "P3 開場：那就利用你體內的光之力吧");
-            InferredLine(timeline, 3.5, 17, RyneName, "P3 開場：不行……不會讓你得逞的");
-            InferredLine(timeline, 6.0, 18, RyneName, "P3 開場：啊——");
-            InferredLine(timeline, 7.5, 19, GaiaName, "P3 開場：琳！");
-            InferredLine(timeline, 9.5, 20, GaiaName, "P3 開場：她的靈魂會承受不住");
-            InferredLine(timeline, 11.5, 21, GaiaName, "P3 開場：哈——");
-            InferredLine(timeline, 13.5, 23, GaiaName, "P3 開場：琳，你還好嗎");
-            InferredLine(timeline, RelativityAt, 12, OracleName, "時間壓縮·絕：過去……現在……未來……");
-            InferredLine(timeline, RelativityAt + 12, 13, OracleName, "時間壓縮·絕：無限的可能性");
-            InferredLine(timeline, RelativityAt + 26, 14, OracleName, "時間壓縮·絕：痛苦轉瞬，喜悅永恆");
-            InferredLine(timeline, RelativityAt + 40, 15, OracleName, "時間壓縮·絕：時間的流逝由我掌控");
-            InferredLine(timeline, RefrainCastAt, 22, OracleName, "延遲詠唱·回響：延遲詠唱！");
-            InferredLine(timeline, ApocalypseAt, 11, OracleName, "啟示：混沌的黑暗啊");
+            // 臺詞：灰機 wiki〈光暗未来绝境战〉的副本台詞（2026-12-13）。P3 開場是蓋婭認出米特隆、暗之巫女自報名號；
+            // 時間壓縮讀條時說 12、13 號，啟示讀條時說 11 號。wiki 沒寫觸發條件的開場三句秒數是〔推論〕。
+            // （16～23 號屬於 P2 絕對零度與永久冰晶，見 P24AbsoluteZero；14、15 號屬於 P4 時間結晶，見 P4Full。）
+            InferredLine(timeline, 1.0, 25, GaiaName, "P3 開場：你是……米特隆？！");
+            InferredLine(timeline, 5.0, 26, OracleName, "P3 開場：我是無影阿洛格里夫……");
+            InferredLine(timeline, 9.0, 27, OracleName, "P3 開場：為世界取回真正黑暗之人");
+            InferredLine(timeline, RelativityAt, 12, OracleName, "時間壓縮·絕讀條：過去……現在……未來……");
+            InferredLine(timeline, RelativityAt + 5, 13, OracleName, "時間壓縮·絕讀條：無限的可能性");
+            InferredLine(timeline, ApocalypseAt, 11, OracleName, "啟示讀條：混沌的黑暗啊");
             // 暗之巫女只有語音的喊話（8205573「闇にまつろえ」、8205574「闇を呼び降ろす」），時機〔推論〕。
             InferredVoice(timeline, HellsJudgmentCastAt, () => Scene.Oracle, 8205574, "地獄審判：闇を呼び降ろす");
             InferredVoice(timeline, BlackHaloCastAt, () => Scene.Oracle, 8205573, "黑色光環：闇にまつろえ");

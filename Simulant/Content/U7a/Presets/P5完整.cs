@@ -40,6 +40,7 @@ namespace Simulant.Content.U7a.Presets
         private const double PullLeadIn = 5.315;
         private const uint Memories = 0x2F;
         private const uint PandoraMaxHp = 48_541_857;
+        private const double LowHealthCheerPercent = 10;
         private const uint TotemItemId = 44_743;
         // 血量曲线以潘多拉可选中为零点，末点为击破前的剩余血量。
         private static readonly SimHealthTrack HealthTrack = new SimHealthTrack(
@@ -216,12 +217,26 @@ namespace Simulant.Content.U7a.Presets
                 }, "失樂園狂暴結算");
                 timeline.At(enrageAt + 0.6, () => EnrageWipe("失樂園狂暴",
                     FormattableString.Invariant($"失樂園讀完時潘多拉還有 {_health?.Percent ?? 0:0.0}%，")), "狂暴：全員陣亡");
+                timeline.At(enrageAt + 0.3, () => Scene.ShowDialogue(Self, 52, Scene.PandoraNameId), "潘多拉的失樂園後臺詞（灰機 wiki）");
+                // 灰機 wiki：失樂園讀條期間潘多拉血量低時，琳與蓋婭喊 51 號。〔推論〕「血量低」取 10% 以下。
+                var cheered = false;
+                for (var check = 12.5; check < enrageAt; check += 0.5)
+                    timeline.At(check, () =>
+                    {
+                        if (!cheered && _health != null && _health.Percent <= LowHealthCheerPercent)
+                        {
+                            cheered = true;
+                            Scene.ShowDialogue(Self, 51, RyneAndGaiaName);
+                        }
+                    }, "琳與蓋婭的低血量臺詞檢查");
                 // 潘多拉倒下後，失樂園剩下的演出不再播放。
                 return Guard(timeline, () => !_pandoraDefeated);
             }
             if (ClearEnding)
             {
                 const double defeatAt = enrageAt - 3;
+                // 灰機 wiki：失樂園讀條期間潘多拉血量低時，琳與蓋婭喊 51 號；照劇本打倒時放在倒下前〔推論〕。
+                timeline.At(defeatAt - 3, () => Scene.ShowDialogue(Self, 51, RyneAndGaiaName), "琳與蓋婭的低血量臺詞");
                 timeline.At(defeatAt, PlayDefeat, "潘多拉倒下");
             }
             else
@@ -232,6 +247,7 @@ namespace Simulant.Content.U7a.Presets
                 }, "失樂園狂暴結算");
                 // 繁中服分支：原本直接中斷模擬，改成全員陣亡後判定全滅。
                 timeline.At(enrageAt + 0.6, () => EnrageWipe("失樂園狂暴", "沒有播放過本收尾，"), "狂暴：全員陣亡");
+                timeline.At(enrageAt + 0.3, () => Scene.ShowDialogue(Self, 52, Scene.PandoraNameId), "潘多拉的失樂園後臺詞（灰機 wiki）");
             }
             return timeline;
         }

@@ -294,19 +294,19 @@ namespace Simulant.Content.U7a.Presets
                 Scene.SetCombatTarget(null);
                 Complete();
             }, "兩位首領無法選中，P4 完整結束");
-            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。P4 開場是米特隆現身、暗之巫女自報名號的對話（原本放在 P3 開場，
-            // 使用者聽過後說反了，2026-12-12 對調），接著希瓦召喚聖龍（5 號，另外排）。
-            InferredLine(timeline, 0.5, 24, MitronName, "P4 開場：你可幫大忙了，蓋亞");
-            InferredLine(timeline, 3.5, 25, GaiaName, "P4 開場：你是……米特隆？！");
-            InferredLine(timeline, 7.0, 26, OracleName, "P4 開場：我是無影阿洛格里夫……");
-            InferredLine(timeline, 10.5, 27, OracleName, "P4 開場：為世界取回真正黑暗之人");
-            InferredLine(timeline, OracleAppearsAt, 28, OracleName, "暗之巫女出現：連接並不夠完美");
-            InferredLine(timeline, DarklitAt, 6, UsurperName, "光與暗的龍詩：編織出新的龍詩");
-            InferredLine(timeline, AkhMornCastAt, 31, UsurperAndOracleName, "死亡輪迴：我們要帶來永久的和諧");
-            InferredLine(timeline, MornAfahCastAt, 32, UsurperAndOracleName, "無盡輪迴：活性與停滯完美平衡");
-            // 53 號「光與暗的力量匯聚於此」（語音 8205529）原作者已放在時間結晶結尾的死亡輪迴（實戰錄下的時機），這裡不重複。
-            InferredLine(timeline, CrystallizeAt + 40, 29, UsurperAndOracleName, "時間結晶途中：我將消除所有多餘的記憶");
-            InferredLine(timeline, EnrageCastAt, 30, UsurperAndOracleName, "狂暴讀條：一同回歸黑暗吧", () => !_ended);
+            // 臺詞：灰機 wiki〈光暗未来绝境战〉的副本台詞（2026-12-13）。誰說、在哪個機制說取自 wiki；
+            // 28 號與 7～9 號（蓋婭、琳的幻影）wiki 沒寫觸發條件，只知道順序，秒數是〔推論〕。
+            // 5 號（聖龍護甲）另外排；53 號「光與暗的力量匯聚於此」（語音 8205529）原作者已放在時間結晶結尾的死亡輪迴，這裡不重複。
+            // 31、32 號是伊甸守衛發動失樂園時說的（記憶或未來的碎片被破壞的失敗演出），模擬器沒有這段，不播。
+            InferredLine(timeline, 0.5, 28, UsurperName, "P4 開場：她還沒有真正甦醒");
+            InferredLine(timeline, MaterializationCastAt, 29, UsurperName, "賦形讀條：我將消除所有多餘的記憶");
+            InferredLine(timeline, DarklitAt, 6, UsurperName, "光與暗的龍詩讀條：編織出新的龍詩");
+            InferredLine(timeline, DarklitAt + 12, 7, GaiaImageName, "蓋婭的幻影：做成項鏈不錯吧");
+            InferredLine(timeline, DarklitAt + 16, 8, RyneImageName, "琳的幻影：這個絕對很適合蓋亞");
+            InferredLine(timeline, DarklitAt + 20, 9, GaiaImageName, "蓋婭的幻影：給我戴著嗎");
+            InferredLine(timeline, CrystallizeAt, 14, OracleName, "時間結晶讀條：痛苦轉瞬，喜悅永恆");
+            InferredLine(timeline, CrystallizeAt + 4, 15, OracleName, "時間結晶讀條：時間的流逝由我掌控");
+            InferredLine(timeline, EnrageCastAt, 30, UsurperName, "碎片被破壞（狂暴）：一同回歸黑暗吧", () => !_ended);
             return timeline;
         }
 

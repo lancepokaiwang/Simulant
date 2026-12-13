@@ -599,6 +599,8 @@ namespace Simulant.Content.U7a.Presets
 
         private void ArmorEffects()
         {
+            // 臺詞 4 號「光之力會帶來寂靜！」〔灰機 wiki：希瓦·米特隆（發動閃光護甲）〕。
+            Scene.ShowDialogue(Self, 4, UsurperName);
             var frost = Scene.PlaceHelper(22, ReflectionPoint, ReflectionHeading);
             frost.ExecuteActionEffect(ActionId.冰霜护甲, frost, ReflectionHeading, null, 1, 2.1f);
             var look = Scene.PlaceHelper(23, GazePoint, GazeHeading);

@@ -295,11 +295,14 @@ namespace Simulant.Content.U7a.Presets
                 () => BeginPhase(phase, index, originAt), $"生成 {name} 的首領");
         }
 
-        // 轉場臺詞〔推論〕（見 U7aPreset.Dialogue.cs）：P2→P3 是蓋婭擊碎永久冰晶後的冰項鍊回憶，P4→P5 是琳與蓋亞的約定、兩位巫女合而為一。
+        // 轉場臺詞：灰機 wiki〈光暗未来绝境战〉的副本台詞（2026-12-13）。P2→P3 是永久冰晶被擊碎後蓋婭與希瓦·米特隆的對話；
+        // P4→P5 是希瓦·米特隆與暗之巫女合而為一、潘多拉·米特隆現身。順序與說話者取自 wiki，秒數是〔推論〕
+        // （P4→P5 只有約 8 秒，八句排得很密；P5 開場的 36 號由 P5 完整播放）。
         private static readonly (int Next, double After, uint Index, uint Speaker)[] TransitionLines =
         {
-            (1, 0.5, 7, GaiaImageName), (1, 3.0, 8, RyneImageName), (1, 5.5, 9, GaiaImageName), (1, 8.0, 10, GaiaName),
-            (3, 0.5, 33, RyneAndGaiaName), (3, 4.0, 55, UsurperAndOracleName)
+            (1, 0.5, 23, GaiaName), (1, 4.0, 24, UsurperName),
+            (3, 0.3, 54, UsurperName), (3, 1.2, 55, UsurperName), (3, 2.1, 56, GaiaName), (3, 3.0, 58, Scene.PandoraNameId),
+            (3, 3.9, 59, GaiaName), (3, 4.8, 60, RyneName), (3, 5.7, 61, Scene.PandoraNameId), (3, 6.8, 33, Scene.PandoraNameId)
         };
 
         private void PlayTransitionDialogue(int next)
