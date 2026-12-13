@@ -47,6 +47,8 @@ namespace Simulant.UI
                 Interval = 100
             };
             _refreshTimer.Tick += (sender, e) => RefreshPendingLogs();
+            // 繁中服分支新增：執行日誌可以摺疊，載入時是摺起來的（見 LogView.Collapse.cs）。
+            ApplyCollapsibleLayout();
         }
 
         /// <summary>右鍵選單按了「回報問題…」（繁中服分支新增，錯誤回報）。</summary>
@@ -82,6 +84,13 @@ namespace Simulant.UI
 
             _logSnapshot = _host.PluginLog.Snapshot();
             UpdateLogCounts();
+            // 繁中服分支新增：摺起來時不重建表格，只更新錯誤提示；展開時再重新篩選（見 LogView.Collapse.cs）。
+            if (Collapsed)
+            {
+                UpdateErrorHint();
+                return;
+            }
+
             ApplyLogFilter();
         }
 
