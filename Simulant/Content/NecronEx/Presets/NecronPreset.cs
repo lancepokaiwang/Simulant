@@ -499,6 +499,18 @@ namespace Simulant.Content.NecronEx.Presets
             }
         }
 
+        /// <summary>
+        /// 繁中服分支（模擬重播）：從段落開始時，紀錄裡已陣亡的隊員走同一套陣亡處理；
+        /// 失誤致死關閉時這裡不能中斷模擬，改成直接倒下。
+        /// </summary>
+        internal override void ReplayRestoreDeath(int slot)
+        {
+            if (DeathOnFailure)
+                Kill(new[] { slot }, "重播還原");
+            else
+                base.ReplayRestoreDeath(slot);
+        }
+
         /// <summary>讓指定的隊員陣亡。失誤致死關閉時改為中斷模擬。全員陣亡時結束本輪。</summary>
         protected void Kill(IEnumerable<int> slots, string mechanicName = "失誤")
         {

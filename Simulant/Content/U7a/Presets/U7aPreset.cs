@@ -486,6 +486,9 @@ namespace Simulant.Content.U7a.Presets
         // 串接執行時各段共用最外層的全滅旗標，全滅只結束一次。
         private U7aPreset _root;
 
+        /// <summary>繁中服分支（模擬重播）：從段落開始時，紀錄裡已陣亡的隊員走同一套陣亡處理（清狀態、全滅檢查）。</summary>
+        internal override void ReplayRestoreDeath(int slot) => Kill(new[] { slot });
+
         private void Kill(IEnumerable<int> slots)
         {
             foreach (var slot in slots)

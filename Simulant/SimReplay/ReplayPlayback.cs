@@ -53,8 +53,11 @@ namespace Simulant.SimReplay
         private readonly List<ReplayDiff> _diffs = new List<ReplayDiff>();
         private readonly Dictionary<(string, int), Dictionary<string, string>> _options = new Dictionary<(string, int), Dictionary<string, string>>();
         private readonly Dictionary<(string, int, string), string> _settings = new Dictionary<(string, int, string), string>();
+        private readonly Dictionary<(string, int), List<KeyValuePair<string, string>>> _optionValues =
+            new Dictionary<(string, int), List<KeyValuePair<string, string>>>();
         private Func<double> _clock = () => 0;
         private volatile bool _paused;
+        private int _startAligned;
         private int _finished;
         // 判定可能剛好在結束的那一刻還沒做完；比結束早這麼久的才算「沒有出現」。
         private const double UnmatchedMargin = 1;
@@ -85,6 +88,14 @@ namespace Simulant.SimReplay
                 if (!_options.TryGetValue(key, out var values))
                     _options[key] = values = new Dictionary<string, string>(StringComparer.Ordinal);
                 values[option.Property] = option.Raw;
+            }
+
+            foreach (var value in record.OptionValues)
+            {
+                var key = (value.SegmentKey, value.Occurrence);
+                if (!_optionValues.TryGetValue(key, out var values))
+                    _optionValues[key] = values = new List<KeyValuePair<string, string>>();
+                values.Add(new KeyValuePair<string, string>(value.Property, value.Value));
             }
 
             foreach (var setting in record.Settings)
@@ -203,9 +214,40 @@ namespace Simulant.SimReplay
             return found;
         }
 
-        /// <summary>重播中某段落設定了零點：對齊紀錄的時間。</summary>
+        /// <summary>段落結尾時每個選項屬性的實際值（OV 行），依紀錄順序；從段落開始時逐一以屬性名稱設定。</summary>
+        internal bool TryGetOptionValues(string segmentKey, int occurrence, out IReadOnlyList<KeyValuePair<string, string>> values)
+        {
+            var found = _optionValues.TryGetValue((segmentKey, occurrence), out var list);
+            values = list;
+            return found;
+        }
+
+        /// <summary>從段落開始時，該段落的零點已經對上紀錄（之前驅動不動）；從頭重播時一律為 true。</summary>
+        internal bool StartAligned => StartSegment == null || Volatile.Read(ref _startAligned) != 0;
+
+        /// <summary>從段落開始、該段落的零點對上紀錄的那一刻呼叫（在排程執行緒上），用來還原當時的狀態。</summary>
+        internal Action StartReached { get; set; }
+
+        /// <summary>重播中某段落設定了零點：對齊紀錄的時間；是起點段落的第一次時還原當時的狀態。</summary>
         internal void OnAnchor(string segmentKey, int occurrence, double liveOrigin)
-            => TimeMap.OnLiveAnchor(segmentKey, occurrence, liveOrigin);
+        {
+            if (!TimeMap.OnLiveAnchor(segmentKey, occurrence, liveOrigin))
+                return;
+
+            var start = StartSegment;
+            if (start == null || segmentKey != start.Key || occurrence != start.Occurrence ||
+                Interlocked.Exchange(ref _startAligned, 1) != 0)
+                return;
+
+            try
+            {
+                StartReached?.Invoke();
+            }
+            catch (Exception error)
+            {
+                _host?.LogWarning("重播：還原段落開始時的狀態失敗：" + error.Message);
+            }
+        }
 
         /// <summary>重播中做了一次判定：和紀錄比對，不同時列為差異。</summary>
         internal void OnJudgement(string name, MechanicResult result)

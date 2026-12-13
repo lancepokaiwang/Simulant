@@ -192,6 +192,55 @@ namespace Simulant.Simulation
                 })
                 .ToArray();
 
+        /// <summary>
+        /// 從段落開始重播時，把這個段落結尾時每個選項屬性的實際值（OV 行）逐一以屬性名稱設定（繁中服分支新增，模擬重播）。
+        /// 不只標了 SimOption 的屬性，例如 P5 各輪的 RoundOccurrence。找不到或轉換失敗的只警告。
+        /// </summary>
+        private protected void ApplyRecordedOptionValues(Simulant.SimReplay.ReplayPlayback replay)
+        {
+            if (!replay.TryGetOptionValues(SegmentKey, Segment?.Occurrence ?? 0, out var values))
+            {
+                _host.LogWarning($"重播：紀錄裡沒有「{Name}」結尾時的選項值，用紀錄開頭的選項。");
+                return;
+            }
+
+            foreach (var pair in values)
+            {
+                var property = GetType().GetProperty(pair.Key, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (property == null || !property.CanWrite || property.GetIndexParameters().Length != 0)
+                {
+                    _host.LogWarning($"重播：「{Name}」沒有可以設定的屬性「{pair.Key}」（插件版本不同？），略過。");
+                    continue;
+                }
+
+                try
+                {
+                    var value = pair.Value == null ? null
+                        : System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString(pair.Value);
+                    property.SetValue(this, value);
+                    _host.LogSim(FormattableString.Invariant($"重播：選項 {pair.Key} = {value}（紀錄當時的值）"));
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning($"重播：「{Name}」的屬性「{pair.Key}」無法設成「{pair.Value}」：{error.Message}");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 從段落開始重播、還原當時已陣亡的隊員（繁中服分支新增，模擬重播）。
+        /// 預設直接讓那個人倒下；有自己陣亡處理的副本（絕伊甸、極 永恆黑暗）覆寫成同一套處理。
+        /// </summary>
+        internal virtual void ReplayRestoreDeath(int slot)
+        {
+            var party = ReplayParty;
+            if (party == null || slot < 0 || slot >= party.Count)
+                return;
+            var actor = party[slot];
+            if (actor != null && actor.IsActive && actor.Entity.HP != 0)
+                actor.TakeDamage(actor.Entity.HP);
+        }
+
         // ── 重播記錄需要的資訊（繁中服分支新增）；由有場景的子類別提供 ──
         /// <summary>練習者在小隊中的位子（0 起算）；沒有小隊時為 -1。</summary>
         internal virtual int ReplaySelf => -1;
@@ -673,7 +722,34 @@ namespace Simulant.Simulation
         {
             _host.LogSim($"正在開始模擬：{_preset.Name}（{_preset.Phase.Name}）");
             Scene = CreateScene(entities);
-            LoadOptionsFrom(_preset.AllOptions);
+            // 繁中服分支（模擬重播）：重播時選項照紀錄，不讀、也不改動介面上的選項。
+            if (IsReplay)
+                LoadReplayOptions(Simulant.SimReplay.ReplayPlayback.Current);
+            else
+                LoadOptionsFrom(_preset.AllOptions);
+        }
+
+        /// <summary>
+        /// 重播時的選項（繁中服分支新增）：先用紀錄開頭這個段落套用的原始值（O 行，隨機選項用同一條開場亂數抽，結果相同）；
+        /// 從段落開始時再用該段落結尾時的實際值（OV 行）覆蓋，串接時父預設改掉的值也會相同；最後職能與示範模式用紀錄的開頭。
+        /// 選項物件是這一輪自己的（CreateRun 建立的新實例），不影響介面與存下的選項。
+        /// </summary>
+        private void LoadReplayOptions(Simulant.SimReplay.ReplayPlayback replay)
+        {
+            var hasRaw = replay.TryGetSavedOptions(SegmentKey, Segment?.Occurrence ?? 0, out _);
+            var fromSegment = replay.StartSegment != null;
+            if (hasRaw || !fromSegment)
+                LoadSavedOptions();
+            else
+                // P5 的各輪在紀錄裡只有結尾的值（不是單獨載入的預設）：先用選項的預設值，下面再整個覆蓋。
+                LoadOptionsFrom(AllOptions);
+
+            if (fromSegment)
+                ApplyRecordedOptionValues(replay);
+
+            PlayerSlot = (Role8)(replay.Self + 1);
+            DemoMode = replay.Demo;
+            _host.LogSim($"重播：職能 {PlayerSlot}、{(DemoMode ? "示範" : "一般")}模式（紀錄當時）。");
         }
 
         internal sealed override void Start()

@@ -32,6 +32,8 @@ namespace Simulant.SimReplay
         // 極限技放不出來（例如還在前一個技能的動作裡）時，這麼久之內每一格重試一次。
         private const double LimitBreakRetry = 1;
         private const byte DefaultSpeedParam = 20;
+        // 從段落開始時，這麼久（現在的秒數）還沒對上段落的零點就警告。
+        private const double AlignWarningAfter = 60;
 
         private readonly PluginHost _host;
         private readonly ReplayPlayback _playback;
@@ -72,10 +74,9 @@ namespace Simulant.SimReplay
             _lifeSince = new double?[size];
             _lifeReported = new bool[size];
 
-            // 從段落開始時，段落之前的練習者事件由狀態還原處理，不再重做。
-            var from = playback.StartSegment?.RecordedOrigin ?? double.NegativeInfinity;
-            while (_nextEvent < playback.Events.Count && playback.Events[_nextEvent].T < from)
-                _nextEvent++;
+            // 從段落開始時，在段落的零點對上紀錄的那一刻還原當時的狀態；之前的練習者事件由還原處理，不再重做。
+            if (playback.StartSegment != null)
+                playback.StartReached = RestoreState;
         }
 
         internal void Begin() => _scheduler.ScheduleAfter(Interval, Tick, NodeName);
@@ -110,6 +111,16 @@ namespace Simulant.SimReplay
 
         private void Step()
         {
+            // 從段落開始：段落的零點對上紀錄之前不知道現在對應紀錄的哪裡，隊員維持單獨執行時的開場。
+            if (!_playback.StartAligned)
+            {
+                if (_playback.Now > AlignWarningAfter)
+                    WarnOnce("align", string.Format(CultureInfo.InvariantCulture,
+                        "重播：已經 {0:0} 秒，段落「{1}」的零點還沒有對上紀錄，無法從這裡重播（插件版本或選項可能不同）。",
+                        _playback.Now, _playback.StartSegment.Key));
+                return;
+            }
+
             var t = _playback.RecordedNow;
             if (t >= _stopAt)
             {
@@ -122,6 +133,89 @@ namespace Simulant.SimReplay
             DriveParty(t);
             DriveEnemies(t);
             PlayEvents(t);
+        }
+
+        // ── 從段落開始：還原當時的狀態 ──
+
+        /// <summary>
+        /// 段落的零點對上紀錄的那一刻（排程執行緒上）：照紀錄還原八個人與敵人的位置、面向、血量、陣亡與狀態（剩餘時間）。
+        /// 之後的練習者事件從這個時間開始重做。
+        /// </summary>
+        private void RestoreState()
+        {
+            var t = _playback.RecordedNow;
+            var snapshot = ReplayState.At(_playback.Record, t);
+            while (_nextEvent < _playback.Events.Count && _playback.Events[_nextEvent].T < t)
+                _nextEvent++;
+
+            var party = _run.ReplayParty ?? Array.Empty<SimActor>();
+            var count = Math.Min(party.Count, Math.Min(_driven.Length, snapshot.Party.Length));
+            for (var slot = 0; slot < count; slot++)
+            {
+                var actor = party[slot];
+                var point = snapshot.Party[slot];
+                if (actor == null || !actor.IsActive || point == null)
+                    continue;
+
+                try
+                {
+                    var entity = actor.Entity;
+                    entity.ActorSetPos(point.Value.Position, point.Value.Heading);
+                    _driven[slot] = actor;
+                    _sent[slot] = point.Value.Position;
+                    if (!point.Value.Flag)
+                        _run.ReplayRestoreDeath(slot);
+                    else if (point.Value.MaxHp != 0 && entity.MaxHP != 0)
+                        entity.SetNetworkVitals((uint)Math.Max(1, Math.Min(entity.MaxHP,
+                            Math.Ceiling((double)point.Value.Hp / point.Value.MaxHp * entity.MaxHP))));
+                }
+                catch (Exception error)
+                {
+                    WarnOnce("restore" + slot.ToString(CultureInfo.InvariantCulture),
+                        "重播：還原 " + ReplayRoles.Slot(slot, _playback.PartySize) + " 的狀態失敗：" + error.Message);
+                }
+            }
+
+            // 先配對敵人並照紀錄設定血量，再把位置與面向搬到當時的地方。
+            DriveEnemies(t);
+            foreach (var pair in snapshot.Enemies)
+            {
+                var enemy = Actor(pair.Key);
+                if (enemy == null)
+                    continue;
+                try
+                {
+                    enemy.Entity.ActorSetPos(pair.Value.Position, pair.Value.Heading);
+                }
+                catch (Exception error)
+                {
+                    WarnOnce("restoreEnemy", "重播：還原敵人的位置失敗：" + error.Message);
+                }
+            }
+
+            var restored = 0;
+            foreach (var active in snapshot.Statuses)
+            {
+                var status = active.Event;
+                var target = Actor(status.Target);
+                if (target == null || target.Entity.HP == 0)
+                    continue;
+                // 施加者已經不在場（例如上一個階段的首領）：當成自己身上的，效果（易傷、減傷）照樣保留。
+                var source = Actor(status.Source) ?? target;
+                try
+                {
+                    _entities.ReplayStatus(target, status.StatusId, (float)active.Remaining, status.Param, source, status.Detail);
+                    restored++;
+                }
+                catch (Exception error)
+                {
+                    WarnOnce("restoreStatus", "重播：還原狀態失敗：" + error.Message);
+                }
+            }
+
+            _host?.LogSim(string.Format(CultureInfo.InvariantCulture,
+                "重播：已還原紀錄第 {0:0.0} 秒的狀態（{1} 個隊員、{2} 個敵人、{3} 個狀態），從段落「{4}」開始。",
+                t, snapshot.Party.Count(point => point != null), snapshot.Enemies.Count, restored, _playback.StartSegment?.Key));
         }
 
         // ── 隊伍 ──
