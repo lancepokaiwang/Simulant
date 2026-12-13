@@ -63,6 +63,8 @@
 		<Compile Include="..\Simulant\SimReplay\SimReplayLines.cs" Link="Linked\SimReplayLines.cs" />
 		<Compile Include="..\Simulant\SimReplay\SimReplayRecord.cs" Link="Linked\SimReplayRecord.cs" />
 		<Compile Include="..\Simulant\SimReplay\SimReplayReader.cs" Link="Linked\SimReplayReader.cs" />
+		<Compile Include="..\Simulant\SimReplay\SimReplayWriter.cs" Link="Linked\SimReplayWriter.cs" />
+		<Compile Include="..\Simulant\SimReplay\SimReplayFiles.cs" Link="Linked\SimReplayFiles.cs" />
 	</ItemGroup>
 
 </Project>
