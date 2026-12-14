@@ -120,11 +120,14 @@ namespace Simulant.Content.U7a.Presets
                 Copy(p41, "HourglassSwap", nameof(P4HourglassSwap), "P4 光與暗的龍詩：沙漏換位"),
                 Fixed(Copy(p41, "SquareSwap", nameof(P4SquareSwap), "P4 光與暗的龍詩：方形換位"), FruStrategy.TcSquareSwap),
                 Copy(p41, "TankBait", nameof(P4TankBait), "P4 光與暗的龍詩：死刑跳躍引導"),
+                Copy(p41, "WaterSwap", nameof(P4WaterSwap), "P4 光與暗的龍詩：暗水換位時機"),
                 Fixed(Copy(p42, "Solution", nameof(P4Crystal), "P4 時間結晶：解法"), FruStrategy.TcCrystal),
                 Fixed(Copy(p42, "RedPriority", nameof(P4RedPriority), "P4 時間結晶：紅組優先順序"), FruStrategy.TcRedPriority),
                 Fixed(Copy(p42, "SelfMark", nameof(P4SelfMark), "P4 時間結晶：自標"), FruStrategy.TcSelfMark),
+                Copy(p42, "AkhMornGroups", nameof(P4AkhMorn), "P4 死亡輪迴（四連）分組"),
                 Copy(p52, "TowerRule", nameof(P5TowerRule), "P5 復樂園：踩塔分配方式"),
                 Copy(p52, "TowerGroups", nameof(P5TowerGroups), "P5 復樂園：踩塔者順序"),
+                Copy(p52, "Wait", nameof(P5Wait), "P5 復樂園：首塔前 DPS 等待位置"),
                 Copy(p53, "Order", nameof(P5PolarizingOrder), "P5 星靈之劍：擋槍職能順序")
             };
         }
@@ -151,12 +154,15 @@ namespace Simulant.Content.U7a.Presets
         [SimOption(IsOptional = true)] public DiagonalSwap P4HourglassSwap { get; set; }
         [SimOption(IsOptional = true)] public SideSwap P4SquareSwap { get; set; }
         [SimOption(IsOptional = true)] public SomberDanceBait P4TankBait { get; set; }
+        [SimOption(IsOptional = true)] public DarklitWaterSwap P4WaterSwap { get; set; }
         [SimOption(IsOptional = true)] public CrystalSolution P4Crystal { get; set; }
         [SimOption(IsOptional = true)] public string P4RedPriority { get; set; }
         [SimOption(IsOptional = true)] public bool P4SelfMark { get; set; }
+        [SimOption(IsOptional = true)] public AkhMornSplit P4AkhMorn { get; set; }
         [SimOption(IsOptional = true)] public ParadiseTowerRule P5TowerRule { get; set; }
         [SimOption(IsOptional = true)] public ParadiseTowerGroups P5TowerGroups { get; set; }
         [SimOption(IsOptional = true)] public PolarizingOrder P5PolarizingOrder { get; set; }
+        [SimOption(IsOptional = true)] public ParadiseWait P5Wait { get; set; }
 
         /// <summary>依「攻略方式」組出各階段用的打法；繁中打法時固定的項目不管介面上的值，一律用繁中打法。</summary>
         private FruStrategy BuildStrategy()
@@ -181,12 +187,15 @@ namespace Simulant.Content.U7a.Presets
                 HourglassSwap = P4HourglassSwap,
                 SquareSwap = P4SquareSwap,
                 DarklitTankBait = P4TankBait,
+                DarklitWaterSwap = P4WaterSwap,
                 Crystal = P4Crystal,
                 RedPriority = P4RedPriority,
                 SelfMark = P4SelfMark,
+                AkhMornGroups = P4AkhMorn,
                 TowerRule = P5TowerRule,
                 TowerGroups = P5TowerGroups,
-                PolarizingOrder = P5PolarizingOrder
+                PolarizingOrder = P5PolarizingOrder,
+                TowerWait = P5Wait
             };
             if (StrategyMode == FruStrategyMode.Tc)
                 strategy.ApplyTc();

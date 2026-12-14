@@ -59,6 +59,7 @@ namespace Simulant.Content.U7a.Presets
         };
         private (ParadiseTowerRule Rule, ParadiseTowerGroups Groups) _towerAssignment;
         private PolarizingOrder _polarizingOrder;
+        private ParadiseWait _towerWait;
         private int? _clearSceneWorld;
         private bool _clearTransitionActive;
 
@@ -86,11 +87,15 @@ namespace Simulant.Content.U7a.Presets
             var assignment = P52复乐园.ConfiguredAssignment(_host.Configuration);
             _towerAssignment = (ReplayableSetting("P52.TowerRule", assignment.Rule), ReplayableSetting("P52.TowerGroups", assignment.Groups));
             _polarizingOrder = ReplayableSetting("P53.Order", P53星灵之剑.ConfiguredOrder(_host.Configuration));
+            // 繁中服分支（2026-12-13）：P5-2 的「首塔前 DPS 等待位置」。重播以前的紀錄（沒有這項設定）時用原作者的位置，和當時相同。
+            var liveWait = Simulant.SimReplay.ReplayPlayback.Current != null ? ParadiseWait.Between : P52复乐园.ConfiguredWait(_host.Configuration);
+            _towerWait = ReplayableSetting("P52.Wait", liveWait);
             // 繁中服分支（2026-12-12）：全程設定攻略方式時照它（FruStrategy）。
             if (RunStrategy != null)
             {
                 _towerAssignment = (RunStrategy.TowerRule, RunStrategy.TowerGroups);
                 _polarizingOrder = RunStrategy.PolarizingOrder;
+                _towerWait = RunStrategy.TowerWait;
             }
         }
 
@@ -149,7 +154,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 var offset = PullLeadIn + start;
                 timeline.At(offset, new P52复乐园.Round(this, offset, occurrence,
-                    ParadiseTower.Random, ExerciseTurn.Random, ParadiseWings.Random, _towerAssignment.Rule, _towerAssignment.Groups).Build());
+                    ParadiseTower.Random, ExerciseTurn.Random, ParadiseWings.Random, _towerAssignment.Rule, _towerAssignment.Groups, _towerWait).Build());
             }
 
             void PolarizingStrikes(double start, int occurrence)

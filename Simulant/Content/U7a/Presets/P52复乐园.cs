@@ -1,4 +1,5 @@
 using Simulant.Content.U7a.Abilities;
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
@@ -50,6 +51,15 @@ namespace Simulant.Content.U7a.Presets
         D34D12H12
     }
 
+    // 繁中服分支新增（2026-12-13，攻略 PDF ぬけまる P5 第 5、6 頁）：首塔判定前，最後要去危險側塔的那一組（預設 D1、D2）站哪裡。
+    internal enum ParadiseWait
+    {
+        /// <summary>原作者：首塔與安全側塔中間。</summary>
+        Between,
+        /// <summary>〔攻略〕DPS 四人先一起站進安全側的塔，首塔判定後近戰再換到危險側。</summary>
+        SafeTower
+    }
+
     [PhaseSelectionOrder(5.2)]
     internal sealed class P52复乐园 : U7aPreset
     {
@@ -85,6 +95,12 @@ namespace Simulant.Content.U7a.Presets
                 [ParadiseTowerGroups.D34H12D12] = "D34 H12 D12",
                 [ParadiseTowerGroups.D34D12H12] = "D34 D12 H12"
             }, "三組依次對應所選分配方式的三座塔。"),
+            // 繁中服分支新增（2026-12-13，攻略 PDF ぬけまる P5）。
+            new ComboBoxOption<ParadiseWait>(nameof(Wait), "首塔前 DPS 等待位置", ParadiseWait.Between, new Map<ParadiseWait>
+            {
+                [ParadiseWait.Between] = "首塔與安全側塔中間",
+                [ParadiseWait.SafeTower] = "四人先站安全側的塔（日野／ぬけまる）"
+            }, "只影響最後要去危險側塔的那一組（預設 D1、D2）在首塔判定前站哪裡；首塔判定後一樣換到危險側的塔。"),
             new ComboBoxOption<ParadiseTower>(nameof(FirstTower), "第一塔位置", ParadiseTower.Random, new Map<ParadiseTower>
             {
                 [ParadiseTower.Random] = "隨機",
@@ -101,6 +117,15 @@ namespace Simulant.Content.U7a.Presets
             })
         };
 
+        /// <summary>
+        /// 繁中服分支新增：「P5 完整」讀單獨練習存下的「首塔前 DPS 等待位置」；沒存過時用繁中服預設（Core/TcDefaults.cs）。
+        /// </summary>
+        internal static ParadiseWait ConfiguredWait(Configuration configuration)
+        {
+            var fallback = Enum.TryParse(TcDefaults.Find(nameof(P52复乐园), nameof(Wait)), out ParadiseWait tc) ? tc : ParadiseWait.Between;
+            return configuration.OptionsFor<P52复乐园>().Read(nameof(Wait), fallback);
+        }
+
         internal static (ParadiseTowerRule Rule, ParadiseTowerGroups Groups) ConfiguredAssignment(Configuration configuration)
         {
             var options = configuration.OptionsFor<P52复乐园>();
@@ -112,6 +137,7 @@ namespace Simulant.Content.U7a.Presets
         [SimOption] public ParadiseWings Wings { get; set; }
         [SimOption] public ParadiseTowerRule TowerRule { get; set; }
         [SimOption] public ParadiseTowerGroups TowerGroups { get; set; }
+        [SimOption(IsOptional = true)] public ParadiseWait Wait { get; set; }
         /// <summary>第幾輪（1～2，不是介面選項；繁中服分支新增，模擬重播）。從 P5 完整的第 2 輪開始重播時設定。</summary>
         internal int RoundOccurrence { get; set; } = 1;
 
@@ -122,7 +148,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         protected override void PrepareExercise()
-            => _round = new Round(this, 0, RoundOccurrence, FirstTower, Rotation, Wings, TowerRule, TowerGroups);
+            => _round = new Round(this, 0, RoundOccurrence, FirstTower, Rotation, Wings, TowerRule, TowerGroups, Wait);
 
         protected override SimPosition InitialPartyPosition(int slot)
             => Spot(Center + new Vector2((slot & 1) == 0 ? -1.5f : 1.5f, slot < 2 ? -8 : 5), 0.8f);
@@ -160,7 +186,8 @@ namespace Simulant.Content.U7a.Presets
 
             /// <param name="firstTower">第一塔；Random 時用這一輪的開場亂數決定（和單獨執行時依屬性順序抽的相同）。</param>
             internal Round(U7aPreset preset, double offset, int occurrence,
-                ParadiseTower firstTower, ExerciseTurn rotation, ParadiseWings wings, ParadiseTowerRule rule, ParadiseTowerGroups groups)
+                ParadiseTower firstTower, ExerciseTurn rotation, ParadiseWings wings, ParadiseTowerRule rule, ParadiseTowerGroups groups,
+                ParadiseWait wait = ParadiseWait.Between)
             {
                 _preset = preset;
                 _scene = preset.Scene;
@@ -179,11 +206,13 @@ namespace Simulant.Content.U7a.Presets
                     Simulant.SimReplay.ReplayOptionValue.Of(nameof(Wings), wings),
                     Simulant.SimReplay.ReplayOptionValue.Of(nameof(TowerRule), rule),
                     Simulant.SimReplay.ReplayOptionValue.Of(nameof(TowerGroups), groups),
+                    Simulant.SimReplay.ReplayOptionValue.Of(nameof(Wait), wait),
                     Simulant.SimReplay.ReplayOptionValue.Of(nameof(RoundOccurrence), occurrence)
                 };
                 _firstDirN3 = (int)firstTower + 1; // 三塔枚举从南起算，南对应 dirN3 的 1。
                 _step = rotation == ExerciseTurn.Clockwise ? -1 : 1;
                 _darkFirst = wings == ParadiseWings.DarkFirst;
+                _dangerPairWait = ParadiseData.DangerPairWait(wait == ParadiseWait.SafeTower);
                 _towerPairStarts = PairStarts(groups);
                 var swapLaterPairs = rule == ParadiseTowerRule.FirstWing && SafeTowerWave == 1 ||
                     rule == ParadiseTowerRule.LeftRight && _step == 1;
@@ -483,6 +512,8 @@ namespace Simulant.Content.U7a.Presets
             private readonly int _firstDirN3;
             private readonly int _step;
             private readonly bool _darkFirst;
+            // 繁中服分支新增：去危險側塔那一組首塔前的等待點（角度、離場中距離），見 ParadiseData.DangerPairWait。
+            private readonly (double Degrees, float Radius) _dangerPairWait;
             private readonly int[] _towerPairStarts;
             private int SafeSide => _darkFirst ? -1 : 1;
             private int SafeTowerWave => _step == SafeSide ? 1 : 2;
@@ -517,7 +548,8 @@ namespace Simulant.Content.U7a.Presets
                         return At(SafeSide * 14, 7, 0.65f);
                     case 4:
                     case 5:
-                        return At(SafeSide * 60, 8, 0.65f);
+                        // 繁中服分支：原本固定 At(SafeSide * 60, 8)；改由「首塔前 DPS 等待位置」選項決定（原作者的值保留為選項之一）。
+                        return At(SafeSide * _dangerPairWait.Degrees, _dangerPairWait.Radius, 0.65f);
                     default:
                         return At(SafeSide * 124, 7, 0.65f);
                 }

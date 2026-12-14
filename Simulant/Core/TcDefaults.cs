@@ -29,11 +29,20 @@ namespace Simulant.Core
             // P4：巨集「北：H1H2MTST／南：D1D2D3D4」，對應原作者標示日服的翻繩與方形換位。
             ["P41光与暗的龙诗.Solution"] = "RopeHTMR",
             ["P41光与暗的龙诗.SquareSwap"] = "Right",
+            // 攻略 PDF（ぬけまる P4，2026-12-13）：「本冊跟影片，在隨機圓後換」；真夜舞蹈「雙坦接力方案」MT 最遠、ST 最近。
+            // 兩項都是開打前要約定的事（「扇前調整」「一坦無敵雙吃」也有人用），全程裡仍可調，只在沒選過時套用。
+            ["P41光与暗的龙诗.WaterSwap"] = "AfterSpiritTaker",
+            ["P41光与暗的龙诗.TankBait"] = "MTThenST",
+            ["全程.P4WaterSwap"] = "AfterSpiritTaker",
+            ["全程.P4TankBait"] = "MTThenST",
             // 巨集：「紅冰／風優先度（西← H1 MT ST D1 D2 D3 D4 H2 →東）」，對應原作者的「H1 MT ST D1-4 H2（日服）」。
             // 「Y字」是原作者時間結晶原本的預設解法，不必另外設定。
             ["P42时间结晶.RedPriority"] = "23184567",
             // 巨集：「青 Debuff：attack me 巨集」，招募用語的「自標」。
-            ["P42时间结晶.SelfMark"] = "True"
+            ["P42时间结晶.SelfMark"] = "True",
+            // P5：攻略 PDF（ぬけまる P5，2026-12-13）：首塔前 DPS 四人先站安全側的塔。踩塔分配與星靈之劍順序就是原作者的預設，不必另外設定。
+            ["P52复乐园.Wait"] = "SafeTower",
+            ["全程.P5Wait"] = "SafeTower"
         };
 
         /// <summary>取得某個預設的某個選項在繁中服的預設值；沒有列出時為 null（沿用原作者的預設值）。</summary>

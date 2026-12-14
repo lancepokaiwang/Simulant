@@ -1,4 +1,5 @@
 using Simulant.Content.U7a.Abilities;
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -56,6 +57,15 @@ namespace Simulant.Content.U7a.Presets
     {
         Knockback,
         YAntiKnockback
+    }
+
+    // 繁中服分支新增（2026-12-13，攻略 PDF ぬけまる P4 第 6 頁）：兩次死亡輪迴（四連分攤）的分組。
+    internal enum AkhMornSplit
+    {
+        /// <summary>4＋4：MT 組（MT、H1、D1、D3）接希瓦、ST 組接暗之巫女（原作者）。</summary>
+        FourFour,
+        /// <summary>〔攻略〕1＋7：第一次 MT 單吃、第二次 ST 單吃，另一坦帶其餘六人。</summary>
+        OneSeven
     }
 
     [PhaseSelectionOrder(4.2)]
@@ -118,6 +128,12 @@ namespace Simulant.Content.U7a.Presets
                 }),
             U7aExerciseOptions.FastOpeningOption(),
             // 繁中服分支新增，依日野巨集「青 Debuff：attack me 巨集」。
+            // 繁中服分支新增（2026-12-13，攻略 PDF ぬけまる P4）。第一次在「P4 完整」裡判定，第二次在本預設結尾（只有演出）。
+            new ComboBoxOption<AkhMornSplit>(nameof(AkhMornGroups), "死亡輪迴（四連）分組", AkhMornSplit.FourFour, new Map<AkhMornSplit>
+            {
+                [AkhMornSplit.FourFour] = "4＋4（MT 組／ST 組）",
+                [AkhMornSplit.OneSeven] = "1＋7（第一次 MT 單吃、第二次 ST 單吃）"
+            }, "第一次死亡輪迴在「P4 完整」裡（光與暗的龍詩之後）判定，第二次在本預設結尾（只有演出）。"),
             new CheckBoxOption(nameof(SelfMark), "藍色點名自己標記（自標）", false,
                 "勾選時，藍色四人的 1 到 4 號標記順序隨機，模擬實戰中各自按巨集、先按先標；你拿到幾號每場不同，照頭上的號碼吃對應的白圈。" +
                 "取消勾選時是原本的做法：土、水、冰、暗固定標 1、2、3、4。")
@@ -125,6 +141,9 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption(IsOptional = true)]
         internal bool SelfMark { get; set; }
+
+        [SimOption(IsOptional = true)]
+        internal AkhMornSplit AkhMornGroups { get; set; }
 
         [SimOption]
         internal CrystalSolution Solution { get; set; }
@@ -1020,7 +1039,7 @@ namespace Simulant.Content.U7a.Presets
                 for (var i = 0; i < 8; i++)
                     ClearStatus(i, StatusId.眩晕);
 
-                MoveAll(AkhMorn, 66.9, 71.5);
+                MoveAll(slot => AkhMornFor(slot, 2), 66.9, 71.5);
             }, "擊退落地後左右分組");
 
             timeline.At(61.55, () =>
@@ -1500,6 +1519,12 @@ namespace Simulant.Content.U7a.Presets
             => order.Take(IsY && wave == 1 ? 2 : 1).All(slot => slot < 2);
 
         internal static SimPosition AkhMorn(int slot) => Circle(Center + new Vector2(slot % 2 == 0 ? -5 : 5, 3));
+        /// <summary>
+        /// 繁中服分支新增：第 occurrence 次死亡輪迴的站位，依「死亡輪迴（四連）分組」選項（4＋4 時同 AkhMorn）。
+        /// 兩側的點和原作者相同（希瓦側西 5 米、暗之巫女側東 5 米，都偏南 3 米）；1＋7 時單吃的坦克站自己首領那一側，其餘七人站另一側。
+        /// </summary>
+        internal SimPosition AkhMornFor(int slot, int occurrence)
+            => Circle(Center + new Vector2(AkhMornData.Side(slot, AkhMornGroups == AkhMornSplit.OneSeven, occurrence) == 0 ? -5 : 5, 3));
         internal static SimPosition MornAfah => Circle(Center + new Vector2(0, 4));
 
         internal static int[] FrontFour(Vector2[] positions, int wave, int side)

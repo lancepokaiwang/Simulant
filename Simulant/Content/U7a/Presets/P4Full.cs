@@ -140,6 +140,7 @@ namespace Simulant.Content.U7a.Presets
                 _darklit.HourglassSwap = strategy.HourglassSwap;
                 _darklit.SquareSwap = strategy.SquareSwap;
                 _darklit.TankBait = strategy.DarklitTankBait;
+                _darklit.WaterSwap = strategy.DarklitWaterSwap;
             });
             _darklit.FastOpening = false;
             _crystallize = new P42时间结晶();
@@ -148,6 +149,7 @@ namespace Simulant.Content.U7a.Presets
                 _crystallize.Solution = strategy.Crystal;
                 _crystallize.RedPriority = strategy.RedPriority;
                 _crystallize.SelfMark = strategy.SelfMark;
+                _crystallize.AkhMornGroups = strategy.AkhMornGroups;
             });
         }
 
@@ -226,7 +228,8 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Shiva.ActorMove(new Vector3(Center + new Vector2(-3.54f, 0), 0), 0, 90);
                 Scene.Wyrm.ActorMove(new Vector3(Center + new Vector2(-3.54f, 0), 0), 0, 60);
                 Scene.Oracle.ActorMove(new Vector3(Center + new Vector2(3.54f, 0), 0), 0, 90);
-                MoveAll(P42时间结晶.AkhMorn, AkhMornFirstHitAt - 1.2, MornAfahCastAt);
+                // 繁中服分支（2026-12-13）：分組照時間結晶的「死亡輪迴（四連）分組」選項（4＋4 或 1＋7）。
+                MoveAll(slot => _crystallize.AkhMornFor(slot, 1), AkhMornFirstHitAt - 1.2, MornAfahCastAt);
             }, "首領回到場中，全隊左右分組");
             timeline.At(AkhMornCastAt, () =>
             {
@@ -397,8 +400,11 @@ namespace Simulant.Content.U7a.Presets
             {
                 if (!IsAlive(tank))
                     continue;
-                var group = Enumerable.Range(0, 8).Where(slot => slot % 2 == tank && IsAlive(slot)).ToArray();
-                mechanics.Add(Stack($"死亡輪迴第 {number} 次（{(tank == 0 ? "MT 組" : "ST 組")}）", tank, Math.Min(4, group.Length), group,
+                // 繁中服分支（2026-12-13）：1＋7（攻略 PDF ぬけまる P4）時這是第一次死亡輪迴，MT 單吃希瓦，ST 帶其餘六人接暗之巫女。
+                var oneSeven = _crystallize.AkhMornGroups == AkhMornSplit.OneSeven;
+                var group = Enumerable.Range(0, 8).Where(slot => AkhMornData.Side(slot, oneSeven, 1) == tank && IsAlive(slot)).ToArray();
+                var label = oneSeven ? (tank == 0 ? "MT 單吃" : "ST 與其餘六人") : tank == 0 ? "MT 組" : "ST 組";
+                mechanics.Add(Stack($"死亡輪迴第 {number} 次（{label}）", tank, group.Length, group,
                     tank == 0 ? ActionId.死亡轮回_光结算 : ActionId.死亡轮回_暗结算));
             }
             if (mechanics.Count != 0)

@@ -38,13 +38,16 @@ namespace Simulant.Content.U7a.Presets
         internal DiagonalSwap HourglassSwap { get; set; }
         internal SideSwap SquareSwap { get; set; }
         internal SomberDanceBait DarklitTankBait { get; set; }
+        internal DarklitWaterSwap DarklitWaterSwap { get; set; }
         internal CrystalSolution Crystal { get; set; }
         internal string RedPriority { get; set; }
         internal bool SelfMark { get; set; }
+        internal AkhMornSplit AkhMornGroups { get; set; }
         // P5
         internal ParadiseTowerRule TowerRule { get; set; }
         internal ParadiseTowerGroups TowerGroups { get; set; }
         internal PolarizingOrder PolarizingOrder { get; set; }
+        internal ParadiseWait TowerWait { get; set; }
 
         // ── 繁中打法固定的項目 ──
         // 依據：使用者說明繁中服是日野打法加跡部王國改，野隊招募寫「單逆、自標、安區、Y字」；

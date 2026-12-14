@@ -1,4 +1,5 @@
 using Simulant.Content.U7a.Abilities;
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game.Data;
@@ -52,6 +53,15 @@ namespace Simulant.Content.U7a.Presets
         Left, Right
     }
 
+    // 繁中服分支新增（2026-12-13，攻略 PDF ぬけまる P4 第 1、5 頁）：兩個暗水同排時，無線水和另一排換位的時機。
+    internal enum DarklitWaterSwap
+    {
+        /// <summary>原作者：引導光之波動前就站到換位後的位置（招募用語「扇前調整」）。</summary>
+        BeforeProteans,
+        /// <summary>〔攻略〕照原排引導光之波動、碎靈一擊分散，碎靈一擊後才交換（「本冊跟影片，在隨機圓後換」）。</summary>
+        AfterSpiritTaker
+    }
+
     internal enum RopeShape
     {
         Butterfly, Square, Hourglass
@@ -87,6 +97,12 @@ namespace Simulant.Content.U7a.Presets
                 [SomberDanceBait.MTInvulnerable] = "MT 無敵兩次", [SomberDanceBait.STInvulnerable] = "ST 無敵兩次",
                 [SomberDanceBait.MTThenST] = "MT → ST", [SomberDanceBait.STThenMT] = "ST → MT"
             }),
+            // 繁中服分支新增（2026-12-13，攻略 PDF ぬけまる P4）。
+            new ComboBoxOption<DarklitWaterSwap>(nameof(WaterSwap), "暗水換位時機", DarklitWaterSwap.BeforeProteans, new Map<DarklitWaterSwap>
+            {
+                [DarklitWaterSwap.BeforeProteans] = "引導扇形前（扇前調整）",
+                [DarklitWaterSwap.AfterSpiritTaker] = "碎靈一擊後（隨機圓後換，日野／ぬけまる）"
+            }, "兩個暗水在同一排時，無線的那位和另一排同側的無線隊友交換。換的對象兩種都一樣，只差在什麼時候換。"),
             new ComboBoxOption<DarklitDebuff>(nameof(Initial), "初始點名", DarklitDebuff.Random, new Map<DarklitDebuff>
             {
                 [DarklitDebuff.Random] = "全隨機", [DarklitDebuff.ChainWater] = "連線 + 水分攤", [DarklitDebuff.Chain] = "連線，無水分攤",
@@ -103,6 +119,7 @@ namespace Simulant.Content.U7a.Presets
         [SimOption] public DiagonalSwap HourglassSwap { get; set; }
         [SimOption] public SideSwap SquareSwap { get; set; }
         [SimOption] public SomberDanceBait TankBait { get; set; }
+        [SimOption(IsOptional = true)] public DarklitWaterSwap WaterSwap { get; set; }
         [SimOption] public DarklitDebuff Initial { get; set; }
         [SimOption] public WingSide Wing { get; set; }
         [SimOption] public bool FastOpening { get; set; }
@@ -115,7 +132,7 @@ namespace Simulant.Content.U7a.Presets
         private readonly int[] _towerStates = { -1, -1 };
 
         protected override void PrepareExercise() => AssignPositions(Self, Initial, Solution, HourglassSwap,
-            SquareSwap, TankBait, Wing, Random);
+            SquareSwap, TankBait, Wing, Random, WaterSwap);
 
         protected override SimTimeline BuildExercise()
         {
@@ -325,6 +342,11 @@ namespace Simulant.Content.U7a.Presets
         internal int[] Soakers;
         internal int[] Baiters;
         internal readonly int[] Quadrants = new int[8];
+        /// <summary>
+        /// 繁中服分支新增：引導光之波動與碎靈一擊分散時的位置（同 Quadrants 的排法）。
+        /// 選「引導扇形前」時和 Quadrants 相同；選「碎靈一擊後」時是換位前的位置，碎靈一擊後才走到 Quadrants 的那一側分攤。
+        /// </summary>
+        internal readonly int[] BaitQuadrants = new int[8];
         internal int[] Priority;
         internal int FirstTank;
         internal int SecondTank;
@@ -337,7 +359,8 @@ namespace Simulant.Content.U7a.Presets
         internal Vector2 WingOrigin => Center + new Vector2(RightSafe ? -20 : 20, 40);
 
         internal void AssignPositions(int self, DarklitDebuff initial, DarklitSolution solution, DiagonalSwap diagonal,
-            SideSwap side, SomberDanceBait tanks, WingSide wing, Random random)
+            SideSwap side, SomberDanceBait tanks, WingSide wing, Random random,
+            DarklitWaterSwap waterSwap = DarklitWaterSwap.BeforeProteans)
         {
             initial = initial.ResolveRandom(random);
             var chained = initial == DarklitDebuff.Chain || initial == DarklitDebuff.ChainWater;
@@ -375,14 +398,16 @@ namespace Simulant.Content.U7a.Presets
             else
                 mapping = diagonal == DiagonalSwap.Main ? new[] { 3, 1, 2, 0 } : new[] { 0, 2, 1, 3 };
             Soakers = mapping.Select(i => ring[i]).ToArray();
-            Baiters = _lineup.Where(i => !Cycle.Contains(i)).ToArray();
-            var waterQuadrant = Array.IndexOf(Baiters, Waters[1]);
-            if ((Array.IndexOf(Soakers, Waters[0]) < 2) == (waterQuadrant < 2))
-                (Baiters[waterQuadrant], Baiters[waterQuadrant ^ 2]) = (Baiters[waterQuadrant ^ 2], Baiters[waterQuadrant]);
+            // 繁中服分支：換位規則抽到 DarklitData.SwapWater（同原本的寫法），保留換位前的排列給「碎靈一擊後換」使用。
+            var original = _lineup.Where(i => !Cycle.Contains(i)).ToArray();
+            Baiters = DarklitData.SwapWater(original, Soakers, Waters[0], Waters[1]);
+            var proteanBaiters = waterSwap == DarklitWaterSwap.AfterSpiritTaker ? original : Baiters;
             for (var i = 0; i < 4; i++)
             {
                 Quadrants[Soakers[i]] = i;
                 Quadrants[Baiters[i]] = i;
+                BaitQuadrants[Soakers[i]] = i;
+                BaitQuadrants[proteanBaiters[i]] = i;
             }
             FirstTank = tanks == SomberDanceBait.STInvulnerable || tanks == SomberDanceBait.STThenMT ? 1 : 0;
             SecondTank = tanks == SomberDanceBait.MTThenST ? 1 : tanks == SomberDanceBait.STThenMT ? 0 : FirstTank;
@@ -400,7 +425,7 @@ namespace Simulant.Content.U7a.Presets
 
         internal SimPosition TowerOrBait(int slot)
         {
-            var quadrant = Quadrants[slot];
+            var quadrant = BaitQuadrants[slot];
             var signX = quadrant % 2 == 0 ? -1 : 1;
             var signY = quadrant < 2 ? -1 : 1;
             return SimPosition.Ellipse(Center + (Cycle.Contains(slot) ? new Vector2(signX * 2, signY * 10)
@@ -409,7 +434,8 @@ namespace Simulant.Content.U7a.Presets
 
         internal SimPosition Spread(int slot)
         {
-            var q = Quadrants[slot];
+            // 繁中服分支：碎靈一擊分散時還沒換水（選「碎靈一擊後換」時），用換位前的位置。
+            var q = BaitQuadrants[slot];
             var x = (q % 2 == 0 ? -1 : 1) * (Cycle.Contains(slot) ? 3.4f : 8.2f);
             var y = (q < 2 ? -1 : 1) * (Cycle.Contains(slot) ? q < 2 ? 7.1f : 8.2f : 3.4f);
             return SimPosition.Ellipse(Center + new Vector2(x, y), 0.25f);

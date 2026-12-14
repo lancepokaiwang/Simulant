@@ -28,6 +28,24 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Darklit_follows_the_p4_guide()
+        {
+            // P4-1 龍詩：攻略 PDF（ぬけまる P4）隨機圓後換水、雙坦接力（MT 最遠 → ST 最近）。全程的同名選項同一個值。
+            Assert.Equal("AfterSpiritTaker", TcDefaults.Find("P41光与暗的龙诗", "WaterSwap"));
+            Assert.Equal("MTThenST", TcDefaults.Find("P41光与暗的龙诗", "TankBait"));
+            Assert.Equal("AfterSpiritTaker", TcDefaults.Find("全程", "P4WaterSwap"));
+            Assert.Equal("MTThenST", TcDefaults.Find("全程", "P4TankBait"));
+        }
+
+        [Fact]
+        public void Paradise_regained_waits_in_the_safe_tower()
+        {
+            // P5-2 復樂園：攻略 PDF（ぬけまる P5）DPS 四人先站安全側的塔。
+            Assert.Equal("SafeTower", TcDefaults.Find("P52复乐园", "Wait"));
+            Assert.Equal("SafeTower", TcDefaults.Find("全程", "P5Wait"));
+        }
+
+        [Fact]
         public void Every_key_is_a_preset_name_and_a_property_name()
             => Assert.All(TcDefaults.Keys, key => Assert.Equal(2, key.Split('.').Length));
 
