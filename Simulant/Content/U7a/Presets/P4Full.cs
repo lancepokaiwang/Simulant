@@ -214,9 +214,7 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(BossesRepositionAt, () =>
             {
                 HoldBoss(Scene.Shiva);
-                // 聖龍比希瓦晚約 0.28 秒落地（同原作者時間結晶的跳躍）。
-                JumpBoss(Scene.Shiva, (uint)ActionId.跳跃_光, Center, (float)Math.PI,
-                    () => Scheduler.ScheduleAfter(0.28, () => Scene.Wyrm.ActorMove(new Vector3(Center, 0), (float)Math.PI, 60), "聖龍跟隨落點"));
+                JumpShiva(Center, (float)Math.PI);
                 JumpBoss(Scene.Oracle, (uint)ActionId.跳跃_暗, Center + new Vector2(0, 5), 0);
             }, "希瓦回到場中、暗之巫女到南側，準備光與暗的龍詩");
             _darklit.EmbedInto(timeline, this, DarklitAt, 0.5);
@@ -225,9 +223,11 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(OracleCenterAt, () =>
             {
                 // 兩位首領的位置比照時間結晶預設結尾的死亡輪迴；九場紀錄都是東西各 3.5 米，相同。
-                Scene.Shiva.ActorMove(new Vector3(Center + new Vector2(-3.54f, 0), 0), 0, 90);
-                Scene.Wyrm.ActorMove(new Vector3(Center + new Vector2(-3.54f, 0), 0), 0, 60);
-                Scene.Oracle.ActorMove(new Vector3(Center + new Vector2(3.54f, 0), 0), 0, 90);
+                // 繁中服分支（2026-12-13）：原本只是移動過去（看起來像走回去），改成跳躍。
+                // 〔FF Logs 三場〕死亡輪迴讀條前 1.25～1.35 秒，希瓦放 0x9CEF（跳躍_光）、暗之巫女放 0x9CB5（跳躍_暗），
+                // 同原作者時間結晶預設結尾第二次死亡輪迴前的 AddJump。
+                JumpShiva(Center + new Vector2(-3.54f, 0), 0);
+                JumpBoss(Scene.Oracle, (uint)ActionId.跳跃_暗, Center + new Vector2(3.54f, 0), 0);
                 // 繁中服分支（2026-12-13）：分組照時間結晶的「死亡輪迴（四連）分組」選項（4＋4 或 1＋7）。
                 MoveAll(slot => _crystallize.AkhMornFor(slot, 1), AkhMornFirstHitAt - 1.2, MornAfahCastAt);
             }, "首領回到場中，全隊左右分組");
@@ -253,10 +253,10 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(RepositionAt, () =>
             {
                 // 時間結晶預設開場的位置：希瓦與聖龍在南側面朝南，暗之巫女在場中面朝北。
-                var south = Center + new Vector2(0, 5);
-                Scene.Shiva.ActorMove(new Vector3(south, 0), 0, 90);
-                Scene.Wyrm.ActorMove(new Vector3(south, 0), 0, 60);
-                Scene.Oracle.ActorMove(new Vector3(Center, 0), πf, 90);
+                // 繁中服分支（2026-12-13）：原本只是移動過去，改成跳躍。
+                // 〔FF Logs 三場〕無盡頓悟分攤後約 3.4 秒（死亡輪迴讀條後 18.44 秒），兩位首領同時放 0x9CEF、0x9CB5。
+                JumpShiva(Center + new Vector2(0, 5), 0);
+                JumpBoss(Scene.Oracle, (uint)ActionId.跳跃_暗, Center, πf);
             }, "首領換位");
             _crystallize.EmbedInto(timeline, this, CrystallizeAt);
 
@@ -354,6 +354,11 @@ namespace Simulant.Content.U7a.Presets
                 Scheduler.ScheduleAfter(2.5, () => FinishTimeline?.Invoke(), "回收 P4 完整的模擬實體");
             }
         }
+
+        /// <summary>希瓦用跳躍_光跳到指定位置，聖龍比希瓦晚約 0.28 秒落地（同原作者時間結晶的跳躍）。</summary>
+        private void JumpShiva(Vector2 position, float heading)
+            => JumpBoss(Scene.Shiva, (uint)ActionId.跳跃_光, position, heading,
+                () => Scheduler.ScheduleAfter(0.28, () => Scene.Wyrm.ActorMove(new Vector3(position, 0), heading, 60), "聖龍跟隨落點"));
 
         private void CastEdge()
         {
