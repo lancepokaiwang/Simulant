@@ -1,0 +1,74 @@
+using System.Linq;
+using System.Numerics;
+using static Simulant.Utils.Maths;
+
+namespace Simulant.Content.U7a.Data
+{
+    /// <summary>
+    /// P3-2 啟示的純計算（繁中服分支新增，2026-12-13）：換組、Z 字位子、兩種基準的安全點、跳劈端點、預站位的座標軸。
+    /// 不碰遊戲，可單元測試（Simulant.Tests/ApocalypseDataTests）。
+    /// 〔攻略〕使用者提供的 PDF（Nukemaru 兩套解法，安置基準／啟示基準；和日野巨集「TH 組 D～1、DPS 組 B～3」一致）。
+    /// 點名種類 0 無水、1 短水、2 中水、3 長水（同 P32启示.Orders）；組別 0＝TH 組（原作者的 0 組、左）、1＝DPS 組；
+    /// 位子 0 內左、1 內右、2 外左、3 外右（面向王）。dir8 以北為 0、逆時針遞增；turn 順時針為 +1。
+    /// </summary>
+    internal static class ApocalypseData
+    {
+        /// <summary>
+        /// 換組優先順序 H2、H1、ST、MT、D1～D4（等於原作者的「單分組：H21 > T21 > D1-4（日服）」）。
+        /// 同一種水的兩人，排前者在 TH 組、排後者在 DPS 組；結果等於 PDF 的「原組內排在我後面的人和我相同就換組」
+        /// （MT＞ST＞H1＞H2、D1＞D2＞D3＞D4，由排前者移動）。
+        /// </summary>
+        internal static readonly int[] TcSwapPriority = { 3, 2, 1, 0, 4, 5, 6, 7 };
+
+        /// <summary>〔攻略〕Z 字站位的優先順序 D1＞D2＞MT＞ST＞D3＞H1＞D4＞H2。</summary>
+        internal static readonly int[] TcZOrder = { 4, 5, 0, 1, 6, 2, 7, 3 };
+
+        /// <summary>
+        /// 預站位的座標軸要轉的 dir8 步數：原作者單分組的 0 組在正西（dir8 2），
+        /// 〔攻略〕繁中服 TH 組在 A 和 4 中間（dir8 0.5）、DPS 組在 2 和 C 中間。
+        /// </summary>
+        internal const double TcFrameSteps = -1.5;
+
+        /// <summary>原作者非平衡分組的算法：依優先順序對點名種類穩定排序，第 i 個人的組別為 i % 2。</summary>
+        internal static int[] Groups(int[] kinds, int[] priority)
+        {
+            var groups = new int[kinds.Length];
+            var ordered = priority.OrderBy(slot => kinds[slot]).ToArray();
+            for (var i = 0; i < ordered.Length; i++)
+                groups[ordered[i]] = i % 2;
+            return groups;
+        }
+
+        /// <summary>每組依 Z 字優先順序依序給內左、內右、外左、外右，回傳每個隊員的位子。</summary>
+        internal static int[] ZSeats(int[] groups)
+        {
+            var seats = new int[groups.Length];
+            for (var group = 0; group < 2; group++)
+            {
+                var members = TcZOrder.Where(slot => groups[slot] == group).ToArray();
+                for (var index = 0; index < members.Length; index++)
+                    seats[members[index]] = index;
+            }
+            return seats;
+        }
+
+        // 以下三個是原作者 P32启示.AssignPositions 的公式（照抄，回傳值未取模）。halfStart：正北至西南為 0、東北至正西為 -1。
+        /// <summary>初始地火基準，然後反向找安全區（美服；日服啟示基準）。</summary>
+        internal static int FirstFireDir8(int firstDir8, int turn, int halfStart) => Mod(firstDir8, 4, halfStart) + turn;
+
+        /// <summary>三人安全區基準（日服安置基準／安地基準）。</summary>
+        internal static int GroupSafeDir8(int firstDir8, int turn, int halfStart) => Mod(firstDir8 + turn, 4, halfStart);
+
+        /// <summary>單人安全區基準。</summary>
+        internal static int DriverSafeDir8(int firstDir8, int turn, int halfStart) => Mod(firstDir8 + 2, 4, halfStart) - turn;
+
+        /// <summary>
+        /// 至黑之舞引導坦的方向：起點軸轉 90° 那條軸上、換組後所在那一組的地火安全點旁邊那一端（原作者的算法）。
+        /// 使用者說明（2026-12-13）繁中服就是這樣跑：AC 順時針、ST 沒換組跑 D，跑 B 來不及。
+        /// </summary>
+        internal static int BaitDir8(int threeDir8, int turn, int group) => Mod(threeDir8 + turn + group * 4, 8);
+
+        /// <summary>把原作者單分組的偏移量（0 組在西）轉到繁中服的座標軸（TH 組在北偏西）；左右不變。</summary>
+        internal static Vector2 TcFrame(Vector2 westFrameOffset) => westFrameOffset.RotateDir(TcFrameSteps, 8);
+    }
+}
