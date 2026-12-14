@@ -71,6 +71,7 @@ namespace Simulant.Content.U7a.Presets
                     "　連線的六人依 H1、H2、MT、ST、D4、D3、D2、D1 的順序編為 1 到 6 號，依次踩西北、南、東北、西南、北、東南的塔\n" +
                     "　（塔由西到東：北排 1、5、3，南排 4、2、6；塔的位置與南北向六角星相同）\n" +
                     "　放光圈的兩人依 H1 H2 MT ST D1 D2 D3 D4 的優先順序，前面的在 1 號點（東北）前、後面的在 3 號點（西南）前放第一個光圈（離場中約 3.5 米）\n" +
+                    "　第二個往場外貼著第一個圈放，第三、四個順時針貼著前面的圈盡量靠內，第五個稍微往外，再往 A／C 附近的集合點走\n" +
                     "　第二次強放逐的分攤在 DPS 的斜點：MT／D3 西北、H2／D4 東北、H1／D1 西南、ST／D2 東南"),
             new ComboBoxOption<LightRampantAssignment>(nameof(Assignment), "初始點名",
                 LightRampantAssignment.Random, new Map<LightRampantAssignment>
@@ -176,8 +177,8 @@ namespace Simulant.Content.U7a.Presets
             new Vector2(-8, 0), new Vector2(-5, -6), new Vector2(1.33f, -8),
             new Vector2(7.66f, -10), new Vector2(14, -12)
         };
-        // 日野：起跑點在 1、3 號點前面（東北／西南），路線與數值來源見 LightRampantData（使用者回報，2026-12-12、2026-12-13）。
-        // 原作者路線起點在北北東／南南西，與 1、3 號點差 15 度。
+        // 日野：使用者說明的放法（1、3 號點前起跑，第二個貼著第一個圈往外，之後順時針貼著前面的圈盡量靠內），
+        // 路線與數值來源見 LightRampantData（使用者回報，2026-12-12、2026-12-13）。原作者路線起點在北北東／南南西，與 1、3 號點差 15 度。
         private static readonly Vector2[] JpTrail = LightRampantData.JpTrail;
         private int[] _initialDir16;
         private int[] _chainPriority;
@@ -683,7 +684,10 @@ namespace Simulant.Content.U7a.Presets
                 var last = wave == HammerRounds - 1;
                 var position = last ? OrbArea(Baits[side], false) : HammerArea(side, wave + 1);
                 var next = last ? PowerfulLightAt : HammerAt(wave + 1);
-                Move(Baits[side], position, next - 0.1, last ? 24.49 : next, urgent: true);
+                if (last && _jp)
+                    MoveToStackViaEdge(side, position, next - 0.1, 24.49);
+                else
+                    Move(Baits[side], position, next - 0.1, last ? 24.49 : next, urgent: true);
             }
         }
 
@@ -795,10 +799,19 @@ namespace Simulant.Content.U7a.Presets
             Report(MechanicError.Rule("過量光", new[] { player.Slot }, "過量光疊到五層，以該玩家為中心爆炸。"));
         }
 
-        // 繁中服分支：日野的第一輪兩人只相距 7 米，用較小的誤差，免得兩個 NPC 互相打到（見 LightRampantData）。
+        // 繁中服分支：日野的圈一個貼著一個放，第一輪兩人也只相距 7 米，用較小的誤差（見 LightRampantData）。
         private SimPosition HammerArea(int side, int wave)
-            => Spot(Center + HammerOffset(side, wave),
-                _jp && wave == 0 ? LightRampantData.JpFirstDropTolerance : HammerTolerance);
+            => Spot(Center + HammerOffset(side, wave), _jp ? LightRampantData.JpDropTolerance : HammerTolerance);
+
+        // 繁中服分支：日野放完最後一個圈，先經過場邊（A／C 附近）再去分攤，免得穿過對面那人第二個圈留下的冰圈（見 LightRampantData）。
+        private void MoveToStackViaEdge(int side, SimPosition stack, double arrive, double hold)
+        {
+            var slot = Baits[side];
+            if (IsSolo || !IsSimulated(slot) || !CanDirect(slot))
+                return;
+            var waypoint = Center + Rotate(LightRampantData.JpStackWaypointOffset * (side == 0 ? 1 : -1));
+            Scene.Party[slot].MoveForMechanic(stack, new[] { waypoint }, Origin + arrive, Origin + hold);
+        }
 
         private SimPosition OrbArea(int slot, bool afterFirst) => OrbSafeArea(Center, Side(slot), afterFirst);
 
