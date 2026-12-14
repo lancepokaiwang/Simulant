@@ -100,11 +100,36 @@ namespace Simulant.Tests
         {
             const uint blueMage = 36;
             Assert.False(FruDamageData.ActionDamage.ContainsKey(blueMage));
-            Assert.Equal((uint)FruDamageData.SlotAverage[0], FruDamageShare.DamageFor(blueMage, 0, 7));
+            Assert.Equal((uint)FruDamageData.SlotAverage[0], FruDamageShare.DamageFor(FruDamageData.P1, blueMage, 0, 7));
             var samurai = FruDamageData.ActionDamage[34];
-            var action = samurai.Keys.First();
-            Assert.Equal((uint)samurai[action], FruDamageShare.DamageFor(34, 4, action));
-            Assert.Equal((uint)FruDamageData.JobAverage[34], FruDamageShare.DamageFor(34, 4, 0xFFFFFF));
+            var action = samurai.Keys.First(key => !FruDamageData.P1.ActionDamage[34].ContainsKey(key));
+            Assert.Equal((uint)samurai[action], FruDamageShare.DamageFor(FruDamageData.P1, 34, 4, action));
+            Assert.Equal((uint)FruDamageData.JobAverage[34], FruDamageShare.DamageFor(FruDamageData.P1, 34, 4, 0xFFFFFF));
+        }
+
+        [Fact]
+        public void 每一下先用同一個首領的平均()
+        {
+            // 2026-12-14 ST 回報 P1 傷害永遠不達標：全部首領合計的平均比 P1 低，照抄紀錄那位騎士的 109 下只算到 96.5%。
+            // 悔罪（0x6493）在 P1 是團輔期間用的，同一個首領的平均要比全部首領合計高。
+            const uint paladin = 19, expiacion = 0x6493;
+            var p1 = FruDamageData.P1.ActionDamage[paladin][expiacion];
+            Assert.True(p1 > FruDamageData.ActionDamage[paladin][expiacion]);
+            Assert.Equal((uint)p1, FruDamageShare.DamageFor(FruDamageData.P1, paladin, 1, expiacion));
+            // 沒有指定首領時（不在任何階段）照全部首領合計。
+            Assert.Equal((uint)FruDamageData.ActionDamage[paladin][expiacion], FruDamageShare.DamageFor(null, paladin, 1, expiacion));
+        }
+
+        [Fact]
+        public void 每個首領都有各職業的技能平均()
+        {
+            foreach (var target in FruDamageShare.All)
+            {
+                Assert.NotNull(target.ActionDamage);
+                Assert.True(target.ActionDamage.Count >= 8);
+                foreach (var job in target.ActionDamage)
+                    Assert.True(FruDamageData.ActionDamage.ContainsKey(job.Key));
+            }
         }
     }
 }

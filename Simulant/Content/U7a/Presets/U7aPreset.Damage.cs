@@ -29,11 +29,13 @@ namespace Simulant.Content.U7a.Presets
         protected static CheckBoxOption DamageOption()
             => new CheckBoxOption(nameof(DamageMode), "依輸出扣血（要自己打出該位置的傷害）", false,
                 "勾選時，首領的血量照一份公開通關紀錄（FF Logs）那一場的輸出自動扣，你要用自己的攻擊打掉你那個位置的份；" +
-                "寵物與持續傷害自動扣。你的每一下傷害用紀錄裡同職業同技能的平均（紀錄裡沒有你的職業時用該位置的平均）。" +
+                "寵物與持續傷害自動扣。你的每一下傷害用紀錄裡打同一個首領、同職業同技能的平均（紀錄裡沒有你的職業時用該位置的平均）。" +
                 "首領在狂暴讀完前沒打掉就全滅。不勾選時照原本的時間播放血量。");
 
         // 查詢發生在玩家技能的執行緒，登記與移除發生在副本的執行緒。只用最上層預設的這一份。
-        private readonly ConcurrentDictionary<uint, Action<uint>> _damageTargets = new ConcurrentDictionary<uint, Action<uint>>();
+        // 繁中服分支（2026-12-14）：同時記下這個首領的紀錄資料，練習者的每一下用打同一個首領的技能平均。
+        private readonly ConcurrentDictionary<uint, (FruDamageTarget Data, Action<uint> OnHit)> _damageTargets =
+            new ConcurrentDictionary<uint, (FruDamageTarget Data, Action<uint> OnHit)>();
         private bool _damageHooked;
 
         private void HookPlayerDamage()
@@ -53,19 +55,19 @@ namespace Simulant.Content.U7a.Presets
             var job = (uint)Scene.Party[Self].Entity.Job;
             var slot = Self;
             _host.LogSim(FormattableString.Invariant($"依輸出扣血：開啟。練習者職業編號 {job}，") +
-                (FruDamageData.ActionDamage.ContainsKey(job) ? "使用紀錄裡這個職業每個技能的平均傷害。" : "紀錄裡沒有這個職業，每一下都用這個位置的平均傷害。"));
+                (FruDamageData.ActionDamage.ContainsKey(job) ? "使用紀錄裡這個職業每個技能打同一個首領的平均傷害。" : "紀錄裡沒有這個職業，每一下都用這個位置的平均傷害。"));
             Scene.EntityManager.PlayerDamageResolver = (source, action, target) =>
             {
-                if (!root._damageTargets.ContainsKey(target.Id))
+                if (!root._damageTargets.TryGetValue(target.Id, out var entry))
                     return null;
-                var amount = FruDamageShare.DamageFor(job, slot, action);
+                var amount = FruDamageShare.DamageFor(entry.Data, job, slot, action);
                 // 傷害降低、破滅刻印（死亡刻印）都是造成的傷害降低 90%（使用者說明）。
                 return OutputFactor(slot) < 1 ? (uint)(amount * DamageDownFactor) : amount;
             };
             Scene.EntityManager.PlayerDamageApplied = (source, action, target, amount) =>
             {
-                if (root._damageTargets.TryGetValue(target.Id, out var handler))
-                    handler(amount);
+                if (root._damageTargets.TryGetValue(target.Id, out var entry))
+                    entry.OnHit(amount);
             };
         }
 
@@ -84,10 +86,10 @@ namespace Simulant.Content.U7a.Presets
             return entity.HasStatus(DamageDown) || entity.HasStatus(StatusId.死亡刻印) ? DamageDownFactor : 1;
         }
 
-        internal void RegisterDamageTarget(SimActor actor, Action<uint> onPlayerDamage)
+        internal void RegisterDamageTarget(SimActor actor, FruDamageTarget data, Action<uint> onPlayerDamage)
         {
             HookPlayerDamage();
-            (_root ?? this)._damageTargets[actor.Id] = onPlayerDamage;
+            (_root ?? this)._damageTargets[actor.Id] = (data, onPlayerDamage);
         }
 
         internal void UnregisterDamageTarget(SimActor actor) => (_root ?? this)._damageTargets.TryRemove(actor.Id, out _);
@@ -267,7 +269,7 @@ namespace Simulant.Content.U7a.Presets
             Hp = FruDamageShare.Subtract(_data.MaxHp, FruDamageShare.Total(_data, _startTime));
             _lastDrain = _startTime;
             Show();
-            _owner.RegisterDamageTarget(Actor, amount =>
+            _owner.RegisterDamageTarget(Actor, _data, amount =>
             {
                 // 紀錄裡沒有人打得到這個首領的時段（消失、無法選中）不計算。
                 if (!_running || !FruDamageShare.Hittable(_data, DataTime))

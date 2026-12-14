@@ -94,6 +94,15 @@ namespace Simulant.Content.U7a.Presets
         [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
         [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
         private const double BaseLeadIn = 4;
+
+        /// <summary>
+        /// 依輸出扣血從開怪前幾秒開始算練習者的命中（繁中服分支，2026-12-14）：
+        /// 倒數時詠唱的第一發（例如騎士的聖靈）在詠唱剩滑步時間時就結算，比開怪早約 0.5 秒；
+        /// 原本在開怪才登記首領，這一發不算（ST 回報附的外掛日誌：倒數 −1.5 秒詠唱聖靈，t≈−0.5 結算，沒有扣血）。
+        /// 〔FF Logs〕扣血資料那一場的騎士開怪那一發在零點後 0.67 秒打中，有算在那個位置的份裡。
+        /// 〔自訂〕2 秒：涵蓋正常的倒數讀條，太早出手（實戰會提早開怪）不算。
+        /// </summary>
+        private const double PrepullCreditSeconds = 2;
         protected override double OpeningLeadIn => Math.Max(BaseLeadIn, Countdown);
 
         public P1完整() : base(18, 9707)
@@ -211,9 +220,10 @@ namespace Simulant.Content.U7a.Presets
             foreach (var at in ReturnToCenterAt)
                 timeline.At(at, () => JumpBoss(Boss, FatebreakerJump, Center, Boss.Heading), "首領跳回場中");
             if (DamageActive)
-                timeline.At(0, () =>
+                timeline.At(-PrepullCreditSeconds, () =>
                 {
                     // 依輸出扣血：首領的血量照紀錄扣，練習者自己的份要自己打（取代「首領血量歸零時間」）。
+                    // 繁中服分支（2026-12-14）：提早到開怪前開始，倒數時詠唱的第一發才算得到（見 PrepullCreditSeconds）。
                     _health = new BossHealth(this, "絕命戰士", Boss, FruDamageData.P1, onZero: () => Defeat(true));
                     _health.Start();
                 }, "依輸出扣血：開始");

@@ -8,12 +8,14 @@ namespace Simulant.Content.U7a.Data
     /// </summary>
     internal sealed class FruDamageTarget
     {
-        internal FruDamageTarget(uint maxHp, double logEndsAt, int[] total, int[][] direct)
+        internal FruDamageTarget(uint maxHp, double logEndsAt, int[] total, int[][] direct,
+            Dictionary<uint, Dictionary<uint, int>> actionDamage = null)
         {
             MaxHp = maxHp;
             LogEndsAt = logEndsAt;
             Total = total;
             Direct = direct;
+            ActionDamage = actionDamage ?? new Dictionary<uint, Dictionary<uint, int>>();
         }
 
         /// <summary>首領的血量上限。</summary>
@@ -24,6 +26,12 @@ namespace Simulant.Content.U7a.Data
         internal int[] Total { get; }
         /// <summary>各小隊位置的累計直接傷害（自己的技能與普攻，不含寵物與持續傷害），索引為 [小隊位置][格]。</summary>
         internal int[][] Direct { get; }
+        /// <summary>
+        /// 繁中服分支（2026-12-14）：只算這個首領的命中時，各職業每個技能直接命中一次的平均傷害（九場紀錄），索引為職業編號、技能編號。
+        /// 全部首領合計的平均（FruDamageData.ActionDamage）比 P1 這種團輔密集的階段低，照抄紀錄的打法也打不到紀錄的份
+        /// （P1 騎士只有 96.5%，ST 回報傷害永遠不達標），所以練習者的每一下先查這份。
+        /// </summary>
+        internal Dictionary<uint, Dictionary<uint, int>> ActionDamage { get; }
     }
 
     /// <summary>
@@ -78,11 +86,14 @@ namespace Simulant.Content.U7a.Data
         }
 
         /// <summary>
-        /// 練習者的一次命中造成多少傷害：先查紀錄裡同職業同技能的平均；職業有資料但技能沒有時用職業的平均；
-        /// 職業不在紀錄裡時用這個小隊位置的平均。
+        /// 練習者打 target 一次造成多少傷害：先查紀錄裡打同一個首領、同職業同技能的平均（繁中服分支，2026-12-14）；
+        /// 沒有的話查全部首領合計的同職業同技能平均；職業有資料但技能沒有時用職業的平均；職業不在紀錄裡時用這個小隊位置的平均。
+        /// target 為 null 時不查同一個首領的平均。
         /// </summary>
-        internal static uint DamageFor(uint job, int slot, uint action)
+        internal static uint DamageFor(FruDamageTarget target, uint job, int slot, uint action)
         {
+            if (target != null && target.ActionDamage.TryGetValue(job, out var phase) && phase.TryGetValue(action, out var phaseAmount))
+                return (uint)phaseAmount;
             if (FruDamageData.ActionDamage.TryGetValue(job, out var actions))
                 return (uint)(actions.TryGetValue(action, out var amount) ? amount : FruDamageData.JobAverage[job]);
             return (uint)FruDamageData.SlotAverage[Math.Max(0, Math.Min(7, slot))];

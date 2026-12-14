@@ -2,7 +2,7 @@
 # 用法：在版本庫根目錄執行 python tools/fflogs/gen_fru_damage.py，結果寫到 fflogs_data/FruDamageData.cs，確認後複製到上面的位置。
 # 換主要紀錄時改 CODE；職業依技能名稱判斷（SIG），MT 是 P1 第一次普攻的對象。
 # 階段零點：P1 以樂園絕技開始讀條＝31.11 秒對齊 P1Schedule、P2 四劍斬開始讀條往前 10.3 秒、P3 融合、P4 希瓦可選中、P5 潘多拉可選中。
-# 產生 FruDamageData.cs（第二版）：首領血量與各位置的傷害取自一場紀錄（CODE），每個技能的平均傷害取自資料夾裡的所有紀錄。
+# 產生 FruDamageData.cs（第二版）：首領血量與各位置的傷害取自一場紀錄（CODE），每個技能的平均傷害取自資料夾裡的所有紀錄（第三版起各階段首領分開算，2026-12-14）。
 import json,glob,collections,math,os,sys
 D=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','fflogs_data','') if len(sys.argv)<2 else sys.argv[1]
 CODE='xK9mrQ6aZRqVJ2Td_14'
@@ -27,14 +27,19 @@ def jobs(ev,info):
             n=ab.get(e.get('abilityGameID'))
             if n in SIG: seen[e['sourceID']].add(SIG[n])
     return {s:list(j)[0] for s,j in seen.items() if len(j)==1}
-# 每個技能的平均（所有紀錄）
+# 每個技能的平均（所有紀錄）：acts 是全部首領合計，pacts 是各階段首領分開算（2026-12-14 新增）。
+# 全部首領合計的平均比 P1 這種團輔密集的階段低，照抄紀錄的打法也打不到紀錄的份（P1 騎士只有 96.5%，ST 回報），
+# 所以練習者的每一下先用同一個首領的平均，樣本不足時才用全部首領的平均。
 acts=collections.defaultdict(lambda: collections.defaultdict(list))
+pacts=collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(list)))
+BOSS_NAME={g:n for n,g in BOSS.items()}
 for f in sorted(glob.glob(D+'*_events.json')):
     code=os.path.basename(f)[:-12]; ev,info=load(code); gid={a['id']:a['gameID'] for a in info['masterData']['actors']}
     js=jobs(ev,info)
     for e in ev:
         if e['type']=='damage' and not e.get('tick') and e.get('sourceID') in js and gid.get(e.get('targetID')) in BOSS.values() and e.get('amount',0)>0:
             acts[js[e['sourceID']]][e['abilityGameID']].append(e['amount'])
+            pacts[BOSS_NAME[gid[e['targetID']]]][js[e['sourceID']]][e['abilityGameID']].append(e['amount'])
 # 主要紀錄
 ev,info=load(CODE); gid={a['id']:a['gameID'] for a in info['masterData']['actors']}; t0=info['fight']['startTime']
 T=lambda e:(e['timestamp']-t0)/1000
@@ -87,8 +92,9 @@ for name,g in BOSS.items():
     print('//',name,mx,'end %.2f'%end,'logged %.1f%%'%(100*total[-1]/mx),file=sys.stderr)
 JN={19:'騎士',20:'武僧',21:'戰士',22:'龍騎',23:'吟遊詩人',24:'白魔',25:'黑魔',27:'召喚',28:'學者',30:'忍者',31:'機工',32:'暗騎',33:'占星',34:'武士',35:'赤魔',37:'絕槍',38:'舞者',39:'奪魂',40:'賢者',41:'毒蛇',42:'繪靈'}
 arr=lambda a:'{ '+', '.join(str(int(x)) for x in a)+' }'
-L=['// 這個檔案由 tools/fflogs/gen_fru_damage.py 從 FF Logs 公開通關紀錄產生（2026-12-12），請不要手動修改數值。',
- '// 首領血量與各位置的傷害：一場日野打法的通關紀錄（1117 秒，P1 在狂暴讀條 56% 時打倒）。每個技能的平均傷害：九場通關紀錄合計。',
+L=['// 這個檔案由 tools/fflogs/gen_fru_damage.py 從 FF Logs 公開通關紀錄產生（2026-12-12，2026-12-14 加上各階段首領分開算的技能平均），請不要手動修改數值。',
+ '// 首領血量與各位置的傷害：一場日野打法的通關紀錄（1117 秒，P1 在狂暴讀條 56% 時打倒）。每個技能的平均傷害：九場通關紀錄，',
+ '// 各階段首領分開算（FruDamageTarget 的最後一個參數），樣本少於 3 次的技能用全部首領合計的平均（ActionDamage）。',
  '// 資料只有職業與小隊位置，不含玩家名稱。',
  'using System.Collections.Generic;','','namespace Simulant.Content.U7a.Data','{',
  '    /// <summary>絕伊甸通關紀錄裡各階段首領的累計傷害與每個小隊位置的直接傷害（繁中服分支新增）。用法見 FruDamageShare。</summary>',
@@ -100,8 +106,14 @@ L=['// 這個檔案由 tools/fflogs/gen_fru_damage.py 從 FF Logs 公開通關�
 for name,mx,end,total,direct in out:
     L+=['','        internal static readonly FruDamageTarget %s = new FruDamageTarget(%d, %.2f,'%(name,mx,end),'            new[] %s,'%arr(total),'            new[]','            {']
     L+=['                new[] %s,'%arr(c) for c in direct]
+    L+=['            },','            new Dictionary<uint, Dictionary<uint, int>>','            {']
+    for job in sorted(pacts[name]):
+        a={k:v for k,v in pacts[name][job].items() if len(v)>=3}
+        if not a: continue
+        L.append('                // %s'%JN[job])
+        L.append('                [%d] = new Dictionary<uint, int> { %s },'%(job,', '.join('[0x%X] = %d'%(k,sum(v)//len(v)) for k,v in sorted(a.items()))))
     L+=['            });']
-L+=['','        /// <summary>各職業每個技能直接命中一次的平均傷害（九場紀錄裡對各階段首領的傷害），索引為職業編號、技能編號。</summary>',
+L+=['','        /// <summary>各職業每個技能直接命中一次的平均傷害（九場紀錄裡對各階段首領的傷害合計），索引為職業編號、技能編號。同一個首領的樣本不足時才用這份。</summary>',
  '        internal static readonly Dictionary<uint, Dictionary<uint, int>> ActionDamage = new Dictionary<uint, Dictionary<uint, int>>','        {']
 avg={}
 for job in sorted(acts):
@@ -113,4 +125,17 @@ L+=['        };','        /// <summary>各職業直接命中的平均傷害。</
  '        /// <summary>各小隊位置直接命中的平均傷害（練習者的職業不在紀錄裡時用），取那一場同位置職業的平均。</summary>',
  '        internal static readonly int[] SlotAverage = %s;'%arr([avg[j] for j in SLOT_JOB]),'    }','}']
 open(D+'FruDamageData.cs','w',encoding='utf-8').write('\n'.join(L)+'\n')
+# 檢查（2026-12-14）：主要紀錄各位置照抄自己的打法，用上面的平均換算能打到紀錄的幾 %。
+# 查表順序同 FruDamageShare.DamageFor：同一個首領（樣本 ≥ 3）→ 全部首領（樣本 ≥ 3）→ 職業平均。低於 100% 表示照抄也打不滿那一份。
+def lookup(name,j,a):
+    for v in (pacts[name][j].get(a,[]),acts[j].get(a,[])):
+        if len(v)>=3: return sum(v)//len(v)
+    return avg[j]
+for name,g in BOSS.items():
+    row=[]
+    for i,s in enumerate(SLOT):
+        hits=[e for e in ev if e['type']=='damage' and not e.get('tick') and e.get('sourceID')==s and gid.get(e.get('targetID'))==g and e.get('amount',0)>0]
+        actual=sum(e['amount'] for e in hits)
+        row.append('%s %.1f%%'%(['MT','ST','H1','H2','D1','D2','D3','D4'][i],100*sum(lookup(name,js[s],e['abilityGameID']) for e in hits)/actual) if actual else '-')
+    print('// replicate',name,' '.join(row),file=sys.stderr)
 print('slots',[JN[j] for j in SLOT_JOB],'jobs covered',sorted(JN[j] for j in acts),file=sys.stderr)
