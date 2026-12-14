@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace Simulant.Content.U7a.Data
 {
@@ -19,8 +20,36 @@ namespace Simulant.Content.U7a.Data
         {
             var result = (int[])baiters.Clone();
             var quadrant = Array.IndexOf(result, unchainedWater);
-            if ((Array.IndexOf(soakers, chainedWater) < 2) == (quadrant < 2))
+            if (SameRow(soakers, baiters, chainedWater, unchainedWater))
                 (result[quadrant], result[quadrant ^ 2]) = (result[quadrant ^ 2], result[quadrant]);
+            return result;
+        }
+
+        /// <summary>有線水踩的塔（北或南）和無線水原本引導的排（北或南）相同，也就是要換位。</summary>
+        internal static bool SameRow(int[] soakers, int[] baiters, int chainedWater, int unchainedWater)
+            => (Array.IndexOf(soakers, chainedWater) < 2) == (Array.IndexOf(baiters, unchainedWater) < 2);
+
+        /// <summary>
+        /// 「暗水位置」選項（繁中服分支新增，2026-12-13，使用者想指定要不要換位來練習）〔自訂〕。
+        /// waters：{有線水, 無線水}；sameRow：null 隨機（照抽到的，不改）、true 兩水同排（要換位）、false 不同排。
+        /// 抽到的不符合時只改一個人：練習者自己帶無線水就改有線水，否則改無線水；練習者沒帶水就不會被改成帶水。
+        /// 一排有兩個人，排除練習者後每一排至少還有一個人，所以一定找得到。
+        /// </summary>
+        internal static int[] ArrangeWaters(int[] waters, int[] soakers, int[] baiters, bool? sameRow, int self, Random random)
+        {
+            if (sameRow == null || SameRow(soakers, baiters, waters[0], waters[1]) == sameRow.Value)
+                return waters;
+            var result = (int[])waters.Clone();
+            if (waters[1] == self)
+            {
+                var candidates = soakers.Where(i => i != self && SameRow(soakers, baiters, i, waters[1]) == sameRow.Value).ToArray();
+                result[0] = candidates[random.Next(candidates.Length)];
+            }
+            else
+            {
+                var candidates = baiters.Where(i => i != self && SameRow(soakers, baiters, waters[0], i) == sameRow.Value).ToArray();
+                result[1] = candidates[random.Next(candidates.Length)];
+            }
             return result;
         }
     }

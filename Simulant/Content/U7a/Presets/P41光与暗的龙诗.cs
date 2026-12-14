@@ -53,6 +53,17 @@ namespace Simulant.Content.U7a.Presets
         Left, Right
     }
 
+    // 繁中服分支新增（2026-12-13，使用者想指定要不要換位來練習）：兩個暗水在不在同一排。〔自訂〕
+    internal enum DarklitWaterRows
+    {
+        /// <summary>照抽到的（原作者的抽法，不改）。</summary>
+        Random,
+        /// <summary>兩個暗水同排，要換位。</summary>
+        SameRow,
+        /// <summary>兩個暗水不同排，不用換位。</summary>
+        DifferentRow
+    }
+
     // 繁中服分支新增（2026-12-13，攻略 PDF ぬけまる P4 第 1、5 頁）：兩個暗水同排時，無線水和另一排換位的時機。
     internal enum DarklitWaterSwap
     {
@@ -108,6 +119,13 @@ namespace Simulant.Content.U7a.Presets
                 [DarklitDebuff.Random] = "全隨機", [DarklitDebuff.ChainWater] = "連線 + 水分攤", [DarklitDebuff.Chain] = "連線，無水分攤",
                 [DarklitDebuff.ProteanWater] = "無連線 + 水分攤", [DarklitDebuff.Protean] = "無連線，無水分攤"
             }),
+            // 繁中服分支新增（2026-12-13）。
+            new ComboBoxOption<DarklitWaterRows>(nameof(WaterRows), "暗水位置", DarklitWaterRows.Random, new Map<DarklitWaterRows>
+            {
+                [DarklitWaterRows.Random] = "隨機",
+                [DarklitWaterRows.SameRow] = "兩個暗水同一排（要換位）",
+                [DarklitWaterRows.DifferentRow] = "兩個暗水不同排（不用換位）"
+            }, "指定換塔後兩個暗水在不在同一排，用來練習暗水換位。初始點名指定的你自己的暗水不會被改掉。"),
             new ComboBoxOption<WingSide>(nameof(Wing), "神聖之翼", WingSide.Random, new Map<WingSide>
             {
                 [WingSide.Random] = "隨機", [WingSide.Left] = "左側刀（右側安全）", [WingSide.Right] = "右側刀（左側安全）"
@@ -121,6 +139,7 @@ namespace Simulant.Content.U7a.Presets
         [SimOption] public SomberDanceBait TankBait { get; set; }
         [SimOption(IsOptional = true)] public DarklitWaterSwap WaterSwap { get; set; }
         [SimOption] public DarklitDebuff Initial { get; set; }
+        [SimOption(IsOptional = true)] public DarklitWaterRows WaterRows { get; set; }
         [SimOption] public WingSide Wing { get; set; }
         [SimOption] public bool FastOpening { get; set; }
         protected override bool IsP4 => true;
@@ -132,7 +151,7 @@ namespace Simulant.Content.U7a.Presets
         private readonly int[] _towerStates = { -1, -1 };
 
         protected override void PrepareExercise() => AssignPositions(Self, Initial, Solution, HourglassSwap,
-            SquareSwap, TankBait, Wing, Random, WaterSwap);
+            SquareSwap, TankBait, Wing, Random, WaterSwap, WaterRows);
 
         protected override SimTimeline BuildExercise()
         {
@@ -360,7 +379,7 @@ namespace Simulant.Content.U7a.Presets
 
         internal void AssignPositions(int self, DarklitDebuff initial, DarklitSolution solution, DiagonalSwap diagonal,
             SideSwap side, SomberDanceBait tanks, WingSide wing, Random random,
-            DarklitWaterSwap waterSwap = DarklitWaterSwap.BeforeProteans)
+            DarklitWaterSwap waterSwap = DarklitWaterSwap.BeforeProteans, DarklitWaterRows waterRows = DarklitWaterRows.Random)
         {
             initial = initial.ResolveRandom(random);
             var chained = initial == DarklitDebuff.Chain || initial == DarklitDebuff.ChainWater;
@@ -400,6 +419,9 @@ namespace Simulant.Content.U7a.Presets
             Soakers = mapping.Select(i => ring[i]).ToArray();
             // 繁中服分支：換位規則抽到 DarklitData.SwapWater（同原本的寫法），保留換位前的排列給「碎靈一擊後換」使用。
             var original = _lineup.Where(i => !Cycle.Contains(i)).ToArray();
+            // 繁中服分支：「暗水位置」選項。選隨機時不抽亂數、不改，和原作者相同（同一個種子結果不變）。
+            Waters = DarklitData.ArrangeWaters(Waters, Soakers, original,
+                waterRows == DarklitWaterRows.Random ? (bool?)null : waterRows == DarklitWaterRows.SameRow, self, random);
             Baiters = DarklitData.SwapWater(original, Soakers, Waters[0], Waters[1]);
             var proteanBaiters = waterSwap == DarklitWaterSwap.AfterSpiritTaker ? original : Baiters;
             for (var i = 0; i < 4; i++)
