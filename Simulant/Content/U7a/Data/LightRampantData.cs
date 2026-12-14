@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 
@@ -38,7 +39,7 @@ namespace Simulant.Content.U7a.Data
         /// <item>8.6 米 268.5°：順時針、不碰前兩個圈的最內側。〔使用者〕〔自訂〕</item>
         /// <item>8.2 米 315°：同上；從第三個走過來不穿過第一個圈（16.8 秒起有判定）。〔使用者〕〔自訂〕</item>
         /// <item>10.5 米 355°：往外放，圈的內緣離場中 4.5 米，不蓋住中央塔（半徑 4，第五個冰圈 29.7 秒才消失）。〔使用者〕〔自訂〕
-        /// 第五輪時西北塔的人正經過北塔去分攤，時間差一點會被擦到（模擬只給約 1 秒易傷，不算失誤）。</item>
+        /// 第五輪時西北塔的人正經過北塔去分攤，所以那人改走場邊（<see cref="JpSoakerViaRadius"/>）。</item>
         /// </list>
         /// 對照：使用者那場（換到 3 號點這側）7.6 米 223.5°、8.7 米 263°、9.7 米 313°、11.5 米 351°；
         /// FF Logs 那場 7.87 米 222°、10.44 米 246°、9.2 米 277°、8.91 米 331°。
@@ -53,6 +54,36 @@ namespace Simulant.Content.U7a.Data
         /// 對面那人第二個圈（8.2～9.2 米、45°，18.4～25.1 秒有判定）。〔自訂〕
         /// </summary>
         internal static readonly (float Radius, float Bearing) JpStackWaypoint = (15f, 15f);
+
+        /// <summary>
+        /// 西北、東南塔的人去分攤時經過的點離場中的距離，方位是北、南塔（P23光之失控.StackViaTower）。
+        /// 原作者經過塔中心（16 米），第五輪光錘（19.085 秒）時正好在第五個落點旁邊，模擬重播量到 5.5 米、被擦到。
+        /// 本機模型（.local/analysis/fru_light_rampant；取光錘時間前後 0.3 秒內離落點最近的距離）：16 米 5.47 米、
+        /// 17 米 6.2 米、18 米 6.88 米，而且仍趕得上分攤。〔自訂〕
+        /// </summary>
+        internal const float JpSoakerViaRadius = 18;
+
+        /// <summary>
+        /// P23光之失控.PuddleWaypoint 給的點是不是真的繞路點：不是終點本身，而且從那裡直走到終點不碰到任何圓。
+        /// 暫時過不去時它給的是直線上、圈外的等待點，從那裡還是過不去，不算繞路點。
+        /// 「碰到」的判斷和 PuddleWaypoint 相同：線段離圓心不超過半徑就算。
+        /// </summary>
+        internal static bool IsDetour(Vector2 waypoint, Vector2 destination, IEnumerable<(Vector2 Center, float Radius)> circles)
+        {
+            if (waypoint == destination)
+                return false;
+
+            var travel = destination - waypoint;
+            var lengthSquared = travel.LengthSquared();
+            foreach (var circle in circles)
+            {
+                var offset = waypoint - circle.Center;
+                var fraction = Math.Max(0, Math.Min(1, -Vector2.Dot(offset, travel) / lengthSquared));
+                if ((offset + travel * fraction).LengthSquared() <= circle.Radius * circle.Radius)
+                    return false;
+            }
+            return true;
+        }
 
         /// <summary><see cref="JpDrops"/> 轉 60 度之前的座標，給 P23光之失控.HammerOffset 用。</summary>
         internal static readonly Vector2[] JpTrail = JpDrops.Select(drop => Unrotated(drop.Radius, drop.Bearing)).ToArray();

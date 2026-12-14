@@ -39,6 +39,7 @@ namespace Simulant.Tests
             Assert.Equal(0.25f, LightRampantData.JpDropTolerance);
             Assert.Equal(new[] { (3.5f, 225f), (9.2f, 225f), (8.6f, 268.5f), (8.2f, 315f), (10.5f, 355f) }, LightRampantData.JpDrops);
             Assert.Equal((15f, 15f), LightRampantData.JpStackWaypoint);
+            Assert.Equal(18f, LightRampantData.JpSoakerViaRadius);
             Assert.Equal(5, LightRampantData.JpTrail.Length);
         }
 
@@ -160,6 +161,53 @@ namespace Simulant.Tests
             // 直接走過去的話，分攤點在 42° 時會穿過冰圈。
             var direct = DistanceToSegment(puddle, Drop(4), Rotated(new Vector2(18, 3.8f), false));
             Assert.True(direct < LightRampantData.HammerRadius);
+        }
+
+        [Fact]
+        public void North_west_and_south_east_soakers_pass_the_fifth_drop_on_the_edge()
+        {
+            // 西北、東南塔的人去分攤時經過北、南塔的方向（P23光之失控.StackViaTower），第五輪光錘（19.085 秒）時正好經過。
+            // 北邊靠近沒鏡射那人的第五個落點（355°），南邊靠近鏡射那人的（175°）。
+            foreach (var (bearing, mirrored) in new[] { (0.0, false), (180.0, true) })
+            {
+                var fifth = Drop(4, mirrored);
+                // 原作者經過塔中心（16 米）：會被擦到（模擬重播量到 5.5 米）。
+                Assert.True(Vector2.Distance(FromCompass(16, bearing), fifth) < LightRampantData.HammerRadius);
+                var edge = FromCompass(LightRampantData.JpSoakerViaRadius, bearing);
+                var distance = Vector2.Distance(edge, fifth) - Tolerance;
+                Assert.True(distance > LightRampantData.HammerRadius + 1, $"{bearing}°：只有 {distance:0.00} 米");
+            }
+            // 場地邊界在離場中 19.95 米（P23光之失控.ArenaLimit）。
+            Assert.InRange(LightRampantData.JpSoakerViaRadius, 16, 19);
+        }
+
+        [Fact]
+        public void Center_tower_runners_on_one_side_must_go_around_the_fifth_puddle()
+        {
+            // 第二顆光球後站在場邊（P23光之失控.OrbSafeArea，離場中約 19.6 米）：東北那組在 26° 或 34°，西南那組在 214° 或 206°。
+            // 第五個冰圈到 29.717 秒才消失；NPC 27.38 秒出發，經過時它還在。冰圈判斷用半徑 6 加 0.15 米（P23光之失控）。
+            const float clearance = LightRampantData.HammerRadius + 0.15f;
+            foreach (var (northEast, southWest) in new[] { (26.0, 214.0), (34.0, 206.0) })
+            {
+                var blocked = DistanceToSegment(Drop(4), FromCompass(19.6f, northEast), Vector2.Zero) < clearance
+                    || DistanceToSegment(Drop(4, true), FromCompass(19.6f, southWest), Vector2.Zero) < clearance;
+                Assert.True(blocked, $"{northEast}°／{southWest}° 兩組都能直走");
+            }
+        }
+
+        [Fact]
+        public void A_detour_point_must_reach_the_destination_in_a_straight_line()
+        {
+            var circles = new[] { (Center: Vector2.Zero, Radius: 6.15f) };
+            var destination = new Vector2(0, 10);
+            // 繞到圈的旁邊，從那裡能直走到終點。
+            Assert.True(LightRampantData.IsDetour(new Vector2(7.15f, 5), destination, circles));
+            // 可以直走時，P23光之失控.PuddleWaypoint 直接給終點。
+            Assert.False(LightRampantData.IsDetour(destination, destination, circles));
+            // 暫時過不去時，PuddleWaypoint 給的是直線上、圈外的等待點，從那裡還是過不去。
+            Assert.False(LightRampantData.IsDetour(new Vector2(0, -6.2f), destination, circles));
+            // 剛好擦到圈邊也算碰到（和 PuddleWaypoint 相同）。
+            Assert.False(LightRampantData.IsDetour(new Vector2(6.15f, -5), new Vector2(6.15f, 5), circles));
         }
     }
 }

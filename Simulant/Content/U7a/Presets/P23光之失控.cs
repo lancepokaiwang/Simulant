@@ -754,11 +754,16 @@ namespace Simulant.Content.U7a.Presets
                 var destination = OrbArea(slot, false);
                 var via = StackViaTower(tower);
                 if (via.HasValue)
-                    Scene.Party[slot].MoveForMechanic(destination, new[] { TowerPosition(via.Value) }, hitAt, hitAt + 0.04);
+                    Scene.Party[slot].MoveForMechanic(destination, new[] { StackViaPoint(via.Value) }, hitAt, hitAt + 0.04);
                 else
                     Move(slot, destination, PowerfulLightAt, PowerfulLightAt + 0.04, urgent: true);
             }
         }
+
+        // 繁中服分支：日野的第五個圈在北、南附近（離場中 10.5 米），第五輪光錘（19.085 秒）時西北、東南塔的人正經過北、南塔，
+        // 經過塔中心（16 米）會被擦到（模擬重播量到 5.5 米）。日野改經過同方向、離場中 18 米的場邊（見 LightRampantData）。
+        private Vector2 StackViaPoint(int tower)
+            => _jp ? Center + TowerOffset(tower) * (LightRampantData.JpSoakerViaRadius / OuterTowerRadius) : TowerPosition(tower);
 
         private AreaMechanic ResolveTower(int helperIndex, Vector2 center, int[] expected)
             => HitArea(expected.Length == 1 ? "外圈光塔" : "中央四人塔", TowerArea, center, 0, result =>
@@ -887,6 +892,8 @@ namespace Simulant.Content.U7a.Presets
 
             var actor = Scene.Party[slot];
             var destination = area.Sample(Random) - Center;
+            if (_jp && MoveAroundPuddle(slot, destination, until))
+                return;
             actor.FollowForMechanic(() =>
             {
                 var now = Now;
@@ -895,6 +902,27 @@ namespace Simulant.Content.U7a.Presets
 
                 return Center + PuddleWaypoint(actor.Pos - Center, destination, circles);
             }, Origin + until);
+        }
+
+        // 繁中服分支：日野的第五個圈在北、南附近（離場中 10.5 米，見 LightRampantData），從場邊去中央塔的其中一組直走會穿過它。
+        // 上面的跟隨每一刻重新選繞路點，NPC 走到繞路點會先停下再起步（模擬重播量到約 0.4 秒），衝刺也只看到繞路點為止的距離；
+        // 重播裡最晚 30.74 秒才進塔（30.906 秒結算）。出發時就有繞路點、而且從那裡能直走到終點的話，改用指定途經點的走位一次走完：
+        // 轉彎不停，也按全程判斷要不要衝刺。這時冰圈都已出現、之後只會消失，所以出發時算好的路線一直有效。
+        // 可以直走、或暫時過不去（要在圈外等）時照原作者的跟隨。
+        private bool MoveAroundPuddle(int slot, Vector2 destination, double until)
+        {
+            if (IsSolo || !CanDirect(slot))
+                return false;
+
+            // 和上面的跟隨相同：圈加大 0.15 米。
+            var circles = _icePuddles.Active(Now)
+                .Select(puddle => (puddle.Center - Center, puddle.Radius + 0.15f)).ToArray();
+            var waypoint = PuddleWaypoint(Scene.Party[slot].Pos - Center, destination, circles);
+            if (!LightRampantData.IsDetour(waypoint, destination, circles))
+                return false;
+
+            Scene.Party[slot].MoveForMechanic(Center + destination, new[] { Center + waypoint }, Origin + until, Origin + until);
+            return true;
         }
 
         private Vector2 BanishOffset(int slot, bool spread)
