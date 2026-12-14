@@ -161,12 +161,18 @@ namespace Simulant.Content.U7a.Presets
 
         private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
 
+        // 繁中服分支：讀條開始時鎖定目標，結算打同一人（見 U7aPreset.LockedCastTarget）。
+        private SimActor _tankbusterTarget;
+
         private void StartTankbuster()
-            => Boss.Cast(ActionId.连锁爆印刻, target: TopEnmity(), castTime: TankbusterCastDuration, executeOnFinish: false);
+        {
+            _tankbusterTarget = TopEnmity();
+            Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCastDuration, executeOnFinish: false);
+        }
 
         private void ResolveTankbuster()
         {
-            var tank = TopEnmity();
+            var tank = LockedCastTarget(_tankbusterTarget, TopEnmity);
             // 仇恨列表已排除陣亡者；全員陣亡時沒有目標。
             if (!tank.IsActive || tank.Entity.HP == 0)
                 return;

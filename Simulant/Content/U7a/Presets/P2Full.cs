@@ -85,7 +85,9 @@ namespace Simulant.Content.U7a.Presets
         }
 
         protected override void PrepareBosses(Action<SimActor> ready)
-            => Scene.PrepareIceMaiden(Center, 0, lightForm: false, ready: ready);
+            => Scene.PrepareIceMaiden(Center, 0, lightForm: false, ready: ready, parked: true);
+
+        protected override bool ParksBosses => true;
 
         protected override void PrepareExercise()
         {
@@ -139,6 +141,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支：冰巫女從停放點移到場中（面朝南）出場。
+            Scene.Shiva.ActorSetPos(new Vector3(Center, 0), 0);
             Scene.Shiva.SetTargetable(false);
             Scene.EntityManager.SetCombatTarget(null);
         }

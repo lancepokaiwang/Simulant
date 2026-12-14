@@ -110,6 +110,8 @@ namespace Simulant.Content.U7a.Presets
                 Fixed(Copy(p22, "RedAssignment", nameof(P2RedAssignment), "P2 鏡中奇遇：第二次紅鏡子分配"), FruStrategy.TcRedAssignment),
                 Fixed(Copy(p23, "Strategy", nameof(P2LightRampant), "P2 光之暴走：解法"), FruStrategy.TcLightRampant),
                 Fixed(Copy(p31, "Solution", nameof(P3Relativity), "P3 時間壓縮：解法"), FruStrategy.TcRelativity),
+                // 繁中服分支（2026-12-13）：沒有依據固定哪一種，繁中打法下也可以選。
+                Copy(p31, "SideRule", nameof(P3RelativitySide), "P3 時間壓縮：左右分配"),
                 Fixed(Copy(p32, "Solution", nameof(P3Apocalypse), "P3 啟示：分組及優先順序"), FruStrategy.TcApocalypse),
                 Copy(p32, "SwapMeleeSpread", nameof(P3SwapMelee), "P3 啟示：地火分散近戰互換"),
                 Copy(p32, "SwapRangedSpread", nameof(P3SwapRanged), "P3 啟示：地火分散遠端互換"),
@@ -144,6 +146,7 @@ namespace Simulant.Content.U7a.Presets
         [SimOption(IsOptional = true)] public RedMirrorAssignment P2RedAssignment { get; set; }
         [SimOption(IsOptional = true)] public LightRampantStrategy P2LightRampant { get; set; }
         [SimOption(IsOptional = true)] public RelativitySolution P3Relativity { get; set; }
+        [SimOption(IsOptional = true)] public RelativitySideRule P3RelativitySide { get; set; }
         [SimOption(IsOptional = true)] public ApocalypseSolution P3Apocalypse { get; set; }
         [SimOption(IsOptional = true)] public bool P3SwapMelee { get; set; }
         [SimOption(IsOptional = true)] public bool P3SwapRanged { get; set; }
@@ -177,6 +180,7 @@ namespace Simulant.Content.U7a.Presets
                 RedAssignment = P2RedAssignment,
                 LightRampant = P2LightRampant,
                 Relativity = P3Relativity,
+                RelativitySide = P3RelativitySide,
                 Apocalypse = P3Apocalypse,
                 SwapMeleeSpread = P3SwapMelee,
                 SwapRangedSpread = P3SwapRanged,

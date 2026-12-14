@@ -86,6 +86,8 @@ namespace Simulant.Content.U7a.Presets
             // 串接時已經排進時間軸、還沒執行的節點不再執行（見 Guard）。
             _embedCancelled = true;
             OnStop();
+            // 繁中服分支：子段落收尾時清掉自己的標記（例如換階段時時間結晶還沒回返），放回示範替身的攻擊 1。
+            RestoreStandInMark();
         }
 
         /// <summary>串接時採用使用者單獨練習本預設時存下的選項（職能與示範模式仍以父預設為準）。</summary>
@@ -144,6 +146,13 @@ namespace Simulant.Content.U7a.Presets
             yield return Boss;
         }
 
+        /// <summary>
+        /// 首領一開始停在場外（繁中服分支，使用者要求 2026-12-13，見 Scene.ParkedPosition）：PrepareBosses 以停放方式生成，
+        /// BeforeMainTimeline 把首領移到出場位置，之後顯示 TransitionRevealed 裡的實體；可選中的時間由各階段自己安排。
+        /// 只用於從階段開頭開始的「階段完整」預設；只練單一機制的預設從戰鬥中途開始，首領照舊在場上。
+        /// </summary>
+        protected virtual bool ParksBosses => false;
+
         private void ConcealForTransition()
         {
             foreach (var actor in new[] { Boss, Scene.Shiva, Scene.Oracle, Scene.Pandora, Scene.Wyrm }.Distinct())
@@ -198,6 +207,11 @@ namespace Simulant.Content.U7a.Presets
             if (!IsSolo)
                 Poll(0.1, CheckArena, "電網檢查");
             BeforeMainTimeline();
+            // 繁中服分支：停放的首領在 BeforeMainTimeline 移到出場位置後才顯示（整場串接時由 EmbedPhase 顯示）。
+            if (ParksBosses)
+                foreach (var shown in TransitionRevealed())
+                    if (shown != null && shown.IsActive)
+                        shown.EnableDraw();
             PlayFromOrigin(BuildExercise());
         }
 
@@ -578,6 +592,13 @@ namespace Simulant.Content.U7a.Presets
             foreach (var slot in hit)
                 RefreshStatus(slot, DamageDown, 180, source, 0xA6);
         }
+
+        /// <summary>
+        /// 指定目標讀條的結算對象（繁中服分支，使用者說明 2026-12-13）：讀條開始時鎖定的人還活著就打他，即使讀條中途換 T 也一樣；
+        /// 他在讀條中陣亡時，改打結算當下仇恨最高、還活著的人（二仇）。原本結算時才重抓一仇，讀條中途挑釁會讓死刑打到挑釁的人。
+        /// </summary>
+        internal static SimActor LockedCastTarget(SimActor locked, Func<SimActor> currentTop)
+            => locked != null && locked.IsActive && locked.Entity.HP != 0 ? locked : currentTop();
 
         protected void AttackTopEnmity(ActionId action)
         {

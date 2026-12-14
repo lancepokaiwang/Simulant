@@ -20,5 +20,8 @@ namespace Simulant.Game.FFCS.Client.Game.Control
         public static TargetSystem Instance() => InstancePtr.As<TargetSystem>();
         public MemoryField<IntPtr> Target => Ptr.Field<IntPtr>(0x80);
         public MemoryField<IntPtr> SoftTarget => Ptr.Field<IntPtr>(0x88);
+        // 繁中服分支（2026-12-13）：焦點目標，位移取自上面同一版 FFXIVClientStructs（[FieldOffset(0xF8)] FocusTarget）。
+        // 示範與重播時把替身設成焦點目標，讓練習者看得到替身身上的狀態。
+        public MemoryField<IntPtr> FocusTarget => Ptr.Field<IntPtr>(0xF8);
     }
 }

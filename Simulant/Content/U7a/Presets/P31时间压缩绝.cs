@@ -1,4 +1,5 @@
 using Simulant.Content.U7a.Abilities;
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -20,6 +21,18 @@ namespace Simulant.Content.U7a.Presets
     internal enum RelativitySolution
     {
         CN, CNHTDH, NA, JP
+    }
+
+    /// <summary>
+    /// 繁中服分支新增（2026-12-13，使用者要求）：日服解法裡同點名兩人（TH 長火、DPS 短火）怎麼分左右。
+    /// 附加在最後的列舉值不影響已存的設定。
+    /// </summary>
+    internal enum RelativitySideRule
+    {
+        /// <summary>依職能優先順序：西 ← H1 H2 MT ST D1 D2 D3 D4 → 東（原本的做法）。</summary>
+        RolePriority,
+        /// <summary>依巨集標記：誰先按巨集誰拿 1 號（左），每場隨機；八人頭上出現各自巨集的標記。</summary>
+        Macro
     }
 
     internal enum RelativityDebuff
@@ -49,6 +62,16 @@ namespace Simulant.Content.U7a.Presets
                 [RelativitySolution.NA] = "美服",
                 [RelativitySolution.JP] = "日服（跡部王國改：H1 H2 MT ST D1-4）"
             }),
+            // 繁中服分支新增（2026-12-13，使用者要求）。
+            new ComboBoxOption<RelativitySideRule>(nameof(SideRule), "左右分配（日服解法）", RelativitySideRule.RolePriority, new Map<RelativitySideRule>
+            {
+                [RelativitySideRule.RolePriority] = "依職能優先順序（西 ← H1 H2 MT ST D1-4 → 東）",
+                [RelativitySideRule.Macro] = "依巨集標記（誰先按誰拿 1 號：1 號左、2 號右）"
+            }, "只在攻略解法選「日服（跡部王國改）」時有作用。\n" +
+               "依巨集標記：點名後約 1 秒，八個人頭上出現各自巨集的標記（等於大家都按了巨集，你不用自己按），聊天欄會說明你的分配。\n" +
+               "TH 短火／冰 attack3 正下、TH 中火 stop1 左中、TH 長火 bind1 左下／bind2 右下、\n" +
+               "DPS 短火 attack1 左上／attack2 右上、DPS 中火 stop2 右中、DPS 長火／冰 bind3 正上（上＝黃色沙漏三角形的頂點）。\n" +
+               "同點名的兩人誰拿 1 號每場隨機（模擬誰先按）。標記在時間壓縮·絕結束時清掉。"),
             new ComboBoxOption<RelativityDebuff>(nameof(Initial), "初始點名", RelativityDebuff.Random, new Map<RelativityDebuff>
             {
                 [RelativityDebuff.Random] = "隨機", 
@@ -62,6 +85,7 @@ namespace Simulant.Content.U7a.Presets
         };
 
         [SimOption] public RelativitySolution Solution { get; set; }
+        [SimOption(IsOptional = true)] public RelativitySideRule SideRule { get; set; }
         [SimOption] public RelativityDebuff Initial { get; set; }
         [SimOption] public ExerciseDirection NorthDirection { get; set; }
         [SimOption] public bool FastOpening { get; set; }
@@ -69,7 +93,7 @@ namespace Simulant.Content.U7a.Presets
         private readonly SimActor[] _hourglasses = new SimActor[8];
         private readonly ReturnPoint[] _returnPoints = new ReturnPoint[8];
 
-        protected override void PrepareExercise() => AssignPositions(Self, Initial, Solution, NorthDirection, Random);
+        protected override void PrepareExercise() => AssignPositions(Self, Initial, Solution, NorthDirection, Random, SideRule);
 
         protected override SimTimeline BuildExercise()
         {
@@ -77,6 +101,12 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(0, () => Scene.PlayMapEffect(0x28, 0x20), "切換時間壓縮地板");
             timeline.At(0, () => Scene.Oracle.Cast(ActionId.时间压缩ꞏ绝, target: Scene.Oracle, castTime: FastOpening ? 1 : 9.7f), "時間壓縮·絕讀條");
             timeline.At(10.74, Assign, "時間壓縮點名");
+            if (_macroMarkers)
+            {
+                // 〔自訂〕點名後 1 秒大家按完巨集；時間壓縮·絕結束（破盾一擊之後）清掉〔使用者說明〕。串接時 Complete 不執行，所以用獨立的節點。
+                timeline.At(11.74, ShowMacroMarkers, "巨集標記（依按下順序）");
+                timeline.At(59, ClearMacroMarkers, "清除時間壓縮的巨集標記");
+            }
             timeline.At(10.774, () =>
             {
                 // 无名状态 2459 单独控制头顶计时图标，不随回返状态的切换而移除。
@@ -204,6 +234,29 @@ namespace Simulant.Content.U7a.Presets
             for (var wave = 0; wave < 3; wave++)
                 Status(StackTargets[wave], StatusId.延迟咏唱黑暗神圣, 11.1f + wave * 10);
             MoveAll(i => FirePosition(i, 0), 20.7, 22.05);
+        }
+
+        // ── 依巨集標記（繁中服分支新增，2026-12-13，使用者要求；資料見 RelativityMacroData）──
+        private bool _macroMarkers;
+
+        private void ShowMacroMarkers()
+        {
+            for (var slot = 0; slot < 8; slot++)
+                MarkPartyMember(slot, RelativityMacroData.Marker(Codes[slot]));
+
+            var code = Codes[Self];
+            var who = IsSpectating ? $"{Roles[Self]}（替身）" : "你";
+            var message = $"【時間壓縮】{who}是 {RelativityMacroData.DebuffName(code)}，標記 {RelativityMacroData.MarkerName(code)}，" +
+                $"去{RelativityMacroData.PositionName(code)}（上＝黃色沙漏三角形的頂點）。";
+            _host.LogSim(message);
+            GameChat.SendEcho(message, playSound: false);
+        }
+
+        private void ClearMacroMarkers()
+        {
+            ClearPartyMarks();
+            // 巨集標記用到攻擊 1，清掉後放回示範替身的攻擊 1。
+            RestoreStandInMark();
         }
 
         private void SpawnHourglasses()
@@ -368,9 +421,11 @@ namespace Simulant.Content.U7a.Presets
         internal int[] StackTargets;
         private RelativitySolution _solution;
 
-        internal void AssignPositions(int self, RelativityDebuff debuff, RelativitySolution solution, ExerciseDirection north, Random random)
+        internal void AssignPositions(int self, RelativityDebuff debuff, RelativitySolution solution, ExerciseDirection north, Random random,
+            RelativitySideRule sideRule = RelativitySideRule.RolePriority)
         {
             _solution = solution;
+            _macroMarkers = solution == RelativitySolution.JP && sideRule == RelativitySideRule.Macro;
             var initial = (int)debuff;
             _northDir8 = (int)north.ResolveRandom(random);
             var iceOnSupport = initial == 0 ? self < 4 : initial == 1 && self < 4 ? false :
@@ -396,6 +451,10 @@ namespace Simulant.Content.U7a.Presets
             for (var round = 0; round < 3; round++)
                 StackTargets[round] = Enumerable.Range(0, 8).Where(i => !HasFire(i, round) && !StackTargets.Take(round).Contains(i))
                     .OrderBy(_ => random.Next()).First();
+            // 繁中服分支：依巨集標記時，同點名兩人的左右改成依誰先按巨集（每場隨機）。放在最後抽，
+            // 其他隨機結果（點名、沙漏旋轉、分攤對象）和「依職能優先順序」相同；不用這個方式時不多抽，舊的重播結果不變。
+            if (_macroMarkers)
+                RelativityMacroData.AssignByPressOrder(Codes, random);
         }
 
         internal static int Kind(int code) => code == 1 || code == 9 ? 0 : code == 0 || code == 5 || code == 6 ? 1 : code == 2 || code == 7 ? 2 : 3;

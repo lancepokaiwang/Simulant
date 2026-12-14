@@ -42,6 +42,8 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\TurnOfHeavensData.cs" Link="Linked\TurnOfHeavensData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\LightRampantData.cs" Link="Linked\LightRampantData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\ApocalypseData.cs" Link="Linked\ApocalypseData.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\RelativityMacroData.cs" Link="Linked\RelativityMacroData.cs" />
+		<Compile Include="..\Simulant\Game\FFCS\Client\Game\UI\MarkerType.cs" Link="Linked\MarkerType.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\DarklitData.cs" Link="Linked\DarklitData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\AkhMornData.cs" Link="Linked\AkhMornData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\ParadiseData.cs" Link="Linked\ParadiseData.cs" />

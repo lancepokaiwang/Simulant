@@ -127,7 +127,11 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareDarklit(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareDarklit(ready, parked: true);
+
+        // 繁中服分支：希瓦、暗之巫女、聖龍停在場外。BeforeMainTimeline 本來就會把希瓦、聖龍移到出場位置，
+        // 暗之巫女在「暗之巫女出現」時移位；希瓦到 0 秒才可選中（原本單獨練習時一生成就可選中，開場前假隊友會先打）。
+        protected override bool ParksBosses => true;
 
         protected override void PrepareExercise()
         {

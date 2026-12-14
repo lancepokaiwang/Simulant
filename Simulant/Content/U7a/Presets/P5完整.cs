@@ -106,9 +106,16 @@ namespace Simulant.Content.U7a.Presets
             {
                 Scene.LockPandoraFacing();
                 ready(actor);
-            }, heading: 0, maxHp: PandoraMaxHp, targetable: false);
+            }, heading: 0, maxHp: PandoraMaxHp, targetable: false, parked: true);
 
-        protected override void BeforeMainTimeline() => Scene.PreparePandoraParty(Self, openingStun: true);
+        protected override bool ParksBosses => true;
+
+        protected override void BeforeMainTimeline()
+        {
+            // 繁中服分支：潘多拉從停放點移到場中出場，面向 0（面朝南，同原本生成時）。
+            Scene.Pandora.ActorSetPos(new Vector3(Center, 0), 0);
+            Scene.PreparePandoraParty(Self, openingStun: true);
+        }
 
         protected override SimTimeline BuildExercise()
         {

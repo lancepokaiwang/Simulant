@@ -102,7 +102,10 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareOracle(ready);
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareOracle(ready, parked: true);
+
+        // 繁中服分支：暗之巫女停在場外；BeforeMainTimeline 本來就會移到出場位置（隱藏），融合後才顯示。
+        protected override bool ParksBosses => true;
 
         protected override void PrepareExercise()
         {
@@ -110,7 +113,11 @@ namespace Simulant.Content.U7a.Presets
             _apocalypse = new P32启示();
             // 全程設定攻略方式時照它（FruStrategy），取代各段存下的打法。
             var strategy = RunStrategy;
-            _relativity.EmbedWithSavedOptions(this, strategy == null ? (Action)null : () => _relativity.Solution = strategy.Relativity);
+            _relativity.EmbedWithSavedOptions(this, strategy == null ? (Action)null : () =>
+            {
+                _relativity.Solution = strategy.Relativity;
+                _relativity.SideRule = strategy.RelativitySide;
+            });
             _apocalypse.EmbedWithSavedOptions(this, strategy == null ? (Action)null : () =>
             {
                 _apocalypse.Solution = strategy.Apocalypse;
@@ -274,9 +281,12 @@ namespace Simulant.Content.U7a.Presets
         private SimActor HaloTarget()
             => Scene.Oracle.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
 
+        // 繁中服分支：讀條開始時鎖定目標，結算打同一人（見 U7aPreset.LockedCastTarget）。
+        private SimActor _haloTarget;
+
         private void CastBlackHalo()
         {
-            var target = HaloTarget();
+            var target = _haloTarget = HaloTarget();
             if (target == null)
                 return;
             CastFrom(Scene.Oracle, (ActionId)BlackHalo, BlackHaloCast, (float)Scene.Oracle.Pos.HeadingTo(target.Pos));
@@ -284,7 +294,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveBlackHalo()
         {
-            var target = HaloTarget();
+            var target = LockedCastTarget(_haloTarget, HaloTarget);
             if (target == null)
                 return;
 

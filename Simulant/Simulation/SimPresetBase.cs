@@ -639,14 +639,90 @@ namespace Simulant.Simulation
                 if (marking)
                 {
                     _demoMarkWorld = _host.WorldGeneration;
+                    Scene.StandInMarkWorld = _demoMarkWorld;
                     Scene.Mark(DemoMarker, standIn);
                 }
                 else
+                {
+                    Scene.StandInMarkWorld = -1;
                     Scene.ClearMark(DemoMarker);
+                }
             }
             catch (Exception ex)
             {
                 _host.LogWarning($"示範替身的標記沒有成功：{ex.Message}");
+            }
+
+            if (marking)
+                FocusStandIn(standIn);
+        }
+
+        /// <summary>
+        /// 繁中服分支（使用者要求 2026-12-13）：機制清掉自己放的頭上標記後，把攻擊 1 放回替身頭上。
+        /// 例如時間結晶的藍色點名用攻擊 1～4，會把替身的攻擊 1 移走。只在示範或重播、而且本場標過替身時才放；
+        /// 串接的子段落也可以呼叫（標過與否記在共用的場景上）。焦點目標不受頭上標記影響，不重設。
+        /// </summary>
+        protected internal void RestoreStandInMark()
+        {
+            var standIn = Scene?.StandIn;
+            if (standIn == null || !standIn.IsActive || Scene.StandInMarkWorld < 0 || Scene.StandInMarkWorld != _host.WorldGeneration)
+                return;
+
+            try
+            {
+                Scene.Mark(DemoMarker, standIn);
+            }
+            catch (Exception ex)
+            {
+                _host.LogWarning($"示範替身的標記沒有放回：{ex.Message}");
+            }
+        }
+
+        // ── 替身設為焦點目標（繁中服分支，使用者要求 2026-12-13）──
+        // 只有頭上標記時看不到替身身上的狀態；使用者手動用 /focustarget 設成焦點目標後可以看到。
+        // 做法：直接寫遊戲 TargetSystem 的焦點目標欄位（位移見 TargetSystem.FocusTarget）。模擬結束時若焦點還是替身就清掉。
+        private IntPtr _focusedStandIn;
+
+        private void FocusStandIn(SimActor standIn)
+        {
+            try
+            {
+                if (Simulant.Game.FFCS.Client.Game.Control.TargetSystem.InstancePtr == IntPtr.Zero)
+                {
+                    _host.LogWarning("示範替身沒有設成焦點目標：找不到遊戲的目標系統。");
+                    return;
+                }
+
+                var targets = Simulant.Game.FFCS.Client.Game.Control.TargetSystem.Instance();
+                targets.FocusTarget.Set(standIn.Address);
+                _focusedStandIn = standIn.Address;
+                _host.LogVerbose("示範替身已設為焦點目標。");
+            }
+            catch (Exception ex)
+            {
+                _host.LogWarning($"示範替身沒有設成焦點目標：{ex.Message}");
+            }
+        }
+
+        private void ClearStandInFocus()
+        {
+            var focused = _focusedStandIn;
+            _focusedStandIn = IntPtr.Zero;
+            if (focused == IntPtr.Zero)
+                return;
+
+            try
+            {
+                if (Simulant.Game.FFCS.Client.Game.Control.TargetSystem.InstancePtr == IntPtr.Zero)
+                    return;
+                var targets = Simulant.Game.FFCS.Client.Game.Control.TargetSystem.Instance();
+                // 使用者中途自己換了焦點目標就不動。
+                if (targets.FocusTarget.Get() == focused)
+                    targets.FocusTarget.Set(IntPtr.Zero);
+            }
+            catch (Exception ex)
+            {
+                _host.LogWarning($"清除焦點目標失敗：{ex.Message}");
             }
         }
 
@@ -659,6 +735,9 @@ namespace Simulant.Simulation
                 _spectating = false;
                 RemoveSpectatorStatuses();
             }
+
+            // 繁中服分支：替身被回收前先清掉指向它的焦點目標。
+            ClearStandInFocus();
 
             if (_demoMarkWorld < 0 || _demoMarkWorld != _host.WorldGeneration)
                 return;

@@ -243,7 +243,12 @@ namespace Simulant.Content.U7a.Presets
             }
             var water = new MechanicGroup(mechanics);
             if (round == 2)
-                water.Resolved = _ => ClearPartyMarks();
+                water.Resolved = _ =>
+                {
+                    ClearPartyMarks();
+                    // 繁中服分支（使用者要求 2026-12-13）：分組標記可能用到攻擊 1，清掉後放回示範替身的攻擊 1。
+                    RestoreStandInMark();
+                };
             Scene.Run(water);
         }
 

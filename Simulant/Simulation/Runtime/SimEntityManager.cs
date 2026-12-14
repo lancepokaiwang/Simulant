@@ -299,6 +299,11 @@ namespace Simulant.Simulation.Runtime
 
                 if (target != null && Party.Count > 1 && _partyService?.IsOwnedBy(this) == true && !_partyEnmity.ContainsKey(target))
                     RegisterPartyEnmity(target, DefaultPartyEnmity.Take(Party.Count).ToArray());
+                // 繁中服分支（2026-12-13）：診斷用。使用者回報開打前假隊友就先打首領；假隊員只打可選中的目標，
+                // 記下設定當時目標能不能選中，之後再發生時可以從日誌對到是哪一步。
+                Simulant.Core.PluginHost.Instance?.LogVerbose(target == null
+                    ? "[戰鬥目標] 清除假隊員的共同攻擊目標。"
+                    : $"[戰鬥目標] 假隊員的共同攻擊目標設為 {target.Id:X8}（目前{(target.Entity.IsTargetable ? "可以" : "不可")}選中）。");
                 _behaviors.SetTarget(target);
                 if (target == null)
                     StopLimitBreakCharge();

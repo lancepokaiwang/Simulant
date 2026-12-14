@@ -27,6 +27,7 @@ namespace Simulant.Content.U7a.Presets
         internal LightRampantStrategy LightRampant { get; set; }
         // P3
         internal RelativitySolution Relativity { get; set; }
+        internal RelativitySideRule RelativitySide { get; set; }
         internal ApocalypseSolution Apocalypse { get; set; }
         internal bool SwapMeleeSpread { get; set; }
         internal bool SwapRangedSpread { get; set; }

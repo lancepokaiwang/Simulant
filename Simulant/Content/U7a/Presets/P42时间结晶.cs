@@ -1197,6 +1197,8 @@ namespace Simulant.Content.U7a.Presets
             for (var number = 1; number <= 4; number++)
                 Scene.ClearMark((MarkerType)(number - 1));
             _markersOwned = false;
+            // 繁中服分支（使用者要求 2026-12-13）：藍色點名的攻擊 1～4 會把示範替身的攻擊 1 移走，清掉後放回。
+            RestoreStandInMark();
         }
 
         private void Return()

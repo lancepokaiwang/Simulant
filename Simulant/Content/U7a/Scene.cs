@@ -78,6 +78,13 @@ namespace Simulant.Content.U7a
         }
 
         internal static readonly Vector2 Center = new Vector2(100, 100);
+
+        /// <summary>
+        /// 階段完整的首領停放點（繁中服分支，使用者要求 2026-12-13）：首領一開始就生成在這裡，不可選中、不顯示，
+        /// 到該階段出場時才瞬移到出場位置。原本生成在場中，開場前假隊友會先打首領，首領也會在場中閃現。
+        /// 位置沿用原作者停放分身的寫法（場中往北 300 米）。
+        /// </summary>
+        internal static readonly Vector2 ParkedPosition = Center + new Vector2(0, -300);
         internal const ushort LightShivaModel = 4375;
         internal const ushort LightShivaTransformation = 546;
         internal const byte LightShivaModelAttributes = 0xFC;
@@ -136,11 +143,11 @@ namespace Simulant.Content.U7a
             }, ready);
         }
 
-        internal void PrepareOracle(Action<SimActor> ready)
-            => SpawnOracle(Center, () => ready(Oracle), 17831, 0xA55BFF);
+        internal void PrepareOracle(Action<SimActor> ready, bool parked = false)
+            => SpawnOracle(Center, () => ready(Oracle), 17831, 0xA55BFF, parked);
 
         /// <summary>生成冰巫女并设置开场形态，交给预设安排第一次普攻和建立仇恨的时刻。</summary>
-        internal void PrepareIceMaiden(Vector2 position, float heading, bool lightForm, Action<SimActor> ready)
+        internal void PrepareIceMaiden(Vector2 position, float heading, bool lightForm, Action<SimActor> ready, bool parked = false)
         {
             var spec = new NetworkNpcSpawnSpec
             {
@@ -152,6 +159,7 @@ namespace Simulant.Content.U7a
                 Heading = heading,
                 Level = 100
             };
+            Park(spec, parked);
             if (lightForm)
             {
                 spec.ModelAttributeFlags = LightShivaModelAttributes;
@@ -162,17 +170,18 @@ namespace Simulant.Content.U7a
                 Shiva = actor;
                 if (lightForm)
                     actor.SetStatus(StatusId.武器状态, 0, LightShivaTransformation);
+                HideIfParked(actor, parked);
                 ready(actor);
             });
         }
 
         /// <summary>按龙诗开场布置暗之巫女、希瓦、圣龙和满血水晶。</summary>
-        internal void PrepareDarklit(Action<SimActor> ready)
+        internal void PrepareDarklit(Action<SimActor> ready, bool parked = false)
         {
             var actorReady = WhenAllActorsReady(6, () => ready(Oracle));
-            SpawnOracle(Center + new Vector2(0, 5), actorReady);
-            SpawnShiva(Center, πf, actorReady);
-            SpawnWyrm(Center, πf, actorReady);
+            SpawnOracle(Center + new Vector2(0, 5), actorReady, parked: parked);
+            SpawnShiva(Center, πf, actorReady, parked);
+            SpawnWyrm(Center, πf, actorReady, parked);
             SpawnCrystal(201481, actorReady);
         }
 
@@ -205,7 +214,7 @@ namespace Simulant.Content.U7a
         }
 
         /// <summary>生成本轮 P5 的潘多拉，完整阶段可指定开场血量和朝向。</summary>
-        internal void PreparePandora(Action<SimActor> ready, float heading = πf, uint? maxHp = null, bool targetable = true)
+        internal void PreparePandora(Action<SimActor> ready, float heading = πf, uint? maxHp = null, bool targetable = true, bool parked = false)
         {
             var spec = new NetworkNpcSpawnSpec
             {
@@ -218,11 +227,13 @@ namespace Simulant.Content.U7a
             };
             if (maxHp.HasValue)
                 spec.MaxHealthPoints = maxHp.Value;
+            Park(spec, parked);
             EntityManager.SpawnNetworkBNpc(spec, actor =>
             {
                 Pandora = actor;
                 if (!targetable)
                     actor.SetTargetable(false);
+                HideIfParked(actor, parked);
                 actor.SetPartyEnmity(Party.Count == 1 ? new[] { 100 } : new[] { 100, 32, 2, 2, 4, 4, 3, 3 });
                 actor.FollowTopEnmity = EnmityFollowMode.FacingOnly;
                 ready(actor);
@@ -296,9 +307,9 @@ namespace Simulant.Content.U7a
                 textIndex, 2, nameId, nameId == PandoraNameId && Pandora != null && Pandora.IsActive ? Pandora.Id : SimCombatLog.NoTarget);
         }
 
-        private void SpawnOracle(Vector2 position, Action ready, uint baseId = 17835, uint layoutId = 0xA55C02)
+        private void SpawnOracle(Vector2 position, Action ready, uint baseId = 17835, uint layoutId = 0xA55C02, bool parked = false)
         {
-            EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
+            var spec = new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = baseId,
                 BNpcNameId = 9832,
@@ -306,16 +317,19 @@ namespace Simulant.Content.U7a
                 Pos = new Vector3(position, 0),
                 Heading = πf,
                 Level = 100
-            }, actor =>
+            };
+            Park(spec, parked);
+            EntityManager.SpawnNetworkBNpc(spec, actor =>
             {
                 Oracle = actor;
+                HideIfParked(actor, parked);
                 ready();
             });
         }
 
-        private void SpawnShiva(Vector2 position, float heading, Action ready)
+        private void SpawnShiva(Vector2 position, float heading, Action ready, bool parked = false)
         {
-            EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
+            var spec = new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = 17833,
                 BNpcNameId = 12809,
@@ -324,28 +338,50 @@ namespace Simulant.Content.U7a
                 Pos = new Vector3(position, 0),
                 Heading = heading,
                 Level = 100
-            }, actor =>
+            };
+            Park(spec, parked);
+            EntityManager.SpawnNetworkBNpc(spec, actor =>
             {
                 Shiva = actor;
+                HideIfParked(actor, parked);
                 ready();
             });
         }
 
-        private void SpawnWyrm(Vector2 position, float heading, Action ready)
+        private void SpawnWyrm(Vector2 position, float heading, Action ready, bool parked = false)
         {
-            EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
+            var spec = new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = 17834,
                 BNpcNameId = 9324,
                 Pos = new Vector3(position, 0),
                 Heading = heading,
                 Level = 100
-            }, actor =>
+            };
+            Park(spec, parked);
+            EntityManager.SpawnNetworkBNpc(spec, actor =>
             {
                 Wyrm = actor;
                 Wyrm.SetTargetable(false);
+                HideIfParked(actor, parked);
                 ready();
             });
+        }
+
+        // 繁中服分支：停放的首領生成在停放點、不可選中（假隊員只打可選中的目標），就緒後不顯示；
+        // 出場時由各階段移到出場位置、顯示並設為可選中（見 U7aPreset.ParksBosses）。
+        private static void Park(NetworkNpcSpawnSpec spec, bool parked)
+        {
+            if (!parked)
+                return;
+            spec.Pos = new Vector3(ParkedPosition, 0);
+            spec.Targetable = false;
+        }
+
+        private static void HideIfParked(SimActor actor, bool parked)
+        {
+            if (parked)
+                actor.Entity.DisableDraw();
         }
 
         /// <summary>

@@ -37,6 +37,11 @@ namespace Simulant.Simulation
         internal string StandInLabel { get; private set; } = StandInPrefix;
         /// <summary>替身名字裡「示範」後面的部分（職能加職業簡稱）。</summary>
         internal string StandInBaseName { get; private set; }
+        /// <summary>
+        /// 繁中服分支（2026-12-13）：替身頭上的示範標記是在哪一個世界序號標上的；-1 表示沒有標。
+        /// 放在場景上，讓串接的子段落（例如時間結晶）清掉自己的標記後也能放回替身的標記。
+        /// </summary>
+        internal int StandInMarkWorld { get; set; } = -1;
 
         internal SimActor MT => EntityManager.GetPartyMember(1);
         internal SimActor ST => EntityManager.GetPartyMember(2);

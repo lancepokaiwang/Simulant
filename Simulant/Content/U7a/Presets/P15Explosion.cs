@@ -161,6 +161,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
+        private SimActor _tankbusterTarget;
 
         private static ActionId TowerAction(int count)
             => count == 1 ? ActionId.踩塔_爆炸1 : count == 2 ? ActionId.踩塔_爆炸2 : count == 3 ? ActionId.踩塔_爆炸3 : ActionId.踩塔_爆炸4;
@@ -171,12 +172,14 @@ namespace Simulant.Content.U7a.Presets
             var timeline = new SimTimeline()
                 .At(0, () =>
                 {
-                    Boss.Cast(ActionId.连锁爆印刻, target: TopEnmity(), castTime: TankbusterCast, executeOnFinish: false);
+                    // 繁中服分支：讀條開始時鎖定目標，結算打同一人（見 U7aPreset.LockedCastTarget）。
+                    _tankbusterTarget = TopEnmity();
+                    Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCast, executeOnFinish: false);
                     MoveAll(slot => NeutralPosition, 3, TowersAppearAt + ReactionDelay, urgent: true);
                 }, "連鎖爆印銘刻讀條，全隊在首領南側集合")
                 .At(TankbusterCast, () =>
                 {
-                    var tank = TopEnmity();
+                    var tank = LockedCastTarget(_tankbusterTarget, TopEnmity);
                     // 仇恨列表已排除陣亡者；全員陣亡時沒有目標。
                     if (!tank.IsActive || tank.Entity.HP == 0)
                         return;

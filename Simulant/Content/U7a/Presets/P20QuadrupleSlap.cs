@@ -56,7 +56,8 @@ namespace Simulant.Content.U7a.Presets
 
         private void UseInvulnerability()
         {
-            var tank = TopEnmity();
+            // 繁中服分支：開無敵的是第一擊讀條鎖定的人。
+            var tank = LockedCastTarget(_firstCastTarget, TopEnmity);
             var slot = Scene.Party.IndexOf(tank);
             if (slot < 0 || !IsSimulated(slot) || !Invulnerability.TryGetValue((uint)tank.Entity.Job, out var invulnerable))
                 return;
@@ -68,6 +69,8 @@ namespace Simulant.Content.U7a.Presets
         private const double SecondCastAt = FirstCast + 1.7;
         private const float SecondCast = 2.5f;
         private SimActor _firstTarget;
+        // 繁中服分支：兩擊各自在讀條開始時鎖定目標，結算打同一人（見 U7aPreset.LockedCastTarget）。
+        private SimActor _firstCastTarget, _secondCastTarget;
 
         protected override double OpeningLeadIn => 4;
 
@@ -89,7 +92,11 @@ namespace Simulant.Content.U7a.Presets
 
         protected override SimTimeline BuildExercise()
             => new SimTimeline()
-                .At(0, () => Scene.Shiva.Cast(ActionId.四剑斩_第一击, target: TopEnmity(), castTime: FirstCast, executeOnFinish: false), "四劍斬第一擊讀條")
+                .At(0, () =>
+                {
+                    _firstCastTarget = TopEnmity();
+                    Scene.Shiva.Cast(ActionId.四剑斩_第一击, target: _firstCastTarget, castTime: FirstCast, executeOnFinish: false);
+                }, "四劍斬第一擊讀條")
                 .At(FirstCast - 1.5, () =>
                 {
                     if (Handling == QuadrupleSlapHandling.MtInvulnerable)
@@ -97,7 +104,7 @@ namespace Simulant.Content.U7a.Presets
                 }, "MT 開無敵")
                 .At(FirstCast, () =>
                 {
-                    _firstTarget = TopEnmity();
+                    _firstTarget = LockedCastTarget(_firstCastTarget, TopEnmity);
                     Scene.Shiva.ExecuteActionEffect(ActionId.四剑斩_第一击, _firstTarget, null, null, 1, 0.6f);
                 }, "四劍斬第一擊")
                 .At(FirstCast + 0.5, () =>
@@ -112,10 +119,14 @@ namespace Simulant.Content.U7a.Presets
                             Scene.EntityManager.UsePartyEnmityAction(tank, true, Scene.Shiva);
                     }
                 }, "隊友坦克挑釁")
-                .At(SecondCastAt, () => Scene.Shiva.Cast(ActionId.四剑斩_第二击, target: TopEnmity(), castTime: SecondCast, executeOnFinish: false), "四劍斬第二擊讀條")
+                .At(SecondCastAt, () =>
+                {
+                    _secondCastTarget = TopEnmity();
+                    Scene.Shiva.Cast(ActionId.四剑斩_第二击, target: _secondCastTarget, castTime: SecondCast, executeOnFinish: false);
+                }, "四劍斬第二擊讀條")
                 .At(SecondCastAt + SecondCast, () =>
                 {
-                    var target = TopEnmity();
+                    var target = LockedCastTarget(_secondCastTarget, TopEnmity);
                     Scene.Shiva.ExecuteActionEffect(ActionId.四剑斩_第二击, target, null, null, 1, 0.6f);
                     if (ReferenceEquals(target, _firstTarget) && !InvulnerabilityStatuses.Any(status => target.Entity.HasStatus(status)))
                         _host.LogSim("四劍斬兩擊都打在同一人身上：實戰需要無敵，否則會因易傷死亡。");
