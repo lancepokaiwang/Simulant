@@ -236,7 +236,9 @@ namespace Simulant.UI
             var miNote = new ToolStripMenuItem("編輯備註", null, (sender, e) => EditNote(_grid.CurrentCell?.RowIndex ?? -1)) { ShortcutKeyDisplayString = "F2" };
             var miDelete = new ToolStripMenuItem("刪除", null, (sender, e) => DeleteSelected()) { ShortcutKeyDisplayString = "Delete" };
             var miShow = new ToolStripMenuItem("在檔案總管中顯示", null, (sender, e) => OpenFolder(SelectedRows().FirstOrDefault()?.Entry.Path));
-            _menu.Items.AddRange(new ToolStripItem[] { miReplay, new ToolStripSeparator(), miKeep, miUnkeep, miNote, new ToolStripSeparator(), miShow, miDelete });
+            // 2026-12-14 使用者要求：複製那一場的種子，貼到主畫面的「種子」欄就能用同一個種子自己再打一次。
+            var miCopySeed = new ToolStripMenuItem("複製種子碼", null, (sender, e) => CopySeed());
+            _menu.Items.AddRange(new ToolStripItem[] { miReplay, miCopySeed, new ToolStripSeparator(), miKeep, miUnkeep, miNote, new ToolStripSeparator(), miShow, miDelete });
             _menu.Opening += (sender, e) =>
             {
                 var selected = SelectedRows();
@@ -246,6 +248,7 @@ namespace Simulant.UI
                     return;
                 }
                 miReplay.Enabled = selected.Count == 1;
+                miCopySeed.Enabled = selected.Count == 1 && selected[0].Summary.SeedForCopy() != null;
                 miKeep.Enabled = selected.Any(row => !row.Entry.Kept);
                 miUnkeep.Enabled = selected.Any(row => row.Entry.Kept);
                 miNote.Enabled = selected.Count == 1;
@@ -515,6 +518,24 @@ namespace Simulant.UI
             }
             DialogResult = DialogResult.OK;
             Close();
+        }
+
+        private void CopySeed()
+        {
+            var selected = SelectedRows();
+            var seed = selected.Count == 1 ? selected[0].Summary.SeedForCopy() : null;
+            if (seed == null)
+                return;
+            try
+            {
+                Clipboard.SetText(seed);
+                // 篩選列右邊的場次數暫時改成提示，下次重新填表時恢復。
+                _lblCount.Text = "已複製種子 " + seed + "（貼到主畫面的「種子」欄）";
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "無法複製到剪貼簿：" + error.Message, "重播", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void ToggleKeep()

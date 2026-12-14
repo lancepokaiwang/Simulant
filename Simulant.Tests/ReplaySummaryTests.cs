@@ -7,7 +7,7 @@ namespace Simulant.Tests
 {
     public class ReplaySummaryTests
     {
-        private static string WriteFile(bool withEnd, bool withTrack = true, int padding = 0)
+        private static string WriteFile(bool withEnd, bool withTrack = true, int padding = 0, string seed = "1366135771")
         {
             var path = Path.GetTempFileName();
             var builder = new StringBuilder();
@@ -17,7 +17,8 @@ namespace Simulant.Tests
             builder.AppendLine(SimReplayLines.HeaderEntry("presetName", "P1～P5 全程"));
             builder.AppendLine(SimReplayLines.HeaderEntry("preset", "Simulant.Content.U7a.Presets.FullRun"));
             builder.AppendLine(SimReplayLines.HeaderEntry("territory", "1238"));
-            builder.AppendLine(SimReplayLines.HeaderEntry("seed", "1366135771"));
+            if (seed != null)
+                builder.AppendLine(SimReplayLines.HeaderEntry("seed", seed));
             builder.AppendLine(SimReplayLines.HeaderEntry("self", "0"));
             builder.AppendLine(SimReplayLines.HeaderEntry("demo", "0"));
             builder.AppendLine(SimReplayLines.HeaderEntry("started", "2026-12-13 20:15:00"));
@@ -102,6 +103,39 @@ namespace Simulant.Tests
                 var check = ReplayPreflight.Check(ReplaySummary.Read(path), 1238, "1.2.3", presetExists: true, presetIsSolo: false);
                 Assert.True(check.CanStart);
                 Assert.Empty(check.Warnings);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        // 繁中服分支新增（2026-12-14，使用者要求）：重播清單右鍵「複製種子碼」，貼到主畫面的種子欄重現同一場的隨機結果。
+        [Fact]
+        public void Seed_for_copy_is_the_recorded_seed()
+        {
+            var path = WriteFile(withEnd: true);
+            try
+            {
+                Assert.Equal("1366135771", ReplaySummary.Read(path).SeedForCopy());
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("-5")]          // 種子欄只接受 0 到 2147483647
+        [InlineData("2147483648")]
+        [InlineData("abc")]
+        public void Seed_for_copy_is_null_when_the_seed_box_would_reject_it(string seed)
+        {
+            var path = WriteFile(withEnd: true, seed: seed);
+            try
+            {
+                Assert.Null(ReplaySummary.Read(path).SeedForCopy());
             }
             finally
             {

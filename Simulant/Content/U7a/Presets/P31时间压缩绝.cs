@@ -340,16 +340,22 @@ namespace Simulant.Content.U7a.Presets
                 var target = snapshot.Nearest(center).Value;
                 var heading = (float)center.HeadingTo(target.Position);
                 var angle = AngleBetween((_northDir8 + relativeDir8).Dir8ToRad(), heading).ToDeg();
-                if (target.Slot == Self && angle < 70)
-                    Report(MechanicError.Rule("鐳射引導", new[] { Self },
-                        FormattableString.Invariant($"自身鐳射引導過於偏向場外（{angle:0}°），應控制在 80° 附近。"))
-                        .WithAttribution(new[] { Self }));
+                // 繁中服分支（2026-12-14，使用者回報 MT 引導鐳射時把 ST 一起打死）：原本小於 70° 就報「過於偏向場外，應控制在 80° 附近」，
+                // 但〔BossMod〕的引導點是 67.5°、假隊員自己也站 60°；照原本的提醒會越站越貼切線，鐳射就掃到旁邊記錄回返的隊友。
+                // 改成依幾何的範圍提醒（RelativityLaserData），一樣只提醒、不處罰；太貼切線只在第一組提醒。
+                var angleRule = target.Slot == Self ? RelativityLaserData.RuleText(angle, firstWave: wave == 0) : null;
+                if (angleRule != null)
+                    Report(MechanicError.Rule("鐳射引導", new[] { Self }, angleRule).WithAttribution(new[] { Self }));
                 var first = Avoid("沙漏初始鐳射", ActionId.罪熔毁_初始, center, relativeDir8, ActionArea.Rectangle(60, 5), heading);
                 first.LockedSnapshot = snapshot;
                 first.MaxPlayers = 1;
+                // 繁中服分支（同上）：失敗訊息加上引導角度，以及多打到的人各離鐳射中線幾碼，看得出差多少。
                 first.Failed = result => Report(result.DescribeFailure("沙漏初始鐳射", new[] { target.Slot }, target.Slot)
                     .WithAttribution(target.Slot == Self || result.Participants.Any(p => p.Slot == Self)
-                        ? new[] { Self } : Array.Empty<int>(), "可能是自身站歪了"), result);
+                        ? new[] { Self } : Array.Empty<int>(), "可能是自身站歪了")
+                    .WithDetail(RelativityLaserData.FailureDetail(Roles[target.Slot], angle, result.Participants
+                        .Where(p => p.Slot != target.Slot)
+                        .Select(p => (Roles[p.Slot], RelativityLaserData.DistanceFromCenterLine(center, heading, p.Position))))), result);
                 firstLasers.Add(first);
                 headings[relativeDir8] = heading;
                 if (wave == 2)

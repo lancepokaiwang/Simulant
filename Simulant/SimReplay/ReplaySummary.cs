@@ -114,6 +114,17 @@ namespace Simulant.SimReplay
             return summary;
         }
 
+        /// <summary>
+        /// 重播清單右鍵「複製種子碼」用（繁中服分支新增，2026-12-14，使用者要求）：貼到主畫面種子欄的文字。
+        /// 種子欄只接受 0 到 2147483647 的數字（PresetControl 用 NumberStyles.None 解析），不符合時是 null。
+        /// </summary>
+        internal string SeedForCopy()
+        {
+            var text = Get("seed")?.Trim();
+            return text != null && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var seed)
+                ? seed.ToString(CultureInfo.InvariantCulture) : null;
+        }
+
         internal ReplayListRow Describe()
         {
             var partySize = int.TryParse(Get("partySize"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var size) ? size : 8;
