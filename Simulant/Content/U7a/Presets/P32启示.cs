@@ -207,20 +207,11 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(28.74, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
-                    // 繁中服分支：繁中服打法的外圈先沿外側橫移到自己那條放射線（〔攻略〕PDF 第 8 頁「外圈先橫移」），29.4 秒再沿線回中。
                     if (IsTcZ && SpreadIndices[slot] >= 2)
-                        Move(slot, OuterRadial(slot), 29.35, 29.4, true);
+                        MoveOuterAlongRadial(slot);
                     else
                         Move(slot, ReturnGate(slot), SpreadIndices[slot] >= 2 ? 30.2 : 29.65, 30.45, true);
             }, "分散後離開地火夾角");
-            timeline.At(29.4, () =>
-            {
-                if (!IsTcZ)
-                    return;
-                for (var slot = 0; slot < 8; slot++)
-                    if (SpreadIndices[slot] >= 2)
-                        Move(slot, ReturnGate(slot), 30.2, 30.45, true);
-            }, "外圈沿放射線回中（繁中服）");
             timeline.At(30.45, () => MoveAll(SecondStack, 33.4, 34.65, true), "沿安全方向按分攤組回中");
             timeline.At(31.41, () => Scene.Oracle.Cast(ActionId.暗夜舞蹈_读条, executeOnFinish: false), "至黑之舞讀條");
             timeline.At(34.53, () => ResolveWater(1), "第二輪四人水分攤");
@@ -382,15 +373,16 @@ namespace Simulant.Content.U7a.Presets
                     value => value == initial, balanceSelf ? prio : null);
             var doubleGroups = !IsSingleGroup;
             // 同点名的两人按优先级分为左、右；单分组只让原侧别不符的人换位。
-            // 繁中服分支：非平衡分組改用 ApocalypseData.Groups（算法和 OrderForGroups 相同，抽出來做單元測試）。
-            if (solution == ApocalypseSolution.SingleBalanced)
+            // 繁中服分支：繁中服打法用 ApocalypseData.Groups（算法和 OrderForGroups 的非平衡路徑相同，抽出來做單元測試）；
+            // 原作者的選項照舊走 OrderForGroups，上游修改它時會跟著生效。
+            if (IsTcZ)
+                Array.Copy(ApocalypseData.Groups(Orders, prio), StackGroups, 8);
+            else
             {
-                var ordered = OrderForGroups(Orders, prio, true);
+                var ordered = OrderForGroups(Orders, prio, solution == ApocalypseSolution.SingleBalanced);
                 for (var i = 0; i < 8; i++)
                     StackGroups[ordered[i]] = i % 2;
             }
-            else
-                Array.Copy(ApocalypseData.Groups(Orders, prio), StackGroups, 8);
             if (solution == ApocalypseSolution.SingleBalanced)
             {
                 var markers = new[] { MarkerType.Attack1, MarkerType.Attack2, MarkerType.Attack3, MarkerType.Attack4,
@@ -593,9 +585,21 @@ namespace Simulant.Content.U7a.Presets
             return SimPosition.Ellipse(Center + PolarDir8(SpreadIndices[slot] < 2 ? 4.5f : 10.25f, dir8), 0.1f);
         }
 
-        /// <summary>繁中服分支新增：外圈分散點沿外側橫移到自己那條放射線（離場中 17.5 米，同外圈分散點）。</summary>
-        internal SimPosition OuterRadial(int slot)
-            => SimPosition.Ellipse(Center + PolarDir8(17.5f, ThreeDir8 + SpreadGroups[slot] * 4), 0.1f);
+        /// <summary>繁中服分支新增：外圈分散點沿外側橫移到自己那條放射線的那一點（離場中 17.5 米，同外圈分散點）。</summary>
+        internal Vector2 OuterRadialPoint(int slot) => Center + PolarDir8(17.5f, ThreeDir8 + SpreadGroups[slot] * 4);
+
+        /// <summary>
+        /// 繁中服分支新增：繁中服打法的外圈先沿外側橫移到自己那條放射線，再沿線直進到回中點（〔攻略〕PDF 第 8 頁「外圈先橫移、再沿線回中央」）。
+        /// 用指定途經點一次走完（做法同 P23光之失控.MoveAroundPuddle）：轉彎不停，按全程判斷衝刺。
+        /// 全程 3.5＋7.25 米、28.74～30.2 秒，要每秒約 7.4 米，替身會衝刺（7.8）。到位時間同原作者的外圈。
+        /// </summary>
+        private void MoveOuterAlongRadial(int slot)
+        {
+            // 和 SimPresetBase.Move 相同的條件：本人不是示範模式時不指揮。
+            if (IsSolo || !IsSimulated(slot) || !CanDirect(slot))
+                return;
+            Scene.Party[slot].MoveForMechanic(ReturnGate(slot), new[] { OuterRadialPoint(slot) }, Origin + 30.2, Origin + 30.45);
+        }
 
         internal SimPosition SecondStack(int slot)
         {
