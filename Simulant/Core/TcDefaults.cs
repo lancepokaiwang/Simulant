@@ -22,6 +22,10 @@ namespace Simulant.Core
             ["P31时间压缩绝.Solution"] = "JP",
             // 巨集：「負責標點色：TH 組 D-1／DPS 組 B-3」（日野場標 D 西、1 東北），對應原作者的「東北至正西為 MT 組（日服）」。
             ["P32启示.Half"] = "NortheastToWest",
+            // 攻略 PDF（ぬけまる的兩套解法，和日野巨集「TH 組／DPS 組各自 MTSTH1H2、D1D2D3D4」一致）：TH／DPS 換組＋Z 字站位。
+            ["P32启示.Solution"] = "SingleTcZ",
+            // 使用者說明（2026-12-13）：繁中服由 ST 引導至黑之舞。
+            ["P32启示.BaitTank"] = "ST",
             // P4：巨集「北：H1H2MTST／南：D1D2D3D4」，對應原作者標示日服的翻繩與方形換位。
             ["P41光与暗的龙诗.Solution"] = "RopeHTMR",
             ["P41光与暗的龙诗.SquareSwap"] = "Right",

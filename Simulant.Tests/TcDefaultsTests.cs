@@ -20,6 +20,14 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Apocalypse_uses_tc_grouping_and_st_bait()
+        {
+            // P3-2 啟示：繁中服打法（攻略 PDF）與 ST 引導（使用者說明 2026-12-13）。
+            Assert.Equal("SingleTcZ", TcDefaults.Find("P32启示", "Solution"));
+            Assert.Equal("ST", TcDefaults.Find("P32启示", "BaitTank"));
+        }
+
+        [Fact]
         public void Every_key_is_a_preset_name_and_a_property_name()
             => Assert.All(TcDefaults.Keys, key => Assert.Equal(2, key.Split('.').Length));
 

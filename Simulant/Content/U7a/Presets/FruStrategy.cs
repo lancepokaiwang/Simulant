@@ -56,6 +56,9 @@ namespace Simulant.Content.U7a.Presets
         internal const RedMirrorAssignment TcRedAssignment = RedMirrorAssignment.Clockwise;
         internal const LightRampantStrategy TcLightRampant = LightRampantStrategy.Jp;
         internal const RelativitySolution TcRelativity = RelativitySolution.JP;
+        // P3 啟示分組：攻略 PDF（ぬけまる兩套解法，和日野巨集一致）的 TH／DPS 換組＋Z 字站位；引導：使用者說明繁中服是 ST（2026-12-13）。
+        internal const ApocalypseSolution TcApocalypse = ApocalypseSolution.SingleTcZ;
+        internal const Role8 TcApocalypseBaitTank = Role8.ST;
         internal const ApocalypseReference TcHalfReference = ApocalypseReference.GroupSafe; // 安區
         internal const ApocalypseHalf TcHalf = ApocalypseHalf.NortheastToWest;
         internal const DarklitSolution TcDarklit = DarklitSolution.RopeHTMR;
@@ -73,6 +76,8 @@ namespace Simulant.Content.U7a.Presets
             RedAssignment = TcRedAssignment;
             LightRampant = TcLightRampant;
             Relativity = TcRelativity;
+            Apocalypse = TcApocalypse;
+            ApocalypseBaitTank = TcApocalypseBaitTank;
             HalfReference = TcHalfReference;
             Half = TcHalf;
             Darklit = TcDarklit;
