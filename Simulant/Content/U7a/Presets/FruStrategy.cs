@@ -16,6 +16,8 @@ namespace Simulant.Content.U7a.Presets
     /// <summary>絕伊甸各機制的打法。只包含打法，不包含每場隨機的機制變化（初始點名、光波方向等）。</summary>
     internal sealed class FruStrategy
     {
+        // P1
+        internal bool PowderMarkTankSwap { get; set; }
         // P1 罪壤斷
         internal bool SouthQueue { get; set; }
         internal bool EastWest { get; set; }

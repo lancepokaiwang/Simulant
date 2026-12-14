@@ -61,7 +61,8 @@ namespace Simulant.Content.U7a.Presets
                 [ExplosionSide.Any] = "隨機",
                 [ExplosionSide.West] = "西側",
                 [ExplosionSide.East] = "東側"
-            })
+            }),
+            P10旋风破.TankSwapOption()
         };
 
         private const int WideHelper = 8;
@@ -95,6 +96,7 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption] public ExplosionLine Line { get; set; }
         [SimOption] public ExplosionSide Side { get; set; }
+        [SimOption(IsOptional = true)] public bool TankSwap { get; set; } = true;
         protected override double OpeningLeadIn => 4;
 
         public P15踩塔() : base(12, 9707)
@@ -186,6 +188,15 @@ namespace Simulant.Content.U7a.Presets
                     Boss.ExecuteActionEffect(ActionId.连锁爆印刻, tank, null, null, 1, 0.6f);
                     tank.SetStatus(StatusId.连锁爆印, (float)(BurnMarksAt - TankbusterCast), 0, Boss);
                 }, "連鎖爆印銘刻結算")
+                // 繁中服分支（使用者要求 2026-12-14）：讀條中另一位坦克挑釁；首領照目前的跟隨方式轉向（塔出現時才鎖定朝北）。
+                .At(PowderMarkSwapDelay, () =>
+                {
+                    if (!TankSwap)
+                        return;
+                    SwapTanksDuringCast(Boss, _tankbusterTarget);
+                    if (!Embedded)
+                        FollowTank(Boss);
+                }, "連鎖爆印銘刻讀條中換 T")
                 .At(TowersAppearAt, () =>
                 {
                     _host.LogSim($"踩塔：塔在{(_side < 0 ? "西" : "東")}側，北、中、南分別需要 {_counts[0]}、{_counts[1]}、{_counts[2]} 人；直線為{(_fire ? "火（擊退）" : "雷（擴寬）")}。");

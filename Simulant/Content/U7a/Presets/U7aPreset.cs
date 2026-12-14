@@ -600,6 +600,33 @@ namespace Simulant.Content.U7a.Presets
         internal static SimActor LockedCastTarget(SimActor locked, Func<SimActor> currentTop)
             => locked != null && locked.IsActive && locked.Entity.HP != 0 ? locked : currentTop();
 
+        /// <summary>
+        /// P1 連鎖爆印銘刻讀條中換 T 的挑釁時間，以讀條開始為零點（繁中服分支，使用者要求 2026-12-14）。
+        /// 〔FF Logs〕九場公開通關紀錄：開場那次有八場在讀條開始後 0.2～2.8 秒由另一位坦克挑釁，第二次有六場在 1.2～2.5 秒挑釁，
+        /// 死刑都打在讀條開始時的那位坦克身上。取 1.2 秒：開場那次剛好在第四發扇形（讀條開始後 1.16 秒）之後。
+        /// </summary>
+        internal const double PowderMarkSwapDelay = 1.2;
+
+        /// <summary>
+        /// 讀條中換 T（繁中服分支，使用者要求 2026-12-14）：不是讀條目標的那位坦克挑釁，死刑仍打讀條開始時鎖定的人（見 LockedCastTarget）。
+        /// 那位坦克是練習者本人時由練習者自己挑釁，這裡只在日誌提示；示範模式由替身挑釁。
+        /// </summary>
+        protected void SwapTanksDuringCast(SimActor boss, SimActor castTarget)
+        {
+            if (boss == null || !boss.IsActive || castTarget == null)
+                return;
+            for (var slot = 0; slot < 2 && slot < Scene.Party.Count; slot++)
+            {
+                var tank = Scene.Party[slot];
+                if (ReferenceEquals(tank, castTarget) || !tank.IsActive || tank.Entity.HP == 0)
+                    continue;
+                if (IsSimulated(slot))
+                    Scene.EntityManager.UsePartyEnmityAction(tank, true, boss);
+                else
+                    _host.LogSim("換 T：死刑讀條中，輪到你挑釁接手首領。");
+            }
+        }
+
         protected void AttackTopEnmity(ActionId action)
         {
             var target = Boss.GetPartyEnmityOrder().FirstOrDefault();

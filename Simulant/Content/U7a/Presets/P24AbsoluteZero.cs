@@ -34,14 +34,14 @@ namespace Simulant.Content.U7a.Presets
         public override PhaseData Phase => Scene.P2;
         public override string Name => "P2-4 絕對零度～永久冰晶";
         public override string Author => "Claude（依 BossMod、cactbot、遊戲資料與日野攻略）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 12);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 14);
         public override string Description =>
             "繁中版新增。時間照一份公開通關紀錄（FF Logs）校正過，位置取自公開資料，沒有在遊戲裡實測。不計算血量：光水晶與永久冰晶照那一場的時間倒下。\n\n" +
             "絕對零度讀條 10 秒，全體傷害後從場中擊退 10 米並凍結約 16 秒。之後場上出現四個光水晶（正點）與四個暗水晶（斜點）。\n" +
             "· 光水晶：對最近的人腳下放圓圈（半徑 7 米，3.3 秒後爆炸）；之後改成連線最近的人，約每 2 秒打一次並留下出血區域（踩到即死）。\n" +
             "· 暗水晶：對最近的人放細長扇形（3.3 秒後發動）。扇形不能打到光水晶和其他人。\n\n" +
-            "日野站位（和鑽石星塵、光之海嘯同一套八方）：MT 北、ST 南、H1 西、H2 東，各自在自己的光水晶外側引導圓圈；\n" +
-            "D3 西北、D4 東北、D1 西南、D2 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
+            "日野站位：近戰在正點引導光水晶的圓圈，MT 北、ST 南、D1 西、D2 東，各自在自己的光水晶外側；\n" +
+            "遠程在斜點引導暗水晶的扇形，D3 西北、H2 東北、H1 西南、D4 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
             "只判定你自己：踩到圓圈、出血區域，被別人的扇形打到，或你引導的扇形打到光水晶或其他人時提示。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
@@ -109,11 +109,15 @@ namespace Simulant.Content.U7a.Presets
         private static readonly ActionArea RayArea = ActionArea.Circle(4);
         // 〔BossMod〕扇形的半角是 10 度，長 50 米。
         private static readonly ActionArea ConeArea = ActionArea.Cone(50, 20);
-        // 〔攻略〕日野站位，以 Dir8 表示（0 北、逆時針）：MT 北、ST 南、H1 西、H2 東、D1 西南、D2 東南、D3 西北、D4 東北。
-        // 使用者確認絕對零度和光之海嘯用同一套八方（就是鑽石星塵開場的站位），2026-12-12。
+        // 〔攻略〕日野站位，以 Dir8 表示（0 北、逆時針）：近戰在正點引導光水晶，MT 北、ST 南、D1 西、D2 東；
+        //   遠程在斜點引導暗水晶，D3 西北、H2 東北、H1 西南、D4 東南。
+        // 2026-12-14 使用者指出暗水晶應由遠程引導，並給了上面的方位；日野攻略的巨集頁（Lodestone 5500375，P2 雜魚階段）
+        //   也寫「近接：円AoE誘導、誘導する光水晶を攻撃」「遠隔：扇誘導、時計回りの光水晶を攻撃」。
+        // 2026-12-12 曾改成和光之海嘯同一套八方（MT 北、ST 南、H1 西、H2 東、D1 西南、D2 東南、D3 西北、D4 東北），
+        //   那樣補師站光水晶、近戰 DPS 站暗水晶，和上面的分工不合，2026-12-14 改掉。
         // 之前照「擊退時 MT 組在 1、A、4、D，ST 組在 B、2、C、3」排成 H1 東北、H2 西南、D1 西、D2 東，
         // 使用者後來說明那句是口誤，講的是鑽石星塵的擊退（P21 已照那樣做），絕對零度沒有另外的擊退分組。
-        private static readonly int[] JpDir8 = { 0, 4, 2, 6, 3, 5, 1, 7 };
+        private static readonly int[] JpDir8 = { 0, 4, 3, 7, 2, 6, 1, 5 };
         // 水晶與永久冰晶在進入 P2 時就生成，待命到冰晶階段。原本放在 60 米外，場上看得到（使用者回報場外有一顆紫色水晶），
         // 改成和 P1 樂園絕技的分身一樣放在 300 米外。
         private static Vector2 Parked => Center + new Vector2(0, -300);
@@ -592,8 +596,9 @@ namespace Simulant.Content.U7a.Presets
 
         /// <summary>
         /// 模擬隊員的攻擊目標（使用者回報水晶沒人在打，2026-12-12）：光水晶還在時永久冰晶無敵，
-        /// 正點的人打自己那一區的光水晶，斜點的人幫同一個輕小隊、在自己逆時針方向 45 度的正點打同一個〔使用者說明：同組幫忙〕。
-        /// 日野站位下：西北 D3→北 MT、西南 D1→西 H1、東南 D2→南 ST、東北 D4→東 H2。
+        /// 正點的人打自己那一區的光水晶，斜點的人打自己順時針方向 45 度那個正點的光水晶
+        /// 〔攻略：日野巨集頁「遠隔：時計回りの光水晶を攻撃」；使用者說明：同組幫忙〕。
+        /// 日野站位下（2026-12-14 起）：西北 D3→北 MT、西南 H1→西 D1、東南 D4→南 ST、東北 H2→東 D2。
         /// 自己那個光水晶倒了就去打還在的下一個，四個都倒下後全隊打永久冰晶。只影響攻擊動作，不會讓隊員走過去。
         /// </summary>
         private void AttackNextCrystal()

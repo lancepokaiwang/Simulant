@@ -38,6 +38,7 @@ namespace Simulant.Content.U7a.Presets
             RoleOption<Role8>(nameof(PlayerSlot)),
             new CheckBoxOption(nameof(SouthQueue), "罪壤斷用繁中打法（南邊排隊）", true,
                 "與「P1-3 罪壤斷」的同名選項相同。取消勾選時使用該預設的預設站法。"),
+            P10旋风破.TankSwapOption(),
             new IntegerOption(nameof(KillTime), "首領血量歸零時間（秒，0 為不扣血）", P1Schedule.DefaultKillTime, 160, 0,
                 "首領血量會依時間等速下降，在開怪後這個秒數歸零並結束本輪；首領消失期間不扣血。" +
                 "這只是照時間播放，和實際輸出無關，不是真正的 DPS 檢測。狂暴在 151.1 秒開始讀條、約 161 秒讀完，預設在讀到約 2/3 時歸零（日野打法的建議）。"),
@@ -85,6 +86,7 @@ namespace Simulant.Content.U7a.Presets
         private P15踩塔 _explosions;
 
         [SimOption(IsOptional = true)] public bool SouthQueue { get; set; } = true;
+        [SimOption(IsOptional = true)] public bool TankSwap { get; set; } = true;
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
         [SimOption(IsOptional = true)] public int KillTime { get; set; } = P1Schedule.DefaultKillTime;
         // 樂園絕技讀條結束後首領消失，到光輪召喚結束後才重新出現，這段期間不扣血。
@@ -102,14 +104,16 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareExercise()
         {
-            _opening = new P10旋风破 { SkipOpeningAttacks = true };
+            // 繁中服分支：兩次連鎖爆印銘刻讀條中換 T（全程照 FruStrategy）。
+            var tankSwap = RunStrategy?.PowderMarkTankSwap ?? TankSwap;
+            _opening = new P10旋风破 { SkipOpeningAttacks = true, TankSwap = tankSwap };
             _utopianSky = new P11乐园绝技();
             _turnOfHeavens = new P12b光轮召唤 { EmbedDelay = 2 };
             // 全程設定攻略方式時照它（FruStrategy），否則照本預設的選項。
             _fallOfFaith = RunStrategy != null
                 ? new P13罪壤断 { SouthQueue = RunStrategy.SouthQueue, EastWest = RunStrategy.EastWest }
                 : new P13罪壤断 { SouthQueue = SouthQueue };
-            _explosions = new P15踩塔();
+            _explosions = new P15踩塔 { TankSwap = tankSwap };
             foreach (var part in Parts)
                 part.Embed(this);
         }

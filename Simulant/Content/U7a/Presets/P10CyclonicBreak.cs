@@ -59,8 +59,15 @@ namespace Simulant.Content.U7a.Presets
                 [CyclonicBreakStackRole.Any] = "隨機",
                 [CyclonicBreakStackRole.Supports] = "坦克與治療",
                 [CyclonicBreakStackRole.Dps] = "DPS"
-            })
+            }),
+            TankSwapOption()
         };
+
+        /// <summary>「連鎖爆印銘刻讀條中換 T」選項（繁中服分支，使用者要求 2026-12-14），P1-5 與 P1 完整共用。</summary>
+        internal static CheckBoxOption TankSwapOption()
+            => new CheckBoxOption(nameof(TankSwap), "連鎖爆印銘刻讀條中換 T", true,
+                "勾選時，連鎖爆印銘刻讀條開始約 1.2 秒後由另一位坦克挑釁（你是那位坦克時要自己挑釁），首領之後跟著新的一仇。" +
+                "死刑與連鎖爆印仍打在讀條開始時的那位坦克身上。九場公開通關紀錄（FF Logs）裡，開場那次有八場這樣換。");
 
         private const int ConeHelperStart = 8;
         // 以下時間依公開 FFLogs 記錄（RrMJFhDNnHYkVfL1 fight 3）校正：開怪後 7.179 秒開始讀條（顯示 6.2 秒）、14.262 秒第一發、每發間隔 2.05 秒；
@@ -81,6 +88,7 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption] public CyclonicBreakVariant Variant { get; set; }
         [SimOption] public CyclonicBreakStackRole StackRole { get; set; }
+        [SimOption(IsOptional = true)] public bool TankSwap { get; set; } = true;
         protected override double OpeningLeadIn => 4;
         /// <summary>串接執行且有開場倒數時，倒數結束前首領不普攻。</summary>
         internal bool SkipOpeningAttacks;
@@ -150,6 +158,8 @@ namespace Simulant.Content.U7a.Presets
                 .At(FirstConeAt + ConeInterval * 3, () => FollowUpCones("第四發扇形", 2), "第四發扇形")
                 .At(TankbusterCastAt + 5.0, ResolveTankbuster, "連鎖爆印銘刻結算")
                 .At(TankbusterCastAt + 6.5, Complete, "暴風破結束");
+            if (TankSwap)
+                timeline.At(TankbusterCastAt + PowderMarkSwapDelay, SwapTanks, "連鎖爆印銘刻讀條中換 T");
             return timeline;
         }
 
@@ -168,6 +178,15 @@ namespace Simulant.Content.U7a.Presets
         {
             _tankbusterTarget = TopEnmity();
             Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCastDuration, executeOnFinish: false);
+        }
+
+        // 繁中服分支（使用者要求 2026-12-14）：讀條中另一位坦克挑釁。單獨練習時首領之後跟隨新的一仇
+        // （練習者是 MT 時會走過去，見 FollowTank）；整場串接時首領的跟隨由 P1 完整安排（最後一發扇形後恢復跟隨一仇）。
+        private void SwapTanks()
+        {
+            SwapTanksDuringCast(Boss, _tankbusterTarget);
+            if (!Embedded)
+                FollowTank(Boss);
         }
 
         private void ResolveTankbuster()
