@@ -7,6 +7,7 @@ import json,glob,collections,math,os,sys
 D=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','fflogs_data','') if len(sys.argv)<2 else sys.argv[1]
 CODE='xK9mrQ6aZRqVJ2Td_14'
 B=5
+TAIL=15
 # 依技能名稱判斷職業（ClassJob 編號）；寵物與召喚物不列入。
 SIG={'Dragon Kick':20,'Spinning Edge':30,'Double Check':31,'Holy Spirit':19,'Hard Slash':32,'Broil IV':28,'Fire IV':25,'Glare III':24,
  'Fell Cleave':21,'Drakesbane':22,'Fall Malefic':33,'Hammer Stamp':42,'Keen Edge':37,'Topaz Rite':27,'Ruby Rite':27,'Twinfang Bite':41,
@@ -88,22 +89,38 @@ for name,g in BOSS.items():
             while j<len(pts) and pts[j][0]<=i*B: acc+=pts[j][1]; j+=1
             c[i]=acc
         c[-1]=acc+sum(a for tt,a in pts[j:]); direct.append(c)
-    out.append((name,mx,end,total,direct))
+    # 紀錄裡被隊伍打倒的首領（2026-12-14，使用者要求）：倒下後模擬隊員照倒下前 TAIL 秒的速度繼續打，
+    # 練習者的份不夠時首領晚一點倒，和實戰一樣。永久冰晶是蓋婭打碎的（隊伍只打 51%）、P2／P3 沒有被打倒，不延續。
+    # TAIL 取 15 秒：30 秒會含到 P4 首領消失的時段（命中之間空 10 秒）；15 秒內最長空檔約 3 秒、沒有極限技。
+    tail=None
+    if total[-1]>=mx:
+        prev=[h for (tt,h) in hp if tt<=end-TAIL]
+        rate=((prev[-1] if prev else mx)-hp[-1][1])/TAIL
+        rates=[sum(a for tt,a in pts if end-TAIL<tt<=end)/TAIL for pts in
+               (sorted((T(e)-zero,e['amount']) for e in d if e.get('sourceID')==s and not e.get('tick')) for s in SLOT)]
+        times=[tt for (tt,h) in hp if end-TAIL<tt<=end]
+        gap=max(b-a for a,b in zip([end-TAIL]+times,times+[end]))
+        if gap>3.5: print('// WARNING',name,'tail window has a %.1fs gap (boss untargetable?)'%gap,file=sys.stderr)
+        assert sum(rates)<=rate, (name,sum(rates),rate)
+        tail=(rate,rates)
+        print('//',name,'tail %.0f/s direct %s gap %.2fs'%(rate,' '.join('%.0f'%r for r in rates),gap),file=sys.stderr)
+    out.append((name,mx,end,total,direct,tail))
     print('//',name,mx,'end %.2f'%end,'logged %.1f%%'%(100*total[-1]/mx),file=sys.stderr)
 JN={19:'騎士',20:'武僧',21:'戰士',22:'龍騎',23:'吟遊詩人',24:'白魔',25:'黑魔',27:'召喚',28:'學者',30:'忍者',31:'機工',32:'暗騎',33:'占星',34:'武士',35:'赤魔',37:'絕槍',38:'舞者',39:'奪魂',40:'賢者',41:'毒蛇',42:'繪靈'}
 arr=lambda a:'{ '+', '.join(str(int(x)) for x in a)+' }'
-L=['// 這個檔案由 tools/fflogs/gen_fru_damage.py 從 FF Logs 公開通關紀錄產生（2026-12-12，2026-12-14 加上各階段首領分開算的技能平均），請不要手動修改數值。',
+L=['// 這個檔案由 tools/fflogs/gen_fru_damage.py 從 FF Logs 公開通關紀錄產生（2026-12-12；2026-12-14 加上各階段首領分開算的技能平均與倒下後的延續速度），請不要手動修改數值。',
  '// 首領血量與各位置的傷害：一場日野打法的通關紀錄（1117 秒，P1 在狂暴讀條 56% 時打倒）。每個技能的平均傷害：九場通關紀錄，',
- '// 各階段首領分開算（FruDamageTarget 的最後一個參數），樣本少於 3 次的技能用全部首領合計的平均（ActionDamage）。',
+ '// 各階段首領分開算（FruDamageTarget 的 actionDamage），樣本少於 3 次的技能用全部首領合計的平均（ActionDamage）。',
+ '// 被隊伍打倒的首領另有 tailTotal／tailDirect：倒下前 %d 秒全隊每秒的傷害與各位置每秒的直接傷害，紀錄結束後照這個速度繼續扣。'%TAIL,
  '// 資料只有職業與小隊位置，不含玩家名稱。',
  'using System.Collections.Generic;','','namespace Simulant.Content.U7a.Data','{',
  '    /// <summary>絕伊甸通關紀錄裡各階段首領的累計傷害與每個小隊位置的直接傷害（繁中服分支新增）。用法見 FruDamageShare。</summary>',
  '    internal static class FruDamageData','    {',
- '        /// <summary>每一格代表的秒數。第 i 格是該階段零點後 i × 5 秒為止的累計值。</summary>',
+ '        /// <summary>每一格代表的秒數。第 i 格是該階段零點後 i × 5 秒為止的累計值；最後一格是紀錄結束（LogEndsAt）時的累計值。</summary>',
  '        internal const int BucketSeconds = %d;'%B,
  '        /// <summary>那一場的職業（ClassJob），依小隊位置 MT、ST、H1、H2、D1、D2、D3、D4：%s。MT 是 P1 第一次普攻的對象；D1／D2 兩個近戰誰是誰是推定的。</summary>'%'、'.join(JN[j] for j in SLOT_JOB),
  '        internal static readonly uint[] SlotJob = %s;'%arr(SLOT_JOB)]
-for name,mx,end,total,direct in out:
+for name,mx,end,total,direct,tail in out:
     L+=['','        internal static readonly FruDamageTarget %s = new FruDamageTarget(%d, %.2f,'%(name,mx,end),'            new[] %s,'%arr(total),'            new[]','            {']
     L+=['                new[] %s,'%arr(c) for c in direct]
     L+=['            },','            new Dictionary<uint, Dictionary<uint, int>>','            {']
@@ -112,7 +129,10 @@ for name,mx,end,total,direct in out:
         if not a: continue
         L.append('                // %s'%JN[job])
         L.append('                [%d] = new Dictionary<uint, int> { %s },'%(job,', '.join('[0x%X] = %d'%(k,sum(v)//len(v)) for k,v in sorted(a.items()))))
-    L+=['            });']
+    if tail:
+        L+=['            },','            tailTotal: %d, tailDirect: new[] %s);'%(round(tail[0]),arr(round(r) for r in tail[1]))]
+    else:
+        L+=['            });']
 L+=['','        /// <summary>各職業每個技能直接命中一次的平均傷害（九場紀錄裡對各階段首領的傷害合計），索引為職業編號、技能編號。同一個首領的樣本不足時才用這份。</summary>',
  '        internal static readonly Dictionary<uint, Dictionary<uint, int>> ActionDamage = new Dictionary<uint, Dictionary<uint, int>>','        {']
 avg={}

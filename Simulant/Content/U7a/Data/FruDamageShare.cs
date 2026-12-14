@@ -9,13 +9,18 @@ namespace Simulant.Content.U7a.Data
     internal sealed class FruDamageTarget
     {
         internal FruDamageTarget(uint maxHp, double logEndsAt, int[] total, int[][] direct,
-            Dictionary<uint, Dictionary<uint, int>> actionDamage = null)
+            Dictionary<uint, Dictionary<uint, int>> actionDamage = null, double tailTotal = 0, int[] tailDirect = null)
         {
             MaxHp = maxHp;
             LogEndsAt = logEndsAt;
             Total = total;
             Direct = direct;
             ActionDamage = actionDamage ?? new Dictionary<uint, Dictionary<uint, int>>();
+            TailTotal = tailTotal;
+            TailDirect = new double[direct.Length];
+            if (tailDirect != null)
+                for (var slot = 0; slot < TailDirect.Length; slot++)
+                    TailDirect[slot] = tailDirect[slot];
         }
 
         /// <summary>首領的血量上限。</summary>
@@ -32,6 +37,13 @@ namespace Simulant.Content.U7a.Data
         /// （P1 騎士只有 96.5%，ST 回報傷害永遠不達標），所以練習者的每一下先查這份。
         /// </summary>
         internal Dictionary<uint, Dictionary<uint, int>> ActionDamage { get; }
+        /// <summary>
+        /// 繁中服分支（2026-12-14，使用者要求）：紀錄結束（首領被打倒）後全隊每秒的傷害，取倒下前 15 秒〔FF Logs〕。
+        /// 紀錄結束後模擬隊員照這個速度繼續打，練習者的份不夠時首領晚一點倒（同實戰）。沒有被隊伍打倒的首領是 0（不延續）。
+        /// </summary>
+        internal double TailTotal { get; }
+        /// <summary>同 TailTotal，各小隊位置每秒的直接傷害。</summary>
+        internal double[] TailDirect { get; }
     }
 
     /// <summary>
@@ -41,14 +53,25 @@ namespace Simulant.Content.U7a.Data
     /// </summary>
     internal static class FruDamageShare
     {
-        private static double Interpolate(int[] cumulative, double time)
+        /// <summary>
+        /// 到 time 秒為止的累計值。繁中服分支（2026-12-14）：最後一格的值是紀錄結束（LogEndsAt）時的累計，
+        /// 原本當成最後一格邊界的值，紀錄的首領倒下時間因此晚了最多 5 秒（P1：156.55 → 160）；
+        /// 紀錄結束後照 tailRate（每秒）繼續累加（使用者要求模擬隊員繼續打），tailRate 為 0 時不再增加。
+        /// </summary>
+        private static double Interpolate(FruDamageTarget target, int[] cumulative, double tailRate, double time)
         {
             if (time <= 0)
                 return 0;
+            var last = cumulative.Length - 1;
+            if (time >= target.LogEndsAt)
+                return cumulative[last] + tailRate * (time - target.LogEndsAt);
             var position = time / FruDamageData.BucketSeconds;
             var index = (int)Math.Floor(position);
-            if (index >= cumulative.Length - 1)
-                return cumulative[cumulative.Length - 1];
+            if (index >= last - 1)
+            {
+                var from = (last - 1) * (double)FruDamageData.BucketSeconds;
+                return cumulative[last - 1] + (cumulative[last] - cumulative[last - 1]) * (time - from) / (target.LogEndsAt - from);
+            }
             return cumulative[index] + (cumulative[index + 1] - cumulative[index]) * (position - index);
         }
 
@@ -65,10 +88,11 @@ namespace Simulant.Content.U7a.Data
         }
 
         /// <summary>到該階段 time 秒為止，全隊對這個首領的累計傷害。</summary>
-        internal static double Total(FruDamageTarget target, double time) => Interpolate(target.Total, time);
+        internal static double Total(FruDamageTarget target, double time) => Interpolate(target, target.Total, target.TailTotal, time);
 
         /// <summary>到該階段 time 秒為止，某個位置對這個首領的累計直接傷害。</summary>
-        internal static double Direct(FruDamageTarget target, int slot, double time) => Interpolate(target.Direct[slot], time);
+        internal static double Direct(FruDamageTarget target, int slot, double time)
+            => Interpolate(target, target.Direct[slot], target.TailDirect[slot], time);
 
         /// <summary>自動扣的部分：全隊的傷害扣掉練習者那個位置的直接傷害。示範模式下 self 傳 -1，全部自動扣。</summary>
         internal static double Scripted(FruDamageTarget target, int self, double time)

@@ -47,13 +47,53 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void 打倒的首領累計傷害等於血量上限()
+        public void 打倒的首領累計傷害在紀錄結束時等於血量上限()
         {
+            // 2026-12-14：終值放在紀錄結束的時間（LogEndsAt），不是最後一格的邊界（P1 原本要到 160 秒才扣完，紀錄是 156.55 秒）。
             foreach (var target in new[] { FruDamageData.P1, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5 })
             {
                 Assert.Equal(0, FruDamageShare.Total(target, 0));
-                Assert.Equal(target.MaxHp, FruDamageShare.Total(target, target.LogEndsAt + 10), 0);
+                Assert.Equal(target.MaxHp, FruDamageShare.Total(target, target.LogEndsAt), 0);
+                Assert.True(FruDamageShare.Total(target, target.LogEndsAt - 0.5) < target.MaxHp);
+                for (var slot = 0; slot < 8; slot++)
+                    Assert.Equal(target.Direct[slot].Last(), FruDamageShare.Direct(target, slot, target.LogEndsAt), 3);
             }
+        }
+
+        [Fact]
+        public void 紀錄的首領倒下後模擬隊員照倒下前的速度繼續打()
+        {
+            // 2026-12-14 使用者要求：練習者的份不夠時首領晚一點倒（同實戰），不是紀錄一結束其他人就停手。
+            foreach (var target in new[] { FruDamageData.P1, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5 })
+            {
+                Assert.True(target.TailTotal > 0);
+                Assert.True(target.TailDirect.Sum() <= target.TailTotal);
+                Assert.Equal(4 * target.TailTotal, FruDamageShare.Total(target, target.LogEndsAt + 4) - FruDamageShare.Total(target, target.LogEndsAt), 3);
+                for (var slot = 0; slot < 8; slot++)
+                    Assert.Equal(4 * target.TailDirect[slot],
+                        FruDamageShare.Direct(target, slot, target.LogEndsAt + 4) - FruDamageShare.Direct(target, slot, target.LogEndsAt), 3);
+            }
+            // 沒有被隊伍打倒的不延續：P2 冰巫女、P3 換階段時還有血，永久冰晶是蓋婭打碎的。
+            foreach (var target in new[] { FruDamageData.P2, FruDamageData.IceVeil, FruDamageData.P3 })
+            {
+                Assert.Equal(0, target.TailTotal);
+                Assert.Equal(FruDamageShare.Total(target, target.LogEndsAt), FruDamageShare.Total(target, target.LogEndsAt + 10), 3);
+            }
+        }
+
+        [Fact]
+        public void P1的ST打到九成五也能在狂暴讀完前打倒()
+        {
+            // 2026-12-14 ST 回報：打到紀錄的 94～96%，原本模擬隊員在紀錄的 156.55 秒後停手，首領剩 0.4～0.6% 全滅。
+            // 首領的血量＝上限 −（全隊 − ST 的直接傷害）− ST 自己打的；照 BossHealth.Drain 的算法（沒有人陣亡、沒有減益）。
+            var p1 = FruDamageData.P1;
+            double LeftAt(double time, double share)
+                => p1.MaxHp - (FruDamageShare.Total(p1, time) - FruDamageShare.Direct(p1, 1, time)) - share * FruDamageShare.Direct(p1, 1, p1.LogEndsAt);
+            var enrageEnds = P1Schedule.EnrageAt + P1Schedule.EnrageCast;
+            Assert.True(LeftAt(enrageEnds, 0.95) <= 0);
+            Assert.True(LeftAt(p1.LogEndsAt, 0.95) > 0);
+            // 太少還是打不倒：ST 只打到六成。
+            Assert.True(LeftAt(enrageEnds, 0.6) > 0);
         }
 
         [Fact]
