@@ -212,7 +212,13 @@ namespace Simulant.Content.U7a.Presets
                     else
                         Move(slot, ReturnGate(slot), SpreadIndices[slot] >= 2 ? 30.2 : 29.65, 30.45, true);
             }, "分散後離開地火夾角");
-            timeline.At(30.45, () => MoveAll(SecondStack, 33.4, 34.65, true), "沿安全方向按分攤組回中");
+            timeline.At(30.45, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    // 繁中服分支：繁中服打法的外圈在 28.74 秒已經一路排到第二水的位置（MoveOuterAlongRadial），這裡不再改。
+                    if (!(IsTcZ && SpreadIndices[slot] >= 2))
+                        Move(slot, SecondStack(slot), 33.4, 34.65, true);
+            }, "沿安全方向按分攤組回中");
             timeline.At(31.41, () => Scene.Oracle.Cast(ActionId.暗夜舞蹈_读条, executeOnFinish: false), "至黑之舞讀條");
             timeline.At(34.53, () => ResolveWater(1), "第二輪四人水分攤");
             timeline.At(34.55, () => Move(TankSlot, TankPosition, 36.35, 37.84, true), "分攤後坦克邊出人群邊轉至 45° 貼邊引導");
@@ -589,16 +595,21 @@ namespace Simulant.Content.U7a.Presets
         internal Vector2 OuterRadialPoint(int slot) => Center + PolarDir8(17.5f, ThreeDir8 + SpreadGroups[slot] * 4);
 
         /// <summary>
-        /// 繁中服分支新增：繁中服打法的外圈先沿外側橫移到自己那條放射線，再沿線直進到回中點（〔攻略〕PDF 第 8 頁「外圈先橫移、再沿線回中央」）。
+        /// 繁中服分支新增：繁中服打法的外圈先沿外側橫移到自己那條放射線，再沿線直進，停在第二水的位置
+        /// （〔攻略〕PDF 第 8 頁「外圈先橫移、再沿線回中央」「第二水停在自己這一側」，回中是一口氣跑完）。
         /// 用指定途經點一次走完（做法同 P23光之失控.MoveAroundPuddle）：轉彎不停，按全程判斷衝刺。
-        /// 全程 3.5＋7.25 米、28.74～30.2 秒，要每秒約 7.4 米，替身會衝刺（7.8）。到位時間同原作者的外圈。
+        /// 時間：己組放射線上離場中 14 米那一點在第 4 輪（32.03 秒）爆炸，要在那之前進到第二水的位置。
+        /// 2026-12-13 使用者實測的模擬重播量到：先走到回中點、30.45 秒再接原作者「33.4 秒到第二水」那一步時，
+        /// 外圈 30.45 秒還在離場中約 11 米，第 4 輪時離爆炸中心只剩約 9.0～9.4 米（〔推論〕地火半徑若是 BossMod 的 9 米就幾乎擦到）。
+        /// 改成一路排到第二水、31.0 秒到位：全程約 16.8 米，以跑速 6 來不及，替身會衝刺（7.8）。
         /// </summary>
         private void MoveOuterAlongRadial(int slot)
         {
             // 和 SimPresetBase.Move 相同的條件：本人不是示範模式時不指揮。
             if (IsSolo || !IsSimulated(slot) || !CanDirect(slot))
                 return;
-            Scene.Party[slot].MoveForMechanic(ReturnGate(slot), new[] { OuterRadialPoint(slot) }, Origin + 30.2, Origin + 30.45);
+            Scene.Party[slot].MoveForMechanic(SecondStack(slot), new[] { OuterRadialPoint(slot), ReturnGate(slot).Midpoint() },
+                Origin + 31.0, Origin + 34.65);
         }
 
         internal SimPosition SecondStack(int slot)

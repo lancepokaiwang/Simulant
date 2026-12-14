@@ -390,3 +390,6 @@ act_logs/
 # FF Logs API 憑證與抓回來的戰報資料（憑證不能進版本庫；戰報資料含其他玩家的編號與場次）
 fflogs_api/
 fflogs_data/
+
+# 使用者提供的攻略（第三方內容，只放本機參考）
+Simulant/攻略/
