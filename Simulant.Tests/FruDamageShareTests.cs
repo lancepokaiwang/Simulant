@@ -136,6 +136,19 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void 開怪前兩秒內的命中算得到且紀錄的傷害還沒開始()
+        {
+            // P1 完整從開怪前 2 秒開始扣血（倒數詠唱的第一發）：這時打得到，但模擬隊員還沒有傷害。
+            foreach (var time in new[] { -2.0, -0.5 })
+            {
+                Assert.True(FruDamageShare.Hittable(FruDamageData.P1, time));
+                Assert.Equal(0, FruDamageShare.Total(FruDamageData.P1, time));
+                for (var slot = 0; slot < 8; slot++)
+                    Assert.Equal(0, FruDamageShare.Direct(FruDamageData.P1, slot, time));
+            }
+        }
+
+        [Fact]
         public void 職業不在紀錄裡時用位置的平均()
         {
             const uint blueMage = 36;

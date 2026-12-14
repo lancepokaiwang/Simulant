@@ -189,6 +189,16 @@ namespace Simulant.Content.U7a.Presets
                     _turnOfHeavens.HideEverything();
                 }, "隱藏後面段落才會出現的分身與光輪");
             }
+
+            if (DamageActive)
+                ScheduleAtOrNow(-PrepullCreditSeconds, () =>
+                {
+                    // 依輸出扣血：首領的血量照紀錄扣，練習者自己的份要自己打（取代「首領血量歸零時間」）。
+                    // 繁中服分支（2026-12-14）：提早到開怪前開始，倒數時詠唱的第一發才算得到（見 PrepullCreditSeconds）。
+                    // 開怪前的時間不能排進 SimTimeline（只接受零點之後），所以和開場倒數一樣用 ScheduleAtOrNow 排。
+                    _health = new BossHealth(this, "絕命戰士", Boss, FruDamageData.P1, onZero: () => Defeat(true));
+                    _health.Start();
+                }, "依輸出扣血：開始");
         }
 
         private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
@@ -219,15 +229,8 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(OpeningConesEndAt, () => FollowTank(Boss), "最後一發扇形後首領恢復跟隨一仇");
             foreach (var at in ReturnToCenterAt)
                 timeline.At(at, () => JumpBoss(Boss, FatebreakerJump, Center, Boss.Heading), "首領跳回場中");
-            if (DamageActive)
-                timeline.At(-PrepullCreditSeconds, () =>
-                {
-                    // 依輸出扣血：首領的血量照紀錄扣，練習者自己的份要自己打（取代「首領血量歸零時間」）。
-                    // 繁中服分支（2026-12-14）：提早到開怪前開始，倒數時詠唱的第一發才算得到（見 PrepullCreditSeconds）。
-                    _health = new BossHealth(this, "絕命戰士", Boss, FruDamageData.P1, onZero: () => Defeat(true));
-                    _health.Start();
-                }, "依輸出扣血：開始");
-            else if (KillTime > 0)
+            // 依輸出扣血在 BeforeMainTimeline 裡開始（開怪前 PrepullCreditSeconds 秒）。
+            if (!DamageActive && KillTime > 0)
                 AddHealthTrack(timeline);
             foreach (var time in AutoAttacks)
                 timeline.At(time, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
