@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -21,7 +22,9 @@ namespace Simulant.Content.U7a.Presets
     internal enum ApocalypseSolution
     {
         DoubleCN, DoubleHTDH, DoubleNA,
-        SingleTHD, SingleReverseD, SingleHTDH, SingleJP, SingleBalanced
+        SingleTHD, SingleReverseD, SingleHTDH, SingleJP, SingleBalanced,
+        // 繁中服分支新增（2026-12-13）：TH／DPS 換組＋Z 字站位（見 Data/ApocalypseData.cs）。附加在最後，已存的設定不受影響。
+        SingleTcZ
     }
 
     internal enum ApocalypseReference
@@ -63,7 +66,9 @@ namespace Simulant.Content.U7a.Presets
                 [ApocalypseSolution.SingleReverseD] = "單分組：T12 > H12 > D4-1（MMW）",
                 [ApocalypseSolution.SingleHTDH] = "單分組：H1 > T12 > D1-4 > H2",
                 [ApocalypseSolution.SingleJP] = "單分組：H21 > T21 > D1-4（日服）",
-                [ApocalypseSolution.SingleBalanced] = "單分組：自動分配每組雙近雙遠（含頭頂標點）"
+                [ApocalypseSolution.SingleBalanced] = "單分組：自動分配每組雙近雙遠（含頭頂標點）",
+                // 繁中服分支新增：〔攻略〕使用者提供的 PDF（Nukemaru 兩套解法，和日野巨集一致）。
+                [ApocalypseSolution.SingleTcZ] = "單分組：TH／DPS 換組＋Z 字站位（日野／ぬけまる，繁中服）"
             }),
             new CheckBoxOption(nameof(SwapMeleeSpread), "地火分散同組近戰點位互換", false,
                 "交換每組靠外的兩個地火分散點，以分組換位後分到的點位為準。\n\n" +
@@ -74,8 +79,9 @@ namespace Simulant.Content.U7a.Presets
                 "交換每組靠外的兩個地火分散點，以分組換位後分到的點位為準，詳見前一選項。"),
             new ComboBoxOption<ApocalypseReference>(nameof(HalfReference), "地火分散劃分半場的方式", ApocalypseReference.GroupSafe, new Map<ApocalypseReference>
             {
-                [ApocalypseReference.FirstFire] = "初始地火基準，然後反向找安全區（美服）",
-                [ApocalypseReference.GroupSafe] = "三人安全區基準，即地火逆 45° 的安全區",
+                // 繁中服分支：文字加上日服的名稱（行為不變；八種型態和攻略 PDF 對照過，見 ApocalypseDataTests）。
+                [ApocalypseReference.FirstFire] = "初始地火基準，然後反向找安全區（美服；日服啟示基準）",
+                [ApocalypseReference.GroupSafe] = "三人安全區基準，即地火逆 45° 的安全區（日服安置基準／安地基準）",
                 [ApocalypseReference.DriverSafe] = "單人安全區基準，即地火垂直 90° 的安全區"
             }),
             new ComboBoxOption<ApocalypseHalf>(nameof(Half), "半場分界線", ApocalypseHalf.NorthToSouthwest, new Map<ApocalypseHalf>
@@ -201,8 +207,20 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(28.74, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
-                    Move(slot, ReturnGate(slot), SpreadIndices[slot] >= 2 ? 30.2 : 29.65, 30.45, true);
+                    // 繁中服分支：繁中服打法的外圈先沿外側橫移到自己那條放射線（〔攻略〕PDF 第 8 頁「外圈先橫移」），29.4 秒再沿線回中。
+                    if (IsTcZ && SpreadIndices[slot] >= 2)
+                        Move(slot, OuterRadial(slot), 29.35, 29.4, true);
+                    else
+                        Move(slot, ReturnGate(slot), SpreadIndices[slot] >= 2 ? 30.2 : 29.65, 30.45, true);
             }, "分散後離開地火夾角");
+            timeline.At(29.4, () =>
+            {
+                if (!IsTcZ)
+                    return;
+                for (var slot = 0; slot < 8; slot++)
+                    if (SpreadIndices[slot] >= 2)
+                        Move(slot, ReturnGate(slot), 30.2, 30.45, true);
+            }, "外圈沿放射線回中（繁中服）");
             timeline.At(30.45, () => MoveAll(SecondStack, 33.4, 34.65, true), "沿安全方向按分攤組回中");
             timeline.At(31.41, () => Scene.Oracle.Cast(ActionId.暗夜舞蹈_读条, executeOnFinish: false), "至黑之舞讀條");
             timeline.At(34.53, () => ResolveWater(1), "第二輪四人水分攤");
@@ -334,6 +352,8 @@ namespace Simulant.Content.U7a.Presets
         internal int TankSlot;
         internal int TankDir8;
         internal bool IsSingleGroup { get; private set; }
+        /// <summary>繁中服分支新增：選了「TH／DPS 換組＋Z 字站位」。</summary>
+        internal bool IsTcZ { get; private set; }
         private readonly Vector2[] _firstJump = new Vector2[8];
         private float _spiritTakerRadius;
         internal int TwoDir8 => Mod(ThreeDir8 + Turn, 8);
@@ -344,10 +364,13 @@ namespace Simulant.Content.U7a.Presets
         {
             _spiritTakerRadius = spiritTakerRadius;
             IsSingleGroup = solution > ApocalypseSolution.DoubleNA;
+            IsTcZ = solution == ApocalypseSolution.SingleTcZ;
             var initial = (int)debuff.ResolveRandom(random);
             var prio = solution == ApocalypseSolution.DoubleCN ? new[] { 2, 3, 0, 1, 4, 5, 6, 7 } :
                 solution == ApocalypseSolution.DoubleHTDH || solution == ApocalypseSolution.SingleHTDH ? new[] { 2, 0, 1, 4, 5, 6, 7, 3 } :
                 solution == ApocalypseSolution.DoubleNA || solution == ApocalypseSolution.SingleJP ? new[] { 3, 2, 1, 0, 4, 5, 6, 7 } :
+                // 繁中服分支：換組規則和日服相同（H21 > T21 > D1-4）。
+                IsTcZ ? ApocalypseData.TcSwapPriority.ToArray() :
                 solution == ApocalypseSolution.SingleReverseD ? new[] { 0, 1, 2, 3, 7, 6, 5, 4 } :
                 solution == ApocalypseSolution.SingleBalanced ? BalancedPriority : Enumerable.Range(0, 8).ToArray();
             var rank = Array.IndexOf(prio, self);
@@ -357,11 +380,17 @@ namespace Simulant.Content.U7a.Presets
                 ? DrawBalanced(self, initial, random)
                 : AssignmentRandom.Draw(Enumerable.Range(0, 8).Select(i => i / 2).ToArray(), random, self,
                     value => value == initial, balanceSelf ? prio : null);
-            var ordered = OrderForGroups(Orders, prio, solution == ApocalypseSolution.SingleBalanced);
             var doubleGroups = !IsSingleGroup;
             // 同点名的两人按优先级分为左、右；单分组只让原侧别不符的人换位。
-            for (var i = 0; i < 8; i++)
-                StackGroups[ordered[i]] = i % 2;
+            // 繁中服分支：非平衡分組改用 ApocalypseData.Groups（算法和 OrderForGroups 相同，抽出來做單元測試）。
+            if (solution == ApocalypseSolution.SingleBalanced)
+            {
+                var ordered = OrderForGroups(Orders, prio, true);
+                for (var i = 0; i < 8; i++)
+                    StackGroups[ordered[i]] = i % 2;
+            }
+            else
+                Array.Copy(ApocalypseData.Groups(Orders, prio), StackGroups, 8);
             if (solution == ApocalypseSolution.SingleBalanced)
             {
                 var markers = new[] { MarkerType.Attack1, MarkerType.Attack2, MarkerType.Attack3, MarkerType.Attack4,
@@ -375,6 +404,13 @@ namespace Simulant.Content.U7a.Presets
                         GroupMarkers[members[index]] = markers[group * 4 + index];
                     }
                 }
+            }
+            else if (IsTcZ)
+            {
+                // 繁中服分支：換組後每組照 Z 字優先順序排內左、內右、外左、外右（〔攻略〕PDF 第 5 頁），不沿用換組對象的位子。
+                var seats = ApocalypseData.ZSeats(StackGroups);
+                for (var slot = 0; slot < 8; slot++)
+                    PositionOwners[slot] = StackGroups[slot] * 4 + seats[slot];
             }
             else if (!doubleGroups)
                 AssignSwaps();
@@ -403,6 +439,9 @@ namespace Simulant.Content.U7a.Presets
                     // 左组面朝场中时，纵向后退对应 X 负向，横向对应 Y；右组整体旋转 180°。
                     var position = new Vector2(index < 2 ? -4.5f : -13, index % 2 == 0 ? -4.5f : 4.5f);
                     _firstJump[slot] = side < 0 ? position : -position;
+                    // 繁中服分支：繁中服打法兩組在北偏西／南偏東，散開點跟著轉（內圈橫移、外圈斜後退，〔攻略〕PDF 第 6 頁）。
+                    if (IsTcZ)
+                        _firstJump[slot] = ApocalypseData.TcFrame(_firstJump[slot]);
                 }
             }
 
@@ -413,12 +452,13 @@ namespace Simulant.Content.U7a.Presets
             FirstLightDir8 = (int)start.ResolveRandom(random);
             Turn = turn.ResolveRandom(random) == ExerciseTurn.Clockwise ? 1 : -1;
             var halfStart = half == ApocalypseHalf.NorthToSouthwest ? 0 : -1;
-            var dir8 = reference == ApocalypseReference.FirstFire ? Mod(FirstLightDir8, 4, halfStart) + Turn
-                : reference == ApocalypseReference.GroupSafe ? Mod(FirstLightDir8 + Turn, 4, halfStart)
-                : Mod(FirstLightDir8 + 2, 4, halfStart) - Turn;
+            // 繁中服分支：公式搬到 ApocalypseData（內容相同），方便和攻略的八種型態對照測試。
+            var dir8 = reference == ApocalypseReference.FirstFire ? ApocalypseData.FirstFireDir8(FirstLightDir8, Turn, halfStart)
+                : reference == ApocalypseReference.GroupSafe ? ApocalypseData.GroupSafeDir8(FirstLightDir8, Turn, halfStart)
+                : ApocalypseData.DriverSafeDir8(FirstLightDir8, Turn, halfStart);
             ThreeDir8 = Mod(dir8, 8);
             TankSlot = (int)tank - 1;
-            TankDir8 = Mod(TwoDir8 + StackGroups[TankSlot] * 4, 8);
+            TankDir8 = ApocalypseData.BaitDir8(ThreeDir8, Turn, StackGroups[TankSlot]);
         }
 
         private static int[] DrawBalanced(int self, int initial, Random random)
@@ -499,12 +539,17 @@ namespace Simulant.Content.U7a.Presets
         internal int[] Group(int group) => Enumerable.Range(0, 8).Where(i => StackGroups[i] == group).ToArray();
         internal SimPosition Preposition(int slot) => PrepositionFor(slot);
 
-        private static SimPosition PrepositionFor(int owner)
+        private SimPosition PrepositionFor(int owner)
         {
             var diagonal = (float)(1.5 / Math.Sqrt(2));
             var index = owner % 4;
             var position = new Vector2(-8 + (index < 2 ? diagonal : -diagonal), index % 2 == 0 ? -diagonal : diagonal);
-            return SimPosition.Ellipse(Center + (owner < 4 ? position : -position), 1);
+            var offset = owner < 4 ? position : -position;
+            // 繁中服分支：繁中服打法 TH 組在 A 和 4 中間、DPS 組在 2 和 C 中間（〔攻略〕PDF 第 3 頁）；
+            // 離場中的距離與內外列間距沿用原作者（〔自訂〕，PDF 沒寫）。
+            if (IsTcZ)
+                offset = ApocalypseData.TcFrame(offset);
+            return SimPosition.Ellipse(Center + offset, 1);
         }
 
         internal SimPosition InitialStack(int slot)
@@ -547,6 +592,10 @@ namespace Simulant.Content.U7a.Presets
             var dir8 = (SpreadIndices[slot] == 1 ? TwoDir8 : ThreeDir8) + SpreadGroups[slot] * 4;
             return SimPosition.Ellipse(Center + PolarDir8(SpreadIndices[slot] < 2 ? 4.5f : 10.25f, dir8), 0.1f);
         }
+
+        /// <summary>繁中服分支新增：外圈分散點沿外側橫移到自己那條放射線（離場中 17.5 米，同外圈分散點）。</summary>
+        internal SimPosition OuterRadial(int slot)
+            => SimPosition.Ellipse(Center + PolarDir8(17.5f, ThreeDir8 + SpreadGroups[slot] * 4), 0.1f);
 
         internal SimPosition SecondStack(int slot)
         {
