@@ -28,6 +28,8 @@ namespace Simulant.Content.U7a.Presets
     // 〔FF Logs〕2026-12-12 用一份公開的通關紀錄（FF Logs API 抓的敵方事件）校正：凍結的狀態編號與秒數、水晶出現、
     //   每一次扇形／圓圈／連線攻擊的讀條時間、光水晶倒下、蓋婭擊碎永久冰晶的時間。這些是一場的實測值，光水晶倒下的時間取決於輸出。
     // 〔自訂〕沒有資料、自己定的：出血區域持續多久、隊員的走位。模擬不計算血量，光水晶和永久冰晶都是時間到就倒。
+    // 繁中服分支（2026-12-14）：例外是「P2 完整」「全程」勾選「依輸出扣血」時（本預設單獨練習沒有這個選項）：
+    //   光水晶照實際輸出倒下（StartLightCrystalDamage），永久冰晶從最後一個光水晶倒下時才開始照紀錄扣血（StartIceVeilHealth）。
     [PhaseSelectionOrder(2.4)]
     internal sealed class P24绝对零度 : U7aPreset
     {
@@ -89,8 +91,17 @@ namespace Simulant.Content.U7a.Presets
         // 〔推論〕出現後多久開始傷人沒有資料；使用者選定出現後 1 秒才判定（2026-12-12）。
         // 原本命中後 0.7 秒就判定、而且命中當下就顯示，加上 0.35 秒的位置延遲，實際只有約 0.35 秒可以跑（使用者回報）。
         private const double VoidzoneActiveAfter = VoidzoneAppearAfter + 1.0;
-        // 光水晶倒下的時間取自那一場；哪一個先倒沒有資料，〔自訂〕依北、東、南、西的順序。
+        // 光水晶倒下的時間取自那一場；哪一個先倒沒有資料，〔自訂〕依索引 0～3 的順序。
+        // 繁中服分支（2026-12-14）更正：索引 i 在 Dir8 2i（0 北、逆時針），所以順序是北、西、南、東（原本寫北、東、南、西）。
+        // 只用在沒有勾選「依輸出扣血」時；依輸出扣血時不排這些節點（見 BuildExercise）。
         private static readonly double[] LightCrystalDiesAt = { 57.12, 58.82, 59.22, 61.62 };
+        // 光水晶索引對應的方位（Dir8 2i，0 北、逆時針），日誌用。
+        private static readonly string[] LightCrystalDirections = { "北", "西", "南", "東" };
+        // 〔FF Logs〕依輸出扣血用的那一場紀錄（和 FruDamageData.LightCrystal 同一場）四個光水晶死亡事件的時間，P2 零點起算、依先後；
+        // 最後一個等於 LightCrystal.RecordLastDeathAt。數值取自 tools/fflogs/gen_fru_damage.py 印在標準錯誤的摘要（deaths）。
+        // 紀錄沒有哪一顆在哪個方位，所以日誌依倒下的先後對照。換成本預設的時間用 LightCrystal.LogAbsoluteZeroAt（179.16，控制者裁定 2026-12-14），
+        // 不用下面的 LogAbsoluteZeroAt（179.35 是 LightCrystalDiesAt 那一場的值）。
+        private static readonly double[] RecordLightCrystalDeathsAt = { 232.77, 236.87, 236.87, 237.09 };
         // 暗水晶停止、蓋婭放碎冰擊 72.84～72.92；永久冰晶消失 76.98。
         private const double GaiaAt = 72.84;
         // 〔FF Logs〕九場紀錄：碎冰擊在讀條 2.00～2.05 秒後命中永久冰晶，未減傷的傷害都是 1,256,902（血量上限 2,513,805 的 50%）；
@@ -129,9 +140,21 @@ namespace Simulant.Content.U7a.Presets
         private readonly List<(Vector2 Center, double From, double Until, bool[] Reported)> _voidzones
             = new List<(Vector2, double, double, bool[])>();
         private SimActor _iceVeil;
-        // 依輸出扣血：永久冰晶。紀錄的時間以 P2 零點計，絕對零度在那一場的 179.35 秒開始讀條。
+        // 紀錄的時間以 P2 零點計，絕對零度在 LightCrystalDiesAt 那一場的 179.35 秒開始讀條。
+        // 繁中服分支（2026-12-14）：依輸出扣血的永久冰晶原本用這個值換算紀錄的時間；現在改從最後一個光水晶倒下時開始
+        // （StartIceVeilHealth，offset = LightCrystal.RecordLastDeathAt − Now），光水晶的換算用 LightCrystal.LogAbsoluteZeroAt（179.16），
+        // 這個值目前沒有程式使用，留著記錄沒有勾選依輸出扣血時那些時間的出處（控制者裁定：不改）。
         private const double LogAbsoluteZeroAt = 179.35;
         private BossHealth _iceVeilHealth;
+        // 依輸出扣血：光水晶（繁中服分支，2026-12-14），見 StartLightCrystalDamage。
+        private LightCrystalHealth _lightHealth;
+        private double _lightAdvancedTo;
+        private bool _lightDamageRunning;
+        private int _lightZeroed;
+        private int _lightDropped;
+        private bool _stopped;
+        private static readonly int[] NoTargets = new int[0];
+        private static readonly double[] NoRates = new double[0];
         private bool _crystalsActive;
         private bool _floorFrozen;
         private int _voidzoneCount;
@@ -262,7 +285,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(EnrageCastAt, () => _iceVeil.Cast(EndlessIceAge, target: _iceVeil, castTime: EnrageCastSeconds, executeOnFinish: false),
                     "永久冰晶讀條（時間切）")
                 .At(GaiaAt, GaiaStrikes, "蓋婭的碎冰擊，暗水晶停止")
-                .At(GaiaHitAt, () => _iceVeilHealth?.Strike(FruDamageData.IceVeil.MaxHp * GaiaHitShare), "碎冰擊命中永久冰晶（血量上限的 50%）")
+                .At(GaiaHitAt, GaiaHitsIceVeil, "碎冰擊命中永久冰晶（血量上限的 50%）")
                 .At(EnrageCastAt + EnrageCastSeconds, CheckIceVeilEnrage, "無盡冰河讀完")
                 .At(IceVeilBreaksAt, BreakIceVeil, "永久冰晶被擊碎")
                 .At(IceVeilBreaksAt + 0.5, Complete, "永久冰晶階段結束");
@@ -294,11 +317,13 @@ namespace Simulant.Content.U7a.Presets
                 var step = dodge;
                 timeline.At(step.At - step.Lead, () => DodgeCardinals(step.Radius, step.Degrees), "正點隊員躲圓圈與出血區域");
             }
-            for (var i = 0; i < LightCrystalDiesAt.Length; i++)
-            {
-                var index = i;
-                timeline.At(LightCrystalDiesAt[index], () => KillLightCrystal(index), "光水晶被打倒");
-            }
+            // 繁中服分支（2026-12-14）：依輸出扣血時光水晶照實際輸出倒下（StartLightCrystalDamage），不排固定時間的倒下節點。
+            if (!DamageActive)
+                for (var i = 0; i < LightCrystalDiesAt.Length; i++)
+                {
+                    var index = i;
+                    timeline.At(LightCrystalDiesAt[index], () => KillLightCrystal(index), "光水晶被打倒");
+                }
             return timeline;
         }
 
@@ -337,6 +362,9 @@ namespace Simulant.Content.U7a.Presets
                 _lightAlive[i] = true;
                 _dark[i].ActorSetPos(new Vector3(DarkCrystalPosition(i), 0), 0);
                 _dark[i].SetTargetable(true);
+                // 繁中服分支（2026-12-14）：依輸出扣血時血量照實際輸出計算（StartLightCrystalDamage），不播放紀錄的時間。
+                if (DamageActive)
+                    continue;
                 // 光水晶的血量照紀錄的時間播放（使用者回報光水晶不扣血）：開始被打到最後一下之間等速下降，
                 // 倒下（KillLightCrystal）前約 2 秒剩 1 點。不是依實際輸出計算。
                 var lastHitAt = LightCrystalDiesAt[i] - LightCrystalDeathDelay;
@@ -344,7 +372,10 @@ namespace Simulant.Content.U7a.Presets
                     .Play(_light[i], Scheduler, Origin + LightCrystalHitsFrom);
             }
             _crystalsActive = true;
-            _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。光水晶的血量照實戰紀錄的時間下降，依北、東、南、西的順序倒下。");
+            if (DamageActive)
+                StartLightCrystalDamage();
+            else
+                _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。光水晶的血量照實戰紀錄的時間下降，依北、東、南、西的順序倒下。");
             Poll(0.25, WatchVoidzones, "檢查出血區域");
             AttackNextCrystal();
         }
@@ -353,13 +384,168 @@ namespace Simulant.Content.U7a.Presets
         {
             _iceVeil.SetTargetable(true);
             _iceVeil.SetEnemyListVisibility(true);
-            if (DamageActive)
+            // 繁中服分支（2026-12-14）：依輸出扣血的永久冰晶原本在這裡開始扣血，改到最後一個光水晶倒下時（StartIceVeilHealth）。
+        }
+
+        // ── 依輸出扣血：光水晶與永久冰晶（繁中服分支，2026-12-14）──
+
+        /// <summary>
+        /// 依輸出扣血時的光水晶：四顆各自算血量（Data/LightCrystalData.cs 的 LightCrystalHealth，數值是 FruDamageData.LightCrystal）。
+        /// · 模擬隊員照紀錄那一場各位置的每秒直接傷害（SlotRate）打，從紀錄裡各自的第一下（SlotStart）開始，只打分到的那顆
+        ///   （LightCrystalData.AssignedTarget：正點打自己那顆、斜點打順時針那顆），那顆血量歸零後就不再打光水晶
+        ///   〔FF Logs：紀錄裡 MT、D3 打的那顆倒下後就沒有再打光水晶；控制者裁定 2026-12-14〕。陣亡、減益照 OutputFactor。
+        ///   畫面上的攻擊目標仍照 AttackNextCrystal「倒了換下一顆」，只是演出。
+        /// · 寵物與持續傷害（OtherRate）從 LightCrystalHitsFrom 起，平均打每顆還活著的光水晶。
+        /// · 練習者本人（非示範模式）的份要自己打：四顆都登記，每一下用打光水晶的技能平均（LightCrystal.Lookup）。
+        ///   示範模式下替身不會攻擊，那個位置的份也自動扣（否則光水晶打不掉）。
+        /// · 血量歸零時取消登記、不再受傷害，LightCrystalDeathDelay（2.0 秒）後才倒下（同紀錄的死亡事件，控制者裁定）。
+        /// 每 0.5 秒（Poll）結算一次；練習者打到歸零時立刻處理。
+        /// </summary>
+        private void StartLightCrystalDamage()
+        {
+            var data = FruDamageData.LightCrystal;
+            _lightHealth = new LightCrystalHealth(data.MaxHp);
+            _lightAdvancedTo = LightCrystalHitsFrom;
+            _lightDamageRunning = true;
+            for (var i = 0; i < LightCrystalData.Count; i++)
             {
-                // 光水晶沒有計算血量，照紀錄的時間倒下；永久冰晶照紀錄扣血，要在被擊碎（時間切）前打掉。
-                _iceVeilHealth = new BossHealth(this, "永久冰晶", _iceVeil, FruDamageData.IceVeil, LogAbsoluteZeroAt,
-                    onZero: () => DamageMessage(FormattableString.Invariant($"永久冰晶的血量在 {Now:0.0} 秒打掉了（紀錄那一場是 74.9 秒）。"), echo: true));
-                _iceVeilHealth.Start();
+                var index = i;
+                RegisterDamageTarget(_light[index], data.Lookup, amount => LightCrystalHitByPlayer(index, amount));
             }
+            _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。依輸出扣血：光水晶照模擬隊員與你的輸出扣血，血量歸零 2 秒後倒下；" +
+                "四個光水晶都倒下後，永久冰晶才開始照紀錄扣血。");
+            Poll(0.5, AdvanceLightCrystals, "光水晶：依輸出扣血");
+        }
+
+        private void LightCrystalHitByPlayer(int index, uint amount)
+        {
+            // 繁中服分支（模擬重播）：重播時血量只照紀錄（同 BossHealth.Hit）。
+            if (!_lightDamageRunning || Simulant.SimReplay.ReplayPlayback.Current != null)
+                return;
+            _lightHealth.Hit(index, amount);
+            ShowLightCrystalHp(index);
+            HandleZeroedCrystals(_lightHealth.Advance(0, NoTargets, NoRates, NoRates, 0));
+        }
+
+        private bool AdvanceLightCrystals()
+        {
+            if (!_lightDamageRunning)
+                return false;
+
+            var now = Now;
+            // 繁中服分支（模擬重播）：重播時光水晶的血量照紀錄的比例（同 BossHealth.Drain），倒下的時間因此和當時相同（最多晚一次結算的間隔）。
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay != null)
+            {
+                for (var i = 0; i < LightCrystalData.Count; i++)
+                {
+                    if (!_lightHealth.Alive[i] || !replay.RecordedHpFraction(_light[i], out var fraction))
+                        continue;
+                    var recorded = fraction * FruDamageData.LightCrystal.MaxHp;
+                    // 當時血量歸零後顯示的是 1 點（見 ShowLightCrystalHp），所以剩 1 點以下就算歸零。
+                    if (recorded <= 1)
+                        recorded = 0;
+                    if (recorded < _lightHealth.Hp[i])
+                        _lightHealth.Hit(i, _lightHealth.Hp[i] - recorded);
+                }
+                _lightAdvancedTo = Math.Max(_lightAdvancedTo, now);
+                HandleZeroedCrystals(_lightHealth.Advance(0, NoTargets, NoRates, NoRates, 0));
+                return _lightDamageRunning;
+            }
+
+            if (now <= _lightAdvancedTo)
+                return true;
+            var from = _lightAdvancedTo;
+            var seconds = now - from;
+            _lightAdvancedTo = now;
+            var data = FruDamageData.LightCrystal;
+            var self = IsDemo ? -1 : Self;
+            var targets = new int[8];
+            var factors = new double[8];
+            for (var slot = 0; slot < 8; slot++)
+            {
+                targets[slot] = LightCrystalData.AssignedTarget(JpDir8[slot], _lightHealth.Alive);
+                // 紀錄裡這個位置第一下（SlotStart）之前不打：這一段只算 SlotStart 之後的部分。
+                var active = Math.Max(0, now - Math.Max(from, data.SlotStart[slot]));
+                factors[slot] = slot == self ? 0 : OutputFactor(slot) * active / seconds;
+            }
+            HandleZeroedCrystals(_lightHealth.Advance(seconds, targets, data.SlotRate, factors, data.OtherRate));
+            for (var i = 0; i < LightCrystalData.Count; i++)
+                ShowLightCrystalHp(i);
+            return _lightDamageRunning;
+        }
+
+        /// <summary>血量剛歸零的光水晶：取消登記（不再受傷害），LightCrystalDeathDelay 秒後倒下。四顆都歸零後停止結算。</summary>
+        private void HandleZeroedCrystals(IReadOnlyList<int> zeroed)
+        {
+            foreach (var index in zeroed)
+            {
+                UnregisterDamageTarget(_light[index]);
+                ShowLightCrystalHp(index);
+                _lightZeroed++;
+                Scheduler.ScheduleAfter(LightCrystalDeathDelay, () => DropLightCrystal(index), "光水晶倒下（血量歸零 2 秒後）");
+            }
+            if (_lightZeroed >= LightCrystalData.Count)
+                _lightDamageRunning = false;
+        }
+
+        /// <summary>
+        /// 光水晶頭上的血量跟著計算的血量（做法同 BossHealth.Show，依比例）。倒下（KillLightCrystal）前最少留 1 點：
+        /// 歸零到倒下之間還有 2 秒，而且 KillLightCrystal 用 TakeDamage 打掉最後的血量才會播放死亡動作（同沒有勾選時血量播放到剩 1 點）。
+        /// </summary>
+        private void ShowLightCrystalHp(int index)
+        {
+            var crystal = _light[index];
+            if (_lightHealth == null || !_lightAlive[index] || crystal == null || !crystal.IsActive)
+                return;
+            var max = crystal.Entity.MaxHP;
+            if (max < 2)
+                return;
+            var shown = Math.Ceiling(_lightHealth.Hp[index] / FruDamageData.LightCrystal.MaxHp * max);
+            crystal.SetHp((uint)Math.Max(1, Math.Min(max, shown)));
+        }
+
+        private void DropLightCrystal(int index)
+        {
+            if (_stopped || !_lightAlive[index])
+                return;
+            _lightDropped++;
+            var order = Math.Min(_lightDropped, RecordLightCrystalDeathsAt.Length);
+            var recordAt = RecordLightCrystalDeathsAt[order - 1] - FruDamageData.LightCrystal.LogAbsoluteZeroAt;
+            _host.LogSim(FormattableString.Invariant(
+                $"光水晶（{LightCrystalDirections[index]}）在 {Now:0.0} 秒倒下（紀錄那一場第 {order} 個在 {recordAt:0.0} 秒倒下）。"));
+            KillLightCrystal(index);
+        }
+
+        /// <summary>
+        /// 依輸出扣血：最後一個光水晶倒下時才開始照紀錄扣永久冰晶。
+        /// 〔推論〕四個光水晶倒下後永久冰晶才打得動（見 AttackNextCrystal 的說明「光水晶還在時永久冰晶無敵」），
+        /// 所以紀錄的扣血曲線從這一刻開始：offset 讓這一刻對到紀錄裡最後一個光水晶倒下的時間（LightCrystal.RecordLastDeathAt）。
+        /// 在這之前永久冰晶沒有登記，練習者打它不計算。
+        /// </summary>
+        private void StartIceVeilHealth()
+        {
+            if (_iceVeilHealth != null || _iceVeilFailed || _stopped)
+                return;
+            var crystals = FruDamageData.LightCrystal;
+            var recordBreaksAt = FruDamageData.IceVeil.LogEndsAt - crystals.LogAbsoluteZeroAt;
+            _iceVeilHealth = new BossHealth(this, "永久冰晶", _iceVeil, FruDamageData.IceVeil, crystals.RecordLastDeathAt - Now,
+                onZero: () => DamageMessage(FormattableString.Invariant($"永久冰晶的血量在 {Now:0.0} 秒打掉了（紀錄那一場是 {recordBreaksAt:0.0} 秒）。"), echo: true));
+            _iceVeilHealth.Start();
+            _host.LogSim(FormattableString.Invariant(
+                $"依輸出扣血：永久冰晶從 {Now:0.0} 秒起照紀錄扣血（紀錄那一場最後一個光水晶在 {crystals.RecordLastDeathAt - crystals.LogAbsoluteZeroAt:0.0} 秒倒下，從那時算起）。"));
+        }
+
+        private void GaiaHitsIceVeil()
+        {
+            if (_iceVeilHealth != null)
+            {
+                _iceVeilHealth.Strike(FruDamageData.IceVeil.MaxHp * GaiaHitShare);
+                return;
+            }
+            // 繁中服分支（2026-12-14）：依輸出扣血時光水晶還沒全倒，永久冰晶還沒開始扣血（StartIceVeilHealth），碎冰擊不扣。
+            if (DamageActive)
+                _host.LogSim("依輸出扣血：光水晶還沒全部倒下，永久冰晶還打不動（推論），蓋婭的碎冰擊這次不扣血。");
         }
 
         // ── 暗水晶的扇形 ──
@@ -574,6 +760,9 @@ namespace Simulant.Content.U7a.Presets
             _host.LogSim(DamageActive
                 ? "四個光水晶都倒下了。永久冰晶要打到 50% 以下，蓋婭的碎冰擊會打掉 50%；在無盡冰河讀完前沒倒下就全滅。"
                 : "四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打到 50% 以下；模擬不計算永久冰晶的血量。");
+            // 繁中服分支（2026-12-14）：依輸出扣血時永久冰晶從這時才開始扣血。
+            if (DamageActive)
+                StartIceVeilHealth();
             // 剩下的人等出血區域消失後回到各自方位，離場中 12 米（途中不穿過出血區域）。
             var after = Math.Max(Now, _voidzones.Count == 0 ? Now : _voidzones.Max(zone => zone.Until)) + 0.2;
             for (var slot = 0; slot < 8; slot++)
@@ -604,6 +793,8 @@ namespace Simulant.Content.U7a.Presets
         /// 〔攻略：日野巨集頁「遠隔：時計回りの光水晶を攻撃」；使用者說明：同組幫忙〕。
         /// 日野站位下（2026-12-14 起）：西北 D3→北 MT、西南 H1→西 D1、東南 D4→南 ST、東北 H2→東 D2。
         /// 自己那個光水晶倒了就去打還在的下一個，四個都倒下後全隊打永久冰晶。只影響攻擊動作，不會讓隊員走過去。
+        /// 繁中服分支（2026-12-14）：規則移到 LightCrystalData.TargetOf（和原本的寫法相同，有單元測試），行為不變。
+        /// 依輸出扣血時模擬隊員實際扣的是分到的那顆（LightCrystalData.AssignedTarget），見 StartLightCrystalDamage；這裡只是畫面上的目標。
         /// </summary>
         private void AttackNextCrystal()
         {
@@ -612,9 +803,7 @@ namespace Simulant.Content.U7a.Presets
                 Scene.SetCombatTarget(_iceVeil);
                 for (var slot = 0; slot < Scene.Party.Count && slot < 8; slot++)
                 {
-                    var dir = JpDir8[slot];
-                    var own = IsCardinal(slot) ? dir / 2 : (dir + 7) % 8 / 2;
-                    var index = Enumerable.Range(0, 4).Select(step => (own + step) % 4).Where(i => _lightAlive[i]).DefaultIfEmpty(-1).First();
+                    var index = LightCrystalData.TargetOf(JpDir8[slot], _lightAlive);
                     Scene.EntityManager.SetActorTarget(Scene.Party[slot], index < 0 ? null : _light[index]);
                 }
             }
@@ -634,7 +823,16 @@ namespace Simulant.Content.U7a.Presets
         private void CheckIceVeilEnrage()
         {
             if (_iceVeilHealth == null)
+            {
+                // 繁中服分支（2026-12-14）：依輸出扣血時永久冰晶要等四個光水晶倒下才開始扣血（StartIceVeilHealth），
+                // 讀完時還沒開始，就是光水晶沒有全部打倒、永久冰晶打不動〔推論〕，同樣全滅（重現規則 1：DPS 檢查沒過）。
+                if (DamageActive && !_iceVeilFailed)
+                {
+                    _iceVeilFailed = true;
+                    EnrageWipe("無盡冰河", "光水晶在時間切前沒有全部打倒（永久冰晶要等四個光水晶倒下才打得動，推論），");
+                }
                 return;
+            }
             _iceVeilHealth.Stop(report: true);
             if (_iceVeilHealth.Zeroed)
                 return;
@@ -673,6 +871,13 @@ namespace Simulant.Content.U7a.Presets
         protected override void OnStop()
         {
             _iceVeilHealth?.Stop(report: false);
+            // 繁中服分支（2026-12-14）：依輸出扣血的光水晶停止結算、取消登記，還沒倒下的不再倒下。
+            _stopped = true;
+            _lightDamageRunning = false;
+            if (_lightHealth != null)
+                foreach (var crystal in _light)
+                    if (crystal != null)
+                        UnregisterDamageTarget(crystal);
             try
             {
                 ClearActorTargets();
