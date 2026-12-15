@@ -308,6 +308,8 @@ namespace Simulant.Content.U7a.Presets
                 var helper = Scene.PlaceHelper(0, position);
                 helper.ExecuteActionEffect(ActionId.罪雷, Scene.Party[target], 0, null, 1, 3.1f);
                 RefreshStatus(target, StatusId.魔法受伤加重, 3.955f, helper);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                IncomingHit(ActionId.罪雷, new[] { Scene.Party[target] });
                 return;
             }
 
@@ -325,6 +327,8 @@ namespace Simulant.Content.U7a.Presets
                 var helper = Scene.PlaceHelper(0, origin, heading);
                 helper.ExecuteActionEffect(ActionId.罪烈焰, helper, heading, result.HitActors, 8, 0.6f);
                 RefreshStatus(result, StatusId.魔法受伤加重, 3.955f, helper);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                IncomingHit(ActionId.罪烈焰, result.HitActors);
             }, Group(wave));
             mechanic.LockedSnapshot = snapshot;
             Scene.Run(mechanic);
@@ -347,6 +351,8 @@ namespace Simulant.Content.U7a.Presets
                     var helper = Scene.PlaceHelper(i + 1, position, heading);
                     helper.ExecuteActionEffect(ActionId.弓形冲波, helper, heading, result.HitActors, 1, 0.6f);
                     RefreshStatus(result, StatusId.魔法受伤加重, 3.955f, helper);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                    IncomingHit(ActionId.弓形冲波, result.HitActors);
                 }, group.Contains(member.Slot) ? new[] { member.Slot } : Array.Empty<int>());
                 cone.Exclude = Scene.Party[target];
                 cone.LockedSnapshot = snapshot;

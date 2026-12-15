@@ -435,6 +435,8 @@ namespace Simulant.Content.U7a.Presets
             stack.Visual = result =>
             {
                 Scene.TargetEffect(action, target, result.HitActors);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；資料裡沒有的招式（其他階段）不做事。
+                IncomingHit(action, result.HitActors);
                 // 其他分攤在啟用失誤致死時由 Report 統一附加刻印。
                 if (action == ActionId.黑暗狂水_分摊 || action == ActionId.黑暗神圣)
                     死亡刻印.ApplyIfUnderfilled(result, stack.RequiredPlayers ?? stack.MinPlayers.Value, Boss);
@@ -449,7 +451,12 @@ namespace Simulant.Content.U7a.Presets
             var mechanic = new AreaMechanic(name, area ?? ActionArea.FromAction(action), centerSlot: target)
             {
                 MaxPlayers = 1,
-                Visual = result => Scene.TargetEffect(action, target, result.HitActors),
+                Visual = result =>
+                {
+                    Scene.TargetEffect(action, target, result.HitActors);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；資料裡沒有的招式（其他階段）不做事。
+                    IncomingHit(action, result.HitActors);
+                },
                 Failed = result => Report(result.DescribeFailure(name, new[] { target }, target)
                     .WithAttribution(Responsible(result, new[] { target }, target), "可能是自身站歪了"), result)
             };
@@ -763,7 +770,11 @@ namespace Simulant.Content.U7a.Presets
         {
             var target = Boss.GetPartyEnmityOrder().FirstOrDefault();
             if (target != null)
+            {
                 Boss.ExecuteActionEffect(action, target, null, null, 1, 0.1f);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；資料裡沒有的招式（其他階段）不做事。
+                IncomingHit(action, new[] { target });
+            }
         }
 
         internal AreaMechanic HitArea(string name, ActionArea area, Vector2 position, float heading, Action<MechanicResult> visual,

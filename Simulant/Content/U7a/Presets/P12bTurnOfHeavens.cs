@@ -512,7 +512,12 @@ namespace Simulant.Content.U7a.Presets
                 var stack = Stack("連線四人分攤", target, 4, group, ActionId.光轮召唤_罪炎分摊);
                 stack.MaxPlayers = 4;
                 // 輔助施法者放不出命中特效，改由衝過來的分身本體施放。
-                stack.Visual = result => image.ExecuteActionEffect(ActionId.光轮召唤_罪炎分摊, Scene.Party[target], null, result.HitActors, 8, 0.6f);
+                stack.Visual = result =>
+                {
+                    image.ExecuteActionEffect(ActionId.光轮召唤_罪炎分摊, Scene.Party[target], null, result.HitActors, 8, 0.6f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事（這裡換掉了 Stack 工廠的 Visual，所以要自己呼叫）。
+                    IncomingHit(ActionId.光轮召唤_罪炎分摊, result.HitActors);
+                };
                 stacks.Add(stack);
             }
             Scene.Run(stacks);

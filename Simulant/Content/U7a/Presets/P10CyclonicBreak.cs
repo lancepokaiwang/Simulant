@@ -87,6 +87,7 @@ namespace Simulant.Content.U7a.Presets
         private const double ConeInterval = CyclonicBreakData.ConeInterval;
         private const double TankbusterCastAt = CyclonicBreakData.BossTankbusterCastAt;
         private const float TankbusterCastDuration = CyclonicBreakData.TankbusterCastDuration;
+        private const double TankbusterResolveDelay = 5.0;
         private const float PowderMarkDuration = CyclonicBreakData.PowderMarkDuration;
 
         // 扇形連發與分攤／分散的邏輯在 Abilities/CyclonicBreak.cs，與分身版共用；本體版的扇形從首領的位置發射。
@@ -173,7 +174,7 @@ namespace Simulant.Content.U7a.Presets
                     FirstConeAt + ConeInterval * 2 + 1.4, FirstConeAt + ConeInterval * 3 + 0.1, urgent: true), "再走半格")
                 .At(TankbusterCastAt, StartTankbuster, "連鎖爆印銘刻讀條")
                 .At(FirstConeAt + ConeInterval * 3, () => FollowUpCones("第四發扇形", 2), "第四發扇形")
-                .At(TankbusterCastAt + 5.0, ResolveTankbuster, "連鎖爆印銘刻結算")
+                .At(TankbusterCastAt + TankbusterResolveDelay, ResolveTankbuster, "連鎖爆印銘刻結算")
                 .At(TankbusterCastAt + 6.5, Complete, "暴風破結束");
             if (FirstPowderMark == PowderMarkHandling.TankSwap)
                 timeline.At(TankbusterCastAt + PowderMarkSwapDelay, SwapTanks, "連鎖爆印銘刻讀條中換 T");
@@ -196,6 +197,9 @@ namespace Simulant.Content.U7a.Presets
             _tankbusterTarget = TopEnmity();
             Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCastDuration, executeOnFinish: false);
             ShowHeadMarker(_tankbusterTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕讀條開始時死刑標記
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：照被打的坦克排那一組死刑減傷，命中時間＝讀條開始＋ 5.0 秒（本段在 TankbusterCastAt + 5.0 才結算，
+            // 讀條 4.7 秒之後多 0.3 秒，和扇形連發讀條結算同樣的延遲），要和 ResolveTankbuster 的時間一致。
+            IncomingBuster(1, _tankbusterTarget, Now + TankbusterResolveDelay);
         }
 
         // 繁中服分支（使用者要求 2026-12-14）：讀條中另一位坦克挑釁。單獨練習時首領之後跟隨新的一仇
@@ -217,6 +221,8 @@ namespace Simulant.Content.U7a.Presets
             Boss.ExecuteActionEffect(ActionId.连锁爆印刻, tank, null, null, 1, 0.6f);
             // 實戰中這個狀態會在樂園絕技期間引爆（坦克與最近的一人各吃一個圓形範圍），本預設只演到上狀態為止。
             tank.SetStatus(StatusId.连锁爆印, PowderMarkDuration, 0, Boss);
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+            IncomingHit(ActionId.连锁爆印刻, new[] { tank });
         }
     }
 }

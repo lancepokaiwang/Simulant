@@ -186,6 +186,8 @@ namespace Simulant.Content.U7a.Presets
                     _tankbusterTarget = TopEnmity();
                     Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCast, executeOnFinish: false);
                     ShowHeadMarker(_tankbusterTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕讀條開始時死刑標記
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：照被打的坦克排那一組死刑減傷，命中時間＝讀條開始＋讀條長度。
+                    IncomingBuster(2, _tankbusterTarget, Now + TankbusterCast);
                     MoveAll(slot => NeutralPosition, 3, TowersAppearAt + ReactionDelay, urgent: true);
                 }, "連鎖爆印銘刻讀條，全隊在首領南側集合")
                 .At(TankbusterCast, () =>
@@ -196,6 +198,8 @@ namespace Simulant.Content.U7a.Presets
                         return;
                     Boss.ExecuteActionEffect(ActionId.连锁爆印刻, tank, null, null, 1, 0.6f);
                     tank.SetStatus(StatusId.连锁爆印, (float)(BurnMarksAt - TankbusterCast), 0, Boss);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                    IncomingHit(ActionId.连锁爆印刻, new[] { tank });
                 }, "連鎖爆印銘刻結算")
                 // 繁中服分支（使用者要求 2026-12-14）：讀條中另一位坦克挑釁；首領照目前的跟隨方式轉向（塔出現時才鎖定朝北）。
                 .At(PowderMarkSwapDelay, () =>
@@ -294,6 +298,9 @@ namespace Simulant.Content.U7a.Presets
                         var filled = result.Participants.Count >= count;
                         helper.ExecuteActionEffect(filled ? TowerAction(count) : ActionId.踩塔_大爆炸, helper, 0,
                             filled ? result.HitActors : snapshot.Members.Select(member => member.Actor), 8, 0.6f);
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：只有踩滿的塔扣血；沒踩滿的大爆炸（40132）交給現有的失誤規則。
+                        if (filled)
+                            IncomingHit(TowerAction(count), result.HitActors);
                     }
                 };
                 tower.Failed = result => Report(result.DescribeFailure(name, expected), result);

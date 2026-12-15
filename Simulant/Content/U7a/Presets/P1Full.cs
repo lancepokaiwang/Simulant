@@ -12,6 +12,7 @@ using System.Numerics;
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using Job = Simulant.Game.FFCS.Client.Game.Character.Job;
 
 namespace Simulant.Content.U7a.Presets
 {
@@ -44,6 +45,7 @@ namespace Simulant.Content.U7a.Presets
                 "首領血量會依時間等速下降，在開怪後這個秒數歸零並結束本輪；首領消失期間不扣血。" +
                 "這只是照時間播放，和實際輸出無關，不是真正的 DPS 檢測。狂暴在 151.1 秒開始讀條、約 161 秒讀完，預設在讀到約 2/3 時歸零（日野打法的建議）。"),
             DamageOption(),
+            IncomingOption(),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
             new IntegerOption(nameof(CountdownSound), "倒數音效（每秒）", 12, 16, 0,
@@ -127,6 +129,17 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
+        // 繁中服分支（2026-12-15）：首領傷害（實驗性）。勾選時假隊友的職業與血量上限固定成參考那一場的紀錄；沒勾選時回傳 null，行為不變。
+        // 用 IncomingActive（由最上層決定）而不是 IncomingMode：從段落開始的重播可能只把子段落的 IncomingMode 設起來，
+        // 但 StartIncoming 不會執行，這時不能把隊員職業與血量改掉。〔自訂〕
+        protected override IReadOnlyList<AutoRole> PartyRoles => IncomingActive
+            ? FruDamageData.SlotJob.Select(job => AutoRole.Fixed((Job)job)).ToArray()
+            : null;
+
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingActive
+            ? FruIncomingData.MaxHp.Select(hp => (uint)hp).ToArray()
+            : null;
+
         protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
         protected override void PrepareExercise()
@@ -180,6 +193,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：越早越好，之前加上的護盾不會進帳本。
+            StartIncoming();
             // 繁中服分支（2026-12-14）：同一首領期間仇恨接續（見 Scene.SetTankTarget）。
             Scene.KeepEnmity = true;
             // 開怪前隊友不動手：先清掉戰鬥目標，開怪時再建立仇恨並指回首領。
@@ -228,7 +243,13 @@ namespace Simulant.Content.U7a.Presets
         private void Glory(SimTimeline timeline, double at)
             => timeline
                 .At(at, () => CastFrom(Boss, ActionId.光焰圆光, GloryCast - 0.3f), "光焰圓光讀條")
-                .At(at + GloryCast, () => Boss.ExecuteActionEffect(ActionId.光焰圆光, Boss, null, Scene.Party, 8, 0.8f), "光焰圓光全體傷害");
+                .At(at + GloryCast, () =>
+                {
+                    Boss.ExecuteActionEffect(ActionId.光焰圆光, Boss, null, Scene.Party, 8, 0.8f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事（先全體傷害，再記出血的減傷倍率）。
+                    IncomingHit(ActionId.光焰圆光, AliveParty);
+                    IncomingBleed(at + GloryCast);
+                }, "光焰圓光全體傷害");
 
         protected override SimTimeline BuildExercise()
         {
@@ -365,6 +386,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void OnStop()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+            StopIncoming();
             _health?.Stop(report: false);
             if (_utopianSky != null)
                 _utopianSky.EmbedStop();

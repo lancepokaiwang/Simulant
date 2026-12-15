@@ -66,6 +66,8 @@ namespace Simulant.Content.U7a.Abilities
                 {
                     var helper = _fight.Scene.PlaceHelper(_helperStart + slot, origin, heading);
                     helper.ExecuteActionEffect(ActionId.旋风破_首发, helper, heading, result.HitActors, 1, 0.6f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                    _fight.IncomingHit(ActionId.旋风破_首发, result.HitActors);
                 }, new[] { slot });
                 cone.LockedSnapshot = snapshot;
                 cones.Add(cone);
