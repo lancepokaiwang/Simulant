@@ -152,7 +152,7 @@ namespace Simulant.Content.U7a.Presets
         {
             set
             {
-                P1FirstPowderMark = value ? PowderMarkHandling.TankSwap : PowderMarkHandling.Solo;
+                P1FirstPowderMark = PowderMarkData.FromLegacyTankSwap(value);
                 P1SecondPowderMark = P1FirstPowderMark;
             }
         }

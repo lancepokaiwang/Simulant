@@ -213,17 +213,28 @@ namespace Simulant.Simulation
                     continue;
                 }
 
-                try
-                {
-                    var value = pair.Value == null ? null
-                        : System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString(pair.Value);
-                    property.SetValue(this, value);
-                    _host.LogSim(FormattableString.Invariant($"重播：選項 {pair.Key} = {value}（紀錄當時的值）"));
-                }
-                catch (Exception error)
-                {
-                    _host.LogWarning($"重播：「{Name}」的屬性「{pair.Key}」無法設成「{pair.Value}」：{error.Message}");
-                }
+                SetRecordedProperty(property, pair.Value, "選項", "屬性");
+            }
+        }
+
+        /// <summary>
+        /// 把紀錄裡的字串值轉成屬性型別並設定，成功與失敗各記一行日誌（失敗只警告）；
+        /// <see cref="ApplyRecordedOptionValues"/> 與 <see cref="ApplyLegacyRecordedOptions"/> 共用。
+        /// </summary>
+        /// <param name="successLabel">成功日誌裡屬性名稱前的字，例如「選項」。</param>
+        /// <param name="failureLabel">失敗日誌裡屬性名稱前的字，例如「屬性」。</param>
+        private void SetRecordedProperty(PropertyInfo property, string raw, string successLabel, string failureLabel)
+        {
+            try
+            {
+                var value = raw == null ? null
+                    : System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString(raw);
+                property.SetValue(this, value);
+                _host.LogSim(FormattableString.Invariant($"重播：{successLabel} {property.Name} = {value}（紀錄當時的值）"));
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"重播：「{Name}」的{failureLabel}「{property.Name}」無法設成「{raw}」：{error.Message}");
             }
         }
 
@@ -476,17 +487,7 @@ namespace Simulant.Simulation
                     || property.GetCustomAttribute<ReplayLegacyOptionAttribute>() == null)
                     continue;
 
-                try
-                {
-                    var value = pair.Value == null ? null
-                        : System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString(pair.Value);
-                    property.SetValue(this, value);
-                    _host.LogSim(FormattableString.Invariant($"重播：舊版選項 {pair.Key} = {value}（紀錄當時的值）"));
-                }
-                catch (Exception error)
-                {
-                    _host.LogWarning($"重播：「{Name}」的舊版選項「{pair.Key}」無法設成「{pair.Value}」：{error.Message}");
-                }
+                SetRecordedProperty(property, pair.Value, "舊版選項", "舊版選項");
             }
         }
 

@@ -182,5 +182,15 @@ namespace Simulant.Tests
             Assert.Equal(0, FruDamageShare.Total(crystal.Lookup, 30));
             Assert.True(FruDamageShare.Hittable(crystal.Lookup, 30));
         }
+
+        [Fact]
+        public void Record_deaths_are_ordered_and_end_at_the_last_death()
+        {
+            var crystals = FruDamageData.LightCrystal;
+            Assert.Equal(LightCrystalData.Count, crystals.RecordDeathsAt.Length);
+            for (var i = 1; i < crystals.RecordDeathsAt.Length; i++)
+                Assert.True(crystals.RecordDeathsAt[i] >= crystals.RecordDeathsAt[i - 1]);
+            Assert.Equal(crystals.RecordLastDeathAt, crystals.RecordDeathsAt[crystals.RecordDeathsAt.Length - 1]);
+        }
     }
 }

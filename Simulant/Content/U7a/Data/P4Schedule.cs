@@ -8,6 +8,12 @@ namespace Simulant.Content.U7a.Data
     internal static class P4Schedule
     {
         /// <summary>
+        /// 冰巫女跳到西側（準備死亡輪迴）的時間。〔FF Logs〕9 場都在 64.39。第三段空檔就結束在這一刻，
+        /// P4Full 在同一時間排「首領回到場中」的跳躍；兩處共用這個常數，空檔的結束節點才一定和跳躍同一刻、並在跳躍之後執行。
+        /// </summary>
+        internal const double OracleJumpAt = 64.39;
+
+        /// <summary>
         /// 冰巫女可以被拉動（跟隨一仇）的空檔，(開始, 結束, 結束後不跟隨)。〔FF Logs〕9 場公開紀錄裡冰巫女的座標
         /// （本機 moves.py：相鄰兩筆變動超過 0.3 公尺算移動，同 P3）：27.65 跳回場中、64.39 跳到西側、84.15 換位，
         /// 以及時間結晶裡的跳躍與光之巨浪是固定機制；被拉動的只有這三段，場數依序是 4、2、4 場。每段取有移動的各場裡最早的開始與最晚的結束。
@@ -20,7 +26,7 @@ namespace Simulant.Content.U7a.Data
         /// </summary>
         internal static readonly (double Start, double End, bool HoldAfter)[] ShivaMovableWindows =
         {
-            (11.60, 14.83, false), (22.79, 25.33, false), (63.25, 64.39, true)
+            (11.60, 14.83, false), (22.79, 25.33, false), (63.25, OracleJumpAt, true)
         };
 
         /// <summary>

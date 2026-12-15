@@ -440,7 +440,8 @@ namespace Simulant.Content.U7a.Data
         internal static readonly FruCrystalDamage LightCrystal = new FruCrystalDamage(1628795,
             new[] { 36387.3, 22377.0, 28806.2, 26153.3, 46528.2, 43685.9, 47136.4, 37937.6 },
             new[] { 33.42, 32.80, 34.40, 35.65, 34.71, 32.89, 35.02, 33.38 },
-            otherRate: 8963.7, recordLastDeathAt: 237.09, logAbsoluteZeroAt: 179.16,
+            otherRate: 8963.7, recordLastDeathAt: 237.09,
+            recordDeathsAt: new[] { 232.77, 236.87, 236.87, 237.09 }, logAbsoluteZeroAt: 179.16,
             actionDamage: new Dictionary<uint, Dictionary<uint, int>>
             {
                 // 騎士

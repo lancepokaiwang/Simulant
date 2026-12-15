@@ -49,7 +49,7 @@ namespace Simulant.Content.U7a.Presets
         private int[] _free;
         private bool[] _fire;
         // 南邊排隊的隨機偏移與到位時間差（繁中服分支新增，〔自訂〕使用者 2026-12-14：實戰排隊會歪歪扭扭）。
-        private (Vector2 Offset, double Delay)[] _queueJitter;
+        private (Vector2 Shift, double Delay)[] _queueJitter;
         // 被連線的人陣亡後，那一道連線取消，不再有拘束、衝鋒與結算（繁中服分支新增）。
         private readonly bool[] _cancelled = new bool[4];
 
@@ -74,7 +74,7 @@ namespace Simulant.Content.U7a.Presets
             // 否則多抽的 24 次會挪動之後 RetargetIfDead 的抽籤，重播與種子碼就對不上。不論是否南邊排隊都抽。
             // 沒有段落亂數來源（舊流程）就沒有重播要重現，直接用一般亂數。
             _queueJitter = SouthQueueData.Jitter(Segment != null
-                ? new Random(SegmentSeeds.Derive(RandomSource.SessionSeed, Segment.Key, Segment.Occurrence, SegmentSeeds.SouthQueueStream))
+                ? new Random(SouthQueueData.SeedFor(RandomSource.SessionSeed, Segment.Key, Segment.Occurrence))
                 : new Random());
         }
 
@@ -83,7 +83,7 @@ namespace Simulant.Content.U7a.Presets
             var index = Array.IndexOf(QueuePriority, slot);
             var offset = new Vector2(index < 4 ? -7 : 7, (index % 4 - 1.5f) * 3);
             if (SouthQueue)
-                return Spot(Center + SouthQueueData.Offset(index) + _queueJitter[index].Offset, 0.2f);
+                return Spot(Center + SouthQueueData.Offset(index) + _queueJitter[index].Shift, 0.2f);
             return Spot(Center + Orient(offset, EastWest), 0.2f);
         }
 
@@ -108,7 +108,8 @@ namespace Simulant.Content.U7a.Presets
                 // 繁中服分支：南邊排隊時每人到位時間略有不同；依 0～7 號順序逐人移動，與 MoveAll 的取樣順序一致。
                 ScheduleAtOrNow(-3.7, () =>
                 {
-                    for (var slot = 0; slot < 8; slot++)
+                    // 每人一圈，人數取自排隊順序表。
+                    for (var slot = 0; slot < QueuePriority.Length; slot++)
                         Move(slot, InitialPartyPosition(slot), FirstLinkAt + _queueJitter[Array.IndexOf(QueuePriority, slot)].Delay, 9, urgent: true);
                 }, "罪壤斷全隊先排兩列");
             else

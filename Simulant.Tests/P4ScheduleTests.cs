@@ -16,6 +16,14 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Last_window_ends_exactly_at_the_oracle_jump()
+        {
+            // 第三段的結束就是冰巫女跳到西側的那一刻，P4Full 用同一個常數排「首領回到場中」的跳躍；兩者必須相同。
+            Assert.Equal(64.39, P4Schedule.OracleJumpAt);
+            Assert.Equal(P4Schedule.OracleJumpAt, P4Schedule.ShivaMovableWindows[P4Schedule.ShivaMovableWindows.Length - 1].End);
+        }
+
+        [Fact]
         public void Shiva_windows_are_ordered_and_do_not_overlap()
         {
             var windows = P4Schedule.ShivaMovableWindows;

@@ -1,4 +1,4 @@
-﻿using Simulant.Content.U7a.Abilities;
+using Simulant.Content.U7a.Abilities;
 using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -27,12 +27,6 @@ namespace Simulant.Content.U7a.Presets
         Any, Supports, Dps
     }
 
-    /// <summary>連鎖爆印銘刻的處理方式（繁中服分支，使用者要求 2026-12-14）：換 T 或被點名的坦克自己吃。</summary>
-    internal enum PowderMarkHandling
-    {
-        TankSwap,
-        Solo
-    }
 
     // 繁中服移植時新增。原作者沒有這段機制的預設；時間、技能編號與範圍取自公開資料，沒有實戰回放可對照：
     // BossMod FRUStates.P1CyclonicBreakPowderMarkTrail、P1CyclonicBreak.cs、FRUEnums.cs，以及 cactbot futures_rewritten.txt。
@@ -111,7 +105,7 @@ namespace Simulant.Content.U7a.Presets
         /// 沒有 SimOption 標記，不會出現在介面，也不會被新的紀錄記下。
         /// </summary>
         [ReplayLegacyOption]
-        internal bool TankSwap { set => FirstPowderMark = value ? PowderMarkHandling.TankSwap : PowderMarkHandling.Solo; }
+        internal bool TankSwap { set => FirstPowderMark = PowderMarkData.FromLegacyTankSwap(value); }
         protected override double OpeningLeadIn => 4;
         /// <summary>串接執行且有開場倒數時，倒數結束前首領不普攻。</summary>
         internal bool SkipOpeningAttacks;

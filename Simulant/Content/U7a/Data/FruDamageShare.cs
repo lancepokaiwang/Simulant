@@ -54,13 +54,14 @@ namespace Simulant.Content.U7a.Data
     internal sealed class FruCrystalDamage
     {
         internal FruCrystalDamage(uint maxHp, double[] slotRate, double[] slotStart, double otherRate, double recordLastDeathAt,
-            double logAbsoluteZeroAt, Dictionary<uint, Dictionary<uint, int>> actionDamage)
+            double[] recordDeathsAt, double logAbsoluteZeroAt, Dictionary<uint, Dictionary<uint, int>> actionDamage)
         {
             MaxHp = maxHp;
             SlotRate = slotRate;
             SlotStart = slotStart;
             OtherRate = otherRate;
             RecordLastDeathAt = recordLastDeathAt;
+            RecordDeathsAt = recordDeathsAt;
             LogAbsoluteZeroAt = logAbsoluteZeroAt;
             ActionDamage = actionDamage ?? new Dictionary<uint, Dictionary<uint, int>>();
             // 查表物件只用 ActionDamage。傷害曲線給一格 0、紀錄長度 0：誤用 Total／Direct／Hittable 時回傳 0／打得到，不會丟例外。
@@ -89,6 +90,8 @@ namespace Simulant.Content.U7a.Data
         internal double OtherRate { get; }
         /// <summary>那一場最後一顆光水晶倒下（死亡事件）的時間，P2 零點起算。</summary>
         internal double RecordLastDeathAt { get; }
+        /// <summary>那一場四顆光水晶各自倒下（死亡事件）的時間，P2 零點起算、依先後；最後一個等於 <see cref="RecordLastDeathAt"/>。紀錄沒有哪一顆在哪個方位，所以只依先後對照。</summary>
+        internal double[] RecordDeathsAt { get; }
         /// <summary>那一場絕對零度開始讀條的時間，P2 零點起算；P24 的時間加上這個值就是紀錄的時間。光水晶的紀錄時間一律用這個值換算。</summary>
         internal double LogAbsoluteZeroAt { get; }
         /// <summary>各職業每個技能打光水晶一次的平均傷害（九場紀錄，樣本 ≥ 3），索引為職業編號、技能編號。</summary>

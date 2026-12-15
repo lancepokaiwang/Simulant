@@ -1,4 +1,5 @@
 using Simulant.Content.U7a.Data;
+using Simulant.Simulation;
 using System;
 using System.Numerics;
 using Xunit;
@@ -25,11 +26,11 @@ namespace Simulant.Tests
                 Assert.Equal(8, jitter.Length);
                 for (var i = 0; i < 8; i++)
                 {
-                    Assert.InRange(jitter[i].Offset.X, -0.3f, 0.3f);
-                    Assert.InRange(jitter[i].Offset.Y, -0.8f, 0.8f);
+                    Assert.InRange(jitter[i].Shift.X, -0.3f, 0.3f);
+                    Assert.InRange(jitter[i].Shift.Y, -0.8f, 0.8f);
                     Assert.InRange(jitter[i].Delay, 0, 0.5);
                     if (i > 0)
-                        Assert.True(SouthQueueData.Offset(i).X + jitter[i].Offset.X - (SouthQueueData.Offset(i - 1).X + jitter[i - 1].Offset.X) >= 1.6f - 1e-4f);
+                        Assert.True(SouthQueueData.Offset(i).X + jitter[i].Shift.X - (SouthQueueData.Offset(i - 1).X + jitter[i - 1].Shift.X) >= 1.6f - 1e-4f);
                 }
             }
         }
@@ -42,11 +43,11 @@ namespace Simulant.Tests
         public void Jitter_pins_the_draw_order_for_a_known_seed()
         {
             var jitter = SouthQueueData.Jitter(new Random(12345));
-            Near(-0.25995186, jitter[0].Offset.X);
-            Near(-0.68774480, jitter[0].Offset.Y);
+            Near(-0.25995186, jitter[0].Shift.X);
+            Near(-0.68774480, jitter[0].Shift.Y);
             Near(0.38738257, jitter[0].Delay);
-            Near(0.01774983, jitter[7].Offset.X);
-            Near(-0.22599198, jitter[7].Offset.Y);
+            Near(0.01774983, jitter[7].Shift.X);
+            Near(-0.22599198, jitter[7].Shift.Y);
             Near(0.35375274, jitter[7].Delay);
         }
 
@@ -62,6 +63,14 @@ namespace Simulant.Tests
             for (var i = 0; i < 24; i++)
                 expected.NextDouble();
             Assert.Equal(expected.Next(), used.Next());
+        }
+
+        [Fact]
+        public void Seed_comes_from_the_south_queue_stream()
+        {
+            Assert.Equal(SegmentSeeds.Derive(12345, "P13", 3, 2), SouthQueueData.SeedFor(12345, "P13", 3));
+            Assert.NotEqual(SegmentSeeds.Derive(12345, "P13", 3, SegmentSeeds.ExerciseStream), SouthQueueData.SeedFor(12345, "P13", 3));
+            Assert.NotEqual(SegmentSeeds.Derive(12345, "P13", 3, SegmentSeeds.OpeningStream), SouthQueueData.SeedFor(12345, "P13", 3));
         }
     }
 }

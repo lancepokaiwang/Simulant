@@ -77,7 +77,8 @@ namespace Simulant.Content.U7a.Presets
         // 光與暗的龍詩開始讀條 28.84；龍詩預設的雙塔 16.2 秒對應紀錄的 45.02、真夜舞蹈最遠 27.78 秒對應 56.53，換算都是 28.75～28.84。
         private const double DarklitAt = 28.84;
         private const double SecondEdgeCastAt = 58.26;
-        private const double OracleCenterAt = 64.39;
+        // 繁中服分支（2026-12-15）：與 P4Schedule 的第三段空檔結束共用同一個常數。
+        private const double OracleCenterAt = P4Schedule.OracleJumpAt;
         // 死亡輪迴 65.64 開始讀條，70.51 起每 1.07 秒一次分攤共 4 次；無盡頓悟 73.81 開始讀條、80.69 分攤。
         private const double AkhMornCastAt = 65.64;
         private const double AkhMornFirstHitAt = 70.51;

@@ -5,6 +5,7 @@
 # 產生 FruDamageData.cs（第二版）：首領血量與各位置的傷害取自一場紀錄（CODE），每個技能的平均傷害取自資料夾裡的所有紀錄（第三版起各階段首領分開算，2026-12-14）。
 # 第四版（2026-12-14）：加上 P2 絕對零度的光水晶（LightCrystal）：主要紀錄裡各位置打光水晶的每秒直接傷害、其他來源每顆每秒的傷害、
 # 最後一顆倒下與絕對零度開始讀條的時間；技能平均取所有紀錄裡打光水晶的命中，不算進全部首領合計的 acts。
+# 第五版（2026-12-15）：光水晶區塊多輸出主要紀錄四顆光水晶的死亡時間（recordDeathsAt，P2 零點起算、依先後），讓 P24 不必手抄。
 import json,glob,collections,math,os,sys
 D=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','fflogs_data','') if len(sys.argv)<2 else sys.argv[1]
 CODE='xK9mrQ6aZRqVJ2Td_14'
@@ -194,7 +195,8 @@ L+=['','        /// <summary>',
  '        internal static readonly FruCrystalDamage LightCrystal = new FruCrystalDamage(%d,'%cmx,
  '            new[] { %s },'%', '.join('%.1f'%r for r in crate),
  '            new[] { %s },'%', '.join('%.2f'%t for t in cstart),
- '            otherRate: %.1f, recordLastDeathAt: %.2f, logAbsoluteZeroAt: %.2f,'%(cother_rate,clast_death,caz),
+ '            otherRate: %.1f, recordLastDeathAt: %.2f,'%(cother_rate,clast_death),
+ '            recordDeathsAt: new[] { %s }, logAbsoluteZeroAt: %.2f,'%(', '.join('%.2f'%t for t in sorted(cdeath.values())),caz),
  '            actionDamage: new Dictionary<uint, Dictionary<uint, int>>','            {']
 for job in sorted(cacts):
     a={k:v for k,v in cacts[job].items() if len(v)>=3}

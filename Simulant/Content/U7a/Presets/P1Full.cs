@@ -173,7 +173,6 @@ namespace Simulant.Content.U7a.Presets
         // 開怪時首領在北 10 米、面朝南，MT 在第一個機制前把它拉到場中附近（紀錄約 5 秒，停在北 0.8 米左右）；
         // 暴風破讀條開始到最後一發扇形，面向鎖定朝北；之後跟隨一仇。28.45 與 132.95 秒首領自己回到場中正中央。
         private static readonly Vector2 BossStart = new Vector2(0, -10);
-        private static double[] ReturnToCenterAt => P1Schedule.ReturnToCenterAt;
         private static double OpeningConesEndAt => OpeningCastAt + CyclonicBreakData.BossFirstConeAt + CyclonicBreakData.ConeInterval * 3 + 0.05;
 
         /// <summary>模擬 MT 開怪後要站的位置：首領停在離 MT 7.5 米（碰撞半徑 5 加追擊距離 2.5）處，也就是北 0.8 米。〔自訂〕</summary>
@@ -226,8 +225,6 @@ namespace Simulant.Content.U7a.Presets
                 }, "依輸出扣血：開始");
         }
 
-        private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
-
         private void Glory(SimTimeline timeline, double at)
             => timeline
                 .At(at, () => CastFrom(Boss, ActionId.光焰圆光, GloryCast - 0.3f), "光焰圓光讀條")
@@ -262,7 +259,7 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(window.Start, () => FollowTank(Boss), "空檔：首領可被拉動");
                 timeline.At(window.End, () => TurnToTank(Boss), "空檔結束：首領只面向一仇");
             }
-            foreach (var at in ReturnToCenterAt)
+            foreach (var at in P1Schedule.ReturnToCenterAt)
                 timeline.At(at, () => JumpBoss(Boss, FatebreakerJump, Center, Boss.Heading), "首領跳回場中");
             // 依輸出扣血在 BeforeMainTimeline 裡開始（開怪前 PrepullCreditSeconds 秒）。
             if (!DamageActive && KillTime > 0)

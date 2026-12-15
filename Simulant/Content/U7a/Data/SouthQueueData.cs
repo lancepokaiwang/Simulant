@@ -1,3 +1,4 @@
+using Simulant.Simulation;
 using System;
 using System.Numerics;
 
@@ -26,6 +27,13 @@ namespace Simulant.Content.U7a.Data
         /// <summary>到位時間的最大延遲（秒）。〔自訂〕</summary>
         internal const double MaxArrivalDelay = 0.5;
 
+        /// <summary>
+        /// 南邊排隊偏移用的亂數種子：從種子、段落類別全名、第幾次出現導出，走獨立串流（<see cref="SegmentSeeds.SouthQueueStream"/>），
+        /// 不碰段落亂數。抽成函式是為了測試它和其他串流的種子不同。
+        /// </summary>
+        internal static int SeedFor(int sessionSeed, string segmentKey, int occurrence)
+            => SegmentSeeds.Derive(sessionSeed, segmentKey, occurrence, SegmentSeeds.SouthQueueStream);
+
         /// <summary>第 index 位（0～7，由西到東）的基準位置，相對於場地中心。</summary>
         internal static Vector2 Offset(int index) => new Vector2((index - 3.5f) * Spacing, Row);
 
@@ -33,9 +41,9 @@ namespace Simulant.Content.U7a.Data
         /// 依 index 0→7 各抽一組偏移與延遲，每人依序抽左右、前後、延遲，共抽 24 次。
         /// 只能用該預設的段落亂數，並且接在既有抽籤之後（重播與種子碼依賴抽籤順序）。
         /// </summary>
-        internal static (Vector2 Offset, double Delay)[] Jitter(Random random)
+        internal static (Vector2 Shift, double Delay)[] Jitter(Random random)
         {
-            var result = new (Vector2 Offset, double Delay)[8];
+            var result = new (Vector2 Shift, double Delay)[8];
             for (var i = 0; i < result.Length; i++)
             {
                 var side = (float)((random.NextDouble() * 2 - 1) * MaxSideJitter);

@@ -97,11 +97,10 @@ namespace Simulant.Content.U7a.Presets
         private static readonly double[] LightCrystalDiesAt = { 57.12, 58.82, 59.22, 61.62 };
         // 光水晶索引對應的方位（Dir8 2i，0 北、逆時針），日誌用。
         private static readonly string[] LightCrystalDirections = { "北", "西", "南", "東" };
-        // 〔FF Logs〕依輸出扣血用的那一場紀錄（和 FruDamageData.LightCrystal 同一場）四個光水晶死亡事件的時間，P2 零點起算、依先後；
-        // 最後一個等於 LightCrystal.RecordLastDeathAt。數值取自 tools/fflogs/gen_fru_damage.py 印在標準錯誤的摘要（deaths）。
+        // 〔FF Logs〕依輸出扣血用的那一場紀錄（和 FruDamageData.LightCrystal 同一場）四個光水晶死亡事件的時間：FruDamageData.LightCrystal.RecordDeathsAt
+        // （P2 零點起算、依先後，由 tools/fflogs/gen_fru_damage.py 產生；最後一個等於 RecordLastDeathAt）。
         // 紀錄沒有哪一顆在哪個方位，所以日誌依倒下的先後對照。換成本預設的時間用 LightCrystal.LogAbsoluteZeroAt（179.16，控制者裁定 2026-12-14），
         // 不用下面的 LogAbsoluteZeroAt（179.35 是 LightCrystalDiesAt 那一場的值）。
-        private static readonly double[] RecordLightCrystalDeathsAt = { 232.77, 236.87, 236.87, 237.09 };
         // 暗水晶停止、蓋婭放碎冰擊 72.84～72.92；永久冰晶消失 76.98。
         private const double GaiaAt = 72.84;
         // 〔FF Logs〕九場紀錄：碎冰擊在讀條 2.00～2.05 秒後命中永久冰晶，未減傷的傷害都是 1,256,902（血量上限 2,513,805 的 50%）；
@@ -375,7 +374,7 @@ namespace Simulant.Content.U7a.Presets
             if (DamageActive)
                 StartLightCrystalDamage();
             else
-                _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。光水晶的血量照實戰紀錄的時間下降，依北、東、南、西的順序倒下。");
+                _host.LogSim("永久冰晶階段：光水晶在正點，暗水晶在斜點。光水晶的血量照實戰紀錄的時間下降，依北、西、南、東的順序倒下。");
             Poll(0.25, WatchVoidzones, "檢查出血區域");
             AttackNextCrystal();
         }
@@ -510,8 +509,9 @@ namespace Simulant.Content.U7a.Presets
             if (_stopped || !_lightAlive[index])
                 return;
             _lightDropped++;
-            var order = Math.Min(_lightDropped, RecordLightCrystalDeathsAt.Length);
-            var recordAt = RecordLightCrystalDeathsAt[order - 1] - FruDamageData.LightCrystal.LogAbsoluteZeroAt;
+            var deaths = FruDamageData.LightCrystal.RecordDeathsAt;
+            var order = Math.Min(_lightDropped, deaths.Length);
+            var recordAt = deaths[order - 1] - FruDamageData.LightCrystal.LogAbsoluteZeroAt;
             _host.LogSim(FormattableString.Invariant(
                 $"光水晶（{LightCrystalDirections[index]}）在 {Now:0.0} 秒倒下（紀錄那一場第 {order} 個在 {recordAt:0.0} 秒倒下）。"));
             KillLightCrystal(index);

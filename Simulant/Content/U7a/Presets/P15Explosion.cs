@@ -103,7 +103,7 @@ namespace Simulant.Content.U7a.Presets
         /// 沒有 SimOption 標記，不會出現在介面，也不會被新的紀錄記下。
         /// </summary>
         [ReplayLegacyOption]
-        internal bool TankSwap { set => SecondPowderMark = value ? PowderMarkHandling.TankSwap : PowderMarkHandling.Solo; }
+        internal bool TankSwap { set => SecondPowderMark = PowderMarkData.FromLegacyTankSwap(value); }
         protected override double OpeningLeadIn => 4;
 
         public P15踩塔() : base(12, 9707)
