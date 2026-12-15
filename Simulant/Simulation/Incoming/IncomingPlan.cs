@@ -32,17 +32,18 @@ namespace Simulant.Simulation.Incoming {
     /// <summary>
     /// 死刑實際打到 actualTarget：用紀錄裡「被打的人是 actualTarget」那一組，時間平移成 thisHitAt − 那一次的命中時間；
     /// 紀錄裡這位坦克沒有被打過時回傳空集合。練習者放的照 Regular 的規則排除。
-    /// 死刑項目（Buster != 0）歸屬於時間上最近的那一次命中。
+    /// Buster 欄位 1、2 對應 busterHitAt／busterTarget 的索引 0、1（選 Buster == 索引 + 1 的項目）。
     /// </summary>
     internal static IEnumerable<PlanItem> BusterSet(IEnumerable<PlanItem> all, double[] busterHitAt, int[] busterTarget,
         int actualTarget, double thisHitAt, int practiceSlot, bool demo, bool standInJobMatches) {
+      if (busterHitAt.Length != busterTarget.Length)
+        throw new ArgumentException("busterHitAt 與 busterTarget 長度必須相同。");
       int hit = Array.IndexOf(busterTarget, actualTarget);
       if (hit < 0) return Enumerable.Empty<PlanItem>();
       double shift = thisHitAt - busterHitAt[hit];
       var result = new List<PlanItem>();
       foreach (var p in all) {
-        if (p.Buster == 0 || !Allowed(p, practiceSlot, demo, standInJobMatches)) continue;
-        if (NearestHit(busterHitAt, p.At) != hit) continue;
+        if (p.Buster != hit + 1 || !Allowed(p, practiceSlot, demo, standInJobMatches)) continue;
         var q = p;
         q.At += shift;
         result.Add(q);
@@ -63,13 +64,6 @@ namespace Simulant.Simulation.Incoming {
       if (p.Source != practiceSlot) return true;
       if (!demo) return false;
       return standInJobMatches || Array.IndexOf(RoleActionStatuses, p.Status) >= 0;
-    }
-
-    private static int NearestHit(double[] hitAt, double t) {
-      int best = 0;
-      for (int i = 1; i < hitAt.Length; i++)
-        if (Math.Abs(hitAt[i] - t) < Math.Abs(hitAt[best] - t)) best = i;
-      return best;
     }
   }
 }

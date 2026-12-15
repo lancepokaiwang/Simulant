@@ -16,7 +16,7 @@ namespace Simulant.Tests {
         Item(12, 0, 0, 1191),            // 位置 0 的職能技能（鐵壁）
         Item(24, 0, 0, 2000, 1),         // 第 1 次死刑（打位置 0）
         Item(25, 1, 1, 2001, 1),         // 第 1 次死刑組內其他人
-        Item(128, 1, 1, 3000, 1),        // 第 2 次死刑（打位置 1）
+        Item(128, 1, 1, 3000, 2),        // 第 2 次死刑（打位置 1）
       };
     }
 
@@ -38,7 +38,8 @@ namespace Simulant.Tests {
       var r = IncomingPlan.Regular(Sample(), 0, true, false).Where(p => p.Source == 0).ToList();
       Assert.Single(r);
       Assert.Equal(1191, r[0].Status);
-      Assert.Contains(IncomingPlan.Regular(Sample(), 0, true, false), p => p.Source == 1);
+      var all = IncomingPlan.Regular(Sample(), 0, true, false).ToList();
+      Assert.Contains(all, p => p.Source == 1 && p.Status == 1001);
     }
 
     [Fact]
@@ -54,6 +55,20 @@ namespace Simulant.Tests {
       Assert.Contains(r, p => p.Status == 2000 && p.At == 24 + 105);
       Assert.Contains(r, p => p.Status == 2001 && p.At == 25 + 105);
       Assert.DoesNotContain(r, p => p.Status == 3000);
+    }
+
+    [Fact]
+    public void BusterSetSecondSet() {
+      var r = IncomingPlan.BusterSet(Sample(), new double[] { 26, 131 }, new[] { 0, 1 }, 1, 140, 4, false, true).ToList();
+      Assert.Single(r);
+      Assert.Equal(3000, r[0].Status);
+      Assert.Equal(128 + 9, r[0].At);
+    }
+
+    [Fact]
+    public void BusterSetLengthMismatchThrows() {
+      Assert.Throws<System.ArgumentException>(() =>
+        IncomingPlan.BusterSet(Sample(), new double[] { 26 }, new[] { 0, 1 }, 0, 26, 4, false, true).ToList());
     }
 
     [Fact]
