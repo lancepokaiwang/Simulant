@@ -186,6 +186,20 @@ class Log:
         self.calc={}
         for e in ev:
             if e['type']=='calculateddamage': self.calc[(e.get('packetID'),e.get('targetID'))]=e['timestamp']
+        # 伺服器結算時間：FF Logs 的 damage 是畫面顯示傷害的時間，比結算（calculateddamage）晚，P1 大多約 0.62 秒、光焰圓光約 0.96 秒。
+        # 結算之後才上的盾吃不到這一下（2026-12-15 查證：79.32 秒重上的均衡預後完整留到光焰圓光，罪煙 78.92 結算、79.45 顯示，吃的是前一次的盾）〔FF Logs〕。
+        # absorbed 沒有 packetID：用同一時間、同一目標、同一招的 damage 對回去。
+        self.dcalc={}
+        for e in ev:
+            if e['type']=='damage' and not e.get('tick'):
+                c=self.calc.get((e.get('packetID'),e.get('targetID')))
+                if c is not None: self.dcalc[(e['timestamp'],e.get('targetID'),e.get('abilityGameID'))]=c
+        # 事件依「生效時間」排序：吸收與非持續的傷害用結算時間，其他照原本的時間（排序穩定，同時間維持原順序）。
+        self.ordered=sorted(ev,key=self.eff)
+    def eff(self,e):
+        if e['type']=='absorbed': return self.dcalc.get((e['timestamp'],e.get('targetID'),e.get('extraAbilityGameID')),e['timestamp'])
+        if e['type']=='damage' and not e.get('tick'): return self.dcalc.get((e['timestamp'],e.get('targetID'),e.get('abilityGameID')),e['timestamp'])
+        return e['timestamp']
     def T(self,e,ts=None): return ((e['timestamp'] if ts is None else ts)-self.t0)/1000-self.p1
     def tank(self,a): return ROLE[self.js[a]]=='T'
     def slots(self):
@@ -307,7 +321,8 @@ for L in LOGS:
         if v and v[0]>0:
             SHIELD_ALL[k[1]].append(v[0])
             if ts is not None and v[1]==ts: SHIELD_FULL[k[1]].append(v[0])
-    for e in L.ev:
+    # 依生效時間：吸收算給結算當時身上的那一次（結算後才重上的盾不算）。
+    for e in L.ordered:
         t=e['type']
         if t in ('applybuff','refreshbuff','removebuff'):
             k=(e.get('targetID'),e['abilityGameID']-1000000,e.get('sourceID'))
@@ -316,7 +331,7 @@ for L in LOGS:
         elif t=='absorbed' and e.get('targetID') in L.js and e['abilityGameID']-1000000 not in MITIGATION:
             # 行屍走肉、死鬥這類（減傷表裡的 HpFloor）在紀錄裡也是 absorbed，不是護盾。
             sid=e['abilityGameID']-1000000; k=(e['targetID'],sid,e.get('sourceID'))
-            v=cur.setdefault(k,[0,None]); v[0]+=e.get('amount',0); v[1]=e['timestamp']
+            v=cur.setdefault(k,[0,None]); v[0]+=e.get('amount',0); v[1]=e['timestamp']  # 顯示時間，和 remove 比對是否被打破
             SHIELD_NAME[sid]=L.ab.get(e['abilityGameID'],str(sid))
     for k in list(cur): close(k)
 def med(xs): return int(round(statistics.median(xs)))
@@ -346,9 +361,9 @@ for e in R.ev:
             sid=a['ability']-1000000
             if sid in KNOWN and a['source'] in SL and e['sourceID'] in SL:
                 add_plan(0.0,a['source'],SL[e['sourceID']],sid,None,(e['sourceID'],sid,a['source']))
-for e in R.ev:
+for e in R.ordered:  # 依生效時間（見 Log.eff）：吸收算給結算當時身上的那一次
     t=e['type']; tt=R.T(e)
-    if tt>=R.end: break
+    if R.T(e,R.eff(e))>=R.end: break
     if t=='absorbed':
         v=absorbed.get((e.get('targetID'),e.get('abilityGameID',0)-1000000,e.get('sourceID')))
         if v is not None: v[0]+=e.get('amount',0); v[1]=e['timestamp']
@@ -389,7 +404,8 @@ for p in sorted(plan,key=lambda p:(p[0],p[1],p[2],p[3])):
 bh=[]
 for e in R.ev:
     if e['type']=='damage' and e.get('abilityGameID')==BUSTER and e.get('targetID') in SL and 0<=R.T(e)<R.end:
-        if not bh or R.T(e)-bh[-1][0]>5: bh.append((R.T(e),SL[e['targetID']]))
+        # 伺服器結算時間（見 Log.eff）：模擬的命中和結算對齊。
+        if not bh or R.T(e,R.eff(e))-bh[-1][0]>5: bh.append((R.T(e,R.eff(e)),SL[e['targetID']]))
 assert len(bh)==2, bh
 for p in P1S:
     for i,(at,tgt) in enumerate(bh):
@@ -406,34 +422,40 @@ for e in R.ev:
     si=SL[src] if src in SL else -1
     P1H.append((tt,si,SL[e['targetID']],e.get('amount',0)+e.get('overheal',0),bool(e.get('tick')),e['abilityGameID']))
 P1H.sort(key=lambda h:(h[0],h[1],h[2]))
-# 綁定到招式（2026-12-15 使用者回報光焰圓光不痛）：模擬機制的時間和紀錄差零點幾秒，緊貼某一招的護盾、減傷、治療會先後顛倒
-# （例：紀錄 79.32 秒重上大盾、79.54 秒罪煙打掉一半；模擬的罪煙 79.04 秒就打下來，大盾整個留到光焰圓光）。
-# 首領的出招（不含普攻與出血、不分技能）依時間分次：和上一下相隔超過 ANCHOR_GAP 秒算下一次。
+# 綁定到招式（2026-12-15 使用者回報光焰圓光不痛）：模擬的出招和紀錄差零點幾秒時，緊貼某一招的護盾、減傷、治療會先後顛倒，
+# 所以把它們綁在那一招上，執行時看模擬實際打下來的那一次。
+# 時間基準：模擬的出招和伺服器結算（calculateddamage）對齊（使用者的日誌和紀錄的結算時間差 0.2 秒內）。
+#   狀態：和結算時間比（結算後才上的盾吃不到這一下）。
+#   治療：紀錄的治療時間是顯示時間（比結算晚，中位數約 1.16 秒），和傷害的顯示時間比，維持「先扣血還是先補血」的順序。
+# 首領的出招（不含普攻與出血、不分技能）依結算時間分次：和上一下相隔超過 ANCHOR_GAP 秒算下一次。
 # 不分技能的原因：罪壤斷每一波是火還是雷是隨機的，同一技能的次數在模擬和紀錄不一定相同；不分技能時 P1 兩邊都是 16 次、一一對應
-# （2026-12-15 用使用者的日誌核對，模擬每一次早 0.5～0.8 秒）。執行時 IncomingHit 用同樣的規則計數。
-# 計畫項目離某一次出招在 ANCHOR_WINDOW 秒以內時，記下（第幾次、相對秒數）：負的＝在那一次之前（執行時最晚在那一次結算前放），
-# 正的＝之後（相對那一次的第一下，執行時從模擬的第一下起算）。死刑那一組（Buster≠0）、持續回復每一跳、自然回復不綁。〔自訂〕
+# （2026-12-15 用使用者的兩場日誌核對）。執行時 IncomingHit 用同樣的規則計數。
+# 計畫項目離某一次出招在 ANCHOR_WINDOW 秒以內時，記下（第幾次、相對那一次第一下的秒數）：負的＝之前（執行時最晚在那一次結算前放），
+# 正的＝之後（執行時從模擬的第一下起算）。死刑那一組（Buster≠0）、持續回復每一跳、自然回復不綁。〔自訂〕
 ANCHOR_GAP=1.0; ANCHOR_WINDOW=2.0
-HITS=[]  # [第幾次, 第一下, 最後一下]
-for e in R.ev:
-    if e['type']!='damage' or e.get('targetID') not in SL or e.get('sourceID') in SL: continue
+HITS=[]  # [第幾次, 結算的第一下, 結算的最後一下, 顯示的第一下, 顯示的最後一下]
+for e in sorted((e for e in R.ev if e['type']=='damage' and not e.get('tick')),key=R.eff):
+    if e.get('targetID') not in SL or e.get('sourceID') in SL: continue
     a=e.get('abilityGameID')
     if a not in P1_ABILITIES or a==40116: continue
-    tt=R.T(e)
-    if not 0<=tt<R.end: continue
-    if HITS and tt-HITS[-1][2]<=ANCHOR_GAP: HITS[-1][2]=tt
-    else: HITS.append([len(HITS)+1,tt,tt])
-def anchor(at):
+    tc=R.T(e,R.eff(e)); td=R.T(e)
+    if not 0<=tc<R.end: continue
+    if HITS and tc-HITS[-1][2]<=ANCHOR_GAP:
+        h=HITS[-1]; h[2]=tc; h[3]=min(h[3],td); h[4]=max(h[4],td)
+    else: HITS.append([len(HITS)+1,tc,tc,td,td])
+def anchor(at,shown=False):
     best=None
-    for n,first,last in HITS:
-        if at<=first: d=first-at; off=at-first
-        elif at>=last: d=at-last; off=at-first
-        else: d=0.0; off=at-first
+    for n,fc,lc,fd,ld in HITS:
+        first,last=(fd,ld) if shown else (fc,lc)
+        if at<=first: d=first-at
+        elif at>=last: d=at-last
+        else: d=0.0
+        off=at-first
         if d<=ANCHOR_WINDOW and (best is None or d<best[0]): best=(d,n,off)
     return best[1:] if best else None
-print('// 綁定用的出招：%d 次 %s'%(len(HITS),' '.join('%.1f'%h[1] for h in HITS)),file=sys.stderr)
+print('// 綁定用的出招：%d 次（結算）%s'%(len(HITS),' '.join('%.2f'%h[1] for h in HITS)),file=sys.stderr)
 ANCH_S=sum(1 for p in P1S if p[5]==0 and anchor(p[0]))
-ANCH_H=sum(1 for h in P1H if not h[4] and h[5]!=REGENERATION and anchor(h[0]))
+ANCH_H=sum(1 for h in P1H if not h[4] and h[5]!=REGENERATION and anchor(h[0],True))
 print('// 綁定到招式：狀態 %d、治療 %d'%(ANCH_S,ANCH_H),file=sys.stderr)
 # 演出：名稱和計畫裡的狀態、或非持續治療的技能相同的施放
 names={R.ab.get(1000000+p[3]) for p in P1S}|{R.ab.get(h[5]) for h in P1H if not h[4] and h[1]>=0}
@@ -548,7 +570,7 @@ O+=['        };','',
  '        /// <summary>參考那一場 P1 的治療（At, Source, Target, Amount, Tick, Ability），依時間排序。Source −1＝非隊員（例如白魔放出的鈴）。不含 FF Logs 的 Combined HoTs（重複的加總）。</summary>',
  '        internal static readonly PlannedHeal[] P1Heals =','        {']
 for h in P1H:
-    an=anchor(h[0]) if not h[4] and h[5]!=REGENERATION else None
+    an=anchor(h[0],True) if not h[4] and h[5]!=REGENERATION else None
     O.append('            new PlannedHeal(%.2f, %d, %d, %d, %s, %d%s),'%(h[0],h[1],h[2],h[3],'true' if h[4] else 'false',h[5],
              (', %d, %.2f'%an) if an else ''))
 O+=['        };','',
