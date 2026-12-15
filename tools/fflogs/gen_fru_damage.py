@@ -1,6 +1,6 @@
 # 從 tools/fflogs/fetch.ps1 抓回來的絕伊甸通關紀錄產生 Simulant/Content/U7a/Data/FruDamageData.cs（繁中服分支，2026-12-12）。
-# 用法：在版本庫根目錄執行 python tools/fflogs/gen_fru_damage.py，結果寫到 fflogs_data/FruDamageData.cs，確認後複製到上面的位置。
-# 換主要紀錄時改 CODE；職業依技能名稱判斷（SIG），MT 是 P1 第一次普攻的對象。
+# 用法：在版本庫根目錄執行 python tools/fflogs/gen_fru_damage.py [資料夾 [主要紀錄的報告代碼]]（沒給代碼時讀 fflogs_data/main_report.txt，這個檔案和資料夾都不進版本庫），結果寫到 fflogs_data/FruDamageData.cs，確認後複製到上面的位置。
+# 換主要紀錄時改 main_report.txt（或給第二個參數）；職業依技能名稱判斷（SIG），MT 是 P1 第一次普攻的對象。
 # 階段零點：P1 以樂園絕技開始讀條＝31.11 秒對齊 P1Schedule、P2 四劍斬開始讀條往前 10.3 秒、P3 融合、P4 希瓦可選中、P5 潘多拉可選中。
 # 產生 FruDamageData.cs（第二版）：首領血量與各位置的傷害取自一場紀錄（CODE），每個技能的平均傷害取自資料夾裡的所有紀錄（第三版起各階段首領分開算，2026-12-14）。
 # 第四版（2026-12-14）：加上 P2 絕對零度的光水晶（LightCrystal）：主要紀錄裡各位置打光水晶的每秒直接傷害、其他來源每顆每秒的傷害、
@@ -8,7 +8,12 @@
 # 第五版（2026-12-15）：光水晶區塊多輸出主要紀錄四顆光水晶的死亡時間（recordDeathsAt，P2 零點起算、依先後），讓 P24 不必手抄。
 import json,glob,collections,math,os,sys
 D=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','fflogs_data','') if len(sys.argv)<2 else sys.argv[1]
-CODE='xK9mrQ6aZRqVJ2Td_14'
+# 主要紀錄的報告代碼不進版本庫：第二個參數，或 fflogs_data/main_report.txt（git 忽略）的第一行。
+if len(sys.argv)>2: CODE=sys.argv[2]
+else:
+    _f=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','fflogs_data','main_report.txt')
+    if not os.path.exists(_f): sys.exit('缺少主要紀錄的報告代碼：用第二個參數，或寫在 fflogs_data/main_report.txt')
+    CODE=open(_f,encoding='utf-8').read().strip()
 B=5
 TAIL=15
 # 依技能名稱判斷職業（ClassJob 編號）；寵物與召喚物不列入。

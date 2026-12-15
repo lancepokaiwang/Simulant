@@ -31,6 +31,17 @@ namespace Simulant.Content.U7a.Data
         }
 
         /// <summary>
+        /// 繁中服分支：模擬隊員在區間 [from, now] 內的傷害比例。紀錄裡這個位置第一下（slotStart）之前不打，
+        /// 所以只算 slotStart 之後的部分：<c>outputFactor * max(0, now - max(from, slotStart)) / (now - from)</c>。
+        /// 區間長度（now - from）必須大於 0。
+        /// </summary>
+        internal static double SlotOutputFactor(double outputFactor, double from, double now, double slotStart)
+        {
+            var active = Math.Max(0, now - Math.Max(from, slotStart));
+            return outputFactor * active / (now - from);
+        }
+
+        /// <summary>
         /// 站在 dir8 的模擬隊員分到的那顆光水晶（四顆都活著時 TargetOf 選的那顆）；那顆已經倒下時回傳 -1。
         /// 控制者裁定（2026-12-14）：依輸出扣血時模擬隊員只打分到的那顆，倒了就不再打光水晶〔FF Logs：紀錄裡 MT、D3 打的那顆倒下後就沒有再打光水晶〕。
         /// 「倒了換下一顆」（TargetOf）只用在畫面上的攻擊目標。

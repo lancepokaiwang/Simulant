@@ -241,10 +241,10 @@ namespace Simulant.Content.U7a.Presets
                 _enmityRestored.MarkRestored(enemy);
                 RestoreEnemyEnmity(playback, enemy, origin);
             }
-            // 繁中服分支：段落開始時還不在場的首領，第一次被 Scene.SetTankTarget 指定時照當時的紀錄時間補還原一次。
-            // 〔推論〕實際的情形是「全程」從 P1 的段落開始重播：P2～P4 的首領是進入該階段時才由 EmbedPhase 生成，
-            // 在階段內由 P2Full／P3Full／P4Full 的時間軸呼叫 SetTankTarget；P5 的潘多拉沒有呼叫 SetTankTarget，不在此列。
-            // 單獨的階段預設（P2完整 等）在 PrepareBosses 就生成首領，開場已還原。
+            // 繁中服分支：安全網。段落開始時還不在場的首領，第一次被 Scene.SetTankTarget 指定時照當時的紀錄時間補還原一次。
+            // 〔推論〕目前沒有任何情形會走到這裡：從段落開始重播時啟動的是該段落自己的獨立預設，首領在 PrepareBosses 就生成、
+            // 開場已還原，而且重播在下一個非子孫段落的起點停止（ReplaySegments.StopAt）；「全程」只能從頭重播（StartSegment 為 null，上面已返回）。
+            // 保留是為了以後有預設在段落中途才生成首領時不必再補。
             Scene.TankTargetSet += boss =>
             {
                 var live = ReplayPlayback.Current;

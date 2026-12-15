@@ -465,8 +465,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 targets[slot] = LightCrystalData.AssignedTarget(JpDir8[slot], _lightHealth.Alive);
                 // 紀錄裡這個位置第一下（SlotStart）之前不打：這一段只算 SlotStart 之後的部分。
-                var active = Math.Max(0, now - Math.Max(from, data.SlotStart[slot]));
-                factors[slot] = slot == self ? 0 : OutputFactor(slot) * active / seconds;
+                factors[slot] = slot == self ? 0 : LightCrystalData.SlotOutputFactor(OutputFactor(slot), from, now, data.SlotStart[slot]);
             }
             HandleZeroedCrystals(_lightHealth.Advance(seconds, targets, data.SlotRate, factors, data.OtherRate));
             for (var i = 0; i < LightCrystalData.Count; i++)

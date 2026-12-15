@@ -192,5 +192,25 @@ namespace Simulant.Tests
                 Assert.True(crystals.RecordDeathsAt[i] >= crystals.RecordDeathsAt[i - 1]);
             Assert.Equal(crystals.RecordLastDeathAt, crystals.RecordDeathsAt[crystals.RecordDeathsAt.Length - 1]);
         }
+
+        [Fact]
+        public void Slot_factor_is_zero_when_interval_ends_before_slot_start()
+        {
+            // 區間 10～12 全在 SlotStart（15）之前：這個位置還沒開始打，比例 0。
+            Assert.Equal(0, LightCrystalData.SlotOutputFactor(1.0, 10, 12, 15), 9);
+        }
+
+        [Fact]
+        public void Slot_factor_counts_only_the_part_after_slot_start_when_crossing()
+        {
+            // 區間 10～14（4 秒）、SlotStart 12：只有後 2 秒有打，比例 = 0.9 * 2 / 4。
+            Assert.Equal(0.45, LightCrystalData.SlotOutputFactor(0.9, 10, 14, 12), 9);
+        }
+
+        [Fact]
+        public void Slot_factor_is_full_when_interval_is_after_slot_start()
+        {
+            Assert.Equal(0.9, LightCrystalData.SlotOutputFactor(0.9, 10, 14, 5), 9);
+        }
     }
 }
