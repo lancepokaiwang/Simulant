@@ -196,6 +196,7 @@ namespace Simulant.Content.U7a.Presets
                     return;
                 }
 
+                ApplyIncomingOverwrites(state);
                 var boss = IncomingBoss;
                 var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, boss);
                 var outcomes = new List<IncomingOutcome>();
@@ -350,6 +351,7 @@ namespace Simulant.Content.U7a.Presets
             var label = FormattableString.Invariant($"光焰圓光的出血（第 {number} 跳）");
             try
             {
+                ApplyIncomingOverwrites(state);
                 var outcomes = new List<IncomingOutcome>();
                 // 首領身上的狀態只用在陣亡說明（倍率已在光焰圓光命中時決定）。
                 var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, IncomingBoss);
@@ -477,6 +479,67 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
+        // ── 同一個減傷不疊加 ──
+
+        /// <summary>
+        /// 同一個減傷狀態被另一位玩家施放時，蓋掉前一位玩家的（例如兩位坦克的雪仇）。使用者回報（2026-12-15）。
+        /// 證據〔FF Logs〕：9 場紀錄裡，另一人施放同一個減傷時，前一個人的會在同一時間提早移除（雪仇 23 次、牽制 11 次、昏亂 3 次），沒有同時存在的情況。
+        /// 減傷計算本來就同一個狀態編號只算一次（IncomingMath），這裡處理的是身上同時有兩個的情況（圖示、到期時間、陣亡說明）。
+        /// 範圍：減傷表裡、不是護盾的狀態。StatusApplied 記下每一次施加；這裡在副本的排程執行緒把它們依順序處理，
+        /// 同一個目標與狀態只看最後一次施放的人，移除其他人的（兩邊的管理器都撤銷紀錄）。
+        /// 呼叫時機：假隊友上狀態之後、每一招與每一跳出血結算之前、每秒的護盾條更新時，所以練習者自己的施放最多慢 1 秒才蓋掉，不影響傷害。
+        /// </summary>
+        private void ApplyIncomingOverwrites(IncomingState state)
+        {
+            if (state.PendingOverwrites.IsEmpty)
+                return;
+            var latest = new Dictionary<(uint Target, ushort Status), uint>();
+            while (state.PendingOverwrites.TryDequeue(out var entry))
+                latest[(entry.Target, entry.Status)] = entry.Source;
+            if (!state.Active)
+                return;
+            var boss = IncomingBoss;
+            foreach (var pair in latest)
+            {
+                try
+                {
+                    SimActor target = null;
+                    if (state.SlotById.TryGetValue(pair.Key.Target, out var slot) && slot < Scene.Party.Count)
+                        target = Scene.Party[slot];
+                    else if (boss != null && boss.Id == pair.Key.Target)
+                        target = boss;
+                    if (target == null || !target.IsActive)
+                        continue;
+                    var statuses = ReadIncomingStatuses(state, target);
+                    var status = pair.Key.Status;
+                    var keep = pair.Value;
+                    if (!statuses.Pairs.Contains((status, keep)))
+                        continue;
+                    var others = statuses.Pairs.Where(p => p.Status == status && p.Source != keep).Select(p => p.Source).Distinct().ToArray();
+                    foreach (var other in others)
+                    {
+                        Scene.EntityManager.RemoveStatus(target.Entity, status, other);
+                        var playerActions = PluginHost.Instance?.PlayerActions.Entities;
+                        if (playerActions != null && !ReferenceEquals(playerActions, Scene.EntityManager))
+                            playerActions.ReconcileCancelledStatus(target.Entity, status, other);
+                        _host.LogSim(FormattableString.Invariant(
+                            $"【首領傷害】{StatusName(status)}：{IncomingActorLabel(state, keep)} 的蓋掉 {IncomingActorLabel(state, other)} 的（同一個減傷不疊加）。"));
+                    }
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning(FormattableString.Invariant($"【首領傷害】移除重複的減傷 {pair.Key.Status} 失敗：{error.Message}"));
+                }
+            }
+        }
+
+        /// <summary>日誌用的位置名稱（MT、ST…），不在小隊裡的寫實體編號。</summary>
+        private static string IncomingActorLabel(IncomingState state, uint id)
+            => state.SlotById.TryGetValue(id, out var slot) && slot >= 0 && slot < SlotLabels.Length
+                ? SlotLabels[slot] : FormattableString.Invariant($"0x{id:X8}");
+
+        private static readonly string[] SlotLabels = { "MT", "ST", "H1", "H2", "D1", "D2", "D3", "D4" };
+
         // ── 隊伍列表的護盾條 ──
 
         /// <summary>
@@ -514,6 +577,14 @@ namespace Simulant.Content.U7a.Presets
             {
                 if (!state.Active)
                     return;
+                try
+                {
+                    ApplyIncomingOverwrites(state);
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning("【首領傷害】處理重複的減傷失敗：" + error.Message);
+                }
                 foreach (var slot in state.SlotById.Values)
                 {
                     var actor = slot < Scene.Party.Count ? Scene.Party[slot] : null;
@@ -655,7 +726,12 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         private void OnIncomingStatusApplied(IncomingState state, CharacterEntity actor, ushort statusId, CharacterEntity source, bool breaksOnDamage)
         {
-            if (!breaksOnDamage || !state.Active || actor == null || source == null)
+            if (!state.Active || actor == null || source == null)
+                return;
+            // 同一個減傷不疊加：先記下，由排程執行緒的 ApplyIncomingOverwrites 移除別人施加的同一個狀態（這裡可能在管理器的鎖內，不能呼叫管理器）。
+            if (!breaksOnDamage && FruIncomingData.Mitigations.ContainsKey(statusId))
+                state.PendingOverwrites.Enqueue((actor.Id, statusId, source.Id));
+            if (!breaksOnDamage)
                 return;
             if (!state.SlotById.TryGetValue(actor.Id, out var slot))
                 return;
@@ -825,7 +901,10 @@ namespace Simulant.Content.U7a.Presets
                 RefreshShieldBar(state, target, ReadIncomingStatuses(state, target));
             }
             else
+            {
                 target.SetStatus(planned.Status, planned.Seconds, 0, source);
+                ApplyIncomingOverwrites(state);
+            }
         }
 
         private void PlayIncomingCast(IncomingState state, PlannedCast cast)
@@ -1042,6 +1121,8 @@ namespace Simulant.Content.U7a.Presets
             internal readonly ConcurrentDictionary<int, byte> ShieldBarWarned = new ConcurrentDictionary<int, byte>();
             /// <summary>每個隊員上次送出的護盾百分比（實體編號 → 0～100）。</summary>
             internal readonly ConcurrentDictionary<uint, byte> ShieldBars = new ConcurrentDictionary<uint, byte>();
+            /// <summary>StatusApplied 記下的減傷施加（目標、狀態、施放者），依順序由 ApplyIncomingOverwrites 處理。</summary>
+            internal readonly ConcurrentQueue<(uint Target, ushort Status, uint Source)> PendingOverwrites = new ConcurrentQueue<(uint Target, ushort Status, uint Source)>();
             /// <summary>計畫裡應該有的減傷與護盾（排程器的絕對秒數），死亡回報用；包含練習者自己該開的。</summary>
             internal readonly List<IncomingWindow> Expected = new List<IncomingWindow>();
         }
