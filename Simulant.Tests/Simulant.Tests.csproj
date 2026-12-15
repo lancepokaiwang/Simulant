@@ -60,6 +60,8 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\FruDamageData.cs" Link="Linked\FruDamageData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\FruDamageShare.cs" Link="Linked\FruDamageShare.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\LightCrystalData.cs" Link="Linked\LightCrystalData.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\FruIncomingTypes.cs" Link="Linked\FruIncomingTypes.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\FruIncomingData.cs" Link="Linked\FruIncomingData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\ArenaData.cs" Link="Linked\NecronArenaData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\BlueShockwaveData.cs" Link="Linked\BlueShockwaveData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\FearOfDeathData.cs" Link="Linked\FearOfDeathData.cs" />
