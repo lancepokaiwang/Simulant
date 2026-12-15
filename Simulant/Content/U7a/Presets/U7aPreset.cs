@@ -237,30 +237,48 @@ namespace Simulant.Content.U7a.Presets
             {
                 if (enemy == null || !enemy.IsActive)
                     continue;
-                try
+                // 開場處理過的首領之後不再還原（不論有沒有找到紀錄的順序）。
+                _enmityRestored.MarkRestored(enemy);
+                RestoreEnemyEnmity(playback, enemy, origin);
+            }
+            // 繁中服分支：段落開始時還不在場、或還不是作用中的首領（例如 P2 段落的冰巫女），第一次成為戰鬥目標時照當時的紀錄時間補還原一次。
+            Scene.TankTargetSet += boss =>
+            {
+                var live = ReplayPlayback.Current;
+                if (live == null || boss == null || !boss.IsActive || !_enmityRestored.NeedsRestore(boss))
+                    return;
+                RestoreEnemyEnmity(live, boss, live.RecordedNow);
+            };
+        }
+
+        private readonly ReplayEnmityRestoreSet _enmityRestored = new ReplayEnmityRestoreSet();
+
+        /// <summary>照紀錄在 t 秒（紀錄時間）的仇恨順序還原一隻首領；換算與配對條件見 <see cref="RestoreReplayEnmity"/>。</summary>
+        private void RestoreEnemyEnmity(ReplayPlayback playback, SimActor enemy, double t)
+        {
+            try
+            {
+                // 和 ReplayDriver.DriveEnemy 同樣的配對條件，兩邊配到同一個參照。
+                var reference = playback.Enemies.Match(enemy.Entity.Id, enemy.BNpcBaseId, enemy.BNpcNameId,
+                    candidate => (playback.Track.EnemyLastSeen(candidate) ?? double.NegativeInfinity) >= t - 1);
+                if (reference == null)
+                    return;
+                var order = ReplayEnmity.OrderAt(playback.Record, reference, t);
+                if (order == null)
+                    return;
+                var percentages = ReplayEnmity.Percentages(order, Scene.Party.Count);
+                // 繁中服分支：紀錄的順序裡沒有任何有效的隊員參照時，換算結果全為 0，套用會把仇恨清空；保留原本的仇恨表。
+                if (percentages.All(value => value == 0))
                 {
-                    // 和 ReplayDriver.DriveEnemy 同樣的配對條件，兩邊配到同一個參照。
-                    var reference = playback.Enemies.Match(enemy.Entity.Id, enemy.BNpcBaseId, enemy.BNpcNameId,
-                        candidate => (playback.Track.EnemyLastSeen(candidate) ?? double.NegativeInfinity) >= origin - 1);
-                    if (reference == null)
-                        continue;
-                    var order = ReplayEnmity.OrderAt(playback.Record, reference, origin);
-                    if (order == null)
-                        continue;
-                    var percentages = ReplayEnmity.Percentages(order, Scene.Party.Count);
-                    // 繁中服分支：紀錄的順序裡沒有任何有效的隊員參照時，換算結果全為 0，套用會把仇恨清空；保留原本的仇恨表。
-                    if (percentages.All(value => value == 0))
-                    {
-                        _host.LogSim("重播：紀錄的仇恨順序沒有可對應的隊員，保留原本的仇恨表（" + reference + "）。");
-                        continue;
-                    }
-                    Scene.EntityManager.SetPartyEnmity(enemy, false, percentages);
-                    _host.LogSim("重播：還原仇恨順序 " + string.Join("、", order) + "（" + reference + "）。");
+                    _host.LogSim("重播：紀錄的仇恨順序沒有可對應的隊員，保留原本的仇恨表（" + reference + "）。");
+                    return;
                 }
-                catch (Exception error)
-                {
-                    _host.LogWarning("重播：還原仇恨失敗：" + error.Message);
-                }
+                Scene.EntityManager.SetPartyEnmity(enemy, false, percentages);
+                _host.LogSim("重播：還原仇恨順序 " + string.Join("、", order) + "（" + reference + "）。");
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("重播：還原仇恨失敗：" + error.Message);
             }
         }
 
@@ -718,7 +736,9 @@ namespace Simulant.Content.U7a.Presets
                 return;
             }
             _host.LogSim(hint);
-            GameChat.SendEcho(hint, playSound: false);
+            // 繁中服分支：重播中練習者的挑釁由 ReplayDriver 照紀錄重放，提示只寫日誌，不送遊戲內訊息。
+            if (ReplayPlayback.Current == null)
+                GameChat.SendEcho(hint, playSound: false);
         }
 
         protected void AttackTopEnmity(ActionId action)

@@ -89,6 +89,7 @@
 		<Compile Include="..\Simulant\SimReplay\ReplayEnemyMap.cs" Link="Linked\ReplayEnemyMap.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayState.cs" Link="Linked\ReplayState.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayEnmity.cs" Link="Linked\ReplayEnmity.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayEnmityRestoreSet.cs" Link="Linked\ReplayEnmityRestoreSet.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplaySegments.cs" Link="Linked\ReplaySegments.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayJudgements.cs" Link="Linked\ReplayJudgements.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayEvents.cs" Link="Linked\ReplayEvents.cs" />

@@ -265,11 +265,19 @@ namespace Simulant.Content.U7a
             {
                 EntityManager.SetCombatTarget(boss);
                 boss.Entity.SetNetworkTarget((boss.GetPartyEnmityOrder().FirstOrDefault() ?? Party[0]).Entity);
+                TankTargetSet?.Invoke(boss);
                 return;
             }
             boss.SetPartyEnmity(100, 85, 20, 20, 25, 25, 25, 25);
             boss.Entity.SetNetworkTarget(Party[0].Entity);
+            TankTargetSet?.Invoke(boss);
         }
+
+        /// <summary>
+        /// 繁中服分支：<see cref="SetTankTarget"/> 指定完首領的仇恨與目標後觸發。重播用它在中途才出現的首領（例如 P2 段落的冰巫女）
+        /// 第一次成為戰鬥目標時補還原仇恨（見 U7aPreset.RestoreReplayEnmity）。平常沒有人訂閱，不影響行為。
+        /// </summary>
+        internal event Action<SimActor> TankTargetSet;
 
         /// <summary>繁中服分支：為 true 時 <see cref="SetTankTarget"/> 沿用首領現有的仇恨表。預設 false。</summary>
         internal bool KeepEnmity { get; set; }
