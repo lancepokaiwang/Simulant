@@ -244,7 +244,14 @@ namespace Simulant.Content.U7a.Presets
                     var order = ReplayEnmity.OrderAt(playback.Record, reference, origin);
                     if (order == null)
                         continue;
-                    Scene.EntityManager.SetPartyEnmity(enemy, false, ReplayEnmity.Percentages(order, Scene.Party.Count));
+                    var percentages = ReplayEnmity.Percentages(order, Scene.Party.Count);
+                    // 繁中服分支：紀錄的順序裡沒有任何有效的隊員參照時，換算結果全為 0，套用會把仇恨清空；保留原本的仇恨表。
+                    if (percentages.All(value => value == 0))
+                    {
+                        _host.LogSim("重播：紀錄的仇恨順序沒有可對應的隊員，保留原本的仇恨表（" + reference + "）。");
+                        continue;
+                    }
+                    Scene.EntityManager.SetPartyEnmity(enemy, false, percentages);
                     _host.LogSim("重播：還原仇恨順序 " + string.Join("、", order) + "（" + reference + "）。");
                 }
                 catch (Exception error)

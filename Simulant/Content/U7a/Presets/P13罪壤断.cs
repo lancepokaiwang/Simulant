@@ -70,8 +70,12 @@ namespace Simulant.Content.U7a.Presets
             _targets = slots.Take(4).ToArray();
             _free = QueuePriority.Where(slot => !_targets.Contains(slot)).ToArray();
             _fire = Enumerable.Range(0, 4).Select(_ => Random.Next(2) == 0).ToArray();
-            // 繁中服分支：追加在既有抽籤之後，不改變原有抽籤的次數與順序（重播與種子碼依賴它）。不論是否南邊排隊都抽。
-            _queueJitter = SouthQueueData.Jitter(Random);
+            // 繁中服分支：偏移用獨立的確定性亂數串流（SouthQueueStream），不碰段落亂數，
+            // 否則多抽的 24 次會挪動之後 RetargetIfDead 的抽籤，重播與種子碼就對不上。不論是否南邊排隊都抽。
+            // 沒有段落亂數來源（舊流程）就沒有重播要重現，直接用一般亂數。
+            _queueJitter = SouthQueueData.Jitter(Segment != null
+                ? new Random(SegmentSeeds.Derive(RandomSource.SessionSeed, Segment.Key, Segment.Occurrence, SegmentSeeds.SouthQueueStream))
+                : new Random());
         }
 
         protected override SimPosition InitialPartyPosition(int slot)

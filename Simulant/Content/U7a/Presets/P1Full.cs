@@ -134,6 +134,10 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支：兩次連鎖爆印銘刻各自選換 T 或不換（全程照 FruStrategy）。
             var firstMark = RunStrategy?.FirstPowderMark ?? FirstPowderMark;
             var secondMark = RunStrategy?.SecondPowderMark ?? SecondPowderMark;
+            // 繁中服分支：把全程實際採用的選擇寫回本預設自己的選項。重播檔結尾記的是本段的選項值，
+            // 不寫回的話，從全程紀錄單獨重播這一段會拿到預設值而不是當時的選擇。
+            FirstPowderMark = firstMark;
+            SecondPowderMark = secondMark;
             _opening = new P10旋风破 { SkipOpeningAttacks = true, FirstPowderMark = firstMark };
             _utopianSky = new P11乐园绝技();
             _turnOfHeavens = new P12b光轮召唤 { EmbedDelay = 2 };

@@ -39,6 +39,21 @@ namespace Simulant.Tests
             => Assert.Equal(SouthQueueData.Jitter(new Random(7)), SouthQueueData.Jitter(new Random(7)));
 
         [Fact]
+        public void Jitter_pins_the_draw_order_for_a_known_seed()
+        {
+            var jitter = SouthQueueData.Jitter(new Random(12345));
+            Near(-0.25995186, jitter[0].Offset.X);
+            Near(-0.68774480, jitter[0].Offset.Y);
+            Near(0.38738257, jitter[0].Delay);
+            Near(0.01774983, jitter[7].Offset.X);
+            Near(-0.22599198, jitter[7].Offset.Y);
+            Near(0.35375274, jitter[7].Delay);
+        }
+
+        private static void Near(double expected, double actual)
+            => Assert.True(Math.Abs(expected - actual) < 1e-5, $"期望 {expected}，實際 {actual}");
+
+        [Fact]
         public void Jitter_draws_exactly_24_numbers()
         {
             var used = new Random(5);

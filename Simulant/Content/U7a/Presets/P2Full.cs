@@ -114,7 +114,9 @@ namespace Simulant.Content.U7a.Presets
         protected override void PrepareExercise()
         {
             // 四劍斬：全程有設定攻略方式時照它，否則照本預設的「四劍斬：處理方式」選項（預設 MT 無敵單吃，繁中打法常見）。
-            _slap = new P20四剑斩 { Handling = RunStrategy?.SlapHandling ?? SlapHandling };
+            // 繁中服分支：把全程實際採用的處理方式寫回本預設自己的選項，重播檔結尾才會記到當時的選擇（單獨重播這一段用）。
+            SlapHandling = RunStrategy?.SlapHandling ?? SlapHandling;
+            _slap = new P20四剑斩 { Handling = SlapHandling };
             _diamondDust = new P21钻石星尘 { JpStyle = JpStyle };
             _mirror = new P22镜中奇遇
             {
