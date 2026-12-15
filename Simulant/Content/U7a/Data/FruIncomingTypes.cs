@@ -1,9 +1,39 @@
-// 繁中服分支新增（2026-12-15）：首領傷害（P1）資料的型別。資料本身由 tools/fflogs/gen_fru_incoming.py 產生到 FruIncomingData.cs。
+// 繁中服分支新增（2026-12-15）：首領傷害資料的型別（P1 起，同日延伸到 P1～P5 的階段表）。資料本身由 tools/fflogs/gen_fru_incoming.py 產生到 FruIncomingData.cs。
 // 位置的編號：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4。
 using Simulant.Simulation.Incoming;
 
 namespace Simulant.Content.U7a.Data
 {
+    /// <summary>
+    /// 一個階段（P1～P5）的首領傷害資料：參考那一場的計畫與出招清單，時間都以該階段的零點起算（零點見開發說明 09〈階段表〉）。
+    /// 招式傷害、減傷表、護盾量、練習者治療量是全場共用的，在 FruIncomingData 的最上層。
+    /// </summary>
+    internal sealed class IncomingPhase
+    {
+        internal IncomingPhase(int number, uint[] autos, double[] hitStarts, PlannedStatus[] statuses, PlannedCast[] casts, PlannedHeal[] heals)
+        {
+            Number = number;
+            Autos = autos;
+            HitStarts = hitStarts;
+            Statuses = statuses;
+            Casts = casts;
+            Heals = heals;
+        }
+
+        /// <summary>第幾個階段（1～5）。</summary>
+        internal readonly int Number;
+        /// <summary>這個階段首領的普攻編號（不算出招，綁定的計數不含它們）。</summary>
+        internal readonly uint[] Autos;
+        /// <summary>參考那一場每一次出招第一下的結算時間（階段零點起算），驗證與日誌用。</summary>
+        internal readonly double[] HitStarts;
+        /// <summary>隊員施放的減傷、護盾、無敵，依時間排序。Target −1＝該階段主要首領，−2＝第二個首領（只有 P4 的暗之巫女）。</summary>
+        internal readonly PlannedStatus[] Statuses;
+        /// <summary>隊員的技能施放（只有演出），依時間排序。</summary>
+        internal readonly PlannedCast[] Casts;
+        /// <summary>治療，依時間排序。</summary>
+        internal readonly PlannedHeal[] Heals;
+    }
+
     /// <summary>
     /// 一招首領傷害：未減傷傷害 ÷ 目標血量上限（九場紀錄的中位數），坦克與非坦克分開。〔FF Logs〕
     /// IgnoresBossMitigation：首領身上的雪仇、牽制、昏亂、武裝解除不會減輕這一招（實作計畫沒有這個欄位，Task 2 依紀錄補上）。
@@ -25,7 +55,8 @@ namespace Simulant.Content.U7a.Data
     }
 
     /// <summary>
-    /// 參考那一場隊員施放的減傷、護盾或無敵狀態。Target −1＝首領；Buster 0＝一般，1、2＝第幾次連鎖爆印銘刻那一組。
+    /// 參考那一場隊員施放的減傷、護盾或無敵狀態。Target −1＝該階段主要首領，−2＝第二個首領（只有 P4 的暗之巫女 17835）；
+    /// Buster 0＝一般，1、2＝第幾次連鎖爆印銘刻那一組（只有 P1）。
     /// Shield：這一次護盾的實際大小（紀錄的血量）；紀錄裡被打破（用完）時才知道完整大小，否則 0＝改用 ShieldSize（中位數）。〔FF Logs〕
     /// Anchor：綁定到首領的第幾次出招（相對那一次的秒數；負＝之前，正＝之後），見 IncomingAnchor。0＝不綁，照時間放。
     /// </summary>
@@ -57,7 +88,7 @@ namespace Simulant.Content.U7a.Data
     /// <summary>
     /// 計畫項目綁定到首領的某一招（2026-12-15）：模擬機制的時間和紀錄差零點幾秒，緊貼某一招的護盾、減傷、治療會先後顛倒，
     /// 所以紀錄裡在某一次出招前後 2 秒內的項目改成看模擬實際打下來的那一次。〔自訂〕
-    /// Hit＝首領 P1 的第幾次出招（不含普攻與出血、不分技能；和上一下相隔超過 1 秒算下一次），0＝不綁；
+    /// Hit＝首領在該階段的第幾次出招（不含該階段的普攻與出血、不分技能；和上一下相隔超過 1 秒算下一次；從 1 數起），0＝不綁；
     /// Offset＝相對那一次第一下的秒數。
     /// Offset ≤ 0：照時間放，但最晚在那一次第一下結算前放。Offset ＞ 0：模擬的那一次第一下打下來後再隔 Offset 秒放。
     /// </summary>

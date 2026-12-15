@@ -1,4 +1,4 @@
-// 繁中服分支新增（2026-12-15）：首領傷害（P1）產生的資料的基本檢查。
+// 繁中服分支新增（2026-12-15）：首領傷害產生的資料的基本檢查（P1～P5 階段表，2026-12-15 延伸）。
 using System.Linq;
 using Simulant.Content.U7a.Data;
 using Xunit;
@@ -41,8 +41,8 @@ namespace Simulant.Tests
         [Fact]
         public void PlanStatusesAreKnown()
         {
-            Assert.NotEmpty(FruIncomingData.P1Statuses);
-            foreach (var s in FruIncomingData.P1Statuses)
+            Assert.NotEmpty(FruIncomingData.P1.Statuses);
+            foreach (var s in FruIncomingData.P1.Statuses)
                 Assert.True(FruIncomingData.Mitigations.ContainsKey(s.Status) || FruIncomingData.ShieldSize.ContainsKey(s.Status),
                     "計畫裡的狀態不在減傷表或護盾表：" + s.Status);
         }
@@ -59,16 +59,16 @@ namespace Simulant.Tests
         [Fact]
         public void PlansSorted()
         {
-            AssertSorted(FruIncomingData.P1Statuses.Select(s => s.At).ToArray());
-            AssertSorted(FruIncomingData.P1Casts.Select(s => s.At).ToArray());
-            AssertSorted(FruIncomingData.P1Heals.Select(s => s.At).ToArray());
+            AssertSorted(FruIncomingData.P1.Statuses.Select(s => s.At).ToArray());
+            AssertSorted(FruIncomingData.P1.Casts.Select(s => s.At).ToArray());
+            AssertSorted(FruIncomingData.P1.Heals.Select(s => s.At).ToArray());
         }
 
         [Fact]
         public void TwoBusterSets()
         {
-            Assert.True(FruIncomingData.P1Statuses.Count(s => s.Buster == 1) > 0);
-            Assert.True(FruIncomingData.P1Statuses.Count(s => s.Buster == 2) > 0);
+            Assert.True(FruIncomingData.P1.Statuses.Count(s => s.Buster == 1) > 0);
+            Assert.True(FruIncomingData.P1.Statuses.Count(s => s.Buster == 2) > 0);
             Assert.Equal(new[] { 0, 1 }, FruIncomingData.BusterTarget);
             Assert.Equal(2, FruIncomingData.BusterHitAt.Length);
         }
@@ -77,7 +77,7 @@ namespace Simulant.Tests
         public void BusterSetsAreSingleTargetOnly()
         {
             // 全隊技能（同一施放者、同一狀態、±0.5 秒內也給了別的位置）不標死刑組，留在一般的時間軸。
-            var all = FruIncomingData.P1Statuses;
+            var all = FruIncomingData.P1.Statuses;
             foreach (var b in all.Where(s => s.Buster != 0))
                 Assert.False(all.Any(o => o.Target != b.Target && o.Source == b.Source && o.Status == b.Status && System.Math.Abs(o.At - b.At) <= 0.5),
                     "死刑組裡有全隊技能：狀態 " + b.Status + "，時間 " + b.At);
@@ -87,7 +87,7 @@ namespace Simulant.Tests
         public void NoCombinedHots()
         {
             // FF Logs 的 Combined HoTs 是重複的加總，產生器不收（Source −2 不該出現）。
-            Assert.DoesNotContain(FruIncomingData.P1Heals, h => h.Source == -2);
+            Assert.DoesNotContain(FruIncomingData.P1.Heals, h => h.Source == -2);
         }
 
         [Fact]
@@ -104,6 +104,101 @@ namespace Simulant.Tests
             Assert.Equal(5, FruIncomingData.BleedOffsets.Length);
             foreach (double t in FruIncomingData.BleedOffsets)
                 Assert.InRange(t, 0, 16);
+        }
+
+        [Fact]
+        public void FivePhases()
+        {
+            for (var n = 1; n <= 5; n++)
+            {
+                Assert.NotNull(FruIncomingData.Phase(n));
+                Assert.Equal(n, FruIncomingData.Phase(n).Number);
+            }
+            Assert.Null(FruIncomingData.Phase(0));
+            Assert.Null(FruIncomingData.Phase(6));
+        }
+
+        [Fact]
+        public void SecondBossOnlyInP4()
+        {
+            // Target −2＝第二個首領，只有 P4 的暗之巫女（17835）。
+            for (var n = 1; n <= 5; n++)
+                Assert.Equal(n == 4, FruIncomingData.Phase(n).Statuses.Any(s => s.Target == -2));
+        }
+
+        [Fact]
+        public void PhasePlansSortedAndInRange()
+        {
+            for (var n = 1; n <= 5; n++)
+            {
+                var phase = FruIncomingData.Phase(n);
+                AssertSorted(phase.Statuses.Select(s => s.At).ToArray());
+                AssertSorted(phase.Casts.Select(s => s.At).ToArray());
+                AssertSorted(phase.Heals.Select(s => s.At).ToArray());
+                AssertSorted(phase.HitStarts);
+                foreach (var s in phase.Statuses)
+                {
+                    Assert.InRange(s.Target, -2, 7);
+                    Assert.InRange(s.Source, 0, 7);
+                    Assert.True(s.At >= 0, "P" + n + " 的狀態時間小於 0：" + s.At);
+                    Assert.True(FruIncomingData.Mitigations.ContainsKey(s.Status) || FruIncomingData.ShieldSize.ContainsKey(s.Status),
+                        "P" + n + " 計畫裡的狀態不在減傷表或護盾表：" + s.Status);
+                }
+                foreach (var c in phase.Casts)
+                {
+                    Assert.InRange(c.Source, 0, 7);
+                    Assert.InRange(c.Target, -1, 7);
+                }
+                foreach (var h in phase.Heals)
+                {
+                    Assert.InRange(h.Source, -1, 7);
+                    Assert.InRange(h.Target, 0, 7);
+                }
+                // 死刑組（Buster）只在 P1。
+                if (n != 1)
+                    Assert.DoesNotContain(phase.Statuses, s => s.Buster != 0);
+            }
+        }
+
+        [Fact]
+        public void EveryPhaseHasHitsAndAutos()
+        {
+            for (var n = 1; n <= 5; n++)
+            {
+                var phase = FruIncomingData.Phase(n);
+                Assert.True(phase.HitStarts.Length > 0, "P" + n + " 沒有出招");
+                Assert.True(phase.Autos.Length > 0, "P" + n + " 沒有普攻");
+                Assert.NotEmpty(phase.Statuses);
+                Assert.NotEmpty(phase.Heals);
+                foreach (var auto in phase.Autos)
+                    Assert.True(FruIncomingData.Abilities.ContainsKey(auto), "P" + n + " 的普攻不在招式表：" + auto);
+            }
+        }
+
+        [Fact]
+        public void P1AutoIsFatebreakerAttack()
+        {
+            Assert.Contains(40116u, FruIncomingData.P1.Autos);
+        }
+
+        [Fact]
+        public void P1HitsMatchUserLogs()
+        {
+            // P1 的出招 16 次（2026-12-15 用使用者的兩場日誌核對，見開發說明 09〈計畫項目綁在首領出招上〉）。
+            Assert.Equal(16, FruIncomingData.P1.HitStarts.Length);
+        }
+
+        [Fact]
+        public void AnchoredItemsPointAtExistingHits()
+        {
+            for (var n = 1; n <= 5; n++)
+            {
+                var phase = FruIncomingData.Phase(n);
+                foreach (var s in phase.Statuses)
+                    Assert.InRange(s.Anchor.Hit, 0, phase.HitStarts.Length);
+                foreach (var h in phase.Heals)
+                    Assert.InRange(h.Anchor.Hit, 0, phase.HitStarts.Length);
+            }
         }
 
         private static void AssertSorted(double[] at)

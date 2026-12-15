@@ -250,7 +250,7 @@ namespace Simulant.Content.U7a.Presets
                 var played = 0;
                 var skipped = new List<string>();
                 var origin = Origin;
-                foreach (var planned in FruIncomingData.P1Statuses)
+                foreach (var planned in FruIncomingData.P1.Statuses)
                 {
                     if (planned.Buster == 0)
                         continue;
@@ -801,7 +801,7 @@ namespace Simulant.Content.U7a.Presets
                 return false;
             }
 
-            foreach (var planned in FruIncomingData.P1Statuses)
+            foreach (var planned in FruIncomingData.P1.Statuses)
             {
                 if (planned.Buster != 0)
                     continue;
@@ -820,7 +820,7 @@ namespace Simulant.Content.U7a.Presets
                 counts.Statuses++;
             }
 
-            foreach (var cast in FruIncomingData.P1Casts)
+            foreach (var cast in FruIncomingData.P1.Casts)
             {
                 // 職能技能的演出對應到它的狀態，替身職業不同時照樣放。
                 var item = new PlanItem(cast.At, cast.Source, cast.Target, RoleActionStatus(cast.Action), 0);
@@ -836,7 +836,7 @@ namespace Simulant.Content.U7a.Presets
             }
 
             var skippedHeals = 0;
-            foreach (var heal in FruIncomingData.P1Heals)
+            foreach (var heal in FruIncomingData.P1.Heals)
             {
                 // 自然回復不是職業技能，示範替身的職業和紀錄不同時也照放（練習者本人的在 PlayIncomingHeal 排除）。
                 var item = new PlanItem(heal.At, heal.Source, heal.Target, 0, 0);
