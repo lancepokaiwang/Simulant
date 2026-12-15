@@ -182,6 +182,26 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void HitGapsInRange()
+        {
+            // P1 固定 1.0（用使用者的日誌核對過）；其他階段由產生器從紀錄的間隔算出來，要在合理的範圍。
+            Assert.Equal(1.0, FruIncomingData.P1.HitGap);
+            for (var n = 1; n <= 5; n++)
+                Assert.InRange(FruIncomingData.Phase(n).HitGap, 0.5, 3.0);
+        }
+
+        [Fact]
+        public void VulnerabilitiesAreNegative()
+        {
+            // 易傷（P2 的 4162、P4 的 2940）在減傷表裡是負的比例（−1.00＝×2），只影響物理。
+            foreach (ushort id in new ushort[] { 4162, 2940 })
+            {
+                Assert.True(FruIncomingData.Mitigations.ContainsKey(id), "減傷表沒有易傷 " + id);
+                Assert.True(FruIncomingData.Mitigations[id].Physical < 0, "易傷 " + id + " 的物理不是負的");
+            }
+        }
+
+        [Fact]
         public void P1HitsMatchUserLogs()
         {
             // P1 的出招 16 次（2026-12-15 用使用者的兩場日誌核對，見開發說明 09〈計畫項目綁在首領出招上〉）。

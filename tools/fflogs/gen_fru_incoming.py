@@ -55,6 +55,8 @@
 #   Statuses：隊員施放、狀態在減傷表或護盾表裡的 apply／refresh（開場已有的 auras 當作 0 秒施放，只屬於 P1）。秒數用配對的 remove 算；
 #   護盾用事件的 duration（remove 可能是被吸收完，不是到期）；開場已有的護盾用同一場這個狀態最長的 duration〔推論〕。
 #   目標是該階段主要首領時 Target＝−1，P4 的暗之巫女（17835）＝−2，其他非隊員目標不收。
+#   P2～P5：零點前施放、零點時還在的狀態放在 0 秒（剩下的秒數與護盾量，見 build_phase）。
+#   出招清單的間隔每個階段不同（HIT_GAP，見 phase_gaps）；易傷見 VULN。
 #   Buster（只有 P1）：兩次連鎖爆印銘刻（0x9CE8）命中前 12 秒到命中之間，目標是被打的坦克的單體狀態，分別標 1、2。同一施放者、同一狀態在 ±0.5 秒內
 #   也給了其他隊員的（節制、策動這類全隊技能）算一般的，不標（控制者裁定，2026-12-15）。
 #   Casts：隊員的 cast，技能名稱和同一階段 Statuses 某個狀態名稱、或 Heals 某個非持續治療的技能名稱相同。
@@ -197,6 +199,15 @@ MIT_NOTE={
  2675:'〔推論〕自己的聖盾陣給 15%；騎士用干預給別人時紀錄比較像 10%，表裡只能有一個值，用 15%（對被保護的人有利）',
  1174:'〔推論〕騎士自己開著鐵壁或極致防禦時紀錄比較像 20%，表裡用基本的 10%',
 }
+# 易傷（2026-12-15 控制者裁定）：減傷表裡用負的比例（−1.00＝傷害 ×2；IncomingMath 照樣乘 1 − 比例）。
+# 這裡只列狀態與受影響的類型（照狀態名稱 Physical Vulnerability Up），數值由紀錄算（見 VULN 的計算）：
+#   受影響的類型＝「該類型的招式、或物理魔法分辨不出來的招式」帶著這個狀態被打時，紀錄倍率 ÷ 不算易傷的預測倍率的中位數；
+#   另一個類型有分辨得出來的招式的樣本時同樣算，沒有時當作不影響〔推論：2940 的紀錄裡魔法招式都不受影響〕。和 1 差不到 0.03 的當作 0。
+# 只收「先前另一下留下」的易傷：同一下自己附加的（附加時間和這一下的結算時間差 VULN_SAME 毫秒以內，例如暴風破每一下都給物理易傷）
+# 不算在這一下的狀態裡〔FF Logs：P1 暴風破 72 筆帶著自己給的 2940，倍率都是 1.0〕。
+# 其他名稱有 Vulnerability／Resistance Down 的狀態（2941 魔法易傷、3323、4164、4383 等）紀錄裡倍率都是 1.0（不影響這些招式），不收。
+VULN={4162:('Physical','物理易傷（P2 四劍斬第一擊給坦克，15 秒）'),2940:('Physical','物理易傷')}
+VULN_SAME=50
 def load(code):
     ev=json.load(open(D+code+'_events.json',encoding='utf-8-sig')); info=json.load(open(D+code+'_info.json',encoding='utf-8-sig'))
     return ev,info
@@ -303,6 +314,7 @@ class Log:
         # 以時間排序的狀態事件，用來在結算時間點重建狀態
         stev=[e for e in self.ev if e['type'] in ('applybuff','applydebuff','removebuff','removedebuff')]
         out=[]; i=0
+        vt={}  # 易傷：(對象, 狀態, 施放者) → 附加的時間，用來排除同一下自己附加的
         dmg=[]; phs=[]
         for e in self.ev:
             if e['type']=='damage' and e.get('targetID') in self.js and e.get('sourceID') not in self.js and e.get('abilityGameID')!=COMBINED_DOTS:
@@ -314,12 +326,16 @@ class Log:
         for ts,k in snaps:
             while i<len(stev) and stev[i]['timestamp']<=ts:
                 s=stev[i]; sid=s['abilityGameID']-1000000
-                if s['type'] in ('applybuff','applydebuff'): act[s['targetID']].add((sid,s.get('sourceID')))
+                if s['type'] in ('applybuff','applydebuff'):
+                    act[s['targetID']].add((sid,s.get('sourceID')))
+                    if sid in VULN: vt[(s['targetID'],sid,s.get('sourceID'))]=s['timestamp']
                 else: act[s['targetID']]={x for x in act[s['targetID']] if not (x[0]==sid and x[1]==s.get('sourceID'))}
                 i+=1
             e=dmg[k]; ph=phs[k]; mains,secs=self.bossids[ph]
             bm=frozenset(x[0] for b in mains for x in act[b]); bs=frozenset(x[0] for b in secs for x in act[b])
-            snap=(frozenset(x[0] for x in act[e['targetID']]),bs if self.second_of(e.get('sourceID'),ph) else bm)
+            t=e['targetID']
+            tset=frozenset(x[0] for x in act[t] if not (x[0] in VULN and ts-vt.get((t,x[0],x[1]),-1e18)<VULN_SAME))
+            snap=(tset,bs if self.second_of(e.get('sourceID'),ph) else bm)
             if e['abilityGameID']==GLORY: glory[e['targetID']]=snap
             if e['abilityGameID']==BLEED and e['targetID'] in glory: snap=glory[e['targetID']]
             res[k]=(e,)+snap+(ph,bm,bs)
@@ -423,24 +439,57 @@ for a in sorted(WANT):
     note=[]
     if n is None: n=t*NT_RATIO; note.append('非坦克〔推論〕＝坦克 × %.3f'%NT_RATIO)
     if t is None: t=n/NT_RATIO; note.append('坦克〔推論〕＝非坦克 ÷ %.3f'%NT_RATIO)
-    ABIL[a]=dict(n=n,t=t,kind=None,ignore=False,note=note,cn=len(r['N']),ct=len(r['T']))
+    ABIL[a]=dict(n=n,t=t,kind=None,ignore=False,note=note,base=list(note),guess=False,cn=len(r['N']),ct=len(r['T']))
 # 物理或魔法，以及首領身上的減傷算不算：四種組合取平均誤差最小的。
 # 首領身上的減傷（雪仇、牽制、昏亂、武裝解除）預設算；不算的誤差要小 0.005 以上才改成不算〔FF Logs〕。
 # 紀錄：罪壤斷那一段的罪火（40142）、弓形衝波（40143）、罪烈焰（40156）由另外的輔助角色發出，首領身上的雪仇等不會減輕。
 def err_of(xs,kind,ignore):
     return sum(abs(predict(kind,tst,frozenset() if ignore else bst)-e['multiplier']) for e,tst,bst in xs)/max(1,len(xs))
-for a,A in ABIL.items():
-    xs=[(e,tst,bst) for L,e,tst,bst,ph,bm,bs in samples if e['abilityGameID']==a and 'multiplier' in e]
-    err={(k,f):err_of(xs,k,f) for k in ('Physical','Magical') for f in (False,True)}
-    best=lambda f: min(err[('Magical',f)],err[('Physical',f)])
-    A['ignore']=best(True)<best(False)-0.005
-    f=A['ignore']
-    if abs(err[('Physical',f)]-err[('Magical',f)])<1e-12:
-        A['kind']='Magical'; A['note'].append('物理或魔法〔推論〕：沒有能分辨的樣本，用魔法')
-    else:
-        A['kind']='Physical' if err[('Physical',f)]<err[('Magical',f)] else 'Magical'
-    print('// kind %7d %-9s ignoreBoss=%-5s phys %.4f mag %.4f (boss ignored: phys %.4f mag %.4f) n=%d'%(
-        a,A['kind'],f,err[('Physical',False)],err[('Magical',False)],err[('Physical',True)],err[('Magical',True)],len(xs)),file=sys.stderr)
+def decide_kinds(verbose):
+    for a,A in ABIL.items():
+        xs=[(e,tst,bst) for L,e,tst,bst,ph,bm,bs in samples if e['abilityGameID']==a and 'multiplier' in e]
+        err={(k,f):err_of(xs,k,f) for k in ('Physical','Magical') for f in (False,True)}
+        best=lambda f: min(err[('Magical',f)],err[('Physical',f)])
+        A['ignore']=best(True)<best(False)-0.005
+        f=A['ignore']; A['note']=list(A['base'])
+        A['guess']=abs(err[('Physical',f)]-err[('Magical',f)])<1e-12
+        if A['guess']:
+            A['kind']='Magical'; A['note'].append('物理或魔法〔推論〕：沒有能分辨的樣本，用魔法')
+        else:
+            A['kind']='Physical' if err[('Physical',f)]<err[('Magical',f)] else 'Magical'
+        if verbose:
+            print('// kind %7d %-9s ignoreBoss=%-5s phys %.4f mag %.4f (boss ignored: phys %.4f mag %.4f) n=%d'%(
+                a,A['kind'],f,err[('Physical',False)],err[('Magical',False)],err[('Physical',True)],err[('Magical',True)],len(xs)),file=sys.stderr)
+# 第一次：減傷表還沒有易傷，先決定各招的物理或魔法（易傷的數值要用）
+decide_kinds(False)
+# 易傷的數值（見 VULN 的說明）
+def _pred_wo(e,tst,bst,kind):
+    A=ABIL[e['abilityGameID']]
+    return predict(kind,tst-set(VULN),frozenset() if A['ignore'] else bst)
+P1_BEFORE=[(predict('Physical',tst,bst),predict('Magical',tst,bst)) for L,e,tst,bst,ph,bm,bs in samples if ph==1]
+for sid,(typ,name) in VULN.items():
+    other='Magical' if typ=='Physical' else 'Physical'
+    hit=[(e,tst,bst) for L,e,tst,bst,ph,bm,bs in samples if sid in tst and 'multiplier' in e and e['abilityGameID'] in ABIL]
+    aff=[e['multiplier']/_pred_wo(e,tst,bst,typ) for e,tst,bst in hit if (ABIL[e['abilityGameID']]['kind']==typ or ABIL[e['abilityGameID']]['guess']) and _pred_wo(e,tst,bst,typ)>0]
+    oth=[e['multiplier']/_pred_wo(e,tst,bst,other) for e,tst,bst in hit if ABIL[e['abilityGameID']]['kind']==other and not ABIL[e['abilityGameID']]['guess'] and _pred_wo(e,tst,bst,other)>0]
+    pct={}
+    for k,xs in ((typ,aff),(other,oth)):
+        f=statistics.median(xs) if xs else 1.0
+        pct[k]=0.0 if abs(f-1)<0.03 else round(1-f,2)
+    abil=collections.Counter(e['abilityGameID'] for e,tst,bst in hit)
+    MITIGATION[sid]=(pct['Physical'],pct['Magical'],False,N,name)
+    MIT_NOTE[sid]='〔FF Logs〕易傷：%s樣本 %d 筆（倍率 ÷ 不算易傷的預測，中位數 %.3f），%s樣本 %d 筆%s'%(
+        '物理' if typ=='Physical' else '魔法',len(aff),statistics.median(aff) if aff else 1.0,
+        '魔法' if typ=='Physical' else '物理',len(oth),('（中位數 %.3f）'%statistics.median(oth)) if oth else '（沒有，當作不影響〔推論〕）')
+    print('// 易傷 %d %s：%s %d 筆 中位數 %.3f；%s %d 筆 中位數 %s → 物理 %.2f、魔法 %.2f；招式 %s'%(sid,name,typ,len(aff),
+        statistics.median(aff) if aff else 1.0,other,len(oth),('%.3f'%statistics.median(oth)) if oth else '—',pct['Physical'],pct['Magical'],
+        '、'.join('%d×%d'%kv for kv in sorted(abil.items()))),file=sys.stderr)
+P1_AFTER=[(predict('Physical',tst,bst),predict('Magical',tst,bst)) for L,e,tst,bst,ph,bm,bs in samples if ph==1]
+_chg=sum(1 for x,y in zip(P1_BEFORE,P1_AFTER) if x!=y)
+print('// 加上易傷後 P1 樣本的預測改變：%d 筆（應該是 0）'%_chg,file=sys.stderr)
+assert _chg==0, 'P1 的預測因為易傷改變了'
+# 第二次：減傷表有易傷之後的物理或魔法（印出來的是這一次）
+decide_kinds(True)
 def pred_of(e,tst,bst):
     A=ABIL[e['abilityGameID']]
     return predict(A['kind'],tst,frozenset() if A['ignore'] else bst)
@@ -520,7 +569,7 @@ KNOWN=set(MITIGATION)|set(SHIELD)
 # 時間基準：模擬的出招和伺服器結算（calculateddamage）對齊（使用者的日誌和紀錄的結算時間差 0.2 秒內）。
 #   狀態：和結算時間比（結算後才上的盾吃不到這一下）。
 #   治療：紀錄的治療時間是顯示時間（比結算晚，中位數約 1.16 秒），和傷害的顯示時間比，維持「先扣血還是先補血」的順序。
-# 首領的出招（不含該階段的普攻與出血、不分技能）依結算時間分次：和上一下相隔超過 ANCHOR_GAP 秒算下一次。
+# 首領的出招（不含該階段的普攻與出血、不分技能）依結算時間分次：和上一下相隔超過該階段的 HitGap 秒算下一次（P1 是 ANCHOR_GAP 1.0）。
 # 不分技能的原因：罪壤斷每一波是火還是雷是隨機的，同一技能的次數在模擬和紀錄不一定相同；不分技能時 P1 兩邊都是 16 次、一一對應
 # （2026-12-15 用使用者的兩場日誌核對）。執行時 IncomingHit 用同樣的規則計數。P2～P5 用同一個規則（每個階段從 1 數起）。
 # 計畫項目離某一次出招在 ANCHOR_WINDOW 秒以內時，記下（第幾次、相對那一次第一下的秒數）：負的＝之前（執行時最晚在那一次結算前放），
@@ -536,6 +585,26 @@ def anchor(hits,at,shown=False):
         off=at-first
         if d<=ANCHOR_WINDOW and (best is None or d<best[0]): best=(d,n,off)
     return best[1:] if best else None
+# 各階段的出招間隔 HitGap（2026-12-15 控制者裁定）：P1 的 1.0 秒在 P4 剛好卡在連續招之間（約 1.07 秒一下），所以每個階段各自定。
+# 9 場紀錄裡，同出招清單的條件（有傷害資料、不含普攻、非持續傷害、打到隊員）的傷害依結算時間排序，相鄰兩下的間隔落在
+# [HITGAP_LO, HITGAP_HI] 秒的都收集起來；在這個範圍裡找最寬、沒有任何觀測到的間隔的區間，取中點〔FF Logs〕〔自訂〕。
+# 同一次出招的多下（分攤、扇形等）結算時間幾乎相同，不同次之間通常隔好幾秒，所以中點離兩邊的實際間隔都最遠。P1 固定 1.0（已用使用者的日誌核對過）。
+HITGAP_LO=0.3; HITGAP_HI=3.0
+def phase_gaps(ph):
+    want=(set(PH_ABIL[ph])&set(ABIL))-set(AUTOS[ph]); gaps=[]
+    for L in LOGS:
+        ts=sorted(L.Tz(e,ph,L.eff(e)) for e in L.ev if e['type']=='damage' and not e.get('tick') and e.get('targetID') in L.js
+                  and e.get('sourceID') not in L.js and e.get('abilityGameID') in want and L.phase_of(e)==ph)
+        gaps+=[b-a for a,b in zip(ts,ts[1:]) if HITGAP_LO<=b-a<=HITGAP_HI]
+    pts=[HITGAP_LO]+sorted(gaps)+[HITGAP_HI]
+    lo,hi=max(zip(pts,pts[1:]),key=lambda x:x[1]-x[0])
+    return gaps,lo,hi
+HIT_GAP={}
+for ph in PHASES:
+    gaps,lo,hi=phase_gaps(ph); mid=round((lo+hi)/2,2)
+    HIT_GAP[ph]=ANCHOR_GAP if ph==1 else mid
+    print('// P%d 出招間隔：%d 個間隔在 [%.1f, %.1f] 秒（%s）；最寬的空白 %.2f～%.2f，中點 %.2f%s'%(ph,len(gaps),HITGAP_LO,HITGAP_HI,
+        ' '.join('%.2f'%g for g in sorted(gaps)),lo,hi,mid,'；P1 固定 1.0' if ph==1 else ''),file=sys.stderr)
 def build_phase(ph):
     """參考那一場一個階段的計畫：狀態、出招清單、治療、演出（時間以該階段零點起算）。P1 另外有死刑組。"""
     span=R.span[ph]; main=R.mains[ph]; second=PHASES[ph]['second']
@@ -544,7 +613,8 @@ def build_phase(ph):
     pending={}  # (目標, 狀態, 施放者) → plan 的索引（等 remove）
     absorbed={}  # 同上 → [這一次被吸收的總量, 最後一次吸收的時間]；remove 和最後一次吸收同一時間＝被打破，總量就是完整大小
     def add_plan(at,src,tgt,sid,dur,key):
-        plan.append([max(0.0,at),SL[src],tgt,sid,dur,0,key,0]); pending[key]=len(plan)-1; absorbed[key]=[0,None]
+        # [時間, 施放者, 目標, 狀態, 秒數, 死刑組, 鍵, 護盾實際大小, 零點前被吸收的量, 移除的時間]；P2～P5 先保留零點前的負時間，最後再換成 0 秒
+        plan.append([max(0.0,at) if ph==1 else at,SL[src],tgt,sid,dur,0,key,0,0,None]); pending[key]=len(plan)-1; absorbed[key]=[0,None,0]
     if ph==1:  # 開場已有的狀態只屬於 P1
         for e in R.ev:
             if e['type']=='combatantinfo':
@@ -555,10 +625,12 @@ def build_phase(ph):
     for e in R.ordered:  # 依生效時間（見 Log.eff）：吸收算給結算當時身上的那一次
         t=e['type']; tt=R.Tz(e,ph); te=R.Tz(e,ph,R.eff(e))
         if te>=span: break
-        if ph>1 and te<0: continue  # P1 收零點前的事件（時間算 0）；P2～P5 只收該階段的
+        # P1 收零點前的事件（時間算 0）。P2～P5 也從頭跑，零點前施放、零點時還在的狀態最後換成 0 秒的項目（見下面）。
         if t=='absorbed':
             v=absorbed.get((e.get('targetID'),e.get('abilityGameID',0)-1000000,e.get('sourceID')))
-            if v is not None: v[0]+=e.get('amount',0); v[1]=e['timestamp']
+            if v is not None:
+                v[0]+=e.get('amount',0); v[1]=e['timestamp']
+                if te<0: v[2]+=e.get('amount',0)
             continue
         if t not in ('applybuff','applydebuff','refreshbuff','refreshdebuff','removebuff','removedebuff'): continue
         sid=e['abilityGameID']-1000000; src=e.get('sourceID'); tgt=e.get('targetID')
@@ -567,7 +639,8 @@ def build_phase(ph):
             k=pending.pop(key,None)
             if k is not None and plan[k][4] is None: plan[k][4]=tt-plan[k][0]
             v=absorbed.pop(key,None)
-            if k is not None and sid in SHIELD and v and v[0]>0 and v[1]==e['timestamp']: plan[k][7]=v[0]
+            if k is not None and sid in SHIELD and v and v[0]>0 and v[1]==e['timestamp']: plan[k][7]=v[0]; plan[k][8]=v[2]
+            if k is not None: plan[k][9]=tt
             continue
         if sid not in KNOWN or src not in SL: continue
         if tgt in SL: ti=SL[tgt]
@@ -576,11 +649,24 @@ def build_phase(ph):
         else: continue
         k=pending.pop(key,None)
         if k is not None and plan[k][4] is None: plan[k][4]=tt-plan[k][0]
+        if k is not None: plan[k][9]=tt  # 被重新施放取代（零點時已經生效的判斷用）
         dur=e.get('duration')
         add_plan(tt,src,ti,sid,(dur/1000.0 if (sid in SHIELD and dur) else None),key)
         if not(sid in SHIELD and dur): plan[-1][4]=None
     for k,i in pending.items():
         if plan[i][4] is None: plan[i][4]=span-plan[i][0]
+    if ph>1:
+        # 零點時已經生效的狀態（2026-12-15 審查意見）：零點前施放、零點時還沒移除也還沒到期的，放在 0 秒，秒數是剩下的時間（同 P1 開場的 auras）。
+        # 護盾的量：那一次被打破時知道完整大小，用「完整大小 − 零點前被吸收的量」；不知道時 0（執行時用 ShieldSize）〔FF Logs〕。
+        kept=[]; carried=0
+        for p in plan:
+            if p[0]>=0: kept.append(p); continue
+            # 秒數的規則同其他項目：護盾用事件的 duration（被打破不等於到期），其他用配對的 remove；零點前就移除的不收。
+            end=p[0]+p[4]
+            if end<=0 or (p[9] is not None and p[9]<=0): continue
+            kept.append([0.0,p[1],p[2],p[3],end,0,p[6],max(0,p[7]-p[8]) if p[7]>0 else 0,0,None]); carried+=1
+        plan[:]=kept
+        print('// P%d 零點時已經生效的狀態：%d 項（其中護盾 %d 項有剩下的量）'%(ph,carried,sum(1 for p in kept if p[0]==0.0 and p[7]>0)),file=sys.stderr)
     if ph==1:
         # 開場已有的護盾沒有 duration：用同一場這個狀態最長的 duration（remove 可能是被吸收完）〔推論：開怪前剛施放、還有完整的持續時間〕。
         maxdur=collections.defaultdict(float)
@@ -626,10 +712,10 @@ def build_phase(ph):
         if e.get('abilityGameID') not in want: continue
         tc=R.Tz(e,ph,R.eff(e)); td=R.Tz(e,ph)
         if not 0<=tc<span: continue
-        if hits and tc-hits[-1][2]<=ANCHOR_GAP:
+        if hits and tc-hits[-1][2]<=HIT_GAP[ph]:
             h=hits[-1]; h[2]=tc; h[3]=min(h[3],td); h[4]=max(h[4],td)
         else: hits.append([len(hits)+1,tc,tc,td,td])
-    print('// P%d 綁定用的出招：%d 次（結算）%s'%(ph,len(hits),' '.join('%.2f'%h[1] for h in hits)),file=sys.stderr)
+    print('// P%d 綁定用的出招（間隔 %.2f 秒）：%d 次（結算）%s'%(ph,HIT_GAP[ph],len(hits),' '.join('%.2f'%h[1] for h in hits)),file=sys.stderr)
     ns=sum(1 for p in S if p[5]==0 and anchor(hits,p[0])); nh=sum(1 for h in H if not h[4] and h[5]!=REGENERATION and anchor(hits,h[0],True))
     print('// P%d 計畫：狀態 %d（綁定 %d、對首領 %d、對第二個首領 %d）、治療 %d（綁定 %d）'%(ph,len(S),ns,sum(p[2]==-1 for p in S),sum(p[2]==-2 for p in S),len(H),nh),file=sys.stderr)
     # 演出：名稱和計畫裡的狀態、或非持續治療的技能相同的施放
@@ -755,11 +841,11 @@ for ph in PHASES:
     O+=['',
      '        /// <summary>',
      '        /// P%d（%s）：零點＝%s（那一場 %.2f 秒）。'%(ph,PHASES[ph]['label'],zdesc,R.span[ph]),
-     '        /// 普攻 %s；出招 %d 次（綁定用，不含普攻）。計畫：狀態（At, Source, Target, Status, Seconds, Buster）%s、演出（At, Source, Action, Target）、'%(
+     '        /// 普攻 %s；出招 %d 次（綁定用，不含普攻；和上一下相隔超過 HitGap 秒算下一次）。計畫：狀態（At, Source, Target, Status, Seconds, Buster）%s、演出（At, Source, Action, Target）、'%(
          '、'.join('%d'%a for a in AUTOS[ph]),len(hits),tdesc),
      '        /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如白魔放出的鈴；不含 FF Logs 的 Combined HoTs），都依時間排序。',
      '        /// </summary>',
-     '        internal static readonly IncomingPhase P%d = new IncomingPhase(%d,'%(ph,ph),
+     '        internal static readonly IncomingPhase P%d = new IncomingPhase(%d, %.2f, // 出招間隔（秒）'%(ph,ph,HIT_GAP[ph]),
      '            new uint[] { %s }, // 普攻：%s'%(', '.join('%d'%a for a in AUTOS[ph]),'、'.join(aname(a) for a in AUTOS[ph])),
      '            new double[] { %s },'%', '.join('%.2f'%h[1] for h in hits),
      '            new PlannedStatus[]','            {']

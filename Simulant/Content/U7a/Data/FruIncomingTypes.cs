@@ -10,9 +10,10 @@ namespace Simulant.Content.U7a.Data
     /// </summary>
     internal sealed class IncomingPhase
     {
-        internal IncomingPhase(int number, uint[] autos, double[] hitStarts, PlannedStatus[] statuses, PlannedCast[] casts, PlannedHeal[] heals)
+        internal IncomingPhase(int number, double hitGap, uint[] autos, double[] hitStarts, PlannedStatus[] statuses, PlannedCast[] casts, PlannedHeal[] heals)
         {
             Number = number;
+            HitGap = hitGap;
             Autos = autos;
             HitStarts = hitStarts;
             Statuses = statuses;
@@ -22,6 +23,11 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>第幾個階段（1～5）。</summary>
         internal readonly int Number;
+        /// <summary>
+        /// 出招的間隔（秒）：和上一下相隔超過這麼多秒算下一次出招。P1 是 1.0（用使用者的日誌核對過）；P2～P5 由產生器從 9 場紀錄的
+        /// 相鄰傷害間隔裡，找 0.3～3 秒之間最寬、沒有觀測到任何間隔的區間取中點〔FF Logs〕〔自訂〕。
+        /// </summary>
+        internal readonly double HitGap;
         /// <summary>這個階段首領的普攻編號（不算出招，綁定的計數不含它們）。</summary>
         internal readonly uint[] Autos;
         /// <summary>參考那一場每一次出招第一下的結算時間（階段零點起算），驗證與日誌用。</summary>
