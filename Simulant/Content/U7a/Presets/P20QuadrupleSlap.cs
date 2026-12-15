@@ -84,6 +84,11 @@ namespace Simulant.Content.U7a.Presets
         protected override void BeforeMainTimeline()
         {
             ScheduleAtOrNow(-4, () => Scene.SetTankTarget(Scene.Shiva), "冰巫女仇恨");
+            // 繁中服分支（2026-12-14）：串接執行（P2 完整、全程）時不放開場前的兩次普攻。
+            // 〔FF Logs〕9 場公開通關紀錄裡，冰巫女可以選中（P2 +4.06）到四劍斬（+10.30）之間都沒有普攻，
+            // 第一次普攻在四劍斬開始讀條後 12.2 秒（+22.50），由 P2 完整安排。單獨練習時照舊。
+            if (Embedded)
+                return;
             foreach (var time in new[] { -3.5, -0.5 })
                 ScheduleAtOrNow(time, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
         }

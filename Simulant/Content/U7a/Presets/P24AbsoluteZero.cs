@@ -179,7 +179,11 @@ namespace Simulant.Content.U7a.Presets
         protected override void BeforeMainTimeline()
         {
             ScheduleAtOrNow(-3, () => Scene.SetTankTarget(Scene.Shiva), "冰巫女仇恨");
-            ScheduleAtOrNow(-2, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
+            // 繁中服分支（2026-12-14）：串接執行（P2 完整、全程）時不放這次普攻。
+            // 〔FF Logs〕9 場公開通關紀錄裡，絕對零度開始讀條前的普攻在 −6.33、−3.30 秒，−2.94 秒原地跳躍一次，
+            // −2 秒沒有普攻；這三個動作由 P2 完整安排。單獨練習時照舊。
+            if (!Embedded)
+                ScheduleAtOrNow(-2, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
             ScheduleAtOrNow(-3, () => MoveAll(PreKnockbackSpot, 0.5, KnockbackAt - 0.2), "擊退前各自站在自己的方位");
         }
 

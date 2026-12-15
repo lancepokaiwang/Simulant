@@ -105,8 +105,10 @@ namespace Simulant.Content.U7a.Presets
         }
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
         [SimOption(IsOptional = true)] public int KillTime { get; set; } = P1Schedule.DefaultKillTime;
-        // 樂園絕技讀條結束後首領消失，到光輪召喚結束後才重新出現，這段期間不扣血。
-        private const double BossLeavesAt = UtopianSkyAt + 4.5;
+        // 樂園絕技結算的同一刻首領消失，到光輪召喚結束後才重新出現，這段期間不扣血。
+        // 繁中服分支（2026-12-14）：〔FF Logs〕9 場都在讀條開始後 3.97 秒結算並無法選中（UtopianSkyData.ResolveAt），
+        // 原本是 4.5 秒（舊的消失時間），血量軌跡跟著改。
+        private const double BossLeavesAt = UtopianSkyAt + UtopianSkyData.ResolveAt;
         [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
         [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
         private const double BaseLeadIn = 4;
