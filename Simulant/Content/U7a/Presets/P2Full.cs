@@ -47,13 +47,19 @@ namespace Simulant.Content.U7a.Presets
             DamageOption(),
             new CheckBoxOption(nameof(JpStyle), "日野打法", true,
                 "勾選時各段都用日野打法：鑽石星塵與鏡中奇遇的「日野打法」、光之失控的「日野」解法、鏡子對稱時原地順時針找紅鏡。" +
-                "取消勾選時用各預設原本的國服打法（永久冰晶階段只有日野站位）。")
+                "取消勾選時用各預設原本的國服打法（永久冰晶階段只有日野站位）。"),
+            // 繁中服分支（2026-12-14）：原本固定 MT 無敵單吃，改成可選；選「換 T」時神聖射線讀條開始時 MT 挑釁拿回冰巫女。
+            new P20四剑斩().Options.First(o => o.PropertyName == "Handling").CloneAs(nameof(SlapHandling), "四劍斬：處理方式")
         };
 
         [SimOption(IsOptional = true)] public bool JpStyle { get; set; } = true;
+        [SimOption(IsOptional = true)] public QuadrupleSlapHandling SlapHandling { get; set; } = QuadrupleSlapHandling.MtInvulnerable;
 
         private const double SlapAt = 10.3;
         private const double DiamondDustAt = 25.94;
+        // 神聖射線開始讀條（P21钻石星尘.AddRay 的 52.409 秒）。〔FF Logs〕5 場在 P2 +77.8～82.9 秒挑釁拿回；
+        // 取讀條開始是〔自訂〕，不模擬退避〔自訂〕。
+        private const double TakeBackAt = DiamondDustAt + 52.409;
         private const double MirrorAt = 90.1;
         private const double LightRampantAt = 127.92;
         private const double AbsoluteZeroAt = 179.35;
@@ -91,8 +97,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareExercise()
         {
-            // 四劍斬：全程有設定攻略方式時照它，否則預設 MT 無敵單吃（繁中打法常見）。
-            _slap = new P20四剑斩 { Handling = RunStrategy?.SlapHandling ?? QuadrupleSlapHandling.MtInvulnerable };
+            // 四劍斬：全程有設定攻略方式時照它，否則照本預設的「四劍斬：處理方式」選項（預設 MT 無敵單吃，繁中打法常見）。
+            _slap = new P20四剑斩 { Handling = RunStrategy?.SlapHandling ?? SlapHandling };
             _diamondDust = new P21钻石星尘 { JpStyle = JpStyle };
             _mirror = new P22镜中奇遇
             {
@@ -178,6 +184,9 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(DiamondDustAt - 4, () => MoveAll(_diamondDust.EmbedInitialPosition, DiamondDustAt - 1, DiamondDustAt + 13),
                 "走到鑽石星塵的起始站位");
             _diamondDust.EmbedInto(timeline, this, DiamondDustAt, 1.5);
+            // 繁中服分支：換 T 後 ST 拿著冰巫女（仇恨接續），神聖射線讀條開始時 MT 挑釁拿回，鏡中奇遇才會跟著 MT。
+            if (_slap.Handling == QuadrupleSlapHandling.TankSwap)
+                timeline.At(TakeBackAt, () => ProvokeBack(Scene.Shiva, 0, "換 T 後輪到你挑釁拿回冰巫女。"), "MT 挑釁拿回冰巫女");
             // 〔自訂〕神聖射線結束後走到鏡中奇遇的起始站位。
             timeline.At(MirrorAt - 4, () => MoveAll(_mirror.EmbedInitialPosition, MirrorAt - 0.9, MirrorAt + 5),
                 "走到鏡中奇遇的起始站位");

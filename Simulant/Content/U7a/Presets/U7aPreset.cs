@@ -627,6 +627,27 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
+        /// <summary>
+        /// 讓 slot 那位坦克挑釁拿回首領（繁中服分支，使用者要求 2026-12-14：換 T 後 MT 要拿回冰巫女，否則鏡中奇遇會跟著 ST）。
+        /// 首領不在場、那人已是一仇或已陣亡時不做事。那人是練習者本人時只在日誌與聊天室提示；
+        /// 重播時練習者本人的挑釁由 ReplayDriver 照紀錄重放，這裡不處理。
+        /// </summary>
+        protected void ProvokeBack(SimActor boss, int slot, string hint)
+        {
+            if (boss == null || !boss.IsActive || slot < 0 || slot >= Scene.Party.Count)
+                return;
+            var tank = Scene.Party[slot];
+            if (!tank.IsActive || tank.Entity.HP == 0 || ReferenceEquals(boss.GetPartyEnmityOrder().FirstOrDefault(), tank))
+                return;
+            if (IsSimulated(slot))
+            {
+                tank.Provoke(boss);
+                return;
+            }
+            _host.LogSim(hint);
+            GameChat.SendEcho(hint, playSound: false);
+        }
+
         protected void AttackTopEnmity(ActionId action)
         {
             var target = Boss.GetPartyEnmityOrder().FirstOrDefault();
