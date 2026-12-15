@@ -124,6 +124,11 @@ namespace Simulant.Simulation.Runtime
                     PlayerActionsBlocked = false;
                     PlayerDamageResolver = null;
                     PlayerDamageApplied = null;
+                    // 繁中服分支（2026-12-15）：首領傷害的四個掛鉤和 PlayerDamageResolver 一樣，每場模擬開始時清除，由需要的副本自行設定。
+                    ShieldsAbsorbByAmount = false;
+                    StatusApplied = null;
+                    PlayerHealResolver = null;
+                    PeriodicHealResolver = null;
                     _castsEnabled = true;
                     _acceptingEntities = true;
                 }
@@ -143,6 +148,31 @@ namespace Simulant.Simulation.Runtime
         /// 模擬器原本不會扣敵人的血，由接到通知的副本自行處理。
         /// </summary>
         internal Action<Character, uint, Character, uint> PlayerDamageApplied { get; set; }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-15）：為 true 時，隊員受傷不再把身上所有護盾整個打破，改由副本照護盾量自行吸收與移除（首領傷害模式用）。
+        /// 預設 false，行為與原本相同。只讀副本那一邊的管理器的值；每場模擬開始時清除。
+        /// </summary>
+        internal bool ShieldsAbsorbByAmount { get; set; }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-15）：狀態加上後的通知：目標、狀態編號、來源、是否為受傷就會打破的護盾。首領傷害模式用來登記護盾量。
+        /// 兩個管理器加上的狀態都會通知副本那一邊的這個掛鉤；呼叫時不持有管理器的鎖，可能在任一邊的排程執行緒上執行。
+        /// 沒有設定時不影響原本的流程；每場模擬開始時清除。
+        /// </summary>
+        internal Action<Character, ushort, Character, bool> StatusApplied { get; set; }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-15）：決定練習者本人的直接治療（效果類型 0x04）回復多少。參數為施放者、技能編號、實際受治療者、原本的量；
+        /// 傳回 null 表示維持原本的量。沒有設定時行為與原本相同；每場模擬開始時清除。
+        /// </summary>
+        internal Func<Character, uint, Character, uint, uint?> PlayerHealResolver { get; set; }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-15）：決定練習者本人的持續回復每一跳回復多少。參數為施放者、目標、狀態編號、原本的量；
+        /// 傳回 null 表示維持原本的量。沒有設定時行為與原本相同；每場模擬開始時清除。
+        /// </summary>
+        internal Func<Character, Character, ushort, uint, uint?> PeriodicHealResolver { get; set; }
 
         /// <summary>
         /// 模擬隊員空閒走動可以到的範圍（繁中服分支新增）。每場模擬開始時會清除，由需要的場地自行設定。

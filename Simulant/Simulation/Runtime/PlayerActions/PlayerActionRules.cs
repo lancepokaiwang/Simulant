@@ -684,6 +684,14 @@ namespace Simulant.Simulation.Runtime.PlayerActions
         {
             if (target.HP == 0)
                 return;
+            // 繁中服分支（2026-12-15）：首領傷害模式下，練習者本人的持續回復每一跳的量可以由副本照紀錄改寫（隊員血量放大後，原本固定的量會太小）。
+            // 掛鉤設在副本那一邊的管理器上；沒有設定時不呼叫，量維持原本的值。改寫後的量也用在跳字與戰鬥記錄。
+            if (isHealing && source.Identity.Slot == 0)
+            {
+                var periodicHealResolver = PluginHost.Instance?.PlayerActions.EncounterEntities?.PeriodicHealResolver;
+                if (periodicHealResolver != null)
+                    amount = periodicHealResolver(source, target, statusId, amount) ?? amount;
+            }
             if (isHealing)
                 RestoreHp(target, amount);
             target.ActorControl(ActorControlCategory.HotDot, statusId, isHealing ? 4u : 3u, amount, source.Id);

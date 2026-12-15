@@ -820,6 +820,17 @@ namespace Simulant.Simulation
         /// <summary>本机在本轮小队中的下标；八人练习切换单练时，所选职能仍保存在 PlayerSlot。</summary>
         internal int Self => IsSolo ? 0 : (int)PlayerSlot - 1;
 
+        /// <summary>
+        /// 每一格隊員的職業（繁中服分支 2026-12-15 新增，首領傷害模式要照紀錄固定職業）。
+        /// null 為照原本的方式依職能分配；自己那一格永遠是本機角色（或重播紀錄）的職業。
+        /// </summary>
+        protected virtual IReadOnlyList<AutoRole> PartyRoles => null;
+
+        /// <summary>
+        /// 每一格生成的隊員（含示範替身）的血量上限（繁中服分支 2026-12-15 新增，首領傷害模式照紀錄的血量）。null 為原本的 10000。
+        /// </summary>
+        protected virtual IReadOnlyList<uint> PartyMaxHp => null;
+
         /// <summary>按所选职能生成八人队，或在单练时借用本机。队员就绪后继续开场。</summary>
         protected void PrepareParty(Action ready)
         {
@@ -835,10 +846,12 @@ namespace Simulant.Simulation
                         TakeOverPartyForReplay();
                     AnnounceDemo();
                     ready();
-                }, standIn: IsSpectating,
+                }, partyRoles: PartyRoles, standIn: IsSpectating,
                     // 繁中服分支（模擬重播）：替身名字開頭改成「重播」；職業照紀錄，隊員的職業組合才會和當時相同。
                     standInPrefix: IsReplay ? Simulant.SimReplay.ReplayPlayback.StandInPrefix : null,
-                    practitionerJob: Simulant.SimReplay.ReplayPlayback.Current?.Job);
+                    practitionerJob: Simulant.SimReplay.ReplayPlayback.Current?.Job,
+                    // 繁中服分支（2026-12-15）：副本可以指定隊員職業與血量上限（首領傷害模式用）；兩者預設 null，行為與原本相同。
+                    partyMaxHp: PartyMaxHp);
         }
 
         /// <summary>组队开场时按槽位放置全队，默认朝北，也可朝向指定场地点。</summary>

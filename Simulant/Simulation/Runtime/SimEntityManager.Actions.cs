@@ -239,6 +239,35 @@ namespace Simulant.Simulation.Runtime
                 }
             }
 
+            // 繁中服分支（2026-12-15）：首領傷害模式下，練習者本人的直接治療量可以由副本照紀錄改寫（隊員血量放大後，原本固定的量會太小）。
+            // 沒有設定 PlayerHealResolver 時完全不進這段。放在浴血回復加進去之後、重播記錄與結算之前，改寫後的量才會一路用到底。
+            var healResolver = damageOwner.PlayerHealResolver;
+            if (healResolver != null && source.Identity.Slot == 0)
+            {
+                for (var hitIndex = 0; hitIndex < hits.Count; hitIndex++)
+                {
+                    var effects = hits[hitIndex].Effects;
+                    for (var effectIndex = 0; effectIndex < effects.Count; effectIndex++)
+                    {
+                        var effect = effects[effectIndex];
+                        if (effect.Type != 0x04)
+                            continue;
+                        var original = effect.Value | ((effect.Param4 & 0x40) != 0 ? (uint)effect.Param3 << 16 : 0u);
+                        // Param4 的 0x80 表示回復施放者自己（例如浴血），這時受治療的是施放者而不是命中的目標。
+                        var recipient = (effect.Param4 & 0x80) != 0 ? source : hits[hitIndex].Target;
+                        var amount = healResolver(source, actionId, recipient, original);
+                        if (amount == null)
+                            continue;
+
+                        // 照 PlayerActionRules.AddHealing 的編碼寫回，保留 0x80（回復施放者）。
+                        effect.Param3 = (byte)(amount.Value >> 16);
+                        effect.Param4 = (byte)((effect.Param4 & ~0x40) | (amount.Value > ushort.MaxValue ? 0x40 : 0));
+                        effect.Value = (ushort)amount.Value;
+                        effects[effectIndex] = effect;
+                    }
+                }
+            }
+
             // 繁中服分支（模擬重播）：記下練習者（本機角色）施放的技能與結果；放在浴血回復與副本扣血都算好之後。
             // 同時記下由哪一邊的管理器結算：練習者技能那一邊是一般技能，副本這一邊是挑釁、退避等由副本代為結算的技能。
             if (source.Identity.Slot == 0)
@@ -530,6 +559,22 @@ namespace Simulant.Simulation.Runtime
                 }
                 RefreshMovementLocks();
             }
+
+            // 繁中服分支（2026-12-15）：狀態寫入後通知副本（首領傷害模式用來登記護盾量）。沒有設定 StatusApplied 時不做任何事。
+            // 練習者的技能由「玩家技能」那一邊的管理器加上狀態，掛鉤設在副本那一邊，所以照 damageOwner 的寫法從副本的管理器讀。
+            // 在鎖外呼叫，避免訂閱者回頭呼叫管理器時兩個管理器的鎖互相等待；訂閱者拋出的例外只寫警告，不能讓狀態施加失敗。
+            var statusApplied = (PluginHost.Instance?.PlayerActions.EncounterEntities ?? this).StatusApplied;
+            if (statusApplied != null)
+            {
+                try
+                {
+                    statusApplied(actor.Entity, statusId, source.Entity, breaksOnDamage);
+                }
+                catch (Exception ex)
+                {
+                    PluginHost.Instance?.LogWarning("狀態加上的通知失敗（狀態 " + statusId + "）：" + ex.Message);
+                }
+            }
         }
 
         /// <summary>施加随刻度结算持续伤害或治疗的状态。</summary>
@@ -562,7 +607,10 @@ namespace Simulant.Simulation.Runtime
         {
             lock (_gate)
             {
-                BreakShields(target);
+                // 繁中服分支（2026-12-15）：首領傷害模式下護盾照量吸收，由副本自行移除，這裡不再一受傷就整個打破。
+                // 旗標設在副本那一邊的管理器上（練習者的護盾登記在「玩家技能」那一邊），沒有開啟時行為與原本相同。
+                if (!(PluginHost.Instance?.PlayerActions.EncounterEntities ?? this).ShieldsAbsorbByAmount)
+                    BreakShields(target);
                 foreach (var owned in _statuses.Where(status => IsFromPlayer(status) &&
                     status.Actor.Identity == target.Identity).ToArray())
                     if (IsStatusActive(owned))

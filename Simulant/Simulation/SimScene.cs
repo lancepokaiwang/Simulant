@@ -230,8 +230,12 @@ namespace Simulant.Simulation
         /// </remarks>
         /// <param name="standInPrefix">替身名字開頭的字；null 為「示範」（繁中服分支新增，重播用「重播」）。</param>
         /// <param name="practitionerJob">自己那一格的職業；null 為本機角色目前的職業（繁中服分支新增，重播時照紀錄）。</param>
+        /// <param name="partyMaxHp">
+        /// 每一格生成的隊員（含示範替身）的血量上限；null 為原本的 10000（繁中服分支 2026-12-15 新增，首領傷害模式照紀錄的血量）。
+        /// 本人不是生成的，血量照遊戲裡的角色。
+        /// </param>
         internal void GeneratePartyMembers(int myPartyIdx, Action onReady, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false,
-            string standInPrefix = null, Job? practitionerJob = null)
+            string standInPrefix = null, Job? practitionerJob = null, IReadOnlyList<uint> partyMaxHp = null)
         {
             SimTimeline.ValidateAction(onReady, nameof(onReady));
 
@@ -241,6 +245,10 @@ namespace Simulant.Simulation
             partyRoles = partyRoles ?? DefaultPartyRoles;
             if (myPartyIdx < 1 || myPartyIdx > partyRoles.Count)
                 throw new ArgumentOutOfRangeException(nameof(myPartyIdx), $"小隊職能序號必須在小隊範圍內（1-{partyRoles.Count}）。");
+
+            // 繁中服分支（2026-12-15）：血量表要和小隊人數一致，副本設定錯誤時在生成隊員前就停下，不要生成到一半才失敗。
+            if (partyMaxHp != null && partyMaxHp.Count != partyRoles.Count)
+                throw new ArgumentException($"隊員血量表的人數（{partyMaxHp.Count}）和小隊人數（{partyRoles.Count}）不同。", nameof(partyMaxHp));
 
             var myself = _host.EntityProvider.GetMyself();
 
@@ -315,6 +323,12 @@ namespace Simulant.Simulation
                         Pos = position,
                         Heading = heading,
                     };
+
+            // 繁中服分支（2026-12-15）：首領傷害模式的隊員照紀錄的血量上限生成（替身也是生成的，一樣套用）；沒有給血量表時維持原本的 10000。
+            if (partyMaxHp != null)
+                for (var i = 0; i < specs.Length; i++)
+                    if (specs[i] != null)
+                        specs[i].MaxHealthPoints = partyMaxHp[i];
 
             EntityManager.SpawnNetworkParty(specs, ids =>
             {
