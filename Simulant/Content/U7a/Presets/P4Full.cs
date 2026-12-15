@@ -528,7 +528,7 @@ namespace Simulant.Content.U7a.Presets
         protected override void OnStop()
         {
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
-            StopIncoming();
+            StopIncomingOnEnd();
             _shivaHealth?.Stop(report: false);
             _oracleHealth?.Stop(report: false);
             try

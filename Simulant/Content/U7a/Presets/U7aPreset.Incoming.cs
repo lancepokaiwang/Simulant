@@ -234,6 +234,17 @@ namespace Simulant.Content.U7a.Presets
             ClearShieldBars(state);
         }
 
+        /// <summary>
+        /// 各階段「完整」預設的 OnStop 用：單獨執行時關閉首領傷害；串接在全程裡時不關（狀態在最上層，要跨階段沿用，
+        /// 由全程自己的 OnStop 關），否則換階段時帳本與掛鉤會被清掉重建，上一階段的計畫也會提早停。
+        /// 繁中服分支（2026-12-15）。
+        /// </summary>
+        protected void StopIncomingOnEnd()
+        {
+            if (!Embedded)
+                StopIncoming();
+        }
+
         private static void ClearIncomingHooks(SimEntityManager manager)
         {
             if (manager == null)

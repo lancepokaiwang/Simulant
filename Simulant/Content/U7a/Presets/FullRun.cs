@@ -58,6 +58,9 @@ namespace Simulant.Content.U7a.Presets
             {
             Role8Option(),
             DamageOption(),
+            // 繁中服分支（2026-12-15）：首領傷害（實驗性）。各階段由 EmbedPhase 執行自己的 BeforeMainTimeline，
+            // 其中的 StartIncoming(n) 依序換階段；狀態放在這個最上層的預設上（_root）。
+            IncomingOption(),
             // 開場倒數：和「P1 完整」相同的三個選項（名稱與標籤相同，兩邊的設定會共用）。
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
@@ -245,6 +248,16 @@ namespace Simulant.Content.U7a.Presets
         private int? _environmentWorld;
 
         protected override double OpeningLeadIn => _p1?.EmbedLeadIn ?? 4;
+
+        // 繁中服分支（2026-12-15）：首領傷害。隊員職業與血量由最上層的預設在建立小隊時決定，所以全程自己要覆寫（同「P1 完整」）；
+        // 五個階段的職業與血量上限相同。沒勾選時回傳 null，行為不變。〔自訂〕
+        protected override IReadOnlyList<AutoRole> PartyRoles => IncomingActive
+            ? FruDamageData.SlotJob.Select(job => AutoRole.Fixed((Simulant.Game.FFCS.Client.Game.Character.Job)job)).ToArray()
+            : null;
+
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingActive
+            ? FruIncomingData.MaxHp.Select(hp => (uint)hp).ToArray()
+            : null;
 
         // 輔助施法者的數量取各階段中最多的，全程共用同一批。
         public 全程() : base(Math.Max(Math.Max(24, P42时间结晶.EmbedHelperCount), P51光尘之剑.HelperCount), 9707)
@@ -453,6 +466,8 @@ namespace Simulant.Content.U7a.Presets
             try
             {
                 StopParts();
+                // 繁中服分支（2026-12-15）：首領傷害只在最上層關一次（各階段串接時的 OnStop 不關，見 StopIncomingOnEnd）；重複呼叫安全。
+                StopIncoming();
                 // 場地效果由模擬工作階段還原成開始時的階段（P1）；天氣與音樂在這裡還原。
                 if (_environmentWorld == _host.WorldGeneration && !ReferenceEquals(_environment, Scene.P1))
                 {
