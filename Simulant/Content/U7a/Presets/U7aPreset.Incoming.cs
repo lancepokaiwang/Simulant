@@ -1,4 +1,4 @@
-// 繁中服分支新增（2026-12-15）：首領傷害（實驗性，先做 P1）的執行時元件。
+// 繁中服分支新增（2026-12-15）：首領傷害（實驗性）的執行時元件。先做 P1，同日改成以階段為單位（P1～P5 與全程，StartIncoming(階段)）。
 // 首領每一招照紀錄的比例扣隊員的血，套用減傷、護盾；假隊友照參考那一場的計畫開減傷、上護盾、補血；練習者的治療量照紀錄改寫。
 // 資料來源：Data/FruIncomingData.cs（〔FF Logs〕九場絕伊甸通關紀錄與參考那一場；減傷表〔攻略〕，例外標在各行），
 // 純邏輯在 Simulation/Incoming（IncomingMath、ShieldLedger、IncomingPlan，有單元測試）。設計見 docs/superpowers/specs/2026-12-15-incoming-damage-p1-design.md。
@@ -8,6 +8,9 @@
 // - StatusApplied 可能在任一邊管理器的 _gate 內觸發，訂閱者只算護盾量並寫入帳本，不呼叫任何管理器的方法。
 // - ShieldLedger.Absorb 在帳本的鎖內呼叫 isActive，所以吸收前先讀好目標的狀態快照，isActive 只查快照；
 //   用完的護盾等 Absorb 回傳（帳本的鎖已放開）後才呼叫兩邊管理器的 BreakShields。
+// - 換階段（StartIncoming 第二次以後）也在排程執行緒；token、階段資料、出招計數、綁定在 AnchorGate 內換掉。
+//   每個為某個階段排的動作（計畫、綁定、死刑、出血）都記下排程時的 token，執行時和 state.Token 不同就不放。
+//   護盾條迴圈與覆蓋處理不分階段，一直跑到關閉。
 using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Game;
@@ -31,7 +34,7 @@ namespace Simulant.Content.U7a.Presets
 {
     internal abstract partial class U7aPreset
     {
-        /// <summary>首領傷害（實驗性）。由最上層的預設決定，串接的子段落跟著最上層（同 DamageMode）；目前只有「P1 完整」有這個選項。</summary>
+        /// <summary>首領傷害（實驗性）。由最上層的預設決定，串接的子段落跟著最上層（同 DamageMode）；選項在各階段完整與全程。</summary>
         [SimOption(IsOptional = true)]
         public bool IncomingMode { get; set; }
 
@@ -62,16 +65,49 @@ namespace Simulant.Content.U7a.Presets
         private const ushort BleedStatus = (ushort)(FruIncomingData.BleedAbility - 1000000);
 
         /// <summary>
-        /// 開啟首領傷害：設定掛鉤（護盾定量吸收、護盾登記、練習者的治療量）、建立護盾帳本、排程假隊友的計畫。
-        /// 在「P1 完整」開場、零點（Origin）設定好之後呼叫一次；沒勾選時不做事。
+        /// 開始第 phase 個階段（1～5）的首領傷害。各階段的預設在零點（Origin）設定好之後呼叫；沒勾選時不做事。
+        /// 第一次呼叫時開啟首領傷害：設定掛鉤（護盾定量吸收、護盾登記、練習者的治療量）、建立護盾帳本、開始每秒的護盾條更新。
+        /// 之後（全程的下一個階段）呼叫只換階段：新的 token（上一個階段還沒放的計畫看到 token 不同就不放）、
+        /// 出招計數與綁定重設、死亡回報的「計畫裡應該有」換成新階段的；帳本、護盾條、覆蓋佇列、練習者治療量沿用。
+        /// 兩種情況都用呼叫者（PhasePreset）的零點排新階段的計畫。同一個階段重複呼叫不做事。
+        /// 繁中服分支（2026-12-15）：原本只有 P1 的 StartIncoming()，改成以階段為單位（全程從 P1 打到 P5、或從中間的階段開始）。
         /// </summary>
-        protected void StartIncoming()
+        protected void StartIncoming(int phase)
         {
             if (!IncomingActive)
                 return;
             var root = _root ?? this;
-            if (root._incoming != null)
+            var existing = root._incoming;
+            if (existing != null && existing.Phase == phase)
                 return;
+            var data = FruIncomingData.Phase(phase);
+            if (data == null)
+            {
+                _host.LogWarning(FormattableString.Invariant($"【首領傷害】沒有 P{phase} 的資料，不開始這個階段。"));
+                return;
+            }
+
+            if (existing != null)
+            {
+                try
+                {
+                    BeginIncomingPhase(existing, data);
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning(FormattableString.Invariant($"【首領傷害】P{phase} 開始失敗：{error.Message}"));
+                    // 同開啟失敗：不留在半套用的狀態，整個關掉。
+                    try
+                    {
+                        StopIncoming();
+                    }
+                    catch (Exception cleanup)
+                    {
+                        _host.LogWarning("【首領傷害】開始階段失敗後的清理也失敗：" + cleanup.Message);
+                    }
+                }
+                return;
+            }
 
             try
             {
@@ -114,16 +150,13 @@ namespace Simulant.Content.U7a.Presets
                     owner.PeriodicHealResolver = (source, target, statusId, original) => ResolvePracticeHeal(state, 1000000u + statusId, target);
                 }
 
-                var counts = ScheduleIncomingPlan(state);
                 ScheduleShieldBars(state);
                 var practice = demo
                     ? "示範模式：替身照紀錄放" + (standInJobMatches ? "。" : FormattableString.Invariant($"，但替身職業（{standInJob}）和紀錄（{FruDamageData.SlotJob[self]}）不同，替身只放職能技能（鐵壁、雪仇、牽制、昏亂）。"))
                     : FormattableString.Invariant($"練習者職業編號 {practiceJob}，你那個位置的減傷與治療要自己按；") +
                       (state.PracticeHeals != null ? "治療量改用紀錄裡這個職業的平均。" : "紀錄裡沒有這個職業的治療量，維持外掛原本的量。");
-                _host.LogSim(FormattableString.Invariant(
-                    $"【首領傷害】開啟（實驗性）。假隊友計畫：狀態 {counts.Statuses}、演出 {counts.Casts}、治療 {counts.Heals}（其中 {state.AnchoredCount} 項綁在首領出招上）；") + practice);
-                if (counts.SkippedSummary.Length != 0)
-                    _host.LogSim("【首領傷害】替身職業和紀錄不同，略過：" + counts.SkippedSummary);
+                _host.LogSim("【首領傷害】開啟（實驗性）。" + practice);
+                BeginIncomingPhase(state, data);
             }
             catch (Exception error)
             {
@@ -139,6 +172,43 @@ namespace Simulant.Content.U7a.Presets
                     _host.LogWarning("【首領傷害】開啟失敗後的清理也失敗：" + cleanup.Message);
                 }
             }
+        }
+
+        /// <summary>
+        /// 換到 data 這個階段（StartIncoming 用；呼叫者是該階段的預設）：token 加一，階段資料、出招計數（用這個階段的 HitGap）、
+        /// 綁定與死亡回報的「計畫裡應該有」換成新的，再排這個階段的計畫並寫日誌。
+        /// 綁定先建在新的字典裡，排完才放進狀態；這段期間打下來的出招找不到綁定，那些項目照紀錄的時間放（3 秒容許的退路）。
+        /// </summary>
+        private void BeginIncomingPhase(IncomingState state, IncomingPhase data)
+        {
+            int token;
+            lock (state.AnchorGate)
+            {
+                token = ++state.Token;
+                state.Phase = data.Number;
+                state.PhaseData = data;
+                state.PhasePreset = this;
+                state.Hits = new IncomingHitCounter(data.HitGap);
+                state.Anchors = new Dictionary<int, List<AnchoredItem>>();
+                state.AnchoredCount = 0;
+            }
+            lock (state.Expected)
+                state.Expected.Clear();
+
+            var anchors = new Dictionary<int, List<AnchoredItem>>();
+            var counts = ScheduleIncomingPlan(state, data, token, anchors);
+            lock (state.AnchorGate)
+            {
+                if (state.Token == token)
+                {
+                    state.Anchors = anchors;
+                    state.AnchoredCount = counts.Anchored;
+                }
+            }
+            _host.LogSim(FormattableString.Invariant(
+                $"【首領傷害】P{data.Number} 開始：假隊友計畫：狀態 {counts.Statuses}、演出 {counts.Casts}、治療 {counts.Heals}（其中 {counts.Anchored} 項綁在首領出招上）。"));
+            if (counts.SkippedSummary.Length != 0)
+                _host.LogSim("【首領傷害】替身職業和紀錄不同，略過：" + counts.SkippedSummary);
         }
 
         /// <summary>關閉首領傷害：清掉掛鉤與帳本，已排程的計畫不再執行。OnStop 呼叫；沒有開啟時不做事。</summary>
@@ -174,16 +244,20 @@ namespace Simulant.Content.U7a.Presets
             manager.PeriodicHealResolver = null;
         }
 
-        /// <summary>首領的一招打到 hit 裡的人。沒勾選、還沒開始、或資料裡沒有這一招時不做事。名稱用遊戲的技能表。</summary>
-        internal void IncomingHit(ActionId action, IEnumerable<SimActor> hit)
+        /// <summary>首領的一招打到 hit 裡的人。沒勾選、還沒開始、或資料裡沒有這一招時不做事。名稱用遊戲的技能表。source 見另一個多載。</summary>
+        internal void IncomingHit(ActionId action, IEnumerable<SimActor> hit, SimActor source = null)
         {
             if (Incoming == null)
                 return;
-            IncomingHit((uint)action, ActionName((uint)action, action.ToString()), hit);
+            IncomingHit((uint)action, ActionName((uint)action, action.ToString()), hit, source);
         }
 
-        /// <summary>首領的一招打到 hit 裡的人（已陣亡、不在小隊裡的略過）。沒勾選、還沒開始、或資料裡沒有這一招時不做事；不會拋出例外。</summary>
-        internal void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit)
+        /// <summary>
+        /// 首領的一招打到 hit 裡的人（已陣亡、不在小隊裡的略過）。沒勾選、還沒開始、或資料裡沒有這一招時不做事；不會拋出例外。
+        /// source：出這一招的首領，讀它身上的狀態當首領方的減傷（雪仇、牽制、昏亂…）；沒給時用目前階段的主要首領。
+        /// 繁中服分支（2026-12-15）：P4 有兩個首領，對暗之巫女的雪仇只減暗之巫女的招式，所以要能指定。
+        /// </summary>
+        internal void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source = null)
         {
             var state = Incoming;
             if (state == null || hit == null)
@@ -201,7 +275,9 @@ namespace Simulant.Content.U7a.Presets
                 if (hitNumber > 0)
                     RunAnchoredBefore(state, hitNumber);
                 ApplyIncomingOverwrites(state);
-                var boss = IncomingBoss;
+                var boss = source ?? PhaseBoss(state);
+                var second = PhaseSecondBoss(state);
+                var bossTarget = source != null && second != null && source.Id == second.Id ? -2 : -1;
                 var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, boss);
                 var outcomes = new List<IncomingOutcome>();
                 foreach (var actor in hit.Distinct().ToArray())
@@ -214,7 +290,9 @@ namespace Simulant.Content.U7a.Presets
                         var statuses = ReadIncomingStatuses(state, actor);
                         var raw = (slot < 2 ? ability.Tank : ability.NonTank) * actor.Entity.MaxHP;
                         var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, FruIncomingData.Mitigations);
-                        outcomes.Add(ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss));
+                        var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
+                        outcome.BossTarget = bossTarget;
+                        outcomes.Add(outcome);
                     }
                     catch (Exception error)
                     {
@@ -232,12 +310,14 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>
         /// 連鎖爆印銘刻讀條開始時呼叫：照「實際被打的坦克」在紀錄裡被打的那一組（IncomingPlan.BusterSet），把那組減傷、護盾、無敵平移到這一次的命中時間播放。
         /// index：第幾次（1 或 2，只用在日誌）；hitAt：這一次命中的時間，用呼叫端這個預設的時間（Now 的單位）。沒勾選時不做事；不會拋出例外。
+        /// 只在 P1 有效（資料的死刑那一組只有 P1）；排的減傷在換階段後不放（token）。
         /// </summary>
         protected void IncomingBuster(int index, SimActor target, double hitAt)
         {
             var state = Incoming;
-            if (state == null)
+            if (state == null || state.Phase != 1)
                 return;
+            var token = state.Token;
             try
             {
                 var slot = IncomingSlotOf(target);
@@ -250,7 +330,7 @@ namespace Simulant.Content.U7a.Presets
                 var played = 0;
                 var skipped = new List<string>();
                 var origin = Origin;
-                foreach (var planned in FruIncomingData.P1.Statuses)
+                foreach (var planned in state.PhaseData.Statuses)
                 {
                     if (planned.Buster == 0)
                         continue;
@@ -270,7 +350,11 @@ namespace Simulant.Content.U7a.Presets
                     }
                     var copy = planned;
                     copy.At = shifted[0].At;
-                    ScheduleAtOrNow(copy.At, () => PlayIncomingStatus(state, copy), "首領傷害：死刑那一組的減傷");
+                    ScheduleAtOrNow(copy.At, () =>
+                    {
+                        if (state.Token == token)
+                            PlayIncomingStatus(state, copy);
+                    }, "首領傷害：死刑那一組的減傷");
                     played++;
                 }
 
@@ -290,16 +374,18 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>
         /// 光焰圓光的出血：在 gloryHitAt（呼叫端這個預設的時間）對當時活著的人記下減傷倍率（出血的減傷在命中時決定，見 FruIncomingData.BleedOffsets），
         /// 之後每一跳照 BleedOffsets 扣血。每一跳的護盾、無敵、保命（HpFloor）照當時的狀態；已陣亡的跳過。沒勾選時不做事；不會拋出例外。
+        /// 只在 P1 有效；快照與每一跳在換階段後不放（token）。
         /// </summary>
         protected void IncomingBleed(double gloryHitAt)
         {
             var state = Incoming;
-            if (state == null)
+            if (state == null || state.Phase != 1)
                 return;
+            var token = state.Token;
 
             void Snapshot()
             {
-                if (!state.Active)
+                if (!state.Active || state.Token != token)
                     return;
                 try
                 {
@@ -308,7 +394,7 @@ namespace Simulant.Content.U7a.Presets
                         _host.LogSim("【首領傷害】資料裡沒有出血，不扣血。");
                         return;
                     }
-                    var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, IncomingBoss);
+                    var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, PhaseBoss(state));
                     var snapshot = new Dictionary<int, double>();
                     for (var slot = 0; slot < Scene.Party.Count; slot++)
                     {
@@ -325,7 +411,7 @@ namespace Simulant.Content.U7a.Presets
                     for (var tick = 0; tick < FruIncomingData.BleedOffsets.Length; tick++)
                     {
                         var number = tick + 1;
-                        ScheduleAtOrNow(gloryHitAt + FruIncomingData.BleedOffsets[tick], () => BleedTick(state, ability, snapshot, number), "首領傷害：出血");
+                        ScheduleAtOrNow(gloryHitAt + FruIncomingData.BleedOffsets[tick], () => BleedTick(state, ability, snapshot, number, token), "首領傷害：出血");
                     }
                 }
                 catch (Exception error)
@@ -348,9 +434,9 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        private void BleedTick(IncomingState state, IncomingAbility ability, Dictionary<int, double> snapshot, int number)
+        private void BleedTick(IncomingState state, IncomingAbility ability, Dictionary<int, double> snapshot, int number, int token)
         {
-            if (!state.Active)
+            if (!state.Active || state.Token != token)
                 return;
             var label = FormattableString.Invariant($"光焰圓光的出血（第 {number} 跳）");
             try
@@ -358,7 +444,7 @@ namespace Simulant.Content.U7a.Presets
                 ApplyIncomingOverwrites(state);
                 var outcomes = new List<IncomingOutcome>();
                 // 首領身上的狀態只用在陣亡說明（倍率已在光焰圓光命中時決定）。
-                var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, IncomingBoss);
+                var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, PhaseBoss(state));
                 foreach (var entry in snapshot)
                 {
                     var slot = entry.Key;
@@ -377,7 +463,7 @@ namespace Simulant.Content.U7a.Presets
                             HpFloor = now.HpFloor,
                         };
                         var raw = (slot < 2 ? ability.Tank : ability.NonTank) * actor.Entity.MaxHP;
-                        var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, BleedStatus, IncomingBoss);
+                        var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, BleedStatus, PhaseBoss(state));
                         outcome.SnapshotPercent = 1 - entry.Value;
                         outcomes.Add(outcome);
                     }
@@ -502,7 +588,9 @@ namespace Simulant.Content.U7a.Presets
                 latest[(entry.Target, entry.Status)] = entry.Source;
             if (!state.Active)
                 return;
-            var boss = IncomingBoss;
+            // 目前階段的兩個首領都要找（P4 對暗之巫女的雪仇也會互相蓋掉）。
+            var boss = PhaseBoss(state);
+            var second = PhaseSecondBoss(state);
             foreach (var pair in latest)
             {
                 try
@@ -512,6 +600,8 @@ namespace Simulant.Content.U7a.Presets
                         target = Scene.Party[slot];
                     else if (boss != null && boss.Id == pair.Key.Target)
                         target = boss;
+                    else if (second != null && second.Id == pair.Key.Target)
+                        target = second;
                     if (target == null || !target.IsActive)
                         continue;
                     var statuses = ReadIncomingStatuses(state, target);
@@ -667,32 +757,65 @@ namespace Simulant.Content.U7a.Presets
             var text = $"{Roles[outcome.Slot]} 未減傷 {Number(outcome.Raw)}、";
             if (outcome.Mitigation.Invulnerable)
                 return text + $"無敵、扣 0、剩 {Number(outcome.HpAfter)}／{Number(outcome.MaxHp)}";
-            text += outcome.SnapshotPercent.HasValue
-                ? FormattableString.Invariant($"減傷 {outcome.SnapshotPercent.Value * 100:0}%（光焰圓光命中時的倍率）")
-                : FormattableString.Invariant($"減傷 {(1 - outcome.Mitigation.Multiplier) * 100:0}%") + AppliedList(outcome.Mitigation, "（", "）");
+            if (outcome.SnapshotPercent.HasValue)
+                text += outcome.SnapshotPercent.Value < 0
+                    ? FormattableString.Invariant($"易傷 +{-outcome.SnapshotPercent.Value * 100:0}%（光焰圓光命中時的倍率）")
+                    : FormattableString.Invariant($"減傷 {outcome.SnapshotPercent.Value * 100:0}%（光焰圓光命中時的倍率）");
+            else
+            {
+                var vulnerability = VulnerabilityText(outcome.Mitigation);
+                text += FormattableString.Invariant($"減傷 {(1 - MitigationProduct(outcome.Mitigation, false)) * 100:0}%") + AppliedList(outcome.Mitigation, "（", "）") +
+                    (vulnerability.Length == 0 ? string.Empty : "、" + vulnerability);
+            }
             text += $"、護盾 {Number(outcome.Absorbed)}、扣 {Number(outcome.Dealt)}、";
             if (outcome.Died)
                 return text + "陣亡";
             return text + $"剩 {Number(outcome.HpAfter)}／{Number(outcome.MaxHp)}" + (outcome.Floored ? "（保命狀態，剩 1）" : string.Empty);
         }
 
+        // 繁中服分支（2026-12-15）：減傷表裡的易傷是負的比例（IncomingMath 照 1 − 比例相乘，所以加重傷害），
+        // 日誌分開寫成「易傷 +100%（名稱）」，不寫成負的減傷。〔自訂〕
+
+        /// <summary>減傷（vulnerability＝false，比例 ＞ 0）或易傷（true，比例 ＜ 0）各自的倍率乘積。</summary>
+        private static double MitigationProduct(MitigationResult mitigation, bool vulnerability)
+        {
+            var product = 1.0;
+            if (mitigation.Applied != null)
+                foreach (var applied in mitigation.Applied)
+                    if ((applied.Percent < 0) == vulnerability)
+                        product *= 1 - applied.Percent;
+            return product;
+        }
+
+        /// <summary>生效的減傷（不含易傷）：「名稱 10%、名稱 20%」，沒有時回傳空字串。</summary>
         private string AppliedList(MitigationResult mitigation, string open, string close)
         {
-            if (mitigation.Applied == null || mitigation.Applied.Count == 0)
+            if (mitigation.Applied == null || !mitigation.Applied.Any(applied => applied.Percent > 0))
                 return string.Empty;
-            return open + string.Join("、", mitigation.Applied.Select(applied =>
+            return open + string.Join("、", mitigation.Applied.Where(applied => applied.Percent > 0).Select(applied =>
                 StatusName(applied.Status) + FormattableString.Invariant($" {applied.Percent * 100:0}%"))) + close;
         }
 
-        /// <summary>被首領傷害打死時的說明：誰、哪一招、未減傷、生效的減傷、計畫裡這時應該在但目標或首領身上沒有的減傷。</summary>
+        /// <summary>生效的易傷：「易傷 +100%（名稱）」（加重的合計，名稱用遊戲的狀態表），沒有時回傳空字串。</summary>
+        private string VulnerabilityText(MitigationResult mitigation)
+        {
+            if (mitigation.Applied == null || !mitigation.Applied.Any(applied => applied.Percent < 0))
+                return string.Empty;
+            var names = string.Join("、", mitigation.Applied.Where(applied => applied.Percent < 0).Select(applied => StatusName(applied.Status)));
+            return FormattableString.Invariant($"易傷 +{(MitigationProduct(mitigation, true) - 1) * 100:0}%（{names}）");
+        }
+
+        /// <summary>被首領傷害打死時的說明：誰、哪一招、未減傷、生效的減傷（與易傷）、計畫裡這時應該在但目標或首領身上沒有的減傷。</summary>
         private string DeathMessage(IncomingState state, string label, IncomingOutcome outcome, bool ignoresBoss)
         {
             var who = Roles[outcome.Slot] + (outcome.Slot == state.PracticeSlot && !state.Demo ? "（你）" : string.Empty);
             var applied = outcome.SnapshotPercent.HasValue
                 ? FormattableString.Invariant($"光焰圓光命中時 {outcome.SnapshotPercent.Value * 100:0}%")
                 : AppliedList(outcome.Mitigation, string.Empty, string.Empty);
+            var vulnerability = outcome.SnapshotPercent.HasValue ? string.Empty : VulnerabilityText(outcome.Mitigation);
             var missing = MissingMitigations(state, outcome, ignoresBoss);
-            return $"【首領傷害】{who}被「{label}」打死：未減傷 {Number(outcome.Raw)}，生效的減傷 {(applied.Length == 0 ? "無" : applied)}，" +
+            return $"【首領傷害】{who}被「{label}」打死：未減傷 {Number(outcome.Raw)}，生效的減傷 {(applied.Length == 0 ? "無" : applied)}" +
+                (vulnerability.Length == 0 ? string.Empty : "，" + vulnerability) + "，" +
                 $"護盾吸收 {Number(outcome.Absorbed)}；計畫裡這時應該有但沒有：{(missing.Count == 0 ? "無" : string.Join("、", missing))}。";
         }
 
@@ -707,8 +830,9 @@ namespace Simulant.Content.U7a.Presets
                     if (now < window.Start || now >= window.End)
                         continue;
                     // 首領身上的（雪仇、牽制、昏亂）看首領的狀態；這一招不受首領身上的減傷影響時不列。其他看目標自己的狀態。
-                    var covered = window.Target == -1
-                        ? ignoresBoss || outcome.BossStatuses.Ids.Contains(window.Status)
+                    // P4 兩個首領：只看出這一招的那一個首領（−1 主要、−2 第二個）的計畫，另一個首領身上的不列。
+                    var covered = window.Target < 0
+                        ? window.Target != outcome.BossTarget || ignoresBoss || outcome.BossStatuses.Ids.Contains(window.Status)
                         : window.Target != outcome.Slot || outcome.TargetStatuses.Ids.Contains(window.Status);
                     if (!covered && !missing.Contains(window.Status))
                         missing.Add(window.Status);
@@ -772,12 +896,15 @@ namespace Simulant.Content.U7a.Presets
 
         private struct PlanCounts
         {
-            internal int Statuses, Casts, Heals;
+            internal int Statuses, Casts, Heals, Anchored;
             internal string SkippedSummary;
         }
 
-        /// <summary>用 IncomingPlan.Regular 挑出要放的狀態、演出、治療，同一時間的合成一個節點排程。死亡回報用的「計畫裡應該有」也在這裡記下。</summary>
-        private PlanCounts ScheduleIncomingPlan(IncomingState state)
+        /// <summary>
+        /// 用 IncomingPlan.Regular 挑出 phase 這個階段要放的狀態、演出、治療，同一時間的合成一個節點排程（呼叫者的零點）。死亡回報用的「計畫裡應該有」也在這裡記下。
+        /// 綁定項目登記在 anchors（由 BeginIncomingPhase 放進狀態）。每個排程的動作都帶著 token，執行時 token 已經換掉（換階段了）就不放。
+        /// </summary>
+        private PlanCounts ScheduleIncomingPlan(IncomingState state, IncomingPhase phase, int token, Dictionary<int, List<AnchoredItem>> anchors)
         {
             var counts = new PlanCounts { SkippedSummary = string.Empty };
             var byTime = new SortedDictionary<double, List<Action>>();
@@ -801,7 +928,7 @@ namespace Simulant.Content.U7a.Presets
                 return false;
             }
 
-            foreach (var planned in FruIncomingData.P1.Statuses)
+            foreach (var planned in phase.Statuses)
             {
                 if (planned.Buster != 0)
                     continue;
@@ -814,13 +941,13 @@ namespace Simulant.Content.U7a.Presets
                 }
                 var copy = planned;
                 if (planned.Anchor.Hit > 0)
-                    AddAnchored(state, planned.At, planned.Anchor, () => PlayIncomingStatus(state, copy));
+                    AddAnchored(state, anchors, token, planned.At, planned.Anchor, () => PlayIncomingStatus(state, copy));
                 else
                     Add(planned.At, () => PlayIncomingStatus(state, copy));
                 counts.Statuses++;
             }
 
-            foreach (var cast in FruIncomingData.P1.Casts)
+            foreach (var cast in phase.Casts)
             {
                 // 職能技能的演出對應到它的狀態，替身職業不同時照樣放。
                 var item = new PlanItem(cast.At, cast.Source, cast.Target, RoleActionStatus(cast.Action), 0);
@@ -836,7 +963,7 @@ namespace Simulant.Content.U7a.Presets
             }
 
             var skippedHeals = 0;
-            foreach (var heal in FruIncomingData.P1.Heals)
+            foreach (var heal in phase.Heals)
             {
                 // 自然回復不是職業技能，示範替身的職業和紀錄不同時也照放（練習者本人的在 PlayIncomingHeal 排除）。
                 var item = new PlanItem(heal.At, heal.Source, heal.Target, 0, 0);
@@ -848,7 +975,7 @@ namespace Simulant.Content.U7a.Presets
                 }
                 var copy = heal;
                 if (heal.Anchor.Hit > 0)
-                    AddAnchored(state, heal.At, heal.Anchor, () => PlayIncomingHeal(state, copy));
+                    AddAnchored(state, anchors, token, heal.At, heal.Anchor, () => PlayIncomingHeal(state, copy));
                 else
                     Add(heal.At, () => PlayIncomingHeal(state, copy));
                 counts.Heals++;
@@ -861,7 +988,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     foreach (var action in actions)
                     {
-                        if (!state.Active)
+                        if (!state.Active || state.Token != token)
                             return;
                         try
                         {
@@ -879,6 +1006,7 @@ namespace Simulant.Content.U7a.Presets
             if (skippedHeals != 0)
                 summary += (summary.Length == 0 ? string.Empty : "；") + FormattableString.Invariant($"治療 {skippedHeals} 筆");
             counts.SkippedSummary = summary;
+            counts.Anchored = anchors.Values.Sum(list => list.Count);
             return counts;
         }
 
@@ -886,44 +1014,42 @@ namespace Simulant.Content.U7a.Presets
         // 使用者回報（2026-12-15）：光焰圓光感覺沒傷害。模擬的出招和紀錄的伺服器結算時間（calculateddamage）差零點幾秒，
         // 緊貼著某一招的盾和那一招的先後可能反過來（例：紀錄 78.92 秒結算罪煙、79.32 秒重上均衡預後，那個盾要留到光焰圓光）〔FF Logs〕〔記錄檔〕。
         // 所以產生器把紀錄裡離某一次出招 2 秒內的狀態與治療綁在那一次上（IncomingAnchor），執行時看模擬實際打下來的那一次，不看秒數。
-        // 出招的算法（不含普攻與出血、不分技能、相隔超過 1 秒算下一次）兩邊相同；P1 兩邊都是 16 次、一一對應（2026-12-15 用使用者的日誌核對）。〔自訂〕
+        // 出招的算法（不含普攻與出血、不分技能、相隔超過 HitGap 秒算下一次）兩邊相同（IncomingHitCounter）；P1 兩邊都是 16 次、一一對應（2026-12-15 用使用者的日誌核對）。〔自訂〕
+        // 繁中服分支（2026-12-15）：以階段為單位。出招間隔與普攻用目前階段的資料（IncomingPhase.HitGap／Autos，P1 是 1.0 秒與 40116），
+        // 換階段時計數從 1 數起；每個綁定項目記下登記時的 token，換階段後舊階段的項目不再放。
 
-        /// <summary>和產生器的 ANCHOR_GAP 相同：和上一下相隔超過這麼多秒算下一次出招。</summary>
-        private const double IncomingHitGap = 1.0;
         /// <summary>模擬的出招和紀錄的時間差超過這麼多秒時不信綁定（次數對不上），照紀錄的時間放。〔自訂〕</summary>
         private const double IncomingAnchorTolerance = 3.0;
 
-        /// <summary>算這一下是第幾次出招：開始新的一次時回傳次數，同一次的後續、普攻回傳 0。</summary>
+        /// <summary>算這一下是第幾次出招：開始新的一次時回傳次數，同一次的後續、目前階段的普攻回傳 0。</summary>
         private int CountIncomingHit(IncomingState state, uint abilityId)
         {
-            if (abilityId == (uint)ActionId.AA_P1)
-                return 0;
             lock (state.AnchorGate)
             {
+                var autos = state.PhaseData?.Autos;
+                var isAuto = autos != null && Array.IndexOf(autos, abilityId) >= 0;
                 var now = Scheduler.ElapsedSeconds;
-                var started = now - state.LastHitAt > IncomingHitGap;
-                state.LastHitAt = now;
-                if (!started)
-                    return 0;
-                state.HitCount++;
-                ScheduleAnchoredAfter(state, state.HitCount, now);
-                return state.HitCount;
+                var hit = state.Hits.Register(now, isAuto);
+                if (hit > 0)
+                    ScheduleAnchoredAfter(state, hit, now);
+                return hit;
             }
         }
 
         /// <summary>
-        /// 登記一個綁定項目。Offset ≤ 0：照紀錄的時間排一次（沒放過才放），第 Hit 次出招的第一下結算前再補放。
+        /// 登記一個綁定項目到 anchors（token：登記時的階段）。Offset ≤ 0：照紀錄的時間排一次（沒放過才放），第 Hit 次出招的第一下結算前再補放。
         /// Offset ＞ 0：等第 Hit 次出招；到紀錄的時間那一次還沒來就再等 IncomingAnchorTolerance 秒，之後照樣放。
         /// </summary>
-        private void AddAnchored(IncomingState state, double at, IncomingAnchor anchor, Action run)
+        private void AddAnchored(IncomingState state, Dictionary<int, List<AnchoredItem>> anchors, int token, double at, IncomingAnchor anchor, Action run)
         {
-            var item = new AnchoredItem { Run = run, At = Origin + at, Offset = anchor.Offset };
-            if (!state.Anchors.TryGetValue(anchor.Hit, out var list))
-                state.Anchors[anchor.Hit] = list = new List<AnchoredItem>();
+            var item = new AnchoredItem { Run = run, At = Origin + at, Offset = anchor.Offset, Token = token };
+            if (!anchors.TryGetValue(anchor.Hit, out var list))
+                anchors[anchor.Hit] = list = new List<AnchoredItem>();
             list.Add(item);
-            state.AnchoredCount++;
             ScheduleAtOrNow(at, () =>
             {
+                if (state.Token != token)
+                    return;
                 if (anchor.Offset <= 0)
                 {
                     RunAnchored(state, item);
@@ -931,7 +1057,7 @@ namespace Simulant.Content.U7a.Presets
                 }
                 bool came;
                 lock (state.AnchorGate)
-                    came = state.HitCount >= anchor.Hit;
+                    came = state.Token == token && state.Hits.Count >= anchor.Hit;
                 if (came)
                 {
                     // 那一次已經來了：時間差在容許內時已經排好，這裡不做事；超過容許（次數對不上）就照紀錄的時間放。
@@ -960,7 +1086,7 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        /// <summary>第 hit 次出招的第一下在 first 打下來：把「之後」項目排在 first + Offset（時間差在容許內的）。</summary>
+        /// <summary>第 hit 次出招的第一下在 first 打下來：把「之後」項目排在 first + Offset（時間差在容許內的）。呼叫端持有 AnchorGate。</summary>
         private void ScheduleAnchoredAfter(IncomingState state, int hit, double first)
         {
             if (!state.Anchors.TryGetValue(hit, out var list))
@@ -972,14 +1098,15 @@ namespace Simulant.Content.U7a.Presets
                 if (Interlocked.CompareExchange(ref item.State, AnchoredItem.Scheduled, AnchoredItem.Waiting) != AnchoredItem.Waiting)
                     continue;
                 var target = item;
+                // token 由 RunAnchored 檢查（item.Token）：排好之後換了階段就不放。
                 Scheduler.Schedule(first + item.Offset, () => RunAnchored(state, target), "首領傷害：假隊友計畫（出招後）");
             }
         }
 
-        /// <summary>放一個綁定項目，每個只放一次。</summary>
+        /// <summary>放一個綁定項目，每個只放一次；登記它的階段已經換掉（token 不同）時不放。</summary>
         private void RunAnchored(IncomingState state, AnchoredItem item)
         {
-            if (!state.Active || Interlocked.Exchange(ref item.State, AnchoredItem.Done) == AnchoredItem.Done)
+            if (!state.Active || state.Token != item.Token || Interlocked.Exchange(ref item.State, AnchoredItem.Done) == AnchoredItem.Done)
                 return;
             try
             {
@@ -998,7 +1125,17 @@ namespace Simulant.Content.U7a.Presets
             SimActor target;
             if (planned.Target < 0)
             {
-                target = IncomingBoss;
+                // −1＝目前階段的主要首領，−2＝第二個首領（P4 的暗之巫女）；這個階段沒有第二個首領時略過，每個階段只記一次。
+                target = planned.Target == -2 ? PhaseSecondBoss(state) : PhaseBoss(state);
+                if (target == null && planned.Target == -2)
+                {
+                    if (state.SecondBossWarnedToken != state.Token)
+                    {
+                        state.SecondBossWarnedToken = state.Token;
+                        _host.LogSim(FormattableString.Invariant($"【首領傷害】P{state.Phase} 沒有第二個首領，略過計畫裡對第二個首領的減傷。"));
+                    }
+                    return;
+                }
                 if (target == null || !target.IsActive || target.Entity.HP == 0)
                     return;
             }
@@ -1034,8 +1171,8 @@ namespace Simulant.Content.U7a.Presets
             SimActor target;
             if (cast.Target < 0)
             {
-                // 紀錄的對象是首領或範圍技能：能對敵人用的朝首領放，其他（團隊減傷等）對自己放。
-                var boss = IncomingBoss;
+                // 紀錄的對象是首領或範圍技能：能對敵人用的朝首領（目前階段的主要首領）放，其他（團隊減傷等）對自己放。
+                var boss = PhaseBoss(state);
                 target = IsHostileAction(cast.Action) && boss != null && boss.IsActive ? boss : source;
             }
             else
@@ -1113,6 +1250,18 @@ namespace Simulant.Content.U7a.Presets
         // ── 狀態、名稱 ──
 
         private SimActor IncomingBoss => Boss ?? (_root ?? this).Boss;
+
+        /// <summary>
+        /// 首領傷害的第二個首領（Target −2 的計畫、IncomingHit 的 source）；沒有時 null。P4 覆寫成暗之巫女。
+        /// 繁中服分支（2026-12-15）：P4 有冰巫女與暗之巫女兩個首領，各自的雪仇等只減各自的招式。
+        /// </summary>
+        protected virtual SimActor IncomingSecondBoss => null;
+
+        /// <summary>目前階段的主要首領：開始這個階段的預設（PhasePreset）的首領；還沒有時用自己的。</summary>
+        private SimActor PhaseBoss(IncomingState state) => state.PhasePreset?.IncomingBoss ?? IncomingBoss;
+
+        /// <summary>目前階段的第二個首領（PhasePreset 的 IncomingSecondBoss）；沒有時 null。</summary>
+        private static SimActor PhaseSecondBoss(IncomingState state) => state.PhasePreset?.IncomingSecondBoss;
 
         /// <summary>小隊裡的位置；不在小隊裡（例如示範模式的本人）回傳 -1。</summary>
         private int IncomingSlotOf(SimActor actor)
@@ -1242,15 +1391,24 @@ namespace Simulant.Content.U7a.Presets
             internal readonly ConcurrentDictionary<uint, byte> ShieldBars = new ConcurrentDictionary<uint, byte>();
             /// <summary>StatusApplied 記下的減傷施加（目標、狀態、施放者），依順序由 ApplyIncomingOverwrites 處理。</summary>
             internal readonly ConcurrentQueue<(uint Target, ushort Status, uint Source)> PendingOverwrites = new ConcurrentQueue<(uint Target, ushort Status, uint Source)>();
-            /// <summary>計畫裡應該有的減傷與護盾（排程器的絕對秒數），死亡回報用；包含練習者自己該開的。</summary>
+            /// <summary>目前階段的計畫裡應該有的減傷與護盾（排程器的絕對秒數），死亡回報用；包含練習者自己該開的。換階段時清掉。</summary>
             internal readonly List<IncomingWindow> Expected = new List<IncomingWindow>();
-            /// <summary>綁定在第幾次出招上的計畫項目（開始時建好，之後只讀）。</summary>
-            internal readonly Dictionary<int, List<AnchoredItem>> Anchors = new Dictionary<int, List<AnchoredItem>>();
+            // ── 目前的階段（繁中服分支，2026-12-15）：由 BeginIncomingPhase 在 AnchorGate 內換掉 ──
+            /// <summary>階段的編號：每次開始一個階段加一。排程的計畫、綁定、死刑、出血記下排程時的值，執行時不同就不放。</summary>
+            internal volatile int Token;
+            /// <summary>目前的階段（1～5；還沒開始任何階段時 0）。</summary>
+            internal volatile int Phase;
+            internal volatile IncomingPhase PhaseData;
+            /// <summary>呼叫 StartIncoming 開始目前階段的預設（用來找首領）。</summary>
+            internal volatile U7aPreset PhasePreset;
+            /// <summary>綁定在目前階段第幾次出招上的計畫項目（每個階段建好一份再整份換上，之後只讀）。</summary>
+            internal volatile Dictionary<int, List<AnchoredItem>> Anchors = new Dictionary<int, List<AnchoredItem>>();
             internal int AnchoredCount;
             internal readonly object AnchorGate = new object();
-            /// <summary>以下由 AnchorGate 保護：已經打下來的出招次數、上一下的時間。</summary>
-            internal int HitCount;
-            internal double LastHitAt = double.NegativeInfinity;
+            /// <summary>目前階段的出招計數（用該階段的 HitGap），由 AnchorGate 保護。</summary>
+            internal IncomingHitCounter Hits = new IncomingHitCounter(1.0);
+            /// <summary>已經寫過「沒有第二個首領」的階段 token（每個階段只記一次；只在排程器的執行緒讀寫）。</summary>
+            internal int SecondBossWarnedToken;
         }
 
         private sealed class AnchoredItem
@@ -1261,6 +1419,8 @@ namespace Simulant.Content.U7a.Presets
             internal double At;
             internal double Offset;
             internal int State;
+            /// <summary>登記時的階段 token；和 IncomingState.Token 不同時不放。</summary>
+            internal int Token;
         }
 
         private struct IncomingWindow
@@ -1292,6 +1452,8 @@ namespace Simulant.Content.U7a.Presets
             internal bool Floored;
             /// <summary>出血：光焰圓光命中時記下的減傷比例。</summary>
             internal double? SnapshotPercent;
+            /// <summary>出這一招的首領：−1 主要、−2 第二個（死亡回報只列那一個首領身上該有的減傷）。</summary>
+            internal int BossTarget = -1;
         }
     }
 }

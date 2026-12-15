@@ -194,7 +194,7 @@ namespace Simulant.Content.U7a.Presets
         protected override void BeforeMainTimeline()
         {
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：越早越好，之前加上的護盾不會進帳本。
-            StartIncoming();
+            StartIncoming(1);
             // 繁中服分支（2026-12-14）：同一首領期間仇恨接續（見 Scene.SetTankTarget）。
             Scene.KeepEnmity = true;
             // 開怪前隊友不動手：先清掉戰鬥目標，開怪時再建立仇恨並指回首領。
