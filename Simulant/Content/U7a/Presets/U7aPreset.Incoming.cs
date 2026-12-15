@@ -1,0 +1,976 @@
+// 繁中服分支新增（2026-12-15）：首領傷害（實驗性，先做 P1）的執行時元件。
+// 首領每一招照紀錄的比例扣隊員的血，套用減傷、護盾；假隊友照參考那一場的計畫開減傷、上護盾、補血；練習者的治療量照紀錄改寫。
+// 資料來源：Data/FruIncomingData.cs（〔FF Logs〕九場絕伊甸通關紀錄與參考那一場；減傷表〔攻略〕，例外標在各行），
+// 純邏輯在 Simulation/Incoming（IncomingMath、ShieldLedger、IncomingPlan，有單元測試）。設計見 docs/superpowers/specs/2026-12-15-incoming-damage-p1-design.md。
+//
+// 執行緒與鎖（控制者裁定，2026-12-15）：
+// - IncomingHit／IncomingBuster／IncomingBleed 與計畫播放都在副本的排程執行緒上執行。
+// - StatusApplied 可能在任一邊管理器的 _gate 內觸發，訂閱者只算護盾量並寫入帳本，不呼叫任何管理器的方法。
+// - ShieldLedger.Absorb 在帳本的鎖內呼叫 isActive，所以吸收前先讀好目標的狀態快照，isActive 只查快照；
+//   用完的護盾等 Absorb 回傳（帳本的鎖已放開）後才呼叫兩邊管理器的 BreakShields。
+using Simulant.Content.U7a.Data;
+using Simulant.Core;
+using Simulant.Game;
+using Simulant.Game.Data;
+using Simulant.Simulation;
+using Simulant.Simulation.Incoming;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Runtime.PlayerActions;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using ActionRow = Lumina.Excel.Sheets.Action;
+using CharacterEntity = Simulant.Core.Entity.Character;
+using StatusRow = Lumina.Excel.Sheets.Status;
+
+namespace Simulant.Content.U7a.Presets
+{
+    internal abstract partial class U7aPreset
+    {
+        /// <summary>首領傷害（實驗性）。由最上層的預設決定，串接的子段落跟著最上層（同 DamageMode）；目前只有「P1 完整」有這個選項。</summary>
+        [SimOption(IsOptional = true)]
+        public bool IncomingMode { get; set; }
+
+        /// <summary>首領傷害是否開啟（由最上層決定，同 DamageActive）。</summary>
+        protected bool IncomingActive => (_root ?? this).IncomingMode;
+
+        protected static CheckBoxOption IncomingOption()
+            => new CheckBoxOption(nameof(IncomingMode), "首領傷害（要自己開減傷，實驗性）", false,
+                "勾選時，首領每一招照公開通關紀錄（FF Logs）的數值扣隊員的血，減傷、護盾照狀態生效，血量歸零就陣亡。" +
+                "假隊友照參考那一場的時間開減傷、上護盾、補血；你那個位置的減傷與治療要自己按（示範模式由替身照紀錄放）。" +
+                "勾選時假隊友的職業固定成參考那一場的職業。實驗性功能，數值是推論與統計，和實戰會有落差。");
+
+        // 狀態只放在最上層的預設上（串接的子段落經由 _root 共用同一份）。
+        private IncomingState _incoming;
+
+        private IncomingState Incoming
+        {
+            get
+            {
+                if (!IncomingActive)
+                    return null;
+                var state = (_root ?? this)._incoming;
+                return state != null && state.Active ? state : null;
+            }
+        }
+
+        /// <summary>出血在紀錄裡的狀態編號（技能編號 1000000＋狀態編號），跳字用。</summary>
+        private const ushort BleedStatus = (ushort)(FruIncomingData.BleedAbility - 1000000);
+
+        /// <summary>
+        /// 開啟首領傷害：設定掛鉤（護盾定量吸收、護盾登記、練習者的治療量）、建立護盾帳本、排程假隊友的計畫。
+        /// 在「P1 完整」開場、零點（Origin）設定好之後呼叫一次；沒勾選時不做事。
+        /// </summary>
+        protected void StartIncoming()
+        {
+            if (!IncomingActive)
+                return;
+            var root = _root ?? this;
+            if (root._incoming != null)
+                return;
+
+            try
+            {
+                var party = Scene.Party.ToArray();
+                var slotById = new Dictionary<uint, int>();
+                for (var slot = 0; slot < party.Length; slot++)
+                    if (party[slot] != null && party[slot].IsActive)
+                        slotById[party[slot].Id] = slot;
+
+                var demo = IsDemo;
+                var self = Self;
+                var standInJob = demo && self < party.Length && party[self] != null && party[self].IsActive
+                    ? (uint)party[self].Entity.Job : 0u;
+                var standInJobMatches = demo && self < FruDamageData.SlotJob.Length && standInJob == FruDamageData.SlotJob[self];
+                var practiceJob = !demo && self < party.Length && party[self] != null && party[self].IsActive
+                    ? (uint)party[self].Entity.Job : 0u;
+
+                var state = new IncomingState
+                {
+                    Owner = PluginHost.Instance?.PlayerActions.EncounterEntities ?? Scene.EntityManager,
+                    SlotById = slotById,
+                    PracticeSlot = self,
+                    Demo = demo,
+                    StandInJobMatches = standInJobMatches,
+                    PracticeJob = practiceJob,
+                };
+                root._incoming = state;
+
+                // 掛鉤設在副本那一邊的管理器上（讀取端照 damageOwner 的寫法讀 EncounterEntities ?? this）。
+                var owner = state.Owner;
+                owner.ShieldsAbsorbByAmount = true;
+                owner.StatusApplied = (actor, statusId, source, breaksOnDamage) => OnIncomingStatusApplied(state, actor, statusId, source, breaksOnDamage);
+
+                if (!demo)
+                {
+                    FruIncomingData.PlayerHeal.TryGetValue(practiceJob, out var heals);
+                    state.PracticeHeals = heals;
+                    owner.PlayerHealResolver = (source, actionId, recipient, original) => ResolvePracticeHeal(state, actionId, recipient);
+                    owner.PeriodicHealResolver = (source, target, statusId, original) => ResolvePracticeHeal(state, 1000000u + statusId, target);
+                }
+
+                var counts = ScheduleIncomingPlan(state);
+                var practice = demo
+                    ? "示範模式：替身照紀錄放" + (standInJobMatches ? "。" : FormattableString.Invariant($"，但替身職業（{standInJob}）和紀錄（{FruDamageData.SlotJob[self]}）不同，替身只放職能技能（鐵壁、雪仇、牽制、昏亂）。"))
+                    : FormattableString.Invariant($"練習者職業編號 {practiceJob}，你那個位置的減傷與治療要自己按；") +
+                      (state.PracticeHeals != null ? "治療量改用紀錄裡這個職業的平均。" : "紀錄裡沒有這個職業的治療量，維持外掛原本的量。");
+                _host.LogSim(FormattableString.Invariant(
+                    $"【首領傷害】開啟（實驗性）。假隊友計畫：狀態 {counts.Statuses}、演出 {counts.Casts}、治療 {counts.Heals}；") + practice);
+                if (counts.SkippedSummary.Length != 0)
+                    _host.LogSim("【首領傷害】替身職業和紀錄不同，略過：" + counts.SkippedSummary);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("【首領傷害】開啟失敗：" + error.Message);
+            }
+        }
+
+        /// <summary>關閉首領傷害：清掉掛鉤與帳本，已排程的計畫不再執行。OnStop 呼叫；沒有開啟時不做事。</summary>
+        protected void StopIncoming()
+        {
+            var root = _root ?? this;
+            var state = root._incoming;
+            if (state == null)
+                return;
+            state.Active = false;
+            root._incoming = null;
+            try
+            {
+                ClearIncomingHooks(state.Owner);
+                if (!ReferenceEquals(Scene?.EntityManager, state.Owner))
+                    ClearIncomingHooks(Scene?.EntityManager);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("【首領傷害】清除掛鉤失敗：" + error.Message);
+            }
+            state.Ledger.Clear();
+        }
+
+        private static void ClearIncomingHooks(SimEntityManager manager)
+        {
+            if (manager == null)
+                return;
+            manager.ShieldsAbsorbByAmount = false;
+            manager.StatusApplied = null;
+            manager.PlayerHealResolver = null;
+            manager.PeriodicHealResolver = null;
+        }
+
+        /// <summary>首領的一招打到 hit 裡的人。沒勾選、還沒開始、或資料裡沒有這一招時不做事。名稱用遊戲的技能表。</summary>
+        internal void IncomingHit(ActionId action, IEnumerable<SimActor> hit)
+        {
+            if (Incoming == null)
+                return;
+            IncomingHit((uint)action, ActionName((uint)action, action.ToString()), hit);
+        }
+
+        /// <summary>首領的一招打到 hit 裡的人（已陣亡、不在小隊裡的略過）。沒勾選、還沒開始、或資料裡沒有這一招時不做事；不會拋出例外。</summary>
+        internal void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit)
+        {
+            var state = Incoming;
+            if (state == null || hit == null)
+                return;
+            try
+            {
+                if (!FruIncomingData.Abilities.TryGetValue(abilityId, out var ability))
+                {
+                    if (state.UnknownAbilities.TryAdd(abilityId, 0))
+                        _host.LogSim(FormattableString.Invariant($"【首領傷害】資料裡沒有技能 {abilityId}（{label}），不扣血。"));
+                    return;
+                }
+
+                var boss = IncomingBoss;
+                var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, boss);
+                var outcomes = new List<IncomingOutcome>();
+                foreach (var actor in hit.Distinct().ToArray())
+                {
+                    var slot = IncomingSlotOf(actor);
+                    if (slot < 0 || !IsAlive(slot))
+                        continue;
+                    try
+                    {
+                        var statuses = ReadIncomingStatuses(state, actor);
+                        var raw = (slot < 2 ? ability.Tank : ability.NonTank) * actor.Entity.MaxHP;
+                        var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, FruIncomingData.Mitigations);
+                        outcomes.Add(ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss));
+                    }
+                    catch (Exception error)
+                    {
+                        _host.LogWarning($"【首領傷害】{label}：{Roles[slot]} 結算失敗：{error.Message}");
+                    }
+                }
+                ReportIncoming(state, label, ability.Kind, outcomes, ability.IgnoresBossMitigation);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"【首領傷害】{label} 結算失敗：{error.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 連鎖爆印銘刻讀條開始時呼叫：照「實際被打的坦克」在紀錄裡被打的那一組（IncomingPlan.BusterSet），把那組減傷、護盾、無敵平移到這一次的命中時間播放。
+        /// index：第幾次（1 或 2，只用在日誌）；hitAt：這一次命中的時間，用呼叫端這個預設的時間（Now 的單位）。沒勾選時不做事；不會拋出例外。
+        /// </summary>
+        protected void IncomingBuster(int index, SimActor target, double hitAt)
+        {
+            var state = Incoming;
+            if (state == null)
+                return;
+            try
+            {
+                var slot = IncomingSlotOf(target);
+                if (slot < 0)
+                {
+                    _host.LogSim(FormattableString.Invariant($"【首領傷害】第 {index} 次連鎖爆印銘刻的目標不在小隊裡，不排死刑減傷。"));
+                    return;
+                }
+
+                var played = 0;
+                var skipped = new List<string>();
+                var origin = Origin;
+                foreach (var planned in FruIncomingData.P1Statuses)
+                {
+                    if (planned.Buster == 0)
+                        continue;
+                    var item = new[] { ToPlanItem(planned) };
+                    // 計畫裡應該有的（不排除練習者），死亡回報用。
+                    foreach (var expected in IncomingPlan.BusterSet(item, FruIncomingData.BusterHitAt, FruIncomingData.BusterTarget, slot, hitAt, -1, false, false))
+                        AddExpected(state, origin + expected.At, planned.Seconds, expected.Target, expected.Status);
+
+                    var shifted = IncomingPlan.BusterSet(item, FruIncomingData.BusterHitAt, FruIncomingData.BusterTarget, slot, hitAt,
+                        state.PracticeSlot, state.Demo, state.StandInJobMatches).ToArray();
+                    if (shifted.Length == 0)
+                    {
+                        if (state.Demo && !state.StandInJobMatches && IncomingPlan.BusterSet(item, FruIncomingData.BusterHitAt, FruIncomingData.BusterTarget,
+                            slot, hitAt, state.PracticeSlot, true, true).Any())
+                            skipped.Add(StatusName(planned.Status));
+                        continue;
+                    }
+                    var copy = planned;
+                    copy.At = shifted[0].At;
+                    ScheduleAtOrNow(copy.At, () => PlayIncomingStatus(state, copy), "首領傷害：死刑那一組的減傷");
+                    played++;
+                }
+
+                var hit = Array.IndexOf(FruIncomingData.BusterTarget, slot);
+                _host.LogSim(hit < 0
+                    ? FormattableString.Invariant($"【首領傷害】第 {index} 次連鎖爆印銘刻打 {Roles[slot]}：紀錄裡 {Roles[slot]} 沒有被打過，不排死刑那一組的減傷。")
+                    : FormattableString.Invariant($"【首領傷害】第 {index} 次連鎖爆印銘刻打 {Roles[slot]}：照紀錄第 {hit + 1} 次（{Roles[slot]} 被打）那一組排 {played} 項，時間平移 {hitAt - FruIncomingData.BusterHitAt[hit]:0.00} 秒。"));
+                if (skipped.Count != 0)
+                    _host.LogSim("【首領傷害】替身職業和紀錄不同，略過死刑減傷：" + Summarize(skipped));
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"【首領傷害】第 {index} 次連鎖爆印銘刻的減傷排程失敗：{error.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 光焰圓光的出血：在 gloryHitAt（呼叫端這個預設的時間）對當時活著的人記下減傷倍率（出血的減傷在命中時決定，見 FruIncomingData.BleedOffsets），
+        /// 之後每一跳照 BleedOffsets 扣血。每一跳的護盾、無敵、保命（HpFloor）照當時的狀態；已陣亡的跳過。沒勾選時不做事；不會拋出例外。
+        /// </summary>
+        protected void IncomingBleed(double gloryHitAt)
+        {
+            var state = Incoming;
+            if (state == null)
+                return;
+
+            void Snapshot()
+            {
+                if (!state.Active)
+                    return;
+                try
+                {
+                    if (!FruIncomingData.Abilities.TryGetValue(FruIncomingData.BleedAbility, out var ability))
+                    {
+                        _host.LogSim("【首領傷害】資料裡沒有出血，不扣血。");
+                        return;
+                    }
+                    var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, IncomingBoss);
+                    var snapshot = new Dictionary<int, double>();
+                    for (var slot = 0; slot < Scene.Party.Count; slot++)
+                    {
+                        if (!IsAlive(slot))
+                            continue;
+                        var mitigation = IncomingMath.Mitigate(ability.Kind, ReadIncomingStatuses(state, Scene.Party[slot]).Ids, bossStatuses.Ids,
+                            FruIncomingData.Mitigations);
+                        // 只記減傷的乘積；無敵與保命在每一跳照當時的狀態判斷。
+                        var multiplier = 1.0;
+                        foreach (var applied in mitigation.Applied)
+                            multiplier *= 1 - applied.Percent;
+                        snapshot[slot] = multiplier;
+                    }
+                    for (var tick = 0; tick < FruIncomingData.BleedOffsets.Length; tick++)
+                    {
+                        var number = tick + 1;
+                        ScheduleAtOrNow(gloryHitAt + FruIncomingData.BleedOffsets[tick], () => BleedTick(state, ability, snapshot, number), "首領傷害：出血");
+                    }
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning("【首領傷害】出血排程失敗：" + error.Message);
+                }
+            }
+
+            try
+            {
+                // 在光焰圓光命中的那一刻（或已經過了）就地記下，否則排到命中時。
+                if (Now >= gloryHitAt - 0.001)
+                    Snapshot();
+                else
+                    ScheduleAtOrNow(gloryHitAt, Snapshot, "首領傷害：出血的減傷快照");
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("【首領傷害】出血排程失敗：" + error.Message);
+            }
+        }
+
+        private void BleedTick(IncomingState state, IncomingAbility ability, Dictionary<int, double> snapshot, int number)
+        {
+            if (!state.Active)
+                return;
+            var label = FormattableString.Invariant($"光焰圓光的出血（第 {number} 跳）");
+            try
+            {
+                var outcomes = new List<IncomingOutcome>();
+                // 首領身上的狀態只用在陣亡說明（倍率已在光焰圓光命中時決定）。
+                var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, IncomingBoss);
+                foreach (var entry in snapshot)
+                {
+                    var slot = entry.Key;
+                    if (!IsAlive(slot))
+                        continue;
+                    try
+                    {
+                        var actor = Scene.Party[slot];
+                        var statuses = ReadIncomingStatuses(state, actor);
+                        var now = IncomingMath.Mitigate(ability.Kind, statuses.Ids, null, FruIncomingData.Mitigations);
+                        var mitigation = new MitigationResult
+                        {
+                            Multiplier = now.Invulnerable ? 0 : entry.Value,
+                            Applied = Array.Empty<(ushort, double)>(),
+                            Invulnerable = now.Invulnerable,
+                            HpFloor = now.HpFloor,
+                        };
+                        var raw = (slot < 2 ? ability.Tank : ability.NonTank) * actor.Entity.MaxHP;
+                        var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, BleedStatus, IncomingBoss);
+                        outcome.SnapshotPercent = 1 - entry.Value;
+                        outcomes.Add(outcome);
+                    }
+                    catch (Exception error)
+                    {
+                        _host.LogWarning($"【首領傷害】{label}：{Roles[slot]} 結算失敗：{error.Message}");
+                    }
+                }
+                ReportIncoming(state, label, ability.Kind, outcomes, ability.IgnoresBossMitigation);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"【首領傷害】{label} 結算失敗：{error.Message}");
+            }
+        }
+
+        // ── 結算 ──
+
+        /// <summary>
+        /// 對一個活著的目標結算一次傷害：無敵扣 0；其餘先由護盾帳本吸收（isActive 只查快照），用完的護盾在兩邊管理器打破；
+        /// 剩下的傷害大於等於目前血量時，有保命狀態（HpFloor）扣到剩 1，否則陣亡（Kill）；小於時照扣。
+        /// </summary>
+        private IncomingOutcome ResolveIncoming(IncomingState state, SimActor actor, int slot, double raw, MitigationResult mitigation,
+            IncomingStatusSnapshot statuses, IncomingStatusSnapshot bossStatuses, ushort flyTextStatus, SimActor boss)
+        {
+            var outcome = new IncomingOutcome
+            {
+                Slot = slot,
+                Raw = raw,
+                Mitigation = mitigation,
+                TargetStatuses = statuses,
+                BossStatuses = bossStatuses,
+                MaxHp = actor.Entity.MaxHP,
+            };
+            if (mitigation.Invulnerable)
+            {
+                outcome.HpAfter = actor.Entity.HP;
+                return outcome;
+            }
+
+            var mitigated = raw * mitigation.Multiplier;
+            var report = new List<(ushort Status, uint Source, double Absorbed, bool Depleted)>();
+            var pairs = statuses.Pairs;
+            var left = state.Ledger.Absorb(actor.Id, mitigated, (status, source) => pairs.Contains((status, source)), report);
+            outcome.Absorbed = Math.Max(0, mitigated - left);
+
+            // 帳本的鎖已放開，才可以呼叫管理器。同一個狀態編號只打破一次。
+            foreach (var status in report.Where(entry => entry.Depleted).Select(entry => entry.Status).Distinct())
+                BreakIncomingShield(actor, status);
+
+            var damage = (uint)Math.Max(0, Math.Round(left));
+            var hp = actor.Entity.HP;
+            ShowIncomingNumber(state, actor, flyTextStatus, false, damage, boss?.Id ?? actor.Id);
+            if (damage >= hp && hp != 0)
+            {
+                if (mitigation.HpFloor)
+                {
+                    outcome.Dealt = hp - 1;
+                    if (hp > 1)
+                        actor.TakeDamage(hp - 1);
+                    outcome.Floored = true;
+                    outcome.HpAfter = actor.Entity.HP;
+                }
+                else
+                {
+                    outcome.Dealt = hp;
+                    outcome.Died = true;
+                    Kill(new[] { slot });
+                }
+            }
+            else if (damage > 0)
+            {
+                outcome.Dealt = actor.TakeDamage(damage);
+                outcome.HpAfter = actor.Entity.HP;
+            }
+            else
+                outcome.HpAfter = hp;
+            return outcome;
+        }
+
+        private void BreakIncomingShield(SimActor actor, ushort status)
+        {
+            var encounter = Scene.EntityManager;
+            try
+            {
+                encounter.BreakShields(actor.Entity, status);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning(FormattableString.Invariant($"【首領傷害】打破護盾 {status} 失敗：{error.Message}"));
+            }
+            var playerActions = PluginHost.Instance?.PlayerActions.Entities;
+            if (playerActions == null || ReferenceEquals(playerActions, encounter))
+                return;
+            try
+            {
+                playerActions.BreakShields(actor.Entity, status);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning(FormattableString.Invariant($"【首領傷害】打破練習者的護盾 {status} 失敗：{error.Message}"));
+            }
+        }
+
+        /// <summary>跳字：用持續傷害／治療的 ActorControl（只顯示數字，不播技能動作）。〔推論〕狀態編號 0 和遊戲的合併持續效果相同。失敗只記一次警告。</summary>
+        private void ShowIncomingNumber(IncomingState state, SimActor actor, ushort status, bool healing, uint amount, uint sourceId)
+        {
+            if (amount == 0)
+                return;
+            try
+            {
+                actor.Entity.ActorControl(ActorControlCategory.HotDot, status, healing ? 4u : 3u, amount, sourceId);
+            }
+            catch (Exception error)
+            {
+                if (state.FlyTextWarned.TryAdd(0, 0))
+                    _host.LogWarning("【首領傷害】顯示傷害數字失敗（只記一次）：" + error.Message);
+            }
+        }
+
+        // ── 回報 ──
+
+        private void ReportIncoming(IncomingState state, string label, DamageKind kind, List<IncomingOutcome> outcomes, bool ignoresBoss)
+        {
+            if (outcomes.Count == 0)
+                return;
+            var parts = outcomes.Select(outcome => FormatOutcome(outcome));
+            _host.LogSim($"【首領傷害】{label}（{KindName(kind)}）：" + string.Join("；", parts));
+            foreach (var outcome in outcomes.Where(o => o.Died))
+            {
+                try
+                {
+                    DamageMessage(DeathMessage(state, label, outcome, ignoresBoss), echo: true);
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning("【首領傷害】送出陣亡說明失敗：" + error.Message);
+                }
+            }
+        }
+
+        private static string KindName(DamageKind kind) => kind == DamageKind.Physical ? "物理" : "魔法";
+
+        private static string Number(double value) => Math.Round(value).ToString("N0", CultureInfo.InvariantCulture);
+
+        private string FormatOutcome(IncomingOutcome outcome)
+        {
+            var text = $"{Roles[outcome.Slot]} 未減傷 {Number(outcome.Raw)}、";
+            if (outcome.Mitigation.Invulnerable)
+                return text + $"無敵、扣 0、剩 {Number(outcome.HpAfter)}／{Number(outcome.MaxHp)}";
+            text += outcome.SnapshotPercent.HasValue
+                ? FormattableString.Invariant($"減傷 {outcome.SnapshotPercent.Value * 100:0}%（光焰圓光命中時的倍率）")
+                : FormattableString.Invariant($"減傷 {(1 - outcome.Mitigation.Multiplier) * 100:0}%") + AppliedList(outcome.Mitigation, "（", "）");
+            text += $"、護盾 {Number(outcome.Absorbed)}、扣 {Number(outcome.Dealt)}、";
+            if (outcome.Died)
+                return text + "陣亡";
+            return text + $"剩 {Number(outcome.HpAfter)}／{Number(outcome.MaxHp)}" + (outcome.Floored ? "（保命狀態，剩 1）" : string.Empty);
+        }
+
+        private string AppliedList(MitigationResult mitigation, string open, string close)
+        {
+            if (mitigation.Applied == null || mitigation.Applied.Count == 0)
+                return string.Empty;
+            return open + string.Join("、", mitigation.Applied.Select(applied =>
+                StatusName(applied.Status) + FormattableString.Invariant($" {applied.Percent * 100:0}%"))) + close;
+        }
+
+        /// <summary>被首領傷害打死時的說明：誰、哪一招、未減傷、生效的減傷、計畫裡這時應該在但目標或首領身上沒有的減傷。</summary>
+        private string DeathMessage(IncomingState state, string label, IncomingOutcome outcome, bool ignoresBoss)
+        {
+            var who = Roles[outcome.Slot] + (outcome.Slot == state.PracticeSlot && !state.Demo ? "（你）" : string.Empty);
+            var applied = outcome.SnapshotPercent.HasValue
+                ? FormattableString.Invariant($"光焰圓光命中時 {outcome.SnapshotPercent.Value * 100:0}%")
+                : AppliedList(outcome.Mitigation, string.Empty, string.Empty);
+            var missing = MissingMitigations(state, outcome, ignoresBoss);
+            return $"【首領傷害】{who}被「{label}」打死：未減傷 {Number(outcome.Raw)}，生效的減傷 {(applied.Length == 0 ? "無" : applied)}，" +
+                $"護盾吸收 {Number(outcome.Absorbed)}；計畫裡這時應該有但沒有：{(missing.Count == 0 ? "無" : string.Join("、", missing))}。";
+        }
+
+        private List<string> MissingMitigations(IncomingState state, IncomingOutcome outcome, bool ignoresBoss)
+        {
+            var now = Scheduler.ElapsedSeconds;
+            var missing = new List<ushort>();
+            lock (state.Expected)
+            {
+                foreach (var window in state.Expected)
+                {
+                    if (now < window.Start || now >= window.End)
+                        continue;
+                    // 首領身上的（雪仇、牽制、昏亂）看首領的狀態；這一招不受首領身上的減傷影響時不列。其他看目標自己的狀態。
+                    var covered = window.Target == -1
+                        ? ignoresBoss || outcome.BossStatuses.Ids.Contains(window.Status)
+                        : window.Target != outcome.Slot || outcome.TargetStatuses.Ids.Contains(window.Status);
+                    if (!covered && !missing.Contains(window.Status))
+                        missing.Add(window.Status);
+                }
+            }
+            var names = missing.Select(StatusName).ToList();
+            // 聊天欄一行有長度限制，只列前幾項。
+            return names.Count > 8 ? names.Take(8).Concat(new[] { "等" }).ToList() : names;
+        }
+
+        // ── 掛鉤 ──
+
+        /// <summary>
+        /// StatusApplied 的訂閱者：只收受傷就會打破的護盾，算出量寫入帳本，不做其他事（可能在管理器的鎖內執行）。
+        /// 量＝ShieldSize × HpScale(目標)；表裡沒有的用目標血量上限的 10%〔自訂〕並記一次警告，讓每個護盾都有帳，吸收完才會被打破。
+        /// 同一個護盾再加上一次時重新登記（遊戲裡重新施放也會刷新護盾量，控制者裁定）。
+        /// </summary>
+        private void OnIncomingStatusApplied(IncomingState state, CharacterEntity actor, ushort statusId, CharacterEntity source, bool breaksOnDamage)
+        {
+            if (!breaksOnDamage || !state.Active || actor == null || source == null)
+                return;
+            if (!state.SlotById.TryGetValue(actor.Id, out var slot))
+                return;
+            double amount;
+            if (FruIncomingData.ShieldSize.TryGetValue(statusId, out var size))
+                amount = size * HpScale(actor.MaxHP, slot);
+            else
+            {
+                amount = 0.10 * actor.MaxHP;
+                if (state.WarnedShields.TryAdd(statusId, 0))
+                    _host.LogWarning(FormattableString.Invariant($"【首領傷害】護盾量表裡沒有狀態 {statusId}，改用目標血量上限的 10%〔自訂〕。"));
+            }
+            state.Ledger.Add(actor.Id, statusId, source.Id, amount);
+        }
+
+        /// <summary>練習者本人的治療量：PlayerHeal[職業][鍵] × HpScale(受治療者)。鍵：直接治療是技能編號，持續回復是 1000000＋狀態編號。找不到時回傳 null（保留原本的量）。</summary>
+        private static uint? ResolvePracticeHeal(IncomingState state, uint key, CharacterEntity recipient)
+        {
+            if (!state.Active || state.PracticeHeals == null || recipient == null || recipient.HP == 0)
+                return null;
+            if (!state.SlotById.TryGetValue(recipient.Id, out var slot) || !state.PracticeHeals.TryGetValue(key, out var amount))
+                return null;
+            return (uint)Math.Max(0, Math.Round(amount * HpScale(recipient.MaxHP, slot)));
+        }
+
+        /// <summary>目標的血量上限 ÷ 參考那一場該位置的血量上限（資料的量都是紀錄的血量單位）。</summary>
+        private static double HpScale(double maxHp, int slot)
+            => slot >= 0 && slot < FruIncomingData.MaxHp.Length && FruIncomingData.MaxHp[slot] > 0 && maxHp > 0
+                ? maxHp / FruIncomingData.MaxHp[slot] : 1;
+
+        // ── 假隊友的計畫 ──
+
+        private struct PlanCounts
+        {
+            internal int Statuses, Casts, Heals;
+            internal string SkippedSummary;
+        }
+
+        /// <summary>用 IncomingPlan.Regular 挑出要放的狀態、演出、治療，同一時間的合成一個節點排程。死亡回報用的「計畫裡應該有」也在這裡記下。</summary>
+        private PlanCounts ScheduleIncomingPlan(IncomingState state)
+        {
+            var counts = new PlanCounts { SkippedSummary = string.Empty };
+            var byTime = new SortedDictionary<double, List<Action>>();
+            var skipped = new List<string>();
+            var origin = Origin;
+
+            void Add(double at, Action action)
+            {
+                if (!byTime.TryGetValue(at, out var list))
+                    byTime[at] = list = new List<Action>();
+                list.Add(action);
+            }
+
+            // 不放時 skippedByJob 表示「示範替身職業和紀錄不同」而略過（要寫日誌）；練習者本人的（非示範）不算。
+            bool Allowed(PlanItem item, bool jobIndependent, out bool skippedByJob)
+            {
+                skippedByJob = false;
+                if (IncomingPlan.Regular(new[] { item }, state.PracticeSlot, state.Demo, state.StandInJobMatches || jobIndependent).Any())
+                    return true;
+                skippedByJob = state.Demo && IncomingPlan.Regular(new[] { item }, state.PracticeSlot, true, true).Any();
+                return false;
+            }
+
+            foreach (var planned in FruIncomingData.P1Statuses)
+            {
+                if (planned.Buster != 0)
+                    continue;
+                AddExpected(state, origin + planned.At, planned.Seconds, planned.Target, planned.Status);
+                if (!Allowed(ToPlanItem(planned), false, out var skippedStatus))
+                {
+                    if (skippedStatus)
+                        skipped.Add(StatusName(planned.Status));
+                    continue;
+                }
+                var copy = planned;
+                Add(planned.At, () => PlayIncomingStatus(state, copy));
+                counts.Statuses++;
+            }
+
+            foreach (var cast in FruIncomingData.P1Casts)
+            {
+                // 職能技能的演出對應到它的狀態，替身職業不同時照樣放。
+                var item = new PlanItem(cast.At, cast.Source, cast.Target, RoleActionStatus(cast.Action), 0);
+                if (!Allowed(item, false, out var skippedCast))
+                {
+                    if (skippedCast)
+                        skipped.Add(ActionName(cast.Action, FormattableString.Invariant($"技能 {cast.Action}")));
+                    continue;
+                }
+                var copy = cast;
+                Add(cast.At, () => PlayIncomingCast(state, copy));
+                counts.Casts++;
+            }
+
+            var skippedHeals = 0;
+            foreach (var heal in FruIncomingData.P1Heals)
+            {
+                // 自然回復不是職業技能，示範替身的職業和紀錄不同時也照放（練習者本人的在 PlayIncomingHeal 排除）。
+                var item = new PlanItem(heal.At, heal.Source, heal.Target, 0, 0);
+                if (!Allowed(item, heal.Ability == FruIncomingData.RegenerationAbility, out var skippedHeal))
+                {
+                    if (skippedHeal)
+                        skippedHeals++;
+                    continue;
+                }
+                var copy = heal;
+                Add(heal.At, () => PlayIncomingHeal(state, copy));
+                counts.Heals++;
+            }
+
+            foreach (var entry in byTime)
+            {
+                var actions = entry.Value;
+                ScheduleAtOrNow(entry.Key, () =>
+                {
+                    foreach (var action in actions)
+                    {
+                        if (!state.Active)
+                            return;
+                        try
+                        {
+                            action();
+                        }
+                        catch (Exception error)
+                        {
+                            _host.LogWarning("【首領傷害】假隊友計畫執行失敗：" + error.Message);
+                        }
+                    }
+                }, "首領傷害：假隊友計畫");
+            }
+
+            var summary = Summarize(skipped);
+            if (skippedHeals != 0)
+                summary += (summary.Length == 0 ? string.Empty : "；") + FormattableString.Invariant($"治療 {skippedHeals} 筆");
+            counts.SkippedSummary = summary;
+            return counts;
+        }
+
+        private void PlayIncomingStatus(IncomingState state, PlannedStatus planned)
+        {
+            if (!state.Active || !IsAlive(planned.Source))
+                return;
+            SimActor target;
+            if (planned.Target < 0)
+            {
+                target = IncomingBoss;
+                if (target == null || !target.IsActive || target.Entity.HP == 0)
+                    return;
+            }
+            else
+            {
+                if (!IsAlive(planned.Target))
+                    return;
+                target = Scene.Party[planned.Target];
+            }
+            var source = Scene.Party[planned.Source];
+            if (planned.Target >= 0 && FruIncomingData.ShieldSize.TryGetValue(planned.Status, out var size))
+            {
+                // 護盾用 SetShieldStatus（受傷就會打破的狀態），帳本吸收完時 BreakShields 才移除得掉。
+                // StatusApplied 會登記同樣的量；這裡再寫一次（同一個目標、狀態、施放者只重設量，不會重複）。
+                Scene.EntityManager.SetShieldStatus(target, planned.Status, planned.Seconds, 0, source);
+                state.Ledger.Add(target.Id, planned.Status, source.Id, size * HpScale(target.Entity.MaxHP, planned.Target));
+            }
+            else
+                target.SetStatus(planned.Status, planned.Seconds, 0, source);
+        }
+
+        private void PlayIncomingCast(IncomingState state, PlannedCast cast)
+        {
+            if (!state.Active || !IsAlive(cast.Source))
+                return;
+            var source = Scene.Party[cast.Source];
+            SimActor target;
+            if (cast.Target < 0)
+            {
+                // 紀錄的對象是首領或範圍技能：能對敵人用的朝首領放，其他（團隊減傷等）對自己放。
+                var boss = IncomingBoss;
+                target = IsHostileAction(cast.Action) && boss != null && boss.IsActive ? boss : source;
+            }
+            else
+            {
+                if (!IsAlive(cast.Target))
+                    return;
+                target = Scene.Party[cast.Target];
+            }
+            source.ExecuteActionEffect(cast.Action, target);
+        }
+
+        private void PlayIncomingHeal(IncomingState state, PlannedHeal heal)
+        {
+            if (!state.Active || (heal.Source >= 0 && !IsAlive(heal.Source)) || !IsAlive(heal.Target))
+                return;
+            // 練習者本人的自然回復不放：練習者用外掛自己的自然回復（規格）。
+            if (heal.Ability == FruIncomingData.RegenerationAbility && heal.Target == state.PracticeSlot && !state.Demo)
+                return;
+            var factor = IncomingPlan.HealFactor(heal.Source, state.PracticeSlot, state.Demo);
+            if (factor == 0)
+                return;
+            var target = Scene.Party[heal.Target];
+            var amount = (uint)Math.Max(0, Math.Round(heal.Amount * factor * HpScale(target.Entity.MaxHP, heal.Target)));
+            if (amount == 0)
+                return;
+            PlayerActionRules.RestoreHp(target.Entity, amount);
+            var status = heal.Tick && heal.Ability >= 1000000 ? (ushort)(heal.Ability - 1000000) : (ushort)0;
+            ShowIncomingNumber(state, target, status, true, amount, heal.Source >= 0 ? Scene.Party[heal.Source].Id : target.Id);
+        }
+
+        private static PlanItem ToPlanItem(PlannedStatus planned)
+            => new PlanItem(planned.At, planned.Source, planned.Target, planned.Status, planned.Buster);
+
+        /// <summary>職能技能（鐵壁、雪仇、牽制、昏亂）的技能編號對應到它的狀態，其他回傳 0。</summary>
+        private static ushort RoleActionStatus(uint action)
+        {
+            switch (action)
+            {
+                case 7531: return 1191; // 鐵壁
+                case 7535: return 1193; // 雪仇
+                case 7549: return 1195; // 牽制
+                case 7560: return 1203; // 昏亂
+                default: return 0;
+            }
+        }
+
+        /// <summary>記下計畫裡應該有的減傷（只收減傷表裡的；護盾常常已經吸收完，列出來會誤導）。</summary>
+        private static void AddExpected(IncomingState state, double start, float seconds, int target, ushort status)
+        {
+            if (!FruIncomingData.Mitigations.ContainsKey(status))
+                return;
+            lock (state.Expected)
+                state.Expected.Add(new IncomingWindow
+                {
+                    Start = start,
+                    End = seconds > 0 ? start + seconds : double.PositiveInfinity,
+                    Target = target,
+                    Status = status,
+                });
+        }
+
+        private static string Summarize(IEnumerable<string> names)
+            => string.Join("、", names.Where(name => !string.IsNullOrEmpty(name)).GroupBy(name => name)
+                .Select(group => group.Count() > 1 ? FormattableString.Invariant($"{group.Key}×{group.Count()}") : group.Key));
+
+        // ── 狀態、名稱 ──
+
+        private SimActor IncomingBoss => Boss ?? (_root ?? this).Boss;
+
+        /// <summary>小隊裡的位置；不在小隊裡（例如示範模式的本人）回傳 -1。</summary>
+        private int IncomingSlotOf(SimActor actor)
+        {
+            if (actor == null)
+                return -1;
+            var party = Scene.Party;
+            var slot = party.IndexOf(actor);
+            if (slot >= 0)
+                return slot;
+            for (var i = 0; i < party.Count; i++)
+                if (party[i] != null && party[i].Id == actor.Id)
+                    return i;
+            return -1;
+        }
+
+        /// <summary>
+        /// 讀目標身上全部的狀態（不分哪個管理器加的）：狀態編號與施放者。直接讀遊戲的狀態表，不經過管理器（不取任何管理器的鎖）。
+        /// 讀不到時當成沒有狀態，並記一次警告。
+        /// </summary>
+        private IncomingStatusSnapshot ReadIncomingStatuses(IncomingState state, SimActor actor)
+        {
+            if (actor == null || !actor.IsActive)
+                return IncomingStatusSnapshot.Empty;
+            try
+            {
+                var table = actor.Entity.Native.StatusManager.ReadStatusTable();
+                if (table == null)
+                    return IncomingStatusSnapshot.Empty;
+                var snapshot = new IncomingStatusSnapshot();
+                var size = Simulant.Game.FFCS.Client.Game.StatusManager.StatusSize;
+                for (var offset = 0; offset + size <= table.Length; offset += size)
+                {
+                    var id = Simulant.Game.FFCS.Client.Game.StatusManager.ReadStatusId(table, offset);
+                    if (id == 0)
+                        continue;
+                    snapshot.Ids.Add(id);
+                    snapshot.Pairs.Add((id, BitConverter.ToUInt32(table, offset + 8)));
+                }
+                return snapshot;
+            }
+            catch (Exception error)
+            {
+                if (state.StatusReadWarned.TryAdd(0, 0))
+                    _host.LogWarning("【首領傷害】讀取狀態失敗（只記一次），當成沒有減傷：" + error.Message);
+                return IncomingStatusSnapshot.Empty;
+            }
+        }
+
+        private static readonly ConcurrentDictionary<uint, string> ActionNames = new ConcurrentDictionary<uint, string>();
+        private static readonly ConcurrentDictionary<ushort, string> StatusNames = new ConcurrentDictionary<ushort, string>();
+        private static readonly ConcurrentDictionary<uint, bool> HostileActions = new ConcurrentDictionary<uint, bool>();
+
+        /// <summary>技能名稱（遊戲的技能表，繁中客戶端）；查不到時用 fallback。</summary>
+        private static string ActionName(uint id, string fallback)
+            => ActionNames.GetOrAdd(id, key =>
+            {
+                try
+                {
+                    if (GameDataService.Instance.GetSheet<ActionRow>().TryGetRow(key, out var row))
+                    {
+                        var name = row.Name.ExtractText();
+                        if (!string.IsNullOrEmpty(name))
+                            return name;
+                    }
+                }
+                catch (Exception)
+                { /* 查不到名稱時用備用名稱。 */
+                }
+                return fallback;
+            });
+
+        /// <summary>狀態名稱（遊戲的 Status 表，繁中客戶端）；查不到時用「狀態 編號」。</summary>
+        private static string StatusName(ushort id)
+            => StatusNames.GetOrAdd(id, key =>
+            {
+                try
+                {
+                    if (GameDataService.Instance.GetSheet<StatusRow>().TryGetRow(key, out var row))
+                    {
+                        var name = row.Name.ExtractText();
+                        if (!string.IsNullOrEmpty(name))
+                            return name;
+                    }
+                }
+                catch (Exception)
+                { /* 查不到名稱時用編號。 */
+                }
+                return FormattableString.Invariant($"狀態 {key}");
+            });
+
+        private static bool IsHostileAction(uint id)
+            => HostileActions.GetOrAdd(id, key =>
+            {
+                try
+                {
+                    return GameDataService.Instance.GetSheet<ActionRow>().TryGetRow(key, out var row) && row.CanTargetHostile;
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            });
+
+        // ── 資料型別 ──
+
+        private sealed class IncomingState
+        {
+            internal volatile bool Active = true;
+            internal readonly ShieldLedger Ledger = new ShieldLedger();
+            internal SimEntityManager Owner;
+            /// <summary>小隊成員的實體編號 → 位置（開始時記下，之後不變，可以在任何執行緒讀）。</summary>
+            internal IReadOnlyDictionary<uint, int> SlotById;
+            internal int PracticeSlot;
+            internal bool Demo;
+            internal bool StandInJobMatches;
+            internal uint PracticeJob;
+            internal Dictionary<uint, double> PracticeHeals;
+            internal readonly ConcurrentDictionary<ushort, byte> WarnedShields = new ConcurrentDictionary<ushort, byte>();
+            internal readonly ConcurrentDictionary<uint, byte> UnknownAbilities = new ConcurrentDictionary<uint, byte>();
+            internal readonly ConcurrentDictionary<int, byte> StatusReadWarned = new ConcurrentDictionary<int, byte>();
+            internal readonly ConcurrentDictionary<int, byte> FlyTextWarned = new ConcurrentDictionary<int, byte>();
+            /// <summary>計畫裡應該有的減傷與護盾（排程器的絕對秒數），死亡回報用；包含練習者自己該開的。</summary>
+            internal readonly List<IncomingWindow> Expected = new List<IncomingWindow>();
+        }
+
+        private struct IncomingWindow
+        {
+            internal double Start, End;
+            internal int Target;
+            internal ushort Status;
+        }
+
+        private sealed class IncomingStatusSnapshot
+        {
+            internal static readonly IncomingStatusSnapshot Empty = new IncomingStatusSnapshot();
+            internal readonly HashSet<ushort> Ids = new HashSet<ushort>();
+            internal readonly HashSet<(ushort Status, uint Source)> Pairs = new HashSet<(ushort Status, uint Source)>();
+        }
+
+        private sealed class IncomingOutcome
+        {
+            internal int Slot;
+            internal double Raw;
+            internal MitigationResult Mitigation;
+            internal IncomingStatusSnapshot TargetStatuses;
+            internal IncomingStatusSnapshot BossStatuses;
+            internal double Absorbed;
+            internal uint Dealt;
+            internal uint HpAfter;
+            internal uint MaxHp;
+            internal bool Died;
+            internal bool Floored;
+            /// <summary>出血：光焰圓光命中時記下的減傷比例。</summary>
+            internal double? SnapshotPercent;
+        }
+    }
+}

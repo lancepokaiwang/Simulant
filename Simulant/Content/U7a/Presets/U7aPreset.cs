@@ -609,8 +609,11 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>繁中服分支（模擬重播）：從段落開始時，紀錄裡已陣亡的隊員走同一套陣亡處理（清狀態、全滅檢查）。</summary>
         internal override void ReplayRestoreDeath(int slot) => Kill(new[] { slot });
 
-        /// <summary>繁中服分支（模擬重播）：依輸出扣血由最上層決定（DamageActive），從段落開始時照紀錄最上層的值。</summary>
-        internal override IEnumerable<string> RootGovernedOptions => new[] { nameof(DamageMode) };
+        /// <summary>
+        /// 繁中服分支（模擬重播）：依輸出扣血由最上層決定（DamageActive），從段落開始時照紀錄最上層的值。
+        /// 繁中服分支（2026-12-15）：首領傷害（IncomingActive）同樣由最上層決定，一起照紀錄最上層的值。
+        /// </summary>
+        internal override IEnumerable<string> RootGovernedOptions => new[] { nameof(DamageMode), nameof(IncomingMode) };
 
         private void Kill(IEnumerable<int> slots)
         {
