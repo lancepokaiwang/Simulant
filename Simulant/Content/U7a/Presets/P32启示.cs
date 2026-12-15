@@ -264,7 +264,13 @@ namespace Simulant.Content.U7a.Presets
         private void BeginDance()
         {
             var snapshot = PartySnapshot.Capture(Scene.Party);
-            var target = snapshot.Members.OrderByDescending(p => Vector2.DistanceSquared(p.Position, Scene.Oracle.Pos)).First().Slot;
+            // 繁中服分支（2026-12-15）：只從存活的隊員裡挑最遠的人（陣亡的人不會被首領選中）。
+            // 使用者回報：ST 在黑色光環陣亡後，跳躍目標挑到陣亡者，落點離場中心不到 2 米，ReturnForKnockback 的半徑變負數，模擬中止。
+            // 全員存活時結果和原本相同；全員陣亡時照原本從所有人裡挑。
+            var candidates = snapshot.Members.Where(p => !snapshot.IsDead(p.Slot)).ToArray();
+            if (candidates.Length == 0)
+                candidates = snapshot.Members.ToArray();
+            var target = candidates.OrderByDescending(p => Vector2.DistanceSquared(p.Position, Scene.Oracle.Pos)).First().Slot;
             var targetPosition = snapshot.Get(target).Position;
             _dance = JumpLanding(Scene.Oracle, targetPosition);
             _danceHeading = (float)Scene.Oracle.Pos.HeadingTo(targetPosition);
@@ -295,7 +301,8 @@ namespace Simulant.Content.U7a.Presets
         {
             var angle = (float)_dance.HeadingTo(Center) + (StackGroups[slot] == 0 ? -15 : 15).Deg();
             // 此公式大致可以使 30 度击退时，位于 r_max 的玩家被击退到贴场边。
-            var maxRadius = 0.8f * (Distance(_dance, Center) - 2);
+            // 繁中服分支（2026-12-15）：落點離場中心不到 2 米時原式是負數，點位範圍會拋出例外而中止模擬；改成至少 0（正常落點不受影響）。
+            var maxRadius = Math.Max(0f, 0.8f * (Distance(_dance, Center) - 2));
             Move(slot, SimPosition.AnnularSector(_dance, maxRadius * 0.75f, angle, maxRadius * 0.25f, 5.Deg()), 39.15, 40.4, true);
         }
 
