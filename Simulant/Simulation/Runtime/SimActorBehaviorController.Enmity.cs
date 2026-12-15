@@ -21,6 +21,9 @@ namespace Simulant.Simulation.Runtime
             internal SimActor[] EnmityOrder = Array.Empty<SimActor>();
             internal SimActor Target;
             internal double SuspendedUntil;
+            // 繁中服分支：「誰拿著一仇才拉得動」的篩選（null 表示不篩，行為同原版）。
+            // 讀寫都在 _gate 內（SetEnmityFollowMode、SetEnmityPullFilter、更新迴圈）。
+            internal Func<SimActor, bool> MayPull;
         }
 
         private const byte BossRunSpeed = 90;
@@ -55,6 +58,9 @@ namespace Simulant.Simulation.Runtime
                     return;
 
                 var state = GetBossState(boss);
+                // 繁中服分支：每次設定跟隨模式都先清掉拉動篩選（要先於「模式相同就返回」），
+                // 這樣直接設 FollowTopEnmity 的地方（P1 開怪拉怪、P22 鏡中奇遇）都沒有篩選，行為同原版。
+                state.MayPull = null;
                 if (state.Mode == mode)
                     return;
 
@@ -66,6 +72,22 @@ namespace Simulant.Simulation.Runtime
                     state.Target = null;
                 else
                     QueueTick(immediate: true);
+            }
+        }
+
+        /// <summary>
+        /// 繁中服分支：設定拉動篩選。只在模式是 MoveAndFace 時有意義：一仇不通過篩選時，首領只轉向、不追（每次更新都判斷，
+        /// 中途挑釁立即生效）。再次設定跟隨模式時會被清掉。
+        /// </summary>
+        internal void SetEnmityPullFilter(SimActor boss, Func<SimActor, bool> mayPull)
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                    return;
+
+                GetBossState(boss).MayPull = mayPull;
+                QueueTick(immediate: true);
             }
         }
 
@@ -128,7 +150,9 @@ namespace Simulant.Simulation.Runtime
             var direction = target.Pos - position;
             var distance = direction.Length();
             var stopDistance = boss.Entity.HitboxRadius + BossStopOffset;
-            if (state.Mode == EnmityFollowMode.MoveAndFace && distance > stopDistance + SimMovementController.NetworkArrivalTolerance)
+            // 繁中服分支：有拉動篩選且一仇不通過時，走下面「只轉向」的同一條路。
+            var mayPull = state.MayPull == null || state.MayPull(target);
+            if (state.Mode == EnmityFollowMode.MoveAndFace && mayPull && distance > stopDistance + SimMovementController.NetworkArrivalTolerance)
             {
                 var destination = position + direction * ((distance - stopDistance) / distance);
                 // 网络位置回修可能向后，首领面向仍由一仇的实际位置决定。

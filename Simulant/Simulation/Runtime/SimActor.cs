@@ -200,6 +200,16 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        /// <summary>
+        /// 繁中服分支：設為 MoveAndFace，並限定只有 <paramref name="mayPull"/> 回傳 true 的一仇才會被追
+        /// （其他人拿著時只轉向）。之後再設 <see cref="FollowTopEnmity"/> 會清掉篩選。
+        /// </summary>
+        internal void FollowTopEnmityPulledOnlyBy(Func<SimActor, bool> mayPull)
+        {
+            FollowTopEnmity = EnmityFollowMode.MoveAndFace;
+            BossBehaviorController.SetEnmityPullFilter(this, mayPull);
+        }
+
         private PositionHistory _judgementHistory;
         private SimScheduledAction _judgementSample;
         private SimScheduler _judgementClock;

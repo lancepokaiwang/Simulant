@@ -177,17 +177,22 @@ namespace Simulant.Content.U7a.Presets
         // ── 首領的移動與面向（2026-12-12，依九場 FF Logs 公開通關紀錄）──
         // 實戰中首領沒有在讀條、也沒有被機制鎖住時會面向一仇，一仇離開碰撞半徑＋2.5 米（模擬器的追擊距離）就會跟過去。
 
-        /// <summary>練習者自己當 MT（不是示範模式）。</summary>
-        protected bool PlayerTanks => !IsDemo && Self == 0;
-
         /// <summary>
-        /// 讓首領跟隨一仇：練習者是 MT 時面向並跟著移動（同實戰，可以把首領拉走）；由模擬隊員當 MT 時只轉向，
-        /// 首領留在原地，預設好的站位才不會被打亂。
+        /// 讓首領面向一仇，而且只有練習者本人（MT 或 ST，非示範模式）拿著一仇時才會被拉動（同實戰，拉走了機制位置也會跟著偏）；
+        /// 模擬隊員或替身拿著時只轉向、不移動，預設好的站位才不會被打亂。每次更新都看當下的一仇，所以中途挑釁立即生效。
+        /// 重播時 IsDemo 跟著紀錄、替身坐練習者的位子，結果和原本那場一致。
         /// </summary>
         protected void FollowTank(SimActor boss)
         {
             if (boss != null && boss.IsActive)
-                boss.FollowTopEnmity = PlayerTanks ? EnmityFollowMode.MoveAndFace : EnmityFollowMode.FacingOnly;
+                boss.FollowTopEnmityPulledOnlyBy(actor => !IsDemo && ReferenceEquals(actor, Scene.Party[Self]));
+        }
+
+        /// <summary>首領只面向一仇、不移動（實戰中首領一招接一招，沒有被拉動的空檔）。</summary>
+        protected static void TurnToTank(SimActor boss)
+        {
+            if (boss != null && boss.IsActive)
+                boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
         }
 
         /// <summary>首領不跟隨一仇（讀條、機制鎖定面向或瞬移期間）。</summary>
