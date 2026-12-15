@@ -290,6 +290,7 @@ namespace Simulant.Content.U7a.Presets
             if (target == null)
                 return;
             CastFrom(Scene.Oracle, (ActionId)BlackHalo, BlackHaloCast, (float)Scene.Oracle.Pos.HeadingTo(target.Pos));
+            ShowHeadMarker(target, HeadMarkerData.BlackHalo); // 繁中服分支：〔FF Logs〕讀條開始時黑色光環標記
         }
 
         private void ResolveBlackHalo()

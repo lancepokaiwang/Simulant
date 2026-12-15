@@ -201,6 +201,7 @@ namespace Simulant.Content.U7a.Presets
         {
             _tankbusterTarget = TopEnmity();
             Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCastDuration, executeOnFinish: false);
+            ShowHeadMarker(_tankbusterTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕讀條開始時死刑標記
         }
 
         // 繁中服分支（使用者要求 2026-12-14）：讀條中另一位坦克挑釁。單獨練習時首領之後跟隨新的一仇

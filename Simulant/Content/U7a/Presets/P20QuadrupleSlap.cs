@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
@@ -101,6 +102,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     _firstCastTarget = TopEnmity();
                     Scene.Shiva.Cast(ActionId.四剑斩_第一击, target: _firstCastTarget, castTime: FirstCast, executeOnFinish: false);
+                    ShowHeadMarker(_firstCastTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕第一擊讀條開始時死刑標記（第二擊紀錄沒有）
                 }, "四劍斬第一擊讀條")
                 .At(FirstCast - 1.5, () =>
                 {

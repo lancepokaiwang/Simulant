@@ -1,3 +1,4 @@
+using Simulant.Content.U7a.Data;
 using Simulant.Content.U7a.Abilities;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -484,6 +485,30 @@ namespace Simulant.Content.U7a.Presets
 
         // 本機角色若仍倒地，由 SimSession 在每輪結束時統一恢復。
         protected override void OnStop() => ClearPartyMarks();
+
+        /// <summary>
+        /// 繁中服分支：在讀條對象頭上顯示死刑等頭上標記（Lockon 表的列編號，見 HeadMarkerData）。
+        /// 〔FF Logs〕讀條開始的同一刻標在讀條對象身上。對象為 null、不在場、已陣亡、表查不到或特效失敗時只記警告或略過，不中斷模擬。
+        /// </summary>
+        protected void ShowHeadMarker(SimActor target, uint lockonRow)
+        {
+            if (target == null || !target.IsActive || target.Entity.HP == 0)
+                return;
+            try
+            {
+                var name = GameDataService.Instance.GetSheet<Lumina.Excel.Sheets.Lockon>().GetRow(lockonRow).IconName.ToString();
+                if (string.IsNullOrEmpty(name))
+                {
+                    _host.LogWarning($"頭上標記 {lockonRow} 在 Lockon 表沒有特效名稱，已略過。");
+                    return;
+                }
+                VfxManager.ShowLockOn(target.Address, name);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"頭上標記 {lockonRow} 顯示失敗：{error.Message}");
+            }
+        }
 
         protected void MarkOffender(int slot)
         {

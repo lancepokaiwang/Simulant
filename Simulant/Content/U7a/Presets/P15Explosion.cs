@@ -185,6 +185,7 @@ namespace Simulant.Content.U7a.Presets
                     // 繁中服分支：讀條開始時鎖定目標，結算打同一人（見 U7aPreset.LockedCastTarget）。
                     _tankbusterTarget = TopEnmity();
                     Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCast, executeOnFinish: false);
+                    ShowHeadMarker(_tankbusterTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕讀條開始時死刑標記
                     MoveAll(slot => NeutralPosition, 3, TowersAppearAt + ReactionDelay, urgent: true);
                 }, "連鎖爆印銘刻讀條，全隊在首領南側集合")
                 .At(TankbusterCast, () =>
