@@ -27,7 +27,7 @@ namespace Simulant.Simulation.Incoming {
       return Count;
     }
 
-    /// <summary>從頭數起（換階段時用）。</summary>
+    /// <summary>從頭數起。目前執行時換階段是重新建立計數器（BeginIncomingPhase），沒有呼叫這個方法；留給需要在同一個計數器上重數的情況。</summary>
     internal void Reset() {
       Count = 0;
       _lastHitAt = double.NegativeInfinity;

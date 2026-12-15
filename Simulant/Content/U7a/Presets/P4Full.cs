@@ -243,7 +243,9 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(AkhRhaiFirstHitAt + i * (AkhRhaiLastHitAt - AkhRhaiFirstHitAt) / (AkhRhaiHits - 1), HitAkhRhai, "天光輪迴連續傷害");
             timeline.At(FirstEdgeCastAt, CastEdge, "忘卻的此岸讀條");
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕忘卻的此岸 40174（水晶的讀條，全體；不吃首領方的減傷）。
-            timeline.At(FirstEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算");
+            // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
+            if (IncomingActive)
+                timeline.At(FirstEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算");
             timeline.At(OracleAppearsAt, () =>
             {
                 Scene.Oracle.ActorSetPos(new Vector3(Center + OracleAppearsOffset, 0), 0.77f);
@@ -259,7 +261,9 @@ namespace Simulant.Content.U7a.Presets
             _darklit.EmbedInto(timeline, this, DarklitAt, 0.5);
 
             timeline.At(SecondEdgeCastAt, CastEdge, "忘卻的此岸讀條");
-            timeline.At(SecondEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算");
+            // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
+            if (IncomingActive)
+                timeline.At(SecondEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算");
             timeline.At(OracleCenterAt, () =>
             {
                 // 兩位首領的位置比照時間結晶預設結尾的死亡輪迴；九場紀錄都是東西各 3.5 米，相同。
@@ -301,12 +305,12 @@ namespace Simulant.Content.U7a.Presets
             _crystallize.EmbedInto(timeline, this, CrystallizeAt);
             // 繁中服分支（2026-12-15）：第四次忘卻的此岸（原本兩個預設都沒有，見 P4Schedule.FourthEdgeCastAt）。
             // 讀條與結算都只在勾選首領傷害時出現：沒勾選時行為和原本相同（控制者裁定；08 的時間軸對照不含忘卻的此岸）。
-            timeline.At(P4Schedule.FourthEdgeCastAt, () =>
+            // 繁中服分支（2026-12-15）：節點只在勾選時才排（選項在建立時間軸前就定了），沒勾選時日誌不多出這些節點。
+            if (IncomingActive)
             {
-                if (IncomingActive)
-                    CastEdge();
-            }, "忘卻的此岸讀條（第四次，只在首領傷害）");
-            timeline.At(P4Schedule.FourthEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算（第四次）");
+                timeline.At(P4Schedule.FourthEdgeCastAt, CastEdge, "忘卻的此岸讀條（第四次，只在首領傷害）");
+                timeline.At(P4Schedule.FourthEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算（第四次）");
+            }
 
             // 繁中服分支（2026-12-15）：冰巫女只在紀錄裡真的被拉動過的空檔可被拉動（見 P4Schedule.ShivaMovableWindows，場數 4、2、4 場）。
             // 同一時刻的節點依加入順序執行（SimTimeline），所以空檔節點排在兩段嵌入與本預設其他節點之後：

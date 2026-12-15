@@ -238,7 +238,9 @@ namespace Simulant.Content.U7a.Presets
                 MoveAll(HaloPosition, BlackHaloCastAt, BlackHaloHitAt + 0.3);
             }, "脈衝星震波讀條");
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕脈衝星震波 40282 讀條 5 秒，讀完全隊受傷（資料 88.99 秒）。
-            timeline.At(FirstPulsarCastAt + PulsarCast, () => IncomingHit(ActionId.脉冲星震波, AliveParty), "脈衝星震波結算");
+            // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
+            if (IncomingActive)
+                timeline.At(FirstPulsarCastAt + PulsarCast, () => IncomingHit(ActionId.脉冲星震波, AliveParty), "脈衝星震波結算");
             timeline.At(BlackHaloCastAt, CastBlackHalo, "黑色光環讀條");
             timeline.At(BlackHaloHitAt, ResolveBlackHalo, "黑色光環判定");
             timeline.At(RefrainCastAt, () =>

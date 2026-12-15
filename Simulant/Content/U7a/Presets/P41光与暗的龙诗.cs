@@ -169,7 +169,9 @@ namespace Simulant.Content.U7a.Presets
             }, "光與暗的龍詩雙讀條");
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事（只有 P4 完整與全程有這個選項，串接時開場加速固定關閉）。
             // 〔FF Logs〕光與暗的龍詩（光）40239 是冰巫女的全體傷害，參考那一場在讀條開始後 4.98 秒（P4 33.82；本段在 P4 完整的 28.84 開始）。
-            timeline.At(4.98, () => IncomingHit(ActionId.光与暗的龙诗_光, AliveParty, Scene.Shiva), "光與暗的龍詩：全體傷害");
+            // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
+            if (IncomingActive)
+                timeline.At(4.98, () => IncomingHit(ActionId.光与暗的龙诗_光, AliveParty, Scene.Shiva), "光與暗的龍詩：全體傷害");
             timeline.At(5, () =>
             {
                 foreach (var slot in Waters)

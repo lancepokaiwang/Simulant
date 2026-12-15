@@ -102,7 +102,9 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(0, () => Scene.Oracle.Cast(ActionId.时间压缩ꞏ绝, target: Scene.Oracle, castTime: FastOpening ? 1 : 9.7f), "時間壓縮·絕讀條");
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕時間壓縮·絕 40266 讀條 10 秒，讀完全隊受傷（資料 32.58 秒，讀條開始 22.60）。
             // 節點時間用實戰的讀條長度 10 秒；開場加速時讀條縮短但時間軸整體提前 8.7 秒（OpeningAdvance），這個節點的相對位置不變。
-            timeline.At(9.98, () => IncomingHit(ActionId.时间压缩ꞏ绝, AliveParty), "時間壓縮·絕：全體傷害");
+            // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
+            if (IncomingActive)
+                timeline.At(9.98, () => IncomingHit(ActionId.时间压缩ꞏ绝, AliveParty), "時間壓縮·絕：全體傷害");
             timeline.At(10.74, Assign, "時間壓縮點名");
             if (_macroMarkers)
             {

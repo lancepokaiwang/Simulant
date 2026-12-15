@@ -41,6 +41,9 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>首領傷害是否開啟（由最上層決定，同 DamageActive）。</summary>
         protected bool IncomingActive => (_root ?? this).IncomingMode;
 
+        /// <summary>繁中服分支（2026-12-15）：給不是 U7aPreset 子類別的串接段落（P42）在建立時間軸時判斷首領傷害是否開啟。</summary>
+        internal bool IncomingEnabled => IncomingActive;
+
         protected static CheckBoxOption IncomingOption()
             => new CheckBoxOption(nameof(IncomingMode), "首領傷害（要自己開減傷，實驗性）", false,
                 "勾選時，首領每一招照公開通關紀錄（FF Logs）的數值扣隊員的血，減傷、護盾照狀態生效，血量歸零就陣亡。" +

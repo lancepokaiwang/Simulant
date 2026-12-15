@@ -230,7 +230,9 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(43.65, () => MoveAll(_ => AfterFinalStack(_dance), 45.2, 49.1), "分攤結束後回到 Boss 身後集合");
             timeline.At(43.96, () => Scene.Oracle.Cast(ActionId.脉冲星震波, target: Scene.Oracle), "脈衝星震波讀條");
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕脈衝星震波 40282 讀條 5 秒，讀完全隊受傷（P3 資料 158.52 秒）。
-            timeline.At(43.96 + 5, () => IncomingHit(ActionId.脉冲星震波, AliveParty), "脈衝星震波結算");
+            // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
+            if (IncomingActive)
+                timeline.At(43.96 + 5, () => IncomingHit(ActionId.脉冲星震波, AliveParty), "脈衝星震波結算");
             // 繁中服分支（2026-12-14）：〔FF Logs〕9 場紀錄的暗之巫女普攻（原本沒有，見 P3Schedule.ApocalypseAutoAttacks）。
             // 單獨練習與串接（P3 完整、全程）都由這裡放；P3 完整自己不放這三次，所以不會重複。
             // 單獨練習時打的是開場 SetCombatTarget 登記的預設仇恨表的一仇（MT）。

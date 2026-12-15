@@ -182,6 +182,9 @@ namespace Simulant.Content.U7a.Presets
         private U7aPreset _incomingHost;
 
         /// <summary>首領傷害：見 U7aPreset.IncomingHit。source＝出招的首領（暗之巫女的招式傳 Scene.Oracle，冰巫女的傳 Scene.Shiva）。</summary>
+        /// <summary>首領傷害是否開啟（單獨練習時沒有串接它的預設，一律 false）；建立時間軸時用來決定要不要排首領傷害的節點。</summary>
+        private bool IncomingActive => _incomingHost != null && _incomingHost.IncomingEnabled;
+
         private void IncomingHit(ActionId action, IEnumerable<SimActor> hit, SimActor source = null)
             => _incomingHost?.IncomingHit(action, hit, source);
 
@@ -817,7 +820,9 @@ namespace Simulant.Content.U7a.Presets
             }, "暗之巫女與希瓦的時間結晶雙讀條");
             // 繁中服分支（2026-12-15）：首領傷害，只在串接時有作用。〔FF Logs〕時間結晶（暗）40298 是暗之巫女的全體傷害，
             // 參考那一場在讀條開始後 9.98 秒（P4 85.38 讀條、95.36 結算）；希瓦那一份（40240）紀錄裡沒有傷害。
-            timeline.At(9.98, () => IncomingHit(ActionId.时间结晶_暗, Scene.Party, Scene.Oracle), "時間結晶：全體傷害");
+            // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
+            if (IncomingActive)
+                timeline.At(9.98, () => IncomingHit(ActionId.时间结晶_暗, Scene.Party, Scene.Oracle), "時間結晶：全體傷害");
 
             timeline.At(10.8, Assign, "施加隨機點名與藍色頭標");
 
@@ -835,7 +840,9 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Crystal.Actor.Cast(ActionId.忘却的此岸);
             }, "沙漏與北側水晶");
             // 繁中服分支（2026-12-15）：首領傷害，只在串接時有作用。〔FF Logs〕忘卻的此岸 40174（水晶的讀條，全體；不吃首領方的減傷）。
-            timeline.At(11 + P4Schedule.EdgeHitDelay, () => IncomingHit(ActionId.忘却的此岸, Scene.Party), "忘卻的此岸結算");
+            // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
+            if (IncomingActive)
+                timeline.At(11 + P4Schedule.EdgeHitDelay, () => IncomingHit(ActionId.忘却的此岸, Scene.Party), "忘卻的此岸結算");
 
             timeline.At(13.1, () =>
             {
