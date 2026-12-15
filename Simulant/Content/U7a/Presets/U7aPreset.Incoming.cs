@@ -114,6 +114,7 @@ namespace Simulant.Content.U7a.Presets
                 }
 
                 var counts = ScheduleIncomingPlan(state);
+                ScheduleShieldBars(state);
                 var practice = demo
                     ? "示範模式：替身照紀錄放" + (standInJobMatches ? "。" : FormattableString.Invariant($"，但替身職業（{standInJob}）和紀錄（{FruDamageData.SlotJob[self]}）不同，替身只放職能技能（鐵壁、雪仇、牽制、昏亂）。"))
                     : FormattableString.Invariant($"練習者職業編號 {practiceJob}，你那個位置的減傷與治療要自己按；") +
@@ -159,6 +160,7 @@ namespace Simulant.Content.U7a.Presets
                 _host.LogWarning("【首領傷害】清除掛鉤失敗：" + error.Message);
             }
             state.Ledger.Clear();
+            ClearShieldBars(state);
         }
 
         private static void ClearIncomingHooks(SimEntityManager manager)
@@ -419,6 +421,7 @@ namespace Simulant.Content.U7a.Presets
             // 帳本的鎖已放開，才可以呼叫管理器。同一個狀態編號只打破一次。
             foreach (var status in report.Where(entry => entry.Depleted).Select(entry => entry.Status).Distinct())
                 BreakIncomingShield(actor, status);
+            RefreshShieldBar(state, actor, statuses);
 
             var damage = (uint)Math.Max(0, Math.Round(left));
             var hp = actor.Entity.HP;
@@ -472,6 +475,75 @@ namespace Simulant.Content.U7a.Presets
             {
                 _host.LogWarning(FormattableString.Invariant($"【首領傷害】打破練習者的護盾 {status} 失敗：{error.Message}"));
             }
+        }
+
+        // ── 隊伍列表的護盾條 ──
+
+        /// <summary>
+        /// 把目標還有效的護盾剩餘量（帳本）換成「占血量上限的百分比」送給遊戲，隊伍列表的血條上才會有黃色的護盾條。
+        /// 使用者回報（2026-12-15）：原本完全沒有設定，看不到假隊友有沒有盾。遊戲用百分比記護盾〔FF Logs：targetResources.absorb〕；
+        /// 用原作者定義、但沒有用過的 ActorControl 0x05FA（SetShieldPercent）〔推論：遊戲收到後會更新護盾條，未實測〕。
+        /// 只在副本的排程執行緒呼叫；和上次送的值相同就不送。statuses 是呼叫前讀好的快照（到期的護盾順便從帳本丟掉）。
+        /// </summary>
+        private void RefreshShieldBar(IncomingState state, SimActor actor, IncomingStatusSnapshot statuses)
+        {
+            if (actor == null || !actor.IsActive)
+                return;
+            try
+            {
+                var maxHp = actor.Entity.MaxHP;
+                var pairs = statuses.Pairs;
+                var remaining = actor.Entity.HP == 0 ? 0 : state.Ledger.Remaining(actor.Id, (status, source) => pairs.Contains((status, source)));
+                var percent = maxHp == 0 ? (byte)0 : (byte)Math.Max(0, Math.Min(100, Math.Round(remaining * 100.0 / maxHp)));
+                if (state.ShieldBars.TryGetValue(actor.Id, out var last) ? last == percent : percent == 0)
+                    return;
+                actor.ActorControl(ActorControlCategory.SetShieldPercent, percent);
+                state.ShieldBars[actor.Id] = percent;
+            }
+            catch (Exception error)
+            {
+                if (state.ShieldBarWarned.TryAdd(0, 0))
+                    _host.LogWarning("【首領傷害】更新護盾條失敗（只記一次）：" + error.Message);
+            }
+        }
+
+        /// <summary>每秒更新一次全隊的護盾條（護盾到期、練習者自己開的盾都靠這裡反映）；關閉後不再排下一次。</summary>
+        private void ScheduleShieldBars(IncomingState state)
+        {
+            Scheduler.Schedule(Scheduler.ElapsedSeconds + 1.0, () =>
+            {
+                if (!state.Active)
+                    return;
+                foreach (var slot in state.SlotById.Values)
+                {
+                    var actor = slot < Scene.Party.Count ? Scene.Party[slot] : null;
+                    if (actor != null && actor.IsActive)
+                        RefreshShieldBar(state, actor, ReadIncomingStatuses(state, actor));
+                }
+                ScheduleShieldBars(state);
+            }, "首領傷害：護盾條");
+        }
+
+        /// <summary>關閉時把送過護盾條的隊員歸零（不留黃條）。</summary>
+        private void ClearShieldBars(IncomingState state)
+        {
+            foreach (var entry in state.ShieldBars)
+            {
+                if (entry.Value == 0)
+                    continue;
+                try
+                {
+                    var actor = Scene?.Party?.FirstOrDefault(member => member != null && member.Id == entry.Key);
+                    if (actor != null && actor.IsActive)
+                        actor.ActorControl(ActorControlCategory.SetShieldPercent, 0);
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning("【首領傷害】清除護盾條失敗：" + error.Message);
+                    return;
+                }
+            }
+            state.ShieldBars.Clear();
         }
 
         /// <summary>跳字：用持續傷害／治療的 ActorControl（只顯示數字，不播技能動作）。〔推論〕狀態編號 0 和遊戲的合併持續效果相同。失敗只記一次警告。</summary>
@@ -745,9 +817,12 @@ namespace Simulant.Content.U7a.Presets
             if (planned.Target >= 0 && FruIncomingData.ShieldSize.TryGetValue(planned.Status, out var size))
             {
                 // 護盾用 SetShieldStatus（受傷就會打破的狀態），帳本吸收完時 BreakShields 才移除得掉。
-                // StatusApplied 會登記同樣的量；這裡再寫一次（同一個目標、狀態、施放者只重設量，不會重複）。
+                // StatusApplied 會先用中位數登記；這裡再寫一次，改成紀錄裡這一次的實際大小（同一個目標、狀態、施放者只重設量，不會重複）。
+                // 使用者回報（2026-12-15）：假隊友太不痛，原因是護盾量取 p90 偏大；紀錄裡這一次被打破時用實際大小〔FF Logs〕，否則用中位數。
                 Scene.EntityManager.SetShieldStatus(target, planned.Status, planned.Seconds, 0, source);
-                state.Ledger.Add(target.Id, planned.Status, source.Id, size * HpScale(target.Entity.MaxHP, planned.Target));
+                var amount = planned.Shield > 0 ? planned.Shield : size;
+                state.Ledger.Add(target.Id, planned.Status, source.Id, amount * HpScale(target.Entity.MaxHP, planned.Target));
+                RefreshShieldBar(state, target, ReadIncomingStatuses(state, target));
             }
             else
                 target.SetStatus(planned.Status, planned.Seconds, 0, source);
@@ -964,6 +1039,9 @@ namespace Simulant.Content.U7a.Presets
             internal readonly ConcurrentDictionary<uint, byte> UnknownAbilities = new ConcurrentDictionary<uint, byte>();
             internal readonly ConcurrentDictionary<int, byte> StatusReadWarned = new ConcurrentDictionary<int, byte>();
             internal readonly ConcurrentDictionary<int, byte> FlyTextWarned = new ConcurrentDictionary<int, byte>();
+            internal readonly ConcurrentDictionary<int, byte> ShieldBarWarned = new ConcurrentDictionary<int, byte>();
+            /// <summary>每個隊員上次送出的護盾百分比（實體編號 → 0～100）。</summary>
+            internal readonly ConcurrentDictionary<uint, byte> ShieldBars = new ConcurrentDictionary<uint, byte>();
             /// <summary>計畫裡應該有的減傷與護盾（排程器的絕對秒數），死亡回報用；包含練習者自己該開的。</summary>
             internal readonly List<IncomingWindow> Expected = new List<IncomingWindow>();
         }

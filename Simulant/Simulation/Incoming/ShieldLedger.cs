@@ -54,6 +54,24 @@ namespace Simulant.Simulation.Incoming {
       }
     }
 
+    /// <summary>
+    /// 目標身上還有效的護盾剩餘量合計（隊伍列表的黃條用）；isActive 為 false 的護盾（已到期）順便丟棄。
+    /// isActive 在帳本的鎖內呼叫：只能查呼叫前讀好的快照，不能呼叫任何管理器。
+    /// </summary>
+    internal double Remaining(uint targetId, Func<ushort, uint, bool> isActive) {
+      lock (_lock) {
+        double total = 0;
+        for (int i = 0; i < _shields.Count;) {
+          Shield s = _shields[i];
+          if (s.Target != targetId) { i++; continue; }
+          if (!isActive(s.Status, s.Source)) { _shields.RemoveAt(i); continue; }
+          total += Math.Max(0, s.Remaining);
+          i++;
+        }
+        return total;
+      }
+    }
+
     internal void Clear() {
       lock (_lock) _shields.Clear();
     }

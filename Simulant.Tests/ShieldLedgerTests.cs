@@ -95,6 +95,22 @@ namespace Simulant.Tests {
       Assert.Empty(rep);
     }
 
+    // 隊伍列表的黃條：只算這個目標還有效的護盾剩餘量，到期的順便丟掉。
+    [Fact]
+    public void RemainingSumsActiveShieldsOfTarget() {
+      var l = new ShieldLedger();
+      l.Add(1, 2609, 9, 20000);
+      l.Add(1, 1362, 8, 23000);
+      l.Add(2, 2609, 9, 5000);
+      l.Absorb(1, 5000, AllActive, NewReport());
+      Assert.Equal(38000, l.Remaining(1, AllActive));
+      Assert.Equal(23000, l.Remaining(1, (status, source) => status != 2609));
+      // 到期的已丟棄：之後即使當作有效也不再計入。
+      Assert.Equal(23000, l.Remaining(1, AllActive));
+      Assert.Equal(5000, l.Remaining(2, AllActive));
+      Assert.Equal(0, l.Remaining(3, AllActive));
+    }
+
     [Fact]
     public void ClearRemovesAll() {
       var l = new ShieldLedger();

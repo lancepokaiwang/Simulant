@@ -104,52 +104,53 @@ namespace Simulant.Content.U7a.Data
         };
 
         /// <summary>
-        /// 護盾狀態 → 一次施放被吸收的總量（紀錄的血量，絕對值），9 場紀錄、坦克與非坦克合併的第 90 百分位數〔FF Logs〕〔推論：p90 接近完整護盾量〕。
+        /// 護盾狀態 → 完整護盾量（紀錄的血量，絕對值）：9 場紀錄裡「被打破」（用完）的那幾次被吸收總量的中位數，坦克與非坦克合併〔FF Logs〕。
+        /// 給練習者自己開的盾、和計畫裡沒有實際大小（P1Statuses 的 Shield 為 0）的盾用。
         /// 執行時用 ShieldSize[狀態] × HpScale(目標)，HpScale＝目標的血量上限 ÷ MaxHp[目標位置]。
         /// </summary>
         internal static readonly Dictionary<ushort, double> ShieldSize = new Dictionary<ushort, double>
         {
-            [168] = 44314, // 魔罩，5 次（最大 44314）
-            [297] = 59430, // 鼓舞，2374 次（最大 91855）
-            [488] = 32390, // 殘影，5 次（最大 32390）
-            [1178] = 58461, // 至黑之夜，113 次（最大 64307）
-            [1218] = 35612, // 神祝禱，35 次（最大 39018）
-            [1362] = 23436, // 聖光幕簾，609 次（最大 23436）
-            [1457] = 34532, // 擺脫，55 次（最大 43050）
-            [1889] = 37820, // 天星交錯，103 次（最大 57704）
-            [1898] = 13757, // 殘暴彈，82 次（最大 22590）
-            [1917] = 21199, // 狀態 1917，774 次（最大 41812）
-            [1918] = 65518, // 激勵，66 次（最大 72608）
-            [1921] = 38067, // 中間學派，484 次（最大 59338）
-            [2597] = 16286, // 神秘紋，19 次（最大 16286）
-            [2607] = 65440, // 均衡診斷，11 次（最大 65444）
-            [2608] = 65444, // 狀態 2608，4 次（最大 65444）
-            [2609] = 36295, // 均衡預後，449 次（最大 54587）
-            [2642] = 72210, // 狀態 2642，3 次（最大 72210）
-            [2643] = 66860, // 狀態 2643，32 次（最大 66860）
-            [2680] = 24859, // 狀態 2680，19 次（最大 24859）
-            [2697] = 11659, // 即興表演結束，115 次（最大 23319）
-            [2702] = 29326, // 守護之光，17 次（最大 29326）
-            [3365] = 29858, // 狀態 3365，56 次（最大 30860）
-            [3686] = 29326, // 坦培拉塗層，8 次（最大 29326）
-            [3687] = 22993, // 油性坦培拉塗層，143 次（最大 23021）
-            [3830] = 57117, // 狀態 3830，41 次（最大 57541）
-            [3892] = 28368, // 建築神之塔，45 次（最大 34339）
-            [3903] = 27251, // 狀態 3903，176 次（最大 29976）
+            [168] = 44314, // 魔罩，用完 5 次／全部 5 次（最大 44314）
+            [297] = 26563, // 鼓舞，用完 2054 次／全部 2374 次（最大 91855）
+            [488] = 32248, // 殘影，用完 4 次／全部 5 次（最大 32390）
+            [1178] = 57482, // 至黑之夜，用完 97 次／全部 113 次（最大 64307）
+            [1218] = 30967, // 神祝禱，用完 33 次／全部 35 次（最大 39018）
+            [1362] = 23311, // 聖光幕簾，用完 536 次／全部 609 次（最大 23436）
+            [1457] = 24080, // 擺脫，用完 53 次／全部 55 次（最大 43050）
+            [1889] = 24945, // 天星交錯，用完 92 次／全部 103 次（最大 57704）
+            [1898] = 8665, // 殘暴彈，用完 72 次／全部 82 次（最大 22590）
+            [1917] = 13286, // 狀態 1917，用完 678 次／全部 774 次（最大 41812）
+            [1918] = 58209, // 激勵，用完 60 次／全部 66 次（最大 72608）
+            [1921] = 23958, // 中間學派，用完 445 次／全部 484 次（最大 59338）
+            [2597] = 16286, // 神秘紋，用完 17 次／全部 19 次（最大 16286）
+            [2607] = 39417, // 均衡診斷，用完 10 次／全部 11 次（最大 65444）
+            [2608] = 64420, // 狀態 2608，用完 4 次／全部 4 次（最大 65444）
+            [2609] = 22595, // 均衡預後，用完 366 次／全部 449 次（最大 54587）
+            [2642] = 48140, // 狀態 2642，用完 0 次／全部 3 次（最大 72210）
+            [2643] = 60780, // 狀態 2643，用完 13 次／全部 32 次（最大 66860）
+            [2680] = 20716, // 狀態 2680，用完 18 次／全部 19 次（最大 24859）
+            [2697] = 8026, // 即興表演結束，用完 111 次／全部 115 次（最大 23319）
+            [2702] = 29326, // 守護之光，用完 17 次／全部 17 次（最大 29326）
+            [3365] = 19038, // 狀態 3365，用完 47 次／全部 56 次（最大 30860）
+            [3686] = 28872, // 坦培拉塗層，用完 6 次／全部 8 次（最大 29326）
+            [3687] = 16053, // 油性坦培拉塗層，用完 115 次／全部 143 次（最大 23021）
+            [3830] = 52238, // 狀態 3830，用完 32 次／全部 41 次（最大 57541）
+            [3892] = 25786, // 建築神之塔，用完 42 次／全部 45 次（最大 34339）
+            [3903] = 26488, // 狀態 3903，用完 0 次／全部 176 次（最大 29976）
         };
 
         /// <summary>參考那一場 P1 隊員施放的減傷、護盾、無敵（At, Source, Target, Status, Seconds, Buster），依時間排序。Target −1＝首領。</summary>
         internal static readonly PlannedStatus[] P1Statuses =
         {
-            new PlannedStatus(0.00, 2, 0, 1218, 15.0f, 0), // H1 → MT 神祝禱
-            new PlannedStatus(0.00, 3, 0, 2609, 30.0f, 0), // H2 → MT 均衡預後
-            new PlannedStatus(0.00, 3, 1, 2609, 30.0f, 0), // H2 → ST 均衡預後
+            new PlannedStatus(0.00, 2, 0, 1218, 15.0f, 0, 30656), // H1 → MT 神祝禱
+            new PlannedStatus(0.00, 3, 0, 2609, 30.0f, 0, 21153), // H2 → MT 均衡預後
+            new PlannedStatus(0.00, 3, 1, 2609, 30.0f, 0, 31928), // H2 → ST 均衡預後
             new PlannedStatus(0.00, 3, 2, 2609, 30.0f, 0), // H2 → H1 均衡預後
-            new PlannedStatus(0.00, 3, 3, 2609, 30.0f, 0), // H2 → H2 均衡預後
-            new PlannedStatus(0.00, 3, 4, 2609, 30.0f, 0), // H2 → D1 均衡預後
-            new PlannedStatus(0.00, 3, 5, 2609, 30.0f, 0), // H2 → D2 均衡預後
+            new PlannedStatus(0.00, 3, 3, 2609, 30.0f, 0, 20844), // H2 → H2 均衡預後
+            new PlannedStatus(0.00, 3, 4, 2609, 30.0f, 0, 20412), // H2 → D1 均衡預後
+            new PlannedStatus(0.00, 3, 5, 2609, 30.0f, 0, 20955), // H2 → D2 均衡預後
             new PlannedStatus(0.00, 3, 6, 2609, 30.0f, 0), // H2 → D3 均衡預後
-            new PlannedStatus(0.00, 3, 7, 2609, 30.0f, 0), // H2 → D4 均衡預後
+            new PlannedStatus(0.00, 3, 7, 2609, 30.0f, 0, 20530), // H2 → D4 均衡預後
             new PlannedStatus(5.27, 6, 6, 1951, 15.0f, 0), // D3 → D3 策動
             new PlannedStatus(5.40, 6, 2, 1951, 15.0f, 0), // D3 → H1 策動
             new PlannedStatus(5.54, 6, 0, 1951, 15.0f, 0), // D3 → MT 策動
@@ -166,37 +167,37 @@ namespace Simulant.Content.U7a.Data
             new PlannedStatus(9.90, 3, 0, 2618, 15.0f, 0), // H2 → MT 堅角清汁
             new PlannedStatus(10.03, 3, 6, 2618, 15.0f, 0), // H2 → D3 堅角清汁
             new PlannedStatus(10.17, 3, 7, 2618, 15.0f, 0), // H2 → D4 堅角清汁
-            new PlannedStatus(11.01, 5, 5, 2597, 5.0f, 0), // D2 → D2 神秘紋
+            new PlannedStatus(11.01, 5, 5, 2597, 5.0f, 0, 16286), // D2 → D2 神秘紋
             new PlannedStatus(12.88, 5, -1, 1195, 15.0f, 0), // D2 → 首領 牽制
             new PlannedStatus(13.11, 1, -1, 1193, 15.0f, 0), // ST → 首領 雪仇
             new PlannedStatus(16.81, 0, 0, 3835, 15.0f, 1), // MT → MT 暗影衛
             new PlannedStatus(18.59, 0, 0, 746, 10.0f, 1), // MT → MT 棄明投暗
             new PlannedStatus(19.48, 0, 0, 2682, 10.0f, 1), // MT → MT 獻奉
-            new PlannedStatus(21.84, 2, 0, 1218, 15.0f, 1), // H1 → MT 神祝禱
-            new PlannedStatus(23.62, 0, 0, 1178, 7.0f, 1), // MT → MT 至黑之夜
+            new PlannedStatus(21.84, 2, 0, 1218, 15.0f, 1, 35561), // H1 → MT 神祝禱
+            new PlannedStatus(23.62, 0, 0, 1178, 7.0f, 1, 59073), // MT → MT 至黑之夜
             new PlannedStatus(23.80, 1, 0, 1174, 8.0f, 1), // ST → MT 干預
             new PlannedStatus(23.80, 1, 0, 2675, 4.0f, 1), // ST → MT 騎士的堅守
-            new PlannedStatus(32.22, 2, 1, 1218, 15.0f, 0), // H1 → ST 神祝禱
+            new PlannedStatus(32.22, 2, 1, 1218, 15.0f, 0, 30656), // H1 → ST 神祝禱
             new PlannedStatus(34.50, 2, 1, 2708, 8.0f, 0), // H1 → ST 水流幕
-            new PlannedStatus(35.26, 3, 0, 2607, 30.0f, 0), // H2 → MT 均衡診斷
+            new PlannedStatus(35.26, 3, 0, 2607, 30.0f, 0, 38086), // H2 → MT 均衡診斷
             new PlannedStatus(36.59, 0, 0, 1191, 20.0f, 0), // MT → MT 鐵壁
             new PlannedStatus(36.73, 3, 1, 2619, 11.4f, 0), // H2 → ST 寄生清汁
             new PlannedStatus(36.91, 1, 1, 1191, 20.0f, 0), // ST → ST 鐵壁
             new PlannedStatus(37.44, 0, 0, 2682, 10.0f, 0), // MT → MT 獻奉
             new PlannedStatus(37.84, 1, 1, 2674, 8.0f, 0), // ST → ST 聖盾陣
             new PlannedStatus(37.84, 1, 1, 2675, 4.0f, 0), // ST → ST 騎士的堅守
-            new PlannedStatus(45.68, 3, 0, 2609, 30.0f, 0), // H2 → MT 均衡預後
-            new PlannedStatus(45.68, 3, 1, 2609, 30.0f, 0), // H2 → ST 均衡預後
-            new PlannedStatus(45.68, 3, 2, 2609, 30.0f, 0), // H2 → H1 均衡預後
-            new PlannedStatus(45.68, 3, 3, 2609, 30.0f, 0), // H2 → H2 均衡預後
-            new PlannedStatus(45.68, 3, 4, 2609, 30.0f, 0), // H2 → D1 均衡預後
-            new PlannedStatus(45.68, 3, 5, 2609, 30.0f, 0), // H2 → D2 均衡預後
-            new PlannedStatus(45.68, 3, 6, 2609, 30.0f, 0), // H2 → D3 均衡預後
-            new PlannedStatus(45.68, 3, 7, 2609, 30.0f, 0), // H2 → D4 均衡預後
+            new PlannedStatus(45.68, 3, 0, 2609, 30.0f, 0, 24289), // H2 → MT 均衡預後
+            new PlannedStatus(45.68, 3, 1, 2609, 30.0f, 0, 38340), // H2 → ST 均衡預後
+            new PlannedStatus(45.68, 3, 2, 2609, 30.0f, 0, 20566), // H2 → H1 均衡預後
+            new PlannedStatus(45.68, 3, 3, 2609, 30.0f, 0, 33454), // H2 → H2 均衡預後
+            new PlannedStatus(45.68, 3, 4, 2609, 30.0f, 0, 21200), // H2 → D1 均衡預後
+            new PlannedStatus(45.68, 3, 5, 2609, 30.0f, 0, 20239), // H2 → D2 均衡預後
+            new PlannedStatus(45.68, 3, 6, 2609, 30.0f, 0, 20386), // H2 → D3 均衡預後
+            new PlannedStatus(45.68, 3, 7, 2609, 30.0f, 0, 21204), // H2 → D4 均衡預後
             new PlannedStatus(47.28, 3, 3, 2618, 15.0f, 0), // H2 → H2 堅角清汁
             new PlannedStatus(47.42, 3, 4, 2618, 15.0f, 0), // H2 → D1 堅角清汁
             new PlannedStatus(47.55, 3, 2, 2618, 15.0f, 0), // H2 → H1 堅角清汁
-            new PlannedStatus(47.64, 5, 5, 2597, 5.0f, 0), // D2 → D2 神秘紋
+            new PlannedStatus(47.64, 5, 5, 2597, 5.0f, 0, 16286), // D2 → D2 神秘紋
             new PlannedStatus(47.69, 3, 0, 2618, 15.0f, 0), // H2 → MT 堅角清汁
             new PlannedStatus(47.82, 3, 7, 2618, 15.0f, 0), // H2 → D4 堅角清汁
             new PlannedStatus(47.95, 3, 6, 2618, 15.0f, 0), // H2 → D3 堅角清汁
@@ -208,14 +209,14 @@ namespace Simulant.Content.U7a.Data
             new PlannedStatus(52.77, 2, 6, 1219, 10.0f, 0), // H1 → D3 全大赦（告解）
             new PlannedStatus(52.91, 2, 3, 1219, 10.0f, 0), // H1 → H2 全大赦（告解）
             new PlannedStatus(53.04, 2, 7, 1219, 10.0f, 0), // H1 → D4 全大赦（告解）
-            new PlannedStatus(53.08, 3, 0, 2609, 30.0f, 0), // H2 → MT 均衡預後
-            new PlannedStatus(53.08, 3, 1, 2609, 30.0f, 0), // H2 → ST 均衡預後
-            new PlannedStatus(53.08, 3, 2, 2609, 30.0f, 0), // H2 → H1 均衡預後
-            new PlannedStatus(53.08, 3, 3, 2609, 30.0f, 0), // H2 → H2 均衡預後
-            new PlannedStatus(53.08, 3, 4, 2609, 30.0f, 0), // H2 → D1 均衡預後
-            new PlannedStatus(53.08, 3, 5, 2609, 30.0f, 0), // H2 → D2 均衡預後
-            new PlannedStatus(53.08, 3, 6, 2609, 30.0f, 0), // H2 → D3 均衡預後
-            new PlannedStatus(53.08, 3, 7, 2609, 30.0f, 0), // H2 → D4 均衡預後
+            new PlannedStatus(53.08, 3, 0, 2609, 30.0f, 0, 23436), // H2 → MT 均衡預後
+            new PlannedStatus(53.08, 3, 1, 2609, 30.0f, 0, 23932), // H2 → ST 均衡預後
+            new PlannedStatus(53.08, 3, 2, 2609, 30.0f, 0, 20905), // H2 → H1 均衡預後
+            new PlannedStatus(53.08, 3, 3, 2609, 30.0f, 0, 20293), // H2 → H2 均衡預後
+            new PlannedStatus(53.08, 3, 4, 2609, 30.0f, 0, 20077), // H2 → D1 均衡預後
+            new PlannedStatus(53.08, 3, 5, 2609, 30.0f, 0, 20361), // H2 → D2 均衡預後
+            new PlannedStatus(53.08, 3, 6, 2609, 30.0f, 0, 20016), // H2 → D3 均衡預後
+            new PlannedStatus(53.08, 3, 7, 2609, 30.0f, 0, 20800), // H2 → D4 均衡預後
             new PlannedStatus(53.17, 2, 1, 1219, 10.0f, 0), // H1 → ST 全大赦（告解）
             new PlannedStatus(53.31, 2, 4, 1219, 10.0f, 0), // H1 → D1 全大赦（告解）
             new PlannedStatus(69.28, 3, 0, 2609, 30.0f, 0), // H2 → MT 均衡預後
@@ -233,7 +234,7 @@ namespace Simulant.Content.U7a.Data
             new PlannedStatus(77.49, 0, 6, 1894, 15.0f, 0), // MT → D3 暗黑布道
             new PlannedStatus(77.58, 3, 3, 2618, 15.0f, 0), // H2 → H2 堅角清汁
             new PlannedStatus(77.62, 0, 2, 1894, 15.0f, 0), // MT → H1 暗黑布道
-            new PlannedStatus(77.62, 5, 5, 2597, 5.0f, 0), // D2 → D2 神秘紋
+            new PlannedStatus(77.62, 5, 5, 2597, 5.0f, 0, 16286), // D2 → D2 神秘紋
             new PlannedStatus(77.71, 3, 5, 2618, 15.0f, 0), // H2 → D2 堅角清汁
             new PlannedStatus(77.76, 0, 7, 1894, 15.0f, 0), // MT → D4 暗黑布道
             new PlannedStatus(77.84, 3, 1, 2618, 15.0f, 0), // H2 → ST 堅角清汁
@@ -243,32 +244,32 @@ namespace Simulant.Content.U7a.Data
             new PlannedStatus(78.24, 3, 2, 2618, 15.0f, 0), // H2 → H1 堅角清汁
             new PlannedStatus(78.38, 3, 7, 2618, 15.0f, 0), // H2 → D4 堅角清汁
             new PlannedStatus(78.51, 3, 4, 2618, 15.0f, 0), // H2 → D1 堅角清汁
-            new PlannedStatus(79.32, 3, 0, 2609, 30.0f, 0), // H2 → MT 均衡預後
-            new PlannedStatus(79.32, 3, 1, 2609, 30.0f, 0), // H2 → ST 均衡預後
-            new PlannedStatus(79.32, 3, 2, 2609, 30.0f, 0), // H2 → H1 均衡預後
-            new PlannedStatus(79.32, 3, 3, 2609, 30.0f, 0), // H2 → H2 均衡預後
-            new PlannedStatus(79.32, 3, 4, 2609, 30.0f, 0), // H2 → D1 均衡預後
-            new PlannedStatus(79.32, 3, 5, 2609, 30.0f, 0), // H2 → D2 均衡預後
-            new PlannedStatus(79.32, 3, 6, 2609, 30.0f, 0), // H2 → D3 均衡預後
-            new PlannedStatus(79.32, 3, 7, 2609, 30.0f, 0), // H2 → D4 均衡預後
+            new PlannedStatus(79.32, 3, 0, 2609, 30.0f, 0, 53848), // H2 → MT 均衡預後
+            new PlannedStatus(79.32, 3, 1, 2609, 30.0f, 0, 40741), // H2 → ST 均衡預後
+            new PlannedStatus(79.32, 3, 2, 2609, 30.0f, 0, 40949), // H2 → H1 均衡預後
+            new PlannedStatus(79.32, 3, 3, 2609, 30.0f, 0, 40189), // H2 → H2 均衡預後
+            new PlannedStatus(79.32, 3, 4, 2609, 30.0f, 0, 41277), // H2 → D1 均衡預後
+            new PlannedStatus(79.32, 3, 5, 2609, 30.0f, 0, 53722), // H2 → D2 均衡預後
+            new PlannedStatus(79.32, 3, 6, 2609, 30.0f, 0, 42033), // H2 → D3 均衡預後
+            new PlannedStatus(79.32, 3, 7, 2609, 30.0f, 0, 53362), // H2 → D4 均衡預後
             new PlannedStatus(82.00, 7, -1, 1203, 15.0f, 0), // D4 → 首領 昏亂
             new PlannedStatus(82.98, 0, -1, 1193, 15.0f, 0), // MT → 首領 雪仇
             new PlannedStatus(84.40, 6, -1, 860, 10.0f, 0), // D3 → 首領 武裝解除
             new PlannedStatus(84.58, 1, 0, 1362, 30.0f, 0), // ST → MT 聖光幕簾
-            new PlannedStatus(84.58, 1, 1, 1362, 30.0f, 0), // ST → ST 聖光幕簾
-            new PlannedStatus(84.58, 1, 2, 1362, 30.0f, 0), // ST → H1 聖光幕簾
-            new PlannedStatus(84.58, 1, 3, 1362, 30.0f, 0), // ST → H2 聖光幕簾
-            new PlannedStatus(84.58, 1, 4, 1362, 30.0f, 0), // ST → D1 聖光幕簾
-            new PlannedStatus(84.58, 1, 5, 1362, 30.0f, 0), // ST → D2 聖光幕簾
-            new PlannedStatus(84.58, 1, 6, 1362, 30.0f, 0), // ST → D3 聖光幕簾
-            new PlannedStatus(84.58, 1, 7, 1362, 30.0f, 0), // ST → D4 聖光幕簾
+            new PlannedStatus(84.58, 1, 1, 1362, 30.0f, 0, 23315), // ST → ST 聖光幕簾
+            new PlannedStatus(84.58, 1, 2, 1362, 30.0f, 0, 23315), // ST → H1 聖光幕簾
+            new PlannedStatus(84.58, 1, 3, 1362, 30.0f, 0, 23315), // ST → H2 聖光幕簾
+            new PlannedStatus(84.58, 1, 4, 1362, 30.0f, 0, 23315), // ST → D1 聖光幕簾
+            new PlannedStatus(84.58, 1, 5, 1362, 30.0f, 0, 23315), // ST → D2 聖光幕簾
+            new PlannedStatus(84.58, 1, 6, 1362, 30.0f, 0, 23315), // ST → D3 聖光幕簾
+            new PlannedStatus(84.58, 1, 7, 1362, 30.0f, 0, 23315), // ST → D4 聖光幕簾
             new PlannedStatus(85.25, 4, -1, 1195, 15.0f, 0), // D1 → 首領 牽制
-            new PlannedStatus(104.41, 3, 0, 2609, 30.0f, 0), // H2 → MT 均衡預後
+            new PlannedStatus(104.41, 3, 0, 2609, 30.0f, 0, 23058), // H2 → MT 均衡預後
             new PlannedStatus(104.41, 3, 1, 2609, 30.0f, 0), // H2 → ST 均衡預後
-            new PlannedStatus(104.41, 3, 2, 2609, 30.0f, 0), // H2 → H1 均衡預後
-            new PlannedStatus(104.41, 3, 3, 2609, 30.0f, 0), // H2 → H2 均衡預後
-            new PlannedStatus(104.41, 3, 4, 2609, 30.0f, 0), // H2 → D1 均衡預後
-            new PlannedStatus(104.41, 3, 5, 2609, 30.0f, 0), // H2 → D2 均衡預後
+            new PlannedStatus(104.41, 3, 2, 2609, 30.0f, 0, 22150), // H2 → H1 均衡預後
+            new PlannedStatus(104.41, 3, 3, 2609, 30.0f, 0, 22892), // H2 → H2 均衡預後
+            new PlannedStatus(104.41, 3, 4, 2609, 30.0f, 0, 22914), // H2 → D1 均衡預後
+            new PlannedStatus(104.41, 3, 5, 2609, 30.0f, 0, 22651), // H2 → D2 均衡預後
             new PlannedStatus(104.41, 3, 6, 2609, 30.0f, 0), // H2 → D3 均衡預後
             new PlannedStatus(104.41, 3, 7, 2609, 30.0f, 0), // H2 → D4 均衡預後
             new PlannedStatus(104.98, 2, 0, 1873, 4.5f, 0), // H1 → MT 節制
@@ -280,22 +281,22 @@ namespace Simulant.Content.U7a.Data
             new PlannedStatus(104.98, 2, 6, 1873, 4.5f, 0), // H1 → D3 節制
             new PlannedStatus(104.98, 2, 7, 1873, 4.5f, 0), // H1 → D4 節制
             new PlannedStatus(105.16, 3, 0, 3003, 20.0f, 0), // H2 → MT 整體論
-            new PlannedStatus(105.16, 3, 0, 3365, 30.0f, 0), // H2 → MT 狀態 3365
+            new PlannedStatus(105.16, 3, 0, 3365, 30.0f, 0, 18825), // H2 → MT 狀態 3365
             new PlannedStatus(105.16, 3, 1, 3003, 20.0f, 0), // H2 → ST 整體論
-            new PlannedStatus(105.16, 3, 1, 3365, 30.0f, 0), // H2 → ST 狀態 3365
+            new PlannedStatus(105.16, 3, 1, 3365, 30.0f, 0, 29953), // H2 → ST 狀態 3365
             new PlannedStatus(105.16, 3, 2, 3003, 20.0f, 0), // H2 → H1 整體論
-            new PlannedStatus(105.16, 3, 2, 3365, 30.0f, 0), // H2 → H1 狀態 3365
+            new PlannedStatus(105.16, 3, 2, 3365, 30.0f, 0, 18607), // H2 → H1 狀態 3365
             new PlannedStatus(105.16, 3, 3, 3003, 20.0f, 0), // H2 → H2 整體論
-            new PlannedStatus(105.16, 3, 3, 3365, 30.0f, 0), // H2 → H2 狀態 3365
+            new PlannedStatus(105.16, 3, 3, 3365, 30.0f, 0, 18937), // H2 → H2 狀態 3365
             new PlannedStatus(105.16, 3, 4, 3003, 20.0f, 0), // H2 → D1 整體論
-            new PlannedStatus(105.16, 3, 4, 3365, 30.0f, 0), // H2 → D1 狀態 3365
+            new PlannedStatus(105.16, 3, 4, 3365, 30.0f, 0, 18953), // H2 → D1 狀態 3365
             new PlannedStatus(105.16, 3, 5, 3003, 20.0f, 0), // H2 → D2 整體論
-            new PlannedStatus(105.16, 3, 5, 3365, 30.0f, 0), // H2 → D2 狀態 3365
+            new PlannedStatus(105.16, 3, 5, 3365, 30.0f, 0, 18762), // H2 → D2 狀態 3365
             new PlannedStatus(105.16, 3, 6, 3003, 20.0f, 0), // H2 → D3 整體論
             new PlannedStatus(105.16, 3, 6, 3365, 30.0f, 0), // H2 → D3 狀態 3365
             new PlannedStatus(105.16, 3, 7, 3003, 20.0f, 0), // H2 → D4 整體論
             new PlannedStatus(105.16, 3, 7, 3365, 30.0f, 0), // H2 → D4 狀態 3365
-            new PlannedStatus(108.68, 5, 5, 2597, 5.0f, 0), // D2 → D2 神秘紋
+            new PlannedStatus(108.68, 5, 5, 2597, 5.0f, 0, 16286), // D2 → D2 神秘紋
             new PlannedStatus(109.52, 2, 1, 1873, 3.0f, 0), // H1 → ST 節制
             new PlannedStatus(109.52, 2, 5, 1873, 3.0f, 0), // H1 → D2 節制
             new PlannedStatus(109.52, 2, 6, 1873, 3.0f, 0), // H1 → D3 節制
@@ -345,20 +346,20 @@ namespace Simulant.Content.U7a.Data
             new PlannedStatus(116.52, 2, 5, 3903, 10.0f, 0), // H1 → D2 狀態 3903
             new PlannedStatus(116.52, 2, 6, 3903, 10.0f, 0), // H1 → D3 狀態 3903
             new PlannedStatus(116.52, 2, 7, 3903, 10.0f, 0), // H1 → D4 狀態 3903
-            new PlannedStatus(116.92, 3, 0, 2609, 30.0f, 0), // H2 → MT 均衡預後
+            new PlannedStatus(116.92, 3, 0, 2609, 30.0f, 0, 22978), // H2 → MT 均衡預後
             new PlannedStatus(116.92, 3, 1, 2609, 30.0f, 0), // H2 → ST 均衡預後
-            new PlannedStatus(116.92, 3, 2, 2609, 30.0f, 0), // H2 → H1 均衡預後
-            new PlannedStatus(116.92, 3, 3, 2609, 30.0f, 0), // H2 → H2 均衡預後
-            new PlannedStatus(116.92, 3, 4, 2609, 30.0f, 0), // H2 → D1 均衡預後
+            new PlannedStatus(116.92, 3, 2, 2609, 30.0f, 0, 22838), // H2 → H1 均衡預後
+            new PlannedStatus(116.92, 3, 3, 2609, 30.0f, 0, 22615), // H2 → H2 均衡預後
+            new PlannedStatus(116.92, 3, 4, 2609, 30.0f, 0, 36792), // H2 → D1 均衡預後
             new PlannedStatus(116.92, 3, 5, 2609, 30.0f, 0), // H2 → D2 均衡預後
-            new PlannedStatus(116.92, 3, 6, 2609, 30.0f, 0), // H2 → D3 均衡預後
+            new PlannedStatus(116.92, 3, 6, 2609, 30.0f, 0, 36720), // H2 → D3 均衡預後
             new PlannedStatus(116.92, 3, 7, 2609, 30.0f, 0), // H2 → D4 均衡預後
             new PlannedStatus(116.96, 5, -1, 1195, 15.0f, 0), // D2 → 首領 牽制
-            new PlannedStatus(117.90, 3, 7, 2643, 14.8f, 0), // H2 → D4 狀態 2643
+            new PlannedStatus(117.90, 3, 7, 2643, 14.8f, 0, 66860), // H2 → D4 狀態 2643
             new PlannedStatus(118.21, 3, 1, 2643, 14.5f, 0), // H2 → ST 狀態 2643
-            new PlannedStatus(118.21, 3, 4, 2643, 14.5f, 0), // H2 → D1 狀態 2643
-            new PlannedStatus(118.21, 3, 5, 2643, 14.5f, 0), // H2 → D2 狀態 2643
-            new PlannedStatus(118.21, 3, 6, 2643, 14.5f, 0), // H2 → D3 狀態 2643
+            new PlannedStatus(118.21, 3, 4, 2643, 14.5f, 0, 66860), // H2 → D1 狀態 2643
+            new PlannedStatus(118.21, 3, 5, 2643, 14.5f, 0, 66860), // H2 → D2 狀態 2643
+            new PlannedStatus(118.21, 3, 6, 2643, 14.5f, 0, 66860), // H2 → D3 狀態 2643
             new PlannedStatus(118.34, 3, 3, 2643, 15.0f, 0), // H2 → H2 狀態 2643
             new PlannedStatus(118.52, 2, 0, 1873, 3.0f, 0), // H1 → MT 節制
             new PlannedStatus(118.52, 2, 1, 1873, 3.0f, 0), // H1 → ST 節制
@@ -368,8 +369,8 @@ namespace Simulant.Content.U7a.Data
             new PlannedStatus(118.52, 2, 5, 1873, 3.0f, 0), // H1 → D2 節制
             new PlannedStatus(118.52, 2, 6, 1873, 3.0f, 0), // H1 → D3 節制
             new PlannedStatus(118.52, 2, 7, 1873, 3.0f, 0), // H1 → D4 節制
-            new PlannedStatus(118.52, 3, 0, 2643, 14.2f, 0), // H2 → MT 狀態 2643
-            new PlannedStatus(118.52, 3, 2, 2643, 14.2f, 0), // H2 → H1 狀態 2643
+            new PlannedStatus(118.52, 3, 0, 2643, 14.2f, 0, 66860), // H2 → MT 狀態 2643
+            new PlannedStatus(118.52, 3, 2, 2643, 14.2f, 0, 66860), // H2 → H1 狀態 2643
             new PlannedStatus(119.77, 6, 6, 1951, 15.0f, 0), // D3 → D3 策動
             new PlannedStatus(119.90, 6, 2, 1951, 15.0f, 0), // D3 → H1 策動
             new PlannedStatus(120.04, 6, 3, 1951, 15.0f, 0), // D3 → H2 策動
@@ -396,11 +397,11 @@ namespace Simulant.Content.U7a.Data
             new PlannedStatus(124.54, 2, 7, 1873, 5.0f, 0), // H1 → D4 節制
             new PlannedStatus(124.63, 1, 1, 82, 10.0f, 2), // ST → ST 神聖領域
             new PlannedStatus(139.57, 1, 1, 3829, 15.0f, 0), // ST → ST 極致防禦
-            new PlannedStatus(139.57, 1, 1, 3830, 15.0f, 0), // ST → ST 狀態 3830
+            new PlannedStatus(139.57, 1, 1, 3830, 15.0f, 0, 50024), // ST → ST 狀態 3830
             new PlannedStatus(140.06, 0, 0, 3835, 15.0f, 0), // MT → MT 暗影衛
             new PlannedStatus(140.77, 0, 0, 746, 10.0f, 0), // MT → MT 棄明投暗
             new PlannedStatus(142.69, 0, 0, 2682, 10.0f, 0), // MT → MT 獻奉
-            new PlannedStatus(143.22, 0, 0, 1178, 7.0f, 0), // MT → MT 至黑之夜
+            new PlannedStatus(143.22, 0, 0, 1178, 7.0f, 0, 29553), // MT → MT 至黑之夜
             new PlannedStatus(143.98, 1, 1, 2674, 8.0f, 0), // ST → ST 聖盾陣
             new PlannedStatus(143.98, 1, 1, 2675, 4.0f, 0), // ST → ST 騎士的堅守
         };

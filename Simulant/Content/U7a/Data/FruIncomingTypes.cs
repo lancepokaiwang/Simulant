@@ -24,10 +24,13 @@ namespace Simulant.Content.U7a.Data
         internal bool IgnoresBossMitigation;
     }
 
-    /// <summary>參考那一場隊員施放的減傷、護盾或無敵狀態。Target −1＝首領；Buster 0＝一般，1、2＝第幾次連鎖爆印銘刻那一組。</summary>
+    /// <summary>
+    /// 參考那一場隊員施放的減傷、護盾或無敵狀態。Target −1＝首領；Buster 0＝一般，1、2＝第幾次連鎖爆印銘刻那一組。
+    /// Shield：這一次護盾的實際大小（紀錄的血量）；紀錄裡被打破（用完）時才知道完整大小，否則 0＝改用 ShieldSize（中位數）。〔FF Logs〕
+    /// </summary>
     internal struct PlannedStatus
     {
-        internal PlannedStatus(double at, int source, int target, ushort status, float seconds, int buster)
+        internal PlannedStatus(double at, int source, int target, ushort status, float seconds, int buster, double shield = 0)
         {
             At = at;
             Source = source;
@@ -35,6 +38,7 @@ namespace Simulant.Content.U7a.Data
             Status = status;
             Seconds = seconds;
             Buster = buster;
+            Shield = shield;
         }
 
         internal double At;
@@ -43,6 +47,7 @@ namespace Simulant.Content.U7a.Data
         internal ushort Status;
         internal float Seconds;
         internal int Buster;
+        internal double Shield;
     }
 
     /// <summary>參考那一場隊員的技能施放（只有演出）。Target −1＝首領。</summary>
