@@ -67,6 +67,7 @@ namespace Simulant.Content.U7a.Presets
         private const int LineHelperStart = 8;
         // 數值集中在 Data/UtopianSkyData.cs（含各項來源）；這裡保留原本的名稱。
         private const float CastDuration = UtopianSkyData.CastDuration;
+        private const double ResolveAt = UtopianSkyData.ResolveAt;
         private const double ImagesAppearAt = UtopianSkyData.ImagesAppearAt;
         private const double ArmsRaisedAt = UtopianSkyData.ArmsRaisedAt;
         private const double BurnMarkAt = UtopianSkyData.BurnMarkAt;
@@ -192,12 +193,13 @@ namespace Simulant.Content.U7a.Presets
             var timeline = new SimTimeline()
                 .At(0, () =>
                 {
-                    // 讀條列顯示 3.7 秒（FFLogs 記錄），結算仍在 4 秒。
+                    // 讀條列顯示 3.7 秒（FFLogs 記錄），結算在 3.97 秒（繁中服分支，見 UtopianSkyData.ResolveAt）。
                     CastFrom(Boss, castAction, CastDuration - 0.3f);
                     MoveAll(slot => InitialPartyPosition(slot), 1.5, BurnMarkAt + 0.1, urgent: true);
                 }, "樂園絕技讀條，全隊就方位")
-                .At(CastDuration + 0.3, () => Boss.ExecuteActionEffect(castAction, Boss, null, null, 1, 0.6f), "樂園絕技讀條結算")
-                .At(CastDuration + 0.5, () =>
+                // 繁中服分支：結算與首領消失原為 4.3、4.5 秒，改為同一刻（〔FF Logs〕3.97 秒），結算節點在前。
+                .At(ResolveAt, () => Boss.ExecuteActionEffect(castAction, Boss, null, null, 1, 0.6f), "樂園絕技讀條結算")
+                .At(ResolveAt, () =>
                 {
                     Play(Boss, 7737);
                     // 實戰此時場地起霧，每個人只看得到自己身後的分身。

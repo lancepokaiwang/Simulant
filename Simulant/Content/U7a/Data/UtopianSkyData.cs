@@ -11,8 +11,13 @@ namespace Simulant.Content.U7a.Data
     internal static class UtopianSkyData
     {
         // ── 時間 ──〔BossMod〕〔cactbot〕
-        /// <summary>讀條秒數；讀條結束後首領消失。</summary>
+        /// <summary>讀條列顯示的秒數（FF Logs 記錄 3.7 秒）；首領消失與結算改看 <see cref="ResolveAt"/>。</summary>
         internal const float CastDuration = 4;
+        /// <summary>
+        /// 樂園絕技結算（〔FF Logs〕 9 場讀條開始到結算 3.96～4.00 秒，中位數 3.97），同一刻無法選中（3 場查過）。
+        /// 繁中服分支：原本結算與首領消失為 4.3、4.5 秒，與實戰紀錄不符，改為同一刻（3.97 秒）。
+        /// </summary>
+        internal const double ResolveAt = 3.97;
         /// <summary>八個分身出現。</summary>
         internal const double ImagesAppearAt = CastDuration + 1.0;
         /// <summary>三個分身舉手。</summary>

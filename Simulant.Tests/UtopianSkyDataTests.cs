@@ -73,5 +73,12 @@ namespace Simulant.Tests
             };
             Assert.Equal(times.OrderBy(time => time), times);
         }
+
+        [Fact]
+        public void The_boss_resolves_and_vanishes_at_the_fflogs_time()
+        {
+            Assert.Equal(3.97, UtopianSkyData.ResolveAt, 10);
+            Assert.InRange(UtopianSkyData.ResolveAt, UtopianSkyData.CastDuration - 0.3, UtopianSkyData.ImagesAppearAt);
+        }
     }
 }
