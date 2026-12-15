@@ -354,7 +354,12 @@ namespace Simulant.Content.U7a.Presets
                 _reflection.SetEnemyListVisibility(true);
             }, "巫女的映象顯現");
             timeline.At(9.111, () => Scene.PlayMapEffect(0, 8, 4), "鏡中顯影場效結束");
-            timeline.At(10.079, () => Scene.Shiva.ExecuteActionEffect(ActionId.钻石星尘, Scene.Shiva, null, Scene.Party, 8, 2.6f), "鑽石星塵全屏傷害");
+            timeline.At(10.079, () =>
+            {
+                Scene.Shiva.ExecuteActionEffect(ActionId.钻石星尘, Scene.Shiva, null, Scene.Party, 8, 2.6f);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                IncomingHit(ActionId.钻石星尘, AliveParty);
+            }, "鑽石星塵全屏傷害");
         }
 
         private void AddKickAndIceMarkers(SimTimeline timeline)
@@ -491,6 +496,8 @@ namespace Simulant.Content.U7a.Presets
                 var mechanic = HitArea("冰石分散", FlowerCircle, position, 0, result =>
                 {
                     Scene.GroundEffect(ConeHelper + i, ActionId.冰石, position, result.HitActors);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                    IncomingHit(ActionId.冰石, result.HitActors);
                     RefreshStatus(result, StatusId.魔法受伤加重, 1.956f, Scene.Helpers[ConeHelper + i]);
                 }, new[] { slot });
                 mechanic.LockedSnapshot = snapshot;
@@ -528,6 +535,8 @@ namespace Simulant.Content.U7a.Presets
         private void HeavenlyStrike()
         {
             Scene.Shiva.ExecuteActionEffect(ActionId.天降一击, Scene.Shiva, 0, Scene.Party, 8, 3.1f);
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+            IncomingHit(ActionId.天降一击, AliveParty);
             // 效果项 0x1F 指向 Knockback 156；本机在结算包后约 0.79 秒开始位移。
             SimKnockback.Resolve(Scheduler, Scene.Party, KnockbackEffect.RadialFromRow(Center, HeavenlyStrikeKnockback),
                 movementAt: Origin + KnockbackStartsAt,
@@ -559,6 +568,8 @@ namespace Simulant.Content.U7a.Presets
                 var mechanic = HitArea("罪神聖四人分攤", ActionArea.Circle(6), position, 0, result =>
                 {
                     Scene.GroundEffect(ConeHelper + i, ActionId.罪神圣_分摊, position, result.HitActors, 1.6f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                    IncomingHit(ActionId.罪神圣_分摊, result.HitActors);
                     RefreshStatus(result, StatusId.魔法受伤加重, 0.956f, Scene.Helpers[ConeHelper + i]);
                     _icePuddles.Add(this, 2 * wave + i, position, 6, PuddleSpawnAt(wave), PuddleFadeAt(wave), PuddleRemovalAt(wave));
                 }, group);
@@ -765,7 +776,12 @@ namespace Simulant.Content.U7a.Presets
             }, "神聖射線鎖定面向");
             timeline.At(58.068, () =>
                 Scene.Run(HitArea("神聖射線直線分攤", ActionArea.Rectangle(65, 6), Center, _rayHeading,
-                    result => Scene.Shiva.ExecuteActionEffect(ActionId.神圣射线_结算, Scene.Shiva, _rayHeading, result.HitActors, 8, 3.1f),
+                    result =>
+                    {
+                        Scene.Shiva.ExecuteActionEffect(ActionId.神圣射线_结算, Scene.Shiva, _rayHeading, result.HitActors, 8, 3.1f);
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                        IncomingHit(ActionId.神圣射线_结算, result.HitActors);
+                    },
                     Enumerable.Range(0, 8).ToArray())), "神聖射線直線分攤結算");
         }
     }

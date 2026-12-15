@@ -27,6 +27,9 @@ namespace Simulant.Content.U7a.Abilities
                 {
                     var helper = scene.PlaceHelper(index, source, heading);
                     helper.ExecuteActionEffect(action, helper, heading, result.HitActors, 1, 2.1f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。先扣血再上易傷／光層；
+                    // 同一刻的多道扇形在 IncomingHit 裡算同一次出招，不傳首領以外的來源（輔助施法者身上沒有首領的減傷）。
+                    preset.IncomingHit(action, result.HitActors);
                     if (onHit == null)
                         preset.RefreshStatus(result, StatusId.魔法受伤加重, 1.956f, helper);
                     else

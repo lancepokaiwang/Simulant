@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Job = Simulant.Game.FFCS.Client.Game.Character.Job;
 
 namespace Simulant.Content.U7a.Presets
 {
@@ -50,6 +51,7 @@ namespace Simulant.Content.U7a.Presets
         {
             Role8Option(),
             DamageOption(),
+            IncomingOption(),
             new CheckBoxOption(nameof(JpStyle), "日野打法", true,
                 "勾選時各段都用日野打法：鑽石星塵與鏡中奇遇的「日野打法」、光之失控的「日野」解法、鏡子對稱時原地順時針找紅鏡。" +
                 "取消勾選時用各預設原本的國服打法（永久冰晶階段只有日野站位）。"),
@@ -102,6 +104,16 @@ namespace Simulant.Content.U7a.Presets
         public P2完整() : base(24, 9707)
         {
         }
+
+        // 繁中服分支（2026-12-15）：首領傷害（實驗性）。勾選時假隊友的職業與血量上限固定成參考那一場的紀錄；沒勾選時回傳 null，行為不變。
+        // 用 IncomingActive（由最上層決定）：全程串接時子段落的 IncomingMode 可能沒設，不能憑它改隊員職業與血量。〔自訂〕
+        protected override IReadOnlyList<AutoRole> PartyRoles => IncomingActive
+            ? FruDamageData.SlotJob.Select(job => AutoRole.Fixed((Job)job)).ToArray()
+            : null;
+
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingActive
+            ? FruIncomingData.MaxHp.Select(hp => (uint)hp).ToArray()
+            : null;
 
         protected override void PrepareBosses(Action<SimActor> ready)
             => Scene.PrepareIceMaiden(Center, 0, lightForm: false, ready: ready, parked: true);
@@ -162,6 +174,9 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；越早越好，之前加上的護盾不會進帳本。
+            // 〔FF Logs〕P2 資料的零點＝四劍斬開始讀條 − 10.3 秒，和本預設時間軸的零點相同（SlapAt 10.3）；全程串接時 Origin 已是 P2 的零點。
+            StartIncoming(2);
             // 繁中服分支（2026-12-14）：同一首領期間仇恨接續（見 Scene.SetTankTarget）。
             Scene.KeepEnmity = true;
             // 繁中服分支：冰巫女從停放點移到場中（面朝南）出場。
@@ -240,6 +255,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void OnStop()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+            StopIncoming();
             _shivaHealth?.Stop(report: false);
             try
             {

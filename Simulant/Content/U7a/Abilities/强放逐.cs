@@ -43,6 +43,8 @@ namespace Simulant.Content.U7a.Abilities
                     var hit = preset.HitArea(spread ? "放逐分散" : "放逐雙人分攤", ActionArea.Circle(5), position, 0, result =>
                     {
                         scene.GroundEffect(helper, spread ? ActionId.分裂强放逐 : ActionId.强放逐_分摊, position, result.HitActors);
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                        preset.IncomingHit(spread ? ActionId.分裂强放逐 : ActionId.强放逐_分摊, result.HitActors);
                         preset.RefreshStatus(result, StatusId.魔法受伤加重, 1.956f, scene.Helpers[helper]);
                     }, assignment);
                     hit.LockedSnapshot = snapshot;

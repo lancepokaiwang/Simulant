@@ -67,6 +67,8 @@ namespace Simulant.Content.U7a.Presets
         }
 
         private const float FirstCast = 5;
+        // 繁中服分支（2026-12-15）：〔FF Logs〕四劍斬第一擊給坦克的物理受傷加重（4162）持續 15 秒。
+        private const float SlapVulnerabilitySeconds = 15;
         private const double SecondCastAt = FirstCast + 1.7;
         private const float SecondCast = 2.5f;
         private SimActor _firstTarget;
@@ -113,6 +115,11 @@ namespace Simulant.Content.U7a.Presets
                 {
                     _firstTarget = LockedCastTarget(_firstCastTarget, TopEnmity);
                     Scene.Shiva.ExecuteActionEffect(ActionId.四剑斩_第一击, _firstTarget, null, null, 1, 0.6f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕四劍斬第一擊打中的坦克同時得到物理受傷加重（4162，15 秒），
+                    // 先結算這一擊，再上狀態（第一擊自己不吃加倍；第二擊與期間的普攻吃）。沒勾選時不附加（維持原本只提示的行為）。
+                    IncomingHit(ActionId.四剑斩_第一击, new[] { _firstTarget });
+                    if (IncomingActive)
+                        _firstTarget.SetStatus(StatusId.物理受伤加重_四剑斩, SlapVulnerabilitySeconds, 0, Scene.Shiva);
                 }, "四劍斬第一擊")
                 .At(FirstCast + 0.5, () =>
                 {
@@ -135,6 +142,8 @@ namespace Simulant.Content.U7a.Presets
                 {
                     var target = LockedCastTarget(_secondCastTarget, TopEnmity);
                     Scene.Shiva.ExecuteActionEffect(ActionId.四剑斩_第二击, target, null, null, 1, 0.6f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。同一人吃兩擊時，第一擊的物理受傷加重讓這一擊加倍（減傷表 4162）。
+                    IncomingHit(ActionId.四剑斩_第二击, new[] { target });
                     if (ReferenceEquals(target, _firstTarget) && !InvulnerabilityStatuses.Any(status => target.Entity.HasStatus(status)))
                         _host.LogSim("四劍斬兩擊都打在同一人身上：實戰需要無敵，否則會因易傷死亡。");
                 }, "四劍斬第二擊")

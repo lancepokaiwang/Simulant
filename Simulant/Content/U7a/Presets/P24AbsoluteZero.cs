@@ -274,7 +274,12 @@ namespace Simulant.Content.U7a.Presets
                 .At(0, () => CastFrom(Scene.Shiva, (ActionId)AbsoluteZero, CastSeconds), "絕對零度讀條")
                 // 〔FF Logs 兩場〕冰巫女在絕對零度讀完的那一刻（讀條開始後約 10.0 秒、全體傷害前 0.9 秒）變成無法選中。
                 .At(RaidwideAt - 0.9, () => Scene.Shiva.SetTargetable(false), "冰巫女無法選中")
-                .At(RaidwideAt, () => Scene.Shiva.ExecuteActionEffect(AbsoluteZeroHit, Scene.Shiva, null, AliveParty, 8, 2.1f), "絕對零度全體傷害")
+                .At(RaidwideAt, () =>
+                {
+                    Scene.Shiva.ExecuteActionEffect(AbsoluteZeroHit, Scene.Shiva, null, AliveParty, 8, 2.1f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。0x9D8D＝40333。
+                    IncomingHit(AbsoluteZeroHit, "絕對零度", AliveParty);
+                }, "絕對零度全體傷害")
                 .At(KnockbackAt, SwellingFrostKnockback, "擊退並凍結")
                 .At(FreezeAt, FreezeArena, "冰巫女被冰封，場地結冰")
                 .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
@@ -676,6 +681,8 @@ namespace Simulant.Content.U7a.Presets
                 var hit = snapshot.InArea(RayArea, target.Position);
                 var helper = Scene.PlaceHelper(8 + i, target.Position);
                 helper.ExecuteActionEffect(HiemalRay, target.Actor, null, hit.Select(member => member.Actor), 8, 0.6f);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。0x9D41＝40257；被連線的人與被波及的人都吃這一下。
+                IncomingHit(HiemalRay, "光水晶的連線攻擊", hit.Select(member => member.Actor));
                 // 連線攻擊本來就是打被連線的人（紀錄裡約 18% 血量、不附加易傷）；旁邊被波及的人才算失誤。
                 foreach (var member in hit.Where(member => member.Slot != target.Slot).ToArray())
                     PunishHit(member.Slot, "光水晶的連線攻擊", "站在被連線的人旁邊。", helper);

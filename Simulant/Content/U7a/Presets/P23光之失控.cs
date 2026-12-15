@@ -491,7 +491,12 @@ namespace Simulant.Content.U7a.Presets
                 _openingRadius = radius >= 1.5f && !float.IsInfinity(radius) ? radius : DefaultOpeningRadius;
                 MoveAll(slot => OpeningArea(Center, slot, _openingRadius), 4.7, AssignLightAt, urgent: true);
             }, "光之失控讀條及語音");
-            timeline.At(4.971, () => Scene.Shiva.ExecuteActionEffect(ActionId.光之失控, Scene.Shiva, null, Scene.Party, 8, 3.1f), "光之失控全屏傷害");
+            timeline.At(4.971, () =>
+            {
+                Scene.Shiva.ExecuteActionEffect(ActionId.光之失控, Scene.Shiva, null, Scene.Party, 8, 3.1f);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                IncomingHit(ActionId.光之失控, AliveParty);
+            }, "光之失控全屏傷害");
             timeline.At(AssignLightAt, AssignLight, "連線、光之錘、光之重負與初始層數");
             timeline.At(8.045, OpenOuterTowers, "外圈六塔出現");
             timeline.At(8.124, () => Play(Scene.Shiva, 4581), "冰巫女隱去");
@@ -673,6 +678,8 @@ namespace Simulant.Content.U7a.Presets
                     {
                         var helper = Scene.PlaceHelper(side + 6, position);
                         helper.ExecuteActionEffect(ActionId.光流侵蚀, Scene.Party[slot], 0, result.HitActors, 8, 1.6f);
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                        IncomingHit(ActionId.光流侵蚀, result.HitActors);
                         RefreshStatus(result, StatusId.魔法受伤加重, 0.956f, helper);
                         _icePuddles.Add(this, wave * 2 + side, position, PuddleRadius,
                             PuddleSpawnAt(wave), PuddleFadeAt(wave), PuddleRemovalAt(wave));
@@ -769,6 +776,8 @@ namespace Simulant.Content.U7a.Presets
             => HitArea(expected.Length == 1 ? "外圈光塔" : "中央四人塔", TowerArea, center, 0, result =>
             {
                 Scene.GroundEffect(helperIndex, ActionId.侵蚀光, center, result.HitActors);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。外圈六塔與中央四人塔都是侵蝕光（40213）。
+                IncomingHit(ActionId.侵蚀光, result.HitActors);
                 if (result.Participants.Count < expected.Length)
                 {
                     Scene.GroundEffect(helperIndex, ActionId.曝露光, center, Scene.Party);
@@ -832,6 +841,8 @@ namespace Simulant.Content.U7a.Presets
                 {
                     var helper = Scene.PlaceHelper(side + 6, position);
                     helper.ExecuteActionEffect(ActionId.光爆, Scene.Party[slot], 0, result.HitActors, 8, 2.1f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+                    IncomingHit(ActionId.光爆, result.HitActors);
                     死亡刻印.ApplyIfUnderfilled(result, 4, Scene.Shiva);
                     ClearStatus(slot, StatusId.强光之兆);
                     GrantStacks(result, helper);
