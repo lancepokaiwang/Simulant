@@ -1165,7 +1165,7 @@ namespace Simulant.Content.U7a.Presets
                 // 護盾用 SetShieldStatus（受傷就會打破的狀態），帳本吸收完時 BreakShields 才移除得掉。
                 // StatusApplied 會先用中位數登記；這裡再寫一次，改成紀錄裡這一次的實際大小（同一個目標、狀態、施放者只重設量，不會重複）。
                 // 使用者回報（2026-12-15）：假隊友太不痛，原因是護盾量取 p90 偏大；紀錄裡這一次被打破時用實際大小〔FF Logs〕，否則用中位數。
-                Scene.EntityManager.SetShieldStatus(target, planned.Status, planned.Seconds, 0, source);
+                Scene.EntityManager.SetShieldStatus(target, planned.Status, planned.Seconds, IncomingStatusParam(planned.Status), source);
                 var amount = planned.Shield > 0 ? planned.Shield : size;
                 state.Ledger.Add(target.Id, planned.Status, source.Id, amount * HpScale(target.Entity.MaxHP, planned.Target));
                 RefreshShieldBar(state, target, ReadIncomingStatuses(state, target));
@@ -1176,6 +1176,14 @@ namespace Simulant.Content.U7a.Presets
                 ApplyIncomingOverwrites(state);
             }
         }
+
+        /// <summary>
+        /// 假隊友加上狀態時的參數。血印（2642）、泛血印（2643）的參數是層數，遊戲依層數顯示圖示；給 0 時圖示不對（使用者回報，2026-12-15）。
+        /// 〔記錄檔〕繁中服的記錄檔裡，這兩個狀態加上時一律是 5 層，護盾每用完一層減 1（5→1）。
+        /// 首領傷害把整個護盾當成一筆帳，吸收的過程中不減層數，圖示維持 5 層，直到帳本用完被打破。其他狀態給 0（和原本相同）。
+        /// </summary>
+        private static ushort IncomingStatusParam(ushort status)
+            => status == 2642 || status == 2643 ? (ushort)5 : (ushort)0;
 
         private void PlayIncomingCast(IncomingState state, PlannedCast cast)
         {
