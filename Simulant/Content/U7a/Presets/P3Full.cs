@@ -33,6 +33,9 @@ namespace Simulant.Content.U7a.Presets
     //   時間壓縮·絕開始讀條 22.60、脈衝星震波開始讀條 83.79、黑色光環開始讀條 91.95／結算 97.13、延遲詠唱・遞進開始讀條 104.32、
     //   黑暗大水花（啟示的第一個讀條）開始 109.46、記憶終結開始讀條 162.11、暗之巫女無法選中 175.64、P4 希瓦可選中 181.05。
     //   和上面 cactbot／BossMod 推得的值相差都在 0.4 秒內。啟示預設的最後脈衝星震波（109.46＋43.96＝153.42）與紀錄完全一致。
+    // 2026-12-14 用 9 場公開通關紀錄（FF Logs）的中位數對照（docs/開發說明/08-首領時間軸對照.md 的 P3 段）：
+    //   啟示的起點改成 9 場中位數 109.63、第一次脈衝星震波 83.90、記憶終結 162.11，補上暗之巫女的普攻（P3Schedule），
+    //   暗之巫女只在紀錄裡被拉動過的空檔可被拉動（P3Schedule.MovableWindows）。
     // 〔自訂〕的部分：隊員在各段之間怎麼走位、黑色光環的站位（坦克在首領正面、其他人在背後）、
     //         地獄審判後血量幾秒補滿。這些沒有資料來源。
     [PhaseSelectionOrder(3.9)]
@@ -41,14 +44,15 @@ namespace Simulant.Content.U7a.Presets
         public override PhaseData Phase => Scene.P3;
         public override string Name => "P3 完整";
         public override string Author => "Claude（串接現有預設並補上缺少的段落）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 12);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 14);
         public override string Description => "繁中版新增，沒有實戰記錄檔可對照。\n\n" +
             "依實戰順序連續演出：融合 → 地獄審判 → 時間壓縮·絕＋破盾一擊 → 脈衝星震波 → 黑色光環 → 啟示（含暗夜舞蹈）→ 脈衝星震波 → 記憶終結讀條，全長約 3 分鐘。\n" +
             "時間壓縮與啟示沿用你在「P3-1」「P3-2」單獨練習時選的選項（開場加速除外）。\n\n" +
             "補上的段落：\n" +
             "· 地獄審判：全隊血量變成 1，幾秒後補滿（只是演出）。\n" +
             "· 黑色光環：首領對一仇放扇形，兩位坦克要一起吃，其他人不能被打到。只判定你自己。\n" +
-            "· 脈衝星震波、記憶終結：全體傷害，只有讀條與演出。記憶終結是狂暴：不計算血量時當作已經打到 20% 以下，只有全體傷害；勾選依輸出扣血時暗之巫女還有 20% 以上就全員陣亡。\n\n" +
+            "· 脈衝星震波、記憶終結：全體傷害，只有讀條與演出。記憶終結是狂暴：不計算血量時當作已經打到 20% 以下，只有全體傷害；勾選依輸出扣血時暗之巫女還有 20% 以上就全員陣亡。\n" +
+            "· 暗之巫女只在紀錄裡被拉動過的三個時段（約 101.0～102.6 秒、152.2～154.0 秒、161.5～162.7 秒）會被你拉動，其他時間只面向一仇。\n\n" +
             "各段的時間取自公開的時間軸；段落之間隊員走位的時機與黑色光環的站位是自訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
@@ -69,16 +73,18 @@ namespace Simulant.Content.U7a.Presets
         private const double HealedAt = HellsJudgmentCastAt + HellsJudgmentCast + 3;
         private const double RelativityAt = 22.60;
         // 〔FF Logs〕各讀條開始的時間與黑色光環結算的時間。
-        private const float PulsarCast = 5;
-        private const double FirstPulsarCastAt = 83.79;
+        // 繁中服分支（2026-12-14）：〔FF Logs〕9 場中位數 83.90（原 83.79，一場紀錄；差 0.11 秒在門檻內）。
+        // 改的原因是新加的普攻（P3Schedule.AutoAttacks 的 83.81）：9 場都是普攻在前、讀條在後，原值會讓普攻落在讀條開始之後。
+        private const double FirstPulsarCastAt = 83.90;
         private const float BlackHaloCast = 5;
         private const double BlackHaloCastAt = 91.95;
         private const double BlackHaloHitAt = 97.13;
         private const double RefrainCastAt = 104.32;
-        private const double ApocalypseAt = 109.46;
-        // 啟示預設在 43.96 秒開始讀最後的脈衝星震波。
-        private const double LastPulsarHitAt = ApocalypseAt + 43.96 + PulsarCast;
-        private const double EnrageCastAt = LastPulsarHitAt + 3.7;
+        // 繁中服分支（2026-12-14）：〔FF Logs〕9 場中位數 109.63（原 109.46，一場紀錄），見 P3Schedule.ApocalypseAt。
+        private const double ApocalypseAt = P3Schedule.ApocalypseAt;
+        // 繁中服分支（2026-12-14）：〔FF Logs〕9 場中位數 162.11。原本是「啟示的最後脈衝星震波結算＋3.7」（162.12），
+        // 啟示的起點延後 0.17 秒後照原算法會變成 162.29（讀完 172.29，比中位數 172.07 晚 0.22 秒），所以改成直接用中位數。
+        private const double EnrageCastAt = 162.11;
         private const float EnrageCast = 10;
         private const double BossLeavesAt = 175.64;
         private const double EndsAt = BossLeavesAt + 1;
@@ -150,8 +156,9 @@ namespace Simulant.Content.U7a.Presets
         }
 
         // ── 暗之巫女的位置與面向〔九場〕（九場 FF Logs 公開通關紀錄都相同）──
-        // 在南 10 米、面朝北出現；21.49 秒瞬移到場中；時間壓縮期間不跟隨一仇；脈衝星震波起到啟示開始跟隨；
-        // 啟示由那一段自己處理跳躍，最後的脈衝星震波起又跟隨一仇。
+        // 在南 10 米、面朝北出現；21.49 秒瞬移到場中；時間壓縮期間不跟隨一仇；啟示期間不跟隨一仇（跳躍由那一段自己處理）。
+        // 繁中服分支（2026-12-14）：其餘時間只面向一仇，只有 P3Schedule.MovableWindows 的空檔可被拉動（原本出現到瞬移、
+        // 脈衝星震波到啟示開始、最後的脈衝星震波起都跟隨一仇；9 場紀錄裡這些時段只有空檔內被拉動過）。
         private static readonly Vector2 OracleStart = new Vector2(0, 10);
         private const double TeleportAt = 21.49;
 
@@ -182,7 +189,8 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Oracle.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Oracle);
                 Scene.SetCombatTarget(Scene.Oracle);
-                FollowTank(Scene.Oracle);
+                // 繁中服分支（2026-12-14）：原本 FollowTank；〔FF Logs〕9 場在出現到瞬移之間都沒有被拉動，只面向一仇。
+                TurnToTank(Scene.Oracle);
                 if (DamageActive)
                 {
                     _health = new BossHealth(this, "暗之巫女", Scene.Oracle, FruDamageData.P3, floor: 1);
@@ -204,7 +212,8 @@ namespace Simulant.Content.U7a.Presets
 
             timeline.At(FirstPulsarCastAt, () =>
             {
-                FollowTank(Scene.Oracle);
+                // 繁中服分支（2026-12-14）：原本 FollowTank；之後只在空檔（P3Schedule.MovableWindows）可被拉動。
+                TurnToTank(Scene.Oracle);
                 Scene.Oracle.Cast(ActionId.脉冲星震波, target: Scene.Oracle);
                 // 〔自訂〕坦克到首領正面（北），其他人到背後（南），準備黑色光環。
                 MoveAll(HaloPosition, BlackHaloCastAt, BlackHaloHitAt + 0.3);
@@ -219,7 +228,21 @@ namespace Simulant.Content.U7a.Presets
             }, "延遲詠唱・遞進讀條");
             timeline.At(ApocalypseAt - 0.1, () => HoldBoss(Scene.Oracle), "啟示期間暗之巫女不跟隨一仇");
             _apocalypse.EmbedInto(timeline, this, ApocalypseAt, 0.5);
-            timeline.At(ApocalypseAt + 43.96, () => FollowTank(Scene.Oracle), "最後的脈衝星震波起跟隨一仇");
+            // 繁中服分支（2026-12-14）：暗之巫女只在紀錄裡真的被拉動過的空檔可被拉動，其他時間只面向一仇（見 P3Schedule.MovableWindows）。
+            // 同一時刻的節點依加入順序執行（SimTimeline），所以空檔節點排在 P3-2 嵌入之後，和 P3-2 同一時刻的節點相比一定後執行。
+            // P3-2（P32启示）自己不改首領的跟隨方式（沒有 FollowTank／TurnToTank／HoldBoss／FollowTopEnmity），
+            // 它最後一次移動首領是至黑之舞的跳躍（P3-2 的 39.599 秒 Knockback，P3 完整約 149.2 秒），在第二個空檔之前。
+            // 第二個空檔（152.23～153.95，P3-2 的 42.60～44.32 秒）開始時把上面的 HoldBoss 改成可拉動，結束時回到只面向一仇。
+            // 原本「最後的脈衝星震波起跟隨一仇」（P3-2 的 43.96 秒）落在這個空檔裡，改成只面向一仇會提早收掉空檔，所以不再另排
+            // （脈衝星震波讀條中首領本來就不移動，空檔結束節點就是回到只面向一仇的時刻）。
+            foreach (var window in P3Schedule.MovableWindows)
+            {
+                timeline.At(window.Start, () => FollowTank(Scene.Oracle), "空檔：暗之巫女可被拉動");
+                timeline.At(window.End, () => TurnToTank(Scene.Oracle), "空檔結束：暗之巫女只面向一仇");
+            }
+            // 繁中服分支（2026-12-14）：〔FF Logs〕9 場紀錄的暗之巫女普攻（原本沒有）。啟示段內的三次由 P3-2 自己放（P3Schedule.ApocalypseAutoAttacks）。
+            foreach (var time in P3Schedule.AutoAttacks)
+                timeline.At(time, () => AttackTopEnmity(ActionId.AA_P3), "暗之巫女普攻");
 
             timeline.At(EnrageCastAt, () => CastFrom(Scene.Oracle, (ActionId)MemorysEnd, EnrageCast), "記憶終結讀條（狂暴）");
             timeline.At(EnrageCastAt + EnrageCast, () =>

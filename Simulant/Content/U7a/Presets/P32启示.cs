@@ -229,6 +229,11 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(43.56, () => ResolveWater(2), "第三輪四人水分攤");
             timeline.At(43.65, () => MoveAll(_ => AfterFinalStack(_dance), 45.2, 49.1), "分攤結束後回到 Boss 身後集合");
             timeline.At(43.96, () => Scene.Oracle.Cast(ActionId.脉冲星震波, target: Scene.Oracle), "脈衝星震波讀條");
+            // 繁中服分支（2026-12-14）：〔FF Logs〕9 場紀錄的暗之巫女普攻（原本沒有，見 P3Schedule.ApocalypseAutoAttacks）。
+            // 單獨練習與串接（P3 完整、全程）都由這裡放；P3 完整自己不放這三次，所以不會重複。
+            // 單獨練習時打的是開場 SetCombatTarget 登記的預設仇恨表的一仇（MT）。
+            foreach (var time in P3Schedule.ApocalypseAutoAttacks)
+                timeline.At(time, () => AttackTopEnmity(ActionId.AA_P3), "暗之巫女普攻");
             timeline.At(49.1, Complete, "完成啟示練習");
             return timeline;
         }
