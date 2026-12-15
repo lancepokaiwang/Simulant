@@ -259,19 +259,21 @@ namespace Simulant.Content.U7a.Presets
         }
 
         /// <summary>首領的一招打到 hit 裡的人。沒勾選、還沒開始、或資料裡沒有這一招時不做事。名稱用遊戲的技能表。source 見另一個多載。</summary>
-        internal void IncomingHit(ActionId action, IEnumerable<SimActor> hit, SimActor source = null)
+        internal void IncomingHit(ActionId action, IEnumerable<SimActor> hit, SimActor source = null, bool shared = false)
         {
             if (Incoming == null)
                 return;
-            IncomingHit((uint)action, ActionName((uint)action, action.ToString()), hit, source);
+            IncomingHit((uint)action, ActionName((uint)action, action.ToString()), hit, source, shared);
         }
 
         /// <summary>
         /// 首領的一招打到 hit 裡的人（已陣亡、不在小隊裡的略過）。沒勾選、還沒開始、或資料裡沒有這一招時不做事；不會拋出例外。
         /// source：出這一招的首領，讀它身上的狀態當首領方的減傷（雪仇、牽制、昏亂…）；沒給時用目前階段的主要首領。
         /// 繁中服分支（2026-12-15）：P4 有兩個首領，對暗之巫女的雪仇只減暗之巫女的招式，所以要能指定。
+        /// shared：分攤的招式。資料的比例是一個人單吃的量，被打到的（存活的）人數是 n 時每人扣 1/n。
+        /// 用在黑色光環（2026-12-15 使用者回報）：〔FF Logs〕9 場裡 8 場只有一位坦克吃，兩人一起吃的那一場未減傷約 34.9 萬，是單吃（55.8～74.4 萬）的一半左右。
         /// </summary>
-        internal void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source = null)
+        internal void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source = null, bool shared = false)
         {
             var state = Incoming;
             if (state == null || hit == null)
@@ -294,7 +296,9 @@ namespace Simulant.Content.U7a.Presets
                 var bossTarget = source != null && second != null && source.Id == second.Id ? -2 : -1;
                 var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, boss);
                 var outcomes = new List<IncomingOutcome>();
-                foreach (var actor in hit.Distinct().ToArray())
+                var targets = hit.Distinct().ToArray();
+                var share = shared ? Math.Max(1, targets.Count(actor => IncomingSlotOf(actor) >= 0 && IsAlive(IncomingSlotOf(actor)))) : 1;
+                foreach (var actor in targets)
                 {
                     var slot = IncomingSlotOf(actor);
                     if (slot < 0 || !IsAlive(slot))
@@ -302,7 +306,7 @@ namespace Simulant.Content.U7a.Presets
                     try
                     {
                         var statuses = ReadIncomingStatuses(state, actor);
-                        var raw = (slot < 2 ? ability.Tank : ability.NonTank) * actor.Entity.MaxHP;
+                        var raw = (slot < 2 ? ability.Tank : ability.NonTank) * actor.Entity.MaxHP / share;
                         var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, FruIncomingData.Mitigations);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
                         outcome.BossTarget = bossTarget;

@@ -391,6 +391,12 @@ namespace Simulant.Content.U7a.Presets
                 ShivaActions.Kick(this, _reflection, kick, Axe ? ActionArea.Circle(16) : ShivaActions.KickDonut);
                 foreach (var slot in Marked)
                     Move(slot, IceMarkerArea(Center, slot), 21.02, 21.30, urgent: true);
+                // 繁中服分支（2026-12-15，使用者回報）：無標四人在斧踢／鐮踢結算後就立刻往場中走〔攻略〕「讀條完後要立刻走回場中，否則可能吃到外圍 AOE」。
+                // 原本等到扇形鎖定（19.751）才走：斧踢時站在 16.5 米外的人要在 1.77 秒內走約 13 米，超過跑速（6 米／秒），
+                // 引導扇形的位置又在第一批冰柱（21.709，半徑 10）裡面，MT 在全程裡被冰柱打到。
+                // 沿自己的方向往內走，扇形朝向不變；扇形打離中心最近的四人，有標的四人同時往外，選中的人也不變。
+                foreach (var slot in Unmarked)
+                    Move(slot, IceMarkerArea(Center, slot), 21.52, 21.72, urgent: true);
             }, "斧踢或鐮踢結算與冰石外放");
             timeline.At(19.751, () =>
             {

@@ -242,6 +242,10 @@ namespace Simulant.Content.U7a.Presets
             if (IncomingActive)
                 timeline.At(FirstPulsarCastAt + PulsarCast, () => IncomingHit(ActionId.脉冲星震波, AliveParty), "脈衝星震波結算");
             timeline.At(BlackHaloCastAt, CastBlackHalo, "黑色光環讀條");
+            // 繁中服分支（2026-12-15，使用者決定）：首領傷害勾選時，兩位坦克一起吃黑色光環。參考那一場是 MT 單吃，ST 這時沒有開減傷，
+            // 平分後 ST 仍會被打死，所以讀條開始時替假 ST 開鐵壁＋極致防禦〔自訂〕。ST 是練習者本人時不開（自己開）。只在勾選時排這個節點。
+            if (IncomingActive)
+                timeline.At(BlackHaloCastAt, GiveHaloShareMitigation, "首領傷害：假 ST 黑色光環減傷（自訂）");
             timeline.At(BlackHaloHitAt, ResolveBlackHalo, "黑色光環判定");
             timeline.At(RefrainCastAt, () =>
             {
@@ -341,6 +345,22 @@ namespace Simulant.Content.U7a.Presets
             ShowHeadMarker(target, HeadMarkerData.BlackHalo); // 繁中服分支：〔FF Logs〕讀條開始時黑色光環標記
         }
 
+        /// <summary>
+        /// 假 ST 分攤黑色光環用的減傷〔自訂〕：鐵壁（1191，20 秒）＋極致防禦（3829，15 秒），減傷值見 FruIncomingData.Mitigations。
+        /// 平分後一人約 1.3 倍血量上限，加上這兩個（連同參考那一場已有的堅角清汁）約扣 55%，可以活。
+        /// </summary>
+        private void GiveHaloShareMitigation()
+        {
+            const int st = 1;
+            if (!IsDemo && Self == st)
+                return;
+            if (!IsAlive(st))
+                return;
+            var actor = Scene.Party[st];
+            actor.SetStatus(1191, 20, 0, actor);
+            actor.SetStatus(3829, 15, 0, actor);
+        }
+
         private void ResolveBlackHalo()
         {
             var target = LockedCastTarget(_haloTarget, HaloTarget);
@@ -352,7 +372,8 @@ namespace Simulant.Content.U7a.Presets
             var hit = PartySnapshot.Capture(Scene.Party).InArea(BlackHaloArea, origin, heading);
             Scene.Oracle.ExecuteActionEffect(BlackHalo, target, heading, hit.Select(member => member.Actor), 8, 0.6f);
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕黑色光環 40290（資料 97.50 秒）；非坦克被打到的處罰照舊。
-            IncomingHit(BlackHalo, "黑色光環", hit.Select(member => member.Actor).ToArray());
+            // 分攤（2026-12-15 使用者回報）：被打到的人平分，見 IncomingHit 的 shared。
+            IncomingHit(BlackHalo, "黑色光環", hit.Select(member => member.Actor).ToArray(), shared: true);
 
             const string name = "黑色光環";
             // 〔FF Logs〕九場紀錄裡黑色光環一下約是血量上限的 237%：非坦克被打到必死。
