@@ -94,6 +94,7 @@ namespace Simulant.Content.U7a.Presets
                     SlotById = slotById,
                     PracticeSlot = self,
                     Demo = demo,
+                    Replay = IsReplay,
                     StandInJobMatches = standInJobMatches,
                     PracticeJob = practiceJob,
                 };
@@ -125,6 +126,16 @@ namespace Simulant.Content.U7a.Presets
             catch (Exception error)
             {
                 _host.LogWarning("【首領傷害】開啟失敗：" + error.Message);
+                // 最終審查（2026-12-15）：失敗時帳本、掛鉤、部分計畫可能已經設好，整個關掉，不留在半啟動的狀態
+                // （已排程的計畫看 state.Active，關掉後不再執行）。清理再失敗只記警告。
+                try
+                {
+                    StopIncoming();
+                }
+                catch (Exception cleanup)
+                {
+                    _host.LogWarning("【首領傷害】開啟失敗後的清理也失敗：" + cleanup.Message);
+                }
             }
         }
 
@@ -566,6 +577,8 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>
         /// StatusApplied 的訂閱者：只收受傷就會打破的護盾，算出量寫入帳本，不做其他事（可能在管理器的鎖內執行）。
         /// 量＝ShieldSize × HpScale(目標)；表裡沒有的用目標血量上限的 10%〔自訂〕並記一次警告，讓每個護盾都有帳，吸收完才會被打破。
+        /// 不是護盾、但受傷就消失的減傷狀態（在減傷表、不在護盾量表，例如侍的 3853）登記量 0、不記警告：
+        /// 下一次被打到時帳本回報「用完」，由 BreakShields 移除，和遊戲裡「被打一下就消失」相同（最終審查，2026-12-15）。
         /// 同一個護盾再加上一次時重新登記（遊戲裡重新施放也會刷新護盾量，控制者裁定）。
         /// </summary>
         private void OnIncomingStatusApplied(IncomingState state, CharacterEntity actor, ushort statusId, CharacterEntity source, bool breaksOnDamage)
@@ -577,6 +590,8 @@ namespace Simulant.Content.U7a.Presets
             double amount;
             if (FruIncomingData.ShieldSize.TryGetValue(statusId, out var size))
                 amount = size * HpScale(actor.MaxHP, slot);
+            else if (FruIncomingData.Mitigations.ContainsKey(statusId))
+                amount = 0;
             else
             {
                 amount = 0.10 * actor.MaxHP;
@@ -670,7 +685,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 // 自然回復不是職業技能，示範替身的職業和紀錄不同時也照放（練習者本人的在 PlayIncomingHeal 排除）。
                 var item = new PlanItem(heal.At, heal.Source, heal.Target, 0, 0);
-                if (!Allowed(item, heal.Ability == FruIncomingData.RegenerationAbility, out var skippedHeal))
+                if (!IsReplayPracticeRegeneration(state, heal) && !Allowed(item, heal.Ability == FruIncomingData.RegenerationAbility, out var skippedHeal))
                 {
                     if (skippedHeal)
                         skippedHeals++;
@@ -763,10 +778,11 @@ namespace Simulant.Content.U7a.Presets
         {
             if (!state.Active || (heal.Source >= 0 && !IsAlive(heal.Source)) || !IsAlive(heal.Target))
                 return;
-            // 練習者本人的自然回復不放：練習者用外掛自己的自然回復（規格）。
-            if (heal.Ability == FruIncomingData.RegenerationAbility && heal.Target == state.PracticeSlot && !state.Demo)
+            // 練習者本人的自然回復不放：練習者用外掛自己的自然回復（規格）。重播時例外，見 IsReplayPracticeRegeneration。
+            var replayRegeneration = IsReplayPracticeRegeneration(state, heal);
+            if (!replayRegeneration && heal.Ability == FruIncomingData.RegenerationAbility && heal.Target == state.PracticeSlot && !state.Demo)
                 return;
-            var factor = IncomingPlan.HealFactor(heal.Source, state.PracticeSlot, state.Demo);
+            var factor = replayRegeneration ? 1 : IncomingPlan.HealFactor(heal.Source, state.PracticeSlot, state.Demo);
             if (factor == 0)
                 return;
             var target = Scene.Party[heal.Target];
@@ -777,6 +793,14 @@ namespace Simulant.Content.U7a.Presets
             var status = heal.Tick && heal.Ability >= 1000000 ? (ushort)(heal.Ability - 1000000) : (ushort)0;
             ShowIncomingNumber(state, target, status, true, amount, heal.Source >= 0 ? Scene.Party[heal.Source].Id : target.Id);
         }
+
+        /// <summary>
+        /// 重播一場非示範的紀錄時，練習者那一格的自然回復照紀錄放（最終審查，2026-12-15）。
+        /// 重播時那一格由替身站位、本人旁觀，外掛自己的自然回復（SimActionService.RecoverVitals）只作用在本機角色，替身完全沒有自然回復；
+        /// 照紀錄放才和原本那一場（本人有外掛的自然回復，每 3 秒 1%）相近。即時練習（不是重播）時不放，維持規格。
+        /// </summary>
+        private static bool IsReplayPracticeRegeneration(IncomingState state, PlannedHeal heal)
+            => state.Replay && !state.Demo && heal.Ability == FruIncomingData.RegenerationAbility && heal.Target == state.PracticeSlot;
 
         private static PlanItem ToPlanItem(PlannedStatus planned)
             => new PlanItem(planned.At, planned.Source, planned.Target, planned.Status, planned.Buster);
@@ -931,6 +955,8 @@ namespace Simulant.Content.U7a.Presets
             internal IReadOnlyDictionary<uint, int> SlotById;
             internal int PracticeSlot;
             internal bool Demo;
+            /// <summary>這一場是重播（開始時記下）。</summary>
+            internal bool Replay;
             internal bool StandInJobMatches;
             internal uint PracticeJob;
             internal Dictionary<uint, double> PracticeHeals;

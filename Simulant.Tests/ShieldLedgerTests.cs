@@ -78,6 +78,23 @@ namespace Simulant.Tests {
       Assert.Equal(0, l.Absorb(2, 1000, AllActive, NewReport()));
     }
 
+    // 受傷就消失、但不是護盾的減傷狀態（例如侍的 3853）用量 0 登記：被打到時不吸收，回報用完（執行時由 BreakShields 移除）。
+    [Fact]
+    public void ZeroAmountEntryDepletesWithoutAbsorbing() {
+      var l = new ShieldLedger();
+      l.Add(1, 3853, 9, 0);
+      var rep = NewReport();
+      Assert.Equal(12000, l.Absorb(1, 12000, AllActive, rep));
+      Assert.Single(rep);
+      Assert.Equal((ushort)3853, rep[0].Status);
+      Assert.Equal(0, rep[0].Absorbed);
+      Assert.True(rep[0].Depleted);
+      // 已移除：下一次不再回報。
+      rep = NewReport();
+      Assert.Equal(12000, l.Absorb(1, 12000, AllActive, rep));
+      Assert.Empty(rep);
+    }
+
     [Fact]
     public void ClearRemovesAll() {
       var l = new ShieldLedger();

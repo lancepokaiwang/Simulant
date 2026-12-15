@@ -87,6 +87,8 @@ namespace Simulant.Content.U7a.Presets
         private const double ConeInterval = CyclonicBreakData.ConeInterval;
         private const double TankbusterCastAt = CyclonicBreakData.BossTankbusterCastAt;
         private const float TankbusterCastDuration = CyclonicBreakData.TankbusterCastDuration;
+        // 繁中服分支（2026-12-15）：連鎖爆印銘刻從讀條開始到結算（附加連鎖爆印）的延遲。〔FF Logs〕上面那一場 19.249 秒開始讀條、24.246 秒附加連鎖爆印，
+        // 相差約 5.0 秒（讀條顯示 4.7 秒）。結算節點與首領傷害的死刑命中時間（IncomingBuster 的 hitAt）共用這個值。
         private const double TankbusterResolveDelay = 5.0;
         private const float PowderMarkDuration = CyclonicBreakData.PowderMarkDuration;
 
@@ -197,8 +199,8 @@ namespace Simulant.Content.U7a.Presets
             _tankbusterTarget = TopEnmity();
             Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCastDuration, executeOnFinish: false);
             ShowHeadMarker(_tankbusterTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕讀條開始時死刑標記
-            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：照被打的坦克排那一組死刑減傷，命中時間＝讀條開始＋ 5.0 秒（本段在 TankbusterCastAt + 5.0 才結算，
-            // 讀條 4.7 秒之後多 0.3 秒，和扇形連發讀條結算同樣的延遲），要和 ResolveTankbuster 的時間一致。
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：照被打的坦克排那一組死刑減傷，命中時間＝讀條開始＋ TankbusterResolveDelay（5.0 秒，來源見該常數），
+            // 要和 ResolveTankbuster 的時間一致。
             IncomingBuster(1, _tankbusterTarget, Now + TankbusterResolveDelay);
         }
 
