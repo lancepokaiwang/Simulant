@@ -149,6 +149,8 @@ namespace Simulant.Content.U7a.Presets
         private const int TowerPlayers = 2;
         private static readonly ActionArea TowerArea = ActionArea.Circle(4);
         private readonly int[] _towerStates = { -1, -1 };
+        // 繁中服分支（2026-12-15）：〔FF Logs〕真夜舞蹈（最遠）給的物理受傷加重 9 場都是 3.96～3.98 秒（紀錄的附加到移除），取 4 秒。只用在首領傷害。
+        private const float DanceVulnerabilitySeconds = 4;
 
         protected override void PrepareExercise() => AssignPositions(Self, Initial, Solution, HourglassSwap,
             SquareSwap, TankBait, Wing, Random, WaterSwap, WaterRows);
@@ -165,6 +167,9 @@ namespace Simulant.Content.U7a.Presets
                     Icon(slot, 62);
                 MoveAll(InitialPosition, 5.4, 5.8);
             }, "光與暗的龍詩雙讀條");
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事（只有 P4 完整與全程有這個選項，串接時開場加速固定關閉）。
+            // 〔FF Logs〕光與暗的龍詩（光）40239 是冰巫女的全體傷害，參考那一場在讀條開始後 4.98 秒（P4 33.82；本段在 P4 完整的 28.84 開始）。
+            timeline.At(4.98, () => IncomingHit(ActionId.光与暗的龙诗_光, AliveParty, Scene.Shiva), "光與暗的龍詩：全體傷害");
             timeline.At(5, () =>
             {
                 foreach (var slot in Waters)
@@ -217,7 +222,8 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(24.12, () =>
             {
                 foreach (var target in Waters)
-                    Scene.Run(DarkWaterStack(Roles[target] + "的黑暗狂水", target, Group(Quadrants[target])));
+                    // 繁中服分支（2026-12-15）：首領傷害的出招首領是暗之巫女〔FF Logs〕。
+                    Scene.Run(DarkWaterStack(Roles[target] + "的黑暗狂水", target, Group(Quadrants[target]), Scene.Oracle));
             }, "兩組黑暗狂水判定");
             timeline.At(24.2, () =>
             {
@@ -291,7 +297,12 @@ namespace Simulant.Content.U7a.Presets
                 {
                     RequiredPlayers = TowerPlayers,
                     Check = members => members.Any(p => !Cycle.Contains(p.Slot)) ? "無連線玩家不應踩塔。" : null,
-                    Visual = result => Scene.PointEffect(helper, ActionId.侵蚀光, point, hitTargets: result.HitActors),
+                    Visual = result =>
+                    {
+                        Scene.PointEffect(helper, ActionId.侵蚀光, point, hitTargets: result.HitActors);
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕侵蝕光 40213，冰巫女的輔助施放。
+                        IncomingHit(ActionId.侵蚀光, result.HitActors, Scene.Shiva);
+                    },
                     Failed = result => Report(result.DescribeFailure("雙人塔", expected)
                         .WithAttribution(expected.Contains(Self) != result.Participants.Any(p => p.Slot == Self)
                             ? new[] { Self } : Array.Empty<int>()), result)
@@ -311,6 +322,13 @@ namespace Simulant.Content.U7a.Presets
                     ActionArea.Cone(60, 60), heading);
                 bait.LockedSnapshot = snapshot;
                 bait.MaxPlayers = 1;
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕光之波動（引導）40190，冰巫女的輔助施放，打到引導的人。
+                var baitVisual = bait.Visual;
+                bait.Visual = result =>
+                {
+                    baitVisual?.Invoke(result);
+                    IncomingHit(ActionId.光之波动_引导, result.HitActors, Scene.Shiva);
+                };
                 bait.Check = _ => Cycle.Contains(target.Slot) ? "連線玩家不應引導光之波動。" : null;
                 bait.Failed = result => Report(result.DescribeFailure("光之波動扇形", new[] { target.Slot }, target.Slot)
                     .WithAttribution(target.Slot == Self || result.Participants.Any(p => p.Slot == Self)
@@ -337,6 +355,14 @@ namespace Simulant.Content.U7a.Presets
                 second && target == _firstHit && !invulnerable ? "連續承受兩次死刑，需要本職業無敵。" : null;
             mechanic.Visual = result =>
             {
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。這裡的 Visual 取代了 Spread 內建的那一份，所以要自己呼叫。
+                // 〔FF Logs〕真夜舞蹈（最遠）40284／（最近）40285，暗之巫女。最遠打中的坦克得到物理受傷加重（2940，4 秒，施放者暗之巫女），
+                // 3.2 秒後的最近（減傷表 2940：物理 ×2.84）落在同一人身上時就吃到。只在勾選時附加；已陣亡的不附加。
+                // 原本附加的暗屬性耐性大幅降低（3323，10 秒）不在減傷表裡（紀錄裡不影響這兩招），不會重複加倍。
+                var dance = second ? ActionId.真夜舞蹈_最近 : ActionId.真夜舞蹈_最远;
+                IncomingHit(dance, result.HitActors, Scene.Oracle);
+                if (!second && IncomingActive && IsAlive(target))
+                    Scene.Party[target].SetStatus(StatusId.物理受伤加重, DanceVulnerabilitySeconds, 0, Scene.Oracle);
                 Scene.Oracle.ActorMove(Scene.Oracle.Entity.Pos3D, heading, 0);
                 Scene.Oracle.ExecuteActionEffect(second ? ActionId.真夜舞蹈_最近 : ActionId.真夜舞蹈_最远, Scene.Party[target], heading, result.HitActors);
                 // 真夜舞蹈波及队员时，模拟沿用碎灵一击的击退距离和速度。

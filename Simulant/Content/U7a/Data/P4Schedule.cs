@@ -67,5 +67,18 @@ namespace Simulant.Content.U7a.Data
         /// 依輸出扣血時兩位首領都已歸零也不讀（紀錄裡 7 場在 165.48～165.78 轉場、沒有讀狂暴），165.66 照常轉場；已經結束時也不讀。
         /// </summary>
         internal static bool EnrageCastStarts(bool ended, bool damageActive, bool bothZeroed) => !ended && damageActive && !bothZeroed;
+
+        /// <summary>
+        /// 忘卻的此岸（40174，水晶 17841 讀條，全體傷害）讀條開始到結算的秒數（繁中服分支，2026-12-15，首領傷害）。
+        /// 〔FF Logs〕9 場 P4 的四次都在 4.96～5.00（參考那一場 4.98、4.98、4.99、4.99），取 4.98。
+        /// P4 完整的第一、二次（19.44、58.26 讀條）與時間結晶（P4-2）11 秒的那一次用它排結算。
+        /// </summary>
+        internal const double EdgeHitDelay = 4.98;
+
+        /// <summary>
+        /// 第四次忘卻的此岸開始讀條（P4 完整的時間）。〔FF Logs〕9 場都有，155.15～155.55，中位數 155.40（參考那一場 155.19）。
+        /// 原本兩個預設都沒有這一次（cactbot 時間軸的 P4 完整只列兩次、時間結晶只有一次）；繁中服分支（2026-12-15）在 P4 完整補上讀條與結算。
+        /// </summary>
+        internal const double FourthEdgeCastAt = 155.40;
     }
 }

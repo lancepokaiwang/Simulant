@@ -177,6 +177,14 @@ namespace Simulant.Content.U7a.Presets
         private bool _markersOwned;
         private int _mistakes;
 
+        // 繁中服分支（2026-12-15）：首領傷害（實驗性）。本預設不是 U7aPreset 的子類別，所以經由串接它的預設（P4 完整）結算：
+        // 那邊有首領傷害的狀態（P4 完整呼叫 StartIncoming(4)，全程時狀態在最上層，經由 _root 共用）。單獨練習時沒有這個選項，_incomingHost 是 null，不做事。
+        private U7aPreset _incomingHost;
+
+        /// <summary>首領傷害：見 U7aPreset.IncomingHit。source＝出招的首領（暗之巫女的招式傳 Scene.Oracle，冰巫女的傳 Scene.Shiva）。</summary>
+        private void IncomingHit(ActionId action, IEnumerable<SimActor> hit, SimActor source = null)
+            => _incomingHost?.IncomingHit(action, hit, source);
+
         protected override void BuildTimeline(SimTimeline timeline)
         {
             PrepareAssignments();
@@ -212,6 +220,8 @@ namespace Simulant.Content.U7a.Presets
             AdoptRuntime(parent);
             FastOpening = false;
             Embedded = true;
+            // 繁中服分支（2026-12-15）：首領傷害經由串接的預設結算（見 _incomingHost）。
+            _incomingHost = parent as U7aPreset;
             PrepareAssignments();
         }
 
@@ -398,6 +408,9 @@ namespace Simulant.Content.U7a.Presets
         {
             mechanic.Visual = result =>
             {
+                // 繁中服分支（2026-12-15）：首領傷害，只在串接時有作用。用到這裡的招式（黑暗狂水 40271、黑暗神聖 40277、暗炎噴發 40274、
+                // 黑暗暴風 40280、碎靈一擊 40289）紀錄裡都是暗之巫女（或她的輔助）放的〔FF Logs〕，所以首領方的減傷讀暗之巫女。
+                IncomingHit(action, result.HitActors, Scene.Oracle);
                 if (action == ActionId.黑暗狂水_分摊 || action == ActionId.黑暗神圣)
                     死亡刻印.ApplyIfUnderfilled(result, expected.Length, Scene.Oracle);
                 if (visual != null)
@@ -579,6 +592,8 @@ namespace Simulant.Content.U7a.Presets
                     var helper = Scene.PlaceHelper(16 + head, center);
                     // 圣龙气息按 ActionEffect8 写入日志，单人命中也记录 16 行。
                     helper.Execute(ActionId.圣龙气息, result.HitActors, packetTargetCapacity: 8);
+                    // 繁中服分支（2026-12-15）：首領傷害，只在串接時有作用。〔FF Logs〕聖龍吐息 40241，施放者多數是龍頭（不是暗之巫女的輔助），算冰巫女的。
+                    IncomingHit(ActionId.圣龙气息, result.HitActors, Scene.Shiva);
                 },
                 Failed = result =>
                 {
@@ -710,6 +725,9 @@ namespace Simulant.Content.U7a.Presets
         {
             var hits = snapshot.InArea(ActionArea.FromAction(action), snapshot.Get(target).Position);
             Effect(target, action, target, hits.Select(member => member.Actor));
+            // 繁中服分支（2026-12-15）：首領傷害，只在串接時有作用。〔FF Logs〕死亡輪迴（暗結算）40303 是暗之巫女、
+            // 死亡輪迴（光結算）40248 與無盡頓悟（光結算）40250 是冰巫女。
+            IncomingHit(action, hits.Select(member => member.Actor).ToArray(), action == ActionId.死亡轮回_暗结算 ? Scene.Oracle : Scene.Shiva);
         }
 
         private void ResolveSpiritTaker()
@@ -740,6 +758,9 @@ namespace Simulant.Content.U7a.Presets
                 },
                 afterMovement: () => CheckWingOrder(wave, order, front), name: "聖翼命中與擊退");
             Scene.Shiva.Execute(ActionId.神圣之翼_击退);
+            // 繁中服分支（2026-12-15）：首領傷害，只在串接時有作用。〔FF Logs〕神聖之翼（擊退）40332，冰巫女，參考那一場兩次都打到 8 人
+            // （P4 138.35、142.85＝本段 52.98、57.48；本段的演出 53.241、57.697）。
+            IncomingHit(ActionId.神圣之翼_击退, Scene.Party, Scene.Shiva);
 
             foreach (var actor in Scene.Party)
                 actor.SuspendBehavior(wave == 0 ? 6.9 : 2.4);
@@ -794,6 +815,9 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Oracle.Cast(ActionId.时间结晶_暗, castTime: castTime);
                 Scene.Shiva.Cast(ActionId.时间结晶_光, castTime: castTime);
             }, "暗之巫女與希瓦的時間結晶雙讀條");
+            // 繁中服分支（2026-12-15）：首領傷害，只在串接時有作用。〔FF Logs〕時間結晶（暗）40298 是暗之巫女的全體傷害，
+            // 參考那一場在讀條開始後 9.98 秒（P4 85.38 讀條、95.36 結算）；希瓦那一份（40240）紀錄裡沒有傷害。
+            timeline.At(9.98, () => IncomingHit(ActionId.时间结晶_暗, Scene.Party, Scene.Oracle), "時間結晶：全體傷害");
 
             timeline.At(10.8, Assign, "施加隨機點名與藍色頭標");
 
@@ -810,6 +834,8 @@ namespace Simulant.Content.U7a.Presets
 
                 Scene.Crystal.Actor.Cast(ActionId.忘却的此岸);
             }, "沙漏與北側水晶");
+            // 繁中服分支（2026-12-15）：首領傷害，只在串接時有作用。〔FF Logs〕忘卻的此岸 40174（水晶的讀條，全體；不吃首領方的減傷）。
+            timeline.At(11 + P4Schedule.EdgeHitDelay, () => IncomingHit(ActionId.忘却的此岸, Scene.Party), "忘卻的此岸結算");
 
             timeline.At(13.1, () =>
             {
@@ -989,6 +1015,8 @@ namespace Simulant.Content.U7a.Presets
                     ClearStatus(i, StatusId.延迟咏唱寂灭);
 
                 MoveHelper(18, Center).Execute(ActionId.寂灭);
+                // 繁中服分支（2026-12-15）：首領傷害，只在串接時有作用。〔FF Logs〕寂滅 40281，全體；施放者多數是暗之巫女的輔助（9 場 146／182 下）。
+                IncomingHit(ActionId.寂灭, Scene.Party, Scene.Oracle);
             }, "寂滅");
 
             timeline.At(RewindTime, SaveRewind, "記錄回返位置");

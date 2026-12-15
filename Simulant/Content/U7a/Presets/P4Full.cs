@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using static Simulant.Utils.Maths;
+using Job = Simulant.Game.FFCS.Client.Game.Character.Job;
 
 namespace Simulant.Content.U7a.Presets
 {
@@ -54,11 +55,13 @@ namespace Simulant.Content.U7a.Presets
             "· 冰巫女只在紀錄裡被拉動過的三個時段（約 11.6～14.8 秒、22.8～25.3 秒、63.3～64.4 秒）會被你拉動，其他時間不移動；暗之巫女不會被拉動。\n\n" +
             "各段的時間取自公開的時間軸；集合與躲避的位置、段落之間走位的時機是自訂的。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), IncomingOption() };
 
         // ── 編號 ──〔BossMod〕FRUEnums.cs；技能名稱與讀條秒數已和繁中版客戶端的技能表核對（2026-12-12）。
         private const uint Materialization = 40246, AkhRhai = 40237, AkhRhaiHit = 40238;
         private const uint MemorysEndP4 = 40305, AbsoluteZeroP4 = 40245;
+        // 繁中服分支（2026-12-15）：聖龍的普攻〔FF Logs〕，只用在首領傷害。
+        private const uint WyrmAutoAttack = 40178;
 
         // ── 時間 ──
         // 〔FF Logs〕2026-12-12 改用一份公開通關紀錄的實測值（以希瓦可選中為 0 秒），和原本由 cactbot／BossMod 推得的值相差 0.2～0.7 秒。
@@ -136,6 +139,23 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareDarklit(ready, parked: true);
 
+        // 繁中服分支（2026-12-15）：首領傷害（實驗性）。勾選時假隊友的職業與血量上限固定成參考那一場的紀錄；沒勾選時回傳 null，行為不變。
+        // 用 IncomingActive（由最上層決定）：全程串接時子段落的 IncomingMode 可能沒設，不能憑它改隊員職業與血量。〔自訂〕
+        protected override IReadOnlyList<AutoRole> PartyRoles => IncomingActive
+            ? FruDamageData.SlotJob.Select(job => AutoRole.Fixed((Job)job)).ToArray()
+            : null;
+
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingActive
+            ? FruIncomingData.MaxHp.Select(hp => (uint)hp).ToArray()
+            : null;
+
+        // 繁中服分支（2026-12-15）：首領傷害的兩個首領。本預設的 Boss 是暗之巫女（Scene.PrepareDarklit 交出暗之巫女），
+        // 但 P4 資料的首領（計畫的 Target −1、首領方減傷）是冰巫女 17833，第二個首領（Target −2）是暗之巫女 17835〔FF Logs〕。
+        // 單獨練習與全程串接都由本預設呼叫 StartIncoming(4)，所以本預設就是這個階段的 PhasePreset；
+        // 串接的 P4-1、P4-2 和本預設共用同一個 Scene，Scene.Shiva／Scene.Oracle 是同一組實體（P4-2 串接時不另外生成首領）。
+        protected override SimActor IncomingBoss => Scene.Shiva;
+        protected override SimActor IncomingSecondBoss => Scene.Oracle;
+
         // 繁中服分支：希瓦、暗之巫女、聖龍停在場外。BeforeMainTimeline 本來就會把希瓦、聖龍移到出場位置，
         // 暗之巫女在「暗之巫女出現」時移位；希瓦到 0 秒才可選中（原本單獨練習時一生成就可選中，開場前假隊友會先打）。
         protected override bool ParksBosses => true;
@@ -180,6 +200,10 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；越早越好，之前加上的護盾不會進帳本。
+            // 〔FF Logs〕P4 資料的零點＝冰巫女可以選中＝賦形（0x9D36）開始讀條 − 5.23 秒，和本預設時間軸的零點相同（MaterializationCastAt 5.23，
+            // 0 秒的節點讓冰巫女可以選中）。資料的第一次出招在 24.42 秒（忘卻的此岸），BeforeMainTimeline 在 Origin 的時間軸節點之前執行。
+            StartIncoming(4);
             // 暗之巫女在天光輪迴途中才出現；聖龍在「聖龍護甲」時才顯示。
             Scene.Oracle.SetTargetable(false);
             Scene.Oracle.Entity.DisableDraw();
@@ -218,6 +242,8 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < AkhRhaiHits; i++)
                 timeline.At(AkhRhaiFirstHitAt + i * (AkhRhaiLastHitAt - AkhRhaiFirstHitAt) / (AkhRhaiHits - 1), HitAkhRhai, "天光輪迴連續傷害");
             timeline.At(FirstEdgeCastAt, CastEdge, "忘卻的此岸讀條");
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕忘卻的此岸 40174（水晶的讀條，全體；不吃首領方的減傷）。
+            timeline.At(FirstEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算");
             timeline.At(OracleAppearsAt, () =>
             {
                 Scene.Oracle.ActorSetPos(new Vector3(Center + OracleAppearsOffset, 0), 0.77f);
@@ -233,6 +259,7 @@ namespace Simulant.Content.U7a.Presets
             _darklit.EmbedInto(timeline, this, DarklitAt, 0.5);
 
             timeline.At(SecondEdgeCastAt, CastEdge, "忘卻的此岸讀條");
+            timeline.At(SecondEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算");
             timeline.At(OracleCenterAt, () =>
             {
                 // 兩位首領的位置比照時間結晶預設結尾的死亡輪迴；九場紀錄都是東西各 3.5 米，相同。
@@ -272,6 +299,9 @@ namespace Simulant.Content.U7a.Presets
                 JumpBoss(Scene.Oracle, (uint)ActionId.跳跃_暗, Center, πf);
             }, "首領換位");
             _crystallize.EmbedInto(timeline, this, CrystallizeAt);
+            // 繁中服分支（2026-12-15）：第四次忘卻的此岸（原本兩個預設都沒有，見 P4Schedule.FourthEdgeCastAt）。讀條照紀錄補上；結算只有首領傷害（沒勾選時不做事）。
+            timeline.At(P4Schedule.FourthEdgeCastAt, CastEdge, "忘卻的此岸讀條（第四次）");
+            timeline.At(P4Schedule.FourthEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算（第四次）");
 
             // 繁中服分支（2026-12-15）：冰巫女只在紀錄裡真的被拉動過的空檔可被拉動（見 P4Schedule.ShivaMovableWindows，場數 4、2、4 場）。
             // 同一時刻的節點依加入順序執行（SimTimeline），所以空檔節點排在兩段嵌入與本預設其他節點之後：
@@ -371,9 +401,23 @@ namespace Simulant.Content.U7a.Presets
         private void ShivaAutoAttack()
         {
             var target = Scene.Shiva.GetPartyEnmityOrder().FirstOrDefault();
-            if (target != null)
-                Scene.Shiva.ExecuteActionEffect(ActionId.AA_P4, target, null, null, 1, 0.1f);
+            if (target == null)
+                return;
+            Scene.Shiva.ExecuteActionEffect(ActionId.AA_P4, target, null, null, 1, 0.1f);
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕冰巫女普攻 40177。
+            IncomingHit(ActionId.AA_P4, new[] { target }, Scene.Shiva);
+            if (!IncomingActive)
+                return;
+            // 〔FF Logs〕聖龍（17834）和冰巫女同時普攻（40178），9 場 35 次都打另一位坦克（36 下都是坦克）。
+            // 只有首領傷害（不扣首領方的減傷，資料 IgnoresBossMitigation）；聖龍沒有普攻的演出，沒勾選時照舊不打。〔推論：另一位坦克＝冰巫女一仇以外、活著的坦克〕
+            var other = Enumerable.Range(0, Math.Min(2, Scene.Party.Count)).Select(slot => Scene.Party[slot])
+                .FirstOrDefault(tank => !ReferenceEquals(tank, target) && tank.IsActive && tank.Entity.HP != 0);
+            if (other != null)
+                IncomingHit(WyrmAutoAttack, "普攻（P4 巨龍）", new[] { other });
         }
+
+        /// <summary>忘卻的此岸的結算：首領傷害（繁中服分支，2026-12-15；沒勾選時不做事）。不吃首領方的減傷，不傳來源。</summary>
+        private void EdgeHit() => IncomingHit(ActionId.忘却的此岸, AliveParty);
 
         private void OnBossZero()
         {
@@ -459,8 +503,9 @@ namespace Simulant.Content.U7a.Presets
                 var oneSeven = _crystallize.AkhMornGroups == AkhMornSplit.OneSeven;
                 var group = Enumerable.Range(0, 8).Where(slot => AkhMornData.Side(slot, oneSeven, 1) == tank && IsAlive(slot)).ToArray();
                 var label = oneSeven ? (tank == 0 ? "MT 單吃" : "ST 與其餘六人") : tank == 0 ? "MT 組" : "ST 組";
+                // 繁中服分支（2026-12-15）：首領傷害的出招首領：光（40248）是冰巫女、暗（40303）是暗之巫女〔FF Logs〕（各自讀身上的雪仇等）。
                 mechanics.Add(Stack($"死亡輪迴第 {number} 次（{label}）", tank, group.Length, group,
-                    tank == 0 ? ActionId.死亡轮回_光结算 : ActionId.死亡轮回_暗结算));
+                    tank == 0 ? ActionId.死亡轮回_光结算 : ActionId.死亡轮回_暗结算, tank == 0 ? Scene.Shiva : Scene.Oracle));
             }
             if (mechanics.Count != 0)
                 Scene.Run(mechanics);
@@ -471,11 +516,14 @@ namespace Simulant.Content.U7a.Presets
             var alive = Enumerable.Range(0, 8).Where(IsAlive).ToArray();
             var target = alive.Contains(0) ? 0 : alive.FirstOrDefault();
             if (alive.Length != 0)
-                Scene.Run(Stack("無盡頓悟", target, alive.Length, alive, ActionId.无尽顿悟_光结算));
+                // 繁中服分支（2026-12-15）：首領傷害的出招首領是冰巫女〔FF Logs〕。
+                Scene.Run(Stack("無盡頓悟", target, alive.Length, alive, ActionId.无尽顿悟_光结算, Scene.Shiva));
         }
 
         protected override void OnStop()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+            StopIncoming();
             _shivaHealth?.Stop(report: false);
             _oracleHealth?.Stop(report: false);
             try

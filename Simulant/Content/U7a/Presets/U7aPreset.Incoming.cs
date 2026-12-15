@@ -1249,7 +1249,12 @@ namespace Simulant.Content.U7a.Presets
 
         // ── 狀態、名稱 ──
 
-        private SimActor IncomingBoss => Boss ?? (_root ?? this).Boss;
+        /// <summary>
+        /// 首領傷害的主要首領（Target −1 的計畫、IncomingHit 沒給 source 時讀首領方減傷的對象）。預設是本預設的 Boss。
+        /// 繁中服分支（2026-12-15，Task 5）：改成可覆寫。P4 完整的 Boss 是暗之巫女（Scene.PrepareDarklit 交出暗之巫女），
+        /// 但 P4 資料的 −1 是冰巫女（17833），所以 P4 完整覆寫成冰巫女。
+        /// </summary>
+        protected virtual SimActor IncomingBoss => Boss ?? (_root ?? this).Boss;
 
         /// <summary>
         /// 首領傷害的第二個首領（Target −2 的計畫、IncomingHit 的 source）；沒有時 null。P4 覆寫成暗之巫女。
@@ -1257,7 +1262,7 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         protected virtual SimActor IncomingSecondBoss => null;
 
-        /// <summary>目前階段的主要首領：開始這個階段的預設（PhasePreset）的首領；還沒有時用自己的。</summary>
+        /// <summary>目前階段的主要首領：開始這個階段的預設（PhasePreset）的 IncomingBoss；還沒有時用自己的。</summary>
         private SimActor PhaseBoss(IncomingState state) => state.PhasePreset?.IncomingBoss ?? IncomingBoss;
 
         /// <summary>目前階段的第二個首領（PhasePreset 的 IncomingSecondBoss）；沒有時 null。</summary>

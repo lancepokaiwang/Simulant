@@ -419,24 +419,26 @@ namespace Simulant.Content.U7a.Presets
                     .WithAttribution(result.Participants.Select(p => p.Slot)), result)
             };
 
-        protected AreaMechanic DarkWaterStack(string name, int target, IEnumerable<int> expected)
+        // 繁中服分支（2026-12-15，Task 5）：DarkWaterStack、Stack、WithStackEffects 加上 incomingSource（首領傷害的出招首領，見 IncomingHit 的 source）。
+        // P4 有冰巫女與暗之巫女兩個首領，暗之巫女的招式要讀她身上的雪仇等；沒給時（其他階段）照舊用該階段的主要首領，行為不變。
+        protected AreaMechanic DarkWaterStack(string name, int target, IEnumerable<int> expected, SimActor incomingSource = null)
             => WithStackEffects(黑暗狂水.CreateStack(Scene, name, target, expected),
-                ActionId.黑暗狂水_分摊, target, expected);
+                ActionId.黑暗狂水_分摊, target, expected, incomingSource);
 
-        protected internal AreaMechanic Stack(string name, int target, int minimum, IEnumerable<int> expected, ActionId action)
+        protected internal AreaMechanic Stack(string name, int target, int minimum, IEnumerable<int> expected, ActionId action, SimActor incomingSource = null)
             => WithStackEffects(new AreaMechanic(name, ActionArea.FromAction(action), centerSlot: target)
             {
                 MinPlayers = minimum
-            }, action, target, expected);
+            }, action, target, expected, incomingSource);
 
-        private AreaMechanic WithStackEffects(AreaMechanic stack, ActionId action, int target, IEnumerable<int> expected)
+        private AreaMechanic WithStackEffects(AreaMechanic stack, ActionId action, int target, IEnumerable<int> expected, SimActor incomingSource = null)
         {
             stack.FailureSeverity = MechanicFailureSeverity.Warning;
             stack.Visual = result =>
             {
                 Scene.TargetEffect(action, target, result.HitActors);
                 // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；資料裡沒有的招式（其他階段）不做事。
-                IncomingHit(action, result.HitActors);
+                IncomingHit(action, result.HitActors, incomingSource);
                 // 其他分攤在啟用失誤致死時由 Report 統一附加刻印。
                 if (action == ActionId.黑暗狂水_分摊 || action == ActionId.黑暗神圣)
                     死亡刻印.ApplyIfUnderfilled(result, stack.RequiredPlayers ?? stack.MinPlayers.Value, Boss);
@@ -501,7 +503,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 knockback(result);
                 // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。這裡的 Visual 取代了 Spread 內建的那一份，所以要自己呼叫。〔FF Logs〕碎靈一擊（結算）40289。
-                IncomingHit(ActionId.碎灵一击_结算, result.HitActors);
+                // 首領方的減傷讀 source（P3、P4 都是暗之巫女；P4 有兩個首領，不能用該階段的主要首領冰巫女）。
+                IncomingHit(ActionId.碎灵一击_结算, result.HitActors, source);
             };
             hit.Resolve(ProtectCrystal(mechanic, target.Slot));
         }
