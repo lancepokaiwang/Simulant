@@ -169,7 +169,11 @@ namespace Simulant.Content.U7a.Presets
                 if (!Embedded)
                     FaceTopEnmity(Boss);
                 // 串接執行時狀態來自前一段的連鎖爆印銘刻，這裡只對還活著的持有者校正剩餘時間；持有者已陣亡就不會有爆印。
-                var holder = Embedded ? FindAliveWithStatus(StatusId.连锁爆印) : Scene.Party.IndexOf(TopEnmity());
+                // 繁中服分支（2026-12-14，仇恨接續後的檢查）：單獨練習時固定由 MT 帶（本預設的情境：MT 吃了第一次連鎖爆印銘刻，ST 站一點半鐘陪吃）。
+                // 原本取當下一仇：單獨練習時開場剛重設仇恨（MT 第一），結果相同；但從重播清單選這一段重播時仇恨照紀錄還原，
+                // 第一次爆印換 T 後一仇是 ST，爆印卻在讀條開始時的 MT 身上，取一仇會讓 ST 多一個不會引爆的連鎖爆印。
+                // 紀錄裡實際的持有者在段落零點由重播還原（MT 在那之前已陣亡時，還原陣亡會清掉 MT 身上這一個）。
+                var holder = Embedded ? FindAliveWithStatus(StatusId.连锁爆印) : 0;
                 if (IsAlive(holder))
                     Scene.Party[holder].SetStatus(StatusId.连锁爆印, (float)(4 + BurnMarkAt), 0, Boss);
             }, "絕命戰士仇恨與連鎖爆印");
@@ -307,8 +311,6 @@ namespace Simulant.Content.U7a.Presets
             base.OnStop();
             _host.EnvironmentService.SetWeather(Scene.P1.Weather);
         }
-
-        private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
 
         // 安全線上的隊友不需要進中央，但實戰中仍可能稍微走動（使用者說明）。幅度與機率是自訂的，沒有資料依據。
         private void FidgetSafePlayers()
