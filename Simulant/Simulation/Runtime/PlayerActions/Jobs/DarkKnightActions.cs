@@ -342,23 +342,35 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             return true;
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-15）：影衛的回復量。首領傷害模式下隊員血量放大，固定的 30000 太小，
+        /// 改問副本的 PeriodicHealResolver（鍵 = 1000000 + 狀態編號）：〔FF Logs〕紀錄裡影衛每次約補 7.9 萬。
+        /// 沒有設定或回傳 null 時維持原本的 30000。其他職業的同類直接回復（RestoreHp）留待之後，見 TC-PORT-TODO.md。
+        /// </summary>
+        private static uint ShadowHealAmount(Character source, Character holder)
+        {
+            const uint original = 30000;
+            var resolver = PluginHost.Instance?.PlayerActions.EncounterEntities?.PeriodicHealResolver;
+            return resolver?.Invoke(source, holder, (ushort)StatusId.影卫, original) ?? original;
+        }
+
         protected override void OnStatusApplied(Character player, Character holder, StatusId status)
         {
             if (status == StatusId.影卫 && TryConsumeLowHpStatus(player, holder, status))
-                RestoreHp(holder, 30000);
+                RestoreHp(holder, ShadowHealAmount(player, holder));
         }
 
         protected override void OnHolderDamaged(Character player, Character holder, StatusId status, uint value, uint lostHp)
         {
             if (status == StatusId.影卫 && TryConsumeLowHpStatus(player, holder, status))
-                RestoreHp(holder, 30000);
+                RestoreHp(holder, ShadowHealAmount(player, holder));
         }
 
         /// <summary>影卫到期前未触发时，到期结算治疗。</summary>
         protected override void OnStatusExpired(Character player, Character holder, StatusId status, uint value)
         {
             if (status == StatusId.影卫)
-                RestoreHp(holder, 30000);
+                RestoreHp(holder, ShadowHealAmount(player, holder));
         }
 
         /// <summary>至黑之夜被完全吸收时获得暗技。</summary>
