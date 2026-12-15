@@ -11,6 +11,7 @@ import json,sys,glob,os,statistics
 #   --compare：和下方 SIM 表（模擬時間與程式位置）並列，標出差超過 0.2 秒的列。
 #   --fights：另外逐場列出每列的時間（看哪一場偏掉）。報告代號（前 4 碼）只在這個選項下印出。
 #   --rel 0x9D14[,0x...]：改以這些技能（任一個）在本階段第一次開始讀條為零點（逐場），看某一段預設內部的相對時間。
+#   --nth N：和 --rel 一起用，改以第 N 次開始讀條為零點（例如 P5 第 2 輪光塵之劍：--rel 0x9D72 --nth 2）。
 # 同一種動作的變體（分攤／分散、火／雷）併成一列；同一列各場的時間相差 1.5 秒以上就分成「第 n 次」。
 
 P1_GID,P2_GID=17819,17823
@@ -71,7 +72,7 @@ def load(d):
         evs=json.load(open(base+'_events.json',encoding='utf-8-sig')); evs=evs if isinstance(evs,list) else evs['events']
         yield os.path.basename(base),info,evs
 
-def rows_for(info,evs,gid,phase,rel_ab=None):
+def rows_for(info,evs,gid,phase,rel_ab=None,rel_n=1):
     st=info['fight']['startTime']
     ids={a['id'] for a in info['masterData']['actors'] if a['gameID'] in gid}
     rel=lambda e:(e['timestamp']-st)/1000
@@ -96,19 +97,21 @@ def rows_for(info,evs,gid,phase,rel_ab=None):
         if ded and any(x[0]==r[0] and abs(x[2]-r[2])<0.05 for x in ded[-6:]): continue
         ded.append(r)
     if rel_ab is not None:
-        r0=next((r[2] for r in ded if r[0][0]=='begincast' and r[1] in rel_ab),None)
-        if r0 is None: return None
+        starts=[r[2] for r in ded if r[0][0]=='begincast' and r[1] in rel_ab]
+        if len(starts)<rel_n: return None
+        r0=starts[rel_n-1]
         ded=[(k,ab,t-r0,dur) for k,ab,t,dur in ded]
     return ded
 
 def main():
     d=sys.argv[1]; phases=[p for p in sys.argv[2:] if p in PHASES] or ['p1','p2']; per='--fights' in sys.argv
     rel_ab=tuple(int(x,0) for x in sys.argv[sys.argv.index('--rel')+1].split(',')) if '--rel' in sys.argv else None
+    rel_n=int(sys.argv[sys.argv.index('--nth')+1]) if '--nth' in sys.argv else 1
     for phase in phases:
         gid=PHASES[phase][0]
         data={}; fights=[]
         for base,info,evs in load(d):
-            rows=rows_for(info,evs,gid,phase,rel_ab)
+            rows=rows_for(info,evs,gid,phase,rel_ab,rel_n)
             if rows is None: continue
             fights.append(base)
             for key,ab,t,dur in rows:
@@ -116,7 +119,7 @@ def main():
         title={'p1':'P1 絕命戰士，樂園絕技開始讀條＝31.11','p2':'P2 冰巫女，四劍斬開始讀條−10.3＝0',
                'p3':'P3 暗之巫女，地獄審判開始讀條−14.35＝0','p4':'P4 冰巫女＋暗之巫女，賦形開始讀條−5.23＝0',
                'p5':'P5 潘多拉，光塵之劍開始讀條−5.315＝0'}[phase]
-        if rel_ab is not None: title='%s，改以 %s 開始讀條＝0'%(title.split('，')[0],'/'.join('%#x'%x for x in rel_ab))
+        if rel_ab is not None: title='%s，改以 %s 第 %d 次開始讀條＝0'%(title.split('，')[0],'/'.join('%#x'%x for x in rel_ab),rel_n)
         print('== %s（%d 場）'%(title,len(fights)))
         table=[]
         for key,lst in data.items():
@@ -147,6 +150,8 @@ def main():
 #   P1：P10 起點 7.43、P11 31.11、P13 93.05、P15 125.48。P2：P20 10.3、P21 25.94、P22 90.1、P23 127.82（P2Schedule.LightRampantAt）、P24 179.35。
 #   P3：P31（時間壓縮·絕）起點 22.60、P32（啟示）起點 109.63（P3Schedule.ApocalypseAt）。
 #   P4：P41（光與暗的龍詩）起點 28.84（P4Full DarklitAt）、P42（時間結晶）起點 85.37（P4Full CrystallizeAt）。
+#   P5：P5完整 的時間＝潘多拉可選中為 0；各輪起點＝PullLeadIn 5.315＋BuildExercise 裡的秒數（見下方 P5_* 常數），
+#       三輪光塵之劍、兩輪復樂園、兩輪星靈之劍各自共用段內時間（P51／P52／P53 的 Round.Build），由 _p5_sim() 展開成各列。
 # 比較方式：begincast ↔ 模擬開始讀條的節點；cast ↔ 模擬執行技能效果（結算）的節點；可選中 ↔ SetTargetable。
 # 不指定讀條秒數的 Cast 在「開始＋技能表讀條秒數」結算（SimActor.Cast：讀條條畫技能表秒數−0.3，再過 0.3 秒結算）。
 P10,P11,P13,P15=7.43,31.11,93.05,125.48
@@ -157,6 +162,13 @@ P32_AUTOS=(6.47,13.52,42.69)                       # P3Schedule.ApocalypseAutoAt
 P41,P42=28.84,85.37
 P4_AUTOS=(22.39,25.42,28.45,63.27)  # P4Schedule.ShivaAutoAttacks
 P42_AM,P42_MA=62.90,71.05          # P4Schedule.CrystalAkhMornCastAt、CrystalMornAfahCastAt（P42 時間）
+P5_LEAD=5.315                                          # P5完整 PullLeadIn
+P51_AT=tuple(P5_LEAD+x for x in (0,113.150,203.974))   # P5完整 FulgentBlade(…, 1～3)
+P52_AT=tuple(P5_LEAD+x for x in (37.149,154.464))      # P5完整 ParadiseRegained(…, 1～2)
+P53_AT=tuple(P5_LEAD+x for x in (66.071,178.302))      # P5完整 PolarizingStrikes(…, 1～2)
+P5_BOX,P5_LOST=P5_LEAD+94.969,P5_LEAD+245.343           # P5完整 PandorasBox、ParadiseLost
+P51_AUTOS=(9.152,12.274,15.413,18.604,21.711,35.992)    # P51 Round.AddDialogueAndAutos（每輪）
+P51_AUTO_LATE=39.182                                    # 同上，第 2、3 輪才有
 SIM={'p1':{
     ('cast','普攻',1):(0.29,'P1Schedule.AutoAttacks[0]'),('cast','普攻',2):(3.32,'P1Schedule.AutoAttacks[1]'),
     ('cast','普攻',3):(6.36,'P1Schedule.AutoAttacks[2]'),
@@ -367,6 +379,55 @@ SIM={'p1':{
     ('begincast','絕對零度（P4）',1):(165.48,'P4Schedule.EnrageCastAt（依輸出扣血且沒打倒時才讀）'),
     ('可選中','不可選中',2):(165.66,'P4Full DefeatedAt'),
   },'p5':{}}
+
+def _p5_sim():
+    # P5 的各輪共用段內時間，依時間順序展開；同一列名的「第 n 次」照紀錄的編法跨輪連號（普攻 1～26、星靈之劍（後續）1～6 等）。
+    s={('可選中','可選中',1):(0,'P5完整 0 秒 潘多拉可選中')}
+    count={}
+    def add(ty,name,t,where):
+        n=count.get((ty,name),0)+1; count[(ty,name)]=n
+        s[(ty,name,n)]=(t,where)
+    def aa(t,where): add('cast','普攻（P5）',t,where)
+    def blade(r):  # P51 Round.Build，r＝第幾輪（1～3）
+        o=P51_AT[r-1]; w='P51 第 %d 輪 '%r
+        add('begincast','光塵之劍',o,'P5完整 FulgentBlade（P5-1 零點%s）'%('，對齊基準' if r==1 else ''))
+        add('cast','光塵之劍',o+5.98,w+'5.98')
+        for t in P51_AUTOS[:5]: aa(o+t,w+'普攻 %.3f'%t)
+        add('begincast','死亡輪迴（潘多拉讀條）',o+24.90,w+'24.90')
+        add('cast','死亡輪迴（潘多拉讀條）',o+32.88,w+'32.88')
+        aa(o+P51_AUTOS[5],w+'普攻 %.3f'%P51_AUTOS[5])
+        if r>1: aa(o+P51_AUTO_LATE,w+'普攻 %.3f（第 2、3 輪）'%P51_AUTO_LATE)
+    def paradise(r):  # P52 Round.Build
+        o=P52_AT[r-1]; w='P52 第 %d 輪 '%r
+        add('begincast','復樂園',o,'P5完整 ParadiseRegained（P5-2 零點）')
+        add('cast','復樂園',o+4.008,w+'4.008')
+        for side in ('光','暗'):
+            add('begincast','光與暗的孤翼（%s讀條）'%side,o+7.117,w+'7.117')
+            add('cast','光與暗的孤翼（%s讀條）'%side,o+14.001,w+'14.001')
+        first=14.317 if r==1 else 14.453
+        for side in ('光','暗'):
+            add('cast','光與暗的孤翼（%s扇形）'%side,o+first,w+'firstCleave %.3f'%first)
+            add('cast','光與暗的孤翼（%s扇形）'%side,o+18.081,w+'SecondCleave 18.081')
+        if r==1:
+            aa(o+23.628,w+'普攻 23.628（第 1 輪）'); aa(o+26.794,w+'普攻 26.794（第 1 輪）')
+    def strikes(r):  # P53 Round.Build
+        o=P53_AT[r-1]; w='P53 第 %d 輪 '%r
+        add('begincast','星靈之劍（首輪）',o,'P5完整 PolarizingStrikes（P5-3 零點）')
+        add('cast','星靈之劍（首輪）',o+6.514,w+'BossHitAt(0)')
+        for k in range(1,4):
+            add('begincast','星靈之劍（後續）',o+8.675+4.645*(k-1),w+'BossCastAt(%d)'%k)
+            add('cast','星靈之劍（後續）',o+6.514+4.645*k,w+'BossHitAt(%d)'%k)
+        aa(o+22.599,w+'普攻 22.599')
+        if r==1: aa(o+25.784,w+'普攻 25.784（第 1 輪）')
+    aa(3.159,'P5完整 開場普攻 3.159')
+    blade(1); paradise(1); strikes(1)
+    add('begincast','潘多拉魔盒',P5_BOX,'P5完整 PandorasBox 0')
+    add('cast','潘多拉魔盒',P5_BOX+12.017,'P5完整 PandorasBox 12.017')
+    blade(2); paradise(2); strikes(2); blade(3)
+    add('begincast','失樂園（讀條）',P5_LOST,'P5完整 ParadiseLost 0（狂暴讀條）')
+    add('cast','失樂園（讀條）',P5_LOST+12.035,'P5完整 ParadiseLost 12.035（本體演出）')
+    return s
+SIM['p5']=_p5_sim()
 
 def compare(phase,table):
     sim=SIM.get(phase,{}); used=set()
