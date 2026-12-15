@@ -25,11 +25,12 @@
 #   表的限制：策動、行吟、防守之桑巴實際上不能疊加，堅角清汁和寄生清汁也不能疊加，表是單純相乘；干預與騎士的堅守的實際值依情況不同（見 MIT_NOTE）。
 # 驗證比例（2026-12-15，9 場、P1 的 1391 個樣本）：97.3%（1353 個在 ±0.03 以內）。目標 ≥ 90%。
 #   剩下的誤差：普攻 12 個（差 0.03～0.05，倍率只有兩位小數）、有一場全大赦的減傷沒有生效（8 個）、出血 10 個（差 0.04～0.06）、其他零星。
-# - 護盾量：absorbed 事件的 abilityGameID − 1000000 是護盾狀態。每一次施放（apply 或 refresh 到 remove 為一次）被吸收的總量 ÷
-#   目標的血量上限，取 9 場的最大值〔FF Logs〕〔推論：最大值接近完整的護盾量〕。
-#   注意（2026-12-15 查證）：大多數護盾的量取決於施放者（威力或施放者的血量上限），不是目標的血量上限；最大值多半來自血量較低的
-#   非坦克，所以套在坦克身上會偏多（例如神祝祷：坦克最大 0.16、全部最大 0.27；聖光幕簾：坦克 0.10、全部 0.17），鼓舞的最大值 0.59
-#   也遠高於九成的樣本（0.38）。偏多只會讓人比較不容易死。
+# - 護盾量（2026-12-15 控制者裁定，取代原本的「÷ 目標血量上限取最大值」）：absorbed 事件的 abilityGameID − 1000000 是護盾狀態。
+#   每一次施放（apply 或 refresh 到 remove 為一次）被吸收的總量，9 場、坦克與非坦克合併，取第 90 百分位數（最近排名法），
+#   單位是紀錄的血量（絕對值）〔FF Logs〕〔推論：p90 接近完整護盾量〕。執行時再乘上 HpScale（目標血量上限 ÷ MaxHp[位置]）。
+#   原因：大多數護盾的量取決於施放者的威力，不是目標的血量上限（例如神祝祷：坦克 0.16 × 23.6 萬 ≈ 3.8 萬，非坦克 0.27 × 14.5 萬 ≈ 3.9 萬，
+#   絕對值一致）；最大值會抓到暴擊的極端值（鼓舞的最大值是九成樣本的 1.5 倍），p90 去掉這些。
+#   限制〔推論〕：至黑之夜（目標血量 25%）這類依目標血量的護盾，坦克與非坦克合併後會介於兩者之間。
 # - 假隊友計畫（參考那一場，0 ≤ P1 時間 < 首領倒下）：
 #   P1Statuses：隊員施放、狀態在減傷表或護盾表裡的 apply／refresh（開場已有的 auras 當作 0 秒施放）。秒數用配對的 remove 算；
 #   護盾用事件的 duration（remove 可能是被吸收完，不是到期）；開場已有的護盾用同一場這個狀態最長的 duration。目標是首領時 Target＝−1。
@@ -286,14 +287,13 @@ print('// 誤差最大的狀態組合（招式, 紀錄倍率, 預測倍率, 目�
 for k,v in sorted(bad.items(),key=lambda kv:(-abs(kv[0][1]-kv[0][2])*kv[1]))[:15]:
     print('//   x%d'%v,k,file=sys.stderr)
 
-# 護盾量：每一次施放（apply／refresh 到 remove）被吸收的總量 ÷ 目標血量上限，取最大值。
-SHIELD=collections.defaultdict(float); SHIELD_N=collections.Counter(); SHIELD_NAME={}
+# 護盾量：每一次施放（apply／refresh 到 remove）被吸收的總量（紀錄的血量），9 場合併取第 90 百分位數。
+SHIELD_ALL=collections.defaultdict(list); SHIELD_NAME={}
 for L in LOGS:
     cur={}  # (目標, 狀態, 施放者) → [吸收總量, 目標血量上限]
     def close(k):
         v=cur.pop(k,None)
-        if v and v[1]>0 and v[0]>0:
-            SHIELD[k[1]]=max(SHIELD[k[1]],v[0]/v[1]); SHIELD_N[k[1]]+=1
+        if v and v[0]>0: SHIELD_ALL[k[1]].append(v[0])
     for e in L.ev:
         t=e['type']
         if t in ('applybuff','refreshbuff','removebuff'):
@@ -304,10 +304,13 @@ for L in LOGS:
             # 行屍走肉、死鬥這類（減傷表裡的 HpFloor）在紀錄裡也是 absorbed，不是護盾。
             sid=e['abilityGameID']-1000000; k=(e['targetID'],sid,e.get('sourceID'))
             v=cur.setdefault(k,[0,0]); v[0]+=e.get('amount',0)
-            v[1]=max(v[1],e.get('targetResources',{}).get('maxHitPoints',0))
             SHIELD_NAME[sid]=L.ab.get(e['abilityGameID'],str(sid))
     for k in list(cur): close(k)
-for sid in sorted(SHIELD): print('// shield %5d %-28s %.3f (%d)'%(sid,SHIELD_NAME.get(sid,'?'),SHIELD[sid],SHIELD_N[sid]),file=sys.stderr)
+def p90(xs):
+    xs=sorted(xs); return xs[max(0,math.ceil(0.9*len(xs))-1)]
+SHIELD={sid:p90(v) for sid,v in SHIELD_ALL.items()}
+SHIELD_N={sid:len(v) for sid,v in SHIELD_ALL.items()}
+for sid in sorted(SHIELD): print('// shield %5d %-28s p90 %6d max %6d (%d)'%(sid,SHIELD_NAME.get(sid,'?'),SHIELD[sid],max(SHIELD_ALL[sid]),SHIELD_N[sid]),file=sys.stderr)
 
 # 參考那一場
 R=[L for L in LOGS if L.code==CODE][0]
@@ -457,10 +460,13 @@ for sid,(ph,mg,src,sp,nm) in MITIGATION.items():
     if sp!=N: args.append('special: MitigationSpecial.%s'%sp)
     O.append('            [%d] = new MitigationEntry(%s), // %s（%s）%s'%(sid,', '.join(args),nm,en_status(sid),MIT_NOTE.get(sid,'〔攻略〕')))
 O+=['        };','',
- '        /// <summary>護盾狀態 → 一次施放被吸收的總量 ÷ 目標血量上限，%d 場紀錄的最大值〔FF Logs〕〔推論：最大值接近完整的護盾量〕。</summary>'%len(LOGS),
+ '        /// <summary>',
+ '        /// 護盾狀態 → 一次施放被吸收的總量（紀錄的血量，絕對值），%d 場紀錄、坦克與非坦克合併的第 90 百分位數〔FF Logs〕〔推論：p90 接近完整護盾量〕。'%len(LOGS),
+ '        /// 執行時用 ShieldSize[狀態] × HpScale(目標)，HpScale＝目標的血量上限 ÷ MaxHp[目標位置]。',
+ '        /// </summary>',
  '        internal static readonly Dictionary<ushort, double> ShieldSize = new Dictionary<ushort, double>','        {']
 for sid in sorted(SHIELD):
-    O.append('            [%d] = %s, // %s，%d 次'%(sid,f4(SHIELD[sid]),SHIELD_NAME.get(sid,'?'),SHIELD_N[sid]))
+    O.append('            [%d] = %d, // %s，%d 次（最大 %d）'%(sid,SHIELD[sid],SHIELD_NAME.get(sid,'?'),SHIELD_N[sid],max(SHIELD_ALL[sid])))
 O+=['        };','',
  '        /// <summary>參考那一場 P1 隊員施放的減傷、護盾、無敵（At, Source, Target, Status, Seconds, Buster），依時間排序。Target −1＝首領。</summary>',
  '        internal static readonly PlannedStatus[] P1Statuses =','        {']

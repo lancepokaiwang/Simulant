@@ -103,36 +103,39 @@ namespace Simulant.Content.U7a.Data
             [2707] = new MitigationEntry(0.00, 0.10), // 抗死（Magick Barrier）〔攻略〕
         };
 
-        /// <summary>護盾狀態 → 一次施放被吸收的總量 ÷ 目標血量上限，9 場紀錄的最大值〔FF Logs〕〔推論：最大值接近完整的護盾量〕。</summary>
+        /// <summary>
+        /// 護盾狀態 → 一次施放被吸收的總量（紀錄的血量，絕對值），9 場紀錄、坦克與非坦克合併的第 90 百分位數〔FF Logs〕〔推論：p90 接近完整護盾量〕。
+        /// 執行時用 ShieldSize[狀態] × HpScale(目標)，HpScale＝目標的血量上限 ÷ MaxHp[目標位置]。
+        /// </summary>
         internal static readonly Dictionary<ushort, double> ShieldSize = new Dictionary<ushort, double>
         {
-            [168] = 0.3000, // Manaward，5 次
-            [297] = 0.5902, // Galvanize，2374 次
-            [488] = 0.2000, // Shade Shift，5 次
-            [1178] = 0.2500, // Blackest Night，113 次
-            [1218] = 0.2699, // Divine Benison，35 次
-            [1362] = 0.1705, // Divine Veil，609 次
-            [1457] = 0.1870, // Shake It Off，55 次
-            [1889] = 0.2905, // Intersection，103 次
-            [1898] = 0.0972, // Brutal Shell，82 次
-            [1917] = 0.2833, // Seraphic Veil，774 次
-            [1918] = 0.4679, // Catalyze，66 次
-            [1921] = 0.3833, // Neutral Sect，484 次
-            [2597] = 0.1000, // Crest of Time Borrowed，19 次
-            [2607] = 0.2770, // Eukrasian Diagnosis，11 次
-            [2608] = 0.2770, // Differential Diagnosis，4 次
-            [2609] = 0.3655, // Eukrasian Prognosis，449 次
-            [2642] = 0.3056, // Haimatinon，3 次
-            [2643] = 0.4606, // Panhaimatinon，32 次
-            [2680] = 0.1246, // Stem the Tide，19 次
-            [2697] = 0.1000, // Improvised Finish，115 次
-            [2702] = 0.2000, // Radiant Aegis，17 次
-            [3365] = 0.2104, // Holosakos，56 次
-            [3686] = 0.2000, // Tempera Coat，8 次
-            [3687] = 0.1000, // Tempera Grassa，143 次
-            [3830] = 0.2490, // Guardian's Will，41 次
-            [3892] = 0.2375, // The Spire，45 次
-            [3903] = 0.2073, // Divine Caress，176 次
+            [168] = 44314, // Manaward，5 次（最大 44314）
+            [297] = 59430, // Galvanize，2374 次（最大 91855）
+            [488] = 32390, // Shade Shift，5 次（最大 32390）
+            [1178] = 58461, // Blackest Night，113 次（最大 64307）
+            [1218] = 35612, // Divine Benison，35 次（最大 39018）
+            [1362] = 23436, // Divine Veil，609 次（最大 23436）
+            [1457] = 34532, // Shake It Off，55 次（最大 43050）
+            [1889] = 37820, // Intersection，103 次（最大 57704）
+            [1898] = 13757, // Brutal Shell，82 次（最大 22590）
+            [1917] = 21199, // Seraphic Veil，774 次（最大 41812）
+            [1918] = 65518, // Catalyze，66 次（最大 72608）
+            [1921] = 38067, // Neutral Sect，484 次（最大 59338）
+            [2597] = 16286, // Crest of Time Borrowed，19 次（最大 16286）
+            [2607] = 65440, // Eukrasian Diagnosis，11 次（最大 65444）
+            [2608] = 65444, // Differential Diagnosis，4 次（最大 65444）
+            [2609] = 36295, // Eukrasian Prognosis，449 次（最大 54587）
+            [2642] = 72210, // Haimatinon，3 次（最大 72210）
+            [2643] = 66860, // Panhaimatinon，32 次（最大 66860）
+            [2680] = 24859, // Stem the Tide，19 次（最大 24859）
+            [2697] = 11659, // Improvised Finish，115 次（最大 23319）
+            [2702] = 29326, // Radiant Aegis，17 次（最大 29326）
+            [3365] = 29858, // Holosakos，56 次（最大 30860）
+            [3686] = 29326, // Tempera Coat，8 次（最大 29326）
+            [3687] = 22993, // Tempera Grassa，143 次（最大 23021）
+            [3830] = 57117, // Guardian's Will，41 次（最大 57541）
+            [3892] = 28368, // The Spire，45 次（最大 34339）
+            [3903] = 27251, // Divine Caress，176 次（最大 29976）
         };
 
         /// <summary>參考那一場 P1 隊員施放的減傷、護盾、無敵（At, Source, Target, Status, Seconds, Buster），依時間排序。Target −1＝首領。</summary>

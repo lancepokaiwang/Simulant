@@ -48,6 +48,15 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void ShieldSizesAreAbsoluteAmounts()
+        {
+            // 護盾量是紀錄的血量（絕對值，p90），不是比例。
+            Assert.NotEmpty(FruIncomingData.ShieldSize);
+            foreach (var kv in FruIncomingData.ShieldSize)
+                Assert.True(kv.Value >= 1000 && kv.Value <= 200000, "護盾 " + kv.Key + " 的量不像絕對值：" + kv.Value);
+        }
+
+        [Fact]
         public void PlansSorted()
         {
             AssertSorted(FruIncomingData.P1Statuses.Select(s => s.At).ToArray());
