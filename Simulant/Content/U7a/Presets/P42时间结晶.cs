@@ -1056,13 +1056,20 @@ namespace Simulant.Content.U7a.Presets
             AddJump(timeline, Scene.Shiva, ActionId.跳跃_光, 61.715, 62.483, Center + new Vector2(-3.54f, 0), 62.701);
             AddJump(timeline, Scene.Oracle, ActionId.跳跃_暗, 61.715, 62.299, Center + new Vector2(3.54f, 0));
 
-            timeline.At(63.018, () =>
+            // 繁中服分支（2026-12-15）：結尾的死亡輪迴與無盡頓悟改用〔FF Logs〕9 場紀錄的時間（P4Schedule），單獨練習與「P4 完整」串接都在 0.2 秒內。
+            // 死亡輪迴讀條：原 63.118，9 場中位數 P4 完整 148.39（＝本段 63.02）、本段單獨 62.80，改 62.90；
+            //   可選中（原 63.018，中位數 148.30／62.71）照原作者的間隔在讀條前 0.1 秒（紀錄 0.09），改 62.80；
+            //   四次分攤（原 68.018 起每 1.1 秒，中位數 153.24～156.44／67.66～70.88，間隔 1.07）在讀條後 4.9 秒起（照原作者；紀錄 4.85～4.86），間隔改紀錄的 1.07。
+            // 無盡頓悟讀條：原 71.418，中位數 156.53（＝71.16）／70.97，改 71.05；八人集合（原 75.8／79）與分攤演出（原 78.318，中位數 163.38／77.85）照原作者的間隔跟著提前。
+            var akhMornAt = P4Schedule.CrystalAkhMornCastAt;
+            var mornAfahAt = P4Schedule.CrystalMornAfahCastAt;
+            timeline.At(akhMornAt - (63.118 - 63.018), () =>
             {
                 Scene.Shiva.SetTargetable(true);
                 Scene.Oracle.SetTargetable(true);
             }, "雙 Boss 可選中");
 
-            timeline.At(63.118, () =>
+            timeline.At(akhMornAt, () =>
             {
                 Scene.Shiva.Cast(ActionId.死亡轮回_光读条, target: Scene.MT);
                 Scene.Oracle.Cast(ActionId.死亡轮回_暗读条, target: Scene.ST);
@@ -1071,21 +1078,21 @@ namespace Simulant.Content.U7a.Presets
 
             // 结尾只演出：死亡轮回分别点 MT、ST，无尽顿悟固定点 MT。
             for (var hit = 0; hit < 4; hit++)
-                timeline.At(68.018 + hit * 1.1, () =>
+                timeline.At(akhMornAt + (68.018 - 63.118) + hit * P4Schedule.CrystalAkhMornInterval, () =>
                 {
                     var snapshot = PartySnapshot.Capture(Scene.Party);
                     PlayStackHit(ActionId.死亡轮回_光结算, 0, snapshot);
                     PlayStackHit(ActionId.死亡轮回_暗结算, 1, snapshot);
                 }, $"死亡輪迴第 {hit + 1} 次演出");
 
-            timeline.At(71.418, () =>
+            timeline.At(mornAfahAt, () =>
             {
                 Scene.Shiva.Cast(ActionId.无尽顿悟_光读条, target: Scene.MT);
                 Scene.Oracle.Cast(ActionId.无尽顿悟_暗读条, target: Scene.MT);
-                MoveAll(_ => MornAfah, 75.8, 79);
+                MoveAll(_ => MornAfah, mornAfahAt + (75.8 - 71.418), mornAfahAt + (79 - 71.418));
             }, "無盡頓悟雙讀條與八人集合");
 
-            timeline.At(78.318, () => PlayStackHit(ActionId.无尽顿悟_光结算, 0, PartySnapshot.Capture(Scene.Party)), "無盡頓悟演出");
+            timeline.At(mornAfahAt + (78.318 - 71.418), () => PlayStackHit(ActionId.无尽顿悟_光结算, 0, PartySnapshot.Capture(Scene.Party)), "無盡頓悟演出");
 
             timeline.At(81, () =>
             {

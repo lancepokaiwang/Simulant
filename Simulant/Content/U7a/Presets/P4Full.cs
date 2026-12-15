@@ -30,6 +30,9 @@ namespace Simulant.Content.U7a.Presets
     //   光與暗的龍詩：雙塔 16.2 秒對應 726.1、真夜舞蹈最遠 27.78 秒對應 737.7 → 29.1
     //   時間結晶：黑暗狂水 22.888 秒對應 789.3、黑暗神聖 27.885 秒對應 794.3 → 85.6
     // 時間結晶那個預設的結尾已經包含第二次死亡輪迴與無盡頓悟，這裡不重複。
+    // 2026-12-15 用 9 場公開通關紀錄（FF Logs）的中位數對照（docs/開發說明/08-首領時間軸對照.md 的 P4 段）：
+    //   補上冰巫女的 4 次普攻（P4Schedule.ShivaAutoAttacks），冰巫女只在紀錄裡被拉動過的空檔可被拉動（P4Schedule.ShivaMovableWindows），
+    //   狂暴開始讀條改成 2 場中位數 165.48（P4Schedule.EnrageCastAt）；時間結晶結尾的死亡輪迴、無盡頓悟在 P42 改（見 P4Schedule）。
     //
     // 〔自訂〕的部分：天光輪迴前的集合位置與躲開的方向、第一次死亡輪迴時兩位首領的位置（比照時間結晶預設結尾的站法）、
     //         段落之間隊員走位的時機、聖龍何時顯示。這些沒有資料來源。
@@ -39,7 +42,7 @@ namespace Simulant.Content.U7a.Presets
         public override PhaseData Phase => Scene.P4;
         public override string Name => "P4 完整";
         public override string Author => "Claude（串接現有預設並補上缺少的段落）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 12);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 15);
         public override string Description => "繁中版新增，沒有實戰記錄檔可對照。\n\n" +
             "依實戰順序連續演出：賦形 → 天光輪迴＋忘卻的此岸 → 光與暗的龍詩 → 死亡輪迴＋無盡頓悟 → 時間結晶（含第二次死亡輪迴＋無盡頓悟）→ 狂暴讀條，全長約 3 分鐘。\n" +
             "龍詩與時間結晶沿用你在「P4-1」「P4-2」單獨練習時選的選項（開場加速除外）。\n\n" +
@@ -47,7 +50,8 @@ namespace Simulant.Content.U7a.Presets
             "· 天光輪迴：每個人腳下出現圓圈，之後連續傷害 10 次。全隊先集合，圓圈出現後一起離開。只判定你自己有沒有站在圓圈裡。\n" +
             "· 第一次死亡輪迴：MT、ST 各帶四人分攤 4 次（MT 組在西、ST 組在東）；無盡頓悟：全員在場中偏南分攤。\n" +
             "· 賦形、忘卻的此岸：只有讀條與演出。不計算血量時照實戰紀錄在 165.7 秒打倒兩位首領；勾選依輸出扣血時沒打倒就會讀狂暴（記憶終結＋絕對零度），讀完全員陣亡。\n" +
-            "無盡頓悟在實戰中會檢查兩位首領的血量差，這裡沒有模擬。\n\n" +
+            "無盡頓悟在實戰中會檢查兩位首領的血量差，這裡沒有模擬。\n" +
+            "· 冰巫女只在紀錄裡被拉動過的三個時段（約 11.6～14.8 秒、22.8～25.3 秒、63.3～64.4 秒）會被你拉動，其他時間不移動；暗之巫女不會被拉動。\n\n" +
             "各段的時間取自公開的時間軸；集合與躲避的位置、段落之間走位的時機是自訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
@@ -84,9 +88,11 @@ namespace Simulant.Content.U7a.Presets
         // 時間結晶開始讀條 85.37；該預設的點名 10.8 秒對應紀錄的 96.18（換算 85.38）。
         private const double CrystallizeAt = 85.37;
         // 那一場在第二次無盡頓悟之後 165.66 打倒 P4（兩位首領同時無法選中），狂暴沒有讀。
-        // 整場串接時照這個時間結束；單獨練習時照 cactbot 的時間演出狂暴讀條。
+        // 不扣血時單獨練習與整場串接都照這個時間結束；依輸出扣血時沒打倒才讀狂暴。
         private const double DefeatedAt = 165.66;
-        private const double EnrageCastAt = 165.7;
+        // 繁中服分支（2026-12-15）：〔FF Logs〕2 場中位數 165.48（原 165.7，cactbot 時間軸；差 +0.22）。
+        // 比 DefeatedAt 早，所以狂暴讀條節點改用 P4Schedule.EnrageCastStarts 判斷要不要讀（不扣血時照舊不讀）。
+        private const double EnrageCastAt = P4Schedule.EnrageCastAt;
         private const float EnrageCast = 10;
         private const double EndsAt = EnrageCastAt + EnrageCast + 1;
 
@@ -164,7 +170,8 @@ namespace Simulant.Content.U7a.Presets
             => _darklit.EmbedActors(this, () => _crystallize.EmbedActors(ready));
 
         // ── 首領的位置與面向〔九場〕（九場 FF Logs 公開通關紀錄）──
-        // 希瓦在北或南 10 米出現（九場裡北四場、南五場）、面朝場中，可選中後跟隨一仇；
+        // 希瓦在北或南 10 米出現（九場裡北四場、南五場）、面朝場中，可選中後面向一仇；
+        // 繁中服分支（2026-12-15）：原本可選中後就跟隨一仇，改成只在 P4Schedule.ShivaMovableWindows 的空檔可被拉動（9 場紀錄裡只有這些時段被拉動過）。
         // 暗之巫女約 25.4 秒在東 3.5 米出現；27.65 秒希瓦瞬移回場中、暗之巫女到南 5 米，準備光與暗的龍詩，之後由各段自己處理。
         // 死亡輪迴時兩位首領在東西各 3.5 米（九場相同）。
         private const double BossesRepositionAt = 27.65;
@@ -195,8 +202,9 @@ namespace Simulant.Content.U7a.Presets
                 // 〔FF Logs 兩場〕希瓦在 P4 開始時（賦形讀條前約 5.2 秒）可以選中。
                 Scene.Shiva.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Shiva);
-                FollowTank(Scene.Shiva);
-            }, "希瓦可選中，跟隨一仇");
+                // 繁中服分支（2026-12-15）：原本 FollowTank；〔FF Logs〕9 場只在空檔裡被拉動過（見 P4Schedule.ShivaMovableWindows），其他時間只面向一仇。
+                TurnToTank(Scene.Shiva);
+            }, "希瓦可選中，面向一仇");
             // 臺詞「來吧！聖龍！」（副本控制器臺詞 5 號，繁中客戶端 InstanceContentTextData 41805）。
             // 〔攻略：Icy Veins FRU P4〕希瓦還是白衣形態時說，說完變成龍；確切時間沒有資料，〔推算〕放在聖龍出現前 3 秒。
             timeline.At(DrachenArmorAt - 3, () => Scene.ShowDialogue(Self, 5, ShivaNameId), "希瓦的臺詞：來吧！聖龍！");
@@ -264,6 +272,28 @@ namespace Simulant.Content.U7a.Presets
             }, "首領換位");
             _crystallize.EmbedInto(timeline, this, CrystallizeAt);
 
+            // 繁中服分支（2026-12-15）：冰巫女只在紀錄裡真的被拉動過的空檔可被拉動（見 P4Schedule.ShivaMovableWindows，場數 4、2、4 場）。
+            // 同一時刻的節點依加入順序執行（SimTimeline），所以空檔節點排在兩段嵌入與本預設其他節點之後：
+            // 第三段的結束（64.39）和「首領回到場中」的跳躍同一刻，一定在跳躍之後才改回不跟隨。
+            // P4-1（P41光与暗的龙诗，28.84～61.84）與 P4-2（P42时间结晶）都不改首領的跟隨方式（沒有 FollowTank／TurnToTank／HoldBoss／
+            // FollowTopEnmity），所以 27.65 的 HoldBoss 一直維持到第三段開始（63.25，P4-1 已結束）。
+            // 前兩段結束回到只面向一仇；第三段在 HoldBoss 期間，結束回到不跟隨，因為之後的時間結晶用 FaceNetwork 指定冰巫女的面向。
+            foreach (var window in P4Schedule.ShivaMovableWindows)
+            {
+                var holdAfter = window.HoldAfter;
+                timeline.At(window.Start, () => FollowTank(Scene.Shiva), "空檔：冰巫女可被拉動");
+                timeline.At(window.End, () =>
+                {
+                    if (holdAfter)
+                        HoldBoss(Scene.Shiva);
+                    else
+                        TurnToTank(Scene.Shiva);
+                }, holdAfter ? "空檔結束：冰巫女不跟隨" : "空檔結束：冰巫女只面向一仇");
+            }
+            // 繁中服分支（2026-12-15）：〔FF Logs〕9 場紀錄的冰巫女普攻（原本沒有）。都不在 P4-1、P4-2 的範圍裡。
+            foreach (var time in P4Schedule.ShivaAutoAttacks)
+                timeline.At(time, ShivaAutoAttack, "冰巫女普攻");
+
             if (DamageActive)
             {
                 timeline.At(0, () =>
@@ -285,7 +315,9 @@ namespace Simulant.Content.U7a.Presets
             }, "打倒 P4");
             timeline.At(EnrageCastAt, () =>
             {
-                if (_ended)
+                // 繁中服分支（2026-12-15）：狂暴讀條提前到 165.48（早於打倒的 165.66），原本只看 _ended。
+                // 不扣血時不讀（165.66 照紀錄打倒，和原本相同）；依輸出扣血時兩位首領都已歸零也不讀（165.66 轉場）。
+                if (!EnrageCastStarts)
                     return;
                 CastFrom(Scene.Oracle, (ActionId)MemorysEndP4, EnrageCast);
                 CastFrom(Scene.Shiva, (ActionId)AbsoluteZeroP4, EnrageCast);
@@ -323,11 +355,24 @@ namespace Simulant.Content.U7a.Presets
             InferredLine(timeline, DarklitAt + 20, 9, GaiaImageName, "蓋婭的幻影：給我戴著嗎");
             InferredLine(timeline, CrystallizeAt, 14, OracleName, "時間結晶讀條：痛苦轉瞬，喜悅永恆");
             InferredLine(timeline, CrystallizeAt + 4, 15, OracleName, "時間結晶讀條：時間的流逝由我掌控");
-            InferredLine(timeline, EnrageCastAt, 30, UsurperName, "碎片被破壞（狂暴）：一同回歸黑暗吧", () => !_ended);
+            // 繁中服分支（2026-12-15）：和狂暴讀條用同一個條件（原本 !_ended；狂暴提前到打倒之前，見 EnrageCastAt）。
+            InferredLine(timeline, EnrageCastAt, 30, UsurperName, "碎片被破壞（狂暴）：一同回歸黑暗吧", () => EnrageCastStarts);
             return timeline;
         }
 
         private bool BothZeroed => _shivaHealth != null && _oracleHealth != null && _shivaHealth.Zeroed && _oracleHealth.Zeroed;
+        private bool EnrageCastStarts => P4Schedule.EnrageCastStarts(_ended, DamageActive, BothZeroed);
+
+        /// <summary>
+        /// 冰巫女普攻當下的一仇（繁中服分支，2026-12-15）。本預設的 Boss 是暗之巫女，所以不用 AttackTopEnmity；
+        /// 做法同 AttackTopEnmity（每次執行時看當下一仇，中途挑釁立即生效）。
+        /// </summary>
+        private void ShivaAutoAttack()
+        {
+            var target = Scene.Shiva.GetPartyEnmityOrder().FirstOrDefault();
+            if (target != null)
+                Scene.Shiva.ExecuteActionEffect(ActionId.AA_P4, target, null, null, 1, 0.1f);
+        }
 
         private void OnBossZero()
         {

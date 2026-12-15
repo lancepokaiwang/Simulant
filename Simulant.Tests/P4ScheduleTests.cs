@@ -1,0 +1,97 @@
+using Simulant.Content.U7a.Data;
+using System;
+using System.Linq;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    /// <summary>P4 完整的時間表對照測試（數值來源〔FF Logs〕9 場公開紀錄）。改數值時必須同時改這裡。</summary>
+    public class P4ScheduleTests
+    {
+        [Fact]
+        public void Shiva_window_matches_the_logs()
+        {
+            // 場數依序 4、2、4 場；第三段在 27.65 起的「不跟隨」期間，結束後回到不跟隨（HoldAfter）。
+            Assert.Equal(new[] { (11.60, 14.83, false), (22.79, 25.33, false), (63.25, 64.39, true) }, P4Schedule.ShivaMovableWindows);
+        }
+
+        [Fact]
+        public void Shiva_windows_are_ordered_and_do_not_overlap()
+        {
+            var windows = P4Schedule.ShivaMovableWindows;
+            Assert.All(windows, window => Assert.True(window.End > window.Start));
+            for (var i = 1; i < windows.Length; i++)
+                Assert.True(windows[i].Start > windows[i - 1].End);
+        }
+
+        [Fact]
+        public void Shiva_auto_attacks_match_the_logs()
+        {
+            Assert.Equal(new[] { 22.39, 25.42, 28.45, 63.27 }, P4Schedule.ShivaAutoAttacks);
+        }
+
+        // 〔FF Logs〕9 場中位數：P4 完整的時間（賦形開始讀條往前 5.23 秒為 0）與 P4-2 單獨的時間（逐場以時間結晶開始讀條為 0）。
+        // 串接時 P4-2 的零點是 P4 完整的 85.37（P4Full.CrystallizeAt）。
+        private const double CrystallizeAt = 85.37;
+
+        [Theory]
+        // 可選中、死亡輪迴讀條、讀條結束、四次分攤、無盡頓悟讀條、讀條結束、分攤（相對死亡輪迴或無盡頓悟讀條的位移照原作者的間隔，分攤間隔照紀錄 1.07）。
+        [InlineData("可選中", -0.1, 148.30, 62.71)]
+        [InlineData("死亡輪迴讀條", 0, 148.39, 62.80)]
+        [InlineData("死亡輪迴讀條結束", 4, 152.35, 66.76)]
+        [InlineData("死亡輪迴第 1 次分攤", 4.9, 153.24, 67.66)]
+        [InlineData("死亡輪迴第 2 次分攤", 4.9 + 1.07, 154.31, 68.73)]
+        [InlineData("死亡輪迴第 3 次分攤", 4.9 + 2 * 1.07, 155.38, 69.81)]
+        [InlineData("死亡輪迴第 4 次分攤", 4.9 + 3 * 1.07, 156.44, 70.88)]
+        public void Crystal_akh_morn_is_within_0_2_s_embedded_and_alone(string row, double offset, double embeddedMedian, double aloneMedian)
+        {
+            var time = P4Schedule.CrystalAkhMornCastAt + offset;
+            Assert.True(Math.Abs(CrystallizeAt + time - embeddedMedian) <= 0.2, $"{row}：P4 完整 {CrystallizeAt + time:0.00}，紀錄 {embeddedMedian}");
+            Assert.True(Math.Abs(time - aloneMedian) <= 0.2, $"{row}：P4-2 單獨 {time:0.00}，紀錄 {aloneMedian}");
+        }
+
+        [Theory]
+        [InlineData("無盡頓悟讀條", 0, 156.53, 70.97)]
+        [InlineData("無盡頓悟讀條結束", 6, 162.49, 76.96)]
+        [InlineData("無盡頓悟分攤", 6.9, 163.38, 77.85)]
+        public void Crystal_morn_afah_is_within_0_2_s_embedded_and_alone(string row, double offset, double embeddedMedian, double aloneMedian)
+        {
+            var time = P4Schedule.CrystalMornAfahCastAt + offset;
+            Assert.True(Math.Abs(CrystallizeAt + time - embeddedMedian) <= 0.2, $"{row}：P4 完整 {CrystallizeAt + time:0.00}，紀錄 {embeddedMedian}");
+            Assert.True(Math.Abs(time - aloneMedian) <= 0.2, $"{row}：P4-2 單獨 {time:0.00}，紀錄 {aloneMedian}");
+        }
+
+        [Fact]
+        public void Crystal_akh_morn_ends_before_morn_afah_starts()
+        {
+            Assert.Equal(1.07, P4Schedule.CrystalAkhMornInterval, 3);
+            var lastHit = P4Schedule.CrystalAkhMornCastAt + 4.9 + 3 * P4Schedule.CrystalAkhMornInterval;
+            Assert.True(lastHit < P4Schedule.CrystalMornAfahCastAt);
+        }
+
+        [Fact]
+        public void Enrage_starts_at_the_two_log_median()
+        {
+            Assert.Equal(165.48, P4Schedule.EnrageCastAt, 3);
+        }
+
+        [Theory]
+        // 只有依輸出扣血、還沒結束、兩位首領沒有都歸零時才讀狂暴。不扣血時照紀錄在 165.66 打倒，不讀狂暴（和改之前相同）。
+        [InlineData(false, true, false, true)]
+        [InlineData(false, true, true, false)]
+        [InlineData(false, false, false, false)]
+        [InlineData(false, false, true, false)]
+        [InlineData(true, true, false, false)]
+        [InlineData(true, false, false, false)]
+        public void Enrage_cast_starts_only_when_damage_is_on_and_a_boss_is_still_up(bool ended, bool damageActive, bool bothZeroed, bool expected)
+        {
+            Assert.Equal(expected, P4Schedule.EnrageCastStarts(ended, damageActive, bothZeroed));
+        }
+
+        [Fact]
+        public void Auto_attacks_are_in_order()
+        {
+            Assert.Equal(P4Schedule.ShivaAutoAttacks.OrderBy(time => time), P4Schedule.ShivaAutoAttacks);
+        }
+    }
+}
