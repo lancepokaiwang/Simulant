@@ -38,6 +38,23 @@ namespace Simulant.Tests
             }
         }
 
+        /// <summary>死亡輪迴：坦克單吃比和隊員一起吃痛得多；只有坦克時依坦克人數平分；其他招式不分開（2026-12-15）。</summary>
+        [Fact]
+        public void AkhMornTankRatioDependsOnGroup()
+        {
+            foreach (uint id in new uint[] { 40248, 40303 })
+            {
+                var a = FruIncomingData.Abilities[id];
+                Assert.False(double.IsNaN(a.TankWithParty));
+                Assert.InRange(a.TankRatio(false, 1), 0.6, 0.9);
+                Assert.InRange(a.TankRatio(true, 1), 0.05, 0.2);
+                Assert.Equal(a.Tank / 2, a.TankRatio(false, 2), 6);
+            }
+            var others = FruIncomingData.Abilities.Where(kv => kv.Key != 40248 && kv.Key != 40303).Select(kv => kv.Value).ToArray();
+            Assert.All(others, a => Assert.True(double.IsNaN(a.TankWithParty)));
+            Assert.All(others, a => Assert.Equal(a.Tank, a.TankRatio(true, 2)));
+        }
+
         [Fact]
         public void PlanStatusesAreKnown()
         {

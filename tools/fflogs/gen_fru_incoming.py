@@ -439,7 +439,32 @@ for a in sorted(WANT):
     note=[]
     if n is None: n=t*NT_RATIO; note.append('非坦克〔推論〕＝坦克 × %.3f'%NT_RATIO)
     if t is None: t=n/NT_RATIO; note.append('坦克〔推論〕＝非坦克 ÷ %.3f'%NT_RATIO)
-    ABIL[a]=dict(n=n,t=t,kind=None,ignore=False,note=note,base=list(note),guess=False,cn=len(r['N']),ct=len(r['T']))
+    ABIL[a]=dict(n=n,t=t,kind=None,ignore=False,note=note,base=list(note),guess=False,cn=len(r['N']),ct=len(r['T']),tp=None)
+# 坦克單獨吃與和隊員一起吃分開算（2026-12-15 使用者回報：P4 死亡輪迴假 ST 和六人分攤卻吃 0.69 倍血量）。
+# 同一招在 0.3 秒內的傷害算同一次；這一次只有坦克時比例 × 坦克人數（換成一人單吃的量，兩位坦克一起吃時約一半），有隊員時照原值。
+# 兩邊各至少 5 筆、中位數差 1.5 倍以上才分開：坦克＝單獨吃的量，TankWithParty＝和隊員一起吃的量〔FF Logs〕。目前只有死亡輪迴（光、暗結算）。
+_byhit=collections.defaultdict(list)
+for L,e,tst,bst,ph,bm,bs in samples: _byhit[(id(L),e['abilityGameID'])].append((L,e))
+_alone=collections.defaultdict(list); _withp=collections.defaultdict(list)
+for (_,a),xs in _byhit.items():
+    xs.sort(key=lambda x:x[1]['timestamp']); cl=[]
+    for x in xs:
+        if cl and x[1]['timestamp']-cl[-1][-1][1]['timestamp']<300: cl[-1].append(x)
+        else: cl.append([x])
+    for c in cl:
+        tanks=[e for L,e in c if L.tank(e['targetID'])]
+        party=len(tanks)<len(c)
+        for e in tanks:
+            v=e['unmitigatedAmount']/e['targetResources']['maxHitPoints']
+            (_withp if party else _alone)[a].append(v if party else v*len(tanks))
+for a,A in ABIL.items():
+    # 兩邊都要至少 5 筆：神聖之翼（40332）單獨只有 1 筆（只是剛好只打到坦克，不是分攤），不分開。
+    if len(_alone[a])>=5 and len(_withp[a])>=5:
+        ma,mw=statistics.median(_alone[a]),statistics.median(_withp[a])
+        if max(ma,mw)/max(1e-9,min(ma,mw))>1.5:
+            A['t']=ma; A['tp']=mw
+            A['base'].append('坦克單獨吃 %d 筆（兩位坦克一起吃時 × 人數）、和隊員一起吃 %d 筆（%.4f）分開算'%(len(_alone[a]),len(_withp[a]),mw))
+            A['note']=list(A['base'])
 # 物理或魔法，以及首領身上的減傷算不算：四種組合取平均誤差最小的。
 # 首領身上的減傷（雪仇、牽制、昏亂、武裝解除）預設算；不算的誤差要小 0.005 以上才改成不算〔FF Logs〕。
 # 紀錄：罪壤斷那一段的罪火（40142）、弓形衝波（40143）、罪烈焰（40156）由另外的輔助角色發出，首領身上的雪仇等不會減輕。
@@ -804,8 +829,9 @@ for ph in PHASES:
     for a in group:
         A=ABIL[a]; _done.add(a)
         note='；'.join(A['note'])
-        O.append('            [%d] = new IncomingAbility(%s, %s, DamageKind.%s%s), // %s：樣本 非坦克 %d、坦克 %d%s'%(
-            a,f4(A['n']),f4(A['t']),A['kind'],', ignoresBossMitigation: true' if A['ignore'] else '',aname(a),A['cn'],A['ct'],('；'+note) if note else ''))
+        O.append('            [%d] = new IncomingAbility(%s, %s, DamageKind.%s%s%s), // %s：樣本 非坦克 %d、坦克 %d%s'%(
+            a,f4(A['n']),f4(A['t']),A['kind'],', ignoresBossMitigation: true' if A['ignore'] else '',
+            (', tankWithParty: %s'%f4(A['tp'])) if A['tp'] is not None else '',aname(a),A['cn'],A['ct'],('；'+note) if note else ''))
 assert _done==set(ABIL), set(ABIL)-_done
 O+=['        };','',
  '        /// <summary>減傷表：狀態編號 → 物理、魔法減傷（0.10＝10%）。數值照技能說明〔攻略〕，例外寫在各行的註解。</summary>',

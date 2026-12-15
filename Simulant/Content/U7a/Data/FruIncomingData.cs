@@ -84,14 +84,14 @@ namespace Simulant.Content.U7a.Data
             [40190] = new IncomingAbility(0.7715, 0.3265, DamageKind.Magical), // 光之波動（引導）：樣本 非坦克 27、坦克 9
             [40239] = new IncomingAbility(1.2204, 0.5183, DamageKind.Magical), // 光與暗的龍詩（光）：樣本 非坦克 54、坦克 18
             [40241] = new IncomingAbility(0.6699, 0.2836, DamageKind.Magical), // 聖龍吐息：樣本 非坦克 28、坦克 5；物理或魔法〔推論〕：沒有能分辨的樣本，用魔法
-            [40248] = new IncomingAbility(0.2519, 0.3795, DamageKind.Magical), // 死亡輪迴（光結算）：樣本 非坦克 128、坦克 60
+            [40248] = new IncomingAbility(0.2519, 0.7302, DamageKind.Magical, tankWithParty: 0.1040), // 死亡輪迴（光結算）：樣本 非坦克 128、坦克 60；坦克單獨吃 42 筆（兩位坦克一起吃時 × 人數）、和隊員一起吃 18 筆（0.1040）分開算
             [40250] = new IncomingAbility(1.1426, 0.4896, DamageKind.Magical), // 無盡頓悟（光結算）：樣本 非坦克 107、坦克 34
             [40280] = new IncomingAbility(0.1650, 0.0701, DamageKind.Magical), // 黑暗暴風：樣本 非坦克 23、坦克 8；物理或魔法〔推論〕：沒有能分辨的樣本，用魔法
             [40281] = new IncomingAbility(0.1284, 0.0539, DamageKind.Magical), // 寂滅：樣本 非坦克 121、坦克 34；物理或魔法〔推論〕：沒有能分辨的樣本，用魔法
             [40284] = new IncomingAbility(2.7953, 1.1616, DamageKind.Magical), // 真夜舞蹈（最遠）：樣本 非坦克 0、坦克 8；非坦克〔推論〕＝坦克 × 2.406；物理或魔法〔推論〕：沒有能分辨的樣本，用魔法
             [40285] = new IncomingAbility(88.7400, 36.8762, DamageKind.Physical), // 真夜舞蹈（最近）：樣本 非坦克 0、坦克 8；非坦克〔推論〕＝坦克 × 2.406
             [40298] = new IncomingAbility(1.2130, 0.5103, DamageKind.Magical), // 時間結晶（暗）：樣本 非坦克 54、坦克 18
-            [40303] = new IncomingAbility(0.2520, 0.6888, DamageKind.Magical), // 死亡輪迴（暗結算）：樣本 非坦克 191、坦克 38
+            [40303] = new IncomingAbility(0.2520, 0.7251, DamageKind.Magical, tankWithParty: 0.1010), // 死亡輪迴（暗結算）：樣本 非坦克 191、坦克 38；坦克單獨吃 25 筆（兩位坦克一起吃時 × 人數）、和隊員一起吃 13 筆（0.1010）分開算
             [40332] = new IncomingAbility(0.4264, 0.8054, DamageKind.Magical), // 神聖之翼（擊退）：樣本 非坦克 38、坦克 12
             // P5（潘多拉）
             [39879] = new IncomingAbility(4.8176, 2.0020, DamageKind.Magical), // 光與暗的孤翼（遠連線）：樣本 非坦克 0、坦克 10；非坦克〔推論〕＝坦克 × 2.406

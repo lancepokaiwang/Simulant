@@ -1,5 +1,6 @@
 // 繁中服分支新增（2026-12-15）：首領傷害資料的型別（P1 起，同日延伸到 P1～P5 的階段表）。資料本身由 tools/fflogs/gen_fru_incoming.py 產生到 FruIncomingData.cs。
 // 位置的編號：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4。
+using System;
 using Simulant.Simulation.Incoming;
 
 namespace Simulant.Content.U7a.Data
@@ -43,21 +44,31 @@ namespace Simulant.Content.U7a.Data
     /// <summary>
     /// 一招首領傷害：未減傷傷害 ÷ 目標血量上限（九場紀錄的中位數），坦克與非坦克分開。〔FF Logs〕
     /// IgnoresBossMitigation：首領身上的雪仇、牽制、昏亂、武裝解除不會減輕這一招（實作計畫沒有這個欄位，Task 2 依紀錄補上）。
+    /// TankWithParty：坦克和隊員一起吃時的比例；NaN＝沒有分開（坦克一律用 Tank）。有值時 Tank 是一位坦克單獨吃的量，
+    /// 只有坦克被打到時 k 位坦克各吃 Tank ÷ k（2026-12-15，死亡輪迴：紀錄裡單吃約 0.71、兩位坦克一起約 0.35、和六人一起約 0.10）〔FF Logs〕。
     /// </summary>
     internal struct IncomingAbility
     {
-        internal IncomingAbility(double nonTank, double tank, DamageKind kind, bool ignoresBossMitigation = false)
+        internal IncomingAbility(double nonTank, double tank, DamageKind kind, bool ignoresBossMitigation = false, double tankWithParty = double.NaN)
         {
             NonTank = nonTank;
             Tank = tank;
             Kind = kind;
             IgnoresBossMitigation = ignoresBossMitigation;
+            TankWithParty = tankWithParty;
         }
 
         internal double NonTank;
         internal double Tank;
         internal DamageKind Kind;
         internal bool IgnoresBossMitigation;
+        internal double TankWithParty;
+
+        /// <summary>
+        /// 坦克這一次的比例：沒有分開時就是 Tank；分開時，這一次有隊員一起被打到用 TankWithParty，只有坦克時用 Tank ÷ 坦克人數。
+        /// </summary>
+        internal double TankRatio(bool withParty, int tanks)
+            => double.IsNaN(TankWithParty) ? Tank : withParty ? TankWithParty : Tank / Math.Max(1, tanks);
     }
 
     /// <summary>

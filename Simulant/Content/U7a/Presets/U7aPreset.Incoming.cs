@@ -297,7 +297,10 @@ namespace Simulant.Content.U7a.Presets
                 var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, boss);
                 var outcomes = new List<IncomingOutcome>();
                 var targets = hit.Distinct().ToArray();
-                var share = shared ? Math.Max(1, targets.Count(actor => IncomingSlotOf(actor) >= 0 && IsAlive(IncomingSlotOf(actor)))) : 1;
+                var aliveSlots = targets.Select(IncomingSlotOf).Where(s => s >= 0 && IsAlive(s)).ToArray();
+                var share = shared ? Math.Max(1, aliveSlots.Length) : 1;
+                // 坦克單獨吃與和隊員一起吃分開的招式（死亡輪迴），見 IncomingAbility.TankRatio。
+                var tankRatio = ability.TankRatio(aliveSlots.Any(s => s >= 2), aliveSlots.Count(s => s < 2));
                 foreach (var actor in targets)
                 {
                     var slot = IncomingSlotOf(actor);
@@ -306,7 +309,7 @@ namespace Simulant.Content.U7a.Presets
                     try
                     {
                         var statuses = ReadIncomingStatuses(state, actor);
-                        var raw = (slot < 2 ? ability.Tank : ability.NonTank) * actor.Entity.MaxHP / share;
+                        var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHP / share;
                         var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, FruIncomingData.Mitigations);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
                         outcome.BossTarget = bossTarget;
