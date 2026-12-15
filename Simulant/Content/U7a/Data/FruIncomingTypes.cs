@@ -27,11 +27,14 @@ namespace Simulant.Content.U7a.Data
     /// <summary>
     /// 參考那一場隊員施放的減傷、護盾或無敵狀態。Target −1＝首領；Buster 0＝一般，1、2＝第幾次連鎖爆印銘刻那一組。
     /// Shield：這一次護盾的實際大小（紀錄的血量）；紀錄裡被打破（用完）時才知道完整大小，否則 0＝改用 ShieldSize（中位數）。〔FF Logs〕
+    /// Anchor：綁定到首領的第幾次出招（相對那一次的秒數；負＝之前，正＝之後），見 IncomingAnchor。0＝不綁，照時間放。
     /// </summary>
     internal struct PlannedStatus
     {
-        internal PlannedStatus(double at, int source, int target, ushort status, float seconds, int buster, double shield = 0)
+        internal PlannedStatus(double at, int source, int target, ushort status, float seconds, int buster, double shield = 0,
+            int anchorHit = 0, double anchorOffset = 0)
         {
+            Anchor = new IncomingAnchor(anchorHit, anchorOffset);
             At = at;
             Source = source;
             Target = target;
@@ -48,6 +51,26 @@ namespace Simulant.Content.U7a.Data
         internal float Seconds;
         internal int Buster;
         internal double Shield;
+        internal IncomingAnchor Anchor;
+    }
+
+    /// <summary>
+    /// 計畫項目綁定到首領的某一招（2026-12-15）：模擬機制的時間和紀錄差零點幾秒，緊貼某一招的護盾、減傷、治療會先後顛倒，
+    /// 所以紀錄裡在某一次出招前後 2 秒內的項目改成看模擬實際打下來的那一次。〔自訂〕
+    /// Hit＝首領 P1 的第幾次出招（不含普攻與出血、不分技能；和上一下相隔超過 1 秒算下一次），0＝不綁；
+    /// Offset＝相對那一次第一下的秒數。
+    /// Offset ≤ 0：照時間放，但最晚在那一次第一下結算前放。Offset ＞ 0：模擬的那一次第一下打下來後再隔 Offset 秒放。
+    /// </summary>
+    internal struct IncomingAnchor
+    {
+        internal IncomingAnchor(int hit, double offset)
+        {
+            Hit = hit;
+            Offset = offset;
+        }
+
+        internal int Hit;
+        internal double Offset;
     }
 
     /// <summary>參考那一場隊員的技能施放（只有演出）。Target −1＝首領。</summary>
@@ -76,8 +99,10 @@ namespace Simulant.Content.U7a.Data
     /// </summary>
     internal struct PlannedHeal
     {
-        internal PlannedHeal(double at, int source, int target, double amount, bool tick, uint ability)
+        internal PlannedHeal(double at, int source, int target, double amount, bool tick, uint ability,
+            int anchorHit = 0, double anchorOffset = 0)
         {
+            Anchor = new IncomingAnchor(anchorHit, anchorOffset);
             At = at;
             Source = source;
             Target = target;
@@ -92,5 +117,6 @@ namespace Simulant.Content.U7a.Data
         internal double Amount;
         internal bool Tick;
         internal uint Ability;
+        internal IncomingAnchor Anchor;
     }
 }

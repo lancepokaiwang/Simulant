@@ -395,7 +395,7 @@ for p in P1S:
     for i,(at,tgt) in enumerate(bh):
         if p[2]==tgt and at-12<=p[0]<=at and not any(q is not p and q[1]==p[1] and q[3]==p[3] and q[2]!=p[2] and q[2]>=0 and abs(q[0]-p[0])<=0.5 for q in P1S):
             p[5]=i+1
-# 治療
+# 治療（綁定在下面，等 HITS 算好）
 P1H=[]
 for e in R.ev:
     if e['type']!='heal' or e.get('targetID') not in SL: continue
@@ -406,6 +406,35 @@ for e in R.ev:
     si=SL[src] if src in SL else -1
     P1H.append((tt,si,SL[e['targetID']],e.get('amount',0)+e.get('overheal',0),bool(e.get('tick')),e['abilityGameID']))
 P1H.sort(key=lambda h:(h[0],h[1],h[2]))
+# 綁定到招式（2026-12-15 使用者回報光焰圓光不痛）：模擬機制的時間和紀錄差零點幾秒，緊貼某一招的護盾、減傷、治療會先後顛倒
+# （例：紀錄 79.32 秒重上大盾、79.54 秒罪煙打掉一半；模擬的罪煙 79.04 秒就打下來，大盾整個留到光焰圓光）。
+# 首領的出招（不含普攻與出血、不分技能）依時間分次：和上一下相隔超過 ANCHOR_GAP 秒算下一次。
+# 不分技能的原因：罪壤斷每一波是火還是雷是隨機的，同一技能的次數在模擬和紀錄不一定相同；不分技能時 P1 兩邊都是 16 次、一一對應
+# （2026-12-15 用使用者的日誌核對，模擬每一次早 0.5～0.8 秒）。執行時 IncomingHit 用同樣的規則計數。
+# 計畫項目離某一次出招在 ANCHOR_WINDOW 秒以內時，記下（第幾次、相對秒數）：負的＝在那一次之前（執行時最晚在那一次結算前放），
+# 正的＝之後（相對那一次的第一下，執行時從模擬的第一下起算）。死刑那一組（Buster≠0）、持續回復每一跳、自然回復不綁。〔自訂〕
+ANCHOR_GAP=1.0; ANCHOR_WINDOW=2.0
+HITS=[]  # [第幾次, 第一下, 最後一下]
+for e in R.ev:
+    if e['type']!='damage' or e.get('targetID') not in SL or e.get('sourceID') in SL: continue
+    a=e.get('abilityGameID')
+    if a not in P1_ABILITIES or a==40116: continue
+    tt=R.T(e)
+    if not 0<=tt<R.end: continue
+    if HITS and tt-HITS[-1][2]<=ANCHOR_GAP: HITS[-1][2]=tt
+    else: HITS.append([len(HITS)+1,tt,tt])
+def anchor(at):
+    best=None
+    for n,first,last in HITS:
+        if at<=first: d=first-at; off=at-first
+        elif at>=last: d=at-last; off=at-first
+        else: d=0.0; off=at-first
+        if d<=ANCHOR_WINDOW and (best is None or d<best[0]): best=(d,n,off)
+    return best[1:] if best else None
+print('// 綁定用的出招：%d 次 %s'%(len(HITS),' '.join('%.1f'%h[1] for h in HITS)),file=sys.stderr)
+ANCH_S=sum(1 for p in P1S if p[5]==0 and anchor(p[0]))
+ANCH_H=sum(1 for h in P1H if not h[4] and h[5]!=REGENERATION and anchor(h[0]))
+print('// 綁定到招式：狀態 %d、治療 %d'%(ANCH_S,ANCH_H),file=sys.stderr)
 # 演出：名稱和計畫裡的狀態、或非持續治療的技能相同的施放
 names={R.ab.get(1000000+p[3]) for p in P1S}|{R.ab.get(h[5]) for h in P1H if not h[4] and h[1]>=0}
 names.discard(None)
@@ -506,7 +535,9 @@ O+=['        };','',
  '        /// <summary>參考那一場 P1 隊員施放的減傷、護盾、無敵（At, Source, Target, Status, Seconds, Buster），依時間排序。Target −1＝首領。</summary>',
  '        internal static readonly PlannedStatus[] P1Statuses =','        {']
 for p in P1S:
+    an=anchor(p[0]) if p[5]==0 else None
     sh=(', %d'%p[7]) if p[7]>0 else ''
+    if an: sh=', %d, %d, %.2f'%(p[7],an[0],an[1])
     O.append('            new PlannedStatus(%.2f, %d, %d, %d, %.1ff, %d%s), // %s → %s %s'%(p[0],p[1],p[2],p[3],p[4],p[5],sh,SN[p[1]],SN[p[2]] if p[2]>=0 else '首領',zh_status(p[3])))
 O+=['        };','',
  '        /// <summary>參考那一場 P1 隊員的技能施放（只有演出；At, Source, Action, Target），依時間排序。Target −1＝首領或範圍技能。</summary>',
@@ -517,7 +548,9 @@ O+=['        };','',
  '        /// <summary>參考那一場 P1 的治療（At, Source, Target, Amount, Tick, Ability），依時間排序。Source −1＝非隊員（例如白魔放出的鈴）。不含 FF Logs 的 Combined HoTs（重複的加總）。</summary>',
  '        internal static readonly PlannedHeal[] P1Heals =','        {']
 for h in P1H:
-    O.append('            new PlannedHeal(%.2f, %d, %d, %d, %s, %d),'%(h[0],h[1],h[2],h[3],'true' if h[4] else 'false',h[5]))
+    an=anchor(h[0]) if not h[4] and h[5]!=REGENERATION else None
+    O.append('            new PlannedHeal(%.2f, %d, %d, %d, %s, %d%s),'%(h[0],h[1],h[2],h[3],'true' if h[4] else 'false',h[5],
+             (', %d, %.2f'%an) if an else ''))
 O+=['        };','',
  '        /// <summary>參考那一場兩次連鎖爆印銘刻命中的時間（P1 時間）。</summary>',
  '        internal static readonly double[] BusterHitAt = { %s };'%', '.join('%.2f'%b[0] for b in bh),

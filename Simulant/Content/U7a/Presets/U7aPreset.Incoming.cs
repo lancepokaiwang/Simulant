@@ -22,6 +22,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using ActionRow = Lumina.Excel.Sheets.Action;
 using CharacterEntity = Simulant.Core.Entity.Character;
 using StatusRow = Lumina.Excel.Sheets.Status;
@@ -120,7 +121,7 @@ namespace Simulant.Content.U7a.Presets
                     : FormattableString.Invariant($"練習者職業編號 {practiceJob}，你那個位置的減傷與治療要自己按；") +
                       (state.PracticeHeals != null ? "治療量改用紀錄裡這個職業的平均。" : "紀錄裡沒有這個職業的治療量，維持外掛原本的量。");
                 _host.LogSim(FormattableString.Invariant(
-                    $"【首領傷害】開啟（實驗性）。假隊友計畫：狀態 {counts.Statuses}、演出 {counts.Casts}、治療 {counts.Heals}；") + practice);
+                    $"【首領傷害】開啟（實驗性）。假隊友計畫：狀態 {counts.Statuses}、演出 {counts.Casts}、治療 {counts.Heals}（其中 {state.AnchoredCount} 項綁在首領出招上）；") + practice);
                 if (counts.SkippedSummary.Length != 0)
                     _host.LogSim("【首領傷害】替身職業和紀錄不同，略過：" + counts.SkippedSummary);
             }
@@ -196,6 +197,9 @@ namespace Simulant.Content.U7a.Presets
                     return;
                 }
 
+                var hitNumber = CountIncomingHit(state, abilityId);
+                if (hitNumber > 0)
+                    RunAnchoredBefore(state, hitNumber);
                 ApplyIncomingOverwrites(state);
                 var boss = IncomingBoss;
                 var bossStatuses = ability.IgnoresBossMitigation ? IncomingStatusSnapshot.Empty : ReadIncomingStatuses(state, boss);
@@ -809,7 +813,10 @@ namespace Simulant.Content.U7a.Presets
                     continue;
                 }
                 var copy = planned;
-                Add(planned.At, () => PlayIncomingStatus(state, copy));
+                if (planned.Anchor.Hit > 0)
+                    AddAnchored(state, planned.At, planned.Anchor, () => PlayIncomingStatus(state, copy));
+                else
+                    Add(planned.At, () => PlayIncomingStatus(state, copy));
                 counts.Statuses++;
             }
 
@@ -840,7 +847,10 @@ namespace Simulant.Content.U7a.Presets
                     continue;
                 }
                 var copy = heal;
-                Add(heal.At, () => PlayIncomingHeal(state, copy));
+                if (heal.Anchor.Hit > 0)
+                    AddAnchored(state, heal.At, heal.Anchor, () => PlayIncomingHeal(state, copy));
+                else
+                    Add(heal.At, () => PlayIncomingHeal(state, copy));
                 counts.Heals++;
             }
 
@@ -870,6 +880,115 @@ namespace Simulant.Content.U7a.Presets
                 summary += (summary.Length == 0 ? string.Empty : "；") + FormattableString.Invariant($"治療 {skippedHeals} 筆");
             counts.SkippedSummary = summary;
             return counts;
+        }
+
+        // ── 綁定在首領出招上的計畫項目 ──
+        // 使用者回報（2026-12-15）：光焰圓光感覺沒傷害。原因是模擬的出招比紀錄早 0.5～0.8 秒，紀錄裡「先上盾、再被打」的順序在模擬裡會反過來：
+        // 紀錄 79.32 秒 H2 補均衡預後（約 41000 的爆擊盾）、79.54 秒罪煙打下來吃掉一半；模擬的罪煙在 79.04 秒，盾還沒上，整個大盾留到光焰圓光〔FF Logs〕〔記錄檔〕。
+        // 所以產生器把紀錄裡離某一次出招 2 秒內的狀態與治療綁在那一次上（IncomingAnchor），執行時看模擬實際打下來的那一次，不看秒數。
+        // 出招的算法（不含普攻與出血、不分技能、相隔超過 1 秒算下一次）兩邊相同；P1 兩邊都是 16 次、一一對應（2026-12-15 用使用者的日誌核對）。〔自訂〕
+
+        /// <summary>和產生器的 ANCHOR_GAP 相同：和上一下相隔超過這麼多秒算下一次出招。</summary>
+        private const double IncomingHitGap = 1.0;
+        /// <summary>模擬的出招和紀錄的時間差超過這麼多秒時不信綁定（次數對不上），照紀錄的時間放。〔自訂〕</summary>
+        private const double IncomingAnchorTolerance = 3.0;
+
+        /// <summary>算這一下是第幾次出招：開始新的一次時回傳次數，同一次的後續、普攻回傳 0。</summary>
+        private int CountIncomingHit(IncomingState state, uint abilityId)
+        {
+            if (abilityId == (uint)ActionId.AA_P1)
+                return 0;
+            lock (state.AnchorGate)
+            {
+                var now = Scheduler.ElapsedSeconds;
+                var started = now - state.LastHitAt > IncomingHitGap;
+                state.LastHitAt = now;
+                if (!started)
+                    return 0;
+                state.HitCount++;
+                ScheduleAnchoredAfter(state, state.HitCount, now);
+                return state.HitCount;
+            }
+        }
+
+        /// <summary>
+        /// 登記一個綁定項目。Offset ≤ 0：照紀錄的時間排一次（沒放過才放），第 Hit 次出招的第一下結算前再補放。
+        /// Offset ＞ 0：等第 Hit 次出招；到紀錄的時間那一次還沒來就再等 IncomingAnchorTolerance 秒，之後照樣放。
+        /// </summary>
+        private void AddAnchored(IncomingState state, double at, IncomingAnchor anchor, Action run)
+        {
+            var item = new AnchoredItem { Run = run, At = Origin + at, Offset = anchor.Offset };
+            if (!state.Anchors.TryGetValue(anchor.Hit, out var list))
+                state.Anchors[anchor.Hit] = list = new List<AnchoredItem>();
+            list.Add(item);
+            state.AnchoredCount++;
+            ScheduleAtOrNow(at, () =>
+            {
+                if (anchor.Offset <= 0)
+                {
+                    RunAnchored(state, item);
+                    return;
+                }
+                bool came;
+                lock (state.AnchorGate)
+                    came = state.HitCount >= anchor.Hit;
+                if (came)
+                {
+                    // 那一次已經來了：時間差在容許內時已經排好，這裡不做事；超過容許（次數對不上）就照紀錄的時間放。
+                    if (Volatile.Read(ref item.State) == AnchoredItem.Waiting)
+                        RunAnchored(state, item);
+                    return;
+                }
+                Scheduler.Schedule(Scheduler.ElapsedSeconds + IncomingAnchorTolerance, () =>
+                {
+                    if (Volatile.Read(ref item.State) == AnchoredItem.Waiting)
+                        RunAnchored(state, item);
+                }, "首領傷害：假隊友計畫（等不到出招）");
+            }, "首領傷害：假隊友計畫（綁定）");
+        }
+
+        /// <summary>第 hit 次出招的第一下結算前：放還沒放的「之前」項目（時間差在容許內的）。在排程器的執行緒呼叫。</summary>
+        private void RunAnchoredBefore(IncomingState state, int hit)
+        {
+            if (!state.Anchors.TryGetValue(hit, out var list))
+                return;
+            var now = Scheduler.ElapsedSeconds;
+            foreach (var item in list)
+            {
+                if (item.Offset <= 0 && Math.Abs(item.At - item.Offset - now) <= IncomingAnchorTolerance)
+                    RunAnchored(state, item);
+            }
+        }
+
+        /// <summary>第 hit 次出招的第一下在 first 打下來：把「之後」項目排在 first + Offset（時間差在容許內的）。</summary>
+        private void ScheduleAnchoredAfter(IncomingState state, int hit, double first)
+        {
+            if (!state.Anchors.TryGetValue(hit, out var list))
+                return;
+            foreach (var item in list)
+            {
+                if (item.Offset <= 0 || Math.Abs(item.At - item.Offset - first) > IncomingAnchorTolerance)
+                    continue;
+                if (Interlocked.CompareExchange(ref item.State, AnchoredItem.Scheduled, AnchoredItem.Waiting) != AnchoredItem.Waiting)
+                    continue;
+                var target = item;
+                Scheduler.Schedule(first + item.Offset, () => RunAnchored(state, target), "首領傷害：假隊友計畫（出招後）");
+            }
+        }
+
+        /// <summary>放一個綁定項目，每個只放一次。</summary>
+        private void RunAnchored(IncomingState state, AnchoredItem item)
+        {
+            if (!state.Active || Interlocked.Exchange(ref item.State, AnchoredItem.Done) == AnchoredItem.Done)
+                return;
+            try
+            {
+                item.Run();
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("【首領傷害】假隊友計畫執行失敗：" + error.Message);
+            }
         }
 
         private void PlayIncomingStatus(IncomingState state, PlannedStatus planned)
@@ -1125,6 +1244,23 @@ namespace Simulant.Content.U7a.Presets
             internal readonly ConcurrentQueue<(uint Target, ushort Status, uint Source)> PendingOverwrites = new ConcurrentQueue<(uint Target, ushort Status, uint Source)>();
             /// <summary>計畫裡應該有的減傷與護盾（排程器的絕對秒數），死亡回報用；包含練習者自己該開的。</summary>
             internal readonly List<IncomingWindow> Expected = new List<IncomingWindow>();
+            /// <summary>綁定在第幾次出招上的計畫項目（開始時建好，之後只讀）。</summary>
+            internal readonly Dictionary<int, List<AnchoredItem>> Anchors = new Dictionary<int, List<AnchoredItem>>();
+            internal int AnchoredCount;
+            internal readonly object AnchorGate = new object();
+            /// <summary>以下由 AnchorGate 保護：已經打下來的出招次數、上一下的時間。</summary>
+            internal int HitCount;
+            internal double LastHitAt = double.NegativeInfinity;
+        }
+
+        private sealed class AnchoredItem
+        {
+            internal const int Waiting = 0, Scheduled = 1, Done = 2;
+            internal Action Run;
+            /// <summary>紀錄的時間（排程器的絕對秒數）。</summary>
+            internal double At;
+            internal double Offset;
+            internal int State;
         }
 
         private struct IncomingWindow
