@@ -74,6 +74,31 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void BusterSetsAreSingleTargetOnly()
+        {
+            // 全隊技能（同一施放者、同一狀態、±0.5 秒內也給了別的位置）不標死刑組，留在一般的時間軸。
+            var all = FruIncomingData.P1Statuses;
+            foreach (var b in all.Where(s => s.Buster != 0))
+                Assert.False(all.Any(o => o.Target != b.Target && o.Source == b.Source && o.Status == b.Status && System.Math.Abs(o.At - b.At) <= 0.5),
+                    "死刑組裡有全隊技能：狀態 " + b.Status + "，時間 " + b.At);
+        }
+
+        [Fact]
+        public void NoCombinedHots()
+        {
+            // FF Logs 的 Combined HoTs 是重複的加總，產生器不收（Source −2 不該出現）。
+            Assert.DoesNotContain(FruIncomingData.P1Heals, h => h.Source == -2);
+        }
+
+        [Fact]
+        public void PlayerHealHasNoTinyAverages()
+        {
+            foreach (var job in FruIncomingData.PlayerHeal.Values)
+                foreach (double v in job.Values)
+                    Assert.True(v >= 100);
+        }
+
+        [Fact]
         public void BleedHasFiveTicks()
         {
             Assert.Equal(5, FruIncomingData.BleedOffsets.Length);

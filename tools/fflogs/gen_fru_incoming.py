@@ -23,8 +23,9 @@
 #   騎士的 Bulwark（77，只加格擋率）、戰士的 Nascent Flash 本人那一份（1857，只有回復）、等級 92 以前的舊減傷（Sentinel 74、
 #   Vengeance 89、Nebula 1834、Heart of Stone 1840、Third Eye 1232，等級 100 用不到）。
 #   表的限制：策動、行吟、防守之桑巴實際上不能疊加，堅角清汁和寄生清汁也不能疊加，表是單純相乘；干預與騎士的堅守的實際值依情況不同（見 MIT_NOTE）。
-# 驗證比例（2026-12-15，9 場、P1 的 1391 個樣本）：97.3%（1353 個在 ±0.03 以內）。目標 ≥ 90%。
-#   剩下的誤差：普攻 12 個（差 0.03～0.05，倍率只有兩位小數）、有一場全大赦的減傷沒有生效（8 個）、出血 10 個（差 0.04～0.06）、其他零星。
+# 驗證比例（2026-12-15，9 場、P1 的 1391 個樣本）：98.1%（1364 個在 ±0.03 以內）。目標 ≥ 90%。
+#   剩下的誤差（27 個）：出血 10 個（差 0.04～0.06，都有命運之輪＋武裝戍衛，原因不明）、有一場全大赦的減傷沒有生效 8 個、
+#   表裡沒有任何減傷卻是 0.9 的 3 個（原因不明）、其他各 1 個（普攻、罪火、爆印、光焰圓光、罪火、罪烈焰）。
 # - 護盾量（2026-12-15 控制者裁定，取代原本的「÷ 目標血量上限取最大值」）：absorbed 事件的 abilityGameID − 1000000 是護盾狀態。
 #   每一次施放（apply 或 refresh 到 remove 為一次）被吸收的總量，9 場、坦克與非坦克合併，取第 90 百分位數（最近排名法），
 #   單位是紀錄的血量（絕對值）〔FF Logs〕〔推論：p90 接近完整護盾量〕。執行時再乘上 HpScale（目標血量上限 ÷ MaxHp[位置]）。
@@ -33,15 +34,17 @@
 #   限制〔推論〕：至黑之夜（目標血量 25%）這類依目標血量的護盾，坦克與非坦克合併後會介於兩者之間。
 # - 假隊友計畫（參考那一場，0 ≤ P1 時間 < 首領倒下）：
 #   P1Statuses：隊員施放、狀態在減傷表或護盾表裡的 apply／refresh（開場已有的 auras 當作 0 秒施放）。秒數用配對的 remove 算；
-#   護盾用事件的 duration（remove 可能是被吸收完，不是到期）；開場已有的護盾用同一場這個狀態最長的 duration。目標是首領時 Target＝−1。
-#   Buster：兩次連鎖爆印銘刻（0x9CE8）命中前 12 秒到命中之間，目標是被打的坦克的狀態，分別標 1、2。
+#   護盾用事件的 duration（remove 可能是被吸收完，不是到期）；開場已有的護盾用同一場這個狀態最長的 duration〔推論〕。目標是首領時 Target＝−1。
+#   Buster：兩次連鎖爆印銘刻（0x9CE8）命中前 12 秒到命中之間，目標是被打的坦克的單體狀態，分別標 1、2。同一施放者、同一狀態在 ±0.5 秒內
+#   也給了其他隊員的（節制、策動這類全隊技能）算一般的，不標（控制者裁定，2026-12-15）。
 #   P1Casts：隊員的 cast，技能名稱和 P1Statuses 某個狀態名稱、或 P1Heals 某個非持續治療的技能名稱相同。
-#   P1Heals：heal 事件，目標是隊員；Amount＝amount＋overheal。來源是隊員時 Source＝位置；Combined HoTs 時 −2；其他非隊員 −1。
+#   P1Heals：heal 事件，目標是隊員；Amount＝amount＋overheal。來源是隊員時 Source＝位置；其他非隊員 −1。
+#   FF Logs 的 Combined HoTs 是同一時間、同一目標各個持續回復每一跳的加總，和個別的持續回復重複（同 Combined DoTs），不收。
 #   自然回復（Regeneration，來源是本人）也收。
 # - 出血：每次光焰圓光（0x9CEA）命中後，同一個目標的出血（0xF4DC7）每一跳相對命中的秒數，取最常見的跳數，9 場中位數。
 #   紀錄裡同時有一份 Combined DoTs（0x7A120），扣血量和出血相同，是重複的，不算。
 # - PlayerHeal：9 場（整場）隊員對隊員的 heal 事件，依職業和技能編號（持續回復是 1000000＋狀態編號），取 amount＋overheal 的平均，
-#   樣本少於 3 次的不收；自然回復不收。
+#   樣本少於 3 次的不收、平均少於 100 的不收（例如占星 1000848 平均 1，是異常值）；自然回復不收。
 # - PlannedHeal 多一個 Ability（紀錄的技能編號），用來分辨自然回復（RegenerationAbility）；實作計畫的介面沒有這個欄位。
 import json,glob,collections,math,os,sys,statistics
 D=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','fflogs_data','') if len(sys.argv)<2 else sys.argv[1]
@@ -88,9 +91,9 @@ MITIGATION={
  1858:(0.10,0.10,False,N,'原初的勇猛（對象）'),
  # 暗騎
  3835:(0.40,0.40,False,N,'暗影衛'),
- 746:(0,0.20,False,N,'棄明投暗'),
+ 746:(0.10,0.20,False,N,'棄明投暗'),
  2682:(0.10,0.10,False,N,'獻奉'),
- 1894:(0,0.10,False,N,'暗黑布道'),
+ 1894:(0.05,0.10,False,N,'暗黑布道'),
  810:(0,0,False,FLOOR,'行屍走肉'),
  811:(0,0,False,FLOOR,'死而不僵'),
  3255:(0,0,False,FLOOR,'出死入生'),
@@ -98,7 +101,7 @@ MITIGATION={
  1836:(0,0,False,INV,'超火流星'),
  3838:(0.40,0.40,False,N,'大星雲'),
  1832:(0.10,0.10,False,N,'偽裝'),
- 1839:(0,0.10,False,N,'光之心'),
+ 1839:(0.05,0.10,False,N,'光之心'),
  2683:(0.15,0.15,False,N,'剛玉之心'),
  2684:(0.15,0.15,False,N,'剛玉之清'),
  # 白魔
@@ -139,6 +142,9 @@ MITIGATION={
 }
 # 用紀錄驗證後補上或修正的（其餘照技能說明）
 MIT_NOTE={
+ 746:'〔FF Logs〕物理 10%：原本只算魔法時，普攻（物理）有這個狀態的樣本都剛好差一個 0.9，改成 10% 後相符',
+ 1894:'〔FF Logs〕物理 5%：原本只算魔法時，普攻（物理）有這個狀態的樣本都剛好差一個 0.95，改成 5% 後相符',
+ 1839:'〔FF Logs〕物理 5%：原本只算魔法時，普攻（物理）有這個狀態的樣本差一個 0.95，改成 5% 後相符',
  1219:'〔FF Logs〕7.x 全大赦附帶的減傷；九場裡有一場（10 筆）不符，其餘相符',
  2711:'〔FF Logs〕紀錄裡有 10% 減傷的是 2711（Desperate Measures），2712（Expedience）是加速',
  1179:'〔FF Logs〕武僧的金剛極意，紀錄驗證 20%',
@@ -354,7 +360,7 @@ for e in R.ev:
     if not(sid in SHIELD and dur): plan[-1][4]=None
 for k,i in pending.items():
     if plan[i][4] is None: plan[i][4]=R.end-plan[i][0]
-# 開場已有的護盾沒有 duration：用同一場這個狀態最長的 duration（remove 可能是被吸收完）。
+# 開場已有的護盾沒有 duration：用同一場這個狀態最長的 duration（remove 可能是被吸收完）〔推論：開怪前剛施放、還有完整的持續時間〕。
 maxdur=collections.defaultdict(float)
 for e in R.ev:
     if e['type'] in ('applybuff','refreshbuff') and e.get('duration'): maxdur[e['abilityGameID']-1000000]=max(maxdur[e['abilityGameID']-1000000],e['duration']/1000.0)
@@ -374,7 +380,8 @@ for e in R.ev:
 assert len(bh)==2, bh
 for p in P1S:
     for i,(at,tgt) in enumerate(bh):
-        if p[2]==tgt and at-12<=p[0]<=at: p[5]=i+1
+        if p[2]==tgt and at-12<=p[0]<=at and not any(q is not p and q[1]==p[1] and q[3]==p[3] and q[2]!=p[2] and q[2]>=0 and abs(q[0]-p[0])<=0.5 for q in P1S):
+            p[5]=i+1
 # 治療
 P1H=[]
 for e in R.ev:
@@ -382,7 +389,8 @@ for e in R.ev:
     tt=R.T(e)
     if not 0<=tt<R.end: continue
     src=e.get('sourceID'); name=R.ab.get(e['abilityGameID'],'')
-    si=SL[src] if src in SL else (-2 if name==COMBINED_HOTS else -1)
+    if name==COMBINED_HOTS: continue  # 個別持續回復的加總，重複
+    si=SL[src] if src in SL else -1
     P1H.append((tt,si,SL[e['targetID']],e.get('amount',0)+e.get('overheal',0),bool(e.get('tick')),e['abilityGameID']))
 P1H.sort(key=lambda h:(h[0],h[1],h[2]))
 # 演出：名稱和計畫裡的狀態、或非持續治療的技能相同的施放
@@ -420,14 +428,27 @@ for L in LOGS:
 
 # 輸出 FruIncomingData.cs
 SN=['MT','ST','H1','H2','D1','D2','D3','D4']
-def zh_status(sid):
-    if sid in MITIGATION: return MITIGATION[sid][4]
-    return SHIELD_NAME.get(sid) or R.ab.get(1000000+sid) or str(sid)
+# 資料檔註解用的中文名稱（FF Logs 的英文名稱 → 繁中服名稱）；不確定的不列，註解寫成「狀態 編號」「技能 編號」。
+ZH={'Addle':'昏亂','Afflatus Rapture':'狂喜之心','Aquaveil':'水流幕','Assize':'法令','Blackest Night':'至黑之夜',
+ 'Carve and Spit':'精雕怒斬','Catalyze':'激勵','Crest of Time Borrowed':'神秘紋','Dark Mind':'棄明投暗','Dark Missionary':'暗黑布道',
+ 'Divine Benison':'神祝禱','Divine Veil':'聖光幕簾','Eukrasian Diagnosis':'均衡診斷','Eukrasian Prognosis':'均衡預後',
+ 'Eukrasian Prognosis II':'均衡預後II','Feint':'牽制','Galvanize':'鼓舞','Guardian':'極致防禦','Hallowed Ground':'神聖領域',
+ 'Holos':'整體論','Holy Sheltron':'聖盾陣','Holy Spirit':'聖靈','Intersection':'天星交錯','Intervention':'干預','Ixochole':'靈橡清汁',
+ 'Kerachole':'堅角清汁','Life Surge':'龍劍','Manaward':'魔罩','Neutral Sect':'中間學派','Oblation':'獻奉','Pneuma':'魂靈風息',
+ 'Rampart':'鐵壁','Reprisal':'雪仇','Second Wind':'內丹','Shadowed Vigil':'暗影衛','Shade Shift':'殘影','Brutal Shell':'殘暴彈',
+ 'Shake It Off':'擺脫','Souleater':'噬魂斬','Tactician':'策動','Taurochole':'寄生清汁','Temperance':'節制','Tetragrammaton':'神名',
+ 'Radiant Aegis':'守護之光','Improvised Finish':'即興表演結束','Tempera Coat':'坦培拉塗層','Tempera Grassa':'油性坦培拉塗層',
+ 'The Spire':'建築神之塔'}
 def en_status(sid):
     for L in LOGS:
         n=L.ab.get(1000000+sid)
         if n: return n
     return '?'
+def zh_status(sid):
+    if sid in MITIGATION: return MITIGATION[sid][4]
+    return ZH.get(SHIELD_NAME.get(sid) or en_status(sid)) or '狀態 %d'%sid
+def zh_action(aid):
+    return ZH.get(R.ab.get(aid)) or '技能 %d'%aid
 def f4(x): return '%.4f'%x
 O=['// 這個檔案由 tools/fflogs/gen_fru_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-15，首領傷害 P1），請不要手動修改數值。',
  '// 來源〔FF Logs〕：招式傷害、護盾量、出血、練習者的治療量取 %d 場絕伊甸通關紀錄；假隊友的計畫、血量上限取其中一場（日野打法，1117 秒通關）。'%len(LOGS),
@@ -458,7 +479,7 @@ for sid,(ph,mg,src,sp,nm) in MITIGATION.items():
     args=['%.2f'%ph,'%.2f'%mg]
     if src: args.append('onSource: true')
     if sp!=N: args.append('special: MitigationSpecial.%s'%sp)
-    O.append('            [%d] = new MitigationEntry(%s), // %s（%s）%s'%(sid,', '.join(args),nm,en_status(sid),MIT_NOTE.get(sid,'〔攻略〕')))
+    O.append('            [%d] = new MitigationEntry(%s), // %s%s'%(sid,', '.join(args),nm,MIT_NOTE.get(sid,'〔攻略〕')))
 O+=['        };','',
  '        /// <summary>',
  '        /// 護盾狀態 → 一次施放被吸收的總量（紀錄的血量，絕對值），%d 場紀錄、坦克與非坦克合併的第 90 百分位數〔FF Logs〕〔推論：p90 接近完整護盾量〕。'%len(LOGS),
@@ -466,7 +487,7 @@ O+=['        };','',
  '        /// </summary>',
  '        internal static readonly Dictionary<ushort, double> ShieldSize = new Dictionary<ushort, double>','        {']
 for sid in sorted(SHIELD):
-    O.append('            [%d] = %d, // %s，%d 次（最大 %d）'%(sid,SHIELD[sid],SHIELD_NAME.get(sid,'?'),SHIELD_N[sid],max(SHIELD_ALL[sid])))
+    O.append('            [%d] = %d, // %s，%d 次（最大 %d）'%(sid,SHIELD[sid],zh_status(sid),SHIELD_N[sid],max(SHIELD_ALL[sid])))
 O+=['        };','',
  '        /// <summary>參考那一場 P1 隊員施放的減傷、護盾、無敵（At, Source, Target, Status, Seconds, Buster），依時間排序。Target −1＝首領。</summary>',
  '        internal static readonly PlannedStatus[] P1Statuses =','        {']
@@ -476,9 +497,9 @@ O+=['        };','',
  '        /// <summary>參考那一場 P1 隊員的技能施放（只有演出；At, Source, Action, Target），依時間排序。Target −1＝首領或範圍技能。</summary>',
  '        internal static readonly PlannedCast[] P1Casts =','        {']
 for c in P1C:
-    O.append('            new PlannedCast(%.2f, %d, %d, %d), // %s %s'%(c[0],c[1],c[2],c[3],SN[c[1]],R.ab.get(c[2])))
+    O.append('            new PlannedCast(%.2f, %d, %d, %d), // %s %s'%(c[0],c[1],c[2],c[3],SN[c[1]],zh_action(c[2])))
 O+=['        };','',
- '        /// <summary>參考那一場 P1 的治療（At, Source, Target, Amount, Tick, Ability），依時間排序。Source −1＝非隊員，−2＝Combined HoTs。</summary>',
+ '        /// <summary>參考那一場 P1 的治療（At, Source, Target, Amount, Tick, Ability），依時間排序。Source −1＝非隊員（例如白魔放出的鈴）。不含 FF Logs 的 Combined HoTs（重複的加總）。</summary>',
  '        internal static readonly PlannedHeal[] P1Heals =','        {']
 for h in P1H:
     O.append('            new PlannedHeal(%.2f, %d, %d, %d, %s, %d),'%(h[0],h[1],h[2],h[3],'true' if h[4] else 'false',h[5]))
@@ -494,10 +515,10 @@ O+=['        };','',
  '        /// 紀錄裡出血每一跳的倍率等於光焰圓光那一下的倍率：出血的減傷在光焰圓光命中時就決定了，之後開的減傷不影響。',
  '        /// </summary>',
  '        internal static readonly double[] BleedOffsets = { %s };'%', '.join('%.2f'%x for x in BLEED_OFF),'',
- '        /// <summary>練習者的治療量：[職業][技能編號（持續回復是 1000000＋狀態編號）] → 每次治療量（含溢出）的 %d 場平均，樣本少於 3 次的不收。</summary>'%len(LOGS),
+ '        /// <summary>練習者的治療量：[職業][技能編號（持續回復是 1000000＋狀態編號）] → 每次治療量（含溢出）的 %d 場平均，樣本少於 3 次或平均少於 100 的不收。</summary>'%len(LOGS),
  '        internal static readonly Dictionary<uint, Dictionary<uint, double>> PlayerHeal = new Dictionary<uint, Dictionary<uint, double>>','        {']
 for j in sorted(PH):
-    a={k:v for k,v in PH[j].items() if len(v)>=3}
+    a={k:v for k,v in PH[j].items() if len(v)>=3 and sum(v)/len(v)>=100}
     if not a: continue
     O.append('            // %s'%JN[j])
     O.append('            [%d] = new Dictionary<uint, double> { %s },'%(j,', '.join('[%d] = %d'%(k,round(sum(v)/len(v))) for k,v in sorted(a.items()))))

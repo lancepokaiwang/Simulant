@@ -63,7 +63,8 @@ namespace Simulant.Content.U7a.Data
     }
 
     /// <summary>
-    /// 參考那一場的一筆治療。Source −1＝環境或非隊員（一定放）；−2＝沒有施放者的持續回復（FF Logs 的 Combined HoTs）。
+    /// 參考那一場的一筆治療。Source −1＝環境或非隊員（一定放，例如白魔放出的鈴）。
+    /// FF Logs 的 Combined HoTs 是個別持續回復每一跳的重複加總，產生器不收，所以沒有 −2（控制者裁定，2026-12-15）。
     /// Amount＝治療量含溢出（紀錄的血量單位）。
     /// Ability＝紀錄的技能編號（持續回復是 1000000＋狀態編號）；自然回復是 FruIncomingData.RegenerationAbility，
     /// 用來分辨「練習者本人的自然回復不放」（實作計畫的 PlannedHeal 沒有這個欄位，Task 2 補上）。
