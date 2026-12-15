@@ -299,8 +299,13 @@ namespace Simulant.Content.U7a.Presets
                 JumpBoss(Scene.Oracle, (uint)ActionId.跳跃_暗, Center, πf);
             }, "首領換位");
             _crystallize.EmbedInto(timeline, this, CrystallizeAt);
-            // 繁中服分支（2026-12-15）：第四次忘卻的此岸（原本兩個預設都沒有，見 P4Schedule.FourthEdgeCastAt）。讀條照紀錄補上；結算只有首領傷害（沒勾選時不做事）。
-            timeline.At(P4Schedule.FourthEdgeCastAt, CastEdge, "忘卻的此岸讀條（第四次）");
+            // 繁中服分支（2026-12-15）：第四次忘卻的此岸（原本兩個預設都沒有，見 P4Schedule.FourthEdgeCastAt）。
+            // 讀條與結算都只在勾選首領傷害時出現：沒勾選時行為和原本相同（控制者裁定；08 的時間軸對照不含忘卻的此岸）。
+            timeline.At(P4Schedule.FourthEdgeCastAt, () =>
+            {
+                if (IncomingActive)
+                    CastEdge();
+            }, "忘卻的此岸讀條（第四次，只在首領傷害）");
             timeline.At(P4Schedule.FourthEdgeCastAt + P4Schedule.EdgeHitDelay, EdgeHit, "忘卻的此岸結算（第四次）");
 
             // 繁中服分支（2026-12-15）：冰巫女只在紀錄裡真的被拉動過的空檔可被拉動（見 P4Schedule.ShivaMovableWindows，場數 4、2、4 場）。
