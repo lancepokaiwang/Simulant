@@ -496,7 +496,13 @@ namespace Simulant.Content.U7a.Presets
                         source.ActorMove(new Vector3(landing, 0), heading, 0);
                 }, "碎靈一擊落點同步", finishOnMechanicFailure: true);
             };
-            mechanic.Visual = hit.KnockbackFrom(target.Position);
+            var knockback = hit.KnockbackFrom(target.Position);
+            mechanic.Visual = result =>
+            {
+                knockback(result);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。這裡的 Visual 取代了 Spread 內建的那一份，所以要自己呼叫。〔FF Logs〕碎靈一擊（結算）40289。
+                IncomingHit(ActionId.碎灵一击_结算, result.HitActors);
+            };
             hit.Resolve(ProtectCrystal(mechanic, target.Slot));
         }
 

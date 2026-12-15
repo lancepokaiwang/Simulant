@@ -229,6 +229,8 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(43.56, () => ResolveWater(2), "第三輪四人水分攤");
             timeline.At(43.65, () => MoveAll(_ => AfterFinalStack(_dance), 45.2, 49.1), "分攤結束後回到 Boss 身後集合");
             timeline.At(43.96, () => Scene.Oracle.Cast(ActionId.脉冲星震波, target: Scene.Oracle), "脈衝星震波讀條");
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕脈衝星震波 40282 讀條 5 秒，讀完全隊受傷（P3 資料 158.52 秒）。
+            timeline.At(43.96 + 5, () => IncomingHit(ActionId.脉冲星震波, AliveParty), "脈衝星震波結算");
             // 繁中服分支（2026-12-14）：〔FF Logs〕9 場紀錄的暗之巫女普攻（原本沒有，見 P3Schedule.ApocalypseAutoAttacks）。
             // 單獨練習與串接（P3 完整、全程）都由這裡放；P3 完整自己不放這三次，所以不會重複。
             // 單獨練習時打的是開場 SetCombatTarget 登記的預設仇恨表的一仇（MT）。
@@ -272,6 +274,8 @@ namespace Simulant.Content.U7a.Presets
                     ? new[] { Self } : Array.Empty<int>()), result);
             buster.Visual = result =>
             {
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。這裡的 Visual 取代了 Spread 內建的那一份，所以要自己呼叫。〔FF Logs〕至黑之舞（死刑）40182。
+                IncomingHit(ActionId.暗夜舞蹈_死刑, result.HitActors);
                 Scene.Oracle.ActorMove(Scene.Oracle.Entity.Pos3D, _danceHeading, 0);
                 Scene.Oracle.ExecuteActionEffect(ActionId.暗夜舞蹈_死刑, Scene.Party[target], _danceHeading, result.HitActors);
                 SimKnockback.Resolve(Scheduler, result.HitActors, KnockbackEffect.RadialFromRow(targetPosition, SpiritTakerKnockbackRow),
@@ -300,6 +304,8 @@ namespace Simulant.Content.U7a.Presets
                 movementAt: Origin + 40.35, name: "至黑之舞擊退位移開始");
             Scene.Oracle.ActorMove(new Vector3(_dance, 0), _danceHeading, 0);
             Scene.Oracle.ExecuteActionEffectAt(ActionId.暗夜舞蹈_跳跃, new Vector3(_dance, 0), _danceHeading);
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕至黑之舞（跳躍）40183，全隊。
+            IncomingHit(ActionId.暗夜舞蹈_跳跃, AliveParty);
         }
 
         private void SpawnLights()

@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using static Simulant.Utils.Maths;
+using Job = Simulant.Game.FFCS.Client.Game.Character.Job;
 
 namespace Simulant.Content.U7a.Presets
 {
@@ -56,7 +57,7 @@ namespace Simulant.Content.U7a.Presets
             "· 暗之巫女只在紀錄裡被拉動過的三個時段（約 101.0～102.6 秒、152.2～154.0 秒、161.5～162.7 秒）會被你拉動，其他時間只面向一仇。\n\n" +
             "各段的時間取自公開的時間軸；段落之間隊員走位的時機與黑色光環的站位是自訂的。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), IncomingOption() };
 
         // 依輸出扣血：記憶終結結算時暗之巫女的血量要低於 20%，否則全滅〔BossMod：MemorysEndRaidwide／MemorysEndEnrage 的註解〕。
         // 紀錄那一場結算時還剩 13.1%。暗之巫女在 P3 不會被打倒（下限 1）。
@@ -78,6 +79,7 @@ namespace Simulant.Content.U7a.Presets
         // 改的原因是新加的普攻（P3Schedule.AutoAttacks 的 83.81）：9 場都是普攻在前、讀條在後，原值會讓普攻落在讀條開始之後。
         private const double FirstPulsarCastAt = 83.90;
         private const float BlackHaloCast = 5;
+        private const double PulsarCast = 5; // 〔BossMod〕脈衝星震波讀條 5 秒
         private const double BlackHaloCastAt = 91.95;
         private const double BlackHaloHitAt = 97.13;
         private const double RefrainCastAt = 104.32;
@@ -108,6 +110,16 @@ namespace Simulant.Content.U7a.Presets
         public P3完整() : base(12, 9707)
         {
         }
+
+        // 繁中服分支（2026-12-15）：首領傷害（實驗性）。勾選時假隊友的職業與血量上限固定成參考那一場的紀錄；沒勾選時回傳 null，行為不變。
+        // 用 IncomingActive（由最上層決定）：全程串接時子段落的 IncomingMode 可能沒設，不能憑它改隊員職業與血量。〔自訂〕
+        protected override IReadOnlyList<AutoRole> PartyRoles => IncomingActive
+            ? FruDamageData.SlotJob.Select(job => AutoRole.Fixed((Job)job)).ToArray()
+            : null;
+
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingActive
+            ? FruIncomingData.MaxHp.Select(hp => (uint)hp).ToArray()
+            : null;
 
         protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareOracle(ready, parked: true);
 
@@ -168,6 +180,10 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；越早越好，之前加上的護盾不會進帳本。
+            // 〔FF Logs〕P3 資料的零點＝融合（0x9D22）的結算＝地獄審判開始讀條 − 14.35 秒，和本預設時間軸的零點相同；
+            // 資料的第一次出招就是零點的融合，所以要在時間軸的 0 秒之前呼叫（BeforeMainTimeline 在 Origin 的時間軸節點之前執行）。
+            StartIncoming(3);
             // 暗之巫女在地獄審判前才出現。
             Scene.Oracle.SetTargetable(false);
             Scene.Oracle.Entity.DisableDraw();
@@ -183,6 +199,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 var helper = Scene.PlaceHelper(ExtraHelper, Center);
                 helper.ExecuteActionEffect(Junction, helper, null, AliveParty, 8, 2.1f);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕融合 40226，資料的第一次出招（0.00 秒）。
+                IncomingHit(Junction, "融合", AliveParty);
             }, "融合：全體傷害");
             timeline.At(TargetableAt, () =>
             {
@@ -219,6 +237,8 @@ namespace Simulant.Content.U7a.Presets
                 // 〔自訂〕坦克到首領正面（北），其他人到背後（南），準備黑色光環。
                 MoveAll(HaloPosition, BlackHaloCastAt, BlackHaloHitAt + 0.3);
             }, "脈衝星震波讀條");
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕脈衝星震波 40282 讀條 5 秒，讀完全隊受傷（資料 88.99 秒）。
+            timeline.At(FirstPulsarCastAt + PulsarCast, () => IncomingHit(ActionId.脉冲星震波, AliveParty), "脈衝星震波結算");
             timeline.At(BlackHaloCastAt, CastBlackHalo, "黑色光環讀條");
             timeline.At(BlackHaloHitAt, ResolveBlackHalo, "黑色光環判定");
             timeline.At(RefrainCastAt, () =>
@@ -250,6 +270,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 var helper = Scene.PlaceHelper(ExtraHelper, Center);
                 helper.ExecuteActionEffect(MemorysEndRaidwide, helper, null, AliveParty, 8, 2.1f);
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕記憶終結（全體）40335（資料 172.30 秒）。
+                IncomingHit(MemorysEndRaidwide, "記憶終結（全體）", AliveParty);
                 if (_health != null)
                 {
                     _health.Stop(report: true);
@@ -327,6 +349,8 @@ namespace Simulant.Content.U7a.Presets
             var heading = (float)origin.HeadingTo(target.Pos);
             var hit = PartySnapshot.Capture(Scene.Party).InArea(BlackHaloArea, origin, heading);
             Scene.Oracle.ExecuteActionEffect(BlackHalo, target, heading, hit.Select(member => member.Actor), 8, 0.6f);
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕黑色光環 40290（資料 97.50 秒）；非坦克被打到的處罰照舊。
+            IncomingHit(BlackHalo, "黑色光環", hit.Select(member => member.Actor).ToArray());
 
             const string name = "黑色光環";
             // 〔FF Logs〕九場紀錄裡黑色光環一下約是血量上限的 237%：非坦克被打到必死。
@@ -344,6 +368,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void OnStop()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+            StopIncoming();
             _health?.Stop(report: false);
             try
             {

@@ -100,6 +100,9 @@ namespace Simulant.Content.U7a.Presets
             var timeline = new SimTimeline();
             timeline.At(0, () => Scene.PlayMapEffect(0x28, 0x20), "切換時間壓縮地板");
             timeline.At(0, () => Scene.Oracle.Cast(ActionId.时间压缩ꞏ绝, target: Scene.Oracle, castTime: FastOpening ? 1 : 9.7f), "時間壓縮·絕讀條");
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕時間壓縮·絕 40266 讀條 10 秒，讀完全隊受傷（資料 32.58 秒，讀條開始 22.60）。
+            // 節點時間用實戰的讀條長度 10 秒；開場加速時讀條縮短但時間軸整體提前 8.7 秒（OpeningAdvance），這個節點的相對位置不變。
+            timeline.At(9.98, () => IncomingHit(ActionId.时间压缩ꞏ绝, AliveParty), "時間壓縮·絕：全體傷害");
             timeline.At(10.74, Assign, "時間壓縮點名");
             if (_macroMarkers)
             {
@@ -207,6 +210,8 @@ namespace Simulant.Content.U7a.Presets
                 // 所以由首領對被點名的人施放，才會有槌子砸地的動作。
                 stack.Visual = result =>
                 {
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。這裡的 Visual 取代了 Stack 內建的那一份，所以要自己呼叫。〔FF Logs〕破盾一擊 40287。
+                    IncomingHit(ActionId.破盾一击_结算, result.HitActors);
                     if (Scene.Party[target].IsActive && Scene.Party[target].Entity.HP != 0)
                         Scene.Oracle.ExecuteActionEffect(ActionId.破盾一击_结算, Scene.Party[target], hitTargets: result.HitActors);
                 };
@@ -349,6 +354,13 @@ namespace Simulant.Content.U7a.Presets
                 var first = Avoid("沙漏初始鐳射", ActionId.罪熔毁_初始, center, relativeDir8, ActionArea.Rectangle(60, 5), heading);
                 first.LockedSnapshot = snapshot;
                 first.MaxPlayers = 1;
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕罪熔毀（初始）40235，每道鐳射打到的人（正常是引導者一人）。
+                var firstVisual = first.Visual;
+                first.Visual = result =>
+                {
+                    firstVisual(result);
+                    IncomingHit(ActionId.罪熔毁_初始, result.HitActors);
+                };
                 // 繁中服分支（同上）：失敗訊息加上引導角度，以及多打到的人各離鐳射中線幾碼，看得出差多少。
                 first.Failed = result => Report(result.DescribeFailure("沙漏初始鐳射", new[] { target.Slot }, target.Slot)
                     .WithAttribution(target.Slot == Self || result.Participants.Any(p => p.Slot == Self)
