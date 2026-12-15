@@ -562,7 +562,9 @@ namespace Simulant.Simulation.Runtime
 
             // 繁中服分支（2026-12-15）：狀態寫入後通知副本（首領傷害模式用來登記護盾量）。沒有設定 StatusApplied 時不做任何事。
             // 練習者的技能由「玩家技能」那一邊的管理器加上狀態，掛鉤設在副本那一邊，所以照 damageOwner 的寫法從副本的管理器讀。
-            // 在鎖外呼叫，避免訂閱者回頭呼叫管理器時兩個管理器的鎖互相等待；訂閱者拋出的例外只寫警告，不能讓狀態施加失敗。
+            // 這裡已放開本方法自己取的鎖，但呼叫端常常本來就持有本管理器的 _gate（ApplyActionStatus、AdjustStatusStacks、
+            // TryConsumeOwnedStatusStack），所以通知可能在本管理器的鎖內執行；訂閱者的規則見 StatusApplied 的說明（不能回頭呼叫管理器）。
+            // 訂閱者拋出的例外只寫警告，不能讓狀態施加失敗。
             var statusApplied = (PluginHost.Instance?.PlayerActions.EncounterEntities ?? this).StatusApplied;
             if (statusApplied != null)
             {

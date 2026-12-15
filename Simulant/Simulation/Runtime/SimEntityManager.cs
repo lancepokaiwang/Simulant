@@ -157,7 +157,16 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>
         /// 繁中服分支（2026-12-15）：狀態加上後的通知：目標、狀態編號、來源、是否為受傷就會打破的護盾。首領傷害模式用來登記護盾量。
-        /// 兩個管理器加上的狀態都會通知副本那一邊的這個掛鉤；呼叫時不持有管理器的鎖，可能在任一邊的排程執行緒上執行。
+        /// 兩個管理器加上的狀態都會通知副本那一邊的這個掛鉤，可能在任一邊的排程執行緒上執行。
+        /// 通知常常在「加上狀態的那個管理器」的鎖內執行（練習者技能的狀態經 ApplyActionStatus、疊層增減經 AdjustStatusStacks／TryConsumeOwnedStatusStack，
+        /// 都是在 lock(_gate) 內呼叫 ApplyStatus）。訂閱者的規則：
+        /// <list type="bullet">
+        /// <item>只能更新自己的資料，不能在通知裡呼叫任何 SimEntityManager 的方法。</item>
+        /// <item>持有自己的鎖（例如護盾帳本的鎖）時，不能呼叫任何 SimEntityManager 的方法；要呼叫 BreakShields，必須先放開自己的鎖。
+        /// 否則一邊持有帳本的鎖去等管理器的鎖、另一邊持有管理器的鎖在通知裡等帳本的鎖，會互相等待（死結）。</item>
+        /// <item>已經存在的狀態再加上一次（刷新、AdjustStatusStacks、TryConsumeOwnedStatusStack 改疊層）也會再通知一次；
+        /// 每次通知都重新登記的話，護盾量會被重設。</item>
+        /// </list>
         /// 沒有設定時不影響原本的流程；每場模擬開始時清除。
         /// </summary>
         internal Action<Character, ushort, Character, bool> StatusApplied { get; set; }
