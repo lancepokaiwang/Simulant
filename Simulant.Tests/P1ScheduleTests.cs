@@ -29,6 +29,25 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Movable_windows_match_the_fflogs_movement()
+        {
+            Assert.Equal(new[] { 28.45, 132.95 }, P1Schedule.ReturnToCenterAt);
+            Assert.Equal(new[] { (26.85, 28.45), (146.02, 151.12) }, P1Schedule.MovableWindows);
+        }
+
+        [Fact]
+        public void Movable_windows_start_on_an_auto_attack_and_end_on_the_next_action()
+        {
+            foreach (var window in P1Schedule.MovableWindows)
+            {
+                Assert.Contains(window.Start, P1Schedule.AutoAttacks);
+                Assert.True(window.End > window.Start);
+            }
+            Assert.Equal(P1Schedule.ReturnToCenterAt[0], P1Schedule.MovableWindows[0].End);
+            Assert.Equal(P1Schedule.EnrageAt, P1Schedule.MovableWindows[1].End);
+        }
+
+        [Fact]
         public void Phases_are_in_chronological_order()
         {
             var phases = new[]

@@ -27,6 +27,10 @@ namespace Simulant.Content.U7a.Presets
     // 和上面 cactbot 推得的值相差 0.1～0.2 秒。四劍斬第二擊 16.93（該預設是 10.3＋6.7＝17.0）沒有改。
     // 各預設自己的開場動作（首領跳躍、仇恨、普攻）排在各自起點之前，換算後和時間軸上的「跳到南側 224.5」「回場中 326.4」相符。
     //
+    // 首領的空檔（繁中服分支 2026-12-14）：〔FF Logs〕9 場公開紀錄裡，P2 冰巫女只有鏡中奇遇兩次拉怪
+    // （約 +97.9～101.4、+110～116.2 秒）移動過，其餘時間都在場中；這兩次由 P22镜中奇遇 原本的設定處理，
+    // 本預設其他地方的冰巫女只面向一仇（TurnToTank），不會被拉動。
+    //
     // 各段之間隊員怎麼走到下一段的起始站位，時間軸沒有資料，是自訂的。
     // 鑽石星塵、鏡中奇遇、光之失控是原作者的預設，串接時只設定選項，不改它們的內容。
     [PhaseSelectionOrder(2.9)]
@@ -174,8 +178,9 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Shiva.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Shiva);
                 Scene.SetCombatTarget(Scene.Shiva);
-                // 〔九場〕冰巫女在場中面朝南出現，可選中後就跟隨一仇；鏡中奇遇、光之失控期間由各段自己設定。
-                FollowTank(Scene.Shiva);
+                // 〔九場〕冰巫女在場中面朝南出現，可選中後面向一仇；鏡中奇遇、光之失控期間由各段自己設定。
+                // 繁中服分支（2026-12-14）：只轉向、不移動（〔FF Logs〕9 場 P2 只有鏡中奇遇兩次拉怪，見檔頭）。
+                TurnToTank(Scene.Shiva);
             }, "冰巫女可以選中");
 
             // EmbedInto 後面兩個數字：段落的起點、該段開場動作最早提前幾秒。
@@ -193,8 +198,8 @@ namespace Simulant.Content.U7a.Presets
             _mirror.EmbedInto(timeline, this, MirrorAt, 1);
             // 光之失控從鏡中奇遇結束時的分散／分攤位置接著開始，不另外走位。
             _lightRampant.EmbedInto(timeline, this, LightRampantAt, 1.5);
-            // 〔九場〕光之失控結束後到絕對零度讀完，冰巫女跟隨一仇。
-            timeline.At(LightRampantAt + 44.6, () => FollowTank(Scene.Shiva), "冰巫女跟隨一仇");
+            // 〔九場〕光之失控結束後到絕對零度讀完，冰巫女面向一仇（繁中服分支：不移動）。
+            timeline.At(LightRampantAt + 44.6, () => TurnToTank(Scene.Shiva), "冰巫女面向一仇（不移動）");
             _absoluteZero.EmbedInto(timeline, this, AbsoluteZeroAt, 3);
             timeline.At(EndsAt, () =>
             {

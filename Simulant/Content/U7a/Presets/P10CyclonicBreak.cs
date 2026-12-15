@@ -204,12 +204,13 @@ namespace Simulant.Content.U7a.Presets
         }
 
         // 繁中服分支（使用者要求 2026-12-14）：讀條中另一位坦克挑釁。單獨練習時首領之後跟隨新的一仇
-        // （練習者是 MT 時會走過去，見 FollowTank）；整場串接時首領的跟隨由 P1 完整安排（最後一發扇形後恢復跟隨一仇）。
+        // 只轉向新的一仇（繁中服分支 2026-12-14：單獨練一段沒有紀錄裡的空檔，首領不移動，見 TurnToTank）；
+        // 整場串接時首領的跟隨由 P1 完整安排（最後一發扇形後面向一仇，只在空檔內可被拉動）。
         private void SwapTanks()
         {
             SwapTanksDuringCast(Boss, _tankbusterTarget);
             if (!Embedded)
-                FollowTank(Boss);
+                TurnToTank(Boss);
         }
 
         private void ResolveTankbuster()

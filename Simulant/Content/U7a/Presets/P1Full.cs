@@ -167,7 +167,7 @@ namespace Simulant.Content.U7a.Presets
         // 開怪時首領在北 10 米、面朝南，MT 在第一個機制前把它拉到場中附近（紀錄約 5 秒，停在北 0.8 米左右）；
         // 暴風破讀條開始到最後一發扇形，面向鎖定朝北；之後跟隨一仇。28.45 與 132.95 秒首領自己回到場中正中央。
         private static readonly Vector2 BossStart = new Vector2(0, -10);
-        private static readonly double[] ReturnToCenterAt = { 28.45, 132.95 };
+        private static double[] ReturnToCenterAt => P1Schedule.ReturnToCenterAt;
         private static double OpeningConesEndAt => OpeningCastAt + CyclonicBreakData.BossFirstConeAt + CyclonicBreakData.ConeInterval * 3 + 0.05;
 
         /// <summary>模擬 MT 開怪後要站的位置：首領停在離 MT 7.5 米（碰撞半徑 5 加追擊距離 2.5）處，也就是北 0.8 米。〔自訂〕</summary>
@@ -245,7 +245,17 @@ namespace Simulant.Content.U7a.Presets
                 // 暴風破的站位以首領實際的位置為中心（P10 旋風破），MT 也一樣。
                 Move(0, _opening.SpotNearBoss(0), OpeningCastAt + 3, OpeningCastAt + 7, urgent: true);
             }, "暴風破讀條：首領面向鎖定朝北，MT 去引導位");
-            timeline.At(OpeningConesEndAt, () => FollowTank(Boss), "最後一發扇形後首領恢復跟隨一仇");
+            timeline.At(OpeningConesEndAt, () => TurnToTank(Boss), "最後一發扇形後首領面向一仇（不移動）");
+            // 繁中服分支（2026-12-14）：首領只在紀錄裡真的移動過的空檔可被拉動，其他時間只面向一仇（見 P1Schedule.MovableWindows）。
+            // 同一時刻的節點依加入順序執行（SimTimeline 文件與實作皆如此）：第一個空檔的結束節點（28.45 秒）
+            // 必須先於下面「首領跳回場中」加入，才會先收回拉動、再跳回場中，跳回之後首領不會被拉走。
+            // 第二個空檔（146.02 秒起）會在 P15踩塔 的「爆印引爆」還原（146.50 秒）之前把首領設成可拉動；
+            // P15 的還原只在首領仍是「鎖定」時才套用，所以這裡的設定會保留（見 P15Explosion）。
+            foreach (var window in P1Schedule.MovableWindows)
+            {
+                timeline.At(window.Start, () => FollowTank(Boss), "空檔：首領可被拉動");
+                timeline.At(window.End, () => TurnToTank(Boss), "空檔結束：首領只面向一仇");
+            }
             foreach (var at in ReturnToCenterAt)
                 timeline.At(at, () => JumpBoss(Boss, FatebreakerJump, Center, Boss.Heading), "首領跳回場中");
             // 依輸出扣血在 BeforeMainTimeline 裡開始（開怪前 PrepullCreditSeconds 秒）。
@@ -263,16 +273,16 @@ namespace Simulant.Content.U7a.Presets
                 Boss.SetTargetable(true);
                 Scene.EntityManager.SetEnemyListVisibility(Boss, true);
                 Boss.ActorSetPos(new Vector3(Center, 0), Boss.Heading);
-                FollowTank(Boss);
+                TurnToTank(Boss);
             }, "絕命戰士本體重新出現");
             Glory(timeline, FirstGloryAt);
             _fallOfFaith.EmbedInto(timeline, this, FallOfFaithAt, 3.8);
-            // 罪壤斷那一段開場與結束時把首領設回「只轉向」；練習者是 MT 時改回可拉動。
-            timeline.At(FallOfFaithAt - 3.6, () => FollowTank(Boss), "首領跟隨一仇");
-            timeline.At(FallOfFaithAt + 13.5, () => FollowTank(Boss), "罪壤斷後首領跟隨一仇");
+            // 罪壤斷那一段開場與結束時把首領設回「只轉向」。繁中服分支：不在空檔內，不再恢復成可拉動，只面向一仇。
+            timeline.At(FallOfFaithAt - 3.6, () => TurnToTank(Boss), "首領面向一仇（不移動）");
+            timeline.At(FallOfFaithAt + 13.5, () => TurnToTank(Boss), "罪壤斷後首領面向一仇（不移動）");
             Glory(timeline, SecondGloryAt);
             _explosions.EmbedInto(timeline, this, LastTankbusterAt, 0.2);
-            timeline.At(LastTankbusterAt - 3.9, () => FollowTank(Boss), "首領跟隨一仇");
+            timeline.At(LastTankbusterAt - 3.9, () => TurnToTank(Boss), "首領面向一仇（不移動）");
             timeline
                 .At(EnrageAt, () =>
                 {

@@ -202,8 +202,9 @@ namespace Simulant.Content.U7a.Presets
                     if (SecondPowderMark != PowderMarkHandling.TankSwap)
                         return;
                     SwapTanksDuringCast(Boss, _tankbusterTarget);
+                    // 繁中服分支（2026-12-14）：單獨練一段沒有空檔，只轉向新的一仇、不移動。
                     if (!Embedded)
-                        FollowTank(Boss);
+                        TurnToTank(Boss);
                 }, "連鎖爆印銘刻讀條中換 T")
                 .At(TowersAppearAt, () =>
                 {
