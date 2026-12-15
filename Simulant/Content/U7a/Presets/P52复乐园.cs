@@ -301,8 +301,8 @@ namespace Simulant.Content.U7a.Presets
                 }, "三塔結束後由當前一仇拉正");
                 if (_occurrence == 1)
                 {
-                    PandoraAutoAttack.Add(timeline, _scene, 23.628, 24.383);
-                    PandoraAutoAttack.Add(timeline, _scene, 26.794, 27.530);
+                    PandoraAutoAttack.Add(timeline, _scene, 23.628, 24.383, _preset);
+                    PandoraAutoAttack.Add(timeline, _scene, 26.794, 27.530, _preset);
                 }
                 return timeline;
             }
@@ -365,6 +365,10 @@ namespace Simulant.Content.U7a.Presets
                         var filled = result.Participants.Count >= 2;
                         helper.ExecuteActionEffect(filled ? ActionId.爆炸_塔 : ActionId.大爆炸, helper, (float)point.HeadingTo(Center),
                             filled ? result.HitActors : snapshot.Members.Select(member => member.Actor), 8, 2.1f);
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕爆炸（塔）40320，踩塔的兩人（資料 56.77／63.90／174.23／181.27 秒）。
+                        // 沒踩滿的大爆炸 40321 紀錄裡沒有（失敗才會打到），不接。
+                        if (filled)
+                            _preset.IncomingHit(ActionId.爆炸_塔, result.HitActors);
                         if (filled)
                             ApplyMagicVulnerability(result, 7, helper, TowerStatusDelay);
                     },
@@ -437,6 +441,9 @@ namespace Simulant.Content.U7a.Presets
                     {
                         _scene.Pandora.ExecuteActionEffect(action, _scene.Pandora, facing, result.HitActors,
                             result.Participants.Count <= 1 ? 1 : 8, 3.6f);
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕光與暗的孤翼 光扇形 40314、暗扇形 40315（資料 56.77／60.38／174.23／177.75 秒），打到的坦克。
+                        // 在附加 2940 之前呼叫：扇形第一下自己不吃加倍。
+                        _preset.IncomingHit(action, result.HitActors);
                         _preset.RefreshStatus(result, StatusId.物理受伤加重, 4, _scene.Pandora, 0.8);
                     },
                     Failed = result =>
@@ -473,6 +480,8 @@ namespace Simulant.Content.U7a.Presets
                     {
                         helper.ExecuteActionEffect(action, _scene.Party[actual], _openingHeading, result.HitActors,
                             result.Participants.Count <= 1 ? 1 : 8, 1.1f);
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕光與暗的孤翼 遠連線 39879、近連線 39880（魔法，資料和扇形同一次出招），打到的人（正常是引導連線的坦克）。
+                        _preset.IncomingHit(action, result.HitActors);
                         ApplyMagicVulnerability(result, 4, helper, 0.48);
                     },
                     Failed = result =>

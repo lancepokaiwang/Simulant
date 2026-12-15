@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System;
+using Job = Simulant.Game.FFCS.Client.Game.Character.Job;
 
 namespace Simulant.Content.U7a.Presets
 {
@@ -32,6 +33,7 @@ namespace Simulant.Content.U7a.Presets
             Role8Option(),
             // 繁中服分支新增：依輸出扣血（同極永恆黑暗）。
             DamageOption(),
+            IncomingOption(),
             new CheckBoxOption(nameof(ClearEnding), "播放過本收尾", true,
                 "在失樂園演出中擊敗潘多拉。取消勾選時播放完整狂暴結算。")
         };
@@ -81,6 +83,16 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
+        // 繁中服分支（2026-12-15）：首領傷害（實驗性）。勾選時假隊友的職業與血量上限固定成參考那一場的紀錄；沒勾選時回傳 null，行為不變。
+        // 用 IncomingActive（由最上層決定）：全程串接時子段落的 IncomingMode 可能沒設，不能憑它改隊員職業與血量。〔自訂〕
+        protected override IReadOnlyList<AutoRole> PartyRoles => IncomingActive
+            ? FruDamageData.SlotJob.Select(job => AutoRole.Fixed((Job)job)).ToArray()
+            : null;
+
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingActive
+            ? FruIncomingData.MaxHp.Select(hp => (uint)hp).ToArray()
+            : null;
+
         protected override void PrepareExercise()
         {
             // 繁中服分支（模擬重播）：讀的是 P5-2／P5-3 存下的選項，經過 ReplayableSetting 記進重播檔，重播時照紀錄取回。
@@ -112,6 +124,10 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；越早越好，之前加上的護盾不會進帳本。
+            // 〔FF Logs〕P5 資料的零點＝潘多拉第一次可以選中，比本預設的零點（光塵之劍開始讀條前 PullLeadIn 5.315 秒）晚約 0.05 秒（見 08 的 P5），
+            // 也就是模擬時間比資料時間晚約 0.05 秒；資料第一次出招在 11.23 秒（光塵之劍結算，模擬 11.30）。
+            StartIncoming(5);
             // 繁中服分支：潘多拉從停放點移到場中出場，面向 0（面朝南，同原本生成時）。
             Scene.Pandora.ActorSetPos(new Vector3(Center, 0), 0);
             Scene.PreparePandoraParty(Self, openingStun: true);
@@ -135,7 +151,7 @@ namespace Simulant.Content.U7a.Presets
             timeline.AtEach(LimitBreakBonuses, bonus => bonus.At,
                 bonus => Scene.EntityManager.GainLimitBreak(bonus.Units, bonus.Presentation), _ => "極限技槽額外充能");
             timeline.At(1.023, () => Scene.ShowDialogue(Self, 36, Scene.PandoraNameId), "潘多拉開場臺詞");
-            PandoraAutoAttack.Add(timeline, Scene, 3.159, 3.835);
+            PandoraAutoAttack.Add(timeline, Scene, 3.159, 3.835, this);
 
             FulgentBlade(0, 1);
             ParadiseRegained(37.149, 1);
@@ -187,6 +203,9 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Pandora.ExecuteActionEffect(ActionId.潘多拉魔盒, Scene.Pandora, Scene.PandoraHeading, Scene.Party, 8, 6.1f);
                 if (!Scene.EntityManager.TankLimitBreakActive)
                     throw new SimMechanicFailedException("潘多拉魔盒", "結算時需要坦克三級極限技減傷。");
+                // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕潘多拉魔盒 40326（資料 112.25 秒），全隊；
+                // 放在極限技檢查之後：沒開極限技時照原本的失敗訊息終止，不再另外扣血。
+                IncomingHit(ActionId.潘多拉魔盒, AliveParty);
             }, "潘多拉魔盒全屏結算");
             timeline.At(13.960, () => Scene.PlayMapEffect(Memories, 0x10, 8), "場外回憶畫面暗下");
             timeline.At(18.12, () => Scene.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "魔盒演出後恢復一仇轉向");
@@ -328,6 +347,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void OnStop()
         {
+            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
+            StopIncoming();
             _health?.Stop(report: false);
             try
             {

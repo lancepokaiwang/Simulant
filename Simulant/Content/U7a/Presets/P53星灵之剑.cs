@@ -161,9 +161,9 @@ namespace Simulant.Content.U7a.Presets
                 {
                     timeline.At(19.279, () => _scene.ShowDialogue(_preset.Self, 41, Scene.GaiaNameId), "蓋婭的星靈之劍臺詞");
                     timeline.At(24.286, () => _scene.ShowDialogue(_preset.Self, 42, Scene.RyneNameId), "琳的星靈之劍臺詞");
-                    PandoraAutoAttack.Add(timeline, _scene, 25.784, 26.463);
+                    PandoraAutoAttack.Add(timeline, _scene, 25.784, 26.463, _preset);
                 }
-                PandoraAutoAttack.Add(timeline, _scene, 22.599, 23.292);
+                PandoraAutoAttack.Add(timeline, _scene, 22.599, 23.292, _preset);
                 timeline.At(22.78, () => _scene.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly, "星靈之劍結束後跟隨一仇轉向");
                 return timeline;
             }
@@ -250,6 +250,8 @@ namespace Simulant.Content.U7a.Presets
                     {
                         var helper = _scene.Helpers[HelperIndex(round, side)];
                         helper.ExecuteActionEffect(BeamActions[side], helper, heading, result.HitActors, 8, 2.1f);
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕光之波濤（直線）40317、暗之波濤（直線）40318（資料每輪一次，78.51～92.42、190.76～204.66 秒各四輪），每道約四人。
+                        _preset.IncomingHit(BeamActions[side], result.HitActors);
                         _preset.RefreshStatus(result, StatusId.魔法受伤加重, 1, helper);
                         if (target.HasValue && result.Participants.Any(member => member.Slot == target))
                         {

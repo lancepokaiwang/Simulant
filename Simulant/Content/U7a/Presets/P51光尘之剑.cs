@@ -171,7 +171,12 @@ namespace Simulant.Content.U7a.Presets
                     CastFrom(_scene.Pandora, ActionId.光尘之剑, 5.7f, _scene.PandoraHeading);
                 }, "光塵之劍讀條");
                 timeline.At(0.10, SpawnLines, "生成六條地火線");
-                timeline.At(5.98, () => _scene.Pandora.ExecuteActionEffect(ActionId.光尘之剑, _scene.Pandora, _scene.PandoraHeading, _scene.Party, 8, 3.1f), "光塵之劍全屏分傷結算");
+                timeline.At(5.98, () =>
+                {
+                    _scene.Pandora.ExecuteActionEffect(ActionId.光尘之剑, _scene.Pandora, _scene.PandoraHeading, _scene.Party, 8, 3.1f);
+                    // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕光塵之劍 40306（資料 11.23／124.42／215.36 秒），全隊。
+                    _preset.IncomingHit(ActionId.光尘之剑, _scene.Party.Where(actor => actor.IsActive));
+                }, "光塵之劍全屏分傷結算");
                 timeline.At(FineLinesAt, () =>
                 {
                     foreach (var line in _lineObjects)
@@ -214,14 +219,14 @@ namespace Simulant.Content.U7a.Presets
                     timeline.At(34.836, () => _scene.ShowDialogue(_preset.Self, 47, Scene.PandoraNameId), "潘多拉的第三輪地火臺詞");
                 }
 
-                PandoraAutoAttack.Add(timeline, _scene, 9.152, 9.830);
-                PandoraAutoAttack.Add(timeline, _scene, 12.274, 13.020);
-                PandoraAutoAttack.Add(timeline, _scene, 15.413, 16.117);
-                PandoraAutoAttack.Add(timeline, _scene, 18.604, 19.292);
-                PandoraAutoAttack.Add(timeline, _scene, 21.711, 22.429);
-                PandoraAutoAttack.Add(timeline, _scene, 35.992, 36.741);
+                PandoraAutoAttack.Add(timeline, _scene, 9.152, 9.830, _preset);
+                PandoraAutoAttack.Add(timeline, _scene, 12.274, 13.020, _preset);
+                PandoraAutoAttack.Add(timeline, _scene, 15.413, 16.117, _preset);
+                PandoraAutoAttack.Add(timeline, _scene, 18.604, 19.292, _preset);
+                PandoraAutoAttack.Add(timeline, _scene, 21.711, 22.429, _preset);
+                PandoraAutoAttack.Add(timeline, _scene, 35.992, 36.741, _preset);
                 if (_occurrence > 1)
-                    PandoraAutoAttack.Add(timeline, _scene, 39.182, 39.901);
+                    PandoraAutoAttack.Add(timeline, _scene, 39.182, 39.901, _preset);
             }
 
             private void SpawnLines()
@@ -533,6 +538,8 @@ namespace Simulant.Content.U7a.Presets
                         Visual = result =>
                         {
                             helper.ExecuteActionEffect(StackActions[side], member.Actor, heading, result.HitActors, 8, 2.1f);
+                            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕死亡輪迴（分攤1）40311、（分攤2）40312（資料 38.24／151.45／242.38 秒），各四人。
+                            _preset.IncomingHit(StackActions[side], result.HitActors);
                             _preset.RefreshStatus(result, StatusId.魔法受伤加重, 1, helper);
                         },
                         Failed = result => _preset.Report(result.DescribeFailure(name, expected, member.Slot), result)
