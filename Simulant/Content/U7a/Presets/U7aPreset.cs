@@ -27,6 +27,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected const StatusId DamageDown = StatusId.伤害降低;
         protected const ushort SpiritTakerKnockbackRow = 173;
+        /// <summary>主坦克（MT）的小隊位置（繁中服分支：換 T 後挑釁拿回等處不再寫死 0）。</summary>
+        protected const int MainTankSlot = 0;
         protected static Vector2 Center => Scene.Center;
         // 钻石星尘开场、光之失控灰九开场和后段强放逐共用的正八方，按 MT、ST、H1、H2、D1、D2、D3、D4 排列。
         protected static readonly IReadOnlyList<int> P2SpreadDir8 = new[] { 0, 6, 2, 4, 3, 5, 1, 7 };

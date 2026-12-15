@@ -76,7 +76,11 @@ namespace Simulant.Content.U7a.Presets
         {
             HoldOpeningTank();
             ScheduleAtOrNow(-0.82, () => Scene.SetTankTarget(Scene.Shiva), "冰巫女仇恨及初始形態");
-            ScheduleAtOrNow(-0.789, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
+            // 繁中服分支（2026-12-14，使用者決定）：串接執行（P2 完整、全程）時不放這次普攻。
+            // 〔FF Logs〕9 場公開通關紀錄在這個交界只有一次普攻（P2 +89.33～89.35），P2-1 最後一次（+89.33）
+            // 與這次（+89.31）重複；去掉這次，由 P2-1 負責。單獨練習時照舊。
+            if (!Embedded)
+                ScheduleAtOrNow(-0.789, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
         }
 
         private const double MirrorsAppear = 5.082;

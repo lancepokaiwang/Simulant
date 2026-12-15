@@ -62,11 +62,11 @@ namespace Simulant.Content.U7a.Presets
 
         private const double SlapAt = 10.3;
         private const double DiamondDustAt = 25.94;
-        // 神聖射線開始讀條（P21钻石星尘.AddRay 的 52.409 秒）。〔FF Logs〕5 場在 P2 +77.8～82.9 秒挑釁拿回；
-        // 取讀條開始是〔自訂〕，不模擬退避〔自訂〕。
-        private const double TakeBackAt = DiamondDustAt + 52.409;
+        // 神聖射線開始讀條（見 P2Schedule.TakeBackAfterDiamondDust），不模擬退避〔自訂〕。
+        private const double TakeBackAt = DiamondDustAt + P2Schedule.TakeBackAfterDiamondDust;
         private const double MirrorAt = 90.1;
-        private const double LightRampantAt = 127.92;
+        // 繁中服分支（2026-12-14，使用者決定）：由 127.92 改用 9 場中位數 127.82（見 P2Schedule.LightRampantAt）。
+        private const double LightRampantAt = P2Schedule.LightRampantAt;
         private const double AbsoluteZeroAt = 179.35;
         // 〔cactbot〕場地切換後 4.1 秒首領才能選中。
         private const double TargetableAt = 4.1;
@@ -77,13 +77,10 @@ namespace Simulant.Content.U7a.Presets
         private const double ShivaLeavesAt = AbsoluteZeroAt + 9.97;
 
         // 繁中服分支（2026-12-14）：各段預設沒有安排、由本預設補上的冰巫女動作（對照表見開發說明 08-首領時間軸對照）。
-        // 〔FF Logs〕9 場公開通關紀錄：四劍斬開始讀條後 12.2 秒普攻一次（9 場 12.15～12.22）；
+        // 〔FF Logs〕9 場公開通關紀錄：四劍斬開始讀條後 12.2 秒普攻一次；
         // 可以選中到四劍斬之間沒有普攻，所以串接時 P20 不放開場前的普攻。
-        private const double FirstAutoAfterSlap = 12.2;
-        // 〔FF Logs〕同 9 場：絕對零度開始讀條前 6.33、3.30 秒普攻（−6.35～−6.31、−3.31～−3.29），
-        // 2.94 秒原地跳躍一次（−2.96～−2.93，位置不變）；串接時 P24 不放它自己在 −2 秒的普攻。
-        private static readonly double[] AutosBeforeAbsoluteZero = { 6.33, 3.30 };
-        private const double JumpBeforeAbsoluteZero = 2.94;
+        // 絕對零度開始讀條前 6.33、3.30 秒普攻、2.94 秒原地跳躍一次；串接時 P24 不放它自己在 −2 秒的普攻。
+        // 數值都在 P2Schedule。
         // 〔沿用 P23〕跳躍演出後多久落地：和原作者 P23 光之失控跳回場中相同（−1.182 起跳、−0.542 落地）。
         private const double JumpLandsAfter = 0.64;
         private BossHealth _shivaHealth;
@@ -199,15 +196,15 @@ namespace Simulant.Content.U7a.Presets
 
             // EmbedInto 後面兩個數字：段落的起點、該段開場動作最早提前幾秒。
             _slap.EmbedInto(timeline, this, SlapAt, 4);
-            // 繁中服分支（2026-12-14）：〔FF Logs〕四劍斬後的第一次普攻（見 FirstAutoAfterSlap）。
-            timeline.At(SlapAt + FirstAutoAfterSlap, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
+            // 繁中服分支（2026-12-14）：〔FF Logs〕四劍斬後的第一次普攻（見 P2Schedule.FirstAutoAfterSlap）。
+            timeline.At(SlapAt + P2Schedule.FirstAutoAfterSlap, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
             // 〔自訂〕四劍斬結束後走到鑽石星塵的起始站位。
             timeline.At(DiamondDustAt - 4, () => MoveAll(_diamondDust.EmbedInitialPosition, DiamondDustAt - 1, DiamondDustAt + 13),
                 "走到鑽石星塵的起始站位");
             _diamondDust.EmbedInto(timeline, this, DiamondDustAt, 1.5);
             // 繁中服分支：換 T 後 ST 拿著冰巫女（仇恨接續），神聖射線讀條開始時 MT 挑釁拿回，鏡中奇遇才會跟著 MT。
             if (_slap.Handling == QuadrupleSlapHandling.TankSwap)
-                timeline.At(TakeBackAt, () => ProvokeBack(Scene.Shiva, 0, "換 T 後輪到你挑釁拿回冰巫女。"), "MT 挑釁拿回冰巫女");
+                timeline.At(TakeBackAt, () => ProvokeBack(Scene.Shiva, MainTankSlot, "換 T 後輪到你挑釁拿回冰巫女。"), "MT 挑釁拿回冰巫女");
             // 〔自訂〕神聖射線結束後走到鏡中奇遇的起始站位。
             timeline.At(MirrorAt - 4, () => MoveAll(_mirror.EmbedInitialPosition, MirrorAt - 0.9, MirrorAt + 5),
                 "走到鏡中奇遇的起始站位");
@@ -216,10 +213,10 @@ namespace Simulant.Content.U7a.Presets
             _lightRampant.EmbedInto(timeline, this, LightRampantAt, 1.5);
             // 〔九場〕光之失控結束後到絕對零度讀完，冰巫女面向一仇（繁中服分支：不移動）。
             timeline.At(LightRampantAt + 44.6, () => TurnToTank(Scene.Shiva), "冰巫女面向一仇（不移動）");
-            // 繁中服分支（2026-12-14）：〔FF Logs〕絕對零度前的兩次普攻與原地跳躍（見 AutosBeforeAbsoluteZero）。
-            foreach (var before in AutosBeforeAbsoluteZero)
+            // 繁中服分支（2026-12-14）：〔FF Logs〕絕對零度前的兩次普攻與原地跳躍（見 P2Schedule）。
+            foreach (var before in P2Schedule.AutosBeforeAbsoluteZero)
                 timeline.At(AbsoluteZeroAt - before, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
-            timeline.At(AbsoluteZeroAt - JumpBeforeAbsoluteZero, () =>
+            timeline.At(AbsoluteZeroAt - P2Schedule.InPlaceJumpBeforeAbsoluteZero, () =>
             {
                 var heading = Scene.Shiva.Heading;
                 ShivaActions.StartJump(Scene.Shiva, Center, heading);
