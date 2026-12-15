@@ -53,11 +53,12 @@ namespace Simulant.Content.U7a.Data
     /// </summary>
     internal sealed class FruCrystalDamage
     {
-        internal FruCrystalDamage(uint maxHp, double[] slotRate, double otherRate, double recordLastDeathAt, double logAbsoluteZeroAt,
-            Dictionary<uint, Dictionary<uint, int>> actionDamage)
+        internal FruCrystalDamage(uint maxHp, double[] slotRate, double[] slotStart, double otherRate, double recordLastDeathAt,
+            double logAbsoluteZeroAt, Dictionary<uint, Dictionary<uint, int>> actionDamage)
         {
             MaxHp = maxHp;
             SlotRate = slotRate;
+            SlotStart = slotStart;
             OtherRate = otherRate;
             RecordLastDeathAt = recordLastDeathAt;
             LogAbsoluteZeroAt = logAbsoluteZeroAt;
@@ -77,13 +78,18 @@ namespace Simulant.Content.U7a.Data
         /// </summary>
         internal double[] SlotRate { get; }
         /// <summary>
+        /// 各小隊位置在那一場第一下打到光水晶的時間，以 P24 的時間表示（絕對零度開始讀條為 0；紀錄的 P2 時間 − LogAbsoluteZeroAt）。
+        /// 控制者裁定（2026-12-14）：模擬隊員從這時才開始打，只打分到的那顆（LightCrystalData.AssignedTarget），倒了就不再打光水晶。
+        /// </summary>
+        internal double[] SlotStart { get; }
+        /// <summary>
         /// 其他來源（寵物、持續傷害等）每秒對每顆還活著的光水晶的傷害：
         /// （四顆血量的總減少 − 八個位置的直接傷害總和）÷ 光水晶被打的秒數 ÷ 4。
         /// </summary>
         internal double OtherRate { get; }
         /// <summary>那一場最後一顆光水晶倒下（死亡事件）的時間，P2 零點起算。</summary>
         internal double RecordLastDeathAt { get; }
-        /// <summary>那一場絕對零度開始讀條的時間，P2 零點起算；P24 的時間加上這個值就是紀錄的時間。</summary>
+        /// <summary>那一場絕對零度開始讀條的時間，P2 零點起算；P24 的時間加上這個值就是紀錄的時間。光水晶的紀錄時間一律用這個值換算。</summary>
         internal double LogAbsoluteZeroAt { get; }
         /// <summary>各職業每個技能打光水晶一次的平均傷害（九場紀錄，樣本 ≥ 3），索引為職業編號、技能編號。</summary>
         internal Dictionary<uint, Dictionary<uint, int>> ActionDamage { get; }

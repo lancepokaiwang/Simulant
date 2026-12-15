@@ -42,6 +42,19 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Assigned_target_is_the_own_crystal_while_alive_and_minus_one_after_it_dies()
+        {
+            // 控制者裁定（2026-12-14）：模擬隊員只打一開始分到的那顆，倒了就不再打光水晶（紀錄裡 MT、D3 是這樣）。
+            for (var dir8 = 0; dir8 < 8; dir8++)
+                Assert.Equal(LightCrystalData.TargetOf(dir8, AllAlive), LightCrystalData.AssignedTarget(dir8, AllAlive));
+            Assert.Equal(-1, LightCrystalData.AssignedTarget(0, new[] { false, true, true, true }));
+            Assert.Equal(-1, LightCrystalData.AssignedTarget(1, new[] { false, true, true, true }));
+            Assert.Equal(1, LightCrystalData.AssignedTarget(2, new[] { false, true, true, true }));
+            Assert.Equal(-1, LightCrystalData.AssignedTarget(7, new[] { true, true, true, false }));
+            Assert.Equal(2, LightCrystalData.AssignedTarget(5, new[] { false, false, true, false }));
+        }
+
+        [Fact]
         public void Advance_applies_rates_and_reports_each_death_once()
         {
             var health = new LightCrystalHealth(100);
@@ -144,6 +157,15 @@ namespace Simulant.Tests
             Assert.True(crystal.OtherRate >= 0);
             Assert.True(crystal.RecordLastDeathAt > crystal.LogAbsoluteZeroAt);
             Assert.NotEmpty(crystal.ActionDamage);
+        }
+
+        [Fact]
+        public void Slot_start_is_after_the_crystals_appear()
+        {
+            // SlotStart 是 P24 的時間（絕對零度開始讀條為 0）；光水晶在 32.16 秒出現〔FF Logs〕。
+            var start = FruDamageData.LightCrystal.SlotStart;
+            Assert.Equal(8, start.Length);
+            Assert.All(start, time => Assert.InRange(time, 32.16, 59.999));
         }
 
         [Fact]

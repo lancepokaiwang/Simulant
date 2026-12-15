@@ -29,11 +29,24 @@ namespace Simulant.Content.U7a.Data
             }
             return -1;
         }
+
+        /// <summary>
+        /// 站在 dir8 的模擬隊員分到的那顆光水晶（四顆都活著時 TargetOf 選的那顆）；那顆已經倒下時回傳 -1。
+        /// 控制者裁定（2026-12-14）：依輸出扣血時模擬隊員只打分到的那顆，倒了就不再打光水晶〔FF Logs：紀錄裡 MT、D3 打的那顆倒下後就沒有再打光水晶〕。
+        /// 「倒了換下一顆」（TargetOf）只用在畫面上的攻擊目標。
+        /// </summary>
+        internal static int AssignedTarget(int dir8, bool[] alive)
+        {
+            var own = TargetOf(dir8, new[] { true, true, true, true });
+            return own < alive.Length && alive[own] ? own : -1;
+        }
     }
 
     /// <summary>
     /// 依輸出扣血時四顆光水晶各自的血量（繁中服分支新增，2026-12-14）。純計算，不碰遊戲物件：
     /// 呼叫端照時間呼叫 Advance 扣模擬隊員與其他來源的傷害、練習者打到時呼叫 Hit，再把回傳的光水晶打倒。
+    /// 回傳的是血量歸零的時間；控制者裁定（2026-12-14）光水晶在歸零 LightCrystalDeathDelay（2.0 秒）後才倒下（同紀錄的死亡事件），
+    /// 這段時間 Alive 已經是 false，不再受傷害。
     /// 剩不到 1 點就算歸零（同 FruDamageShare.Subtract，避免浮點誤差留下打不倒的血量）。
     /// </summary>
     internal sealed class LightCrystalHealth

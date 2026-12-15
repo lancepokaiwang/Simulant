@@ -433,11 +433,13 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>
         /// 繁中服分支（2026-12-14）：P2 絕對零度的四顆光水晶（gameID 17827）。用法見 FruCrystalDamage 與 LightCrystalData。
-        /// 各小隊位置的每秒直接傷害取那一場該位置打光水晶的第一下到最後一下；其他來源（寵物、持續傷害）是每顆每秒；時間以 P2 零點計。
+        /// 各小隊位置的每秒直接傷害取那一場該位置打光水晶的第一下到最後一下，開始時間是那一場該位置的第一下（P24 的時間，絕對零度開始讀條為 0）；
+        /// 其他來源（寵物、持續傷害）是每顆每秒；倒下與絕對零度的時間以 P2 零點計。
         /// 技能平均取 9 場紀錄裡打光水晶的命中（樣本少於 3 次的技能照 FruDamageShare.DamageFor 的退回順序）。
         /// </summary>
         internal static readonly FruCrystalDamage LightCrystal = new FruCrystalDamage(1628795,
             new[] { 36387.3, 22377.0, 28806.2, 26153.3, 46528.2, 43685.9, 47136.4, 37937.6 },
+            new[] { 33.42, 32.80, 34.40, 35.65, 34.71, 32.89, 35.02, 33.38 },
             otherRate: 8963.7, recordLastDeathAt: 237.09, logAbsoluteZeroAt: 179.16,
             actionDamage: new Dictionary<uint, Dictionary<uint, int>>
             {

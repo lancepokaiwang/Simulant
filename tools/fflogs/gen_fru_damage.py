@@ -136,20 +136,24 @@ clost=0
 for i in cinst:
     hps=[e['targetResources']['hitPoints'] for e in cd if e.get('targetInstance')==i and 'targetResources' in e]
     clost+=cmx if i in cdeath else cmx-min(hps)
-crate=[]; cdirect=0
+caz=[T(e)-p2 for e in ev if e['type']=='begincast' and e.get('abilityGameID')==ABSOLUTE_ZERO and gid.get(e.get('sourceID'))==17823][0]
+cfirst=min(T(e) for e in cd)-p2; clast=max(T(e) for e in cd)-p2
+# 各位置第一下打到光水晶的時間（2026-12-14 控制者裁定）：以 P24 的時間（絕對零度開始讀條為 0）表示，模擬隊員從這時才開始打。
+# 沒打到光水晶的位置（速度為 0）用任一顆第一次被打的時間。
+crate=[]; cstart=[]; cdirect=0
 for k,s in enumerate(SLOT):
     pts=sorted((T(e)-p2,e['amount']) for e in cd if e.get('sourceID')==s and not e.get('tick'))
     span=pts[-1][0]-pts[0][0] if len(pts)>1 else 0
     if pts and span<=0: print('// WARNING LightCrystal slot %d has %d direct hit(s) without a time span, rate 0'%(k,len(pts)),file=sys.stderr)
     crate.append(sum(a for tt,a in pts)/span if span>0 else 0.0); cdirect+=sum(a for tt,a in pts)
-cfirst=min(T(e) for e in cd)-p2; clast=max(T(e) for e in cd)-p2
+    cstart.append((pts[0][0] if pts else cfirst)-caz)
 cother=clost-cdirect
 if cother<0:
     print('// WARNING LightCrystal direct damage exceeds the HP lost by %d, other rate 0'%-cother,file=sys.stderr); cother=0
 cother_rate=cother/(clast-cfirst)/4
 clast_death=max(cdeath.values())
-caz=[T(e)-p2 for e in ev if e['type']=='begincast' and e.get('abilityGameID')==ABSOLUTE_ZERO and gid.get(e.get('sourceID'))==17823][0]
 print('// LightCrystal',cmx,'rates',' '.join('%s %.0f'%(n,r) for n,r in zip(['MT','ST','H1','H2','D1','D2','D3','D4'],crate)),
+      'start (P24)',' '.join('%.2f'%t for t in cstart),
       'other %.0f/s per crystal (%d of %d HP lost, hit %.2f-%.2f)'%(cother_rate,cother,clost,cfirst,clast),
       'deaths',' '.join('%.2f'%t for t in sorted(cdeath.values())),'last %.2f absolute zero %.2f (P24 %.2f)'%(clast_death,caz,clast_death-caz),
       'averages from %d logs'%clogs,file=sys.stderr)
@@ -183,11 +187,13 @@ for name,mx,end,total,direct,tail in out:
         L+=['            });']
 L+=['','        /// <summary>',
  '        /// 繁中服分支（2026-12-14）：P2 絕對零度的四顆光水晶（gameID 17827）。用法見 FruCrystalDamage 與 LightCrystalData。',
- '        /// 各小隊位置的每秒直接傷害取那一場該位置打光水晶的第一下到最後一下；其他來源（寵物、持續傷害）是每顆每秒；時間以 P2 零點計。',
+ '        /// 各小隊位置的每秒直接傷害取那一場該位置打光水晶的第一下到最後一下，開始時間是那一場該位置的第一下（P24 的時間，絕對零度開始讀條為 0）；',
+ '        /// 其他來源（寵物、持續傷害）是每顆每秒；倒下與絕對零度的時間以 P2 零點計。',
  '        /// 技能平均取 %d 場紀錄裡打光水晶的命中（樣本少於 3 次的技能照 FruDamageShare.DamageFor 的退回順序）。'%clogs,
  '        /// </summary>',
  '        internal static readonly FruCrystalDamage LightCrystal = new FruCrystalDamage(%d,'%cmx,
  '            new[] { %s },'%', '.join('%.1f'%r for r in crate),
+ '            new[] { %s },'%', '.join('%.2f'%t for t in cstart),
  '            otherRate: %.1f, recordLastDeathAt: %.2f, logAbsoluteZeroAt: %.2f,'%(cother_rate,clast_death,caz),
  '            actionDamage: new Dictionary<uint, Dictionary<uint, int>>','            {']
 for job in sorted(cacts):
