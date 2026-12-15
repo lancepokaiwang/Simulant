@@ -47,6 +47,51 @@ namespace Simulant.Content.U7a.Data
     }
 
     /// <summary>
+    /// 繁中服分支（2026-12-14）：P2 絕對零度的光水晶在一份通關紀錄裡被打的速度〔FF Logs〕。
+    /// 光水晶有四顆、各自倒下，誰先倒取決於誰打哪一顆，不能照首領那樣播放一條累計傷害曲線，
+    /// 所以只存每秒的速度，由 LightCrystalHealth 照模擬裡的攻擊目標分別扣血。數值由 tools/fflogs/gen_fru_damage.py 產生（FruDamageData.LightCrystal）。
+    /// </summary>
+    internal sealed class FruCrystalDamage
+    {
+        internal FruCrystalDamage(uint maxHp, double[] slotRate, double otherRate, double recordLastDeathAt, double logAbsoluteZeroAt,
+            Dictionary<uint, Dictionary<uint, int>> actionDamage)
+        {
+            MaxHp = maxHp;
+            SlotRate = slotRate;
+            OtherRate = otherRate;
+            RecordLastDeathAt = recordLastDeathAt;
+            LogAbsoluteZeroAt = logAbsoluteZeroAt;
+            ActionDamage = actionDamage ?? new Dictionary<uint, Dictionary<uint, int>>();
+            // 查表物件只用 ActionDamage。傷害曲線給一格 0、紀錄長度 0：誤用 Total／Direct／Hittable 時回傳 0／打得到，不會丟例外。
+            var direct = new int[slotRate.Length][];
+            for (var slot = 0; slot < direct.Length; slot++)
+                direct[slot] = new[] { 0 };
+            Lookup = new FruDamageTarget(maxHp, 0, new[] { 0 }, direct, ActionDamage);
+        }
+
+        /// <summary>每顆光水晶的血量上限。</summary>
+        internal uint MaxHp { get; }
+        /// <summary>
+        /// 各小隊位置（MT、ST、H1、H2、D1、D2、D3、D4）每秒對光水晶的直接傷害：
+        /// 那一場該位置打光水晶的直接傷害總和 ÷ 該位置第一下到最後一下的秒數。
+        /// </summary>
+        internal double[] SlotRate { get; }
+        /// <summary>
+        /// 其他來源（寵物、持續傷害等）每秒對每顆還活著的光水晶的傷害：
+        /// （四顆血量的總減少 − 八個位置的直接傷害總和）÷ 光水晶被打的秒數 ÷ 4。
+        /// </summary>
+        internal double OtherRate { get; }
+        /// <summary>那一場最後一顆光水晶倒下（死亡事件）的時間，P2 零點起算。</summary>
+        internal double RecordLastDeathAt { get; }
+        /// <summary>那一場絕對零度開始讀條的時間，P2 零點起算；P24 的時間加上這個值就是紀錄的時間。</summary>
+        internal double LogAbsoluteZeroAt { get; }
+        /// <summary>各職業每個技能打光水晶一次的平均傷害（九場紀錄，樣本 ≥ 3），索引為職業編號、技能編號。</summary>
+        internal Dictionary<uint, Dictionary<uint, int>> ActionDamage { get; }
+        /// <summary>給 RegisterDamageTarget 與 FruDamageShare.DamageFor 用的查表物件：先查光水晶的平均，沒有的話照 DamageFor 的退回順序。</summary>
+        internal FruDamageTarget Lookup { get; }
+    }
+
+    /// <summary>
     /// 絕伊甸的依輸出扣血（繁中服分支新增），做法同極永恆黑暗的 NecronEx/Data/DamageShare.cs：
     /// 紀錄裡的全隊傷害照時間自動扣掉，只有練習者那個位置的直接傷害要自己打；寵物與持續傷害也自動扣。
     /// 數值在 FruDamageData.cs（由 FF Logs 公開通關紀錄產生）。

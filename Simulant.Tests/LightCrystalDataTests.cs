@@ -1,0 +1,164 @@
+using Simulant.Content.U7a.Data;
+using System.Linq;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    /// <summary>P2 絕對零度光水晶的攻擊目標規則與血量計算（繁中服分支新增）。</summary>
+    public class LightCrystalDataTests
+    {
+        private static bool[] AllAlive => new[] { true, true, true, true };
+
+        [Fact]
+        public void Cardinals_hit_their_own_crystal_and_intercardinals_the_clockwise_one()
+        {
+            // 光水晶 i 在 Dir8 2i（0 北、逆時針）：0 北、1 西、2 南、3 東。斜點打順時針 45 度那個正點的光水晶。
+            Assert.Equal(0, LightCrystalData.TargetOf(0, AllAlive));
+            Assert.Equal(1, LightCrystalData.TargetOf(2, AllAlive));
+            Assert.Equal(2, LightCrystalData.TargetOf(4, AllAlive));
+            Assert.Equal(3, LightCrystalData.TargetOf(6, AllAlive));
+            Assert.Equal(0, LightCrystalData.TargetOf(1, AllAlive)); // 西北 → 北
+            Assert.Equal(1, LightCrystalData.TargetOf(3, AllAlive)); // 西南 → 西
+            Assert.Equal(2, LightCrystalData.TargetOf(5, AllAlive)); // 東南 → 南
+            Assert.Equal(3, LightCrystalData.TargetOf(7, AllAlive)); // 東北 → 東
+        }
+
+        [Fact]
+        public void Dead_target_moves_to_the_next_alive_crystal()
+        {
+            Assert.Equal(1, LightCrystalData.TargetOf(0, new[] { false, true, true, true }));
+            Assert.Equal(1, LightCrystalData.TargetOf(1, new[] { false, true, true, true }));
+            Assert.Equal(3, LightCrystalData.TargetOf(2, new[] { true, false, false, true }));
+            // 從最後一顆繞回第一顆。
+            Assert.Equal(0, LightCrystalData.TargetOf(6, new[] { true, false, false, false }));
+            Assert.Equal(0, LightCrystalData.TargetOf(7, new[] { true, false, false, false }));
+        }
+
+        [Fact]
+        public void All_dead_returns_minus_one()
+        {
+            for (var dir8 = 0; dir8 < 8; dir8++)
+                Assert.Equal(-1, LightCrystalData.TargetOf(dir8, new[] { false, false, false, false }));
+        }
+
+        [Fact]
+        public void Advance_applies_rates_and_reports_each_death_once()
+        {
+            var health = new LightCrystalHealth(100);
+            var targets = new[] { 0, 1, -1, -1, -1, -1, -1, -1 };
+            var rates = new[] { 60.0, 100, 0, 0, 0, 0, 0, 0 };
+            // 第二個位置的輸出倍率是 0（例如練習者本人），不會自動扣。
+            var factors = new[] { 1.0, 0, 1, 1, 1, 1, 1, 1 };
+
+            Assert.Empty(health.Advance(1, targets, rates, factors, 0));
+            Assert.Equal(40, health.Hp[0], 6);
+            Assert.Equal(100, health.Hp[1], 6);
+            Assert.True(health.Alive[0]);
+
+            Assert.Equal(new[] { 0 }, health.Advance(1, targets, rates, factors, 0).ToArray());
+            Assert.Equal(0, health.Hp[0]);
+            Assert.False(health.Alive[0]);
+            Assert.True(health.Alive[1]);
+
+            Assert.Empty(health.Advance(1, targets, rates, factors, 0));
+        }
+
+        [Fact]
+        public void Advance_scales_by_output_factor_and_skips_minus_one()
+        {
+            var health = new LightCrystalHealth(100);
+            var targets = new[] { 2, -1, -1, -1, -1, -1, -1, -1 };
+            var rates = new[] { 50.0, 999, 999, 999, 999, 999, 999, 999 };
+            var factors = new[] { 0.1, 1, 1, 1, 1, 1, 1, 1 };
+            health.Advance(2, targets, rates, factors, 0);
+            Assert.Equal(90, health.Hp[2], 6);
+            Assert.Equal(100, health.Hp[0], 6);
+            Assert.Equal(100, health.Hp[1], 6);
+            Assert.Equal(100, health.Hp[3], 6);
+        }
+
+        [Fact]
+        public void Hit_to_zero_marks_dead_and_is_reported_by_the_next_advance()
+        {
+            var health = new LightCrystalHealth(100);
+            var none = Enumerable.Repeat(-1, 8).ToArray();
+            var zero = new double[8];
+            var one = Enumerable.Repeat(1.0, 8).ToArray();
+
+            health.Hit(2, 30);
+            Assert.Equal(70, health.Hp[2], 6);
+            Assert.True(health.Alive[2]);
+            // 剩不到 1 點就算歸零（同 FruDamageShare.Subtract）。
+            health.Hit(2, 69.5);
+            Assert.Equal(0, health.Hp[2]);
+            Assert.False(health.Alive[2]);
+            // 已經倒下再打不會變。
+            health.Hit(2, 10);
+            Assert.Equal(0, health.Hp[2]);
+
+            Assert.Equal(new[] { 2 }, health.Advance(0.5, none, zero, one, 0).ToArray());
+            Assert.Empty(health.Advance(0.5, none, zero, one, 0));
+        }
+
+        [Fact]
+        public void Deaths_from_hit_and_advance_are_reported_together_in_index_order()
+        {
+            var health = new LightCrystalHealth(100);
+            health.Hit(3, 100);
+            var targets = new[] { 1, -1, -1, -1, -1, -1, -1, -1 };
+            var rates = new[] { 200.0, 0, 0, 0, 0, 0, 0, 0 };
+            var one = Enumerable.Repeat(1.0, 8).ToArray();
+            Assert.Equal(new[] { 1, 3 }, health.Advance(1, targets, rates, one, 0).ToArray());
+        }
+
+        [Fact]
+        public void Other_rate_hits_every_alive_crystal()
+        {
+            var health = new LightCrystalHealth(100);
+            health.Hit(3, 100);
+            var none = Enumerable.Repeat(-1, 8).ToArray();
+            var zero = new double[8];
+            var one = Enumerable.Repeat(1.0, 8).ToArray();
+
+            Assert.Equal(new[] { 3 }, health.Advance(2, none, zero, one, 10).ToArray());
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.Equal(80, health.Hp[i], 6);
+                Assert.True(health.Alive[i]);
+            }
+            Assert.Equal(0, health.Hp[3]);
+
+            Assert.Equal(new[] { 0, 1, 2 }, health.Advance(8, none, zero, one, 10).ToArray());
+            Assert.All(health.Alive, alive => Assert.False(alive));
+        }
+
+        [Fact]
+        public void Generated_light_crystal_data_is_sane()
+        {
+            var crystal = FruDamageData.LightCrystal;
+            // 〔FF Logs〕九場紀錄的光水晶血量上限都是 1,628,795。
+            Assert.Equal(1628795u, crystal.MaxHp);
+            Assert.Equal(8, crystal.SlotRate.Length);
+            Assert.All(crystal.SlotRate, rate => Assert.True(rate >= 0));
+            Assert.True(crystal.SlotRate.Sum() > 0);
+            Assert.True(crystal.OtherRate >= 0);
+            Assert.True(crystal.RecordLastDeathAt > crystal.LogAbsoluteZeroAt);
+            Assert.NotEmpty(crystal.ActionDamage);
+        }
+
+        [Fact]
+        public void Lookup_uses_light_crystal_averages_then_falls_back()
+        {
+            var crystal = FruDamageData.LightCrystal;
+            Assert.Same(crystal.ActionDamage, crystal.Lookup.ActionDamage);
+            var job = crystal.ActionDamage.Keys.First();
+            var action = crystal.ActionDamage[job].Keys.First();
+            Assert.Equal((uint)crystal.ActionDamage[job][action], FruDamageShare.DamageFor(crystal.Lookup, job, 0, action));
+            // 光水晶沒有的技能照全部首領合計的平均（FruDamageShare.DamageFor 的退回順序）。
+            Assert.Equal((uint)FruDamageData.JobAverage[job], FruDamageShare.DamageFor(crystal.Lookup, job, 0, 0xFFFFFF));
+            // 查表物件沒有傷害曲線，誤用時不會丟例外。
+            Assert.Equal(0, FruDamageShare.Total(crystal.Lookup, 30));
+            Assert.True(FruDamageShare.Hittable(crystal.Lookup, 30));
+        }
+    }
+}
