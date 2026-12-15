@@ -1,0 +1,52 @@
+using Simulant.Content.U7a.Data;
+using System;
+using System.Numerics;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    /// <summary>P1-3 罪壤斷南邊排隊的隨機偏移（自訂，使用者 2026-12-14：實戰排隊會歪歪扭扭）。</summary>
+    public class SouthQueueDataTests
+    {
+        [Fact]
+        public void Base_offsets_match_the_old_line()
+        {
+            // 與原公式逐位元相同；字面值 -7.7f 與 (-3.5f * 2.2f) 在單精度差 1 ulp，所以用原公式比對。
+            Assert.Equal(new Vector2((0 - 3.5f) * 2.2f, 8), SouthQueueData.Offset(0));
+            Assert.Equal(new Vector2((7 - 3.5f) * 2.2f, 8), SouthQueueData.Offset(7));
+        }
+
+        [Fact]
+        public void Jitter_stays_inside_the_limits_and_keeps_the_order()
+        {
+            for (var seed = 0; seed < 200; seed++)
+            {
+                var jitter = SouthQueueData.Jitter(new Random(seed));
+                Assert.Equal(8, jitter.Length);
+                for (var i = 0; i < 8; i++)
+                {
+                    Assert.InRange(jitter[i].Offset.X, -0.3f, 0.3f);
+                    Assert.InRange(jitter[i].Offset.Y, -0.8f, 0.8f);
+                    Assert.InRange(jitter[i].Delay, 0, 0.5);
+                    if (i > 0)
+                        Assert.True(SouthQueueData.Offset(i).X + jitter[i].Offset.X - (SouthQueueData.Offset(i - 1).X + jitter[i - 1].Offset.X) >= 1.6f - 1e-4f);
+                }
+            }
+        }
+
+        [Fact]
+        public void Same_seed_gives_the_same_jitter()
+            => Assert.Equal(SouthQueueData.Jitter(new Random(7)), SouthQueueData.Jitter(new Random(7)));
+
+        [Fact]
+        public void Jitter_draws_exactly_24_numbers()
+        {
+            var used = new Random(5);
+            SouthQueueData.Jitter(used);
+            var expected = new Random(5);
+            for (var i = 0; i < 24; i++)
+                expected.NextDouble();
+            Assert.Equal(expected.Next(), used.Next());
+        }
+    }
+}

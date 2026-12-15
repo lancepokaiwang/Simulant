@@ -39,6 +39,7 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\P1Schedule.cs" Link="Linked\P1Schedule.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\CyclonicBreakData.cs" Link="Linked\CyclonicBreakData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\UtopianSkyData.cs" Link="Linked\UtopianSkyData.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\SouthQueueData.cs" Link="Linked\SouthQueueData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\TurnOfHeavensData.cs" Link="Linked\TurnOfHeavensData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\LightRampantData.cs" Link="Linked\LightRampantData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\ApocalypseData.cs" Link="Linked\ApocalypseData.cs" />

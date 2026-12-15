@@ -1,4 +1,5 @@
 using Simulant.Core.Environment;
+using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
@@ -47,6 +48,8 @@ namespace Simulant.Content.U7a.Presets
         private int[] _targets;
         private int[] _free;
         private bool[] _fire;
+        // 南邊排隊的隨機偏移與到位時間差（繁中服分支新增，〔自訂〕使用者 2026-12-14：實戰排隊會歪歪扭扭）。
+        private (Vector2 Offset, double Delay)[] _queueJitter;
         // 被連線的人陣亡後，那一道連線取消，不再有拘束、衝鋒與結算（繁中服分支新增）。
         private readonly bool[] _cancelled = new bool[4];
 
@@ -67,6 +70,8 @@ namespace Simulant.Content.U7a.Presets
             _targets = slots.Take(4).ToArray();
             _free = QueuePriority.Where(slot => !_targets.Contains(slot)).ToArray();
             _fire = Enumerable.Range(0, 4).Select(_ => Random.Next(2) == 0).ToArray();
+            // 繁中服分支：追加在既有抽籤之後，不改變原有抽籤的次數與順序（重播與種子碼依賴它）。不論是否南邊排隊都抽。
+            _queueJitter = SouthQueueData.Jitter(Random);
         }
 
         protected override SimPosition InitialPartyPosition(int slot)
@@ -74,7 +79,7 @@ namespace Simulant.Content.U7a.Presets
             var index = Array.IndexOf(QueuePriority, slot);
             var offset = new Vector2(index < 4 ? -7 : 7, (index % 4 - 1.5f) * 3);
             if (SouthQueue)
-                return Spot(Center + new Vector2((index - 3.5f) * 2.2f, 8), 0.2f);
+                return Spot(Center + SouthQueueData.Offset(index) + _queueJitter[index].Offset, 0.2f);
             return Spot(Center + Orient(offset, EastWest), 0.2f);
         }
 
@@ -95,7 +100,15 @@ namespace Simulant.Content.U7a.Presets
         protected override void BeforeMainTimeline()
         {
             ScheduleAtOrNow(-3.7, () => FaceTopEnmity(Boss), "絕命戰士仇恨");
-            ScheduleAtOrNow(-3.7, () => MoveAll(InitialPartyPosition, FirstLinkAt, 9, urgent: true), "罪壤斷全隊先排兩列");
+            if (SouthQueue)
+                // 繁中服分支：南邊排隊時每人到位時間略有不同；依 0～7 號順序逐人移動，與 MoveAll 的取樣順序一致。
+                ScheduleAtOrNow(-3.7, () =>
+                {
+                    for (var slot = 0; slot < 8; slot++)
+                        Move(slot, InitialPartyPosition(slot), FirstLinkAt + _queueJitter[Array.IndexOf(QueuePriority, slot)].Delay, 9, urgent: true);
+                }, "罪壤斷全隊先排兩列");
+            else
+                ScheduleAtOrNow(-3.7, () => MoveAll(InitialPartyPosition, FirstLinkAt, 9, urgent: true), "罪壤斷全隊先排兩列");
             foreach (var time in new[] { -3.615, -0.573 })
                 ScheduleAtOrNow(time, AutoAttack, "絕命戰士普攻");
             ScheduleAtOrNow(FirstLinkAt, () => Link(0, Boss, FirstLinkAt), "罪壤斷第一道連線");
