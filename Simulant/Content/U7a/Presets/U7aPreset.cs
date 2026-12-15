@@ -241,20 +241,33 @@ namespace Simulant.Content.U7a.Presets
                 _enmityRestored.MarkRestored(enemy);
                 RestoreEnemyEnmity(playback, enemy, origin);
             }
-            // 繁中服分支：段落開始時還不在場、或還不是作用中的首領（例如 P2 段落的冰巫女），第一次成為戰鬥目標時照當時的紀錄時間補還原一次。
+            // 繁中服分支：段落開始時還不在場的首領，第一次被 Scene.SetTankTarget 指定時照當時的紀錄時間補還原一次。
+            // 〔推論〕實際的情形是「全程」從 P1 的段落開始重播：P2～P4 的首領是進入該階段時才由 EmbedPhase 生成，
+            // 在階段內由 P2Full／P3Full／P4Full 的時間軸呼叫 SetTankTarget；P5 的潘多拉沒有呼叫 SetTankTarget，不在此列。
+            // 單獨的階段預設（P2完整 等）在 PrepareBosses 就生成首領，開場已還原。
             Scene.TankTargetSet += boss =>
             {
                 var live = ReplayPlayback.Current;
-                if (live == null || boss == null || !boss.IsActive || !_enmityRestored.NeedsRestore(boss))
+                if (!_enmityRestored.NeedsRestoreWhenTargeted(boss, live != null, boss != null && boss.IsActive))
                     return;
-                RestoreEnemyEnmity(live, boss, live.RecordedNow);
+                if (!RestoreEnemyEnmity(live, boss, live.RecordedNow))
+                    return;
+                try
+                {
+                    // 仇恨順序變了，首領的網路目標要跟著一仇（SetTankTarget 設定網路目標在還原之前）。
+                    boss.Entity.SetNetworkTarget((boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0]).Entity);
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning("重播：還原仇恨後更新首領目標失敗：" + error.Message);
+                }
             };
         }
 
         private readonly ReplayEnmityRestoreSet _enmityRestored = new ReplayEnmityRestoreSet();
 
         /// <summary>照紀錄在 t 秒（紀錄時間）的仇恨順序還原一隻首領；換算與配對條件見 <see cref="RestoreReplayEnmity"/>。</summary>
-        private void RestoreEnemyEnmity(ReplayPlayback playback, SimActor enemy, double t)
+        private bool RestoreEnemyEnmity(ReplayPlayback playback, SimActor enemy, double t)
         {
             try
             {
@@ -262,23 +275,25 @@ namespace Simulant.Content.U7a.Presets
                 var reference = playback.Enemies.Match(enemy.Entity.Id, enemy.BNpcBaseId, enemy.BNpcNameId,
                     candidate => (playback.Track.EnemyLastSeen(candidate) ?? double.NegativeInfinity) >= t - 1);
                 if (reference == null)
-                    return;
+                    return false;
                 var order = ReplayEnmity.OrderAt(playback.Record, reference, t);
                 if (order == null)
-                    return;
+                    return false;
                 var percentages = ReplayEnmity.Percentages(order, Scene.Party.Count);
                 // 繁中服分支：紀錄的順序裡沒有任何有效的隊員參照時，換算結果全為 0，套用會把仇恨清空；保留原本的仇恨表。
                 if (percentages.All(value => value == 0))
                 {
                     _host.LogSim("重播：紀錄的仇恨順序沒有可對應的隊員，保留原本的仇恨表（" + reference + "）。");
-                    return;
+                    return false;
                 }
                 Scene.EntityManager.SetPartyEnmity(enemy, false, percentages);
                 _host.LogSim("重播：還原仇恨順序 " + string.Join("、", order) + "（" + reference + "）。");
+                return true;
             }
             catch (Exception error)
             {
                 _host.LogWarning("重播：還原仇恨失敗：" + error.Message);
+                return false;
             }
         }
 
@@ -721,7 +736,7 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>
         /// 讓 slot 那位坦克挑釁拿回首領（繁中服分支，使用者要求 2026-12-14：換 T 後 MT 要拿回冰巫女，否則鏡中奇遇會跟著 ST）。
         /// 首領不在場、那人已是一仇或已陣亡時不做事。那人是練習者本人時只在日誌與聊天室提示；
-        /// 重播時練習者本人的挑釁由 ReplayDriver 照紀錄重放，這裡不處理。
+        /// 重播時練習者本人的挑釁由 ReplayDriver 照紀錄重放，所以重播中只寫日誌、不送聊天室提示。
         /// </summary>
         protected void ProvokeBack(SimActor boss, int slot, string hint)
         {

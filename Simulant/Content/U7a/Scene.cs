@@ -274,8 +274,8 @@ namespace Simulant.Content.U7a
         }
 
         /// <summary>
-        /// 繁中服分支：<see cref="SetTankTarget"/> 指定完首領的仇恨與目標後觸發。重播用它在中途才出現的首領（例如 P2 段落的冰巫女）
-        /// 第一次成為戰鬥目標時補還原仇恨（見 U7aPreset.RestoreReplayEnmity）。平常沒有人訂閱，不影響行為。
+        /// 繁中服分支：<see cref="SetTankTarget"/> 指定完首領的仇恨與目標後觸發。重播用它在中途才出現的首領（例如「全程」從 P1 段落開始重播時，進入 P2 才生成的冰巫女）
+        /// 第一次被指定時補還原仇恨（見 U7aPreset.RestoreReplayEnmity）。平常沒有人訂閱，不影響行為。
         /// </summary>
         internal event Action<SimActor> TankTargetSet;
 

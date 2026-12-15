@@ -41,5 +41,25 @@ namespace Simulant.Tests
         {
             Assert.False(new ReplayEnmityRestoreSet().NeedsRestore(null));
         }
+
+        [Fact]
+        public void Targeting_outside_replay_or_while_inactive_does_not_use_up_the_restore()
+        {
+            var set = new ReplayEnmityRestoreSet();
+            var boss = new object();
+            Assert.False(set.NeedsRestoreWhenTargeted(boss, replaying: false, active: true));
+            Assert.False(set.NeedsRestoreWhenTargeted(boss, replaying: true, active: false));
+            Assert.True(set.NeedsRestoreWhenTargeted(boss, replaying: true, active: true));
+            Assert.False(set.NeedsRestoreWhenTargeted(boss, replaying: true, active: true));
+        }
+
+        [Fact]
+        public void Targeting_a_boss_restored_at_segment_start_is_not_restored_again()
+        {
+            var set = new ReplayEnmityRestoreSet();
+            var boss = new object();
+            set.MarkRestored(boss);
+            Assert.False(set.NeedsRestoreWhenTargeted(boss, replaying: true, active: true));
+        }
     }
 }
