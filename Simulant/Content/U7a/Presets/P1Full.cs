@@ -158,6 +158,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支（2026-12-14）：同一首領期間仇恨接續（見 Scene.SetTankTarget）。
+            Scene.KeepEnmity = true;
             // 開怪前隊友不動手：先清掉戰鬥目標，開怪時再建立仇恨並指回首領。
             Scene.EntityManager.SetCombatTarget(null);
             HoldBoss(Boss);

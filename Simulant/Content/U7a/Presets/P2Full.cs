@@ -141,6 +141,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支（2026-12-14）：同一首領期間仇恨接續（見 Scene.SetTankTarget）。
+            Scene.KeepEnmity = true;
             // 繁中服分支：冰巫女從停放點移到場中（面朝南）出場。
             Scene.Shiva.ActorSetPos(new Vector3(Center, 0), 0);
             Scene.Shiva.SetTargetable(false);

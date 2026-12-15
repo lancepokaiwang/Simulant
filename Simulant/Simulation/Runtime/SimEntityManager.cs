@@ -285,6 +285,18 @@ namespace Simulant.Simulation.Runtime
                     : Array.Empty<SimActor>();
         }
 
+        /// <summary>
+        /// 繁中服分支新增（2026-12-14）：這個首領是否已經有仇恨表（含 <see cref="SetCombatTarget"/> 自動登記的預設表）。
+        /// 供 U7a 同一首領期間「仇恨接續」判斷，不要在已有表時又重設。
+        /// </summary>
+        internal bool HasPartyEnmity(SimActor target)
+        {
+            if (target == null)
+                return false;
+            lock (_gate)
+                return _partyEnmity.ContainsKey(target);
+        }
+
         /// <summary>设置假玩家的共同战斗目标；只允许本会话拥有的网络战斗 NPC，空值表示离开战斗。</summary>
         public void SetCombatTarget(SimActor target)
         {

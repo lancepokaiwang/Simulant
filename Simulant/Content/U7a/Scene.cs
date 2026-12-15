@@ -258,9 +258,21 @@ namespace Simulant.Content.U7a
         /// <summary>初始化八人小队的开场仇恨，并让首领选中主坦。</summary>
         internal void SetTankTarget(SimActor boss)
         {
+            // 繁中服分支（2026-12-14，使用者要求）：同一首領期間仇恨延續（P1 的罪壤斷、P2 各段開場不再重設成 MT 第一）。
+            // 只有 P1完整／P2完整 打開 KeepEnmity；單獨練某一段時開關關著，照舊重設。Scene 每輪新建，開關不會殘留到下一輪。
+            // 接續時不動仇恨表，只重新指定共同戰鬥目標，首領選中表裡第一位活著的人（GetPartyEnmityOrder 已排除陣亡者）。
+            if (KeepEnmity && EntityManager.HasPartyEnmity(boss))
+            {
+                EntityManager.SetCombatTarget(boss);
+                boss.Entity.SetNetworkTarget((boss.GetPartyEnmityOrder().FirstOrDefault() ?? Party[0]).Entity);
+                return;
+            }
             boss.SetPartyEnmity(100, 85, 20, 20, 25, 25, 25, 25);
             boss.Entity.SetNetworkTarget(Party[0].Entity);
         }
+
+        /// <summary>繁中服分支：為 true 時 <see cref="SetTankTarget"/> 沿用首領現有的仇恨表。預設 false。</summary>
+        internal bool KeepEnmity { get; set; }
 
         internal void PointEffect(int helper, ActionId action, Vector2 position, float heading = 0,
             IEnumerable<SimActor> hitTargets = null)
