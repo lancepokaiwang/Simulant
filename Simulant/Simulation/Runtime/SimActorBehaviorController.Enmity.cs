@@ -91,6 +91,13 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        /// <summary>繁中服分支：讀取目前的拉動篩選（沒有狀態或沒設定時為 null），讓暫時關閉跟隨的呼叫端能還原。</summary>
+        internal Func<SimActor, bool> GetEnmityPullFilter(SimActor boss)
+        {
+            lock (_gate)
+                return _bossStates.TryGetValue(boss, out var state) ? state.MayPull : null;
+        }
+
         internal void SetBossEnmity(SimActor boss, SimActor[] enmityOrder)
         {
             lock (_gate)

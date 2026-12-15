@@ -210,6 +210,9 @@ namespace Simulant.Simulation.Runtime
             BossBehaviorController.SetEnmityPullFilter(this, mayPull);
         }
 
+        /// <summary>繁中服分支：目前的拉動篩選（沒有時為 null）。暫時改成 Disabled 再還原的呼叫端要連同篩選一起還原。</summary>
+        internal Func<SimActor, bool> EnmityPullFilter => BossBehaviorController?.GetEnmityPullFilter(this);
+
         private PositionHistory _judgementHistory;
         private SimScheduledAction _judgementSample;
         private SimScheduler _judgementClock;

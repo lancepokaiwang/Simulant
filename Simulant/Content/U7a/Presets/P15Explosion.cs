@@ -156,6 +156,7 @@ namespace Simulant.Content.U7a.Presets
         private static SimPosition NeutralPosition => Spot(Center + new Vector2(0, 5), 2.5f);
         private const double ReactionDelay = ExplosionData.ReactionDelay;
         private EnmityFollowMode _followMode;
+        private Func<SimActor, bool> _pullFilter;
 
         protected override SimPosition InitialPartyPosition(int slot) => NeutralPosition;
 
@@ -211,6 +212,7 @@ namespace Simulant.Content.U7a.Presets
                         CastFrom(Scene.PlaceHelper(TowerHelperStart + i, TowerPosition(i), 0), TowerAction(_counts[i]), TowerCast - 0.3f);
                     // 直線固定沿南北中線（A–C）。首領平常會面向仇恨第一位，這裡讓它回到場中並鎖定面向北，特效才不會跟著轉向。
                     _followMode = Boss.FollowTopEnmity;
+                    _pullFilter = Boss.EnmityPullFilter;
                     Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
                     Boss.ActorMove(new Vector3(Center, 0), North, 0);
                     CastFrom(Boss, lineAction, LineCast - 0.3f, North);
@@ -255,7 +257,15 @@ namespace Simulant.Content.U7a.Presets
                 .At(BurnMarksAt, () =>
                 {
                     BurnMark.Detonate(this);
-                    Boss.FollowTopEnmity = _followMode;
+                    // 繁中服分支：只在仍是本段自己鎖住（Disabled）時才還原；之後若有人設了新模式（例如 P1 完整的可拉動空檔），以新的為準。
+                    // 還原時連拉動篩選一起還原（設成 Disabled 會清掉篩選），否則模擬隊員拿著一仇也能拉動首領。
+                    if (Boss.FollowTopEnmity == EnmityFollowMode.Disabled)
+                    {
+                        if (_pullFilter != null)
+                            Boss.FollowTopEnmityPulledOnlyBy(_pullFilter);
+                        else
+                            Boss.FollowTopEnmity = _followMode;
+                    }
                 }, "爆印引爆")
                 .At(BurnMarksAt + 1.5, Complete, "踩塔結束");
         }
