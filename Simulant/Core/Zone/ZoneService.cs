@@ -4,8 +4,11 @@ using Lumina.Excel.Sheets;
 using Simulant.Game.FFCS.Client.Game;
 using Simulant.Game.FFCS.Client.Game.Character;
 using Simulant.Game.FFCS.Client.Game.Event;
+using Simulant.Game.FFCS.Client.Game.Network;
 using Simulant.Game.FFCS.Client.Game.Object;
 using Simulant.Game.FFCS.Client.LayoutEngine;
+using Simulant.Game.FFCS.Client.System.Framework;
+using Simulant.Game.FFCS.Client.UI;
 using System;
 using System.Diagnostics;
 using System.Numerics;
@@ -474,6 +477,20 @@ namespace Simulant.Core.Zone
             _host.LogVerbose($"SetTerritoryTypeId: {territoryId}");
             EnsureWorld(worldVersion);
             EventFramework.Instance.ThrowIfNull().SetTerritoryTypeId((ushort)territoryId);
+
+            // 原生 ZoneInit 也会通知 UIModule，卫月在此更新当前区域。
+            // 繁中服分支新增：7.3x 不送。UIModule.HandlePacket 的虛槽在 7.3x 是 122（職業切換已在用），
+            // 但封包類型 5 是否仍是 ZoneInit、ZoneInitPacket 的版面是否相同都沒有驗證；送錯會呼叫到別的處理，
+            // 之前 FadeMiddle 用錯虛槽就造成過操作卡死（2026-12-11）。上游（PR #17）說明這段是讓衛月（Dalamud）外掛更新目前地圖。
+            if (ClientLayout.IsLegacy73)
+                return;
+
+            _host.LogVerbose($"UIModule ZoneInit: {territoryId}");
+            EnsureWorld(worldVersion);
+            Framework.Instance.UIModule.Ptr.As<UIModuleInterface>().HandleZoneInitPacket(new ZoneInitPacket
+            {
+                TerritoryTypeId = (ushort)territoryId
+            });
         }
 
         private static void ClearOtherCharacters(IntPtr player)

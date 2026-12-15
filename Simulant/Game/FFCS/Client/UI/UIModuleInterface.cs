@@ -1,3 +1,5 @@
+using Simulant.Game.FFCS.Client.Game.Character;
+using Simulant.Game.FFCS.Client.Game.Network;
 using Simulant.Game.FFCS.Client.UI.Info;
 using Simulant.Game.FFCS.Client.UI.Misc;
 using System;
@@ -31,8 +33,15 @@ namespace Simulant.Game.FFCS.Client.UI
         internal void EnableChatInput()
             => Ptr.CallVFunc(2, (ushort)2, true);
 
-        internal void HandlePacket(UIModulePacketType type, uint uintParam, IntPtr packet)
-            => Ptr.CallVFunc(ClientLayout.V(125, 122), (int)type, uintParam, packet);
+        // 繁中服分支：虛槽編號沿用合併前 HandlePacket 的 ClientLayout.V(125, 122)（7.3x 是 122）。
+        // ZoneInit 的封包類型 5 與 ZoneInitPacket 的版面只在 7.58 核對過，7.3x 沒有驗證，所以呼叫處在 7.3x 跳過（見 ZoneService.SwitchTerritoryInFrame）。
+        /// <summary>通过 UIModule.HandlePacket 通知界面切换区域，按指针传入进图包。</summary>
+        internal void HandleZoneInitPacket(ZoneInitPacket packet)
+            => Ptr.CallVFunc(ClientLayout.V(125, 122), (int)UIModulePacketType.ZoneInit, 0u, RemoteInput.Struct(packet));
+
+        /// <summary>通过 UIModule.HandlePacket 通知界面切换职业，职业编号由 uintParam 传入，包指针为空。</summary>
+        internal void HandleClassJobChange(Job job)
+            => Ptr.CallVFunc(ClientLayout.V(125, 122), (int)UIModulePacketType.ClassJobChange, (uint)job, IntPtr.Zero);
 
         internal void ToggleUi(UiFlags flags, bool enable, bool disableTransition = true)
             => Ptr.CallVFunc(ClientLayout.V(159, 156), (int)flags, enable, disableTransition);
@@ -41,5 +50,6 @@ namespace Simulant.Game.FFCS.Client.UI
     internal enum UIModulePacketType
     {
         ClassJobChange = 2,
+        ZoneInit = 5,
     }
 }
