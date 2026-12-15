@@ -8,6 +8,7 @@ using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
+using Simulant.SimReplay;
 using Simulant.Simulation;
 using System.Collections.Generic;
 using System.Linq;
@@ -206,6 +207,7 @@ namespace Simulant.Content.U7a.Presets
                 Scene.PlayMapEffect(0x2E, 2);
             if (!IsSolo)
                 Poll(0.1, CheckArena, "電網檢查");
+            RestoreReplayEnmity();
             BeforeMainTimeline();
             // 繁中服分支：停放的首領在 BeforeMainTimeline 移到出場位置後才顯示（整場串接時由 EmbedPhase 顯示）。
             if (ParksBosses)
@@ -213,6 +215,43 @@ namespace Simulant.Content.U7a.Presets
                     if (shown != null && shown.IsActive)
                         shown.EnableDraw();
             PlayFromOrigin(BuildExercise());
+        }
+
+        /// <summary>
+        /// 繁中服分支：重播從段落開始時，照紀錄還原首領當時的仇恨順序（原本每段開場都是 MT 第一）。
+        /// 開場動作（罪壤斷前的普攻、P1-5 零點鎖定死刑目標）要用還原後的仇恨，所以在 BeforeMainTimeline 之前呼叫。
+        /// 紀錄只有順序，沒有數值，換算的百分比〔自訂〕（見 ReplayEnmity.Percentages）。
+        /// 找不到順序時不還原（舊的重播檔沒有仇恨變化），但仍打開 KeepEnmity，開場沿用預設表（MT 第一），行為和舊版一致。
+        /// </summary>
+        private void RestoreReplayEnmity()
+        {
+            var playback = ReplayPlayback.Current;
+            if (Embedded || playback?.StartSegment == null)
+                return;
+            Scene.KeepEnmity = true;
+            var origin = playback.StartSegment.RecordedOrigin;
+            foreach (var enemy in ReplayEnemies.ToList())
+            {
+                if (enemy == null || !enemy.IsActive)
+                    continue;
+                try
+                {
+                    // 和 ReplayDriver.DriveEnemy 同樣的配對條件，兩邊配到同一個參照。
+                    var reference = playback.Enemies.Match(enemy.Entity.Id, enemy.BNpcBaseId, enemy.BNpcNameId,
+                        candidate => (playback.Track.EnemyLastSeen(candidate) ?? double.NegativeInfinity) >= origin - 1);
+                    if (reference == null)
+                        continue;
+                    var order = ReplayEnmity.OrderAt(playback.Record, reference, origin);
+                    if (order == null)
+                        continue;
+                    Scene.EntityManager.SetPartyEnmity(enemy, false, ReplayEnmity.Percentages(order, Scene.Party.Count));
+                    _host.LogSim("重播：還原仇恨順序 " + string.Join("、", order) + "（" + reference + "）。");
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning("重播：還原仇恨失敗：" + error.Message);
+                }
+            }
         }
 
         protected static SimPosition Spot(Vector2 position, float radius = 0.8f) => SimPosition.Ellipse(position, radius);
