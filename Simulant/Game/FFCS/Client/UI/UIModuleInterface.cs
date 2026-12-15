@@ -24,7 +24,8 @@ namespace Simulant.Game.FFCS.Client.UI
         internal InfoModule GetInfoModule()
             => Ptr.CallVFunc<IntPtr>(35).As<InfoModule>();
 
-        internal UIInputData GetUIInputData() 
+        // 繁中服分支：7.3x 的 78（GetUIInputData）與下方 ToggleUi 的 156 已和繁中服衛月附帶的 FFXIVClientStructs（第 6966 版）核對（2026-12-15）。
+        internal UIInputData GetUIInputData()
             => Ptr.CallVFunc<IntPtr>(ClientLayout.V(81, 78)).As<UIInputData>();
 
         // FFCS 未声明。国服 7.58、7.59，国际服 7.58。
@@ -33,8 +34,9 @@ namespace Simulant.Game.FFCS.Client.UI
         internal void EnableChatInput()
             => Ptr.CallVFunc(2, (ushort)2, true);
 
-        // 繁中服分支：虛槽編號沿用合併前 HandlePacket 的 ClientLayout.V(125, 122)（7.3x 是 122）。
-        // ZoneInit 的封包類型 5 與 ZoneInitPacket 的版面只在 7.58 核對過，7.3x 沒有驗證，所以呼叫處在 7.3x 跳過（見 ZoneService.SwitchTerritoryInFrame）。
+        // 繁中服分支：虛槽編號沿用合併前 HandlePacket 的 ClientLayout.V(125, 122)。7.3x 的 122 已和繁中服衛月附帶的
+        // FFXIVClientStructs（第 6966 版，UIModuleVirtualTable.HandlePacket）核對（2026-12-15）。
+        // ZoneInit 在 7.3x 不送（原因見 ZoneService.SwitchTerritoryInFrame）。
         /// <summary>通过 UIModule.HandlePacket 通知界面切换区域，按指针传入进图包。</summary>
         internal void HandleZoneInitPacket(ZoneInitPacket packet)
             => Ptr.CallVFunc(ClientLayout.V(125, 122), (int)UIModulePacketType.ZoneInit, 0u, RemoteInput.Struct(packet));

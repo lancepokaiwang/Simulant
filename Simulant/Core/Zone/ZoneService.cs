@@ -479,9 +479,12 @@ namespace Simulant.Core.Zone
             EventFramework.Instance.ThrowIfNull().SetTerritoryTypeId((ushort)territoryId);
 
             // 原生 ZoneInit 也会通知 UIModule，卫月在此更新当前区域。
-            // 繁中服分支新增：7.3x 不送。UIModule.HandlePacket 的虛槽在 7.3x 是 122（職業切換已在用），
-            // 但封包類型 5 是否仍是 ZoneInit、ZoneInitPacket 的版面是否相同都沒有驗證；送錯會呼叫到別的處理，
-            // 之前 FadeMiddle 用錯虛槽就造成過操作卡死（2026-12-11）。上游（PR #17）說明這段是讓衛月（Dalamud）外掛更新目前地圖。
+            // 繁中服分支新增：7.3x 不送，因為送了也沒有作用。
+            // 來源：2026-12-15 反組譯使用者的繁中服衛月（Dalamud 13.0.0.16）：ClientState 的 UIModule.HandlePacket 鉤子
+            // 只處理職業切換與等級變化，目前地圖只在原生 ZoneInit 封包處理函式（HandleZoneInitPacket）的鉤子裡更新。
+            // 國際服的新版衛月（15.0.4.3）才在 UIModule 收到 ZoneInit 時更新地圖，上游（PR #17）針對的是這個版本。
+            // 另外繁中服衛月附帶的 FFXIVClientStructs（第 6966 版）沒有封包類型 5 與 ZoneInitPacket，7.3x 的版面也無從核對。
+            // 繁中服衛月改版成在 UIModule 處理 ZoneInit 時，再重新評估。
             if (ClientLayout.IsLegacy73)
                 return;
 
