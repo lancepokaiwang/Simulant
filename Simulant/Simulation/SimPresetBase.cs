@@ -456,6 +456,38 @@ namespace Simulant.Simulation
                 }
             }
             LoadOptionsFrom(AllOptions);
+            if (recorded != null)
+                ApplyLegacyRecordedOptions(recorded);
+        }
+
+        /// <summary>
+        /// 重播時，把舊版紀錄裡已不存在的選項（例如 tc.6 的 TankSwap 勾選）設給同名的 <see cref="ReplayLegacyOptionAttribute"/> 屬性
+        /// （繁中服分支，模擬重播：舊重播檔的「不換 T」不能變成換 T）。轉換方式與 ApplyRecordedOptionValues 相同；失敗只警告。
+        /// </summary>
+        private void ApplyLegacyRecordedOptions(IReadOnlyDictionary<string, string> recorded)
+        {
+            var current = new HashSet<string>(AllOptions.Where(o => !string.IsNullOrEmpty(o.PropertyName)).Select(o => o.PropertyName));
+            foreach (var pair in recorded)
+            {
+                if (current.Contains(pair.Key))
+                    continue;
+                var property = GetType().GetProperty(pair.Key, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (property == null || !property.CanWrite || property.GetIndexParameters().Length != 0
+                    || property.GetCustomAttribute<ReplayLegacyOptionAttribute>() == null)
+                    continue;
+
+                try
+                {
+                    var value = pair.Value == null ? null
+                        : System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString(pair.Value);
+                    property.SetValue(this, value);
+                    _host.LogSim(FormattableString.Invariant($"重播：舊版選項 {pair.Key} = {value}（紀錄當時的值）"));
+                }
+                catch (Exception error)
+                {
+                    _host.LogWarning($"重播：「{Name}」的舊版選項「{pair.Key}」無法設成「{pair.Value}」：{error.Message}");
+                }
+            }
         }
 
         internal void LoadOptionsFrom(IEnumerable<SimOptionBase> options)
@@ -901,5 +933,15 @@ namespace Simulant.Simulation
     public sealed class SimOptionAttribute : Attribute
     {
         public bool IsOptional { get; set; }
+    }
+
+    /// <summary>
+    /// 標記只供舊重播檔還原用的屬性（繁中服分支，模擬重播）：選項改名或改型別後，舊紀錄裡的值還能設到新的選項上。
+    /// 屬性只有 setter、沒有 <see cref="SimOptionAttribute"/>，所以不會出現在介面，也不會被新的紀錄記下。
+    /// 重播載入時，紀錄裡不是任何選項名稱、但本預設有同名的標記屬性的值，會設給它（見 SimPresetBase.LoadSavedOptions）。
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Property)]
+    internal sealed class ReplayLegacyOptionAttribute : Attribute
+    {
     }
 }

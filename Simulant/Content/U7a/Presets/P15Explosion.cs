@@ -62,7 +62,7 @@ namespace Simulant.Content.U7a.Presets
                 [ExplosionSide.West] = "西側",
                 [ExplosionSide.East] = "東側"
             }),
-            P10旋风破.TankSwapOption()
+            P10旋风破.PowderMarkOption(nameof(SecondPowderMark), "第二次連鎖爆印銘刻（踩塔前）")
         };
 
         private const int WideHelper = 8;
@@ -96,7 +96,14 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption] public ExplosionLine Line { get; set; }
         [SimOption] public ExplosionSide Side { get; set; }
-        [SimOption(IsOptional = true)] public bool TankSwap { get; set; } = true;
+        [SimOption(IsOptional = true)] public PowderMarkHandling SecondPowderMark { get; set; }
+
+        /// <summary>
+        /// 舊版（tc.6）的「連鎖爆印銘刻讀條中換 T」勾選，只供舊重播檔還原（繁中服分支，模擬重播）。
+        /// 沒有 SimOption 標記，不會出現在介面，也不會被新的紀錄記下。
+        /// </summary>
+        [ReplayLegacyOption]
+        internal bool TankSwap { set => SecondPowderMark = value ? PowderMarkHandling.TankSwap : PowderMarkHandling.Solo; }
         protected override double OpeningLeadIn => 4;
 
         public P15踩塔() : base(12, 9707)
@@ -191,7 +198,7 @@ namespace Simulant.Content.U7a.Presets
                 // 繁中服分支（使用者要求 2026-12-14）：讀條中另一位坦克挑釁；首領照目前的跟隨方式轉向（塔出現時才鎖定朝北）。
                 .At(PowderMarkSwapDelay, () =>
                 {
-                    if (!TankSwap)
+                    if (SecondPowderMark != PowderMarkHandling.TankSwap)
                         return;
                     SwapTanksDuringCast(Boss, _tankbusterTarget);
                     if (!Embedded)

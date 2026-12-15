@@ -102,7 +102,8 @@ namespace Simulant.Content.U7a.Presets
             return new[]
             {
                 mode,
-                Copy(new P10旋风破().Options, "TankSwap", nameof(P1TankSwap), "P1 連鎖爆印銘刻：讀條中換 T"),
+                Copy(new P10旋风破().Options, "FirstPowderMark", nameof(P1FirstPowderMark), "P1 第一次連鎖爆印銘刻（暴風破後）"),
+                Copy(new P15踩塔().Options, "SecondPowderMark", nameof(P1SecondPowderMark), "P1 第二次連鎖爆印銘刻（踩塔前）"),
                 Fixed(Copy(p13, "SouthQueue", nameof(P1SouthQueue), "P1 罪壤斷：南邊排隊"), FruStrategy.TcSouthQueue),
                 Fixed(Copy(p13, "EastWest", nameof(P1EastWest), "P1 罪壤斷：東西分組（南邊排隊時不使用）"), FruStrategy.TcEastWest),
                 Copy(new P20四剑斩().Options, "Handling", nameof(P2SlapHandling), "P2 四劍斬：處理方式"),
@@ -139,7 +140,22 @@ namespace Simulant.Content.U7a.Presets
             => source.First(option => option.PropertyName == name).CloneAs(property, label);
 
         [SimOption(IsOptional = true)] public FruStrategyMode StrategyMode { get; set; }
-        [SimOption(IsOptional = true)] public bool P1TankSwap { get; set; } = true;
+        [SimOption(IsOptional = true)] public PowderMarkHandling P1FirstPowderMark { get; set; }
+        [SimOption(IsOptional = true)] public PowderMarkHandling P1SecondPowderMark { get; set; }
+
+        /// <summary>
+        /// 舊版（tc.6）的「P1 連鎖爆印銘刻：讀條中換 T」勾選，只供舊重播檔還原（繁中服分支，模擬重播）：兩次爆印都設成同一個值。
+        /// 沒有 SimOption 標記，不會出現在介面，也不會被新的紀錄記下。
+        /// </summary>
+        [ReplayLegacyOption]
+        internal bool P1TankSwap
+        {
+            set
+            {
+                P1FirstPowderMark = value ? PowderMarkHandling.TankSwap : PowderMarkHandling.Solo;
+                P1SecondPowderMark = P1FirstPowderMark;
+            }
+        }
         [SimOption(IsOptional = true)] public bool P1SouthQueue { get; set; }
         [SimOption(IsOptional = true)] public bool P1EastWest { get; set; }
         [SimOption(IsOptional = true)] public QuadrupleSlapHandling P2SlapHandling { get; set; }
@@ -174,7 +190,8 @@ namespace Simulant.Content.U7a.Presets
         {
             var strategy = new FruStrategy
             {
-                PowderMarkTankSwap = P1TankSwap,
+                FirstPowderMark = P1FirstPowderMark,
+                SecondPowderMark = P1SecondPowderMark,
                 SouthQueue = P1SouthQueue,
                 EastWest = P1EastWest,
                 SlapHandling = P2SlapHandling,

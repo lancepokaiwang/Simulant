@@ -1,4 +1,4 @@
-using Simulant.Content.U7a.Abilities;
+﻿using Simulant.Content.U7a.Abilities;
 using Simulant.Content.U7a.Data;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -25,6 +25,13 @@ namespace Simulant.Content.U7a.Presets
     internal enum CyclonicBreakStackRole
     {
         Any, Supports, Dps
+    }
+
+    /// <summary>連鎖爆印銘刻的處理方式（繁中服分支，使用者要求 2026-12-14）：換 T 或被點名的坦克自己吃。</summary>
+    internal enum PowderMarkHandling
+    {
+        TankSwap,
+        Solo
     }
 
     // 繁中服移植時新增。原作者沒有這段機制的預設；時間、技能編號與範圍取自公開資料，沒有實戰回放可對照：
@@ -60,14 +67,22 @@ namespace Simulant.Content.U7a.Presets
                 [CyclonicBreakStackRole.Supports] = "坦克與治療",
                 [CyclonicBreakStackRole.Dps] = "DPS"
             }),
-            TankSwapOption()
+            PowderMarkOption(nameof(FirstPowderMark), "第一次連鎖爆印銘刻（暴風破後）")
         };
 
-        /// <summary>「連鎖爆印銘刻讀條中換 T」選項（繁中服分支，使用者要求 2026-12-14），P1-5 與 P1 完整共用。</summary>
-        internal static CheckBoxOption TankSwapOption()
-            => new CheckBoxOption(nameof(TankSwap), "連鎖爆印銘刻讀條中換 T", true,
-                "勾選時，連鎖爆印銘刻讀條開始約 1.2 秒後由另一位坦克挑釁（你是那位坦克時要自己挑釁），首領之後跟著新的一仇。" +
-                "死刑與連鎖爆印仍打在讀條開始時的那位坦克身上。九場公開通關紀錄（FF Logs）裡，開場那次有八場這樣換。");
+        /// <summary>
+        /// 連鎖爆印銘刻的處理方式選項（繁中服分支，使用者要求 2026-12-14），P1-0、P1-5 與 P1 完整共用：
+        /// 屬性名稱與標籤相同的選項會共用設定，所以兩個預設的同一次爆印用同一個標籤。
+        /// 預設換 T，和舊的勾選預設相同。
+        /// </summary>
+        internal static ComboBoxOption<PowderMarkHandling> PowderMarkOption(string property, string label)
+            => new ComboBoxOption<PowderMarkHandling>(property, label, PowderMarkHandling.TankSwap, new Map<PowderMarkHandling>
+            {
+                [PowderMarkHandling.TankSwap] = "換 T（另一位坦克挑釁）",
+                [PowderMarkHandling.Solo] = "不換（被點名的坦克開減傷自己吃）"
+            },
+            "換 T：讀條開始約 1.2 秒後由另一位坦克挑釁（你是那位坦克時要自己挑釁），之後由他拿著首領。不換：沒有人挑釁，被點名的坦克開減傷自己吃，之後仍由他拿著。" +
+            "死刑與連鎖爆印都打讀條開始時的那位坦克。九場公開通關紀錄（FF Logs）裡，第一次有 8 場換、第二次有 5～6 場換。");
 
         private const int ConeHelperStart = 8;
         // 以下時間依公開 FFLogs 記錄（RrMJFhDNnHYkVfL1 fight 3）校正：開怪後 7.179 秒開始讀條（顯示 6.2 秒）、14.262 秒第一發、每發間隔 2.05 秒；
@@ -88,7 +103,15 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption] public CyclonicBreakVariant Variant { get; set; }
         [SimOption] public CyclonicBreakStackRole StackRole { get; set; }
-        [SimOption(IsOptional = true)] public bool TankSwap { get; set; } = true;
+        [SimOption(IsOptional = true)] public PowderMarkHandling FirstPowderMark { get; set; }
+
+        /// <summary>
+        /// 舊版（tc.6）的「連鎖爆印銘刻讀條中換 T」勾選，只供舊重播檔還原（繁中服分支，模擬重播）：
+        /// 舊紀錄裡存的是 TankSwap，新版改成處理方式選項，沒有這個屬性舊紀錄的「不換」會變成換 T。
+        /// 沒有 SimOption 標記，不會出現在介面，也不會被新的紀錄記下。
+        /// </summary>
+        [ReplayLegacyOption]
+        internal bool TankSwap { set => FirstPowderMark = value ? PowderMarkHandling.TankSwap : PowderMarkHandling.Solo; }
         protected override double OpeningLeadIn => 4;
         /// <summary>串接執行且有開場倒數時，倒數結束前首領不普攻。</summary>
         internal bool SkipOpeningAttacks;
@@ -158,7 +181,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(FirstConeAt + ConeInterval * 3, () => FollowUpCones("第四發扇形", 2), "第四發扇形")
                 .At(TankbusterCastAt + 5.0, ResolveTankbuster, "連鎖爆印銘刻結算")
                 .At(TankbusterCastAt + 6.5, Complete, "暴風破結束");
-            if (TankSwap)
+            if (FirstPowderMark == PowderMarkHandling.TankSwap)
                 timeline.At(TankbusterCastAt + PowderMarkSwapDelay, SwapTanks, "連鎖爆印銘刻讀條中換 T");
             return timeline;
         }

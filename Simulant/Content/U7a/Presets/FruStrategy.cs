@@ -17,7 +17,8 @@ namespace Simulant.Content.U7a.Presets
     internal sealed class FruStrategy
     {
         // P1
-        internal bool PowderMarkTankSwap { get; set; }
+        internal PowderMarkHandling FirstPowderMark { get; set; }
+        internal PowderMarkHandling SecondPowderMark { get; set; }
         // P1 罪壤斷
         internal bool SouthQueue { get; set; }
         internal bool EastWest { get; set; }
