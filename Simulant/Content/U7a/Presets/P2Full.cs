@@ -119,6 +119,32 @@ namespace Simulant.Content.U7a.Presets
         protected override void PrepareBosses(Action<SimActor> ready)
             => Scene.PrepareIceMaiden(Center, 0, lightForm: false, ready: ready, parked: true);
 
+        // ── 繁中服分支（重播跳轉）：重播可以從本階段的段落接續，一路播到紀錄結束 ──
+        internal override bool SupportsReplayStartAtSegment => true;
+
+        /// <summary>
+        /// 起點之前的節點不執行時，補上它們留下的狀態（稽核見 docs/開發說明/06-重播-播放.md「從段落接續：各預設的處理」）。
+        /// 可否選中、位置、仇恨由重播照紀錄還原；這裡補冰巫女的坦克目標、戰鬥目標、只面向一仇，以及依輸出扣血的開始。
+        /// 鏡中奇遇、光之失控期間的跟隨方式由各段自己在開頭設定。
+        /// </summary>
+        private protected override void PrepareReplaySeek(SimReplay.ReplaySegment start)
+        {
+            var cut = SeekCut;
+            if (cut <= TargetableAt)
+                return;
+            ScheduleAtOrNow(cut, () =>
+            {
+                Scene.SetTankTarget(Scene.Shiva);
+                Scene.SetCombatTarget(Scene.Shiva);
+                TurnToTank(Scene.Shiva);
+                if (DamageActive && _shivaHealth == null && cut < ShivaLeavesAt)
+                {
+                    _shivaHealth = new BossHealth(this, "冰巫女", Scene.Shiva, FruDamageData.P2, floor: 1);
+                    _shivaHealth.Start();
+                }
+            }, "重播接續：還原冰巫女的狀態");
+        }
+
         protected override bool ParksBosses => true;
 
         protected override void PrepareExercise()
