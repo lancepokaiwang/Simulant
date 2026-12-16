@@ -220,7 +220,8 @@ namespace Simulant.Content.U5a.Presets
         protected virtual SimPosition InitialPartyPosition(int slot, int section) => Spot(Center + new Vector2(0, 3), 3);
 
         /// <summary>零點前要準備的秒數（開場倒數、讓實體就定位）。</summary>
-        protected virtual double OpeningLeadIn => Math.Max(2, CountdownSeconds);
+        /// <remarks>審查修正（2026-12-16）：從中途的段落開始時沒有倒數，不等倒數的秒數。</remarks>
+        protected virtual double OpeningLeadIn => StartSection > 0 ? 2 : Math.Max(2, CountdownSeconds);
 
         /// <summary>時間軸零點前要做的事（開場倒數等），用 ScheduleAtOrNow 排負的時間。只在單獨執行時呼叫。</summary>
         protected virtual void BeforeMainTimeline()

@@ -147,8 +147,11 @@ namespace Simulant.Content.U5a.Presets
         private readonly bool[] _emboliActive = new bool[2];
         private Vector2 _cruiserPoint;
 
+        private bool _mtInvulnerabilityFailed;
+
         protected override void PrepareExercise()
         {
+            _mtInvulnerabilityFailed = false;
             _missing = Random.Next(8);
             var skipped = Random.Next(3);
             _fillers = Enumerable.Range(0, 3).Where(index => index != skipped).ToArray();
@@ -340,8 +343,23 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(TeaP1Data.MtInvulnerabilityAt, () =>
             {
                 // 〔記錄檔〕MT 每場在 33.3～35.1 開行屍走肉，硬吃 38.64 看不見的萬變水波（這個隊伍的固定打法）。
-                if (!_defeated && IsSimulated(0) && IsAlive(0))
-                    Scene.Party[0].UseInvulnerability();
+                if (_defeated || !IsSimulated(0) || !IsAlive(0))
+                    return;
+                // 審查修正（2026-12-16）：同 P3，開不了（職業沒有無敵等）或丟出例外時只記警告，這一段不讓模擬的 MT 因此陣亡。
+                var used = false;
+                try
+                {
+                    used = Scene.Party[0].UseInvulnerability();
+                }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    _host.LogWarning($"模擬的 MT 開無敵失敗：{error.Message}");
+                }
+                if (!used)
+                {
+                    _mtInvulnerabilityFailed = true;
+                    _host.LogWarning("模擬的 MT 無法開無敵，看不見的萬變水波前後 10 秒不判定 MT。");
+                }
             }, "MT 開無敵");
 
             timeline.At(TeaP1Data.DollSpawnAt, () =>
@@ -546,9 +564,11 @@ namespace Simulant.Content.U5a.Presets
                 return false;
             var actor = Scene.Party[slot];
             var waterDown = water && HasStatus(slot, StatusId.水屬性耐性大幅降低_401);
-            if (actor.JudgementInvulnerable)
+            // 模擬的 MT 開不了無敵（模擬的限制）時，那 10 秒當作有無敵。
+            var exempt = slot == 0 && _mtInvulnerabilityFailed && IsSimulated(0) && Now < TeaP1Data.MtInvulnerabilityAt + 10;
+            if (actor.JudgementInvulnerable || exempt)
             {
-                if (waterDown)
+                if (waterDown && !exempt)
                     TriggerWalkingDead(slot, source);
                 if (failure != null)
                     Report(MechanicError.Rule(mechanic, new[] { slot }, failure + "（身上有無敵，不處罰）").WithAttribution(new[] { slot }));

@@ -45,6 +45,18 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void P2_log_remainder_is_tiny()
+        {
+            // TeaP2 用「打到記錄檔最後剩的血量就算打倒」（logRemainderCountsAsZero）：倒下的那一下沒記到，剩的量要很小，
+            // 否則依輸出扣血時會比記錄檔早很多倒下。〔記錄檔〕巡航驅逐者剩 1、殘暴正義號剩 1049。
+            foreach (var target in new[] { TeaDamageData.BruteJustice, TeaDamageData.CruiseChaser })
+            {
+                var remainder = target.MaxHp - target.Total[target.Total.Length - 1];
+                Assert.InRange(remainder, 0, target.MaxHp * 0.001);
+            }
+        }
+
+        [Fact]
         public void Living_liquid_damage_plus_split_reaches_zero()
         {
             // 有生命活水在活水之手出現時（21.9 秒）分一半血給它；分血不算傷害，傷害加上分掉的血等於血量上限。

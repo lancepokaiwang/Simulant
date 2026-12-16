@@ -280,6 +280,18 @@ namespace Simulant.Content.U5a.Presets
                 }, "巡航驅逐者移動");
             foreach (var cast in TornadoCast)
             {
+                var castAt = cast;
+                // 審查修正（2026-12-16）：從段落中途開始、讀條已經開始時，用「設定：」節點補上剩下的讀條〔自訂〕。
+                t.At(0, () =>
+                {
+                    if (ResumeAt > castAt && ResumeAt < castAt + TornadoCastTime)
+                        ScheduleAtOrNow(castAt, () =>
+                        {
+                            var remaining = castAt + TornadoCastTime - Now;
+                            if (remaining > 0.3)
+                                CastByCruise(ActionId.龍捲風, (float)remaining);
+                        }, "龍捲風讀條（從中途開始）");
+                }, SetupPrefix + "龍捲風讀條（從中途開始）");
                 t.At(cast, () => CastByCruise(ActionId.龍捲風, TornadoCastTime), "龍捲風讀條");
                 t.At(cast + TornadoDelay, () =>
                 {
@@ -331,7 +343,7 @@ namespace Simulant.Content.U5a.Presets
             {
                 var cruise = Cruise;
                 if (!_cruiseDown && cruise != null && cruise.IsActive)
-                    cruise.SetStatus(StatusId.無敵, (float)(InvincibleUntil - Now), 0, cruise);
+                    cruise.SetStatus(StatusId.無敵, (float)Math.Max(0.1, InvincibleUntil - Now), 0, cruise);
             }, "巡航驅逐者無敵");
             t.At(FlamethrowerEffect, ResolveFlamethrower, "大火炎放射");
             t.At(ShieldAppears, ShowShield, "電漿護盾出現");
@@ -439,10 +451,20 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕整個 P2 沒有換坦：MT 坦殘暴正義號、ST 坦巡航驅逐者。
             Engage(brute);
             EngageOffTank(cruise);
-            _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice);
-            _cruiseHealth = TrackHealth("巡航驅逐者", cruise, TeaDamageData.CruiseChaser, DefeatCruiseChaser);
+            // 審查修正（2026-12-16）：記錄檔的累計傷害沒有扣到 0（倒下的那一下沒有記到：巡航驅逐者差 1、殘暴正義號差 1049），
+            // 依輸出扣血時打到記錄檔最後剩的血量就算打倒，否則示範模式也一定過不了 DPS 檢查。
+            _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice, logRemainderCountsAsZero: true);
+            _cruiseHealth = TrackHealth("巡航驅逐者", cruise, TeaDamageData.CruiseChaser, DefeatCruiseChaser, logRemainderCountsAsZero: true);
             if (resume > 0)
+            {
                 SetupSection(resume);
+                // 審查修正（2026-12-16）：從中途開始時，模擬隊員在各自下一個走位階段前站在預定的位置
+                // （沒有移動指令時會隨意走動，近戰還會跑回首領身邊，計數、分攤就會失敗）。
+                var planned = PlannedPositions(resume);
+                for (var slot = 0; slot < 8 && slot < planned.Length; slot++)
+                    if (IsAlive(slot))
+                        MoveVia(slot, planned[slot], null, Now + 0.5, EmbedDuration);
+            }
         }
 
         private void Opening()
@@ -854,6 +876,9 @@ namespace Simulant.Content.U5a.Presets
             foreach (var slot in hit)
                 if (HasStatus(slot, resistance))
                     PunishHit(slot, name, $"身上有{element}屬性耐性大幅降低又吃到{name}。", Brute, lethal: true);
+                // 審查修正（2026-12-16）：規則 2，身上還有易傷又被打到就陣亡（分攤的人也一樣）。
+                else if (HasVulnerability(slot))
+                    PunishHit(slot, name, $"身上還有易傷又吃到{name}。", Brute, lethal: true);
             if (!water && hit.Length > ThunderPlayers)
             {
                 // 〔推論〕雷分攤恰好 2 人〔BossMod〕；多出來的人照被機制打到處罰。
@@ -1161,7 +1186,14 @@ namespace Simulant.Content.U5a.Presets
                     RequiredPlayers = EnumerationPlayers,
                     FailureSeverity = MechanicFailureSeverity.Fatal,
                 };
-                mechanic.Visual = result => Scene.TargetEffect(ActionId.計數, marked, result.HitActors, helper);
+                mechanic.Visual = result =>
+                {
+                    Scene.TargetEffect(ActionId.計數, marked, result.HitActors, helper);
+                    // 審查修正（2026-12-16）：規則 2，人數對了也一樣，身上還有易傷的人陣亡（人數不對時由 Failed 處理）。
+                    if (result.Success)
+                        foreach (var slot in result.Participants.Select(member => member.Slot).Where(HasVulnerability).ToArray())
+                            PunishHit(slot, "計數", "身上還有易傷又吃到計數。", Brute, lethal: true);
+                };
                 mechanic.Failed = result => Report(result.DescribeFailure("計數", group, marked)
                     .WithAttribution(result.Participants.Select(member => member.Slot)), result);
                 Run(mechanic);

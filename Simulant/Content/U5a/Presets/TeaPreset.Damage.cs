@@ -94,11 +94,14 @@ namespace Simulant.Content.U5a.Presets
         /// 開始播放一個首領的血量：勾選「依輸出扣血」時照規則扣血，沒勾時照記錄檔的時間播放。
         /// mayDieEarly 為 false 時，首領在記錄檔倒下的時間之前血量至少留 1（不會提早換階段）。
         /// deadline 是 DPS 檢查的階段時間（例如狂暴讀完的時間）；沒給時用記錄檔倒下的時間加 <see cref="TeaBossHealth.Tolerance"/>。
+        /// logRemainderCountsAsZero 為 true 時，血量剩到記錄檔最後剩的量（倒下的那一下沒有記到，差 1～千餘點）就當作打倒；
+        /// 只給記錄檔裡真的倒下、而且沒有分血的首領用（審查修正 2026-12-16，P2）。
         /// </summary>
         protected TeaBossHealth TrackHealth(string name, SimActor actor, TeaDamageTarget data, Action onZero = null, bool mayDieEarly = false,
-            double? deadline = null)
+            double? deadline = null, bool logRemainderCountsAsZero = false)
         {
-            var health = new TeaBossHealth(this, name, actor, data, onZero, mayDieEarly, deadline);
+            var health = new TeaBossHealth(this, name, actor, data, onZero, mayDieEarly, deadline,
+                logRemainderCountsAsZero ? TeaDamageShare.Subtract(data.MaxHp, data.Total[data.Total.Length - 1]) + 1 : 0);
             health.Start();
             return health;
         }
@@ -124,11 +127,14 @@ namespace Simulant.Content.U5a.Presets
         private double _splitLoss;
 
         private readonly double _deadline;
+        /// <summary>血量剩這麼多（含）以下就當作打倒（記錄檔最後剩的血量）；0 為要打到 0。</summary>
+        private readonly double _zeroAt;
 
         internal TeaBossHealth(TeaPreset owner, string name, SimActor actor, TeaDamageTarget data, Action onZero, bool mayDieEarly,
-            double? deadline = null)
+            double? deadline = null, double zeroAt = 0)
         {
             _deadline = deadline ?? data.LogEndsAt + Tolerance;
+            _zeroAt = Math.Max(0, zeroAt);
             _owner = owner;
             Name = name;
             Actor = actor;
@@ -248,8 +254,9 @@ namespace Simulant.Content.U5a.Presets
 
         private void CheckZero(double now)
         {
-            if (Zeroed || !_running || Hp > 0 || Floored(now))
+            if (Zeroed || !_running || Hp > _zeroAt || Floored(now))
                 return;
+            Hp = 0;
             Zeroed = true;
             Show();
             _onZero?.Invoke();
