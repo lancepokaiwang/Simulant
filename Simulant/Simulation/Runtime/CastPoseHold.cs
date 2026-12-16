@@ -18,6 +18,15 @@ namespace Simulant.Simulation.Runtime
         /// <summary>自動結算之後再多等的秒數，讓結算先收掉詠唱姿勢。〔自訂〕</summary>
         private const double AfterEffectMargin = 0.1;
 
+        /// <summary>
+        /// 讀條條結束到施放者本人出招的秒數。〔FF Logs〕絕伊甸 9 場、92 種讀條的中位數都在 0.26～0.29 秒（黑色光環 0.53 是例外）。
+        /// 用在預設沒有另外排本人出招的讀條（U7aPreset.CastFromWithSelfEffect）。
+        /// </summary>
+        internal const double SelfEffectAfterBar = 0.28;
+
+        /// <summary>讀條沒有被取消、施放者也還沒有做別的動作（仍保持著同一招的詠唱姿勢）時，才補上本人出招。</summary>
+        internal static bool ShouldPlaySelfEffect(uint? heldActionId, uint actionId) => actionId != 0 && heldActionId == actionId;
+
         /// <summary>有追加讀條的招式照原作者的順序（結算先播，追加讀條走完才收），不保持。</summary>
         internal static bool ShouldHold(bool enabled, float extraCastSeconds) => enabled && extraCastSeconds <= 0;
 

@@ -234,7 +234,8 @@ namespace Simulant.Content.U7a.Presets
                 {
                     if (Embedded)
                         ShowImages(true);
-                    CastFrom(_images[0], castAction, ConeCastDuration);
+                    // 繁中服分支（2026-12-15，讀條後的停頓）：讀條後分身本人出招〔FF Logs：讀條條結束後 0.27 秒〕，見 CastFromWithSelfEffect。
+                    CastFromWithSelfEffect(_images[0], castAction, ConeCastDuration);
                 }, "分身暴風破讀條")
                 .At(EmbedDelay, () => MoveAll(slot => Spot(SpotPosition(slot), 0.3f), EmbedDelay + 1.5, FirstConeAt + 0.05, urgent: true),
                     "全隊就引導位")
@@ -363,7 +364,8 @@ namespace Simulant.Content.U7a.Presets
             return new SimTimeline()
                 .At(0, () =>
                 {
-                    CastFrom(_images[5], _fire ? ActionId.光轮召唤_火 : ActionId.光轮召唤_雷, CastDuration);
+                    // 繁中服分支（2026-12-15，讀條後的停頓）：讀條後分身本人出招〔FF Logs：讀條條結束後 0.27 秒〕，見 CastFromWithSelfEffect。
+                    CastFromWithSelfEffect(_images[5], _fire ? ActionId.光轮召唤_火 : ActionId.光轮召唤_雷, CastDuration);
                     // 看不到光輪本體，改用訊息告知這一輪的配置。
                     _host.LogSim($"光輪配置：火在{(_fireWest ? "西" : "東")}側，雷在{(_fireWest ? "東" : "西")}側。");
                 }, "光輪召喚讀條")
@@ -381,7 +383,7 @@ namespace Simulant.Content.U7a.Presets
                         image.TetherTo(player, 249u);
                         player.SetStatus(StatusId.连线点名, (float)(StacksAt - TetherAt), 0, image);
                         player.SetStatus(StatusId.死爆印, 15, 0, image);
-                        CastFrom(image, ActionId.光轮召唤_罪壤刺, 9.7f);
+                        CastFromWithSelfEffect(image, ActionId.光轮召唤_罪壤刺, 9.7f);
                     }
                 }, "光輪與火連線出現，連線分身讀罪壤刺")
                 .At(LineCastAt, () =>

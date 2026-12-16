@@ -684,6 +684,21 @@ namespace Simulant.Content.U7a.Presets
             => actor.Cast(action, target: ground.HasValue ? null : actor, castTime: duration, omenHeading: heading,
                 omenPosition: ground.HasValue ? new Vector3(ground.Value, 0) : (Vector3?)null, executeOnFinish: false);
 
+        /// <summary>
+        /// 讀條後由施放者本人出招（繁中服分支，2026-12-15，讀條後的停頓）。〔FF Logs〕看得到的施放者讀條條結束後約 0.28 秒都會自己放這一招
+        /// （播放招式本身的結束動作）；預設的判定另外由輔助角色或其他節點處理時，用這個方法補上本人出招。
+        /// 讀條被取消、或施放者已經做了別的動作時不補（見 CastPoseHold.ShouldPlaySelfEffect）。
+        /// </summary>
+        protected void CastFromWithSelfEffect(SimActor actor, ActionId action, float castBar, float? heading = null)
+        {
+            CastFrom(actor, action, castBar, heading);
+            Scheduler.ScheduleAfter(castBar + CastPoseHold.SelfEffectAfterBar, () =>
+            {
+                if (actor.IsActive && actor.IsHoldingCastPose((uint)action))
+                    actor.ExecuteActionEffect((uint)action, actor, heading, null, 1, 0.6f);
+            }, $"技能 {(uint)action} 施放者本人出招");
+        }
+
         protected static void Play(SimActor actor, uint timeline) => actor.ActorControl(ActorControlCategory.PlayActionTimeline, timeline);
         internal static void Voice(SimActor actor, uint voice) => actor.ActorControl(ActorControlCategory.PlayVoiceLine, voice);
         /// <summary>設定開場仇恨，並讓首領平常面向仇恨第一位（繁中服移植新增，依使用者說明；需要固定方向的機制自行暫時鎖定）。</summary>

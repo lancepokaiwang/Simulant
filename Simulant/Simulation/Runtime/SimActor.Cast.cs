@@ -364,6 +364,13 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        /// <summary>繁中服分支（讀條後的停頓）：是否還保持著這一招的詠唱姿勢（讀條沒有被取消、也還沒有下一個動作）。</summary>
+        internal bool IsHoldingCastPose(uint actionId)
+        {
+            lock (_castGate)
+                return CastPoseHold.ShouldPlaySelfEffect(_heldCast?.ActionId, actionId);
+        }
+
         private void ReleaseHeldCastPose(CastState expected)
         {
             lock (_castGate)

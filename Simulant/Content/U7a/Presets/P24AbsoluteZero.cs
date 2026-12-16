@@ -83,6 +83,7 @@ namespace Simulant.Content.U7a.Presets
         private const double EnrageCastAt = 36.75;
         private const float EnrageCastSeconds = 40;
         private const float BaitCastSeconds = 3.3f;
+        private const float DarkCrystalCastBar = 3.0f;
         private static readonly double[] ConeCastsAt = { 41.83, 47.22, 52.58, 57.97, 63.36, 68.74 };
         private static readonly double[] StormCastsAt = { 42.85, 46.15, 49.50, 52.76, 56.05, 59.35 };
         // 連線攻擊的命中時間（那一場只有三次，之後被連線的光水晶就倒了）。
@@ -638,7 +639,9 @@ namespace Simulant.Content.U7a.Presets
                 var target = nearest.Value;
                 var heading = (float)origin.HeadingTo(target.Position);
                 _dark[index].ActorMove(_dark[index].Pos3D, heading, 90);
-                _dark[index].Cast(SinboundBlizzardVisual, target: _dark[index], castTime: BaitCastSeconds, executeOnFinish: false);
+                // 繁中服分支（2026-12-15，讀條後的停頓）：〔FF Logs 9 場〕暗水晶的讀條列 3.0 秒，0.29 秒後本人出招（和扇形同一刻）；
+                // 原本讀條列 3.3 秒、本人沒有出招。扇形（輔助角色）的時間不變。
+                CastFromWithSelfEffect(_dark[index], (ActionId)SinboundBlizzardVisual, DarkCrystalCastBar);
                 var helper = Scene.PlaceHelper(index, origin, heading);
                 helper.Cast(SinboundBlizzard, target: helper, omenHeading: heading, castTime: BaitCastSeconds, executeOnFinish: false);
                 Scheduler.Schedule(Origin + castAt + BaitCastSeconds, () => ResolveCone(index, origin, heading, target.Slot), "暗水晶的扇形發動");

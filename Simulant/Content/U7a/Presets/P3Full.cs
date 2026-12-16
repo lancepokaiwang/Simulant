@@ -261,7 +261,8 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(BlackHaloHitAt, ResolveBlackHalo, "黑色光環判定");
             timeline.At(RefrainCastAt, () =>
             {
-                CastFrom(Scene.Oracle, (ActionId)SpellInWaitingRefrain, 2);
+                // 繁中服分支（2026-12-15，讀條後的停頓）：〔FF Logs 9 場〕讀條列 1.7 秒（原本 2 秒），0.26 秒後本人出招（原本沒有）。
+                CastFromWithSelfEffect(Scene.Oracle, (ActionId)SpellInWaitingRefrain, 1.7f);
                 // 〔自訂〕黑色光環後走到啟示的起始站位。
                 MoveAll(_apocalypse.EmbedInitialPosition, ApocalypseAt - 0.5, ApocalypseAt + 0.5);
             }, "延遲詠唱・遞進讀條");

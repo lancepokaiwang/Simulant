@@ -221,7 +221,8 @@ namespace Simulant.Content.U7a.Presets
         {
             var timeline = new SimTimeline();
             timeline.At(0, () => MoveAll(_ => Spot(AkhRhaiStack, 1.2f), AkhRhaiBaitAt - 4, AkhRhaiBaitAt + 0.1), "集合，準備引導天光輪迴");
-            timeline.At(MaterializationCastAt, () => CastFrom(Scene.Shiva, (ActionId)Materialization, 3), "賦形讀條");
+            // 繁中服分支（2026-12-15，讀條後的停頓）：〔FF Logs 9 場〕讀條列 2.7 秒（原本 3 秒），0.28 秒後本人出招（原本沒有）。
+            timeline.At(MaterializationCastAt, () => CastFromWithSelfEffect(Scene.Shiva, (ActionId)Materialization, 2.7f), "賦形讀條");
             timeline.At(0, () =>
             {
                 // 〔FF Logs 兩場〕希瓦在 P4 開始時（賦形讀條前約 5.2 秒）可以選中。
