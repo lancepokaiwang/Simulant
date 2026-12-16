@@ -193,5 +193,48 @@ namespace Simulant.Tests
             Assert.Equal(502, ReplaySegments.StopAt(record, p1, completedAt: 50, toRecordEnd: true));
             Assert.Equal(450, ReplaySegments.ComparisonEnd(450, p1, completedAt: 50, toRecordEnd: true));
         }
+
+        // 極 永恆黑暗依輸出扣血：小怪打完（紀錄第 300 秒）後，流程與後面的段落零點平移 25 秒，各多一個錨點。
+        private static SimReplayRecord ShiftedRecord()
+        {
+            var record = new SimReplayRecord();
+            record.Segments.Add(new SegmentEntry { SegmentKey = "Seq", Occurrence = 0, ParentOccurrence = -1 });
+            record.Segments.Add(new SegmentEntry { SegmentKey = "Before", Occurrence = 0, ParentKey = "Seq", ParentOccurrence = 0 });
+            record.Segments.Add(new SegmentEntry { SegmentKey = "After", Occurrence = 0, ParentKey = "Seq", ParentOccurrence = 0 });
+            record.Anchors.Add(new AnchorEntry { T = 3.6, SegmentKey = "Seq", Occurrence = 0, Origin = 14.6 });
+            record.Anchors.Add(new AnchorEntry { T = 3.6, SegmentKey = "Before", Occurrence = 0, Origin = 100 });
+            record.Anchors.Add(new AnchorEntry { T = 3.6, SegmentKey = "After", Occurrence = 0, Origin = 300 });
+            record.Anchors.Add(new AnchorEntry { T = 300, SegmentKey = "Seq", Occurrence = 0, Origin = 39.6 });
+            record.Anchors.Add(new AnchorEntry { T = 300, SegmentKey = "After", Occurrence = 0, Origin = 325 });
+            return record;
+        }
+
+        [Fact]
+        public void Build_ReanchoredSegment_UsesAnchorSetBeforeItStarts()
+        {
+            var segments = ReplaySegments.Build(ShiftedRecord(), key => true);
+            Assert.Equal(325, segments.Single(s => s.Key == "After").RecordedOrigin, 6);
+            Assert.Equal(14.6, segments.Single(s => s.Key == "Seq").RecordedOrigin, 6);
+            Assert.Equal(100, segments.Single(s => s.Key == "Before").RecordedOrigin, 6);
+        }
+
+        [Fact]
+        public void UsesLastAnchors_OnlyWhenStartWasReanchored()
+        {
+            var record = ShiftedRecord();
+            var segments = ReplaySegments.Build(record, key => true);
+            Assert.True(ReplaySegments.UsesLastAnchors(record, segments.Single(s => s.Key == "After")));
+            Assert.False(ReplaySegments.UsesLastAnchors(record, segments.Single(s => s.Key == "Before")));
+            Assert.False(ReplaySegments.UsesLastAnchors(record, null));
+        }
+
+        [Fact]
+        public void AnchorOrigin_FirstOrLast()
+        {
+            var record = ShiftedRecord();
+            Assert.Equal(14.6, ReplaySegments.AnchorOrigin(record, "Seq", 0, last: false).Value, 6);
+            Assert.Equal(39.6, ReplaySegments.AnchorOrigin(record, "Seq", 0, last: true).Value, 6);
+            Assert.Null(ReplaySegments.AnchorOrigin(record, "Missing", 0, last: true));
+        }
 }
 }

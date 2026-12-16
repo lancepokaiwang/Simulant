@@ -17,14 +17,17 @@ namespace Simulant.SimReplay
         private bool _aligned;
 
         /// <param name="recorded">紀錄裡的錨點（A 行），依檔案順序。</param>
+        /// <param name="lastAnchorsOnly">每個段落只用紀錄裡最後一個錨點（起點段落被重設過零點、重播不會再重設時，見 ReplaySegments.UsesLastAnchors）。</param>
         /// <param name="initialOffset">對上第一個錨點之前用的位移；從段落開始重播時是「重播的零點 − 紀錄的零點」。</param>
-        internal ReplayTimeMap(IEnumerable<AnchorEntry> recorded, double initialOffset = 0)
+        internal ReplayTimeMap(IEnumerable<AnchorEntry> recorded, double initialOffset = 0, bool lastAnchorsOnly = false)
         {
             foreach (var anchor in recorded ?? new AnchorEntry[0])
             {
                 var key = (anchor.SegmentKey, anchor.Occurrence);
                 if (!_recorded.TryGetValue(key, out var origins))
                     _recorded[key] = origins = new List<double>();
+                else if (lastAnchorsOnly)
+                    origins.Clear();
                 origins.Add(anchor.Origin);
             }
 

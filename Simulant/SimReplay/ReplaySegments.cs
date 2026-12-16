@@ -12,7 +12,7 @@ namespace Simulant.SimReplay
         internal string ParentKey;
         internal int ParentOccurrence = -1;
         internal int Seed;
-        /// <summary>段落第一次設定的零點（紀錄的時鐘）。</summary>
+        /// <summary>段落開始前最後一次設定的零點（紀錄的時鐘）；通常只有一次。</summary>
         internal double RecordedOrigin;
         /// <summary>下一個不是自己子孫的段落零點；沒有時是紀錄結束的時間。</summary>
         internal double RecordedEnd;
@@ -57,16 +57,47 @@ namespace Simulant.SimReplay
             return start != null && completedAt.HasValue ? Math.Min(end, completedAt.Value) : end;
         }
 
+        /// <summary>
+        /// 繁中服分支（重播跳轉）：起點段落在紀錄裡被重設過零點（極 永恆黑暗依輸出扣血，小怪打完後後面的段落一起平移），
+        /// 重播從它接續時不會再平移一次，時間對齊與上層的零點都要用紀錄裡最後一次設定的錨點。
+        /// </summary>
+        internal static bool UsesLastAnchors(SimReplayRecord record, ReplaySegment start)
+            => start != null && record != null &&
+               record.Anchors.Count(anchor => anchor.SegmentKey == start.Key && anchor.Occurrence == start.Occurrence) > 1;
+
+        /// <summary>紀錄裡這個段落第一次（last 為 true 時最後一次）設定的零點；沒有錨點時為 null。</summary>
+        internal static double? AnchorOrigin(SimReplayRecord record, string key, int occurrence, bool last)
+        {
+            double? origin = null;
+            foreach (var anchor in record?.Anchors ?? new List<AnchorEntry>())
+            {
+                if (anchor.SegmentKey != key || anchor.Occurrence != occurrence)
+                    continue;
+                origin = anchor.Origin;
+                if (!last)
+                    break;
+            }
+            return origin;
+        }
+
+        // 錨點的零點早於寫下的時間這麼多以上，算是段落開始之後才重設的（例如流程本身在小怪打完後平移）〔自訂〕。
+        private const double LateAnchorTolerance = 0.5;
+
         /// <param name="hasStandalonePreset">這個段落鍵（預設類型的完整名稱）有沒有可以單獨執行的預設。</param>
         internal static IReadOnlyList<ReplaySegment> Build(SimReplayRecord record, Func<string, bool> hasStandalonePreset)
         {
             if (record == null)
                 return new ReplaySegment[0];
 
+            // 段落的零點：段落開始之前最後一次設定的錨點（零點不早於寫下的時間）；都不是時用第一個。
+            // 繁中服分支（重播跳轉）：極 永恆黑暗小怪打完後，還沒開始的段落零點平移，實際開始的時間是平移後的那個。
             var origins = new Dictionary<(string, int), double>();
             foreach (var anchor in record.Anchors)
-                if (!origins.ContainsKey((anchor.SegmentKey, anchor.Occurrence)))
-                    origins[(anchor.SegmentKey, anchor.Occurrence)] = anchor.Origin;
+            {
+                var key = (anchor.SegmentKey, anchor.Occurrence);
+                if (!origins.ContainsKey(key) || anchor.Origin >= anchor.T - LateAnchorTolerance)
+                    origins[key] = anchor.Origin;
+            }
 
             var parents = new Dictionary<(string, int), (string, int)?>();
             var segments = new List<ReplaySegment>();

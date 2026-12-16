@@ -136,7 +136,9 @@ namespace Simulant.SimReplay
 
             Track = new ReplayTrack(record.Party, record.EnemyFrames);
             Enemies = new ReplayEnemyMap(record.Enemies);
-            TimeMap = new ReplayTimeMap(record.Anchors);
+            // 繁中服分支（重播跳轉）：起點段落在紀錄裡被重設過零點時（極 永恆黑暗小怪打完後），重播不會再重設，對最後一次的錨點。
+            UsesLastAnchors = ReplaySegments.UsesLastAnchors(record, start);
+            TimeMap = new ReplayTimeMap(record.Anchors, lastAnchorsOnly: UsesLastAnchors);
             Judgements = new ReplayJudgements(record.Judgements, start?.RecordedOrigin ?? double.NegativeInfinity, PartySize,
                 Mode == ReplayLaunchMode.RootSeek ? ReplaySeek.ExcludedJudgements(record, segments, start) : null);
             Events = ReplayEvents.Practitioner(record, Self, Demo);
@@ -166,14 +168,14 @@ namespace Simulant.SimReplay
         /// <summary>最上層接續時，這個段落是不是起點的祖先（包含最上層）。</summary>
         internal bool IsAncestorOfStart(string key, int occurrence) => _ancestors.Contains((key, occurrence));
 
-        /// <summary>紀錄裡這個段落第一次設定的零點（紀錄時間）；沒有錨點時為 null。</summary>
+        /// <summary>
+        /// 紀錄裡這個段落的零點（紀錄時間）：第一次設定的；起點段落被重設過零點時用最後一次的（和時間對齊一致）。沒有錨點時為 null。
+        /// </summary>
         internal double? RecordedOrigin(string key, int occurrence)
-        {
-            foreach (var anchor in Record.Anchors)
-                if (anchor.SegmentKey == key && anchor.Occurrence == occurrence)
-                    return anchor.Origin;
-            return null;
-        }
+            => ReplaySegments.AnchorOrigin(Record, key, occurrence, UsesLastAnchors);
+
+        /// <summary>時間對齊與上層零點用紀錄裡最後一次的錨點（見 <see cref="ReplaySegments.UsesLastAnchors"/>）。</summary>
+        internal bool UsesLastAnchors { get; }
 
         internal SimReplayRecord Record { get; }
         internal string FileName { get; }
