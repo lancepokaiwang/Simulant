@@ -1,4 +1,4 @@
-using Simulant.SimReplay;
+﻿using Simulant.SimReplay;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -190,7 +190,7 @@ namespace Simulant.UI
                 MaxDropDownItems = 16,
                 AccessibleName = "重播起點段落"
             };
-            _toolTip.SetToolTip(_cbxStart, "從頭重播，或直接從某個段落開始（段落之前的位置、血量、狀態照紀錄還原）。");
+            _toolTip.SetToolTip(_cbxStart, "從頭重播，或從某個段落或段落裡的小機制開始（之前的位置、血量、狀態照紀錄還原），一路播到紀錄結束。小機制會在前 5 秒自動暫停。");
             _btnKeep = MakeButton("永久保留", ButtonTone.Default, (sender, e) => ToggleKeep());
             _toolTip.SetToolTip(_btnKeep, "保留的重播檔移到 Kept 資料夾，自動清理不會刪，也不算在最近 50 個裡。");
             _btnDelete = MakeButton("刪除", ButtonTone.Danger, (sender, e) => DeleteSelected());
@@ -262,8 +262,8 @@ namespace Simulant.UI
         /// <summary>選中的重播檔路徑；按「重播」關閉後有值。</summary>
         internal string SelectedPath { get; private set; }
         internal ReplaySummary SelectedSummary { get; private set; }
-        /// <summary>選的起點；null 是從頭。</summary>
-        internal ReplaySegment SelectedStart { get; private set; }
+        /// <summary>選的起點計畫（繁中服分支，重播跳轉：段落或小機制）；null 是從頭。</summary>
+        internal ReplayStartPlan SelectedPlan { get; private set; }
         /// <summary>已經在背景讀好的紀錄與段落選單（還沒讀好時為 null，由呼叫端自己讀）。</summary>
         internal SimReplayRecord SelectedRecord { get; private set; }
         internal ReplayControlModel SelectedModel { get; private set; }
@@ -427,7 +427,7 @@ namespace Simulant.UI
                 // 先顯示「讀取中」並停用，避免按「重播」時拿到上一場的段落。
                 ++_loadVersion;
                 _cbxStart.Items.Clear();
-                _cbxStart.Items.Add(new ReplaySegmentChoice { Label = "讀取段落中…" });
+                _cbxStart.Items.Add(ReplayChapterItem.Hint("讀取段落中…"));
                 _cbxStart.SelectedIndex = 0;
                 _cbxStart.Enabled = false;
                 _startChoicesTimer.Start();
@@ -444,7 +444,7 @@ namespace Simulant.UI
             _cbxStart.Items.Clear();
             if (row == null || _load == null)
             {
-                _cbxStart.Items.Add(new ReplaySegmentChoice { Label = row == null ? "（選一場）" : "從頭" });
+                _cbxStart.Items.Add(ReplayChapterItem.Hint(row == null ? "（選一場）" : "從頭"));
                 _cbxStart.SelectedIndex = 0;
                 _cbxStart.Enabled = false;
                 return;
@@ -456,7 +456,7 @@ namespace Simulant.UI
                 return;
             }
 
-            _cbxStart.Items.Add(new ReplaySegmentChoice { Label = "讀取段落中…" });
+            _cbxStart.Items.Add(ReplayChapterItem.Hint("讀取段落中…"));
             _cbxStart.SelectedIndex = 0;
             _cbxStart.Enabled = false;
             var path = row.Entry.Path;
@@ -472,7 +472,7 @@ namespace Simulant.UI
                     if (task.IsFaulted || task.Result.Model == null)
                     {
                         _cbxStart.Items.Clear();
-                        _cbxStart.Items.Add(new ReplaySegmentChoice { Label = "從頭（讀不出段落）" });
+                        _cbxStart.Items.Add(ReplayChapterItem.Hint("從頭（讀不出段落）"));
                         _cbxStart.SelectedIndex = 0;
                         _cbxStart.Enabled = false;
                         return;
@@ -487,13 +487,15 @@ namespace Simulant.UI
         private void ShowStartChoices(ReplayControlModel model)
         {
             _cbxStart.Items.Clear();
-            _cbxStart.Items.AddRange(model.Choices.Cast<object>().ToArray());
+            // 繁中服分支（重播跳轉）：段落與段落裡的小機制兩層，小機制縮排（同浮動視窗）。
+            var items = (model.Chapters ?? new ReplayChapter[0]).Select(ReplayChapterItem.Of).ToArray();
+            _cbxStart.Items.AddRange(items.Cast<object>().ToArray());
             if (_cbxStart.Items.Count == 0)
-                _cbxStart.Items.Add(new ReplaySegmentChoice { Label = "從頭" });
+                _cbxStart.Items.Add(ReplayChapterItem.Hint("從頭"));
             _cbxStart.SelectedIndex = 0;
             _cbxStart.Enabled = _cbxStart.Items.Count > 1;
-            _cbxStart.DropDownWidth = Math.Max(_cbxStart.Width, model.Choices
-                .Select(choice => TextRenderer.MeasureText(choice.Label ?? string.Empty, _cbxStart.Font).Width + 28)
+            _cbxStart.DropDownWidth = Math.Max(_cbxStart.Width, items
+                .Select(item => TextRenderer.MeasureText(item.Text ?? string.Empty, _cbxStart.Font).Width + 28)
                 .DefaultIfEmpty(0).Max());
         }
 
@@ -514,7 +516,11 @@ namespace Simulant.UI
             {
                 SelectedRecord = _loaded.Value.Record;
                 SelectedModel = _loaded.Value.Model;
-                SelectedStart = (_cbxStart.SelectedItem as ReplaySegmentChoice)?.Segment;
+                // 選「從頭」以外的項目：和浮動視窗的選單一樣算出起點計畫（小機制在前 5 秒自動暫停）。
+                var chapter = (_cbxStart.SelectedItem as ReplayChapterItem)?.Chapter;
+                SelectedPlan = chapter == null || (chapter.Segment == null && !chapter.IsMechanic) ? null
+                    : ReplaySeek.PlanFor(SelectedRecord, SelectedModel.Segments, chapter.Target,
+                        chapter.IsMechanic ? ReplaySeek.ChapterPauseLead : 0, chapter.Name);
             }
             DialogResult = DialogResult.OK;
             Close();
