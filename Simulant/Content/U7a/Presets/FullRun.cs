@@ -10,6 +10,7 @@ using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 
 namespace Simulant.Content.U7a.Presets
 {
@@ -324,9 +325,11 @@ namespace Simulant.Content.U7a.Presets
             var name = PhaseNames[index];
             // 下一個階段的零點（排程器的絕對秒數）。
             var originAt = previous.Origin + previous.EmbedNextPhaseAt;
+            // 繁中服分支（2026-12-15）：P4→P5 的演出要用到希瓦·米特隆，換階段時先不回收（見 PlayP4ToP5）。
+            var usurper = index == 3 ? Scene.Shiva : null;
             StopParts();
             Scene.SetCombatTarget(null);
-            Scene.ClearPhaseActors();
+            Scene.ClearPhaseActors(usurper);
             if (ReviveBetweenPhases)
                 ReviveParty();
 
@@ -337,7 +340,12 @@ namespace Simulant.Content.U7a.Presets
             GameChat.SendEcho(message, playSound: false);
 
             // 模擬隊員走到下一個階段的起始站位（各階段的起始站位都是固定座標）。
-            MoveAll(phase.EmbedInitialPosition, Now + Math.Max(2.5, wait - 1), Now + Math.Max(4, wait));
+            // 繁中服分支（2026-12-15）：P4→P5 在 9.64 秒全員擊倒，要在那之前走到。
+            var p4End = originAt - P4完整.TransitionToP5;
+            var arriveBy = index == 3 ? Math.Max(Now + 2.5, p4End + TransitionData.PullInAt - 0.5 - Origin) : Now + Math.Max(2.5, wait - 1);
+            MoveAll(phase.EmbedInitialPosition, arriveBy, Now + Math.Max(4, wait));
+            if (index == 3)
+                PlayP4ToP5(usurper, p4End);
             Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, originAt - phase.EmbedLeadIn - SpawnLead),
                 () => BeginPhase(phase, index, originAt), $"生成 {name} 的首領");
         }
@@ -359,6 +367,48 @@ namespace Simulant.Content.U7a.Presets
                 var spoken = line;
                 Scheduler.ScheduleAfter(spoken.After, () => Scene.ShowDialogue(Self, spoken.Index, spoken.Speaker), $"臺詞（推論）：轉場 {spoken.Index} 號");
             }
+        }
+
+        /// <summary>
+        /// P4→P5 的演出（繁中服分支，2026-12-15，使用者要求還原轉場）。zeroAt 是 P4 結束（兩位首領無法選中）的排程器絕對秒數。
+        /// 〔FF Logs 9 場〕8.74 秒希瓦·米特隆在 (94.5, 100) 面南放 0x9D27；9.64 秒 (100, 115) 面北放 0x9D28（施放者是輔助角色），
+        /// 同一刻全員「擊倒」，76.85 秒解除（P5 開場自己的 2 秒擊倒接在最後，見 Scene.PreparePandoraParty）。
+        /// 希瓦走過去的方式與擊倒解除時回收她是〔推論〕。實戰這段可能有過場動畫，模擬器沒有播放的方法。
+        /// </summary>
+        private void PlayP4ToP5(SimActor usurper, double zeroAt)
+        {
+            bool Active() => usurper != null && usurper.IsActive;
+            void At(double offset, Action action, string name)
+                => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, zeroAt + offset), action, name);
+
+            At(TransitionData.UsurperVisualAt - 3, () =>
+            {
+                if (Active())
+                    usurper.MoveNetworkTo(TransitionData.UsurperVisualPosition, 60);
+            }, "P4→P5：希瓦·米特隆走到場中偏西（推論）");
+            At(TransitionData.UsurperVisualAt, () =>
+            {
+                if (!Active())
+                    return;
+                usurper.StopMoving();
+                usurper.ActorSetPos(new Vector3(TransitionData.UsurperVisualPosition, 0), TransitionData.UsurperVisualHeading);
+                usurper.ExecuteActionEffect(TransitionData.UsurperVisual, usurper, TransitionData.UsurperVisualHeading, null, 1, 0.6f);
+            }, "P4→P5：希瓦·米特隆的演出招式");
+            At(TransitionData.PullInAt, () =>
+            {
+                var helper = Scene.PlaceHelper(0, TransitionData.PullInPosition, TransitionData.PullInHeading);
+                helper.ExecuteActionEffect(TransitionData.PullIn, helper, TransitionData.PullInHeading, null, 1, 0.6f);
+                var seconds = (float)(TransitionData.KnockdownEndsAt - TransitionData.PullInAt);
+                // 狀態參數與來源同原作者 P5 開場的擊倒（Scene.PreparePandoraParty）；示範模式下替身也一樣。
+                foreach (var actor in Scene.Party)
+                    if (actor.IsActive && actor.Entity.HP > 0)
+                        actor.SetStatus(StatusId.击倒, seconds, 3783, Scene.Helpers[0]);
+            }, "P4→P5：全員擊倒");
+            At(TransitionData.KnockdownEndsAt, () =>
+            {
+                if (Active())
+                    usurper.Despawn();
+            }, "P4→P5：回收希瓦·米特隆（推論）");
         }
 
         private void BeginPhase(U7aPreset phase, int index, double originAt)

@@ -416,10 +416,13 @@ namespace Simulant.Content.U7a
         /// <summary>
         /// 整場串接換階段時清場（繁中服分支新增）：回收上一個階段的首領與機制實體，只留下小隊、寵物與輔助施法者。
         /// 階段實體的引用一併清掉，避免後面的階段誤用已回收的水晶。
+        /// 繁中服分支（2026-12-15）：keep 是轉場演出還要用、由呼叫端自己回收的實體（P4→P5 的希瓦），引用一樣清掉。
         /// </summary>
-        internal void ClearPhaseActors()
+        internal void ClearPhaseActors(SimActor keepForTransition = null)
         {
             var keep = new HashSet<SimActor>(Party);
+            if (keepForTransition != null)
+                keep.Add(keepForTransition);
             keep.UnionWith(Helpers);
             if (LocalPlayer != null)
                 keep.Add(LocalPlayer);
