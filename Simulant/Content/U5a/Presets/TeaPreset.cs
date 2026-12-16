@@ -1,4 +1,4 @@
-using Simulant.Core;
+﻿using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -93,8 +93,63 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         internal void EmbedStart(double origin)
         {
+            // 預先排好的轉場要對得上實際的零點；上一個階段提早結束時取消還沒執行的轉場，由本階段在零點自己補（PreludePlayed 為 false）。
+            if (_preludeAhead && Math.Abs(origin - _preludeOrigin) > PreludeTolerance)
+            {
+                _preludeCancelled = true;
+                _host.LogWarning($"{Name}：實際開始的時間和預計差 {origin - _preludeOrigin:0.00} 秒，取消預先排好的轉場。");
+            }
+            PreludePlayed = _preludeAhead && !_preludeCancelled;
             Origin = origin;
             Scheduler.PlayAt(Guard(BuildExercise(), () => !_embedCancelled && !_phaseFinished), Origin, Scheduler.ElapsedSeconds);
+        }
+
+        /// <summary>
+        /// 全程用：上一個階段開始時，先以本階段預計的零點（排程器的絕對秒數）排好零點前的動作（<see cref="BeforeMainTimeline"/>，轉場演出），
+        /// 讓串接時的轉場和單獨練習一樣照記錄檔的時間播放。
+        /// </summary>
+        internal void EmbedPreludeAhead(double plannedOrigin)
+        {
+            _preludeAhead = true;
+            _preludeOrigin = plannedOrigin;
+            _schedulingPrelude = true;
+            try
+            {
+                EmbedPrelude(plannedOrigin);
+            }
+            finally
+            {
+                _schedulingPrelude = false;
+            }
+        }
+
+        /// <summary>
+        /// 串接時本階段零點前的轉場已經照預計的時間播過（見 <see cref="EmbedPreludeAhead"/>）。
+        /// 為 false 時（第一個階段以外沒有預先排轉場，或上一個階段提早結束），本階段要在零點自己補上必要的演出。
+        /// </summary>
+        protected bool PreludePlayed { get; private set; }
+
+        private bool _preludeAhead, _preludeCancelled, _schedulingPrelude;
+        private double _preludeOrigin;
+        /// <summary>預計和實際零點可以差多少秒（〔自訂〕P1 在 J 飛踢後 0.01 秒才結束）。</summary>
+        private const double PreludeTolerance = 0.5;
+
+        /// <summary>
+        /// 繁中服分支：同 <see cref="SimPresetBase{TScene}"/> 的 ScheduleAtOrNow；預先排好的轉場（<see cref="EmbedPreludeAhead"/>）
+        /// 在本階段被取消或實際零點和預計不符時不執行。
+        /// </summary>
+        protected new void ScheduleAtOrNow(double relativeTime, Action action, string name)
+        {
+            if (!_schedulingPrelude)
+            {
+                base.ScheduleAtOrNow(relativeTime, action, name);
+                return;
+            }
+            base.ScheduleAtOrNow(relativeTime, () =>
+            {
+                if (!_embedCancelled && !_preludeCancelled)
+                    action();
+            }, name);
         }
 
         internal void EmbedStop()

@@ -1,4 +1,4 @@
-using Simulant.Content.U5a.Data;
+﻿using Simulant.Content.U5a.Data;
 using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -505,8 +505,6 @@ namespace Simulant.Content.U5a.Presets
             if (ReplayPlayback.Current == null)
                 GameChat.SendEcho(text, playSound: false);
         }
-
-        private int SlotOf(SimActor actor) => actor == null ? -1 : Scene.Party.IndexOf(actor);
 
         private ActionArea AreaOf(ActionId action, float casterHitbox, float? coneAngle, ActionArea fallback)
         {

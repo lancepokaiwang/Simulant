@@ -1,4 +1,4 @@
-using Simulant.Content.U5a.Data;
+﻿using Simulant.Content.U5a.Data;
 using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
@@ -277,9 +277,11 @@ namespace Simulant.Content.U5a.Presets
             switch (section)
             {
                 case 0:
-                    // 串接時零點前的轉場（−6.34～0）落在上一個階段的時間裡，P3 排不到：首領在零點才出現，臺詞也延到零點播放〔自訂〕。
-                    PlaceTemporalBosses(appear: Embedded);
-                    if (Embedded)
+                    // 全程串接時，零點前的轉場（−6.34～0）由全程在 P2 進行中預先排好（PreludePlayed）。
+                    // 沒有預先排好時（P2 提早結束等）首領在零點才出現，臺詞也延到零點播放〔自訂〕。
+                    var late = Embedded && !PreludePlayed;
+                    PlaceTemporalBosses(appear: late);
+                    if (late)
                         Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, ap);
                     break;
                 case SectionWormholeResolve:

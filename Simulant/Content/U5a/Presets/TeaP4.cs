@@ -1,4 +1,4 @@
-using Simulant.Content.U5a.Data;
+﻿using Simulant.Content.U5a.Data;
 using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -215,6 +215,8 @@ namespace Simulant.Content.U5a.Presets
         protected override void BeforeMainTimeline()
         {
             // 〔記錄檔〕P3 結尾的神聖審判讓全員擊倒 57 秒，P4 的 51.4 秒左右解除。單獨練習時從 0 秒補上；串接時由 P3 給。
+            if (Embedded)
+                return;
             ScheduleAtOrNow(0, () =>
             {
                 foreach (var slot in AliveSlots)
@@ -255,15 +257,6 @@ namespace Simulant.Content.U5a.Presets
         }
         private SimActor Clone(int index) => Actor(CloneKeys[index]);
         private SimActor Member(int slot) => Scene.Party[slot];
-        private int SlotOf(SimActor actor) => actor == null ? -1 : IndexOfMember(actor);
-
-        private int IndexOfMember(SimActor actor)
-        {
-            for (var slot = 0; slot < Scene.Party.Count; slot++)
-                if (Scene.Party[slot] == actor)
-                    return slot;
-            return -1;
-        }
 
         private int SlotOfBeta(int role) => Array.IndexOf(_beta, role);
 
