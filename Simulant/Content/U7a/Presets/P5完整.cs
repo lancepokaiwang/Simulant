@@ -33,6 +33,7 @@ namespace Simulant.Content.U7a.Presets
             Role8Option(),
             // 繁中服分支新增：依輸出扣血（同極永恆黑暗）。
             DamageOption(),
+            FoodOption(),
             IncomingOption(),
             new CheckBoxOption(nameof(ClearEnding), "播放過本收尾", true,
                 "在失樂園演出中擊敗潘多拉。取消勾選時播放完整狂暴結算。")

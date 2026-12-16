@@ -57,7 +57,7 @@ namespace Simulant.Content.U7a.Presets
             "· 暗之巫女只在紀錄裡被拉動過的三個時段（約 101.0～102.6 秒、152.2～154.0 秒、161.5～162.7 秒）會被你拉動，其他時間只面向一仇。\n\n" +
             "各段的時間取自公開的時間軸；段落之間隊員走位的時機與黑色光環的站位是自訂的。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), FoodOption(), IncomingOption() };
 
         // 依輸出扣血：記憶終結結算時暗之巫女的血量要低於 20%，否則全滅〔BossMod：MemorysEndRaidwide／MemorysEndEnrage 的註解〕。
         // 紀錄那一場結算時還剩 13.1%。暗之巫女在 P3 不會被打倒（下限 1）。

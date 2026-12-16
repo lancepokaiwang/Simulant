@@ -64,6 +64,7 @@ namespace Simulant.Content.U7a.Presets
             {
             Role8Option(),
             DamageOption(),
+            FoodOption(),
             // 繁中服分支（2026-12-15）：首領傷害（實驗性）。各階段由 EmbedPhase 執行自己的 BeforeMainTimeline，
             // 其中的 StartIncoming(n) 依序換階段；狀態放在這個最上層的預設上（_root）。
             IncomingOption(),

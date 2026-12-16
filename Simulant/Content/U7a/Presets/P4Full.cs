@@ -55,7 +55,7 @@ namespace Simulant.Content.U7a.Presets
             "· 冰巫女只在紀錄裡被拉動過的三個時段（約 11.6～14.8 秒、22.8～25.3 秒、63.3～64.4 秒）會被你拉動，其他時間不移動；暗之巫女不會被拉動。\n\n" +
             "各段的時間取自公開的時間軸；集合與躲避的位置、段落之間走位的時機是自訂的。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), FoodOption(), IncomingOption() };
 
         // ── 編號 ──〔BossMod〕FRUEnums.cs；技能名稱與讀條秒數已和繁中版客戶端的技能表核對（2026-12-12）。
         private const uint Materialization = 40246, AkhRhai = 40237, AkhRhaiHit = 40238;

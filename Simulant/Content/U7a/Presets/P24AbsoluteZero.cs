@@ -52,7 +52,7 @@ namespace Simulant.Content.U7a.Presets
             "時間、位置、連線照 FF Logs；蓋婭出現的方式、第一次敲冰的時機和冰巫女被凍住的樣子是推論。";
 
         // 繁中服分支（2026-12-16，使用者要求）：單獨練習也可以勾選「依輸出扣血」（見檔頭）。
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), FoodOption() };
 
         // ── 編號 ──〔BossMod〕〔遊戲資料〕
         private const uint LightCrystalBase = 17827, LightCrystalName = 13555;

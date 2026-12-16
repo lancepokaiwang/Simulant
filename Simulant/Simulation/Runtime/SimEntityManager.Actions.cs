@@ -230,6 +230,14 @@ namespace Simulant.Simulation.Runtime
                             continue;
 
                         var effect = effects[effectIndex];
+                        // 繁中服分支（2026-12-16）：副本可以再決定暴擊、直擊（Param0 的 0x20、0x40）並調整數值；沒有設定時不變。
+                        var damageRoll = damageOwner.PlayerDamageRoll;
+                        if (damageRoll != null)
+                        {
+                            var rolled = damageRoll(source, actionId, hits[hitIndex].Target, amount.Value, effect.Param0);
+                            amount = rolled.Amount;
+                            effect.Param0 = rolled.Flags;
+                        }
                         effect.Param3 = (byte)(amount.Value >> 16);
                         effect.Param4 = (byte)((effect.Param4 & ~0x40) | (amount.Value > ushort.MaxValue ? 0x40 : 0));
                         effect.Value = (ushort)amount.Value;

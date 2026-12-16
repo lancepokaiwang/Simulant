@@ -129,6 +129,8 @@ namespace Simulant.Simulation.Runtime
                     PlayerActionsBlocked = false;
                     PlayerDamageResolver = null;
                     PlayerDamageApplied = null;
+                    // 繁中服分支（2026-12-16）：暴擊、直擊的掛鉤同樣每場清除。
+                    PlayerDamageRoll = null;
                     // 繁中服分支（2026-12-15）：首領傷害的四個掛鉤和 PlayerDamageResolver 一樣，每場模擬開始時清除，由需要的副本自行設定。
                     ShieldsAbsorbByAmount = false;
                     StatusApplied = null;
@@ -147,6 +149,13 @@ namespace Simulant.Simulation.Runtime
         /// 沒有設定時行為與原本相同。每場模擬開始時會清除，由需要的副本自行設定。
         /// </summary>
         internal Func<Character, uint, Character, uint?> PlayerDamageResolver { get; set; }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-16，依輸出扣血照自己的屬性）：PlayerDamageResolver 給了數值之後，由副本決定這一下有沒有暴擊、直擊並調整數值。
+        /// 參數為施放者、技能編號、目標、PlayerDamageResolver 的數值、傷害效果原本的 Param0（技能本身保證暴擊、直擊時，職業程式已經標了 0x20、0x40）；
+        /// 傳回新的數值與 Param0（0x20 暴擊、0x40 直擊，畫面照它顯示）。沒有設定時不變。每場模擬開始時會清除。
+        /// </summary>
+        internal Func<Character, uint, Character, uint, byte, (uint Amount, byte Flags)> PlayerDamageRoll { get; set; }
 
         /// <summary>
         /// 練習者本人的傷害結算時的通知（繁中服分支新增）：施放者、技能編號、目標、傷害。只有 PlayerDamageResolver 給了數值的命中才會通知。
