@@ -51,7 +51,7 @@ namespace Simulant.Content.U7a.Presets
 
         public override string Name => "P3-2 啟示";
         public override string Author => "阿洛";
-        public override DateTime LastUpdated => new DateTime(2026, 11, 16);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
         public override PhaseData Phase => Scene.P3;
         public override string Description => "從黑暗狂水點名開始，處理三輪四人分攤、碎靈一擊、啟示地火、八人分散及死刑擊退。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -272,6 +272,7 @@ namespace Simulant.Content.U7a.Presets
                 candidates = snapshot.Members.ToArray();
             var target = candidates.OrderByDescending(p => Vector2.DistanceSquared(p.Position, Scene.Oracle.Pos)).First().Slot;
             var targetPosition = snapshot.Get(target).Position;
+            var jumpStart = Scene.Oracle.Pos;
             _dance = JumpLanding(Scene.Oracle, targetPosition);
             _danceHeading = (float)Scene.Oracle.Pos.HeadingTo(targetPosition);
             var buster = Spread("至黑之舞死刑", target, ActionId.暗夜舞蹈_死刑, false);
@@ -286,15 +287,38 @@ namespace Simulant.Content.U7a.Presets
                 IncomingHit(ActionId.暗夜舞蹈_死刑, result.HitActors);
                 Scene.Oracle.ActorMove(Scene.Oracle.Entity.Pos3D, _danceHeading, 0);
                 Scene.Oracle.ExecuteActionEffect(ActionId.暗夜舞蹈_死刑, Scene.Party[target], _danceHeading, result.HitActors);
+                // 繁中服分支（2026-12-16，使用者回報「boss 引導完會後退一步」）：原本在這裡（死刑後 1.02 秒）把首領拉到程式算的落點。
+                // 〔記錄檔〕ST 回報的重播：遊戲的跳躍動畫跟著目標當下的位置落地，ST 還在往外跑時落在程式落點外約 4 米，
+                // 拉回時畫面上首領往場中走，擊退中心又照程式落點算，照畫面站位的人會被推進電網。
+                // 〔FF Logs〕9 場實戰首領落地後到擊退後約 3.7 秒都不移動。改成不拉，等動畫走完採用畫面位置（AdoptLanding）。
                 SimKnockback.Resolve(Scheduler, result.HitActors, KnockbackEffect.RadialFromRow(targetPosition, SpiritTakerKnockbackRow),
                     movementAt: Scheduler.ElapsedSeconds + 1.02, exclude: Scene.Party[target],
-                    beforeMovement: () => Scene.Oracle.ActorMove(new Vector3(_dance, 0), _danceHeading, 0),
                     afterMovement: () => ReturnForKnockback(target), name: "至黑之舞落點與死刑擊退");
+                Scheduler.ScheduleAfter(ApocalypseData.DanceLandingAdoptDelay, () => AdoptLanding(jumpStart),
+                    "至黑之舞落點採用畫面位置", finishOnMechanicFailure: true);
             };
             Scene.Run(buster);
             for (var i = 0; i < 8; i++)
                 if (i != target)
                     ReturnForKnockback(i);
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-16）：跳躍動畫走完後，落點改用畫面上首領的位置（見 <see cref="ApocalypseData.AdoptDanceLanding"/>），
+        /// 擊退中心、模擬隊員的擊退前站位與之後的分攤位置都照它。畫面位置不合理時照程式算的落點，並和原本一樣把首領移過去。
+        /// </summary>
+        private void AdoptLanding(Vector2 jumpStart)
+        {
+            if (!Scene.Oracle.IsActive)
+                return;
+            var computed = _dance;
+            var onScreen = Scene.Oracle.Pos;
+            _dance = ApocalypseData.AdoptDanceLanding(computed, jumpStart, onScreen);
+            _host?.LogVerbose(FormattableString.Invariant(
+                $"至黑之舞落點：程式算 ({computed.X:F2}, {computed.Y:F2})，畫面 ({onScreen.X:F2}, {onScreen.Y:F2})，採用{(_dance == onScreen ? "畫面" : "程式算")}的位置。"));
+            Scene.Oracle.ActorMove(new Vector3(_dance, 0), _danceHeading, 0);
+            for (var slot = 0; slot < 8; slot++)
+                ReturnForKnockback(slot);
         }
 
         private void ReturnForKnockback(int slot)
