@@ -124,6 +124,47 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareOracle(ready, parked: true);
 
+        // ── 繁中服分支（重播跳轉）：重播可以從本階段的段落接續，一路播到紀錄結束 ──
+        internal override bool SupportsReplayStartAtSegment => true;
+
+        /// <summary>
+        /// 起點之前的節點不執行時，補上它們留下的狀態（稽核見 docs/開發說明/06-重播-播放.md「從段落接續：各預設的處理」）。
+        /// 可否選中、位置、仇恨由重播照紀錄還原；這裡補蓋婭與希瓦·米特隆的回收、暗之巫女的顯示、坦克與戰鬥目標、
+        /// 跟隨方式（依本預設的時間表），以及依輸出扣血的開始。
+        /// </summary>
+        private protected override void PrepareReplaySeek(SimReplay.ReplaySegment start)
+        {
+            var cut = SeekCut;
+            ScheduleAtOrNow(cut, () =>
+            {
+                if (cut > TransitionData.GaiaBecomesOracleAt)
+                {
+                    var shiva = Scene.TransitionShiva;
+                    if (shiva != null && shiva.IsActive)
+                        shiva.CancelTether();
+                    Scene.ReleaseGaia();
+                    Scene.Oracle.EnableDraw();
+                }
+                if (cut > TransitionData.UsurperLeavesAt + TransitionData.LeaveDespawnDelay)
+                    Scene.ReleaseTransitionShiva();
+                if (cut <= TargetableAt)
+                    return;
+                Scene.SetTankTarget(Scene.Oracle);
+                Scene.SetCombatTarget(Scene.Oracle);
+                var changes = new List<(double, BossFollow)>
+                {
+                    (TargetableAt, BossFollow.Turn), (TeleportAt, BossFollow.Hold), (FirstPulsarCastAt, BossFollow.Turn), (ApocalypseAt - 0.1, BossFollow.Hold)
+                };
+                changes.AddRange(WindowChanges(P3Schedule.MovableWindows));
+                ApplyFollow(Scene.Oracle, SimReplay.ReplaySeek.StateAt(cut, BossFollow.Hold, changes));
+                if (DamageActive && _health == null && cut < EnrageCastAt + EnrageCast)
+                {
+                    _health = new BossHealth(this, "暗之巫女", Scene.Oracle, FruDamageData.P3, floor: 1);
+                    _health.Start();
+                }
+            }, "重播接續：還原暗之巫女的狀態");
+        }
+
         // 繁中服分支：暗之巫女停在場外，蓋婭變身時才移到出場位置並顯示（2026-12-15 起，見 GaiaBecomesOracle）。
         protected override bool ParksBosses => true;
 
