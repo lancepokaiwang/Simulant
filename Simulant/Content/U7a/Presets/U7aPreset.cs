@@ -77,12 +77,14 @@ namespace Simulant.Content.U7a.Presets
         internal void EmbedInto(SimTimeline timeline, U7aPreset parent, double offset, double preludeLead)
         {
             Origin = parent.Origin + offset;
+            // 繁中服分支（重播跳轉）：本段的節點（含前置動作）包上段落閘門，執行時標記目前段落；
+            // 重播從之後的段落接續時，整段不執行（SegmentGate）。一般模擬時閘門不略過任何節點，順序與時間不變。
             // 前置動作本身用 ScheduleAtOrNow 排程；起點早於父時間軸零點時直接排入。
             if (offset - preludeLead < 0)
-                BeforeMainTimeline();
+                SegmentGate.Run(Segment, BeforeMainTimeline);
             else
-                timeline.At(offset - preludeLead, BeforeMainTimeline, Name + "：前置動作");
-            timeline.At(offset, BuildExercise());
+                timeline.At(offset - preludeLead, SegmentGate.Wrap(new SimTimeline().At(0, BeforeMainTimeline, Name + "：前置動作"), Segment));
+            timeline.At(offset, SegmentGate.Wrap(BuildExercise(), Segment));
         }
 
         internal void EmbedStop()
@@ -132,9 +134,14 @@ namespace Simulant.Content.U7a.Presets
                 PrepareAdditionalActors(() => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, originAt - EmbedLeadIn), () =>
                 {
                     // 與單獨執行時的 BeginExercise 相同，只是不重設父預設的時間軸與電網檢查。
-                    Origin = Scheduler.ElapsedSeconds + EmbedLeadIn;
+                    // 繁中服分支（重播跳轉）：重播從本階段裡的段落接續時，零點往前平移 seekCut 秒，
+                    // 起點之前的節點不執行，起點之前留下的狀態由 PrepareReplaySeek 補上。一般模擬時 seekCut 為 0。
+                    var seekCut = ReplaySeekCut(Segment);
+                    Origin = Scheduler.ElapsedSeconds + EmbedLeadIn - seekCut;
                     Scene.SetCombatTarget(IsP4 ? Scene.Shiva : Boss);
-                    BeforeMainTimeline();
+                    if (seekCut > 0)
+                        PrepareReplaySeek(ReplayPlayback.Current.StartSegment);
+                    SegmentGate.Run(Segment, BeforeMainTimeline);
                     foreach (var shown in TransitionRevealed())
                         if (shown != null && shown.IsActive)
                         {
@@ -144,7 +151,8 @@ namespace Simulant.Content.U7a.Presets
                             if (!RevealedByTransition)
                                 Play(shown, TransitionData.AppearTimeline);
                         }
-                    Scheduler.PlayAt(Guard(BuildExercise(), () => !_embedCancelled), Origin, Scheduler.ElapsedSeconds);
+                    var exercise = FilterForReplaySeek(SegmentGate.Wrap(BuildExercise(), Segment), Segment, out _);
+                    Scheduler.PlayAt(Guard(exercise, () => !_embedCancelled), Origin, Scheduler.ElapsedSeconds);
                     started?.Invoke();
                 }, Name + "：階段開始"));
             });
@@ -214,9 +222,21 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>准备本段开场的首领。所需实体全部就绪后，将主首领交给 ready。</summary>
         protected abstract void PrepareBosses(Action<SimActor> ready);
 
+        /// <summary>
+        /// 重播從段落接續時（最上層預設），零點前等待的秒數（繁中服分支，重播跳轉）。
+        /// 預設和單獨執行相同；開場倒數會拉長等待的預設覆寫成不含倒數的秒數。
+        /// </summary>
+        protected virtual double ReplaySeekLeadIn => OpeningLeadIn;
+
+        /// <summary>重播從本預設的段落接續時，本預設時間軸被切掉的秒數；一般模擬與從頭重播為 0（繁中服分支，重播跳轉）。</summary>
+        protected double SeekCut => ReplaySeekCut(Segment);
+
         private void BeginExercise()
         {
-            BeginTimeline(OpeningLeadIn - OpeningAdvance);
+            // 繁中服分支（重播跳轉）：重播從段落接續時零點往前平移 seekCut 秒（見 SimPresetBase.ReplaySeekCut），
+            // 起點之前的節點不執行（FilterForReplaySeek），留下的狀態由 PrepareReplaySeek 補上。一般模擬時 seekCut 為 0，行為不變。
+            var seekCut = SeekCut;
+            BeginTimeline((seekCut > 0 ? ReplaySeekLeadIn : OpeningLeadIn) - OpeningAdvance - seekCut);
             Scene.SetCombatTarget(IsP4 ? Scene.Shiva : Boss);
             if (IsP4)
                 Scene.PlayMapEffect(0x2E, 2);
@@ -226,13 +246,15 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-16，使用者回報選了食物沒有進食圖示）：依輸出扣血的屬性換算與進食圖示在開場就做，
             // 不等第一個要扣血的目標出現（P2-4 要等光水晶、整場要等首領可選中）。
             PreparePracticeStats();
+            if (seekCut > 0)
+                PrepareReplaySeek(ReplayPlayback.Current.StartSegment);
             BeforeMainTimeline();
             // 繁中服分支：停放的首領在 BeforeMainTimeline 移到出場位置後才顯示（整場串接時由 EmbedPhase 顯示）。
             if (ParksBosses)
                 foreach (var shown in TransitionRevealed())
                     if (shown != null && shown.IsActive)
                         shown.EnableDraw();
-            PlayFromOrigin(BuildExercise());
+            PlayFromOrigin(FilterForReplaySeek(BuildExercise(), Segment, out _));
         }
 
         /// <summary>
@@ -257,9 +279,8 @@ namespace Simulant.Content.U7a.Presets
                 RestoreEnemyEnmity(playback, enemy, origin);
             }
             // 繁中服分支：安全網。段落開始時還不在場的首領，第一次被 Scene.SetTankTarget 指定時照當時的紀錄時間補還原一次。
-            // 〔推論〕目前沒有任何情形會走到這裡：從段落開始重播時啟動的是該段落自己的獨立預設，首領在 PrepareBosses 就生成、
-            // 開場已還原，而且重播在下一個非子孫段落的起點停止（ReplaySegments.StopAt）；「全程」只能從頭重播（StartSegment 為 null，上面已返回）。
-            // 保留是為了以後有預設在段落中途才生成首領時不必再補。
+            // 繁中服分支（重播跳轉）：最上層預設從段落接續、播到紀錄結束時，之後階段的首領在中途才生成（例如全程的下一個階段），
+            // 第一次被指定為坦克目標時由這裡照當時的紀錄時間還原。
             Scene.TankTargetSet += boss =>
             {
                 var live = ReplayPlayback.Current;

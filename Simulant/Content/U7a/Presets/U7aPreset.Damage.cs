@@ -7,6 +7,7 @@ using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 
@@ -217,6 +218,36 @@ namespace Simulant.Content.U7a.Presets
         {
             if (boss != null && boss.IsActive)
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+        }
+
+        /// <summary>首領的跟隨方式（繁中服分支，重播跳轉：從段落接續時依時間表還原起點當時的方式）。</summary>
+        protected enum BossFollow
+        {
+            Hold,
+            Turn,
+            Follow
+        }
+
+        /// <summary>套用 <see cref="BossFollow"/>：Hold → HoldBoss、Turn → TurnToTank、Follow → FollowTank。</summary>
+        protected void ApplyFollow(SimActor boss, BossFollow mode)
+        {
+            if (mode == BossFollow.Follow)
+                FollowTank(boss);
+            else if (mode == BossFollow.Turn)
+                TurnToTank(boss);
+            else
+                HoldBoss(boss);
+        }
+
+        /// <summary>空檔的開始與結束換成跟隨方式的變化（開始可被拉動，結束改成 after）。</summary>
+        protected static IEnumerable<(double At, BossFollow State)> WindowChanges(IEnumerable<(double Start, double End)> windows,
+            BossFollow after = BossFollow.Turn)
+        {
+            foreach (var window in windows)
+            {
+                yield return (window.Start, BossFollow.Follow);
+                yield return (window.End, after);
+            }
         }
 
         /// <summary>絕命戰士回到場中時用的跳躍技能〔FF Logs〕：紀錄裡回位前都會放 0x9CED（繁中版技能表沒有名稱）。</summary>

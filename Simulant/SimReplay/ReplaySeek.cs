@@ -170,6 +170,24 @@ namespace Simulant.SimReplay
             => record?.Judgements.Any(judgement => judgement.SegmentKey != null) == true;
 
         /// <summary>紀錄結束的時間：END 行，沒有時是最後一筆軌跡。</summary>
+        /// <summary>
+        /// 最上層接續時，起點之前最後一次狀態變化的結果（例如首領的跟隨方式）。
+        /// 只算時間早於 cut 的變化（cut 當下及之後的節點會照常執行）；同一時間依清單順序，後面的為準。
+        /// </summary>
+        internal static T StateAt<T>(double cut, T initial, IEnumerable<(double At, T State)> changes)
+        {
+            var state = initial;
+            var latest = double.NegativeInfinity;
+            foreach (var change in changes ?? Enumerable.Empty<(double, T)>())
+            {
+                if (change.At >= cut || change.At < latest)
+                    continue;
+                latest = change.At;
+                state = change.State;
+            }
+            return state;
+        }
+
         internal static double RecordedEnd(SimReplayRecord record)
             => record?.End?.T ?? (record != null && record.Party.Count > 0 ? record.Party[record.Party.Count - 1].T : 0);
 

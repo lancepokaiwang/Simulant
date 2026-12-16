@@ -431,8 +431,14 @@ namespace Simulant.Simulation
             if (!replay.IsAncestorOfStart(key, occurrence))
                 return 0;
             var ownerOrigin = replay.RecordedOrigin(key, occurrence);
-            return ownerOrigin == null ? 0 : Math.Max(0, replay.StartSegment.RecordedOrigin - ownerOrigin.Value);
+            return ownerOrigin == null ? 0 : Math.Max(0, replay.StartSegment.RecordedOrigin - ownerOrigin.Value - ReplaySeekCutTolerance);
         }
+
+        /// <summary>
+        /// 紀錄時間的差和時間軸上的段落起點可能有些微誤差（紀錄到小數 4 位）；cut 少算這麼多，
+        /// 和起點同一刻的上層節點（例如起點的臺詞）仍會執行。〔自訂〕
+        /// </summary>
+        internal const double ReplaySeekCutTolerance = 0.05;
 
         /// <summary>
         /// 最上層接續時，最內層段落為 <paramref name="owner"/> 的節點在 cut 之前是否保留：

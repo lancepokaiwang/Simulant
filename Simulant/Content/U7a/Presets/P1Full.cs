@@ -143,6 +143,39 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
 
+        // ── 繁中服分支（重播跳轉）：重播可以從 P1 的段落接續，一路播到紀錄結束 ──
+        internal override bool SupportsReplayStartAtSegment => true;
+        // 接續時不等開場倒數。
+        protected override double ReplaySeekLeadIn => BaseLeadIn;
+
+        /// <summary>
+        /// 起點之前的節點不執行時，補上它們留下的狀態（稽核見 docs/開發說明/06-重播-播放.md「從段落接續：各預設的處理」）。
+        /// 位置、血量、狀態、可否選中、仇恨由重播照紀錄還原；這裡補首領的跟隨方式，以及樂園絕技被略過時首領的離場。
+        /// </summary>
+        private protected override void PrepareReplaySeek(SimReplay.ReplaySegment start)
+        {
+            var cut = SeekCut;
+            ScheduleAtOrNow(cut, () =>
+            {
+                // 開怪到暴風破讀條由上層節點處理；之後只面向一仇，空檔內可被拉動（P1Schedule.MovableWindows）。
+                if (cut > OpeningCastAt)
+                {
+                    var changes = new List<(double, BossFollow)> { (OpeningCastAt, BossFollow.Hold), (OpeningConesEndAt, BossFollow.Turn) };
+                    changes.AddRange(WindowChanges(P1Schedule.MovableWindows));
+                    ApplyFollow(Boss, SimReplay.ReplaySeek.StateAt(cut, BossFollow.Turn, changes));
+                }
+                // 樂園絕技結算到本體重新出現之間首領不在場；從光輪召喚接續時樂園絕技沒有執行，由這裡讓它離場。
+                if (cut > BossLeavesAt && cut < BossReturnsAt)
+                {
+                    Boss.SetTargetable(false);
+                    Scene.EntityManager.SetEnemyListVisibility(Boss, false);
+                    Boss.Entity.DisableDraw();
+                }
+            }, "重播接續：還原絕命戰士的狀態");
+            if (cut > BossLeavesAt && cut < BossReturnsAt)
+                ScheduleAtOrNow(BossReturnsAt, () => Boss.Entity.EnableDraw(), "重播接續：絕命戰士重新顯示");
+        }
+
         protected override void PrepareExercise()
         {
             // 繁中服分支：兩次連鎖爆印銘刻各自選換 T 或不換（全程照 FruStrategy）。
@@ -209,7 +242,8 @@ namespace Simulant.Content.U7a.Presets
                 Boss.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 Scene.EntityManager.SetCombatTarget(Boss);
             }, "開怪：建立仇恨，隊友開始攻擊");
-            if (Countdown > 0)
+            // 繁中服分支（重播跳轉）：重播從段落接續時不倒數（開場已經過了）。
+            if (Countdown > 0 && SeekCut == 0)
             {
                 // 倒數期間隊友留在入口，戰鬥開始才走位（使用者說明）。
                 ScheduleAtOrNow(-Countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {Countdown} 秒。", StartSound), "開場倒數");

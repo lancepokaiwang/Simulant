@@ -1,4 +1,4 @@
-using Simulant.SimReplay;
+﻿using Simulant.SimReplay;
 using System.Linq;
 using Xunit;
 
@@ -161,5 +161,24 @@ namespace Simulant.Tests
             var excluded = ReplaySeek.ExcludedJudgements(record, ReplaySegments.Build(record, key => true), null);
             Assert.False(excluded(record.Judgements[0]));
         }
+
+        [Fact]
+        public void StateAt_TakesLastChangeBeforeCut()
+        {
+            var changes = new[] { (10.0, "轉向"), (20.0, "不跟隨"), (30.0, "轉向") };
+            Assert.Equal("不跟隨", ReplaySeek.StateAt(25, "初始", changes));
+        }
+
+        [Fact]
+        public void StateAt_ChangeAtCutIsNotApplied()
+            => Assert.Equal("轉向", ReplaySeek.StateAt(20, "初始", new[] { (10.0, "轉向"), (20.0, "不跟隨") }));
+
+        [Fact]
+        public void StateAt_NoChangeBeforeCut_ReturnsInitial()
+            => Assert.Equal("初始", ReplaySeek.StateAt(5, "初始", new[] { (10.0, "轉向") }));
+
+        [Fact]
+        public void StateAt_SameTime_LaterInListWins()
+            => Assert.Equal("可拉動", ReplaySeek.StateAt(50, "初始", new[] { (40.0, "轉向"), (40.0, "可拉動") }));
 }
 }
