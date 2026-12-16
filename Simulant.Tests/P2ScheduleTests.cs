@@ -29,5 +29,23 @@ namespace Simulant.Tests
             Assert.All(autos, a => Assert.True(a > P2Schedule.InPlaceJumpBeforeAbsoluteZero));
             Assert.Equal(autos.OrderByDescending(a => a).ToArray(), autos);
         }
+
+        [Theory]
+        [InlineData(20.0, true)]
+        [InlineData(20.6, true)]
+        [InlineData(19.99, false)]
+        [InlineData(14.1, false)]
+        public void Absolute_zero_wipes_unless_shiva_is_below_twenty_percent(double percent, bool wipes)
+        {
+            Assert.Equal(wipes, P2Schedule.AbsoluteZeroWipes(percent));
+        }
+
+        [Fact]
+        public void Every_logged_kill_was_below_the_absolute_zero_limit()
+        {
+            // 〔FF Logs〕9 場通關紀錄在絕對零度開始讀條時冰巫女的剩餘血量。
+            foreach (var percent in new[] { 14.86, 11.2, 11.66, 15.6, 10.52, 12.04, 15.38, 10.85, 14.06 })
+                Assert.False(P2Schedule.AbsoluteZeroWipes(percent));
+        }
     }
 }

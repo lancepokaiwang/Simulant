@@ -28,17 +28,20 @@ namespace Simulant.Content.U7a.Presets
     // 〔FF Logs〕2026-12-12 用一份公開的通關紀錄（FF Logs API 抓的敵方事件）校正：凍結的狀態編號與秒數、水晶出現、
     //   每一次扇形／圓圈／連線攻擊的讀條時間、光水晶倒下、蓋婭擊碎永久冰晶的時間。這些是一場的實測值，光水晶倒下的時間取決於輸出。
     // 〔自訂〕沒有資料、自己定的：出血區域持續多久、隊員的走位。模擬不計算血量，光水晶和永久冰晶都是時間到就倒。
-    // 繁中服分支（2026-12-14）：例外是「P2 完整」「全程」勾選「依輸出扣血」時（本預設單獨練習沒有這個選項）：
+    // 繁中服分支（2026-12-14）：例外是勾選「依輸出扣血」時：
     //   光水晶照實際輸出倒下（StartLightCrystalDamage），永久冰晶從最後一個光水晶倒下時才開始照紀錄扣血（StartIceVeilHealth）。
+    //   原本只有「P2 完整」「全程」有這個選項；2026-12-16 使用者要求本預設單獨練習也加上（不必每次跑完整個 P2 才能練打水晶），
+    //   做法完全相同（DamageActive 在單獨練習時就是本預設自己的選項）。
     [PhaseSelectionOrder(2.4)]
     internal sealed class P24绝对零度 : U7aPreset
     {
         public override PhaseData Phase => Scene.P2;
         public override string Name => "P2-4 絕對零度～永久冰晶";
         public override string Author => "Claude（依 BossMod、cactbot、遊戲資料與日野攻略）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 15);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
         public override string Description =>
-            "繁中版新增。時間照一份公開通關紀錄（FF Logs）校正過，位置取自公開資料，沒有在遊戲裡實測。不計算血量：光水晶與永久冰晶照那一場的時間倒下。\n\n" +
+            "繁中版新增。時間照一份公開通關紀錄（FF Logs）校正過，位置取自公開資料，沒有在遊戲裡實測。" +
+            "不勾選「依輸出扣血」時不計算血量：光水晶與永久冰晶照那一場的時間倒下；勾選時光水晶要照實際輸出打掉，永久冰晶在時間切前沒打掉就全滅。\n\n" +
             "絕對零度讀條 9.7 秒，全體傷害後從場中擊退 10 米並凍結約 16 秒。之後場上出現四個光水晶（正點）與四個暗水晶（斜點）。\n" +
             "· 光水晶：對最近的人腳下放圓圈（半徑 7 米，3.3 秒後爆炸）；之後改成連線最近的人，約每 2 秒打一次並留下出血區域（踩到即死）。\n" +
             "· 暗水晶：對最近的人放細長扇形（3.3 秒後發動）。扇形不能打到光水晶和其他人。\n\n" +
@@ -48,7 +51,8 @@ namespace Simulant.Content.U7a.Presets
             "演出：冰巫女（琳）冰封後被凍在場中的永久冰晶裡、不會動；蓋婭在場中往南 10 米出現，先用槌子敲出光水晶與暗水晶，連線永久冰晶，最後用碎冰擊打碎它，冰巫女留在場上。" +
             "時間、位置、連線照 FF Logs；蓋婭出現的方式、第一次敲冰的時機和冰巫女被凍住的樣子是推論。";
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
+        // 繁中服分支（2026-12-16，使用者要求）：單獨練習也可以勾選「依輸出扣血」（見檔頭）。
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption() };
 
         // ── 編號 ──〔BossMod〕〔遊戲資料〕
         private const uint LightCrystalBase = 17827, LightCrystalName = 13555;
