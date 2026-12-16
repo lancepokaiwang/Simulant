@@ -573,6 +573,17 @@ namespace Simulant.Content.U7a
             actor.ActorControl(ActorControlCategory.SetStatus, 2);
         }
 
+        /// <summary>
+        /// 讓轉場演出用的蓋婭維持單膝跪地（繁中服分支，2026-12-15，使用者回報碎冰擊後應該一直跪著）。
+        /// 設模型狀態（同原作者凍結幻影姿勢的做法），之後出招播完會回到跪姿。沒有蓋婭時不做事。見 TransitionData.GaiaKneelModelState。
+        /// </summary>
+        internal void KneelGaia()
+        {
+            var gaia = Gaia;
+            if (gaia != null && gaia.IsActive)
+                gaia.ActorControl(ActorControlCategory.SetModelState, Data.TransitionData.GaiaKneelModelState);
+        }
+
         /// <summary>回收轉場演出用的蓋婭（繁中服分支，2026-12-15）。沒有蓋婭時不做事。</summary>
         internal void ReleaseGaia()
         {

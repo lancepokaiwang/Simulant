@@ -405,7 +405,12 @@ namespace Simulant.Content.U7a.Presets
             if (gaia == null || !gaia.IsActive || _iceVeil == null || !_iceVeil.IsActive)
                 return;
             gaia.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
+            KneelGaiaAfterStrike();
         }
+
+        /// <summary>使用者回報（2026-12-15）：蓋婭出招後應該一直跪著（見 TransitionData.GaiaKneelModelState，跪姿與時機是推論）。</summary>
+        private void KneelGaiaAfterStrike()
+            => Scheduler.ScheduleAfter(TransitionData.GaiaKneelAfterStrike, Scene.KneelGaia, "蓋婭跪著（推論）");
 
         /// <summary>蓋婭在場中往南 10 米面北出現〔FF Logs：碎冰擊時的位置〕，播放 7747（warp/warp_end）〔推論〕。</summary>
         private void GaiaAppears()
@@ -898,6 +903,7 @@ namespace Simulant.Content.U7a.Presets
                 gaia.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
                 // 繁中服分支（2026-12-15）：喊聲「そりゃ！」〔推論，見 TransitionData.GaiaIcecrusherVoice〕。
                 Voice(gaia, TransitionData.GaiaIcecrusherVoice);
+                KneelGaiaAfterStrike();
             }
             else
             {

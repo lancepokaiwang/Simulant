@@ -61,6 +61,17 @@ namespace Simulant.Content.U7a.Data
         /// </summary>
         internal const uint GaiaIcecrusherVoice = 8205558;
 
+        /// <summary>
+        /// 使用者回報（2026-12-15）：蓋婭放完碎冰擊應該一直跪著，模擬裡跪下後下一秒就自己站起來。
+        /// 碎冰擊的結束動作（ActionTimeline 3205，mon_sp/[SKL_ID]/mon_sp005）播完就回到站姿，所以出招後把模型狀態設成單膝跪地：
+        /// 〔遊戲資料〕ModelState 1 → ActionTimeline 936（event_base/event_base_knee_suffering，常駐、循環）。
+        /// 做法同原作者凍結幻影姿勢（Scene.SpawnCrystal：先播動作，再 SetModelState）；用哪個跪姿是〔推論〕，待實測。
+        /// </summary>
+        internal const uint GaiaKneelModelState = 1;
+
+        /// <summary>出招後幾秒設跪姿〔推論〕：使用者說跪下後約一秒站起來；原作者凍結幻影是在動作開始後 1.084 秒。</summary>
+        internal const double GaiaKneelAfterStrike = 1.0;
+
         // ── P2→P3（零點＝融合的全體傷害，P3 完整的 0 秒）──
 
         /// <summary>

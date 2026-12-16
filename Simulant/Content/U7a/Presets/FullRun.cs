@@ -386,15 +386,16 @@ namespace Simulant.Content.U7a.Presets
         }
 
         /// <summary>
-        /// 補上表裡沒有的語音（繁中服分支，2026-12-15）。潘多拉出現後由她播，之前由輔助施法者播（看不到，只用來發聲）。voice 為 0 時不做事。
+        /// 補上表裡沒有的語音（繁中服分支，2026-12-15）。由場上看得到的首領發聲：合體前是希瓦·米特隆，潘多拉出現後是她
+        /// （原作者的語音都由看得到的角色播；看不到的輔助施法者能不能發聲沒有確認）。都沒有時才用輔助施法者。voice 為 0 時不做事。
         /// </summary>
         private void PlayTransitionVoice(uint voice)
         {
             if (voice == 0)
                 return;
-            var pandora = _shownPandora;
-            var source = pandora != null && pandora.IsActive
-                ? pandora
+            var speaker = _transitionSpeaker;
+            var source = speaker != null && speaker.IsActive
+                ? speaker
                 : Scene.Helpers.FirstOrDefault(helper => helper != null && helper.IsActive);
             if (source != null)
                 Voice(source, voice);
@@ -410,7 +411,7 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         private void PlayP4ToP5(SimActor usurper, SimActor oracle, double zeroAt, U7aPreset p5)
         {
-            _shownPandora = null;
+            _transitionSpeaker = usurper;
             bool Active(SimActor actor) => actor != null && actor.IsActive;
             void At(double offset, Action action, string name)
                 => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, zeroAt + offset), action, name);
@@ -465,6 +466,7 @@ namespace Simulant.Content.U7a.Presets
                     Play(boss, TransitionData.LeaveTimeline);
                     boss.Despawn(TransitionData.LeaveDespawnDelay, "P4→P5：回收希瓦·米特隆與暗之巫女");
                 }
+                _transitionSpeaker = null;
             }, "P4→P5：兩位首領合而為一（推論）");
             At(TransitionData.PandoraAppearsAt, () =>
             {
@@ -479,12 +481,12 @@ namespace Simulant.Content.U7a.Presets
                 pandora.EnableDraw();
                 Play(pandora, TransitionData.AppearTimeline);
                 p5.RevealedByTransition = true;
-                _shownPandora = pandora;
+                _transitionSpeaker = pandora;
             }, "P4→P5：潘多拉在場中出現（推論）");
         }
 
-        // P4→P5 演出中已經出現的潘多拉（補語音的發聲者），沒有時是 null。
-        private SimActor _shownPandora;
+        // P4→P5 補語音的發聲者（場上看得到的首領：希瓦·米特隆，之後是潘多拉），沒有時是 null。
+        private SimActor _transitionSpeaker;
 
         private void BeginPhase(U7aPreset phase, int index, double originAt)
         {

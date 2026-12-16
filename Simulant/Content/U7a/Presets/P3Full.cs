@@ -164,7 +164,8 @@ namespace Simulant.Content.U7a.Presets
             if (gaia != null && gaia.IsActive)
                 gaia.ActorSetPos(new Vector3(TransitionData.GaiaPosition, 0), TransitionData.GaiaHeading);
             else
-                Scene.SpawnGaia(TransitionData.GaiaPosition, TransitionData.GaiaHeading);
+                // 單獨練習：P2 結束時蓋婭跪著（碎冰擊之後，見 TransitionData.GaiaKneelModelState），生成後直接跪下。
+                Scene.SpawnGaia(TransitionData.GaiaPosition, TransitionData.GaiaHeading, _ => Scene.KneelGaia());
             // 繁中服分支（2026-12-15，使用者回報）：希瓦·米特隆留在場中、面朝南邊的蓋婭，融合時對她施法（UsurperCastsOnGaia）。
             // 全程從 P2 接過來時她已經在場中（Scene.TransitionShiva）；單獨練習時在這裡生成，不等她生成好。
             var shiva = Scene.TransitionShiva;

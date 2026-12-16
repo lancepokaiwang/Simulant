@@ -86,6 +86,15 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Gaia_stays_kneeling_after_her_strikes()
+        {
+            Assert.Equal(1u, TransitionData.GaiaKneelModelState);
+            Assert.Equal(1.0, TransitionData.GaiaKneelAfterStrike, 3);
+            // 第一次敲冰到水晶出現之間就要跪下。
+            Assert.True(TransitionData.GaiaKneelAfterStrike < TransitionData.GaiaCracksIceBeforeCrystals + 1.5);
+        }
+
+        [Fact]
         public void Junction_casts_on_gaia_then_she_becomes_the_oracle()
         {
             Assert.Equal(40179u, TransitionData.JunctionCastAction);
