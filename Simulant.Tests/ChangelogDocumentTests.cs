@@ -93,5 +93,14 @@ namespace Simulant.Tests
             Assert.False(ChangelogDocument.ShouldShowPopup("0.5.0-tc.9", "0.5.0-tc.10", Doc()));
             Assert.False(ChangelogDocument.ShouldShowPopup(null, "0.5.0-tc.9", null));
         }
+
+        // 開發中先加了這一版的標題、還沒寫內容：不跳空白視窗，也不會因此被記為看過。
+        [Fact]
+        public void ShouldShow_FalseWhenCurrentSectionEmpty()
+        {
+            var document = ChangelogDocument.Parse("## 0.5.0-tc.9（2026-12-20）\n\n  \n## 0.5.0-tc.8（2026-12-16）\n- 舊的\n");
+            Assert.NotNull(document.Find("0.5.0-tc.9"));
+            Assert.False(ChangelogDocument.ShouldShowPopup("0.5.0-tc.8", "0.5.0-tc.9", document));
+        }
     }
 }

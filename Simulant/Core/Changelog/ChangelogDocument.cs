@@ -85,6 +85,6 @@ namespace Simulant.Core.Changelog
         internal static bool ShouldShowPopup(string lastSeen, string currentLabel, ChangelogDocument document)
             => document != null && !string.IsNullOrEmpty(currentLabel) &&
                !string.Equals(lastSeen, currentLabel, StringComparison.Ordinal) &&
-               document.Find(currentLabel) != null;
+               !string.IsNullOrWhiteSpace(document.Find(currentLabel)?.Body);
     }
 }
