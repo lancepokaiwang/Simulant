@@ -32,7 +32,9 @@ namespace Simulant.Content.U5a.Presets
         {
         }
 
-        public override PhaseData Phase => Scene.P3时停;
+        // 2026-12-16 使用者回報：原本用「P3 時停」（天氣 72、時間停止的音樂），一進場就是時間停止的樣子，而且單獨練習時一路維持到 P3 結束。
+        // 改成一般的 P3 場地；時間停止的天氣只在全員凍結（+9.10～+18.10）時切換。
+        public override PhaseData Phase => Scene.P3;
         public override string Name => "P3 完整（至尊亞歷山大）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 16);
         public override string Description =>
@@ -216,6 +218,9 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 〔記錄檔〕P3 零點前還是 P2 的音樂（2D3），+7.98 才換成時間停止的音樂。全程串接時 P2 的音樂已經在播。
+            if (!Embedded)
+                Bgm(Scene.P2.BGM);
             // 〔記錄檔〕−6.34 場地效果（7 號播放 2／保存 4、2 號 P3 地板播放 2／保存 1）。
             ScheduleAtOrNow(-6.34, () =>
             {
@@ -601,6 +606,8 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕+9.10 全員 45F 時間停止 9 秒；場地效果 1 號播放 20／保存 10、2 號播放 80／保存 40。
             MapEffect(1, 0x20, 0x10);
             MapEffect(2, 0x80, 0x40);
+            // 〔推論〕記錄檔沒有天氣；照原作者 Scene 的「P3 時停」（天氣 72）在凍結時換天氣，解除時換回「P3」（天氣 71）。
+            Weather(Scene.P3时停.Weather);
             _frozen = RelativePositions();
             _bladeTargets.Clear();
             _freezeLocked = FreezeParty(StatusId.時間停止_45F, (float)(FreezeEnd - FreezeStart), Ap);
@@ -621,6 +628,7 @@ namespace Simulant.Content.U5a.Presets
         {
             // 〔記錄檔〕+18.10 音樂 2D5；場地效果 1 號播放 2／保存 1、2 號播放 20／保存 1。
             Bgm(Scene.P3.BGM);
+            Weather(Scene.P3.Weather);
             MapEffect(1, 2, 1);
             MapEffect(2, 0x20, 1);
             if (_freezeLocked || IsDemo || _frozen == null || !_frozen[Self].HasValue || !IsAlive(Self))

@@ -864,6 +864,19 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
+        /// <summary>換天氣（編號同原作者 Scene 的各階段）。失敗時只記警告。</summary>
+        protected void Weather(byte weather)
+        {
+            try
+            {
+                _host.EnvironmentService.SetWeather(weather);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"切換天氣 {weather} 失敗，機制仍會繼續：{error.Message}");
+            }
+        }
+
         /// <summary>
         /// 換到另一個階段的場地（地板、背景、天氣、音樂；資料在原作者 Scene 的 P1～P4）。做法同絕伊甸全程的 SwitchEnvironment。
         /// 失敗時只記警告，機制繼續。
