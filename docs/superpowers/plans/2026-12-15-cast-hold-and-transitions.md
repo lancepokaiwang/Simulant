@@ -142,6 +142,30 @@
 - [ ] **Step 3: 建置與全部測試。**
 - [ ] **Step 4: 提交**「全程 P4→P5：希瓦的演出招式與全隊擊倒」。
 
+### Task 6: 其他轉場（使用者 2026-12-15 追加：P1 到 P5 所有轉場都要做）
+
+FF Logs（9 場之一逐筆看過，邊界時間另以 9 場核對）：
+- P1→P2：絕命戰士「死亡」事件（不是傳送離場），2.19 秒後冰巫女可選中；中間沒有演出招式。
+- P2→P3：冰巫女身上的狀態 2056（無名稱、永久、作用不明）在絕對零度開始後 26.1 秒加上、碎冰擊命中（74.93）時解除；永久冰晶是「死亡」。
+- P3→P4：暗之巫女自己放記憶終結 40300（全體 40335 前 0.09 秒），之後無法選中；5.39 秒後 P4 希瓦可選中。
+
+**Files:** `P1Full.cs`、`U7aPreset.cs`、`P24AbsoluteZero.cs`、`P3Full.cs`、`TransitionData.cs`（加常數與測試）
+
+- [ ] **Step 1: 測試**（`TransitionDataTests`）：`ShivaFrozenStatus == 2056`、`ShivaFrozenStatusAt == 26.1`、`MemorysEndSelfBeforeRaidwide == 0.09`、`AppearTimeline == 7747`、`LeaveTimeline == 7737`、`DefeatFadeOutAfter == 0.3`〔推論〕。先看它失敗，再加常數。
+- [ ] **Step 2: P1 打倒**：照原作者潘朵拉的倒下寫法（`SetNetworkVitals(0)`、`ResetActionTimeline`、`DeathAnimation`、`SetStatus 2`、無法選中），`DefeatFadeOutAfter` 後 `DeadFadeOut`；拿掉 7737。
+- [ ] **Step 3: 首領出場**：`U7aPreset` 顯示 `TransitionRevealed` 的實體時（全程的 `EmbedPhase` 與單獨練習的 `ParksBosses`）播 `AppearTimeline`〔推論，同原作者冰巫女重新出現的做法〕；P3 暗之巫女在 `TargetableAt` 顯示時也播。
+- [ ] **Step 4: P2**：`ShivaFrozenStatusAt` 冰巫女加狀態 2056（永久），`GaiaHitAt` 解除；永久冰晶擊碎改成死亡動作（`TakeDamage(uint.MaxValue)`，同光水晶）。
+- [ ] **Step 5: P3 結束**：記憶終結結算前 `MemorysEndSelfBeforeRaidwide` 秒由暗之巫女本人 `ExecuteActionEffect(MemorysEnd)`；`BossLeavesAt` 播 `LeaveTimeline`〔推論〕。
+- [ ] **Step 6:** 建置、全部測試、提交「轉場：P1 首領倒下、首領出場動作、P2 冰封狀態、P3 記憶終結」。
+
+### Task 7: 讀條結束後施放者自己的出招（讀條後停頓的根本原因）
+
+保持詠唱姿勢後，施放者沒有送自己那一招的讀條，會在詠唱姿勢停 1 秒才收掉。
+
+- [ ] **Step 1:** 用 FF Logs 9 場列出每個首領讀條（begincast）結束後，同一施放者同一招的 cast 事件相隔幾秒（中位數）。
+- [ ] **Step 2:** 對照 U7a 預設：`executeOnFinish: false` 的首領讀條，之後沒有由同一角色送出同一招的，在 FF Logs 的時間補上本人的 `ExecuteActionEffect`（不重複送傷害判定）。
+- [ ] **Step 3:** 建置、全部測試、提交。
+
 ### Task 5: 文件與待辦
 
 **Files:**
