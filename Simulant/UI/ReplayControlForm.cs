@@ -127,7 +127,7 @@ namespace Simulant.UI
         /// <summary>拖曳中游標所在的紀錄時間；沒有拖曳時為 null。</summary>
         private double? _dragT;
 
-        /// <param name="seek">跳到某個時間：目標點（紀錄時間）、提前幾秒自動暫停、目標名稱（拖曳時為 null）。</param>
+        /// <param name="seek">跳到某個時間：目標點（紀錄時間）、起點至少要包含目標點前幾秒、目標名稱（拖曳時為 null）。</param>
         internal ReplayControlForm(ReplayControlModel model, Func<ReplayViewState> poll, Action<double, double, string> seek,
             Action play, Action pause, Action stop)
         {
@@ -231,7 +231,7 @@ namespace Simulant.UI
                 _seek?.Invoke(chapter.Target, chapter.IsMechanic ? ReplaySeek.ChapterPauseLead : 0, chapter.Name);
             };
             _toolTip.SetToolTip(_cbxChapter, "選一個段落或小機制，進度條的游標會跳過去；沒有在播時按「播放」開始，播放中會直接從那裡重新開始。" +
-                "小機制會在前 5 秒自動暫停。");
+                "從包含那一點的段落開頭開始，一路播下去。");
 
             var controls = new TableLayoutPanel
             {
@@ -448,7 +448,7 @@ namespace Simulant.UI
             _dragT = null;
             _timeline.Capture = false;
             HideTip();
-            // 拖曳不提前暫停：播到放開的那一點就停。
+            // 拖曳的點不提前（小機制才提前 5 秒選起點）；2026-12-16 起不自動暫停。
             _syncedChapter = null;
             _state = new ReplayViewState
             {
