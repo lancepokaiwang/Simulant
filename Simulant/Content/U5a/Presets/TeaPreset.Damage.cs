@@ -1,4 +1,4 @@
-using Simulant.Content.U5a.Data;
+﻿using Simulant.Content.U5a.Data;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation;
@@ -146,6 +146,21 @@ namespace Simulant.Content.U5a.Presets
         internal double PlayerDealt { get; private set; }
 
         private double DataTime => _owner.Now;
+
+        private bool Invulnerable
+        {
+            get
+            {
+                try
+                {
+                    return Actor.IsActive && Actor.Entity.HasStatus((uint)StatusId.無敵);
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            }
+        }
         private bool Scored => _owner.DamageModeActive;
         private int ScriptSlot => _owner.IsDemo ? -1 : _owner.Self;
 
@@ -161,8 +176,8 @@ namespace Simulant.Content.U5a.Presets
             if (Scored)
                 _owner.RegisterDamageTarget(Actor, amount =>
                 {
-                    // 紀錄裡沒有人打得到這個首領的時段（不可選中）不計算。
-                    if (!_running || !TeaDamageShare.Hittable(_data, DataTime))
+                    // 紀錄裡沒有人打得到這個首領的時段（不可選中）不計算；首領身上有無敵時也不計算（審查修正 2026-12-16，P3 神聖審判前的至尊亞歷山大）。
+                    if (!_running || !TeaDamageShare.Hittable(_data, DataTime) || Invulnerable)
                         return;
                     PlayerDealt += amount;
                     Hit(amount);

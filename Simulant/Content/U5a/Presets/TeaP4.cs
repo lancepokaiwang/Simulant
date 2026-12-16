@@ -148,6 +148,8 @@ namespace Simulant.Content.U5a.Presets
         private bool _verdictStillFirst;
         private bool _guidanceSpreadFirst;
         private int _stackFirst, _stackSecond;
+        /// <summary>群體斷罪讀條時決定的分組（true＝北組）；結算時沿用，點名者在結算前陣亡也不重新分組。</summary>
+        private bool[] _stackNorth;
         private AlphaRole[] _alpha = new AlphaRole[PartySize];
         private CloneSpot _alphaSafe;
         private bool _alphaMotion1, _alphaMotion2;
@@ -173,6 +175,7 @@ namespace Simulant.Content.U5a.Presets
             var stack = Shuffle(Random, PartySize);
             _stackFirst = stack[0];
             _stackSecond = stack[1];
+            _stackNorth = null;
             _alpha = AlphaRoles(Random);
             _alphaSafe = AlphaSafeCandidates[Random.Next(AlphaSafeCandidates.Length)];
             _alphaMotion1 = Random.Next(2) == 0;
@@ -219,8 +222,9 @@ namespace Simulant.Content.U5a.Presets
                 return;
             ScheduleAtOrNow(0, () =>
             {
-                foreach (var slot in AliveSlots)
-                    Status(slot, StatusId.擊倒, (float)KnockdownEndsAt, null);
+                // 審查修正（2026-12-16）：同 P3，用 SafeStatus（狀態會鎖移動，本機角色鎖不住時只記警告）。
+                foreach (var slot in AliveSlots.ToArray())
+                    SafeStatus(slot, StatusId.擊倒, (float)KnockdownEndsAt, null);
             }, "轉場的擊倒");
         }
 
@@ -255,6 +259,15 @@ namespace Simulant.Content.U5a.Presets
             DamageMessage("【完美亞歷山大】在時間切之前打倒了！記錄檔那一場在時間切時還剩約 1.5%，之後的演出沒有資料，本輪在這裡結束。", echo: true);
             FinishPhase();
         }
+        /// <summary>月環的聚集點：落點離中心超過 17 米時沿半徑往內收（月環內圈 6 米〔推論〕，收 2 米仍在內圈裡）。</summary>
+        private static Vector2 DonutGatherPoint(Vector2 landing)
+        {
+            const float limit = 17f;
+            var offset = landing - Center;
+            var distance = offset.Length();
+            return distance <= limit ? landing : Center + offset / distance * limit;
+        }
+
         private SimActor Clone(int index) => Actor(CloneKeys[index]);
         private SimActor Member(int slot) => Scene.Party[slot];
 
@@ -608,6 +621,7 @@ namespace Simulant.Content.U5a.Presets
                 foreach (var slot in targets)
                     Icon(slot, 0x3E);
                 var north = targets.Length == 2 ? GuidanceStackNorth(targets[0], targets[1]) : Enumerable.Range(0, PartySize).Select(slot => slot < 4).ToArray();
+                _stackNorth = north;
                 MoveAll(slot => Spot(north[slot] ? GuidanceNorthStack : GuidanceSouthStack, 0.8f), resolveAt - 0.5, holdUntil);
                 _stackFirst = targets.Length > 0 ? targets[0] : _stackFirst;
                 _stackSecond = targets.Length > 1 ? targets[1] : _stackSecond;
@@ -623,7 +637,9 @@ namespace Simulant.Content.U5a.Presets
                     return;
                 }
                 var targets = new[] { _stackFirst, _stackSecond }.Distinct().Where(IsAlive).ToArray();
-                var north = targets.Length == 2 ? GuidanceStackNorth(targets[0], targets[1]) : Enumerable.Range(0, PartySize).Select(slot => slot < 4).ToArray();
+                // 審查修正（2026-12-16）：沿用讀條時的分組（隊員照它站）；從中途開始沒有讀條時才重新算。
+                var north = _stackNorth
+                    ?? (targets.Length == 2 ? GuidanceStackNorth(targets[0], targets[1]) : Enumerable.Range(0, PartySize).Select(slot => slot < 4).ToArray());
                 RunZones("群體斷罪", HitKind.Magic, Boss(), GuidanceStatus, targets.Select(target =>
                 {
                     var group = Enumerable.Range(0, PartySize).Where(slot => north[slot] == north[target] && IsAlive(slot)).ToArray();
@@ -1058,7 +1074,8 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(BetaGuidanceAt, BetaGuidance, _betaSpread ? "個體斷罪" : "群體斷罪");
             timeline.At(BetaGuidanceAt + 0.1, () =>
             {
-                var landing = DonutLanding();
+                // 審查修正（2026-12-16）：落點在場邊（離中心約 18.5 米）時，聚集點往中心收到 17 米內，加上 1.5 米的散布也不會碰到電網〔自訂〕。
+                var landing = DonutGatherPoint(DonutLanding());
                 MoveAll(slot => Spot(landing, 1.5f), BetaDonutAt - 0.4, BetaDonutAt + 0.5, urgent: true);
             }, "進月環");
             timeline.At(BetaDonutAt, () =>
@@ -1346,8 +1363,8 @@ namespace Simulant.Content.U5a.Presets
                 Bgm(0x2C9);
                 Raidwide(Boss(), ActionId.時間牢獄);
                 FreezeCell(PrisonCells.Length - 1, PrisonFreezeParam);
+                // 審查修正（2026-12-16）：只判全滅，不呼叫 FinishPhase（否則同時送出「本輪機制已結束」，連續練習會當成完成）。
                 EnrageWipe("時間牢獄", "時間牢獄讀條結束（時間切）。");
-                FinishPhase();
             }, "時間牢獄（時間切）");
         }
 
@@ -1359,8 +1376,8 @@ namespace Simulant.Content.U5a.Presets
                 .OrderBy(slot => Vector2.Distance(Member(slot).JudgementPosition, position)).ToArray();
             if (inside.Length == 0)
                 return;
-            Status(inside[0], StatusId.時間停止_875, 9999, null);
-            Status(inside[0], StatusId.未命名_808, 9999, null, param);
+            SafeStatus(inside[0], StatusId.時間停止_875, 9999, null);
+            SafeStatus(inside[0], StatusId.未命名_808, 9999, null, param);
         }
 
         // ── 判定：分種類的受傷加重（繁中服分支）──

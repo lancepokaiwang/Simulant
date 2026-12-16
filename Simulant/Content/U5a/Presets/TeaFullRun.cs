@@ -93,7 +93,18 @@ namespace Simulant.Content.U5a.Presets
                     Complete();
             };
             _host.LogSim($"【全程】{part.Name} 開始（全程 {Now:0.0} 秒，記錄檔 {PartStartsAt(index):0.0} 秒）。");
-            part.EmbedStart(index == 0 ? Origin : Scheduler.ElapsedSeconds);
+            // 審查修正（2026-12-16）：零點用預計的時間（上一個階段的零點＋長度），差 0.5 秒內時不累積排程延遲與 P1 的 0.01 秒；
+            // 差太多（上一個階段提早結束）時用現在。
+            var origin = Scheduler.ElapsedSeconds;
+            if (index == 0)
+                origin = Origin;
+            else if (_parts[index - 1].EmbedDuration > 0)
+            {
+                var planned = _parts[index - 1].Origin + _parts[index - 1].EmbedDuration;
+                if (Math.Abs(planned - origin) <= 0.5)
+                    origin = planned;
+            }
+            part.EmbedStart(origin);
             // 下一個階段零點前的轉場（首領登場、臺詞、場地效果）照記錄檔的時間先排好，落在本階段的最後幾秒。
             if (index + 1 < _parts.Length && part.EmbedDuration > 0)
                 _parts[index + 1].EmbedPreludeAhead(part.Origin + part.EmbedDuration);
