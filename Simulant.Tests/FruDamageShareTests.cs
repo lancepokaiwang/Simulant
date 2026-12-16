@@ -17,6 +17,19 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void 永久冰晶練習者少打一些時碎冰擊後隊伍在無盡冰河讀完前補完()
+        {
+            // 2026-12-16 使用者回報（ST 暗騎，P2-4 單獨）：直接傷害 145416，紀錄同位置 174584；碎冰擊後剩 0.0～1.0% 卻判定全滅。
+            // 模擬時間：碎冰擊命中 74.84、無盡冰河讀完 76.75，紀錄時間比模擬多約 1.3 秒（模擬的光水晶比紀錄早倒，見 StartIceVeilHealth）。
+            var veil = FruDamageData.IceVeil;
+            const double shortfall = 174584 - 145416;
+            var gaiaHit = veil.MaxHp * 0.5;
+            // 最壞情況：碎冰擊剛好在紀錄結束那一刻命中，之後只剩 1.9 秒。
+            var beforeEnrage = FruDamageShare.Total(veil, veil.LogEndsAt + 1.9) - shortfall + gaiaHit;
+            Assert.True(beforeEnrage >= veil.MaxHp);
+        }
+
+        [Fact]
         public void 照紀錄每半秒扣血到紀錄結束時血量剛好歸零()
         {
             // 2026-12-12 示範模式全程：P1 首領顯示 0.0% 卻沒有被打倒。分段扣的浮點誤差會留下比 1 點還少的血量。
@@ -64,7 +77,8 @@ namespace Simulant.Tests
         public void 紀錄的首領倒下後模擬隊員照倒下前的速度繼續打()
         {
             // 2026-12-14 使用者要求：練習者的份不夠時首領晚一點倒（同實戰），不是紀錄一結束其他人就停手。
-            foreach (var target in new[] { FruDamageData.P1, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5 })
+            // 2026-12-16：永久冰晶（紀錄裡被蓋婭的碎冰擊打碎）也延續，否則碎冰擊後只剩練習者在打（使用者回報剩 0～1% 還是全滅）。
+            foreach (var target in new[] { FruDamageData.P1, FruDamageData.P4Usurper, FruDamageData.P4Oracle, FruDamageData.P5, FruDamageData.IceVeil })
             {
                 Assert.True(target.TailTotal > 0);
                 Assert.True(target.TailDirect.Sum() <= target.TailTotal);
@@ -73,8 +87,8 @@ namespace Simulant.Tests
                     Assert.Equal(4 * target.TailDirect[slot],
                         FruDamageShare.Direct(target, slot, target.LogEndsAt + 4) - FruDamageShare.Direct(target, slot, target.LogEndsAt), 3);
             }
-            // 沒有被隊伍打倒的不延續：P2 冰巫女、P3 換階段時還有血，永久冰晶是蓋婭打碎的。
-            foreach (var target in new[] { FruDamageData.P2, FruDamageData.IceVeil, FruDamageData.P3 })
+            // 沒有被打倒的不延續：P2 冰巫女、P3 換階段時還有血。
+            foreach (var target in new[] { FruDamageData.P2, FruDamageData.P3 })
             {
                 Assert.Equal(0, target.TailTotal);
                 Assert.Equal(FruDamageShare.Total(target, target.LogEndsAt), FruDamageShare.Total(target, target.LogEndsAt + 10), 3);
