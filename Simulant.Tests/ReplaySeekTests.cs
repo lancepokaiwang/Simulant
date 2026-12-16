@@ -52,12 +52,22 @@ namespace Simulant.Tests
             Assert.Equal(64.0, plan.PauseAt);
         }
 
+        // 設計第 1 節：被略過的段落最後一個判定要在起點的零點以前。樂園絕技（P11）最後在 64.87 判定，
+        // 光輪召喚（63.52）開始時會切掉它，所以光輪召喚範圍內的點都從樂園絕技開始。
         [Fact]
-        public void PlanFor_AfterTailEnds_StartsAtLaterSegment()
+        public void PlanFor_SkippedSegmentJudgesAfterOrigin_StartsAtEarlierSegment()
         {
             var plan = Plan(P1Record(), 70);
-            Assert.Equal(P12b, plan.Start.Key);
+            Assert.Equal(P11, plan.Start.Key);
             Assert.Equal(70, plan.PauseAt);
+        }
+
+        [Fact]
+        public void PlanFor_SkippedSegmentsDoneBeforeOrigin_StartsAtLaterSegment()
+        {
+            var plan = Plan(P1Record(), 110);
+            Assert.Equal(P13, plan.Start.Key);
+            Assert.Equal(110, plan.PauseAt);
         }
 
         [Fact]
@@ -65,6 +75,15 @@ namespace Simulant.Tests
         {
             Assert.Equal(P11, Plan(P1Record(withSegments: false), 64.0).Start.Key);
             Assert.Equal(P12b, Plan(P1Record(withSegments: false), 69).Start.Key);
+        }
+
+        // 舊紀錄選段落（目標點就是段落零點）：從這一段開始、不暫停，不套用 5 秒規則。
+        [Fact]
+        public void PlanFor_LegacyRecord_SegmentOrigin_NoPause()
+        {
+            var plan = Plan(P1Record(withSegments: false), 45.7324);
+            Assert.Equal(P11, plan.Start.Key);
+            Assert.Null(plan.PauseAt);
         }
 
         [Fact]

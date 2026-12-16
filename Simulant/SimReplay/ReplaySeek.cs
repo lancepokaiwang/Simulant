@@ -54,8 +54,13 @@ namespace Simulant.SimReplay
         {
             var candidates = segments.Where(segment => segment.IsEntryPoint).OrderByDescending(segment => segment.RecordedOrigin);
             if (!HasSegmentJudgements(record))
-                return candidates.FirstOrDefault(segment => segment.RecordedOrigin <= target - LegacyStartLead + SameTime &&
+            {
+                // 選段落（目標點就是某個進入點的零點）時從那一段開始，和舊版「從這段開始」相同；其他點用 5 秒規則。
+                var exact = candidates.FirstOrDefault(segment => Math.Abs(segment.RecordedOrigin - target) < SameTime &&
                     segment.RecordedOrigin <= watchFrom + SameTime);
+                return exact ?? candidates.FirstOrDefault(segment => segment.RecordedOrigin <= target - LegacyStartLead + SameTime &&
+                    segment.RecordedOrigin <= watchFrom + SameTime);
+            }
 
             var lastJudgement = new Dictionary<(string, int), double>();
             foreach (var judgement in record.Judgements)
@@ -70,9 +75,10 @@ namespace Simulant.SimReplay
             {
                 if (candidate.RecordedOrigin > watchFrom + SameTime)
                     continue;
-                // 從這一段開始會略過的段落，在使用者開始看的那一刻之前都要已經結算完（重疊的尾巴不能被切掉）。
+                // 設計第 1 節：從這一段開始會略過的段落，最後一個判定都要在這一段的零點以前（重疊的尾巴不能被切掉，
+                // 否則尾巴造成的陣亡、易傷都不會發生，後面的結果和紀錄不同）。
                 var cutsTail = Skipped(segments, candidate).Any(skipped =>
-                    lastJudgement.TryGetValue(skipped, out var last) && last >= watchFrom);
+                    lastJudgement.TryGetValue(skipped, out var last) && last >= candidate.RecordedOrigin);
                 if (!cutsTail)
                     return candidate;
             }
