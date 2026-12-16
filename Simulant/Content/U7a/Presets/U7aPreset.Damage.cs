@@ -170,20 +170,8 @@ namespace Simulant.Content.U7a.Presets
         /// 讓時間軸的節點在 active 回傳 false 之後不再執行（整場串接時，提早結束的階段剩下的節點不能留到下一個階段）。
         /// 節點自己另外排的後續動作（例如輪詢）不受影響。
         /// </summary>
-        internal static SimTimeline Guard(SimTimeline timeline, Func<bool> active)
-        {
-            var guarded = new SimTimeline();
-            foreach (var node in timeline.Snapshot())
-            {
-                var action = node.Action;
-                guarded.At(node.Seconds, () =>
-                {
-                    if (active())
-                        action();
-                }, node.Name);
-            }
-            return guarded;
-        }
+        /// 繁中服分支（重播跳轉）：實作移到 SegmentGate.Guard，重播接續時的過濾才看得到被擋住的節點屬於哪個段落。
+        internal static SimTimeline Guard(SimTimeline timeline, Func<bool> active) => SegmentGate.Guard(timeline, active);
 
         internal bool EmbedCancelled => _embedCancelled;
 

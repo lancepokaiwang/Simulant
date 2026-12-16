@@ -79,6 +79,23 @@ namespace Simulant.Simulation
             return wrapped;
         }
 
+        /// <summary>
+        /// 讓時間軸的節點在 active 回傳 false 之後不再執行（整場串接時，提早結束的階段剩下的節點不能留到下一個階段）。
+        /// 節點自己另外排的後續動作（例如輪詢）不受影響。
+        /// </summary>
+        internal static SimTimeline Guard(SimTimeline timeline, Func<bool> active)
+        {
+            if (timeline == null)
+                throw new ArgumentNullException(nameof(timeline));
+            if (active == null)
+                throw new ArgumentNullException(nameof(active));
+            // 用具名的包裝而不是閉包：重播接續的過濾（OwnerOf／OwnersOf）要能看穿它，找到裡面的段落閘門。
+            var guarded = new SimTimeline();
+            foreach (var node in timeline.Snapshot())
+                guarded.At(node.Seconds, new GuardedAction(active, node.Action).Run, node.Name);
+            return guarded;
+        }
+
         /// <summary>直接在 segment 的閘門裡執行（不經時間軸的地方用，例如串接時立即執行的開場動作）。</summary>
         internal static void Run(SegmentStreams segment, Action action)
         {
@@ -88,16 +105,12 @@ namespace Simulant.Simulation
                 new GatedAction(segment, action).Run();
         }
 
-        /// <summary>節點最內層的段落；沒有閘門時為 null（最上層）。</summary>
+        /// <summary>節點最內層的段落；沒有閘門時為 null（最上層）。會看穿 <see cref="Guard"/> 的包裝。</summary>
         internal static SegmentStreams OwnerOf(SimTimeline.Node node)
         {
             SegmentStreams owner = null;
-            var action = node?.Action;
-            while (action?.Target is GatedAction gated)
-            {
-                owner = gated.Segment;
-                action = gated.Inner;
-            }
+            foreach (var segment in OwnersOf(node))
+                owner = segment;
             return owner;
         }
 
@@ -130,10 +143,35 @@ namespace Simulant.Simulation
         private static IEnumerable<SegmentStreams> OwnersOf(SimTimeline.Node node)
         {
             var action = node?.Action;
-            while (action?.Target is GatedAction gated)
+            while (action != null)
             {
-                yield return gated.Segment;
-                action = gated.Inner;
+                if (action.Target is GatedAction gated)
+                {
+                    yield return gated.Segment;
+                    action = gated.Inner;
+                }
+                else if (action.Target is GuardedAction guarded)
+                    action = guarded.Inner;
+                else
+                    yield break;
+            }
+        }
+
+        private sealed class GuardedAction
+        {
+            private readonly Func<bool> _active;
+            internal readonly Action Inner;
+
+            internal GuardedAction(Func<bool> active, Action inner)
+            {
+                _active = active;
+                Inner = inner ?? throw new ArgumentNullException(nameof(inner));
+            }
+
+            internal void Run()
+            {
+                if (_active())
+                    Inner();
             }
         }
 

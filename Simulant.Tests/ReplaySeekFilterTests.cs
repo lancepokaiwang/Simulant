@@ -52,6 +52,30 @@ namespace Simulant.Tests
             Assert.DoesNotContain("P10 結算", names);
         }
 
+        // 整場串接把整個 P1 包在 Guard 裡（FullRun）：過濾仍要看得到裡面的段落。
+        [Fact]
+        public void Filter_KeepsStartSegmentPreludeInsideGuard()
+        {
+            var names = SegmentGate.FilterForReplaySeek(SegmentGate.Guard(Timeline(), () => true), 31,
+                    segment => segment == P10, owner => owner != null && owner != Root)
+                .Snapshot().Select(node => node.Name).ToArray();
+            Assert.Contains("P11 開場", names);
+            Assert.DoesNotContain("P10 開場", names);
+        }
+
+        [Fact]
+        public void Guard_StopsNodesWhenInactive()
+        {
+            var ran = 0;
+            var active = true;
+            var guarded = SegmentGate.Guard(SegmentGate.Wrap(new SimTimeline().At(0, () => ran++, "x"), P11), () => active);
+            var action = guarded.Snapshot().Single().Action;
+            action();
+            active = false;
+            action();
+            Assert.Equal(1, ran);
+        }
+
         [Fact]
         public void Filter_KeepsLaterSegments()
         {
