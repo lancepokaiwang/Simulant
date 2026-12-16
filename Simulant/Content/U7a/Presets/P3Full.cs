@@ -157,6 +157,14 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareAdditionalActors(Action ready)
         {
+            // 繁中服分支（2026-12-15）：轉場演出的蓋婭站在場中往南 10 米、面北（P2 永久冰晶擊碎時的位置），
+            // 暗之巫女出現時回收（見 TargetableAt）。全程從 P2 接過來時她已經在那裡；單獨練習時在這裡生成，不等她生成好。
+            var gaia = Scene.Gaia;
+            if (gaia != null && gaia.IsActive)
+                gaia.ActorSetPos(new Vector3(TransitionData.GaiaPosition, 0), TransitionData.GaiaHeading);
+            else
+                Scene.SpawnGaia(TransitionData.GaiaPosition, TransitionData.GaiaHeading);
+
             var parts = Parts.ToArray();
             void Next(int index)
             {
@@ -204,6 +212,8 @@ namespace Simulant.Content.U7a.Presets
             }, "融合：全體傷害");
             timeline.At(TargetableAt, () =>
             {
+                // 繁中服分支（2026-12-15）：〔FF Logs〕暗之巫女在蓋婭站的位置 (100, 110) 面北出現；蓋婭同一刻回收〔推論〕。
+                Scene.ReleaseGaia();
                 Scene.Oracle.EnableDraw();
                 Scene.Oracle.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Oracle);

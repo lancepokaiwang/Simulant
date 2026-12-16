@@ -96,6 +96,12 @@ namespace Simulant.Content.U7a
         internal SimActor Oracle { get; private set; }
         internal SimActor Shiva { get; private set; }
         internal SimActor Wyrm { get; private set; }
+
+        /// <summary>
+        /// 轉場演出用的蓋婭（繁中服分支，2026-12-15）：P2 絕對零度～永久冰晶時登場，P3 暗之巫女在她的位置出現時回收。
+        /// 跨階段保留（ClearPhaseActors 不回收）；沒有生成時是 null。
+        /// </summary>
+        internal SimActor Gaia { get; private set; }
         internal 未来的碎片 Crystal { get; private set; }
 
         /// <summary>在同一节点播放 NPC 语音并记录喊话。</summary>
@@ -417,6 +423,9 @@ namespace Simulant.Content.U7a
             keep.UnionWith(Helpers);
             if (LocalPlayer != null)
                 keep.Add(LocalPlayer);
+            // 繁中服分支（2026-12-15）：轉場演出用的蓋婭跨階段保留，由 P3 完整在暗之巫女出現時回收。
+            if (Gaia != null)
+                keep.Add(Gaia);
             foreach (var actor in EntityManager.SnapshotActors())
             {
                 if (keep.Contains(actor) || actor.PetOwner.HasValue || !actor.IsActive)
@@ -441,26 +450,63 @@ namespace Simulant.Content.U7a
         /// <summary>在通关场景北侧生成琳和盖娅。</summary>
         internal void SpawnClearActors()
         {
-            Spawn(17830, GaiaNameId, 99, 0.83f,
-                new uint[] { 0x10001, 0x10001, 0x10001, 0x10001, 0x10001, 0, 0, 0, 0, 0 });
+            Spawn(GaiaBaseId, GaiaNameId, 99, GaiaScale, GaiaEquipment);
             Spawn(10069, RyneNameId, 101, 0.84f,
                 new uint[] { 0, 0x123C8, 0x126AF, 0x123C8, 0x123C8, 0, 0, 0, 0, 0 });
 
             void Spawn(uint baseId, uint nameId, float x, float scale, uint[] equipment)
             {
-                var spec = new NetworkNpcSpawnSpec
-                {
-                    BNpcBaseId = baseId,
-                    BNpcNameId = nameId,
-                    Pos = new Vector3(x, 92.5f, 0),
-                    Equipment = equipment,
-                    DisplayFlags = 0x40008,
-                    CharacterDataFlags = 0,
-                    Targetable = false,
-                    EnemyListVisibility = false
-                };
-
+                var spec = StoryNpcSpec(baseId, nameId, new Vector3(x, 92.5f, 0), 0, equipment);
                 EntityManager.SpawnNetworkBNpc(spec, actor => actor.Entity.Scale = scale);
+            }
+        }
+
+        // 繁中服分支（2026-12-15）：蓋婭的外觀抽出來，轉場演出（SpawnGaia）和原作者的通關場景共用同一份。
+        private const uint GaiaBaseId = 17830;
+        private const float GaiaScale = 0.83f;
+        private static readonly uint[] GaiaEquipment = { 0x10001, 0x10001, 0x10001, 0x10001, 0x10001, 0, 0, 0, 0, 0 };
+
+        /// <summary>通關場景的琳與蓋婭用的生成參數（原作者的寫法，繁中服分支抽成方法）。</summary>
+        private static NetworkNpcSpawnSpec StoryNpcSpec(uint baseId, uint nameId, Vector3 position, float heading, uint[] equipment)
+            => new NetworkNpcSpawnSpec
+            {
+                BNpcBaseId = baseId,
+                BNpcNameId = nameId,
+                Pos = position,
+                Heading = heading,
+                Equipment = equipment,
+                DisplayFlags = 0x40008,
+                CharacterDataFlags = 0,
+                Targetable = false,
+                EnemyListVisibility = false
+            };
+
+        /// <summary>
+        /// 生成轉場演出用的蓋婭（繁中服分支，2026-12-15）：外觀同原作者的通關場景，不可選中、不在敵對列表。
+        /// 只是演出，呼叫端不必等她生成好（生成失敗也不影響機制）。
+        /// </summary>
+        internal void SpawnGaia(Vector2 position, float heading, Action<SimActor> ready = null)
+            => SpawnMechanicActor(StoryNpcSpec(GaiaBaseId, GaiaNameId, new Vector3(position, 0), heading, GaiaEquipment), actor =>
+            {
+                actor.Entity.Scale = GaiaScale;
+                Gaia = actor;
+                ready?.Invoke(actor);
+            });
+
+        /// <summary>回收轉場演出用的蓋婭（繁中服分支，2026-12-15）。沒有蓋婭時不做事。</summary>
+        internal void ReleaseGaia()
+        {
+            var gaia = Gaia;
+            Gaia = null;
+            if (gaia == null || !gaia.IsActive)
+                return;
+            try
+            {
+                gaia.Despawn();
+            }
+            catch (Exception)
+            {
+                // 回收失敗不影響機制；本輪結束時會統一清理。
             }
         }
 

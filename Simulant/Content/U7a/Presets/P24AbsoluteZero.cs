@@ -36,7 +36,7 @@ namespace Simulant.Content.U7a.Presets
         public override PhaseData Phase => Scene.P2;
         public override string Name => "P2-4 絕對零度～永久冰晶";
         public override string Author => "Claude（依 BossMod、cactbot、遊戲資料與日野攻略）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 14);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 15);
         public override string Description =>
             "繁中版新增。時間照一份公開通關紀錄（FF Logs）校正過，位置取自公開資料，沒有在遊戲裡實測。不計算血量：光水晶與永久冰晶照那一場的時間倒下。\n\n" +
             "絕對零度讀條 10 秒，全體傷害後從場中擊退 10 米並凍結約 16 秒。之後場上出現四個光水晶（正點）與四個暗水晶（斜點）。\n" +
@@ -44,7 +44,9 @@ namespace Simulant.Content.U7a.Presets
             "· 暗水晶：對最近的人放細長扇形（3.3 秒後發動）。扇形不能打到光水晶和其他人。\n\n" +
             "日野站位：近戰在正點引導光水晶的圓圈，MT 北、ST 南、D1 西、D2 東，各自在自己的光水晶外側；\n" +
             "遠程在斜點引導暗水晶的扇形，D3 西北、H2 東北、H1 西南、D4 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
-            "只判定你自己：踩到圓圈、出血區域，被別人的扇形打到，或你引導的扇形打到光水晶或其他人時提示。";
+            "只判定你自己：踩到圓圈、出血區域，被別人的扇形打到，或你引導的扇形打到光水晶或其他人時提示。\n\n" +
+            "演出：冰巫女（琳）冰封後留在永久冰晶裡；蓋婭在場中往南 10 米出現、連線永久冰晶，最後用碎冰擊打碎它。" +
+            "時間、位置、連線照 FF Logs；蓋婭出現的方式和琳留在冰裡是推論。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
 
@@ -65,7 +67,8 @@ namespace Simulant.Content.U7a.Presets
         private const uint Icecrusher = 0x9CB9;
 
         // ── 時間 ──以絕對零度開始讀條為 0 秒。〔FF Logs〕除註明的以外都是那份通關紀錄的實測值（開始讀條的時間）。
-        private const float CastSeconds = 10;
+        // 繁中服分支（2026-12-15）：讀條 9.7 秒〔FF Logs 9 場〕（原本 10 秒）。
+        private const float CastSeconds = TransitionData.AbsoluteZeroCastSeconds;
         private const double RaidwideAt = 10.9;
         private const double KnockbackAt = 13.2;
         private const double FreezeAt = 13.71;
@@ -181,6 +184,9 @@ namespace Simulant.Content.U7a.Presets
                 Spawn(DarkCrystalBase, DarkCrystalName, DarkCrystalModel, actor => _dark[index] = actor);
             }
             Spawn(IceVeilBase, IceVeilName, IceVeilModel, actor => _iceVeil = actor);
+            // 繁中服分支（2026-12-15）：轉場演出的蓋婭停在場外，冰封後才出現（見 GaiaAppears）。只是演出，不等她生成好。
+            if (Scene.Gaia == null)
+                Scene.SpawnGaia(Parked, TransitionData.GaiaHeading);
 
             void Spawn(uint baseId, uint nameId, ushort model, Action<SimActor> assign, uint maxHp = 10000)
                 => Scene.SpawnMechanicActor(new NetworkNpcSpawnSpec
@@ -272,16 +278,25 @@ namespace Simulant.Content.U7a.Presets
         {
             var timeline = new SimTimeline()
                 .At(0, () => CastFrom(Scene.Shiva, (ActionId)AbsoluteZero, CastSeconds), "絕對零度讀條")
-                // 〔FF Logs 兩場〕冰巫女在絕對零度讀完的那一刻（讀條開始後約 10.0 秒、全體傷害前 0.9 秒）變成無法選中。
-                .At(RaidwideAt - 0.9, () => Scene.Shiva.SetTargetable(false), "冰巫女無法選中")
+                // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕冰巫女本人在 9.97 秒放絕對零度（0x9D20，結束動作 mon_sp004），同一刻無法選中；
+                // 全體傷害 0x9D8D 是輔助角色放的。原本這一下沒有送，全體傷害由冰巫女本人放。
+                .At(TransitionData.AbsoluteZeroResolveAt, () =>
+                {
+                    Scene.Shiva.ExecuteActionEffect(AbsoluteZero, Scene.Shiva, null, null, 1, 2.1f);
+                    Scene.Shiva.SetTargetable(false);
+                }, "冰巫女放絕對零度，無法選中")
                 .At(RaidwideAt, () =>
                 {
-                    Scene.Shiva.ExecuteActionEffect(AbsoluteZeroHit, Scene.Shiva, null, AliveParty, 8, 2.1f);
+                    var helper = Scene.PlaceHelper(0, Center);
+                    helper.ExecuteActionEffect(AbsoluteZeroHit, helper, null, AliveParty, 8, 2.1f);
                     // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。0x9D8D＝40333。
                     IncomingHit(AbsoluteZeroHit, "絕對零度", AliveParty);
                 }, "絕對零度全體傷害")
                 .At(KnockbackAt, SwellingFrostKnockback, "擊退並凍結")
                 .At(FreezeAt, FreezeArena, "冰巫女被冰封，場地結冰")
+                .At(FreezeAt + TransitionData.GaiaAppearsAfterFreeze, GaiaAppears, "蓋婭出現（推論）")
+                .At(TransitionData.GaiaTetherAt, () => TetherIfActive(Scene.Gaia, _iceVeil, TransitionData.GaiaTether), "蓋婭連線永久冰晶")
+                .At(TransitionData.CrystalTethersAt, TetherCrystalsToIceVeil, "光水晶與暗水晶連線永久冰晶")
                 .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
                     CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
                 .At(CrystalsAppearAt, ShowCrystals, "光水晶與暗水晶出現")
@@ -347,13 +362,58 @@ namespace Simulant.Content.U7a.Presets
 
             Scene.Shiva.StopCasting();
             Scene.Shiva.SetTargetable(false);
-            Scene.Shiva.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+            // 繁中服分支（2026-12-15）：冰巫女不再隱藏，留在場中被冰封〔推論：琳在冰裡〕，永久冰晶被擊碎時才隱藏（BreakIceVeil）。
             Scene.SetCombatTarget(null);
             // 場地效果的編號與數值取自原作者的 Scene.P25 與「P2-1 鑽石星塵」。
             Scene.PlayMapEffect(0x17, 0x20, 16);
             Scene.PlayMapEffect(0x18, 0x2, 1);
             _floorFrozen = true;
             _iceVeil.ActorSetPos(new Vector3(Center, 0), 0);
+        }
+
+        // ── 轉場演出：蓋婭（繁中服分支，2026-12-15）──
+
+        /// <summary>蓋婭在場中往南 10 米面北出現〔FF Logs：碎冰擊時的位置〕，播放 7747（warp/warp_end）〔推論〕。</summary>
+        private void GaiaAppears()
+        {
+            var gaia = Scene.Gaia;
+            if (gaia == null || !gaia.IsActive)
+            {
+                _host.LogVerbose("[絕對零度] 蓋婭沒有生成，略過她的演出。");
+                return;
+            }
+            gaia.ActorSetPos(new Vector3(TransitionData.GaiaPosition, 0), TransitionData.GaiaHeading);
+            Play(gaia, 7747);
+        }
+
+        private static void TetherIfActive(SimActor source, SimActor target, uint tetherId)
+        {
+            if (source != null && source.IsActive && target != null && target.IsActive)
+                source.TetherTo(target, tetherId);
+        }
+
+        /// <summary>〔FF Logs〕光水晶、暗水晶都連線 8 到永久冰晶；光水晶之後在連線攻擊開始時換成 84（AttachRayTethers）。</summary>
+        private void TetherCrystalsToIceVeil()
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                if (_lightAlive[i])
+                    TetherIfActive(_light[i], _iceVeil, TransitionData.IceTether);
+                TetherIfActive(_dark[i], _iceVeil, TransitionData.IceTether);
+            }
+        }
+
+        /// <summary>
+        /// 最後一個光水晶倒下時〔FF Logs：同一刻〕，兩個暗水晶連線 37 到蓋婭，另兩個連到其他暗水晶。
+        /// 哪幾個沒有資料〔推論〕：南側兩個（索引 1 西南、2 東南，離蓋婭近）連到蓋婭，北側兩個連到同一側南邊的（西北→西南、東北→東南）。
+        /// </summary>
+        private void TetherDarkCrystalsToGaia()
+        {
+            var gaia = Scene.Gaia;
+            TetherIfActive(_dark[1], gaia, TransitionData.DarkCrystalTether);
+            TetherIfActive(_dark[2], gaia, TransitionData.DarkCrystalTether);
+            TetherIfActive(_dark[0], _dark[1], TransitionData.DarkCrystalTether);
+            TetherIfActive(_dark[3], _dark[2], TransitionData.DarkCrystalTether);
         }
 
         private void ShowCrystals()
@@ -763,6 +823,7 @@ namespace Simulant.Content.U7a.Presets
             // 〔攻略：tuufless FRU P2〕四個光水晶倒下後蓋婭喊「My power surges!」，日語語音 8205557「力があふれる」。
             // 灰機 wiki：蓋婭（四個暗水晶都沒有被破壞時）的喊話 18313「力量湧現出來了！」，連同文字一起顯示。
             Scene.Yell(_iceVeil, 8205557, (ushort)GaiaName, 18313);
+            TetherDarkCrystalsToGaia();
             _host.LogSim(DamageActive
                 ? "四個光水晶都倒下了。永久冰晶要打到 50% 以下，蓋婭的碎冰擊會打掉 50%；在無盡冰河讀完前沒倒下就全滅。"
                 : "四個光水晶都倒下了。實戰這時永久冰晶才打得動，要在時間切讀完前打到 50% 以下；模擬不計算永久冰晶的血量。");
@@ -787,10 +848,21 @@ namespace Simulant.Content.U7a.Presets
             {
                 crystal.StopCasting();
                 crystal.SetTargetable(false);
+                crystal.CancelTether();
             }
-            // 蓋婭本人沒有生成（她的外觀資料沒有對過），只在永久冰晶上播碎冰擊的技能演出。
-            var helper = Scene.PlaceHelper(0, Center);
-            helper.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
+            // 繁中服分支（2026-12-15）：碎冰擊由蓋婭本人放〔FF Logs：施放者是蓋婭，瞬發，2 秒後命中〕，連線同時取消。
+            // 蓋婭沒有生成時退回原本的做法（輔助角色在場中放）。
+            var gaia = Scene.Gaia;
+            if (gaia != null && gaia.IsActive)
+            {
+                gaia.CancelTether();
+                gaia.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
+            }
+            else
+            {
+                var helper = Scene.PlaceHelper(0, Center);
+                helper.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
+            }
         }
 
         /// <summary>
@@ -856,10 +928,13 @@ namespace Simulant.Content.U7a.Presets
             _iceVeil.StopCasting();
             _iceVeil.SetTargetable(false);
             _iceVeil.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+            // 繁中服分支（2026-12-15）：冰巫女（琳）留在冰裡到這時，跟著永久冰晶一起隱藏〔推論〕。
+            if (Scene.Shiva != null && Scene.Shiva.IsActive)
+                Scene.Shiva.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
             ClearActorTargets();
             Scene.SetCombatTarget(null);
             RestoreFloor();
-            var message = "永久冰晶被擊碎（蓋婭本人沒有生成，只有碎冰擊的技能演出）。接下來是 P3。";
+            var message = "永久冰晶被擊碎。接下來是 P3。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
         }
