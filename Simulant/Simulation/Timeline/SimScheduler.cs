@@ -481,6 +481,9 @@ namespace Simulant.Simulation.Timeline
 
         private SimScheduledAction Enqueue(double seconds, Action action, string name, bool finishOnMechanicFailure = false)
         {
+            // 繁中服分支（重播跳轉）：在某個段落的節點裡排出的動作也屬於同一段落（判定記錄所屬段落用）。
+            // 沒有目前段落時（一般情況與最上層）不改動 action。
+            action = SegmentScope.Bind(action);
             var node = new SimScheduledAction(this, seconds, _sequence++, action, name, finishOnMechanicFailure);
             if (_drainingFailure && !finishOnMechanicFailure)
             {

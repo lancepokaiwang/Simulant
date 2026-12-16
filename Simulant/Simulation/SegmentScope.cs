@@ -1,0 +1,122 @@
+using Simulant.Simulation.Timeline;
+using System;
+
+namespace Simulant.Simulation
+{
+    /// <summary>
+    /// 目前正在執行哪個段落的節點（繁中服分支新增，重播跳轉）。
+    /// 由 <see cref="SegmentGate"/> 包起來的節點執行時設定；排程器在排入節點時帶上它（見 SimScheduler.Enqueue），
+    /// 所以節點之後排出的動作也算同一個段落。判定用它記下自己屬於哪一段。null 表示最上層。
+    /// </summary>
+    internal static class SegmentScope
+    {
+        [ThreadStatic]
+        private static SegmentStreams _current;
+
+        internal static SegmentStreams Current => _current;
+
+        /// <summary>在 using 範圍內把目前段落設成 segment，結束時恢復原值。segment 可以是 null（最上層）。</summary>
+        internal static IDisposable Enter(SegmentStreams segment)
+        {
+            var previous = _current;
+            _current = segment;
+            return new Restore(previous);
+        }
+
+        /// <summary>目前有段落時，傳回在同一個段落裡執行 action 的動作；沒有時原樣傳回。</summary>
+        internal static Action Bind(Action action)
+        {
+            var segment = _current;
+            if (segment == null || action == null)
+                return action;
+            return () =>
+            {
+                using (Enter(segment))
+                    action();
+            };
+        }
+
+        private sealed class Restore : IDisposable
+        {
+            private readonly SegmentStreams _previous;
+            private bool _disposed;
+
+            internal Restore(SegmentStreams previous) => _previous = previous;
+
+            public void Dispose()
+            {
+                if (_disposed)
+                    return;
+                _disposed = true;
+                _current = _previous;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 段落閘門（繁中服分支新增，重播跳轉）：把子段落的時間軸節點包起來，執行時設定目前段落；
+    /// 重播從後面的段落開始時，被略過的段落（<see cref="IsSkipped"/>）的節點整個不執行。
+    /// 一般模擬 <see cref="IsSkipped"/> 是 null，行為只多設定目前段落。
+    /// </summary>
+    internal static class SegmentGate
+    {
+        /// <summary>重播時由 ReplayPlayback 設定；傳回 true 的段落不執行。</summary>
+        internal static Func<SegmentStreams, bool> IsSkipped { get; set; }
+
+        /// <summary>傳回新的時間軸，每個節點在 segment 的閘門裡執行；segment 為 null 時原樣傳回。</summary>
+        internal static SimTimeline Wrap(SimTimeline timeline, SegmentStreams segment)
+        {
+            if (timeline == null)
+                throw new ArgumentNullException(nameof(timeline));
+            if (segment == null)
+                return timeline;
+
+            var wrapped = new SimTimeline();
+            foreach (var node in timeline.Snapshot())
+                wrapped.At(node.Seconds, new GatedAction(segment, node.Action).Run, node.Name);
+            return wrapped;
+        }
+
+        /// <summary>直接在 segment 的閘門裡執行（不經時間軸的地方用，例如串接時立即執行的開場動作）。</summary>
+        internal static void Run(SegmentStreams segment, Action action)
+        {
+            if (segment == null)
+                action();
+            else
+                new GatedAction(segment, action).Run();
+        }
+
+        /// <summary>節點最內層的段落；沒有閘門時為 null（最上層）。</summary>
+        internal static SegmentStreams OwnerOf(SimTimeline.Node node)
+        {
+            SegmentStreams owner = null;
+            var action = node?.Action;
+            while (action?.Target is GatedAction gated)
+            {
+                owner = gated.Segment;
+                action = gated.Inner;
+            }
+            return owner;
+        }
+
+        private sealed class GatedAction
+        {
+            internal readonly SegmentStreams Segment;
+            internal readonly Action Inner;
+
+            internal GatedAction(SegmentStreams segment, Action inner)
+            {
+                Segment = segment;
+                Inner = inner ?? throw new ArgumentNullException(nameof(inner));
+            }
+
+            internal void Run()
+            {
+                if (IsSkipped?.Invoke(Segment) == true)
+                    return;
+                using (SegmentScope.Enter(Segment))
+                    Inner();
+            }
+        }
+    }
+}

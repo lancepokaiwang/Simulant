@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<!--
 		單元測試（繁中服分支新增）。
@@ -117,6 +117,7 @@
 		<Compile Include="..\Simulant\SimReplay\ReplaySummary.cs" Link="Linked\ReplaySummary.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayWindowLink.cs" Link="Linked\ReplayWindowLink.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayLibrary.cs" Link="Linked\ReplayLibrary.cs" />
+		<Compile Include="..\Simulant\Simulation\SegmentScope.cs" Link="Linked\SegmentScope.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduler.cs" Link="Linked\SimScheduler.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduledAction.cs" Link="Linked\SimScheduledAction.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimTimeline.cs" Link="Linked\SimTimeline.cs" />

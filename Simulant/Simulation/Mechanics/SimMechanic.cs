@@ -33,6 +33,8 @@ namespace Simulant.Simulation.Mechanics
         protected MechanicContext Context { get; private set; }
         protected virtual IReadOnlyList<SimMechanic> Children => Array.Empty<SimMechanic>();
         internal bool IsCleaning => _cleaning;
+        /// <summary>這個機制屬於哪個段落（繁中服分支，重播跳轉）：Claim 時的目前段落；最上層為 null。</summary>
+        internal SegmentStreams Segment { get; private set; }
         internal bool HasFailedCleanup => _stopping && !_cleaning && !_completed;
 
         internal void Claim(MechanicContext context, Action<SimMechanic> released = null)
@@ -46,6 +48,7 @@ namespace Simulant.Simulation.Mechanics
                 ValidateCallbacks();
                 Validate();
                 _claimed = true;
+                Segment = SegmentScope.Current;
                 Context = context.Bind(ScheduleAfter);
                 _released = released;
             }
@@ -204,9 +207,9 @@ namespace Simulant.Simulation.Mechanics
                 // 繁中服分支（模擬重播）：記下判定結果；機制組同樣由子機制分別記錄。
                 if (!(this is MechanicGroup))
                 {
-                    Simulant.SimReplay.ReplayCapture.Current?.Judgement(Name, result);
+                    Simulant.SimReplay.ReplayCapture.Current?.Judgement(Name, result, Segment);
                     // 重播時和紀錄比對，不同就列為差異。
-                    Simulant.SimReplay.ReplayPlayback.Current?.OnJudgement(Name, result);
+                    Simulant.SimReplay.ReplayPlayback.Current?.OnJudgement(Name, result, Segment);
                 }
 
                 if (result.Skipped)

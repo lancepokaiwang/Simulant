@@ -150,14 +150,16 @@ namespace Simulant.SimReplay
         internal void LimitBreak(SimActor actor, int level, SimActor target, Vector3? ground)
             => Guard(() => Emit(SimReplayLines.LimitBreak(Now, Reference(actor), level, Reference(target), ground)));
 
-        internal void Judgement(string name, MechanicResult result)
+        /// <param name="segment">判定所屬的段落（繁中服分支，重播跳轉）；最上層為 null。</param>
+        internal void Judgement(string name, MechanicResult result, SegmentStreams segment)
         {
             Guard(() =>
             {
                 if (result == null)
                     return;
 
-                Emit(SimReplayLines.Judgement(Now, name, ReplayOutcome.Of(result), ReplayOutcome.Slots(result)));
+                Emit(SimReplayLines.Judgement(Now, name, ReplayOutcome.Of(result), ReplayOutcome.Slots(result),
+                    segment?.Key, segment?.Occurrence ?? -1));
             });
         }
 

@@ -1,5 +1,6 @@
 using Simulant.Core;
 using Simulant.Game.FFCS.Client.Game.Character;
+using Simulant.Simulation;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Runtime;
 using System;
@@ -283,7 +284,8 @@ namespace Simulant.SimReplay
         }
 
         /// <summary>重播中做了一次判定：和紀錄比對，不同時列為差異。</summary>
-        internal void OnJudgement(string name, MechanicResult result)
+        /// <param name="segment">判定所屬的段落；最上層為 null。</param>
+        internal void OnJudgement(string name, MechanicResult result, SegmentStreams segment)
         {
             if (result == null)
                 return;
