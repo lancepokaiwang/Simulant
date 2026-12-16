@@ -44,7 +44,8 @@ namespace Simulant.UI
         // 以及每次開始重播時加一的版本（連續快速跳轉時只有最後一次生效）。
         private ReplayStartPlan _replayPlan;
         private ReplayStartPlan _seekTarget;
-        private int _seekVersion;
+        private readonly ReplayStartQueue<(ReplayStartPlan Plan, bool Retry)> _replayStarts =
+            new ReplayStartQueue<(ReplayStartPlan Plan, bool Retry)>();
         private bool _lastWasReplay;
         private FormEx.StaWindow<ReplayControlForm> _replayControls;
         private int _loopTotal;

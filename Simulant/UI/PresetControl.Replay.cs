@@ -202,15 +202,31 @@ namespace Simulant.UI
         /// <summary>
         /// 照起點計畫開始重播（plan 為 null 或沒有起點段落時從頭）；retry 時先把場地恢復成該預設的開場狀態。
         /// 繁中服分支（重播跳轉）：最上層預設支援從段落接續時用最上層預設播到紀錄結束（RootSeek），
-        /// 不支援的維持舊做法（段落自己的單獨預設，播到段落結尾）。連續呼叫時只有最後一次會真的開始。
+        /// 不支援的維持舊做法（段落自己的單獨預設，播到段落結尾）。
+        /// 恢復場地期間又呼叫時不另外開始：交給進行中的那次，只用最後一次的計畫（<see cref="ReplayStartQueue{T}"/>）。
         /// </summary>
         private async Task StartReplayAsync(ReplayStartPlan plan, bool retry)
         {
+            if (!_replayStarts.TryBegin((plan, retry)))
+                return;
+            try
+            {
+                (ReplayStartPlan Plan, bool Retry)? request = (plan, retry);
+                while (request.HasValue)
+                    request = await StartReplayOnceAsync(request.Value.Plan, request.Value.Retry);
+            }
+            finally
+            {
+                _replayStarts.End();
+            }
+        }
+
+        /// <summary>開始一次重播；恢復場地期間收到需要換預設的新請求時不開始，傳回那個請求讓呼叫端重來。</summary>
+        private async Task<(ReplayStartPlan Plan, bool Retry)?> StartReplayOnceAsync(ReplayStartPlan plan, bool retry)
+        {
             var launch = _replayLaunch;
             if (_host == null || launch == null)
-                return;
-            var version = ++_seekVersion;
-            var start = plan?.Start;
+                return null;
 
             try
             {
@@ -218,26 +234,16 @@ namespace Simulant.UI
                 if (blocked != null)
                 {
                     _host.LogWarning(blocked);
-                    return;
+                    return null;
                 }
 
                 var root = launch.RootType == null ? null : CreatePreset(launch.RootType);
-                var mode = start == null ? ReplayLaunchMode.FromStart
-                    : root != null && root.SupportsReplayStartAtSegment ? ReplayLaunchMode.RootSeek
-                    : ReplayLaunchMode.Standalone;
-                var type = mode == ReplayLaunchMode.Standalone ? FindPresetType(start.Key) : launch.RootType;
+                var (mode, type) = ResolveReplayStart(launch, plan, root);
                 if (type == null)
                 {
-                    _host.LogWarning("重播：找不到段落「" + (start?.Key ?? launch.Record.Header.FirstOrDefault(pair => pair.Key == "preset").Value) + "」的預設。");
-                    return;
+                    _host.LogWarning("重播：找不到段落「" + (plan?.Start?.Key ?? launch.Record.Header.FirstOrDefault(pair => pair.Key == "preset").Value) + "」的預設。");
+                    return null;
                 }
-
-                // 段落選錯時（2026-12-13 選 P1-2 卻開始 P1-1）只能從日誌回推，所以記下浮動視窗或清單送來的是哪一段與目標點。
-                _host.LogSim(string.Format(CultureInfo.InvariantCulture, "重播：起點「{0}」，目標 {1}{2}（{3}）。",
-                    launch.Model.LabelOf(start), ReplaySummary.LengthText(plan?.Target ?? 0),
-                    string.IsNullOrEmpty(plan?.TargetLabel) ? string.Empty : "「" + plan.TargetLabel + "」",
-                    mode == ReplayLaunchMode.RootSeek ? "最上層預設接續到紀錄結束"
-                        : mode == ReplayLaunchMode.Standalone ? "段落的單獨預設，播到段落結尾" : "從頭"));
 
                 // 用新建立的預設實例：重播的選項照紀錄，不讀也不改介面上的預設。
                 var preset = mode == ReplayLaunchMode.Standalone || root == null ? CreatePreset(type) : root;
@@ -246,18 +252,34 @@ namespace Simulant.UI
                 if (currentTerritoryId != preset.TerritoryId)
                 {
                     _host.LogWarning($"當前區域為 {currentTerritoryId}，重播需要區域 {preset.TerritoryId}，請先載入對應區域。");
-                    return;
+                    return null;
                 }
 
                 CancelLoop();
                 StopCurrentSession();
                 if (_session != null || !await PrepareNextStart(preset, retry))
-                    return;
+                    return null;
 
-                // 等待恢復場地的期間又跳轉了：只有最後一次開始。
-                if (version != _seekVersion || IsDisposed || Disposing || !ReferenceEquals(_replayLaunch, launch) ||
+                // 恢復場地期間又按播放或跳轉：用最後一次的計畫。同一個預設類型不用再恢復一次場地；不同就重來。
+                if (_replayStarts.TakePending(out var newer))
+                {
+                    var (newerMode, newerType) = ResolveReplayStart(launch, newer.Plan, root);
+                    if (newerType != type)
+                        return newer;
+                    plan = newer.Plan;
+                    mode = newerMode;
+                }
+
+                if (IsDisposed || Disposing || !ReferenceEquals(_replayLaunch, launch) ||
                     _host.WorldGeneration != world || GetStartBlockReason() != null)
-                    return;
+                    return null;
+
+                // 段落選錯時（2026-12-13 選 P1-2 卻開始 P1-1）只能從日誌回推，所以記下浮動視窗或清單送來的是哪一段與目標點。
+                _host.LogSim(string.Format(CultureInfo.InvariantCulture, "重播：起點「{0}」，目標 {1}{2}（{3}）。",
+                    launch.Model.LabelOf(plan?.Start), ReplaySummary.LengthText(plan?.Target ?? 0),
+                    string.IsNullOrEmpty(plan?.TargetLabel) ? string.Empty : "「" + plan.TargetLabel + "」",
+                    mode == ReplayLaunchMode.RootSeek ? "最上層預設接續到紀錄結束"
+                        : mode == ReplayLaunchMode.Standalone ? "段落的單獨預設，播到段落結尾" : "從頭"));
 
                 var playback = new ReplayPlayback(_host, launch.Record, launch.FileName, plan, mode);
                 var session = preset.CreateReplaySession(_host, playback);
@@ -279,6 +301,18 @@ namespace Simulant.UI
                 if (!IsDisposed && !Disposing)
                     UpdateButtons();
             }
+
+            return null;
+        }
+
+        /// <summary>計畫用哪種方式開始、跑哪個預設類型（找不到時 Type 為 null）。</summary>
+        private static (ReplayLaunchMode Mode, Type Type) ResolveReplayStart(ReplayLaunch launch, ReplayStartPlan plan, SimPresetBase root)
+        {
+            var start = plan?.Start;
+            var mode = start == null ? ReplayLaunchMode.FromStart
+                : root != null && root.SupportsReplayStartAtSegment ? ReplayLaunchMode.RootSeek
+                : ReplayLaunchMode.Standalone;
+            return (mode, mode == ReplayLaunchMode.Standalone ? FindPresetType(start.Key) : launch.RootType);
         }
 
         /// <summary>浮動視窗在自己的執行緒上呼叫：只讀可以跨執行緒讀的狀態。</summary>
@@ -354,7 +388,7 @@ namespace Simulant.UI
         }
 
         /// <summary>
-        /// 浮動視窗跳轉（繁中服分支，重播跳轉）：算出起點計畫。正在播（含暫停）就立刻從那裡重新開始；
+        /// 浮動視窗跳轉（繁中服分支，重播跳轉）：算出起點計畫。正在播（含暫停、正在恢復場地）就立刻從那裡重新開始；
         /// 沒有在播就只記下來、移動游標，按播放才開始。
         /// </summary>
         private void SeekReplay(double target, double pauseLead, string label)
@@ -365,7 +399,8 @@ namespace Simulant.UI
             var plan = ReplaySeek.PlanFor(launch.Record, launch.Model.Segments, target, pauseLead, label);
             Volatile.Write(ref _seekTarget, plan);
             var run = Volatile.Read(ref _replayRun);
-            if (run != null && ReferenceEquals(_session, run.Session) && run.Session.IsRunning)
+            // 正在恢復場地（上一次跳轉還沒開始）也算在播：交給進行中的那次，用這次的計畫。
+            if (_replayStarts.IsBusy || run != null && ReferenceEquals(_session, run.Session) && run.Session.IsRunning)
                 _ = StartReplayAsync(plan, retry: true);
         }
 
