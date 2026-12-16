@@ -93,10 +93,12 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 開始播放一個首領的血量：勾選「依輸出扣血」時照規則扣血，沒勾時照記錄檔的時間播放。
         /// mayDieEarly 為 false 時，首領在記錄檔倒下的時間之前血量至少留 1（不會提早換階段）。
+        /// deadline 是 DPS 檢查的階段時間（例如狂暴讀完的時間）；沒給時用記錄檔倒下的時間加 <see cref="TeaBossHealth.Tolerance"/>。
         /// </summary>
-        protected TeaBossHealth TrackHealth(string name, SimActor actor, TeaDamageTarget data, Action onZero = null, bool mayDieEarly = false)
+        protected TeaBossHealth TrackHealth(string name, SimActor actor, TeaDamageTarget data, Action onZero = null, bool mayDieEarly = false,
+            double? deadline = null)
         {
-            var health = new TeaBossHealth(this, name, actor, data, onZero, mayDieEarly);
+            var health = new TeaBossHealth(this, name, actor, data, onZero, mayDieEarly, deadline);
             health.Start();
             return health;
         }
@@ -121,8 +123,12 @@ namespace Simulant.Content.U5a.Presets
         private double _lastDrain;
         private double _splitLoss;
 
-        internal TeaBossHealth(TeaPreset owner, string name, SimActor actor, TeaDamageTarget data, Action onZero, bool mayDieEarly)
+        private readonly double _deadline;
+
+        internal TeaBossHealth(TeaPreset owner, string name, SimActor actor, TeaDamageTarget data, Action onZero, bool mayDieEarly,
+            double? deadline = null)
         {
+            _deadline = deadline ?? data.LogEndsAt + Tolerance;
             _owner = owner;
             Name = name;
             Actor = actor;
@@ -206,7 +212,7 @@ namespace Simulant.Content.U5a.Presets
                 Hit(amount);
             }
             CheckZero(now);
-            if (!Zeroed && now >= _data.LogEndsAt + Tolerance)
+            if (!Zeroed && now >= _deadline)
             {
                 _running = false;
                 _owner.UnregisterDamageTarget(Actor);
