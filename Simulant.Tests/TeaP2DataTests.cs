@@ -269,127 +269,94 @@ namespace Simulant.Tests
             }
         }
 
-        [Fact]
-        public void Router_keeps_clear_of_obstacles()
-        {
-            var obstacles = new[] { V(100, 100), V(103, 100) };
-            var route = Route(V(90, 100), V(110, 100), obstacles, RouteClearance);
-            Assert.NotNull(route);
-            var path = new List<Vector2> { V(90, 100) };
-            path.AddRange(route);
-            path.Add(V(110, 100));
-            Assert.All(obstacles, o => Assert.True(PathDistance(path, o) >= RouteClearance - 1e-3f));
-            Assert.Empty(Route(V(90, 90), V(110, 90), obstacles, RouteClearance));
-        }
-
         // ── 整套走位（隨機的各種組合）──
 
         private sealed class Run
         {
             internal TeaP2Plan Plan;
             internal TeaP2Context Context;
+            internal TeaP2Motion Motion;
             internal readonly Dictionary<int, Vector2[]> After = new Dictionary<int, Vector2[]>();
-            internal readonly List<string> Problems = new List<string>();
-            internal Vector2[] Start;
-            /// <summary>每一次走位：誰、什麼時候出發、預定到位的時間、路線（起點、途經點、終點）。</summary>
-            internal readonly List<(int Slot, double Depart, double Arrive, List<Vector2> Path)> Moves
-                = new List<(int Slot, double Depart, double Arrive, List<Vector2> Path)>();
+            internal readonly Dictionary<int, TeaP2Stage> Built = new Dictionary<int, TeaP2Stage>();
+            /// <summary>不同字母的兩人進入傳遞距離（模擬時兩人都會陣亡）。</summary>
+            internal readonly List<string> Clashes = new List<string>();
+            /// <summary>走位規劃找不到完全避開的路線的人。</summary>
+            internal readonly List<string> Unresolved = new List<string>();
+            /// <summary>非判決（同 TeaP2.TickNisi：從 NisiGiven 起每 0.1 秒判定一次）。</summary>
+            internal readonly int[] Nisi = Enumerable.Repeat(-1, 8).ToArray();
+            internal readonly double[] NisiUntil = new double[8];
+            internal int NisiStep;
+            /// <summary>終審閉庭生效時（最後一次判定）每個人身上的字母。</summary>
+            internal readonly int[] AtVerdict = Enumerable.Repeat(-1, 8).ToArray();
 
             /// <summary>
-            /// 某人在某個時間的位置：出發後沿路線以跑速 6 米／秒前進，來不及到位時以衝刺 7.8 米／秒
-            /// （同 SimActorBehaviorController 的 RunSpeed 與 TrySprint）。
+            /// 某人在某個時間的位置（同 TeaP2Motion：跑速 6 米／秒，來不及到位時衝刺 7.8 米／秒）。
+            /// 模擬隊員（含示範模式的替身）的判定位置就是實際位置；只有本人操作的角色有判定延遲。
             /// </summary>
-            internal Vector2 PositionAt(int slot, double time)
-            {
-                var position = Start[slot];
-                foreach (var move in Moves.Where(m => m.Slot == slot && m.Depart <= time).OrderBy(m => m.Depart))
-                {
-                    var length = Length(move.Path);
-                    var speed = length / 6 > move.Arrive - move.Depart ? 7.8 : 6.0;
-                    position = Along(move.Path, (float)((time - move.Depart) * speed));
-                }
-                return position;
-            }
-
-            private static float Length(IReadOnlyList<Vector2> path)
-            {
-                var total = 0f;
-                for (var i = 1; i < path.Count; i++)
-                    total += Vector2.Distance(path[i - 1], path[i]);
-                return total;
-            }
-
-            private static Vector2 Along(IReadOnlyList<Vector2> path, float distance)
-            {
-                for (var i = 1; i < path.Count; i++)
-                {
-                    var leg = Vector2.Distance(path[i - 1], path[i]);
-                    if (distance <= leg)
-                        return leg <= 0 ? path[i] : Vector2.Lerp(path[i - 1], path[i], distance / leg);
-                    distance -= leg;
-                }
-                return path[path.Count - 1];
-            }
+            internal Vector2 PositionAt(int slot, double time) => Motion.PositionAt(slot, time);
         }
 
-        /// <summary>這個人在這一段什麼時候出發。</summary>
-        private static double Depart(TeaP2Stage stage, int slot) => stage.DepartOf(slot);
-
-        /// <summary>坦補與 DPS 之中只有一組身上有非判決的時段（開始時間）〔記錄檔〕推得。</summary>
-        private static bool Risky(double time)
-            => time >= NisiGiven && time < 47.6 || time >= 51.3 && time < 98.6 || time >= 101.0 && time < 124.6;
+        /// <summary>把非判決推進到 before 之前的最後一次判定（同 TeaP2.StartNisi 與 TickNisi；+133.23 全部清除）。</summary>
+        private static void AdvanceNisi(Run run, double before)
+        {
+            while (true)
+            {
+                var time = NisiGiven + run.NisiStep * 0.1;
+                if (time >= before - 1e-6 || time >= StatusesCleared)
+                    break;
+                if (run.NisiStep == 0)
+                    for (var slot = 0; slot < 8; slot++)
+                        if (run.Plan.InitialNisi[slot] >= 0)
+                        {
+                            run.Nisi[slot] = run.Plan.InitialNisi[slot];
+                            run.NisiUntil[slot] = time + NisiSeconds;
+                        }
+                var clashes = new List<(int A, int B)>();
+                StepNisi(run.Nisi, run.NisiUntil, time, slot => run.PositionAt(slot, time), _ => true, clashes, null);
+                foreach (var (a, b) in clashes)
+                    run.Clashes.Add($"{Stages.Last(s => s.Start <= time + 1e-6).Name}：slot {a} 與 slot {b}（不同字母）");
+                if (time <= VerdictEffect + 1e-6)
+                    Array.Copy(run.Nisi, run.AtVerdict, 8);
+                run.NisiStep++;
+            }
+            if (before >= StatusesCleared)
+                for (var slot = 0; slot < 8; slot++)
+                    run.Nisi[slot] = -1;
+        }
 
         private const float Separation = 2.3f;
 
+        /// <summary>照時間軸跑完整個 P2 的走位（同 TeaP2.RunStage：每段開始時用當下的非判決與位置建立、規劃）。</summary>
         private static Run Simulate(TeaP2Plan plan)
         {
             var run = new Run { Plan = plan, Context = new TeaP2Context(plan) };
             var context = run.Context;
             context.LiquidRage1 = context.Prison = context.Rounds[0].Spots[context.Rounds[0].Water[0]];
             context.LiquidRage2 = context.Rounds[1].Spots[context.Rounds[1].Water[0]];
+            context.LiquidRage3 = context.Rounds[2].Spots[context.Rounds[2].Water[0]];
             var positions = Enumerable.Range(0, 8).Select(slot => RingSpot(slot, OpeningRadius)).ToArray();
-            run.Start = (Vector2[])positions.Clone();
-            context.Position = slot => positions[slot];
-            var lastPath = new Dictionary<int, List<Vector2>>();
-            var lastEnd = new double[8];
+            run.Motion = context.Motion = new TeaP2Motion(positions, 0);
+            var now = 0.0;
+            context.Position = slot => run.Motion.PositionAt(slot, now);
             for (var id = 0; id < Stages.Length; id++)
             {
+                now = Stages[id].Start;
+                AdvanceNisi(run, now);
+                context.Nisi = (int[])run.Nisi.Clone();
+                context.NisiUntil = (double[])run.NisiUntil.Clone();
                 if (id == StagePass3 || id == StageWater3Dps)
-                    context.Holding = HoldingAfterPass2(plan, context.NorthOther, context.SouthOther)
-                        .Select((letter, slot) => InStartingGroup(plan, slot) ? letter : -1).ToArray();
+                    context.Holding = Enumerable.Range(0, 8).Select(slot => InStartingGroup(plan, slot) ? run.Nisi[slot] : -1).ToArray();
                 if (id == StageFlamethrower)
                     context.BruteJustice = BossPositionAt(BruteJusticeMoves, BruteJusticeStart, Stages[id].Start);
                 var stage = BuildStage(id, context);
-                var paths = stage.Targets.Keys.ToDictionary(slot => slot, slot => stage.Path(slot, positions[slot]));
-                if (stage.Routed)
-                    foreach (var slot in stage.Targets.Keys)
-                        if (stage.Waypoints[slot].Count > 4)
-                            run.Problems.Add($"{stage.Name}：{slot} 繞路太多");
-                if (Risky(stage.Start))
-                {
-                    for (var a = 0; a < 4; a++)
-                        for (var b = 4; b < 8; b++)
-                        {
-                            if (!paths.ContainsKey(a) && !paths.ContainsKey(b) || stage.IsExempt(a, b))
-                                continue;
-                            IReadOnlyList<Vector2> PathOf(int slot)
-                                => paths.TryGetValue(slot, out var path) ? path
-                                    : lastEnd[slot] > stage.Start && lastPath.ContainsKey(slot) ? lastPath[slot]
-                                    : (IReadOnlyList<Vector2>)new[] { positions[slot] };
-                            var distance = PathDistance(PathOf(a), PathOf(b));
-                            if (distance < Separation)
-                                run.Problems.Add($"{stage.Name}：{a} 與 {b} 相距 {distance:0.00}");
-                        }
-                }
-                foreach (var pair in paths)
-                {
-                    run.Moves.Add((pair.Key, Depart(stage, pair.Key), stage.Arrive, pair.Value));
-                    lastPath[pair.Key] = pair.Value;
-                    lastEnd[pair.Key] = stage.Arrive;
-                    positions[pair.Key] = stage.Targets[pair.Key];
-                }
+                run.Built[id] = stage;
+                foreach (var slot in stage.Unresolved)
+                    run.Unresolved.Add($"{stage.Name}：slot {slot} 找不到路線");
+                foreach (var pair in stage.Targets)
+                    positions[pair.Key] = pair.Value;
                 run.After[id] = (Vector2[])positions.Clone();
             }
+            AdvanceNisi(run, VerdictEffect + 0.05);
             return run;
         }
 
@@ -398,13 +365,6 @@ namespace Simulant.Tests
             var random = new Random(seed);
             for (var i = 0; i < count; i++)
                 yield return CreatePlan(random);
-        }
-
-        [Fact]
-        public void Nisi_holders_and_empty_players_never_touch_by_accident()
-        {
-            var problems = Plans(11, 400).SelectMany(plan => Simulate(plan).Problems).Distinct().Take(30).ToArray();
-            Assert.True(problems.Length == 0, string.Join("\n", problems));
         }
 
         [Fact]
@@ -571,6 +531,80 @@ namespace Simulant.Tests
                     .Select((letter, slot) => InStartingGroup(plan, slot) ? letter : -1).ToArray();
                 foreach (var dps in new[] { D1, D2, D3, D4 })
                     Assert.True(Touch(StagePass3, dps, Pass3Target(dps, holding, plan.Judgment)));
+            }
+        }
+
+        /// <summary>
+        /// 照走位途中的位置模擬整段非判決（每 0.1 秒，同 TeaP2.TickNisi）：不同字母的兩人不會靠到傳遞距離內
+        /// （〔攻略〕不同非判決的兩人碰到會一起陣亡），走位規劃都找得到路線，終審閉庭時每個人的非判決都和判決相同。
+        /// </summary>
+        [Fact]
+        public void Different_nisi_never_meet_and_everyone_ends_with_their_judgment()
+        {
+            var problems = new List<string>();
+            foreach (var plan in Plans(19, 200))
+            {
+                var run = Simulate(plan);
+                problems.AddRange(run.Clashes);
+                problems.AddRange(run.Unresolved);
+                for (var slot = 0; slot < 8; slot++)
+                    if (run.AtVerdict[slot] != plan.Judgment[slot])
+                        problems.Add($"終審閉庭：slot {slot} 非判決和判決不同");
+            }
+            var distinct = problems.GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} ×{g.Count()}").Take(60).ToArray();
+            Assert.True(distinct.Length == 0, string.Join("\n", distinct));
+        }
+
+        /// <summary>
+        /// 走位途中（不只看到位後的位置）不同字母、或有與沒有非判決的兩人至少相距 NisiPassRadius + 0.2 米（傳遞的配對除外）。
+        /// </summary>
+        [Fact]
+        public void Nisi_holders_keep_their_distance_while_walking()
+        {
+            var problems = new List<string>();
+            foreach (var plan in Plans(11, 200))
+            {
+                var run = Simulate(plan);
+                var replay = new Run { Plan = plan, Motion = run.Motion };
+                for (var id = 0; id < Stages.Length; id++)
+                {
+                    var stage = run.Built[id];
+                    var end = id + 1 < Stages.Length ? Stages[id + 1].Start : stage.Arrive + 2;
+                    for (var time = Math.Max(stage.Start, NisiGiven + 0.05); time < Math.Min(end, VerdictEffect); time += 0.1)
+                    {
+                        AdvanceNisi(replay, time);
+                        for (var a = 0; a < 8; a++)
+                            for (var b = a + 1; b < 8; b++)
+                            {
+                                if (replay.Nisi[a] == replay.Nisi[b] || stage.IsExempt(a, b) || id > 0 && run.Built[id - 1].IsExempt(a, b))
+                                    continue;
+                                var distance = Vector2.Distance(run.PositionAt(a, time), run.PositionAt(b, time));
+                                if (distance < NisiPassRadius + 0.2f)
+                                    problems.Add($"{stage.Name}：slot {a} 與 slot {b}");
+                            }
+                    }
+                }
+            }
+            var distinct = problems.GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} ×{g.Count()}").Take(60).ToArray();
+            Assert.True(distinct.Length == 0, string.Join("\n", distinct));
+        }
+
+        /// <summary>活水之怒出現 3.9 秒後（吸取生效）到消失前，走位途中沒有人進到 8 米內。</summary>
+        [Fact]
+        public void Nobody_walks_into_liquid_rage_drain_range_while_it_is_armed()
+        {
+            foreach (var plan in Plans(20, 200))
+            {
+                var run = Simulate(plan);
+                var rages = new[] { run.Context.LiquidRage1, run.Context.LiquidRage2, run.Context.LiquidRage3 };
+                for (var k = 0; k < 3; k++)
+                    for (var time = CompressionBurst[k] + LiquidRageDelay + DrainArmDelay; time <= RageGoneAt[k]; time += 0.1)
+                        for (var slot = 0; slot < 8; slot++)
+                        {
+                            var distance = Vector2.Distance(run.PositionAt(slot, time), rages[k]);
+                            Assert.True(distance > DrainRadius + 0.2f,
+                                FormattableString.Invariant($"活水之怒{k + 1}：slot {slot} 在 {time:0.00} 秒離 {distance:0.00} 米"));
+                        }
             }
         }
 

@@ -72,33 +72,170 @@ namespace Simulant.Content.U5a.Data
         internal Vector2 JumpLanding = TeaP2Data.SuperJumpBait;
         internal Func<int, Vector2> Position = slot => TeaP2Data.Center;
         internal Func<int, bool> Alive = slot => true;
+
+        // 以下給走位規劃用（繁中服分支新增，2026-12-16）。
+
+        internal Vector2 LiquidRage3 = TeaP2Data.WaterSpots[2][0];
+        /// <summary>三隻活水之怒消失的時間；沒有照預定消除（例如沒被凍住）時由模擬改成更晚。</summary>
+        internal double[] RageGone = (double[])TeaP2Data.RageGoneAt.Clone();
+        /// <summary>大地飛彈的落點（讀條時兩個目標的位置）。</summary>
+        internal Vector2[] Missiles = { TeaP2Data.MissileD3, TeaP2Data.MissileD4 };
+        /// <summary>地雷有效到什麼時候。</summary>
+        internal double MinesUntil = TeaP2Data.MinesDetonate;
+        /// <summary>移動預測；null 時不規劃路線（只算目標位置，例如從段落中途開始時推算站位）。</summary>
+        internal TeaP2Motion Motion;
+        /// <summary>這一段開始時每個人身上的非判決字母（-1 為沒有）與到期時間。</summary>
+        internal int[] Nisi = Enumerable.Repeat(-1, 8).ToArray();
+        internal double[] NisiUntil = new double[8];
+        /// <summary>會照指示走位的人（練習者本人在示範模式以外不算：規劃時預測照原路線直走）。</summary>
+        internal Func<int, bool> Directed = slot => true;
+        /// <summary>
+        /// 判定位置落後實際位置的秒數：本人操作的角色（示範模式以外）為設定的延遲（預設 0.35 秒，SimActor.JudgementPosition），
+        /// 模擬隊員與示範模式的替身為 0。以跑速 6 米／秒算最多差 2 米，規劃時模擬隊員要和兩種位置都保持距離。
+        /// </summary>
+        internal Func<int, double> JudgementLag = slot => 0;
+    }
+
+    /// <summary>
+    /// 模擬隊員的移動預測（繁中服分支新增，2026-12-16）：同 SimActorBehaviorController 的緊急移動與指定途經點的移動——
+    /// 出發後沿路線以跑速 6 米／秒前進；照跑速來不及在預定時間到位時，一出發就衝刺（7.8 米／秒）。
+    /// 走位規劃用它預測每個人在各個時間的位置；單元測試也用同一套。
+    /// </summary>
+    internal sealed class TeaP2Motion
+    {
+        internal const double RunSpeed = 6, SprintSpeed = 7.8;
+
+        private sealed class Leg
+        {
+            internal double Depart, Speed;
+            internal Vector2[] Path;
+            internal float Length;
+        }
+
+        private readonly List<Leg>[] _legs = Enumerable.Range(0, 8).Select(_ => new List<Leg>()).ToArray();
+
+        /// <summary>之前各段的傳遞配對與有效到什麼時候（之後幾段規劃時這兩人仍然可以互相靠近）。</summary>
+        internal readonly List<(int A, int B, double Until)> Exemptions = new List<(int A, int B, double Until)>();
+
+        internal TeaP2Motion(IReadOnlyList<Vector2> start, double time)
+        {
+            for (var slot = 0; slot < 8 && slot < start.Count; slot++)
+                Anchor(slot, start[slot], time);
+        }
+
+        /// <summary>從 time 起站在 position 不動（取代 time 之後的移動）。</summary>
+        internal void Anchor(int slot, Vector2 position, double time) => Push(slot, time, new[] { position }, RunSpeed);
+
+        /// <summary>在 depart 從當時的位置出發，依序經過 points（途經點與終點），預定 arrive 到位。取代 depart 之後的移動。</summary>
+        internal void Add(int slot, double depart, double arrive, IEnumerable<Vector2> points)
+        {
+            var path = new List<Vector2> { PositionAt(slot, depart) };
+            path.AddRange(points);
+            Push(slot, depart, path.ToArray(), Speed(Length(path), depart, arrive));
+        }
+
+        /// <summary>記下目前的預測（規劃一段時換順序重排用）。</summary>
+        internal object Snapshot() => _legs.Select(legs => legs.ToList()).ToArray();
+
+        internal void Restore(object snapshot)
+        {
+            var saved = (List<Leg>[])snapshot;
+            for (var slot = 0; slot < _legs.Length; slot++)
+            {
+                _legs[slot].Clear();
+                _legs[slot].AddRange(saved[slot]);
+            }
+        }
+
+        private void Push(int slot, double depart, Vector2[] path, double speed)
+        {
+            var legs = _legs[slot];
+            legs.RemoveAll(leg => leg.Depart >= depart - 1e-9);
+            legs.Add(new Leg { Depart = depart, Speed = speed, Path = path, Length = Length(path) });
+        }
+
+        /// <summary>照跑速來不及在 arrive 到位就衝刺（同 SimActorBehaviorController.TrySprint）。</summary>
+        internal static double Speed(float length, double depart, double arrive) => length / RunSpeed > arrive - depart + 1e-9 ? SprintSpeed : RunSpeed;
+
+        internal Vector2 PositionAt(int slot, double time)
+        {
+            var legs = _legs[slot];
+            for (var i = legs.Count - 1; i >= 0; i--)
+                if (legs[i].Depart <= time + 1e-9)
+                    return Along(legs[i].Path, (float)((time - legs[i].Depart) * legs[i].Speed));
+            return legs.Count > 0 ? legs[0].Path[0] : TeaP2Data.Center;
+        }
+
+        /// <summary>最後一次移動到位的時間。</summary>
+        internal double EndOf(int slot)
+        {
+            var legs = _legs[slot];
+            if (legs.Count == 0)
+                return double.MinValue;
+            var last = legs[legs.Count - 1];
+            return last.Depart + last.Length / last.Speed;
+        }
+
+        internal static float Length(IReadOnlyList<Vector2> path)
+        {
+            var total = 0f;
+            for (var i = 1; i < path.Count; i++)
+                total += Vector2.Distance(path[i - 1], path[i]);
+            return total;
+        }
+
+        /// <summary>沿路線走 distance 米的位置（走完就停在終點）。</summary>
+        internal static Vector2 Along(IReadOnlyList<Vector2> path, float distance)
+        {
+            for (var i = 1; i < path.Count; i++)
+            {
+                var leg = Vector2.Distance(path[i - 1], path[i]);
+                if (distance <= leg)
+                    return leg <= 0 ? path[i] : Vector2.Lerp(path[i - 1], path[i], Math.Max(0, distance) / leg);
+                distance -= leg;
+            }
+            return path[path.Count - 1];
+        }
+    }
+
+    /// <summary>走位時要避開的範圍（活水之怒的吸取、大地飛彈、地雷）。</summary>
+    internal struct TeaP2Hazard
+    {
+        internal Vector2 Center;
+        internal float Radius;
+        internal double From, Until;
+        /// <summary>不受影響的人（地雷由 ST 踩）；-1 為沒有。</summary>
+        internal int Exempt;
     }
 
     /// <summary>一段走位：每個要走的人的目標與途經點。</summary>
     internal sealed class TeaP2Stage
     {
-        internal TeaP2Stage(int id, string name, double start, double arrive)
+        internal TeaP2Stage(int id, string name, double start, double arrive, double deadline)
         {
             Id = id;
             Name = name;
             Start = start;
             Arrive = arrive;
+            Deadline = Math.Max(arrive, deadline);
         }
 
         internal int Id { get; }
         internal string Name { get; }
         internal double Start { get; }
         internal double Arrive { get; }
+        /// <summary>最晚到位的時間（走位規劃讓人晚走或繞路時不能超過）。</summary>
+        internal double Deadline { get; }
         internal readonly Dictionary<int, Vector2> Targets = new Dictionary<int, Vector2>();
         internal readonly Dictionary<int, List<Vector2>> Waypoints = new Dictionary<int, List<Vector2>>();
         /// <summary>坦補先走到這裡（排的內側），再走進自己的排。</summary>
         internal readonly Dictionary<int, Vector2> Approach = new Dictionary<int, Vector2>();
         /// <summary>這一段可以互相靠近的人（傳遞非判決的配對、身上是同一字母的人）。</summary>
         internal readonly HashSet<int> ExemptPairs = new HashSet<int>();
-        /// <summary>為 true 時，要走的人照另一組（坦補／DPS）不動的人繞路。</summary>
-        internal bool Routed;
-        /// <summary>比這一段的開始時間晚出發的人與出發時間（例如等大地飛彈落下才走）。</summary>
+        /// <summary>比這一段的開始時間晚出發的人與出發時間（例如等大地飛彈落下才走、走位規劃讓別人先過）。</summary>
         internal readonly Dictionary<int, double> Depart = new Dictionary<int, double>();
+        /// <summary>走位規劃找不到完全避開的路線、照原路線走的人（記錄用）。</summary>
+        internal readonly List<int> Unresolved = new List<int>();
 
         /// <summary>這個人在這一段什麼時候出發（不早於這一段的開始時間）。</summary>
         internal double DepartOf(int slot) => Depart.TryGetValue(slot, out var time) ? Math.Max(time, Start) : Start;
@@ -201,6 +338,8 @@ namespace Simulant.Content.U5a.Data
         internal const double VerdictCast = 126.18, VerdictEffect = 131.18;
         internal const float VerdictCastTime = 4.7f;
         internal const double PrisonGone = 133.05, StatusesCleared = 133.23;
+        /// <summary>三隻活水之怒照預定消失的時間：①被凍成冰牢、②被大火炎放射消除（電漿護盾出現）、③在冰牢消失時一起消失。</summary>
+        internal static readonly double[] RageGoneAt = { IcePrisonAppears, ShieldAppears, PrisonGone };
         internal const double RocketPunchCast = 145.38, RocketPunchEffect = 149.35;
         internal const float RocketPunchCastTime = 3.7f;
         internal const double SuperJumpCast = 152.53, SuperJumpEffect = 156.81;
@@ -348,47 +487,7 @@ namespace Simulant.Content.U5a.Data
             return Vector2.Distance(point, a + ab * t);
         }
 
-        /// <summary>兩條線段之間的最短距離。</summary>
-        internal static float SegmentDistance(Vector2 a1, Vector2 a2, Vector2 b1, Vector2 b2)
-        {
-            if (SegmentsIntersect(a1, a2, b1, b2))
-                return 0;
-            return Math.Min(Math.Min(DistanceToSegment(a1, b1, b2), DistanceToSegment(a2, b1, b2)),
-                Math.Min(DistanceToSegment(b1, a1, a2), DistanceToSegment(b2, a1, a2)));
-        }
-
         private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
-
-        private static bool SegmentsIntersect(Vector2 p1, Vector2 p2, Vector2 q1, Vector2 q2)
-        {
-            var d1 = Cross(q2 - q1, p1 - q1);
-            var d2 = Cross(q2 - q1, p2 - q1);
-            var d3 = Cross(p2 - p1, q1 - p1);
-            var d4 = Cross(p2 - p1, q2 - p1);
-            return (d1 > 0) != (d2 > 0) && (d3 > 0) != (d4 > 0) && d1 != 0 && d2 != 0 && d3 != 0 && d4 != 0;
-        }
-
-        /// <summary>折線（起點、途經點、終點）之間的最短距離。</summary>
-        internal static float PathDistance(IReadOnlyList<Vector2> a, IReadOnlyList<Vector2> b)
-        {
-            var best = float.MaxValue;
-            for (var i = 0; i < Math.Max(1, a.Count - 1); i++)
-                for (var j = 0; j < Math.Max(1, b.Count - 1); j++)
-                {
-                    var a2 = a[Math.Min(i + 1, a.Count - 1)];
-                    var b2 = b[Math.Min(j + 1, b.Count - 1)];
-                    best = Math.Min(best, SegmentDistance(a[i], a2, b[j], b2));
-                }
-            return best;
-        }
-
-        internal static float PathDistance(IReadOnlyList<Vector2> path, Vector2 point)
-        {
-            var best = Vector2.Distance(path[0], point);
-            for (var i = 0; i + 1 < path.Count; i++)
-                best = Math.Min(best, DistanceToSegment(point, path[i], path[i + 1]));
-            return best;
-        }
 
         /// <summary>扇形判定：angle 是全角（度）。</summary>
         internal static bool InCone(Vector2 origin, float heading, float radius, float angle, Vector2 point)
@@ -423,68 +522,6 @@ namespace Simulant.Content.U5a.Data
             if (Vector2.Distance(source, point) <= toBlocker)
                 return false;
             return DistanceToSegment(blocker, source, point) <= blockerRadius;
-        }
-
-        /// <summary>
-        /// 從 from 走到 to，避開 obstacles（距離至少 clearance）的途經點〔自訂〕。直線可以就回傳空的清單；找不到時回傳 null。
-        /// 途經點一律在場地半徑 18 米內。
-        /// </summary>
-        internal static List<Vector2> Route(Vector2 from, Vector2 to, IReadOnlyCollection<Vector2> obstacles, float clearance)
-        {
-            var best = RouteCore(from, to, obstacles, clearance, 3);
-            return best;
-        }
-
-        private static List<Vector2> RouteCore(Vector2 from, Vector2 to, IReadOnlyCollection<Vector2> obstacles, float clearance, int depth)
-        {
-            var blocking = obstacles.Where(o => DistanceToSegment(o, from, to) < clearance)
-                .OrderBy(o => Vector2.Distance(from, o)).ToList();
-            if (blocking.Count == 0)
-                return new List<Vector2>();
-            if (depth == 0)
-                return null;
-            var obstacle = blocking[0];
-            if (Vector2.Distance(obstacle, to) < clearance || Vector2.Distance(obstacle, from) < clearance * 0.5f)
-                return null;
-            var direction = Vector2.Normalize(to - from);
-            var normal = new Vector2(-direction.Y, direction.X);
-            List<Vector2> chosen = null;
-            var chosenLength = float.MaxValue;
-            foreach (var side in new[] { 1f, -1f })
-                foreach (var extra in new[] { 0.8f, 1.6f, 2.6f })
-                {
-                    var detour = obstacle + normal * side * (clearance + extra);
-                    if (Vector2.Distance(detour, Center) > 18)
-                        continue;
-                    var first = RouteCore(from, detour, obstacles, clearance, depth - 1);
-                    if (first == null)
-                        continue;
-                    var second = RouteCore(detour, to, obstacles, clearance, depth - 1);
-                    if (second == null)
-                        continue;
-                    var path = new List<Vector2>(first) { detour };
-                    path.AddRange(second);
-                    var length = PathLength(from, path, to);
-                    if (length < chosenLength)
-                    {
-                        chosen = path;
-                        chosenLength = length;
-                    }
-                    break;
-                }
-            return chosen;
-        }
-
-        internal static float PathLength(Vector2 from, IReadOnlyList<Vector2> waypoints, Vector2 to)
-        {
-            var length = 0f;
-            var current = from;
-            foreach (var point in waypoints)
-            {
-                length += Vector2.Distance(current, point);
-                current = point;
-            }
-            return length + Vector2.Distance(current, to);
         }
 
         // ── 蒸氣戰輪與散開〔記錄檔〕──
@@ -897,15 +934,18 @@ namespace Simulant.Content.U5a.Data
             return direction.LengthSquared() < 1e-6f ? bruteJustice + new Vector2(3.4f, 0) : bruteJustice + Vector2.Normalize(direction) * 3.4f;
         }
 
-        /// <summary>水、雷②之後 DPS 在南邊等（D1、D4 從北側打電漿護盾），避開大火炎放射的扇形〔自訂〕。</summary>
+        /// <summary>
+        /// 水、雷②之後 DPS 在南邊等（D1、D4 從北側打電漿護盾），避開大火炎放射的扇形〔自訂〕。
+        /// 彼此至少 2.9 米（2026-12-16 改：原本 D1–D4 只差 2.28 米，DPS 身上是不同字母時太近）。
+        /// </summary>
         internal static Vector2 DpsWaitSpot(int slot)
         {
             switch (slot)
             {
-                case D1: return new Vector2(96.0f, 105.8f);
-                case D4: return new Vector2(98.2f, 106.4f);
+                case D1: return new Vector2(95.6f, 105.6f);
+                case D4: return new Vector2(98.4f, 106.6f);
                 case D2: return new Vector2(101.0f, 107.0f);
-                default: return new Vector2(103.2f, 106.2f);
+                default: return new Vector2(103.8f, 106.2f);
             }
         }
 
@@ -963,44 +1003,43 @@ namespace Simulant.Content.U5a.Data
 
         // ── 模擬隊員的走位（依時間排列的各段）〔自訂〕──
         //
-        // 非判決只要靠近就會複製，所以在「只有一組身上有非判決」的時段（坦補與 DPS 輪流）兩組人不能互相靠近：
-        // 這些段落讓一組先走、另一組不動，走的人照不動的那一組繞路（距離至少 RouteClearance）。
+        // 非判決只要靠近就會複製，不同字母碰在一起兩人都會陣亡，所以各段的路線由 PlanStage 依時間安排（見下方「走位規劃」）。
 
-        internal const float RouteClearance = 2.8f;
-
-        /// <summary>各段的編號、名稱、開始走與到位的時間。</summary>
-        internal static readonly (string Name, double Start, double Arrive)[] Stages =
+        /// <summary>
+        /// 各段的名稱、開始走與預定到位的時間，以及最晚到位的時間（Deadline，下一個機制之前；走位規劃讓人晚走或繞路時不能超過）〔自訂〕。
+        /// </summary>
+        internal static readonly (string Name, double Start, double Arrive, double Deadline)[] Stages =
         {
-            ("開場站位", 0.0, 3.0),
-            ("雷射戰輪散開", 23.0, 28.0),
-            ("鷹式破壞砲回中", 30.3, 33.8),
-            ("非判決傳遞①", 37.0, 39.5),
-            ("迴旋碎踢側閃", 44.2, 45.8),
-            ("非判決傳遞①：D1 與 ST", 46.7, 47.5),
-            ("水雷①", 47.8, 50.6),
-            ("活水之怒①：DPS 先走", 51.3, 53.6),
-            ("活水之怒①：坦補再走", 53.7, 56.0),
-            ("大地飛彈閃避", 59.9, 61.4),
-            ("計數集合與寒冰", 61.8, 65.8),
-            ("非判決傳遞②：補師", 66.9, 67.8),
-            ("踩地雷與 MT 東移", 66.9, 70.6),
-            ("非判決傳遞②：D2 與 MT", 69.6, 70.5),
-            ("非判決傳遞②：D1 與 ST", 70.9, 72.2),
-            ("水雷②：DPS 先走", 72.5, 76.4),
-            ("水雷②：坦補再走", 76.5, 79.6),
-            ("活水之怒②閃避", 81.3, 84.0),
-            ("大火炎放射：MT 對準活水之怒②", 82.4, 84.5),
-            ("非判決傳遞③", 96.0, 98.5),
-            ("水雷③：DPS 先走", 101.0, 104.4),
-            ("水雷③：坦補再走", 104.5, 109.6),
-            ("活水之怒③：補師先離開", 110.8, 112.6),
-            ("躲冰牢：DPS 排隊", 112.7, 118.5),
-            ("躲冰牢：坦補入列（非判決傳遞④）", 119.2, 124.5),
-            ("雙重火箭拳擊站位", 133.4, 137.5),
-            ("超級跳躍：D3 跑到最遠", 150.5, 154.5),
-            ("末世宣言：D3 側閃", 157.0, 158.8),
-            ("回到西邊", 164.6, 168.5),
-            ("收尾", 175.6, 178.5),
+            ("開場站位", 0.0, 3.0, 3.5),
+            ("雷射戰輪散開", 23.0, 28.0, 29.7),                     // 雷射戰輪 30.20
+            ("鷹式破壞砲回中", 30.3, 33.8, 34.0),                   // 鷹式破壞砲 34.48
+            ("非判決傳遞①", 37.0, 39.5, 41.0),
+            ("迴旋碎踢側閃", 44.2, 45.8, 46.1),                     // 迴旋碎踢 46.58
+            ("非判決傳遞①：D1 與 ST", 46.7, 47.5, 47.8),
+            ("水雷①", 47.8, 50.6, 50.9),                            // 引爆 51.18
+            ("活水之怒①：DPS 先走", 51.3, 53.6, 56.0),              // 吸取 55.71 另外避開；大地飛彈 59.67
+            ("活水之怒①：坦補再走", 53.7, 56.0, 57.0),
+            ("大地飛彈閃避", 59.9, 61.4, 62.0),                     // 大地飛彈 62.66
+            ("計數集合與寒冰", 61.8, 65.8, 66.3),                   // 計數 66.69
+            ("非判決傳遞②：補師", 66.9, 67.8, 68.5),
+            ("踩地雷與 MT 東移", 66.9, 70.6, 71.5),                 // 地雷爆炸 73.92
+            ("非判決傳遞②：D2 與 MT", 69.6, 70.5, 71.2),
+            ("非判決傳遞②：D1 與 ST", 70.9, 72.2, 72.5),
+            ("水雷②：DPS 先走", 72.5, 76.4, 78.5),
+            ("水雷②：坦補再走", 76.5, 79.6, 80.5),                  // 引爆 80.94
+            ("活水之怒②閃避", 81.3, 84.0, 87.0),                    // 吸取 85.47 另外避開；大火炎放射 90.05
+            ("大火炎放射：MT 對準活水之怒②", 82.4, 84.5, 86.0),     // 大火炎放射讀條 85.85
+            ("非判決傳遞③", 96.0, 98.5, 100.5),
+            ("水雷③：DPS 先走", 101.0, 104.4, 106.5),
+            ("水雷③：坦補再走", 104.5, 109.6, 110.2),               // 引爆 110.69
+            ("活水之怒③：補師先離開", 110.8, 112.6, 113.5),
+            ("躲冰牢：DPS 排隊", 112.7, 118.5, 120.0),
+            ("躲冰牢：坦補入列（非判決傳遞④）", 119.2, 124.5, 126.0), // 螺旋槳強風 129.04
+            ("雙重火箭拳擊站位", 133.4, 137.5, 138.0),
+            ("超級跳躍：D3 跑到最遠", 150.5, 154.5, 155.0),
+            ("末世宣言：D3 側閃", 157.0, 158.8, 159.1),             // 末世宣言 159.18
+            ("回到西邊", 164.6, 168.5, 169.0),
+            ("收尾", 175.6, 178.5, 179.0),
         };
 
         internal const int StageOpening = 0, StageSpread = 1, StageHawk = 2, StagePass1 = 3, StageSpinKick = 4, StagePass1OffTank = 5,
@@ -1017,7 +1056,7 @@ namespace Simulant.Content.U5a.Data
         internal static TeaP2Stage BuildStage(int id, TeaP2Context context)
         {
             var plan = context.Plan;
-            var stage = new TeaP2Stage(id, Stages[id].Name, Stages[id].Start, Stages[id].Arrive);
+            var stage = new TeaP2Stage(id, Stages[id].Name, Stages[id].Start, Stages[id].Arrive, Stages[id].Deadline);
             void Set(int slot, Vector2 target)
             {
                 if (context.Alive(slot))
@@ -1061,14 +1100,12 @@ namespace Simulant.Content.U5a.Data
                     Set(D2, NorthD2);
                     Set(D3, MissileD3);
                     Set(D4, MissileD4);
-                    stage.Routed = true;
                     break;
                 case StageRage1Support:
                     Set(H1, NorthHealer);
                     Set(H2, SouthHealer);
                     Set(MT, OutsideSpot(1, MT));
                     Set(ST, MissileTankSouth);
-                    stage.Routed = true;
                     break;
                 case StageEarthMissile:
                     Set(D3, MineD3);
@@ -1114,18 +1151,16 @@ namespace Simulant.Content.U5a.Data
                     stage.Exempt(ST, D1);
                     break;
                 case StageWater2Dps:
+                    // 不豁免傳遞②的配對（2026-12-16 改）：兩人字母相同時本來就不算衝突；豁免時規劃器會讓 DPS 在搭檔旁邊等到
+                    // 自己的非判決到期，又從搭檔複製一份，傳遞③就拿不到判決的字母。
                     WaterThunderTargets(stage, rounds[1], 2, context, dps: true);
-                    stage.Routed = true;
-                    ExemptPass2(stage, context);
                     break;
                 case StageWater2Support:
                     WaterThunderTargets(stage, rounds[1], 2, context, dps: false);
-                    stage.Routed = true;
                     break;
                 case StageRage2:
                     foreach (var slot in new[] { D1, D2, D3, D4 })
                         Set(slot, DpsWaitSpot(slot));
-                    stage.Routed = true;
                     break;
                 case StageFlamethrower:
                     Set(MT, FlamethrowerTankSpot(context.BruteJustice, context.LiquidRage2));
@@ -1144,21 +1179,12 @@ namespace Simulant.Content.U5a.Data
                         Set(dps, at + (away.LengthSquared() < 1e-4f ? new Vector2(0, 1) : Vector2.Normalize(away)) * 1.0f);
                         stage.Exempt(dps, target);
                     }
-                    stage.Routed = true;
                     break;
                 case StageWater3Dps:
                     WaterThunderTargets(stage, rounds[2], 3, context, dps: true);
-                    stage.Routed = true;
-                    foreach (var dps in new[] { D1, D2, D3, D4 })
-                    {
-                        var target = Pass3Target(dps, context.Holding, plan.Judgment);
-                        if (target >= 0)
-                            stage.Exempt(dps, target);
-                    }
                     break;
                 case StageWater3Support:
                     WaterThunderTargets(stage, rounds[2], 3, context, dps: false);
-                    stage.Routed = true;
                     break;
                 case StageRage3:
                     foreach (var slot in new[] { H1, H2 })
@@ -1168,7 +1194,6 @@ namespace Simulant.Content.U5a.Data
                         else if (rounds[2].Thunder.Contains(slot))
                             Set(slot, ThunderSupportStaging);
                     }
-                    stage.Routed = true;
                     break;
                 case StageRowsDps:
                 case StageRowsSupport:
@@ -1189,7 +1214,6 @@ namespace Simulant.Content.U5a.Data
                         else
                             Set(slot, row - inward * RowHalfGap);
                     }
-                    stage.Routed = true;
                     break;
                 }
                 case StageRocketPunch:
@@ -1209,21 +1233,12 @@ namespace Simulant.Content.U5a.Data
                     All(slot => RingSpot(slot, EndRadius));
                     break;
             }
-            if (stage.Routed)
-                RouteStage(stage, context);
+            PlanStage(stage, context);
             return stage;
         }
 
         /// <summary>水雷③之後，雷分攤的補師先往中央挪開（讓 DPS 走到冰牢後面排隊）〔自訂〕。</summary>
         internal static readonly Vector2 ThunderSupportStaging = new Vector2(95.5f, 101.0f);
-
-        private static void ExemptPass2(TeaP2Stage stage, TeaP2Context context)
-        {
-            stage.Exempt(MT, D2);
-            stage.Exempt(ST, D1);
-            stage.Exempt(H1, context.NorthOther);
-            stage.Exempt(H2, context.SouthOther);
-        }
 
         /// <summary>一次水雷的站位：分攤的成員到各自的點，沒參加的人到 OutsideSpot。dps 有值時只排 DPS（true）或坦補（false）。</summary>
         private static void WaterThunderTargets(TeaP2Stage stage, TeaP2WaterThunder groups, int round, TeaP2Context context, bool? dps = null)
@@ -1239,21 +1254,416 @@ namespace Simulant.Content.U5a.Data
             }
         }
 
-        /// <summary>依「另一組不動」的規則替這一段要走的人找途經點。</summary>
-        private static void RouteStage(TeaP2Stage stage, TeaP2Context context)
+        // ── 非判決的判定 ──
+
+        /// <summary>
+        /// 非判決的一次判定（模擬每 0.1 秒一次，單元測試用同一套）：先清掉過期與陣亡的人；
+        /// 兩名持有不同字母的人在 NisiPassRadius 內——兩人都陣亡（〔攻略〕Materia Raiding：不同的非判決碰在一起，兩人都會死；距離是〔推論〕），
+        /// 記在 clashes；沒有非判決的人在持有者的 NisiPassRadius 內——從最近的持有者複製一份新的 36 秒〔記錄檔〕，記在 copies。
+        /// 身上已有字母的人不會再拿到〔推論〕；相撞的人不再複製給別人〔自訂〕。
+        /// </summary>
+        internal static void StepNisi(int[] letter, double[] until, double time, Func<int, Vector2> position, Func<int, bool> alive,
+            List<(int A, int B)> clashes, List<(int Slot, int From)> copies)
         {
-            foreach (var slot in stage.Targets.Keys.ToArray())
+            var count = letter.Length;
+            for (var slot = 0; slot < count; slot++)
+                if (letter[slot] >= 0 && (time >= until[slot] - 1e-3 || !alive(slot)))
+                    letter[slot] = -1;
+            var positions = new Vector2[count];
+            for (var slot = 0; slot < count; slot++)
+                positions[slot] = position(slot);
+            var clashed = new bool[count];
+            for (var a = 0; a < count; a++)
+                for (var b = a + 1; b < count; b++)
+                    if (letter[a] >= 0 && letter[b] >= 0 && letter[a] != letter[b] && Vector2.Distance(positions[a], positions[b]) <= NisiPassRadius)
+                    {
+                        clashes?.Add((a, b));
+                        clashed[a] = clashed[b] = true;
+                    }
+            var before = (int[])letter.Clone();
+            for (var slot = 0; slot < count; slot++)
             {
-                var obstacles = Enumerable.Range(0, 8)
-                    .Where(other => context.Alive(other) && IsSupport(other) != IsSupport(slot) && !stage.Targets.ContainsKey(other)
-                        && !stage.IsExempt(slot, other))
-                    .Select(context.Position).ToList();
-                var from = context.Position(slot);
-                var goal = stage.Approach.TryGetValue(slot, out var approach) ? approach : stage.Targets[slot];
-                var route = Route(from, goal, obstacles, RouteClearance) ?? new List<Vector2>();
-                if (stage.Approach.ContainsKey(slot))
-                    route.Add(approach);
-                stage.Waypoints[slot] = route;
+                if (before[slot] >= 0 || !alive(slot))
+                    continue;
+                var from = -1;
+                var nearest = float.MaxValue;
+                for (var other = 0; other < count; other++)
+                {
+                    if (before[other] < 0 || clashed[other])
+                        continue;
+                    var distance = Vector2.Distance(positions[other], positions[slot]);
+                    if (distance <= NisiPassRadius && distance < nearest)
+                    {
+                        nearest = distance;
+                        from = other;
+                    }
+                }
+                if (from < 0)
+                    continue;
+                letter[slot] = before[from];
+                until[slot] = time + NisiSeconds;
+                copies?.Add((slot, from));
+            }
+        }
+
+        // ── 走位規劃〔自訂〕──
+        //
+        // 「可能一人有非判決、一人沒有」或「可能拿著不同字母」的兩人（這一段與前一段還沒結束的傳遞配對除外），
+        // 在任何時刻都要相距 NisiClearance 以上；也要避開活水之怒的吸取、大地飛彈與地雷。
+        // 做法：照移動預測（TeaP2Motion）每 0.1 秒檢查；有衝突時先晚一點出發，再繞路，到位不能比原定晚。
+
+        /// <summary>
+        /// 規劃時上述兩人至少保持的距離〔自訂〕。複製距離 NisiPassRadius 2 米是〔推論〕；
+        /// 〔記錄檔〕第 6 次不同字母的兩人最近 2.40 米（沒有人陣亡）。
+        /// </summary>
+        internal const float NisiClearance = 2.35f;
+        /// <summary>危險範圍外再留的距離〔自訂〕。</summary>
+        internal const float HazardMargin = 0.5f;
+        private const double PlanStep = 0.1, PlanHold = 1.5, PlanHorizon = 6;
+        /// <summary>原路線已經趕不上最晚到位時間時，晚出發或繞路最多再晚的秒數〔自訂〕。</summary>
+        private const double PlanSlack = 0.3;
+        /// <summary>有人找不到路線時，把他們排到最前面重新規劃的次數上限。</summary>
+        private const int PlanAttempts = 4;
+        private const float PlanArena = 18.5f;
+        private static readonly double[] ShortDelays = { 0.3, 0.6, 1.0 }, LongDelays = { 1.5, 2.0, 2.5, 3.0 };
+        private static readonly float[] DetourExtras = { 0.4f, 1.2f, 2.5f };
+
+        /// <summary>這一段要避開的範圍：活水之怒出現 3.9 秒後的吸取 8 米、大地飛彈落下前 0.6 秒起的 5 米、地雷有效期間 3 米（ST 除外）。</summary>
+        internal static List<TeaP2Hazard> Hazards(TeaP2Context context)
+        {
+            var hazards = new List<TeaP2Hazard>();
+            var rages = new[] { context.LiquidRage1, context.LiquidRage2, context.LiquidRage3 };
+            for (var k = 0; k < 3; k++)
+                hazards.Add(new TeaP2Hazard
+                {
+                    Center = rages[k], Radius = DrainRadius, Exempt = -1,
+                    From = CompressionBurst[k] + LiquidRageDelay + DrainArmDelay, Until = context.RageGone[k],
+                });
+            foreach (var missile in context.Missiles)
+                hazards.Add(new TeaP2Hazard
+                {
+                    Center = missile, Radius = EarthMissileRadius, Exempt = -1,
+                    From = EarthMissileEffect - 0.6, Until = EarthMissileEffect + 0.05,
+                });
+            foreach (var mine in context.Mines)
+                hazards.Add(new TeaP2Hazard { Center = mine, Radius = MineTriggerRadius, Exempt = ST, From = MinesArmed, Until = context.MinesUntil });
+            return hazards;
+        }
+
+        /// <summary>
+        /// 替這一段要走的人安排路線（2026-12-16 繁中服分支新增，取代原本「另一組不動、照不動的人繞路」的做法）。
+        /// 依序規劃（有指定途經點的人先、路線長的人先），每個人只看已經規劃好的人與這一段不走的人。
+        /// 每個人的順序：原路線 → 晚 0.3～1 秒出發 → 繞路（最多兩個途經點，取最短）→ 晚 1.5～3 秒出發 → 晚出發再繞路；
+        /// 到位不能晚於這一段的 Deadline。
+        /// 有人找不到時把他們排到最前面重排（最多 PlanAttempts 次，取找不到的人最少的一次）；仍找不到的人照原路線走並記在 Unresolved。
+        /// 規劃好的移動記進 context.Motion。
+        /// </summary>
+        private static void PlanStage(TeaP2Stage stage, TeaP2Context context)
+        {
+            var motion = context.Motion;
+            if (motion == null)
+                return;
+            // 不受指揮的人（練習者本人）預測照原路線直走，模擬隊員避開這條路線；實際位置在下一段開始時對齊。
+            foreach (var slot in stage.Targets.Keys.Where(slot => context.Alive(slot) && !context.Directed(slot)).ToList())
+                motion.Add(slot, stage.DepartOf(slot), stage.Arrive, BasePoints(stage, slot));
+            var movers = stage.Targets.Keys.Where(slot => context.Alive(slot) && context.Directed(slot)).ToList();
+            var points = movers.ToDictionary(slot => slot, slot => BasePoints(stage, slot));
+            var before = motion.Snapshot();
+            var order = movers
+                .OrderByDescending(slot => stage.Waypoints.ContainsKey(slot) || stage.Approach.ContainsKey(slot))
+                .ThenByDescending(slot => TeaP2Motion.Length(new[] { motion.PositionAt(slot, stage.DepartOf(slot)) }.Concat(points[slot]).ToList()))
+                .ThenBy(slot => slot)
+                .ToList();
+            Dictionary<int, (List<Vector2> Points, double Depart)> best = null;
+            List<int> bestUnresolved = null;
+            object bestMotion = null;
+            for (var attempt = 0; attempt < PlanAttempts; attempt++)
+            {
+                motion.Restore(before);
+                var planner = new StagePlanner(stage, context, movers);
+                var chosen = new Dictionary<int, (List<Vector2> Points, double Depart)>();
+                var unresolved = new List<int>();
+                foreach (var slot in order)
+                {
+                    var depart = stage.DepartOf(slot);
+                    var choice = planner.Choose(slot, points[slot], depart);
+                    if (choice == null)
+                    {
+                        unresolved.Add(slot);
+                        choice = (points[slot], depart);
+                    }
+                    chosen[slot] = choice.Value;
+                    motion.Add(slot, choice.Value.Depart, stage.Arrive, choice.Value.Points);
+                    planner.Planned(slot);
+                }
+                if (best == null || unresolved.Count < bestUnresolved.Count)
+                {
+                    best = chosen;
+                    bestUnresolved = unresolved;
+                    bestMotion = motion.Snapshot();
+                }
+                if (unresolved.Count == 0)
+                    break;
+                var next = unresolved.Concat(order.Except(unresolved)).ToList();
+                if (next.SequenceEqual(order))
+                    break;
+                order = next;
+            }
+            motion.Restore(bestMotion);
+            foreach (var pair in best)
+            {
+                var (route, when) = pair.Value;
+                stage.Waypoints[pair.Key] = route.Take(route.Count - 1).ToList();
+                if (when > stage.Start + 1e-6)
+                    stage.Depart[pair.Key] = when;
+            }
+            stage.Unresolved.AddRange(bestUnresolved);
+            motion.Exemptions.RemoveAll(exemption => exemption.Until < stage.Start);
+            foreach (var key in stage.ExemptPairs)
+                motion.Exemptions.Add((key / 8, key % 8, stage.Arrive + PlanHold));
+        }
+
+        /// <summary>原定的路線（不含起點）：指定的途經點、坦補入列前的等待點、目標。</summary>
+        private static List<Vector2> BasePoints(TeaP2Stage stage, int slot)
+        {
+            var points = new List<Vector2>();
+            if (stage.Waypoints.TryGetValue(slot, out var list))
+                points.AddRange(list);
+            if (stage.Approach.TryGetValue(slot, out var approach))
+                points.Add(approach);
+            points.Add(stage.Targets[slot]);
+            return points;
+        }
+
+        private sealed class StagePlanner
+        {
+            private readonly TeaP2Stage _stage;
+            private readonly TeaP2Context _context;
+            private readonly TeaP2Motion _motion;
+            private readonly List<TeaP2Hazard> _hazards;
+            /// <summary>這一段要走、還沒規劃的人（規劃別人時先不看）。</summary>
+            private readonly HashSet<int> _waiting;
+            private readonly HashSet<int> _exempt = new HashSet<int>();
+            /// <summary>這一段可能從傳遞配對拿到的字母。</summary>
+            private readonly List<int>[] _extra = Enumerable.Range(0, 8).Select(_ => new List<int>()).ToArray();
+
+            internal StagePlanner(TeaP2Stage stage, TeaP2Context context, IEnumerable<int> movers)
+            {
+                _stage = stage;
+                _context = context;
+                _motion = context.Motion;
+                _hazards = Hazards(context);
+                _waiting = new HashSet<int>(movers);
+                foreach (var key in stage.ExemptPairs)
+                    _exempt.Add(key);
+                foreach (var (a, b, until) in _motion.Exemptions)
+                    if (until >= stage.Start)
+                        _exempt.Add(Math.Min(a, b) * 8 + Math.Max(a, b));
+                foreach (var key in _exempt)
+                {
+                    int a = key / 8, b = key % 8;
+                    if (context.Nisi[b] >= 0 && !_extra[a].Contains(context.Nisi[b]))
+                        _extra[a].Add(context.Nisi[b]);
+                    if (context.Nisi[a] >= 0 && !_extra[b].Contains(context.Nisi[a]))
+                        _extra[b].Add(context.Nisi[a]);
+                }
+            }
+
+            internal void Planned(int slot) => _waiting.Remove(slot);
+
+            private int Letter(int slot, double time)
+                => _context.Nisi[slot] >= 0 && time < _context.NisiUntil[slot] - 1e-3 ? _context.Nisi[slot] : -1;
+
+            /// <summary>兩人在這個時刻是否不能靠近：可能一人有非判決、一人沒有，或可能拿著不同字母。</summary>
+            private bool Conflict(int a, int b, double time)
+            {
+                if (_exempt.Contains(Math.Min(a, b) * 8 + Math.Max(a, b)))
+                    return false;
+                var la = Letter(a, time);
+                var lb = Letter(b, time);
+                if (la != lb)
+                    return true;
+                foreach (var x in _extra[a])
+                    if (x != lb)
+                        return true;
+                foreach (var y in _extra[b])
+                {
+                    if (y != la)
+                        return true;
+                    foreach (var x in _extra[a])
+                        if (x != y)
+                            return true;
+                }
+                return false;
+            }
+
+            internal struct Hit
+            {
+                internal double Time;
+                /// <summary>撞到的人；-1 為危險範圍；-2 為來不及到位。</summary>
+                internal int Other;
+                internal Vector2 Self, Obstacle;
+                internal float Clearance;
+                /// <summary>出發後走了多遠（還沒出發時為 -1）。</summary>
+                internal float Travelled;
+            }
+
+            private List<Vector2> Full(int slot, double depart, List<Vector2> points)
+            {
+                var path = new List<Vector2>(points.Count + 1) { _motion.PositionAt(slot, depart) };
+                path.AddRange(points);
+                return path;
+            }
+
+            /// <summary>這條路線（含起點）在 depart 出發是否安全、不晚於 latest 到位；不安全時 hit 是第一個衝突。</summary>
+            private bool Check(int slot, List<Vector2> path, double depart, double latest, out Hit hit)
+            {
+                hit = new Hit { Other = -2, Travelled = -1 };
+                var length = TeaP2Motion.Length(path);
+                var speed = TeaP2Motion.Speed(length, depart, _stage.Arrive);
+                var arrival = depart + length / speed;
+                if (arrival > latest + 1e-6)
+                    return false;
+                var end = Math.Max(arrival, _stage.Arrive);
+                for (var other = 0; other < 8; other++)
+                    if (other != slot && !_waiting.Contains(other))
+                        end = Math.Max(end, _motion.EndOf(other));
+                end = Math.Min(end + PlanHold, _stage.Arrive + PlanHorizon);
+                var lag = _context.JudgementLag(slot);
+                Vector2 PositionAt(double time)
+                    => time < depart ? _motion.PositionAt(slot, time) : TeaP2Motion.Along(path, (float)((time - depart) * speed));
+                for (var step = 0; ; step++)
+                {
+                    var time = _stage.Start + step * PlanStep;
+                    if (time > end + 1e-9)
+                        break;
+                    var travelled = time < depart ? -1f : (float)((time - depart) * speed);
+                    var self = PositionAt(time);
+                    var judged = lag > 0 ? PositionAt(time - lag) : self;
+                    foreach (var hazard in _hazards)
+                    {
+                        if (hazard.Exempt == slot || time < hazard.From || time > hazard.Until)
+                            continue;
+                        var clearance = hazard.Radius + HazardMargin;
+                        if (Vector2.Distance(self, hazard.Center) < clearance || Vector2.Distance(judged, hazard.Center) < clearance)
+                        {
+                            hit = new Hit { Time = time, Other = -1, Self = self, Obstacle = hazard.Center, Clearance = clearance, Travelled = travelled };
+                            return false;
+                        }
+                    }
+                    for (var other = 0; other < 8; other++)
+                    {
+                        if (other == slot || _waiting.Contains(other) || !_context.Alive(other) || !Conflict(slot, other, time))
+                            continue;
+                        var at = _motion.PositionAt(other, time);
+                        var otherLag = _context.JudgementLag(other);
+                        var atJudged = otherLag > 0 ? _motion.PositionAt(other, time - otherLag) : at;
+                        if (Vector2.Distance(self, at) < NisiClearance || Vector2.Distance(judged, atJudged) < NisiClearance)
+                        {
+                            hit = new Hit { Time = time, Other = other, Self = self, Obstacle = at, Clearance = NisiClearance, Travelled = travelled };
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            /// <summary>選一個安全的走法（不含起點的路線與出發時間）；找不到時回傳 null。</summary>
+            internal (List<Vector2> Points, double Depart)? Choose(int slot, List<Vector2> points, double depart)
+            {
+                var basePath = Full(slot, depart, points);
+                var baseLength = TeaP2Motion.Length(basePath);
+                var latest = Math.Max(_stage.Deadline, depart + baseLength / TeaP2Motion.Speed(baseLength, depart, _stage.Arrive) + PlanSlack);
+                if (Check(slot, basePath, depart, latest, out var hit))
+                    return (points, depart);
+                foreach (var delay in ShortDelays)
+                    if (Check(slot, Full(slot, depart + delay, points), depart + delay, latest, out _))
+                        return (points, depart + delay);
+                var detour = BestDetour(slot, points, depart, latest, hit, 2);
+                if (detour != null)
+                    return (detour, depart);
+                foreach (var delay in LongDelays)
+                    if (Check(slot, Full(slot, depart + delay, points), depart + delay, latest, out _))
+                        return (points, depart + delay);
+                foreach (var delay in ShortDelays.Concat(LongDelays))
+                {
+                    var later = depart + delay;
+                    Check(slot, Full(slot, later, points), later, latest, out var lateHit);
+                    if (lateHit.Other == -2)
+                        break;
+                    detour = BestDetour(slot, points, later, latest, lateHit, 1);
+                    if (detour != null)
+                        return (detour, later);
+                }
+                return null;
+            }
+
+            /// <summary>在衝突的那一段插入途經點繞過去（depth 為最多再插幾個），回傳最短的安全路線（不含起點）。</summary>
+            private List<Vector2> BestDetour(int slot, List<Vector2> points, double depart, double latest, Hit hit, int depth)
+            {
+                if (hit.Other == -2 || hit.Travelled < 0)
+                    return null;
+                var path = Full(slot, depart, points);
+                List<Vector2> best = null;
+                var bestLength = float.MaxValue;
+                foreach (var candidate in Detours(path, hit))
+                {
+                    var length = TeaP2Motion.Length(candidate);
+                    if (length >= bestLength)
+                        continue;
+                    var candidatePoints = candidate.GetRange(1, candidate.Count - 1);
+                    if (Check(slot, candidate, depart, latest, out var next))
+                    {
+                        best = candidatePoints;
+                        bestLength = length;
+                        continue;
+                    }
+                    if (depth <= 1)
+                        continue;
+                    var deeper = BestDetour(slot, candidatePoints, depart, latest, next, depth - 1);
+                    if (deeper == null)
+                        continue;
+                    var deeperLength = TeaP2Motion.Length(Full(slot, depart, deeper));
+                    if (deeperLength < bestLength)
+                    {
+                        best = deeper;
+                        bestLength = deeperLength;
+                    }
+                }
+                return best;
+            }
+
+            /// <summary>從衝突點往路線的左右兩側（先走原本就在的那一側）各試三種距離的途經點。衝突在到位之後時不繞路。</summary>
+            private static IEnumerable<List<Vector2>> Detours(List<Vector2> path, Hit hit)
+            {
+                if (path.Count < 2 || hit.Travelled >= TeaP2Motion.Length(path) - 0.01f)
+                    yield break;
+                var segment = 0;
+                var travelled = hit.Travelled;
+                while (segment + 2 < path.Count)
+                {
+                    var leg = Vector2.Distance(path[segment], path[segment + 1]);
+                    if (travelled <= leg)
+                        break;
+                    travelled -= leg;
+                    segment++;
+                }
+                var direction = path[segment + 1] - path[segment];
+                if (direction.LengthSquared() < 1e-4f)
+                    yield break;
+                direction = Vector2.Normalize(direction);
+                var normal = new Vector2(-direction.Y, direction.X);
+                var preferred = Vector2.Dot(hit.Self - hit.Obstacle, normal) >= 0 ? 1f : -1f;
+                foreach (var side in new[] { preferred, -preferred })
+                    foreach (var extra in DetourExtras)
+                    {
+                        var point = hit.Obstacle + normal * side * (hit.Clearance + extra);
+                        if (Vector2.Distance(point, Center) > PlanArena)
+                            continue;
+                        var detour = new List<Vector2>(path);
+                        detour.Insert(segment + 1, point);
+                        yield return detour;
+                    }
             }
         }
 

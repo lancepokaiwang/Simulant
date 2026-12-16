@@ -156,6 +156,16 @@ namespace Simulant.Content.U5a.Presets
         private bool _bruteDown, _cruiseDown, _phaseOver;
         private Vector2[] _plannedPositions;
         private double _plannedFor = -1;
+        /// <summary>模擬隊員的移動預測（走位規劃用，2026-12-16 新增）。</summary>
+        private TeaP2Motion _motion;
+        /// <summary>各人排定、還沒出發的走位；之後的走位在它之前或同時出發時取消（同 TeaP2Motion.Add 取代之後的移動）。</summary>
+        private readonly List<PendingMove>[] _pendingMoves = Enumerable.Range(0, 8).Select(_ => new List<PendingMove>()).ToArray();
+
+        private sealed class PendingMove
+        {
+            internal double Depart;
+            internal bool Cancelled;
+        }
 
         protected override void PrepareExercise()
         {
@@ -189,6 +199,9 @@ namespace Simulant.Content.U5a.Presets
             _bruteHealth = _cruiseHealth = null;
             _plannedPositions = null;
             _plannedFor = -1;
+            _motion = null;
+            foreach (var pending in _pendingMoves)
+                pending.Clear();
             _host.LogSim(DescribePlan());
         }
 
@@ -455,6 +468,7 @@ namespace Simulant.Content.U5a.Presets
             // 依輸出扣血時打到記錄檔最後剩的血量就算打倒，否則示範模式也一定過不了 DPS 檢查。
             _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice, logRemainderCountsAsZero: true);
             _cruiseHealth = TrackHealth("巡航驅逐者", cruise, TeaDamageData.CruiseChaser, DefeatCruiseChaser, logRemainderCountsAsZero: true);
+            _motion = new TeaP2Motion(Enumerable.Range(0, 8).Select(slot => Scene.Party[slot].Pos).ToArray(), Now);
             if (resume > 0)
             {
                 SetupSection(resume);
@@ -463,7 +477,11 @@ namespace Simulant.Content.U5a.Presets
                 var planned = PlannedPositions(resume);
                 for (var slot = 0; slot < 8 && slot < planned.Length; slot++)
                     if (IsAlive(slot))
+                    {
                         MoveVia(slot, planned[slot], null, Now + 0.5, EmbedDuration);
+                        if (Directed(slot))
+                            _motion.Add(slot, Now, Now + 0.5, new[] { planned[slot] });
+                    }
             }
         }
 
@@ -569,7 +587,7 @@ namespace Simulant.Content.U5a.Presets
                 if (planned[k].Spots.TryGetValue(water[k], out var spot))
                     _ragePosition[k] = spot;
                 var spawn = CompressionBurst[k] + LiquidRageDelay;
-                var gone = k == 0 ? IcePrisonAppears : k == 1 ? ShieldAppears : PrisonGone;
+                var gone = RageGoneAt[k];
                 if (resume >= spawn && resume < gone)
                     SpawnRage(k, _ragePosition[k], spawn);
             }
@@ -627,28 +645,55 @@ namespace Simulant.Content.U5a.Presets
                 PrepareRound(1);
             else if (id == StageWater3Dps)
                 PrepareRound(2);
+            SyncMotion();
             var context = Context();
             if (id == StagePass3 || id == StageWater3Dps)
                 context.Holding = Enumerable.Range(0, 8).Select(slot => InStartingGroup(_plan, slot) ? _nisi[slot] : -1).ToArray();
+            // 2026-12-16：BuildStage 依移動預測安排路線與出發時間（避開不同字母的非判決、活水之怒、大地飛彈與地雷），並記進 _motion。
             var stage = BuildStage(id, context);
+            if (stage.Unresolved.Count > 0)
+                _host.LogSim($"走位「{stage.Name}」：{string.Join("、", stage.Unresolved.Select(slot => Roles[slot]))} 找不到完全避開其他人的路線，照原路線走。");
             foreach (var pair in stage.Targets)
             {
                 var slot = pair.Key;
                 var target = pair.Value;
                 stage.Waypoints.TryGetValue(slot, out var waypoints);
                 var depart = stage.DepartOf(slot);
-                if (depart <= Now)
+                // 同 TeaP2Motion.Add：新的走位取代同時或之後才出發的舊走位。
+                foreach (var old in _pendingMoves[slot])
+                    if (old.Depart >= depart - 1e-9)
+                        old.Cancelled = true;
+                _pendingMoves[slot].RemoveAll(old => old.Cancelled);
+                if (depart <= Now + 1e-6)
                 {
                     MoveVia(slot, target, waypoints, stage.Arrive, EmbedDuration);
                     continue;
                 }
-                // 比這一段晚出發的人（例如等大地飛彈落下）到時候才走。
+                // 比這一段晚出發的人（等大地飛彈落下、讓別人先過）到時候才走。
+                var move = new PendingMove { Depart = depart };
+                _pendingMoves[slot].Add(move);
                 ScheduleAtOrNow(depart, () =>
                 {
-                    if (!_phaseOver && IsAlive(slot))
+                    _pendingMoves[slot].Remove(move);
+                    if (!move.Cancelled && !_phaseOver && IsAlive(slot))
                         MoveVia(slot, target, waypoints, stage.Arrive, EmbedDuration);
                 }, $"走位：{stage.Name}（{Roles[slot]}）");
             }
+        }
+
+        /// <summary>會照指示走位的人（同 MoveVia 的條件：練習者本人在示範模式以外不受指揮）。</summary>
+        private bool Directed(int slot) => !IsSolo && IsSimulated(slot) && CanDirect(slot);
+
+        /// <summary>
+        /// 每段開始前把移動預測對齊實際位置：練習者本人、已經走完的人改成站在現在的位置；還在走或還沒出發的人沿用預測。
+        /// </summary>
+        private void SyncMotion()
+        {
+            if (_motion == null)
+                _motion = new TeaP2Motion(Enumerable.Range(0, 8).Select(slot => Scene.Party[slot].Pos).ToArray(), Now);
+            for (var slot = 0; slot < 8; slot++)
+                if (!Directed(slot) || _motion.EndOf(slot) <= Now)
+                    _motion.Anchor(slot, Scene.Party[slot].Pos, Now);
         }
 
         /// <summary>依實際的持有者決定這一次水雷分攤的成員與站位（TeaP2Data 的規則）。</summary>
@@ -675,6 +720,16 @@ namespace Simulant.Content.U5a.Presets
                 JumpLanding = _jumpLanding,
                 Position = slot => Scene.Party[slot].Pos,
                 Alive = IsAlive,
+                LiquidRage3 = _ragePosition[2],
+                // 沒有照預定消除（例如沒被凍住、大火炎放射沒蓋到）的活水之怒，規劃時當作一直都在。
+                RageGone = Enumerable.Range(0, 3).Select(k => _rageActive[k] && Now >= RageGoneAt[k] ? double.MaxValue : RageGoneAt[k]).ToArray(),
+                Missiles = _missilePositions.Length == 2 ? _missilePositions : new[] { MissileD3, MissileD4 },
+                Motion = _motion,
+                Nisi = (int[])_nisi.Clone(),
+                NisiUntil = (double[])_nisiUntil.Clone(),
+                Directed = Directed,
+                // 本人操作的角色判定位置有延遲（SimActor.JudgementPosition）；示範模式、重播的替身沒有。
+                JudgementLag = slot => !IsSpectating && slot == Self ? Scene.EntityManager.SelfJudgementAdvance : 0,
             };
         }
 
@@ -723,6 +778,8 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 非判決的複製〔記錄檔〕：持有者與沒有非判決的人靠近時，對方拿到一份新的 36 秒，給出的人保留自己的。
         /// 距離 2 米〔推論〕；身上已有任何字母的人不會再拿到〔推論〕。
+        /// 繁中服分支（2026-12-16，使用者要求）：持有不同字母的兩人靠到 2 米內，兩人都陣亡（〔攻略〕Materia Raiding；距離是〔推論〕）。
+        /// 規則在 TeaP2Data.StepNisi（單元測試用同一套）。
         /// </summary>
         private bool TickNisi()
         {
@@ -731,26 +788,21 @@ namespace Simulant.Content.U5a.Presets
             var now = Now;
             if (now >= StatusesCleared)
                 return false;
-            for (var slot = 0; slot < 8; slot++)
-                if (_nisi[slot] >= 0 && (now >= _nisiUntil[slot] - 1e-3 || !IsAlive(slot)))
-                    _nisi[slot] = -1;
-            var holders = AliveSlots.Where(slot => _nisi[slot] >= 0).ToArray();
-            if (holders.Length == 0)
-                return true;
-            var letters = holders.ToDictionary(slot => slot, slot => _nisi[slot]);
-            foreach (var slot in AliveSlots.Where(slot => _nisi[slot] < 0).ToArray())
+            var clashes = new List<(int A, int B)>();
+            var copies = new List<(int Slot, int From)>();
+            StepNisi(_nisi, _nisiUntil, now, PartyPosition, IsAlive, clashes, copies);
+            foreach (var (slot, from) in copies)
             {
-                var position = PartyPosition(slot);
-                var from = holders
-                    .Select(holder => (Holder: holder, Distance: Vector2.Distance(PartyPosition(holder), position)))
-                    .Where(pair => pair.Distance <= NisiPassRadius)
-                    .OrderBy(pair => pair.Distance)
-                    .Select(pair => pair.Holder)
-                    .DefaultIfEmpty(-1).First();
-                if (from < 0)
-                    continue;
-                GiveNisi(slot, letters[from], now + NisiSeconds);
-                _host.LogSim($"{Roles[slot]} 從 {Roles[from]} 拿到非判決{LetterNames[letters[from]]}。");
+                var letter = _nisi[slot];
+                Status(slot, NisiStatus[letter], (float)NisiSeconds, Brute);
+                _host.LogSim($"{Roles[slot]} 從 {Roles[from]} 拿到非判決{LetterNames[letter]}。");
+            }
+            foreach (var (a, b) in clashes)
+            {
+                var letterA = _nisi[a];
+                var letterB = _nisi[b];
+                PunishHit(a, "非判決", $"身上是非判決{LetterNames[letterA]}，和身上是非判決{LetterNames[letterB]}的 {Roles[b]} 靠太近（不同字母的非判決碰在一起，兩人都會陣亡）。", Brute, lethal: true);
+                PunishHit(b, "非判決", $"身上是非判決{LetterNames[letterB]}，和身上是非判決{LetterNames[letterA]}的 {Roles[a]} 靠太近（不同字母的非判決碰在一起，兩人都會陣亡）。", Brute, lethal: true);
             }
             return true;
         }
