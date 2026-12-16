@@ -266,6 +266,21 @@ namespace Simulant.Simulation.Stats
             return (job.PrimaryStat, modifier, job.Role == 1, job.Abbreviation.ExtractText());
         }
 
+        /// <summary>
+        /// 料理吃下去的狀態與參數（繁中服分支，2026-12-16）。〔遊戲資料〕Item → ItemAction，Data[0] 是狀態編號（進食 48），Data[1] 是 ItemFood 的列。
+        /// 狀態參數是 ItemFood 的列，HQ 再加 10000〔推論：遊戲顯示進食狀態說明時用這個參數查料理效果〕。不是料理時傳回 null。
+        /// </summary>
+        internal static (ushort StatusId, ushort Param)? FoodStatus(uint itemId, bool highQuality)
+        {
+            var item = GameDataService.Instance.GetSheet<Item>().GetRowOrDefault(itemId);
+            if (!item.HasValue)
+                return null;
+            var action = item.Value.ItemAction.ValueNullable;
+            if (!action.HasValue || action.Value.Data[0] == 0 || action.Value.Data[1] == 0)
+                return null;
+            return (action.Value.Data[0], (ushort)(action.Value.Data[1] + (highQuality ? 10000 : 0)));
+        }
+
         /// <summary>武器基本性能用哪一個：物理職業（主屬性力量、靈巧）12，其他 13。</summary>
         internal static int WeaponParamFor(int mainParam) => mainParam == 1 || mainParam == 2 ? 12 : 13;
 

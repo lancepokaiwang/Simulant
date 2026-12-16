@@ -108,6 +108,7 @@ namespace Simulant.Content.U7a.Presets
                     : FoodTable.ById((uint)choice);
                 var you = Build(chosen);
                 var scaler = new DamageScaler(you, reference);
+                ShowFoodStatus(chosen);
 
                 var synced = reading.Pieces.Count(p => p.ItemLevel > FruStatReference.SyncItemLevel);
                 _host.LogSim(FormattableString.Invariant(
@@ -125,6 +126,41 @@ namespace Simulant.Content.U7a.Presets
             {
                 _host.LogWarning($"依輸出扣血：讀取裝備失敗（{error.Message}）。");
                 return RecordLevel("讀取裝備失敗，");
+            }
+        }
+
+        /// <summary>料理狀態顯示多久（秒）：〔自訂〕30 分鐘，比整場模擬長；模擬結束時和其他模擬狀態一起移除。</summary>
+        private const float FoodStatusSeconds = 1800;
+
+        /// <summary>
+        /// 繁中服分支（2026-12-16，使用者回報「選了食物，狀態列沒有顯示吃飯」）：在練習者身上顯示所選料理的進食狀態（HQ）。
+        /// 只是顯示，數值照 CreatePracticeScaler 算，遊戲裡的屬性不會變。身上已經有進食狀態（真的吃了）時不另外加，
+        /// 免得模擬結束移除時把真的那個圖示一起拿掉。不吃、重播、示範模式不加。
+        /// </summary>
+        private void ShowFoodStatus(FoodItem food)
+        {
+            if (food == null)
+                return;
+            try
+            {
+                var status = EquippedGear.FoodStatus(food.ItemId, highQuality: true);
+                if (status == null)
+                {
+                    _host.LogWarning($"依輸出扣血：遊戲資料裡查不到料理「{food.Name}」的效果，不顯示進食狀態。");
+                    return;
+                }
+                var self = Scene.Party[Self];
+                if (self.Entity.HasStatus(status.Value.StatusId))
+                {
+                    _host.LogSim($"依輸出扣血：你身上已經有進食狀態，不另外顯示「{food.Name}」；傷害照選項的「{food.Name}」算。");
+                    return;
+                }
+                self.SetStatus(status.Value.StatusId, FoodStatusSeconds, status.Value.Param);
+                _host.LogSim(FormattableString.Invariant($"依輸出扣血：顯示進食狀態「{food.Name}」（狀態 {status.Value.StatusId}，參數 {status.Value.Param}）。"));
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"依輸出扣血：顯示進食狀態失敗（{error.Message}）。");
             }
         }
 
