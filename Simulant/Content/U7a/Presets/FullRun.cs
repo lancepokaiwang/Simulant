@@ -29,8 +29,10 @@ namespace Simulant.Content.U7a.Presets
     //   2026-12-13 用兩份 FF Logs 檢查各階段首領可以選中與無法選中的時刻，見各「完整」預設；串接時下一個階段的首領生成後先隱藏、不可選中（U7aPreset.EmbedPhase）。
     //   P1→P2 實際上要等下一個階段的首領生成（約 1 秒），會比紀錄晚一點。
     // 實戰轉場時首領的動作、台詞與鏡頭沒有資料，都沒有製作。〔自訂〕換階段時模擬隊員復活。
+    // （2026-12-15 起轉場有演出與臺詞，見 PlayP4ToP5、TransitionData；只看轉場用「工具：轉場演出測試」，FullRun.TransitionTest.cs。）
+    // 繁中服分支（2026-12-15，使用者要求轉場測試）：改成 partial、不再 sealed，讓「工具：轉場演出測試」（FullRun.TransitionTest.cs）沿用這裡的轉場。
     [PhaseSelectionOrder(5.95)]
-    internal sealed class 全程 : U7aPreset
+    internal partial class 全程 : U7aPreset
     {
         public override PhaseData Phase => Scene.P1;
         public override string Name => "P1～P5 全程";
@@ -42,7 +44,7 @@ namespace Simulant.Content.U7a.Presets
             "和實戰不同的地方：\n" +
             "· 不計算首領血量：P1 在「P1 完整」設定的歸零時間結束（早於 150 秒時改用預設的 158 秒），P2 到 P4 照那份紀錄的時間換下一個階段（P3、P4 是打倒首領的時間）。\n" +
             "· 階段轉換是簡化的：上一個階段的首領消失，隔幾秒切換場地與音樂，下一個階段的首領出現。" +
-            "P1→P2、P2→P3、P3→P4 的間隔照一份公開通關紀錄；P4→P5 照紀錄留約 77 秒（實戰是過場動畫，動畫沒有製作，期間播轉場臺詞）。轉場時下一個階段的首領先隱藏、不可選中，到該階段開始才出現。\n" +
+            "P1→P2、P2→P3、P3→P4 的間隔照一份公開通關紀錄；P4→P5 照紀錄留約 77 秒（實戰是過場動畫，遊戲檔案裡沒有；改在場上演：兩位首領化成光球、潘多拉出現，期間播轉場臺詞，可選鏡頭演出）。轉場時下一個階段的首領先隱藏、不可選中，到該階段開始才出現。\n" +
             "· 換階段時，陣亡的模擬隊員會復活（可取消勾選）。你自己陣亡的話不會復活，模擬仍會繼續。\n" +
             "· 勾選「依輸出扣血」時，各階段的首領照那份紀錄扣血，你要打出自己那個位置的份；P1、P4、P5 在首領被打倒時轉場，" +
             "P1 狂暴、P2 永久冰晶時間切、P3 記憶終結時首領高於 20%、P4／P5 狂暴讀完還沒打倒都會全滅。\n\n" +
@@ -51,7 +53,9 @@ namespace Simulant.Content.U7a.Presets
             "選「自定義」時全部自己選。全程只用這裡的打法，不使用各機制預設單獨練習時存下的打法。\n\n" +
             "建議先分別跑過各階段的「完整」預設，確認沒有問題再用這個。";
 
-        public override List<SimOptionBase> Options { get; } = BuildOptions();
+        // 繁中服分支（2026-12-15）：用到時才建立，轉場測試（子類別）用自己的選項時不必建立全程的選項。
+        public override List<SimOptionBase> Options => _options ?? (_options = BuildOptions());
+        private List<SimOptionBase> _options;
 
         private static List<SimOptionBase> BuildOptions()
         {
@@ -73,7 +77,8 @@ namespace Simulant.Content.U7a.Presets
                 "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。"),
             // 繁中服分支（2026-12-15，使用者要求方案 B）：P4→P5 的鏡頭演出會直接寫遊戲記憶體，做成可以關掉的選項。
             new CheckBoxOption(nameof(TransitionCamera), "P4→P5 鏡頭演出（實驗性）", true,
-                "P4→P5 的對話期間把鏡頭轉到自己背後、看向場中並拉近，對話結束後還原距離與視角（方向留在場中）。" +
+                "P4→P5 的對話期間照過場的分鏡運鏡：特寫兩位首領、俯瞰光球繞場、潘多拉由腳到臉的特寫等，" +
+                "結束前轉回原本的距離與視角、面向潘多拉。遊戲鏡頭只能繞著自己的角色轉，所以每個鏡頭都是從自己背後看過去。" +
                 "會直接修改遊戲鏡頭的角度、距離與視角；鏡頭轉錯方向、畫面異常或遊戲不穩時請取消勾選。")
             };
             options.AddRange(StrategyOptions());
@@ -251,6 +256,8 @@ namespace Simulant.Content.U7a.Presets
         private P1完整 _p1;
         private readonly List<U7aPreset> _started = new List<U7aPreset>();
         private PhaseData _environment;
+        // 繁中服分支（2026-12-15）：模擬開始時的場地（全程是 P1；轉場測試是上一個階段），停止時天氣與音樂還原成它。
+        private PhaseData _startEnvironment = Scene.P1;
         private int? _environmentWorld;
 
         protected override double OpeningLeadIn => _p1?.EmbedLeadIn ?? 4;
@@ -325,11 +332,14 @@ namespace Simulant.Content.U7a.Presets
 
         /// <summary>上一個階段結束：清場，並在下一個階段的零點前生成它的首領。index 是下一個階段在 PhaseNames 裡的位置。</summary>
         private void EndPhase(U7aPreset previous, int index)
+            // 下一個階段的零點（排程器的絕對秒數）。
+            => EndPhase(index, previous.Origin + previous.EmbedNextPhaseAt);
+
+        /// <summary>同上，直接指定下一個階段的零點（排程器的絕對秒數）。轉場測試從這裡開始（繁中服分支，2026-12-15）。</summary>
+        private void EndPhase(int index, double originAt)
         {
             var phase = CreatePhase(index);
             var name = PhaseNames[index];
-            // 下一個階段的零點（排程器的絕對秒數）。
-            var originAt = previous.Origin + previous.EmbedNextPhaseAt;
             // 繁中服分支（2026-12-15）：P4→P5 的演出要用到希瓦·米特隆與暗之巫女，換階段時先不回收（見 PlayP4ToP5）。
             var usurper = index == 3 ? Scene.Shiva : null;
             var oracle = index == 3 ? Scene.Oracle : null;
@@ -368,12 +378,20 @@ namespace Simulant.Content.U7a.Presets
         // （P4→P5 約 77 秒的過場；FF Logs 記到希瓦在無法選中後約 9 秒還有動作，推論 54、55 號在那之前；P5 開場的 36 號由 P5 完整播放）。
         // 繁中服分支（2026-12-15）：55 號改由希瓦·米特隆與暗之巫女一起說（「你我將化為一體」）；補上漏掉的 57 號（蓋婭「不會讓你得逞的！」，
         // 秒數〔推論〕，語音辨識對到蓋婭的語音）。55～61 號表裡沒有語音，另外補（TransitionData.P4ToP5VoiceOf）。
+        // 繁中服分支（2026-12-15，過場分析報告）：P4→P5 的 55 號之後改照影片的時間，從 P4 結束（兩位首領無法選中）算起，
+        // 在 PlayP4ToP5 排（P4ToP5Lines，秒數見 TransitionData 的 Line 開頭常數，〔推論〕）。
         private static readonly (int Next, double After, uint Index, uint Speaker)[] TransitionLines =
         {
             (1, 0.5, 23, GaiaName), (1, 4.0, 24, UsurperName),
-            (3, 2.0, 54, UsurperName), (3, 7.0, 55, UsurperAndOracleName), (3, 18.0, 56, GaiaName), (3, 23.0, 57, GaiaName),
-            (3, 28.0, 58, Scene.PandoraNameId), (3, 38.0, 59, GaiaName), (3, 46.0, 60, RyneName), (3, 54.0, 61, Scene.PandoraNameId),
-            (3, 70.0, 33, Scene.PandoraNameId)
+            (3, 2.0, 54, UsurperName)
+        };
+
+        private static readonly (double At, uint Index, uint Speaker)[] P4ToP5Lines =
+        {
+            (TransitionData.Line55At, 55, UsurperAndOracleName), (TransitionData.Line56At, 56, GaiaName),
+            (TransitionData.Line57At, 57, GaiaName), (TransitionData.Line58At, 58, Scene.PandoraNameId),
+            (TransitionData.Line59At, 59, GaiaName), (TransitionData.Line60At, 60, RyneName),
+            (TransitionData.Line61At, 61, Scene.PandoraNameId), (TransitionData.Line33At, 33, Scene.PandoraNameId)
         };
 
         private void PlayTransitionDialogue(int next)
@@ -410,9 +428,9 @@ namespace Simulant.Content.U7a.Presets
         /// P4→P5 的演出（繁中服分支，2026-12-15，使用者要求還原轉場）。zeroAt 是 P4 結束（兩位首領無法選中）的排程器絕對秒數。
         /// 〔FF Logs 9 場〕8.74 秒希瓦·米特隆在 (94.5, 100) 面南放 0x9D27；9.64 秒 (100, 115) 面北放 0x9D28（施放者是輔助角色），
         /// 同一刻全員「擊倒」，76.85 秒解除（P5 開場自己的 2 秒擊倒接在最後，見 Scene.PreparePandoraParty）。
-        /// 實戰這段是過場動畫（使用者說明：鏡頭拉近，潘多拉出現、琳與蓋婭對話），但客戶端沒有這段的過場檔，模擬器播不出來
-        /// （見 TransitionData 的 P4→P5 說明）；改成在場上演（使用者選擇，2026-12-15）：兩位首領走到場中兩側、靠攏後一起離場，
-        /// 潘多拉在場中出現（不可選中）。走位、靠攏、離場、潘多拉出現的時間都是〔推論〕。
+        /// 實戰這段是過場動畫，但客戶端沒有這段的過場檔，模擬器播不出來（見 TransitionData 的 P4→P5 說明），改成在場上演。
+        /// 第二版（2026-12-15，使用者提供的過場分析報告）：兩位首領發光 → 化成兩顆光球逆時針繞場、在場中相撞（閃光）→
+        /// 場中留下光核 → 潘多拉出現，臺詞時爆發、拔劍。時間依影片換算，都是〔推論〕；動作與特效用遊戲裡現成的代替（TransitionData）。
         /// </summary>
         private void PlayP4ToP5(SimActor usurper, SimActor oracle, double zeroAt, U7aPreset p5)
         {
@@ -421,6 +439,7 @@ namespace Simulant.Content.U7a.Presets
             void At(double offset, Action action, string name)
                 => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, zeroAt + offset), action, name);
             var bosses = new[] { usurper, oracle };
+            var orbs = new SimActor[2];
             // 首領不再跟隨或轉向一仇，只照演出移動。
             foreach (var boss in bosses)
                 HoldBoss(boss);
@@ -455,13 +474,38 @@ namespace Simulant.Content.U7a.Presets
                     if (actor.IsActive && actor.Entity.HP > 0)
                         actor.SetStatus(StatusId.击倒, seconds, 3783, Scene.Helpers[0]);
             }, "P4→P5：全員擊倒");
-            At(TransitionData.MergeMoveAt, () =>
+
+            foreach (var line in P4ToP5Lines)
             {
-                foreach (var boss in bosses)
-                    if (Active(boss))
-                        boss.MoveNetworkTo(Center, 30);
-            }, "P4→P5：兩位首領往場中靠攏（推論）");
-            At(TransitionData.MergeLeaveAt, () =>
+                var spoken = line;
+                At(spoken.At, () =>
+                {
+                    Scene.ShowDialogue(Self, spoken.Index, spoken.Speaker);
+                    PlayTransitionVoice(TransitionData.P4ToP5VoiceOf(spoken.Index));
+                }, $"臺詞（推論）：轉場 {spoken.Index} 號");
+            }
+
+            At(TransitionData.UsurperGlowAt, () =>
+            {
+                if (Active(usurper))
+                    Play(usurper, TransitionData.GlowTimeline);
+            }, "P4→P5：希瓦·米特隆發光（推論）");
+            At(TransitionData.OracleGlowAt, () =>
+            {
+                if (Active(oracle))
+                    Play(oracle, TransitionData.GlowTimeline);
+            }, "P4→P5：暗之巫女發光（推論）");
+            At(TransitionData.OrbSpawnAt, () =>
+            {
+                // 光球先停在場外，化成光球時才放到首領的位置。〔遊戲資料〕P2「聖光」，同 P23光之失控。
+                for (var i = 0; i < orbs.Length; i++)
+                {
+                    var index = i;
+                    Scene.SpawnMechanicActor(17826, 9318, 4355, 0xA55BFA, Scene.ParkedPosition + new Vector2(index * 5, 0), 0,
+                        actor => orbs[index] = actor);
+                }
+            }, "P4→P5：生成光球（場外待命）");
+            At(TransitionData.BossesBecomeOrbsAt, () =>
             {
                 foreach (var boss in bosses)
                 {
@@ -471,10 +515,58 @@ namespace Simulant.Content.U7a.Presets
                     Play(boss, TransitionData.LeaveTimeline);
                     boss.Despawn(TransitionData.LeaveDespawnDelay, "P4→P5：回收希瓦·米特隆與暗之巫女");
                 }
-                _transitionSpeaker = null;
-            }, "P4→P5：兩位首領合而為一（推論）");
+                // 光球還沒生成好的話，生成好之後先瞬移到軌道上再開始移動（審查意見：否則會從場外滑進來）。
+                var placed = new bool[orbs.Length];
+                for (var i = 0; i < orbs.Length; i++)
+                    if (Active(orbs[i]))
+                    {
+                        orbs[i].ActorSetPos(new Vector3(TransitionData.OrbPosition(i, TransitionData.BossesBecomeOrbsAt), 0), 0);
+                        placed[i] = true;
+                    }
+                if (!placed[0] || !placed[1])
+                    _host.LogWarning("【全程】P4→P5 的光球還沒生成好，生成好後才加入繞場。");
+                // 56、57 號（蓋婭）的語音由場中的光球發聲（PlayTransitionVoice）。
+                _transitionSpeaker = Active(orbs[0]) ? orbs[0] : null;
+                var collideAt = zeroAt + TransitionData.OrbsCollideAt;
+                Poll(TransitionData.OrbStepSeconds, () =>
+                {
+                    var now = Scheduler.ElapsedSeconds;
+                    if (now >= collideAt)
+                        return false;
+                    var next = now - zeroAt + TransitionData.OrbStepSeconds;
+                    for (var i = 0; i < orbs.Length; i++)
+                    {
+                        if (!Active(orbs[i]))
+                            continue;
+                        if (!placed[i])
+                        {
+                            orbs[i].ActorSetPos(new Vector3(TransitionData.OrbPosition(i, now - zeroAt), 0), 0);
+                            placed[i] = true;
+                            continue;
+                        }
+                        var target = TransitionData.OrbPosition(i, next);
+                        var speed = (orbs[i].Pos - target).Length() / TransitionData.OrbStepSeconds * 10;
+                        orbs[i].MoveNetworkTo(target, (byte)Math.Max(10, Math.Min(255, Math.Round(speed))));
+                    }
+                    return true;
+                }, "P4→P5：光球繞場（推論）");
+            }, "P4→P5：兩位首領化成光球（推論）");
+            At(TransitionData.OrbsCollideAt, () =>
+            {
+                // 兩顆在場中相撞：第一顆留下當光核並放爆炸的閃光（沒有判定，不扣血），第二顆回收。
+                if (Active(orbs[1]))
+                    orbs[1].Despawn();
+                if (!Active(orbs[0]))
+                    return;
+                orbs[0].StopMoving();
+                orbs[0].ActorSetPos(new Vector3(Center, 0), 0);
+                orbs[0].ExecuteActionEffect((uint)ActionId.爆炸_光球, orbs[0], 0, null, 1, 0.6f);
+            }, "P4→P5：光球相撞、閃光（推論）");
             At(TransitionData.PandoraAppearsAt, () =>
             {
+                if (Active(orbs[0]))
+                    orbs[0].Despawn();
+                _transitionSpeaker = null;
                 // P5 的首領提早生成（EndPhase 的 spawnAt），這時應該已經生成好、隱藏著停在場外。
                 var pandora = Scene.Pandora;
                 if (!Active(pandora))
@@ -488,44 +580,126 @@ namespace Simulant.Content.U7a.Presets
                 p5.RevealedByTransition = true;
                 _transitionSpeaker = pandora;
             }, "P4→P5：潘多拉在場中出現（推論）");
+            At(TransitionData.PandoraBurstAt, () =>
+            {
+                if (Active(Scene.Pandora) && p5.RevealedByTransition)
+                    Play(Scene.Pandora, TransitionData.PandoraBurstTimeline);
+            }, "P4→P5：潘多拉爆發（推論）");
+            At(TransitionData.PandoraSwordsAt, () =>
+            {
+                if (Active(Scene.Pandora) && p5.RevealedByTransition)
+                    Play(Scene.Pandora, TransitionData.PandoraSwordsTimeline);
+            }, "P4→P5：潘多拉拔劍（推論）");
             if (TransitionCamera)
-                At(TransitionData.CameraAimAt, () => StartTransitionCamera(zeroAt), "P4→P5：鏡頭轉向場中（實驗性）");
+                At(TransitionData.CameraStartAt, () => StartTransitionCamera(zeroAt, usurper, oracle, orbs), "P4→P5：鏡頭演出開始（實驗性）");
         }
 
         // P4→P5 的鏡頭演出（繁中服分支，2026-12-15）；模擬中止時在 OnStop 還原。
-        private CameraShot _camera;
+        private CameraController _camera;
 
         /// <summary>
-        /// P4→P5 的鏡頭演出（繁中服分支，2026-12-15，使用者要求方案 B）：實戰這段是有鏡頭拉近的過場，客戶端沒有過場檔，
-        /// 改成直接寫遊戲鏡頭（CameraShot）。時間與鏡頭數值見 TransitionData 的 Camera 開頭常數（〔推論〕／〔自訂〕）。
-        /// 讀不到鏡頭時只記警告、不影響模擬。
+        /// P4→P5 的鏡頭演出（繁中服分支，2026-12-15，使用者要求方案 B，第二版依過場分析報告改成分鏡表）：
+        /// 客戶端沒有過場檔，改成直接寫遊戲鏡頭（CameraController），照 TransitionData.P4ToP5Camera 的分鏡運鏡，
+        /// CameraFinishAt 還原。讀不到鏡頭時只記警告、不影響模擬。
         /// </summary>
-        private void StartTransitionCamera(double zeroAt)
+        private void StartTransitionCamera(double zeroAt, SimActor usurper, SimActor oracle, SimActor[] orbs)
         {
             _camera?.Abort();
-            var shot = new CameraShot(new GameCameraRig(), message => _host.LogVerbose("【全程】" + message));
-            if (!shot.Begin(Center, TransitionData.CameraElevation, TransitionData.CameraDistance, TransitionData.CameraFov))
+            var camera = new CameraController(new GameCameraRig(), message => _host.LogVerbose("【全程】" + message));
+            if (!camera.Begin(TransitionData.CameraLimits))
             {
                 _host.LogWarning("【全程】P4→P5 鏡頭演出略過：讀不到遊戲鏡頭或數值不合理，鏡頭維持原狀。");
                 return;
             }
-            _camera = shot;
-            var aimFrom = zeroAt + TransitionData.CameraAimAt;
-            var releaseFrom = zeroAt + TransitionData.CameraReleaseAt;
+            _camera = camera;
+            var sequence = new CameraSequence(TransitionData.P4ToP5Camera);
+            var original = camera.OriginalPose;
+            var logged = new HashSet<SimActor>();
+
+            // 對象的地面位置換成遊戲座標（X 東、Y 上、Z 南）；高度用模型的 GameObject.Height，不合理時用預設值。
+            CameraSubject? Of(SimActor actor, string label)
+            {
+                if (actor == null || !actor.IsActive)
+                    return null;
+                Vector3 position;
+                try
+                {
+                    position = actor.Pos3D;
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
+                var height = TransitionData.CameraDefaultHeight;
+                try
+                {
+                    var native = actor.Entity.Native;
+                    float measured = native.Height;
+                    if (logged.Add(actor))
+                        _host.LogVerbose($"【全程】鏡頭對象 {label}：模型高度 {measured:F2}、縮放 {(float)native.Scale:F2}。");
+                    if (measured >= 0.5f && measured <= 60f)
+                        height = measured;
+                }
+                catch (Exception)
+                {
+                    // 讀不到就用預設高度。
+                }
+                return new CameraSubject { Ground = new Vector3(position.X, position.Z, position.Y), Height = height };
+            }
+
+            CameraSubject? Resolve(int subject)
+            {
+                switch (subject)
+                {
+                    case TransitionData.CameraSubjectUsurper:
+                        return Of(usurper, "希瓦·米特隆");
+                    case TransitionData.CameraSubjectOracle:
+                        return Of(oracle, "暗之巫女");
+                    case TransitionData.CameraSubjectBossPair:
+                    {
+                        var a = Of(usurper, "希瓦·米特隆");
+                        var b = Of(oracle, "暗之巫女");
+                        if (!a.HasValue || !b.HasValue)
+                            return a ?? b;
+                        return new CameraSubject
+                        {
+                            Ground = (a.Value.Ground + b.Value.Ground) / 2,
+                            Height = Math.Max(a.Value.Height, b.Value.Height)
+                        };
+                    }
+                    case TransitionData.CameraSubjectCenter:
+                    {
+                        var core = Of(orbs[0], "光球");
+                        var ground = core?.Ground.Y ?? 0;
+                        return new CameraSubject { Ground = new Vector3(Center.X, ground, Center.Y), Height = TransitionData.CameraDefaultHeight };
+                    }
+                    case TransitionData.CameraSubjectPandora:
+                        return Of(Scene.Pandora, "潘多拉");
+                    default:
+                        return null;
+                }
+            }
+
+            var finishAt = zeroAt + TransitionData.CameraFinishAt;
             Poll(TransitionData.CameraTickSeconds, () =>
             {
-                if (!ReferenceEquals(_camera, shot) || !shot.Active)
+                if (!ReferenceEquals(_camera, camera) || !camera.Active)
                     return false;
                 var now = Scheduler.ElapsedSeconds;
-                if (now < releaseFrom)
-                    shot.Aim((now - aimFrom) / TransitionData.CameraMoveSeconds);
-                else
-                    shot.Release((now - releaseFrom) / TransitionData.CameraMoveSeconds);
-                return shot.Active;
+                if (now >= finishAt)
+                {
+                    camera.Finish();
+                    _camera = null;
+                    return false;
+                }
+                var t = now - zeroAt;
+                // 讀不到鏡頭的那一次不寫，仍繼續（見 CameraController.Apply）。
+                camera.Apply(lookAt => sequence.Evaluate(t, lookAt, original, Resolve));
+                return camera.Active;
             }, "P4→P5：鏡頭演出");
         }
 
-        // P4→P5 補語音的發聲者（場上看得到的首領：希瓦·米特隆，之後是潘多拉），沒有時是 null。
+        // P4→P5 補語音的發聲者（場上看得到的：希瓦·米特隆 → 光球 → 潘多拉），沒有時是 null。
         private SimActor _transitionSpeaker;
 
         private void BeginPhase(U7aPreset phase, int index, double originAt)
@@ -547,6 +721,13 @@ namespace Simulant.Content.U7a.Presets
                 {
                     _host.LogSim("【全程】P5 結束，全程演出完畢。");
                     Complete();
+                }
+
+                // 繁中服分支（2026-12-15）：轉場測試在下一個階段開始後一段時間就結束，不接後面的階段。
+                if (_stopAfterPhaseStarts.HasValue)
+                {
+                    Scheduler.Schedule(phase.Origin + _stopAfterPhaseStarts.Value, FinishTransitionTest, "轉場測試結束");
+                    return;
                 }
 
                 if (phase.EmbedEndsOnItsOwn)
@@ -638,11 +819,11 @@ namespace Simulant.Content.U7a.Presets
                 StopParts();
                 // 繁中服分支（2026-12-15）：首領傷害只在最上層關一次（各階段串接時的 OnStop 不關，見 StopIncomingOnEnd）；重複呼叫安全。
                 StopIncoming();
-                // 場地效果由模擬工作階段還原成開始時的階段（P1）；天氣與音樂在這裡還原。
-                if (_environmentWorld == _host.WorldGeneration && !ReferenceEquals(_environment, Scene.P1))
+                // 場地效果由模擬工作階段還原成開始時的階段（P1，轉場測試是上一個階段）；天氣與音樂在這裡還原。
+                if (_environmentWorld == _host.WorldGeneration && !ReferenceEquals(_environment, _startEnvironment))
                 {
-                    _host.EnvironmentService.SetBgm(Scene.P1.BGM);
-                    _host.EnvironmentService.SetWeather(Scene.P1.Weather);
+                    _host.EnvironmentService.SetBgm(_startEnvironment.BGM);
+                    _host.EnvironmentService.SetWeather(_startEnvironment.Weather);
                 }
             }
             catch (Exception)

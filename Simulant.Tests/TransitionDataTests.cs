@@ -109,45 +109,143 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Usurper_and_oracle_merge_before_pandora_appears()
+        public void Usurper_and_oracle_glow_turn_into_orbs_and_pandora_appears_after_they_meet()
         {
             Assert.Equal(105.5f, TransitionData.OracleJoinPosition.X, 3);
             Assert.Equal(100f, TransitionData.OracleJoinPosition.Y, 3);
-            Assert.Equal(11.5, TransitionData.MergeMoveAt, 3);
-            Assert.Equal(13.5, TransitionData.MergeLeaveAt, 3);
-            Assert.Equal(14.5, TransitionData.PandoraAppearsAt, 3);
+            Assert.Equal(14.0, TransitionData.UsurperGlowAt, 3);
+            Assert.Equal(15.0, TransitionData.OracleGlowAt, 3);
+            Assert.Equal(3202u, TransitionData.GlowTimeline);
+            Assert.Equal(12.0, TransitionData.OrbSpawnAt, 3);
+            Assert.Equal(17.0, TransitionData.BossesBecomeOrbsAt, 3);
+            Assert.Equal(22.2, TransitionData.OrbsCollideAt, 3);
+            Assert.Equal(34.5, TransitionData.PandoraAppearsAt, 3);
             Assert.Equal(11.0, TransitionData.PandoraSpawnAt, 3);
-            Assert.True(TransitionData.PullInAt < TransitionData.MergeMoveAt);
-            Assert.True(TransitionData.MergeMoveAt < TransitionData.MergeLeaveAt);
-            Assert.True(TransitionData.MergeLeaveAt < TransitionData.PandoraAppearsAt);
+            Assert.True(TransitionData.PullInAt < TransitionData.UsurperGlowAt);
+            Assert.True(TransitionData.UsurperGlowAt < TransitionData.OracleGlowAt);
+            Assert.True(TransitionData.OracleGlowAt < TransitionData.BossesBecomeOrbsAt);
+            Assert.True(TransitionData.BossesBecomeOrbsAt < TransitionData.OrbsCollideAt);
+            Assert.True(TransitionData.OrbsCollideAt < TransitionData.PandoraAppearsAt);
             // 生成約需 1 秒（FullRun.SpawnLead 的說明），留 2 秒以上。
+            Assert.True(TransitionData.OrbSpawnAt + 2 <= TransitionData.BossesBecomeOrbsAt);
             Assert.True(TransitionData.PandoraSpawnAt + 2 <= TransitionData.PandoraAppearsAt);
         }
 
         [Fact]
-        public void Transition_camera_turns_after_the_knockdown_and_is_aimed_before_the_merge()
+        public void Pandora_poses_before_the_knockdown_ends()
         {
-            Assert.Equal(10.0, TransitionData.CameraAimAt, 3);
-            Assert.Equal(2.5, TransitionData.CameraMoveSeconds, 3);
-            // 全員擊倒之後才轉（玩家不會再走動），兩位首領合體離場前轉好。
-            Assert.True(TransitionData.PullInAt < TransitionData.CameraAimAt);
-            Assert.True(TransitionData.CameraAimAt + TransitionData.CameraMoveSeconds <= TransitionData.MergeLeaveAt);
+            Assert.Equal(59.0, TransitionData.PandoraBurstAt, 3);
+            Assert.Equal(66.8, TransitionData.PandoraSwordsAt, 3);
+            Assert.Equal(3208u, TransitionData.PandoraBurstTimeline);
+            Assert.Equal(3206u, TransitionData.PandoraSwordsTimeline);
+            Assert.True(TransitionData.PandoraAppearsAt < TransitionData.PandoraBurstAt);
+            Assert.True(TransitionData.PandoraBurstAt < TransitionData.PandoraSwordsAt);
+            Assert.True(TransitionData.PandoraSwordsAt < TransitionData.KnockdownEndsAt);
         }
 
         [Fact]
-        public void Transition_camera_is_restored_before_the_knockdown_ends()
+        public void Orbs_start_where_the_bosses_stand_and_meet_at_the_center()
         {
-            Assert.Equal(72.0, TransitionData.CameraReleaseAt, 3);
-            Assert.True(TransitionData.CameraReleaseAt + TransitionData.CameraMoveSeconds <= TransitionData.KnockdownEndsAt);
+            var start = TransitionData.BossesBecomeOrbsAt;
+            var end = TransitionData.OrbsCollideAt;
+            Assert.Equal(TransitionData.UsurperVisualPosition, TransitionData.OrbPosition(0, start));
+            Assert.Equal(TransitionData.OracleJoinPosition, TransitionData.OrbPosition(1, start));
+            var center = new System.Numerics.Vector2(100, 100);
+            Assert.True((TransitionData.OrbPosition(0, end) - center).Length() < 0.01f);
+            Assert.True((TransitionData.OrbPosition(1, end) - center).Length() < 0.01f);
+            Assert.True((TransitionData.OrbPosition(0, end + 5) - center).Length() < 0.01f);
         }
 
         [Fact]
-        public void Transition_camera_pulls_in_close_and_level()
+        public void Orbs_circle_counterclockwise_seen_from_above_and_stay_opposite()
         {
-            Assert.Equal(0.05f, TransitionData.CameraElevation, 3);
-            Assert.Equal(5f, TransitionData.CameraDistance, 3);
-            Assert.Equal(0.6f, TransitionData.CameraFov, 3);
+            var start = TransitionData.BossesBecomeOrbsAt;
+            // 北在上時逆時針：西邊的光球先往南（y 變大）。
+            Assert.True(TransitionData.OrbPosition(0, start + 0.1).Y > 100);
+            var center = new System.Numerics.Vector2(100, 100);
+            for (var t = start; t <= TransitionData.OrbsCollideAt; t += 0.25)
+            {
+                var sum = TransitionData.OrbPosition(0, t) + TransitionData.OrbPosition(1, t);
+                Assert.True((sum - 2 * center).Length() < 0.01f);
+            }
+            var peak = TransitionData.OrbPosition(0, TransitionData.OrbitPeakAt);
+            Assert.Equal(TransitionData.OrbitMaxRadius, (peak - center).Length(), 2);
+        }
+
+        [Fact]
+        public void P4_to_p5_lines_follow_the_video()
+        {
+            Assert.Equal(12.3, TransitionData.Line55At, 3);
+            Assert.Equal(24.5, TransitionData.Line56At, 3);
+            Assert.Equal(30.0, TransitionData.Line57At, 3);
+            Assert.Equal(43.0, TransitionData.Line58At, 3);
+            Assert.Equal(47.0, TransitionData.Line59At, 3);
+            Assert.Equal(51.0, TransitionData.Line60At, 3);
+            Assert.Equal(59.0, TransitionData.Line61At, 3);
+            Assert.Equal(69.0, TransitionData.Line33At, 3);
+            var lines = new[]
+            {
+                TransitionData.Line55At, TransitionData.Line56At, TransitionData.Line57At, TransitionData.Line58At,
+                TransitionData.Line59At, TransitionData.Line60At, TransitionData.Line61At, TransitionData.Line33At
+            };
+            for (var i = 1; i < lines.Length; i++)
+                Assert.True(lines[i - 1] + 4 <= lines[i]);
+            Assert.True(TransitionData.PullInAt < lines[0]);
+            Assert.True(lines[lines.Length - 1] + 5 <= TransitionData.KnockdownEndsAt);
+            // 55 號由希瓦·米特隆發聲，要在她化為光球前；56、57 號由場中的光核發聲，要在潘多拉出現前。
+            Assert.True(TransitionData.Line55At + 4 <= TransitionData.BossesBecomeOrbsAt);
+            Assert.True(TransitionData.OrbsCollideAt < TransitionData.Line56At);
+            Assert.True(TransitionData.Line57At + 4 <= TransitionData.PandoraAppearsAt);
+        }
+
+        [Fact]
+        public void P4_to_p5_camera_cues_are_in_order_and_do_not_overlap()
+        {
+            var cues = TransitionData.P4ToP5Camera;
+            Assert.True(cues.Length >= 20);
+            for (var i = 1; i < cues.Length; i++)
+                Assert.True(cues[i - 1].At + cues[i - 1].Blend <= cues[i].At + 1e-9, "分鏡 " + i + " 和上一個重疊");
+            Assert.True(TransitionData.PullInAt < TransitionData.CameraStartAt);
+            Assert.True(TransitionData.CameraStartAt <= cues[0].At);
+            var last = cues[cues.Length - 1];
+            Assert.True(last.OriginalView);
+            Assert.Equal(TransitionData.CameraSubjectPandora, last.Subject);
+            Assert.True(last.At + last.Blend <= TransitionData.CameraFinishAt);
+            Assert.True(TransitionData.CameraFinishAt <= TransitionData.KnockdownEndsAt);
             Assert.Equal(1 / 30.0, TransitionData.CameraTickSeconds, 4);
+        }
+
+        [Fact]
+        public void P4_to_p5_camera_only_looks_at_actors_while_they_are_on_stage()
+        {
+            foreach (var cue in TransitionData.P4ToP5Camera)
+            {
+                if (cue.Subject == TransitionData.CameraSubjectUsurper || cue.Subject == TransitionData.CameraSubjectOracle
+                    || cue.Subject == TransitionData.CameraSubjectBossPair)
+                    Assert.True(cue.At + cue.Blend <= TransitionData.BossesBecomeOrbsAt, "分鏡 " + cue.At + " 看的首領已經離場");
+                if (cue.Subject == TransitionData.CameraSubjectPandora)
+                    Assert.True(cue.At >= TransitionData.PandoraAppearsAt, "分鏡 " + cue.At + " 看的潘多拉還沒出現");
+            }
+        }
+
+        [Fact]
+        public void P4_to_p5_camera_stays_inside_the_widened_limits()
+        {
+            var limits = TransitionData.CameraLimits;
+            Assert.Equal(0.1f, limits.MinFoV, 3);
+            Assert.Equal(1.0f, limits.MaxFoV, 3);
+            Assert.Equal(1.0f, limits.MinDistance, 3);
+            Assert.Equal(30f, limits.MaxDistance, 3);
+            foreach (var cue in TransitionData.P4ToP5Camera)
+            {
+                if (cue.OriginalView)
+                    continue;
+                Assert.InRange(cue.FoV, limits.MinFoV, limits.MaxFoV);
+                Assert.InRange(cue.Distance, limits.MinDistance, limits.MaxDistance);
+                Assert.InRange(cue.HeightRatio, 0f, 1f);
+                if (cue.Elevation.HasValue)
+                    Assert.InRange(cue.Elevation.Value, -0.7f, 1.3f);
+            }
         }
 
         [Theory]

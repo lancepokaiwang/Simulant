@@ -220,10 +220,7 @@ namespace Simulant.UI
 
             try
             {
-                cbxPhase.Items.Clear();
-
                 var phases = PhaseData.GetPhases(_selectedTerritoryId);
-                cbxPhase.Items.AddRange(phases.Cast<object>().ToArray());
 
                 var sims = Assembly.GetExecutingAssembly().GetTypes() // 应该放在别的地方
                 .Where(type =>
@@ -236,16 +233,17 @@ namespace Simulant.UI
                         ?? double.PositiveInfinity)
                     .ThenBy(preset => preset.Name)
                     .ToArray();
-                cbxPhase.Items.AddRange(sims);
-                if (cbxPhase.Items.Count == 0 && territory.HasValue)
-                    cbxPhase.Items.Add(PhaseData.TerritoryDefaults);
+                // 繁中服分支（2026-12-15，使用者要求）：全部項目先放在 _phaseItems，清單只列看得到的；
+                // 場地與測試項目按住 Alt 打開清單時才列出（SimulantUI.PhaseList.cs）。存下的選擇照舊還原，是隱藏項目也一樣。
+                var items = phases.Cast<object>().Concat(sims).ToList();
+                if (items.Count == 0 && territory.HasValue)
+                    items.Add(PhaseData.TerritoryDefaults);
+                _phaseItems = items.ToArray();
 
                 var savedPhase = phaseKey == null ? null
-                    : cbxPhase.Items.Cast<object>().FirstOrDefault(item => GetPhaseSelectionKey(item) == phaseKey);
-                if (savedPhase != null)
-                    cbxPhase.SelectedItem = savedPhase;
-                else
-                    cbxPhase.SelectedIndex = cbxPhase.Items.Count > 0 ? 0 : -1;
+                    : _phaseItems.FirstOrDefault(item => GetPhaseSelectionKey(item) == phaseKey);
+                cbxPhase.Items.Clear();
+                ShowPhaseItems(false, savedPhase ?? DefaultPhaseItem());
             }
             finally
             {

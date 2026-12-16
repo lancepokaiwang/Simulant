@@ -24,4 +24,13 @@ namespace Simulant.Core.Environment
             SortIndex = sortIndex;
         }
     }
+
+    /// <summary>
+    /// 測試或工具用的預設（繁中服分支，2026-12-15，使用者要求）：選擇階段的清單預設不列出，按住 Alt 打開下拉選單時才列出
+    /// （見 PhaseListFilter）。
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+    public sealed class TestPresetAttribute : Attribute
+    {
+    }
 }

@@ -254,6 +254,17 @@ namespace Simulant.Content.U7a
             SpawnCrystal(201481, actorReady);
         }
 
+        /// <summary>
+        /// 轉場測試用（繁中服分支，2026-12-15）：P4 結束時場上的希瓦·米特隆與暗之巫女。生成參數與站位同 PrepareDarklit，
+        /// 不生成聖龍與水晶（P4 結束時不在場上〔推論〕）。主首領交給 ready 的是希瓦·米特隆。
+        /// </summary>
+        internal void PrepareP4Ending(Action<SimActor> ready)
+        {
+            var actorReady = WhenAllActorsReady(2, () => ready(Shiva));
+            SpawnOracle(Center + new Vector2(0, 5), actorReady);
+            SpawnShiva(Center, πf, actorReady);
+        }
+
         internal void PrepareDarklitTargets()
         {
             EntityManager.SetSecondaryBossEnmity(Oracle);

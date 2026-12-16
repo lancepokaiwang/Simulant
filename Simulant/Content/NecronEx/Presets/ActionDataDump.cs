@@ -14,6 +14,8 @@ namespace Simulant.Content.NecronEx.Presets
     // 開發用工具（繁中服分支新增）：把這個副本用到的技能在遊戲資料裡的範圍設定寫進日誌，
     // 用來決定每個機制的判定形狀。技能編號取自使用者提供的 ACT 記錄檔。
     [PhaseSelectionOrder(99)]
+    // 繁中服分支（2026-12-15，使用者要求）：工具，按住 Alt 打開選擇清單時才列出。
+    [TestPreset]
     internal sealed class ActionDataDump : SimPresetBase<Scene>
     {
         protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);

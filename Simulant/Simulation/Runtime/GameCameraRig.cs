@@ -24,6 +24,9 @@ namespace Simulant.Simulation.Runtime
                     Distance = camera.Distance,
                     FoV = camera.FoV,
                     MinFoV = camera.MinFoV,
+                    MaxFoV = camera.MaxFoV,
+                    MinDistance = camera.MinDistance,
+                    MaxDistance = camera.MaxDistance,
                     DirVMin = camera.DirVMin,
                     DirVMax = camera.DirVMax,
                     Position = camera.Position,
@@ -55,12 +58,16 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
-        public void WriteMinFoV(float minFoV)
+        public void WriteLimits(CameraLimits limits)
         {
             try
             {
-                if (TryGetCamera(out var camera))
-                    camera.MinFoV.Set(minFoV);
+                if (!TryGetCamera(out var camera))
+                    return;
+                camera.MinFoV.Set(limits.MinFoV);
+                camera.MaxFoV.Set(limits.MaxFoV);
+                camera.MinDistance.Set(limits.MinDistance);
+                camera.MaxDistance.Set(limits.MaxDistance);
             }
             catch (Exception)
             {

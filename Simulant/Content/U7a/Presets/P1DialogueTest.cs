@@ -12,6 +12,8 @@ namespace Simulant.Content.U7a.Presets
     // 繁中服移植時新增的工具：依序播放副本控制器的臺詞，用來找出各階段首領臺詞的編號。
     // 原作者只記錄了 P5 的編號（34 到 50），其餘編號對應哪一句、在什麼時間點說，沒有資料。
     [PhaseSelectionOrder(1.99)]
+    // 繁中服分支（2026-12-15，使用者要求）：工具，按住 Alt 打開選擇清單時才列出。
+    [TestPreset]
     internal sealed class P1台词试听 : U7aPreset
     {
         public override string Name => "工具：臺詞試聽";

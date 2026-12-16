@@ -10,6 +10,8 @@ using System;
 namespace Simulant.Content.U7a.Presets
 {
     [PhaseSelectionOrder(5.01)]
+    // 繁中服分支（2026-12-15，使用者要求）：原作者的測試預設，按住 Alt 打開選擇清單時才列出。
+    [TestPreset]
     internal sealed class P5收尾测试 : P5完整
     {
         public override string Name => "P5 收尾測試";

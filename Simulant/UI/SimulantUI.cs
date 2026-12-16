@@ -35,6 +35,8 @@ namespace Simulant.UI
             ApplyCompactLayout();
             // 繁中服分支新增：執行日誌摺起來時調整上下分隔位置（見 SimulantUI.LogCollapse.cs）。
             ApplyLogCollapse();
+            // 繁中服分支（2026-12-15）：場地與測試項目按住 Alt 才列出（見 SimulantUI.PhaseList.cs）。
+            BindPhaseListFilter();
             UpdateFirewallButton(false);
         }
 
