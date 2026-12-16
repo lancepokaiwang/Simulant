@@ -170,6 +170,8 @@ namespace Simulant.Content.U7a.Presets
             private readonly Scene _scene;
             private readonly double _offset;
             private readonly int _occurrence;
+            // 繁中服分支（重播跳轉）：這一輪的段落（P5 完整裡才有）；Build 的節點包上段落閘門，重播從之後接續時整輪不執行。
+            private readonly Simulant.Simulation.SegmentStreams _segment;
             private readonly ActionArea _towerArea;
             private readonly int[] _towerCounts = new int[3];
             private readonly double[] _magicVulnerableUntil = new double[8];
@@ -195,6 +197,7 @@ namespace Simulant.Content.U7a.Presets
                 _occurrence = occurrence;
                 // 繁中服分支（模擬重播，使用者決定 2026-12-13）：P5 完整裡每一輪復樂園是自己的段落（鍵是單獨預設的類別全名）。
                 var streams = preset is P52复乐园 ? null : preset.IssueRoundSegment(this, typeof(P52复乐园), preset.Origin + offset);
+                _segment = streams;
                 var opening = streams?.Opening ?? preset.OpeningRandom ?? preset.Random;
                 firstTower = firstTower.ResolveRandom(opening);
                 rotation = rotation.ResolveRandom(opening);
@@ -228,6 +231,9 @@ namespace Simulant.Content.U7a.Presets
             IReadOnlyList<KeyValuePair<string, string>> Simulant.SimReplay.IReplaySegmentOwner.DescribeOptionValues() => _replayOptions;
 
             internal SimTimeline Build()
+                => _segment == null ? BuildRound() : Simulant.Simulation.SegmentGate.Wrap(BuildRound(), _segment);
+
+            private SimTimeline BuildRound()
             {
                 var opening = Dark(0) ? ActionId.光与暗的孤翼_暗读条 : ActionId.光与暗的孤翼_光读条;
                 var firstTowerHit = _occurrence == 1 ? 14.368 : 14.387;

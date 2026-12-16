@@ -123,6 +123,28 @@ namespace Simulant.Content.U7a.Presets
 
         protected override bool ParksBosses => true;
 
+        // ── 繁中服分支（重播跳轉）：重播可以從 P5 的任何一輪接續，一路播到紀錄結束 ──
+        internal override bool SupportsReplayStartAtSegment => true;
+
+        /// <summary>
+        /// 起點之前的節點不執行時，補上它們留下的狀態（稽核見 docs/開發說明/06-重播-播放.md「從段落接續：各預設的處理」）。
+        /// 可否選中、位置、血量（紀錄）、仇恨由重播還原；這裡補潘朵拉只面向一仇與依輸出扣血的開始。
+        /// 起點之前的極限技槽額外充能不補（和當時不同）。
+        /// </summary>
+        private protected override void PrepareReplaySeek(SimReplay.ReplaySegment start)
+        {
+            var cut = SeekCut;
+            ScheduleAtOrNow(cut, () =>
+            {
+                Scene.Pandora.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                if (DamageActive && _health == null)
+                {
+                    _health = new BossHealth(this, "潘多拉", Scene.Pandora, FruDamageData.P5, floor: 1, onZero: PlayDefeat);
+                    _health.Start();
+                }
+            }, "重播接續：還原潘多拉的狀態");
+        }
+
         protected override void BeforeMainTimeline()
         {
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；越早越好，之前加上的護盾不會進帳本。
@@ -131,7 +153,8 @@ namespace Simulant.Content.U7a.Presets
             StartIncoming(5);
             // 繁中服分支：潘多拉從停放點移到場中出場，面向 0（面朝南，同原本生成時）。
             Scene.Pandora.ActorSetPos(new Vector3(Center, 0), 0);
-            Scene.PreparePandoraParty(Self, openingStun: true);
+            // 繁中服分支（重播跳轉）：從段落接續時開場已經過了，不再暈眩（隊員的狀態由重播照紀錄還原）。
+            Scene.PreparePandoraParty(Self, openingStun: SeekCut == 0);
         }
 
         protected override SimTimeline BuildExercise()

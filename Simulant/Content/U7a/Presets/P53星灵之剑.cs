@@ -94,6 +94,8 @@ namespace Simulant.Content.U7a.Presets
             private readonly Scene _scene;
             private readonly double _offset;
             private readonly int _occurrence;
+            // 繁中服分支（重播跳轉）：這一輪的段落（P5 完整裡才有）；Build 的節點包上段落閘門，重播從之後接續時整輪不執行。
+            private readonly Simulant.Simulation.SegmentStreams _segment;
             private readonly float? _startFacing;
             private readonly PolarizingOrder _order;
             private float _facing;
@@ -117,7 +119,7 @@ namespace Simulant.Content.U7a.Presets
                 // 繁中服分支（模擬重播，使用者決定 2026-12-13）：P5 完整裡每一輪星靈之劍是自己的段落（鍵是單獨預設的類別全名）。
                 // 這一輪沒有抽籤，段落用來對齊時間與從這一輪開始重播。
                 if (!(preset is P53星灵之剑))
-                    preset.IssueRoundSegment(this, typeof(P53星灵之剑), preset.Origin + offset);
+                    _segment = preset.IssueRoundSegment(this, typeof(P53星灵之剑), preset.Origin + offset);
             }
 
             /// <summary>單獨預設的選項值，加上實際用的潘多拉面向（這一輪開始後才知道）。</summary>
@@ -136,6 +138,9 @@ namespace Simulant.Content.U7a.Presets
             internal SimPosition InitialPartyPosition(int slot) => Stack(0, slot);
 
             internal SimTimeline Build()
+                => _segment == null ? BuildRound() : Simulant.Simulation.SegmentGate.Wrap(BuildRound(), _segment);
+
+            private SimTimeline BuildRound()
             {
                 var timeline = new SimTimeline();
                 timeline.At(0, () =>
