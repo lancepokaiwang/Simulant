@@ -1,0 +1,1485 @@
+using Simulant.Content.U5a.Data;
+using Simulant.Core;
+using Simulant.Core.Environment;
+using Simulant.Game;
+using Simulant.Game.Data;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using static Simulant.Content.U5a.Data.TeaP4Data;
+
+namespace Simulant.Content.U5a.Presets
+{
+    /// <summary>行動命令的判定方式（繁中服分支新增）。</summary>
+    internal enum TeaP4MotionRule
+    {
+        /// <summary>〔記錄檔〕行動命令站著也通過，只有靜止命令會讓還在移動的人陣亡。</summary>
+        Record,
+        /// <summary>〔攻略〕行動命令判定時沒在移動也會陣亡。</summary>
+        Guide,
+    }
+
+    /// <summary>
+    /// 絕亞 P4（完美亞歷山大）完整（繁中服分支新增，2026-12-16）：從 P3→P4 的轉場到時間牢獄讀完（時間切）。
+    /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔的第 6 次開怪；時間、站位、點名的規則與來源在 Data/TeaP4Data.cs。
+    /// 時間軸的零點是 P4 音樂（記錄檔 581.68，TeaSchedule.P4）。
+    /// 首領的實體名稱用 "PerfectAlexander"（全程串接共用），四個未來的分身用 "PaFuture1"～"PaFuture4"（只有 P4 用）。
+    /// 尚未在遊戲內實測。
+    /// </summary>
+    [PhaseSelectionOrder(4.0)]
+    internal sealed class TeaP4 : TeaPreset
+    {
+        /// <summary>本預設同時用到的輔助施法者：0～7 對各隊員的演出（神聖大審判的預兆與爆炸用 0～8），8～15 是未來觀測裡「未來的自己」。</summary>
+        internal const int HelperCount = 16;
+        private const int FutureHelper = 8;
+
+        internal const string BossKey = "PerfectAlexander";
+        internal static readonly string[] CloneKeys = { "PaFuture1", "PaFuture2", "PaFuture3", "PaFuture4" };
+
+        // ── Enums.cs 沒有列出的編號 ──
+        // 〔記錄檔〕強制移動的兩個狀態（只有這兩個不在列舉裡）：接觸禁止命令（朝橘色誘導走）、逃亡禁止命令（背向紫色誘導走）。
+        private const StatusId ContactProhibition = (StatusId)0xBEF;
+        private const StatusId EscapeProhibition = (StatusId)0xBF1;
+        // 〔推論〕記錄檔那一場沒有出現、照編號排列推測的技能（客戶端技能表沒有這一列時不播放）：
+        // 行動命令沒在移動而陣亡 0x4880（靜止命令失敗是 0x4881）、未來裡的靜止命令 0x4B0E 與 0x489A（行動命令是 0x4B0D、0x4899）、
+        // 分身下達的靜止命令 0x49AC（行動命令是 0x49AB）、未來裡的分攤版制導 0x48A1 與 0x48A3（分散版是 0x48A0、0x48A2）。
+        private const uint MotionFailId = 0x4880, FutureStill1Id = 0x4B0E, FutureStill2Id = 0x489A, StillIssuedId = 0x49AC;
+        private const uint FutureStackId = 0x48A1, FutureStackBaitsId = 0x48A3;
+        /// <summary>〔記錄檔〕隊員連到未來的自己的連線（0062）、強制接近（001C）、禁止接近（001D）。</summary>
+        private const uint FutureTether = 0x62, NearTether = 0x1C, FarTether = 0x1D;
+        /// <summary>〔記錄檔〕時間牢獄凍結時附加的 808 狀態參數（格子 86、時間牢獄命中 95）。</summary>
+        private const ushort FreezeParam = 86, PrisonFreezeParam = 95;
+        /// <summary>判定「在移動」：判定前 0.25 秒到判定時移動超過 0.1 米〔推論〕。</summary>
+        private const double MotionWindow = 0.25;
+        private const float MotionThreshold = 0.1f;
+        /// <summary>照攻略時模擬隊員在行動命令前踏出的距離〔自訂〕。</summary>
+        private const float MotionStep = TeaP4Data.MotionStep;
+
+        private static readonly (StatusId Status, float Seconds)[] NoStatus = new (StatusId, float)[0];
+        /// <summary>〔記錄檔〕個體斷罪、群體斷罪：魔法受傷加重 3.96 秒。</summary>
+        private static readonly (StatusId Status, float Seconds)[] GuidanceStatus = { (StatusId.魔法受傷加重, 3.96f) };
+        /// <summary>〔記錄檔〕污名、連帶、重罰神判：魔法受傷加重 3.96 秒＋物理受傷加重 10.96 秒。</summary>
+        private static readonly (StatusId Status, float Seconds)[] SentenceStatus = { (StatusId.魔法受傷加重, 3.96f), (StatusId.物理受傷加重, 10.96f) };
+        /// <summary>〔記錄檔〕正義之躍：物理受傷加重 4.96 秒。</summary>
+        private static readonly (StatusId Status, float Seconds)[] JumpStatus = { (StatusId.物理受傷加重, 4.96f) };
+        /// <summary>〔記錄檔〕誅罰：物理受傷加重 30 秒。</summary>
+        private static readonly (StatusId Status, float Seconds)[] BusterStatus = { (StatusId.物理受傷加重, PunishmentVulnerabilitySeconds) };
+
+        private static readonly (string Name, double At)[] SectionList =
+        {
+            ("從頭（轉場）", 0.0),
+            ("完美亞歷山大可選中", TargetableAt),
+            ("終審判決", VerdictCastAt),
+            ("制導", Guidance1CastAt),
+            ("未來觀測α", Alpha4895At),
+            ("加重誅罰（第一次）", PunishmentAt[0]),
+            ("未來觀測β", Beta4895At),
+            ("神聖大審判（第一次）", GrandJudgmentAt[0]),
+            ("時間牢獄", Prison4895At),
+        };
+
+        public TeaP4() : base(HelperCount)
+        {
+        }
+
+        public override PhaseData Phase => Scene.P4;
+        public override string Name => "P4 完整（完美亞歷山大）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
+
+        public override string Description => "繁中版新增，尚未在遊戲內實測。依使用者的 ACT 記錄檔（打到時間切的一場）重現 P4，時間、站位都照那一場。\n\n" +
+            "流程：P3→P4 轉場（約 51 秒，三位首領的臺詞）→ 完美亞歷山大可選中 → 終審判決（兩道命令＋強制移動）→ 制導兩次（分散、分攤順序隨機）→ " +
+            "未來觀測α → 加重誅罰 → 未來觀測β → 加重誅罰 → 神聖大審判 → 加重誅罰 → 神聖大審判 → 時間牢獄（時間切，全員陣亡）。" +
+            "首領血量不計算，照記錄在時間牢獄讀完時全滅（記錄那一場剩 1.29%）。\n\n" +
+            "站位（以場地北方為上）：\n" +
+            "· 平常坦克在首領北邊、其他人在南邊。\n" +
+            "· 終審判決：橘色誘導站北邊（離中心 14 米），紫色誘導站南邊，其他六人站在紫色誘導北邊 2 米；強制移動時橘色朝橘色誘導走、紫色背向紫色誘導走，都往北走 20 米。\n" +
+            "· 制導：分散照記錄每人固定的位置；分攤是坦克與治療在北、DPS 在南，兩個點名在同一組時由編號較大的點名者和搭檔（MT↔D1、ST↔D2、H1↔D3、H2↔D4）交換。\n" +
+            "· 未來觀測α：污名站在安全分身前面，其他人到對面；從場地南邊看，重罰三人在西、連帶與無在東（照記錄；「照攻略」時左右對調）。\n" +
+            "· 未來觀測β：紫色誘導站東邊（離中心 17 米），橘色誘導站北偏西場邊，其他人站在紫色誘導西邊 1～2 米；強制移動後連帶分攤組在北，三位被跳的人在東、西、南的場邊；" +
+            "之後分散（或分攤），再全員進拜火聖禮分身的月環裡。\n" +
+            "· 神聖大審判：先站在最後爆炸那一組的格子，第一組爆炸後走到隔壁第一組的格子，在那裡吃株連分攤。\n" +
+            "· 時間牢獄：照記錄每人站一個格子（東北 H1、東 ST、東南 H2、南 MT、西南 D3、西 D1、西北 D2、北 D4）。\n\n" +
+            "判定：身上還有同種受傷加重（魔法或物理）時又被同種傷害打到會陣亡（〔記錄檔〕身上只有物理受傷加重時被魔法的個體斷罪打到沒有陣亡）；" +
+            "第一次被不該打到的機制打到附加受傷加重與傷害降低；十字聖禮、神聖大審判的爆炸、拜火聖禮、靜止命令（還在移動）、碰到橘色誘導、誓約神判失敗直接陣亡；" +
+            "非坦克吃到誅罰直接陣亡。示範模式下替身一樣判定。\n\n" +
+            "提示：未來觀測裡「未來的自己」是看不見的假人，分工與命令另外用默語告訴你（自訂）。\n\n" +
+            "推論或自訂的部分：行動命令站著也會通過（照記錄，另有照攻略的選項）、強制移動用 5 秒走 20 米的直線近似、碰到橘色誘導的距離（1 米）、" +
+            "誓約神判的距離（強制接近 5 米內、禁止接近 30 米以上）、拜火聖禮的內徑（6 米）、α的安全分身只在北偏東或北偏西、十字的順序、" +
+            "β分散時依月環位置旋轉站位、β的分攤版（記錄是分散）、神聖大審判走的格子、時間牢獄格子的順序（照記錄固定）、點名都是隨機。\n" +
+            "和實戰不同：轉場沒有過場動畫，時間牢獄的格子模型沒有重現，首領普攻只有演出。";
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            SectionOption(SectionList.Select(section => section.Name).ToArray()),
+            new ComboBoxOption<TeaP4MotionRule>(nameof(MotionRule), "行動命令的判定", TeaP4MotionRule.Record, new Map<TeaP4MotionRule>
+            {
+                [TeaP4MotionRule.Record] = "照記錄（站著也會通過）",
+                [TeaP4MotionRule.Guide] = "照攻略（沒在移動就陣亡）",
+            }, "記錄檔裡行動命令判定時全員都站著，卻全部通過；攻略寫的是要在移動。靜止命令兩種都一樣：判定時還在移動就陣亡。"),
+            new ComboBoxOption<AlphaLayout>(nameof(AlphaGroups), "未來觀測α的分組", AlphaLayout.Record, new Map<AlphaLayout>
+            {
+                [AlphaLayout.Record] = "照記錄（從南邊看重罰在西）",
+                [AlphaLayout.Guide] = "照攻略（左右對調）",
+            }, "污名站在安全分身前面，其他人到對面分兩組。記錄那一隊的重罰組在西（從場地南邊看是左邊），和攻略相反。"),
+        };
+
+        [SimOption]
+        public TeaP4MotionRule MotionRule { get; set; }
+
+        [SimOption]
+        public AlphaLayout AlphaGroups { get; set; }
+
+        protected override IReadOnlyList<(string Name, double At)> Sections => SectionList;
+
+        internal override double EmbedDuration => PrisonHitAt;
+
+        // ── 每輪的隨機結果 ──
+        private VerdictRole[] _verdict = new VerdictRole[PartySize];
+        private bool _verdictStillFirst;
+        private bool _guidanceSpreadFirst;
+        private int _stackFirst, _stackSecond;
+        private AlphaRole[] _alpha = new AlphaRole[PartySize];
+        private CloneSpot _alphaSafe;
+        private bool _alphaMotion1, _alphaMotion2;
+        private int[] _beta = new int[PartySize];
+        private CloneSpot _donutJumper;
+        private bool _betaSpread;
+        private readonly string[] _judgmentOrders = new string[2];
+
+        // ── 執行中的狀態 ──
+        private readonly Vector2?[] _future = new Vector2?[PartySize];
+        private readonly Vector2?[] _motionSample = new Vector2?[PartySize];
+        private readonly Vector2[] _home = new Vector2[PartySize];
+        private readonly Vector2?[] _landing = new Vector2?[3];
+        private readonly int[] _jumpTarget = { -1, -1, -1 };
+        private int _busterTarget = -1;
+        private int _bindingTarget = -1;
+
+        protected override void PrepareExercise()
+        {
+            _verdict = VerdictRoles(Random);
+            _verdictStillFirst = Random.Next(2) == 0;
+            _guidanceSpreadFirst = Random.Next(2) == 0;
+            var stack = Shuffle(Random, PartySize);
+            _stackFirst = stack[0];
+            _stackSecond = stack[1];
+            _alpha = AlphaRoles(Random);
+            _alphaSafe = AlphaSafeCandidates[Random.Next(AlphaSafeCandidates.Length)];
+            _alphaMotion1 = Random.Next(2) == 0;
+            _alphaMotion2 = Random.Next(2) == 0;
+            _beta = BetaRoles(Random);
+            _donutJumper = BetaJumpers[Random.Next(BetaJumpers.Length)];
+            _betaSpread = Random.Next(2) == 0;
+            for (var i = 0; i < _judgmentOrders.Length; i++)
+                _judgmentOrders[i] = JudgmentOrders[Random.Next(JudgmentOrders.Length)];
+            Array.Clear(_future, 0, _future.Length);
+            Array.Clear(_motionSample, 0, _motionSample.Length);
+            Array.Clear(_landing, 0, _landing.Length);
+            for (var i = 0; i < _jumpTarget.Length; i++)
+                _jumpTarget[i] = -1;
+            _busterTarget = -1;
+            _bindingTarget = -1;
+        }
+
+        protected override void PrepareActors(Action ready)
+        {
+            var actors = new List<(string, Action<Action<SimActor>>)>
+            {
+                Boss(BossKey, Scene.PerfectAlexanderBase, Scene.PerfectAlexanderName, Scene.PerfectAlexanderHp),
+            };
+            // 〔記錄檔〕四個分身（B74～B77）和首領是同一種實體（BNpcBase 11349、名稱 9042），不可選中、不在敵人列表。
+            foreach (var key in CloneKeys)
+                actors.Add(Mechanic(key, Scene.PerfectAlexanderBase, Scene.PerfectAlexanderName, Scene.PerfectAlexanderHp));
+            AcquireAll(ready, actors.ToArray());
+        }
+
+        protected override SimPosition InitialPartyPosition(int slot, int section)
+        {
+            if (section <= 0)
+                return Spot(Center, 2);
+            if (section <= 2)
+                return Spot(OpeningSpots[slot], 0.6f);
+            return Spot(UptimeSpots[slot], 0.6f);
+        }
+
+        protected override void BeforeMainTimeline()
+        {
+            // 〔記錄檔〕P3 結尾的神聖審判讓全員擊倒 57 秒，P4 的 51.4 秒左右解除。單獨練習時從 0 秒補上；串接時由 P3 給。
+            ScheduleAtOrNow(0, () =>
+            {
+                foreach (var slot in AliveSlots)
+                    Status(slot, StatusId.擊倒, (float)KnockdownEndsAt, null);
+            }, "轉場的擊倒");
+        }
+
+        private SimActor Boss() => Actor(BossKey);
+        private SimActor Clone(int index) => Actor(CloneKeys[index]);
+        private SimActor Member(int slot) => Scene.Party[slot];
+        private int SlotOf(SimActor actor) => actor == null ? -1 : IndexOfMember(actor);
+
+        private int IndexOfMember(SimActor actor)
+        {
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+                if (Scene.Party[slot] == actor)
+                    return slot;
+            return -1;
+        }
+
+        private int SlotOfBeta(int role) => Array.IndexOf(_beta, role);
+
+        private static bool ActionExists(uint action)
+        {
+            try
+            {
+                return GameDataService.Instance?.GetSheet<Lumina.Excel.Sheets.Action>().TryGetRow(action, out _) == true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>技能的自身演出（首領或分身原地放）。</summary>
+        private static void SelfEffect(SimActor actor, uint action, float? heading = null)
+        {
+            if (actor != null && actor.IsActive && action != 0)
+                actor.ExecuteActionEffect(action, actor, heading);
+        }
+
+        private static void SelfEffect(SimActor actor, ActionId action, float? heading = null) => SelfEffect(actor, (uint)action, heading);
+
+        private void Setup(SimTimeline timeline, double at, Action action, string name) => timeline.At(at, action, SetupPrefix + name);
+
+        private void Echo(string message)
+        {
+            _host.LogSim(message);
+            GameChat.SendEcho(message);
+        }
+
+        protected override SimTimeline BuildExercise()
+        {
+            var timeline = new SimTimeline();
+            AddTransition(timeline);
+            AddAutoAttacks(timeline);
+            AddVerdict(timeline);
+            AddGuidance(timeline);
+            AddAlpha(timeline);
+            AddPunishment(timeline, 0, BetaStartMoveAt);
+            AddBeta(timeline);
+            AddPunishment(timeline, 1, GrandJudgmentAt[0] + JudgmentMoveDelay);
+            AddGrandJudgment(timeline, 0, PunishmentAt[2]);
+            AddPunishment(timeline, 2, GrandJudgmentAt[1] + JudgmentMoveDelay);
+            AddGrandJudgment(timeline, 1, PrisonMoveAt);
+            AddPrison(timeline);
+            return timeline;
+        }
+
+        // ── 轉場與開場 ──
+
+        private void AddTransition(SimTimeline timeline)
+        {
+            Setup(timeline, 0, () => Bgm(Scene.P4.BGM), "P4 音樂");
+            // 〔記錄檔〕場地效果（槽位 3、4，播放 2、保存 1）。
+            Setup(timeline, ArenaEffect3At, () => Scene.PlayMapEffect(3, 2, 1), "場地效果（槽位 3）");
+            timeline.At(LineAlexanderPrimeAt, () => Say(TeaSchedule.LineAlexanderPrimeP4, Scene.AlexanderPrimeName), "臺詞：至尊亞歷山大");
+            timeline.At(LineBruteJusticeAt, () => Say(TeaSchedule.LineBruteJusticeMerge, Scene.BruteJusticeName), "臺詞：殘暴正義號");
+            timeline.At(LineCruiseChaserAt, () => Say(TeaSchedule.LineCruiseChaserMerge, Scene.CruiseChaserName), "臺詞：巡航驅逐者");
+            Setup(timeline, ArenaEffect4At, () => Scene.PlayMapEffect(4, 2, 1), "場地效果（槽位 4）");
+            timeline.At(LineMergedAt, () => Say(TeaSchedule.LinePerfectAlexanderMerged, Scene.PerfectAlexanderName), "臺詞：完美亞歷山大");
+            // 〔記錄檔〕首領出現時面向北（讀條時的面向 3.13）。
+            Setup(timeline, BossAppearsAt, () => ShowBoss(Boss(), Center, (float)Math.PI, targetable: false), "完美亞歷山大出現");
+            timeline.At(KnockdownEndsAt, () =>
+            {
+                if (Embedded)
+                    return;
+                for (var slot = 0; slot < Scene.Party.Count; slot++)
+                    ClearStatus(slot, StatusId.擊倒);
+            }, "擊倒解除");
+            Setup(timeline, TargetableAt, () =>
+            {
+                var boss = Boss();
+                if (boss == null || !boss.IsActive)
+                    return;
+                boss.SetTargetable(true);
+                Engage(boss);
+            }, "完美亞歷山大可選中");
+            timeline.At(TargetableAt + 0.1, () => MoveAll(slot => Spot(OpeningSpots[slot], 0.5f), TargetableAt + 4.5, VerdictStatusAt + 0.1),
+                "開場站位");
+        }
+
+        private void AddAutoAttacks(SimTimeline timeline)
+        {
+            foreach (var at in AutoAttackAt)
+                timeline.At(at, () =>
+                {
+                    var boss = Boss();
+                    if (boss != null && boss.IsActive && boss.Entity.IsTargetable)
+                        AutoAttack(boss, ActionId.未命名_4A8B);
+                }, "完美亞歷山大普攻");
+        }
+
+        // ── 終審判決 ──
+
+        private void AddVerdict(SimTimeline timeline)
+        {
+            timeline.At(VerdictCastAt, () => CastFrom(Boss(), ActionId.終審判決, 3.7f), "終審判決讀條");
+            timeline.At(VerdictEffectAt, () => SelfEffect(Boss(), ActionId.終審判決), "終審判決結算演出");
+            timeline.At(VerdictStatusAt, VerdictStatuses, "終審判決的狀態");
+            timeline.At(VerdictCommand1CastAt, () => CastFrom(Boss(), VerdictCommandAction(true), (float)CommandCastSeconds), "終審判決第一道命令讀條");
+            timeline.At(VerdictCommand1CastAt + CommandEffectDelay, () => SelfEffect(Boss(), VerdictCommandAction(true)), "第一道命令結算演出");
+            AddCommandCheck(timeline, VerdictCommand1At, () => !_verdictStillFirst, "終審判決第一道命令", slot => _home[slot], VerdictMarchAt);
+            timeline.At(VerdictMarchAt, VerdictMarch, "終審判決的強制移動");
+            timeline.At(VerdictCommand2CastAt, () => CastFrom(Boss(), VerdictCommandAction(false), (float)CommandCastSeconds), "終審判決第二道命令讀條");
+            timeline.At(VerdictCommand2CastAt + CommandEffectDelay, () => SelfEffect(Boss(), VerdictCommandAction(false)), "第二道命令結算演出");
+            AddCommandCheck(timeline, VerdictCommand2At, () => _verdictStillFirst, "終審判決第二道命令", slot => _home[slot], Guidance1CastAt + 0.1);
+        }
+
+        /// <summary>〔記錄檔〕那一場先靜止（487F）後行動（487E）；順序隨機〔推論〕。</summary>
+        private ActionId VerdictCommandAction(bool first) => first == _verdictStillFirst ? ActionId.靜止命令_487F : ActionId.行動命令_487E;
+
+        private void VerdictStatuses()
+        {
+            var names = new List<string>();
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+            {
+                var role = _verdict[slot];
+                Status(slot, VerdictStatus(role), 10, null);
+                names.Add($"{Roles[slot]} {VerdictRoleName(role)}");
+                _home[slot] = VerdictSpot(role);
+                var jitter = role == VerdictRole.PurpleBait ? 0.2f : role == VerdictRole.OrangeBait ? 0.4f : 0.6f;
+                Move(slot, Spot(_home[slot], jitter), VerdictCommand1At - 1.2, VerdictMarchAt);
+            }
+            _host.LogSim("終審判決：" + string.Join("、", names) + $"；{(_verdictStillFirst ? "先靜止後行動" : "先行動後靜止")}。");
+        }
+
+        private static StatusId VerdictStatus(VerdictRole role)
+        {
+            switch (role)
+            {
+                case VerdictRole.OrangeBait:
+                    return StatusId.判決確定接觸保護命令;
+                case VerdictRole.PurpleBait:
+                    return StatusId.判決確定逃亡監察命令;
+                case VerdictRole.Orange:
+                    return StatusId.判決確定接觸禁止命令;
+                default:
+                    return StatusId.判決確定逃亡禁止命令;
+            }
+        }
+
+        private static string VerdictRoleName(VerdictRole role)
+        {
+            switch (role)
+            {
+                case VerdictRole.OrangeBait:
+                    return "橘色誘導";
+                case VerdictRole.PurpleBait:
+                    return "紫色誘導";
+                case VerdictRole.Orange:
+                    return "橘色";
+                default:
+                    return "紫色";
+            }
+        }
+
+        private void VerdictMarch()
+        {
+            var orangeBait = Array.IndexOf(_verdict, VerdictRole.OrangeBait);
+            var purpleBait = Array.IndexOf(_verdict, VerdictRole.PurpleBait);
+            var oranges = Enumerable.Range(0, PartySize).Where(slot => _verdict[slot] == VerdictRole.Orange).ToArray();
+            var purples = Enumerable.Range(0, PartySize).Where(slot => _verdict[slot] == VerdictRole.Purple).ToArray();
+            var ends = ForcedMarch("終審判決", orangeBait, purpleBait, oranges, purples);
+            // 〔記錄檔〕橘色誘導在強制移動開始時往北再退 4 米，橘色走完 20 米時離他還有 8 米多。
+            _home[orangeBait] = VerdictOrangeBaitRetreat;
+            Move(orangeBait, Spot(VerdictOrangeBaitRetreat, 0.3f), VerdictMarchAt + 1.2, Guidance1CastAt + 0.1, urgent: true);
+            foreach (var pair in ends)
+            {
+                _home[pair.Key] = pair.Value;
+                Move(pair.Key, Spot(pair.Value, 0.05f), VerdictMarchAt + MarchSeconds + 0.1, Guidance1CastAt + 0.1);
+            }
+            Move(purpleBait, Spot(_home[purpleBait], 0.2f), VerdictMarchAt + 0.5, Guidance1CastAt + 0.1);
+        }
+
+        /// <summary>
+        /// 強制移動（終審判決與未來觀測β共用）：附加 5 秒的強制移動狀態，橘色朝橘色誘導、紫色背向紫色誘導各走 20 米（直線近似〔推論〕），
+        /// 期間橘色碰到橘色誘導就陣亡。誘導已陣亡時同色的人陣亡〔推論〕。回傳模擬隊員走完的位置（用來排之後的站位）。
+        /// </summary>
+        private Dictionary<int, Vector2> ForcedMarch(string name, int orangeBait, int purpleBait, int[] oranges, int[] purples)
+        {
+            var orangeSource = orangeBait >= 0 && IsAlive(orangeBait) ? Member(orangeBait) : null;
+            var purpleSource = purpleBait >= 0 && IsAlive(purpleBait) ? Member(purpleBait) : null;
+            if (orangeBait >= 0)
+                Status(orangeBait, StatusId.接觸保護命令, MarchSeconds, null);
+            if (purpleBait >= 0)
+                Status(purpleBait, StatusId.逃亡監察命令, MarchSeconds, null);
+            foreach (var slot in oranges)
+                Status(slot, ContactProhibition, MarchSeconds, orangeSource);
+            foreach (var slot in purples)
+                Status(slot, EscapeProhibition, MarchSeconds, purpleSource);
+
+            var deaths = new List<int>();
+            if (orangeSource == null)
+                deaths.AddRange(oranges.Where(IsAlive));
+            if (purpleSource == null)
+                deaths.AddRange(purples.Where(IsAlive));
+            foreach (var slot in deaths)
+                Report(MechanicError.Rule(name, new[] { slot }, "同色的誘導已陣亡，強制移動失去對象。").WithAttribution(new[] { slot }));
+
+            var ends = new Dictionary<int, Vector2>();
+            void March(int slot, SimActor source, bool toward)
+            {
+                if (!IsAlive(slot) || source == null || deaths.Contains(slot))
+                    return;
+                var actor = Member(slot);
+                var position = actor.Pos;
+                var heading = MarchHeading(position, source.Pos, toward);
+                ends[slot] = MarchEnd(position, source.Pos, toward);
+                actor.ApplyKnockback(heading, null, MarchDistance, MarchSeconds);
+            }
+            foreach (var slot in oranges)
+                March(slot, orangeSource, true);
+            foreach (var slot in purples)
+                March(slot, purpleSource, false);
+
+            if (deaths.Count != 0)
+            {
+                if (!DeathOnFailure)
+                    throw new SimMechanicFailedException(name, "誘導已陣亡。", alreadyReported: true);
+                Kill(deaths);
+            }
+
+            if (orangeSource != null)
+            {
+                var until = Now + MarchSeconds;
+                Poll(0.1, () => CheckContact(name, orangeBait, oranges, until), name + "：接觸檢查");
+            }
+            return ends;
+        }
+
+        private bool CheckContact(string name, int orangeBait, int[] oranges, double until)
+        {
+            if (Now > until || !IsAlive(orangeBait))
+                return false;
+            var bait = Member(orangeBait).JudgementPosition;
+            var touched = oranges.Where(IsAlive).Where(slot => Vector2.Distance(Member(slot).JudgementPosition, bait) <= ContactDistance).ToArray();
+            if (touched.Length != 0)
+            {
+                foreach (var slot in touched)
+                    Report(MechanicError.Rule(name, new[] { slot }, $"接觸禁止命令：碰到了橘色誘導 {Roles[orangeBait]}。").WithAttribution(new[] { slot }));
+                if (!DeathOnFailure)
+                    throw new SimMechanicFailedException(name, "碰到了橘色誘導。", alreadyReported: true);
+                Kill(touched);
+            }
+            return true;
+        }
+
+        // ── 行動命令與靜止命令 ──
+
+        /// <summary>
+        /// 命令的判定：判定前 0.25 秒記下位置，判定時比較。靜止命令還在移動就陣亡；行動命令照選項（照記錄時一律通過）。
+        /// 照攻略而且是行動命令時，模擬隊員在判定前原地往中心踏 1 米再走回來。home 是模擬隊員判定後要回去的位置，holdUntil 是回去後站到幾秒。
+        /// </summary>
+        private void AddCommandCheck(SimTimeline timeline, double at, Func<bool> motion, string name, Func<int, Vector2> home, double holdUntil)
+        {
+            timeline.At(at - MotionWindow, () =>
+            {
+                if (motion() && MotionRule == TeaP4MotionRule.Guide)
+                    StepForMotion(at, home);
+                SampleMotion();
+            }, name + "：記下位置");
+            timeline.At(at, () => JudgeCommand(name, motion()), name + "判定");
+            timeline.At(at + 0.4, () =>
+            {
+                if (!motion() || MotionRule != TeaP4MotionRule.Guide)
+                    return;
+                for (var slot = 0; slot < Scene.Party.Count; slot++)
+                    Move(slot, Spot(home(slot), 0.05f), at + 1.0, Math.Max(at + 1.1, holdUntil), urgent: true);
+            }, name + "：走回原位");
+        }
+
+        private void StepForMotion(double at, Func<int, Vector2> home)
+        {
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+            {
+                var from = home(slot);
+                var inward = Center - from;
+                var direction = inward.Length() > 3 ? Vector2.Normalize(inward) : new Vector2(0, -1);
+                Move(slot, Spot(from + direction * MotionStep, 0.05f), at + 0.05, at + 0.35, urgent: true);
+            }
+        }
+
+        private void SampleMotion()
+        {
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+                _motionSample[slot] = IsAlive(slot) ? Member(slot).JudgementPosition : (Vector2?)null;
+        }
+
+        private void JudgeCommand(string name, bool motion)
+        {
+            var deaths = new List<int>();
+            var pass = motion ? ActionId.行動命令_4A5F : ActionId.靜止命令_4A60;
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+            {
+                if (!IsAlive(slot))
+                    continue;
+                var actor = Member(slot);
+                var moved = _motionSample[slot].HasValue && Vector2.Distance(_motionSample[slot].Value, actor.JudgementPosition) > MotionThreshold;
+                var failed = motion ? MotionRule == TeaP4MotionRule.Guide && !moved : moved;
+                if (!failed)
+                {
+                    Scene.TargetEffect(pass, slot, new[] { actor });
+                    continue;
+                }
+                var fail = motion ? (ActionExists(MotionFailId) ? MotionFailId : (uint)pass) : (uint)ActionId.靜止命令_4881;
+                Helper(slot, actor.Pos).ExecuteActionEffect(fail, actor, null, new[] { actor });
+                Report(MechanicError.Rule(name, new[] { slot }, motion ? "行動命令：判定時沒有在移動。" : "靜止命令：判定時還在移動。")
+                    .WithAttribution(new[] { slot }));
+                deaths.Add(slot);
+            }
+            if (deaths.Count == 0)
+                return;
+            if (!DeathOnFailure)
+                throw new SimMechanicFailedException(name, "沒有遵守命令。", alreadyReported: true);
+            Kill(deaths);
+        }
+
+        private static string CommandName(bool motion) => motion ? "行動命令（要移動）" : "靜止命令（要站著）";
+
+        // ── 制導 ──
+
+        private void AddGuidance(SimTimeline timeline)
+        {
+            AddGuidanceRound(timeline, Guidance1CastAt, Guidance1At, () => _guidanceSpreadFirst, "制導（第一次）", Guidance2CastAt + 0.1);
+            AddGuidanceRound(timeline, Guidance2CastAt, Guidance2At, () => !_guidanceSpreadFirst, "制導（第二次）", Guidance2At + 0.2);
+            timeline.At(Guidance2At + 0.2, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), Guidance2At + 4, AlphaClonesFadeAt), "制導結束，回到輸出位置");
+        }
+
+        private void AddGuidanceRound(SimTimeline timeline, double castAt, double resolveAt, Func<bool> spread, string name, double holdUntil)
+        {
+            timeline.At(castAt, () =>
+            {
+                var isSpread = spread();
+                CastFrom(Boss(), isSpread ? ActionId.制導_488A : ActionId.制導_488B, (float)GuidanceCastSeconds);
+                if (isSpread)
+                {
+                    foreach (var slot in AliveSlots)
+                        Icon(slot, 0x8B);
+                    MoveAll(slot => Spot(GuidanceSpreadSpots[slot], 0.4f), resolveAt - 0.5, holdUntil);
+                    _host.LogSim($"{name}：個體斷罪（全員分散）。");
+                    return;
+                }
+                var first = RetargetIfDead(_stackFirst, slot => slot != _stackSecond);
+                var second = RetargetIfDead(_stackSecond, slot => slot != first);
+                var targets = new[] { first, second }.Where(slot => slot >= 0).Distinct().ToArray();
+                foreach (var slot in targets)
+                    Icon(slot, 0x3E);
+                var north = targets.Length == 2 ? GuidanceStackNorth(targets[0], targets[1]) : Enumerable.Range(0, PartySize).Select(slot => slot < 4).ToArray();
+                MoveAll(slot => Spot(north[slot] ? GuidanceNorthStack : GuidanceSouthStack, 0.8f), resolveAt - 0.5, holdUntil);
+                _stackFirst = targets.Length > 0 ? targets[0] : _stackFirst;
+                _stackSecond = targets.Length > 1 ? targets[1] : _stackSecond;
+                _host.LogSim($"{name}：群體斷罪（兩組分攤），點名 {string.Join("、", targets.Select(slot => Roles[slot]))}。");
+            }, name + "讀條與點名");
+            timeline.At(castAt + GuidanceEffectDelay, () => SelfEffect(Boss(), spread() ? ActionId.制導_488A : ActionId.制導_488B), name + "結算演出");
+            timeline.At(resolveAt, () =>
+            {
+                if (spread())
+                {
+                    RunZones("個體斷罪", HitKind.Magic, Boss(), GuidanceStatus,
+                        AliveSlots.Select(slot => SpreadZone("個體斷罪", ActionId.個體斷罪, slot, GuidanceRadius)).ToArray());
+                    return;
+                }
+                var targets = new[] { _stackFirst, _stackSecond }.Distinct().Where(IsAlive).ToArray();
+                var north = targets.Length == 2 ? GuidanceStackNorth(targets[0], targets[1]) : Enumerable.Range(0, PartySize).Select(slot => slot < 4).ToArray();
+                RunZones("群體斷罪", HitKind.Magic, Boss(), GuidanceStatus, targets.Select(target =>
+                {
+                    var group = Enumerable.Range(0, PartySize).Where(slot => north[slot] == north[target] && IsAlive(slot)).ToArray();
+                    // 〔推論〕一組四人分攤，有人陣亡時以那一組還活著的人數為準。
+                    return StackZone("群體斷罪", ActionId.群體斷罪, target, GuidanceRadius, Math.Min(4, group.Length), group);
+                }).ToArray());
+            }, name + "結算");
+        }
+
+        // ── 未來觀測α ──
+
+        private void AddAlpha(SimTimeline timeline)
+        {
+            timeline.At(Alpha4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "未來觀測前的演出（4895）");
+            timeline.At(LineFutureAt, () => Say(TeaSchedule.LinePerfectAlexanderFuture, Scene.PerfectAlexanderName, Boss()), "臺詞：未來觀測");
+            timeline.At(AlphaCastAt, () => CastFrom(Boss(), ActionId.未來觀測α, 4.7f), "未來觀測α讀條");
+            timeline.At(AlphaEffectAt, () => SelfEffect(Boss(), ActionId.未來觀測α), "未來觀測α結算演出");
+            Setup(timeline, AlphaEffectAt, () => FaceSouth(Boss()), "完美亞歷山大面向南");
+            Setup(timeline, AlphaVisionAt, () => VisionArena(true), "未來觀測的場地效果");
+            Setup(timeline, AlphaTetherAt, () => ModelState(Boss(), 4), "完美亞歷山大的模型狀態（未來觀測）");
+            timeline.At(AlphaTetherAt, ShowFutures, "連到未來的自己");
+            Setup(timeline, AlphaClonesAt, () => ShowClones(AlphaClones), "分身出現（α）");
+            timeline.At(AlphaConfirmCastAt, () => CastFrom(Boss(), ActionId.未來確定α, (float)AlphaConfirmSeconds), "未來確定α讀條");
+
+            // 未來的演出（只是看的；判定在現實）。
+            timeline.At(AlphaFutureCommand1CastAt, () => CastFrom(CloneAt(AlphaClones, AlphaFirstIssuer), ActionId.未命名_4898, 0.7f), "未來：第一道命令讀條");
+            timeline.At(AlphaFutureCommand1EffectAt, () => SelfEffect(CloneAt(AlphaClones, AlphaFirstIssuer), ActionId.未命名_4898), "未來：第一道命令");
+            timeline.At(AlphaFutureCommand1At, () =>
+            {
+                var action = _alphaMotion1 ? (uint)ActionId.未命名_4B0D : FutureStill1Id;
+                for (var slot = 0; slot < PartySize; slot++)
+                    FutureEffect(action, slot);
+            }, "未來：命令命中未來的自己");
+            timeline.At(AlphaFutureDefamationAt, () =>
+            {
+                var slot = Array.IndexOf(_alpha, AlphaRole.Defamation);
+                if (_future[slot].HasValue)
+                    Scene.PointEffect(slot, ActionId.未命名_48A4, _future[slot].Value);
+            }, "未來：污名");
+            timeline.At(AlphaFutureSolidarityAt, () => FutureEffect((uint)ActionId.未命名_48A6, Array.IndexOf(_alpha, AlphaRole.Solidarity)), "未來：連帶");
+            timeline.At(AlphaFutureSeverityAt, () =>
+            {
+                for (var slot = 0; slot < PartySize; slot++)
+                    if (_alpha[slot] == AlphaRole.Severity)
+                        FutureEffect((uint)ActionId.未命名_48A5, slot);
+                CastFrom(CloneAt(AlphaClones, _alphaSafe), ActionId.未命名_49AA, 0.7f);
+            }, "未來：重罰、第二道命令讀條");
+            timeline.At(AlphaFutureCommand2EffectAt, () => SelfEffect(CloneAt(AlphaClones, _alphaSafe), ActionId.未命名_49AA), "未來：第二道命令");
+            timeline.At(AlphaFutureCommand2At, () =>
+            {
+                var action = _alphaMotion2 ? (uint)ActionId.未命名_4899 : FutureStill2Id;
+                for (var slot = 0; slot < PartySize; slot++)
+                    if (_alpha[slot] == AlphaRole.Defamation || _alpha[slot] == AlphaRole.None)
+                        FutureEffect(action, slot);
+            }, "未來：第二道命令命中未來的自己");
+            for (var i = 0; i < AlphaFutureCrossAt.Length; i++)
+            {
+                var index = i;
+                timeline.At(AlphaFutureCrossAt[i], () => SelfEffect(CloneAt(AlphaClones, AlphaCrossOrder(_alphaSafe)[index]), ActionId.未命名_489F),
+                    $"未來：第 {i + 1} 道十字");
+            }
+            timeline.At(AlphaFutureCrossAt[2] + 0.2, EchoAlpha, "提示未來觀測α的分工");
+            timeline.At(AlphaClonesFadeAt, FadeClones, "分身消失");
+            timeline.At(AlphaClonesFadeAt, HideFutures, "未來觀測結束，連線消失");
+            Setup(timeline, AlphaClonesFadeAt + 0.7, ConcealClones, "分身隱藏");
+            timeline.At(AlphaClonesFadeAt + 0.05, () =>
+            {
+                for (var slot = 0; slot < PartySize; slot++)
+                    _home[slot] = AlphaSpot(_alpha[slot], _alphaSafe, AlphaGroups);
+                MoveAll(slot => Spot(_home[slot], AlphaJitter), AlphaBossLeavesAt, AlphaHoldUntil);
+            }, "到未來觀測α的位置");
+            timeline.At(AlphaConfirmEffectAt, () => SelfEffect(Boss(), ActionId.未來確定α), "未來確定α結算演出");
+            Setup(timeline, AlphaClonesBackAt, () => ShowClones(AlphaClones), "分身回到現實");
+            Setup(timeline, AlphaVisionEndsAt, () => VisionArena(false), "場地效果恢復");
+            Setup(timeline, AlphaModelResetAt, () => ModelState(Boss(), 0), "完美亞歷山大的模型狀態恢復");
+            Setup(timeline, AlphaBossLeavesAt, () => Boss()?.SetTargetable(false), "完美亞歷山大不可選中");
+            timeline.At(AlphaBossFadeAt, () => Play(Boss(), DisappearTimeline), "完美亞歷山大消失");
+            Setup(timeline, AlphaBossFadeAt + 0.8, () => Scene.Conceal(Boss()), "完美亞歷山大隱藏");
+
+            // 現實：兩道命令、三種神判、三道十字。
+            timeline.At(AlphaCommand1EffectAt, () => SelfEffect(CloneAt(AlphaClones, AlphaFirstIssuer), IssuedCommand(_alphaMotion1)), "第一道命令（分身）");
+            AddCommandCheck(timeline, AlphaCommand1At, () => _alphaMotion1, "未來確定α第一道命令", slot => _home[slot], AlphaHoldUntil);
+            timeline.At(AlphaDefamationAt, () =>
+            {
+                var target = Array.IndexOf(_alpha, AlphaRole.Defamation);
+                // 〔推論〕污名打到別人：記錄檔沒有樣本，當成一般的失誤（易傷＋傷害降低，已有魔法受傷加重就陣亡）。
+                RunZones("污名神判", HitKind.Magic, Boss(), SentenceStatus,
+                    new[] { SpreadZone("污名神判", ActionId.污名神判, target, DefamationRadius) });
+            }, "污名神判");
+            timeline.At(AlphaSolidarityAt, () =>
+            {
+                var target = Array.IndexOf(_alpha, AlphaRole.Solidarity);
+                var group = Enumerable.Range(0, PartySize).Where(slot => (_alpha[slot] == AlphaRole.Solidarity || _alpha[slot] == AlphaRole.None) && IsAlive(slot)).ToArray();
+                // 〔推論〕連帶要連帶本人加三位「無」一起分攤；有人陣亡時以還活著的人數為準。
+                RunZones("連帶神判", HitKind.Magic, Boss(), SentenceStatus,
+                    new[] { StackZone("連帶神判", ActionId.連帶神判, target, SolidarityRadius, Math.Max(1, group.Length), group) });
+            }, "連帶神判");
+            timeline.At(AlphaSeverityAt, () =>
+            {
+                var targets = Enumerable.Range(0, PartySize).Where(slot => _alpha[slot] == AlphaRole.Severity && IsAlive(slot)).ToArray();
+                foreach (var slot in targets)
+                    Scene.TargetEffect(ActionId.重罰神判, slot, new[] { Member(slot) });
+                // 〔記錄檔〕重罰是單體，身上已有連帶給的魔法受傷加重的人陣亡（那一場 MT、D2、D4）。
+                ApplyHits("重罰神判", HitKind.Magic, Boss(), SentenceStatus, targets, new Dictionary<int, string>(), new Dictionary<int, string>());
+                SelfEffect(CloneAt(AlphaClones, _alphaSafe), IssuedCommand(_alphaMotion2));
+            }, "重罰神判、第二道命令（分身）");
+            for (var i = 0; i < AlphaCrossAt.Length; i++)
+            {
+                var index = i;
+                timeline.At(AlphaCrossAt[i], () => AlphaCross(index), $"十字聖禮（第 {i + 1} 道）");
+            }
+            AddCommandCheck(timeline, AlphaCommand2At, () => _alphaMotion2, "未來確定α第二道命令", slot => _home[slot], AlphaHoldUntil);
+            timeline.At(AlphaHoldUntil, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), AlphaBossReturnsAt + 1, PunishmentAt[0] + 0.05),
+                "未來觀測α結束，回到輸出位置");
+            timeline.At(AlphaClonesLeaveAt, FadeClones, "分身消失");
+            Setup(timeline, AlphaClonesLeaveAt + 0.6, ConcealClones, "分身隱藏");
+            Setup(timeline, AlphaBossReturnsAt, BossReturns, "完美亞歷山大回場");
+            timeline.At(AlphaBossAppearAt, () => Play(Boss(), AppearTimeline), "完美亞歷山大出現");
+        }
+
+        /// <summary>分身下達命令的演出；靜止命令的編號是推論，客戶端沒有時不播放（0）。</summary>
+        private static uint IssuedCommand(bool motion) => motion ? (uint)ActionId.行動命令_49AB : ActionExists(StillIssuedId) ? StillIssuedId : 0;
+
+        private void AlphaCross(int index)
+        {
+            var spot = AlphaCrossOrder(_alphaSafe)[index];
+            var clone = CloneAt(AlphaClones, spot);
+            var position = ClonePosition(spot);
+            var heading = CloneHeading(spot);
+            // 〔推論〕十字聖禮打到就陣亡（記錄檔沒有人被打到）。
+            Run(Avoid("十字聖禮", ActionArea.Cross(CrossLength, CrossWidth), position, heading, result =>
+            {
+                if (clone != null && clone.IsActive)
+                    clone.ExecuteActionEffect((uint)ActionId.十字聖禮_4889, clone, heading, result.HitActors);
+            }));
+        }
+
+        private void EchoAlpha()
+        {
+            if (Self < 0 || Self >= PartySize)
+                return;
+            Echo($"未來觀測α：你的未來是「{AlphaRoleName(_alpha[Self])}」；安全的分身在{CloneName(_alphaSafe)}；" +
+                $"第一道{CommandName(_alphaMotion1)}、第二道{CommandName(_alphaMotion2)}。");
+        }
+
+        // ── 未來觀測（α、β共用的演出）──
+
+        private SimActor CloneAt(CloneSpot[] layout, CloneSpot spot)
+        {
+            var index = CloneIndex(layout, spot);
+            return index < 0 ? null : Clone(index);
+        }
+
+        private void ShowClones(CloneSpot[] layout)
+        {
+            for (var i = 0; i < CloneKeys.Length; i++)
+            {
+                var clone = Clone(i);
+                if (clone == null || !clone.IsActive)
+                    continue;
+                Scene.Reveal(clone, ClonePosition(layout[i]), CloneHeading(layout[i]));
+                Play(clone, AppearTimeline);
+            }
+        }
+
+        private void FadeClones()
+        {
+            for (var i = 0; i < CloneKeys.Length; i++)
+                Play(Clone(i), DisappearTimeline);
+        }
+
+        private void ConcealClones()
+        {
+            for (var i = 0; i < CloneKeys.Length; i++)
+                Scene.Conceal(Clone(i));
+        }
+
+        private void VisionArena(bool on)
+        {
+            // 〔記錄檔〕未來觀測開始：槽位 1、4、5 播放 0x80、保存 0x40；結束：槽位 1 播放 2、保存 1，槽位 4、5 播放 0x20、保存 1。
+            if (on)
+            {
+                foreach (var slot in new uint[] { 1, 4, 5 })
+                    Scene.PlayMapEffect(slot, 0x80, 0x40);
+                return;
+            }
+            Scene.PlayMapEffect(1, 2, 1);
+            Scene.PlayMapEffect(4, 0x20, 1);
+            Scene.PlayMapEffect(5, 0x20, 1);
+        }
+
+        private static void ModelState(SimActor actor, uint state)
+        {
+            if (actor != null && actor.IsActive)
+                actor.ActorControl(ActorControlCategory.SetModelState, state);
+        }
+
+        /// <summary>〔記錄檔〕未來觀測、時空干涉讀完時首領轉向南（0）不再跟著一仇轉。</summary>
+        private static void FaceSouth(SimActor boss)
+        {
+            if (boss == null || !boss.IsActive)
+                return;
+            boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            boss.FaceNetwork(0);
+        }
+
+        /// <summary>首領回場：顯示在中心、可選中、繼續面向一仇（仇恨表沿用，不重設，坦克交換的結果才會留下來）。</summary>
+        private void BossReturns()
+        {
+            var boss = Boss();
+            if (boss == null || !boss.IsActive)
+                return;
+            ShowBoss(boss, Center, (float)Math.PI);
+            boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+        }
+
+        /// <summary>〔推論〕未來的自己：記錄檔裡是另外生成的實體，模擬器用看不見的輔助施法者放在連線當時各人的位置。</summary>
+        private void ShowFutures()
+        {
+            for (var slot = 0; slot < PartySize; slot++)
+            {
+                if (!IsAlive(slot))
+                {
+                    _future[slot] = null;
+                    continue;
+                }
+                var actor = Member(slot);
+                _future[slot] = actor.Pos;
+                Helper(FutureHelper + slot, actor.Pos, actor.Heading);
+                Tether(actor, Helpers[FutureHelper + slot], FutureTether);
+            }
+        }
+
+        private void HideFutures()
+        {
+            for (var slot = 0; slot < PartySize; slot++)
+            {
+                Untether(Member(slot));
+                Untether(Helpers[FutureHelper + slot]);
+            }
+        }
+
+        /// <summary>由輔助施法者對某人「未來的自己」放技能（客戶端沒有這個技能時不放）。</summary>
+        private void FutureEffect(uint action, int slot)
+        {
+            if (slot < 0 || slot >= PartySize || !_future[slot].HasValue || !ActionExists(action))
+                return;
+            Helper(slot, _future[slot].Value).ExecuteActionEffect(action, Helpers[FutureHelper + slot]);
+        }
+
+        // ── 加重誅罰 ──
+
+        private const double JudgmentMoveDelay = 11.4;
+        private static readonly double BetaStartMoveAt = BetaFutureDonutAt - 0.7;
+        private static readonly double PrisonMoveAt = PrisonInterferenceAt + 0.2;
+        private static readonly double AlphaHoldUntil = AlphaCrossAt[2] + 0.4;
+
+        /// <summary>
+        /// 加重誅罰：三次 4 米分攤打當時的一仇（兩位坦克一起吃），接著誅罰打讀條開始時的一仇（5 米、物理受傷加重 30 秒），
+        /// 另一位坦克在誅罰讀條中退開並挑釁〔記錄檔〕。nextMoveAt 是下一個機制開始走位的時間（在那之前站在輸出位置）。
+        /// </summary>
+        private void AddPunishment(SimTimeline timeline, int index, double nextMoveAt)
+        {
+            var start = PunishmentAt[index];
+            var name = $"加重誅罰（第 {index + 1} 次）";
+            timeline.At(start, () =>
+            {
+                CastFrom(Boss(), ActionId.加重誅罰_4892, (float)PunishmentCastSeconds);
+                var top = SlotOf(TopEnmity(Boss()));
+                var partner = top == 0 ? 1 : top == 1 ? 0 : -1;
+                MoveAll(slot => slot == top ? Spot(PunishmentTankSpot, 0.2f)
+                        : slot == partner ? Spot(PunishmentPartnerSpot, 0.2f)
+                        : Spot(UptimeSpots[slot], 0.5f),
+                    start + 4.5, start + PunishmentStackDelays[2] + 0.1);
+            }, name + "讀條");
+            timeline.At(start + PunishmentEffectDelay, () => SelfEffect(Boss(), ActionId.加重誅罰_4892), name + "結算演出");
+            for (var i = 0; i < PunishmentStackDelays.Length; i++)
+            {
+                var hit = i + 1;
+                timeline.At(start + PunishmentStackDelays[i], () => PunishmentStack($"{name}第 {hit} 下"), $"{name}第 {hit} 下");
+            }
+            timeline.At(start + PunishmentBusterCastDelay, () =>
+            {
+                var target = TopEnmity(Boss());
+                _busterTarget = SlotOf(target);
+                if (target != null)
+                    CastFrom(Boss(), ActionId.誅罰, (float)PunishmentBusterSeconds, target: target);
+                var partner = _busterTarget == 0 ? 1 : _busterTarget == 1 ? 0 : -1;
+                if (partner == Self && !IsSimulated(partner) && IsAlive(partner))
+                    Echo("誅罰：請離開首領北邊（5 米外），在讀條中挑釁接回首領。");
+            }, "誅罰讀條");
+            timeline.At(start + PunishmentStackDelays[2] + 0.1, () =>
+            {
+                var partner = _busterTarget == 0 ? 1 : _busterTarget == 1 ? 0 : -1;
+                for (var slot = 0; slot < PartySize; slot++)
+                {
+                    if (slot == partner)
+                        Move(slot, Spot(PunishmentStepAside, 0.3f), start + PunishmentProvokeDelay - 0.2, start + PunishmentBusterDelay + 0.3);
+                    else
+                        Move(slot, Spot(slot == _busterTarget ? PunishmentTankSpot : UptimeSpots[slot], slot == _busterTarget ? 0.2f : 0.5f),
+                            start + PunishmentStackDelays[2] + 0.5, start + PunishmentBusterDelay + 0.3);
+                }
+            }, "另一位坦克退開");
+            timeline.At(start + PunishmentProvokeDelay, () =>
+            {
+                var partner = _busterTarget == 0 ? 1 : _busterTarget == 1 ? 0 : -1;
+                var boss = Boss();
+                if (partner >= 0 && IsSimulated(partner) && IsAlive(partner) && boss != null && boss.IsActive)
+                    Member(partner).Provoke(boss);
+            }, "另一位坦克挑釁");
+            timeline.At(start + PunishmentBusterDelay, () => ResolveBuster("誅罰"), "誅罰結算");
+            timeline.At(start + PunishmentBusterDelay + 0.3, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), start + PunishmentBusterDelay + 3.5, nextMoveAt),
+                name + "結束，回到輸出位置");
+        }
+
+        private void PunishmentStack(string name)
+        {
+            var target = SlotOf(TopEnmity(Boss()));
+            if (target < 0)
+                return;
+            var tanks = new[] { 0, 1 }.Where(IsAlive).ToArray();
+            var zone = StackZone(name, ActionId.加重誅罰_4893, target, PunishmentStackRadius, Math.Max(1, Math.Min(2, tanks.Length)), tanks);
+            // 〔推論〕非坦克進來分攤：記錄檔沒有樣本，當成一般的失誤。
+            zone.Allowed = IsTank;
+            zone.WrongReason = "非坦克吃到加重誅罰（坦克分攤）。";
+            RunZones("加重誅罰", HitKind.Magic, Boss(), NoStatus, new[] { zone });
+        }
+
+        private void ResolveBuster(string name)
+        {
+            var target = _busterTarget;
+            var boss = Boss();
+            if (target < 0 || !IsAlive(target))
+                return;
+            var center = Member(target).JudgementPosition;
+            var hit = AliveSlots.Where(slot => Vector2.Distance(Member(slot).JudgementPosition, center) <= PunishmentBusterRadius).ToArray();
+            if (!hit.Contains(target))
+                hit = hit.Concat(new[] { target }).ToArray();
+            if (boss != null && boss.IsActive)
+                boss.ExecuteActionEffect((uint)ActionId.誅罰, Member(target), null, hit.Select(Member).ToArray());
+            // 規則 3：非坦克吃到誅罰（坦克死刑）直接陣亡；被波及的另一位坦克照一般失誤處理。誅罰是物理〔推論〕（附加的是物理受傷加重）。
+            var lethal = hit.Where(slot => !IsTank(slot)).ToDictionary(slot => slot, slot => "非坦克吃到誅罰（坦克死刑）。");
+            var wrong = hit.Where(slot => IsTank(slot) && slot != target).ToDictionary(slot => slot, slot => "被誅罰波及。");
+            ApplyHits(name, HitKind.Physical, boss, BusterStatus, hit, wrong, lethal);
+        }
+
+        // ── 未來觀測β ──
+
+        private void AddBeta(SimTimeline timeline)
+        {
+            timeline.At(Beta4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "未來觀測前的演出（4895）");
+            timeline.At(BetaCastAt, () => CastFrom(Boss(), ActionId.未來觀測β, 4.7f), "未來觀測β讀條");
+            timeline.At(BetaEffectAt, () => SelfEffect(Boss(), ActionId.未來觀測β), "未來觀測β結算演出");
+            Setup(timeline, BetaEffectAt, () => FaceSouth(Boss()), "完美亞歷山大面向南");
+            Setup(timeline, BetaVisionAt, () => VisionArena(true), "未來觀測的場地效果");
+            Setup(timeline, BetaTetherAt, () => ModelState(Boss(), 4), "完美亞歷山大的模型狀態（未來觀測）");
+            timeline.At(BetaTetherAt, ShowFutures, "連到未來的自己");
+            Setup(timeline, BetaClonesAt, () => ShowClones(BetaClones), "分身出現（β）");
+            timeline.At(BetaConfirmCastAt, () => CastFrom(Boss(), ActionId.未來確定β, (float)BetaConfirmSeconds), "未來確定β讀條");
+
+            // 未來的演出。
+            timeline.At(BetaFutureTetherAt, () =>
+            {
+                FutureTetherBetween(4, 5, NearTether);
+                FutureTetherBetween(6, 7, FarTether);
+            }, "未來：強制接近與禁止接近的連線");
+            timeline.At(BetaFuturePurple1At, () => FutureEffect((uint)ActionId.未命名_489C, SlotOfBeta(6)), "未來：紫色（禁止接近）");
+            timeline.At(BetaFutureColorsAt, () =>
+            {
+                FutureEffect((uint)ActionId.未命名_489C, SlotOfBeta(4));
+                FutureEffect((uint)ActionId.未命名_489B, SlotOfBeta(5));
+                FutureEffect((uint)ActionId.未命名_489B, SlotOfBeta(7));
+            }, "未來：紫色與橘色");
+            timeline.At(BetaFutureSolidarityAt, () => FutureEffect((uint)ActionId.未命名_48A6, SlotOfBeta(BetaSolidarity)), "未來：連帶");
+            timeline.At(BetaFutureJumpAt, () =>
+            {
+                foreach (var jumper in BetaJumpers)
+                    SelfEffect(CloneAt(BetaClones, jumper), ActionId.未命名_489D);
+            }, "未來：正義之躍");
+            timeline.At(BetaFutureGuidanceAt, () => SelfEffect(CloneAt(BetaClones, BetaGuidanceIssuer),
+                _betaSpread ? (uint)ActionId.未命名_48A0 : ActionExists(FutureStackId) ? FutureStackId : 0), "未來：制導");
+            timeline.At(BetaFutureBaitsAt, () =>
+            {
+                var action = _betaSpread ? (uint)ActionId.未命名_48A2 : FutureStackBaitsId;
+                FutureEffect(action, SlotOfBeta(BetaPurpleBait));
+                FutureEffect(action, SlotOfBeta(BetaOrangeBait));
+            }, "未來：兩位誘導");
+            timeline.At(BetaFutureBaitsAt + 0.5, EchoBeta, "提示未來觀測β的分工");
+            timeline.At(BetaFutureDonutAt, () =>
+            {
+                var clone = CloneAt(BetaClones, _donutJumper);
+                if (clone == null || !clone.IsActive)
+                    return;
+                // 〔記錄檔〕未來裡放拜火聖禮的分身出現在原位置的正對面，面向不變。
+                clone.ActorSetPos(new Vector3(BetaFutureDonutSpot(_donutJumper), 0), CloneHeading(_donutJumper));
+                SelfEffect(clone, ActionId.未命名_489E);
+            }, "未來：拜火聖禮");
+            timeline.At(BetaStartMoveAt, () =>
+            {
+                for (var slot = 0; slot < PartySize; slot++)
+                    _home[slot] = BetaStartSpot(_beta[slot]);
+                // 紫色三人的方向由和紫色誘導的相對位置決定（只差 1.5～2 米），紫色四人站得要準〔自訂〕。
+                MoveAll(slot => Spot(_home[slot], IsPurple(_beta[slot]) ? BetaPurpleJitter : 0.3f), BetaClonesBackAt, BetaMarchAt + 0.05);
+            }, "到未來觀測β的位置");
+            timeline.At(BetaClonesFadeAt, FadeClones, "分身消失");
+            timeline.At(BetaClonesFadeAt, HideFutures, "未來觀測結束，連線消失");
+            Setup(timeline, BetaClonesFadeAt + 0.7, ConcealClones, "分身隱藏");
+            timeline.At(BetaConfirmEffectAt, () => SelfEffect(Boss(), ActionId.未來確定β), "未來確定β結算演出");
+            Setup(timeline, BetaClonesBackAt, () => ShowClones(BetaClones), "分身回到現實");
+            Setup(timeline, BetaVisionEndsAt, () => VisionArena(false), "場地效果恢復");
+            Setup(timeline, BetaModelResetAt, () => ModelState(Boss(), 0), "完美亞歷山大的模型狀態恢復");
+            Setup(timeline, BetaBossLeavesAt, () => Boss()?.SetTargetable(false), "完美亞歷山大不可選中");
+            timeline.At(BetaBossFadeAt, () => Play(Boss(), DisappearTimeline), "完美亞歷山大消失");
+            Setup(timeline, BetaBossFadeAt + 0.8, () => Scene.Conceal(Boss()), "完美亞歷山大隱藏");
+
+            // 現實。
+            timeline.At(BetaMarchAt, BetaMarch, "未來確定β的判決（強制移動）");
+            timeline.At(BetaTethersEndAt, () =>
+            {
+                foreach (var role in BetaNearPair.Concat(BetaFarPair))
+                {
+                    var slot = SlotOfBeta(role);
+                    ClearStatus(slot, StatusId.判決確定強制接近命令);
+                    ClearStatus(slot, StatusId.判決確定禁止接近命令);
+                    Untether(Member(slot));
+                }
+            }, "強制接近、禁止接近解除");
+            timeline.At(BetaPairsAt, BetaPairsAndSolidarity, "誓約神判、連帶神判");
+            timeline.At(BetaJumpAt, BetaJumps, "正義之躍");
+            timeline.At(BetaJumpAt + 0.12, BetaGuidanceSpots, "到制導的位置");
+            timeline.At(BetaGuidanceEffectAt, () => SelfEffect(CloneAt(BetaClones, BetaGuidanceIssuer), ActionId.制導_49AD), "制導（分身）");
+            timeline.At(BetaGuidanceAt, BetaGuidance, _betaSpread ? "個體斷罪" : "群體斷罪");
+            timeline.At(BetaGuidanceAt + 0.1, () =>
+            {
+                var landing = DonutLanding();
+                MoveAll(slot => Spot(landing, 1.5f), BetaDonutAt - 0.4, BetaDonutAt + 0.5, urgent: true);
+            }, "進月環");
+            timeline.At(BetaDonutAt, () =>
+            {
+                var clone = CloneAt(BetaClones, _donutJumper);
+                var landing = DonutLanding();
+                // 〔推論〕拜火聖禮的內徑沒有預兆可查，取 6 米；打到就陣亡。
+                Run(Avoid("拜火聖禮", ActionArea.Donut(DonutInner, DonutOuter), landing, 0, result =>
+                {
+                    if (clone != null && clone.IsActive)
+                        clone.ExecuteActionEffect((uint)ActionId.拜火聖禮, clone, null, result.HitActors);
+                }));
+            }, "拜火聖禮");
+            timeline.At(BetaDonutAt + 0.5, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), BetaBossReturnsAt + 1, PunishmentAt[1] + 0.05),
+                "未來觀測β結束，回到輸出位置");
+            timeline.At(BetaClonesLeaveAt, FadeClones, "分身消失");
+            Setup(timeline, BetaClonesLeaveAt + 0.6, ConcealClones, "分身隱藏");
+            Setup(timeline, BetaBossReturnsAt, BossReturns, "完美亞歷山大回場");
+            timeline.At(BetaBossAppearAt, () => Play(Boss(), AppearTimeline), "完美亞歷山大出現");
+        }
+
+        private void FutureTetherBetween(int fromRole, int toRole, uint tether)
+        {
+            var from = SlotOfBeta(fromRole);
+            var to = SlotOfBeta(toRole);
+            if (from < 0 || to < 0 || !_future[from].HasValue || !_future[to].HasValue)
+                return;
+            Tether(Helpers[FutureHelper + from], Helpers[FutureHelper + to], tether);
+        }
+
+        private void EchoBeta()
+        {
+            if (Self < 0 || Self >= PartySize)
+                return;
+            Echo($"未來觀測β：你是「{BetaRoleName(_beta[Self])}」；之後是{(_betaSpread ? "個體斷罪（分散）" : "群體斷罪（紫色、橘色各一組分攤）")}；" +
+                $"放拜火聖禮（月環）的是{CloneName(_donutJumper)}的分身。");
+        }
+
+        private void BetaMarch()
+        {
+            var orangeBait = SlotOfBeta(BetaOrangeBait);
+            var purpleBait = SlotOfBeta(BetaPurpleBait);
+            var oranges = new[] { 3, 5, 7 }.Select(SlotOfBeta).ToArray();
+            var purples = new[] { 2, 4, 6 }.Select(SlotOfBeta).ToArray();
+            // 〔記錄檔〕強制接近（463）與禁止接近（464）一直到 240.66，連線：橘色強制接近→紫色強制接近、橘色禁止接近→紫色禁止接近。
+            foreach (var role in BetaNearPair)
+                Status(SlotOfBeta(role), StatusId.判決確定強制接近命令, 9999, null);
+            foreach (var role in BetaFarPair)
+                Status(SlotOfBeta(role), StatusId.判決確定禁止接近命令, 9999, null);
+            Tether(Member(SlotOfBeta(5)), Member(SlotOfBeta(4)), NearTether);
+            Tether(Member(SlotOfBeta(7)), Member(SlotOfBeta(6)), FarTether);
+
+            ForcedMarch("未來確定β", orangeBait, purpleBait, oranges, purples);
+            for (var slot = 0; slot < PartySize; slot++)
+            {
+                var role = _beta[slot];
+                _home[slot] = BetaAfterMarchSpot(role);
+                var jumper = role == 2 || role == 6;
+                Move(slot, Spot(_home[slot], role == BetaPurpleBait ? 0.2f : jumper ? 0.4f : 0.6f),
+                    jumper ? BetaJumpAt - 0.3 : BetaPairsAt - 0.3, BetaJumpAt + 0.1, urgent: role != BetaPurpleBait);
+            }
+        }
+
+        private void BetaPairsAndSolidarity()
+        {
+            // 誓約神判〔推論〕：強制接近的兩人要在 5 米內、禁止接近的兩人要相距 30 米以上，沒做到兩人都陣亡。
+            var deaths = new List<int>();
+            void Check(int[] pair, bool near)
+            {
+                var a = SlotOfBeta(pair[0]);
+                var b = SlotOfBeta(pair[1]);
+                if (!IsAlive(a) || !IsAlive(b))
+                    return;
+                foreach (var slot in new[] { a, b })
+                    Scene.TargetEffect(ActionId.誓約神判, slot, new[] { Member(slot) });
+                var distance = Vector2.Distance(Member(a).JudgementPosition, Member(b).JudgementPosition);
+                var failed = near ? distance > NearPairDistance : distance < FarPairDistance;
+                if (!failed)
+                    return;
+                var why = near
+                    ? FormattableString.Invariant($"強制接近命令：兩人相距 {distance:0.0} 米（要在 {NearPairDistance:0} 米內）。")
+                    : FormattableString.Invariant($"禁止接近命令：兩人只相距 {distance:0.0} 米（要 {FarPairDistance:0} 米以上）。");
+                Report(MechanicError.Rule("誓約神判", new[] { a, b }, why).WithAttribution(new[] { a, b }));
+                deaths.Add(a);
+                deaths.Add(b);
+            }
+            Check(BetaNearPair, true);
+            Check(BetaFarPair, false);
+
+            var target = SlotOfBeta(BetaSolidarity);
+            var group = BetaStackRoles.Select(SlotOfBeta).Where(IsAlive).ToArray();
+            // 〔推論〕連帶要分攤組五人一起吃；有人陣亡時以還活著的人數為準。
+            RunZones("連帶神判", HitKind.Magic, Boss(), SentenceStatus,
+                new[] { StackZone("連帶神判", ActionId.連帶神判, target, SolidarityRadius, Math.Max(1, group.Length), group) });
+
+            if (deaths.Count == 0)
+                return;
+            if (!DeathOnFailure)
+                throw new SimMechanicFailedException("誓約神判", "連線的兩人距離不對。", alreadyReported: true);
+            Kill(deaths);
+        }
+
+        /// <summary>正義之躍：三個分身依序跳離自己最遠的人（半徑 10、物理），分身落在那個人身上。同一個人被跳兩次時第二次照易傷規則陣亡。</summary>
+        private void BetaJumps()
+        {
+            for (var i = 0; i < BetaJumpers.Length; i++)
+            {
+                var jumper = BetaJumpers[i];
+                var clone = CloneAt(BetaClones, jumper);
+                var positions = Enumerable.Range(0, PartySize).Select(slot => IsAlive(slot) ? Member(slot).JudgementPosition : (Vector2?)null).ToArray();
+                var target = Farthest(ClonePosition(jumper), positions);
+                _jumpTarget[i] = target;
+                if (target < 0)
+                {
+                    _landing[i] = null;
+                    continue;
+                }
+                var center = positions[target].Value;
+                _landing[i] = center;
+                var hit = AliveSlots.Where(slot => Vector2.Distance(Member(slot).JudgementPosition, center) <= JumpRadius).ToArray();
+                if (clone != null && clone.IsActive)
+                {
+                    clone.ExecuteActionEffect((uint)ActionId.正義之躍, Member(target), null, hit.Select(Member).ToArray());
+                    clone.ActorSetPos(new Vector3(center, 0), HeadingTo(center, Center));
+                }
+                var wrong = hit.Where(slot => slot != target).ToDictionary(slot => slot, slot => $"被跳向 {Roles[target]} 的正義之躍波及。");
+                ApplyHits("正義之躍", HitKind.Physical, clone, JumpStatus, hit, wrong, new Dictionary<int, string>());
+            }
+            _host.LogSim("正義之躍：" + string.Join("、", BetaJumpers.Select((jumper, i) =>
+                $"{CloneName(jumper)}→{(_jumpTarget[i] >= 0 ? Roles[_jumpTarget[i]] : "（沒有目標）")}")) + $"；拜火聖禮由{CloneName(_donutJumper)}放。");
+        }
+
+        private Vector2 DonutLanding()
+        {
+            var index = Array.IndexOf(BetaJumpers, _donutJumper);
+            return index >= 0 && _landing[index].HasValue ? _landing[index].Value : BetaFutureDonutSpot(_donutJumper);
+        }
+
+        private void BetaGuidanceSpots()
+        {
+            var landing = DonutLanding();
+            var donutIndex = Array.IndexOf(BetaJumpers, _donutJumper);
+            var donutTarget = donutIndex >= 0 ? _jumpTarget[donutIndex] : -1;
+            if (_betaSpread)
+            {
+                var jumpPositions = new Dictionary<int, Vector2>();
+                foreach (var role in BetaJumpRoles)
+                {
+                    var slot = SlotOfBeta(role);
+                    if (IsAlive(slot))
+                        jumpPositions[role] = Member(slot).Pos;
+                }
+                var spots = BetaSpreadSpots(landing, donutTarget >= 0 ? _beta[donutTarget] : -1, jumpPositions);
+                MoveAll(slot => Spot(spots[_beta[slot]], 0.4f), BetaGuidanceAt - 0.5, BetaGuidanceAt + 0.1, urgent: true);
+                return;
+            }
+            var (purple, orange) = BetaStackSpots(landing);
+            MoveAll(slot => Spot(IsPurple(_beta[slot]) ? purple : orange, 0.7f), BetaGuidanceAt - 0.5, BetaGuidanceAt + 0.1, urgent: true);
+        }
+
+        private void BetaGuidance()
+        {
+            if (_betaSpread)
+            {
+                RunZones("個體斷罪", HitKind.Magic, Boss(), GuidanceStatus,
+                    AliveSlots.Select(slot => SpreadZone("個體斷罪", ActionId.個體斷罪, slot, GuidanceRadius)).ToArray());
+                return;
+            }
+            // 〔推論〕分攤版點名兩位誘導，紫色四人、橘色四人各一組。
+            var zones = new[] { BetaPurpleBait, BetaOrangeBait }.Select(role =>
+            {
+                var target = SlotOfBeta(role);
+                var group = Enumerable.Range(0, PartySize).Where(slot => IsPurple(_beta[slot]) == IsPurple(role) && IsAlive(slot)).ToArray();
+                return StackZone("群體斷罪", ActionId.群體斷罪, target, GuidanceRadius, Math.Max(1, Math.Min(4, group.Length)), group);
+            }).ToArray();
+            RunZones("群體斷罪", HitKind.Magic, Boss(), GuidanceStatus, zones);
+        }
+
+        // ── 神聖大審判 ──
+
+        private void AddGrandJudgment(SimTimeline timeline, int index, double nextMoveAt)
+        {
+            var start = GrandJudgmentAt[index];
+            var name = $"神聖大審判（第 {index + 1} 次）";
+            timeline.At(start, () =>
+            {
+                CastFrom(Boss(), ActionId.神圣大审判_读条, 2.7f);
+                _host.LogSim($"{name}：爆炸順序 {string.Join("→", _judgmentOrders[index].Select(group => group.ToString()))}。");
+            }, name + "讀條");
+            timeline.At(start + GrandJudgmentEffectDelay, () => SelfEffect(Boss(), ActionId.神圣大审判_读条), name + "結算演出");
+            for (var i = 0; i < GrandJudgmentOmenDelays.Length; i++)
+            {
+                var group = i;
+                timeline.At(start + GrandJudgmentOmenDelays[i], () =>
+                {
+                    var cells = JudgmentGroup(_judgmentOrders[index][group]);
+                    for (var h = 0; h < cells.Length; h++)
+                        CastFrom(Helper(h, cells[h]), ActionId.神圣大审判_预兆, 1.2f);
+                }, $"{name}第 {i + 1} 組預兆");
+                timeline.At(start + GrandJudgmentBlastDelays[i], () =>
+                {
+                    var cells = JudgmentGroup(_judgmentOrders[index][group]);
+                    Run(cells.Select((cell, h) => (SimMechanic)Avoid($"神聖大審判（第 {group + 1} 組爆炸）", ActionId.神圣大审判_结算, cell, h,
+                        ActionArea.Circle(BlastRadius))).ToArray());
+                }, $"{name}第 {i + 1} 組爆炸");
+            }
+            timeline.At(start + JudgmentMoveDelay, () =>
+            {
+                var route = JudgmentRoute(_judgmentOrders[index]);
+                MoveAll(slot => Spot(route.Start, 0.8f), start + GrandJudgmentBlastDelays[0] - 0.4, start + GrandJudgmentBlastDelays[0] + 0.1);
+            }, name + "：站到最後爆炸那一組的格子");
+            timeline.At(start + GrandJudgmentBlastDelays[0] + 0.1, () =>
+            {
+                var route = JudgmentRoute(_judgmentOrders[index]);
+                MoveAll(slot => Spot(route.Then, 0.8f), start + GrandJudgmentBlastDelays[0] + 1.6, start + BindingDelay + 0.3, urgent: true);
+            }, name + "：走到第一組爆炸過的格子");
+            timeline.At(start + BindingCastDelay, () =>
+            {
+                var candidates = AliveSlots.ToArray();
+                _bindingTarget = candidates.Length == 0 ? -1 : candidates[Random.Next(candidates.Length)];
+                var boss = Boss();
+                if (_bindingTarget < 0 || boss == null || !boss.IsActive)
+                    return;
+                boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+                boss.FaceNetwork(HeadingTo(Center, Member(_bindingTarget).Pos));
+                CastFrom(boss, ActionId.株连, (float)BindingSeconds, target: Member(_bindingTarget));
+            }, "株連讀條");
+            timeline.At(start + BindingDelay, () =>
+            {
+                var boss = Boss();
+                var target = _bindingTarget;
+                if (target >= 0)
+                {
+                    var everyone = AliveSlots.ToArray();
+                    // 〔推論〕株連要全員（還活著的人）一起分攤；目標已陣亡時不發生（記錄檔第一次的目標被爆炸打死，沒有結算）。
+                    var zone = StackZone("株連", ActionId.株连, target, BindingRadius, Math.Max(1, everyone.Length), everyone, visual: result =>
+                    {
+                        if (boss != null && boss.IsActive)
+                            boss.ExecuteActionEffect((uint)ActionId.株连, Member(target), null, result.HitActors);
+                    });
+                    RunZones("株連", HitKind.Magic, boss, NoStatus, new[] { zone });
+                }
+                if (boss != null && boss.IsActive)
+                    boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+            }, "株連結算");
+            timeline.At(start + BindingDelay + 0.3, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), start + BindingDelay + 4, nextMoveAt),
+                name + "結束，回到輸出位置");
+        }
+
+        // ── 時間牢獄 ──
+
+        private void AddPrison(SimTimeline timeline)
+        {
+            timeline.At(Prison4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "時間牢獄前的演出（4895）");
+            timeline.At(LinePrisonAt, () => Say(TeaSchedule.LinePerfectAlexanderPrison, Scene.PerfectAlexanderName, Boss()), "臺詞：時間牢獄");
+            timeline.At(PrisonInterferenceAt, () => CastFrom(Boss(), ActionId.時空干涉, 4.7f), "時空干涉讀條");
+            timeline.At(PrisonMoveAt, () => MoveAll(slot => Spot(PrisonCells[PrisonCellOf(slot)], 0.4f), PrisonCastAt + 1, PrisonHitAt + 2),
+                "站到時間牢獄的格子");
+            timeline.At(PrisonInterferenceEffectAt, () => SelfEffect(Boss(), ActionId.時空干涉), "時空干涉結算演出");
+            Setup(timeline, PrisonInterferenceEffectAt, () => FaceSouth(Boss()), "完美亞歷山大面向南");
+            Setup(timeline, PrisonModelAt, () => ModelState(Boss(), 4), "完美亞歷山大的模型狀態（時間牢獄）");
+            timeline.At(PrisonCastAt, () =>
+            {
+                CastFrom(Boss(), ActionId.時間牢獄, (float)PrisonCastSeconds);
+                var cell = PrisonCellOf(Self);
+                if (cell >= 0)
+                    Echo($"時間牢獄（時間切）：格子從東北開始順時針一格一格亮起，你的格子是第 {cell + 1} 個（{PrisonCellNames[cell]}）。");
+            }, "時間牢獄讀條");
+            for (var i = 0; i < PrisonActivateAt.Length; i++)
+            {
+                var cell = i;
+                timeline.At(PrisonActivateAt[i], () =>
+                {
+                    if (PrisonOrder[cell] == Self && IsAlive(Self))
+                        Echo($"時間牢獄：你的格子（{PrisonCellNames[cell]}）亮起了。");
+                }, $"時間牢獄第 {i + 1} 格亮起");
+                timeline.At(PrisonFreezeAt[i], () => FreezeCell(cell, FreezeParam), $"時間牢獄第 {i + 1} 格凍結");
+            }
+            timeline.At(PrisonHitAt, () =>
+            {
+                // 〔記錄檔〕時間牢獄命中同時換音樂 2C9；最後一格（北）的人在這時凍結。依輸出扣血由協調者之後接上。
+                Bgm(0x2C9);
+                Raidwide(Boss(), ActionId.時間牢獄);
+                FreezeCell(PrisonCells.Length - 1, PrisonFreezeParam);
+                EnrageWipe("時間牢獄", "時間牢獄讀條結束（時間切）。");
+                FinishPhase();
+            }, "時間牢獄（時間切）");
+        }
+
+        /// <summary>〔記錄檔〕格子凍結站在上面的人：時間停止（875）＋808 狀態，都是 9999 秒。</summary>
+        private void FreezeCell(int cell, ushort param)
+        {
+            var position = PrisonCells[cell];
+            var inside = AliveSlots.Where(slot => Vector2.Distance(Member(slot).JudgementPosition, position) <= PrisonCellRadius)
+                .OrderBy(slot => Vector2.Distance(Member(slot).JudgementPosition, position)).ToArray();
+            if (inside.Length == 0)
+                return;
+            Status(inside[0], StatusId.時間停止_875, 9999, null);
+            Status(inside[0], StatusId.未命名_808, 9999, null, param);
+        }
+
+        // ── 判定：分種類的受傷加重（繁中服分支）──
+        //
+        // 規則 2 的例外，有證據〔記錄檔〕：β的連帶神判給的物理受傷加重（10.96 秒）還在時，同一批人被個體斷罪（魔法）打到沒有陣亡
+        // （829.52，只剩物理受傷加重）；α的重罰神判（魔法）打到身上有連帶給的魔法受傷加重的人就陣亡（733.59 → 736.22）。
+        // 所以這裡分種類判斷：魔法的機制看魔法受傷加重、物理的看物理受傷加重（受傷加重 0x1BC 兩種都算）。
+        // 基底 TeaPreset 的 Stack／Spread／PunishHit 不分種類，P4 的分攤、分散、單體都改用下面的做法；要躲的範圍（十字、爆炸、月環）照基底直接陣亡。
+
+        private enum HitKind
+        {
+            Magic,
+            Physical,
+        }
+
+        private bool HasTypedVulnerability(int slot, HitKind kind)
+            => IsAlive(slot) && (Member(slot).Entity.HasStatus(StatusId.受傷加重)
+                || Member(slot).Entity.HasStatus(kind == HitKind.Magic ? StatusId.魔法受傷加重 : StatusId.物理受傷加重));
+
+        private static string KindName(HitKind kind) => kind == HitKind.Magic ? "魔法受傷加重" : "物理受傷加重";
+
+        /// <summary>一個以隊員為中心的範圍（分散、分攤）。</summary>
+        private sealed class Zone
+        {
+            internal AreaMechanic Area;
+            internal int Owner;
+            /// <summary>可以被打到的人；其他人被打到是失誤。null 表示誰都可以（分攤）。</summary>
+            internal Func<int, bool> Allowed;
+            internal string WrongReason;
+            /// <summary>分攤至少要幾人（0 為不限）與應該在裡面的人。</summary>
+            internal int Minimum;
+            internal int[] Expected = new int[0];
+        }
+
+        private Zone SpreadZone(string name, ActionId action, int owner, float radius)
+        {
+            var area = new AreaMechanic(name, ActionArea.Circle(radius), centerSlot: owner) { FailureSeverity = MechanicFailureSeverity.Warning };
+            area.Visual = result => Scene.TargetEffect(action, owner, result.HitActors);
+            return new Zone
+            {
+                Area = area,
+                Owner = owner,
+                Allowed = slot => slot == owner,
+                WrongReason = $"被 {Roles[owner]} 的{name}打到。",
+            };
+        }
+
+        private Zone StackZone(string name, ActionId action, int owner, float radius, int minimum, int[] expected, Action<MechanicResult> visual = null)
+        {
+            var area = new AreaMechanic(name, ActionArea.Circle(radius), centerSlot: owner) { FailureSeverity = MechanicFailureSeverity.Warning };
+            area.Visual = visual ?? (result => Scene.TargetEffect(action, owner, result.HitActors));
+            return new Zone { Area = area, Owner = owner, Minimum = minimum, Expected = expected };
+        }
+
+        /// <summary>同一刻結算的一組範圍：先全部判定、播放演出，再一次處理命中（同時被兩個範圍打到也算失誤）。</summary>
+        private void RunZones(string name, HitKind kind, SimActor source, (StatusId Status, float Seconds)[] statuses, IReadOnlyList<Zone> zones)
+        {
+            var live = zones.Where(zone => zone.Owner >= 0 && zone.Owner < PartySize).ToArray();
+            if (live.Length == 0)
+                return;
+            var group = new MechanicGroup(live.Select(zone => (SimMechanic)zone.Area)) { Name = name };
+            group.Resolved = result => ResolveZones(name, kind, source, statuses, live, result);
+            Run(group);
+        }
+
+        private void ResolveZones(string name, HitKind kind, SimActor source, (StatusId Status, float Seconds)[] statuses, Zone[] zones,
+            MechanicResult result)
+        {
+            var hits = new Dictionary<int, int>();
+            var wrong = new Dictionary<int, string>();
+            for (var i = 0; i < zones.Length && i < result.Children.Count; i++)
+            {
+                var child = result.Children[i];
+                if (child.Skipped)
+                    continue;
+                var zone = zones[i];
+                var slots = child.Participants.Select(member => member.Slot).ToArray();
+                foreach (var slot in slots)
+                {
+                    hits[slot] = hits.TryGetValue(slot, out var count) ? count + 1 : 1;
+                    if (zone.Allowed != null && !zone.Allowed(slot) && !wrong.ContainsKey(slot))
+                        wrong[slot] = zone.WrongReason ?? $"被{name}打到。";
+                }
+                if (zone.Minimum > 0 && slots.Length < zone.Minimum)
+                {
+                    var reason = $"{Roles[zone.Owner]} 的{name}人數不足：需要至少 {zone.Minimum} 人，實際 {slots.Length} 人。";
+                    foreach (var slot in slots)
+                        if (!wrong.ContainsKey(slot))
+                            wrong[slot] = reason;
+                    var absent = zone.Expected.Where(IsAlive).Except(slots).ToArray();
+                    if (absent.Length != 0)
+                        Report(MechanicError.Rule(name, absent, $"沒有進 {Roles[zone.Owner]} 的分攤。").WithAttribution(absent));
+                }
+            }
+            foreach (var pair in hits.Where(pair => pair.Value > 1).ToArray())
+                if (!wrong.ContainsKey(pair.Key))
+                    wrong[pair.Key] = $"同時被兩個{name}打到。";
+            ApplyHits(name, kind, source, statuses, hits.Keys.ToArray(), wrong, new Dictionary<int, string>());
+        }
+
+        /// <summary>
+        /// 處理一次命中：lethal 裡的人直接陣亡（規則 3）；身上已有同種受傷加重的人陣亡（規則 2）；wrong 裡的人第一次被打到，
+        /// 附加同種受傷加重（至少 10 秒）與傷害降低。其他被打到的人附加這個技能本來的狀態（〔記錄檔〕各技能附加的受傷加重）。
+        /// 關閉「失誤致死」時照原作者的行為：致命的中斷模擬，非致命的只提示。
+        /// </summary>
+        private void ApplyHits(string name, HitKind kind, SimActor source, (StatusId Status, float Seconds)[] statuses,
+            IEnumerable<int> hit, IDictionary<int, string> wrong, IDictionary<int, string> lethal)
+        {
+            var slots = hit.Distinct().Where(IsAlive).ToArray();
+            var deaths = new List<int>();
+            var punished = new List<int>();
+            foreach (var slot in slots)
+            {
+                if (lethal.TryGetValue(slot, out var fatal))
+                {
+                    Report(MechanicError.Rule(name, new[] { slot }, fatal).WithAttribution(new[] { slot }));
+                    deaths.Add(slot);
+                    continue;
+                }
+                wrong.TryGetValue(slot, out var mistake);
+                if (HasTypedVulnerability(slot, kind))
+                {
+                    Report(MechanicError.Rule(name, new[] { slot }, (mistake ?? string.Empty) + $"身上還有{KindName(kind)}又被打中。")
+                        .WithAttribution(new[] { slot }));
+                    deaths.Add(slot);
+                    continue;
+                }
+                if (mistake != null)
+                {
+                    Report(MechanicError.Rule(name, new[] { slot }, mistake).WithAttribution(new[] { slot }));
+                    punished.Add(slot);
+                }
+            }
+            if (!DeathOnFailure && deaths.Count != 0)
+                throw new SimMechanicFailedException(name, "有人受到致命傷害。", alreadyReported: true);
+
+            var vulnerability = kind == HitKind.Magic ? StatusId.魔法受傷加重 : StatusId.物理受傷加重;
+            foreach (var slot in slots.Except(deaths))
+            {
+                foreach (var (status, seconds) in statuses)
+                    Status(slot, status, seconds, source);
+                if (!DeathOnFailure || !punished.Contains(slot))
+                    continue;
+                var natural = statuses.Where(entry => entry.Status == vulnerability).Select(entry => entry.Seconds).DefaultIfEmpty(0).Max();
+                Status(slot, vulnerability, Math.Max(PunishVulnerabilitySeconds, natural), source);
+                ApplyDamageDown(new[] { slot }, source);
+            }
+            Kill(deaths);
+        }
+    }
+}
