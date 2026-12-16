@@ -97,6 +97,11 @@ namespace Simulant.Content.U5a.Data
         internal readonly HashSet<int> ExemptPairs = new HashSet<int>();
         /// <summary>為 true 時，要走的人照另一組（坦補／DPS）不動的人繞路。</summary>
         internal bool Routed;
+        /// <summary>比這一段的開始時間晚出發的人與出發時間（例如等大地飛彈落下才走）。</summary>
+        internal readonly Dictionary<int, double> Depart = new Dictionary<int, double>();
+
+        /// <summary>這個人在這一段什麼時候出發（不早於這一段的開始時間）。</summary>
+        internal double DepartOf(int slot) => Depart.TryGetValue(slot, out var time) ? Math.Max(time, Start) : Start;
 
         internal void Exempt(int a, int b) => ExemptPairs.Add(Math.Min(a, b) * 8 + Math.Max(a, b));
         internal bool IsExempt(int a, int b) => ExemptPairs.Contains(Math.Min(a, b) * 8 + Math.Max(a, b));
@@ -863,9 +868,17 @@ namespace Simulant.Content.U5a.Data
         internal static readonly Vector2 MineD3 = new Vector2(108.6f, 116.4f), MineD4 = new Vector2(104.8f, 117.9f);
         /// <summary>D3、D4 從地雷那裡回到計數位置時，北組的人先繞到東邊再往北（不穿過南組）〔自訂〕。</summary>
         internal static readonly Vector2 NorthReturnWaypoint = new Vector2(108.5f, 103.0f);
+        /// <summary>
+        /// D3、D4 等大地飛彈落下（+62.66）才從地雷那裡回去集合〔記錄檔〕第 6 次：D3 在 +62.66 還在閃開的位置，
+        /// +63.72 已經往北 5.8 米（約 +62.75 出發）。
+        /// </summary>
+        internal const double MissileReturnDepart = 62.75;
 
-        /// <summary>飛彈齊發時 ST 在巡航驅逐者南邊（比 D3、D4 近殘暴正義號，不會被大地飛彈選中）。</summary>
-        internal static readonly Vector2 MissileTankSouth = new Vector2(95.5f, 116.5f);
+        /// <summary>
+        /// 飛彈齊發時 ST 在巡航驅逐者南邊（比 D3、D4 近殘暴正義號，不會被大地飛彈選中）〔記錄檔〕第 6 次 +58.7～+62.66 在 (95.5,111.4)。
+        /// 原本是 (95.5,116.5)，離 D4 的落點只有 4.4 米（範圍 5 米），只靠 +61.8 走開才沒被打到（2026-12-16 改回記錄檔的位置）。
+        /// </summary>
+        internal static readonly Vector2 MissileTankSouth = new Vector2(95.5f, 111.4f);
         /// <summary>寒冰飛彈的位置：ST 在活水之怒①西南 9.3 米、MT 在北 9.4 米〔記錄檔〕；不是寒冰的 MT 在西北等〔記錄檔〕9.0 米。</summary>
         internal static Vector2 IceSpot(int tank, Vector2 liquidRage)
             => tank == ST ? liquidRage + new Vector2(0.4f, 9.3f) : liquidRage + new Vector2(0.0f, -9.4f);
@@ -1065,6 +1078,10 @@ namespace Simulant.Content.U5a.Data
                     Set(context.NorthOther, NorthOther);
                     stage.Via(context.NorthOther, NorthReturnWaypoint);
                     Set(context.SouthOther, SouthOther);
+                    // 北組、南組的另一名 DPS 就是大地飛彈的兩個目標（D3、D4），回來的路線會穿過自己的落點，
+                    // 要等飛彈落下才走（2026-12-16 使用者回報：示範模式 D3 提早出發被大地飛彈打到）。
+                    stage.Depart[context.NorthOther] = MissileReturnDepart;
+                    stage.Depart[context.SouthOther] = MissileReturnDepart;
                     Set(plan.IceTank, IceSpot(plan.IceTank, context.LiquidRage1));
                     if (plan.IceTank == ST)
                         Set(MT, MainTankWait(context.LiquidRage1));

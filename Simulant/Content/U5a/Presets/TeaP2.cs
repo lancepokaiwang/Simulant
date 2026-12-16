@@ -633,8 +633,21 @@ namespace Simulant.Content.U5a.Presets
             var stage = BuildStage(id, context);
             foreach (var pair in stage.Targets)
             {
-                stage.Waypoints.TryGetValue(pair.Key, out var waypoints);
-                MoveVia(pair.Key, pair.Value, waypoints, stage.Arrive, EmbedDuration);
+                var slot = pair.Key;
+                var target = pair.Value;
+                stage.Waypoints.TryGetValue(slot, out var waypoints);
+                var depart = stage.DepartOf(slot);
+                if (depart <= Now)
+                {
+                    MoveVia(slot, target, waypoints, stage.Arrive, EmbedDuration);
+                    continue;
+                }
+                // 比這一段晚出發的人（例如等大地飛彈落下）到時候才走。
+                ScheduleAtOrNow(depart, () =>
+                {
+                    if (!_phaseOver && IsAlive(slot))
+                        MoveVia(slot, target, waypoints, stage.Arrive, EmbedDuration);
+                }, $"走位：{stage.Name}（{Roles[slot]}）");
             }
         }
 
@@ -877,7 +890,9 @@ namespace Simulant.Content.U5a.Presets
                 if (HasStatus(slot, resistance))
                     PunishHit(slot, name, $"身上有{element}屬性耐性大幅降低又吃到{name}。", Brute, lethal: true);
                 // 審查修正（2026-12-16）：規則 2，身上還有易傷又被打到就陣亡（分攤的人也一樣）。
-                else if (HasVulnerability(slot))
+                // 人數不足時（!Success）失敗處理（Report）已經依「被打到之前」的易傷處罰過：原本有易傷的陣亡、其他人附加易傷。
+                // 這裡不再判，否則剛附加的易傷會讓同一下再判一次陣亡（2026-12-16 使用者回報：衝擊波只有 2 人時 D2、D4 直接陣亡）。
+                else if (result.Success && HasVulnerability(slot))
                     PunishHit(slot, name, $"身上還有易傷又吃到{name}。", Brute, lethal: true);
             if (!water && hit.Length > ThunderPlayers)
             {

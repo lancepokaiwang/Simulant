@@ -290,7 +290,50 @@ namespace Simulant.Tests
             internal TeaP2Context Context;
             internal readonly Dictionary<int, Vector2[]> After = new Dictionary<int, Vector2[]>();
             internal readonly List<string> Problems = new List<string>();
+            internal Vector2[] Start;
+            /// <summary>每一次走位：誰、什麼時候出發、預定到位的時間、路線（起點、途經點、終點）。</summary>
+            internal readonly List<(int Slot, double Depart, double Arrive, List<Vector2> Path)> Moves
+                = new List<(int Slot, double Depart, double Arrive, List<Vector2> Path)>();
+
+            /// <summary>
+            /// 某人在某個時間的位置：出發後沿路線以跑速 6 米／秒前進，來不及到位時以衝刺 7.8 米／秒
+            /// （同 SimActorBehaviorController 的 RunSpeed 與 TrySprint）。
+            /// </summary>
+            internal Vector2 PositionAt(int slot, double time)
+            {
+                var position = Start[slot];
+                foreach (var move in Moves.Where(m => m.Slot == slot && m.Depart <= time).OrderBy(m => m.Depart))
+                {
+                    var length = Length(move.Path);
+                    var speed = length / 6 > move.Arrive - move.Depart ? 7.8 : 6.0;
+                    position = Along(move.Path, (float)((time - move.Depart) * speed));
+                }
+                return position;
+            }
+
+            private static float Length(IReadOnlyList<Vector2> path)
+            {
+                var total = 0f;
+                for (var i = 1; i < path.Count; i++)
+                    total += Vector2.Distance(path[i - 1], path[i]);
+                return total;
+            }
+
+            private static Vector2 Along(IReadOnlyList<Vector2> path, float distance)
+            {
+                for (var i = 1; i < path.Count; i++)
+                {
+                    var leg = Vector2.Distance(path[i - 1], path[i]);
+                    if (distance <= leg)
+                        return leg <= 0 ? path[i] : Vector2.Lerp(path[i - 1], path[i], distance / leg);
+                    distance -= leg;
+                }
+                return path[path.Count - 1];
+            }
         }
+
+        /// <summary>這個人在這一段什麼時候出發。</summary>
+        private static double Depart(TeaP2Stage stage, int slot) => stage.DepartOf(slot);
 
         /// <summary>坦補與 DPS 之中只有一組身上有非判決的時段（開始時間）〔記錄檔〕推得。</summary>
         private static bool Risky(double time)
@@ -305,6 +348,7 @@ namespace Simulant.Tests
             context.LiquidRage1 = context.Prison = context.Rounds[0].Spots[context.Rounds[0].Water[0]];
             context.LiquidRage2 = context.Rounds[1].Spots[context.Rounds[1].Water[0]];
             var positions = Enumerable.Range(0, 8).Select(slot => RingSpot(slot, OpeningRadius)).ToArray();
+            run.Start = (Vector2[])positions.Clone();
             context.Position = slot => positions[slot];
             var lastPath = new Dictionary<int, List<Vector2>>();
             var lastEnd = new double[8];
@@ -339,6 +383,7 @@ namespace Simulant.Tests
                 }
                 foreach (var pair in paths)
                 {
+                    run.Moves.Add((pair.Key, Depart(stage, pair.Key), stage.Arrive, pair.Value));
                     lastPath[pair.Key] = pair.Value;
                     lastEnd[pair.Key] = stage.Arrive;
                     positions[pair.Key] = stage.Targets[pair.Key];
@@ -409,6 +454,51 @@ namespace Simulant.Tests
                         for (var slot = 0; slot < 8; slot++)
                             if (slot != ST)
                                 Assert.True(Vector2.Distance(run.After[id][slot], mine) > MineTriggerRadius + 0.5f, $"{id} {slot}");
+            }
+        }
+
+        /// <summary>
+        /// 大地飛彈落下時（含判定延遲，往前看 0.6 秒）沒有人在落點範圍內：D3、D4 閃開後要等飛彈落下才回去集合，
+        /// 走回去的路線會穿過自己的落點（2026-12-16 使用者回報：示範模式 D3 被大地飛彈打到）。
+        /// </summary>
+        [Fact]
+        public void Nobody_walks_into_earth_missiles_before_they_land()
+        {
+            foreach (var plan in Plans(15, 300))
+            {
+                var run = Simulate(plan);
+                var centers = new[] { D3, D4 }.Select(slot => run.PositionAt(slot, EarthMissileCast)).ToArray();
+                for (var slot = 0; slot < 8; slot++)
+                    for (var time = EarthMissileEffect - 0.6; time <= EarthMissileEffect + 1e-6; time += 0.05)
+                        foreach (var center in centers)
+                        {
+                            var distance = Vector2.Distance(run.PositionAt(slot, time), center);
+                            Assert.True(distance > EarthMissileRadius + 0.3f,
+                                FormattableString.Invariant($"slot {slot} 在 {time:0.00} 秒離落點 {distance:0.00} 米"));
+                        }
+            }
+        }
+
+        /// <summary>地雷生效期間（+64.68～+73.92）只有 ST 會碰到地雷，其他人走位的途中也不會經過（不只看到位後的位置）。</summary>
+        [Fact]
+        public void Only_the_off_tank_passes_over_mines_while_they_are_armed()
+        {
+            foreach (var plan in Plans(16, 300))
+            {
+                var run = Simulate(plan);
+                var mines = new[] { D3, D4 }.Select(slot => run.PositionAt(slot, MineCast)).ToArray();
+                for (var slot = 0; slot < 8; slot++)
+                {
+                    if (slot == ST)
+                        continue;
+                    for (var time = MinesArmed; time <= MinesDetonate; time += 0.05)
+                        foreach (var mine in mines)
+                        {
+                            var distance = Vector2.Distance(run.PositionAt(slot, time), mine);
+                            Assert.True(distance > MineTriggerRadius + 0.3f,
+                                FormattableString.Invariant($"slot {slot} 在 {time:0.00} 秒離地雷 {distance:0.00} 米"));
+                        }
+                }
             }
         }
 
