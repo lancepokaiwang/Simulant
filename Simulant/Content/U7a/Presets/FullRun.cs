@@ -1004,7 +1004,8 @@ namespace Simulant.Content.U7a.Presets
             phase.EmbedPhase(this, () =>
             {
                 // 場地、天氣與音樂在這個階段的零點切換。
-                Scheduler.Schedule(phase.Origin, () =>
+                // 繁中服分支（重播跳轉）：從階段中間接續時零點已經過去（可能是負數，排程器不收），改成立刻切換。
+                Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, phase.Origin), () =>
                 {
                     // 繁中服分支（2026-12-15）：場地已在轉場時換好（P4→P5 潘多拉出現）就只換音樂，不重播場地效果。
                     if (ReferenceEquals(_environment, phase.Phase) && _environmentWorld == _host.WorldGeneration)

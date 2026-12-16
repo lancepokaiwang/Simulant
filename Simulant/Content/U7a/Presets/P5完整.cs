@@ -169,7 +169,8 @@ namespace Simulant.Content.U7a.Presets
                     _health = new BossHealth(this, "潘多拉", Scene.Pandora, FruDamageData.P5, floor: 1, onZero: PlayDefeat);
                     _health.Start();
                 }
-                else
+                // 繁中服分支（重播跳轉）：接續時零點已經過去（可能是負數，SimHealthTrack 不收）；重播的首領血量照紀錄，不需要回放。
+                else if (!IsReplaySeek)
                     HealthTrack.Play(Scene.Pandora, Origin);
             }, "潘多拉可選中並開始血量回放");
             timeline.AtEach(LimitBreakBonuses, bonus => bonus.At,

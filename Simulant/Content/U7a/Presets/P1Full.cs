@@ -388,7 +388,9 @@ namespace Simulant.Content.U7a.Presets
                     var atLeave = (uint)Math.Max(1, max * (1 - BossLeavesAt / active));
                     samples = new[] { (0d, max), (BossLeavesAt, atLeave), (BossReturnsAt, atLeave), (kill, 1u) };
                 }
-                new SimHealthTrack(samples).Play(Boss, Scheduler, Origin);
+                // 繁中服分支（重播跳轉）：接續時零點已經過去（可能是負數，SimHealthTrack 不收）；重播的首領血量照紀錄，不需要回放。
+                if (!IsReplaySeek)
+                    new SimHealthTrack(samples).Play(Boss, Scheduler, Origin);
             }, "開始播放首領血量");
 
             if (kill < EnrageAt + EnrageCast)
