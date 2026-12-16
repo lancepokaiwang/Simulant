@@ -1,4 +1,4 @@
-using Simulant.Content.U5a.Data;
+﻿using Simulant.Content.U5a.Data;
 using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
@@ -69,11 +69,11 @@ namespace Simulant.Content.U5a.Presets
         }.Concat(CountdownOptions()).ToList();
 
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
-        // TeaPreset 的 CountdownSound／StartSound 是唯讀的 protected virtual，選項要寫入同名的公開屬性，所以這裡用 new 隱藏，
-        // 開場倒數也由本預設自己排（ScheduleOpeningCountdown，內容同 TeaPreset.ScheduleCountdown）。
-        [SimOption(IsOptional = true)] public new int CountdownSound { get; set; } = 12;
-        [SimOption(IsOptional = true)] public new int StartSound { get; set; } = 4;
+        [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
+        [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
         protected override int CountdownSeconds => Countdown;
+        protected override int CountdownSoundId => CountdownSound;
+        protected override int StartSoundId => StartSound;
 
         internal override double EmbedDuration => TeaSchedule.P3 - TeaSchedule.P2;
 
@@ -372,17 +372,32 @@ namespace Simulant.Content.U5a.Presets
                     DefeatBruteJustice();
             }, "殘暴正義號倒下");
 
-            // 轉場到 P3
+            // 轉場到 P3：只在單獨練習時播放。全程串接時由 P3 零點前的轉場（TeaPreset.EmbedPreludeAhead）播放，
+            // 內容相同、另外加上巡航驅逐者與殘暴正義號的出現，不重複播臺詞。
             t.At(P3FloorEffect, () =>
             {
-                // 〔記錄檔〕257 行：00020004 位置 07、00020001 位置 02（P3 地板）。
-                MapEffect(7, 0x4);
-                Scene.PlayMapEffect(2, 0x1, 0x2);
+                if (Embedded)
+                    return;
+                // 〔記錄檔〕257 行：00020004 位置 07、00020001 位置 02（P3 地板）；前 4 位是播放、後 4 位是保存。
+                MapEffect(7, 2, 4);
+                MapEffect(2, 2, 1);
             }, "P3 場地");
-            t.At(AlexanderLine, () => Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, Prime), "臺詞：至尊亞歷山大");
-            t.At(AlexanderAppears, () => ShowBoss(Prime, AlexanderPrimePosition, 0, targetable: false), "至尊亞歷山大登場");
+            t.At(AlexanderLine, () =>
+            {
+                if (!Embedded)
+                    Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, Prime);
+            }, "臺詞：至尊亞歷山大");
+            t.At(AlexanderAppears, () =>
+            {
+                if (!Embedded)
+                    ShowBoss(Prime, AlexanderPrimePosition, 0, targetable: false);
+            }, "至尊亞歷山大登場");
             // 〔記錄檔〕NOTES-P3：+178.68 三者播放出現動作 1E43。殘暴正義號、巡航驅逐者在 P2 倒下後不再顯示（P3 會接手）。
-            t.At(AlexanderAppears + 0.08, () => Play(Prime, AppearTimeline), "至尊亞歷山大出現動作");
+            t.At(AlexanderAppears + 0.08, () =>
+            {
+                if (!Embedded)
+                    Play(Prime, AppearTimeline);
+            }, "至尊亞歷山大出現動作");
 
             // 模擬隊員的走位
             for (var stage = 0; stage < Stages.Length; stage++)
@@ -397,7 +412,10 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void BeforeMainTimeline()
         {
-            ScheduleOpeningCountdown();
+            // 全程串接時，正義飛踢前的首領就位與臺詞由 P1 的限制器減檔收尾播放。
+            if (Embedded)
+                return;
+            ScheduleCountdown();
             // 〔記錄檔〕−0.36 巡航驅逐者定位到 (104,100)、−0.09 殘暴正義號定位到 (94,100)（同時 267 行臺詞）、−0.04 巡航驅逐者出現動作。
             ScheduleAtOrNow(-0.36, () => ShowBoss(Cruise, CruiseChaserStart, 0, targetable: false), "巡航驅逐者就位");
             ScheduleAtOrNow(-0.09, () =>
@@ -406,21 +424,6 @@ namespace Simulant.Content.U5a.Presets
                 Say(TeaSchedule.LineBruteJusticeP2, Scene.BruteJusticeName, Brute);
             }, "殘暴正義號就位");
             ScheduleAtOrNow(-0.04, () => Play(Cruise, AppearTimeline), "巡航驅逐者出現動作");
-        }
-
-        /// <summary>開場倒數（內容同 TeaPreset.ScheduleCountdown，改用本預設的音效選項）。</summary>
-        private void ScheduleOpeningCountdown()
-        {
-            var countdown = Countdown;
-            if (countdown <= 0)
-                return;
-            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", StartSound), "開場倒數");
-            for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
-            {
-                var remaining = second;
-                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownSound), "開場倒數");
-            }
-            ScheduleAtOrNow(0, () => GameChat.SendEcho("戰鬥開始！", StartSound), "開場倒數結束");
         }
 
         /// <summary>零點的設定（從段落中途開始時也會執行）：P2 的場地與音樂、首領位置與仇恨、血量，以及段落開始時的狀態。</summary>
@@ -445,12 +448,11 @@ namespace Simulant.Content.U5a.Presets
         private void Opening()
         {
             Raidwide(Brute, ActionId.正義飛踢);
-            // 〔記錄檔〕0.00 MAPF 00020004 位置 07（場地發光）。
-            MapEffect(7, 0x4);
+            // 〔記錄檔〕0.00 MAPF 00020004 位置 07（場地發光；前 4 位是播放、後 4 位是保存）。
+            MapEffect(7, 2, 4);
             if (Embedded)
             {
-                // 串接時沒有零點前的節點：臺詞與巡航驅逐者的出現動作在零點播放。
-                Say(TeaSchedule.LineBruteJusticeP2, Scene.BruteJusticeName, Brute);
+                // 串接時零點前的節點（BeforeMainTimeline）不執行：殘暴正義號的臺詞由 P1 的收尾播放，巡航驅逐者的出現動作延到零點（記錄檔 −0.04）。
                 Play(Cruise, AppearTimeline);
             }
         }
@@ -1519,16 +1521,6 @@ namespace Simulant.Content.U5a.Presets
         }
 
         // ── 小工具 ──
-
-        private int SlotOf(SimActor actor)
-        {
-            if (actor == null)
-                return -1;
-            for (var slot = 0; slot < Scene.Party.Count; slot++)
-                if (ReferenceEquals(Scene.Party[slot], actor))
-                    return slot;
-            return -1;
-        }
 
         private SimActor[] Actors(IEnumerable<int> slots) => slots.Select(slot => Scene.Party[slot]).ToArray();
 

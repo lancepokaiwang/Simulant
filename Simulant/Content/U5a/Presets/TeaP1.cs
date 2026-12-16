@@ -1071,8 +1071,8 @@ namespace Simulant.Content.U5a.Presets
                 if (Embedded || !Active(BruteJustice))
                     return;
                 Raidwide(BruteJustice, ActionId.正義飛踢);
-                // 〔記錄檔〕同一刻副本控制器換 P2 音樂 2D3、場地效果第 07 號 0x0004。
-                MapEffect(7, 0x4);
+                // 〔記錄檔〕同一刻副本控制器換 P2 音樂 2D3、場地效果第 07 號 00020004（前 4 位是播放、後 4 位是保存）。
+                MapEffect(7, 2, 4);
                 Bgm(0x2D3);
             }, "正義飛踢（單獨練習時的收尾）");
 

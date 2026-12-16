@@ -1,0 +1,113 @@
+﻿using Simulant.Content.U5a.Data;
+using Simulant.Core.Environment;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Simulant.Content.U5a.Presets
+{
+    /// <summary>
+    /// 絕亞 P1～P4 全程（繁中服分支新增，2026-12-16）：從開怪一路打到 P4 時間切，依記錄檔的時間把四個階段串起來。
+    /// 各階段用使用者單獨練習該階段時存下的選項（職能、示範模式、依輸出扣血、開場倒數用全程自己的）。
+    /// 前一個階段結束（FinishPhase）時立刻開始下一個階段；下一個階段零點前的轉場在前一個階段開始時先排好（EmbedPreludeAhead）。
+    /// 實體在開場時全部生成，各階段共用同一個 key 的實體。
+    /// </summary>
+    [PhaseSelectionOrder(4.9)]
+    internal sealed class TeaFullRun : TeaPreset
+    {
+        public override string Name => "P1～P4 全程（開場到時間切）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
+        public override PhaseData Phase => Scene.P1;
+        public override string Description => "繁中服分支新增，尚未在遊戲內實測。依使用者 2026-12-15 繁中服 ACT 記錄檔（開場打到 P4 時間切的那一場）的時間，" +
+            "把 P1（有生命活水、限制器減檔）、P2（殘暴正義號、巡航驅逐者）、P3（至尊亞歷山大）、P4（完美亞歷山大）連續演出，" +
+            "最後時間牢獄讀完時間切，全員陣亡。\n\n" +
+            "各階段的處理與單獨練習時相同，使用你單獨練習該階段時存下的選項；職能、示範、依輸出扣血、開場倒數用這裡的選項。\n\n" +
+            "勾選「依輸出扣血」時，每個首領都要在記錄檔那一場倒下的時間（多給 2 秒）內打倒，否則全滅；P4 完美亞歷山大在記錄檔裡沒有打倒（時間切時剩約 1.5%），" +
+            "你打得比記錄檔同位置多才有機會在時間切前打倒。";
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>(new SimOptionBase[]
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+        }.Concat(CountdownOptions()));
+
+        [SimOption(IsOptional = true)] public int Countdown { get; set; }
+        [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
+        [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
+        protected override int CountdownSeconds => Countdown;
+        protected override int CountdownSoundId => CountdownSound;
+        protected override int StartSoundId => StartSound;
+
+        private TeaPreset[] _parts;
+
+        public TeaFullRun() : base(new[] { TeaP1.HelperCount, TeaP2.HelperCount, TeaP3.HelperCount, TeaP4.HelperCount }.Max())
+        {
+        }
+
+        protected override void PrepareExercise()
+        {
+            _parts = new TeaPreset[] { new TeaP1(), new TeaP2(), new TeaP3(), new TeaP4() };
+        }
+
+        protected override SimPosition InitialPartyPosition(int slot, int section) => _parts[0].EmbedInitialPosition(slot);
+
+        protected override void PrepareActors(Action ready)
+        {
+            foreach (var part in _parts)
+                part.Embed(this);
+            PrepareParts(0, ready);
+        }
+
+        private void PrepareParts(int index, Action ready)
+        {
+            if (index >= _parts.Length)
+            {
+                ready();
+                return;
+            }
+            _parts[index].EmbedPrepareActors(() => PrepareParts(index + 1, ready));
+        }
+
+        protected override void BeforeMainTimeline()
+        {
+            ScheduleCountdown();
+            _parts[0].EmbedPrelude(Origin);
+        }
+
+        protected override SimTimeline BuildExercise()
+            => new SimTimeline().At(0, () => StartPart(0), "P1 開始");
+
+        private void StartPart(int index)
+        {
+            var part = _parts[index];
+            part.PhaseFinished = finished =>
+            {
+                finished.EmbedStop();
+                if (index + 1 < _parts.Length)
+                    StartPart(index + 1);
+                else
+                    Complete();
+            };
+            _host.LogSim($"【全程】{part.Name} 開始（全程 {Now:0.0} 秒，記錄檔 {PartStartsAt(index):0.0} 秒）。");
+            part.EmbedStart(index == 0 ? Origin : Scheduler.ElapsedSeconds);
+            // 下一個階段零點前的轉場（首領登場、臺詞、場地效果）照記錄檔的時間先排好，落在本階段的最後幾秒。
+            if (index + 1 < _parts.Length && part.EmbedDuration > 0)
+                _parts[index + 1].EmbedPreludeAhead(part.Origin + part.EmbedDuration);
+        }
+
+        private static double PartStartsAt(int index) => new[] { TeaSchedule.P1, TeaSchedule.P2, TeaSchedule.P3, TeaSchedule.P4 }[index];
+
+        protected override void OnStop()
+        {
+            base.OnStop();
+            if (_parts == null)
+                return;
+            foreach (var part in _parts)
+                part.EmbedStop();
+        }
+    }
+}
