@@ -475,6 +475,33 @@ namespace Simulant.Content.U7a.Presets
                     if (actor.IsActive && actor.Entity.HP > 0)
                         actor.SetStatus(StatusId.击倒, seconds, 3783, Scene.Helpers[0]);
             }, "P4→P5：全員擊倒");
+            // 繁中服分支（2026-12-16，使用者要求）：場標會影響過場的視覺效果，拉人時藏起來，擊倒解除時放回本副本的場標
+            // （同模擬開始時放的；寫法同原作者 P5 星靈之劍途中換場標）。只是演出，寫入失敗記警告、不中止模擬。
+            At(TransitionData.WaymarksHiddenAt, () => SetTransitionWaymarks(false), "P4→P5：隱藏場標");
+            At(TransitionData.WaymarksBackAt, () => SetTransitionWaymarks(true), "P4→P5：放回場標");
+            // 繁中服分支（2026-12-16，使用者回報）：0x9D28 會把全員沿直線吸到離施法點 (100, 115) 1 米處（從場中來的停在 (100, 114)），
+            // 之前只播特效、沒有移動；鏡頭繞著本機角色轉，人不在南邊時分鏡的角度會錯。終點、時間見 TransitionData.PullTarget〔FF Logs〕。
+            // 和擊倒一樣只拉活著的人；示範模式下替身也拉。不看防擊退〔推論：過場演出，FF Logs 10 場 80 人都被拉到〕。
+            At(TransitionData.PullInAt + TransitionData.PullStartDelay, () =>
+            {
+                var pulled = new List<SimActor>();
+                var longest = 0f;
+                foreach (var actor in Scene.Party)
+                {
+                    if (!actor.IsActive || actor.Entity.HP == 0)
+                        continue;
+                    var delta = TransitionData.PullTarget(actor.Pos) - actor.Pos;
+                    var distance = delta.Length();
+                    if (distance < 0.05f)
+                        continue;
+                    var duration = distance / TransitionData.PullSpeed;
+                    actor.ApplyKnockback((float)Math.Atan2(delta.X, delta.Y), null, distance, duration);
+                    pulled.Add(actor);
+                    longest = Math.Max(longest, duration);
+                }
+                // 本機角色在擊倒（鎖移動）時能不能被遊戲的擊退函式拉動沒有實測過，拉完核對一次，沒到的記警告。
+                Scheduler.ScheduleAfter(longest + 0.5, () => CheckPulled(pulled), "P4→P5：核對全員被拉到南邊");
+            }, "P4→P5：全員被拉到南邊");
 
             foreach (var line in P4ToP5Lines)
             {
@@ -609,6 +636,41 @@ namespace Simulant.Content.U7a.Presets
             }, "P4→P5：潘多拉拔劍（推論）");
             if (TransitionCamera)
                 At(TransitionData.CameraStartAt, () => StartTransitionCamera(zeroAt, usurper, oracle, orbs), "P4→P5：鏡頭演出開始（實驗性）");
+        }
+
+        /// <summary>P4→P5 過場期間隱藏（visible = false）或放回（true）場標。</summary>
+        private void SetTransitionWaymarks(bool visible)
+        {
+            try
+            {
+                if (visible)
+                    GameMarkers.PlaceWaymarks(Waymarks);
+                else
+                    GameMarkers.ClearWaymarks();
+                _host.LogVerbose(visible ? "【全程】P4→P5：放回場標。" : "【全程】P4→P5：隱藏場標。");
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning((visible ? "【全程】放回場標失敗：" : "【全程】隱藏場標失敗：") + error.Message);
+            }
+        }
+
+        /// <summary>P4→P5 拉人之後核對：還離施法點超過 PullStopDistance＋1 米的記警告（本機角色另外標明），都到了記一筆 Verbose。</summary>
+        private void CheckPulled(List<SimActor> pulled)
+        {
+            var missed = new List<string>();
+            foreach (var actor in pulled)
+            {
+                if (!actor.IsActive || actor.Entity.HP == 0)
+                    continue;
+                var away = Vector2.Distance(actor.Pos, TransitionData.PullInPosition);
+                if (away > TransitionData.PullStopDistance + 1)
+                    missed.Add(FormattableString.Invariant($"{(actor.Entity.Identity.Slot == 0 ? "本機角色" : "隊員 " + Scene.Party.IndexOf(actor))}（離施法點 {away:F1} 米）"));
+            }
+            if (missed.Count == 0)
+                _host.LogVerbose($"【全程】P4→P5 拉到南邊：{pulled.Count} 人都到了。");
+            else
+                _host.LogWarning("【全程】P4→P5 拉到南邊沒有到位：" + string.Join("、", missed));
         }
 
         /// <summary>

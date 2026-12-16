@@ -135,6 +135,36 @@ namespace Simulant.Content.U7a.Data
 
         internal const uint UsurperVisual = 0x9D27, PullIn = 0x9D28;
 
+        // 繁中服分支（2026-12-16，使用者回報轉場前首領會把所有人拉到南邊，沒做的話運鏡會怪）：0x9D28 是吸引，之前只播特效。
+        // 〔FF Logs〕10 場 80 人：招式後 0.31～0.58 秒還在原位，0.89 秒起移動，約 1.5 秒內都停在離 PullInPosition 1.00～1.03 米處
+        // （從場中來的停在 (100, 114)），一直留到擊倒解除。
+
+        /// <summary>吸引停在離施法點多遠（米）。〔FF Logs〕</summary>
+        internal const float PullStopDistance = 1f;
+
+        /// <summary>招式後幾秒開始被拉。〔FF Logs〕介於 0.58 與 0.89 之間，取 0.85〔推論〕。</summary>
+        internal const double PullStartDelay = 0.85;
+
+        /// <summary>
+        /// 被拉的速度（米／秒）。〔推論〕FF Logs 途中的位置換算約每秒 20～30 米（拉之前的位置有些是 1～2 秒前的，不精確）；
+        /// 遊戲資料 Attract 表很多列的速度是 25。
+        /// </summary>
+        internal const float PullSpeed = 25f;
+
+        /// <summary>
+        /// 場標在拉人時（0x9D28）隱藏、擊倒解除時放回（繁中服分支 2026-12-16，使用者要求：場標會影響過場的視覺效果）。
+        /// 隱藏時間照使用者的要求；放回的時間是〔自訂〕：起身後 P5 要用場標。
+        /// </summary>
+        internal const double WaymarksHiddenAt = PullInAt, WaymarksBackAt = KnockdownEndsAt;
+
+        /// <summary>從 position 被拉到哪裡：沿著到施法點的直線，停在離施法點 PullStopDistance 米；本來就在這個距離內的不動。</summary>
+        internal static Vector2 PullTarget(Vector2 position)
+        {
+            var away = position - PullInPosition;
+            var distance = away.Length();
+            return distance <= PullStopDistance ? position : PullInPosition + away * (PullStopDistance / distance);
+        }
+
         // 繁中服分支（2026-12-15，使用者回報這段沒有演出、臺詞沒有語音）：客戶端沒有這段的過場動畫檔
         // （〔遊戲資料〕Cutscene 表絕伊甸只有開場 bosrag00310 與過本 bosrag00320），副本控制器也只能播 Cutscene 表的過場，
         // 所以改成在場上演。第二版（使用者提供的過場分析報告，影片 00:45～01:52）：
@@ -253,7 +283,7 @@ namespace Simulant.Content.U7a.Data
         internal const int CameraSubjectBossPair = 0, CameraSubjectUsurper = 1, CameraSubjectOracle = 2,
             CameraSubjectCenter = 3, CameraSubjectPandora = 4;
 
-        /// <summary>開始控制鏡頭（全員擊倒之後，玩家不會再走動）與還原鏡頭的時間。〔自訂〕</summary>
+        /// <summary>開始控制鏡頭（全員擊倒之後；約 10.5～11.1 秒玩家被拉到南邊，鏡頭每幀照玩家當下的位置算，會跟著移動）與還原鏡頭的時間。〔自訂〕</summary>
         internal const double CameraStartAt = 9.8, CameraFinishAt = 76.6;
 
         /// <summary>

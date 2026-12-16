@@ -1,5 +1,6 @@
 using Simulant.Content.U7a.Data;
 using System;
+using System.Numerics;
 using Xunit;
 
 namespace Simulant.Tests
@@ -52,6 +53,55 @@ namespace Simulant.Tests
             Assert.Equal(76.85, TransitionData.KnockdownEndsAt, 3);
             Assert.Equal(0x9D27u, TransitionData.UsurperVisual);
             Assert.Equal(0x9D28u, TransitionData.PullIn);
+        }
+
+        // 0x9D28 會把全員吸到南邊（繁中服分支 2026-12-16，使用者回報轉場前沒有拉人，鏡頭會怪）。
+        [Fact]
+        public void Pull_in_stops_one_metre_short_of_the_caster_on_the_line_from_the_start()
+        {
+            // 〔FF Logs〕10 場 80 人：拉完都離 (100, 115) 1.00～1.03 米。
+            Assert.Equal(1f, TransitionData.PullStopDistance, 3);
+            var fromCenter = TransitionData.PullTarget(new Vector2(100, 100));
+            Assert.Equal(100f, fromCenter.X, 3);
+            Assert.Equal(114f, fromCenter.Y, 3);
+
+            var start = new Vector2(102, 101);
+            var end = TransitionData.PullTarget(start);
+            Assert.Equal(1f, Vector2.Distance(end, TransitionData.PullInPosition), 3);
+            var a = start - TransitionData.PullInPosition;
+            var b = end - TransitionData.PullInPosition;
+            Assert.Equal(0f, a.X * b.Y - a.Y * b.X, 3);
+            Assert.True(Vector2.Dot(a, b) > 0);
+
+            Assert.Equal(116f, TransitionData.PullTarget(new Vector2(100, 120)).Y, 3);
+        }
+
+        [Fact]
+        public void Pull_in_leaves_actors_already_within_reach_where_they_are()
+        {
+            var near = new Vector2(100.5f, 114.8f);
+            Assert.Equal(near, TransitionData.PullTarget(near));
+            Assert.Equal(TransitionData.PullInPosition, TransitionData.PullTarget(TransitionData.PullInPosition));
+        }
+
+        [Fact]
+        public void Waymarks_hide_from_the_pull_and_come_back_when_the_party_stands_up()
+        {
+            Assert.Equal(TransitionData.PullInAt, TransitionData.WaymarksHiddenAt, 3);
+            Assert.Equal(TransitionData.KnockdownEndsAt, TransitionData.WaymarksBackAt, 3);
+            Assert.True(TransitionData.WaymarksHiddenAt < TransitionData.PullInAt + TransitionData.PullStartDelay);
+            Assert.True(TransitionData.WaymarksHiddenAt < TransitionData.CameraStartAt);
+            Assert.True(TransitionData.CameraFinishAt <= TransitionData.WaymarksBackAt);
+        }
+
+        [Fact]
+        public void Pull_in_starts_after_the_logged_delay_and_ends_before_the_first_close_up()
+        {
+            // 〔FF Logs〕0.31～0.58 秒時被拉的人還在原位，0.89 秒起在移動；從場中拉 14 米約 1.5 秒內到。
+            Assert.InRange(TransitionData.PullStartDelay, 0.58, 0.89);
+            Assert.InRange(TransitionData.PullStartDelay + 14 / TransitionData.PullSpeed, 1.3, 1.55);
+            var farthest = TransitionData.PullInAt + TransitionData.PullStartDelay + 20 / TransitionData.PullSpeed;
+            Assert.True(farthest < TransitionData.P4ToP5Camera[1].At, "拉人要在第一個特寫之前結束");
         }
 
         [Fact]
