@@ -69,7 +69,8 @@ namespace Simulant.Content.NecronEx.Presets
         internal void EmbedInto(SimTimeline timeline, NecronPreset parent, double offset)
         {
             Origin = parent.Origin + offset;
-            timeline.At(offset, BuildExercise());
+            // 繁中服分支（重播跳轉）：本段的節點包上段落閘門，執行時標記目前段落；重播從之後的段落接續時整段不執行。
+            timeline.At(offset, SegmentGate.Wrap(BuildExercise(), Segment));
         }
 
         internal void EmbedStop() => OnStop();
@@ -195,14 +196,22 @@ namespace Simulant.Content.NecronEx.Presets
             Arena.SpawnHelpers(_helperCount, new Vector3(Center, 0), actorReady, Scene.NecronNameId);
         }
 
+        /// <summary>重播從段落接續時（最上層預設），零點前等待的秒數（繁中服分支，重播跳轉）。預設和單獨執行相同。</summary>
+        protected virtual double ReplaySeekLeadIn => OpeningLeadIn;
+
         private void BeginExercise()
         {
-            BeginTimeline(OpeningLeadIn);
+            // 繁中服分支（重播跳轉）：重播從段落接續時零點往前平移 seekCut 秒，起點之前的節點不執行，
+            // 留下的狀態由 PrepareReplaySeek 補上（見 SimPresetBase.ReplaySeekCut）。一般模擬時 seekCut 為 0，行為不變。
+            var seekCut = ReplaySeekCut(Segment);
+            BeginTimeline((IsReplaySeek ? ReplaySeekLeadIn : OpeningLeadIn) - seekCut);
             Arena.SetCombatTarget(Boss);
             EnableDamage();
             CheckArena();
+            if (seekCut > 0)
+                PrepareReplaySeek(Simulant.SimReplay.ReplayPlayback.Current.StartSegment);
             SchedulePrelude();
-            PlayFromOrigin(BuildExercise());
+            PlayFromOrigin(FilterForReplaySeek(BuildExercise(), seekCut));
         }
 
         /// <summary>走出場地的人摔落陣亡（使用者說明）。場地範圍在 Data/ArenaData.cs，是由技能範圍與記錄檔推得的。</summary>

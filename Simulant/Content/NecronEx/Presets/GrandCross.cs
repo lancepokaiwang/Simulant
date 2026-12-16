@@ -163,6 +163,9 @@ namespace Simulant.Content.NecronEx.Presets
 
         // ── 場地 ──
 
+        /// <summary>重播從之後的段落接續、場地還是被破壞的狀態時，由流程補上（繁中服分支，重播跳轉）。</summary>
+        internal void BreakArenaForReplaySeek() => BreakArena();
+
         private void BreakArena()
         {
             ArenaBroken = true;
