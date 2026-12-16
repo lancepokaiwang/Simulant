@@ -810,6 +810,27 @@ namespace Simulant.Core
             }
         }
 
+        /// <summary>繁中服分支（版本更新說明）：記下使用者已經看過這一版的更新說明（關掉彈出視窗時）。</summary>
+        internal void SaveLastSeenChangelog(string label)
+        {
+            try
+            {
+                lock (_initLock)
+                {
+                    if (Disposed || string.Equals(Configuration.LastSeenChangelog, label, StringComparison.Ordinal))
+                        return;
+                    var snapshot = Configuration.Copy();
+                    snapshot.LastSeenChangelog = label;
+                    snapshot.Save(ConfigurationPath);
+                    Configuration = snapshot;
+                }
+            }
+            catch (Exception error)
+            {
+                LogWarning("儲存已看過的更新說明版本失敗：" + error.Message);
+            }
+        }
+
         internal void SaveTerritorySelection(int territoryId, string phaseKey)
         {
             try

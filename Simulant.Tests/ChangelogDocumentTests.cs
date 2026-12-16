@@ -71,6 +71,22 @@ namespace Simulant.Tests
         public void ShouldShow_TrueAfterUpdate()
             => Assert.True(ChangelogDocument.ShouldShowPopup("0.5.0-tc.8", "0.5.0-tc.9", Doc()));
 
+        // 實際的 docs/更新紀錄.md（測試專案用同一個名稱內嵌同一個檔案）。
+        [Fact]
+        public void Resource_RealChangelogParses()
+        {
+            var document = ChangelogResource.Load();
+            Assert.NotNull(document);
+            Assert.True(document.Sections[0].IsVersion);
+            var tc8 = document.Find("0.5.0-tc.8");
+            Assert.NotNull(tc8);
+            Assert.Contains("### 新增", tc8.Body);
+            var last = document.Sections[document.Sections.Count - 1];
+            Assert.Equal("更早的版本", last.Label);
+            for (var i = 0; i < document.Sections.Count - 1; i++)
+                Assert.True(document.Sections[i].IsVersion, document.Sections[i].Label);
+        }
+
         [Fact]
         public void ShouldShow_FalseWhenCurrentVersionMissing()
         {

@@ -34,6 +34,8 @@
 		<Compile Include="..\Simulant\Core\TcBuild.cs" Link="Linked\TcBuild.cs" />
 		<Compile Include="..\Simulant\Core\Changelog\ChangelogDocument.cs" Link="Linked\ChangelogDocument.cs" />
 		<Compile Include="..\Simulant\Core\Changelog\ChangelogHtml.cs" Link="Linked\ChangelogHtml.cs" />
+		<Compile Include="..\Simulant\Core\Changelog\ChangelogResource.cs" Link="Linked\ChangelogResource.cs" />
+		<EmbeddedResource Include="..\docs\更新紀錄.md" LogicalName="Simulant.Docs.Changelog.md" Link="Linked\Changelog.md" />
 		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingMath.cs" Link="Linked\IncomingMath.cs" />

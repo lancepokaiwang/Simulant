@@ -194,6 +194,8 @@
 
 	<ItemGroup>
 		<EmbeddedResource Include="Resources\Simulant.ico" LogicalName="Simulant.UI.Simulant.ico" />
+		<!-- 繁中服分支（版本更新說明）：更新紀錄包進外掛，第一次使用新版時跳出、選單「更新 → 更新紀錄…」再看。 -->
+		<EmbeddedResource Include="..\docs\更新紀錄.md" LogicalName="Simulant.Docs.Changelog.md" Link="Resources\Changelog.md" />
 		<EmbeddedResource Include="Resources\NpcIndexes\*.csv" LogicalName="Simulant.Data.%(Filename)%(Extension)" />
 
 		<EmbeddedResource Update="Properties\Resources.resx">
