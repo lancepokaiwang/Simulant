@@ -1,5 +1,6 @@
 #pragma warning disable IDE1006
 using Simulant.Core;
+using Simulant.Core.Changelog;
 using Simulant.Core.Entity;
 using Simulant.Game;
 using Simulant.Game.FFCS.Client.System.Framework;
@@ -24,6 +25,10 @@ namespace Simulant.UI
         private FormEx.StaWindow<EnvironmentEditorForm> _environmentEditorForm;
         private FormEx.StaWindow<GreenScreenForm> _greenScreenForm;
         private Form _resizeHost;
+        // 繁中服分支（版本更新說明）：第一次使用新版時的彈出視窗、更新紀錄頁面。
+        private WhatsNewForm _whatsNewForm;
+        private ChangelogForm _changelogForm;
+        private bool _whatsNewChecked;
         private bool _resizeLayoutSuspended;
 
         public SimulantUI()
@@ -69,6 +74,12 @@ namespace Simulant.UI
         {
             base.OnHandleCreated(e);
             AttachResizeHost(FindForm());
+            // 繁中服分支（版本更新說明）：主畫面第一次建立好之後，檢查要不要跳出這一版的更新說明。
+            if (_host != null && !_whatsNewChecked)
+            {
+                _whatsNewChecked = true;
+                BeginInvoke((Action)ShowWhatsNewIfNeeded);
+            }
         }
 
         protected override void OnHandleDestroyed(EventArgs e)
@@ -131,6 +142,68 @@ namespace Simulant.UI
         }
 
         /// <summary>開啟錯誤回報視窗（繁中服分支新增）。目前的預設與選項在開視窗的這一刻讀取。</summary>
+        private static string CurrentChangelogLabel => TcBuild.Label(typeof(SimulantUI).Assembly.GetName().Version);
+
+        /// <summary>繁中服分支（版本更新說明）：目前版本和已看過的不同、而且更新紀錄裡有這一版時，跳出這一版的說明；使用者關掉才記為已看過。</summary>
+        private void ShowWhatsNewIfNeeded()
+        {
+            try
+            {
+                if (IsDisposed || _host.Disposed)
+                    return;
+                var label = CurrentChangelogLabel;
+                var document = ChangelogResource.Load();
+                if (!ChangelogDocument.ShouldShowPopup(_host.Configuration.LastSeenChangelog, label, document))
+                    return;
+
+                var form = new WhatsNewForm(label, document.Find(label), OpenChangelog);
+                form.FormClosed += (_, e) =>
+                {
+                    _whatsNewForm = null;
+                    // 關掉外掛時一起被關掉的不算看過。
+                    if (e.CloseReason == CloseReason.UserClosing)
+                        _host.SaveLastSeenChangelog(label);
+                };
+                _whatsNewForm = form;
+                form.Show(FindForm());
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("顯示更新說明失敗：" + error.Message);
+            }
+        }
+
+        /// <summary>繁中服分支（版本更新說明）：更新紀錄頁面；已經開著就帶到前面。</summary>
+        internal void OpenChangelog()
+        {
+            try
+            {
+                if (_changelogForm != null && !_changelogForm.IsDisposed)
+                {
+                    if (_changelogForm.WindowState == FormWindowState.Minimized)
+                        _changelogForm.WindowState = FormWindowState.Normal;
+                    _changelogForm.Activate();
+                    return;
+                }
+
+                var document = ChangelogResource.Load();
+                if (document == null || document.Sections.Count == 0)
+                {
+                    _host.LogWarning("找不到更新紀錄。");
+                    return;
+                }
+
+                var form = new ChangelogForm(document, CurrentChangelogLabel);
+                form.FormClosed += (_, __) => _changelogForm = null;
+                _changelogForm = form;
+                form.Show(FindForm());
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("開啟更新紀錄失敗：" + error.Message);
+            }
+        }
+
         internal void OpenBugReport()
         {
             using (var form = new BugReportForm(_host, presetControl.DescribeForReport()))
@@ -155,6 +228,8 @@ namespace Simulant.UI
             update.DropDownItems.Add("檢查更新", null, async (_, __) => await _host.Updater.CheckAsync());
             update.DropDownItems.Add("安裝更新", null, async (_, __) => await _host.Updater.InstallAsync());
             update.DropDownItems.Add("開啟發布頁面", null, (_, __) => _host.OpenReleasePage());
+            // 繁中服分支（版本更新說明）：所有版本的更新內容。
+            update.DropDownItems.Add("更新紀錄…", null, (_, __) => OpenChangelog());
 
             menu.Items.Add(update);
             var debug = new ToolStripMenuItem("除錯功能");
@@ -562,6 +637,9 @@ namespace Simulant.UI
             TryClose(() => _exdBrowserForm?.Dispose());
             TryClose(() => _environmentEditorForm?.Dispose());
             TryClose(() => _greenScreenForm?.Dispose());
+            // 繁中服分支（版本更新說明）。
+            TryClose(() => _whatsNewForm?.Dispose());
+            TryClose(() => _changelogForm?.Dispose());
             TryClose(presetControl.CloseQuickControls);
 
             if (failures != null)

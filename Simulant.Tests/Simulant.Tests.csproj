@@ -32,6 +32,10 @@
 		<Compile Include="..\Simulant\Core\Logging\NewErrorTracker.cs" Link="Linked\NewErrorTracker.cs" />
 		<Compile Include="..\Simulant\Core\ClientSelfCheck.cs" Link="Linked\ClientSelfCheck.cs" />
 		<Compile Include="..\Simulant\Core\TcBuild.cs" Link="Linked\TcBuild.cs" />
+		<Compile Include="..\Simulant\Core\Changelog\ChangelogDocument.cs" Link="Linked\ChangelogDocument.cs" />
+		<Compile Include="..\Simulant\Core\Changelog\ChangelogHtml.cs" Link="Linked\ChangelogHtml.cs" />
+		<Compile Include="..\Simulant\Core\Changelog\ChangelogResource.cs" Link="Linked\ChangelogResource.cs" />
+		<EmbeddedResource Include="..\docs\更新紀錄.md" LogicalName="Simulant.Docs.Changelog.md" Link="Linked\Changelog.md" />
 		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
 		<!-- 絕亞依輸出扣血 -->

@@ -59,6 +59,14 @@ namespace Simulant
 
         public bool ShouldSerializeRepeatCount() => RepeatCount > 1;
 
+        /// <summary>
+        /// 繁中服分支（版本更新說明）：使用者已經看過（關掉過）哪一版的更新說明，例如「0.5.0-tc.9」。
+        /// 和目前版本不同（包括沒有記錄）時，載入外掛會跳出這一版的說明。
+        /// </summary>
+        public string LastSeenChangelog { get; set; }
+
+        public bool ShouldSerializeLastSeenChangelog() => !string.IsNullOrEmpty(LastSeenChangelog);
+
         /// <summary>读取指定单练保存的选项。使用默认设置的单练在配置中没有记录。</summary>
         internal PresetConfiguration OptionsFor<TPreset>() where TPreset : SimPresetBase
             => Presets.Find(preset => preset.Id == typeof(TPreset).FullName) ?? new PresetConfiguration();
@@ -95,6 +103,8 @@ namespace Simulant
                 Studio = Studio.WithClampedSize(),
                 SharedOptions = Core.SharedOptionStore.Copy(SharedOptions),
                 RepeatCount = RepeatCount < 1 ? 1 : RepeatCount,
+                // 繁中服分支（版本更新說明）：沒有帶上的話，之後任何一次存設定都會洗掉，變成每次載入都跳出。
+                LastSeenChangelog = LastSeenChangelog,
                 Presets = (Presets ?? new List<PresetConfiguration>()).Where(preset => preset.Options.Count != 0)
                     .Select(preset => new PresetConfiguration
                     {
