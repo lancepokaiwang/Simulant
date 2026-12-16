@@ -5,6 +5,7 @@
 # 產生 FruDamageData.cs（第二版）：首領血量與各位置的傷害取自一場紀錄（CODE），每個技能的平均傷害取自資料夾裡的所有紀錄（第三版起各階段首領分開算，2026-12-14）。
 # 第四版（2026-12-14）：加上 P2 絕對零度的光水晶（LightCrystal）：主要紀錄裡各位置打光水晶的每秒直接傷害、其他來源每顆每秒的傷害、
 # 最後一顆倒下與絕對零度開始讀條的時間；技能平均取所有紀錄裡打光水晶的命中，不算進全部首領合計的 acts。
+# 第六版（2026-12-16）：永久冰晶也有倒下後的延續速度（見下面 tail 的註解）。
 # 第五版（2026-12-15）：光水晶區塊多輸出主要紀錄四顆光水晶的死亡時間（recordDeathsAt，P2 零點起算、依先後），讓 P24 不必手抄。
 import json,glob,collections,math,os,sys
 D=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','fflogs_data','') if len(sys.argv)<2 else sys.argv[1]
@@ -109,12 +110,16 @@ for name,g in BOSS.items():
             c[i]=acc
         c[-1]=acc+sum(a for tt,a in pts[j:]); direct.append(c)
     # 紀錄裡被隊伍打倒的首領（2026-12-14，使用者要求）：倒下後模擬隊員照倒下前 TAIL 秒的速度繼續打，
-    # 練習者的份不夠時首領晚一點倒，和實戰一樣。永久冰晶是蓋婭打碎的（隊伍只打 51%）、P2／P3 沒有被打倒，不延續。
+    # 練習者的份不夠時首領晚一點倒，和實戰一樣。P2／P3 沒有被打倒，不延續。
     # TAIL 取 15 秒：30 秒會含到 P4 首領消失的時段（命中之間空 10 秒）；15 秒內最長空檔約 3 秒、沒有極限技。
+    # 第六版（2026-12-16，使用者回報永久冰晶剩 0～1% 還是全滅）：永久冰晶在紀錄裡是被蓋婭的碎冰擊打碎的（隊伍打到剩 48.9%），
+    # 原本不延續，模擬的血量比紀錄慢一點時，碎冰擊之後只剩練習者在打。實戰隊伍會一直打到無盡冰河讀完（9 場有 2 場是隊伍補完），
+    # 所以也延續；速度用碎冰擊前 TAIL 秒全隊的傷害（total 已扣掉碎冰擊，不能用 hitPoints 的最後一點）。
     tail=None
-    if total[-1]>=mx:
+    killed_by_script=name=='IceVeil'
+    if total[-1]>=mx or killed_by_script:
         prev=[h for (tt,h) in hp if tt<=end-TAIL]
-        rate=((prev[-1] if prev else mx)-hp[-1][1])/TAIL
+        rate=((prev[-1] if prev else mx)-(mx-total[-1] if killed_by_script else hp[-1][1]))/TAIL
         rates=[sum(a for tt,a in pts if end-TAIL<tt<=end)/TAIL for pts in
                (sorted((T(e)-zero,e['amount']) for e in d if e.get('sourceID')==s and not e.get('tick')) for s in SLOT)]
         times=[tt for (tt,h) in hp if end-TAIL<tt<=end]
@@ -168,7 +173,7 @@ arr=lambda a:'{ '+', '.join(str(int(x)) for x in a)+' }'
 L=['// 這個檔案由 tools/fflogs/gen_fru_damage.py 從 FF Logs 公開通關紀錄產生（2026-12-12；2026-12-14 加上各階段首領分開算的技能平均與倒下後的延續速度），請不要手動修改數值。',
  '// 首領血量與各位置的傷害：一場日野打法的通關紀錄（1117 秒，P1 在狂暴讀條 56% 時打倒）。每個技能的平均傷害：九場通關紀錄，',
  '// 各階段首領分開算（FruDamageTarget 的 actionDamage），樣本少於 3 次的技能用全部首領合計的平均（ActionDamage）。',
- '// 被隊伍打倒的首領另有 tailTotal／tailDirect：倒下前 %d 秒全隊每秒的傷害與各位置每秒的直接傷害，紀錄結束後照這個速度繼續扣。'%TAIL,
+ '// 被隊伍打倒的首領（與被蓋婭碎冰擊打碎的永久冰晶）另有 tailTotal／tailDirect：倒下前 %d 秒全隊每秒的傷害與各位置每秒的直接傷害，紀錄結束後照這個速度繼續扣。'%TAIL,
  '// P2 絕對零度的光水晶（LightCrystal，2026-12-14 加上）：同一場的各位置每秒直接傷害與其他來源的速度；技能平均取 %d 場紀錄裡打光水晶的命中，不算進 ActionDamage。'%clogs,
  '// 資料只有職業與小隊位置，不含玩家名稱。',
  'using System.Collections.Generic;','','namespace Simulant.Content.U7a.Data','{',
