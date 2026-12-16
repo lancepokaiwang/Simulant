@@ -1,0 +1,137 @@
+using Simulant.SimReplay;
+using System.Linq;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    /// <summary>重播跳轉的起點計畫（繁中服分支新增）。段落零點取自 20261215-152611 那份 P1 完整的紀錄。</summary>
+    public class ReplaySeekTests
+    {
+        private const string Root = "P1完整", P10 = "P10", P11 = "P11", P12b = "P12b", P13 = "P13";
+
+        private static void Segment(SimReplayRecord record, string key, double origin, string parent)
+        {
+            record.Segments.Add(new SegmentEntry { SegmentKey = key, Occurrence = 0, ParentKey = parent, ParentOccurrence = parent == null ? -1 : 0 });
+            record.Anchors.Add(new AnchorEntry { T = 3.6, SegmentKey = key, Occurrence = 0, Origin = origin });
+        }
+
+        private static void Judgement(SimReplayRecord record, double t, string name, string segment)
+            => record.Judgements.Add(new JudgementEvent
+            {
+                T = t,
+                Name = name,
+                Outcome = "ok",
+                Slots = new int[0],
+                SegmentKey = segment,
+                SegmentOccurrence = segment == null ? -1 : 0
+            });
+
+        private static SimReplayRecord P1Record(bool withSegments = true)
+        {
+            var record = new SimReplayRecord();
+            Segment(record, Root, 14.6224, null);
+            Segment(record, P10, 22.0524, Root);
+            Segment(record, P11, 45.7324, Root);
+            Segment(record, P12b, 63.5224, Root);
+            Segment(record, P13, 107.6724, Root);
+            Judgement(record, 64.0519, "分身直線", withSegments ? P11 : null);
+            Judgement(record, 64.866, "四人分攤", withSegments ? P11 : null);
+            Judgement(record, 71.1617, "第一發扇形引導", withSegments ? P12b : null);
+            record.End = new EndEntry { T = 173.9272, Result = "completed" };
+            return record;
+        }
+
+        private static ReplayStartPlan Plan(SimReplayRecord record, double target, double pauseLead = 0)
+            => ReplaySeek.PlanFor(record, ReplaySegments.Build(record, key => true), target, pauseLead);
+
+        [Fact]
+        public void PlanFor_TargetInsideOverlapTail_StartsAtEarlierSegment()
+        {
+            var plan = Plan(P1Record(), 64.0);
+            Assert.Equal(P11, plan.Start.Key);
+            Assert.Equal(64.0, plan.PauseAt);
+        }
+
+        [Fact]
+        public void PlanFor_AfterTailEnds_StartsAtLaterSegment()
+        {
+            var plan = Plan(P1Record(), 70);
+            Assert.Equal(P12b, plan.Start.Key);
+            Assert.Equal(70, plan.PauseAt);
+        }
+
+        [Fact]
+        public void PlanFor_LegacyRecord_UsesFiveSecondLead()
+        {
+            Assert.Equal(P11, Plan(P1Record(withSegments: false), 64.0).Start.Key);
+            Assert.Equal(P12b, Plan(P1Record(withSegments: false), 69).Start.Key);
+        }
+
+        [Fact]
+        public void PlanFor_ChapterTarget_PausesFiveSecondsEarlier()
+        {
+            var plan = Plan(P1Record(), 64.866, ReplaySeek.ChapterPauseLead);
+            Assert.Equal(P11, plan.Start.Key);
+            Assert.Equal(59.866, plan.PauseAt.Value, 3);
+            Assert.Equal(64.866, plan.Target);
+        }
+
+        [Fact]
+        public void PlanFor_SegmentOrigin_NoPause()
+        {
+            var plan = Plan(P1Record(), 45.7324);
+            Assert.Equal(P11, plan.Start.Key);
+            Assert.Null(plan.PauseAt);
+        }
+
+        [Fact]
+        public void PlanFor_ClampsTarget()
+        {
+            Assert.Equal(0, Plan(P1Record(), -3).Target);
+            Assert.Equal(173.9272, Plan(P1Record(), 9999).Target);
+        }
+
+        [Fact]
+        public void PlanFor_FromStartAtZero_NoPause()
+        {
+            var plan = Plan(P1Record(), 0);
+            Assert.Null(plan.Start);
+            Assert.Null(plan.PauseAt);
+        }
+
+        [Fact]
+        public void PlanFor_NoEntryPoints_StartsFromBeginning()
+        {
+            var record = new SimReplayRecord();
+            Segment(record, Root, 3, null);
+            record.End = new EndEntry { T = 100, Result = "completed" };
+            var plan = Plan(record, 40);
+            Assert.Null(plan.Start);
+            Assert.Equal(40, plan.PauseAt);
+        }
+
+        [Fact]
+        public void Skipped_IncludesEarlierSiblingsAndDescendants()
+        {
+            var record = P1Record();
+            record.Segments.Add(new SegmentEntry { SegmentKey = "P10a", ParentKey = P10, ParentOccurrence = 0 });
+            record.Anchors.Add(new AnchorEntry { SegmentKey = "P10a", Origin = 30 });
+            var segments = ReplaySegments.Build(record, key => true);
+            var skipped = ReplaySeek.Skipped(segments, segments.Single(s => s.Key == P12b));
+            Assert.Contains((P10, 0), skipped);
+            Assert.Contains(("P10a", 0), skipped);
+            Assert.Contains((P11, 0), skipped);
+            Assert.DoesNotContain((Root, 0), skipped);
+            Assert.DoesNotContain((P12b, 0), skipped);
+            Assert.DoesNotContain((P13, 0), skipped);
+        }
+
+        [Fact]
+        public void Ancestors_ContainsRoot()
+        {
+            var segments = ReplaySegments.Build(P1Record(), key => true);
+            var ancestors = ReplaySeek.Ancestors(segments, segments.Single(s => s.Key == P11));
+            Assert.Equal(new[] { (Root, 0) }, ancestors.ToArray());
+        }
+    }
+}
