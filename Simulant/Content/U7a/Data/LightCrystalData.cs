@@ -13,6 +13,17 @@ namespace Simulant.Content.U7a.Data
         internal const int Count = 4;
 
         /// <summary>
+        /// 繁中服分支（2026-12-16）：紀錄的死亡事件比實際倒下晚的秒數。
+        /// 〔FF Logs〕九場紀錄：光水晶、P1 首領、永久冰晶的死亡事件都在最後一下後 2.04～2.09 秒（多數 2.05），
+        /// 光水晶在這段時間沒有施放任何技能，隊伍也在死亡事件之前就開始打永久冰晶；
+        /// 使用者確認實戰光水晶血量歸零就倒下、還在讀的技能跟著中斷（2026-12-16）。
+        /// </summary>
+        internal const double LogDeathLag = 2.05;
+
+        /// <summary>紀錄的死亡事件時間換成實際倒下（最後一下）的時間。</summary>
+        internal static double KilledAt(double loggedDeathAt) => loggedDeathAt - LogDeathLag;
+
+        /// <summary>
         /// 站在 dir8（0 北、逆時針）的隊員要打哪一顆光水晶，同 P24AbsoluteZero.AttackNextCrystal 的規則：
         /// 正點打自己那顆（dir8 / 2），斜點打順時針 45 度那個正點的光水晶（(dir8 + 7) % 8 / 2）〔攻略：日野巨集頁〕；
         /// 那顆倒了就從它往後找第一顆還活著的。四顆都倒下時回傳 -1。
@@ -56,8 +67,7 @@ namespace Simulant.Content.U7a.Data
     /// <summary>
     /// 依輸出扣血時四顆光水晶各自的血量（繁中服分支新增，2026-12-14）。純計算，不碰遊戲物件：
     /// 呼叫端照時間呼叫 Advance 扣模擬隊員與其他來源的傷害、練習者打到時呼叫 Hit，再把回傳的光水晶打倒。
-    /// 回傳的是血量歸零的時間；控制者裁定（2026-12-14）光水晶在歸零 LightCrystalDeathDelay（2.0 秒）後才倒下（同紀錄的死亡事件），
-    /// 這段時間 Alive 已經是 false，不再受傷害。
+    /// 回傳的是血量歸零的光水晶，呼叫端讓它立刻倒下（繁中服分支 2026-12-16，使用者確認；原本照紀錄的死亡事件再等 2 秒，見 LogDeathLag）。
     /// 剩不到 1 點就算歸零（同 FruDamageShare.Subtract，避免浮點誤差留下打不倒的血量）。
     /// </summary>
     internal sealed class LightCrystalHealth

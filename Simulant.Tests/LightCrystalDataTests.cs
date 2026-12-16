@@ -10,6 +10,26 @@ namespace Simulant.Tests
         private static bool[] AllAlive => new[] { true, true, true, true };
 
         [Fact]
+        public void 光水晶在最後一下就倒下_死亡紀錄晚約兩秒()
+        {
+            // 〔FF Logs〕九場紀錄：所有敵人的死亡事件都在最後一下後 2.04～2.09 秒，光水晶在這段時間沒有施放任何技能。
+            Assert.InRange(LightCrystalData.LogDeathLag, 2.04, 2.09);
+            var logged = FruDamageData.LightCrystal.RecordLastDeathAt;
+            Assert.Equal(logged - LightCrystalData.LogDeathLag, LightCrystalData.KilledAt(logged), 6);
+        }
+
+        [Fact]
+        public void 永久冰晶的紀錄從最後一個光水晶實際倒下時才開始扣()
+        {
+            // 隊伍在最後一下後約 1 秒才開始打永久冰晶，比死亡事件早：用死亡事件對照會從扣到一半的地方開始。
+            var logged = FruDamageData.LightCrystal.RecordLastDeathAt;
+            var atKill = FruDamageShare.Total(FruDamageData.IceVeil, LightCrystalData.KilledAt(logged));
+            var atLogged = FruDamageShare.Total(FruDamageData.IceVeil, logged);
+            Assert.True(atLogged > 0);
+            Assert.True(atKill < atLogged / 20, $"倒下時 {atKill:0}，死亡事件時 {atLogged:0}");
+        }
+
+        [Fact]
         public void Cardinals_hit_their_own_crystal_and_intercardinals_the_clockwise_one()
         {
             // 光水晶 i 在 Dir8 2i（0 北、逆時針）：0 北、1 西、2 南、3 東。斜點打順時針 45 度那個正點的光水晶。
