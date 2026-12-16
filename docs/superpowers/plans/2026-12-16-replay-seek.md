@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 建置 `dotnet build Simulant\Simulant.csproj -c Release`、測試 `dotnet test Simulant.Tests\Simulant.Tests.csproj -c Release`：0 錯誤、0 警告、全部通過。
-- 工作樹 `C:\Users\Lance\Simulant-replay-seek`，分支 `replay-seek`（從 dev）。不要動 `tea-ultimate`。
+- 另開工作樹（資料夾 `Simulant-replay-seek`），分支 `replay-seek`（從 dev）。不要動 `tea-ultimate`。
 - 介面、日誌、遊戲內訊息、註解一律臺灣繁體中文；改到原作者的程式要標「繁中服分支」並寫原因；推論的數值標〔推論〕、自訂的標〔自訂〕。
 - 一般模擬（不是重播）的行為、時間、亂數結果不能有任何改變；重播時不改介面上的預設與存下的選項。
 - 舊重播檔（`J` 行沒有段落欄位、沒有 `A` 行）一定要能播。
