@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using static Simulant.SimReplay.SimReplayFormat;
@@ -124,8 +124,13 @@ namespace Simulant.SimReplay
             => Join(LimitBreakKind, Num(t), reference, Int(level), target ?? NoReference,
                 ground.HasValue ? Group(Num(ground.Value.X), Num(ground.Value.Y), Num(ground.Value.Z)) : string.Empty);
 
-        internal static string Judgement(double t, string name, string outcome, IReadOnlyList<int> slots)
-            => Join(JudgementKind, Num(t), name, outcome, string.Join(",", slots.Select(slot => Int(slot))));
+        /// <param name="segmentKey">判定所屬的段落（繁中服分支，重播跳轉）；null 時不寫段落欄位，和舊格式相同。</param>
+        internal static string Judgement(double t, string name, string outcome, IReadOnlyList<int> slots,
+            string segmentKey = null, int segmentOccurrence = -1)
+            => segmentKey == null
+                ? Join(JudgementKind, Num(t), name, outcome, string.Join(",", slots.Select(slot => Int(slot))))
+                : Join(JudgementKind, Num(t), name, outcome, string.Join(",", slots.Select(slot => Int(slot))),
+                    segmentKey, Int(segmentOccurrence));
 
         internal static string Digest(string segmentKey, int occurrence, long draws, ulong digest)
             => Join(DigestKind, segmentKey, Int(occurrence), Int(draws), digest.ToString("X16", System.Globalization.CultureInfo.InvariantCulture));
