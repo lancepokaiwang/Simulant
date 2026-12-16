@@ -235,8 +235,10 @@ namespace Simulant.Content.U7a.Presets
         internal void EmbedInto(SimTimeline timeline, SimPresetBase<Scene> parent, double offset)
         {
             Origin = parent.Origin + offset;
-            timeline.At(offset, FaceBosses, "時間結晶：雙首領各自面向");
-            timeline.At(offset, BuildMechanicTimeline());
+            // 繁中服分支（重播跳轉）：本段的節點包上段落閘門（見 U7aPreset.EmbedInto）。
+            timeline.At(offset, SegmentGate.Wrap(new SimTimeline()
+                .At(0, FaceBosses, "時間結晶：雙首領各自面向")
+                .At(0, BuildMechanicTimeline()), Segment));
         }
 
         internal void EmbedStop() => OnStop();

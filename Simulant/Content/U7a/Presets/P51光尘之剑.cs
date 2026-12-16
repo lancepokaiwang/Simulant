@@ -104,6 +104,8 @@ namespace Simulant.Content.U7a.Presets
             private readonly Scene _scene;
             private readonly double _offset;
             private readonly int _occurrence;
+            // 繁中服分支（重播跳轉）：這一輪的段落（P5 完整裡才有）；Build 的節點包上段落閘門，重播從之後接續時整輪不執行。
+            private readonly Simulant.Simulation.SegmentStreams _segment;
             private readonly Vector2 _octagonCenter;
             private readonly SimPosition _approachArea;
             private readonly int[] _simpleDirsN8;
@@ -134,6 +136,7 @@ namespace Simulant.Content.U7a.Presets
                 // 繁中服分支（模擬重播，使用者決定 2026-12-13）：P5 完整裡每一輪光塵之劍是自己的段落，
                 // 段落鍵是單獨預設的類別全名，從這一輪開始重播時單獨的預設拿到相同的亂數。單獨執行時就是預設本身的段落。
                 var streams = preset is P51光尘之剑 ? null : preset.IssueRoundSegment(this, typeof(P51光尘之剑), preset.Origin + offset);
+                _segment = streams;
                 _random = streams?.Exercise ?? preset.Random;
                 var opening = streams?.Opening ?? preset.OpeningRandom ?? preset.Random;
                 center = center.ResolveRandom(opening);
@@ -163,6 +166,9 @@ namespace Simulant.Content.U7a.Presets
             IReadOnlyList<KeyValuePair<string, string>> Simulant.SimReplay.IReplaySegmentOwner.DescribeOptionValues() => _replayOptions;
 
             internal SimTimeline Build()
+                => _segment == null ? BuildRound() : Simulant.Simulation.SegmentGate.Wrap(BuildRound(), _segment);
+
+            private SimTimeline BuildRound()
             {
                 var timeline = new SimTimeline();
                 timeline.At(0, () =>

@@ -408,6 +408,87 @@ namespace Simulant.Simulation
             Origin = _timelineStartedAt + offset;
         }
 
+        // ── 繁中服分支（重播跳轉）：最上層預設從某個段落接續播到紀錄結束 ──
+
+        /// <summary>
+        /// 這個最上層預設支援重播時從子段落接續（零點往前平移、略過起點之前的段落）。
+        /// 不支援的維持舊做法：用段落自己的單獨預設、播到段落結尾。
+        /// </summary>
+        internal virtual bool SupportsReplayStartAtSegment => false;
+
+        /// <summary>這場是重播，而且最上層預設從段落接續。</summary>
+        internal bool IsReplaySeek => Simulant.SimReplay.ReplayPlayback.Current?.Mode == Simulant.SimReplay.ReplayLaunchMode.RootSeek;
+
+        /// <summary>
+        /// 最上層接續時，這條時間軸（擁有者為 <paramref name="timelineOwner"/>，null 表示這個預設自己）要從第幾秒開始：
+        /// 起點的零點減去擁有者在紀錄裡第一次的零點（紀錄時間）。擁有者不是起點的祖先、沒有錨點或不是接續時傳回 0。
+        /// </summary>
+        internal double ReplaySeekCut(SegmentStreams timelineOwner)
+        {
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay == null || replay.Mode != Simulant.SimReplay.ReplayLaunchMode.RootSeek || replay.StartSegment == null)
+                return 0;
+
+            var key = timelineOwner?.Key ?? SegmentKey;
+            var occurrence = timelineOwner?.Occurrence ?? Segment?.Occurrence ?? 0;
+            if (!replay.IsAncestorOfStart(key, occurrence))
+                return 0;
+            var ownerOrigin = replay.RecordedOrigin(key, occurrence);
+            return ownerOrigin == null ? 0 : Math.Max(0, replay.StartSegment.RecordedOrigin - ownerOrigin.Value - ReplaySeekCutTolerance);
+        }
+
+        /// <summary>
+        /// 紀錄時間的差和時間軸上的段落起點可能有些微誤差（紀錄到小數 4 位）；cut 少算這麼多，
+        /// 和起點同一刻的上層節點（例如起點的臺詞）仍會執行。〔自訂〕
+        /// </summary>
+        internal const double ReplaySeekCutTolerance = 0.05;
+
+        /// <summary>
+        /// 最上層接續時，最內層段落為 <paramref name="owner"/> 的節點在 cut 之前是否保留：
+        /// 最上層（null）與起點的祖先不保留，被略過的段落不保留，其餘（起點、子孫、之後的段落）保留。
+        /// </summary>
+        internal bool KeepsEarlyNodesForReplaySeek(SegmentStreams owner)
+        {
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay == null || replay.Mode != Simulant.SimReplay.ReplayLaunchMode.RootSeek)
+                return true;
+            if (owner == null || replay.IsAncestorOfStart(owner.Key, owner.Occurrence))
+                return false;
+            return !replay.IsSkipped(owner);
+        }
+
+        /// <summary>純函式版本，見 <see cref="SegmentGate.FilterForReplaySeek"/>。</summary>
+        internal static SimTimeline FilterForReplaySeek(SimTimeline timeline, double cut, Func<SegmentStreams, bool> isSkipped,
+            Func<SegmentStreams, bool> keepsEarlyNodes)
+            => SegmentGate.FilterForReplaySeek(timeline, cut, isSkipped, keepsEarlyNodes);
+
+        /// <summary>
+        /// 最上層接續時過濾這條時間軸（擁有者為 <paramref name="timelineOwner"/>）；不是接續時原樣傳回。
+        /// 傳回 cut，呼叫端用它把零點往前平移。
+        /// </summary>
+        internal SimTimeline FilterForReplaySeek(SimTimeline timeline, SegmentStreams timelineOwner, out double cut)
+        {
+            cut = ReplaySeekCut(timelineOwner);
+            return FilterForReplaySeek(timeline, cut);
+        }
+
+        /// <summary>同上，cut 由呼叫端決定（例如全程從後面的階段開始時，最上層不切）。</summary>
+        internal SimTimeline FilterForReplaySeek(SimTimeline timeline, double cut)
+        {
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay == null || replay.Mode != Simulant.SimReplay.ReplayLaunchMode.RootSeek)
+                return timeline;
+            return SegmentGate.FilterForReplaySeek(timeline, cut, replay.IsSkipped, KeepsEarlyNodesForReplaySeek);
+        }
+
+        /// <summary>
+        /// 最上層接續時，在主時間軸開始之前補上起點之前的段落留下的狀態（例如首領的可否選中、場地）。
+        /// 預設什麼都不做；各串接預設依稽核覆寫。
+        /// </summary>
+        private protected virtual void PrepareReplaySeek(Simulant.SimReplay.ReplaySegment start)
+        {
+        }
+
         /// <summary>按本轮零点排入节点；快进跳过的时段在实际开场时按原顺序处理。</summary>
         internal void PlayFromOrigin(SimTimeline timeline)
             => Scheduler.PlayAt(timeline, Origin, _timelineStartedAt);
@@ -905,7 +986,8 @@ namespace Simulant.Simulation
         private void LoadReplayOptions(Simulant.SimReplay.ReplayPlayback replay)
         {
             var hasRaw = replay.TryGetSavedOptions(SegmentKey, Segment?.Occurrence ?? 0, out _);
-            var fromSegment = replay.StartSegment != null;
+            // 繁中服分支（重播跳轉）：只有用單獨的段落預設時才照段落結尾的值；最上層接續時照從頭的方式載入。
+            var fromSegment = replay.IsStandaloneStart;
             if (hasRaw || !fromSegment)
                 LoadSavedOptions();
             else

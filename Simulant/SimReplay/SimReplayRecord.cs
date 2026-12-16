@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Numerics;
 
 namespace Simulant.SimReplay
@@ -158,6 +158,10 @@ namespace Simulant.SimReplay
         internal double T;
         internal string Name, Outcome;
         internal int[] Slots;
+        /// <summary>判定所屬的段落（繁中服分支，重播跳轉）；舊格式或歸到最上層的判定為 null。</summary>
+        internal string SegmentKey;
+        /// <summary>判定所屬段落的第幾次；沒有段落時為 -1。</summary>
+        internal int SegmentOccurrence = -1;
     }
 
     internal sealed class DigestEntry

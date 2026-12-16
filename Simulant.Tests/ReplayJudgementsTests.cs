@@ -65,5 +65,18 @@ namespace Simulant.Tests
             Assert.Single(missing);
             Assert.Contains("扇形", missing[0]);
         }
-    }
+    
+        // 繁中服分支（重播跳轉）：被略過的段落的判定不參與比對。
+        [Fact]
+        public void Unmatched_IgnoresSkippedSegments()
+        {
+            var tail = J(64.05, "分身直線", "ok");
+            tail.SegmentKey = "P11";
+            tail.SegmentOccurrence = 0;
+            var judgements = new ReplayJudgements(new[] { tail, J(71, "扇形", "ok") }, 63.5, 8, j => j.SegmentKey == "P11");
+            Assert.Empty(judgements.Unmatched(65));
+            Assert.Null(judgements.Observe(64.05, "分身直線", "warn", new int[0]));
+            Assert.Equal(1, judgements.ExtraCount);
+        }
+}
 }

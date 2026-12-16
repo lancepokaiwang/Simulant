@@ -44,6 +44,32 @@ namespace Simulant.Tests
             }
         }
 
+        // 繁中服分支（重播跳轉）：判定記下所屬段落。
+        [Fact]
+        public void Judgement_WithSegment_RoundTrips()
+        {
+            const string key = "Simulant.Content.U7a.Presets.P11乐园绝技";
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.Judgement(64.05, "分身直線", "ok", new int[0], key, 0));
+            Assert.Equal(key, record.Judgements[0].SegmentKey);
+            Assert.Equal(0, record.Judgements[0].SegmentOccurrence);
+        }
+
+        [Fact]
+        public void Judgement_LegacyLine_HasNoSegment()
+        {
+            var record = ReadLines(SimReplayLines.Header(), "J\t64.05\t分身直線\tok\t");
+            Assert.Null(record.Judgements[0].SegmentKey);
+            Assert.Equal(-1, record.Judgements[0].SegmentOccurrence);
+        }
+
+        [Fact]
+        public void Judgement_NullSegment_WritesLegacyColumns()
+        {
+            var line = SimReplayLines.Judgement(64.05, "分身直線", "ok", new[] { 1 }, null, -1);
+            Assert.Equal(5, SimReplayFormat.Split(line).Length);
+        }
+
         private static SimReplayRecord ReadLines(params string[] lines)
             => SimReplayReader.Read(new StringReader(string.Join("\r\n", lines)));
 

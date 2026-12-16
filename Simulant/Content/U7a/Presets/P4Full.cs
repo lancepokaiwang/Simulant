@@ -139,6 +139,49 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareDarklit(ready, parked: true);
 
+        // ── 繁中服分支（重播跳轉）：重播可以從本階段的段落接續，一路播到紀錄結束 ──
+        internal override bool SupportsReplayStartAtSegment => true;
+
+        /// <summary>
+        /// 起點之前的節點不執行時，補上它們留下的狀態（稽核見 docs/開發說明/06-重播-播放.md「從段落接續：各預設的處理」）。
+        /// 可否選中、位置、仇恨由重播照紀錄還原；這裡補希瓦的坦克目標與跟隨方式（P4Schedule.ShivaMovableWindows）、
+        /// 聖龍與暗之巫女的顯示，以及依輸出扣血的開始。
+        /// </summary>
+        private protected override void PrepareReplaySeek(SimReplay.ReplaySegment start)
+        {
+            var cut = SeekCut;
+            ScheduleAtOrNow(cut, () =>
+            {
+                Scene.SetTankTarget(Scene.Shiva);
+                var changes = new List<(double, BossFollow)> { (0, BossFollow.Turn), (BossesRepositionAt, BossFollow.Hold) };
+                foreach (var window in P4Schedule.ShivaMovableWindows)
+                {
+                    changes.Add((window.Start, BossFollow.Follow));
+                    changes.Add((window.End, window.HoldAfter ? BossFollow.Hold : BossFollow.Turn));
+                }
+                ApplyFollow(Scene.Shiva, SimReplay.ReplaySeek.StateAt(cut, BossFollow.Hold, changes));
+                if (cut > DrachenArmorAt)
+                {
+                    Scene.Wyrm.ActorSetPos(Scene.Shiva.Pos3D, Scene.Shiva.Heading);
+                    Scene.Wyrm.EnableDraw();
+                }
+                if (cut > OracleAppearsAt)
+                    Scene.Oracle.EnableDraw();
+                if (!DamageActive)
+                    return;
+                if (_shivaHealth == null)
+                {
+                    _shivaHealth = new BossHealth(this, "希瓦", Scene.Shiva, FruDamageData.P4Usurper, onZero: OnBossZero);
+                    _shivaHealth.Start();
+                }
+                if (cut > OracleAppearsAt && _oracleHealth == null)
+                {
+                    _oracleHealth = new BossHealth(this, "暗之巫女", Scene.Oracle, FruDamageData.P4Oracle, onZero: OnBossZero);
+                    _oracleHealth.Start();
+                }
+            }, "重播接續：還原首領的狀態");
+        }
+
         // 繁中服分支（2026-12-15）：首領傷害（實驗性）。勾選時假隊友的職業與血量上限固定成參考那一場的紀錄；沒勾選時回傳 null，行為不變。
         // 用 IncomingActive（由最上層決定）：全程串接時子段落的 IncomingMode 可能沒設，不能憑它改隊員職業與血量。〔自訂〕
         protected override IReadOnlyList<AutoRole> PartyRoles => IncomingActive

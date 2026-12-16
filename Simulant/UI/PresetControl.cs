@@ -40,7 +40,12 @@ namespace Simulant.UI
         private readonly ButtonEx _btnReplay;
         private ReplayLaunch _replayLaunch;
         private ReplayRun _replayRun;
-        private ReplaySegment _replayStart;
+        // 繁中服分支（重播跳轉）：上一次開始用的起點計畫（「重複上次」用）、浮動視窗或清單選的目標點（沒有在播時按播放從這裡開始），
+        // 以及每次開始重播時加一的版本（連續快速跳轉時只有最後一次生效）。
+        private ReplayStartPlan _replayPlan;
+        private ReplayStartPlan _seekTarget;
+        private readonly ReplayStartQueue<(ReplayStartPlan Plan, bool Retry)> _replayStarts =
+            new ReplayStartQueue<(ReplayStartPlan Plan, bool Retry)>();
         private bool _lastWasReplay;
         private FormEx.StaWindow<ReplayControlForm> _replayControls;
         private int _loopTotal;
@@ -395,7 +400,7 @@ namespace Simulant.UI
             // 繁中服分支（模擬重播）：上一場是重播時，「重複上次」用同一個起點再重播。
             if (_lastWasReplay && _replayLaunch != null)
             {
-                await StartReplayAsync(_replayStart, retry: true);
+                await StartReplayAsync(_replayPlan, retry: true);
                 return;
             }
 

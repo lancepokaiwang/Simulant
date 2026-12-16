@@ -185,7 +185,7 @@ namespace Simulant.Simulation.Runtime
                     }
                     // 繁中服分支（模擬重播）：重播驅動照紀錄移動八個位子、設定敵人血量、由替身做練習者當時的事。
                     if (_replay != null)
-                        new ReplayDriver(_host, _replay, _scheduler, _run, _entityManager, ReachReplayEnd).Begin();
+                        new ReplayDriver(_host, _replay, _scheduler, _run, _entityManager, ReachReplayEnd, () => Pause()).Begin();
                     _scheduler.Start();
                 }
                 catch (Exception error)

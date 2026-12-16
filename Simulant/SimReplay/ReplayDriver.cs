@@ -41,6 +41,9 @@ namespace Simulant.SimReplay
         private readonly SimPresetBase _run;
         private readonly SimEntityManager _entities;
         private readonly Action _reachEnd;
+        // 繁中服分支（重播跳轉）：到目標點自動暫停。
+        private readonly Action _autoPause;
+        private readonly ReplayAutoPause _autoPauseGate;
         private readonly IReadOnlyList<ReplaySegment> _segments;
         private readonly SimActor[] _driven;
         private readonly Vector3?[] _sent;
@@ -54,9 +57,12 @@ namespace Simulant.SimReplay
         private bool _ended;
 
         /// <param name="reachEnd">播到紀錄（或段落）的結尾時呼叫，在排程執行緒上。</param>
+        /// <param name="autoPause">播到 <see cref="ReplayPlayback.PauseAt"/> 時呼叫一次（暫停會話），在排程執行緒上。</param>
         internal ReplayDriver(PluginHost host, ReplayPlayback playback, SimScheduler scheduler, SimPresetBase run,
-            SimEntityManager entities, Action reachEnd)
+            SimEntityManager entities, Action reachEnd, Action autoPause = null)
         {
+            _autoPause = autoPause;
+            _autoPauseGate = new ReplayAutoPause(playback?.PauseAt);
             _host = host;
             _playback = playback ?? throw new ArgumentNullException(nameof(playback));
             _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
@@ -122,11 +128,12 @@ namespace Simulant.SimReplay
             var t = _playback.RecordedNow;
             // 段落結尾或紀錄結尾；從段落開始時，單獨的預設演完之後不久也停（最終審查 I-2）。
             var completedAt = _playback.CompletedAt;
-            if (t >= ReplaySegments.StopAt(_playback.Record, _playback.StartSegment, completedAt))
+            var standalone = _playback.IsStandaloneStart;
+            if (t >= ReplaySegments.StopAt(_playback.Record, _playback.StartSegment, completedAt, toRecordEnd: !standalone))
             {
                 _ended = true;
-                // 從段落開始而且還沒演完時，停下來的原因是到了下一段的起點，不是紀錄結尾。
-                var atSegmentEnd = !completedAt.HasValue && _playback.StartSegment != null && t < (_playback.Record.End?.T ?? double.PositiveInfinity);
+                // 從段落開始（單獨的段落預設）而且還沒演完時，停下來的原因是到了下一段的起點，不是紀錄結尾。
+                var atSegmentEnd = standalone && !completedAt.HasValue && t < (_playback.Record.End?.T ?? double.PositiveInfinity);
                 _host?.LogSim(string.Format(CultureInfo.InvariantCulture,
                     completedAt.HasValue ? "重播：段落已經演完（紀錄第 {0:0.0} 秒），結束重播。"
                     : atSegmentEnd ? "重播到達這一段的結尾（紀錄第 {0:0.0} 秒，下一段從這裡開始），結束重播。"
@@ -138,6 +145,21 @@ namespace Simulant.SimReplay
             DriveParty(t);
             DriveEnemies(t);
             PlayEvents(t);
+
+            if (_autoPauseGate.ShouldFire(_playback.StartAligned, t))
+            {
+                var label = string.IsNullOrEmpty(_playback.TargetLabel) ? string.Empty : "「" + _playback.TargetLabel + "」";
+                var message = string.Format(CultureInfo.InvariantCulture, "重播：到達{0}（紀錄第 {1:0.0} 秒），自動暫停。按播放繼續。", label, t);
+                _host?.LogSim(message);
+                try
+                {
+                    GameChat.SendEcho(message, playSound: false);
+                }
+                catch (Exception)
+                { /* 聊天欄送不出去不影響重播。 */
+                }
+                _autoPause?.Invoke();
+            }
         }
 
         // ── 從段落開始：還原當時的狀態 ──
@@ -191,6 +213,9 @@ namespace Simulant.SimReplay
                 try
                 {
                     enemy.Entity.ActorSetPos(pair.Value.Position, pair.Value.Heading);
+                    // 繁中服分支（重播跳轉）：最上層接續時，起點之前的段落設定的可否選中沒有執行，照紀錄補上。
+                    if (_playback.Mode == ReplayLaunchMode.RootSeek && enemy.Entity.IsTargetable != pair.Value.Flag)
+                        enemy.SetTargetable(pair.Value.Flag);
                 }
                 catch (Exception error)
                 {

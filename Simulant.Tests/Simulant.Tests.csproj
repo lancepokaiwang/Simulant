@@ -116,11 +116,17 @@
 		<Compile Include="..\Simulant\SimReplay\ReplayEnmity.cs" Link="Linked\ReplayEnmity.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayEnmityRestoreSet.cs" Link="Linked\ReplayEnmityRestoreSet.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplaySegments.cs" Link="Linked\ReplaySegments.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplaySeek.cs" Link="Linked\ReplaySeek.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayChapters.cs" Link="Linked\ReplayChapters.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayAutoPause.cs" Link="Linked\ReplayAutoPause.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayStartQueue.cs" Link="Linked\ReplayStartQueue.cs" />
+    <Compile Include="..\Simulant\UI\ReplayTimelineGeometry.cs" Link="Linked\ReplayTimelineGeometry.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayJudgements.cs" Link="Linked\ReplayJudgements.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayEvents.cs" Link="Linked\ReplayEvents.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplaySummary.cs" Link="Linked\ReplaySummary.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayWindowLink.cs" Link="Linked\ReplayWindowLink.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayLibrary.cs" Link="Linked\ReplayLibrary.cs" />
+		<Compile Include="..\Simulant\Simulation\SegmentScope.cs" Link="Linked\SegmentScope.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduler.cs" Link="Linked\SimScheduler.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduledAction.cs" Link="Linked\SimScheduledAction.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimTimeline.cs" Link="Linked\SimTimeline.cs" />

@@ -29,6 +29,35 @@ namespace Simulant.Content.NecronEx.Presets
         private const double BaseLeadIn = 4;
         protected override double OpeningLeadIn => Math.Max(BaseLeadIn, CountdownSeconds);
 
+        // ── 繁中服分支（重播跳轉）：重播可以從流程裡的段落接續，一路播到紀錄結束 ──
+        internal override bool SupportsReplayStartAtSegment => true;
+        // 接續時不等開場倒數。
+        protected override double ReplaySeekLeadIn => BaseLeadIn;
+
+        /// <summary>
+        /// 起點之前的節點不執行時，補上它們留下的狀態（稽核見 docs/開發說明/06-重播-播放.md「從段落接續：各預設的處理」）：
+        /// 依輸出扣血的首領血量；大十字破壞、還沒被中子環恢復的場地。位置、血量、狀態、可否選中由重播照紀錄還原。
+        /// </summary>
+        private protected override void PrepareReplaySeek(Simulant.SimReplay.ReplaySegment start)
+        {
+            var cut = ReplaySeekCut(Segment);
+            if (DamageEnabled)
+                ScheduleAtOrNow(cut, StartBossHealth, "重播接續：設定首領血量");
+            // 被略過的段落依序推算場地：保留破壞的大十字之後場地是破壞的，中子環恢復。
+            GrandCross breaker = null;
+            foreach (var (at, part) in _parts)
+            {
+                if (at >= cut)
+                    continue;
+                if (part is GrandCross cross && cross.KeepArenaBroken)
+                    breaker = cross;
+                else if (part is NeutronPhase)
+                    breaker = null;
+            }
+            if (breaker != null)
+                ScheduleAtOrNow(cut, breaker.BreakArenaForReplaySeek, "重播接續：場地外圈維持被大十字破壞");
+        }
+
         /// <summary>開場倒數的秒數，0 為不倒數。只有從開怪開始的流程才有意義。</summary>
         protected virtual int CountdownSeconds => 0;
         // 音效編號與絕伊甸「P1 完整」的預設相同：每秒 <se.12>，開始與結束 <se.4>。
@@ -97,7 +126,8 @@ namespace Simulant.Content.NecronEx.Presets
         protected override void SchedulePrelude()
         {
             ScheduleAtOrNow(-1, SetOpeningEnmity, "開場仇恨");
-            var countdown = CountdownSeconds;
+            // 繁中服分支（重播跳轉）：重播從段落接續時不倒數。
+            var countdown = IsReplaySeek ? 0 : CountdownSeconds;
             if (countdown <= 0)
                 return;
 
@@ -129,7 +159,9 @@ namespace Simulant.Content.NecronEx.Presets
 
         protected override SimTimeline BuildExercise()
         {
-            var hold = DamageEnabled && HoldAt > StartsAt && HoldAt < EndsAt;
+            // 繁中服分支（重播跳轉）：重播從等待點之後的段落接續時，小怪階段沒有執行，不等。
+            var seekCut = ReplaySeekCut(Segment);
+            var hold = DamageEnabled && HoldAt > StartsAt && HoldAt < EndsAt && Map(HoldAt) > seekCut;
             var heldFrom = hold ? Map(HoldAt) : double.MaxValue;
             var first = new SimTimeline();
             var second = hold ? new SimTimeline() : first;
@@ -153,7 +185,7 @@ namespace Simulant.Content.NecronEx.Presets
                 AddEndingNodes(second);
             second.At(Map(EndsAt), Complete, Name + "結束");
             if (hold)
-                _held = second.Snapshot();
+                _held = FilterForReplaySeek(second, seekCut).Snapshot();
             return first;
         }
 

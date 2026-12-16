@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -150,7 +150,10 @@ namespace Simulant.SimReplay
                         T = ParseNum(f[1]),
                         Name = f[2],
                         Outcome = f[3],
-                        Slots = SplitList(f[4], ',').Select(ParseInt).ToArray()
+                        Slots = SplitList(f[4], ',').Select(ParseInt).ToArray(),
+                        // 繁中服分支（重播跳轉）：判定所屬的段落；舊格式沒有這兩欄。
+                        SegmentKey = f.Length > 6 && f[5].Length > 0 ? f[5] : null,
+                        SegmentOccurrence = f.Length > 6 && f[5].Length > 0 ? ParseInt(f[6]) : -1
                     });
                     break;
                 case SimReplayLines.DigestKind:

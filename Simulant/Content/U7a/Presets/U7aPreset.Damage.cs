@@ -7,6 +7,7 @@ using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 
@@ -169,20 +170,8 @@ namespace Simulant.Content.U7a.Presets
         /// 讓時間軸的節點在 active 回傳 false 之後不再執行（整場串接時，提早結束的階段剩下的節點不能留到下一個階段）。
         /// 節點自己另外排的後續動作（例如輪詢）不受影響。
         /// </summary>
-        internal static SimTimeline Guard(SimTimeline timeline, Func<bool> active)
-        {
-            var guarded = new SimTimeline();
-            foreach (var node in timeline.Snapshot())
-            {
-                var action = node.Action;
-                guarded.At(node.Seconds, () =>
-                {
-                    if (active())
-                        action();
-                }, node.Name);
-            }
-            return guarded;
-        }
+        /// 繁中服分支（重播跳轉）：實作移到 SegmentGate.Guard，重播接續時的過濾才看得到被擋住的節點屬於哪個段落。
+        internal static SimTimeline Guard(SimTimeline timeline, Func<bool> active) => SegmentGate.Guard(timeline, active);
 
         internal bool EmbedCancelled => _embedCancelled;
 
@@ -217,6 +206,36 @@ namespace Simulant.Content.U7a.Presets
         {
             if (boss != null && boss.IsActive)
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+        }
+
+        /// <summary>首領的跟隨方式（繁中服分支，重播跳轉：從段落接續時依時間表還原起點當時的方式）。</summary>
+        protected enum BossFollow
+        {
+            Hold,
+            Turn,
+            Follow
+        }
+
+        /// <summary>套用 <see cref="BossFollow"/>：Hold → HoldBoss、Turn → TurnToTank、Follow → FollowTank。</summary>
+        protected void ApplyFollow(SimActor boss, BossFollow mode)
+        {
+            if (mode == BossFollow.Follow)
+                FollowTank(boss);
+            else if (mode == BossFollow.Turn)
+                TurnToTank(boss);
+            else
+                HoldBoss(boss);
+        }
+
+        /// <summary>空檔的開始與結束換成跟隨方式的變化（開始可被拉動，結束改成 after）。</summary>
+        protected static IEnumerable<(double At, BossFollow State)> WindowChanges(IEnumerable<(double Start, double End)> windows,
+            BossFollow after = BossFollow.Turn)
+        {
+            foreach (var window in windows)
+            {
+                yield return (window.Start, BossFollow.Follow);
+                yield return (window.End, after);
+            }
         }
 
         /// <summary>絕命戰士回到場中時用的跳躍技能〔FF Logs〕：紀錄裡回位前都會放 0x9CED（繁中版技能表沒有名稱）。</summary>

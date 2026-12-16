@@ -257,6 +257,9 @@ namespace Simulant.Content.U7a.Presets
 
         protected override double OpeningLeadIn => 2;
 
+        // 繁中服分支（重播跳轉）：轉場測試沒有完整的階段可以接續，維持舊做法（用段落自己的單獨預設）。
+        internal override bool SupportsReplayStartAtSegment => false;
+
         protected override void PrepareExercise() => PrepareTransitionTest((int)Transition);
 
         protected override void PrepareBosses(Action<SimActor> ready) => PrepareTransitionBosses((int)Transition, ready);

@@ -1,5 +1,6 @@
 using Simulant.Core;
 using Simulant.Game.FFCS.Client.Game.Character;
+using Simulant.Simulation;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Runtime;
 using System;
@@ -30,6 +31,17 @@ namespace Simulant.SimReplay
             => (result.Participants ?? Array.Empty<PartyMemberSnapshot>()).Select(member => member.Slot).ToArray();
     }
 
+    /// <summary>重播怎麼開始（繁中服分支，重播跳轉）。</summary>
+    internal enum ReplayLaunchMode
+    {
+        /// <summary>從頭，用最上層預設。</summary>
+        FromStart,
+        /// <summary>從段落開始，用段落自己的單獨預設，播到段落結尾就停（還沒支援接續的最上層預設用）。</summary>
+        Standalone,
+        /// <summary>從段落開始，用最上層預設接著跑到紀錄結尾。</summary>
+        RootSeek
+    }
+
     /// <summary>
     /// 一場重播（繁中服分支新增）。和 <see cref="ReplayCapture"/> 同樣的模式：各處掛勾只要一行
     /// <c>ReplayPlayback.Current?.X(...)</c>。同一時間只有一場模擬，所以同一時間最多一場重播。
@@ -43,10 +55,19 @@ namespace Simulant.SimReplay
 
         internal static ReplayPlayback Current => Volatile.Read(ref _current);
 
-        internal static void Attach(ReplayPlayback playback) => Volatile.Write(ref _current, playback);
+        internal static void Attach(ReplayPlayback playback)
+        {
+            Volatile.Write(ref _current, playback);
+            // 重播跳轉：最上層接續時，被略過的段落的節點不執行（見 SegmentGate）。
+            SegmentGate.IsSkipped = playback?.Mode == ReplayLaunchMode.RootSeek ? playback.IsSkipped : (Func<SegmentStreams, bool>)null;
+        }
 
         /// <summary>只有目前掛著的是同一場重播時才清掉。</summary>
-        internal static void Detach(ReplayPlayback playback) => Interlocked.CompareExchange(ref _current, null, playback);
+        internal static void Detach(ReplayPlayback playback)
+        {
+            if (Interlocked.CompareExchange(ref _current, null, playback) == playback)
+                SegmentGate.IsSkipped = null;
+        }
 
         private readonly PluginHost _host;
         private readonly object _gate = new object();
@@ -64,13 +85,25 @@ namespace Simulant.SimReplay
         // 失敗時間和紀錄相差這麼多以內，算是同一次失敗。
         private const double SameFailureWindow = 2;
 
-        /// <param name="start">從這個段落開始；null 表示從頭。</param>
-        internal ReplayPlayback(PluginHost host, SimReplayRecord record, string fileName, ReplaySegment start = null)
+        /// <param name="plan">從哪裡開始、到哪裡自動暫停；null 表示從頭、不暫停。</param>
+        /// <param name="mode">plan.Start 為 null 時一律當成從頭。</param>
+        internal ReplayPlayback(PluginHost host, SimReplayRecord record, string fileName, ReplayStartPlan plan, ReplayLaunchMode mode)
         {
             _host = host;
             Record = record ?? throw new ArgumentNullException(nameof(record));
             FileName = fileName;
+            var start = plan?.Start;
             StartSegment = start;
+            Mode = start == null ? ReplayLaunchMode.FromStart : mode;
+            PauseAt = plan?.PauseAt;
+            Target = plan?.Target ?? 0;
+            TargetLabel = plan?.TargetLabel;
+            var segments = ReplaySegments.Build(record, _ => false);
+            if (Mode == ReplayLaunchMode.RootSeek)
+            {
+                _skipped = ReplaySeek.Skipped(segments, start);
+                _ancestors = ReplaySeek.Ancestors(segments, start);
+            }
 
             Self = HeaderInt("self", 0);
             Demo = Header("demo") == "1";
@@ -103,12 +136,46 @@ namespace Simulant.SimReplay
 
             Track = new ReplayTrack(record.Party, record.EnemyFrames);
             Enemies = new ReplayEnemyMap(record.Enemies);
-            TimeMap = new ReplayTimeMap(record.Anchors);
-            Judgements = new ReplayJudgements(record.Judgements, start?.RecordedOrigin ?? double.NegativeInfinity, PartySize);
+            // 繁中服分支（重播跳轉）：起點段落在紀錄裡被重設過零點時（極 永恆黑暗小怪打完後），重播不會再重設，對最後一次的錨點。
+            UsesLastAnchors = ReplaySegments.UsesLastAnchors(record, start);
+            TimeMap = new ReplayTimeMap(record.Anchors, lastAnchorsOnly: UsesLastAnchors);
+            Judgements = new ReplayJudgements(record.Judgements, start?.RecordedOrigin ?? double.NegativeInfinity, PartySize,
+                Mode == ReplayLaunchMode.RootSeek ? ReplaySeek.ExcludedJudgements(record, segments, start) : null);
             Events = ReplayEvents.Practitioner(record, Self, Demo);
-            if (start != null)
+            // 單獨的段落預設要拿到紀錄裡第 N 次的段落亂數；最上層接續時段落亂數照從頭的順序發。
+            if (Mode == ReplayLaunchMode.Standalone)
                 FirstOccurrence = new Dictionary<string, int> { [start.Key] = start.Occurrence };
         }
+
+        private readonly ISet<(string Key, int Occurrence)> _skipped = new HashSet<(string, int)>();
+        private readonly ISet<(string Key, int Occurrence)> _ancestors = new HashSet<(string, int)>();
+
+        /// <summary>重播怎麼開始。</summary>
+        internal ReplayLaunchMode Mode { get; }
+        /// <summary>播到這個紀錄時間自動暫停；null 表示不暫停。</summary>
+        internal double? PauseAt { get; }
+        /// <summary>使用者選的點（紀錄時間）。</summary>
+        internal double Target { get; }
+        /// <summary>浮動視窗「前往 …」用的名稱；可為 null。</summary>
+        internal string TargetLabel { get; }
+        /// <summary>從段落開始、用段落自己的單獨預設（舊做法）。</summary>
+        internal bool IsStandaloneStart => Mode == ReplayLaunchMode.Standalone;
+
+        /// <summary>最上層接續時，這個段落是否整個不執行（零點在起點之前、不是起點的祖先）。</summary>
+        internal bool IsSkipped(SegmentStreams segment)
+            => segment != null && _skipped.Contains((segment.Key, segment.Occurrence));
+
+        /// <summary>最上層接續時，這個段落是不是起點的祖先（包含最上層）。</summary>
+        internal bool IsAncestorOfStart(string key, int occurrence) => _ancestors.Contains((key, occurrence));
+
+        /// <summary>
+        /// 紀錄裡這個段落的零點（紀錄時間）：第一次設定的；起點段落被重設過零點時用最後一次的（和時間對齊一致）。沒有錨點時為 null。
+        /// </summary>
+        internal double? RecordedOrigin(string key, int occurrence)
+            => ReplaySegments.AnchorOrigin(Record, key, occurrence, UsesLastAnchors);
+
+        /// <summary>時間對齊與上層零點用紀錄裡最後一次的錨點（見 <see cref="ReplaySegments.UsesLastAnchors"/>）。</summary>
+        internal bool UsesLastAnchors { get; }
 
         internal SimReplayRecord Record { get; }
         internal string FileName { get; }
@@ -246,7 +313,7 @@ namespace Simulant.SimReplay
         /// </summary>
         internal void OnExerciseCompleted()
         {
-            if (StartSegment == null || !StartAligned)
+            if (Mode != ReplayLaunchMode.Standalone || !StartAligned)
                 return;
 
             var now = RecordedNow;
@@ -283,7 +350,8 @@ namespace Simulant.SimReplay
         }
 
         /// <summary>重播中做了一次判定：和紀錄比對，不同時列為差異。</summary>
-        internal void OnJudgement(string name, MechanicResult result)
+        /// <param name="segment">判定所屬的段落；最上層為 null。</param>
+        internal void OnJudgement(string name, MechanicResult result, SegmentStreams segment)
         {
             if (result == null)
                 return;
@@ -356,8 +424,9 @@ namespace Simulant.SimReplay
             var now = RecordedNow;
             // 段落結尾，以及單獨的預設演完的時間（之後是父預設的內容，重播不會出現）。
             var completedAt = CompletedAt;
-            var end = ReplaySegments.ComparisonEnd(double.PositiveInfinity, StartSegment, completedAt);
-            var compareUntil = ReplaySegments.ComparisonEnd(now, StartSegment, completedAt);
+            var toRecordEnd = Mode != ReplayLaunchMode.Standalone;
+            var end = ReplaySegments.ComparisonEnd(double.PositiveInfinity, StartSegment, completedAt, toRecordEnd);
+            var compareUntil = ReplaySegments.ComparisonEnd(now, StartSegment, completedAt, toRecordEnd);
             foreach (var missing in Judgements.Unmatched(Math.Min(compareUntil, now - UnmatchedMargin)))
                 AddDiff(compareUntil, missing);
 
@@ -403,6 +472,10 @@ namespace Simulant.SimReplay
                 ? "從頭"
                 : string.Format(CultureInfo.InvariantCulture, "從 {0}（第 {1} 次，紀錄第 {2:0} 秒）",
                     StartSegment.Key, StartSegment.Occurrence + 1, StartSegment.RecordedOrigin);
+            if (StartSegment != null)
+                origin += Mode == ReplayLaunchMode.Standalone ? "，播到這一段結束" : "，播到紀錄結尾";
+            if (PauseAt.HasValue)
+                origin += string.Format(CultureInfo.InvariantCulture, "，紀錄第 {0:0.0} 秒自動暫停", PauseAt.Value);
             var plugin = Header("plugin");
             var version = string.Equals(plugin, currentPlugin, StringComparison.Ordinal)
                 ? "插件版本相同"
