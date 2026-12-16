@@ -205,12 +205,16 @@ namespace Simulant.Content.U7a.Presets
                 .At(ResolveAt, () => Boss.ExecuteActionEffect(castAction, Boss, null, null, 1, 0.6f), "樂園絕技讀條結算")
                 .At(ResolveAt, () =>
                 {
-                    Play(Boss, 7737);
+                    // 繁中服分支（2026-12-15）：原本在這裡播 7737（warp/warp_start，2026-12-10 推論加的）。
+                    // 結算招式本身的結束動作是 hide/mon_sp005（跳起隱身）〔遊戲資料〕，同一刻播 7737 會蓋掉上天的動作；
+                    // 改在 2 秒後播不帶動作的 7740（見下一個節點），P1 完整的 7747 重新出現照舊。
                     // 實戰此時場地起霧，每個人只看得到自己身後的分身。
                     _host.EnvironmentService.SetWeather(Scene.P1_Fog.Weather, 2);
                     Boss.SetTargetable(false);
                     Scene.EntityManager.SetEnemyListVisibility(Boss, false);
                 }, "絕命戰士消失")
+                .At(ResolveAt + TransitionData.UtopianSkyVanishDelay, () => Play(Boss, TransitionData.UtopianSkyVanishTimeline),
+                    "絕命戰士維持離場（推論）")
                 .At(ImagesAppearAt, () => _fogActive = true, "霧中分身開始依距離顯示")
                 .At(ArmsRaisedAt, () =>
                 {
