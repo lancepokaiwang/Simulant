@@ -223,6 +223,9 @@ namespace Simulant.Content.U7a.Presets
             if (!IsSolo)
                 Poll(0.1, CheckArena, "電網檢查");
             RestoreReplayEnmity();
+            // 繁中服分支（2026-12-16，使用者回報選了食物沒有進食圖示）：依輸出扣血的屬性換算與進食圖示在開場就做，
+            // 不等第一個要扣血的目標出現（P2-4 要等光水晶、整場要等首領可選中）。
+            PreparePracticeStats();
             BeforeMainTimeline();
             // 繁中服分支：停放的首領在 BeforeMainTimeline 移到出場位置後才顯示（整場串接時由 EmbedPhase 顯示）。
             if (ParksBosses)

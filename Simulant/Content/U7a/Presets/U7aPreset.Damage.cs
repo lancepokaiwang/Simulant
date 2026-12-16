@@ -67,7 +67,8 @@ namespace Simulant.Content.U7a.Presets
             };
             // 繁中服分支（2026-12-16，使用者選 B）：上面的紀錄平均再乘上你的屬性和紀錄的比值、暴擊與直擊（照機率隨機）、±5% 浮動。
             // 讀不到職業資料時 scaler 為 null，維持紀錄的平均（不擲骰）。見 U7aPreset.Stats.cs。
-            var scaler = CreatePracticeScaler(job);
+            // 繁中服分支（2026-12-16）：模擬開始時已經算好（PreparePracticeStats，同時顯示進食圖示）就用那一份。
+            var scaler = root._practiceScalerReady ? root._practiceScaler : CreatePracticeScaler(job);
             if (scaler != null)
             {
                 var random = new Random();
