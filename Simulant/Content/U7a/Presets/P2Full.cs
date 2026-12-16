@@ -155,6 +155,19 @@ namespace Simulant.Content.U7a.Presets
         private IEnumerable<U7aPreset> Parts
             => new U7aPreset[] { _slap, _diamondDust, _mirror, _lightRampant, _absoluteZero };
 
+        /// <summary>
+        /// 繁中服分支（2026-12-16，使用者要求）：依輸出扣血時，絕對零度讀完（冰巫女無法選中）那一刻冰巫女沒有低於 20% 就全滅
+        /// （重現規則 1：DPS 檢查沒過）。門檻與來源見 P2Schedule.AbsoluteZeroHpLimit。
+        /// 重播時血量照紀錄的比例，結果和當時相同。
+        /// </summary>
+        private void CheckAbsoluteZeroHp()
+        {
+            if (_shivaHealth == null || !P2Schedule.AbsoluteZeroWipes(_shivaHealth.Percent))
+                return;
+            EnrageWipe("絕對零度", FormattableString.Invariant(
+                $"冰巫女在絕對零度讀完時還剩 {_shivaHealth.Percent:0.0}%（要低於 {P2Schedule.AbsoluteZeroHpLimit:0}%），"));
+        }
+
         // 〔自訂〕P1 結束後全隊在場中附近。
         protected override SimPosition InitialPartyPosition(int slot) => Spot(Center + new Vector2(0, 6), 2.5f);
 
@@ -190,14 +203,17 @@ namespace Simulant.Content.U7a.Presets
             var timeline = new SimTimeline();
             if (DamageActive)
             {
-                // 冰巫女在 P2 不會被打倒（紀錄那一場絕對零度時還剩 14.1%），這裡只照紀錄扣血顯示，沒有檢查。
-                // 永久冰晶的檢查在「P2-4」那一段。
+                // 冰巫女在 P2 不會被打倒（紀錄那一場絕對零度時還剩 14.1%）。永久冰晶的檢查在「P2-4」那一段。
                 timeline.At(TargetableAt, () =>
                 {
                     _shivaHealth = new BossHealth(this, "冰巫女", Scene.Shiva, FruDamageData.P2, floor: 1);
                     _shivaHealth.Start();
                 }, "依輸出扣血：冰巫女");
-                timeline.At(ShivaLeavesAt, () => _shivaHealth?.Stop(report: true), "依輸出扣血：冰巫女結束");
+                timeline.At(ShivaLeavesAt, () =>
+                {
+                    _shivaHealth?.Stop(report: true);
+                    CheckAbsoluteZeroHp();
+                }, "依輸出扣血：冰巫女結束");
             }
             timeline.At(TargetableAt, () =>
             {

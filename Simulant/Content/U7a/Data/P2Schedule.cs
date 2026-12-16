@@ -28,5 +28,15 @@ namespace Simulant.Content.U7a.Data
         /// 〔FF Logs〕5 場在 P2 +77.8～82.9 秒挑釁拿回；取讀條開始是〔自訂〕。
         /// </summary>
         internal const double TakeBackAfterDiamondDust = 52.409;
+
+        /// <summary>
+        /// 絕對零度讀完時冰巫女剩餘血量的上限（百分比）：沒有低於這個值就全滅（繁中服分支，2026-12-16）。
+        /// 〔使用者說明〕讀條結束時血量沒有少於 20% 就團滅；〔cactbot〕時間軸把絕對零度標成「(enrage)」；
+        /// 〔FF Logs〕9 場通關紀錄在絕對零度開始讀條時冰巫女都剩 10.5～15.6%。
+        /// </summary>
+        internal const double AbsoluteZeroHpLimit = 20;
+
+        /// <summary>絕對零度讀完時剩 percent% 血量是否全滅：沒有低於 <see cref="AbsoluteZeroHpLimit"/> 就全滅。</summary>
+        internal static bool AbsoluteZeroWipes(double percent) => percent >= AbsoluteZeroHpLimit;
     }
 }
