@@ -183,5 +183,15 @@ namespace Simulant.Tests
             Assert.Equal(0, calls);
             Assert.True(link.IsDetached);
         }
-    }
+    
+        // 繁中服分支（重播跳轉）：最上層接續時一律播到紀錄結尾。
+        [Fact]
+        public void StopAt_ToRecordEnd_IgnoresSegmentEnd()
+        {
+            var record = FullRun();
+            var p1 = ReplaySegments.Build(record, key => true).Single(s => s.Key == "P1");
+            Assert.Equal(502, ReplaySegments.StopAt(record, p1, completedAt: 50, toRecordEnd: true));
+            Assert.Equal(450, ReplaySegments.ComparisonEnd(450, p1, completedAt: 50, toRecordEnd: true));
+        }
+}
 }

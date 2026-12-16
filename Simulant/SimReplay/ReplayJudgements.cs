@@ -17,10 +17,13 @@ namespace Simulant.SimReplay
         private int _extra;
 
         /// <param name="fromTime">從段落開始重播時，紀錄裡這個時間之前的判定不算。</param>
-        internal ReplayJudgements(IEnumerable<JudgementEvent> recorded, double fromTime = double.NegativeInfinity, int partySize = 8)
+        /// <param name="excluded">傳回 true 的紀錄判定不參與比對（繁中服分支，重播跳轉：被略過的段落的判定）。</param>
+        internal ReplayJudgements(IEnumerable<JudgementEvent> recorded, double fromTime = double.NegativeInfinity, int partySize = 8,
+            System.Func<JudgementEvent, bool> excluded = null)
         {
             _partySize = partySize;
-            foreach (var judgement in (recorded ?? new JudgementEvent[0]).Where(j => j?.Name != null && j.T >= fromTime).OrderBy(j => j.T))
+            foreach (var judgement in (recorded ?? new JudgementEvent[0])
+                .Where(j => j?.Name != null && j.T >= fromTime && excluded?.Invoke(j) != true).OrderBy(j => j.T))
             {
                 if (!_recorded.TryGetValue(judgement.Name, out var list))
                     _recorded[judgement.Name] = list = new List<JudgementEvent>();

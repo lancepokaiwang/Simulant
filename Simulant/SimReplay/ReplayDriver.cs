@@ -122,11 +122,12 @@ namespace Simulant.SimReplay
             var t = _playback.RecordedNow;
             // 段落結尾或紀錄結尾；從段落開始時，單獨的預設演完之後不久也停（最終審查 I-2）。
             var completedAt = _playback.CompletedAt;
-            if (t >= ReplaySegments.StopAt(_playback.Record, _playback.StartSegment, completedAt))
+            var standalone = _playback.IsStandaloneStart;
+            if (t >= ReplaySegments.StopAt(_playback.Record, _playback.StartSegment, completedAt, toRecordEnd: !standalone))
             {
                 _ended = true;
-                // 從段落開始而且還沒演完時，停下來的原因是到了下一段的起點，不是紀錄結尾。
-                var atSegmentEnd = !completedAt.HasValue && _playback.StartSegment != null && t < (_playback.Record.End?.T ?? double.PositiveInfinity);
+                // 從段落開始（單獨的段落預設）而且還沒演完時，停下來的原因是到了下一段的起點，不是紀錄結尾。
+                var atSegmentEnd = standalone && !completedAt.HasValue && t < (_playback.Record.End?.T ?? double.PositiveInfinity);
                 _host?.LogSim(string.Format(CultureInfo.InvariantCulture,
                     completedAt.HasValue ? "重播：段落已經演完（紀錄第 {0:0.0} 秒），結束重播。"
                     : atSegmentEnd ? "重播到達這一段的結尾（紀錄第 {0:0.0} 秒，下一段從這裡開始），結束重播。"

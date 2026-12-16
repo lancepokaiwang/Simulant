@@ -234,7 +234,10 @@ namespace Simulant.UI
                     _host.WorldGeneration != world || GetStartBlockReason() != null)
                     return;
 
-                var playback = new ReplayPlayback(_host, launch.Record, launch.FileName, start);
+                // 暫時沿用舊做法（之後改成起點計畫）：從段落開始用單獨的段落預設。
+                var playback = new ReplayPlayback(_host, launch.Record, launch.FileName,
+                    start == null ? null : new ReplayStartPlan { Start = start, Target = start.RecordedOrigin },
+                    ReplayLaunchMode.Standalone);
                 var session = preset.CreateReplaySession(_host, playback);
                 _session = session;
                 _replayStart = start;

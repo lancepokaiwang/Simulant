@@ -31,8 +31,11 @@ namespace Simulant.SimReplay
         /// 沒有結尾（插件中途關閉）時停在最後一筆軌跡。
         /// 從段落開始時，單獨的預設自己演完（completedAt，紀錄的時鐘）也停，同樣多等 <see cref="NaturalEndGrace"/> 秒。
         /// </summary>
-        internal static double StopAt(SimReplayRecord record, ReplaySegment start, double? completedAt = null)
+        /// <param name="toRecordEnd">最上層預設接續（繁中服分支，重播跳轉）：一律播到紀錄結尾，不看段落結尾與 completedAt。</param>
+        internal static double StopAt(SimReplayRecord record, ReplaySegment start, double? completedAt = null, bool toRecordEnd = false)
         {
+            if (toRecordEnd)
+                return StopAt(record, null);
             var end = record.End?.T ?? (record.Party.Count > 0 ? record.Party[record.Party.Count - 1].T : 0);
             var natural = record.End != null && (record.End.Result == "completed" || record.End.Result == "failed");
             var segmentEnd = start?.RecordedEnd;
@@ -46,8 +49,10 @@ namespace Simulant.SimReplay
         /// 結束時拿紀錄比對到哪個時間為止（紀錄的時鐘）：重播到的時間、段落結尾，以及從段落開始時單獨的預設演完的時間，取最早的。
         /// 之後的判定與失敗屬於父預設，重播不會出現，不算差異。
         /// </summary>
-        internal static double ComparisonEnd(double now, ReplaySegment start, double? completedAt)
+        internal static double ComparisonEnd(double now, ReplaySegment start, double? completedAt, bool toRecordEnd = false)
         {
+            if (toRecordEnd)
+                return now;
             var end = Math.Min(now, start?.RecordedEnd ?? double.PositiveInfinity);
             return start != null && completedAt.HasValue ? Math.Min(end, completedAt.Value) : end;
         }

@@ -905,7 +905,8 @@ namespace Simulant.Simulation
         private void LoadReplayOptions(Simulant.SimReplay.ReplayPlayback replay)
         {
             var hasRaw = replay.TryGetSavedOptions(SegmentKey, Segment?.Occurrence ?? 0, out _);
-            var fromSegment = replay.StartSegment != null;
+            // 繁中服分支（重播跳轉）：只有用單獨的段落預設時才照段落結尾的值；最上層接續時照從頭的方式載入。
+            var fromSegment = replay.IsStandaloneStart;
             if (hasRaw || !fromSegment)
                 LoadSavedOptions();
             else

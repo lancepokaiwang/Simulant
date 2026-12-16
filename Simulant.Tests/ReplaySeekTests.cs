@@ -133,5 +133,33 @@ namespace Simulant.Tests
             var ancestors = ReplaySeek.Ancestors(segments, segments.Single(s => s.Key == P11));
             Assert.Equal(new[] { (Root, 0) }, ancestors.ToArray());
         }
-    }
+    
+        [Fact]
+        public void Excluded_NewRecord_SkippedSegmentJudgements()
+        {
+            var record = P1Record();
+            var segments = ReplaySegments.Build(record, key => true);
+            var excluded = ReplaySeek.ExcludedJudgements(record, segments, segments.Single(s => s.Key == P12b));
+            Assert.True(excluded(record.Judgements[0]));
+            Assert.False(excluded(record.Judgements[2]));
+        }
+
+        [Fact]
+        public void Excluded_LegacyRecord_WindowAfterStart()
+        {
+            var record = P1Record(withSegments: false);
+            var segments = ReplaySegments.Build(record, key => true);
+            var excluded = ReplaySeek.ExcludedJudgements(record, segments, segments.Single(s => s.Key == P12b));
+            Assert.True(excluded(record.Judgements[0]));
+            Assert.False(excluded(record.Judgements[2]));
+        }
+
+        [Fact]
+        public void Excluded_FromStart_Nothing()
+        {
+            var record = P1Record();
+            var excluded = ReplaySeek.ExcludedJudgements(record, ReplaySegments.Build(record, key => true), null);
+            Assert.False(excluded(record.Judgements[0]));
+        }
+}
 }

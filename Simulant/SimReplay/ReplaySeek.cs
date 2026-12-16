@@ -147,6 +147,24 @@ namespace Simulant.SimReplay
             return ancestors;
         }
 
+        /// <summary>
+        /// 從 start 接續時不拿來比對的紀錄判定：新紀錄是被略過段落的判定；
+        /// 舊紀錄是起點零點後 <see cref="LegacyStartLead"/> 秒內的判定（可能是被略過段落的尾巴，〔推論〕寧可少報差異）。
+        /// </summary>
+        internal static Func<JudgementEvent, bool> ExcludedJudgements(SimReplayRecord record, IReadOnlyList<ReplaySegment> segments,
+            ReplaySegment start)
+        {
+            if (start == null)
+                return _ => false;
+            if (!HasSegmentJudgements(record))
+            {
+                var from = start.RecordedOrigin;
+                return judgement => judgement.T >= from && judgement.T < from + LegacyStartLead;
+            }
+            var skipped = Skipped(segments, start);
+            return judgement => judgement.SegmentKey != null && skipped.Contains((judgement.SegmentKey, judgement.SegmentOccurrence));
+        }
+
         /// <summary>這份紀錄的判定有沒有記段落（新紀錄）。</summary>
         internal static bool HasSegmentJudgements(SimReplayRecord record)
             => record?.Judgements.Any(judgement => judgement.SegmentKey != null) == true;
