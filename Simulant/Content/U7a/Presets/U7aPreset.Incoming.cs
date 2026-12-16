@@ -159,6 +159,10 @@ namespace Simulant.Content.U7a.Presets
                     : FormattableString.Invariant($"練習者職業編號 {practiceJob}，你那個位置的減傷與治療要自己按；") +
                       (state.PracticeHeals != null ? "治療量改用紀錄裡這個職業的平均。" : "紀錄裡沒有這個職業的治療量，維持外掛原本的量。");
                 _host.LogSim("【首領傷害】開啟（實驗性）。" + practice);
+                // 繁中服分支（2026-12-16）：假補師在紀錄的治療之外盡量把坦克補滿（使用者決定）。
+                ScheduleTankTopUp(state, 0);
+                _host.LogSim(FormattableString.Invariant(
+                    $"【首領傷害】假補師（H1、H2{(demo ? string.Empty : "，你那一格除外")}）在紀錄的治療之外，每 {IncomingTopUp.Interval / 2:0.##} 秒輪流補一次血量比例最低、沒滿血的坦克，每次最多補最大血量的 {IncomingTopUp.Fraction:0%}（自訂）。"));
                 BeginIncomingPhase(state, data);
             }
             catch (Exception error)
@@ -209,7 +213,9 @@ namespace Simulant.Content.U7a.Presets
                 }
             }
             _host.LogSim(FormattableString.Invariant(
-                $"【首領傷害】P{data.Number} 開始：假隊友計畫：狀態 {counts.Statuses}、演出 {counts.Casts}、治療 {counts.Heals}（其中 {counts.Anchored} 項綁在首領出招上）。"));
+                $"【首領傷害】P{data.Number} 開始：假隊友計畫：狀態 {counts.Statuses}、演出 {counts.Casts}、治療 {counts.Heals}（其中 {counts.Anchored} 項綁在首領出招上）。") +
+                (counts.Support == 0 ? string.Empty : FormattableString.Invariant(
+                    $"復樂園隊友支援 {counts.Support} 項（紀錄裡開無敵的坦克這次不照紀錄放，那位坦克沒開無敵時才上）。")));
             if (counts.SkippedSummary.Length != 0)
                 _host.LogSim("【首領傷害】替身職業和紀錄不同，略過：" + counts.SkippedSummary);
         }
@@ -917,7 +923,7 @@ namespace Simulant.Content.U7a.Presets
 
         private struct PlanCounts
         {
-            internal int Statuses, Casts, Heals, Anchored;
+            internal int Statuses, Casts, Heals, Anchored, Support;
             internal string SkippedSummary;
         }
 
@@ -966,6 +972,28 @@ namespace Simulant.Content.U7a.Presets
                 else
                     Add(planned.At, () => PlayIncomingStatus(state, copy));
                 counts.Statuses++;
+            }
+
+            // 繁中服分支（2026-12-16）：P5 復樂園，紀錄裡開無敵的那位坦克不照紀錄放時（練習者本人，或職業不符的示範替身），
+            // 假隊友照另一輪的方式幫他上減傷和盾（WingSupportData）。上之前那位坦克已經有無敵或保命狀態就不上（PlayWingSupport）。
+            if (phase.Number == 5)
+            {
+                foreach (var invuln in WingSupportData.Invulns)
+                {
+                    if (Allowed(new PlanItem(invuln.At, invuln.Tank, invuln.Tank, invuln.Status, 0), false, out _))
+                        continue; // 紀錄的無敵會照放，和紀錄一樣不需要支援。
+                    foreach (var item in WingSupportData.Items)
+                    {
+                        if (item.Tank != invuln.Tank || item.Hit != invuln.Hit)
+                            continue;
+                        var planned = WingSupportData.ToPlanned(item, phase.HitStarts);
+                        if (!Allowed(ToPlanItem(planned), false, out _))
+                            continue; // 來源是練習者本人：自己的技能自己按。
+                        var copy = planned;
+                        AddAnchored(state, anchors, token, planned.At, planned.Anchor, () => PlayWingSupport(state, copy));
+                        counts.Support++;
+                    }
+                }
             }
 
             foreach (var cast in phase.Casts)
@@ -1029,6 +1057,77 @@ namespace Simulant.Content.U7a.Presets
             counts.SkippedSummary = summary;
             counts.Anchored = anchors.Values.Sum(list => list.Count);
             return counts;
+        }
+
+        /// <summary>
+        /// 復樂園的隊友支援（ScheduleIncomingPlan 排的）：目標坦克身上已經有無敵或保命狀態（自己開了）就不上；
+        /// 每一輪第一次真的上的時候寫一行日誌。其餘同 PlayIncomingStatus。繁中服分支（2026-12-16）。
+        /// </summary>
+        private void PlayWingSupport(IncomingState state, PlannedStatus planned)
+        {
+            if (!state.Active || !IsAlive(planned.Target))
+                return;
+            var statuses = ReadIncomingStatuses(state, Scene.Party[planned.Target]);
+            foreach (var id in statuses.Ids)
+            {
+                if (FruIncomingData.Mitigations.TryGetValue(id, out var entry) && entry.Special != MitigationSpecial.None)
+                    return;
+            }
+            PlayIncomingStatus(state, planned);
+            if (state.WingSupportLogged.TryAdd(planned.Anchor.Hit, 0))
+            {
+                var round = planned.Anchor.Hit == WingSupportData.FirstRoundHit ? "第一輪" : "第二輪";
+                var other = planned.Anchor.Hit == WingSupportData.FirstRoundHit ? "第二輪" : "第一輪";
+                var tank = SlotLabels[planned.Target];
+                _host.LogSim($"【首領傷害】復樂園{round}：{tank} 沒有開無敵（紀錄裡這一輪 {tank} 開了），假隊友照{other}的方式幫 {tank} 上減傷和盾。");
+            }
+        }
+
+        // ── 假補師把坦克補滿（繁中服分支，2026-12-16）──
+        // 使用者回報：自己當 ST，復樂園第一輪開全減，吃完第一下後補師沒補，第二下當場死。假隊友的治療只照紀錄的時間和量重播，
+        // 紀錄裡那位坦克開了無敵沒掉血，補師就沒補他。使用者決定：假補師盡量把坦克補滿。規則與數值見 IncomingTopUp（〔自訂〕）。
+        // 在紀錄的治療之外另外補，不分階段，一直跑到關閉；練習者本人是補師（不是示範模式）時那一位不代補。
+
+        /// <summary>每 IncomingTopUp.Interval ÷ 2 秒輪到下一位補師（H1、H2 交替），補血量比例最低、沒滿血的坦克；關閉後不再排下一次。</summary>
+        private void ScheduleTankTopUp(IncomingState state, int healerIndex)
+        {
+            Scheduler.Schedule(Scheduler.ElapsedSeconds + IncomingTopUp.Interval / 2, () =>
+            {
+                if (!state.Active)
+                    return;
+                try
+                {
+                    TopUpTank(state, IncomingTopUp.HealerSlots[healerIndex]);
+                }
+                catch (Exception error)
+                {
+                    if (state.TopUpWarned.TryAdd(0, 0))
+                        _host.LogWarning("【首領傷害】假補師補坦克失敗（只記一次）：" + error.Message);
+                }
+                ScheduleTankTopUp(state, (healerIndex + 1) % IncomingTopUp.HealerSlots.Length);
+            }, "首領傷害：假補師補坦克");
+        }
+
+        private void TopUpTank(IncomingState state, int healer)
+        {
+            if (!IncomingTopUp.Acts(healer, state.PracticeSlot, state.Demo) || !IsAlive(healer))
+                return;
+            var tanks = new List<TankHp>();
+            foreach (var slot in IncomingTopUp.TankSlots)
+            {
+                var alive = IsAlive(slot);
+                var entity = alive ? Scene.Party[slot].Entity : null;
+                tanks.Add(new TankHp(slot, alive, alive ? entity.HP : 0, alive ? entity.MaxHP : 0));
+            }
+            var picked = IncomingTopUp.PickTank(tanks);
+            if (picked < 0)
+                return;
+            var target = Scene.Party[picked];
+            var amount = (uint)Math.Round(IncomingTopUp.Amount(target.Entity.HP, target.Entity.MaxHP));
+            if (amount == 0)
+                return;
+            PlayerActionRules.RestoreHp(target.Entity, amount);
+            ShowIncomingNumber(state, target, 0, true, amount, Scene.Party[healer].Id);
         }
 
         // ── 綁定在首領出招上的計畫項目 ──
@@ -1443,6 +1542,10 @@ namespace Simulant.Content.U7a.Presets
             internal IncomingHitCounter Hits = new IncomingHitCounter(1.0);
             /// <summary>已經寫過「沒有第二個首領」的階段 token（每個階段只記一次；只在排程器的執行緒讀寫）。</summary>
             internal int SecondBossWarnedToken;
+            /// <summary>復樂園隊友支援已經寫過日誌的那一輪（孤翼的第一次出招編號）。繁中服分支（2026-12-16）。</summary>
+            internal readonly ConcurrentDictionary<int, byte> WingSupportLogged = new ConcurrentDictionary<int, byte>();
+            /// <summary>假補師補坦克失敗的警告只記一次。繁中服分支（2026-12-16）。</summary>
+            internal readonly ConcurrentDictionary<int, byte> TopUpWarned = new ConcurrentDictionary<int, byte>();
         }
 
         private sealed class AnchoredItem
