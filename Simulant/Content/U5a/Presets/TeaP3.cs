@@ -1,0 +1,1951 @@
+using Simulant.Content.U5a.Data;
+using Simulant.Core;
+using Simulant.Core.Environment;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using static Simulant.Content.U5a.Data.TeaP3Data;
+
+namespace Simulant.Content.U5a.Presets
+{
+    /// <summary>
+    /// 絕亞 P3 完整（至尊亞歷山大），繁中服分支新增（2026-12-16）。
+    /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔：第 6 次開怪（完整的一場）為主，第 3 次（次元斷絕全滅）交叉比對。
+    /// 時間軸的零點是至尊亞歷山大開始讀時間停止（<see cref="TeaSchedule.P3"/>＝278.63），+303.05 是 P4 的零點（<see cref="TeaSchedule.P4"/>）。
+    /// 各機制的位置、分配與範圍的純計算在 Data/TeaP3Data.cs（有單元測試）；這裡只排時間軸、演出與判定。
+    /// 模擬隊員的站位照第 6 次的打法；記錄檔看不出來的部分標〔推論〕或〔自訂〕。
+    /// </summary>
+    [PhaseSelectionOrder(3.0)]
+    internal sealed class TeaP3 : TeaPreset
+    {
+        /// <summary>本預設最多同時用到的輔助施法者數量（全程串接時取各階段的最大值）。</summary>
+        internal const int HelperCount = 10;
+
+        public TeaP3() : base(HelperCount)
+        {
+        }
+
+        public override PhaseData Phase => Scene.P3时停;
+        public override string Name => "P3 完整（至尊亞歷山大）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
+        public override string Description =>
+            "依使用者的 ACT 記錄檔重現絕亞 P3：時間停止 → 神罰射線（ST）→ 時空潛行 → 神罰射線（MT）→ 次元斷絕 → 百萬神聖 → 召喚亞歷山大 → 神聖審判，" +
+            "從至尊亞歷山大讀時間停止開始，約 5 分鐘。可以從各機制前幾秒開始練習。\n\n" +
+            "每輪隨機：時間停止的判決、時空潛行至尊亞歷山大在南或北與最後出現在東北或西北、電漿球與審判結晶的人、時空潛行的判決（ST 固定拿禁止接近）、" +
+            "次元斷絕的編號與水池方向、淨化射線與計數的點名。\n\n" +
+            "判定：易傷時再被打到陣亡（有記錄檔證據的例外寫在程式註解）；神罰射線之後的神聖火焰一定要開無敵（看你身上真正的無敵狀態，" +
+            "行屍走肉觸發後的 10 秒也算）；神聖審判先打 CC、再打 BJ、再把至尊亞歷山大打到 1 血；最後的神聖審判要有坦克三級極限技，你是坦克時要自己開。\n\n" +
+            "和實戰不同：時間停止若無法鎖住你的移動，改用凍結那一刻的位置判定並提示；夏諾雅的兩句話用聊天訊息顯示；" +
+            "電漿球追人、真心吸收結晶、CC 與 BJ 的瞬移是近似的演出；乙太炸彈留下的水池（加重）與結晶破碎的距離衰減沒有做；計數人數不對、懺悔水池沒人踩、" +
+            "十字聖禮、雷射戰輪的後果是推論。尚未在遊戲中實測。";
+
+        private static readonly (string Name, double At)[] SectionList =
+        {
+            ("從頭開始（時間停止）", 0.0),
+            ("神罰射線（第一輪）", 23.0),
+            ("時空潛行", 42.05),
+            ("神罰射線（第二輪）", 112.5),
+            ("次元斷絕", 133.43),
+            ("次元斷絕結算（末世宣言、淨化射線）", 160.7),
+            ("神聖審判", 204.83),
+        };
+
+        private const int SectionBeam1 = 1, SectionInception = 2, SectionBeam2 = 3, SectionWormhole = 4, SectionWormholeResolve = 5, SectionJudgment = 6;
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            Role8Option(),
+            SectionOption(SectionList.Select(section => section.Name).ToArray()),
+            DamageOption(),
+        };
+
+        protected override IReadOnlyList<(string Name, double At)> Sections => SectionList;
+
+        // 單獨從頭練習時，零點前 6.34 秒有 P2→P3 的轉場（場地效果、臺詞、首領出現），所以多留幾秒。
+        protected override double OpeningLeadIn => StartSection == 0 && !Embedded ? 7 : 2;
+
+        /// <summary>〔記錄檔〕P4 的零點（音樂 2D6）是本階段的 +303.05。</summary>
+        internal override double EmbedDuration => EndsAt;
+
+        private const double EndsAt = 303.05;
+
+        // ── 實體 ──
+
+        private const string AlexanderKey = "AlexanderPrime", CruiseChaserKey = "CruiseChaser", BruteJusticeKey = "BruteJustice";
+        private const string ShanoaKey = "Shanoa", TrueHeartKey = "TrueHeart";
+        private static string SphereKey(int index) => "Plasmasphere" + (index + 1);
+        private static string CrystalKey(int index) => "JudgmentCrystal" + (index + 1);
+        private static string ChakramKey(int index) => "SteamChakram" + (index + 1);
+
+        private SimActor Ap => Actor(AlexanderKey);
+        private SimActor Cc => Actor(CruiseChaserKey);
+        private SimActor Bj => Actor(BruteJusticeKey);
+
+        private IEnumerable<SimActor> MechanicActors
+            => new[] { ShanoaKey, TrueHeartKey }
+                .Concat(Enumerable.Range(0, 4).Select(SphereKey))
+                .Concat(Enumerable.Range(0, 4).Select(CrystalKey))
+                .Concat(Enumerable.Range(0, 2).Select(ChakramKey))
+                .Select(Actor)
+                .Where(actor => actor != null);
+
+        /// <summary>〔記錄檔〕ActorControl 0197 的參數：1E43 出現、1E39 消失。</summary>
+        private const uint AppearTimeline = 0x1E43, VanishTimeline = 0x1E39;
+        private const double VanishSeconds = 0.6;
+
+        protected override void PrepareActors(Action ready)
+        {
+            var actors = new List<(string, Action<Action<SimActor>>)>
+            {
+                Boss(AlexanderKey, Scene.AlexanderPrimeBase, Scene.AlexanderPrimeName, Scene.AlexanderPrimeHp),
+                Boss(CruiseChaserKey, Scene.CruiseChaserBase, Scene.CruiseChaserName, Scene.CruiseChaserHp),
+                Boss(BruteJusticeKey, Scene.BruteJusticeBase, Scene.BruteJusticeName, Scene.BruteJusticeHp),
+                Mechanic(ShanoaKey, Scene.ShanoaBase, Scene.ShanoaName),
+                Mechanic(TrueHeartKey, Scene.TrueHeartBase, Scene.TrueHeartName, Scene.TrueHeartHp),
+            };
+            for (var i = 0; i < 4; i++)
+            {
+                actors.Add(Mechanic(SphereKey(i), Scene.PlasmasphereBase, Scene.PlasmasphereName));
+                actors.Add(Mechanic(CrystalKey(i), Scene.JudgmentCrystalBase, Scene.JudgmentCrystalName));
+            }
+            for (var i = 0; i < 2; i++)
+                actors.Add(Mechanic(ChakramKey(i), Scene.SteamChakramBase, Scene.SteamChakramName));
+            AcquireAll(ready, actors.ToArray());
+        }
+
+        // ── 每輪的隨機結果 ──
+
+        private Verdict[] _temporal = new Verdict[8];
+        private bool _alexanderNorth;
+        private int[] _sphereTargets = { 0, 1, 2, 3 };
+        private int[] _crystalOf = Enumerable.Repeat(-1, 8).ToArray();
+        private bool _appearEast;
+        private Verdict[] _inception = new Verdict[8];
+        private int[] _numbers = { 1, 2, 3, 4, 5, 6, 7, 8 };
+        private bool _westPoolSouth;
+        private int _rayTarget;
+        private int[] _enumerationTargets = { 4, 5 };
+
+        // ── 每輪的進行狀態 ──
+
+        private Vector2?[] _frozen;
+        private bool _freezeLocked = true;
+        private int _beamTarget = -1;
+        private readonly double[] _walkingDeadUntil = new double[8];
+        private readonly bool[] _invulnerabilityFailed = new bool[8];
+        private readonly HashSet<int> _bladeTargets = new HashSet<int>();
+        private readonly Vector2[] _spherePosition = new Vector2[4];
+        private readonly bool[] _sphereDone = new bool[4];
+        private readonly Vector2?[] _crystalPosition = new Vector2?[4];
+        private Vector2 _landing;
+        private Vector2 _cruiseChaserPosition;
+        private TeaBossHealth _alexanderHealth, _cruiseChaserHealth, _bruteJusticeHealth;
+        private bool _cruiseChaserDefeated, _bruteJusticeDefeated, _alexanderAtOne;
+        private double? _limitBreakSeenAt;
+        private bool _limitBreakSimulationFailed;
+
+        protected override void PrepareExercise()
+        {
+            var random = Random ?? new Random();
+            _temporal = TemporalVerdicts(random);
+            _alexanderNorth = random.Next(2) == 0;
+            // 電漿球指向的 4 人與審判結晶的 4 人：遊戲隨機〔記錄檔：兩次沒有規則〕；結晶誰站哪一格是〔自訂〕（AssignCrystals）。
+            var order = Shuffle(Enumerable.Range(0, 8).ToArray(), random);
+            _sphereTargets = order.Take(4).ToArray();
+            _crystalOf = AssignCrystals(order.Skip(4));
+            _appearEast = random.Next(2) == 0;
+            _inception = InceptionVerdicts(random);
+            _numbers = WormholeNumbers(random);
+            _westPoolSouth = random.Next(2) == 0;
+            // 〔記錄檔〕淨化射線兩次都點 DPS（第 6 次 D1、第 3 次 D2），樣本太少，這裡八人都可能〔推論〕。
+            _rayTarget = random.Next(8);
+            // 〔記錄檔〕計數兩次都點兩名 DPS〔推論：只點 DPS〕。
+            var dps = Shuffle(new[] { 4, 5, 6, 7 }, random);
+            _enumerationTargets = new[] { dps[0], dps[1] };
+
+            _frozen = null;
+            _freezeLocked = true;
+            _beamTarget = -1;
+            Array.Clear(_walkingDeadUntil, 0, _walkingDeadUntil.Length);
+            Array.Clear(_invulnerabilityFailed, 0, _invulnerabilityFailed.Length);
+            _bladeTargets.Clear();
+            Array.Clear(_spherePosition, 0, _spherePosition.Length);
+            Array.Clear(_sphereDone, 0, _sphereDone.Length);
+            Array.Clear(_crystalPosition, 0, _crystalPosition.Length);
+            _landing = Vector2.Zero;
+            _cruiseChaserPosition = WormholeCruiseChaser;
+            _alexanderHealth = _cruiseChaserHealth = _bruteJusticeHealth = null;
+            _cruiseChaserDefeated = _bruteJusticeDefeated = _alexanderAtOne = false;
+            _limitBreakSeenAt = null;
+            _limitBreakSimulationFailed = false;
+        }
+
+        // ── 隊員開場位置 ──
+
+        protected override SimPosition InitialPartyPosition(int slot, int section)
+        {
+            switch (section)
+            {
+                case SectionBeam1:
+                case SectionWormhole:
+                    return Spot(World(BeamSpot(slot, 1)), 0.4f);
+                case SectionInception:
+                case SectionBeam2:
+                    return Spot(World(BeamSpot(slot, 0)), 0.4f);
+                case SectionWormholeResolve:
+                    var plan = WormholePlan(_numbers[slot], _westPoolSouth);
+                    return Spot(World(PlannedPosition(plan, SectionList[SectionWormholeResolve].At - SectionLeadIn, plan[0].Spot)), 0.2f);
+                case SectionJudgment:
+                    return Spot(World(MegaholySpot(slot)), 0.4f);
+                default:
+                    // 〔自訂〕P2 結束時全隊在場中偏南。
+                    return base.InitialPartyPosition(slot, section);
+            }
+        }
+
+        // ── 零點前（只在單獨從頭練習時）──
+
+        protected override void BeforeMainTimeline()
+        {
+            // 〔記錄檔〕−6.34 場地效果（7 號播放 2／保存 4、2 號 P3 地板播放 2／保存 1）。
+            ScheduleAtOrNow(-6.34, () =>
+            {
+                MapEffect(7, 2, 4);
+                MapEffect(2, 2, 1);
+            }, "P2→P3 轉場：場地效果");
+            // 〔記錄檔〕267 行 BattleTalk 24005 在 274.3（P3 −4.33）。
+            ScheduleAtOrNow(-4.33, () => Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, Ap), "至尊亞歷山大登場臺詞");
+            // 〔記錄檔〕−3.25 至尊亞歷山大出現在 (100,88)、CC 在 (106,100)、BJ 在 (94,100)，面向南，播放出現動作。
+            ScheduleAtOrNow(-3.25, () => PlaceTemporalBosses(appear: true), "至尊亞歷山大、CC、BJ 出現");
+        }
+
+        // ── 時間軸 ──
+
+        protected override SimTimeline BuildExercise()
+        {
+            var timeline = new SimTimeline();
+            timeline.At(0, Setup, SetupPrefix + "場地、首領、仇恨與狀態");
+            foreach (var at in AutoAttackTimes)
+                timeline.At(at, () => AutoAttack(Ap, ActionId.未命名_497C), "至尊亞歷山大普攻");
+            TemporalStasis(timeline);
+            BeamRound(timeline, 1, tank: 1, provokeAt: 21.18, castAt: 24.49, hitAt: 29.45, invulnerabilityAt: 32.35,
+                flames: new[] { 32.62, 34.72, 36.82 }, handBackAt: 37.49);
+            Inception(timeline);
+            BeamRound(timeline, 2, tank: 0, provokeAt: 109.18, castAt: 113.92, hitAt: 118.88, invulnerabilityAt: 123.75,
+                flames: new[] { 124.05, 126.15, 128.25 }, handBackAt: 129.19);
+            timeline.At(130.57, () =>
+            {
+                SimulatedShirk(0, 1);
+                if (Self == 0 && IsAlive(Self) && !IsSimulated(Self))
+                    Hint("【神罰射線（第二輪）】ST 已接回仇恨：請對 ST 用退避（記錄檔 MT 在這時退避）。");
+            }, "MT 退避");
+            Wormhole(timeline);
+            Megaholy(timeline);
+            Judgment(timeline);
+            timeline.At(EndsAt, End, "P3 結束");
+            return timeline;
+        }
+
+        /// <summary>〔記錄檔〕至尊亞歷山大的普攻 497C（打當前目標）的時間。</summary>
+        private static readonly double[] AutoAttackTimes =
+            { 31.50, 38.83, 41.87, 109.81, 112.85, 120.89, 123.92, 130.26, 133.30, 183.05, 186.09, 193.14, 200.19, 203.23 };
+
+        /// <summary>
+        /// 零點的設定節點：從中途的段落開始時，把首領、場地、仇恨與已經拿到的狀態擺成那個時候的樣子。從頭開始時只擺時間停止的首領。
+        /// </summary>
+        private void Setup()
+        {
+            var section = StartSection;
+            var ap = Ap;
+            foreach (var actor in MechanicActors)
+                HideMechanic(actor);
+
+            // 單獨從頭開始時，轉場的場地效果已經在零點前播過；串接或從中途開始時在這裡換成 P3 的場地。
+            if (section > 0 || Embedded)
+                SwitchEnvironment(Scene.P3, music: false);
+            // 〔記錄檔〕時間停止的音樂 2D4 在 +7.98、之後是 2D5（原作者 Scene 的 P3）。
+            if (section > 0)
+                Bgm(Scene.P3.BGM);
+
+            switch (section)
+            {
+                case 0:
+                    // 串接時零點前的轉場（−6.34～0）落在上一個階段的時間裡，P3 排不到：首領在零點才出現，臺詞也延到零點播放〔自訂〕。
+                    PlaceTemporalBosses(appear: Embedded);
+                    if (Embedded)
+                        Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, ap);
+                    break;
+                case SectionWormholeResolve:
+                    SetupWormholeResolve();
+                    break;
+                default:
+                    ShowBoss(ap, Center, 0, true);
+                    HideBoss(Cc);
+                    HideBoss(Bj);
+                    break;
+            }
+
+            if (section > 0)
+                Engage(ap);
+            // 〔記錄檔〕+129.19 ST 挑釁之後到 P3 結束都是 ST 拿仇恨。
+            if (section >= SectionWormhole && ap != null && ap.IsActive)
+                ap.SetPartyEnmity(85, 100, 20, 20, 25, 25, 25, 25);
+            if (section == SectionWormholeResolve && ap != null && ap.IsActive)
+                ap.FollowTopEnmity = EnmityFollowMode.Disabled;
+            // 〔記錄檔〕+94.02 全員獲得英格瑪秘典（9999 秒，P4 要用）。
+            if (section >= SectionBeam2)
+                foreach (var slot in AliveSlots.ToArray())
+                    Status(slot, StatusId.英格瑪秘典_862, 0, ap);
+
+            // 〔記錄檔〕至尊亞歷山大的血量照第 6 次的輸出；記錄檔裡最後剩 1 血，不會歸零，所以 DPS 檢查由本預設自己判斷（AlexanderCheck）。
+            _alexanderHealth = TrackHealth("至尊亞歷山大", ap, TeaDamageData.AlexanderPrime, deadline: double.PositiveInfinity);
+        }
+
+        private void PlaceTemporalBosses(bool appear)
+        {
+            var bosses = new[] { (Ap, TemporalAlexander), (Cc, TemporalCruiseChaser), (Bj, TemporalBruteJustice) };
+            foreach (var (boss, position) in bosses)
+            {
+                if (boss == null || !boss.IsActive)
+                    continue;
+                RestoreBoss(boss);
+                ShowBoss(boss, World(position), 0, false);
+                boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+                if (appear)
+                    Play(boss, AppearTimeline);
+            }
+        }
+
+        private void Appear(SimActor boss, Vector2 position, float heading, bool targetable = false)
+        {
+            if (boss == null || !boss.IsActive)
+                return;
+            ShowBoss(boss, World(position), heading, targetable);
+            Play(boss, AppearTimeline);
+        }
+
+        private void Vanish(SimActor boss)
+        {
+            if (boss == null || !boss.IsActive)
+                return;
+            boss.SetTargetable(false);
+            Play(boss, VanishTimeline);
+            Scheduler.ScheduleAfter(VanishSeconds, () => HideBoss(boss), "首領消失");
+        }
+
+        private static void Turn(SimActor actor, float heading)
+        {
+            if (actor != null && actor.IsActive)
+                actor.ActorSetPos(actor.Pos3D, heading);
+        }
+
+        // ── 走位 ──
+
+        /// <summary>模擬隊員（含示範替身）立刻出發到 position（以場地中心為原點），到了之後停到 hold（時間軸秒數）。</summary>
+        private void Go(int slot, Vector2 position, double hold, float radius = 0.3f)
+        {
+            if (!IsAlive(slot))
+                return;
+            var from = Scene.Party[slot].Pos - Center;
+            var arrive = Now + Vector2.Distance(from, position) / RunSpeed + 0.5;
+            Move(slot, Spot(World(position), radius), arrive, Math.Max(arrive, hold), urgent: true);
+        }
+
+        private void GoAll(Func<int, Vector2> position, double hold, float radius = 0.3f)
+        {
+            for (var slot = 0; slot < Scene.Party.Count && slot < 8; slot++)
+                Go(slot, position(slot), hold, radius);
+        }
+
+        /// <summary>給練習者看的提示（示範模式下不顯示）。</summary>
+        private void Hint(string message)
+        {
+            if (!IsDemo)
+                GameChat.SendEcho(message, playSound: false);
+        }
+
+        /// <summary>以北為上的八個方位。</summary>
+        private static string Direction(Vector2 position)
+        {
+            var names = new[] { "北", "東北", "東", "東南", "南", "西南", "西", "西北" };
+            var angle = Math.Atan2(position.X, -position.Y);
+            var index = (int)Math.Round(angle / (Math.PI / 4));
+            return names[(index % 8 + 8) % 8];
+        }
+
+        // ── 判定的共用 ──
+
+        private static int[] Hits(ActionArea area, Vector2 origin, float heading, Vector2?[] positions)
+            => Enumerable.Range(0, positions.Length)
+                .Where(slot => positions[slot].HasValue && area.Contains(positions[slot].Value, origin, heading))
+                .ToArray();
+
+        /// <summary>目標照 kind 的規則吃這一下；其他被打到的人是被波及（回報失誤）。</summary>
+        private void JudgeHits(IEnumerable<int> hits, int target, string mechanic, string strayReason, HitKind kind, SimActor source,
+            Action<int> apply)
+        {
+            foreach (var slot in hits.ToArray())
+            {
+                if (slot == target)
+                    TakeIntendedHit(slot, mechanic, kind, source, apply);
+                else
+                    TakeStrayHit(slot, mechanic, strayReason, kind, source, apply: apply);
+            }
+        }
+
+        private Action<int> VulnerabilityApplier(SimActor source, float magic, float physical)
+            => slot =>
+            {
+                Status(slot, StatusId.魔法受傷加重, magic, source);
+                Status(slot, StatusId.物理受傷加重, physical, source);
+            };
+
+        private void ClearAll(int slot, StatusId status)
+        {
+            for (var i = 0; i < 4 && slot < Scene.Party.Count && Scene.Party[slot].IsActive && Scene.Party[slot].Entity.HasStatus(status); i++)
+                ClearStatus(slot, status);
+        }
+
+        private static StatusId? VerdictStatus(Verdict verdict)
+        {
+            switch (verdict)
+            {
+                case Verdict.Restraining:
+                    return StatusId.判決確定禁止接近命令;
+                case Verdict.HouseArrest:
+                    return StatusId.判決確定強制接近命令;
+                case Verdict.Aggravated:
+                    return StatusId.判決確定加重罪;
+                case Verdict.Shared:
+                    return StatusId.判決確定集團罪;
+                default:
+                    return null;
+            }
+        }
+
+        private static string VerdictName(Verdict verdict)
+        {
+            switch (verdict)
+            {
+                case Verdict.Restraining:
+                    return "禁止接近命令";
+                case Verdict.HouseArrest:
+                    return "強制接近命令";
+                case Verdict.Aggravated:
+                    return "加重罪";
+                case Verdict.Shared:
+                    return "集團罪";
+                default:
+                    return "沒有判決";
+            }
+        }
+
+        /// <summary>〔記錄檔〕連線編號：禁止接近 001D、強制接近 001C。</summary>
+        private const uint RestrainingTether = 0x1D, HouseArrestTether = 0x1C;
+
+        private void GiveVerdicts(Verdict[] verdicts, SimActor source)
+        {
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var status = VerdictStatus(verdicts[slot]);
+                if (status.HasValue)
+                    Status(slot, status.Value, 0, source);
+            }
+            TetherPair(verdicts, Verdict.Restraining, RestrainingTether);
+            TetherPair(verdicts, Verdict.HouseArrest, HouseArrestTether);
+        }
+
+        private void TetherPair(Verdict[] verdicts, Verdict kind, uint tether)
+        {
+            var pair = Enumerable.Range(0, 8).Where(slot => verdicts[slot] == kind).ToArray();
+            if (pair.Length == 2 && IsAlive(pair[0]) && IsAlive(pair[1]))
+                Tether(Scene.Party[pair[0]], Scene.Party[pair[1]], tether);
+        }
+
+        private void ClearVerdicts(Verdict[] verdicts)
+        {
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var status = VerdictStatus(verdicts[slot]);
+                if (status.HasValue)
+                    ClearAll(slot, status.Value);
+                if (slot < Scene.Party.Count)
+                    Untether(Scene.Party[slot]);
+            }
+        }
+
+        /// <summary>
+        /// 誓約神判（4863）：連線的兩人距離不對就雙雙陣亡〔BossMod：TEAEnums 的註解，強制接近 5.34 米、禁止接近 25.45 米都致死；記錄檔只有成功時傷害 1〕。
+        /// </summary>
+        private void ResolveTether(Verdict[] verdicts, Verdict kind, Vector2?[] positions, int helper)
+        {
+            var pair = Enumerable.Range(0, 8).Where(slot => verdicts[slot] == kind).ToArray();
+            if (pair.Length != 2 || !positions[pair[0]].HasValue || !positions[pair[1]].HasValue)
+                return;
+            var distance = Vector2.Distance(positions[pair[0]].Value, positions[pair[1]].Value);
+            for (var i = 0; i < 2; i++)
+                Scene.TargetEffect(ActionId.誓約神判, pair[i], PartyActors(new[] { pair[i] }), helper + i);
+            if (TetherSatisfied(kind, distance))
+                return;
+            var reason = kind == Verdict.Restraining
+                ? FormattableString.Invariant($"禁止接近命令的兩人只相距 {distance:0.0} 米（要 {RestrainingMinDistance:0} 米以上）。")
+                : FormattableString.Invariant($"強制接近命令的兩人相距 {distance:0.0} 米（要 {HouseArrestMaxDistance:0} 米以內）。");
+            foreach (var slot in pair)
+                PunishHit(slot, "誓約神判", reason, Ap, lethal: true);
+        }
+
+        // ── 時間停止（0～+19.22）──
+
+        private void TemporalStasis(SimTimeline timeline)
+        {
+            timeline.At(0, () => CastFrom(Ap, ActionId.時間停止, 7.7f), "至尊亞歷山大讀時間停止");
+            // 〔記錄檔〕判決的狀態與連線在 −0.09 出現（9999 秒，+10.93 消失），這裡放在零點（串接時也會給）。
+            timeline.At(0, () =>
+            {
+                GiveVerdicts(_temporal, Ap);
+                if (IsAlive(Self))
+                    Hint($"【時間停止】你的判決：{VerdictName(_temporal[Self])}。" + TemporalAdvice(_temporal[Self], IsTankHealer(Self)));
+            }, "時間停止：判決與連線");
+            timeline.At(0.5, () => GoAll(slot => TemporalSpot(_temporal[slot], IsTankHealer(slot)), 18.6),
+                "時間停止：模擬隊員就位");
+            timeline.At(7.98, () => Bgm(Scene.P3时停.BGM), "時間停止的音樂");
+            timeline.At(FreezeStart, Freeze, "時間停止：全員凍結");
+            timeline.At(10.93, () => ClearVerdicts(_temporal), "時間停止：判決狀態消失");
+            timeline.At(11.02, ResolveTemporalVerdicts, "時間停止：誓約神判、重罰神判");
+            timeline.At(13.02, () => TemporalAlphaSword(), "時間停止：CC 阿爾法之劍 1");
+            timeline.At(13.29, () => TemporalFlamethrower(), "時間停止：BJ 大火炎放射 1");
+            timeline.At(14.09, () => TemporalAlphaSword(), "時間停止：CC 阿爾法之劍 2");
+            timeline.At(14.82, () => Vanish(Ap), "至尊亞歷山大消失");
+            timeline.At(15.16, () => TemporalAlphaSword(), "時間停止：CC 阿爾法之劍 3");
+            timeline.At(15.60, () => TemporalFlamethrower(), "時間停止：BJ 大火炎放射 2");
+            timeline.At(16.77, () => Vanish(Cc), "CC 消失");
+            timeline.At(FreezeEnd, Unfreeze, "時間停止解除");
+            timeline.At(18.6, () => GoAll(slot => BeamSpot(slot, 1), 53.5), "神罰射線（第一輪）：模擬隊員就位");
+            timeline.At(18.74, () => Vanish(Bj), "BJ 消失");
+            timeline.At(19.05, () => Appear(Ap, Vector2.Zero, 0), "至尊亞歷山大出現在中心");
+            timeline.At(19.22, () =>
+            {
+                var ap = Ap;
+                if (ap == null || !ap.IsActive)
+                    return;
+                ap.SetTargetable(true);
+                Engage(ap);
+            }, "至尊亞歷山大可選中");
+        }
+
+        private static string TemporalAdvice(Verdict verdict, bool tankHealer)
+        {
+            switch (verdict)
+            {
+                case Verdict.Restraining:
+                    return tankHealer ? "和連線的 DPS 拉開 30 米以上：你站最西邊（D 外側）。" : "和連線的坦補拉開 30 米以上：你站最東邊，吃 CC 第三刀。";
+                case Verdict.Aggravated:
+                    return "身上會有易傷：躲到最西邊，離 CC、BJ 都遠。";
+                case Verdict.HouseArrest:
+                    return tankHealer ? "和連線的人靠在一起：站 CC（東側那隻）旁邊偏北，吃 CC 的刀。" : "和連線的人靠在一起：站 CC（東側那隻）旁邊偏南，吃 CC 的刀。";
+                default:
+                    return tankHealer ? "站 BJ（西側那隻）旁邊偏北，吃大火炎放射。" : "站 BJ（西側那隻）旁邊偏南，吃大火炎放射。";
+            }
+        }
+
+        private void Freeze()
+        {
+            // 〔記錄檔〕+9.10 全員 45F 時間停止 9 秒；場地效果 1 號播放 20／保存 10、2 號播放 80／保存 40。
+            MapEffect(1, 0x20, 0x10);
+            MapEffect(2, 0x80, 0x40);
+            _frozen = RelativePositions();
+            _bladeTargets.Clear();
+            _freezeLocked = FreezeParty(StatusId.時間停止_45F, (float)(FreezeEnd - FreezeStart), Ap);
+            if (!_freezeLocked && !IsDemo)
+                GameChat.SendEcho("【時間停止】模擬無法鎖住你的移動：請停在原地。之後的判定一律用此刻的位置，移動了會記一次失誤。", playSound: true);
+        }
+
+        /// <summary>凍結期間的判定位置：凍結那一刻的位置（之後陣亡的人不算）。</summary>
+        private Vector2?[] FrozenPositions()
+        {
+            var current = RelativePositions();
+            if (_frozen == null)
+                return current;
+            return Enumerable.Range(0, 8).Select(slot => current[slot].HasValue ? _frozen[slot] ?? current[slot] : null).ToArray();
+        }
+
+        private void Unfreeze()
+        {
+            // 〔記錄檔〕+18.10 音樂 2D5；場地效果 1 號播放 2／保存 1、2 號播放 20／保存 1。
+            Bgm(Scene.P3.BGM);
+            MapEffect(1, 2, 1);
+            MapEffect(2, 0x20, 1);
+            if (_freezeLocked || IsDemo || _frozen == null || !_frozen[Self].HasValue || !IsAlive(Self))
+                return;
+            var moved = Vector2.Distance(RelativePosition(Self).Value, _frozen[Self].Value);
+            if (moved > 1)
+                Report(MechanicError.Rule("時間停止", new[] { Self },
+                    FormattableString.Invariant($"時間停止期間移動了 {moved:0.0} 米（實戰不能移動；判定已改用凍結那一刻的位置）。")).WithAttribution(new[] { Self }));
+        }
+
+        private void ResolveTemporalVerdicts()
+        {
+            var ap = Ap;
+            var positions = FrozenPositions();
+            ResolveTether(_temporal, Verdict.Restraining, positions, 0);
+            ResolveTether(_temporal, Verdict.HouseArrest, positions, 2);
+            // 〔記錄檔〕重罰神判附加魔法受傷加重 4 秒＋物理受傷加重 11 秒，凍結期間不計時（FrozenSeconds）。
+            var now = Now;
+            var helper = 4;
+            foreach (var slot in Enumerable.Range(0, 8).Where(slot => _temporal[slot] == Verdict.Aggravated && IsAlive(slot)).ToArray())
+            {
+                Scene.TargetEffect(ActionId.重罰神判, slot, PartyActors(new[] { slot }), helper++);
+                TakeIntendedHit(slot, "重罰神判", HitKind.Default, ap, VulnerabilityApplier(ap, FrozenSeconds(4, now), FrozenSeconds(11, now)));
+            }
+        }
+
+        /// <summary>
+        /// 時間停止的阿爾法之劍〔記錄檔〕：CC 依離它最近的順序打三個人（第 6 次 H1→D1→D2），每下附加魔法＋物理受傷加重 5 秒（凍結期間不計時）。
+        /// 每一刀打「還沒被這一輪打過、離 CC 最近」的人〔推論：和記錄檔的順序一致〕。扇形範圍內的其他人是被波及。
+        /// </summary>
+        private void TemporalAlphaSword()
+        {
+            var cc = Cc;
+            var positions = FrozenPositions();
+            var target = NearestEligible(positions, TemporalCruiseChaser, slot => _bladeTargets.Contains(slot));
+            if (target < 0 || cc == null || !cc.IsActive)
+                return;
+            _bladeTargets.Add(target);
+            var heading = HeadingTo(TemporalCruiseChaser, positions[target].Value);
+            var hits = Hits(AlphaSwordArea, TemporalCruiseChaser, heading, positions);
+            Turn(cc, heading);
+            cc.ExecuteActionEffect(ActionId.阿爾法之劍_486B, Scene.Party[target], heading, PartyActors(hits));
+            var now = Now;
+            JudgeHits(hits, target, "阿爾法之劍", "被打別人的阿爾法之劍掃到。", HitKind.Default, cc,
+                VulnerabilityApplier(cc, FrozenSeconds(5, now), FrozenSeconds(5, now)));
+        }
+
+        private void TemporalFlamethrower()
+            => Flamethrower(TemporalBruteJustice, FrozenPositions(), frozen: true, groupAllowed: false);
+
+        /// <summary>
+        /// 大火炎放射（486C）：BJ 打離它最近、而且沒有火屬性耐性大幅降低的人〔推論：記錄檔裡每一下都避開有 832 的人〕，附加 832 六秒。
+        /// groupAllowed 為 true 時扇形裡的人都算該吃（時空潛行第三下打人群，記錄檔兩次都這樣，是打法）。
+        /// </summary>
+        private void Flamethrower(Vector2 origin, Vector2?[] positions, bool frozen, bool groupAllowed)
+        {
+            var bj = Bj;
+            var target = NearestEligible(positions, origin, slot => HasStatus(slot, StatusId.火屬性耐性大幅降低));
+            if (target < 0 || bj == null || !bj.IsActive)
+                return;
+            var heading = HeadingTo(origin, positions[target].Value);
+            var hits = Hits(FlamethrowerArea, origin, heading, positions);
+            Turn(bj, heading);
+            bj.ExecuteActionEffect(ActionId.大火炎放射_486C, Scene.Party[target], heading, PartyActors(hits));
+            var now = Now;
+            Action<int> apply = slot => Status(slot, StatusId.火屬性耐性大幅降低, frozen ? FrozenSeconds(6, now) : 6, bj);
+            if (groupAllowed)
+            {
+                foreach (var slot in hits)
+                    TakeIntendedHit(slot, "大火炎放射", HitKind.Flamethrower, bj, apply);
+                return;
+            }
+            JudgeHits(hits, target, "大火炎放射", "被打別人的大火炎放射燒到。", HitKind.Flamethrower, bj, apply);
+        }
+
+        // ── 神罰射線＋神聖火焰 ──
+
+        /// <summary>〔記錄檔〕行屍走肉（810）；觸發後變成死而不僵（811），模擬沒有這個轉換。</summary>
+        private const uint LivingDead = 810;
+
+        private void BeamRound(SimTimeline timeline, int round, int tank, double provokeAt, double castAt, double hitAt, double invulnerabilityAt,
+            double[] flames, double handBackAt)
+        {
+            var name = round == 1 ? "神罰射線（第一輪）" : "神罰射線（第二輪）";
+            var other = 1 - tank;
+            timeline.At(provokeAt, () =>
+            {
+                SimulatedProvoke(tank, Ap);
+                if (tank == Self && IsAlive(Self) && !IsSimulated(Self))
+                    Hint($"【{name}】你要吃神罰射線：現在挑釁至尊亞歷山大，拿到仇恨第一。");
+            }, $"{name}：{Roles[tank]} 挑釁");
+            timeline.At(castAt, () =>
+            {
+                var ap = Ap;
+                _beamTarget = SlotOf(TopEnmity(ap));
+                CastFrom(ap, ActionId.神罰射線, 4.7f, target: _beamTarget >= 0 ? Scene.Party[_beamTarget] : null);
+                if (_beamTarget == Self)
+                    Hint("【神罰射線】目標是你：之後三下神聖火焰的傷害遠超過血量，一定要開無敵。");
+            }, $"{name}：讀條（打仇恨第一）");
+            timeline.At(hitAt, ChasteningHeat, $"{name}：命中");
+            // 〔記錄檔〕第一輪 ST 在 +32.35 開神聖領域。第二輪 MT 在 +117.94 開行屍走肉，但模擬沒有死而不僵，
+            // 為了讓三下神聖火焰都在無敵時間內，模擬的 MT 改在 +123.75 開〔自訂〕。
+            timeline.At(invulnerabilityAt, UseSimulatedInvulnerability, $"{name}：模擬坦克開無敵");
+            for (var i = 0; i < flames.Length; i++)
+                timeline.At(flames[i], HolyFlame, $"{name}：神聖火焰 {i + 1}");
+            timeline.At(handBackAt, () =>
+            {
+                SimulatedProvoke(other, Ap);
+                if (other == Self && IsAlive(Self) && !IsSimulated(Self))
+                    Hint($"【{name}】神聖火焰結束：現在挑釁，把至尊亞歷山大接回來。");
+            }, $"{name}：{Roles[other]} 挑釁接回");
+        }
+
+        private void ChasteningHeat()
+        {
+            var ap = Ap;
+            if (!IsAlive(_beamTarget))
+                _beamTarget = SlotOf(TopEnmity(ap));
+            var target = _beamTarget;
+            if (target < 0 || ap == null || !ap.IsActive)
+                return;
+            var positions = RelativePositions();
+            var hits = Hits(ChasteningHeatArea, positions[target].Value, 0, positions);
+            ap.ExecuteActionEffect(ActionId.神罰射線, Scene.Party[target], null, PartyActors(hits));
+            // 〔記錄檔〕神罰射線附加魔法受傷加重 10 秒。
+            JudgeHits(hits, target, "神罰射線", "站在坦克旁邊被神罰射線打到。", HitKind.Default, ap, slot => Status(slot, StatusId.魔法受傷加重, 10, ap));
+        }
+
+        private void UseSimulatedInvulnerability()
+        {
+            var slot = _beamTarget;
+            if (!IsAlive(slot) || !IsSimulated(slot) || !IsTank(slot))
+                return;
+            var used = false;
+            try
+            {
+                used = Scene.Party[slot].UseInvulnerability();
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogWarning($"模擬的 {Roles[slot]} 開無敵失敗：{error.Message}");
+            }
+            if (used)
+                return;
+            // 模擬的限制（例如職業沒有可用的無敵）：不讓模擬隊員因此陣亡，神聖火焰不判定他。
+            _invulnerabilityFailed[slot] = true;
+            _host.LogWarning($"模擬的 {Roles[slot]} 無法開無敵，這一輪神聖火焰不判定他。");
+        }
+
+        /// <summary>
+        /// 神聖火焰（4A82）：至尊亞歷山大朝吃射線的坦克放扇形〔BossMod：DivineSpear 24.2 米、90 度〕。
+        /// 〔記錄檔〕第二輪 MT 吃到 71k→88k→100k，遠超過血量：目標沒有無敵就陣亡（規則 3），扇形裡的其他人也一樣。
+        /// 無敵看練習者身上真正的狀態；行屍走肉期間被打到時，之後 10 秒當作死而不僵仍然有效〔推論：模擬沒有這個轉換〕。
+        /// </summary>
+        private void HolyFlame()
+        {
+            var ap = Ap;
+            var target = _beamTarget;
+            if (!IsAlive(target) || ap == null || !ap.IsActive)
+                return;
+            var positions = RelativePositions();
+            var origin = ap.Pos - Center;
+            var heading = HeadingTo(origin, positions[target].Value);
+            var hits = Hits(DivineSpearArea, origin, heading, positions);
+            ap.ExecuteActionEffect(ActionId.神聖火焰, Scene.Party[target], heading, PartyActors(hits));
+            foreach (var slot in hits)
+            {
+                if (slot != target)
+                {
+                    TakeStrayHit(slot, "神聖火焰", "被神聖火焰掃到（傷害遠超過血量）。", HitKind.Default, ap, lethal: true);
+                    continue;
+                }
+                var actor = Scene.Party[slot];
+                if (actor.Entity.HasStatus(LivingDead))
+                    _walkingDeadUntil[slot] = Math.Max(_walkingDeadUntil[slot], Now + 10);
+                if (actor.JudgementInvulnerable || Now <= _walkingDeadUntil[slot] + 1e-6 || _invulnerabilityFailed[slot])
+                    continue;
+                PunishHit(slot, "神聖火焰", "神聖火焰的傷害遠超過血量（記錄檔 71k～100k），必須開無敵。", ap, lethal: true);
+            }
+        }
+
+        // ── 時空潛行（+42.05～+109.85）──
+
+        private Vector2 AlexanderInception => InceptionAlexander(_alexanderNorth);
+
+        /// <summary>電漿球的速度〔記錄檔：約 4 米／秒〕、開始移動的時間〔記錄檔：約 +59.4〕。</summary>
+        private const float SphereSpeed = 4;
+        private const double SphereMoveAt = 59.4;
+        /// <summary>電漿球撞到目標的距離：球的半徑加上隊員的半徑 0.5〔推論〕。</summary>
+        private const float SphereContactMargin = 0.5f;
+        /// <summary>〔自訂〕到 +71.5 還沒撞到目標的球在原地爆炸（記錄檔最晚 +70.39）。</summary>
+        private const double SphereFallbackAt = 71.5;
+        /// <summary>〔記錄檔〕電漿球指向目標（NPCTargetID，記錄沒有連線行）；這裡另外畫一條連線 000C 當提示〔自訂〕。</summary>
+        private const uint SphereTether = 0x0C;
+
+        private void Inception(SimTimeline timeline)
+        {
+            timeline.At(42.05, () => CastFrom(Ap, ActionId.時空潛行陣列, 3.7f), "時空潛行陣列讀條");
+            timeline.At(49.10, () =>
+            {
+                var ap = Ap;
+                if (ap == null || !ap.IsActive)
+                    return;
+                ap.SetTargetable(false);
+                ap.FollowTopEnmity = EnmityFollowMode.Disabled;
+            }, "至尊亞歷山大不可選中");
+            timeline.At(50.96, () =>
+            {
+                Appear(Bj, InceptionBruteJustice, (float)(Math.PI / 2));
+                Appear(Cc, InceptionCruiseChaser, (float)(-Math.PI / 2));
+                var ap = Ap;
+                if (ap != null && ap.IsActive)
+                    ap.ActorSetPos(new Vector3(World(AlexanderInception), 0), HeadingTo(AlexanderInception, Vector2.Zero));
+            }, "時空潛行：BJ 西、CC 東、至尊亞歷山大南或北");
+            timeline.At(51.27, () =>
+            {
+                var shanoa = Actor(ShanoaKey);
+                var position = InceptionShanoa(_alexanderNorth);
+                ShowMechanic(shanoa, position, HeadingTo(position, Vector2.Zero));
+                Play(shanoa, AppearTimeline);
+            }, "夏諾雅出現");
+            timeline.At(52.49, () =>
+            {
+                var cc = Cc;
+                if (cc != null && cc.IsActive)
+                    cc.ExecuteActionEffect(ActionId.未命名_4871, cc);
+            }, "CC 4871（用途不明）");
+            timeline.At(53.35, ShowSpheres, "電漿球出現");
+            timeline.At(53.5, () =>
+            {
+                for (var i = 0; i < 4; i++)
+                    Go(_sphereTargets[i], SphereDestination(i, _alexanderNorth), 71.0);
+                for (var slot = 0; slot < 8; slot++)
+                    if (_crystalOf[slot] >= 0)
+                        Go(slot, CrystalSpot(_crystalOf[slot], _alexanderNorth), 71.0);
+                InceptionHint();
+            }, "時空潛行：帶電漿球、到結晶位置");
+            timeline.At(57.49, () => CastFrom(Ap, ActionId.審判結晶_485B, 2.7f), "審判結晶讀條");
+            timeline.At(SphereMoveAt, StartSpheres, "電漿球開始追人");
+            timeline.At(61.20, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    if (_crystalOf[slot] >= 0)
+                        Icon(slot, 0x60);
+            }, "審判結晶點名");
+            // 〔記錄檔〕電漿球每 2 秒加一層傷害降低（3F8），半徑跟著縮小。
+            var stackTimes = new[] { 61.20, 63.21, 65.22, 67.22 };
+            for (var i = 0; i < stackTimes.Length; i++)
+            {
+                var stacks = (ushort)(i + 1);
+                timeline.At(stackTimes[i], () =>
+                {
+                    for (var sphere = 0; sphere < 4; sphere++)
+                    {
+                        var actor = Actor(SphereKey(sphere));
+                        if (!_sphereDone[sphere] && actor != null && actor.IsActive)
+                            actor.SetStatus(StatusId.傷害降低_3F8, 0, stacks, actor);
+                    }
+                }, "電漿球縮小");
+            }
+            timeline.At(66.24, CrystalFall, "審判結晶落下");
+            timeline.At(66.33, () =>
+            {
+                var shanoa = Actor(ShanoaKey);
+                if (shanoa != null && shanoa.IsActive)
+                    shanoa.ExecuteActionEffect(ActionId.聲援, shanoa);
+            }, "夏諾雅聲援");
+            timeline.At(66.44, () =>
+            {
+                var heart = Actor(TrueHeartKey);
+                var start = TrueHeartStart(_alexanderNorth);
+                ShowMechanic(heart, start, HeadingTo(start, Vector2.Zero));
+                Play(heart, AppearTimeline);
+            }, "真心出現");
+            timeline.At(66.91, () =>
+            {
+                for (var i = 0; i < 4; i++)
+                    if (_crystalPosition[i].HasValue)
+                        ShowMechanic(Actor(CrystalKey(i)), _crystalPosition[i].Value, 0);
+            }, "審判結晶實體出現");
+            // 〔記錄檔〕夏諾雅的喊話（0044）。沒有對應的 NpcYell 列，用聊天訊息顯示〔自訂〕。
+            timeline.At(70.68, () => GameChat.SendEcho("夏諾雅：「喵！」", playSound: false), "夏諾雅喊話 1");
+            timeline.At(71.0, () => GoAll(FlamethrowerPosition, 82.0), "時空潛行：大火炎放射站位");
+            timeline.At(71.68, () => GameChat.SendEcho("夏諾雅：「嗚喵～」", playSound: false), "夏諾雅喊話 2");
+            // 〔記錄檔〕真心約 +71.9 以約 10 米／秒往中心走，+72.05 碰到遠側兩顆、+72.99 碰到近側兩顆，停在 (100,109.36)。
+            timeline.At(71.9, () =>
+            {
+                var heart = Actor(TrueHeartKey);
+                if (heart != null && heart.IsActive)
+                    heart.MoveNetworkTo(World(TrueHeartStop(_alexanderNorth)), 100);
+            }, "真心往中心走");
+            timeline.At(72.05, () => ShatterCrystals(2, 3), "結晶破碎（遠側）");
+            timeline.At(72.99, () => ShatterCrystals(0, 1), "結晶破碎（近側）");
+            timeline.At(73.21, () =>
+            {
+                var heart = Actor(TrueHeartKey);
+                if (heart == null || !heart.IsActive)
+                    return;
+                heart.ExecuteActionEffect(ActionId.未命名_4A4F, heart);
+                // 〔記錄檔〕真心獲得英格瑪秘典 863（參數 0x171），變成金色。
+                heart.SetStatus(StatusId.英格瑪秘典_863, 0, 0x171, heart);
+            }, "真心吸收完結晶");
+            timeline.At(77.55, () => Flamethrower(InceptionBruteJustice, RelativePositions(), frozen: false, groupAllowed: false), "大火炎放射 1");
+            timeline.At(79.5, () =>
+            {
+                for (var i = 0; i < 4; i++)
+                    HideMechanic(Actor(SphereKey(i)));
+            }, "電漿球消失");
+            timeline.At(79.69, () => Flamethrower(InceptionBruteJustice, RelativePositions(), frozen: false, groupAllowed: false), "大火炎放射 2");
+            timeline.At(81.93, () => Flamethrower(InceptionBruteJustice, RelativePositions(), frozen: false, groupAllowed: true), "大火炎放射 3（打人群）");
+            timeline.At(83.32, () =>
+            {
+                HideMechanic(Actor(CrystalKey(2)));
+                HideMechanic(Actor(CrystalKey(3)));
+            }, "審判結晶消失（遠側）");
+            timeline.At(84.07, () =>
+            {
+                GiveVerdicts(_inception, Ap);
+                if (IsAlive(Self))
+                    Hint($"【時空潛行】你的判決：{VerdictName(_inception[Self])}。看真心飛去哪裡決定安全區。");
+            }, "時空潛行：判決與連線");
+            timeline.At(84.16, () => CastFrom(Ap, ActionId.時空潛行, 4.7f), "時空潛行讀條（十字）");
+            timeline.At(84.54, () =>
+            {
+                HideMechanic(Actor(CrystalKey(0)));
+                HideMechanic(Actor(CrystalKey(1)));
+            }, "審判結晶消失（近側）");
+            timeline.At(85.63, () => Vanish(Cc), "CC 消失");
+            // 〔記錄檔〕485E 讀完 n=0（站在十字上也沒被打到），只有演出。
+            timeline.At(89.15, () =>
+            {
+                var ap = Ap;
+                if (ap != null && ap.IsActive)
+                    ap.ExecuteActionEffect(ActionId.時空潛行, ap);
+            }, "時空潛行（十字，演出）");
+            timeline.At(89.6, () =>
+            {
+                var heart = Actor(TrueHeartKey);
+                if (heart != null && heart.IsActive)
+                    heart.MoveNetworkTo(World(InceptionAppearPoint(_appearEast)), 76);
+                Hint($"【時空潛行】安全區：集團罪＋MT＋ST 在{Direction(InceptionPocket(_appearEast, _alexanderNorth, true))}，" +
+                    $"其他人在{Direction(InceptionPocket(_appearEast, _alexanderNorth, false))}（以北為上）。");
+            }, "真心飛向至尊亞歷山大的出現點");
+            timeline.At(89.89, () => Vanish(Ap), "至尊亞歷山大消失");
+            timeline.At(90.0, () => GoAll(PocketPosition, 97.6), "時空潛行：到安全區");
+            timeline.At(93.22, () =>
+            {
+                var heart = Actor(TrueHeartKey);
+                if (heart != null && heart.IsActive)
+                    heart.ExecuteActionEffect(ActionId.未命名_4A50, heart, null, AliveParty);
+            }, "真心 4A50");
+            timeline.At(94.02, () =>
+            {
+                var heart = Actor(TrueHeartKey);
+                foreach (var slot in AliveSlots.ToArray())
+                    Status(slot, StatusId.英格瑪秘典_862, 0, heart);
+            }, "全員獲得英格瑪秘典");
+            timeline.At(94.90, () => Appear(Cc, Vector2.Zero, 0), "CC 到中心");
+            timeline.At(96.08, () =>
+            {
+                var point = InceptionAppearPoint(_appearEast);
+                Appear(Ap, point, InceptionAppearHeading(_appearEast));
+            }, "至尊亞歷山大出現");
+            timeline.At(97.19, ResolveInceptionVerdicts, "時空潛行：誓約神判、連帶神判、重罰神判");
+            timeline.At(97.50, InceptionSacrament, "十字聖禮（瞬發）");
+            timeline.At(97.6, () =>
+            {
+                _bladeTargets.Clear();
+                GoAll(BladePosition, 106.8);
+            }, "時空潛行：CC 三刀的站位");
+            timeline.At(102.54, () => CastFrom(Bj, ActionId.超級跳躍_4849, 3.9f), "BJ 超級跳躍讀條");
+            timeline.At(103.47, () => CenterAlphaSword(), "CC 阿爾法之劍 1");
+            timeline.At(103.86, () => HideMechanic(Actor(TrueHeartKey)), "真心消失");
+            timeline.At(104.55, () => CenterAlphaSword(), "CC 阿爾法之劍 2");
+            timeline.At(105.61, () => CenterAlphaSword(), "CC 阿爾法之劍 3");
+            timeline.At(106.68, () => SuperJump(InceptionBruteJustice), "超級跳躍（打最遠的人）");
+            timeline.At(106.8, () => GoAll(slot => BeamSpot(slot, 0), 130.6), "神罰射線（第二輪）：模擬隊員就位");
+            timeline.At(107.22, () => Vanish(Cc), "CC 消失");
+            timeline.At(108.65, () =>
+            {
+                var ap = Ap;
+                if (ap == null || !ap.IsActive)
+                    return;
+                ShowBoss(ap, Center, 0, true);
+                ap.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+            }, "至尊亞歷山大回到中心、可選中");
+            timeline.At(109.50, () => HideMechanic(Actor(ShanoaKey)), "夏諾雅消失");
+            timeline.At(109.85, () => Vanish(Bj), "BJ 消失");
+        }
+
+        private void InceptionHint()
+        {
+            if (!IsAlive(Self))
+                return;
+            var sphere = Array.IndexOf(_sphereTargets, Self);
+            if (sphere >= 0)
+                Hint($"【時空潛行】電漿球指著你：把它帶到{Direction(SphereDestination(sphere, _alexanderNorth))}邊緣（以北為上），讓它追到最後才撞你。");
+            else if (_crystalOf[Self] >= 0)
+                Hint($"【時空潛行】你要放審判結晶：到{Direction(CrystalSpot(_crystalOf[Self], _alexanderNorth))}那一格（夏諾雅那一側，以北為上）。");
+        }
+
+        private void ShowSpheres()
+        {
+            var starts = Plasmaspheres(_alexanderNorth);
+            for (var i = 0; i < 4; i++)
+            {
+                var sphere = Actor(SphereKey(i));
+                _spherePosition[i] = starts[i];
+                _sphereDone[i] = false;
+                var target = _sphereTargets[i];
+                var heading = IsAlive(target) ? HeadingTo(starts[i], RelativePosition(target).Value) : 0;
+                ShowMechanic(sphere, starts[i], heading);
+                if (IsAlive(target))
+                    Tether(sphere, Scene.Party[target], SphereTether);
+            }
+        }
+
+        /// <summary>
+        /// 電漿球追向自己的目標〔記錄檔：約 +59.4 起以約 4 米／秒移動，+68.03～+70.39 撞到目標爆炸〕。位置由這裡計算（判定用），
+        /// 實體同時用網路移動朝目標走（演出）。目標陣亡時原地爆炸；到 +71.5 還沒撞到也原地爆炸〔自訂〕。
+        /// </summary>
+        private void StartSpheres()
+        {
+            const double interval = 0.2;
+            Poll(interval, () =>
+            {
+                var running = false;
+                for (var i = 0; i < 4; i++)
+                {
+                    if (_sphereDone[i])
+                        continue;
+                    running = true;
+                    UpdateSphere(i, interval);
+                }
+                return running;
+            }, "電漿球追人");
+        }
+
+        private void UpdateSphere(int index, double interval)
+        {
+            var sphere = Actor(SphereKey(index));
+            if (sphere == null || !sphere.IsActive)
+            {
+                _sphereDone[index] = true;
+                return;
+            }
+            var target = _sphereTargets[index];
+            if (!IsAlive(target))
+            {
+                ExplodeSphere(index, -1);
+                return;
+            }
+            var targetPosition = RelativePosition(target).Value;
+            var offset = targetPosition - _spherePosition[index];
+            var distance = offset.Length();
+            if (distance <= SphereRadius(Now) + SphereContactMargin || Now >= SphereFallbackAt)
+            {
+                ExplodeSphere(index, target);
+                return;
+            }
+            var step = Math.Min((float)(SphereSpeed * interval), distance);
+            _spherePosition[index] += offset / distance * step;
+            sphere.MoveNetworkTo(World(targetPosition), (byte)(SphereSpeed * 10));
+        }
+
+        /// <summary>乙太炸彈（4872，圓 6 米）：目標吃到沒事（記錄檔 0～1.3k）；其他人被炸到是失誤。</summary>
+        private void ExplodeSphere(int index, int target)
+        {
+            _sphereDone[index] = true;
+            var sphere = Actor(SphereKey(index));
+            var center = _spherePosition[index];
+            var positions = RelativePositions();
+            var hits = Hits(AetheroplasmArea, center, 0, positions);
+            if (sphere != null && sphere.IsActive)
+            {
+                sphere.StopMoving();
+                sphere.ActorSetPos(new Vector3(World(center), 0), sphere.Heading);
+                Untether(sphere);
+                sphere.ExecuteActionEffect(ActionId.乙太炸彈, sphere, null, PartyActors(hits));
+            }
+            JudgeHits(hits, target, "乙太炸彈", "被別人的電漿球炸到。", HitKind.Default, sphere, null);
+        }
+
+        /// <summary>審判結晶落下（485C，圓 5 米）：點名的人腳下；其他人被砸到是失誤。結晶實體留在落點。</summary>
+        private void CrystalFall()
+        {
+            var ap = Ap;
+            var positions = RelativePositions();
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var index = _crystalOf[slot];
+                if (index < 0 || !positions[slot].HasValue)
+                    continue;
+                var center = positions[slot].Value;
+                _crystalPosition[index] = center;
+                var hits = Hits(CrystalArea, center, 0, positions);
+                Scene.PointEffect(index, ActionId.審判結晶_485C, World(center), 0, PartyActors(hits));
+                JudgeHits(hits, slot, "審判結晶", "被別人的審判結晶砸到。", HitKind.Default, ap, null);
+            }
+        }
+
+        /// <summary>結晶破碎（4A88）：全場依距離衰減的傷害〔記錄檔〕，模擬只有演出。</summary>
+        private void ShatterCrystals(params int[] indices)
+        {
+            foreach (var index in indices)
+            {
+                var crystal = Actor(CrystalKey(index));
+                if (_crystalPosition[index].HasValue && crystal != null && crystal.IsActive)
+                    crystal.ExecuteActionEffect(ActionId.結晶破碎, crystal, null, AliveParty);
+            }
+        }
+
+        private Vector2 FlamethrowerPosition(int slot) => FlamethrowerSpot(slot, _alexanderNorth, Math.Max(0, slot - 2));
+
+        private bool InSharedGroup(int slot) => slot == 0 || slot == 1 || _inception[slot] == Verdict.Shared;
+
+        private Vector2 PocketPosition(int slot)
+        {
+            var shared = InSharedGroup(slot);
+            var group = Enumerable.Range(0, 8).Where(other => InSharedGroup(other) == shared).ToList();
+            return InceptionPocket(_appearEast, _alexanderNorth, shared) + StackSpot(group.IndexOf(slot));
+        }
+
+        private Vector2 BladePosition(int slot)
+        {
+            var others = Enumerable.Range(0, 8)
+                .Where(other => other != 1 && other != 2 && other != 3 && _inception[other] != Verdict.Restraining)
+                .ToList();
+            return InceptionBladeSpot(slot, _inception[slot], Math.Max(0, others.IndexOf(slot)));
+        }
+
+        /// <summary>
+        /// 時空潛行的結算〔記錄檔：+97.19〕：誓約神判（禁止接近 ST＋DPS）、連帶神判（集團罪，圓 4 米分攤，記錄檔 3 人）、重罰神判（加重罪，單體）。
+        /// 連帶神判與重罰神判附加魔法受傷加重約 4 秒＋物理受傷加重約 11 秒。
+        /// </summary>
+        private void ResolveInceptionVerdicts()
+        {
+            var ap = Ap;
+            ClearVerdicts(_inception);
+            var positions = RelativePositions();
+            ResolveTether(_inception, Verdict.Restraining, positions, 0);
+            var apply = VulnerabilityApplier(ap, 4, 11);
+
+            var shared = Enumerable.Range(0, 8).Where(slot => _inception[slot] == Verdict.Shared && IsAlive(slot)).DefaultIfEmpty(-1).First();
+            if (shared >= 0)
+            {
+                var hits = Hits(SharedSentenceArea, positions[shared].Value, 0, positions);
+                Scene.TargetEffect(ActionId.連帶神判, shared, PartyActors(hits), 2);
+                if (hits.Length < SharedSentenceMinimum)
+                {
+                    // 〔推論〕記錄檔兩次都是 3 人分攤（D3 27078、ST 12709、MT 15472），人數不足的傷害沒有記錄，照非致命失誤處罰。
+                    foreach (var slot in hits)
+                        PunishHit(slot, "連帶神判", $"集團罪的分攤只有 {hits.Length} 人（記錄檔是 3 人；推論）。", ap);
+                }
+                else
+                    foreach (var slot in hits)
+                        TakeIntendedHit(slot, "連帶神判", HitKind.Default, ap, apply);
+            }
+
+            var helper = 3;
+            foreach (var slot in Enumerable.Range(0, 8).Where(slot => _inception[slot] == Verdict.Aggravated && IsAlive(slot)).ToArray())
+            {
+                Scene.TargetEffect(ActionId.重罰神判, slot, PartyActors(new[] { slot }), helper++);
+                TakeIntendedHit(slot, "重罰神判", HitKind.Default, ap, apply);
+            }
+        }
+
+        /// <summary>〔記錄檔〕連帶神判兩次都是 3 人分攤。</summary>
+        private const int SharedSentenceMinimum = 3;
+
+        /// <summary>
+        /// 十字聖禮（485F，瞬發）：從至尊亞歷山大的出現點、沿面向與垂直方向的十字（長 100、寬 16）。記錄檔 n=0，
+        /// 傷害沒有記錄；被打到當作傷害遠超過血量〔推論〕。
+        /// </summary>
+        private void InceptionSacrament()
+        {
+            var ap = Ap;
+            var origin = InceptionAppearPoint(_appearEast);
+            var heading = InceptionAppearHeading(_appearEast);
+            var positions = RelativePositions();
+            var hits = Hits(SacramentArea, origin, heading, positions);
+            if (ap != null && ap.IsActive)
+                ap.ExecuteActionEffect(ActionId.十字聖禮_485F, ap, heading, PartyActors(hits));
+            foreach (var slot in hits)
+                TakeStrayHit(slot, "十字聖禮", "站在十字聖禮的十字上（推論：傷害遠超過血量）。", HitKind.Default, ap, lethal: true);
+        }
+
+        /// <summary>
+        /// 時空潛行最後 CC 在中心連砍三刀（486B）〔記錄檔：打最近的三人，實際是沒有易傷的 H1、H2 與禁止接近的 DPS〕，
+        /// 每下附加魔法＋物理受傷加重 5 秒。每一刀打「還沒被這一輪打過、離 CC 最近」的人〔推論〕。
+        /// </summary>
+        private void CenterAlphaSword()
+        {
+            var cc = Cc;
+            var positions = RelativePositions();
+            var target = NearestEligible(positions, Vector2.Zero, slot => _bladeTargets.Contains(slot));
+            if (target < 0 || cc == null || !cc.IsActive)
+                return;
+            _bladeTargets.Add(target);
+            var heading = HeadingTo(Vector2.Zero, positions[target].Value);
+            var hits = Hits(AlphaSwordArea, Vector2.Zero, heading, positions);
+            Turn(cc, heading);
+            cc.ExecuteActionEffect(ActionId.阿爾法之劍_486B, Scene.Party[target], heading, PartyActors(hits));
+            JudgeHits(hits, target, "阿爾法之劍", "被打別人的阿爾法之劍掃到。", HitKind.Default, cc, VulnerabilityApplier(cc, 5, 5));
+        }
+
+        /// <summary>
+        /// 超級跳躍（484A，圓 10 米）：BJ 跳到離它最遠的人身上〔記錄檔〕。目標只帶物理受傷加重時不致死（例外見 <see cref="TeaP3Data.IsLethal"/>）。
+        /// 回傳落點。
+        /// </summary>
+        private Vector2 SuperJump(Vector2 origin)
+        {
+            var bj = Bj;
+            var positions = RelativePositions();
+            var target = Farthest(positions, origin);
+            if (target < 0 || bj == null || !bj.IsActive)
+                return origin;
+            var landing = positions[target].Value;
+            var hits = Hits(SuperJumpArea, landing, 0, positions);
+            ShowBoss(bj, World(landing), HeadingTo(origin, landing), false);
+            bj.ExecuteActionEffect(ActionId.超級跳躍_484A, Scene.Party[target], null, PartyActors(hits));
+            JudgeHits(hits, target, "超級跳躍", "被超級跳躍的落點波及。", HitKind.SuperJump, bj, null);
+            return landing;
+        }
+
+        // ── 次元斷絕（+133.43～+182.83）──
+
+        private void Wormhole(SimTimeline timeline)
+        {
+            timeline.At(130.6, () => GoAll(slot => StackSpot(slot) * 2, 150.0), "次元斷絕：模擬隊員到中心");
+            timeline.At(133.43, () => CastFrom(Ap, ActionId.次元斷絕陣列, 3.7f), "次元斷絕陣列讀條");
+            timeline.At(140.48, () =>
+            {
+                var ap = Ap;
+                if (ap == null || !ap.IsActive)
+                    return;
+                ap.SetTargetable(false);
+                ap.FollowTopEnmity = EnmityFollowMode.Disabled;
+            }, "至尊亞歷山大不可選中");
+            timeline.At(142.28, () =>
+            {
+                Appear(Bj, WormholeBruteJustice, HeadingTo(WormholeBruteJustice, Vector2.Zero));
+                Appear(Cc, WormholeCruiseChaser, HeadingTo(WormholeCruiseChaser, Vector2.Zero));
+                _cruiseChaserPosition = WormholeCruiseChaser;
+                var ap = Ap;
+                if (ap != null && ap.IsActive)
+                    ap.ActorSetPos(new Vector3(World(WormholeAlexander), 0), WormholeAlexanderHeading);
+            }, "次元斷絕：BJ 西北、CC 東北、至尊亞歷山大南");
+            timeline.At(143.87, () => CastFrom(Cc, ActionId.限制器減檔_4B0F, 1.7f), "CC 限制器減檔讀條");
+            timeline.At(145.88, () => CastFrom(Bj, ActionId.系統連接, 2.7f), "BJ 系統連接讀條");
+            timeline.At(148.87, () => CastFrom(Ap, ActionId.懺悔區, 2.7f), "懺悔區讀條");
+            timeline.At(149.63, () =>
+            {
+                ShowNumbers();
+                if (IsAlive(Self))
+                    Hint($"【次元斷絕】你是 {_numbers[Self]} 號。");
+            }, "次元斷絕：編號 1～8");
+            timeline.At(149.70, ShowChakrams, "蒸氣戰輪出現");
+
+            // 〔記錄檔＋推論〕各編號的走位（WormholePlan，單元測試檢查過不會被任何機制誤中）。
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var member = slot;
+                timeline.At(WormholeMoveAt, () => FollowWormholePlan(member, WormholeMoveAt), "次元斷絕：模擬隊員走位");
+                foreach (var at in new[] { 159.3, 163.9, 164.0, 164.9, 165.5, 168.1, 169.8, WormholeStackAt })
+                {
+                    var step = at;
+                    timeline.At(step, () => FollowWormholePlan(member, step), "次元斷絕：模擬隊員走位");
+                }
+            }
+
+            timeline.At(151.77, () =>
+            {
+                for (var i = 0; i < 2; i++)
+                    CastFrom(Actor(ChakramKey(i)), ActionId.雷射戰輪, 5.7f, SteamChakrams[i].Heading);
+            }, "雷射戰輪讀條");
+            timeline.At(151.86, () => ShowPools(0, ConfessionTimes[0] - Now), "懺悔水池出現");
+            timeline.At(155.03, () => CastFrom(Bj, ActionId.超級跳躍_4849, 3.9f), "BJ 超級跳躍讀條");
+            timeline.At(157.75, SteamLasers, "雷射戰輪");
+            for (var number = 1; number <= 8; number++)
+            {
+                var n = number;
+                var at = CruiseChaserHits[n - 1];
+                if (n % 2 == 1)
+                    timeline.At(at - CruiseChaserTeleportLead, () => CruiseChaserTeleport(n), $"CC 瞬移到 {n} 號");
+                timeline.At(at, () => CruiseChaserStrike(n), n % 2 == 1 ? $"CC 阿爾法之劍（{n} 號）" : $"CC 超級摧毀者衝擊（{n} 號）");
+            }
+            timeline.At(159.13, () => _landing = SuperJump(WormholeBruteJustice), "超級跳躍（打最遠的人）");
+            timeline.At(159.83, () =>
+            {
+                for (var i = 0; i < 2; i++)
+                    HideMechanic(Actor(ChakramKey(i)));
+            }, "蒸氣戰輪消失");
+            timeline.At(160.03, () => CastFrom(Ap, ActionId.十字聖禮_4857, 5.7f, WormholeAlexanderHeading), "十字聖禮讀條");
+            timeline.At(161.54, () =>
+            {
+                var bj = Bj;
+                if (bj != null && bj.IsActive)
+                    bj.ExecuteActionEffect(ActionId.末世宣言_484B, bj);
+            }, "BJ 末世宣言");
+            timeline.At(161.85, () => Helper(RayHelper, World(_landing), ApocalypticRayHeading(_landing)), "末世宣言：施法者到落點");
+            for (var i = 0; i < ApocalypticRayTimes.Length; i++)
+                timeline.At(ApocalypticRayTimes[i], ApocalypticRay, $"末世宣言 {i + 1}");
+            for (var round = 0; round < 3; round++)
+            {
+                var r = round;
+                timeline.At(ConfessionTimes[r], () =>
+                {
+                    Confession(r);
+                    if (r + 1 < ConfessionTimes.Length)
+                        ShowPools(r + 1, ConfessionTimes[r + 1] - Now);
+                }, $"罪惡感（第 {r + 1} 輪踩池）");
+            }
+            timeline.At(166.00, WormholeSacrament, "十字聖禮");
+            timeline.At(171.67, () => CastFrom(Bj, ActionId.飛彈齊發, 2.7f), "BJ 飛彈齊發讀條");
+            timeline.At(173.23, () =>
+            {
+                _rayTarget = RetargetIfDead(_rayTarget);
+                if (_rayTarget < 0)
+                    return;
+                CastFrom(Ap, ActionId.淨化射線, 4.7f, target: Scene.Party[_rayTarget]);
+                Icon(_rayTarget, 0x5D);
+            }, "淨化射線讀條與點名");
+            timeline.At(174.66, () =>
+            {
+                var bj = Bj;
+                if (bj != null && bj.IsActive)
+                    bj.ExecuteActionEffect(ActionId.飛彈齊發, bj);
+            }, "BJ 飛彈齊發（演出）");
+            // 〔記錄檔〕+174.92 全員身上的易傷（魔法、物理、受傷加重）一起消失。
+            timeline.At(174.92, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    foreach (var status in Vulnerabilities)
+                        ClearAll(slot, status);
+            }, "次元斷絕：易傷消失");
+            timeline.At(177.74, () =>
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    _enumerationTargets[i] = RetargetIfDead(_enumerationTargets[i], slot => IsDps(slot) && !_enumerationTargets.Contains(slot));
+                    if (_enumerationTargets[i] >= 0)
+                        Icon(_enumerationTargets[i], 0x41);
+                }
+            }, "計數點名");
+            timeline.At(178.18, IncineratingHeat, "淨化射線（分攤）");
+            timeline.At(178.3, () => GoAll(slot => EnumerationSpot(slot, _enumerationTargets), 183.0), "計數：模擬隊員就位");
+            timeline.At(182.38, () =>
+            {
+                var ap = Ap;
+                if (ap != null && ap.IsActive)
+                {
+                    ShowBoss(ap, Center, 0, true);
+                    ap.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                }
+                // 〔推論〕記錄檔沒有 BJ、CC 在次元斷絕後的消失紀錄，至尊亞歷山大回到中心時讓它們離場。
+                Vanish(Bj);
+                Vanish(Cc);
+            }, "至尊亞歷山大回到中心、可選中");
+            timeline.At(182.83, Enumeration, "計數");
+        }
+
+        private const int RayHelper = 6;
+
+        private void FollowWormholePlan(int slot, double at)
+        {
+            if (slot >= _numbers.Length)
+                return;
+            var plan = WormholePlan(_numbers[slot], _westPoolSouth);
+            for (var i = 0; i < plan.Count; i++)
+            {
+                if (Math.Abs(plan[i].At - at) > 1e-6)
+                    continue;
+                var hold = i + 1 < plan.Count ? plan[i + 1].At : 178.3;
+                Go(slot, plan[i].Spot, hold, 0.2f);
+            }
+        }
+
+        private void ShowNumbers()
+        {
+            // 〔記錄檔〕點名 004F～0056＝編號 1～8。
+            for (var slot = 0; slot < 8; slot++)
+                Icon(slot, (uint)(0x4F + _numbers[slot] - 1));
+        }
+
+        private void ShowChakrams()
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var chakram = Actor(ChakramKey(i));
+                ShowMechanic(chakram, SteamChakrams[i].Position, SteamChakrams[i].Heading);
+                Play(chakram, AppearTimeline);
+            }
+        }
+
+        private void ShowPools(int round, double seconds)
+        {
+            if (round < 0 || round >= ConfessionRadius.Length || seconds <= 0)
+                return;
+            foreach (var west in new[] { true, false })
+                ShowCircleOmen(ConfessionPool(west, _westPoolSouth), ConfessionRadius[round], seconds);
+        }
+
+        /// <summary>從「次元斷絕結算」開始時，擺出 +157.7 的樣子。</summary>
+        private void SetupWormholeResolve()
+        {
+            var ap = Ap;
+            ShowBoss(ap, World(WormholeAlexander), WormholeAlexanderHeading, false);
+            ShowBoss(Bj, World(WormholeBruteJustice), HeadingTo(WormholeBruteJustice, Vector2.Zero), false);
+            ShowBoss(Cc, World(WormholeCruiseChaser), HeadingTo(WormholeCruiseChaser, Vector2.Zero), false);
+            _cruiseChaserPosition = WormholeCruiseChaser;
+            ShowChakrams();
+            ShowNumbers();
+            ShowPools(0, ConfessionTimes[0] - Now);
+        }
+
+        /// <summary>雷射戰輪（4855，矩形長 70、寬 6）：兩條直線。記錄檔 n=0，傷害沒有記錄，照非致命失誤處罰（規則 2）〔推論〕。</summary>
+        private void SteamLasers()
+        {
+            var positions = RelativePositions();
+            for (var i = 0; i < 2; i++)
+            {
+                var chakram = Actor(ChakramKey(i));
+                var (position, heading) = SteamChakrams[i];
+                var hits = Hits(LaserArea, position, heading, positions);
+                if (chakram != null && chakram.IsActive)
+                    chakram.ExecuteActionEffect(ActionId.雷射戰輪, chakram, heading, PartyActors(hits));
+                foreach (var slot in hits)
+                    TakeStrayHit(slot, "雷射戰輪", "站在雷射戰輪的直線上。", HitKind.Default, chakram);
+            }
+        }
+
+        /// <summary>
+        /// 編號的目標。目標已陣亡時改打離 CC 最近、還活著的人〔推論：記錄檔第 3 次 3 號陣亡後，阿爾法之劍改朝東打到別人，規則未確定〕。
+        /// </summary>
+        private int WormholeTarget(int number)
+        {
+            var slot = Array.IndexOf(_numbers, number);
+            if (IsAlive(slot))
+                return slot;
+            return NearestEligible(RelativePositions(), _cruiseChaserPosition);
+        }
+
+        private void CruiseChaserTeleport(int number)
+        {
+            var target = WormholeTarget(number);
+            if (target < 0)
+                return;
+            var position = RelativePosition(target).Value;
+            _cruiseChaserPosition = CruiseChaserSpot(position);
+            ShowBoss(Cc, World(_cruiseChaserPosition), HeadingTo(_cruiseChaserPosition, position), false);
+        }
+
+        /// <summary>
+        /// CC 打編號〔記錄檔〕：單數號阿爾法之劍（4834，扇形）、雙數號超級摧毀者衝擊（49C3，矩形長 50、寬 10），
+        /// 都附加魔法受傷加重約 10 秒＋物理受傷加重約 17 秒。易傷致死的例外見 <see cref="TeaP3Data.IsLethal"/>（CruiseChaser）。
+        /// </summary>
+        private void CruiseChaserStrike(int number)
+        {
+            var cc = Cc;
+            var target = WormholeTarget(number);
+            if (target < 0 || cc == null || !cc.IsActive)
+                return;
+            var positions = RelativePositions();
+            var heading = HeadingTo(_cruiseChaserPosition, positions[target].Value);
+            var odd = number % 2 == 1;
+            var hits = Hits(odd ? AlphaSwordArea : ShockwaveArea, _cruiseChaserPosition, heading, positions);
+            Turn(cc, heading);
+            var name = odd ? "阿爾法之劍" : "超級摧毀者衝擊";
+            cc.ExecuteActionEffect(odd ? ActionId.阿爾法之劍_4834 : ActionId.超級摧毀者衝擊_49C3, Scene.Party[target], heading, PartyActors(hits));
+            JudgeHits(hits, target, name, $"被打 {number} 號的{name}波及。", HitKind.CruiseChaser, cc, VulnerabilityApplier(cc, 10, 17));
+        }
+
+        /// <summary>
+        /// 末世宣言（484C ×5）：從 BJ 的落點朝場地中心的扇形〔記錄檔：第 6 次面向 −2.36、第 3 次 −2.31，和朝向中心相差不到 0.05；
+        /// 記錄檔的推論是朝向當時最遠的人，這裡固定朝中心〔推論〕〕。〔記錄檔〕第 3 次 D4 吃第一下 74353 陣亡：傷害遠超過血量。
+        /// </summary>
+        private void ApocalypticRay()
+        {
+            var heading = ApocalypticRayHeading(_landing);
+            var positions = RelativePositions();
+            var hits = Enumerable.Range(0, 8)
+                .Where(slot => positions[slot].HasValue && ApocalypticRayHits(positions[slot].Value, _landing, heading))
+                .ToArray();
+            var helper = Helper(RayHelper, World(_landing), heading);
+            helper.ExecuteActionEffect(ActionId.末世宣言_484C, helper, heading, PartyActors(hits));
+            foreach (var slot in hits)
+                TakeStrayHit(slot, "末世宣言", "站在末世宣言的扇形裡（記錄檔一下 74k，傷害遠超過血量）。", HitKind.Default, Bj, lethal: true);
+        }
+
+        /// <summary>
+        /// 罪惡感（懺悔水池，4869／4868／4867，半徑 8／6／3）：該輪的編號踩自己的池〔記錄檔：5、6 → 7、8 → 1、2，單數西池、雙數東池〕，
+        /// 附加魔法受傷加重 10 秒＋受傷加重 3 秒。易傷致死的例外見 <see cref="TeaP3Data.IsLethal"/>（Confession）。
+        /// 沒人踩的後果記錄檔沒有，只回報失誤〔推論〕。
+        /// </summary>
+        private void Confession(int round)
+        {
+            var ap = Ap;
+            var positions = RelativePositions();
+            var area = ActionArea.Circle(ConfessionRadius[round]);
+            var action = round == 0 ? ActionId.罪惡感_4869 : round == 1 ? ActionId.罪惡感_4868 : ActionId.罪惡感_4867;
+            Action<int> apply = slot =>
+            {
+                Status(slot, StatusId.魔法受傷加重, 10, ap);
+                Status(slot, StatusId.受傷加重, 3, ap);
+            };
+            foreach (var west in new[] { true, false })
+            {
+                var pool = ConfessionPool(west, _westPoolSouth);
+                var number = ConfessionSoaker(round, west);
+                var soaker = Array.IndexOf(_numbers, number);
+                var hits = Hits(area, pool, 0, positions);
+                Scene.PointEffect(west ? 4 : 5, action, World(pool), 0, PartyActors(hits));
+                var side = west ? "西" : "東";
+                if (hits.Length == 0)
+                {
+                    var blamed = soaker >= 0 ? new[] { soaker } : Array.Empty<int>();
+                    Report(MechanicError.Rule("罪惡感", blamed, $"{side}邊的懺悔水池沒人踩（該踩的是 {number} 號；後果記錄檔沒有，只回報）。")
+                        .WithAttribution(blamed));
+                    continue;
+                }
+                JudgeHits(hits, soaker, "罪惡感", $"不是這一輪該踩{side}池的人（該踩的是 {number} 號）。", HitKind.Confession, ap, apply);
+            }
+        }
+
+        /// <summary>十字聖禮（4857）：至尊亞歷山大在南面向北，十字沿 x＝100 與 y＝100。記錄檔 n=0，被打到當作傷害遠超過血量〔推論〕。</summary>
+        private void WormholeSacrament()
+        {
+            var ap = Ap;
+            var positions = RelativePositions();
+            var hits = Hits(SacramentArea, WormholeAlexander, WormholeAlexanderHeading, positions);
+            if (ap != null && ap.IsActive)
+                ap.ExecuteActionEffect(ActionId.十字聖禮_4857, ap, WormholeAlexanderHeading, PartyActors(hits));
+            foreach (var slot in hits)
+                TakeStrayHit(slot, "十字聖禮", "站在十字聖禮的十字上（推論：傷害遠超過血量）。", HitKind.Default, ap, lethal: true);
+        }
+
+        /// <summary>
+        /// 淨化射線（4A51，圓 5 米分攤）〔記錄檔：第 6 次 8 人分攤；第 3 次 3 人分攤，兩名 DPS 陣亡、坦克存活〕。
+        /// 3 人以下分攤時非坦克陣亡〔推論〕。
+        /// </summary>
+        private void IncineratingHeat()
+        {
+            var ap = Ap;
+            var target = IsAlive(_rayTarget) ? _rayTarget : RetargetIfDead(_rayTarget);
+            if (target < 0 || ap == null || !ap.IsActive)
+                return;
+            var positions = RelativePositions();
+            var hits = Hits(IncineratingHeatArea, positions[target].Value, 0, positions);
+            ap.ExecuteActionEffect(ActionId.淨化射線, Scene.Party[target], null, PartyActors(hits));
+            foreach (var slot in hits)
+            {
+                if (IncineratingHeatLethal(hits.Length, IsTank(slot)))
+                    PunishHit(slot, "淨化射線", $"分攤只有 {hits.Length} 人（推論：3 人以下時非坦克承受不住）。", ap, lethal: true);
+                else
+                    TakeIntendedHit(slot, "淨化射線", HitKind.Default, ap, null);
+            }
+        }
+
+        /// <summary>
+        /// 計數（4850，圓 5 米）：每個圈要正好 3 人〔攻略：consolegameswiki；BossMod：3～3 人〕。記錄檔成功時 n=0，
+        /// 人數不對的傷害沒有記錄，圈內的人照非致命失誤處罰〔推論〕。
+        /// </summary>
+        private void Enumeration()
+        {
+            var positions = RelativePositions();
+            for (var i = 0; i < 2; i++)
+            {
+                var marked = _enumerationTargets[i];
+                if (!IsAlive(marked))
+                    continue;
+                var center = positions[marked].Value;
+                var hits = Hits(EnumerationArea, center, 0, positions);
+                Scene.PointEffect(7 + i, ActionId.計數, World(center), 0, PartyActors(hits));
+                if (hits.Length == EnumerationCount)
+                    continue;
+                foreach (var slot in hits)
+                    PunishHit(slot, "計數", $"計數的圈內要正好 {EnumerationCount} 人（實際 {hits.Length} 人；推論）。", Ap);
+            }
+        }
+
+        // ── 百萬神聖、召喚亞歷山大（+183～+207.82）──
+
+        private void Megaholy(SimTimeline timeline)
+        {
+            timeline.At(183.0, () => GoAll(MegaholySpot, 205.0), "百萬神聖：模擬隊員就位");
+            timeline.At(187.16, () => CastFrom(Ap, ActionId.百萬神聖, 3.7f), "百萬神聖讀條 1");
+            timeline.At(191.13, () => Raidwide(Ap, ActionId.百萬神聖), "百萬神聖 1");
+            timeline.At(194.30, () => CastFrom(Ap, ActionId.百萬神聖, 3.7f), "百萬神聖讀條 2");
+            timeline.At(198.27, () => Raidwide(Ap, ActionId.百萬神聖), "百萬神聖 2");
+            timeline.At(204.77, () => Say(TeaSchedule.LineAlexanderPrimeJudgment, Scene.AlexanderPrimeName, Ap), "至尊亞歷山大：神聖審判的時刻到來了");
+            timeline.At(204.83, () => CastFrom(Ap, ActionId.召喚亞歷山大, 2.7f), "召喚亞歷山大讀條");
+            timeline.At(205.0, () => GoAll(slot => JudgmentSpot(slot, 0), 400), "神聖審判：模擬隊員到 CC 旁");
+            timeline.At(207.82, () =>
+            {
+                var ap = Ap;
+                if (ap != null && ap.IsActive)
+                    ap.ExecuteActionEffect(ActionId.召喚亞歷山大, ap);
+            }, "召喚亞歷山大");
+        }
+
+        // ── 神聖審判（+213.61～+303.05）──
+
+        /// <summary>〔記錄檔〕CC 在 +228.09、BJ 在 +242.61 倒下；至尊亞歷山大在 +281.53 剩 1 血。</summary>
+        private const double CruiseChaserDiesAt = 228.09, BruteJusticeDiesAt = 242.61, AlexanderAtOneAt = 281.53;
+        /// <summary>CC 的黑暗命運讀完（+239.97）還沒打倒就全滅〔BossMod：EternalDarknessP3 是狂暴〕。</summary>
+        private const double CruiseChaserDeadline = 239.97;
+        /// <summary>BJ 的期限〔自訂：記錄檔倒下的時間多給 2 秒，同 TeaBossHealth.Tolerance〕。</summary>
+        private const double BruteJusticeDeadline = BruteJusticeDiesAt + TeaBossHealth.Tolerance;
+        /// <summary>神聖審判 4878 讀完（+289.97）前至尊亞歷山大要打到 1 血〔BossMod：4878 是 75 秒的狂暴〕。</summary>
+        private const double DivineJudgmentCastEnd = 289.97;
+        /// <summary>〔記錄檔〕坦克三級極限技的減傷狀態（終極堡壘 196、原初大地 863、暗黑之力 864、靈魂之青 1931），8 秒。</summary>
+        private static readonly uint[] TankLimitBreakStatuses = { 196, 863, 864, 1931 };
+        private const double TankLimitBreakSeconds = 8;
+        /// <summary>〔記錄檔〕神聖審判（487A）的施法者「亞歷山大」在 (109.83,88.84)。</summary>
+        private static readonly Vector2 GiantAlexander = new Vector2(9.83f, -11.16f);
+        private const int JudgmentHelper = 9;
+
+        private void Judgment(SimTimeline timeline)
+        {
+            timeline.At(213.61, () =>
+            {
+                var bj = Bj;
+                var cc = Cc;
+                RestoreBoss(bj);
+                RestoreBoss(cc);
+                Appear(bj, JudgmentBruteJustice, 0);
+                Appear(cc, JudgmentCruiseChaser, 0);
+                var ap = Ap;
+                if (ap != null && ap.IsActive)
+                {
+                    ShowBoss(ap, World(JudgmentAlexander), 0, true);
+                    ap.FollowTopEnmity = EnmityFollowMode.Disabled;
+                }
+                // 〔記錄檔〕兩者最大血量改成 433785（原本的 20%）並回滿；血量照記錄檔，倒下由本預設判斷（DefeatWatch）。
+                _cruiseChaserHealth = cc != null ? TrackHealth("巡航驅逐者", cc, TeaDamageData.CruiseChaserP3, deadline: double.PositiveInfinity) : null;
+                _bruteJusticeHealth = bj != null ? TrackHealth("殘暴正義號", bj, TeaDamageData.BruteJusticeP3, deadline: double.PositiveInfinity) : null;
+            }, "神聖審判：BJ、CC 出現");
+            timeline.At(214.02, () =>
+            {
+                var ap = Ap;
+                if (ap != null && ap.IsActive)
+                {
+                    ap.SetTargetable(false);
+                    ap.SetStatus(StatusId.無敵, 0, 0, ap);
+                }
+                foreach (var boss in new[] { Bj, Cc })
+                    if (boss != null && boss.IsActive)
+                        boss.SetStatus(StatusId.英格瑪秘典_862, 0, 0, boss);
+            }, "至尊亞歷山大無敵");
+            timeline.At(214.11, () => Raidwide(Bj, ActionId.正義風暴), "正義風暴");
+            timeline.At(215.18, () =>
+            {
+                var cc = Cc;
+                var ap = Ap;
+                if (cc != null && cc.IsActive)
+                {
+                    cc.SetTargetable(true);
+                    Engage(cc);
+                }
+                if (ap != null && ap.IsActive)
+                    ap.SetTargetable(true);
+                // 〔記錄檔〕場地效果 3 號播放 8／保存 4（原作者標「北側超大亞歷山大」）。
+                MapEffect(3, 8, 4);
+            }, "CC、至尊亞歷山大可選中");
+            timeline.At(215.27, () =>
+            {
+                var ap = Ap;
+                CastFrom(Cc, ActionId.黑暗命運, 24.7f);
+                CastFrom(ap, ActionId.神聖審判_4878, 74.7f);
+                Tether(Bj, ap, 0x0C);
+                Tether(Cc, ap, 0x0C);
+                DefeatWatch();
+            }, "黑暗命運、神聖審判讀條");
+            timeline.At(216.12, () =>
+            {
+                var bj = Bj;
+                if (bj != null && bj.IsActive)
+                {
+                    bj.SetTargetable(true);
+                    Engage(bj);
+                }
+            }, "BJ 可選中");
+            // 〔記錄檔〕正義衝擊狂潮 4877 每 3.04 秒一下、共 8 下，BJ 每下加一層傷害提高。
+            for (var i = 0; i < 8; i++)
+            {
+                var stacks = (ushort)(i + 1);
+                timeline.At(219.25 + 3.04 * i, () =>
+                {
+                    var bj = Bj;
+                    if (_bruteJusticeDefeated || bj == null || !bj.IsActive)
+                        return;
+                    Raidwide(bj, ActionId.正義衝擊狂潮);
+                    bj.SetStatus(StatusId.傷害提高, 0, stacks, bj);
+                }, $"正義衝擊狂潮 {i + 1}");
+            }
+            timeline.At(CruiseChaserDeadline, () =>
+            {
+                if (_cruiseChaserDefeated)
+                    return;
+                var cc = Cc;
+                if (cc != null && cc.IsActive)
+                    cc.ExecuteActionEffect(ActionId.黑暗命運, cc, null, AliveParty);
+                EnrageWipe("黑暗命運", "巡航驅逐者沒有在黑暗命運讀完前打倒。");
+            }, "黑暗命運讀完（狂暴）");
+            timeline.At(BruteJusticeDeadline, () =>
+            {
+                if (!_bruteJusticeDefeated)
+                    EnrageWipe("DPS 檢查", "殘暴正義號沒有在記錄檔倒下的時間（多給 2 秒）內打倒。");
+            }, "BJ 的 DPS 檢查");
+            timeline.At(AlexanderAtOneAt, AlexanderCheck, "至尊亞歷山大打到 1 血");
+            timeline.At(281.68, ShowLimitBreak, "坦克三級極限技：量表與提示");
+            timeline.At(282.24, () => Say(TeaSchedule.LineCountdown10, Scene.AlexanderCountdownSpeaker), "距神聖審判還有 10 秒");
+            timeline.At(283.54, () =>
+            {
+                var ap = Ap;
+                if (ap != null && ap.IsActive)
+                    ap.SetTargetable(false);
+            }, "至尊亞歷山大不可選中");
+            timeline.At(285.32, () => Vanish(Ap), "至尊亞歷山大消失");
+            for (var i = 0; i < 5; i++)
+            {
+                var row = TeaSchedule.LineCountdown10 + 1 + (uint)i;
+                timeline.At(287.24 + i, () => Say(row, Scene.AlexanderCountdownSpeaker), $"距神聖審判還有 {5 - i} 秒");
+            }
+            timeline.At(287.28, () =>
+            {
+                var helper = Helper(JudgmentHelper, World(new Vector2(0, -55.1f)));
+                helper.ExecuteActionEffectAt(ActionId.未命名_4A5A, helper.Pos3D, 0);
+            }, "亞歷山大 4A5A（演出）");
+            timeline.At(288.39, UseTankLimitBreakIfNeeded, "模擬坦克開三級極限技");
+            timeline.At(296.99, FinalJudgment, "神聖審判落下");
+            timeline.At(297.13, () =>
+            {
+                MapEffect(5, 2, 1);
+                MapEffect(2, 8, 4);
+            }, "場地換成 P4 地板");
+            timeline.At(300.02, () => Bgm(0x2C9), "P3 結束的音樂");
+        }
+
+        private bool Defeated(TeaBossHealth health, TeaDamageTarget data, double logTime)
+        {
+            if (Now < logTime - 0.05)
+                return false;
+            if (!DamageActive || health == null)
+                return true;
+            // 記錄檔的血量最後沒有扣到 0（倒下的那一下沒有記到），以記錄檔最後剩的血量當作打倒。
+            return health.Hp <= data.MaxHp - data.Total[data.Total.Length - 1] + 1;
+        }
+
+        private void DefeatWatch()
+        {
+            Poll(0.2, () =>
+            {
+                if (!_cruiseChaserDefeated && Defeated(_cruiseChaserHealth, TeaDamageData.CruiseChaserP3, CruiseChaserDiesAt))
+                    DefeatCruiseChaser();
+                if (!_bruteJusticeDefeated && Defeated(_bruteJusticeHealth, TeaDamageData.BruteJusticeP3, BruteJusticeDiesAt))
+                    DefeatBruteJustice();
+                return !(_cruiseChaserDefeated && _bruteJusticeDefeated) && Now < BruteJusticeDeadline + 1;
+            }, "神聖審判：BJ、CC 的血量");
+        }
+
+        private void DefeatCruiseChaser()
+        {
+            _cruiseChaserDefeated = true;
+            _cruiseChaserHealth?.Stop(report: true);
+            var cc = Cc;
+            if (cc != null && cc.IsActive)
+            {
+                cc.StopCasting();
+                Untether(cc);
+                Scene.PlayDeath(cc);
+                // 〔記錄檔〕倒下 0.58 秒後消失。
+                Scheduler.ScheduleAfter(0.58, () => HideBoss(cc), "CC 倒下後消失");
+            }
+            if (!_bruteJusticeDefeated)
+                GoAll(slot => JudgmentSpot(slot, 1), 400);
+        }
+
+        private void DefeatBruteJustice()
+        {
+            _bruteJusticeDefeated = true;
+            _bruteJusticeHealth?.Stop(report: true);
+            var bj = Bj;
+            if (bj != null && bj.IsActive)
+            {
+                Untether(bj);
+                Scene.PlayDeath(bj);
+                // 〔記錄檔〕倒下 1.08 秒後消失。
+                Scheduler.ScheduleAfter(1.08, () => HideBoss(bj), "BJ 倒下後消失");
+            }
+            // 〔記錄檔〕BJ 倒下時至尊亞歷山大的無敵解除。
+            var ap = Ap;
+            if (ap != null && ap.IsActive)
+                ap.RemoveStatus(StatusId.無敵, ap);
+            GoAll(slot => JudgmentSpot(slot, 2), 400);
+        }
+
+        private bool AlexanderReached()
+            => !DamageActive || _alexanderHealth == null
+                || _alexanderHealth.Hp <= TeaDamageData.AlexanderPrime.MaxHp - TeaDamageData.AlexanderPrime.Total[TeaDamageData.AlexanderPrime.Total.Length - 1] + 1.5;
+
+        /// <summary>
+        /// 〔記錄檔〕+281.53 至尊亞歷山大剩 1 血、施放 4879（神聖審判讀條中斷）。依輸出扣血時要等你把它打到那個血量，
+        /// 4878 讀完（+289.97）前沒打到就全滅（規則 1）。
+        /// </summary>
+        private void AlexanderCheck()
+        {
+            if (AlexanderReached())
+            {
+                AlexanderAtOne();
+                return;
+            }
+            Poll(0.2, () =>
+            {
+                if (_alexanderAtOne)
+                    return false;
+                if (AlexanderReached())
+                {
+                    AlexanderAtOne();
+                    return false;
+                }
+                if (Now < DivineJudgmentCastEnd)
+                    return true;
+                var ap = Ap;
+                if (ap != null && ap.IsActive)
+                    ap.ExecuteActionEffect(ActionId.神聖審判_4878, ap, null, AliveParty);
+                EnrageWipe("神聖審判", "至尊亞歷山大沒有在神聖審判讀完前打到 1 血。");
+                return false;
+            }, "神聖審判：至尊亞歷山大的血量");
+        }
+
+        private void AlexanderAtOne()
+        {
+            _alexanderAtOne = true;
+            _alexanderHealth?.Stop(report: true);
+            var ap = Ap;
+            if (ap == null || !ap.IsActive)
+                return;
+            ap.StopCasting();
+            ap.SetHp(1);
+            ap.ExecuteActionEffect(ActionId.神聖審判_4879, ap);
+        }
+
+        private bool PractitionerIsTank()
+        {
+            if (IsDemo || !IsAlive(Self))
+                return false;
+            try
+            {
+                return SimEntityManager.IsTankJob(Scene.Party[Self].Job);
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogWarning($"無法讀取職業資料，改用小隊位置判斷是否為坦克：{error.Message}");
+                return IsTank(Self);
+            }
+        }
+
+        private void ShowLimitBreak()
+        {
+            try
+            {
+                Scene.EntityManager.ShowLimitBreakGauge(Me, 3, 30_000);
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogWarning($"極限技量表無法顯示：{error.Message}");
+            }
+            if (PractitionerIsTank())
+                Hint("【神聖審判】你是坦克：請在神聖審判落下（約 15 秒後）前 8 秒內開坦克三級極限技。");
+            // 從現在起記錄全隊身上第一次出現坦克三級極限技減傷的時間（8 秒後消失）。
+            Poll(0.1, () =>
+            {
+                if (Now > 297.5)
+                    return false;
+                if (!_limitBreakSeenAt.HasValue && TankLimitBreakOnEveryone())
+                    _limitBreakSeenAt = Now;
+                return true;
+            }, "神聖審判：坦克三級極限技");
+        }
+
+        private bool TankLimitBreakOnEveryone()
+        {
+            var alive = AliveSlots.ToArray();
+            return alive.Length != 0 && alive.All(slot => TankLimitBreakStatuses.Any(status => Scene.Party[slot].Entity.HasStatus(status)));
+        }
+
+        /// <summary>
+        /// 〔記錄檔〕MT 在 +288.39 開暗黑之力。練習者是坦克時由練習者自己開（同絕伊甸 P5 完整的做法），否則由模擬的坦克開（MT 優先）。
+        /// </summary>
+        private void UseTankLimitBreakIfNeeded()
+        {
+            if (PractitionerIsTank())
+                return;
+            SimActor tank = null;
+            foreach (var slot in new[] { 0, 1, 2, 3, 4, 5, 6, 7 })
+            {
+                if (!IsAlive(slot) || !IsSimulated(slot))
+                    continue;
+                bool isTank;
+                try
+                {
+                    isTank = SimEntityManager.IsTankJob(Scene.Party[slot].Job);
+                }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    _host.LogWarning($"無法讀取 {Roles[slot]} 的職業資料：{error.Message}");
+                    isTank = IsTank(slot);
+                }
+                if (isTank)
+                {
+                    tank = Scene.Party[slot];
+                    break;
+                }
+            }
+            var used = false;
+            if (tank != null)
+            {
+                try
+                {
+                    used = Scene.EntityManager.UsePartyLimitBreak(tank, 3);
+                }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    _host.LogWarning($"模擬坦克的三級極限技失敗：{error.Message}");
+                }
+            }
+            if (used)
+                return;
+            // 模擬的限制（沒有活著的坦克、量表不足等）：不因此全滅。
+            _limitBreakSimulationFailed = true;
+            _host.LogWarning("模擬的坦克無法施放三級極限技，神聖審判不檢查極限技。");
+        }
+
+        /// <summary>
+        /// 神聖審判（487A，全場）〔記錄檔：MT 開三級極限技，全員 12k～24k〕。落下時全隊身上要有坦克三級極限技的減傷，
+        /// 沒有就全滅〔推論：記錄檔沒有沒開的例子〕。之後全員擊倒（〔記錄檔〕57 秒，P3→P4 的過場；單獨練習時只給 6 秒〔自訂〕）。
+        /// </summary>
+        private void FinalJudgment()
+        {
+            var helper = Helper(JudgmentHelper, World(GiantAlexander));
+            helper.ExecuteActionEffect(ActionId.神聖審判_487A, helper, null, AliveParty);
+            var covered = TankLimitBreakOnEveryone()
+                || _limitBreakSeenAt.HasValue && Now - _limitBreakSeenAt.Value <= TankLimitBreakSeconds + 0.3;
+            if (!covered && !_limitBreakSimulationFailed)
+            {
+                EnrageWipe("神聖審判", "落下時全隊沒有坦克三級極限技的減傷（推論：沒開會全滅）。");
+                return;
+            }
+            var knockdown = Embedded ? 57f : 6f;
+            foreach (var slot in AliveSlots.ToArray())
+                SafeStatus(slot, StatusId.擊倒, knockdown, helper);
+        }
+
+        private void End()
+        {
+            _alexanderHealth?.Stop(report: false);
+            _cruiseChaserHealth?.Stop(report: false);
+            _bruteJusticeHealth?.Stop(report: false);
+            HideBoss(Ap);
+            HideBoss(Cc);
+            HideBoss(Bj);
+            foreach (var actor in MechanicActors)
+                HideMechanic(actor);
+            FinishPhase();
+        }
+    }
+}

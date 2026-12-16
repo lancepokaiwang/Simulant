@@ -1,0 +1,694 @@
+using Simulant.Simulation.Geometry;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.U5a.Data
+{
+    /// <summary>
+    /// 絕亞 P3（至尊亞歷山大）的純計算（繁中服分支新增，2026-12-16）：判決與點名的分配、各機制的站位規則、範圍幾何、易傷致死的例外。
+    /// 不依賴遊戲，單元測試直接連結這個檔案。座標都以場地中心 (100,100) 為原點（x 往東、y 往南），時間以 P3 零點（至尊亞歷山大開始讀時間停止，
+    /// <see cref="TeaSchedule.P3"/>）起算。
+    /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔：第 6 次開打（完整的一場）為主，第 3 次（次元斷絕全滅）交叉比對。
+    /// 小隊位置：0 MT、1 ST、2 H1、3 H2、4～7 D1～D4。
+    /// </summary>
+    internal static class TeaP3Data
+    {
+        internal static bool IsTankHealer(int slot) => slot >= 0 && slot < 4;
+        internal static bool IsDps(int slot) => slot >= 4 && slot < 8;
+
+        /// <summary>模擬隊員跑步的速度（米／秒），用來檢查走位來不來得及。</summary>
+        internal const float RunSpeed = 6;
+
+        // ── 時間停止 ──
+
+        /// <summary>〔記錄檔〕全員附加時間停止（0x45F，9 秒）的時間與解除的時間。</summary>
+        internal const double FreezeStart = 9.10, FreezeEnd = 18.10;
+
+        /// <summary>
+        /// 凍結期間附加的狀態，計時從凍結結束才開始〔記錄檔〕：遊戲在凍結期間一直以原本的秒數重新附加，最後一次在 +18.10。
+        /// 例如 +11.02 的重罰神判給 4 秒魔法受傷加重，實際在 +22.12 消失。凍結結束後附加的照原本的秒數。
+        /// </summary>
+        internal static float FrozenSeconds(float baseSeconds, double hitAt)
+            => hitAt >= FreezeEnd ? baseSeconds : baseSeconds + (float)(FreezeEnd - Math.Max(hitAt, FreezeStart));
+
+        internal enum Verdict
+        {
+            None,
+            /// <summary>禁止接近命令（0x464）：連線的兩人要離遠。</summary>
+            Restraining,
+            /// <summary>強制接近命令（0x463）：連線的兩人要靠近。</summary>
+            HouseArrest,
+            /// <summary>加重罪（0x461）：結算時重罰神判（單體）。</summary>
+            Aggravated,
+            /// <summary>集團罪（0x462，只在時空潛行）：結算時連帶神判（圓 r4 分攤）。</summary>
+            Shared,
+        }
+
+        /// <summary>
+        /// 時間停止的判決〔記錄檔〕：禁止接近、強制接近、加重罪各給一名坦補＋一名 DPS，剩下一名坦補＋一名 DPS 沒有判決（第 6 次、第 3 次都是）。
+        /// 誰拿到哪一種是隨機。回傳依小隊位置排列的判決。
+        /// </summary>
+        internal static Verdict[] TemporalVerdicts(Random random)
+        {
+            var kinds = new[] { Verdict.Restraining, Verdict.HouseArrest, Verdict.Aggravated, Verdict.None };
+            var tankHealers = Shuffle(new[] { 0, 1, 2, 3 }, random);
+            var dps = Shuffle(new[] { 4, 5, 6, 7 }, random);
+            var result = new Verdict[8];
+            for (var i = 0; i < 4; i++)
+            {
+                result[tankHealers[i]] = kinds[i];
+                result[dps[i]] = kinds[i];
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 時間停止凍結時（+9.10）的站位〔記錄檔：第 6 次與第 3 次相同〕：
+        /// 禁止接近的坦補在最西、DPS 在最東；加重罪兩人和禁止接近的坦補一起在最西（離 CC、BJ 都最遠）；
+        /// 強制接近兩人在 CC (106,100) 旁，坦補北、DPS 南（吃 CC 最近的兩刀）；沒有判決的兩人在 BJ (94,100) 旁，坦補北、DPS 南（吃 BJ 兩次大火炎放射）；
+        /// 禁止接近的 DPS 在東邊吃 CC 第三刀。
+        /// </summary>
+        internal static Vector2 TemporalSpot(Verdict verdict, bool tankHealer)
+        {
+            switch (verdict)
+            {
+                case Verdict.Restraining:
+                    return tankHealer ? new Vector2(-18.7f, 0.1f) : new Vector2(16.0f, 0);
+                case Verdict.Aggravated:
+                    return tankHealer ? new Vector2(-19.0f, -0.8f) : new Vector2(-18.3f, 0.8f);
+                case Verdict.HouseArrest:
+                    return tankHealer ? new Vector2(6.1f, -0.9f) : new Vector2(6.3f, 2.0f);
+                default:
+                    return tankHealer ? new Vector2(-6.1f, -1.3f) : new Vector2(-5.9f, 2.0f);
+            }
+        }
+
+        /// <summary>〔記錄檔〕時間停止時 CC 與 BJ 的位置（不動）。</summary>
+        internal static readonly Vector2 TemporalCruiseChaser = new Vector2(6, 0), TemporalBruteJustice = new Vector2(-6, 0);
+        /// <summary>〔記錄檔〕時間停止時至尊亞歷山大的位置 (100,88)。</summary>
+        internal static readonly Vector2 TemporalAlexander = new Vector2(0, -12);
+
+        /// <summary>強制接近：兩人距離不能超過 5 米〔BossMod：TEAEnums 的註解，4.93 沒事、5.34 致死〕。</summary>
+        internal const float HouseArrestMaxDistance = 5;
+        /// <summary>禁止接近：兩人距離至少 30 米〔BossMod：25.45 致死、31.25 沒事〕。記錄檔成功的距離是 30.8～36.9。</summary>
+        internal const float RestrainingMinDistance = 30;
+
+        /// <summary>連線判決是否成功；不是連線判決時一律成功。</summary>
+        internal static bool TetherSatisfied(Verdict verdict, float distance)
+        {
+            if (verdict == Verdict.HouseArrest)
+                return distance <= HouseArrestMaxDistance;
+            if (verdict == Verdict.Restraining)
+                return distance >= RestrainingMinDistance;
+            return true;
+        }
+
+        /// <summary>同一種連線判決的另一個人；沒有時回傳 -1。</summary>
+        internal static int Partner(Verdict[] verdicts, int slot)
+        {
+            if (slot < 0 || slot >= verdicts.Length)
+                return -1;
+            var verdict = verdicts[slot];
+            if (verdict != Verdict.Restraining && verdict != Verdict.HouseArrest)
+                return -1;
+            for (var other = 0; other < verdicts.Length; other++)
+                if (other != slot && verdicts[other] == verdict)
+                    return other;
+            return -1;
+        }
+
+        /// <summary>
+        /// 選第 k 個目標：依和 source 的距離排序，跳過 skip 回傳 true 的人（例如大火炎放射跳過已有火屬性耐性降低的人）。
+        /// positions 的索引是小隊位置，null 表示已陣亡。沒有可選的人時回傳 -1。
+        /// </summary>
+        internal static int NearestEligible(IReadOnlyList<Vector2?> positions, Vector2 source, Func<int, bool> skip = null, int rank = 0)
+        {
+            var order = Enumerable.Range(0, positions.Count)
+                .Where(slot => positions[slot].HasValue && (skip == null || !skip(slot)))
+                .OrderBy(slot => Vector2.DistanceSquared(positions[slot].Value, source))
+                .ToArray();
+            return rank < order.Length ? order[rank] : -1;
+        }
+
+        /// <summary>離 source 最遠、還活著的人（超級跳躍）。</summary>
+        internal static int Farthest(IReadOnlyList<Vector2?> positions, Vector2 source)
+            => Enumerable.Range(0, positions.Count)
+                .Where(slot => positions[slot].HasValue)
+                .OrderByDescending(slot => Vector2.DistanceSquared(positions[slot].Value, source))
+                .DefaultIfEmpty(-1)
+                .First();
+
+        // ── 範圍 ──
+
+        /// <summary>阿爾法之劍（486B、4834）：扇形 30 米、90 度〔BossMod：AOEShapeCone(30, 45°)，角度待確認〕。技能表是 25 米，不含首領本身的半徑。</summary>
+        internal static readonly ActionArea AlphaSwordArea = ActionArea.Cone(30, 90);
+        /// <summary>大火炎放射（486C）：扇形 100 米、90 度〔BossMod：角度待確認〕。</summary>
+        internal static readonly ActionArea FlamethrowerArea = ActionArea.Cone(100, 90);
+        /// <summary>神罰射線（4A80）：以坦克為中心圓形 5 米〔記錄檔：技能表〕。</summary>
+        internal static readonly ActionArea ChasteningHeatArea = ActionArea.Circle(5);
+        /// <summary>神聖火焰（4A82）：扇形 24.2 米、90 度〔BossMod：DivineSpear〕。技能表是 17 米，不含首領本身的半徑。</summary>
+        internal static readonly ActionArea DivineSpearArea = ActionArea.Cone(24.2f, 90);
+        /// <summary>審判結晶落下（485C）：圓形 5 米〔記錄檔：技能表〕。</summary>
+        internal static readonly ActionArea CrystalArea = ActionArea.Circle(5);
+        /// <summary>乙太炸彈（4872）：圓形 6 米〔記錄檔：技能表〕。</summary>
+        internal static readonly ActionArea AetheroplasmArea = ActionArea.Circle(6);
+        /// <summary>連帶神判（4862）：圓形 4 米分攤〔記錄檔：技能表；另一組在 4.5 米外沒被打到〕。</summary>
+        internal static readonly ActionArea SharedSentenceArea = ActionArea.Circle(4);
+        /// <summary>十字聖禮（485F、4857）：以至尊亞歷山大為中心的十字，各臂長 100、寬 16〔記錄檔：技能表；BossMod：->self〕。</summary>
+        internal static readonly ActionArea SacramentArea = ActionArea.Cross(100, 16);
+        /// <summary>超級跳躍（484A）：落點圓形 10 米〔記錄檔：技能表〕。</summary>
+        internal static readonly ActionArea SuperJumpArea = ActionArea.Circle(10);
+        /// <summary>超級摧毀者衝擊（49C3）：矩形長 50、寬 10〔記錄檔：技能表〕。</summary>
+        internal static readonly ActionArea ShockwaveArea = ActionArea.Rectangle(50, 10);
+        /// <summary>雷射戰輪（4855）：矩形長 70、寬 6〔記錄檔：技能表〕。</summary>
+        internal static readonly ActionArea LaserArea = ActionArea.Rectangle(70, 6);
+        /// <summary>
+        /// 末世宣言（484C）：扇形 25.5 米、90 度〔BossMod：AOEShapeCone(25.5, 45°)；記錄檔：第 3 次差 43° 被打到、第 6 次差 48.4° 沒有〕。
+        /// </summary>
+        internal static readonly ActionArea ApocalypticRayArea = ActionArea.Cone(25.5f, 90);
+        /// <summary>淨化射線（4A51）：圓形 5 米分攤〔記錄檔：技能表〕。</summary>
+        internal static readonly ActionArea IncineratingHeatArea = ActionArea.Circle(5);
+        /// <summary>計數（4850）：圓形 5 米〔記錄檔：技能表〕。</summary>
+        internal static readonly ActionArea EnumerationArea = ActionArea.Circle(5);
+
+        /// <summary>
+        /// 末世宣言打不打得到某一點。站在落點上的人（被超級跳躍跳的 4 號）不算〔記錄檔：第 6 次 MT 站在落點 0.07 米內，五下末世宣言都沒打到〕，
+        /// 所以離扇形頂點 1.5 米內的點不算在範圍內〔推論〕。
+        /// </summary>
+        internal static bool ApocalypticRayHits(Vector2 point, Vector2 origin, float heading)
+            => Vector2.DistanceSquared(point, origin) > 1.5f * 1.5f && ApocalypticRayArea.Contains(point, origin, heading);
+
+        /// <summary>某一點朝向另一點的面向（0 南、π/2 東，同 ACT）。</summary>
+        internal static float HeadingTo(Vector2 from, Vector2 to) => (float)Math.Atan2(to.X - from.X, to.Y - from.Y);
+
+        // ── 易傷致死的規則（專案規則 2 與例外） ──
+
+        internal enum HitKind
+        {
+            /// <summary>一般：身上有任何易傷（魔法受傷加重、物理受傷加重、受傷加重）就致死（規則 2）。</summary>
+            Default,
+            /// <summary>CC 的阿爾法之劍與超級摧毀者衝擊（物理）。</summary>
+            CruiseChaser,
+            /// <summary>罪惡感（懺悔水池，魔法）。</summary>
+            Confession,
+            /// <summary>超級跳躍（484A）。</summary>
+            SuperJump,
+            /// <summary>大火炎放射（火）。</summary>
+            Flamethrower,
+        }
+
+        /// <summary>
+        /// 帶著易傷被打到會不會致死。例外都有記錄檔的證據（規則 5）：
+        /// <list type="bullet">
+        /// <item>CC 的阿爾法之劍、超級摧毀者衝擊是物理：帶物理受傷加重（2B7）或受傷加重（1BC）致死〔記錄檔第 3 次：H2 帶 472＋2B7 吃 114758、D3 帶 472＋1BC 吃 108241、MT 帶 472＋1BC 吃 447664，都死〕；
+        /// 只帶魔法受傷加重（472）不致死〔記錄檔第 6 次：D4 16658、D3 14980、ST 6481、D1 15982 都存活〕。</item>
+        /// <item>罪惡感是魔法：帶 472 或 1BC 致死〔記錄檔第 3 次：H1 帶 472（＋2B7）踩池 58870 死〕；只帶 2B7 不致死〔記錄檔第 6 次：D2 8945、H1 8390 存活〕。</item>
+        /// <item>超級跳躍：只帶 2B7 不致死〔記錄檔：時空潛行 ST 帶 2B7 被跳，第 6 次 19812、第 3 次 14253 都存活〕；帶 472 或 1BC 沒有證據，照規則 2 致死。</item>
+        /// <item>大火炎放射：照規則 2，另外帶火屬性耐性大幅降低（832）也致死〔推論：記錄檔裡每一下都避開有 832 的人〕。</item>
+        /// </list>
+        /// </summary>
+        internal static bool IsLethal(HitKind kind, bool magicVulnerable, bool physicalVulnerable, bool generalVulnerable, bool fireVulnerable = false)
+        {
+            switch (kind)
+            {
+                case HitKind.CruiseChaser:
+                    return physicalVulnerable || generalVulnerable;
+                case HitKind.Confession:
+                case HitKind.SuperJump:
+                    return magicVulnerable || generalVulnerable;
+                case HitKind.Flamethrower:
+                    return magicVulnerable || physicalVulnerable || generalVulnerable || fireVulnerable;
+                default:
+                    return magicVulnerable || physicalVulnerable || generalVulnerable;
+            }
+        }
+
+        // ── 時空潛行 ──
+
+        /// <summary>至尊亞歷山大那一側的 y 方向：在北是 -1，在南是 +1。夏諾雅在對面。</summary>
+        internal static float AlexanderSide(bool alexanderNorth) => alexanderNorth ? -1 : 1;
+
+        /// <summary>〔記錄檔〕時空潛行時 BJ 在西、CC 在東，離中心 21.5 米；至尊亞歷山大在北或南（兩次各一種），夏諾雅在對面。</summary>
+        internal static readonly Vector2 InceptionBruteJustice = new Vector2(-21.5f, 0), InceptionCruiseChaser = new Vector2(21.5f, 0);
+        internal static Vector2 InceptionAlexander(bool alexanderNorth) => new Vector2(0, 21.5f * AlexanderSide(alexanderNorth));
+        internal static Vector2 InceptionShanoa(bool alexanderNorth) => -InceptionAlexander(alexanderNorth);
+
+        /// <summary>
+        /// 四顆電漿球出現的位置〔記錄檔〕：0 西側靠近軸線（|dy| 6.38）、1 西側離軸線遠（|dy| 10.08）、2 東側靠近、3 東側遠。
+        /// 西側兩顆在至尊亞歷山大那一側、東側兩顆在夏諾雅那一側（點對稱），跟著至尊亞歷山大的南北一起鏡像。
+        /// </summary>
+        internal static Vector2[] Plasmaspheres(bool alexanderNorth)
+        {
+            var side = AlexanderSide(alexanderNorth);
+            return new[]
+            {
+                new Vector2(-20.63f, 6.38f * side),
+                new Vector2(-19.10f, 10.08f * side),
+                new Vector2(20.63f, -6.38f * side),
+                new Vector2(19.10f, -10.08f * side),
+            };
+        }
+
+        /// <summary>電漿球的目標要把球帶到的位置與爆炸點的半徑〔記錄檔：爆炸點離中心約 17.5 米〕。</summary>
+        internal const float SphereSpotRadius = 17.5f;
+
+        /// <summary>
+        /// 電漿球的碰撞半徑：每 2 秒多一層 0x3F8，球就縮小一點〔記錄檔：第 6 次 +61.20、+63.21、+65.22、+67.22 各加一層，
+        /// 記錄到的半徑依序約 2.59→2.55→2.14→2.10→1.69→1.65→1.23→1.20〕。加層前取 3 米〔推論：記錄檔第一層之前沒有半徑可比〕。
+        /// </summary>
+        internal static float SphereRadius(double time)
+        {
+            if (time < 61.20)
+                return 3.0f;
+            if (time < 63.21)
+                return 2.55f;
+            if (time < 65.22)
+                return 2.10f;
+            if (time < 67.22)
+                return 1.65f;
+            return 1.20f;
+        }
+
+        /// <summary>
+        /// 被電漿球指向的人要去的位置（＝爆炸點）〔記錄檔：第 6 次與第 3 次規則一致；BossMod P3Inception1 的分配相同〕：
+        /// 西側靠近軸線的球 → 東側、至尊亞歷山大那邊的斜角；西側遠的球 → 東邊正位；東側靠近的球 → 西邊正位；東側遠的球 → 西側、至尊亞歷山大那邊的斜角。
+        /// 也就是把球拉到對面、拉最遠。
+        /// </summary>
+        internal static Vector2 SphereDestination(int sphere, bool alexanderNorth)
+        {
+            var side = AlexanderSide(alexanderNorth);
+            var diagonal = SphereSpotRadius / (float)Math.Sqrt(2);
+            switch (sphere)
+            {
+                case 0:
+                    return new Vector2(diagonal, diagonal * side);
+                case 1:
+                    return new Vector2(SphereSpotRadius, 0);
+                case 2:
+                    return new Vector2(-SphereSpotRadius, 0);
+                default:
+                    return new Vector2(-diagonal, diagonal * side);
+            }
+        }
+
+        /// <summary>
+        /// 審判結晶的落點〔記錄檔〕：x＝±5，在夏諾雅那一側離中心 7.7 與 18 米。0 近西、1 近東、2 遠西、3 遠東。
+        /// </summary>
+        internal static Vector2 CrystalSpot(int index, bool alexanderNorth)
+        {
+            var shanoa = -AlexanderSide(alexanderNorth);
+            var x = index % 2 == 0 ? -5f : 5f;
+            var y = index < 2 ? 7.7f : 18f;
+            return new Vector2(x, y * shanoa);
+        }
+
+        /// <summary>
+        /// 結晶點名的人各去哪一格〔自訂〕：記錄檔兩次看不出規則（第 6 次近東 ST、近西 D3、遠東 D4、遠西 D2；第 3 次遠東 MT、遠西 H1、近東 D1、近西 ST），
+        /// 這裡依小隊位置的順序填 近西 → 近東 → 遠西 → 遠東。回傳每個小隊位置對應的格子（沒有結晶的人是 -1）。
+        /// </summary>
+        internal static int[] AssignCrystals(IEnumerable<int> crystalSlots)
+        {
+            var result = Enumerable.Repeat(-1, 8).ToArray();
+            var index = 0;
+            foreach (var slot in crystalSlots.Distinct().OrderBy(slot => slot))
+                if (slot >= 0 && slot < 8 && index < 4)
+                    result[slot] = index++;
+            return result;
+        }
+
+        /// <summary>真心出現的位置（夏諾雅腳下往中心 0.5 米）與停下的位置〔記錄檔：第 6 次 (100,121) → (100,109.36)；第 3 次 (100,79) → (100,93.74)〕。</summary>
+        internal static Vector2 TrueHeartStart(bool alexanderNorth) => new Vector2(0, 21 * -AlexanderSide(alexanderNorth));
+        internal static Vector2 TrueHeartStop(bool alexanderNorth) => new Vector2(0, 9.36f * -AlexanderSide(alexanderNorth));
+
+        /// <summary>
+        /// 大火炎放射（BJ 在西）的站位〔記錄檔：第 6 次〕：MT 在西邊 (−18.2,0)、ST 往夏諾雅那側偏 5 米，其他人在至尊亞歷山大那側的西斜角 (−13,∓13)。
+        /// 第 1 下打 MT、第 2 下打 ST、第 3 下打到人群（記錄檔兩次都這樣，各約 20k，是打法）。others 是人群裡的第幾個（0～5），稍微錯開。
+        /// </summary>
+        internal static Vector2 FlamethrowerSpot(int slot, bool alexanderNorth, int others)
+        {
+            var side = AlexanderSide(alexanderNorth);
+            if (slot == 0)
+                return new Vector2(-18.2f, 0);
+            if (slot == 1)
+                return new Vector2(-18.2f, 5 * -side);
+            var dx = (others % 3 - 1) * 0.9f;
+            var dy = (others / 3) * 0.9f;
+            return new Vector2(-13 + dx, (13 - dy) * side);
+        }
+
+        /// <summary>
+        /// 時空潛行的判決〔記錄檔：第 6 次與第 3 次都是 MT、H1、H2 沒有判決，禁止接近都是 ST＋一名 DPS〕：
+        /// DPS 裡一名禁止接近、一名集團罪、兩名加重罪（隨機）。ST 固定拿禁止接近是〔推論〕（兩次樣本）。
+        /// </summary>
+        internal static Verdict[] InceptionVerdicts(Random random)
+        {
+            var result = new Verdict[8];
+            result[1] = Verdict.Restraining;
+            var dps = Shuffle(new[] { 4, 5, 6, 7 }, random);
+            result[dps[0]] = Verdict.Restraining;
+            result[dps[1]] = Verdict.Shared;
+            result[dps[2]] = Verdict.Aggravated;
+            result[dps[3]] = Verdict.Aggravated;
+            return result;
+        }
+
+        /// <summary>
+        /// 時空潛行最後至尊亞歷山大出現的位置〔記錄檔〕：第 6 次 (80.14,91.77) 西北、第 3 次 (119.86,91.77) 東北。
+        /// 兩次都在北半，東西不同，規則不明，所以隨機選東或西〔推論〕。
+        /// </summary>
+        internal static Vector2 InceptionAppearPoint(bool east) => new Vector2(east ? 19.86f : -19.86f, -8.23f);
+
+        /// <summary>出現後面向場地中心〔記錄檔：第 6 次 1.18、第 3 次 −1.18〕。</summary>
+        internal static float InceptionAppearHeading(bool east) => HeadingTo(InceptionAppearPoint(east), Vector2.Zero);
+
+        /// <summary>
+        /// 十字聖禮（485F）外的兩個「口袋」：從出現點朝中心 20 米、往兩側 18 米〔記錄檔：第 6 次集團罪組 (90.4,115.7)、其他 (108.6,84)；
+        /// 第 3 次 (94.6,82.5)、(100.3,116.5)。兩組都離十字主軸約 17～18 米〕。集團罪那一組（集團罪 DPS＋MT＋ST）去夏諾雅那一側的口袋，
+        /// 其他人去另一個〔記錄檔：兩次都是；在沒出現過的組合也用「夏諾雅那一側」是推論〕。
+        /// </summary>
+        internal static Vector2 InceptionPocket(bool appearEast, bool alexanderNorth, bool sharedGroup)
+        {
+            var origin = InceptionAppearPoint(appearEast);
+            var forward = Vector2.Normalize(-origin);
+            var side = new Vector2(forward.Y, -forward.X);
+            var a = origin + forward * 20 + side * 18;
+            var b = origin + forward * 20 - side * 18;
+            var shanoa = -AlexanderSide(alexanderNorth);
+            var shanoaPocket = a.Y * shanoa > b.Y * shanoa ? a : b;
+            var otherPocket = shanoaPocket == a ? b : a;
+            return ClampRadius(sharedGroup ? shanoaPocket : otherPocket, 18.2f);
+        }
+
+        /// <summary>
+        /// 時空潛行十字聖禮之後、CC 在中心連砍三刀時的站位〔記錄檔：第 6 次〕：沒有易傷的 H1 在 CC 北 2 米、H2 在南 2 米、禁止接近的 DPS 在西 2 米，
+        /// 吃最近的三刀；ST（禁止接近）到最東吃超級跳躍（BJ 在西，跳最遠的人）；其他人（帶著判決易傷）在東邊 7 米。others 是第幾個（0～3）。
+        /// </summary>
+        internal static Vector2 InceptionBladeSpot(int slot, Verdict verdict, int others)
+        {
+            if (slot == 2)
+                return new Vector2(0, -2);
+            if (slot == 3)
+                return new Vector2(0, 2);
+            if (slot == 1)
+                return new Vector2(19.2f, 0);
+            if (verdict == Verdict.Restraining)
+                return new Vector2(-2, 0);
+            return new Vector2(7.2f, -1.8f + 1.2f * others);
+        }
+
+        // ── 次元斷絕 ──
+
+        /// <summary>〔記錄檔〕次元斷絕時 BJ 在西北 (84.8,84.8)、CC 在東北 (115.2,84.8)、至尊亞歷山大在南 (100,121.5) 面向北。</summary>
+        internal static readonly Vector2 WormholeBruteJustice = new Vector2(-15.2f, -15.2f), WormholeCruiseChaser = new Vector2(15.2f, -15.2f),
+            WormholeAlexander = new Vector2(0, 21.5f);
+        internal const float WormholeAlexanderHeading = (float)Math.PI;
+
+        /// <summary>〔記錄檔〕蒸氣戰輪在西 (78.5,100) 面向東、北 (100,78.5) 面向南，雷射戰輪沿 y＝100 與 x＝100。</summary>
+        internal static readonly (Vector2 Position, float Heading)[] SteamChakrams =
+        {
+            (new Vector2(-21.5f, 0), (float)(Math.PI / 2)),
+            (new Vector2(0, -21.5f), 0),
+        };
+
+        /// <summary>次元斷絕的編號（1～8）完全隨機〔記錄檔：兩次沒有規則〕。回傳每個小隊位置的編號。</summary>
+        internal static int[] WormholeNumbers(Random random)
+        {
+            var numbers = Shuffle(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, random);
+            return numbers;
+        }
+
+        /// <summary>
+        /// 懺悔水池〔記錄檔〕：兩個、點對稱，有兩種：第 6 次西池偏南 (88.91,104.59)、東池偏北 (111.09,95.41)；第 3 次相反。
+        /// westPoolSouth 為 true 是第 6 次那種。
+        /// </summary>
+        internal static Vector2 ConfessionPool(bool west, bool westPoolSouth)
+        {
+            var sy = westPoolSouth ? 1 : -1;
+            return west ? new Vector2(-11.09f, 4.59f * sy) : new Vector2(11.09f, -4.59f * sy);
+        }
+
+        /// <summary>踩池的三輪〔記錄檔〕：+163.73、+167.97、+172.20；半徑 8、6、3〔BossMod：P3WormholeRepentance〕。</summary>
+        internal static readonly double[] ConfessionTimes = { 163.73, 167.97, 172.20 };
+        internal static readonly float[] ConfessionRadius = { 8, 6, 3 };
+
+        /// <summary>每一輪踩池的編號〔記錄檔：兩次都是 5、6 → 7、8 → 1、2；單數踩西池、雙數踩東池，3、4 號不踩〕。</summary>
+        internal static int ConfessionSoaker(int round, bool west)
+        {
+            var odd = round == 0 ? 5 : round == 1 ? 7 : 1;
+            return west ? odd : odd + 1;
+        }
+
+        /// <summary>
+        /// 各編號被 CC 打的時間與招式〔記錄檔〕：單數號阿爾法之劍（CC 瞬移到他往中心 2 米處、面向他），雙數號超級摧毀者衝擊（CC 從當時的位置衝向他）。
+        /// </summary>
+        internal static readonly double[] CruiseChaserHits = { 159.13, 160.61, 163.37, 164.84, 167.61, 169.08, 171.85, 173.32 };
+
+        /// <summary>CC 在每一刀阿爾法之劍前多久瞬移到位〔記錄檔：+157.77 出現、+159.13 出招〕。</summary>
+        internal const double CruiseChaserTeleportLead = 1.36;
+
+        /// <summary>單數號的阿爾法之劍：CC 瞬移到目標往中心 2 米處〔記錄檔：第 6 次 1 號 D2 (86.6,86.6)、CC (88.15,87.85)〕。</summary>
+        internal static Vector2 CruiseChaserSpot(Vector2 target)
+        {
+            var length = target.Length();
+            return length < 2.5f ? target : target - target / length * 2;
+        }
+
+        /// <summary>
+        /// 各編號被打的位置（角落）〔記錄檔：第 6 次、第 3 次相同〕：1、5 號西北，2、6 號東北，3、7 號西南，4、8 號東南。
+        /// CC 一律從西邊（單數號身邊）衝向東邊（雙數號）。
+        /// </summary>
+        internal static Vector2 WormholeCorner(int number)
+        {
+            switch ((number - 1) % 4)
+            {
+                case 0:
+                    return new Vector2(-13.4f, -13.4f);
+                case 1:
+                    return new Vector2(13.4f, -13.4f);
+                case 2:
+                    return new Vector2(-13.0f, 14.0f);
+                default:
+                    return new Vector2(13.4f, 13.4f);
+            }
+        }
+
+        /// <summary>
+        /// 每個編號在次元斷絕裡的走位：At 是出發的時間，Spot 是目的地。照記錄檔第 6 次的打法整理，位置微調成在兩種水池都不會被
+        /// 雷射戰輪、超級跳躍、末世宣言、十字聖禮、CC 的刀與衝擊、懺悔水池誤中（單元測試逐一檢查）。
+        /// 規則〔記錄檔〕：1～4 號在四個角落等 CC；5、7 號在西邊，6、8 號在東邊；踩池順序 5、6 → 7、8 → 1、2；4 號被超級跳躍跳；
+        /// 末世宣言從東南往中心打，踩池的人站在水池外側、避開扇形〔推論：第 6 次的實際位置〕。最後全員到中心分攤淨化射線。
+        /// </summary>
+        internal static IReadOnlyList<(double At, Vector2 Spot)> WormholePlan(int number, bool westPoolSouth)
+        {
+            var sy = westPoolSouth ? 1f : -1f;
+            var westPool = ConfessionPool(true, westPoolSouth);
+            var eastPool = ConfessionPool(false, westPoolSouth);
+            var corner = WormholeCorner(number);
+            var plan = new List<(double, Vector2)>();
+            switch (number)
+            {
+                case 1:
+                    plan.Add((WormholeMoveAt, corner));
+                    plan.Add((159.3, new Vector2(-18.5f, -1.5f * sy)));
+                    plan.Add((169.8, westPool));
+                    break;
+                case 2:
+                    plan.Add((WormholeMoveAt, corner));
+                    plan.Add((164.0, new Vector2(18.3f, -3.5f * sy)));
+                    plan.Add((169.8, eastPool));
+                    break;
+                case 3:
+                    plan.Add((WormholeMoveAt, corner));
+                    plan.Add((164.0, new Vector2(-18.3f, 4.4f * sy)));
+                    break;
+                case 4:
+                    plan.Add((WormholeMoveAt, corner));
+                    plan.Add((164.9, new Vector2(18.6f, -0.6f * sy)));
+                    break;
+                case 5:
+                    plan.Add((WormholeMoveAt, new Vector2(-17.0f, 3.6f * sy)));
+                    plan.Add((163.9, corner));
+                    break;
+                case 6:
+                    // 東池偏南時（第 3 次那種）先在北邊等，避開雷射戰輪與超級跳躍，再進水池。
+                    plan.Add((WormholeMoveAt, westPoolSouth ? new Vector2(17.6f, -4.6f) : new Vector2(17.5f, -4.0f)));
+                    plan.Add((159.3, westPoolSouth ? new Vector2(17.6f, -4.6f) : new Vector2(16.5f, 2.5f)));
+                    plan.Add((163.9, corner));
+                    break;
+                case 7:
+                    plan.Add((WormholeMoveAt, new Vector2(-16.6f, -8.4f * sy)));
+                    plan.Add((165.5, new Vector2(-15.5f, 4.59f * sy)));
+                    plan.Add((168.1, corner));
+                    break;
+                default:
+                    plan.Add((WormholeMoveAt, new Vector2(18.4f, 3.8f * sy)));
+                    plan.Add((165.5, new Vector2(15.6f, -4.59f * sy)));
+                    plan.Add((168.1, corner));
+                    break;
+            }
+            plan.Add((WormholeStackAt, StackSpot(number)));
+            return plan;
+        }
+
+        /// <summary>看到編號後出發去等待位置的時間（編號在 +149.63～149.90 出現）。</summary>
+        internal const double WormholeMoveAt = 150.0;
+        /// <summary>8 號被衝擊（+173.32）之後全員到中心分攤淨化射線（+178.18）。</summary>
+        internal const double WormholeStackAt = 173.5;
+
+        /// <summary>淨化射線的分攤位置：中心附近稍微錯開。</summary>
+        internal static Vector2 StackSpot(int index)
+        {
+            var angle = index * Math.PI / 4;
+            return new Vector2((float)Math.Sin(angle), (float)Math.Cos(angle)) * 1.2f;
+        }
+
+        /// <summary>
+        /// 照走位計畫，某個時間的位置：出發後以 <see cref="RunSpeed"/> 直線前進，到了就停。start 是計畫開始前的位置。
+        /// </summary>
+        internal static Vector2 PlannedPosition(IReadOnlyList<(double At, Vector2 Spot)> plan, double time, Vector2 start)
+        {
+            var position = start;
+            for (var i = 0; i < plan.Count; i++)
+            {
+                var (at, spot) = plan[i];
+                if (time <= at)
+                    break;
+                var nextAt = i + 1 < plan.Count ? plan[i + 1].At : double.PositiveInfinity;
+                var until = Math.Min(time, nextAt);
+                var distance = Vector2.Distance(position, spot);
+                var travelled = (float)((until - at) * RunSpeed);
+                position = travelled >= distance || distance < 1e-4f ? spot : position + (spot - position) / distance * travelled;
+            }
+            return position;
+        }
+
+        /// <summary>末世宣言的方向：從 BJ 的落點朝向場地中心〔BossMod：ApocalypticRay；記錄檔：第 6 次 −2.36、第 3 次 −2.31〕。</summary>
+        internal static float ApocalypticRayHeading(Vector2 landing) => HeadingTo(landing, Vector2.Zero);
+
+        /// <summary>〔記錄檔〕末世宣言五下的時間。</summary>
+        internal static readonly double[] ApocalypticRayTimes = { 162.17, 163.24, 164.30, 165.38, 166.45 };
+
+        /// <summary>
+        /// 淨化射線（圓形分攤）會不會致死〔記錄檔：第 6 次 8 人分攤各 5.8k～19k；第 3 次 3 人分攤，兩名 DPS 各吃 55551、51158 死，坦克 27631 存活〕。
+        /// 推論：3 人以下分攤時非坦克致死。
+        /// </summary>
+        internal static bool IncineratingHeatLethal(int hitCount, bool tank) => !tank && hitCount <= 3;
+
+        /// <summary>
+        /// 計數（4850）的站位〔記錄檔：第 6 次 D2＋MT＋ST 在北、D3＋H1＋H2 在南、D1、D4 在西〕：點名的兩名 DPS（兩次都是 DPS，推論只點 DPS）
+        /// 小隊位置小的去北邊和坦克一起，大的去南邊和補師一起，沒點名的 DPS 在西邊〔推論：只有一次記錄〕。每個圈正好 3 人。
+        /// </summary>
+        internal static Vector2 EnumerationSpot(int slot, int[] marked)
+        {
+            var ordered = (marked ?? Array.Empty<int>()).OrderBy(s => s).ToArray();
+            var north = ordered.Length > 0 ? ordered[0] : -1;
+            var south = ordered.Length > 1 ? ordered[1] : -1;
+            if (slot == north)
+                return new Vector2(0, -6);
+            if (slot == south)
+                return new Vector2(0, 7);
+            switch (slot)
+            {
+                case 0:
+                    return new Vector2(-0.8f, -6.8f);
+                case 1:
+                    return new Vector2(0.8f, -5.4f);
+                case 2:
+                    return new Vector2(-0.8f, 7.6f);
+                case 3:
+                    return new Vector2(0.8f, 6.2f);
+            }
+            // 沒點名的兩名 DPS：依小隊位置排在西邊。
+            var westIndex = Enumerable.Range(4, 4).Where(s => s != north && s != south).ToList().IndexOf(slot);
+            return westIndex == 0 ? new Vector2(-8.5f, 1.0f) : new Vector2(-9.5f, -1.0f);
+        }
+
+        /// <summary>計數成功的條件：每個圈裡正好 3 人〔攻略：consolegameswiki「一律要 3 人站在圈內」；BossMod：UniformStackSpread 3～3 人〕。</summary>
+        internal const int EnumerationCount = 3;
+
+        /// <summary>百萬神聖的站位〔記錄檔：坦克在北約 7 米、其他人在南約 7 米，站位沒有判定意義〕。</summary>
+        internal static Vector2 MegaholySpot(int slot)
+        {
+            if (slot == 0)
+                return new Vector2(-0.4f, -7.0f);
+            if (slot == 1)
+                return new Vector2(0.4f, -7.5f);
+            var index = slot - 2;
+            return new Vector2(-2.5f + index, 7.0f + (index % 2) * 0.8f);
+        }
+
+        // ── 神罰射線與神聖審判的站位 ──
+
+        /// <summary>
+        /// 神罰射線＋神聖火焰時的站位〔推論：記錄檔只看得出坦克在首領面前、其他人沒被打到〕：
+        /// 吃射線的坦克在至尊亞歷山大（中心）北邊 3.5 米，首領面向北，神聖火焰的扇形朝北；另一名坦克與其他人都在首領南邊。
+        /// </summary>
+        internal static Vector2 BeamSpot(int slot, int beamTank)
+        {
+            if (slot == beamTank)
+                return new Vector2(0, -3.5f);
+            if (slot == 0 || slot == 1)
+                return new Vector2(-1.5f, 4.0f);
+            switch (slot)
+            {
+                case 2:
+                    return new Vector2(-3.0f, 6.5f);
+                case 3:
+                    return new Vector2(3.0f, 6.5f);
+                case 4:
+                    return new Vector2(-4.5f, 8.5f);
+                case 5:
+                    return new Vector2(-1.5f, 9.0f);
+                case 6:
+                    return new Vector2(1.5f, 9.0f);
+                default:
+                    return new Vector2(4.5f, 8.5f);
+            }
+        }
+
+        /// <summary>〔記錄檔〕神聖審判時 BJ 在 (91,106)、CC 在 (109,106)、至尊亞歷山大在 (100,88)，面向都是南。</summary>
+        internal static readonly Vector2 JudgmentBruteJustice = new Vector2(-9, 6), JudgmentCruiseChaser = new Vector2(9, 6),
+            JudgmentAlexander = new Vector2(0, -12);
+
+        /// <summary>
+        /// 神聖審判的站位〔記錄檔：第 6 次〕：stage 0 先打 CC，全隊在 (105,107) 附近；stage 1 CC 倒下後打 BJ，在 (96.5,107) 附近；
+        /// stage 2 BJ 倒下後打至尊亞歷山大，在 (100,98) 附近、MT 在 (100,94)。各人在圓周上錯開 1.5 米〔自訂〕。
+        /// </summary>
+        internal static Vector2 JudgmentSpot(int slot, int stage)
+        {
+            var ring = StackSpot(slot) * 1.25f;
+            switch (stage)
+            {
+                case 0:
+                    return new Vector2(5.5f, 7.5f) + ring;
+                case 1:
+                    return new Vector2(-3.5f, 7.0f) + ring;
+                default:
+                    return slot == 0 ? new Vector2(0, -6) : new Vector2(0, -2) + ring;
+            }
+        }
+
+        // ── 共用 ──
+
+        internal static Vector2 ClampRadius(Vector2 point, float radius)
+        {
+            var length = point.Length();
+            return length <= radius || length < 1e-4f ? point : point / length * radius;
+        }
+
+        internal static T[] Shuffle<T>(T[] items, Random random)
+        {
+            var result = (T[])items.Clone();
+            for (var i = result.Length - 1; i > 0; i--)
+            {
+                var j = random.Next(i + 1);
+                var swap = result[i];
+                result[i] = result[j];
+                result[j] = swap;
+            }
+            return result;
+        }
+    }
+}

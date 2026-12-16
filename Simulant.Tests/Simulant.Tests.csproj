@@ -121,6 +121,8 @@
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP1Data.cs" Link="Linked\TeaP1Data.cs" />
 		<!-- 絕亞 P4 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP4Data.cs" Link="Linked\TeaP4Data.cs" />
+		<!-- 絕亞 P3 -->
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaP3Data.cs" Link="Linked\TeaP3Data.cs" />
 	</ItemGroup>
 
 </Project>
