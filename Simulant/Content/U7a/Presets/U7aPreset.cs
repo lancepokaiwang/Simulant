@@ -77,6 +77,9 @@ namespace Simulant.Content.U7a.Presets
         internal void EmbedInto(SimTimeline timeline, U7aPreset parent, double offset, double preludeLead)
         {
             Origin = parent.Origin + offset;
+            // 繁中服分支（重播跳轉）：重播從本段裡的段落接續時，補上起點之前的節點留下的狀態（例如全程裡的 P1 完整）。
+            if (SeekCut > 0)
+                PrepareReplaySeek(ReplayPlayback.Current.StartSegment);
             // 繁中服分支（重播跳轉）：本段的節點（含前置動作）包上段落閘門，執行時標記目前段落；
             // 重播從之後的段落接續時，整段不執行（SegmentGate）。一般模擬時閘門不略過任何節點，順序與時間不變。
             // 前置動作本身用 ScheduleAtOrNow 排程；起點早於父時間軸零點時直接排入。
@@ -229,14 +232,14 @@ namespace Simulant.Content.U7a.Presets
         protected virtual double ReplaySeekLeadIn => OpeningLeadIn;
 
         /// <summary>重播從本預設的段落接續時，本預設時間軸被切掉的秒數；一般模擬與從頭重播為 0（繁中服分支，重播跳轉）。</summary>
-        protected double SeekCut => ReplaySeekCut(Segment);
+        protected virtual double SeekCut => ReplaySeekCut(Segment);
 
         private void BeginExercise()
         {
             // 繁中服分支（重播跳轉）：重播從段落接續時零點往前平移 seekCut 秒（見 SimPresetBase.ReplaySeekCut），
             // 起點之前的節點不執行（FilterForReplaySeek），留下的狀態由 PrepareReplaySeek 補上。一般模擬時 seekCut 為 0，行為不變。
             var seekCut = SeekCut;
-            BeginTimeline((seekCut > 0 ? ReplaySeekLeadIn : OpeningLeadIn) - OpeningAdvance - seekCut);
+            BeginTimeline((IsReplaySeek ? ReplaySeekLeadIn : OpeningLeadIn) - OpeningAdvance - seekCut);
             Scene.SetCombatTarget(IsP4 ? Scene.Shiva : Boss);
             if (IsP4)
                 Scene.PlayMapEffect(0x2E, 2);
@@ -254,7 +257,7 @@ namespace Simulant.Content.U7a.Presets
                 foreach (var shown in TransitionRevealed())
                     if (shown != null && shown.IsActive)
                         shown.EnableDraw();
-            PlayFromOrigin(FilterForReplaySeek(BuildExercise(), Segment, out _));
+            PlayFromOrigin(FilterForReplaySeek(BuildExercise(), seekCut));
         }
 
         /// <summary>

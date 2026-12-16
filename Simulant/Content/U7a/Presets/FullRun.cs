@@ -306,8 +306,58 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareAdditionalActors(Action ready) => _p1.EmbedActors(this, ready);
 
+        // ── 繁中服分支（重播跳轉）：重播可以從任何階段的段落接續，一路播到紀錄結束 ──
+        internal override bool SupportsReplayStartAtSegment => true;
+        // 接續時不等開場倒數（同 P1 完整的 BaseLeadIn）。
+        protected override double ReplaySeekLeadIn => 4;
+        // 起點在 P2～P5 時不跑 P1，最上層的時間軸只有「直接開始該階段」一個節點，不切。
+        protected override double SeekCut => ReplaySeekPhaseIndex() >= 0 ? 0 : base.SeekCut;
+
+        private static readonly string[] PhaseKeys =
+        {
+            typeof(P2完整).FullName, typeof(P3完整).FullName, typeof(P4完整).FullName, typeof(P5完整).FullName
+        };
+
+        /// <summary>重播從段落接續、起點在 P2～P5（或就是那個階段）時，該階段在 PhaseNames 裡的位置；其他情形為 −1。</summary>
+        private int ReplaySeekPhaseIndex()
+        {
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            var start = replay?.StartSegment;
+            if (!IsReplaySeek || start == null)
+                return -1;
+            for (var index = 0; index < PhaseKeys.Length; index++)
+                if (start.Key == PhaseKeys[index] || replay.IsAncestorOfStart(PhaseKeys[index], 0))
+                    return index;
+            return -1;
+        }
+
+        /// <summary>
+        /// 起點在 P2～P5：不跑前面的階段與轉場演出、轉場臺詞，清掉 P1 的首領，場地直接換成該階段，
+        /// 再照全程換階段的流程開始該階段（BeginPhase → EmbedPhase，階段裡再依起點過濾）。
+        /// </summary>
+        private SimTimeline BuildReplaySeekToPhase(int index)
+        {
+            var timeline = new SimTimeline();
+            timeline.At(0, () =>
+            {
+                var phase = CreatePhase(index);
+                var name = PhaseNames[index];
+                StopParts();
+                Scene.SetCombatTarget(null);
+                Scene.ClearPhaseActors();
+                SwitchEnvironment(phase.Phase);
+                _host.LogSim($"【全程】重播從 {name} 接續，略過前面的階段與轉場。");
+                Scheduler.Schedule(Scheduler.ElapsedSeconds, () => BeginPhase(phase, index, Scheduler.ElapsedSeconds + phase.EmbedLeadIn),
+                    $"生成 {name} 的首領");
+            }, "重播接續：直接開始該階段");
+            return timeline;
+        }
+
         protected override SimTimeline BuildExercise()
         {
+            var seekPhase = ReplaySeekPhaseIndex();
+            if (seekPhase >= 0)
+                return BuildReplaySeekToPhase(seekPhase);
             var timeline = new SimTimeline();
             // P1 的開場動作（倒數、建立仇恨）在開怪前就要開始，由 EmbedInto 立即排入。
             // 依輸出扣血時 P1 可能提早結束，剩下的節點要擋掉，不能留到 P2。

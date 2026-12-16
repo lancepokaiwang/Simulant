@@ -243,7 +243,7 @@ namespace Simulant.Content.U7a.Presets
                 Scene.EntityManager.SetCombatTarget(Boss);
             }, "開怪：建立仇恨，隊友開始攻擊");
             // 繁中服分支（重播跳轉）：重播從段落接續時不倒數（開場已經過了）。
-            if (Countdown > 0 && SeekCut == 0)
+            if (Countdown > 0 && !IsReplaySeek)
             {
                 // 倒數期間隊友留在入口，戰鬥開始才走位（使用者說明）。
                 ScheduleAtOrNow(-Countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {Countdown} 秒。", StartSound), "開場倒數");

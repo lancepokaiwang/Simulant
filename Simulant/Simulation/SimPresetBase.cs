@@ -416,6 +416,9 @@ namespace Simulant.Simulation
         /// </summary>
         internal virtual bool SupportsReplayStartAtSegment => false;
 
+        /// <summary>這場是重播，而且最上層預設從段落接續。</summary>
+        internal bool IsReplaySeek => Simulant.SimReplay.ReplayPlayback.Current?.Mode == Simulant.SimReplay.ReplayLaunchMode.RootSeek;
+
         /// <summary>
         /// 最上層接續時，這條時間軸（擁有者為 <paramref name="timelineOwner"/>，null 表示這個預設自己）要從第幾秒開始：
         /// 起點的零點減去擁有者在紀錄裡第一次的零點（紀錄時間）。擁有者不是起點的祖先、沒有錨點或不是接續時傳回 0。
@@ -466,6 +469,12 @@ namespace Simulant.Simulation
         internal SimTimeline FilterForReplaySeek(SimTimeline timeline, SegmentStreams timelineOwner, out double cut)
         {
             cut = ReplaySeekCut(timelineOwner);
+            return FilterForReplaySeek(timeline, cut);
+        }
+
+        /// <summary>同上，cut 由呼叫端決定（例如全程從後面的階段開始時，最上層不切）。</summary>
+        internal SimTimeline FilterForReplaySeek(SimTimeline timeline, double cut)
+        {
             var replay = Simulant.SimReplay.ReplayPlayback.Current;
             if (replay == null || replay.Mode != Simulant.SimReplay.ReplayLaunchMode.RootSeek)
                 return timeline;
