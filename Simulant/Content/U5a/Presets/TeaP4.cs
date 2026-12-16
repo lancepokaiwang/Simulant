@@ -124,6 +124,7 @@ namespace Simulant.Content.U5a.Presets
                 [TeaP4MotionRule.Record] = "照記錄（站著也會通過）",
                 [TeaP4MotionRule.Guide] = "照攻略（沒在移動就陣亡）",
             }, "記錄檔裡行動命令判定時全員都站著，卻全部通過；攻略寫的是要在移動。靜止命令兩種都一樣：判定時還在移動就陣亡。"),
+            DamageOption(),
             new ComboBoxOption<AlphaLayout>(nameof(AlphaGroups), "未來觀測α的分組", AlphaLayout.Record, new Map<AlphaLayout>
             {
                 [AlphaLayout.Record] = "照記錄（從南邊看重罰在西）",
@@ -221,6 +222,36 @@ namespace Simulant.Content.U5a.Presets
         }
 
         private SimActor Boss() => Actor(BossKey);
+
+        // ── 首領血量與依輸出扣血（繁中服分支，2026-12-16 協調者補上）──
+        private TeaBossHealth _health;
+
+        /// <summary>
+        /// 完美亞歷山大可選中時開始播放血量（從中途開始時在那一刻開始）。〔記錄檔〕那一場沒有打倒它（時間切時剩約 1.5%），
+        /// 所以可以提早倒下（mayDieEarly）：勾選依輸出扣血、而且你打得比記錄檔同位置多時，有機會在時間牢獄讀完前打倒。
+        /// 時間切由時間軸的時間牢獄節點處理（全滅），DPS 檢查的時間放在它之後，不會重複判定。
+        /// </summary>
+        private void StartHealth(SimActor boss)
+        {
+            if (_health != null)
+                return;
+            _health = TrackHealth("完美亞歷山大", boss, TeaDamageData.PerfectAlexander, Defeated, mayDieEarly: true, deadline: PrisonHitAt + 5);
+        }
+
+        /// <summary>在時間切前打倒完美亞歷山大：記錄檔沒有之後的資料，本輪在這裡結束〔自訂〕。</summary>
+        private void Defeated()
+        {
+            _health?.Stop(report: true);
+            var boss = Boss();
+            if (boss != null && boss.IsActive)
+            {
+                boss.StopCasting();
+                boss.SetTargetable(false);
+                Scene.PlayDeath(boss);
+            }
+            DamageMessage("【完美亞歷山大】在時間切之前打倒了！記錄檔那一場在時間切時還剩約 1.5%，之後的演出沒有資料，本輪在這裡結束。", echo: true);
+            FinishPhase();
+        }
         private SimActor Clone(int index) => Actor(CloneKeys[index]);
         private SimActor Member(int slot) => Scene.Party[slot];
         private int SlotOf(SimActor actor) => actor == null ? -1 : IndexOfMember(actor);
@@ -310,6 +341,7 @@ namespace Simulant.Content.U5a.Presets
                     return;
                 boss.SetTargetable(true);
                 Engage(boss);
+                StartHealth(boss);
             }, "完美亞歷山大可選中");
             timeline.At(TargetableAt + 0.1, () => MoveAll(slot => Spot(OpeningSpots[slot], 0.5f), TargetableAt + 4.5, VerdictStatusAt + 0.1),
                 "開場站位");
@@ -1313,7 +1345,10 @@ namespace Simulant.Content.U5a.Presets
             }
             timeline.At(PrisonHitAt, () =>
             {
-                // 〔記錄檔〕時間牢獄命中同時換音樂 2C9；最後一格（北）的人在這時凍結。依輸出扣血由協調者之後接上。
+                // 〔記錄檔〕時間牢獄命中同時換音樂 2C9；最後一格（北）的人在這時凍結。
+                if (_health != null && _health.Zeroed)
+                    return;
+                _health?.Stop(report: true);
                 Bgm(0x2C9);
                 Raidwide(Boss(), ActionId.時間牢獄);
                 FreezeCell(PrisonCells.Length - 1, PrisonFreezeParam);

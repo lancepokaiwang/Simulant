@@ -94,7 +94,7 @@ namespace Simulant.Content.U5a.Presets
         internal void EmbedStart(double origin)
         {
             Origin = origin;
-            Scheduler.PlayAt(Guard(BuildExercise(), () => !_embedCancelled), Origin, Scheduler.ElapsedSeconds);
+            Scheduler.PlayAt(Guard(BuildExercise(), () => !_embedCancelled && !_phaseFinished), Origin, Scheduler.ElapsedSeconds);
         }
 
         internal void EmbedStop()
@@ -192,7 +192,8 @@ namespace Simulant.Content.U5a.Presets
             Poll(0.1, CheckArena, "電網檢查");
             if (StartSection == 0)
                 BeforeMainTimeline();
-            PlayFromOrigin(SkipBefore(BuildExercise(), start));
+            // 本階段提早結束（例如依輸出扣血時提早打倒首領）後，剩下的節點不再執行。
+            PlayFromOrigin(Guard(SkipBefore(BuildExercise(), start), () => !_phaseFinished));
         }
 
         /// <summary>

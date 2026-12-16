@@ -270,7 +270,8 @@ namespace Simulant.Content.U5a.Presets
             AddDefeat(timeline);
             AddP1Movement(timeline);
             AddLimitCut(timeline);
-            timeline.At(TeaSchedule.P2 - TeaSchedule.P1, FinishPhase, "P1 結束（正義飛踢，P2 開始）");
+            // 比正義飛踢晚 0.01 秒結束：同一刻的節點（單獨練習時的正義飛踢）先執行，結束後的節點不再執行（TeaPreset.FinishPhase）。
+            timeline.At(TeaSchedule.P2 - TeaSchedule.P1 + 0.01, FinishPhase, "P1 結束（正義飛踢，P2 開始）");
             return timeline;
         }
 
