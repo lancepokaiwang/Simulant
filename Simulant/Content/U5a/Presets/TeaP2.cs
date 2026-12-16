@@ -1,0 +1,1544 @@
+using Simulant.Content.U5a.Data;
+using Simulant.Core;
+using Simulant.Core.Environment;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using static Simulant.Content.U5a.Data.TeaP2Data;
+
+namespace Simulant.Content.U5a.Presets
+{
+    /// <summary>
+    /// 絕亞 P2 完整（殘暴正義號＋巡航驅逐者）（繁中服分支新增，2026-12-16）。
+    /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔：第 6 次開怪是完整的 P2，第 2、3、4、7 次用來對照失誤與隨機要素。
+    /// 時間軸的零點是殘暴正義號的正義飛踢（TeaSchedule.P2），到 P3 的零點（時間停止開始讀條，零點後 181.85 秒）結束。
+    /// 時間、範圍、站位規則都在 Data/TeaP2Data.cs（有單元測試）；這裡只負責把它們排進時間軸、演出與判定。
+    /// </summary>
+    [PhaseSelectionOrder(2.0)]
+    internal sealed class TeaP2 : TeaPreset
+    {
+        /// <summary>輔助施法者的數量（見下方的分工）。全程串接時用最上層的數量。</summary>
+        internal const int HelperCount = 20;
+
+        public TeaP2() : base(HelperCount)
+        {
+        }
+
+        public override PhaseData Phase => Scene.P2;
+        public override string Name => "P2 完整（殘暴正義號、巡航驅逐者）";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
+
+        public override string Description => "繁中版新增，依使用者的 ACT 記錄檔重現（第 6 次開怪為主，第 2、3、4、7 次對照）。尚未在遊戲內測試。\n\n" +
+            "從殘暴正義號的正義飛踢開始，到至尊亞歷山大登場、P3 時間停止開始讀條為止（約 3 分 2 秒）：" +
+            "正義飛踢、龍捲風 ×3、非最終審判（非判決 4 次傳遞）、系統連接（水、雷壓縮 3 輪與活水之怒 ×3）、雷射戰輪、鷹式破壞砲、光子砲 ×2、迴旋碎踢、" +
+            "飛彈齊發（大地飛彈、隱形地雷、計數、寒冰飛彈與冰牢）、終審開庭、限制器減檔與電漿護盾、大火炎放射、螺旋槳強風、終審閉庭、" +
+            "雙重火箭拳擊、超級跳躍、末世宣言、擊破與死刑判決。\n" +
+            "非判決與判決的字母、水雷的起始持有者、蒸氣戰輪的方向、寒冰與計數的點名每輪隨機；模擬隊員照記錄檔那一隊的打法走位，自動互傳非判決。\n\n" +
+            "和實戰不同：隊員血量不計算（光子砲把血量變成 1，2.5 秒後自動補滿，代替補師）；電漿護盾在記錄檔的時間自動打破；" +
+            "看不見的地雷在本機畫出地面標記；沒勾「依輸出扣血」時兩隻首領在記錄檔的時間倒下；記錄檔裡首領在最後又出現一次，這裡不顯示（P3 會接手）。\n" +
+            "推論的數值：非判決的複製距離 2 米、水分攤至少 3 人、雷分攤恰好 2 人、踩地雷的距離 3 米、活水之怒吸取 8 米、寒冰凍住活水之怒 10 米、" +
+            "迴旋碎踢、大火炎放射、末世宣言的扇形 90 度、末世宣言射程 25.5 米、壓縮持有者陣亡時壓縮提前引爆並中斷傳遞、螺旋槳強風沒躲在冰牢後面陣亡、終審閉庭失敗時全滅。";
+
+        // ── 選項 ──
+
+        private static readonly (string Name, double At)[] SectionList =
+        {
+            ("從頭開始", 0.0),
+            ("第一次審判／水雷（非最終審判）", NisiCast),
+            ("計數（飛彈齊發、地雷、寒冰）", MissileCommandCast),
+            ("最終審判模式（終審開庭、水雷②、大火炎放射）", FinalModeLine),
+            ("第二次審判（水雷③、螺旋槳強風、終審閉庭）", CompressionBurst[2]),
+            ("鐵拳（光子砲②、雙重火箭拳擊）", PhotonCast[1]),
+            ("死刑判決（超級跳躍、末世宣言、擊破）", SuperJumpCast),
+        };
+
+        protected override IReadOnlyList<(string Name, double At)> Sections => SectionList;
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            Role8Option(),
+            SectionOption(SectionList.Select(section => section.Name).ToArray()),
+            DamageOption(),
+        }.Concat(CountdownOptions()).ToList();
+
+        [SimOption(IsOptional = true)] public int Countdown { get; set; }
+        // TeaPreset 的 CountdownSound／StartSound 是唯讀的 protected virtual，選項要寫入同名的公開屬性，所以這裡用 new 隱藏，
+        // 開場倒數也由本預設自己排（ScheduleOpeningCountdown，內容同 TeaPreset.ScheduleCountdown）。
+        [SimOption(IsOptional = true)] public new int CountdownSound { get; set; } = 12;
+        [SimOption(IsOptional = true)] public new int StartSound { get; set; } = 4;
+        protected override int CountdownSeconds => Countdown;
+
+        internal override double EmbedDuration => TeaSchedule.P3 - TeaSchedule.P2;
+
+        // ── 實體與輔助施法者 ──
+
+        internal const string BruteJusticeKey = "BruteJustice", CruiseChaserKey = "CruiseChaser", AlexanderPrimeKey = "AlexanderPrime";
+        private static readonly string[] ChakramKeys = { "SteamChakram1", "SteamChakram2" };
+        private static readonly string[] RageKeys = { "P2LiquidRage1", "P2LiquidRage2", "P2LiquidRage3" };
+        private const string PrisonKey = "IcePrison", ShieldKey = "PlasmaShield";
+
+        // 輔助施法者的分工：0～7 鷹式破壞砲與光子砲、8～9 大地飛彈、10～11 地雷、12～13 計數、14 寒冰飛彈、
+        // 15 衝擊波、16 衝擊雷、17 末世宣言、18 懲戒波／懲戒雷。19 保留。
+        private const int HelperHawk = 0, HelperEarthMissile = 8, HelperMine = 10, HelperEnumeration = 12, HelperIce = 14,
+            HelperWater = 15, HelperThunder = 16, HelperApocalypse = 17, HelperPenalty = 18;
+
+        /// <summary>頭標〔記錄檔〕27 行（沒有偏移）：水 0044、雷 0045、寒冰 0043、計數 0041。</summary>
+        private const uint WaterIcon = 0x44, ThunderIcon = 0x45, IceIcon = 0x43, EnumerationIcon = 0x41;
+        /// <summary>活水之怒的吸取連線〔記錄檔〕第 7 次 35 行 0003。</summary>
+        private const uint DrainTether = 0x3;
+        /// <summary>出現、消失的動作〔記錄檔〕ActorControl 0197 的 1E43、1E39。</summary>
+        private const uint AppearTimeline = 0x1E43, VanishTimeline = 0x1E39;
+        /// <summary>終審閉庭失敗版的臺詞〔推論〕：記錄檔第 4 次是「以命贖罪吧！」，列號取成功版 24003 的下一列。</summary>
+        private const uint LineVerdictFailed = 24004;
+        /// <summary>光子砲之後多久自動補滿〔自訂〕：模擬隊員不會補血，代替補師。</summary>
+        private const double PhotonHealDelay = 2.5;
+        /// <summary>終審閉庭失敗時多久全員陣亡〔記錄檔〕第 4 次生效後 1.36 秒出現「被判處死刑」。</summary>
+        private const double VerdictExecutionDelay = 1.36;
+        /// <summary>活水之怒吸取：連線後多久打下去〔推論〕第 7 次連線與吸取相隔約 1 秒。</summary>
+        private const double DrainHitDelay = 1.0;
+
+        private static readonly StatusId[] NisiStatus = { StatusId.最終判決α, StatusId.最終判決β, StatusId.最終判決γ, StatusId.最終判決δ };
+        private static readonly StatusId[] JudgmentStatus = { StatusId.終審判決α, StatusId.終審判決β, StatusId.終審判決γ, StatusId.終審判決δ };
+
+        private SimActor Brute => Actor(BruteJusticeKey);
+        private SimActor Cruise => Actor(CruiseChaserKey);
+        private SimActor Prime => Actor(AlexanderPrimeKey);
+
+        protected override void PrepareActors(Action ready)
+            => AcquireAll(ready,
+                Boss(BruteJusticeKey, Scene.BruteJusticeBase, Scene.BruteJusticeName, Scene.BruteJusticeHp),
+                Boss(CruiseChaserKey, Scene.CruiseChaserBase, Scene.CruiseChaserName, Scene.CruiseChaserHp),
+                Boss(AlexanderPrimeKey, Scene.AlexanderPrimeBase, Scene.AlexanderPrimeName, Scene.AlexanderPrimeHp),
+                Mechanic(ChakramKeys[0], Scene.SteamChakramBase, Scene.SteamChakramName),
+                Mechanic(ChakramKeys[1], Scene.SteamChakramBase, Scene.SteamChakramName),
+                Mechanic(RageKeys[0], Scene.LiquidRageBase, Scene.LiquidRageName),
+                Mechanic(RageKeys[1], Scene.LiquidRageBase, Scene.LiquidRageName),
+                Mechanic(RageKeys[2], Scene.LiquidRageBase, Scene.LiquidRageName),
+                Mechanic(PrisonKey, Scene.IcePrisonBase, Scene.IcePrisonName),
+                Mechanic(ShieldKey, Scene.PlasmaShieldBase, Scene.PlasmaShieldName, Scene.PlasmaShieldHp, enemyList: true));
+
+        // ── 每輪的狀態 ──
+
+        private TeaP2Plan _plan;
+        /// <summary>每個人身上的非判決字母（-1 為沒有）與到期時間（本預設的秒數）。</summary>
+        private readonly int[] _nisi = new int[8];
+        private readonly double[] _nisiUntil = new double[8];
+        /// <summary>終審判決的字母（-1 為沒有）。</summary>
+        private readonly int[] _judgment = new int[8];
+        private int _water = -1, _thunder = -1;
+        /// <summary>第 1～3 次引爆時的水壓縮持有者（下一次雷分攤要用）。</summary>
+        private readonly int[] _roundWater = new int[3];
+        private TeaP2WaterThunder[] _rounds;
+        private readonly bool[] _rageActive = new bool[3];
+        private readonly Vector2[] _ragePosition = new Vector2[3];
+        private readonly double[] _rageArmedAt = new double[3];
+        private bool _freezeOk, _frozen, _flameClearsRage;
+        private Vector2 _prison;
+        private Vector2[] _missilePositions = Array.Empty<Vector2>();
+        private int[] _missileTargets = Array.Empty<int>();
+        private Vector2[] _mines = Array.Empty<Vector2>();
+        private bool[] _mineStepped = Array.Empty<bool>();
+        private object[] _mineMarkers = Array.Empty<object>();
+        private Vector2[] _hawkTargets = Array.Empty<Vector2>();
+        private float _spinKickHeading;
+        private int _rocketTarget = -1;
+        private Vector2 _jumpLanding;
+        private Vector2 _apocalypseOrigin;
+        private float _apocalypseHeading;
+        private TeaBossHealth _bruteHealth, _cruiseHealth;
+        private bool _bruteDown, _cruiseDown, _phaseOver;
+        private Vector2[] _plannedPositions;
+        private double _plannedFor = -1;
+
+        protected override void PrepareExercise()
+        {
+            _plan = CreatePlan(Random);
+            for (var slot = 0; slot < 8; slot++)
+            {
+                _nisi[slot] = -1;
+                _nisiUntil[slot] = 0;
+                _judgment[slot] = -1;
+            }
+            _water = _thunder = -1;
+            for (var round = 0; round < 3; round++)
+            {
+                _roundWater[round] = -1;
+                _rageActive[round] = false;
+                _ragePosition[round] = WaterSpots[round][0];
+                _rageArmedAt[round] = double.MaxValue;
+            }
+            _rounds = PlannedWaterThunder(_plan);
+            _freezeOk = _frozen = _flameClearsRage = false;
+            _prison = WaterSpots[0][0];
+            _mines = new[] { MineD3, MineD4 };
+            _mineStepped = new bool[_mines.Length];
+            _mineMarkers = Array.Empty<object>();
+            _missileTargets = Array.Empty<int>();
+            _missilePositions = Array.Empty<Vector2>();
+            _hawkTargets = Array.Empty<Vector2>();
+            _rocketTarget = -1;
+            _jumpLanding = SuperJumpBait;
+            _bruteDown = _cruiseDown = _phaseOver = false;
+            _bruteHealth = _cruiseHealth = null;
+            _plannedPositions = null;
+            _plannedFor = -1;
+            _host.LogSim(DescribePlan());
+        }
+
+        private string DescribePlan()
+        {
+            var holders = Enumerable.Range(0, 8).Where(slot => _plan.InitialNisi[slot] >= 0)
+                .Select(slot => Roles[slot] + LetterNames[_plan.InitialNisi[slot]]);
+            var judgments = Enumerable.Range(0, 4)
+                .Select(letter => LetterNames[letter] + "＝" + string.Join("＋", Enumerable.Range(0, 8).Where(slot => _plan.Judgment[slot] == letter).Select(slot => Roles[slot])));
+            return $"P2 本輪：蒸氣戰輪 {_plan.Chakrams}；非判決 {string.Join("、", holders)}；終審判決 {string.Join("、", judgments)}；" +
+                $"水 {Roles[_plan.WaterStart]}、雷 {Roles[_plan.ThunderStart]}；寒冰 {Roles[_plan.IceTank]}；" +
+                $"計數 {Roles[_plan.Enumeration[0]]}、{Roles[_plan.Enumeration[1]]}。";
+        }
+
+        // ── 從哪裡開始 ──
+
+        private static double SectionResume(int section)
+            => section <= 0 || section >= SectionList.Length ? 0 : Math.Max(0, SectionList[section].At - SectionLeadSeconds);
+
+        /// <summary>同 TeaPreset.SectionLeadIn 的預設值（段落前 3 秒開始）。</summary>
+        private const double SectionLeadSeconds = 3;
+
+        /// <summary>這一輪從本預設的哪一秒開始（同 TeaPreset 的段落開始時間：段落時間減 SectionLeadIn 3 秒）。</summary>
+        private double ResumeAt => Embedded ? 0 : SectionResume(StartSection);
+
+        protected override SimPosition InitialPartyPosition(int slot, int section)
+            => Spot(PlannedPositions(SectionResume(section))[slot], section <= 0 ? 0.5f : 0.2f);
+
+        /// <summary>照預定的打法推算 resume 秒時每個人的位置（做法同單元測試的走位模擬）。</summary>
+        private Vector2[] PlannedPositions(double resume)
+        {
+            if (_plannedPositions != null && Math.Abs(_plannedFor - resume) < 1e-6)
+                return _plannedPositions;
+            var context = new TeaP2Context(_plan);
+            context.LiquidRage1 = context.Prison = context.Rounds[0].Spots[context.Rounds[0].Water[0]];
+            context.LiquidRage2 = context.Rounds[1].Spots[context.Rounds[1].Water[0]];
+            var positions = Enumerable.Range(0, 8).Select(slot => RingSpot(slot, OpeningRadius)).ToArray();
+            context.Position = slot => positions[slot];
+            for (var id = 0; id < Stages.Length && Stages[id].Start < resume - 1e-6; id++)
+            {
+                if (id == StagePass3 || id == StageWater3Dps)
+                    context.Holding = HoldingAfterPass2(_plan, context.NorthOther, context.SouthOther)
+                        .Select((letter, slot) => InStartingGroup(_plan, slot) ? letter : -1).ToArray();
+                if (id == StageFlamethrower)
+                    context.BruteJustice = BossPositionAt(BruteJusticeMoves, BruteJusticeStart, Stages[id].Start);
+                var stage = BuildStage(id, context);
+                foreach (var pair in stage.Targets)
+                    positions[pair.Key] = pair.Value;
+            }
+            _plannedPositions = positions;
+            _plannedFor = resume;
+            return positions;
+        }
+
+        /// <summary>首領在 resume 秒時的位置：已經開始的移動當作已經走完（之後的移動節點才會繼續）。</summary>
+        private static Vector2 SetupPosition(BossMove[] moves, Vector2 start, double resume)
+        {
+            var position = start;
+            foreach (var move in moves)
+                if (move.Start < resume - 1e-6)
+                    position = move.Position;
+            return position;
+        }
+
+        // ── 時間軸 ──
+
+        protected override SimTimeline BuildExercise()
+        {
+            var t = new SimTimeline();
+            t.At(0, SetupScene, SetupPrefix + "P2 場地、音樂與首領");
+            t.At(0, Opening, "正義飛踢");
+            t.At(BossesTargetable, () =>
+            {
+                SetTargetable(Brute, !_bruteDown);
+                SetTargetable(Cruise, !_cruiseDown);
+            }, "首領可以選中");
+            t.At(FirstAutoAttack, () => Poll(AutoAttackInterval, AutoAttacks, "首領普攻"), SetupPrefix + "首領普攻");
+            foreach (var move in BruteJusticeMoves)
+                t.At(move.Start, () =>
+                {
+                    if (!_bruteDown)
+                        WalkBoss(Brute, move.Position, move.Arrive - move.Start);
+                }, "殘暴正義號移動");
+            foreach (var move in CruiseChaserMoves)
+                t.At(move.Start, () =>
+                {
+                    if (!_cruiseDown)
+                        WalkBoss(Cruise, move.Position, move.Arrive - move.Start);
+                }, "巡航驅逐者移動");
+            foreach (var cast in TornadoCast)
+            {
+                t.At(cast, () => CastByCruise(ActionId.龍捲風, TornadoCastTime), "龍捲風讀條");
+                t.At(cast + TornadoDelay, () =>
+                {
+                    if (!_cruiseDown)
+                        Raidwide(Cruise, ActionId.龍捲風);
+                }, "龍捲風");
+            }
+
+            // 非最終審判、系統連接（+11～+37）
+            t.At(NisiCast, () => CastByBrute(ActionId.非最終審判, NisiCastTime), "非最終審判讀條");
+            t.At(NisiGiven, StartNisi, SetupPrefix + "非判決");
+            t.At(LinkUpCast, () => CastByBrute(ActionId.系統連接, LinkUpCastTime), "系統連接讀條");
+            t.At(CompressionGiven, StartCompressions, SetupPrefix + "水、雷壓縮");
+            t.At(CompressionGiven, ShowChakrams, "蒸氣戰輪出現");
+            t.At(ChakramCast, CastChakrams, "雷射戰輪讀條");
+            t.At(GuidanceCast, () => CastByCruise(ActionId.制導_482F, GuidanceCastTime), "制導讀條");
+            t.At(HawkCast, CastHawks, "鷹式破壞砲讀條");
+            t.At(ChakramEffect, ResolveChakrams, "雷射戰輪");
+            t.At(ChakramsVanish, HideChakrams, "蒸氣戰輪消失");
+            t.At(PhotonCast[0], () => CastByCruise(ActionId.光子砲_4836, PhotonCastTime), "光子砲①讀條");
+            t.At(HawkEffect, ResolveHawks, "鷹式破壞砲");
+            t.At(PhotonHit[0], () => Photon(tanksOnly: false), "光子砲①");
+            t.At(SpinKickCast, CastSpinKick, "迴旋碎踢讀條");
+            t.At(SpinKickEffect, ResolveSpinKick, "迴旋碎踢");
+            for (var round = 0; round < 3; round++)
+            {
+                var k = round;
+                t.At(CompressionBurst[k], () => Burst(k), $"水雷{"①②③"[k]}：衝擊波與衝擊雷");
+            }
+
+            // 飛彈齊發（+55～+74）
+            t.At(MissileCommandCast, () => CastByBrute(ActionId.飛彈齊發, MissileCommandCastTime), "飛彈齊發讀條");
+            t.At(EarthMissileCast, CastEarthMissiles, "大地飛彈讀條");
+            t.At(MarkersGiven, GiveIceAndEnumeration, "寒冰飛彈與計數點名");
+            t.At(MineCast, CastMines, "隱形地雷散佈讀條");
+            t.At(EarthMissileEffect, ResolveEarthMissiles, "大地飛彈");
+            t.At(MinesArmed, ArmMines, "地雷設置完成");
+            t.At(EnumerationEffect, ResolveEnumerationAndIce, "計數與寒冰飛彈");
+            t.At(IcePrisonAppears, FreezeRage, "冰牢出現");
+            t.At(MinesDetonate, DetonateMines, "地雷大爆炸");
+
+            // 最終審判模式（+78～+97）
+            t.At(FinalModeLine, () => Say(TeaSchedule.LineBruteJusticeFinalMode, Scene.BruteJusticeName, Brute), "臺詞：最終審判模式");
+            t.At(JudgmentCast, () => CastByBrute(ActionId.終審開庭, JudgmentCastTime), "終審開庭讀條");
+            t.At(JudgmentsGiven, GiveJudgments, "終審判決");
+            t.At(LimiterCutCast, CastLimiterCut, "限制器減檔讀條");
+            t.At(FlamethrowerCast, () => CastByBrute(ActionId.大火炎放射_4845, FlamethrowerCastTime), "大火炎放射讀條");
+            t.At(InvincibleFrom, () =>
+            {
+                var cruise = Cruise;
+                if (!_cruiseDown && cruise != null && cruise.IsActive)
+                    cruise.SetStatus(StatusId.無敵, (float)(InvincibleUntil - Now), 0, cruise);
+            }, "巡航驅逐者無敵");
+            t.At(FlamethrowerEffect, ResolveFlamethrower, "大火炎放射");
+            t.At(ShieldAppears, ShowShield, "電漿護盾出現");
+            t.At(ShieldBroken, BreakShield, "電漿護盾被打破");
+            t.At(InvincibleUntil, EndInvincible, "巡航驅逐者無敵解除");
+            t.At(ShieldGone, () => HideBoss(Actor(ShieldKey)), "電漿護盾消失");
+
+            // 第二次審判（+110～+134）
+            t.At(PropellerCast, () => CastByCruise(ActionId.螺旋槳強風, PropellerCastTime), "螺旋槳強風讀條");
+            t.At(VerdictCast, () => CastByBrute(ActionId.終審閉庭, VerdictCastTime), "終審閉庭讀條");
+            t.At(PropellerEffect, ResolvePropeller, "螺旋槳強風");
+            t.At(VerdictEffect, ResolveVerdict, "終審閉庭");
+            t.At(PrisonGone, HidePrisonAndRages, "冰牢與活水之怒消失");
+            t.At(StatusesCleared, ClearP2Statuses, "非判決與判決清除");
+
+            // 鐵拳、死刑判決（+138～+175）
+            t.At(PhotonCast[1], () => CastByCruise(ActionId.光子砲_4836, PhotonCastTime), "光子砲②讀條");
+            t.At(PhotonHit[1], () => Photon(tanksOnly: true), "光子砲②");
+            t.At(RocketPunchCast, CastRocketPunch, "雙重火箭拳擊讀條");
+            t.At(RocketPunchEffect, ResolveRocketPunch, "雙重火箭拳擊");
+            t.At(SuperJumpCast, () => CastByBrute(ActionId.超級跳躍_4849, SuperJumpCastTime), "超級跳躍讀條");
+            t.At(SuperJumpEffect, ResolveSuperJump, "超級跳躍");
+            t.At(SuperJumpEffect + 0.15, LandSuperJump, "殘暴正義號落地");
+            t.At(ApocalypseLock, LockApocalypse, "末世宣言：鎖定方向");
+            for (var hit = 0; hit < ApocalypseHits.Length; hit++)
+            {
+                var index = hit;
+                t.At(ApocalypseHits[index], () => ResolveApocalypse(index), $"末世宣言 {index + 1}");
+            }
+            t.At(CruiseChaserDefeated, () =>
+            {
+                if (!DamageActive)
+                    DefeatCruiseChaser();
+            }, "巡航驅逐者倒下");
+            t.At(BruteJusticeDefeated, () =>
+            {
+                if (!DamageActive)
+                    DefeatBruteJustice();
+            }, "殘暴正義號倒下");
+
+            // 轉場到 P3
+            t.At(P3FloorEffect, () =>
+            {
+                // 〔記錄檔〕257 行：00020004 位置 07、00020001 位置 02（P3 地板）。
+                MapEffect(7, 0x4);
+                Scene.PlayMapEffect(2, 0x1, 0x2);
+            }, "P3 場地");
+            t.At(AlexanderLine, () => Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, Prime), "臺詞：至尊亞歷山大");
+            t.At(AlexanderAppears, () => ShowBoss(Prime, AlexanderPrimePosition, 0, targetable: false), "至尊亞歷山大登場");
+            // 〔記錄檔〕NOTES-P3：+178.68 三者播放出現動作 1E43。殘暴正義號、巡航驅逐者在 P2 倒下後不再顯示（P3 會接手）。
+            t.At(AlexanderAppears + 0.08, () => Play(Prime, AppearTimeline), "至尊亞歷山大出現動作");
+
+            // 模擬隊員的走位
+            for (var stage = 0; stage < Stages.Length; stage++)
+            {
+                var id = stage;
+                t.At(Stages[id].Start, () => RunStage(id), "走位：" + Stages[id].Name);
+            }
+
+            t.At(EmbedDuration, EndPhase, "P2 結束");
+            return t;
+        }
+
+        protected override void BeforeMainTimeline()
+        {
+            ScheduleOpeningCountdown();
+            // 〔記錄檔〕−0.36 巡航驅逐者定位到 (104,100)、−0.09 殘暴正義號定位到 (94,100)（同時 267 行臺詞）、−0.04 巡航驅逐者出現動作。
+            ScheduleAtOrNow(-0.36, () => ShowBoss(Cruise, CruiseChaserStart, 0, targetable: false), "巡航驅逐者就位");
+            ScheduleAtOrNow(-0.09, () =>
+            {
+                ShowBoss(Brute, BruteJusticeStart, 0, targetable: false);
+                Say(TeaSchedule.LineBruteJusticeP2, Scene.BruteJusticeName, Brute);
+            }, "殘暴正義號就位");
+            ScheduleAtOrNow(-0.04, () => Play(Cruise, AppearTimeline), "巡航驅逐者出現動作");
+        }
+
+        /// <summary>開場倒數（內容同 TeaPreset.ScheduleCountdown，改用本預設的音效選項）。</summary>
+        private void ScheduleOpeningCountdown()
+        {
+            var countdown = Countdown;
+            if (countdown <= 0)
+                return;
+            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", StartSound), "開場倒數");
+            for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
+            {
+                var remaining = second;
+                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownSound), "開場倒數");
+            }
+            ScheduleAtOrNow(0, () => GameChat.SendEcho("戰鬥開始！", StartSound), "開場倒數結束");
+        }
+
+        /// <summary>零點的設定（從段落中途開始時也會執行）：P2 的場地與音樂、首領位置與仇恨、血量，以及段落開始時的狀態。</summary>
+        private void SetupScene()
+        {
+            var resume = ResumeAt;
+            SwitchEnvironment(Scene.P2);
+            var brute = Brute;
+            var cruise = Cruise;
+            var targetable = resume >= BossesTargetable;
+            ShowBoss(brute, SetupPosition(BruteJusticeMoves, BruteJusticeStart, resume), 0, targetable);
+            ShowBoss(cruise, SetupPosition(CruiseChaserMoves, CruiseChaserStart, resume), 0, targetable);
+            // 〔記錄檔〕整個 P2 沒有換坦：MT 坦殘暴正義號、ST 坦巡航驅逐者。
+            Engage(brute);
+            EngageOffTank(cruise);
+            _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice);
+            _cruiseHealth = TrackHealth("巡航驅逐者", cruise, TeaDamageData.CruiseChaser, DefeatCruiseChaser);
+            if (resume > 0)
+                SetupSection(resume);
+        }
+
+        private void Opening()
+        {
+            Raidwide(Brute, ActionId.正義飛踢);
+            // 〔記錄檔〕0.00 MAPF 00020004 位置 07（場地發光）。
+            MapEffect(7, 0x4);
+            if (Embedded)
+            {
+                // 串接時沒有零點前的節點：臺詞與巡航驅逐者的出現動作在零點播放。
+                Say(TeaSchedule.LineBruteJusticeP2, Scene.BruteJusticeName, Brute);
+                Play(Cruise, AppearTimeline);
+            }
+        }
+
+        private static void SetTargetable(SimActor boss, bool targetable)
+        {
+            if (boss != null && boss.IsActive)
+                boss.SetTargetable(targetable);
+        }
+
+        private void CastByBrute(ActionId action, float seconds)
+        {
+            if (!_bruteDown)
+                CastFrom(Brute, action, seconds);
+        }
+
+        private void CastByCruise(ActionId action, float seconds)
+        {
+            if (!_cruiseDown)
+                CastFrom(Cruise, action, seconds);
+        }
+
+        /// <summary>
+        /// 普攻〔記錄檔〕：殘暴正義號 497B 一律打 MT、巡航驅逐者 497A 一律打 ST，+8.05 起每 3.04 秒；
+        /// 讀條、超級跳躍到末世宣言、限制器減檔到無敵解除時暫停〔推論〕；一仇離首領太遠時不打〔自訂〕。
+        /// </summary>
+        private bool AutoAttacks()
+        {
+            if (_phaseOver || (_bruteDown && _cruiseDown))
+                return false;
+            var now = Now;
+            if (now < FirstAutoAttack - 0.05)
+                return true;
+            TryAutoAttack(Brute, ActionId.未命名_497B, _bruteDown, BruteJusticeHitbox, now >= SuperJumpCast && now < ApocalypseHits[4] + 0.5);
+            TryAutoAttack(Cruise, ActionId.未命名_497A, _cruiseDown, CruiseChaserHitbox, now >= LimiterCutCast && now < InvincibleUntil);
+            return true;
+        }
+
+        private void TryAutoAttack(SimActor boss, ActionId action, bool down, float hitbox, bool busy)
+        {
+            if (down || busy || boss == null || !boss.IsActive || boss.HasPendingAction)
+                return;
+            var target = TopEnmity(boss);
+            if (target == null || Vector2.Distance(target.Pos, boss.Pos) > hitbox + 5)
+                return;
+            AutoAttack(boss, action);
+        }
+
+        // ── 從段落中途開始 ──
+
+        /// <summary>
+        /// 從段落中途開始時，照預定的打法補上當時的狀態：非判決、終審判決、水雷壓縮與耐性降低、活水之怒、冰牢。
+        /// 傳遞的時間取各段走位到位的時間〔自訂〕。
+        /// </summary>
+        private void SetupSection(double resume)
+        {
+            var planned = PlannedWaterThunder(_plan);
+            _rounds = planned;
+            var water = new int[4];
+            var thunder = new int[4];
+            water[0] = _plan.WaterStart;
+            thunder[0] = _plan.ThunderStart;
+            for (var k = 1; k < 4; k++)
+            {
+                water[k] = planned[k - 1].NextWater;
+                thunder[k] = planned[k - 1].NextThunder;
+            }
+            for (var k = 0; k < 4; k++)
+            {
+                var given = k == 0 ? CompressionGiven : CompressionBurst[k - 1] + NextCompressionDelay;
+                // 第 4 組不會引爆，在 +133.23 被清除。
+                var until = k < 3 ? CompressionBurst[k] : StatusesCleared;
+                if (resume >= given && resume < until)
+                {
+                    GiveCompression(water[k], true, until);
+                    GiveCompression(thunder[k], false, until);
+                }
+                if (k == 3)
+                    continue;
+                if (resume >= until)
+                    _roundWater[k] = water[k];
+                if (resume >= until && resume < until + ResistanceDownSeconds)
+                {
+                    var left = (float)(until + ResistanceDownSeconds - Now);
+                    Status(water[k], StatusId.水屬性耐性大幅降低_860, left, Brute);
+                    Status(thunder[k], StatusId.雷屬性耐性大幅降低, left, Brute);
+                }
+            }
+
+            for (var k = 0; k < 3; k++)
+            {
+                if (planned[k].Spots.TryGetValue(water[k], out var spot))
+                    _ragePosition[k] = spot;
+                var spawn = CompressionBurst[k] + LiquidRageDelay;
+                var gone = k == 0 ? IcePrisonAppears : k == 1 ? ShieldAppears : PrisonGone;
+                if (resume >= spawn && resume < gone)
+                    SpawnRage(k, _ragePosition[k], spawn);
+            }
+            if (resume >= IcePrisonAppears && resume < PrisonGone)
+            {
+                _frozen = true;
+                _prison = _ragePosition[0];
+                Scene.Reveal(Actor(PrisonKey), _prison, 0);
+            }
+
+            if (resume >= NisiGiven && resume < StatusesCleared)
+                for (var slot = 0; slot < 8; slot++)
+                {
+                    var (letter, until) = PlannedNisi(slot, resume);
+                    if (letter >= 0 && until > resume)
+                        GiveNisi(slot, letter, until);
+                }
+            if (resume >= JudgmentsGiven && resume < StatusesCleared)
+                GiveJudgments();
+        }
+
+        /// <summary>照預定的傳遞推算某人在 resume 秒身上的非判決與到期時間。</summary>
+        private (int Letter, double Until) PlannedNisi(int slot, double resume)
+        {
+            var pass1 = HoldingAfterPass1(_plan);
+            EnumerationGroups(_plan.Enumeration[0], _plan.Enumeration[1], out var north, out var south);
+            if (InStartingGroup(_plan, slot))
+            {
+                if (resume < NisiGiven + NisiSeconds)
+                    return (_plan.InitialNisi[slot], NisiGiven + NisiSeconds);
+                var t2 = slot == MT || slot == D2 ? Stages[StagePass2MainTank].Arrive
+                    : slot == ST || slot == D1 ? Stages[StagePass2OffTank].Arrive : Stages[StagePass2Healers].Arrive;
+                if (resume >= t2 && resume < t2 + NisiSeconds)
+                    return (pass1[Pass2Partner(slot, north, south)], t2 + NisiSeconds);
+                return (-1, 0);
+            }
+            var t3 = Stages[StagePass3].Arrive;
+            if (resume >= t3 && resume < t3 + NisiSeconds)
+                return (_plan.Judgment[slot], t3 + NisiSeconds);
+            var t1 = slot == ST || slot == D1 ? Stages[StagePass1OffTank].Arrive : Stages[StagePass1].Arrive;
+            if (resume >= t1 && resume < t1 + NisiSeconds)
+                return (pass1[slot], t1 + NisiSeconds);
+            return (-1, 0);
+        }
+
+        // ── 走位 ──
+
+        private void RunStage(int id)
+        {
+            if (_phaseOver)
+                return;
+            if (id == StageWater1)
+                PrepareRound(0);
+            else if (id == StageWater2Dps)
+                PrepareRound(1);
+            else if (id == StageWater3Dps)
+                PrepareRound(2);
+            var context = Context();
+            if (id == StagePass3 || id == StageWater3Dps)
+                context.Holding = Enumerable.Range(0, 8).Select(slot => InStartingGroup(_plan, slot) ? _nisi[slot] : -1).ToArray();
+            var stage = BuildStage(id, context);
+            foreach (var pair in stage.Targets)
+            {
+                stage.Waypoints.TryGetValue(pair.Key, out var waypoints);
+                MoveVia(pair.Key, pair.Value, waypoints, stage.Arrive, EmbedDuration);
+            }
+        }
+
+        /// <summary>依實際的持有者決定這一次水雷分攤的成員與站位（TeaP2Data 的規則）。</summary>
+        private void PrepareRound(int round)
+        {
+            var previous = round > 0 ? _roundWater[round - 1] : -1;
+            var groups = WaterThunderGroups(round + 1, _water, _thunder, previous, IsAlive);
+            AssignSpots(groups, round + 1, _plan.WaterOrder[round]);
+            _rounds[round] = groups;
+        }
+
+        /// <summary>目前的狀況（實際的持有者、活水之怒與冰牢的位置、隊員位置）。</summary>
+        private TeaP2Context Context()
+        {
+            var brute = Brute;
+            return new TeaP2Context(_plan)
+            {
+                Rounds = _rounds,
+                LiquidRage1 = _ragePosition[0],
+                LiquidRage2 = _ragePosition[1],
+                Prison = _frozen ? _prison : _ragePosition[0],
+                BruteJustice = brute != null && brute.IsActive ? brute.Pos : new Vector2(106.55f, 90.84f),
+                Mines = _mines.Length == 2 ? _mines : new[] { MineD3, MineD4 },
+                JumpLanding = _jumpLanding,
+                Position = slot => Scene.Party[slot].Pos,
+                Alive = IsAlive,
+            };
+        }
+
+        // ── 非判決〔記錄檔〕──
+
+        private void StartNisi()
+        {
+            if (ResumeAt <= NisiGiven + 1e-6)
+                GiveInitialNisi();
+            Poll(0.1, TickNisi, "非判決傳遞");
+        }
+
+        /// <summary>給起始的 4 人；原定的人已陣亡時改給他的傳遞搭檔〔推論〕（記錄檔第 1 次有人陣亡時由另一組的人拿到）。</summary>
+        private void GiveInitialNisi()
+        {
+            var initial = (int[])_plan.InitialNisi.Clone();
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var letter = initial[slot];
+                if (letter < 0)
+                    continue;
+                var holder = slot;
+                if (!IsAlive(slot))
+                {
+                    var partner = Partner(slot);
+                    if (!IsAlive(partner) || _plan.InitialNisi[partner] >= 0)
+                        continue;
+                    _host.LogSim($"原定拿到非判決{LetterNames[letter]}的 {Roles[slot]} 已陣亡，改給 {Roles[partner]}。");
+                    _plan.InitialNisi[partner] = letter;
+                    _plan.InitialNisi[slot] = -1;
+                    holder = partner;
+                }
+                GiveNisi(holder, letter, Now + NisiSeconds);
+            }
+        }
+
+        private void GiveNisi(int slot, int letter, double until)
+        {
+            if (!IsAlive(slot))
+                return;
+            _nisi[slot] = letter;
+            _nisiUntil[slot] = until;
+            Status(slot, NisiStatus[letter], (float)Math.Max(0.1, until - Now), Brute);
+        }
+
+        /// <summary>
+        /// 非判決的複製〔記錄檔〕：持有者與沒有非判決的人靠近時，對方拿到一份新的 36 秒，給出的人保留自己的。
+        /// 距離 2 米〔推論〕；身上已有任何字母的人不會再拿到〔推論〕。
+        /// </summary>
+        private bool TickNisi()
+        {
+            if (_phaseOver)
+                return false;
+            var now = Now;
+            if (now >= StatusesCleared)
+                return false;
+            for (var slot = 0; slot < 8; slot++)
+                if (_nisi[slot] >= 0 && (now >= _nisiUntil[slot] - 1e-3 || !IsAlive(slot)))
+                    _nisi[slot] = -1;
+            var holders = AliveSlots.Where(slot => _nisi[slot] >= 0).ToArray();
+            if (holders.Length == 0)
+                return true;
+            var letters = holders.ToDictionary(slot => slot, slot => _nisi[slot]);
+            foreach (var slot in AliveSlots.Where(slot => _nisi[slot] < 0).ToArray())
+            {
+                var position = PartyPosition(slot);
+                var from = holders
+                    .Select(holder => (Holder: holder, Distance: Vector2.Distance(PartyPosition(holder), position)))
+                    .Where(pair => pair.Distance <= NisiPassRadius)
+                    .OrderBy(pair => pair.Distance)
+                    .Select(pair => pair.Holder)
+                    .DefaultIfEmpty(-1).First();
+                if (from < 0)
+                    continue;
+                GiveNisi(slot, letters[from], now + NisiSeconds);
+                _host.LogSim($"{Roles[slot]} 從 {Roles[from]} 拿到非判決{LetterNames[letters[from]]}。");
+            }
+            return true;
+        }
+
+        private void GiveJudgments()
+        {
+            for (var slot = 0; slot < 8; slot++)
+            {
+                _judgment[slot] = -1;
+                if (!IsAlive(slot))
+                    continue;
+                var letter = _plan.Judgment[slot];
+                _judgment[slot] = letter;
+                // 〔記錄檔〕判決在終審閉庭之後（+133.23）清除；弱化狀態 3 是 9999 秒。
+                Status(slot, JudgmentStatus[letter], (float)(StatusesCleared - Now), Brute);
+                Status(slot, StatusId.終審弱化狀態3, 9999, Brute);
+            }
+        }
+
+        // ── 水、雷壓縮與活水之怒〔記錄檔〕──
+
+        private void StartCompressions()
+        {
+            if (ResumeAt <= CompressionGiven + 1e-6)
+            {
+                // 〔推論〕水給隨機一名補師、雷給隨機一名 DPS（6 次都是這樣）；原定的人已陣亡時改選。
+                var water = RetargetIfDead(_plan.WaterStart, IsHealer);
+                if (water < 0)
+                    water = RetargetIfDead(_plan.WaterStart, slot => !IsTank(slot));
+                var thunder = RetargetIfDead(_plan.ThunderStart, slot => IsDps(slot) && slot != water);
+                if (thunder < 0)
+                    thunder = RetargetIfDead(_plan.ThunderStart, slot => !IsTank(slot) && slot != water);
+                GiveCompression(water, true, CompressionBurst[0]);
+                GiveCompression(thunder, false, CompressionBurst[0]);
+            }
+            Poll(0.1, CheckCompressionHolders, "壓縮持有者");
+        }
+
+        private void GiveCompression(int slot, bool water, double until)
+        {
+            if (slot < 0 || !IsAlive(slot))
+                return;
+            if (water)
+                _water = slot;
+            else
+                _thunder = slot;
+            Status(slot, water ? StatusId.水屬性壓縮 : StatusId.雷屬性壓縮, (float)Math.Max(0.1, until - Now), Brute);
+            Icon(slot, water ? WaterIcon : ThunderIcon);
+        }
+
+        /// <summary>
+        /// 持有者陣亡〔記錄檔〕第 1、2、7 次：壓縮在狀態消失後約 0.1 秒提前引爆，變成懲戒波／懲戒雷（全場＋傷害降低 180 秒）。
+        /// 之後這一條就不再傳下去〔推論〕。
+        /// </summary>
+        private bool CheckCompressionHolders()
+        {
+            if (_phaseOver || Now >= StatusesCleared)
+                return false;
+            if (_water >= 0 && !IsAlive(_water))
+            {
+                var holder = _water;
+                _water = -1;
+                ScheduleAtOrNow(Now + 0.1, () => CompressionPenalty(true, holder), "懲戒波");
+            }
+            if (_thunder >= 0 && !IsAlive(_thunder))
+            {
+                var holder = _thunder;
+                _thunder = -1;
+                ScheduleAtOrNow(Now + 0.1, () => CompressionPenalty(false, holder), "懲戒雷");
+            }
+            return true;
+        }
+
+        private void CompressionPenalty(bool water, int holder)
+        {
+            if (_phaseOver)
+                return;
+            var name = water ? "懲戒波" : "懲戒雷";
+            Report(MechanicError.Rule(name, new[] { holder }, $"{(water ? "水" : "雷")}屬性壓縮的持有者陣亡，壓縮提前引爆（全場傷害＋傷害降低）。"));
+            var hit = AliveSlots.ToArray();
+            var helper = Helper(HelperPenalty, Center);
+            helper.ExecuteActionEffect(water ? ActionId.懲戒波 : ActionId.懲戒雷, helper, null, Actors(hit));
+            PenaltyRaidwide(hit);
+        }
+
+        /// <summary>全場的懲罰傷害（懲戒波、懲戒雷、地雷大爆炸）：身上有易傷的人陣亡（規則 2），其他人附加傷害降低。</summary>
+        private void PenaltyRaidwide(int[] hit)
+        {
+            Kill(hit.Where(HasVulnerability).ToArray());
+            ApplyDamageDown(hit.Where(IsAlive).ToArray(), Brute);
+        }
+
+        /// <summary>
+        /// 水、雷壓縮引爆〔記錄檔〕：水是以持有者為中心的分攤（半徑 8，至少 3 人〔推論〕）、雷是恰好 2 人的分攤〔BossMod〕。
+        /// 被打到的人身上有同屬性的耐性大幅降低就陣亡；持有者之後拿到耐性大幅降低 31 秒；
+        /// 0.63 秒後活水之怒出現在水持有者引爆時的位置，0.67 秒後新的壓縮給這次分攤裡離持有者最近的人〔自訂，記錄檔 11 次中 8 次符合〕。
+        /// </summary>
+        private void Burst(int round)
+        {
+            var groups = _rounds[round] ?? PlannedWaterThunder(_plan)[round];
+            var water = _water;
+            var thunder = _thunder;
+            _roundWater[round] = water;
+            _water = _thunder = -1;
+            var nextUntil = round < 2 ? CompressionBurst[round + 1] : Now + NextCompressionDelay + CompressionSeconds;
+            if (water >= 0 && IsAlive(water))
+            {
+                ClearStatus(water, StatusId.水屬性壓縮);
+                var position = PartyPosition(water);
+                var expected = groups.Water.Contains(water) ? groups.Water : new[] { water };
+                var mechanic = Stack("衝擊波", ActionId.衝擊波, water, WaterMinimum, expected, ActionArea.Circle(CompressionRadius), HelperWater);
+                mechanic.Resolved = result => AfterStack(water, true, expected, result, nextUntil);
+                Run(mechanic);
+                ScheduleAtOrNow(Now + LiquidRageDelay, () =>
+                {
+                    if (!_phaseOver)
+                        SpawnRage(round, position, Now);
+                }, $"活水之怒{"①②③"[round]}出現");
+            }
+            if (thunder >= 0 && IsAlive(thunder))
+            {
+                ClearStatus(thunder, StatusId.雷屬性壓縮);
+                var expected = groups.Thunder.Contains(thunder) ? groups.Thunder : new[] { thunder };
+                var mechanic = Stack("衝擊雷", ActionId.衝擊雷, thunder, ThunderPlayers, expected, ActionArea.Circle(CompressionRadius), HelperThunder);
+                mechanic.Resolved = result => AfterStack(thunder, false, expected, result, nextUntil);
+                Run(mechanic);
+            }
+        }
+
+        private void AfterStack(int holder, bool water, int[] expected, MechanicResult result, double nextUntil)
+        {
+            var name = water ? "衝擊波" : "衝擊雷";
+            var element = water ? "水" : "雷";
+            var resistance = water ? StatusId.水屬性耐性大幅降低_860 : StatusId.雷屬性耐性大幅降低;
+            var hit = result.Participants.Select(member => member.Slot).ToArray();
+            foreach (var slot in hit)
+                if (HasStatus(slot, resistance))
+                    PunishHit(slot, name, $"身上有{element}屬性耐性大幅降低又吃到{name}。", Brute, lethal: true);
+            if (!water && hit.Length > ThunderPlayers)
+            {
+                // 〔推論〕雷分攤恰好 2 人〔BossMod〕；多出來的人照被機制打到處罰。
+                var extras = hit.Where(slot => !expected.Contains(slot)).ToArray();
+                if (extras.Length == 0)
+                    extras = hit.Skip(ThunderPlayers).ToArray();
+                foreach (var slot in extras)
+                    PunishHit(slot, name, "雷分攤只能 2 人，多出來的人被波及。", Brute);
+            }
+            Status(holder, resistance, (float)ResistanceDownSeconds, Brute);
+            var next = Nearest(holder, hit.Where(IsAlive), PartyPosition);
+            if (next < 0)
+            {
+                _host.LogSim($"{name}沒有其他人被打到，{element}屬性壓縮不再傳下去。");
+                return;
+            }
+            ScheduleAtOrNow(Now + NextCompressionDelay, () =>
+            {
+                if (!_phaseOver && Now < StatusesCleared)
+                    GiveCompression(next, water, nextUntil);
+            }, $"{element}屬性壓縮傳給下一位");
+        }
+
+        private void SpawnRage(int round, Vector2 position, double spawnTime)
+        {
+            _rageActive[round] = true;
+            _ragePosition[round] = position;
+            _rageArmedAt[round] = spawnTime + DrainArmDelay;
+            var rage = Actor(RageKeys[round]);
+            Scene.Reveal(rage, position, HeadingTo(position, Center));
+            Poll(0.2, () => DrainTick(round), $"活水之怒{"①②③"[round]}：吸取");
+        }
+
+        private void RemoveRage(int round)
+        {
+            if (!_rageActive[round])
+                return;
+            _rageActive[round] = false;
+            var rage = Actor(RageKeys[round]);
+            Untether(rage);
+            HideBoss(rage);
+        }
+
+        /// <summary>
+        /// 活水之怒的吸取〔記錄檔〕第 7 次：出現後約 3.9 秒連線到 8 米〔BossMod〕內最近的人，約 1 秒後吸取（145,120，必死）。
+        /// 吸取後再等 3.9 秒才會再找下一個人〔推論〕。
+        /// </summary>
+        private bool DrainTick(int round)
+        {
+            var rage = Actor(RageKeys[round]);
+            if (_phaseOver || !_rageActive[round] || rage == null || !rage.IsActive)
+                return false;
+            if (Now < _rageArmedAt[round])
+                return true;
+            var center = _ragePosition[round];
+            var target = AliveSlots
+                .Select(slot => (Slot: slot, Distance: Vector2.Distance(PartyPosition(slot), center)))
+                .Where(pair => pair.Distance <= DrainRadius)
+                .OrderBy(pair => pair.Distance)
+                .Select(pair => pair.Slot)
+                .DefaultIfEmpty(-1).First();
+            if (target < 0)
+                return true;
+            _rageArmedAt[round] = Now + DrainHitDelay + DrainArmDelay;
+            Tether(rage, Scene.Party[target], DrainTether);
+            ScheduleAtOrNow(Now + DrainHitDelay, () =>
+            {
+                Untether(rage);
+                if (_phaseOver || !_rageActive[round] || !IsAlive(target))
+                    return;
+                rage.ExecuteActionEffect(ActionId.排水, Scene.Party[target], null, new[] { Scene.Party[target] });
+                PunishHit(target, "活水之怒的吸取", "離活水之怒 8 米內，被連線吸取。", rage, lethal: true);
+            }, "活水之怒：吸取");
+            return true;
+        }
+
+        // ── 雷射戰輪、鷹式破壞砲、光子砲、迴旋碎踢 ──
+
+        private void ShowChakrams()
+        {
+            for (var i = 0; i < 2; i++)
+                Scene.Reveal(Actor(ChakramKeys[i]), ChakramPosition(_plan.Chakrams, i), ChakramHeading(_plan.Chakrams, i, _plan.ChakramJitter[i]));
+        }
+
+        private void CastChakrams()
+        {
+            for (var i = 0; i < 2; i++)
+                CastFrom(Actor(ChakramKeys[i]), ActionId.雷射戰輪, ChakramCastTime, ChakramHeading(_plan.Chakrams, i, _plan.ChakramJitter[i]));
+        }
+
+        /// <summary>雷射戰輪〔遊戲資料〕從戰輪沿面向的長方形，長 73、寬 6（〔BossMod〕）。記錄檔 0 人命中，打到的人照被機制打到處罰。</summary>
+        private void ResolveChakrams()
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var chakram = Actor(ChakramKeys[i]);
+                if (chakram == null || !chakram.IsActive)
+                    continue;
+                var origin = ChakramPosition(_plan.Chakrams, i);
+                var heading = ChakramHeading(_plan.Chakrams, i, _plan.ChakramJitter[i]);
+                var hits = Inside(position => InRectangle(origin, heading, ChakramLength, ChakramHalfWidth, position));
+                chakram.ExecuteActionEffect(ActionId.雷射戰輪, chakram, heading, Actors(hits));
+                PunishAll(hits, "雷射戰輪", "站在雷射戰輪的直線上。", chakram);
+            }
+        }
+
+        private void HideChakrams()
+        {
+            foreach (var key in ChakramKeys)
+                HideBoss(Actor(key));
+        }
+
+        /// <summary>鷹式破壞砲〔記錄檔〕：落在讀條開始時每個人的位置，半徑 10。</summary>
+        private void CastHawks()
+        {
+            _hawkTargets = AliveSlots.Select(PartyPosition).Take(8).ToArray();
+            for (var i = 0; i < _hawkTargets.Length; i++)
+                CastFrom(Helper(HelperHawk + i, _hawkTargets[i]), ActionId.鷹式破壞砲_4831, HawkCastTime, ground: _hawkTargets[i]);
+        }
+
+        private void ResolveHawks()
+        {
+            var count = new int[8];
+            for (var i = 0; i < _hawkTargets.Length; i++)
+            {
+                var center = _hawkTargets[i];
+                var hits = Inside(position => Vector2.Distance(position, center) <= HawkRadius);
+                Scene.PointEffect(HelperHawk + i, ActionId.鷹式破壞砲_4831, center, 0, Actors(hits));
+                foreach (var slot in hits)
+                    count[slot]++;
+            }
+            for (var slot = 0; slot < 8; slot++)
+                if (count[slot] > 0)
+                    PunishHit(slot, "鷹式破壞砲", count[slot] > 1 ? $"站在 {count[slot]} 個鷹式破壞砲的範圍內。" : "站在鷹式破壞砲的範圍內。", Cruise);
+        }
+
+        /// <summary>光子砲〔記錄檔〕：把目標的血量變成 1（不會致死）。①打全員；②只打兩隻首領各自的一仇（MT、ST）。</summary>
+        private void Photon(bool tanksOnly)
+        {
+            var cruise = Cruise;
+            if (_cruiseDown || cruise == null || !cruise.IsActive)
+                return;
+            var targets = tanksOnly
+                ? new[] { TopEnmity(Brute), TopEnmity(cruise) }.Where(actor => actor != null).Distinct().Select(SlotOf).Where(slot => slot >= 0).ToArray()
+                : AliveSlots.ToArray();
+            for (var i = 0; i < targets.Length; i++)
+            {
+                var target = Scene.Party[targets[i]];
+                Helper(HelperHawk + i, cruise.Pos).ExecuteActionEffect(ActionId.光子砲_4837, target, null, new[] { target });
+            }
+            SetHpToOne(targets);
+            ScheduleAtOrNow(Now + PhotonHealDelay, () => HealToFull(targets), "光子砲之後補滿血量（代替補師）");
+        }
+
+        /// <summary>迴旋碎踢〔記錄檔〕：讀條開始時朝一仇（ST）鎖定方向，正面扇形半徑 5＋目標圈、90 度〔BossMod〕。</summary>
+        private void CastSpinKick()
+        {
+            var cruise = Cruise;
+            if (_cruiseDown || cruise == null || !cruise.IsActive)
+                return;
+            var target = TopEnmity(cruise);
+            _spinKickHeading = target == null ? cruise.Entity.Heading : HeadingTo(cruise.Pos, target.Pos);
+            cruise.FollowTopEnmity = EnmityFollowMode.Disabled;
+            cruise.FaceNetwork(_spinKickHeading);
+            CastFrom(cruise, ActionId.迴旋碎踢, SpinKickCastTime, _spinKickHeading);
+        }
+
+        private void ResolveSpinKick()
+        {
+            var cruise = Cruise;
+            if (_cruiseDown || cruise == null || !cruise.IsActive)
+                return;
+            var origin = cruise.Pos;
+            var heading = _spinKickHeading;
+            var hits = Inside(position => InCone(origin, heading, SpinKickRadius, SpinKickAngle, position));
+            cruise.ExecuteActionEffect(ActionId.迴旋碎踢, cruise, heading, Actors(hits));
+            PunishAll(hits, "迴旋碎踢", "站在巡航驅逐者的正面（迴旋碎踢）。", cruise);
+            cruise.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+        }
+
+        // ── 飛彈齊發：大地飛彈、隱形地雷、計數、寒冰飛彈 ──
+
+        /// <summary>大地飛彈〔記錄檔〕：打離殘暴正義號最遠的兩人（記錄檔一律是 D3、D4），地面圓形半徑 5。</summary>
+        private void CastEarthMissiles()
+        {
+            var brute = Brute;
+            if (_bruteDown || brute == null)
+                return;
+            var origin = brute.Pos;
+            _missileTargets = AliveSlots.OrderByDescending(slot => Vector2.Distance(PartyPosition(slot), origin)).Take(2).ToArray();
+            _missilePositions = _missileTargets.Select(PartyPosition).ToArray();
+            for (var i = 0; i < _missilePositions.Length; i++)
+                CastFrom(Helper(HelperEarthMissile + i, _missilePositions[i]), ActionId.大地飛彈, EarthMissileCastTime, ground: _missilePositions[i]);
+        }
+
+        private void ResolveEarthMissiles()
+        {
+            for (var i = 0; i < _missilePositions.Length; i++)
+            {
+                var center = _missilePositions[i];
+                var hits = Inside(position => Vector2.Distance(position, center) <= EarthMissileRadius);
+                Scene.PointEffect(HelperEarthMissile + i, ActionId.大地飛彈, center, 0, Actors(hits));
+                PunishAll(hits, "大地飛彈", "站在大地飛彈的落點。", Brute);
+            }
+        }
+
+        /// <summary>隱形地雷〔記錄檔〕：放在大地飛彈兩個目標當時的位置（+61.68），+64.68 設置完成。</summary>
+        private void CastMines()
+        {
+            _mines = _missileTargets.Select(PartyPosition).ToArray();
+            _mineStepped = new bool[_mines.Length];
+            _mineMarkers = _mines.Select(_ => new object()).ToArray();
+            for (var i = 0; i < _mines.Length; i++)
+                CastFrom(Helper(HelperMine + i, _mines[i]), ActionId.隱形地雷散佈, MineCastTime, ground: _mines[i]);
+        }
+
+        /// <summary>地雷在遊戲裡看不見；練習時在本機畫出踩雷的範圍〔自訂〕。</summary>
+        private void ArmMines()
+        {
+            for (var i = 0; i < _mines.Length; i++)
+                GroundMarker(_mines[i], MineTriggerRadius, MinesDetonate - Now, _mineMarkers[i], new Vector4(1f, 0.5f, 0.1f, 0.6f));
+            Poll(0.1, MineTick, "地雷");
+        }
+
+        /// <summary>
+        /// 踩地雷〔記錄檔〕第 6 次 ST 踩兩顆（傷害被盾吸收）。踩雷距離 3 米〔推論〕；
+        /// 非坦克踩到照被機制打到處罰〔推論，打法由坦克踩〕；坦克身上有易傷時陣亡（規則 2）。
+        /// </summary>
+        private bool MineTick()
+        {
+            if (_phaseOver || Now >= MinesDetonate)
+                return false;
+            for (var i = 0; i < _mines.Length; i++)
+            {
+                if (_mineStepped[i])
+                    continue;
+                var center = _mines[i];
+                var steppers = Inside(position => Vector2.Distance(position, center) <= MineTriggerRadius);
+                if (steppers.Length == 0)
+                    continue;
+                _mineStepped[i] = true;
+                RemoveMarkers(_mineMarkers[i]);
+                Scene.PointEffect(HelperMine + i, ActionId.地雷爆炸, center, 0, Actors(steppers));
+                foreach (var slot in steppers)
+                {
+                    if (!IsTank(slot))
+                        PunishHit(slot, "地雷爆炸", "非坦克踩到地雷（記錄檔由坦克踩）。", Brute);
+                    else if (HasVulnerability(slot))
+                        PunishHit(slot, "地雷爆炸", "坦克身上還有易傷又踩到地雷。", Brute);
+                }
+            }
+            return _mineStepped.Any(stepped => !stepped);
+        }
+
+        /// <summary>沒有人踩的地雷〔記錄檔〕第 2 次 +73.92 地雷大爆炸：全場傷害＋傷害降低 180 秒。</summary>
+        private void DetonateMines()
+        {
+            var left = Enumerable.Range(0, _mines.Length).Where(i => !_mineStepped[i]).ToArray();
+            foreach (var marker in _mineMarkers)
+                RemoveMarkers(marker);
+            if (left.Length == 0 || _phaseOver)
+                return;
+            foreach (var i in left)
+                _mineStepped[i] = true;
+            Report(MechanicError.Rule("地雷大爆炸", Array.Empty<int>(), $"有 {left.Length} 顆地雷沒有人踩，全場傷害＋傷害降低。"));
+            var hit = AliveSlots.ToArray();
+            foreach (var i in left)
+                Scene.PointEffect(HelperMine + i, ActionId.地雷大爆炸, _mines[i], 0, Actors(hit));
+            PenaltyRaidwide(hit);
+        }
+
+        /// <summary>寒冰飛彈給一名坦克、計數給兩名 DPS〔記錄檔〕（各自隨機〔推論〕）；原定的人已陣亡時改選。</summary>
+        private void GiveIceAndEnumeration()
+        {
+            var ice = RetargetIfDead(_plan.IceTank, IsTank);
+            _plan.IceTank = ice;
+            if (ice >= 0)
+                Icon(ice, IceIcon);
+            for (var i = 0; i < 2; i++)
+            {
+                var other = _plan.Enumeration[1 - i];
+                var marked = RetargetIfDead(_plan.Enumeration[i], slot => IsDps(slot) && slot != other);
+                _plan.Enumeration[i] = marked;
+                if (marked >= 0)
+                    Icon(marked, EnumerationIcon);
+            }
+        }
+
+        /// <summary>
+        /// 計數〔記錄檔〕：以頭標的人為中心半徑 5，恰好 3 人；不是 3 人時圈內全員陣亡（第 7 次 2 人時 9,999,999）。
+        /// 寒冰飛彈：以目標為中心半徑 6；離活水之怒① 10 米內〔推論〕才會把它凍成冰牢。
+        /// </summary>
+        private void ResolveEnumerationAndIce()
+        {
+            EnumerationGroups(_plan.Enumeration[0], _plan.Enumeration[1], out var north, out var south);
+            for (var i = 0; i < 2; i++)
+            {
+                var marked = _plan.Enumeration[i];
+                if (marked < 0 || !IsAlive(marked))
+                    continue;
+                var group = NorthGroup(north).Contains(marked) ? NorthGroup(north) : SouthGroup(south);
+                var helper = HelperEnumeration + i;
+                var mechanic = new AreaMechanic("計數", ActionArea.Circle(EnumerationRadius), marked)
+                {
+                    RequiredPlayers = EnumerationPlayers,
+                    FailureSeverity = MechanicFailureSeverity.Fatal,
+                };
+                mechanic.Visual = result => Scene.TargetEffect(ActionId.計數, marked, result.HitActors, helper);
+                mechanic.Failed = result => Report(result.DescribeFailure("計數", group, marked)
+                    .WithAttribution(result.Participants.Select(member => member.Slot)), result);
+                Run(mechanic);
+            }
+
+            _freezeOk = false;
+            var ice = _plan.IceTank;
+            if (ice < 0 || !IsAlive(ice))
+                return;
+            var center = PartyPosition(ice);
+            var others = Inside(position => Vector2.Distance(position, center) <= IceMissileRadius).Where(slot => slot != ice).ToArray();
+            Scene.TargetEffect(ActionId.寒冰飛彈, ice, Actors(new[] { ice }.Concat(others)), HelperIce);
+            PunishAll(others, "寒冰飛彈", "站在寒冰飛彈的範圍內。", Brute);
+            if (HasVulnerability(ice))
+                PunishHit(ice, "寒冰飛彈", "身上還有易傷又吃到寒冰飛彈。", Brute);
+            if (!_rageActive[0])
+                return;
+            var distance = Vector2.Distance(center, _ragePosition[0]);
+            _freezeOk = distance <= FreezeRadius;
+            if (!_freezeOk)
+                Report(MechanicError.Rule("寒冰飛彈", new[] { ice }, FormattableString.Invariant(
+                    $"離活水之怒① {distance:0.0} 米，超過 10 米，沒有凍成冰牢（之後的螺旋槳強風無處可躲）。")).WithAttribution(new[] { ice }));
+        }
+
+        private void FreezeRage()
+        {
+            if (!_freezeOk || !_rageActive[0])
+                return;
+            _prison = _ragePosition[0];
+            RemoveRage(0);
+            _frozen = true;
+            Scene.Reveal(Actor(PrisonKey), _prison, 0);
+        }
+
+        // ── 最終審判模式：限制器減檔、大火炎放射、電漿護盾 ──
+
+        private void CastLimiterCut()
+        {
+            var cruise = Cruise;
+            if (_cruiseDown || cruise == null || !cruise.IsActive)
+                return;
+            // 〔記錄檔〕巡航驅逐者面向北（−3.04），電漿護盾出現在正面 4.27 米。
+            cruise.FollowTopEnmity = EnmityFollowMode.Disabled;
+            cruise.FaceNetwork(LimiterCutHeading);
+            CastFrom(cruise, ActionId.限制器減檔_4833, LimiterCutCastTime, LimiterCutHeading);
+        }
+
+        /// <summary>
+        /// 大火炎放射〔記錄檔〕：朝殘暴正義號的目標（MT）的扇形，射程 100、90 度〔BossMod〕。目標得到火屬性耐性大幅降低 5.96 秒；
+        /// 非坦克是目標時陣亡（規則 3）；扇形裡的其他人照被機制打到處罰〔推論〕。扇形蓋到活水之怒②時把它消除。
+        /// </summary>
+        private void ResolveFlamethrower()
+        {
+            var brute = Brute;
+            _flameClearsRage = false;
+            if (_bruteDown || brute == null || !brute.IsActive)
+                return;
+            var target = TopEnmity(brute);
+            if (target == null)
+                return;
+            var targetSlot = SlotOf(target);
+            var origin = brute.Pos;
+            var heading = HeadingTo(origin, target.Pos);
+            var hits = Inside(position => InCone(origin, heading, FlamethrowerRadius, FlamethrowerAngle, position));
+            brute.ExecuteActionEffect(ActionId.大火炎放射_4846, target, heading, Actors(hits));
+            foreach (var slot in hits)
+            {
+                if (slot != targetSlot)
+                    PunishHit(slot, "大火炎放射", "站在大火炎放射的扇形裡（只能有殘暴正義號的目標）。", brute);
+                else if (!IsTank(slot))
+                    PunishHit(slot, "大火炎放射", "非坦克吃到大火炎放射。", brute, lethal: true);
+                else if (HasVulnerability(slot))
+                    PunishHit(slot, "大火炎放射", "坦克身上還有易傷又吃到大火炎放射。", brute);
+                else
+                    Status(slot, StatusId.火屬性耐性大幅降低, (float)FireResistanceSeconds, brute);
+            }
+            if (!_rageActive[1])
+                return;
+            _flameClearsRage = InCone(origin, heading, FlamethrowerRadius, FlamethrowerAngle, _ragePosition[1]);
+            if (!_flameClearsRage)
+                Report(MechanicError.Rule("大火炎放射", targetSlot >= 0 ? new[] { targetSlot } : Array.Empty<int>(),
+                    "大火炎放射沒有蓋到活水之怒②，它會留在場上（之後靠近會被吸取）。"));
+        }
+
+        private void ShowShield()
+        {
+            if (_flameClearsRage)
+                RemoveRage(1);
+            var cruise = Cruise;
+            if (_cruiseDown || cruise == null || !cruise.IsActive)
+                return;
+            // 〔記錄檔〕電漿護盾在巡航驅逐者正面 4.27 米，面向 −3.07（北），可以選中。
+            var position = cruise.Pos + Forward(LimiterCutHeading) * ShieldDistance;
+            ShowBoss(Actor(ShieldKey), position, ShieldHeading, targetable: true);
+        }
+
+        /// <summary>電漿護盾〔記錄檔〕+92.28～92.46 被 D1、D4 從北側打破；模擬照記錄檔的時間自動打破〔自訂〕。</summary>
+        private void BreakShield()
+        {
+            var shield = Actor(ShieldKey);
+            if (shield == null || !shield.IsActive)
+                return;
+            shield.SetTargetable(false);
+            Scene.PlayDeath(shield);
+        }
+
+        private void EndInvincible()
+        {
+            var cruise = Cruise;
+            if (_cruiseDown || cruise == null || !cruise.IsActive)
+                return;
+            cruise.RemoveStatus(StatusId.無敵);
+            cruise.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+        }
+
+        // ── 第二次審判：螺旋槳強風、終審閉庭 ──
+
+        /// <summary>螺旋槳強風〔記錄檔〕：全場，躲在冰牢後面（從巡航驅逐者看過去被冰牢擋住）才不會被打到；被打到陣亡〔推論〕。</summary>
+        private void ResolvePropeller()
+        {
+            var cruise = Cruise;
+            if (_cruiseDown || cruise == null || !cruise.IsActive)
+                return;
+            var source = cruise.Pos;
+            var exposed = AliveSlots.Where(slot => !_frozen || !Shadowed(source, _prison, PrisonRadius, PartyPosition(slot))).ToArray();
+            cruise.ExecuteActionEffect(ActionId.螺旋槳強風, cruise, null, Actors(exposed));
+            PunishAll(exposed, "螺旋槳強風", _frozen ? "沒有躲在冰牢後面。" : "沒有冰牢可以躲（寒冰飛彈沒有凍住活水之怒①）。", cruise, lethal: true);
+        }
+
+        /// <summary>
+        /// 終審閉庭〔記錄檔〕：每個活著的人身上都要有和自己判決相同字母的非判決。第 4 次一人沒拿到就全滅：
+        /// 臺詞變成失敗版，生效後 1.36 秒「被判處死刑」，全員陣亡〔推論：只要一人不符合就全滅〕。
+        /// </summary>
+        private void ResolveVerdict()
+        {
+            var brute = Brute;
+            if (_bruteDown || brute == null || !brute.IsActive)
+                return;
+            var failures = VerdictFailures(_nisi, _judgment, IsAlive);
+            Raidwide(brute, ActionId.終審閉庭);
+            if (failures.Length == 0)
+            {
+                Say(TeaSchedule.LineBruteJusticeVerdict, Scene.BruteJusticeName, brute);
+                return;
+            }
+            Say(LineVerdictFailed, Scene.BruteJusticeName, brute);
+            var detail = string.Join("、", failures.Select(slot =>
+                $"{Roles[slot]} 判決{LetterNames[_judgment[slot]]}、非判決{(_nisi[slot] >= 0 ? LetterNames[_nisi[slot]] : "無")}"));
+            Report(MechanicError.Rule("終審閉庭", failures, $"非判決和終審判決不同：{detail}。").WithAttribution(failures));
+            ScheduleAtOrNow(Now + VerdictExecutionDelay, () =>
+            {
+                if (!_phaseOver)
+                    EnrageWipe("終審閉庭", "有人身上的非判決和判決不同，全員被判處死刑，");
+            }, "終審閉庭：死刑");
+        }
+
+        private void HidePrisonAndRages()
+        {
+            HideBoss(Actor(PrisonKey));
+            _frozen = false;
+            for (var round = 0; round < 3; round++)
+                RemoveRage(round);
+        }
+
+        /// <summary>〔記錄檔〕+133.23 清除非判決、終審判決、弱化狀態 3 與第 4 組水、雷壓縮。</summary>
+        private void ClearP2Statuses()
+        {
+            for (var slot = 0; slot < 8; slot++)
+            {
+                for (var letter = 0; letter < 4; letter++)
+                {
+                    ClearStatus(slot, NisiStatus[letter]);
+                    ClearStatus(slot, JudgmentStatus[letter]);
+                }
+                ClearStatus(slot, StatusId.終審弱化狀態3);
+                ClearStatus(slot, StatusId.水屬性壓縮);
+                ClearStatus(slot, StatusId.雷屬性壓縮);
+                _nisi[slot] = -1;
+            }
+            _water = _thunder = -1;
+        }
+
+        // ── 鐵拳、超級跳躍、末世宣言 ──
+
+        private void CastRocketPunch()
+        {
+            var brute = Brute;
+            if (_bruteDown || brute == null || !brute.IsActive)
+                return;
+            var target = TopEnmity(brute);
+            _rocketTarget = SlotOf(target);
+            CastFrom(brute, ActionId.雙重火箭拳擊, RocketPunchCastTime, target: target);
+        }
+
+        /// <summary>雙重火箭拳擊〔記錄檔〕：鎖定 MT 的半徑 3 分攤，兩名坦克一起吃。非坦克被打到陣亡（規則 3）；只有一名坦克時照被機制打到處罰〔推論〕。</summary>
+        private void ResolveRocketPunch()
+        {
+            var brute = Brute;
+            if (_bruteDown || brute == null || !brute.IsActive)
+                return;
+            var target = IsAlive(_rocketTarget) ? _rocketTarget : SlotOf(TopEnmity(brute));
+            if (target < 0)
+                return;
+            var center = PartyPosition(target);
+            var hits = Inside(position => Vector2.Distance(position, center) <= RocketPunchRadius);
+            brute.ExecuteActionEffect(ActionId.雙重火箭拳擊, Scene.Party[target], null, Actors(hits));
+            foreach (var slot in hits.Where(slot => !IsTank(slot)))
+                PunishHit(slot, "雙重火箭拳擊", "非坦克吃到雙重火箭拳擊。", brute, lethal: true);
+            var tanks = hits.Where(IsTank).ToArray();
+            foreach (var slot in tanks)
+            {
+                if (tanks.Length < RocketPunchPlayers)
+                    PunishHit(slot, "雙重火箭拳擊", "雙重火箭拳擊要兩名坦克一起分攤。", brute);
+                else if (HasVulnerability(slot))
+                    PunishHit(slot, "雙重火箭拳擊", "坦克身上還有易傷又吃到雙重火箭拳擊。", brute);
+            }
+        }
+
+        /// <summary>超級跳躍〔記錄檔〕：跳到離殘暴正義號最遠的人身上，半徑 10。其他被波及的人照被機制打到處罰。</summary>
+        private void ResolveSuperJump()
+        {
+            var brute = Brute;
+            if (_bruteDown || brute == null || !brute.IsActive)
+                return;
+            var origin = brute.Pos;
+            var target = AliveSlots.OrderByDescending(slot => Vector2.Distance(PartyPosition(slot), origin)).DefaultIfEmpty(-1).First();
+            if (target < 0)
+                return;
+            var landing = PartyPosition(target);
+            _jumpLanding = landing;
+            var hits = Inside(position => Vector2.Distance(position, landing) <= SuperJumpRadius);
+            brute.ExecuteActionEffect(ActionId.超級跳躍_484A, Scene.Party[target], null, Actors(hits));
+            foreach (var slot in hits.Where(slot => slot != target))
+                PunishHit(slot, "超級跳躍", "離超級跳躍的目標 10 米內。", brute);
+            if (HasVulnerability(target))
+                PunishHit(target, "超級跳躍", "身上還有易傷又吃到超級跳躍。", brute);
+        }
+
+        /// <summary>〔記錄檔〕+156.9～157.2 殘暴正義號落在目標的位置。</summary>
+        private void LandSuperJump()
+        {
+            var brute = Brute;
+            if (_bruteDown || brute == null || !brute.IsActive)
+                return;
+            var target = TopEnmity(brute);
+            var heading = target == null ? brute.Entity.Heading : HeadingTo(_jumpLanding, target.Pos);
+            brute.ActorSetPos(new Vector3(_jumpLanding, 0), heading);
+        }
+
+        /// <summary>
+        /// 末世宣言〔記錄檔〕：+159.18 朝殘暴正義號的目標（MT）鎖定方向，之後打 5 次。扇形 90 度〔BossMod〕、射程 25.5〔推論〕。
+        /// 每次之前用輔助施法者的讀條顯示範圍〔自訂〕。
+        /// </summary>
+        private void LockApocalypse()
+        {
+            var brute = Brute;
+            if (_bruteDown || brute == null || !brute.IsActive)
+                return;
+            var target = TopEnmity(brute);
+            _apocalypseOrigin = brute.Pos;
+            _apocalypseHeading = target == null ? brute.Entity.Heading : HeadingTo(_apocalypseOrigin, target.Pos);
+            brute.FollowTopEnmity = EnmityFollowMode.Disabled;
+            brute.FaceNetwork(_apocalypseHeading);
+            brute.ExecuteActionEffect(ActionId.末世宣言_484B, brute, _apocalypseHeading);
+            ShowApocalypseOmen(0);
+        }
+
+        private void ShowApocalypseOmen(int index)
+        {
+            var seconds = (float)Math.Max(0.3, ApocalypseHits[index] - Now - 0.05);
+            CastFrom(Helper(HelperApocalypse, _apocalypseOrigin, _apocalypseHeading), ActionId.末世宣言_484C, seconds, _apocalypseHeading);
+        }
+
+        private void ResolveApocalypse(int index)
+        {
+            var brute = Brute;
+            if (_bruteDown || brute == null || !brute.IsActive)
+                return;
+            var origin = _apocalypseOrigin;
+            var heading = _apocalypseHeading;
+            var hits = Inside(position => InCone(origin, heading, ApocalypseRadius, ApocalypseAngle, position));
+            Scene.PointEffect(HelperApocalypse, ActionId.末世宣言_484C, origin, heading, Actors(hits));
+            PunishAll(hits, "末世宣言", "站在末世宣言的扇形裡。", brute);
+            if (index + 1 < ApocalypseHits.Length)
+                ShowApocalypseOmen(index + 1);
+            else
+                brute.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+        }
+
+        // ── 擊破 ──
+
+        /// <summary>
+        /// 巡航驅逐者倒下〔記錄檔〕：不可選中，0.09 秒後退場動作；1.25 秒後殘暴正義號讀死刑判決（7.7 秒），讀完就全滅〔BossMod〕。
+        /// 沒勾「依輸出扣血」時在記錄檔的時間（+172.57）倒下；勾選時血量歸零才倒下。
+        /// </summary>
+        private void DefeatCruiseChaser()
+        {
+            if (_cruiseDown)
+                return;
+            _cruiseDown = true;
+            _cruiseHealth?.Stop(report: true);
+            var cruise = Cruise;
+            if (cruise != null && cruise.IsActive)
+            {
+                cruise.StopCasting();
+                cruise.SetTargetable(false);
+                cruise.FollowTopEnmity = EnmityFollowMode.Disabled;
+            }
+            ScheduleAtOrNow(Now + ExitAnimationDelay, () => Play(Cruise, VanishTimeline), "巡航驅逐者退場動作");
+            ScheduleAtOrNow(Now + 1.0, () => HideBoss(Cruise), "巡航驅逐者離場");
+            ScheduleAtOrNow(Now + DeathSentenceDelay, () =>
+            {
+                if (_bruteDown || _phaseOver)
+                    return;
+                CastFrom(Brute, ActionId.死刑判決, DeathSentenceCastTime);
+                ScheduleAtOrNow(Now + DeathSentenceCastTime, () =>
+                {
+                    if (!_bruteDown && !_phaseOver)
+                        EnrageWipe("死刑判決", "殘暴正義號沒有在死刑判決讀完前被打倒，");
+                }, "死刑判決");
+            }, "死刑判決讀條");
+        }
+
+        /// <summary>殘暴正義號倒下〔記錄檔〕+174.35：死刑判決被中斷、不可選中。退場動作〔推論〕同巡航驅逐者。</summary>
+        private void DefeatBruteJustice()
+        {
+            if (_bruteDown)
+                return;
+            _bruteDown = true;
+            _bruteHealth?.Stop(report: true);
+            var brute = Brute;
+            if (brute != null && brute.IsActive)
+            {
+                brute.StopCasting();
+                brute.SetTargetable(false);
+                brute.FollowTopEnmity = EnmityFollowMode.Disabled;
+            }
+            ScheduleAtOrNow(Now + ExitAnimationDelay, () => Play(Brute, VanishTimeline), "殘暴正義號退場動作");
+            ScheduleAtOrNow(Now + 1.0, () => HideBoss(Brute), "殘暴正義號離場");
+        }
+
+        private void EndPhase()
+        {
+            _phaseOver = true;
+            _bruteHealth?.Stop(report: false);
+            _cruiseHealth?.Stop(report: false);
+            foreach (var marker in _mineMarkers)
+                RemoveMarkers(marker);
+            FinishPhase();
+        }
+
+        protected override void OnStop()
+        {
+            _phaseOver = true;
+            foreach (var marker in _mineMarkers)
+                RemoveMarkers(marker);
+        }
+
+        // ── 小工具 ──
+
+        private int SlotOf(SimActor actor)
+        {
+            if (actor == null)
+                return -1;
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+                if (ReferenceEquals(Scene.Party[slot], actor))
+                    return slot;
+            return -1;
+        }
+
+        private SimActor[] Actors(IEnumerable<int> slots) => slots.Select(slot => Scene.Party[slot]).ToArray();
+
+        /// <summary>還活著、判定位置在範圍內的人。</summary>
+        private int[] Inside(Func<Vector2, bool> area) => AliveSlots.Where(slot => area(PartyPosition(slot))).ToArray();
+
+        private void PunishAll(IEnumerable<int> slots, string mechanic, string reason, SimActor source, bool lethal = false)
+        {
+            foreach (var slot in slots.ToArray())
+                PunishHit(slot, mechanic, reason, source, lethal);
+        }
+    }
+}
