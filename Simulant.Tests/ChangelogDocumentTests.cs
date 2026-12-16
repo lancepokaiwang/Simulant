@@ -1,0 +1,81 @@
+using Simulant.Core.Changelog;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    /// <summary>更新紀錄的段落與「要不要跳出更新說明」（繁中服分支新增）。</summary>
+    public class ChangelogDocumentTests
+    {
+        private const string Sample =
+            "# 標題\n\n開頭說明 `## <版本>`。\n\n" +
+            "## 0.5.0-tc.9（2026-12-17）\n\n### 新增\n\n- x\n\n" +
+            "## 0.5.0-tc.8 (2026-12-16)\n\n- y\n\n" +
+            "## 更早的版本\n\n- z\n";
+
+        private static ChangelogDocument Doc() => ChangelogDocument.Parse(Sample);
+
+        [Fact]
+        public void Parse_SplitsVersionSections()
+        {
+            var sections = Doc().Sections;
+            Assert.Equal(3, sections.Count);
+            Assert.Equal("0.5.0-tc.9", sections[0].Label);
+            Assert.Equal("2026-12-17", sections[0].Date);
+            Assert.True(sections[0].IsVersion);
+            Assert.StartsWith("### 新增", sections[0].Body);
+            Assert.DoesNotContain("0.5.0-tc.8", sections[0].Body);
+            Assert.DoesNotContain("開頭說明", sections[0].Body);
+        }
+
+        [Fact]
+        public void Parse_HalfWidthParentheses()
+        {
+            var section = Doc().Sections[1];
+            Assert.Equal("0.5.0-tc.8", section.Label);
+            Assert.Equal("2026-12-16", section.Date);
+        }
+
+        [Fact]
+        public void Parse_OlderSectionIsNotVersion()
+        {
+            var section = Doc().Sections[2];
+            Assert.Equal("更早的版本", section.Label);
+            Assert.False(section.IsVersion);
+            Assert.Null(section.Date);
+            Assert.Equal("- z", section.Body);
+        }
+
+        [Fact]
+        public void Parse_CrLfLineEndings()
+            => Assert.Equal("- y", ChangelogDocument.Parse(Sample.Replace("\n", "\r\n")).Find("0.5.0-tc.8").Body);
+
+        [Fact]
+        public void Find_ByLabel()
+        {
+            Assert.Equal("- y", Doc().Find("0.5.0-tc.8").Body);
+            Assert.Null(Doc().Find("0.5.0-tc.1"));
+        }
+
+        [Fact]
+        public void ShouldShow_FirstInstall()
+        {
+            Assert.True(ChangelogDocument.ShouldShowPopup(null, "0.5.0-tc.9", Doc()));
+            Assert.True(ChangelogDocument.ShouldShowPopup("", "0.5.0-tc.9", Doc()));
+        }
+
+        [Fact]
+        public void ShouldShow_FalseWhenAlreadySeen()
+            => Assert.False(ChangelogDocument.ShouldShowPopup("0.5.0-tc.9", "0.5.0-tc.9", Doc()));
+
+        [Fact]
+        public void ShouldShow_TrueAfterUpdate()
+            => Assert.True(ChangelogDocument.ShouldShowPopup("0.5.0-tc.8", "0.5.0-tc.9", Doc()));
+
+        [Fact]
+        public void ShouldShow_FalseWhenCurrentVersionMissing()
+        {
+            Assert.False(ChangelogDocument.ShouldShowPopup("0.5.0-tc.9", "0.5.0-tc.10", Doc()));
+            Assert.False(ChangelogDocument.ShouldShowPopup(null, "0.5.0-tc.9", null));
+        }
+    }
+}
