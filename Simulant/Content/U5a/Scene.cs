@@ -10,7 +10,8 @@ namespace Simulant.Content.U5a
 {
     /// <summary>绝亚历山大的阶段定义与本轮首领准备。</summary>
     [SimTerritory(887)]
-    public sealed class Scene : SimScene
+    // 繁中服分支：加上 partial，絕亞依記錄檔重現用的實體與演出寫在 Scene.Tea.cs（2026-12-16）。
+    public sealed partial class Scene : SimScene
     {
         public static readonly WaymarkLayout Waymarks = WaymarkLayout.Center(100, 100, 0)
             .At("A", 0, -13.75)
