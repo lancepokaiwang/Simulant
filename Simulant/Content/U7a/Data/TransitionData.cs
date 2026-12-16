@@ -256,9 +256,26 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>
         /// 潘多拉在隱藏中提早幾秒移到場中（連模型位置一起寫），出現後幾秒核對模型位置。〔自訂〕
-        /// 繁中服分支（2026-12-15，使用者回報潘多拉出現在北邊很遠的地方）：出現時才移動的話模型會留在待命點。
+        /// 繁中服分支（2026-12-15，使用者回報潘多拉出現在北邊很遠的地方）：當時推論出現時才移動的話模型會留在待命點；
+        /// 2026-12-16 的日誌顯示模型有移到場中，使用者看到的是她停放時沒有隱藏住（見下面 BehindCameraPosition）。保留提早移動與核對。
         /// </summary>
         internal const double PandoraPlaceLead = 0.5, PandoraModelCheckDelay = 0.3;
+
+        // 繁中服分支（2026-12-16，使用者回報潘多拉還是在北邊很遠的地方看得到、出現時沒有瞬移特效）：
+        // 1. 停放點在場中往北 300 米（Scene.ParkedPosition），剛好在玩家往北看場中的視線後面。上一版 22～34 秒（潘多拉還沒出現）
+        //    使用者就看到她，表示生成時的 DisableDraw 沒有維持住〔推論，原因待日誌的繪製旗標確認〕。改成生成後移到鏡頭後方、再隱藏一次。
+        // 2. 7747（warp/warp_end）只播 cbbm_warp_3 這段動畫〔遊戲資料：TMB 只有一個 C010〕；原作者的希瓦是先播自己模型的
+        //    hide/mon_sp009（有音效、特效、透明淡出）再播 7747，潘多拉的模型 m0914 沒有任何 hide 動作，所以看不到瞬移特效。
+        //    改用使用者提的做法：光核炸開成強光（同 22.2 秒相撞的閃光），潘多拉在閃光裡出現。
+
+        /// <summary>鏡頭後方的待命點：場中往南 300 米。分鏡都從玩家（被拉到南邊）背後往北看，這裡在鏡頭後面。〔自訂〕</summary>
+        internal static readonly Vector2 BehindCameraPosition = new Vector2(100, 400);
+
+        /// <summary>潘多拉生成後這時移到鏡頭後方待命。〔自訂：生成要一點時間〕</summary>
+        internal const double PandoraWaitAt = PandoraSpawnAt + 1.0;
+
+        /// <summary>光核炸開後幾秒潘多拉出現、幾秒回收光核（太早回收，閃光的特效可能跟著消失）。〔自訂〕</summary>
+        internal const double PandoraRevealAfterFlash = 0.1, CoreDespawnAfterFlash = 0.5;
 
         /// <summary>
         /// 潘多拉擺姿勢：臺詞 61 號「啊——！」時爆發（影片 01:34），33 號之前拔雙劍（影片 01:42）。

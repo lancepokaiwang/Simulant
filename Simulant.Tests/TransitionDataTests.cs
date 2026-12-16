@@ -196,6 +196,30 @@ namespace Simulant.Tests
             Assert.True(TransitionData.PandoraSwordsAt < TransitionData.KnockdownEndsAt);
         }
 
+        // 繁中服分支（2026-12-16，使用者回報潘多拉在北邊很遠的地方看得到、出現時沒有瞬移特效）。
+        [Fact]
+        public void Waiting_actors_stand_behind_the_camera_south_of_the_party()
+        {
+            var wait = TransitionData.BehindCameraPosition;
+            Assert.Equal(100f, wait.X, 3);
+            // 分鏡都從被拉到南邊的玩家背後往北看；鏡頭最多離玩家 MaxDistance 米。
+            var player = TransitionData.PullTarget(new Vector2(100, 100));
+            Assert.True(wait.Y > player.Y + TransitionData.CameraLimits.MaxDistance + 100);
+            // 網路移動封包的座標範圍是 ±1000。
+            Assert.True(wait.Y < 1000);
+        }
+
+        [Fact]
+        public void Pandora_waits_behind_the_camera_soon_after_spawning_and_appears_in_the_core_flash()
+        {
+            Assert.InRange(TransitionData.PandoraWaitAt, TransitionData.PandoraSpawnAt + 0.5, TransitionData.PandoraSpawnAt + 1.5);
+            Assert.True(TransitionData.PandoraWaitAt < TransitionData.PandoraAppearsAt - TransitionData.PandoraPlaceLead);
+            Assert.InRange(TransitionData.PandoraRevealAfterFlash, 0.0, 0.3);
+            // 光核炸開後過一下才回收，免得閃光的特效跟著實體一起消失；這時潘多拉已經出現。
+            Assert.True(TransitionData.CoreDespawnAfterFlash > TransitionData.PandoraRevealAfterFlash);
+            Assert.True(TransitionData.CoreDespawnAfterFlash <= 1.0);
+        }
+
         [Fact]
         public void Orbs_start_where_the_bosses_stand_and_meet_at_the_center()
         {

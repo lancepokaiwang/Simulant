@@ -526,13 +526,17 @@ namespace Simulant.Content.U7a.Presets
             At(TransitionData.OrbSpawnAt, () =>
             {
                 // 光球先停在場外，化成光球時才放到首領的位置。〔遊戲資料〕P2「聖光」，同 P23光之失控。
+                // 繁中服分支（2026-12-16）：待命點從北邊的停放點改到鏡頭後方（BehindCameraPosition），往北看時不會出現在遠處。
                 for (var i = 0; i < orbs.Length; i++)
                 {
                     var index = i;
-                    Scene.SpawnMechanicActor(17826, 9318, 4355, 0xA55BFA, Scene.ParkedPosition + new Vector2(index * 5, 0), 0,
+                    Scene.SpawnMechanicActor(17826, 9318, 4355, 0xA55BFA, TransitionData.BehindCameraPosition + new Vector2(index * 5, 0), 0,
                         actor => orbs[index] = actor);
                 }
-            }, "P4→P5：生成光球（場外待命）");
+            }, "P4→P5：生成光球（鏡頭後方待命）");
+            // 繁中服分支（2026-12-16，使用者回報潘多拉還是在北邊很遠的地方看得到）：生成時的 DisableDraw 沒有維持住〔推論〕，
+            // 生成後把她移到鏡頭後方再隱藏一次；前後記下繪製旗標，下次實測可以確認原因。
+            At(TransitionData.PandoraWaitAt, () => WaitBehindCamera(p5, 0), "P4→P5：潘多拉移到鏡頭後方待命");
             At(TransitionData.BossesBecomeOrbsAt, () =>
             {
                 foreach (var boss in bosses)
@@ -591,39 +595,53 @@ namespace Simulant.Content.U7a.Presets
                 orbs[0].ActorSetPos(new Vector3(Center, 0), 0);
                 orbs[0].ExecuteActionEffect((uint)ActionId.爆炸_光球, orbs[0], 0, null, 1, 0.6f);
             }, "P4→P5：光球相撞、閃光（推論）");
-            // 繁中服分支（2026-12-15，使用者回報潘多拉出現在北邊很遠的地方、鏡頭拉近時場中沒有東西）：
-            // 重播紀錄裡她的位置在出現時已經是場中，但模型留在待命點（場中往北 300 米）——推論隱藏中的角色收到位置封包時模型不會跟著移動。
-            // 改成先在隱藏中移到場中，連模型的位置一起寫（PlaceWithModel），出現時再寫一次並核對。
+            // 繁中服分支（2026-12-15）：先在隱藏中移到場中，連模型的位置一起寫（PlaceWithModel），出現時再寫一次並核對。
+            // 2026-12-16：移過來後再隱藏一次，並記下繪製旗標（見 WaitBehindCamera）。
             At(TransitionData.PandoraAppearsAt - TransitionData.PandoraPlaceLead, () =>
             {
                 var pandora = Scene.Pandora;
-                if (Active(pandora) && !p5.RevealedByTransition)
-                    PlaceWithModel(pandora, Center, 0);
+                if (!Active(pandora) || p5.RevealedByTransition)
+                    return;
+                PlaceWithModel(pandora, Center, 0);
+                pandora.Entity.DisableDraw();
+                LogDrawFlags(pandora, "潘多拉移到場中（出現前）");
             }, "P4→P5：潘多拉在隱藏中移到場中");
             At(TransitionData.PandoraAppearsAt, () =>
             {
-                if (Active(orbs[0]))
-                    orbs[0].Despawn();
+                // 繁中服分支（2026-12-16，使用者要求：沒有瞬移特效的話，用很刺眼的特效掩護她出現）：
+                // 光核炸開成強光（同 22.2 秒相撞的閃光，沒有判定），潘多拉在閃光裡出現；光核稍後回收，免得特效跟著消失。
+                var core = orbs[0];
+                if (Active(core))
+                {
+                    core.ExecuteActionEffect((uint)ActionId.爆炸_光球, core, 0, null, 1, 0.6f);
+                    core.Despawn(TransitionData.CoreDespawnAfterFlash, "P4→P5：回收光核");
+                }
                 _transitionSpeaker = null;
                 // 繁中服分支（2026-12-15，使用者要求）：潘多拉出現時就換成 P5 的場地與天氣（原本要等 P5 開始、潘多拉可選中時才換）；
                 // 音樂仍在 P5 開始時換（BeginPhase）。
                 SwitchEnvironment(Scene.P5, music: false);
-                // P5 的首領提早生成（EndPhase 的 spawnAt），這時應該已經生成好、隱藏著停在場外。
+                // P5 的首領提早生成（EndPhase 的 spawnAt），這時應該已經生成好、隱藏著停在場中。
                 var pandora = Scene.Pandora;
                 if (!Active(pandora))
                 {
                     _host.LogVerbose("【全程】潘多拉還沒生成，P5 開始時才出現。");
                     return;
                 }
-                PlaceWithModel(pandora, Center, 0);
-                pandora.EnableDraw();
-                // 7747＝warp/warp_end，首領瞬移出現的特效〔遊戲資料〕（同原作者 P2「本體在中央顯現」）；使用者要求出現時帶特效。
-                Play(pandora, TransitionData.AppearTimeline);
-                p5.RevealedByTransition = true;
-                _transitionSpeaker = pandora;
-                Scheduler.ScheduleAfter(TransitionData.PandoraModelCheckDelay, () => CheckModelPosition(pandora, "潘多拉", Center),
-                    "P4→P5：核對潘多拉的模型位置");
-            }, "P4→P5：潘多拉瞬移到場中出現（推論）");
+                Scheduler.ScheduleAfter(TransitionData.PandoraRevealAfterFlash, () =>
+                {
+                    if (!pandora.IsActive)
+                        return;
+                    PlaceWithModel(pandora, Center, 0);
+                    pandora.EnableDraw();
+                    // 7747＝warp/warp_end（同原作者 P2「本體在中央顯現」）。這個動作只播 cbbm_warp_3，潘多拉的模型看不出效果〔遊戲資料〕，
+                    // 出現的特效靠上面的閃光；留著是為了和其他首領出場一致。
+                    Play(pandora, TransitionData.AppearTimeline);
+                    p5.RevealedByTransition = true;
+                    _transitionSpeaker = pandora;
+                    Scheduler.ScheduleAfter(TransitionData.PandoraModelCheckDelay, () => CheckModelPosition(pandora, "潘多拉", Center),
+                        "P4→P5：核對潘多拉的模型位置");
+                }, "P4→P5：潘多拉在閃光中出現");
+            }, "P4→P5：光核炸開，潘多拉出現（推論）");
             At(TransitionData.PandoraBurstAt, () =>
             {
                 if (Active(Scene.Pandora) && p5.RevealedByTransition)
@@ -636,6 +654,44 @@ namespace Simulant.Content.U7a.Presets
             }, "P4→P5：潘多拉拔劍（推論）");
             if (TransitionCamera)
                 At(TransitionData.CameraStartAt, () => StartTransitionCamera(zeroAt, usurper, oracle, orbs), "P4→P5：鏡頭演出開始（實驗性）");
+        }
+
+        /// <summary>
+        /// P4→P5：潘多拉生成好之後移到鏡頭後方待命、再隱藏一次（繁中服分支 2026-12-16）；還沒生成好時每 0.5 秒再試，最多 10 次。
+        /// 前後記下繪製旗標：移動前「不畫模型的位元」已經沒有的話，表示生成時的 DisableDraw 被客戶端蓋掉了。
+        /// </summary>
+        private void WaitBehindCamera(U7aPreset p5, int attempt)
+        {
+            if (p5.RevealedByTransition)
+                return;
+            var pandora = Scene.Pandora;
+            if (pandora == null || !pandora.IsActive)
+            {
+                if (attempt < 10)
+                    Scheduler.ScheduleAfter(0.5, () => WaitBehindCamera(p5, attempt + 1), "P4→P5：等潘多拉生成好");
+                else
+                    _host.LogVerbose("【全程】潘多拉還沒生成，沒有移到鏡頭後方。");
+                return;
+            }
+            LogDrawFlags(pandora, "潘多拉生成後（移到鏡頭後方前）");
+            PlaceWithModel(pandora, TransitionData.BehindCameraPosition, 0);
+            pandora.Entity.DisableDraw();
+            LogDrawFlags(pandora, "潘多拉移到鏡頭後方、再隱藏一次後");
+        }
+
+        /// <summary>在日誌記下角色的繪製旗標（GameObject+0x118；0x2 是不畫模型）。只是診斷，讀不到時記警告。</summary>
+        private void LogDrawFlags(SimActor actor, string when)
+        {
+            try
+            {
+                var flags = (ulong)actor.Entity.Native.RenderFlags.Get();
+                _host.LogVerbose(FormattableString.Invariant(
+                    $"【全程】{when}的繪製旗標 0x{flags:X}（不畫模型的位元：{((flags & 2) != 0 ? "有" : "沒有")}）。"));
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"【全程】讀不到{when}的繪製旗標：{error.Message}");
+            }
         }
 
         /// <summary>P4→P5 過場期間隱藏（visible = false）或放回（true）場標。</summary>
