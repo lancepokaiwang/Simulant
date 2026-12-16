@@ -124,6 +124,32 @@ namespace Simulant.Tests
             Assert.True(TransitionData.PandoraSpawnAt + 2 <= TransitionData.PandoraAppearsAt);
         }
 
+        [Fact]
+        public void Transition_camera_turns_after_the_knockdown_and_is_aimed_before_the_merge()
+        {
+            Assert.Equal(10.0, TransitionData.CameraAimAt, 3);
+            Assert.Equal(2.5, TransitionData.CameraMoveSeconds, 3);
+            // 全員擊倒之後才轉（玩家不會再走動），兩位首領合體離場前轉好。
+            Assert.True(TransitionData.PullInAt < TransitionData.CameraAimAt);
+            Assert.True(TransitionData.CameraAimAt + TransitionData.CameraMoveSeconds <= TransitionData.MergeLeaveAt);
+        }
+
+        [Fact]
+        public void Transition_camera_is_restored_before_the_knockdown_ends()
+        {
+            Assert.Equal(72.0, TransitionData.CameraReleaseAt, 3);
+            Assert.True(TransitionData.CameraReleaseAt + TransitionData.CameraMoveSeconds <= TransitionData.KnockdownEndsAt);
+        }
+
+        [Fact]
+        public void Transition_camera_pulls_in_close_and_level()
+        {
+            Assert.Equal(0.05f, TransitionData.CameraElevation, 3);
+            Assert.Equal(5f, TransitionData.CameraDistance, 3);
+            Assert.Equal(0.6f, TransitionData.CameraFov, 3);
+            Assert.Equal(1 / 30.0, TransitionData.CameraTickSeconds, 4);
+        }
+
         [Theory]
         [InlineData(55u, 8205536u)]
         [InlineData(56u, 8205537u)]

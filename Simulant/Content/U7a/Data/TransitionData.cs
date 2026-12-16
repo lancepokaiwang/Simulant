@@ -153,6 +153,31 @@ namespace Simulant.Content.U7a.Data
         /// <summary>P5 的首領（潘多拉）提早在這時生成（隱藏、停在場外），PandoraAppearsAt 才顯示〔自訂〕。</summary>
         internal const double PandoraSpawnAt = 11.0;
 
+        // 繁中服分支（2026-12-15，使用者要求方案 B）：實戰的過場有鏡頭拉近（使用者說明），模擬改成直接寫遊戲鏡頭
+        // （CameraShot，選項「P4→P5 鏡頭演出（實驗性）」）。鏡頭轉到本機角色背後、看向場中，拉近並縮小視角，
+        // 對話結束後還原距離與視角。以下時間與數值都是〔推論〕／〔自訂〕，實戰過場的鏡頭怎麼動沒有資料。
+
+        /// <summary>鏡頭開始轉向場中：全員擊倒（PullInAt）之後，玩家不會再走動。〔自訂〕</summary>
+        internal const double CameraAimAt = 10.0;
+
+        /// <summary>鏡頭轉向與還原各花幾秒。〔自訂〕</summary>
+        internal const double CameraMoveSeconds = 2.5;
+
+        /// <summary>鏡頭開始還原：最後一句臺詞（33 號，70 秒）之後，擊倒解除（KnockdownEndsAt）之前還原完。〔自訂〕</summary>
+        internal const double CameraReleaseAt = 72.0;
+
+        /// <summary>鏡頭相對注視點的仰角（弧度，接近水平、略高）。〔自訂〕</summary>
+        internal const float CameraElevation = 0.05f;
+
+        /// <summary>鏡頭距離（米）。〔自訂〕</summary>
+        internal const float CameraDistance = 5f;
+
+        /// <summary>視角（弧度）；遊戲預設約 0.78，縮小有拉近的效果。〔自訂〕</summary>
+        internal const float CameraFov = 0.6f;
+
+        /// <summary>鏡頭每隔幾秒寫一次。〔自訂〕</summary>
+        internal const double CameraTickSeconds = 1 / 30.0;
+
         /// <summary>
         /// P4→P5 臺詞補的語音：〔遊戲資料〕副本控制器臺詞 55～61 號的語音欄位是 0（沒有語音），
         /// 這裡的對應是用語音辨識比對沒有臺詞列的 vo_line（日語原音）找出來的〔推論〕。

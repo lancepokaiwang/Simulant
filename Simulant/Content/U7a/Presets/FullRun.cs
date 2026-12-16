@@ -70,7 +70,11 @@ namespace Simulant.Content.U7a.Presets
             new IntegerOption(nameof(StartSound), "倒數音效（開始與結束）", 4, 16, 0,
                 "倒數開始與戰鬥開始時播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
             new CheckBoxOption(nameof(ReviveBetweenPhases), "換階段時復活陣亡的模擬隊員", true,
-                "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。")
+                "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。"),
+            // 繁中服分支（2026-12-15，使用者要求方案 B）：P4→P5 的鏡頭演出會直接寫遊戲記憶體，做成可以關掉的選項。
+            new CheckBoxOption(nameof(TransitionCamera), "P4→P5 鏡頭演出（實驗性）", true,
+                "P4→P5 的對話期間把鏡頭轉到自己背後、看向場中並拉近，對話結束後還原距離與視角（方向留在場中）。" +
+                "會直接修改遊戲鏡頭的角度、距離與視角；鏡頭轉錯方向、畫面異常或遊戲不穩時請取消勾選。")
             };
             options.AddRange(StrategyOptions());
             return options;
@@ -234,6 +238,7 @@ namespace Simulant.Content.U7a.Presets
         }
 
         [SimOption(IsOptional = true)] public bool ReviveBetweenPhases { get; set; } = true;
+        [SimOption(IsOptional = true)] public bool TransitionCamera { get; set; } = true;
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
         [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
         [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
@@ -483,6 +488,41 @@ namespace Simulant.Content.U7a.Presets
                 p5.RevealedByTransition = true;
                 _transitionSpeaker = pandora;
             }, "P4→P5：潘多拉在場中出現（推論）");
+            if (TransitionCamera)
+                At(TransitionData.CameraAimAt, () => StartTransitionCamera(zeroAt), "P4→P5：鏡頭轉向場中（實驗性）");
+        }
+
+        // P4→P5 的鏡頭演出（繁中服分支，2026-12-15）；模擬中止時在 OnStop 還原。
+        private CameraShot _camera;
+
+        /// <summary>
+        /// P4→P5 的鏡頭演出（繁中服分支，2026-12-15，使用者要求方案 B）：實戰這段是有鏡頭拉近的過場，客戶端沒有過場檔，
+        /// 改成直接寫遊戲鏡頭（CameraShot）。時間與鏡頭數值見 TransitionData 的 Camera 開頭常數（〔推論〕／〔自訂〕）。
+        /// 讀不到鏡頭時只記警告、不影響模擬。
+        /// </summary>
+        private void StartTransitionCamera(double zeroAt)
+        {
+            _camera?.Abort();
+            var shot = new CameraShot(new GameCameraRig(), message => _host.LogVerbose("【全程】" + message));
+            if (!shot.Begin(Center, TransitionData.CameraElevation, TransitionData.CameraDistance, TransitionData.CameraFov))
+            {
+                _host.LogWarning("【全程】P4→P5 鏡頭演出略過：讀不到遊戲鏡頭或數值不合理，鏡頭維持原狀。");
+                return;
+            }
+            _camera = shot;
+            var aimFrom = zeroAt + TransitionData.CameraAimAt;
+            var releaseFrom = zeroAt + TransitionData.CameraReleaseAt;
+            Poll(TransitionData.CameraTickSeconds, () =>
+            {
+                if (!ReferenceEquals(_camera, shot) || !shot.Active)
+                    return false;
+                var now = Scheduler.ElapsedSeconds;
+                if (now < releaseFrom)
+                    shot.Aim((now - aimFrom) / TransitionData.CameraMoveSeconds);
+                else
+                    shot.Release((now - releaseFrom) / TransitionData.CameraMoveSeconds);
+                return shot.Active;
+            }, "P4→P5：鏡頭演出");
         }
 
         // P4→P5 補語音的發聲者（場上看得到的首領：希瓦·米特隆，之後是潘多拉），沒有時是 null。
@@ -592,6 +632,9 @@ namespace Simulant.Content.U7a.Presets
         {
             try
             {
+                // 繁中服分支（2026-12-15）：P4→P5 鏡頭演出進行中就中止時，還原鏡頭。
+                _camera?.Abort();
+                _camera = null;
                 StopParts();
                 // 繁中服分支（2026-12-15）：首領傷害只在最上層關一次（各階段串接時的 OnStop 不關，見 StopIncomingOnEnd）；重複呼叫安全。
                 StopIncoming();
