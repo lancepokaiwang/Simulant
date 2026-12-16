@@ -4,6 +4,7 @@ using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading;
 using ActionRow = Lumina.Excel.Sheets.Action;
 
 namespace Simulant.Simulation.Runtime
@@ -31,6 +32,9 @@ namespace Simulant.Simulation.Runtime
         // 不算進行中的讀條（_cast、HasPendingAction、RemainingCastTime 的意思不變），見 CastPoseHold。
         private CastState _heldCast;
         private SimScheduledAction _heldCastFallback;
+
+        /// <summary>繁中服分支（讀條後的停頓）：是否要保持詠唱姿勢。看不到的輔助施法者設成 false（SimScene.SpawnHelpers）。</summary>
+        internal bool HoldsCastPose { get; set; } = true;
         private bool CanStartAction => Manager.CastsEnabled && IsActive;
 
         /// <summary>模拟实体咏唱的入口（技能枚举泛型）。让非本机的网络战斗角色读条并播放技能演出。</summary>
@@ -247,7 +251,7 @@ namespace Simulant.Simulation.Runtime
                 try
                 {
                     // 繁中服分支（2026-12-15，讀條後的停頓）：開啟時先不收詠唱姿勢，等下一個動作的同一刻才收（見 CastPoseHold）。
-                    if (CastPoseHold.ShouldHold(Manager.HoldCastPoseUntilEffect, state.ExtraCastSeconds) && Entity.IsAlive)
+                    if (CastPoseHold.ShouldHold(Manager.HoldCastPoseUntilEffect, state.ExtraCastSeconds, HoldsCastPose) && Entity.IsAlive)
                         HoldCastPose(state);
                     else
                         FinalizeCastDisplay(state);
@@ -352,6 +356,9 @@ namespace Simulant.Simulation.Runtime
         /// </summary>
         internal void ReleaseHeldCastPose()
         {
+            // 沒有保持中的詠唱時不取鎖（多數呼叫都是這種情形；也避免移動控制器持有它的鎖時再取這把鎖，審查意見）。
+            if (Volatile.Read(ref _heldCast) == null)
+                return;
             lock (_castGate)
             {
                 var held = _heldCast;

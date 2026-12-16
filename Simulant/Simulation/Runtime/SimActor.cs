@@ -419,7 +419,7 @@ namespace Simulant.Simulation.Runtime
         public void MoveNetworkTo(Vector2 target, byte speedParam = 30, Action onArrived = null)
         {
             BehaviorController?.ManualMove(this);
-            ReleaseHeldCastPose();
+            ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
             _movement.MoveNetworkTo(this, target, speedParam, onArrived);
         }
 

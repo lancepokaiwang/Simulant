@@ -53,7 +53,7 @@ namespace Simulant.Simulation.Runtime
         public void ExecuteActionEffectAt(uint actionId, Vector3 position, float heading, float animationLock = 0,
             IEnumerable<SimActor> hitTargets = null, int? packetTargetCapacity = null)
         {
-            ReleaseHeldCastPose();
+            ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
             Entity.ExecuteActionEffectAt(actionId, position, heading, animationLock);
             CombatLog?.Ability(Entity, actionId, null, position, heading, animationLock, AliveOnly(hitTargets), packetTargetCapacity);
         }
@@ -63,7 +63,7 @@ namespace Simulant.Simulation.Runtime
             // 繁中服分支（模擬重播）：重播驅動的角色只照紀錄移動（驅動直接呼叫 Entity.ActorMove）。
             if (ReplayDriven)
                 return;
-            ReleaseHeldCastPose();
+            ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
             Entity.ActorMove(position, heading, speed, flags);
             CombatLog?.Move(Id, position, heading, speed, flags);
         }
@@ -72,7 +72,7 @@ namespace Simulant.Simulation.Runtime
         {
             if (ReplayDriven)
                 return;
-            ReleaseHeldCastPose();
+            ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
             Entity.ActorSetPos(position, heading);
             CombatLog?.SetPosition(Id, position, heading);
         }

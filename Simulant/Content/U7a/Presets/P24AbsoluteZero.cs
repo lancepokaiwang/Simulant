@@ -936,8 +936,8 @@ namespace Simulant.Content.U7a.Presets
             _crystalsActive = false;
             _iceVeil.StopCasting();
             _iceVeil.SetTargetable(false);
-            // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕永久冰晶是「死亡」（原本直接隱藏），做法同光水晶倒下。
-            _iceVeil.TakeDamage(uint.MaxValue);
+            // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕永久冰晶是「死亡」（原本直接隱藏）。依輸出扣血時血量已經是 0，所以用 Scene.PlayDeath。
+            Scene.PlayDeath(_iceVeil);
             // 繁中服分支（2026-12-15）：冰巫女（琳）留在冰裡到這時，跟著永久冰晶一起隱藏〔推論〕。
             if (Scene.Shiva != null && Scene.Shiva.IsActive)
                 Scene.Shiva.ActorControl(ActorControlCategory.SetRenderVisibility, 0);

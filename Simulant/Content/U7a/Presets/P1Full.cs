@@ -377,10 +377,7 @@ namespace Simulant.Content.U7a.Presets
             Boss.SetTargetable(false);
             // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕絕命戰士在 P1 結束時是「死亡」，2.19 秒後冰巫女可以選中；
             // 原本播 7737（傳送離場，2026-12-10 推論加的）。倒下的寫法照原作者 P5 潘多拉倒下（DefeatPandora），淡出的時間是〔推論〕。
-            Boss.Entity.SetNetworkVitals(0);
-            Boss.ActorControl(ActorControlCategory.ResetActionTimeline);
-            Boss.ActorControl(ActorControlCategory.DeathAnimation);
-            Boss.ActorControl(ActorControlCategory.SetStatus, 2);
+            Scene.PlayDeath(Boss);
             var boss = Boss;
             Scheduler.ScheduleAfter(TransitionData.DefeatFadeOutAfter, () =>
             {

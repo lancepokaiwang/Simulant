@@ -356,6 +356,9 @@ namespace Simulant.Simulation.Runtime
         private void FinishLimitBreak(SimActor source, SimActor target, ActionRow action, int level, Vector3 point, float heading,
             bool hostile, ActionRequest request = null)
         {
+            // 繁中服分支（2026-12-15，讀條後的停頓）：極限技的結算不經過 SimActor 的出招方法，先收掉保持中的詠唱姿勢，
+            // 免得保底收尾切斷極限技的動作（審查意見）。在取管理器的鎖之前呼叫。
+            source.ReleaseHeldCastPose();
             lock (_gate)
             {
                 _limitBreakPending = false;

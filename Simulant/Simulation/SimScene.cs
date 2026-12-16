@@ -179,6 +179,8 @@ namespace Simulant.Simulation
                 Dummy(position, 0, actor =>
                 {
                     helpers[index] = actor;
+                    // 繁中服分支（2026-12-15，讀條後的停頓）：輔助施法者看不到，讀條條結束照原作者的做法立刻收掉（連同預兆）。
+                    actor.HoldsCastPose = false;
                     onHelperReady();
                 }, nameId);
             }

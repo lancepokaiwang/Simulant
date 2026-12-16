@@ -62,7 +62,9 @@ namespace Simulant.Simulation.Runtime
 
             void Update()
             {
-                if (!actor.IsActive)
+                // 繁中服分支（2026-12-15）：實體已經倒下（血量 0，例如 P1 絕命戰士在回放的最後一刻倒下）時停止回放，
+                // 不要把血量改回去（審查意見：同一刻的回放節點排在倒下之後執行）。
+                if (!actor.IsActive || actor.Entity.HP == 0)
                     return;
 
                 var now = scheduler.ElapsedSeconds;

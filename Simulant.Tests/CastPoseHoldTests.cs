@@ -10,9 +10,15 @@ namespace Simulant.Tests
         [Fact]
         public void Holds_only_when_enabled_and_there_is_no_extra_cast_time()
         {
-            Assert.True(CastPoseHold.ShouldHold(true, 0));
-            Assert.False(CastPoseHold.ShouldHold(false, 0));
-            Assert.False(CastPoseHold.ShouldHold(true, 0.5f));
+            Assert.True(CastPoseHold.ShouldHold(true, 0, true));
+            Assert.False(CastPoseHold.ShouldHold(false, 0, true));
+            Assert.False(CastPoseHold.ShouldHold(true, 0.5f, true));
+        }
+
+        [Fact]
+        public void Invisible_helpers_never_hold_so_their_omens_clear_at_the_cast_end()
+        {
+            Assert.False(CastPoseHold.ShouldHold(true, 0, false));
         }
 
         [Fact]

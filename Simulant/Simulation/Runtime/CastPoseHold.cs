@@ -27,8 +27,13 @@ namespace Simulant.Simulation.Runtime
         /// <summary>讀條沒有被取消、施放者也還沒有做別的動作（仍保持著同一招的詠唱姿勢）時，才補上本人出招。</summary>
         internal static bool ShouldPlaySelfEffect(uint? heldActionId, uint actionId) => actionId != 0 && heldActionId == actionId;
 
-        /// <summary>有追加讀條的招式照原作者的順序（結算先播，追加讀條走完才收），不保持。</summary>
-        internal static bool ShouldHold(bool enabled, float extraCastSeconds) => enabled && extraCastSeconds <= 0;
+        /// <summary>
+        /// 有追加讀條的招式照原作者的順序（結算先播，追加讀條走完才收），不保持。
+        /// holdsPose 為 false 的角色（看不到的輔助施法者，見 SimActor.HoldsCastPose）也不保持：它們沒有姿勢可看，
+        /// 而收掉讀條時會一併清掉預兆，保持的話結算節點沒碰到它時預兆會多留到保底時間（審查意見，2026-12-15）。
+        /// </summary>
+        internal static bool ShouldHold(bool enabled, float extraCastSeconds, bool holdsPose)
+            => enabled && holdsPose && extraCastSeconds <= 0;
 
         /// <summary>保底收尾的秒數（從讀條條結束算起）。secondsUntilEffect 是到自動結算的秒數，沒有排自動結算時為 null。</summary>
         internal static double FallbackSeconds(double? secondsUntilEffect)

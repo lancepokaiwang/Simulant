@@ -486,7 +486,7 @@ namespace Simulant.Content.U7a
 
         /// <summary>
         /// 生成轉場演出用的蓋婭（繁中服分支，2026-12-15）：外觀同原作者的通關場景，不可選中、不在敵對列表。
-        /// 只是演出，呼叫端不必等她生成好（生成失敗也不影響機制）。
+        /// 只是演出，呼叫端不必等她生成好。生成逾時和其他實體一樣會終止模擬（SimEntityManager 的生成期限）。
         /// </summary>
         internal void SpawnGaia(Vector2 position, float heading, Action<SimActor> ready = null)
             => SpawnMechanicActor(StoryNpcSpec(GaiaBaseId, GaiaNameId, new Vector3(position, 0), heading, GaiaEquipment), actor =>
@@ -495,6 +495,20 @@ namespace Simulant.Content.U7a
                 Gaia = actor;
                 ready?.Invoke(actor);
             });
+
+        /// <summary>
+        /// 倒下的演出（繁中服分支，2026-12-15）：照原作者 P5 潘多拉倒下（P5完整.DefeatPandora）的寫法，血量歸零、播死亡動作、設成死亡狀態。
+        /// 不用 TakeDamage：依輸出扣血時血量可能已經是 0，TakeDamage 不會播死亡動作（審查意見）。
+        /// </summary>
+        internal static void PlayDeath(SimActor actor)
+        {
+            if (actor == null || !actor.IsActive)
+                return;
+            actor.Entity.SetNetworkVitals(0);
+            actor.ActorControl(ActorControlCategory.ResetActionTimeline);
+            actor.ActorControl(ActorControlCategory.DeathAnimation);
+            actor.ActorControl(ActorControlCategory.SetStatus, 2);
+        }
 
         /// <summary>回收轉場演出用的蓋婭（繁中服分支，2026-12-15）。沒有蓋婭時不做事。</summary>
         internal void ReleaseGaia()
