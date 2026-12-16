@@ -145,5 +145,41 @@ namespace Simulant.Tests
             var innerLeft = ApocalypseData.TcFrame(new Vector2(-8 + d, -d)).Heading().RadToDir(8, null);
             Assert.InRange(innerLeft, 0, 0.5);
         }
+
+        // 至黑之舞的落點（繁中服分支，2026-12-16）。數值取自 ST 回報那一場的重播（P3-2 單獨，ST 練習）：
+        // 程式算的落點 (92.55,100.14)，遊戲的跳躍動畫把首領帶到 (88.61,99.87) 附近，相差約 4 米。
+        [Fact]
+        public void Dance_landing_uses_the_on_screen_position_after_the_jump()
+        {
+            var start = new Vector2(100, 100);
+            var computed = new Vector2(92.55f, 100.14f);
+            var onScreen = new Vector2(88.61f, 99.87f);
+            Assert.Equal(onScreen, ApocalypseData.AdoptDanceLanding(computed, start, onScreen));
+        }
+
+        [Fact]
+        public void Dance_landing_keeps_the_computed_point_when_the_boss_did_not_jump()
+        {
+            var start = new Vector2(100, 100);
+            var computed = new Vector2(92.55f, 100.14f);
+            Assert.Equal(computed, ApocalypseData.AdoptDanceLanding(computed, start, new Vector2(99.5f, 100)));
+        }
+
+        [Fact]
+        public void Dance_landing_keeps_the_computed_point_when_the_screen_is_too_far_off()
+        {
+            var start = new Vector2(100, 100);
+            var computed = new Vector2(92.55f, 100.14f);
+            Assert.Equal(computed, ApocalypseData.AdoptDanceLanding(computed, start, new Vector2(82, 100)));
+            Assert.Equal(computed, ApocalypseData.AdoptDanceLanding(computed, start, new Vector2(float.NaN, 100)));
+        }
+
+        [Fact]
+        public void Dance_landing_adopts_the_screen_when_the_target_was_inside_the_hitbox()
+        {
+            // 目標離首領不到一個判定半徑時程式算的落點就是原地，畫面位置在附近就照畫面。
+            var start = new Vector2(100, 100);
+            Assert.Equal(new Vector2(100.5f, 100), ApocalypseData.AdoptDanceLanding(start, start, new Vector2(100.5f, 100)));
+        }
     }
 }

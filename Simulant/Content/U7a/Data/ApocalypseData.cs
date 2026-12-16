@@ -70,5 +70,31 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>把原作者單分組的偏移量（0 組在西）轉到繁中服的座標軸（TH 組在北偏西）；左右不變。</summary>
         internal static Vector2 TcFrame(Vector2 westFrameOffset) => westFrameOffset.RotateDir(TcFrameSteps, 8);
+
+        /// <summary>
+        /// 至黑之舞跳躍後多久採用畫面上首領的位置當落點（秒，從死刑判定起算）。繁中服分支（2026-12-16）。
+        /// 〔記錄檔〕ST 回報的重播：跳躍動畫約 0.6 秒開始移動、1.0 秒時還在減速；〔FF Logs〕9 場實戰約 0.75～1.6 秒移動完。
+        /// 取 1.5 秒〔推論〕：動畫已經走完，離擊退鎖定（死刑後 2.79 秒）還有時間讓模擬隊員改站位。
+        /// </summary>
+        internal const double DanceLandingAdoptDelay = 1.5;
+
+        /// <summary>畫面位置和程式算的落點最多差幾米還採用（再遠視為讀錯，照程式算的）〔自訂〕。</summary>
+        internal const float DanceLandingMaxOffset = 8f;
+
+        /// <summary>
+        /// 至黑之舞的落點（繁中服分支，2026-12-16，使用者回報「boss 引導完會後退一步」）。
+        /// 遊戲的跳躍動畫跟著目標當下的位置落地，程式的落點用的是死刑判定那一刻（練習者有延遲補償，是更早的位置），
+        /// 目標還在移動時兩者會差好幾米；原本在跳躍後 1.02 秒把首領拉到程式的落點，畫面上首領就往回走。
+        /// 改成採用畫面位置 <paramref name="onScreen"/>；首領沒有跳出去（離起點不到 2 米、也不到程式落點距離的一半）、
+        /// 位置不是有限值、或和程式落點差超過 <see cref="DanceLandingMaxOffset"/> 時照程式算的 <paramref name="computed"/>。
+        /// </summary>
+        internal static Vector2 AdoptDanceLanding(Vector2 computed, Vector2 start, Vector2 onScreen)
+        {
+            if (float.IsNaN(onScreen.X) || float.IsNaN(onScreen.Y) || float.IsInfinity(onScreen.X) || float.IsInfinity(onScreen.Y))
+                return computed;
+            if (Vector2.Distance(onScreen, start) < System.Math.Min(2f, Vector2.Distance(computed, start) / 2))
+                return computed;
+            return Vector2.Distance(onScreen, computed) > DanceLandingMaxOffset ? computed : onScreen;
+        }
     }
 }
