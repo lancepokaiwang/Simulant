@@ -85,4 +85,29 @@ namespace Simulant.Simulation.Runtime
             return !camera.IsNull();
         }
     }
+
+    /// <summary>
+    /// 遊戲畫面的幀數（繁中服分支，2026-12-15，P4→P5 鏡頭演出跟著畫面寫入）：
+    /// SimuMagic 的掛鉤裝在遊戲主執行緒每幀一次的 Framework UI 更新入口（GameInterop.Connect），每次進入把 Executor.FrameCount 加一〔反組譯 SimuMagic.dll：掛鉤開頭 inc dword [frameCount]〕。
+    /// 讀不到時回傳 false，CameraPump 改用固定間隔。
+    /// </summary>
+    internal sealed class GameFrameCounter : IFrameCounter
+    {
+        public bool TryRead(out uint frame)
+        {
+            frame = 0;
+            try
+            {
+                var executor = GameInterop.Connection?.Memory?.Executor;
+                if (executor == null)
+                    return false;
+                frame = executor.FrameCount;
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+    }
 }

@@ -11,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading;
 
 namespace Simulant.Content.U7a.Presets
 {
@@ -527,26 +528,27 @@ namespace Simulant.Content.U7a.Presets
                     _host.LogWarning("【全程】P4→P5 的光球還沒生成好，生成好後才加入繞場。");
                 // 56、57 號（蓋婭）的語音由場中的光球發聲（PlayTransitionVoice）。
                 _transitionSpeaker = Active(orbs[0]) ? orbs[0] : null;
-                var collideAt = zeroAt + TransitionData.OrbsCollideAt;
-                Poll(TransitionData.OrbStepSeconds, () =>
+                // 繁中服分支（2026-12-15，使用者回報繞場「幀率很低」）：不再每 0.2 秒重新下 MoveNetworkTo（每次都會先停下再起步），
+                // 改成直接送軌道前方的位置封包，客戶端一路平順地追（見 TransitionData.OrbPacketSeconds）。
+                Poll(TransitionData.OrbPacketSeconds, () =>
                 {
-                    var now = Scheduler.ElapsedSeconds;
-                    if (now >= collideAt)
+                    var t = Scheduler.ElapsedSeconds - zeroAt;
+                    if (t >= TransitionData.OrbsCollideAt)
                         return false;
-                    var next = now - zeroAt + TransitionData.OrbStepSeconds;
                     for (var i = 0; i < orbs.Length; i++)
                     {
                         if (!Active(orbs[i]))
                             continue;
                         if (!placed[i])
                         {
-                            orbs[i].ActorSetPos(new Vector3(TransitionData.OrbPosition(i, now - zeroAt), 0), 0);
+                            orbs[i].ActorSetPos(new Vector3(TransitionData.OrbPosition(i, t), 0), 0);
                             placed[i] = true;
                             continue;
                         }
-                        var target = TransitionData.OrbPosition(i, next);
-                        var speed = (orbs[i].Pos - target).Length() / TransitionData.OrbStepSeconds * 10;
-                        orbs[i].MoveNetworkTo(target, (byte)Math.Max(10, Math.Min(255, Math.Round(speed))));
+                        var target = TransitionData.OrbPacketTarget(i, t);
+                        var from = orbs[i].Pos;
+                        var heading = (float)Math.Atan2(target.X - from.X, target.Y - from.Y);
+                        orbs[i].ActorMove(new Vector3(target, 0), heading, TransitionData.OrbSpeedParam(i, t));
                     }
                     return true;
                 }, "P4→P5：光球繞場（推論）");
@@ -567,6 +569,9 @@ namespace Simulant.Content.U7a.Presets
                 if (Active(orbs[0]))
                     orbs[0].Despawn();
                 _transitionSpeaker = null;
+                // 繁中服分支（2026-12-15，使用者要求）：潘多拉出現時就換成 P5 的場地與天氣（原本要等 P5 開始、潘多拉可選中時才換）；
+                // 音樂仍在 P5 開始時換（BeginPhase）。
+                SwitchEnvironment(Scene.P5, music: false);
                 // P5 的首領提早生成（EndPhase 的 spawnAt），這時應該已經生成好、隱藏著停在場外。
                 var pandora = Scene.Pandora;
                 if (!Active(pandora))
@@ -596,15 +601,18 @@ namespace Simulant.Content.U7a.Presets
 
         // P4→P5 的鏡頭演出（繁中服分支，2026-12-15）；模擬中止時在 OnStop 還原。
         private CameraController _camera;
+        private CameraPump _cameraPump;
 
         /// <summary>
         /// P4→P5 的鏡頭演出（繁中服分支，2026-12-15，使用者要求方案 B，第二版依過場分析報告改成分鏡表）：
         /// 客戶端沒有過場檔，改成直接寫遊戲鏡頭（CameraController），照 TransitionData.P4ToP5Camera 的分鏡運鏡，
         /// CameraFinishAt 還原。讀不到鏡頭時只記警告、不影響模擬。
+        /// 第三版（使用者回報「幀率很低」）：鏡頭在自己的執行緒上跟著遊戲畫面每幀寫一次（CameraPump），不再用排程器的輪詢（實際約 47 毫秒一次）；
+        /// 對象的位置仍在排程器執行緒上讀（每 CameraSubjectSeconds 一次），鏡頭執行緒只讀最新的一份。
         /// </summary>
         private void StartTransitionCamera(double zeroAt, SimActor usurper, SimActor oracle, SimActor[] orbs)
         {
-            _camera?.Abort();
+            StopTransitionCamera();
             var camera = new CameraController(new GameCameraRig(), message => _host.LogVerbose("【全程】" + message));
             if (!camera.Begin(TransitionData.CameraLimits))
             {
@@ -616,7 +624,7 @@ namespace Simulant.Content.U7a.Presets
             var original = camera.OriginalPose;
             var logged = new HashSet<SimActor>();
 
-            // 對象的地面位置換成遊戲座標（X 東、Y 上、Z 南）；高度用模型的 GameObject.Height，不合理時用預設值。
+            // 對象的地面位置換成遊戲座標（X 東、Y 上、Z 南）；身高用縮放×人的身高（TransitionData.CameraSubjectHeight）。
             CameraSubject? Of(SimActor actor, string label)
             {
                 if (actor == null || !actor.IsActive)
@@ -634,15 +642,18 @@ namespace Simulant.Content.U7a.Presets
                 try
                 {
                     var native = actor.Entity.Native;
-                    float measured = native.Height;
+                    float scale = native.Scale;
+                    height = TransitionData.CameraSubjectHeight(scale);
                     if (logged.Add(actor))
-                        _host.LogVerbose($"【全程】鏡頭對象 {label}：模型高度 {measured:F2}、縮放 {(float)native.Scale:F2}。");
-                    if (measured >= 0.5f && measured <= 60f)
-                        height = measured;
+                    {
+                        float field = native.Height;
+                        _host.LogVerbose(FormattableString.Invariant(
+                            $"【全程】鏡頭對象 {label}：縮放 {scale:F2}，身高取 {height:F2} 米（模型高度欄位 {field:F2}）；地面高度 {position.Z:F2}。"));
+                    }
                 }
                 catch (Exception)
                 {
-                    // 讀不到就用預設高度。
+                    // 讀不到就用預設身高。
                 }
                 return new CameraSubject { Ground = new Vector3(position.X, position.Z, position.Y), Height = height };
             }
@@ -671,7 +682,7 @@ namespace Simulant.Content.U7a.Presets
                     {
                         var core = Of(orbs[0], "光球");
                         var ground = core?.Ground.Y ?? 0;
-                        return new CameraSubject { Ground = new Vector3(Center.X, ground, Center.Y), Height = TransitionData.CameraDefaultHeight };
+                        return new CameraSubject { Ground = new Vector3(Center.X, ground, Center.Y), Height = TransitionData.CameraCenterHeight };
                     }
                     case TransitionData.CameraSubjectPandora:
                         return Of(Scene.Pandora, "潘多拉");
@@ -680,23 +691,80 @@ namespace Simulant.Content.U7a.Presets
                 }
             }
 
-            var finishAt = zeroAt + TransitionData.CameraFinishAt;
-            Poll(TransitionData.CameraTickSeconds, () =>
+            // 對象的位置只在排程器執行緒上讀，鏡頭執行緒讀最新的一份（整份換掉，不會讀到一半）。
+            CameraSubject?[] subjects = null;
+            void Snapshot()
             {
-                if (!ReferenceEquals(_camera, camera) || !camera.Active)
+                var next = new CameraSubject?[TransitionData.CameraSubjectCount];
+                for (var i = 0; i < next.Length; i++)
+                    next[i] = Resolve(i);
+                Volatile.Write(ref subjects, next);
+            }
+            Snapshot();
+
+            var scheduler = Scheduler;
+            var finishAt = zeroAt + TransitionData.CameraFinishAt;
+            var startedAt = scheduler.ElapsedSeconds;
+            var ticks = 0;
+            var rateLogged = false;
+            var nextReportAt = startedAt + TransitionData.CameraReportSeconds;
+            CameraPump pump = null;
+            pump = new CameraPump(new GameFrameCounter(), () =>
+            {
+                if (!scheduler.IsRunning)
+                {
+                    camera.Abort();
                     return false;
-                var now = Scheduler.ElapsedSeconds;
+                }
+                var now = scheduler.ElapsedSeconds;
                 if (now >= finishAt)
                 {
                     camera.Finish();
-                    _camera = null;
                     return false;
                 }
-                var t = now - zeroAt;
-                // 讀不到鏡頭的那一次不寫，仍繼續（見 CameraController.Apply）。
-                camera.Apply(lookAt => sequence.Evaluate(t, lookAt, original, Resolve));
+                var current = Volatile.Read(ref subjects);
+                CameraSubject? Current(int subject) => subject >= 0 && subject < current.Length ? current[subject] : null;
+                camera.Apply(lookAt => sequence.Evaluate(now - zeroAt, lookAt, original, Current));
+
+                ticks++;
+                if (!rateLogged && now - startedAt >= 1)
+                {
+                    rateLogged = true;
+                    _host.LogVerbose(FormattableString.Invariant(
+                        $"【全程】鏡頭演出每秒寫入約 {ticks / (now - startedAt):F0} 次（{(pump.FollowingFrames ? "跟著遊戲畫面" : "固定間隔，讀不到畫面幀數")}）。"));
+                }
+                if (now >= nextReportAt)
+                {
+                    nextReportAt = now + TransitionData.CameraReportSeconds;
+                    _host.LogVerbose(FormattableString.Invariant(
+                        $"【全程】鏡頭演出 t={now - zeroAt:F1}：仰角修正 {camera.ElevationCorrection:F3}。"));
+                }
                 return camera.Active;
-            }, "P4→P5：鏡頭演出");
+            }, error =>
+            {
+                _host.LogWarning("【全程】P4→P5 鏡頭演出出錯，已還原鏡頭：" + error.Message);
+                camera.Abort();
+            });
+            _cameraPump = pump;
+            pump.Start();
+
+            Poll(TransitionData.CameraSubjectSeconds, () =>
+            {
+                if (!ReferenceEquals(_cameraPump, pump) || !pump.Running)
+                    return false;
+                Snapshot();
+                return true;
+            }, "P4→P5：鏡頭對象位置");
+        }
+
+        /// <summary>停下鏡頭執行緒並還原鏡頭（已經結束的話什麼都不做）。</summary>
+        private void StopTransitionCamera()
+        {
+            var pump = _cameraPump;
+            _cameraPump = null;
+            pump?.Stop();
+            _camera?.Abort();
+            _camera = null;
         }
 
         // P4→P5 補語音的發聲者（場上看得到的：希瓦·米特隆 → 光球 → 潘多拉），沒有時是 null。
@@ -711,7 +779,11 @@ namespace Simulant.Content.U7a.Presets
                 // 場地、天氣與音樂在這個階段的零點切換。
                 Scheduler.Schedule(phase.Origin, () =>
                 {
-                    SwitchEnvironment(phase.Phase);
+                    // 繁中服分支（2026-12-15）：場地已在轉場時換好（P4→P5 潘多拉出現）就只換音樂，不重播場地效果。
+                    if (ReferenceEquals(_environment, phase.Phase) && _environmentWorld == _host.WorldGeneration)
+                        SwitchMusic(phase.Phase);
+                    else
+                        SwitchEnvironment(phase.Phase);
                     var message = $"【全程】進入 {name}。";
                     _host.LogSim(message);
                     GameChat.SendEcho(message, playSound: false);
@@ -768,7 +840,8 @@ namespace Simulant.Content.U7a.Presets
 
         // 場地效果的寫法比照模擬開始時套用階段初始狀態的做法：把下一個階段有設定的槽位設成它的初始值；
         // 兩個階段都是預設值（0x4）的槽位不必重送。
-        private void SwitchEnvironment(PhaseData next)
+        /// <param name="music">是否同時換音樂（繁中服分支，2026-12-15：P4→P5 潘多拉出現時先換場地，音樂等 P5 開始）。</param>
+        private void SwitchEnvironment(PhaseData next, bool music = true)
         {
             try
             {
@@ -784,12 +857,25 @@ namespace Simulant.Content.U7a.Presets
                 }
                 _environmentWorld = _host.WorldGeneration;
                 _host.EnvironmentService.SetWeather(next.Weather);
-                _host.EnvironmentService.SetBgm(next.BGM);
+                if (music)
+                    _host.EnvironmentService.SetBgm(next.BGM);
                 _environment = next;
             }
             catch (Exception error)
             {
                 _host.LogWarning($"【全程】切換到 {next.Name} 的場地失敗，機制仍會繼續：{error.Message}");
+            }
+        }
+
+        private void SwitchMusic(PhaseData next)
+        {
+            try
+            {
+                _host.EnvironmentService.SetBgm(next.BGM);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"【全程】切換到 {next.Name} 的音樂失敗，機制仍會繼續：{error.Message}");
             }
         }
 
@@ -813,9 +899,8 @@ namespace Simulant.Content.U7a.Presets
         {
             try
             {
-                // 繁中服分支（2026-12-15）：P4→P5 鏡頭演出進行中就中止時，還原鏡頭。
-                _camera?.Abort();
-                _camera = null;
+                // 繁中服分支（2026-12-15）：P4→P5 鏡頭演出進行中就中止時，停下鏡頭執行緒並還原鏡頭。
+                StopTransitionCamera();
                 StopParts();
                 // 繁中服分支（2026-12-15）：首領傷害只在最上層關一次（各階段串接時的 OnStop 不關，見 StopIncomingOnEnd）；重複呼叫安全。
                 StopIncoming();

@@ -157,6 +157,39 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Orb_packets_aim_ahead_of_the_orbit_so_the_orbs_never_stop_between_packets()
+        {
+            // 使用者回報光球繞場「幀率很低」：原本每 0.2 秒重新下一次移動指令，每次都先停下再起步。
+            // 改成每 OrbPacketSeconds 送一次軌道前方 OrbLeadSeconds 的位置，客戶端一路追著跑。
+            Assert.True(TransitionData.OrbPacketSeconds < TransitionData.OrbLeadSeconds);
+            for (var t = TransitionData.BossesBecomeOrbsAt; t < TransitionData.OrbsCollideAt; t += 0.05)
+                for (var orb = 0; orb < 2; orb++)
+                {
+                    var target = TransitionData.OrbPacketTarget(orb, t);
+                    Assert.Equal(TransitionData.OrbPosition(orb, t + TransitionData.OrbLeadSeconds), target);
+                    var speed = TransitionData.OrbSpeedParam(orb, t);
+                    Assert.InRange(speed, (byte)1, (byte)255);
+                    var actual = (TransitionData.OrbPosition(orb, t + 0.01) - TransitionData.OrbPosition(orb, t - 0.01)).Length() / 0.02;
+                    Assert.InRange(speed / 10.0, Math.Min(25.5, actual) - 0.15, Math.Max(0.1, actual) + 0.15);
+                }
+        }
+
+        [Theory]
+        [InlineData(3.5f, 5.6)]
+        [InlineData(3.2f, 5.12)]
+        [InlineData(1f, 1.6)]
+        public void Camera_subjects_are_as_tall_as_their_scale_times_a_human_height(float scale, double expected)
+            => Assert.Equal(expected, TransitionData.CameraSubjectHeight(scale), 2);
+
+        [Theory]
+        [InlineData(0f)]
+        [InlineData(-1f)]
+        [InlineData(float.NaN)]
+        [InlineData(100f)]
+        public void Camera_subject_height_falls_back_when_the_scale_is_not_plausible(float scale)
+            => Assert.Equal(TransitionData.CameraDefaultHeight, TransitionData.CameraSubjectHeight(scale));
+
+        [Fact]
         public void Orbs_circle_counterclockwise_seen_from_above_and_stay_opposite()
         {
             var start = TransitionData.BossesBecomeOrbsAt;
@@ -212,7 +245,9 @@ namespace Simulant.Tests
             Assert.Equal(TransitionData.CameraSubjectPandora, last.Subject);
             Assert.True(last.At + last.Blend <= TransitionData.CameraFinishAt);
             Assert.True(TransitionData.CameraFinishAt <= TransitionData.KnockdownEndsAt);
-            Assert.Equal(1 / 30.0, TransitionData.CameraTickSeconds, 4);
+            // 對象位置的快照陣列要涵蓋每個分鏡的對象（FullRun.StartTransitionCamera）。
+            Assert.All(cues, cue => Assert.InRange(cue.Subject, 0, TransitionData.CameraSubjectCount - 1));
+            Assert.Equal(TransitionData.CameraSubjectPandora + 1, TransitionData.CameraSubjectCount);
         }
 
         [Fact]

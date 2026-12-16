@@ -21,23 +21,41 @@ namespace Simulant.Tests
             internal int Writes;
             internal Vector3? PositionOverride;
 
+            /// <summary>
+            /// 讀到的注視點比鏡頭繞的中心高 LookAtRise×距離（遊戲實測：距離 20 時注視點比角色高約 3.5 米）；
+            /// 這時鏡頭實際的仰角和垂直角不再是固定差值。
+            /// </summary>
+            internal float LookAtRise;
+
+            private Vector3 Position
+            {
+                get
+                {
+                    var orbit = Offset + SignH * DirH;
+                    var elevation = ElevationOffset + SignV * DirV;
+                    return LookAt + Distance * new Vector3(
+                        (float)(Math.Cos(elevation) * Math.Sin(orbit)), (float)Math.Sin(elevation), (float)(Math.Cos(elevation) * Math.Cos(orbit)));
+                }
+            }
+
+            private Vector3 ReportedLookAt => LookAt + new Vector3(0, LookAtRise * Distance, 0);
+
             public bool TryRead(out CameraSample sample)
             {
                 sample = default;
                 if (Broken)
                     return false;
-                var orbit = Offset + SignH * DirH;
-                var elevation = ElevationOffset + SignV * DirV;
-                var position = LookAt + Distance * new Vector3(
-                    (float)(Math.Cos(elevation) * Math.Sin(orbit)), (float)Math.Sin(elevation), (float)(Math.Cos(elevation) * Math.Cos(orbit)));
                 sample = new CameraSample
                 {
                     DirH = DirH, DirV = DirV, Distance = Distance, FoV = FoV, MinFoV = MinFoV, MaxFoV = MaxFoV,
                     MinDistance = MinDistance, MaxDistance = MaxDistance, DirVMin = -1.48f, DirVMax = 0.78f,
-                    Position = PositionOverride ?? position, LookAt = LookAt
+                    Position = PositionOverride ?? Position, LookAt = ReportedLookAt
                 };
                 return true;
             }
+
+            /// <summary>從鏡頭位置與讀到的注視點量出的仰角（畫面實際的俯仰）。</summary>
+            internal float MeasuredElevation => CameraMath.ElevationOf(Position, ReportedLookAt);
 
             public void Write(float dirH, float dirV, float distance, float fov)
             {
@@ -284,6 +302,34 @@ namespace Simulant.Tests
             Assert.Equal(0.78, rig.FoV, 3);
             Assert.Equal(0.69, rig.MinFoV, 3);
             Assert.Equal(20, rig.MaxDistance, 3);
+        }
+
+        [Theory]
+        [InlineData(1.1)]
+        [InlineData(0.4)]
+        [InlineData(-0.2)]
+        public void Apply_converges_on_the_requested_elevation_when_the_look_at_point_sits_above_the_pivot(double elevation)
+        {
+            // 遊戲實測的起點：垂直角 −0.291、距離 20、量到仰角 0.113（日誌 2026-12-15）。固定差值只在起點附近準，
+            // 要靠實際量到的仰角修正（否則仰角 1.1 時會差約 0.1 弧度）。
+            var rig = new FakeRig { DirV = -0.291f, Distance = 20, LookAtRise = 0.178f };
+            var controller = new CameraController(rig);
+            Assert.True(controller.Begin(Wide));
+            Assert.Equal(0.113, controller.OriginalPose.Elevation, 2);
+            ApplyRepeatedly(controller, Pose(0, (float)elevation, 5), 60);
+            Assert.Equal(elevation, rig.MeasuredElevation, 2);
+        }
+
+        [Fact]
+        public void Elevation_correction_ignores_samples_where_the_camera_is_pushed_toward_the_look_at_point()
+        {
+            // 鏡頭被地面或牆推近時，量到的仰角不代表垂直角的對應，不能拿來修正（否則會越修越偏）。
+            var rig = new FakeRig { DirV = -0.3f };
+            var controller = new CameraController(rig);
+            Assert.True(controller.Begin(Wide));
+            rig.PositionOverride = rig.LookAt + new Vector3(0, 0.3f, 0.8f);
+            ApplyRepeatedly(controller, Pose(0, 0.3f, 5), 30);
+            Assert.Equal(-0.3, rig.DirV, 3);
         }
     }
 

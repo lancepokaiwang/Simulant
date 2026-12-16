@@ -69,6 +69,7 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\TransitionData.cs" Link="Linked\TransitionData.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CameraController.cs" Link="Linked\CameraController.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CameraSequence.cs" Link="Linked\CameraSequence.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\CameraPump.cs" Link="Linked\CameraPump.cs" />
 		<Compile Include="..\Simulant\UI\PhaseListFilter.cs" Link="Linked\PhaseListFilter.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\ArenaData.cs" Link="Linked\NecronArenaData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\BlueShockwaveData.cs" Link="Linked\BlueShockwaveData.cs" />

@@ -169,8 +169,23 @@ namespace Simulant.Content.U7a.Data
         internal const float OrbitMaxRadius = 9f;
         internal const double OrbitPeakAt = 19.5;
 
-        /// <summary>光球每隔幾秒改一次移動目標。〔自訂〕</summary>
-        internal const double OrbStepSeconds = 0.2;
+        /// <summary>
+        /// 光球的移動封包（繁中服分支，2026-12-15，使用者回報光球繞場「幀率很低」：原本每 0.2 秒重新下一次移動指令，每次都先停下再起步）：
+        /// 改成每 OrbPacketSeconds 直接送一次位置封包（同 SimMovementController 一般移動的做法，客戶端會平順地追上），
+        /// 位置取軌道前方 OrbLeadSeconds，讓光球在下一個封包到之前不會先到點停下。〔自訂〕
+        /// </summary>
+        internal const double OrbPacketSeconds = 0.1, OrbLeadSeconds = 0.15;
+
+        /// <summary>第 orb 顆光球在 t 秒要送出的位置（軌道前方 OrbLeadSeconds）。</summary>
+        internal static Vector2 OrbPacketTarget(int orb, double t) => OrbPosition(orb, t + OrbLeadSeconds);
+
+        /// <summary>第 orb 顆光球在 t 秒沿軌道的速度，換成移動封包的速度參數（每秒 0.1 米為 1，至少 1）。</summary>
+        internal static byte OrbSpeedParam(int orb, double t)
+        {
+            const double h = 0.01;
+            var speed = (OrbPosition(orb, t + h) - OrbPosition(orb, t - h)).Length() / (2 * h);
+            return (byte)Math.Max(1, Math.Min(255, Math.Round(speed * 10)));
+        }
 
         /// <summary>
         /// 第 orb 顆光球（0＝希瓦·米特隆、1＝暗之巫女）在 t 秒的位置（模擬座標，y 往南）。
@@ -222,7 +237,9 @@ namespace Simulant.Content.U7a.Data
 
         // 繁中服分支（2026-12-15，使用者回報第一版鏡頭「很陽春」、拉近後只看到潘多拉的下半身）：改成分鏡表。
         // 遊戲鏡頭只能繞著本機角色的注視點轉，所以每個分鏡都是「從玩家背後、隔著玩家看對象的某個高度」，
-        // 拉近用縮小視角（FoV）。對象的高度用模型實際的高度（GameObject.Height），讀不到時用 CameraDefaultHeight。
+        // 拉近用縮小視角（FoV）。
+        // 對象的高度：第一版用模型的 GameObject.Height，實測首領都只有約 1 米（日誌 2026-12-15：希瓦·米特隆 0.98、縮放 3.50），
+        // 不是畫面上的身高，鏡頭因此一直對著首領腳邊（使用者回報「一直看地板」）。改用縮放×人的身高（CameraSubjectHeight）。
         // 以下分鏡依過場分析報告排，時間是影片換算的〔推論〕，距離、視角、高度比例是〔自訂〕。
 
         /// <summary>分鏡看的對象。</summary>
@@ -232,14 +249,30 @@ namespace Simulant.Content.U7a.Data
         /// <summary>開始控制鏡頭（全員擊倒之後，玩家不會再走動）與還原鏡頭的時間。〔自訂〕</summary>
         internal const double CameraStartAt = 9.8, CameraFinishAt = 76.6;
 
-        /// <summary>讀不到模型高度時用的高度（米）。〔推論：Scale 3.5 的首領〕</summary>
-        internal const float CameraDefaultHeight = 8f;
+        /// <summary>縮放 1 的人形模型身高（米）。〔推論：中原之民約 1.6 米，首領的模型是人形，縮放是遊戲資料〕</summary>
+        internal const float CameraHumanHeight = 1.6f;
+
+        /// <summary>讀不到縮放時用的身高（米），等於縮放 3.5 的首領。〔推論〕</summary>
+        internal const float CameraDefaultHeight = 3.5f * CameraHumanHeight;
+
+        /// <summary>場中（光球、光核）的參考高度（米）；分鏡用它的比例取高度。〔自訂，沿用第二版〕</summary>
+        internal const float CameraCenterHeight = 8f;
+
+        /// <summary>縮放 scale 的對象在畫面上的身高（米）；縮放不合理時用 CameraDefaultHeight。</summary>
+        internal static float CameraSubjectHeight(float scale)
+            => !float.IsNaN(scale) && scale >= 0.1f && scale <= 20f ? scale * CameraHumanHeight : CameraDefaultHeight;
 
         /// <summary>演出時放寬的鏡頭限制（只放寬，結束時還原）。〔自訂〕</summary>
         internal static readonly CameraLimits CameraLimits = new CameraLimits { MinFoV = 0.1f, MaxFoV = 1.0f, MinDistance = 1.0f, MaxDistance = 30f };
 
-        /// <summary>鏡頭每隔幾秒寫一次。〔自訂〕</summary>
-        internal const double CameraTickSeconds = 1 / 30.0;
+        /// <summary>
+        /// 鏡頭跟著遊戲畫面每幀寫一次（CameraPump，繁中服分支 2026-12-15：原本每 1/30 秒輪詢，實際約 47 毫秒才一次，使用者回報幀率很低）；
+        /// 對象位置每 CameraSubjectSeconds 讀一次（對象幾乎不動）；每 CameraReportSeconds 在日誌記一次仰角修正。〔自訂〕
+        /// </summary>
+        internal const double CameraSubjectSeconds = 0.1, CameraReportSeconds = 5;
+
+        /// <summary>分鏡對象的數量（CameraSubjectBossPair～CameraSubjectPandora）。</summary>
+        internal const int CameraSubjectCount = 5;
 
         /// <summary>P4→P5 分鏡表（零點同上）。括號裡是影片的時間。</summary>
         internal static readonly CameraCue[] P4ToP5Camera =

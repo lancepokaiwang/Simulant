@@ -51,7 +51,7 @@ namespace Simulant.Tests
             Assert.Equal("P1 完整", PhaseListFilter.DefaultSelection(Items, Hidden));
             Assert.Equal("P1 場地", PhaseListFilter.DefaultSelection(new[] { "P1 場地", "P2 場地" }, Hidden));
             Assert.Null(PhaseListFilter.DefaultSelection(new string[0], Hidden));
-            Assert.True(Items.Contains(PhaseListFilter.DefaultSelection(Items, Hidden)));
+            Assert.Contains(PhaseListFilter.DefaultSelection(Items, Hidden), Items);
         }
     }
 }

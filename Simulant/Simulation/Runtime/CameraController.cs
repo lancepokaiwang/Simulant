@@ -121,6 +121,9 @@ namespace Simulant.Simulation.Runtime
     /// Begin 時把視角與距離的上下限放寬到需要的範圍（只放寬不縮小），Finish／Abort 還原。
     /// Begin 讀不到鏡頭或數值不合理時不寫，讓遊戲鏡頭維持原狀。演出中某一次讀不到時那一次不寫、之後繼續；
     /// Finish／Abort 讀不到鏡頭時照樣寫回原本的值（審查意見：否則鏡頭會停在特寫、上下限不還原；遊戲版寫入時自己會檢查鏡頭）。
+    /// 仰角修正（2026-12-15，使用者回報「一直看地板」）：遊戲讀到的注視點不在鏡頭繞的中心（實測距離 20 時高約 3.5 米），
+    /// 仰角和垂直角不是固定差值，只在起點附近準。每次寫入後用實際量到的仰角慢慢修正差值（<see cref="CorrectionGain"/>）；
+    /// 鏡頭被推近（地面、牆）、遊戲沒採用寫入的垂直角、鏡頭位置還沒更新時不修正。〔推論：注視點與角度的關係沒有資料〕
     /// </summary>
     internal sealed class CameraController
     {
@@ -133,6 +136,15 @@ namespace Simulant.Simulation.Runtime
         /// <summary>鏡頭到注視點的距離最多可以比鏡頭距離多多少。〔自訂〕</summary>
         private const float LookAtTolerance = 3f;
 
+        /// <summary>每次修正量到的仰角誤差的比例。〔自訂：約 10 幀收斂，不會來回擺盪〕</summary>
+        internal const float CorrectionGain = 0.3f;
+
+        /// <summary>仰角修正的上限（弧度）；誤差超過 MaxCorrectionError 的取樣不採用。〔自訂〕</summary>
+        private const float MaxCorrection = 0.6f, MaxCorrectionError = 0.6f;
+
+        /// <summary>鏡頭到注視點的距離小於鏡頭距離的這個比例時，視為被推近，不修正。〔自訂〕</summary>
+        private const float MinSpanRatio = 0.7f;
+
         private readonly ICameraRig _rig;
         private readonly Action<string> _log;
 
@@ -144,6 +156,11 @@ namespace Simulant.Simulation.Runtime
         private CameraLimits _limits;
         /// <summary>最後一次寫入（或讀到）的水平角；Finish 讀不到鏡頭時用它保留方向。</summary>
         private float _lastDirH;
+        /// <summary>仰角修正（實際仰角＝正負號×垂直角＋差值＋修正）。</summary>
+        private float _correctionV;
+        private bool _written;
+        private float _writtenDirV, _previousWrittenDirV;
+        private Vector3 _lastPosition;
 
         internal CameraController(ICameraRig rig, Action<string> log = null)
         {
@@ -188,6 +205,8 @@ namespace Simulant.Simulation.Runtime
                 ? Math.Sign(_elevation0) * Math.Sign(s.DirV)
                 : -1;
             _signVKnown = false;
+            _correctionV = 0;
+            _written = false;
             UpdateOffsets();
             OriginalPose = new CameraPose { Azimuth = _azimuth0, Elevation = _elevation0, Distance = s.Distance, FoV = s.FoV };
 
@@ -228,17 +247,45 @@ namespace Simulant.Simulation.Runtime
             }
 
             CheckSigns(s);
+            CorrectElevation(s);
             var pose = poseFor(s.LookAt);
             var desiredH = _signH * (pose.Azimuth - _offsetH);
             var dirH = s.DirH + CameraMath.Normalize(desiredH - s.DirH);
-            var dirV = _signV * (pose.Elevation - _offsetV);
+            var dirV = _signV * (pose.Elevation - _offsetV - _correctionV);
             if (_start.DirVMin < _start.DirVMax)
                 dirV = Math.Max(_start.DirVMin, Math.Min(_start.DirVMax, dirV));
-            _rig.WriteLimits(_limits);
+            // 上限只在遊戲改回去時才重寫（每幀寫入，省掉多餘的記憶體寫入）。
+            if (s.MinFoV != _limits.MinFoV || s.MaxFoV != _limits.MaxFoV
+                || s.MinDistance != _limits.MinDistance || s.MaxDistance != _limits.MaxDistance)
+                _rig.WriteLimits(_limits);
             _rig.Write(dirH, dirV, pose.Distance, pose.FoV);
             _lastDirH = dirH;
+            _previousWrittenDirV = _written ? _writtenDirV : dirV;
+            _writtenDirV = dirV;
+            _written = true;
             return true;
         }
+
+        /// <summary>用上一次寫入後實際量到的仰角修正差值（見類別說明）。</summary>
+        private void CorrectElevation(CameraSample s)
+        {
+            var position = s.Position;
+            var stale = position == _lastPosition && Math.Abs(_writtenDirV - _previousWrittenDirV) > 1e-4f;
+            _lastPosition = position;
+            if (!_written || stale || Math.Abs(s.DirV - _writtenDirV) > 1e-3f)
+                return;
+            if ((position - s.LookAt).Length() < MinSpanRatio * s.Distance)
+                return;
+            var measured = CameraMath.ElevationOf(position, s.LookAt);
+            var predicted = _signV * s.DirV + _offsetV + _correctionV;
+            var error = predicted - measured;
+            if (Math.Abs(error) > MaxCorrectionError)
+                return;
+            _correctionV = Math.Max(-MaxCorrection, Math.Min(MaxCorrection, _correctionV - CorrectionGain * error));
+        }
+
+        /// <summary>目前的仰角修正（弧度），寫日誌用。</summary>
+        internal float ElevationCorrection => _correctionV;
 
         private bool _unreadableLogged;
 
@@ -301,6 +348,8 @@ namespace Simulant.Simulation.Runtime
                     _signVKnown = true;
                     var sign = CameraMath.ChooseSign(_start.DirV, _elevation0, s.DirV, elevation);
                     Log($"鏡頭垂直角方向確認為 {sign}（原假設 {_signV}）。");
+                    if (sign != _signV)
+                        _correctionV = 0;
                     _signV = sign;
                 }
             }
