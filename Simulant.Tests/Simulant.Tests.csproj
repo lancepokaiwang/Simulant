@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<!--
 		單元測試（繁中服分支新增）。
@@ -34,6 +34,10 @@
 		<Compile Include="..\Simulant\Core\TcBuild.cs" Link="Linked\TcBuild.cs" />
 		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
+		<!-- 絕亞依輸出扣血 -->
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageData.cs" Link="Linked\TeaDamageData.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageShare.cs" Link="Linked\TeaDamageShare.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaSchedule.cs" Link="Linked\TeaSchedule.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingMath.cs" Link="Linked\IncomingMath.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\ShieldLedger.cs" Link="Linked\ShieldLedger.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingPlan.cs" Link="Linked\IncomingPlan.cs" />

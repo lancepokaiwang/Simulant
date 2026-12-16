@@ -1,0 +1,95 @@
+using System;
+using System.Linq;
+
+namespace Simulant.Content.U5a.Data
+{
+    /// <summary>
+    /// 一個首領在記錄檔那一場裡被打的過程（繁中服分支新增，2026-12-16）。時間以該階段的零點計算（TeaSchedule），每格 1 秒。
+    /// 數值由 tools/act/gen_tea_damage.py 從使用者的 ACT 記錄檔產生（TeaDamageData.cs）。
+    /// </summary>
+    internal sealed class TeaDamageTarget
+    {
+        internal TeaDamageTarget(string key, uint maxHp, double zero, double firstHit, double logEndsAt, int[] total, int[][] direct)
+        {
+            Key = key;
+            MaxHp = maxHp;
+            Zero = zero;
+            FirstHit = firstHit;
+            LogEndsAt = logEndsAt;
+            Total = total;
+            Direct = direct;
+        }
+
+        internal string Key { get; }
+        internal uint MaxHp { get; }
+        /// <summary>階段零點（開打後秒數）。</summary>
+        internal double Zero { get; }
+        /// <summary>紀錄裡第一次有人打到這個首領的時間（階段時間）。</summary>
+        internal double FirstHit { get; }
+        /// <summary>紀錄裡這個首領最後一次血量變化的時間（階段時間；倒下或階段結束）。</summary>
+        internal double LogEndsAt { get; }
+        /// <summary>全隊的累計傷害（由首領血量的下降算出，含寵物、持續傷害與極限技；有生命活水分血給活水之手的那一下不算）。</summary>
+        internal int[] Total { get; }
+        /// <summary>各小隊位置的累計直接傷害（角色自己的技能與普攻），索引為 [小隊位置][格]。</summary>
+        internal int[][] Direct { get; }
+    }
+
+    /// <summary>
+    /// 絕亞依輸出扣血的計算（繁中服分支新增，規則同極永恆黑暗與絕伊甸）：
+    /// 其他七個位置照記錄檔那一場的直接傷害自動扣，寵物與持續傷害（全隊合計減去直接傷害）也自動扣；練習者要用自己的攻擊打掉自己那個位置的直接傷害。
+    /// 練習者的每一下用記錄檔裡同職業同技能的平均。
+    /// </summary>
+    internal static class TeaDamageShare
+    {
+        private static double Interpolate(int[] cumulative, double time)
+        {
+            if (cumulative.Length == 0 || time <= 0)
+                return 0;
+            var position = time / TeaDamageData.BucketSeconds;
+            var index = (int)Math.Floor(position);
+            if (index >= cumulative.Length - 1)
+                return cumulative[cumulative.Length - 1];
+            return cumulative[index] + (cumulative[index + 1] - cumulative[index]) * (position - index);
+        }
+
+        /// <summary>到階段時間 time 為止全隊的累計傷害。</summary>
+        internal static double Total(TeaDamageTarget target, double time) => Interpolate(target.Total, time);
+
+        /// <summary>到階段時間 time 為止某個位置的累計直接傷害。</summary>
+        internal static double Direct(TeaDamageTarget target, int slot, double time) => Interpolate(target.Direct[slot], time);
+
+        /// <summary>紀錄裡這個時間點前後兩秒有沒有人打到首領；沒有的話首領當時打不到（不可選中），練習者這時的命中不算。</summary>
+        internal static bool Hittable(TeaDamageTarget target, double time)
+        {
+            if (time < target.FirstHit - 1)
+                return false;
+            if (time >= target.LogEndsAt - 1)
+                return true;
+            return Total(target, time + 2) - Total(target, time - 2) >= 1;
+        }
+
+        /// <summary>
+        /// 練習者的一次命中造成多少傷害：先查自己職業的這個技能在記錄檔裡的平均；職業有資料但技能沒有時用職業的平均；
+        /// 職業不在記錄檔裡時用記錄檔裡這個位置那位隊員的職業平均。
+        /// </summary>
+        internal static uint DamageFor(uint job, int slot, uint action)
+        {
+            if (TeaDamageData.ActionDamage.TryGetValue(job, out var actions) && actions.TryGetValue(action, out var amount))
+                return (uint)amount;
+            if (TeaDamageData.JobAverage.TryGetValue(job, out var average))
+                return (uint)average;
+            var slotJob = slot >= 0 && slot < TeaDamageData.SlotJob.Length ? TeaDamageData.SlotJob[slot] : 0;
+            return TeaDamageData.JobAverage.TryGetValue(slotJob, out var slotAverage) ? (uint)slotAverage : 0;
+        }
+
+        /// <summary>血量減去傷害，不低於 0。</summary>
+        internal static double Subtract(double hp, double amount) => Math.Max(0, hp - amount);
+
+        /// <summary>直接傷害加總占全隊的比例（其餘是寵物、持續傷害、極限技）。</summary>
+        internal static double DirectShare(TeaDamageTarget target)
+        {
+            var total = target.Total[target.Total.Length - 1];
+            return total <= 0 ? 0 : target.Direct.Sum(slot => (double)slot[slot.Length - 1]) / total;
+        }
+    }
+}
