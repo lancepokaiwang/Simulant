@@ -77,6 +77,16 @@ namespace Simulant.Content.U5a.Presets
 
         internal void EmbedPrepareActors(Action ready) => PrepareActors(ready);
 
+        /// <summary>全程開場用：本階段從頭開始時隊員的位置。</summary>
+        internal SimPosition EmbedInitialPosition(int slot) => InitialPartyPosition(slot, 0);
+
+        /// <summary>全程開場用：以 origin 為零點執行本階段零點前的動作（開怪前的處理）。開場倒數由全程自己做。</summary>
+        internal void EmbedPrelude(double origin)
+        {
+            Origin = origin;
+            BeforeMainTimeline();
+        }
+
         /// <summary>
         /// 串接時，從現在（排程器的絕對秒數 origin）開始播放本階段（全程在上一個階段結束時呼叫）。
         /// 本階段結束時呼叫 <see cref="PhaseFinished"/>（見 <see cref="FinishPhase"/>）。
@@ -238,8 +248,10 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>開場倒數的秒數；只有從開怪開始的預設會用到（覆寫並接到選項）。</summary>
         protected virtual int CountdownSeconds => 0;
-        protected virtual int CountdownSound => 12;
-        protected virtual int StartSound => 4;
+        /// <summary>倒數最後 5 秒每秒的音效（覆寫並接到選項 CountdownSound）。</summary>
+        protected virtual int CountdownSoundId => 12;
+        /// <summary>倒數開始與戰鬥開始的音效（覆寫並接到選項 StartSound）。</summary>
+        protected virtual int StartSoundId => 4;
 
         /// <summary>「開場倒數」三個選項（名稱、說明同絕伊甸 P1 完整）。屬性名稱：Countdown、CountdownSound、StartSound。</summary>
         protected static IEnumerable<SimOptionBase> CountdownOptions() => new SimOptionBase[]
@@ -255,16 +267,19 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>排開場倒數（做法同絕伊甸 P1 完整）：零點前用聊天訊息倒數，零點「戰鬥開始！」。</summary>
         protected void ScheduleCountdown()
         {
+            // 串接時由全程自己倒數。
             var countdown = CountdownSeconds;
-            if (countdown <= 0)
+            if (countdown <= 0 || Embedded)
                 return;
-            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", StartSound), "開場倒數");
+            var tick = CountdownSoundId;
+            var start = StartSoundId;
+            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", start), "開場倒數");
             for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
             {
                 var remaining = second;
-                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownSound), "開場倒數");
+                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", tick), "開場倒數");
             }
-            ScheduleAtOrNow(0, () => GameChat.SendEcho("戰鬥開始！", StartSound), "開場倒數結束");
+            ScheduleAtOrNow(0, () => GameChat.SendEcho("戰鬥開始！", start), "開場倒數結束");
         }
 
         // ── 實體 ──
