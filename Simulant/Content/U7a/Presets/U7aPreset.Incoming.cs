@@ -937,6 +937,9 @@ namespace Simulant.Content.U7a.Presets
             var byTime = new SortedDictionary<double, List<Action>>();
             var skipped = new List<string>();
             var origin = Origin;
+            // 繁中服分支（重播跳轉）：從階段中間接續時，起點之前的計畫不放（那時的狀態與血量已照紀錄還原），
+            // 否則會在開始那一刻一次全部放出來。一般模擬是 0。
+            var seekCut = SeekCut;
 
             void Add(double at, Action action)
             {
@@ -1032,6 +1035,8 @@ namespace Simulant.Content.U7a.Presets
 
             foreach (var entry in byTime)
             {
+                if (entry.Key < seekCut)
+                    continue;
                 var actions = entry.Value;
                 ScheduleAtOrNow(entry.Key, () =>
                 {
@@ -1162,6 +1167,9 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         private void AddAnchored(IncomingState state, Dictionary<int, List<AnchoredItem>> anchors, int token, double at, IncomingAnchor anchor, Action run)
         {
+            // 繁中服分支（重播跳轉）：起點之前的不登記也不放（同 ScheduleIncomingPlan）。
+            if (at < SeekCut)
+                return;
             var item = new AnchoredItem { Run = run, At = Origin + at, Offset = anchor.Offset, Token = token };
             if (!anchors.TryGetValue(anchor.Hit, out var list))
                 anchors[anchor.Hit] = list = new List<AnchoredItem>();
