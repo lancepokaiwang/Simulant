@@ -37,6 +37,29 @@ namespace Simulant.Content.U7a.Data
         /// <summary>連線編號。〔遊戲資料〕112＝chn_d1041_0v（蓋婭專用）、8＝chn_ice001f、37＝chn_m055_64page0f。</summary>
         internal const uint GaiaTether = 112, IceTether = 8, DarkCrystalTether = 37;
 
+        /// <summary>
+        /// 冰巫女身上的狀態 2056（沒有名稱、永久，作用不明）〔FF Logs 9 場〕：絕對零度開始後 26.11 秒（26.09～26.15）加上，
+        /// 碎冰擊命中永久冰晶時解除。〔遊戲資料〕沒有特效欄位；照實戰送出，看得出效果再補說明。
+        /// </summary>
+        internal const ushort ShivaFrozenStatus = 2056;
+        internal const double ShivaFrozenStatusAt = 26.11;
+
+        // ── P3→P4 ──
+
+        /// <summary>暗之巫女本人的記憶終結（40300，結束動作 mon_sp008）比全體傷害（40335）早幾秒。〔FF Logs 9 場〕0.089～0.091。</summary>
+        internal const double MemorysEndSelfBeforeRaidwide = 0.09;
+
+        // ── 首領出場、離場、倒下（各階段共用）──
+
+        /// <summary>首領出場：7747＝warp/warp_end〔推論：原作者在冰巫女重新出現時用這個〕。</summary>
+        internal const ushort AppearTimeline = 7747;
+
+        /// <summary>首領離場：7737＝warp/warp_start〔推論：原作者在絕命戰士分身退場時用這個〕。</summary>
+        internal const ushort LeaveTimeline = 7737;
+
+        /// <summary>P1 絕命戰士倒下〔FF Logs：死亡事件，2.19 秒後冰巫女可以選中〕後幾秒開始淡出〔推論〕。</summary>
+        internal const double DefeatFadeOutAfter = 0.3;
+
         // ── P4→P5（零點＝P4 兩位首領都無法選中）──
 
         /// <summary>希瓦·米特隆的演出招式 0x9D27（結束動作 mon_sp002）。〔FF Logs〕9 場中位數 8.744（8.697～8.763）。</summary>

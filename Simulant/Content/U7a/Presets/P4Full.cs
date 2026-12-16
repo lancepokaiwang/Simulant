@@ -250,6 +250,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 Scene.Oracle.ActorSetPos(new Vector3(Center + OracleAppearsOffset, 0), 0.77f);
                 Scene.Oracle.EnableDraw();
+                // 繁中服分支（2026-12-15，轉場演出）：出場播 7747（warp_end）〔推論〕。
+                Play(Scene.Oracle, TransitionData.AppearTimeline);
                 Scene.Oracle.SetTargetable(true);
             }, "暗之巫女出現");
             timeline.At(BossesRepositionAt, () =>

@@ -89,6 +89,7 @@ namespace Simulant.Content.U7a.Presets
         // 啟示的起點延後 0.17 秒後照原算法會變成 162.29（讀完 172.29，比中位數 172.07 晚 0.22 秒），所以改成直接用中位數。
         private const double EnrageCastAt = 162.11;
         private const float EnrageCast = 10;
+        private const float MemorysEndCastBar = 9.7f;
         private const double BossLeavesAt = 175.64;
         private const double EndsAt = BossLeavesAt + 1;
 
@@ -215,6 +216,7 @@ namespace Simulant.Content.U7a.Presets
                 // 繁中服分支（2026-12-15）：〔FF Logs〕暗之巫女在蓋婭站的位置 (100, 110) 面北出現；蓋婭同一刻回收〔推論〕。
                 Scene.ReleaseGaia();
                 Scene.Oracle.EnableDraw();
+                Play(Scene.Oracle, TransitionData.AppearTimeline);
                 Scene.Oracle.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Oracle);
                 Scene.SetCombatTarget(Scene.Oracle);
@@ -281,7 +283,11 @@ namespace Simulant.Content.U7a.Presets
             foreach (var time in P3Schedule.AutoAttacks)
                 timeline.At(time, () => AttackTopEnmity(ActionId.AA_P3), "暗之巫女普攻");
 
-            timeline.At(EnrageCastAt, () => CastFrom(Scene.Oracle, (ActionId)MemorysEnd, EnrageCast), "記憶終結讀條（狂暴）");
+            // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕讀條列 9.7 秒，暗之巫女本人在全體傷害前 0.09 秒放記憶終結（40300，結束動作 mon_sp008）。
+            // 原本讀條列 10 秒、本人沒有出招（讀條條結束就收掉詠唱姿勢）。全體傷害的時間不變。
+            timeline.At(EnrageCastAt, () => CastFrom(Scene.Oracle, (ActionId)MemorysEnd, MemorysEndCastBar), "記憶終結讀條（狂暴）");
+            timeline.At(EnrageCastAt + EnrageCast - TransitionData.MemorysEndSelfBeforeRaidwide,
+                () => Scene.Oracle.ExecuteActionEffect(MemorysEnd, Scene.Oracle, null, null, 1, 0.6f), "暗之巫女放記憶終結");
             timeline.At(EnrageCastAt + EnrageCast, () =>
             {
                 var helper = Scene.PlaceHelper(ExtraHelper, Center);
@@ -302,6 +308,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 Scene.Oracle.StopCasting();
                 Scene.Oracle.SetTargetable(false);
+                // 繁中服分支（2026-12-15，轉場演出）：暗之巫女離場播 7737（warp_start）〔推論〕；換階段時才回收（ClearPhaseActors）。
+                Play(Scene.Oracle, TransitionData.LeaveTimeline);
                 Scene.SetCombatTarget(null);
             }, "暗之巫女無法選中");
             timeline.At(EndsAt, () =>

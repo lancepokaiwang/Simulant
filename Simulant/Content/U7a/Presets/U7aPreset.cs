@@ -137,7 +137,11 @@ namespace Simulant.Content.U7a.Presets
                     BeforeMainTimeline();
                     foreach (var shown in TransitionRevealed())
                         if (shown != null && shown.IsActive)
+                        {
                             shown.EnableDraw();
+                            // 繁中服分支（2026-12-15，轉場演出）：換階段時首領出場播 7747（warp_end）〔推論，同原作者冰巫女重新出現的做法〕。
+                            Play(shown, TransitionData.AppearTimeline);
+                        }
                     Scheduler.PlayAt(Guard(BuildExercise(), () => !_embedCancelled), Origin, Scheduler.ElapsedSeconds);
                     started?.Invoke();
                 }, Name + "：階段開始"));

@@ -297,6 +297,9 @@ namespace Simulant.Content.U7a.Presets
                 .At(FreezeAt + TransitionData.GaiaAppearsAfterFreeze, GaiaAppears, "蓋婭出現（推論）")
                 .At(TransitionData.GaiaTetherAt, () => TetherIfActive(Scene.Gaia, _iceVeil, TransitionData.GaiaTether), "蓋婭連線永久冰晶")
                 .At(TransitionData.CrystalTethersAt, TetherCrystalsToIceVeil, "光水晶與暗水晶連線永久冰晶")
+                // 〔FF Logs 9 場〕冰巫女身上的狀態 2056（作用不明），碎冰擊命中時解除（GaiaHitsIceVeil）。
+                .At(TransitionData.ShivaFrozenStatusAt, () => Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0),
+                    "冰巫女加上狀態 2056")
                 .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
                     CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
                 .At(CrystalsAppearAt, ShowCrystals, "光水晶與暗水晶出現")
@@ -602,6 +605,9 @@ namespace Simulant.Content.U7a.Presets
 
         private void GaiaHitsIceVeil()
         {
+            // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕碎冰擊命中時冰巫女的狀態 2056 解除。
+            if (Scene.Shiva != null && Scene.Shiva.IsActive)
+                Scene.Shiva.RemoveStatus(TransitionData.ShivaFrozenStatus);
             if (_iceVeilHealth != null)
             {
                 _iceVeilHealth.Strike(FruDamageData.IceVeil.MaxHp * GaiaHitShare);
@@ -927,7 +933,8 @@ namespace Simulant.Content.U7a.Presets
             _crystalsActive = false;
             _iceVeil.StopCasting();
             _iceVeil.SetTargetable(false);
-            _iceVeil.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+            // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕永久冰晶是「死亡」（原本直接隱藏），做法同光水晶倒下。
+            _iceVeil.TakeDamage(uint.MaxValue);
             // 繁中服分支（2026-12-15）：冰巫女（琳）留在冰裡到這時，跟著永久冰晶一起隱藏〔推論〕。
             if (Scene.Shiva != null && Scene.Shiva.IsActive)
                 Scene.Shiva.ActorControl(ActorControlCategory.SetRenderVisibility, 0);

@@ -62,6 +62,22 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Other_transition_values_match_the_nine_log_medians()
+        {
+            Assert.Equal((ushort)2056, TransitionData.ShivaFrozenStatus);
+            Assert.Equal(26.11, TransitionData.ShivaFrozenStatusAt, 3);
+            Assert.Equal(0.09, TransitionData.MemorysEndSelfBeforeRaidwide, 3);
+        }
+
+        [Fact]
+        public void Appear_and_leave_timelines_follow_the_original_author()
+        {
+            Assert.Equal((ushort)7747, TransitionData.AppearTimeline);
+            Assert.Equal((ushort)7737, TransitionData.LeaveTimeline);
+            Assert.Equal(0.3, TransitionData.DefeatFadeOutAfter, 3);
+        }
+
+        [Fact]
         public void Events_happen_in_order()
         {
             Assert.True(TransitionData.AbsoluteZeroCastSeconds < TransitionData.AbsoluteZeroResolveAt);
