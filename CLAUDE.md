@@ -10,6 +10,7 @@
 - 副本內容在 `Simulant/Content/<副本>/`：
   - `U7a`：絕伊甸（光暗未來絕境戰），基底 `U7aPreset`；「P1～P5 全程」在 `Presets/FullRun.cs`。
   - `NecronEx`：極 永恆黑暗殲滅戰（繁中版新增，從使用者的 ACT 記錄檔重現），基底 `NecronPreset`。
+  - `U5a`：絕亞歷山大。原作者只做了「P4 神聖大審判」；繁中版依使用者的 ACT 記錄檔新增 P1～P4 完整與全程，基底 `TeaPreset`（分支 `tea-ultimate`，未實測）。
   - 其他目錄是原作者的內容。
 - 介面、日誌、遊戲內訊息全部用臺灣繁體中文。
 
@@ -81,6 +82,7 @@ dotnet test Simulant.Tests\Simulant.Tests.csproj -c Release
   - `necron_ex`：極 永恆黑暗殲滅戰（已完成）。
   - `queen_eternal_ex`：極 永恆女王殲滅戰（分支 `queen-eternal-ex`）。
   - `valigarmanda_ex`：極 艷翼蛇鳥殲滅戰（還沒做）。
+  - `絕亞`：絕亞歷山大（2026-12-15，7 次開怪，第 6 次打到 P4 時間切；分支 `tea-ultimate`）。
 - FF Logs：`fflogs_data/<報告>_<場次>_info.json`、`_events.json`（UTF-8 帶 BOM），用 `tools/fflogs/fetch.ps1` 抓。
   絕伊甸 encounterID 1079、極 永恆女王 1078。可以查技能時間、首領血量、可否選中（`targetabilityupdate`）。
 - 絕伊甸：
