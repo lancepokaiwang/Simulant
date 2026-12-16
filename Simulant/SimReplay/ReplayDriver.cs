@@ -41,6 +41,9 @@ namespace Simulant.SimReplay
         private readonly SimPresetBase _run;
         private readonly SimEntityManager _entities;
         private readonly Action _reachEnd;
+        // 繁中服分支（重播跳轉）：到目標點自動暫停。
+        private readonly Action _autoPause;
+        private readonly ReplayAutoPause _autoPauseGate;
         private readonly IReadOnlyList<ReplaySegment> _segments;
         private readonly SimActor[] _driven;
         private readonly Vector3?[] _sent;
@@ -54,9 +57,12 @@ namespace Simulant.SimReplay
         private bool _ended;
 
         /// <param name="reachEnd">播到紀錄（或段落）的結尾時呼叫，在排程執行緒上。</param>
+        /// <param name="autoPause">播到 <see cref="ReplayPlayback.PauseAt"/> 時呼叫一次（暫停會話），在排程執行緒上。</param>
         internal ReplayDriver(PluginHost host, ReplayPlayback playback, SimScheduler scheduler, SimPresetBase run,
-            SimEntityManager entities, Action reachEnd)
+            SimEntityManager entities, Action reachEnd, Action autoPause = null)
         {
+            _autoPause = autoPause;
+            _autoPauseGate = new ReplayAutoPause(playback?.PauseAt);
             _host = host;
             _playback = playback ?? throw new ArgumentNullException(nameof(playback));
             _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
@@ -139,6 +145,21 @@ namespace Simulant.SimReplay
             DriveParty(t);
             DriveEnemies(t);
             PlayEvents(t);
+
+            if (_autoPauseGate.ShouldFire(_playback.StartAligned, t))
+            {
+                var label = string.IsNullOrEmpty(_playback.TargetLabel) ? string.Empty : "「" + _playback.TargetLabel + "」";
+                var message = string.Format(CultureInfo.InvariantCulture, "重播：到達{0}（紀錄第 {1:0.0} 秒），自動暫停。按播放繼續。", label, t);
+                _host?.LogSim(message);
+                try
+                {
+                    GameChat.SendEcho(message, playSound: false);
+                }
+                catch (Exception)
+                { /* 聊天欄送不出去不影響重播。 */
+                }
+                _autoPause?.Invoke();
+            }
         }
 
         // ── 從段落開始：還原當時的狀態 ──

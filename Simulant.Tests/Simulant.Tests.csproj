@@ -114,6 +114,7 @@
 		<Compile Include="..\Simulant\SimReplay\ReplaySegments.cs" Link="Linked\ReplaySegments.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplaySeek.cs" Link="Linked\ReplaySeek.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayChapters.cs" Link="Linked\ReplayChapters.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayAutoPause.cs" Link="Linked\ReplayAutoPause.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayJudgements.cs" Link="Linked\ReplayJudgements.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayEvents.cs" Link="Linked\ReplayEvents.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplaySummary.cs" Link="Linked\ReplaySummary.cs" />
