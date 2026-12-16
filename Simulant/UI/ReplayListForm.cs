@@ -190,7 +190,7 @@ namespace Simulant.UI
                 MaxDropDownItems = 16,
                 AccessibleName = "重播起點段落"
             };
-            _toolTip.SetToolTip(_cbxStart, "從頭重播，或從某個段落或段落裡的小機制開始（之前的位置、血量、狀態照紀錄還原），一路播到紀錄結束。小機制會在前 5 秒自動暫停。");
+            _toolTip.SetToolTip(_cbxStart, "從頭重播，或從某個段落或段落裡的小機制開始（之前的位置、血量、狀態照紀錄還原），一路播到紀錄結束。");
             _btnKeep = MakeButton("永久保留", ButtonTone.Default, (sender, e) => ToggleKeep());
             _toolTip.SetToolTip(_btnKeep, "保留的重播檔移到 Kept 資料夾，自動清理不會刪，也不算在最近 50 個裡。");
             _btnDelete = MakeButton("刪除", ButtonTone.Danger, (sender, e) => DeleteSelected());
@@ -516,7 +516,7 @@ namespace Simulant.UI
             {
                 SelectedRecord = _loaded.Value.Record;
                 SelectedModel = _loaded.Value.Model;
-                // 選「從頭」以外的項目：和浮動視窗的選單一樣算出起點計畫（小機制在前 5 秒自動暫停）。
+                // 選「從頭」以外的項目：和浮動視窗的選單一樣算出起點計畫（小機制的起點至少包含它的前 5 秒）。
                 var chapter = (_cbxStart.SelectedItem as ReplayChapterItem)?.Chapter;
                 SelectedPlan = chapter == null || (chapter.Segment == null && !chapter.IsMechanic) ? null
                     : ReplaySeek.PlanFor(SelectedRecord, SelectedModel.Segments, chapter.Target,

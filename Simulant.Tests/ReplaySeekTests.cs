@@ -49,7 +49,7 @@ namespace Simulant.Tests
         {
             var plan = Plan(P1Record(), 64.0);
             Assert.Equal(P11, plan.Start.Key);
-            Assert.Equal(64.0, plan.PauseAt);
+            Assert.Null(plan.PauseAt);
         }
 
         // 設計第 1 節：被略過的段落最後一個判定要在起點的零點以前。樂園絕技（P11）最後在 64.87 判定，
@@ -59,7 +59,7 @@ namespace Simulant.Tests
         {
             var plan = Plan(P1Record(), 70);
             Assert.Equal(P11, plan.Start.Key);
-            Assert.Equal(70, plan.PauseAt);
+            Assert.Null(plan.PauseAt);
         }
 
         [Fact]
@@ -67,7 +67,7 @@ namespace Simulant.Tests
         {
             var plan = Plan(P1Record(), 110);
             Assert.Equal(P13, plan.Start.Key);
-            Assert.Equal(110, plan.PauseAt);
+            Assert.Null(plan.PauseAt);
         }
 
         [Fact]
@@ -87,11 +87,11 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void PlanFor_ChapterTarget_PausesFiveSecondsEarlier()
+        public void PlanFor_ChapterTarget_StartsBeforeLeadAndDoesNotPause()
         {
             var plan = Plan(P1Record(), 64.866, ReplaySeek.ChapterPauseLead);
             Assert.Equal(P11, plan.Start.Key);
-            Assert.Equal(59.866, plan.PauseAt.Value, 3);
+            Assert.Null(plan.PauseAt);
             Assert.Equal(64.866, plan.Target);
         }
 
@@ -126,7 +126,7 @@ namespace Simulant.Tests
             record.End = new EndEntry { T = 100, Result = "completed" };
             var plan = Plan(record, 40);
             Assert.Null(plan.Start);
-            Assert.Equal(40, plan.PauseAt);
+            Assert.Null(plan.PauseAt);
         }
 
         [Fact]

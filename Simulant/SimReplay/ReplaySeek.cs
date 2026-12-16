@@ -19,11 +19,12 @@ namespace Simulant.SimReplay
 
     /// <summary>
     /// 重播跳轉的起點規則（繁中服分支新增，設計 docs/superpowers/specs/2026-12-16-replay-seek-design.md 第 1 節）。
-    /// 跳到的點不是段落開頭時，從包含它的段落開頭開始播，到目標點自動暫停。
+    /// 跳到的點不是段落開頭時，從包含它的段落開頭開始播，一路播下去。
+    /// 2026-12-16 使用者更正：不再在目標點自動暫停（原本設計的選項 b），PauseAt 一律是 null。
     /// </summary>
     internal static class ReplaySeek
     {
-        /// <summary>選小機制時，在判定前幾秒暫停〔自訂〕。</summary>
+        /// <summary>選小機制時，起點至少要包含判定前幾秒〔自訂〕（2026-12-16 起不再暫停，只影響選哪個段落開始）。</summary>
         internal const double ChapterPauseLead = 5;
         /// <summary>舊紀錄（判定沒有段落欄位）選起點時，目標點往前算幾秒〔推論：避開段落重疊的尾巴〕。</summary>
         internal const double LegacyStartLead = 5;
@@ -31,7 +32,7 @@ namespace Simulant.SimReplay
         private const double SameTime = 0.001;
 
         /// <param name="target">使用者選的點（紀錄時間）。</param>
-        /// <param name="pauseLead">在目標點前幾秒暫停：小機制用 <see cref="ChapterPauseLead"/>，點或拖曳進度條用 0。</param>
+        /// <param name="pauseLead">起點至少要包含目標點前幾秒：小機制用 <see cref="ChapterPauseLead"/>，點或拖曳進度條用 0。</param>
         internal static ReplayStartPlan PlanFor(SimReplayRecord record, IReadOnlyList<ReplaySegment> segments,
             double target, double pauseLead, string targetLabel = null)
         {
@@ -39,13 +40,11 @@ namespace Simulant.SimReplay
             target = Math.Max(0, Math.Min(end, target));
             var watchFrom = Math.Max(0, target - Math.Max(0, pauseLead));
             var start = ChooseStart(record, segments ?? new ReplaySegment[0], target, watchFrom);
-            var origin = start?.RecordedOrigin ?? 0;
-            var pauseAt = Math.Max(origin, watchFrom);
             return new ReplayStartPlan
             {
                 Start = start,
                 Target = target,
-                PauseAt = pauseAt - origin < SameTime ? (double?)null : pauseAt,
+                PauseAt = null,
                 TargetLabel = targetLabel
             };
         }
