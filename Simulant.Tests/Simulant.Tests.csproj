@@ -38,6 +38,7 @@
 		<Compile Include="..\Simulant\Simulation\Incoming\ShieldLedger.cs" Link="Linked\ShieldLedger.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingPlan.cs" Link="Linked\IncomingPlan.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingHitCounter.cs" Link="Linked\IncomingHitCounter.cs" />
+		<Compile Include="..\Simulant\Simulation\Incoming\IncomingTopUp.cs" Link="Linked\IncomingTopUp.cs" />
 		<Compile Include="..\Simulant\Core\SharedOptionStore.cs" Link="Linked\SharedOptionStore.cs" />
 		<Compile Include="..\Simulant\Core\TcDefaults.cs" Link="Linked\TcDefaults.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\P1Schedule.cs" Link="Linked\P1Schedule.cs" />
@@ -64,6 +65,7 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\LightCrystalData.cs" Link="Linked\LightCrystalData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\FruIncomingTypes.cs" Link="Linked\FruIncomingTypes.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\FruIncomingData.cs" Link="Linked\FruIncomingData.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\WingSupportData.cs" Link="Linked\WingSupportData.cs" />
 		<Compile Include="..\Simulant\Game\ActorControlCategory.cs" Link="Linked\ActorControlCategory.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CastPoseHold.cs" Link="Linked\CastPoseHold.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\TransitionData.cs" Link="Linked\TransitionData.cs" />
