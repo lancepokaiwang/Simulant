@@ -138,6 +138,9 @@ namespace Simulant.Tests
             Assert.Equal(66.8, TransitionData.PandoraSwordsAt, 3);
             Assert.Equal(3208u, TransitionData.PandoraBurstTimeline);
             Assert.Equal(3206u, TransitionData.PandoraSwordsTimeline);
+            // 潘多拉在隱藏中提早移到場中（光球相撞之後、出現之前），出現後核對模型位置。
+            Assert.InRange(TransitionData.PandoraAppearsAt - TransitionData.PandoraPlaceLead, TransitionData.OrbsCollideAt, TransitionData.PandoraAppearsAt - 0.1);
+            Assert.True(TransitionData.PandoraModelCheckDelay > 0);
             Assert.True(TransitionData.PandoraAppearsAt < TransitionData.PandoraBurstAt);
             Assert.True(TransitionData.PandoraBurstAt < TransitionData.PandoraSwordsAt);
             Assert.True(TransitionData.PandoraSwordsAt < TransitionData.KnockdownEndsAt);
@@ -174,12 +177,22 @@ namespace Simulant.Tests
                 }
         }
 
+        [Fact]
+        public void Camera_model_heights_come_from_the_model_chara_rows()
+        {
+            // 〔遊戲資料〕ModelChara 的 Unknown1（推論是縮放 1 時的模型高度）：
+            // 希瓦·米特隆 BNpcBase 17833 → 4375、暗之巫女 17835 → 3057、潘多拉 17839 → 4293。
+            Assert.Equal(2.25455, TransitionData.UsurperModelHeight, 3);
+            Assert.Equal(2.3899, TransitionData.OracleModelHeight, 3);
+            Assert.Equal(2.28399, TransitionData.PandoraModelHeight, 3);
+        }
+
         [Theory]
-        [InlineData(3.5f, 5.6)]
-        [InlineData(3.2f, 5.12)]
-        [InlineData(1f, 1.6)]
-        public void Camera_subjects_are_as_tall_as_their_scale_times_a_human_height(float scale, double expected)
-            => Assert.Equal(expected, TransitionData.CameraSubjectHeight(scale), 2);
+        [InlineData(3.5f, 2.28399f, 7.99)]
+        [InlineData(3.2f, 2.3899f, 7.65)]
+        [InlineData(1f, 2f, 2.0)]
+        public void Camera_subjects_are_as_tall_as_their_scale_times_the_model_height(float scale, float model, double expected)
+            => Assert.Equal(expected, TransitionData.CameraSubjectHeight(scale, model), 2);
 
         [Theory]
         [InlineData(0f)]
@@ -187,7 +200,12 @@ namespace Simulant.Tests
         [InlineData(float.NaN)]
         [InlineData(100f)]
         public void Camera_subject_height_falls_back_when_the_scale_is_not_plausible(float scale)
-            => Assert.Equal(TransitionData.CameraDefaultHeight, TransitionData.CameraSubjectHeight(scale));
+            => Assert.Equal(TransitionData.CameraDefaultHeight, TransitionData.CameraSubjectHeight(scale, TransitionData.PandoraModelHeight));
+
+        [Fact]
+        public void The_default_height_is_a_scale_three_and_a_half_boss()
+            // 使用者實測（2026-12-15）：瞄 4.8～5.2 米時特寫對到潘多拉的腰，推論實際身高約 8 米。
+            => Assert.InRange(TransitionData.CameraDefaultHeight, 7.5f, 8.5f);
 
         [Fact]
         public void Orbs_circle_counterclockwise_seen_from_above_and_stay_opposite()

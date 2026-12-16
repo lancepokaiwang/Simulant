@@ -225,6 +225,12 @@ namespace Simulant.Content.U7a.Data
         internal const double PandoraSpawnAt = 11.0;
 
         /// <summary>
+        /// 潘多拉在隱藏中提早幾秒移到場中（連模型位置一起寫），出現後幾秒核對模型位置。〔自訂〕
+        /// 繁中服分支（2026-12-15，使用者回報潘多拉出現在北邊很遠的地方）：出現時才移動的話模型會留在待命點。
+        /// </summary>
+        internal const double PandoraPlaceLead = 0.5, PandoraModelCheckDelay = 0.3;
+
+        /// <summary>
         /// 潘多拉擺姿勢：臺詞 61 號「啊——！」時爆發（影片 01:34），33 號之前拔雙劍（影片 01:42）。
         /// 用 P5 招式的動作代替〔遊戲資料〕：3208＝mon_sp008（潘朵拉魔盒）、3206＝mon_sp006（雙劍技）；像不像是〔推論〕，待實測。
         /// </summary>
@@ -239,7 +245,8 @@ namespace Simulant.Content.U7a.Data
         // 遊戲鏡頭只能繞著本機角色的注視點轉，所以每個分鏡都是「從玩家背後、隔著玩家看對象的某個高度」，
         // 拉近用縮小視角（FoV）。
         // 對象的高度：第一版用模型的 GameObject.Height，實測首領都只有約 1 米（日誌 2026-12-15：希瓦·米特隆 0.98、縮放 3.50），
-        // 不是畫面上的身高，鏡頭因此一直對著首領腳邊（使用者回報「一直看地板」）。改用縮放×人的身高（CameraSubjectHeight）。
+        // 不是畫面上的身高，鏡頭因此一直對著首領腳邊（使用者回報「一直看地板」）。改用縮放×模型高度（CameraSubjectHeight）。
+        // 第三版先用 1.6 米（人的身高）當模型高度，使用者回報特寫「焦點全是潘多拉的腰」；改用遊戲資料 ModelChara 的模型高度（約 2.3 米）。
         // 以下分鏡依過場分析報告排，時間是影片換算的〔推論〕，距離、視角、高度比例是〔自訂〕。
 
         /// <summary>分鏡看的對象。</summary>
@@ -249,18 +256,22 @@ namespace Simulant.Content.U7a.Data
         /// <summary>開始控制鏡頭（全員擊倒之後，玩家不會再走動）與還原鏡頭的時間。〔自訂〕</summary>
         internal const double CameraStartAt = 9.8, CameraFinishAt = 76.6;
 
-        /// <summary>縮放 1 的人形模型身高（米）。〔推論：中原之民約 1.6 米，首領的模型是人形，縮放是遊戲資料〕</summary>
-        internal const float CameraHumanHeight = 1.6f;
+        /// <summary>
+        /// 縮放 1 時的模型高度（米）。〔遊戲資料〕ModelChara 的 Unknown1：希瓦·米特隆（BNpcBase 17833 → ModelChara 4375，m0640）2.25455、
+        /// 暗之巫女（17835 → 3057）2.3899、潘多拉（17839 → 4293，m0914）2.28399。這一欄是模型高度是〔推論〕：
+        /// 換算潘多拉約 8 米，和使用者實測（瞄 4.8～5.2 米時特寫對到腰）相符。
+        /// </summary>
+        internal const float UsurperModelHeight = 2.25455f, OracleModelHeight = 2.3899f, PandoraModelHeight = 2.28399f;
 
-        /// <summary>讀不到縮放時用的身高（米），等於縮放 3.5 的首領。〔推論〕</summary>
-        internal const float CameraDefaultHeight = 3.5f * CameraHumanHeight;
+        /// <summary>讀不到縮放時用的身高（米），等於縮放 3.5 的潘多拉。〔推論〕</summary>
+        internal const float CameraDefaultHeight = 3.5f * PandoraModelHeight;
 
         /// <summary>場中（光球、光核）的參考高度（米）；分鏡用它的比例取高度。〔自訂，沿用第二版〕</summary>
         internal const float CameraCenterHeight = 8f;
 
-        /// <summary>縮放 scale 的對象在畫面上的身高（米）；縮放不合理時用 CameraDefaultHeight。</summary>
-        internal static float CameraSubjectHeight(float scale)
-            => !float.IsNaN(scale) && scale >= 0.1f && scale <= 20f ? scale * CameraHumanHeight : CameraDefaultHeight;
+        /// <summary>縮放 scale、模型高度 modelHeight 的對象在畫面上的身高（米）；縮放不合理時用 CameraDefaultHeight。</summary>
+        internal static float CameraSubjectHeight(float scale, float modelHeight)
+            => !float.IsNaN(scale) && scale >= 0.1f && scale <= 20f ? scale * modelHeight : CameraDefaultHeight;
 
         /// <summary>演出時放寬的鏡頭限制（只放寬，結束時還原）。〔自訂〕</summary>
         internal static readonly CameraLimits CameraLimits = new CameraLimits { MinFoV = 0.1f, MaxFoV = 1.0f, MinDistance = 1.0f, MaxDistance = 30f };

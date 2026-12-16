@@ -564,6 +564,15 @@ namespace Simulant.Content.U7a.Presets
                 orbs[0].ActorSetPos(new Vector3(Center, 0), 0);
                 orbs[0].ExecuteActionEffect((uint)ActionId.爆炸_光球, orbs[0], 0, null, 1, 0.6f);
             }, "P4→P5：光球相撞、閃光（推論）");
+            // 繁中服分支（2026-12-15，使用者回報潘多拉出現在北邊很遠的地方、鏡頭拉近時場中沒有東西）：
+            // 重播紀錄裡她的位置在出現時已經是場中，但模型留在待命點（場中往北 300 米）——推論隱藏中的角色收到位置封包時模型不會跟著移動。
+            // 改成先在隱藏中移到場中，連模型的位置一起寫（PlaceWithModel），出現時再寫一次並核對。
+            At(TransitionData.PandoraAppearsAt - TransitionData.PandoraPlaceLead, () =>
+            {
+                var pandora = Scene.Pandora;
+                if (Active(pandora) && !p5.RevealedByTransition)
+                    PlaceWithModel(pandora, Center, 0);
+            }, "P4→P5：潘多拉在隱藏中移到場中");
             At(TransitionData.PandoraAppearsAt, () =>
             {
                 if (Active(orbs[0]))
@@ -579,12 +588,15 @@ namespace Simulant.Content.U7a.Presets
                     _host.LogVerbose("【全程】潘多拉還沒生成，P5 開始時才出現。");
                     return;
                 }
-                pandora.ActorSetPos(new Vector3(Center, 0), 0);
+                PlaceWithModel(pandora, Center, 0);
                 pandora.EnableDraw();
+                // 7747＝warp/warp_end，首領瞬移出現的特效〔遊戲資料〕（同原作者 P2「本體在中央顯現」）；使用者要求出現時帶特效。
                 Play(pandora, TransitionData.AppearTimeline);
                 p5.RevealedByTransition = true;
                 _transitionSpeaker = pandora;
-            }, "P4→P5：潘多拉在場中出現（推論）");
+                Scheduler.ScheduleAfter(TransitionData.PandoraModelCheckDelay, () => CheckModelPosition(pandora, "潘多拉", Center),
+                    "P4→P5：核對潘多拉的模型位置");
+            }, "P4→P5：潘多拉瞬移到場中出現（推論）");
             At(TransitionData.PandoraBurstAt, () =>
             {
                 if (Active(Scene.Pandora) && p5.RevealedByTransition)
@@ -597,6 +609,51 @@ namespace Simulant.Content.U7a.Presets
             }, "P4→P5：潘多拉拔劍（推論）");
             if (TransitionCamera)
                 At(TransitionData.CameraStartAt, () => StartTransitionCamera(zeroAt, usurper, oracle, orbs), "P4→P5：鏡頭演出開始（實驗性）");
+        }
+
+        /// <summary>
+        /// 送位置封包之後，再直接把實體與模型（DrawObject）的位置與面向寫成同一點（EntityBase.Pos3D／Heading 的寫法）。
+        /// 繁中服分支（2026-12-15）：隱藏中的角色只送位置封包時，模型會留在原地〔推論，見 PlayP4ToP5 的潘多拉出現〕。
+        /// </summary>
+        private void PlaceWithModel(SimActor actor, Vector2 position, float heading)
+        {
+            var target = new Vector3(position, 0);
+            actor.ActorSetPos(target, heading);
+            try
+            {
+                actor.Entity.Pos3D = target;
+                actor.Entity.Heading = heading;
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("【全程】同步模型位置失敗：" + error.Message);
+            }
+        }
+
+        /// <summary>出現後核對模型（DrawObject）的位置，在日誌記一筆；離預期超過 1 米時再同步一次。</summary>
+        private void CheckModelPosition(SimActor actor, string label, Vector2 expected)
+        {
+            if (actor == null || !actor.IsActive)
+                return;
+            try
+            {
+                var draw = actor.Entity.Native.DrawObject;
+                if (draw.IsNull())
+                {
+                    _host.LogVerbose($"【全程】{label}的模型還沒建立。");
+                    return;
+                }
+                Vector3 model = draw.Position;
+                var offset = (new Vector2(model.X, model.Z) - expected).Length();
+                _host.LogVerbose(FormattableString.Invariant(
+                    $"【全程】{label}的模型位置 ({model.X:F1}, {model.Z:F1})，離預期 {offset:F1} 米{(offset > 1 ? "，重新同步" : "")}。"));
+                if (offset > 1)
+                    PlaceWithModel(actor, expected, actor.Heading);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"【全程】讀不到{label}的模型位置：{error.Message}");
+            }
         }
 
         // P4→P5 的鏡頭演出（繁中服分支，2026-12-15）；模擬中止時在 OnStop 還原。
@@ -624,8 +681,8 @@ namespace Simulant.Content.U7a.Presets
             var original = camera.OriginalPose;
             var logged = new HashSet<SimActor>();
 
-            // 對象的地面位置換成遊戲座標（X 東、Y 上、Z 南）；身高用縮放×人的身高（TransitionData.CameraSubjectHeight）。
-            CameraSubject? Of(SimActor actor, string label)
+            // 對象的地面位置換成遊戲座標（X 東、Y 上、Z 南）；身高用縮放×模型高度（TransitionData.CameraSubjectHeight）。
+            CameraSubject? Of(SimActor actor, string label, float modelHeight)
             {
                 if (actor == null || !actor.IsActive)
                     return null;
@@ -643,7 +700,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     var native = actor.Entity.Native;
                     float scale = native.Scale;
-                    height = TransitionData.CameraSubjectHeight(scale);
+                    height = TransitionData.CameraSubjectHeight(scale, modelHeight);
                     if (logged.Add(actor))
                     {
                         float field = native.Height;
@@ -663,13 +720,13 @@ namespace Simulant.Content.U7a.Presets
                 switch (subject)
                 {
                     case TransitionData.CameraSubjectUsurper:
-                        return Of(usurper, "希瓦·米特隆");
+                        return Of(usurper, "希瓦·米特隆", TransitionData.UsurperModelHeight);
                     case TransitionData.CameraSubjectOracle:
-                        return Of(oracle, "暗之巫女");
+                        return Of(oracle, "暗之巫女", TransitionData.OracleModelHeight);
                     case TransitionData.CameraSubjectBossPair:
                     {
-                        var a = Of(usurper, "希瓦·米特隆");
-                        var b = Of(oracle, "暗之巫女");
+                        var a = Of(usurper, "希瓦·米特隆", TransitionData.UsurperModelHeight);
+                        var b = Of(oracle, "暗之巫女", TransitionData.OracleModelHeight);
                         if (!a.HasValue || !b.HasValue)
                             return a ?? b;
                         return new CameraSubject
@@ -680,12 +737,13 @@ namespace Simulant.Content.U7a.Presets
                     }
                     case TransitionData.CameraSubjectCenter:
                     {
-                        var core = Of(orbs[0], "光球");
+                        // 光球只取地面高度，身高用 CameraCenterHeight。
+                        var core = Of(orbs[0], "光球", 1f);
                         var ground = core?.Ground.Y ?? 0;
                         return new CameraSubject { Ground = new Vector3(Center.X, ground, Center.Y), Height = TransitionData.CameraCenterHeight };
                     }
                     case TransitionData.CameraSubjectPandora:
-                        return Of(Scene.Pandora, "潘多拉");
+                        return Of(Scene.Pandora, "潘多拉", TransitionData.PandoraModelHeight);
                     default:
                         return null;
                 }
