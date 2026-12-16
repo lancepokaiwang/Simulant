@@ -119,6 +119,8 @@
 		<Compile Include="..\Simulant\Simulation\Mechanics\SimMechanicFailedException.cs" Link="Linked\SimMechanicFailedException.cs" />
 		<!-- 絕亞 P1 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP1Data.cs" Link="Linked\TeaP1Data.cs" />
+		<!-- 絕亞 P4 -->
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaP4Data.cs" Link="Linked\TeaP4Data.cs" />
 	</ItemGroup>
 
 </Project>

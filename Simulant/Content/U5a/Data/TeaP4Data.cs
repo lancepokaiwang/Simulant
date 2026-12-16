@@ -1,0 +1,741 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.U5a.Data
+{
+    /// <summary>
+    /// 絕亞 P4（完美亞歷山大）的時間、站位與點名規則（繁中服分支新增，2026-12-16）。只做計算，不碰遊戲，單元測試直接連結這個檔案。
+    /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔的第 6 次開怪（打到 P4 時間切的完整一場）。
+    /// 時間一律以 P4 的零點（P4 音樂 2D6，記錄檔 581.68，見 TeaSchedule.P4）為 0 秒。
+    /// 座標：x 往東、y 往南，場地中心 (100, 100)。「方位角」是從北順時針量的角度（北 0°、東 90°、南 180°、西 270°）。
+    /// 小隊位置的編號同 Role8：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4。
+    /// </summary>
+    internal static class TeaP4Data
+    {
+        internal static readonly Vector2 Center = new Vector2(100, 100);
+        internal const int MT = 0, ST = 1, H1 = 2, H2 = 3, D1 = 4, D2 = 5, D3 = 6, D4 = 7;
+        internal const int PartySize = 8;
+
+        // ── 共用的幾何 ──
+
+        /// <summary>以場地中心為原點、方位角 bearing 度、距離 radius 的位置。</summary>
+        internal static Vector2 Compass(double bearing, double radius)
+        {
+            var radians = bearing * Math.PI / 180;
+            return Center + new Vector2((float)(radius * Math.Sin(radians)), (float)(-radius * Math.Cos(radians)));
+        }
+
+        /// <summary>位置相對場地中心的方位角（0～360 度）。</summary>
+        internal static double BearingOf(Vector2 position)
+        {
+            var offset = position - Center;
+            var degrees = Math.Atan2(offset.X, -offset.Y) * 180 / Math.PI;
+            return degrees < 0 ? degrees + 360 : degrees;
+        }
+
+        /// <summary>繞場地中心順時針（北→東→南）轉 degrees 度。</summary>
+        internal static Vector2 Rotate(Vector2 position, double degrees)
+        {
+            var radians = degrees * Math.PI / 180;
+            var cos = Math.Cos(radians);
+            var sin = Math.Sin(radians);
+            var offset = position - Center;
+            return Center + new Vector2((float)(offset.X * cos - offset.Y * sin), (float)(offset.X * sin + offset.Y * cos));
+        }
+
+        /// <summary>ACT 的面向：從 from 看向 to（0 朝南、π/2 朝東）。</summary>
+        internal static float HeadingTo(Vector2 from, Vector2 to) => (float)Math.Atan2(to.X - from.X, to.Y - from.Y);
+
+        /// <summary>隨機排列：回傳 0～count-1 的一個排列（Fisher–Yates）。</summary>
+        internal static int[] Shuffle(Random random, int count)
+        {
+            var result = Enumerable.Range(0, count).ToArray();
+            for (var i = count - 1; i > 0; i--)
+            {
+                var j = random.Next(i + 1);
+                var swap = result[i];
+                result[i] = result[j];
+                result[j] = swap;
+            }
+            return result;
+        }
+
+        // ── 轉場與開場 ──
+
+        // 臺詞〔記錄檔〕267 行：24013 至尊亞歷山大 6.00、24014 殘暴正義號 14.59、24015 巡航驅逐者 33.59、24016 完美亞歷山大 48.14。
+        internal const double LineAlexanderPrimeAt = 6.00, LineBruteJusticeAt = 14.59, LineCruiseChaserAt = 33.59, LineMergedAt = 48.14;
+        /// <summary>〔記錄檔〕場地效果：2.00 槽位 3、46.72 槽位 4（播放 2、保存 1）。</summary>
+        internal const double ArenaEffect3At = 2.00, ArenaEffect4At = 46.72;
+        /// <summary>〔記錄檔〕副本控制器 80000009（完美亞歷山大出現）50.68；可選中 51.70。</summary>
+        internal const double BossAppearsAt = 50.68, TargetableAt = 51.70;
+        /// <summary>〔記錄檔〕P3 結尾的神聖審判給全員 57 秒的擊倒（575.80～575.98 起），P4 的 51.4 秒左右解除。單獨練習時從 0 秒補上。</summary>
+        internal const double KnockdownEndsAt = 51.39;
+
+        /// <summary>〔記錄檔〕完美亞歷山大的普攻（4A8B）時間；打的是當時的一仇。沒有判定，只有演出。</summary>
+        internal static readonly double[] AutoAttackAt =
+        {
+            56.75, 59.78, 66.84, 86.13, 89.17, 95.24, 101.32, 104.36, 107.40, 178.37, 181.41,
+            259.98, 275.30, 278.34, 286.47, 289.51, 292.55, 300.58, 317.96, 320.99, 324.03, 327.06,
+            334.16, 337.20, 340.23, 348.27, 351.31,
+        };
+
+        /// <summary>
+        /// 可選中之後到終審判決之前的站位〔記錄檔〕640（P4 58.3 秒）：MT 在北邊拉住首領、ST 在西邊，其他人在南邊排成一列。
+        /// </summary>
+        internal static readonly Vector2[] OpeningSpots =
+        {
+            new Vector2(100.1f, 93.5f), new Vector2(92.9f, 99.2f), new Vector2(100.2f, 103.6f), new Vector2(99.8f, 108.3f),
+            new Vector2(100.1f, 101.5f), new Vector2(100.0f, 110.8f), new Vector2(99.8f, 107.2f), new Vector2(99.8f, 110.1f),
+        };
+
+        /// <summary>
+        /// 平常輸出的站位：坦克在首領北邊（〔記錄檔〕加重誅罰時兩位坦克在 (99～100.4, 88.9～90.2)），其他人在南邊
+        /// （〔記錄檔〕(100, 108～111)，這裡左右稍微分開〔自訂〕）。
+        /// </summary>
+        internal static readonly Vector2[] UptimeSpots =
+        {
+            new Vector2(100.0f, 90.5f), new Vector2(100.8f, 90.0f), new Vector2(98.8f, 109.0f), new Vector2(101.2f, 109.0f),
+            new Vector2(98.2f, 110.4f), new Vector2(101.8f, 110.4f), new Vector2(99.4f, 111.2f), new Vector2(100.6f, 111.2f),
+        };
+
+        // ── 終審判決 ──
+
+        // 〔記錄檔〕讀條 61.84（3.7 秒，結算 65.82）；判決的狀態 66.58（10 秒）；第一道命令讀條 68.99、判定 73.05；
+        // 強制移動 76.53～81.53（5 秒）；第二道命令讀條 80.14、判定 84.20。命令讀條 3.7 秒，讀完 0.09 秒後判定。
+        internal const double VerdictCastAt = 61.84, VerdictEffectAt = 65.82, VerdictStatusAt = 66.58;
+        internal const double VerdictCommand1CastAt = 68.99, VerdictCommand1At = 73.05;
+        internal const double VerdictMarchAt = 76.53;
+        internal const double VerdictCommand2CastAt = 80.14, VerdictCommand2At = 84.20;
+        /// <summary>命令讀條結束到判定的秒數〔記錄檔〕72.96→73.05、84.11→84.20。</summary>
+        internal const double CommandCastSeconds = 3.7, CommandEffectDelay = 3.97;
+
+        /// <summary>終審判決的分工：橘色誘導（接觸保護）、紫色誘導（逃亡監察）、橘色三人（接觸禁止）、紫色三人（逃亡禁止）。</summary>
+        internal enum VerdictRole
+        {
+            OrangeBait,
+            PurpleBait,
+            Orange,
+            Purple,
+        }
+
+        /// <summary>隨機分配終審判決（〔記錄檔〕一場只有一個樣本，分配是隨機的〔推論〕）。回傳每個位子的分工。</summary>
+        internal static VerdictRole[] VerdictRoles(Random random)
+        {
+            var pool = new[]
+            {
+                VerdictRole.OrangeBait, VerdictRole.PurpleBait, VerdictRole.Orange, VerdictRole.Orange, VerdictRole.Orange,
+                VerdictRole.Purple, VerdictRole.Purple, VerdictRole.Purple,
+            };
+            var order = Shuffle(random, PartySize);
+            return order.Select(index => pool[index]).ToArray();
+        }
+
+        internal static bool IsOrange(VerdictRole role) => role == VerdictRole.OrangeBait || role == VerdictRole.Orange;
+
+        /// <summary>
+        /// 〔記錄檔〕這一隊的打法：橘色誘導先到北邊 (100, 86)，強制移動開始時再往北退 4 米；紫色誘導站南邊；其他六人站在紫色誘導北邊 2 米。
+        /// 強制移動時，橘色三人往橘色誘導（北）走、紫色三人背向紫色誘導（也是往北）走，都走 20 米停在場地北半。
+        /// </summary>
+        internal static readonly Vector2 VerdictOrangeBaitSpot = new Vector2(100, 86);
+        internal static readonly Vector2 VerdictOrangeBaitRetreat = new Vector2(100, 82);
+        internal static readonly Vector2 VerdictPurpleBaitSpot = new Vector2(100, 112.5f);
+        internal static readonly Vector2 VerdictCrowdSpot = new Vector2(100, 110.5f);
+
+        internal static Vector2 VerdictSpot(VerdictRole role)
+        {
+            switch (role)
+            {
+                case VerdictRole.OrangeBait:
+                    return VerdictOrangeBaitSpot;
+                case VerdictRole.PurpleBait:
+                    return VerdictPurpleBaitSpot;
+                default:
+                    return VerdictCrowdSpot;
+            }
+        }
+
+        /// <summary>
+        /// 強制移動：5 秒走 20 米〔推論〕（記錄檔裡 5 秒內約走了 20 米），方向在開始時固定〔推論〕。
+        /// 實際上是被迫一直往前走、可以轉向；模擬器用一段直線位移近似。
+        /// </summary>
+        internal const float MarchDistance = 20, MarchSeconds = 5;
+        /// <summary>橘色碰到橘色誘導就陣亡的距離〔推論〕：兩個角色的中心距離 1 米以內算碰到。</summary>
+        internal const float ContactDistance = 1.0f;
+
+        /// <summary>強制移動的方向（ACT 面向）：toward 為 true 時朝 source 走（橘色），否則背向 source（紫色）。兩者重疊時往北。</summary>
+        internal static float MarchHeading(Vector2 position, Vector2 source, bool toward)
+        {
+            var direction = toward ? source - position : position - source;
+            if (direction.LengthSquared() < 1e-4f)
+                return (float)Math.PI;
+            return (float)Math.Atan2(direction.X, direction.Y);
+        }
+
+        internal static Vector2 MarchEnd(Vector2 position, Vector2 source, bool toward)
+        {
+            var heading = MarchHeading(position, source, toward);
+            return position + new Vector2((float)Math.Sin(heading), (float)Math.Cos(heading)) * MarchDistance;
+        }
+
+        // ── 制導（個體斷罪／群體斷罪）──
+
+        // 〔記錄檔〕第一次讀條 91.31（2.7 秒，同時點名），結算 96.41；第二次讀條 97.47，結算 102.57。
+        internal const double Guidance1CastAt = 91.31, Guidance1At = 96.41, Guidance2CastAt = 97.47, Guidance2At = 102.57;
+        internal const double GuidanceCastSeconds = 2.7, GuidanceEffectDelay = 2.99;
+        /// <summary>個體斷罪（分散）、群體斷罪（分攤）的半徑〔記錄檔〕技能表 6 米；附加 3.96 秒魔法受傷加重。</summary>
+        internal const float GuidanceRadius = 6;
+
+        /// <summary>個體斷罪（分散）每個位子的站位〔記錄檔〕678.09 結算時各人的位置（兩兩相距 7.6 米以上）。</summary>
+        internal static readonly Vector2[] GuidanceSpreadSpots =
+        {
+            new Vector2(99.2f, 92.2f), new Vector2(90.2f, 96.0f), new Vector2(106.5f, 94.6f), new Vector2(101.3f, 102.3f),
+            new Vector2(95.5f, 109.4f), new Vector2(105.9f, 111.9f), new Vector2(83.6f, 105.0f), new Vector2(113.3f, 106.3f),
+        };
+
+        /// <summary>群體斷罪（兩組分攤）：坦克與治療在北、DPS 在南〔記錄檔〕684.25 結算時兩組的位置。</summary>
+        internal static readonly Vector2 GuidanceNorthStack = new Vector2(100.7f, 93.5f);
+        internal static readonly Vector2 GuidanceSouthStack = new Vector2(100.3f, 108.0f);
+
+        /// <summary>
+        /// 兩組分攤的分組：預設坦克與治療（MT、ST、H1、H2）北、DPS 南。兩個點名都在同一組時，編號較大的那位點名者
+        /// 和他的搭檔（MT↔D1、ST↔D2、H1↔D3、H2↔D4）交換〔推論〕（記錄檔那一場點名 ST、D4，不用換）。回傳每個位子是否站北邊。
+        /// </summary>
+        internal static bool[] GuidanceStackNorth(int first, int second)
+        {
+            var north = Enumerable.Range(0, PartySize).Select(slot => slot < 4).ToArray();
+            if (north[first] == north[second])
+            {
+                var mover = Math.Max(first, second);
+                var partner = mover ^ 4;
+                north[mover] = !north[mover];
+                north[partner] = !north[partner];
+            }
+            return north;
+        }
+
+        // ── 未來的分身（未來觀測α／β）──
+
+        /// <summary>分身出現的四個位置，由西往東排列。</summary>
+        internal enum CloneSpot
+        {
+            WestNorthWest,
+            NorthNorthWest,
+            NorthNorthEast,
+            EastNorthEast,
+        }
+
+        /// <summary>〔記錄檔〕分身在離中心 23.5 米、面向中心：西北偏西 (78.29, 91.01)、北偏西 (91.01, 78.29)、北偏東 (108.99, 78.29)、東北偏東 (121.71, 91.01)。</summary>
+        internal const double CloneRadius = 23.5;
+
+        internal static double CloneBearing(CloneSpot spot)
+        {
+            switch (spot)
+            {
+                case CloneSpot.WestNorthWest:
+                    return 292.5;
+                case CloneSpot.NorthNorthWest:
+                    return 337.5;
+                case CloneSpot.NorthNorthEast:
+                    return 22.5;
+                default:
+                    return 67.5;
+            }
+        }
+
+        internal static Vector2 ClonePosition(CloneSpot spot) => Compass(CloneBearing(spot), CloneRadius);
+        internal static float CloneHeading(CloneSpot spot) => HeadingTo(ClonePosition(spot), Center);
+
+        internal static string CloneName(CloneSpot spot)
+        {
+            switch (spot)
+            {
+                case CloneSpot.WestNorthWest:
+                    return "西北偏西";
+                case CloneSpot.NorthNorthWest:
+                    return "北偏西";
+                case CloneSpot.NorthNorthEast:
+                    return "北偏東";
+                default:
+                    return "東北偏東";
+            }
+        }
+
+        /// <summary>〔記錄檔〕四個分身（實體 B74～B77）在α的位置：東北偏東、北偏東、北偏西、西北偏西。</summary>
+        internal static readonly CloneSpot[] AlphaClones = { CloneSpot.EastNorthEast, CloneSpot.NorthNorthEast, CloneSpot.NorthNorthWest, CloneSpot.WestNorthWest };
+        /// <summary>〔記錄檔〕四個分身（實體 B74～B77）在β的位置：北偏東、東北偏東、北偏西、西北偏西。</summary>
+        internal static readonly CloneSpot[] BetaClones = { CloneSpot.NorthNorthEast, CloneSpot.EastNorthEast, CloneSpot.NorthNorthWest, CloneSpot.WestNorthWest };
+
+        internal static int CloneIndex(CloneSpot[] layout, CloneSpot spot) => Array.IndexOf(layout, spot);
+
+        /// <summary>〔記錄檔〕分身出現（播放 1E43）與消失（1E39）的動作編號。首領離場、回場也用同一組。</summary>
+        internal const uint AppearTimeline = 0x1E43, DisappearTimeline = 0x1E39;
+
+        // ── 未來觀測α ──
+
+        // 〔記錄檔〕4895 107.71；臺詞 24017 110.44；未來觀測α讀條 110.53（4.7 秒，結算 115.49，首領轉向南）；
+        // 場地效果與連線 116.61～116.65；分身出現 116.69；未來確定α讀條 118.66（21.7 秒，結算 140.64）。
+        internal const double Alpha4895At = 107.71, LineFutureAt = 110.44, AlphaCastAt = 110.53, AlphaEffectAt = 115.49;
+        internal const double AlphaVisionAt = 116.61, AlphaTetherAt = 116.65, AlphaClonesAt = 116.69;
+        internal const double AlphaConfirmCastAt = 118.66, AlphaConfirmSeconds = 21.7, AlphaConfirmEffectAt = 140.64;
+        // 未來的演出〔記錄檔〕：第一道命令 4898 讀條 123.75（0.7 秒，結算 124.74）、命中未來的自己 124.83；
+        // 污名 48A4 130.77、連帶 48A6 131.31、重罰 48A5 131.84；第二道命令 49AA 讀條 131.84（結算 132.83）、命中 133.63；
+        // 十字 489F 133.85、134.39、134.92。
+        internal const double AlphaFutureCommand1CastAt = 123.75, AlphaFutureCommand1EffectAt = 124.74, AlphaFutureCommand1At = 124.83;
+        internal const double AlphaFutureDefamationAt = 130.77, AlphaFutureSolidarityAt = 131.31, AlphaFutureSeverityAt = 131.84;
+        internal const double AlphaFutureCommand2CastAt = 131.84, AlphaFutureCommand2EffectAt = 132.83, AlphaFutureCommand2At = 133.63;
+        internal static readonly double[] AlphaFutureCrossAt = { 133.85, 134.39, 134.92 };
+        // 〔記錄檔〕分身消失 138.95、再出現 140.78；場地效果恢復 141.76；首領模型 141.80；首領不可選中 143.72、消失動作 143.81。
+        internal const double AlphaClonesFadeAt = 138.95, AlphaClonesBackAt = 140.78, AlphaVisionEndsAt = 141.76, AlphaModelResetAt = 141.80;
+        internal const double AlphaBossLeavesAt = 143.72, AlphaBossFadeAt = 143.81;
+        // 〔記錄檔〕現實：第一道命令 49AB 147.81、判定 147.86；污名 4860 150.84；連帶 4862 151.38；
+        // 重罰 4861、第二道命令 49AB、第一道十字 151.91，判定 151.96；第二、三道十字 152.45、152.98。
+        internal const double AlphaCommand1EffectAt = 147.81, AlphaCommand1At = 147.86;
+        internal const double AlphaDefamationAt = 150.84, AlphaSolidarityAt = 151.38, AlphaSeverityAt = 151.91;
+        internal const double AlphaCommand2EffectAt = 151.91, AlphaCommand2At = 151.96;
+        internal static readonly double[] AlphaCrossAt = { 151.91, 152.45, 152.98 };
+        // 〔記錄檔〕分身消失 156.99；首領回場、可選中 157.88，出現動作 157.97。
+        internal const double AlphaClonesLeaveAt = 156.99, AlphaBossReturnsAt = 157.88, AlphaBossAppearAt = 157.97;
+
+        /// <summary>〔記錄檔〕污名神判以點名者為中心半徑 30 米；連帶神判半徑 4 米分攤；十字聖禮臂長 100、寬 16。</summary>
+        internal const float DefamationRadius = 30, SolidarityRadius = 4, CrossLength = 100, CrossWidth = 16;
+
+        /// <summary>未來觀測α的分工：連帶（分攤）、污名（大圈）、重罰（單體）、無。</summary>
+        internal enum AlphaRole
+        {
+            Solidarity,
+            Defamation,
+            Severity,
+            None,
+        }
+
+        /// <summary>
+        /// 隨機分配α的分工：連帶 1、污名 1、重罰 3、無 3（〔記錄檔〕未來的 8 個分身各一種，依實體編號排列；實戰是隨機分配〔推論〕）。
+        /// </summary>
+        internal static AlphaRole[] AlphaRoles(Random random)
+        {
+            var pool = new[]
+            {
+                AlphaRole.Solidarity, AlphaRole.Defamation, AlphaRole.Severity, AlphaRole.Severity, AlphaRole.Severity,
+                AlphaRole.None, AlphaRole.None, AlphaRole.None,
+            };
+            return Shuffle(random, PartySize).Select(index => pool[index]).ToArray();
+        }
+
+        /// <summary>
+        /// α的安全分身：〔記錄檔〕那一場是北偏西（第二道命令也由它下達）。〔推論〕安全的只會是北邊兩個之一，
+        /// 第一道命令一律由東北偏東下達（記錄檔只有一場）。
+        /// </summary>
+        internal static readonly CloneSpot[] AlphaSafeCandidates = { CloneSpot.NorthNorthWest, CloneSpot.NorthNorthEast };
+        internal const CloneSpot AlphaFirstIssuer = CloneSpot.EastNorthEast;
+
+        /// <summary>
+        /// 十字聖禮的順序：安全分身以外的三個，由西往東〔記錄檔〕安全在北偏西時是西北偏西、北偏東、東北偏東；其他情況照同一個規則〔推論〕。
+        /// </summary>
+        internal static CloneSpot[] AlphaCrossOrder(CloneSpot safe)
+            => new[] { CloneSpot.WestNorthWest, CloneSpot.NorthNorthWest, CloneSpot.NorthNorthEast, CloneSpot.EastNorthEast }
+                .Where(spot => spot != safe).ToArray();
+
+        /// <summary>α的兩種分組：照記錄（重罰在順時針那側）、照攻略（左右相反）。</summary>
+        internal enum AlphaLayout
+        {
+            Record,
+            Guide,
+        }
+
+        /// <summary>
+        /// α現實時的站位：污名站在安全分身前面（同方位、離中心 17.5 米）；其他人到對面（安全方位＋180°），分兩組：
+        /// 〔記錄檔〕729.54：重罰組在對面方位＋10.4°、離中心 18 米，連帶與無在對面方位－4.6°、17.8 米
+        /// （從場地南邊看，重罰組在西、連帶組在東）。兩組相距只有 4.7 米，模擬器拉開成＋11°／－6°（約 5.3 米，連帶半徑 4 米）〔自訂〕。
+        /// 照攻略時兩組對調〔攻略〕。這些位置都不在三道十字聖禮裡，也在污名的 30 米外（單元測試檢查）。
+        /// 〔記錄檔〕那一場 ST（連帶）跑錯到重罰組，連帶神判打到重罰組三人，接著重罰神判讓他們陣亡。
+        /// </summary>
+        internal static Vector2 AlphaSpot(AlphaRole role, CloneSpot safe, AlphaLayout layout)
+        {
+            var safeBearing = CloneBearing(safe);
+            var far = safeBearing + 180;
+            const double clockwise = 11, counterClockwise = -6;
+            switch (role)
+            {
+                case AlphaRole.Defamation:
+                    return Compass(safeBearing, 17.5);
+                case AlphaRole.Severity:
+                    return Compass(far + (layout == AlphaLayout.Record ? clockwise : counterClockwise), 18.0);
+                default:
+                    return Compass(far + (layout == AlphaLayout.Record ? counterClockwise : clockwise), 17.8);
+            }
+        }
+
+        /// <summary>模擬隊員站α位置時的隨機偏移半徑〔自訂〕。</summary>
+        internal const float AlphaJitter = 0.45f;
+
+        /// <summary>「行動命令照攻略判定」時，模擬隊員在判定前往場地中心踏出的距離〔自訂〕（踏出去仍不能進十字聖禮，單元測試檢查）。</summary>
+        internal const float MotionStep = 1.0f;
+
+        internal static string AlphaRoleName(AlphaRole role)
+        {
+            switch (role)
+            {
+                case AlphaRole.Solidarity:
+                    return "連帶（分攤）";
+                case AlphaRole.Defamation:
+                    return "污名（大圈）";
+                case AlphaRole.Severity:
+                    return "重罰（單體）";
+                default:
+                    return "無";
+            }
+        }
+
+        // ── 加重誅罰 ──
+
+        /// <summary>〔記錄檔〕三次加重誅罰的讀條時間（2.7 秒）。</summary>
+        internal static readonly double[] PunishmentAt = { 163.15, 263.11, 302.72 };
+        /// <summary>
+        /// 〔記錄檔〕相對加重誅罰讀條：結算 2.99；三次分攤 6.16、7.23、8.30（打當時的一仇）；誅罰讀條 7.19（4.7 秒，目標是讀條開始時的一仇），
+        /// 結算 12.15（附加 30 秒物理受傷加重）；另一位坦克在誅罰讀條開始後 2.28 秒挑釁（第三次的記錄）。
+        /// </summary>
+        internal const double PunishmentEffectDelay = 2.99, PunishmentCastSeconds = 2.7;
+        internal static readonly double[] PunishmentStackDelays = { 6.16, 7.23, 8.30 };
+        internal const double PunishmentBusterCastDelay = 7.19, PunishmentBusterSeconds = 4.7, PunishmentBusterDelay = 12.15, PunishmentProvokeDelay = 9.47;
+        /// <summary>〔記錄檔〕加重誅罰分攤半徑 4、誅罰半徑 5；誅罰附加 30 秒物理受傷加重。</summary>
+        internal const float PunishmentStackRadius = 4, PunishmentBusterRadius = 5, PunishmentVulnerabilitySeconds = 30;
+        /// <summary>坦克分攤時的位置：一仇在首領北邊，另一位坦克貼著他〔記錄檔〕。誅罰前另一位坦克退到東北〔記錄檔〕896.56 ST (106.77, 91.23)。</summary>
+        internal static readonly Vector2 PunishmentTankSpot = new Vector2(100.0f, 90.4f);
+        internal static readonly Vector2 PunishmentPartnerSpot = new Vector2(100.9f, 90.0f);
+        internal static readonly Vector2 PunishmentStepAside = new Vector2(107.0f, 91.5f);
+
+        // ── 未來觀測β ──
+
+        // 〔記錄檔〕4895 182.61；未來觀測β讀條 185.42（4.7 秒，結算 190.39）；場地效果 191.50；連線 191.55；分身出現 191.59；
+        // 未來確定β讀條 193.56（34.7 秒，結算 228.53）。
+        internal const double Beta4895At = 182.61, BetaCastAt = 185.42, BetaEffectAt = 190.39;
+        internal const double BetaVisionAt = 191.50, BetaTetherAt = 191.55, BetaClonesAt = 191.59;
+        internal const double BetaConfirmCastAt = 193.56, BetaConfirmSeconds = 34.7, BetaConfirmEffectAt = 228.53;
+        // 未來的演出〔記錄檔〕：未來的自己之間的連線 203.58；489C（紫）205.45 與 206.66、489B（橘）206.66；連帶 48A6 207.78；
+        // 正義之躍 489D 208.67；制導 48A0 214.21；48A2 打兩位誘導的未來 216.31；拜火聖禮 489E 219.74。
+        internal const double BetaFutureTetherAt = 203.58, BetaFuturePurple1At = 205.45, BetaFutureColorsAt = 206.66;
+        internal const double BetaFutureSolidarityAt = 207.78, BetaFutureJumpAt = 208.67, BetaFutureGuidanceAt = 214.21;
+        internal const double BetaFutureBaitsAt = 216.31, BetaFutureDonutAt = 219.74;
+        // 〔記錄檔〕分身消失 224.74、再出現 228.67；場地效果恢復 229.65；首領模型 229.69；首領不可選中 231.61、消失動作 231.70。
+        internal const double BetaClonesFadeAt = 224.74, BetaClonesBackAt = 228.67, BetaVisionEndsAt = 229.65, BetaModelResetAt = 229.69;
+        internal const double BetaBossLeavesAt = 231.61, BetaBossFadeAt = 231.70;
+        // 〔記錄檔〕現實：判決（強制移動 5 秒、強制接近／禁止接近）233.61；強制接近／禁止接近解除 240.66；
+        // 誓約神判與連帶神判 240.74；正義之躍 241.73；制導 49AD 245.74；個體斷罪（分散）247.84；拜火聖禮 252.75。
+        internal const double BetaMarchAt = 233.61, BetaTethersEndAt = 240.66, BetaPairsAt = 240.74, BetaJumpAt = 241.73;
+        internal const double BetaGuidanceEffectAt = 245.74, BetaGuidanceAt = 247.84, BetaDonutAt = 252.75;
+        // 〔記錄檔〕分身消失 256.76；首領回場、可選中 257.79，出現動作 257.88。
+        internal const double BetaClonesLeaveAt = 256.76, BetaBossReturnsAt = 257.79, BetaBossAppearAt = 257.88;
+
+        /// <summary>〔記錄檔〕正義之躍半徑 10（物理受傷加重 4.96 秒）。拜火聖禮是月環，外徑 60（技能表），內徑沒有預兆可查〔推論〕6 米（記錄檔裡全員站在 2.8 米內）。</summary>
+        internal const float JumpRadius = 10, DonutInner = 6, DonutOuter = 60;
+        /// <summary>誓約神判：強制接近的兩人要在 5 米內、禁止接近的兩人要相距 30 米以上〔推論〕（記錄檔 3.4 米、32.3 米都通過）。</summary>
+        internal const float NearPairDistance = 5, FarPairDistance = 30;
+
+        /// <summary>
+        /// 未來觀測β的分工（編號）：0 紫色誘導（逃亡監察，被跳）、1 橘色誘導（接觸保護）、2 紫色無連線（被跳）、3 橘色無連線（連帶分攤）、
+        /// 4 紫色強制接近、5 橘色強制接近、6 紫色禁止接近（被跳）、7 橘色禁止接近。偶數是紫色、奇數是橘色。
+        /// 〔記錄檔〕那一場：MT 0、H1 1、D4 2、ST 3、D2 4、D3 5、D1 6、H2 7。
+        /// </summary>
+        internal static int[] BetaRoles(Random random) => Shuffle(random, PartySize);
+
+        internal static bool IsPurple(int betaRole) => betaRole % 2 == 0;
+        internal const int BetaPurpleBait = 0, BetaOrangeBait = 1, BetaSolidarity = 3;
+        internal static readonly int[] BetaNearPair = { 4, 5 };
+        internal static readonly int[] BetaFarPair = { 6, 7 };
+        /// <summary>被正義之躍跳的三人（紫色誘導、紫色無連線、紫色禁止接近），其他五人一起吃連帶分攤。</summary>
+        internal static readonly int[] BetaJumpRoles = { 0, 2, 6 };
+        internal static readonly int[] BetaStackRoles = { 1, 3, 4, 5, 7 };
+
+        internal static string BetaRoleName(int role)
+        {
+            switch (role)
+            {
+                case 0:
+                    return "紫色誘導（逃亡監察，之後站東邊被跳）";
+                case 1:
+                    return "橘色誘導（接觸保護，站北偏西）";
+                case 2:
+                    return "紫色無連線（往西走，之後在西邊被跳）";
+                case 3:
+                    return "橘色無連線（連帶分攤）";
+                case 4:
+                    return "紫色強制接近（和橘色強制接近一起分攤）";
+                case 5:
+                    return "橘色強制接近（和紫色強制接近一起分攤）";
+                case 6:
+                    return "紫色禁止接近（往西南走，之後在南邊被跳）";
+                default:
+                    return "橘色禁止接近（分攤組，和紫色禁止接近相距 30 米以上）";
+            }
+        }
+
+        /// <summary>
+        /// 強制移動前的站位〔記錄檔〕815.29：紫色誘導站東邊（離中心 16.7 米）；橘色誘導站北偏西的場邊；
+        /// 橘色三人與紫色強制接近站在紫色誘導西北約 2 米；紫色無連線站在紫色誘導正西 1.5 米；紫色禁止接近站在紫色誘導西南約 2.3 米。
+        /// 紫色背向紫色誘導走，所以紫色誘導和三位紫色的相對位置決定了他們的方向（西、西北、西南）。
+        /// </summary>
+        internal static Vector2 BetaStartSpot(int role)
+        {
+            switch (role)
+            {
+                case 0:
+                    return new Vector2(116.7f, 100.1f);
+                case 1:
+                    return new Vector2(92.0f, 82.7f);
+                case 2:
+                    return new Vector2(115.25f, 100.2f);
+                case 6:
+                    return new Vector2(115.2f, 101.8f);
+                default:
+                    return new Vector2(115.5f, 98.4f);
+            }
+        }
+
+        /// <summary>
+        /// 強制移動之後的站位〔記錄檔〕822.42～823.41：連帶分攤組（橘色誘導、橘色三人、紫色強制接近）在北 (98.5, 85.5)；
+        /// 紫色無連線到西邊場邊 (81.3, 100)、紫色禁止接近到南邊場邊 (100.5, 118.5)、紫色誘導留在東邊。
+        /// </summary>
+        internal static Vector2 BetaAfterMarchSpot(int role)
+        {
+            switch (role)
+            {
+                case 0:
+                    return BetaStartSpot(0);
+                case 2:
+                    return new Vector2(81.3f, 100.0f);
+                case 6:
+                    return new Vector2(100.5f, 118.5f);
+                default:
+                    return BetaStackSpot;
+            }
+        }
+
+        internal static readonly Vector2 BetaStackSpot = new Vector2(98.5f, 85.5f);
+
+        /// <summary>模擬的紫色四人站β起始位置的隨機偏移半徑〔自訂〕（強制移動的方向對位置很敏感，單元測試檢查走完仍在場內）。</summary>
+        internal const float BetaPurpleJitter = 0.05f;
+
+        /// <summary>
+        /// 正義之躍：每個分身跳離自己最遠的人〔記錄檔〕東北偏東→西邊的人、北偏西→南邊的人、西北偏西→東邊的人。
+        /// 回傳 positions 裡離 from 最遠的索引（null 表示已陣亡，不算）；都沒有時回傳 -1。
+        /// </summary>
+        internal static int Farthest(Vector2 from, IReadOnlyList<Vector2?> positions)
+        {
+            var best = -1;
+            var bestDistance = -1f;
+            for (var i = 0; i < positions.Count; i++)
+            {
+                if (!positions[i].HasValue)
+                    continue;
+                var distance = Vector2.DistanceSquared(from, positions[i].Value);
+                if (distance > bestDistance)
+                {
+                    best = i;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>β跳躍的三個分身（東北偏東、北偏西、西北偏西）；北偏東的分身下達制導。</summary>
+        internal static readonly CloneSpot[] BetaJumpers = { CloneSpot.EastNorthEast, CloneSpot.NorthNorthWest, CloneSpot.WestNorthWest };
+        internal const CloneSpot BetaGuidanceIssuer = CloneSpot.NorthNorthEast;
+
+        /// <summary>未來裡放拜火聖禮的分身出現在它原本位置的正對面、離中心 19 米〔記錄檔〕(117.5, 107.3)。</summary>
+        internal static Vector2 BetaFutureDonutSpot(CloneSpot jumper) => Compass(CloneBearing(jumper) + 180, 19);
+
+        /// <summary>
+        /// 個體斷罪（分散）的站位〔記錄檔〕829.52，那一場拜火聖禮的分身落在東邊（紫色誘導身上）：
+        /// 0 (116.7, 100.1)、1 (85.3, 89.2)、2 (81.6, 102.0)、3 (113.9, 88.5)、4 (106.1, 83.9)、5 (98.6, 84.7)、6 (103.6, 109.3)、
+        /// 7 (95.8, 91.0)（記錄是 (96.4, 90.5)，和 5 只差 6.15 米，模擬器挪開一點〔自訂〕）。
+        /// </summary>
+        internal static readonly Vector2[] BetaSpreadRecord =
+        {
+            new Vector2(116.7f, 100.1f), new Vector2(85.3f, 89.2f), new Vector2(81.6f, 102.0f), new Vector2(113.9f, 88.5f),
+            new Vector2(106.1f, 83.9f), new Vector2(98.6f, 84.7f), new Vector2(103.6f, 109.3f), new Vector2(95.8f, 91.0f),
+        };
+
+        /// <summary>
+        /// 個體斷罪的站位，依拜火聖禮分身的落點調整〔推論〕：把記錄的配置繞中心轉到落點的方位（記錄是東邊 90°），
+        /// 被那個分身跳的人站在落點不動，另外兩位被跳的人分到轉過去的兩個「被跳者位置」（取兩人走最遠的距離較小的分法）；
+        /// 分身跳到的人不是被跳的三人時，三人分到轉過去的三個位置。
+        /// donutRole 是拜火聖禮分身跳到的人的分工；jumpPositions 是三位被跳者（分工 0、2、6）跳躍時的位置。
+        /// </summary>
+        internal static Vector2[] BetaSpreadSpots(Vector2 donutLanding, int donutRole, IReadOnlyDictionary<int, Vector2> jumpPositions)
+        {
+            var rotation = BearingOf(donutLanding) - 90;
+            var spots = BetaSpreadRecord.Select(spot => Rotate(spot, rotation)).ToArray();
+            int[] movers;
+            Vector2[] targets;
+            if (BetaJumpRoles.Contains(donutRole))
+            {
+                // 記錄裡紫色誘導（分工 0）的位置轉過去之後就在落點，由被拜火聖禮分身跳的人站（站在落點不動）。
+                movers = BetaJumpRoles.Where(role => role != donutRole).ToArray();
+                targets = new[] { spots[2], spots[6] };
+                spots[donutRole] = donutLanding;
+            }
+            else
+            {
+                movers = BetaJumpRoles;
+                targets = new[] { spots[0], spots[2], spots[6] };
+            }
+            var assignment = BestAssignment(movers.Select(role => jumpPositions.TryGetValue(role, out var position) ? position : spots[role]).ToArray(), targets);
+            for (var i = 0; i < movers.Length; i++)
+                spots[movers[i]] = targets[assignment[i]];
+            return spots;
+        }
+
+        /// <summary>把 from 的每個人分到 to 的位置（數量相同、最多 3 個），讓走最遠的人走得最少；平手時總距離較小。</summary>
+        internal static int[] BestAssignment(IReadOnlyList<Vector2> from, IReadOnlyList<Vector2> to)
+        {
+            int[] best = null;
+            var bestMax = double.MaxValue;
+            var bestSum = double.MaxValue;
+            foreach (var permutation in Permutations(Enumerable.Range(0, to.Count).ToArray()))
+            {
+                double max = 0, sum = 0;
+                for (var i = 0; i < from.Count; i++)
+                {
+                    var distance = Vector2.Distance(from[i], to[permutation[i]]);
+                    max = Math.Max(max, distance);
+                    sum += distance;
+                }
+                if (max < bestMax - 1e-6 || Math.Abs(max - bestMax) <= 1e-6 && sum < bestSum)
+                {
+                    best = permutation;
+                    bestMax = max;
+                    bestSum = sum;
+                }
+            }
+            return best ?? Array.Empty<int>();
+        }
+
+        private static IEnumerable<int[]> Permutations(int[] items)
+        {
+            if (items.Length <= 1)
+            {
+                yield return items.ToArray();
+                yield break;
+            }
+            for (var i = 0; i < items.Length; i++)
+            {
+                var rest = items.Where((_, index) => index != i).ToArray();
+                foreach (var tail in Permutations(rest))
+                    yield return new[] { items[i] }.Concat(tail).ToArray();
+            }
+        }
+
+        /// <summary>
+        /// 群體斷罪（β的分攤版）的站位〔自訂〕：記錄檔那一場是分散，沒有分攤的樣本。點名兩位誘導〔推論〕（未來裡 48A2 打的是兩位誘導），
+        /// 紫色四人與橘色四人各一組，站在拜火聖禮落點往中心 7 米、左右各 4.5 米（兩組相距 9 米），讀完再進月環。
+        /// 回傳（紫色組、橘色組）的位置。
+        /// </summary>
+        internal static (Vector2 Purple, Vector2 Orange) BetaStackSpots(Vector2 donutLanding)
+        {
+            var inward = Center - donutLanding;
+            inward = inward.LengthSquared() < 1e-4f ? new Vector2(0, -1) : Vector2.Normalize(inward);
+            var tangent = new Vector2(-inward.Y, inward.X);
+            var middle = donutLanding + inward * 7;
+            return (middle + tangent * 4.5f, middle - tangent * 4.5f);
+        }
+
+        // ── 神聖大審判 ──
+
+        /// <summary>〔記錄檔〕兩次神聖大審判的讀條時間（2.7 秒，結算 +2.99）。</summary>
+        internal static readonly double[] GrandJudgmentAt = { 279.41, 327.87 };
+        internal const double GrandJudgmentEffectDelay = 2.99;
+        /// <summary>〔記錄檔〕相對讀條：三組預兆 6.12、8.09、10.10（讀條 1.2 秒）；爆炸 14.16、16.13、18.14（第 k 組預兆後 8.04 秒）。</summary>
+        internal static readonly double[] GrandJudgmentOmenDelays = { 6.12, 8.09, 10.10 };
+        internal static readonly double[] GrandJudgmentBlastDelays = { 14.16, 16.13, 18.14 };
+        /// <summary>〔記錄檔〕株連讀條 14.21（4.7 秒），結算 19.15；目標隨機（第一次 D1、第二次 D3）。目標陣亡時不發生（第一次 D1 被爆炸打死，沒有結算）。</summary>
+        internal const double BindingCastDelay = 14.21, BindingSeconds = 4.7, BindingDelay = 19.15;
+        internal const float BlastRadius = 6, BindingRadius = 6;
+
+        /// <summary>
+        /// 〔原作者〕P4神圣大审判.cs 的地火配置：北起五行、西起五列，座標 84～116、間隔 8 米；每個字是所屬的組
+        /// （第 4 行中間三格 (92,108)、(100,108)、(108,108) 依次是左、中、右）。〔記錄檔〕兩次的預兆位置都符合這個配置。
+        /// </summary>
+        internal static readonly string[] JudgmentLayout =
+        {
+            "左右中右左",
+            "中中右左右",
+            "右左左左中",
+            "中左中右右",
+            "左中右中左",
+        };
+
+        /// <summary>三組爆炸的六種順序〔原作者〕。〔記錄檔〕第一次是左右中、第二次是右中左，爆炸照預兆的順序。</summary>
+        internal static readonly string[] JudgmentOrders = { "左中右", "左右中", "中左右", "中右左", "右左中", "右中左" };
+
+        internal static Vector2 JudgmentCell(int row, int column) => new Vector2(84 + 8 * column, 84 + 8 * row);
+
+        internal static Vector2[] JudgmentGroup(char group)
+        {
+            var cells = new List<Vector2>();
+            for (var row = 0; row < 5; row++)
+                for (var column = 0; column < 5; column++)
+                    if (JudgmentLayout[row][column] == group)
+                        cells.Add(JudgmentCell(row, column));
+            return cells.ToArray();
+        }
+
+        /// <summary>〔記錄檔〕兩次都在首領南邊附近：第一次 (100,108)→(92,108)、第二次 (108,100)→(108,108)。</summary>
+        internal static readonly Vector2 JudgmentReference = new Vector2(100, 108);
+
+        /// <summary>走位只用離中心 19 米內的格子（電網 20 米）。</summary>
+        internal const float JudgmentUsableRadius = 19;
+
+        /// <summary>
+        /// 神聖大審判的走法〔記錄檔〕：先站在最後爆炸那一組的格子（Start），第一組爆炸後走到隔壁（8 米）第一組的格子（Then），
+        /// 在那裡吃株連分攤。兩次記錄都符合「Then 在首領南側（y ≥ 104）、兩格離 (100,108) 最近」〔推論〕，沒有這種格子時不限南側。
+        /// 四個角的格子在電網（20 米）外，不用〔推論〕。
+        /// </summary>
+        internal static (Vector2 Start, Vector2 Then) JudgmentRoute(string order)
+        {
+            var last = JudgmentGroup(order[2]).Where(cell => Vector2.Distance(cell, Center) <= JudgmentUsableRadius).ToArray();
+            var first = JudgmentGroup(order[0]).Where(cell => Vector2.Distance(cell, Center) <= JudgmentUsableRadius).ToArray();
+            var pairs = (from start in last
+                         from then in first
+                         where Math.Abs(Vector2.Distance(start, then) - 8) < 0.01f
+                         select (Start: start, Then: then)).ToArray();
+            var south = pairs.Where(pair => pair.Then.Y >= 104).ToArray();
+            var candidates = south.Length != 0 ? south : pairs;
+            return candidates.OrderBy(pair => Vector2.Distance(pair.Start, JudgmentReference) + Vector2.Distance(pair.Then, JudgmentReference))
+                .ThenBy(pair => pair.Then.Y).ThenBy(pair => pair.Then.X).First();
+        }
+
+        // ── 時間牢獄 ──
+
+        // 〔記錄檔〕4895 354.21；臺詞 24018 356.94；時空干涉讀條 357.03（4.7 秒，結算 361.98）；首領模型 363.14；
+        // 時間牢獄讀條 365.15（41.7 秒）→ 407.14 全員命中（時間切），同時換音樂 2C9。
+        internal const double Prison4895At = 354.21, LinePrisonAt = 356.94, PrisonInterferenceAt = 357.03, PrisonInterferenceEffectAt = 361.98;
+        internal const double PrisonModelAt = 363.14, PrisonCastAt = 365.15, PrisonCastSeconds = 41.7, PrisonHitAt = 407.14;
+
+        /// <summary>
+        /// 〔記錄檔〕八個格子依序亮起（367.07 起每 5 秒），亮起 8.04 秒後把站在格子上的人凍結（時間停止＋808 狀態）：
+        /// 東北 H1、東 ST、東南 H2、南 MT、西南 D3、西 D1、西北 D2，最後北 D4 在時間牢獄命中時。
+        /// 格子的位置與順序只有一場記錄，照記錄固定〔推論〕。格子本身的模型（EObj）沒有重現（記錄檔裡八個都在 (100,100)，無法還原位置）。
+        /// </summary>
+        internal static readonly int[] PrisonOrder = { H1, ST, H2, MT, D3, D1, D2, D4 };
+        internal static readonly Vector2[] PrisonCells =
+        {
+            new Vector2(108.57f, 92.09f), new Vector2(111.28f, 99.72f), new Vector2(108.72f, 108.26f), new Vector2(100.77f, 110.78f),
+            new Vector2(91.26f, 108.45f), new Vector2(88.06f, 99.93f), new Vector2(91.45f, 90.68f), new Vector2(99.96f, 85.71f),
+        };
+        internal static readonly string[] PrisonCellNames = { "東北", "東", "東南", "南", "西南", "西", "西北", "北" };
+        /// <summary>前七格亮起與凍結的時間〔記錄檔〕；第八格（北）沒有亮起的記錄，在時間牢獄命中時凍結。</summary>
+        internal static readonly double[] PrisonActivateAt = { 367.07, 372.07, 377.07, 382.07, 387.07, 392.07, 397.12 };
+        internal static readonly double[] PrisonFreezeAt = { 375.11, 380.11, 385.11, 390.11, 395.11, 400.11, 405.14 };
+        /// <summary>站在格子上的判定距離〔推論〕：格子的位置取自那一場站在上面的人，判定半徑取 3 米。</summary>
+        internal const float PrisonCellRadius = 3;
+
+        /// <summary>每個位子要站的格子（照記錄的分配）。</summary>
+        internal static int PrisonCellOf(int slot) => Array.IndexOf(PrisonOrder, slot);
+
+        // ── 首領血量的關鍵時間（不扣血，只供參考）──
+        // 〔記錄檔〕完美亞歷山大 7,535,109：654 秒 88.6%、697 秒 77.4%、740 秒 68.9%、811 秒 51.4%、850 秒 47.8%、900 秒 33.1%、
+        // 943 秒 16.1%、961 秒 8.6%、981 秒 3.0%，時間切時剩 97,381（1.29%）。可選中約 315 秒，需要約 23,900 DPS 才打得完。
+    }
+}
