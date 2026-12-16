@@ -60,6 +60,21 @@ namespace Simulant.Content.U7a.Presets
                 "首領傷害模式的扣血照血量上限的比例，食物加的耐力不影響會不會被打死。");
         }
 
+        private DamageScaler _practiceScaler;
+        private bool _practiceScalerReady;
+
+        /// <summary>
+        /// 繁中服分支（2026-12-16）：開場（BeginExercise，最上層預設）先算好練習者的倍率並顯示進食圖示，HookPlayerDamage 直接拿來用。
+        /// 沒勾依輸出扣血、示範模式、重播時不做（和 HookPlayerDamage 相同的條件；重播照紀錄水準，不顯示圖示）。
+        /// </summary>
+        private void PreparePracticeStats()
+        {
+            if (Embedded || !DamageActive || IsDemo || IsReplay || _practiceScalerReady)
+                return;
+            _practiceScaler = CreatePracticeScaler((uint)Scene.Party[Self].Entity.Job);
+            _practiceScalerReady = true;
+        }
+
         /// <summary>
         /// 練習者每一下的倍率。重播、讀不到裝備、或身上有這個職業不能穿的裝備（模擬切換了職業）時用紀錄的水準（你 = 參考），暴擊、直擊照紀錄的機率。
         /// 在副本的執行緒呼叫；讀裝備時會進遊戲的影格（RunInFrame）。不拋出例外。
