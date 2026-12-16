@@ -29,7 +29,8 @@ namespace Simulant.Content.U7a.Presets
         protected static CheckBoxOption DamageOption()
             => new CheckBoxOption(nameof(DamageMode), "依輸出扣血（要自己打出該位置的傷害）", false,
                 "勾選時，首領的血量照一份公開通關紀錄（FF Logs）那一場的輸出自動扣，你要用自己的攻擊打掉你那個位置的份；" +
-                "寵物與持續傷害自動扣。你的每一下傷害用紀錄裡打同一個首領、同職業同技能的平均（紀錄裡沒有你的職業時用該位置的平均）。" +
+                "寵物與持續傷害自動扣。你的每一下傷害用紀錄裡打同一個首領、同職業同技能的平均（紀錄裡沒有你的職業時用該位置的平均），" +
+                "再照你身上的裝備（同步到 ilvl 735）與下面選的食物換算，暴擊、直擊照你的機率隨機。" +
                 "首領在狂暴讀完前沒打掉就全滅。不勾選時照原本的時間播放血量。");
 
         // 查詢發生在玩家技能的執行緒，登記與移除發生在副本的執行緒。只用最上層預設的這一份。
@@ -64,6 +65,21 @@ namespace Simulant.Content.U7a.Presets
                 // 傷害降低、破滅刻印（死亡刻印）都是造成的傷害降低 90%（使用者說明）。
                 return OutputFactor(slot) < 1 ? (uint)(amount * DamageDownFactor) : amount;
             };
+            // 繁中服分支（2026-12-16，使用者選 B）：上面的紀錄平均再乘上你的屬性和紀錄的比值、暴擊與直擊（照機率隨機）、±5% 浮動。
+            // 讀不到職業資料時 scaler 為 null，維持紀錄的平均（不擲骰）。見 U7aPreset.Stats.cs。
+            var scaler = CreatePracticeScaler(job);
+            if (scaler != null)
+            {
+                var random = new Random();
+                Scene.EntityManager.PlayerDamageRoll = (source, action, target, amount, flags) =>
+                {
+                    (double Multiplier, bool Crit, bool DirectHit) roll;
+                    lock (random)
+                        roll = scaler.Roll(random, (flags & 0x20) != 0, (flags & 0x40) != 0);
+                    var scaled = (uint)Math.Max(1, Math.Round(amount * roll.Multiplier));
+                    return (scaled, (byte)(flags | (roll.Crit ? 0x20 : 0) | (roll.DirectHit ? 0x40 : 0)));
+                };
+            }
             Scene.EntityManager.PlayerDamageApplied = (source, action, target, amount) =>
             {
                 if (root._damageTargets.TryGetValue(target.Id, out var entry))

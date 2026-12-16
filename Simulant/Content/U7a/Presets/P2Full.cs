@@ -51,6 +51,7 @@ namespace Simulant.Content.U7a.Presets
         {
             Role8Option(),
             DamageOption(),
+            FoodOption(),
             IncomingOption(),
             new CheckBoxOption(nameof(JpStyle), "日野打法", true,
                 "勾選時各段都用日野打法：鑽石星塵與鏡中奇遇的「日野打法」、光之失控的「日野」解法、鏡子對稱時原地順時針找紅鏡。" +
