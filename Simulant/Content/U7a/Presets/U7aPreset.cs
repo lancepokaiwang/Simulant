@@ -140,13 +140,21 @@ namespace Simulant.Content.U7a.Presets
                         {
                             shown.EnableDraw();
                             // 繁中服分支（2026-12-15，轉場演出）：換階段時首領出場播 7747（warp_end）〔推論，同原作者冰巫女重新出現的做法〕。
-                            Play(shown, TransitionData.AppearTimeline);
+                            // 轉場演出已經在零點前讓首領出場的話（P4→P5 的潘多拉）不再播一次。
+                            if (!RevealedByTransition)
+                                Play(shown, TransitionData.AppearTimeline);
                         }
                     Scheduler.PlayAt(Guard(BuildExercise(), () => !_embedCancelled), Origin, Scheduler.ElapsedSeconds);
                     started?.Invoke();
                 }, Name + "：階段開始"));
             });
         }
+
+        /// <summary>
+        /// 整場串接時，轉場演出已經在零點前把本階段的首領顯示出來（繁中服分支，2026-12-15：P4→P5 的潘多拉，見 全程.PlayP4ToP5）。
+        /// 為 true 時零點只確保顯示，不再播出場動作。
+        /// </summary>
+        internal bool RevealedByTransition { get; set; }
 
         /// <summary>整場串接時，本階段開始的那一刻要顯示的實體（其餘由本階段自己顯示）。預設是主首領。</summary>
         protected virtual IEnumerable<SimActor> TransitionRevealed()

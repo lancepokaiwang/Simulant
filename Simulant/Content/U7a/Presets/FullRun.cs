@@ -325,11 +325,15 @@ namespace Simulant.Content.U7a.Presets
             var name = PhaseNames[index];
             // 下一個階段的零點（排程器的絕對秒數）。
             var originAt = previous.Origin + previous.EmbedNextPhaseAt;
-            // 繁中服分支（2026-12-15）：P4→P5 的演出要用到希瓦·米特隆，換階段時先不回收（見 PlayP4ToP5）。
+            // 繁中服分支（2026-12-15）：P4→P5 的演出要用到希瓦·米特隆與暗之巫女，換階段時先不回收（見 PlayP4ToP5）。
             var usurper = index == 3 ? Scene.Shiva : null;
+            var oracle = index == 3 ? Scene.Oracle : null;
             StopParts();
             Scene.SetCombatTarget(null);
-            Scene.ClearPhaseActors(usurper);
+            // 繁中服分支（2026-12-15，使用者回報）：P2→P3 希瓦留在場中，P3 開頭對蓋婭施法、把她變成暗之巫女（P3 完整）。
+            if (index == 1)
+                Scene.KeepShivaForTransition();
+            Scene.ClearPhaseActors(usurper, oracle);
             if (ReviveBetweenPhases)
                 ReviveParty();
 
@@ -345,19 +349,26 @@ namespace Simulant.Content.U7a.Presets
             var arriveBy = index == 3 ? Math.Max(Now + 2.5, p4End + TransitionData.PullInAt - 0.5 - Origin) : Now + Math.Max(2.5, wait - 1);
             MoveAll(phase.EmbedInitialPosition, arriveBy, Now + Math.Max(4, wait));
             if (index == 3)
-                PlayP4ToP5(usurper, p4End);
-            Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, originAt - phase.EmbedLeadIn - SpawnLead),
+                PlayP4ToP5(usurper, oracle, p4End, phase);
+            // 繁中服分支（2026-12-15）：P5 的潘多拉在轉場演出中途就出現（TransitionData.PandoraAppearsAt），所以提早生成；零點照舊。
+            var spawnAt = index == 3
+                ? Math.Min(p4End + TransitionData.PandoraSpawnAt, originAt - phase.EmbedLeadIn - SpawnLead)
+                : originAt - phase.EmbedLeadIn - SpawnLead;
+            Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, spawnAt),
                 () => BeginPhase(phase, index, originAt), $"生成 {name} 的首領");
         }
 
         // 轉場臺詞：灰機 wiki〈光暗未来绝境战〉的副本台詞（2026-12-13）。P2→P3 是永久冰晶被擊碎後蓋婭與希瓦·米特隆的對話；
         // P4→P5 是希瓦·米特隆與暗之巫女合而為一、潘多拉·米特隆現身。順序與說話者取自 wiki，秒數是〔推論〕
         // （P4→P5 約 77 秒的過場；FF Logs 記到希瓦在無法選中後約 9 秒還有動作，推論 54、55 號在那之前；P5 開場的 36 號由 P5 完整播放）。
+        // 繁中服分支（2026-12-15）：55 號改由希瓦·米特隆與暗之巫女一起說（「你我將化為一體」）；補上漏掉的 57 號（蓋婭「不會讓你得逞的！」，
+        // 秒數〔推論〕，語音辨識對到蓋婭的語音）。55～61 號表裡沒有語音，另外補（TransitionData.P4ToP5VoiceOf）。
         private static readonly (int Next, double After, uint Index, uint Speaker)[] TransitionLines =
         {
             (1, 0.5, 23, GaiaName), (1, 4.0, 24, UsurperName),
-            (3, 2.0, 54, UsurperName), (3, 7.0, 55, UsurperName), (3, 18.0, 56, GaiaName), (3, 28.0, 58, Scene.PandoraNameId),
-            (3, 38.0, 59, GaiaName), (3, 46.0, 60, RyneName), (3, 54.0, 61, Scene.PandoraNameId), (3, 70.0, 33, Scene.PandoraNameId)
+            (3, 2.0, 54, UsurperName), (3, 7.0, 55, UsurperAndOracleName), (3, 18.0, 56, GaiaName), (3, 23.0, 57, GaiaName),
+            (3, 28.0, 58, Scene.PandoraNameId), (3, 38.0, 59, GaiaName), (3, 46.0, 60, RyneName), (3, 54.0, 61, Scene.PandoraNameId),
+            (3, 70.0, 33, Scene.PandoraNameId)
         };
 
         private void PlayTransitionDialogue(int next)
@@ -365,30 +376,64 @@ namespace Simulant.Content.U7a.Presets
             foreach (var line in TransitionLines.Where(line => line.Next == next))
             {
                 var spoken = line;
-                Scheduler.ScheduleAfter(spoken.After, () => Scene.ShowDialogue(Self, spoken.Index, spoken.Speaker), $"臺詞（推論）：轉場 {spoken.Index} 號");
+                Scheduler.ScheduleAfter(spoken.After, () =>
+                {
+                    Scene.ShowDialogue(Self, spoken.Index, spoken.Speaker);
+                    if (spoken.Next == 3)
+                        PlayTransitionVoice(TransitionData.P4ToP5VoiceOf(spoken.Index));
+                }, $"臺詞（推論）：轉場 {spoken.Index} 號");
             }
+        }
+
+        /// <summary>
+        /// 補上表裡沒有的語音（繁中服分支，2026-12-15）。潘多拉出現後由她播，之前由輔助施法者播（看不到，只用來發聲）。voice 為 0 時不做事。
+        /// </summary>
+        private void PlayTransitionVoice(uint voice)
+        {
+            if (voice == 0)
+                return;
+            var pandora = _shownPandora;
+            var source = pandora != null && pandora.IsActive
+                ? pandora
+                : Scene.Helpers.FirstOrDefault(helper => helper != null && helper.IsActive);
+            if (source != null)
+                Voice(source, voice);
         }
 
         /// <summary>
         /// P4→P5 的演出（繁中服分支，2026-12-15，使用者要求還原轉場）。zeroAt 是 P4 結束（兩位首領無法選中）的排程器絕對秒數。
         /// 〔FF Logs 9 場〕8.74 秒希瓦·米特隆在 (94.5, 100) 面南放 0x9D27；9.64 秒 (100, 115) 面北放 0x9D28（施放者是輔助角色），
         /// 同一刻全員「擊倒」，76.85 秒解除（P5 開場自己的 2 秒擊倒接在最後，見 Scene.PreparePandoraParty）。
-        /// 希瓦走過去的方式與擊倒解除時回收她是〔推論〕。實戰這段可能有過場動畫，模擬器沒有播放的方法。
+        /// 實戰這段是過場動畫（使用者說明：鏡頭拉近，潘多拉出現、琳與蓋婭對話），但客戶端沒有這段的過場檔，模擬器播不出來
+        /// （見 TransitionData 的 P4→P5 說明）；改成在場上演（使用者選擇，2026-12-15）：兩位首領走到場中兩側、靠攏後一起離場，
+        /// 潘多拉在場中出現（不可選中）。走位、靠攏、離場、潘多拉出現的時間都是〔推論〕。
         /// </summary>
-        private void PlayP4ToP5(SimActor usurper, double zeroAt)
+        private void PlayP4ToP5(SimActor usurper, SimActor oracle, double zeroAt, U7aPreset p5)
         {
-            bool Active() => usurper != null && usurper.IsActive;
+            _shownPandora = null;
+            bool Active(SimActor actor) => actor != null && actor.IsActive;
             void At(double offset, Action action, string name)
                 => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, zeroAt + offset), action, name);
+            var bosses = new[] { usurper, oracle };
+            // 首領不再跟隨或轉向一仇，只照演出移動。
+            foreach (var boss in bosses)
+                HoldBoss(boss);
 
             At(TransitionData.UsurperVisualAt - 3, () =>
             {
-                if (Active())
+                if (Active(usurper))
                     usurper.MoveNetworkTo(TransitionData.UsurperVisualPosition, 60);
-            }, "P4→P5：希瓦·米特隆走到場中偏西（推論）");
+                if (Active(oracle))
+                    oracle.MoveNetworkTo(TransitionData.OracleJoinPosition, 60);
+            }, "P4→P5：希瓦·米特隆與暗之巫女走到場中兩側（推論）");
             At(TransitionData.UsurperVisualAt, () =>
             {
-                if (!Active())
+                if (Active(oracle))
+                {
+                    oracle.StopMoving();
+                    oracle.ActorSetPos(new Vector3(TransitionData.OracleJoinPosition, 0), TransitionData.UsurperVisualHeading);
+                }
+                if (!Active(usurper))
                     return;
                 usurper.StopMoving();
                 usurper.ActorSetPos(new Vector3(TransitionData.UsurperVisualPosition, 0), TransitionData.UsurperVisualHeading);
@@ -404,12 +449,42 @@ namespace Simulant.Content.U7a.Presets
                     if (actor.IsActive && actor.Entity.HP > 0)
                         actor.SetStatus(StatusId.击倒, seconds, 3783, Scene.Helpers[0]);
             }, "P4→P5：全員擊倒");
-            At(TransitionData.KnockdownEndsAt, () =>
+            At(TransitionData.MergeMoveAt, () =>
             {
-                if (Active())
-                    usurper.Despawn();
-            }, "P4→P5：回收希瓦·米特隆（推論）");
+                foreach (var boss in bosses)
+                    if (Active(boss))
+                        boss.MoveNetworkTo(Center, 30);
+            }, "P4→P5：兩位首領往場中靠攏（推論）");
+            At(TransitionData.MergeLeaveAt, () =>
+            {
+                foreach (var boss in bosses)
+                {
+                    if (!Active(boss))
+                        continue;
+                    boss.StopMoving();
+                    Play(boss, TransitionData.LeaveTimeline);
+                    boss.Despawn(TransitionData.LeaveDespawnDelay, "P4→P5：回收希瓦·米特隆與暗之巫女");
+                }
+            }, "P4→P5：兩位首領合而為一（推論）");
+            At(TransitionData.PandoraAppearsAt, () =>
+            {
+                // P5 的首領提早生成（EndPhase 的 spawnAt），這時應該已經生成好、隱藏著停在場外。
+                var pandora = Scene.Pandora;
+                if (!Active(pandora))
+                {
+                    _host.LogVerbose("【全程】潘多拉還沒生成，P5 開始時才出現。");
+                    return;
+                }
+                pandora.ActorSetPos(new Vector3(Center, 0), 0);
+                pandora.EnableDraw();
+                Play(pandora, TransitionData.AppearTimeline);
+                p5.RevealedByTransition = true;
+                _shownPandora = pandora;
+            }, "P4→P5：潘多拉在場中出現（推論）");
         }
+
+        // P4→P5 演出中已經出現的潘多拉（補語音的發聲者），沒有時是 null。
+        private SimActor _shownPandora;
 
         private void BeginPhase(U7aPreset phase, int index, double originAt)
         {

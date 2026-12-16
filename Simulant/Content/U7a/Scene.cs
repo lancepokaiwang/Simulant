@@ -102,6 +102,13 @@ namespace Simulant.Content.U7a
         /// 跨階段保留（ClearPhaseActors 不回收）；沒有生成時是 null。
         /// </summary>
         internal SimActor Gaia { get; private set; }
+
+        /// <summary>
+        /// 轉場演出用的希瓦·米特隆（繁中服分支，2026-12-15，使用者回報）：P2 永久冰晶打掉後留在場中，
+        /// P3 開頭對蓋婭施法、把她變成暗之巫女後離場（P3 完整）。跨階段保留（ClearPhaseActors 不回收）；沒有時是 null。
+        /// 和 Shiva 分開：換階段時 Shiva 的引用會清掉，下一個階段隱藏首領（U7aPreset.ConcealForTransition）時也不會把她藏起來。
+        /// </summary>
+        internal SimActor TransitionShiva { get; private set; }
         internal 未来的碎片 Crystal { get; private set; }
 
         /// <summary>在同一节点播放 NPC 语音并记录喊话。</summary>
@@ -158,6 +165,21 @@ namespace Simulant.Content.U7a
         /// <summary>生成冰巫女并设置开场形态，交给预设安排第一次普攻和建立仇恨的时刻。</summary>
         internal void PrepareIceMaiden(Vector2 position, float heading, bool lightForm, Action<SimActor> ready, bool parked = false)
         {
+            var spec = IceMaidenSpec(position, heading, lightForm);
+            Park(spec, parked);
+            EntityManager.SpawnNetworkBNpc(spec, actor =>
+            {
+                Shiva = actor;
+                if (lightForm)
+                    actor.SetStatus(StatusId.武器状态, 0, LightShivaTransformation);
+                HideIfParked(actor, parked);
+                ready(actor);
+            });
+        }
+
+        // 繁中服分支（2026-12-15）：冰巫女的生成參數抽出來（原作者的寫法，數值不變），轉場演出（SpawnTransitionShiva）共用。
+        private static NetworkNpcSpawnSpec IceMaidenSpec(Vector2 position, float heading, bool lightForm)
+        {
             var spec = new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = 17823,
@@ -168,20 +190,58 @@ namespace Simulant.Content.U7a
                 Heading = heading,
                 Level = 100
             };
-            Park(spec, parked);
             if (lightForm)
             {
                 spec.ModelAttributeFlags = LightShivaModelAttributes;
                 spec.ModelState = 4;
             }
+            return spec;
+        }
+
+        /// <summary>
+        /// 全程 P2→P3（繁中服分支，2026-12-15）：P2 的冰巫女交給轉場演出（TransitionShiva），換階段時不回收，也不在敵對列表。
+        /// </summary>
+        internal void KeepShivaForTransition()
+        {
+            var shiva = Shiva;
+            if (shiva == null || !shiva.IsActive)
+                return;
+            TransitionShiva = shiva;
+            shiva.SetTargetable(false);
+            shiva.SetEnemyListVisibility(false);
+        }
+
+        /// <summary>
+        /// 單獨練習 P3 完整時生成轉場演出用的希瓦·米特隆（繁中服分支，2026-12-15）：外觀同 P2 結束時的冰巫女（光之形態），
+        /// 不可選中、不在敵對列表。只是演出，呼叫端不必等她生成好。
+        /// </summary>
+        internal void SpawnTransitionShiva(Vector2 position, float heading)
+        {
+            var spec = IceMaidenSpec(position, heading, lightForm: true);
+            spec.Targetable = false;
+            spec.EnemyListVisibility = false;
             EntityManager.SpawnNetworkBNpc(spec, actor =>
             {
-                Shiva = actor;
-                if (lightForm)
-                    actor.SetStatus(StatusId.武器状态, 0, LightShivaTransformation);
-                HideIfParked(actor, parked);
-                ready(actor);
+                actor.SetStatus(StatusId.武器状态, 0, LightShivaTransformation);
+                TransitionShiva = actor;
             });
+        }
+
+        /// <summary>回收轉場演出用的希瓦·米特隆（繁中服分支，2026-12-15）。沒有時不做事。</summary>
+        internal void ReleaseTransitionShiva()
+        {
+            var shiva = TransitionShiva;
+            TransitionShiva = null;
+            if (shiva == null || !shiva.IsActive)
+                return;
+            try
+            {
+                shiva.Despawn();
+            }
+            catch (Exception)
+            {
+                // 回收失敗不影響機制；本輪結束時會統一清理。
+            }
         }
 
         /// <summary>按龙诗开场布置暗之巫女、希瓦、圣龙和满血水晶。</summary>
@@ -416,19 +476,22 @@ namespace Simulant.Content.U7a
         /// <summary>
         /// 整場串接換階段時清場（繁中服分支新增）：回收上一個階段的首領與機制實體，只留下小隊、寵物與輔助施法者。
         /// 階段實體的引用一併清掉，避免後面的階段誤用已回收的水晶。
-        /// 繁中服分支（2026-12-15）：keep 是轉場演出還要用、由呼叫端自己回收的實體（P4→P5 的希瓦），引用一樣清掉。
+        /// 繁中服分支（2026-12-15）：keepForTransition 是轉場演出還要用、由呼叫端自己回收的實體（P4→P5 的希瓦與暗之巫女），引用一樣清掉；可以是 null。
         /// </summary>
-        internal void ClearPhaseActors(SimActor keepForTransition = null)
+        internal void ClearPhaseActors(params SimActor[] keepForTransition)
         {
             var keep = new HashSet<SimActor>(Party);
-            if (keepForTransition != null)
-                keep.Add(keepForTransition);
+            foreach (var actor in keepForTransition ?? new SimActor[0])
+                if (actor != null)
+                    keep.Add(actor);
             keep.UnionWith(Helpers);
             if (LocalPlayer != null)
                 keep.Add(LocalPlayer);
-            // 繁中服分支（2026-12-15）：轉場演出用的蓋婭跨階段保留，由 P3 完整在暗之巫女出現時回收。
+            // 繁中服分支（2026-12-15）：轉場演出用的蓋婭與希瓦·米特隆跨階段保留，由 P3 完整回收。
             if (Gaia != null)
                 keep.Add(Gaia);
+            if (TransitionShiva != null)
+                keep.Add(TransitionShiva);
             foreach (var actor in EntityManager.SnapshotActors())
             {
                 if (keep.Contains(actor) || actor.PetOwner.HasValue || !actor.IsActive)

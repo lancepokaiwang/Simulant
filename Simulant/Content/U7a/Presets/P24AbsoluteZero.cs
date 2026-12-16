@@ -45,8 +45,8 @@ namespace Simulant.Content.U7a.Presets
             "日野站位：近戰在正點引導光水晶的圓圈，MT 北、ST 南、D1 西、D2 東，各自在自己的光水晶外側；\n" +
             "遠程在斜點引導暗水晶的扇形，D3 西北、H2 東北、H1 西南、D4 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
             "只判定你自己：踩到圓圈、出血區域，被別人的扇形打到，或你引導的扇形打到光水晶或其他人時提示。\n\n" +
-            "演出：冰巫女（琳）冰封後留在永久冰晶裡；蓋婭在場中往南 10 米出現、連線永久冰晶，最後用碎冰擊打碎它。" +
-            "時間、位置、連線照 FF Logs；蓋婭出現的方式和琳留在冰裡是推論。";
+            "演出：冰巫女（琳）冰封後被凍在場中的永久冰晶裡、不會動；蓋婭在場中往南 10 米出現，先用槌子敲出光水晶與暗水晶，連線永久冰晶，最後用碎冰擊打碎它，冰巫女留在場上。" +
+            "時間、位置、連線照 FF Logs；蓋婭出現的方式、第一次敲冰的時機和冰巫女被凍住的樣子是推論。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option() };
 
@@ -303,6 +303,7 @@ namespace Simulant.Content.U7a.Presets
                     "冰巫女加上狀態 2056")
                 .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
                     CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
+                .At(CrystalsAppearAt - TransitionData.GaiaCracksIceBeforeCrystals, GaiaCracksIce, "蓋婭敲碎永久冰晶（推論，只是演出）")
                 .At(CrystalsAppearAt, ShowCrystals, "光水晶與暗水晶出現")
                 .At(CrystalsAt, ShowIceVeil, "永久冰晶可以選中")
                 .At(EnrageCastAt, () => _iceVeil.Cast(EndlessIceAge, target: _iceVeil, castTime: EnrageCastSeconds, executeOnFinish: false),
@@ -366,7 +367,8 @@ namespace Simulant.Content.U7a.Presets
 
             Scene.Shiva.StopCasting();
             Scene.Shiva.SetTargetable(false);
-            // 繁中服分支（2026-12-15）：冰巫女不再隱藏，留在場中被冰封〔推論：琳在冰裡〕，永久冰晶被擊碎時才隱藏（BreakIceVeil）。
+            // 繁中服分支（2026-12-15）：冰巫女不再隱藏，留在場中被冰封〔推論：琳在冰裡〕。
+            FreezeShiva();
             Scene.SetCombatTarget(null);
             // 場地效果的編號與數值取自原作者的 Scene.P25 與「P2-1 鑽石星塵」。
             Scene.PlayMapEffect(0x17, 0x20, 16);
@@ -375,7 +377,35 @@ namespace Simulant.Content.U7a.Presets
             _iceVeil.ActorSetPos(new Vector3(Center, 0), 0);
         }
 
-        // ── 轉場演出：蓋婭（繁中服分支，2026-12-15）──
+        // ── 轉場演出：冰巫女與蓋婭（繁中服分支，2026-12-15）──
+
+        /// <summary>
+        /// 使用者回報（2026-12-15）：希瓦應該被大冰塊凍住、不會動。冰巫女移到永久冰晶正中、面朝南邊的蓋婭（TransitionData.ShivaFrozenHeading），
+        /// 不再跟隨或轉向一仇，加上和隊員相同的「凍結」（1150，常駐）〔推論：遊戲資料裡凍結和石化一樣是鎖住行動的狀態，看起來是否停住待實測〕。
+        /// 永久冰晶被擊碎時解凍（BreakIceVeil）。
+        /// </summary>
+        private void FreezeShiva()
+        {
+            var shiva = Scene.Shiva;
+            if (shiva == null || !shiva.IsActive)
+                return;
+            HoldBoss(shiva);
+            shiva.StopMoving();
+            shiva.ActorSetPos(new Vector3(Center, 0), TransitionData.ShivaFrozenHeading);
+            shiva.SetStatus(Frozen, 0);
+        }
+
+        /// <summary>
+        /// 使用者回報（2026-12-15）：蓋婭用槌子敲碎永久冰晶，裂出小水晶才有東西可以打。
+        /// 水晶出現前 1 秒（臺詞「哈——！」同一刻）蓋婭對永久冰晶放碎冰擊的動作〔推論〕；只是演出，不扣血、沒有目標。
+        /// </summary>
+        private void GaiaCracksIce()
+        {
+            var gaia = Scene.Gaia;
+            if (gaia == null || !gaia.IsActive || _iceVeil == null || !_iceVeil.IsActive)
+                return;
+            gaia.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
+        }
 
         /// <summary>蓋婭在場中往南 10 米面北出現〔FF Logs：碎冰擊時的位置〕，播放 7747（warp/warp_end）〔推論〕。</summary>
         private void GaiaAppears()
@@ -866,6 +896,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 gaia.CancelTether();
                 gaia.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
+                // 繁中服分支（2026-12-15）：喊聲「そりゃ！」〔推論，見 TransitionData.GaiaIcecrusherVoice〕。
+                Voice(gaia, TransitionData.GaiaIcecrusherVoice);
             }
             else
             {
@@ -938,9 +970,10 @@ namespace Simulant.Content.U7a.Presets
             _iceVeil.SetTargetable(false);
             // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕永久冰晶是「死亡」（原本直接隱藏）。依輸出扣血時血量已經是 0，所以用 Scene.PlayDeath。
             Scene.PlayDeath(_iceVeil);
-            // 繁中服分支（2026-12-15）：冰巫女（琳）留在冰裡到這時，跟著永久冰晶一起隱藏〔推論〕。
+            // 繁中服分支（2026-12-15，使用者回報）：永久冰晶打掉後希瓦還在場上，之後對蓋婭施法把她變成暗之巫女（P3 完整）。
+            // 原本跟著永久冰晶一起隱藏；改成解凍、留在場中（不可選中）。
             if (Scene.Shiva != null && Scene.Shiva.IsActive)
-                Scene.Shiva.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+                Scene.Shiva.RemoveStatus(Frozen);
             ClearActorTargets();
             Scene.SetCombatTarget(null);
             RestoreFloor();

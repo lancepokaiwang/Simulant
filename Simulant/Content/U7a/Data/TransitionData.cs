@@ -44,6 +44,47 @@ namespace Simulant.Content.U7a.Data
         internal const ushort ShivaFrozenStatus = 2056;
         internal const double ShivaFrozenStatusAt = 26.11;
 
+        /// <summary>
+        /// 冰封時冰巫女移到永久冰晶正中、面朝南（0），對著南邊的蓋婭〔使用者說明：希瓦被大冰塊凍住不會動；位置與面向是推論〕。
+        /// </summary>
+        internal const float ShivaFrozenHeading = 0;
+
+        /// <summary>
+        /// 蓋婭用槌子敲碎永久冰晶、裂出小水晶〔使用者說明〕：水晶出現（CrystalsAppearAt）前幾秒播碎冰擊的動作，不扣血。
+        /// 〔推論〕和臺詞 21 號「哈——！」同一刻；FF Logs 31～33 秒沒有蓋婭的招式紀錄，所以只是演出。
+        /// </summary>
+        internal const double GaiaCracksIceBeforeCrystals = 1.0;
+
+        /// <summary>
+        /// 最後一次碎冰擊（72.84 秒）時蓋婭的語音。〔遊戲資料〕vo_line 8205558 沒有對應的臺詞列；
+        /// 語音辨識是「そりゃ！」，〔推論〕是蓋婭揮槌的喊聲。
+        /// </summary>
+        internal const uint GaiaIcecrusherVoice = 8205558;
+
+        // ── P2→P3（零點＝融合的全體傷害，P3 完整的 0 秒）──
+
+        /// <summary>
+        /// 希瓦·米特隆對蓋婭施法用的詠唱動作〔使用者說明：舉手對蓋亞施放紫色光束〕。
+        /// 融合（40226）本身沒有詠唱動作〔遊戲資料〕，借鏡中奇遇（40179）的讀條：詠唱動作是 battle/mon_sp_a_start〔遊戲資料〕，
+        /// 是否是舉手的樣子是〔推論〕，待實測。
+        /// </summary>
+        internal const uint JunctionCastAction = 40179;
+
+        /// <summary>光束：連線 1＝chn_dark001f〔遊戲資料〕；顏色是否是紫色是〔推論〕，待實測。</summary>
+        internal const uint JunctionTether = 1;
+
+        /// <summary>希瓦·米特隆對蓋婭施法的讀條秒數〔推論〕，讀完時蓋婭變成暗之巫女。</summary>
+        internal const float JunctionCastSeconds = 3;
+
+        /// <summary>
+        /// 蓋婭變成暗之巫女（暗之巫女在蓋婭的位置出現、不可選中）〔推論〕：臺詞 25 號「你是……米特隆？！啊、啊——！」（1 秒）之後。
+        /// 〔FF Logs〕暗之巫女 14.26 秒才可以選中；在那之前看得到與否沒有紀錄。
+        /// </summary>
+        internal const double GaiaBecomesOracleAt = 3.0;
+
+        /// <summary>希瓦·米特隆離場（播 LeaveTimeline，LeaveDespawnDelay 秒後回收）〔推論〕。FF Logs 在 P3 沒有她的任何紀錄。</summary>
+        internal const double UsurperLeavesAt = 4.0;
+
         // ── P3→P4 ──
 
         /// <summary>暗之巫女本人的記憶終結（40300，結束動作 mon_sp008）比全體傷害（40335）早幾秒。〔FF Logs 9 場〕0.089～0.091。</summary>
@@ -56,6 +97,9 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>首領離場：7737＝warp/warp_start〔推論：原作者在絕命戰士分身退場時用這個〕。</summary>
         internal const ushort LeaveTimeline = 7737;
+
+        /// <summary>播 LeaveTimeline 後幾秒回收〔推論：讓離場動作播完〕。</summary>
+        internal const double LeaveDespawnDelay = 1.5;
 
         /// <summary>P1 絕命戰士倒下〔FF Logs：死亡事件，2.19 秒後冰巫女可以選中〕後幾秒開始淡出〔推論〕。</summary>
         internal const double DefeatFadeOutAfter = 0.3;
@@ -78,6 +122,46 @@ namespace Simulant.Content.U7a.Data
         internal const double KnockdownEndsAt = 76.85;
 
         internal const uint UsurperVisual = 0x9D27, PullIn = 0x9D28;
+
+        // 繁中服分支（2026-12-15，使用者回報這段沒有演出、臺詞沒有語音）：客戶端沒有這段的過場動畫檔
+        // （〔遊戲資料〕Cutscene 表絕伊甸只有開場 bosrag00310 與過本 bosrag00320），副本控制器也只能播 Cutscene 表的過場，
+        // 所以改成在場上演：希瓦·米特隆與暗之巫女靠攏、一起離場，潘多拉在場中出現。以下時間與位置都是〔推論〕。
+
+        /// <summary>暗之巫女站到希瓦·米特隆的對面（場中往東 5.5 米），面朝南〔推論：和 UsurperVisualPosition 對稱〕。</summary>
+        internal static readonly Vector2 OracleJoinPosition = new Vector2(105.5f, 100);
+
+        /// <summary>兩位首領往場中走（臺詞 55 號「你我將化為一體」之後）〔推論〕。</summary>
+        internal const double MergeMoveAt = 11.5;
+
+        /// <summary>兩位首領在場中一起播離場動作（LeaveTimeline），LeaveDespawnDelay 秒後回收〔推論〕。</summary>
+        internal const double MergeLeaveAt = 13.5;
+
+        /// <summary>潘多拉在場中出現（不可選中，播 AppearTimeline）〔推論〕；〔FF Logs〕77.07 秒才可以選中。</summary>
+        internal const double PandoraAppearsAt = 14.5;
+
+        /// <summary>P5 的首領（潘多拉）提早在這時生成（隱藏、停在場外），PandoraAppearsAt 才顯示〔自訂〕。</summary>
+        internal const double PandoraSpawnAt = 11.0;
+
+        /// <summary>
+        /// P4→P5 臺詞補的語音：〔遊戲資料〕副本控制器臺詞 55～61 號的語音欄位是 0（沒有語音），
+        /// 這裡的對應是用語音辨識比對沒有臺詞列的 vo_line（日語原音）找出來的〔推論〕。
+        /// 信心：55、57、59 高；56、60、61 中；58 低（辨識是「そんな…まさか」，和「這個樣子是？！」不完全相同）。
+        /// 其他臺詞（54、33 號等）表裡本來就有語音，回傳 0。
+        /// </summary>
+        internal static uint P4ToP5VoiceOf(uint line)
+        {
+            switch (line)
+            {
+                case 55: return 8205536;
+                case 56: return 8205537;
+                case 57: return 8205561;
+                case 58: return 8205538;
+                case 59: return 8205562;
+                case 60: return 8205511;
+                case 61: return 8205539;
+                default: return 0;
+            }
+        }
 
         // ── P1 樂園絕技 ──
 

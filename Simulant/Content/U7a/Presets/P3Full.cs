@@ -124,7 +124,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareOracle(ready, parked: true);
 
-        // 繁中服分支：暗之巫女停在場外；BeforeMainTimeline 本來就會移到出場位置（隱藏），融合後才顯示。
+        // 繁中服分支：暗之巫女停在場外，蓋婭變身時才移到出場位置並顯示（2026-12-15 起，見 GaiaBecomesOracle）。
         protected override bool ParksBosses => true;
 
         protected override void PrepareExercise()
@@ -165,6 +165,13 @@ namespace Simulant.Content.U7a.Presets
                 gaia.ActorSetPos(new Vector3(TransitionData.GaiaPosition, 0), TransitionData.GaiaHeading);
             else
                 Scene.SpawnGaia(TransitionData.GaiaPosition, TransitionData.GaiaHeading);
+            // 繁中服分支（2026-12-15，使用者回報）：希瓦·米特隆留在場中、面朝南邊的蓋婭，融合時對她施法（UsurperCastsOnGaia）。
+            // 全程從 P2 接過來時她已經在場中（Scene.TransitionShiva）；單獨練習時在這裡生成，不等她生成好。
+            var shiva = Scene.TransitionShiva;
+            if (shiva != null && shiva.IsActive)
+                shiva.ActorSetPos(new Vector3(Center, 0), TransitionData.ShivaFrozenHeading);
+            else
+                Scene.SpawnTransitionShiva(Center, TransitionData.ShivaFrozenHeading);
 
             var parts = Parts.ToArray();
             void Next(int index)
@@ -184,8 +191,42 @@ namespace Simulant.Content.U7a.Presets
         private static readonly Vector2 OracleStart = new Vector2(0, 10);
         private const double TeleportAt = 21.49;
 
-        // 暗之巫女在融合後（TargetableAt）才出現。
+        // 暗之巫女在蓋婭變身時（TransitionData.GaiaBecomesOracleAt）才出現。
         protected override IEnumerable<SimActor> TransitionRevealed() => Enumerable.Empty<SimActor>();
+
+        /// <summary>
+        /// 繁中服分支（2026-12-15，使用者說明：希瓦舉手對蓋亞施放紫色光束，讓她變成暗之巫女）：
+        /// 融合的同一刻希瓦·米特隆對蓋婭讀條（借鏡中奇遇的詠唱動作）並連一條光束。動作與光束的樣子是〔推論〕，見 TransitionData。
+        /// 〔FF Logs〕融合的施放者是看不到的輔助角色，希瓦在 P3 沒有任何紀錄；所以讀條不結算，傷害照舊由輔助角色放。
+        /// </summary>
+        private void UsurperCastsOnGaia()
+        {
+            var shiva = Scene.TransitionShiva;
+            var gaia = Scene.Gaia;
+            if (shiva == null || !shiva.IsActive || gaia == null || !gaia.IsActive)
+            {
+                _host.LogVerbose("[P3 完整] 希瓦·米特隆或蓋婭沒有生成，略過施法演出。");
+                return;
+            }
+            HoldBoss(shiva);
+            shiva.Cast(TransitionData.JunctionCastAction, target: gaia, castTime: TransitionData.JunctionCastSeconds, executeOnFinish: false);
+            shiva.TetherTo(gaia, TransitionData.JunctionTether);
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-15）：蓋婭變成暗之巫女〔推論〕。蓋婭回收，暗之巫女在她站的位置 (100, 110) 面北出現〔FF Logs：出現的位置〕，
+        /// 播 7747（warp_end）；可以選中的時間照舊是 TargetableAt〔FF Logs〕。
+        /// </summary>
+        private void GaiaBecomesOracle()
+        {
+            var shiva = Scene.TransitionShiva;
+            if (shiva != null && shiva.IsActive)
+                shiva.CancelTether();
+            Scene.ReleaseGaia();
+            Scene.Oracle.ActorSetPos(new Vector3(Center + OracleStart, 0), (float)Math.PI);
+            Scene.Oracle.EnableDraw();
+            Play(Scene.Oracle, TransitionData.AppearTimeline);
+        }
 
         protected override void BeforeMainTimeline()
         {
@@ -193,11 +234,12 @@ namespace Simulant.Content.U7a.Presets
             // 〔FF Logs〕P3 資料的零點＝融合（0x9D22）的結算＝地獄審判開始讀條 − 14.35 秒，和本預設時間軸的零點相同；
             // 資料的第一次出招就是零點的融合，所以要在時間軸的 0 秒之前呼叫（BeforeMainTimeline 在 Origin 的時間軸節點之前執行）。
             StartIncoming(3);
-            // 暗之巫女在地獄審判前才出現。
+            // 暗之巫女在蓋婭變身時才出現（GaiaBecomesOracle）。
+            // 繁中服分支（2026-12-15，使用者回報暗之巫女提早出現、和蓋婭同時在場上）：原本在這裡就把隱藏中的暗之巫女移到出場位置，
+            // 改成出現的那一刻才移過去，之前一直停在場外。〔推論〕隱藏後再瞬移可能讓客戶端重新顯示她（原因沒有確認）。
             Scene.Oracle.SetTargetable(false);
             Scene.Oracle.Entity.DisableDraw();
             HoldBoss(Scene.Oracle);
-            Scene.Oracle.ActorSetPos(new Vector3(Center + OracleStart, 0), (float)Math.PI);
             Scene.EntityManager.SetCombatTarget(null);
         }
 
@@ -211,12 +253,18 @@ namespace Simulant.Content.U7a.Presets
                 // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕融合 40226，資料的第一次出招（0.00 秒）。
                 IncomingHit(Junction, "融合", AliveParty);
             }, "融合：全體傷害");
+            // 繁中服分支（2026-12-15，使用者回報）：希瓦·米特隆舉手對蓋婭施法，蓋婭變成暗之巫女，之後希瓦離場。全部是〔推論〕的演出。
+            timeline.At(0, UsurperCastsOnGaia, "希瓦·米特隆對蓋婭施法（推論）");
+            timeline.At(TransitionData.GaiaBecomesOracleAt, GaiaBecomesOracle, "蓋婭變成暗之巫女（推論）");
+            timeline.At(TransitionData.UsurperLeavesAt, () =>
+            {
+                var shiva = Scene.TransitionShiva;
+                if (shiva != null && shiva.IsActive)
+                    Play(shiva, TransitionData.LeaveTimeline);
+            }, "希瓦·米特隆離場（推論）");
+            timeline.At(TransitionData.UsurperLeavesAt + TransitionData.LeaveDespawnDelay, Scene.ReleaseTransitionShiva, "回收希瓦·米特隆");
             timeline.At(TargetableAt, () =>
             {
-                // 繁中服分支（2026-12-15）：〔FF Logs〕暗之巫女在蓋婭站的位置 (100, 110) 面北出現；蓋婭同一刻回收〔推論〕。
-                Scene.ReleaseGaia();
-                Scene.Oracle.EnableDraw();
-                Play(Scene.Oracle, TransitionData.AppearTimeline);
                 Scene.Oracle.SetTargetable(true);
                 Scene.SetTankTarget(Scene.Oracle);
                 Scene.SetCombatTarget(Scene.Oracle);

@@ -78,6 +78,66 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Frozen_shiva_faces_gaia_and_gaia_cracks_the_ice_before_the_crystals()
+        {
+            Assert.Equal(0.0, TransitionData.ShivaFrozenHeading, 3);
+            Assert.Equal(1.0, TransitionData.GaiaCracksIceBeforeCrystals, 3);
+            Assert.Equal(8205558u, TransitionData.GaiaIcecrusherVoice);
+        }
+
+        [Fact]
+        public void Junction_casts_on_gaia_then_she_becomes_the_oracle()
+        {
+            Assert.Equal(40179u, TransitionData.JunctionCastAction);
+            Assert.Equal(1u, TransitionData.JunctionTether);
+            Assert.Equal(3f, TransitionData.JunctionCastSeconds, 3);
+            Assert.Equal(3.0, TransitionData.GaiaBecomesOracleAt, 3);
+            Assert.Equal(4.0, TransitionData.UsurperLeavesAt, 3);
+            Assert.True(TransitionData.JunctionCastSeconds <= TransitionData.GaiaBecomesOracleAt);
+            Assert.True(TransitionData.GaiaBecomesOracleAt < TransitionData.UsurperLeavesAt);
+            // P3 完整：暗之巫女 14.26 秒可以選中〔FF Logs〕，變身要在那之前。
+            Assert.True(TransitionData.UsurperLeavesAt + TransitionData.LeaveDespawnDelay < 14.26);
+        }
+
+        [Fact]
+        public void Usurper_and_oracle_merge_before_pandora_appears()
+        {
+            Assert.Equal(105.5f, TransitionData.OracleJoinPosition.X, 3);
+            Assert.Equal(100f, TransitionData.OracleJoinPosition.Y, 3);
+            Assert.Equal(11.5, TransitionData.MergeMoveAt, 3);
+            Assert.Equal(13.5, TransitionData.MergeLeaveAt, 3);
+            Assert.Equal(14.5, TransitionData.PandoraAppearsAt, 3);
+            Assert.Equal(11.0, TransitionData.PandoraSpawnAt, 3);
+            Assert.True(TransitionData.PullInAt < TransitionData.MergeMoveAt);
+            Assert.True(TransitionData.MergeMoveAt < TransitionData.MergeLeaveAt);
+            Assert.True(TransitionData.MergeLeaveAt < TransitionData.PandoraAppearsAt);
+            // 生成約需 1 秒（FullRun.SpawnLead 的說明），留 2 秒以上。
+            Assert.True(TransitionData.PandoraSpawnAt + 2 <= TransitionData.PandoraAppearsAt);
+        }
+
+        [Theory]
+        [InlineData(55u, 8205536u)]
+        [InlineData(56u, 8205537u)]
+        [InlineData(57u, 8205561u)]
+        [InlineData(58u, 8205538u)]
+        [InlineData(59u, 8205562u)]
+        [InlineData(60u, 8205511u)]
+        [InlineData(61u, 8205539u)]
+        public void P4_to_p5_lines_without_table_voice_get_the_matched_voice(uint line, uint voice)
+        {
+            Assert.Equal(voice, TransitionData.P4ToP5VoiceOf(line));
+        }
+
+        [Theory]
+        [InlineData(54u)]
+        [InlineData(33u)]
+        [InlineData(23u)]
+        public void Lines_with_a_table_voice_get_no_extra_voice(uint line)
+        {
+            Assert.Equal(0u, TransitionData.P4ToP5VoiceOf(line));
+        }
+
+        [Fact]
         public void Events_happen_in_order()
         {
             Assert.True(TransitionData.AbsoluteZeroCastSeconds < TransitionData.AbsoluteZeroResolveAt);
