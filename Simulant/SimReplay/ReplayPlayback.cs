@@ -166,6 +166,15 @@ namespace Simulant.SimReplay
         /// <summary>最上層接續時，這個段落是不是起點的祖先（包含最上層）。</summary>
         internal bool IsAncestorOfStart(string key, int occurrence) => _ancestors.Contains((key, occurrence));
 
+        /// <summary>紀錄裡這個段落第一次設定的零點（紀錄時間）；沒有錨點時為 null。</summary>
+        internal double? RecordedOrigin(string key, int occurrence)
+        {
+            foreach (var anchor in Record.Anchors)
+                if (anchor.SegmentKey == key && anchor.Occurrence == occurrence)
+                    return anchor.Origin;
+            return null;
+        }
+
         internal SimReplayRecord Record { get; }
         internal string FileName { get; }
         /// <summary>從這個段落開始；從頭時為 null。</summary>

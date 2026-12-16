@@ -1,5 +1,7 @@
 using Simulant.Simulation.Timeline;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Simulant.Simulation
 {
@@ -97,6 +99,42 @@ namespace Simulant.Simulation
                 action = gated.Inner;
             }
             return owner;
+        }
+
+        /// <summary>
+        /// 最上層預設從某個段落接續時的時間軸過濾（重播跳轉）：節點的任何一層閘門被略過就丟掉；
+        /// 時間早於 cut、而且最內層的段落不保留早期節點（最上層與起點的祖先）時也丟掉。其餘節點時間不變。
+        /// </summary>
+        /// <param name="cut">起點段落在這條時間軸上的零點（秒）；0 時只過濾被略過的段落。</param>
+        /// <param name="isSkipped">整段不執行的段落；null 表示沒有。</param>
+        /// <param name="keepsEarlyNodes">最內層段落（null 為最上層）在 cut 之前的節點是否保留：起點段落、它的子孫與之後的段落保留。</param>
+        internal static SimTimeline FilterForReplaySeek(SimTimeline timeline, double cut, Func<SegmentStreams, bool> isSkipped,
+            Func<SegmentStreams, bool> keepsEarlyNodes)
+        {
+            if (timeline == null)
+                throw new ArgumentNullException(nameof(timeline));
+
+            var filtered = new SimTimeline();
+            foreach (var node in timeline.Snapshot())
+            {
+                if (isSkipped != null && OwnersOf(node).Any(isSkipped))
+                    continue;
+                if (node.Seconds < cut && keepsEarlyNodes?.Invoke(OwnerOf(node)) != true)
+                    continue;
+                filtered.At(node.Seconds, node.Action, node.Name);
+            }
+            return filtered;
+        }
+
+        /// <summary>節點由外到內的每一層閘門的段落。</summary>
+        private static IEnumerable<SegmentStreams> OwnersOf(SimTimeline.Node node)
+        {
+            var action = node?.Action;
+            while (action?.Target is GatedAction gated)
+            {
+                yield return gated.Segment;
+                action = gated.Inner;
+            }
         }
 
         private sealed class GatedAction

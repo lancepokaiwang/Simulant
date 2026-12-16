@@ -213,6 +213,9 @@ namespace Simulant.SimReplay
                 try
                 {
                     enemy.Entity.ActorSetPos(pair.Value.Position, pair.Value.Heading);
+                    // 繁中服分支（重播跳轉）：最上層接續時，起點之前的段落設定的可否選中沒有執行，照紀錄補上。
+                    if (_playback.Mode == ReplayLaunchMode.RootSeek && enemy.Entity.IsTargetable != pair.Value.Flag)
+                        enemy.SetTargetable(pair.Value.Flag);
                 }
                 catch (Exception error)
                 {
