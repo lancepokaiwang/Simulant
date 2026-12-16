@@ -28,6 +28,11 @@ namespace Simulant.Simulation.Runtime
         private bool _acceptingEntities;
         private volatile bool _castsEnabled;
         internal bool CastsEnabled => _castsEnabled;
+        /// <summary>
+        /// 繁中服分支（2026-12-15，讀條後的停頓）：讀條條結束後保持詠唱姿勢，到該角色的下一個動作（出招、移動、播放動作等）才收掉。
+        /// 預設關閉（原作者的行為）；目前只有絕伊甸的 Scene 打開。見 CastPoseHold。
+        /// </summary>
+        internal bool HoldCastPoseUntilEffect { get; set; }
         internal bool InCombat => _behaviors.InCombat;
         internal bool EnterCombatOnHostileAction { get; set; }
         private bool _isClearing;

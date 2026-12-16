@@ -20,10 +20,17 @@ namespace Simulant.Simulation.Runtime
             public SimActor Target;
             public Vector3? OmenPosition;
             public float? OmenHeading;
+            // 繁中服分支（讀條後的停頓）：追加讀條秒數與自動結算的排程時間（沒有自動結算時為 null），決定要不要保持詠唱姿勢、保底多久。
+            public float ExtraCastSeconds;
+            public double? EffectAt;
         }
 
         private readonly object _castGate = new object();
         private CastState _cast;
+        // 繁中服分支（2026-12-15，讀條後的停頓）：讀條條已結束、詠唱姿勢還沒收掉的讀條，和它的保底收尾。
+        // 不算進行中的讀條（_cast、HasPendingAction、RemainingCastTime 的意思不變），見 CastPoseHold。
+        private CastState _heldCast;
+        private SimScheduledAction _heldCastFallback;
         private bool CanStartAction => Manager.CastsEnabled && IsActive;
 
         /// <summary>模拟实体咏唱的入口（技能枚举泛型）。让非本机的网络战斗角色读条并播放技能演出。</summary>
@@ -92,12 +99,14 @@ namespace Simulant.Simulation.Runtime
                     EndsAt = scheduler.ElapsedSeconds + duration,
                     Target = target,
                     OmenPosition = omenPosition,
-                    OmenHeading = omenHeading
+                    OmenHeading = omenHeading,
+                    ExtraCastSeconds = extraCastTime
                 };
                 _cast = state;
 
                 void ScheduleEffect()
                 {
+                    state.EffectAt = scheduler.ElapsedSeconds + duration + delayAfterCast;
                     state.EffectCompletion = scheduler.ScheduleAfter(duration + delayAfterCast,
                         () => PlayCastEffect(state, action, packetTargetCapacity), "技能 " + actionId + " 結算演出");
                 }
@@ -237,7 +246,11 @@ namespace Simulant.Simulation.Runtime
 
                 try
                 {
-                    FinalizeCastDisplay(state);
+                    // 繁中服分支（2026-12-15，讀條後的停頓）：開啟時先不收詠唱姿勢，等下一個動作的同一刻才收（見 CastPoseHold）。
+                    if (CastPoseHold.ShouldHold(Manager.HoldCastPoseUntilEffect, state.ExtraCastSeconds) && Entity.IsAlive)
+                        HoldCastPose(state);
+                    else
+                        FinalizeCastDisplay(state);
                 }
                 catch
                 {
@@ -262,6 +275,8 @@ namespace Simulant.Simulation.Runtime
                 if (state.DisplayCompletion == null)
                     _cast = null;
 
+                // 繁中服分支（讀條後的停頓）：出招的同一刻才收掉保持中的詠唱姿勢。
+                ReleaseHeldCastPose();
                 if (!CanStartAction)
                     return;
 
@@ -296,6 +311,8 @@ namespace Simulant.Simulation.Runtime
 
         private void CancelCast(bool finalizeDisplay = false)
         {
+            // 繁中服分支（讀條後的停頓）：新的讀條、瞬發、取消讀條、解除關聯前都先收掉保持中的詠唱姿勢。
+            ReleaseHeldCastPose();
             var state = _cast;
             if (state == null)
                 return;
@@ -314,6 +331,44 @@ namespace Simulant.Simulation.Runtime
         {
             if (Entity.IsAlive)
                 Entity.FinalizeCast(state.ActionId);
+        }
+
+        /// <summary>繁中服分支（讀條後的停頓）：記下讀條條已結束的讀條，保底時間到還沒有下一個動作就收掉。</summary>
+        private void HoldCastPose(CastState state)
+        {
+            ReleaseHeldCastPose();
+            var scheduler = Manager.Scheduler;
+            var untilEffect = state.EffectAt.HasValue
+                ? Math.Max(0, state.EffectAt.Value - scheduler.ElapsedSeconds)
+                : (double?)null;
+            _heldCast = state;
+            _heldCastFallback = scheduler.ScheduleAfter(CastPoseHold.FallbackSeconds(untilEffect),
+                () => ReleaseHeldCastPose(state), "技能 " + state.ActionId + " 詠唱姿勢保底收尾");
+        }
+
+        /// <summary>
+        /// 繁中服分支（讀條後的停頓）：收掉保持中的詠唱姿勢（呼叫原本的 FinalizeCastDisplay，只是時間挪到下一個動作的那一刻）。
+        /// 出招、移動、播放動作、讀條、取消讀條前呼叫；沒有保持中的詠唱時不做事。
+        /// </summary>
+        internal void ReleaseHeldCastPose()
+        {
+            lock (_castGate)
+            {
+                var held = _heldCast;
+                if (held == null)
+                    return;
+                _heldCast = null;
+                _heldCastFallback?.Cancel();
+                _heldCastFallback = null;
+                FinalizeCastDisplay(held);
+            }
+        }
+
+        private void ReleaseHeldCastPose(CastState expected)
+        {
+            lock (_castGate)
+                if (_heldCast == expected)
+                    ReleaseHeldCastPose();
         }
     }
 }

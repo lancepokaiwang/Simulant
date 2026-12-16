@@ -107,6 +107,9 @@ namespace Simulant.Content.U7a
 
         internal Scene(PluginHost host, SimEntityManager entities) : base(host, entities)
         {
+            // 繁中服分支（2026-12-15）：使用者回報首領讀條完常停約一秒才出招（樂園絕技、破盾一擊）。
+            // 讀條條結束後保持詠唱姿勢到出招；先只用在絕伊甸（見 CastPoseHold）。
+            entities.HoldCastPoseUntilEffect = true;
         }
 
         internal void SpawnMechanicActor(uint id, uint name, ushort model, uint layout, Vector2 position, float heading,

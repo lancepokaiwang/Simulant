@@ -1,0 +1,50 @@
+using Simulant.Game;
+using System;
+
+namespace Simulant.Simulation.Runtime
+{
+    /// <summary>
+    /// 讀條條結束後保持詠唱姿勢的規則（繁中服分支，2026-12-15，使用者回報讀條完常停約一秒才出招）。
+    /// 〔FF Logs〕出招的時間和實戰相同；差別在模擬一到讀條時間就收掉詠唱姿勢，首領變回站姿等到出招，
+    /// 實戰的詠唱姿勢維持到出招封包到達〔推論，待使用者實測〕。開啟後讀條條結束時先不收，
+    /// 等首領下一個動作（出招、移動、播放動作等）的同一刻才收；等不到時保底收掉，避免卡在詠唱姿勢。
+    /// 不依賴遊戲記憶體，Simulant.Tests 有單元測試。
+    /// </summary>
+    internal static class CastPoseHold
+    {
+        /// <summary>沒有自動結算時，保持詠唱姿勢最多幾秒。〔自訂〕</summary>
+        internal const double MinimumFallbackSeconds = 1.0;
+
+        /// <summary>自動結算之後再多等的秒數，讓結算先收掉詠唱姿勢。〔自訂〕</summary>
+        private const double AfterEffectMargin = 0.1;
+
+        /// <summary>有追加讀條的招式照原作者的順序（結算先播，追加讀條走完才收），不保持。</summary>
+        internal static bool ShouldHold(bool enabled, float extraCastSeconds) => enabled && extraCastSeconds <= 0;
+
+        /// <summary>保底收尾的秒數（從讀條條結束算起）。secondsUntilEffect 是到自動結算的秒數，沒有排自動結算時為 null。</summary>
+        internal static double FallbackSeconds(double? secondsUntilEffect)
+            => secondsUntilEffect.HasValue
+                ? Math.Max(MinimumFallbackSeconds, secondsUntilEffect.Value + AfterEffectMargin)
+                : MinimumFallbackSeconds;
+
+        /// <summary>和角色動作有關的 ActorControl：送出前先收掉保持中的詠唱姿勢。</summary>
+        internal static bool ReleasesOn(ActorControlCategory category)
+        {
+            switch (category)
+            {
+                case ActorControlCategory.PlayActionTimeline:
+                case ActorControlCategory.PlayCharacterTimeline:
+                case ActorControlCategory.ResetActionTimeline:
+                case ActorControlCategory.SetAnimationState:
+                case ActorControlCategory.SetModelState:
+                case ActorControlCategory.SetRenderVisibility:
+                case ActorControlCategory.WarpWithAnimation:
+                case ActorControlCategory.PlayRemoteTimelineMove:
+                case ActorControlCategory.CancelCast:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+}

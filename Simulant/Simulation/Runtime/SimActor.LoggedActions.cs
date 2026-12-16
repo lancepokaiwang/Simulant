@@ -33,6 +33,8 @@ namespace Simulant.Simulation.Runtime
         internal void ExecuteActionEffect(uint actionId, SimActor target, float? heading,
             IEnumerable<SimActor> hitTargets, int? packetTargetCapacity, float animationLock)
         {
+            // 繁中服分支（讀條後的停頓）：出招的同一刻才收掉保持中的詠唱姿勢（見 CastPoseHold）。
+            ReleaseHeldCastPose();
             Entity.ExecuteActionEffect(actionId, target?.Entity, heading, animationLock);
             CombatLog?.Ability(Entity, actionId, target?.Entity, null, heading, animationLock, AliveOnly(hitTargets), packetTargetCapacity);
         }
@@ -51,6 +53,7 @@ namespace Simulant.Simulation.Runtime
         public void ExecuteActionEffectAt(uint actionId, Vector3 position, float heading, float animationLock = 0,
             IEnumerable<SimActor> hitTargets = null, int? packetTargetCapacity = null)
         {
+            ReleaseHeldCastPose();
             Entity.ExecuteActionEffectAt(actionId, position, heading, animationLock);
             CombatLog?.Ability(Entity, actionId, null, position, heading, animationLock, AliveOnly(hitTargets), packetTargetCapacity);
         }
@@ -60,6 +63,7 @@ namespace Simulant.Simulation.Runtime
             // 繁中服分支（模擬重播）：重播驅動的角色只照紀錄移動（驅動直接呼叫 Entity.ActorMove）。
             if (ReplayDriven)
                 return;
+            ReleaseHeldCastPose();
             Entity.ActorMove(position, heading, speed, flags);
             CombatLog?.Move(Id, position, heading, speed, flags);
         }
@@ -68,6 +72,7 @@ namespace Simulant.Simulation.Runtime
         {
             if (ReplayDriven)
                 return;
+            ReleaseHeldCastPose();
             Entity.ActorSetPos(position, heading);
             CombatLog?.SetPosition(Id, position, heading);
         }
@@ -103,6 +108,9 @@ namespace Simulant.Simulation.Runtime
             if (ReplayDriven && (category == ActorControlCategory.PlayRemoteTimelineMove ||
                 category == ActorControlCategory.FinishTimelineMoveAtServerPosition || category == ActorControlCategory.WarpWithAnimation))
                 return IntPtr.Zero;
+            // 繁中服分支（讀條後的停頓）：播放動作、顯示與否、帶動畫的傳送等和動作有關的類別，送出前先收掉保持中的詠唱姿勢。
+            if (CastPoseHold.ReleasesOn(category))
+                ReleaseHeldCastPose();
             var result = Entity.ActorControl(category, a1, a2, a3, a4);
             if (CombatLog?.Enabled != true)
                 return result;

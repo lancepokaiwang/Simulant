@@ -406,6 +406,8 @@ namespace Simulant.Simulation.Runtime
             ushort? animationId = null, Action onArrived = null)
         {
             BehaviorController?.ManualMove(this);
+            // 繁中服分支（讀條後的停頓）：移動前先收掉保持中的詠唱姿勢（見 CastPoseHold）。
+            ReleaseHeldCastPose();
             _movement.MoveTo(this, target, speed, faceMovement, animationId, onArrived);
         }
 
@@ -417,6 +419,7 @@ namespace Simulant.Simulation.Runtime
         public void MoveNetworkTo(Vector2 target, byte speedParam = 30, Action onArrived = null)
         {
             BehaviorController?.ManualMove(this);
+            ReleaseHeldCastPose();
             _movement.MoveNetworkTo(this, target, speedParam, onArrived);
         }
 
