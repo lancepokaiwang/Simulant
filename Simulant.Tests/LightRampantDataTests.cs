@@ -209,5 +209,42 @@ namespace Simulant.Tests
             // 剛好擦到圈邊也算碰到（和 PuddleWaypoint 相同）。
             Assert.False(LightRampantData.IsDetour(new Vector2(6.15f, -5), new Vector2(6.15f, 5), circles));
         }
+
+        // 2026-12-17 使用者回報那一場（相對場中）：練習者（ST）的第五個圈在離場中 8.5 米處，蓋住中央塔南側；D1 的塔內落點被蓋住，
+        // 在圈外等到 29.7 秒冰圈消失才走，30.906 秒結算時離場中還有 5.6 米。
+        private static readonly (Vector2 Center, float Radius)[] ReportedCircles =
+        {
+            (new Vector2(1.67f, 8.33f), 6.15f), (new Vector2(7.49f, 3.84f), 6.15f),
+            (new Vector2(-0.95f, -10.66f), 6.15f), (new Vector2(-5.84f, -5.90f), 6.15f)
+        };
+
+        [Fact]
+        public void A_center_tower_spot_under_a_puddle_moves_to_the_nearest_clear_spot_in_the_tower()
+        {
+            var covered = new Vector2(0.4f, 2.6f);
+            Assert.True(Vector2.Distance(covered, ReportedCircles[0].Center) < 6.15f);
+            var moved = LightRampantData.ClearTowerSpot(covered, ReportedCircles);
+            Assert.True(moved.Length() <= LightRampantData.TowerSpotLimit + 0.001f, $"離場中 {moved.Length():0.00} 米");
+            foreach (var circle in ReportedCircles)
+                Assert.True(Vector2.Distance(moved, circle.Center) > circle.Radius, $"{moved} 還在圈裡");
+            // 取最近的，不會跑到塔的另一頭。
+            Assert.True(Vector2.Distance(moved, covered) < 2, $"移了 {Vector2.Distance(moved, covered):0.00} 米");
+        }
+
+        [Fact]
+        public void A_clear_center_tower_spot_stays_where_it_was()
+        {
+            var clear = new Vector2(-0.4f, -2.1f);
+            Assert.Equal(clear, LightRampantData.ClearTowerSpot(clear, ReportedCircles));
+            Assert.Equal(clear, LightRampantData.ClearTowerSpot(clear, new (Vector2, float)[0]));
+        }
+
+        [Fact]
+        public void A_fully_covered_center_tower_keeps_the_original_spot()
+        {
+            // 整座塔都被蓋住時沒有地方可以換，維持原本的做法（在圈外等冰圈消失）。
+            var spot = new Vector2(0.4f, 1.6f);
+            Assert.Equal(spot, LightRampantData.ClearTowerSpot(spot, new[] { (Vector2.Zero, 6.15f) }));
+        }
     }
 }

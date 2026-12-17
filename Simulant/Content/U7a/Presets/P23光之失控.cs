@@ -892,17 +892,22 @@ namespace Simulant.Content.U7a.Presets
                     ? BanishOffset(slot, true) * 0.17f
                     : new Vector2(Side(slot) == 0 ? -6.2f : 6.2f, (slot % 4 - 1.5f) * 0.8f);
                 var position = Spot(Center + Rotate(offset), PositionTolerance);
-                MoveAvoidingPuddles(slot, position, CenterTowerHit + 0.04);
+                MoveAvoidingPuddles(slot, position, CenterTowerHit + 0.04, centerTower: _stacks[slot] == 2);
             }
         }
 
-        private void MoveAvoidingPuddles(int slot, SimPosition area, double until)
+        private void MoveAvoidingPuddles(int slot, SimPosition area, double until, bool centerTower)
         {
             if (!IsSimulated(slot) || !Scene.Party[slot].IsActive || until <= Now)
                 return;
 
             var actor = Scene.Party[slot];
             var destination = area.Sample(Random) - Center;
+            // 繁中服分支（2026-12-17 使用者回報）：進塔的人落點被冰圈蓋住時，原本會在圈外等冰圈消失而趕不上，改站塔內沒被蓋住的地方
+            // （見 LightRampantData.ClearTowerSpot）。在抽籤之後才換，不影響段落亂數的順序。
+            if (centerTower)
+                destination = LightRampantData.ClearTowerSpot(destination, _icePuddles.Active(Now)
+                    .Select(puddle => (puddle.Center - Center, puddle.Radius + 0.15f)).ToArray());
             if (_jp && MoveAroundPuddle(slot, destination, until))
                 return;
             actor.FollowForMechanic(() =>
