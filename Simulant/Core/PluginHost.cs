@@ -374,6 +374,8 @@ namespace Simulant.Core
         internal Test DebugTest { get; }
         internal SimCommandListener Commands { get; }
         internal SimActionService PlayerActions { get; }
+        /// <summary>量網路來回時間（繁中服分支新增）。</summary>
+        internal Latency.LatencyService Latency { get; }
 
         private readonly object _debugGate = new object();
         private SimScheduler _debugScheduler;
@@ -627,6 +629,7 @@ namespace Simulant.Core
             DebugTest = new Test(this);
             Commands = new SimCommandListener(LogError);
             PlayerActions = new SimActionService(this);
+            Latency = new Latency.LatencyService(this);
             Commands.Received += _ui.ReceiveSimulationCommand;
 
             _statusLabel.Text = "仿生石已啟動，等待 FFXIV 解析外掛繫結遊戲。";
@@ -974,6 +977,8 @@ namespace Simulant.Core
                 LogRuntime($"已連線 FFXIV 程序（PID {identity.Id}），開始監聽 sim 默語命令。");
                 LogClientLayout();
                 RunClientSelfCheck();
+                // 繁中服分支新增：封包編號這時已經定位好，開始量網路來回時間。
+                Latency.Start(_subscribedXivPlugin?.DataSubscription);
                 _statusLabel.Text = "仿生石已連線遊戲。";
                 return true;
             }
@@ -1040,6 +1045,7 @@ namespace Simulant.Core
                         _ui.Enabled = false;
 
                     Updater?.Dispose();
+                    Latency?.Stop(); // 繁中服分支新增：只取消封包訂閱，不會失敗。
 
                     List<Exception> failures = null;
 
@@ -1239,6 +1245,7 @@ namespace Simulant.Core
 
                 if (previous != null)
                 {
+                    Latency.Stop(); // 繁中服分支新增：舊解析外掛的封包事件不再使用。
                     previous.DataSubscription.ProcessChanged -= OnFFXIVProcessChanged;
                     previous.DataSubscription.ZoneChanged -= OnFFXIVZoneChanged;
                 }
@@ -1250,6 +1257,9 @@ namespace Simulant.Core
                 {
                     parser.DataSubscription.ProcessChanged += OnFFXIVProcessChanged;
                     parser.DataSubscription.ZoneChanged += OnFFXIVZoneChanged;
+                    // 繁中服分支新增：遊戲已經連線時不會再走一次連線流程，換成新的解析外掛重新量。
+                    if (PluginReady)
+                        Latency.Start(parser.DataSubscription);
                 }
             }
         }
@@ -1292,6 +1302,7 @@ namespace Simulant.Core
 
                 _entityProcess = identity;
                 PluginReady = false;
+                Latency.Stop(); // 繁中服分支新增：遊戲行程改變，重新連線後再量。
                 lock (_subscriptionGate)
                     Commands?.Stop();
 
@@ -1366,6 +1377,7 @@ namespace Simulant.Core
                 VfxManager.InvalidateWorld();
                 ZoneService?.InvalidateWorld();
                 PartyService?.InvalidateWorld();
+                Latency.ResetPending(); // 繁中服分支新增
                 // 外部换图发生后只能失效旧引用，不能再尝试释放上一场景的内存。
                 EntitySpawner?.ResetWorld();
                 PlayerActions?.Reset();
