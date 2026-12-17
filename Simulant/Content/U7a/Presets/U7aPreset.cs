@@ -208,6 +208,24 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
+        /// <summary>
+        /// 開場倒數（繁中服分支）：倒數開始、最後 5 秒每秒、零點各送一次聊天訊息。countdown 為 0 時不倒數。
+        /// 2026-12-17 從 P1 完整抽出，全程從 P2～P5 開始時共用（what 是階段名稱）。
+        /// 重播從段落接續時不倒數（重播跳轉：開場已經過了）。
+        /// </summary>
+        protected void ScheduleCountdown(int countdown, int countdownSound, int startSound, string what = "戰鬥")
+        {
+            if (countdown <= 0 || IsReplaySeek)
+                return;
+            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"{what}開始倒數 {countdown} 秒。", startSound), "開場倒數");
+            foreach (var second in FullRunStart.CountdownTicks(countdown))
+            {
+                var remaining = second;
+                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", countdownSound), "開場倒數");
+            }
+            ScheduleAtOrNow(0, () => GameChat.SendEcho($"{what}開始！", startSound), "開場倒數結束");
+        }
+
         private void PrepareScene()
         {
             PlaceParty(InitialPartyPosition);
