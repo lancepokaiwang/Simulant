@@ -120,9 +120,9 @@ namespace Simulant.Core.Latency
             private readonly IDataSubscription _source;
             private readonly Stopwatch _clock = Stopwatch.StartNew();
             private readonly Timer _diagnostic;
+            private readonly LatencyDiagnostics _diagnostics = new LatencyDiagnostics();
             private int _sent;
             private int _received;
-            private bool _waitingLogged;
             private int _failureLogged;
 
             internal Measurement(LatencyService owner, IDataSubscription source, RoundTripMatcher matcher)
@@ -206,25 +206,11 @@ namespace Simulant.Core.Latency
                     if (!_owner.IsCurrent(this))
                         return;
 
-                    if (_sent == 0 && _received == 0)
-                    {
-                        // 標題畫面、離線練習沒有伺服器封包；先記一次，登入後再記真正的診斷。
-                        if (_waitingLogged)
-                            return;
-
-                        _waitingLogged = true;
-                        message = "還沒有收到遊戲的封包，登入後會繼續量網路來回時間。";
-                    }
-                    else
-                    {
-                        _diagnostic.Change(Timeout.Infinite, Timeout.Infinite);
-                        message = $"還沒有量到網路來回時間，會繼續量：收到 {_received} 個、送出 {_sent} 個封包；" +
-                            $"心跳送出 {Matcher.HeartbeatsSent}、配對 {Matcher.HeartbeatSamples}；" +
-                            $"技能送出 {Matcher.ActionsSent}、配對 {Matcher.ActionSamples}；時間不合理而丟掉 {Matcher.Discarded}。";
-                    }
+                    message = _diagnostics.Next(_received, _sent, Matcher);
                 }
 
-                _owner._host.LogRuntime(message);
+                if (message != null)
+                    _owner._host.LogRuntime(message);
             }
 
             /// <summary>例外不能丟回解析外掛或計時器：記一筆警告並停止這次量測。</summary>

@@ -219,6 +219,63 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Diagnostics_WaitingIsLoggedOnce()
+        {
+            var matcher = Create();
+            var diagnostics = new LatencyDiagnostics();
+            Assert.Contains("登入後", diagnostics.Next(0, 0, matcher));
+            Assert.Null(diagnostics.Next(0, 0, matcher));
+            Assert.Contains("收到 10 個", diagnostics.Next(10, 2, matcher));
+        }
+
+        /// <summary>先掛機、後放技能：第一次診斷之後的技能數字也要看得到，否則分不出是沒送出還是配不到。</summary>
+        [Fact]
+        public void Diagnostics_LoggedAgainWhenCountsChange()
+        {
+            var matcher = Create();
+            var diagnostics = new LatencyDiagnostics();
+            Assert.Contains("技能送出 0", diagnostics.Next(10, 2, matcher));
+            Assert.Null(diagnostics.Next(500, 90, matcher)); // 只有一般封包變多
+
+            matcher.Sent(Request(true, 7531, 42), 1000, true);
+            Assert.Contains("技能送出 1、配對 0", diagnostics.Next(900, 100, matcher));
+            Assert.Null(diagnostics.Next(950, 110, matcher));
+
+            matcher.Received(Effect(7531, 42), 1200);
+            Assert.Contains("技能送出 1、配對 1", diagnostics.Next(990, 120, matcher));
+        }
+
+        [Fact]
+        public void Diagnostics_StopAfterLimit()
+        {
+            var matcher = Create();
+            var diagnostics = new LatencyDiagnostics();
+            for (uint i = 1; i <= LatencyDiagnostics.MaxReports; i++)
+            {
+                matcher.Sent(WithKey(Heartbeat, i), i * 10000L, true);
+                Assert.NotNull(diagnostics.Next(1, 1, matcher));
+            }
+
+            matcher.Sent(WithKey(Heartbeat, 99), 990000, true);
+            Assert.Null(diagnostics.Next(1, 1, matcher));
+        }
+
+        /// <summary>解析外掛從執行緒集區送出事件，順序可能顛倒：先處理到回應時不能產生錯的樣本。</summary>
+        [Fact]
+        public void ResponseBeforeRequest_ProducesNoSample()
+        {
+            var matcher = Create();
+            matcher.Received(WithKey(ServerOpcode, 5), 1200);
+            matcher.Sent(WithKey(Heartbeat, 5), 1000, true);
+            Assert.Equal(0, matcher.HeartbeatSamples);
+
+            // 回應的時間比送出早（時鐘取值順序顛倒）。
+            matcher.Received(WithKey(ServerOpcode, 5), 999);
+            Assert.Equal(0, matcher.HeartbeatSamples);
+            Assert.Equal(1, matcher.Discarded);
+        }
+
+        [Fact]
         public void ShortMessages_AreIgnored()
         {
             var matcher = Create();
