@@ -132,6 +132,7 @@
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduledAction.cs" Link="Linked\SimScheduledAction.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimTimeline.cs" Link="Linked\SimTimeline.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\SimMechanicFailedException.cs" Link="Linked\SimMechanicFailedException.cs" />
+		<Compile Include="..\Simulant\Core\Latency\RoundTripMatcher.cs" Link="Linked\RoundTripMatcher.cs" />
 	</ItemGroup>
 
 </Project>
