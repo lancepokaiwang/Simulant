@@ -36,6 +36,8 @@ namespace Simulant.UI
         private readonly NumericTextBoxEx _numRepeat;
         // 指定種子（繁中服移植新增）：填入紀錄裡的「本場模擬種子」即可重現同一場的隨機結果。
         private readonly TextBoxEx _txtSeed;
+        // 種子欄有數字時才顯示的清除鈕（繁中服分支新增，2026-12-17）：使用者貼了種子後忘記清掉，之後每場的隨機結果都一樣。
+        private readonly ButtonEx _btnClearSeed;
         // 模擬重播（繁中服分支新增）。
         private readonly ButtonEx _btnReplay;
         private ReplayLaunch _replayLaunch;
@@ -115,9 +117,22 @@ namespace Simulant.UI
                 Font = WorkbenchTheme.BodyFont,
                 AccessibleName = "指定種子"
             };
+            _btnClearSeed = new ButtonEx
+            {
+                // 用「×」而不是「清除」：預設寬度下放兩個字，10 位數的種子會顯示不全。
+                Text = "×",
+                Anchor = AnchorStyles.None,
+                Size = new System.Drawing.Size(20, 20),
+                Margin = new Padding(2, 0, 0, 0),
+                Tone = ButtonTone.Repeat,
+                Font = WorkbenchTheme.SmallFont,
+                Visible = false,
+                AccessibleName = "清除種子"
+            };
+            toolTip.SetToolTip(_btnClearSeed, "清空種子欄，恢復每場隨機。");
             var seedBox = new TableLayoutPanel
             {
-                ColumnCount = 2,
+                ColumnCount = 3,
                 RowCount = 1,
                 Dock = DockStyle.Fill,
                 Margin = new Padding(0, 0, 6, 2),
@@ -126,15 +141,33 @@ namespace Simulant.UI
             };
             seedBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             seedBox.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            seedBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             seedBox.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             seedBox.Paint += (sender, e) =>
             {
-                using (var pen = new System.Drawing.Pen(WorkbenchTheme.Stroke))
+                using (var pen = new System.Drawing.Pen(SeedSpecified ? WorkbenchTheme.Yellow : WorkbenchTheme.Stroke))
                     e.Graphics.DrawRectangle(pen, 0, 0, seedBox.Width - 1, seedBox.Height - 1);
             };
-            seedBox.Controls.Add(RepeatCaption("種子"), 0, 0);
+            var seedCaption = RepeatCaption("種子");
+            seedBox.Controls.Add(seedCaption, 0, 0);
             seedBox.Controls.Add(_txtSeed, 1, 0);
+            seedBox.Controls.Add(_btnClearSeed, 2, 0);
+            _btnClearSeed.Click += (sender, e) =>
+            {
+                _txtSeed.Clear();
+                _txtSeed.Focus();
+            };
+            // 有數字時整欄用黃色標出來，提醒每場都會用同一個種子。
+            _txtSeed.TextChanged += (sender, e) =>
+            {
+                var specified = SeedSpecified;
+                _btnClearSeed.Visible = specified;
+                _txtSeed.ForeColor = specified ? WorkbenchTheme.Yellow : WorkbenchTheme.Text;
+                seedCaption.ForeColor = specified ? WorkbenchTheme.Yellow : WorkbenchTheme.Muted;
+                seedBox.Invalidate();
+            };
             const string seedTip = "指定隨機種子。填入紀錄裡「本場模擬種子」的數字，就會重現那一場的點名、火雷等隨機結果；留空則每場隨機。" +
+                "填了不會自動清掉，之後每場都用同一個種子，按右邊的「×」清空就恢復隨機。" +
                 "選項不同或插件更新後，同一個種子的結果可能不同。";
             toolTip.SetToolTip(seedBox, seedTip);
             toolTip.SetToolTip(_txtSeed, seedTip);
@@ -407,6 +440,9 @@ namespace Simulant.UI
             await StartCurrentSessionAsync(retry: true);
         }
 
+        // 種子欄有沒有填東西（繁中服分支新增）。
+        private bool SeedSpecified => _txtSeed.Text.Trim().Length != 0;
+
         private bool CanRetry => _lastAttempt?.World == _host?.WorldGeneration &&
             _host?.ZoneService?.IsInSimulatedTerritory == true;
 
@@ -482,7 +518,7 @@ namespace Simulant.UI
                 _session = preset.CreateSimSession(_host, seed);
                 _session.Start();
                 _lastAttempt = (world, _session.RandomSeed);
-                _host.LogSim(FormattableString.Invariant($"本場模擬種子：{_session.RandomSeed}"));
+                _host.LogSim(FormattableString.Invariant($"本場模擬種子：{_session.RandomSeed}（{(retry ? "重複上場，沿用上一場" : seed.HasValue ? "種子欄指定" : "隨機")}）"));
             }
             catch (Exception ex)
             {
