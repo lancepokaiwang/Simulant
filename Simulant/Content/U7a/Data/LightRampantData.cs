@@ -85,6 +85,39 @@ namespace Simulant.Content.U7a.Data
             return true;
         }
 
+        /// <summary>中央塔（半徑 4 米）裡改站的點離場中最遠多少，留 1 米餘裕。〔自訂〕</summary>
+        internal const float TowerSpotLimit = 3;
+
+        /// <summary>
+        /// 要進中央塔的人抽到的落點（相對場中）被冰圈蓋住時，換成塔內離它最近、沒被蓋住的點；沒被蓋住或整座塔都被蓋住時不變。
+        /// <para>練習者把第五個圈放得太靠內時會蓋住塔的一側（2026-12-17 回報：離場中 8.5 米，路線是 10.5 米）。落點在圈裡的 NPC 會在圈外
+        /// 等到 29.717 秒冰圈消失才走，趕不上 30.906 秒的結算。</para>
+        /// </summary>
+        internal static Vector2 ClearTowerSpot(Vector2 spot, IReadOnlyList<(Vector2 Center, float Radius)> circles)
+        {
+            // 比圈邊多留 0.1 米，免得站在邊上。
+            bool Covered(Vector2 point) => circles.Any(circle => Vector2.Distance(point, circle.Center) <= circle.Radius + 0.1f);
+
+            if (!Covered(spot))
+                return spot;
+
+            var best = spot;
+            var bestDistance = float.PositiveInfinity;
+            for (var ring = 0; ring <= 6; ring++)
+                for (var step = 0; step < 32; step++)
+                {
+                    var radius = TowerSpotLimit * ring / 6;
+                    var angle = step * Math.PI / 16;
+                    var point = new Vector2((float)(radius * Math.Sin(angle)), (float)(radius * Math.Cos(angle)));
+                    var distance = Vector2.Distance(point, spot);
+                    if (distance >= bestDistance || Covered(point))
+                        continue;
+                    best = point;
+                    bestDistance = distance;
+                }
+            return best;
+        }
+
         /// <summary><see cref="JpDrops"/> 轉 60 度之前的座標，給 P23光之失控.HammerOffset 用。</summary>
         internal static readonly Vector2[] JpTrail = JpDrops.Select(drop => Unrotated(drop.Radius, drop.Bearing)).ToArray();
 
