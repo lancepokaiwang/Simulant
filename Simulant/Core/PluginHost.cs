@@ -788,7 +788,7 @@ namespace Simulant.Core
 
                 var config = Configuration;
                 LogRuntime(config.AutoNetworkLatency && config.SimLatency > 0
-                    ? FormattableString.Invariant($"下一場模擬的判定延遲：{config.SimLatency:0.00} ＋ 網路 {roundTripMs / 1000.0:0.000} ＝ {EffectiveLatency:0.000} 秒。")
+                    ? FormattableString.Invariant($"下一場模擬的判定延遲：{config.SimLatency:0.00} ＋ 網路 {roundTripMs / 1000.0:0.000} ＝ {EffectiveLatency:0.000} 秒{(EffectiveLatency >= Simulant.Core.Latency.LatencyMath.MaxSeconds ? "（已達上限 1 秒）" : "")}。")
                     : "已存下網路來回時間；「自動加上網路延遲」關閉或模擬判定延遲為 0，判定延遲不變。");
             }
             catch (Exception error)

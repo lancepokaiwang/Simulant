@@ -195,7 +195,8 @@ namespace Simulant.UI
             var effective = roundTrip == null || config.SimLatency <= 0
                 ? ""
                 : FormattableString.Invariant(
-                    $"\n以儲存的設定，判定延遲＝{config.SimLatency:0.00}＋{roundTrip.Value / 1000.0:0.000}＝{Core.Latency.LatencyMath.Effective(config.SimLatency, true, roundTrip):0.000} 秒（上限 1 秒）。");
+                    $"\n{(config.AutoNetworkLatency ? "目前" : "開啟時")}判定延遲＝{config.SimLatency:0.00}＋{roundTrip.Value / 1000.0:0.000}＝{Core.Latency.LatencyMath.Effective(config.SimLatency, true, roundTrip):0.000} 秒（上限 1 秒）") +
+                (config.AutoNetworkLatency ? "。" : FormattableString.Invariant($"；目前關閉，判定延遲 {config.SimLatency:0.00} 秒。"));
             return "連上遊戲後從心跳封包量一次網路來回時間（約 1～3 分鐘，取最小值），加到模擬判定延遲上；儲存後下一次模擬生效。\n" +
                 measured + effective + "\n關閉時只用模擬判定延遲，和以前相同。";
         }

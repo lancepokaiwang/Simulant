@@ -10,7 +10,7 @@ namespace Simulant.Core.Latency
     /// <summary>
     /// 連上遊戲後量一次網路來回時間（繁中服分支新增，2026-12-17）。
     /// 從解析外掛的封包事件配對送出與回應，加速器（例如 ExitLag）的路線也算在內。量到就取消訂閱。
-    /// 不讀取也不記錄伺服器位址，日誌不寫封包內容。目前只寫日誌，還沒有套用到判定延遲。
+    /// 不讀取也不記錄伺服器位址，日誌不寫封包內容。量到的值由 PluginHost.SaveRoundTrip 存起來，加到判定延遲上（LatencyMath）。
     /// </summary>
     internal sealed class LatencyService
     {
@@ -192,7 +192,8 @@ namespace Simulant.Core.Latency
                     // 採用最小值；中位數、最大值與每個樣本一起寫出，方便和其他工具比對。
                     _owner._host.LogRuntime(
                         $"網路來回時間：{result.MinMs} 毫秒（{result.Source}，{result.Samples.Length} 個樣本取最小值；" +
-                        $"中位數 {result.MedianMs}、最大 {result.MaxMs}；樣本 {string.Join("、", result.Samples)}）。");
+                        $"中位數 {result.MedianMs}、最大 {result.MaxMs}；樣本 {string.Join("、", result.Samples)}" +
+                        (result.DroppedLow > 0 ? $"；另有 {result.DroppedLow} 個低於中位數一半的樣本已排除" : "") + "）。");
                     _owner.Measured?.Invoke(result.MinMs);
                 });
             }
