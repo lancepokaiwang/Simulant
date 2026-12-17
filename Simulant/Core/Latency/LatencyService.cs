@@ -22,7 +22,7 @@ namespace Simulant.Core.Latency
 
         internal LatencyService(PluginHost host) => _host = host;
 
-        /// <summary>量到來回時間（毫秒）。在執行緒集區的執行緒上觸發。</summary>
+        /// <summary>量到來回時間（毫秒，樣本的最小值）。在執行緒集區的執行緒上觸發。</summary>
         internal event Action<int> Measured;
 
         /// <summary>開始量測；正在量測時會重新開始。要在連上遊戲、找到封包編號之後呼叫。</summary>
@@ -174,8 +174,7 @@ namespace Simulant.Core.Latency
                 var now = _clock.ElapsedMilliseconds;
                 Guard(() =>
                 {
-                    int median, min, max;
-                    string sourceName;
+                    RoundTripResult result;
                     lock (_owner._gate)
                     {
                         if (!_owner.IsCurrent(this))
@@ -183,18 +182,18 @@ namespace Simulant.Core.Latency
 
                         _received++;
                         Matcher.Received(message, now);
-                        if (!Matcher.TryGetResult(out median, out sourceName))
+                        if (!Matcher.TryGetResult(out result))
                             return;
-
-                        Matcher.TryGetRange(out min, out max);
                     }
 
                     if (!_owner.TryFinish(this))
                         return;
 
+                    // 採用最小值；中位數、最大值與每個樣本一起寫出，方便和其他工具比對。
                     _owner._host.LogRuntime(
-                        $"網路來回時間：{median} 毫秒（{sourceName}，{RoundTripMatcher.RequiredSamples} 個樣本，{min}～{max}）。");
-                    _owner.Measured?.Invoke(median);
+                        $"網路來回時間：{result.MinMs} 毫秒（{result.Source}，{result.Samples.Length} 個樣本取最小值；" +
+                        $"中位數 {result.MedianMs}、最大 {result.MaxMs}；樣本 {string.Join("、", result.Samples)}）。");
+                    _owner.Measured?.Invoke(result.MinMs);
                 });
             }
 

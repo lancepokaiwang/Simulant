@@ -4,7 +4,7 @@
 
 **Goal:** 插件啟動後自動量出遊戲到伺服器的來回時間（RTT），加到練習者本人的判定延遲上。
 
-**Architecture:** 純邏輯的 `RoundTripMatcher` 配對收發封包、算中位數；`LatencyService` 訂閱解析外掛的封包事件並把結果交給 `PluginHost`；`LatencyMath` 算實際採用的秒數，`SimSession` 在開始模擬時取用。先做只寫日誌的量測，使用者確認數字後才接到判定。
+**Architecture:** 純邏輯的 `RoundTripMatcher` 配對收發封包、取最小值；`LatencyService` 訂閱解析外掛的封包事件並把結果交給 `PluginHost`；`LatencyMath` 算實際採用的秒數，`SimSession` 在開始模擬時取用。先做只寫日誌的量測，使用者確認數字後才接到判定。
 
 **Tech Stack:** C# 7.3、.NET Framework 4.8、xunit、FFXIV_ACT_Plugin SDK。
 
@@ -15,7 +15,7 @@
 - 從 `dev` 開分支 `network-latency`；完成後合併到 `dev` 與 `tea-ultimate`，在主資料夾建置，使用者才載入得到。
 - 建置 0 錯誤、0 警告，測試全過。改到原作者程式的地方註解標「繁中服分支」與原因。
 - 判定延遲＝`SimLatency` ＋ RTT，上限 1 秒；`SimLatency` 為 0 時結果是 0。
-- 樣本數 5、取中位數；配對逾時：心跳 3 秒、技能 1 秒；RTT 小於 1 毫秒或大於 1000 毫秒的樣本丟掉。
+- 樣本數 9、取最小值（使用者 2026-12-17 實測後決定，原本是 5 個取中位數）；配對逾時：心跳 3 秒、技能 1 秒；RTT 小於 1 毫秒或大於 1000 毫秒的樣本丟掉。
 - 不讀取、不記錄伺服器位址與封包內容。
 - 重播用紀錄的 `latency`，不受目前設定影響；舊重播檔照舊。
 
@@ -54,7 +54,7 @@
 **Interfaces — Produces:** `LatencyService(PluginHost host)`、`void Start(IDataSubscription source)`、`void Stop()`、`event Action<int> Measured`
 
 - [ ] 實作。時間用事件的 `epoch`，兩邊任一為 0 時改用收到事件的 `Stopwatch` 時間。處理函式整段 try/catch，第一次失敗記一筆警告並停止量測。量到後立刻取消訂閱
-- [ ] 日誌：量到時「網路來回時間：N 毫秒（心跳／技能，5 個樣本，最小～最大）」。60 秒後仍沒有結果時記一次診斷：收到、送出的封包數、心跳與技能的送出數與配對數
+- [ ] 日誌：量到時「網路來回時間：N 毫秒（心跳／技能，9 個樣本取最小值；中位數、最大與每個樣本）」。60 秒後仍沒有結果時記一次診斷：收到、送出的封包數、心跳與技能的送出數與配對數
 - [ ] 遊戲行程改變、解析外掛換掉、卸載時 `Stop()`；重新連線後重量
 - [ ] 建置與全部測試通過，提交，合併到主資料夾並建置
 - [ ] **停下來等使用者實測**：重新載入外掛、掛機 1 分鐘、放 5 個瞬發技能，回報日誌的數字與 PingPlugin／NoClippy 的數字。量不到或差很多就回來改 Task 1、2，不進 Task 3
