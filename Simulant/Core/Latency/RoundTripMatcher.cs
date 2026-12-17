@@ -60,6 +60,10 @@ namespace Simulant.Core.Latency
         /// <summary>配對到但時間不合理而丟掉的數量。</summary>
         internal int Discarded { get; private set; }
 
+        /// <summary>是不是技能請求。只讀建構後不變的資料，不用上鎖。</summary>
+        internal bool IsActionRequest(byte[] message) =>
+            TryRead(message, OpcodeOffset, out ushort opcode) && _actionOpcodes.Contains(opcode);
+
         internal void Sent(byte[] message, long timeMs, bool acceptActions)
         {
             if (!TryRead(message, OpcodeOffset, out ushort opcode) || opcode == 0)

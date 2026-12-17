@@ -208,6 +208,17 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void IsActionRequest_OnlyForActionOpcodes()
+        {
+            var matcher = Create();
+            Assert.True(matcher.IsActionRequest(Request(true, 7531, 42)));
+            Assert.False(matcher.IsActionRequest(WithKey(Heartbeat, 5)));
+            Assert.False(matcher.IsActionRequest(WithKey(ServerOpcode, 5)));
+            Assert.False(matcher.IsActionRequest(new byte[10]));
+            Assert.False(matcher.IsActionRequest(null));
+        }
+
+        [Fact]
         public void ShortMessages_AreIgnored()
         {
             var matcher = Create();
