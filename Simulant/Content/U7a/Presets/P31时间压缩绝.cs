@@ -338,6 +338,9 @@ namespace Simulant.Content.U7a.Presets
         private void LockLasers(int wave)
         {
             var snapshot = PartySnapshot.Capture(Scene.Party);
+            // 繁中服分支（2026-12-16）：全員陣亡時沒有最近的人，下面的 Nearest(center).Value 會拋出例外（同 P4-1 真夜舞蹈的錯誤），這一輪不放。
+            if (!snapshot.Nearest(Center).HasValue)
+                return;
             var directions = Enumerable.Range(0, 8).Where(i => HourglassWave(i) == wave).ToArray();
             var headings = new float[8];
             var firstLasers = new List<SimMechanic>();
