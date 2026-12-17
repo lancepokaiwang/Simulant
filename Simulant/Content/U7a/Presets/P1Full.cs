@@ -242,18 +242,8 @@ namespace Simulant.Content.U7a.Presets
                 Boss.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 Scene.EntityManager.SetCombatTarget(Boss);
             }, "開怪：建立仇恨，隊友開始攻擊");
-            // 繁中服分支（重播跳轉）：重播從段落接續時不倒數（開場已經過了）。
-            if (Countdown > 0 && !IsReplaySeek)
-            {
-                // 倒數期間隊友留在入口，戰鬥開始才走位（使用者說明）。
-                ScheduleAtOrNow(-Countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {Countdown} 秒。", StartSound), "開場倒數");
-                for (var second = Math.Min(5, Countdown - 1); second >= 1; second--)
-                {
-                    var remaining = second;
-                    ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownSound), "開場倒數");
-                }
-                ScheduleAtOrNow(0, () => GameChat.SendEcho("戰鬥開始！", StartSound), "開場倒數結束");
-            }
+            // 倒數期間隊友留在入口，戰鬥開始才走位（使用者說明）。
+            ScheduleCountdown(Countdown, CountdownSound, StartSound);
 
             foreach (var time in new[] { -3.95, -2.5, -1.0 })
             {

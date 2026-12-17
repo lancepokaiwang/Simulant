@@ -38,10 +38,12 @@ namespace Simulant.Content.U7a.Presets
         public override PhaseData Phase => Scene.P1;
         public override string Name => "P1～P5 全程";
         public override string Author => "Claude（串接各階段的完整預設）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 12);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 17);
         public override string Description => "繁中版新增，沒有實戰記錄檔可對照，也還沒有在遊戲裡完整跑過。\n\n" +
             "從 P1 開怪一路演到 P5 過本，全長約 17 分鐘。各階段的內容與「P1 完整」到「P5 完整」相同，" +
             "並沿用你在那五個預設單獨練習時選的其他選項（例如 P1 首領血量歸零時間）；打法用下面的「攻略方式」。\n\n" +
+            "「起始階段」選 P2～P5 時，略過前面的階段，直接從那個階段的開頭一路打到 P5 過本；" +
+            "選這個預設時載入的仍是 P1 的場地，開始模擬後才換成該階段的。\n\n" +
             "和實戰不同的地方：\n" +
             "· 不計算首領血量：P1 在「P1 完整」設定的歸零時間結束（早於 150 秒時改用預設的 158 秒），P2 到 P4 照那份紀錄的時間換下一個階段（P3、P4 是打倒首領的時間）。\n" +
             "· 階段轉換是簡化的：上一個階段的首領消失，隔幾秒切換場地與音樂，下一個階段的首領出現。" +
@@ -63,6 +65,16 @@ namespace Simulant.Content.U7a.Presets
             var options = new List<SimOptionBase>
             {
             Role8Option(),
+            // 繁中服分支（2026-12-17，使用者要求）：從指定的階段開始，一路打到過本。
+            new ComboBoxOption<FruStartPhase>(nameof(StartPhase), "起始階段", FruStartPhase.P1, new Map<FruStartPhase>
+            {
+                [FruStartPhase.P1] = "P1（從頭開始）",
+                [FruStartPhase.P2] = "P2 → 過本",
+                [FruStartPhase.P3] = "P3 → 過本",
+                [FruStartPhase.P4] = "P4 → 過本",
+                [FruStartPhase.P5] = "P5 → 過本"
+            }, "從哪個階段的開頭開始，之後一路打到 P5 過本。\n" +
+               "選 P2～P5 時，開場和單獨練該階段的「完整」預設相同（首領滿血、全員滿血），不播前一個階段的轉場。"),
             DamageOption(),
             FoodOption(),
             // 繁中服分支（2026-12-15）：首領傷害（實驗性）。各階段由 EmbedPhase 執行自己的 BeforeMainTimeline，
@@ -244,6 +256,7 @@ namespace Simulant.Content.U7a.Presets
             return strategy;
         }
 
+        [SimOption(IsOptional = true)] public FruStartPhase StartPhase { get; set; }
         [SimOption(IsOptional = true)] public bool ReviveBetweenPhases { get; set; } = true;
         [SimOption(IsOptional = true)] public bool TransitionCamera { get; set; } = true;
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
@@ -255,14 +268,16 @@ namespace Simulant.Content.U7a.Presets
         private const int MinimumP1KillTime = 150;
         private static readonly string[] PhaseNames = { "P2", "P3", "P4", "P5" };
 
+        // 起始階段是 P1 時是 _p1，否則是 _startPreset（P2～P5 的「完整」預設），另一個是 null；轉場測試兩個都是 null。
         private P1完整 _p1;
+        private U7aPreset _startPreset;
         private readonly List<U7aPreset> _started = new List<U7aPreset>();
         private PhaseData _environment;
         // 繁中服分支（2026-12-15）：模擬開始時的場地（全程是 P1；轉場測試是上一個階段），停止時天氣與音樂還原成它。
         private PhaseData _startEnvironment = Scene.P1;
         private int? _environmentWorld;
 
-        protected override double OpeningLeadIn => _p1?.EmbedLeadIn ?? 4;
+        protected override double OpeningLeadIn => _p1?.EmbedLeadIn ?? FullRunStart.LeadIn(Countdown);
 
         // 繁中服分支（2026-12-15）：首領傷害。隊員職業與血量由最上層的預設在建立小隊時決定，所以全程自己要覆寫（同「P1 完整」）；
         // 五個階段的職業與血量上限相同。沒勾選時回傳 null，行為不變。〔自訂〕
@@ -279,12 +294,30 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareFatebreaker(ready);
+        protected override void PrepareBosses(Action<SimActor> ready)
+        {
+            if (_startPreset == null)
+            {
+                Scene.PrepareFatebreaker(ready);
+                return;
+            }
+            // 繁中服分支（2026-12-17）：從 P2～P5 開始時不生成絕命戰士，只先換場地；該階段的首領由 BeginPhase 生成。
+            // Phase 固定是 P1（介面與模擬工作階段讀的是介面上那個預設，選項不會套用到它，見 TestAppliedPhase），所以場地要在這裡換。
+            SwitchEnvironment(_startPreset.Phase);
+            ready(null);
+        }
 
         protected override void PrepareExercise()
         {
             // 攻略方式要在各階段準備之前設好（各階段的 PrepareExercise 會讀 RunStrategy）。
             SetStrategy(BuildStrategy());
+            _environment = Scene.P1;
+            var startIndex = FullRunStart.PhaseIndex(StartPhase);
+            if (startIndex >= 0)
+            {
+                _startPreset = CreatePhase(startIndex);
+                return;
+            }
             _p1 = new P1完整();
             _p1.EmbedWithSavedOptions(this);
             // 倒數用全程自己的選項（原本只能沿用「P1 完整」存下的值，全程的介面上沒有）。
@@ -299,12 +332,35 @@ namespace Simulant.Content.U7a.Presets
                 _p1.KillTime = P1Schedule.DefaultKillTime;
             }
             _started.Add(_p1);
-            _environment = Scene.P1;
         }
 
-        protected override SimPosition InitialPartyPosition(int slot) => _p1.EmbedInitialPosition(slot);
+        protected override SimPosition InitialPartyPosition(int slot) => ((U7aPreset)_p1 ?? _startPreset).EmbedInitialPosition(slot);
 
-        protected override void PrepareAdditionalActors(Action ready) => _p1.EmbedActors(this, ready);
+        protected override void PrepareAdditionalActors(Action ready)
+        {
+            if (_p1 != null)
+                _p1.EmbedActors(this, ready);
+            else
+                ready();
+        }
+
+        /// <summary>
+        /// 從 P2～P5 開始（繁中服分支，2026-12-17，使用者要求）：全程的零點就是該階段的零點，倒數期間先生成它的首領（隱藏、不可選中），
+        /// 之後和從 P1 打過來時相同（BeginPhase → EmbedPhase）。重播跳轉到 P2～P5 時由 BuildReplaySeekToPhase 開始，這裡不做。
+        /// </summary>
+        protected override void BeforeMainTimeline()
+        {
+            if (_startPreset == null || ReplaySeekPhaseIndex() >= 0)
+                return;
+            var index = FullRunStart.PhaseIndex(StartPhase);
+            var message = $"【全程】從 {PhaseNames[index]} 開始。";
+            _host.LogSim(message);
+            GameChat.SendEcho(message, playSound: false);
+            // 從 P1 打過來時由 P1 完整打開，之後的階段沿用。
+            Scene.KeepEnmity = true;
+            ScheduleCountdown(Countdown, CountdownSound, StartSound, PhaseNames[index] + " ");
+            BeginPhase(_startPreset, index, Origin);
+        }
 
         // ── 繁中服分支（重播跳轉）：重播可以從任何階段的段落接續，一路播到紀錄結束 ──
         internal override bool SupportsReplayStartAtSegment => true;
@@ -359,6 +415,9 @@ namespace Simulant.Content.U7a.Presets
             if (seekPhase >= 0)
                 return BuildReplaySeekToPhase(seekPhase);
             var timeline = new SimTimeline();
+            // 從 P2～P5 開始：已經在 BeforeMainTimeline 開始，後面的階段由 BeginPhase 接著排。
+            if (_startPreset != null)
+                return timeline;
             // P1 的開場動作（倒數、建立仇恨）在開怪前就要開始，由 EmbedInto 立即排入。
             // 依輸出扣血時 P1 可能提早結束，剩下的節點要擋掉，不能留到 P2。
             var p1 = new SimTimeline();

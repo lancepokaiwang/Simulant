@@ -79,6 +79,7 @@
 		<Compile Include="..\Simulant\Game\ActorControlCategory.cs" Link="Linked\ActorControlCategory.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CastPoseHold.cs" Link="Linked\CastPoseHold.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\TransitionData.cs" Link="Linked\TransitionData.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\FullRunStart.cs" Link="Linked\FullRunStart.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CameraController.cs" Link="Linked\CameraController.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CameraSequence.cs" Link="Linked\CameraSequence.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CameraPump.cs" Link="Linked\CameraPump.cs" />
