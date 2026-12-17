@@ -8,7 +8,7 @@
 
 設計 `docs/superpowers/specs/2026-12-16-guide-pdf-design.md`。發布時從使用說明產生「仿生石入門指南.pdf」放進發布包（玩家用的精簡版，詳見開發說明 07〈入門指南 PDF〉）。本機產生 26 頁，排版已目視檢查。
 
-- [ ] 推送到 dev 的試跑：GitHub 的發布機器能產生 PDF（**有沒有微軟正黑體還沒查證**；沒有的話試跑會停在「製作發布包」並寫「PDF 沒有用到微軟正黑體」）。
+- [x] 推送到 dev 的試跑：GitHub 的發布機器能產生 PDF，字型檢查通過（windows-latest 有微軟正黑體）。2026-12-16 推送 `3dd21a7` 到 dev、tc-main 的兩次試跑都成功，PDF 上傳成 artifact `guide-pdf`。
 - [ ] 下載試跑的 artifact（`guide-pdf`）目視：封面滿版、目錄頁碼正確、連結可點。
 - [ ] 下一次發布（tc.10）的 `docs/更新紀錄.md` 要提到發布包多了入門指南 PDF。
 
