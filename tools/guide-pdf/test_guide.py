@@ -11,6 +11,7 @@ DOCS = os.path.normpath(os.path.join(HERE, "..", "..", "docs"))
 
 from guide_md import (DOCS_BASE, collect_headings, convert_chapter, github_slug,  # noqa: E402
                       parse_index, practice_markdown, rewrite_link)
+from guide_pdf import GuideError, check_fonts, verify_toc_pages  # noqa: E402
 
 ANCH = {"使用說明.md": {"": "intro", "授權": "intro-3"},
         "使用說明/07-重播.md": {"": "ch5", "差異": "ch5-1"},
@@ -99,6 +100,20 @@ class MarkdownTests(unittest.TestCase):
             html = convert_chapter(texts[path], path, "ch%d" % n, anchors).html
             bad = [h for h in re.findall(r'href="([^"]*)"', html) if not h.startswith(("#", "http"))]
             self.assertEqual(bad, [], path)
+
+
+class PdfCheckTests(unittest.TestCase):
+    def test_check_fonts_requires_jhenghei(self):
+        check_fonts({"MicrosoftJhengHeiUIRegular", "Consolas"})
+        with self.assertRaises(GuideError):
+            check_fonts({"SimSun", "Arial"})
+
+    def test_verify_toc_pages_detects_drift(self):
+        verify_toc_pages({"ch1": 3, "ch1-1": 4}, {"ch1": 3, "ch1-1": 4, "x": 9})
+        with self.assertRaises(GuideError):
+            verify_toc_pages({"ch1": 3, "ch1-1": 4}, {"ch1": 3, "ch1-1": 5})
+        with self.assertRaises(GuideError):
+            verify_toc_pages({"ch1": 3}, {})
 
 
 if __name__ == "__main__":
