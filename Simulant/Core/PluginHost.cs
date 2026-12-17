@@ -630,6 +630,7 @@ namespace Simulant.Core
             Commands = new SimCommandListener(LogError);
             PlayerActions = new SimActionService(this);
             Latency = new Latency.LatencyService(this);
+            Latency.Measured += SaveRoundTrip;
             Commands.Received += _ui.ReceiveSimulationCommand;
 
             _statusLabel.Text = "仿生石已啟動，等待 FFXIV 解析外掛繫結遊戲。";
@@ -753,6 +754,49 @@ namespace Simulant.Core
             }
         }
 
+        private volatile bool _roundTripMeasured;
+
+        /// <summary>這次啟動外掛後量到過網路來回時間（否則設定裡的是上次的值）。繁中服分支新增。</summary>
+        internal bool RoundTripMeasuredThisRun => _roundTripMeasured;
+
+        /// <summary>以目前設定，下一場模擬實際採用的判定延遲（秒）。繁中服分支新增。</summary>
+        internal double EffectiveLatency
+        {
+            get
+            {
+                var config = Configuration;
+                return Simulant.Core.Latency.LatencyMath.Effective(config.SimLatency, config.AutoNetworkLatency, config.LastRoundTripMs);
+            }
+        }
+
+        /// <summary>量到網路來回時間時存進設定，下次還沒量到時沿用。在執行緒集區的執行緒上呼叫。繁中服分支新增。</summary>
+        private void SaveRoundTrip(int roundTripMs)
+        {
+            try
+            {
+                lock (_initLock)
+                {
+                    if (Disposed)
+                        return;
+
+                    var snapshot = Configuration.Copy();
+                    snapshot.LastRoundTripMs = roundTripMs;
+                    snapshot.Save(ConfigurationPath);
+                    Configuration = snapshot;
+                    _roundTripMeasured = true;
+                }
+
+                var config = Configuration;
+                LogRuntime(config.AutoNetworkLatency && config.SimLatency > 0
+                    ? FormattableString.Invariant($"下一場模擬的判定延遲：{config.SimLatency:0.00} ＋ 網路 {roundTripMs / 1000.0:0.000} ＝ {EffectiveLatency:0.000} 秒。")
+                    : "已存下網路來回時間；「自動加上網路延遲」關閉或模擬判定延遲為 0，判定延遲不變。");
+            }
+            catch (Exception error)
+            {
+                LogWarning("儲存網路來回時間失敗：" + error.Message);
+            }
+        }
+
         internal void SaveConfiguration(Configuration configuration)
         {
             if (Disposed)
@@ -770,6 +814,8 @@ namespace Simulant.Core
                 snapshot.SelectedTerritoryId = Configuration.SelectedTerritoryId;
                 snapshot.SelectedPhaseKey = Configuration.SelectedPhaseKey;
                 snapshot.Studio = Configuration.Studio;
+                // 繁中服分支：設定視窗開著時可能量到新的網路來回時間，不能用視窗開啟時的舊值蓋掉。
+                snapshot.LastRoundTripMs = Configuration.LastRoundTripMs;
                 snapshot.Save(ConfigurationPath);
 
                 Configuration = snapshot;

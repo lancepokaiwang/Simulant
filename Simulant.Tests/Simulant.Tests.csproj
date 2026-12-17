@@ -134,6 +134,7 @@
 		<Compile Include="..\Simulant\Simulation\Mechanics\SimMechanicFailedException.cs" Link="Linked\SimMechanicFailedException.cs" />
 		<Compile Include="..\Simulant\Core\Latency\RoundTripMatcher.cs" Link="Linked\RoundTripMatcher.cs" />
 		<Compile Include="..\Simulant\Core\Latency\LatencyDiagnostics.cs" Link="Linked\LatencyDiagnostics.cs" />
+		<Compile Include="..\Simulant\Core\Latency\LatencyMath.cs" Link="Linked\LatencyMath.cs" />
 	</ItemGroup>
 
 </Project>
