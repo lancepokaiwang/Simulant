@@ -88,6 +88,11 @@ namespace Simulant.Content.U7a
         internal const ushort LightShivaModel = 4375;
         internal const ushort LightShivaTransformation = 546;
         internal const byte LightShivaModelAttributes = 0xFC;
+        // 繁中服分支（2026-12-16）：P4 希瓦·米特隆的兩種外觀〔遊戲資料〕。BNpcBase 17833 本來的模型是 4375（同 LightShivaModel，白衣），
+        // 變身表 Transformation 547 → ModelChara 4376（龍的型態，原作者 P4 各段生成時直接用的模型）。
+        // 〔FF Logs 9 場〕賦形開始讀條後 9.08～9.12 秒，冰巫女得到武器狀態（2273，變身狀態）；參數是 547 為〔推論〕（紀錄沒有參數）。
+        internal const ushort ArmoredShivaModel = 4376;
+        internal const ushort ArmoredShivaTransformation = 547;
         internal const uint RyneNameId = 9347;
         internal const uint GaiaNameId = 9326;
 
@@ -245,11 +250,12 @@ namespace Simulant.Content.U7a
         }
 
         /// <summary>按龙诗开场布置暗之巫女、希瓦、圣龙和满血水晶。</summary>
-        internal void PrepareDarklit(Action<SimActor> ready, bool parked = false)
+        internal void PrepareDarklit(Action<SimActor> ready, bool parked = false, bool armored = true)
         {
             var actorReady = WhenAllActorsReady(6, () => ready(Oracle));
             SpawnOracle(Center + new Vector2(0, 5), actorReady, parked: parked);
-            SpawnShiva(Center, πf, actorReady, parked);
+            // 繁中服分支（2026-12-16）：P4 完整從開場演出，希瓦先是白衣（armored: false），賦形之後才變成龍的型態（ArmorShiva）。
+            SpawnShiva(Center, πf, actorReady, parked, armored ? ArmoredShivaModel : LightShivaModel);
             SpawnWyrm(Center, πf, actorReady, parked);
             SpawnCrystal(201481, actorReady);
         }
@@ -427,13 +433,13 @@ namespace Simulant.Content.U7a
             });
         }
 
-        private void SpawnShiva(Vector2 position, float heading, Action ready, bool parked = false)
+        private void SpawnShiva(Vector2 position, float heading, Action ready, bool parked = false, ushort model = ArmoredShivaModel)
         {
             var spec = new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = 17833,
                 BNpcNameId = 12809,
-                ModelCharaId = 4376,
+                ModelCharaId = model,
                 LayoutId = 0xA55C01,
                 Pos = new Vector3(position, 0),
                 Heading = heading,
@@ -446,6 +452,18 @@ namespace Simulant.Content.U7a
                 HideIfParked(actor, parked);
                 ready();
             });
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-16）：P4 希瓦·米特隆從白衣變成龍的型態。做法同原作者 P2 的 SwapArmor（GainEffect 與武器狀態，
+        /// 參數是變身表的列）；P2 那邊另外改的模型屬性與姿態是光之形態專用的，這裡不改〔推論〕。
+        /// </summary>
+        internal void ArmorShiva()
+        {
+            if (Shiva == null || !Shiva.IsActive)
+                return;
+            Shiva.ActorControl(ActorControlCategory.GainEffect, (uint)StatusId.武器状态, ArmoredShivaTransformation);
+            Shiva.SetStatus(StatusId.武器状态, 0, ArmoredShivaTransformation);
         }
 
         private void SpawnWyrm(Vector2 position, float heading, Action ready, bool parked = false)

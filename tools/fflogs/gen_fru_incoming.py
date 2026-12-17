@@ -465,6 +465,18 @@ for a,A in ABIL.items():
             A['t']=ma; A['tp']=mw
             A['base'].append('坦克單獨吃 %d 筆（兩位坦克一起吃時 × 人數）、和隊員一起吃 %d 筆（%.4f）分開算'%(len(_alone[a]),len(_withp[a]),mw))
             A['note']=list(A['base'])
+# 真夜舞蹈（最近）40285（2026-12-16）：九場紀錄都是同一個坦克開無敵連吃兩下，身上帶著第一下的物理受傷加重（2940），
+# unmitigatedAmount 約是血量上限的 37 倍，不是這一招本來的傷害（使用者回報選「MT → ST」時 ST 吃到 860 萬）。
+# 坦克欄改用另外查的〔FF Logs〕通關排行（encounter 1079，fightRankings 前兩頁）96 場裡由另一個坦克吃第二下、
+# 身上沒有受傷加重的 6 筆：未減傷 ÷ 血量上限 1.075～1.344，中位數 1.2158（同期第一下 76 筆的中位數 1.1794）。
+# 同一個坦克再吃時由減傷表的 2940 加重。非坦克照一般規則由坦克欄推得〔推論〕。
+DANCE_SECOND,DANCE_SECOND_TANK,DANCE_SECOND_N=40285,1.2158,6
+if DANCE_SECOND in ABIL:
+    A=ABIL[DANCE_SECOND]
+    A['t']=DANCE_SECOND_TANK; A['n']=DANCE_SECOND_TANK*NT_RATIO; A['ct']=DANCE_SECOND_N; A['cn']=0
+    A['base']=['坦克〔FF Logs〕＝通關排行 96 場裡換手吃第二下（沒有受傷加重）的中位數，九場紀錄都帶著受傷加重不能用',
+               '非坦克〔推論〕＝坦克 × %.3f'%NT_RATIO]
+    A['note']=list(A['base'])
 # 物理或魔法，以及首領身上的減傷算不算：四種組合取平均誤差最小的。
 # 首領身上的減傷（雪仇、牽制、昏亂、武裝解除）預設算；不算的誤差要小 0.005 以上才改成不算〔FF Logs〕。
 # 紀錄：罪壤斷那一段的罪火（40142）、弓形衝波（40143）、罪烈焰（40156）由另外的輔助角色發出，首領身上的雪仇等不會減輕。

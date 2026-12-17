@@ -1,6 +1,7 @@
 // 繁中服分支新增（2026-12-15）：首領傷害產生的資料的基本檢查（P1～P5 階段表，2026-12-15 延伸）。
 using System.Linq;
 using Simulant.Content.U7a.Data;
+using Simulant.Simulation.Incoming;
 using Xunit;
 
 namespace Simulant.Tests
@@ -53,6 +54,20 @@ namespace Simulant.Tests
             var others = FruIncomingData.Abilities.Where(kv => kv.Key != 40248 && kv.Key != 40303).Select(kv => kv.Value).ToArray();
             Assert.All(others, a => Assert.True(double.IsNaN(a.TankWithParty)));
             Assert.All(others, a => Assert.Equal(a.Tank, a.TankRatio(true, 2)));
+        }
+
+        /// <summary>
+        /// 真夜舞蹈（最近）40285：沒有受傷加重的坦克吃到約 1.2 倍血量（FF Logs 換手吃第二下的 6 筆），不是一擊必死；
+        /// 同一個坦克帶著第一下的物理受傷加重（2940）再吃就超過血量，要開無敵（2026-12-16 使用者回報 ST 吃到 860 萬）。
+        /// </summary>
+        [Fact]
+        public void SomberDanceSecondHitIsANormalTankBuster()
+        {
+            var second = FruIncomingData.Abilities[40285];
+            Assert.Equal(DamageKind.Physical, second.Kind);
+            Assert.InRange(second.Tank, 1.0, 1.5);
+            var vuln = FruIncomingData.Mitigations[2940];
+            Assert.True(second.Tank * (1 - vuln.Physical) > 2.5);
         }
 
         [Fact]
