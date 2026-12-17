@@ -1,6 +1,6 @@
 ﻿# 產生 Simulant 繁中版的發布包。在這個資料夾開 PowerShell 執行：
 #   powershell -ExecutionPolicy Bypass -File make-release.ps1
-# 會先以 Release 組態編譯，再把 Simulant.dll、使用說明（目錄頁與「使用說明」資料夾）、更新紀錄、授權檔與版本資訊打包成
+# 會先以 Release 組態編譯，再把 Simulant.dll、使用說明（目錄頁與「使用說明」資料夾）、入門指南 PDF、更新紀錄、授權檔與版本資訊打包成
 #   release\Simulant-TC-<繁中版編號>.zip
 # 這個檔案必須存成帶 BOM 的 UTF-8，否則 Windows PowerShell 會把中文讀成亂碼。
 $ErrorActionPreference = 'Stop'
@@ -62,6 +62,37 @@ try {
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
     foreach ($file in $required) { Copy-Item -LiteralPath $file -Destination $stage -Recurse }
 
+    # 給玩家的入門指南 PDF（tools\guide-pdf，從使用說明產生）。需要 Python 3.9 以上與 Microsoft Edge。
+    # 相依套件裝在 release\pyenv 這個獨立環境，不動到本機的 Python。
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $python) { throw '找不到 Python（產生入門指南 PDF 需要 Python 3.9 以上）。' }
+    $pyenv = Join-Path $releaseRoot 'pyenv'
+    $pyexe = Join-Path $pyenv 'Scripts\python.exe'
+    $guidePdf = Join-Path $stage '仿生石入門指南.pdf'
+    Write-Output '產生入門指南 PDF…'
+    # pip 的警告寫在錯誤輸出，Stop 會讓整個指令碼中止；這段暫時改回 Continue，改用結束碼判斷成敗。
+    $ErrorActionPreference = 'Continue'
+    $consoleEncoding = $null
+    try { $consoleEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
+    $guideLog = ''
+    $guideExit = 0
+    if (-not (Test-Path -LiteralPath $pyexe)) {
+        $guideLog += (& $python.Source -m venv $pyenv 2>&1 | Out-String)
+        $guideExit = $LASTEXITCODE
+    }
+    if ($guideExit -eq 0) {
+        $guideLog += (& $pyexe -m pip install -q --disable-pip-version-check -r (Join-Path $PSScriptRoot 'tools\guide-pdf\requirements.txt') 2>&1 | Out-String)
+        $guideExit = $LASTEXITCODE
+    }
+    if ($guideExit -eq 0) {
+        $guideLog += (& $pyexe (Join-Path $PSScriptRoot 'tools\guide-pdf\build_guide.py') --version $label --output $guidePdf 2>&1 | Out-String)
+        $guideExit = $LASTEXITCODE
+    }
+    if ($consoleEncoding) { try { [Console]::OutputEncoding = $consoleEncoding } catch { } }
+    $ErrorActionPreference = 'Stop'
+    if ($guideLog.Trim()) { Write-Output $guideLog.Trim() }
+    if ($guideExit -ne 0 -or -not (Test-Path -LiteralPath $guidePdf)) { throw ('產生入門指南 PDF 失敗，結束碼 ' + $guideExit + '（原因見上方輸出）。') }
+
     $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
     $info = @(
         ('仿生石（Simulant）繁中版 ' + $label),
@@ -73,7 +104,7 @@ try {
         '原始碼（GPLv3）：https://github.com/lancepokaiwang/Simulant',
         '原版：https://github.com/MnFeN/Simulant',
         '',
-        '安裝與使用方式請看「使用說明.md」（目錄頁，各頁在「使用說明」資料夾），這一版新增或修改的功能見「更新紀錄.md」。授權條款見 LICENSE，第三方內容說明見 COPYING.md。'
+        '第一次使用請看「仿生石入門指南.pdf」（給玩家的入門指南，可以印出來看）。完整的使用說明見「使用說明.md」（目錄頁，各頁在「使用說明」資料夾），這一版新增或修改的功能見「更新紀錄.md」。授權條款見 LICENSE，第三方內容說明見 COPYING.md。'
     )
     [System.IO.File]::WriteAllLines((Join-Path $stage '版本資訊.txt'), $info, $utf8Bom)
 

@@ -3,7 +3,8 @@
 # 什麼時候會執行：
 #   1. 推送到 tc-main，而且這次推送改到 Simulant/Core/TcBuild.cs（也就是版本編號加一）→ 編譯、測試、打包，建立 Release。
 #      同一個編號的標籤已經存在時不會重複發布。
-#   2. 推送到 dev，而且改到這個檔案 → 只試跑（編譯、測試、打包），不發布。用來確認這個流程本身沒有壞。
+#   2. 推送到 dev，而且改到這個檔案、make-release.ps1 或 tools/guide-pdf（入門指南 PDF）→ 只試跑（編譯、測試、打包），不發布。
+#      用來確認發布流程與入門指南 PDF 沒有壞。推送到 tc-main 改到這些檔案時也會執行，但這一版的標籤已經存在，所以只試跑。
 #   3. 在 GitHub 的 Actions 分頁手動執行 → 只試跑，不發布。
 #
 # Release 的說明取自 docs/更新紀錄.md 裡這個版本的段落（「## <版本>」到下一個「## 」之前）。
@@ -18,6 +19,8 @@ on:
     paths:
       - 'Simulant/Core/TcBuild.cs'
       - '.github/workflows/release.yml'
+      - 'make-release.ps1'
+      - 'tools/guide-pdf/**'
   workflow_dispatch:
 
 permissions:
@@ -70,7 +73,7 @@ jobs:
             Write-Output ('注意：' + $message + '發布前要補上。')
           }
           $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
-          $notes = "仿生石（Simulant）繁中版 $label`n`n$changes`n`n---`n安裝與使用方式請看壓縮檔裡的「使用說明.md」，更新內容也在「更新紀錄.md」。`n對應提交：$env:GITHUB_SHA"
+          $notes = "仿生石（Simulant）繁中版 $label`n`n$changes`n`n---`n第一次使用請看壓縮檔裡的「仿生石入門指南.pdf」，完整說明在「使用說明.md」，更新內容也在「更新紀錄.md」。`n對應提交：$env:GITHUB_SHA"
           [System.IO.File]::WriteAllText($notesFile, $notes, (New-Object System.Text.UTF8Encoding($false)))
           Get-Content -Encoding UTF8 $notesFile
 
@@ -84,6 +87,12 @@ jobs:
         shell: pwsh
         run: dotnet test Simulant.Tests/Simulant.Tests.csproj -c Release --nologo
 
+      # 入門指南 PDF 由 Python 指令稿產生（tools/guide-pdf），用 Edge 輸出，需要微軟正黑體。
+      - name: 準備 Python（入門指南 PDF）
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: 製作發布包
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File make-release.ps1
@@ -95,6 +104,14 @@ jobs:
           if (-not (Test-Path -LiteralPath $zip)) { throw "找不到 $zip" }
           Get-Item -LiteralPath $zip | Format-List Name, Length
           Get-Content -Encoding UTF8 "release/Simulant-TC-${{ steps.plan.outputs.label }}/版本資訊.txt"
+
+      # 試跑時可以在這次執行的頁面下載 PDF 來看。
+      - name: 上傳入門指南 PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-pdf
+          path: release/Simulant-TC-${{ steps.plan.outputs.label }}/仿生石入門指南.pdf
+          if-no-files-found: error
 
       - name: 建立 Release
         if: steps.plan.outputs.publish == 'true'
