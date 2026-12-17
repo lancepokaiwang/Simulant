@@ -8,10 +8,12 @@ namespace Simulant.Core.Latency
     /// 把遊戲送出的封包和伺服器的回應配對，算出網路來回時間（繁中服分支新增，2026-12-17）。
     /// 心跳比對正文前 4 個位元組〔推論：伺服器會照抄回來，未實測〕；技能比對技能編號與請求序號。
     /// 只做計算，不碰遊戲記憶體，也不處理多執行緒；呼叫端要自己上鎖。
+    /// 結果以最小值為準：心跳的往返含伺服器處理時間，實測 5 個樣本 250～474 毫秒，同時間 TCP 建立連線約 214 毫秒，
+    /// 最小值最接近純網路時間（使用者 2026-12-17 決定，樣本數也從 5 改為 9）。
     /// </summary>
     internal sealed class RoundTripMatcher
     {
-        internal const int RequiredSamples = 5;
+        internal const int RequiredSamples = 9;
         private const int HeartbeatTimeoutMs = 3000;
         private const int ActionTimeoutMs = 1000; // 讀條技能的結果會晚很多，用時限排除
         private const int MinRoundTripMs = 1;
@@ -38,8 +40,9 @@ namespace Simulant.Core.Latency
         private readonly Dictionary<uint, long> _pendingHeartbeats = new Dictionary<uint, long>();
         private readonly Dictionary<(uint ActionId, ushort Sequence), long> _pendingActions =
             new Dictionary<(uint ActionId, ushort Sequence), long>();
-        private readonly List<int> _heartbeats = new List<int>();
-        private readonly List<int> _actions = new List<int>();
+        // 心跳記下回應的封包編號，只採用占多數的那組，排除碰巧開頭相同的別種封包。
+        private readonly List<(int Ms, ushort ReplyOpcode)> _heartbeats = new List<(int Ms, ushort ReplyOpcode)>();
+        private readonly List<(int Ms, ushort ReplyOpcode)> _actions = new List<(int Ms, ushort ReplyOpcode)>();
 
         /// <param name="heartbeatOpcode">心跳的封包編號；0 表示不知道，只用技能量測。</param>
         /// <param name="actionOpcodes">技能請求的封包編號。</param>
@@ -53,6 +56,8 @@ namespace Simulant.Core.Latency
         }
 
         internal int HeartbeatSamples => _heartbeats.Count;
+        internal IReadOnlyList<int> HeartbeatValues => _heartbeats.Select(sample => sample.Ms).ToArray();
+        internal IReadOnlyList<int> ActionValues => _actions.Select(sample => sample.Ms).ToArray();
         internal int ActionSamples => _actions.Count;
         internal int HeartbeatsSent { get; private set; }
         internal int ActionsSent { get; private set; }
@@ -93,13 +98,16 @@ namespace Simulant.Core.Latency
 
         internal void Received(byte[] message, long timeMs)
         {
+            if (!TryRead(message, OpcodeOffset, out ushort opcode))
+                return;
+
             if (_pendingHeartbeats.Count > 0 && TryRead(message, BodyOffset, out uint key))
-                Match(_pendingHeartbeats, key, timeMs, HeartbeatTimeoutMs, _heartbeats);
+                Match(_pendingHeartbeats, key, timeMs, HeartbeatTimeoutMs, _heartbeats, opcode);
 
             if (_pendingActions.Count > 0 &&
                 TryRead(message, BodyOffset + EffectActionId, out uint actionId) &&
                 TryRead(message, BodyOffset + EffectSequence, out ushort sequence))
-                Match(_pendingActions, (actionId, sequence), timeMs, ActionTimeoutMs, _actions);
+                Match(_pendingActions, (actionId, sequence), timeMs, ActionTimeoutMs, _actions, opcode);
         }
 
         /// <summary>丟掉還在等回應的封包，保留已經量到的樣本。換區或重新登入時用。</summary>
@@ -109,32 +117,36 @@ namespace Simulant.Core.Latency
             _pendingActions.Clear();
         }
 
-        /// <summary>樣本夠了就回傳中位數；兩種都夠時用心跳，因為不會混到伺服器處理技能的時間。</summary>
-        internal bool TryGetResult(out int medianMs, out string source)
+        /// <summary>
+        /// 樣本夠了就回傳結果。兩種都夠時用心跳，因為不含伺服器處理技能的時間。
+        /// 技能結果依目標數量有不同的封包編號，所以只有心跳要求回應編號一致。
+        /// </summary>
+        internal bool TryGetResult(out RoundTripResult result)
         {
-            var samples = _heartbeats.Count >= RequiredSamples ? _heartbeats : _actions;
-            if (samples.Count < RequiredSamples)
+            var heartbeats = _heartbeats.GroupBy(sample => sample.ReplyOpcode)
+                .OrderByDescending(group => group.Count()).FirstOrDefault()?.Select(sample => sample.Ms).ToArray() ?? new int[0];
+            var useHeartbeats = heartbeats.Length >= RequiredSamples;
+            var samples = useHeartbeats ? heartbeats : _actions.Select(sample => sample.Ms).ToArray();
+            if (samples.Length < RequiredSamples)
             {
-                medianMs = 0;
-                source = null;
+                result = default;
                 return false;
             }
 
-            medianMs = samples.OrderBy(value => value).ElementAt(samples.Count / 2);
-            source = ReferenceEquals(samples, _heartbeats) ? "心跳" : "技能";
+            Array.Sort(samples);
+            result = new RoundTripResult
+            {
+                MinMs = samples[0],
+                MedianMs = samples[samples.Length / 2],
+                MaxMs = samples[samples.Length - 1],
+                Source = useHeartbeats ? "心跳" : "技能",
+                Samples = samples
+            };
             return true;
         }
 
-        /// <summary>目前樣本的最小與最大值；來源的選法和 <see cref="TryGetResult"/> 相同，都不夠時取比較多的那種。</summary>
-        internal bool TryGetRange(out int minMs, out int maxMs)
-        {
-            var samples = _heartbeats.Count >= RequiredSamples || _heartbeats.Count >= _actions.Count ? _heartbeats : _actions;
-            minMs = samples.Count == 0 ? 0 : samples.Min();
-            maxMs = samples.Count == 0 ? 0 : samples.Max();
-            return samples.Count > 0;
-        }
-
-        private void Match<TKey>(Dictionary<TKey, long> pending, TKey key, long timeMs, int timeoutMs, List<int> samples)
+        private void Match<TKey>(Dictionary<TKey, long> pending, TKey key, long timeMs, int timeoutMs,
+            List<(int Ms, ushort ReplyOpcode)> samples, ushort replyOpcode)
         {
             if (!pending.TryGetValue(key, out var sentAt))
                 return;
@@ -147,7 +159,7 @@ namespace Simulant.Core.Latency
             if (elapsed < MinRoundTripMs || elapsed > MaxRoundTripMs)
                 Discarded++;
             else
-                samples.Add((int)elapsed);
+                samples.Add(((int)elapsed, replyOpcode));
         }
 
         private static void RemoveExpired<TKey>(Dictionary<TKey, long> pending, long timeMs, int timeoutMs)
@@ -169,5 +181,17 @@ namespace Simulant.Core.Latency
             value = valid ? BitConverter.ToUInt32(message, offset) : 0;
             return valid;
         }
+    }
+
+    /// <summary>量測結果。<see cref="MinMs"/> 是採用的值，其餘寫進日誌供比對。</summary>
+    internal struct RoundTripResult
+    {
+        internal int MinMs;
+        internal int MedianMs;
+        internal int MaxMs;
+        /// <summary>「心跳」或「技能」。</summary>
+        internal string Source;
+        /// <summary>採用的樣本，由小到大。</summary>
+        internal int[] Samples;
     }
 }

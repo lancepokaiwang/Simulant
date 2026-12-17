@@ -47,11 +47,11 @@ namespace Simulant.Tests
             return message;
         }
 
-        private static void AddHeartbeat(RoundTripMatcher matcher, uint key, int roundTrip)
+        private static void AddHeartbeat(RoundTripMatcher matcher, uint key, int roundTrip, ushort replyOpcode = ServerOpcode)
         {
             var start = key * 10000L;
             matcher.Sent(WithKey(Heartbeat, key), start, true);
-            matcher.Received(WithKey(ServerOpcode, key), start + roundTrip);
+            matcher.Received(WithKey(replyOpcode, key), start + roundTrip);
         }
 
         private static void AddAction(RoundTripMatcher matcher, ushort sequence, int roundTrip)
@@ -72,9 +72,7 @@ namespace Simulant.Tests
             matcher.Received(WithKey(ServerOpcode, 0x12345678), 1180);
             Assert.Equal(1, matcher.HeartbeatSamples);
             Assert.Equal(1, matcher.HeartbeatsSent);
-            Assert.True(matcher.TryGetRange(out var min, out var max));
-            Assert.Equal(180, min);
-            Assert.Equal(180, max);
+            Assert.Equal(new[] { 180 }, matcher.HeartbeatValues);
 
             // 同一個心跳只算一次。
             matcher.Received(WithKey(ServerOpcode, 0x12345678), 1190);
@@ -104,8 +102,7 @@ namespace Simulant.Tests
             matcher.Received(Effect(7531, 42), 1200);
             Assert.Equal(1, matcher.ActionSamples);
             Assert.Equal(1, matcher.ActionsSent);
-            Assert.True(matcher.TryGetRange(out var min, out _));
-            Assert.Equal(200, min);
+            Assert.Equal(new[] { 200 }, matcher.ActionValues);
         }
 
         [Fact]
@@ -157,40 +154,59 @@ namespace Simulant.Tests
             Assert.Equal(1 - samples, matcher.Discarded);
         }
 
+        /// <summary>使用者 2026-12-17 決定：收 9 個樣本，以最小值為準（最接近純網路時間），中位數與最大值寫進日誌。</summary>
         [Fact]
-        public void Median_NeedsFiveSamples()
+        public void Result_NeedsNineSamples_AndUsesMinimum()
         {
+            Assert.Equal(9, RoundTripMatcher.RequiredSamples);
             var matcher = Create();
-            AddHeartbeat(matcher, 1, 900);
-            AddHeartbeat(matcher, 2, 110);
-            AddHeartbeat(matcher, 3, 130);
-            AddHeartbeat(matcher, 4, 100);
-            Assert.False(matcher.TryGetResult(out _, out _));
+            var values = new[] { 474, 325, 300, 250, 410, 280, 330, 360 };
+            for (var i = 0; i < values.Length; i++)
+                AddHeartbeat(matcher, (uint)i + 1, values[i]);
+            Assert.False(matcher.TryGetResult(out _));
 
-            AddHeartbeat(matcher, 5, 120);
-            Assert.True(matcher.TryGetResult(out var median, out var source));
-            Assert.Equal(120, median);
-            Assert.Equal("心跳", source);
-            Assert.True(matcher.TryGetRange(out var min, out var max));
-            Assert.Equal(100, min);
-            Assert.Equal(900, max);
+            AddHeartbeat(matcher, 9, 290);
+            Assert.True(matcher.TryGetResult(out var result));
+            Assert.Equal("心跳", result.Source);
+            Assert.Equal(250, result.MinMs);
+            Assert.Equal(325, result.MedianMs);
+            Assert.Equal(474, result.MaxMs);
+            Assert.Equal(new[] { 250, 280, 290, 300, 325, 330, 360, 410, 474 }, result.Samples);
+        }
+
+        /// <summary>心跳只比對正文前 4 個位元組，別種封包碰巧相同時會誤配；只採用回應封包編號占多數的那組。</summary>
+        [Fact]
+        public void Heartbeat_UsesMajorityReplyOpcode()
+        {
+            const ushort other = 0x0400;
+            var matcher = Create();
+            AddHeartbeat(matcher, 100, 40, other);
+            for (uint i = 1; i <= 8; i++)
+                AddHeartbeat(matcher, i, 300 + (int)i);
+            Assert.Equal(9, matcher.HeartbeatSamples);
+            Assert.False(matcher.TryGetResult(out _)); // 多數那組只有 8 個
+
+            AddHeartbeat(matcher, 9, 309);
+            Assert.True(matcher.TryGetResult(out var result));
+            Assert.Equal(301, result.MinMs);
+            Assert.Equal(9, result.Samples.Length);
         }
 
         [Fact]
         public void HeartbeatPreferredOverAction()
         {
             var matcher = Create();
-            for (ushort i = 1; i <= 5; i++)
-                AddAction(matcher, i, 300);
-            Assert.True(matcher.TryGetResult(out var median, out var source));
-            Assert.Equal(300, median);
-            Assert.Equal("技能", source);
+            for (ushort i = 1; i <= RoundTripMatcher.RequiredSamples; i++)
+                AddAction(matcher, i, 300 + i);
+            Assert.True(matcher.TryGetResult(out var result));
+            Assert.Equal(301, result.MinMs);
+            Assert.Equal("技能", result.Source);
 
-            for (uint i = 11; i <= 15; i++)
-                AddHeartbeat(matcher, i, 200);
-            Assert.True(matcher.TryGetResult(out median, out source));
-            Assert.Equal(200, median);
-            Assert.Equal("心跳", source);
+            for (uint i = 11; i <= 10 + RoundTripMatcher.RequiredSamples; i++)
+                AddHeartbeat(matcher, i, 200 + (int)i);
+            Assert.True(matcher.TryGetResult(out result));
+            Assert.Equal(211, result.MinMs);
+            Assert.Equal("心跳", result.Source);
         }
 
         [Fact]
