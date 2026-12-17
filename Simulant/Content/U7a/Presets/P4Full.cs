@@ -36,7 +36,8 @@ namespace Simulant.Content.U7a.Presets
     //   狂暴開始讀條改成 2 場中位數 165.48（P4Schedule.EnrageCastAt）；時間結晶結尾的死亡輪迴、無盡頓悟在 P42 改（見 P4Schedule）。
     //
     // 〔自訂〕的部分：天光輪迴前的集合位置與躲開的方向、第一次死亡輪迴時兩位首領的位置（比照時間結晶預設結尾的站法）、
-    //         段落之間隊員走位的時機、聖龍何時顯示。這些沒有資料來源。
+    //         段落之間隊員走位的時機。這些沒有資料來源。
+    // 繁中服分支（2026-12-16）：希瓦原本一開場就是龍的型態（原作者 P4 各段的模型），改成白衣出場、賦形後變身（見 DrachenArmorAt）。
     [PhaseSelectionOrder(4.9)]
     internal sealed class P4完整 : U7aPreset
     {
@@ -66,7 +67,9 @@ namespace Simulant.Content.U7a.Presets
         // ── 時間 ──
         // 〔FF Logs〕2026-12-12 改用一份公開通關紀錄的實測值（以希瓦可選中為 0 秒），和原本由 cactbot／BossMod 推得的值相差 0.2～0.7 秒。
         private const double MaterializationCastAt = 5.23;
-        private const double DrachenArmorAt = 19.44;
+        // 繁中服分支（2026-12-16）：〔FF Logs 9 場〕賦形開始讀條後 9.08～9.12 秒（中位數 9.10）冰巫女變身（武器狀態 2273）。
+        // 聖龍同時顯示〔推論〕：紀錄只看得到聖龍在約 22.4 秒第一次普攻。原本〔自訂〕19.44 秒顯示聖龍，希瓦從開場就是龍的型態（使用者回報）。
+        private const double DrachenArmorAt = MaterializationCastAt + 9.10;
         // 冰巫女的名稱編號（BNpcName），同原作者 P2 鏡中奇遇的喊話。
         private const uint ShivaNameId = 12809;
         // 天光輪迴：19.44 開始讀條（2.5 秒），22.02 起每 0.58 秒一次、共 10 次，最後一次 27.24。
@@ -137,7 +140,8 @@ namespace Simulant.Content.U7a.Presets
         {
         }
 
-        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareDarklit(ready, parked: true);
+        // 繁中服分支（2026-12-16）：希瓦白衣出場，DrachenArmorAt 才變成龍的型態。
+        protected override void PrepareBosses(Action<SimActor> ready) => Scene.PrepareDarklit(ready, parked: true, armored: false);
 
         // ── 繁中服分支（重播跳轉）：重播可以從本階段的段落接續，一路播到紀錄結束 ──
         internal override bool SupportsReplayStartAtSegment => true;
@@ -162,6 +166,7 @@ namespace Simulant.Content.U7a.Presets
                 ApplyFollow(Scene.Shiva, SimReplay.ReplaySeek.StateAt(cut, BossFollow.Hold, changes));
                 if (cut > DrachenArmorAt)
                 {
+                    Scene.ArmorShiva();
                     Scene.Wyrm.ActorSetPos(Scene.Shiva.Pos3D, Scene.Shiva.Heading);
                     Scene.Wyrm.EnableDraw();
                 }
@@ -279,9 +284,10 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(DrachenArmorAt - 3, () => Scene.ShowDialogue(Self, 5, ShivaNameId), "希瓦的臺詞：來吧！聖龍！");
             timeline.At(DrachenArmorAt, () =>
             {
+                Scene.ArmorShiva();
                 Scene.Wyrm.ActorSetPos(Scene.Shiva.Pos3D, Scene.Shiva.Heading);
                 Scene.Wyrm.EnableDraw();
-            }, "聖龍護甲：聖龍出現");
+            }, "聖龍護甲：希瓦變成龍的型態、聖龍出現");
             timeline.At(AkhRhaiBaitAt, BaitAkhRhai, "天光輪迴：每人腳下出現圓圈");
             for (var i = 0; i < AkhRhaiHits; i++)
                 timeline.At(AkhRhaiFirstHitAt + i * (AkhRhaiLastHitAt - AkhRhaiFirstHitAt) / (AkhRhaiHits - 1), HitAkhRhai, "天光輪迴連續傷害");

@@ -89,7 +89,7 @@ namespace Simulant.Content.U7a.Data
             [40280] = new IncomingAbility(0.1650, 0.0701, DamageKind.Magical), // 黑暗暴風：樣本 非坦克 23、坦克 8；物理或魔法〔推論〕：沒有能分辨的樣本，用魔法
             [40281] = new IncomingAbility(0.1284, 0.0539, DamageKind.Magical), // 寂滅：樣本 非坦克 121、坦克 34；物理或魔法〔推論〕：沒有能分辨的樣本，用魔法
             [40284] = new IncomingAbility(2.7953, 1.1616, DamageKind.Magical), // 真夜舞蹈（最遠）：樣本 非坦克 0、坦克 8；非坦克〔推論〕＝坦克 × 2.406；物理或魔法〔推論〕：沒有能分辨的樣本，用魔法
-            [40285] = new IncomingAbility(88.7400, 36.8762, DamageKind.Physical), // 真夜舞蹈（最近）：樣本 非坦克 0、坦克 8；非坦克〔推論〕＝坦克 × 2.406
+            [40285] = new IncomingAbility(2.9257, 1.2158, DamageKind.Physical), // 真夜舞蹈（最近）：樣本 非坦克 0、坦克 6；坦克〔FF Logs〕＝通關排行 96 場裡換手吃第二下（沒有受傷加重）的中位數，九場紀錄都帶著受傷加重不能用；非坦克〔推論〕＝坦克 × 2.406
             [40298] = new IncomingAbility(1.2130, 0.5103, DamageKind.Magical), // 時間結晶（暗）：樣本 非坦克 54、坦克 18
             [40303] = new IncomingAbility(0.2520, 0.7251, DamageKind.Magical, tankWithParty: 0.1010), // 死亡輪迴（暗結算）：樣本 非坦克 191、坦克 38；坦克單獨吃 25 筆（兩位坦克一起吃時 × 人數）、和隊員一起吃 13 筆（0.1010）分開算
             [40332] = new IncomingAbility(0.4264, 0.8054, DamageKind.Magical), // 神聖之翼（擊退）：樣本 非坦克 38、坦克 12
