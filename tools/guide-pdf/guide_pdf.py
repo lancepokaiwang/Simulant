@@ -35,11 +35,16 @@ def print_pdf(browser: str, html_path: str, pdf_path: str, timeout: float = 120)
         args = [browser, "--headless", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run",
                 "--no-default-browser-check", "--user-data-dir=" + profile,
                 "--print-to-pdf=" + os.path.abspath(pdf_path), Path(os.path.abspath(html_path)).as_uri()]
-        try:
-            subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            raise GuideError("瀏覽器輸出 PDF 超過 %d 秒沒有結束。" % timeout)
-        deadline = time.time() + timeout
+        # 錯誤輸出寫到檔案（不用管線：瀏覽器的子程序可能繼承管線、讓這裡一直等不到結束）。
+        log_path = os.path.join(profile, "browser-stderr.txt")
+        with open(log_path, "wb") as log_file:
+            try:
+                result = subprocess.run(args, stdout=subprocess.DEVNULL, stderr=log_file, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                raise GuideError("瀏覽器輸出 PDF 超過 %d 秒沒有結束。%s" % (timeout, _tail(log_path)))
+        # 瀏覽器已經結束：失敗時不用再等，馬上回報結束碼與錯誤輸出（發布機器上出問題時才看得出原因）。
+        grace = 3 if result.returncode != 0 else timeout
+        deadline = time.time() + grace
         last = -1
         while time.time() < deadline:
             size = os.path.getsize(pdf_path) if os.path.exists(pdf_path) else -1
@@ -47,9 +52,19 @@ def print_pdf(browser: str, html_path: str, pdf_path: str, timeout: float = 120)
                 return
             last = size
             time.sleep(0.5)
-        raise GuideError("瀏覽器沒有產生 PDF（%s）。" % os.path.basename(pdf_path))
+        raise GuideError("瀏覽器沒有產生 PDF（%s，結束碼 %d）。%s"
+                         % (os.path.basename(pdf_path), result.returncode, _tail(log_path)))
     finally:
         shutil.rmtree(profile, ignore_errors=True)
+
+
+def _tail(log_path: str, limit: int = 600) -> str:
+    try:
+        with open(log_path, "rb") as f:
+            text = f.read().decode("utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+    return ("瀏覽器的錯誤輸出：" + text[-limit:]) if text else ""
 
 
 def destination_pages(pdf_path: str) -> Dict[str, int]:

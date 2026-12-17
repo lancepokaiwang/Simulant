@@ -51,6 +51,36 @@ _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _NUMBER = re.compile(r"^\d+\.\s*")
+_LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+\S")
+# 線上文件每頁結尾的「---」加「上一頁／下一頁：…」導覽。
+_WEB_FOOTER = re.compile(r"\n\s*-{3,}\s*\n(?:\s*\n)*(?:\s*(?:上一頁|下一頁)：[^\n]*\n?)+\s*\Z")
+
+
+def strip_web_footer(markdown_text: str) -> str:
+    """拿掉頁尾的線上導覽（「下一頁：…」）：PDF 的章節順序和編號不同，留著會指錯。"""
+    text = markdown_text.replace("\r\n", "\n")
+    stripped = _WEB_FOOTER.sub("", text)
+    return stripped.rstrip() + "\n" if stripped != text else text
+
+
+def separate_lists(markdown_text: str) -> str:
+    """在「緊接在文字後面的清單項目」前補一個空行。
+
+    GitHub（CommonMark）的清單不需要前面空一行，Python-Markdown 卻會把它當成上一段的延續，
+    例如 08「回報問題」第 3 步底下的段落後面直接接「4. …」。表格列與程式碼區塊不動。
+    """
+    out = []
+    in_fence = False
+    prev = ""
+    for line in markdown_text.replace("\r\n", "\n").split("\n"):
+        if _FENCE.match(line):
+            in_fence = not in_fence
+        elif (not in_fence and _LIST_ITEM.match(line) and prev.strip()
+              and not _LIST_ITEM.match(prev) and not prev.lstrip().startswith(("|", "#"))):
+            out.append("")
+        out.append(line)
+        prev = line
+    return "\n".join(out)
 
 
 def strip_inline(text: str) -> str:
@@ -161,7 +191,7 @@ def convert_chapter(markdown_text: str, source: str, key: str, anchors: AnchorMa
         title = _NUMBER.sub("", h1.text) if h1 else ""
     owner = _Owner(source, anchors, headings, title)
     md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", _GuideExtension(owner)], tab_length=2)
-    html = md.convert(markdown_text)
+    html = md.convert(separate_lists(markdown_text))
     for h in headings:
         if h.level == 1:
             h.text = title
@@ -204,3 +234,4 @@ def practice_markdown(pages: List[Tuple[str, str, str]], included: Set[str]) -> 
             continue
         out.append("- **[%s](%s)**：%s" % (_NUMBER.sub("", label), link, desc))
     return "\n".join(out) + "\n"
+

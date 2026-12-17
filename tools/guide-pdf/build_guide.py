@@ -17,7 +17,8 @@ from typing import Dict, List, Optional
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from guide_md import INDEX_PAGE, AnchorMap, Chapter, collect_headings, convert_chapter, parse_index, practice_markdown  # noqa: E402
+from guide_md import (INDEX_PAGE, AnchorMap, Chapter, collect_headings, convert_chapter, parse_index,  # noqa: E402
+                      practice_markdown, strip_web_footer)
 from guide_pdf import (GuideError, check_fonts, destination_pages, embedded_fonts, find_browser,  # noqa: E402
                        page_count, print_pdf, verify_toc_pages)
 
@@ -65,7 +66,7 @@ def build_parts(docs: str):
     intro_md = "# 關於仿生石\n\n" + "".join("## %s\n\n%s\n\n" % (n, index.sections[n]) for n in INTRO_SECTIONS)
     license_md = "# %s\n\n%s\n" % (LICENSE_SECTION, index.sections[LICENSE_SECTION])
     practice_md = "# %s\n\n%s" % (PRACTICE_TITLE, practice_markdown(index.pages, set(CHAPTERS)))
-    texts = {path: read_text(docs, path) for path in CHAPTERS}
+    texts = {path: strip_web_footer(read_text(docs, path)) for path in CHAPTERS}
 
     # 首頁的內容分成「關於仿生石」與「授權」兩章，錨點都算在 使用說明.md 底下。
     anchors: AnchorMap = {INDEX_PAGE: {"": "intro"}}
