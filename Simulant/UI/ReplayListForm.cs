@@ -534,13 +534,16 @@ namespace Simulant.UI
                 return;
             try
             {
-                Clipboard.SetText(seed);
+                // 不用 SetText（2026-12-17 使用者回報會報錯）：它放好內容後還會再開一次剪貼簿，把內容留到 ACT 關閉之後；
+                // 別的程式在內容變動時占用剪貼簿超過約 1 秒，這一步就丟出例外，其實種子已經複製好了。
+                // 第二個參數 false 略過這一步，代價是關掉 ACT 後剪貼簿裡的種子會消失。開不了剪貼簿時每 0.1 秒重試，最多 20 次。
+                Clipboard.SetDataObject(seed, false, 20, 100);
                 // 篩選列右邊的場次數暫時改成提示，下次重新填表時恢復。
                 _lblCount.Text = "已複製種子 " + seed + "（貼到主畫面的「種子」欄）";
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "無法複製到剪貼簿：" + error.Message, "重播", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "無法複製到剪貼簿：" + error.Message + "\n\n種子是 " + seed + "，可以直接輸入主畫面的「種子」欄。", "重播", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
