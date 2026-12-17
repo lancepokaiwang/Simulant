@@ -343,6 +343,10 @@ namespace Simulant.Content.U7a.Presets
         private void ResolveDance(bool second)
         {
             var snapshot = PartySnapshot.Capture(Scene.Party);
+            // 繁中服分支（2026-12-16）：全員陣亡時沒有最近的人，原本 .Value 拋出例外、模擬顯示錯誤（使用者回報：最遠那一下打中七人全滅後）。
+            // 沒有活著的人就不放這一下。
+            if (!snapshot.Nearest(Scene.Oracle.Pos).HasValue)
+                return;
             var target = second ? snapshot.Nearest(Scene.Oracle.Pos).Value.Slot :
                 snapshot.Members.OrderByDescending(p => Vector2.DistanceSquared(p.Position, Scene.Oracle.Pos)).First().Slot;
             var expected = second ? SecondTank : FirstTank;
