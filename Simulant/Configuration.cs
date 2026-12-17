@@ -27,6 +27,12 @@ namespace Simulant
         public bool ShouldSerializeSelectedTerritoryId() => SelectedTerritoryId > 0;
         public string SelectedPhaseKey { get; set; }
         public double SimLatency { get; set; } = 0.35;
+        /// <summary>判定延遲自動加上量到的網路來回時間（繁中服分支新增，2026-12-17）。</summary>
+        public bool AutoNetworkLatency { get; set; } = true;
+        /// <summary>上次量到的網路來回時間（毫秒）；這次還沒量到時沿用（繁中服分支新增）。</summary>
+        public int? LastRoundTripMs { get; set; }
+
+        public bool ShouldSerializeLastRoundTripMs() => LastRoundTripMs.HasValue;
         public double SlidecastWindow { get; set; } = 0.50;
         public bool GenerateActLogs { get; set; }
         /// <summary>把執行日誌另外寫進 .log 檔（繁中服分支新增）。</summary>
@@ -92,6 +98,8 @@ namespace Simulant
                 SelectedTerritoryId = SelectedTerritoryId,
                 SelectedPhaseKey = SelectedPhaseKey,
                 SimLatency = SimLatency,
+                AutoNetworkLatency = AutoNetworkLatency,
+                LastRoundTripMs = Core.Latency.LatencyMath.Normalize(LastRoundTripMs),
                 SlidecastWindow = SlidecastWindow,
                 GenerateActLogs = GenerateActLogs,
                 WriteLogFile = WriteLogFile,

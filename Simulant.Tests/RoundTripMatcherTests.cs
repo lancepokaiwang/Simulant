@@ -174,6 +174,28 @@ namespace Simulant.Tests
             Assert.Equal(new[] { 250, 280, 290, 300, 325, 330, 360, 410, 474 }, result.Samples);
         }
 
+        /// <summary>
+        /// ACT 卡頓時送出事件可能晚到、和回應擠在一起，產生異常低的樣本；取最小值前先排除低於中位數一半的樣本，
+        /// 排除後不足 9 個就繼續收。
+        /// </summary>
+        [Fact]
+        public void Result_DropsAbnormallyLowSamples()
+        {
+            var matcher = Create();
+            AddHeartbeat(matcher, 1, 12);
+            var values = new[] { 241, 260, 326, 344, 377, 398, 411, 413 };
+            for (var i = 0; i < values.Length; i++)
+                AddHeartbeat(matcher, (uint)i + 2, values[i]);
+            Assert.Equal(9, matcher.HeartbeatSamples);
+            Assert.False(matcher.TryGetResult(out _)); // 排除 12 之後只剩 8 個
+
+            AddHeartbeat(matcher, 20, 448);
+            Assert.True(matcher.TryGetResult(out var result));
+            Assert.Equal(241, result.MinMs);
+            Assert.Equal(1, result.DroppedLow);
+            Assert.Equal(9, result.Samples.Length);
+        }
+
         /// <summary>心跳只比對正文前 4 個位元組，別種封包碰巧相同時會誤配；只採用回應封包編號占多數的那組。</summary>
         [Fact]
         public void Heartbeat_UsesMajorityReplyOpcode()

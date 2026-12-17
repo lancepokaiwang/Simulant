@@ -154,7 +154,8 @@ namespace Simulant.Simulation.Runtime
                     // 行为来自插件全局配置；每次模拟取独立快照，不受窗口编辑或预设切换影响。
                     _entityManager.PlayerBehavior = _replay?.Behavior(_host.Configuration.SimulatedParty)
                         ?? _host.Configuration.SimulatedParty.Copy();
-                    _entityManager.SelfJudgementAdvance = _replay?.Latency ?? _host.Configuration.SimLatency;
+                    // 繁中服分支（網路延遲）：開始時只決定一次，判定與重播標頭用同一個值；重播用紀錄裡的值。
+                    _entityManager.SelfJudgementAdvance = _replay?.Latency ?? ChooseLatency(_host.Configuration);
                     _run.Prepare(_entityManager);
                     LogSessionParameters(world);
                     WriteRecordingHeader();
@@ -307,7 +308,10 @@ namespace Simulant.Simulation.Runtime
             recorder.Header("seed", RandomSeed.ToString(CultureInfo.InvariantCulture));
             recorder.Header("self", _run.ReplaySelf.ToString(CultureInfo.InvariantCulture));
             recorder.Header("demo", _run.ReplayDemo ? "1" : "0");
-            recorder.Header("latency", config.SimLatency.ToString("0.###", CultureInfo.InvariantCulture));
+            // 繁中服分支（網路延遲）：記實際採用的判定延遲（底值＋網路），重播照這個值；網路的部分另記，只供參考。
+            recorder.Header("latency", _entityManager.SelfJudgementAdvance.ToString("0.###", CultureInfo.InvariantCulture));
+            if (_networkLatencyMs.HasValue)
+                recorder.Header("networkLatency", _networkLatencyMs.Value.ToString(CultureInfo.InvariantCulture));
             recorder.Header("slidecast", config.SlidecastWindow.ToString("0.###", CultureInfo.InvariantCulture));
             recorder.Header("deathOnFailure", config.DeathOnFailure ? "1" : "0");
             // 隊員的職業由練習者的職業決定（其餘依職能依序挑），重播時用同一個職業才會是同一組隊員。
@@ -437,6 +441,25 @@ namespace Simulant.Simulation.Runtime
                     $"[段落亂數] {segment.Key} 第 {segment.Occurrence} 次：種子 {segment.Exercise.Seed}，抽 {segment.Exercise.Draws} 次，摘要 {segment.Exercise.Digest:X16}"));
         }
 
+        /// <summary>這場採用的網路來回時間（毫秒）；沒有加網路延遲或重播時是 null。繁中服分支新增。</summary>
+        private int? _networkLatencyMs;
+        private string _latencyNote;
+
+        /// <summary>實際採用的判定延遲：底值＋網路來回時間（繁中服分支新增，見 Core/Latency/LatencyMath.cs）。</summary>
+        private double ChooseLatency(Configuration config)
+        {
+            var latency = Core.Latency.LatencyMath.Effective(config.SimLatency, config.AutoNetworkLatency, config.LastRoundTripMs);
+            var roundTrip = Core.Latency.LatencyMath.Normalize(config.LastRoundTripMs);
+            var applied = config.SimLatency > 0 && config.AutoNetworkLatency && roundTrip.HasValue;
+            _networkLatencyMs = applied ? roundTrip : null;
+            _latencyNote = !applied
+                ? (config.SimLatency <= 0 ? "（已關閉）"
+                    : !config.AutoNetworkLatency ? "（未加網路延遲）" : "（還沒量到網路延遲，只用底值）")
+                : FormattableString.Invariant(
+                    $"（底值 {config.SimLatency:0.00}＋網路 {roundTrip.Value / 1000.0:0.000}，{(_host.RoundTripMeasuredThisRun ? "這次量到" : "沿用上次量到")}{(latency >= Core.Latency.LatencyMath.MaxSeconds ? "，已達上限 1 秒" : "")}）");
+            return latency;
+        }
+
         /// <summary>記下重現本場模擬需要的條件；選項另由預設在載入時逐項記錄。</summary>
         private void LogSessionParameters(int world)
         {
@@ -444,7 +467,7 @@ namespace Simulant.Simulation.Runtime
             _host.LogSim(FormattableString.Invariant(
                 $"模擬條件：預設類別 {_preset.GetType().Name}，區域 {_preset.TerritoryId}，等級 {_preset.Level}，種子 {RandomSeed}，") +
                 FormattableString.Invariant(
-                $"判定延遲 {_entityManager.SelfJudgementAdvance:0.00} 秒，滑步視窗 {_host.Configuration.SlidecastWindow:0.00} 秒，世界序號 {world}，") +
+                $"判定延遲 {_entityManager.SelfJudgementAdvance:0.000} 秒{(_replay == null ? _latencyNote : "（重播紀錄）")}，滑步視窗 {_host.Configuration.SlidecastWindow:0.00} 秒，世界序號 {world}，") +
                 FormattableString.Invariant(
                 $"隊員行為：攻擊 {behavior.AttackTarget}、走動半徑 {behavior.IdleRadius:0.##}、繞路角度 {behavior.RouteAngleDegrees:0.##}、延遲到位 {behavior.DelayArrival}。"));
         }

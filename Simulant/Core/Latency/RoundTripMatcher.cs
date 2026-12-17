@@ -6,7 +6,7 @@ namespace Simulant.Core.Latency
 {
     /// <summary>
     /// 把遊戲送出的封包和伺服器的回應配對，算出網路來回時間（繁中服分支新增，2026-12-17）。
-    /// 心跳比對正文前 4 個位元組〔推論：伺服器會照抄回來，未實測〕；技能比對技能編號與請求序號。
+    /// 心跳比對正文前 4 個位元組（伺服器會照抄回來，2026-12-17 實測可配對）；技能比對技能編號與請求序號。
     /// 只做計算，不碰遊戲記憶體，也不處理多執行緒；呼叫端要自己上鎖。
     /// 結果以最小值為準：心跳的往返含伺服器處理時間，實測 5 個樣本 250～474 毫秒，同時間 TCP 建立連線約 214 毫秒，
     /// 最小值最接近純網路時間（使用者 2026-12-17 決定，樣本數也從 5 改為 9）。
@@ -120,29 +120,47 @@ namespace Simulant.Core.Latency
         /// <summary>
         /// 樣本夠了就回傳結果。兩種都夠時用心跳，因為不含伺服器處理技能的時間。
         /// 技能結果依目標數量有不同的封包編號，所以只有心跳要求回應編號一致。
+        /// 取最小值前先排除低於中位數一半的樣本：時間是處理函式開始執行時取的，ACT 卡頓時送出事件可能晚到、
+        /// 和回應擠在一起，產生異常低的樣本〔推論，2026-12-17 審查提出〕。排除後不足 9 個就繼續收。
         /// </summary>
         internal bool TryGetResult(out RoundTripResult result)
         {
             var heartbeats = _heartbeats.GroupBy(sample => sample.ReplyOpcode)
                 .OrderByDescending(group => group.Count()).FirstOrDefault()?.Select(sample => sample.Ms).ToArray() ?? new int[0];
-            var useHeartbeats = heartbeats.Length >= RequiredSamples;
-            var samples = useHeartbeats ? heartbeats : _actions.Select(sample => sample.Ms).ToArray();
+            var source = "心跳";
+            var samples = WithoutLowOutliers(heartbeats, out var dropped);
+            if (samples.Length < RequiredSamples)
+            {
+                source = "技能";
+                samples = WithoutLowOutliers(_actions.Select(sample => sample.Ms).ToArray(), out dropped);
+            }
+
             if (samples.Length < RequiredSamples)
             {
                 result = default;
                 return false;
             }
 
-            Array.Sort(samples);
             result = new RoundTripResult
             {
                 MinMs = samples[0],
                 MedianMs = samples[samples.Length / 2],
                 MaxMs = samples[samples.Length - 1],
-                Source = useHeartbeats ? "心跳" : "技能",
+                Source = source,
+                DroppedLow = dropped,
                 Samples = samples
             };
             return true;
+        }
+
+        /// <summary>由小到大排好，去掉低於中位數一半的樣本。</summary>
+        private static int[] WithoutLowOutliers(int[] samples, out int dropped)
+        {
+            Array.Sort(samples);
+            var median = samples.Length == 0 ? 0 : samples[samples.Length / 2];
+            var kept = samples.Where(value => value * 2 >= median).ToArray();
+            dropped = samples.Length - kept.Length;
+            return kept;
         }
 
         private void Match<TKey>(Dictionary<TKey, long> pending, TKey key, long timeMs, int timeoutMs,
@@ -191,6 +209,8 @@ namespace Simulant.Core.Latency
         internal int MaxMs;
         /// <summary>「心跳」或「技能」。</summary>
         internal string Source;
+        /// <summary>低於中位數一半而排除的樣本數。</summary>
+        internal int DroppedLow;
         /// <summary>採用的樣本，由小到大。</summary>
         internal int[] Samples;
     }

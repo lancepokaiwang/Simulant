@@ -102,8 +102,13 @@ namespace Simulant.UI
                     "選中模擬預設並進入副本後，顯示置頂的模擬控制與衝刺、防擊退按鈕。單擊圖示執行操作，按住拖動移動視窗，拖動邊緣調整大小；退出副本後自動關閉。"),
                 new ComboBoxOption<Keys>(nameof(Configuration.GroundTeleportKey), "滑鼠傳送快捷鍵", _draft.GroundTeleportKey,
                     CreateGroundTeleportKeys(), "開啟防火牆後，按鍵傳送到滑鼠指向的地面。"),
+                // 繁中服分支：原說明寫「防擊退狀態」，程式只回頭查位置、面向與無敵（防擊退看當下狀態），照程式改寫；並說明是底值。
                 new DecimalOption(nameof(Configuration.SimLatency), "模擬判定延遲（秒）", _draft.SimLatency, 1, 0, 2,
-                    "判定採用自身此前的位置和防擊退狀態，模擬伺服器提前判定；不影響假隊員、演出和報錯時間。設為 0 關閉，下次模擬生效。\n此延遲與網路延遲不同，建議不低於 0.30 s 以反映真實副本情況。"),
+                    "判定時採用你這麼久以前的位置、面向與無敵狀態，模擬伺服器提前判定；防擊退與減傷看當下狀態。不影響假隊員、演出和報錯時間。" +
+                    "設為 0 完全關閉（也不加網路延遲），下次模擬生效。\n" +
+                    "這是底值：開啟「自動加上網路延遲」時，實際值是這個加上量到的網路來回時間。原版建議不低於 0.30 秒。"),
+                new CheckBoxOption(nameof(Configuration.AutoNetworkLatency), "自動加上網路延遲", _draft.AutoNetworkLatency,
+                    DescribeNetworkLatency(host)),
                 new DecimalOption(nameof(Configuration.SlidecastWindow), "本機滑步視窗（秒）", _draft.SlidecastWindow,
                     max: 1, decimalPlaces: 2, hint: "防火牆開啟時，讀條剩餘時間在此範圍內的走動可以保留讀條。設為 0 時，讀條期間的走動都會打斷。"),
                 new CheckBoxOption(nameof(Configuration.GenerateActLogs), "生成 ACT 日誌（實驗性）", _draft.GenerateActLogs,
@@ -177,6 +182,23 @@ namespace Simulant.UI
                 Size = new Size(Math.Min(desired.Width, area.Width), Math.Min(desired.Height, area.Height));
                 CenterToParent();
             };
+        }
+
+        /// <summary>「自動加上網路延遲」的說明：目前量到的值與實際採用的秒數（繁中服分支新增）。</summary>
+        private static string DescribeNetworkLatency(Core.PluginHost host)
+        {
+            var config = host.Configuration;
+            var roundTrip = Core.Latency.LatencyMath.Normalize(config.LastRoundTripMs);
+            var measured = roundTrip == null
+                ? "還沒量到過網路來回時間。"
+                : (host.RoundTripMeasuredThisRun ? "這次量到" : "上次量到（這次還沒量完）") + $"的網路來回時間是 {roundTrip} 毫秒。";
+            var effective = roundTrip == null || config.SimLatency <= 0
+                ? ""
+                : FormattableString.Invariant(
+                    $"\n{(config.AutoNetworkLatency ? "目前" : "開啟時")}判定延遲＝{config.SimLatency:0.00}＋{roundTrip.Value / 1000.0:0.000}＝{Core.Latency.LatencyMath.Effective(config.SimLatency, true, roundTrip):0.000} 秒（上限 1 秒）") +
+                (config.AutoNetworkLatency ? "。" : FormattableString.Invariant($"；目前關閉，判定延遲 {config.SimLatency:0.00} 秒。"));
+            return "連上遊戲後從心跳封包量一次網路來回時間（約 1～3 分鐘，取最小值），加到模擬判定延遲上；儲存後下一次模擬生效。\n" +
+                measured + effective + "\n關閉時只用模擬判定延遲，和以前相同。";
         }
 
         private static List<SimOptionBase> CreatePartyOptions(SimActorBehaviorOptions value) => new List<SimOptionBase>
