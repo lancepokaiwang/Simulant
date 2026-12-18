@@ -147,6 +147,8 @@ namespace Simulant.Content.U7a.Presets
                 Fixed(Copy(p32, "HalfReference", nameof(P3HalfReference), "P3 啟示：劃分半場的方式"), FruStrategy.TcHalfReference),
                 Fixed(Copy(p32, "Half", nameof(P3Half), "P3 啟示：半場分界線"), FruStrategy.TcHalf),
                 Fixed(Copy(p32, "BaitTank", nameof(P3BaitTank), "P3 啟示：死刑跳躍引導"), FruStrategy.TcApocalypseBaitTank),
+                // 繁中服分支（2026-12-18，使用者要求）：繁中打法下也可以選。
+                Copy(p32, "DanceInvulnerable", nameof(P3DanceInvulnerable), "P3 啟示：至黑之舞引導坦克開無敵"),
                 Fixed(Copy(p41, "Solution", nameof(P4Darklit), "P4 光與暗的龍詩：解法"), FruStrategy.TcDarklit),
                 Copy(p41, "HourglassSwap", nameof(P4HourglassSwap), "P4 光與暗的龍詩：沙漏換位"),
                 Fixed(Copy(p41, "SquareSwap", nameof(P4SquareSwap), "P4 光與暗的龍詩：方形換位"), FruStrategy.TcSquareSwap),
@@ -198,6 +200,7 @@ namespace Simulant.Content.U7a.Presets
         [SimOption(IsOptional = true)] public ApocalypseReference P3HalfReference { get; set; }
         [SimOption(IsOptional = true)] public ApocalypseHalf P3Half { get; set; }
         [SimOption(IsOptional = true)] public Role8 P3BaitTank { get; set; } = Role8.MT;
+        [SimOption(IsOptional = true)] public bool P3DanceInvulnerable { get; set; }
         [SimOption(IsOptional = true)] public DarklitSolution P4Darklit { get; set; }
         [SimOption(IsOptional = true)] public DiagonalSwap P4HourglassSwap { get; set; }
         [SimOption(IsOptional = true)] public SideSwap P4SquareSwap { get; set; }
@@ -234,6 +237,7 @@ namespace Simulant.Content.U7a.Presets
                 HalfReference = P3HalfReference,
                 Half = P3Half,
                 ApocalypseBaitTank = P3BaitTank,
+                ApocalypseDanceInvulnerable = P3DanceInvulnerable,
                 Darklit = P4Darklit,
                 HourglassSwap = P4HourglassSwap,
                 SquareSwap = P4SquareSwap,

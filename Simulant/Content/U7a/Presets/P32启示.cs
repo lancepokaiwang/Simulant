@@ -51,7 +51,7 @@ namespace Simulant.Content.U7a.Presets
 
         public override string Name => "P3-2 啟示";
         public override string Author => "阿洛";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 18);
         public override PhaseData Phase => Scene.P3;
         public override string Description => "從黑暗狂水點名開始，處理三輪四人分攤、碎靈一擊、啟示地火、八人分散及死刑擊退。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -90,6 +90,12 @@ namespace Simulant.Content.U7a.Presets
                 [ApocalypseHalf.NortheastToWest] = "東北至正西為 MT 組（日服）"
             }),
             RoleOption(nameof(BaitTank), "死刑跳躍引導", Role8.MT, Role8.ST),
+            // 繁中服分支（2026-12-18，使用者要求）：模擬的引導坦克在至黑之舞死刑前開本職業無敵。
+            // 程式裡的預設不勾，舊重播檔沒有這個選項時照當時的行為；繁中預設勾選（TcDefaults）。
+            new CheckBoxOption(nameof(DanceInvulnerable), "至黑之舞死刑：引導坦克開無敵", false,
+                "勾選時，模擬的引導坦克在死刑前開本職業無敵（騎士神聖領域、戰士死鬥、暗騎行屍走肉、絕槍超火流星）。\n\n" +
+                "勾選首領傷害時，引導坦克原本為這個死刑自己開的減傷（鐵壁、極致防禦、聖盾陣）不再開；隊友給的照常。\n\n" +
+                "你自己是引導坦克時這個選項不作用，請自己開無敵或減傷。"),
             new ComboBoxOption<ApocalypseDebuff>(nameof(Initial), "初始點名", ApocalypseDebuff.Random, new Map<ApocalypseDebuff>
             {
                 [ApocalypseDebuff.Random] = "隨機",
@@ -112,6 +118,8 @@ namespace Simulant.Content.U7a.Presets
         [SimOption] public ApocalypseReference HalfReference { get; set; }
         [SimOption] public ApocalypseHalf Half { get; set; }
         [SimOption] public Role8 BaitTank { get; set; } = Role8.MT;
+        /// <summary>繁中服分支（2026-12-18）：模擬的引導坦克在至黑之舞死刑前開無敵。</summary>
+        [SimOption] public bool DanceInvulnerable { get; set; }
         [SimOption] public ApocalypseDebuff Initial { get; set; }
         [SimOption] public bool EqualGroups { get; set; }
         [SimOption] public ExerciseDirection StartDirection { get; set; }
@@ -222,6 +230,13 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(31.41, () => Scene.Oracle.Cast(ActionId.暗夜舞蹈_读条, executeOnFinish: false), "至黑之舞讀條");
             timeline.At(34.53, () => ResolveWater(1), "第二輪四人水分攤");
             timeline.At(34.55, () => Move(TankSlot, TankPosition, 36.35, 37.84, true), "分攤後坦克邊出人群邊轉至 45° 貼邊引導");
+            // 繁中服分支（2026-12-18，使用者要求）：只在勾選時排這個節點，沒勾選時時間軸和原本完全相同。時間見 ApocalypseData.DanceInvulnerabilityAt。
+            if (DanceInvulnerable)
+                timeline.At(ApocalypseData.DanceInvulnerabilityAt, () =>
+                {
+                    if (DanceInvulnerableActive && AliveParty.Contains(Scene.Party[TankSlot]) && Scene.Party[TankSlot].UseInvulnerability())
+                        _host?.LogSim($"至黑之舞：{Roles[TankSlot]} 開無敵引導死刑。");
+                }, "至黑之舞引導坦克開無敵");
             timeline.At(36.35, () => Scene.Oracle.ExecuteActionEffect(ActionId.暗夜舞蹈_读条, Scene.Oracle), "至黑之舞讀條結束演出");
             timeline.At(36.81, BeginDance, "至黑之舞遠點跳躍");
             timeline.At(39.599, Knockback, "至黑之舞擊退演出與鎖定");
@@ -396,6 +411,11 @@ namespace Simulant.Content.U7a.Presets
         internal int Turn;
         internal int ThreeDir8;
         internal int TankSlot;
+        /// <summary>
+        /// 繁中服分支（2026-12-18）：這一場由模擬的引導坦克開無敵（勾了選項，引導坦克也不是練習者本人）。
+        /// P3 完整用它決定首領傷害要不要略過引導坦克自己的減傷（ApocalypseData.IsDanceSelfMitigation）。
+        /// </summary>
+        internal bool DanceInvulnerableActive => DanceInvulnerable && IsSimulated(TankSlot);
         internal int TankDir8;
         internal bool IsSingleGroup { get; private set; }
         /// <summary>繁中服分支新增：選了「TH／DPS 換組＋Z 字站位」。</summary>

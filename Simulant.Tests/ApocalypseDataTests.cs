@@ -181,5 +181,32 @@ namespace Simulant.Tests
             var start = new Vector2(100, 100);
             Assert.Equal(new Vector2(100.5f, 100), ApocalypseData.AdoptDanceLanding(start, start, new Vector2(100.5f, 100)));
         }
+
+        [Fact]
+        public void Dance_invulnerability_skips_only_the_bait_tanks_own_mitigation_in_the_reference_plan()
+        {
+            // 繁中服分支（2026-12-18）：ST 引導（slot 1）開無敵時，參考那一場 P3 計畫裡要略過的是 ST 自己的鐵壁、極致防禦（含 3830）、聖盾陣、騎士的堅守。
+            var skipped = FruIncomingData.P3.Statuses
+                .Where(p => ApocalypseData.IsDanceSelfMitigation(p.At, p.Source, p.Target, 1, p.Status))
+                .Select(p => p.Status).OrderBy(s => s).ToArray();
+            Assert.Equal(new ushort[] { 1191, 2674, 2675, 3829, 3830 }, skipped);
+            var casts = FruIncomingData.P3.Casts
+                .Where(c => ApocalypseData.IsDanceSelfMitigationCast(c.At, c.Source, c.Target, 1, c.Action))
+                .Select(c => c.Action).OrderBy(a => a).ToArray();
+            Assert.Equal(new uint[] { 7531, 25746, 36920 }, casts);
+            // MT 給 ST 的獻奉（143.47）不略過。
+            Assert.False(ApocalypseData.IsDanceSelfMitigation(143.47, 0, 1, 1, 2682));
+            // 死刑之後（P3 結尾）的聖光幕簾、時段外的鐵壁都不略過。
+            Assert.False(ApocalypseData.IsDanceSelfMitigation(157.95, 1, 1, 1, 1362));
+            Assert.False(ApocalypseData.IsDanceSelfMitigation(120.0, 1, 1, 1, 1191));
+        }
+
+        [Fact]
+        public void Dance_invulnerability_skips_nothing_when_mt_baits()
+        {
+            // MT 引導時（slot 0），參考那一場 MT 在這段沒有這些狀態，什麼都不略過。
+            Assert.DoesNotContain(FruIncomingData.P3.Statuses,
+                p => ApocalypseData.IsDanceSelfMitigation(p.At, p.Source, p.Target, 0, p.Status));
+        }
     }
 }
