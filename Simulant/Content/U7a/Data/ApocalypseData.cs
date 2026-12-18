@@ -96,5 +96,37 @@ namespace Simulant.Content.U7a.Data
                 return computed;
             return Vector2.Distance(onScreen, computed) > DanceLandingMaxOffset ? computed : onScreen;
         }
+
+        /// <summary>
+        /// 至黑之舞死刑：假的引導坦克開無敵的時間（P3-2 時間軸的秒數）。繁中服分支（2026-12-18，使用者要求加「引導坦克開無敵」選項）。
+        /// 〔自訂〕第二輪四人水分攤（34.53）之後、死刑判定（36.81，BeginDance）之前；坦克的無敵都至少 10 秒，蓋得住死刑。
+        /// </summary>
+        internal const double DanceInvulnerabilityAt = 35.6;
+
+        /// <summary>
+        /// 參考那一場（FF Logs，P3 資料時間）ST 為至黑之舞死刑自己開的減傷所在的時段：鐵壁 135.35 開、極致防禦 137.89、
+        /// 聖盾陣與騎士的堅守 146.14，死刑約 146.4〔FF Logs〕。時段的頭尾〔自訂〕。
+        /// </summary>
+        internal const double DanceSelfMitigationFrom = 135.0, DanceSelfMitigationTo = 147.0;
+
+        /// <summary>上面那幾個減傷的狀態：鐵壁、極致防禦、極致防禦附帶的 3830、聖盾陣、騎士的堅守〔FF Logs〕（參考那一場的 ST 是騎士）。</summary>
+        internal static readonly ushort[] DanceSelfMitigationStatuses = { 1191, 3829, 3830, 2674, 2675 };
+
+        /// <summary>上面那幾個減傷的技能演出：鐵壁、極致防禦、聖盾陣〔FF Logs〕。</summary>
+        internal static readonly uint[] DanceSelfMitigationActions = { 7531, 36920, 25746 };
+
+        /// <summary>
+        /// 首領傷害的假隊友計畫裡，這一項是不是「引導坦克為至黑之舞自己開的減傷」（引導坦克開無敵時不放）。
+        /// 繁中服分支（2026-12-18，使用者決定：開無敵時那些減傷就不用了）。只看自己給自己的；隊友給的（例如 MT 的獻奉、至黑之夜）照放。
+        /// </summary>
+        internal static bool IsDanceSelfMitigation(double at, int source, int target, int tankSlot, ushort status)
+            => IsDanceSelf(at, source, target, tankSlot) && DanceSelfMitigationStatuses.Contains(status);
+
+        /// <inheritdoc cref="IsDanceSelfMitigation"/>
+        internal static bool IsDanceSelfMitigationCast(double at, int source, int target, int tankSlot, uint action)
+            => IsDanceSelf(at, source, target, tankSlot) && DanceSelfMitigationActions.Contains(action);
+
+        private static bool IsDanceSelf(double at, int source, int target, int tankSlot)
+            => source == tankSlot && target == tankSlot && at >= DanceSelfMitigationFrom && at <= DanceSelfMitigationTo;
     }
 }

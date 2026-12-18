@@ -962,6 +962,9 @@ namespace Simulant.Content.U7a.Presets
             {
                 if (planned.Buster != 0)
                     continue;
+                // 繁中服分支（2026-12-18）：預設決定不放的項目（例如 P3 至黑之舞引導坦克開無敵時，他自己的減傷），死亡回報也不列。
+                if (SkipPlannedStatus(phase, planned))
+                    continue;
                 AddExpected(state, origin + planned.At, planned.Seconds, planned.Target, planned.Status);
                 if (!Allowed(ToPlanItem(planned), false, out var skippedStatus))
                 {
@@ -1002,6 +1005,9 @@ namespace Simulant.Content.U7a.Presets
             foreach (var cast in phase.Casts)
             {
                 // 職能技能的演出對應到它的狀態，替身職業不同時照樣放。
+                // 繁中服分支（2026-12-18）：同 SkipPlannedStatus，狀態不放時演出也不放。
+                if (SkipPlannedCast(phase, cast))
+                    continue;
                 var item = new PlanItem(cast.At, cast.Source, cast.Target, RoleActionStatus(cast.Action), 0);
                 if (!Allowed(item, false, out var skippedCast))
                 {
@@ -1063,6 +1069,15 @@ namespace Simulant.Content.U7a.Presets
             counts.Anchored = anchors.Values.Sum(list => list.Count);
             return counts;
         }
+
+        /// <summary>
+        /// 假隊友計畫裡這個預設決定不放的狀態（繁中服分支，2026-12-18）。呼叫 StartIncoming 的預設（階段預設）覆寫；預設全部照放。
+        /// 排計畫時（階段開始）就決定，所以只能看開始前已定的選項與分配。
+        /// </summary>
+        protected virtual bool SkipPlannedStatus(IncomingPhase phase, PlannedStatus planned) => false;
+
+        /// <summary>假隊友計畫裡這個預設決定不放的技能演出（繁中服分支，2026-12-18），見 <see cref="SkipPlannedStatus"/>。</summary>
+        protected virtual bool SkipPlannedCast(IncomingPhase phase, PlannedCast cast) => false;
 
         /// <summary>
         /// 復樂園的隊友支援（ScheduleIncomingPlan 排的）：目標坦克身上已經有無敵或保命狀態（自己開了）就不上；

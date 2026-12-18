@@ -38,6 +38,8 @@ namespace Simulant.Content.U7a.Presets
         internal ApocalypseReference HalfReference { get; set; }
         internal ApocalypseHalf Half { get; set; }
         internal Role8 ApocalypseBaitTank { get; set; }
+        /// <summary>繁中服分支（2026-12-18）：至黑之舞的模擬引導坦克開無敵。沒有依據固定哪一種，繁中打法下也可以選。</summary>
+        internal bool ApocalypseDanceInvulnerable { get; set; }
         // P4
         internal DarklitSolution Darklit { get; set; }
         internal DiagonalSwap HourglassSwap { get; set; }

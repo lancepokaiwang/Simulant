@@ -187,12 +187,23 @@ namespace Simulant.Content.U7a.Presets
                 _apocalypse.HalfReference = strategy.HalfReference;
                 _apocalypse.Half = strategy.Half;
                 _apocalypse.BaitTank = strategy.ApocalypseBaitTank;
+                _apocalypse.DanceInvulnerable = strategy.ApocalypseDanceInvulnerable;
             });
             // 串接時各段照實戰的讀條長度。
             _relativity.FastOpening = false;
         }
 
         private IEnumerable<U7aPreset> Parts => new U7aPreset[] { _relativity, _apocalypse };
+
+        // 繁中服分支（2026-12-18，使用者決定）：至黑之舞由模擬的引導坦克開無敵時，首領傷害不放他為這個死刑自己開的減傷
+        // （參考那一場是騎士用鐵壁、極致防禦、聖盾陣硬吃）。隊友給的（MT 的獻奉、至黑之夜）照放。範圍見 ApocalypseData.IsDanceSelfMitigation。
+        protected override bool SkipPlannedStatus(IncomingPhase phase, PlannedStatus planned)
+            => phase.Number == 3 && _apocalypse != null && _apocalypse.DanceInvulnerableActive
+                && ApocalypseData.IsDanceSelfMitigation(planned.At, planned.Source, planned.Target, _apocalypse.TankSlot, planned.Status);
+
+        protected override bool SkipPlannedCast(IncomingPhase phase, PlannedCast cast)
+            => phase.Number == 3 && _apocalypse != null && _apocalypse.DanceInvulnerableActive
+                && ApocalypseData.IsDanceSelfMitigationCast(cast.At, cast.Source, cast.Target, _apocalypse.TankSlot, cast.Action);
 
         // 〔自訂〕P2 結束後全隊在場中偏南。
         protected override SimPosition InitialPartyPosition(int slot) => Spot(Center + new Vector2(0, 6), 2.5f);

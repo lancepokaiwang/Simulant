@@ -25,6 +25,9 @@ namespace Simulant.Tests
             // P3-2 啟示：繁中服打法（攻略 PDF）與 ST 引導（使用者說明 2026-12-13）。
             Assert.Equal("SingleTcZ", TcDefaults.Find("P32启示", "Solution"));
             Assert.Equal("ST", TcDefaults.Find("P32启示", "BaitTank"));
+            // 使用者決定（2026-12-18）：至黑之舞的模擬引導坦克預設開無敵；全程同名選項同一個值。
+            Assert.Equal("True", TcDefaults.Find("P32启示", "DanceInvulnerable"));
+            Assert.Equal("True", TcDefaults.Find("全程", "P3DanceInvulnerable"));
         }
 
         [Fact]

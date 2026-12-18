@@ -26,6 +26,9 @@ namespace Simulant.Core
             ["P32启示.Solution"] = "SingleTcZ",
             // 使用者說明（2026-12-13）：繁中服由 ST 引導至黑之舞。
             ["P32启示.BaitTank"] = "ST",
+            // 使用者決定（2026-12-18）：至黑之舞的模擬引導坦克預設開無敵。程式裡的預設不勾，是為了讓沒有這個選項的舊重播檔照當時的行為。
+            ["P32启示.DanceInvulnerable"] = "True",
+            ["全程.P3DanceInvulnerable"] = "True",
             // P4：巨集「北：H1H2MTST／南：D1D2D3D4」，對應原作者標示日服的翻繩與方形換位。
             ["P41光与暗的龙诗.Solution"] = "RopeHTMR",
             ["P41光与暗的龙诗.SquareSwap"] = "Right",
