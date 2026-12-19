@@ -247,6 +247,9 @@ namespace Simulant.Content.U5a.Presets
                         .Select((letter, slot) => InStartingGroup(_plan, slot) ? letter : -1).ToArray();
                 if (id == StageFlamethrower)
                     context.BruteJustice = BossPositionAt(BruteJusticeMoves, BruteJusticeStart, Stages[id].Start);
+                // 2026-12-18：傳完非判決後的散開段落要看兩人身上的字母，用預定的傳遞推算。
+                var at = Stages[id].Start;
+                context.Nisi = Enumerable.Range(0, 8).Select(slot => PlannedNisi(slot, at).Letter).ToArray();
                 var stage = BuildStage(id, context);
                 foreach (var pair in stage.Targets)
                     positions[pair.Key] = pair.Value;

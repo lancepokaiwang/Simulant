@@ -636,9 +636,13 @@ namespace Simulant.Content.U5a.Data
             return DistanceToSegment(point, origin, origin + forward * ChakramLength);
         }
 
-        // ── 環狀站位〔自訂〕：開場與鷹式破壞砲時，每人照組別的方向站一圈，相鄰 45 度 ──
+        // ── 環狀站位：開場、鷹式破壞砲回中與收尾，每人照職能站正八方 ──
+        //
+        // 繁中服分支（2026-12-18，使用者回報「開場是正八方，現在是斜八方」）：〔記錄檔〕第 3、4、6 次開場（P2 +11～+21）
+        // MT 北、ST 南、H1 西、H2 東、D2 東北、D4 東南、D1 西南、D3 西北（各次差 5 度以內，D1 在 226～237 度），
+        // 鷹式破壞砲回中（+34.5）也一樣。原本是〔自訂〕的斜八方（整組少 22.5 度）。
 
-        internal static readonly double[] RingAngle = { 337.5, 157.5, 247.5, 67.5, 202.5, 22.5, 292.5, 112.5 };
+        internal static readonly double[] RingAngle = { 0, 180, 270, 90, 225, 45, 315, 135 };
 
         internal static Vector2 RingSpot(int slot, float radius) => Compass(RingAngle[slot], radius);
 
@@ -1031,6 +1035,7 @@ namespace Simulant.Content.U5a.Data
             ("雷射戰輪散開", 23.0, 28.0, 29.7),                     // 雷射戰輪 30.20
             ("鷹式破壞砲回中", 30.3, 33.8, 34.0),                   // 鷹式破壞砲 34.48
             ("非判決傳遞①", 37.0, 39.5, 41.0),
+            ("非判決傳遞①：散開", 40.1, 41.1, 44.0),
             ("迴旋碎踢側閃", 44.2, 45.8, 46.1),                     // 迴旋碎踢 46.58
             ("非判決傳遞①：D1 與 ST", 46.7, 47.5, 47.8),
             ("水雷①", 47.8, 50.6, 50.9),                            // 引爆 51.18
@@ -1040,13 +1045,17 @@ namespace Simulant.Content.U5a.Data
             ("計數集合與寒冰", 61.8, 65.8, 66.3),                   // 計數 66.69
             ("非判決傳遞②：補師", 66.9, 67.8, 68.5),
             ("踩地雷與 MT 東移", 66.9, 70.6, 71.5),                 // 地雷爆炸 73.92
+            ("非判決傳遞②：補師散開", 68.4, 69.4, 69.6),
             ("非判決傳遞②：D2 與 MT", 69.6, 70.5, 71.2),
             ("非判決傳遞②：D1 與 ST", 70.9, 72.2, 72.5),
+            ("非判決傳遞②：D2 散開", 71.1, 71.9, 72.5),
             ("水雷②：DPS 先走", 72.5, 76.4, 78.5),
+            ("非判決傳遞②：D1 散開", 72.8, 73.6, 76.0),
             ("水雷②：坦補再走", 76.5, 79.6, 80.5),                  // 引爆 80.94
             ("活水之怒②閃避", 81.3, 84.0, 87.0),                    // 吸取 85.47 另外避開；大火炎放射 90.05
             ("大火炎放射：MT 對準活水之怒②", 82.4, 84.5, 86.0),     // 大火炎放射讀條 85.85
             ("非判決傳遞③", 96.0, 98.5, 100.5),
+            ("非判決傳遞③：散開", 99.1, 100.1, 101.0),
             ("水雷③：DPS 先走", 101.0, 104.4, 106.5),
             ("水雷③：坦補再走", 104.5, 109.6, 110.2),               // 引爆 110.69
             ("活水之怒③：補師先離開", 110.8, 112.6, 113.5),
@@ -1059,12 +1068,47 @@ namespace Simulant.Content.U5a.Data
             ("收尾", 175.6, 178.5, 179.0),
         };
 
-        internal const int StageOpening = 0, StageSpread = 1, StageHawk = 2, StagePass1 = 3, StageSpinKick = 4, StagePass1OffTank = 5,
-            StageWater1 = 6, StageRage1Dps = 7, StageRage1Support = 8, StageEarthMissile = 9, StageEnumeration = 10,
-            StagePass2Healers = 11, StageMines = 12, StagePass2MainTank = 13, StagePass2OffTank = 14, StageWater2Dps = 15,
-            StageWater2Support = 16, StageRage2 = 17, StageFlamethrower = 18, StagePass3 = 19, StageWater3Dps = 20,
-            StageWater3Support = 21, StageRage3 = 22, StageRowsDps = 23, StageRowsSupport = 24, StageRocketPunch = 25,
-            StageSuperJump = 26, StageApocalypse = 27, StageReturn = 28, StageEnd = 29;
+        internal const int StageOpening = 0, StageSpread = 1, StageHawk = 2, StagePass1 = 3, StagePass1Apart = 4, StageSpinKick = 5,
+            StagePass1OffTank = 6, StageWater1 = 7, StageRage1Dps = 8, StageRage1Support = 9, StageEarthMissile = 10, StageEnumeration = 11,
+            StagePass2Healers = 12, StageMines = 13, StagePass2HealersApart = 14, StagePass2MainTank = 15, StagePass2OffTank = 16,
+            StagePass2MainTankApart = 17, StageWater2Dps = 18, StagePass2OffTankApart = 19, StageWater2Support = 20, StageRage2 = 21,
+            StageFlamethrower = 22, StagePass3 = 23, StagePass3Apart = 24, StageWater3Dps = 25, StageWater3Support = 26, StageRage3 = 27,
+            StageRowsDps = 28, StageRowsSupport = 29, StageRocketPunch = 30, StageSuperJump = 31, StageApocalypse = 32, StageReturn = 33,
+            StageEnd = 34;
+
+        /// <summary>傳完非判決後退開的距離（離搭檔）與離其他人至少的距離〔自訂〕。</summary>
+        internal const float ApartDistance = 3.2f, ApartClear = 3.0f;
+
+        /// <summary>
+        /// 傳完非判決後退開的位置〔自訂〕（繁中服分支，2026-12-18）：離搭檔 ApartDistance，先試原本從搭檔指向自己的方向，
+        /// 再每 30 度往兩側試；要在場內、離其他人至少 ApartClear。都不行時取離其他人最遠的一點。
+        /// </summary>
+        internal static Vector2 ApartSpot(int slot, int partner, TeaP2Context context)
+        {
+            var from = context.Position(partner);
+            var away = context.Position(slot) - from;
+            var baseAngle = away.LengthSquared() < 1e-4f ? 0 : Math.Atan2(away.X, -away.Y) * 180 / Math.PI;
+            var others = Enumerable.Range(0, 8).Where(other => other != slot && context.Alive(other)).Select(context.Position).ToArray();
+            Vector2 best = from;
+            var bestClear = float.MinValue;
+            for (var k = 0; k <= 12; k++)
+            {
+                var offset = (k + 1) / 2 * 30 * (k % 2 == 1 ? 1 : -1);
+                var radians = (baseAngle + offset) * Math.PI / 180;
+                var point = from + new Vector2((float)Math.Sin(radians), (float)-Math.Cos(radians)) * ApartDistance;
+                if (Vector2.Distance(point, Center) > PlanArena - 1)
+                    continue;
+                var clear = others.Length == 0 ? float.MaxValue : others.Min(other => Vector2.Distance(other, point));
+                if (clear >= ApartClear)
+                    return point;
+                if (clear > bestClear)
+                {
+                    bestClear = clear;
+                    best = point;
+                }
+            }
+            return best;
+        }
 
         /// <summary>
         /// 建立一段走位：目標位置與途經點。context 提供當下的狀況（水雷的持有者、活水之怒與冰牢的位置、非判決的持有、隊員現在的位置）。
@@ -1084,6 +1128,18 @@ namespace Simulant.Content.U5a.Data
                 for (var slot = 0; slot < 8; slot++)
                     Set(slot, target(slot));
             }
+            void Apart(int slot)
+            {
+                if (!context.Alive(slot))
+                    return;
+                var partner = Enumerable.Range(0, 8).Where(other => other != slot && context.Alive(other))
+                    .OrderBy(other => Vector2.Distance(context.Position(other), context.Position(slot))).DefaultIfEmpty(-1).First();
+                // 還沒傳完（兩人身上不是同一個字母）就不退開，免得傳到一半被拉走。
+                if (partner < 0 || context.Nisi[slot] < 0 || context.Nisi[slot] != context.Nisi[partner])
+                    return;
+                Set(slot, ApartSpot(slot, partner, context));
+                stage.Exempt(slot, partner);
+            }
             var rounds = context.Rounds;
             switch (id)
             {
@@ -1101,6 +1157,27 @@ namespace Simulant.Content.U5a.Data
                     stage.Exempt(MT, D2);
                     stage.Exempt(H1, D3);
                     stage.Exempt(H2, D4);
+                    break;
+                // 繁中服分支（2026-12-18，使用者要求「傳完毒之後盡量散開，不然沒有毒的人很快又會沾到毒」）：
+                // 傳完後走過去的人退開（傳遞①是接毒的人）。傳遞①的 D1 與 ST 之後 0.3 秒就接水雷①、傳遞④要排到終審閉庭，這兩次不另外散開。
+                case StagePass1Apart:
+                    foreach (var slot in new[] { D2, D3, D4, MT, H1, H2 })
+                        if (!InStartingGroup(plan, slot))
+                            Apart(slot);
+                    break;
+                case StagePass2HealersApart:
+                    Apart(H1);
+                    Apart(H2);
+                    break;
+                case StagePass2MainTankApart:
+                    Apart(D2);
+                    break;
+                case StagePass2OffTankApart:
+                    Apart(D1);
+                    break;
+                case StagePass3Apart:
+                    foreach (var dps in new[] { D1, D2, D3, D4 })
+                        Apart(dps);
                     break;
                 case StageSpinKick:
                     Set(ST, SpinKickTankSpot);
@@ -1343,6 +1420,8 @@ namespace Simulant.Content.U5a.Data
         private const int PlanAttempts = 4;
         private const float PlanArena = 18.5f;
         private static readonly double[] ShortDelays = { 0.3, 0.6, 1.0 }, LongDelays = { 1.5, 2.0, 2.5, 3.0 };
+        /// <summary>字母到期前後這段時間內，持有的人和任何人都不靠近〔自訂〕（實際到期的時間依複製的那一刻，會和預測差零點幾秒）。</summary>
+        internal const double ExpiryMargin = 0.5;
         private static readonly float[] DetourExtras = { 0.4f, 1.2f, 2.5f };
 
         /// <summary>這一段要避開的範圍：活水之怒出現 3.9 秒後的吸取 8 米、大地飛彈落下前 0.6 秒起的 5 米、地雷有效期間 3 米（ST 除外）。</summary>
@@ -1491,11 +1570,19 @@ namespace Simulant.Content.U5a.Data
             private int Letter(int slot, double time)
                 => _context.Nisi[slot] >= 0 && time < _context.NisiUntil[slot] - 1e-3 ? _context.Nisi[slot] : -1;
 
+            /// <summary>字母在這個時刻前後 ExpiryMargin 秒內到期（實際到期的時間會和預測差一點，這段時間可能有、也可能沒有）。</summary>
+            private bool Expiring(int slot, double time)
+                => _context.Nisi[slot] >= 0 && Math.Abs(time - _context.NisiUntil[slot]) < ExpiryMargin;
+
             /// <summary>兩人在這個時刻是否不能靠近：可能一人有非判決、一人沒有，或可能拿著不同字母。</summary>
             private bool Conflict(int a, int b, double time)
             {
                 if (_exempt.Contains(Math.Min(a, b) * 8 + Math.Max(a, b)))
                     return false;
+                // 繁中服分支（2026-12-18，使用者要求「傳完毒之後盡量散開，不然沒有毒的人很快又會沾到毒」）：
+                // 字母快到期的人和任何人都保持距離。單元測試測到水雷②時 D3、D4 的字母相差 0.1 秒到期，兩人一起走去分攤，互相複製了對方的字母。
+                if (Expiring(a, time) || Expiring(b, time))
+                    return true;
                 var la = Letter(a, time);
                 var lb = Letter(b, time);
                 if (la != lb)
