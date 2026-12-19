@@ -43,7 +43,9 @@ namespace Simulant.Content.U5a.Presets
             "每輪隨機：時間停止的判決、時空潛行至尊亞歷山大在南或北與最後出現在東北或西北、電漿球與審判結晶的人、時空潛行的判決（MT 或 ST 其中一人拿禁止接近）、" +
             "次元斷絕的編號與水池方向、淨化射線與計數的點名。\n\n" +
             "判定：易傷時再被打到陣亡（有記錄檔證據的例外寫在程式註解）；神罰射線之後的神聖火焰一定要開無敵（看你身上真正的無敵狀態，" +
-            "行屍走肉觸發後的 10 秒也算）；神聖審判先打 CC、再打 BJ、再把至尊亞歷山大打到 1 血；最後的神聖審判要有坦克三級極限技，你是坦克時要自己開。\n\n" +
+            "行屍走肉觸發後的 10 秒也算）；神聖審判先打 CC、再打 BJ、再把至尊亞歷山大打到 1 血；最後的神聖審判要有坦克三級極限技，你是坦克時要自己開；" +
+            "神罰射線打到非坦克直接陣亡；審判結晶重疊、碰到至尊亞歷山大或不在真心的路線上時真心吸不滿 4 顆，沒有英格瑪秘典；" +
+            "兩個乙太炸彈重疊（超電磁爆發）或電漿球到時間還沒碰到人（全場大爆炸）是團滅級傷害。\n\n" +
             "和實戰不同：時間停止若無法鎖住你的移動，改用凍結那一刻的位置判定並提示；夏諾雅的兩句話用聊天訊息顯示；" +
             "電漿球追人、真心吸收結晶、CC 與 BJ 的瞬移是近似的演出；乙太炸彈留下的水池（加重）與結晶破碎的距離衰減沒有做；計數人數不對、懺悔水池沒人踩、" +
             "十字聖禮、雷射戰輪的後果是推論。尚未在遊戲中實測。";
@@ -140,12 +142,23 @@ namespace Simulant.Content.U5a.Presets
         private Vector2?[] _frozen;
         private bool _freezeLocked = true;
         private int _beamTarget = -1;
+        /// <summary>
+        /// 這一輪該吃神罰射線的坦克（BeamRound 的 tank）。繁中服分支（2026-12-19，使用者決定）：該吃的人活著卻沒拿到仇恨（沒挑釁）時，
+        /// 射線打到別人算他的失誤，被打到的模擬坦克也不會臨時開無敵（正式副本裡他沒準備無敵，三下神聖火焰會打死他）。
+        /// </summary>
+        private int _beamTank = -1;
         private readonly double[] _walkingDeadUntil = new double[8];
         private readonly bool[] _invulnerabilityFailed = new bool[8];
         private readonly HashSet<int> _bladeTargets = new HashSet<int>();
         private readonly Vector2[] _spherePosition = new Vector2[4];
         private readonly bool[] _sphereDone = new bool[4];
         private readonly Vector2?[] _crystalPosition = new Vector2?[4];
+        /// <summary>四顆審判結晶的結果（CrystalFall 判定）。繁中服分支（2026-12-19，稽核）。</summary>
+        private readonly CrystalFate[] _crystalFate = new CrystalFate[4];
+        /// <summary>真心吸滿 4 顆結晶、變成金色（之後才預告至尊亞歷山大的位置、給全員英格瑪秘典）。</summary>
+        private bool _heartAwakened;
+        /// <summary>已經爆炸的乙太炸彈中心（相對場地中心），超電磁爆發的判定用。</summary>
+        private readonly Vector2?[] _bombCenter = new Vector2?[4];
         private Vector2 _landing;
         private Vector2 _cruiseChaserPosition;
         private TeaBossHealth _alexanderHealth, _cruiseChaserHealth, _bruteJusticeHealth;
@@ -185,6 +198,9 @@ namespace Simulant.Content.U5a.Presets
             Array.Clear(_spherePosition, 0, _spherePosition.Length);
             Array.Clear(_sphereDone, 0, _sphereDone.Length);
             Array.Clear(_crystalPosition, 0, _crystalPosition.Length);
+            Array.Clear(_crystalFate, 0, _crystalFate.Length);
+            Array.Clear(_bombCenter, 0, _bombCenter.Length);
+            _heartAwakened = false;
             _landing = Vector2.Zero;
             _cruiseChaserPosition = WormholeCruiseChaser;
             _alexanderHealth = _cruiseChaserHealth = _bruteJusticeHealth = null;
@@ -742,7 +758,11 @@ namespace Simulant.Content.U5a.Presets
             {
                 var ap = Ap;
                 _beamTarget = SlotOf(TopEnmity(ap));
+                _beamTank = tank;
                 CastFrom(ap, ActionId.神罰射線, 4.7f, target: _beamTarget >= 0 ? Scene.Party[_beamTarget] : null);
+                if (_beamTarget >= 0 && _beamTarget != tank && IsAlive(tank))
+                    Report(MechanicError.Rule(name, new[] { _beamTarget },
+                        $"{Roles[tank]} 沒有挑釁拿到仇恨第一，神罰射線改打 {Roles[_beamTarget]}。").WithAttribution(new[] { tank }));
                 if (_beamTarget == Self)
                     Hint("【神罰射線】目標是你：之後三下神聖火焰的傷害遠超過血量，一定要開無敵。");
             }, $"{name}：讀條（打仇恨第一）");
@@ -772,7 +792,19 @@ namespace Simulant.Content.U5a.Presets
             var hits = Hits(ChasteningHeatArea, positions[target].Value, 0, positions);
             ap.ExecuteActionEffect(ActionId.神罰射線, Scene.Party[target], null, PartyActors(hits));
             // 〔記錄檔〕神罰射線附加魔法受傷加重 10 秒。
-            JudgeHits(hits, target, "神罰射線", "站在坦克旁邊被神罰射線打到。", HitKind.Default, ap, slot => Status(slot, StatusId.魔法受傷加重, 10, ap));
+            // 繁中服分支（2026-12-19，稽核）：約 6.5 萬〔攻略〕，〔FF Logs〕坦克未減傷約 6.4 萬；非坦克（血量約 2.9 萬）被打到即死（規則 3），
+            // 仇恨第一是非坦克時也一樣。坦克被波及照原本的規則（易傷與傷害降低）。
+            Action<int> apply = slot => Status(slot, StatusId.魔法受傷加重, 10, ap);
+            foreach (var slot in hits.ToArray())
+            {
+                if (!IsTank(slot))
+                    TakeStrayHit(slot, "神罰射線", slot == target ? "非坦克吃到神罰射線（傷害遠超過血量）。" : "站在坦克旁邊被神罰射線打到（傷害遠超過血量）。",
+                        HitKind.Default, ap, lethal: true);
+                else if (slot == target)
+                    TakeIntendedHit(slot, "神罰射線", HitKind.Default, ap, apply);
+                else
+                    TakeStrayHit(slot, "神罰射線", "站在坦克旁邊被神罰射線打到。", HitKind.Default, ap, apply: apply);
+            }
         }
 
         private void UseSimulatedInvulnerability()
@@ -780,6 +812,12 @@ namespace Simulant.Content.U5a.Presets
             var slot = _beamTarget;
             if (!IsAlive(slot) || !IsSimulated(slot) || !IsTank(slot))
                 return;
+            // 該吃的坦克沒挑釁、射線打到這位模擬坦克：他沒有準備無敵（見 _beamTank）。
+            if (IsAlive(_beamTank) && slot != _beamTank)
+            {
+                _host.LogSim($"神罰射線打到的是 {Roles[slot]}（該吃的是 {Roles[_beamTank]}），{Roles[slot]} 沒有準備無敵。");
+                return;
+            }
             var used = false;
             try
             {
@@ -928,8 +966,20 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(66.91, () =>
             {
                 for (var i = 0; i < 4; i++)
-                    if (_crystalPosition[i].HasValue)
-                        ShowMechanic(Actor(CrystalKey(i)), _crystalPosition[i].Value, 0);
+                {
+                    if (!_crystalPosition[i].HasValue)
+                        continue;
+                    var crystal = Actor(CrystalKey(i));
+                    ShowMechanic(crystal, _crystalPosition[i].Value, 0);
+                    // 繁中服分支（2026-12-19，稽核）：結晶區重疊、碰到至尊亞歷山大的結晶落下就破碎〔攻略：灰機、MR〕。
+                    if (_crystalFate[i] == CrystalFate.Overlap || _crystalFate[i] == CrystalFate.TouchedAlexander)
+                    {
+                        if (crystal != null && crystal.IsActive)
+                            crystal.ExecuteActionEffect(ActionId.結晶破碎, crystal, null, AliveParty);
+                        var index = i;
+                        ScheduleAtOrNow(Now + 1, () => HideMechanic(Actor(CrystalKey(index))), "審判結晶破碎後消失");
+                    }
+                }
             }, "審判結晶實體出現");
             // 〔記錄檔〕夏諾雅的喊話（0044）。沒有對應的 NpcYell 列，用聊天訊息顯示〔自訂〕。
             timeline.At(70.68, () => GameChat.SendEcho("夏諾雅：「喵！」", playSound: false), "夏諾雅喊話 1");
@@ -942,13 +992,24 @@ namespace Simulant.Content.U5a.Presets
                 if (heart != null && heart.IsActive)
                     heart.MoveNetworkTo(World(TrueHeartStop(_alexanderNorth)), 100);
             }, "真心往中心走");
-            timeline.At(72.05, () => ShatterCrystals(2, 3), "結晶破碎（遠側）");
-            timeline.At(72.99, () => ShatterCrystals(0, 1), "結晶破碎（近側）");
+            // 真心碰到結晶就引爆它（只有吸收得到的那幾顆）。
+            timeline.At(72.05, () => ShatterCrystals(new[] { 2, 3 }.Where(i => _crystalFate[i] == CrystalFate.Absorbed).ToArray()), "結晶破碎（遠側）");
+            timeline.At(72.99, () => ShatterCrystals(new[] { 0, 1 }.Where(i => _crystalFate[i] == CrystalFate.Absorbed).ToArray()), "結晶破碎（近側）");
             timeline.At(73.21, () =>
             {
                 var heart = Actor(TrueHeartKey);
                 if (heart == null || !heart.IsActive)
                     return;
+                // 繁中服分支（2026-12-19，稽核）：沒有吸滿 4 顆就不會覺醒，沒有英格瑪秘典，也不會預告至尊亞歷山大的位置〔攻略：MR〕。
+                var absorbed = _crystalFate.Count(fate => fate == CrystalFate.Absorbed);
+                if (absorbed < 4)
+                {
+                    var placers = Enumerable.Range(0, 8).Where(slot => _crystalOf[slot] >= 0 && _crystalFate[_crystalOf[slot]] != CrystalFate.Absorbed).ToArray();
+                    Report(MechanicError.Rule("審判結晶", placers,
+                        $"真心只吸收到 {absorbed} 顆審判結晶（要 4 顆）：真心不會覺醒，沒有英格瑪秘典，P4 看不到未來的自己。").WithAttribution(placers));
+                    return;
+                }
+                _heartAwakened = true;
                 heart.ExecuteActionEffect(ActionId.未命名_4A4F, heart);
                 // 〔記錄檔〕真心獲得英格瑪秘典 863（參數 0x171），變成金色。
                 heart.SetStatus(StatusId.英格瑪秘典_863, 0, 0x171, heart);
@@ -989,7 +1050,7 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(89.6, () =>
             {
                 var heart = Actor(TrueHeartKey);
-                if (heart != null && heart.IsActive)
+                if (_heartAwakened && heart != null && heart.IsActive)
                     heart.MoveNetworkTo(World(InceptionAppearPoint(_appearEast)), 76);
                 Hint($"【時空潛行】安全區：集團罪＋MT＋ST 在{Direction(InceptionPocket(_appearEast, _alexanderNorth, true))}，" +
                     $"其他人在{Direction(InceptionPocket(_appearEast, _alexanderNorth, false))}（以北為上）。");
@@ -999,11 +1060,13 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(93.22, () =>
             {
                 var heart = Actor(TrueHeartKey);
-                if (heart != null && heart.IsActive)
+                if (_heartAwakened && heart != null && heart.IsActive)
                     heart.ExecuteActionEffect(ActionId.未命名_4A50, heart, null, AliveParty);
             }, "真心 4A50");
             timeline.At(94.02, () =>
             {
+                if (!_heartAwakened)
+                    return;
                 var heart = Actor(TrueHeartKey);
                 foreach (var slot in AliveSlots.ToArray())
                     Status(slot, StatusId.英格瑪秘典_862, 0, heart);
@@ -1112,9 +1175,17 @@ namespace Simulant.Content.U5a.Presets
             var targetPosition = RelativePosition(target).Value;
             var offset = targetPosition - _spherePosition[index];
             var distance = offset.Length();
-            if (distance <= SphereRadius(Now) + SphereContactMargin || Now >= SphereFallbackAt)
+            if (distance <= SphereRadius(Now) + SphereContactMargin)
             {
                 ExplodeSphere(index, target);
+                return;
+            }
+            if (Now >= SphereFallbackAt)
+            {
+                // 一直沒碰到人的電漿球在全場大爆炸〔攻略：灰機、MR、CGW〕。繁中服分支（2026-12-19，稽核）：原本只在原地爆炸、判圓內的人。
+                // 照記錄檔的走位，模擬的 4 顆約在 +68.9 撞到目標（外掛日誌 3 次），比 +71.5 早。
+                ExplodeSphere(index, target);
+                WipeLevelHit("電漿球", $"電漿球一直沒碰到 {Roles[target]}，全場大爆炸。", new[] { target });
                 return;
             }
             var step = Math.Min((float)(SphereSpeed * interval), distance);
@@ -1140,6 +1211,15 @@ namespace Simulant.Content.U5a.Presets
                 sphere.ExecuteActionEffect(ActionId.乙太炸彈, sphere, null, PartyActors(hits));
             }
             JudgeHits(hits, target, "乙太炸彈", "被別人的電漿球炸到。", HitKind.Default, sphere, null);
+            // 兩個乙太炸彈的範圍重疊 → 超電磁爆發（團滅）〔攻略：灰機、MR、CGW〕。繁中服分支（2026-12-19，稽核）。
+            var overlapped = Enumerable.Range(0, 4).Where(other => other != index && _bombCenter[other].HasValue &&
+                Vector2.Distance(_bombCenter[other].Value, center) < AetheroplasmOverlapDistance).ToArray();
+            _bombCenter[index] = center;
+            if (overlapped.Length != 0)
+            {
+                var offenders = overlapped.Select(other => _sphereTargets[other]).Append(target).Where(slot => slot >= 0).Distinct().ToArray();
+                WipeLevelHit("超電磁爆發", $"兩個乙太炸彈的範圍重疊（{string.Join("、", offenders.Select(slot => Roles[slot]))} 的電漿球）。", offenders);
+            }
         }
 
         /// <summary>審判結晶落下（485C，圓 5 米）：點名的人腳下；其他人被砸到是失誤。結晶實體留在落點。</summary>
@@ -1157,6 +1237,36 @@ namespace Simulant.Content.U5a.Presets
                 var hits = Hits(CrystalArea, center, 0, positions);
                 Scene.PointEffect(index, ActionId.審判結晶_485C, World(center), 0, PartyActors(hits));
                 JudgeHits(hits, slot, "審判結晶", "被別人的審判結晶砸到。", HitKind.Default, ap, null);
+            }
+            // 繁中服分支（2026-12-19，稽核）：結晶區重疊、碰到至尊亞歷山大、不在真心的路線上（見 TeaP3Data.JudgeCrystals）。
+            JudgeCrystalPlacement(ap);
+        }
+
+        private void JudgeCrystalPlacement(SimActor ap)
+        {
+            var fates = JudgeCrystals(_crystalPosition, _alexanderNorth, AlexanderInception, ap != null && ap.IsActive ? ap.Entity.HitboxRadius : 0);
+            Array.Copy(fates, _crystalFate, fates.Length);
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var index = _crystalOf[slot];
+                if (index < 0)
+                    continue;
+                string reason;
+                switch (_crystalFate[index])
+                {
+                    case CrystalFate.Overlap:
+                        reason = "審判結晶和另一顆的結晶區重疊，落下就破碎。";
+                        break;
+                    case CrystalFate.TouchedAlexander:
+                        reason = "審判結晶碰到至尊亞歷山大，落下就破碎。";
+                        break;
+                    case CrystalFate.OffPath:
+                        reason = "審判結晶不在真心的路線上（真心沿著中線往中心走），吸收不到。";
+                        break;
+                    default:
+                        continue;
+                }
+                Report(MechanicError.Rule("審判結晶", new[] { slot }, reason).WithAttribution(new[] { slot }));
             }
         }
 
@@ -1211,8 +1321,9 @@ namespace Simulant.Content.U5a.Presets
                 if (hits.Length < SharedSentenceMinimum)
                 {
                     // 〔推論〕記錄檔兩次都是 3 人分攤（D3 27078、ST 12709、MT 15472），人數不足的傷害沒有記錄，照非致命失誤處罰。
+                    // 繁中服分支（2026-12-19，稽核）：一人吃時陣亡（規則 3）：三人分攤的實際扣血合計約 5.5 萬，一人吃遠超過血量〔推論〕。
                     foreach (var slot in hits)
-                        PunishHit(slot, "連帶神判", $"集團罪的分攤只有 {hits.Length} 人（記錄檔是 3 人；推論）。", ap);
+                        PunishHit(slot, "連帶神判", $"集團罪的分攤只有 {hits.Length} 人（記錄檔是 3 人；推論）。", ap, lethal: hits.Length == 1);
                 }
                 else
                     foreach (var slot in hits)

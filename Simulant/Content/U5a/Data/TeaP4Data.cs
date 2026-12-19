@@ -163,6 +163,12 @@ namespace Simulant.Content.U5a.Data
         internal const float MarchDistance = 20, MarchSeconds = 5;
         /// <summary>橘色碰到橘色誘導就陣亡的距離〔推論〕：兩個角色的中心距離 1 米以內算碰到。</summary>
         internal const float ContactDistance = 1.0f;
+        /// <summary>
+        /// 逃亡禁止命令：強制移動結束時離紫色誘導（逃亡監察命令）超過這個距離就陣亡〔攻略：灰機「離太遠就即死」，距離沒寫〕。
+        /// 〔推論〕FF Logs 15 場通關紀錄裡，紫色的人走完 20 米後離誘導 13～27.5 米，沒有人陣亡（開始時都貼著誘導 1～4 米），
+        /// 所以門檻一定超過 27.5 米；取 30 米（開始時離誘導 10 米以上，走完就會超過）。繁中服分支（2026-12-19，使用者決定依照正式副本處理）。
+        /// </summary>
+        internal const float EscapeMaxDistance = 30;
 
         /// <summary>強制移動的方向（ACT 面向）：toward 為 true 時朝 source 走（橘色），否則背向 source（紫色）。兩者重疊時往北。</summary>
         internal static float MarchHeading(Vector2 position, Vector2 source, bool toward)

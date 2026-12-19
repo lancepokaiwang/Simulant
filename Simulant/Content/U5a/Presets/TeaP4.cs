@@ -111,12 +111,13 @@ namespace Simulant.Content.U5a.Presets
             "· 時間牢獄：照記錄每人站一個格子（東北 H1、東 ST、東南 H2、南 MT、西南 D3、西 D1、西北 D2、北 D4）。\n\n" +
             "判定：身上還有同種受傷加重（魔法或物理）時又被同種傷害打到會陣亡（〔記錄檔〕身上只有物理受傷加重時被魔法的個體斷罪打到沒有陣亡）；" +
             "第一次被不該打到的機制打到附加受傷加重與傷害降低；十字聖禮、神聖大審判的爆炸、拜火聖禮、靜止命令（還在移動）、碰到橘色誘導、誓約神判失敗直接陣亡；" +
-            "非坦克吃到誅罰直接陣亡。示範模式下替身一樣判定。\n\n" +
+            "非坦克吃到誅罰直接陣亡；連帶神判一人吃、株連少人、逃亡禁止命令離紫色誘導超過 30 米（推論）、誅罰後沒換坦被普攻打到也陣亡；" +
+            "時間牢獄的牢籠落下時格子裡沒有人立刻全滅。示範模式下替身一樣判定。\n\n" +
             "提示：未來觀測裡會出現每個人的影子（未來的自己），照記錄的路線走動，預演結束前被未來的機制打死；分工與命令另外用默語告訴你（自訂）。\n\n" +
             "推論或自訂的部分：行動命令站著也會通過（照記錄，另有照攻略的選項）、強制移動用 5 秒走 20 米的直線近似、碰到橘色誘導的距離（1 米）、" +
             "誓約神判的距離（強制接近 5 米內、禁止接近 30 米以上）、拜火聖禮的內徑（6 米）、α的安全分身只在北偏東或北偏西、十字的順序、" +
             "β分散時依月環位置旋轉站位、β的分攤版（記錄是分散）、神聖大審判走的格子、時間牢獄格子的順序（照記錄固定）、點名都是隨機。\n" +
-            "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用），首領普攻只有演出。";
+            "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用），首領普攻的傷害沒有計算（只用來判定誅罰後有沒有換坦）。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -176,6 +177,9 @@ namespace Simulant.Content.U5a.Presets
         private readonly int[] _jumpTarget = { -1, -1, -1 };
         private int _busterTarget = -1;
         private int _bindingTarget = -1;
+        /// <summary>吃了誅罰（物理受傷加重 30 秒）的坦克與受傷加重結束的時間；換坦檢查用。</summary>
+        private int _busterVulnerable = -1;
+        private double _busterVulnerableUntil;
 
         protected override void PrepareExercise()
         {
@@ -203,6 +207,7 @@ namespace Simulant.Content.U5a.Presets
                 _jumpTarget[i] = -1;
             _busterTarget = -1;
             _bindingTarget = -1;
+            _busterVulnerable = -1;
         }
 
         protected override void PrepareActors(Action ready)
@@ -377,8 +382,33 @@ namespace Simulant.Content.U5a.Presets
                 {
                     var boss = Boss();
                     if (boss != null && boss.IsActive && boss.Entity.IsTargetable)
+                    {
                         AutoAttack(boss, ActionId.未命名_4A8B);
+                        CheckSwapAfterBuster(boss);
+                    }
                 }, "完美亞歷山大普攻");
+        }
+
+        /// <summary>
+        /// 誅罰後沒有換坦：首領的普攻打到身上還有誅罰的物理受傷加重的坦克就陣亡〔攻略：灰機「誅罰後換 T」〕（規則 2：普攻是物理〔推論〕）。
+        /// 只看誅罰給的那一次（30 秒），不看正義之躍、連帶神判給的短物理受傷加重（記錄檔裡普攻打到那些坦克沒有陣亡）。
+        /// 繁中服分支（2026-12-19，稽核後使用者決定「當然要」）。普攻的傷害本身目前沒有計算（只有演出）。
+        /// </summary>
+        private void CheckSwapAfterBuster(SimActor boss)
+        {
+            var slot = _busterVulnerable;
+            if (slot < 0 || Now >= _busterVulnerableUntil || !IsAlive(slot))
+                return;
+            if (!ReferenceEquals(TopEnmity(boss), Member(slot)) || Member(slot).JudgementInvulnerable)
+                return;
+            if (!Member(slot).Entity.HasStatus(StatusId.物理受傷加重))
+                return;
+            var partner = Enumerable.Range(0, PartySize).Where(other => other != slot && IsTank(other)).ToArray();
+            Report(MechanicError.Rule("誅罰", new[] { slot }, "誅罰後沒有換坦：身上還有物理受傷加重時被首領的普攻打到。")
+                .WithAttribution(partner.Where(IsAlive).DefaultIfEmpty(slot).ToArray()));
+            if (!DeathOnFailure)
+                throw new SimMechanicFailedException("誅罰", "誅罰後沒有換坦。", alreadyReported: true);
+            Kill(new[] { slot });
         }
 
         // ── 終審判決 ──
@@ -516,7 +546,30 @@ namespace Simulant.Content.U5a.Presets
                 var until = Now + MarchSeconds;
                 Poll(0.1, () => CheckContact(name, orangeBait, oranges, until), name + "：接觸檢查");
             }
+            if (purpleSource != null && purples.Length != 0)
+                ScheduleAtOrNow(Now + MarchSeconds, () => CheckEscapeDistance(name, purpleBait, purples), name + "：逃亡禁止的距離檢查");
             return ends;
+        }
+
+        /// <summary>
+        /// 逃亡禁止命令：強制移動結束時離紫色誘導太遠就陣亡（見 TeaP4Data.EscapeMaxDistance）。紫色誘導已陣亡時由 ForcedMarch 處理。
+        /// 繁中服分支（2026-12-19，稽核後使用者決定依照正式副本處理）。
+        /// </summary>
+        private void CheckEscapeDistance(string name, int purpleBait, int[] purples)
+        {
+            if (!IsAlive(purpleBait))
+                return;
+            var bait = Member(purpleBait).JudgementPosition;
+            var far = purples.Where(IsAlive).Where(slot => Vector2.Distance(Member(slot).JudgementPosition, bait) > EscapeMaxDistance).ToArray();
+            if (far.Length == 0)
+                return;
+            foreach (var slot in far)
+                Report(MechanicError.Rule(name, new[] { slot }, FormattableString.Invariant(
+                    $"逃亡禁止命令：離紫色誘導 {Roles[purpleBait]} 太遠（{Vector2.Distance(Member(slot).JudgementPosition, bait):0.0} 米，超過 {EscapeMaxDistance:0} 米）。"))
+                    .WithAttribution(new[] { slot }));
+            if (!DeathOnFailure)
+                throw new SimMechanicFailedException(name, "離紫色誘導太遠。", alreadyReported: true);
+            Kill(far);
         }
 
         private bool CheckContact(string name, int orangeBait, int[] oranges, double until)
@@ -1170,6 +1223,8 @@ namespace Simulant.Content.U5a.Presets
             var lethal = hit.Where(slot => !IsTank(slot)).ToDictionary(slot => slot, slot => "非坦克吃到誅罰（坦克死刑）。");
             var wrong = hit.Where(slot => IsTank(slot) && slot != target).ToDictionary(slot => slot, slot => "被誅罰波及。");
             ApplyHits(name, HitKind.Physical, boss, BusterStatus, hit, wrong, lethal);
+            _busterVulnerable = target;
+            _busterVulnerableUntil = Now + PunishmentVulnerabilitySeconds;
         }
 
         // ── 未來觀測β ──
@@ -1630,7 +1685,17 @@ namespace Simulant.Content.U5a.Presets
             var inside = AliveSlots.Where(slot => Vector2.Distance(Member(slot).JudgementPosition, position) <= PrisonCellRadius)
                 .OrderBy(slot => Vector2.Distance(Member(slot).JudgementPosition, position)).ToArray();
             if (inside.Length == 0)
+            {
+                // 牢籠落下時範圍內沒有人 → 無期監禁，全員團滅〔攻略：灰機、MR、CGW〕。首領已被打倒時不判。
+                // 繁中服分支（2026-12-19，稽核）：原本空格不處理，要等時間牢獄讀完才全滅；中途打倒首領時空格不會全滅。
+                if (_health != null && _health.Zeroed)
+                    return;
+                var owner = cell < PrisonOrder.Length ? PrisonOrder[cell] : -1;
+                var offenders = owner >= 0 ? new[] { owner } : Array.Empty<int>();
+                Report(MechanicError.Rule("無期監禁", offenders, $"時間牢獄的{PrisonCellNames[cell]}格落下時沒有人在裡面。").WithAttribution(offenders));
+                EnrageWipe("無期監禁", $"時間牢獄的{PrisonCellNames[cell]}格沒有人。");
                 return;
+            }
             SafeStatus(inside[0], StatusId.時間停止_875, 9999, null);
             SafeStatus(inside[0], StatusId.未命名_808, 9999, null, param);
         }
@@ -1667,6 +1732,12 @@ namespace Simulant.Content.U5a.Presets
             internal int[] Expected = new int[0];
             /// <summary>只有中心的人自己吃時發動的懲罰全場技能（群體斷罪→逃逸之罪）；null 為沒有。</summary>
             internal ActionId? SoloPenalty;
+            /// <summary>
+            /// 吃的人數少於這個數時，吃到的人全部陣亡（規則 3，傷害遠超過血量）；0 為不判。繁中服分支（2026-12-19，稽核）：
+            /// 連帶神判（共約 8.6 萬〔攻略：灰機〕）一人吃；株連（共約 30～33 萬〔攻略：灰機〕，〔FF Logs〕全員分攤時非坦克每人未減傷仍約 3.9 萬，
+            /// 已超過非坦克的血量約 2.9 萬）少任何一人〔推論〕。
+            /// </summary>
+            internal int LethalBelow;
         }
 
         private Zone SpreadZone(string name, ActionId action, int owner, float radius)
@@ -1688,7 +1759,8 @@ namespace Simulant.Content.U5a.Presets
             area.Visual = visual ?? (result => Scene.TargetEffect(action, owner, result.HitActors));
             // 繁中服分支（2026-12-18，使用者決定照攻略）：〔攻略：灰機〕群體斷罪只有一人吃時發動逃逸之罪（全場＋傷害降低），那個人陣亡。
             var solo = action == ActionId.群體斷罪 ? ActionId.逃逸之罪 : (ActionId?)null;
-            return new Zone { Area = area, Owner = owner, Minimum = minimum, Expected = expected, SoloPenalty = solo };
+            var lethalBelow = action == ActionId.連帶神判 ? 2 : action == ActionId.株连 ? minimum : 0;
+            return new Zone { Area = area, Owner = owner, Minimum = minimum, Expected = expected, SoloPenalty = solo, LethalBelow = lethalBelow };
         }
 
         /// <summary>同一刻結算的一組範圍：先全部判定、播放演出，再一次處理命中（同時被兩個範圍打到也算失誤）。</summary>
@@ -1727,6 +1799,15 @@ namespace Simulant.Content.U5a.Presets
                     // 一人吃：那個人陣亡（規則 3）〔推論：灰機寫分攤共約 8.5 萬，一人吃遠超過血量〕，另外發動懲罰全場技能〔攻略：灰機〕。
                     lethal[slots[0]] = $"{Roles[zone.Owner]} 的{name}只有一人吃（需要 {zone.Minimum} 人），發動{zone.SoloPenalty}（全場傷害＋傷害降低）。";
                     penalties.Add(zone.SoloPenalty.Value);
+                    var absent = zone.Expected.Where(IsAlive).Except(slots).ToArray();
+                    if (absent.Length != 0)
+                        Report(MechanicError.Rule(name, absent, $"沒有進 {Roles[zone.Owner]} 的分攤。").WithAttribution(absent));
+                    continue;
+                }
+                if (zone.LethalBelow > 0 && slots.Length < zone.LethalBelow)
+                {
+                    foreach (var slot in slots)
+                        lethal[slot] = $"{Roles[zone.Owner]} 的{name}只有 {slots.Length} 人吃（需要 {zone.Minimum} 人），傷害遠超過血量。";
                     var absent = zone.Expected.Where(IsAlive).Except(slots).ToArray();
                     if (absent.Length != 0)
                         Report(MechanicError.Rule(name, absent, $"沒有進 {Roles[zone.Owner]} 的分攤。").WithAttribution(absent));

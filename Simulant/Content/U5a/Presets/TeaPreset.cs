@@ -865,6 +865,20 @@ namespace Simulant.Content.U5a.Presets
             Scheduler.ScheduleAfter(1.5, () => throw new SimMechanicFailedException("全滅", "全員陣亡。"), "全員陣亡，結束模擬");
         }
 
+        /// <summary>
+        /// 團滅級傷害（繁中服分支，2026-12-19 使用者決定「依照正式副本處理」）：例如離別之手沒疊好、碰到栓塞〔攻略：灰機、MR、CGW〕。
+        /// 回報一次失誤（責任在 offenders），全場身上沒有無敵的人陣亡（正式副本的團滅級傷害無敵撐得住）。
+        /// 關閉「失誤致死」時照原作者的行為中斷模擬。
+        /// </summary>
+        protected void WipeLevelHit(string mechanic, string reason, IEnumerable<int> offenders)
+        {
+            var hit = AliveSlots.ToArray();
+            Report(MechanicError.Rule(mechanic, hit, reason + "（團滅級傷害）").WithAttribution(offenders));
+            if (!DeathOnFailure)
+                throw new SimMechanicFailedException(mechanic, reason, alreadyReported: true);
+            Kill(hit.Where(slot => !Scene.Party[slot].JudgementInvulnerable).ToArray());
+        }
+
         /// <summary>狂暴（時間切）或 DPS 檢查沒過：全員陣亡，1.5 秒後判定全滅（規則 1）。</summary>
         protected void EnrageWipe(string mechanic, string reason)
         {

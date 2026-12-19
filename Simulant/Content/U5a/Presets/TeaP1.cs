@@ -48,7 +48,7 @@ namespace Simulant.Content.U5a.Presets
             "限制器減檔整組跟在鷹式破壞砲後面順時針繞場，奇數號站外圈、偶數號站同一方向的內圈。\n\n" +
             "隨機：M（八方之一）、放填充水壓的兩個龍捲、第一發鷹式破壞砲的軸、1～8 號。\n\n" +
             "和實戰不同或推論的部分：活水在記錄檔倒下的時間（65.56 秒）倒下，勾選「依輸出扣血」時要自己打出你那個位置的份（只算打在有生命活水身上的傷害）；" +
-            "龍捲底下的水窪沒有演出；離別之手沒疊好、碰到栓塞的處罰、栓塞的觸碰距離、巡航驅逐者的瞬移點、東南／西北軸的基準端都是推論；" +
+            "龍捲底下的水窪沒有演出；離別之手沒疊好的距離、栓塞的觸碰距離（處罰照攻略是團滅級）、巡航驅逐者的瞬移點、東南／西北軸的基準端都是推論；" +
             "阿爾法之劍與超級摧毀者衝擊沒有擊退（記錄檔每個人都開了防擊退，無法確認）；鷹式破壞砲沒有預兆（記錄檔看不到）。慢場才有的機制沒有做。";
 
         public override List<SimOptionBase> Options { get; } = BuildOptions();
@@ -618,29 +618,6 @@ namespace Simulant.Content.U5a.Presets
             => Status(slot, StatusId.水屬性耐性大幅降低_401, TeaP1Data.WaterVulnerabilitySeconds, source);
 
         /// <summary>
-        /// 全隊一起處罰（離別之手沒疊好、碰到栓塞〔推論〕）：回報一次失誤（責任在 offenders），
-        /// 有無敵的人不處罰，身上已有易傷的人陣亡，其餘附加易傷與傷害降低。
-        /// </summary>
-        private void PunishParty(string mechanic, string reason, IEnumerable<int> offenders, SimActor source)
-        {
-            var hit = AliveSlots.ToArray();
-            Report(MechanicError.Rule(mechanic, hit, reason).WithAttribution(offenders));
-            var exposed = hit.Where(slot => !Scene.Party[slot].JudgementInvulnerable).ToArray();
-            var vulnerable = exposed.Where(HasVulnerability).ToArray();
-            if (!DeathOnFailure)
-            {
-                if (vulnerable.Length != 0)
-                    throw new SimMechanicFailedException(mechanic, reason, alreadyReported: true);
-                return;
-            }
-            Kill(vulnerable);
-            var punished = exposed.Except(vulnerable).ToArray();
-            foreach (var slot in punished)
-                Status(slot, StatusId.魔法受傷加重, PunishVulnerabilitySeconds, source);
-            ApplyDamageDown(punished, source);
-        }
-
-        /// <summary>
         /// 順劈（流體擺動、流體強襲，90° 扇形，朝首領的仇恨目標）：打到的仇恨目標是坦克時附加 401（3.96 秒）〔記錄檔〕；
         /// 其他被打到的人與非坦克的目標照易傷規則處罰並附加 401〔自訂〕。順劈是物理，401 不影響。
         /// </summary>
@@ -721,10 +698,11 @@ namespace Simulant.Content.U5a.Presets
             var distance = Vector2.Distance(hand.Pos, liquid.Pos);
             if (distance <= TeaP1Data.HandOfPartingMaxDistance)
                 return;
-            // 〔推論〕手的訊號 0x14 要兩隻疊在一起，沒疊好時傷害隨距離增加（BossMod），記錄檔沒有分開的例子：當作全隊處罰，責任在手的仇恨坦克。
+            // 手的訊號 0x14 要兩隻疊在一起，沒疊好是團滅級傷害〔攻略：灰機、MR、CGW〕。記錄檔沒有分開的例子。責任在手的仇恨坦克。
+            // 繁中服分支（2026-12-19）：原本是全隊易傷加傷害降低〔推論〕，使用者決定「依照正式副本處理」，改成團滅級。
             var holder = SlotOf(TopEnmity(hand));
-            PunishParty("離別之手", FormattableString.Invariant($"有生命活水與活水之手沒有疊在一起（相距 {distance:0.0} 米）。"),
-                holder >= 0 ? new[] { holder } : Array.Empty<int>(), hand);
+            WipeLevelHit("離別之手", FormattableString.Invariant($"有生命活水與活水之手沒有疊在一起（相距 {distance:0.0} 米）。"),
+                holder >= 0 ? new[] { holder } : Array.Empty<int>());
         }
 
         // ── 龍捲的萬變水波 ──
@@ -915,7 +893,12 @@ namespace Simulant.Content.U5a.Presets
             embolus.ActorSetPos(new Vector3(Scene.ParkedPosition, 0), 0);
         }
 
-        /// <summary>碰到栓塞（距離 1.5 米內〔推論〕）：栓塞放爆發 482A（全體）並消失〔BossMod〕，全隊處罰〔推論〕，責任在碰到的人。</summary>
+        /// <summary>
+        /// 碰到栓塞：栓塞放爆發 482A（全體）並消失〔BossMod〕，團滅級傷害〔攻略：灰機、MR、CGW〕。
+        /// 玩家：距離 1.5 米內〔推論〕，責任在碰到的人。活水或手：中心距離在栓塞半徑 1.0〔記錄檔〕加首領半徑以內〔推論〕，責任在那隻首領的仇恨坦克。
+        /// 繁中服分支（2026-12-19）：原本只判玩家、而且是全隊易傷加傷害降低，使用者決定「依照正式副本處理」，改成團滅級並加上首領的判定。
+        /// 照記錄檔的走位（MT 在 47.3～51.8 把活水與手帶到 M+45°），栓塞離活水最近約 6.7 米、離手最近約 7.0 米（各種 M 與龍捲組合都算過），不會誤判。
+        /// </summary>
         private bool CheckEmboli()
         {
             if (_defeated || !_emboliActive.Any(active => active))
@@ -927,11 +910,16 @@ namespace Simulant.Content.U5a.Presets
                     continue;
                 var touching = AliveSlots.Where(slot =>
                     Vector2.Distance(Scene.Party[slot].JudgementPosition, embolus.Pos) <= TeaP1Data.EmbolusContact).ToArray();
-                if (touching.Length == 0)
+                var bosses = new[] { (Liquid, "有生命活水"), (Hand, "活水之手") }
+                    .Where(boss => Active(boss.Item1) && Vector2.Distance(boss.Item1.Pos, embolus.Pos) <= TeaP1Data.EmbolusRadius + boss.Item1.Entity.HitboxRadius)
+                    .ToArray();
+                if (touching.Length == 0 && bosses.Length == 0)
                     continue;
                 embolus.ExecuteActionEffect(BurstAction, embolus, null, AliveParty, 8, 0.6f);
                 VanishEmbolus(k);
-                PunishParty("爆發", string.Join("、", touching.Select(slot => Roles[slot])) + " 碰到栓塞。", touching, embolus);
+                var who = touching.Select(slot => Roles[slot]).Concat(bosses.Select(boss => boss.Item2));
+                var offenders = touching.Concat(bosses.Select(boss => SlotOf(TopEnmity(boss.Item1))).Where(slot => slot >= 0)).Distinct();
+                WipeLevelHit("爆發", string.Join("、", who) + " 碰到栓塞。", offenders);
             }
             return _emboliActive.Any(active => active);
         }

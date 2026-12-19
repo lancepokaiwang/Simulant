@@ -964,6 +964,11 @@ namespace Simulant.Content.U5a.Presets
                 ScheduleAtOrNow(Now + 0.1, () => SoloCompression(water, holder), water ? "懲戒波（一人處理）" : "懲戒雷（一人處理）");
                 return;
             }
+            // 繁中服分支（2026-12-19，稽核）：水分攤只有 2 人時每人約 4 萬〔攻略：灰機〕，超過非坦克的血量（約 2.9 萬〔FF Logs〕），非坦克即死（規則 3）；
+            // 坦克（約 4.6 萬）照人數不足的失敗處理（Report）。
+            if (water && hit.Length > 1 && hit.Length < WaterMinimum)
+                foreach (var slot in hit.Where(slot => !IsTank(slot)))
+                    PunishHit(slot, name, FormattableString.Invariant($"水分攤只有 {hit.Length} 人，每人約 4 萬，超過非坦克的血量。"), Brute, lethal: true);
             foreach (var slot in hit)
                 if (HasStatus(slot, resistance))
                     PunishHit(slot, name, $"身上有{element}屬性耐性大幅降低又吃到{name}。", Brute, lethal: true);
@@ -1109,7 +1114,8 @@ namespace Simulant.Content.U5a.Presets
             }
             for (var slot = 0; slot < 8; slot++)
                 if (count[slot] > 0)
-                    PunishHit(slot, "鷹式破壞砲", count[slot] > 1 ? $"站在 {count[slot]} 個鷹式破壞砲的範圍內。" : "站在鷹式破壞砲的範圍內。", Cruise);
+                    // 被打到就死〔攻略：灰機、CGW〕。繁中服分支（2026-12-19）：原本只給易傷，稽核後改成即死（和 P1 的鷹式破壞砲一致）。
+                    PunishHit(slot, "鷹式破壞砲", count[slot] > 1 ? $"站在 {count[slot]} 個鷹式破壞砲的範圍內。" : "站在鷹式破壞砲的範圍內。", Cruise, lethal: true);
         }
 
         /// <summary>光子砲〔記錄檔〕：把目標的血量變成 1（不會致死）。①打全員；②只打兩隻首領各自的一仇（MT、ST）。</summary>
@@ -1152,7 +1158,9 @@ namespace Simulant.Content.U5a.Presets
             var heading = _spinKickHeading;
             var hits = Inside(position => InCone(origin, heading, SpinKickRadius, SpinKickAngle, position));
             cruise.ExecuteActionEffect(ActionId.迴旋碎踢, cruise, heading, Actors(hits));
-            PunishAll(hits, "迴旋碎踢", "站在巡航驅逐者的正面（迴旋碎踢）。", cruise);
+            // 被打到會死〔攻略：CGW〕。記錄檔與 FF Logs 15 場都沒有人被打到，傷害不明。
+            // 繁中服分支（2026-12-19）：原本只給易傷，稽核後改成即死。
+            PunishAll(hits, "迴旋碎踢", "站在巡航驅逐者的正面（迴旋碎踢）。", cruise, lethal: true);
             cruise.FollowTopEnmity = EnmityFollowMode.FacingOnly;
         }
 
@@ -1219,10 +1227,14 @@ namespace Simulant.Content.U5a.Presets
                 _mineStepped[i] = true;
                 RemoveMarkers(_mineMarkers[i]);
                 Scene.PointEffect(HelperMine + i, ActionId.地雷爆炸, center, 0, Actors(steppers));
+                // 繁中服分支（2026-12-19，稽核）：〔FF Logs〕地雷爆炸未減傷約 3.4 萬，超過非坦克的血量（約 2.9 萬），非坦克踩到即死（規則 3）；
+                // 地雷是雷屬性〔攻略：MR、CGW〕，坦克身上有雷屬性耐性大幅降低時也即死（同分攤的規則）。
                 foreach (var slot in steppers)
                 {
                     if (!IsTank(slot))
-                        PunishHit(slot, "地雷爆炸", "非坦克踩到地雷（記錄檔由坦克踩）。", Brute);
+                        PunishHit(slot, "地雷爆炸", "非坦克踩到地雷（約 3.4 萬，超過非坦克的血量）。", Brute, lethal: true);
+                    else if (HasStatus(slot, StatusId.雷屬性耐性大幅降低))
+                        PunishHit(slot, "地雷爆炸", "身上有雷屬性耐性大幅降低又踩到地雷。", Brute, lethal: true);
                     else if (HasVulnerability(slot))
                         PunishHit(slot, "地雷爆炸", "坦克身上還有易傷又踩到地雷。", Brute);
                 }
@@ -1528,8 +1540,9 @@ namespace Simulant.Content.U5a.Presets
             var tanks = hits.Where(IsTank).ToArray();
             foreach (var slot in tanks)
             {
+                // 繁中服分支（2026-12-19）：使用者確認「一人吃必死」。〔FF Logs〕兩人分攤時每人未減傷約 4.3 萬，一人吃約 8.6 萬。
                 if (tanks.Length < RocketPunchPlayers)
-                    PunishHit(slot, "雙重火箭拳擊", "雙重火箭拳擊要兩名坦克一起分攤。", brute);
+                    PunishHit(slot, "雙重火箭拳擊", "雙重火箭拳擊要兩名坦克一起分攤（一人吃約 8.6 萬）。", brute, lethal: true);
                 else if (HasVulnerability(slot))
                     PunishHit(slot, "雙重火箭拳擊", "坦克身上還有易傷又吃到雙重火箭拳擊。", brute);
             }
@@ -1599,7 +1612,9 @@ namespace Simulant.Content.U5a.Presets
             var heading = _apocalypseHeading;
             var hits = Inside(position => InCone(origin, heading, ApocalypseRadius, ApocalypseAngle, position));
             Scene.PointEffect(HelperApocalypse, ActionId.末世宣言_484C, origin, heading, Actors(hits));
-            PunishAll(hits, "末世宣言", "站在末世宣言的扇形裡。", brute);
+            // 約 5 萬，被打到等於死〔攻略：灰機、MR、CGW〕；〔FF Logs〕非坦克未減傷約 8.4 萬（血量約 2.9 萬）。
+            // 繁中服分支（2026-12-19）：原本只給易傷，稽核後改成即死（規則 3，和 P3 的末世宣言一致）。
+            PunishAll(hits, "末世宣言", "站在末世宣言的扇形裡（傷害遠超過血量）。", brute, lethal: true);
             if (index + 1 < ApocalypseHits.Length)
                 ShowApocalypseOmen(index + 1);
             else

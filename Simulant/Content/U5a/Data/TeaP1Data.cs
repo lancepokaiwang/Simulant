@@ -272,6 +272,8 @@ namespace Simulant.Content.U5a.Data
         internal const double EmbolusSpeed = 1.95;
         /// <summary>碰到栓塞的距離〔推論〕：栓塞半徑 1.0〔記錄檔〕加 0.5；記錄檔沒有人碰到。</summary>
         internal const float EmbolusContact = 1.5f;
+        /// <summary>栓塞的半徑〔記錄檔〕：碰到活水或手的判定用（加上首領的半徑）。</summary>
+        internal const float EmbolusRadius = 1.0f;
 
         /// <summary>第二次移動：MT 把活水（49.3～51.8）與手（47.3～51.8）帶到 M+45°。</summary>
         internal const double Drag3Start = 47.3;

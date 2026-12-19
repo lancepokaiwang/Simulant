@@ -318,6 +318,72 @@ namespace Simulant.Content.U5a.Data
             return result;
         }
 
+        // ── 審判結晶與電漿球的失敗條件（繁中服分支，2026-12-19 稽核後補上）──
+
+        /// <summary>
+        /// 真心碰到審判結晶的距離：結晶中心離真心的路線（出現點到停下的位置）不超過這個距離才吸收得到。
+        /// 〔記錄檔〕真心碰到時離結晶約 5～5.5 米；照記錄檔的擺法，近側結晶離路線終點 5.27 米。取 6 米，留站位誤差〔推論〕。
+        /// </summary>
+        internal const float HeartContact = 6;
+        /// <summary>
+        /// 兩個結晶區重疊就破碎〔攻略：灰機、MR〕。結晶區的大小攻略沒寫；記錄檔的擺法相鄰兩顆剛好相距 10 米（落下的圓是 5 米），
+        /// 所以結晶區一定比 5 米小。取中心距離小於 8 米算重疊〔推論〕。
+        /// </summary>
+        internal const float CrystalOverlapDistance = 8;
+        /// <summary>結晶碰到至尊亞歷山大就破碎〔攻略：灰機、MR〕：中心距離小於 4 米（同上推論的結晶區）加上至尊亞歷山大的半徑〔推論〕。</summary>
+        internal const float CrystalAlexanderMargin = 4;
+        /// <summary>兩個乙太炸彈（圓 6 米）的範圍重疊 → 超電磁爆發（團滅）〔攻略：灰機、MR、CGW〕：中心距離小於 12 米。照記錄檔的落點相鄰兩顆約 13.4 米。</summary>
+        internal const float AetheroplasmOverlapDistance = 12;
+
+        internal enum CrystalFate
+        {
+            /// <summary>沒有落下（沒有點名或點名的人不在）。</summary>
+            Missing,
+            /// <summary>真心吸收得到。</summary>
+            Absorbed,
+            /// <summary>和另一顆的結晶區重疊，落下就破碎。</summary>
+            Overlap,
+            /// <summary>碰到至尊亞歷山大，落下就破碎。</summary>
+            TouchedAlexander,
+            /// <summary>不在真心的路線上，真心吸收不到。</summary>
+            OffPath,
+        }
+
+        /// <summary>
+        /// 四顆審判結晶的結果。positions：各顆的落點（相對場地中心，沒有落下為 null）；alexander：至尊亞歷山大的位置與半徑。
+        /// 重疊與碰到至尊亞歷山大優先（落下就破碎），其次看在不在真心的路線上。
+        /// </summary>
+        internal static CrystalFate[] JudgeCrystals(IReadOnlyList<Vector2?> positions, bool alexanderNorth, Vector2 alexander, float alexanderHitbox)
+        {
+            var fates = new CrystalFate[positions.Count];
+            var start = TrueHeartStart(alexanderNorth);
+            for (var i = 0; i < positions.Count; i++)
+            {
+                if (!positions[i].HasValue)
+                {
+                    fates[i] = CrystalFate.Missing;
+                    continue;
+                }
+                var p = positions[i].Value;
+                if (Enumerable.Range(0, positions.Count).Any(j => j != i && positions[j].HasValue && Vector2.Distance(p, positions[j].Value) < CrystalOverlapDistance))
+                    fates[i] = CrystalFate.Overlap;
+                else if (Vector2.Distance(p, alexander) < CrystalAlexanderMargin + alexanderHitbox)
+                    fates[i] = CrystalFate.TouchedAlexander;
+                else if (DistanceToSegment(p, start, TrueHeartStop(alexanderNorth)) > HeartContact)
+                    fates[i] = CrystalFate.OffPath;
+                else
+                    fates[i] = CrystalFate.Absorbed;
+            }
+            return fates;
+        }
+
+        private static float DistanceToSegment(Vector2 point, Vector2 a, Vector2 b)
+        {
+            var ab = b - a;
+            var t = ab.LengthSquared() < 1e-6f ? 0 : Math.Max(0, Math.Min(1, Vector2.Dot(point - a, ab) / ab.LengthSquared()));
+            return Vector2.Distance(point, a + ab * t);
+        }
+
         /// <summary>真心出現的位置（夏諾雅腳下往中心 0.5 米）與停下的位置〔記錄檔：第 6 次 (100,121) → (100,109.36)；第 3 次 (100,79) → (100,93.74)〕。</summary>
         internal static Vector2 TrueHeartStart(bool alexanderNorth) => new Vector2(0, 21 * -AlexanderSide(alexanderNorth));
         internal static Vector2 TrueHeartStop(bool alexanderNorth) => new Vector2(0, 9.36f * -AlexanderSide(alexanderNorth));

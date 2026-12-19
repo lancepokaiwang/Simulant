@@ -530,6 +530,69 @@ namespace Simulant.Tests
             }
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Plasmasphere_bombs_do_not_overlap_when_everyone_stands_on_the_planned_spots(bool alexanderNorth)
+        {
+            // 繁中服分支（2026-12-19，稽核）：兩個乙太炸彈的範圍重疊是超電磁爆發（團滅）。照預設的走位，四顆爆炸的中心兩兩相距至少 12 米。
+            var starts = Plasmaspheres(alexanderNorth);
+            var centers = new Vector2[4];
+            for (var i = 0; i < 4; i++)
+            {
+                var target = SphereDestination(i, alexanderNorth);
+                var position = starts[i];
+                var time = 59.4;
+                while (Vector2.Distance(position, target) > SphereRadius(time) + 0.5f)
+                {
+                    var offset = target - position;
+                    position += offset / offset.Length() * Math.Min(4 * 0.2f, offset.Length());
+                    time += 0.2;
+                }
+                centers[i] = position;
+            }
+            for (var a = 0; a < 4; a++)
+                for (var b = a + 1; b < 4; b++)
+                    Assert.True(Vector2.Distance(centers[a], centers[b]) >= AetheroplasmOverlapDistance,
+                        $"第 {a} 與第 {b} 顆的乙太炸彈相距 {Vector2.Distance(centers[a], centers[b])} 米");
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Crystals_on_the_planned_spots_are_all_absorbed(bool alexanderNorth)
+        {
+            var spots = Enumerable.Range(0, 4).Select(i => (Vector2?)CrystalSpot(i, alexanderNorth)).ToArray();
+            var fates = JudgeCrystals(spots, alexanderNorth, InceptionAlexander(alexanderNorth), 5);
+            Assert.All(fates, fate => Assert.Equal(CrystalFate.Absorbed, fate));
+        }
+
+        [Fact]
+        public void Crystals_fail_when_overlapping_touching_alexander_off_path_or_missing()
+        {
+            const bool north = true;
+            var spots = Enumerable.Range(0, 4).Select(i => (Vector2?)CrystalSpot(i, north)).ToArray();
+
+            var overlap = (Vector2?[])spots.Clone();
+            overlap[1] = spots[0].Value + new Vector2(3, 0);
+            var fates = JudgeCrystals(overlap, north, InceptionAlexander(north), 5);
+            Assert.Equal(CrystalFate.Overlap, fates[0]);
+            Assert.Equal(CrystalFate.Overlap, fates[1]);
+            Assert.Equal(CrystalFate.Absorbed, fates[2]);
+
+            var alexander = (Vector2?[])spots.Clone();
+            alexander[2] = InceptionAlexander(north) + new Vector2(0, 3);
+            Assert.Equal(CrystalFate.TouchedAlexander, JudgeCrystals(alexander, north, InceptionAlexander(north), 5)[2]);
+
+            var offPath = (Vector2?[])spots.Clone();
+            offPath[3] = new Vector2(15, spots[3].Value.Y);
+            Assert.Equal(CrystalFate.OffPath, JudgeCrystals(offPath, north, InceptionAlexander(north), 5)[3]);
+
+            var missing = (Vector2?[])spots.Clone();
+            missing[0] = null;
+            Assert.Equal(CrystalFate.Missing, JudgeCrystals(missing, north, InceptionAlexander(north), 5)[0]);
+        }
+
         [Fact]
         public void Plasmasphere_radius_shrinks_with_each_stack()
         {
