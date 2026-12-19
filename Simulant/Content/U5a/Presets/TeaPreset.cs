@@ -333,6 +333,9 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>本預設可以選擇開始的段落：名稱與段落開始的時間（本預設的時間軸秒數）。第一個必須是從頭（0 秒）。</summary>
         protected virtual IReadOnlyList<(string Name, double At)> Sections => new[] { ("從頭開始", 0.0) };
 
+        /// <summary>「從哪裡開始」選的段落實際開始的時間（本預設的時間軸秒數）；從頭開始或串接時是 0。繁中服分支（2026-12-19，首領傷害用）。</summary>
+        protected double StartSectionTime => Embedded ? 0 : SectionStartTime(StartSection);
+
         private double SectionStartTime(int section)
         {
             var sections = Sections;
@@ -485,12 +488,14 @@ namespace Simulant.Content.U5a.Presets
             => boss == null || !boss.IsActive ? null
                 : boss.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
 
-        /// <summary>首領對一仇普攻（只有演出；坦克的血量不計算）。</summary>
-        protected void AutoAttack(SimActor boss, ActionId action)
+        /// <summary>首領對一仇普攻（只有演出；坦克的血量不計算）。回傳打到的人（沒有時 null）。</summary>
+        /// <remarks>繁中服分支（2026-12-19）：改成回傳打到的人，給首領傷害用（P1 的普攻）；原本的呼叫端不受影響。</remarks>
+        protected SimActor AutoAttack(SimActor boss, ActionId action)
         {
             var target = TopEnmity(boss);
             if (target != null)
                 boss.ExecuteActionEffect((uint)action, target, null, null, 1, 0.1f);
+            return target;
         }
 
         /// <summary>首領讀條（只顯示讀條列，結算由時間軸另外安排）。ground 有值時讀條的預兆畫在地面。</summary>
@@ -830,7 +835,8 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>依輸出扣血由最上層決定（各預設的選項屬性都叫 DamageMode）。</summary>
-        internal override IEnumerable<string> RootGovernedOptions => new[] { nameof(DamageMode) };
+        /// <remarks>繁中服分支（2026-12-19）：首領傷害與假隊友配置（IncomingMode、IncomingLineup）同樣由最上層決定，從段落開始重播時一起照紀錄最上層的值。</remarks>
+        internal override IEnumerable<string> RootGovernedOptions => new[] { nameof(DamageMode), nameof(IncomingMode), nameof(IncomingLineup) };
 
         /// <summary>讓指定的隊員陣亡（清掉身上的狀態）。失誤致死關閉時改為中斷模擬。全員陣亡時 1.5 秒後判定全滅。</summary>
         protected void Kill(IEnumerable<int> slots)
@@ -840,7 +846,15 @@ namespace Simulant.Content.U5a.Presets
                 return;
             if (!DeathOnFailure)
                 throw new SimMechanicFailedException("失誤", "有人受到致命傷害。", alreadyReported: true);
+            KillNow(targets);
+        }
 
+        /// <summary>
+        /// 陣亡處理本身（清狀態、日誌、全滅檢查），不看「失誤致死」的設定。
+        /// 繁中服分支（2026-12-19）：從 Kill 拆出來（行為不變），給首領傷害的血量歸零用（TeaPreset.Incoming.cs 的 KillByIncoming）。
+        /// </summary>
+        private void KillNow(int[] targets)
+        {
             foreach (var slot in targets)
             {
                 var actor = Scene.Party[slot];

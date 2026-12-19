@@ -27,12 +27,16 @@ namespace Simulant.Content.U5a.Presets
             "最後時間牢獄讀完時間切，全員陣亡（勾選「依輸出扣血」而且輸出足夠時，在讀條中打倒完美亞歷山大，本輪結束）。\n\n" +
             "各階段的處理與單獨練習時相同，使用你單獨練習該階段時存下的選項；職能、示範、依輸出扣血、開場倒數用這裡的選項。\n\n" +
             "勾選「依輸出扣血」時，每個首領都要在記錄檔那一場倒下的時間（多給 2 秒）內打倒，否則全滅；P4 完美亞歷山大在記錄檔裡沒有打倒（時間切時剩約 1.3%），" +
-            "所以勾選時 P4 改用 FF Logs 通關紀錄的平均輸出：沒有人失誤時約在時間牢獄讀條中打倒，打倒時本輪結束。";
+            "所以勾選時 P4 改用 FF Logs 通關紀錄的平均輸出：沒有人失誤時約在時間牢獄讀條中打倒，打倒時本輪結束。\n\n" +
+            "勾選「首領傷害」（實驗性，尚未實測）時，只有 P1 那一段會扣首領傷害（P2 之後還沒有資料）；假隊友的職業與血量上限整場都用「假隊友配置」那一組。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>(new SimOptionBase[]
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             DamageOption(),
+            // 繁中服分支（2026-12-19）：首領傷害（實驗性），目前只有 P1 有資料，P2 開始時結束。
+            IncomingOption(),
+            IncomingLineupOption(),
         }.Concat(CountdownOptions()));
 
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
@@ -43,6 +47,11 @@ namespace Simulant.Content.U5a.Presets
         protected override int StartSoundId => StartSound;
 
         private TeaPreset[] _parts;
+
+        // 繁中服分支（2026-12-19）：首領傷害。隊員職業與血量由最上層的預設在建立小隊時決定，所以全程自己要覆寫（同絕伊甸全程）；
+        // 沒勾選時回傳 null，行為不變。
+        protected override IReadOnlyList<Simulant.Simulation.AutoRole> PartyRoles => IncomingPartyRoles();
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingPartyMaxHp();
 
         public TeaFullRun() : base(new[] { TeaP1.HelperCount, TeaP2.HelperCount, TeaP3.HelperCount, TeaP4.HelperCount }.Max())
         {
@@ -115,10 +124,11 @@ namespace Simulant.Content.U5a.Presets
         protected override void OnStop()
         {
             base.OnStop();
-            if (_parts == null)
-                return;
-            foreach (var part in _parts)
-                part.EmbedStop();
+            if (_parts != null)
+                foreach (var part in _parts)
+                    part.EmbedStop();
+            // 繁中服分支（2026-12-19）：首領傷害的狀態在最上層，P1 結束時已經關掉；這裡再確認一次（沒開啟時不做事）。
+            StopIncoming();
         }
     }
 }

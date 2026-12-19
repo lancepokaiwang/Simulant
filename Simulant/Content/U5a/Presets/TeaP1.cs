@@ -49,7 +49,8 @@ namespace Simulant.Content.U5a.Presets
             "隨機：M（八方之一）、放填充水壓的兩個龍捲、第一發鷹式破壞砲的軸、1～8 號。\n\n" +
             "和實戰不同或推論的部分：活水在記錄檔倒下的時間（65.56 秒）倒下，勾選「依輸出扣血」時要自己打出你那個位置的份（只算打在有生命活水身上的傷害）；" +
             "龍捲底下的水窪沒有演出；離別之手沒疊好的距離、栓塞的觸碰距離（處罰照攻略是團滅級）、巡航驅逐者的瞬移點、東南／西北軸的基準端都是推論；" +
-            "阿爾法之劍與超級摧毀者衝擊沒有擊退（記錄檔每個人都開了防擊退，無法確認）；鷹式破壞砲沒有預兆（記錄檔看不到）。慢場才有的機制沒有做。";
+            "阿爾法之劍與超級摧毀者衝擊沒有擊退（記錄檔每個人都開了防擊退，無法確認）；鷹式破壞砲沒有預兆（記錄檔看不到）。慢場才有的機制沒有做。\n\n" +
+            "勾選「首領傷害」（實驗性，尚未實測）時，首領每一招照 FF Logs 通關紀錄的比例扣血，假隊友照「假隊友配置」那一場開減傷、上盾、補血。";
 
         public override List<SimOptionBase> Options { get; } = BuildOptions();
 
@@ -65,6 +66,9 @@ namespace Simulant.Content.U5a.Presets
                     "記錄檔裡第一發鷹式破壞砲在北／南時隊伍往北、東／西時往東、東北／西南時往東北；東南／西北沒出現過，" +
                     "預設推論為往東南走（從北到東南這半邊）。你的隊伍往西北走的話請勾選。"),
                 DamageOption(),
+                // 繁中服分支（2026-12-19）：首領傷害（實驗性，見 TeaPreset.Incoming.cs）。
+                IncomingOption(),
+                IncomingLineupOption(),
             };
             options.AddRange(CountdownOptions());
             return options;
@@ -88,6 +92,28 @@ namespace Simulant.Content.U5a.Presets
         };
 
         internal override double EmbedDuration => TeaSchedule.P2 - TeaSchedule.P1;
+
+        // ── 首領傷害（繁中服分支，2026-12-19，見 TeaPreset.Incoming.cs）──
+        // 勾選時假隊友的職業與血量上限固定成選到的那一組；沒勾選時回傳 null，行為不變（同絕伊甸 P1 完整）。
+        protected override IReadOnlyList<AutoRole> PartyRoles => IncomingPartyRoles();
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingPartyMaxHp();
+
+        /// <summary>首領傷害的主要首領：P1A 是有生命活水，P1B（限制器減檔）是巡航驅逐者。</summary>
+        protected override SimActor IncomingBoss
+            => TeaIncomingChoice.SegmentAt(Now) == TeaIncomingSegment.P1B ? CruiseChaser : Liquid;
+
+        /// <summary>
+        /// 首領傷害的第二個首領：P1A 是活水之手（資料把首領方的減傷合成一個對象，計畫放在活水身上；手的招式活水與手身上的都算，見 IncomingHit），P1B 沒有。
+        /// </summary>
+        protected override SimActor IncomingSecondBoss
+            => TeaIncomingChoice.SegmentAt(Now) == TeaIncomingSegment.P1B ? null : Hand;
+
+        /// <summary>從 P1 時間 p1Start 開始首領傷害：那個時間所在的段落，起點之前的計畫不放。沒勾選時不做事。</summary>
+        private void StartP1Incoming(double p1Start)
+        {
+            var segment = TeaIncomingChoice.SegmentAt(p1Start);
+            StartIncoming(segment, TeaIncomingChoice.Cut(segment, p1Start));
+        }
 
         /// <summary>依輸出扣血時，開怪前幾秒開始算練習者的命中（倒數讀條的第一發）〔自訂〕，同絕伊甸 P1 完整。</summary>
         private const double PrepullCreditSeconds = 2;
@@ -211,6 +237,8 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事：越早越好，之前加上的護盾不會進帳本（同絕伊甸 P1 完整）。
+            StartP1Incoming(0);
             var liquid = Liquid;
             Scene.KeepEnmity = true;
             Scene.EntityManager.SetCombatTarget(null);
@@ -236,6 +264,9 @@ namespace Simulant.Content.U5a.Presets
             _host.LogSim(FormattableString.Invariant(
                 $"P1：M（沒有龍捲的方位）＝{Direction(TeaP1Data.MissingCompass(_missing))}；限制器減檔先往{Direction(_base)}走；") +
                 "1～8 號：" + string.Join("、", Enumerable.Range(1, 8).Select(number => Roles[NumberSlot(number)])) + "。");
+            // 繁中服分支（2026-12-19）：從後面的段落開始時沒有呼叫 BeforeMainTimeline，首領傷害在這裡開始（沒勾選時不做事）。
+            if (section > 0)
+                StartP1Incoming(StartSectionTime);
             if (section >= 2)
             {
                 // 限制器減檔：活水已經倒下（不顯示），隊友不攻擊。
@@ -276,6 +307,13 @@ namespace Simulant.Content.U5a.Presets
             AddDefeat(timeline);
             AddP1Movement(timeline);
             AddLimitCut(timeline);
+            if (IncomingActive)
+            {
+                // 繁中服分支（2026-12-19）：首領傷害的 P1B 從限制器減檔第一個點名開始（各自數出招），P2 開始時結束（P2 之後還沒有資料）。
+                // 只在勾選時加節點，沒勾選時時間軸不變。
+                timeline.At(TeaP1Data.LimitCutAt, () => StartIncoming(TeaIncomingSegment.P1B), "首領傷害：P1B（限制器減檔）開始");
+                timeline.At(TeaSchedule.P2 - TeaSchedule.P1, StopIncoming, "首領傷害：P1 結束");
+            }
             // 比正義飛踢晚 0.01 秒結束：同一刻的節點（單獨練習時的正義飛踢）先執行，結束後的節點不再執行（TeaPreset.FinishPhase）。
             timeline.At(TeaSchedule.P2 - TeaSchedule.P1 + 0.01, FinishPhase, "P1 結束（正義飛踢，P2 開始）");
             return timeline;
@@ -413,7 +451,11 @@ namespace Simulant.Content.U5a.Presets
             {
                 // 〔記錄檔〕全體 0～25.2k；傷害看手與活水的血量差（BossMod），公式不明，只有演出。
                 if (!_defeated && Active(Hand))
+                {
                     Raidwide(Hand, ActionId.苦痛之手);
+                    // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事（比例照 FF Logs 的中位數，不看兩隻的血量差）。
+                    IncomingHit(ActionId.苦痛之手, AliveParty, Hand);
+                }
             }, "苦痛之手（全體）");
             timeline.At(TeaP1Data.FillAt, () =>
             {
@@ -456,11 +498,16 @@ namespace Simulant.Content.U5a.Presets
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;
         }
 
-        /// <summary>首領普攻（只有演出）。</summary>
+        /// <summary>首領普攻（只有演出；勾選首領傷害時扣一仇的血）。</summary>
         private void Attack(SimActor boss, ActionId action)
         {
             if (!_defeated && Active(boss) && boss.Entity.IsTargetable)
-                AutoAttack(boss, action);
+            {
+                var target = AutoAttack(boss, action);
+                // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事（普攻不算出招，見資料的 Autos）。
+                if (target != null)
+                    IncomingHit(action, new[] { target }, boss);
+            }
         }
 
         /// <summary>
@@ -568,7 +615,7 @@ namespace Simulant.Content.U5a.Presets
             var actor = Scene.Party[slot];
             var waterDown = water && HasStatus(slot, StatusId.水屬性耐性大幅降低_401);
             // 模擬的 MT 開不了無敵（模擬的限制）時，那 10 秒當作有無敵。
-            var exempt = slot == 0 && _mtInvulnerabilityFailed && IsSimulated(0) && Now < TeaP1Data.MtInvulnerabilityAt + 10;
+            var exempt = MtInvulnerabilityExempt(slot);
             if (actor.JudgementInvulnerable || exempt)
             {
                 if (waterDown && !exempt)
@@ -593,6 +640,37 @@ namespace Simulant.Content.U5a.Presets
                 return IsAlive(slot);
             }
             return true;
+        }
+
+        /// <summary>模擬的 MT 開不了無敵（模擬的限制）時，開無敵後 10 秒內當作有無敵（不判定、也不扣首領傷害）。</summary>
+        private bool MtInvulnerabilityExempt(int slot)
+            => slot == 0 && _mtInvulnerabilityFailed && IsSimulated(0) && Now < TeaP1Data.MtInvulnerabilityAt + 10;
+
+        /// <summary>
+        /// 首領傷害（繁中服分支，2026-12-19）：一招打到 slots 裡的人的共通處理。
+        /// judge(slot) 是機制原本的判定（回傳之後還活著沒有，見 <see cref="Hit"/>）；incoming(slot) 決定這個人要不要扣首領傷害；
+        /// after(slot) 是這一招打到後附加的狀態（401、光性爆雷、號碼的易傷）。
+        /// 失誤被打到的人照機制處罰，不另外扣首領傷害（同絕伊甸的設計：機制判定失敗本來就會處罰的，照舊處罰，不重複扣血）；
+        /// 機制判定時已陣亡的不扣（IncomingHit 略過陣亡的人）。
+        /// 沒勾選首領傷害時照原本的順序（每個人判定完馬上附加狀態），行為不變；勾選時全部判定完、扣首領傷害，再附加狀態
+        /// （這一招自己給的狀態不影響這一招的傷害）。
+        /// </summary>
+        private void JudgeHits(IEnumerable<int> slots, Func<int, bool> judge, Func<int, bool> incoming, Action<int> after, ActionId action, SimActor source)
+        {
+            if (!IncomingActive)
+            {
+                foreach (var slot in slots)
+                    if (judge(slot))
+                        after?.Invoke(slot);
+                return;
+            }
+            var survivors = new List<int>();
+            foreach (var slot in slots)
+                if (judge(slot))
+                    survivors.Add(slot);
+            IncomingHit(action, survivors.Where(slot => incoming(slot) && IsAlive(slot)).Select(slot => Scene.Party[slot]).ToArray(), source);
+            foreach (var slot in survivors)
+                after?.Invoke(slot);
         }
 
         /// <summary>
@@ -635,14 +713,12 @@ namespace Simulant.Content.U5a.Presets
             var area = AreaOf(action, boss.Entity.HitboxRadius, 90, ActionArea.Cone(range + boss.Entity.HitboxRadius, 90));
             var hits = HitSlots(area, origin, heading).Union(IsAlive(targetSlot) ? new[] { targetSlot } : Array.Empty<int>()).ToArray();
             boss.ExecuteActionEffect((uint)action, target, heading, Actors(hits), 8, 0.6f);
-            foreach (var slot in hits)
-            {
-                var failure = slot == targetSlot
-                    ? (IsTank(slot) ? null : $"不是坦克卻拿著{(boss == Hand ? "活水之手" : "有生命活水")}的仇恨，被{name}打到。")
-                    : $"站在{name}的範圍內。";
-                if (Hit(slot, name, boss, failure, water: false))
-                    Water(slot, boss);
-            }
+            string Failure(int slot) => slot == targetSlot
+                ? (IsTank(slot) ? null : $"不是坦克卻拿著{(boss == Hand ? "活水之手" : "有生命活水")}的仇恨，被{name}打到。")
+                : $"站在{name}的範圍內。";
+            // 繁中服分支（2026-12-19）：首領傷害只扣拿著仇恨的坦克（其他被打到的人是失誤，照易傷規則處罰），沒勾選時行為不變。
+            JudgeHits(hits, slot => Hit(slot, name, boss, Failure(slot), water: false), slot => Failure(slot) == null,
+                slot => Water(slot, boss), action, boss);
         }
 
         private void Downpour()
@@ -654,6 +730,8 @@ namespace Simulant.Content.U5a.Presets
             foreach (var slot in AliveSlots.ToArray())
                 if (HasStatus(slot, StatusId.水屬性耐性大幅降低_401))
                     Hit(slot, "傾瀉", Liquid, null, water: true);
+            // 繁中服分支（2026-12-19）：首領傷害（全體，上面判定陣亡的人略過），沒勾選時不做事。
+            IncomingHit(ActionId.傾瀉, AliveParty, Liquid);
         }
 
         private void Split()
@@ -697,7 +775,11 @@ namespace Simulant.Content.U5a.Presets
             Raidwide(hand, ActionId.離別之手);
             var distance = Vector2.Distance(hand.Pos, liquid.Pos);
             if (distance <= TeaP1Data.HandOfPartingMaxDistance)
+            {
+                // 繁中服分支（2026-12-19）：首領傷害（全體），沒勾選時不做事。沒疊好時是團滅級傷害（下面），不另外扣。
+                IncomingHit(ActionId.離別之手, AliveParty, hand);
                 return;
+            }
             // 手的訊號 0x14 要兩隻疊在一起，沒疊好是團滅級傷害〔攻略：灰機、MR、CGW〕。記錄檔沒有分開的例子。責任在手的仇恨坦克。
             // 繁中服分支（2026-12-19）：原本是全隊易傷加傷害降低〔推論〕，使用者決定「依照正式副本處理」，改成團滅級。
             var holder = SlotOf(TopEnmity(hand));
@@ -793,9 +875,9 @@ namespace Simulant.Content.U5a.Presets
                 hit.UnionWith(hits);
                 _host.LogSim($"看不見的萬變水波（{Direction(TeaP1Data.CompassOf(origin))}的龍捲）打到 {hits.Length} 人：{string.Join("、", hits.Select(slot => Roles[slot]))}。");
             }
-            foreach (var slot in hit.OrderBy(slot => slot))
-                if (Hit(slot, "萬變水波（看不見）", Rage(0), null, water: true))
-                    Water(slot, Rage(0));
+            // 繁中服分支（2026-12-19）：首領傷害扣被打到、判定後還活著的人（模擬的 MT 開不了無敵而免判定時也不扣），沒勾選時行為不變。
+            JudgeHits(hit.OrderBy(slot => slot), slot => Hit(slot, "萬變水波（看不見）", Rage(0), null, water: true),
+                slot => !MtInvulnerabilityExempt(slot), slot => Water(slot, Rage(0)), ActionId.萬變水波_49B6, Rage(0));
         }
 
         /// <summary>
@@ -823,9 +905,9 @@ namespace Simulant.Content.U5a.Presets
                     count[slot] = (count.TryGetValue(slot, out var n) ? n : 0) + 1;
             }
             var exhausted = count.Keys.Where(slot => count[slot] >= 2 || HasStatus(slot, StatusId.光性爆雷)).OrderBy(slot => slot).ToArray();
-            foreach (var slot in count.Keys.Except(exhausted).OrderBy(slot => slot))
-                if (Hit(slot, "污染蒸氣", Doll(0), null, water: false))
-                    Status(slot, StatusId.光性爆雷, TeaP1Data.VaporStatusSeconds, Doll(0));
+            // 繁中服分支（2026-12-19）：首領傷害扣被打到、判定後還活著的人（光性爆雷疊到 2 層的人由下面的爆炸處理，不扣），沒勾選時行為不變。
+            JudgeHits(count.Keys.Except(exhausted).OrderBy(slot => slot), slot => Hit(slot, "污染蒸氣", Doll(0), null, water: false),
+                slot => true, slot => Status(slot, StatusId.光性爆雷, TeaP1Data.VaporStatusSeconds, Doll(0)), ActionId.污染蒸氣, Doll(0));
             foreach (var slot in exhausted)
                 Exhaust(slot, count[slot]);
         }
@@ -1038,6 +1120,8 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void OnStop()
         {
+            // 繁中服分支（2026-12-19）：首領傷害，沒開啟時不做事（全程在 P1 結束時也經由 EmbedStop 走到這裡）。
+            StopIncoming();
             base.OnStop();
             // 停止模擬時場地物件由模擬本身回收（同 TeaP4），這裡只放掉參照。
             Array.Clear(_puddles, 0, _puddles.Length);
@@ -1300,18 +1384,17 @@ namespace Simulant.Content.U5a.Presets
             if (IsAlive(intended) && !hits.Contains(intended))
                 hits = hits.Concat(new[] { intended }).ToArray();
             cruiser.ExecuteActionEffect((uint)action, IsAlive(intended) ? Scene.Party[intended] : cruiser, heading, Actors(hits), 8, 0.6f);
-            foreach (var slot in hits.OrderBy(slot => slot))
-            {
-                if (slot != intended)
+            // 繁中服分支（2026-12-19）：首領傷害只扣該號碼的人（其他被打到的人是失誤，照易傷規則處罰），易傷在扣血之後才附加；沒勾選時行為不變。
+            JudgeHits(hits.OrderBy(slot => slot),
+                slot => Hit(slot, name, cruiser, slot == intended ? null : $"不是 {number} 號卻被{name}打到（你是 {NumberOf(slot)} 號）。", water: false),
+                slot => slot == intended,
+                slot =>
                 {
-                    Hit(slot, name, cruiser, $"不是 {number} 號卻被{name}打到（你是 {NumberOf(slot)} 號）。", water: false);
-                    continue;
-                }
-                if (!Hit(slot, name, cruiser, null, water: false))
-                    continue;
-                Status(slot, StatusId.魔法受傷加重, TeaP1Data.NumberMagicVulnerabilitySeconds, cruiser);
-                Status(slot, StatusId.物理受傷加重, TeaP1Data.NumberPhysicalVulnerabilitySeconds, cruiser);
-            }
+                    if (slot != intended)
+                        return;
+                    Status(slot, StatusId.魔法受傷加重, TeaP1Data.NumberMagicVulnerabilitySeconds, cruiser);
+                    Status(slot, StatusId.物理受傷加重, TeaP1Data.NumberPhysicalVulnerabilitySeconds, cruiser);
+                }, action, cruiser);
         }
     }
 }
