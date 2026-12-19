@@ -107,9 +107,14 @@ namespace Simulant.Content.U7a.Presets
         private const double EndsAt = EnrageCastAt + EnrageCast + 1;
 
         private static readonly ActionArea AkhRhaiArea = ActionArea.Circle(4);
-        // 〔自訂〕天光輪迴前全隊集合在首領南側，圓圈出現後往北穿過首領離開。
-        private static Vector2 AkhRhaiStack => Center + new Vector2(0, 7);
-        private static Vector2 AkhRhaiEscape => Center + new Vector2(0, -4);
+        // 〔自訂〕天光輪迴前全隊集合在希瓦和場中之間（離場中 7 米），圓圈出現後往場中方向離開（過場中 4 米）。
+        // 繁中服分支（2026-12-19，使用者回報）：原本固定在南側（C 點那一側），希瓦在北側（A 點那一側）出現時隊員仍站南側、打不到首領。
+        // 改成跟著希瓦出現的那一側（BeforeMainTimeline 抽的北或南）。
+        private bool? _shivaSouth;
+        // BeforeMainTimeline 沒執行時（例如重播從後面的段落接續）改看希瓦目前的位置。
+        private bool ShivaSouth => _shivaSouth ?? Scene.Shiva.Pos.Y >= Center.Y;
+        private Vector2 AkhRhaiStack => Center + new Vector2(0, ShivaSouth ? 7 : -7);
+        private Vector2 AkhRhaiEscape => Center + new Vector2(0, ShivaSouth ? -4 : 4);
 
         private P41光与暗的龙诗 _darklit;
         private P42时间结晶 _crystallize;
@@ -213,6 +218,8 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareExercise()
         {
+            // 每一輪重新抽希瓦出現的那一側（BeforeMainTimeline）。
+            _shivaSouth = null;
             _darklit = new P41光与暗的龙诗();
             // 全程設定攻略方式時照它（FruStrategy），取代各段存下的打法。
             var strategy = RunStrategy;
@@ -235,8 +242,10 @@ namespace Simulant.Content.U7a.Presets
             });
         }
 
-        // 〔自訂〕P3 結束後全隊在場中偏南。
-        protected override SimPosition InitialPartyPosition(int slot) => Spot(AkhRhaiStack, 2);
+        // 〔自訂〕P3 結束後全隊在場中。
+        // 繁中服分支（2026-12-19）：原本在場中偏南（天光輪迴的集合點）。起始站位在希瓦出現之前就要決定
+        // （單獨練習擺放隊員、全程轉場走位都在 BeforeMainTimeline 之前），所以改站場中，希瓦出現後才走到她那一側集合。
+        protected override SimPosition InitialPartyPosition(int slot) => Spot(Center, 2);
 
         protected override void PrepareAdditionalActors(Action ready)
             => _darklit.EmbedActors(this, () => _crystallize.EmbedActors(ready));
@@ -262,6 +271,7 @@ namespace Simulant.Content.U7a.Presets
             HoldBoss(Scene.Shiva);
             HoldBoss(Scene.Oracle);
             var south = Random.Next(2) == 0;
+            _shivaSouth = south;
             var start = Center + new Vector2(0, south ? 10 : -10);
             var heading = south ? (float)Math.PI : 0f;
             Scene.Shiva.ActorSetPos(new Vector3(start, 0), heading);
