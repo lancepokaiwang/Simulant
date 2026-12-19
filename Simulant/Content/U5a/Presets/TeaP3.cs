@@ -901,6 +901,10 @@ namespace Simulant.Content.U5a.Presets
                 var heart = Actor(TrueHeartKey);
                 var start = TrueHeartStart(_alexanderNorth);
                 ShowMechanic(heart, start, HeadingTo(start, Vector2.Zero));
+                // 繁中服分支（2026-12-18，使用者回報「真心是有血條且可以被鎖定與攻擊的，雖然他不會掉血」）：
+                // 〔記錄檔〕第 6 次 +73.5～+92.3 有 53 次隊員的技能打在真心上，所以可以選中。血量不追蹤（隊員打它不會掉血）。
+                if (heart != null && heart.IsActive)
+                    heart.SetTargetable(true);
                 Play(heart, AppearTimeline);
             }, "真心出現");
             timeline.At(66.91, () =>
@@ -1001,7 +1005,13 @@ namespace Simulant.Content.U5a.Presets
             }, "時空潛行：CC 三刀的站位");
             timeline.At(102.54, () => CastFrom(Bj, ActionId.超級跳躍_4849, 3.9f), "BJ 超級跳躍讀條");
             timeline.At(103.47, () => CenterAlphaSword(), "CC 阿爾法之劍 1");
-            timeline.At(103.86, () => HideMechanic(Actor(TrueHeartKey)), "真心消失");
+            timeline.At(103.86, () =>
+            {
+                var heart = Actor(TrueHeartKey);
+                if (heart != null && heart.IsActive)
+                    heart.SetTargetable(false);
+                HideMechanic(heart);
+            }, "真心消失");
             timeline.At(104.55, () => CenterAlphaSword(), "CC 阿爾法之劍 2");
             timeline.At(105.61, () => CenterAlphaSword(), "CC 阿爾法之劍 3");
             timeline.At(106.68, () => SuperJump(InceptionBruteJustice), "超級跳躍（打最遠的人）");

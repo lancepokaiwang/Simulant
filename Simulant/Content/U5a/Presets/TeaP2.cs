@@ -656,6 +656,10 @@ namespace Simulant.Content.U5a.Presets
             var stage = BuildStage(id, context);
             if (stage.Unresolved.Count > 0)
                 _host.LogSim($"走位「{stage.Name}」：{string.Join("、", stage.Unresolved.Select(slot => Roles[slot]))} 找不到完全避開其他人的路線，照原路線走。");
+            // 繁中服分支（2026-12-18）：沒有預留時間與切彎誤差的路線（TeaP2Data.TimingSlack），實際走時比較容易碰到；記下來方便對照回報。
+            var tight = stage.Tight.Except(stage.Unresolved).ToList();
+            if (tight.Count > 0)
+                _host.LogVerbose($"走位「{stage.Name}」：{string.Join("、", tight.Select(slot => Roles[slot]))} 找不到預留誤差的路線，改用只保持 {NisiClearance} 米的路線。");
             foreach (var pair in stage.Targets)
             {
                 var slot = pair.Key;

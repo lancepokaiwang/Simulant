@@ -293,13 +293,19 @@ namespace Simulant.Tests
             /// 某人在某個時間的位置（同 TeaP2Motion：跑速 6 米／秒，來不及到位時衝刺 7.8 米／秒）。
             /// 模擬隊員（含示範模式的替身）的判定位置就是實際位置；只有本人操作的角色有判定延遲。
             /// </summary>
-            internal Vector2 PositionAt(int slot, double time) => Motion.PositionAt(slot, time, Lag);
+            internal Vector2 PositionAt(int slot, double time) => Motion.PositionAt(slot, time, slot % 2 == 1 && !double.IsNaN(OddLag) ? OddLag : Lag);
 
             /// <summary>
             /// 實際執行的起步延遲（2026-12-18）：規劃用 TeaP2Motion.StartLag，驗證時改用別的延遲，
             /// 確認實際移動比預測早或晚一點時仍不會碰到（重播量到 0.40～0.51 秒）。
             /// </summary>
             internal double Lag = TeaP2Motion.StartLag;
+
+            /// <summary>
+            /// 單數 slot（ST、H2、D2、D4）的起步延遲；NaN 時和 Lag 相同（2026-12-18）。
+            /// 用來驗證每個人起步早晚不一樣時（相向交錯的兩人一個早、一個晚）仍不會碰到。
+            /// </summary>
+            internal double OddLag = double.NaN;
         }
 
         /// <summary>把非判決推進到 before 之前的最後一次判定（同 TeaP2.StartNisi 與 TickNisi；+133.23 全部清除）。</summary>
@@ -333,9 +339,9 @@ namespace Simulant.Tests
         private const float Separation = 2.3f;
 
         /// <summary>照時間軸跑完整個 P2 的走位（同 TeaP2.RunStage：每段開始時用當下的非判決與位置建立、規劃）。</summary>
-        private static Run Simulate(TeaP2Plan plan, double lag = TeaP2Motion.StartLag)
+        private static Run Simulate(TeaP2Plan plan, double lag = TeaP2Motion.StartLag, double oddLag = double.NaN)
         {
-            var run = new Run { Plan = plan, Context = new TeaP2Context(plan), Lag = lag };
+            var run = new Run { Plan = plan, Context = new TeaP2Context(plan), Lag = lag, OddLag = oddLag };
             var context = run.Context;
             context.LiquidRage1 = context.Prison = context.Rounds[0].Spots[context.Rounds[0].Water[0]];
             context.LiquidRage2 = context.Rounds[1].Spots[context.Rounds[1].Water[0]];
@@ -551,12 +557,16 @@ namespace Simulant.Tests
         [InlineData(0.40)]
         [InlineData(0.45)]
         [InlineData(0.55)]
-        public void Different_nisi_never_meet_and_everyone_ends_with_their_judgment(double lag)
+        // 2026-12-18 使用者回報水雷①時 H1 與 D4 相向交錯陣亡：每個人的起步早晚不一樣也要安全。
+        // 重播量到的延遲 0.40～0.51 秒，這裡驗一半人早 0.05 秒、一半人晚 0.05 秒（差 0.1 秒時約 5% 的組合會碰到，見 TeaP2Data.TimingSlack）。
+        [InlineData(0.45, 0.55)]
+        [InlineData(0.55, 0.45)]
+        public void Different_nisi_never_meet_and_everyone_ends_with_their_judgment(double lag, double oddLag = double.NaN)
         {
             var problems = new List<string>();
             foreach (var plan in Plans(19, 200))
             {
-                var run = Simulate(plan, lag);
+                var run = Simulate(plan, lag, oddLag);
                 problems.AddRange(run.Clashes);
                 problems.AddRange(run.Unresolved);
                 for (var slot = 0; slot < 8; slot++)
@@ -640,6 +650,32 @@ namespace Simulant.Tests
             var apocalypse = run.After[StageApocalypse];
             var facing = HeadingTo(SuperJumpBait, apocalypse[MT]);
             Assert.All(apocalypse, p => Assert.False(InCone(SuperJumpBait, facing, ApocalypseRadius, ApocalypseAngle, p)));
+        }
+
+        /// <summary>
+        /// 2026-12-18 使用者回報的那一輪（蒸氣戰輪西北／東南；非判決 D1β、D2γ、D3δ、D4α；水 H2、雷 D1）：
+        /// 水雷①時 H1（δ）往東、D4（α）往西，原本的規劃讓兩人相距 2.44 米擦身而過，實際切彎後碰到而陣亡。
+        /// 現在兩人最近的距離要留出 TimingSlack 與 PathSlack 的餘裕，起步早晚不同時也不會碰到。
+        /// </summary>
+        [Fact]
+        public void Reported_water_one_crossing_keeps_a_margin()
+        {
+            var plan = new TeaP2Plan { Chakrams = ChakramLayout.NorthwestSoutheast, NisiOnSupports = false, WaterStart = H2, ThunderStart = D1, IceTank = ST };
+            plan.InitialNisi = new[] { -1, -1, -1, -1, 1, 2, 3, 0 };
+            plan.Judgment = new[] { 0, 3, 2, 1, 0, 3, 2, 1 };
+            plan.Enumeration = new[] { D3, D1 };
+            plan.WaterOrder = new[] { new[] { 1, 2, 0 }, new[] { 1, 2, 0 }, new[] { 1, 2, 0 } };
+            var run = Simulate(plan);
+            var water1 = run.Built[StageWater1];
+            // 這一輪的水雷①站位和使用者那次的外掛日誌相同。
+            Assert.Equal(V(87.1f, 96.2f), water1.Targets[D4]);
+            Assert.Equal(V(100.5f, 99.8f), water1.Targets[H1]);
+            var closest = float.MaxValue;
+            for (var time = Stages[StageWater1].Start; time < Stages[StageWater1].Deadline + 1; time += 0.02)
+                closest = Math.Min(closest, Vector2.Distance(run.PositionAt(H1, time), run.PositionAt(D4, time)));
+            Assert.True(closest >= NisiClearance + 0.5f, FormattableString.Invariant($"H1 與 D4 最近 {closest:0.00} 米"));
+            foreach (var (early, late) in new[] { (0.45, 0.55), (0.55, 0.45), (0.4, 0.6), (0.6, 0.4) })
+                Assert.Empty(Simulate(plan, early, late).Clashes);
         }
 
         [Fact]

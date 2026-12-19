@@ -253,6 +253,8 @@ namespace Simulant.Content.U5a.Data
         internal readonly Dictionary<int, double> Depart = new Dictionary<int, double>();
         /// <summary>走位規劃找不到完全避開的路線、照原路線走的人（記錄用）。</summary>
         internal readonly List<int> Unresolved = new List<int>();
+        /// <summary>找不到預留誤差（TimingSlack、PathSlack）的路線、只好用原本條件規劃的人（2026-12-18，日誌與單元測試用來統計）。</summary>
+        internal readonly List<int> Tight = new List<int>();
 
         /// <summary>這個人在這一段什麼時候出發（不早於這一段的開始時間）。</summary>
         internal double DepartOf(int slot) => Depart.TryGetValue(slot, out var time) ? Math.Max(time, Start) : Start;
@@ -506,6 +508,23 @@ namespace Simulant.Content.U5a.Data
 
         private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
 
+        /// <summary>兩條線段之間的最短距離（相交時為 0）。</summary>
+        internal static float SegmentDistance(Vector2 a1, Vector2 a2, Vector2 b1, Vector2 b2)
+        {
+            var da = a2 - a1;
+            var db = b2 - b1;
+            var denominator = Cross(da, db);
+            if (Math.Abs(denominator) > 1e-9f)
+            {
+                var s = Cross(b1 - a1, db) / denominator;
+                var t = Cross(b1 - a1, da) / denominator;
+                if (s >= 0 && s <= 1 && t >= 0 && t <= 1)
+                    return 0;
+            }
+            return Math.Min(Math.Min(DistanceToSegment(a1, b1, b2), DistanceToSegment(a2, b1, b2)),
+                Math.Min(DistanceToSegment(b1, a1, a2), DistanceToSegment(b2, a1, a2)));
+        }
+
         /// <summary>扇形判定：angle 是全角（度）。</summary>
         internal static bool InCone(Vector2 origin, float heading, float radius, float angle, Vector2 point)
         {
@@ -646,10 +665,15 @@ namespace Simulant.Content.U5a.Data
 
         internal static Vector2 RingSpot(int slot, float radius) => Compass(RingAngle[slot], radius);
 
-        /// <summary>開場（正義飛踢到雷射戰輪前）的半徑，首領在中心（目標圈 5.4）。</summary>
-        internal const float OpeningRadius = 7;
-        /// <summary>躲鷹式破壞砲時回到中心的半徑（離各自的落點至少 12.5 米）。</summary>
-        internal const float HawkRadiusSafe = 5;
+        /// <summary>
+        /// 開場（正義飛踢到雷射戰輪前）的半徑，首領在中心（目標圈 5.4）。
+        /// 繁中服分支（2026-12-18，使用者要求照記錄檔）：〔記錄檔〕第 3、4、6 次離中心約 2.5～3.6 米（原本〔自訂〕7 米）。
+        /// 取 3.2 米〔自訂〕：開場時已經有非判決（+15.96），正八方相鄰的兩人一個有、一個沒有，3.2 米時相隔 2.45 米，
+        /// 不會進到複製距離（2 米，〔推論〕），也符合走位規劃的 NisiClearance（3 米時只隔 2.30 米）。
+        /// </summary>
+        internal const float OpeningRadius = 3.2f;
+        /// <summary>躲鷹式破壞砲時回到中心的半徑：同開場〔記錄檔〕（原本〔自訂〕5 米）；離各自的落點至少 12.5 米。</summary>
+        internal const float HawkRadiusSafe = 3.2f;
 
         // ── 非判決（Nisi）〔記錄檔，由 38 行狀態清單驗證〕──
 
@@ -1411,6 +1435,22 @@ namespace Simulant.Content.U5a.Data
         /// 〔記錄檔〕第 6 次不同字母的兩人最近 2.40 米（沒有人陣亡）。
         /// </summary>
         internal const float NisiClearance = 2.35f;
+        /// <summary>
+        /// 規劃時預留的時間誤差（秒）〔自訂〕（繁中服分支，2026-12-18）：某人在某個時刻的位置，當作「預測位置前後 TimingSlack 秒內路線上的任何一點」。
+        /// 使用者回報水雷①時 H1 與 D4 相向交錯而陣亡：規劃器預測兩人最近 2.44 米（門檻 2.35），只差 0.09 米；
+        /// 實際起步早晚差零點幾秒，相向跑時每 0.1 秒就差 1.3 米，所以交錯的時間點要錯開，不能只看同一個時刻的距離。
+        /// 取 0.15 秒：單元測試讓一半人早、一半人晚起步掃描過（亂數種子 19 的 200 輪；0.15 秒另用種子 23、29 各 200 輪確認結果相同）——
+        /// 不預留時，早晚差 0.1 秒（±0.05）就有 16～25% 的組合碰到、差 0.2 秒有 59～74%；
+        /// 0.15 秒時差 0.1 秒為 0、差 0.2 秒約 5%（0.1、0.12、0.2 秒都比較差：太小擋不住誤差，太大則更多人找不到路線、只能退回原本條件）。
+        /// 重播量到的起步延遲是 0.40～0.51 秒。
+        /// </summary>
+        internal const double TimingSlack = 0.15;
+        /// <summary>
+        /// 正在轉彎的人再多留的距離〔自訂〕（繁中服分支，2026-12-18）：客戶端把位置封包平滑成曲線，經過途經點時會切彎。
+        /// 重播檔（同一次回報）量到 H1 在途經點切了約 0.45 米。直線走到終點是準的，所以只在前後 TimingSlack 秒內有轉彎時才加
+        /// （冰牢後方的行列只隔 2.35～3.0 米，直線走進去不能多要求距離）。
+        /// </summary>
+        internal const float PathSlack = 0.3f;
         /// <summary>危險範圍外再留的距離〔自訂〕。</summary>
         internal const float HazardMargin = 0.5f;
         private const double PlanStep = 0.1, PlanHold = 1.5, PlanHorizon = 6;
@@ -1423,6 +1463,8 @@ namespace Simulant.Content.U5a.Data
         /// <summary>字母到期前後這段時間內，持有的人和任何人都不靠近〔自訂〕（實際到期的時間依複製的那一刻，會和預測差零點幾秒）。</summary>
         internal const double ExpiryMargin = 0.5;
         private static readonly float[] DetourExtras = { 0.4f, 1.2f, 2.5f };
+        /// <summary>BroadSearch 試的途經點：路線上的位置（比例）與往旁邊的距離（米）〔自訂〕。</summary>
+        private static readonly float[] BroadFractions = { 0.1f, 0.25f, 0.5f, 0.75f }, BroadOffsets = { 1.5f, 2.5f, 3.5f, 5.0f, 6.5f };
 
         /// <summary>這一段要避開的範圍：活水之怒出現 3.9 秒後的吸取 8 米、大地飛彈落下前 0.6 秒起的 5 米、地雷有效期間 3 米（ST 除外）。</summary>
         internal static List<TeaP2Hazard> Hazards(TeaP2Context context)
@@ -1471,7 +1513,7 @@ namespace Simulant.Content.U5a.Data
                 .ThenBy(slot => slot)
                 .ToList();
             Dictionary<int, (List<Vector2> Points, double Depart)> best = null;
-            List<int> bestUnresolved = null;
+            List<int> bestUnresolved = null, bestTight = null;
             object bestMotion = null;
             for (var attempt = 0; attempt < PlanAttempts; attempt++)
             {
@@ -1492,15 +1534,19 @@ namespace Simulant.Content.U5a.Data
                     motion.Add(slot, choice.Value.Depart, stage.Arrive, choice.Value.Points);
                     planner.Planned(slot);
                 }
-                if (best == null || unresolved.Count < bestUnresolved.Count)
+                // 找不到路線的人越少越好，其次是只能用原本條件（沒有預留誤差）的人越少越好。
+                if (best == null || unresolved.Count < bestUnresolved.Count ||
+                    unresolved.Count == bestUnresolved.Count && planner.Tight.Count < bestTight.Count)
                 {
                     best = chosen;
                     bestUnresolved = unresolved;
+                    bestTight = planner.Tight.ToList();
                     bestMotion = motion.Snapshot();
                 }
-                if (unresolved.Count == 0)
+                if (unresolved.Count == 0 && planner.Tight.Count == 0)
                     break;
-                var next = unresolved.Concat(order.Except(unresolved)).ToList();
+                var stuck = unresolved.Concat(planner.Tight).ToList();
+                var next = stuck.Concat(order.Except(stuck)).ToList();
                 if (next.SequenceEqual(order))
                     break;
                 order = next;
@@ -1514,9 +1560,11 @@ namespace Simulant.Content.U5a.Data
                     stage.Depart[pair.Key] = when;
             }
             stage.Unresolved.AddRange(bestUnresolved);
+            stage.Tight.AddRange(bestTight);
             motion.Exemptions.RemoveAll(exemption => exemption.Until < stage.Start);
+            // 繁中服分支（2026-12-18）：豁免到兩人都走完（晚出發、繞路的人會比預定晚到），不是只到預定到位的時間。
             foreach (var key in stage.ExemptPairs)
-                motion.Exemptions.Add((key / 8, key % 8, stage.Arrive + PlanHold));
+                motion.Exemptions.Add((key / 8, key % 8, Math.Max(stage.Arrive, Math.Max(motion.EndOf(key / 8), motion.EndOf(key % 8))) + PlanHold));
         }
 
         /// <summary>原定的路線（不含起點）：指定的途經點、坦補入列前的等待點、目標。</summary>
@@ -1539,7 +1587,18 @@ namespace Simulant.Content.U5a.Data
             private readonly List<TeaP2Hazard> _hazards;
             /// <summary>這一段要走、還沒規劃的人（規劃別人時先不看）。</summary>
             private readonly HashSet<int> _waiting;
-            private readonly HashSet<int> _exempt = new HashSet<int>();
+            /// <summary>
+            /// 可以靠近的配對與豁免到什麼時候。這一段的傳遞配對整段有效；前一段留下來的只到 TeaP2Motion.Exemptions 記的時間
+            /// （繁中服分支，2026-12-18：原本整段都豁免，單元測試測到水雷③時 D1 晚出發、從剛傳過非判決給他的 H2 身邊 1.3 米擦過，
+            /// 那時 H2 的字母剛到期而又沾到一次，終審閉庭時字母不對）。
+            /// </summary>
+            private readonly Dictionary<int, double> _exempt = new Dictionary<int, double>();
+            /// <summary>
+            /// 是否預留 TimingSlack 與 PathSlack（2026-12-18）。先用嚴格的條件找路線，找不到才退回只看同一時刻相距 NisiClearance。
+            /// </summary>
+            private bool _strict = true;
+            /// <summary>這次規劃裡只能用原本條件的人。</summary>
+            internal readonly List<int> Tight = new List<int>();
             /// <summary>這一段可能從傳遞配對拿到的字母。</summary>
             private readonly List<int>[] _extra = Enumerable.Range(0, 8).Select(_ => new List<int>()).ToArray();
 
@@ -1550,12 +1609,15 @@ namespace Simulant.Content.U5a.Data
                 _motion = context.Motion;
                 _hazards = Hazards(context);
                 _waiting = new HashSet<int>(movers);
-                foreach (var key in stage.ExemptPairs)
-                    _exempt.Add(key);
                 foreach (var (a, b, until) in _motion.Exemptions)
                     if (until >= stage.Start)
-                        _exempt.Add(Math.Min(a, b) * 8 + Math.Max(a, b));
-                foreach (var key in _exempt)
+                    {
+                        var key = Math.Min(a, b) * 8 + Math.Max(a, b);
+                        _exempt[key] = Math.Max(until, _exempt.TryGetValue(key, out var old) ? old : double.MinValue);
+                    }
+                foreach (var key in stage.ExemptPairs)
+                    _exempt[key] = double.MaxValue;
+                foreach (var key in _exempt.Keys)
                 {
                     int a = key / 8, b = key % 8;
                     if (context.Nisi[b] >= 0 && !_extra[a].Contains(context.Nisi[b]))
@@ -1577,7 +1639,7 @@ namespace Simulant.Content.U5a.Data
             /// <summary>兩人在這個時刻是否不能靠近：可能一人有非判決、一人沒有，或可能拿著不同字母。</summary>
             private bool Conflict(int a, int b, double time)
             {
-                if (_exempt.Contains(Math.Min(a, b) * 8 + Math.Max(a, b)))
+                if (_exempt.TryGetValue(Math.Min(a, b) * 8 + Math.Max(a, b), out var until) && time <= until)
                     return false;
                 // 繁中服分支（2026-12-18，使用者要求「傳完毒之後盡量散開，不然沒有毒的人很快又會沾到毒」）：
                 // 字母快到期的人和任何人都保持距離。單元測試測到水雷②時 D3、D4 的字母相差 0.1 秒到期，兩人一起走去分攤，互相複製了對方的字母。
@@ -1600,6 +1662,29 @@ namespace Simulant.Content.U5a.Data
                 }
                 return false;
             }
+
+            /// <summary>
+            /// 兩人在 time 前後 TimingSlack 秒內走過的路線是否靠得比 NisiClearance（正在轉彎的人各加 PathSlack）近；clearance 是要保持的距離。
+            /// 不嚴格（_strict 為 false）時只比同一時刻的距離（2026-12-18 以前的做法）。
+            /// 路線各取前、中、後三點連成兩段比較，取樣間隔 0.1 秒小於 2 × TimingSlack，前後兩次取樣的範圍相連，不會漏掉兩次取樣之間的交錯。
+            /// </summary>
+            private bool TooClose(Func<double, Vector2> a, Func<double, Vector2> b, double time, out float clearance)
+            {
+                clearance = NisiClearance;
+                if (!_strict)
+                    return Vector2.Distance(a(time), b(time)) < NisiClearance;
+                var pa = new[] { a(time - TimingSlack), a(time), a(time + TimingSlack) };
+                var pb = new[] { b(time - TimingSlack), b(time), b(time + TimingSlack) };
+                clearance = NisiClearance + (Turning(pa) ? PathSlack : 0) + (Turning(pb) ? PathSlack : 0);
+                for (var i = 0; i < 2; i++)
+                    for (var j = 0; j < 2; j++)
+                        if (SegmentDistance(pa[i], pa[i + 1], pb[j], pb[j + 1]) < clearance)
+                            return true;
+                return false;
+            }
+
+            /// <summary>三點不在一直線上（這段時間內經過途經點轉彎）。</summary>
+            private static bool Turning(Vector2[] points) => DistanceToSegment(points[1], points[0], points[2]) > 0.05f;
 
             internal struct Hit
             {
@@ -1661,10 +1746,13 @@ namespace Simulant.Content.U5a.Data
                             continue;
                         var at = _motion.PositionAt(other, time);
                         var otherLag = _context.JudgementLag(other);
-                        var atJudged = otherLag > 0 ? _motion.PositionAt(other, time - otherLag) : at;
-                        if (Vector2.Distance(self, at) < NisiClearance || Vector2.Distance(judged, atJudged) < NisiClearance)
+                        Vector2 Other(double moment) => _motion.PositionAt(other, moment);
+                        Vector2 OtherJudged(double moment) => _motion.PositionAt(other, moment - otherLag);
+                        // 繁中服分支（2026-12-18）：比較兩人前後 TimingSlack 秒內走過的路線，而不是同一個時刻的兩個點（見 TimingSlack）。
+                        if (TooClose(PositionAt, Other, time, out var clearance) ||
+                            (lag > 0 || otherLag > 0) && TooClose(t => PositionAt(t - lag), OtherJudged, time, out clearance))
                         {
-                            hit = new Hit { Time = time, Other = other, Self = self, Obstacle = at, Clearance = NisiClearance, Travelled = travelled };
+                            hit = new Hit { Time = time, Other = other, Self = self, Obstacle = at, Clearance = clearance, Travelled = travelled };
                             return false;
                         }
                     }
@@ -1672,8 +1760,31 @@ namespace Simulant.Content.U5a.Data
                 return true;
             }
 
-            /// <summary>選一個安全的走法（不含起點的路線與出發時間）；找不到時回傳 null。</summary>
+            /// <summary>
+            /// 選一個安全的走法（不含起點的路線與出發時間）；找不到時回傳 null。
+            /// 先找預留誤差的走法；找不到時退回原本的條件，並把這個人記在 stage.Tight（2026-12-18）。
+            /// </summary>
             internal (List<Vector2> Points, double Depart)? Choose(int slot, List<Vector2> points, double depart)
+            {
+                try
+                {
+                    _strict = true;
+                    var choice = ChooseCore(slot, points, depart);
+                    if (choice != null)
+                        return choice;
+                    _strict = false;
+                    choice = ChooseCore(slot, points, depart);
+                    if (choice != null)
+                        Tight.Add(slot);
+                    return choice;
+                }
+                finally
+                {
+                    _strict = true;
+                }
+            }
+
+            private (List<Vector2> Points, double Depart)? ChooseCore(int slot, List<Vector2> points, double depart)
             {
                 var basePath = Full(slot, depart, points);
                 var baseLength = TeaP2Motion.Length(basePath);
@@ -1702,7 +1813,61 @@ namespace Simulant.Content.U5a.Data
                     if (detour != null)
                         return (detour, later);
                 }
-                return null;
+                return BroadSearch(slot, points, depart, latest);
+            }
+
+            /// <summary>
+            /// 繞路的最後手段（繁中服分支，2026-12-18）：在路線上 BroadFractions 的位置往左右各試 BroadOffsets 的途經點，
+            /// 搭配不同的晚出發，取到位最早的安全走法。用在只在撞到的那一點旁邊繞不過去的情況（例如預留誤差後，相向的兩人要從更遠的地方錯開）。
+            /// </summary>
+            private (List<Vector2> Points, double Depart)? BroadSearch(int slot, List<Vector2> points, double depart, double latest)
+            {
+                (List<Vector2> Points, double Depart)? best = null;
+                var bestArrival = double.MaxValue;
+                foreach (var delay in new[] { 0.0 }.Concat(ShortDelays).Concat(LongDelays))
+                {
+                    var when = depart + delay;
+                    if (when + TeaP2Motion.StartLag >= bestArrival)
+                        break;
+                    var path = Full(slot, when, points);
+                    var total = TeaP2Motion.Length(path);
+                    if (total < 0.5f)
+                        continue;
+                    foreach (var fraction in BroadFractions)
+                    {
+                        var distance = total * fraction;
+                        var segment = 0;
+                        var walked = 0f;
+                        while (segment + 2 < path.Count && walked + Vector2.Distance(path[segment], path[segment + 1]) < distance)
+                        {
+                            walked += Vector2.Distance(path[segment], path[segment + 1]);
+                            segment++;
+                        }
+                        var direction = path[segment + 1] - path[segment];
+                        if (direction.LengthSquared() < 1e-4f)
+                            continue;
+                        direction = Vector2.Normalize(direction);
+                        var normal = new Vector2(-direction.Y, direction.X);
+                        var at = TeaP2Motion.Along(path, distance);
+                        foreach (var offset in BroadOffsets)
+                            foreach (var side in new[] { 1f, -1f })
+                            {
+                                var point = at + normal * side * offset;
+                                if (Vector2.Distance(point, Center) > PlanArena)
+                                    continue;
+                                var candidatePoints = new List<Vector2>(points);
+                                candidatePoints.Insert(segment, point);
+                                var candidate = Full(slot, when, candidatePoints);
+                                var length = TeaP2Motion.Length(candidate);
+                                var arrival = when + TeaP2Motion.StartLag + length / TeaP2Motion.Speed(length, when, _stage.Arrive);
+                                if (arrival >= bestArrival || !Check(slot, candidate, when, latest, out _))
+                                    continue;
+                                best = (candidatePoints, when);
+                                bestArrival = arrival;
+                            }
+                    }
+                }
+                return best;
             }
 
             /// <summary>在衝突的那一段插入途經點繞過去（depth 為最多再插幾個），回傳最短的安全路線（不含起點）。</summary>
