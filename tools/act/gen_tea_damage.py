@@ -31,7 +31,8 @@ TARGETS = [
     ('AlexanderPrime',   11347, 278.63, (278, 581)),
     ('BruteJusticeP3',   11340, 278.63, (481, 581)),
     ('CruiseChaserP3',   11342, 278.63, (481, 581)),
-    ('PerfectAlexander', 11349, 581.68, (581, 2000)),
+    # P4 這一場在時間切時還剩約 1.3%：不勾依輸出扣血時照它播放；勾選時改用 tools/fflogs/gen_tea_p4_damage.py 產生的 PerfectAlexander（TeaDamageDataP4.cs，2026-12-19）。
+    ('PerfectAlexanderLog', 11349, 581.68, (581, 2000)),
 ]
 BOSS_BASES = {base for _, base, _, _ in TARGETS}
 # 只看開打後這麼多秒內的資料（記錄檔裡同一個晚上還有其他開打）。絕亞到時間切約 1000 秒。
@@ -141,8 +142,8 @@ def arr(xs): return 'new[] { ' + ', '.join(str(x) for x in xs) + ' }'
 with open(OUT, 'w', encoding='utf-8') as w:
     w.write('// 這個檔案由 tools/act/gen_tea_damage.py 從使用者 2026-12-15 的繁中服 ACT 記錄檔（第 6 次開打）產生，請不要手動修改數值。\n')
     w.write('using System.Collections.Generic;\n\nnamespace Simulant.Content.U5a.Data\n{\n')
-    w.write('    /// <summary>絕亞依輸出扣血的資料（繁中服分支新增，2026-12-16）。說明見 TeaDamageShare.cs。</summary>\n')
-    w.write('    internal static class TeaDamageData\n    {\n')
+    w.write('    /// <summary>絕亞依輸出扣血的資料（繁中服分支新增，2026-12-16）。說明見 TeaDamageShare.cs。P4 完美亞歷山大：PerfectAlexanderLog 是記錄檔那一場（不勾依輸出扣血時用），勾選時用 TeaDamageDataP4.cs（FF Logs，2026-12-19）。</summary>\n')
+    w.write('    internal static partial class TeaDamageData\n    {\n')
     w.write('        /// <summary>每一格代表的秒數。第 i 格是階段零點後 i 秒為止的累計傷害。</summary>\n        internal const int BucketSeconds = 1;\n')
     w.write('        /// <summary>記錄檔那一場的職業，依小隊位置（MT、ST、H1、H2、D1、D2、D3、D4）。</summary>\n')
     w.write('        internal static readonly uint[] SlotJob = new uint[] { ' + ', '.join(str(jobs[i]) for i in order) + ' };\n\n')

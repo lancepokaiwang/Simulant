@@ -92,13 +92,14 @@ namespace Simulant.Content.U5a.Presets
 
         public override PhaseData Phase => Scene.P4;
         public override string Name => "P4 完整（完美亞歷山大）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 19);
 
         public override string Description => "繁中版新增，尚未在遊戲內實測。依使用者的 ACT 記錄檔（打到時間切的一場）重現 P4，時間、站位都照那一場。\n\n" +
             "流程：P3→P4 轉場（約 51 秒，三位首領的臺詞）→ 完美亞歷山大可選中 → 終審判決（兩道命令＋強制移動）→ 制導兩次（分散、分攤順序隨機）→ " +
-            "未來觀測α → 加重誅罰 → 未來觀測β → 加重誅罰 → 神聖大審判 → 加重誅罰 → 神聖大審判 → 時間牢獄（時間切，全員陣亡）。" +
-            "首領血量照記錄檔播放，時間牢獄讀完時全滅（記錄那一場剩約 1.5%）。勾選「依輸出扣血」時你要打出你那個位置的份，" +
-            "打得比記錄檔同位置多、在時間牢獄讀完前把血打光，就算打倒首領，本輪結束（記錄檔沒有打倒之後的資料）。\n\n" +
+            "未來觀測α → 加重誅罰 → 未來觀測β → 加重誅罰 → 神聖大審判 → 加重誅罰 → 神聖大審判 → 時間牢獄（時間切）。" +
+            "不勾「依輸出扣血」時首領血量照記錄檔播放，時間牢獄讀完時全滅（記錄那一場剩約 1.3%）。" +
+            "勾選時改用 FF Logs 7 場通關紀錄（P4 陣亡不超過 1 人）的平均：沒有人失誤時約在時間牢獄讀條中（P4 第 380 秒，可選中後約 328 秒）打倒首領，" +
+            "本輪結束（之後的演出沒有資料）。你要打出你那個位置的份（通關紀錄裡同職能的平均），打不夠、時間牢獄讀完前沒打光就照時間切全滅。\n\n" +
             "站位（以場地北方為上）：\n" +
             "· 平常坦克在首領北邊、其他人在南邊。\n" +
             "· 終審判決：橘色誘導站北邊（離中心 14 米），紫色誘導站南邊，其他六人站在紫色誘導北邊 2 米；強制移動時橘色朝橘色誘導走、紫色背向紫色誘導走，都往北走 20 米。\n" +
@@ -244,15 +245,17 @@ namespace Simulant.Content.U5a.Presets
         private TeaBossHealth _health;
 
         /// <summary>
-        /// 完美亞歷山大可選中時開始播放血量（從中途開始時在那一刻開始）。〔記錄檔〕那一場沒有打倒它（時間切時剩約 1.5%），
-        /// 所以可以提早倒下（mayDieEarly）：勾選依輸出扣血、而且你打得比記錄檔同位置多時，有機會在時間牢獄讀完前打倒。
+        /// 完美亞歷山大可選中時開始播放血量（從中途開始時在那一刻開始）。〔記錄檔〕那一場沒有打倒它（時間切時剩約 1.3%），
+        /// 繁中服分支（2026-12-19，使用者要求依輸出扣血時無人失誤可以過本）：勾選依輸出扣血時血量改用〔FF Logs〕通關紀錄的平均（TeaDamageDataP4.cs），
+        /// 約在 P4 380 秒倒下；不勾時照記錄檔播放、時間切全滅（使用者之前的決定，TC-PORT-TODO）。mayDieEarly：打得比平均快時可以更早打倒。
         /// 時間切由時間軸的時間牢獄節點處理（全滅），DPS 檢查的時間放在它之後，不會重複判定。
         /// </summary>
         private void StartHealth(SimActor boss)
         {
             if (_health != null)
                 return;
-            _health = TrackHealth("完美亞歷山大", boss, TeaDamageData.PerfectAlexander, Defeated, mayDieEarly: true, deadline: PrisonHitAt + 5);
+            var data = DamageModeActive ? TeaDamageData.PerfectAlexander : TeaDamageData.PerfectAlexanderLog;
+            _health = TrackHealth("完美亞歷山大", boss, data, Defeated, mayDieEarly: true, deadline: PrisonHitAt + 5);
         }
 
         /// <summary>在時間切前打倒完美亞歷山大：記錄檔沒有之後的資料，本輪在這裡結束〔自訂〕。</summary>
@@ -266,7 +269,7 @@ namespace Simulant.Content.U5a.Presets
                 boss.SetTargetable(false);
                 Scene.PlayDeath(boss);
             }
-            DamageMessage("【完美亞歷山大】在時間切之前打倒了！記錄檔那一場在時間切時還剩約 1.5%，之後的演出沒有資料，本輪在這裡結束。", echo: true);
+            DamageMessage("【完美亞歷山大】在時間切之前打倒了！打倒之後的演出沒有資料，本輪在這裡結束。", echo: true);
             FinishPhase();
         }
         /// <summary>月環的聚集點：落點離中心超過 17 米時沿半徑往內收（月環內圈 6 米〔推論〕，收 2 米仍在內圈裡）。</summary>

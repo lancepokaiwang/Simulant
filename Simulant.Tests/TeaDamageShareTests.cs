@@ -9,7 +9,7 @@ namespace Simulant.Tests
         private static readonly TeaDamageTarget[] All =
         {
             TeaDamageData.LivingLiquid, TeaDamageData.BruteJustice, TeaDamageData.CruiseChaser, TeaDamageData.AlexanderPrime,
-            TeaDamageData.BruteJusticeP3, TeaDamageData.CruiseChaserP3, TeaDamageData.PerfectAlexander
+            TeaDamageData.BruteJusticeP3, TeaDamageData.CruiseChaserP3, TeaDamageData.PerfectAlexanderLog, TeaDamageData.PerfectAlexander
         };
 
         [Fact]
@@ -37,11 +37,37 @@ namespace Simulant.Tests
         [Fact]
         public void Bosses_killed_in_the_log_reach_zero()
         {
-            // 〔記錄檔〕P2 的兩隻、P3 的至尊亞歷山大打到見底；P4 完美亞歷山大在時間切時還剩約 1.5%。
+            // 〔記錄檔〕P2 的兩隻、P3 的至尊亞歷山大打到見底；P4 完美亞歷山大在時間切時還剩約 1.3%（不勾依輸出扣血時照這個播放）。
             foreach (var target in new[] { TeaDamageData.BruteJustice, TeaDamageData.CruiseChaser, TeaDamageData.AlexanderPrime })
                 Assert.InRange(target.Total[target.Total.Length - 1] / (double)target.MaxHp, 0.99, 1.0);
+            var log = TeaDamageData.PerfectAlexanderLog;
+            Assert.InRange(log.Total[log.Total.Length - 1] / (double)log.MaxHp, 0.97, 0.995);
+        }
+
+        [Fact]
+        public void Perfect_alexander_dies_before_the_time_cut()
+        {
+            // 繁中服分支（2026-12-19）：記錄檔那一場在時間切時還剩約 1.3%，勾選依輸出扣血時 P4 改用 FF Logs 通關紀錄的平均。
+            // 沒有人失誤時要在時間牢獄讀完前見底，而且不早於最快的通關紀錄（可選中後 313 秒）。
             var pa = TeaDamageData.PerfectAlexander;
-            Assert.InRange(pa.Total[pa.Total.Length - 1] / (double)pa.MaxHp, 0.97, 0.995);
+            Assert.Equal((double)pa.MaxHp, pa.Total[pa.Total.Length - 1]);
+            var zeroAt = Enumerable.Range(0, pa.Total.Length).First(i => pa.Total[i] >= pa.MaxHp);
+            Assert.InRange(zeroAt, TeaP4Data.TargetableAt + 313, TeaP4Data.PrisonHitAt - 10);
+            Assert.InRange(pa.LogEndsAt, zeroAt - 1, zeroAt);
+            Assert.Equal("FF Logs 通關紀錄同職能同一段時間的平均", pa.Source);
+            Assert.Equal("記錄檔同位置同一段時間", TeaDamageData.AlexanderPrime.Source);
+        }
+
+        [Fact]
+        public void Perfect_alexander_cannot_be_hit_while_untargetable()
+        {
+            // 〔FF Logs〕各場的完美亞歷山大在可選中後 92～106 秒、180～206 秒不可選中（未來觀測α、β）；平均曲線在這兩段要是平的。
+            var pa = TeaDamageData.PerfectAlexander;
+            var t = TeaP4Data.TargetableAt;
+            Assert.False(TeaDamageShare.Hittable(pa, t + 99));
+            Assert.False(TeaDamageShare.Hittable(pa, t + 192));
+            Assert.True(TeaDamageShare.Hittable(pa, t + 60));
+            Assert.True(TeaDamageShare.Hittable(pa, t + 150));
         }
 
         [Fact]

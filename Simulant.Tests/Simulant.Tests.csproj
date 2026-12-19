@@ -40,6 +40,7 @@
 		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
 		<!-- 絕亞依輸出扣血 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageData.cs" Link="Linked\TeaDamageData.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageDataP4.cs" Link="Linked\TeaDamageDataP4.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageShare.cs" Link="Linked\TeaDamageShare.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaSchedule.cs" Link="Linked\TeaSchedule.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingMath.cs" Link="Linked\IncomingMath.cs" />

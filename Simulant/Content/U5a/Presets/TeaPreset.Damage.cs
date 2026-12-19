@@ -289,7 +289,7 @@ namespace Simulant.Content.U5a.Presets
             var expected = TeaDamageShare.Direct(_data, ScriptSlot, Math.Min(now, _data.LogEndsAt)) - TeaDamageShare.Direct(_data, ScriptSlot, _startTime);
             var percent = expected < 1 ? 100 : 100 * PlayerDealt / expected;
             _owner.DamageMessage(FormattableString.Invariant(
-                $"【輸出統計：{Name}】你的直接傷害 {PlayerDealt:0}，記錄檔同位置同一段時間是 {expected:0}（達成 {percent:0}%）。血量剩 {Percent:0.0}%。"), echo: true);
+                $"【輸出統計：{Name}】你的直接傷害 {PlayerDealt:0}，{_data.Source}是 {expected:0}（達成 {percent:0}%）。血量剩 {Percent:0.0}%。"), echo: true);
         }
     }
 }

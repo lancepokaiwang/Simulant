@@ -9,8 +9,10 @@ namespace Simulant.Content.U5a.Data
     /// </summary>
     internal sealed class TeaDamageTarget
     {
-        internal TeaDamageTarget(string key, uint maxHp, double zero, double firstHit, double logEndsAt, int[] total, int[][] direct)
+        internal TeaDamageTarget(string key, uint maxHp, double zero, double firstHit, double logEndsAt, int[] total, int[][] direct,
+            string source = null)
         {
+            Source = source ?? "記錄檔同位置同一段時間";
             Key = key;
             MaxHp = maxHp;
             Zero = zero;
@@ -21,6 +23,8 @@ namespace Simulant.Content.U5a.Data
         }
 
         internal string Key { get; }
+        /// <summary>結束報告裡「各位置的直接傷害」的來源說明（P4 是 FF Logs 通關紀錄的平均，2026-12-19）。</summary>
+        internal string Source { get; }
         internal uint MaxHp { get; }
         /// <summary>階段零點（開打後秒數）。</summary>
         internal double Zero { get; }
