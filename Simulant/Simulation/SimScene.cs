@@ -3,7 +3,10 @@ using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
+using Simulant.Game.Data;
 using Simulant.Game.FFCS.Client.Game.UI;
+using Simulant.Game.FFCS.Client.System.Framework;
+using Simulant.Game.FFCS.Client.UI;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -133,6 +136,38 @@ namespace Simulant.Simulation
         internal void LogBattleTalk(uint actor, ushort npcName, ushort text, uint milliseconds,
             uint a1 = 0, uint a2 = 0, uint a3 = 0, uint a4 = 0)
             => EntityManager.CombatLog?.BattleTalk(actor, _host.ZoneService.ContentDirectorId, npcName, text, milliseconds, a1, a2, a3, a4);
+
+        /// <summary>
+        /// 繁中服分支新增（2026-12-19）：用 UIModule.ShowBattleTalk 顯示副本對話框，並寫一行 267（BattleTalk2）記錄。
+        /// 名字取 BNpcName 的 Singular，文字取 InstanceContentTextData 的列，都保留遊戲原本的 SeString 位元組（含換行碼）。
+        /// 給副本控制器沒有對話表的副本用（例如絕亞）；只有文字，沒有語音。顯示失敗只記警告，不中斷模擬。
+        /// </summary>
+        internal void ShowBattleTalk(uint textRow, uint nameId, SimActor speaker = null, float seconds = 4,
+            byte style = 0, uint a1 = 0, uint a2 = 0, uint a3 = 0, uint a4 = 0)
+        {
+            try
+            {
+                var data = GameDataService.Instance;
+                var text = data.GetSheet<Lumina.Excel.Sheets.InstanceContentTextData>().GetRow(textRow).Text.Data.ToArray();
+                var name = data.GetSheet<Lumina.Excel.Sheets.BNpcName>().GetRow(nameId).Singular.Data.ToArray();
+                Framework.Instance.UIModule.Ptr.As<UIModuleInterface>()
+                    .ShowBattleTalk(RemoteInput.FromBytes(WithTerminator(name)), RemoteInput.FromBytes(WithTerminator(text)), seconds, style);
+            }
+            catch (Exception ex)
+            {
+                _host.LogWarning($"對話框顯示失敗（文字 {textRow}、名字 {nameId}）：{ex.Message}");
+            }
+
+            var actor = speaker != null && speaker.IsActive ? speaker.Id : SimCombatLog.NoTarget;
+            LogBattleTalk(actor, (ushort)nameId, (ushort)textRow, (uint)Math.Round(seconds * 1000), a1, a2, a3, a4);
+        }
+
+        private static byte[] WithTerminator(byte[] bytes)
+        {
+            var result = new byte[bytes.Length + 1];
+            Buffer.BlockCopy(bytes, 0, result, 0, bytes.Length);
+            return result;
+        }
 
         /// <summary>按副本提供的基础数据布置敌人，就绪后可直接在角色上设置开场行为。</summary>
         internal void SpawnEnemy(uint baseId, uint nameId, byte level, Vector3 position, float heading,
