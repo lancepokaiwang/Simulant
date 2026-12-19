@@ -1224,6 +1224,35 @@ namespace Simulant.Content.U5a.Presets
             var odd = NumberSlot(pair * 2 + 1);
             _cruiserPoint = TeaP1Data.TeleportPoint(AlivePosition(odd), _base + TeaP1Data.PairCompass[pair]);
             Scene.Reveal(cruiser, _cruiserPoint, TeaP1Data.OutwardHeading(TeaP1Data.CompassOf(_cruiserPoint)));
+            // 繁中服分支（2026-12-19 診斷）：使用者回報全程時限制器減檔看不到巡航驅逐者（單獨練 P1 看得到）。
+            // 重播檔顯示位置與判定都正常，記下顯示狀態找原因；確認後移除。
+            LogCruiserDraw($"瞬移（{pair * 2 + 1} 號）");
+            Scheduler.ScheduleAfter(0.1, () => LogCruiserDraw($"瞬移後 0.1 秒（{pair * 2 + 1} 號）"), "診斷：巡航驅逐者顯示狀態");
+            Scheduler.ScheduleAfter(1.0, () => LogCruiserDraw($"瞬移後 1 秒（{pair * 2 + 1} 號）"), "診斷：巡航驅逐者顯示狀態");
+        }
+
+        /// <summary>診斷用（2026-12-19）：巡航驅逐者的位置、繪製旗標、模型是否載入、可否選中。</summary>
+        private void LogCruiserDraw(string when)
+        {
+            try
+            {
+                var cruiser = CruiseChaser;
+                if (cruiser == null || !cruiser.IsActive)
+                {
+                    _host.LogVerbose($"[診斷] 巡航驅逐者 {when}：實體不在（null 或已失效）。");
+                    return;
+                }
+                var native = cruiser.Entity.Native;
+                var flags = (ulong)native.RenderFlags.Get();
+                var drawObject = native.DrawObject;
+                var loaded = drawObject.IsNull() ? "未載入" : "已載入";
+                _host.LogVerbose(FormattableString.Invariant(
+                    $"[診斷] 巡航驅逐者 {when}：位置 ({cruiser.Pos.X:0.00}, {cruiser.Pos.Y:0.00})，繪製旗標 0x{flags:X}，模型{loaded}，編號 {cruiser.Id:X8}，全程串接 {Embedded}。"));
+            }
+            catch (Exception error)
+            {
+                _host.LogVerbose($"[診斷] 巡航驅逐者 {when}：讀取顯示狀態失敗（{error.Message}）。");
+            }
         }
 
         private void FaceEven(int pair)
