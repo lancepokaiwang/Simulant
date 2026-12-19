@@ -487,16 +487,20 @@ namespace Simulant.Content.U5a.Data
             var eastPool = ConfessionPool(false, westPoolSouth);
             var corner = WormholeCorner(number);
             var plan = new List<(double, Vector2)>();
+            // 繁中服分支（2026-12-19，使用者回報全程裡 D4（5 號）在次元斷絕被 6 號的超級摧毀者衝擊波及暴斃）：
+            // 模擬隊員出發晚約 0.4 秒、判定又用約 0.57 秒前的位置，5 號在 CC 瞬移時還在往角落的路上，6 號的衝擊擦過 5 號（離中線 5.02 米）。
+            // 以下的位置與出發時間用 .local 的搜尋指令稿調整〔自訂〕：延遲 0～1.5 秒都只打到該打的人、離範圍邊界至少 0.3 米、踩池的人在池裡 0.3 米內
+            // （單元測試逐一檢查）；和原本照記錄檔整理的走位相差 1 米、0.5 秒以內，只有 5 號的等待點往南 3 米、7 號的踩池點往池中心約 1.8 米。
             switch (number)
             {
                 case 1:
                     plan.Add((WormholeMoveAt, corner));
-                    plan.Add((159.3, new Vector2(-18.5f, -1.5f * sy)));
-                    plan.Add((169.8, westPool));
+                    plan.Add((159.3, new Vector2(-18.5f, -0.51f * sy)));
+                    plan.Add((169.65, westPool));
                     break;
                 case 2:
                     plan.Add((WormholeMoveAt, corner));
-                    plan.Add((164.0, new Vector2(18.3f, -3.5f * sy)));
+                    plan.Add((164.17, new Vector2(18.3f, -3.5f * sy)));
                     plan.Add((169.8, eastPool));
                     break;
                 case 3:
@@ -505,32 +509,42 @@ namespace Simulant.Content.U5a.Data
                     break;
                 case 4:
                     plan.Add((WormholeMoveAt, corner));
-                    plan.Add((164.9, new Vector2(18.6f, -0.6f * sy)));
+                    plan.Add((164.66, new Vector2(18.6f, -0.6f * sy)));
                     break;
                 case 5:
-                    plan.Add((WormholeMoveAt, new Vector2(-17.0f, 3.6f * sy)));
-                    plan.Add((163.9, corner));
+                    plan.Add((WormholeMoveAt, new Vector2(-17.0f, 6.55f * sy)));
+                    plan.Add((163.61, corner));
                     break;
                 case 6:
                     // 東池偏南時（第 3 次那種）先在北邊等，避開雷射戰輪與超級跳躍，再進水池。
                     plan.Add((WormholeMoveAt, westPoolSouth ? new Vector2(17.6f, -4.6f) : new Vector2(17.5f, -4.0f)));
-                    plan.Add((159.3, westPoolSouth ? new Vector2(17.6f, -4.6f) : new Vector2(16.5f, 2.5f)));
-                    plan.Add((163.9, corner));
+                    plan.Add((159.3, westPoolSouth ? new Vector2(17.6f, -4.6f) : new Vector2(17.4f, 2.5f)));
+                    plan.Add((164.06, corner));
                     break;
                 case 7:
-                    plan.Add((WormholeMoveAt, new Vector2(-16.6f, -8.4f * sy)));
-                    plan.Add((165.5, new Vector2(-15.5f, 4.59f * sy)));
+                    plan.Add((WormholeMoveAt, new Vector2(-16.6f, -7.5f * sy)));
+                    plan.Add((165.02, new Vector2(-14.47f, 6.06f * sy)));
                     plan.Add((168.1, corner));
                     break;
                 default:
                     plan.Add((WormholeMoveAt, new Vector2(18.4f, 3.8f * sy)));
-                    plan.Add((165.5, new Vector2(15.6f, -4.59f * sy)));
+                    plan.Add((165.38, new Vector2(15.6f, -4.59f * sy)));
                     plan.Add((168.1, corner));
                     break;
             }
             plan.Add((WormholeStackAt, StackSpot(number)));
             return plan;
         }
+
+        /// <summary>走位計畫裡 <see cref="WormholeMoveAt"/> 之後所有的出發時間（兩種水池、八個編號），時間軸在這些時間呼叫走位。</summary>
+        internal static double[] WormholePlanTimes()
+            => Enumerable.Range(1, 8)
+                .SelectMany(number => WormholePlan(number, true).Concat(WormholePlan(number, false)))
+                .Select(step => step.At)
+                .Where(at => at > WormholeMoveAt)
+                .Distinct()
+                .OrderBy(at => at)
+                .ToArray();
 
         /// <summary>看到編號後出發去等待位置的時間（編號在 +149.63～149.90 出現）。</summary>
         internal const double WormholeMoveAt = 150.0;

@@ -1303,7 +1303,8 @@ namespace Simulant.Content.U5a.Presets
             {
                 var member = slot;
                 timeline.At(WormholeMoveAt, () => FollowWormholePlan(member, WormholeMoveAt), "次元斷絕：模擬隊員走位");
-                foreach (var at in new[] { 159.3, 163.9, 164.0, 164.9, 165.5, 168.1, 169.8, WormholeStackAt })
+                // 繁中服分支（2026-12-19）：出發時間從走位計畫取（兩種水池、八個編號），改計畫時不必另外登記。
+                foreach (var at in WormholePlanTimes())
                 {
                     var step = at;
                     timeline.At(step, () => FollowWormholePlan(member, step), "次元斷絕：模擬隊員走位");
@@ -1744,6 +1745,9 @@ namespace Simulant.Content.U5a.Presets
                 CastFrom(ap, ActionId.神聖審判_4878, 74.7f);
                 Tether(Bj, ap, 0x0C);
                 Tether(Cc, ap, 0x0C);
+                // 繁中服分支（2026-12-19，使用者回報 BJ 只站著疊傷害提高、沒有轉成火龍捲）：
+                // 〔記錄檔〕+215.27 起 BJ 的模型狀態是 4（ActorControl 0x3F，遊戲一直重送到 BJ 倒下消失），倒下時清掉。
+                ModelState(Bj, 4);
                 DefeatWatch();
             }, "黑暗命運、神聖審判讀條");
             timeline.At(216.12, () =>
@@ -1885,8 +1889,12 @@ namespace Simulant.Content.U5a.Presets
             {
                 Untether(bj);
                 Scene.PlayDeath(bj);
-                // 〔記錄檔〕倒下 1.08 秒後消失。
-                Scheduler.ScheduleAfter(1.08, () => HideBoss(bj), "BJ 倒下後消失");
+                // 〔記錄檔〕倒下 1.08 秒後消失；消失前清掉旋轉的模型狀態（繁中服分支，2026-12-19）。
+                Scheduler.ScheduleAfter(1.08, () =>
+                {
+                    ModelState(bj, 0);
+                    HideBoss(bj);
+                }, "BJ 倒下後消失");
             }
             // 〔記錄檔〕BJ 倒下時至尊亞歷山大的無敵解除。
             var ap = Ap;

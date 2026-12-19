@@ -854,12 +854,6 @@ namespace Simulant.Content.U5a.Presets
             Scene.PlayMapEffect(5, 0x20, 1);
         }
 
-        private static void ModelState(SimActor actor, uint state)
-        {
-            if (actor != null && actor.IsActive)
-                actor.ActorControl(ActorControlCategory.SetModelState, state);
-        }
-
         /// <summary>〔記錄檔〕未來觀測、時空干涉讀完時首領轉向南（0）不再跟著一仇轉。</summary>
         private static void FaceSouth(SimActor boss)
         {

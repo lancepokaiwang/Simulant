@@ -307,12 +307,26 @@ namespace Simulant.Tests
         }
 
         [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void Wormhole_plan_is_hit_only_by_the_intended_mechanics(bool westPoolSouth)
+        [InlineData(true, 0.0)]
+        [InlineData(false, 0.0)]
+        [InlineData(true, 0.25)]
+        [InlineData(false, 0.25)]
+        [InlineData(true, 0.5)]
+        [InlineData(false, 0.5)]
+        [InlineData(true, 0.75)]
+        [InlineData(false, 0.75)]
+        [InlineData(true, 1.0)]
+        [InlineData(false, 1.0)]
+        [InlineData(true, 1.25)]
+        [InlineData(false, 1.25)]
+        [InlineData(true, 1.5)]
+        [InlineData(false, 1.5)]
+        public void Wormhole_plan_is_hit_only_by_the_intended_mechanics(bool westPoolSouth, double lag)
         {
+            // 繁中服分支（2026-12-19，使用者回報全程裡 D4 在次元斷絕暴斃）：模擬隊員出發比計畫晚約 0.4～0.5 秒（日誌與重播），
+            // 判定又用約 0.57 秒前的位置（P1 量到的判定延遲），所以判定時的位置約是計畫 1 秒前的位置。lag 0～1.5 秒都要只打到該打的人。
             var plans = Enumerable.Range(1, 8).ToDictionary(n => n, n => WormholePlan(n, westPoolSouth));
-            Vector2 At(int number, double time) => PlannedPosition(plans[number], time, Vector2.Zero);
+            Vector2 At(int number, double time) => PlannedPosition(plans[number], time - lag, Vector2.Zero);
             IEnumerable<int> Numbers() => Enumerable.Range(1, 8);
 
             // 走位來得及：每一段都在下一段出發前到達（中心分攤前至少 1 秒）。
@@ -327,24 +341,25 @@ namespace Simulant.Tests
                     Assert.True(arrive <= deadline + 1e-6, $"{number} 號第 {i} 段 {arrive:0.00} 秒才到，來不及（{deadline}）");
                 }
                 // 第一段（看到編號後）在雷射戰輪前到。
-                Assert.True(Vector2.Distance(At(number, 157.0), plan[0].Spot) < 0.01f, $"{number} 號在 +157 還沒到等待位置");
+                Assert.True(Vector2.Distance(PlannedPosition(plan, 157.0 - lag, Vector2.Zero), plan[0].Spot) < 0.01f, $"{number} 號在 +157 還沒到等待位置");
             }
 
             // 雷射戰輪（+157.75）：沒有人。
             foreach (var (position, heading) in SteamChakrams)
-                Assert.DoesNotContain(Numbers(), n => LaserArea.Contains(At(n, 157.75), position, heading));
+                Assert.False(Numbers().Any(n => LaserArea.Contains(At(n, 157.75), position, heading)), "雷射戰輪打到人");
 
             // 超級跳躍（+159.13）：跳離 BJ（西北）最遠的 4 號，落點只打到 4 號。
             var jumpTime = 159.13;
             var farthest = Numbers().OrderByDescending(n => Vector2.Distance(At(n, jumpTime), WormholeBruteJustice)).First();
             Assert.Equal(4, farthest);
             var landing = At(4, jumpTime);
-            Assert.Equal(new[] { 4 }, Numbers().Where(n => SuperJumpArea.Contains(At(n, jumpTime), landing, 0)));
+            var jumped = Numbers().Where(n => SuperJumpArea.Contains(At(n, jumpTime), landing, 0)).ToArray();
+            Assert.True(new[] { 4 }.SequenceEqual(jumped), $"超級跳躍打到 [{string.Join(",", jumped)}]");
 
             // 末世宣言五下：從落點朝中心，沒有人被打到。
             var rayHeading = ApocalypticRayHeading(landing);
             foreach (var time in ApocalypticRayTimes)
-                Assert.DoesNotContain(Numbers(), n => ApocalypticRayHits(At(n, time), landing, rayHeading));
+                Assert.False(Numbers().Any(n => ApocalypticRayHits(At(n, time), landing, rayHeading)), $"末世宣言 {time} 打到 [{string.Join(",", Numbers().Where(n => ApocalypticRayHits(At(n, time), landing, rayHeading)))}]");
 
             // CC：單數號阿爾法之劍、雙數號超級摧毀者衝擊，每一下只打到該編號。
             var cruiseChaser = WormholeCruiseChaser;
@@ -364,11 +379,11 @@ namespace Simulant.Tests
                     var heading = HeadingTo(cruiseChaser, target);
                     hit = Numbers().Where(n => ShockwaveArea.Contains(At(n, time), cruiseChaser, heading));
                 }
-                Assert.Equal(new[] { number }, hit);
+                Assert.True(new[] { number }.SequenceEqual(hit), $"{number} 號的 CC 打到 [{string.Join(",", hit)}]");
             }
 
             // 十字聖禮（+166.00）：至尊亞歷山大在南、面向北，沒有人被打到。
-            Assert.DoesNotContain(Numbers(), n => SacramentArea.Contains(At(n, 166.00), WormholeAlexander, WormholeAlexanderHeading));
+            Assert.False(Numbers().Any(n => SacramentArea.Contains(At(n, 166.00), WormholeAlexander, WormholeAlexanderHeading)), "十字聖禮打到人");
 
             // 懺悔水池：三輪依序 5、6 → 7、8 → 1、2，單數西池、雙數東池，其他人不在池裡。
             for (var round = 0; round < 3; round++)
@@ -378,7 +393,8 @@ namespace Simulant.Tests
                 foreach (var west in new[] { true, false })
                 {
                     var pool = ConfessionPool(west, westPoolSouth);
-                    Assert.Equal(new[] { ConfessionSoaker(round, west) }, Numbers().Where(n => area.Contains(At(n, time), pool, 0)));
+                    var soaked = Numbers().Where(n => area.Contains(At(n, time), pool, 0)).ToArray();
+                    Assert.True(new[] { ConfessionSoaker(round, west) }.SequenceEqual(soaked), $"第 {round + 1} 輪{(west ? "西" : "東")}池是 [{string.Join(",", soaked)}]");
                 }
             }
 

@@ -1,5 +1,6 @@
 using Simulant.Content.U5a.Data;
 using Simulant.Core;
+using Simulant.Game;
 using Simulant.Simulation.Mechanics;
 using Simulant.Simulation.Runtime;
 using System;
@@ -187,6 +188,13 @@ namespace Simulant.Content.U5a.Presets
                 return;
             Scene.Reveal(actor, World(position), heading);
             actor.SetTargetable(false);
+        }
+
+        /// <summary>設定模型狀態（ActorControl 0x3F；例如 P3 殘暴正義號的旋轉、P4 時間牢獄的完美亞歷山大）。實體不在時不送。</summary>
+        protected static void ModelState(SimActor actor, uint state)
+        {
+            if (actor != null && actor.IsActive)
+                actor.ActorControl(ActorControlCategory.SetModelState, state);
         }
 
         /// <summary>機制實體離場：停止讀條、隱藏、停到場外。不碰仇恨設定（機制實體不一定能跟隨一仇）。</summary>
