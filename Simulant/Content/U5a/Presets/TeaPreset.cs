@@ -941,7 +941,7 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 首領臺詞（規則 8：一律播放）。row 是 InstanceContentTextData 的列（24000～24018），
-        /// 時機〔記錄檔〕267 行（BattleTalk）的時間。文字與語音由遊戲讀表播放。
+        /// 時機〔記錄檔〕267 行（BattleTalk）的時間。用遊戲的對話框顯示文字（沒有語音，實戰也沒有）。
         /// </summary>
         protected void Say(uint row, uint nameId, SimActor speaker = null) => Scene.ShowDialogue(Self, row, nameId, speaker);
 

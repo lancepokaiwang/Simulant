@@ -981,7 +981,8 @@ namespace Simulant.Content.U5a.Presets
                     }
                 }
             }, "審判結晶實體出現");
-            // 〔記錄檔〕夏諾雅的喊話（0044）。沒有對應的 NpcYell 列，用聊天訊息顯示〔自訂〕。
+            // 〔記錄檔〕夏諾雅（BNpcName 9222）的喊話：266 行 NpcYell 9430「喵！」、9431「嗚喵～」。
+            // 模擬沒有夏諾雅的實體，也還沒有送 NpcYell 的做法，用聊天訊息顯示同樣的文字〔自訂〕。
             timeline.At(70.68, () => GameChat.SendEcho("夏諾雅：「喵！」", playSound: false), "夏諾雅喊話 1");
             timeline.At(71.0, () => GoAll(FlamethrowerPosition, 82.0), "時空潛行：大火炎放射站位");
             timeline.At(71.68, () => GameChat.SendEcho("夏諾雅：「嗚喵～」", playSound: false), "夏諾雅喊話 2");
