@@ -22,6 +22,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             先锋剑 = 9,
             暴乱剑 = 15,
             盾牌猛击 = 16,
+            // 繁中服分支新增：等級 80 的技能（絕亞）。模擬時角色同步到等級 80，遊戲送的是升級前的編號。
+            预警 = 17,
             战逃反应 = 20,
             壁垒 = 22,
             厄运流转 = 23,
@@ -33,6 +35,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             王权剑 = 3539,
             圣光幕帘 = 3540,
             深仁厚泽 = 3541,
+            盾阵 = 3542, // 繁中服分支新增：等級 82 起換成圣盾阵。
             全蚀斩 = 7381,
             干预 = 7382,
             圣灵 = 7384,
@@ -56,6 +59,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
 
         internal enum StatusId : ushort
         {
+            预警 = 74, // 繁中服分支新增（等級 80）
             战逃反应 = 76,
             壁垒 = 77,
             [KeepOnSimStart]
@@ -69,6 +73,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             武装 = 1176,
             圣光幕帘 = 1362,
             安魂祈祷 = 1368,
+            盾阵 = 1856, // 繁中服分支新增（等級 80）
             赎罪剑预备 = 1902,
             神圣魔法效果提高 = 2673,
             圣盾阵 = 2674,
@@ -104,6 +109,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 [(ActionId.圣光幕帘, StatusId.圣光幕帘)] = 0,
                 [(ActionId.日珥斩, StatusId.神圣魔法效果提高)] = 0,
                 [(ActionId.赎罪剑, StatusId.祈告剑预备)] = 0,
+                [(ActionId.盾阵, StatusId.盾阵)] = 0,
                 [(ActionId.圣盾阵, StatusId.圣盾阵)] = 0,
                 [(ActionId.圣盾阵, StatusId.骑士的坚守)] = 0,
                 [(ActionId.圣盾阵, StatusId.骑士的加护)] = 0,
@@ -298,6 +304,10 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     _武装戍卫Area = ActionArea.Cone(GetAction(request).EffectRange, 120);
                     _武装戍卫.ApplyAfterAction(main, player, 18, param: 0x1444, effectParam: 100);
                     break;
+                case ActionId.预警:
+                    // 繁中服分支新增：等級 80 的預警，減傷 30%、15 秒〔記錄檔〕絕亞 8 次都是 15 秒；效果參數照极致防御的寫法（256−減傷%）〔推論〕。
+                    main.AddStatus(player, StatusId.预警, 15, effectParam: 0xE2);
+                    break;
                 case ActionId.极致防御:
                     main.AddStatus(player, StatusId.极致防御, 15, effectParam: 0xD8);
                     main.AddStatus(player, StatusId.极致护盾, 15, breaksOnDamage: true);
@@ -313,6 +323,13 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 case ActionId.解除钢铁信念:
                     RemoveSourceStatus(player, main.EffectsFor(player), StatusId.钢铁信念);
                     break;
+                case ActionId.盾阵:
+                    // 繁中服分支新增：等級 80 的盾陣只有盾阵狀態（15%），6 秒〔記錄檔〕絕亞 23 次都是 6 秒。
+                    if (!TrySpendOath(player, request))
+                        return false;
+
+                    main.AddStatus(player, StatusId.盾阵, 6, effectParam: 0xF1, atSource: true);
+                    break;
                 case ActionId.圣盾阵:
                     if (!TrySpendOath(player, request))
                         return false;
@@ -326,7 +343,16 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                         return false;
 
                     // 铁壁或极致防御生效时，干预减伤由 10% 增至 20%。
-                    var enhanced = HasStatus(player, GeneralActions.StatusId.铁壁) || HasStatus(player, StatusId.极致防御);
+                    // 繁中服分支：等級 80 是鐵壁或預警。
+                    var enhanced = HasStatus(player, GeneralActions.StatusId.铁壁) || HasStatus(player, StatusId.极致防御) ||
+                        HasStatus(player, StatusId.预警);
+                    // 繁中服分支：等級 82 以下（強化干預的特性之前）只有干預本身，6 秒〔記錄檔〕絕亞 10 次都是 6 秒、
+                    // 沒有騎士的堅守與騎士的加護〔FF Logs〕15 場絕亞的受傷事件裡都沒有出現這兩個狀態。
+                    if (player.Level < 82)
+                    {
+                        main.AddStatus(target, StatusId.干预, 6, effectParam: enhanced ? (ushort)0xEC : (ushort)0xF6);
+                        break;
+                    }
                     main.AddStatus(target, StatusId.干预, 8, effectParam: enhanced ? (ushort)0xEC : (ushort)0xF6);
                     main.AddStatus(target, StatusId.骑士的坚守, 4, effectParam: 0xF6);
                     main.AddStatus(target, StatusId.骑士的加护, 12);

@@ -25,6 +25,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             迅连斩 = 16145,
             烈牙 = 16146,
             猛兽爪 = 16147,
+            // 繁中服分支新增：等級 80 的技能（絕亞）。模擬時角色同步到等級 80，遊戲送的是升級前的編號。
+            星云 = 16148, // 等級 92 起換成大星云
             恶魔杀 = 16149,
             凶禽爪 = 16150,
             极光 = 16151,
@@ -35,6 +37,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             穿目 = 16158,
             弓形冲波 = 16159,
             光之心 = 16160,
+            石之心 = 16161, // 繁中服分支新增：等級 82 起換成刚玉之心
             爆发击 = 16162,
             命运之环 = 16163,
             血壤 = 16164,
@@ -55,6 +58,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         {
             无情 = 1831,
             伪装 = 1832,
+            星云 = 1834, // 繁中服分支新增（等級 80）
             [KeepOnSimStart]
             王室亲卫 = 1833,
             极光 = 1835,
@@ -62,6 +66,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             音速破 = 1837,
             弓形冲波 = 1838,
             光之心 = 1839,
+            石之心 = 1840, // 繁中服分支新增（等級 80）
             撕喉预备 = 1842,
             裂膛预备 = 1843,
             穿目预备 = 1844,
@@ -299,6 +304,18 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddHits(hits);
                     foreach (var hit in hits)
                         main.AddStatus(hit.Target, StatusId.光之心, 15);
+                    break;
+                case ActionId.星云:
+                    // 繁中服分支新增：等級 80 的星雲，減傷 30%、15 秒〔記錄檔〕絕亞是 15 秒；回血是大星云才有。
+                    main.AddStatus(player, StatusId.星云, 15);
+                    break;
+                case ActionId.石之心:
+                    // 繁中服分支新增：等級 80 的石之心，減傷 15%、7 秒〔攻略〕；對隊友用時轉移自己的残暴弹，照刚玉之心。
+                    if (!TryGetPartyTarget(player, request, out target, allowSelf: true))
+                        return false;
+                    main.AddStatus(target, StatusId.石之心, 7);
+                    if (target != player && HasStatus(player, StatusId.残暴弹))
+                        main.AddStatus(target, StatusId.残暴弹, 30, breaksOnDamage: true);
                     break;
                 case ActionId.大星云:
                     main.AddStatus(player, StatusId.大星云, 15);

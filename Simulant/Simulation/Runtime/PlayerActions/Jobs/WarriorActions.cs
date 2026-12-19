@@ -20,12 +20,15 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             超压斧 = 41,
             暴风斩 = 42,
             死斗 = 43,
+            // 繁中服分支新增：等級 80 的技能（絕亞）。模擬時角色同步到等級 80，遊戲送的是升級前的編號。
+            复仇 = 44, // 等級 92 起換成戮罪
             暴风碎 = 45,
             飞斧 = 46,
             守护 = 48,
             战嚎 = 52,
             裂石飞环 = 3549,
             地毁人亡 = 3550,
+            原初的直觉 = 3551, // 繁中服分支新增：等級 82 起換成原初的血气
             泰然自若 = 3552,
             猛攻 = 7386,
             动乱 = 7387,
@@ -47,9 +50,11 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         internal enum StatusId : ushort
         {
             战栗 = 87,
+            复仇 = 89, // 繁中服分支新增（等級 80）
             [KeepOnSimStart]
             守护 = 91,
             死斗 = 409,
+            原初的直觉 = 735, // 繁中服分支新增（等級 80）
             原初的解放 = 1177,
             摆脱 = 1457,
             原初的勇猛 = 1857,
@@ -238,6 +243,14 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddHeal(player, 30000, atSource: true);
                     main.AddHoTDoT(player, StatusId.泰然自若, 15, 5000, isHealing: true);
                     break;
+                case ActionId.复仇:
+                    // 繁中服分支新增：等級 80 的復仇，減傷 30%、15 秒〔記錄檔〕絕亞是 15 秒。反擊傷害沒有做。
+                    main.AddStatus(player, StatusId.复仇, 15);
+                    break;
+                case ActionId.原初的直觉:
+                    // 繁中服分支新增：等級 80 的原初的直覺，減傷 10%、6 秒〔攻略〕；期間戰技命中回血，照原初的血气。
+                    main.AddStatus(player, StatusId.原初的直觉, 6, param: 400, atSource: true);
+                    break;
                 case ActionId.戮罪:
                     main.AddStatus(player, StatusId.戮罪, 15, param: 100);
                     _讨罪Granted = false;
@@ -252,6 +265,9 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     }
                     RemoveStatus(player, StatusId.战栗);
                     RemoveStatus(player, StatusId.戮罪);
+                    // 繁中服分支：等級 80 時摆脱消耗的是復仇與原初的直覺〔攻略〕。
+                    RemoveStatus(player, StatusId.复仇);
+                    RemoveStatus(player, StatusId.原初的直觉);
                     break;
                 case ActionId.原初的血气:
                     main.AddStatus(player, StatusId.原初的血气, 8, param: 400, atSource: true);
@@ -262,8 +278,12 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     if (!TryGetPartyTarget(player, request, out target))
                         return false;
                     main.AddStatus(target, StatusId.原初的武猛, 8, param: 100);
-                    main.AddStatus(target, StatusId.原初的血潮, 4);
-                    main.AddStatus(target, StatusId.原初的血烟, 20, breaksOnDamage: true);
+                    // 繁中服分支：等級 82 以下沒有原初的血潮與原初的血烟〔FF Logs〕15 場絕亞的受傷事件裡都沒有出現（原初的武猛有 282 次）。
+                    if (player.Level >= 82)
+                    {
+                        main.AddStatus(target, StatusId.原初的血潮, 4);
+                        main.AddStatus(target, StatusId.原初的血烟, 20, breaksOnDamage: true);
+                    }
                     main.AddStatus(target, StatusId.原初的勇猛, 8, param: 400, atSource: true);
                     break;
                 default:
@@ -292,6 +312,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             switch (status)
             {
                 case StatusId.原初的血气:
+                case StatusId.原初的直觉:
                 case StatusId.原初的勇猛:
                 case StatusId.原初的武猛:
                     if (result.IsWeaponskill)
