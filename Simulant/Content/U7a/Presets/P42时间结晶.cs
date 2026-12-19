@@ -1141,6 +1141,9 @@ namespace Simulant.Content.U7a.Presets
                     actor.SuspendBehavior(3600);
 
                 _host.LogSim($"[時間結晶] 流程結束，記錄 {_mistakes} 項失誤。點選停止可回收實體、頭標和場地標點。");
+                // 繁中服分支（2026-12-19，使用者回報連續練習第一輪演完後沒有開始第二輪）：本預設不繼承 U7aPreset，
+                // 演完要自己通知完成，連續練習才會接下一輪。
+                NotifyExerciseCompleted();
             }, "時間結晶流程結束");
 
             return timeline;

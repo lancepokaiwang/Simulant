@@ -20,6 +20,9 @@ namespace Simulant.Content.U7a.Presets
     [PhaseSelectionOrder(5.1)]
     internal sealed class P51光尘之剑 : U7aPreset
     {
+        /// <summary>繁中服分支（2026-12-19）：流程結束時自己呼叫 Complete()，基底不自動通知完成。</summary>
+        protected override bool CompletesItself => true;
+
         internal const int HelperCount = PandoraAutoAttack.NextHelperIndex + 12;
 
         public override PhaseData Phase => Scene.P5;

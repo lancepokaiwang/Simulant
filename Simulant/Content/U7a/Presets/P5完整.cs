@@ -20,6 +20,9 @@ namespace Simulant.Content.U7a.Presets
     [PhaseSelectionOrder(5.0)]
     internal class P5完整 : U7aPreset
     {
+        /// <summary>繁中服分支（2026-12-19）：流程結束時自己呼叫 Complete()，基底不自動通知完成。</summary>
+        protected override bool CompletesItself => true;
+
         public override PhaseData Phase => Scene.P5;
 
         public override string Name => "P5 完整";

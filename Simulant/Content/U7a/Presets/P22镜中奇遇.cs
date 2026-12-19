@@ -27,6 +27,9 @@ namespace Simulant.Content.U7a.Presets
     [PhaseSelectionOrder(2.2)]
     internal sealed class P22镜中奇遇 : U7aPreset
     {
+        /// <summary>繁中服分支（2026-12-19）：流程結束時自己呼叫 Complete()，基底不自動通知完成。</summary>
+        protected override bool CompletesItself => true;
+
         private static readonly int[] NearGroup = { 0, 1, 4, 5 };
         private static readonly int[] FarGroup = { 2, 3, 6, 7 };
 

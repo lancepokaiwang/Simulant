@@ -25,6 +25,9 @@ namespace Simulant.Content.U7a.Presets
     [PhaseSelectionOrder(1.9)]
     internal sealed class P1完整 : U7aPreset
     {
+        /// <summary>繁中服分支（2026-12-19）：流程結束時自己呼叫 Complete()，基底不自動通知完成。</summary>
+        protected override bool CompletesItself => true;
+
         public override string Name => "P1 完整";
         public override string Author => "Claude（串接現有預設）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 9);
