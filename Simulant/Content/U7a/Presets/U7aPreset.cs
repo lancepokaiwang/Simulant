@@ -275,8 +275,31 @@ namespace Simulant.Content.U7a.Presets
                 foreach (var shown in TransitionRevealed())
                     if (shown != null && shown.IsActive)
                         shown.EnableDraw();
-            PlayFromOrigin(FilterForReplaySeek(BuildExercise(), seekCut));
+            var exercise = FilterForReplaySeek(BuildExercise(), seekCut);
+            // 繁中服分支（2026-12-19，使用者回報 P4-2 連續練習第一輪演完後遲遲沒有開始第二輪）：
+            // 連續練習要等「這一輪已完成」（NotifyExerciseCompleted）才開始下一輪，但單一機制的預設大多演完不會呼叫 Complete()。
+            // 自己不呼叫 Complete() 的預設，在最後一個節點後 AutoCompleteDelay 秒自動通知完成（中途失敗時模擬已終止，不會執行到這裡）。
+            if (!CompletesItself)
+            {
+                var nodes = exercise.Snapshot();
+                var end = nodes.Length == 0 ? 0 : nodes.Max(node => node.Seconds);
+                exercise.At(end + AutoCompleteDelay, () =>
+                {
+                    if (!_complete)
+                        Complete();
+                }, "本輪演完，通知完成");
+            }
+            PlayFromOrigin(exercise);
         }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：預設自己在流程結束時呼叫 <see cref="Complete"/>（首領倒下、過本演出等，可能比最後一個節點晚）時覆寫成 true，
+        /// 基底就不在時間軸結束後自動通知完成。
+        /// </summary>
+        protected virtual bool CompletesItself => false;
+
+        /// <summary>繁中服分支（2026-12-19）：最後一個節點後多等幾秒才自動通知完成，讓排在節點之後的判定與演出先結束〔自訂〕。</summary>
+        private const double AutoCompleteDelay = 2;
 
         /// <summary>
         /// 繁中服分支：重播從段落開始時，照紀錄還原首領當時的仇恨順序（原本每段開場都是 MT 第一）。

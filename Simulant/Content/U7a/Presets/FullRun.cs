@@ -35,6 +35,9 @@ namespace Simulant.Content.U7a.Presets
     [PhaseSelectionOrder(5.95)]
     internal partial class 全程 : U7aPreset
     {
+        /// <summary>繁中服分支（2026-12-19）：流程結束時自己呼叫 Complete()，基底不自動通知完成。</summary>
+        protected override bool CompletesItself => true;
+
         public override PhaseData Phase => Scene.P1;
         public override string Name => "P1～P5 全程";
         public override string Author => "Claude（串接各階段的完整預設）";
