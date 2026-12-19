@@ -6,6 +6,7 @@ using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Runtime.PlayerActions;
 using Simulant.Simulation.Timeline;
 using System;
+using System.Collections.Concurrent;
 using System.Numerics;
 using System.Threading;
 using Job = Simulant.Game.FFCS.Client.Game.Character.Job;
@@ -24,6 +25,8 @@ namespace Simulant.Core
         private ActionRequest _lastActionRequest;
         private (EntityIdentity Player, uint Sequence, Vector2 Position)? _castOrigin;
         private (EntityIdentity Player, ActionRequest Request)? _pendingCast;
+        /// <summary>繁中服分支新增：這一輪已經警告過「沒有模擬效果」的技能編號（每個只記一次）。</summary>
+        private readonly ConcurrentDictionary<uint, byte> _unhandledWarned = new ConcurrentDictionary<uint, byte>();
 
         internal SimActionService(PluginHost host) => _host = host;
 
@@ -40,6 +43,7 @@ namespace Simulant.Core
                     return;
 
                 Volatile.Write(ref _encounterEntities, encounterEntities);
+                _unhandledWarned.Clear();
                 if (level.HasValue)
                 {
                     EnsureScheduler();
@@ -345,9 +349,18 @@ namespace Simulant.Core
             if (request.ActionType != ActionType.Action)
                 return;
 
-            if (request.Kind == ActionRequestKind.Normal && request.ActionId == SimEntityManager.GetInvulnerability(job).Action &&
-                !_entities.UseInvulnerability(_entities.Attach(player), request))
-                player.RejectActionResult(request, 582);
+            if (request.Kind == ActionRequestKind.Normal && request.ActionId == SimEntityManager.GetInvulnerability(job).Action)
+            {
+                if (!_entities.UseInvulnerability(_entities.Attach(player), request))
+                    player.RejectActionResult(request, 582);
+                return;
+            }
+
+            // 繁中服分支新增（2026-12-19）：按了外掛沒有模擬的技能時記一次警告，方便找出漏掉的技能
+            // （例如等級 80 的副本裡，遊戲送的是升級前的編號）。
+            if ((request.Kind == ActionRequestKind.Normal || request.Kind == ActionRequestKind.Ground ||
+                 request.Kind == ActionRequestKind.TargetedGround) && _unhandledWarned.TryAdd(request.ActionId, 0))
+                _host.LogWarning($"技能 {request.ActionId}（{job}）沒有模擬效果，按了不會有作用。");
         }
 
         private bool RejectLockedAction(Character player, ActionRequest request)
