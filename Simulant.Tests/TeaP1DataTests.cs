@@ -168,6 +168,35 @@ namespace Simulant.Tests
             }
         }
 
+        // ── 人偶的污染蒸氣 ──
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        [InlineData(6)]
+        [InlineData(7)]
+        public void Nobody_stands_in_two_vapor_circles(int missing)
+        {
+            // 繁中服分支（2026-12-18）：同時被兩隻人偶的污染蒸氣打到會光性爆雷爆炸，範圍內全滅。
+            // 〔記錄檔〕7 場的三次污染蒸氣都沒有人同時在兩個圈內。模擬的判定位置比實際晚（判定延遲 0.35～1 秒），
+            // 隊員起步又晚約 0.5 秒，所以檢查生效前 0～1.5 秒的位置；半徑 8.8 多留 0.5 米給到位的隨機範圍。
+            var dolls = TeaP1Data.DollCompass.Select(compass => TeaP1Data.Polar(compass, TeaP1Data.DollRadius)).ToArray();
+            foreach (var vapor in TeaP1Data.VaporAt)
+                for (var lag = 0.0; lag <= 1.5 + 1e-9; lag += 0.05)
+                {
+                    var party = Party(vapor - lag, missing);
+                    foreach (var slot in Slots)
+                    {
+                        var circles = dolls.Count(doll => Vector2.Distance(doll, party[slot]) <= 8.8f + 0.5f);
+                        Assert.True(circles <= 1, $"M={missing}：{vapor} 秒的污染蒸氣（提早 {lag:0.00} 秒）時 slot {slot} 在 {circles} 個圈內，位置 {party[slot]}。");
+                    }
+                }
+        }
+
         [Fact]
         public void Dodge_leaves_the_fan_with_margin()
         {
