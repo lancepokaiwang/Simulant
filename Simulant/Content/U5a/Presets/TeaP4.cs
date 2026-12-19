@@ -1410,6 +1410,8 @@ namespace Simulant.Content.U5a.Presets
             /// <summary>分攤至少要幾人（0 為不限）與應該在裡面的人。</summary>
             internal int Minimum;
             internal int[] Expected = new int[0];
+            /// <summary>只有中心的人自己吃時發動的懲罰全場技能（群體斷罪→逃逸之罪）；null 為沒有。</summary>
+            internal ActionId? SoloPenalty;
         }
 
         private Zone SpreadZone(string name, ActionId action, int owner, float radius)
@@ -1429,7 +1431,9 @@ namespace Simulant.Content.U5a.Presets
         {
             var area = new AreaMechanic(name, ActionArea.Circle(radius), centerSlot: owner) { FailureSeverity = MechanicFailureSeverity.Warning };
             area.Visual = visual ?? (result => Scene.TargetEffect(action, owner, result.HitActors));
-            return new Zone { Area = area, Owner = owner, Minimum = minimum, Expected = expected };
+            // 繁中服分支（2026-12-18，使用者決定照攻略）：〔攻略：灰機〕群體斷罪只有一人吃時發動逃逸之罪（全場＋傷害降低），那個人陣亡。
+            var solo = action == ActionId.群體斷罪 ? ActionId.逃逸之罪 : (ActionId?)null;
+            return new Zone { Area = area, Owner = owner, Minimum = minimum, Expected = expected, SoloPenalty = solo };
         }
 
         /// <summary>同一刻結算的一組範圍：先全部判定、播放演出，再一次處理命中（同時被兩個範圍打到也算失誤）。</summary>
@@ -1448,6 +1452,8 @@ namespace Simulant.Content.U5a.Presets
         {
             var hits = new Dictionary<int, int>();
             var wrong = new Dictionary<int, string>();
+            var lethal = new Dictionary<int, string>();
+            var penalties = new List<ActionId>();
             for (var i = 0; i < zones.Length && i < result.Children.Count; i++)
             {
                 var child = result.Children[i];
@@ -1460,6 +1466,16 @@ namespace Simulant.Content.U5a.Presets
                     hits[slot] = hits.TryGetValue(slot, out var count) ? count + 1 : 1;
                     if (zone.Allowed != null && !zone.Allowed(slot) && !wrong.ContainsKey(slot))
                         wrong[slot] = zone.WrongReason ?? $"被{name}打到。";
+                }
+                if (zone.SoloPenalty != null && zone.Minimum >= 2 && slots.Length == 1)
+                {
+                    // 一人吃：那個人陣亡（規則 3）〔推論：灰機寫分攤共約 8.5 萬，一人吃遠超過血量〕，另外發動懲罰全場技能〔攻略：灰機〕。
+                    lethal[slots[0]] = $"{Roles[zone.Owner]} 的{name}只有一人吃（需要 {zone.Minimum} 人），發動{zone.SoloPenalty}（全場傷害＋傷害降低）。";
+                    penalties.Add(zone.SoloPenalty.Value);
+                    var absent = zone.Expected.Where(IsAlive).Except(slots).ToArray();
+                    if (absent.Length != 0)
+                        Report(MechanicError.Rule(name, absent, $"沒有進 {Roles[zone.Owner]} 的分攤。").WithAttribution(absent));
+                    continue;
                 }
                 if (zone.Minimum > 0 && slots.Length < zone.Minimum)
                 {
@@ -1475,7 +1491,17 @@ namespace Simulant.Content.U5a.Presets
             foreach (var pair in hits.Where(pair => pair.Value > 1).ToArray())
                 if (!wrong.ContainsKey(pair.Key))
                     wrong[pair.Key] = $"同時被兩個{name}打到。";
-            ApplyHits(name, kind, source, statuses, hits.Keys.ToArray(), wrong, new Dictionary<int, string>());
+            // 逃逸之罪和群體斷罪同時結算〔推論〕：只有結算前就有魔法受傷加重的人會被逃逸之罪打死。
+            var vulnerableBefore = new HashSet<int>(AliveSlots.Where(slot => HasTypedVulnerability(slot, HitKind.Magic)));
+            ApplyHits(name, kind, source, statuses, hits.Keys.ToArray(), wrong, lethal);
+            foreach (var penalty in penalties)
+            {
+                var everyone = AliveSlots.ToArray();
+                if (source != null)
+                    source.ExecuteActionEffect(penalty, source, null, everyone.Select(Member));
+                // 逃逸之罪當作魔法傷害〔推論：群體斷罪附加的是魔法受傷加重〕：只看魔法受傷加重與受傷加重。
+                PenaltyRaidwide(everyone, source, slot => vulnerableBefore.Contains(slot));
+            }
         }
 
         /// <summary>

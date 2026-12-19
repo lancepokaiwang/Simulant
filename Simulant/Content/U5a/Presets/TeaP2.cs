@@ -885,14 +885,28 @@ namespace Simulant.Content.U5a.Presets
             var hit = AliveSlots.ToArray();
             var helper = Helper(HelperPenalty, Center);
             helper.ExecuteActionEffect(water ? ActionId.懲戒波 : ActionId.懲戒雷, helper, null, Actors(hit));
-            PenaltyRaidwide(hit);
+            PenaltyRaidwide(hit, Brute);
         }
 
-        /// <summary>全場的懲罰傷害（懲戒波、懲戒雷、地雷大爆炸）：身上有易傷的人陣亡（規則 2），其他人附加傷害降低。</summary>
-        private void PenaltyRaidwide(int[] hit)
+        /// <summary>
+        /// 分攤只有持有者一人吃（繁中服分支，2026-12-18，使用者決定照攻略）：〔攻略：灰機〕壓縮只有一人處理時發動懲戒波／懲戒雷
+        /// （全場約 3.5 萬＋3 分鐘傷害降低）。持有者陣亡（規則 3）〔推論〕：灰機寫水分攤 2 人時每人約 4 萬，一人吃推估約 8 萬，
+        /// 再加懲戒波，遠超過 7.3 的血量（非坦克約 3 萬、坦克約 4.6 萬〔FF Logs〕）；雷一人吃的傷害攻略沒寫，比照水。
+        /// 和攻略不同：灰機、CGW 寫一人吃時原持有者繼續拿壓縮；這裡持有者陣亡，所以這一條不再傳下去。
+        /// </summary>
+        private void SoloCompression(bool water, int holder)
         {
-            Kill(hit.Where(HasVulnerability).ToArray());
-            ApplyDamageDown(hit.Where(IsAlive).ToArray(), Brute);
+            if (_phaseOver)
+                return;
+            var name = water ? "懲戒波" : "懲戒雷";
+            var element = water ? "水" : "雷";
+            Report(MechanicError.Rule(name, new[] { holder }, $"{element}屬性壓縮只有持有者一人處理，發動{name}（全場傷害＋傷害降低）。")
+                .WithAttribution(new[] { holder }));
+            Kill(new[] { holder });
+            var hit = AliveSlots.ToArray();
+            var helper = Helper(HelperPenalty, Center);
+            helper.ExecuteActionEffect(water ? ActionId.懲戒波 : ActionId.懲戒雷, helper, null, Actors(hit));
+            PenaltyRaidwide(hit, Brute);
         }
 
         /// <summary>
@@ -938,6 +952,11 @@ namespace Simulant.Content.U5a.Presets
             var element = water ? "水" : "雷";
             var resistance = water ? StatusId.水屬性耐性大幅降低_860 : StatusId.雷屬性耐性大幅降低;
             var hit = result.Participants.Select(member => member.Slot).ToArray();
+            if (hit.Length == 1 && hit[0] == holder)
+            {
+                ScheduleAtOrNow(Now + 0.1, () => SoloCompression(water, holder), water ? "懲戒波（一人處理）" : "懲戒雷（一人處理）");
+                return;
+            }
             foreach (var slot in hit)
                 if (HasStatus(slot, resistance))
                     PunishHit(slot, name, $"身上有{element}屬性耐性大幅降低又吃到{name}。", Brute, lethal: true);
@@ -1036,7 +1055,11 @@ namespace Simulant.Content.U5a.Presets
                 CastFrom(Actor(ChakramKeys[i]), ActionId.雷射戰輪, ChakramCastTime, ChakramHeading(_plan.Chakrams, i, _plan.ChakramJitter[i]));
         }
 
-        /// <summary>雷射戰輪〔遊戲資料〕從戰輪沿面向的長方形，長 73、寬 6（〔BossMod〕）。記錄檔 0 人命中，打到的人照被機制打到處罰。</summary>
+        /// <summary>
+        /// 雷射戰輪〔遊戲資料〕從戰輪沿面向的長方形，長 73、寬 6（〔BossMod〕）。記錄檔 0 人命中。
+        /// 繁中服分支（2026-12-18，使用者決定照攻略）：打到就陣亡（規則 3）。〔攻略：灰機〕約 9 萬並擊退，CGW 寫致死；
+        /// 7.3 非坦克約 3 萬血、坦克約 4.6 萬血〔FF Logs〕，FF Logs 7.3 的戰報 102 次有人被它打死，95 次只死一人。
+        /// </summary>
         private void ResolveChakrams()
         {
             for (var i = 0; i < 2; i++)
@@ -1048,7 +1071,7 @@ namespace Simulant.Content.U5a.Presets
                 var heading = ChakramHeading(_plan.Chakrams, i, _plan.ChakramJitter[i]);
                 var hits = Inside(position => InRectangle(origin, heading, ChakramLength, ChakramHalfWidth, position));
                 chakram.ExecuteActionEffect(ActionId.雷射戰輪, chakram, heading, Actors(hits));
-                PunishAll(hits, "雷射戰輪", "站在雷射戰輪的直線上。", chakram);
+                PunishAll(hits, "雷射戰輪", "站在雷射戰輪的直線上（約 9 萬，遠超過血量）。", chakram, lethal: true);
             }
         }
 
@@ -1214,7 +1237,7 @@ namespace Simulant.Content.U5a.Presets
             var hit = AliveSlots.ToArray();
             foreach (var i in left)
                 Scene.PointEffect(HelperMine + i, ActionId.地雷大爆炸, _mines[i], 0, Actors(hit));
-            PenaltyRaidwide(hit);
+            PenaltyRaidwide(hit, Brute);
         }
 
         /// <summary>寒冰飛彈給一名坦克、計數給兩名 DPS〔記錄檔〕（各自隨機〔推論〕）；原定的人已陣亡時改選。</summary>
@@ -1241,7 +1264,9 @@ namespace Simulant.Content.U5a.Presets
         private void ResolveEnumerationAndIce()
         {
             EnumerationGroups(_plan.Enumeration[0], _plan.Enumeration[1], out var north, out var south);
-            for (var i = 0; i < 2; i++)
+            // 繁中服分支（2026-12-18）：〔攻略：灰機〕同一人同時在兩個圈裡，兩個圈內的人全部即死。
+            var overlapped = EnumerationOverlap(_plan.Enumeration, PartyPosition);
+            for (var i = 0; i < 2 && !overlapped; i++)
             {
                 var marked = _plan.Enumeration[i];
                 if (marked < 0 || !IsAlive(marked))
@@ -1283,6 +1308,30 @@ namespace Simulant.Content.U5a.Presets
             if (!_freezeOk)
                 Report(MechanicError.Rule("寒冰飛彈", new[] { ice }, FormattableString.Invariant(
                     $"離活水之怒① {distance:0.0} 米，超過 10 米，沒有凍成冰牢（之後的螺旋槳強風無處可躲）。")).WithAttribution(new[] { ice }));
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-18，使用者決定照攻略）：〔攻略：灰機〕同一人同時在兩個計數的圈裡，兩個圈內的人全部即死。
+        /// 有重疊時播放演出並處死，回傳 true（不再做一般的人數判定）。
+        /// </summary>
+        private bool EnumerationOverlap(int[] marked, Func<int, Vector2> position)
+        {
+            if (marked.Length < 2 || marked.Any(slot => slot < 0 || !IsAlive(slot)))
+                return false;
+            var rings = marked.Select(owner =>
+            {
+                var center = position(owner);
+                return Inside(point => Vector2.Distance(point, center) <= EnumerationRadius);
+            }).ToArray();
+            var both = rings[0].Intersect(rings[1]).ToArray();
+            if (both.Length == 0)
+                return false;
+            for (var i = 0; i < 2; i++)
+                Scene.TargetEffect(ActionId.計數, marked[i], Actors(rings[i]), HelperEnumeration + i);
+            Report(MechanicError.Rule("計數", both, $"{string.Join("、", both.Select(slot => Roles[slot]))} 同時在兩個計數的圈裡，兩個圈內的人全部陣亡。")
+                .WithAttribution(both));
+            Kill(rings[0].Union(rings[1]));
+            return true;
         }
 
         private void FreezeRage()

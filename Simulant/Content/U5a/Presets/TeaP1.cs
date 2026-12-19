@@ -819,12 +819,15 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 污染蒸氣（四隻人偶的圓形，半徑 8.8）：〔記錄檔〕每場都有 1～3 人被打到（傷害 0～2.4k），沒有後續效果，不算失誤；
         /// 打到的人附加光性爆雷 4.96 秒，身上有易傷時陣亡（規則 2）。
+        /// 繁中服分支（2026-12-18，使用者決定照攻略）：同一次被兩隻以上人偶的圈打到、或身上還有光性爆雷又被打到，光性爆雷疊到 2 層，
+        /// 以那個人為中心發動污染蒸氣（481F，Exhaust），範圍內的人全部陣亡〔攻略：灰機、CGW；FF Logs 7.3 的戰報裡 481F 一次死 1～8 人〕。
+        /// 範圍取技能表，取不到用 8.8 米〔推論：同人偶的污染蒸氣〕；有無敵的人不死。
         /// </summary>
         private void Vapor()
         {
             if (_defeated)
                 return;
-            var hit = new HashSet<int>();
+            var count = new Dictionary<int, int>();
             for (var i = 0; i < DollKeys.Length; i++)
             {
                 var doll = Doll(i);
@@ -834,11 +837,30 @@ namespace Simulant.Content.U5a.Presets
                 var area = AreaOf(ActionId.污染蒸氣, doll.Entity.HitboxRadius, null, ActionArea.Circle(8.8f));
                 var hits = HitSlots(area, origin, 0);
                 doll.ExecuteActionEffect((uint)ActionId.污染蒸氣, doll, null, Actors(hits), 8, 0.6f);
-                hit.UnionWith(hits);
+                foreach (var slot in hits)
+                    count[slot] = (count.TryGetValue(slot, out var n) ? n : 0) + 1;
             }
-            foreach (var slot in hit.OrderBy(slot => slot))
+            var exhausted = count.Keys.Where(slot => count[slot] >= 2 || HasStatus(slot, StatusId.光性爆雷)).OrderBy(slot => slot).ToArray();
+            foreach (var slot in count.Keys.Except(exhausted).OrderBy(slot => slot))
                 if (Hit(slot, "污染蒸氣", Doll(0), null, water: false))
                     Status(slot, StatusId.光性爆雷, TeaP1Data.VaporStatusSeconds, Doll(0));
+            foreach (var slot in exhausted)
+                Exhaust(slot, count[slot]);
+        }
+
+        /// <summary>光性爆雷 2 層：以那個人為中心的污染蒸氣（481F），範圍內的人（含自己）陣亡，有無敵的不死。</summary>
+        private void Exhaust(int slot, int hitCount)
+        {
+            if (_defeated || !IsAlive(slot))
+                return;
+            var center = Scene.Party[slot].JudgementPosition;
+            var area = AreaOf(ActionId.污染蒸氣_481F, 0, null, ActionArea.Circle(8.8f));
+            var hits = HitSlots(area, center, 0);
+            Doll(0).ExecuteActionEffect((uint)ActionId.污染蒸氣_481F, Scene.Party[slot], null, Actors(hits), 8, 0.6f);
+            var why = hitCount >= 2 ? $"同時站在 {hitCount} 隻人偶的污染蒸氣裡" : "身上還有光性爆雷又被污染蒸氣打到";
+            Report(MechanicError.Rule("光性爆雷", new[] { slot }, $"{why}，光性爆雷疊到 2 層爆炸，範圍內的人全部陣亡。")
+                .WithAttribution(new[] { slot }));
+            Kill(hits.Where(hit => !Scene.Party[hit].JudgementInvulnerable).ToArray());
         }
 
         // ── 栓塞 ──

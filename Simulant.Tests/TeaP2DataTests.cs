@@ -1,4 +1,4 @@
-using Simulant.Content.U5a.Data;
+﻿using Simulant.Content.U5a.Data;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -293,7 +293,13 @@ namespace Simulant.Tests
             /// 某人在某個時間的位置（同 TeaP2Motion：跑速 6 米／秒，來不及到位時衝刺 7.8 米／秒）。
             /// 模擬隊員（含示範模式的替身）的判定位置就是實際位置；只有本人操作的角色有判定延遲。
             /// </summary>
-            internal Vector2 PositionAt(int slot, double time) => Motion.PositionAt(slot, time);
+            internal Vector2 PositionAt(int slot, double time) => Motion.PositionAt(slot, time, Lag);
+
+            /// <summary>
+            /// 實際執行的起步延遲（2026-12-18）：規劃用 TeaP2Motion.StartLag，驗證時改用別的延遲，
+            /// 確認實際移動比預測早或晚一點時仍不會碰到（重播量到 0.40～0.51 秒）。
+            /// </summary>
+            internal double Lag = TeaP2Motion.StartLag;
         }
 
         /// <summary>把非判決推進到 before 之前的最後一次判定（同 TeaP2.StartNisi 與 TickNisi；+133.23 全部清除）。</summary>
@@ -327,9 +333,9 @@ namespace Simulant.Tests
         private const float Separation = 2.3f;
 
         /// <summary>照時間軸跑完整個 P2 的走位（同 TeaP2.RunStage：每段開始時用當下的非判決與位置建立、規劃）。</summary>
-        private static Run Simulate(TeaP2Plan plan)
+        private static Run Simulate(TeaP2Plan plan, double lag = TeaP2Motion.StartLag)
         {
-            var run = new Run { Plan = plan, Context = new TeaP2Context(plan) };
+            var run = new Run { Plan = plan, Context = new TeaP2Context(plan), Lag = lag };
             var context = run.Context;
             context.LiquidRage1 = context.Prison = context.Rounds[0].Spots[context.Rounds[0].Water[0]];
             context.LiquidRage2 = context.Rounds[1].Spots[context.Rounds[1].Water[0]];
@@ -337,7 +343,7 @@ namespace Simulant.Tests
             var positions = Enumerable.Range(0, 8).Select(slot => RingSpot(slot, OpeningRadius)).ToArray();
             run.Motion = context.Motion = new TeaP2Motion(positions, 0);
             var now = 0.0;
-            context.Position = slot => run.Motion.PositionAt(slot, now);
+            context.Position = slot => run.PositionAt(slot, now);
             for (var id = 0; id < Stages.Length; id++)
             {
                 now = Stages[id].Start;
@@ -538,13 +544,19 @@ namespace Simulant.Tests
         /// 照走位途中的位置模擬整段非判決（每 0.1 秒，同 TeaP2.TickNisi）：不同字母的兩人不會靠到傳遞距離內
         /// （〔攻略〕不同非判決的兩人碰到會一起陣亡），走位規劃都找得到路線，終審閉庭時每個人的非判決都和判決相同。
         /// </summary>
-        [Fact]
-        public void Different_nisi_never_meet_and_everyone_ends_with_their_judgment()
+        [Theory]
+        [InlineData(TeaP2Motion.StartLag)]
+        // 2026-12-18 使用者回報水雷①時 H2 與 D3 碰到陣亡：實際起步比預測晚。重播量到的等效延遲 0.40～0.51 秒，前後各多驗一點。
+        [InlineData(0.35)]
+        [InlineData(0.40)]
+        [InlineData(0.45)]
+        [InlineData(0.55)]
+        public void Different_nisi_never_meet_and_everyone_ends_with_their_judgment(double lag)
         {
             var problems = new List<string>();
             foreach (var plan in Plans(19, 200))
             {
-                var run = Simulate(plan);
+                var run = Simulate(plan, lag);
                 problems.AddRange(run.Clashes);
                 problems.AddRange(run.Unresolved);
                 for (var slot = 0; slot < 8; slot++)

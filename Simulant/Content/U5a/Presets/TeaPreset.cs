@@ -696,6 +696,18 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
+        /// 全場的懲罰傷害（懲戒波、懲戒雷、地雷大爆炸、強制告解、逃逸之罪）：身上有易傷的人陣亡（規則 2），其他人附加傷害降低
+        /// 〔攻略：灰機，這幾招都是全場傷害＋3 分鐘 50% 傷害降低〕。vulnerable 決定什麼算易傷（P4 只看同種的受傷加重）；null 為任何易傷。
+        /// 繁中服分支（2026-12-18）：原本是 P2 私有的方法，搬到共用基底給 P3、P4 用。
+        /// </summary>
+        protected void PenaltyRaidwide(IEnumerable<int> hit, SimActor source, Func<int, bool> vulnerable = null)
+        {
+            var slots = hit.Where(IsAlive).Distinct().ToArray();
+            Kill(slots.Where(vulnerable ?? HasVulnerability).ToArray());
+            ApplyDamageDown(slots.Where(IsAlive).ToArray(), source);
+        }
+
+        /// <summary>
         /// 回報一次失誤並執行處罰（規則同絕伊甸 U7aPreset.Report）：
         /// 致命失誤——被打到的人與造成失誤的人陣亡，模擬繼續，全員陣亡才結束；
         /// 非致命失誤——被打到的人身上已有易傷就陣亡，否則附加易傷與傷害降低（規則 2）。

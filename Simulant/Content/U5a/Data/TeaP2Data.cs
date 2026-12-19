@@ -105,6 +105,17 @@ namespace Simulant.Content.U5a.Data
     {
         internal const double RunSpeed = 6, SprintSpeed = 7.8;
 
+        /// <summary>
+        /// 下指令到以全速移動的等效延遲〔自訂，依模擬重播量測〕（繁中服分支，2026-12-18）：
+        /// 使用者回報水雷①時 H2（α）與 D3（β）碰到陣亡。重播檔的位置顯示：起步後要加速，巡航約每秒 5.8 米，
+        /// 12.6 米走了 2.5 秒（預測 2.1 秒）；各次量到的等效延遲 0.40～0.51 秒。原本的預測沒有這段，
+        /// H2 只被排晚 0.3 秒出發讓 D3 先過，實際上兩人在途中相遇。
+        /// 取 0.5 秒：單元測試掃描過，規劃用 0.5 秒時實際延遲 0.35～0.55 秒都不會碰到（涵蓋量到的範圍）；用 0.45 秒時實際晚到 0.48 秒以上就會有少數組合碰到。
+        /// 加了延遲之後，各段的到位時限也一起往後移（見 StagePlanner.Choose），實際的到位時間和以前一樣。
+        /// 已知限制：傳遞的先後靠字母到期的時間，實際延遲到 0.6 秒以上時，少數組合在傳遞③、④會拿錯字母。
+        /// </summary>
+        internal const double StartLag = 0.5;
+
         private sealed class Leg
         {
             internal double Depart, Speed;
@@ -157,14 +168,20 @@ namespace Simulant.Content.U5a.Data
         /// <summary>照跑速來不及在 arrive 到位就衝刺（同 SimActorBehaviorController.TrySprint）。</summary>
         internal static double Speed(float length, double depart, double arrive) => length / RunSpeed > arrive - depart + 1e-9 ? SprintSpeed : RunSpeed;
 
-        internal Vector2 PositionAt(int slot, double time)
+        internal Vector2 PositionAt(int slot, double time) => PositionAt(slot, time, StartLag);
+
+        /// <summary>同 PositionAt，但起步延遲用 lag（單元測試用不同的延遲模擬實際執行）。</summary>
+        internal Vector2 PositionAt(int slot, double time, double lag)
         {
             var legs = _legs[slot];
             for (var i = legs.Count - 1; i >= 0; i--)
                 if (legs[i].Depart <= time + 1e-9)
-                    return Along(legs[i].Path, (float)((time - legs[i].Depart) * legs[i].Speed));
+                    return Along(legs[i].Path, (float)(Travelled(time - legs[i].Depart, lag) * legs[i].Speed));
             return legs.Count > 0 ? legs[0].Path[0] : TeaP2Data.Center;
         }
+
+        /// <summary>出發後 elapsed 秒實際移動的秒數（扣掉起步延遲）。</summary>
+        internal static double Travelled(double elapsed, double lag = StartLag) => Math.Max(0, elapsed - lag);
 
         /// <summary>最後一次移動到位的時間。</summary>
         internal double EndOf(int slot)
@@ -173,7 +190,7 @@ namespace Simulant.Content.U5a.Data
             if (legs.Count == 0)
                 return double.MinValue;
             var last = legs[legs.Count - 1];
-            return last.Depart + last.Length / last.Speed;
+            return last.Depart + (last.Length > 0 ? StartLag : 0) + last.Length / last.Speed;
         }
 
         internal static float Length(IReadOnlyList<Vector2> path)
@@ -1521,7 +1538,7 @@ namespace Simulant.Content.U5a.Data
                 hit = new Hit { Other = -2, Travelled = -1 };
                 var length = TeaP2Motion.Length(path);
                 var speed = TeaP2Motion.Speed(length, depart, _stage.Arrive);
-                var arrival = depart + length / speed;
+                var arrival = depart + (length > 0 ? TeaP2Motion.StartLag : 0) + length / speed;
                 if (arrival > latest + 1e-6)
                     return false;
                 var end = Math.Max(arrival, _stage.Arrive);
@@ -1531,13 +1548,13 @@ namespace Simulant.Content.U5a.Data
                 end = Math.Min(end + PlanHold, _stage.Arrive + PlanHorizon);
                 var lag = _context.JudgementLag(slot);
                 Vector2 PositionAt(double time)
-                    => time < depart ? _motion.PositionAt(slot, time) : TeaP2Motion.Along(path, (float)((time - depart) * speed));
+                    => time < depart ? _motion.PositionAt(slot, time) : TeaP2Motion.Along(path, (float)(TeaP2Motion.Travelled(time - depart) * speed));
                 for (var step = 0; ; step++)
                 {
                     var time = _stage.Start + step * PlanStep;
                     if (time > end + 1e-9)
                         break;
-                    var travelled = time < depart ? -1f : (float)((time - depart) * speed);
+                    var travelled = time < depart ? -1f : (float)(TeaP2Motion.Travelled(time - depart) * speed);
                     var self = PositionAt(time);
                     var judged = lag > 0 ? PositionAt(time - lag) : self;
                     foreach (var hazard in _hazards)
@@ -1573,7 +1590,10 @@ namespace Simulant.Content.U5a.Data
             {
                 var basePath = Full(slot, depart, points);
                 var baseLength = TeaP2Motion.Length(basePath);
-                var latest = Math.Max(_stage.Deadline, depart + baseLength / TeaP2Motion.Speed(baseLength, depart, _stage.Arrive) + PlanSlack);
+                // 繁中服分支（2026-12-18）：各段的到位時限是照「立刻全速出發」訂的，實際移動本來就晚 StartLag 到位（加入 StartLag 之前在遊戲裡也是這樣），
+                // 所以時限一起往後移，只讓位置預測變準，不改變實際的到位時間。
+                var latest = Math.Max(_stage.Deadline + TeaP2Motion.StartLag,
+                    depart + TeaP2Motion.StartLag + baseLength / TeaP2Motion.Speed(baseLength, depart, _stage.Arrive) + PlanSlack);
                 if (Check(slot, basePath, depart, latest, out var hit))
                     return (points, depart);
                 foreach (var delay in ShortDelays)

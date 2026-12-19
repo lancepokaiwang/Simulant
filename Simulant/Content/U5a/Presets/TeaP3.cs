@@ -1452,7 +1452,11 @@ namespace Simulant.Content.U5a.Presets
                     CastFrom(Actor(ChakramKey(i)), ActionId.雷射戰輪, (float)remaining, SteamChakrams[i].Heading);
         }
 
-        /// <summary>雷射戰輪（4855，矩形長 70、寬 6）：兩條直線。記錄檔 n=0，傷害沒有記錄，照非致命失誤處罰（規則 2）〔推論〕。</summary>
+        /// <summary>
+        /// 雷射戰輪（4855，矩形長 70、寬 6）：兩條直線。記錄檔 n=0。
+        /// 繁中服分支（2026-12-18，使用者決定照攻略）：打到就陣亡（規則 3）。〔攻略：灰機〕約 9 萬並擊退，CGW 寫致死；
+        /// 7.3 非坦克約 3 萬血、坦克約 4.6 萬血〔FF Logs〕。原本照非致命失誤處罰〔推論〕。
+        /// </summary>
         private void SteamLasers()
         {
             var positions = RelativePositions();
@@ -1464,7 +1468,7 @@ namespace Simulant.Content.U5a.Presets
                 if (chakram != null && chakram.IsActive)
                     chakram.ExecuteActionEffect(ActionId.雷射戰輪, chakram, heading, PartyActors(hits));
                 foreach (var slot in hits)
-                    TakeStrayHit(slot, "雷射戰輪", "站在雷射戰輪的直線上。", HitKind.Default, chakram);
+                    TakeStrayHit(slot, "雷射戰輪", "站在雷射戰輪的直線上（約 9 萬，遠超過血量）。", HitKind.Default, chakram, lethal: true);
             }
         }
 
@@ -1529,7 +1533,9 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 罪惡感（懺悔水池，4869／4868／4867，半徑 8／6／3）：該輪的編號踩自己的池〔記錄檔：5、6 → 7、8 → 1、2，單數西池、雙數東池〕，
         /// 附加魔法受傷加重 10 秒＋受傷加重 3 秒。易傷致死的例外見 <see cref="TeaP3Data.IsLethal"/>（Confession）。
-        /// 沒人踩的後果記錄檔沒有，只回報失誤〔推論〕。
+        /// 沒人踩：繁中服分支（2026-12-18，使用者決定照攻略）發動強制告解（全體＋3 分鐘傷害降低）〔攻略：灰機〕，
+        /// 身上有魔法受傷加重或受傷加重的人陣亡（魔法傷害，同罪惡感的例外）；CGW、MR 寫團滅，FF Logs 7.3 的戰報裡強制告解一次死 1～7 人。
+        /// 原本只回報失誤〔推論〕。
         /// </summary>
         private void Confession(int round)
         {
@@ -1553,8 +1559,11 @@ namespace Simulant.Content.U5a.Presets
                 if (hits.Length == 0)
                 {
                     var blamed = soaker >= 0 ? new[] { soaker } : Array.Empty<int>();
-                    Report(MechanicError.Rule("罪惡感", blamed, $"{side}邊的懺悔水池沒人踩（該踩的是 {number} 號；後果記錄檔沒有，只回報）。")
+                    Report(MechanicError.Rule("強制告解", blamed, $"{side}邊的懺悔水池沒人踩（該踩的是 {number} 號），發動強制告解（全體傷害＋傷害降低）。")
                         .WithAttribution(blamed));
+                    var everyone = AliveSlots.ToArray();
+                    Scene.PointEffect(west ? 4 : 5, ActionId.強制告解, World(pool), 0, PartyActors(everyone));
+                    PenaltyRaidwide(everyone, ap, slot => LethalVulnerability(slot, HitKind.Confession));
                     continue;
                 }
                 JudgeHits(hits, soaker, "罪惡感", $"不是這一輪該踩{side}池的人（該踩的是 {number} 號）。", HitKind.Confession, ap, apply);
@@ -1596,24 +1605,41 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 計數（4850，圓 5 米）：每個圈要正好 3 人〔攻略：consolegameswiki；BossMod：3～3 人〕。記錄檔成功時 n=0，
-        /// 人數不對的傷害沒有記錄，圈內的人照非致命失誤處罰〔推論〕。
+        /// 計數（4850，圓 5 米）：每個圈要正好 3 人〔攻略：consolegameswiki；BossMod：3～3 人〕。記錄檔成功時 n=0。
+        /// 繁中服分支（2026-12-18，使用者決定照攻略）：人數不是 3、或同一人同時在兩個圈裡，圈內的人全部陣亡〔攻略：灰機、MR、CGW；
+        /// P2 記錄檔第 7 次 2 人時 9,999,999〕；人數對了，身上有易傷的人陣亡（規則 2，同 P2）。原本照非致命失誤處罰〔推論〕。
         /// </summary>
         private void Enumeration()
         {
             var positions = RelativePositions();
+            var rings = new int[2][];
+            for (var i = 0; i < 2; i++)
+            {
+                var marked = _enumerationTargets[i];
+                rings[i] = IsAlive(marked) ? Hits(EnumerationArea, positions[marked].Value, 0, positions) : Array.Empty<int>();
+            }
+            var both = rings[0].Intersect(rings[1]).ToArray();
             for (var i = 0; i < 2; i++)
             {
                 var marked = _enumerationTargets[i];
                 if (!IsAlive(marked))
                     continue;
                 var center = positions[marked].Value;
-                var hits = Hits(EnumerationArea, center, 0, positions);
+                var hits = rings[i];
                 Scene.PointEffect(7 + i, ActionId.計數, World(center), 0, PartyActors(hits));
-                if (hits.Length == EnumerationCount)
+                string wrong = null;
+                if (both.Length != 0)
+                    wrong = $"{string.Join("、", both.Select(slot => Roles[slot]))} 同時在兩個計數的圈裡，兩個圈內的人全部陣亡。";
+                else if (hits.Length != EnumerationCount)
+                    wrong = $"計數的圈內要正好 {EnumerationCount} 人（實際 {hits.Length} 人），圈內的人全部陣亡。";
+                if (wrong != null)
+                {
+                    Report(MechanicError.Rule("計數", hits, wrong).WithAttribution(both.Length != 0 ? both : hits));
+                    Kill(hits);
                     continue;
-                foreach (var slot in hits)
-                    PunishHit(slot, "計數", $"計數的圈內要正好 {EnumerationCount} 人（實際 {hits.Length} 人；推論）。", Ap);
+                }
+                foreach (var slot in hits.Where(HasVulnerability).ToArray())
+                    PunishHit(slot, "計數", "身上還有易傷又吃到計數。", Ap, lethal: true);
             }
         }
 
