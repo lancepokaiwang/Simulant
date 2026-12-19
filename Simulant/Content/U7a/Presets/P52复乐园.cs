@@ -566,7 +566,9 @@ namespace Simulant.Content.U7a.Presets
                         // 繁中服分支：原本固定 At(SafeSide * 60, 8)；改由「首塔前 DPS 等待位置」選項決定（原作者的值保留為選項之一）。
                         return At(SafeSide * _dangerPairWait.Degrees, _dangerPairWait.Radius, 0.65f);
                     default:
-                        return At(SafeSide * 124, 7, 0.65f);
+                        // 繁中服分支（2026-12-18）：原本 At(SafeSide * 124, 7)，離第一翼扇形邊緣只有 11°，MT 偏 1～2 米就掃死這一組；
+                        // 改到塔的另一側，見 ParadiseData.SafePairWait。
+                        return At(SafeSide * ParadiseData.SafePairWait.Degrees, ParadiseData.SafePairWait.Radius, ParadiseData.WaitTolerance);
                 }
             }
 
