@@ -257,12 +257,33 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Inception_blades_and_super_jump_hit_only_the_planned_players()
+        public void Inception_restraining_tank_can_be_either_tank()
         {
-            var verdicts = new[] { Verdict.None, Verdict.Restraining, Verdict.None, Verdict.None, Verdict.Restraining, Verdict.Shared, Verdict.Aggravated, Verdict.Aggravated };
+            for (var seed = 0; seed < 30; seed++)
+            {
+                var original = InceptionVerdicts(new Random(seed));
+                foreach (var tank in new[] { 0, 1 })
+                {
+                    var verdicts = WithRestrainingTank(original, tank);
+                    Assert.Equal(tank, RestrainingTank(verdicts));
+                    Assert.Equal(Verdict.None, verdicts[1 - tank]);
+                    Assert.Equal(2, verdicts.Count(v => v == Verdict.Restraining));
+                    Assert.Equal(original.Skip(2), verdicts.Skip(2));
+                }
+                Assert.Equal(Verdict.Restraining, original[1]);
+            }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void Inception_blades_and_super_jump_hit_only_the_planned_players(int tank)
+        {
+            var verdicts = WithRestrainingTank(
+                new[] { Verdict.None, Verdict.Restraining, Verdict.None, Verdict.None, Verdict.Restraining, Verdict.Shared, Verdict.Aggravated, Verdict.Aggravated }, tank);
             var others = 0;
             var positions = Enumerable.Range(0, 8)
-                .Select(slot => (Vector2?)InceptionBladeSpot(slot, verdicts[slot], slot == 1 || slot == 2 || slot == 3 || verdicts[slot] == Verdict.Restraining ? 0 : others++))
+                .Select(slot => (Vector2?)InceptionBladeSpot(slot, verdicts[slot], slot == 2 || slot == 3 || verdicts[slot] == Verdict.Restraining ? 0 : others++))
                 .ToArray();
             var blades = Enumerable.Range(0, 3).Select(rank => NearestEligible(positions, Vector2.Zero, null, rank)).ToArray();
             Assert.Equal(new[] { 2, 3, 4 }, blades.OrderBy(s => s));
@@ -272,8 +293,8 @@ namespace Simulant.Tests
                 Assert.Equal(new[] { target }, Enumerable.Range(0, 8).Where(slot => AlphaSwordArea.Contains(positions[slot].Value, Vector2.Zero, heading)));
             }
             var jumped = Farthest(positions, InceptionBruteJustice);
-            Assert.Equal(1, jumped);
-            Assert.Equal(new[] { 1 }, Enumerable.Range(0, 8).Where(slot => SuperJumpArea.Contains(positions[slot].Value, positions[jumped].Value, 0)));
+            Assert.Equal(tank, jumped);
+            Assert.Equal(new[] { tank }, Enumerable.Range(0, 8).Where(slot => SuperJumpArea.Contains(positions[slot].Value, positions[jumped].Value, 0)));
         }
 
         // ── 次元斷絕 ──

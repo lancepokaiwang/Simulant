@@ -48,6 +48,8 @@ namespace Simulant.Simulation.Runtime
         private long _wipeStartedAt;
 
         public int RandomSeed { get; }
+        /// <summary>繁中服分支（2026-12-19）：這一輪執行的預設實例（介面停止後要讀它的 ReloadZoneAfterStop）。</summary>
+        internal SimPresetBase Preset => _preset;
         public bool IsRunning => _scheduler?.IsRunning == true;
         private int _exerciseCompleted;
         /// <summary>本輪練習已演完（預設呼叫了完成通知）。</summary>

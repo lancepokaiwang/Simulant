@@ -47,6 +47,12 @@ namespace Simulant.Simulation
         /// <summary>占位预设设为 false，保留展示信息但禁止创建模拟会话。</summary>
         public virtual bool IsImplemented => true;
 
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：使用者按「停止模擬」後，介面要重新載入區域並進入 <see cref="Phase"/>。
+        /// 用在模擬中換過場地、只靠還原場地效果回不去的預設（絕亞從 P3、P4 停止時地板與背景都不見）。在執行那一輪的實例上讀。
+        /// </summary>
+        internal virtual bool ReloadZoneAfterStop => false;
+
         /// <summary> 全部 Option，包括纯 Label 这种仅用于显示 UI 的假 Option。</summary>
         public abstract List<SimOptionBase> Options { get; }
 

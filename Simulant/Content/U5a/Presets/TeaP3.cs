@@ -36,11 +36,11 @@ namespace Simulant.Content.U5a.Presets
         // 改成一般的 P3 場地；時間停止的天氣只在全員凍結（+9.10～+18.10）時切換。
         public override PhaseData Phase => Scene.P3;
         public override string Name => "P3 完整（至尊亞歷山大）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 19);
         public override string Description =>
             "依使用者的 ACT 記錄檔重現絕亞 P3：時間停止 → 神罰射線（ST）→ 時空潛行 → 神罰射線（MT）→ 次元斷絕 → 百萬神聖 → 召喚亞歷山大 → 神聖審判，" +
             "從至尊亞歷山大讀時間停止開始，約 5 分鐘。可以從各機制前幾秒開始練習。\n\n" +
-            "每輪隨機：時間停止的判決、時空潛行至尊亞歷山大在南或北與最後出現在東北或西北、電漿球與審判結晶的人、時空潛行的判決（ST 固定拿禁止接近）、" +
+            "每輪隨機：時間停止的判決、時空潛行至尊亞歷山大在南或北與最後出現在東北或西北、電漿球與審判結晶的人、時空潛行的判決（MT 或 ST 其中一人拿禁止接近）、" +
             "次元斷絕的編號與水池方向、淨化射線與計數的點名。\n\n" +
             "判定：易傷時再被打到陣亡（有記錄檔證據的例外寫在程式註解）；神罰射線之後的神聖火焰一定要開無敵（看你身上真正的無敵狀態，" +
             "行屍走肉觸發後的 10 秒也算）；神聖審判先打 CC、再打 BJ、再把至尊亞歷山大打到 1 血；最後的神聖審判要有坦克三級極限技，你是坦克時要自己開。\n\n" +
@@ -172,6 +172,9 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕計數兩次都點兩名 DPS〔推論：只點 DPS〕。
             var dps = Shuffle(new[] { 4, 5, 6, 7 }, random);
             _enumerationTargets = new[] { dps[0], dps[1] };
+            // 繁中服分支（2026-12-19，使用者：「MT 或 ST 都有可能拿到」）：時空潛行拿禁止接近的坦克隨機。
+            // 放在最後抽，前面各項抽籤的順序不變。
+            _inception = WithRestrainingTank(_inception, random.Next(2));
 
             _frozen = null;
             _freezeLocked = true;
@@ -188,6 +191,21 @@ namespace Simulant.Content.U5a.Presets
             _cruiseChaserDefeated = _bruteJusticeDefeated = _alexanderAtOne = _alexanderLate = false;
             Array.Clear(_limitBreakSeenAt, 0, _limitBreakSeenAt.Length);
             _limitBreakSimulationFailed = false;
+            // 繁中服分支（2026-12-19，使用者要求）：把這一輪的抽籤結果寫進日誌（同 P2 的「P2 本輪」）。
+            _host.LogSim(DescribeDraws());
+        }
+
+        private string DescribeDraws()
+        {
+            string Verdicts(Verdict[] verdicts) => string.Join("、", Enumerable.Range(0, 8)
+                .Where(slot => verdicts[slot] != Verdict.None).Select(slot => Roles[slot] + VerdictName(verdicts[slot])));
+            string Names(IEnumerable<int> slots) => string.Join("、", slots.Select(slot => Roles[slot]));
+            return $"P3 本輪：時間停止判決 {Verdicts(_temporal)}；" +
+                $"時空潛行至尊亞歷山大在{(_alexanderNorth ? "北" : "南")}、最後出現在{(_appearEast ? "東北" : "西北")}；" +
+                $"電漿球 {Names(_sphereTargets)}；審判結晶 {Names(Enumerable.Range(0, 8).Where(slot => _crystalOf[slot] >= 0))}；" +
+                $"時空潛行判決 {Verdicts(_inception)}；" +
+                $"次元斷絕編號 {string.Join("、", Enumerable.Range(0, 8).Select(slot => Roles[slot] + _numbers[slot]))}，" +
+                $"懺悔水池西池偏{(_westPoolSouth ? "南" : "北")}；淨化射線 {Roles[_rayTarget]}；計數 {Names(_enumerationTargets)}。";
         }
 
         // ── 隊員開場位置 ──
@@ -1101,7 +1119,9 @@ namespace Simulant.Content.U5a.Presets
             }
             var step = Math.Min((float)(SphereSpeed * interval), distance);
             _spherePosition[index] += offset / distance * step;
-            sphere.MoveNetworkTo(World(targetPosition), (byte)(SphereSpeed * 10));
+            // 繁中服分支（2026-12-19，使用者：「綠球應該要慢慢追向連線玩家，但現階段只會瞬移」）：
+            // 以前每 0.2 秒呼叫 MoveNetworkTo，每次都停下重新起步，球幾乎沒動，爆炸時才放到落點；改用只更新目標的追蹤移動。
+            sphere.FollowNetworkTo(World(targetPosition), (byte)(SphereSpeed * 10));
         }
 
         /// <summary>乙太炸彈（4872，圓 6 米）：目標吃到沒事（記錄檔 0～1.3k）；其他人被炸到是失誤。</summary>
@@ -1164,14 +1184,15 @@ namespace Simulant.Content.U5a.Presets
 
         private Vector2 BladePosition(int slot)
         {
+            // 繁中服分支（2026-12-19）：拿禁止接近的坦克可能是 MT 或 ST，用判決排除，不再寫死 ST。
             var others = Enumerable.Range(0, 8)
-                .Where(other => other != 1 && other != 2 && other != 3 && _inception[other] != Verdict.Restraining)
+                .Where(other => other != 2 && other != 3 && _inception[other] != Verdict.Restraining)
                 .ToList();
             return InceptionBladeSpot(slot, _inception[slot], Math.Max(0, others.IndexOf(slot)));
         }
 
         /// <summary>
-        /// 時空潛行的結算〔記錄檔：+97.19〕：誓約神判（禁止接近 ST＋DPS）、連帶神判（集團罪，圓 4 米分攤，記錄檔 3 人）、重罰神判（加重罪，單體）。
+        /// 時空潛行的結算〔記錄檔：+97.19〕：誓約神判（禁止接近 坦克＋DPS；記錄檔兩次都是 ST）、連帶神判（集團罪，圓 4 米分攤，記錄檔 3 人）、重罰神判（加重罪，單體）。
         /// 連帶神判與重罰神判附加魔法受傷加重約 4 秒＋物理受傷加重約 11 秒。
         /// </summary>
         private void ResolveInceptionVerdicts()

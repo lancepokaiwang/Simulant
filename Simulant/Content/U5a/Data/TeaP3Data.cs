@@ -340,7 +340,7 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 時空潛行的判決〔記錄檔：第 6 次與第 3 次都是 MT、H1、H2 沒有判決，禁止接近都是 ST＋一名 DPS〕：
-        /// DPS 裡一名禁止接近、一名集團罪、兩名加重罪（隨機）。ST 固定拿禁止接近是〔推論〕（兩次樣本）。
+        /// DPS 裡一名禁止接近、一名集團罪、兩名加重罪（隨機）。這裡先給 ST，坦克由 <see cref="WithRestrainingTank"/> 再抽。
         /// </summary>
         internal static Verdict[] InceptionVerdicts(Random random)
         {
@@ -353,6 +353,27 @@ namespace Simulant.Content.U5a.Data
             result[dps[3]] = Verdict.Aggravated;
             return result;
         }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19，使用者：「MT 或 ST 都有可能拿到」）：時空潛行拿禁止接近的坦克改成 MT（0）或 ST（1）。
+        /// 記錄檔兩次都是 ST，所以以前固定給 ST。回傳新的陣列；tank 是 1 時內容不變。
+        /// </summary>
+        internal static Verdict[] WithRestrainingTank(Verdict[] verdicts, int tank)
+        {
+            var result = (Verdict[])verdicts.Clone();
+            var other = tank == 0 ? 1 : 0;
+            var held = result[0] == Verdict.Restraining ? 0 : result[1] == Verdict.Restraining ? 1 : -1;
+            if (held >= 0 && held != tank)
+            {
+                result[tank] = result[held];
+                result[other] = Verdict.None;
+            }
+            return result;
+        }
+
+        /// <summary>時空潛行拿禁止接近的坦克（沒有時回傳 -1）。</summary>
+        internal static int RestrainingTank(Verdict[] verdicts)
+            => verdicts[0] == Verdict.Restraining ? 0 : verdicts[1] == Verdict.Restraining ? 1 : -1;
 
         /// <summary>
         /// 時空潛行最後至尊亞歷山大出現的位置〔記錄檔〕：第 6 次 (80.14,91.77) 西北、第 3 次 (119.86,91.77) 東北。
@@ -383,7 +404,8 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 時空潛行十字聖禮之後、CC 在中心連砍三刀時的站位〔記錄檔：第 6 次〕：沒有易傷的 H1 在 CC 北 2 米、H2 在南 2 米、禁止接近的 DPS 在西 2 米，
-        /// 吃最近的三刀；ST（禁止接近）到最東吃超級跳躍（BJ 在西，跳最遠的人）；其他人（帶著判決易傷）在東邊 7 米。others 是第幾個（0～3）。
+        /// 吃最近的三刀；拿禁止接近的坦克（記錄檔是 ST）到最東吃超級跳躍（BJ 在西，跳最遠的人）；其他人（帶著判決易傷）在東邊 7 米。
+        /// others 是第幾個（0～3）。繁中服分支（2026-12-19）：禁止接近的坦克可能是 MT，改用判決判斷，不再寫死 ST。
         /// </summary>
         internal static Vector2 InceptionBladeSpot(int slot, Verdict verdict, int others)
         {
@@ -391,7 +413,7 @@ namespace Simulant.Content.U5a.Data
                 return new Vector2(0, -2);
             if (slot == 3)
                 return new Vector2(0, 2);
-            if (slot == 1)
+            if (slot <= 1 && verdict == Verdict.Restraining)
                 return new Vector2(19.2f, 0);
             if (verdict == Verdict.Restraining)
                 return new Vector2(-2, 0);

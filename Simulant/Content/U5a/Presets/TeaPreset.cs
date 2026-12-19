@@ -239,10 +239,64 @@ namespace Simulant.Content.U5a.Presets
                 () => Scheduler.ScheduleAfter(2, BeginExercise, "場景就緒後開始機制"));
             PrepareActors(actorReady);
             Scene.SpawnHelpers(_helperCount, new Vector3(Center, 0), actorReady, Scene.AlexanderName);
+            KeepParkedActorsHidden();
         }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：使用者在 P3、P4 看到北邊遠處的完美亞歷山大與 P1 的水龍捲（停放點是場中往北 300 米）。
+        /// 停放的實體在生成時就 DisableDraw，但絕伊甸潘多拉的日誌顯示生成時的隱藏會被客戶端蓋掉
+        /// （生成後 1 秒繪製旗標是 0x0，再隱藏一次才是 0x800）。所以每秒檢查一次還停在場外的實體：
+        /// 模型已載入卻沒有隱藏旗標（0x800）時再 DisableDraw 一次，每個實體第一次補的時候記日誌。只在最上層的預設執行（串接時共用實體表）。
+        /// </summary>
+        private void KeepParkedActorsHidden()
+        {
+            var reported = new HashSet<SimActor>();
+            var failed = false;
+            Poll(1, () =>
+            {
+                try
+                {
+                    foreach (var pair in Root._actors.ToArray())
+                        RehideIfParked(pair.Key, pair.Value, reported);
+                }
+                catch (Exception error)
+                {
+                    if (!failed)
+                        _host.LogWarning($"檢查停放實體的顯示狀態失敗（之後不再記錄）：{error.Message}");
+                    failed = true;
+                }
+                return true;
+            }, "停放在場外的實體保持隱藏");
+        }
+
+        /// <summary>GameObject 繪製旗標裡 DisableDraw 設的位元（日誌觀察：隱藏後是 0x800，EnableDraw 後回到 0）。</summary>
+        private const ulong HiddenDrawFlag = 0x800;
+
+        private void RehideIfParked(string key, SimActor actor, HashSet<SimActor> reported)
+        {
+            if (actor == null || !actor.IsActive || Vector2.Distance(actor.Pos, Scene.ParkedPosition) > 5)
+                return;
+            var native = actor.Entity.Native;
+            if (native.DrawObject.IsNull())
+                return;
+            var flags = (ulong)native.RenderFlags.Get();
+            if ((flags & HiddenDrawFlag) != 0)
+                return;
+            actor.Entity.DisableDraw();
+            if (reported.Add(actor))
+                _host.LogVerbose($"停放在場外的「{key}」沒有隱藏（繪製旗標 0x{flags:X}），再隱藏一次。");
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19，使用者：停止模擬後「場上沒有任何東西，沒有背景，沒有場地」）：機制開始後停止時，
+        /// 重新載入區域並進入開始的階段（全程是 P1）。原本只還原場地效果，從 P3、P4 切回 P1 的效果回不去，天氣也沒還原。
+        /// </summary>
+        internal override bool ReloadZoneAfterStop => _exerciseBegan;
+        private bool _exerciseBegan;
 
         private void BeginExercise()
         {
+            _exerciseBegan = true;
             var start = SectionStartTime(StartSection);
             BeginTimeline(OpeningLeadIn - start);
             Poll(0.1, CheckArena, "電網檢查");
