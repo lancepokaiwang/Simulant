@@ -298,6 +298,15 @@ namespace Simulant.Content.U5a.Data
         internal const double AddsVanishAfterDefeat = 0.95;
         internal const double LiquidVanishAfterDefeat = 9.5;
 
+        /// <summary>
+        /// 龍捲底下的水窪（場地物件 1E9998）〔記錄檔〕：分身時在三個龍捲的位置生成（第 6 次 20.34），
+        /// 活水倒下後約 +0.3 開始淡出、+3.1 刪除（第 6 次 65.56 倒下、68.68 刪除；第 1、3 次同樣約 3.1 秒）。沒有範圍傷害。
+        /// </summary>
+        internal const uint PuddleBase = 0x1E9998;
+        internal const double PuddleRemoveAfterDefeat = 3.1;
+        /// <summary>水窪用的場地物件槽位（0～39；P4 的籠子用 30～37）〔自訂〕。</summary>
+        internal const byte PuddleEObjIndex = 24;
+
         // ── 龍捲 ──
 
         /// <summary>龍捲離中心的距離（記錄檔 (100±15,100) 或 (100±10.61,100±10.61)）。</summary>

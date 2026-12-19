@@ -1,5 +1,6 @@
 ﻿using Simulant.Content.U5a.Data;
 using Simulant.Core;
+using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
@@ -140,6 +141,8 @@ namespace Simulant.Content.U5a.Presets
 
         private TeaBossHealth _health;
         private bool _defeated;
+        /// <summary>龍捲底下的水窪（繁中服分支，2026-12-19 使用者回報沒有出現）。</summary>
+        private readonly EventObject[] _puddles = new EventObject[3];
         private readonly float[] _visibleFan = new float[3];
         private readonly Vector2?[] _dodges = new Vector2?[8];
         private readonly Vector2[] _emboliStart = new Vector2[2];
@@ -704,6 +707,7 @@ namespace Simulant.Content.U5a.Presets
             for (var i = 0; i < RageKeys.Length; i++)
                 if (Active(Rage(i)))
                     Scene.Reveal(Rage(i), TornadoPosition(i), 0);
+            SpawnPuddles();
             _host.LogSim($"活水之怒出現：M（沒有龍捲的方位）在{Direction(TeaP1Data.MissingCompass(_missing))}。");
         }
 
@@ -994,6 +998,61 @@ namespace Simulant.Content.U5a.Presets
                 }
             }, "活水之手、龍捲、人偶消失");
             Scheduler.ScheduleAfter(TeaP1Data.LiquidVanishAfterDefeat, () => HideBoss(liquid), "有生命活水消失");
+            Scheduler.ScheduleAfter(TeaP1Data.PuddleRemoveAfterDefeat, RemovePuddles, "龍捲的水窪消失");
+        }
+
+        /// <summary>
+        /// 龍捲底下的水窪〔記錄檔：場地物件 1E9998，在三個龍捲的位置〕。位置隨龍捲變動，不帶版面編號生成（同原作者絕伊甸的冰圈殘留）；
+        /// 事件編號用絕亞的副本控制器〔推論〕。記錄檔裡淡出的模型狀態（256→2304）沒有做，直接刪除。
+        /// </summary>
+        private void SpawnPuddles()
+        {
+            for (var i = 0; i < _puddles.Length; i++)
+            {
+                if (_puddles[i] != null)
+                    continue;
+                try
+                {
+                    _puddles[i] = Scene.SpawnEObj(new EventObjectSpawnSpec
+                    {
+                        Index = (byte)(TeaP1Data.PuddleEObjIndex + i),
+                        BaseId = TeaP1Data.PuddleBase,
+                        EventId = Scene.DirectorId,
+                        Pos = new Vector3(TornadoPosition(i), 0),
+                        Heading = 0,
+                    });
+                }
+                catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
+                {
+                    _host.LogWarning($"龍捲的水窪 {i + 1} 生成失敗（{error.Message}）。");
+                }
+            }
+        }
+
+        private void RemovePuddles()
+        {
+            for (var i = 0; i < _puddles.Length; i++)
+            {
+                var puddle = _puddles[i];
+                _puddles[i] = null;
+                if (puddle == null)
+                    continue;
+                try
+                {
+                    Scene.RemoveEObj(puddle);
+                }
+                catch (InvalidOperationException error)
+                {
+                    _host.LogVerbose($"龍捲的水窪 {i + 1} 刪除失敗（{error.Message}）。");
+                }
+            }
+        }
+
+        protected override void OnStop()
+        {
+            base.OnStop();
+            // 停止模擬時場地物件由模擬本身回收（同 TeaP4），這裡只放掉參照。
+            Array.Clear(_puddles, 0, _puddles.Length);
         }
 
         // ── 隊員走位 ──

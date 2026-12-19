@@ -335,6 +335,9 @@ namespace Simulant.Content.U5a.Presets
         private void AddTransition(SimTimeline timeline)
         {
             Setup(timeline, 0, () => Bgm(Scene.P4.BGM), "P4 音樂");
+            // 繁中服分支（2026-12-19，使用者回報全程的 P4 場地暗暗的）：全程串接時天氣一直是 P3 的（71），沒有換成 P4 的（108）；
+            // 單獨練習時進場就是 P4 的天氣。記錄檔沒有天氣，換的時間點取 P4 零點〔推論〕；地板、齒輪等場地效果照記錄檔另外播。
+            Setup(timeline, 0, () => Weather(Scene.P4.Weather), "P4 天氣");
             // 〔記錄檔〕場地效果（槽位 3、4，播放 2、保存 1）。
             Setup(timeline, ArenaEffect3At, () => Scene.PlayMapEffect(3, 2, 1), "場地效果（槽位 3）");
             timeline.At(LineAlexanderPrimeAt, () => Say(TeaSchedule.LineAlexanderPrimeP4, Scene.AlexanderPrimeName), "臺詞：至尊亞歷山大");
@@ -1201,10 +1204,11 @@ namespace Simulant.Content.U5a.Presets
                 FutureEffect((uint)ActionId.未命名_489B, SlotOfBeta(7));
             }, "未來：紫色與橘色");
             timeline.At(BetaFutureSolidarityAt, () => FutureEffect((uint)ActionId.未命名_48A6, SlotOfBeta(BetaSolidarity)), "未來：連帶");
+            // 繁中服分支（2026-12-19，使用者回報北方的三個分身沒有跳）：〔記錄檔〕489D 帶落點，三個分身跳到原位置的正對面、面向不變。
             timeline.At(BetaFutureJumpAt, () =>
             {
                 foreach (var jumper in BetaJumpers)
-                    SelfEffect(CloneAt(BetaClones, jumper), ActionId.未命名_489D);
+                    CloneJump(CloneAt(BetaClones, jumper), (uint)ActionId.未命名_489D, BetaFutureDonutSpot(jumper), CloneHeading(jumper), null);
             }, "未來：正義之躍");
             timeline.At(BetaFutureGuidanceAt, () => SelfEffect(CloneAt(BetaClones, BetaGuidanceIssuer),
                 _betaSpread ? (uint)ActionId.未命名_48A0 : ActionExists(FutureStackId) ? FutureStackId : 0), "未來：制導");
@@ -1220,7 +1224,7 @@ namespace Simulant.Content.U5a.Presets
                 var clone = CloneAt(BetaClones, _donutJumper);
                 if (clone == null || !clone.IsActive)
                     return;
-                // 〔記錄檔〕未來裡放拜火聖禮的分身出現在原位置的正對面，面向不變。
+                // 〔記錄檔〕放拜火聖禮的分身在 489D 已跳到原位置的正對面，面向不變（這裡只是保險，已經在那裡就不會動）。
                 clone.ActorSetPos(new Vector3(BetaFutureDonutSpot(_donutJumper), 0), CloneHeading(_donutJumper));
                 SelfEffect(clone, ActionId.未命名_489E);
             }, "未來：拜火聖禮");
@@ -1383,16 +1387,32 @@ namespace Simulant.Content.U5a.Presets
                 var center = positions[target].Value;
                 _landing[i] = center;
                 var hit = AliveSlots.Where(slot => Vector2.Distance(Member(slot).JudgementPosition, center) <= JumpRadius).ToArray();
-                if (clone != null && clone.IsActive)
-                {
-                    clone.ExecuteActionEffect((uint)ActionId.正義之躍, Member(target), null, hit.Select(Member).ToArray());
-                    clone.ActorSetPos(new Vector3(center, 0), HeadingTo(center, Center));
-                }
+                // 繁中服分支（2026-12-19）：原本同一刻瞬移到落點，跳躍動畫從落點開始播，看起來沒有跳。
+                // 〔記錄檔〕正義之躍帶落點、面向跳躍的方向，0.93 秒後才移到落點，面向不變。
+                CloneJump(clone, (uint)ActionId.正義之躍, center, HeadingTo(ClonePosition(jumper), center), hit.Select(Member).ToArray());
                 var wrong = hit.Where(slot => slot != target).ToDictionary(slot => slot, slot => $"被跳向 {Roles[target]} 的正義之躍波及。");
                 ApplyHits("正義之躍", HitKind.Physical, clone, JumpStatus, hit, wrong, new Dictionary<int, string>());
             }
             _host.LogSim("正義之躍：" + string.Join("、", BetaJumpers.Select((jumper, i) =>
                 $"{CloneName(jumper)}→{(_jumpTarget[i] >= 0 ? Roles[_jumpTarget[i]] : "（沒有目標）")}")) + $"；拜火聖禮由{CloneName(_donutJumper)}放。");
+        }
+
+        /// <summary>
+        /// 分身跳躍（同原作者希瓦的跳躍）：先播帶落點的技能演出，客戶端照動畫把分身移過去；
+        /// <see cref="CloneJumpLandsAfter"/> 秒後結束時間軸移動、把位置定在落點〔記錄檔〕。
+        /// </summary>
+        private void CloneJump(SimActor clone, uint action, Vector2 landing, float heading, IEnumerable<SimActor> hits)
+        {
+            if (clone == null || !clone.IsActive)
+                return;
+            clone.ExecuteActionEffectAt(action, new Vector3(landing, 0), heading, 1.1f, hits);
+            Scheduler.ScheduleAfter(CloneJumpLandsAfter, () =>
+            {
+                if (!clone.IsActive)
+                    return;
+                clone.ActorControl(ActorControlCategory.FinishTimelineMoveAtServerPosition);
+                clone.ActorMove(new Vector3(landing, 0), heading, 90);
+            }, "分身落地");
         }
 
         private Vector2 DonutLanding()

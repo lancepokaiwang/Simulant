@@ -543,8 +543,16 @@ namespace Simulant.Content.U5a.Data
         internal static readonly CloneSpot[] BetaJumpers = { CloneSpot.EastNorthEast, CloneSpot.NorthNorthWest, CloneSpot.WestNorthWest };
         internal const CloneSpot BetaGuidanceIssuer = CloneSpot.NorthNorthEast;
 
-        /// <summary>未來裡放拜火聖禮的分身出現在它原本位置的正對面、離中心 19 米〔記錄檔〕(117.5, 107.3)。</summary>
+        /// <summary>
+        /// 未來裡三個分身的 489D 都跳到自己原本位置的正對面、離中心 19 米，面向不變；放拜火聖禮的那一隻就在這裡放〔記錄檔〕(117.5, 107.3)。
+        /// </summary>
         internal static Vector2 BetaFutureDonutSpot(CloneSpot jumper) => Compass(CloneBearing(jumper) + 180, 19);
+
+        /// <summary>
+        /// 分身跳躍從演出到落地的秒數〔記錄檔〕：489D 790.35 演出（封包帶落點）、791.29 移到落點；正義之躍 823.41 演出、824.34 移到落點。
+        /// 中間的位置是客戶端照技能動畫內插的。
+        /// </summary>
+        internal const double CloneJumpLandsAfter = 0.94;
 
         /// <summary>
         /// 個體斷罪（分散）的站位〔記錄檔〕829.52，那一場拜火聖禮的分身落在東邊（紫色誘導身上）：
