@@ -1,5 +1,6 @@
 ﻿using Simulant.Content.U5a.Data;
 using Simulant.Core;
+using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Game.Data;
@@ -110,11 +111,11 @@ namespace Simulant.Content.U5a.Presets
             "判定：身上還有同種受傷加重（魔法或物理）時又被同種傷害打到會陣亡（〔記錄檔〕身上只有物理受傷加重時被魔法的個體斷罪打到沒有陣亡）；" +
             "第一次被不該打到的機制打到附加受傷加重與傷害降低；十字聖禮、神聖大審判的爆炸、拜火聖禮、靜止命令（還在移動）、碰到橘色誘導、誓約神判失敗直接陣亡；" +
             "非坦克吃到誅罰直接陣亡。示範模式下替身一樣判定。\n\n" +
-            "提示：未來觀測裡「未來的自己」是看不見的假人，分工與命令另外用默語告訴你（自訂）。\n\n" +
+            "提示：未來觀測裡會出現每個人的影子（未來的自己），照記錄的路線走動，預演結束前被未來的機制打死；分工與命令另外用默語告訴你（自訂）。\n\n" +
             "推論或自訂的部分：行動命令站著也會通過（照記錄，另有照攻略的選項）、強制移動用 5 秒走 20 米的直線近似、碰到橘色誘導的距離（1 米）、" +
             "誓約神判的距離（強制接近 5 米內、禁止接近 30 米以上）、拜火聖禮的內徑（6 米）、α的安全分身只在北偏東或北偏西、十字的順序、" +
             "β分散時依月環位置旋轉站位、β的分攤版（記錄是分散）、神聖大審判走的格子、時間牢獄格子的順序（照記錄固定）、點名都是隨機。\n" +
-            "和實戰不同：轉場沒有過場動畫，時間牢獄的格子模型沒有重現，首領普攻只有演出。";
+            "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用），首領普攻只有演出。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -160,6 +161,14 @@ namespace Simulant.Content.U5a.Presets
 
         // ── 執行中的狀態 ──
         private readonly Vector2?[] _future = new Vector2?[PartySize];
+        /// <summary>繁中服分支（2026-12-18）：未來觀測裡看得見的「未來的自己」（影子）；_shadowRound 每次生成加一，舊的回呼不再動作。</summary>
+        private readonly SimActor[] _shadows = new SimActor[PartySize];
+        private int _shadowRound;
+        private bool _futuresShown;
+        /// <summary>繁中服分支（2026-12-18）：時間牢獄的八個籠子（順序同 PrisonCells）。</summary>
+        private readonly EventObject[] _cages = new EventObject[PrisonCells.Length];
+        /// <summary>籠子用的 EObj 槽位（0～39）〔自訂〕：避開其他副本常用的低號槽位。</summary>
+        private const int CageEObjIndex = 30;
         private readonly Vector2?[] _motionSample = new Vector2?[PartySize];
         private readonly Vector2[] _home = new Vector2[PartySize];
         private readonly Vector2?[] _landing = new Vector2?[3];
@@ -186,6 +195,7 @@ namespace Simulant.Content.U5a.Presets
             for (var i = 0; i < _judgmentOrders.Length; i++)
                 _judgmentOrders[i] = JudgmentOrders[Random.Next(JudgmentOrders.Length)];
             Array.Clear(_future, 0, _future.Length);
+            _futuresShown = false;
             Array.Clear(_motionSample, 0, _motionSample.Length);
             Array.Clear(_landing, 0, _landing.Length);
             for (var i = 0; i < _jumpTarget.Length; i++)
@@ -660,6 +670,11 @@ namespace Simulant.Content.U5a.Presets
             Setup(timeline, AlphaEffectAt, () => FaceSouth(Boss()), "完美亞歷山大面向南");
             Setup(timeline, AlphaVisionAt, () => VisionArena(true), "未來觀測的場地效果");
             Setup(timeline, AlphaTetherAt, () => ModelState(Boss(), 4), "完美亞歷山大的模型狀態（未來觀測）");
+            timeline.At(AlphaTetherAt - ShadowSpawnLead, () =>
+            {
+                var assignment = AlphaShadowAssignment(_alpha);
+                SpawnShadows(slot => AlphaShadowPaths[assignment[slot]]);
+            }, "未來的自己（影子）出現");
             timeline.At(AlphaTetherAt, ShowFutures, "連到未來的自己");
             Setup(timeline, AlphaClonesAt, () => ShowClones(AlphaClones), "分身出現（α）");
             timeline.At(AlphaConfirmCastAt, () => CastFrom(Boss(), ActionId.未來確定α, (float)AlphaConfirmSeconds), "未來確定α讀條");
@@ -676,8 +691,10 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(AlphaFutureDefamationAt, () =>
             {
                 var slot = Array.IndexOf(_alpha, AlphaRole.Defamation);
-                if (_future[slot].HasValue)
-                    Scene.PointEffect(slot, ActionId.未命名_48A4, _future[slot].Value);
+                // 〔記錄檔〕污名的演出在影子當時的位置（那一場在 (109.24, 96.17)，正是影子停下的地方）。
+                var at = FuturePosition(slot);
+                if (at.HasValue)
+                    Scene.PointEffect(slot, ActionId.未命名_48A4, at.Value);
             }, "未來：污名");
             timeline.At(AlphaFutureSolidarityAt, () => FutureEffect((uint)ActionId.未命名_48A6, Array.IndexOf(_alpha, AlphaRole.Solidarity)), "未來：連帶");
             timeline.At(AlphaFutureSeverityAt, () =>
@@ -856,9 +873,13 @@ namespace Simulant.Content.U5a.Presets
             boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
         }
 
-        /// <summary>〔推論〕未來的自己：記錄檔裡是另外生成的實體，模擬器用看不見的輔助施法者放在連線當時各人的位置。</summary>
+        /// <summary>
+        /// 連到未來的自己。繁中服分支（2026-12-18）：連到看得見的影子（<see cref="SpawnShadows"/>）；影子沒生成成功的人
+        /// 照舊連到放在連線當時位置、看不見的輔助施法者。
+        /// </summary>
         private void ShowFutures()
         {
+            _futuresShown = true;
             for (var slot = 0; slot < PartySize; slot++)
             {
                 if (!IsAlive(slot))
@@ -869,25 +890,190 @@ namespace Simulant.Content.U5a.Presets
                 var actor = Member(slot);
                 _future[slot] = actor.Pos;
                 Helper(FutureHelper + slot, actor.Pos, actor.Heading);
-                Tether(actor, Helpers[FutureHelper + slot], FutureTether);
+                Tether(actor, LiveShadow(slot) ?? Helpers[FutureHelper + slot], FutureTether);
             }
         }
 
         private void HideFutures()
         {
+            _futuresShown = false;
             for (var slot = 0; slot < PartySize; slot++)
             {
                 Untether(Member(slot));
                 Untether(Helpers[FutureHelper + slot]);
+                Untether(LiveShadow(slot));
             }
         }
 
-        /// <summary>由輔助施法者對某人「未來的自己」放技能（客戶端沒有這個技能時不放）。</summary>
+        /// <summary>由輔助施法者對某人「未來的自己」放技能（客戶端沒有這個技能時不放）；有影子時打在影子身上。</summary>
         private void FutureEffect(uint action, int slot)
         {
             if (slot < 0 || slot >= PartySize || !_future[slot].HasValue || !ActionExists(action))
                 return;
+            var shadow = LiveShadow(slot);
+            if (shadow != null)
+            {
+                Helper(slot, shadow.Pos).ExecuteActionEffect(action, shadow);
+                return;
+            }
             Helper(slot, _future[slot].Value).ExecuteActionEffect(action, Helpers[FutureHelper + slot]);
+        }
+
+        /// <summary>某人「未來的自己」現在的位置：有影子時是影子的位置，否則是連線當時的位置。</summary>
+        private Vector2? FuturePosition(int slot)
+        {
+            if (slot < 0 || slot >= PartySize)
+                return null;
+            return LiveShadow(slot)?.Pos ?? _future[slot];
+        }
+
+        // ── 未來的自己（影子）──
+
+        /// <summary>還在場上的影子（倒下的也算，直到移除）。</summary>
+        private SimActor LiveShadow(int slot)
+        {
+            var shadow = slot >= 0 && slot < PartySize ? _shadows[slot] : null;
+            return shadow != null && shadow.IsActive ? shadow : null;
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-18）：在每位活著的隊員目前的位置生成影子（外觀複製該隊員，不可選中、不在敵人列表），
+        /// 照 pathOf 給的記錄路線走（〔記錄檔〕6 米／秒），在路線的時間倒下、移除。路線見 <see cref="TeaP4Data.ShadowPath"/>。
+        /// </summary>
+        private void SpawnShadows(Func<int, ShadowPath> pathOf)
+        {
+            RemoveAllShadows();
+            var round = _shadowRound;
+            for (var slot = 0; slot < PartySize; slot++)
+            {
+                if (!IsAlive(slot))
+                    continue;
+                NetworkNpcSpawnSpec spec;
+                try
+                {
+                    spec = ShadowSpec(Member(slot));
+                }
+                catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
+                {
+                    _host.LogWarning($"未來觀測：{Roles[slot]} 的影子複製外觀失敗（{error.Message}），改用看不見的連線端點。");
+                    continue;
+                }
+                var index = slot;
+                var path = pathOf(slot);
+                try
+                {
+                    SpawnShadow(spec, index, path, round);
+                }
+                catch (InvalidOperationException error)
+                {
+                    _host.LogWarning($"未來觀測：{Roles[slot]} 的影子生成失敗（{error.Message}），改用看不見的連線端點。");
+                }
+            }
+        }
+
+        private void SpawnShadow(NetworkNpcSpawnSpec spec, int index, ShadowPath path, int round)
+        {
+            Scene.EntityManager.SpawnNetworkBNpc(spec, shadow =>
+            {
+                if (round != _shadowRound)
+                {
+                    TryDespawn(shadow);
+                    return;
+                }
+                _shadows[index] = shadow;
+                // 生成比連線晚完成時補上連線。
+                if (_futuresShown && _future[index].HasValue && IsAlive(index))
+                {
+                    Untether(Member(index));
+                    Tether(Member(index), shadow, FutureTether);
+                }
+                for (var leg = 0; leg < path.Points.Length; leg++)
+                {
+                    var target = path.Points[leg];
+                    var depart = path.DepartAt(leg, leg == 0 ? shadow.Pos : path.Points[leg - 1]);
+                    ScheduleAtOrNow(depart, () =>
+                    {
+                        if (round == _shadowRound && shadow.IsActive && shadow.Entity.HP > 0)
+                            shadow.MoveNetworkTo(target, ShadowSpeedParam);
+                    }, "未來的自己移動");
+                }
+                ScheduleAtOrNow(path.DeathAt, () =>
+                {
+                    if (round != _shadowRound || !shadow.IsActive)
+                        return;
+                    shadow.StopMoving();
+                    Scene.PlayDeath(shadow);
+                }, "未來的自己倒下");
+                ScheduleAtOrNow(path.RemoveAt, () =>
+                {
+                    if (round == _shadowRound)
+                        RemoveShadow(index);
+                }, "未來的自己移除");
+            });
+        }
+
+        /// <summary>〔記錄檔〕270 行的速度參數 0x3C（6 米／秒）。</summary>
+        private const byte ShadowSpeedParam = (byte)(ShadowSpeed * 10);
+
+        /// <summary>影子的生成資料：〔記錄檔〕戰鬥 NPC 0x2C56、名稱 0x6C、血量 38,418；外觀（人形模型、自訂外觀、裝備與武器）複製隊員。</summary>
+        private static NetworkNpcSpawnSpec ShadowSpec(SimActor member)
+        {
+            var look = PlayerAppearanceSnapshot.Capture(member.Entity);
+            return new NetworkNpcSpawnSpec
+            {
+                BNpcBaseId = ShadowBase,
+                BNpcNameId = ShadowName,
+                Level = 80,
+                ModelCharaId = 0,
+                MaxHealthPoints = ShadowHp,
+                Pos = new Vector3(member.Pos, 0),
+                Heading = member.Heading,
+                Targetable = false,
+                EnemyListVisibility = false,
+                Customize = look.Customize,
+                Equipment = look.Equipment,
+                MainhandWeaponModel = look.MainhandWeaponModel,
+                OffhandWeaponModel = look.OffhandWeaponModel,
+            };
+        }
+
+        private void RemoveShadow(int slot)
+        {
+            var shadow = _shadows[slot];
+            _shadows[slot] = null;
+            TryDespawn(shadow);
+        }
+
+        /// <summary>回收影子；模擬正在清理（還有機制沒清乾淨）時會丟例外，那時交給模擬本身回收，只記一行。</summary>
+        private void TryDespawn(SimActor shadow)
+        {
+            if (shadow == null || !shadow.IsActive)
+                return;
+            try
+            {
+                shadow.Despawn();
+            }
+            catch (InvalidOperationException error)
+            {
+                _host.LogVerbose($"未來觀測：影子稍後由模擬回收（{error.Message}）。");
+            }
+        }
+
+        /// <summary>移除所有影子，並讓還沒完成的生成與排好的移動、倒下作廢。</summary>
+        private void RemoveAllShadows()
+        {
+            _shadowRound++;
+            for (var slot = 0; slot < PartySize; slot++)
+                RemoveShadow(slot);
+        }
+
+        protected override void OnStop()
+        {
+            base.OnStop();
+            // 停止模擬時實體由模擬本身回收（回收中途有機制沒清乾淨時提前刪除會丟例外），這裡只讓排好的動作作廢、放掉參照。
+            _shadowRound++;
+            Array.Clear(_shadows, 0, _shadows.Length);
+            Array.Clear(_cages, 0, _cages.Length);
         }
 
         // ── 加重誅罰 ──
@@ -996,6 +1182,7 @@ namespace Simulant.Content.U5a.Presets
             Setup(timeline, BetaEffectAt, () => FaceSouth(Boss()), "完美亞歷山大面向南");
             Setup(timeline, BetaVisionAt, () => VisionArena(true), "未來觀測的場地效果");
             Setup(timeline, BetaTetherAt, () => ModelState(Boss(), 4), "完美亞歷山大的模型狀態（未來觀測）");
+            timeline.At(BetaTetherAt - ShadowSpawnLead, () => SpawnShadows(slot => BetaShadowPaths[_beta[slot]]), "未來的自己（影子）出現");
             timeline.At(BetaTetherAt, ShowFutures, "連到未來的自己");
             Setup(timeline, BetaClonesAt, () => ShowClones(BetaClones), "分身出現（β）");
             timeline.At(BetaConfirmCastAt, () => CastFrom(Boss(), ActionId.未來確定β, (float)BetaConfirmSeconds), "未來確定β讀條");
@@ -1103,7 +1290,7 @@ namespace Simulant.Content.U5a.Presets
             var to = SlotOfBeta(toRole);
             if (from < 0 || to < 0 || !_future[from].HasValue || !_future[to].HasValue)
                 return;
-            Tether(Helpers[FutureHelper + from], Helpers[FutureHelper + to], tether);
+            Tether(LiveShadow(from) ?? Helpers[FutureHelper + from], LiveShadow(to) ?? Helpers[FutureHelper + to], tether);
         }
 
         private void EchoBeta()
@@ -1329,6 +1516,19 @@ namespace Simulant.Content.U5a.Presets
 
         private void AddPrison(SimTimeline timeline)
         {
+            // 繁中服分支（2026-12-18）：籠子的狀態都是 Setup 節點，從中途開始時也會依序補上。
+            Setup(timeline, 0, SpawnCages, "時間牢獄的籠子（待機）");
+            Setup(timeline, PrisonCagesShowAt, () =>
+            {
+                for (var cell = 0; cell < _cages.Length; cell++)
+                    CageState(cell, CageShowState, CageShowMask);
+            }, "時間牢獄的籠子出現");
+            for (var i = 0; i < PrisonActivateAt.Length; i++)
+            {
+                var cell = i;
+                Setup(timeline, PrisonActivateAt[i], () => CageState(cell, CageActiveState, CageActiveMask), $"時間牢獄第 {i + 1} 格的籠子亮起");
+                Setup(timeline, PrisonFreezeAt[i], () => CageState(cell, CageFrozenState, CageFrozenMask), $"時間牢獄第 {i + 1} 格的籠子關上");
+            }
             timeline.At(Prison4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "時間牢獄前的演出（4895）");
             timeline.At(LinePrisonAt, () => Say(TeaSchedule.LinePerfectAlexanderPrison, Scene.PerfectAlexanderName, Boss()), "臺詞：時間牢獄");
             timeline.At(PrisonInterferenceAt, () => CastFrom(Boss(), ActionId.時空干涉, 4.7f), "時空干涉讀條");
@@ -1363,9 +1563,47 @@ namespace Simulant.Content.U5a.Presets
                 Bgm(0x2C9);
                 Raidwide(Boss(), ActionId.時間牢獄);
                 FreezeCell(PrisonCells.Length - 1, PrisonFreezeParam);
+                // 〔記錄檔〕北格的籠子在命中後 1.12 秒才關上；全滅後時間軸不再往下走，這裡提早在命中時關上〔自訂〕。
+                CageState(PrisonCells.Length - 1, CageFrozenState, CageFrozenMask);
                 // 審查修正（2026-12-16）：只判全滅，不呼叫 FinishPhase（否則同時送出「本輪機制已結束」，連續練習會當成完成）。
                 EnrageWipe("時間牢獄", "時間牢獄讀條結束（時間切）。");
             }, "時間牢獄（時間切）");
+        }
+
+        /// <summary>生成八個籠子（版面編號決定各自的位置，見 TeaP4Data.PrisonCageLayouts），先設成待機狀態。</summary>
+        private void SpawnCages()
+        {
+            for (var cell = 0; cell < _cages.Length; cell++)
+            {
+                if (_cages[cell] != null)
+                    continue;
+                try
+                {
+                    _cages[cell] = Scene.SpawnEObj(new EventObjectSpawnSpec
+                    {
+                        Index = (byte)(CageEObjIndex + cell),
+                        BaseId = PrisonCageBase,
+                        LayoutId = PrisonCageLayouts[cell],
+                        // 〔推論〕事件編號用絕亞的副本控制器（絕伊甸的場地物件也是這樣做）。
+                        EventId = Scene.DirectorId,
+                        Pos = new Vector3(Center, 0),
+                        Heading = 0,
+                    });
+                }
+                catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
+                {
+                    _host.LogWarning($"時間牢獄：{PrisonCellNames[cell]}格的籠子生成失敗（{error.Message}）。");
+                    continue;
+                }
+                CageState(cell, CageIdleState, CageIdleMask);
+            }
+        }
+
+        private void CageState(int cell, ushort state, ushort mask)
+        {
+            var cage = _cages[cell];
+            if (cage != null)
+                Scene.PlayEObjAnimation(cage, state, mask);
         }
 
         /// <summary>〔記錄檔〕格子凍結站在上面的人：時間停止（875）＋808 狀態，都是 9999 秒。</summary>

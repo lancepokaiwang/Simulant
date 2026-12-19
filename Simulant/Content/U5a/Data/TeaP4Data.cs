@@ -716,7 +716,7 @@ namespace Simulant.Content.U5a.Data
         /// <summary>
         /// 〔記錄檔〕八個格子依序亮起（367.07 起每 5 秒），亮起 8.04 秒後把站在格子上的人凍結（時間停止＋808 狀態）：
         /// 東北 H1、東 ST、東南 H2、南 MT、西南 D3、西 D1、西北 D2，最後北 D4 在時間牢獄命中時。
-        /// 格子的位置與順序只有一場記錄，照記錄固定〔推論〕。格子本身的模型（EObj）沒有重現（記錄檔裡八個都在 (100,100)，無法還原位置）。
+        /// 格子的位置與順序只有一場記錄，照記錄固定〔推論〕。格子本身的模型見 <see cref="PrisonCageLayouts"/>。
         /// </summary>
         internal static readonly int[] PrisonOrder = { H1, ST, H2, MT, D3, D1, D2, D4 };
         internal static readonly Vector2[] PrisonCells =
@@ -731,8 +731,116 @@ namespace Simulant.Content.U5a.Data
         /// <summary>站在格子上的判定距離〔推論〕：格子的位置取自那一場站在上面的人，判定半徑取 3 米。</summary>
         internal const float PrisonCellRadius = 3;
 
+        /// <summary>
+        /// 繁中服分支（2026-12-18）：時間牢獄的籠子。〔記錄檔〕八個 EObj 0x1EA1A1 都在 (100,100)、面向 0，開打前就在場上。
+        /// 位置靠版面編號決定：繁中服客戶端區域 887 的版面檔 planmap.lgb（圖層 LVD_gimmick_01）有這八個 EObj，各綁到 bg.lgb（圖層 boss4）
+        /// 一個放在中心、旋轉過的共享組（sgbg_d2az_p4_cka0.sgb；北格用 ckb0）。旋轉角 135°、90°、45°、0°、−45°、−90°、−135°、180°
+        /// 照本專案的面向（0 南、π/2 東）是東北、東、東南、南、西南、西、西北、北〔推論〕，和記錄檔亮起的順序（東北起順時針，北格最後）一致。
+        /// 順序同 <see cref="PrisonCells"/>。
+        /// </summary>
+        internal const uint PrisonCageBase = 0x1EA1A1;
+        internal static readonly uint[] PrisonCageLayouts = { 0x7C86C6, 0x7C86C8, 0x7C86C9, 0x7C86CA, 0x7C86CB, 0x7C86CC, 0x7C86CD, 0x7C86CE };
+        /// <summary>
+        /// 〔記錄檔〕籠子的動畫（ActorControl 019D 的兩個參數）：P4 開始前 (1, 2)、時空干涉結算 362.03 全部 (0x10, 0x20)、
+        /// 格子亮起 (0x400, 0x840)、凍結 (0x1000, 0x2000)。北格沒有亮起，在時間牢獄命中後 408.26 才凍結。
+        /// </summary>
+        internal const ushort CageIdleState = 1, CageIdleMask = 2, CageShowState = 0x10, CageShowMask = 0x20;
+        internal const ushort CageActiveState = 0x400, CageActiveMask = 0x840, CageFrozenState = 0x1000, CageFrozenMask = 0x2000;
+        internal const double PrisonCagesShowAt = 362.03;
+
         /// <summary>每個位子要站的格子（照記錄的分配）。</summary>
         internal static int PrisonCellOf(int slot) => Array.IndexOf(PrisonOrder, slot);
+
+        // ── 未來觀測：「未來的自己」（影子）──
+        // 繁中服分支（2026-12-18）：使用者回報影子沒有出現也沒有亂走。〔記錄檔〕影子是另外生成的戰鬥 NPC（BNpcBase 0x2C56、名稱 0x6C，
+        // 外觀複製隊員、血量 38,418），連線前 0.25 秒在各人當時的位置生成，以 6 米／秒（270 行的速度參數 0x3C）走兩到三段，
+        // 讀條結束前被「未來」的技能打死（命中後約 0.63 秒血量歸零），倒下約 9.5 秒後移除。
+
+        /// <summary>〔記錄檔〕影子的戰鬥 NPC 編號、名稱編號、血量上限與走路速度（米／秒）。</summary>
+        internal const uint ShadowBase = 0x2C56, ShadowName = 0x6C, ShadowHp = 38418;
+        internal const float ShadowSpeed = 6;
+        /// <summary>〔記錄檔〕影子比連線早 0.25 秒生成（α 116.40／連線 116.65）。</summary>
+        internal const double ShadowSpawnLead = 0.25;
+
+        /// <summary>一個影子的路線：依序在 Arrive[i] 走到 Points[i]，DeathAt 倒下、RemoveAt 移除。</summary>
+        internal sealed class ShadowPath
+        {
+            internal readonly double[] Arrive;
+            internal readonly Vector2[] Points;
+            internal readonly double DeathAt, RemoveAt;
+
+            internal ShadowPath(double deathAt, double removeAt, params (double At, float X, float Y)[] legs)
+            {
+                DeathAt = deathAt;
+                RemoveAt = removeAt;
+                Arrive = legs.Select(leg => leg.At).ToArray();
+                Points = legs.Select(leg => new Vector2(leg.X, leg.Y)).ToArray();
+            }
+
+            /// <summary>從 from 走到第 leg 段終點要在幾秒出發（照記錄的到達時間倒推，6 米／秒；不早於上一段到達）。</summary>
+            internal double DepartAt(int leg, Vector2 from)
+            {
+                var depart = Arrive[leg] - Vector2.Distance(from, Points[leg]) / ShadowSpeed;
+                return leg == 0 ? depart : Math.Max(depart, Arrive[leg - 1]);
+            }
+        }
+
+        /// <summary>
+        /// 〔記錄檔〕未來觀測α那一場八個影子的路線，依記錄檔的小隊位置排（0 MT～7 D4），未來角色見 <see cref="AlphaShadowRoles"/>。
+        /// 先走到東西兩側約 8～9 米處，再走到半徑 10 米、偏離正方位 22.5° 的八個點之一，停下等死。
+        /// 看起來沒有固定的規則（使用者也說不確定），模擬時依未來角色套用同一條路線〔推論〕。
+        /// </summary>
+        internal static readonly ShadowPath[] AlphaShadowPaths =
+        {
+            new ShadowPath(132.47, 142.09, (122.64, 107.29f, 99.78f), (125.37, 103.81f, 90.78f)),   // MT 重罰
+            new ShadowPath(131.93, 141.31, (122.64, 108.45f, 100.36f), (127.02, 90.75f, 96.15f)),   // ST 連帶
+            new ShadowPath(134.26, 143.75, (122.95, 92.45f, 100.36f), (126.71, 109.21f, 96.15f)),   // H1 污名
+            new ShadowPath(134.26, 143.75, (122.01, 91.33f, 102.98f), (126.13, 103.81f, 109.21f)),  // H2 無
+            new ShadowPath(134.26, 143.75, (121.39, 106.86f, 96.88f), (126.93, 90.75f, 103.81f)),   // D1 無
+            new ShadowPath(132.47, 142.09, (123.26, 91.29f, 99.84f), (127.02, 109.21f, 103.81f)),   // D2 重罰
+            new ShadowPath(134.26, 143.75, (123.74, 92.17f, 98.38f), (126.08, 96.15f, 109.21f)),    // D3 無
+            new ShadowPath(132.47, 142.09, (122.01, 107.35f, 102.98f), (126.80, 96.15f, 90.75f)),   // D4 重罰
+        };
+        internal static readonly AlphaRole[] AlphaShadowRoles =
+        {
+            AlphaRole.Severity, AlphaRole.Solidarity, AlphaRole.Defamation, AlphaRole.None,
+            AlphaRole.None, AlphaRole.Severity, AlphaRole.None, AlphaRole.Severity,
+        };
+
+        /// <summary>
+        /// 〔記錄檔〕未來觀測β八個影子的路線，依β角色編號排（同 <see cref="BetaRoles"/>）。前兩段亂走，第三段走到未來機制的位置
+        /// （三位被正義之躍跳的人到跳躍落點、兩位誘導往內走），再被未來的技能打死。
+        /// 紫色無連線（角色 2）的影子沒有血量歸零的記錄：〔推論〕在正義之躍落地（208.67 讀條後約 1 秒）時倒下，移除時間照記錄。
+        /// </summary>
+        internal static readonly ShadowPath[] BetaShadowPaths =
+        {
+            new ShadowPath(216.66, 226.04, (195.97, 107.59f, 107.50f), (200.58, 107.26f, 117.54f), (216.44, 105.52f, 113.33f)), // 0 紫色誘導（記錄 MT）
+            new ShadowPath(216.66, 226.04, (195.03, 93.46f, 107.50f), (202.73, 117.54f, 107.26f), (216.66, 112.35f, 105.12f)),  // 1 橘色誘導（H1）
+            new ShadowPath(209.70, 219.22, (195.35, 103.78f, 107.35f), (200.22, 104.60f, 116.41f), (207.78, 82.44f, 107.26f)),  // 2 紫、無連線（D4）
+            new ShadowPath(208.40, 218.04, (198.17, 89.65f, 107.32f), (200.67, 90.75f, 96.15f), (207.82, 112.96f, 105.24f)),    // 3 連帶（ST）
+            new ShadowPath(207.29, 216.83, (195.35, 106.86f, 107.93f), (206.66, 106.65f, 89.59f)),                              // 4 紫、強制接近（D2）
+            new ShadowPath(207.29, 216.83, (198.17, 92.73f, 107.93f), (202.23, 107.04f, 92.91f), (206.66, 117.54f, 107.26f)),   // 5 橘、強制接近（D3）
+            new ShadowPath(206.08, 215.61, (195.97, 108.81f, 105.73f), (201.52, 92.91f, 107.04f), (205.36, 84.70f, 101.09f)),   // 6 紫、禁止接近（D1）
+            new ShadowPath(207.33, 216.83, (196.60, 94.65f, 105.73f), (199.91, 99.99f, 109.97f), (206.89, 117.54f, 107.26f)),   // 7 橘、禁止接近（H2）
+        };
+
+        /// <summary>
+        /// 每位隊員的影子要走哪一條α路線：同一個未來角色的人依小隊位置順序，對應記錄檔同角色的人（也依小隊位置順序）。
+        /// </summary>
+        internal static int[] AlphaShadowAssignment(AlphaRole[] roles)
+        {
+            var result = new int[PartySize];
+            foreach (var role in roles.Distinct())
+            {
+                var slots = Enumerable.Range(0, PartySize).Where(slot => roles[slot] == role).ToArray();
+                var paths = Enumerable.Range(0, PartySize).Where(index => AlphaShadowRoles[index] == role).ToArray();
+                if (slots.Length != paths.Length)
+                    throw new ArgumentException("未來觀測α的角色數量和記錄檔不同。", nameof(roles));
+                for (var i = 0; i < slots.Length; i++)
+                    result[slots[i]] = paths[i];
+            }
+            return result;
+        }
 
         // ── 首領血量的關鍵時間（不扣血，只供參考）──
         // 〔記錄檔〕完美亞歷山大 7,535,109：654 秒 88.6%、697 秒 77.4%、740 秒 68.9%、811 秒 51.4%、850 秒 47.8%、900 秒 33.1%、

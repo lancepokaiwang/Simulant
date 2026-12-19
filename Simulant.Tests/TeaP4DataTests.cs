@@ -408,5 +408,49 @@ namespace Simulant.Tests
             Assert.True(PunishmentAt[2] + PunishmentBusterDelay < GrandJudgmentAt[1]);
             Assert.True(GrandJudgmentAt[1] + BindingDelay < Prison4895At);
         }
+
+        [Fact]
+        public void Alpha_shadow_paths_follow_the_future_role()
+        {
+            for (var seed = 0; seed < 50; seed++)
+            {
+                var roles = AlphaRoles(new Random(seed));
+                var assignment = AlphaShadowAssignment(roles);
+                Assert.Equal(Enumerable.Range(0, PartySize), assignment.OrderBy(index => index));
+                for (var slot = 0; slot < PartySize; slot++)
+                    Assert.Equal(roles[slot], AlphaShadowRoles[assignment[slot]]);
+            }
+            // 和記錄檔同樣的分配時每人走自己那一條。
+            Assert.Equal(Enumerable.Range(0, PartySize), AlphaShadowAssignment(AlphaShadowRoles));
+        }
+
+        [Fact]
+        public void Shadow_paths_end_before_the_future_ends()
+        {
+            foreach (var (paths, tether, fade) in new[] { (AlphaShadowPaths, AlphaTetherAt, AlphaClonesFadeAt), (BetaShadowPaths, BetaTetherAt, BetaClonesFadeAt) })
+            {
+                Assert.Equal(PartySize, paths.Length);
+                foreach (var path in paths)
+                {
+                    Assert.Equal(path.Points.Length, path.Arrive.Length);
+                    Assert.True(path.Arrive[0] > tether);
+                    for (var leg = 1; leg < path.Arrive.Length; leg++)
+                        Assert.True(path.Arrive[leg] > path.Arrive[leg - 1]);
+                    // 使用者：未來確定讀完之前影子都會被未來的機制打死。
+                    Assert.True(path.DeathAt >= path.Arrive.Last() - 0.01 && path.DeathAt < fade);
+                    Assert.InRange(path.RemoveAt - path.DeathAt, 9.3, 9.7);
+                    Assert.All(path.Points, point => Assert.InRange(Vector2.Distance(point, Center), 0, 20));
+                }
+            }
+        }
+
+        [Fact]
+        public void Shadow_departure_is_derived_from_the_logged_arrival()
+        {
+            var path = new ShadowPath(10, 19.5, (5.0, 112f, 100f), (6.0, 100f, 100f));
+            Assert.Equal(3.0, path.DepartAt(0, new Vector2(100, 100)), 3);
+            // 第二段只要 2 秒，但不早於第一段到達。
+            Assert.Equal(5.0, path.DepartAt(1, path.Points[0]), 3);
+        }
     }
 }
