@@ -37,7 +37,8 @@ namespace Simulant.Content.U5a.Presets
         // 改成一般的 P3 場地；時間停止的天氣只在全員凍結（+9.10～+18.10）時切換。
         public override PhaseData Phase => Scene.P3;
         public override string Name => "P3 完整（至尊亞歷山大）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 19);
+        // 繁中服分支（2026-12-20，最終審查修正）：說明補上勾選首領傷害時和實戰不同的地方，日期跟著改。
+        public override DateTime LastUpdated => new DateTime(2026, 12, 20);
         public override string Description =>
             "依使用者的 ACT 記錄檔重現絕亞 P3：時間停止 → 神罰射線（ST）→ 時空潛行 → 神罰射線（MT）→ 次元斷絕 → 百萬神聖 → 召喚亞歷山大 → 神聖審判，" +
             "從至尊亞歷山大讀時間停止開始，約 5 分鐘。可以從各機制前幾秒開始練習。\n\n" +
@@ -49,7 +50,11 @@ namespace Simulant.Content.U5a.Presets
             "兩個乙太炸彈重疊（超電磁爆發）或電漿球到時間還沒碰到人（全場大爆炸）是團滅級傷害。\n\n" +
             "和實戰不同：時間停止若無法鎖住你的移動，改用凍結那一刻的位置判定並提示；夏諾雅的兩句話用聊天訊息顯示；" +
             "電漿球追人、真心吸收結晶、CC 與 BJ 的瞬移是近似的演出；乙太炸彈留下的水池（加重）與結晶破碎的距離衰減沒有做；計數人數不對、懺悔水池沒人踩、" +
-            "十字聖禮、雷射戰輪的後果是推論。尚未在遊戲中實測。";
+            "十字聖禮、雷射戰輪的後果是推論。尚未在遊戲中實測。\n\n" +
+            "勾選「首領傷害」（實驗性）時，首領每一招照 FF Logs 通關紀錄的比例扣血，假隊友照「假隊友配置」那一場開減傷、上盾、補血。和實戰不同的地方：" +
+            "每一招打到人之前，被打到的人血量比紀錄那一場同一招結算前少時，假補師補到那個比例（紀錄的治療常因點名不同補到別人身上），" +
+            "你那個位置在紀錄裡的減傷、護盾、治療你沒做到造成的缺口不補；模擬的坦克在神罰射線命中前就開無敵（自訂；射線本身約 1.4 倍血量，你是坦克時命中前要開減傷或無敵）；" +
+            "結晶破碎沒有距離衰減，每顆全場各吃一下（推論）；神聖審判有坦克三級極限技減傷的人照 80% 減傷扣血；正義衝擊狂潮每多一層，傷害多第一下的約 19%（FF Logs）。";
 
         private static readonly (string Name, double At)[] SectionList =
         {
@@ -334,7 +339,7 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void BeforeMainTimeline()
         {
-            // 繁中服分支（2026-12-20，審查修正）：首領傷害，單獨從頭開始時在零點前（開場倒數期間）就開始（沒勾選時不做事），
+            // 繁中服分支（2026-12-20，審查修正）：首領傷害，單獨從頭開始時在零點前（零點前約 7 秒的轉場期間；P3 沒有開場倒數）就開始（沒勾選時不做事），
             // 倒數期間自己加的護盾也進帳本（同 P1 的 BeforeMainTimeline）。計畫照段落的零點排，零點前不會提早放。
             // 全程串接時不在這裡開始（EmbedPreludeAhead 會在 P2 進行中就執行這個方法），由第 0 秒的設定節點接續 P2 那一段。
             if (!Embedded)
@@ -645,9 +650,10 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// slots 都是該吃這一下的人（首領傷害版的 TakeIntendedHit 迴圈，繁中服分支 2026-12-19）：逐人 JudgeIntended，勾選首領傷害時
-        /// 活下來的人扣 action 的首領傷害（shared：分攤，照判定後還活著的人數分），再附加 apply。沒勾選時每個人判定完馬上附加，行為不變。
-        /// </summary>
+        /// 活下來的人扣 action 的首領傷害（shared：分攤，照判定前還活著的人數分，含這一下被判陣亡的人，同 TeaPreset.JudgeHits），再附加 apply。
+        /// 沒勾選時每個人判定完馬上附加，行為不變。
         /// 繁中服分支（2026-12-20，保底與責任）：planned：分攤預定的成員（見 TeaPreset.JudgeHits）。
+        /// </summary>
         private void IntendedHits(IEnumerable<int> slots, string mechanic, HitKind kind, SimActor source, Action<int> apply, ActionId action,
             bool shared = false, int[] planned = null)
             => JudgeHits(slots, slot => JudgeIntended(slot, mechanic, kind, source), slot => true, apply, action, source, shared, planned: planned);

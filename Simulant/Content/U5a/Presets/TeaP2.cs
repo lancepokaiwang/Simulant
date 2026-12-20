@@ -33,7 +33,8 @@ namespace Simulant.Content.U5a.Presets
 
         public override PhaseData Phase => Scene.P2;
         public override string Name => "P2 完整（殘暴正義號、巡航驅逐者）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 16);
+        // 繁中服分支（2026-12-20，最終審查修正）：說明補上出招前的血量與練習者造成的缺口，日期跟著改。
+        public override DateTime LastUpdated => new DateTime(2026, 12, 20);
 
         public override string Description => "繁中版新增，依使用者的 ACT 記錄檔重現（第 6 次開怪為主，第 2、3、4、7 次對照）。尚未在遊戲內測試。\n\n" +
             "從殘暴正義號的正義飛踢開始，到至尊亞歷山大登場、P3 時間停止開始讀條為止（約 3 分 2 秒）：" +
@@ -43,7 +44,8 @@ namespace Simulant.Content.U5a.Presets
             "非判決與判決的字母、水雷的起始持有者、蒸氣戰輪的方向、寒冰與計數的點名每輪隨機；模擬隊員照記錄檔那一隊的打法走位，自動互傳非判決。\n\n" +
             "和實戰不同：沒勾「首領傷害」時隊員血量不計算（光子砲把血量變成 1，2.5 秒後自動補滿，代替補師）；" +
             "勾選時首領每一招照紀錄扣血，光子砲之後不自動補滿，由假隊友照紀錄補回來（也會補你那一格；紀錄裡你那個位置自己放的治療不代放，練補師時你那一份要自己補；" +
-            "示範模式由替身照紀錄放）；首領照記錄檔在光子砲前後停手：光子砲①之前巡航驅逐者約 24.3 秒、殘暴正義號約 30.3 秒起，光子砲②從讀條起，" +
+            "示範模式由替身照紀錄放）；每一招打到人之前，被打到的人血量比紀錄那一場同一招結算前少時，假補師補到那個比例（紀錄的治療常因點名不同補到別人身上），" +
+            "你那個位置在紀錄裡的減傷、護盾、治療你沒做到造成的缺口不補；首領照記錄檔在光子砲前後停手：光子砲①之前巡航驅逐者約 24.3 秒、殘暴正義號約 30.3 秒起，光子砲②從讀條起，" +
             "到首領恢復普攻（約 43.4、151.4 秒）之間不普攻；" +
             "電漿護盾在記錄檔的時間自動打破；" +
             "看不見的地雷在本機畫出地面標記；沒勾「依輸出扣血」時兩隻首領在記錄檔的時間倒下；記錄檔裡首領在最後又出現一次，這裡不顯示（P3 會接手）。\n" +
@@ -473,6 +475,11 @@ namespace Simulant.Content.U5a.Presets
             // 全程串接時，正義飛踢前的首領就位與臺詞由 P1 的限制器減檔收尾播放。
             if (Embedded)
                 return;
+            // 繁中服分支（2026-12-20，最終審查修正）：首領傷害，單獨從頭開始時在開場倒數之前就開始（沒勾選時不做事）。以前要到第 0 秒的設定節點才開始，
+            // 倒數期間自己上的護盾因為登記的掛鉤還沒設，不進帳本；開始之後護盾改成定量吸收、受傷不再自動打破，第 0 秒的正義飛踢完全沒被吸收，
+            // 圖示卻一直留著（同 P1、P3 的 BeforeMainTimeline）。計畫照段落的零點排，零點前不會提早放；設定節點那一次遇到同一段不會重開。
+            // 這個方法只在單獨練習而且從頭開始時執行；全程串接時上面已經返回（全程的 EmbedPreludeAhead 會在 P1 中途就執行它）。
+            StartIncoming(TeaIncomingSegment.P2, 0);
             ScheduleCountdown();
             // 〔記錄檔〕−0.36 巡航驅逐者定位到 (104,100)、−0.09 殘暴正義號定位到 (94,100)（同時 267 行臺詞）、−0.04 巡航驅逐者出現動作。
             ScheduleAtOrNow(-0.36, () => ShowBoss(Cruise, CruiseChaserStart, 0, targetable: false), "巡航驅逐者就位");
@@ -505,6 +512,7 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-19）：首領傷害的 P2 段落（沒勾選時不做事）。放在第 0 秒的「設定：」節點（從段落中途開始也會執行），
             // 在 SetupSection 補上非判決之前（持續傷害要首領傷害已經開始）；全程串接時是換段落（護盾帳本、護盾條、假補師延續）。
             // 從段落中途開始時，起點之前的計畫不放（Cut）；串接時 StartSectionTime 是 0。
+            // 繁中服分支（2026-12-20，最終審查修正）：單獨從頭開始時已經在 BeforeMainTimeline 開始了，這裡同一段不會重開。
             StartIncoming(TeaIncomingSegment.P2, TeaIncomingChoice.Cut(TeaIncomingSegment.P2, StartSectionTime));
             if (resume > 0)
             {
@@ -1658,9 +1666,9 @@ namespace Simulant.Content.U5a.Presets
             if (targetVulnerable)
                 PunishHit(target, "超級跳躍", "身上還有易傷又吃到超級跳躍。", brute);
             // 繁中服分支（2026-12-19）：首領傷害（沒勾選時不做事）。目標沒有易傷時扣超級跳躍的傷害；被波及的人照上面處罰、不另外扣。
-            // 比例用 P2 專用的（TeaIncomingData.SegmentAbilities，TeaIncomingChoice.TryGetAbility 會先查）：〔FF Logs〕P2 只有 5 場打到超級跳躍，
-            // 5 筆都是非坦克被跳（記錄檔是 D3）；招式表的坦克值（約 0.60）全部來自 P3（P3 的超級跳躍由坦克引導，坦克 16 筆），
-            // P2 的坦克值改照非坦克 ÷ 2.295 推論〔推論〕（離殘暴正義號最遠的是坦克時用）。審查修正（2026-12-19）。
+            // 比例：TeaIncomingChoice.TryGetAbility 先查 P2 專用的 TeaIncomingData.SegmentAbilities，目前是空的，用招式表 18506。
+            // 〔FF Logs〕招式表 18506 已不含 P3 時空潛行由 ST 引導的那幾筆（另見 InceptionSuperJump），非坦克 18 筆、坦克 2 筆，
+            // 坦克值照非坦克 ÷ 2.368 推論〔推論〕（離殘暴正義號最遠的是坦克時用；記錄檔是 D3）。審查修正（2026-12-19）；註解更正（2026-12-20）。
             IncomingAfterJudged(hits, slot => slot == target && !targetVulnerable, ActionId.超級跳躍_484A, brute);
         }
 

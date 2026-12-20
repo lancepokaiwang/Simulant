@@ -9,8 +9,8 @@
 // （ReplayCarried、PlaceCarried）、分攤人數（ShareCount）、第二個首領的計畫對象（SecondBossSharesPlan）、非最終審判的持續傷害（NisiDotDamage）。
 // 繁中服分支（2026-12-19，審查修正）：P3 任何一隻敵人都讀合併的首領方計畫（AnyEnemySharesPlan）；零點時已生效的狀態，這一輪放過、
 // 照持續時間還沒到期的不補（打破的護盾不會被補成滿的，PlaceCarried、PlacedUntil、CarriedOnlyIfMissing）；持續傷害以狀態為唯一依據（DotHeld）。
-// 繁中服分支（2026-12-19，P2 審查修正）：招式的比例先查階段專用的（TryGetAbility、TeaIncomingData.SegmentAbilities：超級跳躍在 P2 由非坦克引導，
-// 坦克值不能借 P3 坦克引導的量）。拿掉 HelperReadsBothBosses：P2 看不見的輔助角色只讀殘暴正義號身上的〔FF Logs 驗證，見 TeaPreset.IncomingHit〕。
+// 繁中服分支（2026-12-19，P2 審查修正）：招式的比例先查階段專用的（TryGetAbility、TeaIncomingData.SegmentAbilities：某一階段一邊沒有自己的樣本時用；
+// 目前的資料沒有這種招式，表是空的。超級跳躍的招式表已不含 P3 坦克引導的量，另見 InceptionSuperJump；2026-12-20 更正）。拿掉 HelperReadsBothBosses：P2 看不見的輔助角色只讀殘暴正義號身上的〔FF Logs 驗證，見 TeaPreset.IncomingHit〕。
 // 繁中服分支（2026-12-20，整合；離線存活推算 TeaIncomingSurvival 找到的問題）：出招前的血量（FindHpCheckpoint、HpCheckpointFraction、
 // HpCheckpointHealer、HpCheckpointTopUp）。模擬的分配（號碼、判決、分工）是隨機的，紀錄的治療補的是「那一場」被打的人；模擬裡被打的是別人時，
 // 被打的人補不滿，下一個全體攻擊（P3 淨化射線：非坦克未減傷約 0.9 倍血量，15 場結算前幾乎都滿血）就死（配置 B、C、D 的 P3 在部分號碼下，全程時再連帶到 P4）。

@@ -148,8 +148,6 @@
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingData.cs" Link="Linked\TeaIncomingData.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingChoice.cs" Link="Linked\TeaIncomingChoice.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingDuty.cs" Link="Linked\TeaIncomingDuty.cs" />
-		<!-- 絕亞首領傷害：正確打法下各配置都活得下來的模型（繁中服分支 2026-12-20） -->
-		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingSurvival.cs" Link="Linked\TeaIncomingSurvival.cs" />
 		<!-- 絕亞 P4 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP4Data.cs" Link="Linked\TeaP4Data.cs" />
 		<!-- 絕亞 P3 -->

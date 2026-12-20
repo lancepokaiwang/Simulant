@@ -126,6 +126,11 @@ namespace Simulant.Tests
                     var runs = Enumerable.Range(0, FullRunSeeds).Select(seed => TeaIncomingSurvival.SimulateFullRun(lineup, seed, tank, TeaPracticePlay.Afk)).ToList();
                     if (runs.Any(result => !result.Deaths.Any(death => death.Slot == tank)))
                         failures.Add(FormattableString.Invariant($"配置 {lineup.Name} 練 {Roles[tank]} 什麼都不做：有一場練習者自己沒死"));
+                    // 繁中服分支（2026-12-20）：隊友也要跟著陣亡（坦克倒了，首領轉打別人；連帶不保底），而且沒有保底。
+                    if (runs.Any(result => !result.Deaths.Any(death => death.Slot != tank)))
+                        failures.Add(FormattableString.Invariant($"配置 {lineup.Name} 練 {Roles[tank]} 什麼都不做：有一場隊友都沒死"));
+                    if (runs.Any(result => result.Floors.Count > 0))
+                        failures.Add(FormattableString.Invariant($"配置 {lineup.Name} 練 {Roles[tank]} 什麼都不做：有保底"));
                 }
             }
             Assert.True(failures.Count == 0, Summary(failures));
