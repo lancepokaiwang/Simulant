@@ -161,6 +161,30 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Later_sweep_does_not_change_the_safe_side_of_the_second_ring()
+        {
+            // 繁中服分支。只把當前月環附近的危險排傳給站位計算，避免混入下一次巨手。
+            var first = NecronSchedule.Grasp3 - NecronSchedule.RingWave2;
+            var second = NecronSchedule.Grasp4 - NecronSchedule.RingWave2;
+            var sweeps = new[]
+            {
+                new RingSweep { Rows = new[] { 0, 2 }, From = first + GraspData.DragAt, To = first + GraspData.SecondAt },
+                new RingSweep { Rows = new[] { 1 }, From = second + GraspData.DragAt, To = second + GraspData.SecondAt }
+            };
+            foreach (int index in new[] { 1, 3 })
+            {
+                double at = RingData.RingAt(index);
+                var sweep = Assert.Single(sweeps, s => s.To > at - 5 && s.From < at + 1);
+                foreach (var orb in RingData.FourPositions)
+                {
+                    var safe = RingData.StandBeside(orb, sweep.Rows);
+                    Assert.Equal(index == 1, RingData.RowOf(safe) == 1);
+                    Assert.False(RingData.InRing(orb, safe));
+                }
+            }
+        }
+
+        [Fact]
         public void Sweep_falls_between_the_second_and_third_rings()
         {
             // 攻略：巨手的判定在第 2 與第 3 個月環之間。
