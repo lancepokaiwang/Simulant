@@ -2,6 +2,7 @@
 // 繁中服分支（2026-12-19）：首領傷害延伸到 P2～P4：五段的計畫、P2～P4 的招式與名稱、團輔與持續回復只放圖示（不在減傷表）。
 // 繁中服分支（2026-12-19，審查修正）：群體斷罪的分攤量、雙重火箭拳擊改成分攤、P4 分段對齊（第三次加重誅罰前的無敵）、
 // P2 段尾空窗借用配置 A 的治療、只放圖示的狀態合併、P1 去掉圖示後的資料不變、非最終審判持續傷害的性質。
+// 繁中服分支（2026-12-19）：坦克三級極限技的狀態在減傷表裡（P3 神聖審判用）。
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -331,6 +332,24 @@ namespace Simulant.Tests
             Assert.Equal(MitigationSpecial.HpFloor, m[810].Special);
             Assert.Equal(MitigationSpecial.HpFloor, m[409].Special);
             Assert.Equal(MitigationSpecial.Invulnerable, m[1836].Special);
+        }
+
+        /// <summary>
+        /// 坦克三級極限技（終極堡壘 196、大地神的抒情戀歌 863、暗黑之力 864、援護之魂 1931）在減傷表裡是 80%〔攻略〕，套在隊員身上（不是首領）。
+        /// P3 神聖審判未減傷約坦克 2.1 倍、非坦克 5 倍血量，執行時讀隊員身上的狀態套用。
+        /// </summary>
+        [Fact]
+        public void TankLimitBreakMitigates80()
+        {
+            foreach (ushort status in new ushort[] { 196, 863, 864, 1931 })
+            {
+                Assert.True(TeaIncomingData.Mitigations.TryGetValue(status, out var entry), "減傷表缺少坦克三級極限技 " + status);
+                Assert.Equal(0.80, entry.Physical, 3);
+                Assert.Equal(0.80, entry.Magical, 3);
+                Assert.False(entry.OnSource);
+                Assert.Equal(MitigationSpecial.None, entry.Special);
+                Assert.False(TeaIncomingData.ShieldSize.ContainsKey(status));
+            }
         }
 
         [Fact]

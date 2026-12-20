@@ -1,6 +1,8 @@
 // 繁中服分支新增（2026-12-19）：絕亞首領傷害的「假隊友配置」選項文字、配置挑選與段落選擇（TeaIncomingChoice）。
 // 繁中服分支（2026-12-19）：首領傷害延伸到 P2～P4，段落從兩段（P1A、P1B）變成五段，加上 P2～P4 的段落選擇與起點略過。
 // 繁中服分支（2026-12-19，審查修正）：起點略過改用執行時共用的判斷（SkippedByCut）檢查實際的計畫；只放圖示的狀態要留空的狀態槽。
+// 繁中服分支（2026-12-19）：P2～P4 執行時共用的純邏輯：零點時已生效的狀態接續上一段時不重放、分攤人數、第二個首領的計畫對象、
+// 非最終審判的持續傷害每一跳的量。
 using System;
 using System.Linq;
 using Simulant.Content.U5a.Data;
@@ -163,6 +165,101 @@ namespace Simulant.Tests
             Assert.False(TeaIncomingChoice.PlaceIconStatus(TeaIncomingChoice.IconStatusMinFreeSlots - 1, false));
             Assert.False(TeaIncomingChoice.PlaceIconStatus(0, false));
             Assert.True(TeaIncomingChoice.PlaceIconStatus(0, true));
+        }
+
+        /// <summary>
+        /// 零點時已生效的狀態（carried，計畫的前 CarriedCount 項）：接續上一段（全程換階段、P1A → P1B）時不重放——上一段已經放過，
+        /// 重放會把剩餘的護盾重設成滿的（ShieldLedger.Add）——只補目標身上沒有的（上一段沒放到的）；
+        /// 單獨練習這一段、從頭開始時照放；從中途開始（起點 ＞ 0）時零點在起點之前，照 SkippedByCut 略過（同其他起點之前的項目）。
+        /// </summary>
+        [Fact]
+        public void Continuing_segment_does_not_replay_carried_statuses()
+        {
+            Assert.False(TeaIncomingChoice.ReplayCarried(true, 0));
+            Assert.True(TeaIncomingChoice.ReplayCarried(false, 0));
+            Assert.False(TeaIncomingChoice.ReplayCarried(false, 120.5));
+            Assert.False(TeaIncomingChoice.ReplayCarried(true, 120.5));
+            // 不重放時：身上已經有同一來源的同一個狀態就不放，沒有才補；照放時一律放。
+            Assert.False(TeaIncomingChoice.PlaceCarried(false, true));
+            Assert.True(TeaIncomingChoice.PlaceCarried(false, false));
+            Assert.True(TeaIncomingChoice.PlaceCarried(true, true));
+            Assert.True(TeaIncomingChoice.PlaceCarried(true, false));
+            // 資料：P1B～P4 的 carried 都在 0 秒（排在最前面），從中途開始時都在起點之前（被略過，不會在開始那一刻放出來）。
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                Assert.Equal(0, TeaIncomingData.CarriedCount(lineup.P1A));
+                foreach (var segment in new[] { TeaIncomingSegment.P1B, TeaIncomingSegment.P2, TeaIncomingSegment.P3, TeaIncomingSegment.P4 })
+                {
+                    var phase = TeaIncomingChoice.SegmentData(lineup, segment);
+                    var carried = phase.Statuses.Take(TeaIncomingData.CarriedCount(phase)).ToArray();
+                    Assert.All(carried, status => Assert.Equal(0, status.At));
+                    Assert.All(carried, status => Assert.True(TeaIncomingChoice.SkippedByCut(status.At, TeaIncomingChoice.Cut(segment, 120.5))));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 分攤的人數：呼叫端標 shared，或招式在 SharedAbilities 裡（資料的比例是一個人單吃的量，忘了標 shared 時每人會吃到整份，
+        /// 例如株連約 10 倍血量）都照被打到的人數分；sharers（同一個分攤裡活著的人，含失誤另外處罰的人）比打到的人多時用 sharers。
+        /// 一般招式不分（1）。人數至少 1。
+        /// </summary>
+        [Fact]
+        public void Shared_abilities_always_split()
+        {
+            Assert.Equal(4, TeaIncomingChoice.ShareCount(18580, false, 4));   // 株連：沒標 shared 也分
+            Assert.Equal(4, TeaIncomingChoice.ShareCount(18580, true, 4));
+            Assert.Equal(1, TeaIncomingChoice.ShareCount(18580, false, 0));
+            Assert.Equal(2, TeaIncomingChoice.ShareCount(18503, false, 2));   // 雙重火箭拳擊：兩位坦克一起吃
+            Assert.Equal(1, TeaIncomingChoice.ShareCount(18808, false, 4));   // 普攻：不分
+            Assert.Equal(3, TeaIncomingChoice.ShareCount(18808, true, 3));    // 呼叫端標 shared：照人數分
+            Assert.Equal(4, TeaIncomingChoice.ShareCount(18573, true, 3, 4)); // 群體斷罪：一組 4 人，其中 1 人失誤另外處罰，仍算 4 人分
+            Assert.Equal(3, TeaIncomingChoice.ShareCount(18573, true, 3, 0)); // sharers 0＝照打到的人數
+            Assert.Equal(1, TeaIncomingChoice.ShareCount(18808, false, 3, 4)); // 一般招式不看 sharers
+            foreach (var id in TeaIncomingData.SharedAbilities)
+                Assert.Equal(8, TeaIncomingChoice.ShareCount(id, false, 8));
+        }
+
+        /// <summary>
+        /// 第二個首領和主要首領共用計畫裡首領方的減傷（Target −1）嗎：P1A 的資料把活水之手合併進 −1（手的招式兩隻身上的都算）；
+        /// P2 的巡航驅逐者有自己的 −2（殘暴正義號的雪仇不會減輕巡航驅逐者的招式）。和產生器的首領對象一致：只有 P2 的計畫有 −2。
+        /// </summary>
+        [Fact]
+        public void Second_boss_has_own_plan_target_only_in_P2()
+        {
+            Assert.True(TeaIncomingChoice.SecondBossSharesPlan(TeaIncomingSegment.P1A));
+            Assert.True(TeaIncomingChoice.SecondBossSharesPlan(TeaIncomingSegment.P1B));
+            Assert.False(TeaIncomingChoice.SecondBossSharesPlan(TeaIncomingSegment.P2));
+            Assert.True(TeaIncomingChoice.SecondBossSharesPlan(TeaIncomingSegment.P3));
+            Assert.True(TeaIncomingChoice.SecondBossSharesPlan(TeaIncomingSegment.P4));
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                foreach (TeaIncomingSegment segment in Enum.GetValues(typeof(TeaIncomingSegment)))
+                {
+                    var phase = TeaIncomingChoice.SegmentData(lineup, segment);
+                    var hasSecond = phase.Statuses.Any(status => status.Target == -2);
+                    if (TeaIncomingChoice.SecondBossSharesPlan(segment))
+                        Assert.False(hasSecond, "配置 " + lineup.Name + " 的 " + segment + " 有第二個首領的計畫，但執行時會合併進主要首領");
+                    else
+                        Assert.True(hasSecond, "配置 " + lineup.Name + " 的 " + segment + " 沒有第二個首領的計畫");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 非最終審判的持續傷害：每 3 秒一跳，坦克用 NisiDot.Tank、其他用 NisiDot.NonTank × 血量上限。資料是已減傷的實際量
+        /// （FF Logs 每一跳的中位數坦克 680、非坦克 676），所以五組配置算出來的絕對值都在 600～760 之間。
+        /// </summary>
+        [Fact]
+        public void Nisi_dot_is_a_fixed_amount_every_three_seconds()
+        {
+            Assert.Equal(3.0, TeaIncomingChoice.DotInterval);
+            Assert.Equal(TeaIncomingData.NisiDot.Tank * 46370, TeaIncomingChoice.NisiDotDamage(0, 46370), 6);
+            Assert.Equal(TeaIncomingData.NisiDot.Tank * 46470, TeaIncomingChoice.NisiDotDamage(1, 46470), 6);
+            Assert.Equal(TeaIncomingData.NisiDot.NonTank * 29247, TeaIncomingChoice.NisiDotDamage(2, 29247), 6);
+            Assert.Equal(TeaIncomingData.NisiDot.NonTank * 32354, TeaIncomingChoice.NisiDotDamage(7, 32354), 6);
+            foreach (var lineup in TeaIncomingData.Lineups)
+                for (var slot = 0; slot < 8; slot++)
+                    Assert.InRange(TeaIncomingChoice.NisiDotDamage(slot, lineup.MaxHp[slot]), 600, 760);
         }
 
         [Fact]

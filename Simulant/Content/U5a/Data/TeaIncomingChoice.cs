@@ -5,6 +5,8 @@
 // SegmentZero／SegmentLabel／SegmentData 原本是二選一的三元運算式（新段落會拿到 P1A 的資料），改成涵蓋五段的 switch。
 // 繁中服分支（2026-12-19，審查修正）：起點之前略過的判斷（SkippedByCut）抽出來給執行時與測試共用；
 // 只放圖示的狀態（團輔、持續回復）放之前要留空的狀態槽（IsIconOnlyStatus、PlaceIconStatus）。
+// 繁中服分支（2026-12-19）：P2～P4 執行時共用的純邏輯（TeaPreset.Incoming.cs 用）：零點時已生效的狀態接續上一段時不重放
+// （ReplayCarried、PlaceCarried）、分攤人數（ShareCount）、第二個首領的計畫對象（SecondBossSharesPlan）、非最終審判的持續傷害（NisiDotDamage）。
 using System;
 using System.Linq;
 
@@ -135,6 +137,47 @@ namespace Simulant.Content.U5a.Data
         /// 否則空的狀態槽（前 30 格）至少要有 <see cref="IconStatusMinFreeSlots"/> 格才放。
         /// </summary>
         internal static bool PlaceIconStatus(int freeSlots, bool refresh) => refresh || freeSlots >= IconStatusMinFreeSlots;
+
+        /// <summary>
+        /// 零點時已生效的狀態（carried：計畫的前 <see cref="TeaIncomingData.CarriedCount"/> 項，At 0，上一段留下來的）要不要照放。
+        /// 單獨練習這一段、從頭開始（不是接續上一段，起點 0）時照放：上一段沒有跑，身上沒有這些狀態。
+        /// 接續上一段（continuing：全程換階段、P1A → P1B）時不照放：上一段的計畫已經放過，再放一次會把剩餘的護盾重設成滿的
+        /// （ShieldLedger.Add 覆寫剩餘量），只補身上沒有的（見 <see cref="PlaceCarried"/>）。
+        /// 從中途開始（起點 cut ＞ 0）時零點在起點之前，照 <see cref="SkippedByCut"/> 略過（同其他起點之前的項目），這裡也回傳 false。〔自訂〕
+        /// </summary>
+        internal static bool ReplayCarried(bool continuing, double cut) => !continuing && !SkippedByCut(0, cut);
+
+        /// <summary>
+        /// 一項零點時已生效的狀態要不要放：照放（replay，見 <see cref="ReplayCarried"/>）時一律放；不照放（接續上一段）時，
+        /// 目標身上已經有同一來源的同一個狀態（present，上一段放的）就不放，沒有才補。上一段沒放到的情況〔FF Logs〕：
+        /// 模擬的上一段比紀錄短，後面的計畫被截掉（P1A 的最後幾秒）；從上一段中途開始而略過；段尾對齊時沒收的項目（P3 的護盾）。〔自訂〕
+        /// </summary>
+        internal static bool PlaceCarried(bool replay, bool present) => replay || !present;
+
+        /// <summary>
+        /// 一招首領傷害每人分幾份：呼叫端標 shared，或招式在 <see cref="TeaIncomingData.SharedAbilities"/> 裡（資料的比例是一個人單吃的量，
+        /// 忘了標 shared 時每人會吃到整份，例如株連約 10 倍血量）時，照被打到的活人數 aliveHit 分；sharers（同一個分攤裡活著的人，
+        /// 含失誤另外處罰、不扣首領傷害的人，0＝沒有給）比 aliveHit 多時用 sharers（失誤的人也站在分攤裡，一樣分走一份）。一般招式 1。至少 1。
+        /// </summary>
+        internal static int ShareCount(uint abilityId, bool shared, int aliveHit, int sharers = 0)
+            => shared || TeaIncomingData.SharedAbilities.Contains(abilityId) ? Math.Max(1, Math.Max(aliveHit, sharers)) : 1;
+
+        /// <summary>
+        /// 第二個首領和主要首領共用計畫裡首領方的減傷（Target −1）嗎（第二個首領出招時兩隻身上的都算）。
+        /// 產生器的首領對象（SEG_ENEMY）：P1 把活水、手、人偶、龍捲、巡航驅逐者都合併成 −1，P3 把殘暴正義號、巡航驅逐者、真心合併進 −1〔自訂〕，
+        /// 所以是 true；P2 的殘暴正義號是 −1、巡航驅逐者是自己的 −2（殘暴正義號身上的雪仇不減輕巡航驅逐者的招式），是 false。P4 沒有第二個首領。
+        /// </summary>
+        internal static bool SecondBossSharesPlan(TeaIncomingSegment segment) => segment != TeaIncomingSegment.P2;
+
+        /// <summary>持續傷害每一跳的間隔（秒）。〔FF Logs〕非最終審判的持續傷害每 3 秒一跳。</summary>
+        internal const double DotInterval = 3.0;
+
+        /// <summary>
+        /// 非最終審判（P2）的持續傷害每一跳的量：坦克（位置 0、1）<c>NisiDot.Tank</c>、其他 <c>NisiDot.NonTank</c> × 目標血量上限。
+        /// 這是已經減傷後的實際量（FF Logs 每一跳的中位數坦克 680、非坦克 676），執行時不再套減傷表，只讓護盾吸收（見 TeaIncomingData.NisiDot）。
+        /// </summary>
+        internal static double NisiDotDamage(int slot, double maxHp)
+            => (slot == 0 || slot == 1 ? TeaIncomingData.NisiDot.Tank : TeaIncomingData.NisiDot.NonTank) * maxHp;
 
         /// <summary>日誌用的段落名稱。</summary>
         internal static string SegmentLabel(TeaIncomingSegment segment)

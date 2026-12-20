@@ -309,10 +309,11 @@ namespace Simulant.Content.U5a.Presets
             AddLimitCut(timeline);
             if (IncomingActive)
             {
-                // 繁中服分支（2026-12-19）：首領傷害的 P1B 從限制器減檔第一個點名開始（各自數出招），P2 開始時結束（P2 之後還沒有資料）。
+                // 繁中服分支（2026-12-19）：首領傷害的 P1B 從限制器減檔第一個點名開始（各自數出招）。
+                // P2 開始時：單獨練習 P1 才關閉；全程串接時不關（StopIncomingOnEnd），由 P2 在它的零點換成 P2 那一段，護盾帳本、護盾條、假補師延續。
                 // 只在勾選時加節點，沒勾選時時間軸不變。
                 timeline.At(TeaP1Data.LimitCutAt, () => StartIncoming(TeaIncomingSegment.P1B), "首領傷害：P1B（限制器減檔）開始");
-                timeline.At(TeaSchedule.P2 - TeaSchedule.P1, StopIncoming, "首領傷害：P1 結束");
+                timeline.At(TeaSchedule.P2 - TeaSchedule.P1, StopIncomingOnEnd, "首領傷害：P1 結束");
             }
             // 比正義飛踢晚 0.01 秒結束：同一刻的節點（單獨練習時的正義飛踢）先執行，結束後的節點不再執行（TeaPreset.FinishPhase）。
             timeline.At(TeaSchedule.P2 - TeaSchedule.P1 + 0.01, FinishPhase, "P1 結束（正義飛踢，P2 開始）");
@@ -504,9 +505,8 @@ namespace Simulant.Content.U5a.Presets
             if (!_defeated && Active(boss) && boss.Entity.IsTargetable)
             {
                 var target = AutoAttack(boss, action);
-                // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事（普攻不算出招，見資料的 Autos）。
-                if (target != null)
-                    IncomingHit(action, new[] { target }, boss);
+                // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事（普攻不算出招，見資料的 Autos；P1～P4 共用 IncomingAutoAttack）。
+                IncomingAutoAttack(boss, action, target);
             }
         }
 
@@ -646,32 +646,7 @@ namespace Simulant.Content.U5a.Presets
         private bool MtInvulnerabilityExempt(int slot)
             => slot == 0 && _mtInvulnerabilityFailed && IsSimulated(0) && Now < TeaP1Data.MtInvulnerabilityAt + 10;
 
-        /// <summary>
-        /// 首領傷害（繁中服分支，2026-12-19）：一招打到 slots 裡的人的共通處理。
-        /// judge(slot) 是機制原本的判定（回傳之後還活著沒有，見 <see cref="Hit"/>）；incoming(slot) 決定這個人要不要扣首領傷害；
-        /// after(slot) 是這一招打到後附加的狀態（401、光性爆雷、號碼的易傷）。
-        /// 失誤被打到的人照機制處罰，不另外扣首領傷害（同絕伊甸的設計：機制判定失敗本來就會處罰的，照舊處罰，不重複扣血）；
-        /// 機制判定時已陣亡的不扣（IncomingHit 略過陣亡的人）。
-        /// 沒勾選首領傷害時照原本的順序（每個人判定完馬上附加狀態），行為不變；勾選時全部判定完、扣首領傷害，再附加狀態
-        /// （這一招自己給的狀態不影響這一招的傷害）。
-        /// </summary>
-        private void JudgeHits(IEnumerable<int> slots, Func<int, bool> judge, Func<int, bool> incoming, Action<int> after, ActionId action, SimActor source)
-        {
-            if (!IncomingActive)
-            {
-                foreach (var slot in slots)
-                    if (judge(slot))
-                        after?.Invoke(slot);
-                return;
-            }
-            var survivors = new List<int>();
-            foreach (var slot in slots)
-                if (judge(slot))
-                    survivors.Add(slot);
-            IncomingHit(action, survivors.Where(slot => incoming(slot) && IsAlive(slot)).Select(slot => Scene.Party[slot]).ToArray(), source);
-            foreach (var slot in survivors)
-                after?.Invoke(slot);
-        }
+        // 繁中服分支（2026-12-19）：首領傷害的共通命中處理 JudgeHits 搬到 TeaPreset（TeaPreset.Incoming.cs），給 P1～P4 共用，行為不變。
 
         /// <summary>
         /// 〔記錄檔〕MT 的行屍走肉在被打到 0 時變成死而不僵，2.76 秒後被補滿解除（模擬當作補師補滿）。
@@ -1123,8 +1098,9 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void OnStop()
         {
-            // 繁中服分支（2026-12-19）：首領傷害，沒開啟時不做事（全程在 P1 結束時也經由 EmbedStop 走到這裡）。
-            StopIncoming();
+            // 繁中服分支（2026-12-19）：首領傷害，沒開啟時不做事。全程在 P1 結束時也經由 EmbedStop 走到這裡：串接時不關
+            // （StopIncomingOnEnd，P2 接著換段落；手動停止時由 TeaFullRun.OnStop 最後關），單獨練習時關閉。
+            StopIncomingOnEnd();
             base.OnStop();
             // 停止模擬時場地物件由模擬本身回收（同 TeaP4），這裡只放掉參照。
             Array.Clear(_puddles, 0, _puddles.Length);
