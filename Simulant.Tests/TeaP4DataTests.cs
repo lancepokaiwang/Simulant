@@ -33,6 +33,43 @@ namespace Simulant.Tests
         private static void AssertNear(Vector2 expected, Vector2 actual, float tolerance)
             => Assert.True(Vector2.Distance(expected, actual) <= tolerance, $"預期 {expected}，實際 {actual}（容許 {tolerance}）。");
 
+        [Theory]
+        [InlineData(0f, 0f, 7.5f)]
+        [InlineData(5f, 4f, 8f)]
+        [InlineData(-4f, -6f, 10f)]
+        public void Perfect_pull_aims_for_the_center_with_the_actual_hitbox(float x, float y, float radius)
+        {
+            var boss = Center + new Vector2(x, y);
+            var guide = PerfectPullSpot(boss, radius);
+            Assert.True(InsideArena(guide));
+            Assert.Equal(radius + 2.5f, Vector2.Distance(Center, guide), 4);
+            var stop = guide - Vector2.Normalize(guide - boss) * (radius + 2.5f);
+            Assert.InRange(Vector2.Distance(Center, stop), 0f, 0.001f);
+        }
+
+        [Fact]
+        public void Punishment_tracks_the_tank_not_the_arena_center()
+        {
+            var boss = Center + new Vector2(6, 2);
+            var lead = PunishmentLead(boss, 7.5f);
+            Assert.Equal(boss - Vector2.UnitY * 10, lead);
+            Assert.NotEqual(HeadingTo(Center, lead), HeadingTo(boss, lead));
+            foreach (var tank in new[] { lead, Center, Center + Vector2.UnitY * 10, Compass(75, 19.5), Compass(270, 19.5) })
+            {
+                var stack = PunishmentPartner(boss, tank, false);
+                var aside = PunishmentPartner(boss, tank, true);
+                Assert.True(InsideArena(stack) && InsideArena(aside));
+                Assert.True(Vector2.Distance(tank, stack) + 0.4f < PunishmentStackRadius);
+                Assert.True(Vector2.Distance(tank, aside) - 0.5f > PunishmentBusterRadius);
+                for (int slot = 2; slot < PartySize; slot++)
+                {
+                    var point = PunishmentPartySpot(slot, tank);
+                    Assert.True(InsideArena(point));
+                    Assert.True(Vector2.Distance(tank, point) > PunishmentBusterRadius + 0.7f);
+                }
+            }
+        }
+
         [Fact]
         public void Compass_and_bearing_follow_the_project_convention()
         {

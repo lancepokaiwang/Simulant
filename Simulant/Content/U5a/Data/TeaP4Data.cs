@@ -100,6 +100,36 @@ namespace Simulant.Content.U5a.Data
             new Vector2(98.2f, 110.4f), new Vector2(101.8f, 110.4f), new Vector2(99.4f, 111.2f), new Vector2(100.6f, 111.2f),
         };
 
+        // 停點和 UpdateBossFollow 一致。保留 1 米給站位散布與電網。
+        private static float PullDistance(float hitbox) => Math.Min(19f, Math.Max(0f, hitbox) + 2.5f);
+
+        // 一仇走過場心到對側，首領追到停距時正好回場心。中心附近維持朝北，避免小誤差反覆翻向。
+        internal static Vector2 PerfectPullSpot(Vector2 boss, float hitbox)
+        {
+            var inward = Center - boss;
+            var direction = inward.LengthSquared() > 1f ? Vector2.Normalize(inward) : -Vector2.UnitY;
+            return Center + direction * PullDistance(hitbox);
+        }
+
+        private static Vector2 InsidePullArea(Vector2 point)
+        {
+            var offset = point - Center;
+            return offset.LengthSquared() > 19f * 19f ? Center + Vector2.Normalize(offset) * 19f : point;
+        }
+
+        // 分攤以實際首領北側為準。另一坦靠近點名者，退開時沿切線走，選離電網較遠的一側。
+        internal static Vector2 PunishmentLead(Vector2 boss, float hitbox)
+            => InsidePullArea(boss - Vector2.UnitY * PullDistance(hitbox));
+
+        internal static Vector2 PunishmentPartner(Vector2 boss, Vector2 tank, bool separate)
+        {
+            var axis = tank - boss;
+            var side = axis.LengthSquared() < 0.01f ? Vector2.UnitX : Vector2.Normalize(new Vector2(-axis.Y, axis.X));
+            if (Vector2.Dot(side, tank - Center) > 0)
+                side = -side;
+            return InsidePullArea(tank + side * (separate ? 7f : 0.9f));
+        }
+
         // ── 終審判決 ──
 
         // 〔記錄檔〕讀條 61.84（3.7 秒，結算 65.82）；判決的狀態 66.58（10 秒）；第一道命令讀條 68.99、判定 73.05；
@@ -683,10 +713,13 @@ namespace Simulant.Content.U5a.Data
         internal const double PunishmentBusterCastDelay = 7.19, PunishmentBusterSeconds = 4.7, PunishmentBusterDelay = 12.15, PunishmentProvokeDelay = 9.47;
         /// <summary>〔記錄檔〕加重誅罰分攤半徑 4、誅罰半徑 5；誅罰附加 30 秒物理受傷加重。</summary>
         internal const float PunishmentStackRadius = 4, PunishmentBusterRadius = 5, PunishmentVulnerabilitySeconds = 30;
-        /// <summary>坦克分攤時的位置：一仇在首領北邊，另一位坦克貼著他〔記錄檔〕。誅罰前另一位坦克退到東北〔記錄檔〕896.56 ST (106.77, 91.23)。</summary>
-        internal static readonly Vector2 PunishmentTankSpot = new Vector2(100.0f, 90.4f);
-        internal static readonly Vector2 PunishmentPartnerSpot = new Vector2(100.9f, 90.0f);
-        internal static readonly Vector2 PunishmentStepAside = new Vector2(107.0f, 91.5f);
+        // 若練習者把分攤帶到原本的輸出位置，模擬隊員改在另一側輸出。
+        internal static Vector2 PunishmentPartySpot(int slot, Vector2 tank)
+        {
+            var usual = UptimeSpots[slot];
+            return Vector2.Distance(usual, tank) > PunishmentBusterRadius + 1f
+                ? usual : Center - (usual - Center);
+        }
 
         // ── 未來觀測β ──
 

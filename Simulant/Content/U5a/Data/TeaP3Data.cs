@@ -354,6 +354,9 @@ namespace Simulant.Content.U5a.Data
         /// <summary>兩個乙太炸彈（圓 6 米）的範圍重疊 → 超電磁爆發（團滅）〔攻略：灰機、MR、CGW〕：中心距離小於 12 米。照記錄檔的落點相鄰兩顆約 13.4 米。</summary>
         internal const float AetheroplasmOverlapDistance = 12;
 
+        /// <summary>未經過 P3 結晶判定的單段練習保留影子。全程只在真心吃滿四顆時顯示。</summary>
+        internal static bool CanSeeFutureSelf(int? absorbed) => !absorbed.HasValue || absorbed.Value == 4;
+
         internal enum CrystalFate
         {
             /// <summary>沒有落下（沒有點名或點名的人不在）。</summary>
@@ -900,6 +903,20 @@ namespace Simulant.Content.U5a.Data
         }
 
         // ── 神罰射線與神聖審判的站位 ──
+
+        // 預先到場中北側接王。停距與 UpdateBossFollow 一致，留出走位散布及場邊餘裕。
+        internal static Vector2 PrimePullSpot(float hitbox, Vector2 boss)
+        {
+            var direction = boss.LengthSquared() > 1f ? -Vector2.Normalize(boss) : -Vector2.UnitY;
+            return direction * Math.Min(19f, Math.Max(0f, hitbox) + 2.5f);
+        }
+
+        // 讀條時以首領當下的位置為基準。場邊用同方向的內側點，不把隊員送進電網。
+        internal static Vector2 PrimeBeamSpot(int slot, int tank, float hitbox, Vector2 boss)
+        {
+            var spot = boss + (slot == tank ? PrimePullSpot(hitbox, Vector2.Zero) : BeamSpot(slot, tank));
+            return spot.LengthSquared() > 19f * 19f ? Vector2.Normalize(spot) * 19f : spot;
+        }
 
         /// <summary>
         /// 神罰射線＋神聖火焰時的站位〔推論：記錄檔只看得出坦克在首領面前、其他人沒被打到〕：

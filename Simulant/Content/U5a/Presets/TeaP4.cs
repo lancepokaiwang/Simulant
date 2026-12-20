@@ -218,6 +218,8 @@ namespace Simulant.Content.U5a.Presets
         private readonly SimActor[] _shadows = new SimActor[PartySize];
         private int _shadowRound;
         private bool _futuresShown;
+        // 全程在 P3 結束時傳入。只隱藏隊員影子與連線，首領的分身、抽籤、實際結算仍照常。
+        internal bool CanSeeFutures { get; set; }
         /// <summary>繁中服分支（2026-12-18）：時間牢獄的八個籠子（順序同 PrisonCells）。</summary>
         private readonly EventObject[] _cages = new EventObject[PrisonCells.Length];
         /// <summary>
@@ -275,6 +277,7 @@ namespace Simulant.Content.U5a.Presets
             _betaSpread = Random.Next(2) == 0;
             for (var i = 0; i < _judgmentOrders.Length; i++)
                 _judgmentOrders[i] = JudgmentOrders[Random.Next(JudgmentOrders.Length)];
+            CanSeeFutures = true;
             Array.Clear(_future, 0, _future.Length);
             _futuresShown = false;
             Array.Clear(_motionSample, 0, _motionSample.Length);
@@ -323,6 +326,27 @@ namespace Simulant.Content.U5a.Presets
 
         private SimActor Boss() => Actor(BossKey);
 
+        // 只有一般輸出空檔才引導一仇回中。固定機制的分散、強制移動、格子和牢獄仍用場地座標。
+        private void MoveToUptime(double arrive, double hold, bool opening = false, bool returning = false)
+        {
+            var boss = Boss();
+            var top = SlotOf(TopEnmity(boss));
+            var spots = opening ? OpeningSpots : UptimeSpots;
+            // 消失期間下一次登場固定在中心，不能用已移出場外的實體定位。
+            var pull = IsTank(top) ? PerfectPullSpot(returning ? Center : boss.Pos, boss.Entity.HitboxRadius) : Center;
+            MoveAll(slot => slot == top && IsTank(slot) ? Spot(pull, 0.15f) : Spot(spots[slot], 0.5f), arrive, hold);
+        }
+
+        // 模型固定朝南的演出從讀條開始就停追，到回場才恢復，不在讀條與效果的空檔滑動。
+        private void CastFixed(ActionId action)
+        {
+            var boss = Boss();
+            if (boss == null || !boss.IsActive)
+                return;
+            boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            CastFrom(boss, action, 4.7f);
+        }
+
         // ── 首領血量與依輸出扣血（繁中服分支，2026-12-16 協調者補上）──
         private TeaBossHealth _health;
 
@@ -354,6 +378,7 @@ namespace Simulant.Content.U5a.Presets
             var boss = Boss();
             if (boss != null && boss.IsActive)
             {
+                boss.FollowTopEnmity = EnmityFollowMode.Disabled;
                 boss.StopCasting();
                 boss.SetTargetable(false);
                 Scene.PlayDeath(boss);
@@ -452,10 +477,10 @@ namespace Simulant.Content.U5a.Presets
                     return;
                 // 繁中服分支（2026-12-19，問題 17）：改用 SetBossTargetable，可以選中時明確列入敵人列表（和其他首領一致）。
                 SetBossTargetable(boss, true);
-                Engage(boss);
+                Engage(boss, EnmityFollowMode.MoveAndFace);
                 StartHealth(boss);
             }, "完美亞歷山大可選中");
-            timeline.At(TargetableAt + 0.1, () => MoveAll(slot => Spot(OpeningSpots[slot], 0.5f), TargetableAt + 4.5, VerdictStatusAt + 0.1),
+            timeline.At(TargetableAt + 0.1, () => MoveToUptime(TargetableAt + 4.5, VerdictStatusAt + 0.1, opening: true),
                 "開場站位");
         }
 
@@ -939,7 +964,7 @@ namespace Simulant.Content.U5a.Presets
         {
             AddGuidanceRound(timeline, Guidance1CastAt, Guidance1At, () => _guidanceSpreadFirst, "制導（第一次）", Guidance2CastAt + 0.1);
             AddGuidanceRound(timeline, Guidance2CastAt, Guidance2At, () => !_guidanceSpreadFirst, "制導（第二次）", Guidance2At + 0.2);
-            timeline.At(Guidance2At + 0.2, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), Guidance2At + 4, AlphaClonesFadeAt), "制導結束，回到輸出位置");
+            timeline.At(Guidance2At + 0.2, () => MoveToUptime(Guidance2At + 4, AlphaClonesFadeAt), "制導結束，回到輸出位置");
         }
 
         private void AddGuidanceRound(SimTimeline timeline, double castAt, double resolveAt, Func<bool> spread, string name, double holdUntil)
@@ -996,7 +1021,7 @@ namespace Simulant.Content.U5a.Presets
         {
             timeline.At(Alpha4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "未來觀測前的演出（4895）");
             timeline.At(LineFutureAt, () => Say(TeaSchedule.LinePerfectAlexanderFuture, Scene.PerfectAlexanderName, Boss()), "臺詞：未來觀測");
-            timeline.At(AlphaCastAt, () => CastFrom(Boss(), ActionId.未來觀測α, 4.7f), "未來觀測α讀條");
+            timeline.At(AlphaCastAt, () => CastFixed(ActionId.未來觀測α), "未來觀測α讀條");
             timeline.At(AlphaEffectAt, () => SelfEffect(Boss(), ActionId.未來觀測α), "未來觀測α結算演出");
             Setup(timeline, AlphaEffectAt, () => FaceSouth(Boss()), "完美亞歷山大面向南");
             Setup(timeline, AlphaVisionAt, () => VisionArena(true), "未來觀測的場地效果");
@@ -1102,7 +1127,7 @@ namespace Simulant.Content.U5a.Presets
                 timeline.At(AlphaCrossAt[i], () => AlphaCross(index), $"十字聖禮（第 {i + 1} 道）");
             }
             AddCommandCheck(timeline, AlphaCommand2At, () => _alphaMotion2, "未來確定α第二道命令", slot => _home[slot], AlphaHoldUntil);
-            timeline.At(AlphaHoldUntil, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), AlphaBossReturnsAt + 1, PunishmentAt[0] + 0.05),
+            timeline.At(AlphaHoldUntil, () => MoveToUptime(AlphaBossReturnsAt + 1, PunishmentAt[0] + 0.05, returning: true),
                 "未來觀測α結束，回到輸出位置");
             timeline.At(AlphaClonesLeaveAt, FadeClones, "分身消失");
             Setup(timeline, AlphaClonesLeaveAt + 0.6, ConcealClones, "分身隱藏");
@@ -1190,14 +1215,14 @@ namespace Simulant.Content.U5a.Presets
             boss.FaceNetwork(0);
         }
 
-        /// <summary>首領回場：顯示在中心、可選中、繼續面向一仇（仇恨表沿用，不重設，坦克交換的結果才會留下來）。</summary>
+        /// <summary>首領回場：顯示在中心、可選中、繼續跟隨一仇（仇恨表沿用，不重設，坦克交換的結果才會留下來）。</summary>
         private void BossReturns()
         {
             var boss = Boss();
             if (boss == null || !boss.IsActive)
                 return;
             ShowBoss(boss, Center, (float)Math.PI);
-            boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+            boss.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
         }
 
         /// <summary>
@@ -1206,6 +1231,9 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         private void ShowFutures()
         {
+            // 不建立替代用的輔助施法者連線，_future 仍為空，影子專用的特效也會跳過。
+            if (!CanSeeFutures)
+                return;
             _futuresShown = true;
             for (var slot = 0; slot < PartySize; slot++)
             {
@@ -1223,6 +1251,8 @@ namespace Simulant.Content.U5a.Presets
 
         private void HideFutures()
         {
+            if (!CanSeeFutures)
+                return;
             _futuresShown = false;
             for (var slot = 0; slot < PartySize; slot++)
             {
@@ -1270,6 +1300,8 @@ namespace Simulant.Content.U5a.Presets
         private void SpawnShadows(Func<int, ShadowPath> pathOf)
         {
             RemoveAllShadows();
+            if (!CanSeeFutures)
+                return;
             var round = _shadowRound;
             for (var slot = 0; slot < PartySize; slot++)
             {
@@ -1413,6 +1445,9 @@ namespace Simulant.Content.U5a.Presets
         protected override void OnStop()
         {
             // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；串接在全程裡時不關（全程的 OnStop 最後關），同 TeaP1。
+            var boss = Boss();
+            if (boss != null && boss.IsActive)
+                boss.FollowTopEnmity = EnmityFollowMode.Disabled;
             StopIncomingOnEnd();
             base.OnStop();
             // 停止模擬時實體由模擬本身回收（回收中途有機制沒清乾淨時提前刪除會丟例外），這裡只讓排好的動作作廢、放掉參照。
@@ -1439,15 +1474,29 @@ namespace Simulant.Content.U5a.Presets
             var name = $"加重誅罰（第 {index + 1} 次）";
             timeline.At(start, () =>
             {
-                CastFrom(Boss(), ActionId.加重誅罰_4892, (float)PunishmentCastSeconds);
-                var top = SlotOf(TopEnmity(Boss()));
+                var boss = Boss();
+                CastFrom(boss, ActionId.加重誅罰_4892, (float)PunishmentCastSeconds);
+                var top = SlotOf(TopEnmity(boss));
                 var partner = top == 0 ? 1 : top == 1 ? 0 : -1;
-                MoveAll(slot => slot == top ? Spot(PunishmentTankSpot, 0.2f)
-                        : slot == partner ? Spot(PunishmentPartnerSpot, 0.2f)
-                        : Spot(UptimeSpots[slot], 0.5f),
-                    start + 4.5, start + PunishmentStackDelays[2] + 0.1);
+                var origin = IsTank(top) ? boss.Pos : Center;
+                var lead = !IsTank(top) ? Center : IsSimulated(top)
+                    ? PunishmentLead(origin, boss.Entity.HitboxRadius) : Member(top).Pos;
+                var stack = PunishmentPartner(origin, lead, false);
+                MoveAll(slot => slot == top && IsTank(slot) ? Spot(lead, 0.2f)
+                        : slot == partner ? Spot(stack, 0.2f)
+                        : Spot(PunishmentPartySpot(slot, lead), 0.5f),
+                    start + 4.5, start + PunishmentBusterDelay + 0.3);
             }, name + "讀條");
-            timeline.At(start + PunishmentEffectDelay, () => SelfEffect(Boss(), ActionId.加重誅罰_4892), name + "結算演出");
+            timeline.At(start + PunishmentEffectDelay, () =>
+            {
+                var boss = Boss();
+                SelfEffect(boss, ActionId.加重誅罰_4892);
+                // 本人可能在讀條中才帶到分攤點。只修正另一位模擬坦克，不把本人移回預定位置。
+                var top = SlotOf(TopEnmity(boss));
+                if (IsTank(top) && !IsSimulated(top))
+                    Move(1 - top, Spot(PunishmentPartner(boss.Pos, Member(top).Pos, false), 0.2f),
+                        start + PunishmentStackDelays[0] - 0.3, start + PunishmentStackDelays[2] + 0.1, urgent: true);
+            }, name + "結算演出");
             for (var i = 0; i < PunishmentStackDelays.Length; i++)
             {
                 var hit = i + 1;
@@ -1461,19 +1510,19 @@ namespace Simulant.Content.U5a.Presets
                     CastFrom(Boss(), ActionId.誅罰, (float)PunishmentBusterSeconds, target: target);
                 var partner = _busterTarget == 0 ? 1 : _busterTarget == 1 ? 0 : -1;
                 if (partner == Self && !IsSimulated(partner) && IsAlive(partner))
-                    Echo("誅罰：請離開首領北邊（5 米外），在讀條中挑釁接回首領。");
+                    Echo("誅罰：請離開被點名的坦克（5 米外），在讀條中挑釁接回首領。");
             }, "誅罰讀條");
             timeline.At(start + PunishmentStackDelays[2] + 0.1, () =>
             {
                 var partner = _busterTarget == 0 ? 1 : _busterTarget == 1 ? 0 : -1;
-                for (var slot = 0; slot < PartySize; slot++)
-                {
-                    if (slot == partner)
-                        Move(slot, Spot(PunishmentStepAside, 0.3f), start + PunishmentProvokeDelay - 0.2, start + PunishmentBusterDelay + 0.3);
-                    else
-                        Move(slot, Spot(slot == _busterTarget ? PunishmentTankSpot : UptimeSpots[slot], slot == _busterTarget ? 0.2f : 0.5f),
-                            start + PunishmentStackDelays[2] + 0.5, start + PunishmentBusterDelay + 0.3);
-                }
+                var boss = Boss();
+                if (partner < 0 || !IsAlive(_busterTarget) || boss == null || !boss.IsActive)
+                    return;
+                var lead = Member(_busterTarget).Pos;
+                var aside = PunishmentPartner(boss.Pos, lead, true);
+                Move(partner, Spot(aside, 0.3f), start + PunishmentProvokeDelay - 0.2, start + PunishmentBusterDelay + 0.3);
+                // 保持分攤結束時的實際落點，不能把已拉走的坦克送回場中北側。
+                Move(_busterTarget, Spot(lead, 0.2f), start + PunishmentStackDelays[2] + 0.5, start + PunishmentBusterDelay + 0.3);
             }, "另一位坦克退開");
             timeline.At(start + PunishmentProvokeDelay, () =>
             {
@@ -1483,7 +1532,7 @@ namespace Simulant.Content.U5a.Presets
                     Member(partner).Provoke(boss);
             }, "另一位坦克挑釁");
             timeline.At(start + PunishmentBusterDelay, () => ResolveBuster("誅罰"), "誅罰結算");
-            timeline.At(start + PunishmentBusterDelay + 0.3, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), start + PunishmentBusterDelay + 3.5, nextMoveAt),
+            timeline.At(start + PunishmentBusterDelay + 0.3, () => MoveToUptime(start + PunishmentBusterDelay + 3.5, nextMoveAt),
                 name + "結束，回到輸出位置");
         }
 
@@ -1526,7 +1575,7 @@ namespace Simulant.Content.U5a.Presets
         private void AddBeta(SimTimeline timeline)
         {
             timeline.At(Beta4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "未來觀測前的演出（4895）");
-            timeline.At(BetaCastAt, () => CastFrom(Boss(), ActionId.未來觀測β, 4.7f), "未來觀測β讀條");
+            timeline.At(BetaCastAt, () => CastFixed(ActionId.未來觀測β), "未來觀測β讀條");
             timeline.At(BetaEffectAt, () => SelfEffect(Boss(), ActionId.未來觀測β), "未來觀測β結算演出");
             Setup(timeline, BetaEffectAt, () => FaceSouth(Boss()), "完美亞歷山大面向南");
             Setup(timeline, BetaVisionAt, () => VisionArena(true), "未來觀測的場地效果");
@@ -1628,7 +1677,7 @@ namespace Simulant.Content.U5a.Presets
                         clone.ExecuteActionEffect((uint)ActionId.拜火聖禮, clone, null, result.HitActors);
                 }));
             }, "拜火聖禮");
-            timeline.At(BetaDonutAt + 0.5, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), BetaBossReturnsAt + 1, PunishmentAt[1] + 0.05),
+            timeline.At(BetaDonutAt + 0.5, () => MoveToUptime(BetaBossReturnsAt + 1, PunishmentAt[1] + 0.05, returning: true),
                 "未來觀測β結束，回到輸出位置");
             timeline.At(BetaClonesLeaveAt, FadeClones, "分身消失");
             Setup(timeline, BetaClonesLeaveAt + 0.6, ConcealClones, "分身隱藏");
@@ -1860,7 +1909,7 @@ namespace Simulant.Content.U5a.Presets
                 if (_bindingTarget < 0 || boss == null || !boss.IsActive)
                     return;
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;
-                boss.FaceNetwork(HeadingTo(Center, Member(_bindingTarget).Pos));
+                boss.FaceNetwork(HeadingTo(boss.Pos, Member(_bindingTarget).Pos));
                 CastFrom(boss, ActionId.株连, (float)BindingSeconds, target: Member(_bindingTarget));
             }, "株連讀條");
             timeline.At(start + BindingDelay, () =>
@@ -1879,9 +1928,9 @@ namespace Simulant.Content.U5a.Presets
                     RunZones("株連", HitKind.Magic, boss, NoStatus, new[] { zone });
                 }
                 if (boss != null && boss.IsActive)
-                    boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                    boss.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
             }, "株連結算");
-            timeline.At(start + BindingDelay + 0.3, () => MoveAll(slot => Spot(UptimeSpots[slot], 0.5f), start + BindingDelay + 4, nextMoveAt),
+            timeline.At(start + BindingDelay + 0.3, () => MoveToUptime(start + BindingDelay + 4, nextMoveAt),
                 name + "結束，回到輸出位置");
         }
 
@@ -1907,7 +1956,7 @@ namespace Simulant.Content.U5a.Presets
             }
             timeline.At(Prison4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "時間牢獄前的演出（4895）");
             timeline.At(LinePrisonAt, () => Say(TeaSchedule.LinePerfectAlexanderPrison, Scene.PerfectAlexanderName, Boss()), "臺詞：時間牢獄");
-            timeline.At(PrisonInterferenceAt, () => CastFrom(Boss(), ActionId.時空干涉, 4.7f), "時空干涉讀條");
+            timeline.At(PrisonInterferenceAt, () => CastFixed(ActionId.時空干涉), "時空干涉讀條");
             timeline.At(PrisonMoveAt, () => MoveAll(slot => Spot(PrisonCells[PrisonCellOf(slot)], 0.4f), PrisonCastAt + 1, PrisonHitAt + 2),
                 "站到時間牢獄的格子");
             timeline.At(PrisonInterferenceEffectAt, () => SelfEffect(Boss(), ActionId.時空干涉), "時空干涉結算演出");

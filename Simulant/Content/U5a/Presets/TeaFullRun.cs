@@ -95,6 +95,8 @@ namespace Simulant.Content.U5a.Presets
             var part = _parts[index];
             part.PhaseFinished = finished =>
             {
+                if (finished is TeaP3 prime && index + 1 < _parts.Length && _parts[index + 1] is TeaP4 perfect)
+                    perfect.CanSeeFutures = prime.CanSeeFutures;
                 finished.EmbedStop();
                 if (index + 1 < _parts.Length)
                     StartPart(index + 1);

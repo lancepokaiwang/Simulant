@@ -202,7 +202,9 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>四顆審判結晶的結果（CrystalFall 判定）。繁中服分支（2026-12-19，稽核）。</summary>
         private readonly CrystalFate[] _crystalFate = new CrystalFate[4];
         /// <summary>真心吸滿 4 顆結晶、變成金色（之後才預告至尊亞歷山大的位置、給全員英格瑪秘典）。</summary>
-        private bool _heartAwakened;
+        private int? _absorbedCrystals;
+        private bool HeartAwakened => _absorbedCrystals == 4;
+        internal bool CanSeeFutures => CanSeeFutureSelf(_absorbedCrystals);
         /// <summary>已經爆炸的乙太炸彈中心（相對場地中心），超電磁爆發的判定用。</summary>
         private readonly Vector2?[] _bombCenter = new Vector2?[4];
         private Vector2 _landing;
@@ -277,7 +279,7 @@ namespace Simulant.Content.U5a.Presets
             Array.Clear(_crystalPosition, 0, _crystalPosition.Length);
             Array.Clear(_crystalFate, 0, _crystalFate.Length);
             Array.Clear(_bombCenter, 0, _bombCenter.Length);
-            _heartAwakened = false;
+            _absorbedCrystals = null;
             _landing = Vector2.Zero;
             _rayHeading = ApocalypticRayHeading(WormholeJumpBait);
             _rayTargetSlot = -1;
@@ -444,12 +446,10 @@ namespace Simulant.Content.U5a.Presets
             }
 
             if (section > 0)
-                Engage(ap);
+                Engage(ap, section == SectionWormholeResolve ? EnmityFollowMode.Disabled : EnmityFollowMode.MoveAndFace);
             // 〔記錄檔〕+129.19 ST 挑釁之後到 P3 結束都是 ST 拿仇恨。
             if (section >= SectionWormhole && ap != null && ap.IsActive)
                 ap.SetPartyEnmity(85, 100, 20, 20, 25, 25, 25, 25);
-            if (section == SectionWormholeResolve && ap != null && ap.IsActive)
-                ap.FollowTopEnmity = EnmityFollowMode.Disabled;
             // 〔記錄檔〕+94.02 全員獲得英格瑪秘典（9999 秒，P4 要用）。
             if (section >= SectionBeam2)
                 foreach (var slot in AliveSlots.ToArray())
@@ -471,10 +471,10 @@ namespace Simulant.Content.U5a.Presets
             {
                 case SectionBeam1:
                 case SectionInception:
-                    GoAll(slot => BeamSpot(slot, 1), 53.5);
+                    LineUpForBeam(1, 53.5, Vector2.Zero);
                     break;
                 case SectionBeam2:
-                    GoAll(slot => BeamSpot(slot, 0), 130.6);
+                    LineUpForBeam(0, 130.6, Vector2.Zero);
                     break;
                 case SectionWormholeResolve:
                     var start = SectionList[SectionWormholeResolve].At - SectionLeadIn;
@@ -491,7 +491,7 @@ namespace Simulant.Content.U5a.Presets
                     }
                     break;
                 case SectionJudgment:
-                    GoAll(MegaholySpot, 205.0);
+                    LineUpForMegaholy();
                     break;
             }
         }
@@ -553,6 +553,8 @@ namespace Simulant.Content.U5a.Presets
         {
             if (boss == null || !boss.IsActive)
                 return;
+            if (boss == Ap)
+                boss.FollowTopEnmity = EnmityFollowMode.Disabled;
             boss.SetTargetable(false);
             Play(boss, VanishTimeline);
             var revealed = RevealCount(boss);
@@ -584,6 +586,33 @@ namespace Simulant.Content.U5a.Presets
             var from = Scene.Party[slot].Pos - Center;
             var arrive = Now + Vector2.Distance(from, position) / RunSpeed + 0.5;
             Move(slot, Spot(World(position), radius), arrive, Math.Max(arrive, hold), urgent: true);
+        }
+
+        private void LineUpForBeam(int tank, double hold, Vector2 origin)
+        {
+            var ap = Ap;
+            if (ap == null || !ap.IsActive)
+                return;
+            var radius = ap.Entity.HitboxRadius;
+            GoAll(slot => PrimeBeamSpot(slot, tank, radius, origin), hold, 0.15f);
+        }
+
+        private void LineUpForMegaholy()
+        {
+            var ap = Ap;
+            var top = SlotOf(TopEnmity(ap));
+            var pull = IsTank(top) ? PrimePullSpot(ap.Entity.HitboxRadius, ap.Pos - Center) : Vector2.Zero;
+            GoAll(slot => slot == top && IsTank(slot) ? pull : MegaholySpot(slot), 205.0);
+        }
+
+        // 固定轉場從讀條開始鎖住，避免讀完到消失之間又追著坦克跑。
+        private void CastBeforeDeparture(ActionId id, float duration)
+        {
+            var ap = Ap;
+            if (ap == null || !ap.IsActive)
+                return;
+            ap.FollowTopEnmity = EnmityFollowMode.Disabled;
+            CastFrom(ap, id, duration);
         }
 
         private void GoAll(Func<int, Vector2> position, double hold, float radius = 0.3f)
@@ -802,7 +831,7 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(16.27, () => Vanish(Cc), "CC 消失");
             timeline.At(17.70, () => Vanish(Bj), "BJ 消失");
             timeline.At(FreezeEnd, Unfreeze, "時間停止解除");
-            timeline.At(18.6, () => GoAll(slot => BeamSpot(slot, 1), 53.5), "神罰射線（第一輪）：模擬隊員就位");
+            timeline.At(18.6, () => LineUpForBeam(1, 53.5, Vector2.Zero), "神罰射線（第一輪）：模擬隊員就位");
             timeline.At(19.05, () => Appear(Ap, Vector2.Zero, 0), "至尊亞歷山大出現在中心");
             timeline.At(19.22, () =>
             {
@@ -811,7 +840,7 @@ namespace Simulant.Content.U5a.Presets
                     return;
                 // 繁中服分支（2026-12-19，問題 17）：可以選中時列回敵人列表（+13.15 消失時被 HideBoss 移出）。
                 SetBossTargetable(ap, true);
-                Engage(ap);
+                Engage(ap, EnmityFollowMode.MoveAndFace);
             }, "至尊亞歷山大可選中");
         }
 
@@ -969,6 +998,8 @@ namespace Simulant.Content.U5a.Presets
                 var ap = Ap;
                 _beamTarget = SlotOf(TopEnmity(ap));
                 _beamTank = tank;
+                if (ap != null && ap.IsActive && Vector2.DistanceSquared(ap.Pos, Center) > 1f)
+                    LineUpForBeam(tank, round == 1 ? 53.5 : 130.6, ap.Pos - Center);
                 CastFrom(ap, ActionId.神罰射線, 4.7f, target: _beamTarget >= 0 ? Scene.Party[_beamTarget] : null);
                 if (_beamTarget >= 0 && _beamTarget != tank && IsAlive(tank))
                     Report(MechanicError.Rule(name, new[] { _beamTarget },
@@ -1115,6 +1146,7 @@ namespace Simulant.Content.U5a.Presets
             if (!IsAlive(target) || ap == null || !ap.IsActive)
                 return;
             var positions = RelativePositions();
+            // 一仇可以移動首領，每一發都重新取扇形原點；射線本身仍以被點名者為圓心。
             var origin = ap.Pos - Center;
             var heading = HeadingTo(origin, positions[target].Value);
             var hits = Hits(DivineSpearArea, origin, heading, positions);
@@ -1161,7 +1193,7 @@ namespace Simulant.Content.U5a.Presets
 
         private void Inception(SimTimeline timeline)
         {
-            timeline.At(42.05, () => CastFrom(Ap, ActionId.時空潛行陣列, 3.7f), "時空潛行陣列讀條");
+            timeline.At(42.05, () => CastBeforeDeparture(ActionId.時空潛行陣列, 3.7f), "時空潛行陣列讀條");
             timeline.At(49.10, () =>
             {
                 var ap = Ap;
@@ -1288,14 +1320,14 @@ namespace Simulant.Content.U5a.Presets
                     return;
                 // 繁中服分支（2026-12-19，稽核）：沒有吸滿 4 顆就不會覺醒，沒有英格瑪秘典，也不會預告至尊亞歷山大的位置〔攻略：MR〕。
                 var absorbed = _crystalFate.Count(fate => fate == CrystalFate.Absorbed);
-                if (absorbed < 4)
+                _absorbedCrystals = absorbed;
+                if (!HeartAwakened)
                 {
                     var placers = Enumerable.Range(0, 8).Where(slot => _crystalOf[slot] >= 0 && _crystalFate[_crystalOf[slot]] != CrystalFate.Absorbed).ToArray();
                     Report(MechanicError.Rule("審判結晶", placers,
                         $"真心只吸收到 {absorbed} 顆審判結晶（要 4 顆）：真心不會覺醒，沒有英格瑪秘典，P4 看不到未來的自己。").WithAttribution(placers));
                     return;
                 }
-                _heartAwakened = true;
                 heart.ExecuteActionEffect(ActionId.未命名_4A4F, heart);
                 // 〔記錄檔〕真心獲得英格瑪秘典 863（參數 0x171），變成金色。
                 heart.SetStatus(StatusId.英格瑪秘典_863, 0, 0x171, heart);
@@ -1337,7 +1369,7 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(89.6, () =>
             {
                 var heart = Actor(TrueHeartKey);
-                if (_heartAwakened && heart != null && heart.IsActive)
+                if (HeartAwakened && heart != null && heart.IsActive)
                     heart.MoveNetworkTo(World(InceptionAppearPoint(_appearEast)), 76);
                 Hint($"【時空潛行】安全區：集團罪＋MT＋ST 在{Direction(InceptionPocket(_appearEast, _alexanderNorth, true))}，" +
                     $"其他人在{Direction(InceptionPocket(_appearEast, _alexanderNorth, false))}（以北為上）。");
@@ -1349,12 +1381,12 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(93.22, () =>
             {
                 var heart = Actor(TrueHeartKey);
-                if (_heartAwakened && heart != null && heart.IsActive)
+                if (HeartAwakened && heart != null && heart.IsActive)
                     heart.ExecuteActionEffect(ActionId.未命名_4A50, heart, null, AliveParty);
             }, "真心 4A50");
             timeline.At(94.02, () =>
             {
-                if (!_heartAwakened)
+                if (!HeartAwakened)
                     return;
                 var heart = Actor(TrueHeartKey);
                 foreach (var slot in AliveSlots.ToArray())
@@ -1389,7 +1421,7 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(104.55, () => CenterAlphaSword(), "CC 阿爾法之劍 2");
             timeline.At(105.61, () => CenterAlphaSword(), "CC 阿爾法之劍 3");
             timeline.At(106.68, () => SuperJump(InceptionBruteJustice, out _, inception: true), "超級跳躍（打最遠的人）");
-            timeline.At(106.8, () => GoAll(slot => BeamSpot(slot, 0), 130.6), "神罰射線（第二輪）：模擬隊員就位");
+            timeline.At(106.8, () => LineUpForBeam(0, 130.6, Vector2.Zero), "神罰射線（第二輪）：模擬隊員就位");
             // 繁中服分支（2026-12-19）：CC、BJ 的消失節點原本在 +107.22、+109.85（模型隱藏），改成 1E39 的時間〔記錄檔：+106.73、+108.78〕。
             timeline.At(106.73, () => Vanish(Cc), "CC 消失");
             timeline.At(108.65, () =>
@@ -1398,7 +1430,7 @@ namespace Simulant.Content.U5a.Presets
                 if (ap == null || !ap.IsActive)
                     return;
                 Appear(ap, Vector2.Zero, 0, targetable: true);
-                ap.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                ap.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
             }, "至尊亞歷山大回到中心、可選中");
             timeline.At(108.78, () => Vanish(Bj), "BJ 消失");
             timeline.At(109.50, () => HideMechanic(Actor(ShanoaKey)), "夏諾雅消失");
@@ -1733,7 +1765,7 @@ namespace Simulant.Content.U5a.Presets
         private void Wormhole(SimTimeline timeline)
         {
             timeline.At(130.6, () => GoAll(slot => StackSpot(slot) * 2, 150.0), "次元斷絕：模擬隊員到中心");
-            timeline.At(133.43, () => CastFrom(Ap, ActionId.次元斷絕陣列, 3.7f), "次元斷絕陣列讀條");
+            timeline.At(133.43, () => CastBeforeDeparture(ActionId.次元斷絕陣列, 3.7f), "次元斷絕陣列讀條");
             timeline.At(140.48, () =>
             {
                 var ap = Ap;
@@ -1871,7 +1903,7 @@ namespace Simulant.Content.U5a.Presets
                 if (ap != null && ap.IsActive)
                 {
                     Appear(ap, Vector2.Zero, 0, targetable: true);
-                    ap.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                    ap.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 }
             }, "至尊亞歷山大回到中心、可選中");
             timeline.At(182.83, Enumeration, "計數");
@@ -2030,6 +2062,9 @@ namespace Simulant.Content.U5a.Presets
         {
             // 繁中服分支（2026-12-19）：首領傷害，沒開啟時不做事。全程在 P3 結束時也經由 EmbedStop 走到這裡：串接時不關
             // （StopIncomingOnEnd，P4 接著換段落；手動停止時由 TeaFullRun.OnStop 最後關），單獨練習時關閉（同 TeaP1）。
+            var prime = Ap;
+            if (prime != null && prime.IsActive)
+                prime.FollowTopEnmity = EnmityFollowMode.Disabled;
             StopIncomingOnEnd();
             base.OnStop();
             // 繁中服分支（2026-12-19）：全程串接時每個階段結束會經由 EmbedStop 走到這裡，這時不是停止模擬，場地物件不會由模擬回收，
@@ -2310,14 +2345,14 @@ namespace Simulant.Content.U5a.Presets
 
         private void Megaholy(SimTimeline timeline)
         {
-            timeline.At(183.0, () => GoAll(MegaholySpot, 205.0), "百萬神聖：模擬隊員就位");
+            timeline.At(183.0, LineUpForMegaholy, "百萬神聖：模擬隊員就位");
             timeline.At(187.16, () => CastFrom(Ap, ActionId.百萬神聖, 3.7f), "百萬神聖讀條 1");
             // 繁中服分支（2026-12-19）：首領傷害（全隊），沒勾選時只有演出。
             timeline.At(191.13, () => IncomingRaidwide(Ap, ActionId.百萬神聖), "百萬神聖 1");
             timeline.At(194.30, () => CastFrom(Ap, ActionId.百萬神聖, 3.7f), "百萬神聖讀條 2");
             timeline.At(198.27, () => IncomingRaidwide(Ap, ActionId.百萬神聖), "百萬神聖 2");
             timeline.At(204.77, () => Say(TeaSchedule.LineAlexanderPrimeJudgment, Scene.AlexanderPrimeName, Ap), "至尊亞歷山大：神聖審判的時刻到來了");
-            timeline.At(204.83, () => CastFrom(Ap, ActionId.召喚亞歷山大, 2.7f), "召喚亞歷山大讀條");
+            timeline.At(204.83, () => CastBeforeDeparture(ActionId.召喚亞歷山大, 2.7f), "召喚亞歷山大讀條");
             timeline.At(205.0, () => GoAll(slot => JudgmentSpot(slot, 0), 400), "神聖審判：模擬隊員到 CC 旁");
             timeline.At(207.82, () =>
             {

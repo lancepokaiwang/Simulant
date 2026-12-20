@@ -658,6 +658,45 @@ namespace Simulant.Tests
             }
         }
 
+        [Theory]
+        [InlineData(0, 7.2f)]
+        [InlineData(1, 5.0f)]
+        public void Prime_pull_keeps_the_cone_and_heat_on_the_beam_tank(int tank, float radius)
+        {
+            var boss = new Vector2(6, -2);
+            var lead = PrimeBeamSpot(tank, tank, radius, boss);
+            Assert.Equal(radius + 2.5f, Vector2.Distance(boss, lead), 4);
+            var heading = HeadingTo(boss, lead);
+            for (int slot = 0; slot < 8; slot++)
+            {
+                var point = PrimeBeamSpot(slot, tank, radius, boss);
+                Assert.Equal(slot == tank, DivineSpearArea.Contains(point, boss, heading));
+                Assert.Equal(slot == tank, ChasteningHeatArea.Contains(point, lead, 0));
+            }
+
+            // 站在被拉動的首領背後，若錯從場中沿同朝向判定就會被掃到。
+            var moved = new Vector2(0, -6);
+            var behind = new Vector2(0, -3);
+            Assert.False(DivineSpearArea.Contains(behind, moved, heading));
+            Assert.True(DivineSpearArea.Contains(behind, Vector2.Zero, heading));
+        }
+
+        [Fact]
+        public void Prime_tank_can_pull_a_displaced_boss_back_to_center()
+        {
+            var boss = new Vector2(3, 4);
+            var spot = PrimePullSpot(7.2f, boss);
+            Assert.InRange((spot + Vector2.Normalize(boss) * 9.7f).Length(), 0f, 0.001f);
+        }
+
+        [Fact]
+        public void Prime_beam_spots_leave_room_for_movement_jitter_at_the_edge()
+        {
+            foreach (var boss in new[] { new Vector2(0, -13), new Vector2(13, 6), new Vector2(-11, 8) })
+                for (int slot = 0; slot < 8; slot++)
+                    Assert.InRange(PrimeBeamSpot(slot, 1, 7.2f, boss).Length(), 0f, 19.01f);
+        }
+
         [Fact]
         public void Judgment_spots_stay_inside_the_arena_and_apart_from_each_other()
         {
@@ -735,6 +774,7 @@ namespace Simulant.Tests
             var spots = Enumerable.Range(0, 4).Select(i => (Vector2?)CrystalSpot(i, alexanderNorth)).ToArray();
             var fates = JudgeCrystals(spots, alexanderNorth, InceptionAlexander(alexanderNorth), 5);
             Assert.All(fates, fate => Assert.Equal(CrystalFate.Absorbed, fate));
+            Assert.True(CanSeeFutureSelf(fates.Count(fate => fate == CrystalFate.Absorbed)));
         }
 
         [Fact]
@@ -756,11 +796,22 @@ namespace Simulant.Tests
 
             var offPath = (Vector2?[])spots.Clone();
             offPath[3] = new Vector2(15, spots[3].Value.Y);
-            Assert.Equal(CrystalFate.OffPath, JudgeCrystals(offPath, north, InceptionAlexander(north), 5)[3]);
+            var failed = JudgeCrystals(offPath, north, InceptionAlexander(north), 5);
+            Assert.Equal(CrystalFate.OffPath, failed[3]);
+            Assert.False(CanSeeFutureSelf(failed.Count(fate => fate == CrystalFate.Absorbed)));
 
             var missing = (Vector2?[])spots.Clone();
             missing[0] = null;
             Assert.Equal(CrystalFate.Missing, JudgeCrystals(missing, north, InceptionAlexander(north), 5)[0]);
+        }
+
+        [Fact]
+        public void Failed_crystals_do_not_hide_future_selves_in_a_new_practice()
+        {
+            for (var absorbed = 0; absorbed < 4; absorbed++)
+                Assert.False(CanSeeFutureSelf(absorbed));
+            Assert.True(CanSeeFutureSelf(null));
+            Assert.True(CanSeeFutureSelf(4));
         }
 
         // ── 臺詞 ──
