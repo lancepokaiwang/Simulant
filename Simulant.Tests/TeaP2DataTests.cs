@@ -678,6 +678,39 @@ namespace Simulant.Tests
                 Assert.Empty(Simulate(plan, early, late).Clashes);
         }
 
+        // ── 光子砲之後首領不普攻（繁中服分支，2026-12-19，首領傷害）──
+
+        /// <summary>
+        /// 光子砲把血量打到 1 之後，首領要過一段時間才恢復普攻：〔記錄檔〕光子砲①（36.76）之後第一下在 43.40～43.47 秒、
+        /// 光子砲②（141.67）之後在 151.41～151.48 秒；〔FF Logs〕15 場是 44.01～44.11、151.88～152.03 秒。
+        /// 勾選首領傷害時這段時間不普攻（否則坦克在 1 血時會被普攻直接打死）；讀條開始前照常。
+        /// 普攻的節拍（+8.05 起每 3.04 秒）上，光子砲之後第一下不早於恢復的時間、也不晚超過一拍。
+        /// </summary>
+        [Fact]
+        public void Auto_attacks_pause_from_photon_cast_until_resume()
+        {
+            Assert.Equal(PhotonCast.Length, PhotonAutoResume.Length);
+            for (var k = 0; k < PhotonCast.Length; k++)
+            {
+                Assert.False(PhotonPausesAutoAttack(PhotonCast[k] - 0.01));
+                Assert.True(PhotonPausesAutoAttack(PhotonCast[k]));
+                Assert.True(PhotonPausesAutoAttack(PhotonHit[k] + 0.01));
+                Assert.True(PhotonPausesAutoAttack(PhotonAutoResume[k] - 0.01));
+                Assert.False(PhotonPausesAutoAttack(PhotonAutoResume[k]));
+                Assert.True(PhotonAutoResume[k] > PhotonHit[k] + 6);
+            }
+            Assert.InRange(PhotonAutoResume[0], 43.3, 44.2);
+            Assert.InRange(PhotonAutoResume[1], 151.3, 152.1);
+            Assert.False(PhotonPausesAutoAttack(FirstAutoAttack));
+            Assert.False(PhotonPausesAutoAttack(100));
+            var ticks = Enumerable.Range(0, 60).Select(n => FirstAutoAttack + n * AutoAttackInterval).ToArray();
+            for (var k = 0; k < PhotonHit.Length; k++)
+            {
+                var first = ticks.First(at => at > PhotonHit[k] && !PhotonPausesAutoAttack(at));
+                Assert.InRange(first, PhotonAutoResume[k], PhotonAutoResume[k] + AutoAttackInterval);
+            }
+        }
+
         [Fact]
         public void Boss_positions_follow_the_moves()
         {

@@ -329,6 +329,25 @@ namespace Simulant.Content.U5a.Data
         internal static readonly double[] PhotonCast = { 33.41, 138.32 };
         internal static readonly double[] PhotonHit = { 36.76, 141.67 };
         internal const float PhotonCastTime = 2.7f;
+
+        /// <summary>
+        /// 光子砲之後首領恢復普攻的時間。繁中服分支（2026-12-19，首領傷害）：〔記錄檔〕第 6 次光子砲①之後第一下普攻在 43.40～43.47 秒、
+        /// 光子砲②之後在 151.41～151.48 秒（讀條前最後一下在 30.27～30.32、136.38～138.41 秒）；〔FF Logs〕15 場是 44.01～44.11、151.88～152.03 秒
+        /// （光子砲②之後有普攻的 7 場）。取記錄檔的值。
+        /// </summary>
+        internal static readonly double[] PhotonAutoResume = { 43.40, 151.41 };
+
+        /// <summary>
+        /// now（P2 秒）時首領因為光子砲而不普攻嗎：光子砲開始讀條到恢復普攻之間。勾選首領傷害時才用（光子砲把血量打到 1，
+        /// 這時被普攻打到坦克會直接死；沒勾選時血量不計算，普攻照舊）。
+        /// </summary>
+        internal static bool PhotonPausesAutoAttack(double now)
+        {
+            for (var k = 0; k < PhotonCast.Length; k++)
+                if (now >= PhotonCast[k] && now < PhotonAutoResume[k])
+                    return true;
+            return false;
+        }
         internal const double SpinKickCast = 43.59, SpinKickEffect = 46.58;
         internal const float SpinKickCastTime = 2.7f;
         internal const double MissileCommandCast = 55.52;

@@ -322,6 +322,45 @@ namespace Simulant.Tests
             }
         }
 
+        /// <summary>
+        /// 看不見的輔助角色打的傷害（呼叫端不給 source）首領方讀哪幾隻：照產生器的 SEG_MAIN（驗證減傷倍率時也用同一個規則）——
+        /// P1A 是有生命活水、P1B 是巡航驅逐者（都只有主要首領），P2 是殘暴正義號＋巡航驅逐者的聯集〔FF Logs：P2 的衝擊波、衝擊雷、寒冰飛彈、
+        /// 地雷爆炸的來源都是輔助角色〕，P3 都合併成 −1（主要首領身上），P4 只有一隻。只有 P2 要另外讀第二個首領身上的（它有自己的 −2）。
+        /// </summary>
+        [Fact]
+        public void Helpers_read_both_bosses_only_in_P2()
+        {
+            Assert.False(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P1A));
+            Assert.False(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P1B));
+            Assert.True(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P2));
+            Assert.False(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P3));
+            Assert.False(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P4));
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                Assert.Contains(lineup.P2.Statuses, status => status.Target == -1);
+                Assert.Contains(lineup.P2.Statuses, status => status.Target == -2);
+            }
+        }
+
+        [Fact]
+        public void P2CallSiteAbilitiesPresent()
+        {
+            // TeaP2 呼叫首領傷害的招式都要在資料裡（沒有的會被略過、不扣血）：正義飛踢、兩隻首領的普攻、龍捲風、衝擊波、衝擊雷、寒冰飛彈、
+            // 地雷爆炸、大火炎放射、終審閉庭、雙重火箭拳擊、超級跳躍。衝擊波與雙重火箭拳擊是分攤（一個人單吃的量），衝擊雷是每人的量。
+            // 光子砲不在資料裡：模擬自己把血量打到 1（TeaP2.Photon）。
+            uint[] used = { 18516, 18810, 18811, 18882, 18496, 18497, 18511, 18514, 18502, 18492, 18503, 18506 };
+            foreach (var id in used)
+            {
+                Assert.True(TeaIncomingData.Abilities.ContainsKey(id), "缺少招式 " + id);
+                Assert.True(TeaIncomingData.Abilities[id].NonTank > 0 && TeaIncomingData.Abilities[id].Tank > 0, "招式 " + id + " 的比例不是正數");
+                Assert.True(TeaIncomingData.Names.ContainsKey(id), "缺少招式名稱 " + id);
+            }
+            Assert.Contains(18496u, TeaIncomingData.SharedAbilities);
+            Assert.Contains(18503u, TeaIncomingData.SharedAbilities);
+            Assert.DoesNotContain(18497u, TeaIncomingData.SharedAbilities);
+            Assert.False(TeaIncomingData.Abilities.ContainsKey(18487));
+        }
+
         [Fact]
         public void P1CallSiteAbilitiesPresent()
         {

@@ -196,6 +196,14 @@ namespace Simulant.Content.U5a.Data
         /// </summary>
         internal static bool AnyEnemySharesPlan(TeaIncomingSegment segment) => segment == TeaIncomingSegment.P3;
 
+        /// <summary>
+        /// 看不見的輔助角色打的傷害（呼叫端不給 source，例如 P2 的衝擊波、衝擊雷、寒冰飛彈、地雷爆炸〔FF Logs：來源都是輔助角色〕），
+        /// 首領方的減傷除了主要首領身上的，還要加上第二個首領身上的嗎。照產生器的 SEG_MAIN（驗證輔助角色的傷害時用這一段主要首領們的聯集）：
+        /// 只有 P2 是兩隻（殘暴正義號＋巡航驅逐者，兩隻各有自己的計畫對象 −1、−2）。P1A、P1B、P4 只有一隻；P3 的都已合併在 −1（主要首領身上）。
+        /// 繁中服分支（2026-12-19）：P2 首領傷害新增。
+        /// </summary>
+        internal static bool HelperReadsBothBosses(TeaIncomingSegment segment) => segment == TeaIncomingSegment.P2;
+
         /// <summary>持續傷害每一跳的間隔（秒）。〔FF Logs〕非最終審判的持續傷害每 3 秒一跳。</summary>
         internal const double DotInterval = 3.0;
 
