@@ -187,7 +187,7 @@ namespace Simulant.Content.U7a.Presets
                     Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCast, executeOnFinish: false);
                     ShowHeadMarker(_tankbusterTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕讀條開始時死刑標記
                     // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：照被打的坦克排那一組死刑減傷，命中時間＝讀條開始＋讀條長度。
-                    IncomingBuster(2, _tankbusterTarget, Now + TankbusterCast);
+                    IncomingBuster(2, _tankbusterTarget, TankbusterCast);
                     MoveAll(slot => NeutralPosition, 3, TowersAppearAt + ReactionDelay, urgent: true);
                 }, "連鎖爆印銘刻讀條，全隊在首領南側集合")
                 .At(TankbusterCast, () =>

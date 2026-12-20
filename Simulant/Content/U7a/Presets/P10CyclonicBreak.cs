@@ -87,9 +87,7 @@ namespace Simulant.Content.U7a.Presets
         private const double ConeInterval = CyclonicBreakData.ConeInterval;
         private const double TankbusterCastAt = CyclonicBreakData.BossTankbusterCastAt;
         private const float TankbusterCastDuration = CyclonicBreakData.TankbusterCastDuration;
-        // 繁中服分支（2026-12-15）：連鎖爆印銘刻從讀條開始到結算（附加連鎖爆印）的延遲。〔FF Logs〕上面那一場 19.249 秒開始讀條、24.246 秒附加連鎖爆印，
-        // 相差約 5.0 秒（讀條顯示 4.7 秒）。結算節點與首領傷害的死刑命中時間（IncomingBuster 的 hitAt）共用這個值。
-        private const double TankbusterResolveDelay = 5.0;
+        private const double TankbusterHitAt = CyclonicBreakData.TankbusterHitAt;
         private const float PowderMarkDuration = CyclonicBreakData.PowderMarkDuration;
 
         // 扇形連發與分攤／分散的邏輯在 Abilities/CyclonicBreak.cs，與分身版共用；本體版的扇形從首領的位置發射。
@@ -176,7 +174,7 @@ namespace Simulant.Content.U7a.Presets
                     FirstConeAt + ConeInterval * 2 + 1.4, FirstConeAt + ConeInterval * 3 + 0.1, urgent: true), "再走半格")
                 .At(TankbusterCastAt, StartTankbuster, "連鎖爆印銘刻讀條")
                 .At(FirstConeAt + ConeInterval * 3, () => FollowUpCones("第四發扇形", 2), "第四發扇形")
-                .At(TankbusterCastAt + TankbusterResolveDelay, ResolveTankbuster, "連鎖爆印銘刻結算")
+                .At(TankbusterHitAt, ResolveTankbuster, "連鎖爆印銘刻結算")
                 .At(TankbusterCastAt + 6.5, Complete, "暴風破結束");
             if (FirstPowderMark == PowderMarkHandling.TankSwap)
                 timeline.At(TankbusterCastAt + PowderMarkSwapDelay, SwapTanks, "連鎖爆印銘刻讀條中換 T");
@@ -199,9 +197,8 @@ namespace Simulant.Content.U7a.Presets
             _tankbusterTarget = TopEnmity();
             Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCastDuration, executeOnFinish: false);
             ShowHeadMarker(_tankbusterTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕讀條開始時死刑標記
-            // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：照被打的坦克排那一組死刑減傷，命中時間＝讀條開始＋ TankbusterResolveDelay（5.0 秒，來源見該常數），
-            // 要和 ResolveTankbuster 的時間一致。
-            IncomingBuster(1, _tankbusterTarget, Now + TankbusterResolveDelay);
+            // 讀條回呼可能晚到，減傷仍須對齊原定結算節點。
+            IncomingBuster(1, _tankbusterTarget, TankbusterHitAt);
         }
 
         // 繁中服分支（使用者要求 2026-12-14）：讀條中另一位坦克挑釁。單獨練習時首領之後跟隨新的一仇

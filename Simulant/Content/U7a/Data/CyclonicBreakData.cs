@@ -43,6 +43,8 @@ namespace Simulant.Content.U7a.Data
         internal const double BossTankbusterCastAt = BossFirstConeAt + ConeInterval * 2 + 0.89;
         /// <summary>連鎖爆印銘刻讀條列顯示的秒數。〔FFLogs〕</summary>
         internal const float TankbusterCastDuration = 4.7f;
+        /// <summary>〔FF Logs〕19.249 開始讀條、24.246 附加連鎖爆印。結算與減傷都以段落零點為準。</summary>
+        internal const double TankbusterHitAt = BossTankbusterCastAt + 5.0;
         /// <summary>連鎖爆印狀態的持續時間。〔FFLogs〕</summary>
         internal const float PowderMarkDuration = 16;
 

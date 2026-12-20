@@ -29,6 +29,7 @@ namespace Simulant.Tests
             Assert.Equal(7.08, CyclonicBreakData.BossFirstConeAt);
             Assert.Equal(7.08 + 2.05 * 2 + 0.89, CyclonicBreakData.BossTankbusterCastAt, 10);
             Assert.Equal(4.7f, CyclonicBreakData.TankbusterCastDuration);
+            Assert.Equal(17.07, CyclonicBreakData.TankbusterHitAt, 8);
             Assert.Equal(16f, CyclonicBreakData.PowderMarkDuration);
 
             Assert.Equal(6.7f, CyclonicBreakData.ImageCastDuration);
