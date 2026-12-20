@@ -66,6 +66,8 @@ namespace Simulant.Content.U5a.Presets
                 var actor = Scene.Party[slot];
                 if (actor.Entity.HP > 1)
                     actor.TakeDamage(actor.Entity.HP - 1);
+                // 繁中服分支（2026-12-20）：首領傷害的責任帳跟著設定（照計畫也是 1），見 TeaIncomingDuty。
+                IncomingHpSet(slot);
             }
         }
 
@@ -77,6 +79,8 @@ namespace Simulant.Content.U5a.Presets
                 var actor = Scene.Party[slot];
                 if (actor.Entity.HP < actor.Entity.MaxHP)
                     actor.SetHp(actor.Entity.MaxHP);
+                // 繁中服分支（2026-12-20）：補滿不是練習者補的，責任帳跟著設定（見 TeaIncomingDuty）。
+                IncomingHpSet(slot);
             }
         }
 

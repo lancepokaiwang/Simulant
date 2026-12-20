@@ -1169,6 +1169,255 @@ namespace Simulant.Content.U5a.Data
             return result;
         }
 
+        // ── 首領傷害（繁中服分支，2026-12-19；docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md）──
+        // 勾選「首領傷害」時，P4 處理成功的人照 FF Logs 通關紀錄的比例扣血（TeaPreset.Incoming.cs）；失誤被打到的人照處罰（受傷加重、傷害降低、陣亡），
+        // 不另外扣首領傷害；這一下就陣亡的人不扣。沒勾選時 TeaP4 不呼叫這裡，行為不變。
+
+        /// <summary>
+        /// P4 處理成功時要扣首領傷害的招式與 TeaP4 的呼叫點：TeaIncomingData.Abilities 裡 P4 的十招（同產生器 tools/fflogs/gen_tea_incoming.py 的 P4_NAMES）。
+        /// Name 是 Enums.cs 的 ActionId 名稱（TeaP4 用 ActionId.Name 傳給首領傷害）；Shared：分攤（同 TeaIncomingData.SharedAbilities，資料是一人單吃的量，照人數分）。
+        /// 不收的（產生器的 EXCLUDED_P4）：行動／靜止命令成功（0 傷害）、命令失敗與它的處罰、十字聖禮、拜火聖禮、神聖大審判的結算，
+        /// 以及表外的逃逸之罪（只有失誤才會打到，照機制的處罰）；誓約神判 P4 幾乎 0 傷害〔FF Logs：中位數 &lt; 0.1%〕，資料裡的 18531 是 P3 的值，P4 不扣。
+        /// 單元測試（TeaP4IncomingTests）檢查這張表和產生器、Enums.cs、資料、TeaP4 的呼叫點一致。
+        /// </summary>
+        internal static readonly (uint Id, string Name, bool Shared, string CallSite)[] IncomingAbilities =
+        {
+            (19083, "未命名_4A8B", false, "AddAutoAttacks：首領普攻，先判誅罰後有沒有換坦，再扣一仇"),
+            (18572, "個體斷罪", false, "AddGuidanceRound、BetaGuidance：分散（每人一個範圍，同一刻的合成一組）"),
+            (18573, "群體斷罪", true, "AddGuidanceRound、BetaGuidance：兩組分攤，每組各算一次"),
+            (18528, "污名神判", false, "AddAlpha：污名神判"),
+            (18530, "連帶神判", true, "AddAlpha、BetaPairsAndSolidarity：連帶分攤"),
+            (18529, "重罰神判", false, "AddAlpha：重罰神判（三人各自單體）"),
+            (18579, "加重誅罰_4893", true, "PunishmentStack：坦克分攤（每次加重誅罰三下）"),
+            (18577, "誅罰", false, "ResolveBuster：只扣誅罰的目標"),
+            (18565, "正義之躍", false, "BetaJumps：只扣被跳的人（出招的是分身，讀分身身上的狀態）"),
+            (18580, "株连", true, "AddGrandJudgment：株連結算（全員分攤）"),
+        };
+
+        /// <summary>id 是不是 P4 處理成功時要扣首領傷害的招式（<see cref="IncomingAbilities"/>）。</summary>
+        internal static bool IsIncomingAbility(uint id) => id != 0 && IncomingAbilities.Any(ability => ability.Id == id);
+
+        /// <summary>首領傷害的一組命中：同一招、同一次結算打到的人。分攤的一組要整組一起交給首領傷害（人數照組內分），逐人交時每人會吃到整份。</summary>
+        internal sealed class IncomingHitGroup
+        {
+            internal uint Id;
+            internal int[] Slots;
+            internal bool Shared;
+        }
+
+        /// <summary>
+        /// 同一刻結算的範圍（招式、打到的人、是不是分攤）分成首領傷害的命中組：分攤一個範圍一組（群體斷罪兩組各算一次）；
+        /// 分散同一招合成一組（個體斷罪每人一個範圍，打到的人都是自己吃自己的，不必分開）。同一組裡重複的人只算一次；
+        /// 招式 0、不在 <see cref="IncomingAbilities"/> 裡的招式（例如誓約神判）、沒有打到人的範圍不收。順序照第一次出現的位置。
+        /// </summary>
+        internal static IReadOnlyList<IncomingHitGroup> IncomingGroups(IEnumerable<(uint Id, int[] Slots, bool Shared)> zones)
+        {
+            var groups = new List<IncomingHitGroup>();
+            foreach (var zone in zones)
+            {
+                if (!IsIncomingAbility(zone.Id) || zone.Slots == null || zone.Slots.Length == 0)
+                    continue;
+                var merged = zone.Shared ? null : groups.FirstOrDefault(group => !group.Shared && group.Id == zone.Id);
+                if (merged == null)
+                    groups.Add(new IncomingHitGroup { Id = zone.Id, Slots = zone.Slots.Distinct().ToArray(), Shared = zone.Shared });
+                else
+                    merged.Slots = merged.Slots.Concat(zone.Slots).Distinct().ToArray();
+            }
+            return groups;
+        }
+
+        /// <summary>
+        /// 這一下要不要扣這個人的首領傷害：處理成功的人扣；失誤被打到的人（mistaken：不該被打到、人數不足、同時被兩個範圍打到、致命）照處罰、不扣；
+        /// 這一下就陣亡的人（dying：致命或身上還有同種受傷加重）不扣（同 TeaPreset.JudgeHits：機制判定失敗本來就會處罰的，不重複扣血）。
+        /// </summary>
+        internal static bool TakesIncoming(int slot, ICollection<int> dying, ICollection<int> mistaken)
+            => !dying.Contains(slot) && !mistaken.Contains(slot);
+
+        // 分攤的人數（IncomingTakes 的 Sharers）：判定前在範圍內還活著的都算，包括失誤被打到、不扣首領傷害的人，也包括這一下被判陣亡的人
+        // （他們也站在分攤裡，一樣分走一份〔推論：遊戲的分攤照範圍內的人數分〕，見 TeaIncomingChoice.ShareCount）：例如株連八人裡一人因受傷加重陣亡，
+        // 其他七人各扣 1/8。同 TeaPreset.JudgeHits、IncomingAfterJudged（P2、P3）。
+        // 繁中服分支（2026-12-20，最終審查修正）：以前有 SharesIncoming 把這一下陣亡的人排除（各扣 1/7），註解卻寫「同 JudgeHits」，
+        // 和 P2、P3 的規則不同；統一成判定前的人數，拿掉 SharesIncoming。
+
+        // ── 範圍判定與首領傷害的分配（繁中服分支，2026-12-20，審查修正）──
+        // 同一刻結算的範圍「誰失誤、誰陣亡、每一組要扣誰、分攤算幾人」原本寫在 TeaP4.ResolveZones、ApplyHits 裡，抽成下面的純函式
+        // （ResolveZoneHits、IncomingTakes），TeaP4 呼叫、單元測試（TeaP4IncomingTests）用情境直接測。判定的順序與結果同原本。
+
+        /// <summary>群體斷罪、連帶神判、株連、加重誅罰（分攤）的技能編號（同 Enums.cs 的 ActionId；這個檔案不參考 ActionId，單元測試檢查一致）。</summary>
+        internal const uint GroupGuidanceAction = 18573, SolidarityAction = 18530, BindingAction = 18580, PunishmentStackAction = 18579;
+
+        /// <summary>一個以隊員為中心的範圍（分散、分攤）的判定規則。TeaP4 的 Zone 帶著它（演出、訊息、應該進來的人另外放在 TeaP4）。</summary>
+        internal sealed class ZoneRule
+        {
+            /// <summary>技能編號（首領傷害用；不在 <see cref="IncomingAbilities"/> 裡的不扣）。</summary>
+            internal uint Action;
+            /// <summary>範圍中心的隊員。</summary>
+            internal int Owner;
+            /// <summary>可以被打到的人；其他人被打到是失誤。null 表示誰都可以（分攤）。</summary>
+            internal Func<int, bool> Allowed;
+            /// <summary>分攤至少要幾人（0 為不限）。</summary>
+            internal int Minimum;
+            /// <summary>只有中心的人自己吃時發動懲罰全場技能（群體斷罪→逃逸之罪），那個人陣亡。</summary>
+            internal bool SoloPenalty;
+            /// <summary>吃的人數少於這個數時，吃到的人全部陣亡（規則 3，傷害遠超過血量）；0 為不判。</summary>
+            internal int LethalBelow;
+            /// <summary>分攤（首領傷害照組內人數分）。</summary>
+            internal bool Shared;
+        }
+
+        /// <summary>分散：每人一個範圍，只有中心的人可以被打到，不分攤。</summary>
+        internal static ZoneRule SpreadRule(uint action, int owner)
+            => new ZoneRule { Action = action, Owner = owner, Allowed = slot => slot == owner };
+
+        /// <summary>
+        /// 分攤：至少 minimum 人；allowed 是可以吃的人（null＝誰都可以；加重誅罰只有坦克）。
+        /// 繁中服分支（2026-12-18，使用者決定照攻略）：〔攻略：灰機〕群體斷罪只有一人吃時發動逃逸之罪（全場＋傷害降低），那個人陣亡。
+        /// 繁中服分支（2026-12-19，稽核）：連帶神判（共約 8.6 萬〔攻略：灰機〕）一人吃；株連（共約 30～33 萬〔攻略：灰機〕，〔FF Logs〕全員分攤時
+        /// 非坦克每人未減傷仍約 3.9 萬，已超過非坦克的血量約 2.9 萬）少任何一人〔推論〕：吃到的人陣亡（規則 3）。
+        /// </summary>
+        internal static ZoneRule StackRule(uint action, int owner, int minimum, Func<int, bool> allowed = null) => new ZoneRule
+        {
+            Action = action,
+            Owner = owner,
+            Minimum = minimum,
+            Allowed = allowed,
+            Shared = true,
+            SoloPenalty = action == GroupGuidanceAction,
+            LethalBelow = action == SolidarityAction ? 2 : action == BindingAction ? minimum : 0,
+        };
+
+        /// <summary>範圍判定的失誤種類（TeaP4 依種類組訊息）。</summary>
+        internal enum ZoneFault
+        {
+            /// <summary>不該被打到的人被打到（被別人的分散打到、非坦克吃到加重誅罰）：失誤。</summary>
+            NotAllowed,
+            /// <summary>分攤只有中心的人自己吃，發動懲罰全場技能（群體斷罪）：陣亡。</summary>
+            Solo,
+            /// <summary>分攤人數少於 LethalBelow（連帶神判、株連）：吃到的人陣亡。</summary>
+            TooFew,
+            /// <summary>分攤人數不足 Minimum：失誤（受傷加重＋傷害降低）。</summary>
+            Short,
+            /// <summary>同時被兩個範圍打到：失誤。</summary>
+            Double,
+        }
+
+        /// <summary>一組範圍的判定結果（<see cref="ResolveZoneHits"/>）。Zone 是規則的索引；Double 不屬於單一範圍，是 −1。</summary>
+        internal sealed class ZoneHits
+        {
+            /// <summary>被打到的人（照第一次被打到的順序，不重複）。</summary>
+            internal readonly List<int> Hit = new List<int>();
+            /// <summary>失誤被打到的人與他的第一個失誤（之後的失誤不蓋掉）。</summary>
+            internal readonly Dictionary<int, (ZoneFault Fault, int Zone)> Wrong = new Dictionary<int, (ZoneFault Fault, int Zone)>();
+            /// <summary>這一下陣亡的人（規則 3）與原因（後面的範圍蓋掉前面的）。</summary>
+            internal readonly Dictionary<int, (ZoneFault Fault, int Zone)> Lethal = new Dictionary<int, (ZoneFault Fault, int Zone)>();
+            /// <summary>發動懲罰全場技能的範圍（照順序）。</summary>
+            internal readonly List<int> PenaltyZones = new List<int>();
+            /// <summary>人數不足（Solo、TooFew、Short）的範圍（照順序）：呼叫端回報應該進來卻沒進的人。</summary>
+            internal readonly List<int> ShortZones = new List<int>();
+            /// <summary>首領傷害的命中組（<see cref="IncomingGroups"/>；失誤、人數不足的範圍也收，誰扣誰不扣由 <see cref="IncomingTakes"/> 決定）。</summary>
+            internal IReadOnlyList<IncomingHitGroup> Incoming = new IncomingHitGroup[0];
+        }
+
+        /// <summary>
+        /// 同一刻結算的一組範圍：participants[i] 是第 i 個範圍打到的人（null＝這個範圍略過，例如中心的人已陣亡；比 zones 短的部分也當作略過）。
+        /// 順序：逐一範圍，先記不該被打到的人；一人吃發動懲罰（陣亡）、人數少於 LethalBelow（陣亡）時這個範圍到此為止，
+        /// 否則人數不足 Minimum 的人記為失誤；最後被兩個以上範圍打到的人記為失誤。每個人只記第一個失誤；陣亡的另外記在 Lethal。
+        /// </summary>
+        internal static ZoneHits ResolveZoneHits(IReadOnlyList<ZoneRule> zones, IReadOnlyList<int[]> participants)
+        {
+            var result = new ZoneHits();
+            var counts = new Dictionary<int, int>();
+            var incoming = new List<(uint Id, int[] Slots, bool Shared)>();
+            for (var i = 0; i < zones.Count && i < participants.Count; i++)
+            {
+                var slots = participants[i];
+                if (slots == null)
+                    continue;
+                var zone = zones[i];
+                incoming.Add((zone.Action, slots, zone.Shared));
+                foreach (var slot in slots)
+                {
+                    if (counts.TryGetValue(slot, out var count))
+                        counts[slot] = count + 1;
+                    else
+                    {
+                        counts[slot] = 1;
+                        result.Hit.Add(slot);
+                    }
+                    if (zone.Allowed != null && !zone.Allowed(slot) && !result.Wrong.ContainsKey(slot))
+                        result.Wrong[slot] = (ZoneFault.NotAllowed, i);
+                }
+                if (zone.SoloPenalty && zone.Minimum >= 2 && slots.Length == 1)
+                {
+                    result.Lethal[slots[0]] = (ZoneFault.Solo, i);
+                    result.PenaltyZones.Add(i);
+                    result.ShortZones.Add(i);
+                    continue;
+                }
+                if (zone.LethalBelow > 0 && slots.Length < zone.LethalBelow)
+                {
+                    foreach (var slot in slots)
+                        result.Lethal[slot] = (ZoneFault.TooFew, i);
+                    result.ShortZones.Add(i);
+                    continue;
+                }
+                if (zone.Minimum > 0 && slots.Length < zone.Minimum)
+                {
+                    foreach (var slot in slots)
+                        if (!result.Wrong.ContainsKey(slot))
+                            result.Wrong[slot] = (ZoneFault.Short, i);
+                    result.ShortZones.Add(i);
+                }
+            }
+            foreach (var slot in result.Hit)
+                if (counts[slot] > 1 && !result.Wrong.ContainsKey(slot))
+                    result.Wrong[slot] = (ZoneFault.Double, -1);
+            result.Incoming = IncomingGroups(incoming);
+            return result;
+        }
+
+        /// <summary>首領傷害的一組要扣誰（<see cref="IncomingTakes"/>）。</summary>
+        internal sealed class IncomingTake
+        {
+            internal uint Id;
+            internal bool Shared;
+            /// <summary>算進分攤人數的人：這一組裡判定前還活著的人（失誤被打到的、這一下被判陣亡的也算，見 <see cref="IncomingTakes"/> 上方的說明）。</summary>
+            internal int[] Sharers;
+            /// <summary>要扣首領傷害的人：Sharers 裡處理成功的人（<see cref="TakesIncoming"/>）。</summary>
+            internal int[] Takers;
+            /// <summary>
+            /// 每人扣單吃量的 1/ShareCount（TeaIncomingChoice.ShareCount；分散與單體是 1）。TeaP4.ApplyHits 把 Sharers、Takers 交給 JudgeHits，
+            /// JudgeHits 再用同樣的人數（扣的人 Takers、分攤的人 Sharers）呼叫 IncomingHit，算出來的人數和這裡相同。
+            /// </summary>
+            internal int ShareCount;
+        }
+
+        /// <summary>
+        /// 首領傷害的命中組各要扣誰、分攤算幾人：mistaken 是失誤被打到的人（不扣、照處罰），dying 是這一下陣亡的人（不扣，但算人數，見上方的說明），
+        /// alive 判斷之前就已陣亡的人（不算）。groups 是 null 時是空的。
+        /// </summary>
+        internal static IReadOnlyList<IncomingTake> IncomingTakes(IReadOnlyList<IncomingHitGroup> groups, ICollection<int> mistaken, ICollection<int> dying,
+            Func<int, bool> alive)
+        {
+            var takes = new List<IncomingTake>();
+            if (groups == null)
+                return takes;
+            foreach (var group in groups)
+            {
+                var sharers = group.Slots.Distinct().Where(alive).ToArray();
+                var takers = sharers.Where(slot => TakesIncoming(slot, dying, mistaken)).ToArray();
+                takes.Add(new IncomingTake
+                {
+                    Id = group.Id,
+                    Shared = group.Shared,
+                    Sharers = sharers,
+                    Takers = takers,
+                    ShareCount = TeaIncomingChoice.ShareCount(group.Id, group.Shared, takers.Length, sharers.Length),
+                });
+            }
+            return takes;
+        }
+
         // ── 首領血量的關鍵時間（不扣血，只供參考）──
         // 〔記錄檔〕完美亞歷山大 7,535,109：654 秒 88.6%、697 秒 77.4%、740 秒 68.9%、811 秒 51.4%、850 秒 47.8%、900 秒 33.1%、
         // 943 秒 16.1%、961 秒 8.6%、981 秒 3.0%，時間切時剩 97,381（1.29%）。可選中約 315 秒，需要約 23,900 DPS 才打得完。
