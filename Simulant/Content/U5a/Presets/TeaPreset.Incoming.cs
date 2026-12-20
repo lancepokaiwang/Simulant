@@ -1509,6 +1509,9 @@ namespace Simulant.Content.U5a.Presets
         /// 繁中服分支（2026-12-20，保底與責任）：每一位都先 Sync、補完 Mark（這段補血不算練習者的），再把「照計畫」的血量也補到同一個比例
         /// （TeaIncomingDuty.TopUpTo）。補師是練習者本人（非示範）時不真的補，但照計畫的血量照補：沒補到的部分算練習者欠的；練習者已陣亡也一樣
         /// （同 OweTopUp）。模擬的補師陣亡時兩邊都不補（陣亡本身已經是後果，之後被連帶打死的照保底規則判定）。
+        /// 繁中服分支（2026-12-20，最終審查：出招前的血量也會補練習者本人，前一招沒開減傷多吃的傷害會被補回來）：練習者本人（非示範）
+        /// 只補到「照計畫的血量補到這個比例後，再扣掉練習者自己的欠量」：照做時欠量約 0（離線推算驗證），補法和以前相同；
+        /// 自己沒開減傷、沒補自己多吃的傷害，留到下一招（欠量不被這一步抹掉）。模擬隊員照舊補到這個比例（照計畫的血量也補到這個比例）。
         /// </summary>
         private void ApplyHpCheckpoints(IncomingState state, uint abilityId, int[] slots)
         {
@@ -1541,7 +1544,9 @@ namespace Simulant.Content.U5a.Presets
                     state.Duty.Sync(slot, before, maxHp);
                     // 這個比例對應的血量（從 0 補起的量就是目標血量）。
                     var goal = TeaIncomingChoice.HpCheckpointTopUp(0, maxHp, fraction);
-                    var amount = acts ? (uint)TeaIncomingChoice.HpCheckpointTopUp(before, maxHp, fraction) : 0u;
+                    // 練習者本人（非示範）從照計畫的血量（實際 ＋ 自己的欠量）算要補多少，補完欠量不變。
+                    var from = !state.Demo && slot == state.PracticeSlot ? Math.Min(maxHp, before + state.Duty.Gap(slot, before, maxHp)) : before;
+                    var amount = acts ? (uint)TeaIncomingChoice.HpCheckpointTopUp(from, maxHp, fraction) : 0u;
                     if (amount > 0)
                         PlayerActionRules.RestoreHp(target.Entity, amount);
                     state.Duty.Mark(slot, target.Entity.HP, maxHp);
