@@ -597,10 +597,16 @@ namespace Simulant.Simulation.Runtime
                     if (final && hasNext)
                     {
                         // 发完途经点的位置包就继续下一段；只在整条路线的终点等待客户端位置追上。
+                        // 繁中服分支（2026-12-20，絕亞 P2 第二次審查）：下一段從「照速度應該走到途經點的時間」起算（UpdatedAt 往前補 overshoot），原本從現在起算。
+                        // 原因：排程執行緒停住（例如絕亞 P2 的走位規劃）期間走到途經點時，停住的時間沒有補回來，那個人之後一路比預測晚；
+                        // 同一段路線中途停住時本來就照實際經過的時間補上（Advance 用 now - UpdatedAt），途經點改成同樣的規則。
+                        // 執行模型（TeaP2ExecutionTests，示範模式，每段輪流假設規劃花 0.5 秒，已加上 TeaP2Data.DeferPlanTime）：途經點平均晚 0.37 秒、最多 0.46 秒，
+                        // 3500 輪有 3 輪模擬隊員相撞（大火炎放射）；補回來後 0 輪。擊退（Knockback）的軌跡另外算，照原本不補。
+                        var overshoot = movement.Knockback ? 0 : Math.Max(0, elapsed - Distance(movement.NetworkOrigin, movement.Target) / movement.Speed);
                         movement.RequiredRoute.Dequeue();
                         movement.NetworkOrigin = next;
                         movement.Target = movement.RequiredRoute.Peek();
-                        movement.UpdatedAt = now;
+                        movement.UpdatedAt = now - overshoot;
                         movement.NetworkDuration = Distance(next, movement.Target) / movement.Speed;
                     }
                     else
