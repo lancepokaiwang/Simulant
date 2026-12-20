@@ -20,11 +20,16 @@
 // 繁中服分支（2026-12-19）：延伸到 P2～P4 與全程（docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md），這裡是各階段共用的部分：
 // - 換段不中斷：各階段的 OnStop／階段結束改呼叫 StopIncomingOnEnd（串接在全程裡時不關，由 TeaFullRun.OnStop 最後關），
 //   下一個階段在它第 0 秒的「設定：」節點呼叫 StartIncoming 換段落，護盾帳本、護盾條、假補師延續。
-// - 零點時已生效的狀態（carried）：接續上一段時不重放（剩餘的護盾不會被重設成滿的），只補身上沒有的（TeaIncomingChoice.ReplayCarried、PlaceCarried）。
+// - 零點時已生效的狀態（carried）：接續上一段時不重放（剩餘的護盾不會被重設成滿的），只補上一段沒放到的（TeaIncomingChoice.ReplayCarried、PlaceCarried）。
 // - JudgeHits 從 TeaP1 搬來共用（多了 shared）；IncomingAutoAttack 給各階段的首領普攻；StartIncomingDot／StopIncomingDot 是非最終審判的持續傷害。
 // - 分攤：招式在 SharedAbilities 裡時一定照人數分（TeaIncomingChoice.ShareCount），呼叫端忘了標 shared 也不會每人吃整份。
 // - 第二個首領：P1A 的活水之手和主要首領共用計畫的 −1；P2 的巡航驅逐者有自己的 −2，只讀它自己身上的減傷（TeaIncomingChoice.SecondBossSharesPlan）。
 // - 招式名稱先查 TeaIncomingData.Names（普攻在技能表沒有名稱，以前日誌寫「未命名_4978」）。
+// 繁中服分支（2026-12-19，審查修正）：
+// - P3 任何一隻敵人出招都讀主要首領身上的（合併的 −1）加上它自己身上的（TeaIncomingChoice.AnyEnemySharesPlan；第二個首領只有一個位子不夠用）。
+// - 零點時已生效的狀態：這一輪的計畫放過、照持續時間還沒到期的也不補（模擬裡打破的護盾不會被補成滿的；IncomingState.PlacedStatuses）。
+// - 持續傷害以狀態為唯一依據：開始時給讓它持續的狀態，每一跳先看身上還有沒有（TeaIncomingChoice.DotHeld）。
+// - JudgeHits 的位置先去重（分攤人數不會多算）。
 //
 // 執行緒與鎖：同絕伊甸（見 U7aPreset.Incoming.cs 開頭的說明）。IncomingHit 與計畫播放在副本的排程執行緒；
 // StatusApplied 的訂閱者只算護盾量並寫入帳本，不呼叫管理器；換段落時 token 加一，舊段落排好的動作看到 token 不同就不放。
@@ -126,7 +131,7 @@ namespace Simulant.Content.U5a.Presets
         /// cut：這一段計畫裡起點之前要略過的秒數（段落的時間；從「從哪裡開始」的後面段落開始時，見 TeaIncomingChoice.Cut），一般是 0。
         /// 第一次呼叫時開啟：設定掛鉤（護盾定量吸收、護盾登記、練習者的治療量）、建立護盾帳本、開始每秒的護盾條更新與假補師補坦克。
         /// 之後呼叫只換段落：新的 token（上一段還沒放的計畫不放）、出招計數與綁定重設、死亡回報的「計畫裡應該有」換成新的一段。
-        /// 繁中服分支（2026-12-19）：換段落（接續上一段）時，零點時已生效的狀態不重放，只補身上沒有的（見 TeaIncomingChoice.ReplayCarried）。
+        /// 繁中服分支（2026-12-19）：換段落（接續上一段）時，零點時已生效的狀態不重放，只補上一段沒放到的（見 TeaIncomingChoice.ReplayCarried、PlaceCarried）。
         /// P2～P4 在各自第 0 秒的「設定：」節點呼叫（不能放在 BeforeMainTimeline：全程的 EmbedPreludeAhead 會在上一個階段中途就執行它）。
         /// </summary>
         protected void StartIncoming(TeaIncomingSegment segment, double cut = 0)
@@ -239,7 +244,7 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 換到 segment 這一段（StartIncoming 用；呼叫者是這一段的預設）：token 加一，段落資料、零點、出招計數（用這一段的 HitGap）、
         /// 綁定與死亡回報的「計畫裡應該有」換成新的，再排這一段的計畫並寫日誌。
-        /// continuing：接續上一段（首領傷害已經開著，換段落）；零點時已生效的狀態只補身上沒有的（繁中服分支，2026-12-19）。
+        /// continuing：接續上一段（首領傷害已經開著，換段落）；零點時已生效的狀態只補上一段沒放到的（繁中服分支，2026-12-19）。
         /// </summary>
         private void BeginIncomingSegment(IncomingState state, TeaIncomingSegment segment, double cut, bool continuing)
         {
@@ -279,7 +284,7 @@ namespace Simulant.Content.U5a.Presets
                 $"假隊友計畫：狀態 {counts.Statuses}、演出 {counts.Casts}、治療 {counts.Heals}（其中 {counts.Anchored} 項綁在首領出招上）") +
                 (cut > 0 ? FormattableString.Invariant($"；從中途開始，這一段 {cut:0.0} 秒之前的計畫不放") : string.Empty) +
                 (carried > 0 && continuing && !TeaIncomingChoice.SkippedByCut(0, cut)
-                    ? FormattableString.Invariant($"；零點時已生效的狀態 {carried} 項接續上一段，身上已經有的不重放（只補上一段沒放到的）")
+                    ? FormattableString.Invariant($"；零點時已生效的狀態 {carried} 項接續上一段，上一段放過的不重放（只補上一段沒放到的）")
                     : string.Empty) + "。");
             if (counts.SkippedSummary.Length != 0)
                 _host.LogSim("【首領傷害】替身職業和紀錄不同，略過：" + counts.SkippedSummary);
@@ -382,10 +387,12 @@ namespace Simulant.Content.U5a.Presets
                 // 其他敵人（龍捲、人偶）只看它自己身上的，死亡回報也不列計畫裡首領身上的減傷（BossTarget 不是 −1）。
                 // 繁中服分支（2026-12-19）：P2 的巡航驅逐者有自己的計畫對象（−2，TeaIncomingChoice.SecondBossSharesPlan 為 false），
                 // 它出招時只讀它自己身上的（同絕伊甸的第二個首領），死亡回報列 −2 的計畫；P1A 照舊和主要首領合併。
+                // 繁中服分支（2026-12-19，審查修正）：P3 的資料把四隻敵人身上的都合併成 −1（TeaIncomingChoice.AnyEnemySharesPlan），
+                // 任何一隻出招（時間停止時殘暴正義號與巡航驅逐者輪流出手）都讀主要首領身上的加上它自己身上的，死亡回報列 −1 的計畫。
                 var isMain = source == null || (main != null && source.Id == main.Id);
                 var isSecond = !isMain && second != null && source.Id == second.Id;
                 var secondShares = TeaIncomingChoice.SecondBossSharesPlan(state.Segment);
-                var sharesPlan = isMain || (isSecond && secondShares);
+                var sharesPlan = isMain || (isSecond && secondShares) || TeaIncomingChoice.AnyEnemySharesPlan(state.Segment);
                 var bossTarget = sharesPlan ? -1 : isSecond ? -2 : int.MinValue;
                 IncomingStatusSnapshot bossStatuses;
                 if (ability.IgnoresBossMitigation)
@@ -451,11 +458,13 @@ namespace Simulant.Content.U5a.Presets
         /// （這一招自己給的狀態不影響這一招的傷害）。
         /// shared：分攤的招式（株連、群體斷罪、淨化射線、連帶神判等；招式在 SharedAbilities 裡時不標也會分）。分的人數是判定後還活著的人
         /// （含 incoming 為 false、另外處罰的人：他們也站在分攤裡），扣血的只有 incoming 為 true 的人（見 TeaIncomingChoice.ShareCount）。
-        /// 群體斷罪這種同一下有兩組分攤的，每組各呼叫一次。
+        /// 群體斷罪這種同一下有兩組分攤的，每組各呼叫一次。一個分攤要一次呼叫、整組傳入（逐人呼叫時每人都會吃整份）。
+        /// slots 裡重複的位置只算一次（繁中服分支，2026-12-19，審查修正：重複時分攤的人數會多算、每人扣的變少；P1 的呼叫點本來就沒有重複）。
         /// </summary>
         protected void JudgeHits(IEnumerable<int> slots, Func<int, bool> judge, Func<int, bool> incoming, Action<int> after, ActionId action, SimActor source,
             bool shared = false)
         {
+            slots = slots.Distinct().ToArray();
             if (!IncomingActive)
             {
                 foreach (var slot in slots)
@@ -478,13 +487,18 @@ namespace Simulant.Content.U5a.Presets
         // 數值是 FF Logs 每一跳實際扣的血（已含減傷），見 TeaIncomingData.NisiDot、TeaIncomingChoice.NisiDotDamage：不套減傷表，只讓護盾吸收；
         // 無敵扣 0、保命狀態扣到剩 1（照當時身上的狀態）。全隊共用一個每 3 秒的跳數時鐘（遊戲的持續傷害也是固定的伺服器跳數）〔推論〕；
         // 不算出招（不經過 IncomingHit）。換段落（token 不同）或關閉後不再跳。
+        // 繁中服分支（2026-12-19，審查修正）：開始時給讓它持續的狀態（holds，非判決 α～δ），每一跳先看身上還有沒有，沒有就結束、不扣：
+        // 狀態是唯一的依據（自然到期、傳給別人、被清除、陣亡清狀態都不必另外呼叫 StopIncomingDot，見 TeaIncomingChoice.DotHeld）。
+        // 跳字用狀態編號 0（遊戲把首領的持續傷害合併成一個跳數，FF Logs 也記成 Combined DoTs）。
 
         /// <summary>
         /// slot 開始受到持續傷害（P2 非最終審判的持有者）：之後每 TeaIncomingChoice.DotInterval 秒（全隊共用的時鐘）扣 NisiDotDamage。
-        /// 同一個位置重複呼叫只換名稱、來源與圖示。label：日誌與陣亡說明用的名稱；source：施加的首領（跳字的來源）；
-        /// status：跳字顯示的狀態圖示（0＝合併的持續效果）。沒勾選或還沒開始時不做事；不會拋出例外。
+        /// 同一個位置重複呼叫只換名稱、來源與狀態。label：日誌與陣亡說明用的名稱；source：施加的首領（跳字的來源）；
+        /// holds：讓它持續的狀態（任一個在身上就繼續跳；非判決傳 α～δ 四個），每一跳先檢查，都不在身上時這一格結束、不扣
+        /// （狀態要在同一個排程動作裡放上去，先放狀態或先呼叫這裡都可以：跳數是另一個排程動作，不會插在中間）；
+        /// 不給時不檢查，要呼叫端在移除時呼叫 <see cref="StopIncomingDot"/>。沒勾選或還沒開始時不做事；不會拋出例外。
         /// </summary>
-        protected void StartIncomingDot(int slot, string label, SimActor source, ushort status = 0)
+        protected void StartIncomingDot(int slot, string label, SimActor source, params ushort[] holds)
         {
             var state = Incoming;
             if (state == null || slot < 0 || slot >= Scene.Party.Count)
@@ -494,7 +508,7 @@ namespace Simulant.Content.U5a.Presets
                 bool start;
                 lock (state.Dots)
                 {
-                    state.Dots[slot] = new IncomingDot { Label = label, Source = source, Status = status, Token = state.Token };
+                    state.Dots[slot] = new IncomingDot { Label = label, Source = source, Holds = holds ?? Array.Empty<ushort>(), Token = state.Token };
                     start = !state.DotTicking;
                     state.DotTicking = true;
                 }
@@ -507,7 +521,7 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
-        /// <summary>slot 的持續傷害結束（非最終審判移走或清除）。沒有開始過、或首領傷害沒開時不做事。</summary>
+        /// <summary>slot 的持續傷害結束（開始時沒給 holds 的，由呼叫端在移除時呼叫；給了 holds 的不必呼叫）。沒有開始過、或首領傷害沒開時不做事。</summary>
         protected void StopIncomingDot(int slot)
         {
             var state = Root._incoming;
@@ -561,11 +575,21 @@ namespace Simulant.Content.U5a.Presets
                 {
                     var slot = entry.Key;
                     if (!IsAlive(slot))
+                    {
+                        // 陣亡時狀態已清掉（給了 holds 的照規則結束；沒給的也不再跳，時鐘才停得下來）。
+                        EndIncomingDot(state, slot, entry.Value);
                         continue;
+                    }
                     try
                     {
                         var actor = Scene.Party[slot];
                         var statuses = ReadIncomingStatuses(state, actor);
+                        // 繁中服分支（2026-12-19，審查修正）：讓它持續的狀態都不在身上（到期、傳走、清除）時結束、不扣。
+                        if (!TeaIncomingChoice.DotHeld(entry.Value.Holds, statuses.Ids.Contains))
+                        {
+                            EndIncomingDot(state, slot, entry.Value);
+                            continue;
+                        }
                         // 只看無敵與保命（減傷已經算在資料的量裡）。
                         var now = IncomingMath.Mitigate(kind, statuses.Ids, null, TeaIncomingData.Mitigations);
                         var mitigation = new MitigationResult
@@ -576,7 +600,7 @@ namespace Simulant.Content.U5a.Presets
                             HpFloor = now.HpFloor,
                         };
                         var raw = TeaIncomingChoice.NisiDotDamage(slot, actor.Entity.MaxHP);
-                        var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, IncomingStatusSnapshot.Empty, entry.Value.Status, entry.Value.Source,
+                        var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, IncomingStatusSnapshot.Empty, 0, entry.Value.Source,
                             new IncomingIdeal(label, kind, raw, int.MinValue, true, fixedAmount: true));
                         outcome.BossTarget = int.MinValue;
                         outcome.Fixed = true;
@@ -589,6 +613,17 @@ namespace Simulant.Content.U5a.Presets
                 }
                 ReportIncoming(state, label, kind, outcomes, ignoresBoss: true, fixedAmount: true);
             }
+        }
+
+        /// <summary>這一跳結算時發現 slot 的持續傷害已經結束：移除（只移除這一份，中途重新開始的不動）。在排程器的執行緒呼叫。</summary>
+        private void EndIncomingDot(IncomingState state, int slot, IncomingDot dot)
+        {
+            lock (state.Dots)
+            {
+                if (state.Dots.TryGetValue(slot, out var current) && ReferenceEquals(current, dot))
+                    state.Dots.Remove(slot);
+            }
+            _host.LogVerbose($"【首領傷害】{dot.Label}（持續傷害）：{Roles[slot]} 已陣亡或身上沒有那個狀態，不再跳。");
         }
 
         // ── 結算 ──
@@ -1109,7 +1144,7 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 用 IncomingPlan.Regular 挑出這一段要放的狀態、演出、治療，同一時間的合成一個節點排程（段落的零點）。死亡回報用的「計畫裡應該有」也在這裡記下。
         /// 綁定項目登記在 anchors（由 BeginIncomingSegment 放進狀態）。每個排程的動作都帶著 token，執行時 token 已經換掉（換段落了）就不放。
-        /// 繁中服分支（2026-12-19）：零點時已生效的狀態（前 CarriedCount 項）在接續上一段時（state.ReplayCarried 為 false）只補身上沒有的。
+        /// 繁中服分支（2026-12-19）：零點時已生效的狀態（前 CarriedCount 項）在接續上一段時（state.ReplayCarried 為 false）只補上一段沒放到的（TeaIncomingChoice.CarriedOnlyIfMissing、PlaceCarried）。
         /// </summary>
         private PlanCounts ScheduleIncomingPlan(IncomingState state, IncomingPhase phase, int token, Dictionary<int, List<AnchoredItem>> anchors)
         {
@@ -1145,7 +1180,7 @@ namespace Simulant.Content.U5a.Presets
                 // 死刑那一組（Buster ≠ 0）是絕伊甸 P1 專用，絕亞的資料沒有（有的話不放）。
                 if (planned.Buster != 0)
                     continue;
-                var onlyIfMissing = index < carried && !replayCarried;
+                var onlyIfMissing = TeaIncomingChoice.CarriedOnlyIfMissing(index, carried, replayCarried);
                 if (SkipPlannedStatus(phase, planned))
                     continue;
                 AddExpected(state, zero + planned.At, planned.Seconds, planned.Target, planned.Status);
@@ -1473,8 +1508,10 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 放計畫裡的一個狀態。onlyIfMissing：接續上一段時零點已生效的狀態，目標身上已經有同一來源的同一個狀態（上一段放的）就不放，
-        /// 不把剩餘的護盾重設成滿的、持續時間也不重算（繁中服分支，2026-12-19，見 TeaIncomingChoice.PlaceCarried）。
+        /// 放計畫裡的一個狀態。onlyIfMissing：接續上一段時零點已生效的狀態，只補上一段沒放到的——目標身上還有同一來源的同一個狀態，
+        /// 或這一輪的計畫放過、照持續時間還沒到期（在模擬裡被打破的護盾、被蓋掉的減傷）都不放，不把剩餘或打破的護盾重設成滿的、
+        /// 持續時間也不重算（繁中服分支，2026-12-19；審查修正：原本只看身上有沒有，見 TeaIncomingChoice.PlaceCarried）。
+        /// 每次放成功都記下到期時間（IncomingState.PlacedStatuses），給之後的段落判斷。
         /// </summary>
         private void PlayIncomingStatus(IncomingState state, PlannedStatus planned, bool onlyIfMissing = false)
         {
@@ -1504,13 +1541,20 @@ namespace Simulant.Content.U5a.Presets
                 target = Scene.Party[planned.Target];
             }
             var source = Scene.Party[planned.Source];
-            if (onlyIfMissing && !TeaIncomingChoice.PlaceCarried(false, ReadIncomingStatuses(state, target).Pairs.Contains((planned.Status, source.Id))))
-                return;
+            var key = (target.Id, planned.Status, source.Id);
+            if (onlyIfMissing)
+            {
+                var present = ReadIncomingStatuses(state, target).Pairs.Contains((planned.Status, source.Id));
+                var placedUntil = state.PlacedStatuses.TryGetValue(key, out var until) ? until : double.NegativeInfinity;
+                if (!TeaIncomingChoice.PlaceCarried(present, placedUntil, Scheduler.ElapsedSeconds))
+                    return;
+            }
             if (planned.Target >= 0 && TeaIncomingData.ShieldSize.TryGetValue(planned.Status, out var size))
             {
                 // 護盾用 SetShieldStatus（受傷就會打破的狀態），帳本吸收完時 BreakShields 才移除得掉。
                 // StatusApplied 會先用中位數登記；這裡再寫一次，改成紀錄裡這一次的實際大小（有的話）。
                 Scene.EntityManager.SetShieldStatus(target, planned.Status, planned.Seconds, IncomingStatusParam(planned.Status), source);
+                state.PlacedStatuses[key] = TeaIncomingChoice.PlacedUntil(Scheduler.ElapsedSeconds, planned.Seconds);
                 var amount = planned.Shield > 0 ? planned.Shield : size;
                 state.Ledger.Add(target.Id, planned.Status, source.Id, amount * HpScale(state, target.Entity.MaxHP, planned.Target));
                 RefreshShieldBar(state, target, ReadIncomingStatuses(state, target));
@@ -1521,6 +1565,7 @@ namespace Simulant.Content.U5a.Presets
                 if (TeaIncomingChoice.IsIconOnlyStatus(planned.Status) && !IconStatusFits(state, target, planned.Status, source))
                     return;
                 target.SetStatus(planned.Status, planned.Seconds, 0, source);
+                state.PlacedStatuses[key] = TeaIncomingChoice.PlacedUntil(Scheduler.ElapsedSeconds, planned.Seconds);
                 ApplyIncomingOverwrites(state);
             }
         }
@@ -1840,6 +1885,12 @@ namespace Simulant.Content.U5a.Presets
             internal readonly ConcurrentDictionary<int, byte> IconSkipWarned = new ConcurrentDictionary<int, byte>();
             /// <summary>目前段落零點時已生效的狀態要不要照放（TeaIncomingChoice.ReplayCarried；BeginIncomingSegment 設定）。</summary>
             internal volatile bool ReplayCarried = true;
+            /// <summary>
+            /// 這一輪的計畫放過的狀態（目標、狀態、施放者的實體編號）→ 最後一次照持續時間算的到期時間（排程器秒數），跨段落保留；
+            /// 接續上一段時判斷零點時已生效的狀態要不要補（TeaIncomingChoice.PlaceCarried）。繁中服分支（2026-12-19，審查修正）。
+            /// </summary>
+            internal readonly ConcurrentDictionary<(uint Target, ushort Status, uint Source), double> PlacedStatuses =
+                new ConcurrentDictionary<(uint Target, ushort Status, uint Source), double>();
             /// <summary>持續傷害中的位置（StartIncomingDot／StopIncomingDot），以自己為鎖。</summary>
             internal readonly Dictionary<int, IncomingDot> Dots = new Dictionary<int, IncomingDot>();
             /// <summary>持續傷害的時鐘在跑（由 Dots 的鎖保護）。</summary>
@@ -1853,7 +1904,8 @@ namespace Simulant.Content.U5a.Presets
         {
             internal string Label;
             internal SimActor Source;
-            internal ushort Status;
+            /// <summary>讓它持續的狀態（任一個在身上就繼續跳；空的＝不檢查），見 TeaIncomingChoice.DotHeld。</summary>
+            internal ushort[] Holds;
             /// <summary>開始時的段落 token；和 IncomingState.Token 不同時不再跳。</summary>
             internal int Token;
         }

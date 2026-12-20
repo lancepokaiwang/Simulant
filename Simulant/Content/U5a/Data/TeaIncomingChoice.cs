@@ -7,6 +7,8 @@
 // 只放圖示的狀態（團輔、持續回復）放之前要留空的狀態槽（IsIconOnlyStatus、PlaceIconStatus）。
 // 繁中服分支（2026-12-19）：P2～P4 執行時共用的純邏輯（TeaPreset.Incoming.cs 用）：零點時已生效的狀態接續上一段時不重放
 // （ReplayCarried、PlaceCarried）、分攤人數（ShareCount）、第二個首領的計畫對象（SecondBossSharesPlan）、非最終審判的持續傷害（NisiDotDamage）。
+// 繁中服分支（2026-12-19，審查修正）：P3 任何一隻敵人都讀合併的首領方計畫（AnyEnemySharesPlan）；零點時已生效的狀態，這一輪放過、
+// 照持續時間還沒到期的不補（打破的護盾不會被補成滿的，PlaceCarried、PlacedUntil、CarriedOnlyIfMissing）；持續傷害以狀態為唯一依據（DotHeld）。
 using System;
 using System.Linq;
 
@@ -142,17 +144,32 @@ namespace Simulant.Content.U5a.Data
         /// 零點時已生效的狀態（carried：計畫的前 <see cref="TeaIncomingData.CarriedCount"/> 項，At 0，上一段留下來的）要不要照放。
         /// 單獨練習這一段、從頭開始（不是接續上一段，起點 0）時照放：上一段沒有跑，身上沒有這些狀態。
         /// 接續上一段（continuing：全程換階段、P1A → P1B）時不照放：上一段的計畫已經放過，再放一次會把剩餘的護盾重設成滿的
-        /// （ShieldLedger.Add 覆寫剩餘量），只補身上沒有的（見 <see cref="PlaceCarried"/>）。
+        /// （ShieldLedger.Add 覆寫剩餘量），只補上一段沒放到的（見 <see cref="CarriedOnlyIfMissing"/>、<see cref="PlaceCarried"/>）。
         /// 從中途開始（起點 cut ＞ 0）時零點在起點之前，照 <see cref="SkippedByCut"/> 略過（同其他起點之前的項目），這裡也回傳 false。〔自訂〕
         /// </summary>
         internal static bool ReplayCarried(bool continuing, double cut) => !continuing && !SkippedByCut(0, cut);
 
         /// <summary>
-        /// 一項零點時已生效的狀態要不要放：照放（replay，見 <see cref="ReplayCarried"/>）時一律放；不照放（接續上一段）時，
-        /// 目標身上已經有同一來源的同一個狀態（present，上一段放的）就不放，沒有才補。上一段沒放到的情況〔FF Logs〕：
-        /// 模擬的上一段比紀錄短，後面的計畫被截掉（P1A 的最後幾秒）；從上一段中途開始而略過；段尾對齊時沒收的項目（P3 的護盾）。〔自訂〕
+        /// 計畫的第 index 項（狀態）是不是「只補上一段沒放到的」（<see cref="PlaceCarried"/>）：前 carried 項（零點時已生效的）
+        /// 而且這一段不照放（replay＝<see cref="ReplayCarried"/> 為 false）時是；其他照一般的項目放。ScheduleIncomingPlan 用。
         /// </summary>
-        internal static bool PlaceCarried(bool replay, bool present) => replay || !present;
+        internal static bool CarriedOnlyIfMissing(int index, int carried, bool replay) => index < carried && !replay;
+
+        /// <summary>
+        /// 一項「只補上一段沒放到的」零點時已生效的狀態要不要放（接續上一段時，見 <see cref="CarriedOnlyIfMissing"/>）。
+        /// present：目標身上還有同一來源的同一個狀態（上一段放的還在）→ 不放。
+        /// placedUntil：這一輪的計畫最後一次放同一目標、同一來源、同一個狀態時，照持續時間算的到期時間（排程器秒數；沒放過是負無限大，
+        /// 見 <see cref="PlacedUntil"/>）。身上沒有、但照持續時間還沒到期（placedUntil ＞ now）→ 也不放：那是同一次施放，在模擬裡被打破了
+        /// （護盾被傷害吃光、BreakShields 移除）或被別人的同一個減傷蓋掉（ApplyIncomingOverwrites），補上去會把打破的護盾補成滿的
+        /// （比紀錄多出護盾），或讓被蓋掉的減傷反過來蓋掉別人的。結果也不會因為同一刻先結算招式還是先換段而不同。
+        /// 沒放過、或放過但已經到期 → 補：上一段沒放到的情況〔FF Logs〕：模擬的上一段比紀錄短，後面的計畫被截掉（P1A 的最後幾秒）；
+        /// 從上一段中途開始而略過；段尾對齊時沒收的項目（P3 的護盾）；模擬的上一段比紀錄長，那一次已經到期。〔自訂〕
+        /// 繁中服分支（2026-12-19，審查修正）：原本只看 present，模擬裡已經打破的護盾會在換段時被補成滿的。
+        /// </summary>
+        internal static bool PlaceCarried(bool present, double placedUntil, double now) => !present && !(placedUntil > now);
+
+        /// <summary>計畫在 now 放一個持續 seconds 秒的狀態，照持續時間算的到期時間（給 <see cref="PlaceCarried"/>）；0 秒是常駐（正無限大）。</summary>
+        internal static double PlacedUntil(double now, double seconds) => seconds > 0 ? now + seconds : double.PositiveInfinity;
 
         /// <summary>
         /// 一招首領傷害每人分幾份：呼叫端標 shared，或招式在 <see cref="TeaIncomingData.SharedAbilities"/> 裡（資料的比例是一個人單吃的量，
@@ -166,11 +183,29 @@ namespace Simulant.Content.U5a.Data
         /// 第二個首領和主要首領共用計畫裡首領方的減傷（Target −1）嗎（第二個首領出招時兩隻身上的都算）。
         /// 產生器的首領對象（SEG_ENEMY）：P1 把活水、手、人偶、龍捲、巡航驅逐者都合併成 −1，P3 把殘暴正義號、巡航驅逐者、真心合併進 −1〔自訂〕，
         /// 所以是 true；P2 的殘暴正義號是 −1、巡航驅逐者是自己的 −2（殘暴正義號身上的雪仇不減輕巡航驅逐者的招式），是 false。P4 沒有第二個首領。
+        /// P3 的第二個首領只有一個位子不夠用（殘暴正義號與巡航驅逐者都會出招），P3 其他敵人見 <see cref="AnyEnemySharesPlan"/>。
         /// </summary>
         internal static bool SecondBossSharesPlan(TeaIncomingSegment segment) => segment != TeaIncomingSegment.P2;
 
+        /// <summary>
+        /// 這一段任何一隻敵人（不只主要首領與第二個首領）出招時，都讀計畫裡首領方的減傷（Target −1，放在主要首領身上）加上它自己身上的嗎。
+        /// 只有 P3：產生器的 SEG_ENEMY 把至尊亞歷山大、殘暴正義號、巡航驅逐者、真心都合併成 −1〔自訂〕，驗證看不見的輔助角色的傷害時也用四隻的聯集；
+        /// 時間停止時殘暴正義號（大火炎放射）與巡航驅逐者（阿爾法之劍）輪流出手（時空潛行、次元斷絕也都有它們的招式），第二個首領只有一個位子，不夠用。
+        /// P1 照舊（龍捲、人偶只讀它自己身上的，P1 的行為不變）；P2 的巡航驅逐者有自己的 −2；P4 只有一隻。
+        /// 繁中服分支（2026-12-19，審查修正）。
+        /// </summary>
+        internal static bool AnyEnemySharesPlan(TeaIncomingSegment segment) => segment == TeaIncomingSegment.P3;
+
         /// <summary>持續傷害每一跳的間隔（秒）。〔FF Logs〕非最終審判的持續傷害每 3 秒一跳。</summary>
         internal const double DotInterval = 3.0;
+
+        /// <summary>
+        /// 持續傷害這一跳還要不要扣：holds 是讓它持續的狀態（例如非判決 α～δ，任一個在身上就算），has(狀態) 是目標身上有沒有。
+        /// 狀態是唯一的依據：自然到期、傳給別人、被清除時下一跳就停，呼叫端不必在每一種移除路徑上呼叫 StopIncomingDot。
+        /// holds 是空的或 null 時不檢查（只靠 StopIncomingDot 停）。繁中服分支（2026-12-19，審查修正）。
+        /// </summary>
+        internal static bool DotHeld(ushort[] holds, Func<ushort, bool> has)
+            => holds == null || holds.Length == 0 || holds.Any(has);
 
         /// <summary>
         /// 非最終審判（P2）的持續傷害每一跳的量：坦克（位置 0、1）<c>NisiDot.Tank</c>、其他 <c>NisiDot.NonTank</c> × 目標血量上限。

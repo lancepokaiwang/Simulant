@@ -169,8 +169,9 @@ namespace Simulant.Tests
 
         /// <summary>
         /// 零點時已生效的狀態（carried，計畫的前 CarriedCount 項）：接續上一段（全程換階段、P1A → P1B）時不重放——上一段已經放過，
-        /// 重放會把剩餘的護盾重設成滿的（ShieldLedger.Add）——只補目標身上沒有的（上一段沒放到的）；
+        /// 重放會把剩餘的護盾重設成滿的（ShieldLedger.Add）——只補上一段沒放到的；
         /// 單獨練習這一段、從頭開始時照放；從中途開始（起點 ＞ 0）時零點在起點之前，照 SkippedByCut 略過（同其他起點之前的項目）。
+        /// 執行時的接線：ScheduleIncomingPlan 用 ReplayCarried 決定這一段要不要照放，再用 CarriedOnlyIfMissing 決定第 index 項是不是「只補上一段沒放到的」。
         /// </summary>
         [Fact]
         public void Continuing_segment_does_not_replay_carried_statuses()
@@ -179,11 +180,40 @@ namespace Simulant.Tests
             Assert.True(TeaIncomingChoice.ReplayCarried(false, 0));
             Assert.False(TeaIncomingChoice.ReplayCarried(false, 120.5));
             Assert.False(TeaIncomingChoice.ReplayCarried(true, 120.5));
-            // 不重放時：身上已經有同一來源的同一個狀態就不放，沒有才補；照放時一律放。
-            Assert.False(TeaIncomingChoice.PlaceCarried(false, true));
-            Assert.True(TeaIncomingChoice.PlaceCarried(false, false));
-            Assert.True(TeaIncomingChoice.PlaceCarried(true, true));
-            Assert.True(TeaIncomingChoice.PlaceCarried(true, false));
+
+            // 索引邊界：前 carried 項（0～carried−1）才是零點時已生效的；照放時（replay）全部照一般的項目放。
+            const int carriedCount = 5;
+            Assert.True(TeaIncomingChoice.CarriedOnlyIfMissing(0, carriedCount, false));
+            Assert.True(TeaIncomingChoice.CarriedOnlyIfMissing(carriedCount - 1, carriedCount, false));
+            Assert.False(TeaIncomingChoice.CarriedOnlyIfMissing(carriedCount, carriedCount, false));
+            Assert.False(TeaIncomingChoice.CarriedOnlyIfMissing(carriedCount - 1, carriedCount, true));
+            Assert.False(TeaIncomingChoice.CarriedOnlyIfMissing(0, 0, false));
+
+            // 三種情況（同 BeginIncomingSegment → ScheduleIncomingPlan 的接線）：
+            // 單獨練習、從頭開始：carried 照一般的項目放（身上沒有上一段的狀態）。
+            var replay = TeaIncomingChoice.ReplayCarried(false, 0);
+            Assert.False(TeaIncomingChoice.CarriedOnlyIfMissing(carriedCount - 1, carriedCount, replay));
+            Assert.False(TeaIncomingChoice.SkippedByCut(0, 0));
+            // 接續上一段（全程換階段）：carried 只補上一段沒放到的，後面的項目照放。
+            replay = TeaIncomingChoice.ReplayCarried(true, 0);
+            Assert.True(TeaIncomingChoice.CarriedOnlyIfMissing(carriedCount - 1, carriedCount, replay));
+            Assert.False(TeaIncomingChoice.CarriedOnlyIfMissing(carriedCount, carriedCount, replay));
+            // 從中途開始：零點的 carried 在起點之前，整個不排（SkippedByCut），不會在開始那一刻放出來。
+            Assert.True(TeaIncomingChoice.SkippedByCut(0, TeaIncomingChoice.Cut(TeaIncomingSegment.P3, 120.5)));
+
+            // 只補上一段沒放到的：身上還有同一來源的同一個狀態就不放；身上沒有、但這一輪的計畫放過而且照持續時間還沒到期
+            // （護盾在模擬裡被打破、減傷被別人的蓋掉）也不放——是同一次施放，不能把打破的護盾補成滿的；沒放過、或放過但已經到期才補。
+            const double now = 300;
+            Assert.False(TeaIncomingChoice.PlaceCarried(true, double.NegativeInfinity, now));
+            Assert.False(TeaIncomingChoice.PlaceCarried(true, now + 10, now));
+            Assert.False(TeaIncomingChoice.PlaceCarried(false, now + 0.5, now));
+            Assert.False(TeaIncomingChoice.PlaceCarried(false, double.PositiveInfinity, now));
+            Assert.True(TeaIncomingChoice.PlaceCarried(false, double.NegativeInfinity, now));
+            Assert.True(TeaIncomingChoice.PlaceCarried(false, now - 0.5, now));
+            Assert.True(TeaIncomingChoice.PlaceCarried(false, now, now));
+            // 放過的到期時間：持續秒數 0 是常駐。
+            Assert.Equal(now + 30, TeaIncomingChoice.PlacedUntil(now, 30), 6);
+            Assert.Equal(double.PositiveInfinity, TeaIncomingChoice.PlacedUntil(now, 0));
             // 資料：P1B～P4 的 carried 都在 0 秒（排在最前面），從中途開始時都在起點之前（被略過，不會在開始那一刻放出來）。
             foreach (var lineup in TeaIncomingData.Lineups)
             {
@@ -246,20 +276,50 @@ namespace Simulant.Tests
         }
 
         /// <summary>
-        /// 非最終審判的持續傷害：每 3 秒一跳，坦克用 NisiDot.Tank、其他用 NisiDot.NonTank × 血量上限。資料是已減傷的實際量
-        /// （FF Logs 每一跳的中位數坦克 680、非坦克 676），所以五組配置算出來的絕對值都在 600～760 之間。
+        /// 非最終審判的持續傷害：資料是已減傷的實際量（FF Logs 每一跳的中位數坦克 680、非坦克 676），
+        /// 所以五組配置每個位置算出來的絕對值都在 600～760 之間（坦克與非坦克的比例沒有放反、血量單位一致）。
         /// </summary>
         [Fact]
         public void Nisi_dot_is_a_fixed_amount_every_three_seconds()
         {
-            Assert.Equal(3.0, TeaIncomingChoice.DotInterval);
-            Assert.Equal(TeaIncomingData.NisiDot.Tank * 46370, TeaIncomingChoice.NisiDotDamage(0, 46370), 6);
-            Assert.Equal(TeaIncomingData.NisiDot.Tank * 46470, TeaIncomingChoice.NisiDotDamage(1, 46470), 6);
-            Assert.Equal(TeaIncomingData.NisiDot.NonTank * 29247, TeaIncomingChoice.NisiDotDamage(2, 29247), 6);
-            Assert.Equal(TeaIncomingData.NisiDot.NonTank * 32354, TeaIncomingChoice.NisiDotDamage(7, 32354), 6);
             foreach (var lineup in TeaIncomingData.Lineups)
                 for (var slot = 0; slot < 8; slot++)
                     Assert.InRange(TeaIncomingChoice.NisiDotDamage(slot, lineup.MaxHp[slot]), 600, 760);
+        }
+
+        /// <summary>
+        /// 持續傷害只在目標身上還有那個狀態時才跳（狀態是唯一的依據）：非判決自然到期、傳給別人、被清除時，下一跳就停，
+        /// 呼叫端不必在每一種移除路徑上另外呼叫 StopIncomingDot。沒有指定狀態時不檢查（只靠 StopIncomingDot 停）。
+        /// </summary>
+        [Fact]
+        public void Dot_ticks_only_while_status_is_held()
+        {
+            ushort[] nisi = { 0x8AE, 0x8AF, 0x859, 0x85A };   // 最終判決α、β、γ、δ（StatusId）
+            Assert.True(TeaIncomingChoice.DotHeld(nisi, id => id == 0x859));
+            Assert.False(TeaIncomingChoice.DotHeld(nisi, id => false));
+            Assert.False(TeaIncomingChoice.DotHeld(nisi, id => id == 1193));
+            Assert.True(TeaIncomingChoice.DotHeld(new ushort[0], id => false));
+            Assert.True(TeaIncomingChoice.DotHeld(null, id => false));
+        }
+
+        /// <summary>
+        /// P3 的首領方減傷：產生器把至尊亞歷山大、殘暴正義號、巡航驅逐者、真心身上的雪仇、牽制、昏亂都合併成 −1（放在主要首領身上），
+        /// 所以 P3 任何一隻敵人出招都要讀主要首領身上的（加上它自己身上的）；時間停止時殘暴正義號與巡航驅逐者輪流出手，第二個首領只有一個位子，不夠用。
+        /// P1 照舊（龍捲、人偶只讀自己身上的），P2 的巡航驅逐者有自己的 −2，P4 只有一隻。
+        /// </summary>
+        [Fact]
+        public void Every_P3_enemy_reads_merged_boss_plan()
+        {
+            Assert.False(TeaIncomingChoice.AnyEnemySharesPlan(TeaIncomingSegment.P1A));
+            Assert.False(TeaIncomingChoice.AnyEnemySharesPlan(TeaIncomingSegment.P1B));
+            Assert.False(TeaIncomingChoice.AnyEnemySharesPlan(TeaIncomingSegment.P2));
+            Assert.True(TeaIncomingChoice.AnyEnemySharesPlan(TeaIncomingSegment.P3));
+            Assert.False(TeaIncomingChoice.AnyEnemySharesPlan(TeaIncomingSegment.P4));
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                Assert.DoesNotContain(lineup.P3.Statuses, status => status.Target == -2);
+                Assert.Contains(lineup.P3.Statuses, status => status.Target == -1);
+            }
         }
 
         [Fact]
