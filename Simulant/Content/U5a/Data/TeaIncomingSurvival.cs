@@ -1227,7 +1227,9 @@ namespace Simulant.Content.U5a.Data
                     var before = _hp[slot];
                     _duty.Sync(slot, before, max);
                     var goal = TeaIncomingChoice.HpCheckpointTopUp(0, max, fraction);
-                    var amount = acts ? TeaIncomingChoice.HpCheckpointTopUp(before, max, fraction) : 0;
+                    // 練習者本人（非示範）從照計畫的血量算要補多少（自己的欠量留著）。
+                    var own = !Demo && slot == _practice ? Math.Min(max, before + _duty.Gap(slot, before, max)) : before;
+                    var amount = acts ? TeaIncomingChoice.HpCheckpointTopUp(own, max, fraction) : 0;
                     if (amount > 0)
                         Restore(slot, amount);
                     _duty.Mark(slot, _hp[slot], max);
@@ -1235,9 +1237,9 @@ namespace Simulant.Content.U5a.Data
                     // 練習者照做：練習者自己補到同一比例（不登記）。
                     if (!acts && PlayerHeals && _alive[healer])
                     {
-                        var own = TeaIncomingChoice.HpCheckpointTopUp(_hp[slot], max, fraction);
-                        if (own > 0)
-                            Restore(slot, own);
+                        var player = TeaIncomingChoice.HpCheckpointTopUp(_hp[slot], max, fraction);
+                        if (player > 0)
+                            Restore(slot, player);
                     }
                 }
             }
