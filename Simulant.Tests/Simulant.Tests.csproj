@@ -122,6 +122,7 @@
 		<Compile Include="..\Simulant\SimReplay\ReplayAutoPause.cs" Link="Linked\ReplayAutoPause.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayStartQueue.cs" Link="Linked\ReplayStartQueue.cs" />
     <Compile Include="..\Simulant\UI\ReplayTimelineGeometry.cs" Link="Linked\ReplayTimelineGeometry.cs" />
+		<Compile Include="..\Simulant\UI\ZoneReloadRules.cs" Link="Linked\ZoneReloadRules.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayJudgements.cs" Link="Linked\ReplayJudgements.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayEvents.cs" Link="Linked\ReplayEvents.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplaySummary.cs" Link="Linked\ReplaySummary.cs" />

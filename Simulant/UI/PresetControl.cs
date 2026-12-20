@@ -31,6 +31,9 @@ namespace Simulant.UI
         private Tuple<SimPresetBase, int> _pendingZoneReload;
         // 繁中服分支（2026-12-19）：正在自動重新載入場地（停止後，或下一輪開始前）；期間不能開始模擬。
         private bool _reloadingZone;
+        // 繁中服分支（2026-12-19，審查）：正在為了開始下一輪而重新載入場地（ReloadZoneBeforeStartAsync）。
+        // 期間「停止模擬」按鈕與快捷控制的停止可以按，用來取消這次開始（和 _preparingStart 一致）；停止後的那次重新載入沒有東西可停，不算。
+        private bool _reloadingForStart;
         // 繁中服分支（2026-12-19）：自動重新載入期間由主介面鎖住區域面板（同「載入區域」按鈕），見 BindZoneSwitch。
         private Func<bool> _tryBeginZoneSwitch;
         private Action _endZoneSwitch;
@@ -628,10 +631,29 @@ namespace Simulant.UI
                 return;
             }
 
-            var preset = TakePendingZoneReload();
-            if (preset != null)
+            var pending = TakePendingZoneReload();
+            if (pending != null)
             {
-                ReloadZoneAfterStop(preset);
+                // 繁中服分支（2026-12-19，審查）：停止前沒有會話時，要求是之前換預設（LoadPreset）等清理記下的，介面上可能已經換成別的預設
+                // （例如全程打完沒停止就改選單獨的 P3，再下 /e sim stop）。這時載入到介面上的預設，否則會載入到舊預設的階段、和介面不一致；
+                // 介面上沒有同區域的預設時這次不載入，把要求放回去留給下一次開始前處理。判斷見 ZoneReloadRules.ChooseStopTarget。
+                var requestedBy = pending.Item1;
+                var selected = _preset;
+                switch (ZoneReloadRules.ChooseStopTarget(session != null, requestedBy.TerritoryId, selected?.TerritoryId))
+                {
+                    case StopReloadTarget.RequestingPreset:
+                        ReloadZoneAfterStop(requestedBy, requestedBy);
+                        break;
+                    case StopReloadTarget.SelectedPreset:
+                        ReloadZoneAfterStop(selected, requestedBy);
+                        break;
+                    default:
+                        Interlocked.CompareExchange(ref _pendingZoneReload, pending, null);
+                        _host?.LogWarning($"停止模擬：沒有進行中的模擬，介面上也沒有選同一個區域的預設，這次不重新載入場地（上一輪「{requestedBy.Name}」要求的）；" +
+                            "下一次開始模擬前會先重新載入，或" + ZoneReloadHint);
+                        break;
+                }
+
                 return;
             }
 
@@ -641,12 +663,12 @@ namespace Simulant.UI
                 _host?.LogVerbose($"停止模擬：預設「{session.Preset.Name}」（{session.Preset.GetType().Name}）這一輪沒有要求重新載入場地。");
         }
 
-        /// <summary>繁中服分支（2026-12-19）：使用者停止後重新載入場地（不等完成）。</summary>
-        private async void ReloadZoneAfterStop(SimPresetBase preset)
+        /// <summary>繁中服分支（2026-12-19）：使用者停止後重新載入 preset 的區域並進入它的開始階段（不等完成）；requestedBy 是要求的那一輪的預設（日誌用）。</summary>
+        private async void ReloadZoneAfterStop(SimPresetBase preset, SimPresetBase requestedBy)
         {
             try
             {
-                await ReloadZoneAsync(preset, "停止後", preset);
+                await ReloadZoneAsync(preset, "停止後", requestedBy, forStart: false);
             }
             catch (Exception error)
             {
@@ -665,54 +687,46 @@ namespace Simulant.UI
         /// </summary>
         private async Task<(bool Proceed, bool PhaseReady)> ReloadZoneBeforeStartAsync(SimPresetBase preset, string purpose)
         {
-            var previous = TakePendingZoneReload();
-            if (previous == null)
+            var pending = TakePendingZoneReload();
+            if (pending == null)
                 return (true, false);
 
-            switch (await ReloadZoneAsync(preset, purpose + "前", previous))
+            // 繁中服分支（2026-12-19，審查）：結果怎麼對應到要不要開始抽成 ZoneReloadRules.DecideStart（有單元測試）；
+            // Skipped（沒有動到區域，原因已經記成警告）照原本的做法開始，Cancelled、Failed 取消這次開始。
+            var result = await ReloadZoneAsync(preset, purpose + "前", pending.Item1, forStart: true);
+            if (result == ZoneReloadResult.Cancelled)
+                _host.LogSim($"重新載入場地期間模擬被停止或換了預設，這次{purpose}取消。");
+            else if (result == ZoneReloadResult.Failed)
             {
-                case ZoneReloadResult.Reloaded:
-                    return (true, true);
-                case ZoneReloadResult.Skipped:
-                    // 沒有動到區域（原因已經記成警告）：照原本的做法開始。
-                    return (true, false);
-                case ZoneReloadResult.Cancelled:
-                    _host.LogSim($"重新載入場地期間模擬被停止或換了預設，這次{purpose}取消。");
-                    return (false, false);
-                default:
-                    CancelLoop();
-                    _host.LogWarning($"重新載入場地沒有完成，這次{purpose}取消；請按「載入區域」後再開始。");
-                    return (false, false);
+                CancelLoop();
+                _host.LogWarning($"重新載入場地沒有完成，這次{purpose}取消；請按「載入區域」後再開始。");
             }
+
+            return ZoneReloadRules.DecideStart(result);
         }
 
-        /// <summary>繁中服分支（2026-12-19）：取出並清掉還沒做的重新載入要求；之後區域已經重新載入過（世界序號變了）就傳回 null。</summary>
-        private SimPresetBase TakePendingZoneReload()
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：取出並清掉還沒做的重新載入要求（要求的那一輪的預設、那一輪開始時的世界序號）；
+        /// 之後區域已經重新載入過（世界序號變了）就傳回 null。
+        /// </summary>
+        private Tuple<SimPresetBase, int> TakePendingZoneReload()
         {
             var pending = Interlocked.Exchange(ref _pendingZoneReload, null);
             if (pending == null || _host == null)
                 return null;
 
             var world = _host.WorldGeneration;
-            if (pending.Item2 != world)
+            if (!ZoneReloadRules.IsPendingCurrent(pending.Item2, world))
             {
                 _host.LogVerbose(FormattableString.Invariant(
                     $"「{pending.Item1.Name}」要求的重新載入場地已經不需要：之後區域已經重新載入或換過區域（世界序號 {pending.Item2} → {world}）。"));
                 return null;
             }
 
-            return pending.Item1;
+            return pending;
         }
 
-        // 繁中服分支（2026-12-19）：自動重新載入場地的結果。Skipped＝沒有動到區域；Failed＝重新載入或進入階段沒有完成；
-        // Cancelled＝重新載入完成，但期間有停止（停止版本變了）。
-        private enum ZoneReloadResult
-        {
-            Reloaded,
-            Skipped,
-            Failed,
-            Cancelled
-        }
+        // 繁中服分支（2026-12-19）：自動重新載入場地的結果 ZoneReloadResult 已移到 ZoneReloadRules.cs（審查建議抽出來做單元測試）。
 
         private const string ZoneReloadHint = "可以按「載入區域」手動重新載入。";
 
@@ -724,7 +738,8 @@ namespace Simulant.UI
         /// </summary>
         /// <param name="when">日誌用的時機，例如「停止後」「開始模擬前」。</param>
         /// <param name="requestedBy">要求重新載入的那一輪的預設（日誌用）。</param>
-        private async Task<ZoneReloadResult> ReloadZoneAsync(SimPresetBase preset, string when, SimPresetBase requestedBy)
+        /// <param name="forStart">為了開始下一輪而重新載入（期間可以按停止取消這次開始，見 _reloadingForStart）。</param>
+        private async Task<ZoneReloadResult> ReloadZoneAsync(SimPresetBase preset, string when, SimPresetBase requestedBy, bool forStart)
         {
             var host = _host;
             if (host == null || host.Disposed || IsDisposed || Disposing)
@@ -765,6 +780,7 @@ namespace Simulant.UI
 
             // 到這裡主介面的區域面板已經鎖住（有設定 BindZoneSwitch 時），finally 一定要解鎖。
             _reloadingZone = true;
+            _reloadingForStart = forStart;
             try
             {
                 UpdateButtons();
@@ -779,8 +795,9 @@ namespace Simulant.UI
                     return ZoneReloadResult.Failed;
                 }
 
-                if (attempt.HasValue && attempt.Value.World == worldBefore)
-                    _lastAttempt = (host.WorldGeneration, attempt.Value.Seed);
+                var carried = ZoneReloadRules.CarryAttempt(attempt, worldBefore, host.WorldGeneration);
+                if (!Nullable.Equals(carried, attempt))
+                    _lastAttempt = carried;
 
                 // 重新載入本身會經過 StopCurrentSession（停止版本加一），所以在這之後才記下停止版本。
                 var version = Volatile.Read(ref _stopVersion);
@@ -800,6 +817,7 @@ namespace Simulant.UI
             finally
             {
                 _reloadingZone = false;
+                _reloadingForStart = false;
                 try
                 {
                     _endZoneSwitch?.Invoke();
@@ -879,7 +897,9 @@ namespace Simulant.UI
             _host?.LogVerbose($"UpdateButtons: hasHost = {hasHost}, hasPreset = {hasPreset}, isRunning = {isRunning}");
             btnStart.Enabled = hasHost && hasPreset && _preset.IsImplemented && _displayedReadyToStart;
             btnRetry.Enabled = btnStart.Enabled && _displayedReadyToRetry;
-            btnEnd.Enabled = hasHost && (isRunning || hasPendingCleanup || _preparingStart);
+            // 繁中服分支（2026-12-19，審查）：開始前重新載入場地期間（_reloadingForStart）也可以按停止取消這次開始，和 _preparingStart 一致；
+            // 原本這段期間只能用 /e sim stop 取消。快捷控制的停止跟著這個按鈕。
+            btnEnd.Enabled = hasHost && (isRunning || hasPendingCleanup || _preparingStart || _reloadingForStart);
             _btnReplay.Enabled = hasHost && _displayedReadyToStart;
             // 繁中服分支（2026-12-19）：自動重新載入場地時顯示「重新載入場地」。
             lblRunState.Text = !hasPreset ? string.Empty : _reloadingZone ? "重新載入場地" : _preparingStart ? "準備下一輪" :
