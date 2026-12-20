@@ -400,7 +400,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 開怪時已有的狀態（At 0）照紀錄。
         /// </summary>
-        internal static readonly IncomingPhase P1A_A = new IncomingPhase(1, 1.49, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1A_A = CreateP1A_A();
+        private static IncomingPhase CreateP1A_A() => new IncomingPhase(1, 1.49, // 出招間隔（秒）
             new uint[] { 18808, 18809, 19278, 18462, 18869 }, // 不算出招：普攻（有生命活水）、普攻（活水之手）、普攻（狩獵人偶）、污染蒸氣、萬變水波（本體）
             new double[] { 11.25, 19.32, 35.56, 37.52, 42.74, 56.64 },
             new PlannedStatus[]
@@ -1157,7 +1158,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 3 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P1B_A = new IncomingPhase(2, 2.24, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1B_A = CreateP1B_A();
+        private static IncomingPhase CreateP1B_A() => new IncomingPhase(2, 2.24, // 出招間隔（秒）
             new uint[0], // 不算出招：沒有
             new double[] { 9.52, 14.15, 18.78, 23.41 },
             new PlannedStatus[]
@@ -1422,7 +1424,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 42 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P2_A = new IncomingPhase(3, 2.64, // 出招間隔（秒）
+        internal static readonly IncomingPhase P2_A = CreateP2_A();
+        private static IncomingPhase CreateP2_A() => new IncomingPhase(3, 2.64, // 出招間隔（秒）
             new uint[] { 18810, 18811 }, // 不算出招：普攻（巡航驅逐者）、普攻（殘暴正義號）
             new double[0],
             new PlannedStatus[]
@@ -3229,7 +3232,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 10 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P3_A = new IncomingPhase(4, 2.65, // 出招間隔（秒）
+        internal static readonly IncomingPhase P3_A = CreateP3_A();
+        private static IncomingPhase CreateP3_A() => new IncomingPhase(4, 2.65, // 出招間隔（秒）
             new uint[] { 18812 }, // 不算出招：普攻（至尊亞歷山大）
             new double[0],
             new PlannedStatus[]
@@ -5848,7 +5852,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 35 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P4_A = new IncomingPhase(5, 1.61, // 出招間隔（秒）
+        internal static readonly IncomingPhase P4_A = CreateP4_A();
+        private static IncomingPhase CreateP4_A() => new IncomingPhase(5, 1.61, // 出招間隔（秒）
             new uint[] { 19083 }, // 不算出招：普攻（完美亞歷山大）
             new double[0],
             new PlannedStatus[]
@@ -7820,7 +7825,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 開怪時已有的狀態（At 0）照紀錄。
         /// </summary>
-        internal static readonly IncomingPhase P1A_B = new IncomingPhase(1, 1.49, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1A_B = CreateP1A_B();
+        private static IncomingPhase CreateP1A_B() => new IncomingPhase(1, 1.49, // 出招間隔（秒）
             new uint[] { 18808, 18809, 19278, 18462, 18869 }, // 不算出招：普攻（有生命活水）、普攻（活水之手）、普攻（狩獵人偶）、污染蒸氣、萬變水波（本體）
             new double[] { 11.25, 19.42, 35.66, 37.75, 42.90, 56.89, 70.25, 89.40, 92.01, 109.19, 115.50 },
             new PlannedStatus[]
@@ -9159,7 +9165,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 20 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P1B_B = new IncomingPhase(2, 2.24, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1B_B = CreateP1B_B();
+        private static IncomingPhase CreateP1B_B() => new IncomingPhase(2, 2.24, // 出招間隔（秒）
             new uint[0], // 不算出招：沒有
             new double[] { 9.49, 14.15, 18.77, 23.43 },
             new PlannedStatus[]
@@ -9379,7 +9386,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 47 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P2_B = new IncomingPhase(3, 2.64, // 出招間隔（秒）
+        internal static readonly IncomingPhase P2_B = CreateP2_B();
+        private static IncomingPhase CreateP2_B() => new IncomingPhase(3, 2.64, // 出招間隔（秒）
             new uint[] { 18810, 18811 }, // 不算出招：普攻（巡航驅逐者）、普攻（殘暴正義號）
             new double[0],
             new PlannedStatus[]
@@ -11169,7 +11177,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 10 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P3_B = new IncomingPhase(4, 2.65, // 出招間隔（秒）
+        internal static readonly IncomingPhase P3_B = CreateP3_B();
+        private static IncomingPhase CreateP3_B() => new IncomingPhase(4, 2.65, // 出招間隔（秒）
             new uint[] { 18812 }, // 不算出招：普攻（至尊亞歷山大）
             new double[0],
             new PlannedStatus[]
@@ -13366,7 +13375,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 24 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P4_B = new IncomingPhase(5, 1.61, // 出招間隔（秒）
+        internal static readonly IncomingPhase P4_B = CreateP4_B();
+        private static IncomingPhase CreateP4_B() => new IncomingPhase(5, 1.61, // 出招間隔（秒）
             new uint[] { 19083 }, // 不算出招：普攻（完美亞歷山大）
             new double[0],
             new PlannedStatus[]
@@ -15296,7 +15306,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 開怪時已有的狀態（At 0）照紀錄。
         /// </summary>
-        internal static readonly IncomingPhase P1A_C = new IncomingPhase(1, 1.49, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1A_C = CreateP1A_C();
+        private static IncomingPhase CreateP1A_C() => new IncomingPhase(1, 1.49, // 出招間隔（秒）
             new uint[] { 18808, 18809, 19278, 18462, 18869 }, // 不算出招：普攻（有生命活水）、普攻（活水之手）、普攻（狩獵人偶）、污染蒸氣、萬變水波（本體）
             new double[] { 11.25, 19.34, 35.54, 37.54, 42.70, 56.67, 69.96, 89.13, 91.86, 109.03, 115.28 },
             new PlannedStatus[]
@@ -16863,7 +16874,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 19 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P1B_C = new IncomingPhase(2, 2.24, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1B_C = CreateP1B_C();
+        private static IncomingPhase CreateP1B_C() => new IncomingPhase(2, 2.24, // 出招間隔（秒）
             new uint[0], // 不算出招：沒有
             new double[] { 9.51, 14.15, 18.80, 23.44 },
             new PlannedStatus[]
@@ -17110,7 +17122,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 40 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P2_C = new IncomingPhase(3, 2.64, // 出招間隔（秒）
+        internal static readonly IncomingPhase P2_C = CreateP2_C();
+        private static IncomingPhase CreateP2_C() => new IncomingPhase(3, 2.64, // 出招間隔（秒）
             new uint[] { 18810, 18811 }, // 不算出招：普攻（巡航驅逐者）、普攻（殘暴正義號）
             new double[0],
             new PlannedStatus[]
@@ -19106,7 +19119,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 20 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P3_C = new IncomingPhase(4, 2.65, // 出招間隔（秒）
+        internal static readonly IncomingPhase P3_C = CreateP3_C();
+        private static IncomingPhase CreateP3_C() => new IncomingPhase(4, 2.65, // 出招間隔（秒）
             new uint[] { 18812 }, // 不算出招：普攻（至尊亞歷山大）
             new double[0],
             new PlannedStatus[]
@@ -21771,7 +21785,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 27 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P4_C = new IncomingPhase(5, 1.61, // 出招間隔（秒）
+        internal static readonly IncomingPhase P4_C = CreateP4_C();
+        private static IncomingPhase CreateP4_C() => new IncomingPhase(5, 1.61, // 出招間隔（秒）
             new uint[] { 19083 }, // 不算出招：普攻（完美亞歷山大）
             new double[0],
             new PlannedStatus[]
@@ -23932,7 +23947,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 開怪時已有的狀態（At 0）照紀錄。
         /// </summary>
-        internal static readonly IncomingPhase P1A_D = new IncomingPhase(1, 1.49, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1A_D = CreateP1A_D();
+        private static IncomingPhase CreateP1A_D() => new IncomingPhase(1, 1.49, // 出招間隔（秒）
             new uint[] { 18808, 18809, 19278, 18462, 18869 }, // 不算出招：普攻（有生命活水）、普攻（活水之手）、普攻（狩獵人偶）、污染蒸氣、萬變水波（本體）
             new double[] { 11.25, 19.31, 35.52, 37.53, 42.74, 56.64, 70.01, 89.17, 91.75, 108.90, 115.09 },
             new PlannedStatus[]
@@ -25406,7 +25422,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 16 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P1B_D = new IncomingPhase(2, 2.24, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1B_D = CreateP1B_D();
+        private static IncomingPhase CreateP1B_D() => new IncomingPhase(2, 2.24, // 出招間隔（秒）
             new uint[0], // 不算出招：沒有
             new double[] { 9.51, 14.14, 18.77, 23.41 },
             new PlannedStatus[]
@@ -25648,7 +25665,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 33 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P2_D = new IncomingPhase(3, 2.64, // 出招間隔（秒）
+        internal static readonly IncomingPhase P2_D = CreateP2_D();
+        private static IncomingPhase CreateP2_D() => new IncomingPhase(3, 2.64, // 出招間隔（秒）
             new uint[] { 18810, 18811 }, // 不算出招：普攻（巡航驅逐者）、普攻（殘暴正義號）
             new double[0],
             new PlannedStatus[]
@@ -27575,7 +27593,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 10 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P3_D = new IncomingPhase(4, 2.65, // 出招間隔（秒）
+        internal static readonly IncomingPhase P3_D = CreateP3_D();
+        private static IncomingPhase CreateP3_D() => new IncomingPhase(4, 2.65, // 出招間隔（秒）
             new uint[] { 18812 }, // 不算出招：普攻（至尊亞歷山大）
             new double[0],
             new PlannedStatus[]
@@ -30141,7 +30160,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 8 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P4_D = new IncomingPhase(5, 1.61, // 出招間隔（秒）
+        internal static readonly IncomingPhase P4_D = CreateP4_D();
+        private static IncomingPhase CreateP4_D() => new IncomingPhase(5, 1.61, // 出招間隔（秒）
             new uint[] { 19083 }, // 不算出招：普攻（完美亞歷山大）
             new double[0],
             new PlannedStatus[]
@@ -32444,7 +32464,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 開怪時已有的狀態（At 0）照紀錄。
         /// </summary>
-        internal static readonly IncomingPhase P1A_E = new IncomingPhase(1, 1.49, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1A_E = CreateP1A_E();
+        private static IncomingPhase CreateP1A_E() => new IncomingPhase(1, 1.49, // 出招間隔（秒）
             new uint[] { 18808, 18809, 19278, 18462, 18869 }, // 不算出招：普攻（有生命活水）、普攻（活水之手）、普攻（狩獵人偶）、污染蒸氣、萬變水波（本體）
             new double[] { 11.25, 19.31, 35.56, 37.52, 42.81, 56.67, 70.07, 89.20, 91.74, 108.92 },
             new PlannedStatus[]
@@ -33701,7 +33722,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 11 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P1B_E = new IncomingPhase(2, 2.24, // 出招間隔（秒）
+        internal static readonly IncomingPhase P1B_E = CreateP1B_E();
+        private static IncomingPhase CreateP1B_E() => new IncomingPhase(2, 2.24, // 出招間隔（秒）
             new uint[0], // 不算出招：沒有
             new double[] { 9.50, 14.13, 18.76, 23.42 },
             new PlannedStatus[]
@@ -33945,7 +33967,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 44 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P2_E = new IncomingPhase(3, 2.64, // 出招間隔（秒）
+        internal static readonly IncomingPhase P2_E = CreateP2_E();
+        private static IncomingPhase CreateP2_E() => new IncomingPhase(3, 2.64, // 出招間隔（秒）
             new uint[] { 18810, 18811 }, // 不算出招：普攻（巡航驅逐者）、普攻（殘暴正義號）
             new double[0],
             new PlannedStatus[]
@@ -35717,7 +35740,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 18 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P3_E = new IncomingPhase(4, 2.65, // 出招間隔（秒）
+        internal static readonly IncomingPhase P3_E = CreateP3_E();
+        private static IncomingPhase CreateP3_E() => new IncomingPhase(4, 2.65, // 出招間隔（秒）
             new uint[] { 18812 }, // 不算出招：普攻（至尊亞歷山大）
             new double[0],
             new PlannedStatus[]
@@ -37976,7 +38000,8 @@ namespace Simulant.Content.U5a.Data
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 18 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
         /// </summary>
-        internal static readonly IncomingPhase P4_E = new IncomingPhase(5, 1.61, // 出招間隔（秒）
+        internal static readonly IncomingPhase P4_E = CreateP4_E();
+        private static IncomingPhase CreateP4_E() => new IncomingPhase(5, 1.61, // 出招間隔（秒）
             new uint[] { 19083 }, // 不算出招：普攻（完美亞歷山大）
             new double[0],
             new PlannedStatus[]

@@ -2226,7 +2226,9 @@ def emit_phase(name, seg, LU):
            ('        /// 狀態的前 %d 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。' % P['carried']) if seg != 'A' else
            '        /// 開怪時已有的狀態（At 0）照紀錄。',
            '        /// </summary>',
-           '        internal static readonly IncomingPhase %s_%s = new IncomingPhase(%d, %.2f, // 出招間隔（秒）' % (
+           # 繁中服分支：每段分開建構，避免 25 段陣列全部編入同一個靜態初始化方法，ACT 載入時堆疊溢位。
+           '        internal static readonly IncomingPhase {0}_{1} = Create{0}_{1}();'.format(SEG_FIELD[seg], name),
+           '        private static IncomingPhase Create%s_%s() => new IncomingPhase(%d, %.2f, // 出招間隔（秒）' % (
                SEG_FIELD[seg], name, SEG_NUMBER[seg], HIT_GAP[seg]),
            ('            new uint[] { %s }, // 不算出招：%s' % (', '.join('%d' % a for a in AUTOS[seg]), '、'.join(aname(a) for a in AUTOS[seg])))
            if AUTOS[seg] else '            new uint[0], // 不算出招：沒有',

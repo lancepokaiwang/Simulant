@@ -17,6 +17,15 @@ namespace Simulant.Tests
 {
     public class TeaIncomingDataTests
     {
+        [Fact]
+        public void StaticInitializerDoesNotInlineAllTwentyFivePlans()
+        {
+            // 繁中服分支：原本 25 段合併為 2,020,421 位元組的初始化方法，ACT 載入時堆疊溢位。
+            // 只檢查編譯結果，不在測試執行緒上故意觸發無法攔截的 StackOverflowException。
+            var bytes = typeof(TeaIncomingData).TypeInitializer.GetMethodBody().GetILAsByteArray().Length;
+            Assert.True(bytes < 65536, $"絕亞傷害表的靜態初始化過大（{bytes} bytes），請將各階段拆到獨立方法。");
+        }
+
         /// <summary>只放圖示的狀態（團輔、持續回復）。</summary>
         private static bool IsIcon(ushort status)
             => TeaIncomingData.RaidBuffStatuses.Contains(status) || TeaIncomingData.RegenStatuses.Contains(status);
