@@ -796,6 +796,41 @@ namespace Simulant.Content.U5a.Data
         internal static bool IncineratingHeatLethal(int hitCount, bool tank) => !tank && hitCount <= 3;
 
         /// <summary>
+        /// 首領傷害（繁中服分支，2026-12-19）：正義衝擊狂潮（4877）第 n 下（1 起算）的傷害是第一下的幾倍：1 ＋ CrashingWaveStep × (n − 1)。
+        /// 殘暴正義號每下加一層傷害提高，越打越痛〔記錄檔：+219.25 起每 3.04 秒一下、每下加一層〕。
+        /// 倍數〔FF Logs〕：15 場各下的中位數 ÷ 第一下的估計中位數（<see cref="TeaIncomingData.CrashingWaveStep"/>＝0.19；
+        /// 計畫原本寫 0.1，是推論，依資料改用 0.19）。n 小於 1 時當作第一下。
+        /// </summary>
+        internal static double CrashingWaveScale(int n) => 1 + TeaIncomingData.CrashingWaveStep * Math.Max(0, n - 1);
+
+        /// <summary>
+        /// 〔記錄檔〕正義衝擊狂潮（4877）+219.25 起每 3.04 秒一下、共 8 下（沒開依輸出扣血時固定打完；依輸出扣血時殘暴正義號倒下就停）。
+        /// 繁中服分支（2026-12-20，審查修正）：時間從 TeaP3 的時間軸搬來，資料產生器（P3 正義衝擊狂潮的空窗）與測試也用。
+        /// </summary>
+        internal const double CrashingWaveFirstAt = 219.25, CrashingWaveInterval = 3.04;
+        internal const int CrashingWaveCount = 8;
+
+        /// <summary>第 n 下正義衝擊狂潮（1 起算）的時間。</summary>
+        internal static double CrashingWaveAt(int n) => CrashingWaveFirstAt + CrashingWaveInterval * (n - 1);
+
+        /// <summary>
+        /// 首領傷害（繁中服分支，2026-12-20，審查修正）：超級跳躍（484A，資料的 18506）這一下是招式表的量的幾倍。
+        /// 招式表的 18506 是 P2 與次元斷絕打最遠的人的量；時空潛行由 ST 在最東邊引導的那一下另外是 <see cref="TeaIncomingData.InceptionSuperJump"/>
+        /// （坦克約 0.60 對 0.10 倍血量〔FF Logs〕），inception 為 true 時換成那一下的量。只有被跳的那一個人扣首領傷害，所以倍數看他是不是坦克。
+        /// </summary>
+        internal static double SuperJumpScale(bool inception, bool tank)
+        {
+            if (!inception)
+                return 1;
+            var table = TeaIncomingData.Abilities[SuperJumpAbility];
+            var bait = TeaIncomingData.InceptionSuperJump;
+            return tank ? bait.Tank / table.Tank : bait.NonTank / table.NonTank;
+        }
+
+        /// <summary>超級跳躍在資料裡的技能編號（0x484A）。</summary>
+        internal const uint SuperJumpAbility = 18506;
+
+        /// <summary>
         /// 計數（4850）的站位〔記錄檔：第 6 次 D2＋MT＋ST 在北、D3＋H1＋H2 在南、D1、D4 在西〕：點名的兩名 DPS（兩次都是 DPS，推論只點 DPS）
         /// 小隊位置小的去北邊和坦克一起，大的去南邊和補師一起，沒點名的 DPS 在西邊〔推論：只有一次記錄〕。每個圈正好 3 人。
         /// </summary>
@@ -836,6 +871,32 @@ namespace Simulant.Content.U5a.Data
                 return new Vector2(0.4f, -7.5f);
             var index = slot - 2;
             return new Vector2(-2.5f + index, 7.0f + (index % 2) * 0.8f);
+        }
+
+        // ── 神罰射線＋神聖火焰的時間（繁中服分支，2026-12-20，審查修正：從 TeaP3 的時間軸搬來，首領傷害的提早開無敵與測試也用）──
+
+        /// <summary>〔記錄檔〕神罰射線命中的時間（第一輪 ST、第二輪 MT）。</summary>
+        internal static readonly double[] BeamHitAt = { 29.45, 118.88 };
+
+        /// <summary>〔記錄檔〕神罰射線之後三下神聖火焰的時間（第一輪、第二輪）。</summary>
+        internal static readonly double[][] HolyFlameAt = { new[] { 32.62, 34.72, 36.82 }, new[] { 124.05, 126.15, 128.25 } };
+
+        /// <summary>
+        /// 坦克無敵的秒數：模擬的 UseInvulnerability 一律給 10 秒（7.3 的神聖領域、死鬥、行屍走肉、超火流星都是 10 秒〔攻略〕）。
+        /// </summary>
+        internal const double InvulnerabilitySeconds = 10;
+
+        /// <summary>
+        /// 首領傷害（繁中服分支，2026-12-20，審查修正）：勾選首領傷害時，模擬的坦克在神罰射線命中「前」開無敵的時間（round：0 第一輪、1 第二輪）。
+        /// 射線本身坦克未減傷約 1.38 倍血量〔FF Logs〕，原本的時間（第一輪 +32.35、第二輪 +123.75）在命中之後，只蓋神聖火焰。
+        /// 10 秒的無敵要同時蓋住命中與第三下神聖火焰：取「第三下 − 10 秒」到「命中」這個區間的正中間（兩邊留一樣多），
+        /// 第一輪 28.135（區間 26.82～29.45）、第二輪 118.565（區間 118.25～118.88，兩邊各約 0.3 秒）〔自訂〕。
+        /// 〔FF Logs〕五組配置的坦克在 27.93～29.40 開無敵吃第一輪的不少（配置 A、D、E）。
+        /// </summary>
+        internal static double EarlyInvulnerabilityAt(int round)
+        {
+            var flames = HolyFlameAt[round];
+            return (flames[flames.Length - 1] - InvulnerabilitySeconds + BeamHitAt[round]) / 2;
         }
 
         // ── 神罰射線與神聖審判的站位 ──

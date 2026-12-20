@@ -785,5 +785,74 @@ namespace Simulant.Tests
                 Assert.True(radii[i] < radii[i - 1]);
             Assert.Equal(1.20f, SphereRadius(70));
         }
+
+        // ── 首領傷害（繁中服分支，2026-12-19）──
+
+        [Fact]
+        public void Crashing_wave_grows_by_the_data_step_for_each_later_hit()
+        {
+            // 〔FF Logs〕第 n 下＝第一下 × (1 + CrashingWaveStep × (n − 1))，CrashingWaveStep 由資料產生器算出（0.19）。
+            Assert.Equal(1.0, CrashingWaveScale(1), 10);
+            Assert.Equal(1 + TeaIncomingData.CrashingWaveStep, CrashingWaveScale(2), 10);
+            Assert.Equal(1 + 7 * TeaIncomingData.CrashingWaveStep, CrashingWaveScale(8), 10);
+            for (var n = 2; n <= 8; n++)
+                Assert.True(CrashingWaveScale(n) > CrashingWaveScale(n - 1));
+        }
+
+        [Fact]
+        public void Crashing_wave_numbers_below_one_count_as_the_first_hit()
+        {
+            Assert.Equal(1.0, CrashingWaveScale(0), 10);
+            Assert.Equal(1.0, CrashingWaveScale(-3), 10);
+        }
+
+        // ── 首領傷害（繁中服分支，2026-12-20，審查修正）──
+
+        [Fact]
+        public void Crashing_wave_scale_matches_the_FF_Logs_hits()
+        {
+            // 〔FF Logs〕15 場各下的中位數 ÷ 第一下：坦克／非坦克第 2 下 1.19／1.18、第 8 下 2.36／2.41（和資料無關的期望值，
+            // 產生器算出的增幅跑掉時這裡會失敗）。第一下的量（招式表的 18551）非坦克約 0.276 倍血量。
+            Assert.InRange(TeaIncomingData.CrashingWaveStep, 0.15, 0.25);
+            Assert.InRange(CrashingWaveScale(2), 1.15, 1.25);
+            Assert.InRange(CrashingWaveScale(8), 2.25, 2.45);
+            Assert.InRange(TeaIncomingData.Abilities[18551].NonTank, 0.25, 0.30);
+        }
+
+        [Fact]
+        public void Crashing_waves_come_every_interval_from_the_first_hit()
+        {
+            // 〔記錄檔〕+219.25 起每 3.04 秒一下，共 8 下。
+            Assert.Equal(8, CrashingWaveCount);
+            Assert.Equal(219.25, CrashingWaveAt(1), 6);
+            Assert.Equal(219.25 + 7 * 3.04, CrashingWaveAt(8), 6);
+        }
+
+        [Fact]
+        public void Super_jump_scale_turns_the_table_value_into_the_inception_bait()
+        {
+            // 次元斷絕（和 P2）照招式表的 18506；時空潛行由 ST 引導的那一下換成 InceptionSuperJump 的量（坦克、非坦克各自的倍數）。
+            var table = TeaIncomingData.Abilities[18506];
+            var bait = TeaIncomingData.InceptionSuperJump;
+            Assert.Equal(1.0, SuperJumpScale(inception: false, tank: true), 10);
+            Assert.Equal(1.0, SuperJumpScale(inception: false, tank: false), 10);
+            Assert.Equal(bait.Tank, table.Tank * SuperJumpScale(inception: true, tank: true), 10);
+            Assert.Equal(bait.NonTank, table.NonTank * SuperJumpScale(inception: true, tank: false), 10);
+        }
+
+        [Fact]
+        public void Early_invulnerability_covers_the_beam_and_all_three_flames()
+        {
+            // 首領傷害時模擬坦克在神罰射線命中前開無敵（10 秒）：要蓋住命中與三下神聖火焰，兩邊都留 0.25 秒以上。
+            Assert.Equal(2, BeamHitAt.Length);
+            for (var round = 0; round < 2; round++)
+            {
+                var at = EarlyInvulnerabilityAt(round);
+                Assert.True(at < BeamHitAt[round] - 0.25, $"第 {round + 1} 輪 {at} 太晚（命中 {BeamHitAt[round]}）");
+                Assert.Equal(3, HolyFlameAt[round].Length);
+                foreach (var flame in HolyFlameAt[round])
+                    Assert.True(at + InvulnerabilitySeconds > flame + 0.25, $"第 {round + 1} 輪 {at} 開的無敵蓋不到 {flame} 的神聖火焰");
+            }
+        }
     }
 }

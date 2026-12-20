@@ -369,6 +369,8 @@ namespace Simulant.Tests
         /// 超級跳躍（18506）在 P2 和 P3 都有：〔FF Logs〕P2 只有 5 場打到、5 筆都是非坦克（被跳的是離殘暴正義號最遠的人，記錄檔是 D3），
         /// P3 是坦克引導（坦克 16 筆、非坦克 13 筆）。招式表合併兩個階段，坦克值（約 0.60）全部來自 P3；P2 改用 P2 自己的樣本，
         /// 坦克照非坦克 ÷ 非坦克÷坦克的比例推論〔推論〕。P3 照招式表。
+        /// 繁中服分支（2026-12-20，合併 P2、P3）：P3 把時空潛行由 ST 引導的那一下（坦克 14 筆）分出來成 InceptionSuperJump，
+        /// 招式表的 18506 只剩 P2 與次元斷絕（坦克 2 筆，照非坦克推論），P2 不必再用階段專用的比例；要守的仍是「P2 的坦克值不借坦克引導的量」。
         /// </summary>
         [Fact]
         public void Super_jump_in_P2_uses_P2_samples()
@@ -381,16 +383,19 @@ namespace Simulant.Tests
             Assert.InRange(p2.NonTank / p2.Tank, 2.2, 2.4);
             Assert.True(p2.Tank < 0.2, "P2 的坦克值不能借 P3 坦克引導的量");
             Assert.Equal(merged.Kind, p2.Kind);
-            Assert.True(merged.Tank > 0.5, "P3 是坦克引導");
+            Assert.True(TeaIncomingData.InceptionSuperJump.Tank > 0.5, "P3 時空潛行是坦克引導");
+            Assert.True(merged.Tank < 0.2, "招式表不含時空潛行坦克引導的樣本");
             Assert.Equal(merged.Tank, p3.Tank);
             Assert.Equal(merged.NonTank, p3.NonTank);
         }
 
-        /// <summary>階段專用的比例只用在 P2～P4、只細分招式表已有的招式（類型相同）；沒有階段專用值的照招式表，資料裡沒有的招式查不到。</summary>
+        /// <summary>
+        /// 階段專用的比例只用在 P2～P4、只細分招式表已有的招式（類型相同）；沒有階段專用值的照招式表，資料裡沒有的招式查不到。
+        /// 繁中服分支（2026-12-20，合併 P2、P3）：時空潛行的超級跳躍分出去之後，目前沒有招式需要階段專用的比例（表是空的，產生器的規則保留）。
+        /// </summary>
         [Fact]
         public void Segment_abilities_refine_existing_abilities()
         {
-            Assert.NotEmpty(TeaIncomingData.SegmentAbilities);
             foreach (var pair in TeaIncomingData.SegmentAbilities)
             {
                 Assert.NotEqual(TeaIncomingSegment.P1A, pair.Key);
