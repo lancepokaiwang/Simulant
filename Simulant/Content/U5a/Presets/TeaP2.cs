@@ -211,7 +211,10 @@ namespace Simulant.Content.U5a.Presets
                 .Select(slot => Roles[slot] + LetterNames[_plan.InitialNisi[slot]]);
             var judgments = Enumerable.Range(0, 4)
                 .Select(letter => LetterNames[letter] + "＝" + string.Join("＋", Enumerable.Range(0, 8).Where(slot => _plan.Judgment[slot] == letter).Select(slot => Roles[slot])));
-            return $"P2 本輪：蒸氣戰輪 {_plan.Chakrams}；非判決 {string.Join("、", holders)}；終審判決 {string.Join("、", judgments)}；" +
+            // 繁中服分支（2026-12-19，使用者問非判決是不是隨機）：在非判決後面標出這一輪給的是坦補組還是 DPS 組，日誌比較好讀。
+            // 只改日誌文字，抽籤（CreatePlan）的次數與順序不變，不影響種子與重播。
+            var nisiGroup = _plan.NisiOnSupports ? "坦補組" : "DPS 組";
+            return $"P2 本輪：蒸氣戰輪 {_plan.Chakrams}；非判決（{nisiGroup}）{string.Join("、", holders)}；終審判決 {string.Join("、", judgments)}；" +
                 $"水 {Roles[_plan.WaterStart]}、雷 {Roles[_plan.ThunderStart]}；寒冰 {Roles[_plan.IceTank]}；" +
                 $"計數 {Roles[_plan.Enumeration[0]]}、{Roles[_plan.Enumeration[1]]}。";
         }
