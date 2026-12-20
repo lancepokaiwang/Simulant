@@ -165,7 +165,24 @@ namespace Simulant.Content.U5a.Data
             legs.Add(new Leg { Depart = depart, Speed = speed, Path = path, Length = Length(path) });
         }
 
-        /// <summary>照跑速來不及在 arrive 到位就衝刺（同 SimActorBehaviorController.TrySprint）。</summary>
+        /// <summary>把在 depart 出發的那一次移動改成晚 delay 秒出發（路線與速度不變）。</summary>
+        internal void Delay(int slot, double depart, double delay)
+        {
+            var legs = _legs[slot];
+            for (var i = 0; i < legs.Count; i++)
+                if (Math.Abs(legs[i].Depart - depart) < 1e-6)
+                    // 換成新的物件：Snapshot 只複製清單，舊的快照和這裡共用同一批 Leg。
+                    legs[i] = new Leg { Depart = legs[i].Depart + delay, Speed = legs[i].Speed, Path = legs[i].Path, Length = legs[i].Length };
+        }
+
+        /// <summary>在 depart 出發的那一次移動是否衝刺（規劃完後給模擬端下指令用）。</summary>
+        internal bool SprintsAt(int slot, double depart)
+            => _legs[slot].Any(leg => Math.Abs(leg.Depart - depart) < 1e-6 && leg.Speed > RunSpeed);
+
+        /// <summary>
+        /// 照跑速來不及在 arrive 到位就衝刺。繁中服分支（2026-12-19）：SimActorBehaviorController.TrySprint 的判斷和這裡不同（另外加了 TravelTime 的餘量、
+        /// 用下指令的時間），所以模擬端照這裡的結果下指令（TeaP2Stage.Sprint、TeaP2Data.CommandArrive），不讓控制器自己判斷。
+        /// </summary>
         internal static double Speed(float length, double depart, double arrive) => length / RunSpeed > arrive - depart + 1e-9 ? SprintSpeed : RunSpeed;
 
         internal Vector2 PositionAt(int slot, double time) => PositionAt(slot, time, StartLag);
@@ -255,9 +272,17 @@ namespace Simulant.Content.U5a.Data
         internal readonly List<int> Unresolved = new List<int>();
         /// <summary>找不到預留誤差（TimingSlack、PathSlack）的路線、只好用原本條件規劃的人（2026-12-18，日誌與單元測試用來統計）。</summary>
         internal readonly List<int> Tight = new List<int>();
+        /// <summary>
+        /// 規劃時預測要衝刺的人（TeaP2Motion.Speed）。繁中服分支（2026-12-19）：模擬端照這個決定下指令（見 CommandArrive），
+        /// 不再讓 SimActorBehaviorController 自己判斷，兩邊的速度才會一致。
+        /// </summary>
+        internal readonly HashSet<int> Sprint = new HashSet<int>();
 
-        /// <summary>這個人在這一段什麼時候出發（不早於這一段的開始時間）。</summary>
-        internal double DepartOf(int slot) => Depart.TryGetValue(slot, out var time) ? Math.Max(time, Start) : Start;
+        /// <summary>規劃完才下指令，整段往後延的秒數（繁中服分支，2026-12-19；見 TeaP2Data.Postpone）。</summary>
+        internal double Delay { get; set; }
+
+        /// <summary>這個人在這一段什麼時候出發（不早於這一段的開始時間；含 Delay）。</summary>
+        internal double DepartOf(int slot) => (Depart.TryGetValue(slot, out var time) ? Math.Max(time, Start) : Start) + Delay;
 
         internal void Exempt(int a, int b) => ExemptPairs.Add(Math.Min(a, b) * 8 + Math.Max(a, b));
         internal bool IsExempt(int a, int b) => ExemptPairs.Contains(Math.Min(a, b) * 8 + Math.Max(a, b));
@@ -1453,6 +1478,17 @@ namespace Simulant.Content.U5a.Data
         internal const float PathSlack = 0.3f;
         /// <summary>危險範圍外再留的距離〔自訂〕。</summary>
         internal const float HazardMargin = 0.5f;
+        /// <summary>還在傳遞的兩人預測靠到這個距離內才算碰到〔自訂〕（比傳遞距離 NisiPassRadius 少 0.6 米，涵蓋起步早晚約 0.1 秒）。</summary>
+        internal const float PassContact = NisiPassRadius - 0.6f;
+        /// <summary>還在傳遞的兩人預測碰到後至少再留的秒數〔自訂〕（非判決每 0.1 秒判定一次；下指令後還要約 0.45 秒才真的起步）。</summary>
+        internal const double PassHold = 0.3;
+        /// <summary>
+        /// 還在傳遞的兩人在預測裡已經停下、相距不到 NisiPassRadius＋PassReach 時，這一段至少等到開始後 PassSettle 秒才走〔自訂〕。
+        /// 走完的人在下一段開始時改用實際（客戶端）位置預測（TeaP2.SyncMotion），客戶端還在追伺服器位置，預測裡就永遠碰不到；
+        /// 執行模型量到（TeaP2ExecutionTests）傳遞②的 D1 在水雷②開始時離 ST 2.2 米，只要再等 0.3 秒就會碰到，取 0.5 秒。
+        /// </summary>
+        internal const double PassSettle = 0.5;
+        internal const float PassReach = 1.5f;
         private const double PlanStep = 0.1, PlanHold = 1.5, PlanHorizon = 6;
         /// <summary>原路線已經趕不上最晚到位時間時，晚出發或繞路最多再晚的秒數〔自訂〕。</summary>
         private const double PlanSlack = 0.3;
@@ -1505,6 +1541,7 @@ namespace Simulant.Content.U5a.Data
             foreach (var slot in stage.Targets.Keys.Where(slot => context.Alive(slot) && !context.Directed(slot)).ToList())
                 motion.Add(slot, stage.DepartOf(slot), stage.Arrive, BasePoints(stage, slot));
             var movers = stage.Targets.Keys.Where(slot => context.Alive(slot) && context.Directed(slot)).ToList();
+            WaitForPendingPasses(stage, context, movers);
             var points = movers.ToDictionary(slot => slot, slot => BasePoints(stage, slot));
             var before = motion.Snapshot();
             var order = movers
@@ -1561,10 +1598,90 @@ namespace Simulant.Content.U5a.Data
             }
             stage.Unresolved.AddRange(bestUnresolved);
             stage.Tight.AddRange(bestTight);
+            foreach (var slot in best.Keys)
+                if (motion.SprintsAt(slot, best[slot].Depart))
+                    stage.Sprint.Add(slot);
             motion.Exemptions.RemoveAll(exemption => exemption.Until < stage.Start);
             // 繁中服分支（2026-12-18）：豁免到兩人都走完（晚出發、繞路的人會比預定晚到），不是只到預定到位的時間。
             foreach (var key in stage.ExemptPairs)
                 motion.Exemptions.Add((key / 8, key % 8, Math.Max(stage.Arrive, Math.Max(motion.EndOf(key / 8), motion.EndOf(key % 8))) + PlanHold));
+        }
+
+        /// <summary>
+        /// 模擬端給 MoveVia 的到位時間（繁中服分支，2026-12-19）：讓 SimActorBehaviorController 照規劃決定的速度走。
+        /// <para>
+        /// 原因（使用者 2026-12-19 回報躲冰牢傳遞④時 ST 與 H2 相撞）：規劃用 TeaP2Motion.Speed（路程÷6 超過「到位時間－出發時間」才衝刺），
+        /// 控制器的 TrySprint 卻是「現在＋TravelTime」超過到位時間就衝刺，TravelTime 另外加 0.2 秒×點數＋0.2 秒，「現在」又比規劃的出發時間晚
+        /// （規劃花的時間）；沒有途經點的移動還會在途中因為起步慢而改成衝刺。那一輪 ST 的路線 27.65 米、2 個點，規劃 6 米／秒，
+        /// 控制器算 119.336＋5.209＞124.5 就衝刺（重播量到 7.5～7.8 米／秒），比預測早約 0.8 秒到交會點，和往西走的 H2 相距 1.45 米。
+        /// </para>
+        /// 規劃要衝刺的人給「現在」（TrySprint 一定成立，一出發就衝刺）；其他人給 hold（整段的停留時間，TrySprint 一定不成立，
+        /// 停留時間和原本相同）。指令的到位時間只影響衝刺的判斷（緊急移動與指定途經點的移動都立即出發），不影響出發與停留。
+        /// </summary>
+        internal static double CommandArrive(TeaP2Stage stage, int slot, double now, double hold)
+            => stage.Sprint.Contains(slot) ? now : Math.Max(now, hold);
+
+        /// <summary>
+        /// 規劃花了 delay 秒才下指令時，整段（每個人的出發時間、移動預測、傳遞配對的豁免）一起往後延（繁中服分支，2026-12-19）。
+        /// 原因：模擬端在排程執行緒上規劃，規劃完才下指令。使用者 2026-12-19 的外掛日誌量到規劃花 0.03～0.9 秒（非判決傳遞③ 0.895 秒）；
+        /// 原本立即出發的人照規劃完的時間出發、晚出發的人照排定的時間，兩邊差了規劃的時間（規劃時預留的時間誤差 TimingSlack 只有 0.15 秒），
+        /// 下一段也照沒延後的預測規劃。整段一起延後，這一段的人彼此的先後不變，下一段看到的預測也和實際一致。
+        /// </summary>
+        internal static void Postpone(TeaP2Stage stage, TeaP2Motion motion, double delay)
+        {
+            if (delay <= 0)
+                return;
+            if (motion != null)
+            {
+                foreach (var slot in stage.Targets.Keys)
+                    motion.Delay(slot, stage.DepartOf(slot), delay);
+                for (var i = 0; i < motion.Exemptions.Count; i++)
+                {
+                    var (a, b, until) = motion.Exemptions[i];
+                    if (stage.IsExempt(a, b))
+                        motion.Exemptions[i] = (a, b, until + delay);
+                }
+            }
+            stage.Delay += delay;
+        }
+
+        /// <summary>
+        /// 傳遞還沒完成的人先不走（繁中服分支，2026-12-19）：前幾段的傳遞配對（Motion.Exemptions）這一段開始時身上還是一人有字母、一人沒有，
+        /// 照移動預測找兩人第一次靠到 PassContact 內的時間，兩人在這一段的出發時間都不早於那之後 PassHold 秒；
+        /// 預測裡兩人已經停下卻沒有靠到（見 PassSettle），兩人相距不到 NisiPassRadius＋PassReach 時至少等到這一段開始後 PassSettle 秒。
+        /// 原因：執行模型（TeaP2ExecutionTests）測到傳遞②的 D1 與 ST——D1 衝刺過去預定 +72.2 到位，水雷②（+72.5）就把 D1 叫走，
+        /// 客戶端位置慢一點就差 0.2 米沒碰到，傳遞③、④跟著拿錯字母、終審閉庭全滅（使用者 2026-12-19 那一輪的模擬重播裡，這次傳遞發生在 +72.31，只早 0.19 秒）。
+        /// </summary>
+        private static void WaitForPendingPasses(TeaP2Stage stage, TeaP2Context context, List<int> movers)
+        {
+            var motion = context.Motion;
+            foreach (var (a, b, until) in motion.Exemptions.ToList())
+            {
+                if (until < stage.Start || !context.Alive(a) || !context.Alive(b) || !movers.Contains(a) && !movers.Contains(b))
+                    continue;
+                // 字母相同（已經傳完）或兩人都沒有、都有，就不是還在傳的配對。
+                if (context.Nisi[a] >= 0 == context.Nisi[b] >= 0)
+                    continue;
+                var expires = context.NisiUntil[context.Nisi[a] >= 0 ? a : b];
+                void Hold(double from)
+                {
+                    foreach (var slot in new[] { a, b })
+                        if (movers.Contains(slot))
+                            stage.Depart[slot] = Math.Max(stage.DepartOf(slot), from);
+                }
+                var contact = false;
+                for (var time = stage.Start; time <= stage.Start + PlanHorizon && time < expires - ExpiryMargin; time += PlanStep)
+                {
+                    if (Vector2.Distance(motion.PositionAt(a, time), motion.PositionAt(b, time)) > PassContact)
+                        continue;
+                    Hold(time + PassHold);
+                    contact = true;
+                    break;
+                }
+                if (!contact && stage.Start + PassSettle < expires - ExpiryMargin &&
+                    Vector2.Distance(context.Position(a), context.Position(b)) <= NisiPassRadius + PassReach)
+                    Hold(stage.Start + PassSettle);
+            }
         }
 
         /// <summary>原定的路線（不含起點）：指定的途經點、坦補入列前的等待點、目標。</summary>

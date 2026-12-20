@@ -654,6 +654,11 @@ namespace Simulant.Content.U5a.Presets
                 context.Holding = Enumerable.Range(0, 8).Select(slot => InStartingGroup(_plan, slot) ? _nisi[slot] : -1).ToArray();
             // 2026-12-16：BuildStage 依移動預測安排路線與出發時間（避開不同字母的非判決、活水之怒、大地飛彈與地雷），並記進 _motion。
             var stage = BuildStage(id, context);
+            // 繁中服分支（2026-12-19）：規劃完才下指令，整段（出發時間與移動預測）照規劃花的時間一起往後延，彼此的先後不變（見 TeaP2Data.Postpone）。
+            var late = Now - stage.Start;
+            Postpone(stage, _motion, late);
+            if (late >= 0.1)
+                _host.LogVerbose($"走位「{stage.Name}」：規劃花了 {late:0.000} 秒，整段延後出發。");
             if (stage.Unresolved.Count > 0)
                 _host.LogSim($"走位「{stage.Name}」：{string.Join("、", stage.Unresolved.Select(slot => Roles[slot]))} 找不到完全避開其他人的路線，照原路線走。");
             // 繁中服分支（2026-12-18）：沒有預留時間與切彎誤差的路線（TeaP2Data.TimingSlack），實際走時比較容易碰到；記下來方便對照回報。
@@ -671,9 +676,11 @@ namespace Simulant.Content.U5a.Presets
                     if (old.Depart >= depart - 1e-9)
                         old.Cancelled = true;
                 _pendingMoves[slot].RemoveAll(old => old.Cancelled);
+                // 繁中服分支（2026-12-19）：到位時間改用 CommandArrive，讓控制器照規劃決定的速度走（原本給 stage.Arrive，由 TrySprint 自己判斷，
+                // 和規劃的判斷不一致，使用者回報躲冰牢傳遞④時 ST 意外衝刺而和 H2 相撞）。
                 if (depart <= Now + 1e-6)
                 {
-                    MoveVia(slot, target, waypoints, stage.Arrive, EmbedDuration);
+                    MoveVia(slot, target, waypoints, CommandArrive(stage, slot, Now, EmbedDuration), EmbedDuration);
                     continue;
                 }
                 // 比這一段晚出發的人（等大地飛彈落下、讓別人先過）到時候才走。
@@ -683,7 +690,7 @@ namespace Simulant.Content.U5a.Presets
                 {
                     _pendingMoves[slot].Remove(move);
                     if (!move.Cancelled && !_phaseOver && IsAlive(slot))
-                        MoveVia(slot, target, waypoints, stage.Arrive, EmbedDuration);
+                        MoveVia(slot, target, waypoints, CommandArrive(stage, slot, Now, EmbedDuration), EmbedDuration);
                 }, $"走位：{stage.Name}（{Roles[slot]}）");
             }
         }
@@ -712,10 +719,21 @@ namespace Simulant.Content.U5a.Presets
             _rounds[round] = groups;
         }
 
-        /// <summary>目前的狀況（實際的持有者、活水之怒與冰牢的位置、隊員位置）。</summary>
+        /// <summary>
+        /// 目前的狀況（實際的持有者、活水之怒與冰牢的位置、隊員位置）。
+        /// 繁中服分支（2026-12-19）：位置、存活、是否受指揮、判定延遲先取好放進陣列。走位規劃在最內層的迴圈裡呼叫 Alive 等函式幾十萬次，
+        /// 原本每次都讀遊戲記憶體（IsAlive 要鎖兩次實體表、讀血量），使用者的日誌量到一段規劃花 0.9 秒（離線同樣的計算約 0.04 秒），
+        /// 期間排程執行緒停住，正在走的人收不到位置封包、立即出發的人也晚出發。
+        /// </summary>
         private TeaP2Context Context()
         {
             var brute = Brute;
+            var positions = Enumerable.Range(0, 8).Select(slot => slot < Scene.Party.Count && Scene.Party[slot].IsActive ? Scene.Party[slot].Pos : Center).ToArray();
+            var alive = Enumerable.Range(0, 8).Select(IsAlive).ToArray();
+            var directed = Enumerable.Range(0, 8).Select(Directed).ToArray();
+            var spectating = IsSpectating;
+            var selfLag = Scene.EntityManager.SelfJudgementAdvance;
+            var lags = Enumerable.Range(0, 8).Select(slot => !spectating && slot == Self ? selfLag : 0).ToArray();
             return new TeaP2Context(_plan)
             {
                 Rounds = _rounds,
@@ -725,8 +743,8 @@ namespace Simulant.Content.U5a.Presets
                 BruteJustice = brute != null && brute.IsActive ? brute.Pos : new Vector2(106.55f, 90.84f),
                 Mines = _mines.Length == 2 ? _mines : new[] { MineD3, MineD4 },
                 JumpLanding = _jumpLanding,
-                Position = slot => Scene.Party[slot].Pos,
-                Alive = IsAlive,
+                Position = slot => positions[slot],
+                Alive = slot => slot >= 0 && slot < 8 && alive[slot],
                 LiquidRage3 = _ragePosition[2],
                 // 沒有照預定消除（例如沒被凍住、大火炎放射沒蓋到）的活水之怒，規劃時當作一直都在。
                 RageGone = Enumerable.Range(0, 3).Select(k => _rageActive[k] && Now >= RageGoneAt[k] ? double.MaxValue : RageGoneAt[k]).ToArray(),
@@ -734,9 +752,9 @@ namespace Simulant.Content.U5a.Presets
                 Motion = _motion,
                 Nisi = (int[])_nisi.Clone(),
                 NisiUntil = (double[])_nisiUntil.Clone(),
-                Directed = Directed,
+                Directed = slot => slot >= 0 && slot < 8 && directed[slot],
                 // 本人操作的角色判定位置有延遲（SimActor.JudgementPosition）；示範模式、重播的替身沒有。
-                JudgementLag = slot => !IsSpectating && slot == Self ? Scene.EntityManager.SelfJudgementAdvance : 0,
+                JudgementLag = slot => slot >= 0 && slot < 8 ? lags[slot] : 0,
             };
         }
 
