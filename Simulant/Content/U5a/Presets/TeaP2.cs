@@ -177,12 +177,15 @@ namespace Simulant.Content.U5a.Presets
         private object[] _mineMarkers = Array.Empty<object>();
         private Vector2[] _hawkTargets = Array.Empty<Vector2>();
         private float _spinKickHeading;
+        private Vector2? _kickOrigin;
+        private bool _guideRows;
         private int _rocketTarget = -1;
         private Vector2 _jumpLanding;
         private Vector2 _apocalypseOrigin;
         private float _apocalypseHeading;
         private TeaBossHealth _bruteHealth, _cruiseHealth;
-        private bool _bruteDown, _cruiseDown, _phaseOver;
+        private bool _bruteDown, _cruiseDown, _phaseOver, _ownsPursuit;
+        private readonly Vector2?[] _plannedBoss = new Vector2?[Stages.Length];
         private Vector2[] _plannedPositions;
         private double _plannedFor = -1;
         /// <summary>模擬隊員的移動預測（走位規劃用，2026-12-16 新增）。</summary>
@@ -232,7 +235,10 @@ namespace Simulant.Content.U5a.Presets
             _hawkTargets = Array.Empty<Vector2>();
             _rocketTarget = -1;
             _jumpLanding = SuperJumpBait;
-            _bruteDown = _cruiseDown = _phaseOver = false;
+            _kickOrigin = null;
+            _guideRows = false;
+            _bruteDown = _cruiseDown = _phaseOver = _ownsPursuit = false;
+            Array.Clear(_plannedBoss, 0, _plannedBoss.Length);
             _bruteHealth = _cruiseHealth = null;
             _plannedPositions = null;
             _plannedFor = -1;
@@ -290,6 +296,8 @@ namespace Simulant.Content.U5a.Presets
                         .Select((letter, slot) => InStartingGroup(_plan, slot) ? letter : -1).ToArray();
                 if (id == StageFlamethrower)
                     context.BruteJustice = BossPositionAt(BruteJusticeMoves, BruteJusticeStart, Stages[id].Start);
+                if (id == StageRowsDps || id == StageRowsSupport)
+                    context.CruiseChaserHide = BossPositionAt(CruiseChaserMoves, CruiseChaserStart, Stages[StageRowsSupport].Start);
                 // 2026-12-18：傳完非判決後的散開段落要看兩人身上的字母，用預定的傳遞推算。
                 var at = Stages[id].Start;
                 context.Nisi = Enumerable.Range(0, 8).Select(slot => PlannedNisi(slot, at).Letter).ToArray();
@@ -302,7 +310,7 @@ namespace Simulant.Content.U5a.Presets
             return positions;
         }
 
-        /// <summary>首領在 resume 秒時的位置：已經開始的移動當作已經走完（之後的移動節點才會繼續）。</summary>
+        /// <summary>首領在 resume 秒時的位置：以當段記錄的終點起步，之後靠一仇拉動。</summary>
         private static Vector2 SetupPosition(BossMove[] moves, Vector2 start, double resume)
         {
             var position = start;
@@ -326,18 +334,9 @@ namespace Simulant.Content.U5a.Presets
                 SetBossTargetable(Cruise, !_cruiseDown);
             }, "首領可以選中");
             t.At(FirstAutoAttack, () => Poll(AutoAttackInterval, AutoAttacks, "首領普攻"), SetupPrefix + "首領普攻");
-            foreach (var move in BruteJusticeMoves)
-                t.At(move.Start, () =>
-                {
-                    if (!_bruteDown)
-                        WalkBoss(Brute, move.Position, move.Arrive - move.Start);
-                }, "殘暴正義號移動");
-            foreach (var move in CruiseChaserMoves)
-                t.At(move.Start, () =>
-                {
-                    if (!_cruiseDown)
-                        WalkBoss(Cruise, move.Position, move.Arrive - move.Start);
-                }, "巡航驅逐者移動");
+            // 記錄座標只用於跳段初始位置與坦克引導，不再替一仇直接移動首領。
+            if (Embedded)
+                t.At(AlexanderAppears, StopPursuit, "P2 交還雙首領");
             foreach (var cast in TornadoCast)
             {
                 var castAt = cast;
@@ -402,23 +401,23 @@ namespace Simulant.Content.U5a.Presets
             t.At(JudgmentCast, () => CastByBrute(ActionId.終審開庭, JudgmentCastTime), "終審開庭讀條");
             t.At(JudgmentsGiven, GiveJudgments, "終審判決");
             t.At(LimiterCutCast, CastLimiterCut, "限制器減檔讀條");
-            t.At(FlamethrowerCast, () => CastByBrute(ActionId.大火炎放射_4845, FlamethrowerCastTime), "大火炎放射讀條");
+            t.At(FlamethrowerCast, () => FixedCast(Brute, _bruteDown, ActionId.大火炎放射_4845, FlamethrowerCastTime), "大火炎放射讀條");
             t.At(InvincibleFrom, () =>
             {
                 var cruise = Cruise;
                 if (!_cruiseDown && cruise != null && cruise.IsActive)
                     cruise.SetStatus(StatusId.無敵, (float)Math.Max(0.1, InvincibleUntil - Now), 0, cruise);
             }, "巡航驅逐者無敵");
-            t.At(FlamethrowerEffect, ResolveFlamethrower, "大火炎放射");
+            t.At(FlamethrowerEffect, () => { ResolveFlamethrower(); ResumePursuit(Brute, _bruteDown); }, "大火炎放射");
             t.At(ShieldAppears, ShowShield, "電漿護盾出現");
             t.At(ShieldBroken, BreakShield, "電漿護盾被打破");
             t.At(InvincibleUntil, EndInvincible, "巡航驅逐者無敵解除");
             t.At(ShieldGone, () => HideBoss(Actor(ShieldKey)), "電漿護盾消失");
 
             // 第二次審判（+110～+134）
-            t.At(PropellerCast, () => CastByCruise(ActionId.螺旋槳強風, PropellerCastTime), "螺旋槳強風讀條");
+            t.At(PropellerCast, () => FixedCast(Cruise, _cruiseDown, ActionId.螺旋槳強風, PropellerCastTime), "螺旋槳強風讀條");
             t.At(VerdictCast, () => CastByBrute(ActionId.終審閉庭, VerdictCastTime), "終審閉庭讀條");
-            t.At(PropellerEffect, ResolvePropeller, "螺旋槳強風");
+            t.At(PropellerEffect, () => { ResolvePropeller(); ResumePursuit(Cruise, _cruiseDown); }, "螺旋槳強風");
             t.At(VerdictEffect, ResolveVerdict, "終審閉庭");
             t.At(PrisonGone, HidePrisonAndRages, "冰牢與活水之怒消失");
             t.At(StatusesCleared, ClearP2Statuses, "非判決與判決清除");
@@ -428,7 +427,7 @@ namespace Simulant.Content.U5a.Presets
             t.At(PhotonHit[1], () => Photon(tanksOnly: true), "光子砲②");
             t.At(RocketPunchCast, CastRocketPunch, "雙重火箭拳擊讀條");
             t.At(RocketPunchEffect, ResolveRocketPunch, "雙重火箭拳擊");
-            t.At(SuperJumpCast, () => CastByBrute(ActionId.超級跳躍_4849, SuperJumpCastTime), "超級跳躍讀條");
+            t.At(SuperJumpCast, () => FixedCast(Brute, _bruteDown, ActionId.超級跳躍_4849, SuperJumpCastTime), "超級跳躍讀條");
             t.At(SuperJumpEffect, ResolveSuperJump, "超級跳躍");
             t.At(SuperJumpEffect + 0.15, LandSuperJump, "殘暴正義號落地");
             t.At(ApocalypseLock, LockApocalypse, "末世宣言：鎖定方向");
@@ -523,8 +522,9 @@ namespace Simulant.Content.U5a.Presets
             ShowBoss(brute, SetupPosition(BruteJusticeMoves, BruteJusticeStart, resume), 0, targetable);
             ShowBoss(cruise, SetupPosition(CruiseChaserMoves, CruiseChaserStart, resume), 0, targetable);
             // 〔記錄檔〕整個 P2 沒有換坦：MT 坦殘暴正義號、ST 坦巡航驅逐者。
-            Engage(brute);
-            EngageOffTank(cruise);
+            _ownsPursuit = true;
+            Engage(brute, EnmityFollowMode.MoveAndFace);
+            EngageOffTank(cruise, EnmityFollowMode.MoveAndFace);
             // 審查修正（2026-12-16）：記錄檔的累計傷害沒有扣到 0（倒下的那一下沒有記到：巡航驅逐者差 1、殘暴正義號差 1049），
             // 依輸出扣血時打到記錄檔最後剩的血量就算打倒，否則示範模式也一定過不了 DPS 檢查。
             _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice, logRemainderCountsAsZero: true);
@@ -542,13 +542,12 @@ namespace Simulant.Content.U5a.Presets
                 // （沒有移動指令時會隨意走動，近戰還會跑回首領身邊，計數、分攤就會失敗）。
                 var planned = PlannedPositions(resume);
                 for (var slot = 0; slot < 8 && slot < planned.Length; slot++)
-                    if (IsAlive(slot))
+                    if (Directed(slot) && IsAlive(slot))
                     {
                         // 繁中服分支（2026-12-20，審查）：衝刺與否照移動預測的規則決定（同 RunStage 的 CommandArrive），不讓控制器另外判斷。
                         var sprint = TeaP2Motion.Speed(new[] { Scene.Party[slot].Pos, planned[slot] }, Now, Now + 0.5) > TeaP2Motion.RunSpeed;
                         MoveVia(slot, planned[slot], null, sprint ? Now : EmbedDuration, EmbedDuration);
-                        if (Directed(slot))
-                            _motion.Add(slot, Now, Now + 0.5, new[] { planned[slot] }, sprint);
+                        _motion.Add(slot, Now, Now + 0.5, new[] { planned[slot] }, sprint);
                     }
             }
         }
@@ -567,6 +566,31 @@ namespace Simulant.Content.U5a.Presets
                 // 串接時零點前的節點（BeforeMainTimeline）不執行：殘暴正義號的臺詞由 P1 的收尾播放，巡航驅逐者的出現動作延到零點（記錄檔 −0.04）。
                 Play(Cruise, AppearTimeline);
             }
+        }
+
+        // 一般讀條由仇恨控制器暫停。固定機制從起手到判定都不能重新追上坦克。
+        private void FixedCast(SimActor boss, bool down, ActionId action, float seconds)
+        {
+            if (!_ownsPursuit || down || boss == null || !boss.IsActive)
+                return;
+            boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            CastFrom(boss, action, seconds);
+        }
+
+        private void ResumePursuit(SimActor boss, bool down)
+        {
+            if (_ownsPursuit && !_phaseOver && !down && CanExitP2Boss(Embedded, Now))
+                FollowP2Tank(boss);
+        }
+
+        private void StopPursuit()
+        {
+            if (!_ownsPursuit)
+                return;
+            _ownsPursuit = false;
+            foreach (var boss in new[] { Brute, Cruise })
+                if (boss != null && boss.IsActive && boss.FollowTopEnmity == EnmityFollowMode.MoveAndFace)
+                    boss.FollowTopEnmity = EnmityFollowMode.Disabled;
         }
 
         private void CastByBrute(ActionId action, float seconds)
@@ -609,6 +633,8 @@ namespace Simulant.Content.U5a.Presets
             if (down || busy || boss == null || !boss.IsActive || boss.HasPendingAction)
                 return;
             var target = TopEnmity(boss);
+            if (boss.Entity.HitboxRadius > 0)
+                hitbox = boss.Entity.HitboxRadius;
             if (target == null || Vector2.Distance(target.Pos, boss.Pos) > hitbox + 5)
                 return;
             var hit = AutoAttack(boss, action);
@@ -745,7 +771,16 @@ namespace Simulant.Content.U5a.Presets
             {
                 var early = _earlyPlans[id];
                 _earlyPlans[id] = null;
-                if (early == null || !EarlyPlanStale(early, IsActiveSlot, IsAlive, slot => Scene.Party[slot].Pos, out var changed, out var distance))
+                if (early == null)
+                    return;
+                var boss = PlanningBoss(id);
+                if (boss != null && boss.IsActive && BossPlanStale(_plannedBoss[id], boss.Pos))
+                {
+                    if (Replan(id))
+                        _host.LogVerbose($"走位「{Stages[id].Name}」：首領位置改變，在開始時間重新規劃。");
+                    return;
+                }
+                if (!EarlyPlanStale(early, IsActiveSlot, IsAlive, slot => Scene.Party[slot].Pos, out var changed, out var distance))
                     return;
                 if (!Replan(id))
                     return;
@@ -756,6 +791,23 @@ namespace Simulant.Content.U5a.Presets
             }
             PlanEarlierStages(id);
             PlanAndIssue(id);
+        }
+
+        private SimActor PlanningBoss(int id)
+        {
+            switch (id)
+            {
+                case StageFlamethrower:
+                case StageReturn:
+                    return Brute;
+                case StageRage3:
+                case StageSpinKick:
+                case StageRowsDps:
+                case StageRowsSupport:
+                    return Cruise;
+                default:
+                    return null;
+            }
         }
 
         private bool IsActiveSlot(int slot) => slot < Scene.Party.Count && Scene.Party[slot].IsActive;
@@ -827,6 +879,14 @@ namespace Simulant.Content.U5a.Presets
                 _motion = new TeaP2Motion(actual, Now);
             var positions = SyncPositions(_motion, actual, slot => active[slot], slot => alive[slot], slot => directed[slot], Now, start);
             var context = Context(positions, alive, directed);
+            if (id == StageRowsDps)
+                _guideRows = context.GuideCruise && directed[ST];
+            if (id == StageRowsSupport)
+                context.GuideCruise = _guideRows;
+            if (id == StageSpinKick || id == StagePass1OffTank)
+                context.KickHeading = _kickOrigin.HasValue ? (float?)_spinKickHeading : null;
+            var tracked = PlanningBoss(id);
+            _plannedBoss[id] = tracked != null && tracked.IsActive ? (Vector2?)tracked.Pos : null;
             if (id == StagePass3 || id == StageWater3Dps)
                 context.Holding = Enumerable.Range(0, 8).Select(slot => InStartingGroup(_plan, slot) ? _nisi[slot] : -1).ToArray();
             // 2026-12-16：BuildStage 依移動預測安排路線與出發時間（避開不同字母的非判決、活水之怒、大地飛彈與地雷），並記進 _motion。
@@ -870,6 +930,8 @@ namespace Simulant.Content.U5a.Presets
             foreach (var pair in stage.Targets)
             {
                 var slot = pair.Key;
+                if (!Directed(slot))
+                    continue;
                 var target = pair.Value;
                 stage.Waypoints.TryGetValue(slot, out var waypoints);
                 var depart = stage.DepartOf(slot);
@@ -894,7 +956,7 @@ namespace Simulant.Content.U5a.Presets
                 ScheduleAtOrNow(depart, () =>
                 {
                     _pendingMoves[slot].Remove(move);
-                    if (!move.Cancelled && !_phaseOver && IsAlive(slot))
+                    if (!move.Cancelled && !_phaseOver && Directed(slot) && IsAlive(slot))
                         MoveVia(slot, target, waypoints, CommandArrive(stage, slot, Now, EmbedDuration), EmbedDuration);
                 }, $"走位：{stage.Name}（{Roles[slot]}）");
             }
@@ -922,6 +984,9 @@ namespace Simulant.Content.U5a.Presets
         private TeaP2Context Context(Vector2[] positions, bool[] alive, bool[] directed)
         {
             var brute = Brute;
+            var cruise = Cruise;
+            var hasBrute = brute != null && brute.IsActive && !_bruteDown;
+            var hasCruise = cruise != null && cruise.IsActive && !_cruiseDown;
             var spectating = IsSpectating;
             var selfLag = Scene.EntityManager.SelfJudgementAdvance;
             var lags = Enumerable.Range(0, 8).Select(slot => !spectating && slot == Self ? selfLag : 0).ToArray();
@@ -931,7 +996,14 @@ namespace Simulant.Content.U5a.Presets
                 LiquidRage1 = _ragePosition[0],
                 LiquidRage2 = _ragePosition[1],
                 Prison = _frozen ? _prison : _ragePosition[0],
-                BruteJustice = brute != null && brute.IsActive ? brute.Pos : new Vector2(106.55f, 90.84f),
+                BruteJustice = hasBrute ? brute.Pos : BruteJusticeStart,
+                CruiseChaserHide = hasCruise ? cruise.Pos : CruiseChaserStart,
+                BruteRadius = hasBrute && brute.Entity.HitboxRadius > 0 ? brute.Entity.HitboxRadius : BruteJusticeHitbox,
+                CruiseRadius = hasCruise && cruise.Entity.HitboxRadius > 0 ? cruise.Entity.HitboxRadius : CruiseChaserHitbox,
+                GuideBrute = hasBrute && directed[MT] && TopEnmity(brute) == Scene.Party[MT],
+                GuideCruise = hasCruise && directed[ST] && TopEnmity(cruise) == Scene.Party[ST],
+                KickOrigin = _kickOrigin,
+                CheckRowPositions = hasCruise,
                 Mines = _mines.Length == 2 ? _mines : new[] { MineD3, MineD4 },
                 JumpLanding = _jumpLanding,
                 Position = slot => positions[slot],
@@ -1383,7 +1455,8 @@ namespace Simulant.Content.U5a.Presets
             if (_cruiseDown || cruise == null || !cruise.IsActive)
                 return;
             var target = TopEnmity(cruise);
-            _spinKickHeading = target == null ? cruise.Entity.Heading : HeadingTo(cruise.Pos, target.Pos);
+            _kickOrigin = cruise.Pos;
+            _spinKickHeading = target == null ? cruise.Entity.Heading : HeadingTo(_kickOrigin.Value, target.Pos);
             cruise.FollowTopEnmity = EnmityFollowMode.Disabled;
             cruise.FaceNetwork(_spinKickHeading);
             CastFrom(cruise, ActionId.迴旋碎踢, SpinKickCastTime, _spinKickHeading);
@@ -1395,13 +1468,14 @@ namespace Simulant.Content.U5a.Presets
             if (_cruiseDown || cruise == null || !cruise.IsActive)
                 return;
             var origin = cruise.Pos;
+            var reach = cruise.Entity.HitboxRadius > 0 ? 5 + cruise.Entity.HitboxRadius : SpinKickRadius;
             var heading = _spinKickHeading;
-            var hits = Inside(position => InCone(origin, heading, SpinKickRadius, SpinKickAngle, position));
+            var hits = Inside(position => InCone(origin, heading, reach, SpinKickAngle, position));
             cruise.ExecuteActionEffect(ActionId.迴旋碎踢, cruise, heading, Actors(hits));
             // 被打到會死〔攻略：CGW〕。記錄檔與 FF Logs 15 場都沒有人被打到，傷害不明。
             // 繁中服分支（2026-12-19）：原本只給易傷，稽核後改成即死。
             PunishAll(hits, "迴旋碎踢", "站在巡航驅逐者的正面（迴旋碎踢）。", cruise, lethal: true);
-            cruise.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+            ResumePursuit(cruise, _cruiseDown);
         }
 
         // ── 飛彈齊發：大地飛彈、隱形地雷、計數、寒冰飛彈 ──
@@ -1693,7 +1767,7 @@ namespace Simulant.Content.U5a.Presets
             if (_cruiseDown || cruise == null || !cruise.IsActive)
                 return;
             cruise.RemoveStatus(StatusId.無敵);
-            cruise.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+            ResumePursuit(cruise, _cruiseDown);
         }
 
         // ── 第二次審判：螺旋槳強風、終審閉庭 ──
@@ -1882,7 +1956,7 @@ namespace Simulant.Content.U5a.Presets
             if (index + 1 < ApocalypseHits.Length)
                 ShowApocalypseOmen(index + 1);
             else
-                brute.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                ResumePursuit(brute, _bruteDown);
         }
 
         // ── 擊破 ──
@@ -1953,6 +2027,7 @@ namespace Simulant.Content.U5a.Presets
         private void EndPhase()
         {
             _phaseOver = true;
+            StopPursuit();
             _bruteHealth?.Stop(report: false);
             _cruiseHealth?.Stop(report: false);
             foreach (var marker in _mineMarkers)
@@ -1965,6 +2040,7 @@ namespace Simulant.Content.U5a.Presets
         protected override void OnStop()
         {
             _phaseOver = true;
+            StopPursuit();
             foreach (var marker in _mineMarkers)
                 RemoveMarkers(marker);
             // 繁中服分支（2026-12-19）：首領傷害（同 EndPhase；手動停止時全程由 TeaFullRun.OnStop 關）。

@@ -67,6 +67,12 @@ namespace Simulant.Content.U5a.Data
         internal Vector2 LiquidRage2 = TeaP2Data.WaterSpots[1][0];
         internal Vector2 Prison = TeaP2Data.WaterSpots[0][0];
         internal Vector2 BruteJustice = new Vector2(106.55f, 90.84f);
+        // 沒有現場首領（跳段前的站位推算）時沿用記錄值，不把推算當成實際位置。
+        internal bool GuideBrute, GuideCruise;
+        internal float BruteRadius = TeaP2Data.BruteJusticeHitbox, CruiseRadius = TeaP2Data.CruiseChaserHitbox;
+        internal bool CheckRowPositions;
+        internal Vector2? KickOrigin;
+        internal float? KickHeading;
         internal Vector2 CruiseChaserHide = new Vector2(87.30f, 105.97f);
         internal Vector2[] Mines = { TeaP2Data.MineD3, TeaP2Data.MineD4 };
         internal Vector2 JumpLanding = TeaP2Data.SuperJumpBait;
@@ -926,6 +932,77 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>第 1 次傳遞（+37～47）會合的位置〔自訂〕，依記錄檔第 6 次的大致位置。ST 與 D1 在迴旋碎踢之後另外會合。</summary>
+        // 與 SimActorBehaviorController.Enmity.UpdateBossFollow 同一停距。只改坦克的走位目標，
+        // 不給首領下移動指令。場邊以可走的最遠點為限，達不到記錄點時接受實際停點。
+        internal static Vector2 PullSpot(Vector2 boss, Vector2 desired, float hitbox)
+        {
+            var delta = desired - boss;
+            if (delta.LengthSquared() < 0.01f)
+                return InArena(desired);
+            return InArena(desired + Vector2.Normalize(delta) * (hitbox + 2.5f));
+        }
+
+        private static Vector2 InArena(Vector2 target)
+        {
+            var delta = target - Center;
+            return delta.LengthSquared() > PlanArena * PlanArena
+                ? Center + Vector2.Normalize(delta) * PlanArena : target;
+        }
+
+        // 迴旋碎踢以讀條當刻的方向判定。優先保留原交接點，若被掃到則往安全側跨步。
+        internal static Vector2 KickDodge(Vector2 origin, float heading, float hitbox)
+        {
+            var reach = hitbox + 5;
+            if (!InCone(origin, heading, reach + 0.5f, SpinKickAngle + 10, SpinKickTankSpot))
+                return SpinKickTankSpot;
+            var side = Forward(heading + (float)Math.PI / 2);
+            var a = InArena(origin + side * 5);
+            var b = InArena(origin - side * 5);
+            if (InCone(origin, heading, reach, SpinKickAngle, a))
+                return b;
+            if (InCone(origin, heading, reach, SpinKickAngle, b))
+                return a;
+            return Vector2.DistanceSquared(a, SpinKickPartnerSpot) < Vector2.DistanceSquared(b, SpinKickPartnerSpot) ? a : b;
+        }
+
+        // 被拉動後，直接朝活水之怒可能把南側待命人員一起掃入扇形。
+        // 從正對開始微調，保留 10 度命中餘裕，也避開場邊與吸取。
+        internal static Vector2 AimFlame(TeaP2Context context)
+        {
+            var origin = context.BruteJustice;
+            var rage = context.LiquidRage2;
+            var direct = FlamethrowerTankSpot(origin, rage);
+            if (!context.GuideBrute || !context.Directed(MT))
+                return InArena(direct);
+            // 活水之怒②閃避與 MT 引導重疊；此時 DPS 還在東側撤離中。
+            // 扇形要看命中時已排定的站位，練習者仍取現場位置。
+            var positions = new Vector2[8];
+            for (var slot = 1; slot < 8; slot++)
+                if (context.Alive(slot))
+                    positions[slot] = context.Motion != null && context.Directed(slot)
+                        ? context.Motion.PositionAt(slot, FlamethrowerEffect) : context.Position(slot);
+            var axis = HeadingTo(origin, rage);
+            for (var i = 0; i <= 14; i++)
+            {
+                var offset = ((i + 1) / 2) * (i % 2 == 0 ? 5 : -5);
+                var heading = axis + (float)(offset * Math.PI / 180);
+                var point = origin + Forward(heading) * 3.4f;
+                if (Vector2.Distance(point, Center) > PlanArena || Vector2.Distance(point, rage) <= DrainRadius + 0.5f)
+                    continue;
+                var safe = true;
+                for (var slot = 1; slot < 8 && safe; slot++)
+                    if (context.Alive(slot))
+                    {
+                        var other = positions[slot];
+                        safe = Vector2.Distance(point, other) >= NisiClearance &&
+                            !InCone(origin, heading, FlamethrowerRadius, FlamethrowerAngle + 10, other);
+                    }
+                if (safe)
+                    return point;
+            }
+            return InArena(direct);
+        }
+
         internal static Vector2 Pass1Spot(int slot)
         {
             switch (slot)
@@ -1411,6 +1488,10 @@ namespace Simulant.Content.U5a.Data
             {
                 case StageOpening:
                     All(slot => RingSpot(slot, OpeningRadius));
+                    if (context.GuideBrute && context.Directed(MT))
+                        Set(MT, PullSpot(context.BruteJustice, BruteJusticeMoves[0].Position, context.BruteRadius));
+                    if (context.GuideCruise && context.Directed(ST))
+                        Set(ST, PullSpot(context.CruiseChaserHide, CruiseChaserMoves[0].Position, context.CruiseRadius));
                     break;
                 case StageSpread:
                     All(slot => SpreadSpot(slot, plan));
@@ -1446,10 +1527,16 @@ namespace Simulant.Content.U5a.Data
                         Apart(dps);
                     break;
                 case StageSpinKick:
-                    Set(ST, SpinKickTankSpot);
+                    Set(ST, context.KickHeading.HasValue && context.Directed(ST)
+                        ? KickDodge(context.KickOrigin ?? context.CruiseChaserHide, context.KickHeading.Value, context.CruiseRadius)
+                        : SpinKickTankSpot);
                     break;
                 case StagePass1OffTank:
-                    Set(D1, SpinKickPartnerSpot);
+                    // ST 因實際扇形改側閃時，D1 仍要到同一個交接點。
+                    Set(D1, context.KickHeading.HasValue && context.Directed(ST)
+                        ? InArena(KickDodge(context.KickOrigin ?? context.CruiseChaserHide, context.KickHeading.Value, context.CruiseRadius)
+                            + (SpinKickPartnerSpot - SpinKickTankSpot))
+                        : SpinKickPartnerSpot);
                     stage.Exempt(ST, D1);
                     break;
                 case StageWater1:
@@ -1529,7 +1616,7 @@ namespace Simulant.Content.U5a.Data
                         Set(slot, DpsWaitSpot(slot));
                     break;
                 case StageFlamethrower:
-                    Set(MT, FlamethrowerTankSpot(context.BruteJustice, context.LiquidRage2));
+                    Set(MT, AimFlame(context));
                     break;
                 case StagePass3:
                     foreach (var dps in new[] { D1, D2, D3, D4 })
@@ -1551,8 +1638,13 @@ namespace Simulant.Content.U5a.Data
                     break;
                 case StageWater3Support:
                     WaterThunderTargets(stage, rounds[2], 3, context, dps: false);
+                    // ST 不分攤時先沿西南側繞開雷圈，再從西側把 CC 拉到冰牢南方。
+                    if (context.GuideCruise && context.Directed(ST) && !rounds[2].Spots.ContainsKey(ST))
+                        Set(ST, new Vector2(83.8f, 108.5f));
                     break;
                 case StageRage3:
+                    if (context.GuideCruise && context.Directed(ST))
+                        Set(ST, PullSpot(context.CruiseChaserHide, context.Prison + new Vector2(1.3f, 5.97f), context.CruiseRadius));
                     foreach (var slot in new[] { H1, H2 })
                     {
                         if (rounds[2].Water.Contains(slot))
@@ -1566,19 +1658,37 @@ namespace Simulant.Content.U5a.Data
                 {
                     var rows = HideRows(context.CruiseChaserHide, context.Prison, out var inward);
                     var supports = id == StageRowsSupport;
+                    // ST 留在冰牢南側直到 CC 起讀，避免入列時把施法原點拉過冰牢。
+                    // 交換整對字母的排位，讓 ST 走最近的第一排，不改非判決配對。
+                    var guide = context.GuideCruise && context.Directed(ST);
+                    var tankRow = RowOfLetter[plan.Judgment[ST]];
+                    if (supports && guide && context.Alive(ST))
+                        stage.Depart[ST] = PropellerCast;
                     for (var slot = supports ? 0 : 4; slot < (supports ? 4 : 8); slot++)
                     {
                         var letter = plan.Judgment[slot];
-                        var row = rows[RowOfLetter[letter]];
+                        var index = RowOfLetter[letter];
+                        if (guide)
+                            index = index == tankRow ? 0 : index == 0 ? tankRow : index;
+                        var row = rows[index];
                         if (supports)
                         {
-                            Set(slot, row + inward * RowHalfGap);
-                            stage.Approach[slot] = row + inward * RowApproach;
+                            var support = InArena(row + inward * RowHalfGap);
+                            Set(slot, support);
+                            stage.Approach[slot] = InArena(row + inward * RowApproach);
                             var partner = Enumerable.Range(4, 4).First(d => plan.Judgment[d] == letter);
+                            // 兩批入列之間 CC 又被拉動時，不能只改坦補而讓 DPS 留在舊陰影外。
+                            if (context.CheckRowPositions && context.Alive(partner) && context.Directed(partner))
+                            {
+                                var old = context.Position(partner);
+                                if (!Shadowed(context.CruiseChaserHide, context.Prison, PrisonRadius, old)
+                                    || Vector2.Distance(old, support) > PassContact)
+                                    Set(partner, InArena(row - inward * RowHalfGap));
+                            }
                             stage.Exempt(slot, partner);
                         }
                         else
-                            Set(slot, row - inward * RowHalfGap);
+                            Set(slot, InArena(row - inward * RowHalfGap));
                     }
                     break;
                 }
@@ -1593,7 +1703,9 @@ namespace Simulant.Content.U5a.Data
                     break;
                 case StageReturn:
                     Set(D3, AfterVerdictSpot(D3));
-                    Set(MT, new Vector2(86.5f, 104.0f));
+                    Set(MT, context.GuideBrute && context.Directed(MT)
+                        ? PullSpot(context.BruteJustice, BruteJusticeMoves[BruteJusticeMoves.Length - 1].Position, context.BruteRadius)
+                        : new Vector2(86.5f, 104.0f));
                     break;
                 case StageEnd:
                     All(slot => RingSpot(slot, EndRadius));
@@ -1807,6 +1919,9 @@ namespace Simulant.Content.U5a.Data
             if (id <= 0 || PlansOnPassResult(id))
                 return start;
             var at = start - PlanLeadMax;
+            // 鎖定扇形後才能選側閃點，不能在讀條前取一仇的面向。
+            if (id == StageSpinKick)
+                at = Math.Max(at, SpinKickCast + PlanInputMargin);
             foreach (var change in PlanInputChanges)
                 if (change <= start + 1e-9 && change + PlanInputMargin > at)
                     at = change + PlanInputMargin;
@@ -1859,6 +1974,9 @@ namespace Simulant.Content.U5a.Data
         /// 規劃器對每個人的預測預留約 1 米的誤差（TimingSlack 0.15 秒×6 米／秒＋PathSlack），超過就照開始時間的實際位置重新規劃（同 2026-12-19 以前在開始時間規劃）。
         /// </summary>
         internal const float ReplanDistance = 1.0f;
+
+        internal static bool BossPlanStale(Vector2? planned, Vector2 actual)
+            => !planned.HasValue || Vector2.DistanceSquared(planned.Value, actual) > 0.25f * 0.25f;
 
         /// <summary>提前規劃時記下的狀況（繁中服分支，2026-12-20 第二次審查；見 EarlyPlan、EarlyPlanStale）。</summary>
         internal sealed class TeaP2EarlyPlan

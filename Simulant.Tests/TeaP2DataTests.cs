@@ -17,6 +17,100 @@ namespace Simulant.Tests
         private static Vector2 V(float x, float y) => new Vector2(x, y);
 
         [Fact]
+        public void Rows_recheck_a_displaced_source_without_moving_the_practitioner()
+        {
+            var plan = CreatePlan(new Random(11));
+            var context = new TeaP2Context(plan)
+            {
+                GuideCruise = true, CheckRowPositions = true,
+                CruiseChaserHide = V(87, 106), Prison = V(86, 100),
+                Position = slot => Center, Directed = slot => slot != D1,
+            };
+            var stage = BuildStage(StageRowsSupport, context);
+            Assert.Equal(PropellerCast, stage.DepartOf(ST), 6);
+            Assert.False(stage.Targets.ContainsKey(D1));
+            foreach (var slot in new[] { D2, D3, D4 })
+            {
+                var partner = Enumerable.Range(0, 4).Single(i => plan.Judgment[i] == plan.Judgment[slot]);
+                var spot = stage.Targets[slot];
+                Assert.True(Shadowed(context.CruiseChaserHide, context.Prison, PrisonRadius, spot));
+                Assert.True(Vector2.Distance(spot, stage.Targets[partner]) < NisiPassRadius);
+                Assert.True(Vector2.Distance(spot, Center) <= 18.501f);
+            }
+        }
+
+        [Fact]
+        public void Return_pulls_back_from_landing_after_last_cone()
+        {
+            var context = new TeaP2Context(CreatePlan(new Random(7)))
+            {
+                GuideBrute = true, BruteJustice = SuperJumpBait,
+            };
+            var tank = BuildStage(StageReturn, context).Targets[MT];
+            var destination = BruteJusticeMoves.Last().Position;
+            Assert.True(Stages[StageReturn].Start > ApocalypseHits.Last());
+            Assert.True(Vector2.Distance(SuperJumpBait, tank) > Vector2.Distance(SuperJumpBait, destination));
+            Assert.Equal(BruteJusticeHitbox + 2.5f, Vector2.Distance(tank, destination), 4);
+            Assert.True(Vector2.Distance(tank, Center) < 18.5f);
+        }
+
+        [Theory]
+        [InlineData(5.4f)]
+        [InlineData(4.998f)]
+        [InlineData(3f)]
+        public void Pull_uses_actual_hitbox_and_never_orders_tank_outside(float radius)
+        {
+            var boss = V(94, 100);
+            var spot = PullSpot(boss, Center, radius);
+            Assert.Equal(100 + radius + 2.5f, spot.X, 4);
+            Assert.Equal(100f, spot.Y);
+            Assert.Equal(Center, PullSpot(Center, Center, radius));
+            var edge = PullSpot(Center, V(116, 100), radius);
+            Assert.Equal(18.5f, Vector2.Distance(edge, Center), 4);
+            Assert.True(BossPlanStale(null, boss));
+            Assert.False(BossPlanStale(boss, boss + V(0.25f, 0)));
+            Assert.True(BossPlanStale(boss, boss + V(0, 0.26f)));
+        }
+
+        [Fact]
+        public void Opening_guides_only_directed_tanks_with_enmity()
+        {
+            var context = new TeaP2Context(CreatePlan(new Random(5)))
+            {
+                BruteJustice = BruteJusticeStart, CruiseChaserHide = CruiseChaserStart,
+                GuideBrute = true, GuideCruise = true, Directed = slot => slot != MT,
+            };
+            var first = BuildStage(StageOpening, context);
+            Assert.Equal(RingSpot(MT, OpeningRadius), first.Targets[MT]);
+            Assert.Equal(CruiseChaserHitbox + 2.5f,
+                Vector2.Distance(first.Targets[ST], CruiseChaserMoves[0].Position), 4);
+            context.GuideCruise = false;
+            context.Directed = slot => true;
+            var second = BuildStage(StageOpening, context);
+            Assert.Equal(RingSpot(ST, OpeningRadius), second.Targets[ST]);
+            Assert.Equal(BruteJusticeHitbox + 2.5f,
+                Vector2.Distance(second.Targets[MT], BruteJusticeMoves[0].Position), 4);
+        }
+
+        [Fact]
+        public void Spin_kick_uses_locked_direction_and_keeps_the_transfer_pair()
+        {
+            var origin = V(100, 111);
+            var heading = HeadingTo(origin, SpinKickTankSpot);
+            Assert.True(InCone(origin, heading, SpinKickRadius, SpinKickAngle, SpinKickTankSpot));
+            Assert.True(PlanTime(StageSpinKick) > SpinKickCast);
+            var context = new TeaP2Context(CreatePlan(new Random(8)))
+            {
+                KickOrigin = origin, KickHeading = heading, CruiseChaserHide = Center,
+            };
+            var dodge = BuildStage(StageSpinKick, context).Targets[ST];
+            var meet = BuildStage(StagePass1OffTank, context).Targets[D1];
+            Assert.False(InCone(origin, heading, SpinKickRadius, SpinKickAngle, dodge));
+            Assert.True(Vector2.Distance(dodge, meet) < NisiPassRadius);
+            Assert.True(Vector2.Distance(dodge, Center) <= 18.501f);
+        }
+
+        [Fact]
         public void P2_exit_must_not_hide_bosses_after_the_P3_prelude_takes_over()
         {
             // P3 的時間停止轉場早於 P2 結束。檢查執行時刻，含排程卡頓後才執行的退場。

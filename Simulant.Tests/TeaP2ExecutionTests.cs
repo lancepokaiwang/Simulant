@@ -421,6 +421,93 @@ namespace Simulant.Tests
             Assert.Equal(100.0, context.Motion.Exemptions.Single(e => e.A == ST && e.B == D1).Until, 6);
         }
 
+        // 只在本測試依逐拍的坦克實際位置推進兩隻首領。受控的 9 m/s 等速模型，
+        // 不宣稱驗過共用追擊控制器。用原走位、非判決、地雷和水雷檢查，不放寬判準。
+        [Theory]
+        [InlineData(5)]
+        [InlineData(23)]
+        public void Moving_bosses_keep_mechanics_and_transfers_safe(int seed)
+        {
+            var options = Fitted(seed);
+            var bj = BruteJusticeStart;
+            var cc = CruiseChaserStart;
+            var kick = 0f;
+            var seen = 0;
+            var frozen = WaterSpots[0][0];
+            Vector2 Follow(Vector2 from, Vector2 target, float radius)
+            {
+                var delta = target - from;
+                var run = delta.Length() - radius - 2.5f;
+                return run <= 0 ? from : from + Vector2.Normalize(delta) * Math.Min(run, (float)(9 * Step));
+            }
+            options.TrackBosses = exec =>
+            {
+                var t = exec.Time;
+                bool Between(double from, double to) => t >= from - 1e-7 && t < to - 1e-7;
+                bool At(double at) => Math.Abs(t - at) < Step / 2;
+                if (t < BossesTargetable)
+                    return;
+                if (!Between(NisiCast, NisiCast + NisiCastTime) && !Between(LinkUpCast, LinkUpCast + LinkUpCastTime)
+                    && !Between(MissileCommandCast, MissileCommandCast + MissileCommandCastTime)
+                    && !Between(JudgmentCast, JudgmentCast + JudgmentCastTime)
+                    && !Between(FlamethrowerCast, FlamethrowerEffect + Step)
+                    && !Between(VerdictCast, VerdictCast + VerdictCastTime))
+                    bj = Follow(bj, exec.Client(MT), BruteJusticeHitbox);
+                if (!TornadoCast.Any(start => Between(start, start + TornadoCastTime))
+                    && !Between(GuidanceCast, GuidanceCast + GuidanceCastTime)
+                    && !Between(PhotonCast[0], PhotonCast[0] + PhotonCastTime)
+                    && !Between(SpinKickCast, SpinKickEffect + Step)
+                    && !Between(LimiterCutCast, InvincibleUntil)
+                    && !Between(PropellerCast, PropellerEffect + Step))
+                    cc = Follow(cc, exec.Client(ST), CruiseChaserHitbox);
+                if (At(SpinKickCast))
+                    kick = HeadingTo(cc, exec.Client(ST));
+                if (At(SpinKickEffect))
+                {
+                    seen++;
+                    for (var slot = 0; slot < 8; slot++)
+                        Assert.False(InCone(cc, kick, SpinKickRadius, SpinKickAngle, exec.Judged(slot)));
+                }
+                if (At(EarthMissileCast))
+                {
+                    seen++;
+                    var far = Enumerable.Range(0, 8).OrderByDescending(i => Vector2.Distance(bj, exec.Judged(i))).Take(2);
+                    Assert.Equal(new[] { D3, D4 }, far.OrderBy(i => i).ToArray());
+                }
+                if (At(FlamethrowerEffect))
+                {
+                    seen++;
+                    var heading = HeadingTo(bj, exec.Client(MT));
+                    Assert.True(exec.Rages[1].HasValue);
+                    Assert.True(InCone(bj, heading, FlamethrowerRadius, FlamethrowerAngle, exec.Rages[1].Value));
+                    for (var slot = 1; slot < 8; slot++)
+                        Assert.False(InCone(bj, heading, FlamethrowerRadius, FlamethrowerAngle, exec.Judged(slot)), $"大火炎放射誤中 slot={slot}");
+                }
+                if (At(PropellerEffect))
+                {
+                    seen++;
+                    for (var slot = 0; slot < 8; slot++)
+                        Assert.True(Shadowed(cc, frozen, PrisonRadius, exec.Judged(slot)), $"冰牢 slot={slot}");
+                }
+            };
+            options.Observe = (id, context, exec) =>
+            {
+                context.GuideBrute = context.GuideCruise = true;
+                context.CheckRowPositions = true;
+                context.BruteJustice = bj;
+                context.CruiseChaserHide = cc;
+                frozen = context.Prison;
+                if (id == StageSpinKick)
+                {
+                    context.KickHeading = kick;
+                    context.KickOrigin = cc;
+                }
+            };
+            var result = Run(CreatePlan(new Random(seed)), options);
+            Assert.Equal(4, seen);
+            Assert.Empty(Problems(result).Concat(result.Failures));
+        }
+
         private const double Step = 0.01;
         /// <summary>P2 的停留時間（同 TeaP2.EmbedDuration）。</summary>
         internal const double Hold = TeaSchedule.P3 - TeaSchedule.P2;
@@ -444,6 +531,7 @@ namespace Simulant.Tests
             internal int Seed = 1;
             /// <summary>每段規劃前呼叫（段落編號、狀況、這一輪；除錯用）。</summary>
             internal Action<int, TeaP2Context, Exec> Observe = null;
+            internal Action<Exec> TrackBosses;
             /// <summary>每段規劃、延後（Postpone）完呼叫（段落、狀況；繁中服分支 2026-12-20 第二次審查，測豁免用）。</summary>
             internal Action<TeaP2Stage, TeaP2Context> AfterPlan = null;
             /// <summary>
@@ -875,6 +963,7 @@ namespace Simulant.Tests
                             mover.Client += (sent - mover.Client) / gap * stepLength;
                         }
                     }
+                    _options.TrackBosses?.Invoke(this);
                     if (MissileTargets == null && _time >= EarthMissileCast)
                         MissileTargets = new[] { Judged(D3), Judged(D4) };
                     if (MineTargets == null && _time >= MineCast)

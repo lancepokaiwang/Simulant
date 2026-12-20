@@ -46,16 +46,11 @@ namespace Simulant.Content.U5a.Presets
             boss.FollowTopEnmity = follow;
         }
 
-        /// <summary>首領在 seconds 秒內走到 position（坦克把首領拉過去）。已經在附近時不動。</summary>
-        protected static void WalkBoss(SimActor boss, Vector2 position, double seconds)
+        // 僅 P2 使用。清掉前一個階段可能留下的拉動限制，坦克換人也照一仇走。
+        protected static void FollowP2Tank(SimActor boss)
         {
-            if (boss == null || !boss.IsActive)
-                return;
-            var distance = Vector2.Distance(boss.Pos, position);
-            if (distance < 0.3f)
-                return;
-            var speed = distance / Math.Max(0.3, seconds);
-            boss.MoveNetworkTo(position, (byte)Math.Max(10, Math.Min(250, Math.Round(speed * 10))));
+            if (boss != null && boss.IsActive && boss.Entity.HP > 0)
+                boss.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
         }
 
         /// <summary>把隊員的血量變成 1（例如光子砲：〔記錄檔〕效果是把 HP 設成 1，不會致死）。已陣亡的人不受影響。</summary>
