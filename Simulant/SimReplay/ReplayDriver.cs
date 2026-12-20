@@ -173,7 +173,16 @@ namespace Simulant.SimReplay
             var t = _playback.RecordedNow;
             var snapshot = ReplayState.At(_playback.Record, t);
             while (_nextEvent < _playback.Events.Count && _playback.Events[_nextEvent].T < t)
-                _nextEvent++;
+            {
+                // 繁中服分支（2026-12-19）審查第二輪：段落零點之前開始、零點時還沒結束的練習者讀條（LA 行）也寫回出手紀錄，
+                // 時間換成這一場的排程秒數（零點＝紀錄的 t）；原本整筆略過，零點後不久的判定查不到這段讀條。
+                var skipped = _playback.Events[_nextEvent++];
+                if (skipped.Kind == ReplayEventKind.LocalAction && ReplayEvents.InProgressAt(skipped.LocalAction, t))
+                {
+                    var span = ReplayEvents.MapLocalAction(skipped.LocalAction, t, _scheduler.ElapsedSeconds);
+                    _entities.LocalPlayerActions.RecordSpan(span.Start, span.End, skipped.LocalAction.ActionId, skipped.LocalAction.Kind);
+                }
+            }
 
             var party = _run.ReplayParty ?? Array.Empty<SimActor>();
             var count = Math.Min(party.Count, Math.Min(_driven.Length, snapshot.Party.Length));
@@ -480,8 +489,8 @@ namespace Simulant.SimReplay
             if (next.Kind == ReplayEventKind.LocalAction)
             {
                 var local = next.LocalAction;
-                var now = _scheduler.ElapsedSeconds;
-                _entities.LocalPlayerActions.RecordSpan(now, now + Math.Max(0, local.End - local.T), local.ActionId, local.Kind);
+                var span = ReplayEvents.MapLocalAction(local, local.T, _scheduler.ElapsedSeconds);
+                _entities.LocalPlayerActions.RecordSpan(span.Start, span.End, local.ActionId, local.Kind);
                 return;
             }
 

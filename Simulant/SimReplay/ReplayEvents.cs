@@ -77,5 +77,20 @@ namespace Simulant.SimReplay
             // 穩定排序：同一時間維持上面的順序。
             return events.OrderBy(e => e.T).ToArray();
         }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）審查第二輪新增：練習者的一筆出手紀錄（LA 行）換成這一場的排程秒數。
+        /// 紀錄的 <paramref name="recordedNow"/> 對上這一場的 <paramref name="sessionNow"/>：照紀錄的時間播放時兩者是 local.T 與播放當下；
+        /// 從段落開始時是段落零點（紀錄的 t）與零點當下。結束早於開始的紀錄由 LocalPlayerActionLog.RecordSpan 當成和開始相同。
+        /// </summary>
+        internal static (double Start, double End) MapLocalAction(LocalActionEvent local, double recordedNow, double sessionNow)
+            => (sessionNow - (recordedNow - local.T), sessionNow + (local.End - recordedNow));
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）審查第二輪新增：從段落開始時（紀錄的 <paramref name="recordedNow"/> 是零點），
+        /// 零點之前開始的這筆出手紀錄在零點時還沒結束（讀條），要寫回出手紀錄；瞬發與普攻的結束等於開始，已經過去，不寫。
+        /// </summary>
+        internal static bool InProgressAt(LocalActionEvent local, double recordedNow)
+            => local.T < recordedNow && local.End >= recordedNow;
     }
 }

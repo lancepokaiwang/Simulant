@@ -597,20 +597,26 @@ namespace Simulant.UI
         private void btnEnd_Click(object sender, EventArgs e)
         {
             _host?.LogVerbose("點選 btnEnd");
-            // 繁中服分支（2026-12-19）：和快捷控制、/e sim stop、重播視窗共用 StopByUser（中斷連續練習、停止、需要時重新載入場地）。
+            // 繁中服分支（2026-12-19）：和快捷控制、/e sim stop、重播視窗共用 StopByUser（停止、需要時重新載入場地）；
+            // 這個按鈕原本就中斷連續練習（cancelLoop 預設 true）。
             StopByUser("「停止模擬」按鈕");
         }
 
         /// <summary>
         /// 繁中服分支（2026-12-19）：使用者要求停止模擬（「停止模擬」按鈕、快捷控制、聊天指令 /e sim stop、重播視窗的停止）：
-        /// 中斷連續練習、停止並清理，這一輪要求的話再重新載入場地（<see cref="StopAndRestoreZone"/>）。
+        /// 停止並清理，這一輪要求的話再重新載入場地（<see cref="StopAndRestoreZone"/>）。
         /// 換區域、解除安裝、關防火牆等清理用的停止仍呼叫 <see cref="StopCurrentSession"/>，不重新載入。
-        /// 原本快捷控制與 /e sim stop 不中斷連續練習（剩下的輪數會在之後用快捷控制或 /e sim start 開始時接著跑），現在統一中斷。
         /// </summary>
-        internal void StopByUser(string source)
+        /// <param name="cancelLoop">
+        /// 繁中服分支（2026-12-19）審查第二輪：要不要中斷連續練習，照各入口原本的做法：「停止模擬」按鈕與重播視窗原本就中斷（true），
+        /// 快捷控制與 /e sim stop 原本不中斷（false，剩下的輪數會在之後用快捷控制或 /e sim start 開始時接著跑）。
+        /// 第一輪曾統一改成中斷，但那會改變所有預設的行為（重新載入場地只和絕亞有關），所以改回原本的做法；要不要統一中斷另外問使用者。
+        /// </param>
+        internal void StopByUser(string source, bool cancelLoop = true)
         {
             _host?.LogVerbose($"使用者停止模擬（{source}）");
-            CancelLoop();
+            if (cancelLoop)
+                CancelLoop();
             StopAndRestoreZone();
             UpdateButtons();
         }
@@ -936,8 +942,9 @@ namespace Simulant.UI
                 var form = new QuickControlForm(
                     () => PostQuickControlAction(StartCurrentSession),
                     () => PostQuickControlAction(RetryCurrentSession),
-                    // 繁中服分支（2026-12-19）：快捷控制的停止是使用者的停止（StopByUser：中斷連續練習、需要時重新載入場地）。
-                    () => PostQuickControlAction(() => StopByUser("快捷控制")),
+                    // 繁中服分支（2026-12-19）：快捷控制的停止是使用者的停止（StopByUser：需要時重新載入場地）。
+                    // 審查第二輪：和原本一樣不中斷連續練習（原本這裡只呼叫 StopCurrentSession）。
+                    () => PostQuickControlAction(() => StopByUser("快捷控制", cancelLoop: false)),
                     job => PostQuickControlAction(() =>
                     {
                         var player = host.EntityProvider.GetMyself()

@@ -397,11 +397,13 @@ namespace Simulant.Core
         /// （和預設的時間軸相同）；沒有副本在跑時不記。先讀時間再進紀錄的鎖，不在任何鎖內呼叫別的鎖。
         /// 本人旁觀（示範模式與重播，PlayerActionsBlocked）時也不記：本人不是練習者，他的一般動作（衝刺等）和普攻不能算成練習者出手；
         /// 重播時練習者的出手由重播驅動照紀錄寫入。
+        /// 繁中服分支（2026-12-19）審查第二輪：重播另外看 ReplayPlayback.Current。PlayerActionsBlocked 要等替身就位（AnnounceDemo）才設定，
+        /// 原本重播開始後的準備階段仍會把旁觀者本人的動作記進出手紀錄；重播從頭到尾只用紀錄裡的 LA 行。
         /// </summary>
         private static bool TryGetLocalActionLog(SimEntityManager encounter, out LocalPlayerActionLog log, out double now)
         {
             var scheduler = encounter?.Scheduler;
-            if (scheduler == null || encounter.PlayerActionsBlocked)
+            if (scheduler == null || encounter.PlayerActionsBlocked || Simulant.SimReplay.ReplayPlayback.Current != null)
             {
                 log = null;
                 now = 0;

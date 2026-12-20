@@ -57,6 +57,31 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Local_action_maps_to_the_session_clock()
+        {
+            // 繁中服分支（2026-12-19）審查第二輪：LA 行換成這一場的排程秒數。照紀錄時間播放時開始就是播放當下。
+            var cast = new LocalActionEvent { T = 100, End = 101.5, ActionId = 25871, Kind = Simulant.Simulation.Runtime.LocalPlayerActionKind.Cast };
+            Assert.Equal((40.0, 41.5), ReplayEvents.MapLocalAction(cast, cast.T, 40));
+            // 從段落開始：紀錄第 101 秒是段落零點，對上這一場的第 12 秒。
+            Assert.Equal((11.0, 12.5), ReplayEvents.MapLocalAction(cast, 101, 12));
+        }
+
+        [Theory]
+        [InlineData(99.5, 101, 100.5, true)]    // 零點時讀條進行中
+        [InlineData(99.5, 101, 101.0, true)]    // 零點時剛好讀完（端點相接也算）
+        [InlineData(99.5, 101, 102.0, false)]   // 零點前已經讀完
+        [InlineData(101.5, 103, 101.5, false)]  // 剛好在零點開始：之後照時間播放，不在這裡寫
+        public void Cast_in_progress_at_segment_start_is_restored(double start, double end, double recordedNow, bool expected)
+        {
+            var cast = new LocalActionEvent { T = start, End = end, Kind = Simulant.Simulation.Runtime.LocalPlayerActionKind.Cast };
+            Assert.Equal(expected, ReplayEvents.InProgressAt(cast, recordedNow));
+        }
+
+        [Fact]
+        public void Instant_before_segment_start_is_not_restored()
+            => Assert.False(ReplayEvents.InProgressAt(new LocalActionEvent { T = 50, End = 50 }, 50.01));
+
+        [Fact]
         public void Demo_recordings_have_no_practitioner_local_actions()
         {
             var record = Record();

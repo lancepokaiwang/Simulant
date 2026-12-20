@@ -308,7 +308,8 @@ namespace Simulant.UI
                 case "stop":
                     // 繁中服分支（2026-12-19）：聊天指令的停止是使用者的停止，和「停止模擬」按鈕一樣需要時重新載入場地；
                     // 換區域、解除安裝、關防火牆等清理仍用 StopCurrentSession（不重新載入）。
-                    action = () => presetControl.StopByUser("聊天指令 /e sim stop");
+                    // 審查第二輪：和原本一樣不中斷連續練習（原本這裡只呼叫 StopCurrentSession）。
+                    action = () => presetControl.StopByUser("聊天指令 /e sim stop", cancelLoop: false);
                     break;
                 case "retry":
                     action = presetControl.RetryCurrentSession;
