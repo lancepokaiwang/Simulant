@@ -28,13 +28,13 @@ namespace Simulant.Content.U5a.Presets
             "各階段的處理與單獨練習時相同，使用你單獨練習該階段時存下的選項；職能、示範、依輸出扣血、開場倒數用這裡的選項。\n\n" +
             "勾選「依輸出扣血」時，每個首領都要在記錄檔那一場倒下的時間（多給 2 秒）內打倒，否則全滅；P4 完美亞歷山大在記錄檔裡沒有打倒（時間切時剩約 1.3%），" +
             "所以勾選時 P4 改用 FF Logs 通關紀錄的平均輸出：沒有人失誤時約在時間牢獄讀條中打倒，打倒時本輪結束。\n\n" +
-            "勾選「首領傷害」（實驗性，尚未實測）時，只有 P1 那一段會扣首領傷害（P2 之後還沒有資料）；假隊友的職業與血量上限整場都用「假隊友配置」那一組。";
+            "勾選「首領傷害」（實驗性，尚未實測）時，P1～P4 都會扣首領傷害，換階段時不中斷（護盾與假補師延續）；假隊友的職業與血量上限整場都用「假隊友配置」那一組。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>(new SimOptionBase[]
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             DamageOption(),
-            // 繁中服分支（2026-12-19）：首領傷害（實驗性），目前只有 P1 有資料，P2 開始時結束。
+            // 繁中服分支（2026-12-19）：首領傷害（實驗性），P1～P4 都有資料，換階段時不關（各階段的 StopIncomingOnEnd），最後由 OnStop 關。
             IncomingOption(),
             IncomingLineupOption(),
         }.Concat(CountdownOptions()));
@@ -127,7 +127,8 @@ namespace Simulant.Content.U5a.Presets
             if (_parts != null)
                 foreach (var part in _parts)
                     part.EmbedStop();
-            // 繁中服分支（2026-12-19）：首領傷害的狀態在最上層，P1 結束時已經關掉；這裡再確認一次（沒開啟時不做事）。
+            // 繁中服分支（2026-12-19）：首領傷害的狀態在最上層，換階段時不關（各階段串接時呼叫 StopIncomingOnEnd 不做事），
+            // 整輪結束或手動停止時在這裡關（沒開啟時不做事）。
             StopIncoming();
         }
     }
