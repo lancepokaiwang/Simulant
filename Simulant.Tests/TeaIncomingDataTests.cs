@@ -3,6 +3,7 @@
 // 繁中服分支（2026-12-19，審查修正）：群體斷罪的分攤量、雙重火箭拳擊改成分攤、P4 分段對齊（第三次加重誅罰前的無敵）、
 // P2 段尾空窗借用配置 A 的治療、只放圖示的狀態合併、P1 去掉圖示後的資料不變、非最終審判持續傷害的性質。
 // 繁中服分支（2026-12-19）：坦克三級極限技的狀態在減傷表裡（P3 神聖審判用）。
+// 繁中服分支（2026-12-20，P3 審查修正）：超級跳躍把時空潛行由 ST 引導的那一下分開、P3 正義衝擊狂潮的空窗借用治療。
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -337,6 +338,7 @@ namespace Simulant.Tests
         /// <summary>
         /// 坦克三級極限技（終極堡壘 196、大地神的抒情戀歌 863、暗黑之力 864、援護之魂 1931）在減傷表裡是 80%〔攻略〕，套在隊員身上（不是首領）。
         /// P3 神聖審判未減傷約坦克 2.1 倍、非坦克 5 倍血量，執行時讀隊員身上的狀態套用。
+        /// 繁中服分支（2026-12-20，P3 審查修正）：只靠容許期間算有的人當作身上還有其中一個（找不到時用 196），四種要一樣，用哪一個結果都相同。
         /// </summary>
         [Fact]
         public void TankLimitBreakMitigates80()
@@ -505,6 +507,44 @@ namespace Simulant.Tests
             Assert.Equal("A", TeaLineups.Auto(lineups, 4, WAR).Name);
             Assert.Equal("D", TeaLineups.Find(lineups, "d").Name);
             Assert.Null(TeaLineups.Find(lineups, "F"));
+        }
+
+        /// <summary>
+        /// 超級跳躍（18506）同一個編號有兩種〔FF Logs〕：P2 與次元斷絕打最遠的人（非坦克約 0.24 倍血量；次元斷絕被跳的是坦克時 2 筆約 0.10），
+        /// 時空潛行由 ST 在最東邊引導的那一下坦克約 0.60 倍（14 筆）。以前兩種的樣本合在一起，招式表的坦克用到時空潛行的量，
+        /// 次元斷絕被跳的人是坦克時多扣約 6 倍。招式表改成不含時空潛行的樣本，時空潛行另外是 InceptionSuperJump。
+        /// </summary>
+        [Fact]
+        public void SuperJumpSeparatesInceptionBait()
+        {
+            var jump = TeaIncomingData.Abilities[18506];
+            Assert.InRange(jump.NonTank, 0.20, 0.28);
+            Assert.InRange(jump.Tank, 0.08, 0.13);
+            var bait = TeaIncomingData.InceptionSuperJump;
+            Assert.Equal(DamageKind.Physical, bait.Kind);
+            Assert.InRange(bait.Tank, 0.55, 0.65);
+            // 非坦克沒有樣本〔推論〕＝坦克 × 非坦克÷坦克的比例：非坦克被時空潛行的超級跳躍跳到要吃 1 倍以上的血量。
+            Assert.True(bait.NonTank > 1.0, "InceptionSuperJump.NonTank = " + bait.NonTank);
+        }
+
+        /// <summary>
+        /// P3 正義衝擊狂潮：模擬沒開依輸出扣血時固定打 8 下（TeaP3Data.CrashingWaveAt）。紀錄裡殘暴正義號在第 8 下之前倒下的配置
+        /// （A 6 下、D 7 下），倒下之後沒有為後面幾下放的減傷、護盾與治療，產生器借用另一組打滿 8 下的配置同一段〔推論〕。
+        /// 每組配置在第 7 下之後到第 8 下後一個間隔內，給非坦克的治療合計至少是非坦克血量上限合計的 45%
+        /// （第 7、8 下未減傷各約 0.59、0.64 倍血量；借用之前配置 A 只有約 27%）。
+        /// </summary>
+        [Fact]
+        public void P3CrashingWavesHaveHeals()
+        {
+            var from = TeaP3Data.CrashingWaveAt(7);
+            var to = TeaP3Data.CrashingWaveAt(8) + TeaP3Data.CrashingWaveInterval;
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                var healed = lineup.P3.Heals.Where(h => h.Target >= 2 && h.At > from && h.At <= to && h.Ability != TeaIncomingData.RegenerationAbility)
+                    .Sum(h => (double)h.Amount);
+                var maxHp = Enumerable.Range(2, 6).Sum(slot => lineup.MaxHp[slot]);
+                Assert.True(healed >= 0.45 * maxHp, "配置 " + lineup.Name + " 的 P3 在第 7、8 下正義衝擊狂潮之後只補了非坦克血量上限合計的 " + (healed / maxHp).ToString("P0"));
+            }
         }
     }
 }

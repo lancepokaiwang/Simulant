@@ -329,6 +329,38 @@ namespace Simulant.Content.U5a.Data
         internal static readonly double[] PhotonCast = { 33.41, 138.32 };
         internal static readonly double[] PhotonHit = { 36.76, 141.67 };
         internal const float PhotonCastTime = 2.7f;
+
+        /// <summary>
+        /// 光子砲之後首領恢復普攻的時間。繁中服分支（2026-12-19，首領傷害）：〔記錄檔〕第 6 次光子砲①之後第一下普攻在 43.40～43.47 秒、
+        /// 光子砲②之後在 151.41～151.48 秒（讀條前最後一下在 30.27～30.32、136.38～138.41 秒）；〔FF Logs〕15 場是 44.01～44.11、151.88～152.03 秒
+        /// （光子砲②之後有普攻的 7 場）。取記錄檔的值。
+        /// </summary>
+        internal static readonly double[] PhotonAutoResume = { 43.40, 151.41 };
+
+        /// <summary>
+        /// 光子砲①之前兩隻首領最後一下普攻的時間（之後到 <see cref="PhotonAutoResume"/>[0] 不再普攻）。繁中服分支（2026-12-19，首領傷害，審查修正）：
+        /// 〔記錄檔〕第 1～5 次巡航驅逐者 24.21～24.28 秒、殘暴正義號 30.27～30.32 秒；〔FF Logs〕15 場（cast）巡航驅逐者 24.15～25.25 秒（中位數 24.21）、
+        /// 殘暴正義號 29.23～31.31 秒（中位數 30.25）。取記錄檔的最大值。模擬的普攻節拍（+8.05 起每 3.04 秒，只有讀條時跳過）沒有這段停頓，
+        /// 巡航驅逐者會多打 26.29、29.33、32.37 三下、殘暴正義號多打 32.37 一下；勾選首領傷害時這幾下會真的扣血、吃掉坦克光子砲前的護盾。
+        /// 光子砲②讀條（138.32）前兩隻都還在打（記錄檔最後一下 136.38～138.41），從讀條開始停。
+        /// </summary>
+        internal const double CruiseLastAutoBeforePhoton = 24.28, BruteLastAutoBeforePhoton = 30.32;
+
+        /// <summary>
+        /// now（P2 秒）時這隻首領（cruise：true 巡航驅逐者、false 殘暴正義號）因為光子砲而不普攻嗎：
+        /// 光子砲①是這隻首領紀錄裡最後一下普攻之後（<see cref="CruiseLastAutoBeforePhoton"/>、<see cref="BruteLastAutoBeforePhoton"/>）到恢復普攻，
+        /// 光子砲②是開始讀條到恢復普攻。勾選首領傷害、而且首領傷害實際在跑時才用（光子砲把血量打到 1，這時被普攻打到坦克會直接死；
+        /// 沒勾選時血量不計算，普攻照舊）。
+        /// </summary>
+        internal static bool PhotonPausesAutoAttack(double now, bool cruise)
+        {
+            if (now > (cruise ? CruiseLastAutoBeforePhoton : BruteLastAutoBeforePhoton) && now < PhotonAutoResume[0])
+                return true;
+            for (var k = 1; k < PhotonCast.Length; k++)
+                if (now >= PhotonCast[k] && now < PhotonAutoResume[k])
+                    return true;
+            return false;
+        }
         internal const double SpinKickCast = 43.59, SpinKickEffect = 46.58;
         internal const float SpinKickCastTime = 2.7f;
         internal const double MissileCommandCast = 55.52;
