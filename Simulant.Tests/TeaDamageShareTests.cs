@@ -59,6 +59,29 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Incremental_drain_reaches_zero_without_a_residual()
+        {
+            // 繁中服分支（2026-12-20，使用者回報 P4 卡在 0.1% 打不死）：依輸出扣血每 0.5 秒扣一段（Total(now) − Total(上次)），
+            // 一段一段相減會留下 1e-9 這種浮點殘差，顯示時無條件進位成 1 點血，首領一直打不死。剩不到 1 點血要算見底。
+            var pa = TeaDamageData.PerfectAlexander;
+            for (var offset = 0; offset < 20; offset++)
+            {
+                var step = 0.5 + offset * 0.0013;
+                var last = TeaP4Data.TargetableAt + offset * 0.017;
+                var hp = TeaDamageShare.Subtract(pa.MaxHp, TeaDamageShare.Total(pa, last));
+                for (var now = last + step; now < TeaP4Data.PrisonHitAt; now += step)
+                {
+                    hp = TeaDamageShare.Subtract(hp, TeaDamageShare.Total(pa, now) - TeaDamageShare.Total(pa, last));
+                    last = now;
+                }
+                Assert.True(TeaDamageShare.Depleted(hp, 0), $"offset {offset}: 剩 {hp}");
+            }
+            Assert.False(TeaDamageShare.Depleted(1.5, 0));
+            Assert.True(TeaDamageShare.Depleted(0.4, 0));
+            Assert.True(TeaDamageShare.Depleted(90000, 100000));
+        }
+
+        [Fact]
         public void Perfect_alexander_cannot_be_hit_while_untargetable()
         {
             // 〔FF Logs〕各場的完美亞歷山大在可選中後 92～106 秒、180～206 秒不可選中（未來觀測α、β）；平均曲線在這兩段要是平的。

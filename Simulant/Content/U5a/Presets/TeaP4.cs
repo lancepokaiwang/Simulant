@@ -1298,6 +1298,13 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
+        /// <summary>讓未來的自己變成半透明（繁中服分支，2026-12-20，ActorControl 05F4）。</summary>
+        private static void MakeTranslucent(SimActor shadow)
+        {
+            if (shadow != null && shadow.IsActive && shadow.Entity.HP > 0)
+                shadow.Entity.ActorControl(ActorControlCategory.SetActorTransparency);
+        }
+
         private void SpawnShadow(NetworkNpcSpawnSpec spec, int index, ShadowPath path, int round)
         {
             Scene.EntityManager.SpawnNetworkBNpc(spec, shadow =>
@@ -1308,6 +1315,15 @@ namespace Simulant.Content.U5a.Presets
                     return;
                 }
                 _shadows[index] = shadow;
+                // 繁中服分支（2026-12-20，使用者回報分身是不透明的實體）：遊戲裡未來的自己是半透明的。
+                // 用原作者忍者分身的半透明指令（ActorControl 05F4，NinjaActions.Show分身攻击）〔推論：ACT 記錄檔不記這種指令，照使用者在遊戲裡看到的〕。
+                // 生成後隔 0.5 秒再送一次，以防模型還沒載入時第一次沒套上〔推論〕。
+                MakeTranslucent(shadow);
+                ScheduleAtOrNow(Now + 0.5, () =>
+                {
+                    if (round == _shadowRound)
+                        MakeTranslucent(shadow);
+                }, "未來的自己半透明");
                 // 生成比連線晚完成時補上連線。
                 if (_futuresShown && _future[index].HasValue && IsAlive(index))
                 {
@@ -1916,18 +1932,29 @@ namespace Simulant.Content.U5a.Presets
             }
             timeline.At(PrisonHitAt, () =>
             {
-                // 〔記錄檔〕時間牢獄命中同時換音樂 2C9；最後一格（北）的人在這時凍結。
+                // 〔記錄檔〕時間牢獄命中同時換音樂 2C9。
+                // 繁中服分支（2026-12-20，使用者回報第八個人沒有被凍結）：原本命中時同時凍結北格與判全滅，全滅後時間軸停住，
+                // 第八個人看起來沒被關。改照記錄檔：命中後 1.12 秒北格的籠子關上、1.47 秒北格的人凍結，之後才判全滅（見下面三個節點）。
                 if (_health != null && _health.Zeroed)
                     return;
                 _health?.Stop(report: true);
                 Bgm(0x2C9);
                 Raidwide(Boss(), ActionId.時間牢獄);
-                FreezeCell(PrisonCells.Length - 1, PrisonFreezeParam);
-                // 〔記錄檔〕北格的籠子在命中後 1.12 秒才關上；全滅後時間軸不再往下走，這裡提早在命中時關上〔自訂〕。
+            }, "時間牢獄（時間切）");
+            timeline.At(PrisonHitAt + PrisonLastCageDelay, () =>
+            {
+                if (_health != null && _health.Zeroed)
+                    return;
                 CageState(PrisonCells.Length - 1, CageFrozenState, CageFrozenMask);
+            }, "時間牢獄第 8 格的籠子關上");
+            timeline.At(PrisonHitAt + PrisonLastFreezeDelay, () => FreezeCell(PrisonCells.Length - 1, PrisonFreezeParam), "時間牢獄第 8 格凍結");
+            timeline.At(PrisonHitAt + PrisonWipeDelay, () =>
+            {
+                if (_health != null && _health.Zeroed)
+                    return;
                 // 審查修正（2026-12-16）：只判全滅，不呼叫 FinishPhase（否則同時送出「本輪機制已結束」，連續練習會當成完成）。
                 EnrageWipe("時間牢獄", "時間牢獄讀條結束（時間切）。");
-            }, "時間牢獄（時間切）");
+            }, "時間牢獄全滅");
         }
 
         /// <summary>

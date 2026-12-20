@@ -61,7 +61,9 @@ namespace Simulant.Core.Environment
                 return null;
 
             ushort? lastStarted = null;
-            if ((_memory.Read<uint>(group.PrefabFlags2.Ptr) & SharedGroupLayoutInstance.LastStartedTimelineFlag) != 0)
+            // 繁中服分支（2026-12-20）：繁中服 7.3x 沒有「最近啟動」的欄位（見 SharedGroupLayoutInstance.HasLastStartedTimeline），一律回報 null。
+            if (SharedGroupLayoutInstance.HasLastStartedTimeline
+                && (_memory.Read<uint>(group.PrefabFlags2.Ptr) & SharedGroupLayoutInstance.LastStartedTimelineFlag) != 0)
             {
                 var lastSlot = (int)(_memory.Read<uint>(group.LastStartedTimelineState.Ptr) & 0x0F);
                 if (indices[lastSlot] != 0)

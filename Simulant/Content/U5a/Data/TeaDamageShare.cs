@@ -89,6 +89,13 @@ namespace Simulant.Content.U5a.Data
         /// <summary>血量減去傷害，不低於 0。</summary>
         internal static double Subtract(double hp, double amount) => Math.Max(0, hp - amount);
 
+        /// <summary>
+        /// 血量算不算見底：剩下的不超過 zeroAt，或不到 1 點血。
+        /// 繁中服分支（2026-12-20，使用者回報 P4 卡在 0.1% 打不死）：依輸出扣血是一段一段相減，最後常留下 1e-9 這種浮點殘差，
+        /// 原本只比 zeroAt（P4 是 0），殘差讓首領永遠不歸零，顯示時又進位成 1 點血。
+        /// </summary>
+        internal static bool Depleted(double hp, double zeroAt) => hp < 1 || hp <= zeroAt;
+
         /// <summary>直接傷害加總占全隊的比例（其餘是寵物、持續傷害、極限技）。</summary>
         internal static double DirectShare(TeaDamageTarget target)
         {
