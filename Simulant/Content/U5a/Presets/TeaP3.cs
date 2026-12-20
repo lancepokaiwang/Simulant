@@ -1973,12 +1973,20 @@ namespace Simulant.Content.U5a.Presets
                 : "";
             foreach (var slot in hits)
             {
-                var reason = slot == _jumpedSlot
+                // 繁中服分支（2026-12-19）：審查時再補上距離條件。被跳的人退開之後才走進扇形（例如第 4、5 下時提早沿東邊場邊往北走）
+                // 不是「沒有退到身後」，改用一般的說明；只有被跳的人還在落點附近（JumpedStillAtLandingRadius 內）才寫沒有退開。
+                var reason = slot == _jumpedSlot && Vector2.Distance(positions[slot].Value, _landing) <= JumpedStillAtLandingRadius
                     ? $"被超級跳躍跳之後沒有退到殘暴正義號身後，被末世宣言打到（{aim}記錄檔一下 74k，傷害遠超過血量）。"
                     : $"站在末世宣言的扇形裡（{aim}記錄檔一下 74k，傷害遠超過血量）。";
                 TakeStrayHit(slot, "末世宣言", reason, HitKind.Default, Bj, lethal: true);
             }
         }
+
+        /// <summary>
+        /// 失誤說明用：被跳的人離落點多近還算「沒有退到 BJ 身後」〔自訂〕。〔記錄檔〕實戰的 4 號退了約 2～2.2 米；走位計畫的退路在引導點後方約 1.41 米。
+        /// 只影響說明文字，判定照扇形（<see cref="TeaP3Data.ApocalypticRayHits"/>）。
+        /// </summary>
+        private const float JumpedStillAtLandingRadius = 3f;
 
         /// <summary>
         /// 罪惡感（懺悔水池，4869／4868／4867，半徑 8／6／3）：該輪的編號踩自己的池〔記錄檔：5、6 → 7、8 → 1、2，單數西池、雙數東池〕，

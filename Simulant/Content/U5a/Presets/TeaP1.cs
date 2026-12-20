@@ -168,7 +168,7 @@ namespace Simulant.Content.U5a.Presets
         private TeaBossHealth _health;
         private bool _defeated;
         /// <summary>龍捲底下的水窪（繁中服分支，2026-12-19 使用者回報沒有出現）。</summary>
-        private readonly EventObject[] _puddles = new EventObject[3];
+        private readonly EventObject[] _puddles = new EventObject[TeaP1Data.PuddleCount];
         private readonly float[] _visibleFan = new float[3];
         private readonly Vector2?[] _dodges = new Vector2?[8];
         private readonly Vector2[] _emboliStart = new Vector2[2];
