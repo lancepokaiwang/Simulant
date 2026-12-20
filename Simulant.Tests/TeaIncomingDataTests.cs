@@ -1,4 +1,5 @@
-// 繁中服分支新增（2026-12-19）：絕亞首領傷害（P1）產生的資料的基本檢查。資料由 tools/fflogs/gen_tea_incoming.py 產生。
+// 繁中服分支新增（2026-12-19）：絕亞首領傷害產生的資料的基本檢查。資料由 tools/fflogs/gen_tea_incoming.py 產生。
+// 繁中服分支（2026-12-19）：首領傷害延伸到 P2～P4：五段的計畫、P2～P4 的招式與名稱、團輔與持續回復只放圖示（不在減傷表）。
 using System;
 using System.Linq;
 using Simulant.Content.U5a.Data;
@@ -30,6 +31,18 @@ namespace Simulant.Tests
             18808, 18809, 19278, 18864, 18470, 18476, 18869, 18870, 18871, 18462, 18477, 18484, 19279,
         };
 
+        /// <summary>
+        /// P2～P4 計畫的時間上限（模擬的秒數）：P2、P3 到下一階段的零點（TeaSchedule 的起點相減，181.85、303.05），
+        /// P4 到記錄檔結束（P4 時間切，417.20；FF Logs 的 15 場都在這之前打倒）。
+        /// </summary>
+        private static readonly double P2Length = TeaSchedule.P3 - TeaSchedule.P2, P3Length = TeaSchedule.P4 - TeaSchedule.P3,
+            P4Length = TeaSchedule.LogEnd - TeaSchedule.P4;
+
+        /// <summary>計畫裡的狀態要在其中一張表：減傷、護盾，或只放圖示的團輔與持續回復。</summary>
+        private static bool IsKnownStatus(ushort status)
+            => TeaIncomingData.Mitigations.ContainsKey(status) || TeaIncomingData.ShieldSize.ContainsKey(status)
+               || TeaIncomingData.RaidBuffStatuses.Contains(status) || TeaIncomingData.RegenStatuses.Contains(status);
+
         private static void AssertSorted(double[] values, string what)
         {
             for (var i = 1; i < values.Length; i++)
@@ -47,6 +60,51 @@ namespace Simulant.Tests
                 Assert.NotNull(lineups[i].P1A);
                 Assert.NotNull(lineups[i].P1B);
             }
+        }
+
+        /// <summary>每組配置都有 P2、P3、P4；段落編號 P1A 1、P1B 2、P2 3、P3 4、P4 5；P2～P4 先不綁定（HitStarts 空），計畫依時間排序且在 0～段長之間。</summary>
+        [Fact]
+        public void FiveLineupsHaveAllPhases()
+        {
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                Assert.Equal(1, lineup.P1A.Number);
+                Assert.Equal(2, lineup.P1B.Number);
+                foreach (var (phase, number, length, autos, label) in new[]
+                {
+                    (lineup.P2, 3, P2Length, new uint[] { 18810, 18811 }, "P2"),
+                    (lineup.P3, 4, P3Length, new uint[] { 18812 }, "P3"),
+                    (lineup.P4, 5, P4Length, new uint[] { 19083 }, "P4"),
+                })
+                {
+                    var what = "配置 " + lineup.Name + " " + label;
+                    Assert.NotNull(phase);
+                    Assert.Equal(number, phase.Number);
+                    Assert.Empty(phase.HitStarts);
+                    Assert.Equal(autos, phase.Autos);
+                    Assert.NotEmpty(phase.Statuses);
+                    Assert.NotEmpty(phase.Heals);
+                    AssertSorted(phase.Statuses.Select(s => s.At).ToArray(), what + " 狀態");
+                    AssertSorted(phase.Casts.Select(c => c.At).ToArray(), what + " 演出");
+                    AssertSorted(phase.Heals.Select(h => h.At).ToArray(), what + " 治療");
+                    Assert.All(phase.Statuses, s => Assert.InRange(s.At, 0, length));
+                    Assert.All(phase.Casts, c => Assert.InRange(c.At, 0, length));
+                    Assert.All(phase.Heals, h => Assert.InRange(h.At, 0, length));
+                    Assert.All(phase.Statuses, s => Assert.Equal(0, s.Anchor.Hit));
+                    Assert.All(phase.Heals, h => Assert.Equal(0, h.Anchor.Hit));
+                }
+                // 零點時已生效的狀態（上一段留下來的）排在最前面、At 都是 0；P1A 沒有（開怪時已有的狀態照紀錄放）。
+                Assert.Equal(0, TeaIncomingData.CarriedCount(lineup.P1A));
+                foreach (var phase in new[] { lineup.P1B, lineup.P2, lineup.P3, lineup.P4 })
+                {
+                    var carried = TeaIncomingData.CarriedCount(phase);
+                    Assert.InRange(carried, 0, phase.Statuses.Length);
+                    Assert.All(phase.Statuses.Take(carried), s => Assert.Equal(0, s.At));
+                }
+                foreach (var phase in new[] { lineup.P2, lineup.P3, lineup.P4 })
+                    Assert.True(TeaIncomingData.CarriedCount(phase) > 0, "配置 " + lineup.Name + " 的段落沒有零點時已生效的狀態");
+            }
+            Assert.Equal(0, TeaIncomingData.CarriedCount(null));
         }
 
         [Fact]
@@ -78,6 +136,39 @@ namespace Simulant.Tests
                 Assert.True(a.NonTank > 0);
                 Assert.True(a.Tank > 0);
             }
+        }
+
+        /// <summary>P2～P4 的首領普攻都有資料，每一招都有中文名稱（日誌與死亡說明用）。只有失誤才會打到的招式、0 傷害的命令判定、光子砲（模擬直接設成 1 血）不收。</summary>
+        [Fact]
+        public void AbilitiesCoverPhaseAutos()
+        {
+            foreach (var id in new uint[] { 18810, 18811, 18812, 19083 })
+                Assert.True(TeaIncomingData.Abilities.ContainsKey(id), "缺少普攻 " + id);
+            // 設計文件提到的招式：正義飛踢、龍捲風、神聖審判、正義衝擊狂潮與分攤類（株連、群體斷罪、淨化射線、連帶神判）。
+            foreach (var id in new uint[] { 18516, 18882, 18554, 18551, 18580, 18573, 19025, 18530 })
+                Assert.True(TeaIncomingData.Abilities.ContainsKey(id), "缺少招式 " + id);
+            foreach (var id in new uint[] { 18487, 19039, 19040, 18560, 18561, 18576, 18519, 18569, 18508, 18517 })
+                Assert.False(TeaIncomingData.Abilities.ContainsKey(id), "收了只有失誤（或 0 傷害、模擬另外處理）的招式 " + id);
+            foreach (var id in TeaIncomingData.Abilities.Keys)
+                Assert.True(TeaIncomingData.Names.TryGetValue(id, out var name) && !string.IsNullOrEmpty(name), "招式 " + id + " 沒有名稱");
+            Assert.Equal("流體擺動", TeaIncomingData.Names[18864]);
+            // 分攤類：資料的比例是一個人單吃的量（執行時 IncomingHit 的 shared 每人扣 1/n）。
+            Assert.Subset(new System.Collections.Generic.HashSet<uint>(TeaIncomingData.Abilities.Keys), TeaIncomingData.SharedAbilities);
+            foreach (var id in new uint[] { 18580, 18573, 19025, 18530 })
+                Assert.Contains(id, TeaIncomingData.SharedAbilities);
+        }
+
+        /// <summary>正義衝擊狂潮每一下的增幅、非最終審判的持續傷害：數值要在合理範圍（FF Logs 中位數）。</summary>
+        [Fact]
+        public void SpecialAbilityData()
+        {
+            Assert.InRange(TeaIncomingData.CrashingWaveStep, 0.1, 0.3);
+            Assert.InRange(TeaIncomingData.NisiDotFraction, 0.005, 0.05);
+            Assert.Equal(TeaIncomingData.NisiDotFraction, TeaIncomingData.NisiDot.NonTank, 6);
+            Assert.True(TeaIncomingData.NisiDot.Tank > 0 && TeaIncomingData.NisiDot.Tank < TeaIncomingData.NisiDot.NonTank);
+            // 神聖審判：未減傷約坦克 2.1 倍、非坦克 5 倍血量（設計文件），沒有坦克三級極限技一定會死。
+            Assert.InRange(TeaIncomingData.Abilities[18554].Tank, 1.5, 3.0);
+            Assert.InRange(TeaIncomingData.Abilities[18554].NonTank, 4.0, 6.0);
         }
 
         [Fact]
@@ -145,33 +236,39 @@ namespace Simulant.Tests
         {
             foreach (var lineup in TeaIncomingData.Lineups)
             {
-                foreach (var (phase, label, min, max) in new[]
+                // 繁中服分支（2026-12-19）：加上 P2～P4。段落編號改成 P1A 1、P1B 2、P2 3、P3 4、P4 5；
+                // P2～P4 先不綁定，HitStarts 可以是空的（有綁定的項目時才要求有出招）；只有 P2 有第二個首領（Target −2＝巡航驅逐者）。
+                foreach (var (phase, label, number, min, max, minTarget) in new[]
                 {
-                    (lineup.P1A, "P1A", -5.0, 200.0),
-                    (lineup.P1B, "P1B", -5.0, 40.0),
+                    (lineup.P1A, "P1A", 1, -5.0, 200.0, -1),
+                    (lineup.P1B, "P1B", 2, -5.0, 40.0, -1),
+                    (lineup.P2, "P2", 3, 0.0, P2Length, -2),
+                    (lineup.P3, "P3", 4, 0.0, P3Length, -1),
+                    (lineup.P4, "P4", 5, 0.0, P4Length, -1),
                 })
                 {
                     var what = "配置 " + lineup.Name + " " + label;
-                    Assert.Equal(1, phase.Number);
+                    Assert.Equal(number, phase.Number);
                     AssertSorted(phase.Statuses.Select(s => s.At).ToArray(), what + " 狀態");
                     AssertSorted(phase.Casts.Select(c => c.At).ToArray(), what + " 演出");
                     AssertSorted(phase.Heals.Select(h => h.At).ToArray(), what + " 治療");
                     AssertSorted(phase.HitStarts, what + " 出招");
                     Assert.NotEmpty(phase.Statuses);
                     Assert.NotEmpty(phase.Heals);
-                    Assert.NotEmpty(phase.HitStarts);
+                    if (label.StartsWith("P1", StringComparison.Ordinal))
+                        Assert.NotEmpty(phase.HitStarts);
                     foreach (var s in phase.Statuses)
                     {
                         Assert.InRange(s.At, min, max);
                         Assert.InRange(s.Source, 0, 7);
-                        Assert.InRange(s.Target, -1, 7);
+                        Assert.InRange(s.Target, minTarget, 7);
                         Assert.True(s.Seconds > 0, what + " 狀態秒數不是正的：" + s.Status);
                         Assert.Equal(0, s.Buster);
-                        Assert.True(TeaIncomingData.Mitigations.ContainsKey(s.Status) || TeaIncomingData.ShieldSize.ContainsKey(s.Status),
-                            what + " 計畫裡的狀態不在減傷表或護盾表：" + s.Status);
-                        // 放在首領身上的只有雪仇、牽制、昏亂這類（OnSource）。
-                        if (s.Target == -1)
-                            Assert.True(TeaIncomingData.Mitigations.TryGetValue(s.Status, out var e) && e.OnSource, what + " 首領身上的狀態不是 OnSource：" + s.Status);
+                        Assert.True(IsKnownStatus(s.Status), what + " 計畫裡的狀態不在減傷表、護盾表或只放圖示的表：" + s.Status);
+                        // 放在首領身上的只有雪仇、牽制、昏亂這類（OnSource），或只放圖示的團輔（連環計、背刺、毒盛）。
+                        if (s.Target < 0)
+                            Assert.True((TeaIncomingData.Mitigations.TryGetValue(s.Status, out var e) && e.OnSource) || TeaIncomingData.RaidBuffStatuses.Contains(s.Status),
+                                what + " 首領身上的狀態不是 OnSource 也不是團輔：" + s.Status);
                         Assert.InRange(s.Anchor.Hit, 0, phase.HitStarts.Length);
                     }
                     foreach (var c in phase.Casts)
@@ -214,8 +311,37 @@ namespace Simulant.Tests
         {
             foreach (var lineup in TeaIncomingData.Lineups)
             {
-                Assert.DoesNotContain(lineup.P1A.Heals, h => h.Source == -2);
-                Assert.DoesNotContain(lineup.P1B.Heals, h => h.Source == -2);
+                foreach (var phase in new[] { lineup.P1A, lineup.P1B, lineup.P2, lineup.P3, lineup.P4 })
+                    Assert.DoesNotContain(phase.Heals, h => h.Source == -2);
+            }
+        }
+
+        /// <summary>
+        /// 團輔（占卜、技巧舞步、神秘環、鼓勵、連環計、背刺等）與持續回復的狀態只放圖示：不在減傷表、也不是護盾，不影響傷害。
+        /// 每組配置在 P2～P4 都有團輔的施放（演出）。背刺是狀態 3254（7.3 的紀錄裡沒有 638）。
+        /// </summary>
+        [Fact]
+        public void RaidBuffsAreNotMitigation()
+        {
+            Assert.NotEmpty(TeaIncomingData.RaidBuffCasts);
+            Assert.NotEmpty(TeaIncomingData.RaidBuffStatuses);
+            Assert.NotEmpty(TeaIncomingData.RegenStatuses);
+            foreach (var status in TeaIncomingData.RaidBuffStatuses.Concat(TeaIncomingData.RegenStatuses))
+            {
+                Assert.False(TeaIncomingData.Mitigations.ContainsKey(status), "只放圖示的狀態在減傷表裡：" + status);
+                Assert.False(TeaIncomingData.ShieldSize.ContainsKey(status), "只放圖示的狀態在護盾表裡：" + status);
+            }
+            foreach (ushort status in new ushort[] { 1878, 1822, 2599, 1297, 786, 1185, 141, 2703, 3685, 3887, 3889, 1221, 3254 })
+                Assert.Contains(status, TeaIncomingData.RaidBuffStatuses);
+            Assert.DoesNotContain((ushort)638, TeaIncomingData.RaidBuffStatuses);
+            foreach (uint action in new uint[] { 16552, 16196, 24405, 7520, 3557, 7396, 118, 25801, 34675, 7436, 2258 })
+                Assert.Contains(action, TeaIncomingData.RaidBuffCasts);
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                var casts = new[] { lineup.P2, lineup.P3, lineup.P4 }.SelectMany(phase => phase.Casts);
+                Assert.Contains(casts, c => TeaIncomingData.RaidBuffCasts.Contains(c.Action));
+                var statuses = new[] { lineup.P2, lineup.P3, lineup.P4 }.SelectMany(phase => phase.Statuses);
+                Assert.Contains(statuses, s => TeaIncomingData.RaidBuffStatuses.Contains(s.Status));
             }
         }
 

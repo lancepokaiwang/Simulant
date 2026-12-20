@@ -1,4 +1,5 @@
-// 繁中服分支新增（2026-12-19）：絕亞首領傷害（P1）的「假隊友配置」選項文字、配置挑選與段落選擇（TeaIncomingChoice）。
+// 繁中服分支新增（2026-12-19）：絕亞首領傷害的「假隊友配置」選項文字、配置挑選與段落選擇（TeaIncomingChoice）。
+// 繁中服分支（2026-12-19）：首領傷害延伸到 P2～P4，段落從兩段（P1A、P1B）變成五段，加上 P2～P4 的段落選擇與起點略過。
 using System;
 using System.Linq;
 using Simulant.Content.U5a.Data;
@@ -89,6 +90,45 @@ namespace Simulant.Tests
                 Assert.Same(lineup.P1A, TeaIncomingChoice.SegmentData(lineup, TeaIncomingSegment.P1A));
                 Assert.Same(lineup.P1B, TeaIncomingChoice.SegmentData(lineup, TeaIncomingSegment.P1B));
             }
+        }
+
+        /// <summary>五段各回傳配置裡的那一段，日誌用的名稱各不相同（P2～P4 以前是二選一的三元運算式，新段落會拿到 P1A 的資料）。</summary>
+        [Fact]
+        public void SegmentData_returns_each_phase()
+        {
+            var segments = (TeaIncomingSegment[])Enum.GetValues(typeof(TeaIncomingSegment));
+            Assert.Equal(new[] { TeaIncomingSegment.P1A, TeaIncomingSegment.P1B, TeaIncomingSegment.P2, TeaIncomingSegment.P3, TeaIncomingSegment.P4 }, segments);
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                Assert.Same(lineup.P1A, TeaIncomingChoice.SegmentData(lineup, TeaIncomingSegment.P1A));
+                Assert.Same(lineup.P1B, TeaIncomingChoice.SegmentData(lineup, TeaIncomingSegment.P1B));
+                Assert.Same(lineup.P2, TeaIncomingChoice.SegmentData(lineup, TeaIncomingSegment.P2));
+                Assert.Same(lineup.P3, TeaIncomingChoice.SegmentData(lineup, TeaIncomingSegment.P3));
+                Assert.Same(lineup.P4, TeaIncomingChoice.SegmentData(lineup, TeaIncomingSegment.P4));
+            }
+            var labels = segments.Select(TeaIncomingChoice.SegmentLabel).ToArray();
+            Assert.Equal(5, labels.Distinct().Count());
+            Assert.All(labels, label => Assert.False(string.IsNullOrEmpty(label)));
+            Assert.StartsWith("P2", TeaIncomingChoice.SegmentLabel(TeaIncomingSegment.P2), StringComparison.Ordinal);
+            Assert.StartsWith("P3", TeaIncomingChoice.SegmentLabel(TeaIncomingSegment.P3), StringComparison.Ordinal);
+            Assert.StartsWith("P4", TeaIncomingChoice.SegmentLabel(TeaIncomingSegment.P4), StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// P2～P4 以該階段預設的 Origin 為零點（SegmentZero 0），從「從哪裡開始」的後面段落開始時，起點之前的計畫略過（起點就是略過的秒數）。
+        /// </summary>
+        [Fact]
+        public void Cut_skips_plan_before_section_start()
+        {
+            foreach (var segment in new[] { TeaIncomingSegment.P2, TeaIncomingSegment.P3, TeaIncomingSegment.P4 })
+            {
+                Assert.Equal(0, TeaIncomingChoice.SegmentZero(segment));
+                Assert.Equal(0, TeaIncomingChoice.Cut(segment, 0));
+                Assert.Equal(120.5, TeaIncomingChoice.Cut(segment, 120.5), 6);
+            }
+            // P1 的兩段照舊（SegmentAt 只給 P1 用）。
+            Assert.Equal(TeaP1Data.LimitCutAt, TeaIncomingChoice.SegmentZero(TeaIncomingSegment.P1B));
+            Assert.Equal(TeaIncomingSegment.P1B, TeaIncomingChoice.SegmentAt(80));
         }
 
         [Fact]

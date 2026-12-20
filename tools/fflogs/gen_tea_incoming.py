@@ -1,8 +1,11 @@
-# 從 FF Logs 公開通關紀錄產生 Simulant/Content/U5a/Data/TeaIncomingData.cs（繁中服分支，2026-12-19，絕亞首領傷害 P1）。
-# 做法照 tools/fflogs/gen_fru_incoming.py（絕伊甸），這裡只寫不同的地方；設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p1-design.md。
-# 用法（在版本庫根目錄）：python -I -X utf8 tools/fflogs/gen_tea_incoming.py [資料夾 [輸出檔]]
+# 從 FF Logs 公開通關紀錄產生 Simulant/Content/U5a/Data/TeaIncomingData.cs（繁中服分支，2026-12-19，絕亞首領傷害 P1；同日延伸到 P2～P4）。
+# 做法照 tools/fflogs/gen_fru_incoming.py（絕伊甸），這裡只寫不同的地方；設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p1-design.md
+# 與 docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md。
+# 用法（在版本庫根目錄）：python -I -X utf8 tools/fflogs/gen_tea_incoming.py [資料夾 [輸出檔 [配置對照表]]]
 #   資料夾預設 fflogs_data/tea（不進版本庫），輸出檔預設 Simulant/Content/U5a/Data/TeaIncomingData.cs。
-#   配置 A～E 對應哪一場寫在 fflogs_data/tea_lineups.txt（本機，每行「A<Tab>場次前綴」）。
+#   配置 A～E 對應哪一場寫在配置對照表（本機，每行「A<Tab>場次前綴」），預設是資料夾上一層的 tea_lineups.txt（fflogs_data/tea_lineups.txt）。
+#   繁中服分支（2026-12-19）：原本固定讀版本庫根目錄的 fflogs_data/tea_lineups.txt，在工作樹裡跑時找不到（資料只在主資料夾）；
+#   改成跟著資料夾找，也可以用第三個參數指定。
 #   報告代碼、場次前綴、玩家名稱、本機路徑都不寫進資料檔，也不印在畫面上；畫面上各場用 log0～log14（照檔名排序）與配置名稱。
 #
 # 紀錄：資料夾裡全部的 *_info.json（目前 15 場 7.3 通關）。每場的 _enemy.json（名稱雖然叫 enemy，其實是全部事件）、_taken.json
@@ -40,13 +43,43 @@
 # - 出招計數：Autos 另外加上不一定打到人的污染蒸氣與萬變水波本體；出招間隔只看模擬的範圍（P1A 到 68.69 秒），
 #   並檢查 15 場在這個範圍裡的出招次數相同（目前 P1A 6 次、P1B 4 次）。
 # - 假隊友計畫：每一組配置用它自己那一場。
-import json, glob, collections, os, sys, statistics
+#
+# P2～P4（2026-12-19 延伸；設計文件〈階段與零點〉，零點都用 15 場核對過，見執行時印出的〈對齊〉）：
+#   P2：零點＝正義飛踢（18516）的 cast（15 場都只有 cast）；範圍到時間停止（18522）開始讀條。
+#   P3：零點＝時間停止開始讀條；範圍到 P4 的零點。
+#   P4：零點＝終審判決（18557）開始讀條 − 61.84 秒（TeaP4Data.VerdictCastAt）；範圍到戰鬥結束。
+#   段尾對齊〔FF Logs〕〔自訂〕：P2、P3 的長度看擊殺快慢（15 場 P2 151.8～196.1 秒、P3 274.3～310.4 秒），階段內的招式都以零點對齊
+#     （15 場差不到 0.5 秒），但最後一小段固定以下一階段的零點對齊：
+#     P2 最後一隻首領不可選中 → 時間停止 15 場都是 7.47～7.51 秒（模擬 174.35 → 181.85）；
+#     P3 至尊亞歷山大不可選中 → P4 零點 15 場都是 19.54～19.60 秒、神聖審判在 P4 零點前 5.94 秒（差 0.11 秒；模擬 283.54、296.99、303.05），
+#     神聖審判前的減傷、護盾、坦克三級極限技都在這一段。
+#     所以 P2 從最後一隻首領不可選中起、P3 從 max(殘暴正義號不可選中 + 1.5 秒, 至尊亞歷山大不可選中 − 10 秒) 起，改用
+#     「模擬的段長 − 距離段尾的秒數」（P2 181.85、P3 303.05，TeaSchedule 的起點相減）。
+#     這一場比模擬慢時，分界之前、對到模擬時間已經進入段尾那一小段的項目不收（模擬那時已經在轉場）；比模擬快時，中間沒有項目。
+#   首領對象：P2 −1＝殘暴正義號 11340、−2＝巡航驅逐者 11342；P3 至尊亞歷山大 11347、殘暴正義號、巡航驅逐者、真心 11346 都合併到 −1〔自訂〕
+#     （執行時 −1 是當時在場的主要首領）；P4 −1＝完美亞歷山大 11349。
+#   招式：PHASE_ABILITIES（手寫，和自動挑出的比對並印出差異），只有失誤才會打到、0 傷害（命令判定）與模擬另外處理的（光子砲）不收（PHASE_EXCLUDED）。
+#     P1 的招式只用 P1 的樣本（P1 的數值不變）；同一個編號在 P2～P4 幾個階段都有時合併樣本。
+#     沒有樣本、或樣本少於 3 筆的一邊（坦克或非坦克）用 P2～P4 的非坦克÷坦克比例推論〔推論〕（P1 照舊：有 1 筆就用）。
+#   分攤（SHARED）：執行時 IncomingHit(shared: true) 每人扣 1/n，所以資料是一個人單吃的量＝每人的比例 × 同一下被打到的人數〔FF Logs〕。
+#     只收紀錄證實「人數越多每人越少」的（衝擊波、連帶神判、株連、淨化射線、坦克的加重誅罰）與設計文件指定的群體斷罪。
+#   正義衝擊狂潮（18551）：殘暴正義號每放一下傷害提高一層，第 n 下＝第一下 × (1 + 每層增幅 × (n − 1))；每層增幅由紀錄的各下中位數算出
+#     （CrashingWaveStep），招式表裡是第一下的量。
+#   非最終審判的持續傷害：FF Logs 的 Combined DoTs（500000）裡、目標身上有非最終審判（α/β/γ/δ）時的每一跳（含吸收），以最大血量比例的中位數
+#     輸出 NisiDot（坦克、非坦克分開）。
+#   團輔（RAID_BUFF_CASTS／RAID_BUFF_STATUS）與持續回復（REGEN）的狀態：只放動作與狀態圖示，不進減傷表、不影響傷害（設計文件）。
+#     團輔的演出用技能編號挑施放事件；持續回復的狀態以紀錄裡「隊員給隊員、有持續回復的跳數」為準。施放對象是寵物或召喚物的略過。
+#   零點時還在的狀態（carried）放在 0 秒、排在同一時間的最前面，數量輸出在 CarriedCount（執行時只在單獨練習或從中途開始時才放）。
+#   出招計數與綁定：P2～P4 先不產生（HitStarts 空），一律照紀錄的時間放。
+import json, glob, collections, os, sys, statistics, bisect
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
 D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'fflogs_data', 'tea')
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'Simulant', 'Content', 'U5a', 'Data', 'TeaIncomingData.cs')
-LINEUP_FILE = os.path.join(ROOT, 'fflogs_data', 'tea_lineups.txt')
+LINEUP_FILE = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(os.path.abspath(D)), 'tea_lineups.txt')
+# 資料夾所在的版本庫（主資料夾）：檢查資料檔裡沒有本機路徑用。
+DATA_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(D)))
 
 
 def err(*a):
@@ -62,16 +95,35 @@ JN = {19: '騎士', 20: '武僧', 21: '戰士', 22: '龍騎', 23: '吟遊詩人'
       32: '暗騎', 33: '占星', 34: '武士', 35: '赤魔', 37: '絕槍', 38: '舞者', 39: '奪魂', 40: '賢者', 41: '毒蛇', 42: '繪靈'}
 
 LIQUID, HAND, DOLL, RAGE, CHASER = 11335, 11336, 11338, 11337, 11342
+BRUTE, PRIME, TRUE_HEART, PERFECT = 11340, 11347, 11346, 11349   # 殘暴正義號、至尊亞歷山大、真心、完美亞歷山大
 P1_ENEMIES = {LIQUID, HAND, DOLL, RAGE, CHASER}
-SEG_MAIN = {'A': LIQUID, 'B': CHASER}
+# 計畫的首領對象：段 → {敵人 gameID: Target}（−1＝該段的主要首領，−2＝第二個首領，只有 P2 的巡航驅逐者）。
+SEG_ENEMY = {
+    'A': {g: -1 for g in P1_ENEMIES},
+    'B': {g: -1 for g in P1_ENEMIES},
+    'P2': {BRUTE: -1, CHASER: -2},
+    'P3': {PRIME: -1, BRUTE: -1, CHASER: -1, TRUE_HEART: -1},
+    'P4': {PERFECT: -1},
+}
+# 看不見的輔助角色打的傷害，驗證時首領方的狀態用這幾隻身上的聯集（P1 照舊只用一隻）。
+SEG_MAIN = {'A': {LIQUID}, 'B': {CHASER}, 'P2': {BRUTE, CHASER}, 'P3': {PRIME, BRUTE, CHASER, TRUE_HEART}, 'P4': {PERFECT}}
 FLUID_SWING = 18864
 JUSTICE_KICK = 18516          # 0x4854
+TIME_STOP = 18522             # 0x485A 時間停止（P3 零點：開始讀條）
+FINAL_WORD = 18557            # 0x487D 終審判決（P4：開始讀條在 P4 時間 61.84）
+VERDICT_CAST_SIM = 61.84      # TeaP4Data.VerdictCastAt
+SIM_P2_LEN = 181.85           # TeaSchedule.P3 − TeaSchedule.P2：模擬的 P2 長度
+SIM_P3_LEN = 303.05           # TeaSchedule.P4 − TeaSchedule.P3（TeaP3.EndsAt）：模擬的 P3 長度
+P3_TAIL_AFTER_BRUTE = 1.5     # P3 段尾對齊的分界：殘暴正義號不可選中之後（最後一下正義衝擊狂潮之後的治療仍以零點對齊）〔自訂〕
+P3_TAIL_BEFORE_PRIME = 10.0   # 或至尊亞歷山大不可選中之前 10 秒，取晚的（神聖審判前的減傷從不可選中前後開始放）〔自訂〕
 FLUID_SWING_SIM = 11.25       # TeaP1Data.FluidSwingAt[0]
 LC_BEFORE_JK = 28.09          # 正義飛踢 − 限制器減檔（模擬 96.78 − 68.69）
 COMBINED_DOTS = 500000
 COMBINED_HOTS = 'Combined HoTs'
 REGENERATION = 1302
 AUTO_ATTACK = 18808
+NISI = {2222: 'α', 2223: 'β', 2137: 'γ', 2138: 'δ'}   # 非最終審判（Final Decree Nisi）α／β／γ／δ 的狀態
+CRASHING_WAVE = 18551         # 0x4877 正義衝擊狂潮（每放一下，殘暴正義號傷害提高一層）
 P1_ABILITIES = [18808, 18809, 19278, 18864, 18470, 18476, 18869, 18870, 18871, 18462, 18477, 18484, 19279]
 P1_NAMES = {18808: '普攻（有生命活水）', 18809: '普攻（活水之手）', 19278: '普攻（狩獵人偶）', 18864: '流體擺動', 18470: '傾瀉',
             18476: '離別之手', 18869: '萬變水波（本體）', 18870: '萬變水波（龍捲）', 18871: '流體強襲', 18462: '污染蒸氣',
@@ -82,10 +134,73 @@ EXCLUDED = {18469, 18866, 18471, 18464}
 # 不算出招的招式（IncomingPhase.Autos；執行時綁定的計數不含它們）：普攻，以及不一定打到人的污染蒸氣（人偶被打倒得早時第二、三次
 # 沒有打到人：配置 A 那一場 50.3 秒那次沒打到、60.9 秒那次打到）、萬變水波本體（站對位置就打不到人，15 場只有 4 場有）。
 # 這兩招算出招的話，紀錄和模擬的第幾次會對不上（2026-12-19）〔FF Logs〕〔自訂〕。
-AUTOS = {'A': [18808, 18809, 19278, 18462, 18869], 'B': []}
+# P2～P4：該階段首領的普攻（不算出招；P2～P4 目前不綁定，只照絕伊甸的寫法標出來）。
+AUTOS = {'A': [18808, 18809, 19278, 18462, 18869], 'B': [], 'P2': [18810, 18811], 'P3': [18812], 'P4': [19083]}
 SIM_LIMIT_CUT = 68.69         # TeaP1Data.LimitCutAt：P1A 在模擬裡的長度（出招間隔只看這個範圍）
-SEGS = ['A', 'B']
-SEG_LABEL = {'A': 'P1A（開怪 → 限制器減檔）', 'B': 'P1B（限制器減檔 → 正義飛踢）'}
+SEGS = ['A', 'B', 'P2', 'P3', 'P4']
+SEG_LABEL = {'A': 'P1A（開怪 → 限制器減檔）', 'B': 'P1B（限制器減檔 → 正義飛踢）', 'P2': 'P2（正義飛踢 → 時間停止）',
+             'P3': 'P3（時間停止 → P4 零點）', 'P4': 'P4（P4 零點 → 戰鬥結束）'}
+# 輸出的欄位名稱（P1A_A…）與段落編號（IncomingPhase.Number：P1A 1、P1B 2、P2 3、P3 4、P4 5）
+SEG_FIELD = {'A': 'P1A', 'B': 'P1B', 'P2': 'P2', 'P3': 'P3', 'P4': 'P4'}
+SEG_NUMBER = {'A': 1, 'B': 2, 'P2': 3, 'P3': 4, 'P4': 5}
+# 有綁定（出招計數）的段落：只有 P1（設計文件：P2～P4 先不產生綁定）
+ANCHOR_SEGS = {'A', 'B'}
+PHASES = ['P1', 'P2', 'P3', 'P4']
+PHASE_OF = {'A': 'P1', 'B': 'P1', 'P2': 'P2', 'P3': 'P3', 'P4': 'P4'}
+# P2～P4 每一招（處理成功時會打到人的；名稱照繁中客戶端的技能表〔記錄檔〕，見 Simulant/Content/U5a/Enums.cs）
+P2_NAMES = {18516: '正義飛踢', 18810: '普攻（巡航驅逐者）', 18811: '普攻（殘暴正義號）', 18882: '龍捲風', 18496: '衝擊波', 18497: '衝擊雷',
+            18511: '寒冰飛彈', 18514: '地雷爆炸', 18502: '大火炎放射（P2）', 18492: '終審閉庭', 18503: '雙重火箭拳擊', 18506: '超級跳躍'}
+P3_NAMES = {18529: '重罰神判', 18531: '誓約神判', 18539: '阿爾法之劍（P3）', 18540: '大火炎放射（P3）', 19072: '神罰射線',
+            18812: '普攻（至尊亞歷山大）', 19074: '神聖火焰', 18524: '審判結晶', 18546: '乙太炸彈', 19080: '結晶破碎', 18530: '連帶神判',
+            18506: '超級跳躍', 18484: '阿爾法之劍', 18883: '超級摧毀者衝擊（P3）', 18535: '罪惡感（4867）', 18536: '罪惡感（4868）',
+            18537: '罪惡感（4869）', 19025: '淨化射線', 19075: '百萬神聖', 18550: '正義風暴', 18551: '正義衝擊狂潮', 18554: '神聖審判'}
+P4_NAMES = {19083: '普攻（完美亞歷山大）', 18572: '個體斷罪', 18573: '群體斷罪', 18528: '污名神判', 18530: '連帶神判', 18529: '重罰神判',
+            18579: '加重誅罰（分攤）', 18577: '誅罰', 18565: '正義之躍', 18580: '株連'}
+PHASE_ABILITIES = {'P1': P1_ABILITIES, 'P2': sorted(P2_NAMES), 'P3': sorted(P3_NAMES), 'P4': sorted(P4_NAMES)}
+# 不收的招式（各段）：只有失誤才會打到、0 傷害、或模擬另外處理的〔FF Logs〕〔記錄檔〕
+EXCLUDED_P2 = {
+    18487: '光子砲：把血量打到 1，模擬自己處理（TeaP2 的 SetHpToOne），不算比例',
+    18498: '懲戒波：壓縮的持有者陣亡時的全場（失誤）', 18499: '懲戒雷：同上（失誤）',
+    18507: '末世宣言（失誤）', 18508: '末世宣言（失誤）', 18517: '雷射戰輪（失誤）', 18515: '地雷大爆炸（失誤）',
+    18518: '死刑判決（狂暴）',
+}
+EXCLUDED_P3 = {
+    18508: '末世宣言（失誤，15 場只有 1 場）', 18519: '十字聖禮（失誤，15 場只有 1 場）',
+}
+EXCLUDED_P4 = {
+    19039: '行動命令：處理成功時 0 傷害（命令的判定）', 19040: '靜止命令：同上',
+    18560: '行動命令失敗（失誤）', 18561: '靜止命令失敗（失誤）', 18563: '命令失敗的處罰（失誤）',
+    18569: '十字聖禮（失誤）', 18566: '拜火聖禮（失誤，15 場只有 1 場）', 18576: '神聖大審判的結算（失誤）',
+    18531: '誓約神判：P4 這一招幾乎 0 傷害（中位數 < 0.001），P3 才有傷害；P4 不要對它呼叫首領傷害',
+}
+PHASE_EXCLUDED = {'P1': {a: '慢場才有的招式' for a in EXCLUDED}, 'P2': EXCLUDED_P2, 'P3': EXCLUDED_P3, 'P4': EXCLUDED_P4}
+NAMES = dict(P1_NAMES)
+for _names in (P2_NAMES, P3_NAMES, P4_NAMES):
+    for _a, _n in _names.items():
+        NAMES.setdefault(_a, _n)
+# 分攤（資料是一個人單吃的量；執行時 IncomingHit 要帶 shared: true）
+SHARED = {18496: '衝擊波', 18530: '連帶神判', 18573: '群體斷罪', 18579: '加重誅罰（分攤）', 18580: '株連', 19025: '淨化射線'}
+# P2～P4 推論另一邊時，一邊至少要有幾筆樣本（P1 照舊 1 筆）
+MIN_SIDE = 3
+# 團輔：施放的技能（演出）與狀態（只放圖示）〔FF Logs：15 場都有出現〕；名稱照設計文件。
+# 四色技巧舞步結束另有 33218（同一人 0.5～0.7 秒後的第二個事件），不收，免得演出兩次。
+RAID_BUFF_CASTS = {16552: '占卜', 16196: '四色技巧舞步結束', 16011: '進攻之探戈', 16192: '雙色標準舞步結束', 24405: '神秘環', 7520: '鼓勵',
+                   3557: '戰鬥連禱', 7396: '義結金蘭', 118: '戰鬥之聲', 25801: '灼熱之光', 34675: '星空構想', 37023: '太陽神之衡',
+                   37026: '戰爭神之槍', 7436: '連環計', 2258: '背刺', 36957: '毒盛'}
+RAID_BUFF_STATUS = {1878: '占卜', 1822: '技巧舞步結束', 1825: '進攻之探戈', 1821: '標準舞步結束', 2105: '標準舞步結束（舞伴）', 2599: '神秘環',
+                    1297: '鼓勵', 1239: '鼓勵（赤魔自己）', 786: '戰鬥連禱', 1185: '義結金蘭', 141: '戰鬥之聲', 2703: '灼熱之光', 3685: '星空構想',
+                    3887: '太陽神之衡', 3889: '戰爭神之槍', 1221: '連環計（首領身上）', 3254: '背刺（首領身上）', 3849: '毒盛（首領身上）'}
+# 持續回復的狀態圖示：紀錄裡隊員給隊員、持續回復至少 100 跳、平均每次施加至少 3 跳的（REGEN_MIN_TICKS／REGEN_MIN_RATIO），
+# 加上庇護所範圍內隊員身上的 1912（持續回復的跳數記在 1911 上）〔FF Logs〕。
+# 不收心關 2604（賢者攻擊時的治療，FF Logs 記成持續回復，但不是持續回復）。
+REGEN_MIN_TICKS, REGEN_MIN_RATIO = 100, 3.0
+REGEN_EXTRA = {1912: '庇護所（範圍內隊員）'}
+REGEN_EXCLUDED = {2604: '心關'}
+# 持續回復狀態的中文名稱（資料檔的註解用；沒把握的照英文名稱並註明來源技能）
+REGEN_ZH = {150: '醫濟', 158: '再生', 315: '仙光的低語', 835: '吉星相位', 836: '陽星相位', 956: '命運之輪（持續回復）', 1835: '極光',
+            1868: 'Everlasting Flight（召喚士不死鳥的持續回復）', 1874: '天使的低語', 1879: '天星沖日', 1911: '庇護所',
+            1912: '庇護所（範圍內隊員）', 1944: '野戰治療陣（持續回復）', 2108: '擺脫（持續回復）', 2620: '自生 II', 2695: '即興表演',
+            2705: 'Undying Flame（再生之炎的持續回復）', 2938: 'Kerakeia（堅角清汁的持續回復）', 3891: 'The Ewer（占星卡的持續回復）'}
 # FF Logs 技能表的 type → 物理或魔法
 KIND_OF_TYPE = {'128': 'Physical', '1024': 'Magical'}
 
@@ -239,10 +354,37 @@ class Log:
         fsw = [F(e) for e in self.ev if e['type'] == 'calculateddamage' and e.get('abilityGameID') == FLUID_SWING and e.get('targetID') in self.js]
         self.fs = min(fsw)
         self.lc = self.jk - LC_BEFORE_JK
+        # P2～P4 的零點與段尾（15 場都是通關，每一場都要有時間停止與終審判決的讀條）
+        tsl = [F(e) for e in self.ev if e['type'] == 'begincast' and e.get('abilityGameID') == TIME_STOP]
+        fwl = [F(e) for e in self.ev if e['type'] == 'begincast' and e.get('abilityGameID') == FINAL_WORD]
+        assert tsl and fwl, '%s 沒有打到 P3 或 P4（沒有時間停止或終審判決的讀條）' % label
+        self.ts = min(tsl)
+        self.p4z = min(fwl) - VERDICT_CAST_SIM
+        self.end = (info['fight']['endTime'] - self.t0) / 1000
+        self.kill = bool(info['fight'].get('kill'))
+
+        def gone(gids, lo, hi):
+            xs = [F(e) for e in self.ev if e['type'] == 'targetabilityupdate' and e.get('targetable') == 0
+                  and self.gid.get(e.get('sourceID')) in gids and lo <= F(e) < hi]
+            assert xs, '%s 找不到 %s 不可選中的時間' % (label, sorted(gids))
+            return max(xs)
+
+        self.p2_gone = gone({BRUTE, CHASER}, self.jk, self.ts)
+        self.brute_gone = gone({BRUTE}, self.ts, self.p4z)
+        self.prime_gone = gone({PRIME}, self.ts, self.p4z)
+        self.p3_split = max(self.brute_gone + P3_TAIL_AFTER_BRUTE, self.prime_gone - P3_TAIL_BEFORE_PRIME)
         # 各段：紀錄的範圍（開怪起算的秒數）與零點
-        self.rng = {'A': (0.0, self.lc), 'B': (self.lc, self.jk)}
-        self.zero = {'A': self.fs - FLUID_SWING_SIM, 'B': self.lc}
-        self.span = {s: self.rng[s][1] - self.zero[s] for s in SEGS}
+        self.rng = {'A': (0.0, self.lc), 'B': (self.lc, self.jk), 'P2': (self.jk, self.ts), 'P3': (self.ts, self.p4z),
+                    'P4': (self.p4z, self.end + 0.001)}
+        self.zero = {'A': self.fs - FLUID_SWING_SIM, 'B': self.lc, 'P2': self.jk, 'P3': self.ts, 'P4': self.p4z}
+        # 段尾對齊：段 → (分界, 段尾, 模擬的段長)。分界之後的時間＝模擬的段長 − (段尾 − 紀錄時間)。
+        self.tail = {'P2': (self.p2_gone, self.ts, SIM_P2_LEN), 'P3': (self.p3_split, self.p4z, SIM_P3_LEN)}
+        # 段長（對到模擬的秒數）：段尾對齊的段落是模擬的段長，其他是紀錄的長度。
+        self.span = {s: (self.tail[s][2] if s in self.tail else self.rng[s][1] - self.zero[s]) for s in SEGS}
+        self.span['P4'] = self.end - self.zero['P4']
+        # 紀錄裡這一段實際的長度（印出來比對用）
+        self.length = {s: self.rng[s][1] - self.rng[s][0] for s in SEGS}
+        self.length['P4'] = self.end - self.p4z
         self.calc = {}
         for e in self.ev:
             if e['type'] == 'calculateddamage':
@@ -254,7 +396,16 @@ class Log:
                 if c is not None:
                     self.dcalc[(e['timestamp'], e.get('targetID'), e.get('abilityGameID'))] = c
         self.ordered = sorted(self.ev, key=self.eff)
-        self.enemy_ids = {i for i, a in self.actors.items() if a['gameID'] in P1_ENEMIES}
+        # 各段的敵人（計畫的首領對象；驗證時「全部敵人狀態的聯集」也用它）
+        self.enemy_ids = {s: {i for i, a in self.actors.items() if a['gameID'] in SEG_ENEMY[s]} for s in SEGS}
+        # 正義衝擊狂潮每一下的開始時間（第幾下：和上一下相隔超過 1.5 秒算下一下）
+        self.waves = []
+        for e in self.ev:
+            if e['type'] == 'damage' and not e.get('tick') and e.get('abilityGameID') == CRASHING_WAVE and e.get('targetID') in self.js:
+                t = F(e)
+                if not self.waves or t - self._last_wave > 1.5:
+                    self.waves.append(t)
+                self._last_wave = t
         # 水屬性耐性大幅降低（1025）：目標 → [(附加, 移除)]
         self.water = collections.defaultdict(list)
         open_ = {}
@@ -289,7 +440,25 @@ class Log:
         return e['timestamp']
 
     def Tz(self, e, seg, ts=None):
-        return self.F(e, ts) - self.zero[seg]
+        return self.Tm(self.F(e, ts), seg)
+
+    def Tm(self, t, seg):
+        """紀錄時間（開怪起算的秒數）→ 這一段的時間（模擬的秒數）：段尾對齊的段落在分界之後從段尾倒算，其他以零點起算。"""
+        tail = self.tail.get(seg)
+        if tail and t >= tail[0]:
+            return tail[2] - (tail[1] - t)
+        return t - self.zero[seg]
+
+    def dropped(self, t, seg):
+        """段尾對齊的段落裡，分界之前、但以零點起算已經進入模擬的段尾那一小段的時間（這一場比模擬慢、多出來的那一段）：不收。"""
+        tail = self.tail.get(seg)
+        if not tail or t >= tail[0]:
+            return False
+        return t - self.zero[seg] >= tail[2] - (tail[1] - tail[0])
+
+    def wave_of(self, e):
+        """這一下正義衝擊狂潮是第幾下（1 起）。"""
+        return max(1, bisect.bisect_right(self.waves, self.F(e) + 0.001))
 
     def seg_of(self, e, ts=None):
         t = self.F(e, ts)
@@ -321,7 +490,7 @@ class Log:
         return S
 
     def hits(self):
-        """P1（開怪到正義飛踢）的首領傷害，附上結算時目標與來源身上的狀態。回傳 (事件, 目標狀態, 首領狀態, 段, 全部敵人狀態的聯集)。"""
+        """各段（開怪到戰鬥結束）的首領傷害，附上結算時目標與來源身上的狀態。回傳 (事件, 目標狀態, 首領狀態, 段, 該段全部敵人狀態的聯集)。"""
         act = collections.defaultdict(set)
         for e in self.ev:
             if e['type'] == 'combatantinfo':
@@ -342,7 +511,7 @@ class Log:
         snaps = sorted(((self.calc.get((e.get('packetID'), e['targetID']), e['timestamp']) if not e.get('tick') else e['timestamp']), k)
                        for k, e in enumerate(dmg))
         res = [None] * len(dmg)
-        mains = {s: {a for a, g in self.gid.items() if g == SEG_MAIN[s]} for s in SEGS}
+        mains = {s: {a for a, g in self.gid.items() if g in SEG_MAIN[s]} for s in SEGS}
         for ts, k in snaps:
             while i < len(stev) and stev[i]['timestamp'] <= ts:
                 s = stev[i]
@@ -362,7 +531,7 @@ class Log:
                 bst = frozenset(x[0] for x in act[src])
             else:
                 bst = frozenset(x[0] for b in mains[seg] for x in act[b])
-            ball = frozenset(x[0] for b in self.enemy_ids for x in act[b])
+            ball = frozenset(x[0] for b in self.enemy_ids[seg] for x in act[b])
             t = e['targetID']
             tset = frozenset(x[0] for x in act[t] if not (x[0] in VULN_CAND and ts - vt.get((t, x[0], x[1]), -1e18) < VULN_SAME))
             res[k] = (e, tset, bst, seg, ball)
@@ -409,11 +578,69 @@ err('// 紀錄 %d 場；配置 %s' % (len(LOGS), '、'.join('%s＝%s' % (n, L.la
 for L in LOGS:
     err('//   %s：第一次流體擺動 %.2f（位移 %+.2f）、限制器減檔 %.2f（模擬時間 %.2f）、正義飛踢 %.2f' % (
         L.label, L.fs, -L.zero['A'], L.lc, L.lc - L.zero['A'], L.jk))
+    err('//         %s P2 %.2f 秒（首領全倒在段尾前 %.2f）、P3 %.2f 秒（殘暴正義號倒在 %.2f、至尊亞歷山大不可選中在段尾前 %.2f，分界在段尾前 %.2f）、'
+        'P4 %.2f 秒' % ('通關' if L.kill else '沒有通關', L.length['P2'], L.ts - L.p2_gone, L.length['P3'], L.brute_gone - L.ts,
+                        L.p4z - L.prime_gone, L.p4z - L.p3_split, L.length['P4']))
+for name, L in LINEUP_LOG.items():
+    err('//   配置 %s（%s）：P2 %.2f 秒（模擬 %.2f）、P3 %.2f 秒（模擬 %.2f）、P4 %.2f 秒；三個階段都有資料' % (
+        name, L.label, L.length['P2'], SIM_P2_LEN, L.length['P3'], SIM_P3_LEN, L.length['P4']))
+
+
+# ── 對齊的核對（P2～P4）：敵人開始讀條與第一下傷害的時間，15 場都有的才比（第 n 次），印各場的差 ──
+def _align_report():
+    for seg in ('P2', 'P3', 'P4'):
+        occ = collections.defaultdict(list)
+        for L in LOGS:
+            lo, hi = L.rng[seg]
+            cnt = collections.Counter()
+            last = {}
+            for e in L.ev:
+                if L.player_src(e.get('sourceID')) is not None or not (e['type'] == 'begincast' or (
+                        e['type'] == 'damage' and not e.get('tick') and e.get('targetID') in L.js)):
+                    continue
+                t = L.F(e)
+                if not lo <= t < hi:
+                    continue
+                key = (e['type'][0], e['abilityGameID'])
+                if e['type'] == 'damage':
+                    prev = last.get(key)
+                    last[key] = t
+                    if prev is not None and t - prev < 1.5:
+                        continue
+                cnt[key] += 1
+                tail = L.tail.get(seg)
+                occ[(key, cnt[key])].append((t - L.zero[seg], (t - tail[1]) if tail else None, tail is not None and t >= tail[0]))
+        start = []
+        end = []
+        for (key, n), v in occ.items():
+            if len(v) != len(LOGS):
+                continue
+            a = [x[0] for x in v]
+            if all(not x[2] for x in v):
+                start.append((max(a) - min(a), statistics.median(a), key, n))
+            elif all(x[2] for x in v):
+                b = [x[1] for x in v]
+                end.append((max(b) - min(b), statistics.median(b), key, n))
+        start.sort(key=lambda r: r[1])
+        # 首領讀條（b）與打到隊員的傷害（d，第 n 下；普攻不列）分開印。次數或順序不固定的招式（例如 P4 的行動／靜止命令、普攻）第 n 下對不上是正常的。
+        for kind, what in (('b', '首領讀條'), ('d', '傷害（第 n 下，不含普攻）')):
+            rows = [r for r in start if r[2][0] == kind and r[2][1] not in AUTOS[seg]]
+            big = [r for r in rows if r[0] > 1.0]
+            err('// 對齊 %s %s：以零點對齊、15 場都有的 %d 項，各場的差 %.2f 秒以內的 %d 項（最大 %.2f）%s' % (
+                SEG_LABEL[seg], what, len(rows), 1.0, len(rows) - len(big), max((r[0] for r in rows if r[0] <= 1.0), default=0),
+                ('；超過 1 秒的 %d 項：%s' % (len(big), '、'.join('%d#%d（%.2f 秒，差 %.2f）' % (k[1], n, md, sp) for sp, md, k, n in big)))
+                if big else ''))
+        if end:
+            err('// 對齊 %s：段尾對齊的 %d 項，各場的差最大 %.2f 秒（%s）' % (
+                SEG_LABEL[seg], len(end), max(r[0] for r in end), '、'.join('%s%d#%d 段尾前 %.2f' % (k[0], k[1], n, -md) for sp, md, k, n in sorted(end, key=lambda r: r[1]))))
+
+
+_align_report()
 
 
 def aname(a):
-    if a in P1_NAMES:
-        return P1_NAMES[a]
+    if a in NAMES:
+        return NAMES[a]
     for X in LOGS:
         if X.ab.get(a):
             return X.ab[a]
@@ -421,73 +648,57 @@ def aname(a):
 
 
 # ── 招式 ──
-SEEN = collections.defaultdict(set)
-CNT = collections.Counter()
-for k, L in enumerate(LOGS):
-    for e in L.ev:
-        if e['type'] != 'damage' or e.get('targetID') not in L.js or L.player_src(e.get('sourceID')) is not None or e.get('tick'):
-            continue
-        if L.seg_of(e) is None:
-            continue
-        SEEN[e['abilityGameID']].add(k)
-        CNT[e['abilityGameID']] += 1
-auto_list = sorted(a for a, ks in SEEN.items() if len(ks) >= 2 and a not in EXCLUDED)
-err('// P1 自動挑出的招式（至少 2 場，不含 EXCLUDED）：%s' % ' '.join(map(str, auto_list)))
-if set(auto_list) != set(P1_ABILITIES):
-    err('//   和 P1_ABILITIES 不同（仍用 P1_ABILITIES）：只在 P1_ABILITIES %s；只在自動清單 %s' % (
-        sorted(set(P1_ABILITIES) - set(auto_list)), sorted(set(auto_list) - set(P1_ABILITIES))))
-for a in sorted(SEEN):
-    err('//   %6d %-22s %2d 場 %4d 下%s' % (a, aname(a), len(SEEN[a]), CNT[a],
-                                       '（不收：慢場）' if a in EXCLUDED else '' if a in P1_ABILITIES else '（不收）'))
-WANT = set(P1_ABILITIES)
+# 各階段自動挑出（15 場裡至少 2 場、非持續傷害、打到隊員）的清單，和手寫的 PHASE_ABILITIES 比對。
+P1_SET = set(P1_ABILITIES)
+for ph in PHASES:
+    SEEN = collections.defaultdict(set)
+    CNT = collections.Counter()
+    for k, L in enumerate(LOGS):
+        for e in L.ev:
+            if e['type'] != 'damage' or e.get('targetID') not in L.js or L.player_src(e.get('sourceID')) is not None or e.get('tick'):
+                continue
+            s = L.seg_of(e)
+            if s is None or PHASE_OF[s] != ph:
+                continue
+            SEEN[e['abilityGameID']].add(k)
+            CNT[e['abilityGameID']] += 1
+    hand = set(PHASE_ABILITIES[ph])
+    excl = PHASE_EXCLUDED[ph]
+    auto_list = sorted(a for a, ks in SEEN.items() if len(ks) >= 2 and a not in excl)
+    err('// %s 自動挑出的招式（至少 2 場，不含不收的）：%s' % (ph, ' '.join(map(str, auto_list))))
+    if set(auto_list) != hand:
+        err('//   和手寫清單不同（仍用手寫清單）：只在手寫清單 %s；只在自動清單 %s' % (sorted(hand - set(auto_list)), sorted(set(auto_list) - hand)))
+    else:
+        err('//   和手寫清單相同')
+    for a in sorted(SEEN):
+        err('//   %6d %-22s %2d 場 %4d 下%s' % (a, aname(a), len(SEEN[a]), CNT[a],
+                                           ('（不收：%s）' % excl[a]) if a in excl else '' if a in hand else '（不收）'))
+
+
+def wanted(a, seg):
+    """這一段的這一招要不要收：在該階段的清單裡；P1 的招式只用 P1 的樣本（P1 的數值不變）。"""
+    ph = PHASE_OF[seg]
+    return a in PHASE_ABILITIES[ph] and (ph == 'P1' or a not in P1_SET)
+
+
+WANT = set().union(*map(set, PHASE_ABILITIES.values()))
 samples = []  # (log, e, 目標狀態, 首領狀態, 段, 全部敵人狀態)
-ALLHITS = []  # 招式的全部命中（含被護盾整個吸收、沒有 unmitigatedAmount 的），分辨單吃或和隊員一起吃用
+ALLHITS = []  # 招式的全部命中（含被護盾整個吸收、沒有 unmitigatedAmount 的），分辨單吃或和隊員一起吃、算分攤人數用
 for L in LOGS:
     for e, tst, bst, seg, ball in L.hits():
-        if e['abilityGameID'] in WANT and not e.get('tick'):
+        if not wanted(e['abilityGameID'], seg):
+            continue
+        if not e.get('tick'):
             ALLHITS.append((L, e))
-        if e['abilityGameID'] in WANT and e.get('unmitigatedAmount', 0) > 0:
+        if e.get('unmitigatedAmount', 0) > 0:
             samples.append((L, e, tst, bst, seg, ball))
-# 未減傷的比例不收「目標身上帶著先前另一下留下的水屬性耐性大幅降低（1025）」的樣本〔FF Logs〕：
-# 這個狀態放大的是魔法（水屬性）招式的 unmitigatedAmount 本身（multiplier 不變），例如看不見的萬變水波打 MT（剛吃完流體強襲）時約 2.2 倍血量，
-# 沒有這個狀態的坦克約 0.25 倍。模擬自己處理這個狀態（TeaP1.cs：模擬的 401，有無敵時觸發死而不僵，沒有時陣亡），這裡只收一般的傷害。
-ratio = collections.defaultdict(lambda: {'T': [], 'N': []})
-WATER_SKIP = collections.Counter()
-for L, e, tst, bst, seg, ball in samples:
-    if L.water_vuln(e):
-        WATER_SKIP[e['abilityGameID']] += 1
-        continue
-    ratio[e['abilityGameID']]['T' if L.tank(e['targetID']) else 'N'].append(e['unmitigatedAmount'] / e['targetResources']['maxHitPoints'])
-err('// 帶著水屬性耐性大幅降低、不算比例的樣本：%s' % ('、'.join('%d×%d' % kv for kv in sorted(WATER_SKIP.items())) or '—'))
-both = [statistics.median(r['N']) / statistics.median(r['T']) for a, r in ratio.items() if r['N'] and r['T']]
-NT_RATIO = sum(both) / len(both)
-err('// 非坦克÷坦克的比例：%.3f（%d 招的平均）' % (NT_RATIO, len(both)))
-ABIL = {}
-for a in sorted(WANT):
-    r = ratio.get(a)
-    if not r:
-        err('// WARNING 招式 %d 沒有樣本' % a)
-        continue
-    n = statistics.median(r['N']) if r['N'] else None
-    t = statistics.median(r['T']) if r['T'] else None
-    note = []
-    if n is None:
-        n = t * NT_RATIO
-        note.append('非坦克〔推論〕＝坦克 × %.3f' % NT_RATIO)
-    if t is None:
-        t = n / NT_RATIO
-        note.append('坦克〔推論〕＝非坦克 ÷ %.3f' % NT_RATIO)
-    if WATER_SKIP[a]:
-        note.append('不算帶著水屬性耐性大幅降低的 %d 筆' % WATER_SKIP[a])
-    ABIL[a] = dict(n=n, t=t, kind=None, ignore=False, note=note, base=list(note), cn=len(r['N']), ct=len(r['T']), tp=None)
-# 坦克單獨吃與和隊員一起吃（同絕伊甸；兩邊各至少 5 筆、中位數差 1.5 倍以上才分開）
-# 和絕伊甸不同：同一次有沒有隊員一起被打到，用全部的命中判斷（含被護盾整個吸收的）。只用有樣本的命中時，
-# 全體技能（苦痛之手、離別之手）裡非坦克整個被盾吸收的那幾次會被誤判成坦克單吃〔FF Logs〕。
+
+# 同一下被打到的人數（同一招、相隔不到 0.3 秒算同一下；含被護盾整個吸收、無敵的）：分攤的單吃量用。
 _byhit = collections.defaultdict(list)
 for L, e in ALLHITS:
     _byhit[(id(L), e['abilityGameID'])].append((L, e))
-_alone = collections.defaultdict(list)
-_withp = collections.defaultdict(list)
+HIT_CLUSTERS = []  # [(L, [事件…])]
+PEOPLE = {}        # id(事件) → 同一下被打到的人數
 for (_, a), xs in _byhit.items():
     xs.sort(key=lambda x: x[1]['timestamp'])
     cl = []
@@ -497,13 +708,128 @@ for (_, a), xs in _byhit.items():
         else:
             cl.append([x])
     for c in cl:
-        tanks = [e for L, e in c if L.tank(e['targetID'])]
-        party = len(tanks) < len(c)
-        for e in tanks:
-            if not e.get('unmitigatedAmount') or L.water_vuln(e):
-                continue
-            v = e['unmitigatedAmount'] / e['targetResources']['maxHitPoints']
-            (_withp if party else _alone)[a].append(v if party else v * len(tanks))
+        n = len({e['targetID'] for L, e in c})
+        for L, e in c:
+            PEOPLE[id(e)] = n
+        HIT_CLUSTERS.append((c[0][0], [e for L, e in c]))
+
+# 未減傷的比例不收「目標身上帶著先前另一下留下的水屬性耐性大幅降低（1025）」的樣本〔FF Logs〕：
+# 這個狀態放大的是魔法（水屬性）招式的 unmitigatedAmount 本身（multiplier 不變），例如看不見的萬變水波打 MT（剛吃完流體強襲）時約 2.2 倍血量，
+# 沒有這個狀態的坦克約 0.25 倍。模擬自己處理這個狀態（TeaP1.cs：模擬的 401，有無敵時觸發死而不僵，沒有時陣亡），這裡只收一般的傷害。
+WATER_SKIP = collections.Counter()
+
+
+def raw_ratio(L, e):
+    return e['unmitigatedAmount'] / e['targetResources']['maxHitPoints']
+
+
+# 正義衝擊狂潮：每一下的中位數 ÷ 第一下，(倍數 − 1) ÷ (n − 1) 的中位數＝每層增幅（坦克與非坦克一起，各下至少 5 筆才算）。
+_wave = collections.defaultdict(lambda: {'T': [], 'N': []})
+for L, e, tst, bst, seg, ball in samples:
+    if e['abilityGameID'] == CRASHING_WAVE and not L.water_vuln(e):
+        _wave[L.wave_of(e)]['T' if L.tank(e['targetID']) else 'N'].append(raw_ratio(L, e))
+_steps = []
+for role in ('T', 'N'):
+    base = _wave[1][role]
+    if len(base) < 5:
+        continue
+    b = statistics.median(base)
+    for n in sorted(_wave):
+        if n >= 2 and len(_wave[n][role]) >= 5:
+            _steps.append((statistics.median(_wave[n][role]) / b - 1) / (n - 1))
+CRASHING_STEP = round(statistics.median(_steps), 2) if _steps else 0.0
+err('// 正義衝擊狂潮：每一下的未減傷中位數（第 n 下：坦克、非坦克）%s' % '、'.join(
+    '%d：%s／%s' % (n, '%.3f' % statistics.median(_wave[n]['T']) if _wave[n]['T'] else '—', '%.3f' % statistics.median(_wave[n]['N']) if _wave[n]['N'] else '—')
+    for n in sorted(_wave)))
+err('//   每層增幅 %.2f（%d 個估計的中位數 %.4f）' % (CRASHING_STEP, len(_steps), statistics.median(_steps) if _steps else 0))
+
+ratio = collections.defaultdict(lambda: {'T': [], 'N': []})
+for L, e, tst, bst, seg, ball in samples:
+    a = e['abilityGameID']
+    if L.water_vuln(e):
+        WATER_SKIP[a] += 1
+        continue
+    v = raw_ratio(L, e)
+    if a in SHARED:
+        v *= PEOPLE.get(id(e), 1)
+    if a == CRASHING_WAVE:
+        v /= 1 + CRASHING_STEP * (L.wave_of(e) - 1)
+    ratio[a]['T' if L.tank(e['targetID']) else 'N'].append(v)
+err('// 帶著水屬性耐性大幅降低、不算比例的樣本：%s' % ('、'.join('%d×%d' % kv for kv in sorted(WATER_SKIP.items())) or '—'))
+both = [statistics.median(r['N']) / statistics.median(r['T']) for a, r in ratio.items() if r['N'] and r['T'] and a in P1_SET]
+NT_RATIO = sum(both) / len(both)
+err('// 非坦克÷坦克的比例（P1）：%.3f（%d 招的平均）' % (NT_RATIO, len(both)))
+both_late = [statistics.median(r['N']) / statistics.median(r['T']) for a, r in ratio.items()
+             if a not in P1_SET and len(r['N']) >= MIN_SIDE and len(r['T']) >= MIN_SIDE]
+NT_RATIO_LATE = sum(both_late) / len(both_late)
+err('// 非坦克÷坦克的比例（P2～P4，兩邊各至少 %d 筆）：%.3f（%d 招的平均）' % (MIN_SIDE, NT_RATIO_LATE, len(both_late)))
+ABIL = {}
+for a in sorted(WANT):
+    r = ratio.get(a)
+    if not r:
+        err('// WARNING 招式 %d 沒有樣本' % a)
+        continue
+    late = a not in P1_SET
+    least = MIN_SIDE if late else 1
+    nt = NT_RATIO_LATE if late else NT_RATIO
+    n = statistics.median(r['N']) if len(r['N']) >= least else None
+    t = statistics.median(r['T']) if len(r['T']) >= least else None
+    if n is None and t is None:
+        err('// WARNING 招式 %d 兩邊的樣本都少於 %d 筆' % (a, least))
+        continue
+    note = []
+    if a in SHARED:
+        note.append('分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）')
+    if a == CRASHING_WAVE:
+        note.append('第一下的量（第 n 下 × (1 + CrashingWaveStep × (n − 1))，各下的樣本先換算回第一下）')
+    if n is None:
+        n = t * nt
+        note.append('非坦克〔推論〕＝坦克 × %.3f%s' % (nt, '（非坦克樣本只有 %d 筆）' % len(r['N']) if r['N'] else ''))
+    if t is None:
+        t = n / nt
+        note.append('坦克〔推論〕＝非坦克 ÷ %.3f%s' % (nt, '（坦克樣本只有 %d 筆）' % len(r['T']) if r['T'] else ''))
+    if WATER_SKIP[a]:
+        note.append('不算帶著水屬性耐性大幅降低的 %d 筆' % WATER_SKIP[a])
+    ABIL[a] = dict(n=n, t=t, kind=None, ignore=False, note=note, base=list(note), cn=len(r['N']), ct=len(r['T']), tp=None)
+# 同一個編號在幾個階段都有時，各階段的中位數（看數值是否一致；P1 的招式只用 P1 的樣本，其他合併）。
+# 這裡另外收各階段的樣本（含 P1 招式在其他階段的），只印出來比對。
+for a in sorted(ABIL):
+    phs = [ph for ph in PHASES if a in PHASE_ABILITIES[ph]]
+    if len(phs) > 1:
+        parts = []
+        for ph in phs:
+            rr = collections.defaultdict(list)
+            for L in LOGS:
+                for e in L.ev:
+                    if e['type'] != 'damage' or e.get('tick') or e.get('abilityGameID') != a or e.get('targetID') not in L.js:
+                        continue
+                    if not e.get('unmitigatedAmount') or L.player_src(e.get('sourceID')) is not None:
+                        continue
+                    s = L.seg_of(e)
+                    if s is None or PHASE_OF[s] != ph or L.water_vuln(e):
+                        continue
+                    v = raw_ratio(L, e) * (PEOPLE.get(id(e), 1) if a in SHARED else 1)
+                    rr['T' if L.tank(e['targetID']) else 'N'].append(v)
+            parts.append('%s 坦克 %s 非坦克 %s' % (ph, '%.4f(%d)' % (statistics.median(rr['T']), len(rr['T'])) if rr['T'] else '—',
+                                               '%.4f(%d)' % (statistics.median(rr['N']), len(rr['N'])) if rr['N'] else '—'))
+        err('// 招式 %d %s 出現在 %s：%s；用 %s' % (a, aname(a), '、'.join(phs), '；'.join(parts),
+                                            'P1 的樣本' if a in P1_SET else '合併的樣本'))
+# 坦克單獨吃與和隊員一起吃（同絕伊甸；兩邊各至少 5 筆、中位數差 1.5 倍以上才分開）。分攤與正義衝擊狂潮另外處理，不分開。
+# 和絕伊甸不同：同一次有沒有隊員一起被打到，用全部的命中判斷（含被護盾整個吸收的）。只用有樣本的命中時，
+# 全體技能（苦痛之手、離別之手）裡非坦克整個被盾吸收的那幾次會被誤判成坦克單吃〔FF Logs〕。
+_alone = collections.defaultdict(list)
+_withp = collections.defaultdict(list)
+for L, c in HIT_CLUSTERS:
+    a = c[0]['abilityGameID']
+    if a in SHARED or a == CRASHING_WAVE:
+        continue
+    tanks = [e for e in c if L.tank(e['targetID'])]
+    party = len(tanks) < len(c)
+    for e in tanks:
+        if not e.get('unmitigatedAmount') or L.water_vuln(e):
+            continue
+        v = e['unmitigatedAmount'] / e['targetResources']['maxHitPoints']
+        (_withp if party else _alone)[a].append(v if party else v * len(tanks))
 for a, A in ABIL.items():
     if len(_alone[a]) >= 5 and len(_withp[a]) >= 5:
         ma, mw = statistics.median(_alone[a]), statistics.median(_withp[a])
@@ -512,6 +838,7 @@ for a, A in ABIL.items():
             A['tp'] = mw
             A['base'].append('坦克單獨吃 %d 筆（兩位坦克一起吃時 × 人數）、和隊員一起吃 %d 筆（%.4f）分開算' % (len(_alone[a]), len(_withp[a]), mw))
             A['note'] = list(A['base'])
+            err('// 招式 %d %s：坦克單獨吃 %.4f（%d 筆）、和隊員一起吃 %.4f（%d 筆），分開算' % (a, aname(a), ma, len(_alone[a]), mw, len(_withp[a])))
 
 
 def err_of(xs, kind, ignore):
@@ -555,6 +882,7 @@ decide_kinds(False)
 
 
 # 易傷：同絕伊甸，但類型不看名稱，物理、魔法兩類分別算（倍率 ÷ 不算易傷的預測，中位數；和 1 差不到 0.03 的當作 0）。
+# 繁中服分支（2026-12-19，P2～P4）：只用 P1 的樣本算（減傷表全場共用，P1 的數值與減傷表不變）；P2～P4 的易傷是機制的一部分，模擬自己處理。
 def _pred_wo(e, tst, bst, kind):
     A = ABIL[e['abilityGameID']]
     return predict(kind, tst - set(VULN_CAND), frozenset() if A['ignore'] else bst)
@@ -562,7 +890,8 @@ def _pred_wo(e, tst, bst, kind):
 
 VULN = {}
 for sid, name in sorted(VULN_CAND.items()):
-    hit = [(e, tst, bst) for L, e, tst, bst, seg, ball in samples if sid in tst and 'multiplier' in e and e['abilityGameID'] in ABIL]
+    hit = [(e, tst, bst) for L, e, tst, bst, seg, ball in samples
+           if PHASE_OF[seg] == 'P1' and sid in tst and 'multiplier' in e and e['abilityGameID'] in ABIL]
     pct = {}
     cnts = {}
     meds = {}
@@ -621,12 +950,16 @@ for L, e, tst, bst, seg, ball in samples:
         nm = lambda x: L.ab.get(1000000 + x, str(x))
         bad[(seg, e['abilityGameID'], round(m, 2), round(p, 2), tuple(sorted(nm(x) for x in tst if x in MITIGATION)),
              tuple(sorted(nm(x) for x in bst if x in MITIGATION)))] += 1
+# 繁中服分支（2026-12-19，P2～P4）：樣本含 P2～P4；資料檔開頭的「P1」比例只算 P1 兩段（和以前相同），另外列全部與各段。
+ALL_OK, ALL_TOT = ok, tot
+ok = SEG_OK['A'][0] + SEG_OK['B'][0]
+tot = SEG_OK['A'][1] + SEG_OK['B'][1]
 PCT = 100 * ok / tot
-err('// VALIDATION %d/%d = %.1f%% within ±0.03（P1）' % (ok, tot, PCT))
+err('// VALIDATION %d/%d = %.1f%% within ±0.03（P1）；全部 %d/%d = %.1f%%' % (ok, tot, PCT, ALL_OK, ALL_TOT, 100 * ALL_OK / ALL_TOT))
 for s in SEGS:
     o, t = SEG_OK[s]
     err('// VALIDATION %s %d/%d = %.1f%%' % (SEG_LABEL[s], o, t, 100 * o / max(1, t)))
-err('// 參考：首領身上的狀態改用「P1 全部敵人的聯集」時 %d/%d = %.1f%%' % (alt_ok, tot, 100 * alt_ok / tot))
+err('// 參考：首領身上的狀態改用「該段全部敵人的聯集」時 %d/%d = %.1f%%' % (alt_ok, ALL_TOT, 100 * alt_ok / ALL_TOT))
 for a, (o, t) in sorted(per.items()):
     err('//   %6d %-18s %d/%d' % (a, aname(a), o, t))
 FAILING = []
@@ -643,7 +976,7 @@ for k, v in sorted(bad.items(), key=lambda kv: (-abs(kv[0][2] - kv[0][3]) * kv[1
 # 表裡等級 80 的狀態在紀錄裡有沒有樣本
 for s in sorted(LV80 | {1176, 1219, 1826, 1934, 1873, 849, 3890, 299, 2618, 2619, 3003}):
     if s not in st_ok:
-        err('// 注意：減傷表的 %d %s 在 P1 的樣本裡沒有出現，沒有驗證' % (s, MITIGATION[s][4]))
+        err('// 注意：減傷表的 %d %s 在樣本裡沒有出現，沒有驗證' % (s, MITIGATION[s][4]))
 
 # ── 護盾量（同絕伊甸；15 場整場） ──
 SHIELD_ALL = collections.defaultdict(list)
@@ -686,9 +1019,74 @@ SHIELD_N = {sid: len(SHIELD_FULL[sid]) for sid in SHIELD_ALL}
 for sid in sorted(SHIELD):
     err('// 護盾 %5d %-28s 中位數 %6d 最大 %6d（用完 %d／全部 %d）' % (sid, SHIELD_NAME.get(sid, '?'), SHIELD[sid], max(SHIELD_ALL[sid]),
                                                            SHIELD_N[sid], len(SHIELD_ALL[sid])))
-KNOWN = set(MITIGATION) | set(SHIELD)
 
-# ── 出招間隔（同絕伊甸 P2～P5 的找法，兩段各自） ──
+# ── 持續回復的狀態圖示（15 場整場；只放圖示，回復量照紀錄的治療） ──
+_regen_apply = collections.Counter()
+_regen_ticks = collections.Counter()
+_regen_name = {}
+for L in LOGS:
+    for e in L.ev:
+        if e['type'] == 'applybuff' and e.get('targetID') in L.js and L.player_src(e.get('sourceID')) is not None:
+            sid = e['abilityGameID'] - 1000000
+            _regen_apply[sid] += 1
+            _regen_name[sid] = L.ab.get(e['abilityGameID'], str(sid))
+        elif e['type'] == 'heal' and e.get('tick') and e.get('targetID') in L.js:
+            _regen_ticks[e['abilityGameID'] - 1000000] += 1
+REGEN = {}
+for sid, n in sorted(_regen_apply.items()):
+    if sid in MITIGATION or sid in SHIELD or sid in RAID_BUFF_STATUS or sid in REGEN_EXCLUDED:
+        continue
+    if _regen_ticks[sid] >= REGEN_MIN_TICKS and _regen_ticks[sid] / n >= REGEN_MIN_RATIO:
+        REGEN[sid] = _regen_name[sid]
+for sid, nm in REGEN_EXTRA.items():
+    REGEN.setdefault(sid, nm)
+err('// 持續回復的狀態圖示：%s' % '、'.join('%d %s（施加 %d 次、%d 跳）' % (s, REGEN[s], _regen_apply[s], _regen_ticks[s]) for s in sorted(REGEN)))
+for sid in sorted(RAID_BUFF_STATUS):
+    err('// 團輔狀態 %5d %-16s 隊員施加 %d 次' % (sid, RAID_BUFF_STATUS[sid], sum(
+        1 for L in LOGS for e in L.ev if e['type'] in ('applybuff', 'applydebuff') and e['abilityGameID'] == 1000000 + sid
+        and L.player_src(e.get('sourceID')) is not None)))
+for aid in sorted(RAID_BUFF_CASTS):
+    err('// 團輔施放 %6d %-16s %d 次' % (aid, RAID_BUFF_CASTS[aid], sum(
+        1 for L in LOGS for e in L.ev if e['type'] == 'cast' and e.get('abilityGameID') == aid and e.get('sourceID') in L.js)))
+ICON = set(RAID_BUFF_STATUS) | set(REGEN)
+assert not (ICON & (set(MITIGATION) | set(SHIELD))), '只放圖示的狀態出現在減傷表或護盾表'
+KNOWN = set(MITIGATION) | set(SHIELD) | ICON
+
+# ── 非最終審判的持續傷害（P2）：Combined DoTs 裡、目標身上有非最終審判時的每一跳 ──
+NISI_DOT = {'T': [], 'N': []}
+_nisi_out = 0
+for L in LOGS:
+    win = collections.defaultdict(list)
+    open_ = {}
+    for e in L.ev:
+        sid = e.get('abilityGameID', 0) - 1000000
+        if sid not in NISI:
+            continue
+        k = (e.get('targetID'), sid)
+        if e['type'] in ('applydebuff', 'refreshdebuff'):
+            open_.setdefault(k, L.F(e))
+        elif e['type'] == 'removedebuff' and k in open_:
+            win[k[0]].append((open_.pop(k), L.F(e)))
+    for k, a in open_.items():
+        win[k[0]].append((a, 1e18))
+    lo, hi = L.rng['P2']
+    for e in L.ev:
+        if e['type'] != 'damage' or not e.get('tick') or e.get('abilityGameID') != COMBINED_DOTS or e.get('targetID') not in L.js:
+            continue
+        t = L.F(e)
+        if not lo <= t < hi or 'targetResources' not in e:
+            continue
+        if any(a <= t <= r + 0.05 for a, r in win.get(e['targetID'], ())):
+            v = (e.get('amount', 0) + e.get('absorbed', 0) + e.get('overkill', 0)) / e['targetResources']['maxHitPoints']
+            NISI_DOT['T' if L.tank(e['targetID']) else 'N'].append(v)
+        else:
+            _nisi_out += 1
+NISI_T = statistics.median(NISI_DOT['T'])
+NISI_N = statistics.median(NISI_DOT['N'])
+err('// 非最終審判的持續傷害（每一跳，最大血量比例的中位數）：坦克 %.4f（%d 跳）、非坦克 %.4f（%d 跳）；P2 身上沒有非最終審判的 Combined DoTs %d 跳（不算）' % (
+    NISI_T, len(NISI_DOT['T']), NISI_N, len(NISI_DOT['N']), _nisi_out))
+
+# ── 出招間隔（同絕伊甸 P2～P5 的找法，各段各自；P2～P4 目前不綁定，只印出來） ──
 ANCHOR_WINDOW = 2.0
 HITGAP_LO = 0.3
 HITGAP_HI = 3.0
@@ -696,7 +1094,7 @@ HIT_COUNTS = {}
 
 
 def seg_hit_times(L, seg):
-    want = set(ABIL) - set(AUTOS[seg])
+    want = {a for a in ABIL if a in PHASE_ABILITIES[PHASE_OF[seg]]} - set(AUTOS[seg])
     return sorted(L.Tz(e, seg, L.eff(e)) for e in L.ev if e['type'] == 'damage' and not e.get('tick') and e.get('targetID') in L.js
                   and L.player_src(e.get('sourceID')) is None and e.get('abilityGameID') in want and L.seg_of(e, L.eff(e)) == seg)
 
@@ -713,6 +1111,9 @@ for seg in SEGS:
     HIT_GAP[seg] = round((lo + hi) / 2, 2)
     err('// %s 出招間隔：模擬範圍內 %d 個間隔在 [%.1f, %.1f] 秒（%s）；最寬的空白 %.2f～%.2f，中點 %.2f' % (
         SEG_LABEL[seg], len(gaps), HITGAP_LO, HITGAP_HI, ' '.join('%.2f' % g for g in sorted(gaps)), lo, hi, HIT_GAP[seg]))
+    if seg not in ANCHOR_SEGS:
+        # P2～P4 不綁定（HitStarts 空）：出招間隔只給執行時的出招計數用，不檢查各場次數是否相同
+        continue
     # 檢查：15 場在模擬範圍內的出招次數要相同，綁定的第幾次才對得上
     counts = collections.Counter()
     for L in LOGS:
@@ -751,18 +1152,28 @@ def mode(xs):
 
 
 def build_seg(R, SL, seg):
-    """一組配置那一場一段的計畫（時間以該段零點起算）。"""
+    """一組配置那一場一段的計畫（時間以該段零點起算；段尾對齊的段落在分界之後從段尾倒算，見 Log.Tm）。
+    計畫項目：[At, 來源, 對象, 狀態, 秒數, Buster, key, 護盾量, 零點前已吸收, 移除時間, 紀錄的附加時間, 零點時已生效]。
+    秒數用紀錄的時間差（段尾對齊時，分界前後的對應時間不連續，不能用對應後的時間相減）。"""
     span = R.span[seg]
     lo, hi = R.rng[seg]
     first_seg = seg == 'A'
+    enemy = SEG_ENEMY[seg]
+    nd = [0]  # 段尾對齊時不收的項目數（狀態、治療、演出）
     plan = []
     pending = {}
     absorbed = {}
 
-    def add_plan(at, src, tgt, sid, dur, key):
-        plan.append([max(0.0, at) if first_seg else at, SL[src], tgt, sid, dur, 0, key, 0, 0, None])
+    def add_plan(at, src, tgt, sid, dur, key, raw):
+        plan.append([max(0.0, at) if first_seg else at, SL[src], tgt, sid, dur, 0, key, 0, 0, None, raw, False])
         pending[key] = len(plan) - 1
         absorbed[key] = [0, None, 0]
+
+    def close(k, f):
+        """項目 k 在紀錄時間 f 結束：秒數＝紀錄的時間差，扣掉 P1A 開怪前被截掉的部分（和原本以對應時間相減的結果相同）。"""
+        p = plan[k]
+        if p[4] is None:
+            p[4] = (f - p[10]) - (p[0] - R.Tm(p[10], seg))
 
     if first_seg:
         for e in R.ev:
@@ -771,7 +1182,7 @@ def build_seg(R, SL, seg):
                     sid = a['ability'] - 1000000
                     src = R.player_src(a['source'])
                     if sid in KNOWN and src in SL and e['sourceID'] in SL:
-                        add_plan(0.0, src, SL[e['sourceID']], sid, None, (e['sourceID'], sid, a['source']))
+                        add_plan(0.0, src, SL[e['sourceID']], sid, None, (e['sourceID'], sid, a['source']), R.zero[seg])
     for e in R.ordered:
         t = e['type']
         tt = R.Tz(e, seg)
@@ -793,8 +1204,8 @@ def build_seg(R, SL, seg):
         key = (tgt, sid, rsrc)
         if t.startswith('remove'):
             k = pending.pop(key, None)
-            if k is not None and plan[k][4] is None:
-                plan[k][4] = tt - plan[k][0]
+            if k is not None:
+                close(k, R.F(e))
             v = absorbed.pop(key, None)
             if k is not None and sid in SHIELD and v and v[0] > 0 and v[1] == e['timestamp']:
                 plan[k][7] = v[0]
@@ -807,17 +1218,19 @@ def build_seg(R, SL, seg):
             continue
         if tgt in SL:
             ti = SL[tgt]
-        elif R.gid.get(tgt) in P1_ENEMIES:
-            ti = -1
+        elif R.gid.get(tgt) in enemy:
+            ti = enemy[R.gid[tgt]]
         else:
             continue
         k = pending.pop(key, None)
-        if k is not None and plan[k][4] is None:
-            plan[k][4] = tt - plan[k][0]
         if k is not None:
+            close(k, R.F(e))
             plan[k][9] = tt
+        if R.dropped(R.F(e), seg):
+            nd[0] += 1
+            continue
         dur = e.get('duration')
-        add_plan(tt, src, ti, sid, (dur / 1000.0 if (sid in SHIELD and dur) else None), key)
+        add_plan(tt, src, ti, sid, (dur / 1000.0 if (sid in SHIELD and dur) else None), key, R.F(e))
         if not (sid in SHIELD and dur):
             plan[-1][4] = None
     for k, i in pending.items():
@@ -833,8 +1246,7 @@ def build_seg(R, SL, seg):
             end = p[0] + p[4]
             if end <= 0 or (p[9] is not None and p[9] <= 0):
                 continue
-            kept.append([0.0, p[1], p[2], p[3], end, 0, p[6], max(0, p[7] - p[8]) if p[7] > 0 else 0, 0, None])
-            carried += 1
+            kept.append([0.0, p[1], p[2], p[3], end, 0, p[6], max(0, p[7] - p[8]) if p[7] > 0 else 0, 0, None, p[10], True])
         plan[:] = kept
     else:
         maxdur = collections.defaultdict(float)
@@ -853,12 +1265,15 @@ def build_seg(R, SL, seg):
                 p[4] = maxdur[p[3]]
     seen = set()
     S = []
-    for p in sorted(plan, key=lambda p: (p[0], p[1], p[2], p[3])):
+    # 零點時已生效的狀態排在最前面（At 都是 0）：執行時接續上一段時跳過前 CarriedCount 項（上一段已經放過）
+    for p in sorted(plan, key=lambda p: (p[0], not p[11], p[1], p[2], p[3])):
         k = (round(p[0], 2), p[1], p[2], p[3])
         if k in seen:
             continue
         seen.add(k)
         S.append(p)
+    carried = sum(1 for p in S if p[11])
+    assert all(p[11] for p in S[:carried]), '零點時已生效的狀態沒有排在最前面'
     # 治療
     H = []
     for e in R.ev:
@@ -866,6 +1281,9 @@ def build_seg(R, SL, seg):
             continue
         f = R.F(e)
         if not lo <= f < hi:
+            continue
+        if R.dropped(f, seg):
+            nd[0] += 1
             continue
         tt = R.Tz(e, seg)
         if first_seg:
@@ -879,7 +1297,7 @@ def build_seg(R, SL, seg):
     H.sort(key=lambda h: (h[0], h[1], h[2]))
     # 出招
     hits = []
-    want = set(ABIL) - set(AUTOS[seg])
+    want = set(ABIL) - set(AUTOS[seg]) if seg in ANCHOR_SEGS else set()  # P2～P4 不綁定〔自訂〕
     for e in sorted((e for e in R.ev if e['type'] == 'damage' and not e.get('tick')), key=R.eff):
         if e.get('targetID') not in SL or R.player_src(e.get('sourceID')) is not None:
             continue
@@ -904,14 +1322,22 @@ def build_seg(R, SL, seg):
         if e['type'] != 'cast' or e.get('sourceID') not in SL:
             continue
         f = R.F(e)
-        if not lo <= f < hi or R.ab.get(e['abilityGameID']) not in names:
+        if not lo <= f < hi:
             continue
+        if R.ab.get(e['abilityGameID']) not in names and e['abilityGameID'] not in RAID_BUFF_CASTS:
+            continue
+        if R.dropped(f, seg):
+            nd[0] += 1
+            continue
+        tg = R.actors.get(e.get('targetID'))
+        if e['abilityGameID'] in RAID_BUFF_CASTS and tg is not None and tg['type'] == 'Pet':
+            continue  # 團輔的施放對象是寵物或召喚物：略過
         tt = R.Tz(e, seg)
         if first_seg:
             tt = max(0.0, tt)
         C.append((tt, SL[e['sourceID']], e['abilityGameID'], SL.get(e.get('targetID'), -1)))
     C.sort()
-    return dict(S=S, H=H, C=C, hits=hits, carried=carried)
+    return dict(S=S, H=H, C=C, hits=hits, carried=carried, dropped=nd[0])
 
 
 # ── 配置 ──
@@ -934,7 +1360,11 @@ for name, R in LINEUP_LOG.items():
         err('//   %s：長度 %.2f 秒；出招 %d 次；狀態 %d（綁定 %d、對首領 %d%s）、演出 %d、治療 %d（綁定 %d）' % (
             SEG_LABEL[seg], R.span[seg], len(P['hits']), len(P['S']), ns, sum(p[2] == -1 for p in P['S']),
             ('、零點時已生效 %d' % P['carried']) if seg != 'A' else '', len(P['C']), len(P['H']), nh))
-        err('//     出招（結算）%s' % ' '.join('%.2f' % h[1] for h in P['hits']))
+        if seg in R.tail:
+            err('//     段尾對齊：紀錄的段長 %.2f、模擬 %.2f；分界在紀錄的 %.2f 秒（模擬 %.2f）；分界前對到模擬段尾的項目不收 %d 項' % (
+                R.length[seg], R.span[seg], R.tail[seg][0] - R.zero[seg], R.Tm(R.tail[seg][0], seg), P['dropped']))
+        if seg in ANCHOR_SEGS:
+            err('//     出招（結算）%s' % ' '.join('%.2f' % h[1] for h in P['hits']))
 
 # ── 練習者的治療量（15 場整場） ──
 PHEAL = collections.defaultdict(lambda: collections.defaultdict(list))
@@ -982,23 +1412,32 @@ def f4(x):
     return '%.4f' % x
 
 
-O = ['// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-19，絕亞首領傷害 P1），請不要手動修改數值。',
+O = ['// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-19，絕亞首領傷害 P1～P4），請不要手動修改數值。',
      '// 來源〔FF Logs〕：招式傷害、護盾量、練習者的治療量取 %d 場 7.3 絕亞通關紀錄；五組假隊友配置（A～E）的職業、血量上限與計畫各取其中一場。' % len(LOGS),
      '// 減傷表的原始值寫在產生器裡〔攻略〕（等級 80 的技能說明），執行時不讀遊戲資料。資料只有職業與小隊位置，不含玩家名稱。',
-     '// 驗證：減傷表算出的倍率和紀錄的 multiplier 差在 ±0.03 以內的比例，P1 %.1f%%（%d／%d）；%s。' % (
-         PCT, ok, tot, '、'.join('%s %.1f%%（%d／%d）' % ('P1' + s,100 * SEG_OK[s][0] / max(1, SEG_OK[s][1]), SEG_OK[s][0], SEG_OK[s][1]) for s in SEGS)),
+     '// 驗證：減傷表算出的倍率和紀錄的 multiplier 差在 ±0.03 以內的比例，P1 %.1f%%（%d／%d）；%s；全部 %.1f%%（%d／%d）。' % (
+         PCT, ok, tot, '、'.join('%s %.1f%%（%d／%d）' % (SEG_FIELD[s], 100 * SEG_OK[s][0] / max(1, SEG_OK[s][1]), SEG_OK[s][0], SEG_OK[s][1]) for s in SEGS),
+         100 * ALL_OK / ALL_TOT, ALL_OK, ALL_TOT),
      '// 位置：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4。',
      '// 時間：P1A 以開怪起算（各場用第一次流體擺動對齊模擬的 %.2f 秒〔推論〕），P1B 以限制器減檔起算（紀錄＝正義飛踢 − %.2f 秒）。' % (FLUID_SWING_SIM, LC_BEFORE_JK),
      '// 紀錄裡活水倒得比模擬慢的場次，P1A 在模擬的限制器減檔（68.69 秒）之後還有項目；照紀錄的時間保留，執行時到限制器減檔就停止 P1A，不會放。',
+     '// P2 以正義飛踢的 cast 起算，P3 以時間停止開始讀條起算，P4 以終審判決開始讀條 − %.2f 秒起算（模擬的 P4 零點）。' % VERDICT_CAST_SIM,
+     '// P2、P3 段尾對齊〔推論〕：各場段長不同（P2 %.2f～%.2f、P3 %.2f～%.2f 秒，模擬 %.2f、%.2f），段尾那一小段（P2：兩隻首領都不可選中之後；' % (
+         min(L.length['P2'] for L in LOGS), max(L.length['P2'] for L in LOGS), min(L.length['P3'] for L in LOGS), max(L.length['P3'] for L in LOGS),
+         SIM_P2_LEN, SIM_P3_LEN),
+     '// P3：殘暴正義號不可選中 + %.1f 秒與至尊亞歷山大不可選中 − %.1f 秒較晚的那一個之後）從段尾倒算；之前以零點起算，對到模擬段尾那一小段的項目不收。' % (
+         P3_TAIL_AFTER_BRUTE, P3_TAIL_BEFORE_PRIME),
      'using System.Collections.Generic;', 'using Simulant.Content.U7a.Data;', 'using Simulant.Simulation.Incoming;', '',
      'namespace Simulant.Content.U5a.Data', '{',
-     '    /// <summary>絕亞 P1 的首領傷害資料（繁中服分支新增）。型別見 TeaIncomingTypes.cs 與 U7a 的 FruIncomingTypes.cs。</summary>',
+     '    /// <summary>絕亞 P1～P4 的首領傷害資料（繁中服分支新增）。型別見 TeaIncomingTypes.cs 與 U7a 的 FruIncomingTypes.cs。</summary>',
      '    internal static class TeaIncomingData', '    {',
      '        /// <summary>自然回復（Regeneration）在紀錄裡的技能編號；PlannedHeal.Ability 是這個值時，練習者本人的不放（改用外掛自己的自然回復）。</summary>',
      '        internal const uint RegenerationAbility = %d;' % REGENERATION, '',
      '        /// <summary>',
-     '        /// P1 每一招：未減傷傷害 ÷ 目標血量上限的中位數（非坦克、坦克，%d 場），物理或魔法（FF Logs 技能類型，用 multiplier 核對）。' % len(LOGS),
-     '        /// 不收慢場才有的招式（萬變水波第二輪 18469、濺開 18866、排水 18471、還原複雜度 18464）與 0 傷害（無敵、迴避）。',
+     '        /// P1～P4 每一招：未減傷傷害 ÷ 目標血量上限的中位數（非坦克、坦克，%d 場），物理或魔法（FF Logs 技能類型，用 multiplier 核對）。' % len(LOGS),
+     '        /// 不收慢場才有的招式（萬變水波第二輪 18469、濺開 18866、排水 18471、還原複雜度 18464）、只有失誤才會打到的招式與 0 傷害（無敵、迴避）。',
+     '        /// P1 的招式只用 P1 的樣本（數值和以前相同）；P2～P4 的招式一邊的樣本少於 %d 筆時，用另一邊 × 非坦克÷坦克的比例（%.3f）〔推論〕。' % (MIN_SIDE, NT_RATIO_LATE),
+     '        /// 分攤類（SharedAbilities）是一個人單吃的量；正義衝擊狂潮是第一下的量（第 n 下 × (1 + CrashingWaveStep × (n − 1))）。',
      '        /// IgnoresBossMitigation：紀錄裡首領身上的雪仇、牽制、昏亂不會減輕這一招〔FF Logs〕。',
      '        /// </summary>',
      '        internal static readonly Dictionary<uint, IncomingAbility> Abilities = new Dictionary<uint, IncomingAbility>', '        {']
@@ -1008,6 +1447,48 @@ for a in sorted(ABIL):
     O.append('            [%d] = new IncomingAbility(%s, %s, DamageKind.%s%s%s), // %s：樣本 非坦克 %d、坦克 %d%s' % (
         a, f4(A['n']), f4(A['t']), A['kind'], ', ignoresBossMitigation: true' if A['ignore'] else '',
         (', tankWithParty: %s' % f4(A['tp'])) if A['tp'] is not None else '', aname(a), A['cn'], A['ct'], ('；' + note) if note else ''))
+assert set(ABIL) <= set(NAMES), '有招式沒有中文名稱：%s' % sorted(set(ABIL) - set(NAMES))
+O += ['        };', '',
+      '        /// <summary>每一招的中文名稱（繁中客戶端的技能表〔記錄檔〕，見 Enums.cs；同一招在不同場合的用括號區分），執行時的傷害紀錄用。</summary>',
+      '        internal static readonly IReadOnlyDictionary<uint, string> Names = new Dictionary<uint, string>', '        {']
+for a in sorted(NAMES):
+    O.append('            [%d] = "%s",' % (a, NAMES[a]))
+O += ['        };', '',
+      '        /// <summary>',
+      '        /// 分攤類的招式：Abilities 的比例是一個人單吃的量（每人的比例 × 同一下被打到的人數的中位數），執行時 IncomingHit 的 shared 每人扣 1/n。',
+      '        /// 判斷：15 場裡每人的比例 × 人數大致固定〔FF Logs〕；群體斷罪 18573 照設計文件列入（每次 7～8 人，看不出比例關係）。',
+      '        /// </summary>',
+      '        internal static readonly HashSet<uint> SharedAbilities = new HashSet<uint> { %s };' % ', '.join('%d' % a for a in sorted(SHARED) if a in ABIL),
+      '',
+      '        /// <summary>正義衝擊狂潮（18551）每多一下增加的倍數：第 n 下＝第一下 × (1 + CrashingWaveStep × (n − 1))。%d 場各下中位數 ÷ 第一下的估計中位數〔FF Logs〕。</summary>' % len(LOGS),
+      '        internal const double CrashingWaveStep = %.2f;' % CRASHING_STEP,
+      '',
+      '        /// <summary>',
+      '        /// 非最終審判（P2）的持續傷害：每一跳 ÷ 目標血量上限的中位數（FF Logs 的 Combined DoTs，目標身上有 α／β／γ／δ 非最終審判時，含被吸收與溢出）。',
+      '        /// 坦克 %d 跳、非坦克 %d 跳〔FF Logs〕；物理或魔法看不出來，用魔法〔推論〕。每 3 秒一跳。' % (len(NISI_DOT['T']), len(NISI_DOT['N'])),
+      '        /// </summary>',
+      '        internal static readonly IncomingAbility NisiDot = new IncomingAbility(%s, %s, DamageKind.Magical);' % (f4(NISI_N), f4(NISI_T)),
+      '',
+      '        /// <summary>非最終審判每一跳的比例（非坦克，＝NisiDot.NonTank）。</summary>',
+      '        internal const double NisiDotFraction = %s;' % f4(NISI_N),
+      '',
+      '        /// <summary>團輔的技能編號（計畫的演出照紀錄放；施放對象是寵物或召喚物的不收）。</summary>',
+      '        internal static readonly HashSet<uint> RaidBuffCasts = new HashSet<uint>', '        {']
+for a in sorted(RAID_BUFF_CASTS):
+    O.append('            %d, // %s' % (a, RAID_BUFF_CASTS[a]))
+O += ['        };', '',
+      '        /// <summary>團輔的狀態：計畫裡只放圖示，不影響首領傷害（不在減傷表、護盾表裡）。</summary>',
+      '        internal static readonly HashSet<ushort> RaidBuffStatuses = new HashSet<ushort>', '        {']
+for s in sorted(RAID_BUFF_STATUS):
+    O.append('            %d, // %s' % (s, RAID_BUFF_STATUS[s]))
+O += ['        };', '',
+      '        /// <summary>',
+      '        /// 持續回復的狀態：計畫裡只放圖示（回復量照計畫的治療）。%d 場裡隊員施加、持續回復的跳數至少 %d、每次施加平均至少 %.0f 跳的狀態，加上 %s〔FF Logs〕。' % (
+          len(LOGS), REGEN_MIN_TICKS, REGEN_MIN_RATIO, '、'.join('%d %s' % kv for kv in sorted(REGEN_EXTRA.items()))),
+      '        /// </summary>',
+      '        internal static readonly HashSet<ushort> RegenStatuses = new HashSet<ushort>', '        {']
+for s in sorted(REGEN):
+    O.append('            %d, // %s' % (s, REGEN_ZH.get(s, REGEN[s])))
 O += ['        };', '',
       '        /// <summary>減傷表：狀態編號 → 物理、魔法減傷（0.10＝10%；負的是易傷）。數值照技能說明〔攻略〕，例外寫在各行的註解。</summary>',
       '        internal static readonly Dictionary<ushort, MitigationEntry> Mitigations = new Dictionary<ushort, MitigationEntry>', '        {']
@@ -1040,20 +1521,40 @@ for j in sorted(PHEAL):
 O += ['        };']
 
 
+SEG_TARGET = {
+    'A': 'Target −1＝P1 的敵人（活水、手、人偶、巡航驅逐者）',
+    'B': 'Target −1＝P1 的敵人（活水、手、人偶、巡航驅逐者）',
+    'P2': 'Target −1＝殘暴正義號、−2＝巡航驅逐者',
+    'P3': 'Target −1＝至尊亞歷山大（殘暴正義號、巡航驅逐者、真心身上的狀態也算在這裡〔自訂〕）',
+    'P4': 'Target −1＝完美亞歷山大',
+}
+
+
 def emit_phase(name, seg, LU):
     R = LU['R']
     P = LU['segs'][seg]
     hits = P['hits']
+    if seg in ANCHOR_SEGS:
+        head = '        /// 配置 %s 的 %s：那一場 %.2f 秒。出招 %d 次（綁定用，不含 Autos 的招式；和上一下相隔超過 HitGap 秒算下一次）。' % (
+            name, SEG_LABEL[seg], R.span[seg], len(hits))
+    else:
+        head = '        /// 配置 %s 的 %s：那一場 %.2f 秒%s。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。' % (
+            name, SEG_LABEL[seg], R.length[seg],
+            '（段尾對齊到模擬的 %.2f 秒；分界在紀錄的 %.2f 秒，之前對到模擬段尾的 %d 項不收）' % (
+                R.span[seg], R.tail[seg][0] - R.zero[seg], P['dropped']) if seg in R.tail else '')
     out = ['',
            '        /// <summary>',
-           '        /// 配置 %s 的 %s：那一場 %.2f 秒。出招 %d 次（綁定用，不含 Autos 的招式；和上一下相隔超過 HitGap 秒算下一次）。' % (name, SEG_LABEL[seg], R.span[seg], len(hits)),
-           '        /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝P1 的敵人（活水、手、人偶、巡航驅逐者）、演出（At, Source, Action, Target）、',
+           head,
+           '        /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）%s、演出（At, Source, Action, Target）、' % SEG_TARGET[seg],
            '        /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。',
+           ('        /// 狀態的前 %d 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。' % P['carried']) if seg != 'A' else
+           '        /// 開怪時已有的狀態（At 0）照紀錄。',
            '        /// </summary>',
-           '        internal static readonly IncomingPhase P1%s_%s = new IncomingPhase(1, %.2f, // 出招間隔（秒）' % (seg, name, HIT_GAP[seg]),
+           '        internal static readonly IncomingPhase %s_%s = new IncomingPhase(%d, %.2f, // 出招間隔（秒）' % (
+               SEG_FIELD[seg], name, SEG_NUMBER[seg], HIT_GAP[seg]),
            ('            new uint[] { %s }, // 不算出招：%s' % (', '.join('%d' % a for a in AUTOS[seg]), '、'.join(aname(a) for a in AUTOS[seg])))
            if AUTOS[seg] else '            new uint[0], // 不算出招：沒有',
-           '            new double[] { %s },' % ', '.join('%.2f' % h[1] for h in hits),
+           ('            new double[] { %s },' % ', '.join('%.2f' % h[1] for h in hits)) if hits else '            new double[0],',
            '            new PlannedStatus[]', '            {']
     for p in P['S']:
         an = anchor(hits, p[0]) if p[5] == 0 else None
@@ -1061,7 +1562,7 @@ def emit_phase(name, seg, LU):
         if an:
             sh = ', %d, %d, %.2f' % (p[7], an[0], an[1])
         out.append('                new PlannedStatus(%.2f, %d, %d, %d, %.1ff, %d%s), // %s → %s %s' % (
-            p[0], p[1], p[2], p[3], p[4], p[5], sh, SN[p[1]], SN[p[2]] if p[2] >= 0 else '首領', zh_status(p[3])))
+            p[0], p[1], p[2], p[3], p[4], p[5], sh, SN[p[1]], SN[p[2]] if p[2] >= 0 else ('首領' if p[2] == -1 else '第二個首領'), zh_status(p[3])))
     out += ['            },', '            new PlannedCast[]', '            {']
     for c in P['C']:
         out.append('                new PlannedCast(%.2f, %d, %d, %d), // %s %s' % (c[0], c[1], c[2], c[3], SN[c[1]], zh_action(R, c[2])))
@@ -1079,19 +1580,33 @@ for name, LU in LINEUPS.items():
         O += emit_phase(name, seg, LU)
 O += ['',
       '        /// <summary>',
+      '        /// 各段計畫裡零點時已生效的狀態數（上一段留下來、零點時還在的）：Statuses 的前 N 項（At 都是 0）。',
+      '        /// 接續上一段時（例如全程從 P1 打進 P2）不重放這幾項（上一段已經放過）；單獨練習這一段時要放。P1A 沒有（開怪時已有的狀態照紀錄放）。',
+      '        /// 放在各段資料的後面：靜態欄位照文字順序初始化。',
+      '        /// </summary>',
+      '        private static readonly Dictionary<IncomingPhase, int> carriedCount = new Dictionary<IncomingPhase, int>', '        {']
+for name, LU in LINEUPS.items():
+    O.append('            %s,' % ', '.join('[%s_%s] = %d' % (SEG_FIELD[seg], name, LU['segs'][seg]['carried']) for seg in SEGS if seg != 'A'))
+O += ['        };', '',
+      '        /// <summary>這一段計畫的狀態裡，前幾項是零點時已生效的（見 carriedCount）；不是這個檔案的段落時 0。</summary>',
+      '        internal static int CarriedCount(IncomingPhase phase) => phase != null && carriedCount.TryGetValue(phase, out var n) ? n : 0;',
+      '',
+      '        /// <summary>',
       '        /// 五組假隊友配置（A～E，設計文件〈五組配置〉）：職業與血量上限（那一場 P1 最常見的值），順序 MT ST H1 H2 D1 D2 D3 D4。',
-      '        /// 放在各段資料的後面：靜態欄位照文字順序初始化，Lineups 要用到上面的 P1A_*／P1B_*。',
+      '        /// 放在各段資料的後面：靜態欄位照文字順序初始化，Lineups 要用到上面的 P1A_*～P4_*。',
       '        /// </summary>',
       '        internal static readonly TeaLineup[] Lineups =', '        {']
 for name, LU in LINEUPS.items():
     O.append('            // 配置 %s：%s' % (name, '、'.join(JN[j] for j in LU['jobs'])))
-    O.append('            new TeaLineup("%s", new uint[] { %s }, new double[] { %s }, P1A_%s, P1B_%s),' % (
-        name, ', '.join(str(j) for j in LU['jobs']), ', '.join(str(h) for h in LU['maxhp']), name, name))
+    O.append('            new TeaLineup("%s", new uint[] { %s }, new double[] { %s }, %s),' % (
+        name, ', '.join(str(j) for j in LU['jobs']), ', '.join(str(h) for h in LU['maxhp']),
+        ', '.join('%s_%s' % (SEG_FIELD[seg], name) for seg in SEGS)))
 O += ['        };', '    }', '}']
 text = '\n'.join(O) + '\n'
 for p in prefixes:
     assert p not in text and p.split('_')[0] not in text, '資料檔裡出現了報告代碼'
-assert ROOT not in text and ROOT.replace('\\', '/') not in text
+for r in (ROOT, DATA_ROOT, os.path.expanduser('~')):
+    assert r not in text and r.replace('\\', '/') not in text, '資料檔裡出現了本機路徑'
 with open(OUT, 'w', encoding='utf-8', newline='\r\n') as f:
     f.write(text)
 err('// 寫入 %s（%d 行）' % (os.path.relpath(OUT, ROOT), len(O)))
