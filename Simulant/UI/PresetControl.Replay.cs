@@ -257,7 +257,17 @@ namespace Simulant.UI
 
                 CancelLoop();
                 StopCurrentSession();
-                if (_session != null || !await PrepareNextStart(preset, retry))
+                if (_session != null)
+                    return null;
+                // 繁中服分支（2026-12-19，使用者選 B）：上一輪要求停止後重新載入場地、而且還沒做時，重播開始或跳轉之前先重新載入
+                // （例如絕亞全程從 P4 往回跳到 P1 的段落）。順序的理由見 ReloadZoneBeforeStartAsync；做完重新讀 world，
+                // 否則下面的世界序號檢查會默默取消這次重播。
+                var reload = await ReloadZoneBeforeStartAsync(preset, "重播開始");
+                if (!reload.Proceed)
+                    return null;
+                if (reload.PhaseReady)
+                    world = _host.WorldGeneration;
+                if (!await PrepareNextStart(preset, retry, reload.PhaseReady))
                     return null;
 
                 // 恢復場地期間又按播放或跳轉：用最後一次的計畫。同一個預設類型不用再恢復一次場地；不同就重來。
@@ -364,8 +374,9 @@ namespace Simulant.UI
                     {
                         if (link.IsDetached)
                             return;
-                        CancelLoop();
-                        StopCurrentSession();
+                        // 繁中服分支（2026-12-19）：重播視窗的停止也是使用者的停止（原本 CancelLoop＋StopCurrentSession），
+                        // 改用 StopByUser，這一輪要求的話停止後重新載入場地。
+                        StopByUser("重播視窗");
                     }))),
                 error => host.LogError("重播視窗出錯：" + error.Message),
                 form => form.Show());

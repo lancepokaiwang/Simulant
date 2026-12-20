@@ -48,8 +48,12 @@ namespace Simulant.Simulation
         public virtual bool IsImplemented => true;
 
         /// <summary>
-        /// 繁中服分支（2026-12-19）：使用者按「停止模擬」後，介面要重新載入區域並進入 <see cref="Phase"/>。
-        /// 用在模擬中換過場地、只靠還原場地效果回不去的預設（絕亞從 P3、P4 停止時地板與背景都不見）。在執行那一輪的實例上讀。
+        /// 繁中服分支（2026-12-19）：這一輪停止後，介面要重新載入區域並進入預設開始的階段（<see cref="Phase"/>）。
+        /// 用在模擬中換過場地、只靠還原場地效果回不去的預設（絕亞從 P3、P4 停止時地板與背景都不見）。預設 false，其他預設的行為不變。
+        /// 只有執行那一輪的實例（<see cref="CreateRun"/> 建立的）會跑 Prepare／Start，所以要在那個實例上回答；
+        /// 會話清理時在 run.Stop() 之前讀一次並記下（<see cref="Runtime.SimSession.ReloadZoneAfterStop"/>），介面上的模板不會被讀。
+        /// 介面在使用者停止（按鈕、快捷控制、/e sim stop、重播視窗）後立刻重新載入；沒有先停止就開始下一輪
+        /// （開始模擬、重複上場、連續練習的下一輪、重播開始與跳轉）時，在開始之前重新載入。
         /// </summary>
         internal virtual bool ReloadZoneAfterStop => false;
 
