@@ -40,7 +40,7 @@ namespace Simulant.Content.U5a.Presets
         public override string Description =>
             "依使用者的 ACT 記錄檔重現絕亞 P3：時間停止 → 神罰射線（ST）→ 時空潛行 → 神罰射線（MT）→ 次元斷絕 → 百萬神聖 → 召喚亞歷山大 → 神聖審判，" +
             "從至尊亞歷山大讀時間停止開始，約 5 分鐘。可以從各機制前幾秒開始練習。\n\n" +
-            "每輪隨機：時間停止的判決、時空潛行至尊亞歷山大在南或北與最後出現在東北或西北、電漿球與審判結晶的人、時空潛行的判決（MT 或 ST 其中一人拿禁止接近）、" +
+            "每輪隨機：時間停止的判決與 CC、BJ 的左右、時空潛行至尊亞歷山大在南或北與最後出現在東北或西北、電漿球與審判結晶的人、時空潛行的判決（MT 或 ST 其中一人拿禁止接近）、" +
             "次元斷絕的編號與水池方向、淨化射線與計數的點名。\n\n" +
             "判定：易傷時再被打到陣亡（有記錄檔證據的例外寫在程式註解）；神罰射線之後的神聖火焰一定要開無敵（看你身上真正的無敵狀態，" +
             "行屍走肉觸發後的 10 秒也算）；神聖審判先打 CC、再打 BJ、再把至尊亞歷山大打到 1 血；最後的神聖審判要有坦克三級極限技，你是坦克時要自己開；" +
@@ -127,6 +127,11 @@ namespace Simulant.Content.U5a.Presets
         // ── 每輪的隨機結果 ──
 
         private Verdict[] _temporal = new Verdict[8];
+        /// <summary>
+        /// 時間停止時 CC 在東（BJ 在西）。繁中服分支（2026-12-19）：使用者回報左右是隨機的。
+        /// 〔FF Logs〕15 場中 7 場 CC 在東、8 場在西；〔記錄檔〕兩次都是 CC 在東（預設值）。
+        /// </summary>
+        private bool _temporalCruiseChaserEast = true;
         private bool _alexanderNorth;
         private int[] _sphereTargets = { 0, 1, 2, 3 };
         private int[] _crystalOf = Enumerable.Repeat(-1, 8).ToArray();
@@ -188,6 +193,9 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-19，使用者：「MT 或 ST 都有可能拿到」）：時空潛行拿禁止接近的坦克隨機。
             // 放在最後抽，前面各項抽籤的順序不變。
             _inception = WithRestrainingTank(_inception, random.Next(2));
+            // 繁中服分支（2026-12-19）：使用者回報時間停止 CC、BJ 的左右是隨機的。各半〔FF Logs：15 場 7:8〕。
+            // 同樣放在最後抽，前面各項抽籤的結果不變。
+            _temporalCruiseChaserEast = random.Next(2) == 0;
 
             _frozen = null;
             _freezeLocked = true;
@@ -216,13 +224,17 @@ namespace Simulant.Content.U5a.Presets
             string Verdicts(Verdict[] verdicts) => string.Join("、", Enumerable.Range(0, 8)
                 .Where(slot => verdicts[slot] != Verdict.None).Select(slot => Roles[slot] + VerdictName(verdicts[slot])));
             string Names(IEnumerable<int> slots) => string.Join("、", slots.Select(slot => Roles[slot]));
-            return $"P3 本輪：時間停止判決 {Verdicts(_temporal)}；" +
+            return $"P3 本輪：時間停止判決 {Verdicts(_temporal)}，CC 在{CruiseChaserSide}、BJ 在{BruteJusticeSide}；" +
                 $"時空潛行至尊亞歷山大在{(_alexanderNorth ? "北" : "南")}、最後出現在{(_appearEast ? "東北" : "西北")}；" +
                 $"電漿球 {Names(_sphereTargets)}；審判結晶 {Names(Enumerable.Range(0, 8).Where(slot => _crystalOf[slot] >= 0))}；" +
                 $"時空潛行判決 {Verdicts(_inception)}；" +
                 $"次元斷絕編號 {string.Join("、", Enumerable.Range(0, 8).Select(slot => Roles[slot] + _numbers[slot]))}，" +
                 $"懺悔水池西池偏{(_westPoolSouth ? "南" : "北")}；淨化射線 {Roles[_rayTarget]}；計數 {Names(_enumerationTargets)}。";
         }
+
+        /// <summary>這一輪時間停止 CC、BJ 在哪一邊（東或西）。</summary>
+        private string CruiseChaserSide => _temporalCruiseChaserEast ? "東" : "西";
+        private string BruteJusticeSide => _temporalCruiseChaserEast ? "西" : "東";
 
         // ── 隊員開場位置 ──
 
@@ -390,7 +402,13 @@ namespace Simulant.Content.U5a.Presets
 
         private void PlaceTemporalBosses(bool appear)
         {
-            var bosses = new[] { (Ap, TemporalAlexander), (Cc, TemporalCruiseChaser), (Bj, TemporalBruteJustice) };
+            // 繁中服分支（2026-12-19）：CC、BJ 的左右照這一輪抽到的（原本固定 CC 在東）。
+            var bosses = new[]
+            {
+                (Ap, TemporalAlexander),
+                (Cc, TemporalCruiseChaser(_temporalCruiseChaserEast)),
+                (Bj, TemporalBruteJustice(_temporalCruiseChaserEast)),
+            };
             foreach (var (boss, position) in bosses)
             {
                 if (boss == null || !boss.IsActive)
@@ -591,9 +609,10 @@ namespace Simulant.Content.U5a.Presets
             {
                 GiveVerdicts(_temporal, Ap);
                 if (IsAlive(Self))
-                    Hint($"【時間停止】你的判決：{VerdictName(_temporal[Self])}。" + TemporalAdvice(_temporal[Self], IsTankHealer(Self)));
+                    Hint($"【時間停止】你的判決：{VerdictName(_temporal[Self])}。這一輪 CC 在{CruiseChaserSide}、BJ 在{BruteJusticeSide}。" +
+                        TemporalAdvice(_temporal[Self], IsTankHealer(Self), _temporalCruiseChaserEast));
             }, "時間停止：判決與連線");
-            timeline.At(0.5, () => GoAll(slot => TemporalSpot(_temporal[slot], IsTankHealer(slot)), 18.6),
+            timeline.At(0.5, () => GoAll(slot => TemporalSpot(_temporal[slot], IsTankHealer(slot), _temporalCruiseChaserEast), 18.6),
                 "時間停止：模擬隊員就位");
             timeline.At(7.98, () => Bgm(Scene.P3时停.BGM), "時間停止的音樂");
             timeline.At(FreezeStart, Freeze, "時間停止：全員凍結");
@@ -620,18 +639,27 @@ namespace Simulant.Content.U5a.Presets
             }, "至尊亞歷山大可選中");
         }
 
-        private static string TemporalAdvice(Verdict verdict, bool tankHealer)
+        /// <summary>
+        /// 時間停止的站位提示。繁中服分支（2026-12-19）：方向照這一輪 CC 的左右產生（原本寫死 CC 在東）。
+        /// 場標〔記錄檔〕：B 在東、D 在西。
+        /// </summary>
+        private static string TemporalAdvice(Verdict verdict, bool tankHealer, bool cruiseChaserEast)
         {
+            var cc = cruiseChaserEast ? "東" : "西";
+            var bj = cruiseChaserEast ? "西" : "東";
+            var bjMarker = cruiseChaserEast ? "D" : "B";
             switch (verdict)
             {
                 case Verdict.Restraining:
-                    return tankHealer ? "和連線的 DPS 拉開 30 米以上：你站最西邊（D 外側）。" : "和連線的坦補拉開 30 米以上：你站最東邊，吃 CC 第三刀。";
+                    return tankHealer
+                        ? $"和連線的 DPS 拉開 30 米以上：你站最{bj}邊（{bjMarker} 外側，BJ 那一側）。"
+                        : $"和連線的坦補拉開 30 米以上：你站最{cc}邊（CC 外側），吃 CC 第三刀。";
                 case Verdict.Aggravated:
-                    return "身上會有易傷：躲到最西邊，離 CC、BJ 都遠。";
+                    return $"身上會有易傷：躲到最{bj}邊（{bjMarker} 外側，BJ 那一側），離 CC、BJ 都遠。";
                 case Verdict.HouseArrest:
-                    return tankHealer ? "和連線的人靠在一起：站 CC（東側那隻）旁邊偏北，吃 CC 的刀。" : "和連線的人靠在一起：站 CC（東側那隻）旁邊偏南，吃 CC 的刀。";
+                    return $"和連線的人靠在一起：站 CC（{cc}側那隻）旁邊偏{(tankHealer ? "北" : "南")}，吃 CC 的刀。";
                 default:
-                    return tankHealer ? "站 BJ（西側那隻）旁邊偏北，吃大火炎放射。" : "站 BJ（西側那隻）旁邊偏南，吃大火炎放射。";
+                    return $"站 BJ（{bj}側那隻）旁邊偏{(tankHealer ? "北" : "南")}，吃大火炎放射。";
             }
         }
 
@@ -697,12 +725,14 @@ namespace Simulant.Content.U5a.Presets
         {
             var cc = Cc;
             var positions = FrozenPositions();
-            var target = NearestEligible(positions, TemporalCruiseChaser, slot => _bladeTargets.Contains(slot));
+            // 繁中服分支（2026-12-19）：CC 的位置照這一輪的左右。
+            var origin = TemporalCruiseChaser(_temporalCruiseChaserEast);
+            var target = NearestEligible(positions, origin, slot => _bladeTargets.Contains(slot));
             if (target < 0 || cc == null || !cc.IsActive)
                 return;
             _bladeTargets.Add(target);
-            var heading = HeadingTo(TemporalCruiseChaser, positions[target].Value);
-            var hits = Hits(AlphaSwordArea, TemporalCruiseChaser, heading, positions);
+            var heading = HeadingTo(origin, positions[target].Value);
+            var hits = Hits(AlphaSwordArea, origin, heading, positions);
             Turn(cc, heading);
             cc.ExecuteActionEffect(ActionId.阿爾法之劍_486B, Scene.Party[target], heading, PartyActors(hits));
             var now = Now;
@@ -711,7 +741,7 @@ namespace Simulant.Content.U5a.Presets
         }
 
         private void TemporalFlamethrower()
-            => Flamethrower(TemporalBruteJustice, FrozenPositions(), frozen: true, groupAllowed: false);
+            => Flamethrower(TemporalBruteJustice(_temporalCruiseChaserEast), FrozenPositions(), frozen: true, groupAllowed: false);
 
         /// <summary>
         /// 大火炎放射（486C）：BJ 打離它最近、而且沒有火屬性耐性大幅降低的人〔推論：記錄檔裡每一下都避開有 832 的人〕，附加 832 六秒。
@@ -1084,6 +1114,7 @@ namespace Simulant.Content.U5a.Presets
             {
                 _bladeTargets.Clear();
                 GoAll(BladePosition, 106.8);
+                InceptionBladeHint();
             }, "時空潛行：CC 三刀的站位");
             timeline.At(102.54, () => CastFrom(Bj, ActionId.超級跳躍_4849, 3.9f), "BJ 超級跳躍讀條");
             timeline.At(103.47, () => CenterAlphaSword(), "CC 阿爾法之劍 1");
@@ -1295,11 +1326,30 @@ namespace Simulant.Content.U5a.Presets
 
         private Vector2 BladePosition(int slot)
         {
-            // 繁中服分支（2026-12-19）：拿禁止接近的坦克可能是 MT 或 ST，用判決排除，不再寫死 ST。
-            var others = Enumerable.Range(0, 8)
-                .Where(other => other != 2 && other != 3 && _inception[other] != Verdict.Restraining)
-                .ToList();
+            // 繁中服分支（2026-12-19）：使用者決定 ST 固定去最東邊引導超級跳躍。排在東邊 7 米的人不含 ST、H1、H2 與禁止接近的 DPS；
+            // MT 拿禁止接近時也排在這裡（見 TeaP3Data.InceptionBladeOthers）。
+            var others = InceptionBladeOthers(_inception);
             return InceptionBladeSpot(slot, _inception[slot], Math.Max(0, others.IndexOf(slot)));
+        }
+
+        /// <summary>
+        /// 時空潛行 CC 三刀與超級跳躍的提示（示範模式下不顯示）。繁中服分支（2026-12-19）：使用者回報 MT 拿禁止接近時是 MT 去 B 點。
+        /// 超級跳躍固定由 ST 引導，不管誰拿禁止接近。
+        /// </summary>
+        private void InceptionBladeHint()
+        {
+            if (!IsAlive(Self) || IsSimulated(Self))
+                return;
+            if (Self == InceptionSuperJumpTank)
+                Hint("【時空潛行】你是 ST：到最東邊（B 外側）引導殘暴正義號的超級跳躍（BJ 在西，跳最遠的人）。");
+            else if (Self == 2)
+                Hint("【時空潛行】你要吃 CC 的阿爾法之劍：站中心北邊 2 米（CC 在中心，依序砍最近的三人）。");
+            else if (Self == 3)
+                Hint("【時空潛行】你要吃 CC 的阿爾法之劍：站中心南邊 2 米（CC 在中心，依序砍最近的三人）。");
+            else if (IsDps(Self) && _inception[Self] == Verdict.Restraining)
+                Hint("【時空潛行】你要吃 CC 的阿爾法之劍：站中心西邊 2 米（CC 在中心，依序砍最近的三人）。");
+            else
+                Hint("【時空潛行】你身上有易傷：站中心東邊約 7 米，不要吃 CC 的刀；超級跳躍由 ST 到最東邊引導。");
         }
 
         /// <summary>
@@ -1941,10 +1991,20 @@ namespace Simulant.Content.U5a.Presets
                 var row = TeaSchedule.LineCountdown10 + 1 + (uint)i;
                 timeline.At(287.24 + i, () => Say(row, Scene.AlexanderCountdownSpeaker), $"距神聖審判還有 {5 - i} 秒");
             }
+            // 繁中服分支（2026-12-19）：使用者回報最後的神聖審判看起來是場外的亞歷山大放的。
+            // 原本只在 +287.28 從地面高度 0 放效果。改照記錄檔：輔助施法者「亞歷山大」（BNpcBase 9020、名稱 9225）在北邊場外的空中
+            // (100,44.9)、高度 28.7、面向 0〔記錄檔：+282.08 的 03 行與 +282.24 的 271 行；20 行的座標 (91,106) 和名稱是 ACT 的舊快取，不能用〕，
+            // +282.29 起讀 4A5A 4.7 秒，地面目標在場中 (99.99,99.99)、預兆面向 −π〔記錄檔：263 行〕，+287.28 結算，打到 0 人、
+            // 效果位置在場中〔記錄檔：21 行與 264 行〕。最後一下 487A 仍由場內 (109.83,88.84) 的「亞歷山大」放（FinalJudgment）。
+            timeline.At(282.29, () =>
+            {
+                var helper = JudgmentCountdownCaster();
+                CastFrom(helper, ActionId.未命名_4A5A, 4.7f, heading: (float)-Math.PI, ground: Center);
+            }, "亞歷山大 4A5A 讀條（演出）");
             timeline.At(287.28, () =>
             {
-                var helper = Helper(JudgmentHelper, World(new Vector2(0, -55.1f)));
-                helper.ExecuteActionEffectAt(ActionId.未命名_4A5A, helper.Pos3D, 0);
+                var helper = JudgmentCountdownCaster();
+                helper.ExecuteActionEffectAt(ActionId.未命名_4A5A, new Vector3(Center, 0), 0);
             }, "亞歷山大 4A5A（演出）");
             timeline.At(288.39, UseTankLimitBreakIfNeeded, "模擬坦克開三級極限技");
             timeline.At(296.99, FinalJudgment, "神聖審判落下");
@@ -1954,6 +2014,20 @@ namespace Simulant.Content.U5a.Presets
                 MapEffect(2, 8, 4);
             }, "場地換成 P4 地板");
             timeline.At(300.02, () => Bgm(0x2C9), "P3 結束的音樂");
+        }
+
+        /// <summary>〔記錄檔〕倒數演出 4A5A 的施法者「亞歷山大」在北邊場外的空中 (100,44.9)、高度 28.7。</summary>
+        private static readonly Vector3 CountdownCasterPosition = new Vector3(0, -55.1f, 28.7f);
+
+        /// <summary>
+        /// 把第 <see cref="JudgmentHelper"/> 號輔助施法者放到倒數演出的位置（含高度）。之後用到這個輔助施法者的地方
+        /// （FinalJudgment、P4）都透過 Helper／PlaceHelper 重新放位置，高度會回到 0。
+        /// </summary>
+        private SimActor JudgmentCountdownCaster()
+        {
+            var helper = Helpers[JudgmentHelper];
+            helper.ActorSetPos(new Vector3(World(new Vector2(CountdownCasterPosition.X, CountdownCasterPosition.Y)), CountdownCasterPosition.Z), 0);
+            return helper;
         }
 
         private bool Defeated(TeaBossHealth health, TeaDamageTarget data, double logTime)
@@ -2203,6 +2277,7 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         private void FinalJudgment()
         {
+            // Helper 會把位置連同高度重設（倒數演出時這個輔助施法者在高度 28.7 的空中）。
             var helper = Helper(JudgmentHelper, World(GiantAlexander));
             helper.ExecuteActionEffect(ActionId.神聖審判_487A, helper, null, AliveParty);
             if (!_limitBreakSimulationFailed)

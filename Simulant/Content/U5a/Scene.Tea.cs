@@ -64,21 +64,21 @@ namespace Simulant.Content.U5a
         /// <summary>副本控制器臺詞的第 0 號是 InstanceContentTextData 第 24000 列（〔遊戲資料〕InstanceContent 30086 的 ObjectiveStart）。</summary>
         internal const uint DialogueTextBase = 24000;
 
-        /// <summary>〔記錄檔〕267 行（BattleTalk2）的顯示時間 4000 毫秒，後四個參數是 0、2、0、0。</summary>
-        internal const float DialogueSeconds = 4;
-
         /// <summary>
         /// 顯示首領臺詞的對話框（只有文字；實戰也沒有配音）。row 是 InstanceContentTextData 的列（24000～24018），
         /// speaker 是說話者的實體（可為 null）。不在絕亞時不顯示。
         /// 繁中服分支（2026-12-19）：原本照絕伊甸送 DirectorUpdate 0x80000027，但那是讀副本控制器的臺詞表
         /// （ContentDirectorBattleTalk），絕亞（InstanceContent 30086）的對應列是 0、沒有內容，遊戲什麼都不顯示
         /// （使用者回報完全沒有字幕）。實戰是伺服器送 BattleTalk2 封包，這裡改用遊戲的對話框函式顯示同一段文字。
+        /// 〔記錄檔〕267 行（BattleTalk2）的後四個參數是 0、2、0、0。
+        /// 繁中服分支（2026-12-19）：使用者回報倒數的對話框太久。顯示秒數照記錄檔逐列決定（倒數 5～1 秒各 1 秒、其他 4 秒），
+        /// 見 <see cref="Data.TeaSchedule.DialogueSeconds"/>；原本一律 4 秒。
         /// </summary>
         internal void ShowDialogue(int playerSlot, uint row, uint nameId, SimActor speaker = null)
         {
             if (_host.ZoneService.ContentDirectorId != DirectorId || row < DialogueTextBase)
                 return;
-            ShowBattleTalk(row, nameId, speaker, DialogueSeconds, 0, 0, 2, 0, 0);
+            ShowBattleTalk(row, nameId, speaker, Data.TeaSchedule.DialogueSeconds(row), 0, 0, 2, 0, 0);
         }
 
         /// <summary>生成首領（可選中、顯示在敵人列表）。parked 為 true 時生成在場外、不可選中，要用時再移到位置並顯示。</summary>

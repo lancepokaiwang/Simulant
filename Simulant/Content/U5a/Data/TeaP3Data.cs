@@ -65,28 +65,45 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>
-        /// 時間停止凍結時（+9.10）的站位〔記錄檔：第 6 次與第 3 次相同〕：
+        /// 時間停止凍結時（+9.10）的站位。CC 在東時〔記錄檔：第 6 次與第 3 次相同〕：
         /// 禁止接近的坦補在最西、DPS 在最東；加重罪兩人和禁止接近的坦補一起在最西（離 CC、BJ 都最遠）；
         /// 強制接近兩人在 CC (106,100) 旁，坦補北、DPS 南（吃 CC 最近的兩刀）；沒有判決的兩人在 BJ (94,100) 旁，坦補北、DPS 南（吃 BJ 兩次大火炎放射）；
         /// 禁止接近的 DPS 在東邊吃 CC 第三刀。
+        /// 繁中服分支（2026-12-19）：使用者回報 CC、BJ 的左右是隨機的。CC 在西時整個左右鏡像（x 取反、y 不變）〔自訂：使用者決定〕：
+        /// 強制接近一律在 CC 旁吃 CC 的前兩刀、無判決一律在 BJ 旁吃大火炎放射、禁止接近的 DPS 在 CC 外側吃第三刀、
+        /// 禁止接近的坦補和加重罪兩人在 BJ 外側。記錄檔兩次都是 CC 在東，CC 在西的站法是記錄檔的位置鏡像過去。
         /// </summary>
-        internal static Vector2 TemporalSpot(Verdict verdict, bool tankHealer)
+        internal static Vector2 TemporalSpot(Verdict verdict, bool tankHealer, bool cruiseChaserEast)
         {
+            Vector2 spot;
             switch (verdict)
             {
                 case Verdict.Restraining:
-                    return tankHealer ? new Vector2(-18.7f, 0.1f) : new Vector2(16.0f, 0);
+                    spot = tankHealer ? new Vector2(-18.7f, 0.1f) : new Vector2(16.0f, 0);
+                    break;
                 case Verdict.Aggravated:
-                    return tankHealer ? new Vector2(-19.0f, -0.8f) : new Vector2(-18.3f, 0.8f);
+                    spot = tankHealer ? new Vector2(-19.0f, -0.8f) : new Vector2(-18.3f, 0.8f);
+                    break;
                 case Verdict.HouseArrest:
-                    return tankHealer ? new Vector2(6.1f, -0.9f) : new Vector2(6.3f, 2.0f);
+                    spot = tankHealer ? new Vector2(6.1f, -0.9f) : new Vector2(6.3f, 2.0f);
+                    break;
                 default:
-                    return tankHealer ? new Vector2(-6.1f, -1.3f) : new Vector2(-5.9f, 2.0f);
+                    spot = tankHealer ? new Vector2(-6.1f, -1.3f) : new Vector2(-5.9f, 2.0f);
+                    break;
             }
+            return TemporalSide(spot, cruiseChaserEast);
         }
 
-        /// <summary>〔記錄檔〕時間停止時 CC 與 BJ 的位置（不動）。</summary>
-        internal static readonly Vector2 TemporalCruiseChaser = new Vector2(6, 0), TemporalBruteJustice = new Vector2(-6, 0);
+        /// <summary>CC 在東時的位置照原樣；CC 在西時左右鏡像（x 取反）。</summary>
+        internal static Vector2 TemporalSide(Vector2 eastLayout, bool cruiseChaserEast)
+            => cruiseChaserEast ? eastLayout : new Vector2(-eastLayout.X, eastLayout.Y);
+
+        /// <summary>
+        /// 時間停止時 CC 與 BJ 的位置（不動），離中心 6 米、一東一西。CC 在東時 CC (106,100)、BJ (94,100)〔記錄檔：第 6 次與第 3 次〕。
+        /// 繁中服分支（2026-12-19）：使用者回報左右是隨機的〔FF Logs：15 場中 7 場 CC 在東、8 場 CC 在西〕，原本寫死 CC 在東。
+        /// </summary>
+        internal static Vector2 TemporalCruiseChaser(bool cruiseChaserEast) => TemporalSide(new Vector2(6, 0), cruiseChaserEast);
+        internal static Vector2 TemporalBruteJustice(bool cruiseChaserEast) => TemporalSide(new Vector2(-6, 0), cruiseChaserEast);
         /// <summary>〔記錄檔〕時間停止時至尊亞歷山大的位置 (100,88)。</summary>
         internal static readonly Vector2 TemporalAlexander = new Vector2(0, -12);
 
@@ -469,9 +486,28 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>
+        /// 時空潛行最後到最東邊引導殘暴正義號超級跳躍的坦克：ST（1）。
+        /// 繁中服分支（2026-12-19）：使用者回報 MT 拿禁止接近時是 MT 去 B 點，使用者的打法是 ST 去。
+        /// 12-19 早先把「去最東邊」綁在「拿禁止接近的坦克」上，那是推論（記錄檔兩次 ST 都同時拿禁止接近，分不出來）。
+        /// 〔記錄檔：第 6 次、第 3 次都是 ST 被跳〕〔FF Logs：15 場中 9 場被跳的坦克不是拿禁止接近的那位，遊戲沒有規定，是各隊的打法〕〔自訂：使用者決定 ST 固定去〕。
+        /// </summary>
+        internal const int InceptionSuperJumpTank = 1;
+
+        /// <summary>
+        /// CC 三刀時在東邊 7 米排一排的人（<see cref="InceptionBladeSpot"/> 的 others）：除了 ST（引導超級跳躍）、H1、H2、禁止接近的 DPS 以外的人，
+        /// 依小隊位置排列（4 人：MT、集團罪 DPS、兩名加重罪 DPS）。MT 拿禁止接近時也在這一排（他帶著連帶神判的物理受傷加重，不能吃刀）。
+        /// </summary>
+        internal static List<int> InceptionBladeOthers(Verdict[] verdicts)
+            => Enumerable.Range(0, 8)
+                .Where(slot => slot != InceptionSuperJumpTank && slot != 2 && slot != 3 && !(IsDps(slot) && verdicts[slot] == Verdict.Restraining))
+                .ToList();
+
+        /// <summary>
         /// 時空潛行十字聖禮之後、CC 在中心連砍三刀時的站位〔記錄檔：第 6 次〕：沒有易傷的 H1 在 CC 北 2 米、H2 在南 2 米、禁止接近的 DPS 在西 2 米，
-        /// 吃最近的三刀；拿禁止接近的坦克（記錄檔是 ST）到最東吃超級跳躍（BJ 在西，跳最遠的人）；其他人（帶著判決易傷）在東邊 7 米。
-        /// others 是第幾個（0～3）。繁中服分支（2026-12-19）：禁止接近的坦克可能是 MT，改用判決判斷，不再寫死 ST。
+        /// 吃最近的三刀；ST 到最東吃超級跳躍（BJ 在西，跳最遠的人）；其他人（帶著判決易傷）在東邊 7 米。
+        /// others 是第幾個（0～3，見 <see cref="InceptionBladeOthers"/>）。
+        /// 繁中服分支（2026-12-19）：使用者決定。不管誰拿禁止接近，都是 ST 去最東（<see cref="InceptionSuperJumpTank"/>）。
+        /// 吃第三刀的只有禁止接近的 DPS：MT 拿禁止接近時在東邊 7 米那一排（他和集團罪一起分攤、帶著物理受傷加重，吃刀會死）。
         /// </summary>
         internal static Vector2 InceptionBladeSpot(int slot, Verdict verdict, int others)
         {
@@ -479,9 +515,9 @@ namespace Simulant.Content.U5a.Data
                 return new Vector2(0, -2);
             if (slot == 3)
                 return new Vector2(0, 2);
-            if (slot <= 1 && verdict == Verdict.Restraining)
+            if (slot == InceptionSuperJumpTank)
                 return new Vector2(19.2f, 0);
-            if (verdict == Verdict.Restraining)
+            if (IsDps(slot) && verdict == Verdict.Restraining)
                 return new Vector2(-2, 0);
             return new Vector2(7.2f, -1.8f + 1.2f * others);
         }
