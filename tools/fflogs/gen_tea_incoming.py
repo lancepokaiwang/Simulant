@@ -88,7 +88,16 @@
 #     一般治療，不顯示別的職業的狀態），而且從第二發光子砲（P2_PHOTON2_SIM）起借：打得快的那幾場首領在光子砲之後很快就倒了，
 #     那時的治療只夠補到那個程度，沒有為第三次龍捲風補滿；和這一組自己的治療重疊的部分只是溢補（不超過血量上限）。
 #     粗略的離線推算（只算減傷表、護盾、治療與假補師補坦克，光子砲後的普攻照 FF Logs 暫停）：借之前 B～E 的非坦克在第三次龍捲風全倒，
-#     借之後最低血量都大於 0。P3 的空窗（配置 E 244.79～273.51）模擬沒有傷害，不借。
+#     借之後最低血量都大於 0。P3 段尾對齊的空窗（配置 E 244.79～273.51）模擬沒有傷害，不借。
+#   P3 正義衝擊狂潮的空窗（審查修正 2026-12-20）〔推論〕：模擬沒開依輸出扣血時正義衝擊狂潮固定打 8 下（SIM_WAVES，最後一下 240.53），
+#     紀錄裡殘暴正義號在第 8 下之前就倒下的配置（A 6 下、D 7 下），倒下之後沒有為後面幾下放的減傷、護盾與治療（那一場沒有這幾下；
+#     以前只檢查了配置 E 的段尾空窗）。從這一組殘暴正義號不可選中（以零點起算的模擬時間）起，到借用那一場殘暴正義號不可選中止，
+#     借用另一組打滿 8 下以上的配置同一段，規則同 P2 段尾空窗（狀態與演出只借職業相同的位置與職能技能，治療全部借、量依血量上限換算）。
+#     借誰：打滿 8 下的配置裡同職業的位置最多的（平手取名稱在前的）〔自訂〕。和這一組自己的治療重疊的部分只是溢補。
+#   超級跳躍（審查修正 2026-12-20）〔FF Logs〕：18506 同一個編號有兩種。P2 與次元斷絕打最遠的人（非坦克約 0.24 倍血量、次元斷絕的坦克
+#     2 筆約 0.10）；時空潛行由 ST 在最東邊引導的那一下（P3 在次元斷絕段落 P3_WORMHOLE_SIM 之前）坦克約 0.60 倍（14 筆）。
+#     以前合在一起，招式表的坦克用到時空潛行的量（次元斷絕被跳的人是坦克時多扣約 6 倍），非坦克÷坦克的比例也被它拉低。
+#     招式表的 18506 改成不含時空潛行的樣本，時空潛行另外輸出 InceptionSuperJump（執行時 TeaP3Data.SuperJumpScale 換算）。
 #   零點時還在的狀態（carried）放在 0 秒、排在同一時間的最前面，數量輸出在 CarriedCount（執行時只在單獨練習或從中途開始時才放）。
 #   出招計數與綁定：P2～P4 先不產生（HitStarts 空），一律照紀錄的時間放。
 import json, glob, collections, os, sys, statistics, bisect
@@ -137,6 +146,10 @@ SIM_P3_LEN = 303.05           # TeaSchedule.P4 − TeaSchedule.P3（TeaP3.EndsAt
 P3_TAIL_AFTER_BRUTE = 1.5     # P3 段尾對齊的分界：殘暴正義號不可選中之後（最後一下正義衝擊狂潮之後的治療仍以零點對齊）〔自訂〕
 P3_TAIL_BEFORE_PRIME = 10.0   # 或至尊亞歷山大不可選中之前 10 秒，取晚的（神聖審判前的減傷從不可選中前後開始放）〔自訂〕
 FLUID_SWING_SIM = 11.25       # TeaP1Data.FluidSwingAt[0]
+SUPER_JUMP = 18506            # 0x484A 超級跳躍
+P3_WORMHOLE_SIM = 133.43      # TeaP3 的「次元斷絕」段落起點：P3 在這之前的超級跳躍是時空潛行由 ST 引導的那一下（見檔頭）
+SIM_WAVES = 8                 # 模擬沒開依輸出扣血時正義衝擊狂潮固定打 8 下（TeaP3Data.CrashingWaveCount）
+SIM_LAST_WAVE = 219.25 + 3.04 * (SIM_WAVES - 1)   # TeaP3Data.CrashingWaveAt(8)
 LC_BEFORE_JK = 28.09          # 正義飛踢 − 限制器減檔（模擬 96.78 − 68.69）
 COMBINED_DOTS = 500000
 COMBINED_HOTS = 'Combined HoTs'
@@ -837,6 +850,11 @@ def raw_ratio(L, e):
     return e['unmitigatedAmount'] / e['targetResources']['maxHitPoints']
 
 
+def inception_jump(L, e):
+    """時空潛行由 ST 引導的超級跳躍（P3 在次元斷絕段落之前的 18506，見檔頭）：招式表的 18506 不收，另外算 InceptionSuperJump。"""
+    return e.get('abilityGameID') == SUPER_JUMP and L.seg_of(e) == 'P3' and L.Tz(e, 'P3') < P3_WORMHOLE_SIM
+
+
 # 正義衝擊狂潮：每一下的中位數 ÷ 第一下，(倍數 − 1) ÷ (n − 1) 的中位數＝每層增幅（坦克與非坦克一起，各下至少 5 筆才算）。
 _wave = collections.defaultdict(lambda: {'T': [], 'N': []})
 for L, e, tst, bst, seg, ball in samples:
@@ -858,12 +876,16 @@ err('// 正義衝擊狂潮：每一下的未減傷中位數（第 n 下：坦克
 err('//   每層增幅 %.2f（%d 個估計的中位數 %.4f）' % (CRASHING_STEP, len(_steps), statistics.median(_steps) if _steps else 0))
 
 ratio = collections.defaultdict(lambda: {'T': [], 'N': []})
+INCEPTION_RATIO = {'T': [], 'N': []}   # 時空潛行的超級跳躍（不進招式表的 18506）
 for L, e, tst, bst, seg, ball in samples:
     a = e['abilityGameID']
     if L.water_vuln(e):
         WATER_SKIP[a] += 1
         continue
     v = raw_ratio(L, e)
+    if inception_jump(L, e):
+        INCEPTION_RATIO['T' if L.tank(e['targetID']) else 'N'].append(v)
+        continue
     if a in SHARED:
         v *= PEOPLE.get(id(e), 1)
     if a == CRASHING_WAVE:
@@ -904,7 +926,18 @@ for a in sorted(WANT):
         note.append('坦克〔推論〕＝非坦克 ÷ %.3f%s' % (nt, '（坦克樣本只有 %d 筆）' % len(r['T']) if r['T'] else ''))
     if WATER_SKIP[a]:
         note.append('不算帶著水屬性耐性大幅降低的 %d 筆' % WATER_SKIP[a])
+    if a == SUPER_JUMP:
+        note.append('不含時空潛行由 ST 引導的 %d 筆（另見 InceptionSuperJump）' % (len(INCEPTION_RATIO['T']) + len(INCEPTION_RATIO['N'])))
     ABIL[a] = dict(n=n, t=t, kind=None, ignore=False, note=note, base=list(note), cn=len(r['N']), ct=len(r['T']), tp=None)
+# 時空潛行的超級跳躍：一邊的樣本少於 MIN_SIDE 筆時用另一邊 × 非坦克÷坦克的比例（P2～P4）〔推論〕。
+_ij_t = statistics.median(INCEPTION_RATIO['T']) if len(INCEPTION_RATIO['T']) >= MIN_SIDE else None
+_ij_n = statistics.median(INCEPTION_RATIO['N']) if len(INCEPTION_RATIO['N']) >= MIN_SIDE else None
+assert _ij_t is not None or _ij_n is not None, '時空潛行的超級跳躍沒有樣本'
+INCEPTION_JUMP = dict(t=_ij_t if _ij_t is not None else _ij_n / NT_RATIO_LATE, n=_ij_n if _ij_n is not None else _ij_t * NT_RATIO_LATE,
+                      ct=len(INCEPTION_RATIO['T']), cn=len(INCEPTION_RATIO['N']), nt_inferred=_ij_n is None, t_inferred=_ij_t is None)
+err('// 時空潛行的超級跳躍：坦克 %.4f（%d 筆%s）、非坦克 %.4f（%d 筆%s）；招式表的 18506 不含這幾筆：坦克 %.4f（%d 筆）、非坦克 %.4f（%d 筆）' % (
+    INCEPTION_JUMP['t'], INCEPTION_JUMP['ct'], '，推論' if INCEPTION_JUMP['t_inferred'] else '', INCEPTION_JUMP['n'], INCEPTION_JUMP['cn'],
+    '，推論' if INCEPTION_JUMP['nt_inferred'] else '', ABIL[SUPER_JUMP]['t'], ABIL[SUPER_JUMP]['ct'], ABIL[SUPER_JUMP]['n'], ABIL[SUPER_JUMP]['cn']))
 # 同一個編號在幾個階段都有時，各階段的中位數（看數值是否一致；P1 的招式只用 P1 的樣本，其他合併）。
 # 這裡另外收各階段的樣本（含 P1 招式在其他階段的），只印出來比對。
 for a in sorted(ABIL):
@@ -935,7 +968,7 @@ _alone = collections.defaultdict(list)
 _withp = collections.defaultdict(list)
 for L, c in HIT_CLUSTERS:
     a = c[0]['abilityGameID']
-    if a in SHARED or a == CRASHING_WAVE:
+    if a in SHARED or a == CRASHING_WAVE or inception_jump(L, c[0]):
         continue
     tanks = [e for e in c if L.tank(e['targetID'])]
     party = len(tanks) < len(c)
@@ -1506,37 +1539,30 @@ for name, R in LINEUP_LOG.items():
         if seg in ANCHOR_SEGS:
             err('//     出招（結算）%s' % ' '.join('%.2f' % h[1] for h in P['hits']))
 
-# ── P2 段尾空窗：借用配置 A 那一場同一段（見檔頭）〔推論〕 ──
-DON = LINEUPS[P2_DONOR]
-_don_R = DON['R']
-_don_P = DON['segs']['P2']
-_don_end = _don_R.Tm(_don_R.tail['P2'][0], 'P2')   # 配置 A 零點對齊的最後一刻（段尾對齊的分界，模擬時間）
-for name, LU in LINEUPS.items():
-    R = LU['R']
-    P = LU['segs']['P2']
-    g0 = R.tail['P2'][0] - R.zero['P2']           # 這一組零點對齊的最後一刻（最後一隻首領不可選中，模擬時間）
-    g1 = R.Tm(R.tail['P2'][0], 'P2')              # 段尾對齊的分界（模擬時間）
-    if name == P2_DONOR or g1 - g0 <= 1.0:
-        err('// P2 段尾空窗：配置 %s 沒有（零點對齊到 %.2f、段尾對齊從 %.2f 起）' % (name, g0, g1))
-        continue
-    hi = min(g1, _don_end)
+def borrow(LU, DON, seg, lo, hi, heal_lo):
+    """配置 LU 的 seg 段借用配置 DON 同一段模擬時間 [lo, hi) 的狀態與演出（只借來源位置職業相同的，職業不同時只借職能技能：
+    坦克的鐵壁、雪仇，近戰的牽制，法系的昏亂；零點時已生效的不借），與 [heal_lo, hi) 的治療（全部借，量 × 這一組 ÷ DON 的血量上限；
+    來源職業不同時，持續回復的跳數改成一般治療，不顯示別的職業的狀態）。併進 LU 的計畫（依時間排序、圖示合併），
+    回傳 (狀態數, 演出數, 治療數, 職業相同的位置)。P2 段尾空窗與 P3 正義衝擊狂潮的空窗共用（審查修正 2026-12-20：從 P2 的程式抽出來，P2 的結果不變）。"""
+    P = LU['segs'][seg]
+    dP = DON['segs'][seg]
     same = [s for s in range(8) if LU['jobs'][s] == DON['jobs'][s]]
 
     def role_ok(src, sid):
         return sid in ROLE_ACTION_STATUS and ROLE[LU['jobs'][src]] in ROLE_ACTION_STATUS[sid]
 
     add_S = []
-    for p in _don_P['S']:
-        if not (g0 <= p[0] < hi) or p[11] or not (p[1] in same or role_ok(p[1], p[3])):
+    for p in dP['S']:
+        if not (lo <= p[0] < hi) or p[11] or not (p[1] in same or role_ok(p[1], p[3])):
             continue
         q = list(p)
         if q[2] >= 0 and q[7] > 0:
             q[7] = int(round(q[7] * LU['maxhp'][q[2]] / DON['maxhp'][q[2]]))
         add_S.append(q)
-    add_C = [c for c in _don_P['C'] if g0 <= c[0] < hi and (c[1] in same or (c[2] in ROLE_ACTION_CAST and role_ok(c[1], ROLE_ACTION_CAST[c[2]])))]
+    add_C = [c for c in dP['C'] if lo <= c[0] < hi and (c[1] in same or (c[2] in ROLE_ACTION_CAST and role_ok(c[1], ROLE_ACTION_CAST[c[2]])))]
     add_H = []
-    for at, si, ti, amt, tick, ab in _don_P['H']:
-        if not (min(g0, P2_PHOTON2_SIM) <= at < hi):
+    for at, si, ti, amt, tick, ab in dP['H']:
+        if not (heal_lo <= at < hi):
             continue
         if si >= 0 and si not in same and tick and ab >= 1000000:
             tick, ab = False, 0   # 別的職業的持續回復：改成一般治療，不顯示那個職業的狀態
@@ -1548,9 +1574,53 @@ for name, LU in LINEUPS.items():
     P['C'] = sorted(P['C'] + add_C)
     P['H'] = sorted(P['H'] + add_H, key=lambda h: (h[0], h[1], h[2]))
     assert sum(1 for p in P['S'] if p[11]) == P['carried'] and all(p[11] for p in P['S'][:P['carried']])
-    P['gap'] = (g0, hi, len(add_S), len(add_C), len(add_H), same)
+    return len(add_S), len(add_C), len(add_H), same
+
+
+# ── P2 段尾空窗：借用配置 A 那一場同一段（見檔頭）〔推論〕 ──
+DON = LINEUPS[P2_DONOR]
+_don_R = DON['R']
+_don_end = _don_R.Tm(_don_R.tail['P2'][0], 'P2')   # 配置 A 零點對齊的最後一刻（段尾對齊的分界，模擬時間）
+for name, LU in LINEUPS.items():
+    R = LU['R']
+    P = LU['segs']['P2']
+    g0 = R.tail['P2'][0] - R.zero['P2']           # 這一組零點對齊的最後一刻（最後一隻首領不可選中，模擬時間）
+    g1 = R.Tm(R.tail['P2'][0], 'P2')              # 段尾對齊的分界（模擬時間）
+    if name == P2_DONOR or g1 - g0 <= 1.0:
+        err('// P2 段尾空窗：配置 %s 沒有（零點對齊到 %.2f、段尾對齊從 %.2f 起）' % (name, g0, g1))
+        continue
+    hi = min(g1, _don_end)
+    ns_, nc_, nh_, same = borrow(LU, DON, 'P2', g0, hi, min(g0, P2_PHOTON2_SIM))
+    P['gap'] = (g0, hi, ns_, nc_, nh_, same)
     err('// P2 段尾空窗：配置 %s 模擬 %.2f～%.2f（%.1f 秒）沒有紀錄，借用配置 %s 同一段：狀態 %d、演出 %d、治療 %d（治療從 %.2f 起）；職業相同的位置 %s' % (
-        name, g0, hi, hi - g0, P2_DONOR, len(add_S), len(add_C), len(add_H), min(g0, P2_PHOTON2_SIM), '、'.join(SN0[s] for s in same) or '沒有'))
+        name, g0, hi, hi - g0, P2_DONOR, ns_, nc_, nh_, min(g0, P2_PHOTON2_SIM), '、'.join(SN0[s] for s in same) or '沒有'))
+
+
+# ── P3 正義衝擊狂潮的空窗：借用另一組打滿 8 下的配置同一段（見檔頭）〔推論〕 ──
+def p3_waves(R):
+    return [w for w in R.waves if R.ts <= w < R.p4z]
+
+
+_P3_FULL = [n for n, LU in LINEUPS.items() if len(p3_waves(LU['R'])) >= SIM_WAVES]
+assert _P3_FULL, '沒有打滿 %d 下正義衝擊狂潮的配置可以借' % SIM_WAVES
+for name, LU in LINEUPS.items():
+    R = LU['R']
+    P = LU['segs']['P3']
+    P['wave_gap'] = None
+    waves = p3_waves(R)
+    lo = R.brute_gone - R.zero['P3']              # 這一組殘暴正義號不可選中（以零點起算，在段尾對齊的分界之前）
+    if len(waves) >= SIM_WAVES:
+        err('// P3 正義衝擊狂潮的空窗：配置 %s 沒有（紀錄打了 %d 下，殘暴正義號在 %.2f 倒下）' % (name, len(waves), lo))
+        continue
+    donor = max((n for n in _P3_FULL if n != name),
+                key=lambda n: (sum(LU['jobs'][s] == LINEUPS[n]['jobs'][s] for s in range(8)), -ord(n[0])))
+    DONL = LINEUPS[donor]
+    hi = min(DONL['R'].brute_gone - DONL['R'].zero['P3'], R.Tm(R.tail['P3'][0], 'P3'))
+    assert lo < SIM_LAST_WAVE < hi, '配置 %s 借用 %s 的範圍 %.2f～%.2f 沒有包含模擬的第 %d 下（%.2f）' % (name, donor, lo, hi, SIM_WAVES, SIM_LAST_WAVE)
+    ns_, nc_, nh_, same = borrow(LU, DONL, 'P3', lo, hi, lo)
+    P['wave_gap'] = (lo, hi, ns_, nc_, nh_, same, donor, len(waves))
+    err('// P3 正義衝擊狂潮的空窗：配置 %s 紀錄只打了 %d 下（殘暴正義號在 %.2f 倒下），模擬 %.2f～%.2f 借用配置 %s（%d 下）同一段：狀態 %d、演出 %d、治療 %d；職業相同的位置 %s' % (
+        name, len(waves), lo, lo, hi, donor, len(p3_waves(DONL['R'])), ns_, nc_, nh_, '、'.join(SN0[s] for s in same) or '沒有'))
 
 # ── 練習者的治療量（15 場整場） ──
 PHEAL = collections.defaultdict(lambda: collections.defaultdict(list))
@@ -1613,6 +1683,9 @@ O = ['// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通�
      '// 各段用前一個錨點的位移；紀錄的一段比模擬長時，下一個錨點前那一小段線性壓縮（不丟項目）。',
      '// P2 段尾空窗〔推論〕：打得快的配置首領倒得早，模擬在段尾仍有雙重火箭拳擊、超級跳躍、第三次龍捲風；那一段借用配置 %s 那一場的' % P2_DONOR,
      '// 狀態與演出（只借職業相同的位置，職業不同時只借職能技能：鐵壁、雪仇、牽制、昏亂），治療從第二發光子砲（%.2f 秒）起全部借（量依血量上限換算）。' % P2_PHOTON2_SIM,
+     '// P3 正義衝擊狂潮的空窗〔推論〕：模擬沒開依輸出扣血時固定打 %d 下，紀錄裡殘暴正義號在第 %d 下之前倒下的配置（%s），' % (
+         SIM_WAVES, SIM_WAVES, '、'.join('%s %d 下' % (n, LU['segs']['P3']['wave_gap'][7]) for n, LU in LINEUPS.items() if LU['segs']['P3']['wave_gap']) or '沒有'),
+     '// 從殘暴正義號倒下起借用另一組打滿 %d 下、同職業位置最多的配置同一段（規則同 P2 段尾空窗）。' % SIM_WAVES,
      '// 只放圖示的狀態（團輔、持續回復）同一來源、同一對象接連施加的合併成一筆（間隔 %.1f 秒內）。' % ICON_MERGE_GAP,
      '// P2、P3 段尾對齊〔推論〕：各場段長不同（P2 %.2f～%.2f、P3 %.2f～%.2f 秒，模擬 %.2f、%.2f），段尾那一小段（P2：兩隻首領都不可選中之後；' % (
          min(L.length['P2'] for L in LOGS), max(L.length['P2'] for L in LOGS), min(L.length['P3'] for L in LOGS), max(L.length['P3'] for L in LOGS),
@@ -1655,6 +1728,16 @@ O += ['        };', '',
       '',
       '        /// <summary>正義衝擊狂潮（18551）每多一下增加的倍數：第 n 下＝第一下 × (1 + CrashingWaveStep × (n − 1))。%d 場各下中位數 ÷ 第一下的估計中位數〔FF Logs〕。</summary>' % len(LOGS),
       '        internal const double CrashingWaveStep = %.2f;' % CRASHING_STEP,
+      '',
+      '        /// <summary>',
+      '        /// 時空潛行的超級跳躍（18506，P3 次元斷絕之前那一下；ST 在最東邊引導、單吃）：坦克 %d 筆的中位數〔FF Logs〕%s。' % (
+          INCEPTION_JUMP['ct'], '，非坦克沒有樣本〔推論〕＝坦克 × %.3f' % NT_RATIO_LATE if INCEPTION_JUMP['nt_inferred'] else '、非坦克 %d 筆的中位數' % INCEPTION_JUMP['cn']),
+      '        /// 和招式表的 18506（P2 與次元斷絕打最遠的人）是同一個編號，但量差很多（坦克約 %.2f 對 %.2f），所以分開；招式表不含這幾筆。' % (
+          INCEPTION_JUMP['t'], ABIL[SUPER_JUMP]['t']),
+      '        /// 執行時用招式表的 18506 乘上 TeaP3Data.SuperJumpScale 換成這裡的量（審查修正 2026-12-20）。',
+      '        /// </summary>',
+      '        internal static readonly IncomingAbility InceptionSuperJump = new IncomingAbility(%s, %s, DamageKind.%s);' % (
+          f4(INCEPTION_JUMP['n']), f4(INCEPTION_JUMP['t']), ABIL[SUPER_JUMP]['kind']),
       '',
       '        /// <summary>',
       '        /// 非最終審判（P2）的持續傷害：每一跳實際扣的血 ÷ 目標血量上限的中位數（FF Logs 的 Combined DoTs，目標身上有 α／β／γ／δ 非最終審判時，含被吸收與溢出）。',
@@ -1742,6 +1825,10 @@ def emit_phase(name, seg, LU):
             g0, g1, ns_, nc_, nh_, same = P['gap']
             head += '\n        /// 段尾空窗 %.2f～%.2f 秒沒有紀錄（首領倒得比模擬早），借用配置 %s 同一段的狀態 %d、演出 %d，與第二發光子砲（%.2f）起的治療 %d〔推論〕（職業相同的位置：%s）。' % (
                 g0, g1, P2_DONOR, ns_, nc_, P2_PHOTON2_SIM, nh_, '、'.join(SN0[s] for s in same) or '沒有')
+        if P.get('wave_gap'):
+            g0, g1, ns_, nc_, nh_, same, donor, nw = P['wave_gap']
+            head += '\n        /// 正義衝擊狂潮的空窗：那一場只打了 %d 下（模擬 %d 下），%.2f～%.2f 秒借用配置 %s 同一段的狀態 %d、演出 %d、治療 %d〔推論〕（職業相同的位置：%s）。' % (
+                nw, SIM_WAVES, g0, g1, donor, ns_, nc_, nh_, '、'.join(SN0[s] for s in same) or '沒有')
     out = ['',
            '        /// <summary>',
            head,

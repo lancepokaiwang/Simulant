@@ -30,6 +30,12 @@
 // - 零點時已生效的狀態：這一輪的計畫放過、照持續時間還沒到期的也不補（模擬裡打破的護盾不會被補成滿的；IncomingState.PlacedStatuses）。
 // - 持續傷害以狀態為唯一依據：開始時給讓它持續的狀態，每一跳先看身上還有沒有（TeaIncomingChoice.DotHeld）。
 // - JudgeHits 的位置先去重（分攤人數不會多算）。
+// 繁中服分支（2026-12-20，P3 審查修正）：
+// - IncomingHitAdjusted：這一下是資料的幾倍（scale：正義衝擊狂潮第 n 下）、或當作目標身上有某個減傷（assumedStatus：
+//   神聖審判時只靠容許期間算有坦克三級極限技的人）。刻意用不同的名稱，IncomingHit 的兩個多載維持 tea-inc 原本的參數
+//   （其他分支照 6 個參數 IncomingHit(…, shared, sharers) 呼叫時意思不變，int 不會被當成 scale）；
+//   JudgeHits 多一個 scale（時空潛行的超級跳躍，TeaP3Data.SuperJumpScale）。
+// - P3 單獨從頭開始時，StartIncoming 提前到 BeforeMainTimeline（開場倒數期間），見 StartIncoming 的說明。
 //
 // 執行緒與鎖：同絕伊甸（見 U7aPreset.Incoming.cs 開頭的說明）。IncomingHit 與計畫播放在副本的排程執行緒；
 // StatusApplied 的訂閱者只算護盾量並寫入帳本，不呼叫管理器；換段落時 token 加一，舊段落排好的動作看到 token 不同就不放。
@@ -130,6 +136,7 @@ namespace Simulant.Content.U5a.Presets
         /// 之後呼叫只換段落：新的 token（上一段還沒放的計畫不放）、出招計數與綁定重設、死亡回報的「計畫裡應該有」換成新的一段。
         /// 繁中服分支（2026-12-19）：換段落（接續上一段）時，零點時已生效的狀態不重放，只補上一段沒放到的（見 TeaIncomingChoice.ReplayCarried、PlaceCarried）。
         /// P2～P4 在各自第 0 秒的「設定：」節點呼叫（不能放在 BeforeMainTimeline：全程的 EmbedPreludeAhead 會在上一個階段中途就執行它）。
+        /// 繁中服分支（2026-12-20）：P3 單獨從頭開始時（不是串接）另外在 BeforeMainTimeline 先呼叫一次（開場倒數期間的護盾也進帳本），設定節點那一次不做事。
         /// </summary>
         protected void StartIncoming(TeaIncomingSegment segment, double cut = 0)
         {
@@ -344,15 +351,29 @@ namespace Simulant.Content.U5a.Presets
         /// source：出這一招的敵人，讀它身上的狀態當首領方的減傷（雪仇、牽制、昏亂…）；沒給時用目前段落的主要首領（第二個首領的規則見函式內的註解）。
         /// shared：分攤的招式。資料的比例是一個人單吃的量，被打到的（存活的）人數是 n 時每人扣 1/n。
         /// 繁中服分支（2026-12-19）：招式在 TeaIncomingData.SharedAbilities 裡時不管 shared 都照人數分（TeaIncomingChoice.ShareCount）。
-        /// scale：這一下是資料的量的幾倍（繁中服分支，2026-12-19，P3 正義衝擊狂潮第 n 下用 TeaP3Data.CrashingWaveScale），一般是 1。
         /// </summary>
-        internal void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source = null, bool shared = false, double scale = 1)
-            => IncomingHit(abilityId, label, hit, source, shared, 0, scale);
+        internal void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source = null, bool shared = false)
+            => IncomingHit(abilityId, label, hit, source, shared, 0);
 
         /// <summary>
         /// 同上；sharers：同一個分攤裡活著的人數（含失誤另外處罰、不在 hit 裡的人，JudgeHits 用），0＝照 hit 裡活著的人數。見 TeaIncomingChoice.ShareCount。
         /// </summary>
-        private void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source, bool shared, int sharers, double scale)
+        private void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source, bool shared, int sharers)
+            => IncomingHitCore(abilityId, label, hit, source, shared, sharers, 1, 0);
+
+        /// <summary>
+        /// 首領的一招打到 hit 裡的人，另外調整（繁中服分支，2026-12-20，P3 審查修正；不分攤，其他同 IncomingHit）：
+        /// scale：這一下是資料的量的幾倍（P3 正義衝擊狂潮第 n 下用 TeaP3Data.CrashingWaveScale），一般是 1；
+        /// assumedStatus：當作每個目標身上都有的狀態（0＝沒有），照減傷表算（P3 神聖審判：只靠容許期間算有坦克三級極限技的人，當作身上還有那個減傷）。
+        /// 目標身上本來就有同一個狀態時只算一次（IncomingMath.Mitigate 同一個編號只算一次）；死亡回報也當作有這個狀態。
+        /// 名稱刻意和 IncomingHit 不同：其他分支照 6 個參數的 IncomingHit(…, shared, sharers) 呼叫時，int 不會被靜靜當成 scale。
+        /// </summary>
+        internal void IncomingHitAdjusted(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source, double scale, ushort assumedStatus = 0)
+            => IncomingHitCore(abilityId, label, hit, source, false, 0, scale, assumedStatus);
+
+        /// <summary>IncomingHit 與 IncomingHitAdjusted 共用的結算（參數見兩者的說明）。繁中服分支（2026-12-20）：原本是 IncomingHit 的私有多載。</summary>
+        private void IncomingHitCore(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source, bool shared, int sharers, double scale,
+            ushort assumedStatus)
         {
             var state = Incoming;
             if (state == null || hit == null)
@@ -409,6 +430,8 @@ namespace Simulant.Content.U5a.Presets
                     try
                     {
                         var statuses = ReadIncomingStatuses(state, actor);
+                        if (assumedStatus != 0 && !statuses.Ids.Contains(assumedStatus))
+                            statuses = IncomingStatusSnapshot.WithAssumed(statuses, assumedStatus);
                         var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHP / share * scale;
                         var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, TeaIncomingData.Mitigations);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
@@ -451,9 +474,10 @@ namespace Simulant.Content.U5a.Presets
         /// （含 incoming 為 false、另外處罰的人：他們也站在分攤裡），扣血的只有 incoming 為 true 的人（見 TeaIncomingChoice.ShareCount）。
         /// 群體斷罪這種同一下有兩組分攤的，每組各呼叫一次。一個分攤要一次呼叫、整組傳入（逐人呼叫時每人都會吃整份）。
         /// slots 裡重複的位置只算一次（繁中服分支，2026-12-19，審查修正：重複時分攤的人數會多算、每人扣的變少；P1 的呼叫點本來就沒有重複）。
+        /// scale：這一下是資料的量的幾倍（繁中服分支，2026-12-20，P3 時空潛行的超級跳躍用 TeaP3Data.SuperJumpScale），一般是 1。
         /// </summary>
         protected void JudgeHits(IEnumerable<int> slots, Func<int, bool> judge, Func<int, bool> incoming, Action<int> after, ActionId action, SimActor source,
-            bool shared = false)
+            bool shared = false, double scale = 1)
         {
             slots = slots.Distinct().ToArray();
             if (!IncomingActive)
@@ -469,7 +493,7 @@ namespace Simulant.Content.U5a.Presets
                     survivors.Add(slot);
             var hit = survivors.Where(slot => incoming(slot) && IsAlive(slot)).Select(slot => Scene.Party[slot]).ToArray();
             if (Incoming != null)
-                IncomingHit((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, survivors.Count(IsAlive), 1);
+                IncomingHitCore((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, survivors.Count(IsAlive), scale, 0);
             foreach (var slot in survivors)
                 after?.Invoke(slot);
         }
@@ -1753,6 +1777,19 @@ namespace Simulant.Content.U5a.Presets
                 union.Pairs.UnionWith(a.Pairs);
                 union.Pairs.UnionWith(b.Pairs);
                 return union;
+            }
+
+            /// <summary>
+            /// 多一個當作在身上的狀態編號（IncomingHitAdjusted 的 assumedStatus，繁中服分支 2026-12-20）：只加在 Ids（減傷與死亡回報），
+            /// 不加在 Pairs（護盾帳本照實際的來源）。回傳新的快照，不改原本的（Empty 是共用的）。
+            /// </summary>
+            internal static IncomingStatusSnapshot WithAssumed(IncomingStatusSnapshot statuses, ushort status)
+            {
+                var copy = new IncomingStatusSnapshot();
+                copy.Ids.UnionWith(statuses.Ids);
+                copy.Ids.Add(status);
+                copy.Pairs.UnionWith(statuses.Pairs);
+                return copy;
             }
         }
 

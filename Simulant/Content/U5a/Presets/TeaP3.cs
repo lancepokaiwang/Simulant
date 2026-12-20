@@ -183,6 +183,13 @@ namespace Simulant.Content.U5a.Presets
         private int _beamTank = -1;
         private readonly double[] _walkingDeadUntil = new double[8];
         private readonly bool[] _invulnerabilityFailed = new bool[8];
+        /// <summary>
+        /// 首領傷害（繁中服分支，2026-12-20，審查修正）：每一輪（0 第一輪、1 第二輪）在神罰射線命中前開了無敵的模擬坦克（沒有時 -1），
+        /// 原本命中後開無敵的節點看到同一個人就不再開（見 UseEarlyInvulnerability）。
+        /// </summary>
+        private readonly int[] _earlyInvulnerabilitySlot = { -1, -1 };
+        /// <summary>首領傷害：各位置提早開的無敵預計結束的時間（模擬時間；沒有時 0），神聖火焰的寬限用（見 HolyFlame）。</summary>
+        private readonly double[] _earlyInvulnerableUntil = new double[8];
         private readonly HashSet<int> _bladeTargets = new HashSet<int>();
         private readonly Vector2[] _spherePosition = new Vector2[4];
         private readonly bool[] _sphereDone = new bool[4];
@@ -220,6 +227,11 @@ namespace Simulant.Content.U5a.Presets
         private bool _cruiseChaserDefeated, _bruteJusticeDefeated, _alexanderAtOne;
         /// <summary>各位置第一次出現坦克三級極限技減傷的時間。</summary>
         private readonly double?[] _limitBreakSeenAt = new double?[8];
+        /// <summary>
+        /// 首領傷害（繁中服分支，2026-12-20，審查修正）：輪詢第一次看到的坦克三級極限技減傷的狀態編號（沒有時 0）。
+        /// 神聖審判落下時已經沒有人身上有這個狀態、只靠容許期間算有的時候，當作身上還有這個減傷（見 FinalJudgment）。
+        /// </summary>
+        private ushort _limitBreakStatus;
         private bool _limitBreakSimulationFailed;
 
         protected override void PrepareExercise()
@@ -252,6 +264,8 @@ namespace Simulant.Content.U5a.Presets
             _beamTarget = -1;
             Array.Clear(_walkingDeadUntil, 0, _walkingDeadUntil.Length);
             Array.Clear(_invulnerabilityFailed, 0, _invulnerabilityFailed.Length);
+            _earlyInvulnerabilitySlot[0] = _earlyInvulnerabilitySlot[1] = -1;
+            Array.Clear(_earlyInvulnerableUntil, 0, _earlyInvulnerableUntil.Length);
             _bladeTargets.Clear();
             Array.Clear(_spherePosition, 0, _spherePosition.Length);
             Array.Clear(_sphereDone, 0, _sphereDone.Length);
@@ -269,6 +283,7 @@ namespace Simulant.Content.U5a.Presets
             _alexanderHealth = _cruiseChaserHealth = _bruteJusticeHealth = null;
             _cruiseChaserDefeated = _bruteJusticeDefeated = _alexanderAtOne = _alexanderLate = false;
             Array.Clear(_limitBreakSeenAt, 0, _limitBreakSeenAt.Length);
+            _limitBreakStatus = 0;
             _limitBreakSimulationFailed = false;
             // 繁中服分支（2026-12-19，使用者要求）：把這一輪的抽籤結果寫進日誌（同 P2 的「P2 本輪」）。
             _host.LogSim(DescribeDraws());
@@ -319,6 +334,11 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void BeforeMainTimeline()
         {
+            // 繁中服分支（2026-12-20，審查修正）：首領傷害，單獨從頭開始時在零點前（開場倒數期間）就開始（沒勾選時不做事），
+            // 倒數期間自己加的護盾也進帳本（同 P1 的 BeforeMainTimeline）。計畫照段落的零點排，零點前不會提早放。
+            // 全程串接時不在這裡開始（EmbedPreludeAhead 會在 P2 進行中就執行這個方法），由第 0 秒的設定節點接續 P2 那一段。
+            if (!Embedded)
+                StartIncoming(TeaIncomingSegment.P3, 0);
             // 〔記錄檔〕P3 零點前還是 P2 的音樂（2D3），+7.98 才換成時間停止的音樂。全程串接時 P2 的音樂已經在播。
             if (!Embedded)
                 Bgm(Scene.P2.BGM);
@@ -345,11 +365,12 @@ namespace Simulant.Content.U5a.Presets
             foreach (var at in AutoAttackTimes)
                 timeline.At(at, AlexanderAutoAttack, "至尊亞歷山大普攻");
             TemporalStasis(timeline);
-            BeamRound(timeline, 1, tank: 1, provokeAt: 21.18, castAt: 24.49, hitAt: 29.45, invulnerabilityAt: 32.35,
-                flames: new[] { 32.62, 34.72, 36.82 }, handBackAt: 37.49);
+            // 繁中服分支（2026-12-20，審查修正）：命中與神聖火焰的時間改用 TeaP3Data（數值不變；首領傷害的提早開無敵與測試也用）。
+            BeamRound(timeline, 1, tank: 1, provokeAt: 21.18, castAt: 24.49, hitAt: BeamHitAt[0], invulnerabilityAt: 32.35,
+                flames: HolyFlameAt[0], handBackAt: 37.49);
             Inception(timeline);
-            BeamRound(timeline, 2, tank: 0, provokeAt: 109.18, castAt: 113.92, hitAt: 118.88, invulnerabilityAt: 123.75,
-                flames: new[] { 124.05, 126.15, 128.25 }, handBackAt: 129.19);
+            BeamRound(timeline, 2, tank: 0, provokeAt: 109.18, castAt: 113.92, hitAt: BeamHitAt[1], invulnerabilityAt: 123.75,
+                flames: HolyFlameAt[1], handBackAt: 129.19);
             timeline.At(130.57, () =>
             {
                 SimulatedShirk(0, 1);
@@ -379,6 +400,12 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         private void Setup()
         {
+            // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事。全程串接時接續 P2 那一段（護盾帳本、護盾條、假補師延續）；
+            // 從中途的段落開始時，起點之前的計畫不放（TeaIncomingChoice.Cut）。放在第 0 秒的「設定：」節點（從中途開始時在起點那一刻執行），
+            // 全程串接時不能放在 BeforeMainTimeline（全程的 EmbedPreludeAhead 會在 P2 進行中就執行它）。
+            // 繁中服分支（2026-12-20，審查修正）：移到設定的最前面，後面的設定拋出例外時首領傷害照樣開始。計畫是排程，設定做完才執行，順序不變。
+            // 單獨從頭開始時已經在 BeforeMainTimeline 開始了，這裡同一段不會重開（StartIncoming 看到同一段就不做事）。
+            StartIncoming(TeaIncomingSegment.P3, TeaIncomingChoice.Cut(TeaIncomingSegment.P3, StartSectionTime));
             var section = StartSection;
             var ap = Ap;
             foreach (var actor in MechanicActors)
@@ -427,11 +454,6 @@ namespace Simulant.Content.U5a.Presets
             _alexanderHealth = TrackHealth("至尊亞歷山大", ap, TeaDamageData.AlexanderPrime, deadline: double.PositiveInfinity);
 
             ResumeMovement(section);
-
-            // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事。全程串接時接續 P2 那一段（護盾帳本、護盾條、假補師延續）；
-            // 從中途的段落開始時，起點之前的計畫不放（TeaIncomingChoice.Cut）。放在第 0 秒的「設定：」節點（從中途開始時在起點那一刻執行），
-            // 不能放在 BeforeMainTimeline（全程的 EmbedPreludeAhead 會在 P2 進行中就執行它）。
-            StartIncoming(TeaIncomingSegment.P3, TeaIncomingChoice.Cut(TeaIncomingSegment.P3, StartSectionTime));
         }
 
         /// <summary>
@@ -593,10 +615,10 @@ namespace Simulant.Content.U5a.Presets
         /// 繁中服分支（2026-12-19）：首領傷害。原本叫 JudgeHits，和基底共用的 JudgeHits 同名，改名並經過基底的 JudgeHits：
         /// 勾選時只有該吃的目標（判定後還活著）扣 action 的首領傷害，扣完才附加 apply；被波及的人照原本的處罰（易傷與傷害降低，或致死），
         /// 不另外扣（同 TeaP1：機制判定失敗本來就會處罰，不重複扣血）。incoming 為 false 時誰都不扣（例如電漿球到時間還沒碰到人、全場大爆炸）。
-        /// 沒勾選時照原本的順序（每個人判定完馬上附加），行為不變。
+        /// 沒勾選時照原本的順序（每個人判定完馬上附加），行為不變。scale：首領傷害是資料的幾倍（繁中服分支，2026-12-20：時空潛行的超級跳躍）。
         /// </summary>
         private void JudgeTargetedHits(IEnumerable<int> hits, int target, string mechanic, string strayReason, HitKind kind, SimActor source,
-            Action<int> apply, ActionId action, bool incoming = true)
+            Action<int> apply, ActionId action, bool incoming = true, double scale = 1)
         {
             JudgeHits(hits, slot =>
             {
@@ -604,7 +626,7 @@ namespace Simulant.Content.U5a.Presets
                     return JudgeIntended(slot, mechanic, kind, source);
                 TakeStrayHit(slot, mechanic, strayReason, kind, source, apply: apply);
                 return false;
-            }, slot => incoming && slot == target, apply, action, source);
+            }, slot => incoming && slot == target, apply, action, source, scale: scale);
         }
 
         /// <summary>
@@ -921,6 +943,8 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>〔記錄檔〕行屍走肉（810）；觸發後變成死而不僵（811），模擬沒有這個轉換。</summary>
         private const uint LivingDead = 810;
+        /// <summary>首領傷害：提早開的無敵結束後，神聖火焰還算有無敵的秒數（繁中服分支，2026-12-20，見 HolyFlame）〔自訂〕。</summary>
+        private const double EarlyInvulnerabilityGrace = 0.5;
 
         private void BeamRound(SimTimeline timeline, int round, int tank, double provokeAt, double castAt, double hitAt, double invulnerabilityAt,
             double[] flames, double handBackAt)
@@ -943,12 +967,25 @@ namespace Simulant.Content.U5a.Presets
                     Report(MechanicError.Rule(name, new[] { _beamTarget },
                         $"{Roles[tank]} 沒有挑釁拿到仇恨第一，神罰射線改打 {Roles[_beamTarget]}。").WithAttribution(new[] { tank }));
                 if (_beamTarget == Self)
-                    Hint("【神罰射線】目標是你：之後三下神聖火焰的傷害遠超過血量，一定要開無敵。");
+                {
+                    // 繁中服分支（2026-12-20，審查修正）：勾選首領傷害時射線本身也要扣血（坦克未減傷約 1.38 倍血量〔FF Logs〕），提示改成命中前就要處理。
+                    // 沒勾選時同原本。
+                    if (IncomingActive)
+                        Hint(FormattableString.Invariant(
+                            $"【神罰射線】目標是你：射線本身約 1.4 倍血量，命中（約 {hitAt - castAt:0} 秒後）前要開減傷或無敵；之後三下神聖火焰的傷害遠超過血量，一定要開無敵（10 秒的無敵在命中前 {hitAt - EarlyInvulnerabilityAt(round - 1):0.0} 秒左右開，可以同時蓋住射線和三下火焰）。"));
+                    else
+                        Hint("【神罰射線】目標是你：之後三下神聖火焰的傷害遠超過血量，一定要開無敵。");
+                }
             }, $"{name}：讀條（打仇恨第一）");
+            // 繁中服分支（2026-12-20，審查修正）：勾選首領傷害時，模擬的坦克在命中前開無敵（射線本身未減傷約 1.38 倍坦克血量〔FF Logs〕）。
+            // 原本的時間在命中之後，只蓋神聖火焰；紀錄裡各配置的無敵時間與誰吃哪一輪不一（配置 C 兩位坦克的順序和模擬相反，
+            // 配置 B 第一輪、D 第二輪在命中後才開），照紀錄的減傷吃射線時，打法正確的模擬坦克也可能被射線打死。
+            // 10 秒的無敵蓋住命中與第三下神聖火焰（EarlyInvulnerabilityAt）〔自訂〕。沒勾選時不做事（照原本在命中後開）。
+            timeline.At(EarlyInvulnerabilityAt(round - 1), () => UseEarlyInvulnerability(round - 1), $"{name}：模擬坦克開無敵（首領傷害，命中前）");
             timeline.At(hitAt, ChasteningHeat, $"{name}：命中");
             // 〔記錄檔〕第一輪 ST 在 +32.35 開神聖領域。第二輪 MT 在 +117.94 開行屍走肉，但模擬沒有死而不僵，
             // 為了讓三下神聖火焰都在無敵時間內，模擬的 MT 改在 +123.75 開〔自訂〕。
-            timeline.At(invulnerabilityAt, UseSimulatedInvulnerability, $"{name}：模擬坦克開無敵");
+            timeline.At(invulnerabilityAt, () => UseSimulatedInvulnerability(round - 1), $"{name}：模擬坦克開無敵");
             for (var i = 0; i < flames.Length; i++)
                 timeline.At(flames[i], HolyFlame, $"{name}：神聖火焰 {i + 1}");
             timeline.At(handBackAt, () =>
@@ -981,6 +1018,12 @@ namespace Simulant.Content.U5a.Presets
                         HitKind.Default, ap, lethal: true);
                 else if (slot == target)
                 {
+                    // 繁中服分支（2026-12-20，審查修正）：首領傷害，模擬坦克要在命中前開無敵卻開不了時（模擬的限制）不扣射線的傷害，同神聖火焰不判定他。
+                    if (IncomingActive && _invulnerabilityFailed[slot] && IsSimulated(slot))
+                    {
+                        TakeIntendedHit(slot, "神罰射線", HitKind.Default, ap, apply);
+                        continue;
+                    }
                     // 繁中服分支（2026-12-19）：首領傷害（坦克未減傷約 1.38 倍血量〔FF Logs〕，要自己開減傷或無敵），沒勾選時同原本的 TakeIntendedHit。
                     IntendedHits(new[] { slot }, "神罰射線", HitKind.Default, ap, apply, ActionId.神罰射線);
                 }
@@ -989,10 +1032,45 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
-        private void UseSimulatedInvulnerability()
+        /// <summary>
+        /// 首領傷害（繁中服分支，2026-12-20，審查修正）：神罰射線命中前，模擬的坦克先開無敵（round：0 第一輪、1 第二輪；時間見 TeaP3Data.EarlyInvulnerabilityAt）。
+        /// 沒勾選首領傷害、目標不是活著的模擬坦克、或射線打到的不是該吃的坦克（他沒準備無敵，同 UseSimulatedInvulnerability）時不做事。
+        /// 身上已經有無敵（例如示範模式照紀錄放了）時也重開一次，讓結束時間一定蓋住第三下神聖火焰。開不了時同原本：這一輪射線與神聖火焰不判定他（模擬的限制）。
+        /// </summary>
+        private void UseEarlyInvulnerability(int round)
+        {
+            if (!IncomingActive)
+                return;
+            var slot = _beamTarget;
+            if (!IsAlive(slot) || !IsSimulated(slot) || !IsTank(slot) || slot != _beamTank)
+                return;
+            var used = false;
+            try
+            {
+                used = Scene.Party[slot].UseInvulnerability();
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogWarning($"模擬的 {Roles[slot]} 開無敵失敗：{error.Message}");
+            }
+            if (used)
+            {
+                _earlyInvulnerabilitySlot[round] = slot;
+                _earlyInvulnerableUntil[slot] = Now + InvulnerabilitySeconds;
+                return;
+            }
+            _invulnerabilityFailed[slot] = true;
+            _host.LogWarning($"模擬的 {Roles[slot]} 無法開無敵，這一輪神罰射線與神聖火焰不判定他（首領傷害也不扣）。");
+        }
+
+        /// <summary>原本的模擬坦克開無敵（命中後，只蓋神聖火焰）。round：0 第一輪、1 第二輪。</summary>
+        private void UseSimulatedInvulnerability(int round)
         {
             var slot = _beamTarget;
             if (!IsAlive(slot) || !IsSimulated(slot) || !IsTank(slot))
+                return;
+            // 繁中服分支（2026-12-20，審查修正）：首領傷害，這一輪已經在命中前開過無敵的同一個人不再開（10 秒已經蓋住三下神聖火焰）。
+            if (_earlyInvulnerabilitySlot[round] == slot)
                 return;
             // 該吃的坦克沒挑釁、射線打到這位模擬坦克：他沒有準備無敵（見 _beamTank）。
             if (IsAlive(_beamTank) && slot != _beamTank)
@@ -1042,10 +1120,13 @@ namespace Simulant.Content.U5a.Presets
                 var actor = Scene.Party[slot];
                 if (actor.Entity.HasStatus(LivingDead))
                     _walkingDeadUntil[slot] = Math.Max(_walkingDeadUntil[slot], Now + 10);
-                if (actor.JudgementInvulnerable || Now <= _walkingDeadUntil[slot] + 1e-6 || _invulnerabilityFailed[slot])
+                // 繁中服分支（2026-12-20，審查修正）：首領傷害，模擬坦克在命中前開的無敵（UseEarlyInvulnerability）到第三下神聖火焰只剩約 0.3 秒，
+                // 多給 0.5 秒寬限（EarlyInvulnerabilityGrace），排程稍微延遲時不誤判〔自訂〕。只有提早開過無敵的人有這個值，沒勾選時是 0、不影響。
+                if (actor.JudgementInvulnerable || Now <= _walkingDeadUntil[slot] + 1e-6 || _invulnerabilityFailed[slot]
+                    || (_earlyInvulnerableUntil[slot] > 0 && Now <= _earlyInvulnerableUntil[slot] + EarlyInvulnerabilityGrace))
                 {
                     // 繁中服分支（2026-12-19）：首領傷害，身上現在真的有無敵或保命狀態時照扣（無敵扣 0、保命扣到剩 1）。
-                    // 只靠延遲補償、行屍走肉觸發後的 10 秒（模擬沒有死而不僵）或模擬坦克開不了無敵而免死的不扣：
+                    // 只靠延遲補償、行屍走肉觸發後的 10 秒（模擬沒有死而不僵）、提早開的無敵的寬限或模擬坦克開不了無敵而免死的不扣：
                     // 未減傷約 4 倍血量〔FF Logs〕，扣了一定被打死，和這裡的免死判定矛盾（模擬的限制）〔自訂〕。
                     if (actor.IsInvulnerable)
                         IncomingHit(ActionId.神聖火焰, new[] { actor }, ap);
@@ -1298,7 +1379,7 @@ namespace Simulant.Content.U5a.Presets
             }, "真心消失");
             timeline.At(104.55, () => CenterAlphaSword(), "CC 阿爾法之劍 2");
             timeline.At(105.61, () => CenterAlphaSword(), "CC 阿爾法之劍 3");
-            timeline.At(106.68, () => SuperJump(InceptionBruteJustice, out _), "超級跳躍（打最遠的人）");
+            timeline.At(106.68, () => SuperJump(InceptionBruteJustice, out _, inception: true), "超級跳躍（打最遠的人）");
             timeline.At(106.8, () => GoAll(slot => BeamSpot(slot, 0), 130.6), "神罰射線（第二輪）：模擬隊員就位");
             // 繁中服分支（2026-12-19）：CC、BJ 的消失節點原本在 +107.22、+109.85（模型隱藏），改成 1E39 的時間〔記錄檔：+106.73、+108.78〕。
             timeline.At(106.73, () => Vanish(Cc), "CC 消失");
@@ -1616,8 +1697,10 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 超級跳躍（484A，圓 10 米）：BJ 跳到離它最遠的人身上〔記錄檔〕。目標只帶物理受傷加重時不致死（例外見 <see cref="TeaP3Data.IsLethal"/>）。
         /// 回傳落點；jumped 是被跳的人（沒有跳時 -1）。
+        /// 繁中服分支（2026-12-20，審查修正）：首領傷害，inception 為 true（時空潛行由 ST 引導的那一下）時被跳的人扣 InceptionSuperJump 的量
+        /// （坦克約 0.60 倍血量），否則照招式表的 18506（次元斷絕：非坦克約 0.24、坦克約 0.10 倍〔FF Logs〕；以前坦克用到時空潛行的量）。
         /// </summary>
-        private Vector2 SuperJump(Vector2 origin, out int jumped)
+        private Vector2 SuperJump(Vector2 origin, out int jumped, bool inception = false)
         {
             var bj = Bj;
             var positions = RelativePositions();
@@ -1630,7 +1713,8 @@ namespace Simulant.Content.U5a.Presets
             var hits = Hits(SuperJumpArea, landing, 0, positions);
             RevealBoss(bj, World(landing), HeadingTo(origin, landing), false);
             bj.ExecuteActionEffect(ActionId.超級跳躍_484A, Scene.Party[target], null, PartyActors(hits));
-            JudgeTargetedHits(hits, target, "超級跳躍", "被超級跳躍的落點波及。", HitKind.SuperJump, bj, null, ActionId.超級跳躍_484A);
+            JudgeTargetedHits(hits, target, "超級跳躍", "被超級跳躍的落點波及。", HitKind.SuperJump, bj, null, ActionId.超級跳躍_484A,
+                scale: SuperJumpScale(inception, IsTank(target)));
             return landing;
         }
 
@@ -2332,10 +2416,11 @@ namespace Simulant.Content.U5a.Presets
                 AttackTarget(_cruiseChaserDefeated ? bj : Cc);
             }, "BJ 可選中");
             // 〔記錄檔〕正義衝擊狂潮 4877 每 3.04 秒一下、共 8 下，BJ 每下加一層傷害提高。
-            for (var i = 0; i < 8; i++)
+            // 繁中服分支（2026-12-20，審查修正）：時間改用 TeaP3Data.CrashingWaveAt（數值不變；資料產生器與測試也用）。
+            for (var i = 0; i < CrashingWaveCount; i++)
             {
                 var stacks = (ushort)(i + 1);
-                timeline.At(219.25 + 3.04 * i, () =>
+                timeline.At(CrashingWaveAt(i + 1), () =>
                 {
                     var bj = Bj;
                     if (_bruteJusticeDefeated || bj == null || !bj.IsActive)
@@ -2343,7 +2428,9 @@ namespace Simulant.Content.U5a.Presets
                     Raidwide(bj, ActionId.正義衝擊狂潮);
                     // 繁中服分支（2026-12-19）：首領傷害（全隊），第 n 下是第一下的 CrashingWaveScale(n) 倍〔FF Logs〕；沒勾選時不做事。
                     // 傷害提高（0x1BB）不在減傷表裡，越打越痛只由倍數表現，不會重複算。
-                    IncomingHit((uint)ActionId.正義衝擊狂潮, $"正義衝擊狂潮（第 {stacks} 下）", AliveParty, bj, scale: CrashingWaveScale(stacks));
+                    // 繁中服分支（2026-12-20，審查修正）：改用 IncomingHitAdjusted（IncomingHit 維持原本的參數，見 TeaPreset.Incoming.cs 開頭）。
+                    // 紀錄裡殘暴正義號在第 8 下之前倒下的配置（A、D），之後幾下的減傷與治療由資料產生器借用另一組配置（TeaIncomingData 的 P3_A、P3_D）。
+                    IncomingHitAdjusted((uint)ActionId.正義衝擊狂潮, $"正義衝擊狂潮（第 {stacks} 下）", AliveParty, bj, CrashingWaveScale(stacks));
                     bj.SetStatus(StatusId.傷害提高, 0, stacks, bj);
                 }, $"正義衝擊狂潮 {i + 1}");
             }
@@ -2599,13 +2686,29 @@ namespace Simulant.Content.U5a.Presets
                     return false;
                 foreach (var slot in AliveSlots)
                     if (slot < _limitBreakSeenAt.Length && !_limitBreakSeenAt[slot].HasValue && HasTankLimitBreak(slot))
+                    {
                         _limitBreakSeenAt[slot] = Now;
+                        // 繁中服分支（2026-12-20，審查修正）：記下是哪一個減傷狀態（首領傷害的神聖審判用，見 FinalJudgment）。
+                        if (_limitBreakStatus == 0)
+                            _limitBreakStatus = TankLimitBreakStatusOn(slot);
+                    }
                 return true;
             }, "神聖審判：坦克三級極限技");
         }
 
         private bool HasTankLimitBreak(int slot)
             => IsAlive(slot) && TankLimitBreakStatuses.Any(status => Scene.Party[slot].Entity.HasStatus(status));
+
+        /// <summary>slot 身上的坦克三級極限技減傷的狀態編號（沒有或已陣亡時 0）。繁中服分支（2026-12-20，審查修正）。</summary>
+        private ushort TankLimitBreakStatusOn(int slot)
+        {
+            if (!IsAlive(slot))
+                return 0;
+            foreach (var status in TankLimitBreakStatuses)
+                if (Scene.Party[slot].Entity.HasStatus(status))
+                    return (ushort)status;
+            return 0;
+        }
 
         /// <summary>
         /// 落下時身上有坦克三級極限技的減傷，或剛出現過（9 秒內）。〔記錄檔〕MT 在 +288.39 開、+296.99 落下，相差 8.6 秒，
@@ -2681,16 +2784,21 @@ namespace Simulant.Content.U5a.Presets
                     EnrageWipe("神聖審判", "落下時全隊沒有坦克三級極限技的減傷（推論：沒開會全滅）。");
                     return;
                 }
-                // 繁中服分支（2026-12-19）：首領傷害，身上現在有坦克三級極限技減傷的人照扣（減傷表裡 80%，加上計畫的減傷與護盾；未減傷約非坦克 5 倍、
-                // 坦克 2.1 倍血量〔FF Logs〕）。只靠 9 秒容許（減傷剛消失）算有的人不扣：沒有 80% 減傷一定被打死，和這裡的判定矛盾（模擬的寬限）〔自訂〕。
-                // 沒勾選時同原本（逐人判定，沒有減傷的陣亡）。
-                JudgeHits(alive, slot =>
-                {
-                    if (Array.IndexOf(uncovered, slot) < 0)
-                        return true;
+                foreach (var slot in uncovered)
                     PunishHit(slot, "神聖審判", "落下時身上沒有坦克三級極限技的減傷（推論：傷害遠超過血量）。", helper, lethal: true);
-                    return false;
-                }, HasTankLimitBreak, null, ActionId.神聖審判_487A, helper);
+                // 繁中服分支（2026-12-19）：首領傷害，有坦克三級極限技減傷的人照扣（減傷表裡 80%，加上計畫的減傷與護盾；未減傷約非坦克 5 倍、
+                // 坦克 2.1 倍血量〔FF Logs〕）。沒勾選時不做事（同原本：逐人判定，沒有減傷的陣亡）。
+                // 繁中服分支（2026-12-20，審查修正）：原本只靠 9 秒容許（減傷剛消失）算有的人不扣，身上還有減傷的人反而扣約 1 倍血量，
+                // 結果取決於不到一秒的時間差。改成容許期間內的人也照扣，當作身上還有那個 80% 的減傷（assumedStatus）〔自訂〕：
+                // 減傷狀態用現在身上有的人的（一次極限技全隊是同一個狀態），都沒有時用輪詢記下的，再沒有時用終極堡壘（196，四種都是 80%）。
+                if (IncomingActive)
+                {
+                    var covered = alive.Where(slot => IsAlive(slot) && Array.IndexOf(uncovered, slot) < 0).ToArray();
+                    var limitBreak = covered.Select(TankLimitBreakStatusOn).FirstOrDefault(status => status != 0);
+                    if (limitBreak == 0)
+                        limitBreak = _limitBreakStatus != 0 ? _limitBreakStatus : (ushort)TankLimitBreakStatuses[0];
+                    IncomingHitAdjusted((uint)ActionId.神聖審判_487A, "神聖審判", PartyActors(covered), helper, 1, limitBreak);
+                }
             }
             var knockdown = Embedded ? 57f : 6f;
             foreach (var slot in AliveSlots.ToArray())

@@ -10,6 +10,8 @@
 // 各段用前一個錨點的位移；紀錄的一段比模擬長時，下一個錨點前那一小段線性壓縮（不丟項目）。
 // P2 段尾空窗〔推論〕：打得快的配置首領倒得早，模擬在段尾仍有雙重火箭拳擊、超級跳躍、第三次龍捲風；那一段借用配置 A 那一場的
 // 狀態與演出（只借職業相同的位置，職業不同時只借職能技能：鐵壁、雪仇、牽制、昏亂），治療從第二發光子砲（141.67 秒）起全部借（量依血量上限換算）。
+// P3 正義衝擊狂潮的空窗〔推論〕：模擬沒開依輸出扣血時固定打 8 下，紀錄裡殘暴正義號在第 8 下之前倒下的配置（A 6 下、D 7 下），
+// 從殘暴正義號倒下起借用另一組打滿 8 下、同職業位置最多的配置同一段（規則同 P2 段尾空窗）。
 // 只放圖示的狀態（團輔、持續回復）同一來源、同一對象接連施加的合併成一筆（間隔 1.0 秒內）。
 // P2、P3 段尾對齊〔推論〕：各場段長不同（P2 151.83～196.14、P3 274.33～310.38 秒，模擬 181.85、303.05），段尾那一小段（P2：兩隻首領都不可選中之後；
 // P3：殘暴正義號不可選中 + 1.5 秒與至尊亞歷山大不可選中 − 10.0 秒較晚的那一個之後）從段尾倒算；之前以零點起算，對到模擬段尾那一小段的項目不收。
@@ -28,7 +30,7 @@ namespace Simulant.Content.U5a.Data
         /// <summary>
         /// P1～P4 每一招：未減傷傷害 ÷ 目標血量上限的中位數（非坦克、坦克，15 場），物理或魔法（FF Logs 技能類型，用 multiplier 核對）。
         /// 不收慢場才有的招式（萬變水波第二輪 18469、濺開 18866、排水 18471、還原複雜度 18464）、只有失誤才會打到的招式與 0 傷害（無敵、迴避）。
-        /// P1 的招式只用 P1 的樣本（數值和以前相同）；P2～P4 的招式一邊的樣本少於 3 筆時，用另一邊 × 非坦克÷坦克的比例（2.295）〔推論〕。
+        /// P1 的招式只用 P1 的樣本（數值和以前相同）；P2～P4 的招式一邊的樣本少於 3 筆時，用另一邊 × 非坦克÷坦克的比例（2.368）〔推論〕。
         /// 分攤類（SharedAbilities）是一個人單吃的量；正義衝擊狂潮是第一下的量（第 n 下 × (1 + CrashingWaveStep × (n − 1))）。
         /// IgnoresBossMitigation：紀錄裡首領身上的雪仇、牽制、昏亂不會減輕這一招〔FF Logs〕。
         /// </summary>
@@ -40,16 +42,16 @@ namespace Simulant.Content.U5a.Data
             [18477] = new IncomingAbility(0.1080, 0.0461, DamageKind.Magical), // 苦痛之手：樣本 非坦克 165、坦克 45
             [18484] = new IncomingAbility(0.5351, 0.2086, DamageKind.Physical), // 阿爾法之劍：樣本 非坦克 42、坦克 18
             [18492] = new IncomingAbility(0.0542, 0.0230, DamageKind.Magical), // 終審閉庭：樣本 非坦克 68、坦克 24
-            [18496] = new IncomingAbility(2.4963, 1.0878, DamageKind.Magical), // 衝擊波：樣本 非坦克 155、坦克 1；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）；坦克〔推論〕＝非坦克 ÷ 2.295（坦克樣本只有 1 筆）
+            [18496] = new IncomingAbility(2.4963, 1.0543, DamageKind.Magical), // 衝擊波：樣本 非坦克 155、坦克 1；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）；坦克〔推論〕＝非坦克 ÷ 2.368（坦克樣本只有 1 筆）
             [18497] = new IncomingAbility(0.6259, 0.2690, DamageKind.Magical), // 衝擊雷：樣本 非坦克 45、坦克 39
-            [18502] = new IncomingAbility(0.7042, 0.3069, DamageKind.Magical), // 大火炎放射（P2）：樣本 非坦克 2、坦克 13；非坦克〔推論〕＝坦克 × 2.295（非坦克樣本只有 2 筆）
-            [18503] = new IncomingAbility(4.2018, 1.8310, DamageKind.Physical), // 雙重火箭拳擊：樣本 非坦克 1、坦克 22；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）；非坦克〔推論〕＝坦克 × 2.295（非坦克樣本只有 1 筆）
-            [18506] = new IncomingAbility(0.2413, 0.6017, DamageKind.Physical), // 超級跳躍：樣本 非坦克 18、坦克 16
-            [18511] = new IncomingAbility(0.5947, 0.2591, DamageKind.Magical), // 寒冰飛彈：樣本 非坦克 0、坦克 11；非坦克〔推論〕＝坦克 × 2.295
-            [18514] = new IncomingAbility(1.6865, 0.7349, DamageKind.Magical), // 地雷爆炸：樣本 非坦克 0、坦克 30；非坦克〔推論〕＝坦克 × 2.295
+            [18502] = new IncomingAbility(0.7265, 0.3069, DamageKind.Magical), // 大火炎放射（P2）：樣本 非坦克 2、坦克 13；非坦克〔推論〕＝坦克 × 2.368（非坦克樣本只有 2 筆）
+            [18503] = new IncomingAbility(4.3351, 1.8310, DamageKind.Physical), // 雙重火箭拳擊：樣本 非坦克 1、坦克 22；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）；非坦克〔推論〕＝坦克 × 2.368（非坦克樣本只有 1 筆）
+            [18506] = new IncomingAbility(0.2413, 0.1019, DamageKind.Physical), // 超級跳躍：樣本 非坦克 18、坦克 2；坦克〔推論〕＝非坦克 ÷ 2.368（坦克樣本只有 2 筆）；不含時空潛行由 ST 引導的 14 筆（另見 InceptionSuperJump）
+            [18511] = new IncomingAbility(0.6136, 0.2591, DamageKind.Magical), // 寒冰飛彈：樣本 非坦克 0、坦克 11；非坦克〔推論〕＝坦克 × 2.368
+            [18514] = new IncomingAbility(1.7400, 0.7349, DamageKind.Magical), // 地雷爆炸：樣本 非坦克 0、坦克 30；非坦克〔推論〕＝坦克 × 2.368
             [18516] = new IncomingAbility(0.7581, 0.3209, DamageKind.Magical), // 正義飛踢：樣本 非坦克 89、坦克 30
             [18524] = new IncomingAbility(0.3835, 0.1578, DamageKind.Magical), // 審判結晶：樣本 非坦克 34、坦克 12
-            [18528] = new IncomingAbility(0.7351, 0.3203, DamageKind.Magical), // 污名神判：樣本 非坦克 11、坦克 2；坦克〔推論〕＝非坦克 ÷ 2.295（坦克樣本只有 2 筆）
+            [18528] = new IncomingAbility(0.7351, 0.3105, DamageKind.Magical), // 污名神判：樣本 非坦克 11、坦克 2；坦克〔推論〕＝非坦克 ÷ 2.368（坦克樣本只有 2 筆）
             [18529] = new IncomingAbility(0.7184, 0.3149, DamageKind.Magical), // 重罰神判：樣本 非坦克 84、坦克 20
             [18530] = new IncomingAbility(2.6845, 1.1170, DamageKind.Magical), // 連帶神判：樣本 非坦克 106、坦克 54；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）
             [18531] = new IncomingAbility(0.1562, 0.0899, DamageKind.Magical), // 誓約神判：樣本 非坦克 61、坦克 29
@@ -65,14 +67,14 @@ namespace Simulant.Content.U5a.Data
             [18565] = new IncomingAbility(0.5658, 0.1871, DamageKind.Physical), // 正義之躍：樣本 非坦克 35、坦克 8
             [18572] = new IncomingAbility(0.6727, 0.2844, DamageKind.Magical), // 個體斷罪：樣本 非坦克 123、坦克 29
             [18573] = new IncomingAbility(2.6966, 1.1468, DamageKind.Magical), // 群體斷罪：樣本 非坦克 114、坦克 30；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）
-            [18577] = new IncomingAbility(3.1551, 1.3749, DamageKind.Magical), // 誅罰：樣本 非坦克 0、坦克 38；非坦克〔推論〕＝坦克 × 2.295
-            [18579] = new IncomingAbility(2.5082, 1.0930, DamageKind.Magical), // 加重誅罰（分攤）：樣本 非坦克 0、坦克 125；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）；非坦克〔推論〕＝坦克 × 2.295
+            [18577] = new IncomingAbility(3.2552, 1.3749, DamageKind.Magical), // 誅罰：樣本 非坦克 0、坦克 38；非坦克〔推論〕＝坦克 × 2.368
+            [18579] = new IncomingAbility(2.5878, 1.0930, DamageKind.Magical), // 加重誅罰（分攤）：樣本 非坦克 0、坦克 125；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）；非坦克〔推論〕＝坦克 × 2.368
             [18580] = new IncomingAbility(10.0140, 4.3094, DamageKind.Magical), // 株連：樣本 非坦克 177、坦克 48；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）
             [18808] = new IncomingAbility(0.5515, 0.2294, DamageKind.Physical), // 普攻（有生命活水）：樣本 非坦克 1、坦克 357
             [18809] = new IncomingAbility(0.5593, 0.2303, DamageKind.Physical), // 普攻（活水之手）：樣本 非坦克 0、坦克 318；非坦克〔推論〕＝坦克 × 2.429
-            [18810] = new IncomingAbility(0.5266, 0.2295, DamageKind.Physical), // 普攻（巡航驅逐者）：樣本 非坦克 0、坦克 398；非坦克〔推論〕＝坦克 × 2.295
-            [18811] = new IncomingAbility(0.5241, 0.2284, DamageKind.Physical), // 普攻（殘暴正義號）：樣本 非坦克 0、坦克 470；非坦克〔推論〕＝坦克 × 2.295
-            [18812] = new IncomingAbility(0.5267, 0.2295, DamageKind.Physical), // 普攻（至尊亞歷山大）：樣本 非坦克 2、坦克 185；非坦克〔推論〕＝坦克 × 2.295（非坦克樣本只有 2 筆）
+            [18810] = new IncomingAbility(0.5433, 0.2295, DamageKind.Physical), // 普攻（巡航驅逐者）：樣本 非坦克 0、坦克 398；非坦克〔推論〕＝坦克 × 2.368
+            [18811] = new IncomingAbility(0.5407, 0.2284, DamageKind.Physical), // 普攻（殘暴正義號）：樣本 非坦克 0、坦克 470；非坦克〔推論〕＝坦克 × 2.368
+            [18812] = new IncomingAbility(0.5434, 0.2295, DamageKind.Physical), // 普攻（至尊亞歷山大）：樣本 非坦克 2、坦克 185；非坦克〔推論〕＝坦克 × 2.368（非坦克樣本只有 2 筆）
             [18864] = new IncomingAbility(1.3351, 0.5497, DamageKind.Physical), // 流體擺動：樣本 非坦克 0、坦克 43；非坦克〔推論〕＝坦克 × 2.429
             [18869] = new IncomingAbility(2.7039, 1.1134, DamageKind.Magical), // 萬變水波（本體）：樣本 非坦克 0、坦克 3；非坦克〔推論〕＝坦克 × 2.429；物理或魔法〔推論〕：FF Logs 沒有類型，用 multiplier（分辨不出來，用魔法）
             [18870] = new IncomingAbility(0.6101, 0.2507, DamageKind.Magical), // 萬變水波（龍捲）：樣本 非坦克 42、坦克 8；不算帶著水屬性耐性大幅降低的 13 筆
@@ -80,8 +82,8 @@ namespace Simulant.Content.U5a.Data
             [18882] = new IncomingAbility(0.6263, 0.2663, DamageKind.Magical), // 龍捲風：樣本 非坦克 199、坦克 64
             [18883] = new IncomingAbility(0.5338, 0.2069, DamageKind.Physical), // 超級摧毀者衝擊（P3）：樣本 非坦克 45、坦克 14
             [19025] = new IncomingAbility(7.2235, 3.0763, DamageKind.Magical), // 淨化射線：樣本 非坦克 84、坦克 29；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）
-            [19072] = new IncomingAbility(3.1729, 1.3827, DamageKind.Magical), // 神罰射線：樣本 非坦克 0、坦克 28；非坦克〔推論〕＝坦克 × 2.295
-            [19074] = new IncomingAbility(9.3756, 4.0856, DamageKind.Magical), // 神聖火焰：樣本 非坦克 0、坦克 64；非坦克〔推論〕＝坦克 × 2.295
+            [19072] = new IncomingAbility(3.2737, 1.3827, DamageKind.Magical), // 神罰射線：樣本 非坦克 0、坦克 28；非坦克〔推論〕＝坦克 × 2.368
+            [19074] = new IncomingAbility(9.6732, 4.0856, DamageKind.Magical), // 神聖火焰：樣本 非坦克 0、坦克 64；非坦克〔推論〕＝坦克 × 2.368
             [19075] = new IncomingAbility(1.0821, 0.4595, DamageKind.Magical), // 百萬神聖：樣本 非坦克 176、坦克 59
             [19080] = new IncomingAbility(0.1111, 0.1154, DamageKind.Magical), // 結晶破碎：樣本 非坦克 360、坦克 120
             [19083] = new IncomingAbility(0.5383, 0.2300, DamageKind.Physical), // 普攻（完美亞歷山大）：樣本 非坦克 9、坦克 330
@@ -156,6 +158,13 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>正義衝擊狂潮（18551）每多一下增加的倍數：第 n 下＝第一下 × (1 + CrashingWaveStep × (n − 1))。15 場各下中位數 ÷ 第一下的估計中位數〔FF Logs〕。</summary>
         internal const double CrashingWaveStep = 0.19;
+
+        /// <summary>
+        /// 時空潛行的超級跳躍（18506，P3 次元斷絕之前那一下；ST 在最東邊引導、單吃）：坦克 14 筆的中位數〔FF Logs〕，非坦克沒有樣本〔推論〕＝坦克 × 2.368。
+        /// 和招式表的 18506（P2 與次元斷絕打最遠的人）是同一個編號，但量差很多（坦克約 0.60 對 0.10），所以分開；招式表不含這幾筆。
+        /// 執行時用招式表的 18506 乘上 TeaP3Data.SuperJumpScale 換成這裡的量（審查修正 2026-12-20）。
+        /// </summary>
+        internal static readonly IncomingAbility InceptionSuperJump = new IncomingAbility(1.4290, 0.6035, DamageKind.Physical);
 
         /// <summary>
         /// 非最終審判（P2）的持續傷害：每一跳實際扣的血 ÷ 目標血量上限的中位數（FF Logs 的 Combined DoTs，目標身上有 α／β／γ／δ 非最終審判時，含被吸收與溢出）。
@@ -3203,6 +3212,7 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 配置 A 的 P3（時間停止 → P4 零點）：那一場 306.31 秒（段尾對齊到模擬的 303.05 秒；分界在紀錄的 276.72 秒，之前對到模擬段尾的 0 項不收）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
+        /// 正義衝擊狂潮的空窗：那一場只打了 6 下（模擬 8 下），236.62～246.32 秒借用配置 B 同一段的狀態 33、演出 3、治療 154〔推論〕（職業相同的位置：MT、H2、D1）。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝至尊亞歷山大（殘暴正義號、巡航驅逐者、真心身上的狀態也算在這裡〔自訂〕）、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 10 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -3700,14 +3710,14 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(225.22, 2, 5, 1921, 30.0f, 0, 3536), // H1 → D2 中間學派
                 new PlannedStatus(225.22, 2, 6, 1921, 30.0f, 0, 3590), // H1 → D3 中間學派
                 new PlannedStatus(225.22, 2, 7, 1921, 30.0f, 0, 3717), // H1 → D4 中間學派
-                new PlannedStatus(227.22, 3, 3, 2620, 15.0f, 0), // H2 → H2 狀態 2620（Physis II）
-                new PlannedStatus(227.36, 3, 0, 2620, 15.0f, 0), // H2 → MT 狀態 2620（Physis II）
-                new PlannedStatus(227.49, 3, 4, 2620, 15.0f, 0), // H2 → D1 狀態 2620（Physis II）
-                new PlannedStatus(227.62, 3, 1, 2620, 15.0f, 0), // H2 → ST 狀態 2620（Physis II）
-                new PlannedStatus(227.76, 3, 7, 2620, 15.0f, 0), // H2 → D4 狀態 2620（Physis II）
-                new PlannedStatus(227.89, 3, 2, 2620, 15.0f, 0), // H2 → H1 狀態 2620（Physis II）
-                new PlannedStatus(228.02, 3, 5, 2620, 15.0f, 0), // H2 → D2 狀態 2620（Physis II）
-                new PlannedStatus(228.16, 3, 6, 2620, 15.0f, 0), // H2 → D3 狀態 2620（Physis II）
+                new PlannedStatus(227.22, 3, 3, 2620, 25.1f, 0), // H2 → H2 狀態 2620（Physis II）
+                new PlannedStatus(227.36, 3, 0, 2620, 25.5f, 0), // H2 → MT 狀態 2620（Physis II）
+                new PlannedStatus(227.49, 3, 4, 2620, 25.8f, 0), // H2 → D1 狀態 2620（Physis II）
+                new PlannedStatus(227.62, 3, 1, 2620, 25.1f, 0), // H2 → ST 狀態 2620（Physis II）
+                new PlannedStatus(227.76, 3, 7, 2620, 24.9f, 0), // H2 → D4 狀態 2620（Physis II）
+                new PlannedStatus(227.89, 3, 2, 2620, 24.6f, 0), // H2 → H1 狀態 2620（Physis II）
+                new PlannedStatus(228.02, 3, 5, 2620, 25.1f, 0), // H2 → D2 狀態 2620（Physis II）
+                new PlannedStatus(228.16, 3, 6, 2620, 24.9f, 0), // H2 → D3 狀態 2620（Physis II）
                 new PlannedStatus(228.38, 5, 5, 2596, 5.0f, 0, 3277), // D2 → D2 神秘紋
                 new PlannedStatus(231.19, 3, 0, 2609, 30.0f, 0, 4563), // H2 → MT 均衡預後
                 new PlannedStatus(231.19, 3, 1, 2609, 30.0f, 0, 4521), // H2 → ST 均衡預後
@@ -3735,6 +3745,31 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(235.29, 6, 0, 2697, 30.0f, 0), // D3 → MT 即興表演結束
                 new PlannedStatus(235.42, 6, 7, 2697, 30.0f, 0), // D3 → D4 即興表演結束
                 new PlannedStatus(235.55, 6, 4, 2697, 30.0f, 0), // D3 → D1 即興表演結束
+                new PlannedStatus(238.64, 4, 4, 1232, 2.5f, 0), // D1 → D1 心眼（等級 80）
+                new PlannedStatus(239.62, 3, 0, 3003, 20.0f, 0), // H2 → MT 整體論
+                new PlannedStatus(239.62, 3, 0, 3365, 30.0f, 0, 4512), // H2 → MT 整體論（護盾）
+                new PlannedStatus(239.62, 3, 1, 3003, 20.0f, 0), // H2 → ST 整體論
+                new PlannedStatus(239.62, 3, 1, 3365, 30.0f, 0, 7193), // H2 → ST 整體論（護盾）
+                new PlannedStatus(239.62, 3, 2, 3003, 20.0f, 0), // H2 → H1 整體論
+                new PlannedStatus(239.62, 3, 2, 3365, 30.0f, 0, 4350), // H2 → H1 整體論（護盾）
+                new PlannedStatus(239.62, 3, 3, 3003, 20.0f, 0), // H2 → H2 整體論
+                new PlannedStatus(239.62, 3, 3, 3365, 30.0f, 0, 4500), // H2 → H2 整體論（護盾）
+                new PlannedStatus(239.62, 3, 4, 3003, 20.0f, 0), // H2 → D1 整體論
+                new PlannedStatus(239.62, 3, 4, 3365, 30.0f, 0, 4490), // H2 → D1 整體論（護盾）
+                new PlannedStatus(239.62, 3, 5, 3003, 20.0f, 0), // H2 → D2 整體論
+                new PlannedStatus(239.62, 3, 5, 3365, 30.0f, 0, 4493), // H2 → D2 整體論（護盾）
+                new PlannedStatus(239.62, 3, 6, 3003, 20.0f, 0), // H2 → D3 整體論
+                new PlannedStatus(239.62, 3, 6, 3365, 30.0f, 0, 4961), // H2 → D3 整體論（護盾）
+                new PlannedStatus(239.62, 3, 7, 3003, 20.0f, 0), // H2 → D4 整體論
+                new PlannedStatus(239.62, 3, 7, 3365, 30.0f, 0, 4367), // H2 → D4 整體論（護盾）
+                new PlannedStatus(242.19, 3, 0, 2609, 30.0f, 0, 3462), // H2 → MT 均衡預後
+                new PlannedStatus(242.19, 3, 1, 2609, 30.0f, 0, 5469), // H2 → ST 均衡預後
+                new PlannedStatus(242.19, 3, 2, 2609, 30.0f, 0, 5631), // H2 → H1 均衡預後
+                new PlannedStatus(242.19, 3, 3, 2609, 30.0f, 0, 3459), // H2 → H2 均衡預後
+                new PlannedStatus(242.19, 3, 4, 2609, 30.0f, 0, 3407), // H2 → D1 均衡預後
+                new PlannedStatus(242.19, 3, 5, 2609, 30.0f, 0, 3592), // H2 → D2 均衡預後
+                new PlannedStatus(242.19, 3, 6, 2609, 30.0f, 0, 6134), // H2 → D3 均衡預後
+                new PlannedStatus(242.19, 3, 7, 2609, 30.0f, 0, 3371), // H2 → D4 均衡預後
                 new PlannedStatus(248.48, 2, 2, 3890, 15.0f, 0), // H1 → H1 世界樹之幹
                 new PlannedStatus(249.14, 2, 2, 3891, 15.0f, 0), // H1 → H1 狀態 3891（The Ewer）
                 new PlannedStatus(286.53, 3, 0, 2609, 30.0f, 0, 2711), // H2 → MT 均衡預後
@@ -3966,8 +4001,11 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(235.96, 3, 24299, -1), // H2 技能 24299（Ixochole）
                 new PlannedCast(236.13, 1, 37, -1), // ST 技能 37（Maim）
                 new PlannedCast(236.44, 2, 7445, -1), // H1 技能 7445（Lady of Crowns）
+                new PlannedCast(238.64, 4, 7498, 4), // D1 心眼
+                new PlannedCast(239.62, 3, 24310, -1), // H2 整體論
                 new PlannedCast(239.92, 6, 16192, -1), // D3 技能 16192（Double Standard Finish）
                 new PlannedCast(241.08, 1, 31, -1), // ST 技能 31（Heavy Swing）
+                new PlannedCast(242.19, 3, 24292, -1), // H2 均衡預後
                 new PlannedCast(243.57, 1, 37, -1), // ST 技能 37（Maim）
                 new PlannedCast(247.81, 2, 37027, 2), // H1 技能 37027（The Bole）
                 new PlannedCast(248.52, 2, 37028, 2), // H1 技能 37028（The Ewer）
@@ -5359,7 +5397,11 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(236.40, 6, 6, 3283, false, 16015),
                 new PlannedHeal(236.67, 6, 7, 3254, false, 16015),
                 new PlannedHeal(236.71, 3, 3, 5464, false, 24299),
+                new PlannedHeal(236.73, 2, 4, 2389, false, 0),
+                new PlannedHeal(236.73, 3, 4, 1501, true, 1002938),
                 new PlannedHeal(236.76, 1, 2, 4045, true, 1001858),
+                new PlannedHeal(236.78, 2, 3, 2455, false, 0),
+                new PlannedHeal(236.78, 3, 3, 1543, true, 1002938),
                 new PlannedHeal(236.89, 5, 5, 327, true, 1302),
                 new PlannedHeal(236.93, 6, 4, 3220, false, 16015),
                 new PlannedHeal(237.07, 2, 5, 2537, true, 1000836),
@@ -5389,6 +5431,48 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(237.65, 3, 7, 1599, true, 1002620),
                 new PlannedHeal(237.65, 6, 2, 1259, true, 1002695),
                 new PlannedHeal(237.65, 6, 7, 1066, true, 1002695),
+                new PlannedHeal(237.93, 7, 7, 292, true, 1302),
+                new PlannedHeal(238.02, 5, 5, 327, true, 1302),
+                new PlannedHeal(238.07, 0, 0, 464, true, 1302),
+                new PlannedHeal(238.11, 2, 2, 292, true, 1302),
+                new PlannedHeal(238.11, 6, 6, 320, true, 1302),
+                new PlannedHeal(238.24, 4, 4, 323, true, 1302),
+                new PlannedHeal(238.29, 3, 3, 292, true, 1302),
+                new PlannedHeal(238.64, 4, 4, 460, false, 1000084),
+                new PlannedHeal(238.73, 4, 4, 1308, false, 1000084),
+                new PlannedHeal(239.40, 3, 0, 1896, true, 1002604),
+                new PlannedHeal(239.44, 2, 0, 2318, false, 0),
+                new PlannedHeal(239.44, 2, 7, 2330, false, 0),
+                new PlannedHeal(239.44, 3, 0, 1457, true, 1002938),
+                new PlannedHeal(239.44, 3, 0, 1894, true, 1002620),
+                new PlannedHeal(239.44, 3, 7, 1464, true, 1002938),
+                new PlannedHeal(239.44, 3, 7, 1902, true, 1002620),
+                new PlannedHeal(239.53, 2, 1, 1974, false, 0),
+                new PlannedHeal(239.53, 2, 5, 2025, false, 0),
+                new PlannedHeal(239.53, 3, 1, 1241, true, 1002938),
+                new PlannedHeal(239.53, 3, 1, 1611, true, 1002620),
+                new PlannedHeal(239.53, 3, 5, 1273, true, 1002938),
+                new PlannedHeal(239.53, 3, 5, 1654, true, 1002620),
+                new PlannedHeal(239.62, 2, 2, 1964, false, 0),
+                new PlannedHeal(239.62, 2, 6, 2602, false, 0),
+                new PlannedHeal(239.62, 3, 2, 1235, true, 1002938),
+                new PlannedHeal(239.62, 3, 2, 1605, true, 1002620),
+                new PlannedHeal(239.62, 3, 6, 1635, true, 1002938),
+                new PlannedHeal(239.62, 3, 6, 2124, true, 1002620),
+                new PlannedHeal(239.62, 2, 0, 2487, false, 0),
+                new PlannedHeal(239.62, 2, 1, 1589, false, 0),
+                new PlannedHeal(239.62, 2, 2, 1508, false, 0),
+                new PlannedHeal(239.62, 2, 3, 1557, false, 0),
+                new PlannedHeal(239.62, 2, 4, 1521, false, 0),
+                new PlannedHeal(239.62, 2, 5, 1619, false, 0),
+                new PlannedHeal(239.62, 2, 6, 1729, false, 0),
+                new PlannedHeal(239.62, 2, 7, 1569, false, 0),
+                new PlannedHeal(239.75, 2, 4, 2419, false, 0),
+                new PlannedHeal(239.75, 3, 4, 1521, true, 1002938),
+                new PlannedHeal(239.75, 3, 4, 1975, true, 1002620),
+                new PlannedHeal(239.80, 2, 3, 1980, false, 0),
+                new PlannedHeal(239.80, 3, 3, 1244, true, 1002938),
+                new PlannedHeal(239.80, 3, 3, 1618, true, 1002620),
                 new PlannedHeal(240.10, 2, 5, 2084, true, 1000836),
                 new PlannedHeal(240.10, 2, 6, 1909, true, 1000836),
                 new PlannedHeal(240.10, 3, 5, 2231, true, 1002620),
@@ -5408,23 +5492,131 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(240.28, 2, 1, 1830, true, 1000836),
                 new PlannedHeal(240.28, 3, 1, 1960, true, 1002620),
                 new PlannedHeal(240.28, 6, 1, 1306, true, 1002695),
+                new PlannedHeal(240.28, 3, 3, 4500, false, 24310),
+                new PlannedHeal(240.42, 3, 2, 4350, false, 24310),
+                new PlannedHeal(240.55, 3, 7, 4367, false, 24310),
                 new PlannedHeal(240.68, 2, 2, 1730, true, 1000836),
                 new PlannedHeal(240.68, 2, 7, 1896, true, 1000836),
                 new PlannedHeal(240.68, 3, 2, 1853, true, 1002620),
                 new PlannedHeal(240.68, 3, 7, 2030, true, 1002620),
                 new PlannedHeal(240.68, 6, 2, 1235, true, 1002695),
                 new PlannedHeal(240.68, 6, 7, 1352, true, 1002695),
+                new PlannedHeal(240.68, 3, 1, 7193, false, 24310),
+                new PlannedHeal(240.82, 3, 0, 4512, false, 24310),
+                new PlannedHeal(240.90, 2, 2, 9853, false, 131),
+                new PlannedHeal(240.90, 7, 7, 292, true, 1302),
+                new PlannedHeal(240.95, 3, 5, 4493, false, 24310),
+                new PlannedHeal(240.99, 5, 5, 327, true, 1302),
+                new PlannedHeal(241.04, 2, 3, 10074, false, 131),
+                new PlannedHeal(241.08, 0, 0, 464, true, 1302),
+                new PlannedHeal(241.08, 3, 6, 4961, false, 24310),
+                new PlannedHeal(241.08, 6, 6, 320, true, 1302),
+                new PlannedHeal(241.17, 2, 7, 9729, false, 131),
+                new PlannedHeal(241.22, 3, 4, 4490, false, 24310),
+                new PlannedHeal(241.22, 4, 4, 323, true, 1302),
+                new PlannedHeal(241.26, 3, 3, 292, true, 1302),
+                new PlannedHeal(241.30, 2, 1, 9838, false, 131),
+                new PlannedHeal(241.44, 2, 0, 9863, false, 131),
+                new PlannedHeal(241.52, 4, 4, 4158, false, 1000084),
+                new PlannedHeal(241.57, 2, 5, 9974, false, 131),
+                new PlannedHeal(241.70, 2, 6, 10697, false, 131),
+                new PlannedHeal(241.79, 4, 4, 482, false, 1000084),
+                new PlannedHeal(241.84, 2, 4, 10286, false, 131),
+                new PlannedHeal(242.41, 2, 0, 2232, false, 0),
+                new PlannedHeal(242.41, 2, 7, 1981, false, 0),
+                new PlannedHeal(242.41, 3, 0, 1402, true, 1002938),
+                new PlannedHeal(242.41, 3, 0, 1823, true, 1002620),
+                new PlannedHeal(242.41, 3, 7, 1245, true, 1002938),
+                new PlannedHeal(242.41, 3, 7, 1618, true, 1002620),
+                new PlannedHeal(242.41, 5, 0, 1324, false, 0),
+                new PlannedHeal(242.41, 5, 7, 1176, false, 0),
+                new PlannedHeal(242.50, 2, 1, 2214, false, 0),
+                new PlannedHeal(242.50, 2, 5, 2252, false, 0),
+                new PlannedHeal(242.50, 3, 1, 1391, true, 1002938),
+                new PlannedHeal(242.50, 3, 1, 1809, true, 1002620),
+                new PlannedHeal(242.50, 3, 5, 1414, true, 1002938),
+                new PlannedHeal(242.50, 3, 5, 1839, true, 1002620),
+                new PlannedHeal(242.50, 5, 1, 1315, false, 0),
+                new PlannedHeal(242.50, 5, 5, 1337, false, 0),
+                new PlannedHeal(242.59, 2, 0, 1583, false, 0),
+                new PlannedHeal(242.59, 2, 1, 1534, false, 0),
+                new PlannedHeal(242.59, 2, 2, 2386, false, 0),
+                new PlannedHeal(242.59, 2, 2, 2423, false, 0),
+                new PlannedHeal(242.59, 2, 3, 2413, false, 0),
+                new PlannedHeal(242.59, 2, 4, 1573, false, 0),
+                new PlannedHeal(242.59, 2, 5, 1551, false, 0),
+                new PlannedHeal(242.59, 2, 6, 2408, false, 0),
+                new PlannedHeal(242.59, 2, 6, 1687, false, 0),
+                new PlannedHeal(242.59, 2, 7, 1509, false, 0),
+                new PlannedHeal(242.59, 3, 2, 1498, true, 1002938),
+                new PlannedHeal(242.59, 3, 2, 1948, true, 1002620),
+                new PlannedHeal(242.59, 3, 6, 1513, true, 1002938),
+                new PlannedHeal(242.59, 3, 6, 1967, true, 1002620),
+                new PlannedHeal(242.59, 5, 2, 1416, false, 0),
+                new PlannedHeal(242.59, 5, 6, 1430, false, 0),
+                new PlannedHeal(242.72, 2, 4, 2401, false, 0),
+                new PlannedHeal(242.72, 3, 4, 1509, true, 1002938),
+                new PlannedHeal(242.72, 3, 4, 1961, true, 1002620),
+                new PlannedHeal(242.77, 2, 3, 2185, false, 0),
+                new PlannedHeal(242.77, 3, 3, 1373, true, 1002938),
+                new PlannedHeal(242.77, 3, 3, 1784, true, 1002620),
+                new PlannedHeal(242.77, 5, 3, 1297, false, 0),
                 new PlannedHeal(243.08, 3, 6, 1656, true, 1002620),
                 new PlannedHeal(243.08, 6, 5, 1050, true, 1002695),
                 new PlannedHeal(243.08, 6, 6, 1103, true, 1002695),
+                new PlannedHeal(243.12, 3, 3, 1504, false, 24292),
                 new PlannedHeal(243.17, 6, 0, 1123, true, 1002695),
                 new PlannedHeal(243.17, 6, 3, 1067, true, 1002695),
                 new PlannedHeal(243.22, 6, 4, 1738, true, 1002695),
+                new PlannedHeal(243.26, 3, 2, 2448, false, 24292),
                 new PlannedHeal(243.26, 6, 1, 1113, true, 1002695),
+                new PlannedHeal(243.39, 3, 7, 1466, false, 24292),
+                new PlannedHeal(243.52, 3, 6, 2668, false, 24292),
+                new PlannedHeal(243.66, 3, 1, 2378, false, 24292),
                 new PlannedHeal(243.66, 6, 2, 1104, true, 1002695),
                 new PlannedHeal(243.66, 6, 7, 1112, true, 1002695),
+                new PlannedHeal(243.79, 3, 0, 1506, false, 24292),
+                new PlannedHeal(243.92, 3, 5, 1562, false, 24292),
+                new PlannedHeal(244.05, 3, 4, 1482, false, 24292),
+                new PlannedHeal(244.10, 4, 4, 398, false, 1000084),
+                new PlannedHeal(244.23, 4, 4, 323, true, 1302),
+                new PlannedHeal(244.28, 3, 3, 292, true, 1302),
+                new PlannedHeal(244.63, 2, 2, 3700, false, 133),
+                new PlannedHeal(244.76, 2, 3, 3715, false, 133),
+                new PlannedHeal(244.90, 2, 7, 3538, false, 133),
+                new PlannedHeal(245.03, 2, 6, 6092, false, 133),
+                new PlannedHeal(245.12, 4, 4, 1337, false, 1000084),
+                new PlannedHeal(245.16, 2, 1, 5727, false, 133),
+                new PlannedHeal(245.29, 2, 0, 3523, false, 133),
+                new PlannedHeal(245.43, 2, 0, 2811, false, 0),
+                new PlannedHeal(245.43, 2, 5, 5861, false, 133),
+                new PlannedHeal(245.43, 2, 7, 2014, false, 0),
+                new PlannedHeal(245.43, 3, 0, 2133, true, 1002620),
+                new PlannedHeal(245.43, 3, 7, 1528, true, 1002620),
+                new PlannedHeal(245.43, 5, 0, 1551, false, 0),
+                new PlannedHeal(245.43, 5, 7, 1110, false, 0),
+                new PlannedHeal(245.52, 2, 1, 2054, false, 0),
+                new PlannedHeal(245.52, 2, 5, 2859, false, 0),
+                new PlannedHeal(245.52, 3, 1, 1558, true, 1002620),
+                new PlannedHeal(245.52, 3, 5, 2170, true, 1002620),
+                new PlannedHeal(245.52, 5, 1, 1132, false, 0),
+                new PlannedHeal(245.52, 5, 5, 1576, false, 0),
+                new PlannedHeal(245.56, 2, 4, 3728, false, 133),
+                new PlannedHeal(245.61, 2, 2, 2036, false, 0),
+                new PlannedHeal(245.61, 2, 6, 2750, false, 0),
+                new PlannedHeal(245.61, 3, 2, 1545, true, 1002620),
+                new PlannedHeal(245.61, 3, 6, 2087, true, 1002620),
+                new PlannedHeal(245.61, 5, 2, 1123, false, 0),
+                new PlannedHeal(245.61, 5, 6, 1516, false, 0),
+                new PlannedHeal(245.65, 4, 4, 906, false, 1000084),
+                new PlannedHeal(245.74, 2, 4, 2064, false, 0),
+                new PlannedHeal(245.74, 3, 4, 1566, true, 1002620),
+                new PlannedHeal(245.78, 2, 3, 2100, false, 0),
+                new PlannedHeal(245.78, 3, 3, 1593, true, 1002620),
+                new PlannedHeal(245.78, 5, 3, 1159, false, 0),
                 new PlannedHeal(246.07, 6, 5, 1076, true, 1002695),
                 new PlannedHeal(246.07, 6, 6, 1032, true, 1002695),
+                new PlannedHeal(246.10, 3, 0, 1990, true, 1002604),
                 new PlannedHeal(246.16, 6, 0, 1732, true, 1002695),
                 new PlannedHeal(246.16, 6, 3, 1033, true, 1002695),
                 new PlannedHeal(246.21, 6, 4, 1623, true, 1002695),
@@ -27200,6 +27392,7 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 配置 D 的 P3（時間停止 → P4 零點）：那一場 308.58 秒（段尾對齊到模擬的 303.05 秒；分界在紀錄的 278.99 秒，之前對到模擬段尾的 0 項不收）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
+        /// 正義衝擊狂潮的空窗：那一場只打了 7 下（模擬 8 下），237.93～251.57 秒借用配置 C 同一段的狀態 69、演出 11、治療 184〔推論〕（職業相同的位置：MT、H2、D3）。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝至尊亞歷山大（殘暴正義號、巡航驅逐者、真心身上的狀態也算在這裡〔自訂〕）、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 10 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -27688,7 +27881,76 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(236.23, 2, 6, 956, 15.0f, 0), // H1 → D3 狀態 956（Wheel of Fortune）
                 new PlannedStatus(236.23, 2, 7, 956, 15.0f, 0), // H1 → D4 狀態 956（Wheel of Fortune）
                 new PlannedStatus(236.50, 3, 7, 1917, 30.0f, 0, 1725), // H2 → D4 炽天的幕帘
+                new PlannedStatus(239.05, 3, 1, 297, 29.0f, 0), // H2 → ST 鼓舞
+                new PlannedStatus(239.19, 3, 5, 297, 29.0f, 0, 8779), // H2 → D2 鼓舞
+                new PlannedStatus(239.32, 3, 3, 1874, 21.0f, 0), // H2 → H2 狀態 1874（Angel's Whisper）
+                new PlannedStatus(239.32, 3, 7, 297, 29.0f, 0, 8710), // H2 → D4 鼓舞
+                new PlannedStatus(239.46, 3, 0, 297, 29.0f, 0, 8728), // H2 → MT 鼓舞
+                new PlannedStatus(239.46, 3, 1, 1874, 21.0f, 0), // H2 → ST 狀態 1874（Angel's Whisper）
+                new PlannedStatus(239.59, 3, 2, 297, 29.0f, 0, 8755), // H2 → H1 鼓舞
+                new PlannedStatus(239.59, 3, 5, 1874, 21.0f, 0), // H2 → D2 狀態 1874（Angel's Whisper）
+                new PlannedStatus(239.72, 3, 6, 297, 29.0f, 0, 8712), // H2 → D3 鼓舞
+                new PlannedStatus(239.72, 3, 7, 1874, 21.0f, 0), // H2 → D4 狀態 1874（Angel's Whisper）
                 new PlannedStatus(239.80, 3, 4, 1917, 30.0f, 0), // H2 → D1 炽天的幕帘
+                new PlannedStatus(239.86, 3, 0, 1874, 21.0f, 0), // H2 → MT 狀態 1874（Angel's Whisper）
+                new PlannedStatus(239.86, 3, 4, 297, 29.0f, 0, 8551), // H2 → D1 鼓舞
+                new PlannedStatus(239.95, 3, 4, 1917, 30.0f, 0, 1751), // H2 → D1 炽天的幕帘
+                new PlannedStatus(239.99, 3, 6, 1874, 21.0f, 0), // H2 → D3 狀態 1874（Angel's Whisper）
+                new PlannedStatus(240.13, 3, 2, 1874, 21.0f, 0), // H2 → H1 狀態 1874（Angel's Whisper）
+                new PlannedStatus(240.26, 3, 4, 1874, 21.0f, 0), // H2 → D1 狀態 1874（Angel's Whisper）
+                new PlannedStatus(240.75, 3, -1, 1221, 20.0f, 0), // H2 → 首領 狀態 1221（Chain Stratagem）
+                new PlannedStatus(241.11, 1, -1, 1193, 10.0f, 0), // ST → 首領 雪仇
+                new PlannedStatus(242.45, 3, 0, 297, 30.0f, 0, 4735), // H2 → MT 鼓舞
+                new PlannedStatus(242.45, 3, 1, 297, 30.0f, 0, 4811), // H2 → ST 鼓舞
+                new PlannedStatus(242.45, 3, 2, 297, 30.0f, 0, 3020), // H2 → H1 鼓舞
+                new PlannedStatus(242.45, 3, 3, 297, 30.0f, 0, 3100), // H2 → H2 鼓舞
+                new PlannedStatus(242.45, 3, 4, 297, 30.0f, 0, 4725), // H2 → D1 鼓舞
+                new PlannedStatus(242.45, 3, 5, 297, 30.0f, 0, 2999), // H2 → D2 鼓舞
+                new PlannedStatus(242.45, 3, 6, 297, 30.0f, 0, 3024), // H2 → D3 鼓舞
+                new PlannedStatus(242.45, 3, 7, 297, 30.0f, 0, 4936), // H2 → D4 鼓舞
+                new PlannedStatus(243.35, 3, 6, 1917, 30.0f, 0, 1644), // H2 → D3 炽天的幕帘
+                new PlannedStatus(244.78, 5, -1, 1195, 10.0f, 0), // D2 → 首領 牽制
+                new PlannedStatus(245.27, 3, 0, 299, 3.0f, 0), // H2 → MT 野戰治療陣
+                new PlannedStatus(245.27, 3, 1, 299, 3.0f, 0), // H2 → ST 野戰治療陣
+                new PlannedStatus(245.27, 3, 2, 299, 3.0f, 0), // H2 → H1 野戰治療陣
+                new PlannedStatus(245.27, 3, 3, 299, 3.0f, 0), // H2 → H2 野戰治療陣
+                new PlannedStatus(245.27, 3, 3, 1944, 15.0f, 0), // H2 → H2 狀態 1944（Sacred Soil）
+                new PlannedStatus(245.27, 3, 4, 299, 3.0f, 0), // H2 → D1 野戰治療陣
+                new PlannedStatus(245.27, 3, 5, 299, 3.0f, 0), // H2 → D2 野戰治療陣
+                new PlannedStatus(245.27, 3, 6, 299, 3.0f, 0), // H2 → D3 野戰治療陣
+                new PlannedStatus(245.27, 3, 7, 299, 3.0f, 0), // H2 → D4 野戰治療陣
+                new PlannedStatus(246.75, 3, 0, 297, 30.0f, 0, 4794), // H2 → MT 鼓舞
+                new PlannedStatus(246.75, 3, 1, 297, 30.0f, 0, 3067), // H2 → ST 鼓舞
+                new PlannedStatus(246.75, 3, 2, 297, 30.0f, 0, 2997), // H2 → H1 鼓舞
+                new PlannedStatus(246.75, 3, 3, 297, 30.0f, 0, 3042), // H2 → H2 鼓舞
+                new PlannedStatus(246.75, 3, 4, 297, 30.0f, 0, 2960), // H2 → D1 鼓舞
+                new PlannedStatus(246.75, 3, 5, 297, 30.0f, 0, 3155), // H2 → D2 鼓舞
+                new PlannedStatus(246.75, 3, 6, 297, 30.0f, 0, 3061), // H2 → D3 鼓舞
+                new PlannedStatus(246.75, 3, 7, 297, 30.0f, 0), // H2 → D4 鼓舞
+                new PlannedStatus(248.31, 3, 0, 299, 3.0f, 0), // H2 → MT 野戰治療陣
+                new PlannedStatus(248.31, 3, 1, 299, 3.0f, 0), // H2 → ST 野戰治療陣
+                new PlannedStatus(248.31, 3, 2, 299, 3.0f, 0), // H2 → H1 野戰治療陣
+                new PlannedStatus(248.31, 3, 3, 299, 3.0f, 0), // H2 → H2 野戰治療陣
+                new PlannedStatus(248.31, 3, 4, 299, 3.0f, 0), // H2 → D1 野戰治療陣
+                new PlannedStatus(248.31, 3, 5, 299, 3.0f, 0), // H2 → D2 野戰治療陣
+                new PlannedStatus(248.31, 3, 6, 299, 3.0f, 0), // H2 → D3 野戰治療陣
+                new PlannedStatus(248.31, 3, 7, 299, 3.0f, 0), // H2 → D4 野戰治療陣
+                new PlannedStatus(250.59, 3, 0, 297, 30.0f, 0), // H2 → MT 鼓舞
+                new PlannedStatus(250.59, 3, 1, 297, 30.0f, 0), // H2 → ST 鼓舞
+                new PlannedStatus(250.59, 3, 2, 297, 30.0f, 0), // H2 → H1 鼓舞
+                new PlannedStatus(250.59, 3, 3, 297, 30.0f, 0), // H2 → H2 鼓舞
+                new PlannedStatus(250.59, 3, 4, 297, 30.0f, 0), // H2 → D1 鼓舞
+                new PlannedStatus(250.59, 3, 5, 297, 30.0f, 0), // H2 → D2 鼓舞
+                new PlannedStatus(250.59, 3, 6, 297, 30.0f, 0), // H2 → D3 鼓舞
+                new PlannedStatus(250.59, 3, 7, 297, 30.0f, 0), // H2 → D4 鼓舞
+                new PlannedStatus(251.31, 3, 0, 299, 3.0f, 0), // H2 → MT 野戰治療陣
+                new PlannedStatus(251.31, 3, 1, 299, 5.0f, 0), // H2 → ST 野戰治療陣
+                new PlannedStatus(251.31, 3, 2, 299, 3.0f, 0), // H2 → H1 野戰治療陣
+                new PlannedStatus(251.31, 3, 3, 299, 3.0f, 0), // H2 → H2 野戰治療陣
+                new PlannedStatus(251.31, 3, 4, 299, 3.0f, 0), // H2 → D1 野戰治療陣
+                new PlannedStatus(251.31, 3, 5, 299, 5.0f, 0), // H2 → D2 野戰治療陣
+                new PlannedStatus(251.31, 3, 6, 299, 3.0f, 0), // H2 → D3 野戰治療陣
+                new PlannedStatus(251.31, 3, 7, 299, 3.0f, 0), // H2 → D4 野戰治療陣
                 new PlannedStatus(276.20, 3, 0, 297, 30.0f, 0, 4905), // H2 → MT 鼓舞
                 new PlannedStatus(276.20, 3, 1, 297, 30.0f, 0, 2898), // H2 → ST 鼓舞
                 new PlannedStatus(276.20, 3, 2, 297, 30.0f, 0, 4809), // H2 → H1 鼓舞
@@ -27916,10 +28178,21 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(232.98, 4, 7549, -1), // D1 牽制
                 new PlannedCast(234.50, 1, 3540, -1), // ST 聖光幕簾
                 new PlannedCast(235.88, 2, 3613, -1), // H1 技能 3613（Collective Unconscious）
+                new PlannedCast(238.34, 0, 45, -1), // MT 技能 45（Storm's Eye）
                 new PlannedCast(239.89, 6, 16192, -1), // D3 技能 16192（Double Standard Finish）
+                new PlannedCast(239.95, 3, 7436, -1), // H2 技能 7436（Chain Stratagem）
                 new PlannedCast(240.33, 3, 167, -1), // H2 技能 167（Energy Drain）
+                new PlannedCast(240.48, 1, 7535, -1), // ST 雪仇
+                new PlannedCast(242.45, 3, 186, -1), // H2 技能 186（Succor）
+                new PlannedCast(243.35, 0, 37, -1), // MT 技能 37（Maim）
+                new PlannedCast(244.24, 5, 7549, -1), // D2 牽制
+                new PlannedCast(244.64, 3, 188, -1), // H2 技能 188（Sacred Soil）
+                new PlannedCast(245.85, 0, 42, -1), // MT 技能 42（Storm's Path）
+                new PlannedCast(246.75, 3, 186, -1), // H2 技能 186（Succor）
                 new PlannedCast(247.63, 0, 42, -1), // MT 技能 42（Storm's Path）
                 new PlannedCast(248.66, 3, 167, -1), // H2 技能 167（Energy Drain）
+                new PlannedCast(249.29, 6, 16192, -1), // D3 技能 16192（Double Standard Finish）
+                new PlannedCast(250.59, 3, 186, -1), // H2 技能 186（Succor）
                 new PlannedCast(251.20, 3, 167, -1), // H2 技能 167（Energy Drain）
                 new PlannedCast(253.69, 3, 167, -1), // H2 技能 167（Energy Drain）
                 new PlannedCast(255.12, 0, 42, -1), // MT 技能 42（Storm's Path）
@@ -29285,6 +29558,10 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(237.44, 5, 5, 323, true, 1302),
                 new PlannedHeal(237.53, -1, 7, 1725, false, 16548),
                 new PlannedHeal(237.62, 5, 5, 896, false, 1000084),
+                new PlannedHeal(238.29, 5, 5, 382, false, 1000084),
+                new PlannedHeal(238.43, 4, 4, 321, true, 1302),
+                new PlannedHeal(238.52, 5, 5, 901, false, 1000084),
+                new PlannedHeal(238.56, 3, 3, 6987, false, 185),
                 new PlannedHeal(238.73, 0, 0, 1207, true, 1002108),
                 new PlannedHeal(238.73, 0, 6, 1207, true, 1002108),
                 new PlannedHeal(238.73, 0, 7, 1207, true, 1002108),
@@ -29297,10 +29574,12 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(238.77, 0, 2, 1207, true, 1002108),
                 new PlannedHeal(238.77, 2, 2, 1466, true, 1000836),
                 new PlannedHeal(238.77, 2, 2, 1579, true, 1000956),
+                new PlannedHeal(238.79, 7, 7, 292, true, 1302),
                 new PlannedHeal(238.86, -1, 7, 8862, false, 7441),
                 new PlannedHeal(238.86, 0, 3, 1207, true, 1002108),
                 new PlannedHeal(238.86, 2, 3, 1466, true, 1000836),
                 new PlannedHeal(238.86, 2, 3, 900, true, 1000956),
+                new PlannedHeal(238.92, 0, 2, 1052, true, 1002108),
                 new PlannedHeal(238.95, 0, 4, 1207, true, 1002108),
                 new PlannedHeal(238.95, 0, 5, 1207, true, 1002108),
                 new PlannedHeal(238.95, 2, 4, 1466, true, 1000836),
@@ -29311,12 +29590,41 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(238.99, 0, 1, 1207, true, 1002108),
                 new PlannedHeal(238.99, 2, 1, 1466, true, 1000836),
                 new PlannedHeal(238.99, 2, 1, 928, true, 1000956),
+                new PlannedHeal(239.01, 0, 0, 1052, true, 1002108),
+                new PlannedHeal(239.19, 0, 6, 1701, true, 1002108),
+                new PlannedHeal(239.19, 0, 7, 1025, true, 1002108),
+                new PlannedHeal(239.19, 2, 2, 5592, false, 16534),
+                new PlannedHeal(239.19, 2, 2, 2758, false, 0),
+                new PlannedHeal(239.32, -1, 3, 939, true, 1001874),
+                new PlannedHeal(239.32, 0, 3, 1022, true, 1002108),
+                new PlannedHeal(239.32, 0, 5, 1698, true, 1002108),
+                new PlannedHeal(239.32, 2, 6, 5616, false, 16534),
+                new PlannedHeal(239.32, 2, 6, 2777, false, 0),
+                new PlannedHeal(239.37, 0, 4, 1704, true, 1002108),
                 new PlannedHeal(239.39, -1, 3, 13844, false, 7441),
+                new PlannedHeal(239.46, 2, 0, 2644, false, 0),
+                new PlannedHeal(239.50, -1, 1, 1566, true, 1001874),
+                new PlannedHeal(239.50, 0, 1, 1706, true, 1002108),
                 new PlannedHeal(239.53, -1, 2, 8691, false, 7441),
+                new PlannedHeal(239.59, 2, 7, 8714, false, 16534),
+                new PlannedHeal(239.59, 2, 7, 4342, false, 0),
+                new PlannedHeal(239.72, 2, 5, 5398, false, 16534),
+                new PlannedHeal(239.72, 2, 5, 2754, false, 0),
                 new PlannedHeal(239.80, -1, 5, 14161, false, 7441),
+                new PlannedHeal(239.86, 2, 1, 2754, false, 0),
                 new PlannedHeal(239.93, -1, 4, 8874, false, 7441),
+                new PlannedHeal(239.99, 2, 4, 5409, false, 16534),
+                new PlannedHeal(239.99, 2, 4, 2701, false, 0),
+                new PlannedHeal(240.13, 2, 3, 5512, false, 16534),
+                new PlannedHeal(240.13, 2, 3, 2728, false, 0),
+                new PlannedHeal(240.21, 5, 5, 323, true, 1302),
                 new PlannedHeal(240.82, -1, 4, 1760, false, 16548),
+                new PlannedHeal(240.84, 1, 1, 1939, false, 16139),
+                new PlannedHeal(240.98, -1, 4, 1751, false, 16548),
+                new PlannedHeal(241.07, 6, 6, 321, true, 1302),
+                new PlannedHeal(241.11, 5, 5, 1493, false, 1000084),
                 new PlannedHeal(241.13, 5, 5, 924, false, 1000084),
+                new PlannedHeal(241.42, 4, 4, 321, true, 1302),
                 new PlannedHeal(241.71, 0, 0, 1207, true, 1002108),
                 new PlannedHeal(241.71, 0, 6, 1207, true, 1002108),
                 new PlannedHeal(241.71, 0, 7, 1207, true, 1002108),
@@ -29329,9 +29637,12 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(241.76, 0, 2, 1207, true, 1002108),
                 new PlannedHeal(241.76, 2, 2, 1466, true, 1000836),
                 new PlannedHeal(241.76, 2, 2, 969, true, 1000956),
+                new PlannedHeal(241.78, 7, 7, 292, true, 1302),
                 new PlannedHeal(241.85, 0, 3, 1207, true, 1002108),
                 new PlannedHeal(241.85, 2, 3, 1466, true, 1000836),
                 new PlannedHeal(241.85, 2, 3, 1807, true, 1000956),
+                new PlannedHeal(241.92, -1, 2, 1279, true, 1001874),
+                new PlannedHeal(241.92, 0, 2, 1394, true, 1002108),
                 new PlannedHeal(241.94, 0, 4, 1207, true, 1002108),
                 new PlannedHeal(241.94, 0, 5, 1207, true, 1002108),
                 new PlannedHeal(241.94, 2, 4, 1466, true, 1000836),
@@ -29341,30 +29652,176 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(241.98, 0, 1, 1207, true, 1002108),
                 new PlannedHeal(241.98, 2, 1, 1466, true, 1000836),
                 new PlannedHeal(241.98, 2, 1, 2456, true, 1000956),
+                new PlannedHeal(242.00, -1, 0, 1185, true, 1001874),
+                new PlannedHeal(242.00, 0, 0, 1292, true, 1002108),
+                new PlannedHeal(242.18, -1, 6, 986, true, 1001874),
+                new PlannedHeal(242.18, -1, 7, 962, true, 1001874),
+                new PlannedHeal(242.18, 0, 6, 1074, true, 1002108),
+                new PlannedHeal(242.18, 0, 7, 1048, true, 1002108),
+                new PlannedHeal(242.32, -1, 3, 991, true, 1001874),
+                new PlannedHeal(242.32, -1, 5, 1296, true, 1001874),
+                new PlannedHeal(242.32, 0, 3, 1080, true, 1002108),
+                new PlannedHeal(242.32, 0, 5, 1412, true, 1002108),
+                new PlannedHeal(242.36, -1, 4, 1199, true, 1001874),
+                new PlannedHeal(242.36, 0, 4, 1307, true, 1002108),
+                new PlannedHeal(242.50, -1, 1, 958, true, 1001874),
+                new PlannedHeal(242.50, 0, 1, 1044, true, 1002108),
+                new PlannedHeal(243.08, 2, 2, 294, true, 1302),
+                new PlannedHeal(243.21, 5, 5, 323, true, 1302),
+                new PlannedHeal(243.57, 3, 3, 2696, false, 186),
+                new PlannedHeal(243.57, 5, 5, 207, false, 1000084),
+                new PlannedHeal(243.71, 3, 7, 4293, false, 186),
+                new PlannedHeal(243.84, 3, 2, 2627, false, 186),
+                new PlannedHeal(243.97, 3, 6, 2630, false, 186),
+                new PlannedHeal(244.06, 6, 6, 321, true, 1302),
+                new PlannedHeal(244.11, 3, 1, 4184, false, 186),
+                new PlannedHeal(244.11, 5, 5, 992, false, 1000084),
+                new PlannedHeal(244.24, 3, 5, 2608, false, 186),
+                new PlannedHeal(244.38, -1, 6, 1644, false, 16548),
+                new PlannedHeal(244.38, 3, 0, 4118, false, 186),
+                new PlannedHeal(244.42, 4, 4, 321, true, 1302),
+                new PlannedHeal(244.51, 3, 4, 4109, false, 186),
                 new PlannedHeal(244.70, 2, 0, 1240, true, 1000956),
                 new PlannedHeal(244.70, 2, 6, 2048, true, 1000956),
                 new PlannedHeal(244.70, 2, 7, 1281, true, 1000956),
+                new PlannedHeal(244.78, 1, 1, 466, true, 1302),
+                new PlannedHeal(244.78, 7, 7, 292, true, 1302),
                 new PlannedHeal(244.79, 2, 2, 1296, true, 1000956),
                 new PlannedHeal(244.83, 2, 3, 1259, true, 1000956),
+                new PlannedHeal(244.91, -1, 2, 1185, true, 1001874),
+                new PlannedHeal(244.91, 0, 2, 1291, true, 1002108),
                 new PlannedHeal(244.92, 2, 4, 1315, true, 1000956),
                 new PlannedHeal(244.92, 2, 5, 1228, true, 1000956),
+                new PlannedHeal(245.00, -1, 0, 1551, true, 1001874),
+                new PlannedHeal(245.00, 0, 0, 1689, true, 1002108),
                 new PlannedHeal(245.01, 2, 1, 1341, true, 1000956),
+                new PlannedHeal(245.18, -1, 6, 1273, true, 1001874),
+                new PlannedHeal(245.18, -1, 7, 972, true, 1001874),
+                new PlannedHeal(245.18, 0, 6, 1387, true, 1002108),
+                new PlannedHeal(245.18, 0, 7, 1060, true, 1002108),
+                new PlannedHeal(245.27, 3, 0, 1931, true, 1001944),
+                new PlannedHeal(245.27, 3, 1, 1992, true, 1001944),
+                new PlannedHeal(245.27, 3, 2, 1245, true, 1001944),
+                new PlannedHeal(245.27, 3, 3, 1942, true, 1001944),
+                new PlannedHeal(245.27, 3, 4, 1191, true, 1001944),
+                new PlannedHeal(245.27, 3, 5, 2021, true, 1001944),
+                new PlannedHeal(245.27, 3, 6, 1206, true, 1001944),
+                new PlannedHeal(245.27, 3, 7, 1233, true, 1001944),
+                new PlannedHeal(245.31, -1, 3, 1240, true, 1001874),
+                new PlannedHeal(245.31, -1, 5, 1205, true, 1001874),
+                new PlannedHeal(245.31, 0, 3, 1351, true, 1002108),
+                new PlannedHeal(245.31, 0, 5, 1314, true, 1002108),
+                new PlannedHeal(245.31, 3, 0, 1240, true, 1001944),
+                new PlannedHeal(245.31, 3, 1, 1233, true, 1001944),
+                new PlannedHeal(245.31, 3, 2, 1259, true, 1001944),
+                new PlannedHeal(245.31, 3, 3, 1210, true, 1001944),
+                new PlannedHeal(245.31, 3, 4, 1231, true, 1001944),
+                new PlannedHeal(245.31, 3, 5, 1961, true, 1001944),
+                new PlannedHeal(245.31, 3, 6, 1254, true, 1001944),
+                new PlannedHeal(245.31, 3, 7, 2032, true, 1001944),
+                new PlannedHeal(245.36, -1, 4, 949, true, 1001874),
+                new PlannedHeal(245.36, 0, 4, 1034, true, 1002108),
+                new PlannedHeal(245.54, -1, 1, 1271, true, 1001874),
+                new PlannedHeal(245.54, 0, 1, 1385, true, 1002108),
+                new PlannedHeal(246.07, 2, 2, 294, true, 1302),
+                new PlannedHeal(246.21, 5, 5, 323, true, 1302),
+                new PlannedHeal(246.75, 2, 2, 9334, false, 131),
+                new PlannedHeal(246.75, 2, 2, 2836, false, 0),
+                new PlannedHeal(246.88, 2, 1, 2784, false, 0),
+                new PlannedHeal(247.01, 2, 0, 2810, false, 0),
+                new PlannedHeal(247.06, 6, 6, 321, true, 1302),
+                new PlannedHeal(247.15, 2, 4, 14316, false, 131),
+                new PlannedHeal(247.15, 2, 4, 2756, false, 0),
+                new PlannedHeal(247.28, 2, 6, 9119, false, 131),
+                new PlannedHeal(247.28, 2, 6, 2714, false, 0),
+                new PlannedHeal(247.37, 0, 0, 2317, false, 42),
+                new PlannedHeal(247.42, 2, 7, 9154, false, 131),
+                new PlannedHeal(247.42, 2, 7, 4510, false, 0),
+                new PlannedHeal(247.42, 4, 4, 321, true, 1302),
+                new PlannedHeal(247.55, 2, 3, 8870, false, 131),
+                new PlannedHeal(247.55, 2, 3, 2725, false, 0),
+                new PlannedHeal(247.68, 2, 5, 8927, false, 131),
+                new PlannedHeal(247.68, 2, 5, 2773, false, 0),
                 new PlannedHeal(247.72, 2, 0, 1253, true, 1000956),
                 new PlannedHeal(247.72, 2, 6, 2047, true, 1000956),
                 new PlannedHeal(247.72, 2, 7, 1246, true, 1000956),
                 new PlannedHeal(247.77, 2, 2, 1223, true, 1000956),
+                new PlannedHeal(247.77, 1, 1, 466, true, 1302),
+                new PlannedHeal(247.82, 7, 7, 292, true, 1302),
                 new PlannedHeal(247.85, 2, 3, 1237, true, 1000956),
+                new PlannedHeal(247.86, 3, 3, 2646, false, 186),
+                new PlannedHeal(247.91, -1, 2, 957, true, 1001874),
                 new PlannedHeal(247.94, 2, 4, 1999, true, 1000956),
                 new PlannedHeal(247.94, 2, 5, 1261, true, 1000956),
                 new PlannedHeal(247.99, 2, 1, 1998, true, 1000956),
+                new PlannedHeal(247.99, -1, 0, 1311, true, 1001874),
+                new PlannedHeal(247.99, 3, 6, 2662, false, 186),
+                new PlannedHeal(248.13, 3, 7, 2700, false, 186),
+                new PlannedHeal(248.17, -1, 6, 943, true, 1001874),
+                new PlannedHeal(248.17, -1, 7, 940, true, 1001874),
+                new PlannedHeal(248.26, 3, 1, 2667, false, 186),
+                new PlannedHeal(248.31, -1, 3, 957, true, 1001874),
+                new PlannedHeal(248.31, -1, 5, 1351, true, 1001874),
+                new PlannedHeal(248.31, 3, 0, 1990, true, 1001944),
+                new PlannedHeal(248.31, 3, 1, 2008, true, 1001944),
+                new PlannedHeal(248.31, 3, 2, 1240, true, 1001944),
+                new PlannedHeal(248.31, 3, 3, 1235, true, 1001944),
+                new PlannedHeal(248.31, 3, 4, 1903, true, 1001944),
+                new PlannedHeal(248.31, 3, 5, 1225, true, 1001944),
+                new PlannedHeal(248.31, 3, 6, 1226, true, 1001944),
+                new PlannedHeal(248.31, 3, 7, 1266, true, 1001944),
+                new PlannedHeal(248.35, -1, 4, 982, true, 1001874),
+                new PlannedHeal(248.40, 3, 2, 2607, false, 186),
+                new PlannedHeal(248.44, 2, 2, 4174, false, 16534),
+                new PlannedHeal(248.44, 2, 2, 2895, false, 0),
+                new PlannedHeal(248.53, -1, 1, 1251, true, 1001874),
+                new PlannedHeal(248.53, 3, 0, 4170, false, 186),
+                new PlannedHeal(248.58, 2, 1, 4195, false, 16534),
+                new PlannedHeal(248.58, 2, 1, 2784, false, 0),
+                new PlannedHeal(248.67, 3, 4, 2574, false, 186),
+                new PlannedHeal(248.71, 2, 0, 4240, false, 0),
+                new PlannedHeal(248.80, 3, 5, 2744, false, 186),
+                new PlannedHeal(248.84, 2, 4, 4052, false, 16534),
+                new PlannedHeal(248.84, 2, 4, 2691, false, 0),
+                new PlannedHeal(248.98, 2, 6, 4088, false, 16534),
+                new PlannedHeal(249.03, -1, 3, 5431, false, 16544),
+                new PlannedHeal(249.11, 2, 7, 4095, false, 16534),
+                new PlannedHeal(249.16, -1, 6, 3502, false, 16544),
+                new PlannedHeal(249.25, 2, 3, 2906, false, 0),
+                new PlannedHeal(249.25, 5, 5, 323, true, 1302),
+                new PlannedHeal(249.29, -1, 7, 5490, false, 16544),
+                new PlannedHeal(249.38, 2, 5, 4142, false, 16534),
+                new PlannedHeal(249.69, -1, 2, 3366, false, 16544),
+                new PlannedHeal(249.83, -1, 4, 3428, false, 16544),
+                new PlannedHeal(250.05, 6, 6, 321, true, 1302),
+                new PlannedHeal(250.41, 4, 4, 321, true, 1302),
+                new PlannedHeal(250.59, -1, 6, 2486, false, 802),
                 new PlannedHeal(250.71, 2, 0, 1316, true, 1000956),
                 new PlannedHeal(250.71, 2, 6, 2093, true, 1000956),
                 new PlannedHeal(250.71, 2, 7, 1344, true, 1000956),
                 new PlannedHeal(250.75, 2, 2, 1253, true, 1000956),
+                new PlannedHeal(250.77, 1, 1, 466, true, 1302),
+                new PlannedHeal(250.81, 7, 7, 292, true, 1302),
                 new PlannedHeal(250.84, 2, 3, 1284, true, 1000956),
+                new PlannedHeal(250.90, -1, 2, 1331, true, 1001874),
                 new PlannedHeal(250.93, 2, 4, 1300, true, 1000956),
                 new PlannedHeal(250.93, 2, 5, 1314, true, 1000956),
                 new PlannedHeal(250.98, 2, 1, 2080, true, 1000956),
+                new PlannedHeal(250.99, -1, 0, 1007, true, 1001874),
+                new PlannedHeal(251.17, -1, 6, 1002, true, 1001874),
+                new PlannedHeal(251.17, -1, 7, 926, true, 1001874),
+                new PlannedHeal(251.31, -1, 5, 1365, true, 1001874),
+                new PlannedHeal(251.31, -1, 3, 986, true, 1001874),
+                new PlannedHeal(251.31, 3, 0, 1918, true, 1001944),
+                new PlannedHeal(251.31, 3, 1, 1214, true, 1001944),
+                new PlannedHeal(251.31, 3, 2, 2016, true, 1001944),
+                new PlannedHeal(251.31, 3, 3, 1280, true, 1001944),
+                new PlannedHeal(251.31, 3, 4, 1203, true, 1001944),
+                new PlannedHeal(251.31, 3, 5, 1234, true, 1001944),
+                new PlannedHeal(251.31, 3, 6, 1249, true, 1001944),
+                new PlannedHeal(251.31, 3, 7, 1960, true, 1001944),
+                new PlannedHeal(251.35, -1, 4, 939, true, 1001874),
+                new PlannedHeal(251.53, -1, 1, 986, true, 1001874),
                 new PlannedHeal(277.31, 3, 3, 2606, false, 186),
                 new PlannedHeal(277.45, 3, 2, 4182, false, 186),
                 new PlannedHeal(277.58, 3, 1, 2520, false, 186),
