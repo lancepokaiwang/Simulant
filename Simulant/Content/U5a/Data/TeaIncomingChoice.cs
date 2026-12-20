@@ -3,6 +3,8 @@
 // 設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p1-design.md。
 // 繁中服分支（2026-12-19）：延伸到 P2～P4（docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md）。段落多了 P2、P3、P4，
 // SegmentZero／SegmentLabel／SegmentData 原本是二選一的三元運算式（新段落會拿到 P1A 的資料），改成涵蓋五段的 switch。
+// 繁中服分支（2026-12-19，審查修正）：起點之前略過的判斷（SkippedByCut）抽出來給執行時與測試共用；
+// 只放圖示的狀態（團輔、持續回復）放之前要留空的狀態槽（IsIconOnlyStatus、PlaceIconStatus）。
 using System;
 using System.Linq;
 
@@ -114,6 +116,25 @@ namespace Simulant.Content.U5a.Data
         /// </summary>
         internal static double Cut(TeaIncomingSegment segment, double p1Start)
             => Math.Max(0, p1Start - SegmentZero(segment));
+
+        /// <summary>計畫裡 at 秒（段落的時間）的項目在起點 cut（<see cref="Cut"/>）之前、要略過。執行時排程與綁定項目都用這個判斷。</summary>
+        internal static bool SkippedByCut(double at, double cut) => at < cut;
+
+        /// <summary>
+        /// 只放圖示的狀態（團輔、持續回復）放上去時至少要留幾格空的狀態槽。遊戲的狀態表前 30 格滿了，模擬再加狀態會丟例外
+        /// （Character.SetStatus），機制的減益與真正的減傷、護盾就放不上去。審查時算過計畫裡同一個人同時最多 20 個狀態（其中 8 個是圖示）。〔自訂〕
+        /// </summary>
+        internal const int IconStatusMinFreeSlots = 6;
+
+        /// <summary>這個狀態在計畫裡只放圖示（團輔或持續回復，不影響傷害）。</summary>
+        internal static bool IsIconOnlyStatus(ushort status)
+            => TeaIncomingData.RaidBuffStatuses.Contains(status) || TeaIncomingData.RegenStatuses.Contains(status);
+
+        /// <summary>
+        /// 只放圖示的狀態要不要放：同一來源的同一個狀態已經在身上（refresh）時只是刷新、不佔新的格子，照放；
+        /// 否則空的狀態槽（前 30 格）至少要有 <see cref="IconStatusMinFreeSlots"/> 格才放。
+        /// </summary>
+        internal static bool PlaceIconStatus(int freeSlots, bool refresh) => refresh || freeSlots >= IconStatusMinFreeSlots;
 
         /// <summary>日誌用的段落名稱。</summary>
         internal static string SegmentLabel(TeaIncomingSegment segment)

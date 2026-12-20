@@ -13,6 +13,10 @@
 // - 資料裡沒有的招式（P2～P4 還沒有資料）不扣血也不算出招，只在詳細日誌記一次（絕伊甸是記在模擬日誌）。
 // - 被首領傷害打死時不經過 Kill 的「失誤致死關閉時中斷模擬」：血量歸零是真的被打死，不是機制失誤（同絕伊甸的 Kill，見 KillByIncoming）。
 //
+// 繁中服分支（2026-12-19，審查修正）：資料多了只放圖示的狀態（團輔、持續回復），P1 勾選首領傷害時也會放。圖示會佔遊戲的狀態槽
+// （前 30 格滿了 Character.SetStatus 會丟例外，機制的減益與真正的減傷就放不上去），所以放圖示之前先看空格（PlayIncomingStatus、
+// TeaIncomingChoice.PlaceIconStatus），不夠就略過那一筆（只記一次）。起點之前略過的判斷改用 TeaIncomingChoice.SkippedByCut（行為不變）。
+//
 // 執行緒與鎖：同絕伊甸（見 U7aPreset.Incoming.cs 開頭的說明）。IncomingHit 與計畫播放在副本的排程執行緒；
 // StatusApplied 的訂閱者只算護盾量並寫入帳本，不呼叫管理器；換段落時 token 加一，舊段落排好的動作看到 token 不同就不放。
 using Simulant.Content.U5a.Data;
@@ -874,7 +878,7 @@ namespace Simulant.Content.U5a.Presets
 
             foreach (var entry in byTime)
             {
-                if (entry.Key < cut)
+                if (TeaIncomingChoice.SkippedByCut(entry.Key, cut))
                     continue;
                 var actions = entry.Value;
                 ScheduleInSegment(state, entry.Key, () =>
@@ -987,7 +991,7 @@ namespace Simulant.Content.U5a.Presets
         private void AddAnchored(IncomingState state, Dictionary<int, List<AnchoredItem>> anchors, int token, double at, IncomingAnchor anchor, Action run)
         {
             // 起點之前的不登記也不放（同 ScheduleIncomingPlan）。
-            if (at < state.Cut)
+            if (TeaIncomingChoice.SkippedByCut(at, state.Cut))
                 return;
             var item = new AnchoredItem { Run = run, At = state.Zero + at, Offset = anchor.Offset, Token = token };
             if (!anchors.TryGetValue(anchor.Hit, out var list))
@@ -1104,9 +1108,54 @@ namespace Simulant.Content.U5a.Presets
             }
             else
             {
+                // 繁中服分支（2026-12-19，審查修正）：只放圖示的狀態（團輔、持續回復）先看狀態槽的空格，不夠時不放（見檔頭）。
+                if (TeaIncomingChoice.IsIconOnlyStatus(planned.Status) && !IconStatusFits(state, target, planned.Status, source))
+                    return;
                 target.SetStatus(planned.Status, planned.Seconds, 0, source);
                 ApplyIncomingOverwrites(state);
             }
+        }
+
+        /// <summary>
+        /// 只放圖示的狀態放得下嗎：同一來源的同一個狀態已經在身上（刷新，不佔新的格子），或前 30 格（Character.SetStatus 用的範圍）
+        /// 至少還有 TeaIncomingChoice.IconStatusMinFreeSlots 格空的。讀不到狀態表時不放。放不下時記一次（每一輪首領傷害只記一次）。
+        /// </summary>
+        private bool IconStatusFits(IncomingState state, SimActor target, ushort status, SimActor source)
+        {
+            int free;
+            bool refresh;
+            try
+            {
+                var table = target.Entity.Native.StatusManager.ReadStatusTable();
+                if (table == null)
+                    return false;
+                var size = Simulant.Game.FFCS.Client.Game.StatusManager.StatusSize;
+                var slots = Math.Min(30, table.Length / size);
+                free = 0;
+                refresh = false;
+                for (var slot = 0; slot < slots; slot++)
+                {
+                    var offset = slot * size;
+                    var id = Simulant.Game.FFCS.Client.Game.StatusManager.ReadStatusId(table, offset);
+                    if (id == 0)
+                        free++;
+                    else if (id == status && BitConverter.ToUInt32(table, offset + 8) == source.Id)
+                        refresh = true;
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            if (TeaIncomingChoice.PlaceIconStatus(free, refresh))
+                return true;
+            if (state.IconSkipWarned.TryAdd(0, 0))
+            {
+                var slot = IncomingSlotOf(target);
+                var who = slot >= 0 ? Roles[slot] : "首領";
+                _host.LogSim(FormattableString.Invariant($"【首領傷害】{who} 的狀態槽只剩 {free} 格，略過計畫裡只放圖示的狀態（團輔、持續回復），留給機制與減傷（之後不再記）。"));
+            }
+            return false;
         }
 
         /// <summary>假隊友加上狀態時的參數：血印（2642）、泛血印（2643）給 5 層（同絕伊甸〔記錄檔〕），其他給 0。</summary>
@@ -1368,6 +1417,8 @@ namespace Simulant.Content.U5a.Presets
             internal int SecondBossWarnedToken;
             /// <summary>假補師補坦克失敗的警告只記一次。</summary>
             internal readonly ConcurrentDictionary<int, byte> TopUpWarned = new ConcurrentDictionary<int, byte>();
+            /// <summary>狀態槽不夠、略過只放圖示的狀態，只記一次。</summary>
+            internal readonly ConcurrentDictionary<int, byte> IconSkipWarned = new ConcurrentDictionary<int, byte>();
         }
 
         private sealed class AnchoredItem

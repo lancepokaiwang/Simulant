@@ -1,5 +1,6 @@
 // 繁中服分支新增（2026-12-19）：絕亞首領傷害的「假隊友配置」選項文字、配置挑選與段落選擇（TeaIncomingChoice）。
 // 繁中服分支（2026-12-19）：首領傷害延伸到 P2～P4，段落從兩段（P1A、P1B）變成五段，加上 P2～P4 的段落選擇與起點略過。
+// 繁中服分支（2026-12-19，審查修正）：起點略過改用執行時共用的判斷（SkippedByCut）檢查實際的計畫；只放圖示的狀態要留空的狀態槽。
 using System;
 using System.Linq;
 using Simulant.Content.U5a.Data;
@@ -116,6 +117,8 @@ namespace Simulant.Tests
 
         /// <summary>
         /// P2～P4 以該階段預設的 Origin 為零點（SegmentZero 0），從「從哪裡開始」的後面段落開始時，起點之前的計畫略過（起點就是略過的秒數）。
+        /// 用執行時同一個判斷（SkippedByCut，ScheduleIncomingPlan 與綁定項目都用它）檢查每組配置的實際計畫：起點之前的都略過、之後的都照放，
+        /// 而且起點之後還有計畫（從中途開始時隊友照樣放減傷與治療）。
         /// </summary>
         [Fact]
         public void Cut_skips_plan_before_section_start()
@@ -125,10 +128,41 @@ namespace Simulant.Tests
                 Assert.Equal(0, TeaIncomingChoice.SegmentZero(segment));
                 Assert.Equal(0, TeaIncomingChoice.Cut(segment, 0));
                 Assert.Equal(120.5, TeaIncomingChoice.Cut(segment, 120.5), 6);
+                foreach (var lineup in TeaIncomingData.Lineups)
+                {
+                    var phase = TeaIncomingChoice.SegmentData(lineup, segment);
+                    var cut = TeaIncomingChoice.Cut(segment, 120.5);
+                    var times = phase.Statuses.Select(s => s.At).Concat(phase.Casts.Select(c => c.At)).Concat(phase.Heals.Select(h => h.At)).ToArray();
+                    Assert.Contains(times, at => at < cut);
+                    Assert.Contains(times, at => at >= cut);
+                    Assert.All(times, at => Assert.Equal(at < 120.5, TeaIncomingChoice.SkippedByCut(at, cut)));
+                    // 從頭開始（起點 0）時一項都不略過。
+                    Assert.All(times, at => Assert.False(TeaIncomingChoice.SkippedByCut(at, TeaIncomingChoice.Cut(segment, 0))));
+                }
             }
             // P1 的兩段照舊（SegmentAt 只給 P1 用）。
             Assert.Equal(TeaP1Data.LimitCutAt, TeaIncomingChoice.SegmentZero(TeaIncomingSegment.P1B));
             Assert.Equal(TeaIncomingSegment.P1B, TeaIncomingChoice.SegmentAt(80));
+        }
+
+        /// <summary>
+        /// 只放圖示的狀態（團輔、持續回復）要留空的狀態槽：遊戲的狀態表前 30 格滿了會丟例外，機制的減益與真正的減傷要放得上去。
+        /// 空格少於 IconStatusMinFreeSlots 時不放新的圖示；同一來源的同一個狀態已經在身上時是刷新，不佔新的格子，照放。
+        /// </summary>
+        [Fact]
+        public void IconStatusesNeedFreeSlots()
+        {
+            Assert.True(TeaIncomingChoice.IsIconOnlyStatus(1878));   // 占卜
+            Assert.True(TeaIncomingChoice.IsIconOnlyStatus(1912));   // 庇護所（範圍內隊員）
+            Assert.True(TeaIncomingChoice.IsIconOnlyStatus(3254));   // 背刺（首領身上）
+            Assert.False(TeaIncomingChoice.IsIconOnlyStatus(1193));  // 雪仇（減傷）
+            Assert.False(TeaIncomingChoice.IsIconOnlyStatus(2609));  // 均衡預後（護盾）
+            Assert.InRange(TeaIncomingChoice.IconStatusMinFreeSlots, 4, 10);
+            Assert.True(TeaIncomingChoice.PlaceIconStatus(TeaIncomingChoice.IconStatusMinFreeSlots, false));
+            Assert.True(TeaIncomingChoice.PlaceIconStatus(30, false));
+            Assert.False(TeaIncomingChoice.PlaceIconStatus(TeaIncomingChoice.IconStatusMinFreeSlots - 1, false));
+            Assert.False(TeaIncomingChoice.PlaceIconStatus(0, false));
+            Assert.True(TeaIncomingChoice.PlaceIconStatus(0, true));
         }
 
         [Fact]

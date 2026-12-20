@@ -1,6 +1,9 @@
 // 繁中服分支新增（2026-12-19）：絕亞首領傷害產生的資料的基本檢查。資料由 tools/fflogs/gen_tea_incoming.py 產生。
 // 繁中服分支（2026-12-19）：首領傷害延伸到 P2～P4：五段的計畫、P2～P4 的招式與名稱、團輔與持續回復只放圖示（不在減傷表）。
+// 繁中服分支（2026-12-19，審查修正）：群體斷罪的分攤量、雙重火箭拳擊改成分攤、P4 分段對齊（第三次加重誅罰前的無敵）、
+// P2 段尾空窗借用配置 A 的治療、只放圖示的狀態合併、P1 去掉圖示後的資料不變、非最終審判持續傷害的性質。
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Simulant.Content.U5a.Data;
 using Simulant.Content.U7a.Data;
@@ -11,6 +14,10 @@ namespace Simulant.Tests
 {
     public class TeaIncomingDataTests
     {
+        /// <summary>只放圖示的狀態（團輔、持續回復）。</summary>
+        private static bool IsIcon(ushort status)
+            => TeaIncomingData.RaidBuffStatuses.Contains(status) || TeaIncomingData.RegenStatuses.Contains(status);
+
         // 職業編號
         private const uint PLD = 19, MNK = 20, WAR = 21, DRG = 22, WHM = 24, BLM = 25, SMN = 27, SCH = 28, NIN = 30, MCH = 31,
             DRK = 32, AST = 33, SAM = 34, RDM = 35, GNB = 37, DNC = 38, RPR = 39, SGE = 40, VPR = 41, PCT = 42;
@@ -158,17 +165,131 @@ namespace Simulant.Tests
                 Assert.Contains(id, TeaIncomingData.SharedAbilities);
         }
 
-        /// <summary>正義衝擊狂潮每一下的增幅、非最終審判的持續傷害：數值要在合理範圍（FF Logs 中位數）。</summary>
+        /// <summary>
+        /// 正義衝擊狂潮每一下的增幅、非最終審判的持續傷害：數值要在合理範圍（FF Logs 中位數）。
+        /// 非最終審判的持續傷害是實際扣的血（已含當時的減傷，含被護盾吸收的），坦克與非坦克的絕對值差不多，比例不同只是血量上限不同。
+        /// </summary>
         [Fact]
         public void SpecialAbilityData()
         {
             Assert.InRange(TeaIncomingData.CrashingWaveStep, 0.1, 0.3);
             Assert.InRange(TeaIncomingData.NisiDotFraction, 0.005, 0.05);
-            Assert.Equal(TeaIncomingData.NisiDotFraction, TeaIncomingData.NisiDot.NonTank, 6);
             Assert.True(TeaIncomingData.NisiDot.Tank > 0 && TeaIncomingData.NisiDot.Tank < TeaIncomingData.NisiDot.NonTank);
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                var tank = TeaIncomingData.NisiDot.Tank * lineup.MaxHp[0];
+                var nonTank = TeaIncomingData.NisiDot.NonTank * lineup.MaxHp[4];
+                Assert.InRange(tank / nonTank, 0.8, 1.25);
+            }
             // 神聖審判：未減傷約坦克 2.1 倍、非坦克 5 倍血量（設計文件），沒有坦克三級極限技一定會死。
             Assert.InRange(TeaIncomingData.Abilities[18554].Tank, 1.5, 3.0);
             Assert.InRange(TeaIncomingData.Abilities[18554].NonTank, 4.0, 6.0);
+        }
+
+        /// <summary>
+        /// 群體斷罪（18573）是兩組各 4 人同時分攤（FF Logs 同一下有兩個 packetID，各打一組）：單吃量要用一組的人數算，
+        /// ÷ 4 要接近個體斷罪（18572，同一招式組的單人版）每人吃的量（±25%）。以前把兩組當成 8 人一起分，多算一倍。
+        /// </summary>
+        [Fact]
+        public void GroupJudgmentIsPerStack()
+        {
+            var group = TeaIncomingData.Abilities[18573];
+            var single = TeaIncomingData.Abilities[18572];
+            Assert.Contains(18573u, TeaIncomingData.SharedAbilities);
+            Assert.DoesNotContain(18572u, TeaIncomingData.SharedAbilities);
+            Assert.InRange(group.NonTank / 4, single.NonTank * 0.75, single.NonTank * 1.25);
+            Assert.InRange(group.Tank / 4, single.Tank * 0.75, single.Tank * 1.25);
+        }
+
+        /// <summary>雙重火箭拳擊（18503）是兩位坦克一起吃的分攤（FF Logs 每次 2 位坦克、同一個 packetID）：資料是一位坦克單吃的量（約 1.8 倍血量）。</summary>
+        [Fact]
+        public void DoubleRocketPunchIsShared()
+        {
+            Assert.Contains(18503u, TeaIncomingData.SharedAbilities);
+            Assert.InRange(TeaIncomingData.Abilities[18503].Tank, 1.5, 2.2);
+        }
+
+        /// <summary>
+        /// P4 分段對齊：模擬（使用者的記錄檔）在神聖大審判第一次到第二次之間比 FF Logs 早 3～6 秒，產生器用每一場自己的神聖大審判、
+        /// 第三次加重誅罰讀條分段對齊。配置 A、D、E 的 MT 用無敵（行屍走肉 810、死鬥 409、超火流星 1836）吃第三次加重誅罰，
+        /// 無敵要在模擬的第一下分攤之前放上（以前只用一個零點，晚了 2.7～4.1 秒）。
+        /// </summary>
+        [Fact]
+        public void P4TankInvulnBeforeThirdPunishmentStack()
+        {
+            var firstStack = TeaP4Data.PunishmentAt[2] + TeaP4Data.PunishmentStackDelays[0];
+            var after = TeaP4Data.PunishmentAt[1] + TeaP4Data.PunishmentBusterDelay;
+            var before = TeaP4Data.PunishmentAt[2] + TeaP4Data.PunishmentBusterDelay;
+            foreach (var name in new[] { "A", "D", "E" })
+            {
+                var p4 = TeaLineups.Find(TeaIncomingData.Lineups, name).P4;
+                var invuln = p4.Statuses.Where(s => s.Target == 0 && (s.Status == 810 || s.Status == 409 || s.Status == 1836) && s.At > after && s.At < before).ToArray();
+                Assert.True(invuln.Length > 0, "配置 " + name + " 的 P4 找不到 MT 吃第三次加重誅罰的無敵");
+                foreach (var s in invuln)
+                    Assert.True(s.At < firstStack, "配置 " + name + " 的 MT 無敵 " + s.Status + " 在 " + s.At + " 秒，晚於模擬的第一下分攤 " + firstStack);
+            }
+        }
+
+        /// <summary>
+        /// P2 段尾：第二發光子砲之後模擬還有雙重火箭拳擊、超級跳躍、第三次龍捲風（使用者的記錄檔），打得快的配置（B～E）紀錄裡首領已經倒了，
+        /// 產生器借用配置 A 那一場同一段（治療從第二發光子砲起）〔推論〕。每組配置在這幾招之後 8 秒內都要有治療（不含自然回復）。
+        /// </summary>
+        [Fact]
+        public void P2TailMechanicsHaveHeals()
+        {
+            var hits = new[] { TeaP2Data.PhotonHit[1], TeaP2Data.RocketPunchEffect, TeaP2Data.SuperJumpEffect, TeaP2Data.TornadoCast[2] + TeaP2Data.TornadoDelay };
+            foreach (var lineup in TeaIncomingData.Lineups)
+                foreach (var at in hits)
+                {
+                    var heals = lineup.P2.Heals.Count(h => h.At > at && h.At <= at + 8 && h.Ability != TeaIncomingData.RegenerationAbility);
+                    Assert.True(heals >= 3, "配置 " + lineup.Name + " 的 P2 在 " + at + " 秒之後 8 秒內只有 " + heals + " 筆治療");
+                }
+        }
+
+        /// <summary>只放圖示的狀態：同一來源、同一對象、同一狀態接連施加的已經合併成一筆（下一筆在上一筆結束後 1 秒以上才開始），減少佔用狀態槽。</summary>
+        [Fact]
+        public void IconStatusesAreMerged()
+        {
+            foreach (var lineup in TeaIncomingData.Lineups)
+                foreach (var phase in new[] { lineup.P1A, lineup.P1B, lineup.P2, lineup.P3, lineup.P4 })
+                {
+                    var carried = TeaIncomingData.CarriedCount(phase);
+                    var groups = phase.Statuses.Skip(carried).Where(s => IsIcon(s.Status)).GroupBy(s => (s.Source, s.Target, s.Status));
+                    foreach (var group in groups)
+                    {
+                        var list = group.OrderBy(s => s.At).ToArray();
+                        // 產生器以 1 秒為界合併；資料檔的秒數只留一位小數，這裡留 0.1 秒的誤差。
+                        for (var i = 1; i < list.Length; i++)
+                            Assert.True(list[i].At > list[i - 1].At + list[i - 1].Seconds + 0.9,
+                                "配置 " + lineup.Name + " 段落 " + phase.Number + " 的圖示狀態 " + group.Key.Status + " 沒有合併：" + list[i - 1].At + "、" + list[i].At);
+                    }
+                }
+        }
+
+        /// <summary>
+        /// P1 的資料在延伸到 P2～P4 時不變（只多了只放圖示的狀態與團輔的演出）：各配置 P1A、P1B 去掉圖示後的狀態數與治療數，
+        /// 和延伸之前（P1 版）的資料相同。
+        /// </summary>
+        [Fact]
+        public void P1PlansUnchangedApartFromIcons()
+        {
+            // 配置 → P1A 狀態、P1A 治療、P1B 狀態、P1B 治療
+            var expected = new Dictionary<string, int[]>
+            {
+                ["A"] = new[] { 131, 454, 30, 173 },
+                ["B"] = new[] { 203, 903, 46, 125 },
+                ["C"] = new[] { 409, 927, 51, 150 },
+                ["D"] = new[] { 358, 914, 47, 152 },
+                ["E"] = new[] { 309, 787, 42, 144 },
+            };
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                var e = expected[lineup.Name];
+                Assert.Equal(e[0], lineup.P1A.Statuses.Count(s => !IsIcon(s.Status)));
+                Assert.Equal(e[1], lineup.P1A.Heals.Length);
+                Assert.Equal(e[2], lineup.P1B.Statuses.Count(s => !IsIcon(s.Status)));
+                Assert.Equal(e[3], lineup.P1B.Heals.Length);
+            }
         }
 
         [Fact]
