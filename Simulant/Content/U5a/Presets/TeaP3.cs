@@ -980,8 +980,10 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-20，審查修正）：勾選首領傷害時，模擬的坦克在命中前開無敵（射線本身未減傷約 1.38 倍坦克血量〔FF Logs〕）。
             // 原本的時間在命中之後，只蓋神聖火焰；紀錄裡各配置的無敵時間與誰吃哪一輪不一（配置 C 兩位坦克的順序和模擬相反，
             // 配置 B 第一輪、D 第二輪在命中後才開），照紀錄的減傷吃射線時，打法正確的模擬坦克也可能被射線打死。
-            // 10 秒的無敵蓋住命中與第三下神聖火焰（EarlyInvulnerabilityAt）〔自訂〕。沒勾選時不做事（照原本在命中後開）。
-            timeline.At(EarlyInvulnerabilityAt(round - 1), () => UseEarlyInvulnerability(round - 1), $"{name}：模擬坦克開無敵（首領傷害，命中前）");
+            // 10 秒的無敵蓋住命中與第三下神聖火焰（EarlyInvulnerabilityAt）〔自訂〕。沒勾選時不排這個節點（時間軸和原本相同，照原本在命中後開）；
+            // 選項在建立時間軸之前已經決定（最上層的選項），執行時再檢查一次。
+            if (IncomingActive)
+                timeline.At(EarlyInvulnerabilityAt(round - 1), () => UseEarlyInvulnerability(round - 1), $"{name}：模擬坦克開無敵（首領傷害，命中前）");
             timeline.At(hitAt, ChasteningHeat, $"{name}：命中");
             // 〔記錄檔〕第一輪 ST 在 +32.35 開神聖領域。第二輪 MT 在 +117.94 開行屍走肉，但模擬沒有死而不僵，
             // 為了讓三下神聖火焰都在無敵時間內，模擬的 MT 改在 +123.75 開〔自訂〕。
