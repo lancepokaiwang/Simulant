@@ -344,14 +344,15 @@ namespace Simulant.Content.U5a.Presets
         /// source：出這一招的敵人，讀它身上的狀態當首領方的減傷（雪仇、牽制、昏亂…）；沒給時用目前段落的主要首領（第二個首領的規則見函式內的註解）。
         /// shared：分攤的招式。資料的比例是一個人單吃的量，被打到的（存活的）人數是 n 時每人扣 1/n。
         /// 繁中服分支（2026-12-19）：招式在 TeaIncomingData.SharedAbilities 裡時不管 shared 都照人數分（TeaIncomingChoice.ShareCount）。
+        /// scale：這一下是資料的量的幾倍（繁中服分支，2026-12-19，P3 正義衝擊狂潮第 n 下用 TeaP3Data.CrashingWaveScale），一般是 1。
         /// </summary>
-        internal void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source = null, bool shared = false)
-            => IncomingHit(abilityId, label, hit, source, shared, 0);
+        internal void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source = null, bool shared = false, double scale = 1)
+            => IncomingHit(abilityId, label, hit, source, shared, 0, scale);
 
         /// <summary>
         /// 同上；sharers：同一個分攤裡活著的人數（含失誤另外處罰、不在 hit 裡的人，JudgeHits 用），0＝照 hit 裡活著的人數。見 TeaIncomingChoice.ShareCount。
         /// </summary>
-        private void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source, bool shared, int sharers)
+        private void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source, bool shared, int sharers, double scale)
         {
             var state = Incoming;
             if (state == null || hit == null)
@@ -408,7 +409,7 @@ namespace Simulant.Content.U5a.Presets
                     try
                     {
                         var statuses = ReadIncomingStatuses(state, actor);
-                        var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHP / share;
+                        var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHP / share * scale;
                         var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, TeaIncomingData.Mitigations);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
                         outcome.BossTarget = bossTarget;
@@ -468,7 +469,7 @@ namespace Simulant.Content.U5a.Presets
                     survivors.Add(slot);
             var hit = survivors.Where(slot => incoming(slot) && IsAlive(slot)).Select(slot => Scene.Party[slot]).ToArray();
             if (Incoming != null)
-                IncomingHit((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, survivors.Count(IsAlive));
+                IncomingHit((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, survivors.Count(IsAlive), 1);
             foreach (var slot in survivors)
                 after?.Invoke(slot);
         }

@@ -785,5 +785,25 @@ namespace Simulant.Tests
                 Assert.True(radii[i] < radii[i - 1]);
             Assert.Equal(1.20f, SphereRadius(70));
         }
+
+        // ── 首領傷害（繁中服分支，2026-12-19）──
+
+        [Fact]
+        public void Crashing_wave_grows_by_the_data_step_for_each_later_hit()
+        {
+            // 〔FF Logs〕第 n 下＝第一下 × (1 + CrashingWaveStep × (n − 1))，CrashingWaveStep 由資料產生器算出（0.19）。
+            Assert.Equal(1.0, CrashingWaveScale(1), 10);
+            Assert.Equal(1 + TeaIncomingData.CrashingWaveStep, CrashingWaveScale(2), 10);
+            Assert.Equal(1 + 7 * TeaIncomingData.CrashingWaveStep, CrashingWaveScale(8), 10);
+            for (var n = 2; n <= 8; n++)
+                Assert.True(CrashingWaveScale(n) > CrashingWaveScale(n - 1));
+        }
+
+        [Fact]
+        public void Crashing_wave_numbers_below_one_count_as_the_first_hit()
+        {
+            Assert.Equal(1.0, CrashingWaveScale(0), 10);
+            Assert.Equal(1.0, CrashingWaveScale(-3), 10);
+        }
     }
 }

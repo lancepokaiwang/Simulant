@@ -69,9 +69,24 @@ namespace Simulant.Content.U5a.Presets
             Role8Option(),
             SectionOption(SectionList.Select(section => section.Name).ToArray()),
             DamageOption(),
+            // 繁中服分支（2026-12-19）：首領傷害（實驗性），見 TeaPreset.Incoming.cs。
+            IncomingOption(),
+            IncomingLineupOption(),
         };
 
         protected override IReadOnlyList<(string Name, double At)> Sections => SectionList;
+
+        // ── 首領傷害（繁中服分支，2026-12-19，見 TeaPreset.Incoming.cs 與 docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md）──
+        // 勾選時假隊友的職業與血量上限固定成選到的那一組；沒勾選時回傳 null，行為不變（同 TeaP1）。
+        protected override IReadOnlyList<AutoRole> PartyRoles => IncomingPartyRoles();
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingPartyMaxHp();
+
+        /// <summary>
+        /// 首領傷害的主要首領：整個 P3 都是至尊亞歷山大（計畫裡首領方的減傷 Target −1 放在它身上；消失時只是移到場外，仍然在場）。
+        /// 殘暴正義號、巡航驅逐者、電漿球、審判結晶與輔助施法者出招時把出招者當 source 傳入；P3 一律讀至尊亞歷山大身上的加上出招者身上的
+        /// （TeaIncomingChoice.AnyEnemySharesPlan），所以不設第二個首領。
+        /// </summary>
+        protected override SimActor IncomingBoss => Ap;
 
         // 單獨從頭練習時，零點前 6.34 秒有 P2→P3 的轉場（場地效果、臺詞、首領出現），所以多留幾秒。
         protected override double OpeningLeadIn => StartSection == 0 && !Embedded ? 7 : 2;
@@ -328,7 +343,7 @@ namespace Simulant.Content.U5a.Presets
             var timeline = new SimTimeline();
             timeline.At(0, Setup, SetupPrefix + "場地、首領、仇恨與狀態");
             foreach (var at in AutoAttackTimes)
-                timeline.At(at, () => AutoAttack(Ap, ActionId.未命名_497C), "至尊亞歷山大普攻");
+                timeline.At(at, AlexanderAutoAttack, "至尊亞歷山大普攻");
             TemporalStasis(timeline);
             BeamRound(timeline, 1, tank: 1, provokeAt: 21.18, castAt: 24.49, hitAt: 29.45, invulnerabilityAt: 32.35,
                 flames: new[] { 32.62, 34.72, 36.82 }, handBackAt: 37.49);
@@ -351,6 +366,13 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>〔記錄檔〕至尊亞歷山大的普攻 497C（打當前目標）的時間。</summary>
         private static readonly double[] AutoAttackTimes =
             { 31.50, 38.83, 41.87, 109.81, 112.85, 120.89, 123.92, 130.26, 133.30, 183.05, 186.09, 193.14, 200.19, 203.23 };
+
+        /// <summary>至尊亞歷山大普攻一仇。繁中服分支（2026-12-19）：首領傷害扣被打到的人的血，沒勾選時不做事（普攻不算出招，見資料的 Autos）。</summary>
+        private void AlexanderAutoAttack()
+        {
+            var target = AutoAttack(Ap, ActionId.未命名_497C);
+            IncomingAutoAttack(Ap, ActionId.未命名_497C, target);
+        }
 
         /// <summary>
         /// 零點的設定節點：從中途的段落開始時，把首領、場地、仇恨與已經拿到的狀態擺成那個時候的樣子。從頭開始時只擺時間停止的首領。
@@ -405,6 +427,11 @@ namespace Simulant.Content.U5a.Presets
             _alexanderHealth = TrackHealth("至尊亞歷山大", ap, TeaDamageData.AlexanderPrime, deadline: double.PositiveInfinity);
 
             ResumeMovement(section);
+
+            // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事。全程串接時接續 P2 那一段（護盾帳本、護盾條、假補師延續）；
+            // 從中途的段落開始時，起點之前的計畫不放（TeaIncomingChoice.Cut）。放在第 0 秒的「設定：」節點（從中途開始時在起點那一刻執行），
+            // 不能放在 BeforeMainTimeline（全程的 EmbedPreludeAhead 會在 P2 進行中就執行它）。
+            StartIncoming(TeaIncomingSegment.P3, TeaIncomingChoice.Cut(TeaIncomingSegment.P3, StartSectionTime));
         }
 
         /// <summary>
@@ -561,17 +588,54 @@ namespace Simulant.Content.U5a.Presets
                 .Where(slot => positions[slot].HasValue && area.Contains(positions[slot].Value, origin, heading))
                 .ToArray();
 
-        /// <summary>目標照 kind 的規則吃這一下；其他被打到的人是被波及（回報失誤）。</summary>
-        private void JudgeHits(IEnumerable<int> hits, int target, string mechanic, string strayReason, HitKind kind, SimActor source,
-            Action<int> apply)
+        /// <summary>
+        /// 目標照 kind 的規則吃這一下；其他被打到的人是被波及（回報失誤）。
+        /// 繁中服分支（2026-12-19）：首領傷害。原本叫 JudgeHits，和基底共用的 JudgeHits 同名，改名並經過基底的 JudgeHits：
+        /// 勾選時只有該吃的目標（判定後還活著）扣 action 的首領傷害，扣完才附加 apply；被波及的人照原本的處罰（易傷與傷害降低，或致死），
+        /// 不另外扣（同 TeaP1：機制判定失敗本來就會處罰，不重複扣血）。incoming 為 false 時誰都不扣（例如電漿球到時間還沒碰到人、全場大爆炸）。
+        /// 沒勾選時照原本的順序（每個人判定完馬上附加），行為不變。
+        /// </summary>
+        private void JudgeTargetedHits(IEnumerable<int> hits, int target, string mechanic, string strayReason, HitKind kind, SimActor source,
+            Action<int> apply, ActionId action, bool incoming = true)
         {
-            foreach (var slot in hits.ToArray())
+            JudgeHits(hits, slot =>
             {
                 if (slot == target)
-                    TakeIntendedHit(slot, mechanic, kind, source, apply);
-                else
-                    TakeStrayHit(slot, mechanic, strayReason, kind, source, apply: apply);
-            }
+                    return JudgeIntended(slot, mechanic, kind, source);
+                TakeStrayHit(slot, mechanic, strayReason, kind, source, apply: apply);
+                return false;
+            }, slot => incoming && slot == target, apply, action, source);
+        }
+
+        /// <summary>
+        /// 該吃這一下的人的判定（首領傷害版的 TakeIntendedHit，繁中服分支 2026-12-19）：身上的易傷會致死就陣亡（規則 2）並回傳 false；
+        /// 否則回傳 true，機制的狀態由 JudgeHits 的 after 附加（勾選首領傷害時在扣完血之後）。已陣亡回傳 false。
+        /// </summary>
+        private bool JudgeIntended(int slot, string mechanic, HitKind kind, SimActor source)
+        {
+            if (!IsAlive(slot))
+                return false;
+            if (!LethalVulnerability(slot, kind))
+                return true;
+            PunishHit(slot, mechanic, "身上還有易傷又被打中。", source, lethal: true);
+            return false;
+        }
+
+        /// <summary>
+        /// slots 都是該吃這一下的人（首領傷害版的 TakeIntendedHit 迴圈，繁中服分支 2026-12-19）：逐人 JudgeIntended，勾選首領傷害時
+        /// 活下來的人扣 action 的首領傷害（shared：分攤，照判定後還活著的人數分），再附加 apply。沒勾選時每個人判定完馬上附加，行為不變。
+        /// </summary>
+        private void IntendedHits(IEnumerable<int> slots, string mechanic, HitKind kind, SimActor source, Action<int> apply, ActionId action,
+            bool shared = false)
+            => JudgeHits(slots, slot => JudgeIntended(slot, mechanic, kind, source), slot => true, apply, action, source, shared);
+
+        /// <summary>全隊的傷害演出（<see cref="TeaPreset.Raidwide"/>）加上首領傷害（繁中服分支，2026-12-19；沒勾選時只有演出，行為不變）。出招者不在時都不做。</summary>
+        private void IncomingRaidwide(SimActor source, ActionId action)
+        {
+            if (source == null || !source.IsActive)
+                return;
+            Raidwide(source, action);
+            IncomingHit(action, AliveParty, source);
         }
 
         private Action<int> VulnerabilityApplier(SimActor source, float magic, float physical)
@@ -667,7 +731,11 @@ namespace Simulant.Content.U5a.Presets
             for (var i = 0; i < 2; i++)
                 Scene.TargetEffect(ActionId.誓約神判, pair[i], PartyActors(new[] { pair[i] }), helper + i);
             if (TetherSatisfied(kind, distance))
+            {
+                // 繁中服分支（2026-12-19）：首領傷害，距離對了兩人各吃一下誓約神判（沒勾選時不做事）。距離不對的照原本雙雙陣亡，不另外扣。
+                IncomingHit(ActionId.誓約神判, PartyActors(pair), Ap);
                 return;
+            }
             var reason = kind == Verdict.Restraining
                 ? FormattableString.Invariant($"禁止接近命令的兩人只相距 {distance:0.0} 米（要 {RestrainingMinDistance:0} 米以上）。")
                 : FormattableString.Invariant($"強制接近命令的兩人相距 {distance:0.0} 米（要 {HouseArrestMaxDistance:0} 米以內）。");
@@ -792,7 +860,9 @@ namespace Simulant.Content.U5a.Presets
             foreach (var slot in Enumerable.Range(0, 8).Where(slot => _temporal[slot] == Verdict.Aggravated && IsAlive(slot)).ToArray())
             {
                 Scene.TargetEffect(ActionId.重罰神判, slot, PartyActors(new[] { slot }), helper++);
-                TakeIntendedHit(slot, "重罰神判", HitKind.Default, ap, VulnerabilityApplier(ap, FrozenSeconds(4, now), FrozenSeconds(11, now)));
+                // 繁中服分支（2026-12-19）：首領傷害（重罰神判），沒勾選時同原本的 TakeIntendedHit。
+                IntendedHits(new[] { slot }, "重罰神判", HitKind.Default, ap, VulnerabilityApplier(ap, FrozenSeconds(4, now), FrozenSeconds(11, now)),
+                    ActionId.重罰神判);
             }
         }
 
@@ -815,8 +885,8 @@ namespace Simulant.Content.U5a.Presets
             Turn(cc, heading);
             cc.ExecuteActionEffect(ActionId.阿爾法之劍_486B, Scene.Party[target], heading, PartyActors(hits));
             var now = Now;
-            JudgeHits(hits, target, "阿爾法之劍", "被打別人的阿爾法之劍掃到。", HitKind.Default, cc,
-                VulnerabilityApplier(cc, FrozenSeconds(5, now), FrozenSeconds(5, now)));
+            JudgeTargetedHits(hits, target, "阿爾法之劍", "被打別人的阿爾法之劍掃到。", HitKind.Default, cc,
+                VulnerabilityApplier(cc, FrozenSeconds(5, now), FrozenSeconds(5, now)), ActionId.阿爾法之劍_486B);
         }
 
         private void TemporalFlamethrower()
@@ -840,11 +910,11 @@ namespace Simulant.Content.U5a.Presets
             Action<int> apply = slot => Status(slot, StatusId.火屬性耐性大幅降低, frozen ? FrozenSeconds(6, now) : 6, bj);
             if (groupAllowed)
             {
-                foreach (var slot in hits)
-                    TakeIntendedHit(slot, "大火炎放射", HitKind.Flamethrower, bj, apply);
+                // 繁中服分支（2026-12-19）：首領傷害，扇形裡每個人各吃一份（不是分攤）。
+                IntendedHits(hits, "大火炎放射", HitKind.Flamethrower, bj, apply, ActionId.大火炎放射_486C);
                 return;
             }
-            JudgeHits(hits, target, "大火炎放射", "被打別人的大火炎放射燒到。", HitKind.Flamethrower, bj, apply);
+            JudgeTargetedHits(hits, target, "大火炎放射", "被打別人的大火炎放射燒到。", HitKind.Flamethrower, bj, apply, ActionId.大火炎放射_486C);
         }
 
         // ── 神罰射線＋神聖火焰 ──
@@ -910,7 +980,10 @@ namespace Simulant.Content.U5a.Presets
                     TakeStrayHit(slot, "神罰射線", slot == target ? "非坦克吃到神罰射線（傷害遠超過血量）。" : "站在坦克旁邊被神罰射線打到（傷害遠超過血量）。",
                         HitKind.Default, ap, lethal: true);
                 else if (slot == target)
-                    TakeIntendedHit(slot, "神罰射線", HitKind.Default, ap, apply);
+                {
+                    // 繁中服分支（2026-12-19）：首領傷害（坦克未減傷約 1.38 倍血量〔FF Logs〕，要自己開減傷或無敵），沒勾選時同原本的 TakeIntendedHit。
+                    IntendedHits(new[] { slot }, "神罰射線", HitKind.Default, ap, apply, ActionId.神罰射線);
+                }
                 else
                     TakeStrayHit(slot, "神罰射線", "站在坦克旁邊被神罰射線打到。", HitKind.Default, ap, apply: apply);
             }
@@ -970,7 +1043,14 @@ namespace Simulant.Content.U5a.Presets
                 if (actor.Entity.HasStatus(LivingDead))
                     _walkingDeadUntil[slot] = Math.Max(_walkingDeadUntil[slot], Now + 10);
                 if (actor.JudgementInvulnerable || Now <= _walkingDeadUntil[slot] + 1e-6 || _invulnerabilityFailed[slot])
+                {
+                    // 繁中服分支（2026-12-19）：首領傷害，身上現在真的有無敵或保命狀態時照扣（無敵扣 0、保命扣到剩 1）。
+                    // 只靠延遲補償、行屍走肉觸發後的 10 秒（模擬沒有死而不僵）或模擬坦克開不了無敵而免死的不扣：
+                    // 未減傷約 4 倍血量〔FF Logs〕，扣了一定被打死，和這裡的免死判定矛盾（模擬的限制）〔自訂〕。
+                    if (actor.IsInvulnerable)
+                        IncomingHit(ActionId.神聖火焰, new[] { actor }, ap);
                     continue;
+                }
                 PunishHit(slot, "神聖火焰", "神聖火焰的傷害遠超過血量（記錄檔 71k～100k），必須開無敵。", ap, lethal: true);
             }
         }
@@ -1085,7 +1165,12 @@ namespace Simulant.Content.U5a.Presets
                     if (_crystalFate[i] == CrystalFate.Overlap || _crystalFate[i] == CrystalFate.TouchedAlexander)
                     {
                         if (crystal != null && crystal.IsActive)
+                        {
                             crystal.ExecuteActionEffect(ActionId.結晶破碎, crystal, null, AliveParty);
+                            // 繁中服分支（2026-12-19）：首領傷害，提早破碎的結晶一樣全場吃一下結晶破碎（每顆結晶只破碎一次，
+                            // 被真心吸收的在 +72.05／+72.99 破碎，見 ShatterCrystals）。這不是對被打到的人的處罰（機制只回報失誤），所以照扣〔推論〕。
+                            IncomingHit(ActionId.結晶破碎, AliveParty, crystal);
+                        }
                         var index = i;
                         ScheduleAtOrNow(Now + 1, () => HideMechanic(Actor(CrystalKey(index))), "審判結晶破碎後消失");
                     }
@@ -1303,7 +1388,8 @@ namespace Simulant.Content.U5a.Presets
             {
                 // 一直沒碰到人的電漿球在全場大爆炸〔攻略：灰機、MR、CGW〕。繁中服分支（2026-12-19，稽核）：原本只在原地爆炸、判圓內的人。
                 // 照記錄檔的走位，模擬的 4 顆約在 +68.9 撞到目標（外掛日誌 3 次），比 +71.5 早。
-                ExplodeSphere(index, target);
+                // 繁中服分支（2026-12-19）：首領傷害，這是失誤（全場大爆炸），乙太炸彈不另外扣。
+                ExplodeSphere(index, target, incoming: false);
                 WipeLevelHit("電漿球", $"電漿球一直沒碰到 {Roles[target]}，全場大爆炸。", new[] { target });
                 return;
             }
@@ -1314,8 +1400,11 @@ namespace Simulant.Content.U5a.Presets
             sphere.FollowNetworkTo(World(targetPosition), (byte)(SphereSpeed * 10));
         }
 
-        /// <summary>乙太炸彈（4872，圓 6 米）：目標吃到沒事（記錄檔 0～1.3k）；其他人被炸到是失誤。</summary>
-        private void ExplodeSphere(int index, int target)
+        /// <summary>
+        /// 乙太炸彈（4872，圓 6 米）：目標吃到沒事（記錄檔 0～1.3k）；其他人被炸到是失誤。
+        /// 繁中服分支（2026-12-19）：首領傷害，目標照資料扣血；incoming 為 false 時不扣（到時間還沒碰到人的全場大爆炸）。
+        /// </summary>
+        private void ExplodeSphere(int index, int target, bool incoming = true)
         {
             _sphereDone[index] = true;
             var sphere = Actor(SphereKey(index));
@@ -1329,7 +1418,7 @@ namespace Simulant.Content.U5a.Presets
                 Untether(sphere);
                 sphere.ExecuteActionEffect(ActionId.乙太炸彈, sphere, null, PartyActors(hits));
             }
-            JudgeHits(hits, target, "乙太炸彈", "被別人的電漿球炸到。", HitKind.Default, sphere, null);
+            JudgeTargetedHits(hits, target, "乙太炸彈", "被別人的電漿球炸到。", HitKind.Default, sphere, null, ActionId.乙太炸彈, incoming);
             // 兩個乙太炸彈的範圍重疊 → 超電磁爆發（團滅）〔攻略：灰機、MR、CGW〕。繁中服分支（2026-12-19，稽核）。
             var overlapped = Enumerable.Range(0, 4).Where(other => other != index && _bombCenter[other].HasValue &&
                 Vector2.Distance(_bombCenter[other].Value, center) < AetheroplasmOverlapDistance).ToArray();
@@ -1355,7 +1444,7 @@ namespace Simulant.Content.U5a.Presets
                 _crystalPosition[index] = center;
                 var hits = Hits(CrystalArea, center, 0, positions);
                 Scene.PointEffect(index, ActionId.審判結晶_485C, World(center), 0, PartyActors(hits));
-                JudgeHits(hits, slot, "審判結晶", "被別人的審判結晶砸到。", HitKind.Default, ap, null);
+                JudgeTargetedHits(hits, slot, "審判結晶", "被別人的審判結晶砸到。", HitKind.Default, ap, null, ActionId.審判結晶_485C);
             }
             // 繁中服分支（2026-12-19，稽核）：結晶區重疊、碰到至尊亞歷山大、不在真心的路線上（見 TeaP3Data.JudgeCrystals）。
             JudgeCrystalPlacement(ap);
@@ -1389,14 +1478,20 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
-        /// <summary>結晶破碎（4A88）：全場依距離衰減的傷害〔記錄檔〕，模擬只有演出。</summary>
+        /// <summary>
+        /// 結晶破碎（4A88）：全場依距離衰減的傷害〔記錄檔〕。
+        /// 繁中服分支（2026-12-19）：首領傷害，每顆結晶全場各吃一下資料的量（15 場的中位數，沒有做距離衰減〔推論〕）；沒勾選時只有演出。
+        /// </summary>
         private void ShatterCrystals(params int[] indices)
         {
             foreach (var index in indices)
             {
                 var crystal = Actor(CrystalKey(index));
                 if (_crystalPosition[index].HasValue && crystal != null && crystal.IsActive)
+                {
                     crystal.ExecuteActionEffect(ActionId.結晶破碎, crystal, null, AliveParty);
+                    IncomingHit(ActionId.結晶破碎, AliveParty, crystal);
+                }
             }
         }
 
@@ -1464,15 +1559,17 @@ namespace Simulant.Content.U5a.Presets
                         PunishHit(slot, "連帶神判", $"集團罪的分攤只有 {hits.Length} 人（記錄檔是 3 人；推論）。", ap, lethal: hits.Length == 1);
                 }
                 else
-                    foreach (var slot in hits)
-                        TakeIntendedHit(slot, "連帶神判", HitKind.Default, ap, apply);
+                {
+                    // 繁中服分支（2026-12-19）：首領傷害，人數夠時照人數分（分攤；人數不足的照上面的處罰，不另外扣）。
+                    IntendedHits(hits, "連帶神判", HitKind.Default, ap, apply, ActionId.連帶神判, shared: true);
+                }
             }
 
             var helper = 3;
             foreach (var slot in Enumerable.Range(0, 8).Where(slot => _inception[slot] == Verdict.Aggravated && IsAlive(slot)).ToArray())
             {
                 Scene.TargetEffect(ActionId.重罰神判, slot, PartyActors(new[] { slot }), helper++);
-                TakeIntendedHit(slot, "重罰神判", HitKind.Default, ap, apply);
+                IntendedHits(new[] { slot }, "重罰神判", HitKind.Default, ap, apply, ActionId.重罰神判);
             }
         }
 
@@ -1512,7 +1609,8 @@ namespace Simulant.Content.U5a.Presets
             var hits = Hits(AlphaSwordArea, Vector2.Zero, heading, positions);
             Turn(cc, heading);
             cc.ExecuteActionEffect(ActionId.阿爾法之劍_486B, Scene.Party[target], heading, PartyActors(hits));
-            JudgeHits(hits, target, "阿爾法之劍", "被打別人的阿爾法之劍掃到。", HitKind.Default, cc, VulnerabilityApplier(cc, 5, 5));
+            JudgeTargetedHits(hits, target, "阿爾法之劍", "被打別人的阿爾法之劍掃到。", HitKind.Default, cc, VulnerabilityApplier(cc, 5, 5),
+                ActionId.阿爾法之劍_486B);
         }
 
         /// <summary>
@@ -1532,7 +1630,7 @@ namespace Simulant.Content.U5a.Presets
             var hits = Hits(SuperJumpArea, landing, 0, positions);
             RevealBoss(bj, World(landing), HeadingTo(origin, landing), false);
             bj.ExecuteActionEffect(ActionId.超級跳躍_484A, Scene.Party[target], null, PartyActors(hits));
-            JudgeHits(hits, target, "超級跳躍", "被超級跳躍的落點波及。", HitKind.SuperJump, bj, null);
+            JudgeTargetedHits(hits, target, "超級跳躍", "被超級跳躍的落點波及。", HitKind.SuperJump, bj, null, ActionId.超級跳躍_484A);
             return landing;
         }
 
@@ -1836,6 +1934,9 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void OnStop()
         {
+            // 繁中服分支（2026-12-19）：首領傷害，沒開啟時不做事。全程在 P3 結束時也經由 EmbedStop 走到這裡：串接時不關
+            // （StopIncomingOnEnd，P4 接著換段落；手動停止時由 TeaFullRun.OnStop 最後關），單獨練習時關閉（同 TeaP1）。
+            StopIncomingOnEnd();
             base.OnStop();
             // 繁中服分支（2026-12-19）：全程串接時每個階段結束會經由 EmbedStop 走到這裡，這時不是停止模擬，場地物件不會由模擬回收，
             // 所以先試著刪除（水池在 +173.09 已由時間軸刪除，這裡只是保險）。全程停止模擬時也會走到這裡，刪除失敗只記詳細日誌。
@@ -1932,8 +2033,9 @@ namespace Simulant.Content.U5a.Presets
             var hits = Hits(odd ? AlphaSwordArea : ShockwaveArea, _cruiseChaserPosition, heading, positions);
             Turn(cc, heading);
             var name = odd ? "阿爾法之劍" : "超級摧毀者衝擊";
-            cc.ExecuteActionEffect(odd ? ActionId.阿爾法之劍_4834 : ActionId.超級摧毀者衝擊_49C3, Scene.Party[target], heading, PartyActors(hits));
-            JudgeHits(hits, target, name, $"被打 {number} 號的{name}波及。", HitKind.CruiseChaser, cc, VulnerabilityApplier(cc, 10, 17));
+            var action = odd ? ActionId.阿爾法之劍_4834 : ActionId.超級摧毀者衝擊_49C3;
+            cc.ExecuteActionEffect(action, Scene.Party[target], heading, PartyActors(hits));
+            JudgeTargetedHits(hits, target, name, $"被打 {number} 號的{name}波及。", HitKind.CruiseChaser, cc, VulnerabilityApplier(cc, 10, 17), action);
         }
 
         /// <summary>
@@ -2025,7 +2127,7 @@ namespace Simulant.Content.U5a.Presets
                     PenaltyRaidwide(everyone, ap, slot => LethalVulnerability(slot, HitKind.Confession));
                     continue;
                 }
-                JudgeHits(hits, soaker, "罪惡感", $"不是這一輪該踩{side}池的人（該踩的是 {number} 號）。", HitKind.Confession, ap, apply);
+                JudgeTargetedHits(hits, soaker, "罪惡感", $"不是這一輪該踩{side}池的人（該踩的是 {number} 號）。", HitKind.Confession, ap, apply, action);
             }
         }
 
@@ -2057,13 +2159,18 @@ namespace Simulant.Content.U5a.Presets
             var positions = RelativePositions();
             var hits = Hits(IncineratingHeatArea, positions[target].Value, 0, positions);
             ap.ExecuteActionEffect(ActionId.淨化射線, Scene.Party[target], null, PartyActors(hits));
-            foreach (var slot in hits)
+            // 繁中服分支（2026-12-19）：首領傷害，分攤成功（沒有人因人數不足被判陣亡）時照人數分（SharedAbilities）；
+            // 人數不足時照原本的處罰，整組不另外扣（不重複扣血）。沒勾選時同原本逐人 PunishHit 或 TakeIntendedHit。
+            var failed = hits.Any(slot => IncineratingHeatLethal(hits.Length, IsTank(slot)));
+            JudgeHits(hits, slot =>
             {
                 if (IncineratingHeatLethal(hits.Length, IsTank(slot)))
+                {
                     PunishHit(slot, "淨化射線", $"分攤只有 {hits.Length} 人（推論：3 人以下時非坦克承受不住）。", ap, lethal: true);
-                else
-                    TakeIntendedHit(slot, "淨化射線", HitKind.Default, ap, null);
-            }
+                    return false;
+                }
+                return JudgeIntended(slot, "淨化射線", HitKind.Default, ap);
+            }, slot => !failed, null, ActionId.淨化射線, ap, shared: true);
         }
 
         /// <summary>
@@ -2111,9 +2218,10 @@ namespace Simulant.Content.U5a.Presets
         {
             timeline.At(183.0, () => GoAll(MegaholySpot, 205.0), "百萬神聖：模擬隊員就位");
             timeline.At(187.16, () => CastFrom(Ap, ActionId.百萬神聖, 3.7f), "百萬神聖讀條 1");
-            timeline.At(191.13, () => Raidwide(Ap, ActionId.百萬神聖), "百萬神聖 1");
+            // 繁中服分支（2026-12-19）：首領傷害（全隊），沒勾選時只有演出。
+            timeline.At(191.13, () => IncomingRaidwide(Ap, ActionId.百萬神聖), "百萬神聖 1");
             timeline.At(194.30, () => CastFrom(Ap, ActionId.百萬神聖, 3.7f), "百萬神聖讀條 2");
-            timeline.At(198.27, () => Raidwide(Ap, ActionId.百萬神聖), "百萬神聖 2");
+            timeline.At(198.27, () => IncomingRaidwide(Ap, ActionId.百萬神聖), "百萬神聖 2");
             timeline.At(204.77, () => Say(TeaSchedule.LineAlexanderPrimeJudgment, Scene.AlexanderPrimeName, Ap), "至尊亞歷山大：神聖審判的時刻到來了");
             timeline.At(204.83, () => CastFrom(Ap, ActionId.召喚亞歷山大, 2.7f), "召喚亞歷山大讀條");
             timeline.At(205.0, () => GoAll(slot => JudgmentSpot(slot, 0), 400), "神聖審判：模擬隊員到 CC 旁");
@@ -2182,7 +2290,8 @@ namespace Simulant.Content.U5a.Presets
                     if (boss != null && boss.IsActive)
                         boss.SetStatus(StatusId.英格瑪秘典_862, 0, 0, boss);
             }, "至尊亞歷山大無敵");
-            timeline.At(214.11, () => Raidwide(Bj, ActionId.正義風暴), "正義風暴");
+            // 繁中服分支（2026-12-19）：首領傷害（全隊），沒勾選時只有演出。
+            timeline.At(214.11, () => IncomingRaidwide(Bj, ActionId.正義風暴), "正義風暴");
             timeline.At(215.18, () =>
             {
                 var cc = Cc;
@@ -2232,6 +2341,9 @@ namespace Simulant.Content.U5a.Presets
                     if (_bruteJusticeDefeated || bj == null || !bj.IsActive)
                         return;
                     Raidwide(bj, ActionId.正義衝擊狂潮);
+                    // 繁中服分支（2026-12-19）：首領傷害（全隊），第 n 下是第一下的 CrashingWaveScale(n) 倍〔FF Logs〕；沒勾選時不做事。
+                    // 傷害提高（0x1BB）不在減傷表裡，越打越痛只由倍數表現，不會重複算。
+                    IncomingHit((uint)ActionId.正義衝擊狂潮, $"正義衝擊狂潮（第 {stacks} 下）", AliveParty, bj, scale: CrashingWaveScale(stacks));
                     bj.SetStatus(StatusId.傷害提高, 0, stacks, bj);
                 }, $"正義衝擊狂潮 {i + 1}");
             }
@@ -2569,8 +2681,16 @@ namespace Simulant.Content.U5a.Presets
                     EnrageWipe("神聖審判", "落下時全隊沒有坦克三級極限技的減傷（推論：沒開會全滅）。");
                     return;
                 }
-                foreach (var slot in uncovered)
+                // 繁中服分支（2026-12-19）：首領傷害，身上現在有坦克三級極限技減傷的人照扣（減傷表裡 80%，加上計畫的減傷與護盾；未減傷約非坦克 5 倍、
+                // 坦克 2.1 倍血量〔FF Logs〕）。只靠 9 秒容許（減傷剛消失）算有的人不扣：沒有 80% 減傷一定被打死，和這裡的判定矛盾（模擬的寬限）〔自訂〕。
+                // 沒勾選時同原本（逐人判定，沒有減傷的陣亡）。
+                JudgeHits(alive, slot =>
+                {
+                    if (Array.IndexOf(uncovered, slot) < 0)
+                        return true;
                     PunishHit(slot, "神聖審判", "落下時身上沒有坦克三級極限技的減傷（推論：傷害遠超過血量）。", helper, lethal: true);
+                    return false;
+                }, HasTankLimitBreak, null, ActionId.神聖審判_487A, helper);
             }
             var knockdown = Embedded ? 57f : 6f;
             foreach (var slot in AliveSlots.ToArray())
@@ -2587,6 +2707,8 @@ namespace Simulant.Content.U5a.Presets
             HideBoss(Bj);
             foreach (var actor in MechanicActors)
                 HideMechanic(actor);
+            // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；全程串接時不關（P4 在它的零點換段落，護盾帳本、護盾條、假補師延續）。
+            StopIncomingOnEnd();
             FinishPhase();
         }
     }

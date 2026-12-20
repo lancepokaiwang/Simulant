@@ -796,6 +796,14 @@ namespace Simulant.Content.U5a.Data
         internal static bool IncineratingHeatLethal(int hitCount, bool tank) => !tank && hitCount <= 3;
 
         /// <summary>
+        /// 首領傷害（繁中服分支，2026-12-19）：正義衝擊狂潮（4877）第 n 下（1 起算）的傷害是第一下的幾倍：1 ＋ CrashingWaveStep × (n − 1)。
+        /// 殘暴正義號每下加一層傷害提高，越打越痛〔記錄檔：+219.25 起每 3.04 秒一下、每下加一層〕。
+        /// 倍數〔FF Logs〕：15 場各下的中位數 ÷ 第一下的估計中位數（<see cref="TeaIncomingData.CrashingWaveStep"/>＝0.19；
+        /// 計畫原本寫 0.1，是推論，依資料改用 0.19）。n 小於 1 時當作第一下。
+        /// </summary>
+        internal static double CrashingWaveScale(int n) => 1 + TeaIncomingData.CrashingWaveStep * Math.Max(0, n - 1);
+
+        /// <summary>
         /// 計數（4850）的站位〔記錄檔：第 6 次 D2＋MT＋ST 在北、D3＋H1＋H2 在南、D1、D4 在西〕：點名的兩名 DPS（兩次都是 DPS，推論只點 DPS）
         /// 小隊位置小的去北邊和坦克一起，大的去南邊和補師一起，沒點名的 DPS 在西邊〔推論：只有一次記錄〕。每個圈正好 3 人。
         /// </summary>
