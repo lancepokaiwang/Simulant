@@ -150,6 +150,18 @@ namespace Simulant.Content.U5a.Data
             }
         }
 
+        /// <summary>
+        /// 直接指定照計畫的血量（繁中服分支 2026-12-20：保命狀態把血量扣到剩 1 的那一下，照計畫的那一下另外算，見 TeaPreset.ResolveIncoming）。
+        /// 先 Mark 實際的血量再呼叫。
+        /// </summary>
+        internal void SetIdeal(int slot, double idealHp, double hp, double maxHp)
+        {
+            if (!Valid(slot) || double.IsNaN(idealHp))
+                return;
+            lock (_gate)
+                _gap[slot] = Bound(Math.Min(maxHp, Math.Max(0, idealHp)) - hp, hp, maxHp);
+        }
+
         /// <summary>血量被直接設定（光子爆把全員設成 1、陣亡）時清掉並登記新的血量：理想血量也一樣被設定。</summary>
         internal void Clear(int slot, double hp)
         {

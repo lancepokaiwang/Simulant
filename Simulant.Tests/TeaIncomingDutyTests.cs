@@ -297,6 +297,19 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Set_ideal_overrides_the_gap_within_bounds()
+        {
+            var duty = new TeaIncomingDuty();
+            duty.Mark(0, 1, Max);
+            duty.SetIdeal(0, 30001, 1, Max);
+            Assert.Equal(30000, duty.Gap(0, 1, Max), 3);
+            duty.SetIdeal(0, Max * 2, 1, Max);
+            Assert.Equal(Max - 1, duty.Gap(0, 1, Max), 3);
+            duty.SetIdeal(0, 1, 1, Max);
+            Assert.Equal(0, duty.Gap(0, 1, Max), 3);
+        }
+
+        [Fact]
         public void Re_adding_the_same_status_replaces_the_old_one()
         {
             var duty = new TeaIncomingDuty();

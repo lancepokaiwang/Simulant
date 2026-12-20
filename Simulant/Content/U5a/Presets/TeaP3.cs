@@ -647,9 +647,10 @@ namespace Simulant.Content.U5a.Presets
         /// slots 都是該吃這一下的人（首領傷害版的 TakeIntendedHit 迴圈，繁中服分支 2026-12-19）：逐人 JudgeIntended，勾選首領傷害時
         /// 活下來的人扣 action 的首領傷害（shared：分攤，照判定後還活著的人數分），再附加 apply。沒勾選時每個人判定完馬上附加，行為不變。
         /// </summary>
+        /// 繁中服分支（2026-12-20，保底與責任）：planned：分攤預定的成員（見 TeaPreset.JudgeHits）。
         private void IntendedHits(IEnumerable<int> slots, string mechanic, HitKind kind, SimActor source, Action<int> apply, ActionId action,
-            bool shared = false)
-            => JudgeHits(slots, slot => JudgeIntended(slot, mechanic, kind, source), slot => true, apply, action, source, shared);
+            bool shared = false, int[] planned = null)
+            => JudgeHits(slots, slot => JudgeIntended(slot, mechanic, kind, source), slot => true, apply, action, source, shared, planned: planned);
 
         /// <summary>全隊的傷害演出（<see cref="TeaPreset.Raidwide"/>）加上首領傷害（繁中服分支，2026-12-19；沒勾選時只有演出，行為不變）。出招者不在時都不做。</summary>
         private void IncomingRaidwide(SimActor source, ActionId action)
@@ -1644,7 +1645,8 @@ namespace Simulant.Content.U5a.Presets
                 else
                 {
                     // 繁中服分支（2026-12-19）：首領傷害，人數夠時照人數分（分攤；人數不足的照上面的處罰，不另外扣）。
-                    IntendedHits(hits, "連帶神判", HitKind.Default, ap, apply, ActionId.連帶神判, shared: true);
+                    // 繁中服分支（2026-12-20，保底與責任）：預定成員是集團罪與兩位坦克（3 人，〔記錄檔〕），照計畫分幾份照這一組（表裡是 4 人）。
+                    IntendedHits(hits, "連帶神判", HitKind.Default, ap, apply, ActionId.連帶神判, shared: true, planned: new[] { shared, 0, 1 });
                 }
             }
 

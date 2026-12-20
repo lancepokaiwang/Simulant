@@ -513,8 +513,9 @@ namespace Simulant.Content.U5a.Presets
         /// slots 裡重複的位置只算一次（繁中服分支，2026-12-19，審查修正：重複時分攤的人數會多算、每人扣的變少；P1 的呼叫點本來就沒有重複）。
         /// scale：這一下是資料的量的幾倍（繁中服分支，2026-12-20，P3 時空潛行的超級跳躍用 TeaP3Data.SuperJumpScale），一般是 1。
         /// </summary>
+        /// 繁中服分支（2026-12-20，保底與責任）：planned：這個分攤預定的成員（同 <see cref="IncomingAfterJudged"/>；null＝照 TeaIncomingDuty.StackSize）。
         protected void JudgeHits(IEnumerable<int> slots, Func<int, bool> judge, Func<int, bool> incoming, Action<int> after, ActionId action, SimActor source,
-            bool shared = false, double scale = 1)
+            bool shared = false, double scale = 1, int[] planned = null)
         {
             slots = slots.Distinct().ToArray();
             if (!IncomingActive)
@@ -531,8 +532,10 @@ namespace Simulant.Content.U5a.Presets
                 if (judge(slot))
                     survivors.Add(slot);
             var hit = survivors.Where(slot => incoming(slot) && IsAlive(slot)).Select(slot => Scene.Party[slot]).ToArray();
-            if (Incoming != null)
-                IncomingHitCore((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, present, scale, 0);
+            var state = Incoming;
+            if (state != null)
+                IncomingHitCore((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, present, scale, 0,
+                    PlannedShare(state, planned));
             foreach (var slot in survivors)
                 after?.Invoke(slot);
         }
@@ -556,9 +559,15 @@ namespace Simulant.Content.U5a.Presets
                 return;
             var slots = present.Distinct().ToArray();
             var hit = slots.Where(slot => IsAlive(slot) && ok(slot)).Select(slot => Scene.Party[slot]).ToArray();
-            var expected = planned == null || state.Demo ? 0 : planned.Contains(state.PracticeSlot) ? planned.Distinct().Count() : -1;
-            IncomingHit((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, slots.Length, expected);
+            IncomingHit((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, slots.Length, PlannedShare(state, planned));
         }
+
+        /// <summary>
+        /// 預定成員 planned 給 TeaIncomingDuty.IdealShare 的 expected（繁中服分支 2026-12-20，保底與責任）：沒給或示範模式 0（照表）；
+        /// 練習者預定在這一組裡時是這一組的人數；不在時 −1（照實際的人數）。
+        /// </summary>
+        private static int PlannedShare(IncomingState state, int[] planned)
+            => planned == null || state.Demo ? 0 : planned.Contains(state.PracticeSlot) ? planned.Distinct().Count() : -1;
 
         // ── 持續傷害（非最終審判，繁中服分支 2026-12-19）──
         // 數值是 FF Logs 每一跳實際扣的血（已含減傷），見 TeaIncomingData.NisiDot、TeaIncomingChoice.NisiDotDamage：不套減傷表，只讓護盾吸收；
@@ -747,12 +756,23 @@ namespace Simulant.Content.U5a.Presets
             ShowIncomingNumber(state, actor, flyTextStatus, false, damage, boss?.Id ?? actor.Id);
             if (damage >= hp && hp != 0 && mitigation.HpFloor)
             {
+                // 繁中服分支（2026-12-20，離線推算找到的）：照計畫的那一下也要算，否則照計畫的護盾（練習者那一格的）沒被吃掉，
+                // 之後幾下照計畫的傷害比實際少（練習者被多算責任）。照計畫的血量同樣不會低於 1（保命狀態是被打的人自己的，照計畫也有）。
+                var idealHp = 0.0;
+                if (!state.Demo)
+                {
+                    var gapBefore = state.Duty.Gap(slot, hp, maxHp);
+                    var idealFloored = IdealIncomingDamage(state, slot, ideal, statuses, bossStatuses, outcome.Absorbed, report);
+                    idealHp = Math.Max(1, Math.Min(maxHp, hp + gapBefore) - idealFloored);
+                }
                 outcome.Dealt = hp - 1;
                 if (hp > 1)
                     actor.TakeDamage(hp - 1);
                 outcome.Floored = true;
                 outcome.HpAfter = actor.Entity.HP;
                 state.Duty.Mark(slot, outcome.HpAfter, maxHp);
+                if (!state.Demo)
+                    state.Duty.SetIdeal(slot, idealHp, outcome.HpAfter, maxHp);
                 return outcome;
             }
 

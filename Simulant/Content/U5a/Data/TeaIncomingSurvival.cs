@@ -204,6 +204,11 @@ namespace Simulant.Content.U5a.Data
         internal readonly double[] MinGap = new double[8];
         internal readonly string[] MaxGapLabel = new string[8];
         internal readonly string[] MinGapLabel = new string[8];
+        /// <summary>練習某一格時，模擬隊員每一下「實際傷害 − 照計畫的傷害」（血量上限的倍數）的最大值與最小值（照做時應該是 0）。</summary>
+        internal readonly double[] MaxDamageDiff = new double[8];
+        internal readonly double[] MinDamageDiff = new double[8];
+        internal readonly string[] MaxDamageDiffLabel = new string[8];
+        internal readonly string[] MinDamageDiffLabel = new string[8];
     }
 
     internal static class TeaIncomingSurvival
@@ -593,7 +598,7 @@ namespace Simulant.Content.U5a.Data
             var inception = TeaP3Data.WithRestrainingTank(TeaP3Data.InceptionVerdicts(random), random.Next(2));
             hits.Add(new TeaSurvivalHit(97.19, 18531, With(inception, TeaP3Data.Verdict.Restraining)));
             var sharer = With(inception, TeaP3Data.Verdict.Shared)[0];
-            hits.Add(new TeaSurvivalHit(97.19, 18530, new[] { sharer, 0, 1 }, shared: true));
+            hits.Add(new TeaSurvivalHit(97.19, 18530, new[] { sharer, 0, 1 }, shared: true) { PlannedGroup = true });
             foreach (var slot in With(inception, TeaP3Data.Verdict.Aggravated))
                 hits.Add(new TeaSurvivalHit(97.19, 18529, new[] { slot }));
             // CC 在中心的三刀：H1、H2 與禁止接近的 DPS；BJ 的超級跳躍由 ST 在最東邊引導（時空潛行的量，SuperJumpScale）。
@@ -1304,20 +1309,35 @@ namespace Simulant.Content.U5a.Data
                 // 練習某一格（ResolveIncoming）：保命狀態先；之後照 TeaIncomingDuty.Settle 判定。
                 var hp = _hp[slot];
                 var max = _max[slot];
+                var absorbed = Math.Max(0, mitigated - left);
                 if (damage >= hp && hp != 0 && mitigation.HpFloor)
                 {
+                    // 照計畫的那一下也要算（吃掉照計畫的護盾），照計畫的血量不低於 1（同 ResolveIncoming）。
+                    var gapBefore = _duty.Gap(slot, hp, max);
+                    var idealFloored = IdealDamage(slot, ideal, absorbed, report);
                     _hp[slot] = 1;
                     _duty.Mark(slot, 1, max);
+                    _duty.SetIdeal(slot, Math.Max(1, Math.Min(max, hp + gapBefore) - idealFloored), 1, max);
                     Track(slot, label);
                     return;
                 }
-                var absorbed = Math.Max(0, mitigated - left);
                 var idealDamage = IdealDamage(slot, ideal, absorbed, report);
                 var practice = slot == _practice;
                 if (!practice && !_alive[_practice])
                     _duty.MarkFaulted();
                 if (!practice)
                 {
+                    var diff = (damage - idealDamage) / max;
+                    if (diff > Result.MaxDamageDiff[slot])
+                    {
+                        Result.MaxDamageDiff[slot] = diff;
+                        Result.MaxDamageDiffLabel[slot] = Where(label);
+                    }
+                    if (diff < Result.MinDamageDiff[slot])
+                    {
+                        Result.MinDamageDiff[slot] = diff;
+                        Result.MinDamageDiffLabel[slot] = Where(label);
+                    }
                     var gap = _duty.Gap(slot, hp, max) / max;
                     if (gap > Result.MaxGap[slot])
                     {

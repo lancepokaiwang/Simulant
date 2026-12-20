@@ -36,7 +36,9 @@ namespace Simulant.Tests
                 $"{Roles[death.Slot]} {TeaIncomingChoice.SegmentLabel(death.Segment)} {death.At:0.0} 秒「{death.Label}」（剩 {death.HpBefore:0.00}、這一下 {death.Damage:0.00}、照計畫剩 {death.IdealAfter:0.00}）");
 
         private static string Summary(List<string> failures)
-            => failures.Count + " 項：" + Environment.NewLine + string.Join(Environment.NewLine, failures.Take(30));
+            => failures.Count + " 項：" + Environment.NewLine + string.Join(Environment.NewLine,
+                failures.GroupBy(failure => System.Text.RegularExpressions.Regex.Replace(failure, @"種子 \d+ ", string.Empty))
+                    .Select(group => group.Count() + "× " + group.First()).Take(40));
 
         [Fact]
         public void Playing_your_seat_keeps_everyone_alive_and_the_ledger_flat()
@@ -56,6 +58,11 @@ namespace Simulant.Tests
                             failures.Add(FormattableString.Invariant($"{where} {Roles[slot]} 欠量偏多 {result.MaxGap[slot]:0.000}（{result.MaxGapLabel[slot]}）"));
                         if (result.MinGap[slot] < -GapTolerance)
                             failures.Add(FormattableString.Invariant($"{where} {Roles[slot]} 欠量偏少 {result.MinGap[slot]:0.000}（{result.MinGapLabel[slot]}）"));
+                        // 每一下實際傷害和照計畫的傷害要相同（出招前的血量會把欠量補平，只看欠量抓不到單一招的差異）。
+                        if (result.MaxDamageDiff[slot] > GapTolerance)
+                            failures.Add(FormattableString.Invariant($"{where} {Roles[slot]} 實際比照計畫多 {result.MaxDamageDiff[slot]:0.000}（{result.MaxDamageDiffLabel[slot]}）"));
+                        if (result.MinDamageDiff[slot] < -GapTolerance)
+                            failures.Add(FormattableString.Invariant($"{where} {Roles[slot]} 實際比照計畫少 {result.MinDamageDiff[slot]:0.000}（{result.MinDamageDiffLabel[slot]}）"));
                     }
                 }
             }
