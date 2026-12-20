@@ -95,7 +95,12 @@ class MarkdownTests(unittest.TestCase):
 
     def test_real_docs_convert(self):
         index = read_doc("使用說明.md")
-        self.assertEqual(len(parse_index(index).pages), 8)
+        # 目錄必須完整列出每個編號章節，新增副本不應只靠修改篇數來通過。
+        listed = [path for path, _, _ in parse_index(index).pages]
+        chapters = ["使用說明/" + name for name in os.listdir(os.path.join(DOCS, "使用說明"))
+                    if re.fullmatch(r"\d{2}-.+\.md", name)]
+        self.assertEqual(listed, sorted(chapters))
+        self.assertIn("使用說明/09-絕亞歷山大.md", listed)
         texts = {path: read_doc(path) for path in INCLUDED}
         anchors = {"使用說明.md": {h.slug: h.id for h in collect_headings(index, "intro")}}
         anchors["使用說明.md"][""] = "intro"
@@ -120,6 +125,12 @@ class MarkdownTests(unittest.TestCase):
         self.assertEqual(strip_web_footer("內容\n\n---\n\n下一頁：[2. 基本操作](02-基本操作.md)\n"), "內容\n")
         self.assertEqual(strip_web_footer("內容\r\n\r\n---\r\n\r\n下一頁：[x](y.md)\r\n"), "內容\n")
         self.assertEqual(strip_web_footer("內容\n\n---\n\n其他\n"), "內容\n\n---\n\n其他\n")
+
+    def test_practice_chapter_links_to_tea(self):
+        _, parts = build_guide.build_parts(DOCS)
+        practice = parts[-2].chapter.html
+        self.assertIn('href="' + DOCS_BASE + '使用說明/09-絕亞歷山大.md"', practice)
+        self.assertIn("區域 887", practice)
 
     def test_built_chapters_have_no_web_navigation(self):
         _, parts = build_guide.build_parts(DOCS)

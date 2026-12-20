@@ -106,6 +106,10 @@ try {
         $guideExit = $LASTEXITCODE
     }
     if ($guideExit -eq 0) {
+        $guideLog += (& $pyexe -B -X utf8 -m unittest discover -s (Join-Path $PSScriptRoot 'tools\guide-pdf') 2>&1 | Out-String)
+        $guideExit = $LASTEXITCODE
+    }
+    if ($guideExit -eq 0) {
         $guideLog += (& $pyexe (Join-Path $PSScriptRoot 'tools\guide-pdf\build_guide.py') --version $label --output $guidePdf 2>&1 | Out-String)
         $guideExit = $LASTEXITCODE
     }
