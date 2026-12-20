@@ -103,6 +103,11 @@ namespace Simulant.Content.U5a.Presets
         private const double VerdictExecutionDelay = 1.36;
         /// <summary>活水之怒吸取：連線後多久打下去〔推論〕第 7 次連線與吸取相隔約 1 秒。</summary>
         private const double DrainHitDelay = 1.0;
+        /// <summary>
+        /// 走位規劃花了這麼久以上就寫進一般日誌〔自訂〕（繁中服分支，2026-12-20，審查）：規劃期間排程停住、整段延後出發，
+        /// 執行模型量到單一段落慢 0.15 秒起，延後才開始影響機制（例如活水之怒①的吸取）。
+        /// </summary>
+        private const double SlowPlanning = 0.15;
 
         private static readonly StatusId[] NisiStatus = { StatusId.最終判決α, StatusId.最終判決β, StatusId.最終判決γ, StatusId.最終判決δ };
         private static readonly StatusId[] JudgmentStatus = { StatusId.終審判決α, StatusId.終審判決β, StatusId.終審判決γ, StatusId.終審判決δ };
@@ -487,9 +492,11 @@ namespace Simulant.Content.U5a.Presets
                 for (var slot = 0; slot < 8 && slot < planned.Length; slot++)
                     if (IsAlive(slot))
                     {
-                        MoveVia(slot, planned[slot], null, Now + 0.5, EmbedDuration);
+                        // 繁中服分支（2026-12-20，審查）：衝刺與否照移動預測的規則決定（同 RunStage 的 CommandArrive），不讓控制器另外判斷。
+                        var sprint = TeaP2Motion.Speed(new[] { Scene.Party[slot].Pos, planned[slot] }, Now, Now + 0.5) > TeaP2Motion.RunSpeed;
+                        MoveVia(slot, planned[slot], null, sprint ? Now : EmbedDuration, EmbedDuration);
                         if (Directed(slot))
-                            _motion.Add(slot, Now, Now + 0.5, new[] { planned[slot] });
+                            _motion.Add(slot, Now, Now + 0.5, new[] { planned[slot] }, sprint);
                     }
             }
         }
@@ -655,10 +662,24 @@ namespace Simulant.Content.U5a.Presets
             // 2026-12-16：BuildStage 依移動預測安排路線與出發時間（避開不同字母的非判決、活水之怒、大地飛彈與地雷），並記進 _motion。
             var stage = BuildStage(id, context);
             // 繁中服分支（2026-12-19）：規劃完才下指令，整段（出發時間與移動預測）照規劃花的時間一起往後延，彼此的先後不變（見 TeaP2Data.Postpone）。
+            // 2026-12-20（審查）：延後後再檢查危險範圍與到位時間（TeaP2Data.Revise）；規劃花 0.15 秒以上改記在一般日誌，方便對照回報。
             var late = Now - stage.Start;
-            Postpone(stage, _motion, late);
-            if (late >= 0.1)
+            Postpone(stage, context, late);
+            // Revise 本身也要時間：剩下的部分整段再延後一次（不再重新檢查），預測和實際下指令的時間才一致。
+            var extra = Now - stage.Start - stage.Delay;
+            if (extra > 0.01)
+                Postpone(stage, context, extra, revise: false);
+            late = stage.Delay;
+            if (late >= SlowPlanning)
+                _host.LogSim($"走位「{stage.Name}」：規劃花了 {late:0.000} 秒，整段延後出發。");
+            else if (late >= 0.1)
                 _host.LogVerbose($"走位「{stage.Name}」：規劃花了 {late:0.000} 秒，整段延後出發。");
+            if (stage.Revised.Count > 0)
+                _host.LogVerbose($"走位「{stage.Name}」：延後後 {string.Join("、", stage.Revised.Select(slot => Roles[slot] + (stage.Sprint.Contains(slot) ? "（衝刺）" : string.Empty)))} 重新選了路線。");
+            if (stage.Late.Count > 0)
+                _host.LogSim($"走位「{stage.Name}」：延後後 {string.Join("、", stage.Late.Select(slot => Roles[slot]))} 的路線會碰到危險範圍，找不到其他走法，照原路線走。");
+            if (stage.PassWaitCapped.Count > 0)
+                _host.LogSim($"走位「{stage.Name}」：{string.Join("、", stage.PassWaitCapped.Select(slot => Roles[slot]))} 等不到非判決傳完就要出發（再等會趕不上這一段）。");
             if (stage.Unresolved.Count > 0)
                 _host.LogSim($"走位「{stage.Name}」：{string.Join("、", stage.Unresolved.Select(slot => Roles[slot]))} 找不到完全避開其他人的路線，照原路線走。");
             // 繁中服分支（2026-12-18）：沒有預留時間與切彎誤差的路線（TeaP2Data.TimingSlack），實際走時比較容易碰到；記下來方便對照回報。
@@ -672,8 +693,11 @@ namespace Simulant.Content.U5a.Presets
                 stage.Waypoints.TryGetValue(slot, out var waypoints);
                 var depart = stage.DepartOf(slot);
                 // 同 TeaP2Motion.Add：新的走位取代同時或之後才出發的舊走位。
+                // 繁中服分支（2026-12-20，審查）：門檻用規劃時的出發時間（TeaP2Stage.ReplaceFrom，和 TeaP2Motion.Add 移除舊預測的時間一致），否則排在
+                // [規劃的出發時間, 規劃的出發時間＋延後) 之間的舊指令不會取消，照舊路線出發，預測裡卻已經沒有這一段。
+                var replaceFrom = stage.ReplaceFrom(slot);
                 foreach (var old in _pendingMoves[slot])
-                    if (old.Depart >= depart - 1e-9)
+                    if (old.Depart >= replaceFrom - 1e-9)
                         old.Cancelled = true;
                 _pendingMoves[slot].RemoveAll(old => old.Cancelled);
                 // 繁中服分支（2026-12-19）：到位時間改用 CommandArrive，讓控制器照規劃決定的速度走（原本給 stage.Arrive，由 TrySprint 自己判斷，
@@ -700,14 +724,15 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 每段開始前把移動預測對齊實際位置：練習者本人、已經走完的人改成站在現在的位置；還在走或還沒出發的人沿用預測。
+        /// 繁中服分支（2026-12-20，審查）：規則移到 TeaP2Motion.Sync（執行模型共用）；預測走完但客戶端還沒追到終點的人，最多再等 SettleTime 才改用實際位置。
         /// </summary>
         private void SyncMotion()
         {
             if (_motion == null)
                 _motion = new TeaP2Motion(Enumerable.Range(0, 8).Select(slot => Scene.Party[slot].Pos).ToArray(), Now);
             for (var slot = 0; slot < 8; slot++)
-                if (!Directed(slot) || _motion.EndOf(slot) <= Now)
-                    _motion.Anchor(slot, Scene.Party[slot].Pos, Now);
+                if (slot < Scene.Party.Count && Scene.Party[slot].IsActive)
+                    _motion.Sync(slot, Scene.Party[slot].Pos, Now, Directed(slot));
         }
 
         /// <summary>依實際的持有者決定這一次水雷分攤的成員與站位（TeaP2Data 的規則）。</summary>
