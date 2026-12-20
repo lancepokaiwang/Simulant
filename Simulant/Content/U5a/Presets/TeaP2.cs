@@ -42,7 +42,9 @@ namespace Simulant.Content.U5a.Presets
             "雙重火箭拳擊、超級跳躍、末世宣言、擊破與死刑判決。\n" +
             "非判決與判決的字母、水雷的起始持有者、蒸氣戰輪的方向、寒冰與計數的點名每輪隨機；模擬隊員照記錄檔那一隊的打法走位，自動互傳非判決。\n\n" +
             "和實戰不同：沒勾「首領傷害」時隊員血量不計算（光子砲把血量變成 1，2.5 秒後自動補滿，代替補師）；" +
-            "勾選時首領每一招照紀錄扣血，光子砲之後不自動補滿（假補師照紀錄補，你那一格要自己補），光子砲讀條到首領恢復普攻（記錄檔約 43.4、151.4 秒）之間首領不普攻；" +
+            "勾選時首領每一招照紀錄扣血，光子砲之後不自動補滿，由假隊友照紀錄補回來（也會補你那一格；紀錄裡你那個位置自己放的治療不代放，練補師時你那一份要自己補；" +
+            "示範模式由替身照紀錄放）；首領照記錄檔在光子砲前後停手：光子砲①之前巡航驅逐者約 24.3 秒、殘暴正義號約 30.3 秒起，光子砲②從讀條起，" +
+            "到首領恢復普攻（約 43.4、151.4 秒）之間不普攻；" +
             "電漿護盾在記錄檔的時間自動打破；" +
             "看不見的地雷在本機畫出地面標記；沒勾「依輸出扣血」時兩隻首領在記錄檔的時間倒下；記錄檔裡首領在最後又出現一次，這裡不顯示（P3 會接手）。\n" +
             "推論的數值：非判決的複製距離 2 米、水分攤至少 3 人、雷分攤恰好 2 人、踩地雷的距離 3 米、活水之怒吸取 8 米、寒冰凍住活水之怒 10 米、" +
@@ -559,11 +561,15 @@ namespace Simulant.Content.U5a.Presets
             var now = Now;
             if (now < FirstAutoAttack - 0.05)
                 return true;
-            // 繁中服分支（2026-12-19）：勾選首領傷害時，光子砲讀條到恢復普攻之間不普攻（光子砲把血量打到 1，這時被普攻打到會直接死；
-            // 時間見 TeaP2Data.PhotonAutoResume）。沒勾選時血量不計算，照舊普攻。
-            var photon = IncomingActive && PhotonPausesAutoAttack(now);
-            TryAutoAttack(Brute, ActionId.未命名_497B, _bruteDown, BruteJusticeHitbox, photon || (now >= SuperJumpCast && now < ApocalypseHits[4] + 0.5));
-            TryAutoAttack(Cruise, ActionId.未命名_497A, _cruiseDown, CruiseChaserHitbox, photon || (now >= LimiterCutCast && now < InvincibleUntil));
+            // 繁中服分支（2026-12-19）：首領傷害實際在跑時，光子砲前後照記錄檔停手（光子砲把血量打到 1，這時被普攻打到會直接死；光子砲前多出來的
+            // 普攻也會真的扣血、吃掉坦克的護盾）。光子砲①之前從這隻首領紀錄裡最後一下普攻之後（巡航驅逐者 24.28、殘暴正義號 30.32 秒）、
+            // 光子砲②從讀條起，到恢復普攻（43.40、151.41 秒），見 TeaP2Data.PhotonPausesAutoAttack。沒勾選（或首領傷害沒有在跑）時血量不計算，照舊普攻。
+            // 審查修正（2026-12-19）：看 IncomingRunning（以前看 IncomingActive）；光子砲①之前的停頓照記錄檔、兩隻首領分開（以前從光子砲讀條才停）。
+            var running = IncomingRunning;
+            TryAutoAttack(Brute, ActionId.未命名_497B, _bruteDown, BruteJusticeHitbox,
+                (running && PhotonPausesAutoAttack(now, cruise: false)) || (now >= SuperJumpCast && now < ApocalypseHits[4] + 0.5));
+            TryAutoAttack(Cruise, ActionId.未命名_497A, _cruiseDown, CruiseChaserHitbox,
+                (running && PhotonPausesAutoAttack(now, cruise: true)) || (now >= LimiterCutCast && now < InvincibleUntil));
             return true;
         }
 
@@ -1035,7 +1041,7 @@ namespace Simulant.Content.U5a.Presets
                     Punish(slot, "雷分攤只能 2 人，多出來的人被波及。");
             }
             // 繁中服分支（2026-12-19）：首領傷害（沒勾選時不做事）。人數不足（!Success）時失敗處理已經處罰全部的人，不另外扣。
-            // 〔FF Logs〕衝擊波、衝擊雷的來源是看不見的輔助角色（source 不給，P2 讀兩隻首領身上的聯集）；衝擊波是分攤（資料是一人單吃的量，
+            // 〔FF Logs〕衝擊波、衝擊雷的來源是看不見的輔助角色（source 不給，讀主要首領殘暴正義號身上的）；衝擊波是分攤（資料是一人單吃的量，
             // 照判定前在圈內的人數分）、衝擊雷是每人的量。在持有者拿到耐性大幅降低之前結算（這一招自己給的狀態不影響這一招）。
             if (result.Success)
                 IncomingAfterJudged(present, slot => !punished.Contains(slot), water ? ActionId.衝擊波 : ActionId.衝擊雷, null, shared: water);
@@ -1186,11 +1192,16 @@ namespace Simulant.Content.U5a.Presets
                 Helper(HelperHawk + i, cruise.Pos).ExecuteActionEffect(ActionId.光子砲_4837, target, null, new[] { target });
             }
             SetHpToOne(targets);
-            // 繁中服分支（2026-12-19）：勾選首領傷害時不自動補滿，由假補師照紀錄的治療（紀錄裡光子砲之後馬上補血、上護盾）與練習者自己補回來；
+            // 繁中服分支（2026-12-19）：首領傷害實際在跑時不自動補滿，由假隊友照紀錄的治療（紀錄裡光子砲之後馬上補血、上護盾）補回來；
+            // 假隊友的治療也會補練習者那一格，不代放的只有紀錄裡練習者那個位置自己放的治療（IncomingPlan.HealFactor；示範模式由替身照放）。
             // 光子砲本身不在首領傷害的資料裡（模擬照舊把血量變成 1，不經過護盾：〔FF Logs〕15 場 150 次都沒有被吸收）。沒勾選時照舊。
-            if (IncomingActive)
+            // 審查修正（2026-12-19）：看 IncomingRunning（以前看 IncomingActive）。首領傷害開啟失敗時 IncomingMode 仍是 true，但計畫的治療不會放，
+            // 以前全隊會一直停在 1 血；現在照舊 2.5 秒後補滿。日誌的說法也改正（以前寫「你那一格要自己補」）。
+            if (IncomingRunning)
             {
-                _host.LogSim("【首領傷害】光子砲把血量變成 1，不自動補滿（假補師照紀錄補，你那一格要自己補）。");
+                _host.LogSim(IsDemo
+                    ? "【首領傷害】光子砲把血量變成 1，不自動補滿：假隊友與替身照紀錄補回來。"
+                    : "【首領傷害】光子砲把血量變成 1，不自動補滿：假隊友照紀錄補回來（也會補你那一格）；紀錄裡你那個位置自己放的治療不代放，練補師時你那一份要自己補。");
                 return;
             }
             ScheduleAtOrNow(Now + PhotonHealDelay, () => HealToFull(targets), "光子砲之後補滿血量（代替補師）");
@@ -1300,7 +1311,7 @@ namespace Simulant.Content.U5a.Presets
                     else if (HasVulnerability(slot))
                         PunishHit(slot, "地雷爆炸", "坦克身上還有易傷又踩到地雷。", Brute);
                 }
-                // 〔FF Logs〕來源是看不見的輔助角色（source 不給，P2 讀兩隻首領身上的聯集）；15 場都是坦克踩，每人的量。沒勾選時不做事。
+                // 〔FF Logs〕來源是看不見的輔助角色（source 不給，讀主要首領殘暴正義號身上的）；15 場都是坦克踩，每人的量。沒勾選時不做事。
                 IncomingAfterJudged(steppers, mineOk.Contains, ActionId.地雷爆炸, null);
             }
             return _mineStepped.Any(stepped => !stepped);
@@ -1386,7 +1397,7 @@ namespace Simulant.Content.U5a.Presets
             if (iceVulnerable)
                 PunishHit(ice, "寒冰飛彈", "身上還有易傷又吃到寒冰飛彈。", Brute);
             // 繁中服分支（2026-12-19）：首領傷害（沒勾選時不做事）。目標（坦克）沒有易傷時扣寒冰飛彈的傷害；被波及的人照上面處罰、不另外扣。
-            // 〔FF Logs〕來源是看不見的輔助角色（source 不給，P2 讀兩隻首領身上的聯集）。
+            // 〔FF Logs〕來源是看不見的輔助角色（source 不給，讀主要首領殘暴正義號身上的）。
             IncomingAfterJudged(new[] { ice }, slot => !iceVulnerable, ActionId.寒冰飛彈, null);
             if (!_rageActive[0])
                 return;
@@ -1646,6 +1657,9 @@ namespace Simulant.Content.U5a.Presets
             if (targetVulnerable)
                 PunishHit(target, "超級跳躍", "身上還有易傷又吃到超級跳躍。", brute);
             // 繁中服分支（2026-12-19）：首領傷害（沒勾選時不做事）。目標沒有易傷時扣超級跳躍的傷害；被波及的人照上面處罰、不另外扣。
+            // 比例用 P2 專用的（TeaIncomingData.SegmentAbilities，TeaIncomingChoice.TryGetAbility 會先查）：〔FF Logs〕P2 只有 5 場打到超級跳躍，
+            // 5 筆都是非坦克被跳（記錄檔是 D3）；招式表的坦克值（約 0.60）全部來自 P3（P3 的超級跳躍由坦克引導，坦克 16 筆），
+            // P2 的坦克值改照非坦克 ÷ 2.295 推論〔推論〕（離殘暴正義號最遠的是坦克時用）。審查修正（2026-12-19）。
             IncomingAfterJudged(hits, slot => slot == target && !targetVulnerable, ActionId.超級跳躍_484A, brute);
         }
 

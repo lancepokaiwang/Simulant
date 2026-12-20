@@ -66,6 +66,9 @@
 #     （執行時 −1 是當時在場的主要首領）；P4 −1＝完美亞歷山大 11349。
 #   招式：PHASE_ABILITIES（手寫，和自動挑出的比對並印出差異），只有失誤才會打到、0 傷害（命令判定）與模擬另外處理的（光子砲）不收（PHASE_EXCLUDED）。
 #     P1 的招式只用 P1 的樣本（P1 的數值不變）；同一個編號在 P2～P4 幾個階段都有時合併樣本。
+#     審查修正（2026-12-19，P2）：合併後某一階段一邊（坦克或非坦克）自己的樣本少於 3 筆、而合併的那一邊夠時，招式表那一邊的值全部來自
+#     別的階段（超級跳躍 18506：P2 只有非坦克被跳 5 筆，坦克 16 筆都在 P3 的坦克引導〔FF Logs〕）。這種階段另外輸出自己的比例
+#     （SegmentAbilities，執行時 TeaIncomingChoice.TryGetAbility 優先查它）：有樣本的一邊用該階段的中位數，缺的一邊用比例推論〔推論〕。
 #     沒有樣本、或樣本少於 3 筆的一邊（坦克或非坦克）用 P2～P4 的非坦克÷坦克比例推論〔推論〕（P1 照舊：有 1 筆就用）。
 #   分攤（SHARED）：執行時 IncomingHit(shared: true) 每人扣 1/n，所以資料是一個人單吃的量＝每人的比例 × 同一個分攤的人數〔FF Logs〕。
 #     只收紀錄證實「人數越多每人越少」的（衝擊波、連帶神判、株連、淨化射線、坦克的加重誅罰）、設計文件指定的群體斷罪，
@@ -126,7 +129,11 @@ SEG_ENEMY = {
     'P4': {PERFECT: -1},
 }
 # 看不見的輔助角色打的傷害，驗證時首領方的狀態用這幾隻身上的聯集（P1 照舊只用一隻）。
-SEG_MAIN = {'A': {LIQUID}, 'B': {CHASER}, 'P2': {BRUTE, CHASER}, 'P3': {PRIME, BRUTE, CHASER, TRUE_HEART}, 'P4': {PERFECT}}
+# 審查修正（2026-12-19，P2）：P2 只用殘暴正義號（執行時 TeaPreset.IncomingHit 不給 source 時也只讀主要首領，也就是殘暴正義號）。
+# P2 輔助角色的招式（衝擊波、衝擊雷、寒冰飛彈、地雷爆炸，都是殘暴正義號的機制）15 場 281 筆的倍率在 ±0.03 以內的比例：只看殘暴正義號
+# 270／281（96.1%）、殘暴正義號＋巡航驅逐者的聯集 245／281（87.2%）、不看首領 226／281（80.4%）、只看巡航驅逐者 201／281（71.5%）〔FF Logs〕。
+# 以前用兩隻的聯集（巡航驅逐者身上的雪仇等會被誤算進來）。
+SEG_MAIN = {'A': {LIQUID}, 'B': {CHASER}, 'P2': {BRUTE}, 'P3': {PRIME, BRUTE, CHASER, TRUE_HEART}, 'P4': {PERFECT}}
 FLUID_SWING = 18864
 JUSTICE_KICK = 18516          # 0x4854
 TIME_STOP = 18522             # 0x485A 時間停止（P3 零點：開始讀條）
@@ -1027,6 +1034,60 @@ for sid, name in sorted(VULN_CAND.items()):
 decide_kinds(True)
 
 
+# ── 階段專用的比例（審查修正 2026-12-19，P2；見檔頭〈招式〉）──
+# 同一個編號在 P2～P4 幾個階段都有時，招式表合併各階段的樣本。某一階段一邊（坦克或非坦克）自己的樣本少於 MIN_SIDE 筆、而合併的那一邊夠時，
+# 招式表那一邊的值全部（或幾乎全部）來自別的階段，那一階段的情形可能不同（超級跳躍：P2 由非坦克引導、P3 由坦克引導〔FF Logs〕）。
+# 這種階段改用自己的樣本：有樣本的一邊用該階段的中位數，缺的一邊用 P2～P4 的非坦克÷坦克比例推論〔推論〕。
+# 兩邊都夠（各階段各自有樣本，例如重罰神判、連帶神判）或兩邊都不夠的階段照用招式表。分開算坦克單吃與和隊員一起吃的招式（tp）不處理（印 WARNING）。
+SEG_ABIL = collections.OrderedDict()  # 階段 → {招式: dict(n, t, note)}
+for a in sorted(ABIL):
+    phs = [ph for ph in PHASES if ph != 'P1' and a in PHASE_ABILITIES[ph]]
+    if a in P1_SET or len(phs) < 2:
+        continue
+    A = ABIL[a]
+    for ph in phs:
+        r = {'T': [], 'N': []}
+        for L, e, tst, bst, seg, ball in samples:
+            if e['abilityGameID'] != a or PHASE_OF[seg] != ph or L.water_vuln(e):
+                continue
+            v = raw_ratio(L, e)
+            if a in SHARED:
+                v *= PEOPLE.get(id(e), 1)
+            if a == CRASHING_WAVE:
+                v /= 1 + CRASHING_STEP * (L.wave_of(e) - 1)
+            r['T' if L.tank(e['targetID']) else 'N'].append(v)
+        merged_count = {'T': A['ct'], 'N': A['cn']}
+        borrowed = [k for k in 'TN' if len(r[k]) < MIN_SIDE <= merged_count[k]]
+        if not borrowed:
+            continue
+        if len(r['T']) < MIN_SIDE and len(r['N']) < MIN_SIDE:
+            err('// WARNING 招式 %d %s 在 %s 兩邊的樣本都少於 %d 筆，照用招式表（合併的樣本）' % (a, aname(a), ph, MIN_SIDE))
+            continue
+        if A['tp'] is not None:
+            err('// WARNING 招式 %d %s 分開算坦克單吃與和隊員一起吃，%s 不另外輸出階段專用的比例' % (a, aname(a), ph))
+            continue
+        side = lambda k: '坦克' if k == 'T' else '非坦克'
+        others = '、'.join('%s %d 筆' % (o, len([1 for L, e, tst, bst, seg, ball in samples
+                                                 if e['abilityGameID'] == a and PHASE_OF[seg] == o and not L.water_vuln(e)
+                                                 and L.tank(e['targetID']) == (borrowed[0] == 'T')]))
+                          for o in phs if o != ph)
+        note = ['%s 的樣本 非坦克 %d、坦克 %d' % (ph, len(r['N']), len(r['T']))]
+        n = statistics.median(r['N']) if len(r['N']) >= MIN_SIDE else None
+        t = statistics.median(r['T']) if len(r['T']) >= MIN_SIDE else None
+        if n is None:
+            n = t * NT_RATIO_LATE
+            note.append('非坦克〔推論〕＝坦克 × %.3f' % NT_RATIO_LATE)
+        if t is None:
+            t = n / NT_RATIO_LATE
+            note.append('坦克〔推論〕＝非坦克 ÷ %.3f' % NT_RATIO_LATE)
+        note.append('招式表的%s值（%.4f）來自其他階段（%s）' % (side(borrowed[0]), A['t'] if borrowed[0] == 'T' else A['n'], others))
+        SEG_ABIL.setdefault(ph, collections.OrderedDict())[a] = dict(n=n, t=t, note=note)
+        A['note'].append('%s 另見 SegmentAbilities（這一階段%s沒有自己的樣本）' % (ph, side(borrowed[0])))
+        err('// 階段專用的比例：%d %s 在 %s 非坦克 %.4f、坦克 %.4f（%s）' % (a, aname(a), ph, n, t, '；'.join(note)))
+if not SEG_ABIL:
+    err('// 階段專用的比例：沒有')
+
+
 def pred_of(e, tst, bst):
     A = ABIL[e['abilityGameID']]
     return predict(A['kind'], tst, frozenset() if A['ignore'] else bst)
@@ -1629,6 +1690,7 @@ O = ['// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通�
      '        /// P1～P4 每一招：未減傷傷害 ÷ 目標血量上限的中位數（非坦克、坦克，%d 場），物理或魔法（FF Logs 技能類型，用 multiplier 核對）。' % len(LOGS),
      '        /// 不收慢場才有的招式（萬變水波第二輪 18469、濺開 18866、排水 18471、還原複雜度 18464）、只有失誤才會打到的招式與 0 傷害（無敵、迴避）。',
      '        /// P1 的招式只用 P1 的樣本（數值和以前相同）；P2～P4 的招式一邊的樣本少於 %d 筆時，用另一邊 × 非坦克÷坦克的比例（%.3f）〔推論〕。' % (MIN_SIDE, NT_RATIO_LATE),
+     '        /// 同一個編號在 P2～P4 幾個階段都有時合併樣本；某一階段一邊沒有自己的樣本時，那一階段改用 SegmentAbilities（執行時用 TeaIncomingChoice.TryGetAbility 查）。',
      '        /// 分攤類（SharedAbilities）是一個人單吃的量；正義衝擊狂潮是第一下的量（第 n 下 × (1 + CrashingWaveStep × (n − 1))）。',
      '        /// IgnoresBossMitigation：紀錄裡首領身上的雪仇、牽制、昏亂不會減輕這一招〔FF Logs〕。',
      '        /// </summary>',
@@ -1640,6 +1702,22 @@ for a in sorted(ABIL):
         a, f4(A['n']), f4(A['t']), A['kind'], ', ignoresBossMitigation: true' if A['ignore'] else '',
         (', tankWithParty: %s' % f4(A['tp'])) if A['tp'] is not None else '', aname(a), A['cn'], A['ct'], ('；' + note) if note else ''))
 assert set(ABIL) <= set(NAMES), '有招式沒有中文名稱：%s' % sorted(set(ABIL) - set(NAMES))
+# 審查修正（2026-12-19，P2）：階段專用的比例（見 SEG_ABIL）。
+O += ['        };', '',
+      '        /// <summary>',
+      '        /// 階段專用的比例（優先於 Abilities；執行時用 TeaIncomingChoice.TryGetAbility 查）。同一個編號在 P2～P4 幾個階段都有時 Abilities 合併各階段的樣本；',
+      '        /// 某一階段一邊（坦克或非坦克）自己的樣本少於 %d 筆、而合併的那一邊夠時，Abilities 那一邊的值來自別的階段（情形可能不同），' % MIN_SIDE,
+      '        /// 那一階段改用自己的樣本，缺的一邊用非坦克÷坦克的比例（%.3f）推論〔推論〕。類型（物理或魔法）與 IgnoresBossMitigation 同 Abilities。' % NT_RATIO_LATE,
+      '        /// </summary>',
+      '        internal static readonly Dictionary<TeaIncomingSegment, Dictionary<uint, IncomingAbility>> SegmentAbilities =',
+      '            new Dictionary<TeaIncomingSegment, Dictionary<uint, IncomingAbility>>', '        {']
+for ph, abil in SEG_ABIL.items():
+    O += ['            [TeaIncomingSegment.%s] = new Dictionary<uint, IncomingAbility>' % SEG_FIELD[ph], '            {']
+    for a, S in abil.items():
+        A = ABIL[a]
+        O.append('                [%d] = new IncomingAbility(%s, %s, DamageKind.%s%s), // %s：%s' % (
+            a, f4(S['n']), f4(S['t']), A['kind'], ', ignoresBossMitigation: true' if A['ignore'] else '', aname(a), '；'.join(S['note'])))
+    O.append('            },')
 O += ['        };', '',
       '        /// <summary>每一招的中文名稱（繁中客戶端的技能表〔記錄檔〕，見 Enums.cs；同一招在不同場合的用括號區分），執行時的傷害紀錄用。</summary>',
       '        internal static readonly IReadOnlyDictionary<uint, string> Names = new Dictionary<uint, string>', '        {']

@@ -3,8 +3,11 @@
 // 繁中服分支（2026-12-19，審查修正）：起點略過改用執行時共用的判斷（SkippedByCut）檢查實際的計畫；只放圖示的狀態要留空的狀態槽。
 // 繁中服分支（2026-12-19）：P2～P4 執行時共用的純邏輯：零點時已生效的狀態接續上一段時不重放、分攤人數、第二個首領的計畫對象、
 // 非最終審判的持續傷害每一跳的量。
+// 繁中服分支（2026-12-19，P2 審查修正）：階段專用的招式比例（TryGetAbility、SegmentAbilities：超級跳躍在 P2 只有非坦克的樣本）；
+// P2 呼叫點的測試改用呼叫點實際用的 ActionId（連結 U5a 的 Enums.cs）；P2 看不見的輔助角色只讀殘暴正義號身上的（拿掉兩隻首領的聯集）。
 using System;
 using System.Linq;
+using Simulant.Content.U5a;
 using Simulant.Content.U5a.Data;
 using Xunit;
 
@@ -323,18 +326,14 @@ namespace Simulant.Tests
         }
 
         /// <summary>
-        /// 看不見的輔助角色打的傷害（呼叫端不給 source）首領方讀哪幾隻：照產生器的 SEG_MAIN（驗證減傷倍率時也用同一個規則）——
-        /// P1A 是有生命活水、P1B 是巡航驅逐者（都只有主要首領），P2 是殘暴正義號＋巡航驅逐者的聯集〔FF Logs：P2 的衝擊波、衝擊雷、寒冰飛彈、
-        /// 地雷爆炸的來源都是輔助角色〕，P3 都合併成 −1（主要首領身上），P4 只有一隻。只有 P2 要另外讀第二個首領身上的（它有自己的 −2）。
+        /// P2 的計畫裡首領方的減傷分成兩個對象：−1 殘暴正義號、−2 巡航驅逐者（產生器的 SEG_ENEMY；巡航驅逐者自己的招式〔龍捲風、普攻〕只讀 −2）。
+        /// 看不見的輔助角色打的（衝擊波、衝擊雷、寒冰飛彈、地雷爆炸，都是殘暴正義號的機制）呼叫端不給 source，執行時讀主要首領（殘暴正義號）身上的：
+        /// 〔FF Logs〕15 場這四招 281 筆的倍率，只看殘暴正義號身上的 96.1% 在 ±0.03 以內，兩隻的聯集 87.2%、不看首領 80.4%、只看巡航驅逐者 71.5%
+        /// （審查修正 2026-12-19：以前讀兩隻的聯集，產生器驗證時也用聯集）。
         /// </summary>
         [Fact]
-        public void Helpers_read_both_bosses_only_in_P2()
+        public void P2_plans_have_a_plan_for_each_boss()
         {
-            Assert.False(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P1A));
-            Assert.False(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P1B));
-            Assert.True(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P2));
-            Assert.False(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P3));
-            Assert.False(TeaIncomingChoice.HelperReadsBothBosses(TeaIncomingSegment.P4));
             foreach (var lineup in TeaIncomingData.Lineups)
             {
                 Assert.Contains(lineup.P2.Statuses, status => status.Target == -1);
@@ -345,20 +344,74 @@ namespace Simulant.Tests
         [Fact]
         public void P2CallSiteAbilitiesPresent()
         {
-            // TeaP2 呼叫首領傷害的招式都要在資料裡（沒有的會被略過、不扣血）：正義飛踢、兩隻首領的普攻、龍捲風、衝擊波、衝擊雷、寒冰飛彈、
-            // 地雷爆炸、大火炎放射、終審閉庭、雙重火箭拳擊、超級跳躍。衝擊波與雙重火箭拳擊是分攤（一個人單吃的量），衝擊雷是每人的量。
-            // 光子砲不在資料裡：模擬自己把血量打到 1（TeaP2.Photon）。
-            uint[] used = { 18516, 18810, 18811, 18882, 18496, 18497, 18511, 18514, 18502, 18492, 18503, 18506 };
-            foreach (var id in used)
+            // TeaP2 呼叫首領傷害的招式（呼叫點實際用的 ActionId）都要在 P2 的資料裡（沒有的會被略過、不扣血，只寫詳細日誌）：正義飛踢、
+            // 兩隻首領的普攻、龍捲風、衝擊波、衝擊雷、寒冰飛彈、地雷爆炸、大火炎放射、終審閉庭、雙重火箭拳擊、超級跳躍。
+            // 衝擊波與雙重火箭拳擊是分攤（一個人單吃的量），衝擊雷是每人的量。光子砲不在資料裡：模擬自己把血量打到 1（TeaP2.Photon）。
+            ActionId[] used =
             {
-                Assert.True(TeaIncomingData.Abilities.ContainsKey(id), "缺少招式 " + id);
-                Assert.True(TeaIncomingData.Abilities[id].NonTank > 0 && TeaIncomingData.Abilities[id].Tank > 0, "招式 " + id + " 的比例不是正數");
-                Assert.True(TeaIncomingData.Names.ContainsKey(id), "缺少招式名稱 " + id);
+                ActionId.正義飛踢, ActionId.未命名_497A, ActionId.未命名_497B, ActionId.龍捲風, ActionId.衝擊波, ActionId.衝擊雷, ActionId.寒冰飛彈,
+                ActionId.地雷爆炸, ActionId.大火炎放射_4846, ActionId.終審閉庭, ActionId.雙重火箭拳擊, ActionId.超級跳躍_484A,
+            };
+            foreach (var action in used)
+            {
+                var id = (uint)action;
+                Assert.True(TeaIncomingChoice.TryGetAbility(TeaIncomingSegment.P2, id, out var ability), "缺少招式 " + action + "（" + id + "）");
+                Assert.True(ability.NonTank > 0 && ability.Tank > 0, "招式 " + action + " 的比例不是正數");
+                Assert.True(TeaIncomingData.Names.ContainsKey(id), "缺少招式名稱 " + action);
             }
-            Assert.Contains(18496u, TeaIncomingData.SharedAbilities);
-            Assert.Contains(18503u, TeaIncomingData.SharedAbilities);
-            Assert.DoesNotContain(18497u, TeaIncomingData.SharedAbilities);
-            Assert.False(TeaIncomingData.Abilities.ContainsKey(18487));
+            Assert.Contains((uint)ActionId.衝擊波, TeaIncomingData.SharedAbilities);
+            Assert.Contains((uint)ActionId.雙重火箭拳擊, TeaIncomingData.SharedAbilities);
+            Assert.DoesNotContain((uint)ActionId.衝擊雷, TeaIncomingData.SharedAbilities);
+            Assert.False(TeaIncomingChoice.TryGetAbility(TeaIncomingSegment.P2, (uint)ActionId.光子砲_4837, out _));
+        }
+
+        /// <summary>
+        /// 超級跳躍（18506）在 P2 和 P3 都有：〔FF Logs〕P2 只有 5 場打到、5 筆都是非坦克（被跳的是離殘暴正義號最遠的人，記錄檔是 D3），
+        /// P3 是坦克引導（坦克 16 筆、非坦克 13 筆）。招式表合併兩個階段，坦克值（約 0.60）全部來自 P3；P2 改用 P2 自己的樣本，
+        /// 坦克照非坦克 ÷ 非坦克÷坦克的比例推論〔推論〕。P3 照招式表。
+        /// </summary>
+        [Fact]
+        public void Super_jump_in_P2_uses_P2_samples()
+        {
+            var id = (uint)ActionId.超級跳躍_484A;
+            Assert.True(TeaIncomingChoice.TryGetAbility(TeaIncomingSegment.P2, id, out var p2));
+            Assert.True(TeaIncomingChoice.TryGetAbility(TeaIncomingSegment.P3, id, out var p3));
+            var merged = TeaIncomingData.Abilities[id];
+            Assert.InRange(p2.NonTank, 0.20, 0.30);
+            Assert.InRange(p2.NonTank / p2.Tank, 2.2, 2.4);
+            Assert.True(p2.Tank < 0.2, "P2 的坦克值不能借 P3 坦克引導的量");
+            Assert.Equal(merged.Kind, p2.Kind);
+            Assert.True(merged.Tank > 0.5, "P3 是坦克引導");
+            Assert.Equal(merged.Tank, p3.Tank);
+            Assert.Equal(merged.NonTank, p3.NonTank);
+        }
+
+        /// <summary>階段專用的比例只用在 P2～P4、只細分招式表已有的招式（類型相同）；沒有階段專用值的照招式表，資料裡沒有的招式查不到。</summary>
+        [Fact]
+        public void Segment_abilities_refine_existing_abilities()
+        {
+            Assert.NotEmpty(TeaIncomingData.SegmentAbilities);
+            foreach (var pair in TeaIncomingData.SegmentAbilities)
+            {
+                Assert.NotEqual(TeaIncomingSegment.P1A, pair.Key);
+                Assert.NotEqual(TeaIncomingSegment.P1B, pair.Key);
+                Assert.NotEmpty(pair.Value);
+                foreach (var entry in pair.Value)
+                {
+                    Assert.True(TeaIncomingData.Abilities.TryGetValue(entry.Key, out var merged), "階段專用的招式 " + entry.Key + " 不在招式表");
+                    Assert.Equal(merged.Kind, entry.Value.Kind);
+                    Assert.Equal(merged.IgnoresBossMitigation, entry.Value.IgnoresBossMitigation);
+                    Assert.True(entry.Value.NonTank > 0 && entry.Value.Tank > 0);
+                    Assert.True(TeaIncomingChoice.TryGetAbility(pair.Key, entry.Key, out var used));
+                    Assert.Equal(entry.Value.NonTank, used.NonTank);
+                    Assert.Equal(entry.Value.Tank, used.Tank);
+                }
+            }
+            Assert.True(TeaIncomingChoice.TryGetAbility(TeaIncomingSegment.P2, (uint)ActionId.龍捲風, out var tornado));
+            Assert.Equal(TeaIncomingData.Abilities[(uint)ActionId.龍捲風].NonTank, tornado.NonTank);
+            Assert.True(TeaIncomingChoice.TryGetAbility(TeaIncomingSegment.P1A, 18808, out var liquidAuto));
+            Assert.Equal(TeaIncomingData.Abilities[18808].Tank, liquidAuto.Tank);
+            Assert.False(TeaIncomingChoice.TryGetAbility(TeaIncomingSegment.P3, 18487, out _));
         }
 
         [Fact]

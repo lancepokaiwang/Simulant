@@ -9,8 +9,11 @@
 // （ReplayCarried、PlaceCarried）、分攤人數（ShareCount）、第二個首領的計畫對象（SecondBossSharesPlan）、非最終審判的持續傷害（NisiDotDamage）。
 // 繁中服分支（2026-12-19，審查修正）：P3 任何一隻敵人都讀合併的首領方計畫（AnyEnemySharesPlan）；零點時已生效的狀態，這一輪放過、
 // 照持續時間還沒到期的不補（打破的護盾不會被補成滿的，PlaceCarried、PlacedUntil、CarriedOnlyIfMissing）；持續傷害以狀態為唯一依據（DotHeld）。
+// 繁中服分支（2026-12-19，P2 審查修正）：招式的比例先查階段專用的（TryGetAbility、TeaIncomingData.SegmentAbilities：超級跳躍在 P2 由非坦克引導，
+// 坦克值不能借 P3 坦克引導的量）。拿掉 HelperReadsBothBosses：P2 看不見的輔助角色只讀殘暴正義號身上的〔FF Logs 驗證，見 TeaPreset.IncomingHit〕。
 using System;
 using System.Linq;
+using Simulant.Content.U7a.Data;
 
 namespace Simulant.Content.U5a.Data
 {
@@ -197,12 +200,18 @@ namespace Simulant.Content.U5a.Data
         internal static bool AnyEnemySharesPlan(TeaIncomingSegment segment) => segment == TeaIncomingSegment.P3;
 
         /// <summary>
-        /// 看不見的輔助角色打的傷害（呼叫端不給 source，例如 P2 的衝擊波、衝擊雷、寒冰飛彈、地雷爆炸〔FF Logs：來源都是輔助角色〕），
-        /// 首領方的減傷除了主要首領身上的，還要加上第二個首領身上的嗎。照產生器的 SEG_MAIN（驗證輔助角色的傷害時用這一段主要首領們的聯集）：
-        /// 只有 P2 是兩隻（殘暴正義號＋巡航驅逐者，兩隻各有自己的計畫對象 −1、−2）。P1A、P1B、P4 只有一隻；P3 的都已合併在 −1（主要首領身上）。
-        /// 繁中服分支（2026-12-19）：P2 首領傷害新增。
+        /// segment 這一段的 abilityId 這一招的比例：先查階段專用的 <see cref="TeaIncomingData.SegmentAbilities"/>，沒有時用招式表
+        /// <see cref="TeaIncomingData.Abilities"/>；兩邊都沒有（只有失誤才會打到、0 傷害的招式）時回傳 false。
+        /// 招式表合併各階段的樣本；某一階段一邊（坦克或非坦克）沒有自己的樣本時，招式表那一邊的值來自別的階段，那一階段另有專用的比例
+        /// （超級跳躍：〔FF Logs〕P2 只有非坦克被跳，招式表的坦克值全部來自 P3 的坦克引導，P2 的坦克值改照非坦克推論〔推論〕）。
+        /// 繁中服分支（2026-12-19，P2 審查修正）。
         /// </summary>
-        internal static bool HelperReadsBothBosses(TeaIncomingSegment segment) => segment == TeaIncomingSegment.P2;
+        internal static bool TryGetAbility(TeaIncomingSegment segment, uint abilityId, out IncomingAbility ability)
+        {
+            if (TeaIncomingData.SegmentAbilities.TryGetValue(segment, out var overrides) && overrides.TryGetValue(abilityId, out ability))
+                return true;
+            return TeaIncomingData.Abilities.TryGetValue(abilityId, out ability);
+        }
 
         /// <summary>持續傷害每一跳的間隔（秒）。〔FF Logs〕非最終審判的持續傷害每 3 秒一跳。</summary>
         internal const double DotInterval = 3.0;

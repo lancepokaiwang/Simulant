@@ -1,7 +1,7 @@
 // 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-19，絕亞首領傷害 P1～P4），請不要手動修改數值。
 // 來源〔FF Logs〕：招式傷害、護盾量、練習者的治療量取 15 場 7.3 絕亞通關紀錄；五組假隊友配置（A～E）的職業、血量上限與計畫各取其中一場。
 // 減傷表的原始值寫在產生器裡〔攻略〕（等級 80 的技能說明），執行時不讀遊戲資料。資料只有職業與小隊位置，不含玩家名稱。
-// 驗證：減傷表算出的倍率和紀錄的 multiplier 差在 ±0.03 以內的比例，P1 98.9%（1597／1615）；P1A 98.8%（1476／1494）、P1B 100.0%（121／121）、P2 91.1%（1517／1666）、P3 97.4%（3002／3083）、P4 96.9%（1200／1239）；全部 96.2%（7316／7603）。
+// 驗證：減傷表算出的倍率和紀錄的 multiplier 差在 ±0.03 以內的比例，P1 98.9%（1597／1615）；P1A 98.8%（1476／1494）、P1B 100.0%（121／121）、P2 92.6%（1542／1666）、P3 97.4%（3002／3083）、P4 96.9%（1200／1239）；全部 96.6%（7341／7603）。
 // 位置：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4。
 // 時間：P1A 以開怪起算（各場用第一次流體擺動對齊模擬的 11.25 秒〔推論〕），P1B 以限制器減檔起算（紀錄＝正義飛踢 − 28.09 秒）。
 // 紀錄裡活水倒得比模擬慢的場次，P1A 在模擬的限制器減檔（68.69 秒）之後還有項目；照紀錄的時間保留，執行時到限制器減檔就停止 P1A，不會放。
@@ -29,6 +29,7 @@ namespace Simulant.Content.U5a.Data
         /// P1～P4 每一招：未減傷傷害 ÷ 目標血量上限的中位數（非坦克、坦克，15 場），物理或魔法（FF Logs 技能類型，用 multiplier 核對）。
         /// 不收慢場才有的招式（萬變水波第二輪 18469、濺開 18866、排水 18471、還原複雜度 18464）、只有失誤才會打到的招式與 0 傷害（無敵、迴避）。
         /// P1 的招式只用 P1 的樣本（數值和以前相同）；P2～P4 的招式一邊的樣本少於 3 筆時，用另一邊 × 非坦克÷坦克的比例（2.295）〔推論〕。
+        /// 同一個編號在 P2～P4 幾個階段都有時合併樣本；某一階段一邊沒有自己的樣本時，那一階段改用 SegmentAbilities（執行時用 TeaIncomingChoice.TryGetAbility 查）。
         /// 分攤類（SharedAbilities）是一個人單吃的量；正義衝擊狂潮是第一下的量（第 n 下 × (1 + CrashingWaveStep × (n − 1))）。
         /// IgnoresBossMitigation：紀錄裡首領身上的雪仇、牽制、昏亂不會減輕這一招〔FF Logs〕。
         /// </summary>
@@ -44,7 +45,7 @@ namespace Simulant.Content.U5a.Data
             [18497] = new IncomingAbility(0.6259, 0.2690, DamageKind.Magical), // 衝擊雷：樣本 非坦克 45、坦克 39
             [18502] = new IncomingAbility(0.7042, 0.3069, DamageKind.Magical), // 大火炎放射（P2）：樣本 非坦克 2、坦克 13；非坦克〔推論〕＝坦克 × 2.295（非坦克樣本只有 2 筆）
             [18503] = new IncomingAbility(4.2018, 1.8310, DamageKind.Physical), // 雙重火箭拳擊：樣本 非坦克 1、坦克 22；分攤：一個人單吃的量（每人的比例 × 同一下被打到的人數，執行時 shared 每人扣 1/n）；非坦克〔推論〕＝坦克 × 2.295（非坦克樣本只有 1 筆）
-            [18506] = new IncomingAbility(0.2413, 0.6017, DamageKind.Physical), // 超級跳躍：樣本 非坦克 18、坦克 16
+            [18506] = new IncomingAbility(0.2413, 0.6017, DamageKind.Physical), // 超級跳躍：樣本 非坦克 18、坦克 16；P2 另見 SegmentAbilities（這一階段坦克沒有自己的樣本）
             [18511] = new IncomingAbility(0.5947, 0.2591, DamageKind.Magical), // 寒冰飛彈：樣本 非坦克 0、坦克 11；非坦克〔推論〕＝坦克 × 2.295
             [18514] = new IncomingAbility(1.6865, 0.7349, DamageKind.Magical), // 地雷爆炸：樣本 非坦克 0、坦克 30；非坦克〔推論〕＝坦克 × 2.295
             [18516] = new IncomingAbility(0.7581, 0.3209, DamageKind.Magical), // 正義飛踢：樣本 非坦克 89、坦克 30
@@ -87,6 +88,20 @@ namespace Simulant.Content.U5a.Data
             [19083] = new IncomingAbility(0.5383, 0.2300, DamageKind.Physical), // 普攻（完美亞歷山大）：樣本 非坦克 9、坦克 330
             [19278] = new IncomingAbility(0.0415, 0.0171, DamageKind.Physical), // 普攻（狩獵人偶）：樣本 非坦克 106、坦克 0；坦克〔推論〕＝非坦克 ÷ 2.429
             [19279] = new IncomingAbility(0.5350, 0.2086, DamageKind.Physical), // 超級摧毀者衝擊：樣本 非坦克 49、坦克 12
+        };
+
+        /// <summary>
+        /// 階段專用的比例（優先於 Abilities；執行時用 TeaIncomingChoice.TryGetAbility 查）。同一個編號在 P2～P4 幾個階段都有時 Abilities 合併各階段的樣本；
+        /// 某一階段一邊（坦克或非坦克）自己的樣本少於 3 筆、而合併的那一邊夠時，Abilities 那一邊的值來自別的階段（情形可能不同），
+        /// 那一階段改用自己的樣本，缺的一邊用非坦克÷坦克的比例（2.295）推論〔推論〕。類型（物理或魔法）與 IgnoresBossMitigation 同 Abilities。
+        /// </summary>
+        internal static readonly Dictionary<TeaIncomingSegment, Dictionary<uint, IncomingAbility>> SegmentAbilities =
+            new Dictionary<TeaIncomingSegment, Dictionary<uint, IncomingAbility>>
+        {
+            [TeaIncomingSegment.P2] = new Dictionary<uint, IncomingAbility>
+            {
+                [18506] = new IncomingAbility(0.2427, 0.1058, DamageKind.Physical), // 超級跳躍：P2 的樣本 非坦克 5、坦克 0；坦克〔推論〕＝非坦克 ÷ 2.295；招式表的坦克值（0.6017）來自其他階段（P3 16 筆）
+            },
         };
 
         /// <summary>每一招的中文名稱（繁中客戶端的技能表〔記錄檔〕，見 Enums.cs；同一招在不同場合的用括號區分），執行時的傷害紀錄用。</summary>
@@ -240,13 +255,13 @@ namespace Simulant.Content.U5a.Data
         /// <summary>減傷表：狀態編號 → 物理、魔法減傷（0.10＝10%；負的是易傷）。數值照技能說明〔攻略〕，例外寫在各行的註解。</summary>
         internal static readonly Dictionary<ushort, MitigationEntry> Mitigations = new Dictionary<ushort, MitigationEntry>
         {
-            [1191] = new MitigationEntry(0.20, 0.20), // 鐵壁〔攻略〕；紀錄 607／675 符合
-            [1193] = new MitigationEntry(0.10, 0.10, onSource: true), // 雪仇〔攻略〕；紀錄 1725／1809 符合
+            [1191] = new MitigationEntry(0.20, 0.20), // 鐵壁〔攻略〕；紀錄 610／675 符合
+            [1193] = new MitigationEntry(0.10, 0.10, onSource: true), // 雪仇〔攻略〕；紀錄 1725／1792 符合
             [1195] = new MitigationEntry(0.10, 0.05, onSource: true), // 牽制〔攻略〕；紀錄 919／964 符合
-            [1203] = new MitigationEntry(0.05, 0.10, onSource: true), // 昏亂〔攻略〕；紀錄 745／795 符合
+            [1203] = new MitigationEntry(0.05, 0.10, onSource: true), // 昏亂〔攻略〕；紀錄 745／782 符合
             [82] = new MitigationEntry(0.00, 0.00, special: MitigationSpecial.Invulnerable), // 神聖領域〔攻略〕
             [74] = new MitigationEntry(0.30, 0.30), // 預警（等級 80）〔攻略〕；紀錄 57／63 符合
-            [1856] = new MitigationEntry(0.15, 0.15), // 盾陣（等級 80）〔攻略〕；紀錄 81／86 符合
+            [1856] = new MitigationEntry(0.15, 0.15), // 盾陣（等級 80）〔攻略〕；紀錄 84／86 符合
             [1174] = new MitigationEntry(0.10, 0.10), // 干預〔推論〕騎士自己開著鐵壁或預警時實際上比較高，表裡用基本的 10%；紀錄 5／9 符合
             [1176] = new MitigationEntry(0.15, 0.15), // 武裝戍衛（範圍內隊員）〔攻略〕；紀錄 41／43 符合
             [3829] = new MitigationEntry(0.40, 0.40), // 極致防禦〔攻略〕
@@ -271,29 +286,29 @@ namespace Simulant.Content.U5a.Data
             [1834] = new MitigationEntry(0.30, 0.30), // 星雲（等級 80）〔攻略〕；紀錄 71／83 符合
             [1840] = new MitigationEntry(0.15, 0.15), // 石之心（等級 80）〔攻略〕；紀錄 133／140 符合
             [1832] = new MitigationEntry(0.10, 0.10), // 偽裝〔攻略〕；紀錄 77／96 符合
-            [1839] = new MitigationEntry(0.05, 0.10), // 光之心〔FF Logs〕物理 5%（絕伊甸的紀錄驗證）；紀錄 583／610 符合
+            [1839] = new MitigationEntry(0.05, 0.10), // 光之心〔FF Logs〕物理 5%（絕伊甸的紀錄驗證）；紀錄 589／610 符合
             [3838] = new MitigationEntry(0.40, 0.40), // 大星雲〔攻略〕
             [2683] = new MitigationEntry(0.15, 0.15), // 剛玉之心〔攻略〕
             [2684] = new MitigationEntry(0.15, 0.15), // 剛玉之清〔攻略〕
-            [1873] = new MitigationEntry(0.10, 0.10), // 節制〔攻略〕；紀錄 698／744 符合
+            [1873] = new MitigationEntry(0.10, 0.10), // 節制〔攻略〕；紀錄 707／744 符合
             [1219] = new MitigationEntry(0.00, 0.00), // 全大赦（告解）〔FF Logs〕等級 80 沒有減傷：紀錄裡帶著告解的樣本都不符 10%（絕伊甸等級 100 是 10%）；留在表裡（0），表示查過；紀錄 274／280 符合
             [2708] = new MitigationEntry(0.15, 0.15), // 水流幕〔攻略〕
-            [299] = new MitigationEntry(0.10, 0.10), // 野戰治療陣〔攻略〕；紀錄 831／867 符合
+            [299] = new MitigationEntry(0.10, 0.10), // 野戰治療陣〔攻略〕；紀錄 839／867 符合
             [317] = new MitigationEntry(0.00, 0.05), // 異想的幻光〔FF Logs〕絕伊甸的紀錄驗證魔法 5%；紀錄 183／186 符合
-            [1875] = new MitigationEntry(0.00, 0.05), // 熾天的幻光（熾天使）〔FF Logs〕熾天使的幻光，絕伊甸的紀錄驗證魔法 5%；紀錄 179／191 符合
+            [1875] = new MitigationEntry(0.00, 0.05), // 熾天的幻光（熾天使）〔FF Logs〕熾天使的幻光，絕伊甸的紀錄驗證魔法 5%；紀錄 185／191 符合
             [2711] = new MitigationEntry(0.10, 0.10), // 疾風怒濤之計（減傷的狀態，2712 是加速）〔FF Logs〕紀錄裡有 10% 減傷的是 2711（Desperate Measures），2712（Expedience）是加速
-            [849] = new MitigationEntry(0.10, 0.10), // 命運之輪〔攻略〕；紀錄 526／547 符合
+            [849] = new MitigationEntry(0.10, 0.10), // 命運之輪〔攻略〕；紀錄 531／547 符合
             [3890] = new MitigationEntry(0.10, 0.10), // 世界樹之幹〔攻略〕；紀錄 85／94 符合
             [2717] = new MitigationEntry(0.10, 0.10), // 擢升〔攻略〕
             [3896] = new MitigationEntry(0.10, 0.10), // 太陽星座〔攻略〕
-            [2618] = new MitigationEntry(0.10, 0.10), // 堅角清汁〔攻略〕；紀錄 2248／2346 符合
-            [2619] = new MitigationEntry(0.10, 0.10), // 寄生清汁〔攻略〕；紀錄 91／108 符合
+            [2618] = new MitigationEntry(0.10, 0.10), // 堅角清汁〔攻略〕；紀錄 2259／2346 符合
+            [2619] = new MitigationEntry(0.10, 0.10), // 寄生清汁〔攻略〕；紀錄 94／108 符合
             [3003] = new MitigationEntry(0.10, 0.10), // 整體論〔攻略〕；紀錄 1041／1074 符合
             [1951] = new MitigationEntry(0.10, 0.10), // 策動（等級 80）〔推論〕同防守之桑巴、行吟，等級 80 是 10%（15 場沒有機工，沒有樣本）
             [1934] = new MitigationEntry(0.10, 0.10), // 行吟（等級 80）〔FF Logs〕等級 80 是 10%（同防守之桑巴）；紀錄 237／243 符合
-            [1826] = new MitigationEntry(0.10, 0.10), // 防守之桑巴（等級 80）〔FF Logs〕等級 80 是 10%（15% 的樣本大多差一個 0.95；等級 88 的特性才變 15%〔推論〕）；紀錄 1068／1113 符合
+            [1826] = new MitigationEntry(0.10, 0.10), // 防守之桑巴（等級 80）〔FF Logs〕等級 80 是 10%（15% 的樣本大多差一個 0.95；等級 88 的特性才變 15%〔推論〕）；紀錄 1073／1113 符合
             [860] = new MitigationEntry(0.10, 0.10, onSource: true), // 武裝解除〔攻略〕
-            [1232] = new MitigationEntry(0.10, 0.10), // 心眼（等級 80）〔攻略〕；紀錄 82／85 符合
+            [1232] = new MitigationEntry(0.10, 0.10), // 心眼（等級 80）〔攻略〕；紀錄 84／85 符合
             [1179] = new MitigationEntry(0.20, 0.20), // 金剛極意〔FF Logs〕武僧的金剛極意，絕伊甸的紀錄驗證 20%；紀錄 14／15 符合
             [3853] = new MitigationEntry(0.10, 0.10), // 天眼通〔攻略〕
             [194] = new MitigationEntry(0.20, 0.20), // 盾牆〔攻略〕；紀錄 8／8 符合

@@ -678,37 +678,53 @@ namespace Simulant.Tests
                 Assert.Empty(Simulate(plan, early, late).Clashes);
         }
 
-        // ── 光子砲之後首領不普攻（繁中服分支，2026-12-19，首領傷害）──
+        // ── 光子砲前後首領不普攻（繁中服分支，2026-12-19，首領傷害；審查修正：光子砲①之前的停頓照記錄檔，兩隻首領分開）──
 
         /// <summary>
         /// 光子砲把血量打到 1 之後，首領要過一段時間才恢復普攻：〔記錄檔〕光子砲①（36.76）之後第一下在 43.40～43.47 秒、
         /// 光子砲②（141.67）之後在 151.41～151.48 秒；〔FF Logs〕15 場是 44.01～44.11、151.88～152.03 秒。
-        /// 勾選首領傷害時這段時間不普攻（否則坦克在 1 血時會被普攻直接打死）；讀條開始前照常。
-        /// 普攻的節拍（+8.05 起每 3.04 秒）上，光子砲之後第一下不早於恢復的時間、也不晚超過一拍。
+        /// 光子砲①之前兩隻首領也早就停手：〔記錄檔〕第 1～5 次巡航驅逐者最後一下在 24.21～24.28 秒、殘暴正義號在 30.27～30.32 秒
+        /// 〔FF Logs：15 場 24.15～25.25、29.23～31.31 秒〕；光子砲②讀條（138.32）前兩隻都還在打（138.39～138.41）。
+        /// 勾選首領傷害時這段時間不普攻（否則坦克在 1 血時會被普攻直接打死，光子砲前也會多吃幾下）。
+        /// 普攻的節拍（+8.05 起每 3.04 秒）上：光子砲①之前最後一下不晚於紀錄的最後一下、也不早超過一拍；光子砲之後第一下不早於恢復的時間、也不晚超過一拍。
         /// </summary>
         [Fact]
-        public void Auto_attacks_pause_from_photon_cast_until_resume()
+        public void Auto_attacks_pause_around_photon_like_the_log()
         {
             Assert.Equal(PhotonCast.Length, PhotonAutoResume.Length);
-            for (var k = 0; k < PhotonCast.Length; k++)
-            {
-                Assert.False(PhotonPausesAutoAttack(PhotonCast[k] - 0.01));
-                Assert.True(PhotonPausesAutoAttack(PhotonCast[k]));
-                Assert.True(PhotonPausesAutoAttack(PhotonHit[k] + 0.01));
-                Assert.True(PhotonPausesAutoAttack(PhotonAutoResume[k] - 0.01));
-                Assert.False(PhotonPausesAutoAttack(PhotonAutoResume[k]));
-                Assert.True(PhotonAutoResume[k] > PhotonHit[k] + 6);
-            }
+            Assert.InRange(CruiseLastAutoBeforePhoton, 24.2, 24.3);
+            Assert.InRange(BruteLastAutoBeforePhoton, 30.2, 30.4);
             Assert.InRange(PhotonAutoResume[0], 43.3, 44.2);
             Assert.InRange(PhotonAutoResume[1], 151.3, 152.1);
-            Assert.False(PhotonPausesAutoAttack(FirstAutoAttack));
-            Assert.False(PhotonPausesAutoAttack(100));
             var ticks = Enumerable.Range(0, 60).Select(n => FirstAutoAttack + n * AutoAttackInterval).ToArray();
-            for (var k = 0; k < PhotonHit.Length; k++)
+            foreach (var cruise in new[] { true, false })
             {
-                var first = ticks.First(at => at > PhotonHit[k] && !PhotonPausesAutoAttack(at));
-                Assert.InRange(first, PhotonAutoResume[k], PhotonAutoResume[k] + AutoAttackInterval);
+                var last = cruise ? CruiseLastAutoBeforePhoton : BruteLastAutoBeforePhoton;
+                Assert.True(last < PhotonCast[0]);
+                Assert.False(PhotonPausesAutoAttack(last, cruise));
+                Assert.True(PhotonPausesAutoAttack(last + 0.01, cruise));
+                Assert.False(PhotonPausesAutoAttack(PhotonCast[1] - 0.01, cruise));
+                for (var k = 0; k < PhotonCast.Length; k++)
+                {
+                    Assert.True(PhotonPausesAutoAttack(PhotonCast[k], cruise));
+                    Assert.True(PhotonPausesAutoAttack(PhotonHit[k] + 0.01, cruise));
+                    Assert.True(PhotonPausesAutoAttack(PhotonAutoResume[k] - 0.01, cruise));
+                    Assert.False(PhotonPausesAutoAttack(PhotonAutoResume[k], cruise));
+                    Assert.True(PhotonAutoResume[k] > PhotonHit[k] + 6);
+                }
+                Assert.False(PhotonPausesAutoAttack(FirstAutoAttack, cruise));
+                Assert.False(PhotonPausesAutoAttack(100, cruise));
+                var lastTick = ticks.Last(at => at < PhotonCast[0] && !PhotonPausesAutoAttack(at, cruise));
+                Assert.InRange(lastTick, last - AutoAttackInterval, last);
+                for (var k = 0; k < PhotonHit.Length; k++)
+                {
+                    var first = ticks.First(at => at > PhotonHit[k] && !PhotonPausesAutoAttack(at, cruise));
+                    Assert.InRange(first, PhotonAutoResume[k], PhotonAutoResume[k] + AutoAttackInterval);
+                }
             }
+            // 節拍上被停掉的：巡航驅逐者 26.29、29.33、32.37 三下，殘暴正義號 32.37 一下（光子砲讀條 33.41 之前）。
+            Assert.Equal(3, ticks.Count(at => at < PhotonCast[0] && PhotonPausesAutoAttack(at, true)));
+            Assert.Equal(1, ticks.Count(at => at < PhotonCast[0] && PhotonPausesAutoAttack(at, false)));
         }
 
         [Fact]

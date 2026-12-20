@@ -31,8 +31,13 @@
 // - 持續傷害以狀態為唯一依據：開始時給讓它持續的狀態，每一跳先看身上還有沒有（TeaIncomingChoice.DotHeld）。
 // - JudgeHits 的位置先去重（分攤人數不會多算）。
 // 繁中服分支（2026-12-19，P2 首領傷害）：
-// - P2 看不見的輔助角色打的（不給 source）讀兩隻首領身上的聯集（TeaIncomingChoice.HelperReadsBothBosses），死亡回報兩隻的計畫都列。
 // - IncomingAfterJudged：機制原本的處罰做完之後再扣首領傷害（分攤結束的回呼等，原本的處罰程式不動），分的人數含被處罰的人。
+// 繁中服分支（2026-12-19，P2 審查修正）：
+// - 招式的比例先查階段專用的（TeaIncomingChoice.TryGetAbility；超級跳躍在 P2 的坦克值不借 P3 坦克引導的量）。
+// - P2 看不見的輔助角色打的（不給 source）照一般規則只讀主要首領（殘暴正義號）身上的，拿掉兩隻首領的聯集：
+//   〔FF Logs〕衝擊波、衝擊雷、寒冰飛彈、地雷爆炸 281 筆的倍率，只看殘暴正義號 96.1% 在 ±0.03 以內、聯集 87.2%（產生器的 SEG_MAIN 也改了）。
+// - 分攤的人數統一是「判定前在範圍內還活著的人」（JudgeHits 和 IncomingAfterJudged 相同；被處罰打死的人也分走一份）〔推論〕。
+// - IncomingRunning：首領傷害實際在跑（開啟失敗時 IncomingMode 仍是 true，但不扣血、不放計畫），光子砲要不要補滿看它。
 //
 // 執行緒與鎖：同絕伊甸（見 U7aPreset.Incoming.cs 開頭的說明）。IncomingHit 與計畫播放在副本的排程執行緒；
 // StatusApplied 的訂閱者只算護盾量並寫入帳本，不呼叫管理器；換段落時 token 加一，舊段落排好的動作看到 token 不同就不放。
@@ -71,6 +76,13 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>首領傷害是否開啟（由最上層決定，同 DamageActive）。</summary>
         protected bool IncomingActive => Root.IncomingMode;
+
+        /// <summary>
+        /// 首領傷害是否實際在跑：選項勾了、已經開始、而且沒有被關掉（<see cref="StartIncoming"/> 或換段落失敗時會整個關掉，這時 IncomingMode 仍是 true，
+        /// 但不扣血、不放計畫裡的治療）。要靠計畫的治療補血的地方（光子砲之後不自動補滿）看這個，不看 IncomingActive。
+        /// 繁中服分支（2026-12-19，P2 審查修正）。
+        /// </summary>
+        protected bool IncomingRunning => Incoming != null;
 
         protected static CheckBoxOption IncomingOption()
             => new CheckBoxOption(nameof(IncomingMode), "首領傷害（要自己開減傷，實驗性）", false,
@@ -361,7 +373,8 @@ namespace Simulant.Content.U5a.Presets
                 return;
             try
             {
-                if (!TeaIncomingData.Abilities.TryGetValue(abilityId, out var ability))
+                // 繁中服分支（2026-12-19，P2 審查修正）：先查階段專用的比例（TeaIncomingData.SegmentAbilities），沒有時用招式表。
+                if (!TeaIncomingChoice.TryGetAbility(state.Segment, abilityId, out var ability))
                 {
                     // 資料裡沒有的招式（只有失誤才會打到、0 傷害的招式）不扣血也不算出招，只在詳細日誌記一次。
                     if (state.UnknownAbilities.TryAdd(abilityId, 0))
@@ -393,15 +406,12 @@ namespace Simulant.Content.U5a.Presets
                 var secondShares = TeaIncomingChoice.SecondBossSharesPlan(state.Segment);
                 var sharesPlan = isMain || (isSecond && secondShares) || TeaIncomingChoice.AnyEnemySharesPlan(state.Segment);
                 var bossTarget = sharesPlan ? -1 : isSecond ? -2 : int.MinValue;
-                // 繁中服分支（2026-12-19，P2 首領傷害）：看不見的輔助角色打的（呼叫端不給 source：P2 的衝擊波、衝擊雷、寒冰飛彈、地雷爆炸）
-                // 在 P2 讀殘暴正義號與巡航驅逐者身上的聯集（產生器驗證輔助角色的傷害時也用兩隻的聯集，TeaIncomingChoice.HelperReadsBothBosses），
-                // 死亡回報兩隻的計畫（−1、−2）都列（BothBosses）。P2 以外、或給了 source 的照舊。
-                var helperBoth = source == null && main != null && second != null && TeaIncomingChoice.HelperReadsBothBosses(state.Segment);
+                // 繁中服分支（2026-12-19，P2 審查修正）：看不見的輔助角色打的（呼叫端不給 source：P2 的衝擊波、衝擊雷、寒冰飛彈、地雷爆炸）
+                // 照上面的規則只讀主要首領（P2 是殘暴正義號）身上的，死亡回報列 −1 的計畫。〔FF Logs〕這四招 15 場 281 筆的倍率在 ±0.03 以內的比例：
+                // 只看殘暴正義號 96.1%、殘暴正義號＋巡航驅逐者的聯集 87.2%、不看首領 80.4%、只看巡航驅逐者 71.5%（以前讀兩隻的聯集）。
                 IncomingStatusSnapshot bossStatuses;
                 if (ability.IgnoresBossMitigation)
                     bossStatuses = IncomingStatusSnapshot.Empty;
-                else if (helperBoth)
-                    bossStatuses = IncomingStatusSnapshot.Union(ReadIncomingStatuses(state, main), ReadIncomingStatuses(state, second));
                 else if (sharesPlan && main != null && boss != null && boss.Id != main.Id)
                     bossStatuses = IncomingStatusSnapshot.Union(ReadIncomingStatuses(state, main), ReadIncomingStatuses(state, boss));
                 else
@@ -421,7 +431,6 @@ namespace Simulant.Content.U5a.Presets
                         var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, TeaIncomingData.Mitigations);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
                         outcome.BossTarget = bossTarget;
-                        outcome.BothBosses = helperBoth;
                         outcomes.Add(outcome);
                     }
                     catch (Exception error)
@@ -456,8 +465,10 @@ namespace Simulant.Content.U5a.Presets
         /// 機制判定時已陣亡的不扣（IncomingHit 略過陣亡的人）。
         /// 沒勾選首領傷害時照原本的順序（每個人判定完馬上附加狀態），行為不變；勾選時全部判定完、扣首領傷害，再附加狀態
         /// （這一招自己給的狀態不影響這一招的傷害）。
-        /// shared：分攤的招式（株連、群體斷罪、淨化射線、連帶神判等；招式在 SharedAbilities 裡時不標也會分）。分的人數是判定後還活著的人
-        /// （含 incoming 為 false、另外處罰的人：他們也站在分攤裡），扣血的只有 incoming 為 true 的人（見 TeaIncomingChoice.ShareCount）。
+        /// shared：分攤的招式（株連、群體斷罪、淨化射線、連帶神判等；招式在 SharedAbilities 裡時不標也會分）。分的人數是判定前還活著的人
+        /// （含 incoming 為 false、另外處罰的人，也含這一下被機制判定打死的人：他們也站在分攤裡，一樣分走一份〔推論：遊戲的分攤照範圍內的人數分〕），
+        /// 扣血的只有判定後還活著、incoming 為 true 的人（見 TeaIncomingChoice.ShareCount）。
+        /// 繁中服分支（2026-12-19，P2 審查修正）：以前是判定後還活著的人數，和 <see cref="IncomingAfterJudged"/>（判定前）不同，統一成判定前。
         /// 群體斷罪這種同一下有兩組分攤的，每組各呼叫一次。一個分攤要一次呼叫、整組傳入（逐人呼叫時每人都會吃整份）。
         /// slots 裡重複的位置只算一次（繁中服分支，2026-12-19，審查修正：重複時分攤的人數會多算、每人扣的變少；P1 的呼叫點本來就沒有重複）。
         /// </summary>
@@ -472,13 +483,15 @@ namespace Simulant.Content.U5a.Presets
                         after?.Invoke(slot);
                 return;
             }
+            // 分攤的人數：判定前還活著的人（繁中服分支，2026-12-19，P2 審查修正；見上方說明）。
+            var present = slots.Count(IsAlive);
             var survivors = new List<int>();
             foreach (var slot in slots)
                 if (judge(slot))
                     survivors.Add(slot);
             var hit = survivors.Where(slot => incoming(slot) && IsAlive(slot)).Select(slot => Scene.Party[slot]).ToArray();
             if (Incoming != null)
-                IncomingHit((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, survivors.Count(IsAlive));
+                IncomingHit((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, present);
             foreach (var slot in survivors)
                 after?.Invoke(slot);
         }
@@ -489,7 +502,7 @@ namespace Simulant.Content.U5a.Presets
         /// present：這一下打到、判定前還活著的人（呼叫端要在處罰之前取）；ok(slot)：這個人沒有失誤（沒有被這一下另外處罰），扣首領傷害。
         /// 失誤的照機制處罰、不另外扣，已陣亡的略過（同 <see cref="JudgeHits"/>）。
         /// shared：分攤的招式（招式在 SharedAbilities 裡時不標也會分）。分的人數是 present 的人數：被處罰的人（含這一下被處罰打死的）也站在分攤裡
-        /// 〔推論：遊戲的分攤照範圍內的人數分〕；這一點和 JudgeHits（只算判定後還活著的）不同。
+        /// 〔推論：遊戲的分攤照範圍內的人數分〕；和 <see cref="JudgeHits"/> 相同（繁中服分支，2026-12-19，審查修正：兩者統一成判定前的人數）。
         /// </summary>
         protected void IncomingAfterJudged(IEnumerable<int> present, Func<int, bool> ok, ActionId action, SimActor source, bool shared = false)
         {
@@ -994,10 +1007,8 @@ namespace Simulant.Content.U5a.Presets
                     if (now < window.Start || now >= window.End)
                         continue;
                     // 首領身上的（雪仇、牽制、昏亂）看出這一招的那一個首領（−1 主要、−2 第二個）的計畫；這一招不受首領身上的減傷影響時不列。
-                    // 繁中服分支（2026-12-19，P2 首領傷害）：兩隻都讀的（BothBosses，P2 輔助角色的招式）−1、−2 的計畫都列。
-                    var bossWindow = window.Target == outcome.BossTarget || (outcome.BothBosses && window.Target == -2);
                     var covered = window.Target < 0
-                        ? !bossWindow || ignoresBoss || outcome.BossStatuses.Ids.Contains(window.Status)
+                        ? window.Target != outcome.BossTarget || ignoresBoss || outcome.BossStatuses.Ids.Contains(window.Status)
                         : window.Target != outcome.Slot || outcome.TargetStatuses.Ids.Contains(window.Status);
                     if (!covered && !missing.Contains(window.Status))
                         missing.Add(window.Status);
@@ -1801,8 +1812,6 @@ namespace Simulant.Content.U5a.Presets
             internal int BossTarget = -1;
             /// <summary>已含減傷的固定量（持續傷害）：日誌寫「這一跳」、不列減傷（繁中服分支，2026-12-19）。</summary>
             internal bool Fixed;
-            /// <summary>首領方讀主要首領與第二個首領身上的聯集（P2 輔助角色的招式）：死亡回報 −1、−2 的計畫都列（繁中服分支，2026-12-19）。</summary>
-            internal bool BothBosses;
         }
     }
 }

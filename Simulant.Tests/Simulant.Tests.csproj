@@ -153,6 +153,8 @@
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP3Data.cs" Link="Linked\TeaP3Data.cs" />
 		<!-- 絕亞 P2 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP2Data.cs" Link="Linked\TeaP2Data.cs" />
+		<!-- 絕亞的技能與狀態編號（首領傷害的呼叫點測試用；沒有 using，可以直接連結） -->
+		<Compile Include="..\Simulant\Content\U5a\Enums.cs" Link="Linked\U5aEnums.cs" />
 		<Compile Include="..\Simulant\Core\Latency\RoundTripMatcher.cs" Link="Linked\RoundTripMatcher.cs" />
 		<Compile Include="..\Simulant\Core\Latency\LatencyDiagnostics.cs" Link="Linked\LatencyDiagnostics.cs" />
 		<Compile Include="..\Simulant\Core\Latency\LatencyMath.cs" Link="Linked\LatencyMath.cs" />
