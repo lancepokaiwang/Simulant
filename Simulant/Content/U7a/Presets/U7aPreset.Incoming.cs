@@ -1285,7 +1285,7 @@ namespace Simulant.Content.U7a.Presets
             else
             {
                 // 繁中服分支（2026-12-20）：隨機點名換對象（SwapIncomingTargets）。護盾量仍照紀錄對象的血量比例。
-                var slot = IncomingTargetSwap.MapItem(ActiveTargetMap(state), planned.Source, planned.Target);
+                var slot = state.PhaseData.StatusTarget(planned, ActiveTargetMap(state));
                 if (!IsAlive(slot))
                     return;
                 target = Scene.Party[slot];

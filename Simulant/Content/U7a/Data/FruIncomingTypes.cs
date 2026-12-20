@@ -39,6 +39,24 @@ namespace Simulant.Content.U7a.Data
         internal readonly PlannedCast[] Casts;
         /// <summary>治療，依時間排序。</summary>
         internal readonly PlannedHeal[] Heals;
+
+        // 繁中服分支（2026-12-20）：光錘換位要整批移轉群體盾，否則施放者那一筆留在原位，
+        // 另一筆又轉回施放者，會重複給盾並漏掉隊友。單人減傷與自然回復仍留在自己身上。
+        internal int StatusTarget(PlannedStatus item, int[] map)
+        {
+            if (map == null || item.Source != item.Target)
+                return IncomingTargetSwap.MapItem(map, item.Source, item.Target);
+            if (Number != 2 || item.Buster != 0 || (item.Status != 2609 && item.Status != 1362))
+                return item.Target;
+
+            // 〔FF Logs〕均衡預後、聖光幕簾按同一來源、時間與出招錨點分組。只移轉計畫中已有的紀錄。
+            foreach (var other in Statuses)
+                if (other.Source == item.Source && other.Status == item.Status && other.At == item.At &&
+                    other.Anchor.Hit == item.Anchor.Hit && other.Anchor.Offset == item.Anchor.Offset &&
+                    other.Buster == 0 && other.Target != item.Target && other.Target >= 0 && other.Target < map.Length)
+                    return IncomingTargetSwap.Map(map, item.Target);
+            return item.Target;
+        }
     }
 
     /// <summary>
