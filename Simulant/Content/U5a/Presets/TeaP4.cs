@@ -21,12 +21,16 @@ using SharedGroupInstance = Simulant.Game.FFCS.Client.LayoutEngine.Group.SharedG
 
 namespace Simulant.Content.U5a.Presets
 {
-    /// <summary>行動命令的判定方式（繁中服分支新增）。</summary>
+    /// <summary>
+    /// 舊版選項「行動命令的判定」的值（繁中服分支新增）。
+    /// 繁中服分支（2026-12-19）議題 12：選項改成 TeaP4Data.TeaP4CommandRule（屬性 CommandRule，預設照攻略），這個列舉只供舊重播檔還原
+    /// （見 TeaP4.MotionRule）。重播檔記的是名稱（Record、Guide），不要改名。
+    /// </summary>
     internal enum TeaP4MotionRule
     {
-        /// <summary>〔記錄檔〕行動命令站著也通過，只有靜止命令會讓還在移動的人陣亡。</summary>
+        /// <summary>舊的「照記錄」（現在的「寬鬆」）：行動命令站著也通過，只有靜止命令會讓還在移動的人陣亡。</summary>
         Record,
-        /// <summary>〔攻略〕行動命令判定時沒在移動也會陣亡。</summary>
+        /// <summary>舊的「照攻略」：只看水平移動，行動命令判定時沒在移動也會陣亡。</summary>
         Guide,
     }
 
@@ -65,11 +69,12 @@ namespace Simulant.Content.U5a.Presets
         private const uint FutureTether = 0x62, NearTether = 0x1C, FarTether = 0x1D;
         /// <summary>〔記錄檔〕時間牢獄凍結時附加的 808 狀態參數（格子 86、時間牢獄命中 95）。</summary>
         private const ushort FreezeParam = 86, PrisonFreezeParam = 95;
-        /// <summary>判定「在移動」：判定前 0.25 秒到判定時移動超過 0.1 米〔推論〕。</summary>
-        private const double MotionWindow = 0.25;
-        private const float MotionThreshold = 0.1f;
-        /// <summary>照攻略時模擬隊員在行動命令前踏出的距離〔自訂〕。</summary>
-        private const float MotionStep = TeaP4Data.MotionStep;
+        /// <summary>
+        /// 繁中服分支（2026-12-19）議題 12：命令判定的取樣從判定前幾秒開始〔自訂〕：判定窗最長 0.5 秒（行動命令），
+        /// 再加判定延遲的上限 1 秒（練習者本人的讀條沒有延遲補償，判定窗要往前移延遲那麼久，見 ObserveCommandSlot）。
+        /// 其他時間安排（停手、踏步、終審判決到位）在 TeaP4Data。
+        /// </summary>
+        private const double CommandSampleLead = MotionCommandWindow + Core.Latency.LatencyMath.MaxSeconds + 0.05;
 
         private static readonly (StatusId Status, float Seconds)[] NoStatus = new (StatusId, float)[0];
         /// <summary>〔記錄檔〕個體斷罪、群體斷罪：魔法受傷加重 3.96 秒。</summary>
@@ -118,11 +123,15 @@ namespace Simulant.Content.U5a.Presets
             "· 神聖大審判：先站在最後爆炸那一組的格子，第一組爆炸後走到隔壁第一組的格子，在那裡吃株連分攤。\n" +
             "· 時間牢獄：每人站一個格子，照攻略補 → 坦 → 遠 → 近（東北 H1、東 H2、東南 ST、南 MT、西南 D3、西 D4、西北 D1、北 D2）。\n\n" +
             "判定：身上還有同種受傷加重（魔法或物理）時又被同種傷害打到會陣亡（〔記錄檔〕身上只有物理受傷加重時被魔法的個體斷罪打到沒有陣亡）；" +
-            "第一次被不該打到的機制打到附加受傷加重與傷害降低；十字聖禮、神聖大審判的爆炸、拜火聖禮、靜止命令（還在移動）、碰到橘色誘導、誓約神判失敗直接陣亡；" +
+            "第一次被不該打到的機制打到附加受傷加重與傷害降低；十字聖禮、神聖大審判的爆炸、拜火聖禮、沒有遵守行動／靜止命令、碰到橘色誘導、誓約神判失敗直接陣亡；" +
             "非坦克吃到誅罰直接陣亡；連帶神判一人吃、株連少人、逃亡禁止命令離紫色誘導超過 30 米（推論）、誅罰後沒換坦被普攻打到也陣亡；" +
-            "時間牢獄的牢籠落下時格子裡沒有人立刻全滅。示範模式下替身一樣判定。\n\n" +
+            "時間牢獄的牢籠落下時格子裡沒有人立刻全滅。示範模式下替身一樣判定。\n" +
+            // 繁中服分支（2026-12-19）議題 12：命令改照攻略判定，說明跟著改。
+            "行動／靜止命令（預設照攻略）：行動命令判定前 0.5 秒內要有動作（移動、跳、轉身或讀條），完全站著不動會陣亡；" +
+            "靜止命令判定前 0.25 秒內不能移動、跳、轉身、讀條、用技能或普攻（坦克和近戰要先停普攻）。有判定延遲時，你的動作要再提早那麼久。" +
+            "模擬隊員在行動命令時原地踏步、在靜止命令前後停手。選項「寬鬆」是舊版的判定（行動命令站著也通過，靜止命令只看有沒有走動）。\n\n" +
             "提示：未來觀測裡會出現每個人的影子（未來的自己），照記錄的路線走動，預演結束前被未來的機制打死；分工與命令另外用默語告訴你（自訂）。\n\n" +
-            "推論或自訂的部分：行動命令站著也會通過（照記錄，另有照攻略的選項）、強制移動用 5 秒走 20 米的直線近似、碰到橘色誘導的距離（1 米）、" +
+            "推論或自訂的部分：命令的判定窗（行動 0.5 秒、靜止 0.25 秒）與門檻（移動 0.1 米、高度 0.1 米、轉向約 3 度）、瞬發技能與普攻不算行動命令的動作、強制移動用 5 秒走 20 米的直線近似、碰到橘色誘導的距離（1 米）、" +
             "誓約神判的距離（強制接近 5 米內、禁止接近 30 米以上）、拜火聖禮的內徑（6 米）、α的安全分身只在北偏東或北偏西、十字的順序、" +
             "β分散時依月環位置旋轉站位、β的分攤版（記錄是分散）、神聖大審判走的格子、時間牢獄格子的順序（照攻略固定，記錄那一場不同）、點名都是隨機。\n" +
             "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用；β分攤版的影子也照分散版走），首領普攻的傷害沒有計算（只用來判定誅罰後有沒有換坦）。";
@@ -131,11 +140,17 @@ namespace Simulant.Content.U5a.Presets
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             SectionOption(SectionList.Select(section => section.Name).ToArray()),
-            new ComboBoxOption<TeaP4MotionRule>(nameof(MotionRule), "行動命令的判定", TeaP4MotionRule.Record, new Map<TeaP4MotionRule>
+            // 繁中服分支（2026-12-19）議題 12：使用者決定預設「照攻略」；原本的「照記錄（站著也會通過）」改名為「寬鬆」。
+            // 原本說明寫「記錄檔裡行動命令判定時全員都站著」是錯的：重新查高度，多數人是在跳或在走（見 TeaP4Data 的命令判定註解）。
+            // 屬性改名為 CommandRule（舊的 MotionRule 只供舊重播檔還原），存過的舊選項不會套到新選項上。
+            new ComboBoxOption<TeaP4CommandRule>(nameof(CommandRule), "行動／靜止命令的判定", TeaP4CommandRule.Guide, new Map<TeaP4CommandRule>
             {
-                [TeaP4MotionRule.Record] = "照記錄（站著也會通過）",
-                [TeaP4MotionRule.Guide] = "照攻略（沒在移動就陣亡）",
-            }, "記錄檔裡行動命令判定時全員都站著，卻全部通過；攻略寫的是要在移動。靜止命令兩種都一樣：判定時還在移動就陣亡。"),
+                [TeaP4CommandRule.Guide] = "照攻略（行動命令要動，靜止命令完全不能動）",
+                [TeaP4CommandRule.Lenient] = "寬鬆（行動命令站著也通過，靜止命令只看有沒有走動）",
+            }, "照攻略：行動命令判定時要在移動、跳、轉身或讀條，完全站著不動會陣亡；" +
+                "靜止命令判定時不能移動、跳、轉身、讀條、用技能，普攻也算（坦克和近戰要先停普攻或取消選中首領）。" +
+                "記錄檔裡行動命令時多數人在跳或在走，但也有人判定時已落地仍通過，所以行動命令看判定前 0.5 秒內有沒有動（推論）。" +
+                "寬鬆是舊版的判定：行動命令一律通過，靜止命令只看判定前 0.25 秒有沒有走動。模擬隊員兩種都會在行動命令時踏步、在靜止命令前後停手。"),
             DamageOption(),
             new ComboBoxOption<AlphaLayout>(nameof(AlphaGroups), "未來觀測α的分組", AlphaLayout.Record, new Map<AlphaLayout>
             {
@@ -144,8 +159,23 @@ namespace Simulant.Content.U5a.Presets
             }, "污名站在安全分身前面，其他人到對面分兩組。記錄那一隊的重罰組在西（從場地南邊看是左邊），和攻略相反。"),
         };
 
+        /// <summary>行動／靜止命令的判定（繁中服分支（2026-12-19）新增，議題 12；取代舊的 MotionRule）。</summary>
         [SimOption]
-        public TeaP4MotionRule MotionRule { get; set; }
+        public TeaP4CommandRule CommandRule { get; set; }
+
+        /// <summary>
+        /// 舊版的「行動命令的判定」（tc 版本到 2026-12-19 為止的選項 MotionRule），只供舊重播檔還原（繁中服分支（2026-12-19），議題 12）：
+        /// 舊紀錄都記著這個值（照記錄 Record／照攻略 Guide），重播時照當時的判定（舊的照記錄＝現在的寬鬆），不套用新的照攻略，
+        /// 隊員死活才會和當時相同。沒有 SimOption 標記，不會出現在介面，也不會被新的紀錄記下；一般練習時一定是 null。
+        /// </summary>
+        [ReplayLegacyOption]
+        internal TeaP4MotionRule MotionRule { set => _legacyMotionRule = value; }
+
+        private TeaP4MotionRule? _legacyMotionRule;
+
+        /// <summary>這一輪實際採用的命令判定（見 TeaP4Data.ResolveCommandJudging）。</summary>
+        private CommandJudging Judging => ResolveCommandJudging(CommandRule,
+            _legacyMotionRule.HasValue ? _legacyMotionRule.Value == TeaP4MotionRule.Guide : (bool?)null);
 
         [SimOption]
         public AlphaLayout AlphaGroups { get; set; }
@@ -471,7 +501,9 @@ namespace Simulant.Content.U5a.Presets
                 names.Add($"{Roles[slot]} {VerdictRoleName(role)}");
                 _home[slot] = VerdictSpot(role);
                 var jitter = role == VerdictRole.PurpleBait ? 0.2f : role == VerdictRole.OrangeBait ? 0.4f : 0.6f;
-                Move(slot, Spot(_home[slot], jitter), VerdictCommand1At - 1.2, VerdictMarchAt);
+                // 繁中服分支（2026-12-19）議題 12：到位時間從第一道命令前 1.2 秒提早到 2.5 秒（VerdictSettleLead），
+                // 第一道是靜止命令時，走位要在停手時段（判定前 1.5 秒起）開始前走完，判定時才不會還在移動。
+                Move(slot, Spot(_home[slot], jitter), VerdictCommand1At - VerdictSettleLead, VerdictMarchAt);
             }
             _host.LogSim("終審判決：" + string.Join("、", names) + $"；{(_verdictStillFirst ? "先靜止後行動" : "先行動後靜止")}。");
         }
@@ -623,35 +655,58 @@ namespace Simulant.Content.U5a.Presets
         // ── 行動命令與靜止命令 ──
 
         /// <summary>
-        /// 命令的判定：判定前 0.25 秒記下位置，判定時比較。靜止命令還在移動就陣亡；行動命令照選項（照記錄時一律通過）。
-        /// 照攻略而且是行動命令時，模擬隊員在判定前原地往中心踏 1 米再走回來。home 是模擬隊員判定後要回去的位置，holdUntil 是回去後站到幾秒。
+        /// 命令的演出與判定。繁中服分支（2026-12-19）改寫（議題 12：使用者回報行動命令時隊員都不動、靜止命令時隊員還在攻擊；使用者決定判定「照攻略」）：
+        /// · 模擬隊員（含示範替身）不管選項：行動命令判定前 0.3 秒開始原地往中心踏步來回（判定那一刻一定在走）；
+        ///   靜止命令判定前 4 秒呼叫 SimActor.HoldStill，判定前 1.5 秒到判定後 0.5 秒不出手、不轉身、不閒晃（原本只有選照攻略時才踏步，也沒有停手）。
+        /// · 判定照選項（見 TeaP4Data.CommandJudging）：照攻略時取樣判定窗內的位置、高度、面向與讀條，練習者本人另外查出手紀錄
+        ///   （見 <see cref="ObserveCommandSlot"/>）；寬鬆與舊重播檔照舊版（判定前 0.25 秒記下水平位置，判定時比較）。
+        /// home 是模擬隊員的站位（踏步的起點與終點），holdUntil 是踏步後站到幾秒。
+        /// 這些節點都在各「從哪裡開始」段落的開頭之後，不用「設定：」節點；取樣與停手的時段到期自動結束，停止模擬或跳轉時不必另外收拾。
         /// </summary>
         private void AddCommandCheck(SimTimeline timeline, double at, Func<bool> motion, string name, Func<int, Vector2> home, double holdUntil)
         {
-            timeline.At(at - MotionWindow, () =>
+            CommandWatch watch = null;
+            timeline.At(at - CommandHoldLead, () =>
             {
-                if (motion() && MotionRule == TeaP4MotionRule.Guide)
-                    StepForMotion(at, home);
-                SampleMotion();
-            }, name + "：記下位置");
-            timeline.At(at, () => JudgeCommand(name, motion()), name + "判定");
-            timeline.At(at + 0.4, () =>
+                if (!motion())
+                    HoldStillForCommand(at);
+            }, name + "：隊員停手");
+            timeline.At(at - CommandSampleLead, () => watch = StartCommandWatch(at, name), name + "：開始取樣");
+            // 舊版判定（寬鬆、舊重播檔）用的取樣點，照舊在判定前 0.25 秒。
+            timeline.At(at - LegacyMotionWindow, SampleMotion, name + "：記下位置");
+            timeline.At(at - MotionStepLead, () =>
             {
-                if (!motion() || MotionRule != TeaP4MotionRule.Guide)
-                    return;
-                for (var slot = 0; slot < Scene.Party.Count; slot++)
-                    Move(slot, Spot(home(slot), 0.05f), at + 1.0, Math.Max(at + 1.1, holdUntil), urgent: true);
-            }, name + "：走回原位");
+                if (motion())
+                    StepForMotion(at, home, holdUntil);
+            }, name + "：隊員踏步");
+            timeline.At(at, () => JudgeCommand(name, motion(), watch), name + "判定");
         }
 
-        private void StepForMotion(double at, Func<int, Vector2> home)
+        /// <summary>
+        /// 靜止命令：全隊在 [at−1.5, at+0.5] 停手（SimActor.HoldStill；時間換成會話的絕對秒數）。
+        /// 本機角色呼叫了也不做事，所以不必先排除練習者本人；示範替身與重播的替身是模擬隊員，一樣停手。
+        /// 機制走位不會被停下來，所以各命令前的走位都要在 at−1.5 之前走完（終審判決見 VerdictSettleLead）。
+        /// </summary>
+        private void HoldStillForCommand(double at)
+        {
+            var from = Origin + at - StillnessHoldBefore;
+            var until = Origin + at + StillnessHoldAfter;
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+                if (IsAlive(slot))
+                    Member(slot).HoldStill(from, until);
+        }
+
+        /// <summary>
+        /// 行動命令：模擬隊員從站位往中心踏 1 米、走回來、再踏出去、再走回來（約 4 米、0.7 秒），判定前 0.3 秒出發，判定那一刻一定在走。
+        /// 練習者本人（示範模式以外）與已陣亡的人不受指揮（MoveVia 的規則）。
+        /// </summary>
+        private void StepForMotion(double at, Func<int, Vector2> home, double holdUntil)
         {
             for (var slot = 0; slot < Scene.Party.Count; slot++)
             {
                 var from = home(slot);
-                var inward = Center - from;
-                var direction = inward.Length() > 3 ? Vector2.Normalize(inward) : new Vector2(0, -1);
-                Move(slot, Spot(from + direction * MotionStep, 0.05f), at + 0.05, at + 0.35, urgent: true);
+                var step = MotionStepTarget(from);
+                MoveVia(slot, from, new[] { step, from, step }, at + MotionStepArrive, Math.Max(at + MotionStepArrive + 0.1, holdUntil));
             }
         }
 
@@ -661,17 +716,156 @@ namespace Simulant.Content.U5a.Presets
                 _motionSample[slot] = IsAlive(slot) ? Member(slot).JudgementPosition : (Vector2?)null;
         }
 
-        private void JudgeCommand(string name, bool motion)
+        /// <summary>一道命令判定窗內的取樣（繁中服分支（2026-12-19）新增，議題 12）。時間是本預設的相對秒數。</summary>
+        private sealed class CommandWatch
         {
+            internal CommandWatch(double at, int count)
+            {
+                At = at;
+                Samples = new List<(double T, CommandSample Sample, bool Casting)>[count];
+                for (var i = 0; i < count; i++)
+                    Samples[i] = new List<(double T, CommandSample Sample, bool Casting)>();
+            }
+
+            /// <summary>判定的時間。</summary>
+            internal double At { get; }
+
+            /// <summary>已經判定過，不再取樣。</summary>
+            internal bool Closed { get; set; }
+
+            /// <summary>
+            /// 每個位子的取樣：T 是取樣的時間；位置與面向是 SimActor 的判定位置與判定面向（練習者本人已經往前取判定延遲那麼久，重播時替身照紀錄延後走）；
+            /// Casting 是取樣當下有沒有在讀條（Entity.CastingActionId；沒有延遲補償）。
+            /// </summary>
+            internal List<(double T, CommandSample Sample, bool Casting)>[] Samples { get; }
+        }
+
+        private CommandWatch StartCommandWatch(double at, string name)
+        {
+            var watch = new CommandWatch(at, Scene.Party.Count);
+            Poll(CommandSampleInterval, () =>
+            {
+                if (watch.Closed)
+                    return false;
+                SampleCommand(watch);
+                return Now < at;
+            }, name + "：取樣");
+            return watch;
+        }
+
+        private void SampleCommand(CommandWatch watch)
+        {
+            var now = Now;
+            for (var slot = 0; slot < Scene.Party.Count && slot < watch.Samples.Length; slot++)
+            {
+                if (!IsAlive(slot))
+                    continue;
+                var actor = Member(slot);
+                if (!actor.IsActive)
+                    continue;
+                // 重播時練習者那一格是替身，它的讀條不是練習者當時的讀條：練習者的讀條改查重播檔的出手紀錄（LA 行，見 ObserveCommandSlot）。
+                var readCasting = IsSimulated(slot) || !IsReplay;
+                var casting = readCasting && actor.Entity.CastingActionId != 0;
+                watch.Samples[slot].Add((now, new CommandSample(actor.JudgementPosition3D, actor.JudgementHeading), casting));
+            }
+        }
+
+        /// <summary>
+        /// 照攻略判定一個位子在判定窗內有沒有動（繁中服分支（2026-12-19）新增，議題 12）。
+        /// 判定窗：行動命令判定前 0.5 秒、靜止命令判定前 0.25 秒到判定時（TeaP4Data.MotionCommandWindow、StillnessCommandWindow）。
+        /// · 位置、高度、面向：用判定窗內每 0.05 秒的取樣（SimActor.JudgementPosition3D、JudgementHeading；
+        ///   練習者本人本來就往前取判定延遲那麼久，和其他機制的判定位置一樣）。
+        /// · 讀條：取樣當下的 Entity.CastingActionId。練習者本人的讀條沒有延遲補償，所以判定窗往前移判定延遲（EntityManager.SelfJudgementAdvance）。
+        /// · 練習者本人（!IsSimulated(Self)，一般練習與一般紀錄的重播）：另外用 Scene.LocalPlayerActionsBetween 查同樣往前移的判定窗內的
+        ///   讀條、技能、普攻（重播時是重播檔的 LA 行；SimScene.LocalPlayerActedBetween 的說明）。
+        /// · 模擬隊員與示範替身只看位置、高度、面向、讀條：它們的瞬發技能查不到，改由 HoldStill 保證靜止命令前後不出手。
+        /// </summary>
+        private CommandObservation ObserveCommandSlot(int slot, bool motion, CommandWatch watch, List<string> notes)
+        {
+            var window = motion ? MotionCommandWindow : StillnessCommandWindow;
+            var practicer = slot == Self && !IsSimulated(slot);
+            var lag = practicer ? Scene.EntityManager.SelfJudgementAdvance : 0;
+            const double slack = 1e-3;
+            var from = watch.At - window - slack;
+            var to = watch.At + slack;
+            var samples = watch.Samples[slot];
+            var positions = samples.Where(sample => sample.T >= from && sample.T <= to).Select(sample => sample.Sample).ToArray();
+            var extra = samples.Any(sample => sample.Casting && sample.T >= from - lag && sample.T <= to - lag)
+                ? CommandActivity.Casting : CommandActivity.None;
+            if (practicer)
+            {
+                var records = Scene.LocalPlayerActionsBetween(Origin + watch.At - window - lag, Origin + watch.At - lag);
+                foreach (var record in records)
+                {
+                    if (record.Kind == LocalPlayerActionKind.Cast)
+                        extra |= CommandActivity.Casting;
+                    else if (record.Kind == LocalPlayerActionKind.AutoAttack)
+                        extra |= CommandActivity.AutoAttacked;
+                    else
+                        extra |= CommandActivity.UsedAction;
+                }
+                if (records.Length != 0)
+                    notes.Add($"{Roles[slot]} 的出手紀錄：" + string.Join("、", records.Select(record => record.ToString())));
+            }
+            return ObserveCommand(positions, extra);
+        }
+
+        private static string DescribeObservation(CommandObservation observation)
+        {
+            var text = FormattableString.Invariant(
+                $"位移 {observation.Distance:0.00} 米、高度 {observation.Rise:0.00} 米、轉向 {observation.Turn * 180 / Math.PI:0} 度");
+            if ((observation.Activity & CommandActivity.Casting) != 0)
+                text += "、讀條";
+            if ((observation.Activity & CommandActivity.UsedAction) != 0)
+                text += "、技能";
+            if ((observation.Activity & CommandActivity.AutoAttacked) != 0)
+                text += "、普攻";
+            return text;
+        }
+
+        private void JudgeCommand(string name, bool motion, CommandWatch watch)
+        {
+            var judging = Judging;
+            if (watch != null && !watch.Closed)
+            {
+                // 判定那一刻再取一次，最後一筆一定落在判定時。
+                if (judging == CommandJudging.Guide)
+                    SampleCommand(watch);
+                watch.Closed = true;
+            }
+            if (judging == CommandJudging.Guide && watch == null)
+            {
+                // 照理不會發生（開始取樣的節點在判定前 1.55 秒，各段落都從更早開始）；沒有取樣就不判定，免得全員被當成沒動。
+                _host.LogWarning($"{name}：沒有取樣，這一次不判定。");
+                return;
+            }
+
             var deaths = new List<int>();
             var pass = motion ? ActionId.行動命令_4A5F : ActionId.靜止命令_4A60;
+            var summary = new List<string>();
+            var notes = new List<string>();
             for (var slot = 0; slot < Scene.Party.Count; slot++)
             {
                 if (!IsAlive(slot))
                     continue;
                 var actor = Member(slot);
-                var moved = _motionSample[slot].HasValue && Vector2.Distance(_motionSample[slot].Value, actor.JudgementPosition) > MotionThreshold;
-                var failed = motion ? MotionRule == TeaP4MotionRule.Guide && !moved : moved;
+                bool failed;
+                string reason;
+                if (judging == CommandJudging.Guide)
+                {
+                    var observation = ObserveCommandSlot(slot, motion, watch, notes);
+                    failed = CommandFailed(motion, observation.Activity);
+                    reason = failed ? CommandFailureText(motion, observation) : null;
+                    summary.Add($"{Roles[slot]} {DescribeObservation(observation)}{(failed ? "（失敗）" : string.Empty)}");
+                }
+                else
+                {
+                    // 舊版判定（寬鬆與舊重播檔），內容沒有改：判定前 0.25 秒和判定時的水平位置。
+                    float? distance = _motionSample[slot].HasValue
+                        ? Vector2.Distance(_motionSample[slot].Value, actor.JudgementPosition) : (float?)null;
+                    failed = LegacyCommandFailed(motion, judging == CommandJudging.LegacyGuide, distance);
+                    reason = failed ? LegacyCommandFailureText(motion, distance) : null;
+                }
                 if (!failed)
                 {
                     Scene.TargetEffect(pass, slot, new[] { actor });
@@ -679,10 +873,12 @@ namespace Simulant.Content.U5a.Presets
                 }
                 var fail = motion ? (ActionExists(MotionFailId) ? MotionFailId : (uint)pass) : (uint)ActionId.靜止命令_4881;
                 Helper(slot, actor.Pos).ExecuteActionEffect(fail, actor, null, new[] { actor });
-                Report(MechanicError.Rule(name, new[] { slot }, motion ? "行動命令：判定時沒有在移動。" : "靜止命令：判定時還在移動。")
-                    .WithAttribution(new[] { slot }));
+                Report(MechanicError.Rule(name, new[] { slot }, reason).WithAttribution(new[] { slot }));
                 deaths.Add(slot);
             }
+            if (summary.Count != 0)
+                _host.LogSim($"{name}（{(motion ? "行動命令" : "靜止命令")}，照攻略）：" + string.Join("；", summary) +
+                    (notes.Count == 0 ? string.Empty : "。" + string.Join("；", notes)));
             if (deaths.Count == 0)
                 return;
             if (!DeathOnFailure)
@@ -690,7 +886,8 @@ namespace Simulant.Content.U5a.Presets
             Kill(deaths);
         }
 
-        private static string CommandName(bool motion) => motion ? "行動命令（要移動）" : "靜止命令（要站著）";
+        /// <summary>默語提示用的命令名稱（繁中服分支（2026-12-19），議題 12：改成照攻略的說法）。</summary>
+        private static string CommandName(bool motion) => motion ? "行動命令（要動：移動、跳或轉身）" : "靜止命令（完全不動，也不能用技能或普攻）";
 
         // ── 制導 ──
 

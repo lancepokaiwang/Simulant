@@ -376,8 +376,229 @@ namespace Simulant.Content.U5a.Data
         /// <summary>模擬隊員站α位置時的隨機偏移半徑〔自訂〕。</summary>
         internal const float AlphaJitter = 0.45f;
 
-        /// <summary>「行動命令照攻略判定」時，模擬隊員在判定前往場地中心踏出的距離〔自訂〕（踏出去仍不能進十字聖禮，單元測試檢查）。</summary>
+        /// <summary>
+        /// 行動命令時，模擬隊員（含示範替身）在判定前往場地中心踏出的距離〔自訂〕（踏出去、走回來的路上都不能進十字聖禮，單元測試檢查）。
+        /// 繁中服分支（2026-12-19）議題 12：原本只有選「照攻略」時才踏步，現在不管選項都會踏（使用者回報行動命令時隊員都站著不動）。
+        /// </summary>
         internal const float MotionStep = 1.0f;
+
+        /// <summary>
+        /// 行動命令時模擬隊員踏出去的點：從 home 往場地中心 <see cref="MotionStep"/> 米；離中心 3 米內時改往北〔自訂〕。
+        /// 繁中服分支（2026-12-19）議題 12：從 TeaP4.StepForMotion 搬過來（規則沒有改），單元測試要沿著整段踏步路線檢查十字聖禮。
+        /// </summary>
+        internal static Vector2 MotionStepTarget(Vector2 home)
+        {
+            var inward = Center - home;
+            var direction = inward.Length() > 3 ? Vector2.Normalize(inward) : new Vector2(0, -1);
+            return home + direction * MotionStep;
+        }
+
+        // ── 行動命令與靜止命令的判定（繁中服分支（2026-12-19）新增，議題 12：使用者決定「照攻略」）──
+        // 〔攻略：灰機、MR、CGW、Elemental〕行動命令：判定那一刻要在動，移動、跳、轉動角色、讀條都算（讀完到下一個 GCD 之間不算）；
+        // 靜止命令：判定那一刻要完全不動，移動、跳、轉身、讀條、用技能、普攻都算動（「坦克和近戰要收刀或取消選中首領」）。
+        // 〔記錄檔〕第 6 次開打：終審判決的行動命令（P4+84.20）判定時 ST、D2 在空中（z 1.47）、H1 在跳（0.44）、D4 轉身並放了技能；
+        // α兩道行動命令判定時多數人 z 1.63～1.79（在跳）。但α第一道有 3 人（判定前約 1.0 秒跳過）、第二道有 1 人（約 0.6 秒前跳過）
+        // 判定時人在地上、位置與面向都沒變，也都通過。記錄檔裡別人的位置是伺服器轉送的，本來就晚了那幾位玩家的延遲，
+        // 所以可能是遊戲看判定前一小段時間，也可能只是記錄的時間差〔推論〕。行動命令的判定窗取 0.5 秒（〔自訂〕），
+        // 練習者本人再往前移判定延遲（和其他機制的判定位置相同）；只在判定前 1 秒跳過、沒有判定延遲的話，模擬器會判失敗（比記錄嚴）。
+        // 〔記錄檔〕靜止命令是瞬間判定：判定前 1.47 秒普攻、判定後 0.40 秒出手的人都沒有陣亡，判定時還在移動的人陣亡。
+
+        /// <summary>「行動／靜止命令的判定」選項（繁中服分支（2026-12-19）新增，議題 12）。</summary>
+        internal enum TeaP4CommandRule
+        {
+            /// <summary>照攻略（預設，使用者決定）：行動命令要有動作，靜止命令完全不能動（見 <see cref="CommandFailed"/>）。</summary>
+            Guide,
+            /// <summary>
+            /// 寬鬆：舊版的預設（原本叫「照記錄」）。行動命令一律通過；靜止命令只比判定前 0.25 秒和判定時的水平位置，差超過 0.1 米就陣亡。
+            /// </summary>
+            Lenient,
+        }
+
+        /// <summary>實際採用的判定方式。<see cref="LegacyGuide"/> 只會來自舊重播檔（舊選項「照攻略」：只看水平移動，行動命令沒走動就陣亡）。</summary>
+        internal enum CommandJudging
+        {
+            Guide,
+            Lenient,
+            LegacyGuide,
+        }
+
+        /// <summary>
+        /// 決定判定方式。legacyGuide 是舊重播檔裡舊選項 MotionRule 的值（null：沒有，也就是新的紀錄或一般練習；false：照記錄；true：照攻略）。
+        /// 舊紀錄一律照當時的判定（舊的「照記錄」就是現在的「寬鬆」），新的「照攻略」不套用到舊紀錄，重播結果才會和當時相同。
+        /// </summary>
+        internal static CommandJudging ResolveCommandJudging(TeaP4CommandRule rule, bool? legacyGuide)
+        {
+            if (legacyGuide.HasValue)
+                return legacyGuide.Value ? CommandJudging.LegacyGuide : CommandJudging.Lenient;
+            return rule == TeaP4CommandRule.Lenient ? CommandJudging.Lenient : CommandJudging.Guide;
+        }
+
+        /// <summary>
+        /// 舊版的判定（寬鬆與舊紀錄的「照攻略」，內容沒有改）：distance 是判定前 0.25 秒和判定時的水平距離（判定前 0.25 秒已陣亡等沒有取樣時為 null）。
+        /// 靜止命令移動超過 <see cref="LegacyMotionThreshold"/> 就失敗；行動命令只有 motionRequired（舊的照攻略）時，沒移動才失敗。
+        /// </summary>
+        internal static bool LegacyCommandFailed(bool motion, bool motionRequired, float? distance)
+        {
+            var moved = distance.HasValue && distance.Value > LegacyMotionThreshold;
+            return motion ? motionRequired && !moved : moved;
+        }
+
+        /// <summary>舊版判定的取樣間隔與門檻：判定前 0.25 秒到判定時移動超過 0.1 米〔推論〕。</summary>
+        internal const double LegacyMotionWindow = 0.25;
+        internal const float LegacyMotionThreshold = 0.1f;
+
+        /// <summary>判定看到的動作（可以同時有好幾種）。</summary>
+        [Flags]
+        internal enum CommandActivity
+        {
+            None = 0,
+            /// <summary>水平位置變了（走動、被推動）。</summary>
+            Moved = 1,
+            /// <summary>高度變了（跳）。</summary>
+            Jumped = 2,
+            /// <summary>面向變了（轉身）。</summary>
+            Turned = 4,
+            /// <summary>在讀條。</summary>
+            Casting = 8,
+            /// <summary>用了瞬發的技能或一般動作（只有練習者本人查得到，見 SimScene.LocalPlayerActedBetween）。</summary>
+            UsedAction = 16,
+            /// <summary>普攻（自動攻擊）出手（只有練習者本人查得到）。</summary>
+            AutoAttacked = 32,
+        }
+
+        /// <summary>行動命令認得的動作：移動、跳、轉身、讀條〔攻略〕；瞬發技能與普攻本身不算（攻略沒有寫，〔推論〕）。</summary>
+        internal const CommandActivity MotionActivities = CommandActivity.Moved | CommandActivity.Jumped | CommandActivity.Turned | CommandActivity.Casting;
+
+        /// <summary>
+        /// 判定窗（判定前幾秒到判定時）：行動命令 0.5 秒（理由見上方〔記錄檔〕，〔自訂〕），靜止命令 0.25 秒（沿用舊版的 0.25 秒〔推論〕，
+        /// 和記錄檔「判定前 1.47 秒普攻沒有陣亡」不衝突）。練習者本人另外依判定延遲往前移（見 TeaP4.ObserveCommandSlot）。
+        /// </summary>
+        internal const double MotionCommandWindow = 0.5, StillnessCommandWindow = 0.25;
+
+        /// <summary>判定窗內的取樣間隔〔自訂〕。</summary>
+        internal const double CommandSampleInterval = 0.05;
+
+        /// <summary>
+        /// 靜止命令時模擬隊員（含示範替身）的停手〔自訂〕：判定前 <see cref="CommandHoldLead"/> 秒呼叫 SimActor.HoldStill，
+        /// 停手時段是判定前 <see cref="StillnessHoldBefore"/> 秒到判定後 <see cref="StillnessHoldAfter"/> 秒。
+        /// 提早 4 秒是共用程式的建議：呼叫時才開始的讀條（模擬隊員最長 1.7 秒）加上出招動作（0.7 秒）都在時段開始前結束，不會被打斷。
+        /// </summary>
+        internal const double CommandHoldLead = 4.0, StillnessHoldBefore = 1.5, StillnessHoldAfter = 0.5;
+
+        /// <summary>模擬隊員最長的讀條（技能表 2.0 秒減 0.3）與出招動作的秒數（SimActor.HoldStill 的說明），測試用。</summary>
+        internal const double LongestMemberCast = 1.7, MemberActionTail = 0.7;
+
+        /// <summary>
+        /// 行動命令時模擬隊員的踏步〔自訂〕：判定前 <see cref="MotionStepLead"/> 秒出發，往中心 1 米來回兩趟（約 4 米，跑速每秒 6 米約 0.7 秒），
+        /// 判定那一刻一定在走。目標時間給到判定後 <see cref="MotionStepArrive"/> 秒（共用程式預估路程時每個轉折多算 0.2 秒，約 1.8 秒；給太短會開衝刺）。
+        /// 從 0.3 秒前出發，α第二道命令的踏步也晚於連帶神判（151.38），重罰組不會被帶進分攤圈（單元測試檢查）。
+        /// </summary>
+        internal const double MotionStepLead = 0.3, MotionStepArrive = 2.0;
+
+        /// <summary>踏步的路程（米）：往中心踏出、走回、再踏出、再走回。</summary>
+        internal const float MotionStepPath = 4 * MotionStep;
+
+        /// <summary>
+        /// 終審判決的模擬隊員在第一道命令前幾秒到位〔自訂〕。繁中服分支（2026-12-19）議題 12：原本是 1.2 秒，
+        /// 一般走位會在到位時間前 0.25～0.6 秒才到，可能遲到進停手時段；第一道是靜止命令時，走位要在停手時段開始前走完。
+        /// </summary>
+        internal const double VerdictSettleLead = 2.5;
+
+        /// <summary>
+        /// 「有動」的門檻〔自訂〕：水平移動 0.1 米（沿用舊版）、高度變化 0.1 米、面向變化 0.05 弧度（約 3 度，和重播送出轉向的門檻相同）。
+        /// 站著不動時本機角色的座標與面向不會變（讀的是自己的記憶體，沒有網路抖動）；模擬隊員停手時也完全不動。門檻只用來避開內插與浮點誤差。
+        /// </summary>
+        internal const float CommandMoveThreshold = 0.1f, CommandJumpThreshold = 0.1f, CommandTurnThreshold = 0.05f;
+
+        /// <summary>判定窗內的一次取樣：位置（x 往東、y 往南、z 高度）與面向（弧度）。</summary>
+        internal readonly struct CommandSample
+        {
+            internal CommandSample(Vector3 position, float heading)
+            {
+                Position = position;
+                Heading = heading;
+            }
+
+            internal Vector3 Position { get; }
+            internal float Heading { get; }
+        }
+
+        /// <summary>判定窗內看到的結果：動作的種類，以及和第一筆取樣比的最大水平位移、高度變化、面向變化（弧度）。</summary>
+        internal struct CommandObservation
+        {
+            internal CommandActivity Activity;
+            internal float Distance;
+            internal float Rise;
+            internal float Turn;
+        }
+
+        /// <summary>
+        /// 從判定窗內的取樣（依時間排序）看出有沒有動：每一筆都和第一筆比，水平位移、高度、面向任一項超過門檻就算動。
+        /// 用多筆取樣，原地往返（前後位置相同）或跳起又落地也看得出來。extra 是另外查到的讀條、技能、普攻。
+        /// </summary>
+        internal static CommandObservation ObserveCommand(IReadOnlyList<CommandSample> samples, CommandActivity extra = CommandActivity.None)
+        {
+            var observation = new CommandObservation { Activity = extra };
+            if (samples == null || samples.Count == 0)
+                return observation;
+
+            var first = samples[0];
+            foreach (var sample in samples)
+            {
+                var dx = sample.Position.X - first.Position.X;
+                var dy = sample.Position.Y - first.Position.Y;
+                observation.Distance = Math.Max(observation.Distance, (float)Math.Sqrt(dx * dx + dy * dy));
+                observation.Rise = Math.Max(observation.Rise, Math.Abs(sample.Position.Z - first.Position.Z));
+                observation.Turn = Math.Max(observation.Turn, AngleDifference(sample.Heading, first.Heading));
+            }
+
+            if (observation.Distance > CommandMoveThreshold)
+                observation.Activity |= CommandActivity.Moved;
+            if (observation.Rise > CommandJumpThreshold)
+                observation.Activity |= CommandActivity.Jumped;
+            if (observation.Turn > CommandTurnThreshold)
+                observation.Activity |= CommandActivity.Turned;
+            return observation;
+        }
+
+        /// <summary>兩個面向（弧度）的夾角，0～π。</summary>
+        internal static float AngleDifference(float a, float b)
+        {
+            var difference = Math.IEEERemainder(a - b, 2 * Math.PI);
+            return (float)Math.Abs(difference);
+        }
+
+        /// <summary>照攻略判定：行動命令沒有 <see cref="MotionActivities"/> 任何一種就失敗；靜止命令有任何動作就失敗。</summary>
+        internal static bool CommandFailed(bool motion, CommandActivity activity)
+            => motion ? (activity & MotionActivities) == CommandActivity.None : activity != CommandActivity.None;
+
+        /// <summary>照攻略判定失敗時的原因（陣亡訊息用，說清楚是哪一種動作）。</summary>
+        internal static string CommandFailureText(bool motion, CommandObservation observation)
+        {
+            if (motion)
+                return FormattableString.Invariant($"行動命令時沒有動作（判定前 {MotionCommandWindow:0.##} 秒內沒有移動、跳、轉身或讀條）。");
+
+            var parts = new List<string>();
+            var activity = observation.Activity;
+            if ((activity & CommandActivity.Moved) != 0)
+                parts.Add(FormattableString.Invariant($"移動了（{observation.Distance:0.00} 米）"));
+            if ((activity & CommandActivity.Jumped) != 0)
+                parts.Add(FormattableString.Invariant($"跳了（高度變化 {observation.Rise:0.00} 米）"));
+            if ((activity & CommandActivity.Turned) != 0)
+                parts.Add(FormattableString.Invariant($"轉身了（{observation.Turn * 180 / Math.PI:0} 度）"));
+            if ((activity & CommandActivity.Casting) != 0)
+                parts.Add("在讀條");
+            if ((activity & CommandActivity.UsedAction) != 0)
+                parts.Add("使用了技能");
+            if ((activity & CommandActivity.AutoAttacked) != 0)
+                parts.Add("普攻（自動攻擊）出手了");
+            return parts.Count == 0 ? "靜止命令時有動作。" : "靜止命令時" + string.Join("、", parts) + "。";
+        }
+
+        /// <summary>舊版（寬鬆）判定失敗時的原因。</summary>
+        internal static string LegacyCommandFailureText(bool motion, float? distance)
+            => motion ? "行動命令時沒有移動（舊版判定只看水平移動）。"
+                : FormattableString.Invariant($"靜止命令時移動了（{distance ?? 0:0.00} 米）。");
 
         internal static string AlphaRoleName(AlphaRole role)
         {

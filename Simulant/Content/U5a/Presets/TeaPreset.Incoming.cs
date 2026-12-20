@@ -1118,6 +1118,11 @@ namespace Simulant.Content.U5a.Presets
             if (!state.Active || !IsAlive(cast.Source))
                 return;
             var source = Scene.Party[cast.Source];
+            // 繁中服分支（2026-12-19）議題 12：隊員在停手時段（SimActor.HoldStill，P4 靜止命令前後）內不放計畫裡的技能。
+            // 這裡直接 ExecuteActionEffect，不經過隊員的自動攻擊，停手時段擋不到，所以自己檢查（瞬發，讀條秒數 0）。
+            // 目前首領傷害只有 P1，P4 還沒有隊友施放計畫；之後加進來時，靜止命令前後的施放會略過（狀態與減傷照計畫另外附加，不受影響）。
+            if (source.HoldStillBlocksAction())
+                return;
             SimActor target;
             if (cast.Target < 0)
             {

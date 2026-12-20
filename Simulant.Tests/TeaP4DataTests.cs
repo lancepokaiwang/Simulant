@@ -192,9 +192,11 @@ namespace Simulant.Tests
             {
                 var spot = AlphaSpot(role, safe, layout);
                 Assert.True(InsideArena(spot));
-                var inward = Vector2.Normalize(Center - spot);
-                // 隨機偏移之內、以及照攻略踏出 1 米時，都不在三道十字裡。
-                foreach (var point in Around(spot, AlphaJitter).Concat(Around(spot + inward * MotionStep, AlphaJitter)))
+                // 隨機偏移之內，以及行動命令踏步的整段路線上（繁中服分支（2026-12-19）議題 12：不管選項都會踏步，第二道命令的踏步和十字同時），
+                // 都不在三道十字裡。
+                var step = MotionStepTarget(spot);
+                var path = Enumerable.Range(0, 5).Select(i => Vector2.Lerp(spot, step, i / 4f));
+                foreach (var point in path.SelectMany(center => Around(center, AlphaJitter)))
                     foreach (var clone in AlphaCrossOrder(safe))
                         Assert.False(cross.Contains(point, ClonePosition(clone), CloneHeading(clone)), $"{role} 的 {point} 在 {clone} 的十字裡");
             }
@@ -207,6 +209,183 @@ namespace Simulant.Tests
             // 重罰組在連帶（4 米）外。
             Assert.True(Vector2.Distance(AlphaSpot(AlphaRole.Severity, safe, layout), AlphaSpot(AlphaRole.Solidarity, safe, layout))
                 > SolidarityRadius + 2 * AlphaJitter);
+        }
+
+        // ── 行動命令與靜止命令（繁中服分支（2026-12-19）新增，議題 12）──
+
+        private static CommandSample Sample(float x, float y, float z = 0, float heading = 0) => new CommandSample(new Vector3(x, y, z), heading);
+
+        private static CommandSample[] StandingStill(int count = 6)
+            => Enumerable.Range(0, count).Select(_ => Sample(100, 112, 0, 3.1f)).ToArray();
+
+        [Fact]
+        public void Motion_step_goes_one_metre_toward_the_centre()
+        {
+            AssertNear(new Vector2(100, 113), MotionStepTarget(new Vector2(100, 114)), 0.001f);
+            AssertNear(new Vector2(100, 87), MotionStepTarget(new Vector2(100, 86)), 0.001f);
+            // 離中心 3 米內時往北。
+            AssertNear(new Vector2(101, 99), MotionStepTarget(new Vector2(101, 100)), 0.001f);
+        }
+
+        [Fact]
+        public void Standing_still_shows_no_activity()
+        {
+            var observation = ObserveCommand(StandingStill());
+            Assert.Equal(CommandActivity.None, observation.Activity);
+            Assert.False(CommandFailed(false, observation.Activity));
+            Assert.True(CommandFailed(true, observation.Activity));
+        }
+
+        [Fact]
+        public void Round_trip_counts_as_moving_even_if_it_ends_where_it_started()
+        {
+            // 判定窗內往中心踏 1 米又走回原位：第一筆和最後一筆相同，但中間的取樣看得出來（舊版只比兩筆會漏掉）。
+            var samples = new[] { 0f, 0.3f, 0.8f, 1.0f, 0.5f, 0f }.Select(d => Sample(100, 112 - d)).ToArray();
+            var observation = ObserveCommand(samples);
+            Assert.Equal(CommandActivity.Moved, observation.Activity);
+            Assert.Equal(1.0f, observation.Distance, 3);
+            Assert.False(CommandFailed(true, observation.Activity));
+            Assert.True(CommandFailed(false, observation.Activity));
+        }
+
+        [Fact]
+        public void Jumping_counts_through_the_height()
+        {
+            // 〔記錄檔〕行動命令判定時在空中的人 z 1.47～1.79；原地跳水平位置不變。
+            var samples = new[] { 0f, 0.6f, 1.2f, 1.5f, 1.4f, 1.0f }.Select(z => Sample(100, 112, z)).ToArray();
+            var observation = ObserveCommand(samples);
+            Assert.Equal(CommandActivity.Jumped, observation.Activity);
+            Assert.False(CommandFailed(true, observation.Activity));
+            Assert.True(CommandFailed(false, observation.Activity));
+        }
+
+        [Fact]
+        public void Turning_counts_and_wraps_around_south()
+        {
+            // 〔記錄檔〕D4 面向從 3.13 轉到 0.00。
+            var turned = ObserveCommand(new[] { Sample(100, 112, 0, 3.13f), Sample(100, 112, 0, 1.5f), Sample(100, 112, 0, 0f) });
+            Assert.Equal(CommandActivity.Turned, turned.Activity);
+            Assert.Equal(3.13f, turned.Turn, 2);
+            // 3.13 和 −3.13 只差約 0.026 弧度（跨過 ±π），不算轉身。
+            var wrapped = ObserveCommand(new[] { Sample(100, 112, 0, 3.13f), Sample(100, 112, 0, -3.13f) });
+            Assert.Equal(CommandActivity.None, wrapped.Activity);
+            Assert.InRange(wrapped.Turn, 0.02f, 0.03f);
+        }
+
+        [Fact]
+        public void Thresholds_ignore_tiny_changes()
+        {
+            var tiny = ObserveCommand(new[]
+            {
+                Sample(100, 112, 0, 1f),
+                Sample(100 + CommandMoveThreshold * 0.9f, 112, CommandJumpThreshold * 0.9f, 1f + CommandTurnThreshold * 0.9f),
+            });
+            Assert.Equal(CommandActivity.None, tiny.Activity);
+            var over = ObserveCommand(new[] { Sample(100, 112), Sample(100, 112 + CommandMoveThreshold * 1.2f) });
+            Assert.Equal(CommandActivity.Moved, over.Activity);
+        }
+
+        [Fact]
+        public void Motion_accepts_moving_jumping_turning_or_casting_only()
+        {
+            foreach (var activity in new[] { CommandActivity.Moved, CommandActivity.Jumped, CommandActivity.Turned, CommandActivity.Casting })
+                Assert.False(CommandFailed(true, activity), activity.ToString());
+            // 瞬發技能與普攻本身不算行動命令的動作（攻略沒有寫，推論）。
+            Assert.True(CommandFailed(true, CommandActivity.None));
+            Assert.True(CommandFailed(true, CommandActivity.UsedAction));
+            Assert.True(CommandFailed(true, CommandActivity.AutoAttacked));
+            Assert.False(CommandFailed(true, CommandActivity.UsedAction | CommandActivity.Turned));
+        }
+
+        [Fact]
+        public void Stillness_fails_on_any_activity()
+        {
+            Assert.False(CommandFailed(false, CommandActivity.None));
+            foreach (CommandActivity activity in Enum.GetValues(typeof(CommandActivity)))
+                if (activity != CommandActivity.None)
+                    Assert.True(CommandFailed(false, activity), activity.ToString());
+        }
+
+        [Fact]
+        public void Extra_activity_from_casts_and_actions_is_kept()
+        {
+            var observation = ObserveCommand(StandingStill(), CommandActivity.AutoAttacked);
+            Assert.Equal(CommandActivity.AutoAttacked, observation.Activity);
+            Assert.True(CommandFailed(false, observation.Activity));
+            // 沒有取樣時只看另外查到的動作。
+            Assert.Equal(CommandActivity.Casting, ObserveCommand(new CommandSample[0], CommandActivity.Casting).Activity);
+            Assert.Equal(CommandActivity.None, ObserveCommand(null).Activity);
+        }
+
+        [Fact]
+        public void Failure_texts_say_exactly_why()
+        {
+            var still = new CommandObservation
+            {
+                Activity = CommandActivity.Moved | CommandActivity.UsedAction | CommandActivity.AutoAttacked,
+                Distance = 0.35f,
+            };
+            var text = CommandFailureText(false, still);
+            Assert.StartsWith("靜止命令時移動了（0.35 米）", text);
+            Assert.Contains("使用了技能", text);
+            Assert.Contains("普攻", text);
+            Assert.Contains("在讀條", CommandFailureText(false, new CommandObservation { Activity = CommandActivity.Casting }));
+            Assert.Contains("跳了", CommandFailureText(false, new CommandObservation { Activity = CommandActivity.Jumped, Rise = 1.5f }));
+            Assert.Contains("轉身了（90 度）", CommandFailureText(false, new CommandObservation { Activity = CommandActivity.Turned, Turn = (float)(Math.PI / 2) }));
+            Assert.StartsWith("行動命令時沒有動作", CommandFailureText(true, new CommandObservation()));
+            Assert.StartsWith("靜止命令時移動了（0.20 米）", LegacyCommandFailureText(false, 0.2f));
+        }
+
+        [Fact]
+        public void Old_replays_keep_the_old_judgment()
+        {
+            // 一般練習（沒有舊選項）照選項。
+            Assert.Equal(CommandJudging.Guide, ResolveCommandJudging(TeaP4CommandRule.Guide, null));
+            Assert.Equal(CommandJudging.Lenient, ResolveCommandJudging(TeaP4CommandRule.Lenient, null));
+            // 舊紀錄的 MotionRule：照記錄（Record）＝寬鬆，照攻略（Guide）＝舊的照攻略；不管新選項是什麼。
+            foreach (var rule in new[] { TeaP4CommandRule.Guide, TeaP4CommandRule.Lenient })
+            {
+                Assert.Equal(CommandJudging.Lenient, ResolveCommandJudging(rule, false));
+                Assert.Equal(CommandJudging.LegacyGuide, ResolveCommandJudging(rule, true));
+            }
+        }
+
+        [Fact]
+        public void Legacy_judgment_is_unchanged()
+        {
+            // 舊版：靜止命令移動超過 0.1 米才失敗；行動命令只有舊的照攻略時，沒移動才失敗；判定前 0.25 秒沒有取樣當成沒移動。
+            Assert.True(LegacyCommandFailed(false, false, 0.2f));
+            Assert.False(LegacyCommandFailed(false, false, 0.1f));
+            Assert.False(LegacyCommandFailed(false, true, null));
+            Assert.False(LegacyCommandFailed(true, false, 0f));
+            Assert.False(LegacyCommandFailed(true, false, null));
+            Assert.True(LegacyCommandFailed(true, true, 0.05f));
+            Assert.True(LegacyCommandFailed(true, true, null));
+            Assert.False(LegacyCommandFailed(true, true, 0.5f));
+            Assert.Equal(0.25, LegacyMotionWindow);
+        }
+
+        [Fact]
+        public void Command_timing_keeps_members_still_or_moving_at_the_judgment()
+        {
+            // 停手時段蓋住靜止命令的判定窗，判定後也還停一下。
+            Assert.True(StillnessHoldBefore > StillnessCommandWindow);
+            Assert.True(StillnessHoldAfter > 0);
+            // 停手前一刻才開始的最長讀條加出招動作，也在停手時段開始前結束（不會被打斷）。
+            Assert.True(CommandHoldLead - StillnessHoldBefore >= LongestMemberCast + MemberActionTail);
+            // 終審判決的走位（一般走位最晚約在到位時間才到，留 0.5 秒遲到的餘裕）在停手時段開始前走完。
+            Assert.True(VerdictSettleLead - StillnessHoldBefore >= 0.5);
+            Assert.True(VerdictCommand1At - VerdictSettleLead > VerdictStatusAt + 2.5);
+            // 踏步在判定那一刻還在走（每秒 6 米），而且在行動命令的判定窗內開始。
+            Assert.True(MotionStepLead < MotionStepPath / 6.0);
+            Assert.True(MotionStepLead < MotionCommandWindow);
+            // 目標時間夠長，不會開衝刺：共用程式預估路程是距離÷每秒 6 米＋每個轉折 0.2 秒＋0.2 秒（站位隨機偏移最多 0.6 米）。
+            Assert.True(MotionStepLead + MotionStepArrive >= (MotionStepPath + 0.6) / 6.0 + 0.2 * 4 + 0.2);
+            // α第二道命令的踏步晚於連帶神判，重罰組不會被帶進分攤圈；第一道的踏步在污名之前走完。
+            Assert.True(AlphaCommand2At - MotionStepLead > AlphaSolidarityAt);
+            Assert.True(AlphaCommand1At - MotionStepLead + MotionStepPath / 6.0 + 1 < AlphaDefamationAt);
+            // 同一輪兩道命令都是靜止時，第二道的停手在第一道判定之後才呼叫。
+            Assert.True(AlphaCommand2At - CommandHoldLead > AlphaCommand1At);
         }
 
         // ── 未來觀測β ──
