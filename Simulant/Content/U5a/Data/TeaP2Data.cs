@@ -137,13 +137,147 @@ namespace Simulant.Content.U5a.Data
         /// <summary>從 time 起站在 position 不動（取代 time 之後的移動）。</summary>
         internal void Anchor(int slot, Vector2 position, double time) => Push(slot, time, new[] { position }, RunSpeed);
 
-        /// <summary>在 depart 從當時的位置出發，依序經過 points（途經點與終點），預定 arrive 到位。取代 depart 之後的移動。</summary>
-        internal void Add(int slot, double depart, double arrive, IEnumerable<Vector2> points)
+        /// <summary>
+        /// 在 depart 從當時的位置出發，依序經過 points（途經點與終點），預定 arrive 到位。取代 depart 之後的移動。
+        /// sprint 為 true 時一律衝刺（繁中服分支，2026-12-20：走位規劃為了及時離開危險範圍而選擇衝刺，見 StagePlanner.ChooseCore）。
+        /// </summary>
+        internal void Add(int slot, double depart, double arrive, IEnumerable<Vector2> points, bool sprint = false)
         {
             var path = new List<Vector2> { PositionAt(slot, depart) };
             path.AddRange(points);
-            Push(slot, depart, path.ToArray(), Speed(Length(path), depart, arrive));
+            Push(slot, depart, path.ToArray(), sprint ? SprintSpeed : Speed(path, depart, arrive));
         }
+
+        /// <summary>照指定的速度加入一次移動（繁中服分支，2026-12-20 第二次審查：不受指揮的人的預測用，繞路不改變速度，見 StagePlanner.ChooseUndirected）。</summary>
+        internal void AddWithSpeed(int slot, double depart, IEnumerable<Vector2> points, double speed)
+        {
+            var path = new List<Vector2> { PositionAt(slot, depart) };
+            path.AddRange(points);
+            Push(slot, depart, path.ToArray(), speed);
+        }
+
+        /// <summary>
+        /// 每段規劃前把預測對齊實際位置（TeaP2Data.SyncPositions 呼叫，TeaP2 與執行模型共用，繁中服分支，2026-12-20）。
+        /// 不受指揮的人（練習者本人）見 FollowActual（2026-12-20 審查前一律站在實際位置）。受指揮的人：預測還在走、實際位置離預測的終點不到 SettleDistance（到了或快到了），
+        /// 或還沒過 SettleTime（客戶端還在追），都沿用預測（終點就是下指令的位置）；超過 SettleTime 還離終點很遠（被擋住、指令沒有執行）才改成站在實際位置。
+        /// <para>
+        /// 原因（2026-12-20 審查）：客戶端的位置是伺服器位置的平滑（〔記錄檔〕2026-12-19 模擬重播擬合 τ 約 0.35 秒），預測走完的那一刻客戶端常常還差 1 米左右、
+        /// 仍在往終點走。原本這時就定在實際位置，規劃器以為人停在半路，結果隨規劃花的時間跳動（執行模型：大地飛彈閃避規劃 0.3～0.45 秒時，
+        /// 計數集合與寒冰有 60～100% 的組合找不到路線，0.5 秒時反而 0）。快到時也不定在實際位置：D3 的地雷位置離自己的大地飛彈落點 5.56 米，
+        /// 只比危險範圍加餘量（5.5 米）多 0.06 米，定在還差 0.1 米的客戶端位置就被當成站在範圍內。
+        /// </para>
+        /// </summary>
+        internal void Sync(int slot, Vector2 actual, double now, bool directed)
+        {
+            if (!directed)
+            {
+                FollowActual(slot, actual, now);
+                return;
+            }
+            var end = EndOf(slot);
+            if (end > now || now < end + SettleTime || Vector2.Distance(actual, PositionAt(slot, now)) <= SettleDistance)
+                return;
+            Anchor(slot, actual, now);
+        }
+
+        /// <summary>
+        /// 不受指揮的人（練習者本人）對齊實際位置（繁中服分支，2026-12-20 審查）。
+        /// 實際位置在目前這次移動的路線旁 FollowTolerance 米內、離終點還超過 SettleDistance 時，當作照這條路線走、只是早到或晚到：
+        /// 預測改成沿同一條路線、同樣的速度，「現在」剛好走到實際位置（之後不再加起步延遲；現在之前的位置沿原路線往回推，規劃器看判定延遲時用得到）。
+        /// 還站在起點的人出發時間不早於原本的預測。已經走完、沒有在走或離路線太遠時站在實際位置（同審查前的做法）。
+        /// 比現在晚才出發的移動（前幾段晚出發的部分）保留，起點改成新預測在出發時的位置。
+        /// <para>
+        /// 原因（2026-12-20 審查）：提前規劃（最多提早 PlanLeadMax 秒）時，練習者常常還在走上一段的路線；原本一律站在實際位置，
+        /// 規劃器以為人停在半路，例如 DPS 在「活水之怒①：坦補再走」規劃時（+52.7）離上一段的位置還有約 5 米（+53.6 才到）。
+        /// </para>
+        /// </summary>
+        private void FollowActual(int slot, Vector2 actual, double now)
+        {
+            var legs = _legs[slot];
+            var future = legs.Where(leg => leg.Depart > now + 1e-9).ToList();
+            var current = legs.LastOrDefault(leg => leg.Depart <= now + 1e-9);
+            if (current == null || !Retime(slot, current, actual, now))
+                Anchor(slot, actual, now);
+            foreach (var leg in future)
+            {
+                var path = (Vector2[])leg.Path.Clone();
+                path[0] = PositionAt(slot, leg.Depart);
+                Push(slot, leg.Depart, path, leg.Speed);
+            }
+        }
+
+        /// <summary>FollowActual 的「照路線走」：實際位置離 leg 的路線夠近、還沒走完時，把這次移動改成現在剛好走到實際位置，回傳 true。</summary>
+        private bool Retime(int slot, Leg leg, Vector2 actual, double now)
+        {
+            if (leg.Length <= SettleDistance)
+                return false;
+            var best = float.MaxValue;
+            var along = 0f;
+            var travelled = 0f;
+            var segment = 1;
+            for (var i = 1; i < leg.Path.Length; i++)
+            {
+                var a = leg.Path[i - 1];
+                var ab = leg.Path[i] - a;
+                var length = ab.Length();
+                var t = length > 1e-6f ? Math.Max(0f, Math.Min(1f, Vector2.Dot(actual - a, ab) / (length * length))) : 0f;
+                var distance = Vector2.Distance(actual, a + ab * t);
+                if (distance < best)
+                {
+                    best = distance;
+                    along = travelled + length * t;
+                    segment = i;
+                }
+                travelled += length;
+            }
+            if (best > FollowTolerance || leg.Length - along <= SettleDistance)
+                return false;
+            // 原路線到這一段為止的點，接實際位置，再接剩下的點。
+            var path = new List<Vector2>(leg.Path.Length + 1);
+            for (var i = 0; i < segment; i++)
+                path.Add(leg.Path[i]);
+            path.Add(actual);
+            for (var i = segment; i < leg.Path.Length; i++)
+                path.Add(leg.Path[i]);
+            var depart = now - StartLag - Length(path.Take(segment + 1).ToList()) / leg.Speed;
+            if (along < SettleDistance)
+                depart = Math.Max(depart, leg.Depart);
+            Push(slot, depart, path.ToArray(), leg.Speed);
+            return true;
+        }
+
+        /// <summary>
+        /// 練習者本人離預測的路線在這個距離內，就當作照路線走（FollowActual）〔自訂〕（繁中服分支，2026-12-20 審查）：
+        /// 走位規劃對每個人的預測只預留約 1 米的誤差（TimingSlack 0.15 秒×6 米／秒＋PathSlack），離路線更遠的人改成站在實際位置，
+        /// 開始時間再用 EarlyPlanStale 檢查（差超過 ReplanDistance 就重新規劃）。
+        /// </summary>
+        internal const float FollowTolerance = 1.5f;
+
+        /// <summary>預測走完後，實際位置離終點在這個距離內就算到了〔自訂〕（2026-12-20）。</summary>
+        internal const float SettleDistance = 0.3f;
+        /// <summary>
+        /// 預測走完後最多再等客戶端追上的秒數〔自訂〕（2026-12-20）：約 3 倍的客戶端平滑時間常數（〔記錄檔〕重播擬合 0.34～0.36 秒）。
+        /// 超過還沒到（例如被擋住、指令沒有執行）就改用實際位置。
+        /// </summary>
+        internal const double SettleTime = 1.0;
+
+        /// <summary>在 depart 出發的那一次移動的路線（含起點）與速度（繁中服分支，2026-12-20：延後後重新檢查用）。</summary>
+        internal bool TryLeg(int slot, double depart, out Vector2[] path, out double speed)
+        {
+            foreach (var leg in _legs[slot])
+                if (Math.Abs(leg.Depart - depart) < 1e-6)
+                {
+                    path = leg.Path;
+                    speed = leg.Speed;
+                    return true;
+                }
+            path = null;
+            speed = RunSpeed;
+            return false;
+        }
+
+        /// <summary>移除 depart 或之後才出發的移動（繁中服分支，2026-12-20：延後後重新選路線前，先拿掉原本的那一次）。</summary>
+        internal void Truncate(int slot, double depart) => _legs[slot].RemoveAll(leg => leg.Depart >= depart - 1e-9);
 
         /// <summary>記下目前的預測（規劃一段時換順序重排用）。</summary>
         internal object Snapshot() => _legs.Select(legs => legs.ToList()).ToArray();
@@ -165,8 +299,34 @@ namespace Simulant.Content.U5a.Data
             legs.Add(new Leg { Depart = depart, Speed = speed, Path = path, Length = Length(path) });
         }
 
-        /// <summary>照跑速來不及在 arrive 到位就衝刺（同 SimActorBehaviorController.TrySprint）。</summary>
-        internal static double Speed(float length, double depart, double arrive) => length / RunSpeed > arrive - depart + 1e-9 ? SprintSpeed : RunSpeed;
+        /// <summary>把在 depart 出發的那一次移動改成晚 delay 秒出發（路線與速度不變；繁中服分支，2026-12-19，見 TeaP2Data.Postpone）。</summary>
+        internal void Delay(int slot, double depart, double delay)
+        {
+            var legs = _legs[slot];
+            for (var i = 0; i < legs.Count; i++)
+                if (Math.Abs(legs[i].Depart - depart) < 1e-6)
+                    // 換成新的物件：Snapshot 只複製清單，舊的快照和這裡共用同一批 Leg。
+                    legs[i] = new Leg { Depart = legs[i].Depart + delay, Speed = legs[i].Speed, Path = legs[i].Path, Length = legs[i].Length };
+        }
+
+        /// <summary>在 depart 出發的那一次移動是否衝刺（規劃完後給模擬端下指令用；繁中服分支，2026-12-19，見 TeaP2Data.CommandArrive）。</summary>
+        internal bool SprintsAt(int slot, double depart)
+            => _legs[slot].Any(leg => Math.Abs(leg.Depart - depart) < 1e-6 && leg.Speed > RunSpeed);
+
+        /// <summary>
+        /// 照跑速來不及在 arrive 到位就衝刺（路程÷6 超過「arrive－depart」；沒有移動的不算）。
+        /// 繁中服分支（2026-12-19）：SimActorBehaviorController.TrySprint 的判斷和這裡不同（另外加了 TravelTime 的餘量、用下指令的時間、
+        /// 沒有途經點的移動還會在途中改判），所以模擬端照這裡的結果下指令（TeaP2Stage.Sprint、TeaP2Data.CommandArrive），不讓控制器自己判斷。
+        /// <para>
+        /// 2026-12-20 試過改成和控制器一樣加上「0.2 秒×點數＋0.2 秒」（衝刺比較多，客戶端比較慢時計數集合比較不會晚到），
+        /// 但 TeaP2DataTests 的起步一早一晚（0.45／0.55 秒）掃描會出現不同字母相撞（躲冰牢：DPS 排隊等，200 輪中約 25 次），沒有採用。
+        /// </para>
+        /// </summary>
+        internal static double Speed(IReadOnlyList<Vector2> path, double depart, double arrive)
+        {
+            var length = Length(path);
+            return length > 0.01f && length / RunSpeed > arrive - depart + 1e-9 ? SprintSpeed : RunSpeed;
+        }
 
         internal Vector2 PositionAt(int slot, double time) => PositionAt(slot, time, StartLag);
 
@@ -251,16 +411,52 @@ namespace Simulant.Content.U5a.Data
         internal readonly HashSet<int> ExemptPairs = new HashSet<int>();
         /// <summary>比這一段的開始時間晚出發的人與出發時間（例如等大地飛彈落下才走、走位規劃讓別人先過）。</summary>
         internal readonly Dictionary<int, double> Depart = new Dictionary<int, double>();
+        /// <summary>
+        /// 照 Depart 出發找不到預留完整誤差的路線時，最早可以提前到什麼時間出發（不早於這一段的開始時間；規劃器照樣檢查危險範圍與其他人）。
+        /// 繁中服分支（2026-12-20，第二次審查）：只在需要時用，示範模式平常的走法不變（見 StagePlanner.ChooseStrict）。
+        /// </summary>
+        internal readonly Dictionary<int, double> Earliest = new Dictionary<int, double>();
         /// <summary>走位規劃找不到完全避開的路線、照原路線走的人（記錄用）。</summary>
         internal readonly List<int> Unresolved = new List<int>();
         /// <summary>找不到預留誤差（TimingSlack、PathSlack）的路線、只好用原本條件規劃的人（2026-12-18，日誌與單元測試用來統計）。</summary>
         internal readonly List<int> Tight = new List<int>();
+        /// <summary>找不到完整預留誤差、改用一半預留誤差（NarrowFactor）規劃的人（繁中服分支，2026-12-20；日誌與單元測試用來統計）。</summary>
+        internal readonly List<int> Narrow = new List<int>();
+        /// <summary>
+        /// 規劃時預測要衝刺的人（TeaP2Motion.Speed）。繁中服分支（2026-12-19）：模擬端照這個決定下指令（見 CommandArrive），
+        /// 不再讓 SimActorBehaviorController 自己判斷，兩邊的速度才會一致。
+        /// </summary>
+        internal readonly HashSet<int> Sprint = new HashSet<int>();
 
-        /// <summary>這個人在這一段什麼時候出發（不早於這一段的開始時間）。</summary>
-        internal double DepartOf(int slot) => Depart.TryGetValue(slot, out var time) ? Math.Max(time, Start) : Start;
+        /// <summary>規劃完才下指令，整段往後延的秒數（繁中服分支，2026-12-19；見 TeaP2Data.Postpone）。</summary>
+        internal double Delay { get; set; }
+        /// <summary>整段延後後重新選了路線的人（繁中服分支，2026-12-20；見 TeaP2Data.Revise，模擬端寫日誌）。</summary>
+        internal readonly List<int> Revised = new List<int>();
+        /// <summary>重新選路線的人原本規劃的出發時間（不含 Delay；規劃時 TeaP2Motion.Add 從這個時間起取代舊的預測）。</summary>
+        internal readonly Dictionary<int, double> PlannedDepart = new Dictionary<int, double>();
+        /// <summary>整段延後後路線會碰到危險範圍、又找不到其他走法的人（繁中服分支，2026-12-20；模擬端寫日誌）。</summary>
+        internal readonly List<int> Late = new List<int>();
+        /// <summary>等傳遞完成會晚過最晚到位時間、只等到最晚出發時間的人（繁中服分支，2026-12-20；見 WaitForPendingPasses，模擬端寫日誌）。</summary>
+        internal readonly List<int> PassWaitCapped = new List<int>();
+        /// <summary>
+        /// 這一段讓兩人等傳遞完成、延長了豁免的前幾段配對（同 ExemptPairs 的編號；繁中服分支，2026-12-20 審查，見 WaitForPendingPasses）。
+        /// 整段延後（Postpone）時這些豁免也一起延後。
+        /// </summary>
+        internal readonly HashSet<int> HeldPairs = new HashSet<int>();
+
+        /// <summary>這個人在這一段什麼時候出發（不早於這一段的開始時間；含 Delay）。</summary>
+        internal double DepartOf(int slot) => (Depart.TryGetValue(slot, out var time) ? Math.Max(time, Start) : Start) + Delay;
+
+        /// <summary>
+        /// 這一段的指令從什麼時間起取代舊的指令（繁中服分支，2026-12-20，審查）：規劃時的出發時間（不含 Delay，Revise 改過的人用原本規劃的），
+        /// 和 TeaP2Motion.Add 移除舊預測的時間一致。模擬端 RunStage 取消舊的待出發指令用。
+        /// </summary>
+        internal double ReplaceFrom(int slot) => PlannedDepart.TryGetValue(slot, out var time) ? time : DepartOf(slot) - Delay;
 
         internal void Exempt(int a, int b) => ExemptPairs.Add(Math.Min(a, b) * 8 + Math.Max(a, b));
         internal bool IsExempt(int a, int b) => ExemptPairs.Contains(Math.Min(a, b) * 8 + Math.Max(a, b));
+        /// <summary>這一段讓 a、b 等傳遞完成（HeldPairs）。</summary>
+        internal bool IsHeld(int a, int b) => HeldPairs.Contains(Math.Min(a, b) * 8 + Math.Max(a, b));
 
         internal void Via(int slot, Vector2 point)
         {
@@ -982,6 +1178,13 @@ namespace Simulant.Content.U5a.Data
         /// <summary>
         /// 水、雷②之後 DPS 在南邊等（D1、D4 從北側打電漿護盾），避開大火炎放射的扇形〔自訂〕。
         /// 彼此至少 2.9 米（2026-12-16 改：原本 D1–D4 只差 2.28 米，DPS 身上是不同字母時太近）。
+        /// <para>
+        /// 繁中服分支（2026-12-20）：原本 D4 (98.4,106.6)–D2 (101.0,107.0) 只差 2.63 米，不符合上面的 2.9 米。
+        /// D2 改成 (101.3,107.3)（往東南 0.42 米）、D3 改成 (104.2,106.4)（往東 0.45 米，免得 D2–D3 變成 2.69 米）；
+        /// 由西到東 D1、D4、D2、D3 的順序與南邊的位置不變，間距 2.97、2.98、3.04 米，D3 離大火炎放射扇形的邊緣仍有約 13 度。
+        /// 執行模型（TeaP2ExecutionTests）：非判決傳遞③時相鄰的 DPS 字母不同、起點只差 2.63 米，走位規劃 400 種組合裡有 165 次只能用沒有預留誤差的路線，
+        /// 改間距後 83 次（其餘由 WaitingClear 解決）。
+        /// </para>
         /// </summary>
         internal static Vector2 DpsWaitSpot(int slot)
         {
@@ -989,8 +1192,8 @@ namespace Simulant.Content.U5a.Data
             {
                 case D1: return new Vector2(95.6f, 105.6f);
                 case D4: return new Vector2(98.4f, 106.6f);
-                case D2: return new Vector2(101.0f, 107.0f);
-                default: return new Vector2(103.8f, 106.2f);
+                case D2: return new Vector2(101.3f, 107.3f);
+                default: return new Vector2(104.2f, 106.4f);
             }
         }
 
@@ -1063,7 +1266,10 @@ namespace Simulant.Content.U5a.Data
             ("迴旋碎踢側閃", 44.2, 45.8, 46.1),                     // 迴旋碎踢 46.58
             ("非判決傳遞①：D1 與 ST", 46.7, 47.5, 47.8),
             ("水雷①", 47.8, 50.6, 50.9),                            // 引爆 51.18
-            ("活水之怒①：DPS 先走", 51.3, 53.6, 56.0),              // 吸取 55.71 另外避開；大地飛彈 59.67
+            // 繁中服分支（2026-12-20，第二次審查）：最晚到位 56.0 → 57.0〔自訂〕。吸取另外避開，下一個要站好的是大地飛彈
+            // （59.67 打離殘暴正義號最遠的兩人，D3、D4 要在落點），56.0 沒有對應的機制。原因：練習者本人是 D2 時不會讓 D3 先過，
+            // D3 要等他過了再走，56.0 來不及（執行模型 100 種組合有 3 種 D3 找不到路線）；示範模式照樣先試準時的走法。
+            ("活水之怒①：DPS 先走", 51.3, 53.6, 57.0),              // 吸取 55.71 另外避開；大地飛彈 59.67
             ("活水之怒①：坦補再走", 53.7, 56.0, 57.0),
             ("大地飛彈閃避", 59.9, 61.4, 62.0),                     // 大地飛彈 62.66
             ("計數集合與寒冰", 61.8, 65.8, 66.3),                   // 計數 66.69
@@ -1237,6 +1443,12 @@ namespace Simulant.Content.U5a.Data
                     // 要等飛彈落下才走（2026-12-16 使用者回報：示範模式 D3 提早出發被大地飛彈打到）。
                     stage.Depart[context.NorthOther] = MissileReturnDepart;
                     stage.Depart[context.SouthOther] = MissileReturnDepart;
+                    // 繁中服分支（2026-12-20，第二次審查）：路線沒有經過飛彈落點的人，照 MissileReturnDepart 找不到路線時可以提早出發（Earliest；
+                    // 規劃器檢查大地飛彈的範圍）。原因：北組是 D4 時，他從 D3 的西邊出發、繞到東邊，一定會穿過 D3 回南組的路線；
+                    // 示範模式由 D3 等他先過，練習者本人是 D3 時不會等，D4 晚走又趕不上計數（66.69），執行模型 8 個職能輪流當練習者、
+                    // 各 100 種組合時，D3 當練習者有 18 種組合 D4 找不到路線（最近 2.26 米，非判決 2 米就複製）。
+                    stage.Earliest[context.NorthOther] = stage.Start;
+                    stage.Earliest[context.SouthOther] = stage.Start;
                     Set(plan.IceTank, IceSpot(plan.IceTank, context.LiquidRage1));
                     if (plan.IceTank == ST)
                         Set(MT, MainTankWait(context.LiquidRage1));
@@ -1453,21 +1665,242 @@ namespace Simulant.Content.U5a.Data
         internal const float PathSlack = 0.3f;
         /// <summary>危險範圍外再留的距離〔自訂〕。</summary>
         internal const float HazardMargin = 0.5f;
-        private const double PlanStep = 0.1, PlanHold = 1.5, PlanHorizon = 6;
+        /// <summary>還在傳遞的兩人預測靠到這個距離內才算碰到〔自訂〕（比傳遞距離 NisiPassRadius 少 0.6 米，涵蓋起步早晚約 0.1 秒）。</summary>
+        internal const float PassContact = NisiPassRadius - 0.6f;
+        /// <summary>還在傳遞的兩人預測碰到後至少再留的秒數〔自訂〕（非判決每 0.1 秒判定一次；下指令後還要約 0.45 秒才真的起步）。</summary>
+        internal const double PassHold = 0.3;
+        /// <summary>
+        /// 還在傳遞的兩人在預測裡已經停下、相距不到 NisiPassRadius＋PassReach 時，這一段至少等到開始後 PassSettle 秒才走〔自訂〕。
+        /// 走完的人在下一段開始時改用實際（客戶端）位置預測（當時的 TeaP2.SyncMotion，現在是 SyncPositions），客戶端還在追伺服器位置，預測裡就永遠碰不到；
+        /// 執行模型量到（TeaP2ExecutionTests）傳遞②的 D1 在水雷②開始時離 ST 2.2 米，只要再等 0.3 秒就會碰到，取 0.5 秒。
+        /// </summary>
+        internal const double PassSettle = 0.5;
+        /// <summary>
+        /// 見 PassSettle：兩人實際相距不到 NisiPassRadius＋PassReach（3.5 米）才等〔自訂〕（繁中服分支，2026-12-19）。
+        /// 客戶端追伺服器位置時最多還差約 1.5 米（執行模型量到傳遞②的 D1 與 ST 在水雷②開始時相距 2.2 米）。
+        /// </summary>
+        internal const float PassReach = 1.5f;
+        /// <summary>
+        /// 走位規劃用嚴格條件時，危險範圍的開始時間再提前的秒數〔自訂〕（繁中服分支，2026-12-20）。
+        /// 原因（審查）：規劃完才下指令，整段照規劃花的時間延後（Postpone），原本離開活水之怒①吸取範圍只留約 0.1 秒，
+        /// 執行模型只讓「活水之怒①：坦補再走」的規劃慢 0.2 秒，40 種組合有 6 種被吸取。
+        /// 取 TimingSlack＋0.2 秒：涵蓋起步早晚（TimingSlack）與遊戲裡多數段落的規劃時間；嚴格條件找不到時退回原本的時間（見 StagePlanner.Choose）。
+        /// 更晚的延後由 Revise 處理。
+        /// </summary>
+        internal const double HazardLead = TimingSlack + 0.2;
+        /// <summary>Revise 試著照原本的時間出發時，至少要早這麼多秒才重新選〔自訂〕（繁中服分支，2026-12-20；規劃多數只花 0.01～0.05 秒，不值得為這點時間重新規劃）。</summary>
+        internal const double ReviseGain = 0.05;
+        /// <summary>
+        /// 這一段還沒規劃的人，在自己的出發時間＋StartLag（起步前）之後再算 WaitingClear 秒，先規劃的人都要把他當成站在原地避開〔自訂〕（繁中服分支，2026-12-20）。
+        /// <para>
+        /// 原因：PlanStage 依序規劃，原本還沒規劃的人完全不看（_waiting），先規劃的人可能直接從還沒出發的人身邊或腳下經過，
+        /// 後規劃的人起步前就被擦過，怎麼晚出發、繞路都躲不掉，只能退回沒有預留誤差的路線（Tight），客戶端起步早晚不同時就相撞。
+        /// 執行模型（TeaP2ExecutionTests，2026-12-20）：活水之怒②閃避時 D4 衝刺從 D3、D2 的起點旁邊經過、非判決傳遞③ D4 從 D1 身邊經過，
+        /// 400 種組合裡傳遞③有 Tight 的 83 次、活水之怒②閃避 16 次（已修正 DpsWaitSpot 的間距之後），每人起步不同（0.10～0.25 秒、平滑 0.20～0.38 秒）時 2 種組合相撞。
+        /// 取 2×TimingSlack（0.3 秒，起步後約 1.8 米，接近 NisiClearance）：只站到起步前時傳遞③還有 30 次 Tight；0.3 秒時 400 種組合 0 次；0.6、1.0 秒時躲冰牢：DPS 排隊反而出現 2～3 次。
+        /// </para>
+        /// </summary>
+        internal const double WaitingClear = 2 * TimingSlack;
+        /// <summary>
+        /// 完整的預留誤差（TimingSlack、PathSlack）找不到路線時，先改用這個比例的預留誤差再找，還是找不到才退回只保持 NisiClearance 的原本條件〔自訂〕（繁中服分支，2026-12-20）。
+        /// 記在 TeaP2Stage.Narrow（模擬端寫一般日誌）。
+        /// <para>
+        /// 原因：原本直接退回沒有預留誤差的條件，執行模型（TeaP2ExecutionTests）裡這些路線在每人起步不同時會相撞（躲冰牢：DPS 排隊，400 種組合 1～2 種）。
+        /// 其他改善（試其他順序、衝刺）之後，一般情況已經用不到；目前只在「大地飛彈閃避」的規劃特別慢（0.5 秒）時出現：
+        /// D3、D4 晚到閃避位置，地雷放得偏了 0.4 米，計數集合與寒冰時 D3 要在地雷啟動前離開、又要讓穿過來的 D4 先過，
+        /// 100 種組合 9～18 種只能預留一半誤差（沒有人陣亡）。
+        /// </para>
+        /// </summary>
+        internal const double NarrowFactor = 0.5;
+        /// <summary>
+        /// 規劃檢查危險範圍時，客戶端切彎用的平滑時間常數〔自訂〕（繁中服分支，2026-12-20；見 StagePlanner.ClientPath）。
+        /// <para>
+        /// 原因：判定用客戶端位置（伺服器位置的一階低通），經過途經點時往內側切彎；危險範圍原本只檢查預測的路線（多留 HazardMargin 0.5 米）。
+        /// 一階低通以 7.8 米／秒經過 90 度轉彎，往內切的距離〔推論，數值模擬〕：τ 0.35 秒約 0.98 米、0.38 秒約 1.06 米、0.45 秒約 1.23 米。
+        /// 執行模型：活水之怒①：坦補再走時，拿水分攤的補師往南繞再往東，轉彎點離活水之怒① 只有約 8.9 米（吸取 8 米），
+        /// 客戶端較慢（起步 0.2～0.3 秒、平滑 0.4～0.5 秒）時 400 種組合有 64 種被吸取；加上這個檢查後 10 種。
+        /// 取 0.38 秒（〔記錄檔〕重播擬合 0.34～0.36 秒，加一點餘量）。加上這個檢查找不到路線時，照原本的條件（不看切彎）再找（見 StagePlanner.ChooseStrict），
+        /// 不會因此多出只能退回原本條件的人。
+        /// </para>
+        /// </summary>
+        internal const double CutTau = 0.38;
+        /// <summary>
+        /// 客戶端切彎從出發前多久開始推〔自訂〕（繁中服分支，2026-12-20 第二次審查；見 StagePlanner.ClientPath）：約 4 倍 CutTau，之前的差距衰減到 2% 以下。
+        /// </summary>
+        internal const double CutWarmup = 1.5;
+
+        /// <summary>
+        /// 一段走位最多比開始時間提早多少秒規劃〔自訂〕（繁中服分支，2026-12-20；見 PlanTime）。
+        /// <para>
+        /// 原因：模擬端在排程執行緒上規劃，規劃完才下指令，花的時間整段延後（Postpone）。延後對時間固定的機制是直接的風險：
+        /// 「活水之怒①：坦補再走」的水分攤持有者站在活水之怒①腳下，53.7 才走、55.71 吸取，用跑的、不繞路也只剩約 0.1 秒；
+        /// 執行模型（TeaP2ExecutionTests）只讓這一段規劃慢 0.5 秒，100 種組合 8 種（每人起步不同時 26 種）被吸取，Revise 也救不回來（衝刺都來不及）。
+        /// 離線量到一段規劃平均約 6 毫秒、最慢的段落（躲冰牢：DPS 排隊、活水之怒②閃避、非判決傳遞③）0.1～0.8 秒；遊戲裡日誌量過 0.03～0.9 秒
+        /// （同一天加上粗篩後，單執行緒量 400 種組合平均約 2 毫秒、最慢約 0.22 秒，在躲冰牢：DPS 排隊）。
+        /// 取 1 秒：涵蓋量到的規劃時間；再提早，練習者本人（不受指揮）的位置就越舊（規劃時用當下的位置預測他照原路線走）。
+        /// </para>
+        /// </summary>
+        internal const double PlanLeadMax = 1.0;
+        /// <summary>規劃用到的狀況改變之後，至少再等這麼久才提前規劃〔自訂〕（同一時刻的節點順序、活水之怒是引爆後另外排程出現的）。</summary>
+        internal const double PlanInputMargin = 0.05;
+
+        /// <summary>
+        /// 走位規劃用到的狀況（TeaP2Context）會改變的時間（繁中服分支，2026-12-20；見 PlanTime）：三隻活水之怒出現（位置改成實際的持有者位置）、
+        /// 大地飛彈與地雷讀條（落點改成 D3、D4 當時的位置）、活水之怒照預定消失的時間（沒消失時改成一直都在）、狀態清除（非判決清掉）、超級跳躍落地（側閃的位置）。
+        /// </summary>
+        internal static readonly double[] PlanInputChanges =
+        {
+            CompressionBurst[0] + LiquidRageDelay, CompressionBurst[1] + LiquidRageDelay, CompressionBurst[2] + LiquidRageDelay,
+            EarthMissileCast, MineCast, IcePrisonAppears, ShieldAppears, PrisonGone, StatusesCleared, SuperJumpEffect,
+        };
+
+        /// <summary>傳完非判決後退開的段落：要看傳遞是否已經完成（BuildStage 的 Apart），不提前規劃。</summary>
+        internal static bool PlansOnPassResult(int id)
+            => id == StagePass1Apart || id == StagePass2HealersApart || id == StagePass2MainTankApart || id == StagePass2OffTankApart || id == StagePass3Apart;
+
+        /// <summary>
+        /// 這一段什麼時候規劃（繁中服分支，2026-12-20）：開始時間前 PlanLeadMax 秒，但不早於規劃用到的狀況最後一次改變（PlanInputChanges）＋PlanInputMargin、
+        /// 不早於上一段的規劃時間（依序規劃）；開場站位與傳完非判決後退開的段落（PlansOnPassResult）在開始時間才規劃。
+        /// 提前規劃時，受指揮的人的位置用移動預測在開始時間的位置（TeaP2Motion.PositionAt），出發時間仍不早於開始時間，
+        /// 規劃花的時間只要不超過提前的時間，就不會延後出發（超過的部分照舊由 Postpone、Revise 處理）。
+        /// 非判決與活著的人用規劃當下的狀況：提前的這段時間裡才完成的傳遞，由 WaitForPendingPasses 讓兩人等到傳完（並延長兩人的豁免）。
+        /// </summary>
+        internal static double PlanTime(int id)
+        {
+            var start = Stages[id].Start;
+            if (id <= 0 || PlansOnPassResult(id))
+                return start;
+            var at = start - PlanLeadMax;
+            foreach (var change in PlanInputChanges)
+                if (change <= start + 1e-9 && change + PlanInputMargin > at)
+                    at = change + PlanInputMargin;
+            return Math.Min(start, Math.Max(at, PlanTime(id - 1)));
+        }
+
+        /// <summary>
+        /// 提前規劃前先看前幾段排定、還沒送出的出發（比所屬段落的開始時間晚出發的人；departures 是排定的時間）：有排在這一段開始時間之前的
+        /// （含已經到時間、排在同一時刻後面還沒送出的），改在最後一個出發之後（不早於現在）PlanInputMargin 秒才規劃
+        /// （繁中服分支，2026-12-20 第二次審查；TeaP2.PlanStageAhead 與執行模型共用）。
+        /// 回傳 null 為現在規劃；否則是改規劃的時間（不晚於開始時間；等於開始時間時由開始時間的節點規劃，同 2026-12-19 以前）。
+        /// <para>
+        /// 原因：規劃期間排程執行緒停住，排在這段時間的出發要等規劃完才送出，那個人實際比預測晚走，這一段卻照他準時出發規劃。
+        /// 執行模型（示範模式，每段輪流假設規劃花 0.5 秒）：活水之怒①：坦補再走在 +52.7 提前規劃時，活水之怒①：DPS 先走的 D2（排在 +52.8 出發）
+        /// 晚 0.4 秒才走，和照預測出發的 H1 最近只差 1.92 米，H1 複製到 D2 的字母，之後的傳遞一連串相撞（3500 輪有 1 輪）。
+        /// 等出發送出再規劃，提前的時間變短；規劃超過開始時間的部分照舊由 Postpone、Revise 處理。
+        /// </para>
+        /// </summary>
+        internal static double? DeferPlanTime(double now, double start, IEnumerable<double> departures)
+        {
+            var last = double.NaN;
+            foreach (var depart in departures)
+                if (depart < start - 1e-9 && !(depart <= last))
+                    last = depart;
+            return double.IsNaN(last) ? (double?)null : Math.Min(start, Math.Max(now, last) + PlanInputMargin);
+        }
+
+        /// <summary>
+        /// 規劃一段之前：把移動預測對齊實際位置（TeaP2Motion.Sync），回傳規劃用的位置（繁中服分支，2026-12-20 第二次審查：TeaP2.PlanAndIssue 與執行模型共用，
+        /// 原本兩邊各寫一次，執行模型只照示範模式寫，沒有測到練習者本人的情況）。
+        /// 提前規劃（now 早於開始時間 start）時，活著的人都用移動預測在開始時間的位置：受指揮的人照指令的預測，練習者本人照 FollowActual 的預測
+        /// （離路線太遠時站在實際位置）。active 為 false 的人（實體不存在）不對齊，位置照 actual。
+        /// </summary>
+        internal static Vector2[] SyncPositions(TeaP2Motion motion, IReadOnlyList<Vector2> actual, Func<int, bool> active, Func<int, bool> alive,
+            Func<int, bool> directed, double now, double start)
+        {
+            var positions = actual.ToArray();
+            for (var slot = 0; slot < positions.Length; slot++)
+                if (active(slot))
+                    motion.Sync(slot, actual[slot], now, directed(slot));
+            if (now < start - 1e-6)
+                for (var slot = 0; slot < positions.Length; slot++)
+                    if (active(slot) && alive(slot))
+                        positions[slot] = motion.PositionAt(slot, start);
+            return positions;
+        }
+
+        /// <summary>
+        /// 提前規劃的段落在開始時間重新規劃的門檻：練習者本人的實際位置離規劃時預測的位置超過這個距離〔自訂〕（繁中服分支，2026-12-20 第二次審查）。
+        /// 規劃器對每個人的預測預留約 1 米的誤差（TimingSlack 0.15 秒×6 米／秒＋PathSlack），超過就照開始時間的實際位置重新規劃（同 2026-12-19 以前在開始時間規劃）。
+        /// </summary>
+        internal const float ReplanDistance = 1.0f;
+
+        /// <summary>提前規劃時記下的狀況（繁中服分支，2026-12-20 第二次審查；見 EarlyPlan、EarlyPlanStale）。</summary>
+        internal sealed class TeaP2EarlyPlan
+        {
+            internal TeaP2EarlyPlan(TeaP2Stage stage, bool[] alive, Vector2?[] expected)
+            {
+                Stage = stage;
+                Alive = alive;
+                Expected = expected;
+            }
+
+            internal TeaP2Stage Stage { get; }
+            /// <summary>規劃時每個人是否活著。</summary>
+            internal bool[] Alive { get; }
+            /// <summary>練習者本人（不受指揮、活著的人）規劃時預測在開始時間的位置；其他人為 null。</summary>
+            internal Vector2?[] Expected { get; }
+        }
+
+        /// <summary>提前規劃完記下狀況（positions 是 SyncPositions 回傳的位置）。</summary>
+        internal static TeaP2EarlyPlan EarlyPlan(TeaP2Stage stage, IReadOnlyList<Vector2> positions, Func<int, bool> active, Func<int, bool> alive, Func<int, bool> directed)
+            => new TeaP2EarlyPlan(stage, Enumerable.Range(0, 8).Select(alive).ToArray(),
+                Enumerable.Range(0, 8).Select(slot => active(slot) && alive(slot) && !directed(slot) ? positions[slot] : (Vector2?)null).ToArray());
+
+        /// <summary>
+        /// 提前規劃的段落到了開始時間要不要重新規劃（繁中服分支，2026-12-20 第二次審查）：規劃後到開始時間之間有人陣亡（或復活），
+        /// 或練習者本人離規劃時預測的位置超過 ReplanDistance。回傳 true 時 slot 是那個人，distance 是離預測的距離（存活改變時為 -1）。
+        /// <para>
+        /// 原因：提前規劃用的是規劃當下的狀況。陣亡的人原本在開始時間規劃會排除（水雷分攤的成員與站位也會重排），提前規劃時要等到開始時間才知道；
+        /// 練習者本人沒有照預測走時，規劃器以為的位置和實際差很多，模擬隊員可能和他相撞。開始時間重新規劃就和 2026-12-19 以前一樣用實際的位置與存活。
+        /// </para>
+        /// </summary>
+        internal static bool EarlyPlanStale(TeaP2EarlyPlan plan, Func<int, bool> active, Func<int, bool> alive, Func<int, Vector2> actual, out int slot, out float distance)
+        {
+            for (slot = 0; slot < 8; slot++)
+            {
+                distance = -1;
+                if (!active(slot))
+                    continue;
+                if (plan.Alive[slot] != alive(slot))
+                    return true;
+                if (plan.Expected[slot] is Vector2 expected && (distance = Vector2.Distance(actual(slot), expected)) > ReplanDistance)
+                    return true;
+            }
+            slot = -1;
+            distance = -1;
+            return false;
+        }
+
+        /// <summary>
+        /// 作廢一段已經規劃的走位（繁中服分支，2026-12-20 第二次審查；在開始時間重新規劃前）：移除這一段排進移動預測的移動（從規劃時的出發時間起，
+        /// 同 TeaP2Stage.ReplaceFrom）。之後的段落要先作廢（它們的預測接在這一段後面）。模擬端另外取消這一段排定的指令。
+        /// </summary>
+        internal static void DiscardPlan(TeaP2Stage stage, TeaP2Motion motion)
+        {
+            foreach (var slot in stage.Targets.Keys)
+                motion.Truncate(slot, stage.ReplaceFrom(slot));
+        }
+
+        internal const double PlanStep = 0.1, PlanHold = 1.5, PlanHorizon = 6;
         /// <summary>原路線已經趕不上最晚到位時間時，晚出發或繞路最多再晚的秒數〔自訂〕。</summary>
         private const double PlanSlack = 0.3;
         /// <summary>有人找不到路線時，把他們排到最前面重新規劃的次數上限。</summary>
         private const int PlanAttempts = 4;
         private const float PlanArena = 18.5f;
         private static readonly double[] ShortDelays = { 0.3, 0.6, 1.0 }, LongDelays = { 1.5, 2.0, 2.5, 3.0 };
+        /// <summary>可以提早出發的人（TeaP2Stage.Earliest）依序試的提早秒數〔自訂〕（繁中服分支，2026-12-20 第二次審查）。</summary>
+        private static readonly double[] EarlyAdvances = { 0.3, 0.6, 1.0 };
         /// <summary>字母到期前後這段時間內，持有的人和任何人都不靠近〔自訂〕（實際到期的時間依複製的那一刻，會和預測差零點幾秒）。</summary>
         internal const double ExpiryMargin = 0.5;
         private static readonly float[] DetourExtras = { 0.4f, 1.2f, 2.5f };
         /// <summary>BroadSearch 試的途經點：路線上的位置（比例）與往旁邊的距離（米）〔自訂〕。</summary>
         private static readonly float[] BroadFractions = { 0.1f, 0.25f, 0.5f, 0.75f }, BroadOffsets = { 1.5f, 2.5f, 3.5f, 5.0f, 6.5f };
 
-        /// <summary>這一段要避開的範圍：活水之怒出現 3.9 秒後的吸取 8 米、大地飛彈落下前 0.6 秒起的 5 米、地雷有效期間 3 米（ST 除外）。</summary>
-        internal static List<TeaP2Hazard> Hazards(TeaP2Context context)
+        /// <summary>
+        /// 這一段要避開的範圍：活水之怒出現 3.9 秒後的吸取 8 米、大地飛彈落下前 0.6 秒起的 5 米、地雷有效期間 3 米（ST 除外）。
+        /// lead 是開始時間再提前的秒數（繁中服分支，2026-12-20；見 HazardLead）。
+        /// </summary>
+        internal static List<TeaP2Hazard> Hazards(TeaP2Context context, double lead = 0)
         {
             var hazards = new List<TeaP2Hazard>();
             var rages = new[] { context.LiquidRage1, context.LiquidRage2, context.LiquidRage3 };
@@ -1475,16 +1908,16 @@ namespace Simulant.Content.U5a.Data
                 hazards.Add(new TeaP2Hazard
                 {
                     Center = rages[k], Radius = DrainRadius, Exempt = -1,
-                    From = CompressionBurst[k] + LiquidRageDelay + DrainArmDelay, Until = context.RageGone[k],
+                    From = CompressionBurst[k] + LiquidRageDelay + DrainArmDelay - lead, Until = context.RageGone[k],
                 });
             foreach (var missile in context.Missiles)
                 hazards.Add(new TeaP2Hazard
                 {
                     Center = missile, Radius = EarthMissileRadius, Exempt = -1,
-                    From = EarthMissileEffect - 0.6, Until = EarthMissileEffect + 0.05,
+                    From = EarthMissileEffect - 0.6 - lead, Until = EarthMissileEffect + 0.05,
                 });
             foreach (var mine in context.Mines)
-                hazards.Add(new TeaP2Hazard { Center = mine, Radius = MineTriggerRadius, Exempt = ST, From = MinesArmed, Until = context.MinesUntil });
+                hazards.Add(new TeaP2Hazard { Center = mine, Radius = MineTriggerRadius, Exempt = ST, From = MinesArmed - lead, Until = context.MinesUntil });
             return hazards;
         }
 
@@ -1501,10 +1934,27 @@ namespace Simulant.Content.U5a.Data
             var motion = context.Motion;
             if (motion == null)
                 return;
-            // 不受指揮的人（練習者本人）預測照原路線直走，模擬隊員避開這條路線；實際位置在下一段開始時對齊。
-            foreach (var slot in stage.Targets.Keys.Where(slot => context.Alive(slot) && !context.Directed(slot)).ToList())
-                motion.Add(slot, stage.DepartOf(slot), stage.Arrive, BasePoints(stage, slot));
+            // 不受指揮的人（練習者本人）照原本的出發時間走，模擬隊員避開他的路線；實際位置在下一段規劃時對齊（TeaP2Motion.FollowActual）。
+            // 繁中服分支（2026-12-20，第二次審查）：他的路線也避開危險範圍與站在原地的人（StagePlanner.ChooseUndirected，原本預測直線走），
+            // 預測的路線記在 stage.Waypoints（同模擬隊員：途經點含坦補入列前的等待點，最後一點是目標）。
             var movers = stage.Targets.Keys.Where(slot => context.Alive(slot) && context.Directed(slot)).ToList();
+            var undirected = stage.Targets.Keys.Where(slot => context.Alive(slot) && !context.Directed(slot)).OrderBy(slot => slot).ToList();
+            if (undirected.Count > 0)
+            {
+                var guide = new StagePlanner(stage, context, movers.Concat(undirected));
+                foreach (var slot in undirected)
+                {
+                    var basePoints = BasePoints(stage, slot);
+                    var route = guide.ChooseUndirected(slot, basePoints, stage.DepartOf(slot), out var speed) ?? basePoints;
+                    stage.Waypoints[slot] = route.Take(route.Count - 1).ToList();
+                    motion.AddWithSpeed(slot, stage.DepartOf(slot), route, speed);
+                    // 預測他衝刺時也記在 stage.Sprint（模擬端不對他下指令；執行模型照這個決定他的速度）。
+                    if (speed > TeaP2Motion.RunSpeed)
+                        stage.Sprint.Add(slot);
+                    guide.Planned(slot);
+                }
+            }
+            WaitForPendingPasses(stage, context, movers);
             var points = movers.ToDictionary(slot => slot, slot => BasePoints(stage, slot));
             var before = motion.Snapshot();
             var order = movers
@@ -1512,14 +1962,16 @@ namespace Simulant.Content.U5a.Data
                 .ThenByDescending(slot => TeaP2Motion.Length(new[] { motion.PositionAt(slot, stage.DepartOf(slot)) }.Concat(points[slot]).ToList()))
                 .ThenBy(slot => slot)
                 .ToList();
-            Dictionary<int, (List<Vector2> Points, double Depart)> best = null;
-            List<int> bestUnresolved = null, bestTight = null;
+            Dictionary<int, (List<Vector2> Points, double Depart, bool Sprint)> best = null;
+            List<int> bestUnresolved = null, bestTight = null, bestNarrow = null;
             object bestMotion = null;
+            var tried = new HashSet<string>();
             for (var attempt = 0; attempt < PlanAttempts; attempt++)
             {
+                tried.Add(string.Join(",", order));
                 motion.Restore(before);
                 var planner = new StagePlanner(stage, context, movers);
-                var chosen = new Dictionary<int, (List<Vector2> Points, double Depart)>();
+                var chosen = new Dictionary<int, (List<Vector2> Points, double Depart, bool Sprint)>();
                 var unresolved = new List<int>();
                 foreach (var slot in order)
                 {
@@ -1528,47 +1980,327 @@ namespace Simulant.Content.U5a.Data
                     if (choice == null)
                     {
                         unresolved.Add(slot);
-                        choice = (points[slot], depart);
+                        choice = (points[slot], depart, false);
                     }
                     chosen[slot] = choice.Value;
-                    motion.Add(slot, choice.Value.Depart, stage.Arrive, choice.Value.Points);
+                    motion.Add(slot, choice.Value.Depart, stage.Arrive, choice.Value.Points, choice.Value.Sprint);
                     planner.Planned(slot);
                 }
-                // 找不到路線的人越少越好，其次是只能用原本條件（沒有預留誤差）的人越少越好。
+                // 找不到路線的人越少越好，其次是只能用原本條件（沒有預留誤差）的人越少越好，再其次是只預留一半誤差的人越少越好（繁中服分支，2026-12-20）。
                 if (best == null || unresolved.Count < bestUnresolved.Count ||
-                    unresolved.Count == bestUnresolved.Count && planner.Tight.Count < bestTight.Count)
+                    unresolved.Count == bestUnresolved.Count && (planner.Tight.Count < bestTight.Count ||
+                        planner.Tight.Count == bestTight.Count && planner.Narrow.Count < bestNarrow.Count))
                 {
                     best = chosen;
                     bestUnresolved = unresolved;
                     bestTight = planner.Tight.ToList();
+                    bestNarrow = planner.Narrow.ToList();
                     bestMotion = motion.Snapshot();
                 }
-                if (unresolved.Count == 0 && planner.Tight.Count == 0)
+                if (unresolved.Count == 0 && planner.Tight.Count == 0 && planner.Narrow.Count == 0)
                     break;
-                var stuck = unresolved.Concat(planner.Tight).ToList();
+                var stuck = unresolved.Concat(planner.Tight).Concat(planner.Narrow).ToList();
                 var next = stuck.Concat(order.Except(stuck)).ToList();
-                if (next.SequenceEqual(order))
+                if (tried.Contains(string.Join(",", next)))
                     break;
                 order = next;
+            }
+            // 繁中服分支（2026-12-20）：上面的順序都有人找不到完整預留誤差的路線時，要走的人不超過 PermuteLimit 就試其他所有順序，
+            // 每個人都只用完整的預留誤差（StagePlanner.ChooseStrict）；有人找不到就放棄這個順序，同樣開頭的順序也跳過（依序規劃，結果只由開頭決定）。
+            // 找到每個人都有完整預留誤差的順序就採用，否則照上面最好的一次。
+            if (bestUnresolved.Count + bestTight.Count + bestNarrow.Count > 0 && movers.Count <= PermuteLimit)
+            {
+                var failed = new HashSet<string>();
+                var budget = PermuteBudget;
+                foreach (var permutation in Permutations(order))
+                {
+                    if (budget <= 0)
+                        break;
+                    if (tried.Contains(string.Join(",", permutation)) ||
+                        Enumerable.Range(1, permutation.Count).Any(k => failed.Contains(string.Join(",", permutation.Take(k)))))
+                        continue;
+                    motion.Restore(before);
+                    var planner = new StagePlanner(stage, context, movers);
+                    var chosen = new Dictionary<int, (List<Vector2> Points, double Depart, bool Sprint)>();
+                    for (var k = 0; k < permutation.Count; k++)
+                    {
+                        var slot = permutation[k];
+                        budget--;
+                        var choice = planner.ChooseStrict(slot, points[slot], stage.DepartOf(slot));
+                        if (choice == null)
+                        {
+                            failed.Add(string.Join(",", permutation.Take(k + 1)));
+                            chosen = null;
+                            break;
+                        }
+                        chosen[slot] = choice.Value;
+                        motion.Add(slot, choice.Value.Depart, stage.Arrive, choice.Value.Points, choice.Value.Sprint);
+                        planner.Planned(slot);
+                    }
+                    if (chosen == null)
+                        continue;
+                    best = chosen;
+                    bestUnresolved = new List<int>();
+                    bestTight = new List<int>();
+                    bestNarrow = new List<int>();
+                    bestMotion = motion.Snapshot();
+                    break;
+                }
             }
             motion.Restore(bestMotion);
             foreach (var pair in best)
             {
-                var (route, when) = pair.Value;
+                var (route, when, _) = pair.Value;
                 stage.Waypoints[pair.Key] = route.Take(route.Count - 1).ToList();
-                if (when > stage.Start + 1e-6)
+                // 繁中服分支（2026-12-20，第二次審查）：提早出發（TeaP2Stage.Earliest）時也要改（原本只在晚於開始時間時記）。
+                if (Math.Abs(when - stage.DepartOf(pair.Key)) > 1e-6)
                     stage.Depart[pair.Key] = when;
             }
             stage.Unresolved.AddRange(bestUnresolved);
             stage.Tight.AddRange(bestTight);
+            stage.Narrow.AddRange(bestNarrow);
+            foreach (var slot in best.Keys)
+                if (motion.SprintsAt(slot, best[slot].Depart))
+                    stage.Sprint.Add(slot);
             motion.Exemptions.RemoveAll(exemption => exemption.Until < stage.Start);
             // 繁中服分支（2026-12-18）：豁免到兩人都走完（晚出發、繞路的人會比預定晚到），不是只到預定到位的時間。
             foreach (var key in stage.ExemptPairs)
                 motion.Exemptions.Add((key / 8, key % 8, Math.Max(stage.Arrive, Math.Max(motion.EndOf(key / 8), motion.EndOf(key % 8))) + PlanHold));
         }
 
-        /// <summary>原定的路線（不含起點）：指定的途經點、坦補入列前的等待點、目標。</summary>
-        private static List<Vector2> BasePoints(TeaP2Stage stage, int slot)
+        /// <summary>
+        /// 模擬端給 MoveVia 的到位時間（繁中服分支，2026-12-19）：讓 SimActorBehaviorController 照規劃決定的速度走。
+        /// <para>
+        /// 原因（使用者 2026-12-19 回報躲冰牢傳遞④時 ST 與 H2 相撞）：規劃用 TeaP2Motion.Speed（當時是路程÷6 超過「到位時間－出發時間」才衝刺），
+        /// 控制器的 TrySprint 卻是「現在＋TravelTime」超過到位時間就衝刺，TravelTime 另外加 0.2 秒×點數＋0.2 秒，「現在」又比規劃的出發時間晚
+        /// （規劃花的時間）；沒有途經點的移動還會在途中因為起步慢而改成衝刺。那一輪 ST 的路線 27.65 米、2 個點，規劃 6 米／秒，
+        /// 控制器算 119.336＋5.209＞124.5 就衝刺（重播量到 7.5～7.8 米／秒），比預測早約 0.8 秒到交會點，和往西走的 H2 相距 1.45 米。
+        /// </para>
+        /// 規劃要衝刺的人給「現在」（TrySprint 一定成立，一出發就衝刺）；其他人給 hold（整段的停留時間，TrySprint 一定不成立，
+        /// 停留時間和原本相同）。指令的到位時間只影響衝刺的判斷（緊急移動與指定途經點的移動都立即出發），不影響出發與停留。
+        /// </summary>
+        internal static double CommandArrive(TeaP2Stage stage, int slot, double now, double hold)
+            => stage.Sprint.Contains(slot) ? now : Math.Max(now, hold);
+
+        /// <summary>
+        /// 規劃花了 delay 秒才下指令時，整段（每個人的出發時間、移動預測、傳遞配對的豁免）一起往後延（繁中服分支，2026-12-19）。
+        /// 原因：模擬端在排程執行緒上規劃，規劃完才下指令。使用者 2026-12-19 的外掛日誌量到規劃花 0.03～0.9 秒（非判決傳遞③ 0.895 秒）；
+        /// 原本立即出發的人照規劃完的時間出發、晚出發的人照排定的時間，兩邊差了規劃的時間（規劃時預留的時間誤差 TimingSlack 只有 0.15 秒），
+        /// 下一段也照沒延後的預測規劃。整段一起延後，這一段的人彼此的先後不變，下一段看到的預測也和實際一致。
+        /// <para>
+        /// 2026-12-20（審查）：只延後受指揮的人（練習者本人不會因為外掛在規劃而晚出發）；revise 為 true 時延後後再用 Revise 檢查危險範圍與到位時間。
+        /// 2026-12-20（第二次審查）：這一段讓兩人等傳遞完成時延長的前幾段配對豁免（TeaP2Stage.HeldPairs）也一起延後，
+        /// 原本只延後這一段自己的配對，等傳遞的兩人出發時間延後了，豁免卻照沒延後的時間到期。
+        /// </para>
+        /// </summary>
+        internal static void Postpone(TeaP2Stage stage, TeaP2Context context, double delay, bool revise = true)
+        {
+            if (delay <= 0)
+                return;
+            var motion = context.Motion;
+            if (motion != null)
+            {
+                foreach (var slot in stage.Targets.Keys)
+                    if (context.Directed(slot))
+                        motion.Delay(slot, stage.DepartOf(slot), delay);
+                for (var i = 0; i < motion.Exemptions.Count; i++)
+                {
+                    var (a, b, until) = motion.Exemptions[i];
+                    if (stage.IsExempt(a, b) || stage.IsHeld(a, b))
+                        motion.Exemptions[i] = (a, b, until + delay);
+                }
+            }
+            stage.Delay += delay;
+            if (motion != null && revise)
+                Revise(stage, context);
+        }
+
+        /// <summary>
+        /// 整段延後後重新檢查每個要走的人（繁中服分支，2026-12-20），用同一個規劃器（其他人照延後後的預測）重新選走法：
+        /// <list type="bullet">
+        /// <item>延後後的路線碰到危險範圍（吸取、大地飛彈、地雷；不含 HazardLead 的提前量）：從最早能出發的時間重新選，找得到就換。</item>
+        /// <item>照延後的出發時間，用跑的趕不上這一段的 Arrive（TeaP2Motion.Speed 會改判衝刺；規劃器如果是在延後的時間規劃，本來就會讓他衝刺）：
+        /// 重新選的走法到位不晚於延後的走法才換。</item>
+        /// <item>原本排定的出發時間在規劃完之後（例如 D3、D4 等大地飛彈落下才回去計數）：試著照原本的時間出發，到位不晚於延後的走法才換。</item>
+        /// </list>
+        /// 重新選的走法照規劃器的規則檢查非判決、危險範圍與最晚到位時間；碰到危險範圍又找不到其他走法的人照原本的走法，記在 stage.Late（模擬端寫日誌）。
+        /// <para>
+        /// 原因（審查）：2026-12-19 起模擬隊員照規劃的速度走（CommandArrive），控制器不再自己衝刺追趕，整段延後後吸取、計數這類時間固定的機制就沒有重新檢查。
+        /// 執行模型（TeaP2ExecutionTests）量到：只讓「活水之怒①：坦補再走」的規劃慢 0.3 秒，40 種組合有 29 種被吸取；
+        /// 「計數集合與寒冰」慢 0.5 秒，30 種有 11 種計數失敗（改之前控制器會追趕，都是 0）。
+        /// </para>
+        /// </summary>
+        private static void Revise(TeaP2Stage stage, TeaP2Context context)
+        {
+            var motion = context.Motion;
+            var movers = stage.Targets.Keys.Where(slot => context.Alive(slot) && context.Directed(slot))
+                .OrderBy(stage.DepartOf).ThenBy(slot => slot).ToList();
+            if (movers.Count == 0)
+                return;
+            // 不提早出發（TeaP2Stage.Earliest）：比下指令的時間早的出發時間已經趕不上，最早只到 earliest（下方）。
+            var planner = new StagePlanner(stage, context, Enumerable.Empty<int>()) { LooseSprint = true, AllowEarly = false };
+            // 下指令的時間（規劃完的時間）：比這更早的出發時間已經趕不上。
+            var issued = stage.Start + stage.Delay;
+            // 照原本的時間出發只早不到 ReviseGain 秒時不必重新選（省規劃時間）。
+            foreach (var slot in movers)
+            {
+                var depart = stage.DepartOf(slot);
+                if (!motion.TryLeg(slot, depart, out var path, out var speed))
+                    continue;
+                var route = path.ToList();
+                var earliest = Math.Max(depart - stage.Delay, issued);
+                var catchUp = speed <= TeaP2Motion.RunSpeed && TeaP2Motion.Speed(route, depart, stage.Arrive) > TeaP2Motion.RunSpeed;
+                var hazard = planner.HitsHazard(slot, route, depart, speed);
+                if (!catchUp && !hazard && earliest > depart - ReviseGain)
+                    continue;
+                var saved = motion.Snapshot();
+                var delayedEnd = motion.EndOf(slot);
+                var tight = planner.Tight.Count;
+                var narrow = planner.Narrow.Count;
+                motion.Truncate(slot, depart);
+                var choice = planner.Choose(slot, route.Skip(1).ToList(), earliest);
+                if (choice != null)
+                {
+                    motion.Add(slot, choice.Value.Depart, stage.Arrive, choice.Value.Points, choice.Value.Sprint);
+                    // 沒有碰到危險範圍時，比延後的走法晚到就不換（例如衝刺會碰到別人，改成再晚一點出發）。
+                    if (!hazard && motion.EndOf(slot) > delayedEnd + 1e-6)
+                        choice = null;
+                }
+                if (choice == null)
+                {
+                    motion.Restore(saved);
+                    planner.Tight.RemoveRange(tight, planner.Tight.Count - tight);
+                    planner.Narrow.RemoveRange(narrow, planner.Narrow.Count - narrow);
+                    if (hazard)
+                        stage.Late.Add(slot);
+                    continue;
+                }
+                var (points, when, _) = choice.Value;
+                if (!stage.PlannedDepart.ContainsKey(slot))
+                    stage.PlannedDepart[slot] = depart - stage.Delay;
+                stage.Waypoints[slot] = points.Take(points.Count - 1).ToList();
+                if (Math.Abs(when - depart) > 1e-6)
+                    stage.Depart[slot] = when - stage.Delay;
+                stage.Sprint.Remove(slot);
+                if (motion.SprintsAt(slot, when))
+                    stage.Sprint.Add(slot);
+                stage.Revised.Add(slot);
+            }
+            foreach (var slot in planner.Tight)
+                if (!stage.Tight.Contains(slot))
+                    stage.Tight.Add(slot);
+            foreach (var slot in planner.Narrow)
+                if (!stage.Narrow.Contains(slot))
+                    stage.Narrow.Add(slot);
+            // 重新選的人到位時間可能改變：這一段的傳遞配對豁免到兩人都走完（同 PlanStage）。
+            // 繁中服分支（2026-12-20，第二次審查）：等傳遞完成的配對（HeldPairs）豁免至少到兩人裡要走的人出發後 StartLag＋PlanHold（同 WaitForPendingPasses）。
+            for (var i = 0; i < motion.Exemptions.Count; i++)
+            {
+                var (a, b, until) = motion.Exemptions[i];
+                if (stage.IsExempt(a, b))
+                    motion.Exemptions[i] = (a, b, Math.Max(until, Math.Max(stage.Arrive, Math.Max(motion.EndOf(a), motion.EndOf(b))) + PlanHold));
+                else if (stage.IsHeld(a, b))
+                    foreach (var slot in new[] { a, b }.Where(movers.Contains))
+                        motion.Exemptions[i] = (a, b, Math.Max(motion.Exemptions[i].Until, stage.DepartOf(slot) + TeaP2Motion.StartLag + PlanHold));
+            }
+        }
+
+        /// <summary>
+        /// 傳遞還沒完成的人先不走（繁中服分支，2026-12-19）：前幾段的傳遞配對（Motion.Exemptions）這一段開始時身上還是一人有字母、一人沒有，
+        /// 照移動預測找兩人第一次靠到 PassContact 內的時間，兩人在這一段的出發時間都不早於那之後 PassHold 秒；
+        /// 預測裡兩人已經停下卻沒有靠到（見 PassSettle），兩人相距不到 NisiPassRadius＋PassReach 時至少等到這一段開始後 PassSettle 秒。
+        /// 原因：執行模型（TeaP2ExecutionTests）測到傳遞②的 D1 與 ST——D1 衝刺過去預定 +72.2 到位，水雷②（+72.5）就把 D1 叫走，
+        /// 客戶端位置慢一點就差 0.2 米沒碰到，傳遞③、④跟著拿錯字母、終審閉庭全滅（使用者 2026-12-19 那一輪的模擬重播裡，這次傳遞發生在 +72.31，只早 0.19 秒）。
+        /// <para>
+        /// 繁中服分支（2026-12-20）：等傳遞的兩人豁免至少延到「等到的出發時間＋StartLag＋PlanHold」。
+        /// 原因：豁免原本只到前一段預測走完＋PlanHold，兩人被留在原地等傳遞時豁免可能先到期，規劃器就把「站在一起等傳遞」當成衝突，
+        /// 等的人怎麼走都找不到路線、只能照原路線走（執行模型：非判決傳遞③：散開的規劃慢 0.5 秒時 D1 晚 0.5 秒才走到 MT 身邊，
+        /// 水雷③提前規劃時傳遞還沒發生，100 種組合裡 D1 找不到路線 15 次、相撞 4 次）。豁免只讓這兩人可以靠近：
+        /// 兩人字母相同時本來就不衝突；傳遞還沒發生時靠近就是傳遞本身。
+        /// </para>
+        /// </summary>
+        private static void WaitForPendingPasses(TeaP2Stage stage, TeaP2Context context, List<int> movers)
+        {
+            var motion = context.Motion;
+            for (var index = 0; index < motion.Exemptions.Count; index++)
+            {
+                var (a, b, until) = motion.Exemptions[index];
+                if (until < stage.Start || !context.Alive(a) || !context.Alive(b) || !movers.Contains(a) && !movers.Contains(b))
+                    continue;
+                // 字母相同（已經傳完）或兩人都沒有、都有，就不是還在傳的配對。
+                if (context.Nisi[a] >= 0 == context.Nisi[b] >= 0)
+                    continue;
+                var expires = context.NisiUntil[context.Nisi[a] >= 0 ? a : b];
+                void Hold(double from)
+                {
+                    foreach (var slot in new[] { a, b })
+                        if (movers.Contains(slot))
+                        {
+                            // 繁中服分支（2026-12-20，審查）：最多等到「衝刺也能在 Deadline 前到位」的出發時間（到位時限同 StagePlanner 的 Deadline＋StartLag）。
+                            // 原本沒有上限，等很久的人規劃器的到位時限會跟著往後移，永遠不會記成找不到路線，晚到也沒有日誌。
+                            var length = TeaP2Motion.Length(new[] { motion.PositionAt(slot, stage.Start) }.Concat(BasePoints(stage, slot)).ToList());
+                            var latest = stage.Deadline - length / TeaP2Motion.SprintSpeed;
+                            if (from > latest + 1e-6 && !stage.PassWaitCapped.Contains(slot))
+                                stage.PassWaitCapped.Add(slot);
+                            stage.Depart[slot] = Math.Max(stage.DepartOf(slot), Math.Min(from, latest));
+                        }
+                    var hold = from + TeaP2Motion.StartLag + PlanHold;
+                    if (hold > motion.Exemptions[index].Until)
+                        motion.Exemptions[index] = (a, b, hold);
+                    // 繁中服分支（2026-12-20，第二次審查）：整段延後時這個豁免也要一起延後（見 Postpone）。
+                    stage.HeldPairs.Add(Math.Min(a, b) * 8 + Math.Max(a, b));
+                }
+                var contact = false;
+                for (var time = stage.Start; time <= stage.Start + PlanHorizon && time < expires - ExpiryMargin; time += PlanStep)
+                {
+                    if (Vector2.Distance(motion.PositionAt(a, time), motion.PositionAt(b, time)) > PassContact)
+                        continue;
+                    Hold(time + PassHold);
+                    contact = true;
+                    break;
+                }
+                if (!contact && stage.Start + PassSettle < expires - ExpiryMargin &&
+                    Vector2.Distance(context.Position(a), context.Position(b)) <= NisiPassRadius + PassReach)
+                    Hold(stage.Start + PassSettle);
+            }
+        }
+
+        /// <summary>
+        /// 要走的人不超過這個數目時，PlanStage 的幾種順序都有人缺預留誤差，就再試其他所有順序〔自訂〕（繁中服分支，2026-12-20）。
+        /// <para>
+        /// 原因：依序規劃時，先規劃的人會擋住後規劃的人。躲冰牢：DPS 排隊時 DPS 從東邊跑到冰牢後方的行列，排的順序和出發位置的南北順序常常相反，
+        /// 三、四人互相穿過；原本只試 PlanAttempts 種順序（找不到的人移到最前面），執行模型 1200 種組合（亂數種子 19、23、29 各 400）有 9 種
+        /// 只能退回沒有預留誤差的路線，每人起步不同（0.10～0.25 秒、平滑 0.20～0.38 秒）時其中 2～3 種相撞。試其他順序後 0 種。
+        /// </para>
+        /// </summary>
+        internal const int PermuteLimit = 4;
+        /// <summary>
+        /// 試其他順序時最多規劃幾次（每個順序裡每規劃一人算一次）〔自訂〕（繁中服分支，2026-12-20）：限制最慢的情況（規劃在排程執行緒上，太慢會延後整段）。
+        /// 上述 1200 種組合裡 8 次就夠（4 次時仍有 9 種缺預留誤差）；取 24 次。
+        /// </summary>
+        internal const int PermuteBudget = 24;
+
+        /// <summary>所有排列（依 items 的順序列舉）。</summary>
+        private static IEnumerable<List<int>> Permutations(List<int> items)
+        {
+            if (items.Count <= 1)
+            {
+                yield return items.ToList();
+                yield break;
+            }
+            for (var i = 0; i < items.Count; i++)
+            {
+                var rest = items.Where((_, j) => j != i).ToList();
+                foreach (var tail in Permutations(rest))
+                {
+                    tail.Insert(0, items[i]);
+                    yield return tail;
+                }
+            }
+        }
+
+        /// <summary>原定的路線（不含起點）：指定的途經點、坦補入列前的等待點、目標（繁中服分支，2026-12-20 審查：執行模型的練習者照這條路線走，改成 internal）。</summary>
+        internal static List<Vector2> BasePoints(TeaP2Stage stage, int slot)
         {
             var points = new List<Vector2>();
             if (stage.Waypoints.TryGetValue(slot, out var list))
@@ -1584,8 +2316,9 @@ namespace Simulant.Content.U5a.Data
             private readonly TeaP2Stage _stage;
             private readonly TeaP2Context _context;
             private readonly TeaP2Motion _motion;
-            private readonly List<TeaP2Hazard> _hazards;
-            /// <summary>這一段要走、還沒規劃的人（規劃別人時先不看）。</summary>
+            /// <summary>危險範圍：嚴格條件用提前 HazardLead 的（繁中服分支，2026-12-20），不嚴格時用原本的時間。</summary>
+            private readonly List<TeaP2Hazard> _hazards, _strictHazards;
+            /// <summary>這一段要走、還沒規劃的人（規劃別人時只當成站在原地到出發後不久，見 WaitingClear；繁中服分支 2026-12-20 前完全不看）。</summary>
             private readonly HashSet<int> _waiting;
             /// <summary>
             /// 可以靠近的配對與豁免到什麼時候。這一段的傳遞配對整段有效；前一段留下來的只到 TeaP2Motion.Exemptions 記的時間
@@ -1597,8 +2330,21 @@ namespace Simulant.Content.U5a.Data
             /// 是否預留 TimingSlack 與 PathSlack（2026-12-18）。先用嚴格的條件找路線，找不到才退回只看同一時刻相距 NisiClearance。
             /// </summary>
             private bool _strict = true;
+            /// <summary>嚴格條件時預留的時間與切彎誤差（繁中服分支，2026-12-20：完整的找不到時先試一半，見 NarrowFactor）。</summary>
+            private double _slack = TimingSlack;
+            private float _pathSlack = PathSlack;
+            /// <summary>危險範圍是否另外檢查客戶端切彎後的位置（繁中服分支，2026-12-20；見 CutTau）。</summary>
+            private bool _cutCheck = true;
             /// <summary>這次規劃裡只能用原本條件的人。</summary>
             internal readonly List<int> Tight = new List<int>();
+            /// <summary>這次規劃裡只預留一半誤差的人（繁中服分支，2026-12-20）。</summary>
+            internal readonly List<int> Narrow = new List<int>();
+            /// <summary>不嚴格時也試「原路線衝刺」（繁中服分支，2026-12-20：只給 Revise 用，見 ChooseCore）。</summary>
+            internal bool LooseSprint { get; set; }
+            /// <summary>BroadSearch 只試原本的出發時間（繁中服分支，2026-12-20 第二次審查：ChooseUndirected 用）。</summary>
+            private bool _fixedDepart;
+            /// <summary>照原本的時間找不到時，可以提早的人（TeaP2Stage.Earliest）試著提早出發（繁中服分支，2026-12-20 第二次審查；Revise 不用）。</summary>
+            internal bool AllowEarly { get; set; } = true;
             /// <summary>這一段可能從傳遞配對拿到的字母。</summary>
             private readonly List<int>[] _extra = Enumerable.Range(0, 8).Select(_ => new List<int>()).ToArray();
 
@@ -1608,6 +2354,7 @@ namespace Simulant.Content.U5a.Data
                 _context = context;
                 _motion = context.Motion;
                 _hazards = Hazards(context);
+                _strictHazards = Hazards(context, HazardLead);
                 _waiting = new HashSet<int>(movers);
                 foreach (var (a, b, until) in _motion.Exemptions)
                     if (until >= stage.Start)
@@ -1673,14 +2420,63 @@ namespace Simulant.Content.U5a.Data
                 clearance = NisiClearance;
                 if (!_strict)
                     return Vector2.Distance(a(time), b(time)) < NisiClearance;
-                var pa = new[] { a(time - TimingSlack), a(time), a(time + TimingSlack) };
-                var pb = new[] { b(time - TimingSlack), b(time), b(time + TimingSlack) };
-                clearance = NisiClearance + (Turning(pa) ? PathSlack : 0) + (Turning(pb) ? PathSlack : 0);
+                var pa = new[] { a(time - _slack), a(time), a(time + _slack) };
+                var pb = new[] { b(time - _slack), b(time), b(time + _slack) };
+                clearance = NisiClearance + (Turning(pa) ? _pathSlack : 0) + (Turning(pb) ? _pathSlack : 0);
                 for (var i = 0; i < 2; i++)
                     for (var j = 0; j < 2; j++)
                         if (SegmentDistance(pa[i], pa[i + 1], pb[j], pb[j + 1]) < clearance)
                             return true;
                 return false;
+            }
+
+            /// <summary>
+            /// 客戶端照這條路線走時的位置（繁中服分支，2026-12-20）：伺服器位置在 depart＋(StartLag－CutTau) 起以 speed 沿路線前進，
+            /// 客戶端是它的一階低通（時間常數 CutTau）。直線上和 TeaP2Motion 的預測一致（穩定後同樣晚 StartLag），轉彎時會往內側切。
+            /// <para>
+            /// 繁中服分支（2026-12-20，第二次審查）：before 是出發前的移動預測時，先從出發前 CutWarmup 秒起照它推（伺服器位置比預測早 CutTau，
+            /// 到 path[0] 為止），客戶端在出發時可能還沒追上上一段的終點，接著轉向時會切掉段落之間的轉角。
+            /// 原因：執行模型讓練習者本人當 D4、規劃時間隨機時，D1 在水雷①晚出發、到位的那一刻接著走活水之怒①：DPS 先走（幾乎反方向），
+            /// 客戶端離水雷①的位置還差 1.35 米就轉向，預測離站在原地的 H2 2.75 米，實際只有 1.99 米，H2 在字母到期後複製到 D1 的字母，之後一連串相撞。
+            /// </para>
+            /// </summary>
+            private static Func<double, Vector2> ClientPath(List<Vector2> path, double depart, double speed, double end, Func<double, Vector2> before = null)
+            {
+                const double dt = 0.02;
+                var count = Math.Max(2, (int)Math.Ceiling((end - depart) / dt) + 2);
+                var points = new Vector2[count];
+                var client = path[0];
+                var serverLag = Math.Max(0, TeaP2Motion.StartLag - CutTau);
+                var alpha = (float)(1 - Math.Exp(-dt / CutTau));
+                if (before != null)
+                {
+                    var warm = (int)Math.Ceiling(CutWarmup / dt);
+                    client = before(depart - warm * dt);
+                    for (var i = warm - 1; i >= 0; i--)
+                        client += (before(Math.Min(depart - i * dt + CutTau, depart)) - client) * alpha;
+                }
+                for (var i = 0; i < count; i++)
+                {
+                    points[i] = client;
+                    var server = TeaP2Motion.Along(path, (float)(Math.Max(0, (i + 1) * dt - serverLag) * speed));
+                    client += (server - client) * alpha;
+                }
+                return time =>
+                {
+                    var x = (time - depart) / dt;
+                    if (x <= 0)
+                        return points[0];
+                    var i = (int)x;
+                    return i >= count - 1 ? points[count - 1] : Vector2.Lerp(points[i], points[i + 1], (float)(x - i));
+                };
+            }
+
+            /// <summary>這個人（self）與 other 在 time 是否太近；有判定延遲時另外比較判定用的位置（見 TooClose）。</summary>
+            private bool PairTooClose(Func<double, Vector2> self, int other, double time, double lag, double otherLag, out float clearance)
+            {
+                if (TooClose(self, moment => _motion.PositionAt(other, moment), time, out clearance))
+                    return true;
+                return (lag > 0 || otherLag > 0) && TooClose(moment => self(moment - lag), moment => _motion.PositionAt(other, moment - otherLag), time, out clearance);
             }
 
             /// <summary>三點不在一直線上（這段時間內經過途經點轉彎）。</summary>
@@ -1704,12 +2500,16 @@ namespace Simulant.Content.U5a.Data
                 return path;
             }
 
-            /// <summary>這條路線（含起點）在 depart 出發是否安全、不晚於 latest 到位；不安全時 hit 是第一個衝突。</summary>
-            private bool Check(int slot, List<Vector2> path, double depart, double latest, out Hit hit)
+            /// <summary>
+            /// 這條路線（含起點）在 depart 出發是否安全、不晚於 latest 到位；不安全時 hit 是第一個衝突。
+            /// speed 為 0 時照 TeaP2Motion.Speed 決定；hazardsOnly 時只檢查危險範圍（繁中服分支，2026-12-20：衝刺選項與 Revise 用）。
+            /// </summary>
+            private bool Check(int slot, List<Vector2> path, double depart, double latest, out Hit hit, double speed = 0, bool hazardsOnly = false)
             {
                 hit = new Hit { Other = -2, Travelled = -1 };
                 var length = TeaP2Motion.Length(path);
-                var speed = TeaP2Motion.Speed(length, depart, _stage.Arrive);
+                if (speed <= 0)
+                    speed = TeaP2Motion.Speed(path, depart, _stage.Arrive);
                 var arrival = depart + (length > 0 ? TeaP2Motion.StartLag : 0) + length / speed;
                 if (arrival > latest + 1e-6)
                     return false;
@@ -1719,8 +2519,37 @@ namespace Simulant.Content.U5a.Data
                         end = Math.Max(end, _motion.EndOf(other));
                 end = Math.Min(end + PlanHold, _stage.Arrive + PlanHorizon);
                 var lag = _context.JudgementLag(slot);
+                var reach = NisiClearance + 2 * _pathSlack + 2 * (float)(TeaP2Motion.SprintSpeed * _slack) + 0.05f;
                 Vector2 PositionAt(double time)
                     => time < depart ? _motion.PositionAt(slot, time) : TeaP2Motion.Along(path, (float)(TeaP2Motion.Travelled(time - depart) * speed));
+                // 繁中服分支（2026-12-20）：有轉彎的路線，危險範圍另外用客戶端切彎後的位置檢查（見 CutTau；第一次用到時才算）。
+                // 2026-12-20（第二次審查）：出發前 CutWarmup 秒內還在走（客戶端可能還沒追上）的人也檢查，並從出發前推起（見 ClientPath 的 before）。
+                Func<double, Vector2> cut = null;
+                var turns = path.Count >= 3 || Vector2.DistanceSquared(_motion.PositionAt(slot, depart - CutWarmup), path[0]) > 0.0025f;
+                Vector2 Before(double time) => _motion.PositionAt(slot, time);
+                bool CutInside(double time, Vector2 center, float clearance)
+                {
+                    if (!_cutCheck || !turns || time <= depart)
+                        return false;
+                    if (cut == null)
+                        cut = ClientPath(path, depart, speed, end, Before);
+                    return Vector2.Distance(cut(time), center) < clearance ||
+                        lag > 0 && time - lag > depart && Vector2.Distance(cut(time - lag), center) < clearance;
+                }
+                // 繁中服分支（2026-12-20，第二次審查）：有轉彎的路線，另外用客戶端切彎後的位置和其他人比較（同危險範圍的 CutInside），保持 NisiClearance。
+                // 原因：執行模型讓練習者本人照預測走時，水雷③：DPS 先走的 D3 衝刺繞過站在目標的 D1（練習者），兩個途經點都轉 70 度以上，
+                // 預測離 D1 3.5 米（轉彎時另加 PathSlack 0.3 米也夠），客戶端切彎後只剩 1.96 米而相撞。
+                bool CutTooClose(double time, int other, double otherLag, out float clearance)
+                {
+                    clearance = NisiClearance;
+                    if (!_cutCheck || !turns || time <= depart)
+                        return false;
+                    if (cut == null)
+                        cut = ClientPath(path, depart, speed, end, Before);
+                    return Vector2.Distance(cut(time), _motion.PositionAt(other, time)) < NisiClearance ||
+                        (lag > 0 || otherLag > 0) && time - lag > depart &&
+                        Vector2.Distance(cut(time - lag), _motion.PositionAt(other, time - otherLag)) < NisiClearance;
+                }
                 for (var step = 0; ; step++)
                 {
                     var time = _stage.Start + step * PlanStep;
@@ -1729,28 +2558,54 @@ namespace Simulant.Content.U5a.Data
                     var travelled = time < depart ? -1f : (float)(TeaP2Motion.Travelled(time - depart) * speed);
                     var self = PositionAt(time);
                     var judged = lag > 0 ? PositionAt(time - lag) : self;
-                    foreach (var hazard in _hazards)
+                    foreach (var hazard in _strict ? _strictHazards : _hazards)
                     {
                         if (hazard.Exempt == slot || time < hazard.From || time > hazard.Until)
                             continue;
                         var clearance = hazard.Radius + HazardMargin;
-                        if (Vector2.Distance(self, hazard.Center) < clearance || Vector2.Distance(judged, hazard.Center) < clearance)
+                        if (Vector2.Distance(self, hazard.Center) < clearance || Vector2.Distance(judged, hazard.Center) < clearance ||
+                            CutInside(time, hazard.Center, clearance))
                         {
                             hit = new Hit { Time = time, Other = -1, Self = self, Obstacle = hazard.Center, Clearance = clearance, Travelled = travelled };
                             return false;
                         }
+                        // 繁中服分支（2026-12-20）：危險範圍在兩次取樣之間開始時，另外檢查開始的那一刻。原本只看 0.1 秒一格的取樣，
+                        // 吸取 55.71 開始、取樣在 55.7（還沒開始）與 55.8，離開範圍的人在 55.71 其實還差約 0.6 米（執行模型：活水之怒①：坦補再走延後 0.5 秒後
+                        // Revise 選的衝刺路線，預測 55.8 離活水之怒① 8.58 米、剛好超過 8.5 米，55.71 只有 7.88 米，被吸取）。
+                        if (hazard.From >= _stage.Start && time - PlanStep < hazard.From - 1e-9)
+                        {
+                            var atFrom = PositionAt(hazard.From);
+                            var judgedFrom = lag > 0 ? PositionAt(hazard.From - lag) : atFrom;
+                            if (Vector2.Distance(atFrom, hazard.Center) < clearance || Vector2.Distance(judgedFrom, hazard.Center) < clearance ||
+                                CutInside(hazard.From, hazard.Center, clearance))
+                            {
+                                hit = new Hit
+                                {
+                                    Time = hazard.From, Other = -1, Self = atFrom, Obstacle = hazard.Center, Clearance = clearance,
+                                    Travelled = hazard.From < depart ? -1f : (float)(TeaP2Motion.Travelled(hazard.From - depart) * speed),
+                                };
+                                return false;
+                            }
+                        }
                     }
+                    if (hazardsOnly)
+                        continue;
                     for (var other = 0; other < 8; other++)
                     {
-                        if (other == slot || _waiting.Contains(other) || !_context.Alive(other) || !Conflict(slot, other, time))
+                        if (other == slot || !_context.Alive(other) || !Conflict(slot, other, time))
+                            continue;
+                        // 繁中服分支（2026-12-20）：這一段還沒規劃的人，出發前與剛起步時還站在原地（見 WaitingClear）。
+                        if (_waiting.Contains(other) && time > _stage.DepartOf(other) + TeaP2Motion.StartLag + WaitingClear + 1e-9)
                             continue;
                         var at = _motion.PositionAt(other, time);
                         var otherLag = _context.JudgementLag(other);
-                        Vector2 Other(double moment) => _motion.PositionAt(other, moment);
-                        Vector2 OtherJudged(double moment) => _motion.PositionAt(other, moment - otherLag);
+                        // 繁中服分支（2026-12-20）：先用同一時刻的距離粗篩（省規劃時間，結果不變）：前後 _slack 秒內每人最多走 SprintSpeed×_slack 米，
+                        // 同一時刻相距超過 NisiClearance＋兩人的切彎餘量＋這段距離時，TooClose 一定不成立。
+                        if (Vector2.Distance(self, at) > reach &&
+                            (lag <= 0 && otherLag <= 0 || Vector2.Distance(judged, _motion.PositionAt(other, time - otherLag)) > reach))
+                            continue;
                         // 繁中服分支（2026-12-18）：比較兩人前後 TimingSlack 秒內走過的路線，而不是同一個時刻的兩個點（見 TimingSlack）。
-                        if (TooClose(PositionAt, Other, time, out var clearance) ||
-                            (lag > 0 || otherLag > 0) && TooClose(t => PositionAt(t - lag), OtherJudged, time, out clearance))
+                        if (PairTooClose(PositionAt, other, time, lag, otherLag, out var clearance) || CutTooClose(time, other, otherLag, out clearance))
                         {
                             hit = new Hit { Time = time, Other = other, Self = self, Obstacle = at, Clearance = clearance, Travelled = travelled };
                             return false;
@@ -1760,18 +2615,86 @@ namespace Simulant.Content.U5a.Data
                 return true;
             }
 
-            /// <summary>
-            /// 選一個安全的走法（不含起點的路線與出發時間）；找不到時回傳 null。
-            /// 先找預留誤差的走法；找不到時退回原本的條件，並把這個人記在 stage.Tight（2026-12-18）。
-            /// </summary>
-            internal (List<Vector2> Points, double Depart)? Choose(int slot, List<Vector2> points, double depart)
+            /// <summary>延後後的路線用 speed 走會不會碰到危險範圍（不含 HazardLead 的提前量；繁中服分支，2026-12-20，Revise 用）。</summary>
+            internal bool HitsHazard(int slot, List<Vector2> path, double depart, double speed)
             {
+                var strict = _strict;
+                var cutCheck = _cutCheck;
+                _strict = false;
+                _cutCheck = false;
                 try
                 {
-                    _strict = true;
+                    return !Check(slot, path, depart, double.MaxValue, out _, speed, hazardsOnly: true);
+                }
+                finally
+                {
+                    _strict = strict;
+                    _cutCheck = cutCheck;
+                }
+            }
+
+            /// <summary>
+            /// 選一個安全的走法（不含起點的路線、出發時間、是否一律衝刺）；找不到時回傳 null。
+            /// 先找預留誤差的走法；找不到時退回原本的條件，並把這個人記在 stage.Tight（2026-12-18）。
+            /// </summary>
+            /// <summary>只用完整的預留誤差選走法（繁中服分支，2026-12-20：PlanStage 試其他順序時用）；找不到時回傳 null。</summary>
+            internal (List<Vector2> Points, double Depart, bool Sprint)? ChooseStrict(int slot, List<Vector2> points, double depart)
+            {
+                _strict = true;
+                _slack = TimingSlack;
+                _pathSlack = PathSlack;
+                try
+                {
+                    _cutCheck = true;
                     var choice = ChooseCore(slot, points, depart);
                     if (choice != null)
                         return choice;
+                    // 加上切彎的檢查找不到時，照 2026-12-20 以前的條件（不看切彎）再找一次。
+                    _cutCheck = false;
+                    choice = ChooseCore(slot, points, depart);
+                    if (choice != null || !AllowEarly || !_stage.Earliest.TryGetValue(slot, out var earliest))
+                        return choice;
+                    // 繁中服分支（2026-12-20，第二次審查）：可以提早的人（TeaP2Stage.Earliest）依序提早 EarlyAdvances 秒再找（同樣先加上切彎的檢查）。
+                    foreach (var advance in EarlyAdvances)
+                    {
+                        var when = Math.Max(earliest, depart - advance);
+                        if (when >= depart - 1e-6)
+                            break;
+                        _cutCheck = true;
+                        choice = ChooseCore(slot, points, when);
+                        if (choice == null)
+                        {
+                            _cutCheck = false;
+                            choice = ChooseCore(slot, points, when);
+                        }
+                        if (choice != null || when <= earliest + 1e-6)
+                            return choice;
+                    }
+                    return null;
+                }
+                finally
+                {
+                    _cutCheck = true;
+                }
+            }
+
+            internal (List<Vector2> Points, double Depart, bool Sprint)? Choose(int slot, List<Vector2> points, double depart)
+            {
+                try
+                {
+                    var choice = ChooseStrict(slot, points, depart);
+                    if (choice != null)
+                        return choice;
+                    // 繁中服分支（2026-12-20）：完整的預留誤差找不到時，先試一半（NarrowFactor），還是找不到才退回原本的條件。
+                    _slack = TimingSlack * NarrowFactor;
+                    _pathSlack = PathSlack * (float)NarrowFactor;
+                    _cutCheck = false;
+                    choice = ChooseCore(slot, points, depart);
+                    if (choice != null)
+                    {
+                        Narrow.Add(slot);
+                        return choice;
+                    }
                     _strict = false;
                     choice = ChooseCore(slot, points, depart);
                     if (choice != null)
@@ -1781,28 +2704,100 @@ namespace Simulant.Content.U5a.Data
                 finally
                 {
                     _strict = true;
+                    _slack = TimingSlack;
+                    _pathSlack = PathSlack;
+                    _cutCheck = true;
                 }
             }
 
-            private (List<Vector2> Points, double Depart)? ChooseCore(int slot, List<Vector2> points, double depart)
+            /// <summary>
+            /// 不受指揮的人（練習者本人）的預測路線（繁中服分支，2026-12-20 第二次審查）：出發時間照原本（他不會等模擬隊員）、
+            /// 速度（speed）照原路線的 TeaP2Motion.Speed；原路線用跑的碰到危險範圍時先試同一條路線衝刺（同 ChooseCore），繞路不改變速度、
+            /// 不檢查切彎（他的位置沒有網路平滑）。原路線碰到危險範圍、站在原地的人或其他人之前的移動時，依序用完整、一半、原本的預留誤差找繞路
+            /// （BestDetour，再 BroadSearch 只試原本的出發時間）；都找不到回傳 null（照原路線）。這一段還沒規劃的模擬隊員只當成站在原地到出發後不久（WaitingClear），
+            /// 之後由他們避開這條路線。不記在 Tight、Narrow。
+            /// <para>
+            /// 繞路不改變速度的原因：繞路變長時 TeaP2Motion.Speed 會改判衝刺，規劃器就會選「繞一大圈衝刺」來躲開原路線上的危險範圍。
+            /// 執行模型：躲冰牢：DPS 排隊時 D2 從活水之怒③ 中心出發，判定位置晚 0.35 秒（約 2 米），直線跑出吸取範圍差一點，
+            /// 預測成先往南繞 9 米再衝刺往西，模擬隊員照這條路線避開，排隊的 D1、D3 互相找不到路線而相撞。實際的玩家會直接往目標跑。
+            /// </para>
+            /// <para>
+            /// 原因（第二次審查，執行模型加入練習者本人後）：原本預測他沿原路線直線走。原路線常常穿過站在原地的模擬隊員（例如 D4 從水分攤的位置走到大地飛彈的位置，
+            /// 直線經過站在南邊的 ST）或活水之怒的吸取範圍，模擬隊員只能避開正在走的人，站在原地的人避不開，規劃器就把「直線穿過去」當成預測。
+            /// 實際的玩家會繞過去；預測照會繞的路線，模擬隊員才會避開他實際走的地方。8 個職能輪流當練習者、各 50 種組合，直線預測時
+            /// 有 306 輪有模擬隊員出問題（相撞、找不到路線、終審閉庭字母不對，含少數只是預留誤差不足）。
+            /// </para>
+            /// </summary>
+            internal List<Vector2> ChooseUndirected(int slot, List<Vector2> points, double depart, out double speed)
+            {
+                var levels = new[] { (Strict: true, Slack: TimingSlack, Path: PathSlack), (Strict: true, Slack: TimingSlack * NarrowFactor, Path: PathSlack * (float)NarrowFactor), (Strict: false, Slack: TimingSlack, Path: PathSlack) };
+                var basePath = Full(slot, depart, points);
+                speed = TeaP2Motion.Speed(basePath, depart, _stage.Arrive);
+                var latest = Math.Max(_stage.Deadline + TeaP2Motion.StartLag,
+                    depart + TeaP2Motion.StartLag + TeaP2Motion.Length(basePath) / speed + PlanSlack);
+                _cutCheck = false;
+                _fixedDepart = true;
+                try
+                {
+                    foreach (var level in levels)
+                    {
+                        _strict = level.Strict;
+                        _slack = level.Slack;
+                        _pathSlack = level.Path;
+                        if (Check(slot, basePath, depart, latest, out var hit, speed))
+                            return points;
+                        // 原路線用跑的碰到危險範圍（例如活水之怒①出現後，拿水分攤的補師要在吸取前離開 8 米）：同一條路線衝刺（同 ChooseCore）。
+                        if (hit.Other == -1 && speed <= TeaP2Motion.RunSpeed &&
+                            Check(slot, basePath, depart, latest, out _, TeaP2Motion.SprintSpeed))
+                        {
+                            speed = TeaP2Motion.SprintSpeed;
+                            return points;
+                        }
+                        var detour = BestDetour(slot, points, depart, latest, hit, 2, speed);
+                        if (detour != null)
+                            return detour;
+                        var broad = BroadSearch(slot, points, depart, latest, speed);
+                        if (broad != null)
+                            return broad.Value.Points;
+                    }
+                    return null;
+                }
+                finally
+                {
+                    _strict = true;
+                    _slack = TimingSlack;
+                    _pathSlack = PathSlack;
+                    _cutCheck = true;
+                    _fixedDepart = false;
+                }
+            }
+
+            private (List<Vector2> Points, double Depart, bool Sprint)? ChooseCore(int slot, List<Vector2> points, double depart)
             {
                 var basePath = Full(slot, depart, points);
                 var baseLength = TeaP2Motion.Length(basePath);
                 // 繁中服分支（2026-12-18）：各段的到位時限是照「立刻全速出發」訂的，實際移動本來就晚 StartLag 到位（加入 StartLag 之前在遊戲裡也是這樣），
                 // 所以時限一起往後移，只讓位置預測變準，不改變實際的到位時間。
                 var latest = Math.Max(_stage.Deadline + TeaP2Motion.StartLag,
-                    depart + TeaP2Motion.StartLag + baseLength / TeaP2Motion.Speed(baseLength, depart, _stage.Arrive) + PlanSlack);
+                    depart + TeaP2Motion.StartLag + baseLength / TeaP2Motion.Speed(basePath, depart, _stage.Arrive) + PlanSlack);
                 if (Check(slot, basePath, depart, latest, out var hit))
-                    return (points, depart);
+                    return (points, depart, false);
+                // 繁中服分支（2026-12-20，審查）：原路線碰到危險範圍時先試同一條路線衝刺（例如活水之怒①出現後，水分攤的持有者要在吸取前離開 8 米；
+                // 嚴格條件另外提前 HazardLead，用跑的來不及）。衝刺一樣檢查非判決與其他範圍。
+                // 只在嚴格條件（預留 TimingSlack）時試：不嚴格時也試，TeaP2DataTests 的起步一早一晚掃描會出現不同字母相撞（200 輪中約 25 次）。
+                // Revise（整段延後後，不換就會被吸取等打到）例外，不嚴格時也試（LooseSprint）。
+                if ((_strict || LooseSprint) && hit.Other == -1 && TeaP2Motion.Speed(basePath, depart, _stage.Arrive) <= TeaP2Motion.RunSpeed &&
+                    Check(slot, basePath, depart, latest, out _, TeaP2Motion.SprintSpeed))
+                    return (points, depart, true);
                 foreach (var delay in ShortDelays)
                     if (Check(slot, Full(slot, depart + delay, points), depart + delay, latest, out _))
-                        return (points, depart + delay);
+                        return (points, depart + delay, false);
                 var detour = BestDetour(slot, points, depart, latest, hit, 2);
                 if (detour != null)
-                    return (detour, depart);
+                    return (detour, depart, false);
                 foreach (var delay in LongDelays)
                     if (Check(slot, Full(slot, depart + delay, points), depart + delay, latest, out _))
-                        return (points, depart + delay);
+                        return (points, depart + delay, false);
                 foreach (var delay in ShortDelays.Concat(LongDelays))
                 {
                     var later = depart + delay;
@@ -1811,20 +2806,37 @@ namespace Simulant.Content.U5a.Data
                         break;
                     detour = BestDetour(slot, points, later, latest, lateHit, 1);
                     if (detour != null)
-                        return (detour, later);
+                        return (detour, later, false);
                 }
-                return BroadSearch(slot, points, depart, latest);
+                var broad = BroadSearch(slot, points, depart, latest);
+                if (broad != null || !_strict)
+                    return broad;
+                // 繁中服分支（2026-12-20）：預留誤差的條件下上面都找不到時，最後試一律衝刺（原路線晚 0～1 秒出發、繞路、大範圍繞路）。
+                // 原因：執行模型（TeaP2ExecutionTests）躲冰牢：DPS 排隊時，從最南邊斜穿到最北一排的 DPS 要在活水之怒③吸取前離開，
+                // 用跑的只能和別人並排跑（找不到預留誤差的路線）；衝刺才能先穿過別人的路線。
+                // 只在最後才試，其他情況的走法不變；拿掉這一步時 1200 種組合裡有 2 種只能預留一半誤差（見 NarrowFactor）。
+                foreach (var delay in new[] { 0.0 }.Concat(ShortDelays))
+                {
+                    var when = depart + delay;
+                    if (Check(slot, Full(slot, when, points), when, latest, out var sprintHit, TeaP2Motion.SprintSpeed))
+                        return (points, when, true);
+                    var sprintDetour = BestDetour(slot, points, when, latest, sprintHit, 2, TeaP2Motion.SprintSpeed);
+                    if (sprintDetour != null)
+                        return (sprintDetour, when, true);
+                }
+                var broadSprint = BroadSearch(slot, points, depart, latest, TeaP2Motion.SprintSpeed);
+                return broadSprint == null ? ((List<Vector2>, double, bool)?)null : (broadSprint.Value.Points, broadSprint.Value.Depart, true);
             }
 
             /// <summary>
             /// 繞路的最後手段（繁中服分支，2026-12-18）：在路線上 BroadFractions 的位置往左右各試 BroadOffsets 的途經點，
             /// 搭配不同的晚出發，取到位最早的安全走法。用在只在撞到的那一點旁邊繞不過去的情況（例如預留誤差後，相向的兩人要從更遠的地方錯開）。
             /// </summary>
-            private (List<Vector2> Points, double Depart)? BroadSearch(int slot, List<Vector2> points, double depart, double latest)
+            private (List<Vector2> Points, double Depart, bool Sprint)? BroadSearch(int slot, List<Vector2> points, double depart, double latest, double speed = 0)
             {
-                (List<Vector2> Points, double Depart)? best = null;
+                (List<Vector2> Points, double Depart, bool Sprint)? best = null;
                 var bestArrival = double.MaxValue;
-                foreach (var delay in new[] { 0.0 }.Concat(ShortDelays).Concat(LongDelays))
+                foreach (var delay in _fixedDepart ? new[] { 0.0 } : new[] { 0.0 }.Concat(ShortDelays).Concat(LongDelays))
                 {
                     var when = depart + delay;
                     if (when + TeaP2Motion.StartLag >= bestArrival)
@@ -1859,10 +2871,10 @@ namespace Simulant.Content.U5a.Data
                                 candidatePoints.Insert(segment, point);
                                 var candidate = Full(slot, when, candidatePoints);
                                 var length = TeaP2Motion.Length(candidate);
-                                var arrival = when + TeaP2Motion.StartLag + length / TeaP2Motion.Speed(length, when, _stage.Arrive);
-                                if (arrival >= bestArrival || !Check(slot, candidate, when, latest, out _))
+                                var arrival = when + TeaP2Motion.StartLag + length / (speed > 0 ? speed : TeaP2Motion.Speed(candidate, when, _stage.Arrive));
+                                if (arrival >= bestArrival || !Check(slot, candidate, when, latest, out _, speed))
                                     continue;
-                                best = (candidatePoints, when);
+                                best = (candidatePoints, when, false);
                                 bestArrival = arrival;
                             }
                     }
@@ -1871,7 +2883,7 @@ namespace Simulant.Content.U5a.Data
             }
 
             /// <summary>在衝突的那一段插入途經點繞過去（depth 為最多再插幾個），回傳最短的安全路線（不含起點）。</summary>
-            private List<Vector2> BestDetour(int slot, List<Vector2> points, double depart, double latest, Hit hit, int depth)
+            private List<Vector2> BestDetour(int slot, List<Vector2> points, double depart, double latest, Hit hit, int depth, double speed = 0)
             {
                 if (hit.Other == -2 || hit.Travelled < 0)
                     return null;
@@ -1884,7 +2896,7 @@ namespace Simulant.Content.U5a.Data
                     if (length >= bestLength)
                         continue;
                     var candidatePoints = candidate.GetRange(1, candidate.Count - 1);
-                    if (Check(slot, candidate, depart, latest, out var next))
+                    if (Check(slot, candidate, depart, latest, out var next, speed))
                     {
                         best = candidatePoints;
                         bestLength = length;
@@ -1892,7 +2904,7 @@ namespace Simulant.Content.U5a.Data
                     }
                     if (depth <= 1)
                         continue;
-                    var deeper = BestDetour(slot, candidatePoints, depart, latest, next, depth - 1);
+                    var deeper = BestDetour(slot, candidatePoints, depart, latest, next, depth - 1, speed);
                     if (deeper == null)
                         continue;
                     var deeperLength = TeaP2Motion.Length(Full(slot, depart, deeper));
