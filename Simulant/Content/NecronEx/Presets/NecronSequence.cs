@@ -64,10 +64,10 @@ namespace Simulant.Content.NecronEx.Presets
         private const int CountdownTickSound = 12;
         private const int CountdownStartSound = 4;
 
-        /// <summary>「開場倒數秒數」的選項。倒數用聊天訊息與遊戲內建音效表示，做法同絕伊甸「P1 完整」。</summary>
+        /// <summary>「開場倒數秒數」的選項。本機畫面、聊天訊息與音效同絕伊甸「P1 完整」。</summary>
         protected static IntegerOption CountdownOption(string name)
             => new IntegerOption(name, "開場倒數秒數", 0, 30, 0,
-                "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。倒數期間隊友不會動手，首領在倒數結束後才開始普攻與讀條。");
+                "開場前的倒數秒數，0 為不倒數。仿生石在遊戲視窗上方顯示本機倒數，保留聊天提示與音效。倒數期間隊友不會動手，首領在倒數結束後才開始普攻與讀條。");
 
         /// <summary>流程開始的時間（以開怪為零點）。從中途開始的流程用它把實戰時間換算成自己的時間軸。</summary>
         protected virtual double StartsAt => 0;
@@ -133,7 +133,7 @@ namespace Simulant.Content.NecronEx.Presets
 
             // 倒數期間隊友不動手：先清掉共同攻擊的目標，開怪時再指回首領。
             Arena.EntityManager.SetCombatTarget(null);
-            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", CountdownStartSound), "開場倒數");
+            ScheduleCountdownStart(countdown, CountdownStartSound);
             for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
             {
                 var remaining = second;

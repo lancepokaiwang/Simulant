@@ -503,6 +503,17 @@ namespace Simulant.Simulation
         internal void PlayFromOrigin(SimTimeline timeline)
             => Scheduler.PlayAt(timeline, Origin, _timelineStartedAt);
 
+        /// <summary>繁中服分支：沿用原本的倒數起點，先記下本段零點，串接後不能讀到下一段的零點。</summary>
+        protected void ScheduleCountdownStart(int countdown, int startSound, string what = "戰鬥")
+        {
+            var pullTime = Origin;
+            ScheduleAtOrNow(-countdown, () =>
+            {
+                _host?.ShowOpeningCountdown(new OpeningCountdown(Scheduler, countdown, pullTime));
+                GameChat.SendEcho($"{what}開始倒數 {countdown} 秒。", startSound);
+            }, "開場倒數");
+        }
+
         /// <summary>按机制零点安排一个步骤。开场前可用负偏移，已到期的步骤从当前实际时刻入队。</summary>
         protected void ScheduleAtOrNow(double relativeTime, Action action, string name)
             => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, Origin + relativeTime), action, name);

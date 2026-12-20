@@ -54,6 +54,8 @@ namespace Simulant.UI
             BindGroundTeleport();
             var actionRequestTimer = new Timer(components) { Interval = 20 };
             actionRequestTimer.Tick += (_, __) => _host.PollActionRequests();
+            // 繁中服分支：倒數共用原有的介面更新週期，沒有倒數時不檢查視窗或建立計時器。
+            actionRequestTimer.Tick += (_, __) => UpdateCountdown();
             actionRequestTimer.Start();
             var toolTip = new ToolTip(components);
             toolTip.SetToolTip(btnInitPlugin, "外掛會自動連線遊戲。需要重試時，請先關閉防火牆並完成清理。");
@@ -226,6 +228,7 @@ namespace Simulant.UI
             // 繁中服分支：選單第一項顯示版本，僅供查看。
             menu.Items.Add(new ToolStripMenuItem(TcBuild.Describe(typeof(SimulantUI).Assembly.GetName().Version)) { Enabled = false });
             menu.Items.Add("配置", null, btnConfiguration_Click);
+            menu.Items.Add("預覽開場倒數（5 秒）", null, (_, __) => PreviewCountdown());
             // 繁中服分支新增（錯誤回報）：打包日誌、重播檔與目前狀態，方便玩家回報問題。
             menu.Items.Add("回報問題…", null, (_, __) => OpenBugReport());
             var update = new ToolStripMenuItem("更新");
@@ -648,6 +651,7 @@ namespace Simulant.UI
             TryClose(() => _whatsNewForm?.Dispose());
             TryClose(() => _changelogForm?.Dispose());
             TryClose(presetControl.CloseQuickControls);
+            TryClose(CloseCountdown);
 
             if (failures != null)
                 throw new AggregateException(failures);

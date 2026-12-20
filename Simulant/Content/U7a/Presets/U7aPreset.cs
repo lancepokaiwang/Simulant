@@ -217,7 +217,7 @@ namespace Simulant.Content.U7a.Presets
         {
             if (countdown <= 0 || IsReplaySeek)
                 return;
-            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"{what}開始倒數 {countdown} 秒。", startSound), "開場倒數");
+            ScheduleCountdownStart(countdown, startSound, what);
             foreach (var second in FullRunStart.CountdownTicks(countdown))
             {
                 var remaining = second;

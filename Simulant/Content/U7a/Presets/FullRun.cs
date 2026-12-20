@@ -85,7 +85,7 @@ namespace Simulant.Content.U7a.Presets
             IncomingOption(),
             // 開場倒數：和「P1 完整」相同的三個選項（名稱與標籤相同，兩邊的設定會共用）。
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
-                "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。"),
+                "開場前的倒數秒數，0 為不倒數。仿生石在遊戲視窗上方顯示本機倒數，保留聊天提示與音效。"),
             new IntegerOption(nameof(CountdownSound), "倒數音效（每秒）", 12, 16, 0,
                 "最後 5 秒每秒播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
             new IntegerOption(nameof(StartSound), "倒數音效（開始與結束）", 4, 16, 0,

@@ -70,7 +70,10 @@ namespace Simulant.Core
         internal bool IsInitializing { get; private set; }
         internal bool FirewallEnabled => FirewallService != null && FirewallService.IsEnabled;
         internal bool IsSwitchingTerritory => _ui?.IsSwitchingTerritory == true;
-        internal bool IsGameForeground => Utils.WindowFocus.IsProcessForeground(_entityProcess?.Id ?? 0);
+        // 繁中服分支：把同一輪的開場時間交給介面，僅跟隨目前連線的遊戲視窗。
+        internal int GameProcessId => _entityProcess?.Id ?? 0;
+        internal bool IsGameForeground => Utils.WindowFocus.IsProcessForeground(GameProcessId);
+        internal void ShowOpeningCountdown(OpeningCountdown countdown) => _ui?.ShowOpeningCountdown(countdown);
         internal bool CanRunDebug => PluginReady && !IsInitializing && !Disposed && !IsSwitchingTerritory
             && (FirewallEnabled || Configuration.DeveloperMode);
 

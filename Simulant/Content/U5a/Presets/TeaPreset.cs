@@ -411,7 +411,7 @@ namespace Simulant.Content.U5a.Presets
         protected static IEnumerable<SimOptionBase> CountdownOptions() => new SimOptionBase[]
         {
             new IntegerOption("Countdown", "開場倒數秒數", 0, 30, 0,
-                "開場前的倒數秒數，0 為不倒數。倒數以聊天訊息顯示，不是遊戲內建的倒數畫面。倒數期間隊友不會動手，首領在倒數結束後才開始普攻與讀條。"),
+                "開場前的倒數秒數，0 為不倒數。仿生石在遊戲視窗上方顯示本機倒數，保留聊天提示與音效。倒數期間隊友不會動手，首領在倒數結束後才開始普攻與讀條。"),
             new IntegerOption("CountdownSound", "倒數音效（每秒）", 12, 16, 0,
                 "最後 5 秒每秒播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
             new IntegerOption("StartSound", "倒數音效（開始與結束）", 4, 16, 0,
@@ -427,7 +427,7 @@ namespace Simulant.Content.U5a.Presets
                 return;
             var tick = CountdownSoundId;
             var start = StartSoundId;
-            ScheduleAtOrNow(-countdown, () => GameChat.SendEcho($"戰鬥開始倒數 {countdown} 秒。", start), "開場倒數");
+            ScheduleCountdownStart(countdown, start);
             for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
             {
                 var remaining = second;

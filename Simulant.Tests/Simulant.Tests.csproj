@@ -141,6 +141,7 @@
 		<Compile Include="..\Simulant\SimReplay\ReplayLibrary.cs" Link="Linked\ReplayLibrary.cs" />
 		<Compile Include="..\Simulant\Simulation\SegmentScope.cs" Link="Linked\SegmentScope.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduler.cs" Link="Linked\SimScheduler.cs" />
+		<Compile Include="..\Simulant\Simulation\Timeline\OpeningCountdown.cs" Link="Linked\OpeningCountdown.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduledAction.cs" Link="Linked\SimScheduledAction.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimTimeline.cs" Link="Linked\SimTimeline.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\SimMechanicFailedException.cs" Link="Linked\SimMechanicFailedException.cs" />
