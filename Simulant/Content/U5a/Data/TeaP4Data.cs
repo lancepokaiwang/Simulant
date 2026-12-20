@@ -642,17 +642,29 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>
-        /// 群體斷罪（β的分攤版）的站位〔自訂〕：記錄檔那一場是分散，沒有分攤的樣本。點名兩位誘導〔推論〕（未來裡 48A2 打的是兩位誘導），
-        /// 紫色四人與橘色四人各一組，站在拜火聖禮落點往中心 7 米、左右各 4.5 米（兩組相距 9 米），讀完再進月環。
-        /// 回傳（紫色組、橘色組）的位置。
+        /// 群體斷罪（β的分攤版）的站位：橘色（光，接觸）四人在北、紫色（暗，逃亡）四人在南各一組分攤，讀完再進月環。
+        /// 繁中服分支（2026-12-19，使用者回報兩組都在南邊並排；使用者：光組在北、暗組在南）：原本〔自訂〕兩組站在拜火聖禮落點往中心 7 米、
+        /// 左右各 4.5 米，位置跟著落點走、和分組無關，落點在南邊時兩組都在南邊並排。
+        /// 〔攻略：Elemental〕「Light players stack around mid and Dark players stack south」，方向一致；
+        /// 位置沿用這一隊平常制導的兩個分攤點〔記錄檔〕（<see cref="GuidanceNorthStack"/>、<see cref="GuidanceSouthStack"/>，相距 14.5 米）。
+        /// 光暗和顏色的對應〔遊戲資料〕：869 接觸保護命令、BEF 接觸禁止命令是橘色（光）；86B 逃亡監察命令、BF1 逃亡禁止命令是紫色（暗）。
+        /// 記錄檔那一場是分散，沒有分攤的樣本；點名兩位誘導〔推論〕（未來裡 48A2 打的是兩位誘導）。
         /// </summary>
-        internal static (Vector2 Purple, Vector2 Orange) BetaStackSpots(Vector2 donutLanding)
+        internal static readonly Vector2 BetaLightStack = GuidanceNorthStack, BetaDarkStack = GuidanceSouthStack;
+
+        /// <summary>β群體斷罪時這個分工要站的分攤點：紫色（偶數）在南、橘色（奇數）在北。</summary>
+        internal static Vector2 BetaGuidanceStackSpot(int betaRole) => IsPurple(betaRole) ? BetaDarkStack : BetaLightStack;
+
+        /// <summary>
+        /// 月環的聚集點：落點離中心超過 17 米時沿半徑往內收（月環內圈 6 米〔推論〕，收 2 米仍在內圈裡）。
+        /// 繁中服分支（2026-12-19）：從 TeaP4 搬到這裡，單元測試要檢查β分攤點走得到聚集點（內容沒有改）。
+        /// </summary>
+        internal static Vector2 DonutGatherPoint(Vector2 landing)
         {
-            var inward = Center - donutLanding;
-            inward = inward.LengthSquared() < 1e-4f ? new Vector2(0, -1) : Vector2.Normalize(inward);
-            var tangent = new Vector2(-inward.Y, inward.X);
-            var middle = donutLanding + inward * 7;
-            return (middle + tangent * 4.5f, middle - tangent * 4.5f);
+            const float limit = 17f;
+            var offset = landing - Center;
+            var distance = offset.Length();
+            return distance <= limit ? landing : Center + offset / distance * limit;
         }
 
         // ── 神聖大審判 ──
@@ -728,11 +740,13 @@ namespace Simulant.Content.U5a.Data
         internal const double PrisonModelAt = 363.14, PrisonCastAt = 365.15, PrisonCastSeconds = 41.7, PrisonHitAt = 407.14;
 
         /// <summary>
-        /// 〔記錄檔〕八個格子依序亮起（367.07 起每 5 秒），亮起 8.04 秒後把站在格子上的人凍結（時間停止＋808 狀態）：
-        /// 東北 H1、東 ST、東南 H2、南 MT、西南 D3、西 D1、西北 D2，最後北 D4 在時間牢獄命中時。
-        /// 格子的位置與順序只有一場記錄，照記錄固定〔推論〕。格子本身的模型見 <see cref="PrisonCageLayouts"/>。
+        /// 〔記錄檔〕八個格子依序亮起（367.07 起每 5 秒），亮起 8.04 秒後把站在格子上的人凍結（時間停止＋808 狀態），最後北格在時間牢獄命中時。
+        /// 每人站的格子（從東北順時針）：東北 H1、東 H2、東南 ST、南 MT、西南 D3、西 D4、西北 D1、北 D2。
+        /// 繁中服分支（2026-12-19，使用者指定 H1 H2 ST MT D3 D4 D1 D2）：〔攻略：MR、CGW〕輸出低的先進，補 → 坦 → 遠 → 近；
+        /// 〔FF Logs〕有 2 人以上被凍結的 7 場通關紀錄裡，6 場前兩個被凍結的都是補師。記錄檔第 6 次開怪那一隊的實際順序是 H1 ST H2 MT D3 D1 D2 D4，和攻略不同，
+        /// 原本照那一場固定。格子的位置照記錄，順序照攻略。格子本身的模型見 <see cref="PrisonCageLayouts"/>。
         /// </summary>
-        internal static readonly int[] PrisonOrder = { H1, ST, H2, MT, D3, D1, D2, D4 };
+        internal static readonly int[] PrisonOrder = { H1, H2, ST, MT, D3, D4, D1, D2 };
         internal static readonly Vector2[] PrisonCells =
         {
             new Vector2(108.57f, 92.09f), new Vector2(111.28f, 99.72f), new Vector2(108.72f, 108.26f), new Vector2(100.77f, 110.78f),
@@ -755,6 +769,16 @@ namespace Simulant.Content.U5a.Data
         internal const uint PrisonCageBase = 0x1EA1A1;
         internal static readonly uint[] PrisonCageLayouts = { 0x7C86C6, 0x7C86C8, 0x7C86C9, 0x7C86CA, 0x7C86CB, 0x7C86CC, 0x7C86CD, 0x7C86CE };
         /// <summary>
+        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：每個籠子 EObj 綁定的 bg.lgb 共享組（順序同 <see cref="PrisonCells"/>）。
+        /// 〔遊戲資料〕繁中服客戶端區域 887 的 planmap.lgb（圖層 LVD_gimmick_01）裡，0x7C86C6、0x7C86C8～0x7C86CE 這八個 EventObject 的
+        /// BoundInstanceId 依序是 bg.lgb（圖層 boss4）的共享組 0x7C5C3E～0x7C5C45（前七個是 sgbg_d2az_p4_cka0.sgb，北格是 ckb0）。
+        /// EObj 0x1EA1A1 沒有自己的模型（SgbPath 0），畫面上的籠子就是這些共享組。用途：生成封包的 GimmickId，
+        /// 以及 EObj 沒有綁定時直接播放共享組的時間軸。
+        /// </summary>
+        internal static readonly uint[] PrisonCageGroups = { 0x7C5C3E, 0x7C5C3F, 0x7C5C40, 0x7C5C41, 0x7C5C42, 0x7C5C43, 0x7C5C44, 0x7C5C45 };
+        /// <summary>〔遊戲資料〕和籠子同一個圖層（LVD_gimmick_01）的場地中心特效場地組（sgvf_d2az_b1745.sgb），作用未查證；只用來記錄診斷。</summary>
+        internal const uint PrisonCenterEffectGroup = 0x7D13FB;
+        /// <summary>
         /// 〔記錄檔〕籠子的動畫（ActorControl 019D 的兩個參數）：P4 開始前 (1, 2)、時空干涉結算 362.03 全部 (0x10, 0x20)、
         /// 格子亮起 (0x400, 0x840)、凍結 (0x1000, 0x2000)。北格沒有亮起，在時間牢獄命中後 408.26 才凍結。
         /// </summary>
@@ -762,8 +786,14 @@ namespace Simulant.Content.U5a.Data
         internal const ushort CageActiveState = 0x400, CageActiveMask = 0x840, CageFrozenState = 0x1000, CageFrozenMask = 0x2000;
         internal const double PrisonCagesShowAt = 362.03;
 
-        /// <summary>每個位子要站的格子（照記錄的分配）。</summary>
+        /// <summary>每個位子要站的格子（照 <see cref="PrisonOrder"/>：補 → 坦 → 遠 → 近）。</summary>
         internal static int PrisonCellOf(int slot) => Array.IndexOf(PrisonOrder, slot);
+
+        /// <summary>
+        /// 〔記錄檔〕格子凍結時附加的兩個狀態（都是 9999 秒）：時間停止 0x875（〔遊戲資料〕鎖移動、技能與操作）與 0x808（永久狀態，沒有鎖定）。
+        /// 繁中服分支（2026-12-19，使用者要求）：依輸出扣血時在時間切前打倒首領，這兩個狀態要從所有人身上移除〔自訂〕。
+        /// </summary>
+        internal static readonly ushort[] PrisonFreezeStatuses = { 0x875, 0x808 };
 
         // ── 未來觀測：「未來的自己」（影子）──
         // 繁中服分支（2026-12-18）：使用者回報影子沒有出現也沒有亂走。〔記錄檔〕影子是另外生成的戰鬥 NPC（BNpcBase 0x2C56、名稱 0x6C，

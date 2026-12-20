@@ -4,6 +4,7 @@ using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Game.Data;
+using Simulant.Game.FFCS.Client.LayoutEngine;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Mechanics;
@@ -15,6 +16,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using static Simulant.Content.U5a.Data.TeaP4Data;
+using NativeEventObject = Simulant.Game.FFCS.Client.Game.Object.EventObject;
+using NativeGameObject = Simulant.Game.FFCS.Client.Game.Object.GameObject;
 
 namespace Simulant.Content.U5a.Presets
 {
@@ -53,6 +56,11 @@ namespace Simulant.Content.U5a.Presets
         // 分身下達的靜止命令 0x49AC（行動命令是 0x49AB）、未來裡的分攤版制導 0x48A1 與 0x48A3（分散版是 0x48A0、0x48A2）。
         private const uint MotionFailId = 0x4880, FutureStill1Id = 0x4B0E, FutureStill2Id = 0x489A, StillIssuedId = 0x49AC;
         private const uint FutureStackId = 0x48A1, FutureStackBaitsId = 0x48A3;
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：β分身下達的分攤版制導 0x49AE（分散版 49AD〔記錄檔〕）。〔推論〕本機筆記照 cactbot 的觸發器正則推得，
+        /// 客戶端技能表有這一列（名稱「制導」）；沒有這一列時改放 49AD。
+        /// </summary>
+        private const uint StackGuidanceIssuedId = 0x49AE;
         /// <summary>〔記錄檔〕隊員連到未來的自己的連線（0062）、強制接近（001C）、禁止接近（001D）。</summary>
         private const uint FutureTether = 0x62, NearTether = 0x1C, FarTether = 0x1D;
         /// <summary>〔記錄檔〕時間牢獄凍結時附加的 808 狀態參數（格子 86、時間牢獄命中 95）。</summary>
@@ -99,16 +107,16 @@ namespace Simulant.Content.U5a.Presets
             "未來觀測α → 加重誅罰 → 未來觀測β → 加重誅罰 → 神聖大審判 → 加重誅罰 → 神聖大審判 → 時間牢獄（時間切）。" +
             "不勾「依輸出扣血」時首領血量照記錄檔播放，時間牢獄讀完時全滅（記錄那一場剩約 1.3%）。" +
             "勾選時改用 FF Logs 7 場通關紀錄（P4 陣亡不超過 1 人）的平均：沒有人失誤時約在時間牢獄讀條中（P4 第 380 秒，可選中後約 328 秒）打倒首領，" +
-            "本輪結束（之後的演出沒有資料）。你要打出你那個位置的份（通關紀錄裡同職能的平均），打不夠、時間牢獄讀完前沒打光就照時間切全滅。\n\n" +
+            "本輪結束（之後的演出沒有資料；打倒時解除所有人的時間停止，籠子回到待機，自訂）。你要打出你那個位置的份（通關紀錄裡同職能的平均），打不夠、時間牢獄讀完前沒打光就照時間切全滅。\n\n" +
             "站位（以場地北方為上）：\n" +
             "· 平常坦克在首領北邊、其他人在南邊。\n" +
             "· 終審判決：橘色誘導站北邊（離中心 14 米），紫色誘導站南邊，其他六人站在紫色誘導北邊 2 米；強制移動時橘色朝橘色誘導走、紫色背向紫色誘導走，都往北走 20 米。\n" +
             "· 制導：分散照記錄每人固定的位置；分攤是坦克與治療在北、DPS 在南，兩個點名在同一組時由編號較大的點名者和搭檔（MT↔D1、ST↔D2、H1↔D3、H2↔D4）交換。\n" +
             "· 未來觀測α：污名站在安全分身前面，其他人到對面；從場地南邊看，重罰三人在西、連帶與無在東（照記錄；「照攻略」時左右對調）。\n" +
             "· 未來觀測β：紫色誘導站東邊（離中心 17 米），橘色誘導站北偏西場邊，其他人站在紫色誘導西邊 1～2 米；強制移動後連帶分攤組在北，三位被跳的人在東、西、南的場邊；" +
-            "之後分散（或分攤），再全員進拜火聖禮分身的月環裡。\n" +
+            "之後分散（或分攤：橘色四人在北、紫色四人在南各一組），再全員進拜火聖禮分身的月環裡。\n" +
             "· 神聖大審判：先站在最後爆炸那一組的格子，第一組爆炸後走到隔壁第一組的格子，在那裡吃株連分攤。\n" +
-            "· 時間牢獄：照記錄每人站一個格子（東北 H1、東 ST、東南 H2、南 MT、西南 D3、西 D1、西北 D2、北 D4）。\n\n" +
+            "· 時間牢獄：每人站一個格子，照攻略補 → 坦 → 遠 → 近（東北 H1、東 H2、東南 ST、南 MT、西南 D3、西 D4、西北 D1、北 D2）。\n\n" +
             "判定：身上還有同種受傷加重（魔法或物理）時又被同種傷害打到會陣亡（〔記錄檔〕身上只有物理受傷加重時被魔法的個體斷罪打到沒有陣亡）；" +
             "第一次被不該打到的機制打到附加受傷加重與傷害降低；十字聖禮、神聖大審判的爆炸、拜火聖禮、靜止命令（還在移動）、碰到橘色誘導、誓約神判失敗直接陣亡；" +
             "非坦克吃到誅罰直接陣亡；連帶神判一人吃、株連少人、逃亡禁止命令離紫色誘導超過 30 米（推論）、誅罰後沒換坦被普攻打到也陣亡；" +
@@ -116,8 +124,8 @@ namespace Simulant.Content.U5a.Presets
             "提示：未來觀測裡會出現每個人的影子（未來的自己），照記錄的路線走動，預演結束前被未來的機制打死；分工與命令另外用默語告訴你（自訂）。\n\n" +
             "推論或自訂的部分：行動命令站著也會通過（照記錄，另有照攻略的選項）、強制移動用 5 秒走 20 米的直線近似、碰到橘色誘導的距離（1 米）、" +
             "誓約神判的距離（強制接近 5 米內、禁止接近 30 米以上）、拜火聖禮的內徑（6 米）、α的安全分身只在北偏東或北偏西、十字的順序、" +
-            "β分散時依月環位置旋轉站位、β的分攤版（記錄是分散）、神聖大審判走的格子、時間牢獄格子的順序（照記錄固定）、點名都是隨機。\n" +
-            "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用），首領普攻的傷害沒有計算（只用來判定誅罰後有沒有換坦）。";
+            "β分散時依月環位置旋轉站位、β的分攤版（記錄是分散）、神聖大審判走的格子、時間牢獄格子的順序（照攻略固定，記錄那一場不同）、點名都是隨機。\n" +
+            "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用；β分攤版的影子也照分散版走），首領普攻的傷害沒有計算（只用來判定誅罰後有沒有換坦）。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -171,6 +179,24 @@ namespace Simulant.Content.U5a.Presets
         private readonly EventObject[] _cages = new EventObject[PrisonCells.Length];
         /// <summary>籠子用的 EObj 槽位（0～39）〔自訂〕：避開其他副本常用的低號槽位。</summary>
         private const int CageEObjIndex = 30;
+        /// <summary>
+        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：每格的 EObj 是否已綁定到它的場地組（<see cref="CheckCageBinding"/> 確認）。
+        /// 沒有綁定的格子除了 019D 之外，另外直接播放場地組的時間軸（<see cref="PlayCageGroup"/>）。
+        /// </summary>
+        private readonly bool[] _cageBound = new bool[PrisonCells.Length];
+        /// <summary>「籠子出現」時由本預設啟用（SetActive(true)）的場地組；打倒首領、籠子回到待機時再關閉。</summary>
+        private readonly bool[] _cageActivated = new bool[PrisonCells.Length];
+        /// <summary>直接播放失敗已經記過警告的格子（之後同一格的失敗只記一般日誌，避免洗版）。</summary>
+        private readonly bool[] _cagePlayWarned = new bool[PrisonCells.Length];
+        /// <summary>每次生成籠子或停止時加一，舊的綁定檢查不再寫入結果。</summary>
+        private int _cageRound;
+        /// <summary>
+        /// GameObject+0x108：EObj 綁定的場地組（SharedGroupLayoutInstance*）。〔遊戲資料〕取自繁中服衛月附帶的 FFXIVClientStructs
+        /// （本專案的 GameObject 沒有宣告），客戶端改版後要重新核對；讀錯只影響「有沒有綁定」的判斷。
+        /// </summary>
+        private const int BoundSharedGroupOffset = 0x108;
+        /// <summary>生成後多久檢查綁定、每次改變籠子狀態後多久記錄播放狀態〔自訂〕。</summary>
+        private const double CageBindingCheckDelay = 0.5, CagePlaybackLogDelay = 0.3;
         private readonly Vector2?[] _motionSample = new Vector2?[PartySize];
         private readonly Vector2[] _home = new Vector2[PartySize];
         private readonly Vector2?[] _landing = new Vector2?[3];
@@ -208,6 +234,7 @@ namespace Simulant.Content.U5a.Presets
             _busterTarget = -1;
             _bindingTarget = -1;
             _busterVulnerable = -1;
+            ResetCageState();
         }
 
         protected override void PrepareActors(Action ready)
@@ -275,15 +302,10 @@ namespace Simulant.Content.U5a.Presets
                 Scene.PlayDeath(boss);
             }
             DamageMessage("【完美亞歷山大】在時間切之前打倒了！打倒之後的演出沒有資料，本輪在這裡結束。", echo: true);
+            // 繁中服分支（2026-12-19，使用者回報打倒首領後已經被關的人一直凍著）：要在 FinishPhase 之前
+            // （全程串接時 FinishPhase 會接著 EmbedStop → OnStop，籠子的參照會被清掉）。
+            ReleasePrison();
             FinishPhase();
-        }
-        /// <summary>月環的聚集點：落點離中心超過 17 米時沿半徑往內收（月環內圈 6 米〔推論〕，收 2 米仍在內圈裡）。</summary>
-        private static Vector2 DonutGatherPoint(Vector2 landing)
-        {
-            const float limit = 17f;
-            var offset = landing - Center;
-            var distance = offset.Length();
-            return distance <= limit ? landing : Center + offset / distance * limit;
         }
 
         private SimActor Clone(int index) => Actor(CloneKeys[index]);
@@ -1127,6 +1149,7 @@ namespace Simulant.Content.U5a.Presets
             _shadowRound++;
             Array.Clear(_shadows, 0, _shadows.Length);
             Array.Clear(_cages, 0, _cages.Length);
+            ResetCageState();
         }
 
         // ── 加重誅罰 ──
@@ -1313,7 +1336,9 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(BetaPairsAt, BetaPairsAndSolidarity, "誓約神判、連帶神判");
             timeline.At(BetaJumpAt, BetaJumps, "正義之躍");
             timeline.At(BetaJumpAt + 0.12, BetaGuidanceSpots, "到制導的位置");
-            timeline.At(BetaGuidanceEffectAt, () => SelfEffect(CloneAt(BetaClones, BetaGuidanceIssuer), ActionId.制導_49AD), "制導（分身）");
+            // 繁中服分支（2026-12-19）：分攤版改放 49AE（推論，見 StackGuidanceIssuedId）；原本兩種都放分散版的 49AD。
+            timeline.At(BetaGuidanceEffectAt, () => SelfEffect(CloneAt(BetaClones, BetaGuidanceIssuer),
+                _betaSpread || !ActionExists(StackGuidanceIssuedId) ? (uint)ActionId.制導_49AD : StackGuidanceIssuedId), "制導（分身）");
             timeline.At(BetaGuidanceAt, BetaGuidance, _betaSpread ? "個體斷罪" : "群體斷罪");
             timeline.At(BetaGuidanceAt + 0.1, () =>
             {
@@ -1353,7 +1378,10 @@ namespace Simulant.Content.U5a.Presets
         {
             if (Self < 0 || Self >= PartySize)
                 return;
-            Echo($"未來觀測β：你是「{BetaRoleName(_beta[Self])}」；之後是{(_betaSpread ? "個體斷罪（分散）" : "群體斷罪（紫色、橘色各一組分攤）")}；" +
+            // 繁中服分支（2026-12-19）：分攤版寫明橘色（光）在北、紫色（暗）在南，以及你在哪一組。
+            var stack = IsPurple(_beta[Self]) ? "你在南邊（紫色）那一組" : "你在北邊（橘色）那一組";
+            Echo($"未來觀測β：你是「{BetaRoleName(_beta[Self])}」；之後是" +
+                $"{(_betaSpread ? "個體斷罪（分散）" : $"群體斷罪（橘色（光）四人在北、紫色（暗）四人在南各一組分攤，{stack}）")}；" +
                 $"放拜火聖禮（月環）的是{CloneName(_donutJumper)}的分身。");
         }
 
@@ -1475,11 +1503,11 @@ namespace Simulant.Content.U5a.Presets
 
         private void BetaGuidanceSpots()
         {
-            var landing = DonutLanding();
-            var donutIndex = Array.IndexOf(BetaJumpers, _donutJumper);
-            var donutTarget = donutIndex >= 0 ? _jumpTarget[donutIndex] : -1;
             if (_betaSpread)
             {
+                var landing = DonutLanding();
+                var donutIndex = Array.IndexOf(BetaJumpers, _donutJumper);
+                var donutTarget = donutIndex >= 0 ? _jumpTarget[donutIndex] : -1;
                 var jumpPositions = new Dictionary<int, Vector2>();
                 foreach (var role in BetaJumpRoles)
                 {
@@ -1491,8 +1519,9 @@ namespace Simulant.Content.U5a.Presets
                 MoveAll(slot => Spot(spots[_beta[slot]], 0.4f), BetaGuidanceAt - 0.5, BetaGuidanceAt + 0.1, urgent: true);
                 return;
             }
-            var (purple, orange) = BetaStackSpots(landing);
-            MoveAll(slot => Spot(IsPurple(_beta[slot]) ? purple : orange, 0.7f), BetaGuidanceAt - 0.5, BetaGuidanceAt + 0.1, urgent: true);
+            // 繁中服分支（2026-12-19，使用者回報兩組都在南邊並排）：橘色（光）四人在北、紫色（暗）四人在南的固定分攤點（TeaP4Data.BetaGuidanceStackSpot）；
+            // 原本兩組站在拜火聖禮落點旁並排，位置跟著落點走。
+            MoveAll(slot => Spot(BetaGuidanceStackSpot(_beta[slot]), 0.7f), BetaGuidanceAt - 0.5, BetaGuidanceAt + 0.1, urgent: true);
         }
 
         private void BetaGuidance()
@@ -1592,6 +1621,10 @@ namespace Simulant.Content.U5a.Presets
             Setup(timeline, 0, SpawnCages, "時間牢獄的籠子（待機）");
             Setup(timeline, PrisonCagesShowAt, () =>
             {
+                // 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：出現前再確認一次綁定（決定要不要直接播放場地組），
+                // 場地組沒有啟用時先啟用〔推論〕（出生圈的程式用的是反向的 SetActive(false)）。
+                CheckCageBinding("籠子出現前");
+                ActivateCageGroups();
                 for (var cell = 0; cell < _cages.Length; cell++)
                     CageState(cell, CageShowState, CageShowMask);
             }, "時間牢獄的籠子出現");
@@ -1642,13 +1675,20 @@ namespace Simulant.Content.U5a.Presets
             }, "時間牢獄（時間切）");
         }
 
-        /// <summary>生成八個籠子（版面編號決定各自的位置，見 TeaP4Data.PrisonCageLayouts），先設成待機狀態。</summary>
+        /// <summary>
+        /// 生成八個籠子（版面編號決定各自的位置，見 TeaP4Data.PrisonCageLayouts），先設成待機狀態。
+        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：生成封包的 GimmickId 帶綁定的場地組；生成失敗的格子也照樣走直接播放場地組；
+        /// 0.5 秒後檢查綁定（<see cref="CheckCageBinding"/>）。
+        /// </summary>
         private void SpawnCages()
         {
+            var spawned = false;
             for (var cell = 0; cell < _cages.Length; cell++)
             {
                 if (_cages[cell] != null)
                     continue;
+                spawned = true;
+                _cageBound[cell] = false;
                 try
                 {
                     _cages[cell] = Scene.SpawnEObj(new EventObjectSpawnSpec
@@ -1658,38 +1698,378 @@ namespace Simulant.Content.U5a.Presets
                         LayoutId = PrisonCageLayouts[cell],
                         // 〔推論〕事件編號用絕亞的副本控制器（絕伊甸的場地物件也是這樣做）。
                         EventId = Scene.DirectorId,
+                        // 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：GimmickId 帶 EObj 綁定的場地組（原本是 0）。
+                        // 〔原作者〕上游提交 3947a4b 的 docs/NetworkEntities.md 記錄了伺服器生成出生圈 EObj 的封包（八份回放）：
+                        // GimmickId 都是綁定的場地組，例如絕亞 BaseId 2000182、LayoutId 0x7C1907、GimmickId 0x7C190B
+                        // （〔遊戲資料〕planmap.lgb 裡 0x7C1907 的 BoundInstanceId 正是 0x7C190B）。籠子的 BaseId 0x1EA1A1（2007457）
+                        // 和絕伊甸、絕神兵、絕龍詩出生圈的 EObj 是同一列（沒有自己的模型，靠綁定的場地組顯示）。
+                        // 籠子實際的生成封包沒有紀錄（ACT 記錄檔不記 GimmickId），照同類 EObj 推論〔推論〕。
+                        GimmickId = PrisonCageGroups[cell],
                         Pos = new Vector3(Center, 0),
                         Heading = 0,
                     });
                 }
                 catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
                 {
-                    _host.LogWarning($"時間牢獄：{PrisonCellNames[cell]}格的籠子生成失敗（{error.Message}）。");
-                    continue;
+                    _host.LogWarning($"時間牢獄：{PrisonCellNames[cell]}格的籠子生成失敗（{error.Message}），改用直接播放場地組。");
                 }
                 CageState(cell, CageIdleState, CageIdleMask);
             }
+            if (!spawned)
+                return;
+            var round = _cageRound;
+            Scheduler.ScheduleAfter(CageBindingCheckDelay, () =>
+            {
+                if (round == _cageRound)
+                    CheckCageBinding("生成後");
+            }, "時間牢獄：檢查籠子的綁定");
         }
 
+        /// <summary>
+        /// 改變一格籠子的狀態：照記錄送 019D 給 EObj。
+        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：EObj 沒有確認綁定到場地組時，另外直接播放場地組（<see cref="PlayCageGroup"/>）；
+        /// 0.3 秒後記錄場地組的播放狀態，分辨 019D 和直接播放有沒有效果。每一步失敗都只記警告，不影響機制。
+        /// </summary>
         private void CageState(int cell, ushort state, ushort mask)
         {
             var cage = _cages[cell];
             if (cage != null)
-                Scene.PlayEObjAnimation(cage, state, mask);
+            {
+                try
+                {
+                    Scene.PlayEObjAnimation(cage, state, mask);
+                }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    _host.LogWarning($"[籠子] {PrisonCellNames[cell]}格：送出 019D (0x{state:X}, 0x{mask:X}) 失敗（{error.Message}）。");
+                }
+            }
+            var bound = _cageBound[cell];
+            if (!bound)
+                PlayCageGroup(cell, mask);
+            var label = $"019D (0x{state:X}, 0x{mask:X})（{(bound ? "已綁定，只送 019D" : "019D＋直接播放")}）";
+            Scheduler.ScheduleAfter(CagePlaybackLogDelay, () => LogCagePlayback(cell, label), "時間牢獄：記錄籠子的播放狀態");
         }
 
-        /// <summary>〔記錄檔〕格子凍結站在上面的人：時間停止（875）＋808 狀態，都是 9999 秒。</summary>
+        /// <summary>
+        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：直接播放格子場地組的時間軸（019D 第二個參數的每個位元），
+        /// 用環境編輯器「場景動畫」同一個共用函式 EnvironmentService.ApplySceneAnimation（slot 為 null＝一般場地組）。
+        /// 〔推論〕019D 的第二個參數是要播放的時間軸遮罩（原作者異三角、P51 的用法，以及場地效果的播放遮罩）。每個位元是
+        /// SharedGroupLayoutInstance.TimelineIndices（16 格）的索引，和 SGB 裡時間軸名稱的順序無關；0x2000（第 13 位）也在 16 格內。
+        /// 包在 RunInFrame 裡（同 ZoneService.Spawn.cs 關閉出生圈），找場地組和播放在同一次影格鎖內；NativeCallScheduler.Execute 可以重入，
+        /// ApplySceneAnimation 裡的原生呼叫會直接執行。失敗只記警告（同一格第一次記警告，之後記一般日誌）。
+        /// </summary>
+        private void PlayCageGroup(int cell, ushort mask)
+        {
+            var groupId = PrisonCageGroups[cell];
+            var connection = GameInterop.Connection;
+            var environment = _host.EnvironmentService;
+            var played = false;
+            var reason = "場地組沒有載入或區域未就緒";
+            try
+            {
+                if (connection == null || environment == null)
+                    reason = "遊戲沒有連線";
+                else
+                    connection.RunInFrame(() => played = environment.TryReadCurrent(out var shown) && environment.ApplySceneAnimation(shown, null, groupId, mask));
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                reason = error.Message;
+            }
+            if (played)
+                return;
+            var message = $"[籠子] {PrisonCellNames[cell]}格：直接播放場地組 0x{groupId:X} 的時間軸 0x{mask:X} 失敗（{reason}）。";
+            if (_cagePlayWarned[cell])
+            {
+                _host.LogVerbose(message);
+                return;
+            }
+            _cagePlayWarned[cell] = true;
+            _host.LogWarning(message);
+        }
+
+        /// <summary>繁中服分支（2026-12-19）：記錄一格場地組目前的播放狀態（診斷用，只讀記憶體，同環境編輯器不包 RunInFrame）。</summary>
+        private void LogCagePlayback(int cell, string label)
+        {
+            var groupId = PrisonCageGroups[cell];
+            var prefix = $"[籠子] {PrisonCellNames[cell]}格 {label} 之後 0.3 秒：場地組 0x{groupId:X}";
+            try
+            {
+                var environment = _host.EnvironmentService;
+                var playback = environment != null && environment.TryReadCurrent(out var shown)
+                    ? environment.ReadSceneAnimationPlayback(shown, new (int?, uint)[] { (null, groupId) })
+                    : null;
+                var state = playback == null ? null : playback[0];
+                _host.LogVerbose(state.HasValue
+                    ? $"{prefix} 播放中 {MaskText(state.Value.Playing)}、最近啟動 {MaskText(state.Value.LastStarted)}。"
+                    : $"{prefix} 讀不到播放狀態（場地組沒有載入或區域未就緒）。");
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogVerbose($"{prefix} 讀取播放狀態失敗（{error.Message}）。");
+            }
+        }
+
+        private static string MaskText(ushort? mask) => mask.HasValue ? $"0x{mask.Value:X}" : "無";
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：檢查每個籠子 EObj 有沒有綁定到它的場地組，並記錄診斷，一次實測就能看出是
+        /// 沒有綁定、有綁定但狀態欄位是 0，還是時間軸遮罩不對。綁定的判斷：EObj 的 GameObject+0x108 等於依版面編號找到、
+        /// 屬於目前版面的場地組（找法同 ZoneService.Spawn.cs 的出生圈：LayoutWorld.GetLayoutInstance 加上 Layout 是 ActiveLayout 的檢查）。
+        /// 有綁定的格子之後只送 019D，其他格子另外直接播放場地組。在 RunInFrame 裡做；失敗只記警告。
+        /// </summary>
+        private void CheckCageBinding(string when)
+        {
+            var connection = GameInterop.Connection;
+            if (connection == null)
+            {
+                _host.LogWarning($"[籠子] {when}：遊戲沒有連線，無法檢查綁定（全部改用直接播放場地組）。");
+                return;
+            }
+            var round = _cageRound;
+            var results = new (bool Bound, string Line)[_cages.Length];
+            try
+            {
+                connection.RunInFrame(() =>
+                {
+                    var world = LayoutWorld.InstancePtrPtr == IntPtr.Zero ? default : LayoutWorld.Instance();
+                    var active = world.IsNull() ? default : world.ActiveLayout;
+                    for (var cell = 0; cell < results.Length; cell++)
+                        results[cell] = DescribeCage(cell, world, active);
+                });
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogWarning($"[籠子] {when}：檢查綁定失敗（{error.Message}），沿用上次的結果。");
+                return;
+            }
+            if (round != _cageRound)
+                return;
+            for (var cell = 0; cell < results.Length; cell++)
+            {
+                _cageBound[cell] = results[cell].Bound;
+                _host.LogVerbose($"[籠子] {when}：{results[cell].Line}");
+            }
+            LogCenterEffectPlayback(when);
+        }
+
+        /// <summary>一格籠子的綁定診斷（在 RunInFrame 裡呼叫）。讀不到的欄位寫進診斷，不丟例外。</summary>
+        private (bool Bound, string Line) DescribeCage(int cell, LayoutWorld world, LayoutManager active)
+        {
+            var name = PrisonCellNames[cell];
+            var groupId = PrisonCageGroups[cell];
+            try
+            {
+                var group = default(ILayoutInstance);
+                string groupText;
+                if (world.IsNull() || active.IsNull())
+                    groupText = "版面未就緒";
+                else
+                {
+                    group = world.GetLayoutInstance(InstanceType.SharedGroup, groupId);
+                    if (group.IsNull())
+                        groupText = "找不到";
+                    else if (group.Layout.Ptr != active.Ptr)
+                    {
+                        groupText = $"不屬於目前版面（位址 0x{group.Ptr.Hex()}）";
+                        group = default;
+                    }
+                    else
+                        groupText = $"位址 0x{group.Ptr.Hex()}、IsActive {group.IsActive}";
+                }
+
+                var cage = _cages[cell];
+                var boundPtr = IntPtr.Zero;
+                string cageText;
+                if (cage == null)
+                    cageText = "沒有 EObj";
+                else if (!cage.IsAlive)
+                    cageText = "EObj 已失效";
+                else
+                {
+                    var native = cage.Native;
+                    var eobj = cage.Address.As<NativeEventObject>();
+                    boundPtr = cage.Address.ReadPtr(BoundSharedGroupOffset);
+                    cageText = $"EObj 0x{cage.Id:X8}、槽位 {cage.Identity.Slot}、客戶端版面編號 0x{native.LayoutId.Get():X}（應為 0x{PrisonCageLayouts[cell]:X}）、" +
+                        $"GimmickId 0x{native.GimmickId.Get():X}、綁定場地組 0x{boundPtr.Hex()}、ExportedSG 0x{eobj.ExportedSGRowPtr.Get().Hex()}、" +
+                        $"SharedTimelineState 0x{eobj.SharedTimelineState.Get():X}、SharedGroupState 0x{eobj.SharedGroupState.Get():X}、" +
+                        $"IsSharedGroupLoaded {SharedGroupLoadedText(native)}";
+                }
+
+                var bound = boundPtr != IntPtr.Zero && !group.IsNull() && boundPtr == group.Ptr;
+                var match = cage == null || !cage.IsAlive ? "沒有 EObj"
+                    : group.IsNull() ? "場地組找不到"
+                    : boundPtr == IntPtr.Zero ? "沒有綁定"
+                    : bound ? "一致" : "不一致";
+                return (bound, $"{name}格：{cageText}／場地組 0x{groupId:X}：{groupText}；綁定：{match} → {(bound ? "只送 019D" : "019D＋直接播放場地組")}。");
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                return (false, $"{name}格：讀取失敗（{error.Message}）→ 019D＋直接播放場地組。");
+            }
+        }
+
+        /// <summary>
+        /// EObj 綁定的場地組載入了沒有（GameObject.IsSharedGroupLoaded）。簽章在繁中服沒有定位或呼叫失敗時寫「未定位」。
+        /// 原作者曾在出生圈 EObj 剛生成、還沒綁定時每 50 毫秒呼叫一次（上游提交 3947a4b），對還沒綁定的 EObj 呼叫是安全的。
+        /// </summary>
+        private static string SharedGroupLoadedText(NativeGameObject native)
+        {
+            if (NativeGameObject.IsSharedGroupLoadedFuncPtr == IntPtr.Zero)
+                return "未定位";
+            try
+            {
+                return native.IsSharedGroupLoaded() ? "是" : "否";
+            }
+            catch (Exception error)
+            {
+                return $"未定位（{error.Message}）";
+            }
+        }
+
+        /// <summary>
+        /// 〔遊戲資料〕和籠子同一個圖層（planmap.lgb LVD_gimmick_01）的場地中心特效場地組 0x7D13FB（sgvf_d2az_b1745.sgb），作用未查證〔推論：可能和時間牢獄的演出有關〕；
+        /// 綁定檢查時順便記下它的播放狀態（只讀記憶體）。
+        /// </summary>
+        private void LogCenterEffectPlayback(string when)
+        {
+            try
+            {
+                var environment = _host.EnvironmentService;
+                var playback = environment != null && environment.TryReadCurrent(out var shown)
+                    ? environment.ReadSceneAnimationPlayback(shown, new (int?, uint)[] { (null, PrisonCenterEffectGroup) })
+                    : null;
+                var state = playback == null ? null : playback[0];
+                _host.LogVerbose(state.HasValue
+                    ? $"[籠子] {when}：場地中心的特效場地組 0x{PrisonCenterEffectGroup:X} 播放中 {MaskText(state.Value.Playing)}、最近啟動 {MaskText(state.Value.LastStarted)}。"
+                    : $"[籠子] {when}：場地中心的特效場地組 0x{PrisonCenterEffectGroup:X} 讀不到播放狀態（沒有載入）。");
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogVerbose($"[籠子] {when}：讀取場地中心特效場地組的播放狀態失敗（{error.Message}）。");
+            }
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：籠子出現時，場地組存在但沒有啟用（ILayoutInstance.IsActive 為 false）就啟用〔推論〕；
+        /// active 為 false 時（打倒首領、籠子回到待機）只關閉出現時由本預設啟用的場地組。
+        /// 找法同 ZoneService.Spawn.cs 的出生圈（依版面編號找、屬於目前版面才動），在 RunInFrame 裡做；有改的格子記日誌，失敗只記警告。
+        /// </summary>
+        private void SetCageGroupsActive(bool active)
+        {
+            var connection = GameInterop.Connection;
+            if (connection == null || !active && !_cageActivated.Any(activated => activated))
+                return;
+            var changed = new List<int>();
+            try
+            {
+                connection.RunInFrame(() =>
+                {
+                    if (LayoutWorld.InstancePtrPtr == IntPtr.Zero)
+                        return;
+                    var world = LayoutWorld.Instance();
+                    var layout = world.IsNull() ? default : world.ActiveLayout;
+                    if (layout.IsNull())
+                        return;
+                    for (var cell = 0; cell < PrisonCageGroups.Length; cell++)
+                    {
+                        if (!active && !_cageActivated[cell])
+                            continue;
+                        var group = world.GetLayoutInstance(InstanceType.SharedGroup, PrisonCageGroups[cell]);
+                        if (group.IsNull() || group.Layout.Ptr != layout.Ptr || group.IsActive == active)
+                            continue;
+                        group.SetActive(active);
+                        changed.Add(cell);
+                    }
+                });
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogWarning($"[籠子] {(active ? "啟用" : "關閉")}場地組失敗（{error.Message}）。");
+            }
+            foreach (var cell in changed)
+                _cageActivated[cell] = active;
+            if (changed.Count == 0)
+                return;
+            var names = string.Join("、", changed.Select(cell => $"{PrisonCellNames[cell]}格 0x{PrisonCageGroups[cell]:X}"));
+            _host.LogVerbose(active
+                ? $"[籠子] 場地組原本沒有啟用，已啟用：{names}。"
+                : $"[籠子] 籠子回到待機，關閉出現時啟用的場地組：{names}。");
+        }
+
+        private void ActivateCageGroups() => SetCageGroupsActive(true);
+
+        /// <summary>每輪開始與停止時清掉籠子的綁定與啟用紀錄；舊的綁定檢查不再寫入。</summary>
+        private void ResetCageState()
+        {
+            _cageRound++;
+            Array.Clear(_cageBound, 0, _cageBound.Length);
+            Array.Clear(_cageActivated, 0, _cageActivated.Length);
+            Array.Clear(_cagePlayWarned, 0, _cagePlayWarned.Length);
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19，使用者回報打倒首領後已經被關的人一直凍著；使用者選「籠子回到待機並解除凍結」）〔自訂〕：
+        /// 依輸出扣血時在時間切前打倒首領，移除所有人的時間停止（875）與 808（<see cref="PrisonFreezeStatuses"/>；〔遊戲資料〕875 鎖移動、技能與操作，
+        /// 移除後移動限制跟著解除，做法同「擊倒解除」）；籠子還原成出現前的待機狀態 (1, 2)，走和平常一樣的路（有綁定送 019D，沒有綁定另外直接播放場地組），
+        /// 出現時由本預設啟用的場地組再關閉。實戰打倒之後的演出沒有資料（〔FF Logs〕通關紀錄在打倒那一刻就結束）。示範模式下替身一樣解除。
+        /// 「照記錄」時血量不會歸零，不會走到這裡。
+        /// </summary>
+        private void ReleasePrison()
+        {
+            var released = new List<int>();
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+            {
+                try
+                {
+                    if (Member(slot).IsActive && Member(slot).Entity.HasStatus(StatusId.時間停止_875))
+                        released.Add(slot);
+                }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    _host.LogWarning($"{Roles[slot]} 讀取時間停止失敗：{error.Message}");
+                }
+                // 同「擊倒解除」不管身上有沒有都移除；本機角色的移動限制函式沒有定位時可能失敗，只記警告。
+                foreach (var status in PrisonFreezeStatuses)
+                {
+                    try
+                    {
+                        ClearStatus(slot, (StatusId)status);
+                    }
+                    catch (Exception error) when (!(error is SimMechanicFailedException))
+                    {
+                        _host.LogWarning($"{Roles[slot]} 移除狀態 {status:X} 失敗：{error.Message}");
+                    }
+                }
+            }
+            if (released.Count > 0)
+                Echo($"時間牢獄：首領已打倒，解除 {string.Join("、", released.Select(slot => Roles[slot]))} 的時間停止。");
+            // 籠子還沒出現（時空干涉結算前打倒）時已經是待機，不用還原。
+            if (Now < PrisonCagesShowAt)
+                return;
+            for (var cell = 0; cell < _cages.Length; cell++)
+                CageState(cell, CageIdleState, CageIdleMask);
+            SetCageGroupsActive(false);
+        }
+
+        /// <summary>
+        /// 〔記錄檔〕格子凍結站在上面的人：時間停止（875）＋808 狀態，都是 9999 秒（同 <see cref="PrisonFreezeStatuses"/>，打倒首領時由
+        /// <see cref="ReleasePrison"/> 移除）。
+        /// </summary>
         private void FreezeCell(int cell, ushort param)
         {
+            // 繁中服分支（2026-12-19，使用者回報打倒首領後還有人被凍住）：首領已被打倒時不再凍結任何人，空格也不判無期監禁
+            // （打倒後的節點已經由 Guard 擋住，這裡是保險）。原本只有空格的分支有這個檢查。
+            if (_health != null && _health.Zeroed)
+                return;
             var position = PrisonCells[cell];
             var inside = AliveSlots.Where(slot => Vector2.Distance(Member(slot).JudgementPosition, position) <= PrisonCellRadius)
                 .OrderBy(slot => Vector2.Distance(Member(slot).JudgementPosition, position)).ToArray();
             if (inside.Length == 0)
             {
-                // 牢籠落下時範圍內沒有人 → 無期監禁，全員團滅〔攻略：灰機、MR、CGW〕。首領已被打倒時不判。
-                // 繁中服分支（2026-12-19，稽核）：原本空格不處理，要等時間牢獄讀完才全滅；中途打倒首領時空格不會全滅。
-                if (_health != null && _health.Zeroed)
-                    return;
+                // 牢籠落下時範圍內沒有人 → 無期監禁，全員團滅〔攻略：灰機、MR、CGW〕。
+                // 繁中服分支（2026-12-19，稽核）：原本空格不處理，要等時間牢獄讀完才全滅。
                 var owner = cell < PrisonOrder.Length ? PrisonOrder[cell] : -1;
                 var offenders = owner >= 0 ? new[] { owner } : Array.Empty<int>();
                 Report(MechanicError.Rule("無期監禁", offenders, $"時間牢獄的{PrisonCellNames[cell]}格落下時沒有人在裡面。").WithAttribution(offenders));

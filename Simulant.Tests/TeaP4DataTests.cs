@@ -307,15 +307,53 @@ namespace Simulant.Tests
             }
         }
 
+        /// <summary>模擬隊員的跑速（米／秒，同其他階段的 RunSpeed）。</summary>
+        private const float RunSpeed = 6;
+
         [Fact]
         public void Beta_stack_groups_are_apart_and_inside()
         {
-            foreach (var role in BetaJumpRoles)
+            // 繁中服分支（2026-12-19，使用者）：橘色（光）組在北、紫色（暗）組在南。
+            Assert.True(BetaLightStack.Y < Center.Y, $"光組在 {BetaLightStack}");
+            Assert.True(BetaDarkStack.Y > Center.Y, $"暗組在 {BetaDarkStack}");
+            for (var role = 0; role < PartySize; role++)
+                Assert.Equal(IsPurple(role) ? BetaDarkStack : BetaLightStack, BetaGuidanceStackSpot(role));
+            // 每一組的人（站在分攤點 0.7 米內）都在另一組的分攤圈外。
+            Assert.True(Vector2.Distance(BetaLightStack, BetaDarkStack) > GuidanceRadius + 2 * 0.7f);
+            Assert.True(InsideArena(BetaLightStack) && InsideArena(BetaDarkStack));
+
+            // 正義之躍之後（到制導位置的指令在 BetaJumpAt＋0.12）要在群體斷罪前 0.5 秒走到自己那一組的分攤點。
+            var toStack = (float)(BetaGuidanceAt - 0.5 - (BetaJumpAt + 0.12)) * RunSpeed;
+            for (var role = 0; role < PartySize; role++)
             {
-                var (purple, orange) = BetaStackSpots(BetaAfterMarchSpot(role));
-                Assert.True(Vector2.Distance(purple, orange) > GuidanceRadius + 1.4f);
-                Assert.True(InsideArena(purple) && InsideArena(orange));
+                var distance = Vector2.Distance(BetaAfterMarchSpot(role), BetaGuidanceStackSpot(role)) + 0.7f;
+                Assert.True(distance <= toStack, $"分工 {role} 要走 {distance:0.0} 米（{toStack:0.0} 米內）");
             }
+
+            // 群體斷罪後（進月環的指令在 +0.1）要在拜火聖禮前 0.4 秒走到月環的聚集點：分身可能落在三位被跳的人身上，或沒有目標時的未來位置。
+            var toDonut = (float)(BetaDonutAt - 0.4 - (BetaGuidanceAt + 0.1)) * RunSpeed;
+            var landings = BetaJumpRoles.Select(BetaAfterMarchSpot).Concat(BetaJumpers.Select(BetaFutureDonutSpot));
+            foreach (var landing in landings)
+            {
+                var gather = DonutGatherPoint(landing);
+                Assert.True(InsideArena(gather));
+                foreach (var stack in new[] { BetaLightStack, BetaDarkStack })
+                {
+                    var distance = Vector2.Distance(stack, gather) + 0.7f + 1.5f;
+                    Assert.True(distance <= toDonut, $"從 {stack} 到聚集點 {gather} 要走 {distance:0.0} 米（{toDonut:0.0} 米內）");
+                }
+            }
+        }
+
+        [Fact]
+        public void Donut_gather_point_stays_inside_the_donut()
+        {
+            // 落點在 17 米內不動；在場邊時沿半徑往內收到 17 米，仍在月環內圈（6 米）裡。
+            AssertNear(new Vector2(110, 100), DonutGatherPoint(new Vector2(110, 100)), 0.001f);
+            var edge = new Vector2(100.5f, 118.5f);
+            var gather = DonutGatherPoint(edge);
+            Assert.Equal(17, Vector2.Distance(gather, Center), 3);
+            Assert.True(Vector2.Distance(gather, edge) + 1.5f < DonutInner);
         }
 
         [Fact]
@@ -371,7 +409,7 @@ namespace Simulant.Tests
         // ── 時間牢獄 ──
 
         [Fact]
-        public void Prison_cells_follow_the_record()
+        public void Prison_cells_follow_the_strategy()
         {
             Assert.Equal(Enumerable.Range(0, PartySize), PrisonOrder.OrderBy(x => x));
             Assert.Equal(PartySize, PrisonCells.Length);
@@ -383,9 +421,38 @@ namespace Simulant.Tests
             for (var i = 0; i < PrisonFreezeAt.Length; i++)
                 Assert.InRange(PrisonFreezeAt[i] - PrisonActivateAt[i], 8.0, 8.05);
             Assert.True(PrisonFreezeAt.Last() < PrisonHitAt);
-            // 〔記錄檔〕東北 H1 先、北 D4 最後。
+            // 繁中服分支（2026-12-19，使用者指定）〔攻略：MR、CGW〕補 → 坦 → 遠 → 近：
+            // 東北 H1、東 H2、東南 ST、南 MT、西南 D3、西 D4、西北 D1、北 D2（記錄那一場是 H1 ST H2 MT D3 D1 D2 D4）。
+            Assert.Equal(new[] { H1, H2, ST, MT, D3, D4, D1, D2 }, PrisonOrder);
             Assert.Equal(0, PrisonCellOf(H1));
-            Assert.Equal(7, PrisonCellOf(D4));
+            Assert.Equal(1, PrisonCellOf(H2));
+            Assert.Equal(2, PrisonCellOf(ST));
+            Assert.Equal(3, PrisonCellOf(MT));
+            Assert.Equal(4, PrisonCellOf(D3));
+            Assert.Equal(5, PrisonCellOf(D4));
+            Assert.Equal(6, PrisonCellOf(D1));
+            Assert.Equal(7, PrisonCellOf(D2));
+        }
+
+        [Fact]
+        public void Prison_cages_bind_to_their_shared_groups()
+        {
+            // 〔遊戲資料〕八個籠子 EObj 依序綁到 bg.lgb boss4 的共享組 0x7C5C3E～0x7C5C45（順序同格子）。
+            Assert.Equal(PrisonCells.Length, PrisonCageLayouts.Length);
+            Assert.Equal(PrisonCells.Length, PrisonCageGroups.Length);
+            for (var cell = 0; cell < PrisonCageGroups.Length; cell++)
+                Assert.Equal(0x7C5C3Eu + (uint)cell, PrisonCageGroups[cell]);
+            Assert.Equal(PrisonCageLayouts.Length, PrisonCageLayouts.Distinct().Count());
+            Assert.DoesNotContain(PrisonCenterEffectGroup, PrisonCageGroups);
+        }
+
+        [Fact]
+        public void Prison_freeze_statuses_are_time_stop_and_808()
+        {
+            // 〔記錄檔〕凍結時附加時間停止（0x875）與 0x808；打倒首領時兩個都要移除。
+            Assert.Equal(2, PrisonFreezeStatuses.Length);
+            Assert.Contains((ushort)0x875, PrisonFreezeStatuses);
+            Assert.Contains((ushort)0x808, PrisonFreezeStatuses);
         }
 
         // ── 時間 ──
