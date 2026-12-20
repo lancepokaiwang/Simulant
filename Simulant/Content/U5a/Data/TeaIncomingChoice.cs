@@ -11,6 +11,9 @@
 // 照持續時間還沒到期的不補（打破的護盾不會被補成滿的，PlaceCarried、PlacedUntil、CarriedOnlyIfMissing）；持續傷害以狀態為唯一依據（DotHeld）。
 // 繁中服分支（2026-12-19，P2 審查修正）：招式的比例先查階段專用的（TryGetAbility、TeaIncomingData.SegmentAbilities：超級跳躍在 P2 由非坦克引導，
 // 坦克值不能借 P3 坦克引導的量）。拿掉 HelperReadsBothBosses：P2 看不見的輔助角色只讀殘暴正義號身上的〔FF Logs 驗證，見 TeaPreset.IncomingHit〕。
+// 繁中服分支（2026-12-20，整合；離線存活推算 TeaIncomingSurvival 找到的問題）：出招前的血量（FindHpCheckpoint、HpCheckpointFraction、
+// HpCheckpointHealer、HpCheckpointTopUp）。模擬的分配（號碼、判決、分工）是隨機的，紀錄的治療補的是「那一場」被打的人；模擬裡被打的是別人時，
+// 被打的人補不滿，下一個全體攻擊（P3 淨化射線：非坦克未減傷約 0.9 倍血量，15 場結算前幾乎都滿血）就死（配置 B、C、D 的 P3 在部分號碼下，全程時再連帶到 P4）。
 using System;
 using System.Linq;
 using Simulant.Content.U7a.Data;
@@ -211,6 +214,59 @@ namespace Simulant.Content.U5a.Data
             if (TeaIncomingData.SegmentAbilities.TryGetValue(segment, out var overrides) && overrides.TryGetValue(abilityId, out ability))
                 return true;
             return TeaIncomingData.Abilities.TryGetValue(abilityId, out ability);
+        }
+
+        /// <summary>模擬的一招和紀錄的同一招相差在這麼多秒內才算同一下（取最近的一下）〔自訂〕。P2～P4 的時間軸照紀錄的秒數排（P3 核對過，差約 0.3 秒內）。</summary>
+        internal const double HpCheckpointWindow = 2.0;
+
+        /// <summary>
+        /// 出招前的血量：list（TeaIncomingData.HpCheckpoints，依時間排序）裡和 ability 同一招、段落時間和 at 最接近而且相差不超過
+        /// <see cref="HpCheckpointWindow"/> 秒的那一下；沒有時 null（P1、資料裡沒有這一招、紀錄那一場沒打到）。
+        /// </summary>
+        internal static TeaHpCheckpoint? FindHpCheckpoint(TeaHpCheckpoint[] list, uint ability, double at)
+        {
+            if (list == null)
+                return null;
+            TeaHpCheckpoint? best = null;
+            var bestGap = double.MaxValue;
+            foreach (var checkpoint in list)
+            {
+                if (checkpoint.Ability != ability)
+                    continue;
+                var gap = Math.Abs(checkpoint.At - at);
+                if (gap <= HpCheckpointWindow && gap < bestGap)
+                {
+                    best = checkpoint;
+                    bestGap = gap;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// slot 被這一下打到之前要有的血量比例：坦克（位置 0、1）用 Tank、其他用 NonTank；紀錄那一下沒有打到這一類（NaN）時用另一類的，
+        /// 兩類都沒有時 NaN（不補）。
+        /// </summary>
+        internal static double HpCheckpointFraction(TeaHpCheckpoint checkpoint, int slot)
+        {
+            var own = slot == 0 || slot == 1 ? checkpoint.Tank : checkpoint.NonTank;
+            var other = slot == 0 || slot == 1 ? checkpoint.NonTank : checkpoint.Tank;
+            return double.IsNaN(own) ? other : own;
+        }
+
+        /// <summary>
+        /// 出招前補 slot 的假補師：MT、H1、D1、D3（位置 0、2、4、6）由 H1（2）補，ST、H2、D2、D4 由 H2（3）補〔自訂，同絕伊甸的兩組〕。
+        /// 這位補師陣亡、或是練習者本人（不是示範模式，IncomingTopUp.Acts）時不補：你練補師時，你那一組要自己補。
+        /// </summary>
+        internal static int HpCheckpointHealer(int slot) => slot % 2 == 0 ? 2 : 3;
+
+        /// <summary>出招前要補多少：補到 fraction × maxHp（四捨五入），已經有這麼多（或 fraction 是 NaN）時 0。只補不扣。</summary>
+        internal static double HpCheckpointTopUp(double hp, double maxHp, double fraction)
+        {
+            if (double.IsNaN(fraction) || maxHp <= 0)
+                return 0;
+            var target = Math.Round(Math.Min(1, Math.Max(0, fraction)) * maxHp);
+            return Math.Max(0, target - hp);
         }
 
         /// <summary>持續傷害每一跳的間隔（秒）。〔FF Logs〕非最終審判的持續傷害每 3 秒一跳。</summary>

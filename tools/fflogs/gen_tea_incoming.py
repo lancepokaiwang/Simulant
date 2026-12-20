@@ -113,10 +113,18 @@
 #     配置 C 那一場第 3 次和模擬一樣是兩位坦克一起分攤（不用借），MT（戰士）吃誅罰時只開了復仇，紀錄裡當場陣亡〔FF Logs〕；
 #     模擬多了假補師補坦克（每 1.25 秒最多 20%），離線推算（審查用，不在這個檔案）三下後約剩 40%、誅罰前補滿、誅罰後約剩 18%，
 #     所以不另外加減傷〔推論〕。練習者是補師（非示範）時只剩一位假補師，要自己補。
-#   陣亡的空窗（審查修正 2026-12-20，只做 P4）〔FF Logs〕〔推論〕：紀錄裡陣亡到復活（衰弱或瀕死附加）之間，那個人沒有收到任何治療與狀態，
+#   陣亡的空窗（審查修正 2026-12-20；整合時改成 P2～P4 都做，原本只做 P4）〔FF Logs〕〔推論〕：紀錄裡陣亡到復活（衰弱或瀕死附加）之間，那個人沒有收到任何治療與狀態，
 #     模擬裡他沒死，接下來的機制照樣打他。這段時間裡同一來源、同一技能在 DEAD_HEAL_GAP 秒內補了至少 DEAD_MIN_OTHERS 位其他隊員的全體治療，
 #     照那幾位的中位數比例（× 他的血量上限）補給他；同一來源、同一狀態在 DEAD_STATUS_GAP 秒內給了至少 DEAD_MIN_OTHERS 位的，也給他一份
 #     （秒數取中位數，護盾量取有紀錄的中位數，沒有時 0＝用 ShieldSize）。單體治療不補（不知道當時會補誰）。
+#     繁中服分支（2026-12-20，整合）：離線存活推算（TeaIncomingSurvival）找到 P3 也有：配置 B 那一場 MT 133.17～140.23、配置 C 那一場 D1 174.89～181.43
+#     （淨化射線前沒人補他，模擬裡他沒死、照樣吃淨化射線）；P2（配置 D 的 H1）也一樣處理。P1 不做：P1 的資料維持延伸之前的版本
+#     （TeaIncomingDataTests.P1PlansUnchangedApartFromIcons；配置 A 那一場 D3 在 P1A 45.81～54.32 陣亡，沒有這一步離線推算也活得下來）。
+#   出招前的血量（HpCheckpoints，繁中服分支 2026-12-20，整合）〔FF Logs〕〔自訂〕：P2～P4 每一場每一招（不含普攻）結算前被打到的人的血量比例，
+#     坦克、非坦克各取中位數（HP_CHECKPOINT_GAP 秒內同一招算同一下；血量＝傷害事件的 hitPoints ＋ 這一下扣的 − 溢出，事件時間用 calculateddamage）。
+#     執行時同一招打到人之前，假補師把被打到的人補到這個比例（TeaPreset.ApplyHpCheckpoints）。原因：模擬的分配（號碼、判決、分工）是隨機的，
+#     紀錄的治療補的是那一場被打的人；離線推算裡配置 B、C、D 的 P3 在部分號碼下，次元斷絕被打的人到淨化射線（非坦克未減傷約 0.9 倍血量、
+#     15 場結算前幾乎都滿血）還沒補滿就陣亡。只補不扣，只在紀錄那一下的血量比模擬高時補。P1 不做（P1 綁定出招次數、和紀錄的秒數不一定對得上）。
 #   出招計數與綁定：P2～P4 先不產生（HitStarts 空），一律照紀錄的時間放。
 import json, glob, collections, os, sys, statistics, bisect, math
 
@@ -1781,7 +1789,7 @@ O = ['// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通�
          SIM_P2_LEN, SIM_P3_LEN),
      '// P3：殘暴正義號不可選中 + %.1f 秒與至尊亞歷山大不可選中 − %.1f 秒較晚的那一個之後）從段尾倒算；之前以零點起算，對到模擬段尾那一小段的項目不收。' % (
          P3_TAIL_AFTER_BRUTE, P3_TAIL_BEFORE_PRIME),
-     'using System.Collections.Generic;', 'using Simulant.Content.U7a.Data;', 'using Simulant.Simulation.Incoming;', '',
+     'using System;', 'using System.Collections.Generic;', 'using Simulant.Content.U7a.Data;', 'using Simulant.Simulation.Incoming;', '',
      'namespace Simulant.Content.U5a.Data', '{',
      '    /// <summary>絕亞 P1～P4 的首領傷害資料（繁中服分支新增）。型別見 TeaIncomingTypes.cs 與 U7a 的 FruIncomingTypes.cs。</summary>',
      '    internal static class TeaIncomingData', '    {',
@@ -2118,8 +2126,63 @@ def fill_dead(name, LU, seg):
             seg, name, SN0[d], t0, t1, len(add_S), len(add_H), sum(h[3] for h in add_H) / LU['maxhp'][d]))
 
 
+DEAD_FILL_SEGS = ['P2', 'P3', 'P4']   # 見檔頭〈陣亡的空窗〉
+
 for name, LU in LINEUPS.items():
-    fill_dead(name, LU, 'P4')
+    for seg in DEAD_FILL_SEGS:
+        fill_dead(name, LU, seg)
+
+# ── 出招前的血量（見檔頭〈出招前的血量〉）〔FF Logs〕〔自訂〕 ──
+HP_CHECKPOINT_SEGS = ['P2', 'P3', 'P4']
+HP_CHECKPOINT_GAP = 1.0   # 同一招在這麼多秒內打到的算同一下〔自訂〕
+
+
+def hp_checkpoints(LU, seg):
+    """一組配置那一場 seg 這一段每一招（不含普攻）每一下結算前的血量比例：[(技能, 段落時間, 坦克中位數或 None, 非坦克中位數或 None)]，依時間排序。"""
+    R = LU['R']
+    SL = {a: i for i, a in enumerate(R.slots())}
+    want = set(PHASE_ABILITIES[PHASE_OF[seg]]) - set(AUTOS[seg]) - set(PHASE_EXCLUDED[PHASE_OF[seg]])
+    rows = []
+    for e in R.ev:
+        if e['type'] != 'damage' or e.get('tick') or e.get('targetID') not in SL or R.player_src(e.get('sourceID')) is not None:
+            continue
+        if e.get('abilityGameID') not in want:
+            continue
+        ef = R.eff(e)
+        if R.seg_of(e, ef) != seg:
+            continue
+        f = R.F(e, ef)
+        if R.dropped(f, seg):
+            continue
+        t = R.Tm(f, seg)
+        if not 0 <= t <= R.span[seg]:
+            continue
+        tr = e.get('targetResources', {})
+        mx = tr.get('maxHitPoints')
+        if not mx:
+            continue
+        pre = (tr.get('hitPoints', 0) + e.get('amount', 0) - e.get('overkill', 0)) / mx
+        rows.append((e['abilityGameID'], t, SL[e['targetID']], max(0.0, min(1.0, pre))))
+    rows.sort(key=lambda r: (r[0], r[1]))
+    inst = []
+    for r in rows:
+        if inst and inst[-1]['a'] == r[0] and r[1] - inst[-1]['last'] <= HP_CHECKPOINT_GAP:
+            inst[-1]['rows'].append(r)
+            inst[-1]['last'] = r[1]
+        else:
+            inst.append({'a': r[0], 'at': r[1], 'last': r[1], 'rows': [r]})
+    out = []
+    for x in inst:
+        tk = [r[3] for r in x['rows'] if r[2] < 2]
+        nt = [r[3] for r in x['rows'] if r[2] >= 2]
+        out.append((x['a'], x['at'], statistics.median(tk) if tk else None, statistics.median(nt) if nt else None))
+    out.sort(key=lambda c: (c[1], c[0]))
+    return out
+
+
+for name, LU in LINEUPS.items():
+    LU['hp'] = {seg: hp_checkpoints(LU, seg) for seg in HP_CHECKPOINT_SEGS}
+    err('// 出招前的血量：配置 %s %s' % (name, '、'.join('%s %d 下' % (seg, len(LU['hp'][seg])) for seg in HP_CHECKPOINT_SEGS)))
 
 SEG_TARGET = {
     'A': 'Target −1＝P1 的敵人（活水、手、人偶、巡航驅逐者）',
@@ -2204,6 +2267,34 @@ for name, LU in LINEUPS.items():
 O += ['        };', '',
       '        /// <summary>這一段計畫的狀態裡，前幾項是零點時已生效的（見 carriedCount）；不是這個檔案的段落時 0。</summary>',
       '        internal static int CarriedCount(IncomingPhase phase) => phase != null && carriedCount.TryGetValue(phase, out var n) ? n : 0;',
+      '']
+
+
+def _frac(x):
+    return 'double.NaN' if x is None else '%.3f' % x
+
+
+for name, LU in LINEUPS.items():
+    for seg in HP_CHECKPOINT_SEGS:
+        O += ['        /// <summary>配置 %s 的 %s：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>' % (
+                  name, SEG_LABEL[seg]),
+              '        private static readonly TeaHpCheckpoint[] %s_%s_Hp =' % (SEG_FIELD[seg], name), '        {']
+        for a, at, tk, nt in LU['hp'][seg]:
+            O.append('            new TeaHpCheckpoint(%d, %.2f, %s, %s), // %s' % (a, at, _frac(tk), _frac(nt), aname(a)))
+        O += ['        };', '']
+O += ['        /// <summary>',
+      '        /// P2～P4 首領每一招結算前，參考那一場被打到的人的血量比例〔FF Logs〕：執行時同一招打到人之前，假補師把被打到的人補到這個比例',
+      '        /// （TeaPreset.ApplyHpCheckpoints；只補不扣）。模擬的分配（號碼、判決、分工）是隨機的，紀錄的治療補的是那一場被打的人，',
+      '        /// 換了人時被打的人補不滿（例如 P3 次元斷絕之後的淨化射線）。P1 沒有（綁定出招次數，秒數和紀錄不一定對得上）。',
+      '        /// 放在各段資料的後面：靜態欄位照文字順序初始化。',
+      '        /// </summary>',
+      '        private static readonly Dictionary<IncomingPhase, TeaHpCheckpoint[]> hpCheckpoints = new Dictionary<IncomingPhase, TeaHpCheckpoint[]>', '        {']
+for name, LU in LINEUPS.items():
+    O.append('            %s,' % ', '.join('[%s_%s] = %s_%s_Hp' % (SEG_FIELD[seg], name, SEG_FIELD[seg], name) for seg in HP_CHECKPOINT_SEGS))
+O += ['        };', '',
+      '        /// <summary>這一段每一招結算前的血量（見 hpCheckpoints），依時間排序；沒有時（P1、不是這個檔案的段落）是空陣列。</summary>',
+      '        internal static TeaHpCheckpoint[] HpCheckpoints(IncomingPhase phase)',
+      '            => phase != null && hpCheckpoints.TryGetValue(phase, out var list) ? list : Array.Empty<TeaHpCheckpoint>();',
       '',
       '        /// <summary>',
       '        /// 五組假隊友配置（A～E，設計文件〈五組配置〉）：職業與血量上限（那一場 P1 最常見的值），順序 MT ST H1 H2 D1 D2 D3 D4。',

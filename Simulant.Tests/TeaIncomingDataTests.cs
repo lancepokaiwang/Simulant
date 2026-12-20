@@ -4,6 +4,7 @@
 // P2 段尾空窗借用配置 A 的治療、只放圖示的狀態合併、P1 去掉圖示後的資料不變、非最終審判持續傷害的性質。
 // 繁中服分支（2026-12-19）：坦克三級極限技的狀態在減傷表裡（P3 神聖審判用）。
 // 繁中服分支（2026-12-20，P3 審查修正）：超級跳躍把時空潛行由 ST 引導的那一下分開、P3 正義衝擊狂潮的空窗借用治療。
+// 繁中服分支（2026-12-20，整合）：出招前的血量（HpCheckpoints）的範圍與內容。
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -525,6 +526,48 @@ namespace Simulant.Tests
             Assert.InRange(bait.Tank, 0.55, 0.65);
             // 非坦克沒有樣本〔推論〕＝坦克 × 非坦克÷坦克的比例：非坦克被時空潛行的超級跳躍跳到要吃 1 倍以上的血量。
             Assert.True(bait.NonTank > 1.0, "InceptionSuperJump.NonTank = " + bait.NonTank);
+        }
+
+        /// <summary>
+        /// 出招前的血量（HpCheckpoints）：P1 沒有；每組配置的 P2～P4 都有，依時間排序、在段落之內，比例在 0～1 之間（NaN＝那一類沒被打到，
+        /// 兩類不會都是 NaN），招式都查得到（TryGetAbility）而且不是普攻。淨化射線（P3）每組都有，非坦克那一場結算前至少 0.9（使用者的紀錄幾乎都滿血）。
+        /// </summary>
+        [Fact]
+        public void HpCheckpointsCoverP2ToP4()
+        {
+            Assert.Empty(TeaIncomingData.HpCheckpoints(null));
+            foreach (var lineup in TeaIncomingData.Lineups)
+            {
+                Assert.Empty(TeaIncomingData.HpCheckpoints(lineup.P1A));
+                Assert.Empty(TeaIncomingData.HpCheckpoints(lineup.P1B));
+                foreach (var (phase, segment, length) in new[]
+                {
+                    (lineup.P2, TeaIncomingSegment.P2, P2Length),
+                    (lineup.P3, TeaIncomingSegment.P3, P3Length),
+                    (lineup.P4, TeaIncomingSegment.P4, P4Length),
+                })
+                {
+                    var what = "配置 " + lineup.Name + " " + segment;
+                    var list = TeaIncomingData.HpCheckpoints(phase);
+                    Assert.NotEmpty(list);
+                    AssertSorted(list.Select(c => c.At).ToArray(), what + " 出招前的血量");
+                    foreach (var checkpoint in list)
+                    {
+                        var at = what + " " + checkpoint.Ability + " @" + checkpoint.At;
+                        Assert.InRange(checkpoint.At, 0, length);
+                        Assert.False(double.IsNaN(checkpoint.Tank) && double.IsNaN(checkpoint.NonTank), at);
+                        if (!double.IsNaN(checkpoint.Tank))
+                            Assert.InRange(checkpoint.Tank, 0, 1);
+                        if (!double.IsNaN(checkpoint.NonTank))
+                            Assert.InRange(checkpoint.NonTank, 0, 1);
+                        Assert.True(TeaIncomingChoice.TryGetAbility(segment, checkpoint.Ability, out _), at + " 查不到招式");
+                        Assert.DoesNotContain(checkpoint.Ability, phase.Autos);
+                    }
+                }
+                var ray = TeaIncomingData.HpCheckpoints(lineup.P3).Where(c => c.Ability == 19025).ToArray();
+                Assert.NotEmpty(ray);
+                Assert.All(ray, c => Assert.True(c.NonTank >= 0.9, "配置 " + lineup.Name + " 淨化射線 " + c.NonTank));
+            }
         }
 
         /// <summary>

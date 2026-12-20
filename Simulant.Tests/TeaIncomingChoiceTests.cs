@@ -5,8 +5,10 @@
 // 非最終審判的持續傷害每一跳的量。
 // 繁中服分支（2026-12-19，P2 審查修正）：階段專用的招式比例（TryGetAbility、SegmentAbilities：超級跳躍在 P2 只有非坦克的樣本）；
 // P2 呼叫點的測試改用呼叫點實際用的 ActionId（連結 U5a 的 Enums.cs）；P2 看不見的輔助角色只讀殘暴正義號身上的（拿掉兩隻首領的聯集）。
+// 繁中服分支（2026-12-20，整合）：出招前的血量（FindHpCheckpoint、HpCheckpointFraction、HpCheckpointHealer、HpCheckpointTopUp）。
 using System;
 using System.Linq;
+using Simulant.Simulation.Incoming;
 using Simulant.Content.U5a;
 using Simulant.Content.U5a.Data;
 using Xunit;
@@ -417,6 +419,72 @@ namespace Simulant.Tests
             Assert.True(TeaIncomingChoice.TryGetAbility(TeaIncomingSegment.P1A, 18808, out var liquidAuto));
             Assert.Equal(TeaIncomingData.Abilities[18808].Tank, liquidAuto.Tank);
             Assert.False(TeaIncomingChoice.TryGetAbility(TeaIncomingSegment.P3, 18487, out _));
+        }
+
+        /// <summary>出招前的血量：同一招、段落時間差在 HpCheckpointWindow 秒內最近的一下；其他招、太遠、沒有資料時 null。</summary>
+        [Fact]
+        public void FindHpCheckpointPicksClosestSameAbility()
+        {
+            var list = new[]
+            {
+                new TeaHpCheckpoint(100, 10.0, 0.9, 0.8),
+                new TeaHpCheckpoint(200, 11.0, 0.5, 0.5),
+                new TeaHpCheckpoint(100, 13.0, 0.7, 0.6),
+            };
+            Assert.Equal(10.0, TeaIncomingChoice.FindHpCheckpoint(list, 100, 11.4).Value.At);
+            Assert.Equal(13.0, TeaIncomingChoice.FindHpCheckpoint(list, 100, 11.6).Value.At);
+            Assert.Equal(13.0, TeaIncomingChoice.FindHpCheckpoint(list, 100, 13.0 + TeaIncomingChoice.HpCheckpointWindow).Value.At);
+            Assert.Null(TeaIncomingChoice.FindHpCheckpoint(list, 100, 13.01 + TeaIncomingChoice.HpCheckpointWindow));
+            Assert.Null(TeaIncomingChoice.FindHpCheckpoint(list, 100, 10.0 - TeaIncomingChoice.HpCheckpointWindow - 0.01));
+            Assert.Equal(11.0, TeaIncomingChoice.FindHpCheckpoint(list, 200, 10.0).Value.At);
+            Assert.Null(TeaIncomingChoice.FindHpCheckpoint(list, 300, 10.0));
+            Assert.Null(TeaIncomingChoice.FindHpCheckpoint(new TeaHpCheckpoint[0], 100, 10.0));
+            Assert.Null(TeaIncomingChoice.FindHpCheckpoint(null, 100, 10.0));
+        }
+
+        /// <summary>坦克（0、1）用 Tank、其他用 NonTank；那一類沒有（NaN）時用另一類，兩類都沒有時 NaN。</summary>
+        [Fact]
+        public void HpCheckpointFractionFallsBackToOtherRole()
+        {
+            var both = new TeaHpCheckpoint(1, 0, 0.9, 0.7);
+            Assert.Equal(0.9, TeaIncomingChoice.HpCheckpointFraction(both, 0));
+            Assert.Equal(0.9, TeaIncomingChoice.HpCheckpointFraction(both, 1));
+            for (var slot = 2; slot < 8; slot++)
+                Assert.Equal(0.7, TeaIncomingChoice.HpCheckpointFraction(both, slot));
+            var tankOnly = new TeaHpCheckpoint(1, 0, 0.6, double.NaN);
+            Assert.Equal(0.6, TeaIncomingChoice.HpCheckpointFraction(tankOnly, 5));
+            var nonTankOnly = new TeaHpCheckpoint(1, 0, double.NaN, 0.4);
+            Assert.Equal(0.4, TeaIncomingChoice.HpCheckpointFraction(nonTankOnly, 0));
+            Assert.True(double.IsNaN(TeaIncomingChoice.HpCheckpointFraction(new TeaHpCheckpoint(1, 0, double.NaN, double.NaN), 3)));
+        }
+
+        /// <summary>
+        /// MT、H1、D1、D3 由 H1 補，ST、H2、D2、D4 由 H2 補；練習者是那位補師（不是示範模式）時不補（IncomingTopUp.Acts）：
+        /// 練 H1 時 MT 不會被代補（使用者 2026-12-20：練補師不補血時坦克要會死）。
+        /// </summary>
+        [Fact]
+        public void HpCheckpointHealerSplitsTheParty()
+        {
+            Assert.Equal(new[] { 2, 3, 2, 3, 2, 3, 2, 3 }, Enumerable.Range(0, 8).Select(TeaIncomingChoice.HpCheckpointHealer).ToArray());
+            Assert.False(IncomingTopUp.Acts(TeaIncomingChoice.HpCheckpointHealer(0), 2, false));
+            Assert.True(IncomingTopUp.Acts(TeaIncomingChoice.HpCheckpointHealer(1), 2, false));
+            Assert.False(IncomingTopUp.Acts(TeaIncomingChoice.HpCheckpointHealer(7), 3, false));
+            Assert.True(IncomingTopUp.Acts(TeaIncomingChoice.HpCheckpointHealer(0), 2, true));
+            Assert.True(IncomingTopUp.Acts(TeaIncomingChoice.HpCheckpointHealer(4), 0, false));
+        }
+
+        /// <summary>補到 fraction × 血量上限（四捨五入），已經夠或沒有資料時 0；只補不扣，比例超出 0～1 時夾住。</summary>
+        [Fact]
+        public void HpCheckpointTopUpOnlyRaises()
+        {
+            Assert.Equal(30, TeaIncomingChoice.HpCheckpointTopUp(50, 100, 0.8));
+            Assert.Equal(0, TeaIncomingChoice.HpCheckpointTopUp(90, 100, 0.8));
+            Assert.Equal(0, TeaIncomingChoice.HpCheckpointTopUp(80, 100, 0.8));
+            Assert.Equal(1, TeaIncomingChoice.HpCheckpointTopUp(80000, 100000, 0.800006));
+            Assert.Equal(0, TeaIncomingChoice.HpCheckpointTopUp(50, 100, double.NaN));
+            Assert.Equal(50, TeaIncomingChoice.HpCheckpointTopUp(50, 100, 1.2));
+            Assert.Equal(0, TeaIncomingChoice.HpCheckpointTopUp(50, 100, -0.5));
+            Assert.Equal(0, TeaIncomingChoice.HpCheckpointTopUp(0, 0, 1));
         }
 
         [Fact]

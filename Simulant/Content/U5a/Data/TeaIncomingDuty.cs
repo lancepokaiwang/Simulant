@@ -130,6 +130,23 @@ namespace Simulant.Content.U5a.Data
                 _gap[slot] = Bound(_gap[slot] + amount, hp, maxHp);
         }
 
+        /// <summary>
+        /// 出招前的血量（繁中服分支 2026-12-20，整合）：假補師把這位隊員補到 goal（只補不扣），照計畫時也一樣補到 goal。
+        /// hpBefore：補之前的實際血量（先 Sync），hpAfter：補之後的實際血量（補完先 Mark）；補師是練習者本人時沒有真的補，hpAfter ＝ hpBefore，
+        /// 沒補到的部分就成了欠量。
+        /// </summary>
+        internal void TopUpTo(int slot, double goal, double hpBefore, double hpAfter, double maxHp)
+        {
+            if (!Valid(slot) || double.IsNaN(goal))
+                return;
+            lock (_gate)
+            {
+                var ideal = Math.Min(maxHp, Math.Max(0, hpBefore) + Bound(_gap[slot], hpBefore, maxHp));
+                var idealAfter = Math.Max(ideal, Math.Min(maxHp, goal));
+                _gap[slot] = Bound(idealAfter - hpAfter, hpAfter, maxHp);
+            }
+        }
+
         /// <summary>血量被直接設定（光子爆把全員設成 1、陣亡）時清掉並登記新的血量：理想血量也一樣被設定。</summary>
         internal void Clear(int slot, double hp)
         {

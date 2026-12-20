@@ -2,6 +2,7 @@
 // 階段資料的型別沿用絕伊甸的 IncomingPhase／IncomingAbility／PlannedStatus 等（Simulant.Content.U7a.Data）。
 // 位置的編號：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4。
 // 繁中服分支（2026-12-19）：首領傷害延伸到 P2～P4，配置多了 P2、P3、P4 三段（設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md）。
+// 繁中服分支（2026-12-20，整合）：出招前的血量（TeaHpCheckpoint，見 TeaIncomingData.HpCheckpoints）。
 using System;
 using System.Linq;
 using Simulant.Content.U7a.Data;
@@ -50,6 +51,27 @@ namespace Simulant.Content.U5a.Data
         internal readonly IncomingPhase P3;
         /// <summary>P4（完美亞歷山大）：P4 的零點 → 戰鬥結束。</summary>
         internal readonly IncomingPhase P4;
+    }
+
+    /// <summary>
+    /// 首領的一招在參考那一場結算前，被打到的人的血量比例〔FF Logs〕（繁中服分支 2026-12-20，整合；產生器 gen_tea_incoming.py 的〈出招前的血量〉）：
+    /// Ability 招式、At 段落的時間（calculateddamage 的時間對到模擬）、Tank／NonTank 坦克與非坦克的中位數（NaN＝那一下沒有打到這一類）。
+    /// 執行時同一招打到人之前，假補師把被打到的人補到這個比例（見 TeaIncomingChoice.HpCheckpointTopUp）。
+    /// </summary>
+    internal struct TeaHpCheckpoint
+    {
+        internal TeaHpCheckpoint(uint ability, double at, double tank, double nonTank)
+        {
+            Ability = ability;
+            At = at;
+            Tank = tank;
+            NonTank = nonTank;
+        }
+
+        internal readonly uint Ability;
+        internal readonly double At;
+        internal readonly double Tank;
+        internal readonly double NonTank;
     }
 
     internal static class TeaLineups

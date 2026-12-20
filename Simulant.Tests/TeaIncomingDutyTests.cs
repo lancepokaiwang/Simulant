@@ -45,6 +45,41 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Checkpoint_top_up_by_npc_healer_keeps_the_gap_when_ideal_is_also_below_the_goal()
+        {
+            var duty = new TeaIncomingDuty();
+            // 實際 4 萬、欠 1 萬（照計畫 5 萬）；假補師補到 9 萬：照計畫也補到 9 萬，欠量歸零。
+            duty.Mark(3, 40000, Max);
+            duty.Owe(3, 10000, 40000, Max);
+            duty.Sync(3, 40000, Max);
+            duty.Mark(3, 90000, Max);
+            duty.TopUpTo(3, 90000, 40000, 90000, Max);
+            Assert.Equal(0, duty.Gap(3, 90000, Max), 3);
+        }
+
+        [Fact]
+        public void Checkpoint_top_up_keeps_the_ideal_when_it_is_already_above_the_goal()
+        {
+            var duty = new TeaIncomingDuty();
+            // 實際 4 萬、照計畫 95000；補到 9 萬：照計畫的 95000 不動，欠 5000。
+            duty.Owe(3, 55000, 40000, Max);
+            duty.TopUpTo(3, 90000, 40000, 90000, Max);
+            Assert.Equal(5000, duty.Gap(3, 90000, Max), 3);
+        }
+
+        [Fact]
+        public void Checkpoint_skipped_by_practice_healer_becomes_the_gap()
+        {
+            var duty = new TeaIncomingDuty();
+            // 練習者是補師、沒補：實際仍 4 萬，照計畫補到 9 萬，欠 5 萬；接著吃 6 萬，照計畫剩 3 萬，算練習者的。
+            duty.Mark(4, 40000, Max);
+            duty.TopUpTo(4, 90000, 40000, 40000, Max);
+            Assert.Equal(50000, duty.Gap(4, 40000, Max), 3);
+            Assert.Equal(TeaDutyVerdict.Die, duty.Settle(4, false, false, 40000, Max, 60000, 60000, out var ideal));
+            Assert.Equal(30000, ideal, 3);
+        }
+
+        [Fact]
         public void Practice_heals_found_by_sync_repay_what_was_owed()
         {
             var duty = new TeaIncomingDuty();
