@@ -19,6 +19,9 @@
 //
 // 執行緒與鎖：同絕伊甸（見 U7aPreset.Incoming.cs 開頭的說明）。IncomingHit 與計畫播放在副本的排程執行緒；
 // StatusApplied 的訂閱者只算護盾量並寫入帳本，不呼叫管理器；換段落時 token 加一，舊段落排好的動作看到 token 不同就不放。
+// 繁中服分支（2026-12-20）：保底與責任歸屬（見 TeaIncomingDuty）。模擬隊員（含示範模式的替身）被首領傷害打死時，
+// 只有「練習者照紀錄做好自己那一份也會死」才保底留 1 點血並記警告；差在練習者（沒補血、沒放減傷或護盾、沒進分攤）時照樣陣亡，
+// 陣亡說明寫出照計畫的話還會剩多少血。練習者本人（非示範）照常會被打死。使用者 2026-12-20 決定。〔自訂〕
 using Simulant.Content.U5a.Data;
 using Simulant.Content.U7a.Data;
 using Simulant.Core;
@@ -172,6 +175,7 @@ namespace Simulant.Content.U5a.Presets
                     Replay = IsReplay,
                     StandInJobMatches = standInJobMatches,
                     PracticeJob = practiceJob,
+                    PracticeId = !demo && self >= 0 && self < party.Length && party[self] != null && party[self].IsActive ? party[self].Id : 0u,
                 };
                 root._incoming = state;
 
@@ -351,6 +355,11 @@ namespace Simulant.Content.U5a.Presets
                     bossStatuses = ReadIncomingStatuses(state, boss);
                 var outcomes = new List<IncomingOutcome>();
                 var share = shared ? Math.Max(1, aliveSlots.Length) : 1;
+                // 繁中服分支（2026-12-20）：照計畫時分幾份（練習者沒進分攤時算上練習者那一份），與計畫裡首領方減傷的對象（見 TeaIncomingDuty）。
+                var practiceInHit = !state.Demo && aliveSlots.Contains(state.PracticeSlot);
+                var idealShare = shared || TeaIncomingData.SharedAbilities.Contains(abilityId)
+                    ? TeaIncomingDuty.IdealShare(abilityId, share, practiceInHit, state.Demo) : share;
+                var bossPlanTarget = sharesPlan ? -1 : second != null && boss != null && boss.Id == second.Id ? -2 : int.MinValue;
                 var tankRatio = ability.TankRatio(aliveSlots.Any(s => s >= 2), aliveSlots.Count(s => s < 2));
                 foreach (var actor in targets)
                 {
@@ -362,7 +371,8 @@ namespace Simulant.Content.U5a.Presets
                         var statuses = ReadIncomingStatuses(state, actor);
                         var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHP / share;
                         var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, TeaIncomingData.Mitigations);
-                        var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
+                        var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss,
+                            new IncomingIdeal(label, ability.Kind, raw * share / idealShare, bossPlanTarget, ability.IgnoresBossMitigation));
                         outcome.BossTarget = bossTarget;
                         outcomes.Add(outcome);
                     }
@@ -383,10 +393,12 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 對一個活著的目標結算一次傷害：無敵扣 0；其餘先由護盾帳本吸收（isActive 只查快照），用完的護盾在兩邊管理器打破；
-        /// 剩下的傷害大於等於目前血量時，有保命狀態（HpFloor）扣到剩 1，否則陣亡（KillByIncoming）；小於時照扣。
+        /// 剩下的傷害大於等於目前血量時，有保命狀態（HpFloor）扣到剩 1；否則看責任歸屬（TeaIncomingDuty.Settle）：
+        /// 差在練習者或打到練習者本人時陣亡（KillByIncoming），照計畫也會死時保底留 1 點血並記警告。小於時照扣。
+        /// ideal：照計畫的傷害要用的資料（見 IncomingIdeal）。
         /// </summary>
         private IncomingOutcome ResolveIncoming(IncomingState state, SimActor actor, int slot, double raw, MitigationResult mitigation,
-            IncomingStatusSnapshot statuses, IncomingStatusSnapshot bossStatuses, ushort flyTextStatus, SimActor boss)
+            IncomingStatusSnapshot statuses, IncomingStatusSnapshot bossStatuses, ushort flyTextStatus, SimActor boss, IncomingIdeal ideal)
         {
             var outcome = new IncomingOutcome
             {
@@ -403,6 +415,8 @@ namespace Simulant.Content.U5a.Presets
                 return outcome;
             }
 
+            var maxHp = actor.Entity.MaxHP;
+            state.Duty.Sync(slot, actor.Entity.HP, maxHp);
             var mitigated = raw * mitigation.Multiplier;
             var report = new List<(ushort Status, uint Source, double Absorbed, bool Depleted)>();
             var pairs = statuses.Pairs;
@@ -417,31 +431,114 @@ namespace Simulant.Content.U5a.Presets
             var damage = (uint)Math.Max(0, Math.Round(left));
             var hp = actor.Entity.HP;
             ShowIncomingNumber(state, actor, flyTextStatus, false, damage, boss?.Id ?? actor.Id);
-            if (damage >= hp && hp != 0)
+            if (damage >= hp && hp != 0 && mitigation.HpFloor)
             {
-                if (mitigation.HpFloor)
-                {
-                    outcome.Dealt = hp - 1;
-                    if (hp > 1)
-                        actor.TakeDamage(hp - 1);
-                    outcome.Floored = true;
-                    outcome.HpAfter = actor.Entity.HP;
-                }
-                else
-                {
-                    outcome.Dealt = hp;
-                    outcome.Died = true;
-                    KillByIncoming(slot);
-                }
-            }
-            else if (damage > 0)
-            {
-                outcome.Dealt = actor.TakeDamage(damage);
+                outcome.Dealt = hp - 1;
+                if (hp > 1)
+                    actor.TakeDamage(hp - 1);
+                outcome.Floored = true;
                 outcome.HpAfter = actor.Entity.HP;
+                state.Duty.Mark(slot, outcome.HpAfter, maxHp);
+                return outcome;
+            }
+
+            var idealDamage = state.Demo ? damage : IdealIncomingDamage(state, slot, ideal, statuses, bossStatuses, outcome.Absorbed, report);
+            var practice = slot == state.PracticeSlot;
+            var verdict = state.Duty.Settle(slot, practice, state.Demo, hp, maxHp, damage, idealDamage, out var idealAfter);
+            outcome.IdealHpAfter = idealAfter;
+            if (verdict == TeaDutyVerdict.Floor)
+            {
+                outcome.Dealt = hp > 1 ? hp - 1 : 0;
+                if (hp > 1)
+                    actor.TakeDamage(hp - 1);
+                outcome.DutyFloored = true;
+                outcome.HpAfter = actor.Entity.HP;
+                state.Duty.Mark(slot, outcome.HpAfter, maxHp);
+                _host.LogWarning($"【首領傷害】保底：「{ideal.Label}」會打死 {Roles[slot]}（剩 {IncomingNumber(hp)}、這一下 {IncomingNumber(damage)}；" +
+                    $"照計畫打的話這一下後剩 {IncomingNumber(idealAfter)}，也會死），改成留 1 點血。這是資料或模擬的誤差，請回報這一行。");
+            }
+            else if (verdict == TeaDutyVerdict.Die)
+            {
+                outcome.Dealt = hp;
+                outcome.Died = true;
+                outcome.PracticeFault = !practice && !state.Demo;
+                state.Duty.Clear(slot, 0);
+                KillByIncoming(slot);
             }
             else
-                outcome.HpAfter = hp;
+            {
+                outcome.Dealt = damage > 0 ? actor.TakeDamage(damage) : 0;
+                outcome.HpAfter = actor.Entity.HP;
+                state.Duty.Mark(slot, outcome.HpAfter, maxHp);
+            }
             return outcome;
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-20）：練習者照紀錄做好時這一下要扣的血（見 TeaIncomingDuty）：
+        /// 分攤照計畫的人數（ideal.Raw）；目標與首領身上去掉練習者本人放的狀態，加上練習者那一格在紀錄裡這時應該有的；
+        /// 護盾去掉練習者本人的、加上練習者那一格在紀錄裡應該有的（從那些護盾剩下的量扣）。別人的護盾照實際吸收的量算〔推論：差異只在練習者那一格〕。
+        /// </summary>
+        private double IdealIncomingDamage(IncomingState state, int slot, IncomingIdeal ideal, IncomingStatusSnapshot statuses,
+            IncomingStatusSnapshot bossStatuses, double absorbed, List<(ushort Status, uint Source, double Absorbed, bool Depleted)> report)
+        {
+            var now = Scheduler.ElapsedSeconds;
+            var practiceId = state.PracticeId;
+            var targetIds = new List<ushort>();
+            foreach (var pair in statuses.Pairs)
+                if (practiceId == 0 || pair.Item2 != practiceId)
+                    targetIds.Add(pair.Item1);
+            targetIds.AddRange(state.Duty.ActivePlanned(now, slot));
+            var bossIds = new List<ushort>();
+            if (!ideal.IgnoresBoss)
+            {
+                foreach (var pair in bossStatuses.Pairs)
+                    if (practiceId == 0 || pair.Item2 != practiceId)
+                        bossIds.Add(pair.Item1);
+                if (ideal.BossPlanTarget != int.MinValue)
+                    bossIds.AddRange(state.Duty.ActivePlanned(now, ideal.BossPlanTarget));
+            }
+            var mitigation = IncomingMath.Mitigate(ideal.Kind, targetIds, bossIds, TeaIncomingData.Mitigations);
+            if (mitigation.Invulnerable)
+                return 0;
+            var practiceAbsorbed = practiceId == 0 ? 0 : report.Where(entry => entry.Source == practiceId).Sum(entry => entry.Absorbed);
+            var left = Math.Max(0, ideal.Raw * mitigation.Multiplier - Math.Max(0, absorbed - practiceAbsorbed));
+            left -= state.Duty.AbsorbPlanned(now, slot, left);
+            return Math.Max(0, Math.Round(left));
+        }
+
+        /// <summary>
+        /// 照計畫的傷害要用的資料：招式名稱（保底的警告用）、物理或魔法、照計畫分攤後的未減傷量、計畫裡首領方減傷的對象
+        /// （−1 主要首領、−2 第二個首領、int.MinValue 不看計畫）、這一招是否不受首領身上的減傷影響。
+        /// </summary>
+        private sealed class IncomingIdeal
+        {
+            internal IncomingIdeal(string label, DamageKind kind, double raw, int bossPlanTarget, bool ignoresBoss)
+            {
+                Label = label;
+                Kind = kind;
+                Raw = raw;
+                BossPlanTarget = bossPlanTarget;
+                IgnoresBoss = ignoresBoss;
+            }
+
+            internal readonly string Label;
+            internal readonly DamageKind Kind;
+            internal readonly double Raw;
+            internal readonly int BossPlanTarget;
+            internal readonly bool IgnoresBoss;
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-20）：機制直接設定隊員的血量（光子砲設成 1、之後補滿）後呼叫：理想血量也一樣被設定，欠量清掉（見 TeaIncomingDuty）。
+        /// 沒開首領傷害時不做事。
+        /// </summary>
+        protected void IncomingHpSet(int slot)
+        {
+            var state = Incoming;
+            if (state == null || slot < 0 || slot >= Scene.Party.Count || Scene.Party[slot] == null)
+                return;
+            state.Duty.Clear(slot, Scene.Party[slot].Entity.HP);
         }
 
         /// <summary>
@@ -662,7 +759,8 @@ namespace Simulant.Content.U5a.Presets
             text += $"、護盾 {IncomingNumber(outcome.Absorbed)}、扣 {IncomingNumber(outcome.Dealt)}、";
             if (outcome.Died)
                 return text + "陣亡";
-            return text + $"剩 {IncomingNumber(outcome.HpAfter)}／{IncomingNumber(outcome.MaxHp)}" + (outcome.Floored ? "（保命狀態，剩 1）" : string.Empty);
+            return text + $"剩 {IncomingNumber(outcome.HpAfter)}／{IncomingNumber(outcome.MaxHp)}" + (outcome.Floored ? "（保命狀態，剩 1）" : string.Empty) +
+                (outcome.DutyFloored ? FormattableString.Invariant($"（保底：照計畫打也會死，剩 1）") : string.Empty);
         }
 
         // 減傷表裡的易傷是負的比例（IncomingMath 照 1 − 比例相乘，所以加重傷害），日誌分開寫成「易傷 +100%（名稱）」。〔自訂〕（同絕伊甸）
@@ -705,7 +803,8 @@ namespace Simulant.Content.U5a.Presets
             var missing = MissingMitigations(state, outcome, ignoresBoss);
             return $"【首領傷害】{who}被「{label}」打死：未減傷 {IncomingNumber(outcome.Raw)}，生效的減傷 {(applied.Length == 0 ? "無" : applied)}" +
                 (vulnerability.Length == 0 ? string.Empty : "，" + vulnerability) + "，" +
-                $"護盾吸收 {IncomingNumber(outcome.Absorbed)}；計畫裡這時應該有但沒有：{(missing.Count == 0 ? "無" : string.Join("、", missing))}。";
+                $"護盾吸收 {IncomingNumber(outcome.Absorbed)}；計畫裡這時應該有但沒有：{(missing.Count == 0 ? "無" : string.Join("、", missing))}。" +
+                (outcome.PracticeFault ? $"照紀錄做好你那一格（治療、減傷、護盾、分攤）的話，這一下後還會剩 {IncomingNumber(outcome.IdealHpAfter)} 點血。" : string.Empty);
         }
 
         private List<string> MissingMitigations(IncomingState state, IncomingOutcome outcome, bool ignoresBoss)
@@ -830,6 +929,15 @@ namespace Simulant.Content.U5a.Presets
                 {
                     if (skippedStatus)
                         skipped.Add(IncomingStatusName(planned.Status));
+                    // 繁中服分支（2026-12-20）：練習者那一格（非示範）的減傷、護盾不放，但在同一時間登記到責任帳，算「照計畫」的傷害用。
+                    if (!state.Demo && planned.Source == state.PracticeSlot)
+                    {
+                        var ghost = planned;
+                        if (planned.Anchor.Hit > 0)
+                            AddAnchored(state, anchors, token, planned.At, planned.Anchor, () => RecordDutyStatus(state, ghost));
+                        else
+                            Add(planned.At, () => RecordDutyStatus(state, ghost));
+                    }
                     continue;
                 }
                 var copy = planned;
@@ -866,6 +974,15 @@ namespace Simulant.Content.U5a.Presets
                 {
                     if (skippedHeal)
                         skippedHeals++;
+                    // 繁中服分支（2026-12-20）：練習者那一格（非示範）補別人的治療不放，在同一時間記成練習者欠那位隊員的血（見 TeaIncomingDuty）。
+                    if (!state.Demo && heal.Source == state.PracticeSlot && heal.Target != state.PracticeSlot && heal.Ability != TeaIncomingData.RegenerationAbility)
+                    {
+                        var ghost = heal;
+                        if (heal.Anchor.Hit > 0)
+                            AddAnchored(state, anchors, token, heal.At, heal.Anchor, () => OweDutyHeal(state, ghost));
+                        else
+                            Add(heal.At, () => OweDutyHeal(state, ghost));
+                    }
                     continue;
                 }
                 var copy = heal;
@@ -942,7 +1059,12 @@ namespace Simulant.Content.U5a.Presets
 
         private void TopUpTank(IncomingState state, int healer)
         {
-            if (!IncomingTopUp.Acts(healer, state.PracticeSlot, state.Demo) || !IsAlive(healer))
+            if (!IncomingTopUp.Acts(healer, state.PracticeSlot, state.Demo))
+            {
+                OweTopUp(state);
+                return;
+            }
+            if (!IsAlive(healer))
                 return;
             var tanks = new List<TankHp>();
             foreach (var slot in IncomingTopUp.TankSlots)
@@ -958,8 +1080,65 @@ namespace Simulant.Content.U5a.Presets
             var amount = (uint)Math.Round(IncomingTopUp.Amount(target.Entity.HP, target.Entity.MaxHP));
             if (amount == 0)
                 return;
+            state.Duty.Sync(picked, target.Entity.HP, target.Entity.MaxHP);
             PlayerActionRules.RestoreHp(target.Entity, amount);
+            state.Duty.Mark(picked, target.Entity.HP, target.Entity.MaxHP);
             ShowIncomingNumber(state, target, 0, true, amount, Scene.Party[healer].Id);
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-20）：練習者是補師（非示範）、輪到練習者那一位補坦克時，不代補，改記成練習者欠那位坦克的血：
+        /// 照計畫時的坦克血量（實際 ＋ 欠量）挑要補的坦克與量，規則同 TopUpTank（見 TeaIncomingDuty）。練習者已陣亡也一樣記。
+        /// </summary>
+        private void OweTopUp(IncomingState state)
+        {
+            var tanks = new List<TankHp>();
+            foreach (var slot in IncomingTopUp.TankSlots)
+            {
+                var alive = IsAlive(slot);
+                var entity = alive ? Scene.Party[slot].Entity : null;
+                if (!alive)
+                {
+                    tanks.Add(new TankHp(slot, false, 0, 0));
+                    continue;
+                }
+                state.Duty.Sync(slot, entity.HP, entity.MaxHP);
+                tanks.Add(new TankHp(slot, true, entity.HP + state.Duty.Gap(slot, entity.HP, entity.MaxHP), entity.MaxHP));
+            }
+            var picked = IncomingTopUp.PickTank(tanks);
+            if (picked < 0)
+                return;
+            var tank = tanks.First(entry => entry.Slot == picked);
+            var target = Scene.Party[picked].Entity;
+            state.Duty.Owe(picked, IncomingTopUp.Amount(tank.Hp, tank.MaxHp), target.HP, target.MaxHP);
+        }
+
+        /// <summary>繁中服分支（2026-12-20）：練習者那一格在紀錄裡這時補別人的量，記成練習者欠那位隊員的血（見 TeaIncomingDuty）。</summary>
+        private void OweDutyHeal(IncomingState state, PlannedHeal heal)
+        {
+            if (!state.Active || !IsAlive(heal.Target))
+                return;
+            var target = Scene.Party[heal.Target].Entity;
+            state.Duty.Sync(heal.Target, target.HP, target.MaxHP);
+            state.Duty.Owe(heal.Target, heal.Amount * HpScale(state, target.MaxHP, heal.Target), target.HP, target.MaxHP);
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-20）：練習者那一格在紀錄裡這時放的減傷、護盾登記到責任帳（不放在任何人身上），算「照計畫」的傷害用。
+        /// 護盾的量同 PlayIncomingStatus：紀錄裡這一次的大小（沒有時用中位數）× HpScale(目標)。
+        /// </summary>
+        private void RecordDutyStatus(IncomingState state, PlannedStatus planned)
+        {
+            if (!state.Active)
+                return;
+            var now = Scheduler.ElapsedSeconds;
+            var shield = 0.0;
+            if (planned.Target >= 0 && planned.Target < Scene.Party.Count && TeaIncomingData.ShieldSize.TryGetValue(planned.Status, out var size))
+            {
+                var maxHp = Scene.Party[planned.Target]?.Entity?.MaxHP ?? 0;
+                shield = (planned.Shield > 0 ? planned.Shield : size) * HpScale(state, maxHp, planned.Target);
+            }
+            state.Duty.AddPlanned(new TeaDutyStatus(now, now + planned.Seconds, planned.Target, planned.Status, shield));
         }
 
         // ── 綁定在首領出招上的計畫項目（同絕伊甸）──
@@ -1203,7 +1382,10 @@ namespace Simulant.Content.U5a.Presets
             var amount = (uint)Math.Max(0, Math.Round(heal.Amount * factor * HpScale(state, target.Entity.MaxHP, heal.Target)));
             if (amount == 0)
                 return;
+            // 繁中服分支（2026-12-20）：模擬隊員的治療前後登記血量，這段變化不算練習者補的（見 TeaIncomingDuty）。
+            state.Duty.Sync(heal.Target, target.Entity.HP, target.Entity.MaxHP);
             PlayerActionRules.RestoreHp(target.Entity, amount);
+            state.Duty.Mark(heal.Target, target.Entity.HP, target.Entity.MaxHP);
             var status = heal.Tick && heal.Ability >= 1000000 ? (ushort)(heal.Ability - 1000000) : (ushort)0;
             ShowIncomingNumber(state, target, status, true, amount, heal.Source >= 0 ? Scene.Party[heal.Source].Id : target.Id);
         }
@@ -1384,6 +1566,10 @@ namespace Simulant.Content.U5a.Presets
             internal bool StandInJobMatches;
             internal uint PracticeJob;
             internal Dictionary<uint, double> PracticeHeals;
+            /// <summary>繁中服分支（2026-12-20）：練習者本人的角色編號（非示範；示範模式 0），分辨狀態與護盾是不是練習者放的。</summary>
+            internal uint PracticeId;
+            /// <summary>繁中服分支（2026-12-20）：保底與責任歸屬（見 TeaIncomingDuty）。</summary>
+            internal readonly TeaIncomingDuty Duty = new TeaIncomingDuty();
             internal readonly ConcurrentDictionary<ushort, byte> WarnedShields = new ConcurrentDictionary<ushort, byte>();
             internal readonly ConcurrentDictionary<uint, byte> UnknownAbilities = new ConcurrentDictionary<uint, byte>();
             internal readonly ConcurrentDictionary<int, byte> StatusReadWarned = new ConcurrentDictionary<int, byte>();
@@ -1473,6 +1659,12 @@ namespace Simulant.Content.U5a.Presets
             internal bool Floored;
             /// <summary>出這一招的首領：−1 主要、−2 第二個（死亡回報只列那一個首領身上該有的減傷）。</summary>
             internal int BossTarget = -1;
+            /// <summary>繁中服分支（2026-12-20）：保底留 1 點血（照計畫打也會死，見 TeaIncomingDuty）。</summary>
+            internal bool DutyFloored;
+            /// <summary>繁中服分支（2026-12-20）：模擬隊員陣亡、照計畫的話會活著（差在練習者）。</summary>
+            internal bool PracticeFault;
+            /// <summary>繁中服分支（2026-12-20）：照計畫的話這一下後的血量。</summary>
+            internal double IdealHpAfter = double.NaN;
         }
     }
 }
