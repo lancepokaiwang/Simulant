@@ -1169,6 +1169,76 @@ namespace Simulant.Content.U5a.Data
             return result;
         }
 
+        // ── 首領傷害（繁中服分支，2026-12-19；docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md）──
+        // 勾選「首領傷害」時，P4 處理成功的人照 FF Logs 通關紀錄的比例扣血（TeaPreset.Incoming.cs）；失誤被打到的人照處罰（受傷加重、傷害降低、陣亡），
+        // 不另外扣首領傷害；這一下就陣亡的人不扣。沒勾選時 TeaP4 不呼叫這裡，行為不變。
+
+        /// <summary>
+        /// P4 處理成功時要扣首領傷害的招式與 TeaP4 的呼叫點：TeaIncomingData.Abilities 裡 P4 的十招（同產生器 tools/fflogs/gen_tea_incoming.py 的 P4_NAMES）。
+        /// Name 是 Enums.cs 的 ActionId 名稱（TeaP4 用 ActionId.Name 傳給首領傷害）；Shared：分攤（同 TeaIncomingData.SharedAbilities，資料是一人單吃的量，照人數分）。
+        /// 不收的（產生器的 EXCLUDED_P4）：行動／靜止命令成功（0 傷害）、命令失敗與它的處罰、十字聖禮、拜火聖禮、神聖大審判的結算，
+        /// 以及表外的逃逸之罪（只有失誤才會打到，照機制的處罰）；誓約神判 P4 幾乎 0 傷害〔FF Logs：中位數 &lt; 0.1%〕，資料裡的 18531 是 P3 的值，P4 不扣。
+        /// 單元測試（TeaP4IncomingTests）檢查這張表和產生器、Enums.cs、資料、TeaP4 的呼叫點一致。
+        /// </summary>
+        internal static readonly (uint Id, string Name, bool Shared, string CallSite)[] IncomingAbilities =
+        {
+            (19083, "未命名_4A8B", false, "AddAutoAttacks：首領普攻，先判誅罰後有沒有換坦，再扣一仇"),
+            (18572, "個體斷罪", false, "AddGuidanceRound、BetaGuidance：分散（每人一個範圍，同一刻的合成一組）"),
+            (18573, "群體斷罪", true, "AddGuidanceRound、BetaGuidance：兩組分攤，每組各算一次"),
+            (18528, "污名神判", false, "AddAlpha：污名神判"),
+            (18530, "連帶神判", true, "AddAlpha、BetaPairsAndSolidarity：連帶分攤"),
+            (18529, "重罰神判", false, "AddAlpha：重罰神判（三人各自單體）"),
+            (18579, "加重誅罰_4893", true, "PunishmentStack：坦克分攤（每次加重誅罰三下）"),
+            (18577, "誅罰", false, "ResolveBuster：只扣誅罰的目標"),
+            (18565, "正義之躍", false, "BetaJumps：只扣被跳的人（出招的是分身，讀分身身上的狀態）"),
+            (18580, "株连", true, "AddGrandJudgment：株連結算（全員分攤）"),
+        };
+
+        /// <summary>id 是不是 P4 處理成功時要扣首領傷害的招式（<see cref="IncomingAbilities"/>）。</summary>
+        internal static bool IsIncomingAbility(uint id) => id != 0 && IncomingAbilities.Any(ability => ability.Id == id);
+
+        /// <summary>首領傷害的一組命中：同一招、同一次結算打到的人。分攤的一組要整組一起交給首領傷害（人數照組內分），逐人交時每人會吃到整份。</summary>
+        internal sealed class IncomingHitGroup
+        {
+            internal uint Id;
+            internal int[] Slots;
+            internal bool Shared;
+        }
+
+        /// <summary>
+        /// 同一刻結算的範圍（招式、打到的人、是不是分攤）分成首領傷害的命中組：分攤一個範圍一組（群體斷罪兩組各算一次）；
+        /// 分散同一招合成一組（個體斷罪每人一個範圍，打到的人都是自己吃自己的，不必分開）。同一組裡重複的人只算一次；
+        /// 招式 0、不在 <see cref="IncomingAbilities"/> 裡的招式（例如誓約神判）、沒有打到人的範圍不收。順序照第一次出現的位置。
+        /// </summary>
+        internal static IReadOnlyList<IncomingHitGroup> IncomingGroups(IEnumerable<(uint Id, int[] Slots, bool Shared)> zones)
+        {
+            var groups = new List<IncomingHitGroup>();
+            foreach (var zone in zones)
+            {
+                if (!IsIncomingAbility(zone.Id) || zone.Slots == null || zone.Slots.Length == 0)
+                    continue;
+                var merged = zone.Shared ? null : groups.FirstOrDefault(group => !group.Shared && group.Id == zone.Id);
+                if (merged == null)
+                    groups.Add(new IncomingHitGroup { Id = zone.Id, Slots = zone.Slots.Distinct().ToArray(), Shared = zone.Shared });
+                else
+                    merged.Slots = merged.Slots.Concat(zone.Slots).Distinct().ToArray();
+            }
+            return groups;
+        }
+
+        /// <summary>
+        /// 這一下要不要扣這個人的首領傷害：處理成功的人扣；失誤被打到的人（mistaken：不該被打到、人數不足、同時被兩個範圍打到、致命）照處罰、不扣；
+        /// 這一下就陣亡的人（dying：致命或身上還有同種受傷加重）不扣（同 TeaPreset.JudgeHits：機制判定失敗本來就會處罰的，不重複扣血）。
+        /// </summary>
+        internal static bool TakesIncoming(int slot, ICollection<int> dying, ICollection<int> mistaken)
+            => !dying.Contains(slot) && !mistaken.Contains(slot);
+
+        /// <summary>
+        /// 這個人算不算進分攤的人數：這一下沒有陣亡的都算（失誤被打到、不扣首領傷害的人也站在分攤裡，一樣分走一份，見 TeaIncomingChoice.ShareCount）。
+        /// 呼叫者另外排除之前就已陣亡的人。
+        /// </summary>
+        internal static bool SharesIncoming(int slot, ICollection<int> dying) => !dying.Contains(slot);
+
         // ── 首領血量的關鍵時間（不扣血，只供參考）──
         // 〔記錄檔〕完美亞歷山大 7,535,109：654 秒 88.6%、697 秒 77.4%、740 秒 68.9%、811 秒 51.4%、850 秒 47.8%、900 秒 33.1%、
         // 943 秒 16.1%、961 秒 8.6%、981 秒 3.0%，時間切時剩 97,381（1.29%）。可選中約 315 秒，需要約 23,900 DPS 才打得完。
