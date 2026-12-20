@@ -14,10 +14,12 @@ namespace Simulant.Tests
     /// <para>
     /// TeaP2DataTests 用規劃器自己的移動預測（TeaP2Motion）驗證，預測和遊戲裡的行為不一樣時抓不到
     /// （2026-12-19 使用者回報：躲冰牢傳遞④時 ST 與 H2 相撞，單元測試全部通過）。
-    /// 這裡照模擬端實際的做法另外推進一次，每段開始時用「實際」位置與非判決重新規劃（同 TeaP2.RunStage）：
+    /// 這裡照模擬端實際的做法另外推進一次，每段用「實際」位置與非判決重新規劃（同 TeaP2.PlanAndIssue）：
     /// </para>
     /// <list type="bullet">
-    /// <item>指令：同 RunStage（規劃算完才下指令，整段照規劃花的時間延後並重新檢查，見 TeaP2Data.Postpone、Revise；晚出發的人照排定時間）。
+    /// <item>規劃時間：同 TeaP2 的時間軸（2026-12-20 起提前到 TeaP2Data.PlanTime 規劃，受指揮的人的位置用移動預測在開始時間的位置；
+    /// 傳完非判決後退開的段落在開始時間規劃）。</item>
+    /// <item>指令：同 PlanAndIssue（規劃算完才下指令，比開始時間晚的部分整段延後並重新檢查，見 TeaP2Data.Postpone、Revise；晚出發的人照排定時間）。
     /// 規劃期間排程執行緒停住，正在走的人收不到新的位置封包（SimMovementController），規劃完才補上。
     /// 每段開始時的預測對齊用 TeaP2Motion.Sync（同 TeaP2.SyncMotion）。</item>
     /// <item>速度：同 SimActorBehaviorController.TrySprint（「現在＋TravelTime」超過指令的到位時間就衝刺；
@@ -73,71 +75,149 @@ namespace Simulant.Tests
         }
 
         /// <summary>
-        /// 各種組合在執行誤差下（起步 0.10～0.25 秒、客戶端平滑 0.20～0.38 秒，每人不同）跑完 P2。
-        /// 非判決容許的少數是規劃器自己標成「沒有預留誤差」的路線（Tight，例如活水之怒②閃避時 D4 從 D2 的站位旁邊經過），見 TeaP2.RunStage 的日誌；
-        /// 機制不容許失敗。
+        /// 跑 plans 種組合（亂數種子 seed 產生），回傳有問題的組合：不同字母相撞、找不到路線、終審閉庭字母不對（Problems）、機制失敗（Exec.Failures），
+        /// 以及規劃器沒有完整預留誤差的路線（TeaP2Stage.Tight、Narrow）。
+        /// </summary>
+        private List<string> Sweep(int seed, int plans, Func<int, ExecOptions> options, bool margins = true)
+        {
+            var random = new Random(seed);
+            var bad = new List<string>();
+            for (var i = 0; i < plans; i++)
+            {
+                var plan = CreatePlan(random);
+                var exec = Run(plan, options(i));
+                var problems = Problems(exec).Concat(exec.Failures).ToList();
+                if (margins)
+                    foreach (var stage in exec.Built.Values)
+                    {
+                        problems.AddRange(stage.Tight.Select(slot => $"{stage.Name}：slot {slot} 沒有預留誤差"));
+                        problems.AddRange(stage.Narrow.Select(slot => $"{stage.Name}：slot {slot} 只預留一半誤差"));
+                    }
+                if (problems.Count > 0)
+                    bad.Add($"plan {i}: {string.Join(" | ", problems)}");
+            }
+            foreach (var line in bad)
+                _output.WriteLine(line);
+            return bad;
+        }
+
+        /// <summary>
+        /// 各種組合在執行誤差下（起步 0.10～0.25 秒、客戶端平滑 0.20～0.38 秒，每人不同）跑完 P2：不容許任何問題，
+        /// 每個人的路線都要有完整的預留誤差（繁中服分支，2026-12-20 收緊：原本容許 1/40 的組合有問題）。
+        /// slowPlanning 時各段規劃花的時間照使用者 2026-12-19 的外掛日誌。
         /// </summary>
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
         public void Execution_lag_sweep(bool slowPlanning)
         {
-            var random = new Random(19);
-            const int plans = 80;
-            var bad = new List<string>();
-            var mechanics = new List<string>();
-            for (var i = 0; i < plans; i++)
+            const int plans = 200;
+            var bad = Sweep(19, plans, i =>
             {
-                var plan = CreatePlan(random);
                 var options = new ExecOptions { Seed = i + 1 };
                 if (slowPlanning)
                     options.PlanDelay = (id, r) => ReportedPlanTimes.TryGetValue(id, out var time) ? time : 0.01;
-                var exec = Run(plan, options);
-                var problems = Problems(exec);
-                if (problems.Count > 0)
-                    bad.Add($"plan {i}: {string.Join(" | ", problems)}");
-                if (exec.Failures.Count > 0)
-                    mechanics.Add($"plan {i}: {string.Join(" | ", exec.Failures)}");
-            }
-            foreach (var line in bad.Concat(mechanics))
-                _output.WriteLine(line);
-            Assert.True(bad.Count <= plans / 40, $"{bad.Count}/{plans} 個組合有問題");
-            Assert.DoesNotContain(bad, line => line.Contains("終審閉庭"));
-            Assert.True(mechanics.Count == 0, $"{mechanics.Count}/{plans} 個組合機制失敗");
+                return options;
+            });
+            Assert.True(bad.Count == 0, $"{bad.Count}/{plans} 個組合有問題：{bad.FirstOrDefault()}");
+        }
+
+        /// <summary>使用者重播擬合的起步與平滑（起步 0.12～0.14 秒、平滑 0.34～0.36 秒，見類別說明），400 種組合都不能有問題（繁中服分支，2026-12-20）。</summary>
+        [Fact]
+        public void Fitted_lag_sweep()
+        {
+            const int plans = 400;
+            var bad = Sweep(23, plans, i => new ExecOptions { Seed = i + 1, ServerDelayMin = 0.12, ServerDelayMax = 0.14, TauMin = 0.34, TauMax = 0.36 });
+            Assert.True(bad.Count == 0, $"{bad.Count}/{plans} 個組合有問題：{bad.FirstOrDefault()}");
+        }
+
+        /// <summary>每段規劃花 0～0.3 秒（隨機）、每人起步不同，都不能有問題（繁中服分支，2026-12-20）。</summary>
+        [Fact]
+        public void Random_planning_time_sweep()
+        {
+            const int plans = 200;
+            var bad = Sweep(29, plans, i => new ExecOptions { Seed = i + 1, PlanDelay = (id, r) => r.NextDouble() * 0.3 });
+            Assert.True(bad.Count == 0, $"{bad.Count}/{plans} 個組合有問題：{bad.FirstOrDefault()}");
         }
 
         /// <summary>
         /// 單一段落的規劃特別慢（2026-12-20 審查：遊戲裡三輪日誌都有 0.17～1.49 秒的段落）。整段延後後 Revise 要讓時間固定的機制照樣成功：
         /// 活水之怒①：坦補再走（吸取①）、躲冰牢：DPS 排隊（吸取③）、計數集合與寒冰（計數、地雷）、大地飛彈閃避（下一段的計數集合）。
+        /// 繁中服分支（2026-12-20）：收緊成不容許任何問題（原本容許 1 種），並加上非判決傳遞③：散開（不提前規劃，慢 0.5 秒時傳遞③的 D1 晚到，
+        /// 水雷③提前規劃時傳遞還沒發生，見 WaitForPendingPasses）。
         /// </summary>
         [Theory]
         [InlineData(StageRage1Support, 0.2)]
         [InlineData(StageRage1Support, 0.3)]
+        [InlineData(StageRage1Support, 0.5)]
         [InlineData(StageRowsDps, 0.2)]
         [InlineData(StageRowsDps, 0.3)]
+        [InlineData(StageRowsDps, 0.5)]
         [InlineData(StageEnumeration, 0.3)]
         [InlineData(StageEnumeration, 0.5)]
         [InlineData(StageEarthMissile, 0.4)]
+        [InlineData(StagePass3Apart, 0.5)]
         public void Single_slow_stage(int id, double delay)
         {
-            var random = new Random(23);
             const int plans = 30;
-            var bad = new List<string>();
-            var mechanics = new List<string>();
-            for (var i = 0; i < plans; i++)
+            // 大地飛彈閃避慢時，計數集合與寒冰的 D3 有時只能預留一半誤差（見 NarrowFactor），這裡只看實際的問題。
+            var bad = Sweep(23, plans, i => new ExecOptions { Seed = i + 1, PlanDelay = (stage, r) => stage == id ? delay : 0.01 }, margins: id != StageEarthMissile);
+            Assert.True(bad.Count == 0, $"{bad.Count}/{plans} 個組合有問題：{bad.FirstOrDefault()}");
+        }
+
+        /// <summary>
+        /// 非判決傳遞③：散開（不提前規劃）規劃慢 0.5 秒：傳遞③的 D1 晚到 MT 身邊，水雷③提前規劃時兩人還沒傳完，
+        /// 等傳遞的兩人豁免要延長（WaitForPendingPasses，繁中服分支 2026-12-20）。不延長時這 25 種組合有 1 種（plan 9）D1 找不到路線、和 D4 相撞。
+        /// </summary>
+        [Fact]
+        public void Pass3_apart_slow_keeps_pending_pass_exempt()
+        {
+            const int plans = 25;
+            var bad = Sweep(19, plans, i => new ExecOptions
             {
-                var plan = CreatePlan(random);
-                var exec = Run(plan, new ExecOptions { Seed = i + 1, PlanDelay = (stage, r) => stage == id ? delay : 0.01 });
-                var problems = Problems(exec);
-                if (problems.Count > 0)
-                    bad.Add($"plan {i}: {string.Join(" | ", problems)}");
-                if (exec.Failures.Count > 0)
-                    mechanics.Add($"plan {i}: {string.Join(" | ", exec.Failures)}");
+                Seed = i + 1, ServerDelayMin = 0.12, ServerDelayMax = 0.14, TauMin = 0.34, TauMax = 0.36,
+                PlanDelay = (stage, r) => stage == StagePass3Apart ? 0.5 : 0.01,
+            });
+            Assert.True(bad.Count == 0, $"{bad.Count}/{plans} 個組合有問題：{bad.FirstOrDefault()}");
+        }
+
+        /// <summary>每一段輪流規劃慢 0.5 秒（其他段 0.01 秒），每段 8 種組合，都不能有人陣亡或傳錯（繁中服分支，2026-12-20）。</summary>
+        [Fact]
+        public void Every_stage_slow_once()
+        {
+            const int plans = 8;
+            var bad = new List<string>();
+            for (var id = 0; id < Stages.Length; id++)
+            {
+                var slow = id;
+                bad.AddRange(Sweep(31 + id, plans, i => new ExecOptions { Seed = i + 1, PlanDelay = (stage, r) => stage == slow ? 0.5 : 0.01 }, margins: false)
+                    .Select(line => $"{Stages[slow].Name} 慢：{line}"));
             }
-            foreach (var line in bad.Concat(mechanics))
-                _output.WriteLine(line);
-            Assert.True(bad.Count <= 1, $"{bad.Count}/{plans} 個組合有問題");
-            Assert.True(mechanics.Count == 0, $"{mechanics.Count}/{plans} 個組合機制失敗");
+            Assert.True(bad.Count == 0, $"{bad.Count} 個組合有問題：{bad.FirstOrDefault()}");
+        }
+
+        /// <summary>
+        /// 提前規劃的時間（TeaP2Data.PlanTime，繁中服分支 2026-12-20）：不晚於開始時間、最多提早 PlanLeadMax 秒、不早於上一段，
+        /// 規劃用到的狀況（PlanInputChanges）在開始時間前改變的，一定在規劃之前；傳完非判決後退開的段落與開場在開始時間規劃。
+        /// </summary>
+        [Fact]
+        public void Plan_time_respects_inputs()
+        {
+            var previous = double.MinValue;
+            for (var id = 0; id < Stages.Length; id++)
+            {
+                var start = Stages[id].Start;
+                var at = PlanTime(id);
+                Assert.True(at <= start + 1e-9, $"{Stages[id].Name}：{at} 晚於開始 {start}");
+                Assert.True(at >= start - PlanLeadMax - 1e-9, $"{Stages[id].Name}：{at} 太早");
+                Assert.True(at >= previous - 1e-9, $"{Stages[id].Name}：{at} 早於上一段 {previous}");
+                if (id == 0 || PlansOnPassResult(id))
+                    Assert.Equal(start, at, 6);
+                foreach (var change in PlanInputChanges)
+                    if (change <= start)
+                        Assert.True(change < at, $"{Stages[id].Name}：狀況在 {change} 改變，規劃在 {at}");
+                previous = at;
+            }
         }
 
         private const double Step = 0.01;
@@ -162,7 +242,7 @@ namespace Simulant.Tests
             internal bool Before;
             internal int Seed = 1;
             /// <summary>每段規劃前呼叫（段落編號、狀況、這一輪；除錯用）。</summary>
-            internal Action<int, TeaP2Context, Exec> Observe;
+            internal Action<int, TeaP2Context, Exec> Observe = null;
         }
 
         private sealed class Mover
@@ -211,6 +291,8 @@ namespace Simulant.Tests
             internal readonly List<string> NisiLog = new List<string>();
             internal readonly List<string> Unresolved = new List<string>();
             internal readonly Dictionary<int, TeaP2Stage> Built = new Dictionary<int, TeaP2Stage>();
+            /// <summary>各段 BuildStage 實際花的秒數（離線量測用）。</summary>
+            internal readonly Dictionary<int, double> BuildSeconds = new Dictionary<int, double>();
             /// <summary>各人每 0.1 秒的客戶端位置（除錯用）。</summary>
             internal readonly List<(double Time, Vector2[] Positions)> Trace = new List<(double, Vector2[])>();
             internal Vector2[] MissileTargets, MineTargets;
@@ -300,7 +382,9 @@ namespace Simulant.Tests
                 while (_time + Step <= until + 1e-9)
                 {
                     _time += Step;
-                    foreach (var command in _pending.Where(c => !c.Cancelled && c.Issue <= _time + 1e-9).OrderBy(c => c.Issue).ToList())
+                    // 規劃期間排程執行緒停住，排定在這段時間的指令（前幾段晚出發的人）等規劃完才送出（2026-12-20）。
+                    var stalled = _stalls.Any(stall => _time >= stall.From - 1e-9 && _time < stall.Until - 1e-9);
+                    foreach (var command in _pending.Where(c => !stalled && !c.Cancelled && c.Issue <= _time + 1e-9).OrderBy(c => c.Issue).ToList())
                     {
                         _pending.Remove(command);
                         Issue(command);
@@ -499,7 +583,8 @@ namespace Simulant.Tests
             var busy = 0.0;
             for (var id = 0; id < Stages.Length; id++)
             {
-                var planStart = Math.Max(Stages[id].Start, busy);
+                // 同 TeaP2：提前到 PlanTime 規劃（2026-12-20）；2026-12-19 以前的做法在開始時間規劃。
+                var planStart = Math.Max(options.Before ? Stages[id].Start : PlanTime(id), busy);
                 exec.AdvanceTo(planStart);
                 for (var slot = 0; slot < 8; slot++)
                 {
@@ -508,7 +593,9 @@ namespace Simulant.Tests
                     else if (motion.EndOf(slot) <= planStart)
                         motion.Anchor(slot, exec.Client(slot), planStart);
                 }
-                var positions = Enumerable.Range(0, 8).Select(exec.Client).ToArray();
+                // 提前規劃時，位置用移動預測在開始時間的位置（同 TeaP2.Context 的 previewAt）。
+                var ahead = planStart < Stages[id].Start - 1e-9;
+                var positions = Enumerable.Range(0, 8).Select(slot => ahead ? motion.PositionAt(slot, Stages[id].Start) : exec.Client(slot)).ToArray();
                 context.Position = slot => positions[slot];
                 context.Nisi = (int[])exec.Nisi.Clone();
                 context.NisiUntil = (double[])exec.NisiUntil.Clone();
@@ -527,7 +614,9 @@ namespace Simulant.Tests
                 if (id == StageFlamethrower)
                     context.BruteJustice = BossPositionAt(BruteJusticeMoves, BruteJusticeStart, Stages[id].Start);
                 options.Observe?.Invoke(id, context, exec);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
                 var stage = BuildStage(id, context);
+                exec.BuildSeconds[id] = watch.Elapsed.TotalSeconds;
                 exec.Built[id] = stage;
                 var planEnd = planStart + options.PlanDelay(id, exec.Random);
                 exec.Stall(planStart, planEnd);
