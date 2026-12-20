@@ -242,6 +242,9 @@ namespace Simulant.Content.U5a.Presets
                 ScheduleTankTopUp(state, 0);
                 _host.LogSim(FormattableString.Invariant(
                     $"【首領傷害】假補師（H1、H2{(demo ? string.Empty : "，你那一格除外")}）在紀錄的治療之外，每 {IncomingTopUp.Interval / 2:0.##} 秒輪流補一次血量比例最低、沒滿血的坦克，每次最多補最大血量的 {IncomingTopUp.Fraction:0%}（自訂）。"));
+                // 繁中服分支（2026-12-20，整合）：出招前的血量（見 ApplyHpCheckpoints）。
+                _host.LogSim("【首領傷害】P2～P4 首領每一招打到人之前，被打到的人血量比紀錄那一場同一招少時，假補師補到那個比例（MT、H1、D1、D3 由 H1 補，ST、H2、D2、D4 由 H2 補，自訂" +
+                    (demo || (self != 2 && self != 3) ? "）。" : FormattableString.Invariant($"；你是 {Roles[self]}，你那一組要自己補）。")));
                 BeginIncomingSegment(state, segment, cut, false);
             }
             catch (Exception error)
@@ -412,6 +415,8 @@ namespace Simulant.Content.U5a.Presets
                 var hitNumber = CountIncomingHit(state, abilityId);
                 if (hitNumber > 0)
                     RunAnchoredBefore(state, hitNumber);
+                // 繁中服分支（2026-12-20，整合）：出招前的血量（P2～P4；綁定在這一下之前的計畫放完之後、結算之前）。
+                ApplyHpCheckpoints(state, abilityId, aliveSlots);
                 ApplyIncomingOverwrites(state);
                 var main = PhaseBoss(state);
                 var second = PhaseSecondBoss(state);
@@ -1280,6 +1285,52 @@ namespace Simulant.Content.U5a.Presets
             ShowIncomingNumber(state, target, 0, true, amount, Scene.Party[healer].Id);
         }
 
+        /// <summary>
+        /// 出招前的血量（繁中服分支，2026-12-20，整合；離線存活推算 TeaIncomingSurvival 找到的問題）：P2～P4 首領的一招結算前，
+        /// 查紀錄那一場同一招（段落時間相差 TeaIncomingChoice.HpCheckpointWindow 秒內最近的一下）被打到的人結算前的血量比例〔FF Logs〕
+        /// （TeaIncomingData.HpCheckpoints），被打到的人比這個少時，同一組的假補師（TeaIncomingChoice.HpCheckpointHealer：MT、H1、D1、D3 由 H1 補，
+        /// ST、H2、D2、D4 由 H2 補〔自訂〕）補到這個比例（只補不扣）。補師陣亡、或補師是練習者本人（不是示範模式，IncomingTopUp.Acts）時不補：
+        /// 你練補師時你那一組要自己補，不補就會死。
+        /// 原因：模擬的分配（號碼、判決、分工）是隨機的，紀錄的治療補的是那一場被打的人；換了人時被打的人補不滿，處理正確也會被下一個全體攻擊打死
+        /// （P3 淨化射線：非坦克未減傷約 0.9 倍血量，15 場結算前幾乎都滿血）。P1 沒有資料（綁定出招次數），不做事。失敗只記一次警告，不影響結算。
+        /// </summary>
+        private void ApplyHpCheckpoints(IncomingState state, uint abilityId, int[] slots)
+        {
+            try
+            {
+                IncomingPhase data;
+                double at;
+                lock (state.AnchorGate)
+                {
+                    data = state.PhaseData;
+                    at = Scheduler.ElapsedSeconds - state.Zero;
+                }
+                var checkpoint = TeaIncomingChoice.FindHpCheckpoint(TeaIncomingData.HpCheckpoints(data), abilityId, at);
+                if (checkpoint == null)
+                    return;
+                foreach (var slot in slots)
+                {
+                    var healer = TeaIncomingChoice.HpCheckpointHealer(slot);
+                    if (!IsAlive(slot) || !IsAlive(healer) || !IncomingTopUp.Acts(healer, state.PracticeSlot, state.Demo))
+                        continue;
+                    var target = Scene.Party[slot];
+                    var fraction = TeaIncomingChoice.HpCheckpointFraction(checkpoint.Value, slot);
+                    var amount = (uint)TeaIncomingChoice.HpCheckpointTopUp(target.Entity.HP, target.Entity.MaxHP, fraction);
+                    if (amount == 0)
+                        continue;
+                    PlayerActionRules.RestoreHp(target.Entity, amount);
+                    ShowIncomingNumber(state, target, 0, true, amount, Scene.Party[healer].Id);
+                    _host.LogVerbose(FormattableString.Invariant(
+                        $"【首領傷害】出招前的血量：{Roles[healer]} 把 {Roles[slot]} 補到 {fraction:0%}（紀錄 {checkpoint.Value.At:0.0} 秒同一招，補 {amount}）。"));
+                }
+            }
+            catch (Exception error)
+            {
+                if (state.HpCheckpointWarned.TryAdd(0, 0))
+                    _host.LogWarning("【首領傷害】出招前的血量補不上（只記一次）：" + error.Message);
+            }
+        }
+
         // ── 綁定在首領出招上的計畫項目（同絕伊甸）──
         // 產生器把紀錄裡離某一次出招 2 秒內的狀態與治療綁在那一次上（IncomingAnchor），執行時看模擬實際打下來的那一次，不看秒數。
         // 出招的算法（不含普攻、不分技能、相隔超過 HitGap 秒算下一次）兩邊相同（IncomingHitCounter）；P1A、P1B 各自從 1 數起。〔自訂〕
@@ -1754,6 +1805,8 @@ namespace Simulant.Content.U5a.Presets
             internal int SecondBossWarnedToken;
             /// <summary>假補師補坦克失敗的警告只記一次。</summary>
             internal readonly ConcurrentDictionary<int, byte> TopUpWarned = new ConcurrentDictionary<int, byte>();
+            /// <summary>出招前的血量（ApplyHpCheckpoints）失敗的警告只記一次。繁中服分支（2026-12-20，整合）。</summary>
+            internal readonly ConcurrentDictionary<int, byte> HpCheckpointWarned = new ConcurrentDictionary<int, byte>();
             /// <summary>狀態槽不夠、略過只放圖示的狀態，只記一次。</summary>
             internal readonly ConcurrentDictionary<int, byte> IconSkipWarned = new ConcurrentDictionary<int, byte>();
             /// <summary>目前段落零點時已生效的狀態要不要照放（TeaIncomingChoice.ReplayCarried；BeginIncomingSegment 設定）。</summary>

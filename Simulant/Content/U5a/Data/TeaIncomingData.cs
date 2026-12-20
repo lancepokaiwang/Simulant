@@ -15,6 +15,7 @@
 // 只放圖示的狀態（團輔、持續回復）同一來源、同一對象接連施加的合併成一筆（間隔 1.0 秒內）。
 // P2、P3 段尾對齊〔推論〕：各場段長不同（P2 151.83～196.14、P3 274.33～310.38 秒，模擬 181.85、303.05），段尾那一小段（P2：兩隻首領都不可選中之後；
 // P3：殘暴正義號不可選中 + 1.5 秒與至尊亞歷山大不可選中 − 10.0 秒較晚的那一個之後）從段尾倒算；之前以零點起算，對到模擬段尾那一小段的項目不收。
+using System;
 using System.Collections.Generic;
 using Simulant.Content.U7a.Data;
 using Simulant.Simulation.Incoming;
@@ -11163,6 +11164,7 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 配置 B 的 P3（時間停止 → P4 零點）：那一場 308.80 秒（段尾對齊到模擬的 303.05 秒；分界在紀錄的 279.25 秒，之前對到模擬段尾的 0 項不收）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
+        /// 陣亡的空窗〔推論〕：MT 陣亡 133.17～140.23：全體狀態 1、全體治療 1。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝至尊亞歷山大（殘暴正義號、巡航驅逐者、真心身上的狀態也算在這裡〔自訂〕）、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 10 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -11339,6 +11341,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(125.76, 0, 0, 3255, 4.0f, 0), // MT → MT 出死入生
                 new PlannedStatus(128.87, 3, 0, 2607, 30.0f, 0, 4682), // H2 → MT 均衡診斷
                 new PlannedStatus(132.55, 2, 2, 1218, 15.0f, 0), // H1 → H1 神祝禱
+                new PlannedStatus(138.99, 3, 0, 2609, 30.0f, 0, 2863), // H2 → MT 均衡預後（MT 在紀錄裡 133.17～140.23 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(138.99, 3, 1, 2609, 30.0f, 0, 2806), // H2 → ST 均衡預後
                 new PlannedStatus(138.99, 3, 3, 2609, 30.0f, 0, 4577), // H2 → H2 均衡預後
                 new PlannedStatus(138.99, 3, 4, 2609, 30.0f, 0, 2829), // H2 → D1 均衡預後
@@ -12381,6 +12384,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(133.26, 3, 3, 4, true, 1302),
                 new PlannedHeal(136.01, 1, 1, 463, true, 1302),
                 new PlannedHeal(139.03, 1, 1, 463, true, 1302),
+                new PlannedHeal(139.92, 3, 0, 3114, false, 24292),
                 new PlannedHeal(139.92, 3, 3, 1990, false, 24292),
                 new PlannedHeal(140.05, 3, 4, 1230, false, 24292),
                 new PlannedHeal(140.19, 3, 6, 1961, false, 24292),
@@ -19097,6 +19101,7 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 配置 C 的 P3（時間停止 → P4 零點）：那一場 306.37 秒（段尾對齊到模擬的 303.05 秒；分界在紀錄的 276.85 秒，之前對到模擬段尾的 1 項不收）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
+        /// 陣亡的空窗〔推論〕：D1 陣亡 174.89～181.43：全體狀態 2、全體治療 6。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝至尊亞歷山大（殘暴正義號、巡航驅逐者、真心身上的狀態也算在這裡〔自訂〕）、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 20 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -19373,6 +19378,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(174.58, 3, 7, 299, 4.7f, 0), // H2 → D4 野戰治療陣
                 new PlannedStatus(175.39, 1, 5, 1840, 7.0f, 0), // ST → D2 石之心（等級 80）
                 new PlannedStatus(175.92, 1, 1, 1839, 15.0f, 0), // ST → ST 光之心
+                new PlannedStatus(175.92, 1, 4, 1839, 15.0f, 0), // ST → D1 光之心（D1 在紀錄裡 174.89～181.43 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(176.06, 1, 5, 1839, 15.0f, 0), // ST → D2 光之心
                 new PlannedStatus(176.19, 1, 2, 1839, 15.0f, 0), // ST → H1 光之心
                 new PlannedStatus(176.33, 1, 0, 1839, 15.0f, 0), // ST → MT 光之心
@@ -19384,6 +19390,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(179.28, 3, 1, 299, 3.0f, 0), // H2 → ST 野戰治療陣
                 new PlannedStatus(179.28, 3, 2, 299, 3.0f, 0), // H2 → H1 野戰治療陣
                 new PlannedStatus(179.28, 3, 3, 299, 3.0f, 0), // H2 → H2 野戰治療陣
+                new PlannedStatus(179.28, 3, 4, 299, 3.0f, 0), // H2 → D1 野戰治療陣（D1 在紀錄裡 174.89～181.43 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(179.28, 3, 5, 299, 3.0f, 0), // H2 → D2 野戰治療陣
                 new PlannedStatus(179.28, 3, 6, 299, 3.0f, 0), // H2 → D3 野戰治療陣
                 new PlannedStatus(179.28, 3, 7, 299, 3.0f, 0), // H2 → D4 野戰治療陣
@@ -20706,9 +20713,11 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(175.74, 1, 1, 464, true, 1302),
                 new PlannedHeal(175.79, 7, 7, 293, true, 1302),
                 new PlannedHeal(175.88, 2, 2, 3685, false, 16534),
+                new PlannedHeal(175.88, 2, 4, 4036, false, 16534),
                 new PlannedHeal(175.88, 2, 2, 1261, true, 1000150),
                 new PlannedHeal(176.01, 2, 5, 3673, false, 16534),
                 new PlannedHeal(176.01, 6, 0, 967, true, 1002695),
+                new PlannedHeal(176.01, 6, 4, 958, true, 1002695),
                 new PlannedHeal(176.15, -1, 7, 2580, false, 802),
                 new PlannedHeal(176.15, 2, 7, 6002, false, 16534),
                 new PlannedHeal(176.19, 3, 1, 16037, true, 1001220),
@@ -20720,6 +20729,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(176.28, 3, 1, 1269, true, 1001944),
                 new PlannedHeal(176.28, 3, 2, 1236, true, 1001944),
                 new PlannedHeal(176.28, 3, 3, 1272, true, 1001944),
+                new PlannedHeal(176.28, 3, 4, 1361, true, 1001944),
                 new PlannedHeal(176.28, 3, 5, 1209, true, 1001944),
                 new PlannedHeal(176.28, 3, 6, 1223, true, 1001944),
                 new PlannedHeal(176.28, 3, 7, 1215, true, 1001944),
@@ -20729,6 +20739,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(176.68, 2, 3, 3800, false, 16534),
                 new PlannedHeal(176.91, 0, 0, 178, true, 1302),
                 new PlannedHeal(177.04, 2, 2, 4877, false, 3571),
+                new PlannedHeal(177.44, 2, 4, 5499, false, 3571),
                 new PlannedHeal(177.44, 2, 7, 4909, false, 3571),
                 new PlannedHeal(177.71, 2, 6, 4962, false, 3571),
                 new PlannedHeal(177.85, 2, 3, 7867, false, 3571),
@@ -20736,6 +20747,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(178.79, 7, 7, 293, true, 1302),
                 new PlannedHeal(178.92, 2, 2, 1259, true, 1000150),
                 new PlannedHeal(179.01, 6, 0, 989, true, 1002695),
+                new PlannedHeal(179.01, 6, 4, 980, true, 1002695),
                 new PlannedHeal(179.19, 6, 6, 940, true, 1002695),
                 new PlannedHeal(179.19, 6, 7, 1533, true, 1002695),
                 new PlannedHeal(179.28, 2, 3, 1942, true, 1000150),
@@ -20743,6 +20755,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(179.28, 3, 1, 1256, true, 1001944),
                 new PlannedHeal(179.28, 3, 2, 1276, true, 1001944),
                 new PlannedHeal(179.28, 3, 3, 1242, true, 1001944),
+                new PlannedHeal(179.28, 3, 4, 1305, true, 1001944),
                 new PlannedHeal(179.28, 3, 5, 1276, true, 1001944),
                 new PlannedHeal(179.28, 3, 6, 1276, true, 1001944),
                 new PlannedHeal(179.28, 3, 7, 1216, true, 1001944),
@@ -25630,6 +25643,7 @@ namespace Simulant.Content.U5a.Data
         /// <summary>
         /// 配置 D 的 P2（正義飛踢 → 時間停止）：那一場 166.53 秒（段尾對齊到模擬的 181.85 秒；分界在紀錄的 159.04 秒，之前對到模擬段尾的 0 項不收）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
         /// 段尾空窗 159.04～174.36 秒沒有紀錄（首領倒得比模擬早），借用配置 A 同一段的狀態 28、演出 8，與第二發光子砲（141.67）起的治療 188〔推論〕（職業相同的位置：H1、D3）。
+        /// 陣亡的空窗〔推論〕：H1 陣亡 152.22～159.00：全體狀態 0、全體治療 4。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝殘暴正義號、−2＝巡航驅逐者、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 33 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -27415,6 +27429,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(152.53, 0, 1, 4243, true, 1001858),
                 new PlannedHeal(152.70, 3, 1, 2594, false, 0),
                 new PlannedHeal(153.24, -1, 0, 943, true, 1000315),
+                new PlannedHeal(153.24, -1, 2, 903, true, 1000315),
                 new PlannedHeal(153.24, -1, 6, 892, true, 1000315),
                 new PlannedHeal(153.24, -1, 7, 1469, true, 1000315),
                 new PlannedHeal(153.38, -1, 3, 901, true, 1000315),
@@ -27428,6 +27443,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(153.63, 0, 0, 2813, false, 3632),
                 new PlannedHeal(154.17, 2, 0, 3896, false, 16556),
                 new PlannedHeal(154.17, 3, 1, 7774, false, 24299),
+                new PlannedHeal(154.21, 3, 2, 1213, false, 0),
                 new PlannedHeal(154.21, 3, 5, 1225, false, 0),
                 new PlannedHeal(154.21, 3, 5, 1593, false, 0),
                 new PlannedHeal(154.21, 3, 6, 1290, false, 0),
@@ -27447,6 +27463,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(155.92, 0, 0, 3697, false, 1001857),
                 new PlannedHeal(155.92, 0, 0, 2374, false, 1001857),
                 new PlannedHeal(156.23, -1, 0, 1500, true, 1000315),
+                new PlannedHeal(156.23, -1, 2, 945, true, 1000315),
                 new PlannedHeal(156.23, -1, 6, 926, true, 1000315),
                 new PlannedHeal(156.23, -1, 7, 889, true, 1000315),
                 new PlannedHeal(156.36, -1, 3, 943, true, 1000315),
@@ -27455,6 +27472,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(156.49, 1, 1, 466, true, 1302),
                 new PlannedHeal(156.53, 0, 0, 466, true, 1302),
                 new PlannedHeal(156.54, -1, 1, 1518, true, 1000315),
+                new PlannedHeal(157.20, 3, 2, 1085, false, 0),
                 new PlannedHeal(157.20, 3, 6, 2686, false, 0),
                 new PlannedHeal(157.29, 3, 0, 1722, false, 0),
                 new PlannedHeal(157.38, 3, 1, 1583, false, 0),
@@ -39767,6 +39785,552 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>這一段計畫的狀態裡，前幾項是零點時已生效的（見 carriedCount）；不是這個檔案的段落時 0。</summary>
         internal static int CarriedCount(IncomingPhase phase) => phase != null && carriedCount.TryGetValue(phase, out var n) ? n : 0;
+
+        /// <summary>配置 A 的 P2（正義飛踢 → 時間停止）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P2_A_Hp =
+        {
+            new TeaHpCheckpoint(18516, 0.00, 1.000, 1.000), // 正義飛踢
+            new TeaHpCheckpoint(18882, 12.12, 0.914, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18496, 51.15, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18497, 51.15, 0.965, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18511, 66.71, 0.814, double.NaN), // 寒冰飛彈
+            new TeaHpCheckpoint(18514, 68.44, 0.992, double.NaN), // 地雷爆炸
+            new TeaHpCheckpoint(18514, 69.47, 0.936, double.NaN), // 地雷爆炸
+            new TeaHpCheckpoint(18496, 80.88, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18497, 80.88, 0.784, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18502, 90.11, 1.000, double.NaN), // 大火炎放射（P2）
+            new TeaHpCheckpoint(18882, 101.86, 0.976, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18497, 110.60, double.NaN, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18496, 110.64, 0.932, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18492, 131.22, 0.675, 1.000), // 終審閉庭
+            new TeaHpCheckpoint(18503, 149.45, 1.000, double.NaN), // 雙重火箭拳擊
+            new TeaHpCheckpoint(18506, 156.89, double.NaN, 1.000), // 超級跳躍
+            new TeaHpCheckpoint(18882, 169.59, 0.995, 1.000), // 龍捲風
+        };
+
+        /// <summary>配置 A 的 P3（時間停止 → P4 零點）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P3_A_Hp =
+        {
+            new TeaHpCheckpoint(18529, 11.01, double.NaN, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18531, 11.01, 1.000, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 13.01, 1.000, double.NaN), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 13.28, 1.000, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18539, 14.08, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 15.15, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 15.60, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(19072, 29.45, 1.000, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 32.61, 0.023, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 34.70, 0.047, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 36.80, 0.061, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18524, 66.25, 1.000, 1.000), // 審判結晶
+            new TeaHpCheckpoint(18546, 66.82, double.NaN, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(18546, 68.56, double.NaN, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(19080, 72.30, 0.958, 0.776), // 結晶破碎
+            new TeaHpCheckpoint(18540, 77.56, 0.922, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 79.70, 1.000, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 81.84, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18529, 97.17, double.NaN, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18530, 97.17, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18531, 97.17, 0.872, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 103.44, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 104.51, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 105.58, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18506, 106.61, 1.000, double.NaN), // 超級跳躍
+            new TeaHpCheckpoint(19072, 118.90, 1.000, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 124.07, 0.254, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 126.17, 0.044, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 128.26, 0.362, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18484, 159.07, double.NaN, 1.000), // 阿爾法之劍
+            new TeaHpCheckpoint(18506, 159.07, double.NaN, 1.000), // 超級跳躍
+            new TeaHpCheckpoint(18883, 160.54, double.NaN, 1.000), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 163.30, double.NaN, 1.000), // 阿爾法之劍
+            new TeaHpCheckpoint(18537, 163.70, double.NaN, 1.000), // 罪惡感（4869）
+            new TeaHpCheckpoint(18883, 164.77, 1.000, double.NaN), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 167.53, double.NaN, 0.970), // 阿爾法之劍
+            new TeaHpCheckpoint(18536, 167.93, 1.000, 1.000), // 罪惡感（4868）
+            new TeaHpCheckpoint(18883, 169.00, double.NaN, 0.973), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 171.76, double.NaN, 0.943), // 阿爾法之劍
+            new TeaHpCheckpoint(18535, 172.16, double.NaN, 0.884), // 罪惡感（4867）
+            new TeaHpCheckpoint(18883, 173.23, 1.000, double.NaN), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(19025, 178.17, 0.971, 1.000), // 淨化射線
+            new TeaHpCheckpoint(19075, 191.09, 1.000, 1.000), // 百萬神聖
+            new TeaHpCheckpoint(19075, 198.21, 1.000, 1.000), // 百萬神聖
+            new TeaHpCheckpoint(18550, 214.12, 1.000, 1.000), // 正義風暴
+            new TeaHpCheckpoint(18551, 219.25, 1.000, 0.741), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 222.28, 1.000, 0.860), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 225.31, 1.000, 0.889), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 228.33, 1.000, 0.996), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 231.37, 0.999, 0.803), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 234.40, 1.000, 0.840), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18554, 296.92, 1.000, 1.000), // 神聖審判
+        };
+
+        /// <summary>配置 A 的 P4（P4 零點 → 戰鬥結束）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P4_A_Hp =
+        {
+            new TeaHpCheckpoint(18572, 96.32, 0.924, 1.000), // 個體斷罪
+            new TeaHpCheckpoint(18573, 102.47, 1.000, 1.000), // 群體斷罪
+            new TeaHpCheckpoint(18528, 150.76, double.NaN, 1.000), // 污名神判
+            new TeaHpCheckpoint(18530, 151.29, double.NaN, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18529, 151.83, 1.000, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18579, 169.16, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 170.23, 0.930, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 171.30, 0.857, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 175.22, 1.000, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18530, 240.64, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18565, 241.67, 1.000, 1.000), // 正義之躍
+            new TeaHpCheckpoint(18573, 247.78, 1.000, 1.000), // 群體斷罪
+            new TeaHpCheckpoint(18579, 269.11, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 275.17, 0.000, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 298.57, 1.000, 1.000), // 株連
+            new TeaHpCheckpoint(18579, 308.82, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 309.89, 0.360, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 310.96, 0.070, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 314.88, 1.000, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 347.04, 1.000, 1.000), // 株連
+        };
+
+        /// <summary>配置 B 的 P2（正義飛踢 → 時間停止）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P2_B_Hp =
+        {
+            new TeaHpCheckpoint(18516, 0.00, 0.963, 0.950), // 正義飛踢
+            new TeaHpCheckpoint(18882, 12.13, 0.865, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18496, 51.19, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18497, 51.19, 1.000, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18511, 66.73, 1.000, double.NaN), // 寒冰飛彈
+            new TeaHpCheckpoint(18514, 68.68, 0.879, double.NaN), // 地雷爆炸
+            new TeaHpCheckpoint(18497, 80.94, 1.000, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18496, 80.99, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18502, 90.12, 1.000, double.NaN), // 大火炎放射（P2）
+            new TeaHpCheckpoint(18882, 101.89, 0.714, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18497, 110.68, 0.820, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18496, 110.72, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18492, 131.23, 0.884, 1.000), // 終審閉庭
+            new TeaHpCheckpoint(18503, 149.47, 1.000, double.NaN), // 雙重火箭拳擊
+            new TeaHpCheckpoint(18506, 156.94, double.NaN, 1.000), // 超級跳躍
+        };
+
+        /// <summary>配置 B 的 P3（時間停止 → P4 零點）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P3_B_Hp =
+        {
+            new TeaHpCheckpoint(18529, 11.01, 1.000, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18531, 11.01, 1.000, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 13.06, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 13.33, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18539, 14.14, 1.000, double.NaN), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 15.21, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 15.66, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(19072, 29.46, 1.000, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 32.62, 0.850, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 34.75, 1.000, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 36.88, 1.000, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18524, 66.31, 1.000, 1.000), // 審判結晶
+            new TeaHpCheckpoint(18546, 68.18, double.NaN, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(18546, 69.38, 1.000, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(19080, 72.13, 0.951, 0.807), // 結晶破碎
+            new TeaHpCheckpoint(18540, 77.71, 1.000, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 79.88, 0.931, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 82.06, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18529, 97.24, double.NaN, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18530, 97.24, 0.983, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18531, 97.24, 0.632, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 103.58, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 104.65, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 105.71, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18506, 106.82, 1.000, double.NaN), // 超級跳躍
+            new TeaHpCheckpoint(19072, 119.02, 1.000, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 124.21, 0.669, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 126.30, 0.478, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 128.43, 0.362, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18506, 159.36, double.NaN, 1.000), // 超級跳躍
+            new TeaHpCheckpoint(18484, 159.40, double.NaN, 1.000), // 阿爾法之劍
+            new TeaHpCheckpoint(18883, 160.87, 1.000, double.NaN), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 163.62, double.NaN, 1.000), // 阿爾法之劍
+            new TeaHpCheckpoint(18537, 163.94, 0.966, 1.000), // 罪惡感（4869）
+            new TeaHpCheckpoint(18883, 165.09, double.NaN, 0.782), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 167.89, double.NaN, 0.822), // 阿爾法之劍
+            new TeaHpCheckpoint(18536, 168.20, double.NaN, 1.000), // 罪惡感（4868）
+            new TeaHpCheckpoint(18883, 169.36, 0.951, double.NaN), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 172.15, double.NaN, 1.000), // 阿爾法之劍
+            new TeaHpCheckpoint(18535, 172.46, 1.000, 1.000), // 罪惡感（4867）
+            new TeaHpCheckpoint(18883, 173.61, double.NaN, 0.900), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(19025, 178.40, 1.000, 1.000), // 淨化射線
+            new TeaHpCheckpoint(19075, 191.45, 0.957, 1.000), // 百萬神聖
+            new TeaHpCheckpoint(19075, 198.63, 1.000, 0.980), // 百萬神聖
+            new TeaHpCheckpoint(18550, 214.22, 0.996, 1.000), // 正義風暴
+            new TeaHpCheckpoint(18551, 219.33, 1.000, 0.898), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 222.35, 1.000, 0.708), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 225.37, 1.000, 0.892), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 228.39, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 231.40, 0.997, 0.887), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 234.42, 1.000, 0.994), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 237.45, 1.000, 0.890), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 240.46, 1.000, 0.942), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 243.48, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18554, 296.94, 1.000, 1.000), // 神聖審判
+        };
+
+        /// <summary>配置 B 的 P4（P4 零點 → 戰鬥結束）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P4_B_Hp =
+        {
+            new TeaHpCheckpoint(18572, 96.40, 0.909, 1.000), // 個體斷罪
+            new TeaHpCheckpoint(18573, 102.53, 1.000, 1.000), // 群體斷罪
+            new TeaHpCheckpoint(18528, 150.74, double.NaN, 1.000), // 污名神判
+            new TeaHpCheckpoint(18530, 151.28, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18529, 151.81, double.NaN, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18579, 169.20, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 170.27, 0.946, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 171.34, 0.877, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 175.20, 1.000, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18530, 240.36, double.NaN, 0.000), // 連帶神判
+            new TeaHpCheckpoint(18565, 241.39, 1.000, 1.000), // 正義之躍
+            new TeaHpCheckpoint(18573, 247.52, 1.000, 1.000), // 群體斷罪
+            new TeaHpCheckpoint(18579, 268.89, 0.896, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 269.96, 0.931, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 271.02, 0.931, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 274.89, 0.951, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 298.58, 0.921, 1.000), // 株連
+            new TeaHpCheckpoint(18579, 308.85, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 309.91, 0.191, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 310.98, 0.064, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 314.84, 0.615, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 346.98, 0.985, 1.000), // 株連
+        };
+
+        /// <summary>配置 C 的 P2（正義飛踢 → 時間停止）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P2_C_Hp =
+        {
+            new TeaHpCheckpoint(18516, 0.00, 1.000, 1.000), // 正義飛踢
+            new TeaHpCheckpoint(18882, 12.11, 0.853, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18496, 51.18, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18497, 51.18, 0.907, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18514, 65.84, 0.862, double.NaN), // 地雷爆炸
+            new TeaHpCheckpoint(18511, 66.69, 0.722, double.NaN), // 寒冰飛彈
+            new TeaHpCheckpoint(18497, 80.91, 0.741, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18496, 80.95, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18502, 90.03, 1.000, double.NaN), // 大火炎放射（P2）
+            new TeaHpCheckpoint(18882, 101.92, 0.842, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18497, 110.63, 0.938, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18496, 110.68, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18492, 131.11, 1.000, 1.000), // 終審閉庭
+            new TeaHpCheckpoint(18503, 149.30, 0.972, double.NaN), // 雙重火箭拳擊
+        };
+
+        /// <summary>配置 C 的 P3（時間停止 → P4 零點）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P3_C_Hp =
+        {
+            new TeaHpCheckpoint(18529, 11.03, double.NaN, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18531, 11.03, 1.000, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 13.04, 1.000, double.NaN), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 13.13, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18539, 14.12, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 15.19, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 15.37, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(19072, 29.45, 1.000, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 32.62, 0.060, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 34.72, 0.114, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 36.83, 0.128, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18546, 61.29, 1.000, double.NaN), // 乙太炸彈
+            new TeaHpCheckpoint(18524, 66.29, double.NaN, 1.000), // 審判結晶
+            new TeaHpCheckpoint(18546, 68.08, double.NaN, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(18546, 69.16, double.NaN, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(18546, 71.48, 1.000, double.NaN), // 乙太炸彈
+            new TeaHpCheckpoint(19080, 72.11, 0.825, 0.910), // 結晶破碎
+            new TeaHpCheckpoint(18540, 77.65, 0.532, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 79.75, 0.747, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 81.90, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18529, 97.24, double.NaN, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18530, 97.24, 0.845, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18531, 97.24, 0.490, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 103.59, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 104.66, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 105.74, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18506, 106.68, 0.747, double.NaN), // 超級跳躍
+            new TeaHpCheckpoint(19072, 118.96, 0.774, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 124.15, 0.262, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 126.25, 0.328, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 128.35, 0.338, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18484, 159.29, 1.000, double.NaN), // 阿爾法之劍
+            new TeaHpCheckpoint(18506, 159.33, double.NaN, 1.000), // 超級跳躍
+            new TeaHpCheckpoint(18883, 160.76, double.NaN, 1.000), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 163.54, double.NaN, 0.871), // 阿爾法之劍
+            new TeaHpCheckpoint(18537, 163.80, double.NaN, 1.000), // 罪惡感（4869）
+            new TeaHpCheckpoint(18883, 165.01, double.NaN, 1.000), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 167.78, double.NaN, 0.842), // 阿爾法之劍
+            new TeaHpCheckpoint(18536, 168.05, 1.000, 1.000), // 罪惡感（4868）
+            new TeaHpCheckpoint(18883, 169.26, double.NaN, 1.000), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 172.03, double.NaN, 0.835), // 阿爾法之劍
+            new TeaHpCheckpoint(18535, 172.30, 0.928, 0.986), // 罪惡感（4867）
+            new TeaHpCheckpoint(18883, 173.51, 1.000, double.NaN), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(19025, 178.25, 1.000, 1.000), // 淨化射線
+            new TeaHpCheckpoint(19075, 191.21, 1.000, 1.000), // 百萬神聖
+            new TeaHpCheckpoint(19075, 198.36, 0.967, 1.000), // 百萬神聖
+            new TeaHpCheckpoint(18550, 214.15, 1.000, 1.000), // 正義風暴
+            new TeaHpCheckpoint(18551, 219.29, 1.000, 0.956), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 222.33, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 225.37, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 228.37, 1.000, 0.922), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 231.41, 1.000, 0.935), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 234.45, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 237.49, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 240.53, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 243.57, 1.000, 0.983), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 246.61, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 249.65, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18554, 296.93, 1.000, 1.000), // 神聖審判
+        };
+
+        /// <summary>配置 C 的 P4（P4 零點 → 戰鬥結束）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P4_C_Hp =
+        {
+            new TeaHpCheckpoint(18572, 96.41, 0.517, 1.000), // 個體斷罪
+            new TeaHpCheckpoint(18573, 102.59, 0.751, 1.000), // 群體斷罪
+            new TeaHpCheckpoint(18530, 151.41, double.NaN, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18529, 151.95, 1.000, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18579, 169.34, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 170.41, 0.038, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 175.37, 0.749, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18530, 240.56, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18565, 241.59, 1.000, 1.000), // 正義之躍
+            new TeaHpCheckpoint(18572, 247.72, 0.995, 0.695), // 個體斷罪
+            new TeaHpCheckpoint(18579, 269.13, 0.605, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 270.21, 0.619, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 271.28, 0.619, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 275.18, 0.739, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 298.57, 1.000, 1.000), // 株連
+            new TeaHpCheckpoint(18579, 308.84, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 309.92, 0.841, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 310.99, 0.619, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 314.88, 0.943, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 347.06, 1.000, 1.000), // 株連
+        };
+
+        /// <summary>配置 D 的 P2（正義飛踢 → 時間停止）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P2_D_Hp =
+        {
+            new TeaHpCheckpoint(18516, 0.00, 1.000, 1.000), // 正義飛踢
+            new TeaHpCheckpoint(18882, 12.16, 0.938, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18496, 51.14, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18497, 51.14, 0.860, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18511, 66.69, 0.717, double.NaN), // 寒冰飛彈
+            new TeaHpCheckpoint(18514, 68.96, 0.713, double.NaN), // 地雷爆炸
+            new TeaHpCheckpoint(18514, 69.98, 0.942, double.NaN), // 地雷爆炸
+            new TeaHpCheckpoint(18497, 80.86, 0.957, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18496, 80.90, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18502, 90.04, 1.000, double.NaN), // 大火炎放射（P2）
+            new TeaHpCheckpoint(18882, 101.89, 1.000, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18497, 110.57, 1.000, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18496, 110.62, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18492, 131.15, 0.782, 1.000), // 終審閉庭
+            new TeaHpCheckpoint(18503, 149.37, 1.000, 0.131), // 雙重火箭拳擊
+        };
+
+        /// <summary>配置 D 的 P3（時間停止 → P4 零點）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P3_D_Hp =
+        {
+            new TeaHpCheckpoint(18529, 11.01, 1.000, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18531, 11.01, 1.000, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 13.06, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 13.10, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18539, 14.13, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 15.20, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 15.42, 1.000, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(19072, 29.45, 0.969, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 32.62, 1.000, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 34.71, 1.000, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 36.80, 1.000, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18524, 66.24, 1.000, 1.000), // 審判結晶
+            new TeaHpCheckpoint(18546, 67.98, double.NaN, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(18546, 69.32, 1.000, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(19080, 72.30, 0.966, 0.909), // 結晶破碎
+            new TeaHpCheckpoint(18540, 77.51, 1.000, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 79.65, 1.000, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 81.88, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18529, 97.15, double.NaN, 0.991), // 重罰神判
+            new TeaHpCheckpoint(18530, 97.15, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18531, 97.15, 0.777, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 103.52, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 104.59, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 105.66, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18506, 106.68, 1.000, double.NaN), // 超級跳躍
+            new TeaHpCheckpoint(19072, 118.88, 0.889, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 124.05, 0.336, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 126.18, 0.010, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18484, 159.13, double.NaN, 1.000), // 阿爾法之劍
+            new TeaHpCheckpoint(18506, 159.13, double.NaN, 1.000), // 超級跳躍
+            new TeaHpCheckpoint(18883, 160.60, double.NaN, 1.000), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 163.37, 1.000, double.NaN), // 阿爾法之劍
+            new TeaHpCheckpoint(18537, 163.72, 1.000, 1.000), // 罪惡感（4869）
+            new TeaHpCheckpoint(18883, 164.83, double.NaN, 0.925), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 167.59, 0.964, double.NaN), // 阿爾法之劍
+            new TeaHpCheckpoint(18536, 167.95, double.NaN, 1.000), // 罪惡感（4868）
+            new TeaHpCheckpoint(18883, 169.06, double.NaN, 0.841), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 171.83, double.NaN, 1.000), // 阿爾法之劍
+            new TeaHpCheckpoint(18535, 172.19, double.NaN, 0.982), // 罪惡感（4867）
+            new TeaHpCheckpoint(18883, 173.30, double.NaN, 1.000), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(19025, 178.20, 1.000, 1.000), // 淨化射線
+            new TeaHpCheckpoint(19075, 191.11, 1.000, 1.000), // 百萬神聖
+            new TeaHpCheckpoint(19075, 198.23, 1.000, 0.907), // 百萬神聖
+            new TeaHpCheckpoint(18550, 214.12, 1.000, 1.000), // 正義風暴
+            new TeaHpCheckpoint(18551, 219.25, 1.000, 0.856), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 222.28, 1.000, 0.921), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 225.32, 0.952, 0.808), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 228.35, 1.000, 0.995), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 231.38, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 234.41, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 237.44, 1.000, 0.973), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18554, 296.94, 1.000, 1.000), // 神聖審判
+        };
+
+        /// <summary>配置 D 的 P4（P4 零點 → 戰鬥結束）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P4_D_Hp =
+        {
+            new TeaHpCheckpoint(18572, 96.36, 1.000, 1.000), // 個體斷罪
+            new TeaHpCheckpoint(18573, 102.54, 1.000, 1.000), // 群體斷罪
+            new TeaHpCheckpoint(18528, 150.73, double.NaN, 1.000), // 污名神判
+            new TeaHpCheckpoint(18530, 151.26, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18529, 151.80, 1.000, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18579, 169.15, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 170.22, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 171.28, 0.806, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 175.20, 1.000, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18530, 240.64, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18565, 241.61, double.NaN, 1.000), // 正義之躍
+            new TeaHpCheckpoint(18573, 247.72, 1.000, 1.000), // 群體斷罪
+            new TeaHpCheckpoint(18579, 269.07, 0.969, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 270.14, 0.996, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 271.21, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 275.14, 1.000, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 298.59, 0.918, 1.000), // 株連
+            new TeaHpCheckpoint(18579, 308.83, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 309.90, 0.157, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 310.97, 0.060, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 314.89, 0.338, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 347.04, 0.815, 1.000), // 株連
+        };
+
+        /// <summary>配置 E 的 P2（正義飛踢 → 時間停止）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P2_E_Hp =
+        {
+            new TeaHpCheckpoint(18516, 0.00, 1.000, 0.929), // 正義飛踢
+            new TeaHpCheckpoint(18882, 12.14, 0.904, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18496, 51.13, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18497, 51.13, 0.515, 1.000), // 衝擊雷
+            new TeaHpCheckpoint(18511, 66.62, 0.895, double.NaN), // 寒冰飛彈
+            new TeaHpCheckpoint(18514, 68.50, 0.905, double.NaN), // 地雷爆炸
+            new TeaHpCheckpoint(18514, 69.88, 0.853, double.NaN), // 地雷爆炸
+            new TeaHpCheckpoint(18496, 80.85, double.NaN, 1.000), // 衝擊波
+            new TeaHpCheckpoint(18497, 80.85, 0.696, 0.977), // 衝擊雷
+            new TeaHpCheckpoint(18502, 89.99, 0.926, double.NaN), // 大火炎放射（P2）
+            new TeaHpCheckpoint(18882, 101.83, 0.695, 1.000), // 龍捲風
+            new TeaHpCheckpoint(18497, 110.60, 0.898, 0.941), // 衝擊雷
+            new TeaHpCheckpoint(18496, 110.64, double.NaN, 0.813), // 衝擊波
+            new TeaHpCheckpoint(18492, 131.11, 0.973, 1.000), // 終審閉庭
+        };
+
+        /// <summary>配置 E 的 P3（時間停止 → P4 零點）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P3_E_Hp =
+        {
+            new TeaHpCheckpoint(18529, 11.03, 0.964, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18531, 11.03, 1.000, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 13.07, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 13.07, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18539, 14.14, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 15.21, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18540, 15.34, 1.000, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(19072, 29.45, 1.000, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 32.61, 0.408, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 34.70, 0.010, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 36.80, 0.418, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18524, 66.21, 1.000, 1.000), // 審判結晶
+            new TeaHpCheckpoint(18546, 67.50, double.NaN, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(18546, 69.29, double.NaN, 1.000), // 乙太炸彈
+            new TeaHpCheckpoint(19080, 72.00, 0.984, 0.928), // 結晶破碎
+            new TeaHpCheckpoint(18540, 77.53, 0.670, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 79.67, 0.911, double.NaN), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18540, 81.81, double.NaN, 1.000), // 大火炎放射（P3）
+            new TeaHpCheckpoint(18529, 97.13, double.NaN, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18530, 97.13, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18531, 97.13, 1.000, 1.000), // 誓約神判
+            new TeaHpCheckpoint(18539, 103.50, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 104.56, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18539, 105.63, double.NaN, 1.000), // 阿爾法之劍（P3）
+            new TeaHpCheckpoint(18506, 106.56, 1.000, double.NaN), // 超級跳躍
+            new TeaHpCheckpoint(19072, 118.86, 1.000, double.NaN), // 神罰射線
+            new TeaHpCheckpoint(19074, 124.06, 0.597, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 126.15, 0.663, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(19074, 128.24, 0.673, double.NaN), // 神聖火焰
+            new TeaHpCheckpoint(18484, 159.13, 1.000, double.NaN), // 阿爾法之劍
+            new TeaHpCheckpoint(18506, 159.13, double.NaN, 1.000), // 超級跳躍
+            new TeaHpCheckpoint(18883, 160.59, double.NaN, 1.000), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 163.35, double.NaN, 1.000), // 阿爾法之劍
+            new TeaHpCheckpoint(18537, 163.66, double.NaN, 1.000), // 罪惡感（4869）
+            new TeaHpCheckpoint(18883, 164.81, double.NaN, 1.000), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 167.57, double.NaN, 1.000), // 阿爾法之劍
+            new TeaHpCheckpoint(18536, 167.93, 1.000, 1.000), // 罪惡感（4868）
+            new TeaHpCheckpoint(18883, 169.04, double.NaN, 0.960), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(18484, 171.79, 1.000, double.NaN), // 阿爾法之劍
+            new TeaHpCheckpoint(18535, 172.19, 1.000, 1.000), // 罪惡感（4867）
+            new TeaHpCheckpoint(18883, 173.26, double.NaN, 1.000), // 超級摧毀者衝擊（P3）
+            new TeaHpCheckpoint(19025, 178.06, 1.000, 1.000), // 淨化射線
+            new TeaHpCheckpoint(19075, 190.97, 0.989, 1.000), // 百萬神聖
+            new TeaHpCheckpoint(19075, 198.13, 1.000, 1.000), // 百萬神聖
+            new TeaHpCheckpoint(18550, 214.13, 1.000, 1.000), // 正義風暴
+            new TeaHpCheckpoint(18551, 219.24, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 222.26, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 225.28, 1.000, 0.931), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 228.30, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 231.32, 1.000, 0.963), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 234.34, 0.977, 0.778), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 237.37, 1.000, 0.979), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18551, 240.39, 1.000, 1.000), // 正義衝擊狂潮
+            new TeaHpCheckpoint(18554, 296.94, 1.000, 1.000), // 神聖審判
+        };
+
+        /// <summary>配置 E 的 P4（P4 零點 → 戰鬥結束）：那一場每一招（不含普攻）結算前被打到的人的血量比例（坦克、非坦克的中位數；NaN＝那一下沒有打到）。見 HpCheckpoints。</summary>
+        private static readonly TeaHpCheckpoint[] P4_E_Hp =
+        {
+            new TeaHpCheckpoint(18572, 96.41, 0.955, 1.000), // 個體斷罪
+            new TeaHpCheckpoint(18573, 102.51, 1.000, 1.000), // 群體斷罪
+            new TeaHpCheckpoint(18528, 150.50, double.NaN, 1.000), // 污名神判
+            new TeaHpCheckpoint(18530, 151.04, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18529, 151.57, 1.000, 1.000), // 重罰神判
+            new TeaHpCheckpoint(18579, 168.96, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 170.03, 0.900, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 171.09, 0.697, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 174.96, 1.000, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18530, 240.10, 1.000, 1.000), // 連帶神判
+            new TeaHpCheckpoint(18565, 241.08, 1.000, 1.000), // 正義之躍
+            new TeaHpCheckpoint(18573, 247.22, 0.976, 1.000), // 群體斷罪
+            new TeaHpCheckpoint(18579, 268.60, 1.000, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 270.74, 0.418, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 274.61, 0.522, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 298.53, 1.000, 1.000), // 株連
+            new TeaHpCheckpoint(18579, 308.86, 0.582, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 309.93, 0.592, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18579, 311.00, 0.592, double.NaN), // 加重誅罰（分攤）
+            new TeaHpCheckpoint(18577, 314.86, 0.640, double.NaN), // 誅罰
+            new TeaHpCheckpoint(18580, 347.00, 1.000, 1.000), // 株連
+        };
+
+        /// <summary>
+        /// P2～P4 首領每一招結算前，參考那一場被打到的人的血量比例〔FF Logs〕：執行時同一招打到人之前，假補師把被打到的人補到這個比例
+        /// （TeaPreset.ApplyHpCheckpoints；只補不扣）。模擬的分配（號碼、判決、分工）是隨機的，紀錄的治療補的是那一場被打的人，
+        /// 換了人時被打的人補不滿（例如 P3 次元斷絕之後的淨化射線）。P1 沒有（綁定出招次數，秒數和紀錄不一定對得上）。
+        /// 放在各段資料的後面：靜態欄位照文字順序初始化。
+        /// </summary>
+        private static readonly Dictionary<IncomingPhase, TeaHpCheckpoint[]> hpCheckpoints = new Dictionary<IncomingPhase, TeaHpCheckpoint[]>
+        {
+            [P2_A] = P2_A_Hp, [P3_A] = P3_A_Hp, [P4_A] = P4_A_Hp,
+            [P2_B] = P2_B_Hp, [P3_B] = P3_B_Hp, [P4_B] = P4_B_Hp,
+            [P2_C] = P2_C_Hp, [P3_C] = P3_C_Hp, [P4_C] = P4_C_Hp,
+            [P2_D] = P2_D_Hp, [P3_D] = P3_D_Hp, [P4_D] = P4_D_Hp,
+            [P2_E] = P2_E_Hp, [P3_E] = P3_E_Hp, [P4_E] = P4_E_Hp,
+        };
+
+        /// <summary>這一段每一招結算前的血量（見 hpCheckpoints），依時間排序；沒有時（P1、不是這個檔案的段落）是空陣列。</summary>
+        internal static TeaHpCheckpoint[] HpCheckpoints(IncomingPhase phase)
+            => phase != null && hpCheckpoints.TryGetValue(phase, out var list) ? list : Array.Empty<TeaHpCheckpoint>();
 
         /// <summary>
         /// 五組假隊友配置（A～E，設計文件〈五組配置〉）：職業與血量上限（那一場 P1 最常見的值），順序 MT ST H1 H2 D1 D2 D3 D4。
