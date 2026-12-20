@@ -254,7 +254,8 @@ namespace Simulant.Content.U5a.Presets
 
         private void CheckZero(double now)
         {
-            if (Zeroed || !_running || Hp > _zeroAt || Floored(now))
+            // 繁中服分支（2026-12-20）：見底的判斷改用 TeaDamageShare.Depleted（不到 1 點血也算，避免浮點殘差卡在 0.1%）。
+            if (Zeroed || !_running || !TeaDamageShare.Depleted(Hp, _zeroAt) || Floored(now))
                 return;
             Hp = 0;
             Zeroed = true;

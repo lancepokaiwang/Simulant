@@ -1016,7 +1016,14 @@ namespace Simulant.Content.U5a.Data
         internal const double PrisonModelAt = 363.14, PrisonCastAt = 365.15, PrisonCastSeconds = 41.7, PrisonHitAt = 407.14;
 
         /// <summary>
-        /// 〔記錄檔〕八個格子依序亮起（367.07 起每 5 秒），亮起 8.04 秒後把站在格子上的人凍結（時間停止＋808 狀態），最後北格在時間牢獄命中時。
+        /// 時間牢獄命中後（繁中服分支，2026-12-20）：〔記錄檔〕命中打到 8 人、沒有人陣亡；北格的籠子在命中後 1.12 秒關上（019D），
+        /// 北格的人在 1.47 秒得到時間停止與 808（凍結）；滅團的導演指令在命中後約 10 秒。
+        /// 判全滅的時間〔自訂〕：命中後 3 秒（記錄的 10 秒太長，八個人都凍住後就判）。
+        /// </summary>
+        internal const double PrisonLastCageDelay = 1.12, PrisonLastFreezeDelay = 1.47, PrisonWipeDelay = 3.0;
+
+        /// <summary>
+        /// 〔記錄檔〕八個格子依序亮起（367.07 起每 5 秒），亮起 8.04 秒後把站在格子上的人凍結（時間停止＋808 狀態），最後北格在時間牢獄命中後 1.47 秒（見 PrisonLastFreezeDelay）。
         /// 每人站的格子（從東北順時針）：東北 H1、東 H2、東南 ST、南 MT、西南 D3、西 D4、西北 D1、北 D2。
         /// 繁中服分支（2026-12-19，使用者指定 H1 H2 ST MT D3 D4 D1 D2）：〔攻略：MR、CGW〕輸出低的先進，補 → 坦 → 遠 → 近；
         /// 〔FF Logs〕有 2 人以上被凍結的 7 場通關紀錄裡，6 場前兩個被凍結的都是補師。記錄檔第 6 次開怪那一隊的實際順序是 H1 ST H2 MT D3 D1 D2 D4，和攻略不同，
@@ -1029,7 +1036,7 @@ namespace Simulant.Content.U5a.Data
             new Vector2(91.26f, 108.45f), new Vector2(88.06f, 99.93f), new Vector2(91.45f, 90.68f), new Vector2(99.96f, 85.71f),
         };
         internal static readonly string[] PrisonCellNames = { "東北", "東", "東南", "南", "西南", "西", "西北", "北" };
-        /// <summary>前七格亮起與凍結的時間〔記錄檔〕；第八格（北）沒有亮起的記錄，在時間牢獄命中時凍結。</summary>
+        /// <summary>前七格亮起與凍結的時間〔記錄檔〕；第八格（北）沒有亮起的記錄，在時間牢獄命中後 1.47 秒凍結（PrisonLastFreezeDelay）。</summary>
         internal static readonly double[] PrisonActivateAt = { 367.07, 372.07, 377.07, 382.07, 387.07, 392.07, 397.12 };
         internal static readonly double[] PrisonFreezeAt = { 375.11, 380.11, 385.11, 390.11, 395.11, 400.11, 405.14 };
         /// <summary>站在格子上的判定距離〔推論〕：格子的位置取自那一場站在上面的人，判定半徑取 3 米。</summary>
