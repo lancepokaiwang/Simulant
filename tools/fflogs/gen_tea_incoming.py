@@ -90,8 +90,23 @@
 #     粗略的離線推算（只算減傷表、護盾、治療與假補師補坦克，光子砲後的普攻照 FF Logs 暫停）：借之前 B～E 的非坦克在第三次龍捲風全倒，
 #     借之後最低血量都大於 0。P3 的空窗（配置 E 244.79～273.51）模擬沒有傷害，不借。
 #   零點時還在的狀態（carried）放在 0 秒、排在同一時間的最前面，數量輸出在 CarriedCount（執行時只在單獨練習或從中途開始時才放）。
+#   P4 加重誅罰（審查修正 2026-12-20）〔FF Logs〕〔自訂〕：模擬（使用者的記錄檔）三次加重誅罰都是兩位坦克一起分攤三下（TeaP4.PunishmentStack，
+#     少一人算人數不足），誅罰打一仇（MT → ST → MT）。15 場的打法不同：配置 A、B、D、E 那一場第 2、3 次，配置 C 那一場第 1、2 次，是一仇開無敵
+#     （死鬥、行屍走肉、神聖領域、超火流星）單吃三下和誅罰，另一位坦克不吃（15 場「一個分攤的人數」中位數是 1）。照紀錄放計畫時，模擬裡
+#     跟著分攤的另一位坦克身上沒有減傷，三下約 1.64 倍血量，假補師的補血又先給血量 1 的那位，一定陣亡（離線推算五組都會）。所以：
+#     (1) 另一位坦克借用同一場「他自己分攤的那一次」（同一個人、同一個職業）的計畫，平移到這一次：他身上的減傷與護盾（不含無敵與首領方的減傷）、
+#         這些狀態的技能演出、第一下前 0.5 秒到第三下後 PUN_HEAL_AFTER 秒他收到的治療。這一次已經有同一來源、同一狀態的不重複放。
+#     (2) 一仇的無敵要蓋住模擬的三下與誅罰，誅罰結算後至少再留 PUN_MARGIN 秒（配置 A 的死鬥、配置 D 的神聖領域只多 0.2、0.1 秒，排程稍慢就失效；
+#         配置 A 那一場的 ST 就是死鬥比誅罰早 0.3 秒結束而陣亡）：不夠時往後移（演出一起移），死而不僵改成延長秒數（最長 10 秒）。
+#     配置 C 那一場第 3 次和模擬一樣是兩位坦克一起分攤（不用借），MT（戰士）吃誅罰時只開了復仇，紀錄裡當場陣亡〔FF Logs〕；
+#     模擬多了假補師補坦克（每 1.25 秒最多 20%），離線推算（審查用，不在這個檔案）三下後約剩 40%、誅罰前補滿、誅罰後約剩 18%，
+#     所以不另外加減傷〔推論〕。練習者是補師（非示範）時只剩一位假補師，要自己補。
+#   陣亡的空窗（審查修正 2026-12-20，只做 P4）〔FF Logs〕〔推論〕：紀錄裡陣亡到復活（衰弱或瀕死附加）之間，那個人沒有收到任何治療與狀態，
+#     模擬裡他沒死，接下來的機制照樣打他。這段時間裡同一來源、同一技能在 DEAD_HEAL_GAP 秒內補了至少 DEAD_MIN_OTHERS 位其他隊員的全體治療，
+#     照那幾位的中位數比例（× 他的血量上限）補給他；同一來源、同一狀態在 DEAD_STATUS_GAP 秒內給了至少 DEAD_MIN_OTHERS 位的，也給他一份
+#     （秒數取中位數，護盾量取有紀錄的中位數，沒有時 0＝用 ShieldSize）。單體治療不補（不知道當時會補誰）。
 #   出招計數與綁定：P2～P4 先不產生（HitStarts 空），一律照紀錄的時間放。
-import json, glob, collections, os, sys, statistics, bisect
+import json, glob, collections, os, sys, statistics, bisect, math
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -156,6 +171,19 @@ SIM_P4_CASTS = collections.OrderedDict([
     ((GRAND_JUDGMENT, 1), 279.41), ((18580, 1), 279.41 + 14.21), ((PUNISHMENT_CAST, 3), 302.72), ((18577, 3), 302.72 + 7.19),
     ((GRAND_JUDGMENT, 2), 327.87), ((18580, 2), 327.87 + 14.21)])
 SIM_P4_NAMES = {PUNISHMENT_CAST: '加重誅罰', 18577: '誅罰', GRAND_JUDGMENT: '神聖大審判', 18580: '株連'}
+# P4 加重誅罰的坦克配合（審查修正 2026-12-20，見檔頭〈P4 加重誅罰〉）：模擬的時間（TeaP4Data）與三次的一仇（誅罰的目標）。
+PUN_SIM = [163.15, 263.11, 302.72]    # TeaP4Data.PunishmentAt
+PUN_STACKS = [6.16, 7.23, 8.30]       # TeaP4Data.PunishmentStackDelays（三下分攤）
+PUN_BUSTER = 12.15                    # TeaP4Data.PunishmentBusterDelay（誅罰結算）
+PUN_TOP = [0, 1, 0]                   # 一仇：MT → 第一次誅罰後 ST 挑釁 → 第二次後 MT 挑釁（TeaP4.AddPunishment）
+PUN_MARGIN = 1.0                      # 一仇的無敵在誅罰結算後至少再留這麼多秒〔自訂〕
+PUN_HEAL_AFTER = 3.5                  # 借用治療：第一下前 0.5 秒到第三下後這麼多秒（誅罰結算前）〔自訂〕
+FLOOR_STATUS = {82: '神聖領域', 1836: '超火流星', 409: '死鬥', 810: '行屍走肉', 811: '死而不僵', 3255: '出死入生'}
+WALKING_DEAD = 811                    # 死而不僵：被補滿就提早結束，紀錄的秒數不固定，最長 10 秒〔攻略〕
+WALKING_DEAD_MAX = 10.0
+# P4 紀錄裡陣亡到復活之間（見檔頭〈陣亡的空窗〉）：同一來源、同一技能（狀態）在這麼多秒內給了至少 DEAD_MIN_OTHERS 位其他隊員的算全體
+DEAD_HEAL_GAP, DEAD_STATUS_GAP, DEAD_MIN_OTHERS = 0.3, 0.5, 3
+WEAKNESS = {43, 44}                   # 衰弱、瀕死：復活的時間
 P1_ABILITIES = [18808, 18809, 19278, 18864, 18470, 18476, 18869, 18870, 18871, 18462, 18477, 18484, 19279]
 P1_NAMES = {18808: '普攻（有生命活水）', 18809: '普攻（活水之手）', 19278: '普攻（狩獵人偶）', 18864: '流體擺動', 18470: '傾瀉',
             18476: '離別之手', 18869: '萬變水波（本體）', 18870: '萬變水波（龍捲）', 18871: '流體強襲', 18462: '污染蒸氣',
@@ -1716,6 +1744,222 @@ for j in sorted(PHEAL):
 O += ['        };']
 
 
+# ── P4 加重誅罰的坦克配合（見檔頭〈P4 加重誅罰〉）〔FF Logs〕〔自訂〕 ──
+def _resort(P):
+    """計畫改過之後重新排序（零點時已生效的照舊排在最前面）並檢查。"""
+    P['S'].sort(key=lambda p: (p[0], not p[11], p[1], p[2], p[3]))
+    P['C'].sort()
+    P['H'].sort(key=lambda h: (h[0], h[1], h[2]))
+    assert sum(1 for p in P['S'] if p[11]) == P['carried'] and all(p[11] for p in P['S'][:P['carried']])
+
+
+def _status_name(R, sid):
+    return R.ab.get(1000000 + sid)
+
+
+def _active(p, t):
+    return p[0] <= t < p[0] + p[4]
+
+
+def punishment_sharers(R):
+    """紀錄那一場 P4 三次加重誅罰（對到模擬的時間）各有哪幾位坦克被打到（含被無敵、護盾整個擋掉的）。"""
+    SL = {a: i for i, a in enumerate(R.slots())}
+    out = [set(), set(), set()]
+    for e in R.ev:
+        if e['type'] != 'damage' or e.get('tick') or e.get('abilityGameID') != 18579 or SL.get(e.get('targetID')) not in (0, 1):
+            continue
+        f = R.F(e, R.eff(e))
+        if f < R.p4z:
+            continue
+        t = R.Tm(f, 'P4')
+        for k, s in enumerate(PUN_SIM):
+            if s + PUN_STACKS[0] - 2.0 <= t <= s + PUN_STACKS[-1] + 2.0:
+                out[k].add(SL[e['targetID']])
+    return out
+
+
+def borrow_partner(name, LU, k, j, partner):
+    """第 k 次一仇單吃（紀錄）時，另一位坦克借用第 j 次他自己分攤時的減傷、護盾、演出與治療，平移到第 k 次（見檔頭 (1)）。"""
+    R = LU['R']
+    P = LU['segs']['P4']
+    shift = PUN_SIM[k] - PUN_SIM[j]
+    src_hits = [PUN_SIM[j] + d for d in PUN_STACKS]
+    dst_first = PUN_SIM[k] + PUN_STACKS[0]
+    note = '借用他自己分攤的第 %d 次加重誅罰〔自訂〕' % (j + 1)
+    took = []
+    for p in list(P['S']):
+        if p[2] != partner or p[11] or p[3] in FLOOR_STATUS:
+            continue
+        mit = MITIGATION.get(p[3])
+        if not ((mit and not mit[2]) or p[3] in SHIELD):
+            continue
+        if not any(_active(p, t) for t in src_hits):
+            continue
+        if any(q[2] == partner and q[1] == p[1] and q[3] == p[3] and _active(q, dst_first) for q in P['S']):
+            continue
+        q = list(p)
+        q[0] = round(p[0] + shift, 2)
+        q[9] = None if p[9] is None else p[9] + shift
+        q[10] = None if p[10] is None else p[10] + shift
+        q = q[:12] + [note]
+        took.append((p, q))
+    for _, q in took:
+        P['S'].append(q)
+    casts = []
+    for p, q in took:
+        nm = _status_name(R, p[3])
+        for c in P['C']:
+            if c[1] == p[1] and abs(c[0] - p[0]) <= 1.5 and nm is not None and R.ab.get(c[2]) == nm:
+                d = (round(c[0] + shift, 2), c[1], c[2], c[3])
+                if d not in casts and d not in P['C']:
+                    casts.append(d)
+    P['C'] += casts
+    lo, hi = src_hits[0] - 0.5, src_hits[-1] + PUN_HEAL_AFTER
+    heals = [(round(h[0] + shift, 2),) + tuple(h[1:]) for h in P['H'] if h[2] == partner and lo <= h[0] <= hi]
+    P['H'] += heals
+    _resort(P)
+    P['pun'].append('第 %d 次加重誅罰：紀錄是 %s 單吃，%s 借用第 %d 次自己分攤時的狀態 %d、演出 %d、治療 %d' % (
+        k + 1, SN0[PUN_TOP[k]], SN0[partner], j + 1, len(took), len(casts), len(heals)))
+    err('// P4 加重誅罰：配置 %s 第 %d 次紀錄是 %s 單吃，%s 借用第 %d 次自己分攤時的狀態 %d（%s）、演出 %d、治療 %d' % (
+        name, k + 1, SN0[PUN_TOP[k]], SN0[partner], j + 1, len(took), '、'.join(zh_status(q[3]) for _, q in took), len(casts), len(heals)))
+
+
+def _emitted(value, digits):
+    """輸出到 C# 的值（emit_phase 用 %.2f、%.1f）。"""
+    return float('%.*f' % (digits, value))
+
+
+def cover_buster(name, LU, k, top):
+    """第 k 次一仇的無敵要蓋住模擬的三下與誅罰，誅罰後至少再留 PUN_MARGIN 秒（見檔頭 (2)）。回傳有沒有改。"""
+    R = LU['R']
+    P = LU['segs']['P4']
+    first = PUN_SIM[k] + PUN_STACKS[0]
+    buster = PUN_SIM[k] + PUN_BUSTER
+    need = buster + PUN_MARGIN
+    floors = sorted((p for p in P['S'] if p[2] == top and p[3] in FLOOR_STATUS and p[0] < need and p[0] + p[4] > first - 2.0),
+                    key=lambda p: p[0])
+    if not floors:
+        return False
+    # 審查修正（2026-12-20）：照輸出的位數算（時間 2 位、秒數 1 位，見 emit_phase），四捨五入後也要蓋到 need。
+    end = None
+    for p in floors:   # 從涵蓋誅罰的那一段往回接（相連的算一段）
+        if end is None or _emitted(p[0], 2) <= end + 0.05:
+            end = max(end or 0, _emitted(p[0], 2) + _emitted(p[4], 1))
+    if end >= need - 1e-6:
+        return False
+    last = max(floors, key=lambda p: p[0] + p[4])
+    old = (last[0], last[4])
+    if last[3] == WALKING_DEAD:
+        last[4] = min(WALKING_DEAD_MAX, math.ceil((need - _emitted(last[0], 2)) * 10 - 1e-6) / 10)
+        how = '死而不僵延長到 %.1f 秒' % last[4]
+    else:
+        seconds = _emitted(last[4], 1)
+        start = math.ceil((need - seconds) * 100 - 1e-6) / 100
+        delta = start - last[0]
+        last[4] = seconds
+        covered_before = any(q is not last and q[0] <= first - 0.3 and q[0] + q[4] >= start - 0.05 for q in floors)
+        if start > first - 0.3 and not covered_before:
+            err('// WARNING P4 加重誅罰：配置 %s 第 %d 次 %s 的%s蓋不住三下與誅罰（%.2f～%.2f），沒有改' % (
+                name, k + 1, SN0[top], FLOOR_STATUS[last[3]], last[0], last[0] + last[4]))
+            return False
+        nm = _status_name(R, last[3])
+        for i, c in enumerate(P['C']):
+            if c[1] == last[1] and abs(c[0] - last[0]) <= 1.5 and nm is not None and R.ab.get(c[2]) == nm:
+                P['C'][i] = (round(c[0] + delta, 2),) + tuple(c[1:])
+        last[0] = start
+        how = '%s往後移 %.2f 秒' % (FLOOR_STATUS[last[3]], delta)
+    if len(last) < 13:
+        last.append('')
+    last[12] = ('原本 %.2f 起 %.1f 秒；' % old) + '蓋住第 %d 次誅罰後 %.0f 秒〔自訂〕' % (k + 1, PUN_MARGIN)
+    _resort(P)
+    P['pun'].append('第 %d 次加重誅罰：%s 的%s' % (k + 1, SN0[top], how))
+    err('// P4 加重誅罰：配置 %s 第 %d 次 %s 的%s（原本 %.2f～%.2f，誅罰 %.2f）' % (name, k + 1, SN0[top], how, old[0], old[0] + old[1], buster))
+    return True
+
+
+for name, LU in LINEUPS.items():
+    P = LU['segs']['P4']
+    P.setdefault('pun', [])
+    sharers = punishment_sharers(LU['R'])
+    err('// P4 加重誅罰：配置 %s 紀錄裡分攤的坦克 %s' % (name, '；'.join('第 %d 次 %s' % (k + 1, '、'.join(SN0[s] for s in sorted(x)) or '沒有')
+                                                                   for k, x in enumerate(sharers))))
+    for k in range(len(PUN_SIM)):
+        top, partner = PUN_TOP[k], 1 - PUN_TOP[k]
+        if sharers[k] == {top}:
+            # 借兩位坦克一起分攤的那一次（他是分攤的一員，不是單吃開無敵的那一次）；同一場有兩次時取近的。
+            src = [j for j in range(len(PUN_SIM)) if j != k and sharers[j] == {0, 1}]
+            if not src:
+                err('// WARNING P4 加重誅罰：配置 %s 第 %d 次紀錄是 %s 單吃，%s 在其他次都沒有分攤，沒有東西可以借' % (name, k + 1, SN0[top], SN0[partner]))
+            else:
+                borrow_partner(name, LU, k, min(src, key=lambda j: abs(j - k)), partner)
+        elif sharers[k] != {0, 1}:
+            err('// WARNING P4 加重誅罰：配置 %s 第 %d 次紀錄的分攤是 %s，和模擬（兩位坦克）對不上，沒有處理' % (
+                name, k + 1, '、'.join(SN0[s] for s in sorted(sharers[k])) or '沒有人'))
+        cover_buster(name, LU, k, top)
+
+
+# ── P4 陣亡的空窗（見檔頭〈陣亡的空窗〉）〔FF Logs〕〔推論〕 ──
+def _clusters(items, key, gap):
+    """依 key 分組，同一組裡時間相隔不到 gap 秒的接成一串（items 已依時間排序）。"""
+    out = []
+    last = {}
+    for it in items:
+        k = key(it)
+        cur = last.get(k)
+        if cur is not None and it[0] - cur[-1][0] <= gap:
+            cur.append(it)
+        else:
+            cur = [it]
+            out.append(cur)
+            last[k] = cur
+    return out
+
+
+def fill_dead(name, LU, seg):
+    R = LU['R']
+    P = LU['segs'][seg]
+    SL = {a: i for i, a in enumerate(R.slots())}
+    lo, hi = R.rng[seg]
+    P.setdefault('dead', [])
+    for e in R.ev:
+        if e['type'] != 'death' or e.get('targetID') not in SL or not lo <= R.F(e) < hi:
+            continue
+        a = e['targetID']
+        d = SL[a]
+        back = [R.F(x) for x in R.ev if x['timestamp'] > e['timestamp'] and x.get('targetID') == a and x['type'] == 'applydebuff'
+                and x.get('abilityGameID', 0) - 1000000 in WEAKNESS]
+        t0 = R.Tm(R.F(e), seg)
+        t1 = R.Tm(min(back), seg) if back else R.span[seg]
+        note = '%s 在紀錄裡 %.2f～%.2f 陣亡，照其他人的全體狀態補〔推論〕' % (SN0[d], t0, t1)
+        S_in = sorted((p for p in P['S'] if 0 <= p[2] < 8 and p[2] != d and not p[11] and t0 <= p[0] < t1), key=lambda p: p[0])
+        add_S = []
+        for grp in _clusters(S_in, lambda p: (p[1], p[3]), DEAD_STATUS_GAP):
+            if len({p[2] for p in grp}) < DEAD_MIN_OTHERS:
+                continue
+            at = grp[0][0]
+            if any(q[2] == d and q[1] == grp[0][1] and q[3] == grp[0][3] and abs(q[0] - at) <= DEAD_STATUS_GAP for q in P['S']):
+                continue
+            shields = [p[7] for p in grp if p[7] > 0]
+            add_S.append([at, grp[0][1], d, grp[0][3], statistics.median(p[4] for p in grp), 0, None,
+                          int(round(statistics.median(shields))) if shields else 0, 0, None, None, False, note])
+        H_in = sorted((h for h in P['H'] if h[2] != d and t0 <= h[0] < t1), key=lambda h: h[0])
+        add_H = []
+        for grp in _clusters(H_in, lambda h: (h[1], h[5], h[4]), DEAD_HEAL_GAP):
+            if len({h[2] for h in grp}) < DEAD_MIN_OTHERS:
+                continue
+            ratio = statistics.median(h[3] / LU['maxhp'][h[2]] for h in grp)
+            add_H.append((grp[0][0], grp[0][1], d, int(round(ratio * LU['maxhp'][d])), grp[0][4], grp[0][5]))
+        P['S'] += add_S
+        P['H'] += add_H
+        _resort(P)
+        P['dead'].append('%s 陣亡 %.2f～%.2f：全體狀態 %d、全體治療 %d' % (SN0[d], t0, t1, len(add_S), len(add_H)))
+        err('// %s 陣亡的空窗：配置 %s 的 %s 在紀錄裡 %.2f 陣亡、%.2f 復活（模擬時間），補全體狀態 %d、全體治療 %d（合計 %.2f 倍血量）' % (
+            seg, name, SN0[d], t0, t1, len(add_S), len(add_H), sum(h[3] for h in add_H) / LU['maxhp'][d]))
+
+
+for name, LU in LINEUPS.items():
+    fill_dead(name, LU, 'P4')
+
 SEG_TARGET = {
     'A': 'Target −1＝P1 的敵人（活水、手、人偶、巡航驅逐者）',
     'B': 'Target −1＝P1 的敵人（活水、手、人偶、巡航驅逐者）',
@@ -1742,6 +1986,10 @@ def emit_phase(name, seg, LU):
             g0, g1, ns_, nc_, nh_, same = P['gap']
             head += '\n        /// 段尾空窗 %.2f～%.2f 秒沒有紀錄（首領倒得比模擬早），借用配置 %s 同一段的狀態 %d、演出 %d，與第二發光子砲（%.2f）起的治療 %d〔推論〕（職業相同的位置：%s）。' % (
                 g0, g1, P2_DONOR, ns_, nc_, P2_PHOTON2_SIM, nh_, '、'.join(SN0[s] for s in same) or '沒有')
+        for line in P.get('pun', []):
+            head += '\n        /// 加重誅罰的坦克配合〔自訂〕：%s。' % line
+        for line in P.get('dead', []):
+            head += '\n        /// 陣亡的空窗〔推論〕：%s。' % line
     out = ['',
            '        /// <summary>',
            head,
@@ -1761,8 +2009,9 @@ def emit_phase(name, seg, LU):
         sh = (', %d' % p[7]) if p[7] > 0 else ''
         if an:
             sh = ', %d, %d, %.2f' % (p[7], an[0], an[1])
-        out.append('                new PlannedStatus(%.2f, %d, %d, %d, %.1ff, %d%s), // %s → %s %s' % (
-            p[0], p[1], p[2], p[3], p[4], p[5], sh, SN[p[1]], SN[p[2]] if p[2] >= 0 else ('首領' if p[2] == -1 else '第二個首領'), zh_status(p[3])))
+        out.append('                new PlannedStatus(%.2f, %d, %d, %d, %.1ff, %d%s), // %s → %s %s%s' % (
+            p[0], p[1], p[2], p[3], p[4], p[5], sh, SN[p[1]], SN[p[2]] if p[2] >= 0 else ('首領' if p[2] == -1 else '第二個首領'), zh_status(p[3]),
+            ('（%s）' % p[12]) if len(p) > 12 and p[12] else ''))
     out += ['            },', '            new PlannedCast[]', '            {']
     for c in P['C']:
         out.append('                new PlannedCast(%.2f, %d, %d, %d), // %s %s' % (c[0], c[1], c[2], c[3], SN[c[1]], zh_action(R, c[2])))
