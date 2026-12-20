@@ -44,11 +44,23 @@ namespace Simulant.Tests
 
         public TeaP2ExecutionTests(ITestOutputHelper output) => _output = output;
 
-        /// <summary>
-        /// 使用者 2026-12-19 回報的那一輪：P2 練習的亂數種子（〔記錄檔〕模擬重播開頭記的種子）產生的組合，
-        /// 各段規劃花的時間照外掛日誌（段落開始到第一個走位指令；沒列出的段落當作 0.01 秒）。
-        /// </summary>
-        private const int ReportedSeed = 39677543;
+        // 繁中服分支：固定會造成 ST 與 H2 相撞的機制配置。只保留測試需要的站位與順序，
+        // 不依賴原跑的重播種子或 CreatePlan 取亂數的順序。
+        private static TeaP2Plan RowsSupportClashPlan() => new TeaP2Plan
+        {
+            Chakrams = ChakramLayout.EastWest,
+            ChakramJitter = new[] { -0.0277723186f, 0.05820608f },
+            NisiOnSupports = false,
+            InitialNisi = new[] { -1, -1, -1, -1, 0, 1, 2, 3 },
+            Judgment = new[] { 0, 2, 3, 1, 0, 3, 2, 1 },
+            WaterStart = H2,
+            ThunderStart = D3,
+            WaterOrder = new[] { new[] { 0, 1, 2 }, new[] { 2, 1, 0 }, new[] { 1, 2, 0 } },
+            IceTank = MT,
+            Enumeration = new[] { D4, D2 },
+        };
+
+        // 〔記錄檔〕段落開始到第一次下走位指令的延遲，未列出的段落用 0.01 秒。
         private static readonly Dictionary<int, double> ReportedPlanTimes = new Dictionary<int, double>
         {
             [StageOpening] = 0.034, [StageSpread] = 0.387, [StagePass1] = 0.076, [StageRage2] = 0.169, [StagePass3] = 0.895, [StageRowsSupport] = 0.125,
@@ -64,7 +76,7 @@ namespace Simulant.Tests
         [Fact]
         public void Reported_rows_support_clash_comes_from_the_old_dispatch()
         {
-            var plan = CreatePlan(new Random(ReportedSeed));
+            var plan = RowsSupportClashPlan();
             for (var seed = 1; seed <= 5; seed++)
             {
                 // 原本的下指令方式：ST 衝刺（規劃是跑步），在躲冰牢傳遞④和往西走的 H2 相撞（同使用者的回報）。

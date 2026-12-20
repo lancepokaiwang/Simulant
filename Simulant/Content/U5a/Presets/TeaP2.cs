@@ -1887,6 +1887,21 @@ namespace Simulant.Content.U5a.Presets
 
         // ── 擊破 ──
 
+        private void ScheduleBossExit(SimActor boss, string name)
+        {
+            var down = Now;
+            ScheduleAtOrNow(down + ExitAnimationDelay, () =>
+            {
+                if (!_phaseOver && CanExitP2Boss(Embedded, Now))
+                    Play(boss, VanishTimeline);
+            }, name + "退場動作");
+            ScheduleAtOrNow(down + 1.0, () =>
+            {
+                if (!_phaseOver && CanExitP2Boss(Embedded, Now))
+                    HideBoss(boss);
+            }, name + "離場");
+        }
+
         /// <summary>
         /// 巡航驅逐者倒下〔記錄檔〕：不可選中，0.09 秒後退場動作；1.25 秒後殘暴正義號讀死刑判決（7.7 秒），讀完就全滅〔BossMod〕。
         /// 沒勾「依輸出扣血」時在記錄檔的時間（+172.57）倒下；勾選時血量歸零才倒下。
@@ -1904,8 +1919,7 @@ namespace Simulant.Content.U5a.Presets
                 cruise.SetTargetable(false);
                 cruise.FollowTopEnmity = EnmityFollowMode.Disabled;
             }
-            ScheduleAtOrNow(Now + ExitAnimationDelay, () => Play(Cruise, VanishTimeline), "巡航驅逐者退場動作");
-            ScheduleAtOrNow(Now + 1.0, () => HideBoss(Cruise), "巡航驅逐者離場");
+            ScheduleBossExit(cruise, "巡航驅逐者");
             ScheduleAtOrNow(Now + DeathSentenceDelay, () =>
             {
                 if (_bruteDown || _phaseOver)
@@ -1933,8 +1947,7 @@ namespace Simulant.Content.U5a.Presets
                 brute.SetTargetable(false);
                 brute.FollowTopEnmity = EnmityFollowMode.Disabled;
             }
-            ScheduleAtOrNow(Now + ExitAnimationDelay, () => Play(Brute, VanishTimeline), "殘暴正義號退場動作");
-            ScheduleAtOrNow(Now + 1.0, () => HideBoss(Brute), "殘暴正義號離場");
+            ScheduleBossExit(brute, "殘暴正義號");
         }
 
         private void EndPhase()

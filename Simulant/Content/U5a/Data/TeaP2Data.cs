@@ -598,7 +598,11 @@ namespace Simulant.Content.U5a.Data
         internal const float DeathSentenceCastTime = 7.7f;
         /// <summary>退場動作（ActionTimeline 1E39）在不可選中後約 0.09 秒。</summary>
         internal const double ExitAnimationDelay = 0.09;
-        internal const double P3FloorEffect = 175.51, AlexanderLine = 177.52, AlexanderAppears = 178.60;
+        internal const double P3FloorEffect = 175.51, AlexanderLine = 177.52;
+        internal const double AlexanderAppears = TeaSchedule.P3 - TeaSchedule.P2 + TeaSchedule.TemporalBossEntry;
+
+        // 全程的 P3 會在 P2 結束前先放好兩隻首領。退場回呼延後執行時不能再把它們藏起來。
+        internal static bool CanExitP2Boss(bool embedded, double now) => !embedded || now < AlexanderAppears;
 
         // ── 範圍〔遊戲資料〕〔BossMod〕〔推論〕──
 

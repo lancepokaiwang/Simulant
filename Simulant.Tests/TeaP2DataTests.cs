@@ -16,6 +16,20 @@ namespace Simulant.Tests
     {
         private static Vector2 V(float x, float y) => new Vector2(x, y);
 
+        [Fact]
+        public void P2_exit_must_not_hide_bosses_after_the_P3_prelude_takes_over()
+        {
+            // P3 的時間停止轉場早於 P2 結束。檢查執行時刻，含排程卡頓後才執行的退場。
+            Assert.Equal(178.60, AlexanderAppears, 6);
+            Assert.True(CanExitP2Boss(true, CruiseChaserDefeated + 1));
+            Assert.True(CanExitP2Boss(true, BruteJusticeDefeated + 1));
+            Assert.True(CanExitP2Boss(true, 178.59));
+            Assert.False(CanExitP2Boss(true, 178.60));
+            Assert.False(CanExitP2Boss(true, 178.61));
+            Assert.False(CanExitP2Boss(true, TeaSchedule.P3 - TeaSchedule.P2));
+            Assert.True(CanExitP2Boss(false, 178.61)); // 單段 P2 沒有 P3 接手。
+        }
+
         // ── 水、雷壓縮 ──
 
         /// <summary>依記錄檔每次分攤被打到的人推出下一個持有者：水＝離持有者最近、雷＝另一人。</summary>

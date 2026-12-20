@@ -15,6 +15,8 @@ namespace Simulant.Content.U5a.Data
         internal const double P2 = 96.78;
         /// <summary>P3（至尊亞歷山大）的零點：時間停止開始讀條〔記錄檔〕278.63。</summary>
         internal const double P3 = 278.63;
+        /// <summary>相對 P3 零點，時間停止的三位首領先行就位。全程的 P2、P3 共用同一批實體。</summary>
+        internal const double TemporalBossEntry = -3.25;
         /// <summary>P4（完美亞歷山大）的零點：P4 音樂 2D6〔記錄檔〕581.68（P3→P4 的轉場音樂 2C9 在 578.65）。</summary>
         internal const double P4 = 581.68;
         /// <summary>記錄檔結束：P4 時間切（時間牢獄）讀完全滅〔記錄檔〕998.88。</summary>

@@ -358,7 +358,7 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕−3.25 至尊亞歷山大出現在 (100,88)、CC 在 (106,100)、BJ 在 (94,100)，面向南，播放出現動作。
             // 繁中服分支（2026-12-19）：CC、BJ 的左右照這一輪抽到的（_temporalCruiseChaserEast；記錄檔兩次都是 CC 在東，
             // 西邊時左右對調，見 PlaceTemporalBosses）。
-            ScheduleAtOrNow(-3.25, () => PlaceTemporalBosses(appear: true), "至尊亞歷山大、CC、BJ 出現");
+            ScheduleAtOrNow(TeaSchedule.TemporalBossEntry, () => PlaceTemporalBosses(appear: true), "至尊亞歷山大、CC、BJ 出現");
         }
 
         // ── 時間軸 ──

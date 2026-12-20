@@ -57,10 +57,31 @@ try {
     $name = 'Simulant-TC-' + $label
     $stage = Join-Path $releaseRoot $name
     $zip = Join-Path $releaseRoot ($name + '.zip')
-    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+    $manual = Join-Path $PSScriptRoot 'docs\使用說明.md'
+    if (-not ([System.IO.File]::ReadAllLines($manual) -ccontains ('適用版本：繁中版 ' + $label + '（基於原版 ' + $upstream + '）'))) {
+        throw '使用說明的適用版本與發布包不一致。'
+    }
+    if (Test-Path -LiteralPath $stage) {
+        $dir = Get-Item -LiteralPath $stage
+        if ($dir.Parent.FullName -ne $releaseRoot -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            ($dir.Parent.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw '無法確認暫存目錄位置。' }
+        Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+    }
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
-    foreach ($file in $required) { Copy-Item -LiteralPath $file -Destination $stage -Recurse }
+    foreach ($file in $required) {
+        if (Test-Path -LiteralPath $file -PathType Leaf) {
+            Copy-Item -LiteralPath $file -Destination $stage
+        }
+    }
+    # 只帶目錄列出的說明頁，避免把本機草稿、截圖或其他檔案一起發出去。
+    $pages = Join-Path $stage '使用說明'
+    New-Item -ItemType Directory -Path $pages | Out-Null
+    $links = [regex]::Matches([IO.File]::ReadAllText($manual), '(?m)^\| \[[^\]]+\]\(使用說明/(\d{2}-[^/\\:()\r\n]+\.md)\)')
+    if ($links.Count -eq 0) { throw '使用說明目錄沒有列出任何章節。' }
+    foreach ($link in $links) {
+        $chapter = Join-Path $PSScriptRoot ('docs\使用說明\' + $link.Groups[1].Value)
+        Copy-Item -LiteralPath $chapter -Destination $pages
+    }
 
     # 給玩家的入門指南 PDF（tools\guide-pdf，從使用說明產生）。需要 Python 3.9 以上與 Microsoft Edge。
     # 相依套件裝在 release\pyenv 這個獨立環境，不動到本機的 Python。
@@ -108,7 +129,31 @@ try {
     )
     [System.IO.File]::WriteAllLines((Join-Path $stage '版本資訊.txt'), $info, $utf8Bom)
 
-    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+    # 在另一個目錄開啟成品，避免誤測 bin 或打包前暫存的 DLL。驗收失敗時不覆蓋既有的 ZIP。
+    $check = Join-Path $releaseRoot 'verify'
+    New-Item -ItemType Directory -Path $check -Force | Out-Null
+    $candidate = Join-Path $check ($name + '.zip')
+    $unpacked = Join-Path $check 'Simulant.dll'
+    $probe = Join-Path $check 'TeaStartupProbe.exe'
+    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $candidate -Force
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($candidate)
+    try {
+        $entries = @($archive.Entries | Where-Object { $_.Name -like '*.dll' })
+        if ($entries.Count -ne 1 -or $entries[0].FullName -cne 'Simulant.dll') { throw '發布包應只含一份根目錄的 Simulant.dll。' }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $unpacked, $true)
+    } finally {
+        $archive.Dispose()
+    }
+    if ((Get-FileHash -LiteralPath $unpacked -Algorithm SHA256).Hash -ne $hash) { throw '發布包 DLL 與建置結果不一致。' }
+
+    # 啟動測試使用 .NET Framework 64 位元的新程序，不會開啟 ACT 或連到遊戲。
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    & $csc /nologo /optimize+ /platform:x64 /codepage:65001 "/out:$probe" (Join-Path $PSScriptRoot 'tools\qa\TeaStartupProbe.cs')
+    if ($LASTEXITCODE -ne 0) { throw '無法編譯絕亞啟動測試。' }
+    & $probe $unpacked $label
+    if ($LASTEXITCODE -ne 0) { throw '發布包未通過版本、更新紀錄或絕亞啟動測試。' }
+    Move-Item -LiteralPath $candidate -Destination $zip -Force
     $size = [math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 2)
     Write-Output ('發布包：release\' + $name + '.zip（' + $size + ' MB）')
     Write-Output ('RELEASE-OK ' + $name + '.zip')

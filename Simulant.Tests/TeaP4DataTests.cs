@@ -709,6 +709,19 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Prison_last_member_is_frozen_before_the_wipe()
+        {
+            // 前七格依次亮起並凍結。北格在時間牢獄命中後才關閉，最後才判全滅。
+            Assert.Equal(PrisonCells.Length - 1, PrisonFreezeAt.Length);
+            Assert.True(PrisonFreezeAt.Last() < PrisonHitAt);
+            Assert.Equal(1.12, PrisonLastCageDelay, 2);
+            Assert.Equal(1.47, PrisonLastFreezeDelay, 2);
+            Assert.True(PrisonLastCageDelay < PrisonLastFreezeDelay);
+            Assert.True(PrisonLastFreezeDelay < PrisonWipeDelay);
+            Assert.Equal(3.0, PrisonWipeDelay, 2);
+        }
+
+        [Fact]
         public void Prison_cages_bind_to_their_shared_groups()
         {
             // 〔遊戲資料〕八個籠子 EObj 依序綁到 bg.lgb boss4 的共享組 0x7C5C3E～0x7C5C45（順序同格子）。
