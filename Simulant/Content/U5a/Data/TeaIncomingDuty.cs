@@ -1,9 +1,13 @@
 // 繁中服分支新增（2026-12-20）：絕亞首領傷害的保底與責任歸屬（純邏輯，不依賴遊戲記憶體）。
 // 使用者 2026-12-20 決定：模擬隊員（含示範模式的替身）被首領傷害打死時，只有「練習者照紀錄做好自己那一份也會死」才保底，
 // 留 1 點血並記警告（這是資料或模擬的誤差，要回頭修）；差在練習者（沒補血、沒放減傷或護盾、沒進分攤）時照樣陣亡。〔自訂〕
-// 做法：每位隊員記一個「欠量」＝假如練習者照紀錄做好那一格，這位隊員現在會多的血（理想血量 − 實際血量，不超過還沒補滿的部分）。
-// 練習者那一格在紀錄裡的治療、補坦克沒有自動放時加上去；練習者本人實際補到這位隊員時扣掉；每一下首領傷害，
-// 實際傷害比「照計畫」的傷害多的部分加上去（少的扣掉）。致命的一下時，理想血量扣掉照計畫的傷害還剩 1 點以上，就是差在練習者。
+// 做法：每位隊員記一個「欠量」＝假如練習者照紀錄做好那一格，這位隊員現在會多的血（理想血量 − 實際血量；理想血量在 0 到血量上限之間，
+// 所以欠量在 −目前血量 到 血量上限 − 目前血量 之間，負的表示練習者做得比紀錄多）。
+// 練習者那一格在紀錄裡的治療、補坦克沒有自動放時加上去；每一下首領傷害，實際傷害比「照計畫」的傷害多的部分加上去（少的扣掉）。
+// 練習者本人的治療不逐一攔：模擬隊員的治療（紀錄的治療、假補師補坦克）都經過首領傷害這一邊並登記血量（Mark），
+// 所以兩次登記之間血量變多（Sync 時發現）就是練習者補的〔推論：非示範模式只有練習者會在這條路以外補隊員〕，從欠量扣掉；
+// 變少（機制處罰等不經過首領傷害的傷害）理想血量也一樣扣，欠量不變。
+// 致命的一下時，理想血量扣掉照計畫的傷害還剩 1 點以上，就是差在練習者。
 using System;
 using System.Collections.Generic;
 
@@ -60,6 +64,7 @@ namespace Simulant.Content.U5a.Data
 
         private readonly object _gate = new object();
         private readonly double[] _gap = new double[Slots];
+        private readonly double[] _lastHp = { double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN };
         private readonly List<TeaDutyStatus> _planned = new List<TeaDutyStatus>();
 
         /// <summary>
@@ -77,49 +82,64 @@ namespace Simulant.Content.U5a.Data
             return Math.Max(share, expected);
         }
 
-        /// <summary>欠這位隊員多少血：不超過還沒補滿的部分（maxHp − hp）。</summary>
+        /// <summary>欠這位隊員多少血（見檔頭；負的表示練習者做得比紀錄多）。</summary>
         internal double Gap(int slot, double hp, double maxHp)
         {
             if (!Valid(slot))
                 return 0;
             lock (_gate)
-                return Clamp(_gap[slot], hp, maxHp);
+                return Bound(_gap[slot], hp, maxHp);
         }
 
-        /// <summary>練習者那一格該做沒做：紀錄裡的治療、補坦克（amount 是血量）。</summary>
+        /// <summary>
+        /// 首領傷害這一邊要結算或改變這位隊員的血量之前呼叫：上次登記（Mark）之後血量變多的部分算練習者補的，從欠量扣掉；
+        /// 變少的不動欠量（理想血量也一樣扣）。之後以目前的血量為準。
+        /// </summary>
+        internal void Sync(int slot, double hp, double maxHp)
+        {
+            if (!Valid(slot))
+                return;
+            lock (_gate)
+            {
+                var last = _lastHp[slot];
+                if (!double.IsNaN(last) && hp > last)
+                    _gap[slot] -= hp - last;
+                _gap[slot] = Bound(_gap[slot], hp, maxHp);
+                _lastHp[slot] = hp;
+            }
+        }
+
+        /// <summary>首領傷害這一邊改變這位隊員的血量之後呼叫（模擬隊員的治療、扣血、保底），登記新的血量；這段變化不算練習者的。</summary>
+        internal void Mark(int slot, double hp, double maxHp)
+        {
+            if (!Valid(slot))
+                return;
+            lock (_gate)
+            {
+                _gap[slot] = Bound(_gap[slot], hp, maxHp);
+                _lastHp[slot] = hp;
+            }
+        }
+
+        /// <summary>練習者那一格該做沒做：紀錄裡的治療、補坦克（amount 是血量）。先呼叫 Sync。</summary>
         internal void Owe(int slot, double amount, double hp, double maxHp)
         {
             if (!Valid(slot) || !(amount > 0))
                 return;
             lock (_gate)
-                _gap[slot] = Clamp(_gap[slot] + amount, hp, maxHp);
+                _gap[slot] = Bound(_gap[slot] + amount, hp, maxHp);
         }
 
-        /// <summary>練習者本人實際補到這位隊員（amount 是補進去的量）。</summary>
-        internal void Repay(int slot, double amount)
-        {
-            if (!Valid(slot) || !(amount > 0))
-                return;
-            lock (_gate)
-                _gap[slot] = Math.Max(0, _gap[slot] - amount);
-        }
-
-        /// <summary>血量被其他來源改變後（別人的治療、自然回復），欠量不超過還沒補滿的部分。</summary>
-        internal void Observe(int slot, double hp, double maxHp)
+        /// <summary>血量被直接設定（光子爆把全員設成 1、陣亡）時清掉並登記新的血量：理想血量也一樣被設定。</summary>
+        internal void Clear(int slot, double hp)
         {
             if (!Valid(slot))
                 return;
             lock (_gate)
-                _gap[slot] = Clamp(_gap[slot], hp, maxHp);
-        }
-
-        /// <summary>血量被直接設定（光子爆把全員設成 1、復活、陣亡）時清掉：理想血量也一樣被設定。</summary>
-        internal void Clear(int slot)
-        {
-            if (!Valid(slot))
-                return;
-            lock (_gate)
+            {
                 _gap[slot] = 0;
+                _lastHp[slot] = hp;
+            }
         }
 
         /// <summary>全部清掉（新的一輪）。</summary>
@@ -128,6 +148,8 @@ namespace Simulant.Content.U5a.Data
             lock (_gate)
             {
                 Array.Clear(_gap, 0, _gap.Length);
+                for (var i = 0; i < _lastHp.Length; i++)
+                    _lastHp[i] = double.NaN;
                 _planned.Clear();
             }
         }
@@ -182,7 +204,7 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>
-        /// 結算一下首領傷害。realDamage：護盾吸收後實際要扣的血；idealDamage：練習者照紀錄做好時要扣的血（示範模式不用，傳一樣的）。
+        /// 結算一下首領傷害（先呼叫 Sync，扣完血再呼叫 Mark）。realDamage：護盾吸收後實際要扣的血；idealDamage：練習者照紀錄做好時要扣的血（示範模式不用）。
         /// 不致命：活著，欠量加上 realDamage − idealDamage。
         /// 致命：練習者本人（非示範）照常陣亡；示範模式一律保底；其他隊員，理想血量（hp ＋ 欠量，不超過 maxHp）扣掉 idealDamage 還剩 1 點以上，
         /// 是差在練習者，照常陣亡；否則保底（呼叫端把血設成 1 並記警告），欠量清掉。
@@ -198,13 +220,13 @@ namespace Simulant.Content.U5a.Data
                 return realDamage >= hp && hp > 0 ? TeaDutyVerdict.Die : TeaDutyVerdict.Survive;
             lock (_gate)
             {
-                var gap = demo ? 0 : Clamp(_gap[slot], hp, maxHp);
+                var gap = demo ? 0 : Bound(_gap[slot], hp, maxHp);
                 if (demo)
                     idealDamage = realDamage;
                 idealHpAfter = Math.Min(maxHp, hp + gap) - idealDamage;
                 if (realDamage < hp || hp <= 0)
                 {
-                    _gap[slot] = Clamp(gap + realDamage - idealDamage, hp - realDamage, maxHp);
+                    _gap[slot] = Bound(gap + realDamage - idealDamage, hp - realDamage, maxHp);
                     return TeaDutyVerdict.Survive;
                 }
                 if (practice && !demo)
@@ -224,12 +246,13 @@ namespace Simulant.Content.U5a.Data
 
         private static bool Valid(int slot) => slot >= 0 && slot < Slots;
 
-        private static double Clamp(double gap, double hp, double maxHp)
+        /// <summary>欠量的範圍：理想血量（hp ＋ 欠量）在 0 到 maxHp 之間。</summary>
+        private static double Bound(double gap, double hp, double maxHp)
         {
-            var room = Math.Max(0, maxHp - Math.Max(0, hp));
-            if (double.IsNaN(gap) || gap < 0)
+            hp = Math.Max(0, hp);
+            if (double.IsNaN(gap))
                 return 0;
-            return Math.Min(gap, room);
+            return Math.Max(-hp, Math.Min(gap, Math.Max(0, maxHp - hp)));
         }
     }
 }

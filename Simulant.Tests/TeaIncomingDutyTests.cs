@@ -45,13 +45,52 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Practice_heals_repay_what_was_owed()
+        public void Practice_heals_found_by_sync_repay_what_was_owed()
         {
             var duty = new TeaIncomingDuty();
+            duty.Mark(0, 50000, Max);
             duty.Owe(0, 30000, 50000, Max);
-            duty.Repay(0, 30000);
+            // 練習者自己補了 3 萬（不經過首領傷害這一邊，下次結算前 Sync 時發現血量變多）。
+            duty.Sync(0, 80000, Max);
             Assert.Equal(0, duty.Gap(0, 80000, Max), 3);
-            Assert.Equal(TeaDutyVerdict.Floor, duty.Settle(0, false, false, 50000, Max, 60000, 60000, out _));
+            // 照計畫也只剩 8 萬：吃 9 萬照計畫也會死，保底。
+            Assert.Equal(TeaDutyVerdict.Floor, duty.Settle(0, false, false, 80000, Max, 90000, 90000, out _));
+        }
+
+        [Fact]
+        public void Early_practice_heals_count_against_later_planned_heals()
+        {
+            var duty = new TeaIncomingDuty();
+            duty.Mark(0, 50000, Max);
+            // 練習者比紀錄早補了 1 萬，紀錄的 3 萬之後才到：還欠 2 萬。
+            duty.Sync(0, 60000, Max);
+            Assert.Equal(-10000, duty.Gap(0, 60000, Max), 3);
+            duty.Owe(0, 30000, 60000, Max);
+            Assert.Equal(20000, duty.Gap(0, 60000, Max), 3);
+        }
+
+        [Fact]
+        public void Hp_lost_outside_boss_damage_does_not_change_the_gap()
+        {
+            var duty = new TeaIncomingDuty();
+            duty.Mark(0, 80000, Max);
+            duty.Owe(0, 10000, 80000, Max);
+            // 機制處罰扣了 3 萬（理想血量也一樣扣）。
+            duty.Sync(0, 50000, Max);
+            Assert.Equal(10000, duty.Gap(0, 50000, Max), 3);
+        }
+
+        [Fact]
+        public void Simulated_teammate_heals_marked_are_not_counted_as_practice_heals()
+        {
+            var duty = new TeaIncomingDuty();
+            duty.Mark(0, 50000, Max);
+            duty.Owe(0, 20000, 50000, Max);
+            // 假補師補了 2 萬（Mark 登記）：欠量不變。
+            duty.Sync(0, 50000, Max);
+            duty.Mark(0, 70000, Max);
+            duty.Sync(0, 70000, Max);
+            Assert.Equal(20000, duty.Gap(0, 70000, Max), 3);
         }
 
         [Fact]
@@ -82,9 +121,14 @@ namespace Simulant.Tests
             var duty = new TeaIncomingDuty();
             duty.Owe(1, 50000, 90000, Max);
             Assert.Equal(10000, duty.Gap(1, 90000, Max), 3);
-            // 別人把他補滿：欠量歸零，之後再掉血也不會冒回來。
-            duty.Observe(1, Max, Max);
+            // 假補師把他補滿：欠量歸零，之後再掉血也不會冒回來。
+            duty.Mark(1, Max, Max);
             Assert.Equal(0, duty.Gap(1, 40000, Max), 3);
+            // 理想血量不低於 0：欠量不低於 −目前血量。
+            duty.Mark(1, 30000, Max);
+            duty.Sync(1, 90000, Max);
+            Assert.Equal(-60000, duty.Gap(1, 90000, Max), 3);
+            Assert.Equal(-20000, duty.Gap(1, 20000, Max), 3);
         }
 
         [Fact]
@@ -92,8 +136,11 @@ namespace Simulant.Tests
         {
             var duty = new TeaIncomingDuty();
             duty.Owe(3, 20000, 50000, Max);
-            duty.Clear(3);
+            duty.Clear(3, 1);
             Assert.Equal(0, duty.Gap(3, 50000, Max), 3);
+            // Clear 也登記血量：之後補回來的算練習者的。
+            duty.Sync(3, 11, Max);
+            Assert.Equal(-10, duty.Gap(3, 11, Max), 3);
             duty.Owe(3, 20000, 50000, Max);
             duty.AddPlanned(new TeaDutyStatus(0, 10, 3, 1191, 0));
             duty.Reset();
