@@ -43,6 +43,7 @@
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingPlan.cs" Link="Linked\IncomingPlan.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingHitCounter.cs" Link="Linked\IncomingHitCounter.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingTopUp.cs" Link="Linked\IncomingTopUp.cs" />
+		<Compile Include="..\Simulant\Simulation\Incoming\IncomingTargetSwap.cs" Link="Linked\IncomingTargetSwap.cs" />
 		<Compile Include="..\Simulant\Simulation\Stats\CombatStatMath.cs" Link="Linked\CombatStatMath.cs" />
 		<Compile Include="..\Simulant\Simulation\Stats\GearSync.cs" Link="Linked\GearSync.cs" />
 		<Compile Include="..\Simulant\Simulation\Stats\FoodTable.cs" Link="Linked\FoodTable.cs" />

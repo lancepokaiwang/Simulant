@@ -1284,9 +1284,11 @@ namespace Simulant.Content.U7a.Presets
             }
             else
             {
-                if (!IsAlive(planned.Target))
+                // 繁中服分支（2026-12-20）：隨機點名換對象（SwapIncomingTargets）。護盾量仍照紀錄對象的血量比例。
+                var slot = IncomingTargetSwap.MapItem(ActiveTargetMap(state), planned.Source, planned.Target);
+                if (!IsAlive(slot))
                     return;
-                target = Scene.Party[planned.Target];
+                target = Scene.Party[slot];
             }
             var source = Scene.Party[planned.Source];
             if (planned.Target >= 0 && FruIncomingData.ShieldSize.TryGetValue(planned.Status, out var size))
@@ -1335,9 +1337,45 @@ namespace Simulant.Content.U7a.Presets
             source.ExecuteActionEffect(cast.Action, target);
         }
 
+        /// <summary>目前有效的換對象對照表；不是這個階段設的或沒有設時回傳 null。</summary>
+        private static int[] ActiveTargetMap(IncomingState state)
+            => state.TargetMap != null && state.TargetMapToken == state.Token ? state.TargetMap : null;
+
+        /// <summary>
+        /// 隨機點名換對象（繁中服分支，2026-12-20，使用者決定）：紀錄裡被點的是 reference、這一場實際是 actual 時，
+        /// 之後假隊友計畫裡「別人給 reference 的治療與狀態」改給對應的實際被點者，反之亦然（IncomingTargetSwap.Pair）；自己給自己的不換。
+        /// 用在計畫照紀錄的對象補血、但機制隨機點人的地方（P2 光之暴走的光錘）。到 ClearIncomingTargetSwap 或換階段為止。沒勾選首領傷害時不做事。
+        /// 死刑那一組另有 BusterSet，不經過這裡；死亡回報的「計畫裡應該有」仍照紀錄的對象。
+        /// </summary>
+        protected void SwapIncomingTargets(string what, IReadOnlyList<int> reference, IReadOnlyList<int> actual)
+        {
+            var state = Incoming;
+            if (state == null)
+                return;
+            var map = IncomingTargetSwap.Pair(reference, actual, SlotLabels.Length);
+            state.TargetMapToken = state.Token;
+            state.TargetMap = map;
+            var pairs = Enumerable.Range(0, map.Length).Where(slot => map[slot] > slot)
+                .Select(slot => $"{SlotLabels[slot]} ↔ {SlotLabels[map[slot]]}").ToList();
+            string Names(IReadOnlyList<int> slots) => string.Join("、", slots.Where(slot => slot >= 0 && slot < SlotLabels.Length).Select(slot => SlotLabels[slot]));
+            _host.LogSim(pairs.Count == 0
+                ? $"【首領傷害】{what}：點名 {Names(actual)}，和紀錄相同，假隊友的治療與護盾照紀錄。"
+                : $"【首領傷害】{what}：點名 {Names(actual)}，紀錄是 {Names(reference)}；假隊友給這些人的治療與護盾互換（{string.Join("，", pairs)}）。");
+        }
+
+        /// <summary>結束 SwapIncomingTargets 的換對象。沒勾選首領傷害時不做事。</summary>
+        protected void ClearIncomingTargetSwap()
+        {
+            var state = Incoming;
+            if (state != null)
+                state.TargetMap = null;
+        }
+
         private void PlayIncomingHeal(IncomingState state, PlannedHeal heal)
         {
-            if (!state.Active || (heal.Source >= 0 && !IsAlive(heal.Source)) || !IsAlive(heal.Target))
+            // 繁中服分支（2026-12-20）：隨機點名換對象（SwapIncomingTargets）。量仍照紀錄對象的血量比例（HpScale 用原本的位置）。
+            var slot = IncomingTargetSwap.MapItem(ActiveTargetMap(state), heal.Source, heal.Target);
+            if (!state.Active || (heal.Source >= 0 && !IsAlive(heal.Source)) || !IsAlive(slot))
                 return;
             // 練習者本人的自然回復不放：練習者用外掛自己的自然回復（規格）。重播時例外，見 IsReplayPracticeRegeneration。
             var replayRegeneration = IsReplayPracticeRegeneration(state, heal);
@@ -1346,7 +1384,7 @@ namespace Simulant.Content.U7a.Presets
             var factor = replayRegeneration ? 1 : IncomingPlan.HealFactor(heal.Source, state.PracticeSlot, state.Demo);
             if (factor == 0)
                 return;
-            var target = Scene.Party[heal.Target];
+            var target = Scene.Party[slot];
             var amount = (uint)Math.Max(0, Math.Round(heal.Amount * factor * HpScale(target.Entity.MaxHP, heal.Target)));
             if (amount == 0)
                 return;
@@ -1565,6 +1603,12 @@ namespace Simulant.Content.U7a.Presets
             internal IncomingHitCounter Hits = new IncomingHitCounter(1.0);
             /// <summary>已經寫過「沒有第二個首領」的階段 token（每個階段只記一次；只在排程器的執行緒讀寫）。</summary>
             internal int SecondBossWarnedToken;
+            /// <summary>
+            /// 隨機點名換對象的位置對照表（SwapIncomingTargets，繁中服分支 2026-12-20）；null＝不換。
+            /// 只在設定它的階段（TargetMapToken）有效，換階段後自動失效。只在排程器的執行緒讀寫。
+            /// </summary>
+            internal int[] TargetMap;
+            internal int TargetMapToken;
             /// <summary>復樂園隊友支援已經寫過日誌的那一輪（孤翼的第一次出招編號）。繁中服分支（2026-12-16）。</summary>
             internal readonly ConcurrentDictionary<int, byte> WingSupportLogged = new ConcurrentDictionary<int, byte>();
             /// <summary>假補師補坦克失敗的警告只記一次。繁中服分支（2026-12-16）。</summary>

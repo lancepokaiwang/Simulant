@@ -132,6 +132,8 @@ namespace Simulant.Content.U7a.Presets
             try
             {
                 CancelChains();
+                // 繁中服分支（2026-12-20）：中途停止時也結束光錘的換對象（全程的下一個階段另有 token 檢查）。
+                ClearIncomingTargetSwap();
             }
             finally
             {
@@ -443,6 +445,9 @@ namespace Simulant.Content.U7a.Presets
         }
 
         private const double AssignLightAt = 5.825;
+        // 繁中服分支（2026-12-20）：首領傷害參考那一場（FruIncomingData 的計畫）光錘的兩人：MT（0）、H2（3）。
+        // 〔FF Logs〕五下光流侵蝕都打在血量上限 236,295（MT）與 143,683（H2）的人身上；H2 光爆後剩 56,361，中央塔時補回約 14.4 萬。
+        private static readonly int[] ReferenceHammerTargets = { 0, 3 };
         private const double FirstTowerHit = 16.154;
         private const double PowerfulLightAt = 21.883;
         private const double CenterTowerHit = 30.906;
@@ -565,6 +570,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 for (var slot = 0; slot < 8; slot++)
                     ClearStatus(slot, StatusId.过量光);
+                // 繁中服分支（2026-12-20）：光錘的換對象到這裡結束（見 AssignLight）。
+                ClearIncomingTargetSwap();
             }, "光之失控結束");
         }
 
@@ -588,6 +595,9 @@ namespace Simulant.Content.U7a.Presets
                 Status(target, StatusId.强光之兆, 16);
             foreach (var slot in Baits)
                 Icon(slot, 375);
+            // 繁中服分支（2026-12-20，朋友回報 D4 被點光錘後在中央塔被打死）：首領傷害的假隊友照紀錄的對象補血，
+            // 紀錄裡光錘是 MT、H2；把給他們的治療與護盾換給這一場實際被點的人（沒勾選首領傷害時不做事）。到「光之失控結束」為止。
+            SwapIncomingTargets("光之暴走光錘", ReferenceHammerTargets, Baits);
 
             var self = Self;
             var deviation = CheckSelfOpening(Center, snapshot.Get(self).Position, self, _openingRadius);
