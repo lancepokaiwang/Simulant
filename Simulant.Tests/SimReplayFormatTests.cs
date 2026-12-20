@@ -320,6 +320,26 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Local_player_actions_round_trip()
+        {
+            // 繁中服分支（2026-12-19）：練習者本人的出手紀錄（LA 行）。讀條在結束時才寫，檔案裡可能排在比它晚的行後面。
+            var record = ReadLines(SimReplayLines.Header(),
+                SimReplayLines.LocalPlayerAction(12.5, 12.5, 3543, Simulant.Simulation.Runtime.LocalPlayerActionKind.Instant),
+                SimReplayLines.LocalPlayerAction(10, 12.25, 25871, Simulant.Simulation.Runtime.LocalPlayerActionKind.Cast),
+                SimReplayLines.LocalPlayerAction(13, 13, 7, Simulant.Simulation.Runtime.LocalPlayerActionKind.AutoAttack),
+                "LA\t14\t14\t9\tz",
+                "LA\t15\t15\t9");
+            Assert.Equal(5, record.LocalActions.Count);
+            var cast = record.LocalActions[1];
+            Assert.Equal((10.0, 12.25, 25871u, Simulant.Simulation.Runtime.LocalPlayerActionKind.Cast), (cast.T, cast.End, cast.ActionId, cast.Kind));
+            Assert.Equal(Simulant.Simulation.Runtime.LocalPlayerActionKind.Instant, record.LocalActions[0].Kind);
+            Assert.Equal(Simulant.Simulation.Runtime.LocalPlayerActionKind.AutoAttack, record.LocalActions[2].Kind);
+            // 不認得或缺少的種類代號當成瞬發（仍然算出手）。
+            Assert.Equal(Simulant.Simulation.Runtime.LocalPlayerActionKind.Instant, record.LocalActions[3].Kind);
+            Assert.Equal(Simulant.Simulation.Runtime.LocalPlayerActionKind.Instant, record.LocalActions[4].Kind);
+        }
+
+        [Fact]
         public void LimitBreak_target_round_trips()
         {
             var record = ReadLines(SimReplayLines.Header(),

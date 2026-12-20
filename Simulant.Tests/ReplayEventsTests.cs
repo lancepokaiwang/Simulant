@@ -42,6 +42,29 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Local_player_actions_are_replayed_in_time_order()
+        {
+            // 繁中服分支（2026-12-19）：練習者本人的出手紀錄（LA 行）。讀條的行在讀條結束時才寫，所以檔案裡排在後面。
+            var record = Record();
+            record.LocalActions.Add(new LocalActionEvent { T = 5.5, End = 5.5, ActionId = 3543, Kind = Simulant.Simulation.Runtime.LocalPlayerActionKind.Instant });
+            record.LocalActions.Add(new LocalActionEvent { T = 3.5, End = 5.2, ActionId = 25871, Kind = Simulant.Simulation.Runtime.LocalPlayerActionKind.Cast });
+
+            var events = ReplayEvents.Practitioner(record, self: 0, demo: false);
+            var local = events.Where(e => e.Kind == ReplayEventKind.LocalAction).ToArray();
+            Assert.Equal(new[] { 25871u, 3543u }, local.Select(e => e.LocalAction.ActionId).ToArray());
+            Assert.Equal(new[] { 3.5, 5.5 }, local.Select(e => e.T).ToArray());
+            Assert.Equal(events.OrderBy(e => e.T).Select(e => e.T).ToArray(), events.Select(e => e.T).ToArray());
+        }
+
+        [Fact]
+        public void Demo_recordings_have_no_practitioner_local_actions()
+        {
+            var record = Record();
+            record.LocalActions.Add(new LocalActionEvent { T = 5.5, End = 5.5, ActionId = 3543 });
+            Assert.DoesNotContain(ReplayEvents.Practitioner(record, self: 0, demo: true), e => e.Kind == ReplayEventKind.LocalAction);
+        }
+
+        [Fact]
         public void Empty_record_has_no_events()
             => Assert.Empty(ReplayEvents.Practitioner(new SimReplayRecord(), 0, false));
     }
