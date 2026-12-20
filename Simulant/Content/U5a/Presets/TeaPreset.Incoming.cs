@@ -44,6 +44,13 @@
 //   （其他分支照 6 個參數 IncomingHit(…, shared, sharers) 呼叫時意思不變，int 不會被當成 scale）；
 //   JudgeHits 多一個 scale（時空潛行的超級跳躍，TeaP3Data.SuperJumpScale）。
 // - P3 單獨從頭開始時，StartIncoming 提前到 BeforeMainTimeline（開場倒數期間），見 StartIncoming 的說明。
+// 繁中服分支（2026-12-20，最終審查修正）：
+// - 出招前的血量（ApplyHpCheckpoints）不補練習者造成的缺口：原本把被打到的人一律補到紀錄的比例，連練習者沒開減傷、沒上盾、沒補血多掉的血
+//   （也包括練習者本人的）都補回來，違反使用者的規則「保底只擋模擬或資料錯誤；沒補血、沒減傷、沒進分攤照樣死」。
+//   每個人記一個缺口（照紀錄做時的血量 − 實際血量，規則見 TeaIncomingChoice 的〈練習者造成的缺口〉）：每一下結算後比較「照紀錄做會扣多少」
+//   （TrackShortfallHit；紀錄裡練習者那個位置的減傷與護盾 IncomingState.PracticeWindows），紀錄裡練習者那個位置的治療（CreditPlannedPracticeHeal）
+//   與練習者自己的治療（NotePracticeHeal）。出招前補到「紀錄的比例 − 缺口」。示範模式與重播不算（TeaIncomingChoice.TracksShortfall），行為不變。
+// - P2 單獨從頭開始時，StartIncoming 也提前到 BeforeMainTimeline（同 P1、P3；開場倒數期間自己上的護盾才進帳本）。
 //
 // 執行緒與鎖：同絕伊甸（見 U7aPreset.Incoming.cs 開頭的說明）。IncomingHit 與計畫播放在副本的排程執行緒；
 // StatusApplied 的訂閱者只算護盾量並寫入帳本，不呼叫管理器；換段落時 token 加一，舊段落排好的動作看到 token 不同就不放。
@@ -96,6 +103,9 @@ namespace Simulant.Content.U5a.Presets
                 "假隊友照「假隊友配置」那一場的時間開減傷、上護盾、補血；你那個位置的減傷與治療要自己按（示範模式由替身照紀錄放）。" +
                 "勾選時假隊友的職業與血量上限固定成那一場的值。P1～P4 都有資料，全程從 P1 一路扣到 P4（換階段時護盾與假補師延續）。" +
                 "隊友的團輔（占卜、技巧舞步、神秘環等）照紀錄放，只有動作與狀態圖示，不影響傷害。" +
+                // 繁中服分支（2026-12-20，最終審查修正）：說明出招前的血量（和實戰不同）與練習者造成的缺口不補。
+                "和實戰不同：P2～P4 首領每一招打到人之前，被打到的人血量比紀錄那一場同一招結算前少時，假補師補到那個比例（模擬的點名、分工和紀錄不同，紀錄的治療常補到別人身上）；" +
+                "你那個位置在紀錄裡的減傷、護盾、治療你沒做到（或做得比紀錄少）造成的缺口不補，你練補師時你那一組也不補（示範模式由替身照紀錄放，全部照補）。" +
                 "等級 80 的部分減傷技能（例如暗影牆）外掛可能還認不得，你按了不一定有效果。" +
                 "實驗性功能，尚未在遊戲內實測，數值是推論與統計，和實戰會有落差。");
 
@@ -152,6 +162,7 @@ namespace Simulant.Content.U5a.Presets
         /// 繁中服分支（2026-12-19）：換段落（接續上一段）時，零點時已生效的狀態不重放，只補上一段沒放到的（見 TeaIncomingChoice.ReplayCarried、PlaceCarried）。
         /// P2～P4 在各自第 0 秒的「設定：」節點呼叫（不能放在 BeforeMainTimeline：全程的 EmbedPreludeAhead 會在上一個階段中途就執行它）。
         /// 繁中服分支（2026-12-20）：P3 單獨從頭開始時（不是串接）另外在 BeforeMainTimeline 先呼叫一次（開場倒數期間的護盾也進帳本），設定節點那一次不做事。
+        /// 繁中服分支（2026-12-20，最終審查修正）：P2 單獨從頭開始時也一樣（P2 有開場倒數）。
         /// </summary>
         protected void StartIncoming(TeaIncomingSegment segment, double cut = 0)
         {
@@ -211,6 +222,10 @@ namespace Simulant.Content.U5a.Presets
                     Replay = IsReplay,
                     StandInJobMatches = standInJobMatches,
                     PracticeJob = practiceJob,
+                    // 繁中服分支（2026-12-20，最終審查修正）：練習者造成的缺口（見檔頭）。
+                    TracksShortfall = TeaIncomingChoice.TracksShortfall(demo, IsReplay),
+                    PracticeJobMatches = !demo && self >= 0 && self < lineup.Jobs.Length && practiceJob == lineup.Jobs[self],
+                    PracticeId = !demo && self >= 0 && self < party.Length && party[self] != null && party[self].IsActive ? party[self].Id : 0u,
                 };
                 root._incoming = state;
 
@@ -223,8 +238,19 @@ namespace Simulant.Content.U5a.Presets
                 {
                     TeaIncomingData.PlayerHeal.TryGetValue(practiceJob, out var heals);
                     state.PracticeHeals = heals;
-                    owner.PlayerHealResolver = (source, actionId, recipient, original) => ResolvePracticeHeal(state, actionId, recipient);
-                    owner.PeriodicHealResolver = (source, target, statusId, original) => ResolvePracticeHeal(state, 1000000u + statusId, target);
+                    // 繁中服分支（2026-12-20，最終審查修正）：練習者自己的治療也從缺口扣掉（NotePracticeHeal，量照改寫後的）。
+                    owner.PlayerHealResolver = (source, actionId, recipient, original) =>
+                    {
+                        var resolved = ResolvePracticeHeal(state, actionId, recipient);
+                        NotePracticeHeal(state, recipient, resolved ?? original);
+                        return resolved;
+                    };
+                    owner.PeriodicHealResolver = (source, target, statusId, original) =>
+                    {
+                        var resolved = ResolvePracticeHeal(state, 1000000u + statusId, target);
+                        NotePracticeHeal(state, target, resolved ?? original);
+                        return resolved;
+                    };
                 }
 
                 ScheduleShieldBars(state);
@@ -243,8 +269,13 @@ namespace Simulant.Content.U5a.Presets
                 _host.LogSim(FormattableString.Invariant(
                     $"【首領傷害】假補師（H1、H2{(demo ? string.Empty : "，你那一格除外")}）在紀錄的治療之外，每 {IncomingTopUp.Interval / 2:0.##} 秒輪流補一次血量比例最低、沒滿血的坦克，每次最多補最大血量的 {IncomingTopUp.Fraction:0%}（自訂）。"));
                 // 繁中服分支（2026-12-20，整合）：出招前的血量（見 ApplyHpCheckpoints）。
+                // 繁中服分支（2026-12-20，最終審查修正）：練習者造成的缺口不補（見檔頭）。
                 _host.LogSim("【首領傷害】P2～P4 首領每一招打到人之前，被打到的人血量比紀錄那一場同一招少時，假補師補到那個比例（MT、H1、D1、D3 由 H1 補，ST、H2、D2、D4 由 H2 補，自訂" +
-                    (demo || (self != 2 && self != 3) ? "）。" : FormattableString.Invariant($"；你是 {Roles[self]}，你那一組要自己補）。")));
+                    (demo || (self != 2 && self != 3) ? "）" : FormattableString.Invariant($"；你是 {Roles[self]}，你那一組要自己補）")) +
+                    (state.TracksShortfall
+                        ? "；你那個位置在紀錄裡的減傷、護盾" + (state.PracticeJobMatches ? "、治療" : "（你的職業和紀錄不同，只算鐵壁、雪仇、牽制、昏亂）") +
+                          "你沒做到（或做得比紀錄少）造成的缺口不補（失誤要有後果）。"
+                        : demo ? "。" : "；重播不算你造成的缺口，照紀錄的比例補。"));
                 BeginIncomingSegment(state, segment, cut, false);
             }
             catch (Exception error)
@@ -289,6 +320,11 @@ namespace Simulant.Content.U5a.Presets
             }
             lock (state.Expected)
                 state.Expected.Clear();
+            // 繁中服分支（2026-12-20，最終審查修正）：上一段記下的練習者該放的減傷、護盾，只留現在還在持續時間內、放在隊員身上的
+            // （首領換了，首領身上的不帶；上一段被截掉、還沒到時間的也不留），這一段的由 ScheduleIncomingPlan 再加。
+            var segmentStart = Scheduler.ElapsedSeconds;
+            lock (state.PracticeWindows)
+                state.PracticeWindows.RemoveAll(window => window.Target < 0 || window.End <= segmentStart || window.Start > segmentStart);
 
             var anchors = new Dictionary<int, List<AnchoredItem>>();
             var counts = ScheduleIncomingPlan(state, data, token, anchors);
@@ -461,6 +497,9 @@ namespace Simulant.Content.U5a.Presets
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
                         outcome.BossTarget = bossTarget;
                         outcomes.Add(outcome);
+                        // 繁中服分支（2026-12-20，最終審查修正）：練習者造成的缺口（示範模式與重播不算）。
+                        if (state.TracksShortfall)
+                            TrackShortfallHit(state, actor, slot, raw, ability, statuses, bossStatuses, bossTarget, outcome);
                     }
                     catch (Exception error)
                     {
@@ -714,6 +753,9 @@ namespace Simulant.Content.U5a.Presets
             var pairs = statuses.Pairs;
             var left = state.Ledger.Absorb(actor.Id, mitigated, (status, source) => pairs.Contains((status, source)), report);
             outcome.Absorbed = Math.Max(0, mitigated - left);
+            // 繁中服分支（2026-12-20，最終審查修正）：練習者自己的護盾吸收的量（練習者造成的缺口用，照紀錄做時換成紀錄的護盾）。
+            if (state.TracksShortfall)
+                outcome.AbsorbedPractice = report.Where(entry => entry.Source == state.PracticeId).Sum(entry => entry.Absorbed);
 
             // 帳本的鎖已放開，才可以呼叫管理器。同一個狀態編號只打破一次。
             foreach (var status in report.Where(entry => entry.Depleted).Select(entry => entry.Status).Distinct())
@@ -1014,9 +1056,14 @@ namespace Simulant.Content.U5a.Presets
             var applied = AppliedList(outcome.Mitigation, string.Empty, string.Empty);
             var vulnerability = VulnerabilityText(outcome.Mitigation);
             var missing = MissingMitigations(state, outcome, ignoresBoss);
+            // 繁中服分支（2026-12-20，最終審查修正）：出招前有練習者造成的缺口（沒有補）時寫出來，看得出是誰的責任。
+            // 只有 P2～P4 有出招前的血量（P1 沒有資料，本來就不補），P1 不寫。
+            var hasCheckpoints = state.Segment != TeaIncomingSegment.P1A && state.Segment != TeaIncomingSegment.P1B;
+            var shortfall = hasCheckpoints && outcome.ShortfallBefore >= outcome.MaxHp * ShortfallReportFraction
+                ? $"；出招前你那個位置沒照紀錄做少掉的血 {IncomingNumber(outcome.ShortfallBefore)} 沒有補" : string.Empty;
             return $"【首領傷害】{who}被「{label}」打死：未減傷 {IncomingNumber(outcome.Raw)}，生效的減傷 {(applied.Length == 0 ? "無" : applied)}" +
                 (vulnerability.Length == 0 ? string.Empty : "，" + vulnerability) + "，" +
-                $"護盾吸收 {IncomingNumber(outcome.Absorbed)}；計畫裡這時應該有但沒有：{(missing.Count == 0 ? "無" : string.Join("、", missing))}。";
+                $"護盾吸收 {IncomingNumber(outcome.Absorbed)}；計畫裡這時應該有但沒有：{(missing.Count == 0 ? "無" : string.Join("、", missing))}{shortfall}。";
         }
 
         /// <summary>被持續傷害（已含減傷的固定量）打死時的說明：減傷不影響這種傷害，所以不列「計畫裡應該有」。</summary>
@@ -1149,6 +1196,11 @@ namespace Simulant.Content.U5a.Presets
                 if (SkipPlannedStatus(phase, planned))
                     continue;
                 AddExpected(state, zero + planned.At, planned.Seconds, planned.Target, planned.Status);
+                // 繁中服分支（2026-12-20，最終審查修正）：練習者那個位置該放的減傷、護盾（練習者造成的缺口用）。零點時已生效的不算
+                // （接續上一段時上一段記下的還在；單獨練習時開場前放不到），起點之前的不算；職業和紀錄不同時只算職能技能。
+                if (state.TracksShortfall && planned.Source == state.PracticeSlot && index >= carried && !TeaIncomingChoice.SkippedByCut(planned.At, cut) &&
+                    TeaIncomingChoice.PracticeOwes(planned.Status, state.PracticeJobMatches))
+                    AddPracticeWindow(state, planned);
                 if (!Allowed(ToPlanItem(planned), false, out var skippedStatus))
                 {
                     if (skippedStatus)
@@ -1181,8 +1233,23 @@ namespace Simulant.Content.U5a.Presets
             }
 
             var skippedHeals = 0;
+            var creditsAnchored = 0;
             foreach (var heal in phase.Heals)
             {
+                // 繁中服分支（2026-12-20，最終審查修正）：紀錄裡練習者那個位置的治療（不代放）照紀錄的時間算進缺口（CreditPlannedPracticeHeal）。
+                // 自然回復不算（不是練習者按的）；職業和紀錄不同時不算（不是你的職業的治療）。
+                if (state.TracksShortfall && state.PracticeJobMatches && heal.Source == state.PracticeSlot && heal.Ability != TeaIncomingData.RegenerationAbility)
+                {
+                    var owed = heal;
+                    if (heal.Anchor.Hit > 0)
+                    {
+                        if (AddAnchored(state, anchors, token, heal.At, heal.Anchor, () => CreditPlannedPracticeHeal(state, owed)))
+                            creditsAnchored++;
+                    }
+                    else
+                        Add(heal.At, () => CreditPlannedPracticeHeal(state, owed));
+                    continue;
+                }
                 // 自然回復不是職業技能，示範替身的職業和紀錄不同時也照放（練習者本人的在 PlayIncomingHeal 排除）。
                 var item = new PlanItem(heal.At, heal.Source, heal.Target, 0, 0);
                 if (!IsReplayPracticeRegeneration(state, heal) && !Allowed(item, heal.Ability == TeaIncomingData.RegenerationAbility, out var skippedHeal))
@@ -1226,7 +1293,8 @@ namespace Simulant.Content.U5a.Presets
             if (skippedHeals != 0)
                 summary += (summary.Length == 0 ? string.Empty : "；") + FormattableString.Invariant($"治療 {skippedHeals} 筆");
             counts.SkippedSummary = summary;
-            counts.Anchored = anchors.Values.Sum(list => list.Count);
+            // 算缺口用的（不是假隊友的計畫）不算在「綁在首領出招上」的項目數。
+            counts.Anchored = anchors.Values.Sum(list => list.Count) - creditsAnchored;
             return counts;
         }
 
@@ -1293,6 +1361,8 @@ namespace Simulant.Content.U5a.Presets
         /// 你練補師時你那一組要自己補，不補就會死。
         /// 原因：模擬的分配（號碼、判決、分工）是隨機的，紀錄的治療補的是那一場被打的人；換了人時被打的人補不滿，處理正確也會被下一個全體攻擊打死
         /// （P3 淨化射線：非坦克未減傷約 0.9 倍血量，15 場結算前幾乎都滿血）。P1 沒有資料（綁定出招次數），不做事。失敗只記一次警告，不影響結算。
+        /// 繁中服分支（2026-12-20，最終審查修正）：練習者造成的缺口不補（補到「紀錄的比例 − 缺口」，TeaIncomingChoice.HpCheckpointTopUp 的 5 個參數版；
+        /// 練習者本人一樣適用，模擬造成的照補）。示範模式與重播的缺口一直是 0，行為同以前。
         /// </summary>
         private void ApplyHpCheckpoints(IncomingState state, uint abilityId, int[] slots)
         {
@@ -1315,13 +1385,27 @@ namespace Simulant.Content.U5a.Presets
                         continue;
                     var target = Scene.Party[slot];
                     var fraction = TeaIncomingChoice.HpCheckpointFraction(checkpoint.Value, slot);
-                    var amount = (uint)TeaIncomingChoice.HpCheckpointTopUp(target.Entity.HP, target.Entity.MaxHP, fraction);
+                    double shortfall, after;
+                    uint amount;
+                    lock (state.ShortfallGate)
+                    {
+                        shortfall = TeaIncomingChoice.NormalizeShortfall(ShortfallOf(state, slot), target.Entity.HP, target.Entity.MaxHP);
+                        amount = (uint)TeaIncomingChoice.HpCheckpointTopUp(target.Entity.HP, target.Entity.MaxHP, fraction, shortfall, out after);
+                        if (slot < state.Shortfall.Length)
+                            state.Shortfall[slot] = after;
+                    }
+                    var kept = shortfall >= 1 ? FormattableString.Invariant($"；你造成的缺口 {Math.Round(shortfall)} 不補") : string.Empty;
                     if (amount == 0)
+                    {
+                        if (kept.Length != 0)
+                            _host.LogVerbose(FormattableString.Invariant(
+                                $"【首領傷害】出招前的血量：{Roles[slot]} 不補（紀錄 {checkpoint.Value.At:0.0} 秒同一招 {fraction:0%}{kept}）。"));
                         continue;
+                    }
                     PlayerActionRules.RestoreHp(target.Entity, amount);
                     ShowIncomingNumber(state, target, 0, true, amount, Scene.Party[healer].Id);
                     _host.LogVerbose(FormattableString.Invariant(
-                        $"【首領傷害】出招前的血量：{Roles[healer]} 把 {Roles[slot]} 補到 {fraction:0%}（紀錄 {checkpoint.Value.At:0.0} 秒同一招，補 {amount}）。"));
+                        $"【首領傷害】出招前的血量：{Roles[healer]} 把 {Roles[slot]} 補到 {fraction:0%}（紀錄 {checkpoint.Value.At:0.0} 秒同一招，補 {amount}{kept}）。"));
                 }
             }
             catch (Exception error)
@@ -1329,6 +1413,154 @@ namespace Simulant.Content.U5a.Presets
                 if (state.HpCheckpointWarned.TryAdd(0, 0))
                     _host.LogWarning("【首領傷害】出招前的血量補不上（只記一次）：" + error.Message);
             }
+        }
+
+        // ── 練習者造成的缺口（繁中服分支，2026-12-20，最終審查修正；規則見 TeaIncomingChoice 的〈練習者造成的缺口〉）──
+        // 缺口在 IncomingState.Shortfall（以 ShortfallGate 為鎖：練習者的治療掛鉤可能在別的執行緒呼叫）；紀錄裡練習者那個位置的減傷與護盾在
+        // IncomingState.PracticeWindows（只在副本的排程執行緒讀寫 Remaining）。沒有開（示範模式、重播）時全部不做事。
+
+        /// <summary>死亡回報寫出缺口的門檻：缺口至少是血量上限的這個比例〔自訂〕。</summary>
+        private const double ShortfallReportFraction = 0.01;
+
+        /// <summary>目前記下的缺口（呼叫端持有 ShortfallGate）；位置超出範圍時 0。</summary>
+        private static double ShortfallOf(IncomingState state, int slot)
+            => slot >= 0 && slot < state.Shortfall.Length ? state.Shortfall[slot] : 0;
+
+        /// <summary>
+        /// 記下紀錄裡練習者那個位置該放的一個減傷或護盾（ScheduleIncomingPlan 用）：減傷表裡的照狀態算，放在隊員身上的護盾記下紀錄的大小
+        /// （這一次的實際大小，沒有時用 ShieldSize；換成這個人的血量單位）。兩邊都不是的（團輔、持續回復的圖示）不記。時間照紀錄（段落的零點）。
+        /// 失敗只記一次警告、那一項不算（不能讓段落開始失敗而整個關掉首領傷害）。
+        /// </summary>
+        private void AddPracticeWindow(IncomingState state, PlannedStatus planned)
+        {
+            try
+            {
+                var mitigation = TeaIncomingData.Mitigations.ContainsKey(planned.Status);
+                var shield = planned.Target >= 0 && TeaIncomingData.ShieldSize.TryGetValue(planned.Status, out var size) ? (planned.Shield > 0 ? planned.Shield : size) : 0;
+                if (!mitigation && shield <= 0)
+                    return;
+                var maxHp = planned.Target >= 0 && planned.Target < Scene.Party.Count && Scene.Party[planned.Target] != null ? Scene.Party[planned.Target].Entity.MaxHP : 0;
+                var start = state.Zero + planned.At;
+                lock (state.PracticeWindows)
+                    state.PracticeWindows.Add(new PracticeWindow
+                    {
+                        Start = start,
+                        End = planned.Seconds > 0 ? start + planned.Seconds : double.PositiveInfinity,
+                        Target = planned.Target,
+                        Status = planned.Status,
+                        Mitigation = mitigation,
+                        Shield = shield > 0,
+                        Remaining = shield > 0 ? shield * HpScale(state, maxHp, planned.Target) : 0,
+                    });
+            }
+            catch (Exception error)
+            {
+                if (state.ShortfallWarned.TryAdd(1, 0))
+                    _host.LogWarning("【首領傷害】記下你那個位置該放的減傷、護盾失敗（只記一次，那一項不算）：" + error.Message);
+            }
+        }
+
+        /// <summary>
+        /// 一下結算之後記缺口：照紀錄做會扣多少（目標與首領身上只有練習者放的狀態換成紀錄裡練習者那個位置這時應該在的、
+        /// 練習者的護盾換成紀錄的護盾，TeaIncomingChoice.PlannedStatusIds、PlannedDealt），缺口加上「實際扣的 − 照紀錄做會扣的」。
+        /// 紀錄的護盾照這一下在照紀錄做的那個世界吸收的量減少。失敗只記一次警告，缺口不變（出招前照紀錄的比例補）。
+        /// </summary>
+        private void TrackShortfallHit(IncomingState state, SimActor actor, int slot, double raw, IncomingAbility ability, IncomingStatusSnapshot statuses,
+            IncomingStatusSnapshot bossStatuses, int bossTarget, IncomingOutcome outcome)
+        {
+            if (slot < 0 || slot >= state.Shortfall.Length)
+                return;
+            try
+            {
+                var now = Scheduler.ElapsedSeconds;
+                List<PracticeWindow> active;
+                lock (state.PracticeWindows)
+                {
+                    state.PracticeWindows.RemoveAll(window => window.End <= now);
+                    active = state.PracticeWindows.Where(window => window.Start <= now).ToList();
+                }
+                var targetIds = TeaIncomingChoice.PlannedStatusIds(statuses.Ids, statuses.Pairs, state.PracticeId,
+                    active.Where(window => window.Mitigation && window.Target == slot).Select(window => window.Status));
+                var bossIds = ability.IgnoresBossMitigation
+                    ? new HashSet<ushort>()
+                    : TeaIncomingChoice.PlannedStatusIds(bossStatuses.Ids, bossStatuses.Pairs, state.PracticeId,
+                        active.Where(window => window.Mitigation && window.Target < 0 && window.Target == bossTarget).Select(window => window.Status));
+                var planned = IncomingMath.Mitigate(ability.Kind, targetIds, bossIds, TeaIncomingData.Mitigations);
+                var shields = active.Where(window => window.Shield && window.Target == slot && window.Remaining > 0).OrderBy(window => window.End).ToList();
+                var plannedDealt = TeaIncomingChoice.PlannedDealt(raw, planned.Invulnerable ? 0 : planned.Multiplier,
+                    outcome.Absorbed - outcome.AbsorbedPractice, shields.Sum(window => window.Remaining), out var used);
+                foreach (var window in shields)
+                {
+                    if (used <= 0)
+                        break;
+                    var take = Math.Min(window.Remaining, used);
+                    window.Remaining -= take;
+                    used -= take;
+                }
+                var maxHp = actor.Entity.MaxHP;
+                // 結算前的血量：陣亡時扣的就是全部；保命時扣到剩 1；無敵時沒扣。
+                var hpBefore = outcome.Died ? outcome.Dealt : (double)outcome.HpAfter + outcome.Dealt;
+                lock (state.ShortfallGate)
+                {
+                    outcome.ShortfallBefore = Math.Max(0, TeaIncomingChoice.NormalizeShortfall(state.Shortfall[slot], hpBefore, maxHp));
+                    state.Shortfall[slot] = TeaIncomingChoice.ShortfallAfterHit(state.Shortfall[slot], outcome.Dealt, plannedDealt,
+                        outcome.Died ? 0 : outcome.HpAfter, maxHp);
+                }
+            }
+            catch (Exception error)
+            {
+                if (state.ShortfallWarned.TryAdd(0, 0))
+                    _host.LogWarning("【首領傷害】練習者造成的缺口算不出來（只記一次，那一下不算）：" + error.Message);
+            }
+        }
+
+        /// <summary>
+        /// 紀錄裡練習者那個位置的一筆治療到了時間（不代放）：照紀錄做的那個世界補到的量算進缺口（TeaIncomingChoice.ShortfallAfterPlannedHeal）。
+        /// 目標陣亡時不算。練習者自己陣亡時照算（你倒了，你那一份治療就沒有了）。
+        /// </summary>
+        private void CreditPlannedPracticeHeal(IncomingState state, PlannedHeal heal)
+        {
+            if (!state.Active || !state.TracksShortfall || heal.Target < 0 || heal.Target >= state.Shortfall.Length || !IsAlive(heal.Target))
+                return;
+            var target = Scene.Party[heal.Target];
+            var amount = heal.Amount * HpScale(state, target.Entity.MaxHP, heal.Target);
+            lock (state.ShortfallGate)
+                state.Shortfall[heal.Target] = TeaIncomingChoice.ShortfallAfterPlannedHeal(state.Shortfall[heal.Target], amount, target.Entity.HP, target.Entity.MaxHP);
+        }
+
+        /// <summary>
+        /// 練習者自己補了 recipient amount（直接治療與持續回復的掛鉤，可能不在副本的排程執行緒）：實際補到的量從缺口扣掉
+        /// （TeaIncomingChoice.ShortfallAfterPracticeHeal）。沒有開、不是隊員、已陣亡時不做事；不會拋出例外（不能影響治療本身）。
+        /// </summary>
+        private static void NotePracticeHeal(IncomingState state, CharacterEntity recipient, uint amount)
+        {
+            try
+            {
+                if (!state.Active || !state.TracksShortfall || recipient == null || recipient.HP == 0 || amount == 0)
+                    return;
+                if (!state.SlotById.TryGetValue(recipient.Id, out var slot) || slot < 0 || slot >= state.Shortfall.Length)
+                    return;
+                lock (state.ShortfallGate)
+                    state.Shortfall[slot] = TeaIncomingChoice.ShortfallAfterPracticeHeal(state.Shortfall[slot], amount, recipient.HP, recipient.MaxHP);
+            }
+            catch (Exception)
+            {
+                // 記缺口失敗時不影響治療（缺口偏大只會少補一點，下次補滿或陣亡時歸零）。
+            }
+        }
+
+        /// <summary>
+        /// 兩個世界的血量被同時設成同一個值（P2 光子砲把血量變成 1）：這些人的缺口歸零。沒勾選、沒開時不做事。
+        /// </summary>
+        protected void ResetIncomingShortfall(IEnumerable<int> slots)
+        {
+            var state = Incoming;
+            if (state == null || !state.TracksShortfall || slots == null)
+                return;
+            lock (state.ShortfallGate)
+                foreach (var slot in slots)
+                    if (slot >= 0 && slot < state.Shortfall.Length)
+                        state.Shortfall[slot] = 0;
         }
 
         // ── 綁定在首領出招上的計畫項目（同絕伊甸）──
@@ -1357,11 +1589,12 @@ namespace Simulant.Content.U5a.Presets
         /// 登記一個綁定項目到 anchors（token：登記時的段落）。Offset ≤ 0：照紀錄的時間排一次（沒放過才放），第 Hit 次出招的第一下結算前再補放。
         /// Offset ＞ 0：等第 Hit 次出招；到紀錄的時間那一次還沒來就再等 IncomingAnchorTolerance 秒，之後照樣放。
         /// </summary>
-        private void AddAnchored(IncomingState state, Dictionary<int, List<AnchoredItem>> anchors, int token, double at, IncomingAnchor anchor, Action run)
+        /// <returns>有登記時 true（起點之前的不登記，false）。繁中服分支（2026-12-20，最終審查修正）：原本沒有回傳值。</returns>
+        private bool AddAnchored(IncomingState state, Dictionary<int, List<AnchoredItem>> anchors, int token, double at, IncomingAnchor anchor, Action run)
         {
             // 起點之前的不登記也不放（同 ScheduleIncomingPlan）。
             if (TeaIncomingChoice.SkippedByCut(at, state.Cut))
-                return;
+                return false;
             var item = new AnchoredItem { Run = run, At = state.Zero + at, Offset = anchor.Offset, Token = token };
             if (!anchors.TryGetValue(anchor.Hit, out var list))
                 anchors[anchor.Hit] = list = new List<AnchoredItem>();
@@ -1391,6 +1624,7 @@ namespace Simulant.Content.U5a.Presets
                         RunAnchored(state, item);
                 }, "首領傷害：假隊友計畫（等不到出招）");
             }, "首領傷害：假隊友計畫（綁定）");
+            return true;
         }
 
         /// <summary>第 hit 次出招的第一下結算前：放還沒放的「之前」項目（時間差在容許內的）。在排程器的執行緒呼叫。</summary>
@@ -1823,6 +2057,34 @@ namespace Simulant.Content.U5a.Presets
             internal bool DotTicking;
             /// <summary>持續傷害結算失敗的警告只記一次。</summary>
             internal readonly ConcurrentDictionary<int, byte> DotWarned = new ConcurrentDictionary<int, byte>();
+            // ── 練習者造成的缺口（繁中服分支，2026-12-20，最終審查修正）──
+            /// <summary>要不要算（TeaIncomingChoice.TracksShortfall：非示範、不是重播）；開始時決定，之後不變。</summary>
+            internal bool TracksShortfall;
+            /// <summary>練習者的職業和紀錄那個位置相同（不同時只算職能技能、不算紀錄的治療，見 TeaIncomingChoice.PracticeOwes）。</summary>
+            internal bool PracticeJobMatches;
+            /// <summary>練習者的實體編號（狀態與護盾的施放者是這個時算練習者放的）；示範模式是 0。</summary>
+            internal uint PracticeId;
+            /// <summary>每個位置的缺口（照紀錄做時的血量 − 實際血量），以 ShortfallGate 為鎖；跨段落保留（血量也是延續的）。</summary>
+            internal readonly double[] Shortfall = new double[8];
+            internal readonly object ShortfallGate = new object();
+            /// <summary>紀錄裡練習者那個位置該放的減傷與護盾（排程器的絕對秒數），以自己為鎖；換段落時只留還在持續、放在隊員身上的。</summary>
+            internal readonly List<PracticeWindow> PracticeWindows = new List<PracticeWindow>();
+            /// <summary>算缺口失敗的警告只記一次。</summary>
+            internal readonly ConcurrentDictionary<int, byte> ShortfallWarned = new ConcurrentDictionary<int, byte>();
+        }
+
+        /// <summary>
+        /// 紀錄裡練習者那個位置該放的一個減傷或護盾（繁中服分支，2026-12-20，最終審查修正）。Remaining：紀錄的護盾在照紀錄做的那個世界還剩多少
+        /// （只在副本的排程執行緒改）。
+        /// </summary>
+        private sealed class PracticeWindow
+        {
+            internal double Start, End;
+            internal int Target;
+            internal ushort Status;
+            internal bool Mitigation;
+            internal bool Shield;
+            internal double Remaining;
         }
 
         /// <summary>一個位置的持續傷害（繁中服分支，2026-12-19）。</summary>
@@ -1903,6 +2165,10 @@ namespace Simulant.Content.U5a.Presets
             internal int BossTarget = -1;
             /// <summary>已含減傷的固定量（持續傷害）：日誌寫「這一跳」、不列減傷（繁中服分支，2026-12-19）。</summary>
             internal bool Fixed;
+            /// <summary>這一下練習者自己的護盾吸收的量（繁中服分支，2026-12-20，最終審查修正；只在算缺口時填）。</summary>
+            internal double AbsorbedPractice;
+            /// <summary>結算前練習者造成的缺口（死亡回報用；只在算缺口時填，負的當 0）。</summary>
+            internal double ShortfallBefore;
         }
     }
 }

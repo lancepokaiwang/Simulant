@@ -14,9 +14,15 @@
 // 繁中服分支（2026-12-20，整合；離線存活推算 TeaIncomingSurvival 找到的問題）：出招前的血量（FindHpCheckpoint、HpCheckpointFraction、
 // HpCheckpointHealer、HpCheckpointTopUp）。模擬的分配（號碼、判決、分工）是隨機的，紀錄的治療補的是「那一場」被打的人；模擬裡被打的是別人時，
 // 被打的人補不滿，下一個全體攻擊（P3 淨化射線：非坦克未減傷約 0.9 倍血量，15 場結算前幾乎都滿血）就死（配置 B、C、D 的 P3 在部分號碼下，全程時再連帶到 P4）。
+// 繁中服分支（2026-12-20，最終審查修正）：練習者造成的缺口（TracksShortfall、PracticeOwes、PlannedStatusIds、PlannedDealt、ShortfallAfterHit、
+// ShortfallAfterPlannedHeal、ShortfallAfterPracticeHeal、NormalizeShortfall、HpCheckpointTopUp 的 5 個參數版）。出招前的血量原本把被打到的人一律補到
+// 紀錄的比例，連練習者沒開減傷、沒上盾、沒補血多掉的血也補回來（也會補練習者本人），違反使用者的規則「保底只擋模擬或資料錯誤；沒補血、沒減傷、
+// 沒進分攤照樣死」。改成只補模擬造成的缺口，練習者造成的不補。示範模式與重播不算（替身照紀錄放），行為不變。〔自訂〕
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Simulant.Content.U7a.Data;
+using Simulant.Simulation.Incoming;
 
 namespace Simulant.Content.U5a.Data
 {
@@ -267,6 +273,110 @@ namespace Simulant.Content.U5a.Data
                 return 0;
             var target = Math.Round(Math.Min(1, Math.Max(0, fraction)) * maxHp);
             return Math.Max(0, target - hp);
+        }
+
+        // ── 練習者造成的缺口（繁中服分支，2026-12-20，最終審查修正；見檔頭）──
+        // 缺口（shortfall）＝「練習者那個位置照紀錄做時，這個人會有的血量」−「實際血量」，每個人一個，執行時由 TeaPreset.Incoming.cs 記：
+        // - 首領的一招打到人：加上「實際扣的 − 照紀錄做會扣的」（ShortfallAfterHit）。照紀錄做＝這個人與首領身上只有練習者放的狀態換成
+        //   紀錄裡那個位置這時應該在的（PlannedStatusIds），練習者的護盾換成紀錄的護盾（PlannedDealt）。你做得比紀錄好時是負的。
+        // - 紀錄裡練習者那個位置的一筆治療（不代放）：照紀錄做的那個世界補到的量算進缺口（ShortfallAfterPlannedHeal）；
+        //   練習者自己補的從缺口扣掉（ShortfallAfterPracticeHeal，比紀錄先補也不會被算成沒補）。
+        // - 別人的治療（假補師、坦克補滿、出招前的血量）兩個世界都有：缺口不超過實際的缺血就夠了（NormalizeShortfall，見說明）。
+        // - 出招前的血量補到「紀錄的比例 − 缺口」（HpCheckpointTopUp 的 5 個參數版）。
+        // 沒算進去的（對練習者寬鬆）：持續傷害、機制失誤的處罰、首領傷害以外的扣血；綁定在出招上的項目照紀錄的時間算。
+
+        /// <summary>要不要算練習者造成的缺口：非示範（示範模式由替身照紀錄放，沒有練習者的失誤）、不是重播（重播的那一格由替身重現，練習者的治療不經過掛鉤）。</summary>
+        internal static bool TracksShortfall(bool demo, bool replay) => !demo && !replay;
+
+        /// <summary>
+        /// 紀錄裡練習者那個位置的這個狀態算不算練習者該放的：練習者的職業和紀錄那個位置相同時都算；不同時只算職能技能
+        /// （鐵壁、雪仇、牽制、昏亂，同示範替身職業不同時的規則 IncomingPlan.RoleActionStatuses）。職業不同時紀錄的治療也不算（呼叫端）。
+        /// </summary>
+        internal static bool PracticeOwes(ushort status, bool jobMatches)
+            => jobMatches || Array.IndexOf(IncomingPlan.RoleActionStatuses, status) >= 0;
+
+        /// <summary>
+        /// 練習者那個位置照紀錄做時，目標（或首領）身上的狀態編號：實際的（ids；pairs 是狀態與施放者）去掉只有練習者（practiceId）放的
+        /// （別人也放了同一個的照留；沒有施放者、當作在身上的狀態照留），再加上紀錄裡那個位置這時應該在的（planned）。
+        /// 練習者放了紀錄以外的減傷時拿掉、換成紀錄那一份比：放得比紀錄多不會被算成缺口，放得少才會。
+        /// </summary>
+        internal static HashSet<ushort> PlannedStatusIds(IEnumerable<ushort> ids, IEnumerable<(ushort Status, uint Source)> pairs, uint practiceId,
+            IEnumerable<ushort> planned)
+        {
+            var fromOthers = new HashSet<ushort>();
+            var fromPractice = new HashSet<ushort>();
+            foreach (var pair in pairs)
+                (pair.Source == practiceId ? fromPractice : fromOthers).Add(pair.Status);
+            var result = new HashSet<ushort>(ids.Where(id => fromOthers.Contains(id) || !fromPractice.Contains(id)));
+            result.UnionWith(planned);
+            return result;
+        }
+
+        /// <summary>
+        /// 練習者那個位置照紀錄做時這一下會扣多少：raw × plannedMultiplier（照紀錄做的減傷乘數，無敵是 0），先由別人的護盾吸收
+        /// （absorbedOthers：這一下別人的護盾實際吸收的量；實際有剩下傷害時別人的護盾已經全部打破，容量就是這個量），
+        /// 再由紀錄裡練習者的護盾（plannedShield：照紀錄做的那個世界還剩的量）吸收；plannedShieldUsed 是紀錄的護盾這一下用掉的量。
+        /// </summary>
+        internal static double PlannedDealt(double raw, double plannedMultiplier, double absorbedOthers, double plannedShield, out double plannedShieldUsed)
+        {
+            var afterOthers = Math.Max(0, raw * Math.Max(0, plannedMultiplier) - Math.Max(0, absorbedOthers));
+            plannedShieldUsed = Math.Min(Math.Max(0, plannedShield), afterOthers);
+            return afterOthers - plannedShieldUsed;
+        }
+
+        /// <summary>一招打到之後的缺口：加上 dealt（實際扣的）− plannedDealt（照紀錄做會扣的，<see cref="PlannedDealt"/>），hp 是扣完的血量（陣亡是 0）。</summary>
+        internal static double ShortfallAfterHit(double shortfall, double dealt, double plannedDealt, double hp, double maxHp)
+            => NormalizeShortfall(shortfall + dealt - plannedDealt, hp, maxHp);
+
+        /// <summary>
+        /// 紀錄裡練習者那個位置的一筆治療（amount，已換成這個人的血量單位）：照紀錄做的那個世界補到 min(amount, 那個世界的缺血)，
+        /// 實際沒有補（不代放），缺口加上這個量。hp 是現在的實際血量。
+        /// </summary>
+        internal static double ShortfallAfterPlannedHeal(double shortfall, double amount, double hp, double maxHp)
+        {
+            var missing = Math.Max(0, maxHp - hp);
+            var plannedMissing = Math.Max(0, missing - shortfall);
+            return NormalizeShortfall(shortfall + Math.Min(Math.Max(0, amount), plannedMissing), hp, maxHp);
+        }
+
+        /// <summary>
+        /// 練習者自己補的一筆（hp 是補之前的血量）：實際補到的 min(amount, 缺血) 從缺口扣掉。可以變成負的：比紀錄先補時，
+        /// 之後紀錄的那一筆（<see cref="ShortfallAfterPlannedHeal"/>）再加回來，結果是 0，不會被算成沒補。
+        /// </summary>
+        internal static double ShortfallAfterPracticeHeal(double shortfall, double amount, double hp, double maxHp)
+        {
+            var healed = Math.Min(Math.Max(0, amount), Math.Max(0, maxHp - hp));
+            return NormalizeShortfall(shortfall - healed, hp + healed, maxHp);
+        }
+
+        /// <summary>
+        /// 缺口的範圍：不超過實際的缺血、不低於 −hp（照紀錄做的血量不低於 0）；實際滿血或陣亡時 0。
+        /// 別人的治療兩個世界都有：照紀錄做的那個世界缺得比較少，同一筆治療在那邊溢出、在實際這邊補到的部分剛好讓缺口變小，
+        /// 結果等於「缺口不超過補完之後的實際缺血」，所以不必逐筆記別人的治療（缺口為正時是精確的；為負時滿血就歸零，近似）。
+        /// </summary>
+        internal static double NormalizeShortfall(double shortfall, double hp, double maxHp)
+        {
+            if (hp <= 0 || maxHp <= 0 || hp >= maxHp || double.IsNaN(shortfall))
+                return 0;
+            return Math.Max(-hp, Math.Min(maxHp - hp, shortfall));
+        }
+
+        /// <summary>
+        /// 出招前要補多少，練習者造成的缺口不補：照紀錄做的血量是 hp + shortfall，兩個世界都補到 fraction × maxHp（四捨五入），
+        /// 實際補的量是 fraction × maxHp − max(hp, 照紀錄做的血量)（缺口為正時少補那麼多；為負時照一般補）。
+        /// newShortfall 是補完之後的缺口。shortfall 是 0 時同 3 個參數的版本；fraction 是 NaN 時不補、缺口不變。
+        /// </summary>
+        internal static double HpCheckpointTopUp(double hp, double maxHp, double fraction, double shortfall, out double newShortfall)
+        {
+            newShortfall = shortfall;
+            if (double.IsNaN(fraction) || maxHp <= 0)
+                return 0;
+            shortfall = NormalizeShortfall(shortfall, hp, maxHp);
+            var target = Math.Round(Math.Min(1, Math.Max(0, fraction)) * maxHp);
+            var planned = hp + shortfall;
+            var amount = Math.Max(0, target - Math.Max(hp, planned));
+            newShortfall = NormalizeShortfall(Math.Max(planned, target) - (hp + amount), hp + amount, maxHp);
+            return amount;
         }
 
         /// <summary>持續傷害每一跳的間隔（秒）。〔FF Logs〕非最終審判的持續傷害每 3 秒一跳。</summary>

@@ -178,10 +178,10 @@ namespace Simulant.Tests
             Assert.Equal(new[] { 0 }, hits.PenaltyZones);   // 逃逸之罪
             Assert.Equal(new[] { 0 }, hits.ShortZones);
             Assert.Equal(new[] { MT, ST, H1, H2, D1, D2, D3, D4 }, hits.Hit);
-            // MT 這一下陣亡：不扣首領傷害、也不算分攤人數；D1 的那一組七人照七人分。
+            // MT 這一下陣亡：不扣首領傷害，但他站在分攤裡一樣算一份（同 TeaPreset.JudgeHits，繁中服分支 2026-12-20 統一）；D1 的那一組七人照七人分。
             Assert.Equal(2, takes.Count);
             Assert.Empty(takes[0].Takers);
-            Assert.Empty(takes[0].Sharers);
+            Assert.Equal(new[] { MT }, takes[0].Sharers);
             Assert.Equal(new[] { ST, H1, H2, D1, D2, D3, D4 }, takes[1].Takers);
             Assert.Equal(7, takes[1].ShareCount);
         }
@@ -209,12 +209,12 @@ namespace Simulant.Tests
             Assert.Empty(hits.PenaltyZones);
             Assert.Empty(takes[0].Takers);
 
-            // 株連少一人：吃到的七人全部陣亡，沒有人扣首領傷害。
+            // 株連少一人：吃到的七人全部陣亡，沒有人扣首領傷害（七人都站在分攤裡，人數照算）。
             (hits, takes) = Resolve(new[] { TeaP4Data.StackRule(18580, D4, 8) }, new[] { new[] { MT, ST, H1, H2, D1, D2, D4 } });
             Assert.Equal(7, hits.Lethal.Count);
             Assert.All(hits.Lethal.Values, fault => Assert.Equal(TeaP4Data.ZoneFault.TooFew, fault.Fault));
             Assert.Empty(takes[0].Takers);
-            Assert.Empty(takes[0].Sharers);
+            Assert.Equal(new[] { MT, ST, H1, H2, D1, D2, D4 }, takes[0].Sharers);
         }
 
         [Fact]
@@ -267,16 +267,18 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Binding_shared_with_a_rule_two_death_splits_among_the_survivors()
+        public void Binding_shared_with_a_rule_two_death_still_counts_the_dying_share()
         {
-            // 株連八人都進，D2 身上還有魔法受傷加重（規則 2）：D2 這一下陣亡，不扣也不算人數；其他七人各扣單吃量的 1/7。
+            // 株連八人都進，D2 身上還有魔法受傷加重（規則 2）：D2 這一下陣亡、不扣，但他站在分攤裡一樣分走一份
+            // （同 TeaPreset.JudgeHits、IncomingAfterJudged：判定前在範圍內還活著的人都算〔推論：遊戲的分攤照範圍內的人數分〕）；其他七人各扣單吃量的 1/8。
+            // 繁中服分支（2026-12-20，最終審查修正）：以前 P4 不算這一下陣亡的人（各扣 1/7），和 P2、P3 不同。
             var (hits, takes) = Resolve(new[] { TeaP4Data.StackRule(18580, D4, 8) }, new[] { new[] { MT, ST, H1, H2, D1, D2, D3, D4 } }, D2);
             Assert.Empty(hits.Wrong);
             Assert.Empty(hits.Lethal);
             var take = Assert.Single(takes);
             Assert.Equal(new[] { MT, ST, H1, H2, D1, D3, D4 }, take.Takers);
-            Assert.Equal(take.Takers, take.Sharers);
-            Assert.Equal(7, take.ShareCount);
+            Assert.Equal(new[] { MT, ST, H1, H2, D1, D2, D3, D4 }, take.Sharers);
+            Assert.Equal(8, take.ShareCount);
             // 之前就已陣亡的人（alive 為 false）也不算。
             var later = TeaP4Data.IncomingTakes(hits.Incoming, new HashSet<int>(), new HashSet<int>(), slot => slot != H1 && slot != D2);
             Assert.Equal(6, Assert.Single(later).ShareCount);

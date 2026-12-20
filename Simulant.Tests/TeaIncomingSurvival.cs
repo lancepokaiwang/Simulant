@@ -1,4 +1,6 @@
-// 繁中服分支新增（2026-12-20）：絕亞首領傷害的離線存活估計（純邏輯，不依賴遊戲記憶體；單元測試 TeaIncomingSurvivalTests 連結這個檔，外掛本身不呼叫）。
+// 繁中服分支新增（2026-12-20）：絕亞首領傷害的離線存活估計（純邏輯，不依賴遊戲記憶體；只給單元測試 TeaIncomingSurvivalTests 用，外掛本身不呼叫）。
+// 繁中服分支（2026-12-20，最終審查修正）：從 Simulant/Content/U5a/Data 搬到測試專案（原本會一起編進 ACT 載入的外掛 DLL），內容不變。
+// 只模擬示範模式（替身照紀錄放），所以「練習者造成的缺口」一直是 0（TeaIncomingChoice.TracksShortfall），出招前的血量照紀錄的比例補。
 // 設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md〈驗證〉、實作計畫 docs/superpowers/plans/2026-12-19-tea-incoming-p2-p4.md 的 Task 6：
 // 示範模式（假隊友與替身照紀錄放減傷、護盾、治療）、機制全部處理正確時，五組配置在 P1A、P1B、P2、P3、P4 與全程都不會被首領傷害打死。
 //

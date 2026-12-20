@@ -1233,12 +1233,11 @@ namespace Simulant.Content.U5a.Data
         internal static bool TakesIncoming(int slot, ICollection<int> dying, ICollection<int> mistaken)
             => !dying.Contains(slot) && !mistaken.Contains(slot);
 
-        /// <summary>
-        /// 這個人算不算進分攤的人數：這一下沒有陣亡的都算（失誤被打到、不扣首領傷害的人也站在分攤裡，一樣分走一份，見 TeaIncomingChoice.ShareCount）。
-        /// 這一下陣亡的人不算（同 TeaPreset.JudgeHits 的設計：機制判他死，他那一份不再分給別人）〔自訂〕：例如株連八人裡一人因受傷加重陣亡，其他七人各扣 1/7。
-        /// 呼叫者另外排除之前就已陣亡的人。
-        /// </summary>
-        internal static bool SharesIncoming(int slot, ICollection<int> dying) => !dying.Contains(slot);
+        // 分攤的人數（IncomingTakes 的 Sharers）：判定前在範圍內還活著的都算，包括失誤被打到、不扣首領傷害的人，也包括這一下被判陣亡的人
+        // （他們也站在分攤裡，一樣分走一份〔推論：遊戲的分攤照範圍內的人數分〕，見 TeaIncomingChoice.ShareCount）：例如株連八人裡一人因受傷加重陣亡，
+        // 其他七人各扣 1/8。同 TeaPreset.JudgeHits、IncomingAfterJudged（P2、P3）。
+        // 繁中服分支（2026-12-20，最終審查修正）：以前有 SharesIncoming 把這一下陣亡的人排除（各扣 1/7），註解卻寫「同 JudgeHits」，
+        // 和 P2、P3 的規則不同；統一成判定前的人數，拿掉 SharesIncoming。
 
         // ── 範圍判定與首領傷害的分配（繁中服分支，2026-12-20，審查修正）──
         // 同一刻結算的範圍「誰失誤、誰陣亡、每一組要扣誰、分攤算幾人」原本寫在 TeaP4.ResolveZones、ApplyHits 裡，抽成下面的純函式
@@ -1382,7 +1381,7 @@ namespace Simulant.Content.U5a.Data
         {
             internal uint Id;
             internal bool Shared;
-            /// <summary>算進分攤人數的人：這一組裡活著、這一下沒有陣亡的人（失誤被打到的也算，<see cref="SharesIncoming"/>）。</summary>
+            /// <summary>算進分攤人數的人：這一組裡判定前還活著的人（失誤被打到的、這一下被判陣亡的也算，見 <see cref="IncomingTakes"/> 上方的說明）。</summary>
             internal int[] Sharers;
             /// <summary>要扣首領傷害的人：Sharers 裡處理成功的人（<see cref="TakesIncoming"/>）。</summary>
             internal int[] Takers;
@@ -1394,7 +1393,7 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>
-        /// 首領傷害的命中組各要扣誰、分攤算幾人：mistaken 是失誤被打到的人（不扣、照處罰），dying 是這一下陣亡的人（不扣也不算人數），
+        /// 首領傷害的命中組各要扣誰、分攤算幾人：mistaken 是失誤被打到的人（不扣、照處罰），dying 是這一下陣亡的人（不扣，但算人數，見上方的說明），
         /// alive 判斷之前就已陣亡的人（不算）。groups 是 null 時是空的。
         /// </summary>
         internal static IReadOnlyList<IncomingTake> IncomingTakes(IReadOnlyList<IncomingHitGroup> groups, ICollection<int> mistaken, ICollection<int> dying,
@@ -1405,7 +1404,7 @@ namespace Simulant.Content.U5a.Data
                 return takes;
             foreach (var group in groups)
             {
-                var sharers = group.Slots.Distinct().Where(slot => alive(slot) && SharesIncoming(slot, dying)).ToArray();
+                var sharers = group.Slots.Distinct().Where(alive).ToArray();
                 var takers = sharers.Where(slot => TakesIncoming(slot, dying, mistaken)).ToArray();
                 takes.Add(new IncomingTake
                 {

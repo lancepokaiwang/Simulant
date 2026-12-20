@@ -94,7 +94,8 @@ namespace Simulant.Content.U5a.Presets
 
         public override PhaseData Phase => Scene.P4;
         public override string Name => "P4 完整（完美亞歷山大）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 19);
+        // 繁中服分支（2026-12-20，最終審查修正）：說明補上出招前的血量、練習者造成的缺口與分攤人數，日期跟著改。
+        public override DateTime LastUpdated => new DateTime(2026, 12, 20);
 
         public override string Description => "繁中版新增，尚未在遊戲內實測。依使用者的 ACT 記錄檔（打到時間切的一場）重現 P4，時間、站位都照那一場。\n\n" +
             "流程：P3→P4 轉場（約 51 秒，三位首領的臺詞）→ 完美亞歷山大可選中 → 終審判決（兩道命令＋強制移動）→ 制導兩次（分散、分攤順序隨機）→ " +
@@ -127,7 +128,9 @@ namespace Simulant.Content.U5a.Presets
             "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用；β分攤版的影子也照分散版走）；" +
             "沒勾選「首領傷害」時首領各招與普攻的傷害沒有計算（普攻只用來判定誅罰後有沒有換坦）。\n\n" +
             "勾選「首領傷害」（實驗性，尚未實測）時，首領每一招照 FF Logs 通關紀錄的比例扣血，假隊友照「假隊友配置」那一場開減傷、上盾、補血。" +
-            "處理成功的人才扣（分攤照人數分，失誤站進分攤的人也分走一份），失誤被打到的人照上面的判定處罰、不另外扣；" +
+            "處理成功的人才扣（分攤照人數分，失誤站進分攤的人、這一下被判陣亡的人也分走一份），失誤被打到的人照上面的判定處罰、不另外扣；" +
+            "每一招打到人之前，被打到的人血量比紀錄那一場同一招結算前少時，假補師補到那個比例（和實戰不同；紀錄的治療常因分工不同補到別人身上），" +
+            "你那個位置在紀錄裡的減傷、護盾、治療你沒做到造成的缺口不補；" +
             "首領普攻扣一仇（誅罰後沒換坦的先照上面的規則陣亡）；誅罰只扣目標，要開無敵或重減傷；正義之躍是分身出的，首領身上的雪仇等減傷不算。" +
             "誓約神判在 P4 幾乎沒有傷害，不扣。打倒完美亞歷山大時首領傷害跟著結束。";
 
@@ -2613,8 +2616,9 @@ namespace Simulant.Content.U5a.Presets
         /// 附加同種受傷加重（至少 10 秒）與傷害降低。其他被打到的人附加這個技能本來的狀態（〔記錄檔〕各技能附加的受傷加重）。
         /// 關閉「失誤致死」時照原作者的行為：致命的中斷模擬，非致命的只提示。
         /// 繁中服分支（2026-12-19）：incoming 是首領傷害的命中組（TeaP4Data.IncomingGroups、<see cref="SingleIncoming"/>），勾選首領傷害時
-        /// 判定完、附加狀態前交給 JudgeHits 扣血：處理成功的人扣，wrong、lethal 裡的人照處罰不扣，這一下陣亡的人不扣也不算分攤人數
-        /// （見 TeaP4Data.IncomingTakes、TakesIncoming、SharesIncoming）。沒勾選或 incoming 是 null 時不做事，行為不變。
+        /// 判定完、附加狀態前交給 JudgeHits 扣血：處理成功的人扣，wrong、lethal 裡的人照處罰不扣，這一下陣亡的人不扣但算分攤人數
+        /// （繁中服分支，2026-12-20，最終審查修正：同 P2、P3 的 JudgeHits；見 TeaP4Data.IncomingTakes、TakesIncoming）。
+        /// 沒勾選或 incoming 是 null 時不做事，行為不變。
         /// </summary>
         private void ApplyHits(string name, HitKind kind, SimActor source, (StatusId Status, float Seconds)[] statuses,
             IEnumerable<int> hit, IDictionary<int, string> wrong, IDictionary<int, string> lethal, IReadOnlyList<IncomingHitGroup> incoming = null)

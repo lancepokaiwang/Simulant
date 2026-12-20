@@ -61,12 +61,15 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>把隊員的血量變成 1（例如光子砲：〔記錄檔〕效果是把 HP 設成 1，不會致死）。已陣亡的人不受影響。</summary>
         protected void SetHpToOne(IEnumerable<int> slots)
         {
-            foreach (var slot in slots.Where(IsAlive))
+            var alive = slots.Where(IsAlive).ToArray();
+            foreach (var slot in alive)
             {
                 var actor = Scene.Party[slot];
                 if (actor.Entity.HP > 1)
                     actor.TakeDamage(actor.Entity.HP - 1);
             }
+            // 繁中服分支（2026-12-20，最終審查修正）：首領傷害的「練習者造成的缺口」歸零（照紀錄做也一樣變成 1 血）；沒勾選時不做事。
+            ResetIncomingShortfall(alive);
         }
 
         /// <summary>把還活著的隊員補滿（代替補師的治療，模擬不計算隊員血量）〔自訂〕。</summary>
