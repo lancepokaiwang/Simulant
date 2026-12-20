@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Numerics;
+using Simulant.Simulation.Runtime;
 
 namespace Simulant.SimReplay
 {
@@ -21,6 +22,8 @@ namespace Simulant.SimReplay
         internal readonly List<EnmityEvent> Enmity = new List<EnmityEvent>();
         internal readonly List<ActionEvent> Actions = new List<ActionEvent>();
         internal readonly List<LimitBreakEvent> LimitBreaks = new List<LimitBreakEvent>();
+        /// <summary>繁中服分支（2026-12-19）新增：練習者本人的出手紀錄（LA 行）；舊格式沒有。</summary>
+        internal readonly List<LocalActionEvent> LocalActions = new List<LocalActionEvent>();
         internal readonly List<JudgementEvent> Judgements = new List<JudgementEvent>();
         internal readonly List<DigestEntry> Digests = new List<DigestEntry>();
         /// <summary>沒有 END 行時為 null，代表檔案不完整（插件或遊戲在記錄途中結束）。</summary>
@@ -151,6 +154,16 @@ namespace Simulant.SimReplay
         /// <summary>極限技的目標與地面座標；舊格式為 null。</summary>
         internal string Target;
         internal Vector3? Ground;
+    }
+
+    /// <summary>
+    /// 練習者本人的一筆出手紀錄（繁中服分支（2026-12-19）新增，LA 行）：T 是開始，End 是結束（瞬發與普攻和開始相同）。
+    /// </summary>
+    internal sealed class LocalActionEvent
+    {
+        internal double T, End;
+        internal uint ActionId;
+        internal LocalPlayerActionKind Kind;
     }
 
     internal sealed class JudgementEvent

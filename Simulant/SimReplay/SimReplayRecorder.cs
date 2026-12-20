@@ -145,6 +145,13 @@ namespace Simulant.SimReplay
             });
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令）：練習者本人的一筆出手紀錄（瞬發、普攻，或已經結束的整段讀條）。
+        /// 時間沿用出手紀錄的時間（副本排程器的秒數，和這個記錄器的時鐘相同）。可在任一執行緒呼叫。
+        /// </summary>
+        internal void LocalPlayerAction(LocalPlayerActionRecord record)
+            => Guard(() => Emit(SimReplayLines.LocalPlayerAction(record.Start, record.End, record.ActionId, record.Kind)));
+
         /// <param name="target">極限技的目標（坦克、治療的是自己）。</param>
         /// <param name="ground">地面極限技的座標；沒有時為 null。</param>
         internal void LimitBreak(SimActor actor, int level, SimActor target, Vector3? ground)

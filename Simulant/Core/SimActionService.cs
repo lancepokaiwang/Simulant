@@ -29,10 +29,10 @@ namespace Simulant.Core
         private readonly ConcurrentDictionary<uint, byte> _unhandledWarned = new ConcurrentDictionary<uint, byte>();
         /// <summary>
         /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令，本機角色的出手紀錄）：已經記成「開始讀條」、還沒記結束的讀條請求，
-        /// 以及它是不是讀完了（不是被取消）。和 _pendingCast 一樣只在 _gate 內或 ClearCastTracking 改動。
+        /// 以及它是不是讀完了、客戶端有沒有真的在讀（判斷規則在 LocalPlayerCastTracker，有單元測試）。
+        /// 和 _pendingCast 一樣只在 _gate 內或 ClearCastTracking 改動。
         /// </summary>
-        private ActionRequest _loggedCast;
-        private bool _loggedCastCompleted;
+        private readonly LocalPlayerCastTracker _castLog = new LocalPlayerCastTracker();
 
         internal SimActionService(PluginHost host) => _host = host;
 
@@ -142,8 +142,10 @@ namespace Simulant.Core
                 HandleActionRequestsCore(requests, dropped);
                 // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：讀條請求不再等待結算時（讀完、取消、被打斷、換成下一招），
                 // 在本機角色的出手紀錄裡結束這段讀條。HandleActionRequestsCore 結束讀條的路徑很多，統一在這裡比對，不逐一修改原作者的程式。
-                if (_loggedCast != null && !ReferenceEquals(_pendingCast?.Request, _loggedCast))
-                    EndLoggedCast();
+                // 讀條的位移追蹤（_castOrigin）對上這段讀條的序號，表示客戶端確實在讀；從來沒對上又沒讀完的（例如請求被退回）不留紀錄。
+                if (_castLog.Current is ActionRequest logged && _castOrigin.HasValue && _castOrigin.Value.Sequence == logged.SourceSequence)
+                    _castLog.MarkSeen(logged);
+                FinishLoggedCast(_castLog.EndIfNotPending(_pendingCast?.Request));
             }
         }
 
@@ -275,7 +277,7 @@ namespace Simulant.Core
         internal void ClearCastTracking()
         {
             // 繁中服分支（2026-12-19）：不再追蹤讀條時，出手紀錄裡的讀條也一起結束。
-            EndLoggedCast();
+            FinishLoggedCast(_castLog.End());
             _lastActionRequest = null;
             _castOrigin = null;
             _pendingCast = null;
@@ -327,8 +329,7 @@ namespace Simulant.Core
         private void QueueCapturedResult(Character player, ActionRequest request)
         {
             // 繁中服分支（2026-12-19）：出手紀錄裡的這段讀條是讀完的（不是被取消），結束時間取到讀條條走完。
-            if (ReferenceEquals(request, _loggedCast))
-                _loggedCastCompleted = true;
+            _castLog.MarkCompleted(request);
             if (Enabled)
                 _scheduler.ScheduleAfter(0, () => ExecuteCapturedAction(player, request), "結算本機技能請求");
         }
@@ -394,11 +395,13 @@ namespace Simulant.Core
         /// <summary>
         /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令）：本機角色出手紀錄寫在副本那一邊的管理器上，時間取副本的排程器
         /// （和預設的時間軸相同）；沒有副本在跑時不記。先讀時間再進紀錄的鎖，不在任何鎖內呼叫別的鎖。
+        /// 本人旁觀（示範模式與重播，PlayerActionsBlocked）時也不記：本人不是練習者，他的一般動作（衝刺等）和普攻不能算成練習者出手；
+        /// 重播時練習者的出手由重播驅動照紀錄寫入。
         /// </summary>
         private static bool TryGetLocalActionLog(SimEntityManager encounter, out LocalPlayerActionLog log, out double now)
         {
             var scheduler = encounter?.Scheduler;
-            if (scheduler == null)
+            if (scheduler == null || encounter.PlayerActionsBlocked)
             {
                 log = null;
                 now = 0;
@@ -410,40 +413,46 @@ namespace Simulant.Core
             return true;
         }
 
-        /// <summary>繁中服分支（2026-12-19）新增：記一筆本機角色的瞬發技能或普攻。可在任一執行緒呼叫。</summary>
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增：記一筆本機角色的瞬發技能或普攻，同時寫進重播檔（LA 行，重播時照樣寫回出手紀錄）。
+        /// 可在任一執行緒呼叫。
+        /// </summary>
         private void LogLocalPlayerAction(uint actionId, LocalPlayerActionKind kind)
         {
-            if (TryGetLocalActionLog(EncounterEntities, out var log, out var now))
-                log.Record(now, actionId, kind);
+            if (!TryGetLocalActionLog(EncounterEntities, out var log, out var now))
+                return;
+
+            log.Record(now, actionId, kind);
+            Simulant.SimReplay.ReplayCapture.Current?.LocalPlayerAction(new LocalPlayerActionRecord(now, now, actionId, kind));
         }
 
         /// <summary>繁中服分支（2026-12-19）新增：記一段本機角色開始讀條；在 _gate 內呼叫。</summary>
         private void BeginLoggedCast(ActionRequest request, double expectedSeconds)
         {
-            // 新的讀條開始，表示上一段已經結束（正常情況下比對時已經結束過）。
-            if (_loggedCast != null && !ReferenceEquals(_loggedCast, request))
-                EndLoggedCast();
-
             if (!TryGetLocalActionLog(EncounterEntities, out var log, out var now))
+            {
+                FinishLoggedCast(_castLog.End());
                 return;
+            }
 
+            // 新的讀條開始，表示上一段已經結束（正常情況下比對時已經結束過）。
+            FinishLoggedCast(_castLog.Begin(request));
             log.BeginCast(request, now, request.ActionId, expectedSeconds);
-            _loggedCast = request;
-            _loggedCastCompleted = false;
         }
 
-        /// <summary>繁中服分支（2026-12-19）新增：結束出手紀錄裡還沒結束的那段讀條（讀完或取消）。</summary>
-        private void EndLoggedCast()
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增：結束出手紀錄裡的那段讀條（讀完或取消），整段寫進重播檔（LA 行）；
+        /// 客戶端從來沒有真的開始讀、也沒有讀完的直接丟掉。在 _gate 內或 ClearCastTracking 呼叫。
+        /// </summary>
+        private void FinishLoggedCast(LocalPlayerCastEnd end)
         {
-            var request = _loggedCast;
-            if (request == null)
+            if (end.IsNone || !TryGetLocalActionLog(EncounterEntities, out var log, out var now))
                 return;
 
-            var completed = _loggedCastCompleted;
-            _loggedCast = null;
-            _loggedCastCompleted = false;
-            if (TryGetLocalActionLog(EncounterEntities, out var log, out var now))
-                log.EndCast(request, now, completed);
+            if (end.Discard)
+                log.DiscardCast(end.Request);
+            else if (log.EndCast(end.Request, now, end.Completed, out var record))
+                Simulant.SimReplay.ReplayCapture.Current?.LocalPlayerAction(record);
         }
 
         private bool RejectLockedAction(Character player, ActionRequest request)

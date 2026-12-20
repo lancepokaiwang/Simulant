@@ -180,10 +180,13 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>
         /// 繁中服分支（2026-12-19）新增（絕亞 P4 行動／靜止命令：〔攻略〕靜止命令判定那一刻不能移動、轉身、用技能）：
-        /// 讓隊員在 [from, until]（會話絕對秒數）停手，到 until 自動恢復。從呼叫起到 until 不轉向目標、不閒晃、不回近戰；
-        /// 不開始會碰到 [from, until] 的技能（讀條秒數加出招動作，見 BehaviorQuietWindow）。
+        /// 讓隊員在 [from, until]（會話絕對秒數）停手，到 until 自動恢復。從呼叫起到 until 不轉向目標、不閒晃、不回近戰，
+        /// 呼叫時已經在走的回近戰與閒晃也取消（不然可能一路走進時段）；自動攻擊不開始會碰到時段的技能（讀條秒數加出招動作，見 BehaviorQuietWindow）。
         /// 不打斷已經在讀的條、不換目標、不取消機制走位（MoveForMechanic 等計畫照常走），重播驅動的角色也一樣不出手。
-        /// 還沒到期時再呼叫一次會和舊的時段合併（只會變長）。不是本控制器管理的角色不做事。
+        /// 不受時段限制的有：機制走位要求的突進（MoveForMechanic 的 gapClose，會照常放出突進技並轉身）、
+        /// 預設自己呼叫的 Cast／ExecuteAction／ExecuteActionEffect；這些要由預設自己排在時段之外（直接施放前可用 SimActor.HoldStillBlocksAction 檢查）。
+        /// 還沒到期時再呼叫一次：重疊或相接的時段合成一段（只會變長），不相連的分開保存，兩段之間照常出手（轉向、閒晃、回近戰仍停到最後一段結束）。
+        /// 不是本控制器管理的角色不做事。
         /// </summary>
         internal void HoldStill(SimActor actor, double from, double until)
         {
@@ -194,10 +197,28 @@ namespace Simulant.Simulation.Runtime
 
                 var now = _scheduler.ElapsedSeconds;
                 state.Quiet = state.Quiet.Merge(now, from, until);
+                // 停手結束後第一次轉向目標的時間隨機錯開 0～0.8 秒〔自訂〕，免得全隊在同一個更新點一起轉身。
+                state.NextFacing = Math.Max(state.NextFacing, state.Quiet.Until + _random.NextDouble() * 0.8);
+
+                // 繁中服分支（2026-12-19）：停手期間不再建立回近戰與閒晃的計畫（TickState），呼叫時已經在走的也在這裡取消，
+                // 避免近戰離首領很遠時，回近戰的路程一路走進停手時段。機制走位不取消；重播驅動的角色走位由重播決定，不動。
+                var plan = state.Move;
+                if (!actor.ReplayDriven && plan != null && plan.Follow == null && (plan.ReturnToMelee || plan.Idle))
+                {
+                    if (plan.ReturnToMelee)
+                        CancelMeleeApproach(state, now);
+                    else
+                    {
+                        _movement.Stop(actor);
+                        SetSprintEffect(state, false);
+                        state.Move = null;
+                        state.NextIdle = Math.Max(state.NextIdle, now + 3);
+                    }
+                }
 
                 if (Simulant.Core.Logging.SimTrace.Enabled)
                     Simulant.Core.Logging.SimTrace.Write(FormattableString.Invariant(
-                        $"[停手] {actor.TraceLabel} {state.Quiet.From:0.000}～{state.Quiet.Until:0.000}（呼叫於 {now:0.000}）"));
+                        $"[停手] {actor.TraceLabel} {state.Quiet}（呼叫於 {now:0.000}）"));
             }
         }
 
@@ -459,8 +480,14 @@ namespace Simulant.Simulation.Runtime
 
             // 繁中服分支（2026-12-19）：停手時段（HoldStill，絕亞 P4 靜止命令）快到或正在進行時，不開始會碰到時段的技能
             // （放在讀條秒數定案之後，包含移動中改用瞬發技能的情況；重播驅動的角色也走這裡）。已經在讀的條不打斷。
-            if (state.Quiet.BlocksAction(now, castTime))
+            if (state.Quiet.TryGetBlockingSegment(now, castTime, out var quietFrom, out var quietUntil))
+            {
+                // 時段快開始或正在進行（連瞬發也放不出來）時，把下一次出手排到這段結束之後，再隨機錯開 0～0.8 秒〔自訂〕，
+                // 免得全隊在時段結束後的同一個更新點一起出手（轉向在 HoldStill 另外錯開）。時段開始前還能放瞬發的那一小段不往後延。
+                if (now >= quietFrom - BehaviorQuietWindow.ActionTailSeconds)
+                    state.NextAction = Math.Max(state.NextAction, quietUntil + _random.NextDouble() * 0.8);
                 return;
+            }
 
             if (castTime > 0)
             {
@@ -498,7 +525,9 @@ namespace Simulant.Simulation.Runtime
             var plan = new MovePlan
             {
                 Destination = position,
-                HoldUntil = now
+                HoldUntil = now,
+                // 繁中服分支（2026-12-19）：標記為閒晃，HoldStill 呼叫時可以取消（絕亞 P4 靜止命令）。
+                Idle = true
             };
             // 繁中服分支新增：目的地在可走動的範圍之外時，這一次不走動。
             var filter = IdleAreaFilter;

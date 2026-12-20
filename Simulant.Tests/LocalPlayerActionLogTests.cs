@@ -169,6 +169,80 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Ending_a_cast_returns_the_closed_record()
+        {
+            var log = new LocalPlayerActionLog();
+            var request = new object();
+            log.BeginCast(request, 10, 25871, 2.5);
+
+            Assert.True(log.EndCast(request, 12, completed: true, out var record));
+            Assert.Equal((10.0, 12.5, 25871u, LocalPlayerActionKind.Cast), (record.Start, record.End, record.ActionId, record.Kind));
+            Assert.False(log.EndCast(request, 13, completed: false, out _));
+            Assert.False(log.EndCast(new object(), 13, completed: false, out _));
+        }
+
+        [Fact]
+        public void A_discarded_cast_leaves_no_trace_and_keeps_the_order()
+        {
+            var log = new LocalPlayerActionLog();
+            var request = new object();
+            log.Record(9, 7, LocalPlayerActionKind.AutoAttack);
+            log.BeginCast(request, 10, 25871, 2.5);
+            log.Record(10.5, 3543, LocalPlayerActionKind.Instant);
+
+            Assert.True(log.DiscardCast(request));
+            Assert.Equal(2, log.Count);
+            Assert.False(log.ActedBetween(11, 12.5));
+            var records = log.Between(0, 100);
+            Assert.Equal(new[] { 7u, 3543u }, new[] { records[0].ActionId, records[1].ActionId });
+
+            // 丟掉之後還能照常寫入，而且不會覆蓋到舊的紀錄。
+            log.Record(20, 1, LocalPlayerActionKind.Instant);
+            Assert.Equal(3, log.Count);
+            Assert.True(log.ActedBetween(9, 9));
+            Assert.True(log.ActedBetween(20, 20));
+
+            Assert.False(log.DiscardCast(request));
+            Assert.False(log.DiscardCast(null));
+        }
+
+        [Fact]
+        public void Discarding_from_a_full_buffer_keeps_the_rest()
+        {
+            var log = new LocalPlayerActionLog();
+            for (var i = 0; i < LocalPlayerActionLog.Capacity + 5; i++)
+                log.Record(i, (uint)i, LocalPlayerActionKind.Instant);
+            var request = new object();
+            log.BeginCast(request, 1000, 1, 2);
+
+            Assert.True(log.DiscardCast(request));
+            Assert.Equal(LocalPlayerActionLog.Capacity - 1, log.Count);
+            Assert.False(log.ActedBetween(999, 1003));
+            Assert.True(log.ActedBetween(LocalPlayerActionLog.Capacity + 4, LocalPlayerActionLog.Capacity + 4));
+            Assert.True(log.ActedBetween(6, 6));
+            Assert.False(log.ActedBetween(5, 5));
+        }
+
+        [Fact]
+        public void Replayed_spans_are_recorded_as_given()
+        {
+            var log = new LocalPlayerActionLog();
+            log.RecordSpan(10, 12.5, 25871, LocalPlayerActionKind.Cast);
+            log.RecordSpan(20, 20, 7, LocalPlayerActionKind.AutoAttack);
+            log.RecordSpan(30, 29, 3543, LocalPlayerActionKind.Instant);
+            log.RecordSpan(double.NaN, 1, 1, LocalPlayerActionKind.Instant);
+            log.RecordSpan(40, double.NaN, 2, LocalPlayerActionKind.Instant);
+
+            Assert.Equal(4, log.Count);
+            Assert.True(log.ActedBetween(12, 12.4));
+            Assert.False(log.ActedBetween(12.6, 19.9));
+            Assert.True(log.ActedBetween(20, 20));
+            var late = log.Between(29.5, 45);
+            Assert.Equal((30.0, 30.0), (late[0].Start, late[0].End));
+            Assert.Equal((40.0, 40.0), (late[1].Start, late[1].End));
+        }
+
+        [Fact]
         public void Concurrent_writers_and_readers_do_not_corrupt_the_buffer()
         {
             var log = new LocalPlayerActionLog();

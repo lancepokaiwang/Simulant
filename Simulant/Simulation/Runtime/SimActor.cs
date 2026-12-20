@@ -395,11 +395,14 @@ namespace Simulant.Simulation.Runtime
         /// 繁中服分支（2026-12-19）新增（絕亞 P4 行動／靜止命令：〔攻略〕靜止命令判定那一刻不能移動、轉身、用技能或普攻）：
         /// 讓模擬隊員在 [from, until]（會話絕對秒數，和排程器、MoveForMechanic 的時間相同）停手，到 until 自動恢復，
         /// 從中途開始、重播跳轉、首領提早被打倒都不需要另外恢復。
-        /// 從呼叫起到 until 不轉向目標、不閒晃、不回近戰，也不開始會碰到 [from, until] 的技能；
+        /// 從呼叫起到 until 不轉向目標、不閒晃、不回近戰（呼叫時已經在走的回近戰與閒晃也取消），自動攻擊也不開始會碰到 [from, until] 的技能；
         /// 不打斷已經在讀的條、不換目標，已經交代的機制走位照常走（要隊員站著不動，走位本身要在 from 之前走完）。
         /// 呼叫時已經在讀的條不會被擋，所以請提早呼叫，例如在 from 之前約 4 秒：模擬隊員最長的讀條是 1.7 秒（技能表 2.0 秒減 0.3），
         /// 讀完、出招動作也做完之後還在 from 之前。
-        /// 和 <see cref="SuspendBehavior"/> 不同：不停止移動、不清掉走位計畫。
+        /// 不受停手時段限制的有：機制走位要求的突進（MoveForMechanic 的 gapClose）、預設自己呼叫的 Cast／ExecuteAction／ExecuteActionEffect，
+        /// 這些要由預設自己排在時段之外（直接施放前可用 <see cref="HoldStillBlocksAction"/> 檢查）。
+        /// 還沒到期時再呼叫一次：重疊或相接的時段合成一段，不相連的分開保存，兩段之間照常出手（轉向、閒晃、回近戰仍停到最後一段結束）。
+        /// 和 <see cref="SuspendBehavior"/> 不同：不停止移動、不清掉機制走位計畫。
         /// 本機角色、首領等不是模擬隊員的角色，以及已經不在模擬裡的角色不做事。
         /// </summary>
         public void HoldStill(double from, double until)

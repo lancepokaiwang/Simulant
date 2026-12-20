@@ -16,6 +16,8 @@ namespace Simulant.Simulation.Runtime
             public int Point;
             public double Arrival, NotBefore, Latest, HoldUntil, StageAt;
             public bool Immediate, StageFirst, Arrived, Running, ReturnToMelee, GapClose, GapCloseOnly;
+            /// <summary>繁中服分支（2026-12-19）新增：空閒走動（UpdateIdle）建立的計畫；HoldStill 呼叫時會取消（絕亞 P4 靜止命令）。</summary>
+            public bool Idle;
             public byte Speed = RunSpeed;
             public Func<SimPosition> Follow;
             public double SampleFirst, SampleSecond, NorthHeading;

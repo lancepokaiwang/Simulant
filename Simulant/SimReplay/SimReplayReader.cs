@@ -144,6 +144,16 @@ namespace Simulant.SimReplay
                         Ground = f.Length > 5 && f[5].Length > 0 ? ParseVector(f[5]) : (Vector3?)null
                     });
                     break;
+                // 繁中服分支（2026-12-19）：練習者本人的出手紀錄（絕亞 P4 靜止命令）。
+                case SimReplayLines.LocalActionKind:
+                    record.LocalActions.Add(new LocalActionEvent
+                    {
+                        T = ParseNum(f[1]),
+                        End = ParseNum(f[2]),
+                        ActionId = ParseUInt(f[3]),
+                        Kind = SimReplayLines.ParseLocalActionCode(f.Length > 4 ? f[4] : null)
+                    });
+                    break;
                 case SimReplayLines.JudgementKind:
                     record.Judgements.Add(new JudgementEvent
                     {
