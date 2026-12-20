@@ -82,8 +82,8 @@ body {
 .toc ul { list-style: none; margin: 0; padding: 0; }
 .toc li { margin: 0; }
 .toc a { display: flex; align-items: baseline; color: inherit; text-decoration: none; }
-.toc-l1 { margin-top: 3.2mm !important; font-weight: bold; font-size: 11pt; }
-.toc-l2 { font-size: 9.5pt; color: #3d4a5c; padding-left: 19mm; line-height: 1.6; }
+.toc-l1 { margin-top: 2.4mm !important; font-weight: bold; font-size: 11pt; }
+.toc-l2 { font-size: 9.5pt; color: #3d4a5c; padding-left: 19mm; line-height: 1.5; }
 .toc-num { display: inline-block; width: 19mm; color: var(--accent); font-size: 9.5pt; }
 .toc-dots { flex: 1; border-bottom: 0.3mm dotted #b7c2d0; margin: 0 2mm 1.2mm; }
 .toc-page { min-width: 8mm; text-align: right; font-variant-numeric: tabular-nums; }
