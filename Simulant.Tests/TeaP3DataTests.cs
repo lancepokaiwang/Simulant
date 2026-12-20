@@ -440,17 +440,40 @@ namespace Simulant.Tests
                 Assert.False(Numbers().Any(n => LaserArea.Contains(At(n, 157.75), position, heading)), "雷射戰輪打到人");
 
             // 超級跳躍（+159.13）：跳離 BJ（西北）最遠的 4 號，落點只打到 4 號。
+            // 繁中服分支（2026-12-19）：4 號要比第二遠的人遠 0.3 米以上，扣掉兩人走位目的地的隨機範圍（WormholeSpotRadius）之後仍成立。
             var jumpTime = 159.13;
-            var farthest = Numbers().OrderByDescending(n => Vector2.Distance(At(n, jumpTime), WormholeBruteJustice)).First();
-            Assert.Equal(4, farthest);
+            var byDistance = Numbers().OrderByDescending(n => Vector2.Distance(At(n, jumpTime), WormholeBruteJustice)).ToArray();
+            Assert.Equal(4, byDistance[0]);
+            var jumpMargin = Vector2.Distance(At(4, jumpTime), WormholeBruteJustice) - Vector2.Distance(At(byDistance[1], jumpTime), WormholeBruteJustice);
+            Assert.True(jumpMargin - WormholeSpotRadius(4) - WormholeSpotRadius(byDistance[1]) >= 0.3f,
+                $"4 號只比 {byDistance[1]} 號遠 {jumpMargin:0.00} 米");
             var landing = At(4, jumpTime);
+            Assert.True(Vector2.Distance(landing, WormholeJumpBait) < 0.01f, "4 號不在引導點被跳");
             var jumped = Numbers().Where(n => SuperJumpArea.Contains(At(n, jumpTime), landing, 0)).ToArray();
             Assert.True(new[] { 4 }.SequenceEqual(jumped), $"超級跳躍打到 [{string.Join(",", jumped)}]");
 
-            // 末世宣言五下：從落點朝中心，沒有人被打到。
-            var rayHeading = ApocalypticRayHeading(landing);
+            // 末世宣言五下：繁中服分支（2026-12-19，使用者決定）朝 +161.54 時離落點最遠的人（照計畫是西北角的 1 號），方向固定，沒有人被打到。
+            // 落點（扇形頂點）也在範圍內（不再排除落點 1.5 米內）：4 號靠退到 BJ 身後躲開。
+            var rayTime = 161.54;
+            var byRayDistance = Numbers().OrderByDescending(n => Vector2.Distance(At(n, rayTime), landing)).ToArray();
+            Assert.Equal(1, byRayDistance[0]);
+            var rayMargin = Vector2.Distance(At(1, rayTime), landing) - Vector2.Distance(At(byRayDistance[1], rayTime), landing);
+            Assert.True(rayMargin - WormholeSpotRadius(1) - WormholeSpotRadius(byRayDistance[1]) >= 0.3f,
+                $"1 號只比 {byRayDistance[1]} 號遠 {rayMargin:0.00} 米");
+            var rayHeading = ApocalypticRayHeading(landing, At(1, rayTime));
+            var rayDirection = new Vector2((float)Math.Sin(rayHeading), (float)Math.Cos(rayHeading));
             foreach (var time in ApocalypticRayTimes)
-                Assert.False(Numbers().Any(n => ApocalypticRayHits(At(n, time), landing, rayHeading)), $"末世宣言 {time} 打到 [{string.Join(",", Numbers().Where(n => ApocalypticRayHits(At(n, time), landing, rayHeading)))}]");
+            {
+                var hit = Numbers().Where(n => ApocalypticRayArea.Contains(At(n, time), landing, rayHeading)).ToArray();
+                Assert.True(hit.Length == 0, $"末世宣言 {time} 打到 [{string.Join(",", hit)}]");
+                Assert.Equal(hit, Numbers().Where(n => ApocalypticRayHits(At(n, time), landing, rayHeading)).ToArray());
+            }
+            // 前三下（4 號還沒離開，+164.66 才走）時 4 號在落點後方至少 1 米（不靠排除落點）。
+            foreach (var time in ApocalypticRayTimes.Take(3))
+            {
+                var front = Vector2.Dot(At(4, time) - landing, rayDirection);
+                Assert.True(front <= -1f, $"末世宣言 {time} 時 4 號在落點前方 {front:0.00} 米");
+            }
 
             // CC：單數號阿爾法之劍、雙數號超級摧毀者衝擊，每一下只打到該編號。
             var cruiseChaser = WormholeCruiseChaser;
@@ -494,18 +517,78 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Apocalyptic_ray_ignores_the_landing_spot()
+        public void Apocalyptic_ray_hits_the_landing_spot_but_not_behind_the_jump()
         {
+            // 繁中服分支（2026-12-19，使用者：「要留退路，不然會被掃到」）：站在落點上會被打到，退到 BJ 身後才安全（原本落點 1.5 米內排除）。
             var landing = new Vector2(11.41f, 11.83f);
             var heading = ApocalypticRayHeading(landing);
             Assert.Equal(-2.36, heading, 1);
-            Assert.False(ApocalypticRayHits(landing + new Vector2(-0.01f, 0.07f), landing, heading));
+            Assert.True(ApocalypticRayHits(landing, landing, heading));
+            Assert.True(ApocalypticRayHits(landing + Offset(heading, 0.5f), landing, heading));
             Assert.True(ApocalypticRayHits(Vector2.Zero, landing, heading));
+            // 〔記錄檔〕第 6 次 MT 第 2～5 下時在 (113.13,113.23)，在 484C 施法點 (111.42,111.86) 後方 2.18 米，沒被打到。
+            Assert.False(ApocalypticRayHits(Rel(113.13f, 113.23f), Rel(111.42f, 111.86f), -2.3644f));
+            // 走位計畫的退路：引導點後方約 1.41 米。
+            Assert.False(ApocalypticRayHits(WormholeCorner(4), WormholeJumpBait, ApocalypticRayHeading(WormholeJumpBait, WormholeCorner(1))));
+            // 〔記錄檔〕第 6 次 +161.54 時最遠的 1 號在 (86.56,86.59)：朝他的方向 −2.364，實際 −2.3644（朝中心 −2.3746）。
+            Assert.Equal(-2.3644, ApocalypticRayHeading(Rel(111.41f, 111.83f), Rel(86.56f, 86.59f)), 2);
+            // 照走位計畫，引導點與 1 號的角落都在對角線上，朝最遠的人和朝中心相同。
+            Assert.Equal(ApocalypticRayHeading(WormholeJumpBait), ApocalypticRayHeading(WormholeJumpBait, WormholeCorner(1)), 4);
             // 〔記錄檔〕第 6 次 H2 在 (86.78,113.24)，和施法方向差 48.4°，沒被打到。
             Assert.False(ApocalypticRayHits(Rel(86.78f, 113.24f), landing, heading));
             // 〔記錄檔〕第 3 次 D4 在 25.4 米外、和施法方向差 43° 被打到（第 3 次的落點記錄裡沒有，這裡用相對角度驗證）。
             Assert.True(ApocalypticRayHits(landing + Offset(heading + 43 * Math.PI / 180, 25.4f), landing, heading));
             Assert.False(ApocalypticRayHits(landing + Offset(heading + 48.4 * Math.PI / 180, 20f), landing, heading));
+        }
+
+        [Fact]
+        public void Repentance_pools_follow_the_log_order_and_use_separate_slots()
+        {
+            // 繁中服分支（2026-12-19）：懺悔水池改用場地物件 1EA1DF → 1EA1E0 → 1EA1E1〔記錄檔＋遊戲資料〕。
+            Assert.Equal(new uint[] { 0x1EA1DF, 0x1EA1E0, 0x1EA1E1 }, RepentancePoolBases);
+            var stages = RepentancePoolBases.Length;
+            Assert.Equal(stages, ConfessionTimes.Length);
+            foreach (var times in new[] { RepentancePoolSpawnTimes, RepentancePoolLightTimes, RepentancePoolDimTimes, RepentancePoolRemoveTimes })
+                Assert.Equal(stages, times.Length);
+            // 第 1 階段在懺悔區讀完（+148.87 起讀 2.7 秒）之後生成。
+            Assert.True(RepentancePoolSpawnTimes[0] > 148.87 + 2.7);
+            for (var s = 0; s < stages; s++)
+            {
+                Assert.True(RepentancePoolSpawnTimes[s] < RepentancePoolLightTimes[s]);
+                Assert.True(RepentancePoolLightTimes[s] < RepentancePoolDimTimes[s]);
+                Assert.True(RepentancePoolDimTimes[s] < RepentancePoolRemoveTimes[s]);
+                // 該輪罪惡感前至少 3 秒已經亮起；熄滅比罪惡感早 0.2 秒內；罪惡感之後才刪除。
+                Assert.True(RepentancePoolLightTimes[s] < ConfessionTimes[s] - 3);
+                Assert.InRange(ConfessionTimes[s] - RepentancePoolDimTimes[s], 0, 0.2);
+                Assert.True(RepentancePoolRemoveTimes[s] > ConfessionTimes[s]);
+                if (s == 0)
+                    continue;
+                // 下一階段在前一輪罪惡感前 0.3 秒內生成、罪惡感之後才亮起；前一階段在下一階段生成之後才刪除（兩者同時存在）。
+                Assert.InRange(ConfessionTimes[s - 1] - RepentancePoolSpawnTimes[s], 0, 0.3);
+                Assert.True(RepentancePoolLightTimes[s] > ConfessionTimes[s - 1]);
+                Assert.True(RepentancePoolRemoveTimes[s - 1] > RepentancePoolSpawnTimes[s]);
+            }
+
+            // 槽位：同時存在的水池不能用同一個槽位（同一槽位再生成會先刪掉舊的）；不能和 P1 的水窪、P4 的籠子重疊。
+            var pools = Enumerable.Range(0, stages)
+                .SelectMany(s => new[] { true, false }.Select(west => (Stage: s, Slot: (int)RepentancePoolSlot(s, west))))
+                .ToArray();
+            for (var a = 0; a < pools.Length; a++)
+                for (var b = a + 1; b < pools.Length; b++)
+                {
+                    var overlap = RepentancePoolSpawnTimes[pools[a].Stage] <= RepentancePoolRemoveTimes[pools[b].Stage]
+                        && RepentancePoolSpawnTimes[pools[b].Stage] <= RepentancePoolRemoveTimes[pools[a].Stage];
+                    if (overlap)
+                        Assert.NotEqual(pools[a].Slot, pools[b].Slot);
+                }
+            // TeaP4 的 CageEObjIndex（在 TeaP4.cs，沒有連結到測試）是 30，八個籠子 30～37。
+            const int cageSlot = 30;
+            foreach (var (_, slot) in pools)
+            {
+                Assert.InRange(slot, 0, 39);
+                Assert.False(slot >= TeaP1Data.PuddleEObjIndex && slot < TeaP1Data.PuddleEObjIndex + 3, $"槽位 {slot} 和 P1 的水窪重疊");
+                Assert.False(slot >= cageSlot && slot < cageSlot + TeaP4Data.PrisonCells.Length, $"槽位 {slot} 和 P4 的籠子重疊");
+            }
         }
 
         [Fact]

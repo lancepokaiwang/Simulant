@@ -1,5 +1,6 @@
 ﻿using Simulant.Content.U5a.Data;
 using Simulant.Core;
+using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
@@ -100,9 +101,22 @@ namespace Simulant.Content.U5a.Presets
                 .Select(Actor)
                 .Where(actor => actor != null);
 
-        /// <summary>〔記錄檔〕ActorControl 0197 的參數：1E43 出現、1E39 消失。</summary>
+        /// <summary>
+        /// 〔記錄檔〕ActorControl 0197 的參數：1E43 出現、1E39 消失。〔遊戲資料〕ActionTimeline 0x1E43 是 warp/warp_end（瞬移出現）、
+        /// 0x1E39 是 warp/warp_start（瞬移消失）。
+        /// </summary>
         private const uint AppearTimeline = 0x1E43, VanishTimeline = 0x1E39;
-        private const double VanishSeconds = 0.6;
+
+        /// <summary>
+        /// 從播放消失動作（1E39）到模型隱藏的秒數〔記錄檔：第 6 次與第 3 次，1E39 到 261 行 ModelStatus 16384〕：
+        /// 至尊亞歷山大 1.61～1.78、CC 0.49～0.58、BJ 0.99～1.09 秒。261 行是 ACT 輪詢記憶體得到的，時間只會偏晚，所以取觀察到的最小值。
+        /// 繁中服分支（2026-12-19，使用者回報至尊亞歷山大消失與出現的特效沒有出現）：原本三者都是 0.6 秒，至尊亞歷山大的動作播到一半就被隱藏
+        /// 〔推論：DisableDraw 連同角色身上的動作一起藏起來〕。
+        /// </summary>
+        private const double AlexanderVanishSeconds = 1.61, CruiseChaserVanishSeconds = 0.49, BruteJusticeVanishSeconds = 0.99;
+
+        /// <summary>〔記錄檔〕次元斷絕 CC 每次超級摧毀者衝擊後 0.55～0.65 秒模型隱藏（沒有 1E39），下一次瞬移時再出現。取最小值。</summary>
+        private const double CruiseChaserShockwaveHideSeconds = 0.55;
 
         protected override void PrepareActors(Action ready)
         {
@@ -165,7 +179,23 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>已經爆炸的乙太炸彈中心（相對場地中心），超電磁爆發的判定用。</summary>
         private readonly Vector2?[] _bombCenter = new Vector2?[4];
         private Vector2 _landing;
+        /// <summary>
+        /// 末世宣言五下的方向：+161.54 讀 484B 時從 BJ 的落點朝向離它最遠的人，之後固定。繁中服分支（2026-12-19，使用者決定；
+        /// 原本固定朝場地中心）。
+        /// </summary>
+        private float _rayHeading;
+        /// <summary>末世宣言瞄準的人（+161.54 時離 BJ 最遠的人；沒有時 -1），只用在日誌與失誤說明。</summary>
+        private int _rayTargetSlot = -1;
         private Vector2 _cruiseChaserPosition;
+        /// <summary>
+        /// 各首領出現的次數（<see cref="RevealBoss"/> 加一）。繁中服分支（2026-12-19）：消失動作播完才隱藏，延後執行的隱藏先檢查次數沒變，
+        /// 避免消失後很快又出現時（例如次元斷絕 +140.57 消失、+142.28 出現）把剛出現的首領又藏起來。
+        /// </summary>
+        private readonly Dictionary<SimActor, int> _revealCount = new Dictionary<SimActor, int>();
+        /// <summary>
+        /// 懺悔水池的場地物件：[階段, 0 西池／1 東池]。繁中服分支（2026-12-19，使用者回報水池畫成橘色的範圍預兆，實戰是黑色的水池）。
+        /// </summary>
+        private readonly EventObject[,] _pools = new EventObject[3, 2];
         private TeaBossHealth _alexanderHealth, _cruiseChaserHealth, _bruteJusticeHealth;
         private bool _cruiseChaserDefeated, _bruteJusticeDefeated, _alexanderAtOne;
         /// <summary>各位置第一次出現坦克三級極限技減傷的時間。</summary>
@@ -210,7 +240,11 @@ namespace Simulant.Content.U5a.Presets
             Array.Clear(_bombCenter, 0, _bombCenter.Length);
             _heartAwakened = false;
             _landing = Vector2.Zero;
+            _rayHeading = ApocalypticRayHeading(WormholeJumpBait);
+            _rayTargetSlot = -1;
             _cruiseChaserPosition = WormholeCruiseChaser;
+            _revealCount.Clear();
+            Array.Clear(_pools, 0, _pools.Length);
             _alexanderHealth = _cruiseChaserHealth = _bruteJusticeHealth = null;
             _cruiseChaserDefeated = _bruteJusticeDefeated = _alexanderAtOne = _alexanderLate = false;
             Array.Clear(_limitBreakSeenAt, 0, _limitBreakSeenAt.Length);
@@ -251,7 +285,7 @@ namespace Simulant.Content.U5a.Presets
                     return Spot(World(BeamSpot(slot, 0)), 0.4f);
                 case SectionWormholeResolve:
                     var plan = WormholePlan(_numbers[slot], _westPoolSouth);
-                    return Spot(World(PlannedPosition(plan, SectionList[SectionWormholeResolve].At - SectionLeadIn, plan[0].Spot)), 0.2f);
+                    return Spot(World(PlannedPosition(plan, SectionList[SectionWormholeResolve].At - SectionLeadIn, plan[0].Spot)), WormholeSpotRadius(_numbers[slot]));
                 case SectionJudgment:
                     return Spot(World(MegaholySpot(slot)), 0.4f);
                 default:
@@ -341,7 +375,7 @@ namespace Simulant.Content.U5a.Presets
                     SetupWormholeResolve();
                     break;
                 default:
-                    ShowBoss(ap, Center, 0, true);
+                    RevealBoss(ap, Center, 0, true);
                     HideBoss(Cc);
                     HideBoss(Bj);
                     break;
@@ -389,7 +423,7 @@ namespace Simulant.Content.U5a.Presets
                         {
                             if (plan[i].At > start)
                                 continue;
-                            Go(slot, plan[i].Spot, i + 1 < plan.Count ? plan[i + 1].At : 178.3, 0.2f);
+                            Go(slot, plan[i].Spot, i + 1 < plan.Count ? plan[i + 1].At : 178.3, WormholeSpotRadius(_numbers[slot]));
                             break;
                         }
                     }
@@ -414,29 +448,63 @@ namespace Simulant.Content.U5a.Presets
                 if (boss == null || !boss.IsActive)
                     continue;
                 RestoreBoss(boss);
-                ShowBoss(boss, World(position), 0, false);
+                RevealBoss(boss, World(position), 0, false);
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;
                 if (appear)
                     Play(boss, AppearTimeline);
             }
         }
 
+        /// <summary>
+        /// 首領出場（同 <see cref="TeaPreset.ShowBoss"/>，position 是世界座標），並記一次出現（見 <see cref="_revealCount"/>）。
+        /// 本預設讓首領出場一律經過這裡。
+        /// </summary>
+        private void RevealBoss(SimActor boss, Vector2 position, float heading, bool targetable)
+        {
+            if (boss == null || !boss.IsActive)
+                return;
+            _revealCount[boss] = RevealCount(boss) + 1;
+            ShowBoss(boss, position, heading, targetable);
+        }
+
+        private int RevealCount(SimActor boss) => _revealCount.TryGetValue(boss, out var count) ? count : 0;
+
+        /// <summary>
+        /// 首領在新位置出現並播放出現動作（1E43）。position 以場地中心為原點。
+        /// 繁中服分支（2026-12-19）規則：播完整段消失動作（1E39，<see cref="Vanish"/>）的首領，重新出現一律用這個，不能只用 ShowBoss
+        /// 〔推論：記錄檔的隱藏是 261 行 ModelStatus 16384（0x4000），沒有對應的封包，看起來是客戶端在動作結束時自己隱藏的；
+        /// 模擬的 DisableDraw 設的是 0x800，EnableDraw 不一定能清掉客戶端自己設的隱藏〕。
+        /// </summary>
         private void Appear(SimActor boss, Vector2 position, float heading, bool targetable = false)
         {
             if (boss == null || !boss.IsActive)
                 return;
-            ShowBoss(boss, World(position), heading, targetable);
+            RevealBoss(boss, World(position), heading, targetable);
             Play(boss, AppearTimeline);
         }
 
-        private void Vanish(SimActor boss)
+        /// <summary>
+        /// 首領播放消失動作（1E39），播完才隱藏並移到場外（<see cref="VanishSeconds"/>）。這段期間首領又出現（<see cref="RevealBoss"/>）時不隱藏。
+        /// beforeHide 在隱藏前執行（例如清掉 BJ 旋轉的模型狀態）。之後要用 <see cref="Appear"/> 出現。
+        /// </summary>
+        private void Vanish(SimActor boss, Action beforeHide = null)
         {
             if (boss == null || !boss.IsActive)
                 return;
             boss.SetTargetable(false);
             Play(boss, VanishTimeline);
-            Scheduler.ScheduleAfter(VanishSeconds, () => HideBoss(boss), "首領消失");
+            var revealed = RevealCount(boss);
+            Scheduler.ScheduleAfter(VanishSeconds(boss), () =>
+            {
+                if (RevealCount(boss) != revealed)
+                    return;
+                beforeHide?.Invoke();
+                HideBoss(boss);
+            }, "首領消失");
         }
+
+        private double VanishSeconds(SimActor boss)
+            => boss == Ap ? AlexanderVanishSeconds : boss == Cc ? CruiseChaserVanishSeconds : BruteJusticeVanishSeconds;
 
         private static void Turn(SimActor actor, float heading)
         {
@@ -620,14 +688,16 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(11.02, ResolveTemporalVerdicts, "時間停止：誓約神判、重罰神判");
             timeline.At(13.02, () => TemporalAlphaSword(), "時間停止：CC 阿爾法之劍 1");
             timeline.At(13.29, () => TemporalFlamethrower(), "時間停止：BJ 大火炎放射 1");
+            // 繁中服分支（2026-12-19）：三者的消失節點原本放在記錄檔「模型已經隱藏」的時間（+14.82、+16.77、+18.74），
+            // 改成播放消失動作（1E39）的時間〔記錄檔：+13.15、+16.27、+17.70〕，隱藏由 Vanish 在動作播完後執行。
+            timeline.At(13.15, () => Vanish(Ap), "至尊亞歷山大消失");
             timeline.At(14.09, () => TemporalAlphaSword(), "時間停止：CC 阿爾法之劍 2");
-            timeline.At(14.82, () => Vanish(Ap), "至尊亞歷山大消失");
             timeline.At(15.16, () => TemporalAlphaSword(), "時間停止：CC 阿爾法之劍 3");
             timeline.At(15.60, () => TemporalFlamethrower(), "時間停止：BJ 大火炎放射 2");
-            timeline.At(16.77, () => Vanish(Cc), "CC 消失");
+            timeline.At(16.27, () => Vanish(Cc), "CC 消失");
+            timeline.At(17.70, () => Vanish(Bj), "BJ 消失");
             timeline.At(FreezeEnd, Unfreeze, "時間停止解除");
             timeline.At(18.6, () => GoAll(slot => BeamSpot(slot, 1), 53.5), "神罰射線（第一輪）：模擬隊員就位");
-            timeline.At(18.74, () => Vanish(Bj), "BJ 消失");
             timeline.At(19.05, () => Appear(Ap, Vector2.Zero, 0), "至尊亞歷山大出現在中心");
             timeline.At(19.22, () =>
             {
@@ -921,13 +991,14 @@ namespace Simulant.Content.U5a.Presets
                 ap.SetTargetable(false);
                 ap.FollowTopEnmity = EnmityFollowMode.Disabled;
             }, "至尊亞歷山大不可選中");
+            // 繁中服分支（2026-12-19）：原本至尊亞歷山大沒有消失與出現動作，+50.96 直接移到南或北。
+            // 〔記錄檔〕+49.19 1E39、+50.96 隱藏、+51.17 在南或北顯示、+51.33 三者 1E43。
+            timeline.At(49.19, () => Vanish(Ap), "至尊亞歷山大消失");
             timeline.At(50.96, () =>
             {
                 Appear(Bj, InceptionBruteJustice, (float)(Math.PI / 2));
                 Appear(Cc, InceptionCruiseChaser, (float)(-Math.PI / 2));
-                var ap = Ap;
-                if (ap != null && ap.IsActive)
-                    ap.ActorSetPos(new Vector3(World(AlexanderInception), 0), HeadingTo(AlexanderInception, Vector2.Zero));
+                Appear(Ap, AlexanderInception, HeadingTo(AlexanderInception, Vector2.Zero));
             }, "時空潛行：BJ 西、CC 東、至尊亞歷山大南或北");
             timeline.At(51.27, () =>
             {
@@ -1070,7 +1141,8 @@ namespace Simulant.Content.U5a.Presets
                 HideMechanic(Actor(CrystalKey(0)));
                 HideMechanic(Actor(CrystalKey(1)));
             }, "審判結晶消失（近側）");
-            timeline.At(85.63, () => Vanish(Cc), "CC 消失");
+            // 繁中服分支（2026-12-19）：CC 的消失節點原本在 +85.63（模型隱藏），改成 1E39 的時間〔記錄檔〕。
+            timeline.At(85.14, () => Vanish(Cc), "CC 消失");
             // 〔記錄檔〕485E 讀完 n=0（站在十字上也沒被打到），只有演出。
             timeline.At(89.15, () =>
             {
@@ -1086,7 +1158,9 @@ namespace Simulant.Content.U5a.Presets
                 Hint($"【時空潛行】安全區：集團罪＋MT＋ST 在{Direction(InceptionPocket(_appearEast, _alexanderNorth, true))}，" +
                     $"其他人在{Direction(InceptionPocket(_appearEast, _alexanderNorth, false))}（以北為上）。");
             }, "真心飛向至尊亞歷山大的出現點");
-            timeline.At(89.89, () => Vanish(Ap), "至尊亞歷山大消失");
+            // 繁中服分支（2026-12-19）：〔記錄檔〕這一次沒有 1E39；〔遊戲資料〕時空潛行 485E 的 AnimationEnd 是 mon_sp/[SKL_ID]/hide/mon_sp011，
+            // 技能本身就是隱藏動作。原本在這裡又播了一次消失動作，改成只隱藏（+96.08 用 Appear 出現）。
+            timeline.At(89.89, () => HideBoss(Ap), "至尊亞歷山大消失");
             timeline.At(90.0, () => GoAll(PocketPosition, 97.6), "時空潛行：到安全區");
             timeline.At(93.22, () =>
             {
@@ -1110,6 +1184,9 @@ namespace Simulant.Content.U5a.Presets
             }, "至尊亞歷山大出現");
             timeline.At(97.19, ResolveInceptionVerdicts, "時空潛行：誓約神判、連帶神判、重罰神判");
             timeline.At(97.50, InceptionSacrament, "十字聖禮（瞬發）");
+            // 繁中服分支（2026-12-19）：原本十字聖禮之後至尊亞歷山大一直留在出現點，+108.65 直接移回中心。
+            // 〔記錄檔〕+99.59 1E39、+101.22 隱藏、+108.52 在中心顯示、+108.74 1E43。
+            timeline.At(99.59, () => Vanish(Ap), "至尊亞歷山大消失");
             timeline.At(97.6, () =>
             {
                 _bladeTargets.Clear();
@@ -1129,17 +1206,18 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(105.61, () => CenterAlphaSword(), "CC 阿爾法之劍 3");
             timeline.At(106.68, () => SuperJump(InceptionBruteJustice), "超級跳躍（打最遠的人）");
             timeline.At(106.8, () => GoAll(slot => BeamSpot(slot, 0), 130.6), "神罰射線（第二輪）：模擬隊員就位");
-            timeline.At(107.22, () => Vanish(Cc), "CC 消失");
+            // 繁中服分支（2026-12-19）：CC、BJ 的消失節點原本在 +107.22、+109.85（模型隱藏），改成 1E39 的時間〔記錄檔：+106.73、+108.78〕。
+            timeline.At(106.73, () => Vanish(Cc), "CC 消失");
             timeline.At(108.65, () =>
             {
                 var ap = Ap;
                 if (ap == null || !ap.IsActive)
                     return;
-                ShowBoss(ap, Center, 0, true);
+                Appear(ap, Vector2.Zero, 0, targetable: true);
                 ap.FollowTopEnmity = EnmityFollowMode.FacingOnly;
             }, "至尊亞歷山大回到中心、可選中");
+            timeline.At(108.78, () => Vanish(Bj), "BJ 消失");
             timeline.At(109.50, () => HideMechanic(Actor(ShanoaKey)), "夏諾雅消失");
-            timeline.At(109.85, () => Vanish(Bj), "BJ 消失");
         }
 
         private void InceptionHint()
@@ -1441,7 +1519,7 @@ namespace Simulant.Content.U5a.Presets
                 return origin;
             var landing = positions[target].Value;
             var hits = Hits(SuperJumpArea, landing, 0, positions);
-            ShowBoss(bj, World(landing), HeadingTo(origin, landing), false);
+            RevealBoss(bj, World(landing), HeadingTo(origin, landing), false);
             bj.ExecuteActionEffect(ActionId.超級跳躍_484A, Scene.Party[target], null, PartyActors(hits));
             JudgeHits(hits, target, "超級跳躍", "被超級跳躍的落點波及。", HitKind.SuperJump, bj, null);
             return landing;
@@ -1461,23 +1539,26 @@ namespace Simulant.Content.U5a.Presets
                 ap.SetTargetable(false);
                 ap.FollowTopEnmity = EnmityFollowMode.Disabled;
             }, "至尊亞歷山大不可選中");
+            // 繁中服分支（2026-12-19）：原本至尊亞歷山大沒有消失與出現動作，+142.28 直接移到南邊。
+            // 〔記錄檔〕+140.57 1E39、+142.18 隱藏、+142.40 三者顯示、+142.71 三者 1E43（模擬照舊在 +142.28 出現）。
+            timeline.At(140.57, () => Vanish(Ap), "至尊亞歷山大消失");
             timeline.At(142.28, () =>
             {
                 Appear(Bj, WormholeBruteJustice, HeadingTo(WormholeBruteJustice, Vector2.Zero));
                 Appear(Cc, WormholeCruiseChaser, HeadingTo(WormholeCruiseChaser, Vector2.Zero));
                 _cruiseChaserPosition = WormholeCruiseChaser;
-                var ap = Ap;
-                if (ap != null && ap.IsActive)
-                    ap.ActorSetPos(new Vector3(World(WormholeAlexander), 0), WormholeAlexanderHeading);
+                Appear(Ap, WormholeAlexander, WormholeAlexanderHeading);
             }, "次元斷絕：BJ 西北、CC 東北、至尊亞歷山大南");
             timeline.At(143.87, () => CastFrom(Cc, ActionId.限制器減檔_4B0F, 1.7f), "CC 限制器減檔讀條");
             timeline.At(145.88, () => CastFrom(Bj, ActionId.系統連接, 2.7f), "BJ 系統連接讀條");
             timeline.At(148.87, () => CastFrom(Ap, ActionId.懺悔區, 2.7f), "懺悔區讀條");
+            // 繁中服分支（2026-12-19）：〔記錄檔〕CC 讀完限制器減檔後 +149.00 播消失動作（1E39）、+149.58 隱藏，+157.77 起每次瞬移才出現。
+            timeline.At(149.00, () => Vanish(Cc), "CC 消失（次元斷絕）");
             timeline.At(149.63, () =>
             {
                 ShowNumbers();
                 if (IsAlive(Self))
-                    Hint($"【次元斷絕】你是 {_numbers[Self]} 號。");
+                    Hint($"【次元斷絕】你是 {_numbers[Self]} 號。" + WormholeAdvice(_numbers[Self]));
             }, "次元斷絕：編號 1～8");
             timeline.At(149.70, ShowChakrams, "蒸氣戰輪出現");
 
@@ -1499,7 +1580,7 @@ namespace Simulant.Content.U5a.Presets
                 for (var i = 0; i < 2; i++)
                     CastFrom(Actor(ChakramKey(i)), ActionId.雷射戰輪, 5.7f, SteamChakrams[i].Heading);
             }, "雷射戰輪讀條");
-            timeline.At(151.86, () => ShowPools(0, ConfessionTimes[0] - Now), "懺悔水池出現");
+            RepentancePools(timeline);
             timeline.At(155.03, () => CastFrom(Bj, ActionId.超級跳躍_4849, 3.9f), "BJ 超級跳躍讀條");
             timeline.At(SteamLaserAt, SteamLasers, "雷射戰輪");
             for (var number = 1; number <= 8; number++)
@@ -1509,6 +1590,10 @@ namespace Simulant.Content.U5a.Presets
                 if (n % 2 == 1)
                     timeline.At(at - CruiseChaserTeleportLead, () => CruiseChaserTeleport(n), $"CC 瞬移到 {n} 號");
                 timeline.At(at, () => CruiseChaserStrike(n), n % 2 == 1 ? $"CC 阿爾法之劍（{n} 號）" : $"CC 超級摧毀者衝擊（{n} 號）");
+                // 繁中服分支（2026-12-19）：〔記錄檔〕每次超級摧毀者衝擊後 CC 的模型隱藏（+161.18、+165.39、+169.73、+173.95，沒有 1E39），
+                // 下一次瞬移再出現（CruiseChaserTeleport 播 1E43）。原本 CC 一直留在衝擊的位置，8 號之後由 +182.38 的消失動作離場。
+                if (n % 2 == 0)
+                    timeline.At(at + CruiseChaserShockwaveHideSeconds, () => HideBoss(Cc), $"CC 衝擊後消失（{n} 號）");
             }
             timeline.At(159.13, () => _landing = SuperJump(WormholeBruteJustice), "超級跳躍（打最遠的人）");
             timeline.At(159.83, () =>
@@ -1519,22 +1604,23 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(160.03, () => CastFrom(Ap, ActionId.十字聖禮_4857, 5.7f, WormholeAlexanderHeading), "十字聖禮讀條");
             timeline.At(161.54, () =>
             {
+                // 繁中服分支（2026-12-19，使用者決定）：末世宣言朝這時離 BJ 最遠的人，之後五下方向固定；BJ 轉向那個方向。
+                // 原本固定朝場地中心，BJ 也沒有轉向（落地後一直面向東南）。
+                // 〔記錄檔〕270 行：第 6 次 +161.23 面向 0.22（轉到一半）、+161.54 是 −2.3644；第 3 次 +161.49 是 −2.3081，輔助施法者也是這個面向。
+                // 模擬在這一刻直接轉過去。
+                _rayHeading = ApocalypticRayTarget();
                 var bj = Bj;
+                Turn(bj, _rayHeading);
                 if (bj != null && bj.IsActive)
-                    bj.ExecuteActionEffect(ActionId.末世宣言_484B, bj);
+                    bj.ExecuteActionEffect(ActionId.末世宣言_484B, bj, _rayHeading);
             }, "BJ 末世宣言");
-            timeline.At(161.85, () => Helper(RayHelper, World(_landing), ApocalypticRayHeading(_landing)), "末世宣言：施法者到落點");
+            timeline.At(161.85, () => Helper(RayHelper, World(_landing), _rayHeading), "末世宣言：施法者到落點");
             for (var i = 0; i < ApocalypticRayTimes.Length; i++)
                 timeline.At(ApocalypticRayTimes[i], ApocalypticRay, $"末世宣言 {i + 1}");
             for (var round = 0; round < 3; round++)
             {
                 var r = round;
-                timeline.At(ConfessionTimes[r], () =>
-                {
-                    Confession(r);
-                    if (r + 1 < ConfessionTimes.Length)
-                        ShowPools(r + 1, ConfessionTimes[r + 1] - Now);
-                }, $"罪惡感（第 {r + 1} 輪踩池）");
+                timeline.At(ConfessionTimes[r], () => Confession(r), $"罪惡感（第 {r + 1} 輪踩池）");
             }
             timeline.At(166.00, WormholeSacrament, "十字聖禮");
             timeline.At(171.67, () => CastFrom(Bj, ActionId.飛彈齊發, 2.7f), "BJ 飛彈齊發讀條");
@@ -1568,19 +1654,22 @@ namespace Simulant.Content.U5a.Presets
                         Icon(_enumerationTargets[i], 0x41);
                 }
             }, "計數點名");
+            // 繁中服分支（2026-12-19）：原本 +182.38 讓 BJ、CC 播消失動作離場，註解寫「記錄檔沒有消失紀錄」，和記錄檔不符。
+            // 〔記錄檔〕CC 在 8 號的衝擊後 +173.95 隱藏（上面的「CC 衝擊後消失」），BJ 在 +177.83 播 1E39、+178.92 隱藏。
+            timeline.At(177.83, () => Vanish(Bj), "BJ 消失");
             timeline.At(178.18, IncineratingHeat, "淨化射線（分攤）");
             timeline.At(178.3, () => GoAll(slot => EnumerationSpot(slot, _enumerationTargets), 183.0), "計數：模擬隊員就位");
+            // 繁中服分支（2026-12-19）：原本至尊亞歷山大沒有消失與出現動作，+182.38 直接移回中心。
+            // 〔記錄檔〕+180.33 1E39、+182.11 隱藏、+182.20 在中心顯示、+182.47 1E43。
+            timeline.At(180.33, () => Vanish(Ap), "至尊亞歷山大消失");
             timeline.At(182.38, () =>
             {
                 var ap = Ap;
                 if (ap != null && ap.IsActive)
                 {
-                    ShowBoss(ap, Center, 0, true);
+                    Appear(ap, Vector2.Zero, 0, targetable: true);
                     ap.FollowTopEnmity = EnmityFollowMode.FacingOnly;
                 }
-                // 〔推論〕記錄檔沒有 BJ、CC 在次元斷絕後的消失紀錄，至尊亞歷山大回到中心時讓它們離場。
-                Vanish(Bj);
-                Vanish(Cc);
             }, "至尊亞歷山大回到中心、可選中");
             timeline.At(182.83, Enumeration, "計數");
         }
@@ -1599,7 +1688,26 @@ namespace Simulant.Content.U5a.Presets
                 if (Math.Abs(plan[i].At - at) > 1e-6)
                     continue;
                 var hold = i + 1 < plan.Count ? plan[i + 1].At : 178.3;
-                Go(slot, plan[i].Spot, hold, 0.2f);
+                // 繁中服分支（2026-12-19）：隨機範圍依編號（4、8 號較小，見 WormholeSpotRadius），原本一律 0.2 米。
+                Go(slot, plan[i].Spot, hold, WormholeSpotRadius(_numbers[slot]));
+            }
+        }
+
+        /// <summary>
+        /// 次元斷絕 4 號與 1 號的提示（其他編號沒有）。繁中服分支（2026-12-19）〔自訂〕：位置照 WormholePlan。以北為上。
+        /// </summary>
+        private static string WormholeAdvice(int number)
+        {
+            switch (number)
+            {
+                case 4:
+                    return "你引導殘暴正義號的超級跳躍（跳離它最遠的人）：先站東南角往內一點（離場中約 17.5 米）；" +
+                        "BJ 落地後馬上往外退一步（約 1.5 米）到它身後，末世宣言朝場中方向打，站在落點上會被打到；等 CC 4 號的衝擊打完再沿東邊場邊往北走。";
+                case 1:
+                    return "CC 砍完你之後先留在西北角，等 CC 打 3 號（約 4 秒後）再往西走：末世宣言朝殘暴正義號落地約 2.4 秒後離它最遠的人打（之後方向固定），" +
+                        "你留在西北角時它就朝西北打，不會掃到隊友。";
+                default:
+                    return "";
             }
         }
 
@@ -1620,25 +1728,127 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
-        private void ShowPools(int round, double seconds)
+        // ── 懺悔水池（場地物件）──
+
+        /// <summary>
+        /// 懺悔水池的三個階段〔記錄檔＋遊戲資料，見 TeaP3Data.RepentancePoolBases〕：生成 → 亮起 → 熄滅 → 刪除，前後兩個階段重疊約 1 秒。
+        /// 繁中服分支（2026-12-19，使用者回報懺悔水池畫成橘色的範圍預兆，實戰是黑色水池場地物件、會縮小）：原本在 +151.86 用通用的
+        /// 圓形預兆畫範圍、每輪罪惡感後換半徑重畫。節點名稱都不加「設定：」，從「神聖審判」段落開始時不會有水池；
+        /// 從「次元斷絕結算」開始時由 SetupWormholeResolve 擺好已經亮起的第 1 階段。
+        /// </summary>
+        private void RepentancePools(SimTimeline timeline)
         {
-            if (round < 0 || round >= ConfessionRadius.Length || seconds <= 0)
-                return;
+            for (var stage = 0; stage < RepentancePoolBases.Length; stage++)
+            {
+                var s = stage;
+                timeline.At(RepentancePoolSpawnTimes[s], () => SpawnPools(s), s == 0 ? "懺悔水池出現" : $"懺悔水池第 {s + 1} 階段出現（縮小）");
+                timeline.At(RepentancePoolLightTimes[s], () => AnimatePools(s, RepentancePoolLightState, RepentancePoolLightMask), $"懺悔水池第 {s + 1} 階段亮起");
+                timeline.At(RepentancePoolDimTimes[s], () => AnimatePools(s, RepentancePoolDimState, RepentancePoolDimMask), $"懺悔水池第 {s + 1} 階段熄滅");
+                timeline.At(RepentancePoolRemoveTimes[s], () => RemovePools(s), $"懺悔水池第 {s + 1} 階段刪除");
+            }
+        }
+
+        /// <summary>
+        /// 在兩個池的位置生成第 stage 階段的場地物件。不帶版面編號（區域的版面裡沒有這三個 EObj），事件編號用絕亞的副本控制器
+        /// 〔推論：同 P1 的水窪與 P4 的籠子〕。生成失敗時記警告，改畫原本的圓形預兆（到該輪罪惡感為止）〔自訂〕。
+        /// </summary>
+        private void SpawnPools(int stage)
+        {
             foreach (var west in new[] { true, false })
-                ShowCircleOmen(ConfessionPool(west, _westPoolSouth), ConfessionRadius[round], seconds);
+            {
+                var side = west ? 0 : 1;
+                if (_pools[stage, side] != null)
+                    continue;
+                var position = ConfessionPool(west, _westPoolSouth);
+                try
+                {
+                    _pools[stage, side] = Scene.SpawnEObj(new EventObjectSpawnSpec
+                    {
+                        Index = RepentancePoolSlot(stage, west),
+                        BaseId = RepentancePoolBases[stage],
+                        EventId = Scene.DirectorId,
+                        Pos = new Vector3(World(position), 0),
+                        Heading = 0,
+                    });
+                }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    _host.LogWarning($"懺悔水池（第 {stage + 1} 階段、{(west ? "西" : "東")}池）的場地物件生成失敗，改畫範圍提示（{error.Message}）。");
+                    var seconds = ConfessionTimes[stage] - Now;
+                    if (seconds > 0)
+                        ShowCircleOmen(position, ConfessionRadius[stage], seconds);
+                }
+            }
+        }
+
+        /// <summary>播放第 stage 階段水池的動畫（〔記錄檔〕273 行 019D：亮起 (1,2)、熄滅 (4,8)）。失敗只記詳細日誌。</summary>
+        private void AnimatePools(int stage, ushort state, ushort mask)
+        {
+            for (var side = 0; side < 2; side++)
+            {
+                var pool = _pools[stage, side];
+                if (pool == null)
+                    continue;
+                try
+                {
+                    Scene.PlayEObjAnimation(pool, state, mask);
+                }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    _host.LogVerbose($"懺悔水池（第 {stage + 1} 階段）的動畫 {state}/{mask} 失敗（{error.Message}）。");
+                }
+            }
+        }
+
+        private void RemovePools(int stage)
+        {
+            for (var side = 0; side < 2; side++)
+            {
+                var pool = _pools[stage, side];
+                _pools[stage, side] = null;
+                if (pool == null)
+                    continue;
+                try
+                {
+                    Scene.RemoveEObj(pool);
+                }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    _host.LogVerbose($"懺悔水池（第 {stage + 1} 階段）刪除失敗（{error.Message}）。");
+                }
+            }
+        }
+
+        protected override void OnStop()
+        {
+            base.OnStop();
+            // 繁中服分支（2026-12-19）：全程串接時每個階段結束會經由 EmbedStop 走到這裡，這時不是停止模擬，場地物件不會由模擬回收，
+            // 所以先試著刪除（水池在 +173.09 已由時間軸刪除，這裡只是保險）。全程停止模擬時也會走到這裡，刪除失敗只記詳細日誌。
+            // 單獨練習停止模擬時場地物件由模擬本身回收（同 TeaP1、TeaP4），只放掉參照。
+            if (Embedded)
+                for (var stage = 0; stage < RepentancePoolBases.Length; stage++)
+                    RemovePools(stage);
+            Array.Clear(_pools, 0, _pools.Length);
         }
 
         /// <summary>從「次元斷絕結算」開始時，擺出 +157.7 的樣子。</summary>
         private void SetupWormholeResolve()
         {
             var ap = Ap;
-            ShowBoss(ap, World(WormholeAlexander), WormholeAlexanderHeading, false);
-            ShowBoss(Bj, World(WormholeBruteJustice), HeadingTo(WormholeBruteJustice, Vector2.Zero), false);
-            ShowBoss(Cc, World(WormholeCruiseChaser), HeadingTo(WormholeCruiseChaser, Vector2.Zero), false);
+            RevealBoss(ap, World(WormholeAlexander), WormholeAlexanderHeading, false);
+            RevealBoss(Bj, World(WormholeBruteJustice), HeadingTo(WormholeBruteJustice, Vector2.Zero), false);
+            // 繁中服分支（2026-12-19）：〔記錄檔〕CC 在 +149.58～+157.77 是隱藏的（+149.00 播消失動作），+157.77 瞬移到 1 號時才出現
+            // （CruiseChaserTeleport）。原本在東北顯示。
+            HideBoss(Cc);
             _cruiseChaserPosition = WormholeCruiseChaser;
             ShowChakrams();
             ShowNumbers();
-            ShowPools(0, ConfessionTimes[0] - Now);
+            // 繁中服分支（2026-12-19）：+149.63 的編號提示在段落開始前，這裡補上（含 4 號、1 號的提示）。
+            if (IsAlive(Self))
+                Hint($"【次元斷絕】你是 {_numbers[Self]} 號。" + WormholeAdvice(_numbers[Self]));
+            // 繁中服分支（2026-12-19）：〔記錄檔〕這時第 1 階段的水池已經亮起（+153.60）。原本畫圓形預兆。
+            SpawnPools(0);
+            AnimatePools(0, RepentancePoolLightState, RepentancePoolLightMask);
             // 審查修正（2026-12-16）：雷射戰輪的讀條（151.77～157.75）在段落開始前，補上剩下的時間，讓直線看得到〔自訂〕。
             var remaining = SteamLaserAt - Now;
             if (remaining > 0.3)
@@ -1684,7 +1894,9 @@ namespace Simulant.Content.U5a.Presets
                 return;
             var position = RelativePosition(target).Value;
             _cruiseChaserPosition = CruiseChaserSpot(position);
-            ShowBoss(Cc, World(_cruiseChaserPosition), HeadingTo(_cruiseChaserPosition, position), false);
+            // 繁中服分支（2026-12-19）：〔記錄檔〕+149.00 播過消失動作之後，每次瞬移 CC 都在新位置出現並播 1E43
+            // （+158.02、+162.25、+166.49、+170.73，模型在 +157.77、+162.07、+166.26、+170.45 顯示）。原本只用 ShowBoss。
+            Appear(Cc, _cruiseChaserPosition, HeadingTo(_cruiseChaserPosition, position));
         }
 
         /// <summary>
@@ -1708,20 +1920,47 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 末世宣言（484C ×5）：從 BJ 的落點朝場地中心的扇形〔記錄檔：第 6 次面向 −2.36、第 3 次 −2.31，和朝向中心相差不到 0.05；
-        /// 記錄檔的推論是朝向當時最遠的人，這裡固定朝中心〔推論〕〕。〔記錄檔〕第 3 次 D4 吃第一下 74353 陣亡：傷害遠超過血量。
+        /// 末世宣言的目標方向：從 BJ 的落點朝向這時（+161.54）離它最遠、還活著的人；沒有人時朝場地中心。
+        /// 繁中服分支（2026-12-19，使用者決定，見 TeaP3Data.ApocalypticRayHeading）。照走位計畫最遠的是西北角的 1 號，和朝中心的方向相同；
+        /// 練習者站錯變成最遠的人時，扇形會轉向他。
+        /// </summary>
+        private float ApocalypticRayTarget()
+        {
+            var positions = RelativePositions();
+            var target = Farthest(positions, _landing);
+            _rayTargetSlot = target;
+            if (target < 0 || !positions[target].HasValue)
+                return ApocalypticRayHeading(_landing);
+            var heading = ApocalypticRayHeading(_landing, positions[target].Value);
+            _host.LogSim(FormattableString.Invariant($"末世宣言朝離 BJ 最遠的 {Roles[target]}（{_numbers[target]} 號），面向 {heading:0.00}。"));
+            return heading;
+        }
+
+        /// <summary>
+        /// 末世宣言（484C ×5）：從 BJ 的落點、朝 +161.54 時決定的方向（<see cref="_rayHeading"/>）的扇形，五下方向固定。
+        /// 繁中服分支（2026-12-19）：原本固定朝場地中心，註解寫「和朝向中心相差不到 0.05」；〔記錄檔〕第 3 次實際 −2.3081、朝中心 −2.4038，差 0.096。
+        /// 站在落點上也會被打到（見 TeaP3Data.ApocalypticRayHits）。〔記錄檔〕第 3 次 D4 吃第一下 74353 陣亡：傷害遠超過血量。
         /// </summary>
         private void ApocalypticRay()
         {
-            var heading = ApocalypticRayHeading(_landing);
+            var heading = _rayHeading;
             var positions = RelativePositions();
             var hits = Enumerable.Range(0, 8)
                 .Where(slot => positions[slot].HasValue && ApocalypticRayHits(positions[slot].Value, _landing, heading))
                 .ToArray();
             var helper = Helper(RayHelper, World(_landing), heading);
             helper.ExecuteActionEffect(ActionId.末世宣言_484C, helper, heading, PartyActors(hits));
+            // 繁中服分支（2026-12-19）：失誤說明寫出扇形瞄準的人；被跳的人沒有退到 BJ 身後時另外說明。
+            var aim = _rayTargetSlot >= 0 && _rayTargetSlot < _numbers.Length
+                ? $"扇形朝讀 484B 時離 BJ 最遠的 {Roles[_rayTargetSlot]}（{_numbers[_rayTargetSlot]} 號）；"
+                : "";
             foreach (var slot in hits)
-                TakeStrayHit(slot, "末世宣言", "站在末世宣言的扇形裡（記錄檔一下 74k，傷害遠超過血量）。", HitKind.Default, Bj, lethal: true);
+            {
+                var reason = Vector2.Distance(positions[slot].Value, _landing) < 1.5f
+                    ? $"被超級跳躍跳之後沒有退到殘暴正義號身後，站在落點附近被末世宣言打到（{aim}記錄檔一下 74k，傷害遠超過血量）。"
+                    : $"站在末世宣言的扇形裡（{aim}記錄檔一下 74k，傷害遠超過血量）。";
+                TakeStrayHit(slot, "末世宣言", reason, HitKind.Default, Bj, lethal: true);
+            }
         }
 
         /// <summary>
@@ -1764,7 +2003,10 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
-        /// <summary>十字聖禮（4857）：至尊亞歷山大在南面向北，十字沿 x＝100 與 y＝100。記錄檔 n=0，被打到當作傷害遠超過血量〔推論〕。</summary>
+        /// <summary>
+        /// 十字聖禮（4857）：以至尊亞歷山大 (100,121.5) 為中心、面向北的十字（寬 16）：南北一臂沿 x＝100，東西一臂沿 y＝121.5（y≥113.5 都在範圍內）。
+        /// 記錄檔 n=0，被打到當作傷害遠超過血量〔推論〕。繁中服分支（2026-12-19）：原本註解寫「十字沿 x＝100 與 y＝100」，和程式不符。
+        /// </summary>
         private void WormholeSacrament()
         {
             var ap = Ap;
@@ -1876,6 +2118,10 @@ namespace Simulant.Content.U5a.Presets
 
         private void Judgment(SimTimeline timeline)
         {
+            // 繁中服分支（2026-12-19）：原本至尊亞歷山大沒有消失與出現動作，+213.61 直接移到 (100,88)。
+            // 〔記錄檔〕+211.97 1E39、+213.61 隱藏、+213.85 三者顯示、+214.11 CC 與至尊亞歷山大 1E43
+            // （BJ 這次記錄檔沒有 1E43；模擬照舊用 Appear 讓 BJ 出現，確保 +178.92 消失後的隱藏能解除）。
+            timeline.At(211.97, () => Vanish(Ap), "至尊亞歷山大消失");
             timeline.At(213.61, () =>
             {
                 var bj = Bj;
@@ -1884,16 +2130,20 @@ namespace Simulant.Content.U5a.Presets
                 RestoreBoss(cc);
                 Appear(bj, JudgmentBruteJustice, 0);
                 Appear(cc, JudgmentCruiseChaser, 0);
-                var ap = Ap;
-                if (ap != null && ap.IsActive)
-                {
-                    ShowBoss(ap, World(JudgmentAlexander), 0, true);
-                    ap.FollowTopEnmity = EnmityFollowMode.Disabled;
-                }
                 // 〔記錄檔〕兩者最大血量改成 433785（原本的 20%）並回滿；血量照記錄檔，倒下由本預設判斷（DefeatWatch）。
                 _cruiseChaserHealth = cc != null ? TrackHealth("巡航驅逐者", cc, TeaDamageData.CruiseChaserP3, deadline: double.PositiveInfinity) : null;
                 _bruteJusticeHealth = bj != null ? TrackHealth("殘暴正義號", bj, TeaDamageData.BruteJusticeP3, deadline: double.PositiveInfinity) : null;
             }, "神聖審判：BJ、CC 出現");
+            // 繁中服分支（2026-12-19）：出現時不可選中（原本是可選中，+214.02 再改成不可選中）；+215.18 的節點才改成可選中〔記錄檔〕。
+            // 記錄檔裡至尊亞歷山大消失期間到 +214.02 前都還可以選中，模擬在 Vanish 時就不可選中，差約 2 秒。
+            timeline.At(213.85, () =>
+            {
+                var ap = Ap;
+                if (ap == null || !ap.IsActive)
+                    return;
+                Appear(ap, JudgmentAlexander, 0, targetable: false);
+                ap.FollowTopEnmity = EnmityFollowMode.Disabled;
+            }, "至尊亞歷山大出現");
             timeline.At(214.02, () =>
             {
                 var ap = Ap;
@@ -2062,8 +2312,9 @@ namespace Simulant.Content.U5a.Presets
                 cc.StopCasting();
                 Untether(cc);
                 Scene.PlayDeath(cc);
-                // 〔記錄檔〕倒下 0.58 秒後消失。
-                Scheduler.ScheduleAfter(0.58, () => HideBoss(cc), "CC 倒下後消失");
+                // 〔記錄檔〕倒下（+228.09）0.09 秒後播消失動作 1E39（+228.18）、0.58 秒後隱藏（+228.67）。
+                // 繁中服分支（2026-12-19）：原本沒有消失動作，0.58 秒後直接隱藏。
+                Scheduler.ScheduleAfter(0.09, () => Vanish(cc), "CC 倒下後消失");
             }
             if (!_bruteJusticeDefeated)
             {
@@ -2096,12 +2347,9 @@ namespace Simulant.Content.U5a.Presets
             {
                 Untether(bj);
                 Scene.PlayDeath(bj);
-                // 〔記錄檔〕倒下 1.08 秒後消失；消失前清掉旋轉的模型狀態（繁中服分支，2026-12-19）。
-                Scheduler.ScheduleAfter(1.08, () =>
-                {
-                    ModelState(bj, 0);
-                    HideBoss(bj);
-                }, "BJ 倒下後消失");
+                // 〔記錄檔〕倒下（+242.61）0.09 秒後播消失動作 1E39（+242.70）、1.08 秒後隱藏（+243.69）；消失前清掉旋轉的模型狀態（繁中服分支，2026-12-19）。
+                // 繁中服分支（2026-12-19）：原本沒有消失動作，1.08 秒後直接隱藏。
+                Scheduler.ScheduleAfter(0.09, () => Vanish(bj, beforeHide: () => ModelState(bj, 0)), "BJ 倒下後消失");
             }
             // 〔記錄檔〕BJ 倒下時至尊亞歷山大的無敵解除。
             var ap = Ap;
@@ -2145,8 +2393,11 @@ namespace Simulant.Content.U5a.Presets
             }, "神聖審判：至尊亞歷山大的血量");
         }
 
-        /// <summary>〔記錄檔〕打到 1 血（+281.53）後 2.01 秒不可選中、3.79 秒消失。</summary>
-        private const double AlexanderUntargetableDelay = 283.54 - AlexanderAtOneAt, AlexanderVanishDelay = 285.32 - AlexanderAtOneAt;
+        /// <summary>
+        /// 〔記錄檔〕打到 1 血（+281.53）後 2.01 秒不可選中、2.05 秒播消失動作 1E39（+283.58）、3.79 秒模型隱藏（+285.32）。
+        /// 繁中服分支（2026-12-19）：消失節點原本放在模型隱藏的時間（3.79 秒），改成 1E39 的時間，隱藏由 Vanish 在動作播完後執行。
+        /// </summary>
+        private const double AlexanderUntargetableDelay = 283.54 - AlexanderAtOneAt, AlexanderVanishDelay = 283.58 - AlexanderAtOneAt;
         private bool _alexanderLate;
 
         private void AlexanderLeaves()
