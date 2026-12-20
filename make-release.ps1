@@ -106,7 +106,9 @@ try {
         $guideExit = $LASTEXITCODE
     }
     if ($guideExit -eq 0) {
-        $guideLog += (& $pyexe -B -X utf8 -m unittest discover -s (Join-Path $PSScriptRoot 'tools\guide-pdf') 2>&1 | Out-String)
+        # unittest 成功時也把進度寫到 stderr。保留文字和結束碼，避免 PowerShell 5.1 將進度顯示成例外。
+        $guideLog += (& $pyexe -B -X utf8 -m unittest discover -s (Join-Path $PSScriptRoot 'tools\guide-pdf') 2>&1 |
+            ForEach-Object { $_.ToString() } | Out-String)
         $guideExit = $LASTEXITCODE
     }
     if ($guideExit -eq 0) {
