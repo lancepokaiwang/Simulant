@@ -423,6 +423,18 @@ namespace Simulant.Simulation.Runtime
             _movement.MoveNetworkTo(this, target, speedParam, onArrived);
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：持續追一個會動的目標（例如絕亞 P3 的電漿球追人）。
+        /// 和 <see cref="MoveNetworkTo"/> 不同，移動中再呼叫只更新目標、沿最後送出的位置繼續走，不會停下重送首包；
+        /// 每 0.2 秒呼叫 MoveNetworkTo 會一直重新起步，客戶端看起來幾乎不動、最後瞬移到終點。
+        /// </summary>
+        internal void FollowNetworkTo(Vector2 target, byte speedParam)
+        {
+            BehaviorController?.ManualMove(this);
+            ReleaseHeldCastPose();
+            _movement.FollowNetworkTo(this, target, speedParam);
+        }
+
         /// <summary>停止本会话的移动，再通过 ActorMove 在当前位置转向，同时更新模型与目标圈。</summary>
         public void FaceNetwork(float heading)
         {

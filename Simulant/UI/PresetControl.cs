@@ -563,8 +563,42 @@ namespace Simulant.UI
         {
             _host?.LogVerbose("點選 btnEnd");
             CancelLoop();
-            StopCurrentSession();
+            StopAndRestoreZone();
             UpdateButtons();
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19，使用者要求）：使用者按「停止模擬」時，預設要求的話（<see cref="SimPresetBase.ReloadZoneAfterStop"/>）
+        /// 在清理完成後重新載入區域並進入預設開始的階段，同「載入區域」按鈕。只用在使用者的停止，開始、重複上場、換預設時不做。
+        /// </summary>
+        private void StopAndRestoreZone()
+        {
+            var preset = _session?.Preset;
+            StopCurrentSession();
+            if (preset != null && _session == null && preset.ReloadZoneAfterStop)
+                ReloadZoneAfterStop(preset);
+        }
+
+        private async void ReloadZoneAfterStop(SimPresetBase preset)
+        {
+            try
+            {
+                if (_host == null || _host.Disposed || !_host.ZoneService.IsInSimulatedTerritory ||
+                    GameMain.Instance.CurrentTerritoryTypeId != preset.TerritoryId)
+                    return;
+                _host.LogSim($"停止後重新載入場地，恢復成「{preset.Phase.Name}」開始時的樣子。");
+                if (_host.ZoneService.TryEnterTerritory(preset.TerritoryId))
+                    await _host.ZoneService.EnterPhase(preset.Phase);
+            }
+            catch (Exception error)
+            {
+                _host?.LogWarning("停止後重新載入場地失敗，可以按「載入區域」手動重新載入：" + error.Message);
+            }
+            finally
+            {
+                if (!IsDisposed && !Disposing)
+                    UpdateButtons();
+            }
         }
 
         internal void StopCurrentSession()
@@ -660,7 +694,7 @@ namespace Simulant.UI
                 var form = new QuickControlForm(
                     () => PostQuickControlAction(StartCurrentSession),
                     () => PostQuickControlAction(RetryCurrentSession),
-                    () => PostQuickControlAction(StopCurrentSession),
+                    () => PostQuickControlAction(StopAndRestoreZone),
                     job => PostQuickControlAction(() =>
                     {
                         var player = host.EntityProvider.GetMyself()
