@@ -246,18 +246,22 @@ namespace Simulant.Content.U5a.Presets
         /// 繁中服分支（2026-12-19）：使用者在 P3、P4 看到北邊遠處的完美亞歷山大與 P1 的水龍捲（停放點是場中往北 300 米）。
         /// 停放的實體在生成時就 DisableDraw，但絕伊甸潘多拉的日誌顯示生成時的隱藏會被客戶端蓋掉
         /// （生成後 1 秒繪製旗標是 0x0，再隱藏一次才是 0x800）。所以每秒檢查一次還停在場外的實體：
-        /// 模型已載入卻沒有隱藏旗標（0x800）時再 DisableDraw 一次，每個實體第一次補的時候記日誌。只在最上層的預設執行（串接時共用實體表）。
+        /// 模型已載入卻沒有隱藏旗標（0x800）時再 DisableDraw 一次。只在最上層的預設執行（串接時共用實體表）。
+        /// 繁中服分支（2026-12-19，問題 17：使用者回報活水之手、至尊亞歷山大一直在場外很遠的地方）：原本每個實體只在第一次補隱藏時記日誌，
+        /// 測試日誌只有開場那一批，之後停到場外的模型有沒有藏住無法判斷。改成每次停放各記一次（實體離開停放點就清掉紀錄，下次停放重新記）。
+        /// 另外每次停放約 1 秒後不看旗標再隱藏一次〔自訂：只是保險，「旗標有設、模型卻還看得到」沒有證據〕。
+        /// 對已經隱藏的實體再 DisableDraw 在現有程式裡本來就常發生（例如 HideBoss 隱藏已經隱藏的首領）。不刪除實體。
         /// </summary>
         private void KeepParkedActorsHidden()
         {
-            var reported = new HashSet<SimActor>();
+            var parked = new Dictionary<SimActor, ParkWatch>();
             var failed = false;
             Poll(1, () =>
             {
                 try
                 {
                     foreach (var pair in Root._actors.ToArray())
-                        RehideIfParked(pair.Key, pair.Value, reported);
+                        RehideIfParked(pair.Key, pair.Value, parked);
                 }
                 catch (Exception error)
                 {
@@ -272,19 +276,55 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>GameObject 繪製旗標裡 DisableDraw 設的位元（日誌觀察：隱藏後是 0x800，EnableDraw 後回到 0）。</summary>
         private const ulong HiddenDrawFlag = 0x800;
 
-        private void RehideIfParked(string key, SimActor actor, HashSet<SimActor> reported)
+        /// <summary>
+        /// 第一次看到停放後過多久不看繪製旗標再隱藏一次（秒）〔自訂〕。每秒檢查一次，所以是第二次看到它還停著的時候
+        /// （留 0.1 秒餘裕，排程的誤差不會讓它多等一輪）。繁中服分支（2026-12-19，問題 17）。
+        /// </summary>
+        private const double ParkRehideDelay = 0.9;
+
+        /// <summary>一個實體這一次停放的紀錄（繁中服分支 2026-12-19，問題 17）；離開停放點就丟掉。</summary>
+        private sealed class ParkWatch
         {
-            if (actor == null || !actor.IsActive || Vector2.Distance(actor.Pos, Scene.ParkedPosition) > 5)
+            /// <summary>第一次看到它停在場外的時間（排程器的秒數）。</summary>
+            internal double Since;
+            /// <summary>這次停放已經記過「沒有隱藏」的日誌。</summary>
+            internal bool Reported;
+            /// <summary>這次停放已經補過停放約 1 秒後的隱藏。</summary>
+            internal bool Rehidden;
+        }
+
+        private void RehideIfParked(string key, SimActor actor, Dictionary<SimActor, ParkWatch> parked)
+        {
+            if (actor == null)
                 return;
+            if (!actor.IsActive || Vector2.Distance(actor.Pos, Scene.ParkedPosition) > 5)
+            {
+                // 繁中服分支（2026-12-19，問題 17）：離開停放點（出場）或已經不在了，下次停放重新記錄。
+                parked.Remove(actor);
+                return;
+            }
+            var now = Scheduler.ElapsedSeconds;
+            if (!parked.TryGetValue(actor, out var watch))
+                parked[actor] = watch = new ParkWatch { Since = now };
             var native = actor.Entity.Native;
             if (native.DrawObject.IsNull())
                 return;
             var flags = (ulong)native.RenderFlags.Get();
-            if ((flags & HiddenDrawFlag) != 0)
+            if ((flags & HiddenDrawFlag) == 0)
+            {
+                actor.Entity.DisableDraw();
+                if (!watch.Reported)
+                {
+                    watch.Reported = true;
+                    _host.LogVerbose($"停放在場外的「{key}」沒有隱藏（繪製旗標 0x{flags:X}），再隱藏一次。");
+                }
                 return;
-            actor.Entity.DisableDraw();
-            if (reported.Add(actor))
-                _host.LogVerbose($"停放在場外的「{key}」沒有隱藏（繪製旗標 0x{flags:X}），再隱藏一次。");
+            }
+            if (!watch.Rehidden && now - watch.Since >= ParkRehideDelay)
+            {
+                watch.Rehidden = true;
+                actor.Entity.DisableDraw();
+            }
         }
 
         /// <summary>
@@ -450,15 +490,43 @@ namespace Simulant.Content.U5a.Presets
             }, enemyList, maxHp));
 
         /// <summary>首領出場：移到位置、顯示；targetable 為 true 時可以選中並列入敵人列表。</summary>
+        /// <remarks>
+        /// 繁中服分支（2026-12-19，問題 17）：原本只設可否選中，列入敵人列表靠共用規則（沒有指定時，可以選中過一次就列入）。
+        /// <see cref="HideBoss"/> 改成會移出敵人列表，所以這裡要明確列回（經由 <see cref="SetBossTargetable"/>）；
+        /// targetable 為 false 時不動敵人列表，之後可以選中時再用 SetBossTargetable 列回。
+        /// </remarks>
         protected static void ShowBoss(SimActor boss, Vector2 position, float heading, bool targetable = true)
         {
             if (boss == null || !boss.IsActive)
                 return;
             Scene.Reveal(boss, position, heading);
-            boss.SetTargetable(targetable);
+            SetBossTargetable(boss, targetable);
         }
 
-        /// <summary>首領離場：不可選中、隱藏、停到場外。</summary>
+        /// <summary>
+        /// 首領可否選中；可以選中時同時列入敵人列表。不可選中時不動敵人列表（共用規則：已經列入的留在列表）。
+        /// 繁中服分支（2026-12-19，問題 17）新增：被 <see cref="HideBoss"/> 移出敵人列表的首領，重新可以選中時要靠這裡列回，
+        /// 所以會被 HideBoss 隱藏過的首領，可以選中一律用這個，不要直接 SetTargetable(true)。
+        /// </summary>
+        protected static void SetBossTargetable(SimActor boss, bool targetable)
+        {
+            if (boss == null || !boss.IsActive)
+                return;
+            boss.SetTargetable(targetable);
+            if (targetable)
+                SetEnemyListed(boss, true);
+        }
+
+        /// <summary>首領離場：不可選中、隱藏、停到場外，並移出敵人列表。</summary>
+        /// <remarks>
+        /// 繁中服分支（2026-12-19，問題 17：使用者回報活水之手、至尊亞歷山大停在場外很遠的地方，敵人列表上卻一直有它們）：
+        /// 共用的敵人列表規則（SimEntityManager，原作者的設計，不改）是沒有指定的實體可以選中過一次就一直列著，直到血量歸零或明確移出。
+        /// 原本這裡只隱藏、停到場外，所以 P1 結束時還有血的活水之手、P3 結尾剩 1 血的至尊亞歷山大之後一直留在列表
+        /// 〔記錄檔：活水之手 P1 +66.70 被刪除；至尊亞歷山大 P3 +285.32 隱藏、P4 +49.52 刪除〕。
+        /// 改成離場時移出（做法同原作者絕伊甸 P1 首領離場）；使用者決定暫時消失（例如時空潛行）也一樣移出〔自訂〕，
+        /// 再出場而且可以選中時由 <see cref="ShowBoss"/>、<see cref="SetBossTargetable"/> 列回。
+        /// 停到場外後再隱藏一次（<see cref="ParkActor"/>；使用者也回報看到遠處的模型）。
+        /// </remarks>
         protected static void HideBoss(SimActor boss)
         {
             if (boss == null || !boss.IsActive)
@@ -466,7 +534,34 @@ namespace Simulant.Content.U5a.Presets
             boss.StopCasting();
             boss.FollowTopEnmity = EnmityFollowMode.Disabled;
             Scene.Conceal(boss);
-            boss.ActorSetPos(new Vector3(Scene.ParkedPosition, 0), 0);
+            SetEnemyListed(boss, false);
+            ParkActor(boss);
+        }
+
+        /// <summary>
+        /// 移到場外的停放點，移過去之後再 DisableDraw 一次。繁中服分支（2026-12-19，問題 17）：原本只在移動前隱藏
+        /// （Scene.Conceal），使用者回報看到停在遠處的模型；停放後約 1 秒還會由 <see cref="KeepParkedActorsHidden"/> 再補一次。
+        /// </summary>
+        protected static void ParkActor(SimActor actor)
+        {
+            actor.ActorSetPos(new Vector3(Scene.ParkedPosition, 0), 0);
+            actor.Entity.DisableDraw();
+        }
+
+        /// <summary>
+        /// 設定是否列在敵人列表（繁中服分支 2026-12-19，問題 17）。實體管理已經不接受操作時（停止模擬，或生成失敗後只允許清理）
+        /// SetEnemyListVisibility 會丟 InvalidOperationException。正常停止時排程器先關閉，時間軸的節點不會再執行，這裡只是保險，
+        /// 不讓這種時候的首領離場中斷節點。
+        /// </summary>
+        private static void SetEnemyListed(SimActor actor, bool listed)
+        {
+            try
+            {
+                actor.SetEnemyListVisibility(listed);
+            }
+            catch (InvalidOperationException)
+            {
+            }
         }
 
         /// <summary>讓輔助施法者到指定位置（播放瞬間的特效前先同步位置與面向）。</summary>

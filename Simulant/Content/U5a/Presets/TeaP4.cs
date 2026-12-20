@@ -398,7 +398,8 @@ namespace Simulant.Content.U5a.Presets
                 var boss = Boss();
                 if (boss == null || !boss.IsActive)
                     return;
-                boss.SetTargetable(true);
+                // 繁中服分支（2026-12-19，問題 17）：改用 SetBossTargetable，可以選中時明確列入敵人列表（和其他首領一致）。
+                SetBossTargetable(boss, true);
                 Engage(boss);
                 StartHealth(boss);
             }, "完美亞歷山大可選中");

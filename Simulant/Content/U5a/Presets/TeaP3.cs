@@ -712,7 +712,8 @@ namespace Simulant.Content.U5a.Presets
                 var ap = Ap;
                 if (ap == null || !ap.IsActive)
                     return;
-                ap.SetTargetable(true);
+                // 繁中服分支（2026-12-19，問題 17）：可以選中時列回敵人列表（+13.15 消失時被 HideBoss 移出）。
+                SetBossTargetable(ap, true);
                 Engage(ap);
             }, "至尊亞歷山大可選中");
         }
@@ -2178,13 +2179,14 @@ namespace Simulant.Content.U5a.Presets
             {
                 var cc = Cc;
                 var ap = Ap;
+                // 繁中服分支（2026-12-19，問題 17）：可以選中時列回敵人列表（之前消失時被 HideBoss 移出，+213.61、+213.85 出現時不可選中）。
                 if (cc != null && cc.IsActive)
                 {
-                    cc.SetTargetable(true);
+                    SetBossTargetable(cc, true);
                     Engage(cc);
                 }
                 if (ap != null && ap.IsActive)
-                    ap.SetTargetable(true);
+                    SetBossTargetable(ap, true);
                 // 〔記錄檔〕場地效果 3 號播放 8／保存 4（原作者標「北側超大亞歷山大」）。
                 MapEffect(3, 8, 4);
             }, "CC、至尊亞歷山大可選中");
@@ -2205,7 +2207,8 @@ namespace Simulant.Content.U5a.Presets
                 var bj = Bj;
                 if (bj != null && bj.IsActive)
                 {
-                    bj.SetTargetable(true);
+                    // 繁中服分支（2026-12-19，問題 17）：可以選中時列回敵人列表（之前消失時被 HideBoss 移出）。
+                    SetBossTargetable(bj, true);
                     Engage(bj);
                 }
                 // 審查修正（2026-12-16）：〔記錄檔〕CC 先倒（+228.09）、BJ 後倒，模擬隊員先打 CC。

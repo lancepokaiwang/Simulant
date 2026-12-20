@@ -198,13 +198,14 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>機制實體離場：停止讀條、隱藏、停到場外。不碰仇恨設定（機制實體不一定能跟隨一仇）。</summary>
+        /// <remarks>繁中服分支（2026-12-19，問題 17）：停放改用 ParkActor（移過去之後再隱藏一次，同 HideBoss）。</remarks>
         protected static void HideMechanic(SimActor actor)
         {
             if (actor == null || !actor.IsActive)
                 return;
             actor.StopCasting();
             Scene.Conceal(actor);
-            actor.ActorSetPos(new Vector3(Scene.ParkedPosition, 0), 0);
+            ParkActor(actor);
         }
 
         /// <summary>

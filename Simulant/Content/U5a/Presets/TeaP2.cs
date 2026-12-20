@@ -122,7 +122,9 @@ namespace Simulant.Content.U5a.Presets
                 Mechanic(RageKeys[1], Scene.LiquidRageBase, Scene.LiquidRageName),
                 Mechanic(RageKeys[2], Scene.LiquidRageBase, Scene.LiquidRageName),
                 Mechanic(PrisonKey, Scene.IcePrisonBase, Scene.IcePrisonName),
-                Mechanic(ShieldKey, Scene.PlasmaShieldBase, Scene.PlasmaShieldName, Scene.PlasmaShieldHp, enemyList: true));
+                // 繁中服分支（2026-12-19，問題 17）：原本生成時就列入敵人列表（enemyList: true），出場前停在場外的期間（全程是 P1 開場起）
+                // 也一直列著。改成出場時由 ShowBoss(…, targetable: true) 列入、消失時由 HideBoss 移出（被打破後血量歸零也不列）。
+                Mechanic(ShieldKey, Scene.PlasmaShieldBase, Scene.PlasmaShieldName, Scene.PlasmaShieldHp));
 
         // ── 每輪的狀態 ──
 
@@ -279,10 +281,11 @@ namespace Simulant.Content.U5a.Presets
             var t = new SimTimeline();
             t.At(0, SetupScene, SetupPrefix + "P2 場地、音樂與首領");
             t.At(0, Opening, "正義飛踢");
+            // 繁中服分支（2026-12-19，問題 17）：改用 SetBossTargetable（可以選中時同時列入敵人列表），取代本類別私有的 SetTargetable。
             t.At(BossesTargetable, () =>
             {
-                SetTargetable(Brute, !_bruteDown);
-                SetTargetable(Cruise, !_cruiseDown);
+                SetBossTargetable(Brute, !_bruteDown);
+                SetBossTargetable(Cruise, !_cruiseDown);
             }, "首領可以選中");
             t.At(FirstAutoAttack, () => Poll(AutoAttackInterval, AutoAttacks, "首領普攻"), SetupPrefix + "首領普攻");
             foreach (var move in BruteJusticeMoves)
@@ -501,12 +504,6 @@ namespace Simulant.Content.U5a.Presets
                 // 串接時零點前的節點（BeforeMainTimeline）不執行：殘暴正義號的臺詞由 P1 的收尾播放，巡航驅逐者的出現動作延到零點（記錄檔 −0.04）。
                 Play(Cruise, AppearTimeline);
             }
-        }
-
-        private static void SetTargetable(SimActor boss, bool targetable)
-        {
-            if (boss != null && boss.IsActive)
-                boss.SetTargetable(targetable);
         }
 
         private void CastByBrute(ActionId action, float seconds)
