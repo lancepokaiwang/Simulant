@@ -2,8 +2,11 @@ using Simulant.Content.U5a.Data;
 using Simulant.Simulation.Geometry;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using Xunit;
 using static Simulant.Content.U5a.Data.TeaP4Data;
 
@@ -193,12 +196,17 @@ namespace Simulant.Tests
                 var spot = AlphaSpot(role, safe, layout);
                 Assert.True(InsideArena(spot));
                 // 隨機偏移之內，以及行動命令踏步的整段路線上（繁中服分支（2026-12-19）議題 12：不管選項都會踏步，第二道命令的踏步和十字同時），
-                // 都不在三道十字裡。
-                var step = MotionStepTarget(spot);
-                var path = Enumerable.Range(0, 5).Select(i => Vector2.Lerp(spot, step, i / 4f));
-                foreach (var point in path.SelectMany(center => Around(center, AlphaJitter)))
-                    foreach (var clone in AlphaCrossOrder(safe))
-                        Assert.False(cross.Contains(point, ClonePosition(clone), CloneHeading(clone)), $"{role} 的 {point} 在 {clone} 的十字裡");
+                // 都不在三道十字裡。審查後踏步改從隊員現在的位置（偏移圈內任一點）出發、往中心 1 米再回來（MotionStepOrigin），
+                // 所以每個起點各自算踏出去的點，沿整段路線取樣，再多留 0.05 米。
+                foreach (var origin in Around(spot, AlphaJitter / 2).Concat(Around(spot, AlphaJitter)))
+                {
+                    Assert.Equal(origin, MotionStepOrigin(origin, spot));
+                    var step = MotionStepTarget(origin);
+                    var path = Enumerable.Range(0, 5).Select(i => Vector2.Lerp(origin, step, i / 4f));
+                    foreach (var point in path.SelectMany(center => Around(center, 0.05f)))
+                        foreach (var clone in AlphaCrossOrder(safe))
+                            Assert.False(cross.Contains(point, ClonePosition(clone), CloneHeading(clone)), $"{role} 從 {origin} 踏步時的 {point} 在 {clone} 的十字裡");
+                }
             }
 
             // 污名（30 米）打不到其他人。
@@ -225,6 +233,23 @@ namespace Simulant.Tests
             AssertNear(new Vector2(100, 87), MotionStepTarget(new Vector2(100, 86)), 0.001f);
             // 離中心 3 米內時往北。
             AssertNear(new Vector2(101, 99), MotionStepTarget(new Vector2(101, 100)), 0.001f);
+        }
+
+        [Fact]
+        public void Motion_step_starts_where_the_member_stands()
+        {
+            // 繁中服分支（2026-12-19）議題 12 審查後：同一職責的隊員站在各自的隨機偏移上，踏步從那裡出發、回到那裡，不會收到同一點。
+            var home = VerdictCrowdSpot;
+            var a = home + new Vector2(0.5f, 0);
+            var b = home + new Vector2(-0.3f, 0.3f);
+            Assert.Equal(a, MotionStepOrigin(a, home));
+            Assert.Equal(b, MotionStepOrigin(b, home));
+            Assert.NotEqual(MotionStepTarget(MotionStepOrigin(a, home)), MotionStepTarget(MotionStepOrigin(b, home)));
+            // 還在路上（離站位超過 1 米）時照舊從站位出發。
+            Assert.Equal(home, MotionStepOrigin(home + new Vector2(0, 3), home));
+            // 最大的隨機偏移（終審判決集合點 0.6 米、α 0.45 米）都在範圍內。
+            Assert.True(MotionStepOriginRadius > 0.6f);
+            Assert.True(MotionStepOriginRadius > AlphaJitter);
         }
 
         [Fact]
@@ -334,6 +359,73 @@ namespace Simulant.Tests
             Assert.Contains("轉身了（90 度）", CommandFailureText(false, new CommandObservation { Activity = CommandActivity.Turned, Turn = (float)(Math.PI / 2) }));
             Assert.StartsWith("行動命令時沒有動作", CommandFailureText(true, new CommandObservation()));
             Assert.StartsWith("靜止命令時移動了（0.20 米）", LegacyCommandFailureText(false, 0.2f));
+            Assert.Contains("判定前 0.25 秒內", text);
+
+            // 繁中服分支（2026-12-19）議題 12 審查後：練習者本人有判定延遲時，說明看的是畫面上判定前哪一段時間（使用者那一場延遲 0.569 秒）。
+            var motionLagged = CommandFailureText(true, new CommandObservation(), 0.569);
+            Assert.Contains("判定延遲 0.57 秒", motionLagged);
+            Assert.Contains("判定前 0.57～1.07 秒", motionLagged);
+            Assert.Contains("提早 0.57 秒", motionLagged);
+            var stillLagged = CommandFailureText(false, still, 0.569);
+            Assert.StartsWith("靜止命令時移動了（0.35 米）", stillLagged);
+            Assert.Contains("判定前 0.57～0.82 秒", stillLagged);
+            Assert.Contains("停下來", stillLagged);
+            Assert.Contains("判定前 0.57～0.82 秒", LegacyCommandFailureText(false, 0.2f, 0.569));
+            // 沒有延遲（模擬隊員、示範替身）時不加。
+            Assert.DoesNotContain("判定延遲", text);
+            Assert.DoesNotContain("判定延遲", CommandFailureText(true, new CommandObservation(), 0.001));
+            Assert.DoesNotContain("判定延遲", LegacyCommandFailureText(true, null));
+        }
+
+        [Fact]
+        public void Legacy_motion_rule_names_stay_for_old_replays()
+        {
+            // 繁中服分支（2026-12-19）議題 12 審查後：舊重播檔的 O 行、OV 行記著「MotionRule Record」，還原時用 TypeDescriptor 的轉換器
+            // 把名稱轉回列舉（SimPresetBase.SetRecordedProperty）。名稱改了，舊重播會在沒有人發現的情況下改用新的照攻略判定。
+            Assert.Equal(new[] { "Record", "Guide" }, Enum.GetNames(typeof(TeaP4MotionRule)));
+            var converter = TypeDescriptor.GetConverter(typeof(TeaP4MotionRule));
+            Assert.Equal(TeaP4MotionRule.Record, converter.ConvertFromInvariantString("Record"));
+            Assert.Equal(TeaP4MotionRule.Guide, converter.ConvertFromInvariantString("Guide"));
+            Assert.Equal("Record", converter.ConvertToInvariantString(TeaP4MotionRule.Record));
+        }
+
+        [Fact]
+        public void Legacy_motion_rule_property_stays_restorable()
+        {
+            // TeaP4 依賴遊戲記憶體，沒有連結進測試專案，不能用反射；改讀原始碼確認舊重播檔還原用的屬性還在：
+            // 名稱 MotionRule、型別 TeaP4MotionRule、有 ReplayLegacyOption 標記、有 setter（SimPresetBase.ApplyLegacyRecordedOptions 的條件），
+            // 而且沒有 SimOption 標記（有的話會出現在介面、被新的紀錄記下）。
+            var source = File.ReadAllText(FindRepositoryFile("Simulant", "Content", "U5a", "Presets", "TeaP4.cs"));
+            var declaration = new Regex(@"((?:\[[^\]\r\n]*\]\s*)*)internal\s+TeaP4MotionRule\s+MotionRule\s*\{\s*set\b");
+            var matches = declaration.Matches(source);
+            Assert.Single(matches.Cast<Match>());
+            var attributes = matches[0].Groups[1].Value;
+            Assert.Contains("[ReplayLegacyOption]", attributes);
+            Assert.DoesNotContain("SimOption", attributes);
+            Assert.DoesNotContain("nameof(MotionRule)", source);
+        }
+
+        /// <summary>
+        /// 往上找版本庫裡的檔案（測試在版本庫的建置輸出裡執行；CI 也一樣）。xUnit 可能把測試組件複製到暫存資料夾執行（Assembly.Location 在暫存區），
+        /// 所以從組件原本的位置（CodeBase）、應用程式的基底資料夾和目前資料夾各往上找。
+        /// </summary>
+        private static string FindRepositoryFile(params string[] parts)
+        {
+            var relative = Path.Combine(parts);
+            var starts = new List<string> { AppDomain.CurrentDomain.BaseDirectory, Directory.GetCurrentDirectory() };
+            var codeBase = typeof(TeaP4DataTests).Assembly.CodeBase;
+            if (Uri.TryCreate(codeBase, UriKind.Absolute, out var uri) && uri.IsFile)
+                starts.Insert(0, Path.GetDirectoryName(uri.LocalPath));
+            foreach (var start in starts.Where(start => !string.IsNullOrEmpty(start)))
+            {
+                for (var directory = new DirectoryInfo(start); directory != null; directory = directory.Parent)
+                {
+                    var candidate = Path.Combine(directory.FullName, relative);
+                    if (File.Exists(candidate))
+                        return candidate;
+                }
+            }
+            throw new FileNotFoundException("往上找不到版本庫裡的檔案。", relative);
         }
 
         [Fact]
@@ -379,8 +471,11 @@ namespace Simulant.Tests
             // 踏步在判定那一刻還在走（每秒 6 米），而且在行動命令的判定窗內開始。
             Assert.True(MotionStepLead < MotionStepPath / 6.0);
             Assert.True(MotionStepLead < MotionCommandWindow);
-            // 目標時間夠長，不會開衝刺：共用程式預估路程是距離÷每秒 6 米＋每個轉折 0.2 秒＋0.2 秒（站位隨機偏移最多 0.6 米）。
+            // 目標時間夠長，不會開衝刺：共用程式預估路程是距離÷每秒 6 米＋每個轉折 0.2 秒＋0.2 秒
+            // （踏步從現在的位置出發，路程就是 4 米；0.6 米是餘裕）。
             Assert.True(MotionStepLead + MotionStepArrive >= (MotionStepPath + 0.6) / 6.0 + 0.2 * 4 + 0.2);
+            // 終審判決第一道是行動命令時，踏步（最晚目標時間）在強制移動前走完，強制移動從各自的位置出發（ForcedMarch 用現在的位置）。
+            Assert.True(VerdictCommand1At + MotionStepArrive < VerdictMarchAt);
             // α第二道命令的踏步晚於連帶神判，重罰組不會被帶進分攤圈；第一道的踏步在污名之前走完。
             Assert.True(AlphaCommand2At - MotionStepLead > AlphaSolidarityAt);
             Assert.True(AlphaCommand1At - MotionStepLead + MotionStepPath / 6.0 + 1 < AlphaDefamationAt);

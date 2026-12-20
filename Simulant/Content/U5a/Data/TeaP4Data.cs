@@ -393,6 +393,22 @@ namespace Simulant.Content.U5a.Data
             return home + direction * MotionStep;
         }
 
+        /// <summary>
+        /// 隊員現在的位置離站位多遠以內時，從現在的位置踏步〔自訂〕：站位的隨機偏移最大 0.6 米（終審判決的集合點），再留 0.4 米。
+        /// </summary>
+        internal const float MotionStepOriginRadius = 1.0f;
+
+        /// <summary>
+        /// 行動命令踏步的起點，也是踏完回去站著的點。
+        /// 繁中服分支（2026-12-19）議題 12 審查後修正：原本從站位 home 出發、回到 home，但 home 沒有隨機偏移（零容差），
+        /// 同一職責的隊員（終審判決的橘色與紫色各 3 人、α的重罰 3 人與連帶加無 4 人）踏一次就收到同一點，看起來疊成一個人；
+        /// 終審判決第一道是行動命令時，同色 3 人還會從同一點走強制移動（ForcedMarch 用現在的位置算方向與終點）。
+        /// 改成從現在的位置出發、回到原處（原地踏步，保留隨機偏移）。現在的位置離站位超過 <see cref="MotionStepOriginRadius"/>
+        /// （還在路上，照理不會發生）時照舊從站位出發，免得踏完停在半路。
+        /// </summary>
+        internal static Vector2 MotionStepOrigin(Vector2 current, Vector2 home)
+            => Vector2.Distance(current, home) <= MotionStepOriginRadius ? current : home;
+
         // ── 行動命令與靜止命令的判定（繁中服分支（2026-12-19）新增，議題 12：使用者決定「照攻略」）──
         // 〔攻略：灰機、MR、CGW、Elemental〕行動命令：判定那一刻要在動，移動、跳、轉動角色、讀條都算（讀完到下一個 GCD 之間不算）；
         // 靜止命令：判定那一刻要完全不動，移動、跳、轉身、讀條、用技能、普攻都算動（「坦克和近戰要收刀或取消選中首領」）。
@@ -402,6 +418,20 @@ namespace Simulant.Content.U5a.Data
         // 所以可能是遊戲看判定前一小段時間，也可能只是記錄的時間差〔推論〕。行動命令的判定窗取 0.5 秒（〔自訂〕），
         // 練習者本人再往前移判定延遲（和其他機制的判定位置相同）；只在判定前 1 秒跳過、沒有判定延遲的話，模擬器會判失敗（比記錄嚴）。
         // 〔記錄檔〕靜止命令是瞬間判定：判定前 1.47 秒普攻、判定後 0.40 秒出手的人都沒有陣亡，判定時還在移動的人陣亡。
+
+        /// <summary>
+        /// 舊版選項「行動命令的判定」的值（繁中服分支新增）。
+        /// 繁中服分支（2026-12-19）議題 12：選項改成 <see cref="TeaP4CommandRule"/>（屬性 CommandRule，預設照攻略），這個列舉只供舊重播檔還原
+        /// （見 TeaP4.MotionRule）。重播檔的 O 行、OV 行記的是名稱（「MotionRule Record」），所以不要改名；
+        /// 審查後從 TeaP4.cs 搬到這裡（TeaP4.cs 沒有連結進測試專案），單元測試檢查名稱和轉換。
+        /// </summary>
+        internal enum TeaP4MotionRule
+        {
+            /// <summary>舊的「照記錄」（現在的「寬鬆」）：行動命令站著也通過，只有靜止命令會讓還在移動的人陣亡。</summary>
+            Record,
+            /// <summary>舊的「照攻略」：只看水平移動，行動命令判定時沒在移動也會陣亡。</summary>
+            Guide,
+        }
 
         /// <summary>「行動／靜止命令的判定」選項（繁中服分支（2026-12-19）新增，議題 12）。</summary>
         internal enum TeaP4CommandRule
@@ -572,11 +602,14 @@ namespace Simulant.Content.U5a.Data
         internal static bool CommandFailed(bool motion, CommandActivity activity)
             => motion ? (activity & MotionActivities) == CommandActivity.None : activity != CommandActivity.None;
 
-        /// <summary>照攻略判定失敗時的原因（陣亡訊息用，說清楚是哪一種動作）。</summary>
-        internal static string CommandFailureText(bool motion, CommandObservation observation)
+        /// <summary>
+        /// 照攻略判定失敗時的原因（陣亡訊息用，說清楚是哪一種動作）。lag 是練習者本人的判定延遲（其他人 0），見 <see cref="CommandLagNote"/>。
+        /// </summary>
+        internal static string CommandFailureText(bool motion, CommandObservation observation, double lag = 0)
         {
             if (motion)
-                return FormattableString.Invariant($"行動命令時沒有動作（判定前 {MotionCommandWindow:0.##} 秒內沒有移動、跳、轉身或讀條）。");
+                return FormattableString.Invariant($"行動命令時沒有動作（判定前 {MotionCommandWindow:0.##} 秒內沒有移動、跳、轉身或讀條）。")
+                    + CommandLagNote(true, MotionCommandWindow, lag);
 
             var parts = new List<string>();
             var activity = observation.Activity;
@@ -592,13 +625,35 @@ namespace Simulant.Content.U5a.Data
                 parts.Add("使用了技能");
             if ((activity & CommandActivity.AutoAttacked) != 0)
                 parts.Add("普攻（自動攻擊）出手了");
-            return parts.Count == 0 ? "靜止命令時有動作。" : "靜止命令時" + string.Join("、", parts) + "。";
+            // 繁中服分支（2026-12-19）議題 12 審查後：靜止命令也寫出判定窗，並補上判定延遲的說明。
+            return (parts.Count == 0 ? "靜止命令時有動作" : "靜止命令時" + string.Join("、", parts))
+                + FormattableString.Invariant($"（判定前 {StillnessCommandWindow:0.##} 秒內）。")
+                + CommandLagNote(false, StillnessCommandWindow, lag);
         }
 
-        /// <summary>舊版（寬鬆）判定失敗時的原因。</summary>
-        internal static string LegacyCommandFailureText(bool motion, float? distance)
-            => motion ? "行動命令時沒有移動（舊版判定只看水平移動）。"
-                : FormattableString.Invariant($"靜止命令時移動了（{distance ?? 0:0.00} 米）。");
+        /// <summary>
+        /// 練習者本人有判定延遲時，陣亡訊息補一句實際看的時段（繁中服分支（2026-12-19）議題 12 審查後新增）：
+        /// 位置用往回取延遲的判定位置，讀條與出手紀錄的時段也往前移延遲（TeaP4.ObserveCommandSlot），
+        /// 所以看的是畫面上判定前 lag～lag＋window 秒，不是畫面上的判定那一刻。只看訊息的話，練習者會以為在畫面上判定前一點點才動也算。
+        /// 延遲不到 0.005 秒（模擬隊員、示範替身、沒有延遲）時不加。
+        /// </summary>
+        internal static string CommandLagNote(bool motion, double window, double lag)
+        {
+            if (!(lag >= 0.005))
+                return string.Empty;
+            return FormattableString.Invariant($"含判定延遲 {lag:0.00} 秒：看的是你畫面上判定前 {lag:0.00}～{lag + window:0.00} 秒這段時間，")
+                + (motion ? FormattableString.Invariant($"動作要比畫面上的判定提早 {lag:0.00} 秒。")
+                    : FormattableString.Invariant($"要比畫面上的判定提早 {lag:0.00} 秒停下來。"));
+        }
+
+        /// <summary>
+        /// 舊版（寬鬆）判定失敗時的原因。lag 是練習者本人的判定延遲（舊版判定一樣用往回取延遲的判定位置）；
+        /// 繁中服分支（2026-12-19）議題 12 審查後補上判定延遲的說明（重播只比判定名稱、結果和位子，原因文字改了不影響重播比對）。
+        /// </summary>
+        internal static string LegacyCommandFailureText(bool motion, float? distance, double lag = 0)
+            => (motion ? "行動命令時沒有移動（舊版判定只看水平移動）。"
+                : FormattableString.Invariant($"靜止命令時移動了（{distance ?? 0:0.00} 米）。"))
+                + CommandLagNote(motion, LegacyMotionWindow, lag);
 
         internal static string AlphaRoleName(AlphaRole role)
         {

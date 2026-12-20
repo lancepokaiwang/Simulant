@@ -21,18 +21,7 @@ using SharedGroupInstance = Simulant.Game.FFCS.Client.LayoutEngine.Group.SharedG
 
 namespace Simulant.Content.U5a.Presets
 {
-    /// <summary>
-    /// 舊版選項「行動命令的判定」的值（繁中服分支新增）。
-    /// 繁中服分支（2026-12-19）議題 12：選項改成 TeaP4Data.TeaP4CommandRule（屬性 CommandRule，預設照攻略），這個列舉只供舊重播檔還原
-    /// （見 TeaP4.MotionRule）。重播檔記的是名稱（Record、Guide），不要改名。
-    /// </summary>
-    internal enum TeaP4MotionRule
-    {
-        /// <summary>舊的「照記錄」（現在的「寬鬆」）：行動命令站著也通過，只有靜止命令會讓還在移動的人陣亡。</summary>
-        Record,
-        /// <summary>舊的「照攻略」：只看水平移動，行動命令判定時沒在移動也會陣亡。</summary>
-        Guide,
-    }
+    // 繁中服分支（2026-12-19）議題 12 審查後：舊選項的列舉 TeaP4MotionRule 搬到 TeaP4Data（測試專案連結得到，單元測試保護名稱）。
 
     /// <summary>
     /// 絕亞 P4（完美亞歷山大）完整（繁中服分支新增，2026-12-16）：從 P3→P4 的轉場到時間牢獄讀完（時間切）。
@@ -167,6 +156,7 @@ namespace Simulant.Content.U5a.Presets
         /// 舊版的「行動命令的判定」（tc 版本到 2026-12-19 為止的選項 MotionRule），只供舊重播檔還原（繁中服分支（2026-12-19），議題 12）：
         /// 舊紀錄都記著這個值（照記錄 Record／照攻略 Guide），重播時照當時的判定（舊的照記錄＝現在的寬鬆），不套用新的照攻略，
         /// 隊員死活才會和當時相同。沒有 SimOption 標記，不會出現在介面，也不會被新的紀錄記下；一般練習時一定是 null。
+        /// 屬性名稱、只有 setter、ReplayLegacyOption 標記都不能改（重播檔記的是「MotionRule Record」），單元測試讀這個檔案檢查。
         /// </summary>
         [ReplayLegacyOption]
         internal TeaP4MotionRule MotionRule { set => _legacyMotionRule = value; }
@@ -660,7 +650,7 @@ namespace Simulant.Content.U5a.Presets
         ///   靜止命令判定前 4 秒呼叫 SimActor.HoldStill，判定前 1.5 秒到判定後 0.5 秒不出手、不轉身、不閒晃（原本只有選照攻略時才踏步，也沒有停手）。
         /// · 判定照選項（見 TeaP4Data.CommandJudging）：照攻略時取樣判定窗內的位置、高度、面向與讀條，練習者本人另外查出手紀錄
         ///   （見 <see cref="ObserveCommandSlot"/>）；寬鬆與舊重播檔照舊版（判定前 0.25 秒記下水平位置，判定時比較）。
-        /// home 是模擬隊員的站位（踏步的起點與終點），holdUntil 是踏步後站到幾秒。
+        /// home 是模擬隊員的站位（隊員現在的位置離它太遠時才當踏步的起點與終點，見 TeaP4Data.MotionStepOrigin），holdUntil 是踏步後站到幾秒。
         /// 這些節點都在各「從哪裡開始」段落的開頭之後，不用「設定：」節點；取樣與停手的時段到期自動結束，停止模擬或跳轉時不必另外收拾。
         /// </summary>
         private void AddCommandCheck(SimTimeline timeline, double at, Func<bool> motion, string name, Func<int, Vector2> home, double holdUntil)
@@ -697,16 +687,18 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 行動命令：模擬隊員從站位往中心踏 1 米、走回來、再踏出去、再走回來（約 4 米、0.7 秒），判定前 0.3 秒出發，判定那一刻一定在走。
+        /// 行動命令：模擬隊員原地往中心踏 1 米、走回來、再踏出去、再走回來（約 4 米、0.7 秒），判定前 0.3 秒出發，判定那一刻一定在走。
+        /// 繁中服分支（2026-12-19）議題 12 審查後修正：起點與終點改成隊員現在的位置（TeaP4Data.MotionStepOrigin），保留站位的隨機偏移；
+        /// 原本用 home（沒有偏移、零容差），同一職責的隊員踏一次就疊在同一點。
         /// 練習者本人（示範模式以外）與已陣亡的人不受指揮（MoveVia 的規則）。
         /// </summary>
         private void StepForMotion(double at, Func<int, Vector2> home, double holdUntil)
         {
             for (var slot = 0; slot < Scene.Party.Count; slot++)
             {
-                var from = home(slot);
-                var step = MotionStepTarget(from);
-                MoveVia(slot, from, new[] { step, from, step }, at + MotionStepArrive, Math.Max(at + MotionStepArrive + 0.1, holdUntil));
+                var origin = IsAlive(slot) ? MotionStepOrigin(Member(slot).Pos, home(slot)) : home(slot);
+                var step = MotionStepTarget(origin);
+                MoveVia(slot, origin, new[] { step, origin, step }, at + MotionStepArrive, Math.Max(at + MotionStepArrive + 0.1, holdUntil));
             }
         }
 
@@ -773,6 +765,8 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 照攻略判定一個位子在判定窗內有沒有動（繁中服分支（2026-12-19）新增，議題 12）。
         /// 判定窗：行動命令判定前 0.5 秒、靜止命令判定前 0.25 秒到判定時（TeaP4Data.MotionCommandWindow、StillnessCommandWindow）。
+        /// 判定時用實際的判定時間 judgedAt（審查後修正：排程的節點只會晚到，判定節點補的最後一筆和 Poll 跨過判定時間的那一筆
+        /// 都晚於 watch.At 幾毫秒，上限只用 watch.At 會把它們丟掉，判定窗實際提早約 0.05 秒結束）。
         /// · 位置、高度、面向：用判定窗內每 0.05 秒的取樣（SimActor.JudgementPosition3D、JudgementHeading；
         ///   練習者本人本來就往前取判定延遲那麼久，和其他機制的判定位置一樣）。
         /// · 讀條：取樣當下的 Entity.CastingActionId。練習者本人的讀條沒有延遲補償，所以判定窗往前移判定延遲（EntityManager.SelfJudgementAdvance）。
@@ -780,21 +774,22 @@ namespace Simulant.Content.U5a.Presets
         ///   讀條、技能、普攻（重播時是重播檔的 LA 行；SimScene.LocalPlayerActedBetween 的說明）。
         /// · 模擬隊員與示範替身只看位置、高度、面向、讀條：它們的瞬發技能查不到，改由 HoldStill 保證靜止命令前後不出手。
         /// </summary>
-        private CommandObservation ObserveCommandSlot(int slot, bool motion, CommandWatch watch, List<string> notes)
+        private CommandObservation ObserveCommandSlot(int slot, bool motion, CommandWatch watch, double judgedAt, List<string> notes)
         {
             var window = motion ? MotionCommandWindow : StillnessCommandWindow;
-            var practicer = slot == Self && !IsSimulated(slot);
-            var lag = practicer ? Scene.EntityManager.SelfJudgementAdvance : 0;
+            var practicer = IsCommandPracticer(slot);
+            var lag = CommandLag(slot);
             const double slack = 1e-3;
+            var end = Math.Max(watch.At, judgedAt);
             var from = watch.At - window - slack;
-            var to = watch.At + slack;
+            var to = end + slack;
             var samples = watch.Samples[slot];
             var positions = samples.Where(sample => sample.T >= from && sample.T <= to).Select(sample => sample.Sample).ToArray();
             var extra = samples.Any(sample => sample.Casting && sample.T >= from - lag && sample.T <= to - lag)
                 ? CommandActivity.Casting : CommandActivity.None;
             if (practicer)
             {
-                var records = Scene.LocalPlayerActionsBetween(Origin + watch.At - window - lag, Origin + watch.At - lag);
+                var records = Scene.LocalPlayerActionsBetween(Origin + watch.At - window - lag, Origin + end - lag);
                 foreach (var record in records)
                 {
                     if (record.Kind == LocalPlayerActionKind.Cast)
@@ -809,6 +804,15 @@ namespace Simulant.Content.U5a.Presets
             }
             return ObserveCommand(positions, extra);
         }
+
+        /// <summary>是不是練習者本人（示範模式以外；一般紀錄的重播也算，見 SimScene.LocalPlayerActedBetween）。</summary>
+        private bool IsCommandPracticer(int slot) => slot == Self && !IsSimulated(slot);
+
+        /// <summary>
+        /// 判定延遲：練習者本人是 EntityManager.SelfJudgementAdvance（重播時是紀錄的延遲），其他人 0。
+        /// 判定窗往前移這麼久，陣亡訊息也照這個值說明（TeaP4Data.CommandLagNote）。
+        /// </summary>
+        private double CommandLag(int slot) => IsCommandPracticer(slot) ? Scene.EntityManager.SelfJudgementAdvance : 0;
 
         private static string DescribeObservation(CommandObservation observation)
         {
@@ -828,11 +832,14 @@ namespace Simulant.Content.U5a.Presets
             var judging = Judging;
             if (watch != null && !watch.Closed)
             {
-                // 判定那一刻再取一次，最後一筆一定落在判定時。
+                // 判定那一刻再取一次。繁中服分支（2026-12-19）議題 12 審查後更正：節點只會晚到（排程以毫秒進位等待，通常晚 1～16 毫秒），
+                // 這一筆的時間常常晚於 watch.At；判定窗的上限改用下面的 judgedAt（實際的判定時間），這一筆才會算進判定。
                 if (judging == CommandJudging.Guide)
                     SampleCommand(watch);
                 watch.Closed = true;
             }
+            // 在補取樣之後才讀時間，補的那一筆一定不晚於它。
+            var judgedAt = Now;
             if (judging == CommandJudging.Guide && watch == null)
             {
                 // 照理不會發生（開始取樣的節點在判定前 1.55 秒，各段落都從更早開始）；沒有取樣就不判定，免得全員被當成沒動。
@@ -853,9 +860,10 @@ namespace Simulant.Content.U5a.Presets
                 string reason;
                 if (judging == CommandJudging.Guide)
                 {
-                    var observation = ObserveCommandSlot(slot, motion, watch, notes);
+                    var observation = ObserveCommandSlot(slot, motion, watch, judgedAt, notes);
                     failed = CommandFailed(motion, observation.Activity);
-                    reason = failed ? CommandFailureText(motion, observation) : null;
+                    // 繁中服分支（2026-12-19）議題 12 審查後：練習者本人的陣亡訊息說明判定延遲讓判定窗往前移多少。
+                    reason = failed ? CommandFailureText(motion, observation, CommandLag(slot)) : null;
                     summary.Add($"{Roles[slot]} {DescribeObservation(observation)}{(failed ? "（失敗）" : string.Empty)}");
                 }
                 else
@@ -864,7 +872,7 @@ namespace Simulant.Content.U5a.Presets
                     float? distance = _motionSample[slot].HasValue
                         ? Vector2.Distance(_motionSample[slot].Value, actor.JudgementPosition) : (float?)null;
                     failed = LegacyCommandFailed(motion, judging == CommandJudging.LegacyGuide, distance);
-                    reason = failed ? LegacyCommandFailureText(motion, distance) : null;
+                    reason = failed ? LegacyCommandFailureText(motion, distance, CommandLag(slot)) : null;
                 }
                 if (!failed)
                 {
