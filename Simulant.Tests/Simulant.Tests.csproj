@@ -39,6 +39,11 @@
 		<EmbeddedResource Include="..\docs\更新紀錄.md" LogicalName="Simulant.Docs.Changelog.md" Link="Linked\Changelog.md" />
 		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
+		<!-- 絕亞依輸出扣血 -->
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageData.cs" Link="Linked\TeaDamageData.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageDataP4.cs" Link="Linked\TeaDamageDataP4.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageShare.cs" Link="Linked\TeaDamageShare.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaSchedule.cs" Link="Linked\TeaSchedule.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingMath.cs" Link="Linked\IncomingMath.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\ShieldLedger.cs" Link="Linked\ShieldLedger.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingPlan.cs" Link="Linked\IncomingPlan.cs" />
@@ -139,6 +144,21 @@
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduledAction.cs" Link="Linked\SimScheduledAction.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimTimeline.cs" Link="Linked\SimTimeline.cs" />
 		<Compile Include="..\Simulant\Simulation\Mechanics\SimMechanicFailedException.cs" Link="Linked\SimMechanicFailedException.cs" />
+		<!-- 絕亞 P1 -->
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaP1Data.cs" Link="Linked\TeaP1Data.cs" />
+		<!-- 絕亞首領傷害（P1） -->
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingTypes.cs" Link="Linked\TeaIncomingTypes.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingData.cs" Link="Linked\TeaIncomingData.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingChoice.cs" Link="Linked\TeaIncomingChoice.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingDuty.cs" Link="Linked\TeaIncomingDuty.cs" />
+		<!-- 絕亞 P4 -->
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaP4Data.cs" Link="Linked\TeaP4Data.cs" />
+		<!-- 絕亞 P3 -->
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaP3Data.cs" Link="Linked\TeaP3Data.cs" />
+		<!-- 絕亞 P2 -->
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaP2Data.cs" Link="Linked\TeaP2Data.cs" />
+		<!-- 絕亞的技能與狀態編號（首領傷害的呼叫點測試用；沒有 using，可以直接連結） -->
+		<Compile Include="..\Simulant\Content\U5a\Enums.cs" Link="Linked\U5aEnums.cs" />
 		<Compile Include="..\Simulant\Core\Latency\RoundTripMatcher.cs" Link="Linked\RoundTripMatcher.cs" />
 		<Compile Include="..\Simulant\Core\Latency\LatencyDiagnostics.cs" Link="Linked\LatencyDiagnostics.cs" />
 		<Compile Include="..\Simulant\Core\Latency\LatencyMath.cs" Link="Linked\LatencyMath.cs" />
