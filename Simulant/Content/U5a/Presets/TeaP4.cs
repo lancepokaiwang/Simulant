@@ -123,7 +123,13 @@ namespace Simulant.Content.U5a.Presets
             "推論或自訂的部分：命令的判定窗（行動 0.5 秒、靜止 0.25 秒）與門檻（移動 0.1 米、高度 0.1 米、轉向約 3 度）、瞬發技能與普攻不算行動命令的動作、強制移動用 5 秒走 20 米的直線近似、碰到橘色誘導的距離（1 米）、" +
             "誓約神判的距離（強制接近 5 米內、禁止接近 30 米以上）、拜火聖禮的內徑（6 米）、α的安全分身只在北偏東或北偏西、十字的順序、" +
             "β分散時依月環位置旋轉站位、β的分攤版（記錄是分散）、神聖大審判走的格子、時間牢獄格子的順序（照攻略固定，記錄那一場不同）、點名都是隨機。\n" +
-            "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用；β分攤版的影子也照分散版走），首領普攻的傷害沒有計算（只用來判定誅罰後有沒有換坦）。";
+            // 繁中服分支（2026-12-19）：首領傷害（實驗性，見 TeaPreset.Incoming.cs），說明跟著改（原本寫首領普攻的傷害沒有計算）。
+            "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用；β分攤版的影子也照分散版走）；" +
+            "沒勾選「首領傷害」時首領各招與普攻的傷害沒有計算（普攻只用來判定誅罰後有沒有換坦）。\n\n" +
+            "勾選「首領傷害」（實驗性，尚未實測）時，首領每一招照 FF Logs 通關紀錄的比例扣血，假隊友照「假隊友配置」那一場開減傷、上盾、補血。" +
+            "處理成功的人才扣（分攤照人數分，失誤站進分攤的人也分走一份），失誤被打到的人照上面的判定處罰、不另外扣；" +
+            "首領普攻扣一仇（誅罰後沒換坦的先照上面的規則陣亡）；誅罰只扣目標，要開無敵或重減傷；正義之躍是分身出的，首領身上的雪仇等減傷不算。" +
+            "誓約神判在 P4 幾乎沒有傷害，不扣。打倒完美亞歷山大時首領傷害跟著結束。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -141,6 +147,9 @@ namespace Simulant.Content.U5a.Presets
                 "記錄檔裡行動命令時多數人在跳或在走，但也有人判定時已落地仍通過，所以行動命令看判定前 0.5 秒內有沒有動（推論）。" +
                 "寬鬆是舊版的判定：行動命令一律通過，靜止命令只看判定前 0.25 秒有沒有走動。模擬隊員兩種都會在行動命令時踏步、在靜止命令前後停手。"),
             DamageOption(),
+            // 繁中服分支（2026-12-19）：首領傷害（實驗性，見 TeaPreset.Incoming.cs）；單獨練習 P4 也能用，全程由最上層決定。
+            IncomingOption(),
+            IncomingLineupOption(),
             new ComboBoxOption<AlphaLayout>(nameof(AlphaGroups), "未來觀測α的分組", AlphaLayout.Record, new Map<AlphaLayout>
             {
                 [AlphaLayout.Record] = "照記錄（從南邊看重罰在西）",
@@ -173,6 +182,17 @@ namespace Simulant.Content.U5a.Presets
         protected override IReadOnlyList<(string Name, double At)> Sections => SectionList;
 
         internal override double EmbedDuration => PrisonHitAt;
+
+        // ── 首領傷害（繁中服分支，2026-12-19，見 TeaPreset.Incoming.cs）──
+        // 勾選時假隊友的職業與血量上限固定成選到的那一組；沒勾選時回傳 null，行為不變（同 TeaP1）。
+        protected override IReadOnlyList<AutoRole> PartyRoles => IncomingPartyRoles();
+        protected override IReadOnlyList<uint> PartyMaxHp => IncomingPartyMaxHp();
+
+        /// <summary>
+        /// 首領傷害的主要首領：完美亞歷山大（P4 沒有第二個首領）。計畫裡首領方的減傷（雪仇、牽制、昏亂）放在它身上；
+        /// 分身出的正義之躍只讀分身身上的（見 IncomingHit：P4 不是 P3，其他敵人不合併計畫的對象）。
+        /// </summary>
+        protected override SimActor IncomingBoss => Boss();
 
         // ── 每輪的隨機結果 ──
         private VerdictRole[] _verdict = new VerdictRole[PartySize];
@@ -321,6 +341,13 @@ namespace Simulant.Content.U5a.Presets
         private void Defeated()
         {
             _health?.Stop(report: true);
+            // 繁中服分支（2026-12-19）：首領傷害在打倒首領時結束。P4 是最後一個階段，FinishPhase（單獨練習的 Complete、全程的 Complete）
+            // 都不會停止模擬，不關的話假隊友的計畫會繼續放、繼續補血。單獨練習與全程都關（StopIncoming，不是只在單獨練習時關的 StopIncomingOnEnd）。
+            // 繁中服分支（2026-12-20，審查修正）：執行緒。這裡由 TeaBossHealth 歸零時呼叫，兩條路都在副本的排程器上，和時間軸同一條執行緒：
+            // 自動扣血是 Poll（Scheduler.ScheduleAfter）；練習者的直接命中由 SimEntityManager 排進副本那一邊的排程器才呼叫 PlayerDamageApplied
+            // （SimEntityManager.Actions.cs「排進副本那一邊的排程器」；SimSession 讓副本的 SimEntityManager 和預設共用同一個排程器）。所以 StopIncoming 不會和計畫、補血、首領傷害同時執行；
+            // 本來就在這裡的 PlayDeath、FinishPhase 也靠同一件事。
+            StopIncoming();
             var boss = Boss();
             if (boss != null && boss.IsActive)
             {
@@ -372,6 +399,10 @@ namespace Simulant.Content.U5a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
+            // 繁中服分支（2026-12-19）：首領傷害的 P4 段落在第 0 秒的「設定：」節點開始（從後面的段落開始時在開始的那一刻執行，起點之前的計畫不放）；
+            // 全程串接時接續 P3（換段落，護盾與假補師延續）。不能放在 BeforeMainTimeline（全程會在 P3 中途就執行它）。沒勾選時不加節點，行為不變。
+            if (IncomingActive)
+                Setup(timeline, 0, () => StartIncoming(TeaIncomingSegment.P4, TeaIncomingChoice.Cut(TeaIncomingSegment.P4, StartSectionTime)), "首領傷害：P4 開始");
             AddTransition(timeline);
             AddAutoAttacks(timeline);
             AddVerdict(timeline);
@@ -433,8 +464,10 @@ namespace Simulant.Content.U5a.Presets
                     var boss = Boss();
                     if (boss != null && boss.IsActive && boss.Entity.IsTargetable)
                     {
-                        AutoAttack(boss, ActionId.未命名_4A8B);
+                        var target = AutoAttack(boss, ActionId.未命名_4A8B);
                         CheckSwapAfterBuster(boss);
+                        // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事。先判誅罰後有沒有換坦（沒換的已陣亡、不再扣），再扣一仇的血。
+                        IncomingAutoAttack(boss, ActionId.未命名_4A8B, target);
                     }
                 }, "完美亞歷山大普攻");
         }
@@ -442,7 +475,8 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 誅罰後沒有換坦：首領的普攻打到身上還有誅罰的物理受傷加重的坦克就陣亡〔攻略：灰機「誅罰後換 T」〕（規則 2：普攻是物理〔推論〕）。
         /// 只看誅罰給的那一次（30 秒），不看正義之躍、連帶神判給的短物理受傷加重（記錄檔裡普攻打到那些坦克沒有陣亡）。
-        /// 繁中服分支（2026-12-19，稽核後使用者決定「當然要」）。普攻的傷害本身目前沒有計算（只有演出）。
+        /// 繁中服分支（2026-12-19，稽核後使用者決定「當然要」）。普攻的傷害：勾選首領傷害時，這裡判定完再由 AddAutoAttacks 扣一仇的血
+        /// （繁中服分支，2026-12-19）；沒勾選時只有演出。
         /// </summary>
         private void CheckSwapAfterBuster(SimActor boss)
         {
@@ -1054,7 +1088,9 @@ namespace Simulant.Content.U5a.Presets
                 foreach (var slot in targets)
                     Scene.TargetEffect(ActionId.重罰神判, slot, new[] { Member(slot) });
                 // 〔記錄檔〕重罰是單體，身上已有連帶給的魔法受傷加重的人陣亡（那一場 MT、D2、D4）。
-                ApplyHits("重罰神判", HitKind.Magic, Boss(), SentenceStatus, targets, new Dictionary<int, string>(), new Dictionary<int, string>());
+                // 繁中服分支（2026-12-19）：首領傷害（三人各自單體），沒勾選時不做事。
+                ApplyHits("重罰神判", HitKind.Magic, Boss(), SentenceStatus, targets, new Dictionary<int, string>(), new Dictionary<int, string>(),
+                    SingleIncoming(ActionId.重罰神判, targets));
                 SelfEffect(CloneAt(AlphaClones, _alphaSafe), IssuedCommand(_alphaMotion2));
             }, "重罰神判、第二道命令（分身）");
             for (var i = 0; i < AlphaCrossAt.Length; i++)
@@ -1357,6 +1393,8 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void OnStop()
         {
+            // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；串接在全程裡時不關（全程的 OnStop 最後關），同 TeaP1。
+            StopIncomingOnEnd();
             base.OnStop();
             // 停止模擬時實體由模擬本身回收（回收中途有機制沒清乾淨時提前刪除會丟例外），這裡只讓排好的動作作廢、放掉參照。
             _shadowRound++;
@@ -1438,7 +1476,7 @@ namespace Simulant.Content.U5a.Presets
             var tanks = new[] { 0, 1 }.Where(IsAlive).ToArray();
             var zone = StackZone(name, ActionId.加重誅罰_4893, target, PunishmentStackRadius, Math.Max(1, Math.Min(2, tanks.Length)), tanks);
             // 〔推論〕非坦克進來分攤：記錄檔沒有樣本，當成一般的失誤。
-            zone.Allowed = IsTank;
+            zone.Rule.Allowed = IsTank;
             zone.WrongReason = "非坦克吃到加重誅罰（坦克分攤）。";
             RunZones("加重誅罰", HitKind.Magic, Boss(), NoStatus, new[] { zone });
         }
@@ -1458,7 +1496,8 @@ namespace Simulant.Content.U5a.Presets
             // 規則 3：非坦克吃到誅罰（坦克死刑）直接陣亡；被波及的另一位坦克照一般失誤處理。誅罰是物理〔推論〕（附加的是物理受傷加重）。
             var lethal = hit.Where(slot => !IsTank(slot)).ToDictionary(slot => slot, slot => "非坦克吃到誅罰（坦克死刑）。");
             var wrong = hit.Where(slot => IsTank(slot) && slot != target).ToDictionary(slot => slot, slot => "被誅罰波及。");
-            ApplyHits(name, HitKind.Physical, boss, BusterStatus, hit, wrong, lethal);
+            // 繁中服分支（2026-12-19）：首領傷害只扣誅罰的目標（被波及的另一位坦克是失誤、非坦克陣亡，照上面處罰），沒勾選時不做事。
+            ApplyHits(name, HitKind.Physical, boss, BusterStatus, hit, wrong, lethal, SingleIncoming(ActionId.誅罰, target));
             _busterVulnerable = target;
             _busterVulnerableUntil = Now + PunishmentVulnerabilitySeconds;
         }
@@ -1684,7 +1723,8 @@ namespace Simulant.Content.U5a.Presets
                 // 〔記錄檔〕正義之躍帶落點、面向跳躍的方向，0.93 秒後才移到落點，面向不變。
                 CloneJump(clone, (uint)ActionId.正義之躍, center, HeadingTo(ClonePosition(jumper), center), hit.Select(Member).ToArray());
                 var wrong = hit.Where(slot => slot != target).ToDictionary(slot => slot, slot => $"被跳向 {Roles[target]} 的正義之躍波及。");
-                ApplyHits("正義之躍", HitKind.Physical, clone, JumpStatus, hit, wrong, new Dictionary<int, string>());
+                // 繁中服分支（2026-12-19）：首領傷害只扣被跳的人（被波及的是失誤），出招的是分身（讀分身身上的狀態），沒勾選時不做事。
+                ApplyHits("正義之躍", HitKind.Physical, clone, JumpStatus, hit, wrong, new Dictionary<int, string>(), SingleIncoming(ActionId.正義之躍, target));
             }
             _host.LogSim("正義之躍：" + string.Join("、", BetaJumpers.Select((jumper, i) =>
                 $"{CloneName(jumper)}→{(_jumpTarget[i] >= 0 ? Roles[_jumpTarget[i]] : "（沒有目標）")}")) + $"；拜火聖禮由{CloneName(_donutJumper)}放。");
@@ -2458,25 +2498,29 @@ namespace Simulant.Content.U5a.Presets
 
         private static string KindName(HitKind kind) => kind == HitKind.Magic ? "魔法受傷加重" : "物理受傷加重";
 
-        /// <summary>一個以隊員為中心的範圍（分散、分攤）。</summary>
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：首領傷害的單體命中組（重罰神判、誅罰、正義之躍：只扣 slots 裡的人，各自單吃），交給 ApplyHits。
+        /// 招式不在 TeaP4Data.IncomingAbilities 裡、或 slots 沒有人時是空的。
+        /// </summary>
+        private static IReadOnlyList<IncomingHitGroup> SingleIncoming(ActionId action, params int[] slots)
+            => IncomingGroups(new[] { ((uint)action, slots, false) });
+
+        /// <summary>
+        /// 一個以隊員為中心的範圍（分散、分攤）。
+        /// 繁中服分支（2026-12-20，審查修正）：判定規則（招式、可以被打到的人、最少人數、一人吃／少人致死、是否分攤）搬到 TeaP4Data.ZoneRule，
+        /// 由 TeaP4Data.ResolveZoneHits 判定（純函式，單元測試直接測）；這裡留演出、失誤訊息與應該在裡面的人。
+        /// </summary>
         private sealed class Zone
         {
             internal AreaMechanic Area;
-            internal int Owner;
-            /// <summary>可以被打到的人；其他人被打到是失誤。null 表示誰都可以（分攤）。</summary>
-            internal Func<int, bool> Allowed;
+            internal ZoneRule Rule;
+            internal int Owner => Rule.Owner;
+            /// <summary>不該被打到的人被打到時的訊息；null 用「被{名稱}打到。」。</summary>
             internal string WrongReason;
-            /// <summary>分攤至少要幾人（0 為不限）與應該在裡面的人。</summary>
-            internal int Minimum;
+            /// <summary>分攤應該在裡面的人（人數不足時回報沒進來的人）。</summary>
             internal int[] Expected = new int[0];
-            /// <summary>只有中心的人自己吃時發動的懲罰全場技能（群體斷罪→逃逸之罪）；null 為沒有。</summary>
-            internal ActionId? SoloPenalty;
-            /// <summary>
-            /// 吃的人數少於這個數時，吃到的人全部陣亡（規則 3，傷害遠超過血量）；0 為不判。繁中服分支（2026-12-19，稽核）：
-            /// 連帶神判（共約 8.6 萬〔攻略：灰機〕）一人吃；株連（共約 30～33 萬〔攻略：灰機〕，〔FF Logs〕全員分攤時非坦克每人未減傷仍約 3.9 萬，
-            /// 已超過非坦克的血量約 2.9 萬）少任何一人〔推論〕。
-            /// </summary>
-            internal int LethalBelow;
+            /// <summary>只有中心的人自己吃時發動的懲罰全場技能（群體斷罪→逃逸之罪，TeaP4Data.StackRule）；null 為沒有。</summary>
+            internal ActionId? SoloPenalty => Rule.SoloPenalty ? ActionId.逃逸之罪 : (ActionId?)null;
         }
 
         private Zone SpreadZone(string name, ActionId action, int owner, float radius)
@@ -2486,8 +2530,7 @@ namespace Simulant.Content.U5a.Presets
             return new Zone
             {
                 Area = area,
-                Owner = owner,
-                Allowed = slot => slot == owner,
+                Rule = SpreadRule((uint)action, owner),
                 WrongReason = $"被 {Roles[owner]} 的{name}打到。",
             };
         }
@@ -2496,10 +2539,9 @@ namespace Simulant.Content.U5a.Presets
         {
             var area = new AreaMechanic(name, ActionArea.Circle(radius), centerSlot: owner) { FailureSeverity = MechanicFailureSeverity.Warning };
             area.Visual = visual ?? (result => Scene.TargetEffect(action, owner, result.HitActors));
-            // 繁中服分支（2026-12-18，使用者決定照攻略）：〔攻略：灰機〕群體斷罪只有一人吃時發動逃逸之罪（全場＋傷害降低），那個人陣亡。
-            var solo = action == ActionId.群體斷罪 ? ActionId.逃逸之罪 : (ActionId?)null;
-            var lethalBelow = action == ActionId.連帶神判 ? 2 : action == ActionId.株连 ? minimum : 0;
-            return new Zone { Area = area, Owner = owner, Minimum = minimum, Expected = expected, SoloPenalty = solo, LethalBelow = lethalBelow };
+            // 繁中服分支（2026-12-18，使用者決定照攻略）：〔攻略：灰機〕群體斷罪只有一人吃時發動逃逸之罪（全場＋傷害降低），那個人陣亡；
+            // 連帶神判一人吃、株連少任何一人吃，吃到的人陣亡（2026-12-19，稽核）。規則與理由在 TeaP4Data.StackRule（2026-12-20 搬過去）。
+            return new Zone { Area = area, Rule = StackRule((uint)action, owner, minimum), Expected = expected };
         }
 
         /// <summary>同一刻結算的一組範圍：先全部判定、播放演出，再一次處理命中（同時被兩個範圍打到也算失誤）。</summary>
@@ -2516,60 +2558,26 @@ namespace Simulant.Content.U5a.Presets
         private void ResolveZones(string name, HitKind kind, SimActor source, (StatusId Status, float Seconds)[] statuses, Zone[] zones,
             MechanicResult result)
         {
-            var hits = new Dictionary<int, int>();
-            var wrong = new Dictionary<int, string>();
-            var lethal = new Dictionary<int, string>();
-            var penalties = new List<ActionId>();
+            // 繁中服分支（2026-12-20，審查修正）：誰失誤、誰陣亡、首領傷害的命中組由 TeaP4Data.ResolveZoneHits 判定（純函式，單元測試用情境直接測）；
+            // 這裡組訊息、回報沒進分攤的人。判定的順序、訊息與回報的順序同原本。
+            var participants = new int[zones.Length][];
             for (var i = 0; i < zones.Length && i < result.Children.Count; i++)
+                if (!result.Children[i].Skipped)
+                    participants[i] = result.Children[i].Participants.Select(member => member.Slot).ToArray();
+            var outcome = ResolveZoneHits(zones.Select(zone => zone.Rule).ToArray(), participants);
+            foreach (var index in outcome.ShortZones)
             {
-                var child = result.Children[i];
-                if (child.Skipped)
-                    continue;
-                var zone = zones[i];
-                var slots = child.Participants.Select(member => member.Slot).ToArray();
-                foreach (var slot in slots)
-                {
-                    hits[slot] = hits.TryGetValue(slot, out var count) ? count + 1 : 1;
-                    if (zone.Allowed != null && !zone.Allowed(slot) && !wrong.ContainsKey(slot))
-                        wrong[slot] = zone.WrongReason ?? $"被{name}打到。";
-                }
-                if (zone.SoloPenalty != null && zone.Minimum >= 2 && slots.Length == 1)
-                {
-                    // 一人吃：那個人陣亡（規則 3）〔推論：灰機寫分攤共約 8.5 萬，一人吃遠超過血量〕，另外發動懲罰全場技能〔攻略：灰機〕。
-                    lethal[slots[0]] = $"{Roles[zone.Owner]} 的{name}只有一人吃（需要 {zone.Minimum} 人），發動{zone.SoloPenalty}（全場傷害＋傷害降低）。";
-                    penalties.Add(zone.SoloPenalty.Value);
-                    var absent = zone.Expected.Where(IsAlive).Except(slots).ToArray();
-                    if (absent.Length != 0)
-                        Report(MechanicError.Rule(name, absent, $"沒有進 {Roles[zone.Owner]} 的分攤。").WithAttribution(absent));
-                    continue;
-                }
-                if (zone.LethalBelow > 0 && slots.Length < zone.LethalBelow)
-                {
-                    foreach (var slot in slots)
-                        lethal[slot] = $"{Roles[zone.Owner]} 的{name}只有 {slots.Length} 人吃（需要 {zone.Minimum} 人），傷害遠超過血量。";
-                    var absent = zone.Expected.Where(IsAlive).Except(slots).ToArray();
-                    if (absent.Length != 0)
-                        Report(MechanicError.Rule(name, absent, $"沒有進 {Roles[zone.Owner]} 的分攤。").WithAttribution(absent));
-                    continue;
-                }
-                if (zone.Minimum > 0 && slots.Length < zone.Minimum)
-                {
-                    var reason = $"{Roles[zone.Owner]} 的{name}人數不足：需要至少 {zone.Minimum} 人，實際 {slots.Length} 人。";
-                    foreach (var slot in slots)
-                        if (!wrong.ContainsKey(slot))
-                            wrong[slot] = reason;
-                    var absent = zone.Expected.Where(IsAlive).Except(slots).ToArray();
-                    if (absent.Length != 0)
-                        Report(MechanicError.Rule(name, absent, $"沒有進 {Roles[zone.Owner]} 的分攤。").WithAttribution(absent));
-                }
+                var zone = zones[index];
+                var absent = zone.Expected.Where(IsAlive).Except(participants[index]).ToArray();
+                if (absent.Length != 0)
+                    Report(MechanicError.Rule(name, absent, $"沒有進 {Roles[zone.Owner]} 的分攤。").WithAttribution(absent));
             }
-            foreach (var pair in hits.Where(pair => pair.Value > 1).ToArray())
-                if (!wrong.ContainsKey(pair.Key))
-                    wrong[pair.Key] = $"同時被兩個{name}打到。";
+            var wrong = outcome.Wrong.ToDictionary(pair => pair.Key, pair => ZoneFaultText(name, zones, participants, pair.Value));
+            var lethal = outcome.Lethal.ToDictionary(pair => pair.Key, pair => ZoneFaultText(name, zones, participants, pair.Value));
             // 逃逸之罪和群體斷罪同時結算〔推論〕：只有結算前就有魔法受傷加重的人會被逃逸之罪打死。
             var vulnerableBefore = new HashSet<int>(AliveSlots.Where(slot => HasTypedVulnerability(slot, HitKind.Magic)));
-            ApplyHits(name, kind, source, statuses, hits.Keys.ToArray(), wrong, lethal);
-            foreach (var penalty in penalties)
+            ApplyHits(name, kind, source, statuses, outcome.Hit, wrong, lethal, outcome.Incoming);
+            foreach (var penalty in outcome.PenaltyZones.Select(index => zones[index].SoloPenalty.Value))
             {
                 var everyone = AliveSlots.ToArray();
                 if (source != null)
@@ -2579,13 +2587,37 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
+        /// <summary>範圍判定的失誤訊息（TeaP4Data.ZoneFault → 原本 ResolveZones 的文字）。</summary>
+        private string ZoneFaultText(string name, Zone[] zones, int[][] participants, (ZoneFault Fault, int Zone) fault)
+        {
+            if (fault.Fault == ZoneFault.Double)
+                return $"同時被兩個{name}打到。";
+            var zone = zones[fault.Zone];
+            var count = participants[fault.Zone].Length;
+            switch (fault.Fault)
+            {
+                case ZoneFault.NotAllowed:
+                    return zone.WrongReason ?? $"被{name}打到。";
+                case ZoneFault.Solo:
+                    // 一人吃：那個人陣亡（規則 3）〔推論：灰機寫分攤共約 8.5 萬，一人吃遠超過血量〕，另外發動懲罰全場技能〔攻略：灰機〕。
+                    return $"{Roles[zone.Owner]} 的{name}只有一人吃（需要 {zone.Rule.Minimum} 人），發動{zone.SoloPenalty}（全場傷害＋傷害降低）。";
+                case ZoneFault.TooFew:
+                    return $"{Roles[zone.Owner]} 的{name}只有 {count} 人吃（需要 {zone.Rule.Minimum} 人），傷害遠超過血量。";
+                default:
+                    return $"{Roles[zone.Owner]} 的{name}人數不足：需要至少 {zone.Rule.Minimum} 人，實際 {count} 人。";
+            }
+        }
+
         /// <summary>
         /// 處理一次命中：lethal 裡的人直接陣亡（規則 3）；身上已有同種受傷加重的人陣亡（規則 2）；wrong 裡的人第一次被打到，
         /// 附加同種受傷加重（至少 10 秒）與傷害降低。其他被打到的人附加這個技能本來的狀態（〔記錄檔〕各技能附加的受傷加重）。
         /// 關閉「失誤致死」時照原作者的行為：致命的中斷模擬，非致命的只提示。
+        /// 繁中服分支（2026-12-19）：incoming 是首領傷害的命中組（TeaP4Data.IncomingGroups、<see cref="SingleIncoming"/>），勾選首領傷害時
+        /// 判定完、附加狀態前交給 JudgeHits 扣血：處理成功的人扣，wrong、lethal 裡的人照處罰不扣，這一下陣亡的人不扣也不算分攤人數
+        /// （見 TeaP4Data.IncomingTakes、TakesIncoming、SharesIncoming）。沒勾選或 incoming 是 null 時不做事，行為不變。
         /// </summary>
         private void ApplyHits(string name, HitKind kind, SimActor source, (StatusId Status, float Seconds)[] statuses,
-            IEnumerable<int> hit, IDictionary<int, string> wrong, IDictionary<int, string> lethal)
+            IEnumerable<int> hit, IDictionary<int, string> wrong, IDictionary<int, string> lethal, IReadOnlyList<IncomingHitGroup> incoming = null)
         {
             var slots = hit.Distinct().Where(IsAlive).ToArray();
             var deaths = new List<int>();
@@ -2614,6 +2646,15 @@ namespace Simulant.Content.U5a.Presets
             }
             if (!DeathOnFailure && deaths.Count != 0)
                 throw new SimMechanicFailedException(name, "有人受到致命傷害。", alreadyReported: true);
+
+            // 繁中服分支（2026-12-19）：首領傷害（實驗性），沒勾選時不做事。附加狀態前扣（這一招自己給的狀態不影響這一招的傷害，同 JudgeHits）。
+            // 繁中服分支（2026-12-20，審查修正）：每一組要扣誰、分攤算幾人由 TeaP4Data.IncomingTakes 決定（純函式），結果同原本。
+            if (incoming != null && IncomingActive)
+            {
+                var mistaken = new HashSet<int>(wrong.Keys.Concat(lethal.Keys));
+                foreach (var take in IncomingTakes(incoming, mistaken, deaths, IsAlive))
+                    JudgeHits(take.Sharers, slot => true, slot => take.Takers.Contains(slot), null, (ActionId)take.Id, source, take.Shared);
+            }
 
             var vulnerability = kind == HitKind.Magic ? StatusId.魔法受傷加重 : StatusId.物理受傷加重;
             foreach (var slot in slots.Except(deaths))

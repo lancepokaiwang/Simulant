@@ -5839,6 +5839,10 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 配置 A 的 P4（P4 零點 → 戰鬥結束）：那一場 375.64 秒（分段對齊：錨點 282.34 → 279.41、308.68 → 302.72、327.80 → 327.87）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
+        /// 加重誅罰的坦克配合〔自訂〕：第 2 次加重誅罰：紀錄是 ST 單吃，MT 借用第 1 次自己分攤時的狀態 9、演出 5、治療 8。
+        /// 加重誅罰的坦克配合〔自訂〕：第 2 次加重誅罰：ST 的死鬥往後移 0.80 秒。
+        /// 加重誅罰的坦克配合〔自訂〕：第 3 次加重誅罰：紀錄是 MT 單吃，ST 借用第 1 次自己分攤時的狀態 2、演出 2、治療 9。
+        /// 陣亡的空窗〔推論〕：ST 陣亡 277.40～282.62：全體狀態 1、全體治療 1。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝完美亞歷山大、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 35 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -6171,9 +6175,19 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(255.35, 2, 3, 836, 15.0f, 0), // H1 → H2 狀態 836（Aspected Helios）
                 new PlannedStatus(255.48, 2, 0, 836, 15.0f, 0), // H1 → MT 狀態 836（Aspected Helios）
                 new PlannedStatus(256.11, 3, 1, 2607, 30.0f, 0, 4640), // H2 → ST 均衡診斷
-                new PlannedStatus(265.46, 1, 1, 409, 10.0f, 0), // ST → ST 死鬥
+                new PlannedStatus(259.41, 3, 0, 2607, 30.0f, 0, 5081), // H2 → MT 均衡診斷（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(265.20, 0, 0, 1191, 20.0f, 0), // MT → MT 鐵壁（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(265.60, 2, 0, 3892, 30.0f, 0), // H1 → MT 建築神之塔（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(265.87, 0, 0, 747, 15.0f, 0), // MT → MT 暗影牆（等級 80）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(266.26, 1, 1, 409, 10.0f, 0), // ST → ST 死鬥（原本 265.46 起 10.0 秒；蓋住第 2 次誅罰後 1 秒〔自訂〕）
+                new PlannedStatus(266.85, 3, 0, 2618, 15.0f, 0), // H2 → MT 堅角清汁（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(267.25, 2, 0, 1889, 30.0f, 0), // H1 → MT 天星交錯（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(267.56, 0, 0, 746, 10.0f, 0), // MT → MT 棄明投暗（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(269.88, 1, 0, 1858, 6.0f, 0), // ST → MT 原初的勇猛（對象）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(270.81, 0, 0, 1178, 7.0f, 0, 11592), // MT → MT 至黑之夜（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(274.90, 1, 1, 735, 1.4f, 0), // ST → ST 原初的直覺（等級 80）
                 new PlannedStatus(277.45, 3, 0, 2609, 30.0f, 0, 4330), // H2 → MT 均衡預後
+                new PlannedStatus(277.45, 3, 1, 2609, 30.0f, 0, 4366), // H2 → ST 均衡預後（ST 在紀錄裡 277.40～282.62 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(277.45, 3, 2, 2609, 30.0f, 0), // H2 → H1 均衡預後
                 new PlannedStatus(277.45, 3, 3, 2609, 30.0f, 0), // H2 → H2 均衡預後
                 new PlannedStatus(277.45, 3, 4, 2609, 30.0f, 0), // H2 → D1 均衡預後
@@ -6259,6 +6273,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(297.50, 7, -1, 1203, 10.0f, 0), // D4 → 首領 昏亂
                 new PlannedStatus(305.44, 2, 0, 1889, 30.0f, 0, 7772), // H1 → MT 天星交錯
                 new PlannedStatus(305.62, 0, 0, 810, 4.9f, 0), // MT → MT 行屍走肉
+                new PlannedStatus(306.77, 1, 1, 89, 15.0f, 0), // ST → ST 復仇（等級 80）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(307.48, 1, 1, 1191, 20.0f, 0), // ST → ST 鐵壁（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(308.86, 0, 0, 1178, 7.0f, 0, 11592), // MT → MT 至黑之夜
                 new PlannedStatus(310.52, 0, 0, 811, 5.0f, 0), // MT → MT 死而不僵
                 new PlannedStatus(313.32, 3, 0, 2619, 15.0f, 0), // H2 → MT 寄生清汁
@@ -6506,8 +6522,13 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(256.64, 7, 7514, 7), // D4 技能 7514（Vercure）
                 new PlannedCast(258.96, 0, 3643, -1), // MT 技能 3643（Carve and Spit）
                 new PlannedCast(259.36, 6, 16192, -1), // D3 技能 16192（Double Standard Finish）
+                new PlannedCast(259.41, 3, 24291, 0), // H2 均衡診斷
                 new PlannedCast(260.96, 1, 37, -1), // ST 技能 37（Maim）
-                new PlannedCast(265.46, 1, 43, 1), // ST 死鬥
+                new PlannedCast(264.58, 0, 7531, 0), // MT 鐵壁
+                new PlannedCast(264.98, 2, 37025, 0), // H1 建築神之塔
+                new PlannedCast(265.24, 0, 3636, 0), // MT 暗影牆
+                new PlannedCast(266.26, 1, 43, 1), // ST 死鬥
+                new PlannedCast(266.94, 0, 3634, 0), // MT 棄明投暗
                 new PlannedCast(271.16, 1, 42, -1), // ST 技能 42（Storm's Path）
                 new PlannedCast(273.25, 0, 3632, -1), // MT 技能 3632（Souleater）
                 new PlannedCast(274.28, 1, 3551, 1), // ST 原初的直覺
@@ -6542,6 +6563,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(305.44, 2, 16556, 0), // H1 技能 16556（Celestial Intersection）
                 new PlannedCast(305.62, 0, 3638, 0), // MT 行屍走肉
                 new PlannedCast(305.97, 1, 45, -1), // ST 技能 45（Storm's Eye）
+                new PlannedCast(306.15, 1, 44, 1), // ST 復仇
+                new PlannedCast(306.86, 1, 7531, 1), // ST 鐵壁
                 new PlannedCast(309.93, 0, 3632, -1), // MT 技能 3632（Souleater）
                 new PlannedCast(311.05, 1, 37, -1), // ST 技能 37（Maim）
                 new PlannedCast(312.65, 3, 24303, 0), // H2 寄生清汁
@@ -7314,17 +7337,26 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(267.33, 2, 2, 1281, true, 1000836),
                 new PlannedHeal(267.33, 2, 7, 1279, true, 1000836),
                 new PlannedHeal(268.62, 3, 1, 1568, true, 1002604),
+                new PlannedHeal(269.65, 3, 0, 1725, true, 1002604),
                 new PlannedHeal(269.78, 2, 5, 1311, true, 1000836),
                 new PlannedHeal(269.78, 2, 6, 2071, true, 1000836),
                 new PlannedHeal(269.87, 2, 0, 1331, true, 1000836),
                 new PlannedHeal(269.87, 2, 3, 2079, true, 1000836),
+                new PlannedHeal(270.81, 3, 0, 2136, true, 1002620),
+                new PlannedHeal(270.81, 3, 0, 1986, true, 1002938),
                 new PlannedHeal(271.87, 3, 0, 1599, true, 1002604),
+                new PlannedHeal(272.01, 3, 0, 1754, true, 1002604),
                 new PlannedHeal(272.05, 1, 1, 464, true, 1302),
+                new PlannedHeal(272.37, 1, 0, 7167, true, 1001858),
                 new PlannedHeal(272.67, 1, 1, 3601, false, 42),
+                new PlannedHeal(273.80, 3, 0, 1503, true, 1002938),
+                new PlannedHeal(274.07, 1, 0, 4507, true, 1001858),
                 new PlannedHeal(274.23, 3, 0, 2576, true, 1002604),
+                new PlannedHeal(274.38, 3, 0, 1696, true, 1002604),
                 new PlannedHeal(275.03, 1, 1, 464, true, 1302),
                 new PlannedHeal(275.84, 1, 1, 11251, false, 3552),
                 new PlannedHeal(276.54, 3, 0, 1552, true, 1002604),
+                new PlannedHeal(277.92, 3, 1, 1958, false, 24292),
                 new PlannedHeal(277.92, 3, 3, 1232, false, 24292),
                 new PlannedHeal(277.99, 3, 2, 1930, false, 24292),
                 new PlannedHeal(278.05, 3, 7, 1914, false, 24292),
@@ -7535,12 +7567,21 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(309.40, 2, 7, 1504, true, 1000836),
                 new PlannedHeal(309.44, 3, 2, 8335, true, 1002643),
                 new PlannedHeal(309.58, 3, 0, 1306, true, 1002643),
+                new PlannedHeal(309.62, 1, 1, 557, true, 1302),
                 new PlannedHeal(310.20, 3, 0, 1573, true, 1002604),
+                new PlannedHeal(310.51, 3, 1, 1722, true, 1002620),
+                new PlannedHeal(310.51, 3, 1, 1746, true, 1002938),
                 new PlannedHeal(310.56, 0, 0, 2762, false, 3632),
                 new PlannedHeal(311.14, 0, 0, 463, true, 1302),
+                new PlannedHeal(311.98, 1, 1, 7167, false, 1001857),
+                new PlannedHeal(311.98, 1, 1, 2800, false, 1001857),
+                new PlannedHeal(312.60, 1, 1, 557, true, 1302),
                 new PlannedHeal(312.65, 3, 0, 1530, true, 1002604),
                 new PlannedHeal(313.01, 0, 0, 22503, false, 1000811),
                 new PlannedHeal(313.32, 3, 0, 8292, false, 24303),
+                new PlannedHeal(313.50, 3, 1, 2692, true, 1002620),
+                new PlannedHeal(313.50, 3, 1, 2731, true, 1002938),
+                new PlannedHeal(313.68, 1, 1, 4507, false, 1001857),
                 new PlannedHeal(314.12, 0, 0, 463, true, 1302),
                 new PlannedHeal(315.55, 0, 0, 13697, false, 1000811),
                 new PlannedHeal(316.13, 3, 0, 1567, true, 1002604),
@@ -13314,6 +13355,9 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 配置 B 的 P4（P4 零點 → 戰鬥結束）：那一場 369.92 秒（分段對齊：錨點 282.09 → 279.41、308.40 → 302.72、327.81 → 327.87）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
+        /// 加重誅罰的坦克配合〔自訂〕：第 2 次加重誅罰：紀錄是 ST 單吃，MT 借用第 1 次自己分攤時的狀態 6、演出 4、治療 4。
+        /// 加重誅罰的坦克配合〔自訂〕：第 3 次加重誅罰：紀錄是 MT 單吃，ST 借用第 1 次自己分攤時的狀態 5、演出 4、治療 6。
+        /// 陣亡的空窗〔推論〕：H1 陣亡 243.07～254.10：全體狀態 5、全體治療 6。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝完美亞歷山大、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 24 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -13563,6 +13607,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(240.59, 4, 4, 1232, 4.7f, 0), // D1 → D1 心眼（等級 80）
                 new PlannedStatus(243.20, 3, 3, 2609, 30.0f, 0, 2911), // H2 → H2 均衡預後
                 new PlannedStatus(243.60, 7, 7, 2702, 30.0f, 0, 5887), // D4 → D4 守護之光
+                new PlannedStatus(245.11, 3, 2, 2618, 15.0f, 0), // H2 → H1 堅角清汁（H1 在紀錄裡 243.07～254.10 陣亡，照其他人的全體狀態補〔推論〕）
+                new PlannedStatus(245.11, 3, 2, 2938, 15.0f, 0), // H2 → H1 狀態 2938（Kerakeia）（H1 在紀錄裡 243.07～254.10 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(245.11, 3, 3, 2618, 15.0f, 0), // H2 → H2 堅角清汁
                 new PlannedStatus(245.11, 3, 3, 2938, 15.0f, 0), // H2 → H2 狀態 2938（Kerakeia）
                 new PlannedStatus(245.25, 3, 1, 2618, 15.0f, 0), // H2 → ST 堅角清汁
@@ -13574,6 +13620,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(245.51, 3, 5, 2938, 15.0f, 0), // H2 → D2 狀態 2938（Kerakeia）
                 new PlannedStatus(245.56, 1, 0, 1362, 30.0f, 0, 4637), // ST → MT 聖光幕簾
                 new PlannedStatus(245.56, 1, 1, 1362, 30.0f, 0, 4637), // ST → ST 聖光幕簾
+                new PlannedStatus(245.56, 1, 2, 1362, 30.0f, 0, 4637), // ST → H1 聖光幕簾（H1 在紀錄裡 243.07～254.10 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(245.56, 1, 3, 1362, 30.0f, 0, 4637), // ST → H2 聖光幕簾
                 new PlannedStatus(245.56, 1, 4, 1362, 30.0f, 0, 4637), // ST → D1 聖光幕簾
                 new PlannedStatus(245.56, 1, 5, 1362, 30.0f, 0, 4637), // ST → D2 聖光幕簾
@@ -13586,6 +13633,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(245.91, 3, 0, 2618, 15.0f, 0), // H2 → MT 堅角清汁
                 new PlannedStatus(245.91, 3, 0, 2938, 15.0f, 0), // H2 → MT 狀態 2938（Kerakeia）
                 new PlannedStatus(246.31, 0, 0, 1894, 15.0f, 0), // MT → MT 暗黑布道
+                new PlannedStatus(246.31, 0, 2, 1894, 15.0f, 0), // MT → H1 暗黑布道（H1 在紀錄裡 243.07～254.10 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(246.45, 0, 4, 1894, 15.0f, 0), // MT → D1 暗黑布道
                 new PlannedStatus(246.58, 0, 5, 1894, 15.0f, 0), // MT → D2 暗黑布道
                 new PlannedStatus(246.72, 0, 6, 1894, 15.0f, 0), // MT → D3 暗黑布道
@@ -13593,6 +13641,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(246.98, 0, 3, 1894, 15.0f, 0), // MT → H2 暗黑布道
                 new PlannedStatus(247.12, 0, 1, 1894, 15.0f, 0), // MT → ST 暗黑布道
                 new PlannedStatus(252.23, 3, 1, 2609, 30.0f, 0, 4597), // H2 → ST 均衡預後
+                new PlannedStatus(252.23, 3, 2, 2609, 30.0f, 0, 3716), // H2 → H1 均衡預後（H1 在紀錄裡 243.07～254.10 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(252.23, 3, 4, 2609, 30.0f, 0), // H2 → D1 均衡預後
                 new PlannedStatus(252.23, 3, 5, 2609, 30.0f, 0), // H2 → D2 均衡預後
                 new PlannedStatus(252.23, 3, 6, 2609, 30.0f, 0), // H2 → D3 均衡預後
@@ -13611,10 +13660,16 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(257.93, 3, 2, 2608, 30.0f, 0), // H2 → H1 別離診斷
                 new PlannedStatus(259.04, 5, 4, 2105, 87.7f, 0), // D2 → D1 狀態 2105（Standard Finish）
                 new PlannedStatus(259.04, 5, 5, 1821, 87.7f, 0), // D2 → D2 狀態 1821（Standard Finish）
+                new PlannedStatus(260.27, 2, 0, 1218, 15.0f, 0, 5753), // H1 → MT 神祝禱（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(264.18, 1, 1, 1191, 20.0f, 0), // ST → ST 鐵壁
                 new PlannedStatus(264.18, 2, 1, 1218, 15.0f, 0), // H1 → ST 神祝禱
+                new PlannedStatus(265.02, 0, 0, 1191, 20.0f, 0), // MT → MT 鐵壁（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(265.11, 1, 1, 74, 15.0f, 0), // ST → ST 預警（等級 80）
+                new PlannedStatus(265.74, 0, 0, 747, 15.0f, 0), // MT → MT 暗影牆（等級 80）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(266.49, 0, 0, 746, 10.0f, 0), // MT → MT 棄明投暗（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(266.71, 1, 1, 82, 10.0f, 0), // ST → ST 神聖領域
+                new PlannedStatus(268.62, 0, 0, 1178, 7.0f, 0, 11625), // MT → MT 至黑之夜（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(269.51, 3, 0, 2642, 15.0f, 0), // H2 → MT 狀態 2642（Haimatinon）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(274.62, 1, 1, 1856, 6.6f, 0), // ST → ST 盾陣（等級 80）
                 new PlannedStatus(287.90, 3, 0, 2609, 30.0f, 0, 2815), // H2 → MT 均衡預後
                 new PlannedStatus(287.90, 3, 1, 2609, 30.0f, 0), // H2 → ST 均衡預後
@@ -13675,8 +13730,13 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(301.36, 3, 6, 2609, 30.0f, 0), // H2 → D3 均衡預後
                 new PlannedStatus(301.36, 3, 7, 2609, 30.0f, 0), // H2 → D4 均衡預後
                 new PlannedStatus(304.50, 0, 0, 810, 6.1f, 0), // MT → MT 行屍走肉
+                new PlannedStatus(305.04, 1, 1, 1191, 20.0f, 0), // ST → ST 鐵壁（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(306.76, 0, 0, 1178, 7.0f, 0, 11625), // MT → MT 至黑之夜
+                new PlannedStatus(307.03, 3, 1, 2607, 30.0f, 0, 4551), // H2 → ST 均衡診斷（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(307.66, 1, 1, 1856, 6.6f, 0), // ST → ST 盾陣（等級 80）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(310.58, 0, 0, 811, 7.1f, 0), // MT → MT 死而不僵
+                new PlannedStatus(310.68, 3, 1, 2607, 30.0f, 0, 6122), // H2 → ST 均衡診斷（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(310.68, 3, 1, 2608, 30.0f, 0, 7240), // H2 → ST 別離診斷（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(314.52, 3, 0, 2619, 15.0f, 0), // H2 → MT 寄生清汁
                 new PlannedStatus(317.19, 3, 0, 2607, 30.0f, 0, 4762), // H2 → MT 均衡診斷
                 new PlannedStatus(317.68, 0, 0, 3255, 2.9f, 0), // MT → MT 出死入生
@@ -13949,10 +14009,14 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(258.41, 0, 3632, -1), // MT 技能 3632（Souleater）
                 new PlannedCast(258.81, 3, 24296, 2), // H2 技能 24296（Druochole）
                 new PlannedCast(259.04, 5, 16192, -1), // D2 技能 16192（Double Standard Finish）
+                new PlannedCast(259.47, 2, 7432, 0), // H1 神祝禱
                 new PlannedCast(261.56, 0, 3643, -1), // MT 技能 3643（Carve and Spit）
                 new PlannedCast(263.39, 2, 7432, 1), // H1 神祝禱
                 new PlannedCast(263.52, 1, 7531, 1), // ST 鐵壁
+                new PlannedCast(264.36, 0, 7531, 0), // MT 鐵壁
                 new PlannedCast(264.58, 1, 17, 1), // ST 預警
+                new PlannedCast(265.11, 0, 3636, 0), // MT 暗影牆
+                new PlannedCast(265.82, 0, 3634, 0), // MT 棄明投暗
                 new PlannedCast(266.71, 1, 30, 1), // ST 神聖領域
                 new PlannedCast(274.62, 1, 3542, 1), // ST 盾陣
                 new PlannedCast(275.91, 0, 3632, -1), // MT 技能 3632（Souleater）
@@ -13975,8 +14039,12 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(300.08, 3, 24299, -1), // H2 技能 24299（Ixochole）
                 new PlannedCast(300.41, 2, 16534, -1), // H1 狂喜之心
                 new PlannedCast(301.36, 3, 24292, -1), // H2 均衡預後
+                new PlannedCast(304.37, 1, 7531, 1), // ST 鐵壁
                 new PlannedCast(304.50, 0, 3638, 0), // MT 行屍走肉
                 new PlannedCast(305.25, 0, 3632, -1), // MT 技能 3632（Souleater）
+                new PlannedCast(307.03, 3, 24291, 1), // H2 均衡診斷
+                new PlannedCast(307.66, 1, 3542, 1), // ST 盾陣
+                new PlannedCast(310.68, 3, 24291, 1), // H2 均衡診斷
                 new PlannedCast(312.88, 0, 3632, -1), // MT 技能 3632（Souleater）
                 new PlannedCast(313.86, 3, 24303, 0), // H2 寄生清汁
                 new PlannedCast(315.86, 5, 16192, -1), // D2 技能 16192（Double Standard Finish）
@@ -14620,18 +14688,21 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(244.14, 7, 7, 294, true, 1302),
                 new PlannedHeal(244.23, 1, 1, 463, true, 1302),
                 new PlannedHeal(244.49, 3, 3, 293, true, 1302),
+                new PlannedHeal(245.65, 3, 2, 1270, true, 1002938),
                 new PlannedHeal(245.65, 3, 7, 1255, true, 1002938),
                 new PlannedHeal(245.74, 3, 1, 2023, true, 1002938),
                 new PlannedHeal(245.74, 3, 5, 1217, true, 1002938),
                 new PlannedHeal(245.82, 3, 6, 1979, true, 1002938),
                 new PlannedHeal(245.91, 3, 4, 1195, true, 1002938),
                 new PlannedHeal(246.00, 3, 3, 1297, true, 1002938),
+                new PlannedHeal(246.23, 3, 2, 4935, false, 24299),
                 new PlannedHeal(246.23, 3, 3, 4922, false, 24299),
                 new PlannedHeal(246.36, 3, 7, 5081, false, 24299),
                 new PlannedHeal(246.49, 3, 1, 4952, false, 24299),
                 new PlannedHeal(247.12, 7, 7, 294, true, 1302),
                 new PlannedHeal(247.47, 3, 3, 293, true, 1302),
                 new PlannedHeal(248.63, 3, 0, 1250, true, 1002938),
+                new PlannedHeal(248.63, 3, 2, 1102, true, 1002938),
                 new PlannedHeal(248.63, 3, 7, 1983, true, 1002938),
                 new PlannedHeal(248.72, 3, 1, 1221, true, 1002938),
                 new PlannedHeal(248.72, 3, 5, 1208, true, 1002938),
@@ -14646,6 +14717,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(250.45, 4, 4, 322, true, 1302),
                 new PlannedHeal(250.50, 3, 3, 293, true, 1302),
                 new PlannedHeal(251.61, 3, 0, 2059, true, 1002938),
+                new PlannedHeal(251.61, 3, 2, 1266, true, 1002938),
                 new PlannedHeal(251.61, 3, 7, 1266, true, 1002938),
                 new PlannedHeal(251.70, 3, 1, 1208, true, 1002938),
                 new PlannedHeal(251.70, 3, 5, 1292, true, 1002938),
@@ -14653,6 +14725,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(251.92, 3, 4, 1917, true, 1002938),
                 new PlannedHeal(251.96, 3, 3, 1262, true, 1002938),
                 new PlannedHeal(253.12, 7, 7, 294, true, 1302),
+                new PlannedHeal(253.16, 3, 2, 1252, false, 24292),
                 new PlannedHeal(253.16, 3, 3, 1955, false, 24292),
                 new PlannedHeal(253.21, 1, 1, 463, true, 1302),
                 new PlannedHeal(253.21, 5, 5, 322, true, 1302),
@@ -14664,6 +14737,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(253.48, 3, 3, 293, true, 1302),
                 new PlannedHeal(253.57, 3, 6, 1265, false, 24292),
                 new PlannedHeal(253.70, 3, 1, 1999, false, 24292),
+                new PlannedHeal(253.74, 5, 2, 2863, false, 16015),
                 new PlannedHeal(253.74, 5, 5, 2836, false, 16015),
                 new PlannedHeal(253.83, 3, 0, 1233, false, 24292),
                 new PlannedHeal(253.88, 5, 4, 4445, false, 16015),
@@ -14753,8 +14827,12 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(269.82, 3, 6, 1563, true, 1002620),
                 new PlannedHeal(269.96, 3, 4, 1621, true, 1002620),
                 new PlannedHeal(270.00, 3, 3, 2662, true, 1002620),
+                new PlannedHeal(270.58, 2, 0, 2455, true, 1000158),
                 new PlannedHeal(271.20, 1, 1, 463, true, 1302),
                 new PlannedHeal(271.86, 3, 0, 1603, true, 1002604),
+                new PlannedHeal(272.23, 0, 0, 465, true, 1302),
+                new PlannedHeal(272.89, 0, 0, 2885, false, 3632),
+                new PlannedHeal(273.61, 2, 0, 2654, true, 1000158),
                 new PlannedHeal(274.22, 1, 1, 463, true, 1302),
                 new PlannedHeal(274.49, 3, 0, 2611, true, 1002604),
                 new PlannedHeal(276.86, 3, 0, 1598, true, 1002604),
@@ -14891,12 +14969,18 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(307.74, 4, 4, 322, true, 1302),
                 new PlannedHeal(307.78, 3, 3, 293, true, 1302),
                 new PlannedHeal(308.14, 3, 0, 1649, true, 1002604),
+                new PlannedHeal(310.28, 2, 1, 2704, true, 1000158),
                 new PlannedHeal(310.53, 5, 5, 280, true, 1302),
                 new PlannedHeal(310.58, 0, 0, 465, true, 1302),
                 new PlannedHeal(310.62, 6, 6, 292, true, 1302),
                 new PlannedHeal(310.75, 4, 4, 322, true, 1302),
                 new PlannedHeal(310.80, 3, 0, 2523, true, 1002604),
                 new PlannedHeal(310.80, 3, 3, 293, true, 1302),
+                new PlannedHeal(311.35, 3, 1, 5792, false, 24291),
+                new PlannedHeal(311.79, 1, 1, 463, true, 1302),
+                new PlannedHeal(312.06, 3, 1, 8734, false, 24303),
+                new PlannedHeal(312.64, 2, 1, 8616, false, 3570),
+                new PlannedHeal(313.31, 2, 1, 4034, true, 1000158),
                 new PlannedHeal(313.37, 3, 0, 2576, true, 1002604),
                 new PlannedHeal(313.55, 0, 0, 13937, false, 1000811),
                 new PlannedHeal(313.55, 0, 0, 2752, false, 1000811),
@@ -21664,6 +21748,12 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 配置 C 的 P4（P4 零點 → 戰鬥結束）：那一場 402.19 秒（分段對齊：錨點 282.37 → 279.41、308.73 → 302.72、327.86 → 327.87）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
+        /// 加重誅罰的坦克配合〔自訂〕：第 1 次加重誅罰：紀錄是 MT 單吃，ST 借用第 3 次自己分攤時的狀態 5、演出 4、治療 4。
+        /// 加重誅罰的坦克配合〔自訂〕：第 2 次加重誅罰：紀錄是 ST 單吃，MT 借用第 3 次自己分攤時的狀態 3、演出 2、治療 7。
+        /// 陣亡的空窗〔推論〕：MT 陣亡 75.69～93.96：全體狀態 2、全體治療 1。
+        /// 陣亡的空窗〔推論〕：D1 陣亡 98.78～119.14：全體狀態 7、全體治療 17。
+        /// 陣亡的空窗〔推論〕：D4 陣亡 150.56～162.50：全體狀態 2、全體治療 5。
+        /// 陣亡的空窗〔推論〕：MT 陣亡 318.05～331.18：全體狀態 0、全體治療 0。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝完美亞歷山大、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 27 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -21754,12 +21844,14 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(81.72, 1, 1, 1898, 30.0f, 0, 3075), // ST → ST 殘暴彈
                 new PlannedStatus(85.78, 5, -1, 1195, 9.6f, 0), // D2 → 首領 牽制
                 new PlannedStatus(87.52, 1, 1, 1191, 20.0f, 0), // ST → ST 鐵壁
+                new PlannedStatus(88.41, 3, 0, 297, 30.0f, 0), // H2 → MT 鼓舞（MT 在紀錄裡 75.69～93.96 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(88.41, 3, 2, 297, 30.0f, 0), // H2 → H1 鼓舞
                 new PlannedStatus(88.41, 3, 3, 297, 30.0f, 0), // H2 → H2 鼓舞
                 new PlannedStatus(88.41, 3, 4, 297, 30.0f, 0), // H2 → D1 鼓舞
                 new PlannedStatus(88.41, 3, 5, 297, 30.0f, 0), // H2 → D2 鼓舞
                 new PlannedStatus(88.41, 3, 6, 297, 30.0f, 0), // H2 → D3 鼓舞
                 new PlannedStatus(88.50, 7, 7, 2705, 15.0f, 0), // D4 → D4 狀態 2705（Undying Flame）
+                new PlannedStatus(92.75, 1, 0, 1839, 15.0f, 0), // ST → MT 光之心（MT 在紀錄裡 75.69～93.96 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(92.75, 1, 1, 1839, 15.0f, 0), // ST → ST 光之心
                 new PlannedStatus(92.88, 1, 5, 1839, 15.0f, 0), // ST → D2 光之心
                 new PlannedStatus(93.02, 1, 4, 1839, 3.8f, 0), // ST → D1 光之心
@@ -21790,6 +21882,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(100.80, 0, 2, 2108, 15.0f, 0), // MT → H1 狀態 2108（Shake It Off (Over Time)）
                 new PlannedStatus(100.80, 0, 3, 1457, 30.0f, 0, 4406), // MT → H2 擺脫
                 new PlannedStatus(100.80, 0, 3, 2108, 15.0f, 0), // MT → H2 狀態 2108（Shake It Off (Over Time)）
+                new PlannedStatus(100.80, 0, 4, 1457, 30.0f, 0, 4615), // MT → D1 擺脫（D1 在紀錄裡 98.78～119.14 陣亡，照其他人的全體狀態補〔推論〕）
+                new PlannedStatus(100.80, 0, 4, 2108, 15.0f, 0), // MT → D1 狀態 2108（Shake It Off (Over Time)）（D1 在紀錄裡 98.78～119.14 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(100.80, 0, 5, 1457, 30.0f, 0, 4824), // MT → D2 擺脫
                 new PlannedStatus(100.80, 0, 5, 2108, 15.0f, 0), // MT → D2 狀態 2108（Shake It Off (Over Time)）
                 new PlannedStatus(100.80, 0, 6, 1457, 30.0f, 0, 4841), // MT → D3 擺脫
@@ -21800,6 +21894,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(101.24, 6, 1, 1826, 16.3f, 0), // D3 → ST 防守之桑巴（等級 80）
                 new PlannedStatus(101.24, 6, 2, 1826, 15.7f, 0), // D3 → H1 防守之桑巴（等級 80）
                 new PlannedStatus(101.24, 6, 3, 1826, 16.1f, 0), // D3 → H2 防守之桑巴（等級 80）
+                new PlannedStatus(101.24, 6, 4, 1826, 15.9f, 0), // D3 → D1 防守之桑巴（等級 80）（D1 在紀錄裡 98.78～119.14 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(101.24, 6, 5, 1826, 15.9f, 0), // D3 → D2 防守之桑巴（等級 80）
                 new PlannedStatus(101.24, 6, 6, 1826, 15.5f, 0), // D3 → D3 防守之桑巴（等級 80）
                 new PlannedStatus(101.24, 6, 7, 1826, 15.8f, 0), // D3 → D4 防守之桑巴（等級 80）
@@ -21807,17 +21902,20 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(102.01, 3, 1, 1917, 30.0f, 0, 2748), // H2 → ST 炽天的幕帘
                 new PlannedStatus(102.01, 3, 2, 1917, 30.0f, 0, 2660), // H2 → H1 炽天的幕帘
                 new PlannedStatus(102.01, 3, 3, 1917, 30.0f, 0, 2711), // H2 → H2 炽天的幕帘
+                new PlannedStatus(102.01, 3, 4, 1917, 30.0f, 0, 2748), // H2 → D1 炽天的幕帘（D1 在紀錄裡 98.78～119.14 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(102.01, 3, 5, 1917, 30.0f, 0, 4218), // H2 → D2 炽天的幕帘
                 new PlannedStatus(102.01, 3, 6, 1917, 30.0f, 0, 2646), // H2 → D3 炽天的幕帘
                 new PlannedStatus(102.01, 3, 7, 1917, 30.0f, 0, 4266), // H2 → D4 炽天的幕帘
                 new PlannedStatus(102.09, 0, 0, 735, 6.0f, 0), // MT → MT 原初的直覺（等級 80）
                 new PlannedStatus(103.39, 1, 1, 1898, 30.0f, 0, 1729), // ST → ST 殘暴彈
                 new PlannedStatus(103.79, 2, 2, 150, 15.0f, 0), // H1 → H1 狀態 150（Medica II）
+                new PlannedStatus(103.79, 2, 4, 150, 15.0f, 0), // H1 → D1 狀態 150（Medica II）（D1 在紀錄裡 98.78～119.14 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(103.93, 2, 6, 150, 15.0f, 0), // H1 → D3 狀態 150（Medica II）
                 new PlannedStatus(103.93, 3, 3, 1917, 30.0f, 0), // H2 → H2 炽天的幕帘
                 new PlannedStatus(104.06, 2, 7, 150, 15.0f, 0), // H1 → D4 狀態 150（Medica II）
                 new PlannedStatus(104.10, 3, 2, 297, 30.0f, 0), // H2 → H1 鼓舞
                 new PlannedStatus(104.10, 3, 3, 297, 30.0f, 0), // H2 → H2 鼓舞
+                new PlannedStatus(104.10, 3, 4, 297, 30.0f, 0), // H2 → D1 鼓舞（D1 在紀錄裡 98.78～119.14 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(104.10, 3, 5, 297, 30.0f, 0), // H2 → D2 鼓舞
                 new PlannedStatus(104.10, 3, 6, 297, 30.0f, 0), // H2 → D3 鼓舞
                 new PlannedStatus(104.10, 3, 7, 297, 30.0f, 0), // H2 → D4 鼓舞
@@ -21828,6 +21926,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(105.13, 3, 0, 1917, 30.0f, 0), // H2 → MT 炽天的幕帘
                 new PlannedStatus(105.13, 3, 1, 1917, 30.0f, 0), // H2 → ST 炽天的幕帘
                 new PlannedStatus(105.13, 3, 2, 1917, 30.0f, 0), // H2 → H1 炽天的幕帘
+                new PlannedStatus(105.13, 3, 4, 1917, 30.0f, 0), // H2 → D1 炽天的幕帘（D1 在紀錄裡 98.78～119.14 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(105.13, 3, 5, 1917, 30.0f, 0), // H2 → D2 炽天的幕帘
                 new PlannedStatus(105.13, 3, 6, 1917, 30.0f, 0), // H2 → D3 炽天的幕帘
                 new PlannedStatus(105.13, 3, 7, 1917, 30.0f, 0), // H2 → D4 炽天的幕帘
@@ -21836,6 +21935,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(125.03, 1, 1, 1898, 30.0f, 0), // ST → ST 殘暴彈
                 new PlannedStatus(134.66, 1, 1, 1898, 30.0f, 0, 1736), // ST → ST 殘暴彈
                 new PlannedStatus(145.02, 5, 5, 488, 20.0f, 0, 6432), // D2 → D2 殘影
+                new PlannedStatus(155.61, 3, 1, 317, 20.0f, 0), // H2 → ST 異想的幻光（借用他自己分攤的第 3 次加重誅罰〔自訂〕）
                 new PlannedStatus(160.18, 3, 0, 297, 30.0f, 0, 4498), // H2 → MT 鼓舞
                 new PlannedStatus(160.18, 3, 1, 297, 30.0f, 0, 2815), // H2 → ST 鼓舞
                 new PlannedStatus(160.18, 3, 2, 297, 30.0f, 0), // H2 → H1 鼓舞
@@ -21843,15 +21943,21 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(160.18, 3, 4, 297, 30.0f, 0), // H2 → D1 鼓舞
                 new PlannedStatus(160.18, 3, 5, 297, 30.0f, 0), // H2 → D2 鼓舞
                 new PlannedStatus(160.18, 3, 6, 297, 30.0f, 0), // H2 → D3 鼓舞
+                new PlannedStatus(160.18, 3, 7, 297, 30.0f, 0, 3656), // H2 → D4 鼓舞（D4 在紀錄裡 150.56～162.50 陣亡，照其他人的全體狀態補〔推論〕）
+                new PlannedStatus(161.18, 0, 1, 1457, 30.0f, 0, 238), // MT → ST 擺脫（借用他自己分攤的第 3 次加重誅罰〔自訂〕）
                 new PlannedStatus(161.61, 2, 2, 150, 15.0f, 0), // H1 → H1 狀態 150（Medica II）
+                new PlannedStatus(161.61, 2, 7, 150, 15.0f, 0), // H1 → D4 狀態 150（Medica II）（D4 在紀錄裡 150.56～162.50 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(161.74, 2, 6, 150, 15.0f, 0), // H1 → D3 狀態 150（Medica II）
                 new PlannedStatus(161.88, 2, 3, 150, 15.0f, 0), // H1 → H2 狀態 150（Medica II）
                 new PlannedStatus(162.01, 2, 4, 150, 15.0f, 0), // H1 → D1 狀態 150（Medica II）
                 new PlannedStatus(162.14, 2, 5, 150, 15.0f, 0), // H1 → D2 狀態 150（Medica II）
                 new PlannedStatus(162.28, 2, 1, 150, 15.0f, 0), // H1 → ST 狀態 150（Medica II）
                 new PlannedStatus(162.41, 2, 0, 150, 15.0f, 0), // H1 → MT 狀態 150（Medica II）
+                new PlannedStatus(162.68, 1, 1, 1191, 20.0f, 0), // ST → ST 鐵壁（借用他自己分攤的第 3 次加重誅罰〔自訂〕）
+                new PlannedStatus(162.95, 1, 1, 1832, 20.0f, 0), // ST → ST 偽裝（借用他自己分攤的第 3 次加重誅罰〔自訂〕）
                 new PlannedStatus(163.67, 1, 1, 1898, 30.0f, 0, 1822), // ST → ST 殘暴彈
                 new PlannedStatus(165.85, 2, 7, 1218, 15.0f, 0), // H1 → D4 神祝禱
+                new PlannedStatus(166.46, 1, 1, 1834, 15.0f, 0), // ST → ST 星雲（等級 80）（借用他自己分攤的第 3 次加重誅罰〔自訂〕）
                 new PlannedStatus(167.42, 0, 0, 409, 10.0f, 0), // MT → MT 死鬥
                 new PlannedStatus(175.10, 4, 4, 786, 20.0f, 0), // D1 → D1 狀態 786（Battle Litany）
                 new PlannedStatus(175.24, 4, 5, 786, 20.0f, 0), // D1 → D2 狀態 786（Battle Litany）
@@ -21941,16 +22047,19 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(253.71, 3, 5, 297, 30.0f, 0), // H2 → D2 鼓舞
                 new PlannedStatus(253.71, 3, 6, 297, 30.0f, 0), // H2 → D3 鼓舞
                 new PlannedStatus(253.71, 3, 7, 297, 30.0f, 0), // H2 → D4 鼓舞
+                new PlannedStatus(255.84, 3, 0, 317, 20.0f, 0), // H2 → MT 異想的幻光（借用他自己分攤的第 3 次加重誅罰〔自訂〕）
                 new PlannedStatus(260.65, 7, 2, 1868, 21.0f, 0), // D4 → H1 狀態 1868（Everlasting Flight）
                 new PlannedStatus(260.78, 7, 3, 1868, 21.0f, 0), // D4 → H2 狀態 1868（Everlasting Flight）
                 new PlannedStatus(260.91, 7, 7, 1868, 21.0f, 0), // D4 → D4 狀態 1868（Everlasting Flight）
                 new PlannedStatus(261.05, 7, 4, 1868, 21.0f, 0), // D4 → D1 狀態 1868（Everlasting Flight）
+                new PlannedStatus(261.14, 0, 0, 1457, 30.0f, 0, 7131), // MT → MT 擺脫（借用他自己分攤的第 3 次加重誅罰〔自訂〕）
                 new PlannedStatus(261.18, 7, 6, 1868, 21.0f, 0), // D4 → D3 狀態 1868（Everlasting Flight）
                 new PlannedStatus(261.32, 7, 5, 1868, 21.0f, 0), // D4 → D2 狀態 1868（Everlasting Flight）
                 new PlannedStatus(261.45, 7, 0, 1868, 21.0f, 0), // D4 → MT 狀態 1868（Everlasting Flight）
                 new PlannedStatus(261.50, 3, 1, 1917, 30.0f, 0), // H2 → ST 炽天的幕帘
                 new PlannedStatus(261.58, 7, 1, 1868, 21.0f, 0), // D4 → ST 狀態 1868（Everlasting Flight）
                 new PlannedStatus(262.25, 5, -1, 3254, 15.8f, 0), // D2 → 首領 狀態 3254（Trick Attack）
+                new PlannedStatus(265.97, 0, 0, 89, 10.5f, 0), // MT → MT 復仇（等級 80）（借用他自己分攤的第 3 次加重誅罰〔自訂〕）
                 new PlannedStatus(267.53, 1, 1, 1836, 10.0f, 0), // ST → ST 超火流星
                 new PlannedStatus(268.06, 1, 1, 1898, 30.0f, 0), // ST → ST 殘暴彈
                 new PlannedStatus(275.94, 0, 0, 1191, 20.0f, 0), // MT → MT 鐵壁
@@ -22339,12 +22448,16 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(159.60, 6, 16192, -1), // D3 技能 16192（Double Standard Finish）
                 new PlannedCast(160.18, 3, 186, -1), // H2 技能 186（Succor）
                 new PlannedCast(160.76, 2, 133, -1), // H1 技能 133（Medica II）
+                new PlannedCast(161.18, 0, 7388, -1), // MT 擺脫
                 new PlannedCast(161.97, 3, 167, -1), // H2 技能 167（Energy Drain）
+                new PlannedCast(162.37, 1, 7531, 1), // ST 鐵壁
+                new PlannedCast(162.64, 1, 16140, 1), // ST 偽裝
                 new PlannedCast(163.67, 1, 16139, -1), // ST 殘暴彈
                 new PlannedCast(164.07, 2, 16531, 7), // H1 技能 16531（Afflatus Solace）
                 new PlannedCast(164.20, 0, 45, -1), // MT 技能 45（Storm's Eye）
                 new PlannedCast(165.05, 2, 7432, 7), // H1 神祝禱
                 new PlannedCast(165.14, 3, 3586, 3), // H2 技能 3586（Emergency Tactics）
+                new PlannedCast(165.92, 1, 16148, 1), // ST 星雲
                 new PlannedCast(166.70, 0, 31, -1), // MT 技能 31（Heavy Swing）
                 new PlannedCast(167.42, 0, 43, 0), // MT 死鬥
                 new PlannedCast(167.42, 3, 185, 7), // H2 技能 185（Adloquium）
@@ -22400,10 +22513,12 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(259.35, 7, 16508, -1), // D4 技能 16508（Energy Drain）
                 new PlannedCast(259.98, 3, 167, -1), // H2 技能 167（Energy Drain）
                 new PlannedCast(260.11, 7, 25830, 7), // D4 技能 25830（Rekindle）
+                new PlannedCast(261.14, 0, 7388, -1), // MT 擺脫
                 new PlannedCast(262.25, 5, 2258, -1), // D2 技能 2258（Trick Attack）
                 new PlannedCast(262.66, 4, 83, 4), // D1 技能 83（Life Surge）
                 new PlannedCast(262.75, 3, 167, -1), // H2 技能 167（Energy Drain）
                 new PlannedCast(263.95, 0, 45, -1), // MT 技能 45（Storm's Eye）
+                new PlannedCast(265.35, 0, 44, 0), // MT 復仇
                 new PlannedCast(266.50, 0, 16465, -1), // MT 技能 16465（Inner Chaos）
                 new PlannedCast(267.53, 1, 16152, 1), // ST 超火流星
                 new PlannedCast(268.06, 1, 16139, -1), // ST 殘暴彈
@@ -22729,6 +22844,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(88.37, 1, 1, 464, true, 1302),
                 new PlannedHeal(88.82, 7, 7, 2917, true, 1002705),
                 new PlannedHeal(88.95, -1, 1, 1825, false, 802),
+                new PlannedHeal(89.53, 3, 0, 4236, false, 186),
                 new PlannedHeal(89.53, 3, 3, 2652, false, 186),
                 new PlannedHeal(89.67, 3, 5, 4361, false, 186),
                 new PlannedHeal(89.80, 3, 4, 4161, false, 186),
@@ -22755,6 +22871,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(98.87, 5, 5, 321, true, 1302),
                 new PlannedHeal(98.96, 2, 7, 5165, false, 3571),
                 new PlannedHeal(99.37, 2, 2, 6129, false, 16534),
+                new PlannedHeal(99.37, 2, 4, 4021, false, 16534),
                 new PlannedHeal(99.50, 2, 6, 3821, false, 16534),
                 new PlannedHeal(99.68, 6, 6, 322, true, 1302),
                 new PlannedHeal(99.77, 2, 7, 3703, false, 16534),
@@ -22766,10 +22883,12 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(100.80, 7, 7, 1761, true, 1002705),
                 new PlannedHeal(100.84, 0, 0, 467, true, 1302),
                 new PlannedHeal(100.93, 0, 3, 687, true, 1002108),
+                new PlannedHeal(100.93, 0, 4, 706, true, 1002108),
                 new PlannedHeal(100.93, 0, 5, 690, true, 1002108),
                 new PlannedHeal(101.02, -1, 0, 2569, false, 16548),
                 new PlannedHeal(101.15, 0, 1, 723, true, 1002108),
                 new PlannedHeal(101.60, 0, 0, 2019, false, 7388),
+                new PlannedHeal(101.60, 0, 4, 2316, false, 7388),
                 new PlannedHeal(101.69, 2, 2, 35, true, 1302),
                 new PlannedHeal(101.74, 0, 1, 2029, false, 7388),
                 new PlannedHeal(101.87, 0, 3, 2134, false, 7388),
@@ -22780,17 +22899,20 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(102.41, 0, 5, 2102, false, 7388),
                 new PlannedHeal(102.68, 6, 6, 322, true, 1302),
                 new PlannedHeal(102.81, 0, 0, 8096, false, 3552),
+                new PlannedHeal(102.90, -1, 4, 3028, false, 16547),
                 new PlannedHeal(102.90, -1, 5, 4218, false, 16547),
                 new PlannedHeal(103.03, -1, 3, 2711, false, 16547),
                 new PlannedHeal(103.30, -1, 6, 2646, false, 16547),
                 new PlannedHeal(103.39, 1, 1, 464, true, 1302),
                 new PlannedHeal(103.52, 0, 2, 658, true, 1002108),
+                new PlannedHeal(103.52, 0, 4, 737, true, 1002108),
                 new PlannedHeal(103.57, -1, 0, 4303, false, 16547),
                 new PlannedHeal(103.61, 0, 0, 690, true, 1002108),
                 new PlannedHeal(103.70, -1, 1, 2748, false, 16547),
                 new PlannedHeal(103.79, 0, 6, 659, true, 1002108),
                 new PlannedHeal(103.79, 0, 7, 673, true, 1002108),
                 new PlannedHeal(103.79, 2, 2, 2472, false, 133),
+                new PlannedHeal(103.79, 2, 4, 2553, false, 133),
                 new PlannedHeal(103.84, 0, 0, 467, true, 1302),
                 new PlannedHeal(103.93, 0, 3, 1161, true, 1002108),
                 new PlannedHeal(103.93, 0, 5, 716, true, 1002108),
@@ -22805,18 +22927,22 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(104.59, 2, 1, 2435, false, 133),
                 new PlannedHeal(104.95, -1, 3, 1602, false, 16548),
                 new PlannedHeal(105.22, 3, 3, 3895, false, 186),
+                new PlannedHeal(105.22, 3, 4, 3326, false, 186),
                 new PlannedHeal(105.35, 3, 0, 2379, false, 186),
                 new PlannedHeal(105.62, 3, 5, 3790, false, 186),
                 new PlannedHeal(105.76, 3, 2, 3833, false, 186),
                 new PlannedHeal(105.89, 3, 6, 2392, false, 186),
                 new PlannedHeal(105.94, 0, 0, 4550, false, 31),
+                new PlannedHeal(106.02, -1, 4, 3020, false, 16547),
                 new PlannedHeal(106.02, -1, 6, 4192, false, 16547),
                 new PlannedHeal(106.02, 3, 7, 2479, false, 186),
                 new PlannedHeal(106.16, -1, 2, 2696, false, 16547),
                 new PlannedHeal(106.29, -1, 7, 2746, false, 16547),
                 new PlannedHeal(106.43, -1, 3, 2726, false, 16547),
                 new PlannedHeal(106.51, 0, 2, 671, true, 1002108),
+                new PlannedHeal(106.51, 0, 4, 752, true, 1002108),
                 new PlannedHeal(106.51, 2, 2, 1212, true, 1000150),
+                new PlannedHeal(106.51, 2, 4, 1358, true, 1000150),
                 new PlannedHeal(106.56, -1, 5, 2627, false, 16547),
                 new PlannedHeal(106.60, 0, 0, 667, true, 1002108),
                 new PlannedHeal(106.60, 2, 0, 1206, true, 1000150),
@@ -22833,7 +22959,9 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(107.14, 0, 1, 668, true, 1002108),
                 new PlannedHeal(107.14, 2, 1, 1207, true, 1000150),
                 new PlannedHeal(109.50, 0, 2, 982, true, 1002108),
+                new PlannedHeal(109.50, 0, 4, 804, true, 1002108),
                 new PlannedHeal(109.50, 2, 2, 1774, true, 1000150),
+                new PlannedHeal(109.50, 2, 4, 1453, true, 1000150),
                 new PlannedHeal(109.64, 0, 0, 1142, true, 1002108),
                 new PlannedHeal(109.64, 2, 0, 2065, true, 1000150),
                 new PlannedHeal(109.82, 0, 6, 850, true, 1002108),
@@ -22847,7 +22975,9 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(110.13, 0, 1, 830, true, 1002108),
                 new PlannedHeal(110.13, 2, 1, 1500, true, 1000150),
                 new PlannedHeal(112.54, 0, 2, 973, true, 1002108),
+                new PlannedHeal(112.54, 0, 4, 891, true, 1002108),
                 new PlannedHeal(112.54, 2, 2, 1758, true, 1000150),
+                new PlannedHeal(112.54, 2, 4, 1610, true, 1000150),
                 new PlannedHeal(112.62, 0, 0, 691, true, 1002108),
                 new PlannedHeal(112.62, 2, 0, 1248, true, 1000150),
                 new PlannedHeal(112.80, 0, 6, 961, true, 1002108),
@@ -22861,7 +22991,9 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(113.16, 0, 1, 837, true, 1002108),
                 new PlannedHeal(113.16, 2, 1, 1514, true, 1000150),
                 new PlannedHeal(115.52, 0, 2, 855, true, 1002108),
+                new PlannedHeal(115.52, 0, 4, 866, true, 1002108),
                 new PlannedHeal(115.52, 2, 2, 1546, true, 1000150),
+                new PlannedHeal(115.52, 2, 4, 1349, true, 1000150),
                 new PlannedHeal(115.61, 0, 0, 677, true, 1002108),
                 new PlannedHeal(115.61, 2, 0, 1224, true, 1000150),
                 new PlannedHeal(115.79, 0, 6, 935, true, 1002108),
@@ -22872,6 +23004,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(115.93, 2, 5, 1233, true, 1000150),
                 new PlannedHeal(116.15, 2, 1, 1249, true, 1000150),
                 new PlannedHeal(118.52, 2, 2, 1255, true, 1000150),
+                new PlannedHeal(118.52, 2, 4, 1759, true, 1000150),
                 new PlannedHeal(118.61, 2, 0, 1253, true, 1000150),
                 new PlannedHeal(118.79, 2, 6, 2052, true, 1000150),
                 new PlannedHeal(118.79, 2, 7, 1274, true, 1000150),
@@ -22900,17 +23033,20 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(156.69, 6, 6, 322, true, 1302),
                 new PlannedHeal(156.73, 3, 3, 293, true, 1302),
                 new PlannedHeal(156.82, 2, 2, 5005, false, 3571),
+                new PlannedHeal(156.82, 2, 7, 4665, false, 3571),
                 new PlannedHeal(157.09, 2, 4, 4939, false, 3571),
                 new PlannedHeal(157.22, 2, 3, 7805, false, 3571),
                 new PlannedHeal(157.36, 2, 6, 5160, false, 3571),
                 new PlannedHeal(157.40, 1, 1, 464, true, 1302),
                 new PlannedHeal(157.40, 2, 2, 3712, false, 16534),
+                new PlannedHeal(157.40, 2, 7, 4549, false, 16534),
                 new PlannedHeal(157.49, 2, 5, 5078, false, 3571),
                 new PlannedHeal(157.62, 2, 1, 4913, false, 3571),
                 new PlannedHeal(157.67, 2, 4, 3723, false, 16534),
                 new PlannedHeal(157.80, 2, 3, 5852, false, 16534),
                 new PlannedHeal(157.94, 2, 6, 5921, false, 16534),
                 new PlannedHeal(157.98, 6, 5, 2828, false, 16015),
+                new PlannedHeal(157.98, 6, 7, 2725, false, 16015),
                 new PlannedHeal(158.07, 2, 5, 5996, false, 16534),
                 new PlannedHeal(158.12, 6, 6, 4539, false, 16015),
                 new PlannedHeal(158.21, 2, 1, 3768, false, 16534),
@@ -22927,10 +23063,12 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(160.40, -1, 6, 1600, false, 802),
                 new PlannedHeal(160.40, 1, 1, 464, true, 1302),
                 new PlannedHeal(161.30, 3, 3, 3819, false, 186),
+                new PlannedHeal(161.30, 3, 7, 2347, false, 186),
                 new PlannedHeal(161.43, 3, 6, 3751, false, 186),
                 new PlannedHeal(161.47, 4, 4, 328, true, 1302),
                 new PlannedHeal(161.56, 3, 4, 2386, false, 186),
                 new PlannedHeal(161.61, 2, 2, 3984, false, 133),
+                new PlannedHeal(161.61, 2, 7, 2342, false, 133),
                 new PlannedHeal(161.70, 3, 2, 2347, false, 186),
                 new PlannedHeal(161.74, 2, 6, 3911, false, 133),
                 new PlannedHeal(161.83, 3, 5, 2360, false, 186),
@@ -22970,6 +23108,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(169.96, 2, 4, 1224, true, 1000150),
                 new PlannedHeal(170.14, 2, 1, 1321, true, 1000150),
                 new PlannedHeal(170.95, -1, 0, 1601, false, 802),
+                new PlannedHeal(171.55, 0, 1, 1140, true, 1002108),
+                new PlannedHeal(171.55, 2, 1, 1700, true, 1000150),
                 new PlannedHeal(172.51, 2, 2, 2122, true, 1000150),
                 new PlannedHeal(172.60, 2, 0, 1956, true, 1000150),
                 new PlannedHeal(172.78, 2, 6, 1293, true, 1000150),
@@ -22979,7 +23119,9 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(172.96, 2, 4, 2001, true, 1000150),
                 new PlannedHeal(173.14, 2, 1, 1241, true, 1000150),
                 new PlannedHeal(173.23, 0, 0, 1733, false, 42),
+                new PlannedHeal(173.79, 1, 1, 464, true, 1302),
                 new PlannedHeal(174.17, -1, 0, 1634, false, 802),
+                new PlannedHeal(174.55, 2, 1, 2166, true, 1000150),
                 new PlannedHeal(175.51, 2, 2, 1274, true, 1000150),
                 new PlannedHeal(175.64, 2, 0, 1282, true, 1000150),
                 new PlannedHeal(175.82, 2, 6, 1221, true, 1000150),
@@ -23138,6 +23280,9 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(269.00, -1, 4, 669, true, 1001868),
                 new PlannedHeal(269.13, -1, 1, 669, true, 1001868),
                 new PlannedHeal(269.13, 1, 1, 1796, false, 16139),
+                new PlannedHeal(271.02, 0, 0, 947, true, 1002108),
+                new PlannedHeal(271.02, 2, 0, 1413, true, 1000150),
+                new PlannedHeal(271.25, 0, 0, 503, true, 1302),
                 new PlannedHeal(271.37, 1, 1, 464, true, 1302),
                 new PlannedHeal(271.46, -1, 1, 1592, false, 802),
                 new PlannedHeal(271.55, -1, 2, 1164, true, 1001868),
@@ -23148,7 +23293,11 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(271.91, -1, 5, 1085, true, 1001868),
                 new PlannedHeal(272.00, -1, 4, 1180, true, 1001868),
                 new PlannedHeal(272.13, -1, 1, 715, true, 1001868),
+                new PlannedHeal(274.02, 0, 0, 1308, true, 1002108),
+                new PlannedHeal(274.02, 2, 0, 1952, true, 1000150),
+                new PlannedHeal(274.24, 0, 0, 503, true, 1302),
                 new PlannedHeal(274.37, 1, 1, 464, true, 1302),
+                new PlannedHeal(274.37, 2, 0, 17022, false, 3570),
                 new PlannedHeal(274.55, -1, 2, 1072, true, 1001868),
                 new PlannedHeal(274.64, -1, 0, 733, true, 1001868),
                 new PlannedHeal(274.82, -1, 6, 734, true, 1001868),
@@ -29965,6 +30114,11 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 配置 D 的 P4（P4 零點 → 戰鬥結束）：那一場 389.45 秒（分段對齊：錨點 282.32 → 279.41、308.67 → 302.72、327.80 → 327.87）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
+        /// 加重誅罰的坦克配合〔自訂〕：第 2 次加重誅罰：紀錄是 ST 單吃，MT 借用第 1 次自己分攤時的狀態 5、演出 4、治療 8。
+        /// 加重誅罰的坦克配合〔自訂〕：第 2 次加重誅罰：ST 的神聖領域往後移 0.89 秒。
+        /// 加重誅罰的坦克配合〔自訂〕：第 3 次加重誅罰：紀錄是 MT 單吃，ST 借用第 1 次自己分攤時的狀態 4、演出 3、治療 6。
+        /// 陣亡的空窗〔推論〕：D4 陣亡 154.52～161.55：全體狀態 3、全體治療 5。
+        /// 陣亡的空窗〔推論〕：D4 陣亡 244.78～259.00：全體狀態 4、全體治療 12。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝完美亞歷山大、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 8 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -30167,7 +30321,9 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(155.28, 3, 3, 299, 5.0f, 0), // H2 → H2 野戰治療陣
                 new PlannedStatus(155.28, 3, 5, 299, 5.0f, 0), // H2 → D2 野戰治療陣
                 new PlannedStatus(155.28, 3, 6, 299, 5.0f, 0), // H2 → D3 野戰治療陣
+                new PlannedStatus(155.28, 3, 7, 299, 5.0f, 0), // H2 → D4 野戰治療陣（D4 在紀錄裡 154.52～161.55 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(157.99, 3, 1, 315, 21.0f, 0), // H2 → ST 狀態 315（Whispering Dawn）
+                new PlannedStatus(157.99, 3, 7, 315, 21.0f, 0), // H2 → D4 狀態 315（Whispering Dawn）（D4 在紀錄裡 154.52～161.55 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(158.12, 3, 0, 315, 21.0f, 0), // H2 → MT 狀態 315（Whispering Dawn）
                 new PlannedStatus(158.25, 3, 2, 315, 21.0f, 0), // H2 → H1 狀態 315（Whispering Dawn）
                 new PlannedStatus(158.39, 3, 5, 315, 21.0f, 0), // H2 → D2 狀態 315（Whispering Dawn）
@@ -30175,6 +30331,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(158.65, 3, 4, 315, 21.0f, 0), // H2 → D1 狀態 315（Whispering Dawn）
                 new PlannedStatus(158.79, 3, 3, 315, 21.0f, 0), // H2 → H2 狀態 315（Whispering Dawn）
                 new PlannedStatus(160.08, 2, 2, 836, 15.0f, 0), // H1 → H1 狀態 836（Aspected Helios）
+                new PlannedStatus(160.08, 2, 7, 836, 15.0f, 0), // H1 → D4 狀態 836（Aspected Helios）（D4 在紀錄裡 154.52～161.55 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(160.21, 2, 5, 836, 15.0f, 0), // H1 → D2 狀態 836（Aspected Helios）
                 new PlannedStatus(160.35, 2, 3, 836, 15.0f, 0), // H1 → H2 狀態 836（Aspected Helios）
                 new PlannedStatus(160.48, 2, 6, 836, 15.0f, 0), // H1 → D3 狀態 836（Aspected Helios）
@@ -30298,6 +30455,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(246.12, 0, 5, 2108, 15.0f, 0), // MT → D2 狀態 2108（Shake It Off (Over Time)）
                 new PlannedStatus(246.12, 0, 6, 1457, 30.0f, 0), // MT → D3 擺脫
                 new PlannedStatus(246.12, 0, 6, 2108, 15.0f, 0), // MT → D3 狀態 2108（Shake It Off (Over Time)）
+                new PlannedStatus(246.12, 0, 7, 1457, 30.0f, 0, 4850), // MT → D4 擺脫（D4 在紀錄裡 244.78～259.00 陣亡，照其他人的全體狀態補〔推論〕）
+                new PlannedStatus(246.12, 0, 7, 2108, 15.0f, 0), // MT → D4 狀態 2108（Shake It Off (Over Time)）（D4 在紀錄裡 244.78～259.00 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(247.81, 3, 0, 297, 30.0f, 0), // H2 → MT 鼓舞
                 new PlannedStatus(247.81, 3, 1, 297, 30.0f, 0, 2933), // H2 → ST 鼓舞
                 new PlannedStatus(247.81, 3, 2, 297, 30.0f, 0), // H2 → H1 鼓舞
@@ -30305,7 +30464,9 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(247.81, 3, 4, 297, 30.0f, 0), // H2 → D1 鼓舞
                 new PlannedStatus(247.81, 3, 5, 297, 30.0f, 0), // H2 → D2 鼓舞
                 new PlannedStatus(247.81, 3, 6, 297, 30.0f, 0), // H2 → D3 鼓舞
+                new PlannedStatus(247.81, 3, 7, 297, 30.0f, 0, 2933), // H2 → D4 鼓舞（D4 在紀錄裡 244.78～259.00 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(256.56, 2, 2, 836, 15.0f, 0), // H1 → H1 狀態 836（Aspected Helios）
+                new PlannedStatus(256.56, 2, 7, 836, 15.0f, 0), // H1 → D4 狀態 836（Aspected Helios）（D4 在紀錄裡 244.78～259.00 陣亡，照其他人的全體狀態補〔推論〕）
                 new PlannedStatus(256.69, 2, 4, 836, 15.0f, 0), // H1 → D1 狀態 836（Aspected Helios）
                 new PlannedStatus(256.82, 2, 3, 836, 15.0f, 0), // H1 → H2 狀態 836（Aspected Helios）
                 new PlannedStatus(256.96, 2, 6, 836, 15.0f, 0), // H1 → D3 狀態 836（Aspected Helios）
@@ -30313,8 +30474,13 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(257.22, 2, 1, 836, 15.0f, 0), // H1 → ST 狀態 836（Aspected Helios）
                 new PlannedStatus(257.36, 2, 0, 836, 15.0f, 0), // H1 → MT 狀態 836（Aspected Helios）
                 new PlannedStatus(259.45, 6, 7, 2105, 80.0f, 0), // D3 → D4 狀態 2105（Standard Finish）
+                new PlannedStatus(263.15, 3, 0, 1918, 30.0f, 0, 8506), // H2 → MT 激勵（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(264.75, 4, -1, 3254, 15.8f, 0), // D1 → 首領 狀態 3254（Trick Attack）
-                new PlannedStatus(265.37, 1, 1, 82, 10.0f, 0), // ST → ST 神聖領域
+                new PlannedStatus(265.28, 0, 0, 89, 15.0f, 0), // MT → MT 復仇（等級 80）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(266.26, 1, 1, 82, 10.0f, 0), // ST → ST 神聖領域（原本 265.37 起 10.0 秒；蓋住第 2 次誅罰後 1 秒〔自訂〕）
+                new PlannedStatus(266.71, 0, 0, 735, 6.0f, 0), // MT → MT 原初的直覺（等級 80）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(267.46, 0, 0, 1191, 20.0f, 0), // MT → MT 鐵壁（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(270.93, 2, 0, 849, 5.0f, 0), // H1 → MT 命運之輪（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(275.14, 1, 1, 1191, 20.0f, 0), // ST → ST 鐵壁
                 new PlannedStatus(275.27, 1, 1, 1856, 6.6f, 0), // ST → ST 盾陣（等級 80）
                 new PlannedStatus(286.77, 3, 5, 317, 20.0f, 0), // H2 → D2 異想的幻光
@@ -30403,6 +30569,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(302.52, 3, 5, 299, 3.0f, 0), // H2 → D2 野戰治療陣
                 new PlannedStatus(302.52, 3, 6, 299, 3.0f, 0), // H2 → D3 野戰治療陣
                 new PlannedStatus(302.52, 3, 7, 299, 3.0f, 0), // H2 → D4 野戰治療陣
+                new PlannedStatus(305.20, 1, 1, 1191, 20.0f, 0), // ST → ST 鐵壁（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(305.31, 3, 0, 299, 5.0f, 0), // H2 → MT 野戰治療陣
                 new PlannedStatus(305.31, 3, 1, 299, 5.0f, 0), // H2 → ST 野戰治療陣
                 new PlannedStatus(305.31, 3, 2, 299, 5.0f, 0), // H2 → H1 野戰治療陣
@@ -30411,7 +30578,10 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(305.31, 3, 5, 299, 5.0f, 0), // H2 → D2 野戰治療陣
                 new PlannedStatus(305.31, 3, 6, 299, 5.0f, 0), // H2 → D3 野戰治療陣
                 new PlannedStatus(305.31, 3, 7, 299, 5.0f, 0), // H2 → D4 野戰治療陣
+                new PlannedStatus(305.78, 3, 1, 1918, 30.0f, 0), // H2 → ST 激勵（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(307.00, 0, 0, 409, 10.0f, 0), // MT → MT 死鬥
+                new PlannedStatus(307.47, 1, 1, 1856, 6.6f, 0), // ST → ST 盾陣（等級 80）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(310.54, 2, 1, 849, 5.0f, 0), // H1 → ST 命運之輪（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(321.54, 0, 1, 1858, 6.0f, 0), // MT → ST 原初的勇猛（對象）
                 new PlannedStatus(330.01, 2, 0, 835, 15.0f, 0), // H1 → MT 狀態 835（Aspected Benefic）
                 new PlannedStatus(331.80, 3, 0, 297, 30.0f, 0, 3033), // H2 → MT 鼓舞
@@ -30662,10 +30832,14 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(259.63, 0, 31, -1), // MT 技能 31（Heavy Swing）
                 new PlannedCast(262.12, 0, 37, -1), // MT 技能 37（Maim）
                 new PlannedCast(264.61, 0, 45, -1), // MT 技能 45（Storm's Eye）
+                new PlannedCast(264.66, 0, 44, 0), // MT 復仇
                 new PlannedCast(264.75, 4, 2258, -1), // D1 技能 2258（Trick Attack）
-                new PlannedCast(265.37, 1, 30, 1), // ST 神聖領域
+                new PlannedCast(266.08, 0, 3551, 0), // MT 原初的直覺
+                new PlannedCast(266.26, 1, 30, 1), // ST 神聖領域
+                new PlannedCast(266.80, 0, 7531, 0), // MT 鐵壁
                 new PlannedCast(267.11, 0, 31, -1), // MT 技能 31（Heavy Swing）
                 new PlannedCast(269.60, 0, 37, -1), // MT 技能 37（Maim）
+                new PlannedCast(270.93, 2, 3613, -1), // H1 技能 3613（Collective Unconscious）
                 new PlannedCast(272.10, 0, 45, -1), // MT 技能 45（Storm's Eye）
                 new PlannedCast(274.51, 1, 7531, 1), // ST 鐵壁
                 new PlannedCast(274.64, 0, 31, -1), // MT 技能 31（Heavy Swing）
@@ -30693,9 +30867,12 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(301.03, 3, 3583, -1), // H2 技能 3583（Indomitability）
                 new PlannedCast(301.56, 0, 31, -1), // MT 技能 31（Heavy Swing）
                 new PlannedCast(302.90, 0, 37, -1), // MT 技能 37（Maim）
+                new PlannedCast(304.58, 1, 7531, 1), // ST 鐵壁
                 new PlannedCast(305.40, 0, 45, -1), // MT 技能 45（Storm's Eye）
                 new PlannedCast(307.00, 0, 43, -1), // MT 死鬥
+                new PlannedCast(307.47, 1, 3542, 1), // ST 盾陣
                 new PlannedCast(309.05, 6, 16192, -1), // D3 技能 16192（Double Standard Finish）
+                new PlannedCast(310.54, 2, 3613, -1), // H1 技能 3613（Collective Unconscious）
                 new PlannedCast(316.27, 2, 3614, 0), // H1 技能 3614（Essential Dignity）
                 new PlannedCast(317.57, 0, 31, -1), // MT 技能 31（Heavy Swing）
                 new PlannedCast(319.13, 2, 3614, 0), // H1 技能 3614（Essential Dignity）
@@ -31313,6 +31490,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(155.28, 3, 3, 2114, true, 1001944),
                 new PlannedHeal(155.28, 3, 5, 2010, true, 1001944),
                 new PlannedHeal(155.28, 3, 6, 1246, true, 1001944),
+                new PlannedHeal(155.28, 3, 7, 1286, true, 1001944),
                 new PlannedHeal(156.52, 2, 2, 294, true, 1302),
                 new PlannedHeal(156.65, 0, 0, 467, true, 1302),
                 new PlannedHeal(156.65, 6, 6, 321, true, 1302),
@@ -31324,6 +31502,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(158.12, -1, 0, 872, true, 1000315),
                 new PlannedHeal(158.43, -1, 1, 922, true, 1000315),
                 new PlannedHeal(158.74, -1, 1, 8630, false, 7441),
+                new PlannedHeal(158.74, -1, 7, 7926, false, 7441),
                 new PlannedHeal(158.88, -1, 0, 8687, false, 7441),
                 new PlannedHeal(159.01, -1, 5, 8869, false, 7441),
                 new PlannedHeal(159.14, -1, 2, 9041, false, 7441),
@@ -31336,6 +31515,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(159.85, 4, 4, 322, true, 1302),
                 new PlannedHeal(159.85, 5, 5, 323, true, 1302),
                 new PlannedHeal(160.08, 2, 2, 2798, false, 3601),
+                new PlannedHeal(160.08, 2, 7, 2546, false, 3601),
                 new PlannedHeal(160.21, 2, 5, 2740, false, 3601),
                 new PlannedHeal(160.35, 2, 3, 2841, false, 3601),
                 new PlannedHeal(160.48, 2, 6, 2817, false, 3601),
@@ -31346,8 +31526,10 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(161.01, 3, 3, 612, false, 167),
                 new PlannedHeal(161.14, -1, 0, 910, true, 1000315),
                 new PlannedHeal(161.14, -1, 6, 1150, true, 1000315),
+                new PlannedHeal(161.14, -1, 7, 846, true, 1000315),
                 new PlannedHeal(161.14, 2, 0, 1384, true, 1000836),
                 new PlannedHeal(161.14, 2, 6, 1749, true, 1000836),
+                new PlannedHeal(161.14, 2, 7, 1286, true, 1000836),
                 new PlannedHeal(161.19, -1, 2, 931, true, 1000315),
                 new PlannedHeal(161.19, 2, 2, 1414, true, 1000836),
                 new PlannedHeal(161.28, -1, 3, 1218, true, 1000315),
@@ -31646,8 +31828,10 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(243.84, 4, 4, 322, true, 1302),
                 new PlannedHeal(243.84, 5, 5, 323, true, 1302),
                 new PlannedHeal(245.14, -1, 0, 3561, false, 16544),
+                new PlannedHeal(245.14, -1, 7, 3360, false, 16544),
                 new PlannedHeal(245.14, 2, 0, 1945, true, 1000836),
                 new PlannedHeal(245.14, 2, 6, 1310, true, 1000836),
+                new PlannedHeal(245.14, 2, 7, 1205, true, 1000836),
                 new PlannedHeal(245.18, 2, 2, 1230, true, 1000836),
                 new PlannedHeal(245.27, -1, 2, 3643, false, 16544),
                 new PlannedHeal(245.27, 2, 3, 1967, true, 1000836),
@@ -31662,12 +31846,14 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(246.52, 2, 2, 294, true, 1302),
                 new PlannedHeal(246.56, -1, 5, 1746, false, 802),
                 new PlannedHeal(246.61, 3, 2, 4999, false, 3583),
+                new PlannedHeal(246.61, 3, 7, 4973, false, 3583),
                 new PlannedHeal(246.65, 6, 6, 321, true, 1302),
                 new PlannedHeal(246.74, 3, 5, 5083, false, 3583),
                 new PlannedHeal(246.78, 3, 3, 293, true, 1302),
                 new PlannedHeal(246.87, 3, 6, 8498, false, 3583),
                 new PlannedHeal(246.87, 5, 5, 323, true, 1302),
                 new PlannedHeal(246.92, 0, 0, 2899, false, 7388),
+                new PlannedHeal(246.92, 0, 7, 2610, false, 7388),
                 new PlannedHeal(247.05, 0, 2, 4555, false, 7388),
                 new PlannedHeal(247.18, 0, 5, 2770, false, 7388),
                 new PlannedHeal(247.32, 0, 6, 2888, false, 7388),
@@ -31676,12 +31862,14 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(247.72, 0, 1, 2860, false, 7388),
                 new PlannedHeal(248.12, 0, 0, 1472, true, 1002108),
                 new PlannedHeal(248.12, 0, 6, 973, true, 1002108),
+                new PlannedHeal(248.12, 0, 7, 923, true, 1002108),
                 new PlannedHeal(248.21, 0, 2, 1469, true, 1002108),
                 new PlannedHeal(248.29, 0, 3, 935, true, 1002108),
                 new PlannedHeal(248.34, 0, 4, 940, true, 1002108),
                 new PlannedHeal(248.34, 0, 5, 1556, true, 1002108),
                 new PlannedHeal(248.43, 0, 1, 914, true, 1002108),
                 new PlannedHeal(248.92, 3, 3, 2630, false, 186),
+                new PlannedHeal(248.92, 3, 7, 2381, false, 186),
                 new PlannedHeal(249.05, 3, 4, 4151, false, 186),
                 new PlannedHeal(249.18, 3, 1, 2551, false, 186),
                 new PlannedHeal(249.32, 3, 5, 2578, false, 186),
@@ -31698,6 +31886,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(250.29, -1, 3, 1713, false, 802),
                 new PlannedHeal(251.13, 0, 0, 1492, true, 1002108),
                 new PlannedHeal(251.13, 0, 6, 946, true, 1002108),
+                new PlannedHeal(251.13, 0, 7, 951, true, 1002108),
                 new PlannedHeal(251.18, 0, 2, 1459, true, 1002108),
                 new PlannedHeal(251.27, 0, 3, 954, true, 1002108),
                 new PlannedHeal(251.36, 0, 4, 1485, true, 1002108),
@@ -31713,6 +31902,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(253.53, -1, 4, 2706, false, 802),
                 new PlannedHeal(254.16, 0, 0, 915, true, 1002108),
                 new PlannedHeal(254.16, 0, 6, 1529, true, 1002108),
+                new PlannedHeal(254.16, 0, 7, 948, true, 1002108),
                 new PlannedHeal(254.20, 0, 2, 953, true, 1002108),
                 new PlannedHeal(254.29, 0, 3, 928, true, 1002108),
                 new PlannedHeal(254.38, 0, 4, 1442, true, 1002108),
@@ -31725,6 +31915,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(255.84, 5, 5, 323, true, 1302),
                 new PlannedHeal(255.93, 1, 1, 466, true, 1302),
                 new PlannedHeal(256.56, 2, 2, 2583, false, 3601),
+                new PlannedHeal(256.56, 2, 7, 2287, false, 3601),
                 new PlannedHeal(256.69, 2, 4, 2489, false, 3601),
                 new PlannedHeal(256.73, -1, 3, 2778, false, 802),
                 new PlannedHeal(256.82, 2, 3, 4093, false, 3601),
@@ -31732,7 +31923,9 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(257.09, 2, 5, 2525, false, 3601),
                 new PlannedHeal(257.14, 0, 0, 1440, true, 1002108),
                 new PlannedHeal(257.14, 0, 6, 981, true, 1002108),
+                new PlannedHeal(257.14, 0, 7, 892, true, 1002108),
                 new PlannedHeal(257.14, 2, 6, 1317, true, 1000836),
+                new PlannedHeal(257.14, 2, 7, 1187, true, 1000836),
                 new PlannedHeal(257.18, 0, 2, 946, true, 1002108),
                 new PlannedHeal(257.18, 2, 2, 1270, true, 1000836),
                 new PlannedHeal(257.22, 2, 1, 2497, false, 3601),
@@ -31748,6 +31941,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(258.52, 2, 2, 294, true, 1302),
                 new PlannedHeal(258.65, 6, 6, 321, true, 1302),
                 new PlannedHeal(258.69, 2, 2, 4970, false, 16558),
+                new PlannedHeal(258.69, 2, 7, 4945, false, 16558),
                 new PlannedHeal(258.78, 3, 3, 293, true, 1302),
                 new PlannedHeal(258.83, 2, 3, 5078, false, 16558),
                 new PlannedHeal(258.87, 4, 4, 322, true, 1302),
@@ -31804,10 +31998,18 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(269.38, 2, 4, 2123, true, 1000836),
                 new PlannedHeal(269.38, 2, 5, 1282, true, 1000836),
                 new PlannedHeal(269.42, 2, 1, 1249, true, 1000836),
+                new PlannedHeal(270.09, -1, 0, 1421, true, 1000315),
+                new PlannedHeal(270.09, 2, 0, 2163, true, 1000836),
                 new PlannedHeal(270.81, -1, 7, 1690, false, 802),
                 new PlannedHeal(270.90, 1, 1, 182, true, 1302),
+                new PlannedHeal(271.60, 0, 0, 467, true, 1302),
+                new PlannedHeal(272.00, 0, 0, 3847, false, 45),
                 new PlannedHeal(272.01, 7, 7, 292, true, 1302),
                 new PlannedHeal(272.15, 2, 0, 1240, true, 1000836),
+                new PlannedHeal(273.11, -1, 0, 953, true, 1000315),
+                new PlannedHeal(273.11, 2, 0, 1449, true, 1000836),
+                new PlannedHeal(273.29, 0, 0, 11210, false, 40),
+                new PlannedHeal(274.05, 0, 0, 13641, false, 3552),
                 new PlannedHeal(274.15, -1, 7, 1748, false, 802),
                 new PlannedHeal(275.00, 7, 7, 292, true, 1302),
                 new PlannedHeal(276.98, -1, 7, 1710, false, 802),
@@ -31952,6 +32154,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(308.43, -1, 5, 876, true, 1000315),
                 new PlannedHeal(308.47, -1, 1, 934, true, 1000315),
                 new PlannedHeal(309.68, 0, 0, 467, true, 1302),
+                new PlannedHeal(309.97, -1, 1, 1117, true, 1000315),
+                new PlannedHeal(309.97, 2, 1, 1699, true, 1000836),
                 new PlannedHeal(310.97, -1, 0, 1717, false, 802),
                 new PlannedHeal(311.19, -1, 0, 1090, true, 1000315),
                 new PlannedHeal(311.19, -1, 6, 904, true, 1000315),
@@ -31961,7 +32165,10 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(311.41, -1, 4, 1540, true, 1000315),
                 new PlannedHeal(311.41, -1, 5, 885, true, 1000315),
                 new PlannedHeal(311.46, -1, 1, 873, true, 1000315),
+                new PlannedHeal(311.48, 1, 1, 466, true, 1302),
                 new PlannedHeal(312.71, 0, 0, 467, true, 1302),
+                new PlannedHeal(312.99, -1, 1, 1113, true, 1000315),
+                new PlannedHeal(312.99, 2, 1, 1693, true, 1000836),
                 new PlannedHeal(314.18, -1, 0, 1816, true, 1000315),
                 new PlannedHeal(314.18, -1, 6, 936, true, 1000315),
                 new PlannedHeal(314.18, -1, 7, 889, true, 1000315),
@@ -31970,6 +32177,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(314.40, -1, 4, 924, true, 1000315),
                 new PlannedHeal(314.40, -1, 5, 1448, true, 1000315),
                 new PlannedHeal(314.45, -1, 1, 895, true, 1000315),
+                new PlannedHeal(314.50, 1, 1, 466, true, 1302),
                 new PlannedHeal(314.58, -1, 0, 2728, false, 802),
                 new PlannedHeal(314.81, 3, 0, 10287, true, 1001220),
                 new PlannedHeal(315.70, 0, 0, 467, true, 1302),
@@ -37744,6 +37952,8 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 配置 E 的 P4（P4 零點 → 戰鬥結束）：那一場 353.77 秒（分段對齊：錨點 281.80 → 279.41、308.12 → 302.72、323.42 → 327.87）。不綁定（HitStarts 空），一律照紀錄的時間放；HitGap 只給執行時的出招計數用。
+        /// 加重誅罰的坦克配合〔自訂〕：第 2 次加重誅罰：紀錄是 ST 單吃，MT 借用第 1 次自己分攤時的狀態 5、演出 5、治療 8。
+        /// 加重誅罰的坦克配合〔自訂〕：第 3 次加重誅罰：紀錄是 MT 單吃，ST 借用第 1 次自己分攤時的狀態 4、演出 4、治療 5。
         /// 計畫：狀態（At, Source, Target, Status, Seconds, Buster）Target −1＝完美亞歷山大、演出（At, Source, Action, Target）、
         /// 治療（At, Source, Target, Amount, Tick, Ability；Source −1＝非隊員，例如寵物；不含 FF Logs 的 Combined HoTs），都依時間排序。
         /// 狀態的前 18 項（At 0）是零點時已生效的（上一段留下來的），見 CarriedCount。
@@ -38103,6 +38313,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(239.57, 2, 6, 1219, 10.0f, 0), // H1 → D3 全大赦（告解）
                 new PlannedStatus(239.70, 2, 1, 1219, 10.0f, 0), // H1 → ST 全大赦（告解）
                 new PlannedStatus(239.84, 2, 5, 1219, 10.0f, 0), // H1 → D2 全大赦（告解）
+                new PlannedStatus(239.87, 0, 0, 1898, 30.0f, 0, 1781), // MT → MT 殘暴彈（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(239.97, 2, 4, 1219, 10.0f, 0), // H1 → D1 全大赦（告解）
                 new PlannedStatus(241.13, 3, 1, 297, 30.0f, 0, 4955), // H2 → ST 鼓舞
                 new PlannedStatus(241.13, 3, 2, 297, 30.0f, 0, 3053), // H2 → H1 鼓舞
@@ -38125,7 +38336,11 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(245.04, 2, 5, 150, 23.1f, 0), // H1 → D2 狀態 150（Medica II）
                 new PlannedStatus(245.18, 2, 4, 150, 22.4f, 0), // H1 → D1 狀態 150（Medica II）
                 new PlannedStatus(245.31, 2, 0, 150, 22.6f, 0), // H1 → MT 狀態 150（Medica II）
+                new PlannedStatus(257.67, 0, 0, 1832, 20.0f, 0), // MT → MT 偽裝（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(258.16, 0, 0, 1191, 20.0f, 0), // MT → MT 鐵壁（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(264.65, 0, 0, 1834, 15.0f, 0), // MT → MT 星雲（等級 80）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(266.34, 1, 1, 810, 2.9f, 0), // ST → ST 行屍走肉
+                new PlannedStatus(267.67, 0, 0, 1898, 30.0f, 0, 1813), // MT → MT 殘暴彈（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(269.27, 1, 1, 811, 7.0f, 0), // ST → ST 死而不僵
                 new PlannedStatus(274.38, 0, 0, 1898, 30.0f, 0, 2876), // MT → MT 殘暴彈
                 new PlannedStatus(276.29, 1, 1, 3255, 3.0f, 0), // ST → ST 出死入生
@@ -38190,6 +38405,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(299.02, 3, 5, 299, 3.0f, 0), // H2 → D2 野戰治療陣
                 new PlannedStatus(299.02, 3, 6, 299, 3.0f, 0), // H2 → D3 野戰治療陣
                 new PlannedStatus(299.02, 3, 7, 299, 3.0f, 0), // H2 → D4 野戰治療陣
+                new PlannedStatus(299.82, 2, 1, 1218, 15.0f, 0, 6821), // H1 → ST 神祝禱（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(300.22, 1, 1, 1191, 20.0f, 0), // ST → ST 鐵壁（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(300.34, 3, 0, 315, 21.0f, 0), // H2 → MT 狀態 315（Whispering Dawn）
                 new PlannedStatus(300.41, 3, 4, 315, 21.0f, 0), // H2 → D1 狀態 315（Whispering Dawn）
                 new PlannedStatus(300.48, 3, 2, 315, 21.0f, 0), // H2 → H1 狀態 315（Whispering Dawn）
@@ -38215,6 +38432,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedStatus(302.37, 3, 5, 299, 5.0f, 0), // H2 → D2 野戰治療陣
                 new PlannedStatus(302.37, 3, 6, 299, 5.0f, 0), // H2 → D3 野戰治療陣
                 new PlannedStatus(302.37, 3, 7, 299, 5.0f, 0), // H2 → D4 野戰治療陣
+                new PlannedStatus(303.24, 1, 1, 747, 15.0f, 0), // ST → ST 暗影牆（等級 80）（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
+                new PlannedStatus(305.11, 1, 1, 746, 10.0f, 0), // ST → ST 棄明投暗（借用他自己分攤的第 1 次加重誅罰〔自訂〕）
                 new PlannedStatus(306.95, 0, 0, 1836, 10.0f, 0), // MT → MT 超火流星
                 new PlannedStatus(307.66, 2, 1, 1912, 8.6f, 0), // H1 → ST 狀態 1912（Asylum）
                 new PlannedStatus(307.66, 2, 2, 1911, 24.0f, 0), // H1 → H1 狀態 1911（Asylum）
@@ -38489,6 +38708,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(231.39, 1, 16471, -1), // ST 暗黑布道
                 new PlannedCast(231.97, 0, 16160, -1), // MT 光之心
                 new PlannedCast(238.10, 0, 16161, 5), // MT 石之心
+                new PlannedCast(239.87, 0, 16139, -1), // MT 殘暴彈
                 new PlannedCast(241.00, 2, 16534, -1), // H1 狂喜之心
                 new PlannedCast(241.13, 3, 186, -1), // H2 技能 186（Succor）
                 new PlannedCast(242.82, 4, 7394, 4), // D1 技能 7394（Riddle of Earth）
@@ -38496,12 +38716,16 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(243.53, 2, 133, -1), // H1 技能 133（Medica II）
                 new PlannedCast(249.84, 4, 36944, -1), // D1 技能 36944（Earth's Reply）
                 new PlannedCast(251.40, 2, 133, -1), // H1 技能 133（Medica II）
+                new PlannedCast(257.01, 0, 16140, 0), // MT 偽裝
+                new PlannedCast(257.54, 0, 7531, 0), // MT 鐵壁
                 new PlannedCast(258.69, 2, 3571, -1), // H1 技能 3571（Assize）
                 new PlannedCast(258.73, 1, 3643, -1), // ST 技能 3643（Carve and Spit）
                 new PlannedCast(260.69, 5, 16192, -1), // D2 技能 16192（Double Standard Finish）
                 new PlannedCast(261.40, 3, 167, -1), // H2 技能 167（Energy Drain）
                 new PlannedCast(263.80, 3, 167, -1), // H2 技能 167（Energy Drain）
+                new PlannedCast(264.12, 0, 16148, 0), // MT 星雲
                 new PlannedCast(266.34, 1, 3638, 1), // ST 行屍走肉
+                new PlannedCast(267.67, 0, 16139, -1), // MT 殘暴彈
                 new PlannedCast(270.03, 1, 3632, -1), // ST 技能 3632（Souleater）
                 new PlannedCast(274.38, 0, 16139, -1), // MT 殘暴彈
                 new PlannedCast(276.11, 0, 16140, 0), // MT 偽裝
@@ -38524,11 +38748,15 @@ namespace Simulant.Content.U5a.Data
                 new PlannedCast(293.55, 7, 7560, -1), // D4 昏亂
                 new PlannedCast(296.22, 5, 16012, -1), // D2 技能 16012（Shield Samba）
                 new PlannedCast(297.42, 2, 3571, -1), // H1 技能 3571（Assize）
+                new PlannedCast(299.02, 2, 7432, 1), // H1 神祝禱
+                new PlannedCast(299.55, 1, 7531, 1), // ST 鐵壁
                 new PlannedCast(299.72, 3, 16537, 3), // H2 技能 16537（Whispering Dawn）
                 new PlannedCast(299.83, 4, 7542, 4), // D1 技能 7542（Bloodbath）
                 new PlannedCast(301.41, 2, 16534, -1), // H1 狂喜之心
                 new PlannedCast(301.63, 0, 16139, -1), // MT 殘暴彈
                 new PlannedCast(301.88, 1, 3632, -1), // ST 技能 3632（Souleater）
+                new PlannedCast(302.62, 1, 3636, 1), // ST 暗影牆
+                new PlannedCast(304.44, 1, 3634, 1), // ST 棄明投暗
                 new PlannedCast(304.55, 3, 167, -1), // H2 技能 167（Energy Drain）
                 new PlannedCast(306.81, 2, 3569, -1), // H1 技能 3569（Asylum）
                 new PlannedCast(306.90, 3, 167, -1), // H2 技能 167（Energy Drain）
@@ -39181,10 +39409,18 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(265.62, 2, 0, 2147, true, 1000150),
                 new PlannedHeal(265.67, 2, 1, 1251, true, 1000150),
                 new PlannedHeal(265.67, 2, 2, 1221, true, 1000150),
+                new PlannedHeal(269.59, -1, 0, 759, true, 1000315),
+                new PlannedHeal(269.59, 0, 0, 3464, true, 1001835),
                 new PlannedHeal(270.61, -1, 1, 1616, false, 802),
                 new PlannedHeal(270.65, 1, 1, 14614, false, 1000811),
                 new PlannedHeal(270.65, 1, 1, 2806, false, 1000811),
+                new PlannedHeal(270.74, 0, 0, 461, true, 1302),
                 new PlannedHeal(271.14, 1, 1, 466, true, 1302),
+                new PlannedHeal(271.72, 3, 0, 10328, true, 1001220),
+                new PlannedHeal(272.21, 3, 0, 12069, false, 189),
+                new PlannedHeal(272.57, -1, 0, 967, true, 1000315),
+                new PlannedHeal(272.57, 0, 0, 4413, true, 1001835),
+                new PlannedHeal(272.75, 2, 0, 8958, false, 3570),
                 new PlannedHeal(273.59, 1, 1, 22286, false, 1000811),
                 new PlannedHeal(274.03, -1, 1, 1581, false, 802),
                 new PlannedHeal(274.12, 1, 1, 466, true, 1302),
@@ -39355,8 +39591,10 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(308.51, 4, 4, 209, false, 1000084),
                 new PlannedHeal(308.68, 5, 5, 323, true, 1302),
                 new PlannedHeal(308.86, 0, 0, 2918, false, 16139),
+                new PlannedHeal(309.20, -1, 1, 885, true, 1000315),
                 new PlannedHeal(309.35, 4, 4, 670, false, 1000084),
                 new PlannedHeal(309.39, 0, 0, 461, true, 1302),
+                new PlannedHeal(310.49, -1, 1, 3528, true, 1001223),
                 new PlannedHeal(310.60, 4, 4, 288, false, 1000084),
                 new PlannedHeal(310.86, 4, 4, 953, false, 1000084),
                 new PlannedHeal(311.04, -1, 3, 853, true, 1000315),
@@ -39370,6 +39608,8 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(311.26, -1, 2, 923, true, 1000315),
                 new PlannedHeal(311.26, 2, 1, 2270, true, 1001911),
                 new PlannedHeal(311.26, 2, 7, 1431, true, 1001911),
+                new PlannedHeal(311.69, 1, 1, 466, true, 1302),
+                new PlannedHeal(312.22, -1, 1, 1481, true, 1000315),
                 new PlannedHeal(312.37, 0, 0, 461, true, 1302),
                 new PlannedHeal(312.68, 4, 4, 170, false, 1000084),
                 new PlannedHeal(312.73, 4, 4, 1967, false, 1000084),
@@ -39380,6 +39620,7 @@ namespace Simulant.Content.U5a.Data
                 new PlannedHeal(314.15, -1, 7, 875, true, 1000315),
                 new PlannedHeal(314.20, -1, 0, 918, true, 1000315),
                 new PlannedHeal(314.20, 6, 6, 292, true, 1302),
+                new PlannedHeal(314.22, -1, 1, 2558, false, 802),
                 new PlannedHeal(314.24, -1, 1, 904, true, 1000315),
                 new PlannedHeal(314.24, -1, 2, 899, true, 1000315),
                 new PlannedHeal(314.24, 2, 5, 1360, true, 1001911),
