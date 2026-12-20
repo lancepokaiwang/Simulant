@@ -147,6 +147,7 @@
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingTypes.cs" Link="Linked\TeaIncomingTypes.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingData.cs" Link="Linked\TeaIncomingData.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingChoice.cs" Link="Linked\TeaIncomingChoice.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingDuty.cs" Link="Linked\TeaIncomingDuty.cs" />
 		<!-- 絕亞 P4 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP4Data.cs" Link="Linked\TeaP4Data.cs" />
 		<!-- 絕亞 P3 -->
