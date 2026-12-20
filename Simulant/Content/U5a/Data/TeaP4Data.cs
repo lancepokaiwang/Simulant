@@ -704,6 +704,26 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>〔記錄檔〕三次加重誅罰的讀條時間（2.7 秒）。</summary>
         internal static readonly double[] PunishmentAt = { 163.15, 263.11, 302.72 };
+
+        // 每次誅罰鎖定後才換坦。只用於跳段還原和示範計畫，實際出招仍取當時一仇。
+        internal static int ExpectedTankAt(double at)
+            => PunishmentAt.Count(start => at >= start + PunishmentProvokeDelay) % 2;
+
+        // 第一次兩坦分攤，第二次 ST、第三次 MT 分別開本職無敵單吃三下與接著的誅罰。
+        internal static int SoloTank(int round) => round == 0 ? -1 : ExpectedTankAt(PunishmentAt[round]);
+        internal const double PunishmentInvulnerabilityDelay = 4.5;
+        internal static int PunishmentMinimum(int round, int livingTanks)
+            => SoloTank(round) < 0 && livingTanks == 2 ? 2 : 1;
+
+        // 參考紀錄的無敵時點與本輪打法不同，移除舊無敵及其後續狀態，保留其他減傷。
+        private static bool DuringPunishment(double at)
+            => PunishmentAt.Any(start => at >= start && at <= start + PunishmentBusterDelay + 5);
+        internal static bool ReplacesTankStatus(double at, ushort status)
+            => (status == 82 || status == 409 || status == 810 || status == 811 || status == 3255 || status == 1836)
+                && DuringPunishment(at);
+        internal static bool ReplacesTankCast(double at, uint action)
+            => (action == 30 || action == 43 || action == 3638 || action == 16152) && DuringPunishment(at);
+
         /// <summary>
         /// 〔記錄檔〕相對加重誅罰讀條：結算 2.99；三次分攤 6.16、7.23、8.30（打當時的一仇）；誅罰讀條 7.19（4.7 秒，目標是讀條開始時的一仇），
         /// 結算 12.15（附加 30 秒物理受傷加重）；另一位坦克在誅罰讀條開始後 2.28 秒挑釁（第三次的記錄）。

@@ -46,6 +46,42 @@ namespace Simulant.Content.U5a.Data
 
     internal static class TeaIncomingChoice
     {
+        // 只改排程的副本，原始物件仍用來查血量、跨段狀態與出招。原始紀錄有不同的無敵輪次。
+        internal static IncomingPhase PlaybackPlan(IncomingPhase phase)
+        {
+            if (phase != TeaIncomingData.P4_C)
+                return phase;
+
+            // 配置 C 的戰士原本第一次開死鬥，第三次才分攤。改為第三次開無敵後，
+            // 第一次改用復仇、鐵壁、原初的直覺。補師原本在誅罰後的單補提前，治療量不變。
+            // 第二次 ST 單吃，不再借用第三次的復仇。鐵壁下次在 275.94、復仇下次在 305.58。
+            var statuses = phase.Statuses.Select(s =>
+            {
+                if (s.Source == 0 && s.Target == 0)
+                {
+                    if (s.Status == 89 && s.At == 265.97) s.At = 166.0;
+                    if (s.Status == 735 && s.At == 176.62) s.At = 169.6;
+                }
+                return s;
+            }).Concat(new[] { new PlannedStatus(165.0, 0, 0, 1191, 20, 0) }).OrderBy(s => s.At).ToArray();
+            var casts = phase.Casts.Select(c =>
+            {
+                if (c.Source == 0)
+                {
+                    if (c.Action == 44 && c.At == 265.35) c.At = 165.38;
+                    if (c.Action == 3551 && c.At == 176.00) c.At = 168.98;
+                }
+                return c;
+            }).Concat(new[] { new PlannedCast(164.38, 0, 7531, 0) }).OrderBy(c => c.At).ToArray();
+            var heals = phase.Heals.Select(h =>
+            {
+                if (h.Source == 2 && h.Target == 0 && h.Ability == 3570 && h.At == 176.09)
+                    h.At = 172.09;
+                return h;
+            }).OrderBy(h => h.At).ToArray();
+            return new IncomingPhase(phase.Number, phase.HitGap, phase.Autos, phase.HitStarts, statuses, casts, heals);
+        }
+
         /// <summary>
         /// 職業簡稱（臺灣繁體，ClassJob 編號為索引）。內容同 Simulation/Runtime/SimPartyNames 的繁中表（那個檔依賴遊戲資料，單元測試連結不到，所以另抄一份）。
         /// </summary>

@@ -16,6 +16,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using static Simulant.Content.U5a.Data.TeaP4Data;
+using IncomingPhase = Simulant.Content.U7a.Data.IncomingPhase;
+using PlannedCast = Simulant.Content.U7a.Data.PlannedCast;
+using PlannedStatus = Simulant.Content.U7a.Data.PlannedStatus;
 using NativeEventObject = Simulant.Game.FFCS.Client.Game.Object.EventObject;
 using SharedGroupInstance = Simulant.Game.FFCS.Client.LayoutEngine.Group.SharedGroupLayoutInstance;
 
@@ -110,6 +113,7 @@ namespace Simulant.Content.U5a.Presets
             "· 未來觀測α：污名站在安全分身前面，其他人到對面；從場地南邊看，重罰三人在西、連帶與無在東（照記錄；「照攻略」時左右對調）。\n" +
             "· 未來觀測β：紫色誘導站東邊（離中心 17 米），橘色誘導站北偏西場邊，其他人站在紫色誘導西邊 1～2 米；強制移動後連帶分攤組在北，三位被跳的人在東、西、南的場邊；" +
             "之後分散（或分攤：橘色四人在北、紫色四人在南各一組），再全員進拜火聖禮分身的月環裡。\n" +
+            "· 加重誅罰：第一次雙坦分攤三下，第二次 ST、第三次 MT 開無敵單吃三下與接續的誅罰。每輪誅罰鎖定後，另一坦退到 5 米外，第三下結束再挑釁。真人請自行開無敵及換坦。\n" +
             "· 神聖大審判：先站在最後爆炸那一組的格子，第一組爆炸後走到隔壁第一組的格子，在那裡吃株連分攤。\n" +
             "· 時間牢獄：每人站一個格子，照攻略補 → 坦 → 遠 → 近（東北 H1、東 H2、東南 ST、南 MT、西南 D3、西 D4、西北 D1、北 D2）。\n\n" +
             "判定：身上還有同種受傷加重（魔法或物理）時又被同種傷害打到會陣亡（〔記錄檔〕身上只有物理受傷加重時被魔法的個體斷罪打到沒有陣亡）；" +
@@ -477,7 +481,11 @@ namespace Simulant.Content.U5a.Presets
                     return;
                 // 繁中服分支（2026-12-19，問題 17）：改用 SetBossTargetable，可以選中時明確列入敵人列表（和其他首領一致）。
                 SetBossTargetable(boss, true);
-                Engage(boss, EnmityFollowMode.MoveAndFace);
+                // 跳過已發生的挑釁時還原該輪的一仇；連續播放時不代替真人換坦。
+                if (ExpectedTankAt(StartSectionTime) == 1)
+                    EngageOffTank(boss, EnmityFollowMode.MoveAndFace);
+                else
+                    Engage(boss, EnmityFollowMode.MoveAndFace);
                 StartHealth(boss);
             }, "完美亞歷山大可選中");
             timeline.At(TargetableAt + 0.1, () => MoveToUptime(TargetableAt + 4.5, VerdictStatusAt + 0.1, opening: true),
@@ -1464,13 +1472,20 @@ namespace Simulant.Content.U5a.Presets
         private static readonly double PrisonMoveAt = PrisonInterferenceAt + 0.2;
         private static readonly double AlphaHoldUntil = AlphaCrossAt[2] + 0.4;
 
+        protected override bool SkipPlannedStatus(IncomingPhase phase, PlannedStatus planned)
+            => ReplacesTankStatus(planned.At, planned.Status);
+
+        protected override bool SkipPlannedCast(IncomingPhase phase, PlannedCast cast)
+            => ReplacesTankCast(cast.At, cast.Action);
+
         /// <summary>
-        /// 加重誅罰：三次 4 米分攤打當時的一仇（兩位坦克一起吃），接著誅罰打讀條開始時的一仇（5 米、物理受傷加重 30 秒），
-        /// 另一位坦克在誅罰讀條中退開並挑釁〔記錄檔〕。nextMoveAt 是下一個機制開始走位的時間（在那之前站在輸出位置）。
+        /// 三下 4 米攻擊打當時一仇。第一次雙坦分攤，第二次 ST、第三次 MT 開無敵單吃。
+        /// 誅罰在第二下前鎖定一仇（5 米、物理受傷加重 30 秒），最後一下後另一坦挑釁。
         /// </summary>
         private void AddPunishment(SimTimeline timeline, int index, double nextMoveAt)
         {
             var start = PunishmentAt[index];
+            var solo = SoloTank(index);
             var name = $"加重誅罰（第 {index + 1} 次）";
             timeline.At(start, () =>
             {
@@ -1481,7 +1496,11 @@ namespace Simulant.Content.U5a.Presets
                 var origin = IsTank(top) ? boss.Pos : Center;
                 var lead = !IsTank(top) ? Center : IsSimulated(top)
                     ? PunishmentLead(origin, boss.Entity.HitboxRadius) : Member(top).Pos;
-                var stack = PunishmentPartner(origin, lead, false);
+                var stack = PunishmentPartner(origin, lead, solo >= 0);
+                if (!IsSimulated(Self) && IsTank(Self))
+                    Echo(solo < 0 ? "加重誅罰：雙坦分攤三下，之後退開換坦。"
+                        : Self == solo ? "加重誅罰：請開無敵，單吃三下和接著的誅罰。"
+                        : $"加重誅罰：{Roles[solo]} 開無敵單吃，請保持 5 米以上，第三下結束後挑釁。");
                 MoveAll(slot => slot == top && IsTank(slot) ? Spot(lead, 0.2f)
                         : slot == partner ? Spot(stack, 0.2f)
                         : Spot(PunishmentPartySpot(slot, lead), 0.5f),
@@ -1494,13 +1513,21 @@ namespace Simulant.Content.U5a.Presets
                 // 本人可能在讀條中才帶到分攤點。只修正另一位模擬坦克，不把本人移回預定位置。
                 var top = SlotOf(TopEnmity(boss));
                 if (IsTank(top) && !IsSimulated(top))
-                    Move(1 - top, Spot(PunishmentPartner(boss.Pos, Member(top).Pos, false), 0.2f),
+                    Move(1 - top, Spot(PunishmentPartner(boss.Pos, Member(top).Pos, solo >= 0), 0.2f),
                         start + PunishmentStackDelays[0] - 0.3, start + PunishmentStackDelays[2] + 0.1, urgent: true);
             }, name + "結算演出");
+            if (solo >= 0)
+                timeline.At(start + PunishmentInvulnerabilityDelay, () =>
+                {
+                    if (!IsSimulated(solo) || !IsAlive(solo))
+                        return;
+                    if (!Member(solo).UseInvulnerability())
+                        _host.LogWarning($"{name}：模擬的 {Roles[solo]} 無法開無敵。");
+                }, $"{name}：{Roles[solo]} 無敵單吃");
             for (var i = 0; i < PunishmentStackDelays.Length; i++)
             {
                 var hit = i + 1;
-                timeline.At(start + PunishmentStackDelays[i], () => PunishmentStack($"{name}第 {hit} 下"), $"{name}第 {hit} 下");
+                timeline.At(start + PunishmentStackDelays[i], () => PunishmentStack(index, $"{name}第 {hit} 下"), $"{name}第 {hit} 下");
             }
             timeline.At(start + PunishmentBusterCastDelay, () =>
             {
@@ -1510,7 +1537,7 @@ namespace Simulant.Content.U5a.Presets
                     CastFrom(Boss(), ActionId.誅罰, (float)PunishmentBusterSeconds, target: target);
                 var partner = _busterTarget == 0 ? 1 : _busterTarget == 1 ? 0 : -1;
                 if (partner == Self && !IsSimulated(partner) && IsAlive(partner))
-                    Echo("誅罰：請離開被點名的坦克（5 米外），在讀條中挑釁接回首領。");
+                    Echo("誅罰：第三下結束後離開被點名的坦克（5 米外），在讀條中挑釁接回首領。");
             }, "誅罰讀條");
             timeline.At(start + PunishmentStackDelays[2] + 0.1, () =>
             {
@@ -1536,13 +1563,14 @@ namespace Simulant.Content.U5a.Presets
                 name + "結束，回到輸出位置");
         }
 
-        private void PunishmentStack(string name)
+        private void PunishmentStack(int round, string name)
         {
             var target = SlotOf(TopEnmity(Boss()));
             if (target < 0)
                 return;
             var tanks = new[] { 0, 1 }.Where(IsAlive).ToArray();
-            var zone = StackZone(name, ActionId.加重誅罰_4893, target, PunishmentStackRadius, Math.Max(1, Math.Min(2, tanks.Length)), tanks);
+            var zone = StackZone(name, ActionId.加重誅罰_4893, target, PunishmentStackRadius,
+                PunishmentMinimum(round, tanks.Length), SoloTank(round) < 0 ? tanks : new[] { target });
             // 〔推論〕非坦克進來分攤：記錄檔沒有樣本，當成一般的失誤。
             zone.Rule.Allowed = IsTank;
             zone.WrongReason = "非坦克吃到加重誅罰（坦克分攤）。";

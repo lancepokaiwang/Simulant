@@ -640,7 +640,7 @@ namespace Simulant.Content.U5a.Data
         // ── P4（完美亞歷山大；TeaP4 的時間軸）──
 
         /// <summary>P4 的一仇：MT 起手，每次誅罰的挑釁（PunishmentAt + PunishmentProvokeDelay）換一次坦。</summary>
-        private static int P4Top(double at) => TeaP4Data.PunishmentAt.Count(punishment => at >= punishment + TeaP4Data.PunishmentProvokeDelay) % 2;
+        private static int P4Top(double at) => TeaP4Data.ExpectedTankAt(at);
 
         private static TeaSurvivalScript P4Script(Random random)
         {
@@ -672,11 +672,16 @@ namespace Simulant.Content.U5a.Data
                 hits.Add(new TeaSurvivalHit(TeaP4Data.BetaGuidanceAt, 18573, Everyone.Where(slot => TeaP4Data.IsPurple(beta[slot])).ToArray(), shared: true));
                 hits.Add(new TeaSurvivalHit(TeaP4Data.BetaGuidanceAt, 18573, Everyone.Where(slot => !TeaP4Data.IsPurple(beta[slot])).ToArray(), shared: true));
             }
-            // 誅罰三次：加重誅罰三下兩位坦克分攤，誅罰打當時的一仇。
-            foreach (var punishment in TeaP4Data.PunishmentAt)
+            // 三輪依序為雙坦、ST、MT。最後一下誅罰在換坦之前已經鎖定目標。
+            for (var round = 0; round < TeaP4Data.PunishmentAt.Length; round++)
             {
+                var punishment = TeaP4Data.PunishmentAt[round];
+                var solo = TeaP4Data.SoloTank(round);
+                if (solo >= 0)
+                    script.Statuses.Add(new TeaSurvivalStatus(punishment + TeaP4Data.PunishmentInvulnerabilityDelay,
+                        solo, TeaSurvivalStatus.JobInvulnerability, 10, solo));
                 foreach (var delay in TeaP4Data.PunishmentStackDelays)
-                    hits.Add(new TeaSurvivalHit(punishment + delay, 18579, new[] { 0, 1 }, shared: true));
+                    hits.Add(new TeaSurvivalHit(punishment + delay, 18579, solo < 0 ? new[] { 0, 1 } : new[] { solo }, shared: true));
                 hits.Add(new TeaSurvivalHit(punishment + TeaP4Data.PunishmentBusterDelay, 18577, new[] { P4Top(punishment + 0.01) }));
             }
             // 神聖大審判兩次：株連全員分攤。
@@ -920,10 +925,13 @@ namespace Simulant.Content.U5a.Data
                 }
 
                 var carried = TeaIncomingData.CarriedCount(data);
+                data = TeaIncomingChoice.PlaybackPlan(data);
                 var replay = TeaIncomingChoice.ReplayCarried(continuing, 0);
                 for (var index = 0; index < data.Statuses.Length; index++)
                 {
                     var planned = data.Statuses[index];
+                    if (_script.Segment == TeaIncomingSegment.P4 && TeaP4Data.ReplacesTankStatus(planned.At, planned.Status))
+                        continue;
                     if (planned.Buster != 0)
                         continue;
                     var onlyIfMissing = TeaIncomingChoice.CarriedOnlyIfMissing(index, carried, replay);
@@ -1165,6 +1173,11 @@ namespace Simulant.Content.U5a.Data
                 if (!TeaIncomingChoice.TryGetAbility(_script.Segment, hit.Ability, out var ability))
                     return;
                 var slots = hit.Slots.Distinct().Where(slot => slot >= 0 && slot < 8 && _alive[slot]).ToArray();
+                // P4 普攻及加重誅罰每一下都重取活著的一仇。單吃者已倒時不能把之後的攻擊略過。
+                // 誅罰本身（18577）讀條時就鎖定目標，維持原判定。
+                if (_script.Segment == TeaIncomingSegment.P4 && slots.Length == 0
+                    && (hit.Ability == 19083 || hit.Ability == 18579))
+                    slots = new[] { 0, 1 }.Where(tank => _alive[tank]).Take(1).ToArray();
                 if (hit.OnlyWhenProtected)
                     slots = slots.Where(Protected).ToArray();
                 if (slots.Length == 0)

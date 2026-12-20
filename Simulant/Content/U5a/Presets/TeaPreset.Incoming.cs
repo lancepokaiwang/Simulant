@@ -1296,6 +1296,7 @@ namespace Simulant.Content.U5a.Presets
             }
 
             var carried = TeaIncomingData.CarriedCount(phase);
+            phase = TeaIncomingChoice.PlaybackPlan(phase);
             var replayCarried = state.ReplayCarried;
             for (var index = 0; index < phase.Statuses.Length; index++)
             {

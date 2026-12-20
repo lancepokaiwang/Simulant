@@ -15,7 +15,7 @@ namespace Simulant.Tests
     /// TeaP4 依賴遊戲記憶體，沒有連結進測試專案，呼叫點與開關改讀原始碼檢查（同 TeaP4DataTests 讀舊選項的做法）。
     /// 繁中服分支（2026-12-20，審查修正）：範圍判定與「每一組要扣誰、分攤算幾人」抽成 TeaP4Data 的純函式（ResolveZoneHits、IncomingTakes），
     /// 這裡用情境直接測（一人吃群體斷罪、分攤人數不足、非坦克進加重誅罰、同時被兩個範圍打到、株連有人因受傷加重陣亡）；
-    /// 另外檢查資料裡兩位坦克在每一次加重誅罰都有減傷、一仇的無敵蓋得住誅罰（紀錄裡有幾次是單吃，模擬一定兩人分攤）。
+    /// 保留五組原始資料的減傷檢查，另驗證實際打法的分攤人數、無敵與換坦時點。
     /// </summary>
     public class TeaP4IncomingTests
     {
@@ -286,9 +286,75 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Both_tanks_are_mitigated_in_every_punishment_and_the_buster_floor_lasts()
+        public void All_three_punishments_match_the_swap_and_invulnerability_plan()
         {
-            // 模擬一定要兩位坦克一起分攤加重誅罰，紀錄裡卻有幾次是一仇開無敵單吃〔FF Logs〕：產生器讓另一位坦克借用他自己分攤那一次的減傷，
+            var owners = new[] { MT, ST, MT };
+            var solos = new[] { -1, ST, MT };
+            for (var round = 0; round < owners.Length; round++)
+            {
+                var start = TeaP4Data.PunishmentAt[round];
+                var tank = owners[round];
+                var swap = start + TeaP4Data.PunishmentProvokeDelay;
+                Assert.Equal(solos[round], TeaP4Data.SoloTank(round));
+                Assert.Equal(tank, TeaP4Data.ExpectedTankAt(start + TeaP4Data.PunishmentBusterCastDelay));
+                Assert.Equal(tank, TeaP4Data.ExpectedTankAt(swap - 0.01));
+                Assert.Equal(1 - tank, TeaP4Data.ExpectedTankAt(swap));
+                Assert.True(swap < start + TeaP4Data.PunishmentBusterDelay);
+                foreach (var delay in TeaP4Data.PunishmentStackDelays)
+                    Assert.Equal(tank, TeaP4Data.ExpectedTankAt(start + delay));
+
+                var rule = TeaP4Data.StackRule(18579, tank, TeaP4Data.PunishmentMinimum(round, 2));
+                var solo = TeaP4Data.ResolveZoneHits(new[] { rule }, new[] { new[] { tank } });
+                if (round == 0)
+                {
+                    Assert.Single(solo.ShortZones);
+                    Assert.Empty(TeaP4Data.ResolveZoneHits(new[] { rule }, new[] { new[] { MT, ST } }).ShortZones);
+                    continue;
+                }
+                Assert.Empty(solo.ShortZones);
+                Assert.Empty(solo.Wrong);
+                Assert.Empty(solo.Lethal);
+                Assert.True(TeaP4Data.PunishmentInvulnerabilityDelay < TeaP4Data.PunishmentStackDelays.First());
+                Assert.True(TeaP4Data.PunishmentInvulnerabilityDelay + 10 > TeaP4Data.PunishmentBusterDelay + 1);
+            }
+            Assert.Equal(ST, TeaP4Data.ExpectedTankAt(TeaP4Data.Beta4895At));
+            Assert.Equal(MT, TeaP4Data.ExpectedTankAt(TeaP4Data.GrandJudgmentAt[0]));
+            Assert.Equal(ST, TeaP4Data.ExpectedTankAt(TeaP4Data.Prison4895At));
+        }
+
+        [Fact]
+        public void Warrior_opener_keeps_the_original_healing_budget_and_uses_regular_mitigation()
+        {
+            var source = TeaIncomingData.P4_C;
+            var plan = TeaIncomingChoice.PlaybackPlan(source);
+            Assert.Equal(source.Heals.Sum(h => h.Amount), plan.Heals.Sum(h => h.Amount), 5);
+            Assert.Contains(plan.Heals, h => h.Target == MT && h.Ability == 3570 && h.At == 172.09);
+            Assert.Contains(source.Heals, h => h.Target == MT && h.Ability == 3570 && h.At == 176.09);
+            Assert.Contains(plan.Statuses, s => s.Target == MT && s.Status == 1191 && s.At == 165);
+            Assert.Contains(plan.Statuses, s => s.Target == MT && s.Status == 89 && s.At == 166);
+            Assert.Contains(plan.Statuses, s => s.Target == MT && s.Status == 735 && s.At == 169.6);
+            Assert.DoesNotContain(plan.Statuses, s => s.Target == MT && s.Status == 89 && s.At == 265.97);
+            Assert.Same(TeaIncomingData.P4_A, TeaIncomingChoice.PlaybackPlan(TeaIncomingData.P4_A));
+        }
+
+        [Fact]
+        public void P4_replaces_recorded_tank_immunities_only_in_punishment_windows()
+        {
+            foreach (var id in new ushort[] { 82, 409, 810, 811, 3255, 1836 })
+            {
+                Assert.True(TeaP4Data.ReplacesTankStatus(310.52, id));
+                Assert.False(TeaP4Data.ReplacesTankStatus(50, id));
+            }
+            foreach (var id in new uint[] { 30, 43, 3638, 16152 })
+                Assert.True(TeaP4Data.ReplacesTankCast(266.26, id));
+            Assert.False(TeaP4Data.ReplacesTankStatus(266.26, 1191));
+            Assert.False(TeaP4Data.ReplacesTankCast(266.26, 7531));
+        }
+
+        [Fact]
+        public void Recorded_plan_covers_both_tanks_before_strategy_overrides()
+        {
+            // 此測試只鎖定產生器原始資料（舊版三輪都分攤）。實際生存測試改用本輪打法。
             // 一仇的無敵（或保命）要蓋住三下與誅罰後 1 秒〔自訂〕（產生器檔頭〈P4 加重誅罰〉）。這裡檢查五組配置的結果。
             // 門檻〔自訂〕：紀錄裡兩位坦克一起分攤的那幾次，兩人自己身上的魔法減傷乘數在 0.36～0.68 之間〔FF Logs〕，取 0.70。
             const double MaxMultiplier = 0.70;
