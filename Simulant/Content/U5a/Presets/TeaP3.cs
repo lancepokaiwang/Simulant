@@ -186,6 +186,11 @@ namespace Simulant.Content.U5a.Presets
         private float _rayHeading;
         /// <summary>末世宣言瞄準的人（+161.54 時離 BJ 最遠的人；沒有時 -1），只用在日誌與失誤說明。</summary>
         private int _rayTargetSlot = -1;
+        /// <summary>
+        /// 次元斷絕被超級跳躍跳的人（沒有時 -1），只用在末世宣言的失誤說明。繁中服分支（2026-12-19，審查）：原本只看離落點不到 1.5 米，
+        /// 其他人走到落點附近被打到時說明會寫錯。
+        /// </summary>
+        private int _jumpedSlot = -1;
         private Vector2 _cruiseChaserPosition;
         /// <summary>
         /// 各首領出現的次數（<see cref="RevealBoss"/> 加一）。繁中服分支（2026-12-19）：消失動作播完才隱藏，延後執行的隱藏先檢查次數沒變，
@@ -242,6 +247,7 @@ namespace Simulant.Content.U5a.Presets
             _landing = Vector2.Zero;
             _rayHeading = ApocalypticRayHeading(WormholeJumpBait);
             _rayTargetSlot = -1;
+            _jumpedSlot = -1;
             _cruiseChaserPosition = WormholeCruiseChaser;
             _revealCount.Clear();
             Array.Clear(_pools, 0, _pools.Length);
@@ -310,6 +316,8 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕267 行 BattleTalk 24005 在 274.3（P3 −4.33）。
             ScheduleAtOrNow(-4.33, () => Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, Ap), "至尊亞歷山大登場臺詞");
             // 〔記錄檔〕−3.25 至尊亞歷山大出現在 (100,88)、CC 在 (106,100)、BJ 在 (94,100)，面向南，播放出現動作。
+            // 繁中服分支（2026-12-19）：CC、BJ 的左右照這一輪抽到的（_temporalCruiseChaserEast；記錄檔兩次都是 CC 在東，
+            // 西邊時左右對調，見 PlaceTemporalBosses）。
             ScheduleAtOrNow(-3.25, () => PlaceTemporalBosses(appear: true), "至尊亞歷山大、CC、BJ 出現");
         }
 
@@ -1204,7 +1212,7 @@ namespace Simulant.Content.U5a.Presets
             }, "真心消失");
             timeline.At(104.55, () => CenterAlphaSword(), "CC 阿爾法之劍 2");
             timeline.At(105.61, () => CenterAlphaSword(), "CC 阿爾法之劍 3");
-            timeline.At(106.68, () => SuperJump(InceptionBruteJustice), "超級跳躍（打最遠的人）");
+            timeline.At(106.68, () => SuperJump(InceptionBruteJustice, out _), "超級跳躍（打最遠的人）");
             timeline.At(106.8, () => GoAll(slot => BeamSpot(slot, 0), 130.6), "神罰射線（第二輪）：模擬隊員就位");
             // 繁中服分支（2026-12-19）：CC、BJ 的消失節點原本在 +107.22、+109.85（模型隱藏），改成 1E39 的時間〔記錄檔：+106.73、+108.78〕。
             timeline.At(106.73, () => Vanish(Cc), "CC 消失");
@@ -1508,15 +1516,17 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 超級跳躍（484A，圓 10 米）：BJ 跳到離它最遠的人身上〔記錄檔〕。目標只帶物理受傷加重時不致死（例外見 <see cref="TeaP3Data.IsLethal"/>）。
-        /// 回傳落點。
+        /// 回傳落點；jumped 是被跳的人（沒有跳時 -1）。
         /// </summary>
-        private Vector2 SuperJump(Vector2 origin)
+        private Vector2 SuperJump(Vector2 origin, out int jumped)
         {
             var bj = Bj;
             var positions = RelativePositions();
             var target = Farthest(positions, origin);
+            jumped = -1;
             if (target < 0 || bj == null || !bj.IsActive)
                 return origin;
+            jumped = target;
             var landing = positions[target].Value;
             var hits = Hits(SuperJumpArea, landing, 0, positions);
             RevealBoss(bj, World(landing), HeadingTo(origin, landing), false);
@@ -1595,7 +1605,7 @@ namespace Simulant.Content.U5a.Presets
                 if (n % 2 == 0)
                     timeline.At(at + CruiseChaserShockwaveHideSeconds, () => HideBoss(Cc), $"CC 衝擊後消失（{n} 號）");
             }
-            timeline.At(159.13, () => _landing = SuperJump(WormholeBruteJustice), "超級跳躍（打最遠的人）");
+            timeline.At(159.13, () => _landing = SuperJump(WormholeBruteJustice, out _jumpedSlot), "超級跳躍（打最遠的人）");
             timeline.At(159.83, () =>
             {
                 for (var i = 0; i < 2; i++)
@@ -1695,6 +1705,8 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 次元斷絕 4 號與 1 號的提示（其他編號沒有）。繁中服分支（2026-12-19）〔自訂〕：位置照 WormholePlan。以北為上。
+        /// 繁中服分支（2026-12-19，審查修正）：1 號在 163.6 從西北角 (−13.4,−13.4) 走到 (−18.5,∓0.51)，往南約 13 米、往西只有約 5 米，
+        /// 是沿西邊場邊往南走，原本寫「往西走」；4 號的末世宣言原本寫「朝場中方向打」，和朝最遠的人的規則不一致（1 號提早離開時方向會變）。
         /// </summary>
         private static string WormholeAdvice(int number)
         {
@@ -1702,9 +1714,11 @@ namespace Simulant.Content.U5a.Presets
             {
                 case 4:
                     return "你引導殘暴正義號的超級跳躍（跳離它最遠的人）：先站東南角往內一點（離場中約 17.5 米）；" +
-                        "BJ 落地後馬上往外退一步（約 1.5 米）到它身後，末世宣言朝場中方向打，站在落點上會被打到；等 CC 4 號的衝擊打完再沿東邊場邊往北走。";
+                        "BJ 落地後馬上往外退一步（約 1.5 米）到它身後：末世宣言朝那時離 BJ 最遠的人打（照打法是西北角的 1 號，大約朝場中），" +
+                        "站在落點上會被打到；等 CC 4 號的衝擊打完再沿東邊場邊往北走。";
                 case 1:
-                    return "CC 砍完你之後先留在西北角，等 CC 打 3 號（約 4 秒後）再往西走：末世宣言朝殘暴正義號落地約 2.4 秒後離它最遠的人打（之後方向固定），" +
+                    return "CC 砍完你之後先留在西北角，等 CC 打 3 號（約 4 秒後）再沿西邊場邊往南走到正西邊（中線附近）：" +
+                        "末世宣言朝殘暴正義號落地約 2.4 秒後離它最遠的人打（之後方向固定），" +
                         "你留在西北角時它就朝西北打，不會掃到隊友。";
                 default:
                     return "";
@@ -1847,8 +1861,10 @@ namespace Simulant.Content.U5a.Presets
             if (IsAlive(Self))
                 Hint($"【次元斷絕】你是 {_numbers[Self]} 號。" + WormholeAdvice(_numbers[Self]));
             // 繁中服分支（2026-12-19）：〔記錄檔〕這時第 1 階段的水池已經亮起（+153.60）。原本畫圓形預兆。
+            // 繁中服分支（2026-12-19，審查修正）：〔記錄檔〕生成（+152.52）到亮起（+153.60）相隔約 1.08 秒。〔推論〕客戶端還沒載入場地物件的 SGB 時，
+            // 同一刻送的動畫可能被忽略，所以和時間軸一樣，生成約 1 秒後才亮起（第 1 階段 +163.64 才熄滅，不會先後顛倒）。
             SpawnPools(0);
-            AnimatePools(0, RepentancePoolLightState, RepentancePoolLightMask);
+            Scheduler.ScheduleAfter(1.0, () => AnimatePools(0, RepentancePoolLightState, RepentancePoolLightMask), "懺悔水池第 1 階段亮起（從段落開始）");
             // 審查修正（2026-12-16）：雷射戰輪的讀條（151.77～157.75）在段落開始前，補上剩下的時間，讓直線看得到〔自訂〕。
             var remaining = SteamLaserAt - Now;
             if (remaining > 0.3)
@@ -1951,13 +1967,14 @@ namespace Simulant.Content.U5a.Presets
             var helper = Helper(RayHelper, World(_landing), heading);
             helper.ExecuteActionEffect(ActionId.末世宣言_484C, helper, heading, PartyActors(hits));
             // 繁中服分支（2026-12-19）：失誤說明寫出扇形瞄準的人；被跳的人沒有退到 BJ 身後時另外說明。
+            // 繁中服分支（2026-12-19，審查修正）：用 _jumpedSlot 判斷是不是被跳的人，原本只看離落點不到 1.5 米（其他人走到落點附近時說明會寫錯）。
             var aim = _rayTargetSlot >= 0 && _rayTargetSlot < _numbers.Length
                 ? $"扇形朝讀 484B 時離 BJ 最遠的 {Roles[_rayTargetSlot]}（{_numbers[_rayTargetSlot]} 號）；"
                 : "";
             foreach (var slot in hits)
             {
-                var reason = Vector2.Distance(positions[slot].Value, _landing) < 1.5f
-                    ? $"被超級跳躍跳之後沒有退到殘暴正義號身後，站在落點附近被末世宣言打到（{aim}記錄檔一下 74k，傷害遠超過血量）。"
+                var reason = slot == _jumpedSlot
+                    ? $"被超級跳躍跳之後沒有退到殘暴正義號身後，被末世宣言打到（{aim}記錄檔一下 74k，傷害遠超過血量）。"
                     : $"站在末世宣言的扇形裡（{aim}記錄檔一下 74k，傷害遠超過血量）。";
                 TakeStrayHit(slot, "末世宣言", reason, HitKind.Default, Bj, lethal: true);
             }

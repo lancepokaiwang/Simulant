@@ -332,39 +332,51 @@ namespace Simulant.Tests
             }
         }
 
-        [Theory]
-        [InlineData(0)]
-        [InlineData(1)]
-        public void Inception_blades_and_super_jump_hit_only_the_planned_players(int tank)
+        [Fact]
+        public void Inception_blades_and_super_jump_hit_only_the_planned_players()
         {
             // 繁中服分支（2026-12-19）：使用者決定。不管哪名坦克拿禁止接近，超級跳躍都由 ST 引導；吃第三刀的是禁止接近的 DPS。
-            var verdicts = WithRestrainingTank(
-                new[] { Verdict.None, Verdict.Restraining, Verdict.None, Verdict.None, Verdict.Restraining, Verdict.Shared, Verdict.Aggravated, Verdict.Aggravated }, tank);
-            Assert.Equal(tank, RestrainingTank(verdicts));
-            // 東邊 7 米那一排：ST、H1、H2、禁止接近的 DPS 以外的 4 人（MT、集團罪、兩名加重罪），編號 0～3 不重複。
-            var others = InceptionBladeOthers(verdicts);
-            Assert.Equal(new[] { 0, 5, 6, 7 }, others);
-            var positions = Enumerable.Range(0, 8)
-                .Select(slot => (Vector2?)InceptionBladeSpot(slot, verdicts[slot], Math.Max(0, others.IndexOf(slot))))
-                .ToArray();
-            for (var a = 0; a < 8; a++)
-                for (var b = a + 1; b < 8; b++)
-                    Assert.True(Vector2.Distance(positions[a].Value, positions[b].Value) > 1, $"{a} 與 {b} 站在同一點");
+            // 繁中服分支（2026-12-19，審查修正）：原本只測一種判決排列（禁止接近的 DPS 固定是 D1），改成逐一檢查 20 個種子 × 兩名坦克。
+            for (var seed = 0; seed < 20; seed++)
+                foreach (var tank in new[] { 0, 1 })
+                {
+                    var context = $"種子 {seed}、禁止接近的坦克 {tank}";
+                    var verdicts = WithRestrainingTank(InceptionVerdicts(new Random(seed)), tank);
+                    Assert.Equal(tank, RestrainingTank(verdicts));
+                    var restrainingDps = Enumerable.Range(4, 4).Single(slot => verdicts[slot] == Verdict.Restraining);
+                    // 東邊 7 米那一排：ST、H1、H2、禁止接近的 DPS 以外的 4 人（MT、集團罪、兩名加重罪），依小隊位置排列（這裡獨立算一次）。
+                    var expectedOthers = Enumerable.Range(0, 8)
+                        .Where(slot => slot != 1 && slot != 2 && slot != 3 && slot != restrainingDps)
+                        .ToArray();
+                    var others = InceptionBladeOthers(verdicts);
+                    Assert.True(expectedOthers.SequenceEqual(others), $"{context}：東邊那一排是 {string.Join(",", others)}");
+                    Assert.Equal(4, others.Count);
+                    Assert.Contains(0, others);
+                    var positions = Enumerable.Range(0, 8)
+                        .Select(slot => (Vector2?)InceptionBladeSpot(slot, verdicts[slot], Math.Max(0, others.IndexOf(slot))))
+                        .ToArray();
+                    for (var a = 0; a < 8; a++)
+                        for (var b = a + 1; b < 8; b++)
+                            Assert.True(Vector2.Distance(positions[a].Value, positions[b].Value) > 1, $"{context}：{a} 與 {b} 站在同一點");
 
-            var blades = Enumerable.Range(0, 3).Select(rank => NearestEligible(positions, Vector2.Zero, null, rank)).ToArray();
-            Assert.Equal(new[] { 2, 3, 4 }, blades.OrderBy(s => s));
-            foreach (var target in blades)
-            {
-                var heading = HeadingTo(Vector2.Zero, positions[target].Value);
-                var hit = Enumerable.Range(0, 8).Where(slot => AlphaSwordArea.Contains(positions[slot].Value, Vector2.Zero, heading)).ToArray();
-                Assert.Equal(new[] { target }, hit);
-                // MT（拿禁止接近時也一樣）帶著連帶神判的物理受傷加重，不能在任何一刀的範圍裡。
-                Assert.DoesNotContain(0, hit);
-            }
-            var jumped = Farthest(positions, InceptionBruteJustice);
-            Assert.Equal(InceptionSuperJumpTank, jumped);
-            Assert.Equal(1, jumped);
-            Assert.Equal(new[] { 1 }, Enumerable.Range(0, 8).Where(slot => SuperJumpArea.Contains(positions[slot].Value, positions[jumped].Value, 0)));
+                    // 三刀只打 H1、H2 與禁止接近的 DPS，每刀只打到目標一人。
+                    var blades = Enumerable.Range(0, 3).Select(rank => NearestEligible(positions, Vector2.Zero, null, rank)).ToArray();
+                    Assert.True(new[] { 2, 3, restrainingDps }.OrderBy(s => s).SequenceEqual(blades.OrderBy(s => s)),
+                        $"{context}：三刀打到 {string.Join(",", blades)}");
+                    foreach (var target in blades)
+                    {
+                        var heading = HeadingTo(Vector2.Zero, positions[target].Value);
+                        var hit = Enumerable.Range(0, 8).Where(slot => AlphaSwordArea.Contains(positions[slot].Value, Vector2.Zero, heading)).ToArray();
+                        Assert.True(hit.SequenceEqual(new[] { target }), $"{context}：打 {target} 的刀打到 {string.Join(",", hit)}");
+                        // MT（拿禁止接近時也一樣）帶著連帶神判的物理受傷加重，不能在任何一刀的範圍裡。
+                        Assert.DoesNotContain(0, hit);
+                    }
+                    // 超級跳躍只跳 ST。
+                    var jumped = Farthest(positions, InceptionBruteJustice);
+                    Assert.Equal(InceptionSuperJumpTank, jumped);
+                    Assert.Equal(1, jumped);
+                    Assert.Equal(new[] { 1 }, Enumerable.Range(0, 8).Where(slot => SuperJumpArea.Contains(positions[slot].Value, positions[jumped].Value, 0)));
+                }
         }
 
         // ── 次元斷絕 ──
@@ -582,6 +594,8 @@ namespace Simulant.Tests
                         Assert.NotEqual(pools[a].Slot, pools[b].Slot);
                 }
             // TeaP4 的 CageEObjIndex（在 TeaP4.cs，沒有連結到測試）是 30，八個籠子 30～37。
+            // 繁中服分支（2026-12-19，審查）：這裡是寫死的，改 TeaP4.CageEObjIndex 時要一起改這個值。P4 的修正分支合併後，
+            // 把 CageEObjIndex 移到 TeaP4Data（已連結到測試）並改成引用它。
             const int cageSlot = 30;
             foreach (var (_, slot) in pools)
             {
