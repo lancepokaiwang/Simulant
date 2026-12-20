@@ -17,7 +17,7 @@ using System.Linq;
 using System.Numerics;
 using static Simulant.Content.U5a.Data.TeaP4Data;
 using NativeEventObject = Simulant.Game.FFCS.Client.Game.Object.EventObject;
-using NativeGameObject = Simulant.Game.FFCS.Client.Game.Object.GameObject;
+using SharedGroupInstance = Simulant.Game.FFCS.Client.LayoutEngine.Group.SharedGroupLayoutInstance;
 
 namespace Simulant.Content.U5a.Presets
 {
@@ -181,15 +181,24 @@ namespace Simulant.Content.U5a.Presets
         private const int CageEObjIndex = 30;
         /// <summary>
         /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：每格的 EObj 是否已綁定到它的場地組（<see cref="CheckCageBinding"/> 確認）。
-        /// 沒有綁定的格子除了 019D 之外，另外直接播放場地組的時間軸（<see cref="PlayCageGroup"/>）。
+        /// 沒有綁定的格子除了 019D 之外，另外直接播放場地組的時間軸（<see cref="PlayCageGroups"/>）。
         /// </summary>
         private readonly bool[] _cageBound = new bool[PrisonCells.Length];
+        /// <summary>
+        /// 繁中服分支（2026-12-19，審查修正）：已綁定、但送出 019D 0.3 秒後場地組沒有播放的格子（<see cref="VerifyCagePlayback"/>）；
+        /// 之後這一格的狀態一律另外直接播放。
+        /// </summary>
+        private readonly bool[] _cage019DIneffective = new bool[PrisonCells.Length];
+        /// <summary>每格改變狀態的序號；0.3 秒後的檢查只替該格最新的狀態補播（從中途開始時同一刻會連續設好幾個狀態）。</summary>
+        private readonly int[] _cageStateSerial = new int[PrisonCells.Length];
         /// <summary>「籠子出現」時由本預設啟用（SetActive(true)）的場地組；打倒首領、籠子回到待機時再關閉。</summary>
         private readonly bool[] _cageActivated = new bool[PrisonCells.Length];
-        /// <summary>直接播放失敗已經記過警告的格子（之後同一格的失敗只記一般日誌，避免洗版）。</summary>
-        private readonly bool[] _cagePlayWarned = new bool[PrisonCells.Length];
-        /// <summary>每次生成籠子或停止時加一，舊的綁定檢查不再寫入結果。</summary>
+        /// <summary>這一輪已經記過警告的籠子問題（<see cref="WarnCage"/>；之後同一個問題只記一般日誌，避免洗版）。</summary>
+        private readonly HashSet<string> _cageWarned = new HashSet<string>();
+        /// <summary>每輪開始（PrepareExercise）與停止（OnStop）時加一，舊的綁定檢查與播放檢查不再寫入結果。</summary>
         private int _cageRound;
+        /// <summary>八格全部（籠子出現、回到待機時一起設）。</summary>
+        private static readonly int[] AllCageCells = Enumerable.Range(0, PrisonCells.Length).ToArray();
         /// <summary>
         /// GameObject+0x108：EObj 綁定的場地組（SharedGroupLayoutInstance*）。〔遊戲資料〕取自繁中服衛月附帶的 FFXIVClientStructs
         /// （本專案的 GameObject 沒有宣告），客戶端改版後要重新核對；讀錯只影響「有沒有綁定」的判斷。
@@ -1625,8 +1634,7 @@ namespace Simulant.Content.U5a.Presets
                 // 場地組沒有啟用時先啟用〔推論〕（出生圈的程式用的是反向的 SetActive(false)）。
                 CheckCageBinding("籠子出現前");
                 ActivateCageGroups();
-                for (var cell = 0; cell < _cages.Length; cell++)
-                    CageState(cell, CageShowState, CageShowMask);
+                CageStates(AllCageCells, CageShowState, CageShowMask);
             }, "時間牢獄的籠子出現");
             for (var i = 0; i < PrisonActivateAt.Length; i++)
             {
@@ -1682,12 +1690,12 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         private void SpawnCages()
         {
-            var spawned = false;
+            var spawned = new List<int>();
             for (var cell = 0; cell < _cages.Length; cell++)
             {
                 if (_cages[cell] != null)
                     continue;
-                spawned = true;
+                spawned.Add(cell);
                 _cageBound[cell] = false;
                 try
                 {
@@ -1713,10 +1721,11 @@ namespace Simulant.Content.U5a.Presets
                 {
                     _host.LogWarning($"時間牢獄：{PrisonCellNames[cell]}格的籠子生成失敗（{error.Message}），改用直接播放場地組。");
                 }
-                CageState(cell, CageIdleState, CageIdleMask);
             }
-            if (!spawned)
+            if (spawned.Count == 0)
                 return;
+            // 繁中服分支（2026-12-19，審查修正）：生成完再一起設成待機，幾格的直接播放合在一次影格鎖裡（原本每格生成後各設一次）。
+            CageStates(spawned.ToArray(), CageIdleState, CageIdleMask);
             var round = _cageRound;
             Scheduler.ScheduleAfter(CageBindingCheckDelay, () =>
             {
@@ -1725,99 +1734,202 @@ namespace Simulant.Content.U5a.Presets
             }, "時間牢獄：檢查籠子的綁定");
         }
 
+        /// <summary>改變一格籠子的狀態（見 <see cref="CageStates"/>）。</summary>
+        private void CageState(int cell, ushort state, ushort mask) => CageStates(new[] { cell }, state, mask);
+
         /// <summary>
-        /// 改變一格籠子的狀態：照記錄送 019D 給 EObj。
-        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：EObj 沒有確認綁定到場地組時，另外直接播放場地組（<see cref="PlayCageGroup"/>）；
-        /// 0.3 秒後記錄場地組的播放狀態，分辨 019D 和直接播放有沒有效果。每一步失敗都只記警告，不影響機制。
+        /// 改變幾格籠子的狀態：照記錄送 019D 給 EObj。
+        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：EObj 沒有確認綁定到場地組的格子，另外直接播放場地組（<see cref="PlayCageGroups"/>）。
+        /// 審查修正（2026-12-19）：已綁定的格子先只送 019D，0.3 秒後讀場地組的播放狀態（<see cref="VerifyCagePlayback"/>），沒有播放起來就補直接播放，
+        /// 之後這一格一律另外直接播放（原本已綁定的格子只記錄、不補救，「綁定了但 019D 沒有畫面」時籠子仍然看不見）。
+        /// 幾格的直接播放合在一次影格鎖裡。每一步失敗都只記警告，不影響機制。
         /// </summary>
-        private void CageState(int cell, ushort state, ushort mask)
+        private void CageStates(int[] cells, ushort state, ushort mask)
         {
-            var cage = _cages[cell];
-            if (cage != null)
+            var checks = new CageCheck[cells.Length];
+            var direct = new List<int>();
+            for (var i = 0; i < cells.Length; i++)
             {
-                try
+                var cell = cells[i];
+                var cage = _cages[cell];
+                if (cage != null)
                 {
-                    Scene.PlayEObjAnimation(cage, state, mask);
+                    try
+                    {
+                        Scene.PlayEObjAnimation(cage, state, mask);
+                    }
+                    catch (Exception error) when (!(error is SimMechanicFailedException))
+                    {
+                        WarnCage($"019D {cell}", $"[籠子] {PrisonCellNames[cell]}格：送出 019D (0x{state:X}, 0x{mask:X}) 失敗（{error.Message}）。");
+                    }
                 }
-                catch (Exception error) when (!(error is SimMechanicFailedException))
+                var playDirect = !_cageBound[cell] || _cage019DIneffective[cell];
+                if (playDirect)
+                    direct.Add(cell);
+                checks[i] = new CageCheck
                 {
-                    _host.LogWarning($"[籠子] {PrisonCellNames[cell]}格：送出 019D (0x{state:X}, 0x{mask:X}) 失敗（{error.Message}）。");
-                }
+                    Cell = cell,
+                    Serial = ++_cageStateSerial[cell],
+                    MayRetry = !playDirect,
+                    How = playDirect ? "019D＋直接播放" : "已綁定，只送 019D",
+                };
             }
-            var bound = _cageBound[cell];
-            if (!bound)
-                PlayCageGroup(cell, mask);
-            var label = $"019D (0x{state:X}, 0x{mask:X})（{(bound ? "已綁定，只送 019D" : "019D＋直接播放")}）";
-            Scheduler.ScheduleAfter(CagePlaybackLogDelay, () => LogCagePlayback(cell, label), "時間牢獄：記錄籠子的播放狀態");
+            PlayCageGroups(direct, mask);
+            ScheduleCagePlaybackCheck(checks, state, mask);
+        }
+
+        /// <summary>改變籠子狀態後要檢查的一格。Serial 是當時的狀態序號；MayRetry 表示只送了 019D（已綁定），沒有播放起來可以補直接播放。</summary>
+        private struct CageCheck
+        {
+            internal int Cell, Serial;
+            internal bool MayRetry;
+            internal string How;
+        }
+
+        private void ScheduleCagePlaybackCheck(CageCheck[] checks, ushort state, ushort mask)
+        {
+            if (checks.Length == 0)
+                return;
+            var round = _cageRound;
+            Scheduler.ScheduleAfter(CagePlaybackLogDelay, () => VerifyCagePlayback(checks, state, mask, round), "時間牢獄：檢查籠子的播放狀態");
         }
 
         /// <summary>
-        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：直接播放格子場地組的時間軸（019D 第二個參數的每個位元），
-        /// 用環境編輯器「場景動畫」同一個共用函式 EnvironmentService.ApplySceneAnimation（slot 為 null＝一般場地組）。
-        /// 〔推論〕019D 的第二個參數是要播放的時間軸遮罩（原作者異三角、P51 的用法，以及場地效果的播放遮罩）。每個位元是
-        /// SharedGroupLayoutInstance.TimelineIndices（16 格）的索引，和 SGB 裡時間軸名稱的順序無關；0x2000（第 13 位）也在 16 格內。
-        /// 包在 RunInFrame 裡（同 ZoneService.Spawn.cs 關閉出生圈），找場地組和播放在同一次影格鎖內；NativeCallScheduler.Execute 可以重入，
-        /// ApplySceneAnimation 裡的原生呼叫會直接執行。失敗只記警告（同一格第一次記警告，之後記一般日誌）。
+        /// 繁中服分支（2026-12-19）：記錄幾格場地組在狀態改變 0.3 秒後的播放狀態（只讀記憶體，同環境編輯器不包 RunInFrame），分辨 019D 和直接播放有沒有效果。
+        /// 審查修正（2026-12-19）：只送 019D 的格子（已綁定），如果播放中與最近啟動都不含這次遮罩的任何位元，就當作 019D 沒有效果：
+        /// 補直接播放、記警告，之後這一格的狀態一律另外直接播放（同一條時間軸重複播放〔推論〕無害）。
+        /// 這一格之後又改過狀態（從中途開始時同一刻會連續設好幾個狀態）就不補播，以免舊的狀態蓋掉新的；讀不到播放狀態時也不補播
+        /// （直接播放找場地組的方法相同，一樣會失敗）。
         /// </summary>
-        private void PlayCageGroup(int cell, ushort mask)
+        private void VerifyCagePlayback(CageCheck[] checks, ushort state, ushort mask, int round)
         {
-            var groupId = PrisonCageGroups[cell];
-            var connection = GameInterop.Connection;
-            var environment = _host.EnvironmentService;
-            var played = false;
-            var reason = "場地組沒有載入或區域未就緒";
-            try
-            {
-                if (connection == null || environment == null)
-                    reason = "遊戲沒有連線";
-                else
-                    connection.RunInFrame(() => played = environment.TryReadCurrent(out var shown) && environment.ApplySceneAnimation(shown, null, groupId, mask));
-            }
-            catch (Exception error) when (!(error is SimMechanicFailedException))
-            {
-                reason = error.Message;
-            }
-            if (played)
+            if (round != _cageRound)
                 return;
-            var message = $"[籠子] {PrisonCellNames[cell]}格：直接播放場地組 0x{groupId:X} 的時間軸 0x{mask:X} 失敗（{reason}）。";
-            if (_cagePlayWarned[cell])
-            {
-                _host.LogVerbose(message);
-                return;
-            }
-            _cagePlayWarned[cell] = true;
-            _host.LogWarning(message);
-        }
-
-        /// <summary>繁中服分支（2026-12-19）：記錄一格場地組目前的播放狀態（診斷用，只讀記憶體，同環境編輯器不包 RunInFrame）。</summary>
-        private void LogCagePlayback(int cell, string label)
-        {
-            var groupId = PrisonCageGroups[cell];
-            var prefix = $"[籠子] {PrisonCellNames[cell]}格 {label} 之後 0.3 秒：場地組 0x{groupId:X}";
+            (ushort? Recorded, ushort? Playing, ushort? LastStarted)?[] playback = null;
             try
             {
                 var environment = _host.EnvironmentService;
-                var playback = environment != null && environment.TryReadCurrent(out var shown)
-                    ? environment.ReadSceneAnimationPlayback(shown, new (int?, uint)[] { (null, groupId) })
-                    : null;
-                var state = playback == null ? null : playback[0];
-                _host.LogVerbose(state.HasValue
-                    ? $"{prefix} 播放中 {MaskText(state.Value.Playing)}、最近啟動 {MaskText(state.Value.LastStarted)}。"
-                    : $"{prefix} 讀不到播放狀態（場地組沒有載入或區域未就緒）。");
+                if (environment != null && environment.TryReadCurrent(out var shown))
+                    playback = environment.ReadSceneAnimationPlayback(shown, checks.Select(check => ((int?)null, PrisonCageGroups[check.Cell])).ToArray());
             }
             catch (Exception error) when (!(error is SimMechanicFailedException))
             {
-                _host.LogVerbose($"{prefix} 讀取播放狀態失敗（{error.Message}）。");
+                var names = string.Join("、", checks.Select(check => PrisonCellNames[check.Cell] + "格"));
+                WarnCage("playback", $"[籠子] 019D (0x{state:X}, 0x{mask:X}) 之後 0.3 秒：讀取{names}場地組的播放狀態失敗（{error.Message}）。");
+                return;
             }
+            var retry = new List<CageCheck>();
+            for (var i = 0; i < checks.Length; i++)
+            {
+                var check = checks[i];
+                var cell = check.Cell;
+                var prefix = $"[籠子] {PrisonCellNames[cell]}格 019D (0x{state:X}, 0x{mask:X})（{check.How}）之後 0.3 秒：場地組 0x{PrisonCageGroups[cell]:X}";
+                var current = playback == null || i >= playback.Length ? null : playback[i];
+                if (!current.HasValue)
+                {
+                    _host.LogVerbose($"{prefix} 讀不到播放狀態（場地組沒有載入或區域未就緒）。");
+                    continue;
+                }
+                var playing = current.Value.Playing;
+                var lastStarted = current.Value.LastStarted;
+                _host.LogVerbose($"{prefix} 播放中 {MaskText(playing)}、最近啟動 {MaskText(lastStarted)}。");
+                var started = (playing ?? 0) | (lastStarted ?? 0);
+                if (!check.MayRetry || (started & mask) != 0 || check.Serial != _cageStateSerial[cell] || round != _cageRound)
+                    continue;
+                _cage019DIneffective[cell] = true;
+                _host.LogWarning($"[籠子] {PrisonCellNames[cell]}格已綁定但 019D 沒有播放（時間軸 0x{mask:X}；播放中 {MaskText(playing)}、最近啟動 {MaskText(lastStarted)}），" +
+                    "改用直接播放；之後這一格的狀態也都另外直接播放。");
+                retry.Add(new CageCheck { Cell = cell, Serial = check.Serial, MayRetry = false, How = "已綁定但 019D 沒有播放，補直接播放" });
+            }
+            if (retry.Count == 0)
+                return;
+            PlayCageGroups(retry.Select(check => check.Cell).ToList(), mask);
+            ScheduleCagePlaybackCheck(retry.ToArray(), state, mask);
         }
 
         private static string MaskText(ushort? mask) => mask.HasValue ? $"0x{mask.Value:X}" : "無";
 
         /// <summary>
+        /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：直接播放幾格場地組的時間軸（019D 第二個參數的每個位元），
+        /// 用環境編輯器「場景動畫」同一個共用函式 EnvironmentService.ApplySceneAnimation（slot 為 null＝一般場地組）。
+        /// 〔推論〕019D 的第二個參數是要播放的時間軸遮罩（原作者異三角、P51 的用法，以及場地效果的播放遮罩）。每個位元是
+        /// SharedGroupLayoutInstance.TimelineIndices（16 格）的索引，和 SGB 裡時間軸名稱的順序無關；0x2000（第 13 位）也在 16 格內。
+        /// 審查修正（2026-12-19）：幾格合在一次 RunInFrame 裡（原本每格各一次，籠子出現時連續 8 次），每格各自捕捉例外；
+        /// 找場地組和播放在同一次影格鎖內（同 ZoneService.Spawn.cs 關閉出生圈），NativeCallScheduler.Execute 可以重入，
+        /// ApplySceneAnimation 裡的原生呼叫會直接執行。失敗只記警告（同一格第一次記警告，之後記一般日誌）。
+        /// </summary>
+        private void PlayCageGroups(IList<int> cells, ushort mask)
+        {
+            if (cells.Count == 0)
+                return;
+            var played = new bool[cells.Count];
+            var reasons = new string[cells.Count];
+            var connection = GameInterop.Connection;
+            var environment = _host.EnvironmentService;
+            for (var i = 0; i < reasons.Length; i++)
+                reasons[i] = connection == null || environment == null ? "遊戲沒有連線" : "找不到已載入的場地組、區域未就緒，或 PlayTimeline 回傳失敗";
+            if (connection != null && environment != null)
+            {
+                try
+                {
+                    connection.RunInFrame(() =>
+                    {
+                        if (!environment.TryReadCurrent(out var shown))
+                        {
+                            for (var i = 0; i < reasons.Length; i++)
+                                reasons[i] = "區域未就緒";
+                            return;
+                        }
+                        for (var i = 0; i < cells.Count; i++)
+                        {
+                            try
+                            {
+                                played[i] = environment.ApplySceneAnimation(shown, null, PrisonCageGroups[cells[i]], mask);
+                            }
+                            catch (Exception error) when (!(error is SimMechanicFailedException))
+                            {
+                                reasons[i] = error.Message;
+                            }
+                        }
+                    });
+                }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    for (var i = 0; i < reasons.Length; i++)
+                        if (!played[i])
+                            reasons[i] = error.Message;
+                }
+            }
+            for (var i = 0; i < cells.Count; i++)
+            {
+                if (played[i])
+                    continue;
+                var cell = cells[i];
+                WarnCage($"play {cell}", $"[籠子] {PrisonCellNames[cell]}格：直接播放場地組 0x{PrisonCageGroups[cell]:X} 的時間軸 0x{mask:X} 失敗（{reasons[i]}）。");
+            }
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19，審查修正）：籠子的問題，同一個問題（key）每輪第一次記警告，之後只記一般日誌，避免洗版。
+        /// 讀記憶體或原生呼叫失敗原本只記一般日誌，容易漏看（CLAUDE.md 要使用者先找 [WARN ]）。
+        /// </summary>
+        private void WarnCage(string key, string message)
+        {
+            bool first;
+            lock (_cageWarned)
+                first = _cageWarned.Add(key);
+            if (first)
+                _host.LogWarning(message);
+            else
+                _host.LogVerbose(message);
+        }
+
+        /// <summary>
         /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：檢查每個籠子 EObj 有沒有綁定到它的場地組，並記錄診斷，一次實測就能看出是
         /// 沒有綁定、有綁定但狀態欄位是 0，還是時間軸遮罩不對。綁定的判斷：EObj 的 GameObject+0x108 等於依版面編號找到、
         /// 屬於目前版面的場地組（找法同 ZoneService.Spawn.cs 的出生圈：LayoutWorld.GetLayoutInstance 加上 Layout 是 ActiveLayout 的檢查）。
-        /// 有綁定的格子之後只送 019D，其他格子另外直接播放場地組。在 RunInFrame 裡做；失敗只記警告。
+        /// 有綁定的格子之後先只送 019D（0.3 秒後沒有播放就補直接播放，見 <see cref="VerifyCagePlayback"/>），其他格子另外直接播放場地組。
+        /// 在 RunInFrame 裡做；失敗只記警告。
         /// </summary>
         private void CheckCageBinding(string when)
         {
@@ -1828,7 +1940,7 @@ namespace Simulant.Content.U5a.Presets
                 return;
             }
             var round = _cageRound;
-            var results = new (bool Bound, string Line)[_cages.Length];
+            var results = new (bool Bound, string Line, bool Failed)[_cages.Length];
             try
             {
                 connection.RunInFrame(() =>
@@ -1848,35 +1960,50 @@ namespace Simulant.Content.U5a.Presets
                 return;
             for (var cell = 0; cell < results.Length; cell++)
             {
-                _cageBound[cell] = results[cell].Bound;
-                _host.LogVerbose($"[籠子] {when}：{results[cell].Line}");
+                var result = results[cell];
+                _cageBound[cell] = result.Bound;
+                var plan = !result.Bound ? "019D＋直接播放場地組"
+                    : _cage019DIneffective[cell] ? "019D 之前沒有播放起來，019D＋直接播放場地組"
+                    : "先只送 019D，0.3 秒後沒有播放就補直接播放";
+                var line = $"[籠子] {when}：{result.Line} → {plan}。";
+                if (result.Failed)
+                    WarnCage($"describe {cell}", line);
+                else
+                    _host.LogVerbose(line);
             }
             LogCenterEffectPlayback(when);
         }
 
-        /// <summary>一格籠子的綁定診斷（在 RunInFrame 裡呼叫）。讀不到的欄位寫進診斷，不丟例外。</summary>
-        private (bool Bound, string Line) DescribeCage(int cell, LayoutWorld world, LayoutManager active)
+        /// <summary>
+        /// 一格籠子的綁定診斷（在 RunInFrame 裡呼叫；原生呼叫只有 GetLayoutInstance，其他都是讀記憶體）。讀不到的欄位寫進診斷，不丟例外；
+        /// 整格讀取失敗時 Failed 為 true（呼叫端記警告）。
+        /// </summary>
+        private (bool Bound, string Line, bool Failed) DescribeCage(int cell, LayoutWorld world, LayoutManager active)
         {
             var name = PrisonCellNames[cell];
             var groupId = PrisonCageGroups[cell];
             try
             {
                 var group = default(ILayoutInstance);
-                string groupText;
+                string groupText, missing = null;
                 if (world.IsNull() || active.IsNull())
-                    groupText = "版面未就緒";
+                    groupText = missing = "版面未就緒";
                 else
                 {
                     group = world.GetLayoutInstance(InstanceType.SharedGroup, groupId);
                     if (group.IsNull())
+                    {
                         groupText = "找不到";
+                        missing = "場地組找不到";
+                    }
                     else if (group.Layout.Ptr != active.Ptr)
                     {
                         groupText = $"不屬於目前版面（位址 0x{group.Ptr.Hex()}）";
+                        missing = "場地組不屬於目前版面";
                         group = default;
                     }
                     else
-                        groupText = $"位址 0x{group.Ptr.Hex()}、IsActive {group.IsActive}";
+                        groupText = $"位址 0x{group.Ptr.Hex()}、IsActive {group.IsActive}、{TimelineSlotText(group.Ptr)}";
                 }
 
                 var cage = _cages[cell];
@@ -1892,39 +2019,60 @@ namespace Simulant.Content.U5a.Presets
                     var eobj = cage.Address.As<NativeEventObject>();
                     boundPtr = cage.Address.ReadPtr(BoundSharedGroupOffset);
                     cageText = $"EObj 0x{cage.Id:X8}、槽位 {cage.Identity.Slot}、客戶端版面編號 0x{native.LayoutId.Get():X}（應為 0x{PrisonCageLayouts[cell]:X}）、" +
-                        $"GimmickId 0x{native.GimmickId.Get():X}、綁定場地組 0x{boundPtr.Hex()}、ExportedSG 0x{eobj.ExportedSGRowPtr.Get().Hex()}、" +
-                        $"SharedTimelineState 0x{eobj.SharedTimelineState.Get():X}、SharedGroupState 0x{eobj.SharedGroupState.Get():X}、" +
-                        $"IsSharedGroupLoaded {SharedGroupLoadedText(native)}";
+                        $"GimmickId 0x{native.GimmickId.Get():X}、綁定場地組 0x{boundPtr.Hex()}（{BoundGroupLoadedText(boundPtr)}）、" +
+                        $"ExportedSG 0x{eobj.ExportedSGRowPtr.Get().Hex()}、" +
+                        $"SharedTimelineState 0x{eobj.SharedTimelineState.Get():X}、SharedGroupState 0x{eobj.SharedGroupState.Get():X}";
                 }
 
                 var bound = boundPtr != IntPtr.Zero && !group.IsNull() && boundPtr == group.Ptr;
                 var match = cage == null || !cage.IsAlive ? "沒有 EObj"
-                    : group.IsNull() ? "場地組找不到"
-                    : boundPtr == IntPtr.Zero ? "沒有綁定"
-                    : bound ? "一致" : "不一致";
-                return (bound, $"{name}格：{cageText}／場地組 0x{groupId:X}：{groupText}；綁定：{match} → {(bound ? "只送 019D" : "019D＋直接播放場地組")}。");
+                    : missing ?? (boundPtr == IntPtr.Zero ? "沒有綁定" : bound ? "一致" : "不一致");
+                return (bound, $"{name}格：{cageText}／場地組 0x{groupId:X}：{groupText}；綁定：{match}", false);
             }
             catch (Exception error) when (!(error is SimMechanicFailedException))
             {
-                return (false, $"{name}格：讀取失敗（{error.Message}）→ 019D＋直接播放場地組。");
+                return (false, $"{name}格：讀取失敗（{error.Message}）", true);
             }
         }
 
         /// <summary>
-        /// EObj 綁定的場地組載入了沒有（GameObject.IsSharedGroupLoaded）。簽章在繁中服沒有定位或呼叫失敗時寫「未定位」。
-        /// 原作者曾在出生圈 EObj 剛生成、還沒綁定時每 50 毫秒呼叫一次（上游提交 3947a4b），對還沒綁定的 EObj 呼叫是安全的。
+        /// 繁中服分支（2026-12-19，審查修正）：EObj 綁定的場地組載入了沒有。只讀記憶體：場地組的子物件清單（Instances）不是空的就算載入
+        /// （判斷同 SharedGroupTimelineReader.FindLoadedGroup）。原本呼叫原生的 GameObject.IsSharedGroupLoaded，但這個函式在本分支從沒用過，
+        /// 呼叫目標也沒有和繁中服衛月附帶的 ClientStructs 核對過（那份的 GameObject 沒有這個方法），萬一對應到別的函式可能讓遊戲當掉，所以拿掉；
+        /// 「有沒有綁定」由 GameObject+0x108 的比對回答。
         /// </summary>
-        private static string SharedGroupLoadedText(NativeGameObject native)
+        private static string BoundGroupLoadedText(IntPtr boundPtr)
         {
-            if (NativeGameObject.IsSharedGroupLoadedFuncPtr == IntPtr.Zero)
-                return "未定位";
+            if (boundPtr == IntPtr.Zero)
+                return "無";
             try
             {
-                return native.IsSharedGroupLoaded() ? "是" : "否";
+                return boundPtr.As<SharedGroupInstance>().Instances.Instances.Get().IsEmpty ? "子物件未載入" : "子物件已載入";
             }
-            catch (Exception error)
+            catch (Exception error) when (!(error is SimMechanicFailedException))
             {
-                return $"未定位（{error.Message}）";
+                return $"子物件讀取失敗：{error.Message}";
+            }
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19，審查修正）：場地組 TimelineIndices（16 格）裡有時間軸的槽位，寫成遮罩（只讀記憶體，診斷用）。
+        /// 019D 第二個參數的位元不在這個遮罩裡，就表示那個位元沒有對應的時間軸（遮罩不對）。
+        /// </summary>
+        private static string TimelineSlotText(IntPtr groupPtr)
+        {
+            try
+            {
+                var indices = groupPtr.As<SharedGroupInstance>().TimelineIndices.Get();
+                var slots = 0;
+                for (var bit = 0; bit < indices.Length; bit++)
+                    if (indices[bit] != 0)
+                        slots |= 1 << bit;
+                return $"有時間軸的槽位 0x{slots:X}";
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                return $"時間軸槽位讀取失敗（{error.Message}）";
             }
         }
 
@@ -1947,7 +2095,8 @@ namespace Simulant.Content.U5a.Presets
             }
             catch (Exception error) when (!(error is SimMechanicFailedException))
             {
-                _host.LogVerbose($"[籠子] {when}：讀取場地中心特效場地組的播放狀態失敗（{error.Message}）。");
+                // 審查修正（2026-12-19）：讀取失敗改記警告（每輪一次）。
+                WarnCage("center", $"[籠子] {when}：讀取場地中心特效場地組的播放狀態失敗（{error.Message}）。");
             }
         }
 
@@ -2000,19 +2149,21 @@ namespace Simulant.Content.U5a.Presets
 
         private void ActivateCageGroups() => SetCageGroupsActive(true);
 
-        /// <summary>每輪開始與停止時清掉籠子的綁定與啟用紀錄；舊的綁定檢查不再寫入。</summary>
+        /// <summary>每輪開始與停止時清掉籠子的綁定、019D 沒有效果、啟用與警告紀錄；舊的綁定檢查與播放檢查不再寫入。</summary>
         private void ResetCageState()
         {
             _cageRound++;
             Array.Clear(_cageBound, 0, _cageBound.Length);
+            Array.Clear(_cage019DIneffective, 0, _cage019DIneffective.Length);
             Array.Clear(_cageActivated, 0, _cageActivated.Length);
-            Array.Clear(_cagePlayWarned, 0, _cagePlayWarned.Length);
+            lock (_cageWarned)
+                _cageWarned.Clear();
         }
 
         /// <summary>
         /// 繁中服分支（2026-12-19，使用者回報打倒首領後已經被關的人一直凍著；使用者選「籠子回到待機並解除凍結」）〔自訂〕：
         /// 依輸出扣血時在時間切前打倒首領，移除所有人的時間停止（875）與 808（<see cref="PrisonFreezeStatuses"/>；〔遊戲資料〕875 鎖移動、技能與操作，
-        /// 移除後移動限制跟著解除，做法同「擊倒解除」）；籠子還原成出現前的待機狀態 (1, 2)，走和平常一樣的路（有綁定送 019D，沒有綁定另外直接播放場地組），
+        /// 移除後移動限制跟著解除，做法同「擊倒解除」）；籠子還原成出現前的待機狀態 (1, 2)，走和平常一樣的路（<see cref="CageStates"/>），
         /// 出現時由本預設啟用的場地組再關閉。實戰打倒之後的演出沒有資料（〔FF Logs〕通關紀錄在打倒那一刻就結束）。示範模式下替身一樣解除。
         /// 「照記錄」時血量不會歸零，不會走到這裡。
         /// </summary>
@@ -2048,8 +2199,7 @@ namespace Simulant.Content.U5a.Presets
             // 籠子還沒出現（時空干涉結算前打倒）時已經是待機，不用還原。
             if (Now < PrisonCagesShowAt)
                 return;
-            for (var cell = 0; cell < _cages.Length; cell++)
-                CageState(cell, CageIdleState, CageIdleMask);
+            CageStates(AllCageCells, CageIdleState, CageIdleMask);
             SetCageGroupsActive(false);
         }
 
@@ -2076,8 +2226,10 @@ namespace Simulant.Content.U5a.Presets
                 EnrageWipe("無期監禁", $"時間牢獄的{PrisonCellNames[cell]}格沒有人。");
                 return;
             }
-            SafeStatus(inside[0], StatusId.時間停止_875, 9999, null);
-            SafeStatus(inside[0], StatusId.未命名_808, 9999, null, param);
+            // 繁中服分支（2026-12-19，審查修正）：狀態編號改用 PrisonFreezeStatuses（[0]＝時間停止 875、[1]＝808 帶參數），
+            // 和打倒首領時解除凍結（ReleasePrison）用同一份，以後只改一邊也不會漏解。
+            SafeStatus(inside[0], (StatusId)PrisonFreezeStatuses[0], 9999, null);
+            SafeStatus(inside[0], (StatusId)PrisonFreezeStatuses[1], 9999, null, param);
         }
 
         // ── 判定：分種類的受傷加重（繁中服分支）──

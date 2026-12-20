@@ -450,9 +450,8 @@ namespace Simulant.Tests
         public void Prison_freeze_statuses_are_time_stop_and_808()
         {
             // 〔記錄檔〕凍結時附加時間停止（0x875）與 0x808；打倒首領時兩個都要移除。
-            Assert.Equal(2, PrisonFreezeStatuses.Length);
-            Assert.Contains((ushort)0x875, PrisonFreezeStatuses);
-            Assert.Contains((ushort)0x808, PrisonFreezeStatuses);
+            // 凍結（FreezeCell）照索引取用：[0] 是時間停止，[1] 是帶參數的 808，順序不能換。
+            Assert.Equal(new ushort[] { 0x875, 0x808 }, PrisonFreezeStatuses);
         }
 
         // ── 時間 ──

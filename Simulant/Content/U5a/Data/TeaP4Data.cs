@@ -792,6 +792,7 @@ namespace Simulant.Content.U5a.Data
         /// <summary>
         /// 〔記錄檔〕格子凍結時附加的兩個狀態（都是 9999 秒）：時間停止 0x875（〔遊戲資料〕鎖移動、技能與操作）與 0x808（永久狀態，沒有鎖定）。
         /// 繁中服分支（2026-12-19，使用者要求）：依輸出扣血時在時間切前打倒首領，這兩個狀態要從所有人身上移除〔自訂〕。
+        /// 凍結（TeaP4.FreezeCell）和解除（TeaP4.ReleasePrison）都用這一份；順序有意義：[0] 是時間停止，[1] 是 808（凍結時帶參數）。
         /// </summary>
         internal static readonly ushort[] PrisonFreezeStatuses = { 0x875, 0x808 };
 
