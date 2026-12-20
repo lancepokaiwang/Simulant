@@ -316,6 +316,11 @@ namespace Simulant.Content.U5a.Data
         internal const double PuddleRemoveAfterDefeat = 3.1;
         /// <summary>水窪用的場地物件槽位（0～39；P4 的籠子用 30～37）〔自訂〕。</summary>
         internal const byte PuddleEObjIndex = 24;
+        /// <summary>
+        /// 水窪的數量（三個龍捲各一個，槽位 <see cref="PuddleEObjIndex"/> 起連續）。
+        /// 繁中服分支（2026-12-19）：審查時從 TeaP1 的陣列長度抽出來，讓單元測試檢查絕亞各階段的場地物件槽位不重疊（原本測試寫死 3）。
+        /// </summary>
+        internal const int PuddleCount = 3;
 
         // ── 龍捲 ──
 

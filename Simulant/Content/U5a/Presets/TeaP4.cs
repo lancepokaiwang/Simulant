@@ -197,8 +197,6 @@ namespace Simulant.Content.U5a.Presets
         private bool _futuresShown;
         /// <summary>繁中服分支（2026-12-18）：時間牢獄的八個籠子（順序同 PrisonCells）。</summary>
         private readonly EventObject[] _cages = new EventObject[PrisonCells.Length];
-        /// <summary>籠子用的 EObj 槽位（0～39）〔自訂〕：避開其他副本常用的低號槽位。</summary>
-        private const int CageEObjIndex = 30;
         /// <summary>
         /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：每格的 EObj 是否已綁定到它的場地組（<see cref="CheckCageBinding"/> 確認）。
         /// 沒有綁定的格子除了 019D 之外，另外直接播放場地組的時間軸（<see cref="PlayCageGroups"/>）。
@@ -1907,7 +1905,8 @@ namespace Simulant.Content.U5a.Presets
                 {
                     _cages[cell] = Scene.SpawnEObj(new EventObjectSpawnSpec
                     {
-                        Index = (byte)(CageEObjIndex + cell),
+                        // 繁中服分支（2026-12-19）：槽位常數搬到 TeaP4Data.PrisonCageEObjIndex（值不變，30～37）。
+                        Index = (byte)(PrisonCageEObjIndex + cell),
                         BaseId = PrisonCageBase,
                         LayoutId = PrisonCageLayouts[cell],
                         // 〔推論〕事件編號用絕亞的副本控制器（絕伊甸的場地物件也是這樣做）。
@@ -1977,7 +1976,8 @@ namespace Simulant.Content.U5a.Presets
                     Cell = cell,
                     Serial = ++_cageStateSerial[cell],
                     MayRetry = !playDirect,
-                    How = playDirect ? "019D＋直接播放" : "已綁定，只送 019D",
+                    // 繁中服分支（2026-12-19）：審查時補上生成失敗（沒有 EObj）的說法，這種格子沒有送 019D，原本也寫成「019D＋直接播放」。
+                    How = cage == null ? "沒有 EObj，只直接播放" : playDirect ? "019D＋直接播放" : "已綁定，只送 019D",
                 };
             }
             PlayCageGroups(direct, mask);
@@ -2021,7 +2021,7 @@ namespace Simulant.Content.U5a.Presets
             catch (Exception error) when (!(error is SimMechanicFailedException))
             {
                 var names = string.Join("、", checks.Select(check => PrisonCellNames[check.Cell] + "格"));
-                WarnCage("playback", $"[籠子] 019D (0x{state:X}, 0x{mask:X}) 之後 0.3 秒：讀取{names}場地組的播放狀態失敗（{error.Message}）。");
+                WarnCage("playback", $"[籠子] 狀態 (0x{state:X}, 0x{mask:X}) 之後 0.3 秒：讀取{names}場地組的播放狀態失敗（{error.Message}）。");
                 return;
             }
             var retry = new List<CageCheck>();
@@ -2029,7 +2029,8 @@ namespace Simulant.Content.U5a.Presets
             {
                 var check = checks[i];
                 var cell = check.Cell;
-                var prefix = $"[籠子] {PrisonCellNames[cell]}格 019D (0x{state:X}, 0x{mask:X})（{check.How}）之後 0.3 秒：場地組 0x{PrisonCageGroups[cell]:X}";
+                // 繁中服分支（2026-12-19）：審查時把開頭的「019D」改成「狀態」：直接播放、補播與沒有 EObj 的格子也走這裡，括號裡寫實際做了什麼。
+                var prefix = $"[籠子] {PrisonCellNames[cell]}格 狀態 (0x{state:X}, 0x{mask:X})（{check.How}）之後 0.3 秒：場地組 0x{PrisonCageGroups[cell]:X}";
                 var current = playback == null || i >= playback.Length ? null : playback[i];
                 if (!current.HasValue)
                 {

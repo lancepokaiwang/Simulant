@@ -1045,6 +1045,12 @@ namespace Simulant.Content.U5a.Data
         internal const uint PrisonCageBase = 0x1EA1A1;
         internal static readonly uint[] PrisonCageLayouts = { 0x7C86C6, 0x7C86C8, 0x7C86C9, 0x7C86CA, 0x7C86CB, 0x7C86CC, 0x7C86CD, 0x7C86CE };
         /// <summary>
+        /// 籠子用的 EObj 槽位（0～39）〔自訂〕：八格依序用 30～37，避開其他副本常用的低號槽位。
+        /// 繁中服分支（2026-12-19）：審查時從 TeaP4（原本是私有常數 CageEObjIndex）搬到這裡，讓單元測試直接檢查和 P1 水窪、P3 懺悔水池的槽位不重疊
+        /// （原本測試寫死 30）。值沒有改。
+        /// </summary>
+        internal const byte PrisonCageEObjIndex = 30;
+        /// <summary>
         /// 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：每個籠子 EObj 綁定的 bg.lgb 共享組（順序同 <see cref="PrisonCells"/>）。
         /// 〔遊戲資料〕繁中服客戶端區域 887 的 planmap.lgb（圖層 LVD_gimmick_01）裡，0x7C86C6、0x7C86C8～0x7C86CE 這八個 EventObject 的
         /// BoundInstanceId 依序是 bg.lgb（圖層 boss4）的共享組 0x7C5C3E～0x7C5C45（前七個是 sgbg_d2az_p4_cka0.sgb，北格是 ckb0）。

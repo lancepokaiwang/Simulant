@@ -588,7 +588,7 @@ namespace Simulant.Content.U5a.Data
         /// 懺悔水池用的場地物件槽位（0～39）〔自訂〕：第 1、3 階段用 27（西）／28（東），第 2 階段用 38（西）／39（東）。
         /// 前後兩個階段會同時存在約 1 秒（下一階段生成後，前一階段約 1 秒後才刪除），同一個槽位再生成會先刪掉舊的，所以相鄰階段要交替。
         /// 絕亞用到的槽位：P1 龍捲的水窪 24～26（TeaP1Data.PuddleEObjIndex）、P3 懺悔水池 27／28 與 38／39（這裡）、
-        /// P4 時間牢獄的籠子 30～37（TeaP4 的 CageEObjIndex）。模擬替練習者的技能生成地面區域時用最低的空槽位，所以都避開低號槽位。
+        /// P4 時間牢獄的籠子 30～37（<see cref="TeaP4Data.PrisonCageEObjIndex"/>）。模擬替練習者的技能生成地面區域時用最低的空槽位，所以都避開低號槽位。
         /// </summary>
         internal static byte RepentancePoolSlot(int stage, bool west) => (byte)((stage == 1 ? 38 : 27) + (west ? 0 : 1));
 

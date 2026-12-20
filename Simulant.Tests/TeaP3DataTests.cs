@@ -593,15 +593,18 @@ namespace Simulant.Tests
                     if (overlap)
                         Assert.NotEqual(pools[a].Slot, pools[b].Slot);
                 }
-            // TeaP4 的 CageEObjIndex（在 TeaP4.cs，沒有連結到測試）是 30，八個籠子 30～37。
-            // 繁中服分支（2026-12-19，審查）：這裡是寫死的，改 TeaP4.CageEObjIndex 時要一起改這個值。P4 的修正分支合併後，
-            // 把 CageEObjIndex 移到 TeaP4Data（已連結到測試）並改成引用它。
-            const int cageSlot = 30;
+            // 繁中服分支（2026-12-19）：審查時把 P4 籠子的槽位（TeaP4Data.PrisonCageEObjIndex）與 P1 水窪的數量（TeaP1Data.PuddleCount）
+            // 搬到資料類別，這裡直接引用（原本寫死 30 與 3）。
+            var puddles = Enumerable.Range(TeaP1Data.PuddleEObjIndex, TeaP1Data.PuddleCount).ToArray();
+            var cages = Enumerable.Range(TeaP4Data.PrisonCageEObjIndex, TeaP4Data.PrisonCells.Length).ToArray();
+            foreach (var slot in puddles.Concat(cages))
+                Assert.InRange(slot, 0, 39);
+            Assert.Empty(puddles.Intersect(cages));
             foreach (var (_, slot) in pools)
             {
                 Assert.InRange(slot, 0, 39);
-                Assert.False(slot >= TeaP1Data.PuddleEObjIndex && slot < TeaP1Data.PuddleEObjIndex + 3, $"槽位 {slot} 和 P1 的水窪重疊");
-                Assert.False(slot >= cageSlot && slot < cageSlot + TeaP4Data.PrisonCells.Length, $"槽位 {slot} 和 P4 的籠子重疊");
+                Assert.False(puddles.Contains(slot), $"槽位 {slot} 和 P1 的水窪重疊");
+                Assert.False(cages.Contains(slot), $"槽位 {slot} 和 P4 的籠子重疊");
             }
         }
 
