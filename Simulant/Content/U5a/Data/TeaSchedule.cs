@@ -37,5 +37,14 @@ namespace Simulant.Content.U5a.Data
         internal const uint LinePerfectAlexanderFuture = 24017;  // 692.1 「差分機關最大功率運轉，『未來觀測』開始……」
         internal const uint LinePerfectAlexanderPrison = 24018;  // 938.6 「時空干涉限制解除，你會在『時間牢獄』中被永遠囚禁……」
         // 24004「下達了最終審判……以命贖罪吧！」記錄檔那一場沒有出現（〔推論〕是另一種審判結果的版本）。
+
+        /// <summary>
+        /// 對話框的顯示秒數（267 行 BattleTalk2 的毫秒數）。
+        /// 繁中服分支（2026-12-19）：使用者回報神聖審判倒數 5、4、3、2、1 的對話框每個都顯示 4 秒。原本所有臺詞一律 4 秒。
+        /// 〔記錄檔〕第 6 次的 267 行：倒數 5～1 秒（24008～24012，P3 +287.24～+291.20，每秒一句）各 1000 毫秒；
+        /// 「還有 10 秒」（24007）和其他臺詞（24000～24003、24005、24006、24013～24018）都是 4000 毫秒。
+        /// </summary>
+        internal static float DialogueSeconds(uint row)
+            => row >= LineCountdown10 + 1 && row <= LineCountdown10 + 5 ? 1f : 4f;
     }
 }

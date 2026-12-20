@@ -65,28 +65,45 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>
-        /// 時間停止凍結時（+9.10）的站位〔記錄檔：第 6 次與第 3 次相同〕：
+        /// 時間停止凍結時（+9.10）的站位。CC 在東時〔記錄檔：第 6 次與第 3 次相同〕：
         /// 禁止接近的坦補在最西、DPS 在最東；加重罪兩人和禁止接近的坦補一起在最西（離 CC、BJ 都最遠）；
         /// 強制接近兩人在 CC (106,100) 旁，坦補北、DPS 南（吃 CC 最近的兩刀）；沒有判決的兩人在 BJ (94,100) 旁，坦補北、DPS 南（吃 BJ 兩次大火炎放射）；
         /// 禁止接近的 DPS 在東邊吃 CC 第三刀。
+        /// 繁中服分支（2026-12-19）：使用者回報 CC、BJ 的左右是隨機的。CC 在西時整個左右鏡像（x 取反、y 不變）〔自訂：使用者決定〕：
+        /// 強制接近一律在 CC 旁吃 CC 的前兩刀、無判決一律在 BJ 旁吃大火炎放射、禁止接近的 DPS 在 CC 外側吃第三刀、
+        /// 禁止接近的坦補和加重罪兩人在 BJ 外側。記錄檔兩次都是 CC 在東，CC 在西的站法是記錄檔的位置鏡像過去。
         /// </summary>
-        internal static Vector2 TemporalSpot(Verdict verdict, bool tankHealer)
+        internal static Vector2 TemporalSpot(Verdict verdict, bool tankHealer, bool cruiseChaserEast)
         {
+            Vector2 spot;
             switch (verdict)
             {
                 case Verdict.Restraining:
-                    return tankHealer ? new Vector2(-18.7f, 0.1f) : new Vector2(16.0f, 0);
+                    spot = tankHealer ? new Vector2(-18.7f, 0.1f) : new Vector2(16.0f, 0);
+                    break;
                 case Verdict.Aggravated:
-                    return tankHealer ? new Vector2(-19.0f, -0.8f) : new Vector2(-18.3f, 0.8f);
+                    spot = tankHealer ? new Vector2(-19.0f, -0.8f) : new Vector2(-18.3f, 0.8f);
+                    break;
                 case Verdict.HouseArrest:
-                    return tankHealer ? new Vector2(6.1f, -0.9f) : new Vector2(6.3f, 2.0f);
+                    spot = tankHealer ? new Vector2(6.1f, -0.9f) : new Vector2(6.3f, 2.0f);
+                    break;
                 default:
-                    return tankHealer ? new Vector2(-6.1f, -1.3f) : new Vector2(-5.9f, 2.0f);
+                    spot = tankHealer ? new Vector2(-6.1f, -1.3f) : new Vector2(-5.9f, 2.0f);
+                    break;
             }
+            return TemporalSide(spot, cruiseChaserEast);
         }
 
-        /// <summary>〔記錄檔〕時間停止時 CC 與 BJ 的位置（不動）。</summary>
-        internal static readonly Vector2 TemporalCruiseChaser = new Vector2(6, 0), TemporalBruteJustice = new Vector2(-6, 0);
+        /// <summary>CC 在東時的位置照原樣；CC 在西時左右鏡像（x 取反）。</summary>
+        internal static Vector2 TemporalSide(Vector2 eastLayout, bool cruiseChaserEast)
+            => cruiseChaserEast ? eastLayout : new Vector2(-eastLayout.X, eastLayout.Y);
+
+        /// <summary>
+        /// 時間停止時 CC 與 BJ 的位置（不動），離中心 6 米、一東一西。CC 在東時 CC (106,100)、BJ (94,100)〔記錄檔：第 6 次與第 3 次〕。
+        /// 繁中服分支（2026-12-19）：使用者回報左右是隨機的〔FF Logs：15 場中 7 場 CC 在東、8 場 CC 在西〕，原本寫死 CC 在東。
+        /// </summary>
+        internal static Vector2 TemporalCruiseChaser(bool cruiseChaserEast) => TemporalSide(new Vector2(6, 0), cruiseChaserEast);
+        internal static Vector2 TemporalBruteJustice(bool cruiseChaserEast) => TemporalSide(new Vector2(-6, 0), cruiseChaserEast);
         /// <summary>〔記錄檔〕時間停止時至尊亞歷山大的位置 (100,88)。</summary>
         internal static readonly Vector2 TemporalAlexander = new Vector2(0, -12);
 
@@ -174,11 +191,13 @@ namespace Simulant.Content.U5a.Data
         internal static readonly ActionArea EnumerationArea = ActionArea.Circle(5);
 
         /// <summary>
-        /// 末世宣言打不打得到某一點。站在落點上的人（被超級跳躍跳的 4 號）不算〔記錄檔：第 6 次 MT 站在落點 0.07 米內，五下末世宣言都沒打到〕，
-        /// 所以離扇形頂點 1.5 米內的點不算在範圍內〔推論〕。
+        /// 末世宣言打不打得到某一點：扇形的頂點（BJ 的落點）也在範圍內，退到 BJ 身後（扇形的反方向）才安全。
+        /// 繁中服分支（2026-12-19，使用者：「要留退路，不然會被掃到」）：原本把離頂點 1.5 米內的點排除〔推論〕，
+        /// 被跳的 4 號站在落點上也不會被打到。〔記錄檔〕實戰的 4 號落地後都往外退：第 6 次 MT 在 +159.60～+162.35 之間退了約 2.2 米，
+        /// 第 2～5 下時在 484C 施法點後方 2.18 米（第 1 下的位置記錄裡沒有樣本）；第 3 次 H2 在 +160.89～+163.38 之間退了約 2 米。
         /// </summary>
         internal static bool ApocalypticRayHits(Vector2 point, Vector2 origin, float heading)
-            => Vector2.DistanceSquared(point, origin) > 1.5f * 1.5f && ApocalypticRayArea.Contains(point, origin, heading);
+            => ApocalypticRayArea.Contains(point, origin, heading);
 
         /// <summary>某一點朝向另一點的面向（0 南、π/2 東，同 ACT）。</summary>
         internal static float HeadingTo(Vector2 from, Vector2 to) => (float)Math.Atan2(to.X - from.X, to.Y - from.Y);
@@ -469,9 +488,28 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>
+        /// 時空潛行最後到最東邊引導殘暴正義號超級跳躍的坦克：ST（1）。
+        /// 繁中服分支（2026-12-19）：使用者回報 MT 拿禁止接近時是 MT 去 B 點，使用者的打法是 ST 去。
+        /// 12-19 早先把「去最東邊」綁在「拿禁止接近的坦克」上，那是推論（記錄檔兩次 ST 都同時拿禁止接近，分不出來）。
+        /// 〔記錄檔：第 6 次、第 3 次都是 ST 被跳〕〔FF Logs：15 場中 9 場被跳的坦克不是拿禁止接近的那位，遊戲沒有規定，是各隊的打法〕〔自訂：使用者決定 ST 固定去〕。
+        /// </summary>
+        internal const int InceptionSuperJumpTank = 1;
+
+        /// <summary>
+        /// CC 三刀時在東邊 7 米排一排的人（<see cref="InceptionBladeSpot"/> 的 others）：除了 ST（引導超級跳躍）、H1、H2、禁止接近的 DPS 以外的人，
+        /// 依小隊位置排列（4 人：MT、集團罪 DPS、兩名加重罪 DPS）。MT 拿禁止接近時也在這一排（他帶著連帶神判的物理受傷加重，不能吃刀）。
+        /// </summary>
+        internal static List<int> InceptionBladeOthers(Verdict[] verdicts)
+            => Enumerable.Range(0, 8)
+                .Where(slot => slot != InceptionSuperJumpTank && slot != 2 && slot != 3 && !(IsDps(slot) && verdicts[slot] == Verdict.Restraining))
+                .ToList();
+
+        /// <summary>
         /// 時空潛行十字聖禮之後、CC 在中心連砍三刀時的站位〔記錄檔：第 6 次〕：沒有易傷的 H1 在 CC 北 2 米、H2 在南 2 米、禁止接近的 DPS 在西 2 米，
-        /// 吃最近的三刀；拿禁止接近的坦克（記錄檔是 ST）到最東吃超級跳躍（BJ 在西，跳最遠的人）；其他人（帶著判決易傷）在東邊 7 米。
-        /// others 是第幾個（0～3）。繁中服分支（2026-12-19）：禁止接近的坦克可能是 MT，改用判決判斷，不再寫死 ST。
+        /// 吃最近的三刀；ST 到最東吃超級跳躍（BJ 在西，跳最遠的人）；其他人（帶著判決易傷）在東邊 7 米。
+        /// others 是第幾個（0～3，見 <see cref="InceptionBladeOthers"/>）。
+        /// 繁中服分支（2026-12-19）：使用者決定。不管誰拿禁止接近，都是 ST 去最東（<see cref="InceptionSuperJumpTank"/>）。
+        /// 吃第三刀的只有禁止接近的 DPS：MT 拿禁止接近時在東邊 7 米那一排（他和集團罪一起分攤、帶著物理受傷加重，吃刀會死）。
         /// </summary>
         internal static Vector2 InceptionBladeSpot(int slot, Verdict verdict, int others)
         {
@@ -479,9 +517,9 @@ namespace Simulant.Content.U5a.Data
                 return new Vector2(0, -2);
             if (slot == 3)
                 return new Vector2(0, 2);
-            if (slot <= 1 && verdict == Verdict.Restraining)
+            if (slot == InceptionSuperJumpTank)
                 return new Vector2(19.2f, 0);
-            if (verdict == Verdict.Restraining)
+            if (IsDps(slot) && verdict == Verdict.Restraining)
                 return new Vector2(-2, 0);
             return new Vector2(7.2f, -1.8f + 1.2f * others);
         }
@@ -520,6 +558,39 @@ namespace Simulant.Content.U5a.Data
         /// <summary>踩池的三輪〔記錄檔〕：+163.73、+167.97、+172.20；半徑 8、6、3〔BossMod：P3WormholeRepentance〕。</summary>
         internal static readonly double[] ConfessionTimes = { 163.73, 167.97, 172.20 };
         internal static readonly float[] ConfessionRadius = { 8, 6, 3 };
+
+        // ── 懺悔水池的場地物件（繁中服分支，2026-12-19）──
+        // 使用者回報懺悔水池畫成橘色的範圍預兆，實戰是黑色的水池、會縮小。原本用通用的圓形預兆（general_1bf）畫範圍。
+
+        /// <summary>
+        /// 懺悔水池三個階段的場地物件（EObj）〔記錄檔＋遊戲資料〕：1EA1DF → 1EA1E0 → 1EA1E1，SGB 依序是 sgvf_d2ac_b0982／b0983／b0984，
+        /// 縮放 1／0.75／0.385，PopType 都是 2；區域 887 的版面（planmap、planevent、planlive、bg.lgb）裡沒有，所以生成時不帶版面編號。
+        /// 縮放對應半徑 8／6／約 3 米（<see cref="ConfessionRadius"/>）是推論。判定只用 <see cref="ConfessionPool"/> 與 <see cref="ConfessionRadius"/>，和場地物件無關。
+        /// </summary>
+        internal static readonly uint[] RepentancePoolBases = { 0x1EA1DF, 0x1EA1E0, 0x1EA1E1 };
+
+        /// <summary>
+        /// 各階段生成的時間〔記錄檔 261 行 Add：第 1 階段第 6 次 +152.52（懺悔區讀完後約 1 秒，同 BossMod）；
+        /// 第 2、3 階段第 3 次 +163.64、+167.72，第 6 次 +163.79、+167.74（261 行是輪詢的，只會偏晚）〕。
+        /// 第 2、3 階段在前一輪罪惡感前約 0.1～0.2 秒生成。
+        /// </summary>
+        internal static readonly double[] RepentancePoolSpawnTimes = { 152.52, 163.64, 167.74 };
+        /// <summary>各階段亮起的時間〔記錄檔：273 行 ActorControl 019D 參數 (1,2)，第 6 次〕。</summary>
+        internal static readonly double[] RepentancePoolLightTimes = { 153.60, 164.66, 168.90 };
+        /// <summary>各階段熄滅的時間〔記錄檔：019D 參數 (4,8)，第 6 次〕，都比該輪罪惡感早約 0.09 秒。</summary>
+        internal static readonly double[] RepentancePoolDimTimes = { 163.64, 167.88, 172.11 };
+        /// <summary>各階段刪除的時間〔記錄檔：261 行 Remove，第 6 次；第 3 次 +164.49、+168.98、+172.95〕。</summary>
+        internal static readonly double[] RepentancePoolRemoveTimes = { 164.52, 169.08, 173.09 };
+        /// <summary>〔記錄檔〕273 行 019D 的兩個參數：亮起 (1,2)、熄滅 (4,8)（同 P4 籠子的 PlayEObjAnimation）。</summary>
+        internal const ushort RepentancePoolLightState = 1, RepentancePoolLightMask = 2, RepentancePoolDimState = 4, RepentancePoolDimMask = 8;
+
+        /// <summary>
+        /// 懺悔水池用的場地物件槽位（0～39）〔自訂〕：第 1、3 階段用 27（西）／28（東），第 2 階段用 38（西）／39（東）。
+        /// 前後兩個階段會同時存在約 1 秒（下一階段生成後，前一階段約 1 秒後才刪除），同一個槽位再生成會先刪掉舊的，所以相鄰階段要交替。
+        /// 絕亞用到的槽位：P1 龍捲的水窪 24～26（TeaP1Data.PuddleEObjIndex）、P3 懺悔水池 27／28 與 38／39（這裡）、
+        /// P4 時間牢獄的籠子 30～37（TeaP4 的 CageEObjIndex）。模擬替練習者的技能生成地面區域時用最低的空槽位，所以都避開低號槽位。
+        /// </summary>
+        internal static byte RepentancePoolSlot(int stage, bool west) => (byte)((stage == 1 ? 38 : 27) + (west ? 0 : 1));
 
         /// <summary>每一輪踩池的編號〔記錄檔：兩次都是 5、6 → 7、8 → 1、2；單數踩西池、雙數踩東池，3、4 號不踩〕。</summary>
         internal static int ConfessionSoaker(int round, bool west)
@@ -566,7 +637,12 @@ namespace Simulant.Content.U5a.Data
         /// 每個編號在次元斷絕裡的走位：At 是出發的時間，Spot 是目的地。照記錄檔第 6 次的打法整理，位置微調成在兩種水池都不會被
         /// 雷射戰輪、超級跳躍、末世宣言、十字聖禮、CC 的刀與衝擊、懺悔水池誤中（單元測試逐一檢查）。
         /// 規則〔記錄檔〕：1～4 號在四個角落等 CC；5、7 號在西邊，6、8 號在東邊；踩池順序 5、6 → 7、8 → 1、2；4 號被超級跳躍跳；
-        /// 末世宣言從東南往中心打，踩池的人站在水池外側、避開扇形〔推論：第 6 次的實際位置〕。最後全員到中心分攤淨化射線。
+        /// 末世宣言從東南的落點朝 +161.54 時離 BJ 最遠的人打（照計畫是留在西北角的 1 號，方向和朝中心相同），
+        /// 踩池的人站在水池外側、避開扇形〔推論：第 6 次的實際位置〕。最後全員到中心分攤淨化射線。
+        /// 繁中服分支（2026-12-19，使用者回報引導超級跳躍的 4 號站在場邊、落地後沒有退到 BJ 身後）：4 號改成先在引導點
+        /// （<see cref="WormholeJumpBait"/>）被跳，<see cref="WormholeJumpRetreatAt"/> 退到原本的角落（BJ 身後約 1.4 米）；
+        /// 1 號留在西北角到 <see cref="WormholeRayBaitLeaveAt"/>（末世宣言朝最遠的人，使用者決定）；8 號的等待點往中線靠 0.3 米
+        /// （4 號比 8 號離 BJ 遠的差距從 0.43 米變成 0.58 米）。
         /// </summary>
         internal static IReadOnlyList<(double At, Vector2 Spot)> WormholePlan(int number, bool westPoolSouth)
         {
@@ -583,7 +659,8 @@ namespace Simulant.Content.U5a.Data
             {
                 case 1:
                     plan.Add((WormholeMoveAt, corner));
-                    plan.Add((159.3, new Vector2(-18.5f, -0.51f * sy)));
+                    // 繁中服分支（2026-12-19）：原本 159.3 就離開西北角。
+                    plan.Add((WormholeRayBaitLeaveAt, new Vector2(-18.5f, -0.51f * sy)));
                     plan.Add((169.65, westPool));
                     break;
                 case 2:
@@ -596,7 +673,10 @@ namespace Simulant.Content.U5a.Data
                     plan.Add((164.0, new Vector2(-18.3f, 4.4f * sy)));
                     break;
                 case 4:
-                    plan.Add((WormholeMoveAt, corner));
+                    // 繁中服分支（2026-12-19）：原本從 150.0 到 164.66 一直站在角落（離中心 18.95 米），BJ 直接落在場邊、身後沒有退路。
+                    // 角落 (13.4,13.4) 是記錄檔第 6 次 MT 退完、吃 CC 4 號的位置；退路不能更往南（十字聖禮東西那一臂在 y≥13.5）。
+                    plan.Add((WormholeMoveAt, WormholeJumpBait));
+                    plan.Add((WormholeJumpRetreatAt, corner));
                     plan.Add((164.66, new Vector2(18.6f, -0.6f * sy)));
                     break;
                 case 5:
@@ -615,7 +695,9 @@ namespace Simulant.Content.U5a.Data
                     plan.Add((168.1, corner));
                     break;
                 default:
-                    plan.Add((WormholeMoveAt, new Vector2(18.4f, 3.8f * sy)));
+                    // 繁中服分支（2026-12-19）：等待點原本是 (18.4, 3.8·sy)。西池偏南時 8 號是離 BJ 第二遠的人，
+                    // 往中線（y＝0）靠 0.3 米讓 4 號（被跳的人）多出 0.58 米的差距；離雷射戰輪（|y|≤3）0.5 米、離超級跳躍的落點 10.7 米。
+                    plan.Add((WormholeMoveAt, new Vector2(18.4f, 3.5f * sy)));
                     plan.Add((165.38, new Vector2(15.6f, -4.59f * sy)));
                     plan.Add((168.1, corner));
                     break;
@@ -636,6 +718,33 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>看到編號後出發去等待位置的時間（編號在 +149.63～149.90 出現）。</summary>
         internal const double WormholeMoveAt = 150.0;
+
+        /// <summary>
+        /// 4 號引導超級跳躍的位置（離中心 17.54 米）。繁中服分支（2026-12-19）。〔記錄檔〕第 6 次 MT 在 (111.42,111.86) 被跳（16.46 米）、
+        /// 第 3 次 H2 在 (111.89,113.08)（17.68 米）。〔自訂〕再往內（例如 (12,12)）時 4 號和 8 號（西池偏南時的等待點 (18.4,3.5)）
+        /// 離 BJ 幾乎一樣遠（38.467 對 38.453 米，差不到 0.3 米的邊距），超級跳躍可能跳錯人。
+        /// 繁中服分支（2026-12-19，審查修正）：原本寫「8 號會變成最遠的人」，那是 8 號等待點還在 (18.4,3.8) 時算的。
+        /// </summary>
+        internal static readonly Vector2 WormholeJumpBait = new Vector2(12.4f, 12.4f);
+        /// <summary>
+        /// 4 號被跳之後往外退到角落（BJ 身後約 1.4 米）的出發時間〔自訂〕。〔記錄檔〕第 6 次 MT 在 +159.60～+162.35 之間退、
+        /// 第 3 次 H2 在 +160.89～+163.38 之間退；末世宣言第 1 下在 +162.17。
+        /// </summary>
+        internal const double WormholeJumpRetreatAt = 159.6;
+        /// <summary>
+        /// 1 號離開西北角的時間。繁中服分支（2026-12-19，使用者決定末世宣言朝 +161.54 時最遠的人）：1 號要留在西北角引導方向，
+        /// 原本 159.3 就走，+161.54 時最遠的會變成 7 號（西北偏西），扇形打到西南角的 3 號〔自訂：照單元測試的條件檢查〕。
+        /// 〔記錄檔〕第 6 次 1 號 +159.54 還在 (86.56,86.59)、+164.76 已在 (83.25,90.74)，用 6 米／秒回推約 +163.9 離開〔推論〕；
+        /// 第 3 次 1 號在 +160.03 已離開角落 1.6 米。
+        /// </summary>
+        internal const double WormholeRayBaitLeaveAt = 163.6;
+
+        /// <summary>
+        /// 模擬隊員走位目的地的隨機範圍半徑（米）。一般 0.2 米〔自訂〕；4 號（被跳的人）與 8 號（西池偏南時離 BJ 第二遠）用 0.05 米，
+        /// 讓兩人離 BJ 的距離差在隨機偏移後仍有 0.3 米以上（名目差距 0.58 米，最壞少 0.1 米）。繁中服分支（2026-12-19）。
+        /// </summary>
+        internal static float WormholeSpotRadius(int number) => number == 4 || number == 8 ? 0.05f : 0.2f;
+
         /// <summary>8 號被衝擊（+173.32）之後全員到中心分攤淨化射線（+178.18）。</summary>
         internal const double WormholeStackAt = 173.5;
 
@@ -666,8 +775,16 @@ namespace Simulant.Content.U5a.Data
             return position;
         }
 
-        /// <summary>末世宣言的方向：從 BJ 的落點朝向場地中心〔BossMod：ApocalypticRay；記錄檔：第 6 次 −2.36、第 3 次 −2.31〕。</summary>
-        internal static float ApocalypticRayHeading(Vector2 landing) => HeadingTo(landing, Vector2.Zero);
+        /// <summary>
+        /// 末世宣言的方向：從 BJ 的落點朝向 target（+161.54 讀 484B 時離 BJ 最遠的人），五下方向固定。
+        /// 繁中服分支（2026-12-19，使用者決定）：原本固定朝場地中心〔BossMod：P3 的 ApocalypticRay 用 faceCenter〕。
+        /// 〔攻略：灰機、MR、CGW〕朝最遠的目標。〔記錄檔〕第 6 次實際 −2.3644，朝當時最遠的 1 號 −2.364、朝中心 −2.3746；
+        /// 第 3 次實際 −2.3081，朝最遠的 1 號 −2.338、朝中心 −2.4038。兩次都比較接近「朝最遠的人」。
+        /// </summary>
+        internal static float ApocalypticRayHeading(Vector2 landing, Vector2 target) => HeadingTo(landing, target);
+
+        /// <summary>從落點朝向場地中心（沒有活著的目標時的備用方向）。</summary>
+        internal static float ApocalypticRayHeading(Vector2 landing) => ApocalypticRayHeading(landing, Vector2.Zero);
 
         /// <summary>〔記錄檔〕末世宣言五下的時間。</summary>
         internal static readonly double[] ApocalypticRayTimes = { 162.17, 163.24, 164.30, 165.38, 166.45 };

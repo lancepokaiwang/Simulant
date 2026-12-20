@@ -35,25 +35,59 @@ namespace Simulant.Tests
         [Fact]
         public void Temporal_spots_reproduce_the_log_and_satisfy_the_tethers()
         {
-            // 〔記錄檔〕第 6 次：禁止接近 MT (81.29,100.10)、D2 (115.95,100.02)；強制接近 H1 (106.13,99.14)、D1 (106.34,102.01)；
+            // 〔記錄檔〕第 6 次（CC 在東）：禁止接近 MT (81.29,100.10)、D2 (115.95,100.02)；強制接近 H1 (106.13,99.14)、D1 (106.34,102.01)；
             // 無判決 H2 (93.89,98.68)、D4 (94.07,101.98)；加重罪 ST (81.04,99.29)、D3 (81.83,99.90)。
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.Restraining, true), Rel(81.29f, 100.10f)) < 1);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.Restraining, false), Rel(115.95f, 100.02f)) < 1);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.HouseArrest, true), Rel(106.13f, 99.14f)) < 1);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.HouseArrest, false), Rel(106.34f, 102.01f)) < 1);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.None, true), Rel(93.89f, 98.68f)) < 1);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.None, false), Rel(94.07f, 101.98f)) < 1);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.Aggravated, true), Rel(81.04f, 99.29f)) < 1);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.Aggravated, false), Rel(81.83f, 99.90f)) < 1);
+            Assert.True(Vector2.Distance(TemporalCruiseChaser(true), Rel(106f, 100f)) < 0.1f);
+            Assert.True(Vector2.Distance(TemporalBruteJustice(true), Rel(93.98f, 99.99f)) < 0.1f);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.Restraining, true, true), Rel(81.29f, 100.10f)) < 1);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.Restraining, false, true), Rel(115.95f, 100.02f)) < 1);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.HouseArrest, true, true), Rel(106.13f, 99.14f)) < 1);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.HouseArrest, false, true), Rel(106.34f, 102.01f)) < 1);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.None, true, true), Rel(93.89f, 98.68f)) < 1);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.None, false, true), Rel(94.07f, 101.98f)) < 1);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.Aggravated, true, true), Rel(81.04f, 99.29f)) < 1);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.Aggravated, false, true), Rel(81.83f, 99.90f)) < 1);
 
-            Assert.True(TetherSatisfied(Verdict.Restraining,
-                Vector2.Distance(TemporalSpot(Verdict.Restraining, true), TemporalSpot(Verdict.Restraining, false))));
-            Assert.True(TetherSatisfied(Verdict.HouseArrest,
-                Vector2.Distance(TemporalSpot(Verdict.HouseArrest, true), TemporalSpot(Verdict.HouseArrest, false))));
+            foreach (var east in new[] { true, false })
+            {
+                Assert.True(TetherSatisfied(Verdict.Restraining,
+                    Vector2.Distance(TemporalSpot(Verdict.Restraining, true, east), TemporalSpot(Verdict.Restraining, false, east))));
+                Assert.True(TetherSatisfied(Verdict.HouseArrest,
+                    Vector2.Distance(TemporalSpot(Verdict.HouseArrest, true, east), TemporalSpot(Verdict.HouseArrest, false, east))));
+            }
             Assert.False(TetherSatisfied(Verdict.HouseArrest, 5.34f));
             Assert.True(TetherSatisfied(Verdict.HouseArrest, 4.93f));
             Assert.False(TetherSatisfied(Verdict.Restraining, 25.45f));
             Assert.True(TetherSatisfied(Verdict.Restraining, 31.25f));
+        }
+
+        [Fact]
+        public void Temporal_layout_with_the_cruise_chaser_west_is_a_left_right_mirror()
+        {
+            // 繁中服分支（2026-12-19）：使用者決定。CC 在西時整個左右鏡像（x 取反、y 不變）。
+            Assert.Equal(new Vector2(-6, 0), TemporalCruiseChaser(false));
+            Assert.Equal(new Vector2(6, 0), TemporalBruteJustice(false));
+            foreach (var verdict in new[] { Verdict.Restraining, Verdict.HouseArrest, Verdict.Aggravated, Verdict.None })
+                foreach (var tankHealer in new[] { true, false })
+                {
+                    var east = TemporalSpot(verdict, tankHealer, true);
+                    var west = TemporalSpot(verdict, tankHealer, false);
+                    Assert.Equal(-east.X, west.X);
+                    Assert.Equal(east.Y, west.Y);
+                }
+
+            // CC 在西時各組的位置：強制接近在 CC 旁、無判決在 BJ 旁、禁止接近的 DPS 在 CC 外側（比 CC 更西）、
+            // 禁止接近的坦補與加重罪兩人在 BJ 外側（比 BJ 更東 10 米以上）。
+            var cc = TemporalCruiseChaser(false);
+            var bj = TemporalBruteJustice(false);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.HouseArrest, true, false), cc) < 2.5f);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.HouseArrest, false, false), cc) < 2.5f);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.None, true, false), bj) < 2.5f);
+            Assert.True(Vector2.Distance(TemporalSpot(Verdict.None, false, false), bj) < 2.5f);
+            Assert.True(TemporalSpot(Verdict.Restraining, false, false).X < cc.X - 9);
+            Assert.True(TemporalSpot(Verdict.Restraining, true, false).X > bj.X + 10);
+            Assert.True(TemporalSpot(Verdict.Aggravated, true, false).X > bj.X + 10);
+            Assert.True(TemporalSpot(Verdict.Aggravated, false, false).X > bj.X + 10);
         }
 
         [Fact]
@@ -62,32 +96,56 @@ namespace Simulant.Tests
             for (var seed = 0; seed < 20; seed++)
             {
                 var verdicts = TemporalVerdicts(new Random(seed));
-                var positions = Enumerable.Range(0, 8).Select(slot => (Vector2?)TemporalSpot(verdicts[slot], IsTankHealer(slot))).ToArray();
-
-                // CC 依距離連砍三刀：強制接近兩人、禁止接近的 DPS。
-                var blades = Enumerable.Range(0, 3).Select(rank => NearestEligible(positions, TemporalCruiseChaser, null, rank)).ToArray();
-                Assert.Contains(blades[0], Enumerable.Range(0, 8).Where(slot => verdicts[slot] == Verdict.HouseArrest));
-                Assert.Contains(blades[1], Enumerable.Range(0, 8).Where(slot => verdicts[slot] == Verdict.HouseArrest));
-                Assert.Equal(Verdict.Restraining, verdicts[blades[2]]);
-                Assert.True(IsDps(blades[2]));
-                foreach (var target in blades)
+                var bladesBySide = new Dictionary<bool, int[]>();
+                var bladeHeadings = new Dictionary<bool, float[]>();
+                var burnsBySide = new Dictionary<bool, int[]>();
+                var burnHeadings = new Dictionary<bool, float[]>();
+                foreach (var east in new[] { true, false })
                 {
-                    var heading = HeadingTo(TemporalCruiseChaser, positions[target].Value);
-                    var hit = Enumerable.Range(0, 8).Where(slot => AlphaSwordArea.Contains(positions[slot].Value, TemporalCruiseChaser, heading));
-                    Assert.Equal(new[] { target }, hit);
+                    var cc = TemporalCruiseChaser(east);
+                    var bj = TemporalBruteJustice(east);
+                    var positions = Enumerable.Range(0, 8).Select(slot => (Vector2?)TemporalSpot(verdicts[slot], IsTankHealer(slot), east)).ToArray();
+
+                    // CC 依距離連砍三刀：強制接近兩人、禁止接近的 DPS（CC 在東、在西都一樣）。
+                    var blades = Enumerable.Range(0, 3).Select(rank => NearestEligible(positions, cc, null, rank)).ToArray();
+                    Assert.Contains(blades[0], Enumerable.Range(0, 8).Where(slot => verdicts[slot] == Verdict.HouseArrest));
+                    Assert.Contains(blades[1], Enumerable.Range(0, 8).Where(slot => verdicts[slot] == Verdict.HouseArrest));
+                    Assert.Equal(Verdict.Restraining, verdicts[blades[2]]);
+                    Assert.True(IsDps(blades[2]));
+                    var headings = new float[3];
+                    for (var i = 0; i < 3; i++)
+                    {
+                        var target = blades[i];
+                        var heading = headings[i] = HeadingTo(cc, positions[target].Value);
+                        var hit = Enumerable.Range(0, 8).Where(slot => AlphaSwordArea.Contains(positions[slot].Value, cc, heading));
+                        Assert.Equal(new[] { target }, hit);
+                    }
+                    bladesBySide[east] = blades;
+                    bladeHeadings[east] = headings;
+
+                    // BJ 兩次大火炎放射：最近、沒有火屬性耐性降低的人 → 沒有判決的兩人。
+                    var burned = new List<int>();
+                    var fireHeadings = new float[2];
+                    for (var i = 0; i < 2; i++)
+                    {
+                        var target = NearestEligible(positions, bj, burned.Contains);
+                        Assert.Equal(Verdict.None, verdicts[target]);
+                        var heading = fireHeadings[i] = HeadingTo(bj, positions[target].Value);
+                        var hit = Enumerable.Range(0, 8).Where(slot => FlamethrowerArea.Contains(positions[slot].Value, bj, heading));
+                        Assert.Equal(new[] { target }, hit);
+                        burned.Add(target);
+                    }
+                    burnsBySide[east] = burned.ToArray();
+                    burnHeadings[east] = fireHeadings;
                 }
 
-                // BJ 兩次大火炎放射：最近、沒有火屬性耐性降低的人 → 沒有判決的兩人。
-                var burned = new HashSet<int>();
+                // 鏡像：CC 在西時打到的人和順序與 CC 在東相同，每一下的面向左右相反（0 南、π/2 東，取反＝左右鏡像）。
+                Assert.Equal(bladesBySide[true], bladesBySide[false]);
+                Assert.Equal(burnsBySide[true], burnsBySide[false]);
+                for (var i = 0; i < 3; i++)
+                    Assert.Equal(-bladeHeadings[true][i], bladeHeadings[false][i], 4);
                 for (var i = 0; i < 2; i++)
-                {
-                    var target = NearestEligible(positions, TemporalBruteJustice, burned.Contains);
-                    Assert.Equal(Verdict.None, verdicts[target]);
-                    var heading = HeadingTo(TemporalBruteJustice, positions[target].Value);
-                    var hit = Enumerable.Range(0, 8).Where(slot => FlamethrowerArea.Contains(positions[slot].Value, TemporalBruteJustice, heading));
-                    Assert.Equal(new[] { target }, hit);
-                    burned.Add(target);
-                }
+                    Assert.Equal(-burnHeadings[true][i], burnHeadings[false][i], 4);
             }
         }
 
@@ -274,27 +332,51 @@ namespace Simulant.Tests
             }
         }
 
-        [Theory]
-        [InlineData(0)]
-        [InlineData(1)]
-        public void Inception_blades_and_super_jump_hit_only_the_planned_players(int tank)
+        [Fact]
+        public void Inception_blades_and_super_jump_hit_only_the_planned_players()
         {
-            var verdicts = WithRestrainingTank(
-                new[] { Verdict.None, Verdict.Restraining, Verdict.None, Verdict.None, Verdict.Restraining, Verdict.Shared, Verdict.Aggravated, Verdict.Aggravated }, tank);
-            var others = 0;
-            var positions = Enumerable.Range(0, 8)
-                .Select(slot => (Vector2?)InceptionBladeSpot(slot, verdicts[slot], slot == 2 || slot == 3 || verdicts[slot] == Verdict.Restraining ? 0 : others++))
-                .ToArray();
-            var blades = Enumerable.Range(0, 3).Select(rank => NearestEligible(positions, Vector2.Zero, null, rank)).ToArray();
-            Assert.Equal(new[] { 2, 3, 4 }, blades.OrderBy(s => s));
-            foreach (var target in blades)
-            {
-                var heading = HeadingTo(Vector2.Zero, positions[target].Value);
-                Assert.Equal(new[] { target }, Enumerable.Range(0, 8).Where(slot => AlphaSwordArea.Contains(positions[slot].Value, Vector2.Zero, heading)));
-            }
-            var jumped = Farthest(positions, InceptionBruteJustice);
-            Assert.Equal(tank, jumped);
-            Assert.Equal(new[] { tank }, Enumerable.Range(0, 8).Where(slot => SuperJumpArea.Contains(positions[slot].Value, positions[jumped].Value, 0)));
+            // 繁中服分支（2026-12-19）：使用者決定。不管哪名坦克拿禁止接近，超級跳躍都由 ST 引導；吃第三刀的是禁止接近的 DPS。
+            // 繁中服分支（2026-12-19，審查修正）：原本只測一種判決排列（禁止接近的 DPS 固定是 D1），改成逐一檢查 20 個種子 × 兩名坦克。
+            for (var seed = 0; seed < 20; seed++)
+                foreach (var tank in new[] { 0, 1 })
+                {
+                    var context = $"種子 {seed}、禁止接近的坦克 {tank}";
+                    var verdicts = WithRestrainingTank(InceptionVerdicts(new Random(seed)), tank);
+                    Assert.Equal(tank, RestrainingTank(verdicts));
+                    var restrainingDps = Enumerable.Range(4, 4).Single(slot => verdicts[slot] == Verdict.Restraining);
+                    // 東邊 7 米那一排：ST、H1、H2、禁止接近的 DPS 以外的 4 人（MT、集團罪、兩名加重罪），依小隊位置排列（這裡獨立算一次）。
+                    var expectedOthers = Enumerable.Range(0, 8)
+                        .Where(slot => slot != 1 && slot != 2 && slot != 3 && slot != restrainingDps)
+                        .ToArray();
+                    var others = InceptionBladeOthers(verdicts);
+                    Assert.True(expectedOthers.SequenceEqual(others), $"{context}：東邊那一排是 {string.Join(",", others)}");
+                    Assert.Equal(4, others.Count);
+                    Assert.Contains(0, others);
+                    var positions = Enumerable.Range(0, 8)
+                        .Select(slot => (Vector2?)InceptionBladeSpot(slot, verdicts[slot], Math.Max(0, others.IndexOf(slot))))
+                        .ToArray();
+                    for (var a = 0; a < 8; a++)
+                        for (var b = a + 1; b < 8; b++)
+                            Assert.True(Vector2.Distance(positions[a].Value, positions[b].Value) > 1, $"{context}：{a} 與 {b} 站在同一點");
+
+                    // 三刀只打 H1、H2 與禁止接近的 DPS，每刀只打到目標一人。
+                    var blades = Enumerable.Range(0, 3).Select(rank => NearestEligible(positions, Vector2.Zero, null, rank)).ToArray();
+                    Assert.True(new[] { 2, 3, restrainingDps }.OrderBy(s => s).SequenceEqual(blades.OrderBy(s => s)),
+                        $"{context}：三刀打到 {string.Join(",", blades)}");
+                    foreach (var target in blades)
+                    {
+                        var heading = HeadingTo(Vector2.Zero, positions[target].Value);
+                        var hit = Enumerable.Range(0, 8).Where(slot => AlphaSwordArea.Contains(positions[slot].Value, Vector2.Zero, heading)).ToArray();
+                        Assert.True(hit.SequenceEqual(new[] { target }), $"{context}：打 {target} 的刀打到 {string.Join(",", hit)}");
+                        // MT（拿禁止接近時也一樣）帶著連帶神判的物理受傷加重，不能在任何一刀的範圍裡。
+                        Assert.DoesNotContain(0, hit);
+                    }
+                    // 超級跳躍只跳 ST。
+                    var jumped = Farthest(positions, InceptionBruteJustice);
+                    Assert.Equal(InceptionSuperJumpTank, jumped);
+                    Assert.Equal(1, jumped);
+                    Assert.Equal(new[] { 1 }, Enumerable.Range(0, 8).Where(slot => SuperJumpArea.Contains(positions[slot].Value, positions[jumped].Value, 0)));
+                }
         }
 
         // ── 次元斷絕 ──
@@ -370,17 +452,40 @@ namespace Simulant.Tests
                 Assert.False(Numbers().Any(n => LaserArea.Contains(At(n, 157.75), position, heading)), "雷射戰輪打到人");
 
             // 超級跳躍（+159.13）：跳離 BJ（西北）最遠的 4 號，落點只打到 4 號。
+            // 繁中服分支（2026-12-19）：4 號要比第二遠的人遠 0.3 米以上，扣掉兩人走位目的地的隨機範圍（WormholeSpotRadius）之後仍成立。
             var jumpTime = 159.13;
-            var farthest = Numbers().OrderByDescending(n => Vector2.Distance(At(n, jumpTime), WormholeBruteJustice)).First();
-            Assert.Equal(4, farthest);
+            var byDistance = Numbers().OrderByDescending(n => Vector2.Distance(At(n, jumpTime), WormholeBruteJustice)).ToArray();
+            Assert.Equal(4, byDistance[0]);
+            var jumpMargin = Vector2.Distance(At(4, jumpTime), WormholeBruteJustice) - Vector2.Distance(At(byDistance[1], jumpTime), WormholeBruteJustice);
+            Assert.True(jumpMargin - WormholeSpotRadius(4) - WormholeSpotRadius(byDistance[1]) >= 0.3f,
+                $"4 號只比 {byDistance[1]} 號遠 {jumpMargin:0.00} 米");
             var landing = At(4, jumpTime);
+            Assert.True(Vector2.Distance(landing, WormholeJumpBait) < 0.01f, "4 號不在引導點被跳");
             var jumped = Numbers().Where(n => SuperJumpArea.Contains(At(n, jumpTime), landing, 0)).ToArray();
             Assert.True(new[] { 4 }.SequenceEqual(jumped), $"超級跳躍打到 [{string.Join(",", jumped)}]");
 
-            // 末世宣言五下：從落點朝中心，沒有人被打到。
-            var rayHeading = ApocalypticRayHeading(landing);
+            // 末世宣言五下：繁中服分支（2026-12-19，使用者決定）朝 +161.54 時離落點最遠的人（照計畫是西北角的 1 號），方向固定，沒有人被打到。
+            // 落點（扇形頂點）也在範圍內（不再排除落點 1.5 米內）：4 號靠退到 BJ 身後躲開。
+            var rayTime = 161.54;
+            var byRayDistance = Numbers().OrderByDescending(n => Vector2.Distance(At(n, rayTime), landing)).ToArray();
+            Assert.Equal(1, byRayDistance[0]);
+            var rayMargin = Vector2.Distance(At(1, rayTime), landing) - Vector2.Distance(At(byRayDistance[1], rayTime), landing);
+            Assert.True(rayMargin - WormholeSpotRadius(1) - WormholeSpotRadius(byRayDistance[1]) >= 0.3f,
+                $"1 號只比 {byRayDistance[1]} 號遠 {rayMargin:0.00} 米");
+            var rayHeading = ApocalypticRayHeading(landing, At(1, rayTime));
+            var rayDirection = new Vector2((float)Math.Sin(rayHeading), (float)Math.Cos(rayHeading));
             foreach (var time in ApocalypticRayTimes)
-                Assert.False(Numbers().Any(n => ApocalypticRayHits(At(n, time), landing, rayHeading)), $"末世宣言 {time} 打到 [{string.Join(",", Numbers().Where(n => ApocalypticRayHits(At(n, time), landing, rayHeading)))}]");
+            {
+                var hit = Numbers().Where(n => ApocalypticRayArea.Contains(At(n, time), landing, rayHeading)).ToArray();
+                Assert.True(hit.Length == 0, $"末世宣言 {time} 打到 [{string.Join(",", hit)}]");
+                Assert.Equal(hit, Numbers().Where(n => ApocalypticRayHits(At(n, time), landing, rayHeading)).ToArray());
+            }
+            // 前三下（4 號還沒離開，+164.66 才走）時 4 號在落點後方至少 1 米（不靠排除落點）。
+            foreach (var time in ApocalypticRayTimes.Take(3))
+            {
+                var front = Vector2.Dot(At(4, time) - landing, rayDirection);
+                Assert.True(front <= -1f, $"末世宣言 {time} 時 4 號在落點前方 {front:0.00} 米");
+            }
 
             // CC：單數號阿爾法之劍、雙數號超級摧毀者衝擊，每一下只打到該編號。
             var cruiseChaser = WormholeCruiseChaser;
@@ -424,18 +529,80 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Apocalyptic_ray_ignores_the_landing_spot()
+        public void Apocalyptic_ray_hits_the_landing_spot_but_not_behind_the_jump()
         {
+            // 繁中服分支（2026-12-19，使用者：「要留退路，不然會被掃到」）：站在落點上會被打到，退到 BJ 身後才安全（原本落點 1.5 米內排除）。
             var landing = new Vector2(11.41f, 11.83f);
             var heading = ApocalypticRayHeading(landing);
             Assert.Equal(-2.36, heading, 1);
-            Assert.False(ApocalypticRayHits(landing + new Vector2(-0.01f, 0.07f), landing, heading));
+            Assert.True(ApocalypticRayHits(landing, landing, heading));
+            Assert.True(ApocalypticRayHits(landing + Offset(heading, 0.5f), landing, heading));
             Assert.True(ApocalypticRayHits(Vector2.Zero, landing, heading));
+            // 〔記錄檔〕第 6 次 MT 第 2～5 下時在 (113.13,113.23)，在 484C 施法點 (111.42,111.86) 後方 2.18 米，沒被打到。
+            Assert.False(ApocalypticRayHits(Rel(113.13f, 113.23f), Rel(111.42f, 111.86f), -2.3644f));
+            // 走位計畫的退路：引導點後方約 1.41 米。
+            Assert.False(ApocalypticRayHits(WormholeCorner(4), WormholeJumpBait, ApocalypticRayHeading(WormholeJumpBait, WormholeCorner(1))));
+            // 〔記錄檔〕第 6 次 +161.54 時最遠的 1 號在 (86.56,86.59)：朝他的方向 −2.364，實際 −2.3644（朝中心 −2.3746）。
+            Assert.Equal(-2.3644, ApocalypticRayHeading(Rel(111.41f, 111.83f), Rel(86.56f, 86.59f)), 2);
+            // 照走位計畫，引導點與 1 號的角落都在對角線上，朝最遠的人和朝中心相同。
+            Assert.Equal(ApocalypticRayHeading(WormholeJumpBait), ApocalypticRayHeading(WormholeJumpBait, WormholeCorner(1)), 4);
             // 〔記錄檔〕第 6 次 H2 在 (86.78,113.24)，和施法方向差 48.4°，沒被打到。
             Assert.False(ApocalypticRayHits(Rel(86.78f, 113.24f), landing, heading));
             // 〔記錄檔〕第 3 次 D4 在 25.4 米外、和施法方向差 43° 被打到（第 3 次的落點記錄裡沒有，這裡用相對角度驗證）。
             Assert.True(ApocalypticRayHits(landing + Offset(heading + 43 * Math.PI / 180, 25.4f), landing, heading));
             Assert.False(ApocalypticRayHits(landing + Offset(heading + 48.4 * Math.PI / 180, 20f), landing, heading));
+        }
+
+        [Fact]
+        public void Repentance_pools_follow_the_log_order_and_use_separate_slots()
+        {
+            // 繁中服分支（2026-12-19）：懺悔水池改用場地物件 1EA1DF → 1EA1E0 → 1EA1E1〔記錄檔＋遊戲資料〕。
+            Assert.Equal(new uint[] { 0x1EA1DF, 0x1EA1E0, 0x1EA1E1 }, RepentancePoolBases);
+            var stages = RepentancePoolBases.Length;
+            Assert.Equal(stages, ConfessionTimes.Length);
+            foreach (var times in new[] { RepentancePoolSpawnTimes, RepentancePoolLightTimes, RepentancePoolDimTimes, RepentancePoolRemoveTimes })
+                Assert.Equal(stages, times.Length);
+            // 第 1 階段在懺悔區讀完（+148.87 起讀 2.7 秒）之後生成。
+            Assert.True(RepentancePoolSpawnTimes[0] > 148.87 + 2.7);
+            for (var s = 0; s < stages; s++)
+            {
+                Assert.True(RepentancePoolSpawnTimes[s] < RepentancePoolLightTimes[s]);
+                Assert.True(RepentancePoolLightTimes[s] < RepentancePoolDimTimes[s]);
+                Assert.True(RepentancePoolDimTimes[s] < RepentancePoolRemoveTimes[s]);
+                // 該輪罪惡感前至少 3 秒已經亮起；熄滅比罪惡感早 0.2 秒內；罪惡感之後才刪除。
+                Assert.True(RepentancePoolLightTimes[s] < ConfessionTimes[s] - 3);
+                Assert.InRange(ConfessionTimes[s] - RepentancePoolDimTimes[s], 0, 0.2);
+                Assert.True(RepentancePoolRemoveTimes[s] > ConfessionTimes[s]);
+                if (s == 0)
+                    continue;
+                // 下一階段在前一輪罪惡感前 0.3 秒內生成、罪惡感之後才亮起；前一階段在下一階段生成之後才刪除（兩者同時存在）。
+                Assert.InRange(ConfessionTimes[s - 1] - RepentancePoolSpawnTimes[s], 0, 0.3);
+                Assert.True(RepentancePoolLightTimes[s] > ConfessionTimes[s - 1]);
+                Assert.True(RepentancePoolRemoveTimes[s - 1] > RepentancePoolSpawnTimes[s]);
+            }
+
+            // 槽位：同時存在的水池不能用同一個槽位（同一槽位再生成會先刪掉舊的）；不能和 P1 的水窪、P4 的籠子重疊。
+            var pools = Enumerable.Range(0, stages)
+                .SelectMany(s => new[] { true, false }.Select(west => (Stage: s, Slot: (int)RepentancePoolSlot(s, west))))
+                .ToArray();
+            for (var a = 0; a < pools.Length; a++)
+                for (var b = a + 1; b < pools.Length; b++)
+                {
+                    var overlap = RepentancePoolSpawnTimes[pools[a].Stage] <= RepentancePoolRemoveTimes[pools[b].Stage]
+                        && RepentancePoolSpawnTimes[pools[b].Stage] <= RepentancePoolRemoveTimes[pools[a].Stage];
+                    if (overlap)
+                        Assert.NotEqual(pools[a].Slot, pools[b].Slot);
+                }
+            // TeaP4 的 CageEObjIndex（在 TeaP4.cs，沒有連結到測試）是 30，八個籠子 30～37。
+            // 繁中服分支（2026-12-19，審查）：這裡是寫死的，改 TeaP4.CageEObjIndex 時要一起改這個值。P4 的修正分支合併後，
+            // 把 CageEObjIndex 移到 TeaP4Data（已連結到測試）並改成引用它。
+            const int cageSlot = 30;
+            foreach (var (_, slot) in pools)
+            {
+                Assert.InRange(slot, 0, 39);
+                Assert.False(slot >= TeaP1Data.PuddleEObjIndex && slot < TeaP1Data.PuddleEObjIndex + 3, $"槽位 {slot} 和 P1 的水窪重疊");
+                Assert.False(slot >= cageSlot && slot < cageSlot + TeaP4Data.PrisonCells.Length, $"槽位 {slot} 和 P4 的籠子重疊");
+            }
         }
 
         [Fact]
@@ -591,6 +758,19 @@ namespace Simulant.Tests
             var missing = (Vector2?[])spots.Clone();
             missing[0] = null;
             Assert.Equal(CrystalFate.Missing, JudgeCrystals(missing, north, InceptionAlexander(north), 5)[0]);
+        }
+
+        // ── 臺詞 ──
+
+        [Fact]
+        public void Countdown_dialogue_boxes_last_one_second_and_other_lines_four()
+        {
+            // 〔記錄檔〕第 6 次的 267 行：24007（還有 10 秒）4000 毫秒；24008～24012（5、4、3、2、1 秒）各 1000 毫秒；其他列 4000 毫秒。
+            Assert.Equal(4f, TeaSchedule.DialogueSeconds(TeaSchedule.LineCountdown10));
+            for (uint row = 24008; row <= 24012; row++)
+                Assert.Equal(1f, TeaSchedule.DialogueSeconds(row));
+            foreach (var row in new uint[] { 24000, 24001, 24002, 24003, 24005, 24006, 24013, 24014, 24015, 24016, 24017, 24018 })
+                Assert.Equal(4f, TeaSchedule.DialogueSeconds(row));
         }
 
         [Fact]
