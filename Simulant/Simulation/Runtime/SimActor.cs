@@ -402,6 +402,7 @@ namespace Simulant.Simulation.Runtime
         /// 不受停手時段限制的有：機制走位要求的突進（MoveForMechanic 的 gapClose）、預設自己呼叫的 Cast／ExecuteAction／ExecuteActionEffect，
         /// 這些要由預設自己排在時段之外（直接施放前可用 <see cref="HoldStillBlocksAction"/> 檢查）。
         /// 還沒到期時再呼叫一次：重疊或相接的時段合成一段，不相連的分開保存，兩段之間照常出手（轉向、閒晃、回近戰仍停到最後一段結束）。
+        /// 繁中服分支（2026-12-19）審查第二輪：until 不晚於現在（時段已經結束）時不做事。
         /// 和 <see cref="SuspendBehavior"/> 不同：不停止移動、不清掉機制走位計畫。
         /// 本機角色、首領等不是模擬隊員的角色，以及已經不在模擬裡的角色不做事。
         /// </summary>

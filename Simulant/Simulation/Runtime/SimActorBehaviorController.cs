@@ -196,6 +196,16 @@ namespace Simulant.Simulation.Runtime
                     return;
 
                 var now = _scheduler.ElapsedSeconds;
+                // 繁中服分支（2026-12-19）審查第二輪：已經結束的時段（until 不晚於現在）不做事。原本仍會取消回近戰與閒晃、
+                // 多取亂數並把過期的時段存起來（例如預設照時間軸補呼叫已經過去的時段）。
+                if (until <= now)
+                {
+                    if (Simulant.Core.Logging.SimTrace.Enabled)
+                        Simulant.Core.Logging.SimTrace.Write(FormattableString.Invariant(
+                            $"[停手] {actor.TraceLabel} {from:0.000}～{until:0.000} 已經結束，略過（呼叫於 {now:0.000}）"));
+                    return;
+                }
+
                 state.Quiet = state.Quiet.Merge(now, from, until);
                 // 停手結束後第一次轉向目標的時間隨機錯開 0～0.8 秒〔自訂〕，免得全隊在同一個更新點一起轉身。
                 state.NextFacing = Math.Max(state.NextFacing, state.Quiet.Until + _random.NextDouble() * 0.8);
