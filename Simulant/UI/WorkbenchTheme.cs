@@ -12,6 +12,7 @@ namespace Simulant.UI
         internal static readonly Color Field = Color.FromArgb(30, 40, 55);
         internal static readonly Color Hover = Color.FromArgb(42, 55, 73);
         internal static readonly Color Stroke = Color.FromArgb(49, 62, 81);
+        internal static readonly Color GlassBorder = Color.FromArgb(96, 175, 205, 244);
         internal static readonly Color Text = Color.FromArgb(234, 240, 248);
         internal static readonly Color Muted = Color.FromArgb(161, 178, 198);
         internal static readonly Color Dim = Color.FromArgb(125, 144, 166);

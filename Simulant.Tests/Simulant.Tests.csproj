@@ -17,6 +17,7 @@
 
 	<ItemGroup>
 		<Reference Include="System.Numerics" />
+		<Reference Include="System.Drawing" />
 		<Reference Include="System.IO.Compression" />
 		<Reference Include="System.IO.Compression.FileSystem" />
 		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
@@ -88,6 +89,7 @@
 		<Compile Include="..\Simulant\Simulation\Runtime\CameraSequence.cs" Link="Linked\CameraSequence.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CameraPump.cs" Link="Linked\CameraPump.cs" />
 		<Compile Include="..\Simulant\UI\PhaseListFilter.cs" Link="Linked\PhaseListFilter.cs" />
+		<Compile Include="..\Simulant\UI\DutyArtwork.cs" Link="Linked\DutyArtwork.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\ArenaData.cs" Link="Linked\NecronArenaData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\BlueShockwaveData.cs" Link="Linked\BlueShockwaveData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\FearOfDeathData.cs" Link="Linked\FearOfDeathData.cs" />

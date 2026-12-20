@@ -103,7 +103,9 @@ namespace Simulant.UI
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.Clear(Parent?.BackColor ?? WorkbenchTheme.Surface);
+            var artwork = SimulantUI.DrawDutyBackground(this, e.Graphics);
+            if (!artwork)
+                e.Graphics.Clear(Parent?.BackColor ?? WorkbenchTheme.Surface);
             if (Width < 2 || Height < 2)
                 return;
 
@@ -111,8 +113,8 @@ namespace Simulant.UI
             var border = Enabled && (DroppedDown || Focused && ShowFocusCues) ? WorkbenchTheme.AccentOutline : WorkbenchTheme.Stroke;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = WorkbenchTheme.RoundedRect(new RectangleF(0.5F, 0.5F, Width - 1, Height - 1), 7))
-            using (var fill = new SolidBrush(hovered ? WorkbenchTheme.Hover : BackColor))
-            using (var outline = new Pen(border))
+            using (var fill = new SolidBrush(hovered ? WorkbenchTheme.Hover : artwork ? Color.FromArgb(135, BackColor) : BackColor))
+            using (var outline = new Pen(artwork && border == WorkbenchTheme.Stroke ? WorkbenchTheme.GlassBorder : border))
             using (var arrow = new Pen(Enabled ? WorkbenchTheme.Muted : WorkbenchTheme.Dim, 1.3F)
             {
                 LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round

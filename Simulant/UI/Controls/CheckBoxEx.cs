@@ -117,7 +117,8 @@ namespace Simulant.UI
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.Clear(Parent?.BackColor ?? WorkbenchTheme.Surface);
+            if (!SimulantUI.DrawDutyBackground(this, e.Graphics))
+                e.Graphics.Clear(Parent?.BackColor ?? WorkbenchTheme.Surface);
             if (Width < 2 || Height < 4)
                 return;
 

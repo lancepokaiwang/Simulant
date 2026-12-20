@@ -42,6 +42,8 @@ namespace Simulant.UI
             ApplyLogCollapse();
             // 繁中服分支（2026-12-15）：場地與測試項目按住 Alt 才列出（見 SimulantUI.PhaseList.cs）。
             BindPhaseListFilter();
+            // 繁中服分支：主面板共用副本背景，介面建好後只綁定一次。
+            BindDutyBackground();
             UpdateFirewallButton(false);
         }
 

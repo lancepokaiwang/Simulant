@@ -132,6 +132,7 @@ namespace Simulant.UI
                 control.Anchor = AnchorStyles.Left;
                 control.AutoSize = true;
                 control.Margin = Padding.Empty;
+                control.BackColor = Table.BackColor == Color.Transparent ? Color.Transparent : Color.Empty;
                 control.ForeColor = WorkbenchTheme.Muted;
                 control.Padding = new Padding(0, 8, 12, 8);
                 return;

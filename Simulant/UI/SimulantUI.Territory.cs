@@ -189,6 +189,7 @@ namespace Simulant.UI
             TerritoryType? territory;
             var territoryName = "無";
             var instanceName = "無";
+            uint dutyImage = 0;
 
             try
             {
@@ -197,7 +198,11 @@ namespace Simulant.UI
                 {
                     territoryName = territoryId == GreenScreenStage.TerritoryId ? GreenScreenStage.Name
                         : territory.Value.PlaceName.ValueNullable?.Name.ExtractText() ?? "無";
-                    var contentName = territory.Value.ContentFinderCondition.ValueNullable?.Name.ExtractText();
+                    // 繁中服分支：副本名稱和背景圖取自同一筆任務資料，綠幕不使用副本圖片。
+                    var duty = territory.Value.ContentFinderCondition.ValueNullable;
+                    var contentName = duty?.Name.ExtractText();
+                    if (territoryId != GreenScreenStage.TerritoryId)
+                        dutyImage = duty?.Image ?? 0;
                     if (!string.IsNullOrWhiteSpace(contentName))
                         instanceName = contentName;
                 }
@@ -213,6 +218,7 @@ namespace Simulant.UI
 
             lblZoneName.Text = territoryName == "無" ? "未選擇區域" : territoryName;
             lblTerritory.Text = instanceName == "無" ? string.Empty : instanceName;
+            UpdateDutyBackground(dutyImage);
 
             presetControl.ClearPreset();
 

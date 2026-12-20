@@ -6,6 +6,110 @@ namespace Simulant.UI
 {
     public class RichTextBoxEx : RichTextBox
     {
+        // 繁中服分支：副本說明使用 RichEdit 的透明視窗，保留文字選取、複製和捲軸。
+        private bool _showBackdrop;
+
+        internal bool ShowBackdrop
+        {
+            set
+            {
+                if (_showBackdrop == value)
+                    return;
+                _showBackdrop = value;
+                if (IsHandleCreated)
+                    RecreateHandle();
+            }
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var parameters = base.CreateParams;
+                if (_showBackdrop)
+                    parameters.ExStyle |= 0x20; // WS_EX_TRANSPARENT
+                return parameters;
+            }
+        }
+
+        protected override void OnVScroll(EventArgs e)
+        {
+            base.OnVScroll(e);
+            // RichEdit 會先捲動既有像素，只重畫新露出的文字。副本圖固定在視窗上，必須整塊重新合成。
+            if (_showBackdrop)
+                Invalidate();
+        }
+
+        private const int WmPaint = 0x000F, WmEraseBackground = 0x0014, WmPrintClient = 0x0318;
+        private bool _paintingBackdrop;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (_showBackdrop && !_paintingBackdrop)
+            {
+                if (m.Msg == WmEraseBackground)
+                {
+                    m.Result = (IntPtr)1;
+                    return;
+                }
+                if (m.Msg == WmPaint && m.WParam == IntPtr.Zero)
+                {
+                    var dc = NativeControlPaint.BeginPaint(m.HWnd, out var paint);
+                    try
+                    {
+                        PaintDescription(dc);
+                    }
+                    finally
+                    {
+                        NativeControlPaint.EndPaint(m.HWnd, ref paint);
+                    }
+                    return;
+                }
+                if (m.Msg == WmPrintClient && m.WParam != IntPtr.Zero)
+                {
+                    PaintDescription(m.WParam);
+                    return;
+                }
+            }
+
+            base.WndProc(ref m);
+        }
+
+        private void PaintDescription(IntPtr dc)
+        {
+            if (dc == IntPtr.Zero || ClientSize.Width <= 0 || ClientSize.Height <= 0)
+                return;
+
+            _paintingBackdrop = true;
+            try
+            {
+                using (var target = Graphics.FromHdc(dc))
+                using (var buffer = BufferedGraphicsManager.Current.Allocate(target, ClientRectangle))
+                {
+                    var graphics = buffer.Graphics;
+                    if (!SimulantUI.DrawDutyBackground(this, graphics))
+                        graphics.Clear(BackColor);
+
+                    // 原生 RichEdit 在同一張緩衝區繪製目前可見的文字與選取範圍，再一次顯示。
+                    var textDc = graphics.GetHdc();
+                    try
+                    {
+                        var print = Message.Create(Handle, WmPrintClient, textDc, (IntPtr)4); // PRF_CLIENT
+                        base.WndProc(ref print);
+                    }
+                    finally
+                    {
+                        graphics.ReleaseHdc(textDc);
+                    }
+                    buffer.Render(target);
+                }
+            }
+            finally
+            {
+                _paintingBackdrop = false;
+            }
+        }
+
         public RichTextBoxEx()
         {
             BackColor = WorkbenchTheme.Surface;

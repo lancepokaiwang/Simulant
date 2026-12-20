@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace Simulant.UI
@@ -49,7 +50,9 @@ namespace Simulant.UI
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.Clear(Parent?.BackColor ?? WorkbenchTheme.Surface);
+            var artwork = SimulantUI.DrawDutyBackground(this, e.Graphics);
+            if (!artwork)
+                e.Graphics.Clear(Parent?.BackColor ?? WorkbenchTheme.Surface);
             if (Width < 2 || Height < 2)
                 return;
 
@@ -61,6 +64,12 @@ namespace Simulant.UI
 
             var borderColor = Focused && ShowFocusCues ? WorkbenchTheme.AccentOutline :
                 _tone == ButtonTone.Default || !Enabled ? WorkbenchTheme.Stroke : background;
+            if (artwork && (!Enabled || _tone == ButtonTone.Default))
+            {
+                background = Color.FromArgb(hot ? 212 : 128, background);
+                if (borderColor == WorkbenchTheme.Stroke)
+                    borderColor = WorkbenchTheme.GlassBorder;
+            }
             WorkbenchTheme.PaintButton(e.Graphics, this, background, Enabled ? ForeColor : WorkbenchTheme.Dim,
                 borderColor, ShowKeyboardCues);
         }

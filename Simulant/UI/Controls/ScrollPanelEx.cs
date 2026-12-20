@@ -22,6 +22,32 @@ namespace Simulant.UI
                 ControlStyles.ResizeRedraw, true);
         }
 
+        // 繁中服分支：有副本圖時把透明表格與固定視窗一起繪製，避免捲動時複製到舊位置的背景。
+        private bool _fixedBackdrop;
+
+        internal bool FixedBackdrop
+        {
+            set
+            {
+                if (_fixedBackdrop == value)
+                    return;
+                _fixedBackdrop = value;
+                if (IsHandleCreated)
+                    UpdateStyles();
+            }
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var parameters = base.CreateParams;
+                if (_fixedBackdrop)
+                    parameters.ExStyle |= 0x02000000; // WS_EX_COMPOSITED
+                return parameters;
+            }
+        }
+
         private int BarWidth => Math.Max(12, LogicalToDeviceUnits(14));
 
         private Rectangle Track => _scrollMax > 0
@@ -196,7 +222,10 @@ namespace Simulant.UI
                 _layingOut = false;
             }
 
-            Invalidate(Track);
+            if (_fixedBackdrop)
+                Invalidate(true);
+            else
+                Invalidate(Track);
         }
 
         private void ObserveFocus(Control control, bool attach)
