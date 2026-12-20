@@ -23,6 +23,11 @@
 // 假補師補坦克的相位與先後也隨機（全程或倒數開始的時間不同時相位不同）；每個種子跑一次，LowestHpFraction 取全部種子裡最差的。
 // 和實際模擬的差別：位置相關的命中照預定的打法（例如 P1 污染蒸氣照外掛日誌打到的三人、P2 踩地雷的時間〔推論〕），首領普攻不檢查距離，
 // 練習者本人的自然回復與外掛自己的治療不算（比實際嚴格）。
+//
+// 繁中服分支（2026-12-20，保底與責任；使用者決定）：練習某一格（非示範）時的責任帳（TeaIncomingDuty）照執行時一起跑（TeaPracticePlay）：
+// 練習者那一格的計畫不自動放，改成「照計畫」的帳（減傷、護盾登記、治療與補坦克記成欠量、出招前的血量照計畫照補）；練習者照做（Plays）時
+// 由「練習者」在同一刻放同樣的東西（不經過 Mark，下一次 Sync 時算成練習者補的）；致命的一下照 Settle 判定陣亡（練習者的責任）或保底。
+// 練習者的位置與機制照預定的打法（只看治療、減傷的責任）。時間軸上模擬自己放的狀態（無敵、坦克三級極限技）來源是練習者時由練習者放（Afk 不放）。
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -78,6 +83,8 @@ namespace Simulant.Content.U5a.Data
         internal bool AssumeTankLimitBreak;
         /// <summary>排在同一刻的計畫之後（P2 的正義飛踢，見檔頭）。</summary>
         internal bool AfterPlan;
+        /// <summary>Slots 是模擬預定的分攤成員（P2 水分攤，IncomingAfterJudged 的 planned）：照計畫分幾份照這一組（繁中服分支 2026-12-20，保底與責任）。</summary>
+        internal bool PlannedGroup;
     }
 
     /// <summary>
@@ -146,7 +153,8 @@ namespace Simulant.Content.U5a.Data
     /// <summary>一次陣亡：位置、段落的時間、招式、扣血前的血量與這一下的傷害（都是血量上限的倍數）。</summary>
     internal struct TeaSurvivalDeath
     {
-        internal TeaSurvivalDeath(int slot, double at, string label, TeaIncomingSegment segment, double hpBefore, double damage)
+        internal TeaSurvivalDeath(int slot, double at, string label, TeaIncomingSegment segment, double hpBefore, double damage, bool fault = false,
+            double idealAfter = double.NaN)
         {
             Slot = slot;
             At = at;
@@ -154,6 +162,8 @@ namespace Simulant.Content.U5a.Data
             Segment = segment;
             HpBefore = hpBefore;
             Damage = damage;
+            Fault = fault;
+            IdealAfter = idealAfter;
         }
 
         internal int Slot;
@@ -162,6 +172,21 @@ namespace Simulant.Content.U5a.Data
         internal TeaIncomingSegment Segment;
         internal double HpBefore;
         internal double Damage;
+        /// <summary>練習某一格（非示範）時，模擬隊員被打死而且照計畫會活（TeaIncomingDuty.Settle 判定陣亡，練習者的責任）。</summary>
+        internal bool Fault;
+        /// <summary>照計畫時這一下後的血量（血量上限的倍數；示範模式 NaN）。</summary>
+        internal double IdealAfter;
+    }
+
+    /// <summary>練習某一格（非示範）時練習者怎麼做（繁中服分支 2026-12-20，保底與責任）。</summary>
+    internal enum TeaPracticePlay
+    {
+        /// <summary>照紀錄做好自己那一格：減傷、護盾、治療、補坦克、出招前的血量都由練習者在同一刻放。</summary>
+        Plays,
+        /// <summary>減傷、護盾照放，完全不補血（治療、補坦克、出招前的血量都沒做）。</summary>
+        NoHeals,
+        /// <summary>什麼都不放（減傷、護盾、治療都沒有；機制的位置照預定）。</summary>
+        Afk,
     }
 
     /// <summary>一次估計的結果：每個位置被打之後的最低血量比例（陣亡是 0）與那一下的時間、名稱、段落，以及陣亡的清單。</summary>
@@ -172,6 +197,13 @@ namespace Simulant.Content.U5a.Data
         internal readonly string[] LowestLabel = new string[8];
         internal readonly TeaIncomingSegment[] LowestSegment = new TeaIncomingSegment[8];
         internal readonly List<TeaSurvivalDeath> Deaths = new List<TeaSurvivalDeath>();
+        /// <summary>練習某一格時保底的次數（TeaIncomingDuty.Settle 判定保底：照計畫也會死，留 1 點血）。</summary>
+        internal readonly List<TeaSurvivalDeath> Floors = new List<TeaSurvivalDeath>();
+        /// <summary>練習某一格時，每一下結算前模擬隊員的欠量（血量上限的倍數）的最大值與最小值（照做時應該接近 0）。</summary>
+        internal readonly double[] MaxGap = new double[8];
+        internal readonly double[] MinGap = new double[8];
+        internal readonly string[] MaxGapLabel = new string[8];
+        internal readonly string[] MinGapLabel = new string[8];
     }
 
     internal static class TeaIncomingSurvival
@@ -251,6 +283,26 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>
+        /// 練習 practice 那一格（非示範，0～7）單獨練習這一段一次，練習者照 play 做（繁中服分支 2026-12-20，保底與責任）。
+        /// 種子相同時隨機的分配與假補師的相位和 SimulateSegment 相同。
+        /// </summary>
+        internal static TeaSurvivalResult SimulatePractice(TeaLineup lineup, TeaIncomingSegment segment, int seed, int practice, TeaPracticePlay play)
+        {
+            if (lineup == null)
+                throw new ArgumentNullException(nameof(lineup));
+            if (practice < 0 || practice >= 8)
+                throw new ArgumentOutOfRangeException(nameof(practice));
+            var random = new Random(seed);
+            var script = Script(segment, random);
+            var engine = new Engine(lineup, practice, play);
+            var phase = new Random(unchecked(seed * 7919 + 17));
+            engine.StartTopUp(phase.NextDouble() * IncomingTopUp.Interval / 2, phase.Next(IncomingTopUp.HealerSlots.Length));
+            engine.Begin(script, 0, false, true);
+            engine.RunUntil(script.End);
+            return engine.Result;
+        }
+
+        /// <summary>
         /// 照 script 跑一段（單獨練習）。includePlan 為 false 時不放配置的計畫（只有時間軸的招式與模擬自己放的狀態，測試結算規則用）。
         /// 假補師的相位照 seed 抽（單獨練習時首領傷害在設定節點或開場倒數開始，相位不固定）。
         /// </summary>
@@ -260,7 +312,7 @@ namespace Simulant.Content.U5a.Data
                 throw new ArgumentNullException(nameof(lineup));
             if (script == null)
                 throw new ArgumentNullException(nameof(script));
-            var engine = new Engine(lineup);
+            var engine = new Engine(lineup, -1, TeaPracticePlay.Plays);
             var phase = new Random(unchecked(seed * 7919 + 17));
             engine.StartTopUp(phase.NextDouble() * IncomingTopUp.Interval / 2, phase.Next(IncomingTopUp.HealerSlots.Length));
             engine.Begin(script, 0, false, includePlan);
@@ -272,12 +324,15 @@ namespace Simulant.Content.U5a.Data
         /// 全程（TeaFullRun）一次：P1A → P1B → P2 → P3 → P4 一路接下去，血量、狀態、護盾帳本、假補師跨段延續；
         /// 換段時上一段還沒放的計畫不放（token），零點時已生效的狀態只補上一段沒放到的。
         /// </summary>
-        internal static TeaSurvivalResult SimulateFullRun(TeaLineup lineup, int seed)
+        internal static TeaSurvivalResult SimulateFullRun(TeaLineup lineup, int seed) => SimulateFullRun(lineup, seed, -1, TeaPracticePlay.Plays);
+
+        /// <summary>全程一次；practice ≥ 0 時練習那一格（非示範），練習者照 play 做（繁中服分支 2026-12-20，保底與責任）。</summary>
+        internal static TeaSurvivalResult SimulateFullRun(TeaLineup lineup, int seed, int practice, TeaPracticePlay play)
         {
             if (lineup == null)
                 throw new ArgumentNullException(nameof(lineup));
             var random = new Random(seed);
-            var engine = new Engine(lineup);
+            var engine = new Engine(lineup, practice, play);
             var phase = new Random(unchecked(seed * 7919 + 17));
             engine.StartTopUp(phase.NextDouble() * IncomingTopUp.Interval / 2, phase.Next(IncomingTopUp.HealerSlots.Length));
             for (var i = 0; i < Segments.Length; i++)
@@ -391,7 +446,7 @@ namespace Simulant.Content.U5a.Data
             var rounds = TeaP2Data.PlannedWaterThunder(plan);
             for (var round = 0; round < rounds.Length; round++)
             {
-                hits.Add(new TeaSurvivalHit(TeaP2Data.CompressionBurst[round], 18496, rounds[round].Water, shared: true));
+                hits.Add(new TeaSurvivalHit(TeaP2Data.CompressionBurst[round], 18496, rounds[round].Water, shared: true) { PlannedGroup = true });
                 hits.Add(new TeaSurvivalHit(TeaP2Data.CompressionBurst[round], 18497, rounds[round].Thunder));
             }
             hits.Add(new TeaSurvivalHit(TeaP2Data.EnumerationEffect, 18511, new[] { plan.IceTank }));
@@ -751,11 +806,25 @@ namespace Simulant.Content.U5a.Data
             private readonly List<(int Slot, double From, double Until)> _nisi = new List<(int Slot, double From, double Until)>();
             private double _nisiCleared = double.PositiveInfinity;
             private ushort _limitBreak;
+            /// <summary>練習的那一格（−1＝示範模式）、練習者怎麼做、責任帳（繁中服分支 2026-12-20，保底與責任）。</summary>
+            private readonly int _practice;
+            private readonly TeaPracticePlay _play;
+            private readonly TeaIncomingDuty _duty = new TeaIncomingDuty();
 
             internal readonly TeaSurvivalResult Result = new TeaSurvivalResult();
 
-            internal Engine(TeaLineup lineup)
+            private bool Demo => _practice < 0;
+
+            /// <summary>練習者這時會不會自己放減傷、護盾（照做或只是不補血）。</summary>
+            private bool PlayerMitigates => !Demo && _play != TeaPracticePlay.Afk;
+
+            /// <summary>練習者這時會不會自己補血。</summary>
+            private bool PlayerHeals => !Demo && _play == TeaPracticePlay.Plays;
+
+            internal Engine(TeaLineup lineup, int practice, TeaPracticePlay play)
             {
+                _practice = practice < 0 ? -1 : practice;
+                _play = play;
                 _lineup = lineup;
                 for (var slot = 0; slot < 8; slot++)
                 {
@@ -785,6 +854,7 @@ namespace Simulant.Content.U5a.Data
                 _statuses[-2].Clear();
                 foreach (var key in _placed.Keys.Where(key => key.Target < 0).ToList())
                     _placed.Remove(key);
+                _duty.ClearBossPlanned();
                 _nisiCleared = zero + script.NisiCleared;
                 if (includePlan)
                     SchedulePlan(token, continuing);
@@ -847,11 +917,28 @@ namespace Simulant.Content.U5a.Data
                 for (var index = 0; index < data.Statuses.Length; index++)
                 {
                     var planned = data.Statuses[index];
-                    // 示範模式：替身的職業就是配置的職業，IncomingPlan.Regular 全部照放（死刑那一組 Buster ≠ 0 絕亞沒有）。
-                    if (!IncomingPlan.Regular(new[] { new PlanItem(planned.At, planned.Source, planned.Target, planned.Status, planned.Buster) }, -1, true, true).Any())
+                    if (planned.Buster != 0)
                         continue;
                     var onlyIfMissing = TeaIncomingChoice.CarriedOnlyIfMissing(index, carried, replay);
                     var copy = planned;
+                    // 示範模式：替身的職業就是配置的職業，IncomingPlan.Regular 全部照放（死刑那一組 Buster ≠ 0 絕亞沒有）。
+                    // 練習某一格（非示範）：練習者那一格的不自動放，同一刻登記到責任帳（RecordDutyStatus）；練習者照做時由練習者放（同一刻）。
+                    if (!IncomingPlan.Regular(new[] { new PlanItem(planned.At, planned.Source, planned.Target, planned.Status, planned.Buster) }, _practice, Demo, true).Any())
+                    {
+                        if (Demo || planned.Source != _practice)
+                            continue;
+                        Action ghost = () =>
+                        {
+                            RecordDutyStatus(copy, onlyIfMissing);
+                            if (PlayerMitigates)
+                                PlayStatus(copy, onlyIfMissing);
+                        };
+                        if (planned.Anchor.Hit > 0)
+                            AddAnchored(token, planned.At, planned.Anchor, ghost);
+                        else
+                            Add(planned.At, ghost);
+                        continue;
+                    }
                     if (planned.Anchor.Hit > 0)
                         AddAnchored(token, planned.At, planned.Anchor, () => PlayStatus(copy, onlyIfMissing));
                     else
@@ -860,10 +947,28 @@ namespace Simulant.Content.U5a.Data
                 foreach (var heal in data.Heals)
                 {
                     var copy = heal;
+                    Action action = () => PlayHeal(copy);
+                    // 練習某一格（非示範）：練習者那一格的治療不自動放（ScheduleIncomingPlan 的 Allowed）。補別人的（不是自然回復）記成欠量（OweDutyHeal），
+                    // 練習者照做時由練習者補（同一刻、不登記）；練習者本人的自然回復由外掛自己的自然回復補（同樣不登記）。
+                    if (!Demo && heal.Source == _practice)
+                    {
+                        var regeneration = heal.Ability == TeaIncomingData.RegenerationAbility;
+                        if (!regeneration && heal.Target != _practice)
+                            action = () =>
+                            {
+                                OweDutyHeal(copy);
+                                if (PlayerHeals)
+                                    PlayerHeal(copy);
+                            };
+                        else if (regeneration || PlayerHeals)
+                            action = () => PlayerHeal(copy);
+                        else
+                            continue;
+                    }
                     if (copy.Anchor.Hit > 0)
-                        AddAnchored(token, copy.At, copy.Anchor, () => PlayHeal(copy));
+                        AddAnchored(token, copy.At, copy.Anchor, action);
                     else
-                        Add(copy.At, () => PlayHeal(copy));
+                        Add(copy.At, action);
                 }
                 foreach (var entry in byTime)
                 {
@@ -926,16 +1031,72 @@ namespace Simulant.Content.U5a.Data
                     return;
                 if (heal.Target < 0 || heal.Target >= 8 || !_alive[heal.Target])
                     return;
-                var amount = Math.Max(0, Math.Round(heal.Amount * IncomingPlan.HealFactor(heal.Source, -1, true)));
+                // 練習者本人的自然回復（來源不是練習者那一格的也一樣）由外掛自己的自然回復補，不登記（PlayIncomingHeal）。
+                if (!Demo && heal.Ability == TeaIncomingData.RegenerationAbility && heal.Target == _practice)
+                {
+                    PlayerHeal(heal);
+                    return;
+                }
+                var amount = Math.Max(0, Math.Round(heal.Amount * IncomingPlan.HealFactor(heal.Source, _practice, Demo)));
                 if (amount <= 0)
                     return;
+                _duty.Sync(heal.Target, _hp[heal.Target], _max[heal.Target]);
                 Restore(heal.Target, amount);
+                _duty.Mark(heal.Target, _hp[heal.Target], _max[heal.Target]);
+            }
+
+            /// <summary>練習者補的（或外掛自己的自然回復）：直接加血、不登記，下一次 Sync 時算成練習者補的。</summary>
+            private void PlayerHeal(PlannedHeal heal)
+            {
+                if (heal.Source >= 0 && (heal.Source >= 8 || !_alive[heal.Source]))
+                    return;
+                if (heal.Target < 0 || heal.Target >= 8 || !_alive[heal.Target])
+                    return;
+                var amount = Math.Max(0, Math.Round(heal.Amount));
+                if (amount > 0)
+                    Restore(heal.Target, amount);
+            }
+
+            /// <summary>OweDutyHeal：練習者那一格在紀錄裡這時補別人的量，記成欠量。</summary>
+            private void OweDutyHeal(PlannedHeal heal)
+            {
+                if (heal.Target < 0 || heal.Target >= 8 || !_alive[heal.Target])
+                    return;
+                _duty.Sync(heal.Target, _hp[heal.Target], _max[heal.Target]);
+                _duty.Owe(heal.Target, heal.Amount, _hp[heal.Target], _max[heal.Target]);
+            }
+
+            /// <summary>RecordDutyStatus：練習者那一格在紀錄裡這時放的減傷、護盾登記到責任帳（HpScale 1）。</summary>
+            private void RecordDutyStatus(PlannedStatus planned, bool onlyIfMissing)
+            {
+                var shield = 0.0;
+                if (planned.Target >= 0 && planned.Target < 8 && TeaIncomingData.ShieldSize.TryGetValue(planned.Status, out var size))
+                    shield = planned.Shield > 0 ? planned.Shield : size;
+                _duty.AddPlanned(new TeaDutyStatus(_now, TeaIncomingChoice.PlacedUntil(_now, planned.Seconds), planned.Target, planned.Status, shield), onlyIfMissing);
             }
 
             private void TopUp(int healerIndex)
             {
                 var healer = IncomingTopUp.HealerSlots[healerIndex];
-                if (IncomingTopUp.Acts(healer, -1, true) && _alive[healer])
+                var acts = IncomingTopUp.Acts(healer, _practice, Demo);
+                if (!acts)
+                {
+                    // OweTopUp：照計畫時的坦克血量（實際 ＋ 欠量）挑坦克與量，記成欠量（練習者已陣亡也一樣）。
+                    var ideal = IncomingTopUp.TankSlots.Select(slot =>
+                    {
+                        if (!_alive[slot])
+                            return new TankHp(slot, false, 0, 0);
+                        _duty.Sync(slot, _hp[slot], _max[slot]);
+                        return new TankHp(slot, true, _hp[slot] + _duty.Gap(slot, _hp[slot], _max[slot]), _max[slot]);
+                    }).ToList();
+                    var owed = IncomingTopUp.PickTank(ideal);
+                    if (owed >= 0)
+                    {
+                        var tank = ideal.First(entry => entry.Slot == owed);
+                        _duty.Owe(owed, IncomingTopUp.Amount(tank.Hp, tank.MaxHp), _hp[owed], _max[owed]);
+                    }
+                }
+                if (_alive[healer] && (acts || PlayerHeals))
                 {
                     var tanks = IncomingTopUp.TankSlots
                         .Select(slot => new TankHp(slot, _alive[slot], _alive[slot] ? _hp[slot] : 0, _alive[slot] ? _max[slot] : 0)).ToList();
@@ -944,7 +1105,14 @@ namespace Simulant.Content.U5a.Data
                     {
                         var amount = Math.Round(IncomingTopUp.Amount(_hp[picked], _max[picked]));
                         if (amount > 0)
+                        {
+                            // 模擬的補師補的前後登記；練習者照做時練習者補的不登記。
+                            if (acts)
+                                _duty.Sync(picked, _hp[picked], _max[picked]);
                             Restore(picked, amount);
+                            if (acts)
+                                _duty.Mark(picked, _hp[picked], _max[picked]);
+                        }
                     }
                 }
                 Schedule(_now + IncomingTopUp.Interval / 2, PlanPriority, () => TopUp((healerIndex + 1) % IncomingTopUp.HealerSlots.Length));
@@ -955,6 +1123,9 @@ namespace Simulant.Content.U5a.Data
                 if (status.Target < 0 || status.Target >= 8 || !_alive[status.Target])
                     return;
                 if (status.Source >= 0 && status.Source < 8 && !_alive[status.Source])
+                    return;
+                // 練習者自己的無敵、極限技由練習者放：什麼都不做（Afk）時沒有。
+                if (!Demo && status.Source == _practice && !PlayerMitigates)
                     return;
                 var id = status.Status;
                 var job = status.Source >= 0 && status.Source < 8 ? _lineup.Jobs[status.Source] : 0u;
@@ -978,7 +1149,10 @@ namespace Simulant.Content.U5a.Data
                 {
                     foreach (var slot in hit.Slots.Distinct())
                         if (_alive[slot] && _hp[slot] > 1)
+                        {
                             _hp[slot] = 1;
+                            _duty.Clear(slot, 1);
+                        }
                     return;
                 }
                 if (!TeaIncomingChoice.TryGetAbility(_script.Segment, hit.Ability, out var ability))
@@ -997,8 +1171,15 @@ namespace Simulant.Content.U5a.Data
                 }
                 // 出招前的血量（P2～P4，同執行時 ApplyHpCheckpoints）。
                 ApplyHpCheckpoints(hit.Ability, slots);
-                var bossIds = BossStatuses(ability.IgnoresBossMitigation ? TeaSurvivalBoss.Own : hit.Boss);
+                var bossKind = ability.IgnoresBossMitigation ? TeaSurvivalBoss.Own : hit.Boss;
+                var bossIds = BossStatuses(bossKind);
                 var share = TeaIncomingChoice.ShareCount(hit.Ability, hit.Shared, slots.Length, slots.Length);
+                // 照計畫時分幾份與計畫裡首領方減傷的對象（IncomingHitCore）。
+                var practiceInHit = !Demo && slots.Contains(_practice);
+                var expected = !hit.PlannedGroup || Demo ? 0 : hit.Slots.Contains(_practice) ? hit.Slots.Distinct().Count() : -1;
+                var idealShare = hit.Shared || TeaIncomingData.SharedAbilities.Contains(hit.Ability)
+                    ? TeaIncomingDuty.IdealShare(hit.Ability, share, practiceInHit, Demo, expected) : share;
+                var bossPlanTarget = hit.Boss == TeaSurvivalBoss.Second ? -2 : hit.Boss == TeaSurvivalBoss.Own ? int.MinValue : -1;
                 var tankRatio = ability.TankRatio(slots.Any(slot => slot >= 2), slots.Count(slot => slot < 2));
                 var assumed = hit.AssumeTankLimitBreak ? AssumedLimitBreak(slots) : (ushort)0;
                 foreach (var slot in slots)
@@ -1010,7 +1191,15 @@ namespace Simulant.Content.U5a.Data
                         ids.Add(assumed);
                     var raw = (slot < 2 ? tankRatio : ability.NonTank) * _max[slot] / share * hit.Scale;
                     var mitigation = IncomingMath.Mitigate(ability.Kind, ids, bossIds, TeaIncomingData.Mitigations);
-                    Resolve(slot, raw, mitigation, label);
+                    Resolve(slot, raw, mitigation, label, new Ideal
+                    {
+                        Raw = raw * share / idealShare,
+                        Kind = ability.Kind,
+                        Boss = bossKind,
+                        BossPlanTarget = bossPlanTarget,
+                        IgnoresBoss = ability.IgnoresBossMitigation,
+                        Assumed = assumed,
+                    });
                 }
             }
 
@@ -1026,11 +1215,30 @@ namespace Simulant.Content.U5a.Data
                 foreach (var slot in slots)
                 {
                     var healer = TeaIncomingChoice.HpCheckpointHealer(slot);
-                    if (!_alive[slot] || !_alive[healer] || !IncomingTopUp.Acts(healer, -1, true))
+                    if (!_alive[slot])
                         continue;
-                    var amount = TeaIncomingChoice.HpCheckpointTopUp(_hp[slot], _max[slot], TeaIncomingChoice.HpCheckpointFraction(checkpoint.Value, slot));
+                    var acts = IncomingTopUp.Acts(healer, _practice, Demo);
+                    if (acts && !_alive[healer])
+                        continue;
+                    var fraction = TeaIncomingChoice.HpCheckpointFraction(checkpoint.Value, slot);
+                    if (double.IsNaN(fraction))
+                        continue;
+                    var max = _max[slot];
+                    var before = _hp[slot];
+                    _duty.Sync(slot, before, max);
+                    var goal = TeaIncomingChoice.HpCheckpointTopUp(0, max, fraction);
+                    var amount = acts ? TeaIncomingChoice.HpCheckpointTopUp(before, max, fraction) : 0;
                     if (amount > 0)
                         Restore(slot, amount);
+                    _duty.Mark(slot, _hp[slot], max);
+                    _duty.TopUpTo(slot, goal, before, _hp[slot], max);
+                    // 練習者照做：練習者自己補到同一比例（不登記）。
+                    if (!acts && PlayerHeals && _alive[healer])
+                    {
+                        var own = TeaIncomingChoice.HpCheckpointTopUp(_hp[slot], max, fraction);
+                        if (own > 0)
+                            Restore(slot, own);
+                    }
                 }
             }
 
@@ -1044,7 +1252,19 @@ namespace Simulant.Content.U5a.Data
                 return _limitBreak != 0 ? _limitBreak : TankLimitBreaks[0];
             }
 
-            private void Resolve(int slot, double raw, MitigationResult mitigation, string label)
+            /// <summary>照計畫的傷害要用的資料（IncomingIdeal）。</summary>
+            private struct Ideal
+            {
+                internal double Raw;
+                internal DamageKind Kind;
+                internal TeaSurvivalBoss Boss;
+                internal int BossPlanTarget;
+                internal bool IgnoresBoss;
+                internal bool Fixed;
+                internal ushort Assumed;
+            }
+
+            private void Resolve(int slot, double raw, MitigationResult mitigation, string label, Ideal ideal)
             {
                 var before = _hp[slot];
                 if (mitigation.Invulnerable)
@@ -1052,6 +1272,7 @@ namespace Simulant.Content.U5a.Data
                     Track(slot, label);
                     return;
                 }
+                _duty.Sync(slot, _hp[slot], _max[slot]);
                 var mitigated = raw * mitigation.Multiplier;
                 var report = new List<(ushort Status, uint Source, double Absorbed, bool Depleted)>();
                 var left = _ledger.Absorb((uint)slot, mitigated, (status, source) => HasPair(slot, status, (int)source), report);
@@ -1059,27 +1280,131 @@ namespace Simulant.Content.U5a.Data
                 foreach (var status in report.Where(entry => entry.Depleted).Select(entry => entry.Status).Distinct().ToList())
                     _statuses[slot].RemoveAll(entry => entry.Shield && entry.Status == status);
                 var damage = Math.Max(0, Math.Round(left));
-                if (damage >= _hp[slot] && _hp[slot] != 0)
+                if (Demo)
                 {
-                    if (mitigation.HpFloor)
-                        _hp[slot] = 1;
-                    else
+                    // 示範模式：致命的一下照記成陣亡（執行時是保底＋警告，這裡當成要修的錯誤）。
+                    if (damage >= _hp[slot] && _hp[slot] != 0)
                     {
-                        Kill(slot, label, before, damage);
-                        return;
+                        if (mitigation.HpFloor)
+                            _hp[slot] = 1;
+                        else
+                        {
+                            Kill(slot, label, before, damage, false, double.NaN);
+                            return;
+                        }
+                    }
+                    else
+                        _hp[slot] -= damage;
+                    Track(slot, label);
+                    return;
+                }
+
+                // 練習某一格（ResolveIncoming）：保命狀態先；之後照 TeaIncomingDuty.Settle 判定。
+                var hp = _hp[slot];
+                var max = _max[slot];
+                if (damage >= hp && hp != 0 && mitigation.HpFloor)
+                {
+                    _hp[slot] = 1;
+                    _duty.Mark(slot, 1, max);
+                    Track(slot, label);
+                    return;
+                }
+                var absorbed = Math.Max(0, mitigated - left);
+                var idealDamage = IdealDamage(slot, ideal, absorbed, report);
+                var practice = slot == _practice;
+                if (!practice && !_alive[_practice])
+                    _duty.MarkFaulted();
+                if (!practice)
+                {
+                    var gap = _duty.Gap(slot, hp, max) / max;
+                    if (gap > Result.MaxGap[slot])
+                    {
+                        Result.MaxGap[slot] = gap;
+                        Result.MaxGapLabel[slot] = Where(label);
+                    }
+                    if (gap < Result.MinGap[slot])
+                    {
+                        Result.MinGap[slot] = gap;
+                        Result.MinGapLabel[slot] = Where(label);
                     }
                 }
-                else
-                    _hp[slot] -= damage;
-                Track(slot, label);
+                var verdict = _duty.Settle(slot, practice, false, hp, max, damage, idealDamage, out var idealAfter);
+                switch (verdict)
+                {
+                    case TeaDutyVerdict.Floor:
+                        Result.Floors.Add(new TeaSurvivalDeath(slot, _now - _zero, label, _script.Segment, hp / max, damage / max, false, idealAfter / max));
+                        if (hp > 1)
+                            _hp[slot] = 1;
+                        _duty.Mark(slot, _hp[slot], max);
+                        Track(slot, label);
+                        return;
+                    case TeaDutyVerdict.Die:
+                        _duty.Clear(slot, 0);
+                        Kill(slot, label, before, damage, !practice, idealAfter / max);
+                        return;
+                    default:
+                        _hp[slot] -= damage;
+                        _duty.Mark(slot, _hp[slot], max);
+                        Track(slot, label);
+                        return;
+                }
             }
 
-            private void Kill(int slot, string label, double before, double damage)
+            private string Where(string label)
+                => FormattableString.Invariant($"{_script.Segment} {_now - _zero:0.0} 秒 {label}");
+
+            /// <summary>
+            /// IdealIncomingDamage：目標與首領身上去掉只由練習者放的狀態、加上責任帳裡生效的；護盾去掉練習者的、加上責任帳的。
+            /// </summary>
+            private double IdealDamage(int slot, Ideal ideal, double absorbed, List<(ushort Status, uint Source, double Absorbed, bool Depleted)> report)
+            {
+                var targetIds = IdsWithoutPractice(slot);
+                if (ideal.Assumed != 0 && !Ids(slot).Contains(ideal.Assumed) && !targetIds.Contains(ideal.Assumed))
+                    targetIds.Add(ideal.Assumed);
+                targetIds.AddRange(_duty.ActivePlanned(_now, slot));
+                var bossIds = new List<ushort>();
+                if (!ideal.IgnoresBoss)
+                {
+                    switch (ideal.Boss)
+                    {
+                        case TeaSurvivalBoss.Main:
+                            bossIds = IdsWithoutPractice(-1);
+                            break;
+                        case TeaSurvivalBoss.SecondShared:
+                            bossIds = IdsWithoutPractice(-1).Union(IdsWithoutPractice(-2)).ToList();
+                            break;
+                        case TeaSurvivalBoss.Second:
+                            bossIds = IdsWithoutPractice(-2);
+                            break;
+                    }
+                    if (ideal.BossPlanTarget != int.MinValue)
+                        bossIds.AddRange(_duty.ActivePlanned(_now, ideal.BossPlanTarget));
+                }
+                var mitigation = IncomingMath.Mitigate(ideal.Kind, targetIds, bossIds, TeaIncomingData.Mitigations);
+                if (mitigation.Invulnerable)
+                    return 0;
+                var multiplier = ideal.Fixed ? 1 : mitigation.Multiplier;
+                var practiceAbsorbed = report.Where(entry => entry.Source == (uint)_practice).Sum(entry => entry.Absorbed);
+                var left = Math.Max(0, ideal.Raw * multiplier - Math.Max(0, absorbed - practiceAbsorbed));
+                left -= _duty.AbsorbPlanned(_now, slot, left);
+                return Math.Max(0, Math.Round(left));
+            }
+
+            /// <summary>WithoutPracticeStatuses：去掉只由練習者放的狀態編號（同一個編號也有別人放的就留著）。</summary>
+            private List<ushort> IdsWithoutPractice(int target)
+            {
+                var live = _statuses[target].Where(entry => entry.Until > _now).ToList();
+                var practiceOnly = new HashSet<ushort>(live.Where(entry => entry.Source == _practice).Select(entry => entry.Status));
+                practiceOnly.ExceptWith(live.Where(entry => entry.Source != _practice).Select(entry => entry.Status));
+                return live.Select(entry => entry.Status).Distinct().Where(id => !practiceOnly.Contains(id)).ToList();
+            }
+
+            private void Kill(int slot, string label, double before, double damage, bool fault, double idealAfter)
             {
                 _alive[slot] = false;
                 _hp[slot] = 0;
                 _statuses[slot].Clear();
-                Result.Deaths.Add(new TeaSurvivalDeath(slot, _now - _zero, label, _script.Segment, before / _max[slot], damage / _max[slot]));
+                Result.Deaths.Add(new TeaSurvivalDeath(slot, _now - _zero, label, _script.Segment, before / _max[slot], damage / _max[slot], fault, idealAfter));
                 Record(slot, 0, label);
             }
 
@@ -1136,7 +1461,16 @@ namespace Simulant.Content.U5a.Data
                         Invulnerable = now.Invulnerable,
                         HpFloor = now.HpFloor,
                     };
-                    Resolve(slot, TeaIncomingChoice.NisiDotDamage(slot, _max[slot]), mitigation, "非判決（持續傷害）");
+                    var dot = TeaIncomingChoice.NisiDotDamage(slot, _max[slot]);
+                    Resolve(slot, dot, mitigation, "非判決（持續傷害）", new Ideal
+                    {
+                        Raw = dot,
+                        Kind = TeaIncomingData.NisiDot.Kind,
+                        Boss = TeaSurvivalBoss.Own,
+                        BossPlanTarget = int.MinValue,
+                        IgnoresBoss = true,
+                        Fixed = true,
+                    });
                 }
                 Schedule(_now + TeaIncomingChoice.DotInterval, PlanPriority, DotTick);
             }

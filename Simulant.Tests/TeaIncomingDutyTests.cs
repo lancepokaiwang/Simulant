@@ -80,6 +80,34 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void After_a_fault_death_later_lethal_hits_are_not_floored()
+        {
+            var duty = new TeaIncomingDuty();
+            Assert.False(duty.Faulted);
+            // 照計畫也會死：保底。
+            Assert.Equal(TeaDutyVerdict.Floor, duty.Settle(5, false, false, 50000, Max, 60000, 60000, out _));
+            Assert.False(duty.Faulted);
+            // 練習者沒補，D1 被打死（練習者的責任）。
+            duty.Owe(4, 30000, 50000, Max);
+            Assert.Equal(TeaDutyVerdict.Die, duty.Settle(4, false, false, 50000, Max, 60000, 60000, out _));
+            Assert.True(duty.Faulted);
+            // 之後照計畫也會死的一下（少了 D1 的那一份）也照常陣亡（連帶），不保底。
+            Assert.Equal(TeaDutyVerdict.Die, duty.Settle(5, false, false, 50000, Max, 60000, 60000, out var ideal));
+            Assert.True(ideal < 1);
+            // 練習者本人陣亡（首領傷害打死的、或呼叫端發現陣亡時 MarkFaulted）也一樣；示範模式不受影響；新的一輪清掉。
+            var other = new TeaIncomingDuty();
+            Assert.Equal(TeaDutyVerdict.Die, other.Settle(2, true, false, 1000, Max, 5000, 5000, out _));
+            Assert.True(other.Faulted);
+            Assert.Equal(TeaDutyVerdict.Die, other.Settle(1, false, false, 50000, Max, 60000, 60000, out _));
+            var third = new TeaIncomingDuty();
+            third.MarkFaulted();
+            Assert.Equal(TeaDutyVerdict.Die, third.Settle(1, false, false, 50000, Max, 60000, 60000, out _));
+            Assert.Equal(TeaDutyVerdict.Floor, duty.Settle(6, false, true, 1000, Max, 5000, 5000, out _));
+            duty.Reset();
+            Assert.False(duty.Faulted);
+        }
+
+        [Fact]
         public void Practice_heals_found_by_sync_repay_what_was_owed()
         {
             var duty = new TeaIncomingDuty();
@@ -241,6 +269,31 @@ namespace Simulant.Tests
             Assert.Equal(new ushort[] { 1193 }, duty.ActivePlanned(15, -1).ToArray());
             Assert.Empty(duty.ActivePlanned(15, 1));
             Assert.Empty(duty.ActivePlanned(25, 0));
+        }
+
+        [Fact]
+        public void Changing_segment_forgets_planned_statuses_on_the_old_boss()
+        {
+            var duty = new TeaIncomingDuty();
+            duty.AddPlanned(new TeaDutyStatus(0, 10, -1, 1193, 0));
+            duty.AddPlanned(new TeaDutyStatus(0, 10, 0, 1191, 0));
+            duty.ClearBossPlanned();
+            Assert.Empty(duty.ActivePlanned(5, -1));
+            Assert.Equal(new ushort[] { 1191 }, duty.ActivePlanned(5, 0));
+        }
+
+        [Fact]
+        public void Carried_status_is_not_refreshed_while_the_old_one_has_not_expired()
+        {
+            var duty = new TeaIncomingDuty();
+            duty.AddPlanned(new TeaDutyStatus(0, 30, 4, 1362, 10000));
+            Assert.Equal(10000, duty.AbsorbPlanned(5, 4, 20000), 3);
+            // 換段時零點已生效（只補上一段沒放到的）：舊的護盾用完了但還沒到期，不補成滿的。
+            duty.AddPlanned(new TeaDutyStatus(10, 40, 4, 1362, 10000), onlyIfMissing: true);
+            Assert.Equal(0, duty.AbsorbPlanned(11, 4, 20000), 3);
+            // 到期之後才補。
+            duty.AddPlanned(new TeaDutyStatus(31, 60, 4, 1362, 10000), onlyIfMissing: true);
+            Assert.Equal(10000, duty.AbsorbPlanned(32, 4, 20000), 3);
         }
 
         [Fact]

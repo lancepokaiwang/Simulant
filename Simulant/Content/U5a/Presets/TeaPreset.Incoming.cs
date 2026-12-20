@@ -293,6 +293,8 @@ namespace Simulant.Content.U5a.Presets
             }
             lock (state.Expected)
                 state.Expected.Clear();
+            // 繁中服分支（2026-12-20，保底與責任）：換段落時首領換了，責任帳裡練習者那一格放在上一段首領身上的（雪仇、牽制、昏亂）不再算。
+            state.Duty.ClearBossPlanned();
 
             var anchors = new Dictionary<int, List<AnchoredItem>>();
             var counts = ScheduleIncomingPlan(state, data, token, anchors);
@@ -380,8 +382,8 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 同上；sharers：同一個分攤裡活著的人數（含失誤另外處罰、不在 hit 裡的人，JudgeHits 用），0＝照 hit 裡活著的人數。見 TeaIncomingChoice.ShareCount。
         /// </summary>
-        private void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source, bool shared, int sharers)
-            => IncomingHitCore(abilityId, label, hit, source, shared, sharers, 1, 0);
+        private void IncomingHit(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source, bool shared, int sharers, int expected = 0)
+            => IncomingHitCore(abilityId, label, hit, source, shared, sharers, 1, 0, expected);
 
         /// <summary>
         /// 首領的一招打到 hit 裡的人，另外調整（繁中服分支，2026-12-20，P3 審查修正；不分攤，其他同 IncomingHit）：
@@ -395,7 +397,7 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>IncomingHit 與 IncomingHitAdjusted 共用的結算（參數見兩者的說明）。繁中服分支（2026-12-20）：原本是 IncomingHit 的私有多載。</summary>
         private void IncomingHitCore(uint abilityId, string label, IEnumerable<SimActor> hit, SimActor source, bool shared, int sharers, double scale,
-            ushort assumedStatus)
+            ushort assumedStatus, int expected = 0)
         {
             var state = Incoming;
             if (state == null || hit == null)
@@ -452,7 +454,7 @@ namespace Simulant.Content.U5a.Presets
                 // 繁中服分支（2026-12-20）：照計畫時分幾份（練習者沒進分攤時算上練習者那一份），與計畫裡首領方減傷的對象（見 TeaIncomingDuty）。
                 var practiceInHit = !state.Demo && aliveSlots.Contains(state.PracticeSlot);
                 var idealShare = shared || TeaIncomingData.SharedAbilities.Contains(abilityId)
-                    ? TeaIncomingDuty.IdealShare(abilityId, share, practiceInHit, state.Demo) : share;
+                    ? TeaIncomingDuty.IdealShare(abilityId, share, practiceInHit, state.Demo, expected) : share;
                 var tankRatio = ability.TankRatio(aliveSlots.Any(s => s >= 2), aliveSlots.Count(s => s < 2));
                 foreach (var actor in targets)
                 {
@@ -542,14 +544,20 @@ namespace Simulant.Content.U5a.Presets
         /// 失誤的照機制處罰、不另外扣，已陣亡的略過（同 <see cref="JudgeHits"/>）。
         /// shared：分攤的招式（招式在 SharedAbilities 裡時不標也會分）。分的人數是 present 的人數：被處罰的人（含這一下被處罰打死的）也站在分攤裡
         /// 〔推論：遊戲的分攤照範圍內的人數分〕；和 <see cref="JudgeHits"/> 相同（繁中服分支，2026-12-19，審查修正：兩者統一成判定前的人數）。
+        /// 繁中服分支（2026-12-20，保底與責任）：planned：這個分攤預定的成員（模擬的規劃，例如 P2 水分攤 TeaP2Data.PlannedWaterThunder；null＝不知道，
+        /// 照 TeaIncomingDuty.StackSize）。照計畫分幾份用它：練習者預定在這一組裡時是這一組的人數（練習者沒進來，少的那一份算練習者的），
+        /// 練習者不在這一組時照實際的人數（表裡的人數是 FF Logs 的中位數，和模擬預定的組不一定相同：P2 水分攤持有者在 D2～D4 時一組 3 人）。
         /// </summary>
-        protected void IncomingAfterJudged(IEnumerable<int> present, Func<int, bool> ok, ActionId action, SimActor source, bool shared = false)
+        protected void IncomingAfterJudged(IEnumerable<int> present, Func<int, bool> ok, ActionId action, SimActor source, bool shared = false,
+            int[] planned = null)
         {
-            if (Incoming == null || present == null)
+            var state = Incoming;
+            if (state == null || present == null)
                 return;
             var slots = present.Distinct().ToArray();
             var hit = slots.Where(slot => IsAlive(slot) && ok(slot)).Select(slot => Scene.Party[slot]).ToArray();
-            IncomingHit((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, slots.Length);
+            var expected = planned == null || state.Demo ? 0 : planned.Contains(state.PracticeSlot) ? planned.Distinct().Count() : -1;
+            IncomingHit((uint)action, IncomingActionName((uint)action, action.ToString()), hit, source, shared, slots.Length, expected);
         }
 
         // ── 持續傷害（非最終審判，繁中服分支 2026-12-19）──
@@ -750,6 +758,9 @@ namespace Simulant.Content.U5a.Presets
 
             var idealDamage = state.Demo ? damage : IdealIncomingDamage(state, slot, ideal, statuses, bossStatuses, outcome.Absorbed, report);
             var practice = slot == state.PracticeSlot;
+            // 繁中服分支（2026-12-20，連帶）：練習者已經陣亡（不管怎麼死的）之後，模擬隊員的致命傷害不再保底（TeaIncomingDuty.Faulted）。
+            if (!state.Demo && !practice && state.PracticeSlot >= 0 && !IsAlive(state.PracticeSlot))
+                state.Duty.MarkFaulted();
             var verdict = state.Duty.Settle(slot, practice, state.Demo, hp, maxHp, damage, idealDamage, out var idealAfter);
             outcome.IdealHpAfter = idealAfter;
             if (verdict == TeaDutyVerdict.Floor)
@@ -1128,14 +1139,22 @@ namespace Simulant.Content.U5a.Presets
             return $"【首領傷害】{who}被「{label}」打死：未減傷 {IncomingNumber(outcome.Raw)}，生效的減傷 {(applied.Length == 0 ? "無" : applied)}" +
                 (vulnerability.Length == 0 ? string.Empty : "，" + vulnerability) + "，" +
                 $"護盾吸收 {IncomingNumber(outcome.Absorbed)}；計畫裡這時應該有但沒有：{(missing.Count == 0 ? "無" : string.Join("、", missing))}。" +
-                (outcome.PracticeFault ? $"照紀錄做好你那一格（治療、減傷、護盾、分攤）的話，這一下後還會剩 {IncomingNumber(outcome.IdealHpAfter)} 點血。" : string.Empty);
+                FaultText(outcome);
         }
+
+        /// <summary>繁中服分支（2026-12-20，保底與責任）：模擬隊員因為練習者而陣亡時，死亡說明後面加的一句。</summary>
+        private static string FaultText(IncomingOutcome outcome)
+            => !outcome.PracticeFault ? string.Empty
+                : outcome.IdealHpAfter >= 1
+                    ? $"照紀錄做好你那一格（治療、減傷、護盾、分攤）的話，這一下後還會剩 {IncomingNumber(outcome.IdealHpAfter)} 點血。"
+                    : "前面你或其他隊員已經因為你那一格（治療、減傷、護盾、分攤、機制）沒做好而陣亡，之後被連帶打死的不再保底。";
 
         /// <summary>被持續傷害（已含減傷的固定量）打死時的說明：減傷不影響這種傷害，所以不列「計畫裡應該有」。</summary>
         private string FixedDeathMessage(IncomingState state, string label, IncomingOutcome outcome)
         {
             var who = Roles[outcome.Slot] + (outcome.Slot == state.PracticeSlot && !state.Demo ? "（你）" : string.Empty);
-            return $"【首領傷害】{who}被「{label}」打死：這一跳 {IncomingNumber(outcome.Raw)}（已含減傷的固定量，減傷不影響），護盾吸收 {IncomingNumber(outcome.Absorbed)}。";
+            return $"【首領傷害】{who}被「{label}」打死：這一跳 {IncomingNumber(outcome.Raw)}（已含減傷的固定量，減傷不影響），護盾吸收 {IncomingNumber(outcome.Absorbed)}。" +
+                FaultText(outcome);
         }
 
         private List<string> MissingMitigations(IncomingState state, IncomingOutcome outcome, bool ignoresBoss)
@@ -1269,10 +1288,11 @@ namespace Simulant.Content.U5a.Presets
                     if (!state.Demo && planned.Source == state.PracticeSlot)
                     {
                         var ghost = planned;
+                        var ghostOnlyIfMissing = onlyIfMissing;
                         if (planned.Anchor.Hit > 0)
-                            AddAnchored(state, anchors, token, planned.At, planned.Anchor, () => RecordDutyStatus(state, ghost));
+                            AddAnchored(state, anchors, token, planned.At, planned.Anchor, () => RecordDutyStatus(state, ghost, ghostOnlyIfMissing));
                         else
-                            Add(planned.At, () => RecordDutyStatus(state, ghost));
+                            Add(planned.At, () => RecordDutyStatus(state, ghost, ghostOnlyIfMissing));
                     }
                     continue;
                 }
@@ -1463,7 +1483,7 @@ namespace Simulant.Content.U5a.Presets
         /// 繁中服分支（2026-12-20）：練習者那一格在紀錄裡這時放的減傷、護盾登記到責任帳（不放在任何人身上），算「照計畫」的傷害用。
         /// 護盾的量同 PlayIncomingStatus：紀錄裡這一次的大小（沒有時用中位數）× HpScale(目標)。
         /// </summary>
-        private void RecordDutyStatus(IncomingState state, PlannedStatus planned)
+        private void RecordDutyStatus(IncomingState state, PlannedStatus planned, bool onlyIfMissing)
         {
             if (!state.Active)
                 return;
@@ -1474,7 +1494,8 @@ namespace Simulant.Content.U5a.Presets
                 var maxHp = Scene.Party[planned.Target]?.Entity?.MaxHP ?? 0;
                 shield = (planned.Shield > 0 ? planned.Shield : size) * HpScale(state, maxHp, planned.Target);
             }
-            state.Duty.AddPlanned(new TeaDutyStatus(now, now + planned.Seconds, planned.Target, planned.Status, shield));
+            // 持續 0 秒是常駐（同 TeaIncomingChoice.PlacedUntil）；零點已生效的照 PlaceCarried 的規則（onlyIfMissing，見 TeaIncomingDuty.AddPlanned）。
+            state.Duty.AddPlanned(new TeaDutyStatus(now, TeaIncomingChoice.PlacedUntil(now, planned.Seconds), planned.Target, planned.Status, shield), onlyIfMissing);
         }
 
         /// <summary>

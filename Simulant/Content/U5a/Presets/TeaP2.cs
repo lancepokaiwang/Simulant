@@ -1044,7 +1044,8 @@ namespace Simulant.Content.U5a.Presets
             // 〔FF Logs〕衝擊波、衝擊雷的來源是看不見的輔助角色（source 不給，讀主要首領殘暴正義號身上的）；衝擊波是分攤（資料是一人單吃的量，
             // 照判定前在圈內的人數分）、衝擊雷是每人的量。在持有者拿到耐性大幅降低之前結算（這一招自己給的狀態不影響這一招）。
             if (result.Success)
-                IncomingAfterJudged(present, slot => !punished.Contains(slot), water ? ActionId.衝擊波 : ActionId.衝擊雷, null, shared: water);
+                IncomingAfterJudged(present, slot => !punished.Contains(slot), water ? ActionId.衝擊波 : ActionId.衝擊雷, null, shared: water,
+                    planned: water ? expected : null);
             Status(holder, resistance, (float)ResistanceDownSeconds, Brute);
             var next = Nearest(holder, hit.Where(IsAlive), PartyPosition);
             if (next < 0)

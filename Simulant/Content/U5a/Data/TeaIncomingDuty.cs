@@ -10,6 +10,7 @@
 // 致命的一下時，理想血量扣掉照計畫的傷害還剩 1 點以上，就是差在練習者。
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Simulant.Content.U5a.Data
 {
@@ -66,6 +67,8 @@ namespace Simulant.Content.U5a.Data
         private readonly double[] _gap = new double[Slots];
         private readonly double[] _lastHp = { double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN };
         private readonly List<TeaDutyStatus> _planned = new List<TeaDutyStatus>();
+        /// <summary>這一輪練習者已經陣亡、或已經有模擬隊員因為練習者而陣亡（Settle 判定陣亡）。之後的致命傷害不再保底（連帶）。</summary>
+        private bool _faulted;
 
         /// <summary>
         /// 「照計畫」時這一組分攤幾份：示範模式、練習者在這一組裡、或不是分攤時照實際的 share；
@@ -159,11 +162,29 @@ namespace Simulant.Content.U5a.Data
             }
         }
 
+        /// <summary>練習者陣亡了（不管是不是首領傷害打死的，呼叫端發現時呼叫）：之後的致命傷害不再保底。</summary>
+        internal void MarkFaulted()
+        {
+            lock (_gate)
+                _faulted = true;
+        }
+
+        /// <summary>這一輪練習者是否已經陣亡、或已經有模擬隊員因為練習者而陣亡（之後的致命傷害不再保底）。</summary>
+        internal bool Faulted
+        {
+            get
+            {
+                lock (_gate)
+                    return _faulted;
+            }
+        }
+
         /// <summary>全部清掉（新的一輪）。</summary>
         internal void Reset()
         {
             lock (_gate)
             {
+                _faulted = false;
                 Array.Clear(_gap, 0, _gap.Length);
                 for (var i = 0; i < _lastHp.Length; i++)
                     _lastHp[i] = double.NaN;
@@ -172,15 +193,26 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>登記一項練習者那一格沒有自動放的狀態（在紀錄裡放的那一刻呼叫）。同一目標、同一狀態的舊項目由新的取代（同一個人重放）。</summary>
-        internal void AddPlanned(TeaDutyStatus status)
+        /// 繁中服分支（2026-12-20，離線推算找到的）：onlyIfMissing（接續上一段時零點已生效的狀態，TeaIncomingChoice.CarriedOnlyIfMissing）時，
+        /// 同一目標、同一狀態的舊項目照持續時間還沒到期就不放（同 TeaIncomingChoice.PlaceCarried：用掉的護盾不會被補成滿的）。
+        internal void AddPlanned(TeaDutyStatus status, bool onlyIfMissing = false)
         {
             if (status == null)
                 return;
             lock (_gate)
             {
+                if (onlyIfMissing && _planned.Any(old => old.Target == status.Target && old.Status == status.Status && old.End > status.Start))
+                    return;
                 _planned.RemoveAll(old => old.Target == status.Target && old.Status == status.Status);
                 _planned.Add(status);
             }
+        }
+
+        /// <summary>換段落（首領換了）時呼叫：放在首領身上的（Target ＜ 0）不再算，隊員身上的照舊。</summary>
+        internal void ClearBossPlanned()
+        {
+            lock (_gate)
+                _planned.RemoveAll(old => old.Target < 0);
         }
 
         /// <summary>now 時對 target 生效的這類狀態編號（護盾用完的不算）。</summary>
@@ -225,6 +257,9 @@ namespace Simulant.Content.U5a.Data
         /// 不致命：活著，欠量加上 realDamage − idealDamage。
         /// 致命：練習者本人（非示範）照常陣亡；示範模式一律保底；其他隊員，理想血量（hp ＋ 欠量，不超過 maxHp）扣掉 idealDamage 還剩 1 點以上，
         /// 是差在練習者，照常陣亡；否則保底（呼叫端把血設成 1 並記警告），欠量清掉。
+        /// 繁中服分支（2026-12-20，連帶）：這一輪練習者已經陣亡、或已經有模擬隊員因為練習者陣亡（Faulted）之後，其他隊員的致命傷害也照常陣亡、不保底：
+        /// 少了那位隊員（分攤少一份、補師沒了、減傷沒了、坦克只剩一位）之後的傷害是練習者失誤的後果，不是模擬的誤差（離線推算 TeaIncomingSurvival 找到的：
+        /// 不補血時先死一位，之後的水分攤、淨化射線少一份而保底；練習坦克不放減傷先死，另一位坦克單吃加重誅罰而保底；都還記成「資料或模擬的誤差」）。
         /// idealHpAfter：理想血量扣掉 idealDamage 之後（給日誌用）。
         /// </summary>
         internal TeaDutyVerdict Settle(int slot, bool practice, bool demo, double hp, double maxHp, double realDamage, double idealDamage,
@@ -249,11 +284,13 @@ namespace Simulant.Content.U5a.Data
                 if (practice && !demo)
                 {
                     _gap[slot] = 0;
+                    _faulted = true;
                     return TeaDutyVerdict.Die;
                 }
-                if (!demo && idealHpAfter >= 1)
+                if (!demo && (idealHpAfter >= 1 || _faulted))
                 {
                     _gap[slot] = 0;
+                    _faulted = true;
                     return TeaDutyVerdict.Die;
                 }
                 _gap[slot] = 0;
