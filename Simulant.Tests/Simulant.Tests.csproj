@@ -78,6 +78,8 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\WingSupportData.cs" Link="Linked\WingSupportData.cs" />
 		<Compile Include="..\Simulant\Game\ActorControlCategory.cs" Link="Linked\ActorControlCategory.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CastPoseHold.cs" Link="Linked\CastPoseHold.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\BehaviorQuietWindow.cs" Link="Linked\BehaviorQuietWindow.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerActionLog.cs" Link="Linked\LocalPlayerActionLog.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\TransitionData.cs" Link="Linked\TransitionData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\FullRunStart.cs" Link="Linked\FullRunStart.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CameraController.cs" Link="Linked\CameraController.cs" />

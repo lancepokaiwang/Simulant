@@ -391,6 +391,36 @@ namespace Simulant.Simulation.Runtime
             _movement.Stop(this);
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增（絕亞 P4 行動／靜止命令：〔攻略〕靜止命令判定那一刻不能移動、轉身、用技能或普攻）：
+        /// 讓模擬隊員在 [from, until]（會話絕對秒數，和排程器、MoveForMechanic 的時間相同）停手，到 until 自動恢復，
+        /// 從中途開始、重播跳轉、首領提早被打倒都不需要另外恢復。
+        /// 從呼叫起到 until 不轉向目標、不閒晃、不回近戰，也不開始會碰到 [from, until] 的技能；
+        /// 不打斷已經在讀的條、不換目標，已經交代的機制走位照常走（要隊員站著不動，走位本身要在 from 之前走完）。
+        /// 呼叫時已經在讀的條不會被擋，所以請提早呼叫，例如在 from 之前約 4 秒：模擬隊員最長的讀條是 1.7 秒（技能表 2.0 秒減 0.3），
+        /// 讀完、出招動作也做完之後還在 from 之前。
+        /// 和 <see cref="SuspendBehavior"/> 不同：不停止移動、不清掉走位計畫。
+        /// 本機角色、首領等不是模擬隊員的角色，以及已經不在模擬裡的角色不做事。
+        /// </summary>
+        public void HoldStill(double from, double until)
+        {
+            if (!BehaviorQuietWindow.IsValid(from, until))
+                throw new ArgumentOutOfRangeException(nameof(until), "停手時段的開始與結束必須為有限數，且結束不能早於開始。");
+
+            if (!IsActive)
+                return;
+
+            BehaviorController?.HoldStill(this, from, until);
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增：現在開始一個讀條 <paramref name="castSeconds"/> 秒（瞬發為 0）的動作，
+        /// 會不會碰到 <see cref="HoldStill"/> 的停手時段。預設直接替隊員施放技能（不經過自動攻擊，例如首領傷害模式的隊友減傷）時，
+        /// 用這個略過停手時段內的施放。沒有停手時段、不是模擬隊員或已經不在模擬裡時傳回 false。
+        /// </summary>
+        internal bool HoldStillBlocksAction(double castSeconds = 0)
+            => IsActive && BehaviorController?.QuietBlocksAction(this, castSeconds) == true;
+
         internal void ApplyKnockback(float heading, Vector2? center, float distance, float duration)
         {
             EnsureActive();

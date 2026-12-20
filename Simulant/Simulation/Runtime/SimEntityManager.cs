@@ -136,6 +136,8 @@ namespace Simulant.Simulation.Runtime
                     StatusApplied = null;
                     PlayerHealResolver = null;
                     PeriodicHealResolver = null;
+                    // 繁中服分支（2026-12-19）：本機角色的出手紀錄每場重新開始（時間以這一場的排程器為準）。
+                    LocalPlayerActions.Clear();
                     _castsEnabled = true;
                     _acceptingEntities = true;
                 }
@@ -219,6 +221,13 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>為 true 時退回練習者本人的所有技能請求（繁中服分支新增，示範模式用）。每場模擬開始時清除。</summary>
         internal volatile bool PlayerActionsBlocked;
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令：〔攻略〕判定那一刻用技能或普攻也算動）：本機角色最近的出手紀錄。
+        /// 只有副本那一邊的管理器（SimActionService.EncounterEntities）會被寫入，時間是這個管理器的排程器的會話絕對秒數；
+        /// 每場模擬開始（設定 Scheduler）時清除。預設透過 SimScene.LocalPlayerActedBetween 查詢。
+        /// </summary>
+        internal LocalPlayerActionLog LocalPlayerActions { get; } = new LocalPlayerActionLog();
 
         // 繁中服分支新增（示範模式）：遊戲的小隊列表必須包含本人，替身在列表與仇恨顯示上由本人那一格代表。
         private SimActor _listStandIn;

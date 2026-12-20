@@ -28,6 +28,11 @@ namespace Simulant.Simulation.Runtime
             public SimScheduledAction SprintEffect;
             /// <summary>這位隊員自己的攻擊目標（繁中服分支新增）；null 時用共同目標。</summary>
             public SimActor Target;
+            /// <summary>
+            /// 繁中服分支（2026-12-19）新增：停手時段（見 HoldStill；絕亞 P4 靜止命令要隊員完全不動）。
+            /// 預設 None，任何時刻都不生效，行為與原本相同。
+            /// </summary>
+            public BehaviorQuietWindow Quiet = BehaviorQuietWindow.None;
         }
 
         private readonly object _gate = new object();
@@ -173,6 +178,40 @@ namespace Simulant.Simulation.Runtime
                 }
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增（絕亞 P4 行動／靜止命令：〔攻略〕靜止命令判定那一刻不能移動、轉身、用技能）：
+        /// 讓隊員在 [from, until]（會話絕對秒數）停手，到 until 自動恢復。從呼叫起到 until 不轉向目標、不閒晃、不回近戰；
+        /// 不開始會碰到 [from, until] 的技能（讀條秒數加出招動作，見 BehaviorQuietWindow）。
+        /// 不打斷已經在讀的條、不換目標、不取消機制走位（MoveForMechanic 等計畫照常走），重播驅動的角色也一樣不出手。
+        /// 還沒到期時再呼叫一次會和舊的時段合併（只會變長）。不是本控制器管理的角色不做事。
+        /// </summary>
+        internal void HoldStill(SimActor actor, double from, double until)
+        {
+            lock (_gate)
+            {
+                if (_disposed || !_states.TryGetValue(actor, out var state))
+                    return;
+
+                var now = _scheduler.ElapsedSeconds;
+                state.Quiet = state.Quiet.Merge(now, from, until);
+
+                if (Simulant.Core.Logging.SimTrace.Enabled)
+                    Simulant.Core.Logging.SimTrace.Write(FormattableString.Invariant(
+                        $"[停手] {actor.TraceLabel} {state.Quiet.From:0.000}～{state.Quiet.Until:0.000}（呼叫於 {now:0.000}）"));
+            }
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增：現在開始一個讀條 castSeconds 秒的動作，會不會碰到這位隊員的停手時段（HoldStill）。
+        /// 給不經過本控制器、由預設直接施放的隊員技能（例如首領傷害模式的隊友減傷）自行略過用。不是本控制器管理的角色傳回 false。
+        /// </summary>
+        internal bool QuietBlocksAction(SimActor actor, double castSeconds)
+        {
+            lock (_gate)
+                return !_disposed && _states.TryGetValue(actor, out var state) &&
+                    state.Quiet.BlocksAction(_scheduler.ElapsedSeconds, castSeconds);
+        }
+
         /// <summary>强制移动、回返或眩晕期间交出控制，避免自动走位把原生动作覆盖。</summary>
         internal void Suspend(SimActor actor, double seconds)
         {
@@ -308,11 +347,16 @@ namespace Simulant.Simulation.Runtime
                 return;
             }
 
+            // 繁中服分支（2026-12-19）：停手時段（HoldStill，絕亞 P4 靜止命令）內不回近戰、不轉向目標、不閒晃；
+            // 出手由 UpdateAction 自己判斷，機制走位（UpdateMovement）照常。沒有呼叫 HoldStill 時 quiet 一定是 false，行為與原本相同。
+            var quiet = state.Quiet.InEffect(now);
+
             if (targetable && state.Actor.BehaviorOptions.AttackTarget)
             {
-                UpdateMeleeReturn(state, now);
+                if (!quiet)
+                    UpdateMeleeReturn(state, now);
 
-                if (now >= state.NextFacing && !actor.IsMoving)
+                if (!quiet && now >= state.NextFacing && !actor.IsMoving)
                 {
                     FaceTarget(actor);
                     state.NextFacing = now + 0.5;
@@ -323,7 +367,8 @@ namespace Simulant.Simulation.Runtime
             else
                 CancelOwnCast(state);
 
-            UpdateIdle(state, now, targetable);
+            if (!quiet)
+                UpdateIdle(state, now, targetable);
         }
 
         /// <summary>
@@ -411,6 +456,11 @@ namespace Simulant.Simulation.Runtime
 
                 castTime = 0;
             }
+
+            // 繁中服分支（2026-12-19）：停手時段（HoldStill，絕亞 P4 靜止命令）快到或正在進行時，不開始會碰到時段的技能
+            // （放在讀條秒數定案之後，包含移動中改用瞬發技能的情況；重播驅動的角色也走這裡）。已經在讀的條不打斷。
+            if (state.Quiet.BlocksAction(now, castTime))
+                return;
 
             if (castTime > 0)
             {

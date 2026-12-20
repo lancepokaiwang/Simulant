@@ -27,6 +27,12 @@ namespace Simulant.Core
         private (EntityIdentity Player, ActionRequest Request)? _pendingCast;
         /// <summary>繁中服分支新增：這一輪已經警告過「沒有模擬效果」的技能編號（每個只記一次）。</summary>
         private readonly ConcurrentDictionary<uint, byte> _unhandledWarned = new ConcurrentDictionary<uint, byte>();
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令，本機角色的出手紀錄）：已經記成「開始讀條」、還沒記結束的讀條請求，
+        /// 以及它是不是讀完了（不是被取消）。和 _pendingCast 一樣只在 _gate 內或 ClearCastTracking 改動。
+        /// </summary>
+        private ActionRequest _loggedCast;
+        private bool _loggedCastCompleted;
 
         internal SimActionService(PluginHost host) => _host = host;
 
@@ -132,7 +138,13 @@ namespace Simulant.Core
         internal void HandleActionRequests(ActionRequest[] requests, uint dropped)
         {
             lock (_gate)
+            {
                 HandleActionRequestsCore(requests, dropped);
+                // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：讀條請求不再等待結算時（讀完、取消、被打斷、換成下一招），
+                // 在本機角色的出手紀錄裡結束這段讀條。HandleActionRequestsCore 結束讀條的路徑很多，統一在這裡比對，不逐一修改原作者的程式。
+                if (_loggedCast != null && !ReferenceEquals(_pendingCast?.Request, _loggedCast))
+                    EndLoggedCast();
+            }
         }
 
         private void HandleActionRequestsCore(ActionRequest[] requests, uint dropped)
@@ -262,6 +274,8 @@ namespace Simulant.Core
 
         internal void ClearCastTracking()
         {
+            // 繁中服分支（2026-12-19）：不再追蹤讀條時，出手紀錄裡的讀條也一起結束。
+            EndLoggedCast();
             _lastActionRequest = null;
             _castOrigin = null;
             _pendingCast = null;
@@ -296,9 +310,15 @@ namespace Simulant.Core
                     ? request.ActionId
                     : EncounterEntities?.GetLimitBreakActionId(request) ?? 0;
                 // 按客户端修正后的时间分流。光速等效果把时长减到零时直接结算。
-                request.RequiresCast = actionId != 0 && ActionManager.GetAdjustedCastTime(ActionType.Action, actionId) > 0;
+                // 繁中服分支（2026-12-19）：修正後的讀條毫秒數留下來給出手紀錄用（原本只比較是否大於零，呼叫次數不變）。
+                var castMilliseconds = actionId != 0 ? ActionManager.GetAdjustedCastTime(ActionType.Action, actionId) : 0;
+                request.RequiresCast = castMilliseconds > 0;
                 if (request.RequiresCast)
+                {
                     _pendingCast = (player.Identity, request);
+                    // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：記下本機角色開始讀條；結束在 HandleActionRequests 比對。
+                    BeginLoggedCast(request, castMilliseconds / 1000.0);
+                }
                 else
                     QueueCapturedResult(player, request);
             }
@@ -306,6 +326,9 @@ namespace Simulant.Core
 
         private void QueueCapturedResult(Character player, ActionRequest request)
         {
+            // 繁中服分支（2026-12-19）：出手紀錄裡的這段讀條是讀完的（不是被取消），結束時間取到讀條條走完。
+            if (ReferenceEquals(request, _loggedCast))
+                _loggedCastCompleted = true;
             if (Enabled)
                 _scheduler.ScheduleAfter(0, () => ExecuteCapturedAction(player, request), "結算本機技能請求");
         }
@@ -328,6 +351,11 @@ namespace Simulant.Core
             // 技能请求入队后可能受到眩晕，结算前再核对一次。
             if (RejectLockedAction(player, request))
                 return;
+
+            // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：記下本機角色用了技能（包含外掛自己結算的、沒有模擬效果的與極限技）。
+            // 讀條技能在開始讀條時已經記成一段讀條，這裡只記瞬發的。
+            if (!request.RequiresCast)
+                LogLocalPlayerAction(request.ActionId, LocalPlayerActionKind.Instant);
 
             var job = player.Job;
             var jobActions = SelectJobActions(job);
@@ -361,6 +389,61 @@ namespace Simulant.Core
             if ((request.Kind == ActionRequestKind.Normal || request.Kind == ActionRequestKind.Ground ||
                  request.Kind == ActionRequestKind.TargetedGround) && _unhandledWarned.TryAdd(request.ActionId, 0))
                 _host.LogWarning($"技能 {request.ActionId}（{job}）沒有模擬效果，按了不會有作用。");
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令）：本機角色出手紀錄寫在副本那一邊的管理器上，時間取副本的排程器
+        /// （和預設的時間軸相同）；沒有副本在跑時不記。先讀時間再進紀錄的鎖，不在任何鎖內呼叫別的鎖。
+        /// </summary>
+        private static bool TryGetLocalActionLog(SimEntityManager encounter, out LocalPlayerActionLog log, out double now)
+        {
+            var scheduler = encounter?.Scheduler;
+            if (scheduler == null)
+            {
+                log = null;
+                now = 0;
+                return false;
+            }
+
+            log = encounter.LocalPlayerActions;
+            now = scheduler.ElapsedSeconds;
+            return true;
+        }
+
+        /// <summary>繁中服分支（2026-12-19）新增：記一筆本機角色的瞬發技能或普攻。可在任一執行緒呼叫。</summary>
+        private void LogLocalPlayerAction(uint actionId, LocalPlayerActionKind kind)
+        {
+            if (TryGetLocalActionLog(EncounterEntities, out var log, out var now))
+                log.Record(now, actionId, kind);
+        }
+
+        /// <summary>繁中服分支（2026-12-19）新增：記一段本機角色開始讀條；在 _gate 內呼叫。</summary>
+        private void BeginLoggedCast(ActionRequest request, double expectedSeconds)
+        {
+            // 新的讀條開始，表示上一段已經結束（正常情況下比對時已經結束過）。
+            if (_loggedCast != null && !ReferenceEquals(_loggedCast, request))
+                EndLoggedCast();
+
+            if (!TryGetLocalActionLog(EncounterEntities, out var log, out var now))
+                return;
+
+            log.BeginCast(request, now, request.ActionId, expectedSeconds);
+            _loggedCast = request;
+            _loggedCastCompleted = false;
+        }
+
+        /// <summary>繁中服分支（2026-12-19）新增：結束出手紀錄裡還沒結束的那段讀條（讀完或取消）。</summary>
+        private void EndLoggedCast()
+        {
+            var request = _loggedCast;
+            if (request == null)
+                return;
+
+            var completed = _loggedCastCompleted;
+            _loggedCast = null;
+            _loggedCastCompleted = false;
+            if (TryGetLocalActionLog(EncounterEntities, out var log, out var now))
+                log.EndCast(request, now, completed);
         }
 
         private bool RejectLockedAction(Character player, ActionRequest request)

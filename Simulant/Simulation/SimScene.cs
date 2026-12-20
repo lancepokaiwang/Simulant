@@ -72,6 +72,20 @@ namespace Simulant.Simulation
         }
 
         internal void SetCombatTarget(SimActor target) => EntityManager.SetCombatTarget(target);
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令：〔攻略〕判定那一刻用技能或普攻也算動）：
+        /// 本機角色（練習者本人）在 [from, to]（會話絕對秒數，和排程器、時間軸相同，含端點）之間有沒有出手。
+        /// 算出手的有：被接受的技能與一般動作（瞬發、外掛自己結算的、沒有模擬效果的、極限技）、讀條期間（開始到讀完或取消）、普攻命中。
+        /// 被退回的請求（例如被定身時、示範模式或重播時本人的技能）不算；示範模式原本就沒有擋一般動作（衝刺等）和普攻，這些仍照實記錄。
+        /// 判定的是本機角色，示範模式下要判定替身時不要用這個。
+        /// 本機角色的判定位置會往回取 SimActor.JudgementAdvance 秒（延遲補償）；要和判定位置對齊時，from、to 也減去同樣的秒數。
+        /// </summary>
+        internal bool LocalPlayerActedBetween(double from, double to) => EntityManager.LocalPlayerActions.ActedBetween(from, to);
+
+        /// <summary>繁中服分支（2026-12-19）新增：和 [from, to] 重疊的本機角色出手紀錄（依開始時間排序），寫日誌用。見 <see cref="LocalPlayerActedBetween"/>。</summary>
+        internal LocalPlayerActionRecord[] LocalPlayerActionsBetween(double from, double to) => EntityManager.LocalPlayerActions.Between(from, to);
+
         internal void StartEnemyListLettersAt(char letter) => EntityManager.EnemyList?.StartLettersAt(letter);
 
         internal EventObject SpawnEObj(EventObjectSpawnSpec spec) => EntityManager.SpawnEObj(spec);
