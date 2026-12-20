@@ -383,6 +383,8 @@ namespace Simulant.Content.U7a.Presets
             // P4-1（P41光与暗的龙诗，28.84～61.84）與 P4-2（P42时间结晶）都不改首領的跟隨方式（沒有 FollowTank／TurnToTank／HoldBoss／
             // FollowTopEnmity），所以 27.65 的 HoldBoss 一直維持到第三段開始（63.25，P4-1 已結束）。
             // 前兩段結束回到只面向一仇；第三段在 HoldBoss 期間，結束回到不跟隨，因為之後的時間結晶用 FaceNetwork 指定冰巫女的面向。
+            foreach (var time in P4Schedule.WyrmFollowTimes(DrachenArmorAt))
+                timeline.At(time, FollowShivaWithWyrm, "聖龍跟隨冰巫女");
             foreach (var window in P4Schedule.ShivaMovableWindows)
             {
                 var holdAfter = window.HoldAfter;
@@ -521,6 +523,16 @@ namespace Simulant.Content.U7a.Presets
                 Complete();
                 Scheduler.ScheduleAfter(2.5, () => FinishTimeline?.Invoke(), "回收 P4 完整的模擬實體");
             }
+        }
+
+        /// <summary>聖龍只跟隨冰巫女的實際位移，不自行追坦克。</summary>
+        private void FollowShivaWithWyrm()
+        {
+            if (!Scene.Shiva.IsActive || !Scene.Wyrm.IsActive)
+                return;
+            var target = Scene.Shiva.Pos3D;
+            if (Vector3.DistanceSquared(Scene.Wyrm.Pos3D, target) > 0.05f * 0.05f)
+                Scene.Wyrm.ActorMove(target, Scene.Shiva.Heading, 90);
         }
 
         /// <summary>希瓦用跳躍_光跳到指定位置，聖龍比希瓦晚約 0.28 秒落地（同原作者時間結晶的跳躍）。</summary>

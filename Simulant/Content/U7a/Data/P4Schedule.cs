@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace Simulant.Content.U7a.Data
 {
     /// <summary>
@@ -28,6 +31,22 @@ namespace Simulant.Content.U7a.Data
         {
             (11.60, 14.83, false), (22.79, 25.33, false), (63.25, OracleJumpAt, true)
         };
+
+        // 變身當下已對齊。只在可拉動期間每 0.1 秒取一次實際位置，最後一次補齊停點；
+        // 直接接跳躍的空檔不補，交給 JumpShiva 的延遲落地。取樣頻率為演出用。
+        internal static IEnumerable<double> WyrmFollowTimes(double armorAt)
+        {
+            foreach (var window in ShivaMovableWindows)
+            {
+                var start = Math.Max(armorAt, window.Start);
+                if (start >= window.End)
+                    continue;
+                for (var tick = 1; start + tick * 0.1 < window.End - 1e-6; tick++)
+                    yield return start + tick * 0.1;
+                if (window.End < OracleJumpAt)
+                    yield return window.End;
+            }
+        }
 
         /// <summary>
         /// 冰巫女的普攻（0x9CF1），〔FF Logs〕9 場中位數，9 場都有。暗之巫女在 P4 沒有普攻。

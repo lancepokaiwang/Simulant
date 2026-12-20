@@ -9,6 +9,19 @@ namespace Simulant.Tests
     public class P4ScheduleTests
     {
         [Fact]
+        public void Wyrm_follows_after_armor_without_overriding_scripted_jumps()
+        {
+            var times = P4Schedule.WyrmFollowTimes(14.33).ToArray();
+            Assert.Equal(14.43, times.First(), 6);
+            Assert.Contains(14.83, times);
+            Assert.Contains(25.33, times);
+            Assert.Equal(64.35, times.Last(), 6);
+            Assert.All(times, t => Assert.Contains(P4Schedule.ShivaMovableWindows, w => t > w.Start && t <= w.End));
+            Assert.Equal(times.OrderBy(t => t).Distinct(), times);
+            Assert.Empty(P4Schedule.WyrmFollowTimes(P4Schedule.OracleJumpAt));
+        }
+
+        [Fact]
         public void Shiva_window_matches_the_logs()
         {
             // 場數依序 4、2、4 場；第三段在 27.65 起的「不跟隨」期間，結束後回到不跟隨（HoldAfter）。
