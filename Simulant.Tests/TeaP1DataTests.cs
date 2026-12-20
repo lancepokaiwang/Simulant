@@ -124,6 +124,112 @@ namespace Simulant.Tests
             Check(TeaP1Data.FluidStrikeAt[1], TeaP1Data.HandDrag3Target, St, 11.6f);
         }
 
+        // 只測路線幾何。按追擊器的 9 m/s 上限與半徑 + 2.5 m 停距，每 50 ms 取樣，
+        // 不預設首領到過記錄檔座標，也不代替執行時的仇恨、讀條或動畫。
+        private static Vector2 Follow(Vector2 boss, Vector2 leader, float radius)
+        {
+            var delta = leader - boss;
+            var distance = delta.Length();
+            var excess = distance - (radius + 2.5f);
+            return excess <= 0.025f ? boss : boss + delta * (Math.Min(excess, 0.45f) / distance);
+        }
+
+        [Fact]
+        public void Tank_guides_allow_for_hitboxes_and_keep_random_spots_inside_the_wall()
+        {
+            var opening = TeaP1Data.TankPath(Mt, TeaP1Data.LiquidRadius)[0];
+            Assert.InRange(Vector2.Distance(TeaP1Data.Center + opening.Offset, TeaP1Data.LiquidOpening), 5.99f, 6.01f);
+            var split = TeaP1Data.TankPath(St, TeaP1Data.HandRadius).Single(p => p.At == 28);
+            Assert.InRange(Vector2.Distance(split.Offset, TeaP1Data.HandDrag1Target), 4.09f, 4.11f);
+            foreach (var slot in new[] { Mt, St })
+            foreach (var radius in new[] { 1.6f, 3.5f, 4f })
+            foreach (var point in TeaP1Data.TankPath(slot, radius))
+                Assert.True(point.Offset.Length() + point.Spread < 20);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        [InlineData(6)]
+        [InlineData(7)]
+        public void Tank_handoffs_stack_for_parting_then_clear_all_embolus_lines(int missing)
+        {
+            const float llRadius = TeaP1Data.LiquidRadius, handRadius = TeaP1Data.HandRadius;
+            var liquid = TeaP1Data.LiquidSpawn;
+            var hand = TeaP1Data.Center;
+            var paths = Slots.Select(s => Path(s, missing)).ToArray();
+            var tornadoes = Tornadoes(missing);
+            Vector2 At(int slot, double seconds) => TeaP1Data.PositionAt(paths[slot], seconds);
+            void CheckCone(double at, Vector2 boss, int target, float range)
+            {
+                var party = Party(at, missing);
+                var facing = TeaP1Data.HeadingTo(boss, party[target]);
+                Assert.Equal(new[] { target }, InCone(party, boss, facing, range, 90));
+            }
+
+            var aim = Vector2.Zero;
+            var stationaryHit = false;
+            for (var tick = 1; tick <= TeaP1Data.LogDefeatAt * 20; tick++)
+            {
+                var now = tick / 20.0;
+                var mt = At(Mt, now);
+                var st = At(St, now);
+                if (now < TeaP1Data.DownpourCastAt || now >= TeaP1Data.DownpourCastAt + TeaP1Data.DownpourCast)
+                    liquid = Follow(liquid, mt, llRadius);
+                if (now == TeaP1Data.FluidSwingAt[0])
+                {
+                    Assert.InRange(Vector2.Distance(liquid, TeaP1Data.LiquidOpening), 0f, 0.25f);
+                    CheckCone(now, liquid, Mt, 8 + llRadius);
+                }
+                if (now < TeaP1Data.SplitAt)
+                    continue;
+
+                // 手先取 H1，依序由 ST、MT、ST 挑釁。接手前就要站到可挑釁的距離。
+                if (now == TeaP1Data.MtProvokeHandAt)
+                    Assert.InRange(Vector2.Distance(mt, hand), 0f, 25f);
+                if (now == TeaP1Data.StProvokeHandAt || now == TeaP1Data.StProvokeHand2At)
+                    Assert.InRange(Vector2.Distance(st, hand), 0f, 25f);
+                var leader = now < TeaP1Data.StProvokeHandAt ? At(H1, now)
+                    : now < TeaP1Data.MtProvokeHandAt || now >= TeaP1Data.StProvokeHand2At ? st : mt;
+                hand = Follow(hand, leader, handRadius);
+                if (now == 28)
+                    Assert.InRange(Vector2.Distance(hand, TeaP1Data.P1World(TeaP1Data.HandDrag1Target, missing)), 0f, 0.6f);
+                if (now == TeaP1Data.HandOfPartingAt)
+                    Assert.True(Vector2.Distance(hand, liquid) <= TeaP1Data.HandOfPartingMaxDistance);
+                // 用技能時刻前最近的一個取樣點，兩刀各取自己的首領位置。
+                bool Due(double at) => now <= at && now + 0.05 > at;
+                if (Due(TeaP1Data.FluidSwingAt[1]))
+                    CheckCone(TeaP1Data.FluidSwingAt[1], liquid, Mt, 8 + llRadius);
+                if (Due(TeaP1Data.FluidStrikeAt[0]))
+                    CheckCone(TeaP1Data.FluidStrikeAt[0], hand, Mt, 10 + handRadius);
+                if (Due(TeaP1Data.FluidSwingAt[2]))
+                    CheckCone(TeaP1Data.FluidSwingAt[2], liquid, Mt, 8 + llRadius);
+                if (Due(TeaP1Data.FluidStrikeAt[1]))
+                    CheckCone(TeaP1Data.FluidStrikeAt[1], hand, St, 10 + handRadius);
+
+                if (now < TeaP1Data.EmbolusSpawnAt)
+                    continue;
+                if (now == TeaP1Data.EmbolusSpawnAt)
+                    aim = liquid;
+                foreach (var start in tornadoes)
+                {
+                    var ball = TeaP1Data.EmbolusPosition(start, aim, now - TeaP1Data.EmbolusSpawnAt);
+                    stationaryHit |= Vector2.Distance(ball, aim) <= llRadius + TeaP1Data.EmbolusRadius;
+                    Assert.True(Vector2.Distance(ball, liquid) > llRadius + TeaP1Data.EmbolusRadius);
+                    Assert.True(Vector2.Distance(ball, hand) > handRadius + TeaP1Data.EmbolusRadius);
+                    foreach (var slot in Slots)
+                        Assert.True(Vector2.Distance(ball, At(slot, now)) > TeaP1Data.EmbolusContact);
+                }
+            }
+            Assert.InRange(Vector2.Distance(liquid, TeaP1Data.P1World(TeaP1Data.LiquidDrag3Target, missing)), 0f, 1f);
+            Assert.InRange(Vector2.Distance(hand, TeaP1Data.P1World(TeaP1Data.HandDrag3Target, missing)), 0f, 1f);
+            Assert.True(stationaryHit); // 反例：若 MT 留在原地，活水會被栓塞撞到。
+        }
+
         // ── 龍捲的萬變水波 ──
 
         [Theory]

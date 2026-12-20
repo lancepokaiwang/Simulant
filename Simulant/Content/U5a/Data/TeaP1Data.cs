@@ -180,8 +180,6 @@ namespace Simulant.Content.U5a.Data
         internal static readonly Vector2 LiquidSpawn = new Vector2(100, 85);
         /// <summary>MT 把活水拉到的位置（1.38～2.94 從 (100,86.2) 走到這裡，之後面向北）。</summary>
         internal static readonly Vector2 LiquidOpening = new Vector2(99.96f, 98.22f);
-        internal const double LiquidPullStart = 1.38;
-        internal const double LiquidPullEnd = 2.94;
         /// <summary>MT 開怪時對活水用挑釁（0.4～0.6）。</summary>
         internal const double MtProvokeLiquidAt = 0.5;
 
@@ -212,20 +210,14 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>ST 挑釁手（22.3～23.8），把手拉到 M−128°、r 11.3（規範化 (9.1,−6.8)），27.55 停下。</summary>
         internal const double StProvokeHandAt = 22.5;
-        internal const double HandDrag1Start = 22.6;
-        internal const double HandDrag1End = 27.55;
         internal static readonly Vector2 HandDrag1Target = new Vector2(9.1f, -6.8f);
         /// <summary>MT 把活水拉到 M、r 13.9（24.2～28.4）。</summary>
-        internal const double LiquidDrag1Start = 24.2;
-        internal const double LiquidDrag1End = 28.4;
         internal static readonly Vector2 LiquidDrag1Target = new Vector2(0.1f, 14.2f);
         /// <summary>手的訊號（SetModelState 0x14＋SetAnimationState(0,1)）＝要和活水疊在一起〔BossMod〕；35.46 結束。</summary>
         internal const double HandSignalAt = 30.46;
         internal const double HandSignalEndAt = 35.46;
         /// <summary>MT 挑釁手（30.7～32.5），31.57～34.70 把手帶到活水旁（規範化 (0.7,13.9)）。</summary>
         internal const double MtProvokeHandAt = 31.0;
-        internal const double HandDrag2Start = 31.57;
-        internal const double HandDrag2End = 34.70;
         internal static readonly Vector2 HandDrag2Target = new Vector2(0.7f, 13.9f);
         /// <summary>MT 開無敵（六場 33.31～35.10；第 6 次 34.52 行屍走肉）。</summary>
         internal const double MtInvulnerabilityAt = 34.52;
@@ -284,8 +276,6 @@ namespace Simulant.Content.U5a.Data
         internal const float EmbolusRadius = 1.0f;
 
         /// <summary>第二次移動：MT 把活水（49.3～51.8）與手（47.3～51.8）帶到 M+45°。</summary>
-        internal const double Drag3Start = 47.3;
-        internal const double Drag3End = 51.8;
         internal static readonly Vector2 LiquidDrag3Target = new Vector2(-12.06f, 12.06f);
         internal static readonly Vector2 HandDrag3Target = new Vector2(-14.07f, 11.39f);
         /// <summary>ST 再挑釁手（53.1～55.2）。</summary>
@@ -371,7 +361,7 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// P1 各隊員的走位〔記錄檔〕：分身前用場地座標（相對中心，活水在中心偏北、面向北），之後用規範化座標（M 在正南）。
-        /// 數值是六場的平均；坦克拉怪、補師與 D4 引導龍捲的扇形、D3 把看不見的萬變水波帶回組內都照記錄檔的打法。
+        /// 以六場平均為基礎，坦克引導點依首領半徑與場邊調整。
         /// H1、D4 的 Dodge 點在出發時依實際的扇形方向重算。
         /// </summary>
         internal static IReadOnlyList<PathPoint> P1Path(int slot) => P1Paths[slot];
@@ -387,23 +377,55 @@ namespace Simulant.Content.U5a.Data
             new Vector2(99.9f, 112.5f), new Vector2(101.7f, 110.3f), new Vector2(97.7f, 112.4f), new Vector2(99.8f, 105.4f),
         };
 
-        private static readonly PathPoint[][] P1Paths =
+        // 與 UpdateBossFollow 的停距一致。記錄中的座標是首領中心；坦克還要多走一段，
+        // 但必須在半徑 20 的電網內，保留抽點、移動誤差及順劈轉向空間。
+        internal const float LiquidRadius = 3.5f, HandRadius = 1.6f;
+        private const float TankLimit = 19.2f;
+        private static Vector2 Lead(Vector2 boss, Vector2 direction, float radius)
         {
-            // MT：開怪先往南讓活水跟過來，再穿到活水北邊；24.2 起把活水拉到 M（自己站外側 r≈17.7），47.3 起帶兩隻到 M+45°（自己 M+63°、r 19）。
-            new[]
+            var point = boss + Vector2.Normalize(direction) * (radius + 2.5f);
+            return point.Length() > TankLimit ? Vector2.Normalize(point) * TankLimit : point;
+        }
+
+        internal static PathPoint[] TankPath(int slot, float radius)
+        {
+            if (slot == 0)
             {
-                W(2.0, 100.0f, 104.8f, 0.2f), W(4.5, 99.9f, 95.4f, 0.2f),
-                C(28.0, 0.5f, 17.7f, 0.2f), C(47.0, 0.5f, 17.7f, 0.2f),
-                C(49.0, -10.2f, 14.5f, 0.2f), C(51.0, -16.2f, 9.0f, 0.2f), C(53.0, -16.9f, 8.7f, 0.2f),
-            },
-            // ST：在活水南側；22.5 挑釁手，拉到 M−128°（自己站外側），31 之後回組內，53 起到手的內側（M+56°、r 13.9）。
-            new[]
+                if (!(radius > 0)) radius = LiquidRadius;
+                var opening = Lead(LiquidOpening - Center, Vector2.UnitY, radius);
+                var outer = Lead(LiquidDrag1Target, Vector2.UnitY, radius);
+                var finish = Lead(LiquidDrag3Target, new Vector2(-5, -3.4f), radius);
+                return new[]
+                {
+                    // 先停在活水落點南側，再穿到北側讓第一刀背對人群。
+                    new PathPoint(1.45, opening, false, 0.1f), W(4.5, 99.9f, 95.4f, 0.2f),
+                    // 暫時靠近手，挑釁後退到原位。兩隻一仇相同但停距不同。
+                    new PathPoint(28, outer, true, 0.1f),
+                    C(30.4, 2.5f, 14.4f, 0.1f), C(MtProvokeHandAt + 0.15, 2.5f, 14.4f, 0.1f),
+                    new PathPoint(32.5, outer, true, 0.1f), new PathPoint(47, outer, true, 0.1f),
+                    // 沿外圈繞開栓塞的直線，不切過場中。最後一刀朝外，與手的朝內順劈分開。
+                    C(49.25, -10.2f, 15.6f, 0.1f), new PathPoint(51.3, finish, true, 0.1f),
+                };
+            }
+            if (slot != 1) throw new ArgumentOutOfRangeException(nameof(slot));
+            if (!(radius > 0)) radius = HandRadius;
+            var split = Lead(HandDrag1Target, HandDrag1Target, radius);
+            var inside = Lead(HandDrag3Target, new Vector2(0.7f, -1), radius);
+            return new[]
             {
                 W(4.5, 99.8f, 100.6f, 0.3f),
-                C(26.0, 7.0f, -5.5f, 0.2f), C(28.0, 11.8f, -8.7f, 0.2f), C(31.0, 7.8f, -5.5f, 0.2f),
-                C(33.5, -0.4f, 13.3f, 0.3f), C(35.0, -2.8f, 15.2f, 0.3f), C(47.0, -3.1f, 15.3f, 0.3f),
-                C(51.0, -6.9f, 14.5f, 0.3f), C(53.0, -10.7f, 9.8f, 0.3f), C(55.0, -11.5f, 7.8f, 0.2f),
-            },
+                C(26, 7, -5.5f, 0.2f), new PathPoint(28, split, true, 0.1f),
+                C(30, 7.8f, -5.5f, 0.2f), C(33.9, -0.4f, 13.3f, 0.3f),
+                C(35, -2.8f, 15.2f, 0.3f), C(47, -3.1f, 15.3f, 0.3f),
+                C(51, -6.9f, 14.5f, 0.3f), C(53, -10.7f, 9.8f, 0.3f),
+                new PathPoint(55, inside, true, 0.1f),
+            };
+        }
+
+        private static readonly PathPoint[][] P1Paths =
+        {
+            TankPath(0, LiquidRadius),
+            TankPath(1, HandRadius),
             // H1：活水南側；分身後去 M−90° 的龍捲靠 M 那一側（M−67°、r 19）引導兩道萬變水波，39.5 起回組內。
             new[]
             {

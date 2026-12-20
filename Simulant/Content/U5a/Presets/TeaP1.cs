@@ -43,7 +43,7 @@ namespace Simulant.Content.U5a.Presets
             "內容：開怪 → 流體擺動 → 傾瀉 → 活水之手與三個龍捲 → 手的訊號（要和活水疊在一起）→ 看得到與看不見的萬變水波、狩獵人偶 → 離別之手 → " +
             "雙順劈 → 污染蒸氣 ×3 → 苦痛之手 → 栓塞 → 把活水與手帶到 M 順時針 45° → 雙順劈 → 活水倒下 → 限制器減檔（1～8 號、鷹式破壞砲、" +
             "阿爾法之劍、超級摧毀者衝擊）→ 正義飛踢。\n\n" +
-            "隊友照記錄檔那個隊伍的打法：MT 把活水拉到沒有龍捲的方位（M），ST 先接活水之手、MT 再把手帶到活水旁；" +
+            "活水與手會追目前的一仇。MT 把活水拉到沒有龍捲的方位（M），ST 先接活水之手、MT 再把手帶到活水旁；" +
             "H1、D4 引導兩側龍捲的扇形，D3 引導對面龍捲，再跑回組內前方讓看不見的萬變水波從自己身上穿過整組（6 人一起吃），MT 開無敵硬吃。" +
             "限制器減檔整組跟在鷹式破壞砲後面順時針繞場，奇數號站外圈、偶數號站同一方向的內圈。\n\n" +
             "隨機：M（八方之一）、放填充水壓的兩個龍捲、第一發鷹式破壞砲的軸、1～8 號。\n\n" +
@@ -252,7 +252,8 @@ namespace Simulant.Content.U5a.Presets
                 if (!Active(liquid))
                     return;
                 Scene.SetTankTarget(liquid);
-                liquid.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                // 一仇可以是本人或替身。讀條、移動鎖、不可選中時由共用追擊器停追。
+                liquid.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 Scene.EntityManager.SetCombatTarget(liquid);
             }, "開怪：建立仇恨，隊友開始攻擊");
         }
@@ -280,7 +281,7 @@ namespace Simulant.Content.U5a.Presets
                 Scene.KeepEnmity = true;
                 ShowBoss(liquid, TeaP1Data.LiquidOpening, (float)Math.PI);
                 Scene.SetTankTarget(liquid);
-                liquid.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                liquid.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 Scene.EntityManager.SetCombatTarget(liquid);
             }
             StartHealth();
@@ -323,10 +324,6 @@ namespace Simulant.Content.U5a.Presets
         private void AddOpening(SimTimeline timeline)
         {
             timeline.At(TeaP1Data.MtProvokeLiquidAt, () => ProvokeOrHint(Liquid, 0, null), "MT 挑釁有生命活水");
-            // 〔記錄檔〕MT 開怪後把活水從 (100,85) 拉到 (99.96,98.22)，之後活水面向北（MT 穿到北邊）。
-            // 練習者拉動的時段從 0.1 開始：零點的仇恨設定（BeforeMainTimeline）會把跟隨模式設回只轉向。
-            AddDrag(timeline, "MT 把活水拉到場中", () => Liquid, 0, TeaP1Data.LiquidPullStart, TeaP1Data.LiquidPullEnd, 0.1, 4.5,
-                () => TeaP1Data.LiquidOpening);
             foreach (var at in TeaP1Data.LiquidAutoAttacks)
                 timeline.At(at, () => Attack(Liquid, ActionId.未命名_4978), "有生命活水普攻");
             timeline.At(TeaP1Data.FluidSwingAt[0], () => Cleave(Liquid, ActionId.流體擺動, "流體擺動"), "流體擺動（打 MT）");
@@ -348,11 +345,7 @@ namespace Simulant.Content.U5a.Presets
                     Liquid.ActorControl(ActorControlCategory.SetAnimationState, 0, 1);
             }, "活水分身的演出");
 
-            timeline.At(TeaP1Data.StProvokeHandAt, () => ProvokeOrHint(Hand, 1, "【提示】ST：挑釁活水之手，把它拉到 M 的反方向偏右（M−128°、離中心約 11 米）。"), "ST 挑釁活水之手");
-            AddDrag(timeline, "ST 把手拉開", () => Hand, 1, TeaP1Data.HandDrag1Start, TeaP1Data.HandDrag1End, 22.0, 30.0,
-                () => TeaP1Data.P1World(TeaP1Data.HandDrag1Target, _missing));
-            AddDrag(timeline, "MT 把活水拉到 M", () => Liquid, 0, TeaP1Data.LiquidDrag1Start, TeaP1Data.LiquidDrag1End, 23.5, 30.0,
-                () => TeaP1Data.P1World(TeaP1Data.LiquidDrag1Target, _missing));
+            timeline.At(TeaP1Data.StProvokeHandAt, () => ProvokeOrHint(Hand, 1, "【提示】ST：挑釁活水之手，往 M−128° 外側拉，站在離中心約 15 米處。"), "ST 挑釁活水之手");
             foreach (var at in TeaP1Data.HandAutoAttacks)
                 timeline.At(at, () => Attack(Hand, ActionId.未命名_4979), "活水之手普攻");
 
@@ -364,9 +357,7 @@ namespace Simulant.Content.U5a.Presets
                 Hand.ActorControl(ActorControlCategory.SetModelState, 0x14);
                 Hand.ActorControl(ActorControlCategory.SetAnimationState, 0, 1);
             }, "手的訊號：疊在一起");
-            timeline.At(TeaP1Data.MtProvokeHandAt, () => ProvokeOrHint(Hand, 0, "【提示】MT：挑釁活水之手，把它帶到活水旁（疊在一起）。"), "MT 挑釁活水之手");
-            AddDrag(timeline, "MT 把手帶到活水旁", () => Hand, 0, TeaP1Data.HandDrag2Start, TeaP1Data.HandDrag2End, 30.7, 35.3,
-                () => TeaP1Data.P1World(TeaP1Data.HandDrag2Target, _missing));
+            timeline.At(TeaP1Data.MtProvokeHandAt, () => ProvokeOrHint(Hand, 0, "【提示】MT：挑釁活水之手，退到 M 外側讓兩隻靠攏，栓塞出現後沿外圈往 M+45° 拉。"), "MT 挑釁活水之手");
             timeline.At(TeaP1Data.HandSignalEndAt, () =>
             {
                 if (_defeated || !Active(Hand))
@@ -469,10 +460,6 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(TeaP1Data.EmbolusSpawnAt, SpawnEmboli, "栓塞出現");
             timeline.At(TeaP1Data.EmbolusSpawnAt + TeaP1Data.EmbolusMoveDelay, MoveEmboli, "栓塞開始前進");
 
-            AddDrag(timeline, "MT 把活水帶到 M+45°", () => Liquid, 0, TeaP1Data.Drag3Start + 2, TeaP1Data.Drag3End, 47.0, 53.0,
-                () => TeaP1Data.P1World(TeaP1Data.LiquidDrag3Target, _missing));
-            AddDrag(timeline, "MT 把手帶到 M+45°", () => Hand, 0, TeaP1Data.Drag3Start, TeaP1Data.Drag3End, 47.0, 53.0,
-                () => TeaP1Data.P1World(TeaP1Data.HandDrag3Target, _missing));
             timeline.At(TeaP1Data.StProvokeHand2At, () => ProvokeOrHint(Hand, 1, "【提示】ST：挑釁活水之手（站在手的內側，順劈朝內打你）。"), "ST 再挑釁活水之手");
             timeline.At(TeaP1Data.FluidSwingAt[2], () => Cleave(Liquid, ActionId.流體擺動, "流體擺動"), "流體擺動（打 MT）");
             timeline.At(TeaP1Data.FluidStrikeAt[1], () => Cleave(Hand, ActionId.流體強襲, "流體強襲"), "流體強襲（打 ST）");
@@ -508,44 +495,6 @@ namespace Simulant.Content.U5a.Presets
                 // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事（普攻不算出招，見資料的 Autos；P1～P4 共用 IncomingAutoAttack）。
                 IncomingAutoAttack(boss, action, target);
             }
-        }
-
-        /// <summary>
-        /// 坦克移動首領〔記錄檔〕：負責的坦克是假隊員（含示範模式的替身）時，照記錄檔的時間直接把首領移到 target
-        /// （假坦克同時走到記錄檔的位置）；練習者自己是那位坦克時，windowStart～windowEnd 這段時間首領會跟著練習者走
-        /// （只有練習者拿著仇恨時才會被拉動），其他時間首領只轉向一仇。
-        /// </summary>
-        private void AddDrag(SimTimeline timeline, string name, Func<SimActor> boss, int tank, double start, double end,
-            double windowStart, double windowEnd, Func<Vector2> target)
-        {
-            timeline.At(start, () =>
-            {
-                if (_defeated || !IsSimulated(tank))
-                    return;
-                var actor = boss();
-                if (!Active(actor))
-                    return;
-                var destination = target();
-                actor.FollowTopEnmity = EnmityFollowMode.Disabled;
-                var speed = Vector2.Distance(actor.Pos, destination) / Math.Max(0.5, end - start);
-                actor.MoveNetworkTo(destination, (byte)Math.Max(10, Math.Min(90, Math.Round(speed * 10))), () =>
-                {
-                    if (!_defeated && Active(actor))
-                        actor.FollowTopEnmity = EnmityFollowMode.FacingOnly;
-                });
-            }, name);
-            timeline.At(windowStart, () =>
-            {
-                if (_defeated || IsSimulated(tank) || !Active(boss()))
-                    return;
-                boss().FollowTopEnmityPulledOnlyBy(actor => !IsDemo && ReferenceEquals(actor, Scene.Party[Self]));
-            }, name + "（練習者拉動的時段開始）");
-            timeline.At(Math.Max(windowEnd, end + 0.5), () =>
-            {
-                if (_defeated || !Active(boss()))
-                    return;
-                boss().FollowTopEnmity = EnmityFollowMode.FacingOnly;
-            }, name + "（結束，首領只轉向一仇）");
         }
 
         /// <summary>
@@ -722,7 +671,7 @@ namespace Simulant.Content.U5a.Presets
                 // 〔記錄檔〕手出現後治療仇恨讓它先打 H1（21.19）、再打 H2（22.16），ST 在 22.3～23.8 挑釁。模擬讓 H1 一仇。
                 hand.SetPartyEnmity(false, 20, 30, 60, 50, 10, 10, 10, 10);
                 hand.Entity.SetNetworkTarget(Scene.Party[2].Entity);
-                hand.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                hand.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 if (Active(Liquid))
                     hand.SetHp(Liquid.Entity.HP);
                 Poll(0.5, () =>
@@ -957,7 +906,7 @@ namespace Simulant.Content.U5a.Presets
         /// 碰到栓塞：栓塞放爆發 482A（全體）並消失〔BossMod〕，團滅級傷害〔攻略：灰機、MR、CGW〕。
         /// 玩家：距離 1.5 米內〔推論〕，責任在碰到的人。活水或手：中心距離在栓塞半徑 1.0〔記錄檔〕加首領半徑以內〔推論〕，責任在那隻首領的仇恨坦克。
         /// 繁中服分支（2026-12-19）：原本只判玩家、而且是全隊易傷加傷害降低，使用者決定「依照正式副本處理」，改成團滅級並加上首領的判定。
-        /// 照記錄檔的走位（MT 在 47.3～51.8 把活水與手帶到 M+45°），栓塞離活水最近約 6.7 米、離手最近約 7.0 米（各種 M 與龍捲組合都算過），不會誤判。
+        /// 依生成時活水的實際位置定向，碰撞也看兩隻首領當下的位置。拉晚或切入內圈仍會撞到。
         /// </summary>
         private bool CheckEmboli()
         {
@@ -1101,6 +1050,8 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-19）：首領傷害，沒開啟時不做事。全程在 P1 結束時也經由 EmbedStop 走到這裡：串接時不關
             // （StopIncomingOnEnd，P2 接著換段落；手動停止時由 TeaFullRun.OnStop 最後關），單獨練習時關閉。
             StopIncomingOnEnd();
+            Hold(Liquid);
+            Hold(Hand);
             base.OnStop();
             // 停止模擬時場地物件由模擬本身回收（同 TeaP4），這裡只放掉參照。
             Array.Clear(_puddles, 0, _puddles.Length);
@@ -1113,7 +1064,11 @@ namespace Simulant.Content.U5a.Presets
         {
             for (var slot = 0; slot < 8; slot++)
             {
-                var path = TeaP1Data.P1Path(slot);
+                // 只改坦克的目的地。走位由 Move 限定為模擬隊員，首領依實際仇恨與位置追擊。
+                var guide = slot == 0 ? Liquid : slot == 1 ? Hand : null;
+                var path = Active(guide)
+                    ? TeaP1Data.TankPath(slot, guide.Entity.HitboxRadius)
+                    : TeaP1Data.P1Path(slot);
                 var nominal = path.Select(P1World).ToArray();
                 var departures = new double[path.Count];
                 var previousAt = 0.0;
