@@ -474,6 +474,17 @@ namespace Simulant.SimReplay
 
         private void Play(ReplayEvent next)
         {
+            // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：練習者本人的出手紀錄照紀錄寫回（時間換成這一場的排程秒數），
+            // 預設判定練習者那一格時（SimScene.LocalPlayerActedBetween）查到的和當時一樣。只是紀錄，不需要替身，也不施放任何東西
+            // （技能本身由 Action 事件讓替身照樣施放）。
+            if (next.Kind == ReplayEventKind.LocalAction)
+            {
+                var local = next.LocalAction;
+                var now = _scheduler.ElapsedSeconds;
+                _entities.LocalPlayerActions.RecordSpan(now, now + Math.Max(0, local.End - local.T), local.ActionId, local.Kind);
+                return;
+            }
+
             var standIn = StandIn();
             if (standIn == null)
                 return;

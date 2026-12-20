@@ -103,6 +103,8 @@ namespace Simulant.Core
                 weaponAttackType = 1;
             entities.ResolveAutoAttack(player, target, action, weaponAttackType);
             SelectJobActions(job)?.OnAutoAttack();
+            // 繁中服分支（2026-12-19，絕亞 P4 靜止命令：〔攻略〕普攻也算動）：記下本機角色的普攻命中。
+            LogLocalPlayerAction((uint)action, LocalPlayerActionKind.AutoAttack);
             return true;
         }
 

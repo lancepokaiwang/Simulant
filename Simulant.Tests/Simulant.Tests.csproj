@@ -83,6 +83,9 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\WingSupportData.cs" Link="Linked\WingSupportData.cs" />
 		<Compile Include="..\Simulant\Game\ActorControlCategory.cs" Link="Linked\ActorControlCategory.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CastPoseHold.cs" Link="Linked\CastPoseHold.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\BehaviorQuietWindow.cs" Link="Linked\BehaviorQuietWindow.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerActionLog.cs" Link="Linked\LocalPlayerActionLog.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerCastTracker.cs" Link="Linked\LocalPlayerCastTracker.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\TransitionData.cs" Link="Linked\TransitionData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\FullRunStart.cs" Link="Linked\FullRunStart.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CameraController.cs" Link="Linked\CameraController.cs" />
@@ -127,6 +130,7 @@
 		<Compile Include="..\Simulant\SimReplay\ReplayAutoPause.cs" Link="Linked\ReplayAutoPause.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayStartQueue.cs" Link="Linked\ReplayStartQueue.cs" />
     <Compile Include="..\Simulant\UI\ReplayTimelineGeometry.cs" Link="Linked\ReplayTimelineGeometry.cs" />
+		<Compile Include="..\Simulant\UI\ZoneReloadRules.cs" Link="Linked\ZoneReloadRules.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayJudgements.cs" Link="Linked\ReplayJudgements.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayEvents.cs" Link="Linked\ReplayEvents.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplaySummary.cs" Link="Linked\ReplaySummary.cs" />

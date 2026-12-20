@@ -60,6 +60,8 @@ namespace Simulant.UI
             // 繁中服分支新增（錯誤回報）：執行日誌的右鍵選單也能開回報視窗。
             logView.BugReportRequested += OpenBugReport;
             presetControl.Bind(_host);
+            // 繁中服分支（2026-12-19）：模擬面板自動重新載入場地時，和「載入區域」按鈕一樣鎖住區域面板（SimulantUI.Territory.cs）。
+            presetControl.BindZoneSwitch(TryBeginAutomaticZoneSwitch, EndAutomaticZoneSwitch);
             UpdateControlStates();
             Disposed += (_, __) => CloseToolWindows();
         }
@@ -304,7 +306,9 @@ namespace Simulant.UI
                     action = presetControl.StartCurrentSession;
                     break;
                 case "stop":
-                    action = StopCurrentSession;
+                    // 繁中服分支（2026-12-19）：聊天指令的停止是使用者的停止，和「停止模擬」按鈕一樣需要時重新載入場地；
+                    // 換區域、解除安裝、關防火牆等清理仍用 StopCurrentSession（不重新載入）。
+                    action = () => presetControl.StopByUser("聊天指令 /e sim stop");
                     break;
                 case "retry":
                     action = presetControl.RetryCurrentSession;

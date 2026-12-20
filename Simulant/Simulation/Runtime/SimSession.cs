@@ -48,8 +48,31 @@ namespace Simulant.Simulation.Runtime
         private long _wipeStartedAt;
 
         public int RandomSeed { get; }
-        /// <summary>繁中服分支（2026-12-19）：這一輪執行的預設實例（介面停止後要讀它的 ReloadZoneAfterStop）。</summary>
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：建立會話時傳入的預設，也就是介面上的那一個（重播時是重播新建的實例），取區域編號、開始階段與名稱用。
+        /// 注意不是執行那一輪的實例：<see cref="Start"/> 會用 <see cref="SimPresetBase.CreateRun"/> 另外建立一個（_run），
+        /// 預設在執行中改的狀態只在那個實例上。要不要停止後重新載入場地，讀 <see cref="ReloadZoneAfterStop"/>。
+        /// </summary>
         internal SimPresetBase Preset => _preset;
+
+        // 繁中服分支（2026-12-19）：清理時從執行實例讀到的 ReloadZoneAfterStop（1＝要求過）。
+        // 原本介面讀 Preset（介面上的模板）的 ReloadZoneAfterStop，模板從來不執行，所以永遠是 false，停止後從來沒有重新載入場地。
+        // 執行實例在清理時就被清掉（_run 設成 null），所以在清理當下記下來；在 Start 重設。
+        private int _reloadZoneAfterStop;
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：這一輪的執行實例要求停止後重新載入場地（<see cref="SimPresetBase.ReloadZoneAfterStop"/>）。
+        /// 清理時記下，之後 _run 被清掉也保留：涵蓋使用者停止、自然結束（FinishTimeline 在排程執行緒上清理）與清理失敗後再停止一次。
+        /// 還沒清理時讀執行實例目前的值。
+        /// </summary>
+        internal bool ReloadZoneAfterStop => Volatile.Read(ref _reloadZoneAfterStop) != 0 ||
+            (Volatile.Read(ref _run)?.ReloadZoneAfterStop ?? false);
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：這一輪開始時的世界序號（<see cref="PluginHost.WorldGeneration"/>）。
+        /// 停止後世界序號還是這個值，代表這一輪之後區域沒有重新載入過，要求的重新載入還沒做。
+        /// </summary>
+        internal int StartedWorld => _environmentWorld;
         public bool IsRunning => _scheduler?.IsRunning == true;
         private int _exerciseCompleted;
         /// <summary>本輪練習已演完（預設呼叫了完成通知）。</summary>
@@ -119,6 +142,9 @@ namespace Simulant.Simulation.Runtime
                 WaitUntil(RestartNotBefore);
                 _wipeStartedAt = 0;
                 RestoreDeadPlayer();
+                // 繁中服分支（2026-12-19）：上一輪（同一個會話再開始時）記下的重新載入要求不帶到這一輪。
+                // 介面每次都建新的會話，這裡是防禦性的；放在上面的 StopCore 之後，它清理上一輪時記下的值才會被清掉。
+                Volatile.Write(ref _reloadZoneAfterStop, 0);
 
                 _scheduler = new SimScheduler(HandleFailure, () => Interrupt(cancelCasts: false));
                 AttachNodeTrace(_scheduler);
@@ -635,6 +661,8 @@ namespace Simulant.Simulation.Runtime
                 var run = Interlocked.Exchange(ref _run, null);
                 if (run != null)
                 {
+                    // 繁中服分支（2026-12-19）：在 run.Stop() 之前記下執行實例要不要停止後重新載入場地（見 ReloadZoneAfterStop）。
+                    RecordReloadZoneAfterStop(run);
                     try
                     {
                         run.Stop();
@@ -677,6 +705,20 @@ namespace Simulant.Simulation.Runtime
                         _host.LogError("清理模擬場地標點失敗，已保留清理責任，請再次停止模擬重試：" + ex);
                     }
                 }
+            }
+        }
+
+        /// <summary>繁中服分支（2026-12-19）：清理時從執行實例讀 ReloadZoneAfterStop 並記下；讀取失敗只警告，不影響清理。</summary>
+        private void RecordReloadZoneAfterStop(SimPresetBase run)
+        {
+            try
+            {
+                if (run.ReloadZoneAfterStop)
+                    Volatile.Write(ref _reloadZoneAfterStop, 1);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("讀取預設是否要在停止後重新載入場地失敗：" + error.Message);
             }
         }
 

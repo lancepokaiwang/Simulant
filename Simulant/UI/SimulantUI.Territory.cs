@@ -354,6 +354,35 @@ namespace Simulant.UI
             }
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：模擬面板自動重新載入場地（停止後、下一輪開始前，見 PresetControl.ReloadZoneAsync）開始時呼叫。
+        /// 和「載入區域」按鈕一樣設定 _switchingTerritory：期間不能再按「載入區域」、換階段（會取消進行中的進入階段）或開始模擬。
+        /// 已經在切換區域時傳回 false，呼叫端不重新載入。
+        /// </summary>
+        private bool TryBeginAutomaticZoneSwitch()
+        {
+            if (_switchingTerritory)
+                return false;
+
+            _switchingTerritory = true;
+            try
+            {
+                UpdateControlStates();
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("重新載入場地前更新介面失敗：" + error.Message);
+            }
+            return true;
+        }
+
+        /// <summary>繁中服分支（2026-12-19）：自動重新載入場地結束（不論成功與否），解鎖區域面板並更新控制項狀態。</summary>
+        private void EndAutomaticZoneSwitch()
+        {
+            _switchingTerritory = false;
+            UpdateControlStates();
+        }
+
         private void btnSimExit_Click(object sender, EventArgs e)
         {
             _host.ZoneService.CancelPendingPhase();
