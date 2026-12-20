@@ -256,9 +256,17 @@ namespace Simulant.Content.U5a.Data
         internal const double DollTargetableAt = 34.52;
         internal static readonly double[] DollCompass = { 337.5, 247.5, 157.5, 67.5 };
         internal const float DollRadius = 7;
-        /// <summary>污染蒸氣（人偶的圓形，半徑 8＋人偶半徑 0.8），給光性爆雷 4.96 秒。</summary>
+        /// <summary>污染蒸氣（人偶的圓形，半徑 8＋人偶半徑 0.8），給光性爆雷 1 層、4.96 秒。</summary>
         internal static readonly double[] VaporAt = { 39.62, 50.25, 60.88 };
         internal const float VaporStatusSeconds = 4.96f;
+        /// <summary>
+        /// 光性爆雷的層數（狀態參數）。
+        /// 繁中服分支（2026-12-19，使用者回報光性爆雷的圖示不對）：原本沒給參數（0），客戶端顯示成寫著「STAS／STAC」的預留圖示。
+        /// 〔記錄檔〕26 行的層數欄都是 01；38 行的狀態清單寫成 0102C2（參數 1）；37 行的狀態項後面的層數欄也是 01。
+        /// 〔遊戲資料〕Status 0x2C2 的 MaxStacks 是 4，圖示 218121～218124 對應 1～4 層，218120 是預留圖示。
+        /// 「圖示＝Icon＋層數−1」是〔推論〕：給 0 層剛好落在 218120；U7a 血印給 0 時的錯誤圖示（217585−1）也是同一張預留圖。
+        /// </summary>
+        internal const ushort VaporStatusStacks = 1;
 
         internal const double HandOfPainCastAt = 39.75;
         internal const float HandOfPainCast = 2.7f;
@@ -494,7 +502,10 @@ namespace Simulant.Content.U5a.Data
         internal const uint TeleportAnimation = 0x1E43;
         /// <summary>阿爾法之劍（打奇數號）。</summary>
         internal static readonly double[] SwordAt = { 9.51, 14.14, 18.78, 23.41 };
-        /// <summary>超級摧毀者衝擊（打偶數號）；前 0.04 秒巡航驅逐者轉向偶數號，0.55 秒後消失。</summary>
+        /// <summary>
+        /// 超級摧毀者衝擊（打偶數號）；前 0.04 秒巡航驅逐者用 ActorSetPos 原地瞬間轉向偶數號（〔記錄檔〕271，位置不變），0.55 秒後消失。
+        /// 繁中服分支（2026-12-19）：原本寫「轉向」，做法是 ActorMove 內插轉身，衝刺會走成弧線；改成瞬間轉向，註解一起改。
+        /// </summary>
         internal static readonly double[] BlasstyAt = { 10.98, 15.61, 20.25, 24.88 };
         internal const double BlasstyTurnLead = 0.04;
         internal const double HideAfterBlassty = 0.55;

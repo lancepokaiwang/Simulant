@@ -882,7 +882,7 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 污染蒸氣（四隻人偶的圓形，半徑 8.8）：〔記錄檔〕每場都有 1～3 人被打到（傷害 0～2.4k），沒有後續效果，不算失誤；
-        /// 打到的人附加光性爆雷 4.96 秒，身上有易傷時陣亡（規則 2）。
+        /// 打到的人附加光性爆雷 1 層、4.96 秒，身上有易傷時陣亡（規則 2）。
         /// 繁中服分支（2026-12-18，使用者決定照攻略）：同一次被兩隻以上人偶的圈打到、或身上還有光性爆雷又被打到，光性爆雷疊到 2 層，
         /// 以那個人為中心發動污染蒸氣（481F，Exhaust），範圍內的人全部陣亡〔攻略：灰機、CGW；FF Logs 7.3 的戰報裡 481F 一次死 1～8 人〕。
         /// 範圍取技能表，取不到用 8.8 米〔推論：同人偶的污染蒸氣〕；有無敵的人不死。
@@ -906,8 +906,11 @@ namespace Simulant.Content.U5a.Presets
             }
             var exhausted = count.Keys.Where(slot => count[slot] >= 2 || HasStatus(slot, StatusId.光性爆雷)).OrderBy(slot => slot).ToArray();
             // 繁中服分支（2026-12-19）：首領傷害扣被打到、判定後還活著的人（光性爆雷疊到 2 層的人由下面的爆炸處理，不扣），沒勾選時行為不變。
+            // 繁中服分支（2026-12-19，使用者回報圖示不對）：光性爆雷是層數型狀態，要給層數 1（TeaP1Data.VaporStatusStacks），給 0 客戶端會顯示預留圖示。
+            // 判定（上面的 HasStatus）只看有沒有這個狀態，和層數無關。
             JudgeHits(count.Keys.Except(exhausted).OrderBy(slot => slot), slot => Hit(slot, "污染蒸氣", Doll(0), null, water: false),
-                slot => true, slot => Status(slot, StatusId.光性爆雷, TeaP1Data.VaporStatusSeconds, Doll(0)), ActionId.污染蒸氣, Doll(0));
+                slot => true, slot => Status(slot, StatusId.光性爆雷, TeaP1Data.VaporStatusSeconds, Doll(0), TeaP1Data.VaporStatusStacks),
+                ActionId.污染蒸氣, Doll(0));
             foreach (var slot in exhausted)
                 Exhaust(slot, count[slot]);
         }
@@ -1327,13 +1330,26 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
+        /// <summary>
+        /// 超級摧毀者衝擊前 0.04 秒（TeaP1Data.BlasstyTurnLead），巡航驅逐者原地瞬間轉向偶數號。
+        /// 繁中服分支（2026-12-19，使用者回報 2／4／6 號的超級摧毀者衝擊不是直線衝刺）：原本用 FaceNetwork（ActorMove 轉向），
+        /// 客戶端要約 0.4～0.5 秒才轉完；衝刺是 4B4F 動作（mon_sp002）本身的位移、方向跟著模型當下的面向，所以衝刺途中一路轉、走成弧線。
+        /// 〔記錄檔〕實戰在出招前約 0.044 秒用 271（ActorSetPos）把面向直接設成出招方向，位置不變，整段沒有 270（ActorMove）。
+        /// 改成 ActorSetPos 瞬間轉向（同 TeaP3 的 CC 超級摧毀者衝擊，Turn）。判定用的面向（EvenHeading）不變。
+        /// </summary>
         private void FaceEven(int pair)
         {
             var cruiser = CruiseChaser;
             if (!Active(cruiser))
                 return;
-            cruiser.FaceNetwork(EvenHeading(pair));
+            TurnInstantly(cruiser, EvenHeading(pair));
         }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-19）：原地瞬間轉向（ActorSetPos，位置不變），客戶端立刻套用面向，不像 ActorMove 會內插轉身。
+        /// 限制器減檔期間巡航驅逐者沒有移動或仇恨跟隨，不需要像 FaceNetwork 那樣先 StopMoving。
+        /// </summary>
+        private static void TurnInstantly(SimActor actor, float heading) => actor.ActorSetPos(actor.Pos3D, heading);
 
         private float EvenHeading(int pair)
         {
@@ -1355,7 +1371,9 @@ namespace Simulant.Content.U5a.Presets
             var heading = Vector2.Distance(target, _cruiserPoint) < 1
                 ? TeaP1Data.OutwardHeading(TeaP1Data.CompassOf(_cruiserPoint))
                 : TeaP1Data.HeadingTo(_cruiserPoint, target);
-            cruiser.FaceNetwork(heading);
+            // 繁中服分支（2026-12-19）：原本用 FaceNetwork（ActorMove，客戶端內插轉身），改成瞬間轉向，和超級摧毀者衝擊的 FaceEven 一致，
+            // 避免揮刀時模型還在慢慢轉。〔記錄檔〕每次 4834 前約 0.045 秒同樣有一筆 271（ActorSetPos），這裡在出招同一刻轉向（同 TeaP3 的 CC）。
+            TurnInstantly(cruiser, heading);
             var hitbox = cruiser.Entity.HitboxRadius;
             var area = AreaOf(ActionId.阿爾法之劍_4834, hitbox, 90, ActionArea.Cone(25 + hitbox, 90));
             NumberHit(cruiser, ActionId.阿爾法之劍_4834, "阿爾法之劍", number, area, heading);
