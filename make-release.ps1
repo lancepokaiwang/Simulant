@@ -79,7 +79,7 @@ try {
     $links = [regex]::Matches([IO.File]::ReadAllText($manual), '(?m)^\| \[[^\]]+\]\(使用說明/(\d{2}-[^/\\:()\r\n]+\.md)\)')
     if ($links.Count -eq 0) { throw '使用說明目錄沒有列出任何章節。' }
     foreach ($link in $links) {
-        $chapter = Join-Path $PSScriptRoot ('docs\使用說明\' + $link.Groups[1].Value)
+        $chapter = Join-Path $PSScriptRoot ('docs\使用說明\' + $link.Groups[1].Value.Replace('%20', ' '))
         Copy-Item -LiteralPath $chapter -Destination $pages
     }
 
