@@ -14,6 +14,11 @@ namespace Simulant.Content.U7a.Data
         internal const double LineCastAt = 0.0;
         /// <summary>直線讀條列顯示的秒數。</summary>
         internal const float LineCastDuration = 7.7f;
+        // 繁中 ACT：火直線與擊退同時起讀，顯示的讀條不包含命中前的停頓。
+        internal const double FireCastAt = 6.032;
+        internal const float BlastburnCast = 9.7f;
+        internal const float BurnoutCast = 9.4f;
+        internal const float HaloCast = 7.7f;
         /// <summary>兩名玩家被連線（同時光輪出現）。</summary>
         internal const double TetherAt = 7.98;
         /// <summary>雷直線結算。</summary>

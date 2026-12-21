@@ -178,7 +178,12 @@ namespace Simulant.Content.U7a.Presets
                     Scene.Party[holder].SetStatus(StatusId.连锁爆印, (float)(4 + BurnMarkAt), 0, Boss);
             }, "絕命戰士仇恨與連鎖爆印");
             if (!Embedded)
+            {
                 ScheduleAtOrNow(-3, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
+                // 完整流程由 P1Full 排臺詞，單案才在此播放。
+                ScheduleAtOrNow(P1Schedule.UtopianLineAt - P1Schedule.UtopianSkyAt,
+                    () => Scene.ShowDialogue(Self, 1, FatebreakerName, Boss), "樂園絕技臺詞");
+            }
             foreach (var time in new[] { -3.9, -2.0, 0.0 })
             {
                 ScheduleAtOrNow(time, () =>
@@ -216,6 +221,12 @@ namespace Simulant.Content.U7a.Presets
                 .At(ResolveAt + TransitionData.UtopianSkyVanishDelay, () => Play(Boss, TransitionData.UtopianSkyVanishTimeline),
                     "絕命戰士維持離場（推論）")
                 .At(ImagesAppearAt, () => _fogActive = true, "霧中分身開始依距離顯示")
+                .At(UtopianSkyData.LineCastAt, () =>
+                {
+                    for (var i = 0; i < 3; i++)
+                        CastFromWithSelfEffect(Scene.PlaceHelper(LineHelperStart + 3 + i, Center, 0),
+                            ActionId.爆破领域_读条, UtopianSkyData.LineCastDuration);
+                }, "爆破領域三個輔助施法者讀條")
                 .At(ArmsRaisedAt, () =>
                 {
                     _armsRaised = true;

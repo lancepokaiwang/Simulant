@@ -103,7 +103,7 @@ namespace Simulant.Tests
             var p1 = FruDamageData.P1;
             double LeftAt(double time, double share)
                 => p1.MaxHp - (FruDamageShare.Total(p1, time) - FruDamageShare.Direct(p1, 1, time)) - share * FruDamageShare.Direct(p1, 1, p1.LogEndsAt);
-            var enrageEnds = P1Schedule.EnrageAt + P1Schedule.EnrageCast;
+            var enrageEnds = P1Schedule.EnrageHitAt;
             Assert.True(LeftAt(enrageEnds, 0.95) <= 0);
             Assert.True(LeftAt(p1.LogEndsAt, 0.95) > 0);
             // 太少還是打不倒：ST 只打到六成。

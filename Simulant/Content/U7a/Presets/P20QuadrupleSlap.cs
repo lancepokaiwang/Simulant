@@ -20,8 +20,8 @@ namespace Simulant.Content.U7a.Presets
     }
 
     // 繁中服移植時新增。原作者沒有這段機制的預設；資料取自 BossMod FRUStates.P2QuadrupleSlap、FRU.cs、FRUEnums.cs：
-    // 第一擊對仇恨第一位讀條 5 秒（附加易傷），1.7 秒後第二擊讀條 2.5 秒，兩擊相隔 4.1 秒。
-    // cactbot 記錄第一擊會附加狀態 0x1042，但持續時間查不到，本預設不附加狀態，改為同一人吃兩擊時提示。
+    // 繁中 ACT：第一擊對仇恨第一位讀條 4.7 秒（命中附加易傷），6.61 秒時第二擊讀條 2.2 秒。
+    // 第一擊附加 15 秒物理受傷加重（0x1042）。
     [PhaseSelectionOrder(2.0)]
     internal sealed class P20四剑斩 : U7aPreset
     {
@@ -30,7 +30,7 @@ namespace Simulant.Content.U7a.Presets
         public override string Author => "Claude（依 BossMod、cactbot 資料）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 9);
         public override string Description => "繁中服移植時新增，沒有實戰回放可對照。\n\n" +
-            "兩段式死刑：第一擊讀條 5 秒並附加易傷，4.1 秒後第二擊。兩擊之間要換坦，或由同一人開無敵吃兩擊。\n\n" +
+            "兩段式死刑：第一擊讀條 4.7 秒，第二擊讀條 2.2 秒，兩次命中相隔約 4.1 秒。兩擊之間要換坦，或由同一人開無敵吃兩擊。\n\n" +
             "處理方式（選項）：「MT 無敵單吃」時模擬的 MT 在第一擊前開無敵、兩擊都自己吃（繁中打法通常這樣）；「換 T」時隊友坦克在第一擊後自動挑釁，你是副坦時要自己挑釁。\n" +
             "同一人吃兩擊時只會提示，不會判定死亡（易傷狀態的持續時間查不到，沒有模擬）。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -66,11 +66,9 @@ namespace Simulant.Content.U7a.Presets
             tank.SetStatus(invulnerable.Status, 10, 0, tank);
         }
 
-        private const float FirstCast = 5;
+        private const double FirstHitAt = P2Schedule.FirstSlapHitAt;
         // 繁中服分支（2026-12-15）：〔FF Logs〕四劍斬第一擊給坦克的物理受傷加重（4162）持續 15 秒。
         private const float SlapVulnerabilitySeconds = 15;
-        private const double SecondCastAt = FirstCast + 1.7;
-        private const float SecondCast = 2.5f;
         private SimActor _firstTarget;
         // 繁中服分支：兩擊各自在讀條開始時鎖定目標，結算打同一人（見 U7aPreset.LockedCastTarget）。
         private SimActor _firstCastTarget, _secondCastTarget;
@@ -103,15 +101,15 @@ namespace Simulant.Content.U7a.Presets
                 .At(0, () =>
                 {
                     _firstCastTarget = TopEnmity();
-                    Scene.Shiva.Cast(ActionId.四剑斩_第一击, target: _firstCastTarget, castTime: FirstCast, executeOnFinish: false);
+                    Scene.Shiva.Cast(ActionId.四剑斩_第一击, target: _firstCastTarget, castTime: P2Schedule.FirstSlapCast, executeOnFinish: false);
                     ShowHeadMarker(_firstCastTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕第一擊讀條開始時死刑標記（第二擊紀錄沒有）
                 }, "四劍斬第一擊讀條")
-                .At(FirstCast - 1.5, () =>
+                .At(FirstHitAt - 1.5, () =>
                 {
                     if (Handling == QuadrupleSlapHandling.MtInvulnerable)
                         UseInvulnerability();
                 }, "MT 開無敵")
-                .At(FirstCast, () =>
+                .At(FirstHitAt, () =>
                 {
                     _firstTarget = LockedCastTarget(_firstCastTarget, TopEnmity);
                     Scene.Shiva.ExecuteActionEffect(ActionId.四剑斩_第一击, _firstTarget, null, null, 1, 0.6f);
@@ -121,7 +119,7 @@ namespace Simulant.Content.U7a.Presets
                     if (IncomingActive)
                         _firstTarget.SetStatus(StatusId.物理受伤加重_四剑斩, SlapVulnerabilitySeconds, 0, Scene.Shiva);
                 }, "四劍斬第一擊")
-                .At(FirstCast + 0.5, () =>
+                .At(FirstHitAt + 0.5, () =>
                 {
                     if (Handling == QuadrupleSlapHandling.MtInvulnerable)
                         return;
@@ -133,12 +131,12 @@ namespace Simulant.Content.U7a.Presets
                             Scene.EntityManager.UsePartyEnmityAction(tank, true, Scene.Shiva);
                     }
                 }, "隊友坦克挑釁")
-                .At(SecondCastAt, () =>
+                .At(P2Schedule.SecondSlapAt, () =>
                 {
                     _secondCastTarget = TopEnmity();
-                    Scene.Shiva.Cast(ActionId.四剑斩_第二击, target: _secondCastTarget, castTime: SecondCast, executeOnFinish: false);
+                    Scene.Shiva.Cast(ActionId.四剑斩_第二击, target: _secondCastTarget, castTime: P2Schedule.SecondSlapCast, executeOnFinish: false);
                 }, "四劍斬第二擊讀條")
-                .At(SecondCastAt + SecondCast, () =>
+                .At(P2Schedule.SecondSlapHitAt, () =>
                 {
                     var target = LockedCastTarget(_secondCastTarget, TopEnmity);
                     Scene.Shiva.ExecuteActionEffect(ActionId.四剑斩_第二击, target, null, null, 1, 0.6f);
@@ -147,6 +145,6 @@ namespace Simulant.Content.U7a.Presets
                     if (ReferenceEquals(target, _firstTarget) && !InvulnerabilityStatuses.Any(status => target.Entity.HasStatus(status)))
                         _host.LogSim("四劍斬兩擊都打在同一人身上：實戰需要無敵，否則會因易傷死亡。");
                 }, "四劍斬第二擊")
-                .At(SecondCastAt + SecondCast + 2, Complete, "四劍斬結束");
+                .At(P2Schedule.SecondSlapHitAt + 2, Complete, "四劍斬結束");
     }
 }

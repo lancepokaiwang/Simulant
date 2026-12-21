@@ -242,16 +242,16 @@ namespace Simulant.Content.U7a.Presets
         protected const uint FatebreakerJump = 0x9CED;
 
         /// <summary>
-        /// 首領用跳躍技能回到固定位置（實戰的「回到場中」）：先放技能演出，0.7 秒後落地。heading：0 南、π/2 東、π 北。
+        /// 首領用跳躍技能回到固定位置（實戰的「回到場中」）：先放技能演出，預設 0.7 秒後更新位置。heading：0 南、π/2 東、π 北。
         /// 做法同原作者時間結晶的 AddJump（技能演出後 0.58～0.77 秒落地）。
         /// </summary>
-        protected void JumpBoss(SimActor boss, uint action, Vector2 position, float heading, Action landed = null)
+        protected void JumpBoss(SimActor boss, uint action, Vector2 position, float heading, Action landed = null, double positionDelay = 0.7)
         {
             if (boss == null || !boss.IsActive)
                 return;
             boss.StopCasting();
             boss.ExecuteActionEffectAt(action, new Vector3(position, 0), heading, 1.1f);
-            Scheduler.ScheduleAfter(0.7, () =>
+            Scheduler.ScheduleAfter(positionDelay, () =>
             {
                 if (!boss.IsActive)
                     return;

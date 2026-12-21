@@ -46,7 +46,7 @@ namespace Simulant.Content.U7a.Presets
         public override string Author => "Claude（依 BossMod 資料與攻略圖）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 9);
         public override PhaseData Phase => Scene.P1;
-        public override string Description => "繁中服移植時新增，沒有實戰回放可對照，演出細節可能與實戰有出入。\n\n" +
+        public override string Description => "火、雷燃爆與光輪讀條已依繁中服紀錄校正。\n\n" +
             "先是中央分身的暴風破：四發扇形連發，規則與開場相同（站位 MT 北、ST 南、H1 西、H2 東、D1 西南、D2 東南、D3 西北、D4 東北）。" +
             "第一發後不久光輪召喚開始讀條、光輪出現；第四發躲完後 MT 組到 A 點、ST 組到 C 點。\n\n" +
             "光輪分成兩組：北、西北、西、西南一組，東北、東、東南、南一組，一組火一組雷，哪組是火每次可能不同。讀條為火就是火光輪擴大，讀條為雷就是雷光輪擴大，站到沒有擴大的那一側。\n\n" +
@@ -292,7 +292,8 @@ namespace Simulant.Content.U7a.Presets
                 var halo = _halos[i];
                 if (show)
                 {
-                    halo.ActorSetPos(new Vector3(HaloPosition(i), 0), 0);
+                    var position = HaloPosition(i);
+                    halo.ActorSetPos(new Vector3(position, 0), (float)position.HeadingTo(Center));
                     halo.EnableDraw();
                 }
                 else
@@ -359,8 +360,8 @@ namespace Simulant.Content.U7a.Presets
 
         private SimTimeline BuildTurnOfHeavens()
         {
-            var north = _images[1];
-            var south = _images[2];
+            var west = _images[1];
+            var north = _images[2];
             return new SimTimeline()
                 .At(0, () =>
                 {
@@ -388,24 +389,26 @@ namespace Simulant.Content.U7a.Presets
                 }, "光輪與火連線出現，連線分身讀罪壤刺")
                 .At(LineCastAt, () =>
                 {
-                    CastFrom(north, ActionId.光轮召唤_燃烧击雷, LineCastDuration);
-                    CastFrom(Scene.PlaceHelper(BurnoutHelper, north.Pos, north.Heading), ActionId.光轮召唤_雷燃爆, (float)(BurnoutAt - LineCastAt), north.Heading);
+                    CastFrom(west, ActionId.光轮召唤_燃烧击雷, LineCastDuration);
+                    CastFrom(Scene.PlaceHelper(BurnoutHelper, west.Pos, west.Heading), ActionId.光轮召唤_雷燃爆, TurnOfHeavensData.BurnoutCast, west.Heading);
                 }, "雷直線讀條")
-                .At(LightningLineAt, () => Scene.Run(Line("雷直線", ActionId.光轮召唤_燃烧击雷, north, 10)), "雷直線結算")
-                .At(BurnoutAt, () => Scene.Run(Avoid("雷直線擴寬", ActionId.光轮召唤_雷燃爆, north.Pos, BurnoutHelper,
-                    ActionArea.Rectangle(80, 20), north.Heading, MechanicFailureSeverity.Fatal)), "雷直線擴寬結算")
+                .At(LightningLineAt, () => Scene.Run(Line("雷直線", ActionId.光轮召唤_燃烧击雷, west, 10)), "雷直線結算")
+                .At(BurnoutAt, () => Scene.Run(Avoid("雷直線擴寬", ActionId.光轮召唤_雷燃爆, west.Pos, BurnoutHelper,
+                    ActionArea.Rectangle(80, 20), west.Heading, MechanicFailureSeverity.Fatal)), "雷直線擴寬結算")
                 .At(BurnoutAt + 0.1, () => MoveAll(slot => Spot(LanePosition(slot, InnerWait), 0.6f),
                     T + FireLineAt - 0.8, T + FireLineAt + 0.1, urgent: true), "TH 往偏北、DPS 往偏南的安全側，靠在中線旁等火直線")
-                .At(HaloCastAt - LineCastDuration + (FireLineAt - HaloCastAt), () =>
+                .At(TurnOfHeavensData.FireCastAt, () =>
                 {
-                    CastFrom(south, ActionId.光轮召唤_燃烧击火, LineCastDuration);
+                    CastFrom(north, ActionId.光轮召唤_燃烧击火, LineCastDuration);
+                    CastFrom(Scene.PlaceHelper(BlastburnHelper, north.Pos, north.Heading), ActionId.光轮召唤_火燃爆,
+                        TurnOfHeavensData.BlastburnCast, north.Heading);
                 }, "火直線讀條")
                 .At(HaloCastAt, StartHalos, "光輪爆炸讀條")
-                .At(FireLineAt, () => Scene.Run(Line("火直線", ActionId.光轮召唤_燃烧击火, south, 10)), "火直線結算")
+                .At(FireLineAt, () => Scene.Run(Line("火直線", ActionId.光轮召唤_燃烧击火, north, 10)), "火直線結算")
                 .At(FireLineAt + 0.1, () => MoveAll(slot => Spot(LanePosition(slot, KnockbackWait), 0.4f),
                     T + KnockbackAt - 0.4, T + KnockbackAt + 0.05, urgent: true), "穿進場中準備擊退")
                 .At(KnockbackAt, () => SidewaysKnockback.Resolve(this, BlastburnHelper, ActionId.光轮召唤_火燃爆, 0, KnockbackDistance,
-                    ignoreImmunity: false), "向兩側擊退")
+                    ignoreImmunity: false, effectOrigin: north.Pos), "向兩側擊退")
                 .At(KnockbackAt + 0.05, () => MoveAll(slot => Spot(LanePosition(slot, StackDistance), 0.5f),
                     T + KnockbackAt + 2.6, T + StacksAt + 0.2, urgent: true), "擊退中持續往場中走，回到中線旁準備分攤")
                 .At(HalosAt, ResolveHalos, "光輪爆炸")
@@ -451,7 +454,7 @@ namespace Simulant.Content.U7a.Presets
             for (var i = 0; i < 8; i++)
             {
                 var action = Expands(i) ? ActionId.光轮召唤_光炎大 : ActionId.光轮召唤_光炎小;
-                CastFrom(_halos[i], action, (float)(HalosAt - HaloCastAt));
+                CastFrom(_halos[i], action, TurnOfHeavensData.HaloCast);
             }
         }
 
@@ -465,7 +468,7 @@ namespace Simulant.Content.U7a.Presets
                 var halo = _halos[i];
                 var circle = Avoid(large ? "擴大的光輪" : "光輪", action, HaloPosition(i), null, ActionArea.Circle(large ? 10 : 5), 0,
                     MechanicFailureSeverity.Fatal);
-                circle.Visual = result => halo.ExecuteActionEffect(action, halo, 0, result.HitActors, 1, 0.6f);
+                circle.Visual = result => halo.ExecuteActionEffect(action, halo, halo.Heading, result.HitActors, 1, 0.6f);
                 halos.Add(circle);
             }
             Scene.Run(halos);

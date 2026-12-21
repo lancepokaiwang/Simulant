@@ -9,6 +9,24 @@ namespace Simulant.Content.U7a.Data
     /// </summary>
     internal static class ExplosionData
     {
+        // 繁中 ACT：火、雷各有一組塔讀條及未踩滿的爆炸。雷四人塔由本機 Action 表補齊。
+        internal static uint TowerActionId(bool fire, int count, bool filled = true)
+        {
+            if (count < 1 || count > 4)
+                throw new System.ArgumentOutOfRangeException(nameof(count));
+            if (!filled)
+                return fire ? 40132u : 40136u;
+            switch (count)
+            {
+                case 1: return fire ? 40131u : 40135u;
+                case 2: return fire ? 40122u : 40125u;
+                case 3: return fire ? 40123u : 40126u;
+                default: return fire ? 40124u : 40127u;
+            }
+        }
+
+        internal static float WideCast(bool fire) => fire ? 8.2f : 7.9f;
+
         // ── 時間 ──〔FFLogs〕（連鎖爆印銘刻 125.571 開始讀條；135.59 塔出現、首領開始讀燃燒擊）
         /// <summary>連鎖爆印銘刻的讀條秒數。</summary>
         internal const float TankbusterCast = 5;

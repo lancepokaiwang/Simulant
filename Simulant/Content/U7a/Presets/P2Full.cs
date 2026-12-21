@@ -26,7 +26,7 @@ namespace Simulant.Content.U7a.Presets
     //   絕對零度：全體傷害 390.1 對應該預設的 10.9 秒 → 179.2
     // 2026-12-12 改用一份公開通關紀錄（FF Logs）的實測值，零點以四劍斬開始讀條往前 10.3 秒推得（同 cactbot 的定義），
     // 每個值是該段第一個讀條開始的時間：鏡中顯影 25.94、鏡中奇遇 90.10、光之失控 127.92、絕對零度 179.35。
-    // 和上面 cactbot 推得的值相差 0.1～0.2 秒。四劍斬第二擊 16.93（該預設是 10.3＋6.7＝17.0）沒有改。
+    // 和上面 cactbot 推得的值相差 0.1～0.2 秒。四劍斬第二擊改依繁中 ACT，起讀為 10.3＋6.61＝16.91。
     // 各預設自己的開場動作（首領跳躍、仇恨、普攻）排在各自起點之前，換算後和時間軸上的「跳到南側 224.5」「回場中 326.4」相符。
     //
     // 首領的空檔（繁中服分支 2026-12-14）：〔FF Logs〕9 場公開紀錄裡，P2 冰巫女只有鏡中奇遇兩次拉怪
@@ -45,7 +45,7 @@ namespace Simulant.Content.U7a.Presets
         public override string Name => "P2 完整";
         public override string Author => "Claude（串接現有預設）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 11);
-        public override string Description => "繁中版新增，沒有實戰記錄檔可對照。\n\n" +
+        public override string Description => "四劍斬與鑽石星塵已依繁中服實戰紀錄校正。\n\n" +
             "依實戰順序連續演出：四劍斬 → 鑽石星塵＋神聖射線 → 鏡中奇遇＋強放逐 → 光之失控＋強放逐＋光之波動 → 絕對零度～永久冰晶，全長約 4 分 17 秒。\n" +
             "各段的細節與單獨練習時相同，隨機的部分一律隨機。不計算血量；最後的永久冰晶階段時間到就結束。\n" +
             "各段的起點取自公開的時間軸；段落之間隊員走到下一段起始站位的時機是自訂的。";
@@ -66,7 +66,7 @@ namespace Simulant.Content.U7a.Presets
         [SimOption(IsOptional = true)] public bool JpStyle { get; set; } = true;
         [SimOption(IsOptional = true)] public QuadrupleSlapHandling SlapHandling { get; set; } = QuadrupleSlapHandling.MtInvulnerable;
 
-        private const double SlapAt = 10.3;
+        private const double SlapAt = P2Schedule.SlapAt;
         private const double DiamondDustAt = 25.94;
         // 神聖射線開始讀條（見 P2Schedule.TakeBackAfterDiamondDust），不模擬退避〔自訂〕。
         private const double TakeBackAt = DiamondDustAt + P2Schedule.TakeBackAfterDiamondDust;
@@ -293,8 +293,8 @@ namespace Simulant.Content.U7a.Presets
                 _host.LogSim("P2 完整：永久冰晶階段結束，本輪到此為止。");
                 Complete();
             }, "P2 完整結束");
-            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。
-            InferredLine(timeline, TargetableAt + 0.5, 3, UsurperName, "冰巫女出現：竟然企圖擾亂這份寂靜");
+            // 繁中 ACT：首次四劍斬前 6.254 秒。
+            timeline.At(P2Schedule.EntranceLineAt, () => Scene.ShowDialogue(Self, 3, UsurperName, Scene.Shiva), "冰巫女出現：竟然企圖擾亂這份寂靜");
             // 4 號由原作者排在鑽石星塵冰光形態交換時（P21钻石星尘.SwapArmor，閃光護甲附加的那一刻），和灰機 wiki 的「發動閃光護甲」一致，這裡不重複。
             return timeline;
         }

@@ -28,7 +28,7 @@ namespace Simulant.Content.U7a.Presets
 
     // 繁中服移植時新增。原作者沒有這段機制的預設，沒有實戰回放可對照。
     // 有資料依據的部分（BossMod FRUStates.P1PowderMarkTrailExplosions、P1Explosion.cs、P1PowderMarkTrail.cs、FRUEnums.cs）：
-    //   連鎖爆印銘刻讀條 5 秒；5.1 秒後出現三座塔（半徑 4，讀條 10.5 秒），同在東側或西側，由北到南；
+    //   連鎖爆印銘刻讀條 4.7 秒，約 5 秒命中。再約 5 秒出現三座塔（半徑 4，讀條 10.2 秒），同在東側或西側，由北到南；
     //   人數組合為 2-2-2、1-2-3、1-1-4；塔出現時首領讀條燃燒擊 6.5 秒（寬 10），2 秒後雷擴寬為 20 或火向兩側擊退 15；
     //   再 2 秒後塔結算，0.5 秒後爆印引爆（仇恨第一位與最近的一人，半徑 10）。
     // 依使用者說明：塔離中線的距離約等於被擊退後的位置；H1、H2、D1 固定踩北、中、南塔，D2、D3、D4 由北到南補剩下的人數；
@@ -41,7 +41,7 @@ namespace Simulant.Content.U7a.Presets
         public override string Author => "Claude（依 BossMod 資料與使用者說明）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 9);
         public override PhaseData Phase => Scene.P1;
-        public override string Description => "繁中服移植時新增，沒有實戰回放可對照，塔的位置依攻略影片截圖估算。\n\n" +
+        public override string Description => "塔的位置與火、雷技能已依繁中服紀錄核對。\n\n" +
             "連鎖爆印銘刻之後，東側或西側出現北、中、南三座塔，總共需要 6 人（2-2-2、1-2-3 或 1-1-4）。" +
             "H1、H2、D1 固定踩北、中、南塔，D2、D3、D4 由北到南補剩下的人數。坦克到沒有塔的那一側，MT 北、ST 南，處理爆印。\n\n" +
             "同時首領沿南北中線放直線：雷會擴寬，直接進塔即可；火會向兩側擊退（無法防擊退），" +
@@ -173,7 +173,11 @@ namespace Simulant.Content.U7a.Presets
         private SimActor TopEnmity() => Boss.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
         private SimActor _tankbusterTarget;
 
-        private static ActionId TowerAction(int count)
+        private ActionId TowerAction(int count, bool filled = true)
+            => (ActionId)ExplosionData.TowerActionId(_fire, count, filled);
+
+        // 既有傷害樣本按塔人數取值，與顯示的火／雷動作分開。
+        private static ActionId TowerDamageAction(int count)
             => count == 1 ? ActionId.踩塔_爆炸1 : count == 2 ? ActionId.踩塔_爆炸2 : count == 3 ? ActionId.踩塔_爆炸3 : ActionId.踩塔_爆炸4;
 
         protected override SimTimeline BuildExercise()
@@ -184,7 +188,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     // 繁中服分支：讀條開始時鎖定目標，結算打同一人（見 U7aPreset.LockedCastTarget）。
                     _tankbusterTarget = TopEnmity();
-                    Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: TankbusterCast, executeOnFinish: false);
+                    Boss.Cast(ActionId.连锁爆印刻, target: _tankbusterTarget, castTime: CyclonicBreakData.TankbusterCastDuration, executeOnFinish: false);
                     ShowHeadMarker(_tankbusterTarget, HeadMarkerData.TankBuster); // 繁中服分支：〔FF Logs〕讀條開始時死刑標記
                     // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：照被打的坦克排那一組死刑減傷，命中時間＝讀條開始＋讀條長度。
                     IncomingBuster(2, _tankbusterTarget, TankbusterCast);
@@ -222,8 +226,8 @@ namespace Simulant.Content.U7a.Presets
                     Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
                     Boss.ActorMove(new Vector3(Center, 0), North, 0);
                     CastFrom(Boss, lineAction, LineCast - 0.3f, North);
-                    CastFrom(Scene.PlaceHelper(WideHelper, Center + LineOrigin, North), _fire ? ActionId.踩塔_火燃爆 : ActionId.踩塔_雷燃爆,
-                        (float)((_fire ? KnockbackAt : WideAt) - TowersAppearAt), North);
+                    CastFrom(Scene.PlaceHelper(WideHelper, Center, North), _fire ? ActionId.踩塔_火燃爆 : ActionId.踩塔_雷燃爆,
+                        ExplosionData.WideCast(_fire), North);
                     // 雷：直接進塔（塔在擴寬範圍外）。火：先在直線外等第一段。
                 }, "三座塔出現，首領讀條直線")
                 .At(TowersAppearAt + ReactionDelay, () =>
@@ -254,8 +258,13 @@ namespace Simulant.Content.U7a.Presets
             }
             else
             {
-                timeline.At(WideAt, () => Scene.Run(Avoid("雷直線擴寬", ActionId.踩塔_雷燃爆, Center + LineOrigin, WideHelper,
-                    ActionArea.Rectangle(80, 20), North, MechanicFailureSeverity.Fatal)), "雷直線擴寬結算");
+                timeline.At(WideAt, () =>
+                {
+                    var wide = Avoid("雷直線擴寬", ActionId.踩塔_雷燃爆, Center + LineOrigin, null,
+                        ActionArea.Rectangle(80, 20), North, MechanicFailureSeverity.Fatal);
+                    wide.Visual = result => Scene.PointEffect(WideHelper, ActionId.踩塔_雷燃爆, Center, North, result.HitActors);
+                    Scene.Run(wide);
+                }, "雷直線擴寬結算");
             }
 
             return timeline
@@ -296,11 +305,11 @@ namespace Simulant.Content.U7a.Presets
                     {
                         var helper = Scene.PlaceHelper(TowerHelperStart + index, point, 0);
                         var filled = result.Participants.Count >= count;
-                        helper.ExecuteActionEffect(filled ? TowerAction(count) : ActionId.踩塔_大爆炸, helper, 0,
+                        helper.ExecuteActionEffect(TowerAction(count, filled), helper, 0,
                             filled ? result.HitActors : snapshot.Members.Select(member => member.Actor), 8, 0.6f);
-                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：只有踩滿的塔扣血；沒踩滿的大爆炸（40132）交給現有的失誤規則。
+                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：只有踩滿的塔扣血；沒踩滿的大爆炸（火 40132、雷 40136）交給現有的失誤規則。
                         if (filled)
-                            IncomingHit(TowerAction(count), result.HitActors);
+                            IncomingHit(TowerDamageAction(count), result.HitActors);
                     }
                 };
                 tower.Failed = result => Report(result.DescribeFailure(name, expected), result);

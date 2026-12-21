@@ -1,4 +1,5 @@
 using Simulant.Content.U7a.Abilities;
+using Simulant.Content.U7a.Data;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Core;
@@ -79,7 +80,7 @@ namespace Simulant.Content.U7a.Presets
                 Scene.SetTankTarget(Scene.Shiva);
             }, "冰巫女仇恨及初始形態");
             ScheduleAtOrNow(SouthernJumpAt, () => ShivaActions.StartJump(Scene.Shiva, SouthernLanding, 0), "冰巫女跳向南側");
-            ScheduleAtOrNow(-0.567, () => ShivaActions.FinishJump(Scene.Shiva, SouthernLanding, 0), "冰巫女在南側落地");
+            ScheduleAtOrNow(SouthernJumpAt + P2Schedule.SouthUpdateDelay, () => ShivaActions.FinishJump(Scene.Shiva, SouthernLanding, 0), "冰巫女在南側落地");
             ScheduleAtOrNow(-0.455, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
             // 日野打法：開場到分配頭標（13.165 秒）之前，隊員固定站在八方站位上，不隨意走動（繁中服分支新增）。
             if (JpStyle)
@@ -368,10 +369,12 @@ namespace Simulant.Content.U7a.Presets
             {
                 var first = wave == 2 ? 6 : 2 * wave;
                 var count = wave == 1 ? 4 : 2;
-                AddIcicles(timeline, first, count, 12.704 + 4.0345 * wave, 21.709 + 3.9955 * wave);
+                AddIcicles(timeline, first, count, P2Schedule.FirstIcicleAt + 4.0345 * wave, 21.709 + 3.9955 * wave);
             }
             var kick = Axe ? ActionId.阔斧回旋踢 : ActionId.镰形回旋踢;
-            timeline.At(12.979, () =>
+            var kickHitAt = P2Schedule.KickHitAt(Axe);
+            var tsunamiAt = P2Schedule.TsunamiAt(Axe);
+            timeline.At(P2Schedule.KickCastAt(Axe), () =>
             {
                 _reflection.ActorMove(_reflection.Pos3D, πf, 90);
                 CastFrom(_reflection, kick, 5.7f, πf);
@@ -382,23 +385,23 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Shiva.SetTargetable(false);
                 foreach (var slot in Marked)
                     Icon(slot, 345);
-                MoveAll(slot => KickArea(Center, slot), 18.35, 19.78);
+                MoveAll(slot => KickArea(Center, slot), kickHitAt - 0.6, tsunamiAt + 0.03);
             }, "本體不可選中，分配冰石頭標和扇形站位");
             timeline.At(13.247, () => Play(Scene.Shiva, 4581), "本體隱去");
             timeline.At(14.018, () => _reflection.ActorControl(ActorControlCategory.SetModelAttributes, 249), "迴旋踢模型屬性");
-            timeline.At(18.947, () =>
+            timeline.At(kickHitAt, () =>
             {
                 ShivaActions.Kick(this, _reflection, kick, Axe ? ActionArea.Circle(16) : ShivaActions.KickDonut);
                 foreach (var slot in Marked)
                     Move(slot, IceMarkerArea(Center, slot), 21.02, 21.30, urgent: true);
                 // 繁中服分支（2026-12-15，使用者回報）：無標四人在斧踢／鐮踢結算後就立刻往場中走〔攻略〕「讀條完後要立刻走回場中，否則可能吃到外圍 AOE」。
-                // 原本等到扇形鎖定（19.751）才走：斧踢時站在 16.5 米外的人要在 1.77 秒內走約 13 米，超過跑速（6 米／秒），
+                // 原本等到扇形鎖定才走：斧踢時站在 16.5 米外的人要在 1.77 秒內走約 13 米，超過跑速（6 米／秒），
                 // 引導扇形的位置又在第一批冰柱（21.709，半徑 10）裡面，MT 在全程裡被冰柱打到。
                 // 沿自己的方向往內走，扇形朝向不變；扇形打離中心最近的四人，有標的四人同時往外，選中的人也不變。
                 foreach (var slot in Unmarked)
                     Move(slot, IceMarkerArea(Center, slot), 21.52, 21.72, urgent: true);
             }, "斧踢或鐮踢結算與冰石外放");
-            timeline.At(19.751, () =>
+            timeline.At(tsunamiAt, () =>
             {
                 Scene.Run(光之海啸.Cones(this, PartySnapshot.Capture(Scene.Party), Center, ConeHelper, Unmarked));
                 foreach (var slot in Unmarked)
@@ -451,7 +454,8 @@ namespace Simulant.Content.U7a.Presets
 
         private void AddGazeAndIce(SimTimeline timeline)
         {
-            timeline.At(32.916, SwapArmor, "冰光形態交換及副本臺詞");
+            timeline.At(32.916, SwapArmor, "冰光形態交換");
+            timeline.At(P2Schedule.ArmorLineAt, () => Scene.ShowDialogue(Self, 4, UsurperName, Scene.Shiva), "冰光形態交換臺詞");
             timeline.At(37.73, FaceAway, "假隊友背對閃光護甲");
             timeline.At(GazeAt, ArmorEffects, "冰霜護甲和閃光護甲結算");
             timeline.At(IceFloorAt, () =>
@@ -590,9 +594,6 @@ namespace Simulant.Content.U7a.Presets
             const ushort iceTransformation = 540;
             _reflection.ActorControl(ActorControlCategory.StanceChange, 17);
             _reflection.ActorControl(ActorControlCategory.GainEffect, (uint)WeaponState, iceTransformation);
-            if (_host.ZoneService.ContentDirectorId == 0x800375BF)
-                Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, 0x800375BF, 0x80000027,
-                    4, 2, 12809, Scene.Shiva.Id);
 
             var shiva = Scene.Shiva;
             shiva.ActorControl(ActorControlCategory.SetModelAttributes, Scene.LightShivaModelAttributes);
@@ -641,15 +642,13 @@ namespace Simulant.Content.U7a.Presets
             var front = FrontFirst;
             var firstAction = front ? ActionId.静寂的双剑技_读条 : ActionId.闲寂的双剑技_读条;
             var secondAction = front ? ActionId.静寂的双剑技_结算 : ActionId.闲寂的双剑技_结算;
-            timeline.At(41.020, () =>
-            {
-                _reflection.ActorControl(ActorControlCategory.SetModelAttributes, 243);
-                Scene.LogNpcYell(_reflection.Id, 13554, front ? (ushort)18189 : (ushort)18190);
-            }, "雙劍技喊話與模型屬性");
-            timeline.At(41.083, () =>
+            timeline.At(41.020, () => _reflection.ActorControl(ActorControlCategory.SetModelAttributes, 243), "雙劍技模型屬性");
+            timeline.At(P2Schedule.SwordYellAt(front), () =>
+                Scene.Yell(_reflection, front ? 8205521u : 8205522u, 13554, front ? (ushort)18189 : (ushort)18190),
+                "雙劍技喊話");
+            timeline.At(P2Schedule.SwordCastAt, () =>
             {
                 CastFrom(_reflection, firstAction, 3.2f, SwordHeading(front));
-                Voice(_reflection, front ? 8205521u : 8205522u);
                 Play(Scene.Shiva, 4581);
             }, "雙劍技第一擊讀條，本體隱去");
             timeline.At(FirstSlideAt, () => SlideParty(front, SecondSlideAt), "滑到雙劍第一擊的安全側");

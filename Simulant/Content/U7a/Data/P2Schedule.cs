@@ -6,6 +6,26 @@ namespace Simulant.Content.U7a.Data
     /// </summary>
     internal static class P2Schedule
     {
+        // 繁中 ACT 9 場。出場臺詞相對 P2 開始，其餘四劍斬事件相對第一擊起讀。
+        internal const double SlapAt = 10.3;
+        internal const double EntranceLineAt = SlapAt - 6.254;
+        internal const float FirstSlapCast = 4.7f;
+        internal const double FirstSlapHitAt = 5.0;
+        internal const double SecondSlapAt = 6.61;
+        internal const float SecondSlapCast = 2.2f;
+        internal const double SecondSlapHitAt = 9.11;
+
+        // 以鑽石星塵起讀為零。鐮踢與首批冰柱同時起讀，斧踢稍晚，冰石不隨踢法平移。
+        internal const double SouthUpdateDelay = 0.715;
+        internal const double FirstIcicleAt = 12.704;
+        internal static double KickCastAt(bool axe) => FirstIcicleAt + (axe ? 0.268 : 0);
+        internal static double KickHitAt(bool axe) => FirstIcicleAt + (axe ? 6.253 : 5.986);
+        internal static double TsunamiAt(bool axe) => KickHitAt(axe) + 0.805;
+        internal const double ArmorLineAt = 32.959;
+        internal const double SwordCastAt = 41.083;
+        // 繁中 ACT 只錄到 18190，另一支維持原排程。
+        internal static double SwordYellAt(bool front) => front ? 41.020 : SwordCastAt - 0.089;
+
         /// <summary>
         /// 光之失控開始讀條的時間，零點是 P2 場地切換。〔FF Logs〕9 場中位數。
         /// 2026-12-14 使用者決定由 127.92（單一場次的值）改為 9 場中位數。

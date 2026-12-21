@@ -32,10 +32,10 @@ namespace Simulant.Content.U7a.Presets
         public override string Author => "Claude（串接現有預設）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 9);
         public override PhaseData Phase => Scene.P1;
-        public override string Description => "繁中服移植時新增，沒有實戰回放可對照。\n\n" +
+        public override string Description => "依繁中服實戰紀錄校正主要讀條、拉位及臺詞。\n\n" +
             "依實戰順序連續演出：暴風破＋連鎖爆印銘刻 → 樂園絕技 → 暴風破（分身）＋光輪召喚 → 光焰圓光 → 罪壤斷 → 光焰圓光 → 連鎖爆印銘刻＋踩塔 → 狂暴。\n\n" +
-            "實戰要在狂暴讀完前打完 P1，首領血量照「首領血量歸零時間」播放（或勾選依輸出扣血），狂暴讀完前沒有歸零就全員陣亡。各段的分攤/分散、火雷等一律隨機；" +
-            "各段的細節與單獨練習時相同，光輪召喚與踩塔的部分仍待實戰記錄校正。";
+            "實戰要在狂暴結算前打完 P1，首領血量照「首領血量歸零時間」播放（或勾選依輸出扣血），狂暴結算前沒有歸零就全員陣亡。各段的分攤/分散、火雷等一律隨機；" +
+            "各段的細節與單獨練習時相同。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -77,9 +77,9 @@ namespace Simulant.Content.U7a.Presets
         private const float EnrageCast = P1Schedule.EnrageCast;
 
         private bool _defeated;
-        // 整場串接用：P1 在首領血量歸零時結束（沒有設定歸零時間時是狂暴讀完；依輸出扣血時是實際被打倒的時間）。
+        // 整場串接用：P1 在首領血量歸零時結束（沒有設定歸零時間時是狂暴結算；依輸出扣血時是實際被打倒的時間）。
         internal override double EmbedDuration
-            => _defeatedAt ?? (KillTime > 0 && Math.Max(KillTime, 20) < EnrageAt + EnrageCast ? Math.Max(KillTime, 20) : EnrageAt + EnrageCast + 2);
+            => _defeatedAt ?? (KillTime > 0 && Math.Max(KillTime, 20) < P1Schedule.EnrageHitAt ? Math.Max(KillTime, 20) : P1Schedule.EnrageHitAt + 2);
         internal override bool EmbedEndsOnItsOwn => DamageActive;
         private double? _defeatedAt;
         private BossHealth _health;
@@ -301,7 +301,7 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-14）：首領只在紀錄裡真的移動過的空檔可被拉動，其他時間只面向一仇（見 P1Schedule.MovableWindows）。
             // 同一時刻的節點依加入順序執行（SimTimeline 文件與實作皆如此）：第一個空檔的結束節點（28.45 秒）
             // 必須先於下面「首領跳回場中」加入，才會先收回拉動、再跳回場中，跳回之後首領不會被拉走。
-            // 第二個空檔（146.02 秒起）會在 P15踩塔 的「爆印引爆」還原（146.50 秒）之前把首領設成可拉動；
+            // 最後的空檔（146.02 秒起）會在 P15踩塔 的「爆印引爆」還原（146.50 秒）之前把首領設成可拉動；
             // P15 的還原只在首領仍是「鎖定」時才套用，所以這裡的設定會保留（見 P15Explosion）。
             foreach (var window in P1Schedule.MovableWindows)
             {
@@ -309,7 +309,7 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(window.End, () => TurnToTank(Boss), "空檔結束：首領只面向一仇");
             }
             foreach (var at in P1Schedule.ReturnToCenterAt)
-                timeline.At(at, () => JumpBoss(Boss, FatebreakerJump, Center, Boss.Heading), "首領跳回場中");
+                timeline.At(at, () => JumpBoss(Boss, FatebreakerJump, Center, Boss.Heading, positionDelay: P1Schedule.CenterUpdateDelay), "首領跳回場中");
             // 依輸出扣血在 BeforeMainTimeline 裡開始（開怪前 PrepullCreditSeconds 秒）。
             if (!DamageActive && KillTime > 0)
                 AddHealthTrack(timeline);
@@ -329,9 +329,8 @@ namespace Simulant.Content.U7a.Presets
             }, "絕命戰士本體重新出現");
             Glory(timeline, FirstGloryAt);
             _fallOfFaith.EmbedInto(timeline, this, FallOfFaithAt, 3.8);
-            // 罪壤斷那一段開場與結束時把首領設回「只轉向」。繁中服分支：不在空檔內，不再恢復成可拉動，只面向一仇。
+            // 罪壤斷後的拉位由 MovableWindows 控制，避免在空檔內還原成只轉向。
             timeline.At(FallOfFaithAt - 3.6, () => TurnToTank(Boss), "首領面向一仇（不移動）");
-            timeline.At(FallOfFaithAt + 13.5, () => TurnToTank(Boss), "罪壤斷後首領面向一仇（不移動）");
             Glory(timeline, SecondGloryAt);
             _explosions.EmbedInto(timeline, this, LastTankbusterAt, 0.2);
             timeline.At(LastTankbusterAt - 3.9, () => TurnToTank(Boss), "首領面向一仇（不移動）");
@@ -341,7 +340,7 @@ namespace Simulant.Content.U7a.Presets
                     if (!_defeated)
                         CastFrom(Boss, ActionId.光焰圆光_狂暴, EnrageCast);
                 }, "狂暴讀條")
-                .At(EnrageAt + EnrageCast, () =>
+                .At(P1Schedule.EnrageHitAt, () =>
                 {
                     // 串接成整場時首領已經倒下，後面接 P2，不演出狂暴。
                     if (_defeated)
@@ -349,14 +348,18 @@ namespace Simulant.Content.U7a.Presets
                     Boss.ExecuteActionEffect(ActionId.光焰圆光_狂暴, Boss, null, Scene.Party, 8, 0.8f);
                     _health?.Stop(report: true);
                     EnrageWipe("狂暴", _health != null
-                        ? FormattableString.Invariant($"首領在狂暴讀完前沒有被打倒（還剩 {_health.Percent:0.0}%），")
-                        : "首領在狂暴讀完前沒有被打倒（「首領血量歸零時間」設為 0 或晚於狂暴），");
+                        ? FormattableString.Invariant($"首領在狂暴結算前沒有被打倒（還剩 {_health.Percent:0.0}%），")
+                        : "首領在狂暴結算前沒有被打倒（「首領血量歸零時間」設為 0 或晚於狂暴），");
                 }, "狂暴結算")
-                .At(EnrageAt + EnrageCast + 2, Complete, "P1 完整結束");
-            // 臺詞〔推論〕：見 U7aPreset.Dialogue.cs。
-            InferredLine(timeline, 1.0, 0, FatebreakerName, "開怪：現在是履行諾言的時候了");
-            InferredLine(timeline, UtopianSkyAt, 1, FatebreakerName, "樂園絕技：讓我看看你的力量究竟有多強");
-            InferredLine(timeline, EnrageAt + 0.5, 2, FatebreakerName, "狂暴讀條：只有我才能保護她", () => !_defeated);
+                .At(P1Schedule.EnrageHitAt + 2, Complete, "P1 完整結束");
+            // 繁中 ACT 的副本臺詞由控制器播放原聲，勿另播 Voice。
+            timeline.At(P1Schedule.OpeningLineAt, () => Scene.ShowDialogue(Self, 0, FatebreakerName, Boss), "開怪：現在是履行諾言的時候了");
+            timeline.At(P1Schedule.UtopianLineAt, () => Scene.ShowDialogue(Self, 1, FatebreakerName, Boss), "樂園絕技：讓我看看你的力量究竟有多強");
+            timeline.At(P1Schedule.EnrageLineAt, () =>
+            {
+                if (!_defeated)
+                    Scene.ShowDialogue(Self, 2, FatebreakerName, Boss);
+            }, "狂暴讀條：只有我才能保護她");
             return timeline;
         }
 
@@ -386,7 +389,7 @@ namespace Simulant.Content.U7a.Presets
                     new SimHealthTrack(samples).Play(Boss, Scheduler, Origin);
             }, "開始播放首領血量");
 
-            if (kill < EnrageAt + EnrageCast)
+            if (kill < P1Schedule.EnrageHitAt)
             {
                 timeline.At(kill, () => Defeat(false), "首領血量歸零");
             }

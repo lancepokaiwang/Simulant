@@ -126,7 +126,12 @@ namespace Simulant.Content.U7a.Presets
             var timeline = new SimTimeline().At(0, BuildFallOfFaith(Boss, 0, 0));
             // 本體讀條到衝鋒結算期間鎖住面向，結束後恢復面向仇恨第一位（繁中服移植新增）。
             timeline.At(0, () => Boss.FollowTopEnmity = EnmityFollowMode.Disabled, "罪壤斷期間首領不轉向");
-            timeline.At(13.4, () => Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly, "首領恢復面向仇恨第一位");
+            // 串接時由 P1Schedule.MovableWindows 控制，單案也在相同時段開放拉位。
+            if (!Embedded)
+            {
+                timeline.At(P1Schedule.PullAfterCharge, () => FollowTank(Boss), "罪壤斷後首領可被拉動");
+                timeline.At(P1Schedule.SecondGloryAt - P1Schedule.FallOfFaithAt, () => TurnToTank(Boss), "收回拉位");
+            }
             for (var i = 0; i < _clones.Length; i++)
             {
                 var entrance = FirstCloneEntrance + CloneInterval * i;

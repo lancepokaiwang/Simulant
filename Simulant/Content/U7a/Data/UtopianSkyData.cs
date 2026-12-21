@@ -22,6 +22,9 @@ namespace Simulant.Content.U7a.Data
         internal const double ImagesAppearAt = CastDuration + 1.0;
         /// <summary>三個分身舉手。</summary>
         internal const double ArmsRaisedAt = CastDuration + 5.2;
+        // 繁中 ACT：三個同時起讀的 9CDE 和直線傷害 9CDD 是不同事件。
+        internal const double LineCastAt = 9.257;
+        internal const float LineCastDuration = 9.7f;
         /// <summary>連鎖爆印引爆（持有者與離他最近的一人）。</summary>
         internal const double BurnMarkAt = ArmsRaisedAt + 0.2;
         /// <summary>三條直線結算。</summary>

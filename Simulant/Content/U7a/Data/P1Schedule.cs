@@ -36,6 +36,11 @@ namespace Simulant.Content.U7a.Data
         internal const float GloryCast = 5;
         /// <summary>狂暴的讀條秒數。〔cactbot〕（150.5 開始、160.2 結算）</summary>
         internal const float EnrageCast = 9.7f;
+        // 繁中 ACT：讀條結束與實際命中分開計時。臺詞使用各自相鄰讀條作為錨點。
+        internal const double EnrageHitAt = EnrageAt + 9.97;
+        internal const double OpeningLineAt = OpeningCastAt - 7.110;
+        internal const double UtopianLineAt = UtopianSkyAt - 0.089;
+        internal const double EnrageLineAt = EnrageAt - 0.089;
 
         /// <summary>
         /// 首領普攻的時間。〔九場〕的中位數（最後兩次只有拖到狂暴的五場有）。原本前八次為〔FFLogs〕、最後兩次依〔截圖〕。
@@ -48,14 +53,18 @@ namespace Simulant.Content.U7a.Data
         /// </summary>
         internal static readonly double[] ReturnToCenterAt = { 28.45, 132.95 };
 
-        /// <summary>
-        /// 首領可以被拉動（跟隨一仇）的空檔，(開始, 結束)，單位秒。繁中服分支：原本整場持續跟隨一仇，
-        /// 但 〔FF Logs〕9 場公開紀錄裡，首領只在三種時候離開場中：開怪拉怪（0～7.43，由 P1完整 原本的 MoveAndFace 處理，不在這張清單）、
-        /// 約 27 秒普攻後到跳回場中（3 場）、約 146 秒普攻後到狂暴讀條（3 場）；其他時間 9 場都沒離開場中（0.3 公尺內）。
-        /// 空檔從該次普攻開始、到下一個動作（跳回場中／狂暴讀條）為止。
-        /// 〔推論〕首領一招接一招沒有多餘的空檔，所以清單只收紀錄裡真的移動過的時段。
-        /// </summary>
-        internal static readonly (double Start, double End)[] MovableWindows = { (26.85, 28.45), (146.02, 151.12) };
+        // 以位置更新為準。兩次回中共 39 筆，更新距跳躍動作約 0.894～0.895 秒。
+        internal const double CenterUpdateDelay = 0.895;
+        // 繁中 ACT：5 場在罪壤斷起讀後約 12.83 秒開始移動，另 3 場在第二次光焰圓光前移動。
+        internal const double PullAfterCharge = 12.83;
+
+        /// <summary>開怪由 P1完整 處理。其後依普攻空檔與罪壤斷後實測移動，允許一仇拉動到下個固定動作。</summary>
+        internal static readonly (double Start, double End)[] MovableWindows =
+        {
+            (26.85, ReturnToCenterAt[0]),
+            (FallOfFaithAt + PullAfterCharge, SecondGloryAt),
+            (146.02, EnrageAt)
+        };
 
         /// <summary>「擊殺時間」選項的預設值：日野打法建議狂暴讀到約 2/3 時擊殺（使用者說明，2026-12-12；原本是讀到一半的 155）。</summary>
         internal const int DefaultKillTime = 158;
