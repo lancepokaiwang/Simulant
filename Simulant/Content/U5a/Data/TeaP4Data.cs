@@ -123,17 +123,47 @@ namespace Simulant.Content.U5a.Data
             return offset.LengthSquared() > 19f * 19f ? Center + Vector2.Normalize(offset) * 19f : point;
         }
 
-        // 分攤以實際首領北側為準。另一坦靠近點名者，退開時沿切線走，選離電網較遠的一側。
+        // 交接以首領當前的目標圈為準。輸出期的回中拉點在圈外，不能拿來換坦。
         internal static Vector2 PunishmentLead(Vector2 boss, float hitbox)
-            => InsidePullArea(boss - Vector2.UnitY * PullDistance(hitbox));
+            => InsidePullArea(boss - Vector2.UnitY * hitbox);
 
-        internal static Vector2 PunishmentPartner(Vector2 boss, Vector2 tank, bool separate)
+        internal static Vector2 PunishmentPartner(Vector2 boss, Vector2 tank, float hitbox, bool separate)
         {
-            var axis = tank - boss;
-            var side = axis.LengthSquared() < 0.01f ? Vector2.UnitX : Vector2.Normalize(new Vector2(-axis.Y, axis.X));
-            if (Vector2.Dot(side, tank - Center) > 0)
+            var offset = tank - boss;
+            var axis = offset.LengthSquared() < 0.01f ? -Vector2.UnitY : Vector2.Normalize(offset);
+            var side = new Vector2(-axis.Y, axis.X);
+            // 同一側分攤、退開，避免靠近正北時被微小的位置誤差翻到另一邊。
+            if (Vector2.Dot(side, boss - Center) > 1f)
                 side = -side;
-            return InsidePullArea(tank + side * (separate ? 7f : 0.9f));
+            if (!separate)
+                return InsidePullArea(tank + side * 1.8f);
+
+            // 沿圈選相距約 6.4 米的點，留出誅罰 5 米半徑。即使本人不在圈上也以實際位置複核。
+            var radius = Math.Max(0, hitbox);
+            var half = Math.Min(1f, 3.2f / Math.Max(radius, 0.1f));
+            var cosine = 1 - 2 * half * half;
+            var sine = 2 * half * (float)Math.Sqrt(1 - half * half);
+            var point = boss + (axis * cosine + side * sine) * radius;
+            if (Vector2.Distance(point, Center) <= 19 && Vector2.Distance(point, tank) >= 6)
+                return point;
+
+            // 王貼牆或練習者偏離北側時，找仍在場內、離點名者夠遠的圈上位置。
+            var best = InsidePullArea(point);
+            var score = float.MaxValue;
+            for (var i = 0; i < 36; i++)
+            {
+                var angle = i * Math.PI / 18;
+                var candidate = boss + (axis * (float)Math.Cos(angle) + side * (float)Math.Sin(angle)) * radius;
+                if (Vector2.Distance(candidate, Center) > 19 || Vector2.Distance(candidate, tank) < 6)
+                    continue;
+                var distance = Vector2.DistanceSquared(candidate, point);
+                if (distance < score)
+                {
+                    best = candidate;
+                    score = distance;
+                }
+            }
+            return best;
         }
 
         // ── 終審判決 ──
@@ -1054,6 +1084,10 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>〔記錄檔〕兩次都在首領南邊附近：第一次 (100,108)→(92,108)、第二次 (108,100)→(108,108)。</summary>
         internal static readonly Vector2 JudgmentReference = new Vector2(100, 108);
+
+        // 讀條開始就讓雙坦到南邊待命。看到第三組預兆再一起走進最後爆炸的格子。
+        internal const double JudgmentTankReadyDelay = 5.0;
+        internal static double JudgmentMoveDelay => GrandJudgmentOmenDelays[2] + 0.15;
 
         /// <summary>走位只用離中心 19 米內的格子（電網 20 米）。</summary>
         internal const float JudgmentUsableRadius = 19;

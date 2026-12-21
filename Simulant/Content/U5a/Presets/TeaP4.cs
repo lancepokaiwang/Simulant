@@ -331,11 +331,18 @@ namespace Simulant.Content.U5a.Presets
         private SimActor Boss() => Actor(BossKey);
 
         // 只有一般輸出空檔才引導一仇回中。固定機制的分散、強制移動、格子和牢獄仍用場地座標。
-        private void MoveToUptime(double arrive, double hold, bool opening = false, bool returning = false)
+        private void MoveToUptime(double arrive, double hold, bool opening = false, bool returning = false, bool afterSwap = false)
         {
             var boss = Boss();
             var top = SlotOf(TopEnmity(boss));
             var spots = opening ? OpeningSpots : UptimeSpots;
+            if (afterSwap && IsTank(top))
+            {
+                // 誅罰已結算，依真正接到一仇的人回正北，不把王反向拉回場心。
+                var north = PunishmentLead(boss.Pos, boss.Entity.HitboxRadius);
+                MoveAll(slot => slot == top ? Spot(north, 0.05f) : Spot(spots[slot], 0.5f), arrive, hold, urgent: true);
+                return;
+            }
             // 消失期間下一次登場固定在中心，不能用已移出場外的實體定位。
             var pull = IsTank(top) ? PerfectPullSpot(returning ? Center : boss.Pos, boss.Entity.HitboxRadius) : Center;
             MoveAll(slot => slot == top && IsTank(slot) ? Spot(pull, 0.15f) : Spot(spots[slot], 0.5f), arrive, hold);
@@ -442,9 +449,9 @@ namespace Simulant.Content.U5a.Presets
             AddAlpha(timeline);
             AddPunishment(timeline, 0, BetaStartMoveAt);
             AddBeta(timeline);
-            AddPunishment(timeline, 1, GrandJudgmentAt[0] + JudgmentMoveDelay);
+            AddPunishment(timeline, 1, GrandJudgmentAt[0]);
             AddGrandJudgment(timeline, 0, PunishmentAt[2]);
-            AddPunishment(timeline, 2, GrandJudgmentAt[1] + JudgmentMoveDelay);
+            AddPunishment(timeline, 2, GrandJudgmentAt[1]);
             AddGrandJudgment(timeline, 1, PrisonMoveAt);
             AddPrison(timeline);
             return timeline;
@@ -1491,7 +1498,6 @@ namespace Simulant.Content.U5a.Presets
 
         // ── 加重誅罰 ──
 
-        private const double JudgmentMoveDelay = 11.4;
         private static readonly double BetaStartMoveAt = BetaFutureDonutAt - 0.7;
         private static readonly double PrisonMoveAt = PrisonInterferenceAt + 0.2;
         private static readonly double AlphaHoldUntil = AlphaCrossAt[2] + 0.4;
@@ -1520,7 +1526,7 @@ namespace Simulant.Content.U5a.Presets
                 var origin = IsTank(top) ? boss.Pos : Center;
                 var lead = !IsTank(top) ? Center : IsSimulated(top)
                     ? PunishmentLead(origin, boss.Entity.HitboxRadius) : Member(top).Pos;
-                var stack = PunishmentPartner(origin, lead, solo >= 0);
+                var stack = PunishmentPartner(origin, lead, IsTank(top) ? boss.Entity.HitboxRadius : 0, solo >= 0);
                 if (!IsSimulated(Self) && IsTank(Self))
                     Echo(solo < 0 ? "加重誅罰：雙坦分攤三下，之後退開換坦。"
                         : Self == solo ? "加重誅罰：請開無敵，單吃三下和接著的誅罰。"
@@ -1537,7 +1543,7 @@ namespace Simulant.Content.U5a.Presets
                 // 本人可能在讀條中才帶到分攤點。只修正另一位模擬坦克，不把本人移回預定位置。
                 var top = SlotOf(TopEnmity(boss));
                 if (IsTank(top) && !IsSimulated(top))
-                    Move(1 - top, Spot(PunishmentPartner(boss.Pos, Member(top).Pos, solo >= 0), 0.2f),
+                    Move(1 - top, Spot(PunishmentPartner(boss.Pos, Member(top).Pos, boss.Entity.HitboxRadius, solo >= 0), 0.2f),
                         start + PunishmentStackDelays[0] - 0.3, start + PunishmentStackDelays[2] + 0.1, urgent: true);
             }, name + "結算演出");
             if (solo >= 0)
@@ -1561,7 +1567,7 @@ namespace Simulant.Content.U5a.Presets
                     CastFrom(Boss(), ActionId.誅罰, (float)PunishmentBusterSeconds, target: target);
                 var partner = _busterTarget == 0 ? 1 : _busterTarget == 1 ? 0 : -1;
                 if (partner == Self && !IsSimulated(partner) && IsAlive(partner))
-                    Echo("誅罰：第三下結束後離開被點名的坦克（5 米外），在讀條中挑釁接回首領。");
+                    Echo("誅罰：第三下後到目標圈上，離點名坦克 5 米以上再挑釁，誅罰結算後回正北。");
             }, "誅罰讀條");
             timeline.At(start + PunishmentStackDelays[2] + 0.1, () =>
             {
@@ -1570,8 +1576,8 @@ namespace Simulant.Content.U5a.Presets
                 if (partner < 0 || !IsAlive(_busterTarget) || boss == null || !boss.IsActive)
                     return;
                 var lead = Member(_busterTarget).Pos;
-                var aside = PunishmentPartner(boss.Pos, lead, true);
-                Move(partner, Spot(aside, 0.3f), start + PunishmentProvokeDelay - 0.2, start + PunishmentBusterDelay + 0.3);
+                var aside = PunishmentPartner(boss.Pos, lead, boss.Entity.HitboxRadius, true);
+                Move(partner, Spot(aside, 0.05f), start + PunishmentProvokeDelay - 0.1, start + PunishmentBusterDelay + 0.3, urgent: true);
                 // 保持分攤結束時的實際落點，不能把已拉走的坦克送回場中北側。
                 Move(_busterTarget, Spot(lead, 0.2f), start + PunishmentStackDelays[2] + 0.5, start + PunishmentBusterDelay + 0.3);
             }, "另一位坦克退開");
@@ -1583,7 +1589,7 @@ namespace Simulant.Content.U5a.Presets
                     Member(partner).Provoke(boss);
             }, "另一位坦克挑釁");
             timeline.At(start + PunishmentBusterDelay, () => ResolveBuster("誅罰"), "誅罰結算");
-            timeline.At(start + PunishmentBusterDelay + 0.3, () => MoveToUptime(start + PunishmentBusterDelay + 3.5, nextMoveAt),
+            timeline.At(start + PunishmentBusterDelay + 0.3, () => MoveToUptime(start + PunishmentBusterDelay + 3.5, nextMoveAt, afterSwap: true),
                 name + "結束，回到輸出位置");
         }
 
@@ -1924,6 +1930,9 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(start, () =>
             {
                 CastFrom(Boss(), ActionId.神圣大审判_读条, 2.7f);
+                // 兩次共用。只指揮模擬隊員，尚未出現的預兆不影響預站位置。
+                for (var tank = 0; tank < 2; tank++)
+                    Move(tank, Spot(JudgmentReference, 0.3f), start + JudgmentTankReadyDelay, start + JudgmentMoveDelay, urgent: true);
                 _host.LogSim($"{name}：爆炸順序 {string.Join("→", _judgmentOrders[index].Select(group => group.ToString()))}。");
             }, name + "讀條");
             timeline.At(start + GrandJudgmentEffectDelay, () => SelfEffect(Boss(), ActionId.神圣大审判_读条), name + "結算演出");
@@ -1946,7 +1955,7 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(start + JudgmentMoveDelay, () =>
             {
                 var route = JudgmentRoute(_judgmentOrders[index]);
-                MoveAll(slot => Spot(route.Start, 0.8f), start + GrandJudgmentBlastDelays[0] - 0.4, start + GrandJudgmentBlastDelays[0] + 0.1);
+                MoveAll(slot => Spot(route.Start, 0.8f), start + GrandJudgmentBlastDelays[0] - 0.4, start + GrandJudgmentBlastDelays[0] + 0.1, urgent: true);
             }, name + "：站到最後爆炸那一組的格子");
             timeline.At(start + GrandJudgmentBlastDelays[0] + 0.1, () =>
             {

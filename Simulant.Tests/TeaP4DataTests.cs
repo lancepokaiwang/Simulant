@@ -63,12 +63,12 @@ namespace Simulant.Tests
         {
             var boss = Center + new Vector2(6, 2);
             var lead = PunishmentLead(boss, 7.5f);
-            Assert.Equal(boss - Vector2.UnitY * 10, lead);
+            Assert.Equal(boss - Vector2.UnitY * 7.5f, lead);
             Assert.NotEqual(HeadingTo(Center, lead), HeadingTo(boss, lead));
             foreach (var tank in new[] { lead, Center, Center + Vector2.UnitY * 10, Compass(75, 19.5), Compass(270, 19.5) })
             {
-                var stack = PunishmentPartner(boss, tank, false);
-                var aside = PunishmentPartner(boss, tank, true);
+                var stack = PunishmentPartner(boss, tank, 7.5f, false);
+                var aside = PunishmentPartner(boss, tank, 7.5f, true);
                 Assert.True(InsideArena(stack) && InsideArena(aside));
                 Assert.True(Vector2.Distance(tank, stack) + 0.4f < PunishmentStackRadius);
                 Assert.True(Vector2.Distance(tank, aside) - 0.5f > PunishmentBusterRadius);
@@ -708,6 +708,53 @@ namespace Simulant.Tests
             var second = JudgmentRoute("右中左");
             AssertNear(new Vector2(108, 100), second.Start, 0.01f);
             AssertNear(new Vector2(108, 108), second.Then, 0.01f);
+        }
+
+        [Theory]
+        [InlineData(7.5f, 0f, 0f)]
+        [InlineData(10.75f, 0f, -0.3f)]
+        [InlineData(10.75f, 0.7f, -1.5f)]
+        [InlineData(10.75f, 4f, 1f)]
+        [InlineData(10.75f, -6f, -2f)]
+        public void Punishment_handoff_stays_on_the_ring_and_returns_north(float radius, float x, float y)
+        {
+            var boss = Center + new Vector2(x, y);
+            var north = PunishmentLead(boss, radius);
+            AssertNear(boss - Vector2.UnitY * radius, north, 0.001f);
+            var aside = PunishmentPartner(boss, north, radius, true);
+            Assert.Equal(radius, Vector2.Distance(boss, aside), 3);
+            Assert.True(InsideArena(aside));
+            Assert.True(Vector2.Distance(aside, north) > PunishmentBusterRadius + 0.5f);
+            var shared = PunishmentPartner(boss, north, radius, false);
+            Assert.True(Vector2.Distance(shared, north) < PunishmentStackRadius - 0.4f);
+            // 第三下後才拆分，走到圈上挑釁，誅罰結算後才回正北。全程都在追擊距離內。
+            var available = PunishmentProvokeDelay - (PunishmentStackDelays[2] + 0.1);
+            Assert.True(Vector2.Distance(shared, aside) + 0.4 < 6 * available);
+            for (int i = 0; i <= 20; i++)
+            {
+                Assert.True(Vector2.Distance(boss, Vector2.Lerp(shared, aside, i / 20f)) < radius + 2.5f);
+                Assert.True(Vector2.Distance(boss, Vector2.Lerp(aside, north, i / 20f)) < radius + 2.5f);
+            }
+        }
+
+        [Fact]
+        public void Judgment_tanks_have_time_to_stage_south_before_the_first_omen()
+        {
+            // 22:22 示範起讀時兩坦仍在北側，左中右要走到 (108,108)。
+            var tanks = new[] { new Vector2(100.02f, 86.75f), new Vector2(100.79f, 89.89f) };
+            var firstBlast = GrandJudgmentBlastDelays[0];
+            Assert.True(Vector2.Distance(tanks[0], JudgmentRoute("左中右").Start) > 7.8 * (firstBlast - 11.4));
+            Assert.True(JudgmentReference.Y > Center.Y);
+            Assert.True(JudgmentTankReadyDelay < GrandJudgmentOmenDelays[0]);
+            Assert.True(JudgmentMoveDelay >= GrandJudgmentOmenDelays[2]);
+            foreach (var tank in tanks)
+                Assert.True((Vector2.Distance(tank, JudgmentReference) + 0.3) / 6 + 0.5 < JudgmentTankReadyDelay);
+            foreach (var order in JudgmentOrders)
+            {
+                var route = JudgmentRoute(order);
+                var distance = Vector2.Distance(JudgmentReference, route.Start) + 0.3 + 0.8;
+                Assert.True(JudgmentMoveDelay + distance / 6 + 0.5 < firstBlast - 0.4, order);
+            }
         }
 
         [Fact]
