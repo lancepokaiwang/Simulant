@@ -544,7 +544,7 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         protected static void ParkActor(SimActor actor)
         {
-            actor.ActorSetPos(new Vector3(Scene.ParkedPosition, 0), 0);
+            actor.ActorSetPos(Data.TeaP4Data.ActorPosition(actor.BNpcBaseId, Scene.ParkedPosition, Scene.ParkedPosition), 0);
             actor.Entity.DisableDraw();
         }
 

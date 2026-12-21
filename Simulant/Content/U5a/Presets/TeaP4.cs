@@ -1098,7 +1098,7 @@ namespace Simulant.Content.U5a.Presets
             Setup(timeline, AlphaModelResetAt, () => ModelState(Boss(), 0), "完美亞歷山大的模型狀態恢復");
             Setup(timeline, AlphaBossLeavesAt, () => Boss()?.SetTargetable(false), "完美亞歷山大不可選中");
             timeline.At(AlphaBossFadeAt, () => Play(Boss(), DisappearTimeline), "完美亞歷山大消失");
-            Setup(timeline, AlphaBossFadeAt + 0.8, () => Scene.Conceal(Boss()), "完美亞歷山大隱藏");
+            Setup(timeline, AlphaBossFadeAt + 0.8, () => ParkPerfect(Boss()), "完美亞歷山大隱藏");
 
             // 現實：兩道命令、三種神判、三道十字。
             timeline.At(AlphaCommand1EffectAt, () => SelfEffect(CloneAt(AlphaClones, AlphaFirstIssuer), IssuedCommand(_alphaMotion1)), "第一道命令（分身）");
@@ -1197,7 +1197,15 @@ namespace Simulant.Content.U5a.Presets
         private void ConcealClones()
         {
             for (var i = 0; i < CloneKeys.Length; i++)
-                Scene.Conceal(Clone(i));
+                ParkPerfect(Clone(i));
+        }
+
+        private static void ParkPerfect(SimActor actor)
+        {
+            if (actor == null || !actor.IsActive)
+                return;
+            Scene.Conceal(actor);
+            ParkActor(actor);
         }
 
         private void VisionArena(bool on)
@@ -1683,7 +1691,7 @@ namespace Simulant.Content.U5a.Presets
             Setup(timeline, BetaModelResetAt, () => ModelState(Boss(), 0), "完美亞歷山大的模型狀態恢復");
             Setup(timeline, BetaBossLeavesAt, () => Boss()?.SetTargetable(false), "完美亞歷山大不可選中");
             timeline.At(BetaBossFadeAt, () => Play(Boss(), DisappearTimeline), "完美亞歷山大消失");
-            Setup(timeline, BetaBossFadeAt + 0.8, () => Scene.Conceal(Boss()), "完美亞歷山大隱藏");
+            Setup(timeline, BetaBossFadeAt + 0.8, () => ParkPerfect(Boss()), "完美亞歷山大隱藏");
 
             // 現實。
             timeline.At(BetaMarchAt, BetaMarch, "未來確定β的判決（強制移動）");

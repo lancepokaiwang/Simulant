@@ -965,6 +965,8 @@ namespace Simulant.Content.U5a.Data
             return Vector2.DistanceSquared(a, SpinKickPartnerSpot) < Vector2.DistanceSquared(b, SpinKickPartnerSpot) ? a : b;
         }
 
+        internal static readonly Vector2 FlameBossSpot = Compass(22.5, 11.5f);
+
         // 被拉動後，直接朝活水之怒可能把南側待命人員一起掃入扇形。
         // 從正對開始微調，保留 10 度命中餘裕，也避開場邊與吸取。
         internal static Vector2 AimFlame(TeaP2Context context)
@@ -1001,6 +1003,35 @@ namespace Simulant.Content.U5a.Data
                     return point;
             }
             return InArena(direct);
+        }
+
+        // 規劃後首領仍可能追擊。停下讀條時以實際位置複核，只允許模擬 MT 短距離修正。
+        internal static Vector2? AdjustFlameAtCast(TeaP2Context context)
+        {
+            if (!context.GuideBrute || !context.Directed(MT) || !context.Alive(MT))
+                return null;
+            var origin = context.BruteJustice;
+            var current = context.Position(MT);
+            var rage = context.LiquidRage2;
+            bool Safe(Vector2 point)
+            {
+                var heading = HeadingTo(origin, point);
+                if (!InCone(origin, heading, FlamethrowerRadius, FlamethrowerAngle - 10, rage))
+                    return false;
+                for (var slot = 1; slot < 8; slot++)
+                    if (context.Alive(slot) && InCone(origin, heading, FlamethrowerRadius, FlamethrowerAngle + 10, context.Position(slot)))
+                        return false;
+                return true;
+            }
+            if (Safe(current))
+                return null;
+            var target = AimFlame(context);
+            if (!Safe(target) || Vector2.Distance(current, target) > 6 || DistanceToSegment(rage, current, target) <= DrainRadius)
+                return null;
+            for (var slot = 1; slot < 8; slot++)
+                if (context.Alive(slot) && DistanceToSegment(context.Position(slot), current, target) < NisiClearance)
+                    return null;
+            return target;
         }
 
         internal static Vector2 Pass1Spot(int slot)
@@ -1372,6 +1403,7 @@ namespace Simulant.Content.U5a.Data
         internal static readonly (string Name, double Start, double Arrive, double Deadline)[] Stages =
         {
             ("開場站位", 0.0, 3.0, 3.5),
+            ("雙坦回八方", 6.5, 9.5, 10.5),
             ("雷射戰輪散開", 23.0, 28.0, 29.7),                     // 雷射戰輪 30.20
             ("鷹式破壞砲回中", 30.3, 33.8, 34.0),                   // 鷹式破壞砲 34.48
             ("非判決傳遞①", 37.0, 39.5, 41.0),
@@ -1411,13 +1443,13 @@ namespace Simulant.Content.U5a.Data
             ("收尾", 175.6, 178.5, 179.0),
         };
 
-        internal const int StageOpening = 0, StageSpread = 1, StageHawk = 2, StagePass1 = 3, StagePass1Apart = 4, StageSpinKick = 5,
-            StagePass1OffTank = 6, StageWater1 = 7, StageRage1Dps = 8, StageRage1Support = 9, StageEarthMissile = 10, StageEnumeration = 11,
-            StagePass2Healers = 12, StageMines = 13, StagePass2HealersApart = 14, StagePass2MainTank = 15, StagePass2OffTank = 16,
-            StagePass2MainTankApart = 17, StageWater2Dps = 18, StagePass2OffTankApart = 19, StageWater2Support = 20, StageRage2 = 21,
-            StageFlamethrower = 22, StagePass3 = 23, StagePass3Apart = 24, StageWater3Dps = 25, StageWater3Support = 26, StageRage3 = 27,
-            StageRowsDps = 28, StageRowsSupport = 29, StageRocketPunch = 30, StageSuperJump = 31, StageApocalypse = 32, StageReturn = 33,
-            StageEnd = 34;
+        internal const int StageOpening = 0, StageOpeningRing = 1, StageSpread = 2, StageHawk = 3, StagePass1 = 4, StagePass1Apart = 5, StageSpinKick = 6,
+            StagePass1OffTank = 7, StageWater1 = 8, StageRage1Dps = 9, StageRage1Support = 10, StageEarthMissile = 11, StageEnumeration = 12,
+            StagePass2Healers = 13, StageMines = 14, StagePass2HealersApart = 15, StagePass2MainTank = 16, StagePass2OffTank = 17,
+            StagePass2MainTankApart = 18, StageWater2Dps = 19, StagePass2OffTankApart = 20, StageWater2Support = 21, StageRage2 = 22,
+            StageFlamethrower = 23, StagePass3 = 24, StagePass3Apart = 25, StageWater3Dps = 26, StageWater3Support = 27, StageRage3 = 28,
+            StageRowsDps = 29, StageRowsSupport = 30, StageRocketPunch = 31, StageSuperJump = 32, StageApocalypse = 33, StageReturn = 34,
+            StageEnd = 35;
 
         /// <summary>傳完非判決後退開的距離（離搭檔）與離其他人至少的距離〔自訂〕。</summary>
         internal const float ApartDistance = 3.2f, ApartClear = 3.0f;
@@ -1492,6 +1524,10 @@ namespace Simulant.Content.U5a.Data
                         Set(MT, PullSpot(context.BruteJustice, BruteJusticeMoves[0].Position, context.BruteRadius));
                     if (context.GuideCruise && context.Directed(ST))
                         Set(ST, PullSpot(context.CruiseChaserHide, CruiseChaserMoves[0].Position, context.CruiseRadius));
+                    break;
+                case StageOpeningRing:
+                    Set(MT, RingSpot(MT, OpeningRadius));
+                    Set(ST, RingSpot(ST, OpeningRadius));
                     break;
                 case StageSpread:
                     All(slot => SpreadSpot(slot, plan));
@@ -1607,6 +1643,9 @@ namespace Simulant.Content.U5a.Data
                     // 不豁免傳遞②的配對（2026-12-16 改）：兩人字母相同時本來就不算衝突；豁免時規劃器會讓 DPS 在搭檔旁邊等到
                     // 自己的非判決到期，又從搭檔複製一份，傳遞③就拿不到判決的字母。
                     WaterThunderTargets(stage, rounds[1], 2, context, dps: true);
+                    // D2 已經離開交接點。趁判決讀條前先拉到北北東，留出南側待命區。
+                    if (context.GuideBrute && context.Directed(MT) && !rounds[1].Spots.ContainsKey(MT))
+                        Set(MT, PullSpot(context.BruteJustice, FlameBossSpot, context.BruteRadius));
                     break;
                 case StageWater2Support:
                     WaterThunderTargets(stage, rounds[1], 2, context, dps: false);

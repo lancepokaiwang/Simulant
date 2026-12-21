@@ -15,6 +15,12 @@ namespace Simulant.Content.U5a.Data
     internal static class TeaP4Data
     {
         internal static readonly Vector2 Center = new Vector2(100, 100);
+
+        internal const uint PerfectBaseId = 11349;
+
+        // 客戶端載入模型時會清掉隱藏旗標。保留平面停放點供隱藏巡檢辨識，本體與四個分身先置於地下。
+        internal static Vector3 ActorPosition(uint baseId, Vector2 position, Vector2 parking)
+            => new Vector3(position, baseId == PerfectBaseId && position == parking ? -600f : 0f);
         internal const int MT = 0, ST = 1, H1 = 2, H2 = 3, D1 = 4, D2 = 5, D3 = 6, D4 = 7;
         internal const int PartySize = 8;
 

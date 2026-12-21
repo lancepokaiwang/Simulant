@@ -53,7 +53,7 @@ namespace Simulant.Content.U5a
         internal const uint TrueHeartBase = 11346, TrueHeartName = 9223, TrueHeartHp = 262098;
         internal const uint AlexanderPrimeBase = 11347, AlexanderPrimeName = 9220, AlexanderPrimeHp = 3180181;
         internal const uint JudgmentCrystalBase = 11348, JudgmentCrystalName = 9224;
-        internal const uint PerfectAlexanderBase = 11349, PerfectAlexanderName = 9042, PerfectAlexanderHp = 7535109;
+        internal const uint PerfectAlexanderBase = Data.TeaP4Data.PerfectBaseId, PerfectAlexanderName = 9042, PerfectAlexanderHp = 7535109;
         internal const uint IcePrisonBase = 11393, IcePrisonName = 9219;
         /// <summary>未來觀測裡的分身（巡航驅逐者、至尊亞歷山大、完美亞歷山大的另一組 BNpcBase）。</summary>
         internal const uint FutureCruiseChaserBase = 11421, FutureAlexanderPrimeBase = 11422, FuturePerfectAlexanderBase = 11423;
@@ -90,7 +90,7 @@ namespace Simulant.Content.U5a
                 BNpcNameId = nameId,
                 Level = 80,
                 MaxHealthPoints = maxHp,
-                Pos = new Vector3(parked ? ParkedPosition : position, 0),
+                Pos = Data.TeaP4Data.ActorPosition(baseId, parked ? ParkedPosition : position, ParkedPosition),
                 Heading = heading,
                 Targetable = !parked,
             }, actor =>
@@ -110,7 +110,7 @@ namespace Simulant.Content.U5a
                 BNpcBaseId = baseId,
                 BNpcNameId = nameId,
                 Level = 80,
-                Pos = new Vector3(position, 0),
+                Pos = Data.TeaP4Data.ActorPosition(baseId, position, ParkedPosition),
                 Heading = heading,
                 Targetable = false,
                 EnemyListVisibility = visibleInEnemyList,

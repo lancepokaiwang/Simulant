@@ -401,7 +401,7 @@ namespace Simulant.Content.U5a.Presets
             t.At(JudgmentCast, () => CastByBrute(ActionId.終審開庭, JudgmentCastTime), "終審開庭讀條");
             t.At(JudgmentsGiven, GiveJudgments, "終審判決");
             t.At(LimiterCutCast, CastLimiterCut, "限制器減檔讀條");
-            t.At(FlamethrowerCast, () => FixedCast(Brute, _bruteDown, ActionId.大火炎放射_4845, FlamethrowerCastTime), "大火炎放射讀條");
+            t.At(FlamethrowerCast, StartFlamethrower, "大火炎放射讀條");
             t.At(InvincibleFrom, () =>
             {
                 var cruise = Cruise;
@@ -797,6 +797,7 @@ namespace Simulant.Content.U5a.Presets
         {
             switch (id)
             {
+                case StageWater2Dps:
                 case StageFlamethrower:
                 case StageReturn:
                     return Brute;
@@ -1702,6 +1703,20 @@ namespace Simulant.Content.U5a.Presets
         /// 大火炎放射〔記錄檔〕：朝殘暴正義號的目標（MT）的扇形，射程 100、90 度〔BossMod〕。目標得到火屬性耐性大幅降低 5.96 秒；
         /// 非坦克是目標時陣亡（規則 3）；扇形裡的其他人照被機制打到處罰〔推論〕。扇形蓋到活水之怒②時把它消除。
         /// </summary>
+        private void StartFlamethrower()
+        {
+            FixedCast(Brute, _bruteDown, ActionId.大火炎放射_4845, FlamethrowerCastTime);
+            if (!_ownsPursuit || _bruteDown || !_rageActive[1] || !Directed(MT) || !IsAlive(MT))
+                return;
+            var alive = Enumerable.Range(0, 8).Select(IsAlive).ToArray();
+            var actual = Enumerable.Range(0, 8).Select(slot => alive[slot] ? Scene.Party[slot].Pos : Center).ToArray();
+            var context = Context(actual, alive, Enumerable.Range(0, 8).Select(Directed).ToArray());
+            context.Motion = null;
+            var adjust = AdjustFlameAtCast(context);
+            if (adjust.HasValue)
+                MoveVia(MT, adjust.Value, null, FlamethrowerEffect - 0.5, EmbedDuration);
+        }
+
         private void ResolveFlamethrower()
         {
             var brute = Brute;

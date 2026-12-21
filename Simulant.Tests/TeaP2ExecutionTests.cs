@@ -426,6 +426,7 @@ namespace Simulant.Tests
         [Theory]
         [InlineData(5)]
         [InlineData(23)]
+        [InlineData(814435721)]
         public void Moving_bosses_keep_mechanics_and_transfers_safe(int seed)
         {
             var options = Fitted(seed);
@@ -468,6 +469,12 @@ namespace Simulant.Tests
                     for (var slot = 0; slot < 8; slot++)
                         Assert.False(InCone(cc, kick, SpinKickRadius, SpinKickAngle, exec.Judged(slot)));
                 }
+                if (At(11))
+                {
+                    seen++;
+                    foreach (var slot in new[] { MT, ST })
+                        Assert.InRange(Vector2.Distance(exec.Client(slot), RingSpot(slot, OpeningRadius)), 0f, 0.25f);
+                }
                 if (At(EarthMissileCast))
                 {
                     seen++;
@@ -477,6 +484,7 @@ namespace Simulant.Tests
                 if (At(FlamethrowerEffect))
                 {
                     seen++;
+                    Assert.InRange(Vector2.Distance(bj, FlameBossSpot), 0f, 2.5f);
                     var heading = HeadingTo(bj, exec.Client(MT));
                     Assert.True(exec.Rages[1].HasValue);
                     Assert.True(InCone(bj, heading, FlamethrowerRadius, FlamethrowerAngle, exec.Rages[1].Value));
@@ -504,7 +512,7 @@ namespace Simulant.Tests
                 }
             };
             var result = Run(CreatePlan(new Random(seed)), options);
-            Assert.Equal(4, seen);
+            Assert.Equal(5, seen);
             Assert.Empty(Problems(result).Concat(result.Failures));
         }
 

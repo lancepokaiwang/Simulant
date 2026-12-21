@@ -15,6 +15,17 @@ namespace Simulant.Tests
     /// <summary>絕亞 P4（完美亞歷山大）的站位與分配規則（繁中服分支新增；數值來源〔記錄檔〕使用者的一場 ACT 記錄）。</summary>
     public class TeaP4DataTests
     {
+        [Fact]
+        public void Perfect_and_its_clones_park_below_the_arena_only_while_hidden()
+        {
+            var parking = new Vector2(100, -200);
+            var hidden = ActorPosition(11349, parking, parking);
+            Assert.True(hidden.Z < -300);
+            Assert.Equal(parking, new Vector2(hidden.X, hidden.Y));
+            Assert.Equal(new Vector3(Center, 0), ActorPosition(11349, Center, parking));
+            Assert.Equal(new Vector3(parking, 0), ActorPosition(11421, parking, parking));
+        }
+
         private const float ArenaLimit = 19.5f;
 
         private static bool InsideArena(Vector2 position) => Vector2.Distance(position, Center) <= ArenaLimit;

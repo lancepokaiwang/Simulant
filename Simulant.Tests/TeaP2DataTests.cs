@@ -17,6 +17,32 @@ namespace Simulant.Tests
         private static Vector2 V(float x, float y) => new Vector2(x, y);
 
         [Fact]
+        public void Flame_cast_rechecks_the_stopped_boss_and_keeps_D3_clear()
+        {
+            var points = new[] { V(99.9618f, 91.3252f), V(90.8979f, 112.8099f), V(99.8092f, 97.3066f), V(99.8092f, 102.0066f),
+                V(95.5977f, 105.6077f), V(101.3046f, 107.2861f), V(104.2039f, 106.4011f), V(98.4054f, 106.6147f) };
+            var boss = V(97.3066f, 90.0435f);
+            var context = new TeaP2Context(CreatePlan(new Random(814435721)))
+            {
+                BruteJustice = boss, LiquidRage2 = V(117.3876f, 99.9923f), Position = slot => points[slot],
+                GuideBrute = true, Directed = slot => slot != MT,
+            };
+            bool Hit(Vector2 point) => InCone(boss, HeadingTo(boss, points[MT]), FlamethrowerRadius, FlamethrowerAngle, point);
+            Assert.True(Hit(points[D3]));
+            Assert.Null(AdjustFlameAtCast(context));
+            context.Directed = slot => true;
+            context.GuideBrute = false;
+            Assert.Null(AdjustFlameAtCast(context));
+            context.GuideBrute = true;
+            var fix = AdjustFlameAtCast(context);
+            Assert.True(fix.HasValue);
+            points[MT] = fix.Value;
+            Assert.True(Hit(context.LiquidRage2));
+            Assert.DoesNotContain(points.Skip(1), Hit);
+            Assert.Null(AdjustFlameAtCast(context));
+        }
+
+        [Fact]
         public void Rows_recheck_a_displaced_source_without_moving_the_practitioner()
         {
             var plan = CreatePlan(new Random(11));
