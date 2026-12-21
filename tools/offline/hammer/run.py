@@ -42,8 +42,8 @@ def render(data):
     harness=(HERE/'Harness.cs').read_text('utf8')
     pieces=dict(
        Restore=cut(hp,'483-489'),Base=cut(base,'93-100 388-389'),
-       State=I('1565-1568 1572-1576 1592-1605 1610-1611')+'internal List<int> Expected=new List<int>();}\n'+I('1618-1628'),
-       Incoming=I('39-42 54-65 189-221 224-231')+'}\n'+I('251-255 662 918-920 924-928 934-981 1023-1071 1077 1162 1183-1310 1316-1317 1341-1342 1350-1394 1401-1405'),
+       State=I('1568-1571 1575-1579 1595-1608 1613-1614')+'internal List<int> Expected=new List<int>();}\n'+I('1621-1631'),
+       Incoming=I('39-42 54-65 189-221 224-231')+'}\n'+I('251-255 662 918-920 924-928 934-981 1023-1071 1077 1162 1183-1312 1318-1319 1343-1344 1352-1397 1404-1408'),
        P23=P('130-142 171 447 450 578-622 747-759'),Selection=P('239-254'),
        Nodes=P('505 538 569-575'),P2=cut(full,'302-325'))
     pieces['P23']+=P('455') if 'LinksEnd' in P('455') else P('454')
@@ -96,7 +96,8 @@ def evaluate(d):
     check('self regen and demo',amount(p,151.53,7,7)==0 and amount(m,151.53,7,7)==1466 and m['hp'][7]==115724
           and amount(m,152.56,3,3)==1436 and amount(m,152.56,3,7)==0)
     check('HP writes match number calls',all(r['hp'][7]==r['initial']+sum(h['amount'] for h in r['ticks'] if h['slot']==7) for r in [p,s,m,t,u,x,n,neg]))
-    check('two DPS',x['Targets']==[7,5] and abs(x['d4']-20977*146693/236295)<1e-6 and amount(x,157.15,2,5)>0)
+    check('two DPS',x['Targets']==[7,5] and x['d4']==20977 and x['veil']==23315 and
+          amount(x,157.95,2,7)==22538 and amount(x,157.15,2,5)>0)
     check('reference unchanged',u['Targets']==[0,3] and u['d4']==22500 and u['h2']==33022 and amount(u,157.15,2,3)==14050)
     check('ST D4 pair',t['Targets']==[7,1] and t['hp'][7]==111326)
     check('1362 scaled veil',all(abs(r['veil']-23315*146693/143683)<1e-6 for r in [p,t,m]))

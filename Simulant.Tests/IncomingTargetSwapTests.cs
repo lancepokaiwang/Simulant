@@ -58,6 +58,20 @@ namespace Simulant.Tests {
     }
 
     [Fact]
+    public void HammerSupportUsesRecipientBaselineOnlyAcrossTankBoundary() {
+      for (int first = 0; first < 8; first++)
+        for (int second = 0; second < 8; second++) {
+          if (first == second) continue;
+          var map = IncomingTargetSwap.Pair(ReferenceHammer, new[] { first, second });
+          for (int slot = 0; slot < 8; slot++) {
+            int recipient = map[slot];
+            int expected = (slot < 2) != (recipient < 2) ? recipient : slot;
+            Assert.Equal(expected, IncomingTargetSwap.SupportScaleSlot(slot, recipient));
+          }
+        }
+    }
+
+    [Fact]
     public void Only_items_given_by_someone_else_move() {
       var map = IncomingTargetSwap.Pair(ReferenceHammer, new[] { 7, 0 });
       // H1 → H2 的治療改給 D4；H2 自己的自然回復、技能留在 H2。

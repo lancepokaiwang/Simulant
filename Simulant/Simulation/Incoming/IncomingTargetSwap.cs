@@ -34,6 +34,11 @@ namespace Simulant.Simulation.Incoming {
       return map;
     }
 
+    // 光錘換人時，坦克和非坦克的血量基準不同。跨組沿用該次治療、護盾的原量，
+    // 只按收受者相對自己紀錄位置的裝備差異縮放，避免 D4 收到 MT 的量時又被打六折。
+    internal static int SupportScaleSlot(int recorded, int recipient)
+      => IsTank(recorded) == IsTank(recipient) ? recorded : recipient;
+
     /// <summary>照對照表換位置；沒有對照表、首領（負數）或超出範圍的不換。</summary>
     internal static int Map(int[] map, int slot)
       => map != null && slot >= 0 && slot < map.Length ? map[slot] : slot;

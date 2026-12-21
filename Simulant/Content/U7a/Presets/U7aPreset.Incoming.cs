@@ -1266,6 +1266,7 @@ namespace Simulant.Content.U7a.Presets
             if (!state.Active || !IsAlive(planned.Source))
                 return;
             SimActor target;
+            var slot = planned.Target;
             if (planned.Target < 0)
             {
                 // −1＝目前階段的主要首領，−2＝第二個首領（P4 的暗之巫女）；這個階段沒有第二個首領時略過，每個階段只記一次。
@@ -1284,8 +1285,8 @@ namespace Simulant.Content.U7a.Presets
             }
             else
             {
-                // 繁中服分支（2026-12-20）：隨機點名換對象（SwapIncomingTargets）。護盾量仍照紀錄對象的血量比例。
-                var slot = state.PhaseData.StatusTarget(planned, ActiveTargetMap(state));
+                // 繁中服分支（2026-12-20）：隨機點名換對象（SwapIncomingTargets）。
+                slot = state.PhaseData.StatusTarget(planned, ActiveTargetMap(state));
                 if (!IsAlive(slot))
                     return;
                 target = Scene.Party[slot];
@@ -1298,7 +1299,8 @@ namespace Simulant.Content.U7a.Presets
                 // 使用者回報（2026-12-15）：假隊友太不痛，原因是護盾量取 p90 偏大；紀錄裡這一次被打破時用實際大小〔FF Logs〕，否則用中位數。
                 Scene.EntityManager.SetShieldStatus(target, planned.Status, planned.Seconds, IncomingStatusParam(planned.Status), source);
                 var amount = planned.Shield > 0 ? planned.Shield : size;
-                state.Ledger.Add(target.Id, planned.Status, source.Id, amount * HpScale(target.Entity.MaxHP, planned.Target));
+                var basis = IncomingTargetSwap.SupportScaleSlot(planned.Target, slot);
+                state.Ledger.Add(target.Id, planned.Status, source.Id, amount * HpScale(target.Entity.MaxHP, basis));
                 RefreshShieldBar(state, target, ReadIncomingStatuses(state, target));
             }
             else
@@ -1373,7 +1375,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void PlayIncomingHeal(IncomingState state, PlannedHeal heal)
         {
-            // 繁中服分支（2026-12-20）：隨機點名換對象（SwapIncomingTargets）。量仍照紀錄對象的血量比例（HpScale 用原本的位置）。
+            // 繁中服分支（2026-12-20）：隨機點名換對象（SwapIncomingTargets）。
             var slot = IncomingTargetSwap.MapItem(ActiveTargetMap(state), heal.Source, heal.Target);
             if (!state.Active || (heal.Source >= 0 && !IsAlive(heal.Source)) || !IsAlive(slot))
                 return;
@@ -1385,7 +1387,8 @@ namespace Simulant.Content.U7a.Presets
             if (factor == 0)
                 return;
             var target = Scene.Party[slot];
-            var amount = (uint)Math.Max(0, Math.Round(heal.Amount * factor * HpScale(target.Entity.MaxHP, heal.Target)));
+            var basis = IncomingTargetSwap.SupportScaleSlot(heal.Target, slot);
+            var amount = (uint)Math.Max(0, Math.Round(heal.Amount * factor * HpScale(target.Entity.MaxHP, basis)));
             if (amount == 0)
                 return;
             PlayerActionRules.RestoreHp(target.Entity, amount);

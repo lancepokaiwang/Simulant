@@ -6,7 +6,7 @@ using Simulant.Simulation.Incoming;
 using Xunit;
 
 namespace Simulant.Tests {
-  // 受控的 D4 受擊序列。固定正常站位、初始一層、進中央塔，僅計牽制，不推算治療或存活。
+  // 受控的 D4 受擊序列。固定正常站位、初始一層、進中央塔，首領減傷僅計牽制。
   public class FruShieldFlowTests {
     private const int Mt = 0, St = 1, H2 = 3, D4 = 7;
     private readonly ShieldLedger ledger = new ShieldLedger();
@@ -23,7 +23,7 @@ namespace Simulant.Tests {
         uint source = (uint)(p.Source + 1);
         expires[(p.Status, source)] = at + p.Seconds;
         var size = p.Shield > 0 ? p.Shield : fallback;
-        ledger.Add(D4 + 1, p.Status, source, size * MaxHp / FruIncomingData.MaxHp[p.Target]);
+        ledger.Add(D4 + 1, p.Status, source, size * MaxHp / FruIncomingData.MaxHp[IncomingTargetSwap.SupportScaleSlot(p.Target, D4)]);
       }
     }
 
@@ -88,6 +88,39 @@ namespace Simulant.Tests {
       Assert.Equal(0.7716 * MaxHp - fresh, Hit(149.703, 40217), 6);
       Assert.Equal(0d, Remaining(149.703));
       Assert.Equal(0.288 * MaxHp, Hit(158.726, 40213), 6);
+    }
+
+    // 全程 MT 練習，D4、D1 依序引導。第一錘前滿血，第二錘前的回復溢補。
+    [Fact]
+    public void D4ReplacingMtSurvivesFiveHammersStackAndCenterTower() {
+      var map = IncomingTargetSwap.Pair(new[] { Mt, H2 }, new[] { D4, 4 });
+      Assert.Equal(D4, map[Mt]);
+      Assert.Equal(4, map[H2]);
+      Apply(137.66, map, Mt, false);
+      Apply(139.26, map, Mt, false);
+      double hp = MaxHp;
+      void Heal(double from, double until) {
+        foreach (var h in FruIncomingData.P2.Heals.Where(x => x.At >= from && x.At < until)) {
+          int slot = IncomingTargetSwap.MapItem(map, h.Source, h.Target);
+          if (slot != D4) continue;
+          double factor = IncomingPlan.HealFactor(h.Source, Mt, false);
+          int basis = IncomingTargetSwap.SupportScaleSlot(h.Target, slot);
+          hp = Math.Min(MaxHp, hp + Math.Round(h.Amount * factor * MaxHp / FruIncomingData.MaxHp[basis]));
+        }
+      }
+      foreach (double at in new[] { 140.693, 142.246, 143.799 })
+        hp -= Math.Round(Hit(at, 40218));
+      Heal(143.799, 145.352);
+      hp -= Math.Round(Hit(145.352, 40218));
+      hp -= Math.Round(Hit(146.905, 40218));
+      Heal(146.905, 149.703);
+      Apply(148.76, map, Mt, false);
+      Assert.Equal(0d, Remaining(149.703));
+      hp -= Math.Round(Hit(149.703, 40217));
+      Assert.Equal(17410d, hp);
+      Heal(149.703, 158.726);
+      hp -= Math.Round(Hit(158.726, 40213));
+      Assert.Equal(22798d, hp);
     }
 
     [Fact]
