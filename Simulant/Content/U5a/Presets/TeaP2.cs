@@ -37,10 +37,10 @@ namespace Simulant.Content.U5a.Presets
         public override DateTime LastUpdated => new DateTime(2026, 12, 20);
 
         public override string Description => "繁中版新增，依使用者的 ACT 記錄檔重現（第 6 次開怪為主，第 2、3、4、7 次對照）。尚未在遊戲內測試。\n\n" +
-            "從殘暴正義號的正義飛踢開始，到至尊亞歷山大登場、P3 時間停止開始讀條為止（約 3 分 2 秒）：" +
-            "正義飛踢、龍捲風 ×3、非最終審判（非判決 4 次傳遞）、系統連接（水、雷壓縮 3 輪與活水之怒 ×3）、雷射戰輪、鷹式破壞砲、光子砲 ×2、迴旋碎踢、" +
+            "從殘暴正義號的正義飛踢開始，到至尊亞歷山大登場、P3 時間停止開始讀條為止（參考場約 3 分 2 秒，雙王晚倒時轉場順延）：" +
+            "正義飛踢、龍捲風（慢場追加第四次）、非最終審判（非判決 4 次傳遞）、系統連接（水、雷壓縮 3 輪與活水之怒 ×3）、雷射戰輪、鷹式破壞砲、光子砲 ×2、迴旋碎踢、" +
             "飛彈齊發（大地飛彈、隱形地雷、計數、寒冰飛彈與冰牢）、終審開庭、限制器減檔與電漿護盾、大火炎放射、螺旋槳強風、終審閉庭、" +
-            "雙重火箭拳擊、超級跳躍、末世宣言、擊破與死刑判決。\n" +
+            "雙重火箭拳擊、超級跳躍、末世宣言、擊破、死刑判決與黑暗命運。\n" +
             "非判決與判決的字母、水雷的起始持有者、蒸氣戰輪的方向、寒冰與計數的點名每輪隨機；模擬隊員照記錄檔那一隊的打法走位，自動互傳非判決。\n\n" +
             "和實戰不同：沒勾「首領傷害」時隊員血量不計算（光子砲把血量變成 1，2.5 秒後自動補滿，代替補師）；" +
             "勾選時首領每一招照紀錄扣血，光子砲之後不自動補滿，由假隊友照紀錄補回來（也會補你那一格；紀錄裡你那個位置自己放的治療不代放，練補師時你那一份要自己補；" +
@@ -84,7 +84,8 @@ namespace Simulant.Content.U5a.Presets
         protected override int CountdownSoundId => CountdownSound;
         protected override int StartSoundId => StartSound;
 
-        internal override double EmbedDuration => TeaSchedule.P3 - TeaSchedule.P2;
+        internal override double EmbedDuration => TeaSchedule.P3 - TeaSchedule.P2 + _finale.Shift;
+        internal Action<double> PrepareNextPhase { get; set; }
 
         // ── 首領傷害（繁中服分支，2026-12-19，見 TeaPreset.Incoming.cs）──
         // 勾選時假隊友的職業與血量上限固定成選到的那一組；沒勾選時回傳 null，行為不變（同 P1 完整）。全程串接時用最上層的設定。
@@ -184,7 +185,10 @@ namespace Simulant.Content.U5a.Presets
         private Vector2 _apocalypseOrigin;
         private float _apocalypseHeading;
         private TeaBossHealth _bruteHealth, _cruiseHealth;
-        private bool _bruteDown, _cruiseDown, _phaseOver, _ownsPursuit;
+        private Finale _finale = new Finale();
+        private bool _bruteDown => _finale.BruteDown;
+        private bool _cruiseDown => _finale.CruiseDown;
+        private bool _phaseOver, _ownsPursuit, _lastTornadoStarted;
         private readonly Vector2?[] _plannedBoss = new Vector2?[Stages.Length];
         private Vector2[] _plannedPositions;
         private double _plannedFor = -1;
@@ -237,7 +241,8 @@ namespace Simulant.Content.U5a.Presets
             _jumpLanding = SuperJumpBait;
             _kickOrigin = null;
             _guideRows = false;
-            _bruteDown = _cruiseDown = _phaseOver = _ownsPursuit = false;
+            _finale = new Finale();
+            _lastTornadoStarted = _phaseOver = _ownsPursuit = false;
             Array.Clear(_plannedBoss, 0, _plannedBoss.Length);
             _bruteHealth = _cruiseHealth = null;
             _plannedPositions = null;
@@ -447,32 +452,25 @@ namespace Simulant.Content.U5a.Presets
                     DefeatBruteJustice();
             }, "殘暴正義號倒下");
 
-            // 轉場到 P3：只在單獨練習時播放。全程串接時由 P3 零點前的轉場（TeaPreset.EmbedPreludeAhead）播放，
-            // 內容相同、另外加上巡航驅逐者與殘暴正義號的出現，不重複播臺詞。
-            t.At(P3FloorEffect, () =>
+            if (DamageActive)
             {
-                if (Embedded)
-                    return;
-                // 〔記錄檔〕257 行：00020004 位置 07、00020001 位置 02（P3 地板）；前 4 位是播放、後 4 位是保存。
-                MapEffect(7, 2, 4);
-                MapEffect(2, 2, 1);
-            }, "P3 場地");
-            t.At(AlexanderLine, () =>
-            {
-                if (!Embedded)
-                    Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, Prime);
-            }, "臺詞：至尊亞歷山大");
-            t.At(AlexanderAppears, () =>
-            {
-                if (!Embedded)
-                    ShowBoss(Prime, AlexanderPrimePosition, 0, targetable: false);
-            }, "至尊亞歷山大登場");
-            // 〔記錄檔〕NOTES-P3：+178.68 三者播放出現動作 1E43。殘暴正義號、巡航驅逐者在 P2 倒下後不再顯示（P3 會接手）。
-            t.At(AlexanderAppears + 0.08, () =>
-            {
-                if (!Embedded)
-                    Play(Prime, AppearTimeline);
-            }, "至尊亞歷山大出現動作");
+                t.At(LastTornadoCast, () =>
+                {
+                    if (!_bruteDown && _finale.CanTornado)
+                    {
+                        _lastTornadoStarted = true;
+                        CastByCruise(ActionId.龍捲風, TornadoCastTime);
+                    }
+                }, "慢場龍捲風讀條");
+                t.At(LastTornadoHit, () =>
+                {
+                    if (!_lastTornadoStarted || !_finale.CanTornado)
+                        return;
+                    Raidwide(Cruise, ActionId.龍捲風);
+                    IncomingHit(ActionId.龍捲風, AliveParty, Cruise);
+                }, "慢場龍捲風");
+                t.At(BothEnrageAt, StartEnrage, "P2 雙王狂暴檢查");
+            }
 
             // 模擬隊員的走位
             // 繁中服分支（2026-12-20）：多數段落提前到 TeaP2Data.PlanTime 規劃（最多提早 PlanLeadMax 秒），規劃花的時間不再延後出發；
@@ -486,7 +484,7 @@ namespace Simulant.Content.U5a.Presets
                 t.At(Stages[id].Start, () => RunStage(id), "走位：" + Stages[id].Name);
             }
 
-            t.At(EmbedDuration, EndPhase, "P2 結束");
+
             return t;
         }
 
@@ -527,8 +525,8 @@ namespace Simulant.Content.U5a.Presets
             EngageOffTank(cruise, EnmityFollowMode.MoveAndFace);
             // 審查修正（2026-12-16）：記錄檔的累計傷害沒有扣到 0（倒下的那一下沒有記到：巡航驅逐者差 1、殘暴正義號差 1049），
             // 依輸出扣血時打到記錄檔最後剩的血量就算打倒，否則示範模式也一定過不了 DPS 檢查。
-            _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice, logRemainderCountsAsZero: true);
-            _cruiseHealth = TrackHealth("巡航驅逐者", cruise, TeaDamageData.CruiseChaser, DefeatCruiseChaser, logRemainderCountsAsZero: true);
+            _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice, deadline: double.PositiveInfinity, logRemainderCountsAsZero: true);
+            _cruiseHealth = TrackHealth("巡航驅逐者", cruise, TeaDamageData.CruiseChaser, DefeatCruiseChaser, deadline: double.PositiveInfinity, logRemainderCountsAsZero: true);
             _motion = new TeaP2Motion(Enumerable.Range(0, 8).Select(slot => Scene.Party[slot].Pos).ToArray(), Now);
             // 繁中服分支（2026-12-19）：首領傷害的 P2 段落（沒勾選時不做事）。放在第 0 秒的「設定：」節點（從段落中途開始也會執行），
             // 在 SetupSection 補上非判決之前（持續傷害要首領傷害已經開始）；全程串接時是換段落（護盾帳本、護盾條、假補師延續）。
@@ -579,7 +577,7 @@ namespace Simulant.Content.U5a.Presets
 
         private void ResumePursuit(SimActor boss, bool down)
         {
-            if (_ownsPursuit && !_phaseOver && !down && CanExitP2Boss(Embedded, Now))
+            if (_ownsPursuit && !_phaseOver && !down && !_finale.Casting)
                 FollowP2Tank(boss);
         }
 
@@ -1981,12 +1979,12 @@ namespace Simulant.Content.U5a.Presets
             var down = Now;
             ScheduleAtOrNow(down + ExitAnimationDelay, () =>
             {
-                if (!_phaseOver && CanExitP2Boss(Embedded, Now))
+                if (!_phaseOver && CanExitP2Boss(Embedded && _finale.BothDown, Now - _finale.Shift))
                     Play(boss, VanishTimeline);
             }, name + "退場動作");
             ScheduleAtOrNow(down + 1.0, () =>
             {
-                if (!_phaseOver && CanExitP2Boss(Embedded, Now))
+                if (!_phaseOver && CanExitP2Boss(Embedded && _finale.BothDown, Now - _finale.Shift))
                     HideBoss(boss);
             }, name + "離場");
         }
@@ -1997,9 +1995,9 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         private void DefeatCruiseChaser()
         {
-            if (_cruiseDown)
+            if (_cruiseDown || _phaseOver || _finale.Wiped)
                 return;
-            _cruiseDown = true;
+            _finale.Defeat(false, Now);
             _cruiseHealth?.Stop(report: true);
             var cruise = Cruise;
             if (cruise != null && cruise.IsActive)
@@ -2009,25 +2007,15 @@ namespace Simulant.Content.U5a.Presets
                 cruise.FollowTopEnmity = EnmityFollowMode.Disabled;
             }
             ScheduleBossExit(cruise, "巡航驅逐者");
-            ScheduleAtOrNow(Now + DeathSentenceDelay, () =>
-            {
-                if (_bruteDown || _phaseOver)
-                    return;
-                CastFrom(Brute, ActionId.死刑判決, DeathSentenceCastTime);
-                ScheduleAtOrNow(Now + DeathSentenceCastTime, () =>
-                {
-                    if (!_bruteDown && !_phaseOver)
-                        EnrageWipe("死刑判決", "殘暴正義號沒有在死刑判決讀完前被打倒，");
-                }, "死刑判決");
-            }, "死刑判決讀條");
+            AfterDefeat();
         }
 
         /// <summary>殘暴正義號倒下〔記錄檔〕+174.35：死刑判決被中斷、不可選中。退場動作〔推論〕同巡航驅逐者。</summary>
         private void DefeatBruteJustice()
         {
-            if (_bruteDown)
+            if (_bruteDown || _phaseOver || _finale.Wiped)
                 return;
-            _bruteDown = true;
+            _finale.Defeat(true, Now);
             _bruteHealth?.Stop(report: true);
             var brute = Brute;
             if (brute != null && brute.IsActive)
@@ -2037,6 +2025,69 @@ namespace Simulant.Content.U5a.Presets
                 brute.FollowTopEnmity = EnmityFollowMode.Disabled;
             }
             ScheduleBossExit(brute, "殘暴正義號");
+            AfterDefeat();
+        }
+
+        private void AfterDefeat()
+        {
+            // 戰鬥目標管假隊友出手演出，實際扣血由 TeaBossHealth 計算。
+            Scene.EntityManager.SetCombatTarget(_finale.BothDown ? null : _bruteDown ? Cruise : Brute);
+            if (!_finale.BothDown)
+            {
+                if (!_finale.Casting)
+                    ScheduleAtOrNow(_finale.StartAt, StartEnrage, "P2 單王狂暴檢查");
+                return;
+            }
+
+            // 兩隻都倒才排轉場，整段保留原本的退場、地板、登場間隔。
+            if (Embedded)
+                PrepareNextPhase?.Invoke(Origin + EmbedDuration);
+            else
+            {
+                var offset = _finale.Shift;
+                ScheduleAtOrNow(offset + P3FloorEffect, () =>
+                {
+                    MapEffect(7, 2, 4);
+                    MapEffect(2, 2, 1);
+                }, "P3 場地");
+                ScheduleAtOrNow(offset + AlexanderLine, () =>
+                    Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, Prime), "臺詞：至尊亞歷山大");
+                ScheduleAtOrNow(offset + AlexanderAppears, () =>
+                    ShowBoss(Prime, AlexanderPrimePosition, 0, targetable: false), "至尊亞歷山大登場");
+                ScheduleAtOrNow(offset + AlexanderAppears + 0.08, () => Play(Prime, AppearTimeline), "至尊亞歷山大出現動作");
+            }
+            ScheduleAtOrNow(EmbedDuration, EndPhase, "P2 結束");
+        }
+
+        private void StartEnrage()
+        {
+            if (_phaseOver || _finale.Casting || _finale.BothDown)
+                return;
+            _bruteHealth?.Settle();
+            _cruiseHealth?.Settle();
+            if (!_finale.TryStart(Now))
+                return;
+            if (!_bruteDown)
+                CastFrom(Brute, ActionId.死刑判決, DeathSentenceCastTime);
+            if (!_cruiseDown)
+                CastFrom(Cruise, ActionId.黑暗命運_P2, EternalDarknessP2CastTime);
+            _host.LogSim($"P2 狂暴讀條：{(_bruteDown ? "" : "死刑判決 ")}{(_cruiseDown ? "" : "黑暗命運")}（階段 {_finale.ResolveAt:0.00} 秒結算）。");
+            ScheduleAtOrNow(_finale.ResolveAt, ResolveEnrage, "P2 狂暴讀完");
+        }
+
+        private void ResolveEnrage()
+        {
+            if (_phaseOver || _finale.BothDown)
+                return;
+            _bruteHealth?.Settle();
+            _cruiseHealth?.Settle();
+            if (!_finale.TryWipe(Now))
+                return;
+            _bruteHealth?.Stop(report: true);
+            _cruiseHealth?.Stop(report: true);
+            _phaseOver = true;
+            var name = _bruteDown ? "黑暗命運" : _cruiseDown ? "死刑判決" : "死刑判決與黑暗命運";
+            EnrageWipe(name, "狂暴讀條結束，仍有首領存活。");
         }
 
         private void EndPhase()

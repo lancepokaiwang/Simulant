@@ -26,7 +26,7 @@ namespace Simulant.Content.U5a.Presets
             "把 P1（有生命活水、限制器減檔）、P2（殘暴正義號、巡航驅逐者）、P3（至尊亞歷山大）、P4（完美亞歷山大）連續演出，" +
             "最後時間牢獄命中 3 秒後全員陣亡（勾選「依輸出扣血」而且輸出足夠時，在讀條中打倒完美亞歷山大，本輪結束）。\n\n" +
             "各階段的處理與單獨練習時相同，使用你單獨練習該階段時存下的選項；職能、示範、依輸出扣血、開場倒數用這裡的選項。\n\n" +
-            "勾選「依輸出扣血」時，每個首領都要在記錄檔那一場倒下的時間（多給 2 秒）內打倒，否則全滅；P4 完美亞歷山大在記錄檔裡沒有打倒（時間切時剩約 1.3%），" +
+            "勾選「依輸出扣血」時，P2 在雙王都倒下後轉場，狂暴讀完仍有首領存活才會因輸出不足全滅；P4 完美亞歷山大在記錄檔裡沒有打倒（時間切時剩約 1.3%），" +
             "所以勾選時 P4 改用 FF Logs 通關紀錄的平均輸出：沒有人失誤時約在時間牢獄讀條中打倒，打倒時本輪結束。\n\n" +
             "勾選「首領傷害」（實驗性，數值仍待校正）時，P1～P4 都會扣首領傷害，換階段時不中斷（護盾與假補師延續）；假隊友的職業與血量上限整場都用「假隊友配置」那一組。";
 
@@ -115,9 +115,12 @@ namespace Simulant.Content.U5a.Presets
                 if (Math.Abs(planned - origin) <= 0.5)
                     origin = planned;
             }
+            // P2 慢場時兩隻首領仍在場上，P3 的登場必須等雙王都倒下。
+            if (part is TeaP2 duo)
+                duo.PrepareNextPhase = _parts[index + 1].EmbedPreludeAhead;
             part.EmbedStart(origin);
             // 下一個階段零點前的轉場（首領登場、臺詞、場地效果）照記錄檔的時間先排好，落在本階段的最後幾秒。
-            if (index + 1 < _parts.Length && part.EmbedDuration > 0)
+            if (!(part is TeaP2) && index + 1 < _parts.Length && part.EmbedDuration > 0)
                 _parts[index + 1].EmbedPreludeAhead(part.Origin + part.EmbedDuration);
         }
 

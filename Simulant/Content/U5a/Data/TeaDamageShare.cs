@@ -19,6 +19,11 @@ namespace Simulant.Content.U5a.Data
             FirstHit = firstHit;
             LogEndsAt = logEndsAt;
             Total = total;
+            // 最後一秒可能只有部分桶，或結尾有重複的累計值。不要重算最後一筆。
+            var last = total.Length - 1;
+            while (last > 0 && total[last] == total[last - 1])
+                last--;
+            RecordedThrough = Math.Max(logEndsAt, last * TeaDamageData.BucketSeconds);
             Direct = direct;
         }
 
@@ -32,6 +37,7 @@ namespace Simulant.Content.U5a.Data
         internal double FirstHit { get; }
         /// <summary>紀錄裡這個首領最後一次血量變化的時間（階段時間；倒下或階段結束）。</summary>
         internal double LogEndsAt { get; }
+        internal double RecordedThrough { get; }
         /// <summary>全隊的累計傷害（由首領血量的下降算出，含寵物、持續傷害與極限技；有生命活水分血給活水之手的那一下不算）。</summary>
         internal int[] Total { get; }
         /// <summary>各小隊位置的累計直接傷害（角色自己的技能與普攻），索引為 [小隊位置][格]。</summary>
@@ -84,6 +90,18 @@ namespace Simulant.Content.U5a.Data
                 return (uint)average;
             var slotJob = slot >= 0 && slot < TeaDamageData.SlotJob.Length ? TeaDamageData.SlotJob[slot] : 0;
             return TeaDamageData.JobAverage.TryGetValue(slotJob, out var slotAverage) ? (uint)slotAverage : 0;
+        }
+
+        // 原紀錄結束後，按各 NPC 對此目標的平均直接輸出延續。雙王分開取樣，
+        // 不複製練習者的傷害，也不額外重播寵物、持續傷害或極限技。
+        internal static double ContinuedDirect(TeaDamageTarget target, int slot, int practice, double from, double now, double factor)
+        {
+            var seconds = now - Math.Max(from, target.RecordedThrough);
+            var duration = target.RecordedThrough - target.FirstHit;
+            if (seconds <= 0 || duration <= 0 || slot == practice || factor <= 0)
+                return 0;
+            var series = target.Direct[slot];
+            return series[series.Length - 1] * (seconds / duration) * factor;
         }
 
         /// <summary>血量減去傷害，不低於 0。</summary>

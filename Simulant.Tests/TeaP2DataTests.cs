@@ -17,6 +17,59 @@ namespace Simulant.Tests
         private static Vector2 V(float x, float y) => new Vector2(x, y);
 
         [Fact]
+        public void Near_wall_prison_keeps_all_DPS_separated_in_MT_practice()
+        {
+            // MT 練習，P2 起點 110.309。冰牢偏西，CC 尚在移動。
+            // 舊直排被場邊壓縮，D1 δ 找不到路，途中撞上 D3 β。
+            var points = new[]
+            {
+                new Vector2(93.1868f, 84.4891f), new Vector2(83.7872f, 108.5068f),
+                new Vector2(89.5857f, 100.2975f), new Vector2(113.2982f, 96.3912f),
+                new Vector2(112.8099f, 103.1967f), new Vector2(91.2947f, 96.2081f),
+                new Vector2(111.986f, 99.5956f), new Vector2(117.8148f, 99.8092f)
+            };
+            var motion = new TeaP2Motion(points, Stages[StageRage3].Start);
+            var context = new TeaP2Context(CreatePlan(new Random(1467965851)))
+            {
+                Position = slot => points[slot], Directed = slot => slot != MT,
+                GuideCruise = true, CruiseChaserHide = new Vector2(91.0811f, 110.3379f),
+                Prison = new Vector2(86.015f, 99.9923f), Motion = motion,
+                Nisi = new[] { -1, -1, -1, -1, 3, 0, 1, 2 },
+                NisiUntil = new[] { 0, 0, 0, 0, 134.0851, 134.461, 133.8565, 135.2848 }
+            };
+            BuildStage(StageRage3, context);
+            // 222.0134 畫面，規劃時坦補仍在走上一段。
+            points[ST] = new Vector2(83.3142f, 105.6733f);
+            points[H1] = new Vector2(92.4387f, 100.6369f);
+            points[H2] = new Vector2(110.029f, 97.7951f);
+            var start = Stages[StageRowsDps].Start;
+            points = SyncPositions(motion, points, _ => true, context.Alive, context.Directed, 222.032 - 110.309, start);
+            context.CruiseChaserHide = new Vector2(90.6106f, 110.1113f);
+            var stage = BuildStage(StageRowsDps, context);
+            Assert.Empty(stage.Unresolved);
+            Assert.Empty(stage.Tight);
+            Assert.Empty(stage.Narrow);
+
+            var lags = new[] { TeaP2Motion.StartLag - TimingSlack, TeaP2Motion.StartLag, TeaP2Motion.StartLag + TimingSlack };
+            for (var i = D1; i <= D4; i++)
+            {
+                var target = stage.Targets[i];
+                Assert.True(Vector2.Distance(target, Center) <= 18.501f);
+                Assert.True(Shadowed(context.CruiseChaserHide, context.Prison, PrisonRadius, target));
+                Assert.True(motion.EndOf(i) <= Stages[StageRowsDps].Deadline);
+                for (var j = i + 1; j <= D4; j++)
+                {
+                    var minimum = float.MaxValue;
+                    foreach (var a in lags)
+                        foreach (var b in lags)
+                            for (var t = start; t <= Stages[StageRowsSupport].Start; t += 0.01)
+                                minimum = Math.Min(minimum, Vector2.Distance(motion.PositionAt(i, t, a), motion.PositionAt(j, t, b)));
+                    Assert.True(minimum >= NisiClearance, $"D{i - D1 + 1}/D{j - D1 + 1}: {minimum:F3} m");
+                }
+            }
+        }
+
+        [Fact]
         public void Flame_cast_rechecks_the_stopped_boss_and_keeps_D3_clear()
         {
             var points = new[] { V(99.9618f, 91.3252f), V(90.8979f, 112.8099f), V(99.8092f, 97.3066f), V(99.8092f, 102.0066f),

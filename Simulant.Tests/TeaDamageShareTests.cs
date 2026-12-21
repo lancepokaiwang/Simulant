@@ -6,6 +6,116 @@ namespace Simulant.Tests
 {
     public class TeaDamageShareTests
     {
+        [Fact]
+        public void TwoBossEnrageDoesNotUseEitherLogOrTheScheduledP3Start()
+        {
+            var phase = new TeaP2Data.Finale();
+            Assert.True(phase.CanTornado);
+            foreach (var at in new[] {170.92, 172.92, 173.32, 174.22, 176.22, 177.74, 181.85, 185.97})
+            {
+                Assert.False(phase.TryStart(at));
+                Assert.False(phase.TryWipe(at));
+                Assert.False(phase.BothDown);
+            }
+            Assert.True(phase.TryStart(185.98));
+            Assert.False(phase.CanTornado);
+            Assert.False(phase.TryWipe(193.67));
+            Assert.True(phase.TryWipe(193.68));
+            Assert.False(phase.TryWipe(193.69));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void EitherSurvivorKeepsTheRunningCastWhenOtherBossDies(bool bruteFirst)
+        {
+            var phase = new TeaP2Data.Finale();
+            Assert.True(phase.TryStart(185.98));
+            phase.Defeat(bruteFirst, 187);
+            Assert.False(phase.TryStart(188.25));
+            Assert.True(phase.TryWipe(193.68));
+            phase.Defeat(!bruteFirst, 194);
+            Assert.False(phase.BothDown);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void LastBossCanDieDuringItsOwnCastAndShiftP3(bool bruteFirst)
+        {
+            var phase = new TeaP2Data.Finale();
+            phase.Defeat(bruteFirst, 180);
+            Assert.False(phase.TryStart(181.24));
+            Assert.True(phase.TryStart(181.25));
+            Assert.False(phase.TryWipe(188.94));
+            phase.Defeat(!bruteFirst, 188.94);
+            Assert.True(phase.BothDown);
+            Assert.False(phase.TryWipe(188.96));
+            Assert.Equal(188.94 + 7.50, TeaSchedule.P3 - TeaSchedule.P2 + phase.Shift, 5);
+            Assert.True(TeaP2Data.CanExitP2Boss(true, 189.94 - phase.Shift));
+        }
+
+        [Fact]
+        public void SecondWhirlwindFinishesBeforeSurvivingCruiseStartsEnrage()
+        {
+            var phase = new TeaP2Data.Finale();
+            phase.Defeat(true, 174.22);
+            Assert.True(phase.CanTornado);
+            Assert.False(phase.TryStart(175.47));
+            Assert.True(phase.TryStart(177.74));
+            Assert.False(phase.TryWipe(185.43));
+            Assert.True(phase.TryWipe(185.44));
+        }
+
+        [Fact]
+        public void RecordedClearAndLastMomentClearCancelPendingChecks()
+        {
+            var phase = new TeaP2Data.Finale();
+            phase.Defeat(false, 172.57);
+            Assert.True(phase.TryStart(173.82));
+            phase.Defeat(true, 174.35);
+            Assert.Equal(0, phase.Shift);
+            Assert.False(phase.TryWipe(181.52));
+            Assert.False(phase.TryStart(185.98));
+            var late = new TeaP2Data.Finale();
+            late.Defeat(true, 185.9);
+            Assert.True(late.TryStart(185.98));
+            late.Defeat(false, 193.67);
+            Assert.False(late.TryWipe(193.68));
+            Assert.True(late.BothDown);
+        }
+
+        [Fact]
+        public void CruiseWith520HpGetsRealNpcDamageAfterRecordedOutputEnds()
+        {
+            var cc = TeaDamageData.CruiseChaser;
+            Assert.Equal(170.92, cc.LogEndsAt);
+            Assert.Equal(TeaDamageShare.Total(cc, 170.92), TeaDamageShare.Total(cc, 173.32));
+            double Npcs(double from, double to) => Enumerable.Range(0, 8)
+                .Sum(i => TeaDamageShare.ContinuedDirect(cc, i, 0, from, to, 1));
+            Assert.Equal(0, Npcs(169, 170.92));
+            Assert.True(Npcs(170.92, 171.42) > 520);
+            Assert.Equal(Npcs(170.92, 173.32), Npcs(170.70, 171.42) + Npcs(171.42, 173.32), 6);
+        }
+
+        [Fact]
+        public void ContinuedDamageHonoursDeathsDamageDownAndPlayerControl()
+        {
+            foreach (var target in All)
+            {
+                var start = target.RecordedThrough;
+                double Hit(int slot, int self, double factor)
+                    => TeaDamageShare.ContinuedDirect(target, slot, self, start, start + 1, factor);
+                Assert.True(Enumerable.Range(0, 8).Sum(i => Hit(i, -1, 1)) > 0);
+                for (int slot = 0; slot < 8; slot++)
+                {
+                    Assert.Equal(0, Hit(slot, slot, 1));
+                    Assert.Equal(0, Hit(slot, -1, 0));
+                    Assert.Equal(0.1 * Hit(slot, -1, 1), Hit(slot, -1, 0.1), 6);
+                }
+            }
+        }
+
         private static readonly TeaDamageTarget[] All =
         {
             TeaDamageData.LivingLiquid, TeaDamageData.BruteJustice, TeaDamageData.CruiseChaser, TeaDamageData.AlexanderPrime,

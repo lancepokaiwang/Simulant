@@ -24,7 +24,7 @@ namespace Simulant.Content.U5a.Presets
             => new CheckBoxOption(nameof(DamageMode), "依輸出扣血（要自己打出該位置的傷害）", false,
                 "勾選時，首領的血量照使用者 ACT 記錄檔那一場的輸出自動扣，你要用自己的攻擊打掉你那個位置的份；" +
                 "寵物與持續傷害自動扣。你的每一下傷害用記錄檔裡同職業同技能的平均（記錄檔沒有你的職業時用該位置的平均）。" +
-                "身上有傷害降低時輸出只算 10%，陣亡的人不輸出。首領在記錄檔那一場倒下的時間（多給 2 秒）還沒打倒就全滅；" +
+                "身上有傷害降低時輸出只算 10%，陣亡的人不輸出。超過傷害紀錄時，假隊友仍會攻擊可選中的首領。P2 依存活首領的狂暴讀條結算；" +
                 "比記錄檔快也不會提早換階段。不勾選時血量照記錄檔的時間播放。");
 
         // 查詢發生在玩家技能的執行緒，登記與移除發生在副本的執行緒。只用最上層預設的這一份。
@@ -206,6 +206,13 @@ namespace Simulant.Content.U5a.Presets
             Show();
         }
 
+        // 讀條結束前結清上次輪詢至現在的輸出。
+        internal void Settle()
+        {
+            if (_running && Scored && !Zeroed)
+                Update();
+        }
+
         private void Update()
         {
             var now = DataTime;
@@ -222,10 +229,13 @@ namespace Simulant.Content.U5a.Presets
             if (now > from)
             {
                 _lastDrain = now;
+                var continued = now > _data.RecordedThrough && Actor.IsActive && Actor.Entity.IsTargetable && !Invulnerable;
                 var amount = TeaDamageShare.Total(_data, now) - TeaDamageShare.Total(_data, from);
                 for (var slot = 0; slot < 8; slot++)
                 {
                     var direct = TeaDamageShare.Direct(_data, slot, now) - TeaDamageShare.Direct(_data, slot, from);
+                    if (continued)
+                        amount += TeaDamageShare.ContinuedDirect(_data, slot, ScriptSlot, from, now, _owner.OutputFactor(slot));
                     if (direct <= 0)
                         continue;
                     amount -= slot == ScriptSlot ? direct : direct * (1 - _owner.OutputFactor(slot));
@@ -233,7 +243,7 @@ namespace Simulant.Content.U5a.Presets
                 Hit(amount);
             }
             CheckZero(now);
-            if (!Zeroed && now >= _deadline)
+            if (_running && !Zeroed && now >= _deadline)
             {
                 _running = false;
                 _owner.UnregisterDamageTarget(Actor);

@@ -602,6 +602,58 @@ namespace Simulant.Content.U5a.Data
         /// <summary>首領擊破〔記錄檔〕：巡航驅逐者 +172.57 不可選中，1.25 秒後殘暴正義號讀死刑判決（7.7 秒），+174.35 殘暴正義號倒下。</summary>
         internal const double CruiseChaserDefeated = 172.57, DeathSentenceDelay = 1.25, BruteJusticeDefeated = 174.35;
         internal const float DeathSentenceCastTime = 7.7f;
+
+        // 〔FF Logs〕慢場以正義飛踢為零，末世宣言後第二次龍捲風、雙王同時讀條。
+        internal const double LastTornadoCast = 173.78, LastTornadoHit = 177.74, BothEnrageAt = 185.98;
+        internal const float EternalDarknessP2CastTime = 7.7f; // 483A，非 P3 的 4875
+
+        internal sealed class Finale
+        {
+            internal bool BruteDown { get; private set; }
+            internal bool CruiseDown { get; private set; }
+            internal bool BothDown => BruteDown && CruiseDown;
+            internal bool Casting { get; private set; }
+            internal bool Wiped { get; private set; }
+            internal double Shift { get; private set; }
+            internal double StartAt { get; private set; } = BothEnrageAt;
+            internal double ResolveAt { get; private set; } = double.PositiveInfinity;
+            internal bool CanTornado => !CruiseDown && !Casting && !Wiped;
+
+            internal void Defeat(bool brute, double at)
+            {
+                if (Wiped || (brute ? BruteDown : CruiseDown))
+                    return;
+                if (brute) BruteDown = true;
+                else CruiseDown = true;
+                if (BothDown)
+                    Shift = Math.Max(0, at - BruteJusticeDefeated);
+                else if (!Casting)
+                {
+                    // 先倒一隻時給另一隻收尾；不能蓋掉已經開始的龍捲風。
+                    var ready = at + DeathSentenceDelay;
+                    if (brute && at >= LastTornadoCast && at < LastTornadoHit)
+                        ready = Math.Max(ready, LastTornadoHit);
+                    StartAt = Math.Min(ready, BothEnrageAt);
+                }
+            }
+
+            internal bool TryStart(double at)
+            {
+                if (BothDown || Casting || Wiped || at + 1e-7 < StartAt)
+                    return false;
+                Casting = true;
+                ResolveAt = at + (BruteDown ? EternalDarknessP2CastTime : DeathSentenceCastTime);
+                return true;
+            }
+
+            internal bool TryWipe(double at)
+            {
+                if (!Casting || Wiped || BothDown || at + 1e-7 < ResolveAt)
+                    return false;
+                Wiped = true;
+                return true;
+            }
+        }
         /// <summary>退場動作（ActionTimeline 1E39）在不可選中後約 0.09 秒。</summary>
         internal const double ExitAnimationDelay = 0.09;
         internal const double P3FloorEffect = 175.51, AlexanderLine = 177.52;
@@ -1125,8 +1177,11 @@ namespace Simulant.Content.U5a.Data
             Vector2[] rows = null;
             var chosenInward = Vector2.UnitX;
             // 先找全部在半徑 17 米內的排法，找不到再放寬到 18.5 米（電網在 20 米）。
-            foreach (var arena in new[] { 17f, 18.5f })
+            // 冰牢靠牆時，改以冰牢為軸轉向場內，逐排檢查陰影。場外直排逐點拉回會壓縮不同字母的間距。
+            foreach (var (arena, pivot) in new[] { (17f, false), (PlanArena, false), (PlanArena, true) })
             {
+                var origin = pivot ? prison : cruiseChaser;
+                var lead = pivot ? 0f : distance;
                 foreach (var (gap, spacing) in new[] { (1.2f, 2.9f), (1.2f, 2.6f), (0.8f, 2.5f), (0.6f, 2.4f) })
                 {
                     for (var step = 0; step <= 40 && rows == null; step++)
@@ -1134,12 +1189,12 @@ namespace Simulant.Content.U5a.Data
                         foreach (var sign in step == 0 ? new[] { 1 } : new[] { 1, -1 })
                         {
                             var offset = sign * step * Math.PI / 180;
-                            if (Math.Abs(offset) > limit)
+                            if (!pivot && Math.Abs(offset) > limit)
                                 continue;
                             var heading = (float)(baseHeading + offset);
                             var forward = Forward(heading);
                             var candidate = Enumerable.Range(0, 4)
-                                .Select(k => cruiseChaser + forward * (distance + PrisonRadius + gap + spacing * k)).ToArray();
+                                .Select(k => origin + forward * (lead + PrisonRadius + gap + spacing * k)).ToArray();
                             var normal = new Vector2(-forward.Y, forward.X);
                             if (Vector2.Dot(normal, Center - candidate[1]) < 0)
                                 normal = -normal;
