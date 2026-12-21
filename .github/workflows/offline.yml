@@ -1,0 +1,38 @@
+name: dev 離線驗收
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 還原單元測試套件
+        run: dotnet restore Simulant.Tests/Simulant.Tests.csproj
+      - name: 測試驗收工具
+        run: python -B -X utf8 tools/offline/test_runner.py
+      - name: 執行單元測試、光錘與續跑案例
+        run: .\AutoTest.cmd --quiet
+      - name: 比對驗收來源與測試明細
+        run: .\AutoTest.cmd --verify --quiet
+      - name: 安裝指南工具相依套件
+        run: python -m pip install -r tools/guide-pdf/requirements.txt
+      - name: 測試入門指南
+        run: python -B -X utf8 tools/guide-pdf/test_guide.py

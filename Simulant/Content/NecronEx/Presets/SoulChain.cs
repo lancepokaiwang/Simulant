@@ -26,7 +26,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "10 青藍連魂＋靈魂輪轉＋青藍浪潮";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。時間、標記與站位取自實戰的 ACT 記錄檔（三次）。\n\n" +
+        public override string Description => "時間、標記與站位取自實戰的 ACT 記錄檔（三次）。\n\n" +
             "首領用 14.7 秒依序把鋼鐵、月環、兩翼、辣尾存進輪盤的四格（順序隨機，每存一個身前出現一個標記）。" +
             "接著讀靈魂輪轉把輪盤轉到新的起點，再讀二重或四重青藍浪潮，然後從新的起點開始依序放出四個技能（相隔約 2.8 秒），" +
             "扇形分攤和第四個技能一起結算。\n\n" +

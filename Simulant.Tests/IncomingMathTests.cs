@@ -1,6 +1,8 @@
 // 繁中服分支新增（2026-12-15）：首領傷害的減傷計算測試。
 using System.Collections.Generic;
 using System.Linq;
+using Simulant.Content.U5a.Data;
+using Simulant.Content.U7a.Data;
 using Simulant.Simulation.Incoming;
 using Xunit;
 
@@ -45,6 +47,34 @@ namespace Simulant.Tests {
     public void DuplicateStatusCountedOnce() {
       var r = IncomingMath.Mitigate(DamageKind.Physical, new ushort[] { 1191, 1191 }, new ushort[0], Table());
       Assert.Equal(0.8, r.Multiplier, 9);
+    }
+
+    [Theory]
+    [InlineData(1951, 1934)]
+    [InlineData(1934, 1826)]
+    [InlineData(1826, 1951)]
+    [InlineData(2618, 2619)]
+    public void ExclusiveMitigationsCountOnlyOnce(ushort first, ushort second) {
+      foreach (var kind in new[] { DamageKind.Physical, DamageKind.Magical }) {
+        foreach (var ids in new[] { new[] { first, second }, new[] { second, first } }) {
+          var tea = IncomingMath.Mitigate(kind, ids, null, TeaIncomingData.Mitigations);
+          var fru = IncomingMath.Mitigate(kind, ids, null, FruIncomingData.Mitigations);
+          Assert.Equal(0.90, tea.Multiplier, 9);
+          Assert.Equal(first == 2618 ? 0.90 : 0.85, fru.Multiplier, 9);
+          Assert.Single(tea.Applied);
+          Assert.Single(fru.Applied);
+        }
+      }
+    }
+
+    [Fact]
+    public void IndependentGroupsAndReprisalStillStack() {
+      var statuses = new ushort[] { 1826, 2619, 1934, 2618, 1951, 1193 };
+      var source = new ushort[] { 1193, 1193 };
+      var result = IncomingMath.Mitigate(DamageKind.Magical, statuses, source, FruIncomingData.Mitigations);
+      Assert.Equal(0.6885, result.Multiplier, 9);
+      Assert.Equal(3, result.Applied.Count);
+      Assert.Contains(result.Applied, x => x.Status == 1193);
     }
 
     [Fact]

@@ -22,7 +22,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "6 引導之翼";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。時間與放置觸手的位置取自實戰的 ACT 記錄檔。\n\n" +
+        public override string Description => "時間與放置觸手的位置取自實戰的 ACT 記錄檔。\n\n" +
             "全員被點名小圈分散（半徑 3），結算時每個人腳下長出一隻觸手。約 3 秒後每隻觸手朝離它最近的人鎖定方向並開始讀條，再過 3 秒放出直線（長 24、寬 6）。" +
             "和死之恐懼不同的是這次直線有讀條，方向鎖定後可以走開。\n\n" +
             "站位：放置觸手時坦克與治療在外側、DPS 在內側（和死之恐懼相同）。觸手長出來後站到自己觸手的正南方讓直線朝南，方向鎖定後再躲開。\n\n" +

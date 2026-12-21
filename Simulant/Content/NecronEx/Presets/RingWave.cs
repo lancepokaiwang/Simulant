@@ -22,7 +22,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "11 青藍環波（月環）";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。時間與魂塊的位置取自實戰的 ACT 記錄檔。\n\n" +
+        public override string Description => "時間與魂塊的位置取自實戰的 ACT 記錄檔。\n\n" +
             "場地的四個角落與中心各出現一個青之魂塊，每隔 5 秒依序開始讀條（6.7 秒），讀完時放出月環：靠近魂塊的地方安全。" +
             "要連續躲五個，看哪一個魂塊在讀條就走過去站在它旁邊。\n\n" +
             "後半第二次是四個月環的版本：魂塊在場地中心四周，同樣每隔 5 秒一個。\n\n" +

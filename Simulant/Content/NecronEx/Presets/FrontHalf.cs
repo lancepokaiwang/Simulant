@@ -15,7 +15,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "7 前半完整（開場到大十字前）";
         public override string Author => "Claude（依 ACT 記錄檔串接）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。依實戰的 ACT 記錄檔的時間連續演出：\n" +
+        public override string Description => "依實戰的 ACT 記錄檔的時間連續演出：\n" +
             "青藍衝擊 → 死之恐懼 → 暗黑死腕 → 死亡警告＋黑暗一擊 → 青藍之魂＋二重／四重波 → 青藍之魂（儲存，與上一次相反）→ " +
             "死之恐懼 → 引導之翼 → 青藍衝擊 → 二重／四重波（放出儲存的技能）。到大十字開始讀條前結束，約 131 秒。\n\n" +
             "各段的隨機結果每輪重新決定，細節與單獨練習時相同。\n\n" +

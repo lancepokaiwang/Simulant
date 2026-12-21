@@ -28,7 +28,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "16 大十字";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。時間、塔與雷射的位置取自實戰的 ACT 記錄檔（四場）。\n\n" +
+        public override string Description => "時間、塔與雷射的位置取自實戰的 ACT 記錄檔（四場）。\n\n" +
             "首領讀大十字（全體傷害），同時場地外圈出現月環；讀完後外圈被破壞，只剩中間半徑約 9 的圓形場地，走出去會摔落。\n" +
             "1. 全員先在場地中間引導黃圈（分兩批、各四人），自己那一批開始讀條後離開。\n" +
             "2. 場外有兩對青之魂塊順時針旋轉，每一對之間的連線就是雷射的預告；轉到定位後沿著連線發射，穿過場地中心。兩對的速度不同，共發射五次。\n" +

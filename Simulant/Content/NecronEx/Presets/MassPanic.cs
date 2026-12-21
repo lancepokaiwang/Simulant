@@ -20,7 +20,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "13 群體恐慌（只有踩塔）";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。塔的位置、人數、場地效果與時限取自實戰的 ACT 記錄檔；踩法是記錄檔那一場的踩法（同攻略的解法三）。\n\n" +
+        public override string Description => "塔的位置、人數、場地效果與時限取自實戰的 ACT 記錄檔；踩法是記錄檔那一場的踩法（同攻略的解法三）。\n\n" +
             "場上出現十座塔：中間兩座要四個人、兩側由北到南是三人、兩人、兩人、三人。塔裡同時站滿需要的人數就會踩掉，" +
             "被打到的人附加 4 秒的魔法受傷加重，這期間再踩塔會陣亡。開始讀條後約 28 秒還沒踩完就全滅。\n\n" +
             "踩法：\n" +

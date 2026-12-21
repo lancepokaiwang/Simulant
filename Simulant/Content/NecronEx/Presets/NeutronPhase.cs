@@ -25,7 +25,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "17 中子環＋小怪階段";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。小怪出現的時間、位置與技能取自實戰的 ACT 記錄檔（打完的那一場）。\n\n" +
+        public override string Description => "小怪出現的時間、位置與技能取自實戰的 ACT 記錄檔（打完的那一場）。\n\n" +
             "首領讀中子環（全體傷害，被大十字破壞的場地在這時恢復），接著分三波出現觸手小怪，每一隻出現的位置會先有一個小圈：\n" +
             "・招死之手（小觸手）每隔約 10 秒朝牠的仇恨第一位放一條直線，可以躲。每次瞄準的人是從活著的隊員裡隨機抽的" +
             "（記錄檔中坦克、治療、DPS 都有被瞄準過）。\n" +

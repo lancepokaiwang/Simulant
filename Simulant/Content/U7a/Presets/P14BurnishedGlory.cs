@@ -11,7 +11,7 @@ using System;
 namespace Simulant.Content.U7a.Presets
 {
     // 繁中服移植時新增。原作者沒有這段機制的預設；資料取自 BossMod FRUStates.P1BurnishedGlory 與 FRUEnums.cs：
-    // 絕命戰士對自身讀條 4.7 秒，半徑 40 的全體攻擊並附帶流血。流血狀態的編號在公開資料中查不到，本預設不附加。
+    // 絕命戰士對自身讀條 4.7 秒，半徑 40 的全體攻擊並附帶流血。實戰出血為 2951，單練不附加。
     [PhaseSelectionOrder(1.4)]
     internal sealed class P14光焰圆光 : U7aPreset
     {
@@ -19,8 +19,8 @@ namespace Simulant.Content.U7a.Presets
         public override string Author => "Claude（依 BossMod 資料）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 9);
         public override PhaseData Phase => Scene.P1;
-        public override string Description => "繁中服移植時新增，沒有實戰回放可對照。\n\n" +
-            "絕命戰士讀條 4.7 秒的全體攻擊。實戰會附帶流血，流血狀態的編號查不到，本預設只演傷害本身。";
+        public override string Description => "絕命戰士讀條 4.7 秒，對全隊發動光焰圓光。\n\n" +
+            "單獨練習只演出全體攻擊。要練習後續五次出血傷害，請在「P1 完整」開啟「首領傷害」。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {

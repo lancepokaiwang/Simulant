@@ -31,7 +31,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "5 青藍之魂＋二重／四重波";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。時間與站位取自實戰的 ACT 記錄檔。\n\n" +
+        public override string Description => "時間與站位取自實戰的 ACT 記錄檔。\n\n" +
             "首領先讀青藍之魂儲存一個技能，身前會出現標記，讀完後輪盤的第一格會顯示存放了技能（實戰中是羅馬數字 I）。前半只會存兩翼（中間安全）或辣尾（兩側安全）；後半還可能存鋼鐵（遠離首領）或月環（靠近首領）。" +
             "接著讀二重波或四重波：從首領發出兩個或四個窄扇形，二重波每個扇形要四人分攤，四重波每個要兩人分攤。儲存的技能和扇形幾乎同時結算。\n\n" +
             "分組：二重波是 MT、H1、D1、D3 一組，ST、H2、D2、D4 一組；四重波是 MT＋D1、H1＋D3、ST＋D2、H2＋D4。" +

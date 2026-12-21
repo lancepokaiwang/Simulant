@@ -15,7 +15,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "14 群體恐慌＋死亡警告＋青藍衝擊";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。時間與踩法取自實戰的 ACT 記錄檔（同攻略的解法三）。\n\n" +
+        public override string Description => "時間與踩法取自實戰的 ACT 記錄檔（同攻略的解法三）。\n\n" +
             "踩十座塔的同時（踩法見上一個預設的說明）：\n" +
             "・第一輪踩完後首領放辣尾，場地中間不能站；接著中間出現紫色的持續傷害區域與五隻觸手，放五條橫向直線：" +
             "有四條直線的那一側只有一排安全，另一側只有一排危險。第二輪踩完後要先躲直線。\n" +

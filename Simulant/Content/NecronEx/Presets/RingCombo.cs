@@ -16,7 +16,7 @@ namespace Simulant.Content.NecronEx.Presets
         public override string Name => "12 青藍環波＋黑暗巨腕＋青藍之魂";
         public override string Author => "Claude（依 ACT 記錄檔與 xivstrat 攻略）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 10);
-        public override string Description => "繁中服分支新增，尚未實測。時間取自實戰的 ACT 記錄檔。\n\n" +
+        public override string Description => "時間取自實戰的 ACT 記錄檔。\n\n" +
             "連續躲五個月環的同時：\n" +
             "・一隻巨手在第 2 與第 3 個月環之間橫掃三排裡的一排。巨手掃的如果是第 2 個月環那一排，月環一結算就要離開；" +
             "如果是中排（第 3 個月環在場地中心），要在中排外面等巨手掃完再進去。\n" +
