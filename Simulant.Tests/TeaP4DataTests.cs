@@ -815,6 +815,41 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Beta_shadow_marks_match_the_recorded_players_and_follow_shuffled_roles()
+        {
+            // ACT 35 將本人配到影子。38 的高 16 位是參數，26 的 BF0/BEF 與 BF2/BF1 確認光暗。
+            int[] recorded = { 0, 3, 1, 7, 6, 4, 5, 2 }; // MT ST H1 H2 D1 D2 D3 D4
+            ushort[] expected = { 0x85, 0x84, 0x84, 0x84, 0x85, 0x85, 0x84, 0x85 };
+            Assert.Equal(0x893, (int)BetaShadowStatus);
+            Assert.Equal(expected, recorded.Select(BetaShadowParam).ToArray());
+            var random = new Random(4915);
+            for (int i = 0; i < 128; i++)
+            {
+                var roles = BetaRoles(random);
+                var marks = roles.Select(BetaShadowParam).ToArray();
+                Assert.Equal(4, marks.Count(x => x == 0x84));
+                Assert.Equal(4, marks.Count(x => x == 0x85));
+                for (int slot = 0; slot < PartySize; slot++)
+                    Assert.Equal(expected[Array.IndexOf(recorded, roles[slot])], marks[slot]);
+            }
+        }
+
+        [Fact]
+        public void Beta_shadow_marks_expire_together_and_never_restart_after_death()
+        {
+            Assert.Equal(203.58, BetaFutureTetherAt);
+            foreach (var role in Enumerable.Range(0, PartySize))
+            {
+                var death = BetaShadowPaths[role].DeathAt;
+                Assert.Equal(4f, BetaShadowRemaining(role, BetaFutureTetherAt));
+                Assert.Equal(2.5f, BetaShadowRemaining(role, BetaFutureTetherAt + 1.5));
+                Assert.Equal(0f, BetaShadowRemaining(role, death));
+                Assert.Equal(0f, BetaShadowRemaining(role, 207.58));
+                Assert.Equal(0f, BetaShadowRemaining(role, 216.66));
+            }
+        }
+
+        [Fact]
         public void Shadow_paths_end_before_the_future_ends()
         {
             foreach (var (paths, tether, fade) in new[] { (AlphaShadowPaths, AlphaTetherAt, AlphaClonesFadeAt), (BetaShadowPaths, BetaTetherAt, BetaClonesFadeAt) })

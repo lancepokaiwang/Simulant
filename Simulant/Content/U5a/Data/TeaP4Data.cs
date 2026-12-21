@@ -776,6 +776,16 @@ namespace Simulant.Content.U5a.Data
         internal static int[] BetaRoles(Random random) => Shuffle(random, PartySize);
 
         internal static bool IsPurple(int betaRole) => betaRole % 2 == 0;
+
+        // 繁中 ACT 38：八個影子在互相連線時同時出現 840893（光）或 850893（暗），持續 4 秒。
+        // 這是影子的演出。玩家本人的接觸／逃亡命令仍由 BetaMarch 在現實階段施加。
+        internal const ushort BetaShadowStatus = 0x893;
+        internal static ushort BetaShadowParam(int role) => IsPurple(role) ? (ushort)0x85 : (ushort)0x84;
+
+        // 生成晚到只補剩餘時間。SetStatus 的 0 秒代表常駐，呼叫端必須跳過。
+        internal static float BetaShadowRemaining(int role, double now)
+            => now >= BetaShadowPaths[role].DeathAt ? 0 : (float)Math.Max(0, Math.Min(4, BetaFutureTetherAt + 4 - now));
+
         internal const int BetaPurpleBait = 0, BetaOrangeBait = 1, BetaSolidarity = 3;
         internal static readonly int[] BetaNearPair = { 4, 5 };
         internal static readonly int[] BetaFarPair = { 6, 7 };

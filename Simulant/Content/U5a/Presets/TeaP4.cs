@@ -111,7 +111,7 @@ namespace Simulant.Content.U5a.Presets
             "· 終審判決：橘色誘導站北邊（離中心 14 米），紫色誘導站南邊，其他六人站在紫色誘導北邊 2 米；強制移動時橘色朝橘色誘導走、紫色背向紫色誘導走，都往北走 20 米。\n" +
             "· 制導：分散照記錄每人固定的位置；分攤是坦克與治療在北、DPS 在南，兩個點名在同一組時由編號較大的點名者和搭檔（MT↔D1、ST↔D2、H1↔D3、H2↔D4）交換。\n" +
             "· 未來觀測α：污名站在安全分身前面，其他人到對面；從場地南邊看，重罰三人在西、連帶與無在東（照記錄；「照攻略」時左右對調）。\n" +
-            "· 未來觀測β：紫色誘導站東邊（離中心 17 米），橘色誘導站北偏西場邊，其他人站在紫色誘導西邊 1～2 米；強制移動後連帶分攤組在北，三位被跳的人在東、西、南的場邊；" +
+            "· 未來觀測β：影子互相連線時，頭上顯示光（橘色）或暗（紫色）。紫色誘導站東邊（離中心 17 米），橘色誘導站北偏西場邊，其他人站在紫色誘導西邊 1～2 米；強制移動後連帶分攤組在北，三位被跳的人在東、西、南的場邊；" +
             "之後分散（或分攤：橘色四人在北、紫色四人在南各一組），再全員進拜火聖禮分身的月環裡。\n" +
             "· 加重誅罰：第一次雙坦分攤三下，第二次 ST、第三次 MT 開無敵單吃三下與接續的誅罰。每輪誅罰鎖定後，另一坦退到 5 米外，第三下結束再挑釁。真人請自行開無敵及換坦。\n" +
             "· 神聖大審判：先站在最後爆炸那一組的格子，第一組爆炸後走到隔壁第一組的格子，在那裡吃株連分攤。\n" +
@@ -1037,7 +1037,7 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(AlphaTetherAt - ShadowSpawnLead, () =>
             {
                 var assignment = AlphaShadowAssignment(_alpha);
-                SpawnShadows(slot => AlphaShadowPaths[assignment[slot]]);
+                SpawnShadows(assignment, beta: false);
             }, "未來的自己（影子）出現");
             timeline.At(AlphaTetherAt, ShowFutures, "連到未來的自己");
             Setup(timeline, AlphaClonesAt, () => ShowClones(AlphaClones), "分身出現（α）");
@@ -1303,9 +1303,9 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 繁中服分支（2026-12-18）：在每位活著的隊員目前的位置生成影子（外觀複製該隊員，不可選中、不在敵人列表），
-        /// 照 pathOf 給的記錄路線走（〔記錄檔〕6 米／秒），在路線的時間倒下、移除。路線見 <see cref="TeaP4Data.ShadowPath"/>。
+        /// 照分配的記錄路線走（〔記錄檔〕6 米／秒），在路線的時間倒下、移除。路線見 <see cref="TeaP4Data.ShadowPath"/>。
         /// </summary>
-        private void SpawnShadows(Func<int, ShadowPath> pathOf)
+        private void SpawnShadows(int[] assignment, bool beta)
         {
             RemoveAllShadows();
             if (!CanSeeFutures)
@@ -1326,10 +1326,11 @@ namespace Simulant.Content.U5a.Presets
                     continue;
                 }
                 var index = slot;
-                var path = pathOf(slot);
+                var role = assignment[slot];
+                var path = beta ? BetaShadowPaths[role] : AlphaShadowPaths[role];
                 try
                 {
-                    SpawnShadow(spec, index, path, round);
+                    SpawnShadow(spec, index, path, round, beta ? (int?)role : null);
                 }
                 catch (InvalidOperationException error)
                 {
@@ -1345,7 +1346,7 @@ namespace Simulant.Content.U5a.Presets
                 shadow.Entity.ActorControl(ActorControlCategory.SetActorTransparency);
         }
 
-        private void SpawnShadow(NetworkNpcSpawnSpec spec, int index, ShadowPath path, int round)
+        private void SpawnShadow(NetworkNpcSpawnSpec spec, int index, ShadowPath path, int round, int? betaRole)
         {
             Scene.EntityManager.SpawnNetworkBNpc(spec, shadow =>
             {
@@ -1370,6 +1371,19 @@ namespace Simulant.Content.U5a.Presets
                     Untether(Member(index));
                     Tether(Member(index), shadow, FutureTether);
                 }
+                if (betaRole.HasValue)
+                {
+                    var role = betaRole.Value;
+                    ScheduleAtOrNow(BetaFutureTetherAt, () =>
+                    {
+                        if (round != _shadowRound || !CanSeeFutures || !_futuresShown ||
+                            !shadow.IsActive || shadow.Entity.HP == 0)
+                            return;
+                        var remaining = BetaShadowRemaining(role, Now);
+                        if (remaining > 0)
+                            shadow.SetStatus(BetaShadowStatus, remaining, BetaShadowParam(role));
+                    }, "未來觀測β：影子光暗標記");
+                }
                 for (var leg = 0; leg < path.Points.Length; leg++)
                 {
                     var target = path.Points[leg];
@@ -1385,6 +1399,8 @@ namespace Simulant.Content.U5a.Presets
                     if (round != _shadowRound || !shadow.IsActive)
                         return;
                     shadow.StopMoving();
+                    if (betaRole.HasValue)
+                        shadow.RemoveStatus(BetaShadowStatus, shadow);
                     Scene.PlayDeath(shadow);
                 }, "未來的自己倒下");
                 ScheduleAtOrNow(path.RemoveAt, () =>
@@ -1608,7 +1624,7 @@ namespace Simulant.Content.U5a.Presets
             Setup(timeline, BetaEffectAt, () => FaceSouth(Boss()), "完美亞歷山大面向南");
             Setup(timeline, BetaVisionAt, () => VisionArena(true), "未來觀測的場地效果");
             Setup(timeline, BetaTetherAt, () => ModelState(Boss(), 4), "完美亞歷山大的模型狀態（未來觀測）");
-            timeline.At(BetaTetherAt - ShadowSpawnLead, () => SpawnShadows(slot => BetaShadowPaths[_beta[slot]]), "未來的自己（影子）出現");
+            timeline.At(BetaTetherAt - ShadowSpawnLead, () => SpawnShadows(_beta, beta: true), "未來的自己（影子）出現");
             timeline.At(BetaTetherAt, ShowFutures, "連到未來的自己");
             Setup(timeline, BetaClonesAt, () => ShowClones(BetaClones), "分身出現（β）");
             timeline.At(BetaConfirmCastAt, () => CastFrom(Boss(), ActionId.未來確定β, (float)BetaConfirmSeconds), "未來確定β讀條");
