@@ -17,7 +17,7 @@ using static Simulant.Content.U5a.Data.TeaP3Data;
 namespace Simulant.Content.U5a.Presets
 {
     /// <summary>
-    /// 絕亞 P3 完整（至尊亞歷山大），繁中服分支新增（2026-12-16）。
+    /// 絕 亞歷山大殲滅戰 P3 完整（至尊亞歷山大），繁中服分支新增（2026-12-16）。
     /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔：第 6 次開怪（完整的一場）為主，第 3 次（次元斷絕全滅）交叉比對。
     /// 時間軸的零點是至尊亞歷山大開始讀時間停止（<see cref="TeaSchedule.P3"/>＝278.63），+303.05 是 P4 的零點（<see cref="TeaSchedule.P4"/>）。
     /// 各機制的位置、分配與範圍的純計算在 Data/TeaP3Data.cs（有單元測試）；這裡只排時間軸、演出與判定。
@@ -40,7 +40,7 @@ namespace Simulant.Content.U5a.Presets
         // 繁中服分支（2026-12-20，最終審查修正）：說明補上勾選首領傷害時和實戰不同的地方，日期跟著改。
         public override DateTime LastUpdated => new DateTime(2026, 12, 20);
         public override string Description =>
-            "依使用者的 ACT 記錄檔重現絕亞 P3：時間停止 → 神罰射線（ST）→ 時空潛行 → 神罰射線（MT）→ 次元斷絕 → 百萬神聖 → 召喚亞歷山大 → 神聖審判，" +
+            "依使用者的 ACT 記錄檔重現絕 亞歷山大殲滅戰 P3：時間停止 → 神罰射線（ST）→ 時空潛行 → 神罰射線（MT）→ 次元斷絕 → 百萬神聖 → 召喚亞歷山大 → 神聖審判，" +
             "從至尊亞歷山大讀時間停止開始，約 5 分鐘。可以從各機制前幾秒開始練習。\n\n" +
             "每輪隨機：時間停止的判決與 CC、BJ 的左右、時空潛行至尊亞歷山大在南或北與最後出現在東北或西北、電漿球與審判結晶的人、時空潛行的判決（MT 或 ST 其中一人拿禁止接近）、" +
             "次元斷絕的編號與水池方向、淨化射線與計數的點名。\n\n" +
@@ -1988,7 +1988,7 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 在兩個池的位置生成第 stage 階段的場地物件。不帶版面編號（區域的版面裡沒有這三個 EObj），事件編號用絕亞的副本控制器
+        /// 在兩個池的位置生成第 stage 階段的場地物件。不帶版面編號（區域的版面裡沒有這三個 EObj），事件編號用絕 亞歷山大殲滅戰的副本控制器
         /// 〔推論：同 P1 的水窪與 P4 的籠子〕。生成失敗時記警告，改畫原本的圓形預兆（到該輪罪惡感為止）〔自訂〕。
         /// </summary>
         private void SpawnPools(int stage)
@@ -2764,7 +2764,7 @@ namespace Simulant.Content.U5a.Presets
                 || slot < _limitBreakSeenAt.Length && _limitBreakSeenAt[slot].HasValue && Now - _limitBreakSeenAt[slot].Value <= TankLimitBreakSeconds + 1.0;
 
         /// <summary>
-        /// 〔記錄檔〕MT 在 +288.39 開暗黑之力。練習者是坦克時由練習者自己開（同絕伊甸 P5 完整的做法），否則由模擬的坦克開（MT 優先）。
+        /// 〔記錄檔〕MT 在 +288.39 開暗黑之力。練習者是坦克時由練習者自己開（同絕 光暗未來殲滅戰 P5 完整的做法），否則由模擬的坦克開（MT 優先）。
         /// </summary>
         private void UseTankLimitBreakIfNeeded()
         {

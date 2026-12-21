@@ -58,7 +58,7 @@ namespace Simulant.SimReplay
         }
 
         /// <summary>
-        /// 繁中服分支（重播跳轉）：起點段落在紀錄裡被重設過零點（極 永恆黑暗依輸出扣血，小怪打完後後面的段落一起平移），
+        /// 繁中服分支（重播跳轉）：起點段落在紀錄裡被重設過零點（極 永恆黑暗殲滅戰依輸出扣血，小怪打完後後面的段落一起平移），
         /// 重播從它接續時不會再平移一次，時間對齊與上層的零點都要用紀錄裡最後一次設定的錨點。
         /// </summary>
         internal static bool UsesLastAnchors(SimReplayRecord record, ReplaySegment start)
@@ -90,7 +90,7 @@ namespace Simulant.SimReplay
                 return new ReplaySegment[0];
 
             // 段落的零點：段落開始之前最後一次設定的錨點（零點不早於寫下的時間）；都不是時用第一個。
-            // 繁中服分支（重播跳轉）：極 永恆黑暗小怪打完後，還沒開始的段落零點平移，實際開始的時間是平移後的那個。
+            // 繁中服分支（重播跳轉）：極 永恆黑暗殲滅戰小怪打完後，還沒開始的段落零點平移，實際開始的時間是平移後的那個。
             var origins = new Dictionary<(string, int), double>();
             foreach (var anchor in record.Anchors)
             {

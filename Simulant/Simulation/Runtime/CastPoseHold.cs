@@ -19,7 +19,7 @@ namespace Simulant.Simulation.Runtime
         private const double AfterEffectMargin = 0.1;
 
         /// <summary>
-        /// 讀條條結束到施放者本人出招的秒數。〔FF Logs〕絕伊甸 9 場、92 種讀條的中位數都在 0.26～0.29 秒（黑色光環 0.53 是例外）。
+        /// 讀條條結束到施放者本人出招的秒數。〔FF Logs〕絕 光暗未來殲滅戰 9 場、92 種讀條的中位數都在 0.26～0.29 秒（黑色光環 0.53 是例外）。
         /// 用在預設沒有另外排本人出招的讀條（U7aPreset.CastFromWithSelfEffect）。
         /// </summary>
         internal const double SelfEffectAfterBar = 0.28;

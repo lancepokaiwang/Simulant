@@ -3,7 +3,7 @@ using Simulant.Simulation.Stats;
 namespace Simulant.Content.U7a.Data
 {
     /// <summary>
-    /// 絕伊甸依輸出扣血的「紀錄水準」屬性（繁中服分支新增，2026-12-16）。練習者的每一下 = 紀錄平均 × 你的屬性和這組屬性的比值（DamageScaler）。
+    /// 絕 光暗未來殲滅戰依輸出扣血的「紀錄水準」屬性（繁中服分支新增，2026-12-16）。練習者的每一下 = 紀錄平均 × 你的屬性和這組屬性的比值（DamageScaler）。
     /// 紀錄的技能平均（FruDamageData）來自九場通關紀錄的全部 72 人，但 FF Logs 的 combatantinfo 只有上傳者本人有屬性（九場共 9 人：
     /// 武僧 ×2、龍騎、詩人、黑魔、暗騎 ×2、武士、繪靈），大多數職業沒有同職業的資料，所以用下面的做法：
     /// <list type="bullet">

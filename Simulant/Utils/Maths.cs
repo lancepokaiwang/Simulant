@@ -162,7 +162,7 @@ namespace Simulant.Utils
         /// 目标在初始圆外时返回 true。目标已在圆内或圆边时返回 false，落点 <paramref name="landing"/> 取原位。<br />
         /// <paramref name="intersection"/> 始终是从起点朝目标的射线与初始圆的交点。两点重合时取正南。
         /// </summary>
-        /// <remarks>如绝伊甸雷火线：Boss位置.MoveTowards(玩家位置, Boss半径, out Boss落点, out 玩家落点)，移动时需将 Boss 移动至落点，否则需将玩家移动至交点。详见配图。</remarks>
+        /// <remarks>如絕 光暗未來殲滅戰雷火线：Boss位置.MoveTowards(玩家位置, Boss半径, out Boss落点, out 玩家落点)，移动时需将 Boss 移动至落点，否则需将玩家移动至交点。详见配图。</remarks>
         public static bool MoveTowards(this Vector2 start, Vector2 target, float radius, out Vector2 landing, out Vector2 intersection)
         {
             var offset = target - start;

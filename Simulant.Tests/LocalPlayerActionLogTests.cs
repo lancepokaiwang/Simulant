@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Simulant.Tests
 {
-    /// <summary>本機角色的出手紀錄（繁中服分支（2026-12-19），絕亞 P4 靜止命令）。</summary>
+    /// <summary>本機角色的出手紀錄（繁中服分支（2026-12-19），絕 亞歷山大殲滅戰 P4 靜止命令）。</summary>
     public class LocalPlayerActionLogTests
     {
         [Fact]

@@ -49,7 +49,7 @@ namespace Simulant.Simulation
 
         /// <summary>
         /// 繁中服分支（2026-12-19）：這一輪停止後，介面要重新載入區域並進入預設開始的階段（<see cref="Phase"/>）。
-        /// 用在模擬中換過場地、只靠還原場地效果回不去的預設（絕亞從 P3、P4 停止時地板與背景都不見）。預設 false，其他預設的行為不變。
+        /// 用在模擬中換過場地、只靠還原場地效果回不去的預設（絕 亞歷山大殲滅戰從 P3、P4 停止時地板與背景都不見）。預設 false，其他預設的行為不變。
         /// 只有執行那一輪的實例（<see cref="CreateRun"/> 建立的）會跑 Prepare／Start，所以要在那個實例上回答；
         /// 會話清理時在 run.Stop() 之前讀一次並記下（<see cref="Runtime.SimSession.ReloadZoneAfterStop"/>），介面上的模板不會被讀。
         /// 介面在使用者停止（按鈕、快捷控制、/e sim stop、重播視窗）後立刻重新載入；沒有先停止就開始下一輪
@@ -250,7 +250,7 @@ namespace Simulant.Simulation
 
         /// <summary>
         /// 從段落開始重播、還原當時已陣亡的隊員（繁中服分支新增，模擬重播）。
-        /// 預設直接讓那個人倒下；有自己陣亡處理的副本（絕伊甸、極 永恆黑暗）覆寫成同一套處理。
+        /// 預設直接讓那個人倒下；有自己陣亡處理的副本（絕 光暗未來殲滅戰、極 永恆黑暗殲滅戰）覆寫成同一套處理。
         /// </summary>
         internal virtual void ReplayRestoreDeath(int slot)
         {

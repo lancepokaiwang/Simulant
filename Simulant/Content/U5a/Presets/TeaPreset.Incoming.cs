@@ -1,17 +1,17 @@
-// 繁中服分支新增（2026-12-19）：絕亞首領傷害（實驗性，先做 P1）的執行時元件。
-// 照絕伊甸 U7a/Presets/U7aPreset.Incoming.cs 移植（護盾帳本、減傷相乘、出招計數與綁定、假隊友的狀態／演出／治療、坦克補滿、
+// 繁中服分支新增（2026-12-19）：絕 亞歷山大殲滅戰首領傷害（實驗性，先做 P1）的執行時元件。
+// 照絕 光暗未來殲滅戰 U7a/Presets/U7aPreset.Incoming.cs 移植（護盾帳本、減傷相乘、出招計數與綁定、假隊友的狀態／演出／治療、坦克補滿、
 // 護盾條、死亡說明、練習者治療量、同一個減傷不疊加、停止時清理），資料改讀 Data/TeaIncomingData.cs 與選到的那一組配置（TeaLineup）。
 // 型別沿用 Simulant.Content.U7a.Data 的 IncomingPhase／IncomingAbility／PlannedStatus 等，純邏輯沿用 Simulation/Incoming。
 // 設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p1-design.md。
 //
-// 和絕伊甸不同的地方（繁中服分支，2026-12-19）：
+// 和絕 光暗未來殲滅戰不同的地方（繁中服分支，2026-12-19）：
 // - 以「段落」為單位：P1A（開怪 → 限制器減檔）、P1B（限制器減檔 → P2），零點各自不同（TeaIncomingChoice.SegmentZero），
-//   兩段各自數出招與綁定。絕伊甸的計畫一律從呼叫者的零點（Origin）排，這裡從段落的零點（IncomingState.Zero，排程器的絕對秒數）排。
+//   兩段各自數出招與綁定。絕 光暗未來殲滅戰的計畫一律從呼叫者的零點（Origin）排，這裡從段落的零點（IncomingState.Zero，排程器的絕對秒數）排。
 // - 配置有五組（A～E），血量上限、職業、計畫都跟著選到的那一組；HpScale、示範替身的職業比對改讀那一組。
-// - 不移植的：連鎖爆印銘刻的死刑那一組（IncomingBuster，絕伊甸 P1 專用）、光焰圓光的出血（IncomingBleed，絕伊甸 P1 專用）、
-//   復樂園的隊友支援（WingSupportData，絕伊甸 P5 專用）、重播從段落接續的 SeekCut（絕亞不支援重播接續；改用「從哪裡開始」的段落，見 Cut）。
-// - 資料裡沒有的招式（只有失誤才會打到、0 傷害的招式，產生器不收）不扣血也不算出招，只在詳細日誌記一次（絕伊甸是記在模擬日誌）。
-// - 被首領傷害打死時不經過 Kill 的「失誤致死關閉時中斷模擬」：血量歸零是真的被打死，不是機制失誤（同絕伊甸的 Kill，見 KillByIncoming）。
+// - 不移植的：連鎖爆印銘刻的死刑那一組（IncomingBuster，絕 光暗未來殲滅戰 P1 專用）、光焰圓光的出血（IncomingBleed，絕 光暗未來殲滅戰 P1 專用）、
+//   復樂園的隊友支援（WingSupportData，絕 光暗未來殲滅戰 P5 專用）、重播從段落接續的 SeekCut（絕 亞歷山大殲滅戰不支援重播接續；改用「從哪裡開始」的段落，見 Cut）。
+// - 資料裡沒有的招式（只有失誤才會打到、0 傷害的招式，產生器不收）不扣血也不算出招，只在詳細日誌記一次（絕 光暗未來殲滅戰是記在模擬日誌）。
+// - 被首領傷害打死時不經過 Kill 的「失誤致死關閉時中斷模擬」：血量歸零是真的被打死，不是機制失誤（同絕 光暗未來殲滅戰的 Kill，見 KillByIncoming）。
 //
 // 繁中服分支（2026-12-19，審查修正）：資料多了只放圖示的狀態（團輔、持續回復），P1 勾選首領傷害時也會放。圖示會佔遊戲的狀態槽
 // （前 30 格滿了 Character.SetStatus 會丟例外，機制的減益與真正的減傷就放不上去），所以放圖示之前先看空格（PlayIncomingStatus、
@@ -46,7 +46,7 @@
 // - P3 單獨從頭開始時，StartIncoming 提前到 BeforeMainTimeline（開場倒數期間），見 StartIncoming 的說明。
 //   繁中服分支（2026-12-20，最終審查修正）：P2 單獨從頭開始時也一樣（TeaP2.BeforeMainTimeline）。
 //
-// 執行緒與鎖：同絕伊甸（見 U7aPreset.Incoming.cs 開頭的說明）。IncomingHit 與計畫播放在副本的排程執行緒；
+// 執行緒與鎖：同絕 光暗未來殲滅戰（見 U7aPreset.Incoming.cs 開頭的說明）。IncomingHit 與計畫播放在副本的排程執行緒；
 // StatusApplied 的訂閱者只算護盾量並寫入帳本，不呼叫管理器；換段落時 token 加一，舊段落排好的動作看到 token 不同就不放。
 // 繁中服分支（2026-12-20）：保底與責任歸屬（見 TeaIncomingDuty）。模擬隊員（含示範模式的替身）被首領傷害打死時，
 // 只有「練習者照紀錄做好自己那一份也會死」才保底留 1 點血並記警告；差在練習者（沒補血、沒放減傷或護盾、沒進分攤）時照樣陣亡，
@@ -120,7 +120,7 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 勾選首領傷害時，隊員的職業固定成選到的那一組（自己那一格永遠是本機角色的職業，由 GeneratePartyMembers 處理）；沒勾選時 null（行為不變）。
-        /// 用 IncomingActive（由最上層決定），給 P1 完整與全程的 PartyRoles 覆寫用（同絕伊甸 P1 完整）。
+        /// 用 IncomingActive（由最上層決定），給 P1 完整與全程的 PartyRoles 覆寫用（同絕 光暗未來殲滅戰 P1 完整）。
         /// </summary>
         protected IReadOnlyList<AutoRole> IncomingPartyRoles()
             => IncomingActive ? IncomingLineupForRun().Jobs.Select(job => AutoRole.Fixed((JobId)job)).ToArray() : null;
@@ -249,7 +249,7 @@ namespace Simulant.Content.U5a.Presets
                     : FormattableString.Invariant($"練習者職業編號 {practiceJob}，你那個位置的減傷與治療要自己按；") +
                       (state.PracticeHeals != null ? "治療量改用紀錄裡這個職業的平均。" : "紀錄裡沒有這個職業的治療量，維持外掛原本的量。");
                 _host.LogSim("【首領傷害】開啟（實驗性）。" + practice);
-                // 假補師在紀錄的治療之外盡量把坦克補滿（同絕伊甸，使用者 2026-12-16 決定）。
+                // 假補師在紀錄的治療之外盡量把坦克補滿（同絕 光暗未來殲滅戰，使用者 2026-12-16 決定）。
                 ScheduleTankTopUp(state, 0);
                 _host.LogSim(FormattableString.Invariant(
                     $"【首領傷害】假補師（H1、H2{(demo ? string.Empty : "，你那一格除外")}）在紀錄的治療之外，每 {IncomingTopUp.Interval / 2:0.##} 秒輪流補一次血量比例最低、沒滿血的坦克，每次最多補最大血量的 {IncomingTopUp.Fraction:0%}（自訂）。"));
@@ -350,7 +350,7 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 各階段「完整」預設在階段結束與 OnStop 用：單獨練習時關閉首領傷害；串接在全程裡時不關（狀態在最上層，要跨階段沿用，
         /// 由下一個階段換段落、TeaFullRun.OnStop 最後關），否則換階段時帳本、掛鉤、護盾條會被清掉重建。
-        /// 繁中服分支（2026-12-19），同絕伊甸 U7aPreset.StopIncomingOnEnd。
+        /// 繁中服分支（2026-12-19），同絕 光暗未來殲滅戰 U7aPreset.StopIncomingOnEnd。
         /// </summary>
         protected void StopIncomingOnEnd()
         {
@@ -434,11 +434,11 @@ namespace Simulant.Content.U5a.Presets
                 var main = PhaseBoss(state);
                 var second = PhaseSecondBoss(state);
                 var boss = source ?? main;
-                // 繁中服分支（2026-12-19）：絕亞的資料把首領方的減傷（雪仇、牽制、昏亂）合成一個對象（Target −1＝P1 的敵人），計畫放在主要首領身上。
+                // 繁中服分支（2026-12-19）：絕 亞歷山大殲滅戰的資料把首領方的減傷（雪仇、牽制、昏亂）合成一個對象（Target −1＝P1 的敵人），計畫放在主要首領身上。
                 // 出招的是主要首領、或和它共用計畫的第二個首領（P1A 的活水之手）時，兩隻身上的都算〔推論：雪仇是範圍技能，記錄檔的打法活水與手疊在一起〕；
                 // 其他敵人（龍捲、人偶）只看它自己身上的，死亡回報也不列計畫裡首領身上的減傷（BossTarget 不是 −1）。
                 // 繁中服分支（2026-12-19）：P2 的巡航驅逐者有自己的計畫對象（−2，TeaIncomingChoice.SecondBossSharesPlan 為 false），
-                // 它出招時只讀它自己身上的（同絕伊甸的第二個首領），死亡回報列 −2 的計畫；P1A 照舊和主要首領合併。
+                // 它出招時只讀它自己身上的（同絕 光暗未來殲滅戰的第二個首領），死亡回報列 −2 的計畫；P1A 照舊和主要首領合併。
                 // 繁中服分支（2026-12-19，審查修正）：P3 的資料把四隻敵人身上的都合併成 −1（TeaIncomingChoice.AnyEnemySharesPlan），
                 // 任何一隻出招（時間停止時殘暴正義號與巡航驅逐者輪流出手）都讀主要首領身上的加上它自己身上的，死亡回報列 −1 的計畫。
                 var isMain = source == null || (main != null && source.Id == main.Id);
@@ -474,7 +474,7 @@ namespace Simulant.Content.U5a.Presets
                         if (assumedStatus != 0 && !statuses.Ids.Contains(assumedStatus))
                             statuses = IncomingStatusSnapshot.WithAssumed(statuses, assumedStatus);
                         var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHP / share * scale;
-                        var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, TeaIncomingData.Mitigations);
+                        var mitigation = HitMitigation(ability.Kind, actor, statuses, bossStatuses);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss,
                             new IncomingIdeal(label, ability.Kind, raw * share / idealShare, bossTarget, ability.IgnoresBossMitigation));
                         outcome.BossTarget = bossTarget;
@@ -508,7 +508,7 @@ namespace Simulant.Content.U5a.Presets
         /// 首領傷害（繁中服分支，2026-12-19；從 TeaP1 搬來給 P1～P4 共用，行為不變，多了 shared）：一招打到 slots 裡的人的共通處理。
         /// judge(slot) 是機制原本的判定（回傳之後還活著沒有，見 <see cref="Hit"/>）；incoming(slot) 決定這個人要不要扣首領傷害；
         /// after(slot) 是這一招打到後附加的狀態（401、光性爆雷、號碼的易傷）。
-        /// 失誤被打到的人照機制處罰，不另外扣首領傷害（同絕伊甸的設計：機制判定失敗本來就會處罰的，照舊處罰，不重複扣血）；
+        /// 失誤被打到的人照機制處罰，不另外扣首領傷害（同絕 光暗未來殲滅戰的設計：機制判定失敗本來就會處罰的，照舊處罰，不重複扣血）；
         /// 機制判定時已陣亡的不扣（IncomingHit 略過陣亡的人）。
         /// 沒勾選首領傷害時照原本的順序（每個人判定完馬上附加狀態），行為不變；勾選時全部判定完、扣首領傷害，再附加狀態
         /// （這一招自己給的狀態不影響這一招的傷害）。
@@ -900,7 +900,7 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 被首領傷害打死：和 Kill 相同的陣亡處理（清狀態、日誌、全滅檢查），但不管「失誤致死」的設定——血量歸零是真的被打死，不是機制失誤，
-        /// 不能照 Kill 在設定關閉時丟出例外（IncomingHit 會把例外當成結算失敗吞掉，人也不會死）。同絕伊甸 U7aPreset.Kill（不看設定）。〔自訂〕
+        /// 不能照 Kill 在設定關閉時丟出例外（IncomingHit 會把例外當成結算失敗吞掉，人也不會死）。同絕 光暗未來殲滅戰 U7aPreset.Kill（不看設定）。〔自訂〕
         /// </summary>
         private void KillByIncoming(int slot) => KillNow(new[] { slot });
 
@@ -928,10 +928,10 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
-        // ── 同一個減傷不疊加（同絕伊甸 ApplyIncomingOverwrites）──
+        // ── 同一個減傷不疊加（同絕 光暗未來殲滅戰 ApplyIncomingOverwrites）──
 
         /// <summary>
-        /// 同一個減傷狀態被另一位玩家施放時，蓋掉前一位玩家的（例如兩位坦克的雪仇）。〔FF Logs〕絕伊甸 9 場紀錄裡沒有同時存在的情況，絕亞照同一個規則。
+        /// 同一個減傷狀態被另一位玩家施放時，蓋掉前一位玩家的（例如兩位坦克的雪仇）。〔FF Logs〕絕 光暗未來殲滅戰 9 場紀錄裡沒有同時存在的情況，絕 亞歷山大殲滅戰照同一個規則。
         /// 範圍：減傷表裡、不是護盾的狀態。StatusApplied 記下每一次施加；這裡在副本的排程執行緒依順序處理，同一個目標與狀態只看最後一次施放的人。
         /// </summary>
         private void ApplyIncomingOverwrites(IncomingState state)
@@ -989,7 +989,7 @@ namespace Simulant.Content.U5a.Presets
 
         private static readonly string[] IncomingSlotLabels = { "MT", "ST", "H1", "H2", "D1", "D2", "D3", "D4" };
 
-        // ── 隊伍列表的護盾條（同絕伊甸 RefreshShieldBar）──
+        // ── 隊伍列表的護盾條（同絕 光暗未來殲滅戰 RefreshShieldBar）──
 
         /// <summary>
         /// 把目標還有效的護盾剩餘量（帳本）換成「占血量上限的百分比」送給遊戲，隊伍列表的血條上才會有黃色的護盾條。
@@ -1125,7 +1125,7 @@ namespace Simulant.Content.U5a.Presets
                 (outcome.DutyFloored ? FormattableString.Invariant($"（保底：照計畫打也會死，剩 1）") : string.Empty);
         }
 
-        // 減傷表裡的易傷是負的比例（IncomingMath 照 1 − 比例相乘，所以加重傷害），日誌分開寫成「易傷 +100%（名稱）」。〔自訂〕（同絕伊甸）
+        // 減傷表裡的易傷是負的比例（IncomingMath 照 1 − 比例相乘，所以加重傷害），日誌分開寫成「易傷 +100%（名稱）」。〔自訂〕（同絕 光暗未來殲滅戰）
 
         /// <summary>減傷（vulnerability＝false，比例 ＞ 0）或易傷（true，比例 ＜ 0）各自的倍率乘積。</summary>
         private static double MitigationProduct(MitigationResult mitigation, bool vulnerability)
@@ -1210,7 +1210,7 @@ namespace Simulant.Content.U5a.Presets
         // ── 掛鉤 ──
 
         /// <summary>
-        /// StatusApplied 的訂閱者（同絕伊甸）：只收受傷就會打破的護盾，算出量寫入帳本，不做其他事（可能在管理器的鎖內執行）。
+        /// StatusApplied 的訂閱者（同絕 光暗未來殲滅戰）：只收受傷就會打破的護盾，算出量寫入帳本，不做其他事（可能在管理器的鎖內執行）。
         /// 量＝ShieldSize × HpScale(目標)；表裡沒有的用目標血量上限的 10%〔自訂〕並記一次警告。
         /// 不是護盾、但受傷就消失的減傷狀態（在減傷表、不在護盾量表）登記量 0、不記警告。
         /// </summary>
@@ -1301,7 +1301,7 @@ namespace Simulant.Content.U5a.Presets
             for (var index = 0; index < phase.Statuses.Length; index++)
             {
                 var planned = phase.Statuses[index];
-                // 死刑那一組（Buster ≠ 0）是絕伊甸 P1 專用，絕亞的資料沒有（有的話不放）。
+                // 死刑那一組（Buster ≠ 0）是絕 光暗未來殲滅戰 P1 專用，絕 亞歷山大殲滅戰的資料沒有（有的話不放）。
                 if (planned.Buster != 0)
                     continue;
                 var onlyIfMissing = TeaIncomingChoice.CarriedOnlyIfMissing(index, carried, replayCarried);
@@ -1412,13 +1412,13 @@ namespace Simulant.Content.U5a.Presets
         private void ScheduleInSegment(IncomingState state, double at, Action action, string name)
             => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, state.Zero + at), action, name);
 
-        /// <summary>假隊友計畫裡這個預設決定不放的狀態（同絕伊甸的 SkipPlannedStatus）。呼叫 StartIncoming 的預設覆寫；預設全部照放。</summary>
+        /// <summary>假隊友計畫裡這個預設決定不放的狀態（同絕 光暗未來殲滅戰的 SkipPlannedStatus）。呼叫 StartIncoming 的預設覆寫；預設全部照放。</summary>
         protected virtual bool SkipPlannedStatus(IncomingPhase phase, PlannedStatus planned) => false;
 
         /// <summary>假隊友計畫裡這個預設決定不放的技能演出，見 <see cref="SkipPlannedStatus"/>。</summary>
         protected virtual bool SkipPlannedCast(IncomingPhase phase, PlannedCast cast) => false;
 
-        // ── 假補師把坦克補滿（同絕伊甸，使用者 2026-12-16 決定）──
+        // ── 假補師把坦克補滿（同絕 光暗未來殲滅戰，使用者 2026-12-16 決定）──
         // 在紀錄的治療之外另外補，不分段落，一直跑到關閉；練習者本人是補師（不是示範模式）時那一位不代補。規則與數值見 IncomingTopUp（〔自訂〕）。
 
         /// <summary>每 IncomingTopUp.Interval ÷ 2 秒輪到下一位補師（H1、H2 交替），補血量比例最低、沒滿血的坦克；關閉後不再排下一次。</summary>
@@ -1593,7 +1593,7 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
-        // ── 綁定在首領出招上的計畫項目（同絕伊甸）──
+        // ── 綁定在首領出招上的計畫項目（同絕 光暗未來殲滅戰）──
         // 產生器把紀錄裡離某一次出招 2 秒內的狀態與治療綁在那一次上（IncomingAnchor），執行時看模擬實際打下來的那一次，不看秒數。
         // 出招的算法（不含普攻、不分技能、相隔超過 HitGap 秒算下一次）兩邊相同（IncomingHitCounter）；P1A、P1B 各自從 1 數起。〔自訂〕
 
@@ -1805,7 +1805,7 @@ namespace Simulant.Content.U5a.Presets
             return false;
         }
 
-        /// <summary>假隊友加上狀態時的參數：血印（2642）、泛血印（2643）給 5 層（同絕伊甸〔記錄檔〕），其他給 0。</summary>
+        /// <summary>假隊友加上狀態時的參數：血印（2642）、泛血印（2643）給 5 層（同絕 光暗未來殲滅戰〔記錄檔〕），其他給 0。</summary>
         private static ushort IncomingStatusParam(ushort status)
             => status == 2642 || status == 2643 ? (ushort)5 : (ushort)0;
 
@@ -1839,7 +1839,7 @@ namespace Simulant.Content.U5a.Presets
         {
             if (!state.Active || (heal.Source >= 0 && !IsAlive(heal.Source)) || !IsAlive(heal.Target))
                 return;
-            // 練習者本人的自然回復不放：練習者用外掛自己的自然回復（同絕伊甸）。重播時例外，見 IsReplayPracticeRegeneration。
+            // 練習者本人的自然回復不放：練習者用外掛自己的自然回復（同絕 光暗未來殲滅戰）。重播時例外，見 IsReplayPracticeRegeneration。
             var replayRegeneration = IsReplayPracticeRegeneration(state, heal);
             if (!replayRegeneration && heal.Ability == TeaIncomingData.RegenerationAbility && heal.Target == state.PracticeSlot && !state.Demo)
                 return;
@@ -1859,7 +1859,7 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 重播一場非示範的紀錄時，練習者那一格的自然回復照紀錄放（同絕伊甸）：重播時那一格由替身站位，外掛自己的自然回復只作用在本機角色。
+        /// 重播一場非示範的紀錄時，練習者那一格的自然回復照紀錄放（同絕 光暗未來殲滅戰）：重播時那一格由替身站位，外掛自己的自然回復只作用在本機角色。
         /// </summary>
         private static bool IsReplayPracticeRegeneration(IncomingState state, PlannedHeal heal)
             => state.Replay && !state.Demo && heal.Ability == TeaIncomingData.RegenerationAbility && heal.Target == state.PracticeSlot;
@@ -1930,6 +1930,9 @@ namespace Simulant.Content.U5a.Presets
                     return i;
             return -1;
         }
+
+        private MitigationResult HitMitigation(DamageKind kind, SimActor actor, IncomingStatusSnapshot statuses, IncomingStatusSnapshot boss)
+            => HitMitigationRules.Resolve(kind, actor, Scene.Party, statuses.Ids, statuses.Pairs, boss.Ids, TeaIncomingData.Mitigations);
 
         /// <summary>讀目標身上全部的狀態（不分哪個管理器加的）：狀態編號與施放者。直接讀遊戲的狀態表，不取任何管理器的鎖。讀不到時當成沒有狀態，並記一次警告。</summary>
         private IncomingStatusSnapshot ReadIncomingStatuses(IncomingState state, SimActor actor)

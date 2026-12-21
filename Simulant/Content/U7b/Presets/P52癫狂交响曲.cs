@@ -26,8 +26,8 @@ namespace Simulant.Content.U7b.Presets
             new ComboBoxOption<OrchestraSpread>(nameof(Spread), "八方站位",
                 OrchestraSpread.Eden, new Map<OrchestraSpread>
                 {
-                    [OrchestraSpread.Eden] = "絕伊甸 P1 霧龍站位（正八方）",
-                    [OrchestraSpread.Omega] = "絕歐米茄 P1 分散站位（斜八方）"
+                    [OrchestraSpread.Eden] = "絕 光暗未來殲滅戰 P1 霧龍站位（正八方）",
+                    [OrchestraSpread.Omega] = "絕 歐米茄驗證戰 P1 分散站位（斜八方）"
                 }),
             new CheckBoxOption(nameof(SecondOrchestra), "練習第二次癲狂（MT 開無敵）", false)
         };

@@ -1,5 +1,5 @@
-# 從 FF Logs 公開通關紀錄產生 Simulant/Content/U5a/Data/TeaIncomingData.cs（繁中服分支，2026-12-19，絕亞首領傷害 P1；同日延伸到 P2～P4）。
-# 做法照 tools/fflogs/gen_fru_incoming.py（絕伊甸），這裡只寫不同的地方；設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p1-design.md
+# 從 FF Logs 公開通關紀錄產生 Simulant/Content/U5a/Data/TeaIncomingData.cs（繁中服分支，2026-12-19，絕 亞歷山大殲滅戰首領傷害 P1；同日延伸到 P2～P4）。
+# 做法照 tools/fflogs/gen_fru_incoming.py（絕 光暗未來殲滅戰），這裡只寫不同的地方；設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p1-design.md
 # 與 docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md。
 # 用法（在版本庫根目錄）：python -I -X utf8 tools/fflogs/gen_tea_incoming.py [資料夾 [輸出檔 [配置對照表]]]
 #   資料夾預設 fflogs_data/tea（不進版本庫），輸出檔預設 Simulant/Content/U5a/Data/TeaIncomingData.cs。
@@ -17,25 +17,25 @@
 # P1 的兩段（設計文件〈P1 的時間對齊〉）：
 #   P1A（開怪 → 限制器減檔）：模擬的零點＝開怪。每一場用第一次流體擺動（18864）的結算時間對齊模擬的 11.25 秒（TeaP1Data.FluidSwingAt[0]）〔推論〕：
 #     模擬時間＝紀錄時間 − (那一場第一次流體擺動 − 11.25)。範圍＝紀錄的開怪到限制器減檔（P1B 零點）。
-#     開怪前（對齊後小於 0）的項目放在 0 秒（同絕伊甸 P1）。
+#     開怪前（對齊後小於 0）的項目放在 0 秒（同絕 光暗未來殲滅戰 P1）。
 #     紀錄裡活水倒得比模擬慢的場次（模擬 65.56 倒下、68.69 限制器減檔），P1A 在模擬時間 68.69 之後還有項目；照紀錄的時間保留，
 #     執行時到限制器減檔就停止 P1A，這些不會放。
 #   P1B（限制器減檔 → P2）：零點＝正義飛踢（18516）的 cast − 28.09 秒（模擬 TeaP1Data.LimitCutAt 68.69；正義飛踢 − 第一發阿爾法之劍
-#     每一場都是 18.58 ± 0.03 秒〔FF Logs〕）；結束＝正義飛踢。零點前施放、零點時還在的狀態放在 0 秒（同絕伊甸 P2～P5）。
+#     每一場都是 18.58 ± 0.03 秒〔FF Logs〕）；結束＝正義飛踢。零點前施放、零點時還在的狀態放在 0 秒（同絕 光暗未來殲滅戰 P2～P5）。
 #   出招計數（綁定）兩段各自從 1 數起。
 #
-# 規則（和絕伊甸不同的地方）：
+# 規則（和絕 光暗未來殲滅戰不同的地方）：
 # - 招式：P1_ABILITIES（設計文件的呼叫點）。自動挑出的清單（15 場裡至少 2 場、非持續傷害、打到隊員）和它不同時印出差異。
 #   不收慢場才有的招式（使用者那場沒有，模擬也沒做）：EXCLUDED。0 傷害（無敵、迴避）沒有 unmitigatedAmount，不算樣本。
-# - 物理或魔法：FF Logs 技能表的 type（128＝物理、1024＝魔法）〔FF Logs〕；另外照絕伊甸用 multiplier 比較兩種假設，
+# - 物理或魔法：FF Logs 技能表的 type（128＝物理、1024＝魔法）〔FF Logs〕；另外照絕 光暗未來殲滅戰用 multiplier 比較兩種假設，
 #   結果不同時印 WARNING，multiplier 明顯偏向另一種（平均誤差小 0.005 以上）時改用 multiplier 的結果。
 # - 首領身上的狀態：來源是看得見的敵人（gameID < 1000000）時用它自己身上的；看不見的輔助角色（萬變水波等）用該段的主要首領
 #   （P1A 有生命活水 11335、P1B 巡航驅逐者 11342）〔自訂〕。計畫的 Target −1＝P1 的任何一個敵人（活水、手、人偶、巡航驅逐者），
-#   同一時間、同一施放者、同一狀態只留一筆（同絕伊甸）。
-# - 減傷表：絕伊甸的表（等級 100）加上等級 80 的狀態〔攻略：等級 80 的技能說明〕，用 multiplier 驗證。
-# - 寵物：寵物施放的狀態（例如熾天使的炽天的幕帘、召喚獸的守護之光）算給主人的位置〔自訂；絕伊甸的產生器不收寵物的狀態〕。
-#   治療照絕伊甸：寵物的治療 Source −1（一定放）。
-# - 死刑組（Buster）：絕亞 P1 的流體擺動一定打活水的仇恨目標（MT）、流體強襲打手的仇恨目標，不用換人，全部 0。
+#   同一時間、同一施放者、同一狀態只留一筆（同絕 光暗未來殲滅戰）。
+# - 減傷表：絕 光暗未來殲滅戰的表（等級 100）加上等級 80 的狀態〔攻略：等級 80 的技能說明〕，用 multiplier 驗證。
+# - 寵物：寵物施放的狀態（例如熾天使的炽天的幕帘、召喚獸的守護之光）算給主人的位置〔自訂；絕 光暗未來殲滅戰的產生器不收寵物的狀態〕。
+#   治療照絕 光暗未來殲滅戰：寵物的治療 Source −1（一定放）。
+# - 死刑組（Buster）：絕 亞歷山大殲滅戰 P1 的流體擺動一定打活水的仇恨目標（MT）、流體強襲打手的仇恨目標，不用換人，全部 0。
 # - 出血：沒有。持續傷害（水毒 Dropsy）是慢場才有的，不收。
 # - 招式傷害、護盾量、練習者治療量：15 場合併。招式傷害只用 P1（開怪到正義飛踢）；護盾量與治療量用整場（全部都是等級 80）。
 # - 驗證用的紀錄倍率：multiplier 大於 1 時（FF Logs 的值不可信）改用實際扣血 ÷ 未減傷（rec_mult）。
@@ -222,7 +222,7 @@ EXCLUDED = {18469, 18866, 18471, 18464}
 # 不算出招的招式（IncomingPhase.Autos；執行時綁定的計數不含它們）：普攻，以及不一定打到人的污染蒸氣（人偶被打倒得早時第二、三次
 # 沒有打到人：配置 A 那一場 50.3 秒那次沒打到、60.9 秒那次打到）、萬變水波本體（站對位置就打不到人，15 場只有 4 場有）。
 # 這兩招算出招的話，紀錄和模擬的第幾次會對不上（2026-12-19）〔FF Logs〕〔自訂〕。
-# P2～P4：該階段首領的普攻（不算出招；P2～P4 目前不綁定，只照絕伊甸的寫法標出來）。
+# P2～P4：該階段首領的普攻（不算出招；P2～P4 目前不綁定，只照絕 光暗未來殲滅戰的寫法標出來）。
 AUTOS = {'A': [18808, 18809, 19278, 18462, 18869], 'B': [], 'P2': [18810, 18811], 'P3': [18812], 'P4': [19083]}
 SIM_LIMIT_CUT = 68.69         # TeaP1Data.LimitCutAt：P1A 在模擬裡的長度（出招間隔只看這個範圍）
 SEGS = ['A', 'B', 'P2', 'P3', 'P4']
@@ -300,7 +300,7 @@ REGEN_ZH = {150: '醫濟', 158: '再生', 315: '仙光的低語', 835: '吉星�
 # FF Logs 技能表的 type → 物理或魔法
 KIND_OF_TYPE = {'128': 'Physical', '1024': 'Magical'}
 
-# 減傷表：狀態 → (物理, 魔法, 加在首領身上, 特殊, 名稱)。絕伊甸（等級 100）的部分照 gen_fru_incoming.py；
+# 減傷表：狀態 → (物理, 魔法, 加在首領身上, 特殊, 名稱)。絕 光暗未來殲滅戰（等級 100）的部分照 gen_fru_incoming.py；
 # 等級 80 的部分照等級 80 的技能說明〔攻略〕，用紀錄驗證。
 N, INV, FLOOR = 'None', 'Invulnerable', 'HpFloor'
 MITIGATION = {
@@ -381,19 +381,19 @@ MITIGATION = {
     # 法系
     2707: (0, 0.10, False, N, '抗死'),
 }
-# 驗證或說明（其餘：絕伊甸的照 gen_fru_incoming.py 的 MIT_NOTE，等級 80 的照技能說明〔攻略〕）
+# 驗證或說明（其餘：絕 光暗未來殲滅戰的照 gen_fru_incoming.py 的 MIT_NOTE，等級 80 的照技能說明〔攻略〕）
 MIT_NOTE = {
-    746: '〔FF Logs〕物理 10%（絕伊甸的紀錄驗證）',
-    1894: '〔FF Logs〕物理 5%（絕伊甸的紀錄驗證）',
-    1839: '〔FF Logs〕物理 5%（絕伊甸的紀錄驗證）',
-    1219: '〔FF Logs〕等級 80 沒有減傷：紀錄裡帶著告解的樣本都不符 10%（絕伊甸等級 100 是 10%）；留在表裡（0），表示查過',
+    746: '〔FF Logs〕物理 10%（絕 光暗未來殲滅戰的紀錄驗證）',
+    1894: '〔FF Logs〕物理 5%（絕 光暗未來殲滅戰的紀錄驗證）',
+    1839: '〔FF Logs〕物理 5%（絕 光暗未來殲滅戰的紀錄驗證）',
+    1219: '〔FF Logs〕等級 80 沒有減傷：紀錄裡帶著告解的樣本都不符 10%（絕 光暗未來殲滅戰等級 100 是 10%）；留在表裡（0），表示查過',
     1826: '〔FF Logs〕等級 80 是 10%（15% 的樣本大多差一個 0.95；等級 88 的特性才變 15%〔推論〕）',
     1934: '〔FF Logs〕等級 80 是 10%（同防守之桑巴）',
     1951: '〔推論〕同防守之桑巴、行吟，等級 80 是 10%（15 場沒有機工，沒有樣本）',
     2711: '〔FF Logs〕紀錄裡有 10% 減傷的是 2711（Desperate Measures），2712（Expedience）是加速',
-    1179: '〔FF Logs〕武僧的金剛極意，絕伊甸的紀錄驗證 20%',
-    1875: '〔FF Logs〕熾天使的幻光，絕伊甸的紀錄驗證魔法 5%',
-    317: '〔FF Logs〕絕伊甸的紀錄驗證魔法 5%',
+    1179: '〔FF Logs〕武僧的金剛極意，絕 光暗未來殲滅戰的紀錄驗證 20%',
+    1875: '〔FF Logs〕熾天使的幻光，絕 光暗未來殲滅戰的紀錄驗證魔法 5%',
+    317: '〔FF Logs〕絕 光暗未來殲滅戰的紀錄驗證魔法 5%',
     2675: '〔推論〕見 gen_fru_incoming.py',
     1174: '〔推論〕騎士自己開著鐵壁或預警時實際上比較高，表裡用基本的 10%',
 }
@@ -1004,8 +1004,8 @@ for a in sorted(ABIL):
                                                '%.4f(%d)' % (statistics.median(rr['N']), len(rr['N'])) if rr['N'] else '—'))
         err('// 招式 %d %s 出現在 %s：%s；用 %s' % (a, aname(a), '、'.join(phs), '；'.join(parts),
                                             'P1 的樣本' if a in P1_SET else '合併的樣本'))
-# 坦克單獨吃與和隊員一起吃（同絕伊甸；兩邊各至少 5 筆、中位數差 1.5 倍以上才分開）。分攤與正義衝擊狂潮另外處理，不分開。
-# 和絕伊甸不同：同一次有沒有隊員一起被打到，用全部的命中判斷（含被護盾整個吸收的）。只用有樣本的命中時，
+# 坦克單獨吃與和隊員一起吃（同絕 光暗未來殲滅戰；兩邊各至少 5 筆、中位數差 1.5 倍以上才分開）。分攤與正義衝擊狂潮另外處理，不分開。
+# 和絕 光暗未來殲滅戰不同：同一次有沒有隊員一起被打到，用全部的命中判斷（含被護盾整個吸收的）。只用有樣本的命中時，
 # 全體技能（苦痛之手、離別之手）裡非坦克整個被盾吸收的那幾次會被誤判成坦克單吃〔FF Logs〕。
 _alone = collections.defaultdict(list)
 _withp = collections.defaultdict(list)
@@ -1071,7 +1071,7 @@ def decide_kinds(verbose):
 decide_kinds(False)
 
 
-# 易傷：同絕伊甸，但類型不看名稱，物理、魔法兩類分別算（倍率 ÷ 不算易傷的預測，中位數；和 1 差不到 0.03 的當作 0）。
+# 易傷：同絕 光暗未來殲滅戰，但類型不看名稱，物理、魔法兩類分別算（倍率 ÷ 不算易傷的預測，中位數；和 1 差不到 0.03 的當作 0）。
 # 繁中服分支（2026-12-19，P2～P4）：只用 P1 的樣本算（減傷表全場共用，P1 的數值與減傷表不變）；P2～P4 的易傷是機制的一部分，模擬自己處理。
 def _pred_wo(e, tst, bst, kind):
     A = ABIL[e['abilityGameID']]
@@ -1222,7 +1222,7 @@ for s in sorted(LV80 | {1176, 1219, 1826, 1934, 1873, 849, 3890, 299, 2618, 2619
     if s not in st_ok:
         err('// 注意：減傷表的 %d %s 在樣本裡沒有出現，沒有驗證' % (s, MITIGATION[s][4]))
 
-# ── 護盾量（同絕伊甸；15 場整場） ──
+# ── 護盾量（同絕 光暗未來殲滅戰；15 場整場） ──
 SHIELD_ALL = collections.defaultdict(list)
 SHIELD_FULL = collections.defaultdict(list)
 SHIELD_NAME = {}
@@ -1335,7 +1335,7 @@ err('// 非最終審判的持續傷害（每一跳，最大血量比例的中位
     NISI_T, len(NISI_DOT['T']), NISI_N, len(NISI_DOT['N']), _nisi_out))
 err('//   實際扣的血（絕對值）中位數：坦克 %d、非坦克 %d（幾乎一樣：是已經減傷後的量，執行時不要再套減傷表）' % (NISI_ABS_T, NISI_ABS_N))
 
-# ── 出招間隔（同絕伊甸 P2～P5 的找法，各段各自；P2～P4 目前不綁定，只印出來） ──
+# ── 出招間隔（同絕 光暗未來殲滅戰 P2～P5 的找法，各段各自；P2～P4 目前不綁定，只印出來） ──
 ANCHOR_WINDOW = 2.0
 HITGAP_LO = 0.3
 HITGAP_HI = 3.0
@@ -1522,7 +1522,7 @@ def build_seg(R, SL, seg):
             if e['type'] in ('applybuff', 'refreshbuff') and e.get('duration'):
                 s = e['abilityGameID'] - 1000000
                 maxdur[s] = max(maxdur[s], e['duration'] / 1000.0)
-        # 開場已有的護盾沒有 duration：用同一場這個狀態最長的 duration〔推論〕（同絕伊甸）
+        # 開場已有的護盾沒有 duration：用同一場這個狀態最長的 duration〔推論〕（同絕 光暗未來殲滅戰）
         aura_keys = set()
         for e in R.ev:
             if e['type'] == 'combatantinfo':
@@ -1765,8 +1765,8 @@ def f4(x):
     return '%.4f' % x
 
 
-O = ['// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-19，絕亞首領傷害 P1～P4），請不要手動修改數值。',
-     '// 來源〔FF Logs〕：招式傷害、護盾量、練習者的治療量取 %d 場 7.3 絕亞通關紀錄；五組假隊友配置（A～E）的職業、血量上限與計畫各取其中一場。' % len(LOGS),
+O = ['// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-19，絕 亞歷山大殲滅戰首領傷害 P1～P4），請不要手動修改數值。',
+     '// 來源〔FF Logs〕：招式傷害、護盾量、練習者的治療量取 %d 場 7.3 絕 亞歷山大殲滅戰通關紀錄；五組假隊友配置（A～E）的職業、血量上限與計畫各取其中一場。' % len(LOGS),
      '// 減傷表的原始值寫在產生器裡〔攻略〕（等級 80 的技能說明），執行時不讀遊戲資料。資料只有職業與小隊位置，不含玩家名稱。',
      '// 驗證：減傷表算出的倍率和紀錄的 multiplier 差在 ±0.03 以內的比例，P1 %.1f%%（%d／%d）；%s；全部 %.1f%%（%d／%d）。' % (
          PCT, ok, tot, '、'.join('%s %.1f%%（%d／%d）' % (SEG_FIELD[s], 100 * SEG_OK[s][0] / max(1, SEG_OK[s][1]), SEG_OK[s][0], SEG_OK[s][1]) for s in SEGS),
@@ -1791,7 +1791,7 @@ O = ['// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通�
          P3_TAIL_AFTER_BRUTE, P3_TAIL_BEFORE_PRIME),
      'using System;', 'using System.Collections.Generic;', 'using Simulant.Content.U7a.Data;', 'using Simulant.Simulation.Incoming;', '',
      'namespace Simulant.Content.U5a.Data', '{',
-     '    /// <summary>絕亞 P1～P4 的首領傷害資料（繁中服分支新增）。型別見 TeaIncomingTypes.cs 與 U7a 的 FruIncomingTypes.cs。</summary>',
+     '    /// <summary>絕 亞歷山大殲滅戰 P1～P4 的首領傷害資料（繁中服分支新增）。型別見 TeaIncomingTypes.cs 與 U7a 的 FruIncomingTypes.cs。</summary>',
      '    internal static class TeaIncomingData', '    {',
      '        /// <summary>自然回復（Regeneration）在紀錄裡的技能編號；PlannedHeal.Ability 是這個值時，練習者本人的不放（改用外掛自己的自然回復）。</summary>',
      '        internal const uint RegenerationAbility = %d;' % REGENERATION, '',

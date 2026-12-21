@@ -136,7 +136,7 @@ namespace Simulant.SimReplay
 
             Track = new ReplayTrack(record.Party, record.EnemyFrames);
             Enemies = new ReplayEnemyMap(record.Enemies);
-            // 繁中服分支（重播跳轉）：起點段落在紀錄裡被重設過零點時（極 永恆黑暗小怪打完後），重播不會再重設，對最後一次的錨點。
+            // 繁中服分支（重播跳轉）：起點段落在紀錄裡被重設過零點時（極 永恆黑暗殲滅戰小怪打完後），重播不會再重設，對最後一次的錨點。
             UsesLastAnchors = ReplaySegments.UsesLastAnchors(record, start);
             TimeMap = new ReplayTimeMap(record.Anchors, lastAnchorsOnly: UsesLastAnchors);
             Judgements = new ReplayJudgements(record.Judgements, start?.RecordedOrigin ?? double.NegativeInfinity, PartySize,

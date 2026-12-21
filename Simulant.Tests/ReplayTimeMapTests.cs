@@ -55,7 +55,7 @@ namespace Simulant.Tests
             Assert.Equal(1, map.Offset, 6);
         }
 
-        // 極 永恆黑暗依輸出扣血：清完小怪後段落重設零點，紀錄裡有兩個錨點；從後半段接續時重播只設一次，要對上重設後的那個。
+        // 極 永恆黑暗殲滅戰依輸出扣血：清完小怪後段落重設零點，紀錄裡有兩個錨點；從後半段接續時重播只設一次，要對上重設後的那個。
         [Fact]
         public void LastOnly_maps_first_live_anchor_to_last_recorded_anchor()
         {

@@ -135,7 +135,7 @@ namespace Simulant.Content.U6a.Presets
                 if (destination != Vector2.Zero)
                     return (start, cross, destination);
             }
-            throw new InvalidOperationException("無法按當前解法找到絕龍詩 P7 地火的安全走位。");
+            throw new InvalidOperationException("無法按當前解法找到絕 龍詩戰爭 P7 地火的安全走位。");
         }
 
         private static bool Approach(Vector2 point, Vector2[] candidates, out Vector2 start)

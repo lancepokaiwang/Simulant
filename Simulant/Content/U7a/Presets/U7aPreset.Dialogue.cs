@@ -31,7 +31,7 @@ namespace Simulant.Content.U7a.Presets
 
         /// <summary>
         /// 只有語音、沒有文字的喊話（vo_line 的語音編號）。編號與內容：2026-12-12 從繁中客戶端取出 sound/voice/vo_line/*_ja.scd
-        /// 做日語語音辨識（sherpa-onnx reazonspeech）得知；絕伊甸是 8205508～8205581。時機一樣是〔推論〕。
+        /// 做日語語音辨識（sherpa-onnx reazonspeech）得知；絕 光暗未來殲滅戰是 8205508～8205581。時機一樣是〔推論〕。
         /// </summary>
         protected void InferredVoice(SimTimeline timeline, double at, Func<SimActor> speaker, uint voice, string note)
         {

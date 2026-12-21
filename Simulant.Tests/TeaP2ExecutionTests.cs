@@ -10,7 +10,7 @@ using static Simulant.Content.U5a.Data.TeaP2Data;
 namespace Simulant.Tests
 {
     /// <summary>
-    /// 絕亞 P2 的走位在「遊戲裡實際的執行方式」下的驗證（繁中服分支新增，2026-12-19）。
+    /// 絕 亞歷山大殲滅戰 P2 的走位在「遊戲裡實際的執行方式」下的驗證（繁中服分支新增，2026-12-19）。
     /// <para>
     /// TeaP2DataTests 用規劃器自己的移動預測（TeaP2Motion）驗證，預測和遊戲裡的行為不一樣時抓不到
     /// （2026-12-19 使用者回報：躲冰牢傳遞④時 ST 與 H2 相撞，單元測試全部通過）。

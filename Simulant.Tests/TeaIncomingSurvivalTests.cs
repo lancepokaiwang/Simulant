@@ -1,4 +1,4 @@
-// 繁中服分支新增（2026-12-20，整合）：絕亞首領傷害的離線存活估計（TeaIncomingSurvival）與出招前的血量（HpCheckpoints）的測試。
+// 繁中服分支新增（2026-12-20，整合）：絕 亞歷山大殲滅戰首領傷害的離線存活估計（TeaIncomingSurvival）與出招前的血量（HpCheckpoints）的測試。
 using Simulant.Content.U5a.Data;
 using System;
 using System.Collections.Generic;
@@ -10,7 +10,7 @@ using Xunit;
 namespace Simulant.Tests
 {
     /// <summary>
-    /// 絕亞首領傷害的離線存活估計（繁中服分支新增，2026-12-20；實作計畫 docs/superpowers/plans/2026-12-19-tea-incoming-p2-p4.md 的 Task 6）：
+    /// 絕 亞歷山大殲滅戰首領傷害的離線存活估計（繁中服分支新增，2026-12-20；實作計畫 docs/superpowers/plans/2026-12-19-tea-incoming-p2-p4.md 的 Task 6）：
     /// 示範模式（假隊友與替身照紀錄放減傷、護盾、治療）、機制全部處理正確時，五組配置在 P1A、P1B、P2、P3、P4 與全程都不會被首領傷害打死。
     /// 結算照執行時 TeaPreset.Incoming.cs（TeaIncomingSurvival 的說明）；隨機的分配與假補師的相位用固定的種子跑多次，取最差的結果。
     /// 失敗時列出配置、段落、種子、位置、時間與招式，方便對照資料（不能靠調低門檻過關：要修資料、產生器或計算）。

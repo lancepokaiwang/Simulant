@@ -16,7 +16,7 @@ namespace Simulant.Content.U5a.Presets
     {
         /// <summary>
         /// 播放場地效果，播放與保存的掩碼都照記錄檔（257 行的旗標：高 16 位元是播放、低 16 位元是保存，例如 00020001 是播放 2、保存 1）。
-        /// 不在絕亞或場地還沒準備好時只記警告，機制繼續。
+        /// 不在絕 亞歷山大殲滅戰或場地還沒準備好時只記警告，機制繼續。
         /// </summary>
         protected void MapEffect(uint slot, ushort play, ushort save)
         {

@@ -11,7 +11,7 @@ using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U6a
 {
-    /// <summary>绝龙诗的阶段定义与本轮首领准备。</summary>
+    /// <summary>絕 龍詩戰爭的阶段定义与本轮首领准备。</summary>
     [SimTerritory(968)]
     public sealed class Scene : SimScene
     {
@@ -71,6 +71,6 @@ namespace Simulant.Content.U6a
             => Thordan.ExecuteActionEffect(action, Thordan, castDirection.HasValue ? (float)castDirection.Value.Heading() : (float?)null);
 
         internal void Resolve(IEnumerable<SimMechanic> group)
-            => Run(new MechanicGroup(group) { Name = "絕龍詩 P7" });
+            => Run(new MechanicGroup(group) { Name = "絕 龍詩戰爭 P7" });
     }
 }

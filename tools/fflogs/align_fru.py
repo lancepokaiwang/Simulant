@@ -1,5 +1,5 @@
 import json,sys,glob,os,statistics
-# 絕伊甸 P1～P5 首領出招時間對照（2026-12-14 由 .local 移入版本庫並擴充到 P3～P5）。
+# 絕 光暗未來殲滅戰 P1～P5 首領出招時間對照（2026-12-14 由 .local 移入版本庫並擴充到 P3～P5）。
 # 讀 fflogs_data 裡 encounterID 1079 的各場，各階段對齊零點後，列出首領每個 begincast／cast 與可選中變化
 # 第 n 次出現的各場中位數與範圍。只印技能編號、自訂名稱與時間，不印玩家資料。
 #   P1（絕命戰士 17819）：樂園絕技（0x9CDA／0x9CDB）開始讀條對齊到 31.11（本專案 P1Schedule 的時間基準）。

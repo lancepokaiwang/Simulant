@@ -26,7 +26,7 @@ namespace Simulant.Simulation.Runtime
     }
 
     /// <summary>
-    /// 本機角色出手紀錄裡「目前這段讀條」的狀態（繁中服分支（2026-12-19）新增，絕亞 P4 靜止命令）。
+    /// 本機角色出手紀錄裡「目前這段讀條」的狀態（繁中服分支（2026-12-19）新增，絕 亞歷山大殲滅戰 P4 靜止命令）。
     /// 從 SimActionService 抽出來的純邏輯，方便單元測試：SimActionService 不改原作者判斷讀條結束的程式，
     /// 而是在每一輪處理完技能請求後比對「還在等待結算的讀條請求（_pendingCast）」有沒有換掉，換掉了就結束這段讀條。
     /// 讀完與否看這一輪有沒有把它交給結算（QueueCapturedResult → <see cref="MarkCompleted"/>）；

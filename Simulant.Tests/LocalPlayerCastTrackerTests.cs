@@ -4,7 +4,7 @@ using Xunit;
 namespace Simulant.Tests
 {
     /// <summary>
-    /// 本機角色讀條在出手紀錄裡何時結束、算讀完還是取消（繁中服分支（2026-12-19），絕亞 P4 靜止命令）。
+    /// 本機角色讀條在出手紀錄裡何時結束、算讀完還是取消（繁中服分支（2026-12-19），絕 亞歷山大殲滅戰 P4 靜止命令）。
     /// 照 SimActionService 的用法：開始讀條時 Begin，交給結算時 MarkCompleted，客戶端確實在讀時 MarkSeen，
     /// 每一輪處理完用還在等待結算的讀條請求（_pendingCast）呼叫 EndIfNotPending。
     /// </summary>

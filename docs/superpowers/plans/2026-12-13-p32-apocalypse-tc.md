@@ -82,7 +82,7 @@
 
 **Files:**
 - Modify: `Simulant/Content/U7a/Presets/P32启示.cs`
-- Modify: `docs/使用說明/03-絕伊甸.md`（新增「P3-2 啟示」一節）、`docs/開發說明/03-撰寫預設.md`（絕伊甸段落加一行 `ApocalypseData`）
+- Modify: `docs/使用說明/03-絕 光暗未來殲滅戰.md`（新增「P3-2 啟示」一節）、`docs/開發說明/03-撰寫預設.md`（絕 光暗未來殲滅戰段落加一行 `ApocalypseData`）
 
 **Interfaces:**
 - Consumes: Task 1 全部成員。
@@ -114,7 +114,7 @@
 
 **Files:**
 - Modify: `Simulant/Content/U7a/Presets/FruStrategy.cs`、`Simulant/Content/U7a/Presets/FullRun.cs`、`Simulant/Core/TcDefaults.cs`、`Simulant.Tests/TcDefaultsTests.cs`
-- Modify: `docs/使用說明/03-絕伊甸.md`（繁中服預設選項表、全程「繁中打法」鎖定／可調清單、P3-2 列的說明）、`TC-PORT-TODO.md`、設計文件狀態改「使用者已同意（2026-12-13）」
+- Modify: `docs/使用說明/03-絕 光暗未來殲滅戰.md`（繁中服預設選項表、全程「繁中打法」鎖定／可調清單、P3-2 列的說明）、`TC-PORT-TODO.md`、設計文件狀態改「使用者已同意（2026-12-13）」
 
 **Interfaces:**
 - Consumes: `ApocalypseSolution.SingleTcZ`（Task 2）、`Role8.ST`。

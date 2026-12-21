@@ -62,10 +62,7 @@ namespace Simulant.UI
             new ReplayStartQueue<(ReplayStartPlan Plan, bool Retry)>();
         private bool _lastWasReplay;
         private FormEx.StaWindow<ReplayControlForm> _replayControls;
-        private int _loopTotal;
-        private int _loopRemaining;
-        private DateTime? _loopNextAt;
-        private const double LoopRestartDelaySeconds = 3;
+        private readonly PracticeLoop _loop = new PracticeLoop();
 
         public PresetControl()
         {
@@ -314,8 +311,7 @@ namespace Simulant.UI
 
         internal void ClearPreset()
         {
-            _loopRemaining = 0;
-            _loopNextAt = null;
+            CancelLoop();
             StopCurrentSession();
             CloseReplayControls();
 
@@ -410,37 +406,19 @@ namespace Simulant.UI
 
         private void btnStart_Click(object sender, EventArgs e)
         {
-            _loopTotal = (int)_numRepeat.Value;
-            _loopRemaining = _loopTotal - 1;
-            _loopNextAt = null;
-            if (_loopTotal > 1)
-                _host?.LogSim($"連續練習：共 {_loopTotal} 輪，現在是第 1 輪。");
+            _loop.Begin((int)_numRepeat.Value);
+            if (_loop.Total > 1)
+                _host?.LogSim($"連續練習：共 {_loop.Total} 輪，現在是第 1 輪。");
             StartCurrentSession();
         }
 
-        private void CancelLoop()
-        {
-            _loopRemaining = 0;
-            _loopNextAt = null;
-        }
+        private void CancelLoop() => _loop.Cancel();
 
         private void TickLoop()
         {
-            if (_loopRemaining <= 0 || _preparingStart || _session?.ExerciseCompleted != true)
+            if (!_loop.TryAdvance(DateTime.UtcNow, _preparingStart, _session?.ExerciseCompleted == true))
                 return;
-
-            if (_loopNextAt == null)
-            {
-                _loopNextAt = DateTime.UtcNow.AddSeconds(LoopRestartDelaySeconds);
-                return;
-            }
-
-            if (DateTime.UtcNow < _loopNextAt.Value)
-                return;
-
-            _loopNextAt = null;
-            _loopRemaining--;
-            _host?.LogSim($"連續練習：開始第 {_loopTotal - _loopRemaining} / {_loopTotal} 輪。");
+            _host?.LogSim($"連續練習：開始第 {_loop.Round} / {_loop.Total} 輪。");
             StartCurrentSession();
         }
 
@@ -549,6 +527,7 @@ namespace Simulant.UI
 
                 _session = preset.CreateSimSession(_host, seed);
                 _session.Start();
+                _loop.SessionStarted();
                 _lastAttempt = (world, _session.RandomSeed);
                 _host.LogSim(FormattableString.Invariant($"本場模擬種子：{_session.RandomSeed}（{(retry ? "重複上場，沿用上一場" : seed.HasValue ? "種子欄指定" : "隨機")}）"));
             }
@@ -610,7 +589,7 @@ namespace Simulant.UI
         /// <param name="cancelLoop">
         /// 繁中服分支（2026-12-19）審查第二輪：要不要中斷連續練習，照各入口原本的做法：「停止模擬」按鈕與重播視窗原本就中斷（true），
         /// 快捷控制與 /e sim stop 原本不中斷（false，剩下的輪數會在之後用快捷控制或 /e sim start 開始時接著跑）。
-        /// 第一輪曾統一改成中斷，但那會改變所有預設的行為（重新載入場地只和絕亞有關），所以改回原本的做法；要不要統一中斷另外問使用者。
+        /// 第一輪曾統一改成中斷，但那會改變所有預設的行為（重新載入場地只和絕 亞歷山大殲滅戰有關），所以改回原本的做法；要不要統一中斷另外問使用者。
         /// </param>
         internal void StopByUser(string source, bool cancelLoop = true)
         {

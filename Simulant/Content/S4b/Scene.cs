@@ -9,7 +9,7 @@ using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.S4b
 {
-    /// <summary>欧米茄零式时空狭缝 西格玛幻境 4的阶段定义与本轮首领准备。</summary>
+    /// <summary>歐米茄零式時空狹縫 西格瑪幻境4的阶段定义与本轮首领准备。</summary>
     [SimTerritory(755)]
     public sealed class Scene : SimScene
     {

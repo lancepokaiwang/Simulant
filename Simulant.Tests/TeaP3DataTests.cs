@@ -8,7 +8,7 @@ using static Simulant.Content.U5a.Data.TeaP3Data;
 
 namespace Simulant.Tests
 {
-    /// <summary>絕亞 P3 的分配、站位與範圍規則（繁中服分支新增）：檢查規則能重現記錄檔第 6 次（及第 3 次）的結果。</summary>
+    /// <summary>絕 亞歷山大殲滅戰 P3 的分配、站位與範圍規則（繁中服分支新增）：檢查規則能重現記錄檔第 6 次（及第 3 次）的結果。</summary>
     public class TeaP3DataTests
     {
         private static readonly Vector2 Center = new Vector2(100, 100);

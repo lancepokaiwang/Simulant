@@ -13,10 +13,12 @@ using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U7b
 {
-    /// <summary>绝妖星的阶段定义与本轮首领准备。</summary>
+    /// <summary>區域 1363的阶段定义与本轮首领准备。</summary>
     [SimTerritory(1363)]
     public sealed class Scene : SimScene
     {
+        internal static string DutyName => Game.Data.GameDataService.GetDutyName(1363);
+
         public static readonly WaymarkLayout Waymarks = WaymarkLayout.Center(100, 100, 0)
             .Circle("A1D4C3B2", true, 12, 12 * System.Math.Sqrt(2));
 
@@ -152,7 +154,7 @@ namespace Simulant.Content.U7b
         }
 
         internal void Resolve(IEnumerable<SimMechanic> mechanics)
-            => Run(new MechanicGroup(mechanics) { Name = "絕妖星 P5" });
+            => Run(new MechanicGroup(mechanics) { Name = $"{DutyName} P5" });
 
         // 播放凯夫卡的语音时同步写入对应的 NpcYell 日志。
         internal void PlayKefkaVoice(ushort npcYell, uint voiceLine)

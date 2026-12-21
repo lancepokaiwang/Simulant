@@ -107,6 +107,26 @@ namespace Simulant.Game.Data
             throw new FileNotFoundException("當前客戶端沒有可用的技能表語言分頁。請檢查遊戲路徑和語言選項。");
         }
 
+        // 新副本可能尚未收錄於目前客戶端。顯示區域編號，避免將玩家簡稱當成正式名稱。
+        internal static string GetDutyName(uint territoryId)
+        {
+            var game = Volatile.Read(ref _current);
+            if (game != null)
+            {
+                lock (game._gate)
+                {
+                    if (!game._disposed)
+                    {
+                        var row = game._data.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().GetRowOrDefault(territoryId);
+                        var name = row?.ContentFinderCondition.ValueNullable?.Name.ExtractText();
+                        if (!string.IsNullOrWhiteSpace(name))
+                            return name;
+                    }
+                }
+            }
+            return $"區域 {territoryId}";
+        }
+
         public ExcelSheet<T> GetSheet<T>()
             where T : struct, IExcelRow<T>
         {

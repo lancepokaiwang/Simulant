@@ -22,7 +22,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             先锋剑 = 9,
             暴乱剑 = 15,
             盾牌猛击 = 16,
-            // 繁中服分支新增：等級 80 的技能（絕亞）。模擬時角色同步到等級 80，遊戲送的是升級前的編號。
+            // 繁中服分支新增：等級 80 的技能（絕 亞歷山大殲滅戰）。模擬時角色同步到等級 80，遊戲送的是升級前的編號。
             预警 = 17,
             战逃反应 = 20,
             壁垒 = 22,
@@ -305,7 +305,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     _武装戍卫.ApplyAfterAction(main, player, 18, param: 0x1444, effectParam: 100);
                     break;
                 case ActionId.预警:
-                    // 繁中服分支新增：等級 80 的預警，減傷 30%、15 秒〔記錄檔〕絕亞 8 次都是 15 秒；效果參數照极致防御的寫法（256−減傷%）〔推論〕。
+                    // 繁中服分支新增：等級 80 的預警，減傷 30%、15 秒〔記錄檔〕絕 亞歷山大殲滅戰 8 次都是 15 秒；效果參數照极致防御的寫法（256−減傷%）〔推論〕。
                     main.AddStatus(player, StatusId.预警, 15, effectParam: 0xE2);
                     break;
                 case ActionId.极致防御:
@@ -324,7 +324,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     RemoveSourceStatus(player, main.EffectsFor(player), StatusId.钢铁信念);
                     break;
                 case ActionId.盾阵:
-                    // 繁中服分支新增：等級 80 的盾陣只有盾阵狀態（15%），6 秒〔記錄檔〕絕亞 23 次都是 6 秒。
+                    // 繁中服分支新增：等級 80 的盾陣只有盾阵狀態（15%），6 秒〔記錄檔〕絕 亞歷山大殲滅戰 23 次都是 6 秒。
                     if (!TrySpendOath(player, request))
                         return false;
 
@@ -346,14 +346,14 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     // 繁中服分支：等級 80 是鐵壁或預警。
                     var enhanced = HasStatus(player, GeneralActions.StatusId.铁壁) || HasStatus(player, StatusId.极致防御) ||
                         HasStatus(player, StatusId.预警);
-                    // 繁中服分支：等級 82 以下（強化干預的特性之前）只有干預本身，6 秒〔記錄檔〕絕亞 10 次都是 6 秒、
-                    // 沒有騎士的堅守與騎士的加護〔FF Logs〕15 場絕亞的受傷事件裡都沒有出現這兩個狀態。
+                    // 繁中服分支：等級 82 以下（強化干預的特性之前）只有干預本身，6 秒〔記錄檔〕絕 亞歷山大殲滅戰 10 次都是 6 秒、
+                    // 沒有騎士的堅守與騎士的加護〔FF Logs〕15 場絕 亞歷山大殲滅戰的受傷事件裡都沒有出現這兩個狀態。
                     if (player.Level < 82)
                     {
-                        main.AddStatus(target, StatusId.干预, 6, effectParam: enhanced ? (ushort)0xEC : (ushort)0xF6);
+                        main.AddStatus(target, StatusId.干预, 6, effectParam: enhanced ? (ushort)0xEC : (ushort)0xF6, value: enhanced ? 20u : 10u);
                         break;
                     }
-                    main.AddStatus(target, StatusId.干预, 8, effectParam: enhanced ? (ushort)0xEC : (ushort)0xF6);
+                    main.AddStatus(target, StatusId.干预, 8, effectParam: enhanced ? (ushort)0xEC : (ushort)0xF6, value: enhanced ? 20u : 10u);
                     main.AddStatus(target, StatusId.骑士的坚守, 4, effectParam: 0xF6);
                     main.AddStatus(target, StatusId.骑士的加护, 12);
                     break;

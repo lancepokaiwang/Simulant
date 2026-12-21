@@ -10,7 +10,7 @@ using Xunit;
 namespace Simulant.Tests
 {
     /// <summary>
-    /// 絕亞 P4 的首領傷害（繁中服分支新增，2026-12-19；docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md、實作計畫的 Task 5）：
+    /// 絕 亞歷山大殲滅戰 P4 的首領傷害（繁中服分支新增，2026-12-19；docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md、實作計畫的 Task 5）：
     /// P4 的招式表和產生器、技能編號、TeaP4 的呼叫點對得上；同一刻結算的範圍怎麼分成首領傷害的命中組；失誤與陣亡的人不扣。
     /// TeaP4 依賴遊戲記憶體，沒有連結進測試專案，呼叫點與開關改讀原始碼檢查（同 TeaP4DataTests 讀舊選項的做法）。
     /// 繁中服分支（2026-12-20，審查修正）：範圍判定與「每一組要扣誰、分攤算幾人」抽成 TeaP4Data 的純函式（ResolveZoneHits、IncomingTakes），

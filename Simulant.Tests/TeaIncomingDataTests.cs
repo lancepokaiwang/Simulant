@@ -1,4 +1,4 @@
-// 繁中服分支新增（2026-12-19）：絕亞首領傷害產生的資料的基本檢查。資料由 tools/fflogs/gen_tea_incoming.py 產生。
+// 繁中服分支新增（2026-12-19）：絕 亞歷山大殲滅戰首領傷害產生的資料的基本檢查。資料由 tools/fflogs/gen_tea_incoming.py 產生。
 // 繁中服分支（2026-12-19）：首領傷害延伸到 P2～P4：五段的計畫、P2～P4 的招式與名稱、團輔與持續回復只放圖示（不在減傷表）。
 // 繁中服分支（2026-12-19，審查修正）：群體斷罪的分攤量、雙重火箭拳擊改成分攤、P4 分段對齊（第三次加重誅罰前的無敵）、
 // P2 段尾空窗借用配置 A 的治療、只放圖示的狀態合併、P1 去掉圖示後的資料不變、非最終審判持續傷害的性質。
@@ -23,7 +23,7 @@ namespace Simulant.Tests
             // 繁中服分支：原本 25 段合併為 2,020,421 位元組的初始化方法，ACT 載入時堆疊溢位。
             // 只檢查編譯結果，不在測試執行緒上故意觸發無法攔截的 StackOverflowException。
             var bytes = typeof(TeaIncomingData).TypeInitializer.GetMethodBody().GetILAsByteArray().Length;
-            Assert.True(bytes < 65536, $"絕亞傷害表的靜態初始化過大（{bytes} bytes），請將各階段拆到獨立方法。");
+            Assert.True(bytes < 65536, $"絕 亞歷山大殲滅戰傷害表的靜態初始化過大（{bytes} bytes），請將各階段拆到獨立方法。");
         }
 
         /// <summary>只放圖示的狀態（團輔、持續回復）。</summary>

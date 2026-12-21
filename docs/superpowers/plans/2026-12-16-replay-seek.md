@@ -248,7 +248,7 @@
 - [ ] **Step 2～4: 執行、實作、通過。**
 - [ ] **Step 5: 提交**：`重播跳轉：最上層預設接續的時間軸過濾與還原可否選中`
 
-### Task 8: 絕伊甸 P1～P4 完整接上閘門並支援
+### Task 8: 絕 光暗未來殲滅戰 P1～P4 完整接上閘門並支援
 
 **Files:**
 - Modify: `Simulant/Content/U7a/Presets/U7aPreset.cs`（`EmbedInto`、`EmbedPhase`、`BeginExercise`、`RestoreReplayEnmity` 的註解與條件）、`P1Full.cs`、`P2Full.cs`、`P3Full.cs`、`P4Full.cs`、`P42时间结晶.cs`（它自己的 `EmbedInto`）
@@ -267,10 +267,10 @@
   - 稽核結果寫進 `docs/開發說明/06-重播-播放.md` 的新小節「從段落接續：各預設的處理」，一段一行。做不到的段落在 `ReplaySegments.Build` 的進入點判斷裡排除（加一個 `SimPresetBase` 上可覆寫的 `internal virtual bool CanStartReplayAt(string segmentKey, int occurrence) => true`），並寫明原因。
 - [ ] **Step 1: 寫失敗的測試**：`Filter_UnchangedWhenCutIsZero`（一般模擬不受影響的保證）。
 - [ ] **Step 2: 實作閘門、平移、倒數處理，跑全部測試。**
-- [ ] **Step 3: 逐段稽核並補 `PrepareReplaySeek`**，每個完整預設一個提交：`絕伊甸 P1 完整：重播可以從段落接續（稽核與補強）` 等。
+- [ ] **Step 3: 逐段稽核並補 `PrepareReplaySeek`**，每個完整預設一個提交：`絕 光暗未來殲滅戰 P1 完整：重播可以從段落接續（稽核與補強）` 等。
 - [ ] **Step 4: 建置與全部測試通過。**
 
-### Task 9: P5 完整、全程與極 永恆黑暗
+### Task 9: P5 完整、全程與極 永恆黑暗殲滅戰
 
 **Files:**
 - Modify: `Simulant/Content/U7a/Presets/P5完整.cs`、`P51光尘之剑.cs`、`P52复乐园.cs`、`P53星灵之剑.cs`（`Round.Build` 回傳前包閘門）、`FullRun.cs`、`Simulant/Content/NecronEx/Presets/NecronPreset.cs`（`EmbedInto`）、`NecronSequence.cs`
@@ -280,11 +280,11 @@
 - 做法：
   - P5：`Round.Build()` 回傳 `SegmentGate.Wrap(timeline, streams)`（`streams` 為 null 時不包）。`P5完整` 覆寫支援。稽核潘朵拉的可選中、血量回放（`HealthTrack.Play` 在 0 秒的節點被丟掉時，由重播照紀錄設血量，確認不會報錯）、`LimitBreakBonuses` 的 `AtEach`（被丟掉的充能不補，寫進「和當時不同的地方」）。
   - 全程：起點在 P1 內時，`_p1` 走 Task 8 的 `EmbedInto` 過濾。起點在 P2～P5 內時，不跑 P1：參考 `FullRun.TransitionTest.cs` 的 `PrepareTransitionBosses`／`SwitchEnvironment`，`PrepareBosses` 改成生成該階段需要的首領，`BuildExercise` 直接呼叫 `BeginPhase(phase, index, originAt)`（`originAt` 用「現在 + 該階段 `EmbedLeadIn`」），不播轉場演出與轉場臺詞，場地、天氣、音樂直接切到該階段。`EmbedPhase` 內再依 Task 8 過濾。覆寫支援。
-  - 極 永恆黑暗：`NecronPreset.EmbedInto` 包閘門；`NecronSequence` 的 `BuildExercise` 有兩條時間軸（`first`、等待點之後的 `_held`），兩條都要過濾；`OnAddsCleared` 的零點平移照舊（錨點會重新對齊）。覆寫支援，逐段稽核（首領血量 `StartBossHealth`、小怪）。
+  - 極 永恆黑暗殲滅戰：`NecronPreset.EmbedInto` 包閘門；`NecronSequence` 的 `BuildExercise` 有兩條時間軸（`first`、等待點之後的 `_held`），兩條都要過濾；`OnAddsCleared` 的零點平移照舊（錨點會重新對齊）。覆寫支援，逐段稽核（首領血量 `StartBossHealth`、小怪）。
   - 稽核結果同 Task 8 寫進開發說明。
 - [ ] **Step 1: P5 閘門與稽核**，提交。
 - [ ] **Step 2: 全程從後面的階段開始**，提交。
-- [ ] **Step 3: 極 永恆黑暗**，提交。
+- [ ] **Step 3: 極 永恆黑暗殲滅戰**，提交。
 - [ ] **Step 4: 建置與全部測試通過。**
 
 ### Task 10: 浮動視窗、重播清單與啟動流程
@@ -322,7 +322,7 @@
 **Files:**
 - Modify: `docs/使用說明/07-重播.md`、`docs/開發說明/05-重播-記錄.md`、`docs/開發說明/06-重播-播放.md`、`TC-PORT-TODO.md`
 
-- [ ] **Step 1: 使用說明**：更新「從某個段落開始」「浮動視窗」（新的示意圖、拖曳、兩層選單、自動暫停、▶ 的行為）、「什麼時候停」（一律到紀錄結尾；絕亞等尚未支援的照舊）、「和當時不同的地方」（前導段、被略過段落的效果不會出現、極限技充能、暫停時讀條照常播完）。
+- [ ] **Step 1: 使用說明**：更新「從某個段落開始」「浮動視窗」（新的示意圖、拖曳、兩層選單、自動暫停、▶ 的行為）、「什麼時候停」（一律到紀錄結尾；絕 亞歷山大殲滅戰等尚未支援的照舊）、「和當時不同的地方」（前導段、被略過段落的效果不會出現、極限技充能、暫停時讀條照常播完）。
 - [ ] **Step 2: 開發說明**：`05` 的 `J` 行新欄位；`06` 的段落閘門、目前段落、啟動模式、時間軸過濾、`PrepareReplaySeek` 與各預設的稽核表（Task 8～9 已加的小節整理）、自動暫停、浮動視窗新版面。
 - [ ] **Step 3: TC-PORT-TODO**：新增「重播跳轉」區塊與遊戲實測清單（下面 Task 12 Step 3 的每一項，狀態 🟡）。
 - [ ] **Step 4: 提交**：`文件：重播跳轉`
@@ -336,6 +336,6 @@
   - 同一檔選「四人分攤」→ 從樂園絕技開頭播，約第 60 秒自動暫停 → ▶ 繼續。
   - 拖曳進度條到 P1-3 中間，放開後游標停在那裡，▶ 開始，到點暫停。
   - 全程的紀錄從 P3 某一段開始，確認場地、首領、音樂正確。
-  - 極 永恆黑暗的紀錄從中間一段開始。
+  - 極 永恆黑暗殲滅戰的紀錄從中間一段開始。
   - 舊的單獨預設紀錄（例如 P1-3 罪壤斷）拖到中間，從頭播並暫停。
 - [ ] **Step 4**：把實測結果更新到 TC-PORT-TODO，回報使用者。

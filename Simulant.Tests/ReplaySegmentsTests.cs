@@ -194,7 +194,7 @@ namespace Simulant.Tests
             Assert.Equal(450, ReplaySegments.ComparisonEnd(450, p1, completedAt: 50, toRecordEnd: true));
         }
 
-        // 極 永恆黑暗依輸出扣血：小怪打完（紀錄第 300 秒）後，流程與後面的段落零點平移 25 秒，各多一個錨點。
+        // 極 永恆黑暗殲滅戰依輸出扣血：小怪打完（紀錄第 300 秒）後，流程與後面的段落零點平移 25 秒，各多一個錨點。
         private static SimReplayRecord ShiftedRecord()
         {
             var record = new SimReplayRecord();

@@ -24,7 +24,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             深恶痛绝 = 3629,
             噬魂斩 = 3632,
             弃明投暗 = 3634,
-            暗影墙 = 3636, // 繁中服分支新增：等級 80 的技能（絕亞），等級 92 起換成暗影卫。
+            暗影墙 = 3636, // 繁中服分支新增：等級 80 的技能（絕 亞歷山大殲滅戰），等級 92 起換成暗影卫。
             行尸走肉 = 3638,
             腐秽大地 = 3639,
             吸血深渊 = 3641,
@@ -315,7 +315,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddStatus(target, StatusId.献奉, 10);
                     break;
                 case ActionId.暗影墙:
-                    // 繁中服分支新增：等級 80 的暗影牆，減傷 30%、15 秒〔記錄檔〕絕亞 15 次都是 15 秒；影卫（回血）是暗影卫才有。
+                    // 繁中服分支新增：等級 80 的暗影牆，減傷 30%、15 秒〔記錄檔〕絕 亞歷山大殲滅戰 15 次都是 15 秒；影卫（回血）是暗影卫才有。
                     main.AddStatus(player, StatusId.暗影墙, 15);
                     break;
                 case ActionId.暗影卫:

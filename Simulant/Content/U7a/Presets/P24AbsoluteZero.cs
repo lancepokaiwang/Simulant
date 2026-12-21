@@ -320,7 +320,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(IceVeilBreaksAt, BreakIceVeil, "永久冰晶被擊碎")
                 .At(IceVeilBreaksAt + 0.5, Complete, "永久冰晶階段結束");
 
-            // 臺詞：灰機 wiki〈光暗未来绝境战〉的副本台詞（2026-12-13 使用者提供）。誰說、在哪個機制說取自 wiki；
+            // 臺詞：灰機 wiki〈絕 光暗未來殲滅戰〉的副本台詞（2026-12-13 使用者提供）。誰說、在哪個機制說取自 wiki；
             // wiki 沒寫觸發條件的句子只知道順序，秒數是〔推論〕。23、24 號在 P2→P3 轉場（FullRun.TransitionLines）。
             InferredLine(timeline, 0, 16, UsurperName, "絕對零度讀條：那就利用你體內的光之力吧");
             InferredLine(timeline, 3.5, 17, RyneName, "絕對零度讀條：不行……不會讓你得逞的");

@@ -79,7 +79,7 @@ namespace Simulant.Simulation.Runtime
         /// 繁中服分支：設定拉動篩選。只在模式是 MoveAndFace 時有意義：一仇不通過篩選時，首領只轉向、不追（每次更新都判斷，
         /// 中途挑釁立即生效）。再次設定跟隨模式時會被清掉。
         /// 模式不是 MoveAndFace 時仍保存篩選但不排更新；篩選與目前相同時不重複排更新。唯一的呼叫端是
-        /// <see cref="SimActor.FollowTopEnmityPulledOnlyBy"/>（只有絕伊甸使用），它先設成 MoveAndFace，所以其他副本不經過這裡。
+        /// <see cref="SimActor.FollowTopEnmityPulledOnlyBy"/>（只有絕 光暗未來殲滅戰使用），它先設成 MoveAndFace，所以其他副本不經過這裡。
         /// </summary>
         internal void SetEnmityPullFilter(SimActor boss, Func<SimActor, bool> mayPull)
         {

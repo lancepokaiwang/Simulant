@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Simulant.Tests
 {
-    /// <summary>模擬隊員的停手時段規則（繁中服分支（2026-12-19），絕亞 P4 行動／靜止命令）。</summary>
+    /// <summary>模擬隊員的停手時段規則（繁中服分支（2026-12-19），絕 亞歷山大殲滅戰 P4 行動／靜止命令）。</summary>
     public class BehaviorQuietWindowTests
     {
         [Fact]

@@ -18,7 +18,7 @@ using System.Numerics;
 namespace Simulant.Content.U5a.Presets
 {
     /// <summary>
-    /// 絕亞 P1 完整：有生命活水到限制器減檔（正義飛踢為止）。繁中服分支新增，2026-12-16。
+    /// 絕 亞歷山大殲滅戰 P1 完整：有生命活水到限制器減檔（正義飛踢為止）。繁中服分支新增，2026-12-16。
     /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔：時間照第 6 次開怪（完整的一場），站位是第 1、2、3、4、6、7 次的規範化平均
     /// （規則與數值在 Data/TeaP1Data.cs，有單元測試）。零點＝開怪；96.78 秒（正義飛踢，P2 的零點）結束。
     /// 機制的判定照 CLAUDE.md「重現副本的規則」，例外與推論都在各處註解寫明。
@@ -94,7 +94,7 @@ namespace Simulant.Content.U5a.Presets
         internal override double EmbedDuration => TeaSchedule.P2 - TeaSchedule.P1;
 
         // ── 首領傷害（繁中服分支，2026-12-19，見 TeaPreset.Incoming.cs）──
-        // 勾選時假隊友的職業與血量上限固定成選到的那一組；沒勾選時回傳 null，行為不變（同絕伊甸 P1 完整）。
+        // 勾選時假隊友的職業與血量上限固定成選到的那一組；沒勾選時回傳 null，行為不變（同絕 光暗未來殲滅戰 P1 完整）。
         protected override IReadOnlyList<AutoRole> PartyRoles => IncomingPartyRoles();
         protected override IReadOnlyList<uint> PartyMaxHp => IncomingPartyMaxHp();
 
@@ -115,7 +115,7 @@ namespace Simulant.Content.U5a.Presets
             StartIncoming(segment, TeaIncomingChoice.Cut(segment, p1Start));
         }
 
-        /// <summary>依輸出扣血時，開怪前幾秒開始算練習者的命中（倒數讀條的第一發）〔自訂〕，同絕伊甸 P1 完整。</summary>
+        /// <summary>依輸出扣血時，開怪前幾秒開始算練習者的命中（倒數讀條的第一發）〔自訂〕，同絕 光暗未來殲滅戰 P1 完整。</summary>
         private const double PrepullCreditSeconds = 2;
 
         // ── 實體 ──
@@ -237,7 +237,7 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         protected override void BeforeMainTimeline()
         {
-            // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事：越早越好，之前加上的護盾不會進帳本（同絕伊甸 P1 完整）。
+            // 繁中服分支（2026-12-19）：首領傷害，沒勾選時不做事：越早越好，之前加上的護盾不會進帳本（同絕 光暗未來殲滅戰 P1 完整）。
             StartP1Incoming(0);
             var liquid = Liquid;
             Scene.KeepEnmity = true;
@@ -999,8 +999,8 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 龍捲底下的水窪〔記錄檔：場地物件 1E9998，在三個龍捲的位置〕。位置隨龍捲變動，不帶版面編號生成（同原作者絕伊甸的冰圈殘留）；
-        /// 事件編號用絕亞的副本控制器〔推論〕。記錄檔裡淡出的模型狀態（256→2304）沒有做，直接刪除。
+        /// 龍捲底下的水窪〔記錄檔：場地物件 1E9998，在三個龍捲的位置〕。位置隨龍捲變動，不帶版面編號生成（同原作者絕 光暗未來殲滅戰的冰圈殘留）；
+        /// 事件編號用絕 亞歷山大殲滅戰的副本控制器〔推論〕。記錄檔裡淡出的模型狀態（256→2304）沒有做，直接刪除。
         /// </summary>
         private void SpawnPuddles()
         {

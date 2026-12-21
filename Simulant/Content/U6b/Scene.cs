@@ -9,7 +9,7 @@ using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U6b
 {
-    /// <summary>绝欧米茄的阶段定义与本轮首领准备。</summary>
+    /// <summary>絕 歐米茄驗證戰的阶段定义与本轮首领准备。</summary>
     [SimTerritory(1122)]
     public sealed class Scene : SimScene
     {

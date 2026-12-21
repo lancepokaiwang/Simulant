@@ -12,7 +12,7 @@ using static Simulant.Content.U5a.Data.TeaP4Data;
 
 namespace Simulant.Tests
 {
-    /// <summary>絕亞 P4（完美亞歷山大）的站位與分配規則（繁中服分支新增；數值來源〔記錄檔〕使用者的一場 ACT 記錄）。</summary>
+    /// <summary>絕 亞歷山大殲滅戰 P4（完美亞歷山大）的站位與分配規則（繁中服分支新增；數值來源〔記錄檔〕使用者的一場 ACT 記錄）。</summary>
     public class TeaP4DataTests
     {
         [Fact]

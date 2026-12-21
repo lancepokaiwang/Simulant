@@ -60,11 +60,11 @@ namespace Simulant.Content.NecronEx.Presets
 
         /// <summary>開場倒數的秒數，0 為不倒數。只有從開怪開始的流程才有意義。</summary>
         protected virtual int CountdownSeconds => 0;
-        // 音效編號與絕伊甸「P1 完整」的預設相同：每秒 <se.12>，開始與結束 <se.4>。
+        // 音效編號與絕 光暗未來殲滅戰「P1 完整」的預設相同：每秒 <se.12>，開始與結束 <se.4>。
         private const int CountdownTickSound = 12;
         private const int CountdownStartSound = 4;
 
-        /// <summary>「開場倒數秒數」的選項。本機畫面、聊天訊息與音效同絕伊甸「P1 完整」。</summary>
+        /// <summary>「開場倒數秒數」的選項。本機畫面、聊天訊息與音效同絕 光暗未來殲滅戰「P1 完整」。</summary>
         protected static IntegerOption CountdownOption(string name)
             => new IntegerOption(name, "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。仿生石在遊戲視窗上方顯示本機倒數，保留聊天提示與音效。倒數期間隊友不會動手，首領在倒數結束後才開始普攻與讀條。");

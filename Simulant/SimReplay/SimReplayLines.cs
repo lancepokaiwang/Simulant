@@ -27,7 +27,7 @@ namespace Simulant.SimReplay
         internal const string EnmityKind = "EN";
         internal const string ActionKind = "AC";
         internal const string LimitBreakKind = "LB";
-        /// <summary>繁中服分支（2026-12-19）新增：練習者本人的出手紀錄（絕亞 P4 靜止命令）。</summary>
+        /// <summary>繁中服分支（2026-12-19）新增：練習者本人的出手紀錄（絕 亞歷山大殲滅戰 P4 靜止命令）。</summary>
         internal const string LocalActionKind = "LA";
         internal const string JudgementKind = "J";
         internal const string DigestKind = "RD";
@@ -128,7 +128,7 @@ namespace Simulant.SimReplay
                 ground.HasValue ? Group(Num(ground.Value.X), Num(ground.Value.Y), Num(ground.Value.Z)) : string.Empty);
 
         /// <summary>
-        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令：〔攻略〕判定那一刻用技能或普攻也算動）：練習者本人的一筆出手紀錄
+        /// 繁中服分支（2026-12-19）新增（絕 亞歷山大殲滅戰 P4 靜止命令：〔攻略〕判定那一刻用技能或普攻也算動）：練習者本人的一筆出手紀錄
         /// （LocalPlayerActionLog），重播時寫回出手紀錄，預設判定練習者那一格時查到的和當時一樣。
         /// t 是開始，end 是結束（瞬發與普攻和開始相同），kind 是 i（瞬發）、c（讀條）、a（普攻）。
         /// 讀條在結束時才寫，所以這一行在檔案裡可能排在時間比它晚的行後面；讀回來後由 ReplayEvents 依時間排序。

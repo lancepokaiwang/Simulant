@@ -27,7 +27,7 @@ namespace Simulant.Content.U5a.Presets
     // 繁中服分支（2026-12-19）議題 12 審查後：舊選項的列舉 TeaP4MotionRule 搬到 TeaP4Data（測試專案連結得到，單元測試保護名稱）。
 
     /// <summary>
-    /// 絕亞 P4（完美亞歷山大）完整（繁中服分支新增，2026-12-16）：從 P3→P4 的轉場到時間牢獄讀完（時間切）。
+    /// 絕 亞歷山大殲滅戰 P4（完美亞歷山大）完整（繁中服分支新增，2026-12-16）：從 P3→P4 的轉場到時間牢獄讀完（時間切）。
     /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔的第 6 次開怪；時間、站位、點名的規則與來源在 Data/TeaP4Data.cs。
     /// 時間軸的零點是 P4 音樂（記錄檔 581.68，TeaSchedule.P4）。
     /// 首領的實體名稱用 "PerfectAlexander"（全程串接共用），四個未來的分身用 "PaFuture1"～"PaFuture4"（只有 P4 用）。
@@ -2089,13 +2089,13 @@ namespace Simulant.Content.U5a.Presets
                         Index = (byte)(PrisonCageEObjIndex + cell),
                         BaseId = PrisonCageBase,
                         LayoutId = PrisonCageLayouts[cell],
-                        // 〔推論〕事件編號用絕亞的副本控制器（絕伊甸的場地物件也是這樣做）。
+                        // 〔推論〕事件編號用絕 亞歷山大殲滅戰的副本控制器（絕 光暗未來殲滅戰的場地物件也是這樣做）。
                         EventId = Scene.DirectorId,
                         // 繁中服分支（2026-12-19，使用者回報籠子沒有出現）：GimmickId 帶 EObj 綁定的場地組（原本是 0）。
                         // 〔原作者〕上游提交 3947a4b 的 docs/NetworkEntities.md 記錄了伺服器生成出生圈 EObj 的封包（八份回放）：
-                        // GimmickId 都是綁定的場地組，例如絕亞 BaseId 2000182、LayoutId 0x7C1907、GimmickId 0x7C190B
+                        // GimmickId 都是綁定的場地組，例如絕 亞歷山大殲滅戰 BaseId 2000182、LayoutId 0x7C1907、GimmickId 0x7C190B
                         // （〔遊戲資料〕planmap.lgb 裡 0x7C1907 的 BoundInstanceId 正是 0x7C190B）。籠子的 BaseId 0x1EA1A1（2007457）
-                        // 和絕伊甸、絕神兵、絕龍詩出生圈的 EObj 是同一列（沒有自己的模型，靠綁定的場地組顯示）。
+                        // 和絕 光暗未來殲滅戰、絕 究極武器破壞作戰、絕 龍詩戰爭出生圈的 EObj 是同一列（沒有自己的模型，靠綁定的場地組顯示）。
                         // 籠子實際的生成封包沒有紀錄（ACT 記錄檔不記 GimmickId），照同類 EObj 推論〔推論〕。
                         GimmickId = PrisonCageGroups[cell],
                         Pos = new Vector3(Center, 0),

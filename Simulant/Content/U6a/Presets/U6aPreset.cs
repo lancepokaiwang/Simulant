@@ -64,7 +64,7 @@ namespace Simulant.Content.U6a.Presets
 
         protected sealed override void BuildTimeline(SimTimeline timeline)
         {
-            timeline.At(0, () => PrepareParty(PrepareEnemies), "準備絕龍詩 P7 小隊");
+            timeline.At(0, () => PrepareParty(PrepareEnemies), "準備絕 龍詩戰爭 P7 小隊");
         }
 
         private void PrepareEnemies()
@@ -92,9 +92,9 @@ namespace Simulant.Content.U6a.Presets
             timeline.At(at, () =>
             {
                 VfxManager.ShowLockOn(Scene.Party[Self].Address, "m0489trg_a0c");
-                _host.LogSim($"［絕龍詩］{_preset.Name}練習完成。");
+                _host.LogSim($"［絕 龍詩戰爭］{_preset.Name}練習完成。");
             }, "完成練習");
-            timeline.At(at + 3, FinishTimeline, "回收絕龍詩 P7 模擬實體");
+            timeline.At(at + 3, FinishTimeline, "回收絕 龍詩戰爭 P7 模擬實體");
         }
 
         internal static Vector2 Relative(Vector2 front, float right, float forward)

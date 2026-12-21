@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 絕伊甸的首領讀條條跑完後維持詠唱姿勢到出招，並重現 P2 絕對零度（蓋婭與琳）與 P4→P5 的轉場演出。
+**Goal:** 絕 光暗未來殲滅戰的首領讀條條跑完後維持詠唱姿勢到出招，並重現 P2 絕對零度（蓋婭與琳）與 P4→P5 的轉場演出。
 
 **Architecture:** `SimActor` 讀條收尾加一個「保持中的詠唱」狀態，由 `SimEntityManager.HoldCastPoseUntilEffect` 開關（只有 U7a 的 `Scene` 打開）；規則放在純邏輯的 `CastPoseHold`。演出的時間常數放在新的 `TransitionData`（有對照測試），由 `P24绝对零度`、`P3完整`、`FullRun`、`P11乐园绝技` 使用；蓋婭的生成與回收集中在 `Scene`。
 
@@ -16,7 +16,7 @@
 - 改原作者程式的地方註解標「繁中服分支」並寫原因；資料來源標〔FF Logs〕〔遊戲資料〕〔推論〕〔自訂〕。
 - 所有介面、日誌、遊戲內訊息用臺灣繁體中文。
 - 示範模式下（替身代替練習者）一樣要正常；擊倒狀態加在 `Scene.Party` 的每個活著的成員上。
-- 改功能同步更新 `docs/使用說明/03-絕伊甸.md`（或對應頁）、`docs/開發說明/`、`TC-PORT-TODO.md`。
+- 改功能同步更新 `docs/使用說明/03-絕 光暗未來殲滅戰.md`（或對應頁）、`docs/開發說明/`、`TC-PORT-TODO.md`。
 - 推送內容不能有本機絕對路徑、其他玩家名字、FF Logs 憑證。
 
 ## Review Focus
@@ -65,9 +65,9 @@
   - `SimActor.LoggedActions.cs`：`ExecuteActionEffect`、`ExecuteActionEffectAt`、`ActorMove`、`ActorSetPos` 開頭呼叫；`ActorControl` 在 `CastPoseHold.ReleasesOn(category)` 時呼叫。
   - `SimActor.cs`：`MoveTo`、`MoveNetworkTo` 開頭呼叫。
   - `ReleaseHeldCastPose` 鎖 `_castGate`；`_cast`、`HasPendingAction`、`RemainingCastTime` 的意思不變。
-  - `U7a/Scene.cs` 建構子：`entities.HoldCastPoseUntilEffect = true;`（註解：繁中服分支，讀條後的停頓，先只用在絕伊甸）。
+  - `U7a/Scene.cs` 建構子：`entities.HoldCastPoseUntilEffect = true;`（註解：繁中服分支，讀條後的停頓，先只用在絕 光暗未來殲滅戰）。
 - [ ] **Step 6: 建置與全部測試**：0 錯誤 0 警告、全過。
-- [ ] **Step 7: 提交**「讀條條結束後保持詠唱姿勢到出招（絕伊甸）」。
+- [ ] **Step 7: 提交**「讀條條結束後保持詠唱姿勢到出招（絕 光暗未來殲滅戰）」。
 
 ### Task 2: 轉場時間表與樂園絕技
 
@@ -169,7 +169,7 @@ FF Logs（9 場之一逐筆看過，邊界時間另以 9 場核對）：
 ### Task 5: 文件與待辦
 
 **Files:**
-- Modify: `docs/使用說明/03-絕伊甸.md`（或實際的絕伊甸頁）
+- Modify: `docs/使用說明/03-絕 光暗未來殲滅戰.md`（或實際的絕 光暗未來殲滅戰頁）
 - Modify: `docs/開發說明/` 對應頁（讀條流程、Scene 的蓋婭）
 - Modify: `TC-PORT-TODO.md`（待實測項目，照設計的「需要使用者在遊戲裡確認」）
 - [ ] **Step 1:** 更新三份文件，推論的部分寫明是推論。

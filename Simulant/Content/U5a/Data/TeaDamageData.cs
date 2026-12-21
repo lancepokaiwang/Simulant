@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Simulant.Content.U5a.Data
 {
-    /// <summary>絕亞依輸出扣血的資料（繁中服分支新增，2026-12-16）。說明見 TeaDamageShare.cs。P4 完美亞歷山大：PerfectAlexanderLog 是記錄檔那一場（不勾依輸出扣血時用），勾選時用 TeaDamageDataP4.cs（FF Logs，2026-12-19）。</summary>
+    /// <summary>絕 亞歷山大殲滅戰依輸出扣血的資料（繁中服分支新增，2026-12-16）。說明見 TeaDamageShare.cs。P4 完美亞歷山大：PerfectAlexanderLog 是記錄檔那一場（不勾依輸出扣血時用），勾選時用 TeaDamageDataP4.cs（FF Logs，2026-12-19）。</summary>
     internal static partial class TeaDamageData
     {
         /// <summary>每一格代表的秒數。第 i 格是階段零點後 i 秒為止的累計傷害。</summary>

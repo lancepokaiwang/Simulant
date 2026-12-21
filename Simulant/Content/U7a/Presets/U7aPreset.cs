@@ -19,7 +19,7 @@ using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U7a.Presets
 {
-    /// <summary>绝伊甸练习共用的小队、场景和判定演出；机制各自定义选项、解法与时间轴。</summary>
+    /// <summary>絕 光暗未來殲滅戰练习共用的小队、场景和判定演出；机制各自定义选项、解法与时间轴。</summary>
     internal abstract partial class U7aPreset : SimPresetBase<Scene>
     {
         public sealed override int TerritoryId => 1238;

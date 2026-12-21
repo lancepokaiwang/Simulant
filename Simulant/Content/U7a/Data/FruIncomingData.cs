@@ -1,5 +1,5 @@
 // 這個檔案由 tools/fflogs/gen_fru_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-15，首領傷害 P1～P5），請不要手動修改數值。
-// 來源〔FF Logs〕：招式傷害、護盾量、出血、練習者的治療量取 9 場絕伊甸通關紀錄；假隊友的計畫、血量上限取其中一場（日野打法，1117 秒通關）。
+// 來源〔FF Logs〕：招式傷害、護盾量、出血、練習者的治療量取 9 場絕 光暗未來殲滅戰通關紀錄；假隊友的計畫、血量上限取其中一場（日野打法，1117 秒通關）。
 // 減傷表的原始值寫在產生器裡〔攻略〕，執行時不讀遊戲資料。資料只有職業與小隊位置，不含玩家名稱。
 // 驗證：減傷表算出的倍率和紀錄的 multiplier 差在 ±0.03 以內的比例，全場 95.8%（6603／6890）；P1 98.1%（1364／1391）、P2 92.5%（1199／1296）、P3 95.9%（1071／1117）、P4 95.7%（1441／1505）、P5 96.6%（1528／1581）。
 // 位置：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4（那一場：暗騎、騎士、白魔、賢者、龍騎、奪魂、機工、黑魔）。時間：各階段零點起算的秒數（零點見開發說明 09〈階段表〉）。
@@ -8,7 +8,7 @@ using Simulant.Simulation.Incoming;
 
 namespace Simulant.Content.U7a.Data
 {
-    /// <summary>絕伊甸 P1～P5 的首領傷害資料（繁中服分支新增）。型別見 FruIncomingTypes.cs。</summary>
+    /// <summary>絕 光暗未來殲滅戰 P1～P5 的首領傷害資料（繁中服分支新增）。型別見 FruIncomingTypes.cs。</summary>
     internal static class FruIncomingData
     {
         /// <summary>自然回復（Regeneration）在紀錄裡的技能編號；PlannedHeal.Ability 是這個值時，練習者本人的不放（改用外掛自己的自然回復）。</summary>

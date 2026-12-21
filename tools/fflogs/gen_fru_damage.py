@@ -1,4 +1,4 @@
-# 從 tools/fflogs/fetch.ps1 抓回來的絕伊甸通關紀錄產生 Simulant/Content/U7a/Data/FruDamageData.cs（繁中服分支，2026-12-12）。
+# 從 tools/fflogs/fetch.ps1 抓回來的絕 光暗未來殲滅戰通關紀錄產生 Simulant/Content/U7a/Data/FruDamageData.cs（繁中服分支，2026-12-12）。
 # 用法：在版本庫根目錄執行 python tools/fflogs/gen_fru_damage.py [資料夾 [主要紀錄的報告代碼]]（沒給代碼時讀 fflogs_data/main_report.txt，這個檔案和資料夾都不進版本庫），結果寫到 fflogs_data/FruDamageData.cs，確認後複製到上面的位置。
 # 換主要紀錄時改 main_report.txt（或給第二個參數）；職業依技能名稱判斷（SIG），MT 是 P1 第一次普攻的對象。
 # 階段零點：P1 以樂園絕技開始讀條＝31.11 秒對齊 P1Schedule、P2 四劍斬開始讀條往前 10.3 秒、P3 融合、P4 希瓦可選中、P5 潘多拉可選中。
@@ -177,7 +177,7 @@ L=['// 這個檔案由 tools/fflogs/gen_fru_damage.py 從 FF Logs 公開通關�
  '// P2 絕對零度的光水晶（LightCrystal，2026-12-14 加上）：同一場的各位置每秒直接傷害與其他來源的速度；技能平均取 %d 場紀錄裡打光水晶的命中，不算進 ActionDamage。'%clogs,
  '// 資料只有職業與小隊位置，不含玩家名稱。',
  'using System.Collections.Generic;','','namespace Simulant.Content.U7a.Data','{',
- '    /// <summary>絕伊甸通關紀錄裡各階段首領的累計傷害與每個小隊位置的直接傷害（繁中服分支新增）。用法見 FruDamageShare。</summary>',
+ '    /// <summary>絕 光暗未來殲滅戰通關紀錄裡各階段首領的累計傷害與每個小隊位置的直接傷害（繁中服分支新增）。用法見 FruDamageShare。</summary>',
  '    internal static class FruDamageData','    {',
  '        /// <summary>每一格代表的秒數。第 i 格是該階段零點後 i × 5 秒為止的累計值；最後一格是紀錄結束（LogEndsAt）時的累計值。</summary>',
  '        internal const int BucketSeconds = %d;'%B,

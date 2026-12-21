@@ -171,7 +171,7 @@ namespace Simulant.SimReplay
         private void RestoreState()
         {
             var t = _playback.RecordedNow;
-            var snapshot = ReplayState.At(_playback.Record, t);
+            var snapshot = ReplayState.ForSeek(_playback.Record, t);
             while (_nextEvent < _playback.Events.Count && _playback.Events[_nextEvent].T < t)
             {
                 // 繁中服分支（2026-12-19）審查第二輪：段落零點之前開始、零點時還沒結束的練習者讀條（LA 行）也寫回出手紀錄，
@@ -483,7 +483,7 @@ namespace Simulant.SimReplay
 
         private void Play(ReplayEvent next)
         {
-            // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：練習者本人的出手紀錄照紀錄寫回（時間換成這一場的排程秒數），
+            // 繁中服分支（2026-12-19，絕 亞歷山大殲滅戰 P4 靜止命令）：練習者本人的出手紀錄照紀錄寫回（時間換成這一場的排程秒數），
             // 預設判定練習者那一格時（SimScene.LocalPlayerActedBetween）查到的和當時一樣。只是紀錄，不需要替身，也不施放任何東西
             // （技能本身由 Action 事件讓替身照樣施放）。
             if (next.Kind == ReplayEventKind.LocalAction)

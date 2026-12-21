@@ -1,4 +1,4 @@
-// 繁中服分支新增（2026-12-20）：絕亞首領傷害的離線存活估計（純邏輯，不依賴遊戲記憶體；只給單元測試 TeaIncomingSurvivalTests 用，外掛本身不呼叫）。
+// 繁中服分支新增（2026-12-20）：絕 亞歷山大殲滅戰首領傷害的離線存活估計（純邏輯，不依賴遊戲記憶體；只給單元測試 TeaIncomingSurvivalTests 用，外掛本身不呼叫）。
 // 繁中服分支（2026-12-20，最終審查修正）：從 Simulant/Content/U5a/Data 搬到測試專案（原本會一起編進 ACT 載入的外掛 DLL），內容不變。
 // 示範模式之外也模擬練習者照做、不補血、掛機（TeaPracticePlay），責任帳（TeaIncomingDuty）照執行時的規則算（見 TeaIncomingDutySurvivalTests）。
 // 設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md〈驗證〉、實作計畫 docs/superpowers/plans/2026-12-19-tea-incoming-p2-p4.md 的 Task 6：
@@ -936,7 +936,7 @@ namespace Simulant.Content.U5a.Data
                         continue;
                     var onlyIfMissing = TeaIncomingChoice.CarriedOnlyIfMissing(index, carried, replay);
                     var copy = planned;
-                    // 示範模式：替身的職業就是配置的職業，IncomingPlan.Regular 全部照放（死刑那一組 Buster ≠ 0 絕亞沒有）。
+                    // 示範模式：替身的職業就是配置的職業，IncomingPlan.Regular 全部照放（死刑那一組 Buster ≠ 0 絕 亞歷山大殲滅戰沒有）。
                     // 練習某一格（非示範）：練習者那一格的不自動放，同一刻登記到責任帳（RecordDutyStatus）；練習者照做時由練習者放（同一刻）。
                     if (!IncomingPlan.Regular(new[] { new PlanItem(planned.At, planned.Source, planned.Target, planned.Status, planned.Buster) }, _practice, Demo, true).Any())
                     {

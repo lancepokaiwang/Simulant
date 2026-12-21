@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 namespace Simulant.Content.U7a.Data
 {
-    /// <summary>絕伊甸通關紀錄裡各階段首領的累計傷害與每個小隊位置的直接傷害（繁中服分支新增）。用法見 FruDamageShare。</summary>
+    /// <summary>絕 光暗未來殲滅戰通關紀錄裡各階段首領的累計傷害與每個小隊位置的直接傷害（繁中服分支新增）。用法見 FruDamageShare。</summary>
     internal static class FruDamageData
     {
         /// <summary>每一格代表的秒數。第 i 格是該階段零點後 i × 5 秒為止的累計值；最後一格是紀錄結束（LogEndsAt）時的累計值。</summary>

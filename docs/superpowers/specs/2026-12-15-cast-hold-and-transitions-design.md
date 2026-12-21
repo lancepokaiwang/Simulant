@@ -13,7 +13,7 @@
 
 ## 查到的事實
 
-- 絕伊甸沒有實戰的 ACT 記錄檔（電腦上的那份是模擬器自己產生的）。FF Logs 有招式、時間、位置、連線、可否選中、狀態；沒有角色動作、特效、外觀、鏡頭。
+- 絕 光暗未來殲滅戰沒有實戰的 ACT 記錄檔（電腦上的那份是模擬器自己產生的）。FF Logs 有招式、時間、位置、連線、可否選中、狀態；沒有角色動作、特效、外觀、鏡頭。
 - **停頓**：出招時間和實戰相同（讀條條跑完後：樂園絕技 實戰 0.27／模擬 0.28 秒；破盾一擊出招 0.29／0.36 秒，砸下 0.65～0.78／0.74 秒）。
   差別在模擬一到讀條時間就呼叫 `ClearCastAnimationAndState` 收掉詠唱姿勢，首領變回站姿等到出招；實戰的詠唱姿勢維持到出招封包到達。
   原作者在 `Character.FinalizeCast` 也留了註解「可考虑将所有 Cast 都用 ActionEffect 衔接，会自动终止动画等」。
@@ -37,7 +37,7 @@
 考慮過的做法：
 
 1. **停頓：讀條條跑完先保持詠唱姿勢，出招的同一刻才收掉（採用）。** 收掉與出招在同一個排程節點裡先後執行，畫面上沒有站姿的空檔。
-   等不到出招時 1 秒後收掉，避免卡在詠唱姿勢。先只用在絕伊甸。
+   等不到出招時 1 秒後收掉，避免卡在詠唱姿勢。先只用在絕 光暗未來殲滅戰。
 2. 停頓：讀條條跑完不收，讓出招封包自己結束詠唱。客戶端收到出招時會不會自己收掉沒有把握（原作者的 `ExecuteActionEffect` 註解寫「调用前应结束对应读条」），不採用。
 3. 停頓：把出招提早到讀條條結束的那一刻。和實戰的時間不同，而且破盾一擊的砸地本來就在 0.7 秒後，不能解決，不採用。
 
@@ -47,7 +47,7 @@
 
 ### A. 讀條後保持詠唱姿勢（`SimActor.Cast`，原作者的程式，小修改並標「繁中服分支」）
 
-- `SimEntityManager` 新增 `HoldCastPoseUntilEffect`（預設 false）；絕伊甸的 `Scene` 建構時設成 true。
+- `SimEntityManager` 新增 `HoldCastPoseUntilEffect`（預設 false）；絕 光暗未來殲滅戰的 `Scene` 建構時設成 true。
 - `FinishCastDisplay`：開了這個選項、而且沒有追加讀條時，不立刻 `FinalizeCastDisplay`，改記下「保持中的詠唱」並排一個 1 秒後的保底收尾。
 - 下列動作開始前，先收掉保持中的詠唱（和現在一樣呼叫 `FinalizeCastDisplay`，只是時間挪到出招的那一刻）：
   自動結算（`PlayCastEffect`）、`ExecuteActionEffect`、`ExecuteActionEffectAt`、`Cast`、`ExecuteAction`、`StopCasting`／`CancelCast`、

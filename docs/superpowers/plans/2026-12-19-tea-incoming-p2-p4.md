@@ -1,8 +1,8 @@
-# 絕亞首領傷害 P2～P4 Implementation Plan
+# 絕 亞歷山大殲滅戰首領傷害 P2～P4 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 勾選「首領傷害」時，絕亞 P2、P3、P4 完整與全程都會扣血，隊友照 FF Logs 配置放減傷、護盾、治療與團輔（團輔只有演出與圖示）。
+**Goal:** 勾選「首領傷害」時，絕 亞歷山大殲滅戰 P2、P3、P4 完整與全程都會扣血，隊友照 FF Logs 配置放減傷、護盾、治療與團輔（團輔只有演出與圖示）。
 
 **Architecture:** 沿用 P1 的做法：產生器 `tools/fflogs/gen_tea_incoming.py` 從 15 場 FF Logs 紀錄產生 `TeaIncomingData.cs`（招式表與五組配置的每段計畫），執行時由 `TeaPreset.Incoming.cs` 排計畫、算傷害。各階段預設只負責：開始自己的段落、在普攻與機制成功的分支呼叫 `IncomingHit`／`JudgeHits`。
 
@@ -67,7 +67,7 @@
   - 執行：`python -I -X utf8 tools/fflogs/gen_tea_incoming.py`，輸出覆寫 `TeaIncomingData.cs`；畫面不印報告代碼與名稱。
 - [ ] **Step 4: `TeaIncomingTypes.cs`、`TeaIncomingChoice.cs`**：照 Interfaces 修改。
 - [ ] **Step 5: 跑測試確認通過**：同 Step 2 的指令，全部通過；`dotnet build Simulant\Simulant.csproj -c Release` 0 錯誤 0 警告（執行時還沒用到新段落，不影響行為）。
-- [ ] **Step 6: Commit**：`絕亞首領傷害：產生 P2～P4 的招式與假隊友計畫（含團輔）`。
+- [ ] **Step 6: Commit**：`絕 亞歷山大殲滅戰首領傷害：產生 P2～P4 的招式與假隊友計畫（含團輔）`。
 
 ### Task 2: 執行時共用部分（TeaPreset.Incoming、TeaP1、TeaFullRun）
 
@@ -93,7 +93,7 @@
   - 選項說明（`IncomingOption`、`TeaFullRun` 的說明）改成「P1～P4 都有資料」。
   - `JudgeHits` 搬家後 `TeaP1` 的四個呼叫點照舊編譯。
 - [ ] **Step 4: 測試通過、建置 0/0**；`--filter "FullyQualifiedName~Tea"` 全過。
-- [ ] **Step 5: Commit**：`絕亞首領傷害：換段不中斷、共用的命中判定與持續傷害`。
+- [ ] **Step 5: Commit**：`絕 亞歷山大殲滅戰首領傷害：換段不中斷、共用的命中判定與持續傷害`。
 
 ### Task 3: P2
 
@@ -107,7 +107,7 @@
 - [ ] **Step 4**：各機制成功的分支改用 `JudgeHits`（招式以 Task 1 的 P2 招式表為準；分攤類 `shared: true`）；失誤分支不變。
 - [ ] **Step 5**：非判決的持有者 `StartIncomingDot`，非判決移走或清除時 `StopIncomingDot`。
 - [ ] **Step 6**：光子砲：照舊把血量設成 1；`IncomingActive` 時不再 2.5 秒後補滿，改由計畫的治療回補；沒開時維持現狀。
-- [ ] **Step 7**：建置 0/0、`--filter "FullyQualifiedName~TeaP2|FullyQualifiedName~TeaIncoming"` 全過；Commit `絕亞 P2：首領傷害`。
+- [ ] **Step 7**：建置 0/0、`--filter "FullyQualifiedName~TeaP2|FullyQualifiedName~TeaIncoming"` 全過；Commit `絕 亞歷山大殲滅戰 P2：首領傷害`。
 
 ### Task 4: P3
 
@@ -117,7 +117,7 @@
 - [ ] **Step 4**：各機制成功的分支改用 `JudgeHits`。
 - [ ] **Step 5**：正義衝擊狂潮：第 n 次出招的傷害乘以 `1 + 0.1 × (n − 1)`〔推論，以 FF Logs 各次中位數驗證後調整〕；純函式放 `TeaP3Data.CrashingWaveScale(int n)` 並加測試。
 - [ ] **Step 6**：神聖審判（487A）：成功（有坦克三級極限技）時 `JudgeHits` 全隊扣血（減傷表含極限技狀態）；沒有極限技維持現有全滅判定。
-- [ ] **Step 7**：建置 0/0、`--filter "FullyQualifiedName~TeaP3|FullyQualifiedName~TeaIncoming"` 全過；Commit `絕亞 P3：首領傷害`。
+- [ ] **Step 7**：建置 0/0、`--filter "FullyQualifiedName~TeaP3|FullyQualifiedName~TeaIncoming"` 全過；Commit `絕 亞歷山大殲滅戰 P3：首領傷害`。
 
 ### Task 5: P4
 
@@ -127,7 +127,7 @@
 - [ ] **Step 3**：普攻（`AddAutoAttacks`）：先做 `CheckSwapAfterBuster` 的陣亡判定，再 `IncomingAutoAttack`。
 - [ ] **Step 4**：各機制成功的分支改用 `JudgeHits`（株連、群體斷罪、淨化射線、連帶神判 `shared: true`）。
 - [ ] **Step 5**：隊友直接施放的計畫技能在停手時段內略過（`PlayIncomingCast` 已檢查 `HoldStillBlocksAction`，確認 P4 的命令前後不會漏）。
-- [ ] **Step 6**：建置 0/0、`--filter "FullyQualifiedName~TeaP4|FullyQualifiedName~TeaIncoming"` 全過；Commit `絕亞 P4：首領傷害`。
+- [ ] **Step 6**：建置 0/0、`--filter "FullyQualifiedName~TeaP4|FullyQualifiedName~TeaIncoming"` 全過；Commit `絕 亞歷山大殲滅戰 P4：首領傷害`。
 
 ### Task 6: 全程整合與離線存活推算
 
@@ -141,5 +141,5 @@
 - [ ] **Step 1: 寫測試** `Every_lineup_survives_correct_play`：五組配置 × 五段 × 八個位置，`LowestHpFraction > 0`；不過的組合要印出段落、位置、時間與招式名稱。
 - [ ] **Step 2: 跑測試**；不過時先查是資料（零點、招式表、首領對象）還是計算錯，修正資料或產生器，不改測試門檻。
 - [ ] **Step 3: 全程檢查**：`TeaFullRun` 從 P1 到 P4 換段的日誌（`【首領傷害】… 開始`）各段只出現一次「開啟」，其餘是換段。
-- [ ] **Step 4: 文件**：`docs/使用說明/09-絕亞歷山大.md` 的來源 `.local/analysis/tea/doc_head.md`／`DOC-P*.md`（首領傷害與減傷）、`docs/開發說明/10-絕亞歷山大.md`、`TC-PORT-TODO.md`（實測項目）。
-- [ ] **Step 5: 完整建置與全部測試**：`dotnet build Simulant\Simulant.csproj -c Release` 0/0；`dotnet test Simulant.Tests\Simulant.Tests.csproj -c Release` 全過。Commit `絕亞首領傷害 P2～P4：全程整合、存活推算與文件`。
+- [ ] **Step 4: 文件**：`docs/使用說明/09-絕 亞歷山大殲滅戰.md` 的來源 `.local/analysis/tea/doc_head.md`／`DOC-P*.md`（首領傷害與減傷）、`docs/開發說明/10-絕 亞歷山大殲滅戰.md`、`TC-PORT-TODO.md`（實測項目）。
+- [ ] **Step 5: 完整建置與全部測試**：`dotnet build Simulant\Simulant.csproj -c Release` 0/0；`dotnet test Simulant.Tests\Simulant.Tests.csproj -c Release` 全過。Commit `絕 亞歷山大殲滅戰首領傷害 P2～P4：全程整合、存活推算與文件`。

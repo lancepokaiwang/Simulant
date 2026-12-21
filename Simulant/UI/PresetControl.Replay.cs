@@ -260,7 +260,7 @@ namespace Simulant.UI
                 if (_session != null)
                     return null;
                 // 繁中服分支（2026-12-19，使用者選 B）：上一輪要求停止後重新載入場地、而且還沒做時，重播開始或跳轉之前先重新載入
-                // （例如絕亞全程從 P4 往回跳到 P1 的段落）。順序的理由見 ReloadZoneBeforeStartAsync；做完重新讀 world，
+                // （例如絕 亞歷山大殲滅戰全程從 P4 往回跳到 P1 的段落）。順序的理由見 ReloadZoneBeforeStartAsync；做完重新讀 world，
                 // 否則下面的世界序號檢查會默默取消這次重播。
                 var reload = await ReloadZoneBeforeStartAsync(preset, "重播開始");
                 if (!reload.Proceed)

@@ -11,7 +11,7 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.U7a.Abilities
 {
     /// <summary>
-    /// 絕伊甸 P1「暴風破」的扇形連發與隨後的分攤／分散（繁中服分支新增）。
+    /// 絕 光暗未來殲滅戰 P1「暴風破」的扇形連發與隨後的分攤／分散（繁中服分支新增）。
     /// 開場的本體版與光輪召喚前的分身版共用這一份，差別只有扇形的起點與使用哪幾個輔助施法者。
     /// 第一發瞄準每名還活著的隊員；第二發落在第一發的原方向，第三、四發各再順時針轉半格。
     /// 數值在 <see cref="CyclonicBreakData"/>。

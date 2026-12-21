@@ -17,7 +17,7 @@ namespace Simulant.Content.NecronEx.Presets
 {
     /// <summary>
     /// 極 永恆黑暗殲滅戰各預設共用的小隊、首領、走位與失誤處理（繁中服分支新增）。
-    /// 做法比照絕伊甸的 U7aPreset：每個副本有自己的基底類別，共用的規則（處罰、陣亡者的處理）在 Simulation 底下。
+    /// 做法比照絕 光暗未來殲滅戰的 U7aPreset：每個副本有自己的基底類別，共用的規則（處罰、陣亡者的處理）在 Simulation 底下。
     /// </summary>
     internal abstract partial class NecronPreset : SimPresetBase<Scene>
     {
@@ -41,7 +41,7 @@ namespace Simulant.Content.NecronEx.Presets
         private bool _wipeScheduled;
         private bool _complete;
 
-        // ── 作為串接流程的子段落執行（做法比照絕伊甸的 U7aPreset）──
+        // ── 作為串接流程的子段落執行（做法比照絕 光暗未來殲滅戰的 U7aPreset）──
         /// <summary>為 true 時本預設由另一個預設串接執行，不自行準備場景，也不自行結束本輪。</summary>
         internal bool Embedded { get; private set; }
         private NecronPreset _root;

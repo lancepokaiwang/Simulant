@@ -1,5 +1,5 @@
-// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-19，絕亞首領傷害 P1～P4），請不要手動修改數值。
-// 來源〔FF Logs〕：招式傷害、護盾量、練習者的治療量取 15 場 7.3 絕亞通關紀錄；五組假隊友配置（A～E）的職業、血量上限與計畫各取其中一場。
+// 這個檔案由 tools/fflogs/gen_tea_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-19，絕 亞歷山大殲滅戰首領傷害 P1～P4），請不要手動修改數值。
+// 來源〔FF Logs〕：招式傷害、護盾量、練習者的治療量取 15 場 7.3 絕 亞歷山大殲滅戰通關紀錄；五組假隊友配置（A～E）的職業、血量上限與計畫各取其中一場。
 // 減傷表的原始值寫在產生器裡〔攻略〕（等級 80 的技能說明），執行時不讀遊戲資料。資料只有職業與小隊位置，不含玩家名稱。
 // 驗證：減傷表算出的倍率和紀錄的 multiplier 差在 ±0.03 以內的比例，P1 98.9%（1597／1615）；P1A 98.8%（1476／1494）、P1B 100.0%（121／121）、P2 92.6%（1542／1666）、P3 97.4%（3002／3083）、P4 96.9%（1200／1239）；全部 96.6%（7341／7603）。
 // 位置：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4。
@@ -22,7 +22,7 @@ using Simulant.Simulation.Incoming;
 
 namespace Simulant.Content.U5a.Data
 {
-    /// <summary>絕亞 P1～P4 的首領傷害資料（繁中服分支新增）。型別見 TeaIncomingTypes.cs 與 U7a 的 FruIncomingTypes.cs。</summary>
+    /// <summary>絕 亞歷山大殲滅戰 P1～P4 的首領傷害資料（繁中服分支新增）。型別見 TeaIncomingTypes.cs 與 U7a 的 FruIncomingTypes.cs。</summary>
     internal static class TeaIncomingData
     {
         /// <summary>自然回復（Regeneration）在紀錄裡的技能編號；PlannedHeal.Ability 是這個值時，練習者本人的不放（改用外掛自己的自然回復）。</summary>
@@ -281,8 +281,8 @@ namespace Simulant.Content.U5a.Data
             [2678] = new MitigationEntry(0.10, 0.10), // 原初的血氣〔攻略〕
             [2679] = new MitigationEntry(0.10, 0.10), // 原初的血潮〔攻略〕
             [747] = new MitigationEntry(0.30, 0.30), // 暗影牆（等級 80）〔攻略〕；紀錄 144／158 符合
-            [746] = new MitigationEntry(0.10, 0.20), // 棄明投暗〔FF Logs〕物理 10%（絕伊甸的紀錄驗證）；紀錄 119／126 符合
-            [1894] = new MitigationEntry(0.05, 0.10), // 暗黑布道〔FF Logs〕物理 5%（絕伊甸的紀錄驗證）；紀錄 1011／1039 符合
+            [746] = new MitigationEntry(0.10, 0.20), // 棄明投暗〔FF Logs〕物理 10%（絕 光暗未來殲滅戰的紀錄驗證）；紀錄 119／126 符合
+            [1894] = new MitigationEntry(0.05, 0.10), // 暗黑布道〔FF Logs〕物理 5%（絕 光暗未來殲滅戰的紀錄驗證）；紀錄 1011／1039 符合
             [810] = new MitigationEntry(0.00, 0.00, special: MitigationSpecial.HpFloor), // 行屍走肉〔攻略〕；紀錄 47／48 符合
             [811] = new MitigationEntry(0.00, 0.00, special: MitigationSpecial.HpFloor), // 死而不僵〔攻略〕；紀錄 56／56 符合
             [3255] = new MitigationEntry(0.00, 0.00, special: MitigationSpecial.HpFloor), // 出死入生〔攻略〕；紀錄 26／27 符合
@@ -292,16 +292,16 @@ namespace Simulant.Content.U5a.Data
             [1834] = new MitigationEntry(0.30, 0.30), // 星雲（等級 80）〔攻略〕；紀錄 71／83 符合
             [1840] = new MitigationEntry(0.15, 0.15), // 石之心（等級 80）〔攻略〕；紀錄 133／140 符合
             [1832] = new MitigationEntry(0.10, 0.10), // 偽裝〔攻略〕；紀錄 77／96 符合
-            [1839] = new MitigationEntry(0.05, 0.10), // 光之心〔FF Logs〕物理 5%（絕伊甸的紀錄驗證）；紀錄 589／610 符合
+            [1839] = new MitigationEntry(0.05, 0.10), // 光之心〔FF Logs〕物理 5%（絕 光暗未來殲滅戰的紀錄驗證）；紀錄 589／610 符合
             [3838] = new MitigationEntry(0.40, 0.40), // 大星雲〔攻略〕
             [2683] = new MitigationEntry(0.15, 0.15), // 剛玉之心〔攻略〕
             [2684] = new MitigationEntry(0.15, 0.15), // 剛玉之清〔攻略〕
             [1873] = new MitigationEntry(0.10, 0.10), // 節制〔攻略〕；紀錄 707／744 符合
-            [1219] = new MitigationEntry(0.00, 0.00), // 全大赦（告解）〔FF Logs〕等級 80 沒有減傷：紀錄裡帶著告解的樣本都不符 10%（絕伊甸等級 100 是 10%）；留在表裡（0），表示查過；紀錄 274／280 符合
+            [1219] = new MitigationEntry(0.00, 0.00), // 全大赦（告解）〔FF Logs〕等級 80 沒有減傷：紀錄裡帶著告解的樣本都不符 10%（絕 光暗未來殲滅戰等級 100 是 10%）；留在表裡（0），表示查過；紀錄 274／280 符合
             [2708] = new MitigationEntry(0.15, 0.15), // 水流幕〔攻略〕
             [299] = new MitigationEntry(0.10, 0.10), // 野戰治療陣〔攻略〕；紀錄 839／867 符合
-            [317] = new MitigationEntry(0.00, 0.05), // 異想的幻光〔FF Logs〕絕伊甸的紀錄驗證魔法 5%；紀錄 183／186 符合
-            [1875] = new MitigationEntry(0.00, 0.05), // 熾天的幻光（熾天使）〔FF Logs〕熾天使的幻光，絕伊甸的紀錄驗證魔法 5%；紀錄 185／191 符合
+            [317] = new MitigationEntry(0.00, 0.05), // 異想的幻光〔FF Logs〕絕 光暗未來殲滅戰的紀錄驗證魔法 5%；紀錄 183／186 符合
+            [1875] = new MitigationEntry(0.00, 0.05), // 熾天的幻光（熾天使）〔FF Logs〕熾天使的幻光，絕 光暗未來殲滅戰的紀錄驗證魔法 5%；紀錄 185／191 符合
             [2711] = new MitigationEntry(0.10, 0.10), // 疾風怒濤之計（減傷的狀態，2712 是加速）〔FF Logs〕紀錄裡有 10% 減傷的是 2711（Desperate Measures），2712（Expedience）是加速
             [849] = new MitigationEntry(0.10, 0.10), // 命運之輪〔攻略〕；紀錄 531／547 符合
             [3890] = new MitigationEntry(0.10, 0.10), // 世界樹之幹〔攻略〕；紀錄 85／94 符合
@@ -315,7 +315,7 @@ namespace Simulant.Content.U5a.Data
             [1826] = new MitigationEntry(0.10, 0.10), // 防守之桑巴（等級 80）〔FF Logs〕等級 80 是 10%（15% 的樣本大多差一個 0.95；等級 88 的特性才變 15%〔推論〕）；紀錄 1073／1113 符合
             [860] = new MitigationEntry(0.10, 0.10, onSource: true), // 武裝解除〔攻略〕
             [1232] = new MitigationEntry(0.10, 0.10), // 心眼（等級 80）〔攻略〕；紀錄 84／85 符合
-            [1179] = new MitigationEntry(0.20, 0.20), // 金剛極意〔FF Logs〕武僧的金剛極意，絕伊甸的紀錄驗證 20%；紀錄 14／15 符合
+            [1179] = new MitigationEntry(0.20, 0.20), // 金剛極意〔FF Logs〕武僧的金剛極意，絕 光暗未來殲滅戰的紀錄驗證 20%；紀錄 14／15 符合
             [3853] = new MitigationEntry(0.10, 0.10), // 天眼通〔攻略〕
             [194] = new MitigationEntry(0.20, 0.20), // 盾牆〔攻略〕；紀錄 8／8 符合
             [195] = new MitigationEntry(0.40, 0.40), // 鋼鐵意志〔攻略〕

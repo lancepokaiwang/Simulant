@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Simulant.Tests
 {
-    /// <summary>絕伊甸依輸出扣血的參考屬性（〔FF Logs〕九場通關紀錄的上傳者；〔遊戲資料〕ilvl 735 的上限）。</summary>
+    /// <summary>絕 光暗未來殲滅戰依輸出扣血的參考屬性（〔FF Logs〕九場通關紀錄的上傳者；〔遊戲資料〕ilvl 735 的上限）。</summary>
     public class FruStatReferenceTests
     {
         [Fact]

@@ -21,7 +21,7 @@
 - 時間：各階段資料以該階段零點起算（零點見 spec 的表與 `docs/開發說明/08-首領時間軸對照.md`）。伺服器結算時間規則（產生器的 `Log.eff`／`Log.ordered`）套用到每個階段。
 - 範圍：選項只加在 `P2Full`、`P3Full`、`P4Full`、`P5完整`、`FullRun`；單段練習不加。
 - 提交作者已設定；提交訊息結尾 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。不要推送。
-- 每個任務改到的功能要同步更新 `docs/開發說明/09-首領傷害與減傷.md`、`docs/使用說明/03-絕伊甸.md`（首領傷害那一節）、`TC-PORT-TODO.md`（未實測項目）。
+- 每個任務改到的功能要同步更新 `docs/開發說明/09-首領傷害與減傷.md`、`docs/使用說明/03-絕 光暗未來殲滅戰.md`（首領傷害那一節）、`TC-PORT-TODO.md`（未實測項目）。
 
 ## Review Focus
 

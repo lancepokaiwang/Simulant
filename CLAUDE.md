@@ -8,10 +8,10 @@
 - fork：`https://github.com/lancepokaiwang/Simulant`。授權 GPLv3。
 - C# 7.3、.NET Framework 4.8；外掛在 `Simulant/`，單元測試在 `Simulant.Tests/`。
 - 副本內容在 `Simulant/Content/<副本>/`：
-  - `U7a`：絕伊甸（光暗未來絕境戰），基底 `U7aPreset`；「P1～P5 全程」在 `Presets/FullRun.cs`。
+  - `U7a`：絕 光暗未來殲滅戰，基底 `U7aPreset`；「P1～P5 全程」在 `Presets/FullRun.cs`。
   - `NecronEx`：極 永恆黑暗殲滅戰（繁中版新增，從使用者的 ACT 記錄檔重現），基底 `NecronPreset`。
-  - `U5a`：絕亞歷山大。原作者只做了「P4 神聖大審判」；繁中版依使用者的 ACT 記錄檔新增 P1～P4 完整與全程，基底 `TeaPreset`（分支 `tea-ultimate`，未實測）。
-    **改絕亞的機制前先讀 `docs/開發說明/11-絕亞歷山大機制.md`**（各機制的規則與陣亡條件）。
+  - `U5a`：絕 亞歷山大殲滅戰。原作者只做了「P4 神聖大審判」；繁中版依使用者的 ACT 記錄檔新增 P1～P4 完整與全程，基底 `TeaPreset`（分支 `tea-ultimate`，未實測）。
+    **改絕 亞歷山大殲滅戰的機制前先讀 `docs/開發說明/11-絕 亞歷山大殲滅戰機制.md`**（各機制的規則與陣亡條件）。
   - 其他目錄是原作者的內容。
 - 介面、日誌、遊戲內訊息全部用臺灣繁體中文。
 
@@ -83,17 +83,17 @@ dotnet test Simulant.Tests\Simulant.Tests.csproj -c Release
   - `necron_ex`：極 永恆黑暗殲滅戰（已完成）。
   - `queen_eternal_ex`：極 永恆女王殲滅戰（分支 `queen-eternal-ex`）。
   - `valigarmanda_ex`：極 艷翼蛇鳥殲滅戰（還沒做）。
-  - `絕亞`：絕亞歷山大（2026-12-15，7 次開怪，第 6 次打到 P4 時間切；分支 `tea-ultimate`）。
+  - `絕 亞歷山大殲滅戰`：絕 亞歷山大殲滅戰（2026-12-15，7 次開怪，第 6 次打到 P4 時間切；分支 `tea-ultimate`）。
 - FF Logs：`fflogs_data/<報告>_<場次>_info.json`、`_events.json`（UTF-8 帶 BOM），用 `tools/fflogs/fetch.ps1` 抓。
-  絕伊甸 encounterID 1079、極 永恆女王 1078。可以查技能時間、首領血量、可否選中（`targetabilityupdate`）。
-- 絕伊甸：
+  絕 光暗未來殲滅戰 encounterID 1079、極 永恆女王殲滅戰 1078。可以查技能時間、首領血量、可否選中（`targetabilityupdate`）。
+- 絕 光暗未來殲滅戰：
   - 日野攻略：https://nishi-ffxiv.notion.site/3225013ee28f80e4a3e9fec4e22d98de
   - 原始攻略來源（Lodestone）：https://jp.finalfantasyxiv.com/lodestone/character/34120564/blog/5500375/
   - 臺詞與觸發時機：灰機 wiki https://ff14.huijiwiki.com/wiki/%E5%85%89%E6%9A%97%E6%9C%AA%E6%9D%A5%E7%BB%9D%E5%A2%83%E6%88%98
   - 減傷時間軸：https://mit.xivtc.com/
   - 繁中打法：日野＋跡部王國改；MT 組＝MT/H1/D1/D3，ST 組＝ST/H2/D2/D4。
-  - 使用者沒有絕伊甸的 ACT 記錄檔，**不要再跟他要**；用 FF Logs、遊戲資料、公開攻略。缺的細節盡量還原，錯了也可以。
-- 極 永恆黑暗：https://xivstrat.cn/07/necron（和使用者實際打法有些不同，有疑問就問）。
+  - 使用者沒有絕 光暗未來殲滅戰的 ACT 記錄檔，**不要再跟他要**；用 FF Logs、遊戲資料、公開攻略。缺的細節盡量還原，錯了也可以。
+- 極 永恆黑暗殲滅戰：https://xivstrat.cn/07/necron（和使用者實際打法有些不同，有疑問就問）。
 - BossMod 的模組可以當作機制幾何的參考。
 
 ## 本機分析工具

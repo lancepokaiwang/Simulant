@@ -31,7 +31,7 @@
 ## Review Focus
 
 1. **一般模式錄的場次（主要用途，使用者是 MT）：** 重播時 `IsSimulated(Self)` 必須是 false、`IsDemo` false，機制走「練習者在那一格」的分支；替身站位、本人不受判定。
-2. **時間對齊：** 實體生成時間不同造成零點順延，重播的軌跡、技能、血量要跟著平移；同一段落的零點被設定好幾次（極 永恆黑暗清完小怪後平移）也要對上。
+2. **時間對齊：** 實體生成時間不同造成零點順延，重播的軌跡、技能、血量要跟著平移；同一段落的零點被設定好幾次（極 永恆黑暗殲滅戰清完小怪後平移）也要對上。
 3. **移動來源沒擋乾淨：** 擊退、機制走位、閒晃、`ReturnPoint`、`Slide`、開場擺位，任一個沒擋住，替身或隊員就會被拉走。
 4. **暫停：** 暫停期間沒有任何節點執行、時鐘不前進；恢復後狀態與讀條的剩餘時間對上。
 5. **從段落開始：** 選的段落在紀錄裡是第 2、3 次出現時（P5-1 第 2 輪），段落亂數要用那一次的種子，不是第 0 次。
@@ -199,7 +199,7 @@
 **做法：**
 - 節點「重播驅動」每 0.1 秒（`ScheduleRelativeToNode`）：`tRec = ToRecorded(now)`。
 - 八個位子：`ReplayTrack.TryParty`；練習者那一格在一般模式的紀錄延後紀錄的判定延遲（`H latency`）取樣；`ReplayMotion.Plan` 決定走或瞬移；面向照紀錄。
-- 敵人：生成後以 `ReplayEnemyMap` 對應；每次把血量設成紀錄的比例 × 現在的最大血量（`Entity.SetNetworkVitals`）。`BossHealth.Drain` 與極 永恆黑暗的扣血在重播時改成照紀錄比例設定內部血量，歸零換階段因此和當時同時。
+- 敵人：生成後以 `ReplayEnemyMap` 對應；每次把血量設成紀錄的比例 × 現在的最大血量（`Entity.SetNetworkVitals`）。`BossHealth.Drain` 與極 永恆黑暗殲滅戰的扣血在重播時改成照紀錄比例設定內部血量，歸零換階段因此和當時同時。
 - 練習者事件（`ReplayEvents`）：
   - `Action`：`ResolveActionResults(替身, null, 動畫目標, 技能, 照紀錄的效果)`（治療照紀錄；傷害只是顯示）。
   - `Provoke`／`Shirk`：`替身.Provoke(首領)`／`Shirk(目標)`。
@@ -225,7 +225,7 @@
 **做法：**
 - 用該段落的單獨預設；`SegmentRandomSource(seed, {段落鍵: 紀錄的第幾次})`。
 - 選項：該段落的 `OV` 值逐一以屬性名稱設定（不只 `[SimOption]`，例如 `RoundOccurrence`）；`PlayerSlot`、`DemoMode` 用標頭。
-- 段落的零點一設定（`OnAnchor` 對上該段落）：`ReplayState.At(紀錄, 零點設定當時對應的紀錄時間)` 還原八個人與敵人的位置、面向、血量、狀態（用剩餘時間）、陣亡（`SimPresetBase.ReplayRestoreDeath(slot)`；絕伊甸與極 永恆黑暗覆寫）。
+- 段落的零點一設定（`OnAnchor` 對上該段落）：`ReplayState.At(紀錄, 零點設定當時對應的紀錄時間)` 還原八個人與敵人的位置、面向、血量、狀態（用剩餘時間）、陣亡（`SimPresetBase.ReplayRestoreDeath(slot)`；絕 光暗未來殲滅戰與極 永恆黑暗殲滅戰覆寫）。
 - 播到 `ReplaySegment.RecordedEnd` 時停止。
 
 - [ ] **Step 1：實作。**

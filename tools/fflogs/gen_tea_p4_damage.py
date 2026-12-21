@@ -1,4 +1,4 @@
-# 從 tools/fflogs/fetch.ps1 抓回來的絕亞歷山大通關紀錄產生 Simulant/Content/U5a/Data/TeaDamageDataP4.cs（繁中服分支，2026-12-19）。
+# 從 tools/fflogs/fetch.ps1 抓回來的絕 亞歷山大殲滅戰通關紀錄產生 Simulant/Content/U5a/Data/TeaDamageDataP4.cs（繁中服分支，2026-12-19）。
 # 用法（在版本庫根目錄）：python -I -X utf8 tools/fflogs/gen_tea_p4_damage.py [資料夾] [輸出檔]
 #   資料夾預設 fflogs_data/tea（不進版本庫），輸出檔預設 fflogs_data/TeaDamageDataP4.cs，確認後複製到上面的位置。
 # 為什麼：使用者的 ACT 記錄檔那一場在 P4 時間切時完美亞歷山大還剩約 1.3%，照它扣血一定會全滅。
@@ -143,7 +143,7 @@ def arr(xs):
 
 
 with open(OUT, 'w', encoding='utf-8', newline='\r\n') as w:
-    w.write('// 這個檔案由 tools/fflogs/gen_tea_p4_damage.py 從 FF Logs 的絕亞歷山大通關紀錄產生，請不要手動修改數值。\n')
+    w.write('// 這個檔案由 tools/fflogs/gen_tea_p4_damage.py 從 FF Logs 的絕 亞歷山大殲滅戰通關紀錄產生，請不要手動修改數值。\n')
     w.write('namespace Simulant.Content.U5a.Data\n{\n')
     w.write('    internal static partial class TeaDamageData\n    {\n')
     w.write('        /// <summary>\n')

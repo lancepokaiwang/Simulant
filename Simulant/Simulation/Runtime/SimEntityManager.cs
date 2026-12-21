@@ -30,7 +30,7 @@ namespace Simulant.Simulation.Runtime
         internal bool CastsEnabled => _castsEnabled;
         /// <summary>
         /// 繁中服分支（2026-12-15，讀條後的停頓）：讀條條結束後保持詠唱姿勢，到該角色的下一個動作（出招、移動、播放動作等）才收掉。
-        /// 預設關閉（原作者的行為）；目前只有絕伊甸的 Scene 打開。見 CastPoseHold。
+        /// 預設關閉（原作者的行為）；目前只有絕 光暗未來殲滅戰的 Scene 打開。見 CastPoseHold。
         /// </summary>
         internal bool HoldCastPoseUntilEffect { get; set; }
         internal bool InCombat => _behaviors.InCombat;
@@ -223,7 +223,7 @@ namespace Simulant.Simulation.Runtime
         internal volatile bool PlayerActionsBlocked;
 
         /// <summary>
-        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令：〔攻略〕判定那一刻用技能或普攻也算動）：本機角色最近的出手紀錄。
+        /// 繁中服分支（2026-12-19）新增（絕 亞歷山大殲滅戰 P4 靜止命令：〔攻略〕判定那一刻用技能或普攻也算動）：本機角色最近的出手紀錄。
         /// 只有副本那一邊的管理器（SimActionService.EncounterEntities）會被寫入，時間是這個管理器的排程器的會話絕對秒數；
         /// 每場模擬開始（設定 Scheduler）時清除。預設透過 SimScene.LocalPlayerActedBetween 查詢。
         /// </summary>

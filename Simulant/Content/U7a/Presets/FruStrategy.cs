@@ -14,7 +14,7 @@ namespace Simulant.Content.U7a.Presets
         Custom
     }
 
-    /// <summary>絕伊甸各機制的打法。只包含打法，不包含每場隨機的機制變化（初始點名、光波方向等）。</summary>
+    /// <summary>絕 光暗未來殲滅戰各機制的打法。只包含打法，不包含每場隨機的機制變化（初始點名、光波方向等）。</summary>
     internal sealed class FruStrategy
     {
         // P1

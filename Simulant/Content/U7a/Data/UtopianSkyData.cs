@@ -4,7 +4,7 @@ using System.Numerics;
 namespace Simulant.Content.U7a.Data
 {
     /// <summary>
-    /// 絕伊甸 P1「樂園絕技」的資料（繁中服分支新增）。時間單位為秒，以開始讀條為零點。
+    /// 絕 光暗未來殲滅戰 P1「樂園絕技」的資料（繁中服分支新增）。時間單位為秒，以開始讀條為零點。
     /// <para>來源代號：〔BossMod〕FRUStates.P1UtopianSky、P1UtopianSky.cs；〔cactbot〕futures_rewritten.txt；
     /// 〔自訂〕為了讓模擬隊友站位而定的數值，沒有實戰資料。這個機制沒有實戰回放可逐項對照。</para>
     /// </summary>

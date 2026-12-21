@@ -140,7 +140,7 @@ def rewrite_link(href: str, source: str, anchors: AnchorMap) -> str:
             return "#" + ids[frag]
         log.warning("找不到錨點 %s#%s（來自 %s），改連到該章開頭。", target, frag, source)
         return "#" + ids[""]
-    return DOCS_BASE + target + ("#" + frag if frag else "")
+    return DOCS_BASE + target.replace(" ", "%20") + ("#" + frag if frag else "")
 
 
 class _GuideTreeprocessor(Treeprocessor):
@@ -222,7 +222,7 @@ def parse_index(markdown_text: str) -> IndexPage:
     for line in sections.get("目錄", "").splitlines():
         m = re.match(r"^\|\s*\[(.+?)\]\((.+?)\)\s*\|\s*(.*?)\s*\|\s*$", line)
         if m:
-            pages.append((m.group(2), m.group(1), m.group(3)))
+            pages.append((unquote(m.group(2)), m.group(1), m.group(3)))
     return IndexPage(meta, sections, pages)
 
 
@@ -232,6 +232,6 @@ def practice_markdown(pages: List[Tuple[str, str, str]], included: Set[str]) -> 
     for link, label, desc in pages:
         if link in included:
             continue
-        out.append("- **[%s](%s)**：%s" % (_NUMBER.sub("", label), link, desc))
+        out.append("- **[%s](%s)**：%s" % (_NUMBER.sub("", label), link.replace(" ", "%20"), desc))
     return "\n".join(out) + "\n"
 

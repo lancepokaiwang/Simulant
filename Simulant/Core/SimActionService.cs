@@ -28,7 +28,7 @@ namespace Simulant.Core
         /// <summary>繁中服分支新增：這一輪已經警告過「沒有模擬效果」的技能編號（每個只記一次）。</summary>
         private readonly ConcurrentDictionary<uint, byte> _unhandledWarned = new ConcurrentDictionary<uint, byte>();
         /// <summary>
-        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令，本機角色的出手紀錄）：已經記成「開始讀條」、還沒記結束的讀條請求，
+        /// 繁中服分支（2026-12-19）新增（絕 亞歷山大殲滅戰 P4 靜止命令，本機角色的出手紀錄）：已經記成「開始讀條」、還沒記結束的讀條請求，
         /// 以及它是不是讀完了、客戶端有沒有真的在讀（判斷規則在 LocalPlayerCastTracker，有單元測試）。
         /// 和 _pendingCast 一樣只在 _gate 內或 ClearCastTracking 改動。
         /// </summary>
@@ -140,7 +140,7 @@ namespace Simulant.Core
             lock (_gate)
             {
                 HandleActionRequestsCore(requests, dropped);
-                // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：讀條請求不再等待結算時（讀完、取消、被打斷、換成下一招），
+                // 繁中服分支（2026-12-19，絕 亞歷山大殲滅戰 P4 靜止命令）：讀條請求不再等待結算時（讀完、取消、被打斷、換成下一招），
                 // 在本機角色的出手紀錄裡結束這段讀條。HandleActionRequestsCore 結束讀條的路徑很多，統一在這裡比對，不逐一修改原作者的程式。
                 // 讀條的位移追蹤（_castOrigin）對上這段讀條的序號，表示客戶端確實在讀；從來沒對上又沒讀完的（例如請求被退回）不留紀錄。
                 if (_castLog.Current is ActionRequest logged && _castOrigin.HasValue && _castOrigin.Value.Sequence == logged.SourceSequence)
@@ -318,7 +318,7 @@ namespace Simulant.Core
                 if (request.RequiresCast)
                 {
                     _pendingCast = (player.Identity, request);
-                    // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：記下本機角色開始讀條；結束在 HandleActionRequests 比對。
+                    // 繁中服分支（2026-12-19，絕 亞歷山大殲滅戰 P4 靜止命令）：記下本機角色開始讀條；結束在 HandleActionRequests 比對。
                     BeginLoggedCast(request, castMilliseconds / 1000.0);
                 }
                 else
@@ -353,7 +353,7 @@ namespace Simulant.Core
             if (RejectLockedAction(player, request))
                 return;
 
-            // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：記下本機角色用了技能（包含外掛自己結算的、沒有模擬效果的與極限技）。
+            // 繁中服分支（2026-12-19，絕 亞歷山大殲滅戰 P4 靜止命令）：記下本機角色用了技能（包含外掛自己結算的、沒有模擬效果的與極限技）。
             // 讀條技能在開始讀條時已經記成一段讀條，這裡只記瞬發的。
             if (!request.RequiresCast)
                 LogLocalPlayerAction(request.ActionId, LocalPlayerActionKind.Instant);
@@ -393,7 +393,7 @@ namespace Simulant.Core
         }
 
         /// <summary>
-        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令）：本機角色出手紀錄寫在副本那一邊的管理器上，時間取副本的排程器
+        /// 繁中服分支（2026-12-19）新增（絕 亞歷山大殲滅戰 P4 靜止命令）：本機角色出手紀錄寫在副本那一邊的管理器上，時間取副本的排程器
         /// （和預設的時間軸相同）；沒有副本在跑時不記。先讀時間再進紀錄的鎖，不在任何鎖內呼叫別的鎖。
         /// 本人旁觀（示範模式與重播，PlayerActionsBlocked）時也不記：本人不是練習者，他的一般動作（衝刺等）和普攻不能算成練習者出手；
         /// 重播時練習者的出手由重播驅動照紀錄寫入。

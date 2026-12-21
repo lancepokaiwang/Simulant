@@ -1,4 +1,4 @@
-# 從使用者的 ACT 記錄檔產生 Simulant/Content/U5a/Data/TeaDamageData.cs（絕亞依輸出扣血用，繁中服分支，2026-12-16）。
+# 從使用者的 ACT 記錄檔產生 Simulant/Content/U5a/Data/TeaDamageData.cs（絕 亞歷山大殲滅戰依輸出扣血用，繁中服分支，2026-12-16）。
 # 用法（在版本庫根目錄）：
 #   python -I -X utf8 tools/act/gen_tea_damage.py <ACT 記錄檔> <開打時間 HH:MM:SS.fff> [輸出檔]
 # 開打時間是那一場進入戰鬥的時間（260 行），例如使用者 2026-12-15 那份記錄檔的第 6 次開打。輸出檔預設寫到目前資料夾的 TeaDamageData.cs，確認後再複製到上面的位置。
@@ -35,7 +35,7 @@ TARGETS = [
     ('PerfectAlexanderLog', 11349, 581.68, (581, 2000)),
 ]
 BOSS_BASES = {base for _, base, _, _ in TARGETS}
-# 只看開打後這麼多秒內的資料（記錄檔裡同一個晚上還有其他開打）。絕亞到時間切約 1000 秒。
+# 只看開打後這麼多秒內的資料（記錄檔裡同一個晚上還有其他開打）。絕 亞歷山大殲滅戰到時間切約 1000 秒。
 WINDOW = 1100
 TANK = {19, 21, 32, 37}; PURE = {24, 33}; BARRIER = {28, 40}
 MELEE = {20, 22, 30, 34, 39, 41}; RANGED = {23, 31, 38}; CASTER = {25, 27, 35, 42}
@@ -142,7 +142,7 @@ def arr(xs): return 'new[] { ' + ', '.join(str(x) for x in xs) + ' }'
 with open(OUT, 'w', encoding='utf-8') as w:
     w.write('// 這個檔案由 tools/act/gen_tea_damage.py 從使用者 2026-12-15 的繁中服 ACT 記錄檔（第 6 次開打）產生，請不要手動修改數值。\n')
     w.write('using System.Collections.Generic;\n\nnamespace Simulant.Content.U5a.Data\n{\n')
-    w.write('    /// <summary>絕亞依輸出扣血的資料（繁中服分支新增，2026-12-16）。說明見 TeaDamageShare.cs。P4 完美亞歷山大：PerfectAlexanderLog 是記錄檔那一場（不勾依輸出扣血時用），勾選時用 TeaDamageDataP4.cs（FF Logs，2026-12-19）。</summary>\n')
+    w.write('    /// <summary>絕 亞歷山大殲滅戰依輸出扣血的資料（繁中服分支新增，2026-12-16）。說明見 TeaDamageShare.cs。P4 完美亞歷山大：PerfectAlexanderLog 是記錄檔那一場（不勾依輸出扣血時用），勾選時用 TeaDamageDataP4.cs（FF Logs，2026-12-19）。</summary>\n')
     w.write('    internal static partial class TeaDamageData\n    {\n')
     w.write('        /// <summary>每一格代表的秒數。第 i 格是階段零點後 i 秒為止的累計傷害。</summary>\n        internal const int BucketSeconds = 1;\n')
     w.write('        /// <summary>記錄檔那一場的職業，依小隊位置（MT、ST、H1、H2、D1、D2、D3、D4）。</summary>\n')

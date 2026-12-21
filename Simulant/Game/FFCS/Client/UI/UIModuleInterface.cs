@@ -48,7 +48,7 @@ namespace Simulant.Game.FFCS.Client.UI
         // 繁中服分支新增（2026-12-19）：顯示副本對話框（BattleTalk），名字與文字是以空字元結尾的 SeString 位元組。
         // 虛槽：國際服 198〔FFXIVClientStructs 80cb4a7 的 UIModuleInterface.ShowBattleTalk〕；
         // 繁中服 195〔繁中服衛月附帶的 FFXIVClientStructs 第 6966 版，UIModuleVirtualTable.ShowBattleTalk 位移 1560〕。
-        // 用途：副本控制器沒有對話表（ContentDirectorBattleTalk）的副本（例如絕亞），無法用 DirectorUpdate 0x80000027 播臺詞。
+        // 用途：副本控制器沒有對話表（ContentDirectorBattleTalk）的副本（例如絕 亞歷山大殲滅戰），無法用 DirectorUpdate 0x80000027 播臺詞。
         /// <summary>顯示副本對話框（只有文字，不播語音）。duration 是秒數。</summary>
         internal void ShowBattleTalk(RemoteInput name, RemoteInput text, float duration, byte style)
             => Ptr.CallVFunc(ClientLayout.V(198, 195), name, text, duration, style);

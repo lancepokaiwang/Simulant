@@ -1,6 +1,6 @@
 // 繁中服分支新增（2026-12-15）：首領傷害（實驗性）的執行時元件。先做 P1，同日改成以階段為單位（P1～P5 與全程，StartIncoming(階段)）。
 // 首領每一招照紀錄的比例扣隊員的血，套用減傷、護盾；假隊友照參考那一場的計畫開減傷、上護盾、補血；練習者的治療量照紀錄改寫。
-// 資料來源：Data/FruIncomingData.cs（〔FF Logs〕九場絕伊甸通關紀錄與參考那一場；減傷表〔攻略〕，例外標在各行），
+// 資料來源：Data/FruIncomingData.cs（〔FF Logs〕九場絕 光暗未來殲滅戰通關紀錄與參考那一場；減傷表〔攻略〕，例外標在各行），
 // 純邏輯在 Simulation/Incoming（IncomingMath、ShieldLedger、IncomingPlan，有單元測試）。設計見 docs/superpowers/specs/2026-12-15-incoming-damage-p1-design.md。
 //
 // 執行緒與鎖（控制者裁定，2026-12-15）：
@@ -316,7 +316,7 @@ namespace Simulant.Content.U7a.Presets
                     {
                         var statuses = ReadIncomingStatuses(state, actor);
                         var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHP / share;
-                        var mitigation = IncomingMath.Mitigate(ability.Kind, statuses.Ids, bossStatuses.Ids, FruIncomingData.Mitigations);
+                        var mitigation = HitMitigation(ability.Kind, actor, statuses, bossStatuses);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
                         outcome.BossTarget = bossTarget;
                         outcomes.Add(outcome);
@@ -427,8 +427,7 @@ namespace Simulant.Content.U7a.Presets
                     {
                         if (!IsAlive(slot))
                             continue;
-                        var mitigation = IncomingMath.Mitigate(ability.Kind, ReadIncomingStatuses(state, Scene.Party[slot]).Ids, bossStatuses.Ids,
-                            FruIncomingData.Mitigations);
+                        var mitigation = HitMitigation(ability.Kind, Scene.Party[slot], ReadIncomingStatuses(state, Scene.Party[slot]), bossStatuses);
                         // 只記減傷的乘積；無敵與保命在每一跳照當時的狀態判斷。
                         var multiplier = 1.0;
                         foreach (var applied in mitigation.Applied)
@@ -1474,6 +1473,9 @@ namespace Simulant.Content.U7a.Presets
                     return i;
             return -1;
         }
+
+        private MitigationResult HitMitigation(DamageKind kind, SimActor actor, IncomingStatusSnapshot statuses, IncomingStatusSnapshot boss)
+            => HitMitigationRules.Resolve(kind, actor, Scene.Party, statuses.Ids, statuses.Pairs, boss.Ids, FruIncomingData.Mitigations);
 
         /// <summary>
         /// 讀目標身上全部的狀態（不分哪個管理器加的）：狀態編號與施放者。直接讀遊戲的狀態表，不經過管理器（不取任何管理器的鎖）。

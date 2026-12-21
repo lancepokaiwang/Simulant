@@ -113,7 +113,7 @@ namespace Simulant.UI
                     max: 1, decimalPlaces: 2, hint: "防火牆開啟時，讀條剩餘時間在此範圍內的走動可以保留讀條。設為 0 時，讀條期間的走動都會打斷。"),
                 new CheckBoxOption(nameof(Configuration.GenerateActLogs), "生成 ACT 日誌（實驗性）", _draft.GenerateActLogs,
                     "開啟後可生成對應的 ACT 及網路日誌，供 Triggernometry 等外掛使用。"),
-                new CheckBoxOption(nameof(Configuration.DeathOnFailure), "失誤致死（絕伊甸）", _draft.DeathOnFailure,
+                new CheckBoxOption(nameof(Configuration.DeathOnFailure), "失誤致死（絕 光暗未來殲滅戰）", _draft.DeathOnFailure,
                     "開啟：致命失誤時吃到的人與造成失誤的人陣亡；分攤人數不足附加刻印，第二層陣亡；單體類的非致命失誤附加傷害降低。" +
                     "模擬會繼續，全員陣亡才結束，首領的機制不會對陣亡者使用。\n" +
                     "關閉：恢復原作者的行為，致命失誤直接中斷模擬並保留現場。\n" +

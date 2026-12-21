@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Simulant.Tests
 {
-    /// <summary>絕伊甸轉場演出的時間表對照測試（數值來源〔FF Logs〕9 場公開紀錄的中位數，推論值另外註明）。</summary>
+    /// <summary>絕 光暗未來殲滅戰轉場演出的時間表對照測試（數值來源〔FF Logs〕9 場公開紀錄的中位數，推論值另外註明）。</summary>
     public class TransitionDataTests
     {
         [Fact]

@@ -144,7 +144,7 @@ namespace Simulant.SimReplay
                         Ground = f.Length > 5 && f[5].Length > 0 ? ParseVector(f[5]) : (Vector3?)null
                     });
                     break;
-                // 繁中服分支（2026-12-19）：練習者本人的出手紀錄（絕亞 P4 靜止命令）。
+                // 繁中服分支（2026-12-19）：練習者本人的出手紀錄（絕 亞歷山大殲滅戰 P4 靜止命令）。
                 case SimReplayLines.LocalActionKind:
                     record.LocalActions.Add(new LocalActionEvent
                     {

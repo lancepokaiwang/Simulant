@@ -74,7 +74,7 @@ namespace Simulant.Simulation
         internal void SetCombatTarget(SimActor target) => EntityManager.SetCombatTarget(target);
 
         /// <summary>
-        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令：〔攻略〕判定那一刻用技能或普攻也算動）：
+        /// 繁中服分支（2026-12-19）新增（絕 亞歷山大殲滅戰 P4 靜止命令：〔攻略〕判定那一刻用技能或普攻也算動）：
         /// 練習者本人在 [from, to]（會話絕對秒數，和排程器、時間軸相同，含端點）之間有沒有出手。
         /// 算出手的有：被接受的技能與一般動作（瞬發、外掛自己結算的、沒有模擬效果的、極限技）、讀條期間（開始到讀完或取消）、普攻命中。
         /// 被退回的請求（例如被定身時）和送出後客戶端從來沒有真的開始讀的讀條不算。
@@ -164,7 +164,7 @@ namespace Simulant.Simulation
         /// <summary>
         /// 繁中服分支新增（2026-12-19）：用 UIModule.ShowBattleTalk 顯示副本對話框，並寫一行 267（BattleTalk2）記錄。
         /// 名字取 BNpcName 的 Singular，文字取 InstanceContentTextData 的列，都保留遊戲原本的 SeString 位元組（含換行碼）。
-        /// 給副本控制器沒有對話表的副本用（例如絕亞）；只有文字，沒有語音。顯示失敗只記警告，不中斷模擬。
+        /// 給副本控制器沒有對話表的副本用（例如絕 亞歷山大殲滅戰）；只有文字，沒有語音。顯示失敗只記警告，不中斷模擬。
         /// </summary>
         internal void ShowBattleTalk(uint textRow, uint nameId, SimActor speaker = null, float seconds = 4,
             byte style = 0, uint a1 = 0, uint a2 = 0, uint a3 = 0, uint a4 = 0)

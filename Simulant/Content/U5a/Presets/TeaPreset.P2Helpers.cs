@@ -7,7 +7,7 @@ using System.Numerics;
 
 namespace Simulant.Content.U5a.Presets
 {
-    // 絕亞各階段都用得到的小工具（繁中服分支新增，2026-12-16，P2 實作時加入）。
+    // 絕 亞歷山大殲滅戰各階段都用得到的小工具（繁中服分支新增，2026-12-16，P2 實作時加入）。
     // 寫成獨立的 partial 檔，不改 TeaPreset.cs 的內容；P3、P4 也可以用。
     internal abstract partial class TeaPreset
     {

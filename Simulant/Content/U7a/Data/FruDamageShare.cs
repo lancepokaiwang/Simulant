@@ -101,7 +101,7 @@ namespace Simulant.Content.U7a.Data
     }
 
     /// <summary>
-    /// 絕伊甸的依輸出扣血（繁中服分支新增），做法同極永恆黑暗的 NecronEx/Data/DamageShare.cs：
+    /// 絕 光暗未來殲滅戰的依輸出扣血（繁中服分支新增），做法同極 永恆黑暗殲滅戰的 NecronEx/Data/DamageShare.cs：
     /// 紀錄裡的全隊傷害照時間自動扣掉，只有練習者那個位置的直接傷害要自己打；寵物與持續傷害也自動扣。
     /// 數值在 FruDamageData.cs（由 FF Logs 公開通關紀錄產生）。
     /// </summary>

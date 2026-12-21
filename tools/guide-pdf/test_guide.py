@@ -55,8 +55,8 @@ class MarkdownTests(unittest.TestCase):
         self.assertEqual(rewrite_link("../使用說明.md", "使用說明/07-重播.md", ANCH), "#toc")
 
     def test_rewrite_not_included_goes_to_github(self):
-        self.assertEqual(rewrite_link("03-絕伊甸.md#依輸出扣血", "使用說明/01-安裝與連線.md", ANCH),
-                         DOCS_BASE + "使用說明/03-絕伊甸.md#依輸出扣血")
+        self.assertEqual(rewrite_link("03-絕%20光暗未來殲滅戰.md#依輸出扣血", "使用說明/01-安裝與連線.md", ANCH),
+                         DOCS_BASE + "使用說明/03-絕%20光暗未來殲滅戰.md#依輸出扣血")
         self.assertEqual(rewrite_link("更新紀錄.md", "使用說明.md", ANCH), DOCS_BASE + "更新紀錄.md")
 
     def test_rewrite_external_unchanged(self):
@@ -82,15 +82,15 @@ class MarkdownTests(unittest.TestCase):
 
     def test_parse_index(self):
         idx = parse_index("# T\n\n適用版本：X\n適用客戶端：FFXIV 繁體中文版 7.3x\n\n## 這是什麼\n\n內容\n\n## 目錄\n\n"
-                          "| 頁面 | 內容 |\n|---|---|\n| [3. 絕伊甸](使用說明/03-絕伊甸.md) | 區域 1238 |\n")
+                          "| 頁面 | 內容 |\n|---|---|\n| [3. 絕 光暗未來殲滅戰](使用說明/03-絕%20光暗未來殲滅戰.md) | 區域 1238 |\n")
         self.assertEqual(idx.meta["適用客戶端"], "FFXIV 繁體中文版 7.3x")
         self.assertEqual(idx.sections["這是什麼"].strip(), "內容")
-        self.assertEqual(idx.pages, [("使用說明/03-絕伊甸.md", "3. 絕伊甸", "區域 1238")])
+        self.assertEqual(idx.pages, [("使用說明/03-絕 光暗未來殲滅戰.md", "3. 絕 光暗未來殲滅戰", "區域 1238")])
 
     def test_practice_lists_only_missing_pages(self):
-        md = practice_markdown([("使用說明/03-絕伊甸.md", "3. 絕伊甸", "區域 1238"), ("使用說明/07-重播.md", "7. 重播", "x")],
+        md = practice_markdown([("使用說明/03-絕 光暗未來殲滅戰.md", "3. 絕 光暗未來殲滅戰", "區域 1238"), ("使用說明/07-重播.md", "7. 重播", "x")],
                                {"使用說明/07-重播.md"})
-        self.assertIn("**[絕伊甸](使用說明/03-絕伊甸.md)**：區域 1238", md)
+        self.assertIn("**[絕 光暗未來殲滅戰](使用說明/03-絕%20光暗未來殲滅戰.md)**：區域 1238", md)
         self.assertNotIn("重播", md)
 
     def test_real_docs_convert(self):
@@ -100,7 +100,7 @@ class MarkdownTests(unittest.TestCase):
         chapters = ["使用說明/" + name for name in os.listdir(os.path.join(DOCS, "使用說明"))
                     if re.fullmatch(r"\d{2}-.+\.md", name)]
         self.assertEqual(listed, sorted(chapters))
-        self.assertIn("使用說明/09-絕亞歷山大.md", listed)
+        self.assertIn("使用說明/09-絕 亞歷山大殲滅戰.md", listed)
         texts = {path: read_doc(path) for path in INCLUDED}
         anchors = {"使用說明.md": {h.slug: h.id for h in collect_headings(index, "intro")}}
         anchors["使用說明.md"][""] = "intro"
@@ -129,7 +129,7 @@ class MarkdownTests(unittest.TestCase):
     def test_practice_chapter_links_to_tea(self):
         _, parts = build_guide.build_parts(DOCS)
         practice = parts[-2].chapter.html
-        self.assertIn('href="' + DOCS_BASE + '使用說明/09-絕亞歷山大.md"', practice)
+        self.assertIn('href="' + DOCS_BASE + '使用說明/09-絕%20亞歷山大殲滅戰.md"', practice)
         self.assertIn("區域 887", practice)
 
     def test_built_chapters_have_no_web_navigation(self):

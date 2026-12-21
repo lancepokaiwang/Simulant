@@ -21,7 +21,7 @@ namespace Simulant.Game.FFCS.Client.LayoutEngine.Group
         internal MemoryField<uint> PrefabFlags2 => Ptr.Field<uint>(0x12C);
         // 繁中服分支（2026-12-20）：繁中服 7.3x 在 +0x14C（StopTimeline 的「0F B6 94 08 disp32」與 PlayTimeline 的「0F B6 8C 08 disp32」，
         // 繁中服是 0x14C、國際服 7.58 是 0x154，兩個客戶端的執行檔對照過）。原本兩邊都讀 0x154，繁中服讀到的是後 8 格加上別的欄位，
-        // 有時間軸的槽位、播放中的時間軸都讀錯（絕亞時間牢獄的籠子因此誤判 019D 沒有播放）。
+        // 有時間軸的槽位、播放中的時間軸都讀錯（絕 亞歷山大殲滅戰時間牢獄的籠子因此誤判 019D 沒有播放）。
         internal MemoryArray<byte> TimelineIndices => Ptr.ArrayField<byte>(ClientLayout.V(0x154, 0x14C), TimelineSlotCount);
 
         // FFCS 未声明。国服/国际服 7.58。

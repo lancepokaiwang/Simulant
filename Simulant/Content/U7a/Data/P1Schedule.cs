@@ -1,7 +1,7 @@
 namespace Simulant.Content.U7a.Data
 {
     /// <summary>
-    /// 絕伊甸 P1 完整流程的時間表（繁中服分支新增）。單位為秒，以開怪為零點。
+    /// 絕 光暗未來殲滅戰 P1 完整流程的時間表（繁中服分支新增）。單位為秒，以開怪為零點。
     /// 資料集中在這裡並標註來源，預設本身只負責演出；修改數值時請同步更新 Simulant.Tests 的對照測試。
     /// <para>來源代號：</para>
     /// <para>〔FFLogs〕公開記錄 RrMJFhDNnHYkVfL1 第 3 場的事件時間（讀條開始），精確到毫秒。</para>

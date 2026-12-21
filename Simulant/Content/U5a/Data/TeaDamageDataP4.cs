@@ -1,4 +1,4 @@
-// 這個檔案由 tools/fflogs/gen_tea_p4_damage.py 從 FF Logs 的絕亞歷山大通關紀錄產生，請不要手動修改數值。
+// 這個檔案由 tools/fflogs/gen_tea_p4_damage.py 從 FF Logs 的絕 亞歷山大殲滅戰通關紀錄產生，請不要手動修改數值。
 namespace Simulant.Content.U5a.Data
 {
     internal static partial class TeaDamageData

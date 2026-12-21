@@ -11,7 +11,7 @@ using System.Linq;
 namespace Simulant.Content.U5a.Presets
 {
     /// <summary>
-    /// 絕亞 P1～P4 全程（繁中服分支新增，2026-12-16）：從開怪一路打到 P4 時間切，依記錄檔的時間把四個階段串起來。
+    /// 絕 亞歷山大殲滅戰 P1～P4 全程（繁中服分支新增，2026-12-16）：從開怪一路打到 P4 時間切，依記錄檔的時間把四個階段串起來。
     /// 各階段用使用者單獨練習該階段時存下的選項（職能、示範模式、依輸出扣血、開場倒數用全程自己的）。
     /// 前一個階段結束（FinishPhase）時立刻開始下一個階段；下一個階段零點前的轉場在前一個階段開始時先排好（EmbedPreludeAhead）。
     /// 實體在開場時全部生成，各階段共用同一個 key 的實體。
@@ -48,7 +48,7 @@ namespace Simulant.Content.U5a.Presets
 
         private TeaPreset[] _parts;
 
-        // 繁中服分支（2026-12-19）：首領傷害。隊員職業與血量由最上層的預設在建立小隊時決定，所以全程自己要覆寫（同絕伊甸全程）；
+        // 繁中服分支（2026-12-19）：首領傷害。隊員職業與血量由最上層的預設在建立小隊時決定，所以全程自己要覆寫（同絕 光暗未來殲滅戰全程）；
         // 沒勾選時回傳 null，行為不變。
         protected override IReadOnlyList<Simulant.Simulation.AutoRole> PartyRoles => IncomingPartyRoles();
         protected override IReadOnlyList<uint> PartyMaxHp => IncomingPartyMaxHp();

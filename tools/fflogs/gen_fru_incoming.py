@@ -1,9 +1,9 @@
-# 從 tools/fflogs/fetch.ps1 抓回來的絕伊甸通關紀錄產生 Simulant/Content/U7a/Data/FruIncomingData.cs（繁中服分支，2026-12-15，首領傷害 P1；
+# 從 tools/fflogs/fetch.ps1 抓回來的絕 光暗未來殲滅戰通關紀錄產生 Simulant/Content/U7a/Data/FruIncomingData.cs（繁中服分支，2026-12-15，首領傷害 P1；
 # 同日延伸成 P1～P5 的階段表）。
 # 用法：在版本庫根目錄執行 python -I -X utf8 tools/fflogs/gen_fru_incoming.py [資料夾 [主要紀錄的報告代碼]]
 #   沒給代碼時讀 fflogs_data/main_report.txt（這個檔案和資料夾都不進版本庫）。結果寫到 fflogs_data/FruIncomingData.cs，確認後複製到上面的位置。
 #   驗證結果印在畫面上（stderr），不寫進資料檔。stderr 不印報告代碼，各場用 log0～log8（照檔名排序）。
-# 紀錄：資料夾裡 encounterID 1079（絕伊甸）的全部紀錄（目前 9 場）；「參考那一場」＝主要紀錄（依輸出扣血用的同一場）。
+# 紀錄：資料夾裡 encounterID 1079（絕 光暗未來殲滅戰）的全部紀錄（目前 9 場）；「參考那一場」＝主要紀錄（依輸出扣血用的同一場）。
 # 職業依技能名稱判斷（SIG／ROLE，同 gen_fru_damage.py），MT 是 P1 第一次普攻（0x9CB4）的對象。
 #
 # 階段表（PHASES；2026-12-15，零點同 gen_fru_damage.py 與 docs/開發說明/08-首領時間軸對照.md）：
@@ -816,13 +816,13 @@ def zh_action(aid):
     return ZH.get(R.ab.get(aid)) or '技能 %d'%aid
 def f4(x): return '%.4f'%x
 O=['// 這個檔案由 tools/fflogs/gen_fru_incoming.py 從 FF Logs 公開通關紀錄產生（繁中服分支，2026-12-15，首領傷害 P1～P5），請不要手動修改數值。',
- '// 來源〔FF Logs〕：招式傷害、護盾量、出血、練習者的治療量取 %d 場絕伊甸通關紀錄；假隊友的計畫、血量上限取其中一場（日野打法，1117 秒通關）。'%len(LOGS),
+ '// 來源〔FF Logs〕：招式傷害、護盾量、出血、練習者的治療量取 %d 場絕 光暗未來殲滅戰通關紀錄；假隊友的計畫、血量上限取其中一場（日野打法，1117 秒通關）。'%len(LOGS),
  '// 減傷表的原始值寫在產生器裡〔攻略〕，執行時不讀遊戲資料。資料只有職業與小隊位置，不含玩家名稱。',
  '// 驗證：減傷表算出的倍率和紀錄的 multiplier 差在 ±0.03 以內的比例，全場 %.1f%%（%d／%d）；%s。'%(PCT,ok,tot,
      '、'.join('P%d %.1f%%（%d／%d）'%(ph,100*PH_OK[ph][0]/max(1,PH_OK[ph][1]),PH_OK[ph][0],PH_OK[ph][1]) for ph in PHASES)),
  '// 位置：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4（那一場：%s）。時間：各階段零點起算的秒數（零點見開發說明 09〈階段表〉）。'%'、'.join(JN[j] for j in SLOT_JOB),
  'using System.Collections.Generic;','using Simulant.Simulation.Incoming;','','namespace Simulant.Content.U7a.Data','{',
- '    /// <summary>絕伊甸 P1～P5 的首領傷害資料（繁中服分支新增）。型別見 FruIncomingTypes.cs。</summary>',
+ '    /// <summary>絕 光暗未來殲滅戰 P1～P5 的首領傷害資料（繁中服分支新增）。型別見 FruIncomingTypes.cs。</summary>',
  '    internal static class FruIncomingData','    {',
  '        /// <summary>自然回復（Regeneration）在紀錄裡的技能編號；PlannedHeal.Ability 是這個值時，練習者本人的不放（改用外掛自己的自然回復）。</summary>',
  '        internal const uint RegenerationAbility = %d;'%REGENERATION,'',

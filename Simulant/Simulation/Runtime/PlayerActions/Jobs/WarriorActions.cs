@@ -20,7 +20,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             超压斧 = 41,
             暴风斩 = 42,
             死斗 = 43,
-            // 繁中服分支新增：等級 80 的技能（絕亞）。模擬時角色同步到等級 80，遊戲送的是升級前的編號。
+            // 繁中服分支新增：等級 80 的技能（絕 亞歷山大殲滅戰）。模擬時角色同步到等級 80，遊戲送的是升級前的編號。
             复仇 = 44, // 等級 92 起換成戮罪
             暴风碎 = 45,
             飞斧 = 46,
@@ -244,7 +244,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddHoTDoT(player, StatusId.泰然自若, 15, 5000, isHealing: true);
                     break;
                 case ActionId.复仇:
-                    // 繁中服分支新增：等級 80 的復仇，減傷 30%、15 秒〔記錄檔〕絕亞是 15 秒。反擊傷害沒有做。
+                    // 繁中服分支新增：等級 80 的復仇，減傷 30%、15 秒〔記錄檔〕絕 亞歷山大殲滅戰是 15 秒。反擊傷害沒有做。
                     main.AddStatus(player, StatusId.复仇, 15);
                     break;
                 case ActionId.原初的直觉:
@@ -278,7 +278,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     if (!TryGetPartyTarget(player, request, out target))
                         return false;
                     main.AddStatus(target, StatusId.原初的武猛, 8, param: 100);
-                    // 繁中服分支：等級 82 以下沒有原初的血潮與原初的血烟〔FF Logs〕15 場絕亞的受傷事件裡都沒有出現（原初的武猛有 282 次）。
+                    // 繁中服分支：等級 82 以下沒有原初的血潮與原初的血烟〔FF Logs〕15 場絕 亞歷山大殲滅戰的受傷事件裡都沒有出現（原初的武猛有 282 次）。
                     if (player.Level >= 82)
                     {
                         main.AddStatus(target, StatusId.原初的血潮, 4);

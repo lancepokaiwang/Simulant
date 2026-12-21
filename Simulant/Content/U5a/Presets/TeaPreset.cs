@@ -17,8 +17,8 @@ using System.Numerics;
 namespace Simulant.Content.U5a.Presets
 {
     /// <summary>
-    /// 絕亞歷山大討伐戰（絕亞）依使用者記錄檔重現的各預設共用的基底（繁中服分支新增，2026-12-16）。
-    /// 做法比照絕伊甸的 U7aPreset 與極永恆黑暗的 NecronPreset：
+    /// 絕 亞歷山大殲滅戰（絕 亞歷山大殲滅戰）依使用者記錄檔重現的各預設共用的基底（繁中服分支新增，2026-12-16）。
+    /// 做法比照絕 光暗未來殲滅戰的 U7aPreset 與極 永恆黑暗殲滅戰的 NecronPreset：
     /// 每個階段一個「完整」預設，時間軸的零點是該階段在記錄檔裡的起點（Data/TeaSchedule.cs），全程把各階段依記錄檔的時間串起來。
     /// 共用的規則：易傷時再被打到陣亡、傷害遠超過血量直接陣亡、全員陣亡判定全滅、狂暴（時間切）全員陣亡、示範模式下替身一樣判定。
     /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔（開場到 P4 時間切，第 6 次開怪是完整的一場）。
@@ -244,7 +244,7 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 繁中服分支（2026-12-19）：使用者在 P3、P4 看到北邊遠處的完美亞歷山大與 P1 的水龍捲（停放點是場中往北 300 米）。
-        /// 停放的實體在生成時就 DisableDraw，但絕伊甸潘多拉的日誌顯示生成時的隱藏會被客戶端蓋掉
+        /// 停放的實體在生成時就 DisableDraw，但絕 光暗未來殲滅戰潘多拉的日誌顯示生成時的隱藏會被客戶端蓋掉
         /// （生成後 1 秒繪製旗標是 0x0，再隱藏一次才是 0x800）。所以每秒檢查一次還停在場外的實體：
         /// 模型已載入卻沒有隱藏旗標（0x800）時再 DisableDraw 一次。只在最上層的預設執行（串接時共用實體表）。
         /// 繁中服分支（2026-12-19，問題 17：使用者回報活水之手、至尊亞歷山大一直在場外很遠的地方）：原本每個實體只在第一次補隱藏時記日誌，
@@ -407,7 +407,7 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>倒數開始與戰鬥開始的音效（覆寫並接到選項 StartSound）。</summary>
         protected virtual int StartSoundId => 4;
 
-        /// <summary>「開場倒數」三個選項（名稱、說明同絕伊甸 P1 完整）。屬性名稱：Countdown、CountdownSound、StartSound。</summary>
+        /// <summary>「開場倒數」三個選項（名稱、說明同絕 光暗未來殲滅戰 P1 完整）。屬性名稱：Countdown、CountdownSound、StartSound。</summary>
         protected static IEnumerable<SimOptionBase> CountdownOptions() => new SimOptionBase[]
         {
             new IntegerOption("Countdown", "開場倒數秒數", 0, 30, 0,
@@ -418,7 +418,7 @@ namespace Simulant.Content.U5a.Presets
                 "倒數開始與戰鬥開始時播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。")
         };
 
-        /// <summary>排開場倒數（做法同絕伊甸 P1 完整）：零點前用聊天訊息倒數，零點「戰鬥開始！」。</summary>
+        /// <summary>排開場倒數（做法同絕 光暗未來殲滅戰 P1 完整）：零點前用聊天訊息倒數，零點「戰鬥開始！」。</summary>
         protected void ScheduleCountdown()
         {
             // 串接時由全程自己倒數。
@@ -523,7 +523,7 @@ namespace Simulant.Content.U5a.Presets
         /// 共用的敵人列表規則（SimEntityManager，原作者的設計，不改）是沒有指定的實體可以選中過一次就一直列著，直到血量歸零或明確移出。
         /// 原本這裡只隱藏、停到場外，所以 P1 結束時還有血的活水之手、P3 結尾剩 1 血的至尊亞歷山大之後一直留在列表
         /// 〔記錄檔：活水之手 P1 +66.70 被刪除；至尊亞歷山大 P3 +285.32 隱藏、P4 +49.52 刪除〕。
-        /// 改成離場時移出（做法同原作者絕伊甸 P1 首領離場）；使用者決定暫時消失（例如時空潛行）也一樣移出〔自訂〕，
+        /// 改成離場時移出（做法同原作者絕 光暗未來殲滅戰 P1 首領離場）；使用者決定暫時消失（例如時空潛行）也一樣移出〔自訂〕，
         /// 再出場而且可以選中時由 <see cref="ShowBoss"/>、<see cref="SetBossTargetable"/> 列回。
         /// 停到場外後再隱藏一次（<see cref="ParkActor"/>；使用者也回報看到遠處的模型）。
         /// </remarks>
@@ -794,7 +794,7 @@ namespace Simulant.Content.U5a.Presets
 
         // ── 失誤與處罰 ──
 
-        /// <summary>易傷的狀態（〔記錄檔〕絕亞的機制附加的易傷）：身上有任何一個時再被機制打到就陣亡。</summary>
+        /// <summary>易傷的狀態（〔記錄檔〕絕 亞歷山大殲滅戰的機制附加的易傷）：身上有任何一個時再被機制打到就陣亡。</summary>
         protected static readonly StatusId[] Vulnerabilities = { StatusId.魔法受傷加重, StatusId.物理受傷加重, StatusId.受傷加重 };
 
         protected bool HasVulnerability(int slot) => IsAlive(slot) && Vulnerabilities.Any(status => Scene.Party[slot].Entity.HasStatus(status));
@@ -806,7 +806,7 @@ namespace Simulant.Content.U5a.Presets
         protected const float PunishVulnerabilitySeconds = 10;
 
         /// <summary>
-        /// 被機制打到的處罰（規則 2、3，做法同絕伊甸 U7aPreset.PunishHit）：身上已有易傷再被打到、或 lethal 為 true 就陣亡；
+        /// 被機制打到的處罰（規則 2、3，做法同絕 光暗未來殲滅戰 U7aPreset.PunishHit）：身上已有易傷再被打到、或 lethal 為 true 就陣亡；
         /// 否則附加易傷與傷害降低。關閉「失誤致死」時照原作者的行為：致命的直接中斷模擬，非致命的只提示。
         /// </summary>
         protected void PunishHit(int slot, string mechanic, string reason, SimActor source, bool lethal = false)
@@ -862,7 +862,7 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 回報一次失誤並執行處罰（規則同絕伊甸 U7aPreset.Report）：
+        /// 回報一次失誤並執行處罰（規則同絕 光暗未來殲滅戰 U7aPreset.Report）：
         /// 致命失誤——被打到的人與造成失誤的人陣亡，模擬繼續，全員陣亡才結束；
         /// 非致命失誤——被打到的人身上已有易傷就陣亡，否則附加易傷與傷害降低（規則 2）。
         /// 「失誤致死」關閉時恢復原作者的行為：致命失誤直接中斷模擬。
@@ -889,7 +889,7 @@ namespace Simulant.Content.U5a.Presets
                     break;
                 case PenaltyKind.MortalityMark:
                 case PenaltyKind.DamageDown:
-                    // 絕亞沒有破滅刻印：人數不足的分攤與其他非致命失誤一律照易傷規則。
+                    // 絕 亞歷山大殲滅戰沒有破滅刻印：人數不足的分攤與其他非致命失誤一律照易傷規則。
                     var hit = result.Participants.Select(member => member.Slot).Where(IsAlive).ToArray();
                     var vulnerable = hit.Where(HasVulnerability).ToArray();
                     Kill(vulnerable);
@@ -1014,7 +1014,7 @@ namespace Simulant.Content.U5a.Presets
             return true;
         }
 
-        /// <summary>電網的半徑〔推論〕：記錄檔裡隊員最遠站到離中心約 19.5 米，原作者絕伊甸的電網也是 20 米。</summary>
+        /// <summary>電網的半徑〔推論〕：記錄檔裡隊員最遠站到離中心約 19.5 米，原作者絕 光暗未來殲滅戰的電網也是 20 米。</summary>
         protected virtual float ArenaRadius => 20;
 
         /// <summary>本輪結束：沒有失誤的話在練習者頭上顯示成功標記。</summary>
@@ -1067,7 +1067,7 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 換到另一個階段的場地（地板、背景、天氣、音樂；資料在原作者 Scene 的 P1～P4）。做法同絕伊甸全程的 SwitchEnvironment。
+        /// 換到另一個階段的場地（地板、背景、天氣、音樂；資料在原作者 Scene 的 P1～P4）。做法同絕 光暗未來殲滅戰全程的 SwitchEnvironment。
         /// 失敗時只記警告，機制繼續。
         /// </summary>
         protected void SwitchEnvironment(PhaseData next, bool music = true)

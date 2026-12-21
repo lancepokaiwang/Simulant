@@ -9,7 +9,7 @@ using System.Collections.Concurrent;
 
 namespace Simulant.Content.U5a.Presets
 {
-    // 首領血量與依輸出扣血（繁中服分支新增，2026-12-16）。規則同絕伊甸 U7aPreset.Damage.cs，數值見 Data/TeaDamageShare.cs。
+    // 首領血量與依輸出扣血（繁中服分支新增，2026-12-16）。規則同絕 光暗未來殲滅戰 U7aPreset.Damage.cs，數值見 Data/TeaDamageShare.cs。
     internal abstract partial class TeaPreset
     {
         /// <summary>依輸出扣血。由最上層的預設決定，串接的子段落跟著最上層。</summary>

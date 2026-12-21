@@ -33,6 +33,21 @@ namespace Simulant.Simulation.Incoming {
   }
 
   internal static class IncomingMath {
+    // 只有單一可辨識的來源才能套用條件倍率。舊重播或來源衝突時沿用資料表。
+    internal static uint? UniqueSource(IEnumerable<(ushort Status, uint Source)> pairs, ushort status) {
+      uint? source = null;
+      foreach (var pair in pairs) {
+        if (pair.Status != status) continue;
+        if (pair.Source == 0 || pair.Source == 0xE0000000 ||
+            (source.HasValue && source.Value != pair.Source)) return null;
+        source = pair.Source;
+      }
+      return source;
+    }
+
+    internal static bool? EnhancedIntervention(uint? mitigationPercent)
+      => mitigationPercent == 20 ? true : mitigationPercent == 10 ? false : (bool?)null;
+
     // 同一等級下各組內的減傷比例相同。只共用去重鍵，回報仍顯示實際狀態。
     private static ushort MitigationKey(ushort status) {
       switch (status) {
@@ -53,7 +68,8 @@ namespace Simulant.Simulation.Incoming {
     /// OnSource 的項目只從 sourceStatuses 算，其他只從 targetStatuses 算。表裡沒有的狀態忽略。
     /// </summary>
     internal static MitigationResult Mitigate(DamageKind kind, IEnumerable<ushort> targetStatuses,
-        IEnumerable<ushort> sourceStatuses, IReadOnlyDictionary<ushort, MitigationEntry> table) {
+        IEnumerable<ushort> sourceStatuses, IReadOnlyDictionary<ushort, MitigationEntry> table,
+        bool? knightResolveFromSelf = null, bool? interventionEnhancedAtCast = null) {
       var applied = new List<(ushort Status, double Percent)>();
       var seen = new HashSet<ushort>();
       double multiplier = 1.0;
@@ -66,6 +82,12 @@ namespace Simulant.Simulation.Incoming {
           if (e.OnSource != onSource) continue;
           if (!seen.Add(onSource ? status : MitigationKey(status))) continue;
           double percent = kind == DamageKind.Physical ? e.Physical : e.Magical;
+          // PaladinActions：堅守由聖盾陣給自己或由干預給隊友。干預看出手時施放者的狀態。
+          // 沒有來源或出手快照的舊資料保留原表。不可用受擊時身上的鐵壁反推。
+          if (!onSource && status == 2675 && knightResolveFromSelf.HasValue)
+            percent = knightResolveFromSelf.Value ? 0.15 : 0.10;
+          if (!onSource && status == 1174 && interventionEnhancedAtCast.HasValue)
+            percent = interventionEnhancedAtCast.Value ? 0.20 : 0.10;
           if (percent != 0) {
             multiplier *= 1.0 - percent;
             applied.Add((status, percent));

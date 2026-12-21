@@ -1,4 +1,4 @@
-# 絕伊甸首領傷害與減傷（P1）Implementation Plan
+# 絕 光暗未來殲滅戰首領傷害與減傷（P1）Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -6,7 +6,7 @@
 
 **Architecture:**
 - 通用的純邏輯放在新資料夾 `Simulant/Simulation/Incoming/`，有單元測試：減傷計算、護盾帳本、假隊友計畫的挑選。
-- 絕伊甸的數值由 Python 產生器從 `fflogs_data` 產生 `Content/U7a/Data/FruIncomingData.cs`，減傷表的原始值也寫在產生器裡，並用紀錄的 `multiplier` 驗證。
+- 絕 光暗未來殲滅戰的數值由 Python 產生器從 `fflogs_data` 產生 `Content/U7a/Data/FruIncomingData.cs`，減傷表的原始值也寫在產生器裡，並用紀錄的 `multiplier` 驗證。
 - 執行時的元件是 `U7aPreset.Incoming.cs`：結算傷害、播放假隊友的減傷與治療。核心程式只加最少的掛鉤：指定隊員職業與血量、護盾改成定量吸收、練習者的治療量改寫。
 
 **Tech Stack:** C# 7.3／.NET Framework 4.8、xUnit 2.9.2（`Simulant.Tests`，用 `<Compile Include>` 連結原始檔，沒有遊戲資料）、Python 3（產生器）。
@@ -318,7 +318,7 @@ protected void IncomingBleed(double gloryHitAt);          // 排 BleedOffsets �
 ### Task 8: 文件、待辦，以及交給使用者測試
 
 **Files:**
-- Modify: `docs/使用說明/03-絕伊甸.md`：新增「首領傷害與減傷（實驗性）」一節，目錄行也加連結。內容包括：
+- Modify: `docs/使用說明/03-絕 光暗未來殲滅戰.md`：新增「首領傷害與減傷（實驗性）」一節，目錄行也加連結。內容包括：
   - 怎麼用、數值來源、假隊友的職業會固定。
   - 練習者要自己開的減傷，以及參考那一場 MT 的時間：17 秒暗影衛、19 秒棄明投暗、24 秒至黑之夜、37 秒鐵壁、77 秒暗黑布道、83 秒雪仇、第二次死刑前後的那組。
   - 和實戰的差異：沒有隨機浮動、沒有傷害飄字、假補師不看血量、其他職業的直接回復技能還是固定值、行屍走肉只做到「血量不低於 1」。

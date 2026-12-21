@@ -6,7 +6,7 @@ using System.Numerics;
 namespace Simulant.Content.U5a.Data
 {
     /// <summary>
-    /// 絕亞 P1（有生命活水）與轉場「限制器減檔」的時間、站位與幾何（繁中服分支新增，2026-12-16）。
+    /// 絕 亞歷山大殲滅戰 P1（有生命活水）與轉場「限制器減檔」的時間、站位與幾何（繁中服分支新增，2026-12-16）。
     /// 只用 System.Numerics，不依賴遊戲，單元測試直接連結這個檔（Simulant.Tests/TeaP1DataTests.cs）。
     /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔，時間取第 6 次開怪（完整的一場），位置取第 1、2、3、4、6、7 次的規範化平均：
     ///   P1 把「缺少龍捲的方位」M 轉到正南；限制器減檔把隊伍先走的那一端 a 轉到正北（角度一律從北順時針）。
@@ -308,7 +308,7 @@ namespace Simulant.Content.U5a.Data
         internal const byte PuddleEObjIndex = 24;
         /// <summary>
         /// 水窪的數量（三個龍捲各一個，槽位 <see cref="PuddleEObjIndex"/> 起連續）。
-        /// 繁中服分支（2026-12-19）：審查時從 TeaP1 的陣列長度抽出來，讓單元測試檢查絕亞各階段的場地物件槽位不重疊（原本測試寫死 3）。
+        /// 繁中服分支（2026-12-19）：審查時從 TeaP1 的陣列長度抽出來，讓單元測試檢查絕 亞歷山大殲滅戰各階段的場地物件槽位不重疊（原本測試寫死 3）。
         /// </summary>
         internal const int PuddleCount = 3;
 

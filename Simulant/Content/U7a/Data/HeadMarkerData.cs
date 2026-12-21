@@ -1,7 +1,7 @@
 namespace Simulant.Content.U7a.Data
 {
     /// <summary>
-    /// 絕伊甸死刑的頭上標記編號（Lockon 表的列編號，繁中服分支新增）。
+    /// 絕 光暗未來殲滅戰死刑的頭上標記編號（Lockon 表的列編號，繁中服分支新增）。
     /// 〔FF Logs〕9 場一致：讀條開始的同一刻，標記出現在讀條對象身上。
     /// </summary>
     internal static class HeadMarkerData

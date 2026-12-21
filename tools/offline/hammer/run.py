@@ -38,12 +38,21 @@ def cut(raw,numbers):
 def render(data):
     inc,base,p,full,hp=[data[SHORT[i]] for i in (1,0,2,3,4)]
     def I(s):return cut(inc,s)
+    def block(marker, spans):
+        # Anchor each group independently so edits to earlier methods cannot shift the fixture.
+        rows = inc.decode('utf-8-sig').splitlines()
+        matches = [i+1 for i,line in enumerate(rows) if line.strip().startswith(marker)]
+        need(len(matches)==1, 'missing or ambiguous source anchor: '+marker)
+        numbers = ' '.join('-'.join(str(matches[0]+int(n)) for n in item.split('-'))
+                           for item in spans.split())
+        return cut(inc,numbers)
     def P(s):return cut(p,s)
     harness=(HERE/'Harness.cs').read_text('utf8')
     pieces=dict(
        Restore=cut(hp,'483-489'),Base=cut(base,'93-100 388-389'),
-       State=I('1568-1571 1575-1579 1595-1608 1613-1614')+'internal List<int> Expected=new List<int>();}\n'+I('1621-1631'),
-       Incoming=I('39-42 54-65 189-221 224-231')+'}\n'+I('251-255 662 918-920 924-928 934-981 1023-1071 1077 1162 1183-1312 1318-1319 1343-1344 1352-1397 1404-1408'),
+       State=block('private sealed class IncomingState', '0-3 7-11 27-40 45-46')+'internal List<int> Expected=new List<int>();}\n'+block('private sealed class AnchoredItem', '0-10'),
+       Incoming=I('39-42 54-65 189-221 224-231')+'}\n'+I('251-255')+block('private static readonly string[] SlotLabels =', '0')+
+                block('private static double HpScale(', '0-2 6-10 16-63 105-153 159 244 265-394 400-401 425-426 434-479 486-490'),
        P23=P('130-142 171 447 450 578-622 747-759'),Selection=P('239-254'),
        Nodes=P('505 538 569-575'),P2=cut(full,'302-325'))
     pieces['P23']+=P('455') if 'LinksEnd' in P('455') else P('454')

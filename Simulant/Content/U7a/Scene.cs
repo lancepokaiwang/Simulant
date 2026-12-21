@@ -14,7 +14,7 @@ using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U7a
 {
-    /// <summary>绝伊甸的阶段和标点定义，以及本轮练习已生成的阶段实体。</summary>
+    /// <summary>絕 光暗未來殲滅戰的阶段和标点定义，以及本轮练习已生成的阶段实体。</summary>
     [SimTerritory(1238)]
     public sealed class Scene : SimScene
     {
@@ -126,7 +126,7 @@ namespace Simulant.Content.U7a
         internal Scene(PluginHost host, SimEntityManager entities) : base(host, entities)
         {
             // 繁中服分支（2026-12-15）：使用者回報首領讀條完常停約一秒才出招（樂園絕技、破盾一擊）。
-            // 讀條條結束後保持詠唱姿勢到出招；先只用在絕伊甸（見 CastPoseHold）。
+            // 讀條條結束後保持詠唱姿勢到出招；先只用在絕 光暗未來殲滅戰（見 CastPoseHold）。
             entities.HoldCastPoseUntilEffect = true;
         }
 
@@ -401,7 +401,7 @@ namespace Simulant.Content.U7a
             Pandora.FollowTopEnmity = EnmityFollowMode.Disabled;
         }
 
-        /// <summary>让本机通过绝伊甸的副本控制器播放指定角色的台词。</summary>
+        /// <summary>让本机通过絕 光暗未來殲滅戰的副本控制器播放指定角色的台词。</summary>
         internal void ShowDialogue(int playerSlot, uint textIndex, uint nameId, SimActor speaker = null)
         {
             var director = _host.ZoneService.ContentDirectorId;

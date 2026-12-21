@@ -34,7 +34,7 @@ namespace Simulant.Content.U7a.Presets
         {
             new LabelOption("沿用各階段模擬中的可用選項。"),
             Role8Option(),
-            // 繁中服分支新增：依輸出扣血（同極永恆黑暗）。
+            // 繁中服分支新增：依輸出扣血（同極 永恆黑暗殲滅戰）。
             DamageOption(),
             FoodOption(),
             IncomingOption(),

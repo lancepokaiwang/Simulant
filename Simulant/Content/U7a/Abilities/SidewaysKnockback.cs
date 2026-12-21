@@ -7,7 +7,7 @@ using System.Numerics;
 namespace Simulant.Content.U7a.Abilities
 {
     /// <summary>
-    /// 絕伊甸 P1 火直線的第二段：以南北中線為界，把全隊往東、西兩側擊退（繁中服分支新增）。
+    /// 絕 光暗未來殲滅戰 P1 火直線的第二段：以南北中線為界，把全隊往東、西兩側擊退（繁中服分支新增）。
     /// 光輪召喚與踩塔共用這一份，差別只有特效的技能與輔助施法者、擊退距離、能否用防擊退技能抵銷。
     /// </summary>
     internal static class SidewaysKnockback

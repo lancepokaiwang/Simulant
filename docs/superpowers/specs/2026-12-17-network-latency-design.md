@@ -12,7 +12,7 @@
 - `Configuration.SimLatency`（預設 0.35 秒）：判定時用練習者本人這麼久以前的位置、面向、無敵狀態（`SimActor.JudgementPosition` 等）。
   原作者註明它和網路延遲不同，建議不低於 0.30 秒；0.35 的來源沒有說明。
 - 防擊退看**當下**的狀態（`SimKnockback.Resolve`、`PositionHistory` 的註解），不受這個值影響。設定說明寫「防擊退狀態」，和程式不符。
-- 絕伊甸首領傷害模式的減傷也是讀當下的狀態（`U7aPreset.Incoming.cs`）。
+- 絕 光暗未來殲滅戰首領傷害模式的減傷也是讀當下的狀態（`U7aPreset.Incoming.cs`）。
 - 練習者本人的技能沒有網路延遲：`SimActionService.QueueCapturedResult` 以 `ScheduleAfter(0)` 立刻結算。
 - 使用者用 ExitLag：遊戲連的是本機的 ExitLag，再由它轉到伺服器。從遊戲的連線看不到伺服器位址，對連線做 ping 或讀 TCP 統計都量不到真正的延遲。
 - 解析外掛有遊戲收發封包的事件（`IDataSubscription.NetworkSent`、`NetworkReceived`）。

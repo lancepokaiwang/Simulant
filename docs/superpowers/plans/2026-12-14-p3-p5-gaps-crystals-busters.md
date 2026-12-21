@@ -1,4 +1,4 @@
-# 絕伊甸 P3～P5 首領空檔、光水晶依輸出扣血、死刑標記與收尾 實作計畫
+# 絕 光暗未來殲滅戰 P3～P5 首領空檔、光水晶依輸出扣血、死刑標記與收尾 實作計畫
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -76,7 +76,7 @@
 - [ ] **Step 4: 實作**：`P22镜中奇遇` 開場前的普攻（`ScheduleAtOrNow(-0.789, …)`，約 79 行）在 `Embedded` 時不放；單獨練習照舊。註解標「繁中服分支（2026-12-14，使用者決定）」，寫明紀錄只有一次（P2-1 最後一次 +89.33 與這次 +89.31 重複）。
 - [ ] **Step 5: 跑測試與建置**，全過、0 警告。
 - [ ] **Step 6: 文件**：`docs/開發說明/08-首領時間軸對照.md` 的「留給使用者決定的差異」兩項改成「已處理（2026-12-14 使用者決定）」並更新對照表該兩列；表中 P2-3 各列的差值照新的錨點重算（以文件裡現有的紀錄中位數減新的模擬時間）。
-- [ ] **Step 7: 提交** `絕伊甸 P2：光之失控改用 9 場中位數、鏡中奇遇串接時不重複普攻`
+- [ ] **Step 7: 提交** `絕 光暗未來殲滅戰 P2：光之失控改用 9 場中位數、鏡中奇遇串接時不重複普攻`
 
 ---
 
@@ -85,7 +85,7 @@
 **Files:**
 - Create: `Simulant/Content/U7a/Data/HeadMarkerData.cs`
 - Modify: `Simulant/Content/U7a/Presets/U7aPreset.cs`、`P10CyclonicBreak.cs`（約 203 行）、`P15Explosion.cs`（約 187 行）、`P20QuadrupleSlap.cs`（約 103 行）、`P3Full.cs`（`CastBlackHalo`，約 287 行）
-- Modify: `docs/使用說明/03-絕伊甸.md`、`docs/開發說明/03-撰寫預設.md`
+- Modify: `docs/使用說明/03-絕 光暗未來殲滅戰.md`、`docs/開發說明/03-撰寫預設.md`
 - Test: `Simulant.Tests/HeadMarkerDataTests.cs`；csproj 加連結
 
 **Interfaces:**
@@ -98,7 +98,7 @@
 - [ ] **Step 4: 實作呼叫點**：每個讀條開始的同一個節點、在 `Cast` 之後立刻 `ShowHeadMarker(讀條對象, …)`：P10 與 P15 的連鎖爆印銘刻（對象 `_tankbusterTarget`）、P20 四劍斬第一擊（對象 `_firstCastTarget`）、P3Full 黑色光環（對象 `HaloTarget()` 的結果）。四劍斬第二擊不加（紀錄只有一次）。串接與單獨練習都會經過這些節點；確認 P15、P20 被串接時也會執行（讀程式確認，不要只看名稱）。
 - [ ] **Step 5: 跑測試與建置。**
 - [ ] **Step 6: 文件**：使用說明 03 在 P1、P2、P3 的對應段落各加一句「讀條開始時死刑對象頭上會出現死刑標記（和實戰相同，依 FF Logs）」；開發說明 03 加 `ShowHeadMarker` 的用法一段。
-- [ ] **Step 7: 提交** `絕伊甸：連鎖爆印銘刻、四劍斬、黑色光環讀條時顯示死刑標記`
+- [ ] **Step 7: 提交** `絕 光暗未來殲滅戰：連鎖爆印銘刻、四劍斬、黑色光環讀條時顯示死刑標記`
 
 ---
 
@@ -129,7 +129,7 @@
 - [ ] **Step 4: 執行**：`python -I tools/fflogs/gen_fru_damage.py`，把 `fflogs_data/FruDamageData.cs` 複製到 `Simulant/Content/U7a/Data/FruDamageData.cs`。
 - [ ] **Step 5: 比對**：`git diff --stat` 與 `git diff Simulant/Content/U7a/Data/FruDamageData.cs` 只能有新增的光水晶區塊（與檔頭說明的一行補充）；既有任何一行有變就是產生器或 `fflogs_data` 內容不同，停下來在報告說明，不要提交改動過的既有數值。
 - [ ] **Step 6: 實作** `FruCrystalDamage`、`LightCrystalData.cs`，跑測試與建置。
-- [ ] **Step 7: 提交** `絕伊甸：產生光水晶的傷害資料與血量計算`
+- [ ] **Step 7: 提交** `絕 光暗未來殲滅戰：產生光水晶的傷害資料與血量計算`
 
 ---
 
@@ -137,7 +137,7 @@
 
 **Files:**
 - Modify: `Simulant/Content/U7a/Presets/P24AbsoluteZero.cs`
-- Modify: `docs/使用說明/03-絕伊甸.md`（絕對零度段落）、`docs/開發說明/03-撰寫預設.md`
+- Modify: `docs/使用說明/03-絕 光暗未來殲滅戰.md`（絕對零度段落）、`docs/開發說明/03-撰寫預設.md`
 
 **Interfaces:**
 - Consumes: 任務 3 的 `FruDamageData.LightCrystal`、`LightCrystalData.TargetOf`、`LightCrystalHealth`；既有 `RegisterDamageTarget`、`UnregisterDamageTarget`、`OutputFactor`、`Poll`、`BossHealth(owner, name, actor, data, offset, floor, onZero)`。
@@ -153,7 +153,7 @@
 - [ ] **Step 2: 建置、跑全部測試。**
 - [ ] **Step 3: 讀過一次 `DamageActive` 為 false 的路徑**，確認和修改前相同（在報告列出你比對過的節點）。
 - [ ] **Step 4: 文件。**
-- [ ] **Step 5: 提交** `絕伊甸 P2-4：依輸出扣血時光水晶照實際輸出倒下，永久冰晶從光水晶全倒後開始扣`
+- [ ] **Step 5: 提交** `絕 光暗未來殲滅戰 P2-4：依輸出扣血時光水晶照實際輸出倒下，永久冰晶從光水晶全倒後開始扣`
 
 ---
 
@@ -183,7 +183,7 @@
 **Files:**
 - Create: `Simulant/Content/U7a/Data/P3Schedule.cs`
 - Modify: `Simulant/Content/U7a/Presets/P3Full.cs`，以及對照後需要修正的 `P31时间压缩绝.cs`、`P32启示.cs`
-- Modify: `tools/fflogs/align_fru.py`（P3 的 SIM 表）、`docs/開發說明/08-首領時間軸對照.md`（P3 段）、`docs/開發說明/03-撰寫預設.md`（空檔段）、`docs/使用說明/03-絕伊甸.md`
+- Modify: `tools/fflogs/align_fru.py`（P3 的 SIM 表）、`docs/開發說明/08-首領時間軸對照.md`（P3 段）、`docs/開發說明/03-撰寫預設.md`（空檔段）、`docs/使用說明/03-絕 光暗未來殲滅戰.md`
 - Test: `Simulant.Tests/P3ScheduleTests.cs`；csproj 加連結
 
 **Interfaces:**
@@ -195,7 +195,7 @@
 - [ ] **Step 4: 出招時間**：`align_fru.py p3 --compare` 填 SIM 表後對照 P3 完整（含串接的 P3-1、P3-2）首領的讀條、普攻、跳躍、瞬移；差超過 0.2 秒的修正（例如瞬移：模擬 21.49，紀錄約 21.9～22.1，以對照結果為準）；紀錄有而模擬沒有的普攻、跳躍補上（串接時與單獨練習時都要正確，參考任務 1 與上一輪 P2Full 補普攻的做法）。每一處修改在程式註解寫〔FF Logs〕9 場中位數與原值。
 - [ ] **Step 5: 跑測試與建置。**
 - [ ] **Step 6: 文件**：08 文件加 P3 段（對照表、改了什麼、沒改的理由）；開發說明 03 空檔段加 P3；使用說明 03 的 P3 段寫哪些時間首領拉得動。
-- [ ] **Step 7: 提交** `絕伊甸 P3：首領只在紀錄的空檔可被拉動，出招時間對照 9 場紀錄`
+- [ ] **Step 7: 提交** `絕 光暗未來殲滅戰 P3：首領只在紀錄的空檔可被拉動，出招時間對照 9 場紀錄`
 
 ---
 
@@ -204,7 +204,7 @@
 **Files:**
 - Create: `Simulant/Content/U7a/Data/P4Schedule.cs`
 - Modify: `Simulant/Content/U7a/Presets/P4Full.cs`，以及對照後需要修正的 `P41光与暗的龙诗.cs`、`P42时间结晶.cs`
-- Modify: `tools/fflogs/align_fru.py`（P4 的 SIM 表）、`docs/開發說明/08-…`、`03-…`、`docs/使用說明/03-絕伊甸.md`
+- Modify: `tools/fflogs/align_fru.py`（P4 的 SIM 表）、`docs/開發說明/08-…`、`03-…`、`docs/使用說明/03-絕 光暗未來殲滅戰.md`
 - Test: `Simulant.Tests/P4ScheduleTests.cs`；csproj 加連結
 
 **Interfaces:**
@@ -214,7 +214,7 @@
 - [ ] **Step 2: 跑測試確認失敗。**
 - [ ] **Step 3: 空檔**：P4Full 開場的 `FollowTank(Scene.Shiva)` 改成 `TurnToTank`，用 `ShivaMovableWindows` 排空檔節點；`BossesRepositionAt` 的 `HoldBoss` 照舊。P4-1、P4-2 單獨練習若有 `FollowTank`，照同原則檢查。
 - [ ] **Step 4: 出招時間**：同任務 6 Step 4，對象 P4 完整（含 P4-1、P4-2）的冰巫女與暗之巫女；暗之巫女的碎靈一擊、真夜舞蹈跳躍時間也要對照。
-- [ ] **Step 5～7:** 同任務 6（測試建置、文件、提交 `絕伊甸 P4：冰巫女只在紀錄的空檔可被拉動，出招時間對照 9 場紀錄`）。
+- [ ] **Step 5～7:** 同任務 6（測試建置、文件、提交 `絕 光暗未來殲滅戰 P4：冰巫女只在紀錄的空檔可被拉動，出招時間對照 9 場紀錄`）。
 
 ---
 
@@ -230,7 +230,7 @@
 - [ ] **Step 2: 修正**，每處註解〔FF Logs〕9 場中位數與原值。
 - [ ] **Step 3: 跑測試與建置。**
 - [ ] **Step 4: 文件。**
-- [ ] **Step 5: 提交** `絕伊甸 P5：出招時間對照 9 場紀錄`
+- [ ] **Step 5: 提交** `絕 光暗未來殲滅戰 P5：出招時間對照 9 場紀錄`
 
 ---
 
@@ -288,8 +288,8 @@
 - Modify: `TC-PORT-TODO.md`、`docs/開發說明/03-撰寫預設.md`、`docs/使用說明.md`／`docs/開發說明.md`（若有新頁面要加目錄連結）
 
 要求：
-- `TC-PORT-TODO.md`「2026-12-14：絕伊甸 P1、P2 仇恨接續與首領空檔」：標題的「未實測」改成「使用者已實測（2026-12-14，15 項都正確）」，各項 🟡 改 ✅；「待使用者決定」兩項改成已處理（指向任務 1）；「下一輪」改成本輪。
-- 新增段落「2026-12-14：絕伊甸 P3～P5 首領空檔、光水晶、死刑標記（未實測）」：列出本輪每項（含次要問題一行帶過）與遊戲內檢查清單，至少包含：死刑標記四處；依輸出扣血時光水晶打得越快毒圈越少、不勾時照舊、示範模式光水晶會倒；永久冰晶在光水晶全倒後才扣；P3 三段空檔與其他時間只轉向；P4 冰巫女開場空檔；P3～P5 出招時間的修正項目（照任務 6～8 的報告）；光之失控提早 0.1 秒、鏡中奇遇串接時普攻只一次；重播 P2 段落時冰巫女的仇恨還原、重播時不再跳出換 T 提示。
+- `TC-PORT-TODO.md`「2026-12-14：絕 光暗未來殲滅戰 P1、P2 仇恨接續與首領空檔」：標題的「未實測」改成「使用者已實測（2026-12-14，15 項都正確）」，各項 🟡 改 ✅；「待使用者決定」兩項改成已處理（指向任務 1）；「下一輪」改成本輪。
+- 新增段落「2026-12-14：絕 光暗未來殲滅戰 P3～P5 首領空檔、光水晶、死刑標記（未實測）」：列出本輪每項（含次要問題一行帶過）與遊戲內檢查清單，至少包含：死刑標記四處；依輸出扣血時光水晶打得越快毒圈越少、不勾時照舊、示範模式光水晶會倒；永久冰晶在光水晶全倒後才扣；P3 三段空檔與其他時間只轉向；P4 冰巫女開場空檔；P3～P5 出招時間的修正項目（照任務 6～8 的報告）；光之失控提早 0.1 秒、鏡中奇遇串接時普攻只一次；重播 P2 段落時冰巫女的仇恨還原、重播時不再跳出換 T 提示。
 - 開發說明 03 的仇恨對照表補「改動那一列」的一行摘要（上一輪審查的次要問題 11 的文件部分）。
 
 - [ ] **Step 1: 更新文件。**

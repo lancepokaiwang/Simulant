@@ -160,9 +160,9 @@ try {
     # 啟動測試使用 .NET Framework 64 位元的新程序，不會開啟 ACT 或連到遊戲。
     $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     & $csc /nologo /optimize+ /platform:x64 /codepage:65001 "/out:$probe" (Join-Path $PSScriptRoot 'tools\qa\TeaStartupProbe.cs')
-    if ($LASTEXITCODE -ne 0) { throw '無法編譯絕亞啟動測試。' }
+    if ($LASTEXITCODE -ne 0) { throw '無法編譯絕 亞歷山大殲滅戰啟動測試。' }
     & $probe $unpacked $label
-    if ($LASTEXITCODE -ne 0) { throw '發布包未通過版本、更新紀錄或絕亞啟動測試。' }
+    if ($LASTEXITCODE -ne 0) { throw '發布包未通過版本、更新紀錄或絕 亞歷山大殲滅戰啟動測試。' }
     Move-Item -LiteralPath $candidate -Destination $zip -Force
     $size = [math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 2)
     Write-Output ('發布包：release\' + $name + '.zip（' + $size + ' MB）')

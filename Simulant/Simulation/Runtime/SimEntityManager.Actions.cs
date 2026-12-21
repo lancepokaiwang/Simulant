@@ -772,6 +772,23 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        // 繁中服分支：讀取該次出手保存的值，不改動遊戲的狀態參數。
+        internal uint? ActiveStatusValue(SimActor target, ushort statusId, uint sourceId)
+        {
+            // 副本判定不能等待玩家技能管理器，無法確認時沿用表內基準值。
+            if (!System.Threading.Monitor.TryEnter(_gate))
+                return null;
+            try
+            {
+                foreach (var status in _statuses)
+                    if (status.StatusId == statusId && status.Actor.Identity == target.Entity.Identity &&
+                        status.Source.Id == sourceId && IsStatusActive(status))
+                        return status.Value;
+                return null;
+            }
+            finally { System.Threading.Monitor.Exit(_gate); }
+        }
+
         /// <summary>查询仍由本会话持有的状态层数和剩余时间。</summary>
         internal bool TryGetOwnedStatus(SimActor actor, ushort statusId, out ushort param, out float seconds, Character source = null)
         {

@@ -25,7 +25,7 @@ namespace Simulant.Content.U7b.Presets
         public override WaymarkLayout Waymarks => Scene.Waymarks;
         public override int Level => 100;
         public override string Description =>
-            "7.x 客戶端需要在本次遊戲執行中實際進入過絕妖星，才能解密本體模型和部分讀條名稱。";
+            $"7.x 客戶端需要在本次遊戲執行中實際進入過{Scene.DutyName}，才能解密本體模型和部分讀條名稱。";
 
         internal static readonly Vector2 Center = new Vector2(100, 100);
         protected static readonly int[] AllSlots = Enumerable.Range(0, 8).ToArray();
@@ -41,7 +41,7 @@ namespace Simulant.Content.U7b.Presets
         }
 
         protected sealed override void BuildTimeline(SimTimeline timeline)
-            => timeline.At(0, () => PrepareParty(PrepareActors), "準備絕妖星 P5 小隊");
+            => timeline.At(0, () => PrepareParty(PrepareActors), $"準備{Scene.DutyName} P5 小隊");
 
         private void PrepareActors()
         {
@@ -69,9 +69,9 @@ namespace Simulant.Content.U7b.Presets
             {
                 if (!_failed)
                     VfxManager.ShowLockOn(Scene.Party[Self].Address, "m0489trg_a0c");
-                _host.LogSim($"［絕妖星］{_preset.Name}練習完成。");
+                _host.LogSim($"［{Scene.DutyName}］{_preset.Name}練習完成。");
             }, "完成練習");
-            timeline.At(at + 3, FinishTimeline, "回收絕妖星 P5 模擬實體與場地");
+            timeline.At(at + 3, FinishTimeline, $"回收{Scene.DutyName} P5 模擬實體與場地");
         }
 
         internal void Move(int slot, Vector2 position, double arrive, double hold, float tolerance = 0.24f, bool urgent = false)

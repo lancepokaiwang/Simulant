@@ -1,7 +1,7 @@
 namespace Simulant.Content.U7a.Data
 {
     /// <summary>
-    /// 絕伊甸 P2 完整流程的時間表（繁中服分支新增）。單位為秒；各值的零點在各自的註解寫明。
+    /// 絕 光暗未來殲滅戰 P2 完整流程的時間表（繁中服分支新增）。單位為秒；各值的零點在各自的註解寫明。
     /// 來源：〔FF Logs〕9 場公開通關紀錄的事件時間（取中位數）。修改數值時請同步更新 Simulant.Tests 的對照測試。
     /// </summary>
     internal static class P2Schedule

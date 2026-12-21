@@ -13,7 +13,7 @@ using System.Numerics;
 
 namespace Simulant.Content.U7a.Presets
 {
-    // 依輸出扣血與整場串接的輔助（繁中服分支新增，2026-12-12）。規則同極永恆黑暗，數值見 Data/FruDamageShare.cs。
+    // 依輸出扣血與整場串接的輔助（繁中服分支新增，2026-12-12）。規則同極 永恆黑暗殲滅戰，數值見 Data/FruDamageShare.cs。
     internal abstract partial class U7aPreset
     {
         /// <summary>依輸出扣血。由最上層的預設（各「完整」預設或全程）決定，串接的子段落跟著最上層。</summary>

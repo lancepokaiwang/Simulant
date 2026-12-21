@@ -37,7 +37,7 @@ namespace Simulant
         public bool GenerateActLogs { get; set; }
         /// <summary>把執行日誌另外寫進 .log 檔（繁中服分支新增）。</summary>
         public bool WriteLogFile { get; set; } = true;
-        /// <summary>絕伊甸的失誤懲罰：開啟時失誤者陣亡或附加刻印、傷害降低，模擬繼續；關閉時恢復原作者的行為（繁中服分支新增）。</summary>
+        /// <summary>絕 光暗未來殲滅戰的失誤懲罰：開啟時失誤者陣亡或附加刻印、傷害降低，模擬繼續；關閉時恢復原作者的行為（繁中服分支新增）。</summary>
         public bool DeathOnFailure { get; set; } = true;
         public bool DeveloperMode { get; set; }
         public string FfxivPath { get; set; } = string.Empty;

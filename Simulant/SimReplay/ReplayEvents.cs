@@ -60,7 +60,7 @@ namespace Simulant.SimReplay
                     events.Add(new ReplayEvent { T = limitBreak.T, Kind = ReplayEventKind.LimitBreak, LimitBreak = limitBreak });
             }
 
-            // 繁中服分支（2026-12-19，絕亞 P4 靜止命令）：練習者本人的出手紀錄，重播時寫回出手紀錄，預設判定練習者那一格時查到的和當時一樣。
+            // 繁中服分支（2026-12-19，絕 亞歷山大殲滅戰 P4 靜止命令）：練習者本人的出手紀錄，重播時寫回出手紀錄，預設判定練習者那一格時查到的和當時一樣。
             // 示範模式的紀錄本人只旁觀，不會寫這種行；保險起見也不取，旁觀者的動作不能算成練習者出手。
             if (!demo)
                 foreach (var local in record.LocalActions)

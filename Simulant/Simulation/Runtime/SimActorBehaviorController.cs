@@ -29,7 +29,7 @@ namespace Simulant.Simulation.Runtime
             /// <summary>這位隊員自己的攻擊目標（繁中服分支新增）；null 時用共同目標。</summary>
             public SimActor Target;
             /// <summary>
-            /// 繁中服分支（2026-12-19）新增：停手時段（見 HoldStill；絕亞 P4 靜止命令要隊員完全不動）。
+            /// 繁中服分支（2026-12-19）新增：停手時段（見 HoldStill；絕 亞歷山大殲滅戰 P4 靜止命令要隊員完全不動）。
             /// 預設 None，任何時刻都不生效，行為與原本相同。
             /// </summary>
             public BehaviorQuietWindow Quiet = BehaviorQuietWindow.None;
@@ -179,7 +179,7 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>
-        /// 繁中服分支（2026-12-19）新增（絕亞 P4 行動／靜止命令：〔攻略〕靜止命令判定那一刻不能移動、轉身、用技能）：
+        /// 繁中服分支（2026-12-19）新增（絕 亞歷山大殲滅戰 P4 行動／靜止命令：〔攻略〕靜止命令判定那一刻不能移動、轉身、用技能）：
         /// 讓隊員在 [from, until]（會話絕對秒數）停手，到 until 自動恢復。從呼叫起到 until 不轉向目標、不閒晃、不回近戰，
         /// 呼叫時已經在走的回近戰與閒晃也取消（不然可能一路走進時段）；自動攻擊不開始會碰到時段的技能（讀條秒數加出招動作，見 BehaviorQuietWindow）。
         /// 不打斷已經在讀的條、不換目標、不取消機制走位（MoveForMechanic 等計畫照常走），重播驅動的角色也一樣不出手。
@@ -378,7 +378,7 @@ namespace Simulant.Simulation.Runtime
                 return;
             }
 
-            // 繁中服分支（2026-12-19）：停手時段（HoldStill，絕亞 P4 靜止命令）內不回近戰、不轉向目標、不閒晃；
+            // 繁中服分支（2026-12-19）：停手時段（HoldStill，絕 亞歷山大殲滅戰 P4 靜止命令）內不回近戰、不轉向目標、不閒晃；
             // 出手由 UpdateAction 自己判斷，機制走位（UpdateMovement）照常。沒有呼叫 HoldStill 時 quiet 一定是 false，行為與原本相同。
             var quiet = state.Quiet.InEffect(now);
 
@@ -488,7 +488,7 @@ namespace Simulant.Simulation.Runtime
                 castTime = 0;
             }
 
-            // 繁中服分支（2026-12-19）：停手時段（HoldStill，絕亞 P4 靜止命令）快到或正在進行時，不開始會碰到時段的技能
+            // 繁中服分支（2026-12-19）：停手時段（HoldStill，絕 亞歷山大殲滅戰 P4 靜止命令）快到或正在進行時，不開始會碰到時段的技能
             // （放在讀條秒數定案之後，包含移動中改用瞬發技能的情況；重播驅動的角色也走這裡）。已經在讀的條不打斷。
             if (state.Quiet.TryGetBlockingSegment(now, castTime, out var quietFrom, out var quietUntil))
             {
@@ -536,7 +536,7 @@ namespace Simulant.Simulation.Runtime
             {
                 Destination = position,
                 HoldUntil = now,
-                // 繁中服分支（2026-12-19）：標記為閒晃，HoldStill 呼叫時可以取消（絕亞 P4 靜止命令）。
+                // 繁中服分支（2026-12-19）：標記為閒晃，HoldStill 呼叫時可以取消（絕 亞歷山大殲滅戰 P4 靜止命令）。
                 Idle = true
             };
             // 繁中服分支新增：目的地在可走動的範圍之外時，這一次不走動。

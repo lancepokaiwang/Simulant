@@ -26,6 +26,15 @@ namespace Simulant.SimReplay
         /// <summary>敵人最後一筆取樣比這個時間還早，就當作已經不在場上（取樣每 0.1 秒一次）。</summary>
         internal const double EnemyPresence = 1.0;
 
+        // 練習者事件從跳轉時間（含）開始播放。先合併更新與移除，再排除由事件播放的新增狀態，
+        // 才不會在同一時刻重新施放時，把前一筆已被取代的狀態還原回來。
+        internal static ReplaySnapshot ForSeek(SimReplayRecord record, double t)
+        {
+            var snapshot = At(record, t);
+            snapshot.Statuses.RemoveAll(s => s.Event.FromPlayerActions && s.Event.T == t);
+            return snapshot;
+        }
+
         internal static ReplaySnapshot At(SimReplayRecord record, double t)
         {
             var snapshot = new ReplaySnapshot { T = t };

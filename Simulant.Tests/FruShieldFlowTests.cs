@@ -6,12 +6,13 @@ using Simulant.Simulation.Incoming;
 using Xunit;
 
 namespace Simulant.Tests {
-  // 受控的 D4 受擊序列。固定正常站位、初始一層、進中央塔，首領減傷僅計牽制。
+  // 受控的非坦克受擊序列。固定正常站位、初始一層、進中央塔，首領減傷僅計牽制。
   public class FruShieldFlowTests {
     private const int Mt = 0, St = 1, H2 = 3, D4 = 7;
     private readonly ShieldLedger ledger = new ShieldLedger();
     private readonly Dictionary<(ushort, uint), double> expires = new Dictionary<(ushort, uint), double>();
-    private static double MaxHp => FruIncomingData.MaxHp[D4];
+    private int recipient = D4;
+    private double MaxHp => FruIncomingData.MaxHp[recipient];
 
     // 使用原計畫選擇施放者與收盾人。角色 ID 以槽位加一代替。
     private void Apply(double at, int[] map, int practice, bool demo) {
@@ -19,16 +20,16 @@ namespace Simulant.Tests {
         if (!FruIncomingData.ShieldSize.TryGetValue(p.Status, out var fallback)) continue;
         var item = new PlanItem(p.At, p.Source, p.Target, p.Status, p.Buster);
         if (!IncomingPlan.Regular(new[] { item }, practice, demo, true).Any()) continue;
-        if (FruIncomingData.P2.StatusTarget(p, map) != D4) continue;
+        if (FruIncomingData.P2.StatusTarget(p, map) != recipient) continue;
         uint source = (uint)(p.Source + 1);
         expires[(p.Status, source)] = at + p.Seconds;
         var size = p.Shield > 0 ? p.Shield : fallback;
-        ledger.Add(D4 + 1, p.Status, source, size * MaxHp / FruIncomingData.MaxHp[IncomingTargetSwap.SupportScaleSlot(p.Target, D4)]);
+        ledger.Add((uint)(recipient + 1), p.Status, source, size * MaxHp / FruIncomingData.MaxHp[IncomingTargetSwap.SupportScaleSlot(p.Target, recipient)]);
       }
     }
 
     private double Remaining(double at)
-      => ledger.Remaining(D4 + 1, (status, source) => expires[(status, source)] > at);
+      => ledger.Remaining((uint)(recipient + 1), (status, source) => expires[(status, source)] > at);
 
     private double Hit(double at, uint action) {
       var ability = FruIncomingData.Abilities[action];
@@ -36,7 +37,7 @@ namespace Simulant.Tests {
       var start = 132.791 + feint.Anchor.Offset;
       var boss = at >= start && at < start + feint.Seconds ? new[] { feint.Status } : null;
       var mitigation = IncomingMath.Mitigate(ability.Kind, null, boss, FruIncomingData.Mitigations);
-      return ledger.Absorb(D4 + 1, ability.NonTank * MaxHp * mitigation.Multiplier,
+      return ledger.Absorb((uint)(recipient + 1), ability.NonTank * MaxHp * mitigation.Multiplier,
         (status, source) => expires[(status, source)] > at, null);
     }
 
@@ -90,37 +91,51 @@ namespace Simulant.Tests {
       Assert.Equal(0.288 * MaxHp, Hit(158.726, 40213), 6);
     }
 
-    // 全程 MT 練習，D4、D1 依序引導。第一錘前滿血，第二錘前的回復溢補。
-    [Fact]
-    public void D4ReplacingMtSurvivesFiveHammersStackAndCenterTower() {
-      var map = IncomingTargetSwap.Pair(new[] { Mt, H2 }, new[] { D4, 4 });
-      Assert.Equal(D4, map[Mt]);
-      Assert.Equal(4, map[H2]);
+    // 全程 MT 練習。按實際點名順序對照，驗證接手紀錄中 MT 的非坦克。
+    // 固定第一錘前滿血，按正常分攤並進中央塔的受擊量驗算，不推論實際站位。
+    public static IEnumerable<object[]> NonTankPairs() {
+      for (int first = 2; first < 8; ++first)
+        for (int second = 2; second < 8; ++second) {
+          if (first == second) continue;
+          int slot = first == H2 ? second : first;
+          yield return new object[] { first, second, slot };
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(NonTankPairs))]
+    public void MtSubstituteSurvivesFiveHammersStackAndCenterTower(int first, int second, int slot) {
+      var map = IncomingTargetSwap.Pair(new[] { Mt, H2 }, new[] { first, second });
+      Assert.Equal(slot, map[Mt]);
+      Assert.Equal(first == slot ? second : first, map[H2]);
+      recipient = slot;
       Apply(137.66, map, Mt, false);
       Apply(139.26, map, Mt, false);
+      Assert.Equal(44292d, Remaining(140.693), 6);
       double hp = MaxHp;
-      void Heal(double from, double until) {
-        foreach (var h in FruIncomingData.P2.Heals.Where(x => x.At >= from && x.At < until)) {
-          int slot = IncomingTargetSwap.MapItem(map, h.Source, h.Target);
-          if (slot != D4) continue;
-          double factor = IncomingPlan.HealFactor(h.Source, Mt, false);
-          int basis = IncomingTargetSwap.SupportScaleSlot(h.Target, slot);
-          hp = Math.Min(MaxHp, hp + Math.Round(h.Amount * factor * MaxHp / FruIncomingData.MaxHp[basis]));
+      double last = 140.693;
+      void Resolve(double at, uint action) {
+        foreach (var heal in FruIncomingData.P2.Heals.Where(h => h.At > last && h.At < at).OrderBy(h => h.At)) {
+          if (IncomingTargetSwap.MapItem(map, heal.Source, heal.Target) != slot) continue;
+          double factor = IncomingPlan.HealFactor(heal.Source, Mt, false);
+          int basis = IncomingTargetSwap.SupportScaleSlot(heal.Target, slot);
+          hp = Math.Min(MaxHp, hp + Math.Round(heal.Amount * factor * MaxHp / FruIncomingData.MaxHp[basis]));
         }
+        hp -= Math.Round(Hit(at, action));
+        Assert.InRange(hp, 1d, MaxHp);
+        last = at;
       }
-      foreach (double at in new[] { 140.693, 142.246, 143.799 })
-        hp -= Math.Round(Hit(at, 40218));
-      Heal(143.799, 145.352);
-      hp -= Math.Round(Hit(145.352, 40218));
-      hp -= Math.Round(Hit(146.905, 40218));
-      Heal(146.905, 149.703);
+      foreach (double at in new[] { 140.693, 142.246, 143.799, 145.352, 146.905 })
+        Resolve(at, 40218);
       Apply(148.76, map, Mt, false);
       Assert.Equal(0d, Remaining(149.703));
-      hp -= Math.Round(Hit(149.703, 40217));
-      Assert.Equal(17410d, hp);
-      Heal(149.703, 158.726);
-      hp -= Math.Round(Hit(158.726, 40213));
-      Assert.Equal(22798d, hp);
+      Resolve(149.703, 40217);
+      // 以原始事件排程在受控環境中的核對值為準，H2 在兩組都被點時保留自己。
+      var afterBurst = new[] { 0, 0, 33154, 0, 16716, 18824, 16787, 17410 };
+      var afterTower = new[] { 0, 0, 103352, 0, 17786, 27141, 18294, 22798 };
+      Assert.Equal((double)afterBurst[slot], hp);
+      Resolve(158.726, 40213);
+      Assert.Equal((double)afterTower[slot], hp);
     }
 
     [Fact]

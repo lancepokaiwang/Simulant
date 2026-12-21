@@ -12,16 +12,16 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.U5a
 {
     /// <summary>
-    /// 絕亞依使用者記錄檔重現用的場景資料與演出（繁中服分支新增，2026-12-16）。
+    /// 絕 亞歷山大殲滅戰依使用者記錄檔重現用的場景資料與演出（繁中服分支新增，2026-12-16）。
     /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔（區域 887）：實體編號、血量、場標、副本控制器、臺詞編號都取自那份記錄。
     /// </summary>
     public sealed partial class Scene
     {
         internal const int TerritoryId = 887;
-        /// <summary>〔記錄檔〕絕亞的副本控制器編號（33 行的 80037586）。不在這個副本裡時不送副本控制器的指令。</summary>
+        /// <summary>〔記錄檔〕絕 亞歷山大殲滅戰的副本控制器編號（33 行的 80037586）。不在這個副本裡時不送副本控制器的指令。</summary>
         internal const uint DirectorId = 0x80037586;
         internal static readonly Vector2 Center = new Vector2(100, 100);
-        /// <summary>不用的實體停在場外遠處（同絕伊甸 Scene.ParkedPosition 的做法）。</summary>
+        /// <summary>不用的實體停在場外遠處（同絕 光暗未來殲滅戰 Scene.ParkedPosition 的做法）。</summary>
         internal static readonly Vector2 ParkedPosition = Center + new Vector2(0, -300);
 
         /// <summary>
@@ -66,9 +66,9 @@ namespace Simulant.Content.U5a
 
         /// <summary>
         /// 顯示首領臺詞的對話框（只有文字；實戰也沒有配音）。row 是 InstanceContentTextData 的列（24000～24018），
-        /// speaker 是說話者的實體（可為 null）。不在絕亞時不顯示。
-        /// 繁中服分支（2026-12-19）：原本照絕伊甸送 DirectorUpdate 0x80000027，但那是讀副本控制器的臺詞表
-        /// （ContentDirectorBattleTalk），絕亞（InstanceContent 30086）的對應列是 0、沒有內容，遊戲什麼都不顯示
+        /// speaker 是說話者的實體（可為 null）。不在絕 亞歷山大殲滅戰時不顯示。
+        /// 繁中服分支（2026-12-19）：原本照絕 光暗未來殲滅戰送 DirectorUpdate 0x80000027，但那是讀副本控制器的臺詞表
+        /// （ContentDirectorBattleTalk），絕 亞歷山大殲滅戰（InstanceContent 30086）的對應列是 0、沒有內容，遊戲什麼都不顯示
         /// （使用者回報完全沒有字幕）。實戰是伺服器送 BattleTalk2 封包，這裡改用遊戲的對話框函式顯示同一段文字。
         /// 〔記錄檔〕267 行（BattleTalk2）的後四個參數是 0、2、0、0。
         /// 繁中服分支（2026-12-19）：使用者回報倒數的對話框太久。顯示秒數照記錄檔逐列決定（倒數 5～1 秒各 1 秒、其他 4 秒），
@@ -120,7 +120,7 @@ namespace Simulant.Content.U5a
             EntityManager.SpawnNetworkBNpc(spec, ready);
         }
 
-        /// <summary>設定開場仇恨（MT 第一、ST 第二），首領選中 MT。KeepEnmity 開著而且首領已有仇恨表時沿用（同絕伊甸）。</summary>
+        /// <summary>設定開場仇恨（MT 第一、ST 第二），首領選中 MT。KeepEnmity 開著而且首領已有仇恨表時沿用（同絕 光暗未來殲滅戰）。</summary>
         internal void SetTankTarget(SimActor boss)
         {
             if (KeepEnmity && EntityManager.HasPartyEnmity(boss))
@@ -152,7 +152,7 @@ namespace Simulant.Content.U5a
             actor.ExecuteActionEffect(action, actor, heading, hitTargets);
         }
 
-        /// <summary>倒下的演出（同絕伊甸 Scene.PlayDeath）：血量歸零、播死亡動作、設成死亡狀態。</summary>
+        /// <summary>倒下的演出（同絕 光暗未來殲滅戰 Scene.PlayDeath）：血量歸零、播死亡動作、設成死亡狀態。</summary>
         internal static void PlayDeath(SimActor actor)
         {
             if (actor == null || !actor.IsActive)

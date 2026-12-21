@@ -1,4 +1,4 @@
-# 絕伊甸 P1、P2 仇恨接續與首領空檔 實作計畫
+# 絕 光暗未來殲滅戰 P1、P2 仇恨接續與首領空檔 實作計畫
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -59,7 +59,7 @@
 - Modify: `Simulant/Simulation/Runtime/SimEntityManager.cs`（`GetPartyEnmityOrder` 旁）
 - Modify: `Simulant/Content/U7a/Scene.cs`（`SetTankTarget`，約 259 行）
 - Modify: `Simulant/Content/U7a/Presets/P1Full.cs`（`BeforeMainTimeline` 開頭）、`P2Full.cs`（`BeforeMainTimeline` 開頭；沒有就新增覆寫）
-- Docs: `docs/開發說明/03-撰寫預設.md`、`docs/使用說明/03-絕伊甸.md`（共通事項）
+- Docs: `docs/開發說明/03-撰寫預設.md`、`docs/使用說明/03-絕 光暗未來殲滅戰.md`（共通事項）
 
 **Interfaces:**
 - Produces: `internal bool SimEntityManager.HasPartyEnmity(SimActor target)`；`internal bool Scene.KeepEnmity { get; set; }`（預設 false；`Scene` 每輪新建，不會殘留）。
@@ -69,14 +69,14 @@
 - [ ] **Step 3: 開啟開關**：`P1完整.BeforeMainTimeline`、`P2完整.BeforeMainTimeline` 第一行 `Scene.KeepEnmity = true;`（全程串接時也會經過這兩處）。
 - [ ] **Step 4: 建置與測試**：執行建置與測試指令。Expected：0 錯誤、0 警告、測試全過。
 - [ ] **Step 5: 文件**：開發說明 03 新增「仇恨接續」一節（開關、判斷、哪些段落受影響：P13 與 P20～P24、為何不改原作者預設）；使用說明 03 共通事項加一條「同一首領期間仇恨接續，換階段才重新開始」。
-- [ ] **Step 6: 提交**：`git commit -m "絕伊甸 P1、P2：同一首領期間仇恨接續，不再於罪壤斷與 P2 各段開場重設"`。
+- [ ] **Step 6: 提交**：`git commit -m "絕 光暗未來殲滅戰 P1、P2：同一首領期間仇恨接續，不再於罪壤斷與 P2 各段開場重設"`。
 
 ### Task 2: P1 兩次連鎖爆印銘刻的處理方式
 
 **Files:**
 - Modify: `Simulant/Content/U7a/Presets/P10CyclonicBreak.cs`、`P15Explosion.cs`、`P1Full.cs`、`FullRun.cs`、`FruStrategy.cs`
 - Modify: `Simulant/Simulation/SimPresetBase.cs`（`SimOptionAttribute` 旁、`LoadSavedOptions`；舊重播檔相容）
-- Docs: `docs/使用說明/03-絕伊甸.md`（第 17、85、124、134、487 行附近）、`docs/使用說明/07-重播.md`、`docs/開發說明/03-撰寫預設.md`（第 72～74 行）、`docs/開發說明/06-重播-播放.md`
+- Docs: `docs/使用說明/03-絕 光暗未來殲滅戰.md`（第 17、85、124、134、487 行附近）、`docs/使用說明/07-重播.md`、`docs/開發說明/03-撰寫預設.md`（第 72～74 行）、`docs/開發說明/06-重播-播放.md`
 
 **Interfaces:**
 - Produces（`P10CyclonicBreak.cs`，命名空間 `Simulant.Content.U7a.Presets`）：
@@ -96,13 +96,13 @@
   - OV 行（`ApplyRecordedOptionValues`）已經會依名稱設定任何可寫屬性，不用改。O 行：`LoadSavedOptions` 在重播分支、`LoadOptionsFrom(AllOptions)` **之後**，把紀錄裡不是任何選項 `PropertyName`、且本預設有同名 `ReplayLegacyOption` 屬性的值，用和 `ApplyRecordedOptionValues` 相同的轉換設定，並 `LogSim("重播：舊版選項 {名稱} = {值}（紀錄當時的值）")`。註解標繁中服分支（模擬重播）。
 - [ ] **Step 5: 建置與測試**。Expected：0 錯誤、0 警告、測試全過；`grep -rn "TankSwapOption\|PowderMarkTankSwap" Simulant` 沒有結果。
 - [ ] **Step 6: 文件**：使用說明把「連鎖爆印銘刻讀條中換 T」改成兩個選項，說明介面上存下的舊勾選不沿用（預設兩次都換，同舊預設），並列出仇恨接續後各組合由誰拿首領（兩次都換：MT→ST→MT；第一次換第二次不換：ST 拿到 P1 結束；第一次不換第二次換：MT→ST；兩次都不換：MT 全程）；使用說明 07 加一句舊重播檔的勾選會照當時的值播放；開發說明 03 第 72～74 行、開發說明 06 記相容屬性的做法。
-- [ ] **Step 7: 提交**：`git commit -m "絕伊甸 P1：兩次連鎖爆印銘刻各自選換 T 或不換"`。
+- [ ] **Step 7: 提交**：`git commit -m "絕 光暗未來殲滅戰 P1：兩次連鎖爆印銘刻各自選換 T 或不換"`。
 
 ### Task 3: P2 四劍斬選項與 MT 拿回冰巫女
 
 **Files:**
 - Modify: `Simulant/Content/U7a/Presets/U7aPreset.cs`（`SwapTanksDuringCast` 旁）、`P2Full.cs`
-- Docs: `docs/使用說明/03-絕伊甸.md`（P2 完整、全程）、`docs/開發說明/03-撰寫預設.md`
+- Docs: `docs/使用說明/03-絕 光暗未來殲滅戰.md`（P2 完整、全程）、`docs/開發說明/03-撰寫預設.md`
 
 **Interfaces:**
 - Consumes: `QuadrupleSlapHandling`（`P20QuadrupleSlap.cs`）、`FruStrategy.SlapHandling`。
@@ -113,14 +113,14 @@
 - [ ] **Step 3: 拿回**：`P2Full` 新增常數 `private const double TakeBackAt = DiamondDustAt + 52.409;`，註解：神聖射線開始讀條（`P21钻石星尘.AddRay` 的 52.409）；〔FF Logs〕5 場在 P2 +77.8～82.9 秒挑釁，取讀條開始是〔自訂〕，不模擬退避〔自訂〕。`BuildExercise` 在處理方式為 `TankSwap` 時排 `timeline.At(TakeBackAt, () => ProvokeBack(Scene.Shiva, 0, "換 T 後輪到你挑釁拿回冰巫女。"), "MT 挑釁拿回冰巫女")`。
 - [ ] **Step 4: 建置與測試**。Expected：0 錯誤、0 警告、測試全過。
 - [ ] **Step 5: 文件**：使用說明 P2 完整加選項與拿回時機、沒拿回的後果（冰巫女由 ST 拿著，鏡中奇遇會跟著 ST）；全程段落補充；開發說明記 `ProvokeBack`。
-- [ ] **Step 6: 提交**：`git commit -m "絕伊甸 P2 完整：四劍斬處理方式選項，換 T 後神聖射線讀條時 MT 拿回冰巫女"`。
+- [ ] **Step 6: 提交**：`git commit -m "絕 光暗未來殲滅戰 P2 完整：四劍斬處理方式選項，換 T 後神聖射線讀條時 MT 拿回冰巫女"`。
 
 ### Task 4: 只有練習者拿著仇恨時首領才拉得動
 
 **Files:**
 - Modify: `Simulant/Simulation/Runtime/SimActorBehaviorController.Enmity.cs`、`Simulant/Simulation/Runtime/SimActor.cs`（`FollowTopEnmity` 旁）
 - Modify: `Simulant/Content/U7a/Presets/U7aPreset.Damage.cs`（`FollowTank`）
-- Docs: `docs/開發說明/03-撰寫預設.md`、`docs/使用說明/03-絕伊甸.md`（首領位置與跟隨一仇）
+- Docs: `docs/開發說明/03-撰寫預設.md`、`docs/使用說明/03-絕 光暗未來殲滅戰.md`（首領位置與跟隨一仇）
 
 **Interfaces:**
 - Produces:
@@ -177,7 +177,7 @@ public void Movable_windows_start_on_an_auto_attack_and_end_on_the_next_action()
 - [ ] **Step 6: 其他段落**：`P10旋风破.SwapTanks`、`P15踩塔` 換 T 節點裡的 `if (!Embedded) FollowTank(Boss)` 改成 `TurnToTank`（單獨練一段沒有空檔，設計文件第四節）；`P2Full` 冰巫女可選中（約 170 行）與 `LightRampantAt + 44.6` 兩處改成 `TurnToTank`，並在 `P2Full` 檔頭註解寫 P2 的空檔：〔FF Logs〕9 場只有鏡中奇遇兩次拉怪（+97.9～101.4、+110～116.2），由 `P22镜中奇遇` 原本的設定處理。
 - [ ] **Step 7: 建置與測試**。Expected：0 錯誤、0 警告、測試全過；`grep -n "FollowTank" Simulant/Content/U7a/Presets/P1Full.cs` 只剩空檔的節點；P10、P15、P2Full 沒有 `FollowTank`。
 - [ ] **Step 8: 文件**：使用說明「首領位置與跟隨一仇」表格的 P1、P2 列改寫（空檔時段、和實戰不同處：清單只收紀錄裡真的移動過的時段〔推論：首領一招接一招〕；空檔內模擬隊員拿著時只轉向）。
-- [ ] **Step 9: 提交**：`git commit -m "絕伊甸 P1、P2：首領只在紀錄裡有空檔的時段移動"`。
+- [ ] **Step 9: 提交**：`git commit -m "絕 光暗未來殲滅戰 P1、P2：首領只在紀錄裡有空檔的時段移動"`。
 
 ### Task 6: 樂園絕技結算與消失的時間
 
@@ -203,7 +203,7 @@ public void The_boss_resolves_and_vanishes_at_the_fflogs_time()
 - [ ] **Step 3: 資料與預設**：`ResolveAt` 註解〔FF Logs〕9 場讀條開始到結算 3.96～4.00 秒（中位數 3.97），同一刻無法選中（3 場查過）。`P11UtopianSky.BuildExercise` 的「樂園絕技讀條結算」（原 `CastDuration + 0.3`）與「絕命戰士消失」（原 `CastDuration + 0.5`）都改到 `ResolveAt`，結算節點在前；讀條條 `CastDuration - 0.3f` 與其他時間不變。
 - [ ] **Step 4: 跑測試確認通過**。Expected：PASS。
 - [ ] **Step 5: 建置與完整測試**。Expected：0 錯誤、0 警告、測試全過。
-- [ ] **Step 6: 提交**：`git commit -m "絕伊甸 P1 樂園絕技：照紀錄在讀條開始後 3.97 秒結算，首領同時消失"`。
+- [ ] **Step 6: 提交**：`git commit -m "絕 光暗未來殲滅戰 P1 樂園絕技：照紀錄在讀條開始後 3.97 秒結算，首領同時消失"`。
 
 ### Task 7: 南邊排隊不整齊
 
@@ -211,7 +211,7 @@ public void The_boss_resolves_and_vanishes_at_the_fflogs_time()
 - Create: `Simulant/Content/U7a/Data/SouthQueueData.cs`
 - Modify: `Simulant/Content/U7a/Presets/P13罪壤断.cs`、`Simulant.Tests/Simulant.Tests.csproj`（加 `<Compile Include="..\Simulant\Content\U7a\Data\SouthQueueData.cs" Link="Linked\SouthQueueData.cs" />`）
 - Test: `Simulant.Tests/SouthQueueDataTests.cs`
-- Docs: `docs/使用說明/03-絕伊甸.md`（P1-3 罪壤斷）
+- Docs: `docs/使用說明/03-絕 光暗未來殲滅戰.md`（P1-3 罪壤斷）
 
 **Interfaces:**
 - Produces（`namespace Simulant.Content.U7a.Data`，`internal static class SouthQueueData`）：
@@ -269,7 +269,7 @@ public void Jitter_draws_exactly_24_numbers()
 - [ ] **Step 5: P13**：`PrepareExercise` **最後**加 `_queueJitter = SouthQueueData.Jitter(Random);`（不論 `SouthQueue` 都抽，放在既有抽籤之後）。`InitialPartyPosition` 的南邊排隊分支改成 `Spot(Center + SouthQueueData.Offset(index) + _queueJitter[index].Offset, 0.2f)`。`BeforeMainTimeline` −3.7 秒那次排隊：南邊排隊時改成逐人 `Move(slot, InitialPartyPosition(slot), FirstLinkAt + _queueJitter[index].Delay, 9, urgent: true)`（`index` 是 `QueuePriority` 裡的位置）；不是南邊排隊時維持 `MoveAll` 原樣。`MoveInLine` 不加偏移。`Move` 本身只動模擬隊員（`IsSimulated`），所以練習者（非示範）不會被移動，示範模式的替身會照偏移站。
 - [ ] **Step 6: 建置與完整測試**。Expected：0 錯誤、0 警告、測試全過。
 - [ ] **Step 7: 文件**：使用說明 P1-3 罪壤斷加一句排隊有隨機偏移（數值、只在排隊、自訂）。
-- [ ] **Step 8: 提交**：`git commit -m "絕伊甸 P1 罪壤斷：南邊排隊加入隨機的前後左右偏移與到位時間差"`。
+- [ ] **Step 8: 提交**：`git commit -m "絕 光暗未來殲滅戰 P1 罪壤斷：南邊排隊加入隨機的前後左右偏移與到位時間差"`。
 
 ### Task 8: 重播從段落開始時還原仇恨
 
@@ -343,7 +343,7 @@ public void Percentages_ignore_references_outside_the_party()
 - [ ] **Step 2: 對照表**：每列「技能（編號）／第幾次／紀錄中位數（範圍）／模擬時間（程式位置）／差」。P1 包含普攻（含 `P13` 的 −3.615、−0.573、22.67）、暴風破、連鎖爆印銘刻×2、跳回場中×2、樂園絕技讀條與結算／消失、本體重新出現、光焰圓光×2、罪壤斷讀條與結算、浮空拘束、衝鋒、燃燒擊、狂暴。P2 包含普攻、四劍斬兩擊、跳躍×3、鏡中顯影、鑽石星塵、天之一擊、神聖射線、鏡中奇遇、鐮踢、強放逐×2、光之失控、光之屋、絕對零度、可選中變化。
 - [ ] **Step 3: 修正**：差超過 0.2 秒、程式在本專案新增的檔案裡的，修正數值並在註解標〔FF Logs〕；在原作者預設（`P21`～`P23`）裡的，**不改**，在表裡標記並列入回報讓使用者決定。改到有對照測試的數值時同步更新測試。
 - [ ] **Step 4: 建置與測試**。Expected：0 錯誤、0 警告、測試全過。
-- [ ] **Step 5: 提交**：`git commit -m "開發說明：絕伊甸 P1、P2 首領出招時間與紀錄對照"`（含修正時一併提交）。
+- [ ] **Step 5: 提交**：`git commit -m "開發說明：絕 光暗未來殲滅戰 P1、P2 首領出招時間與紀錄對照"`（含修正時一併提交）。
 
 ### Task 10: 仇恨接續後的站位與目標檢查
 
@@ -355,7 +355,7 @@ public void Percentages_ignore_references_outside_the_party()
 - [ ] **Step 2: 修改**：前者在本專案新增的檔案裡改成看當下一仇（`GetPartyEnmityOrder().FirstOrDefault()`）；在原作者預設裡的不改，寫明原因（例如鏡中奇遇的 MT 拉怪：選換 T 時任務 3 會讓 MT 拿回，所以仍成立）。
 - [ ] **Step 3: 建置與測試**。Expected：0 錯誤、0 警告、測試全過。
 - [ ] **Step 4: 文件**：開發說明 03 加表格「檔案／位置／判斷（拿首領的人或職能位置）／處理」。
-- [ ] **Step 5: 提交**：`git commit -m "絕伊甸 P1、P2：仇恨接續後依當下一仇調整站位與目標"`。
+- [ ] **Step 5: 提交**：`git commit -m "絕 光暗未來殲滅戰 P1、P2：仇恨接續後依當下一仇調整站位與目標"`。
 
 ### Task 11: 待辦與總檢查
 

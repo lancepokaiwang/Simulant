@@ -1,5 +1,5 @@
-// 繁中服分支新增（2026-12-19）：絕亞首領傷害的假隊友配置。資料由 tools/fflogs/gen_tea_incoming.py 產生到 TeaIncomingData.cs。
-// 階段資料的型別沿用絕伊甸的 IncomingPhase／IncomingAbility／PlannedStatus 等（Simulant.Content.U7a.Data）。
+// 繁中服分支新增（2026-12-19）：絕 亞歷山大殲滅戰首領傷害的假隊友配置。資料由 tools/fflogs/gen_tea_incoming.py 產生到 TeaIncomingData.cs。
+// 階段資料的型別沿用絕 光暗未來殲滅戰的 IncomingPhase／IncomingAbility／PlannedStatus 等（Simulant.Content.U7a.Data）。
 // 位置的編號：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4。
 // 繁中服分支（2026-12-19）：首領傷害延伸到 P2～P4，配置多了 P2、P3、P4 三段（設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md）。
 // 繁中服分支（2026-12-20，整合）：出招前的血量（TeaHpCheckpoint，見 TeaIncomingData.HpCheckpoints）。

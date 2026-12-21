@@ -1,4 +1,4 @@
-// 繁中服分支新增（2026-12-20）：絕亞首領傷害的保底與責任（TeaIncomingDuty）放進離線存活推算（TeaIncomingSurvival.SimulatePractice）的測試。
+// 繁中服分支新增（2026-12-20）：絕 亞歷山大殲滅戰首領傷害的保底與責任（TeaIncomingDuty）放進離線存活推算（TeaIncomingSurvival.SimulatePractice）的測試。
 // 使用者 2026-12-20 決定：保底只擋模擬或資料的誤差；練習者沒補血、沒減傷、沒進分攤時，模擬隊員照樣會死。兩個方向都要驗：
 // 照做時沒有人死、沒有保底、責任帳不偏；不補血（或什麼都不做）時真的有人死，而且判成練習者的責任、不保底。
 using Simulant.Content.U5a.Data;

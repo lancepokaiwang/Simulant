@@ -1,4 +1,4 @@
-// 繁中服分支新增（2026-12-19）：絕亞首領傷害（P1）的選項與段落的純邏輯（不依賴遊戲，單元測試直接連結這個檔）。
+// 繁中服分支新增（2026-12-19）：絕 亞歷山大殲滅戰首領傷害（P1）的選項與段落的純邏輯（不依賴遊戲，單元測試直接連結這個檔）。
 // 「假隊友配置」選項的文字、配置的挑選、P1 兩段（P1A／P1B）的選擇與起點之前的計畫要略過多少秒。
 // 設計見 docs/superpowers/specs/2026-12-19-tea-incoming-p1-design.md。
 // 繁中服分支（2026-12-19）：延伸到 P2～P4（docs/superpowers/specs/2026-12-19-tea-incoming-p2-p4-design.md）。段落多了 P2、P3、P4，
@@ -32,8 +32,8 @@ namespace Simulant.Content.U5a.Data
     }
 
     /// <summary>
-    /// 絕亞首領傷害的段落：P1A 開怪 → 限制器減檔（零點＝開怪），P1B 限制器減檔 → P2（零點＝限制器減檔第一個點名，P1 時間 <see cref="TeaP1Data.LimitCutAt"/>），
-    /// P2、P3、P4 各是一整個階段（零點＝該階段預設的零點）。各段各自數出招、各自綁定計畫（同絕伊甸的階段，見 TeaLineup）。
+    /// 絕 亞歷山大殲滅戰首領傷害的段落：P1A 開怪 → 限制器減檔（零點＝開怪），P1B 限制器減檔 → P2（零點＝限制器減檔第一個點名，P1 時間 <see cref="TeaP1Data.LimitCutAt"/>），
+    /// P2、P3、P4 各是一整個階段（零點＝該階段預設的零點）。各段各自數出招、各自綁定計畫（同絕 光暗未來殲滅戰的階段，見 TeaLineup）。
     /// </summary>
     internal enum TeaIncomingSegment
     {
@@ -158,7 +158,7 @@ namespace Simulant.Content.U5a.Data
         /// <summary>
         /// 從段落中途開始（「從哪裡開始」選了後面的段落，起點 p1Start）時，這一段計畫裡起點之前要略過的秒數（段落的時間）。
         /// p1Start 是呼叫者的時間軸秒數：P1A、P1B 是 P1 時間，P2～P4 是該階段的時間（零點 0，所以略過的秒數就是起點）。
-        /// 這些機制不會發生，計畫裡在那之前的減傷、治療也不放，否則會在開始那一刻一次全部放出來（同絕伊甸重播接續的 SeekCut）。〔自訂〕
+        /// 這些機制不會發生，計畫裡在那之前的減傷、治療也不放，否則會在開始那一刻一次全部放出來（同絕 光暗未來殲滅戰重播接續的 SeekCut）。〔自訂〕
         /// </summary>
         internal static double Cut(TeaIncomingSegment segment, double p1Start)
             => Math.Max(0, p1Start - SegmentZero(segment));
@@ -291,7 +291,7 @@ namespace Simulant.Content.U5a.Data
         }
 
         /// <summary>
-        /// 出招前補 slot 的假補師：MT、H1、D1、D3（位置 0、2、4、6）由 H1（2）補，ST、H2、D2、D4 由 H2（3）補〔自訂，同絕伊甸的兩組〕。
+        /// 出招前補 slot 的假補師：MT、H1、D1、D3（位置 0、2、4、6）由 H1（2）補，ST、H2、D2、D4 由 H2（3）補〔自訂，同絕 光暗未來殲滅戰的兩組〕。
         /// 這位補師陣亡、或是練習者本人（不是示範模式，IncomingTopUp.Acts）時不補：你練補師時，你那一組要自己補。
         /// </summary>
         internal static int HpCheckpointHealer(int slot) => slot % 2 == 0 ? 2 : 3;

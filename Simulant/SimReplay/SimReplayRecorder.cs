@@ -146,7 +146,7 @@ namespace Simulant.SimReplay
         }
 
         /// <summary>
-        /// 繁中服分支（2026-12-19）新增（絕亞 P4 靜止命令）：練習者本人的一筆出手紀錄（瞬發、普攻，或已經結束的整段讀條）。
+        /// 繁中服分支（2026-12-19）新增（絕 亞歷山大殲滅戰 P4 靜止命令）：練習者本人的一筆出手紀錄（瞬發、普攻，或已經結束的整段讀條）。
         /// 時間沿用出手紀錄的時間（副本排程器的秒數，和這個記錄器的時鐘相同）。可在任一執行緒呼叫。
         /// </summary>
         internal void LocalPlayerAction(LocalPlayerActionRecord record)

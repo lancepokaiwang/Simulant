@@ -9,7 +9,7 @@ using static Simulant.Content.U5a.Data.TeaP2Data;
 namespace Simulant.Tests
 {
     /// <summary>
-    /// 絕亞 P2 的規則與模擬隊員的站位（繁中服分支新增，2026-12-16）。
+    /// 絕 亞歷山大殲滅戰 P2 的規則與模擬隊員的站位（繁中服分支新增，2026-12-16）。
     /// 〔記錄檔〕的座標與結果取自使用者 2026-12-15 繁中服 ACT 記錄檔（第 3、4、6 次）；隊員只用職能稱呼。
     /// </summary>
     public class TeaP2DataTests
