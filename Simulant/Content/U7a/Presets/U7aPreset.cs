@@ -711,7 +711,7 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         internal override IEnumerable<string> RootGovernedOptions => new[] { nameof(DamageMode), nameof(Food), nameof(IncomingMode) };
 
-        private void Kill(IEnumerable<int> slots)
+        internal void Kill(IEnumerable<int> slots)
         {
             foreach (var slot in slots)
             {
@@ -807,10 +807,25 @@ namespace Simulant.Content.U7a.Presets
             Scene.Party[slot].SetStatus(id, duration, param, source);
         }
 
+        // 大爆炸、曝露光都是全場處罰。踩滿但帶易傷等其他錯誤仍交給原判定。
+        internal void ReportTowerFailure(MechanicError error, MechanicResult result, SimActor source)
+        {
+            if (!DeathOnFailure || !FruFailureRules.TowerExplodes(result.MinimumPlayers, result.Participants.Count))
+            {
+                Report(error, result);
+                return;
+            }
+
+            Report(error);
+            result.FailureReported = true;
+            result.ContinueAfterFatal = true;
+            ApplyDamageDown(result.Snapshot.Members.Select(member => member.Slot).Where(IsAlive), source);
+        }
+
         protected void ApplyDamageDown(IEnumerable<int> hit, SimActor source)
         {
             foreach (var slot in hit)
-                RefreshStatus(slot, DamageDown, 180, source, 0xA6);
+                RefreshStatus(slot, DamageDown, FruFailureRules.PenaltySeconds, source, 0xA6);
         }
 
         /// <summary>

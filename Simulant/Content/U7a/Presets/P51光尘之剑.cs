@@ -299,7 +299,12 @@ namespace Simulant.Content.U7a.Presets
                     Heading = heading,
                     MaxPlayers = 0,
                     FailureSeverity = MechanicFailureSeverity.Warning,
-                    Visual = result => helper.ExecuteActionEffect(action, helper, heading, result.HitActors, 8, 2.1f),
+                    Visual = result =>
+                    {
+                        helper.ExecuteActionEffect(action, helper, heading, result.HitActors, 8, 2.1f);
+                        if (DeathOnFailure)
+                            _preset.RefreshStatus(result, Data.FruFailureRules.WaveResistance(action), Data.FruFailureRules.ResistanceSeconds, helper);
+                    },
                     Failed = result => _preset.Report(result.DescribeFailure(name, Array.Empty<int>())
                         .WithAttribution(result.Participants.Select(member => member.Slot)), result)
                 });
@@ -549,7 +554,7 @@ namespace Simulant.Content.U7a.Presets
                             helper.ExecuteActionEffect(StackActions[side], member.Actor, heading, result.HitActors, 8, 2.1f);
                             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕死亡輪迴（分攤1）40311、（分攤2）40312（資料 38.24／151.45／242.38 秒），各四人。
                             _preset.IncomingHit(StackActions[side], result.HitActors);
-                            _preset.RefreshStatus(result, StatusId.魔法受伤加重, 1, helper);
+                            _preset.RefreshStatus(result, StatusId.魔法受伤加重, Data.FruFailureRules.SplitVulnerabilitySeconds, helper);
                         },
                         Failed = result => _preset.Report(result.DescribeFailure(name, expected, member.Slot), result)
                     });

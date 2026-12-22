@@ -416,14 +416,27 @@ namespace Simulant.Content.U7a.Presets
                 if (Gaze(i))
                 {
                     ClearStatus(i, StatusId.延迟咏唱暗影之眼);
+                    var victims = Array.Empty<int>();
                     var gaze = new AreaMechanic(Roles[i] + "的暗影之眼", ActionArea.Circle(100), centerSlot: target)
                     {
-                        Visual = result => Scene.TargetEffect(ActionId.暗影之眼, target, result.HitActors),
-                        Check = members => members.Any(p => p.Slot != target && FacingGaze(p.Actor, p.Position, Scene.Party[target].JudgementPosition))
-                            ? "面前 90° 範圍記憶體在石化源。" : null,
-                        Failed = result => Report(MechanicError.Rule("暗影之眼", result.Participants.Where(p => p.Slot != target &&
-                            FacingGaze(p.Actor, p.Position, result.Center)).Select(p => p.Slot), result.Reason)
-                            .WithAttribution(result.Participants.Where(p => p.Slot != target && FacingGaze(p.Actor, p.Position, result.Center)).Select(p => p.Slot)), result)
+                        Check = members =>
+                        {
+                            var source = Scene.Party[target].JudgementPosition;
+                            victims = members.Where(m => FruFailureRules.GazeHits(target, m.Slot,
+                                FacingGaze(m.Actor, m.Position, source))).Select(m => m.Slot).ToArray();
+                            return victims.Length == 0 ? null : "結算時面向了暗影之眼。";
+                        },
+                        Visual = result => Scene.TargetEffect(ActionId.暗影之眼, target, victims.Select(slot => Scene.Party[slot])),
+                        Failed = result =>
+                        {
+                            // 100 米是視線檢查範圍。僅面向來源的人中死亡宣告，目前直接結算死亡。
+                            Report(MechanicError.Rule("暗影之眼", victims, result.Reason).WithAttribution(victims));
+                            result.FailureReported = true;
+                            if (!DeathOnFailure)
+                                return;
+                            Kill(victims);
+                            result.ContinueAfterFatal = true;
+                        }
                     };
                     mechanics.Add(gaze);
                 }

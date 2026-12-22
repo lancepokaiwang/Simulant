@@ -423,8 +423,33 @@ namespace Simulant.Content.U7a.Presets
                 else
                     Effect(helper, action, target, result.HitActors);
             };
-            mechanic.Failed = result => Report(result.DescribeFailure(mechanic.Name, expected, target)
-                .WithAttribution(Responsible(result, expected, target), target == Self ? "可能是自身站歪了" : null), result);
+            mechanic.Failed = result =>
+            {
+                Report(result.DescribeFailure(mechanic.Name, expected, target)
+                    .WithAttribution(Responsible(result, expected, target), target == Self ? "可能是自身站歪了" : null), result);
+                // 水晶被擊碎時 ProtectCrystal 會替換此回呼，仍維持致命失敗。
+                if (!U7aPreset.DeathOnFailure || !result.UnderfillPenaltyApplied)
+                    return;
+                result.ContinueAfterFatal = true;
+                if (result.PenaltyDeaths.Count == 0)
+                    return;
+                if (_incomingHost != null)
+                {
+                    _incomingHost.Kill(result.PenaltyDeaths);
+                    return;
+                }
+                foreach (var slot in result.PenaltyDeaths)
+                {
+                    var actor = Scene.Party[slot];
+                    if (!actor.IsActive || actor.Entity.HP == 0)
+                        continue;
+                    actor.TakeDamage(actor.Entity.HP);
+                    Scene.EntityManager.ClearStatusesOnDeath(actor);
+                    _host.LogSim($"{Roles[slot]} 破滅刻印疊至兩層，陣亡。");
+                }
+                if (!Scene.Party.Any(actor => actor.IsActive && actor.Entity.HP != 0))
+                    throw new SimMechanicFailedException("全滅", "全員陣亡。");
+            };
             return ProtectCrystal(mechanic, target);
         }
 
@@ -451,8 +476,20 @@ namespace Simulant.Content.U7a.Presets
                 Heading = heading,
                 MaxPlayers = 0,
                 FailureSeverity = MechanicFailureSeverity.Warning,
-                Failed = result => Report(result.DescribeFailure(name, Array.Empty<int>(), target)
-                        .WithAttribution(result.Participants.Select(m => m.Slot), "自身進入傷害範圍"), result)
+                Failed = result =>
+                {
+                    Report(result.DescribeFailure(name, Array.Empty<int>(), target)
+                        .WithAttribution(result.Participants.Select(m => m.Slot), "自身進入傷害範圍"), result);
+                    if (!U7aPreset.DeathOnFailure)
+                        return;
+                    foreach (var member in result.Participants)
+                    {
+                        if (!member.Actor.IsActive || member.Actor.Entity.HP == 0)
+                            continue;
+                        ClearStatus(member.Slot, StatusId.伤害降低);
+                        member.Actor.SetStatus(StatusId.伤害降低, FruFailureRules.PenaltySeconds, 0xA6, Scene.Oracle);
+                    }
+                }
             };
 
         private void ResolveSand(int wave)

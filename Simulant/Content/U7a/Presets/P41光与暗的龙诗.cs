@@ -301,13 +301,18 @@ namespace Simulant.Content.U7a.Presets
                     Check = members => members.Any(p => !Cycle.Contains(p.Slot)) ? "無連線玩家不應踩塔。" : null,
                     Visual = result =>
                     {
+                        if (result.Participants.Count < TowerPlayers)
+                        {
+                            Scene.GroundEffect(helper, ActionId.曝露光, point, AliveParty);
+                            return;
+                        }
                         Scene.PointEffect(helper, ActionId.侵蚀光, point, hitTargets: result.HitActors);
                         // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕侵蝕光 40213，冰巫女的輔助施放。
                         IncomingHit(ActionId.侵蚀光, result.HitActors, Scene.Shiva);
                     },
-                    Failed = result => Report(result.DescribeFailure("雙人塔", expected)
+                    Failed = result => ReportTowerFailure(result.DescribeFailure("雙人塔", expected)
                         .WithAttribution(expected.Contains(Self) != result.Participants.Any(p => p.Slot == Self)
-                            ? new[] { Self } : Array.Empty<int>()), result)
+                            ? new[] { Self } : Array.Empty<int>()), result, Scene.Shiva)
                 });
             }
             Scene.Run(towers);

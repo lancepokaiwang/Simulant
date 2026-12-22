@@ -307,12 +307,13 @@ namespace Simulant.Content.U7a.Presets
                         var filled = result.Participants.Count >= count;
                         helper.ExecuteActionEffect(TowerAction(count, filled), helper, 0,
                             filled ? result.HitActors : snapshot.Members.Select(member => member.Actor), 8, 0.6f);
-                        // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事：只有踩滿的塔扣血；沒踩滿的大爆炸（火 40132、雷 40136）交給現有的失誤規則。
                         if (filled)
                             IncomingHit(TowerDamageAction(count), result.HitActors);
+                        else if (DeathOnFailure)
+                            IncomingHit(TowerAction(count, false), snapshot.Members.Select(member => member.Actor));
                     }
                 };
-                tower.Failed = result => Report(result.DescribeFailure(name, expected), result);
+                tower.Failed = result => ReportTowerFailure(result.DescribeFailure(name, expected), result, Boss);
                 towers.Add(tower);
             }
             Scene.Run(towers);

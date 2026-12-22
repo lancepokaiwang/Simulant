@@ -783,7 +783,8 @@ namespace Simulant.Content.U7a.Presets
             => _jp ? Center + TowerOffset(tower) * (LightRampantData.JpSoakerViaRadius / OuterTowerRadius) : TowerPosition(tower);
 
         private AreaMechanic ResolveTower(int helperIndex, Vector2 center, int[] expected)
-            => HitArea(expected.Length == 1 ? "外圈光塔" : "中央四人塔", TowerArea, center, 0, result =>
+        {
+            var tower = HitArea(expected.Length == 1 ? "外圈光塔" : "中央四人塔", TowerArea, center, 0, result =>
             {
                 Scene.GroundEffect(helperIndex, ActionId.侵蚀光, center, result.HitActors);
                 // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。外圈六塔與中央四人塔都是侵蝕光（40213）。
@@ -791,10 +792,24 @@ namespace Simulant.Content.U7a.Presets
                 if (result.Participants.Count < expected.Length)
                 {
                     Scene.GroundEffect(helperIndex, ActionId.曝露光, center, Scene.Party);
-                    ApplyDamageDown(PartySlots, Scene.Helpers[helperIndex]);
+                    if (!DeathOnFailure)
+                        ApplyDamageDown(PartySlots, Scene.Helpers[helperIndex]);
                 }
                 GrantStacks(result, Scene.Helpers[helperIndex]);
             }, expected);
+            // 漏塔已觸發曝露光，不能再當作四人分攤疊刻印。
+            var failed = tower.Failed;
+            tower.Failed = result =>
+            {
+                if (DeathOnFailure && result.Participants.Count < expected.Length)
+                    ReportTowerFailure(result.DescribeFailure(tower.Name, expected)
+                        .WithAttribution(expected.Except(result.Participants.Select(m => m.Slot))
+                            .Concat(result.Participants.Select(m => m.Slot).Except(expected))), result, Scene.Helpers[helperIndex]);
+                else
+                    failed(result);
+            };
+            return tower;
+        }
 
         private void GrantStacks(MechanicResult result, SimActor source)
         {

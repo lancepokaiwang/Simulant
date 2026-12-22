@@ -372,7 +372,7 @@ namespace Simulant.Content.U7a.Presets
                         helper.ExecuteActionEffect(filled ? ActionId.爆炸_塔 : ActionId.大爆炸, helper, (float)point.HeadingTo(Center),
                             filled ? result.HitActors : snapshot.Members.Select(member => member.Actor), 8, 2.1f);
                         // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕爆炸（塔）40320，踩塔的兩人（資料 56.77／63.90／174.23／181.27 秒）。
-                        // 沒踩滿的大爆炸 40321 紀錄裡沒有（失敗才會打到），不接。
+                        // 40321 缺扣血樣本，漏塔的全隊傷害降低由 ReportTowerFailure 處理。
                         if (filled)
                             _preset.IncomingHit(ActionId.爆炸_塔, result.HitActors);
                         if (filled)
@@ -382,7 +382,7 @@ namespace Simulant.Content.U7a.Presets
                     {
                         var inside = result.Participants.Any(member => member.Slot == _preset.Self);
                         var selfError = inside ? vulnerable.Contains(_preset.Self) : expected.Contains(_preset.Self);
-                        _preset.Report(result.DescribeFailure(name, expected).WithAttribution(selfError ? new[] { _preset.Self } : Array.Empty<int>()), result);
+                        _preset.ReportTowerFailure(result.DescribeFailure(name, expected).WithAttribution(selfError ? new[] { _preset.Self } : Array.Empty<int>()), result, _scene.Pandora);
                     }
                 };
                 _scene.Run(mechanic);

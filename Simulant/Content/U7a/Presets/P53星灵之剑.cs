@@ -102,7 +102,6 @@ namespace Simulant.Content.U7a.Presets
             private readonly ActionArea _beamArea;
             private readonly int?[] _bait = new int?[2];
             private readonly float[] _beamHeading = new float[2];
-            private readonly double[,] _resistanceUntil = new double[2, 8];
 
             private volatile bool _facingDecided;
 
@@ -234,7 +233,8 @@ namespace Simulant.Content.U7a.Presets
                 var heading = _beamHeading[side];
                 var opposite = _beamHeading[1 - side];
                 var expected = Enumerable.Range(0, 8).Where(slot => Side(round, slot) == side).ToArray();
-                var blocked = Enumerable.Range(0, 8).Where(slot => _preset.Now < _resistanceUntil[side, slot]).ToArray();
+                var blocked = snapshot.Members.Where(member => member.Actor.Entity.HasStatus(ResistanceDown[side]))
+                    .Select(member => member.Slot).ToArray();
                 bool DoubleHit(PartyMemberSnapshot member) => _beamArea.Contains(member.Position, Center, opposite);
 
                 return new AreaMechanic(name, _beamArea, Center)
@@ -261,8 +261,7 @@ namespace Simulant.Content.U7a.Presets
                         if (target.HasValue && result.Participants.Any(member => member.Slot == target))
                         {
                             var slot = target.Value;
-                            _resistanceUntil[side, slot] = _preset.Now + 16.6;
-                            _preset.Scheduler.ScheduleRelativeToNode(0.60, () => _preset.RefreshStatus(slot, ResistanceDown[side], 16, helper), "擋槍者獲得耐性降低");
+                            _preset.Scheduler.ScheduleRelativeToNode(0.60, () => _preset.RefreshStatus(slot, ResistanceDown[side], Data.FruFailureRules.ResistanceSeconds, helper), "擋槍者獲得耐性降低");
                         }
                     },
                     Failed = result =>
@@ -292,7 +291,13 @@ namespace Simulant.Content.U7a.Presets
                         LockedSnapshot = snapshot,
                         MaxPlayers = 0,
                         FailureSeverity = MechanicFailureSeverity.Warning,
-                        Visual = result => helper.ExecuteActionEffect(AftershockActions[side], helper, heading, result.HitActors, 8, 2.1f),
+                        Visual = result =>
+                        {
+                            var action = AftershockActions[side];
+                            helper.ExecuteActionEffect(action, helper, heading, result.HitActors, 8, 2.1f);
+                            if (DeathOnFailure)
+                                _preset.RefreshStatus(result, Data.FruFailureRules.WaveResistance(action), Data.FruFailureRules.ResistanceSeconds, helper);
+                        },
                         Failed = result => _preset.Report(result.DescribeFailure(name, Array.Empty<int>())
                             .WithAttribution(result.Participants.Select(member => member.Slot)), result)
                     };

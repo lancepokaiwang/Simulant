@@ -286,7 +286,7 @@ namespace Simulant.Content.U7a.Presets
                 return;
             try
             {
-                if (!FruIncomingData.Abilities.TryGetValue(abilityId, out var ability))
+                if (!FruIncomingData.Abilities.TryGetValue(abilityId, out var ability) && !FruFailureRules.TryEstimateExplosion(abilityId, out ability))
                 {
                     if (state.UnknownAbilities.TryAdd(abilityId, 0))
                         _host.LogSim(FormattableString.Invariant($"【首領傷害】資料裡沒有技能 {abilityId}（{label}），不扣血。"));
