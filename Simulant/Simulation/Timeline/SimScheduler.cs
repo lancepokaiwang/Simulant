@@ -47,12 +47,43 @@ namespace Simulant.Simulation.Timeline
             };
         }
 
+        private double _guardUntil, _excludedDelay, _observed;
+
+        // 僅用於密集走位段落。按當前節點或下一個待執行節點限制積壓，
+        // 讓長時間停頓不會吃掉兩次判定間的移動時間。所有讀取均在 _gate 內。
+        internal void LimitBacklogUntil(double end)
+        {
+            lock (_gate)
+            {
+                _observed = ClockSecondsLocked();
+                _guardUntil = end;
+            }
+        }
+
+        private double ClockSecondsLocked()
+        {
+            var elapsed = _clock.Elapsed.TotalSeconds - _excludedDelay;
+            if (_guardUntil <= 0)
+                return elapsed;
+
+            var due = _executing ? _currentNodeSeconds : _heap.Count > 0 ? _heap[0].Seconds : double.PositiveInfinity;
+            var limit = Math.Max(_observed, due + 0.125);
+            if (elapsed > limit)
+            {
+                _excludedDelay += elapsed - limit;
+                elapsed = limit;
+            }
+            if (elapsed >= _guardUntil)
+                _guardUntil = 0;
+            return _observed = elapsed;
+        }
+
         public double ElapsedSeconds
         {
             get
             {
                 lock (_gate)
-                    return _clock.Elapsed.TotalSeconds;
+                    return ClockSecondsLocked();
             }
         }
 
@@ -188,7 +219,7 @@ namespace Simulant.Simulation.Timeline
             lock (_gate)
             {
                 ThrowIfStopped();
-                var time = _clock.Elapsed.TotalSeconds + seconds;
+                var time = ClockSecondsLocked() + seconds;
                 SimTimeline.ValidateSeconds(time, nameof(seconds));
                 var node = Enqueue(time, action, name, finishOnMechanicFailure);
                 Monitor.Pulse(_gate);
@@ -206,7 +237,7 @@ namespace Simulant.Simulation.Timeline
             lock (_gate)
             {
                 ThrowIfStopped();
-                var anchor = IsSchedulerThread && _executing ? _currentNodeSeconds : _clock.Elapsed.TotalSeconds;
+                var anchor = IsSchedulerThread && _executing ? _currentNodeSeconds : ClockSecondsLocked();
                 var time = anchor + seconds;
                 SimTimeline.ValidateSeconds(time, nameof(seconds));
                 var node = Enqueue(time, action, name, finishOnMechanicFailure);
@@ -230,7 +261,7 @@ namespace Simulant.Simulation.Timeline
             lock (_gate)
             {
                 ThrowIfStopped();
-                var anchor = (IsSchedulerThread && _executing ? _currentNodeSeconds : _clock.Elapsed.TotalSeconds) + delaySeconds;
+                var anchor = (IsSchedulerThread && _executing ? _currentNodeSeconds : ClockSecondsLocked()) + delaySeconds;
                 SimTimeline.ValidateSeconds(anchor, nameof(delaySeconds));
 
                 foreach (var node in nodes)
@@ -286,7 +317,7 @@ namespace Simulant.Simulation.Timeline
         {
             lock (_gate)
             {
-                _nativePresentationUntil = Math.Max(_nativePresentationUntil, _clock.Elapsed.TotalSeconds + duration);
+                _nativePresentationUntil = Math.Max(_nativePresentationUntil, ClockSecondsLocked() + duration);
                 Monitor.Pulse(_gate);
             }
         }
@@ -404,7 +435,7 @@ namespace Simulant.Simulation.Timeline
                     }
 
                     var dueAt = _heap.Count == 0 ? _nativePresentationUntil : _heap[0].Seconds;
-                    var remaining = dueAt - _clock.Elapsed.TotalSeconds;
+                    var remaining = dueAt - ClockSecondsLocked();
                     if (remaining > 0)
                     {
                         var milliseconds = remaining >= int.MaxValue / 1000.0
@@ -434,6 +465,8 @@ namespace Simulant.Simulation.Timeline
         {
             lock (_gate)
             {
+                if (_guardUntil > 0)
+                    ClockSecondsLocked();
                 _executing = false;
                 Volatile.Write(ref node.State, SimScheduledAction.Completed);
             }
@@ -451,7 +484,7 @@ namespace Simulant.Simulation.Timeline
                 {
                     // 从第一次失败开始计时，期间后续判定仍按原时间运行并报告结果。
                     if (!_failed)
-                        Enqueue(_clock.Elapsed.TotalSeconds + MechanicFailureDelay, BeginFailureDrain, "機制失敗後中斷時間軸");
+                        Enqueue(ClockSecondsLocked() + MechanicFailureDelay, BeginFailureDrain, "機制失敗後中斷時間軸");
                 }
                 else
                     CancelCore();

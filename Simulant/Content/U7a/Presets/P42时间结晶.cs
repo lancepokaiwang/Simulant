@@ -1242,6 +1242,8 @@ namespace Simulant.Content.U7a.Presets
         {
             timeline.At(32.46, () =>
             {
+                // 卡頓時避免將撤離與下一次命中壓在同一幀，保留所有玩家的正常判定。
+                Scheduler.LimitBacklogUntil(Origin + WaveHits[1][3] + 0.2);
                 var puddles = Enumerable.Range(0, 4).Select(i => _puddles[i] == null ? PuddleDefault(i + 1) : _puddlePositions[i]).ToArray();
 
                 for (var slot = 0; slot < 8; slot++)
@@ -1541,26 +1543,43 @@ namespace Simulant.Content.U7a.Presets
 
                 if ((number == 2 || number == 3) && x > 0)
                 {
-                    yield return new RouteStep(33.48, 35.15, Circle(Canonical(-1.1f, 6)));
-                    yield return new RouteStep(35.5, 36.95, Circle(point, 0.9f));
+                    if (SecondSide > 0)
+                    {
+                        var wait = Canonical(-0.65f, 7.6f);
+                        yield return new RouteStep(33.48, 35.15, Circle(wait, 0.2f));
+                        yield return new RouteStep(35.5, 36.55, Circle(CrystalWaveRoute.Approach(wait, point), 0.12f));
+                    }
+                    else
+                    {
+                        yield return new RouteStep(33.48, 35.15, Circle(Canonical(-1.1f, 6)));
+                        yield return new RouteStep(35.5, 36.95, Circle(point, 0.9f));
+                    }
                 }
                 else
                     yield return new RouteStep(33.48, x > 0 ? 35.05 : number == 2 || number == 3 ? 36.75 : 36.6, Circle(point, 0.9f));
             }
 
-            var staging = Canonical(-10, SecondSide > 0 ? 13 : 5);
-            if (IsY)
-                staging.X = Rewind(slot).Midpoint().X;
-
-            yield return new RouteStep(37.8, IsY ? 39.7 : 41, Circle(staging));
+            if (SecondSide > 0)
+            {
+                // 第一段已結算。不要在第二段前就斜穿全場去找另一側的回返點。
+                yield return new RouteStep(37.8, 39.5, Circle(CrystalWaveRoute.SouthStage, CrystalWaveRoute.SouthStageRadius));
+            }
+            else
+            {
+                var staging = Canonical(-10, 5);
+                if (IsY)
+                    staging.X = Rewind(slot).Midpoint().X;
+                yield return new RouteStep(37.8, IsY ? 39.7 : 41, Circle(staging));
+            }
             yield return new RouteStep(39.92, IsY ? 41.5 : 43.6, Rewind(slot));
         }
 
         internal RouteStep LeavePuddle(Vector2 position, double now)
         {
             var x = (position.X - 100) * -FirstSide;
-            var arrival = SecondSide > 0 && position.Y > 109 ? 37.25 : 38.6;
-            return new RouteStep(Math.Max(now, x > 10 ? 35.5 : now), arrival, Circle(Canonical(x > 0 ? 4 : -10, SecondSide > 0 ? 6 : 7.5f)));
+            if (SecondSide > 0 && position.Y > 109 && Math.Abs(x) < 10)
+                return new RouteStep(now, CrystalWaveRoute.ExitArrival(now), Circle(CrystalWaveRoute.SouthExit(position), 0.15f));
+            return new RouteStep(Math.Max(now, x > 10 ? 35.5 : now), 38.6, Circle(Canonical(x > 0 ? 4 : -10, SecondSide > 0 ? 6 : 7.5f)));
         }
 
         internal SimPosition Rewind(int slot)

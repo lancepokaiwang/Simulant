@@ -82,6 +82,7 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\LightCrystalData.cs" Link="Linked\LightCrystalData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\FruIncomingTypes.cs" Link="Linked\FruIncomingTypes.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Enums.cs" Link="Linked\U7aEnums.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\CrystalWaveRoute.cs" Link="Linked\CrystalWaveRoute.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\FruFailureRules.cs" Link="Linked\FruFailureRules.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\FruIncomingData.cs" Link="Linked\FruIncomingData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\WingSupportData.cs" Link="Linked\WingSupportData.cs" />
