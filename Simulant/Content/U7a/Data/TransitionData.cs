@@ -60,7 +60,7 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>
         /// 冰巫女身上的狀態 2056（沒有名稱、永久）：絕對零度開始後 26.11 秒加上〔FF Logs 9 場、記錄檔〕，永久冰晶破碎時解除。
-        /// 〔記錄檔〕參數 0xAB，同一刻場中的冰塊（場效 0x18）出現，所以是冰封的外觀。
+        /// 〔記錄檔〕參數 0xAB，同一刻有場效 0x18 的封包；模擬的 0x18 依使用者說明提前到擊退時（P24AbsoluteZero.ShowIceBlock）。
         /// </summary>
         internal const ushort ShivaFrozenStatus = 2056;
         internal const byte ShivaFrozenStatusParam = 0xAB;

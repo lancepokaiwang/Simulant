@@ -324,6 +324,7 @@ namespace Simulant.Content.U7a.Presets
                     IncomingHit(AbsoluteZeroHit, "絕對零度", AliveParty);
                 }, "絕對零度全體傷害")
                 .At(KnockbackAt, SwellingFrostKnockback, "擊退並凍結")
+                .At(KnockbackAt, ShowIceBlock, "冰巫女變成冰塊")
                 .At(TransitionData.GaiaAppearsAt, GaiaAppears, "冰巫女換姿態，蓋婭出現")
                 .At(FreezeAt, FreezeArena, "全員凍結，冰巫女停在場中")
                 .At(TransitionData.GaiaTetherAt, () => TetherIfActive(Scene.Gaia, _iceVeil, TransitionData.GaiaTether), "蓋婭連線永久冰晶")
@@ -333,7 +334,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(TransitionData.CrystalTethersAt, TetherCrystalsToIceVeil, "光水晶與暗水晶連線永久冰晶")
                 // 〔FF Logs 9 場〕冰巫女身上的狀態 2056（作用不明），碎冰擊命中時解除（GaiaHitsIceVeil）。
                 // 繁中服分支（2026-12-23）：〔記錄檔〕參數是 0xAB（原本送 0），場中的冰塊（場效 0x18）也在這一刻出現。
-                .At(TransitionData.ShivaFrozenStatusAt, ShowIceBlock, "冰巫女被冰封，場中出現冰塊")
+                .At(TransitionData.ShivaFrozenStatusAt, ApplyShivaFrozenStatus, "冰巫女加上狀態 2056")
                 .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
                     CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
                 .At(CrystalsAppearAt - TransitionData.GaiaCracksIceBeforeCrystals, GaiaCracksIce, "蓋婭敲碎永久冰晶（推論，只是演出）")
@@ -404,22 +405,33 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-15）：冰巫女不再隱藏，留在場中被冰封〔推論：琳在冰裡〕。
             FreezeShiva();
             Scene.SetCombatTarget(null);
-            // 繁中服分支（2026-12-23）：〔記錄檔〕這一段地板（場效 0x17）沒有換成結冰，場中的冰塊（0x18）到 26.12 秒才出現（ShowIceBlock）。
+            // 繁中服分支（2026-12-23）：〔記錄檔〕這一段地板（場效 0x17）沒有換成結冰，場中的冰塊（0x18）在擊退時已經出現（ShowIceBlock）。
             _iceVeil.ActorSetPos(new Vector3(Center, 0), 0);
         }
 
-        /// <summary>〔記錄檔〕26.12 秒：冰巫女加上狀態 2056（參數 0xAB），同一刻場中出現冰塊（場效 0x18）。</summary>
-        private void ShowIceBlock()
+        /// <summary>〔記錄檔〕26.11 秒：冰巫女加上狀態 2056（參數 0xAB）。</summary>
+        private void ApplyShivaFrozenStatus()
         {
             if (Scene.Shiva != null && Scene.Shiva.IsActive)
                 Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0, TransitionData.ShivaFrozenStatusParam, Scene.Shiva);
+        }
+
+        /// <summary>
+        /// 場中出現冰塊（場效 0x18）。繁中服分支（2026-12-23）：使用者說明實戰是冰巫女把人擊退的同時變成冰塊，所以排在擊退那一刻。
+        /// 〔記錄檔〕0x18 的封包是 26.11 秒，和使用者看到的不同；擊退技能與姿態 7 的動作檔都沒有冰塊特效，
+        /// 用 0x18 重現擊退時的冰塊是〔推論〕。
+        /// </summary>
+        private void ShowIceBlock()
+        {
             Scene.PlayMapEffect(0x18, 0x2, 1);
             _iceBlockShown = true;
-            Scheduler.ScheduleAfter(StageCheckAfter, () => Diagnose(CheckIceBlock), "檢查場中冰塊有沒有出現");
+            Scheduler.ScheduleAfter(IceCheckAfter, () => Diagnose(CheckIceBlock), "檢查場中冰塊有沒有出現");
         }
 
         // 繁中服分支（2026-12-23，使用者回報場中沒有大冰塊、蓋婭沒有搥冰的動作與音效）：送出的封包和記錄檔相同、客戶端也有檔案，
         // 離線查不出原因。所以送出後讀回客戶端的實際狀態寫進日誌（[轉場診斷]），確定沒播時才直接補播一次。
+        // 日誌確認（2026-12-23）：0x18 的封包送出後客戶端有記錄狀態、沒有播放，要直接補播；間隔縮短，冰塊才跟得上擊退。
+        private const double IceCheckAfter = 0.1;
         private const double StageCheckAfter = 0.5;
         private const ushort IcecrusherTimeline = 3205; // 〔遊戲資料〕碎冰擊的 AnimationEnd（mon_sp/[SKL_ID]/mon_sp005，7.2 秒）
 
