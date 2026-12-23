@@ -61,8 +61,6 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>開場倒數的秒數，0 為不倒數。只有從開怪開始的流程才有意義。</summary>
         protected virtual int CountdownSeconds => 0;
         // 音效編號與絕 光暗未來殲滅戰「P1 完整」的預設相同：每秒 <se.12>，開始與結束 <se.4>。
-        private const int CountdownTickSound = 12;
-        private const int CountdownStartSound = 4;
 
         /// <summary>「開場倒數秒數」的選項。本機畫面、聊天訊息與音效同絕 光暗未來殲滅戰「P1 完整」。</summary>
         protected static IntegerOption CountdownOption(string name)
@@ -73,7 +71,7 @@ namespace Simulant.Content.NecronEx.Presets
         protected virtual double StartsAt => 0;
         /// <summary>
         /// 略過一段實戰時間：SkipFrom（以開怪為零點）之後的所有段落與普攻都提早 SkipSeconds 秒。
-        /// 用於模擬器無法重現的個人場地階段。預設不略過。
+        /// 負值代表為個人場地額外預留練習時間。預設不略過。
         /// </summary>
         protected virtual double SkipFrom => double.MaxValue;
         protected virtual double SkipSeconds => 0;
@@ -88,9 +86,46 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>用 Add 依序加入各段。每輪開始時呼叫一次。</summary>
         protected abstract void BuildSequence();
 
+        // 同一機制重複出現時共用選項，但每次都讓子段自行抽取「隨機」的結果。
+        private readonly Dictionary<string, object> _choices = new Dictionary<string, object>();
+
+        internal T Choice<T>(NecronPreset source, string property, T previous)
+        {
+            var key = source.GetType().Name + "." + property;
+            // 舊重播沒有這些欄位，原樣使用各段當時寫死或由父預設帶入的值。
+            if (Simulant.SimReplay.ReplayPlayback.Current != null)
+                return ReplayableSetting(key, previous);
+            if (_choices.TryGetValue(key, out var value))
+                return (T)value;
+            var choice = ReplayableSetting(key, MechanicOptions.Read(_host.Configuration, source, property, previous));
+            _choices.Add(key, choice);
+            return choice;
+        }
+
         /// <summary>加入一段：at 為該段零點的實戰時間（以開怪為零點）。加入時就會決定該段的隨機結果。</summary>
         internal T Add<T>(double at, T part) where T : NecronPreset
         {
+            // 要在 PrepareExercise 抽方向、點名和分攤前套用。黑暗巨腕與青藍之魂依各次組合另行處理。
+            switch ((NecronPreset)part)
+            {
+                case ColdGrip grip:
+                    grip.Side = Choice(grip, nameof(grip.Side), grip.Side);
+                    break;
+                case FearOfDeath fear:
+                    fear.Pattern = Choice(fear, nameof(fear.Pattern), fear.Pattern);
+                    break;
+                case MementoMori memento:
+                    memento.Side = Choice(memento, nameof(memento.Side), memento.Side);
+                    memento.Row = Choice(memento, nameof(memento.Row), memento.Row);
+                    break;
+                case GrandCross cross:
+                    cross.First = Choice(cross, nameof(cross.First), cross.First);
+                    break;
+                case SoulChain chain:
+                    chain.StartFrom = Choice(chain, nameof(chain.StartFrom), chain.StartFrom);
+                    chain.Wave = Choice(chain, nameof(chain.Wave), chain.Wave);
+                    break;
+            }
             part.Embed(this);
             _parts.Add((Map(at), part));
             return part;
@@ -99,6 +134,7 @@ namespace Simulant.Content.NecronEx.Presets
         protected sealed override void PrepareExercise()
         {
             _parts.Clear();
+            _choices.Clear();
             _held = null;
             _released = false;
             _ending = false;
@@ -133,17 +169,7 @@ namespace Simulant.Content.NecronEx.Presets
 
             // 倒數期間隊友不動手：先清掉共同攻擊的目標，開怪時再指回首領。
             Arena.EntityManager.SetCombatTarget(null);
-            ScheduleCountdownStart(countdown, CountdownStartSound);
-            for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
-            {
-                var remaining = second;
-                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", CountdownTickSound), "開場倒數");
-            }
-            ScheduleAtOrNow(0, () =>
-            {
-                Arena.EntityManager.SetCombatTarget(Boss);
-                GameChat.SendEcho("戰鬥開始！", CountdownStartSound);
-            }, "開場倒數結束");
+            ScheduleOpeningCountdown(countdown, onPull: () => Arena.EntityManager.SetCombatTarget(Boss));
         }
 
         // ── 等小怪打完才繼續（依輸出扣血時）──
@@ -166,6 +192,7 @@ namespace Simulant.Content.NecronEx.Presets
             var first = new SimTimeline();
             var second = hold ? new SimTimeline() : first;
             SimTimeline Stage(double mapped) => mapped >= heldFrom ? second : first;
+            AddSequenceDialogue(Stage, Map, StartsAt, EndsAt, () => _defeated);
 
             foreach (var time in AutoAttacks)
                 if (time >= StartsAt && time < EndsAt)
@@ -260,7 +287,7 @@ namespace Simulant.Content.NecronEx.Presets
         private double RealTime(double now)
         {
             var at = now + StartsAt;
-            return at >= SkipFrom ? at + SkipSeconds : at;
+            return NecronSchedule.RecordedTime(at, SkipFrom, SkipSeconds);
         }
 
         /// <summary>

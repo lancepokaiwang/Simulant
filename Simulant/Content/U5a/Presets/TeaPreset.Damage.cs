@@ -24,7 +24,7 @@ namespace Simulant.Content.U5a.Presets
             => new CheckBoxOption(nameof(DamageMode), "依輸出扣血（要自己打出該位置的傷害）", false,
                 "勾選時，首領的血量照使用者 ACT 記錄檔那一場的輸出自動扣，你要用自己的攻擊打掉你那個位置的份；" +
                 "寵物與持續傷害自動扣。你的每一下傷害用記錄檔裡同職業同技能的平均（記錄檔沒有你的職業時用該位置的平均）。" +
-                "身上有傷害降低時輸出只算 10%，陣亡的人不輸出。超過傷害紀錄時，假隊友仍會攻擊可選中的首領。P2 依存活首領的狂暴讀條結算；" +
+                "身上有傷害降低時輸出只算 10%，陣亡的人不輸出。超過傷害紀錄時，假隊友仍會攻擊可選中的首領。滅團期限由各階段狂暴技能決定；" +
                 "比記錄檔快也不會提早換階段。不勾選時血量照記錄檔的時間播放。");
 
         // 查詢發生在玩家技能的執行緒，登記與移除發生在副本的執行緒。只用最上層預設的這一份。
@@ -87,20 +87,16 @@ namespace Simulant.Content.U5a.Presets
                 GameChat.SendEcho(message, playSound: false);
         }
 
-        internal void DamageWipe(string name, double percent)
-            => EnrageWipe("DPS 檢查", FormattableString.Invariant($"{name}沒有在記錄檔那一場倒下的時間內打倒（還剩 {percent:0.0}%）。"));
-
         /// <summary>
         /// 開始播放一個首領的血量：勾選「依輸出扣血」時照規則扣血，沒勾時照記錄檔的時間播放。
         /// mayDieEarly 為 false 時，首領在記錄檔倒下的時間之前血量至少留 1（不會提早換階段）。
-        /// deadline 是 DPS 檢查的階段時間（例如狂暴讀完的時間）；沒給時用記錄檔倒下的時間加 <see cref="TeaBossHealth.Tolerance"/>。
         /// logRemainderCountsAsZero 為 true 時，血量剩到記錄檔最後剩的量（倒下的那一下沒有記到，差 1～千餘點）就當作打倒；
         /// 只給記錄檔裡真的倒下、而且沒有分血的首領用（審查修正 2026-12-16，P2）。
         /// </summary>
         protected TeaBossHealth TrackHealth(string name, SimActor actor, TeaDamageTarget data, Action onZero = null, bool mayDieEarly = false,
-            double? deadline = null, bool logRemainderCountsAsZero = false)
+            bool logRemainderCountsAsZero = false)
         {
-            var health = new TeaBossHealth(this, name, actor, data, onZero, mayDieEarly, deadline,
+            var health = new TeaBossHealth(this, name, actor, data, onZero, mayDieEarly,
                 logRemainderCountsAsZero ? TeaDamageShare.Subtract(data.MaxHp, data.Total[data.Total.Length - 1]) + 1 : 0);
             health.Start();
             return health;
@@ -109,13 +105,10 @@ namespace Simulant.Content.U5a.Presets
 
     /// <summary>
     /// 一個首領的血量（繁中服分支新增，2026-12-16）。依輸出扣血時：紀錄裡其他人的輸出照時間自動扣，練習者的直接命中由 TeaPreset 的掛鉤交過來；
-    /// 紀錄倒下的時間加 <see cref="Tolerance"/> 秒還沒打倒就全滅（規則 1）。沒勾選時照紀錄的血量播放。
     /// 首領實體的血量依比例顯示。
     /// </summary>
     internal sealed class TeaBossHealth
     {
-        /// <summary>DPS 檢查的寬限〔自訂〕：紀錄倒下的時間之後再給 2 秒。</summary>
-        internal const double Tolerance = 2;
 
         private readonly TeaPreset _owner;
         private readonly TeaDamageTarget _data;
@@ -126,14 +119,12 @@ namespace Simulant.Content.U5a.Presets
         private double _lastDrain;
         private double _splitLoss;
 
-        private readonly double _deadline;
         /// <summary>血量剩這麼多（含）以下就當作打倒（記錄檔最後剩的血量）；0 為要打到 0。</summary>
         private readonly double _zeroAt;
 
         internal TeaBossHealth(TeaPreset owner, string name, SimActor actor, TeaDamageTarget data, Action onZero, bool mayDieEarly,
-            double? deadline = null, double zeroAt = 0)
+            double zeroAt = 0)
         {
-            _deadline = deadline ?? data.LogEndsAt + Tolerance;
             _zeroAt = Math.Max(0, zeroAt);
             _owner = owner;
             Name = name;
@@ -151,7 +142,10 @@ namespace Simulant.Content.U5a.Presets
         internal bool Zeroed { get; private set; }
         internal double PlayerDealt { get; private set; }
 
-        private double DataTime => _owner.Now;
+        // 讀條截止後不能再補算玩家命中或 NPC 續打。預設無上限。
+        internal double DamageDeadline { get; set; } = double.PositiveInfinity;
+        internal bool ReplayEndsAtOne { get; set; }
+        private double DataTime => Math.Min(_owner.Now, DamageDeadline);
 
         private bool Invulnerable
         {
@@ -183,7 +177,7 @@ namespace Simulant.Content.U5a.Presets
                 _owner.RegisterDamageTarget(Actor, amount =>
                 {
                     // 紀錄裡沒有人打得到這個首領的時段（不可選中）不計算；首領身上有無敵時也不計算（審查修正 2026-12-16，P3 神聖審判前的至尊亞歷山大）。
-                    if (!_running || !TeaDamageShare.Hittable(_data, DataTime) || Invulnerable)
+                    if (!_running || _owner.Now > DamageDeadline || !TeaDamageShare.Hittable(_data, DataTime) || Invulnerable)
                         return;
                     PlayerDealt += amount;
                     Hit(amount);
@@ -209,7 +203,7 @@ namespace Simulant.Content.U5a.Presets
         // 讀條結束前結清上次輪詢至現在的輸出。
         internal void Settle()
         {
-            if (_running && Scored && !Zeroed)
+            if (_running && (Scored || ReplayEndsAtOne) && !Zeroed)
                 Update();
         }
 
@@ -220,6 +214,7 @@ namespace Simulant.Content.U5a.Presets
             {
                 // 沒勾選：照紀錄播放。
                 Hp = Math.Max(0, _data.MaxHp - TeaDamageShare.Total(_data, now) - _splitLoss);
+                if (ReplayEndsAtOne && Hp <= 1) Hp = 0;
                 Show();
                 CheckZero(now);
                 return;
@@ -229,7 +224,10 @@ namespace Simulant.Content.U5a.Presets
             if (now > from)
             {
                 _lastDrain = now;
-                var continued = now > _data.RecordedThrough && Actor.IsActive && Actor.Entity.IsTargetable && !Invulnerable;
+                // 無敵時不扣血，也不在解除後追補該段的紀錄輸出。
+                if (Invulnerable)
+                    return;
+                var continued = now > _data.RecordedThrough && Actor.IsActive && Actor.Entity.IsTargetable;
                 var amount = TeaDamageShare.Total(_data, now) - TeaDamageShare.Total(_data, from);
                 for (var slot = 0; slot < 8; slot++)
                 {
@@ -243,12 +241,7 @@ namespace Simulant.Content.U5a.Presets
                 Hit(amount);
             }
             CheckZero(now);
-            if (_running && !Zeroed && now >= _deadline)
-            {
-                _running = false;
-                _owner.UnregisterDamageTarget(Actor);
-                _owner.DamageWipe(Name, Percent);
-            }
+
         }
 
         private void Hit(double amount)

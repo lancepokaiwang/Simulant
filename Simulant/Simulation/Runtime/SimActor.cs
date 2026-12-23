@@ -24,6 +24,23 @@ namespace Simulant.Simulation.Runtime
         internal SimActorBehaviorController BehaviorController { get; set; }
         internal SimActorBehaviorOptions BehaviorOptions { get; set; }
         internal SimActorBehaviorController BossBehaviorController { get; set; }
+
+        private readonly BossRecovery _recovery = new BossRecovery();
+        internal bool RecoveringFromAction(double now)
+            => _recovery.Active(now) || System.Threading.Volatile.Read(ref _cast) != null;
+
+        private void RecoverAfterAction()
+        {
+            if (BossBehaviorController != null && !ReplayDriven)
+                _recovery.Start(Manager.Scheduler.ElapsedSeconds);
+        }
+
+        internal void RecoverAtCenter(Vector2 destination)
+        {
+            if (BossBehaviorController != null && BossRecovery.AtCenter(destination))
+                RecoverAfterAction();
+        }
+
         internal bool MovementLocked { get; set; }
         /// <summary>
         /// 由重播驅動（繁中服分支新增，模擬重播）：這個角色只照紀錄移動，其他移動來源（機制走位、閒晃、突進、擊退、
@@ -257,6 +274,7 @@ namespace Simulant.Simulation.Runtime
                 // 繁中服分支（模擬重播）：重播驅動的角色只照紀錄移動。
                 if (ReplayDriven)
                     return;
+                RecoverAtCenter(value);
                 Entity.Pos = value;
             }
         }
@@ -274,6 +292,7 @@ namespace Simulant.Simulation.Runtime
                 EnsureActive();
                 if (ReplayDriven)
                     return;
+                RecoverAtCenter(new Vector2(value.X, value.Y));
                 Entity.Pos3D = value;
             }
         }

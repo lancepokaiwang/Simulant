@@ -87,7 +87,7 @@ namespace Simulant.SimReplay
 
         /// <param name="plan">從哪裡開始、到哪裡自動暫停；null 表示從頭、不暫停。</param>
         /// <param name="mode">plan.Start 為 null 時一律當成從頭。</param>
-        internal ReplayPlayback(PluginHost host, SimReplayRecord record, string fileName, ReplayStartPlan plan, ReplayLaunchMode mode)
+        internal ReplayPlayback(PluginHost host, SimReplayRecord record, string fileName, ReplayStartPlan plan, ReplayLaunchMode mode, ReplayTrack track = null)
         {
             _host = host;
             Record = record ?? throw new ArgumentNullException(nameof(record));
@@ -134,7 +134,7 @@ namespace Simulant.SimReplay
             foreach (var setting in record.Settings)
                 _settings[(setting.SegmentKey, setting.Occurrence, setting.Name)] = setting.Value;
 
-            Track = new ReplayTrack(record.Party, record.EnemyFrames);
+            Track = track ?? new ReplayTrack(record.Party, record.EnemyFrames);
             Enemies = new ReplayEnemyMap(record.Enemies);
             // 繁中服分支（重播跳轉）：起點段落在紀錄裡被重設過零點時（極 永恆黑暗殲滅戰小怪打完後），重播不會再重設，對最後一次的錨點。
             UsesLastAnchors = ReplaySegments.UsesLastAnchors(record, start);
@@ -198,6 +198,31 @@ namespace Simulant.SimReplay
         internal ReplayEnemyMap Enemies { get; }
         internal ReplayTimeMap TimeMap { get; }
         internal ReplayJudgements Judgements { get; }
+        internal Func<IReadOnlyList<SimActor>> PartyForJudgement { get; set; }
+
+        // 在決定引導者、跳躍位置和範圍中心之前還原快照。延遲結算的舊檔要回推鎖定時間。
+        internal static PartySnapshot CaptureLock(string name, IReadOnlyList<SimActor> candidates, double lockLead = 0)
+        {
+            var snapshot = PartySnapshot.Capture(candidates);
+            return Current?.JudgementInput(name, SegmentScope.Current, snapshot, lockLead) ?? snapshot;
+        }
+
+        internal PartySnapshot JudgementInput(string name, SegmentStreams segment, PartySnapshot snapshot, double? lockLead = null)
+        {
+            var lead = lockLead ?? 0;
+            var input = Judgements.TakeInput(name, RecordedNow + lead, segment?.Key, segment?.Occurrence ?? -1,
+                consume: !lockLead.HasValue);
+            var party = PartyForJudgement?.Invoke();
+            if (input == null || party == null)
+                return snapshot;
+            // 只還原座標，候選人、機制範圍和結果仍由模擬器判定。
+            return new PartySnapshot(snapshot.Members.Select(member =>
+            {
+                var slot = PartySnapshot.PartySlot(party, member.Actor);
+                var position = ReplayJudgements.Position(input, slot, Track, Self, Demo, Latency, member.Position, lead);
+                return new PartyMemberSnapshot(member.Actor, position, member.Slot);
+            }));
+        }
         internal IReadOnlyList<ReplayEvent> Events { get; }
 
         /// <summary>重播是否暫停中（暫停時驅動不動、時鐘不走）。</summary>

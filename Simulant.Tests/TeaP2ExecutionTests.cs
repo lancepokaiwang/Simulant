@@ -74,14 +74,14 @@ namespace Simulant.Tests
         };
 
         [Fact]
-        public void Reported_rows_support_clash_comes_from_the_old_dispatch()
+        public void Reported_rows_avoid_clashes_with_both_dispatch_timings()
         {
             var plan = RowsSupportClashPlan();
             for (var seed = 1; seed <= 5; seed++)
             {
-                // 原本的下指令方式：ST 衝刺（規劃是跑步），在躲冰牢傳遞④和往西走的 H2 相撞（同使用者的回報）。
+                // 固定字母順序、持毒先入列之後，舊發令延遲也不該重現 ST 與 H2 相撞。
                 var before = Problems(Run(plan, Reported(seed, before: true)));
-                Assert.Contains("躲冰牢：坦補入列（非判決傳遞④）：slot 1 與 slot 3（不同字母）", before);
+                Assert.Empty(before);
                 // 現在的做法：整個 P2 沒有人碰到不同字母，終審閉庭時字母和判決一致，機制也都沒有失敗。
                 var after = Run(plan, Reported(seed, before: false));
                 var problems = Problems(after).Concat(after.Failures).ToList();
@@ -426,6 +426,12 @@ namespace Simulant.Tests
         [Theory]
         [InlineData(5)]
         [InlineData(23)]
+        // ST 在螺旋槳強風起讀後才出發，必須從側面入列，不能直接穿過別的字母。
+        [InlineData(34)]
+        [InlineData(41)]
+        [InlineData(54)]
+        [InlineData(96)]
+        [InlineData(116)]
         [InlineData(814435721)]
         public void Moving_bosses_keep_mechanics_and_transfers_safe(int seed)
         {
@@ -1136,7 +1142,7 @@ namespace Simulant.Tests
                     var copies = new List<(int Slot, int From)>();
                     var before = (int[])Nisi.Clone();
                     NisiBefore.Add(before);
-                    StepNisi(Nisi, NisiUntil, time, Judged, IsAlive, clashes, copies);
+                    StepNisi(Nisi, NisiUntil, time, Client, IsAlive, clashes, copies);
                     for (var slot = 0; slot < 8; slot++)
                         if (before[slot] >= 0 && Nisi[slot] < 0)
                             NisiLog.Add(FormattableString.Invariant($"{time:0.0} slot {slot} 的 {before[slot]} 到期"));

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace Simulant.Content.U7a.Data
 {
@@ -22,22 +21,10 @@ namespace Simulant.Content.U7a.Data
         /// </summary>
         private const double MinimumLeadIn = 4;
 
-        /// <summary>倒數最後幾秒每秒送一次訊息。</summary>
-        private const int TickSeconds = 5;
-
-        /// <summary>起始階段在 全程.PhaseNames（P2～P5）裡的位置；P1 為 −1。</summary>
         public static int PhaseIndex(FruStartPhase start) => (int)start - 1;
 
-        /// <summary>從 P2～P5 開始時，開場到零點的秒數：開場倒數，不足時用最短的準備時間。</summary>
         public static double LeadIn(int countdown) => Math.Max(MinimumLeadIn, countdown);
 
-        /// <summary>倒數逐秒訊息的剩餘秒數（由大到小）；倒數開始與結束的訊息另外送，不含在內。</summary>
-        public static IReadOnlyList<int> CountdownTicks(int countdown)
-        {
-            var ticks = new List<int>();
-            for (var second = Math.Min(TickSeconds, countdown - 1); second >= 1; second--)
-                ticks.Add(second);
-            return ticks;
-        }
+
     }
 }

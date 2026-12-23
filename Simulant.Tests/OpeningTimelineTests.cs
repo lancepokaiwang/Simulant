@@ -25,13 +25,22 @@ namespace Simulant.Tests
             double announcement = pull - seconds;
             Assert.Equal(seconds < 4 ? 4.0 : seconds, pull);
 
-            // 逐秒提示只佔零點前五秒，首句已報過的秒數不再重複。
-            var expected = Enumerable.Range(1, 5)
+            // 首句已報過的秒數不再重複。
+            var expected = Enumerable.Range(1, 30)
                 .Select(offset => pull - offset)
                 .Where(at => at > announcement)
                 .OrderBy(at => at);
-            var actual = FullRunStart.CountdownTicks(seconds).Select(remaining => pull - remaining);
+            var actual = OpeningCountdown.Ticks(seconds).Select(remaining => pull - remaining);
             Assert.Equal(expected.ToArray(), actual.ToArray());
+        }
+
+        [Fact]
+        public void FixedSoundsAndOneSecondCountdown()
+        {
+            Assert.Equal(10, OpeningCountdown.BoundarySound);
+            Assert.Equal(12, OpeningCountdown.TickSound);
+            Assert.Empty(OpeningCountdown.Ticks(1));
+            Assert.Equal(29, OpeningCountdown.Ticks(30).Count());
         }
 
         [Fact]

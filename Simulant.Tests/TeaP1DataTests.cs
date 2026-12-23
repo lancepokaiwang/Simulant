@@ -13,6 +13,46 @@ namespace Simulant.Tests
     /// </summary>
     public class TeaP1DataTests
     {
+        [Theory]
+        [InlineData(65.52, 68.69)]
+        [InlineData(65.56, 68.69)]
+        [InlineData(70.56, 73.69)]
+        [InlineData(140.56, 143.69)]
+        public void Limit_cut_waits_for_the_kill(double defeat, double firstIcon)
+        {
+            var delay = TeaP1Data.TransitionDelay(defeat);
+            Assert.Equal(firstIcon, TeaP1Data.LimitCutAt + delay, 5);
+            Assert.True(firstIcon + TeaP1Data.GatherDepartAt > defeat);
+            Assert.False(TeaP1Data.EnrageFailed(defeat, false));
+        }
+
+        [Fact]
+        public void Last_cascade_checks_survivors_only_after_cast()
+        {
+            Assert.False(TeaP1Data.EnrageFailed(67.52, false));
+            Assert.False(TeaP1Data.EnrageFailed(142.099, false));
+            Assert.False(TeaP1Data.EnrageFailed(142.1, true));
+            Assert.True(TeaP1Data.EnrageFailed(142.1, false));
+            Assert.Equal(4, TeaP1Data.LatePain.Length);
+            Assert.Equal(2, TeaP1Data.LateWaves.Length);
+            Assert.All(TeaP1Data.LateSplash, time => Assert.True(time + 5.6 < TeaP1Data.EnrageAt));
+        }
+
+        [Fact]
+        public void Every_practice_slot_has_npc_damage_after_the_log()
+        {
+            foreach (var data in new[] { TeaDamageData.LivingLiquid, TeaDamageData.BruteJusticeP3, TeaDamageData.CruiseChaserP3, TeaDamageData.AlexanderPrime })
+            {
+                var start = data.RecordedThrough + 2;
+                Assert.True(TeaDamageShare.Hittable(data, start));
+                foreach (var player in Enumerable.Range(0, 8))
+                {
+                    Assert.Equal(0d, TeaDamageShare.ContinuedDirect(data, player, player, start, start + 1, 1));
+                    Assert.True(Enumerable.Range(0, 8).Sum(slot => TeaDamageShare.ContinuedDirect(data, slot, player, start, start + 1, 1)) > 0);
+                }
+            }
+        }
+
         private static readonly int[] Slots = Enumerable.Range(0, 8).ToArray();
         private const int Mt = 0, St = 1, H1 = 2, H2 = 3, D1 = 4, D2 = 5, D3 = 6, D4 = 7;
 
@@ -371,15 +411,34 @@ namespace Simulant.Tests
             Assert.Equal(TeaSchedule.P2, TeaP1Data.LimitCutAt + TeaP1Data.JusticeKickAt, 3);
         }
 
-        [Fact]
-        public void Base_end_follows_the_logged_choice()
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(1, 45)]
+        [InlineData(2, 90)]
+        [InlineData(3, 315)]
+        public void Limit_cut_starts_on_the_designated_side_for_all_eight_numbers(int axis, double expected)
         {
-            // 〔記錄檔〕北／南選北、東北／西南選東北、東／西選東；東南／西北沒有資料（〔推論〕預設東南）。
-            Assert.Equal(0, TeaP1Data.BaseEnd(0));
-            Assert.Equal(45, TeaP1Data.BaseEnd(1));
-            Assert.Equal(90, TeaP1Data.BaseEnd(2));
-            Assert.Equal(135, TeaP1Data.BaseEnd(3));
-            Assert.Equal(315, TeaP1Data.BaseEnd(3, southEast: false));
+            var heading = TeaP1Data.BaseEnd(axis);
+            Assert.Equal(expected, heading);
+            for (var number = 1; number <= 8; number++)
+            {
+                var first = LimitCutWorld(number, heading).First(point => Vector2.Distance(point.Position, TeaP1Data.Center) > 3);
+                var deviation = Math.IEEERemainder(TeaP1Data.CompassOf(first.Position) - expected, 360);
+                Assert.InRange(Math.Abs(deviation), 0, 22.5);
+            }
+        }
+
+        [Fact]
+        public void Northwest_start_preserves_both_hawk_blaster_endpoints()
+        {
+            for (var volley = 0; volley < TeaP1Data.CannonAt.Length; volley++)
+            {
+                var expected = TeaP1Data.CannonPoints(135, volley);
+                var actual = TeaP1Data.CannonPoints(TeaP1Data.BaseEnd(3), volley);
+                Assert.Equal(expected.Length, actual.Length);
+                foreach (var target in expected)
+                    Assert.Contains(actual, point => Vector2.Distance(target, point) < 0.001f);
+            }
         }
 
         [Fact]
@@ -425,6 +484,8 @@ namespace Simulant.Tests
         [InlineData(0)]
         [InlineData(90)]
         [InlineData(135)]
+        [InlineData(45)]
+        [InlineData(315)]
         public void Sword_and_blassty_only_hit_their_number(double baseCompass)
         {
             // 〔記錄檔〕每次阿爾法之劍和超級摧毀者衝擊都只打到 1 人。範圍：劍 25＋巡航驅逐者半徑 5、90°；衝擊長 50＋5、寬 10。

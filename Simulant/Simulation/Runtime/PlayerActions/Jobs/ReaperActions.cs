@@ -285,6 +285,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 case ActionId.阴冷收割:
                     if (!TryGetEnemy(player, request, out target) || !TrySpendGauge(player, request, GetGauge().LemureShroud, 1))
                         return false;
+                    var enshroud = GetGauge();
                     if (action == ActionId.阴冷收割)
                         main.AddHits(AddAreaDamage(player, request, WeaponAttackType, selectedTarget: target));
                     else
@@ -294,9 +295,10 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                         var current = isVoid ? StatusId.虚无收割效果提高 : StatusId.交错收割效果提高;
                         if (HasStatus(player, current))
                             RemoveStatus(player, current);
-                        main.AddStatus(target, isVoid ? StatusId.交错收割效果提高 : StatusId.虚无收割效果提高, 30, atSource: true);
+                        // 最后一击会解除夜游魂衣，不能在结算包中再次附加下一击的强化。
+                        if (enshroud.LemureShroud.Get() != 0)
+                            main.AddStatus(target, isVoid ? StatusId.交错收割效果提高 : StatusId.虚无收割效果提高, 30, atSource: true);
                     }
-                    var enshroud = GetGauge();
                     if (enshroud.LemureShroud.Get() == 0)
                         EndEnshroud(player);
                     else if (player.Level >= 86 && main.Hits.Count != 0)

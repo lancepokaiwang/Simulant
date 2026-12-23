@@ -41,7 +41,7 @@ namespace Simulant.Content.NecronEx.Data
 
         // ── 場地 ──
         /// <summary>
-        /// 破壞後剩下的圓形場地半徑。〔推論〕月環技能表的範圍提示名稱是 gl_sircle_6009at（外徑 60、內徑 9），
+        /// 破壞後剩下的圓形場地半徑。〔遊戲資料〕圓形表面模型的半徑為 9，月環技能表的範圍提示名稱是 gl_sircle_6009at（外徑 60、內徑 9），
         /// 記錄檔中這段期間所有人離場地中心都在 8.75 以內。
         /// </summary>
         internal const float ArenaRadius = 9;
@@ -52,6 +52,11 @@ namespace Simulant.Content.NecronEx.Data
         internal static readonly uint[] RestoreArguments = { 0, 1 };
         /// <summary>場地破壞時首領的模型狀態。〔記錄檔〕</summary>
         internal const uint BossModelState = 4;
+        internal const uint RestoredBossModelState = 0;
+
+        // TC Action 0xAE3C: type 10, effect range 60, inner radius 9.
+        internal const string FloorOmen = "gl_sircle_6009at";
+        internal static Vector3 FloorScale => new Vector3(60, 60, 1);
 
         internal static bool InArena(Vector2 position, float margin = 0) => Vector2.Distance(position, Center) <= ArenaRadius - margin;
 

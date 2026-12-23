@@ -51,6 +51,9 @@ namespace Simulant.UI
         private ReplayNotes _notes;
         private int _unreadable;
         private int _loadVersion;
+        private string _readingPath;
+        private Task<(SimReplayRecord Record, ReplayControlModel Model)> _reading;
+        internal Task<(SimReplayRecord Record, ReplayControlModel Model)> SelectedRead { get; private set; }
         private (string Path, SimReplayRecord Record, ReplayControlModel Model)? _loaded;
 
         internal ReplayListForm(string directory, uint territory, LoadReplay load)
@@ -127,15 +130,14 @@ namespace Simulant.UI
             var noteColumn = AddColumn("備註", 140);
             noteColumn.Name = NoteColumnName;
             noteColumn.ReadOnly = false;
-            noteColumn.ToolTipText = "雙擊這一格或按 F2 編輯備註";
-            _grid.CellDoubleClick += (sender, e) =>
+            noteColumn.ToolTipText = "雙擊重播，按 F2 或用右鍵編輯備註";
+            _grid.CellMouseDoubleClick += (sender, e) =>
             {
-                if (e.RowIndex < 0)
+                if (e.Button != MouseButtons.Left || e.RowIndex < 0 || e.ColumnIndex < 0)
                     return;
-                if (e.ColumnIndex == noteColumn.Index)
-                    EditNote(e.RowIndex);
-                else
-                    Accept();
+                // 使用實際雙擊的列，即使之前複選或段落清單仍在讀取。
+                if (_grid.Rows[e.RowIndex].Tag is Row row)
+                    Accept(row);
             };
             _grid.CellEndEdit += (sender, e) => SaveNote(e.RowIndex);
             _grid.SelectionChanged += (sender, e) =>
@@ -461,7 +463,9 @@ namespace Simulant.UI
             _cbxStart.Enabled = false;
             var path = row.Entry.Path;
             var summary = row.Summary;
-            Task.Run(() => _load(path, summary)).ContinueWith(task =>
+            _readingPath = path;
+            _reading = Task.Run(() => _load(path, summary));
+            _reading.ContinueWith(task =>
             {
                 if (IsDisposed || Disposing || !IsHandleCreated)
                     return;
@@ -501,16 +505,19 @@ namespace Simulant.UI
 
         // ── 動作 ──
 
-        private void Accept()
+        private void Accept(Row clicked = null)
         {
-            if (_grid.IsCurrentCellInEditMode)
+            if (_grid.IsCurrentCellInEditMode || DialogResult == DialogResult.OK)
                 return;
             var selected = SelectedRows();
-            if (selected.Count != 1)
+            var row = clicked ?? (selected.Count == 1 ? selected[0] : null);
+            if (row == null)
                 return;
-
-            var row = selected[0];
+            _startChoicesTimer.Stop();
+            ++_loadVersion;
             SelectedPath = row.Entry.Path;
+            if (_readingPath == SelectedPath)
+                SelectedRead = _reading;
             SelectedSummary = row.Summary;
             if (_loaded?.Path == row.Entry.Path)
             {
@@ -587,7 +594,7 @@ namespace Simulant.UI
 
             var kept = selected.Count(row => row.Entry.Kept);
             var message = (selected.Count == 1 ? "要刪除這個重播檔嗎？" : $"要刪除選取的 {selected.Count} 個重播檔嗎？") +
-                (kept > 0 ? $"\n其中 {kept} 個是永久保留的。" : string.Empty) + "\n檔案會移到資源回收筒。";
+                (kept > 0 ? $"\n其中 {kept} 個是永久保留的。" : string.Empty) + "\n重播檔和對應的失誤截圖會移到資源回收筒。";
             if (MessageBox.Show(this, message, "刪除重播檔", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
 
@@ -599,6 +606,9 @@ namespace Simulant.UI
                     Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(row.Entry.Path,
                         Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                     _rows.Remove(row);
+                    ReplayPictures.Remove(row.Entry.Path, image =>
+                        Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(image,
+                            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin));
                     if (_loaded?.Path == row.Entry.Path)
                         _loaded = null;
                 }

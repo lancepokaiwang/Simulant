@@ -2,6 +2,7 @@ using Simulant.Simulation;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace Simulant.UI
@@ -37,14 +38,67 @@ namespace Simulant.UI
             {
                 Clear();
 
+                var pages = options.Where(o => o?.Page != null).Select(o => o.Page).Distinct().ToArray();
+                var pageRows = new List<(Control Control, string Page)>();
+                ComboBoxEx picker = null;
+                string section = null;
                 foreach (var option in options)
                 {
-                    if (option == null)
+                    if (option == null || option.LegacyOnly)
                         continue;
 
+                    if (option.Page != null && picker == null)
+                    {
+                        var label = new Label { Text = "機制設定 · 各層同步", UseMnemonic = false };
+                        ApplyStyle(label);
+                        picker = new ComboBoxEx { AccessibleName = "顯示哪個階段的機制設定", DropDownStyle = ComboBoxStyle.DropDownList };
+                        ApplyStyle(picker);
+                        foreach (var page in pages) picker.Items.Add($"顯示 {page} 設定");
+                        Table.RowCount++;
+                        Table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                        Table.Controls.Add(label, 0, Table.RowCount - 1);
+                        Table.Controls.Add(picker, 1, Table.RowCount - 1);
+                    }
+                    if (option.Section != null && section != option.Section)
+                    {
+                        section = option.Section;
+                        var heading = new Label
+                        {
+                            Text = section, AutoSize = true, ForeColor = WorkbenchTheme.Accent,
+                            Font = WorkbenchTheme.BodyFont, Margin = new Padding(0, 12, 0, 4),
+                            BackColor = Color.Transparent, UseMnemonic = false
+                        };
+                        Table.RowCount++;
+                        Table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                        Table.Controls.Add(heading, 0, Table.RowCount - 1);
+                        Table.SetColumnSpan(heading, 2);
+                        if (option.Page != null) pageRows.Add((heading, option.Page));
+                        _toolTip?.SetToolTip(heading, "同一機制的設定會同步到單一機制、完整階段與全程練習。");
+                    }
                     option.CreateUI(this, _toolTip);
                     restore?.Invoke(option);
                     ObserveChanges(option.Control);
+                    if (option.Page != null)
+                    {
+                        pageRows.Add((option.Label, option.Page));
+                        if (option.Control != null) pageRows.Add((option.Control, option.Page));
+                    }
+                }
+                if (picker != null)
+                {
+                    picker.SelectedIndexChanged += (_, __) =>
+                    {
+                        if (picker.SelectedIndex < 0 || Table.IsDisposed) return;
+                        Table.SuspendLayout();
+                        try
+                        {
+                            foreach (var row in pageRows)
+                                row.Control.Visible = row.Page == pages[picker.SelectedIndex];
+                        }
+                        finally { Table.ResumeLayout(true); }
+                    };
+                    var start = options.FirstOrDefault(o => o.PropertyName == "StartPhase")?.Control as ComboBox;
+                    picker.SelectedIndex = Math.Max(0, Math.Min(pages.Length - 1, start?.SelectedIndex ?? 0));
                 }
 
                 // 繁中服分支新增：依另一個選項鎖定的選項，在那個選項改變時更新。

@@ -36,8 +36,8 @@ namespace Simulant.Content.NecronEx.Presets
             "   站位固定：MT 北、ST 東、H1 西、H2 南、D1 西北、D2 東北、D3 西南、D4 東南；踩塔時站進塔裡，分散時站同一個方位靠外。\n" +
             "4. 兩輪結束後回場地中間再引導兩批黃圈，然後到斜點貼邊應付最後的十字：橫向與縱向各一道，全員都會被打到，" +
             "實戰的傷害隨距離衰減；模擬器不算傷害量，離場地中線 4 以內記一次警告。\n\n" +
-            "推論或不確定的部分：圓形場地的半徑、最後十字算「太近」的距離、黃圈兩批各點哪四個人（這裡是坦克與治療一批、DPS 一批）。" +
-            "場地被破壞的外觀是用副本控制器的指令重現的，沒有實測過；魂塊的旋轉是每 0.1 秒更新一次位置，可能不如實戰平順。";
+            "推論或不確定的部分：最後十字算「太近」的距離、黃圈兩批各點哪四個人（這裡是坦克與治療一批、DPS 一批）。" +
+            "大十字期間以月環標示半徑 9 的場地邊界，長方形地板仍會保留；魂塊的旋轉是每 0.1 秒更新一次位置，可能不如實戰平順。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -169,10 +169,12 @@ namespace Simulant.Content.NecronEx.Presets
         private void BreakArena()
         {
             ArenaBroken = true;
-            Boss.ActorControl(ActorControlCategory.SetModelState, GrandCrossData.BossModelState);
-            SendDirector(GrandCrossData.ArenaCommand, GrandCrossData.BreakArguments);
             OverrideArena(position => !GrandCrossData.InArena(position, -ArenaData.FallTolerance),
                 position => GrandCrossData.InArena(position, ArenaData.IdleEdgeMargin));
+            // 〔記錄檔〕先收到副本指令 0、2，接著才是首領模型狀態 4。
+            SendDirector(GrandCrossData.ArenaCommand, GrandCrossData.BreakArguments);
+            Boss.ActorControl(ActorControlCategory.SetModelState, GrandCrossData.BossModelState);
+            SetGrandCrossFloor(true);
         }
 
 
@@ -338,7 +340,7 @@ namespace Simulant.Content.NecronEx.Presets
                     Visual = result =>
                     {
                         var helper = Helper(FirstTowerHelper + index, tower);
-                        helper.ExecuteActionEffect(ActionId.放電, helper, null, result.HitActors, 8, 0.6f);
+                        Strike(helper, ActionId.放電, helper, null, result.HitActors, 8, 0.6f);
                     },
                     Failed = result => Report(MechanicError.Rule(name, Array.Empty<int>(), "這座塔沒有人踩。"), result)
                 });
@@ -368,7 +370,7 @@ namespace Simulant.Content.NecronEx.Presets
                     Visual = result =>
                     {
                         var actor = Helper(FirstTowerHelper + index, GrandCrossData.CrossCasters[index], GrandCrossData.CrossHeadings[index]);
-                        actor.ExecuteActionEffect(ActionId.大十字_十字, actor, GrandCrossData.CrossHeadings[index], AliveParty, 8, 0.6f);
+                        Strike(actor, ActionId.大十字_十字, actor, GrandCrossData.CrossHeadings[index], AliveParty, 8, 0.6f);
                     },
                     Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot))
                         .WithAttribution(result.Participants.Select(member => member.Slot)), result)

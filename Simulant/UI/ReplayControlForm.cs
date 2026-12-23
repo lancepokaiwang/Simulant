@@ -17,7 +17,10 @@ namespace Simulant.UI
         internal string Text;
         internal Color Color;
         /// <summary>重播的差異（畫在時間軸上方）；false 是紀錄的事件（畫在下方）。</summary>
-        internal bool Replay;
+        internal bool Replay, Skill;
+        internal string Picture;
+        internal int DeathSlot = -1;
+        public override string ToString() => ReplaySummary.LengthText(T) + "   " + (Picture == null ? "" : "〔截圖〕") + Text;
     }
 
     /// <summary>
@@ -44,6 +47,7 @@ namespace Simulant.UI
     {
         internal string Title;
         internal SimReplayRecord Record;
+        internal ReplayTrack Track;
         /// <summary>紀錄裡的段落（給 ReplaySeek.PlanFor 選起點）。</summary>
         internal IReadOnlyList<ReplaySegment> Segments;
         /// <summary>起點選單：第一項是「從頭」，其餘是段落與段落裡的小機制，依時間排序。</summary>
@@ -78,6 +82,7 @@ namespace Simulant.UI
     {
         internal static readonly ReplayViewState Idle = new ReplayViewState();
 
+        internal bool Loading;
         internal bool Running;
         internal bool Paused;
         /// <summary>從段落開始時，段落的零點已經對上紀錄。</summary>
@@ -98,7 +103,7 @@ namespace Simulant.UI
     /// 起點選單分段落與段落裡的小機制兩層，選了就跳過去；播放、暫停、停止。關閉視窗等於停止。
     /// 選單不吃滾輪（游標停在上面縮放鏡頭會改掉選項），播放時跟著目前的位置換選項。
     /// </summary>
-    internal sealed class ReplayControlForm : FormEx
+    internal sealed partial class ReplayControlForm : FormEx
     {
         private const int MarkerHitRadius = 5;
         /// <summary>視窗邊緣這麼寬的範圍可以拖動調整大小（等於視窗的內距）。</summary>
@@ -108,7 +113,7 @@ namespace Simulant.UI
 
         private readonly ReplayControlModel _model;
         private readonly Func<ReplayViewState> _poll;
-        private readonly Action<double, double, string> _seek;
+        private readonly Action<double, double, string, bool> _seek;
         private readonly Action _play;
         private readonly Action _pause;
         private readonly Action _stop;
@@ -128,8 +133,8 @@ namespace Simulant.UI
         private double? _dragT;
 
         /// <param name="seek">跳到某個時間：目標點（紀錄時間）、起點至少要包含目標點前幾秒、目標名稱（拖曳時為 null）。</param>
-        internal ReplayControlForm(ReplayControlModel model, Func<ReplayViewState> poll, Action<double, double, string> seek,
-            Action play, Action pause, Action stop)
+        internal ReplayControlForm(ReplayControlModel model, Func<ReplayViewState> poll, Action<double, double, string, bool> seek,
+            Action play, Action pause, Action<double> setRate, Action stop)
         {
             _model = model ?? throw new ArgumentNullException(nameof(model));
             _poll = poll ?? throw new ArgumentNullException(nameof(poll));
@@ -147,8 +152,8 @@ namespace Simulant.UI
             Opacity = 0.93;
             AccessibleName = "重播控制";
             Padding = new Padding(Grip + 2, Grip, Grip + 2, Grip);
-            MinimumSize = new Size(480, 104);
-            Size = new Size(760, 112);
+            MinimumSize = new Size(770, 148);
+            Size = new Size(910, 158);
             var area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Bottom - Height - 40);
 
@@ -200,7 +205,7 @@ namespace Simulant.UI
             _toolTip.SetToolTip(_lblTime, "目前時間／紀錄的長度。");
             _btnPlay = MakeButton("播放", ButtonTone.Start, (sender, e) => _play?.Invoke());
             _btnPause = MakeButton("暫停", ButtonTone.Repeat, (sender, e) => _pause?.Invoke());
-            _btnStop = MakeButton("停止", ButtonTone.Danger, (sender, e) => _stop?.Invoke());
+            _btnStop = MakeButton("停止", ButtonTone.Danger, (sender, e) => { EndPreview(); _stop?.Invoke(); });
             _toolTip.SetToolTip(_btnPlay, "暫停中：繼續。沒有在播：從進度條的游標開始。");
             _cbxChapter = new ComboBoxEx
             {
@@ -227,8 +232,9 @@ namespace Simulant.UI
                 if (!(_cbxChapter.SelectedItem is ReplayChapterItem item) || item.Chapter == null)
                     return;
                 var chapter = item.Chapter;
+                EndPreview();
                 _syncedChapter = chapter;
-                _seek?.Invoke(chapter.Target, chapter.IsMechanic ? ReplaySeek.ChapterPauseLead : 0, chapter.Name);
+                _seek?.Invoke(chapter.Target, chapter.IsMechanic ? ReplaySeek.ChapterPauseLead : 0, chapter.Name, false);
             };
             _toolTip.SetToolTip(_cbxChapter, "選一個段落或小機制，進度條的游標會跳過去；沒有在播時按「播放」開始，播放中會直接從那裡重新開始。" +
                 "從包含那一點的段落開頭開始，一路播下去。");
@@ -258,8 +264,13 @@ namespace Simulant.UI
             Controls.Add(_timeline);
             Controls.Add(controls);
             Controls.Add(header);
+            Controls.Add(BuildReviewControls(setRate));
+            Controls.Add(_map);
 
             _timer = new Timer { Interval = 200 };
+            // 原生清單另有視窗。只暫緩自動選章，不讓播放更新依賴 DropDownClosed。
+            foreach (var box in new[] { _cbxChapter, _rates, _roles, _events })
+                ProtectList(box);
             _timer.Tick += (sender, e) => ApplyState(_poll());
             _timer.Start();
             ApplyState(_poll());
@@ -283,10 +294,19 @@ namespace Simulant.UI
         private void ApplyState(ReplayViewState state)
         {
             _state = state ?? ReplayViewState.Idle;
+            // 切換視窗或清單搶走滑鼠時可能收不到 MouseUp，不能繼續固定在拖曳位置。
+            if (_dragT.HasValue && !_timeline.Capture)
+            {
+                _dragT = null;
+                HideTip();
+            }
+            UpdateReview();
             SyncChapter();
             var end = ReplaySummary.LengthText(End);
             string text;
-            if (!_state.Running)
+            if (_state.Loading)
+                text = "正在載入重播…";
+            else if (!_state.Running)
                 text = string.Format(CultureInfo.InvariantCulture, "{0} / {1}（未播放）", ReplaySummary.LengthText(_state.Target), end);
             else if (!_state.Aligned)
                 text = "等待段落開始…";
@@ -294,12 +314,12 @@ namespace Simulant.UI
             {
                 text = string.Format(CultureInfo.InvariantCulture, "{0} / {1}{2}", ReplaySummary.LengthText(Math.Max(0, _state.Now)), end,
                     _state.Paused ? "（暫停）" : string.Empty);
-                // 還沒到自動暫停的目標點：提示正在前往哪裡。
-                if (_state.PauseAt.HasValue && _state.Now < _state.PauseAt.Value)
+                if (_state.Now < _state.Target && !_state.Paused)
                     text += "（前往 " + (_state.TargetLabel ?? ReplaySummary.LengthText(_state.Target)) + "…）";
             }
             _lblTime.Text = text;
-            _btnPlay.Enabled = !_state.Running || _state.Paused;
+            _btnPlay.Text = _state.Loading ? "載入中" : _state.Paused ? "繼續" : "播放";
+            _btnPlay.Enabled = !_state.Loading && (!_state.Running || _state.Paused);
             _btnPause.Enabled = _state.Running && !_state.Paused;
             _btnStop.Enabled = _state.Running;
             _timeline.Invalidate();
@@ -308,7 +328,8 @@ namespace Simulant.UI
         /// <summary>選單跟著目前的位置（播放中）或目標點（沒有在播）換項目。清單展開中不動，免得打斷選擇。</summary>
         private void SyncChapter()
         {
-            if (_cbxChapter.DroppedDown || _dragT.HasValue)
+            if (_state.Loading || _dragT.HasValue || _cbxChapter.DroppedDown ||
+                _rates.DroppedDown || _roles.DroppedDown || _events.DroppedDown)
                 return;
             var chapter = _model.ChapterAt(CursorT);
             if (chapter == null || ReferenceEquals(chapter, _syncedChapter))
@@ -396,13 +417,15 @@ namespace Simulant.UI
                     graphics.FillPolygon(brush, new[] { new PointF(target - 3, bar.Top - 1), new PointF(target + 3, bar.Top - 1), new PointF(target, bar.Top + 4) });
                 }
 
-            foreach (var marker in Markers())
+            foreach (var marker in Markers().OrderByDescending(item => item.Skill))
             {
                 var x = X(marker.T);
                 using (var brush = new SolidBrush(marker.Color))
                 {
                     // 紀錄的標記畫在下方，重播的差異畫在上方。
-                    if (marker.Replay)
+                    if (marker.Skill)
+                        graphics.FillEllipse(brush, x - 2.5f, bar.Bottom + 3, 5, 5);
+                    else if (marker.Replay)
                         graphics.FillPolygon(brush, new[] { new PointF(x - 4, bar.Top - 9), new PointF(x + 4, bar.Top - 9), new PointF(x, bar.Top - 2) });
                     else
                         graphics.FillPolygon(brush, new[] { new PointF(x - 4, bar.Bottom + 9), new PointF(x + 4, bar.Bottom + 9), new PointF(x, bar.Bottom + 2) });
@@ -434,6 +457,7 @@ namespace Simulant.UI
             }
 
             var hits = Markers().Where(marker => Math.Abs(X(marker.T) - e.X) <= MarkerHitRadius)
+                .OrderBy(marker => Math.Abs(X(marker.T) - e.X)).ThenBy(marker => marker.Skill)
                 .Select(marker => string.Format(CultureInfo.InvariantCulture, "{0}　{1}", ReplaySummary.LengthText(marker.T), marker.Text))
                 .Take(6)
                 .ToArray();
@@ -459,7 +483,8 @@ namespace Simulant.UI
                 Target = target,
                 Diffs = _state.Diffs
             };
-            _seek?.Invoke(target, 0, null);
+            EndPreview();
+            _seek?.Invoke(target, 0, null, false);
             _timeline.Invalidate();
         }
 

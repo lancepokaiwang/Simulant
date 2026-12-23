@@ -43,7 +43,7 @@ namespace Simulant.Content.NecronEx.Data
         internal const double BossReappears = 307.43;
         internal const uint BossReappearTimeline = 0x11D1;
         /// <summary>
-        /// 個人場地階段：模擬器無法把玩家傳送過去，整段略過。從首領完全消失之後，到第一次黑暗巨腕之前。
+        /// 個人場地階段選擇略過時的範圍。從首領完全消失之後，到第一次黑暗巨腕之前。
         /// 縮短時只留下 PersonalArenaPause 秒的空檔（首領大約消失 8 秒後重新出現）。
         /// </summary>
         // 2026-12-11 使用者實測：原本從 257 秒就開始略過，首領消失前「粒子特效越來越濃」的演出（到 264.39 秒才完全消失）被切掉，
@@ -51,6 +51,27 @@ namespace Simulant.Content.NecronEx.Data
         internal const double PersonalArenaFrom = 265.5;
         internal const double PersonalArenaTo = 311;
         internal const double PersonalArenaPause = 11;
+
+        // 7 場 ACT 紀錄。永世黑暗起讀後約 30 秒，八人各自得到 50 秒死亡宣告。
+        // 參考場全員提前離開。練習時不縮短倒數，留到 319.86 秒，讓後半完整順延。
+        internal const double PersonalArenaStart = EternalDarkness + 30.10;
+        internal const int PersonalArenaDuration = 50;
+        internal const double PersonalArenaExtension = 13;
+        internal const uint PersonalTankHp = 485814;
+        internal const double PersonalInterruptAt = 5.25;
+        internal const double PersonalBusterAt = 12.30;
+        internal const double PersonalBusterInterval = 7.15;
+        internal const double PersonalBleedAt = 6;
+        internal const double PersonalSlowAt = 13;
+
+        // 延長的個人房間期間不可讓輸出表的時間倒退。
+        internal static double RecordedTime(double at, double from, double skip)
+            => at < from ? at : System.Math.Max(from, at + skip);
+
+        internal static int PersonalHandCount(int slot) => slot < 4 ? 1 : 2;
+
+        internal static bool PersonalCanExit(int defeated, int slot, int gates, double elapsed)
+            => defeated == PersonalHandCount(slot) && gates == 3 && elapsed < PersonalArenaDuration;
         /// <summary>〔記錄檔〕首領的模型在這時變成隱藏（永世黑暗讀完後 14.67 秒）。</summary>
         internal const double BossHidden = 264.39;
 

@@ -27,6 +27,7 @@
 
 	<ItemGroup>
 		<Compile Include="..\Simulant\Core\PluginLog.cs" Link="Linked\PluginLog.cs" />
+		<Compile Include="..\Simulant\Simulation\QuickProgress.cs" Link="Linked\QuickProgress.cs" />
 		<Compile Include="..\Simulant\Core\Logging\LogFileFormat.cs" Link="Linked\LogFileFormat.cs" />
 		<Compile Include="..\Simulant\Core\Logging\NodeTraceFilter.cs" Link="Linked\NodeTraceFilter.cs" />
 		<Compile Include="..\Simulant\Core\Logging\BugReport.cs" Link="Linked\BugReport.cs" />
@@ -88,6 +89,7 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\WingSupportData.cs" Link="Linked\WingSupportData.cs" />
 		<Compile Include="..\Simulant\Game\ActorControlCategory.cs" Link="Linked\ActorControlCategory.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CastPoseHold.cs" Link="Linked\CastPoseHold.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\BossRecovery.cs" Link="Linked\BossRecovery.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\BehaviorQuietWindow.cs" Link="Linked\BehaviorQuietWindow.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerActionLog.cs" Link="Linked\LocalPlayerActionLog.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerCastTracker.cs" Link="Linked\LocalPlayerCastTracker.cs" />
@@ -112,6 +114,10 @@
 		<Compile Include="..\Simulant\Content\NecronEx\Data\SoulChainData.cs" Link="Linked\SoulChainData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\GraspData.cs" Link="Linked\GraspData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\NecronSchedule.cs" Link="Linked\NecronSchedule.cs" />
+		<Compile Include="..\Simulant\Content\NecronEx\Data\NecronDialogue.cs" Link="Linked\NecronDialogue.cs" />
+		<Compile Include="..\Simulant\Content\NecronEx\Data\NecronIncoming.cs" Link="Linked\NecronIncoming.cs" />
+		<Compile Include="..\Simulant\Content\NecronEx\Data\NecronRoom.cs" Link="Linked\NecronRoom.cs" />
+		<Compile Include="..\Simulant\Content\NecronEx\Enums.cs" Link="Linked\NecronEnums.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\SoulReapingData.cs" Link="Linked\SoulReapingData.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\EndsEmbraceData.cs" Link="Linked\EndsEmbraceData.cs" />
 		<Compile Include="..\Simulant\Simulation\Geometry\ActionArea.cs" Link="Linked\ActionArea.cs" />
@@ -124,8 +130,10 @@
 		<Compile Include="..\Simulant\SimReplay\SimReplayReader.cs" Link="Linked\SimReplayReader.cs" />
 		<Compile Include="..\Simulant\SimReplay\SimReplayWriter.cs" Link="Linked\SimReplayWriter.cs" />
 		<Compile Include="..\Simulant\SimReplay\SimReplayFiles.cs" Link="Linked\SimReplayFiles.cs" />
+		<Compile Include="..\Simulant\SimReplay\SampleWindow.cs" Link="Linked\SampleWindow.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayTimeMap.cs" Link="Linked\ReplayTimeMap.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayTrack.cs" Link="Linked\ReplayTrack.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayReview.cs" Link="Linked\ReplayReview.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayEnemyMap.cs" Link="Linked\ReplayEnemyMap.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayState.cs" Link="Linked\ReplayState.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayEnmity.cs" Link="Linked\ReplayEnmity.cs" />
@@ -143,6 +151,7 @@
 		<Compile Include="..\Simulant\SimReplay\ReplaySummary.cs" Link="Linked\ReplaySummary.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayWindowLink.cs" Link="Linked\ReplayWindowLink.cs" />
 		<Compile Include="..\Simulant\SimReplay\ReplayLibrary.cs" Link="Linked\ReplayLibrary.cs" />
+		<Compile Include="..\Simulant\SimReplay\ReplayPictures.cs" Link="Linked\ReplayPictures.cs" />
 		<Compile Include="..\Simulant\Simulation\SegmentScope.cs" Link="Linked\SegmentScope.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduler.cs" Link="Linked\SimScheduler.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\OpeningCountdown.cs" Link="Linked\OpeningCountdown.cs" />
@@ -160,6 +169,7 @@
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP4Data.cs" Link="Linked\TeaP4Data.cs" />
 		<!-- 絕 亞歷山大殲滅戰 P3 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP3Data.cs" Link="Linked\TeaP3Data.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\PlayerActions\Jobs\DarkKnightRules.cs" Link="Linked\DarkKnightRules.cs" />
 		<!-- 絕 亞歷山大殲滅戰 P2 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP2Data.cs" Link="Linked\TeaP2Data.cs" />
 		<!-- 絕 亞歷山大殲滅戰的技能與狀態編號（首領傷害的呼叫點測試用；沒有 using，可以直接連結） -->

@@ -10,6 +10,7 @@ namespace Simulant.UI
     {
         private OpeningCountdown _countdown;
         private CountdownOverlay _countdownOverlay;
+        private IntPtr _replayGameWindow;
 
         // 排程執行緒只交付當輪時鐘。視窗由 ACT 原有的介面計時器建立、重畫和釋放。
         internal void ShowOpeningCountdown(OpeningCountdown countdown)
@@ -25,11 +26,27 @@ namespace Simulant.UI
         private void UpdateCountdown()
         {
             var countdown = Volatile.Read(ref _countdown);
-            if (countdown == null)
-                return;
-
             try
             {
+                if (!_host.Disposed && presetControl.ReplayLoading)
+                {
+                    var client = WindowFocus.ReplayClient(_host.GameProcessId, ref _replayGameWindow);
+                    if (client.Width < 160 || client.Height < 120)
+                        _countdownOverlay?.Hide();
+                    else
+                    {
+                        if (_countdownOverlay == null)
+                            _countdownOverlay = new CountdownOverlay();
+                        _countdownOverlay.ShowLoading(client);
+                    }
+                    return;
+                }
+                if (countdown == null)
+                {
+                    if (_countdownOverlay != null)
+                        DisposeCountdownOverlay();
+                    return;
+                }
                 var frame = countdown.Read();
                 if (frame.HasValue && !_host.Disposed)
                 {

@@ -13,6 +13,20 @@ namespace Simulant.Tests
         private static readonly DateTime Start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         [Fact]
+        public void Only_final_round_needs_automatic_disposal()
+        {
+            var loop = new PracticeLoop();
+            loop.Begin(2);
+            loop.SessionStarted();
+            Assert.True(loop.HasNextRound);
+            Assert.False(loop.TryAdvance(Start, false, true));
+            Assert.True(loop.TryAdvance(Start.AddSeconds(3), false, true));
+            loop.SessionStarted();
+            Assert.False(loop.HasNextRound);
+            Assert.False(loop.TryAdvance(Start.AddSeconds(10), false, true));
+        }
+
+        [Fact]
         public void Single_round_never_restarts()
         {
             var loop = new PracticeLoop();

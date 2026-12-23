@@ -20,7 +20,7 @@ namespace Simulant.Content.NecronEx.Presets
         /// <summary>開始接收練習者的傷害：傷害數值改用記錄檔的平均，結算時交給登記的目標處理。</summary>
         private void EnableDamage()
         {
-            if (Embedded || !DamageEnabled)
+            if (Embedded || (!DamageEnabled && !(this is FullFight fight && fight.Gap == PersonalArenaGap.Personal)))
                 return;
 
             if (IsDemo)

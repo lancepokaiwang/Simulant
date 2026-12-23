@@ -164,7 +164,7 @@ namespace Simulant.SimReplay
         /// <param name="from">目前位置（ACT 座標）。</param>
         /// <param name="to">要到的位置。</param>
         /// <param name="seconds">預計花多久到。</param>
-        internal static MotionPlan Plan(Vector3 from, Vector3 to, double seconds)
+        internal static MotionPlan Plan(Vector3 from, Vector3 to, double seconds, double rate = 1)
         {
             var distance = new Vector2(to.X - from.X, to.Y - from.Y).Length();
             if (distance < StayDistance)
@@ -174,7 +174,7 @@ namespace Simulant.SimReplay
             if (distance > TeleportDistance || speed > TeleportSpeed)
                 return new MotionPlan { Kind = MotionKind.Teleport };
 
-            var param = (int)Math.Round(speed * 10);
+            var param = (int)Math.Round(speed * rate * 10);
             return new MotionPlan { Kind = MotionKind.Walk, SpeedParam = (byte)Math.Max(1, Math.Min(255, param)) };
         }
     }

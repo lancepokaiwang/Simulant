@@ -12,6 +12,73 @@ namespace Simulant.Tests
 
         private static PartyFrame Frame(double t, params ActorSample[] members) => new PartyFrame { T = t, Members = members };
 
+        [Theory]
+        [InlineData(null, -1)]
+        [InlineData("P32", 0)]
+        public void Exact_input_round_trips_without_applying_latency_twice(string key, int occurrence)
+        {
+            var position = new Vector2(109.98765f, 91.123456f);
+            var points = new System.Collections.Generic.Dictionary<int, Vector2> { [4] = position };
+            var line = SimReplayLines.Judgement(33.3, "啟示地火", "ok", new int[0], key, occurrence, points);
+            var record = SimReplayReader.Read(new System.IO.StringReader(SimReplayLines.Header() + "\n" + line));
+            var compare = new ReplayJudgements(record.Judgements);
+            var j = compare.TakeInput("啟示地火", 33.31, key, occurrence);
+            Assert.NotNull(j);
+            Assert.Equal(position, ReplayJudgements.Position(j, 4, null, 4, false, 0.568, Vector2.Zero));
+            Assert.Equal(Vector2.One, ReplayJudgements.Position(j, -1, null, 4, false, 0, Vector2.One));
+            Assert.NotNull(compare.Observe(33.31, "啟示地火", "fail", new[] { 4 }));
+        }
+
+        [Fact]
+        public void Legacy_input_is_sampled_at_judgement_time_not_display_time()
+        {
+            var track = new ReplayTrack(new[] { Frame(32, At(0, 0)), Frame(33, At(10, 0)) }, null);
+            var j = new JudgementEvent { T = 32.75 };
+            Assert.Equal(7.5f, ReplayJudgements.Position(j, 0, track, 4, false, 0.5, Vector2.Zero).X);
+            Assert.Equal(2.5f, ReplayJudgements.Position(j, 0, track, 0, false, 0.5, Vector2.Zero).X);
+            Assert.Equal(7.5f, ReplayJudgements.Position(j, 0, track, 0, true, 0.5, Vector2.Zero).X);
+        }
+
+        [Theory]
+        [InlineData("碎靈一擊分散", 21.7214, 0.934, 93.949707f, 97.5814209f)]
+        [InlineData("至黑之舞死刑", 40.0838, 0, 82.2984772f, 99.970192f)]
+        public void Target_lock_uses_recorded_center_before_damage_without_consuming_next_hit(
+            string name, double time, double lead, float x, float y)
+        {
+            var line = SimReplayLines.Judgement(time, name, "ok", new[] { 1 },
+                positions: new System.Collections.Generic.Dictionary<int, Vector2> { [1] = new Vector2(x, y) });
+            var j = SimReplayReader.Read(new System.IO.StringReader(SimReplayLines.Header() + "\n" + line)).Judgements[0];
+            var next = new JudgementEvent { Name = name, T = time + 3 };
+            var c = new ReplayJudgements(new[] { j, next });
+            var input = c.TakeInput(name, time - lead + lead, null, -1, consume: false);
+            Assert.Same(j, input);
+            Assert.Equal(new Vector2(x, y), ReplayJudgements.Position(input, 1, null, 0, false, 0.567, Vector2.One, lead));
+            Assert.Same(j, c.TakeInput(name, time, null, -1));
+            Assert.Same(next, c.TakeInput(name, time + 3, null, -1));
+        }
+
+        [Fact]
+        public void Legacy_delayed_lock_samples_before_the_animation()
+        {
+            var track = new ReplayTrack(new[] { Frame(10, At(0, 0)), Frame(12, At(20, 0)) }, null);
+            var j = new JudgementEvent { T = 11.934 };
+            Assert.Equal(10f, ReplayJudgements.Position(j, 0, track, 1, false, 0.5, Vector2.One, 0.934).X, 4);
+            Assert.Equal(5f, ReplayJudgements.Position(j, 0, track, 0, false, 0.5, Vector2.One, 0.934).X, 4);
+        }
+
+        [Fact]
+        public void Grouped_inputs_are_reserved_before_results_and_respect_seek()
+        {
+            var a = new JudgementEvent { T = 33, Name = "火", SegmentKey = "p", SegmentOccurrence = 1 };
+            var b = new JudgementEvent { T = 33, Name = "火", SegmentKey = "p", SegmentOccurrence = 1 };
+            var c = new ReplayJudgements(new[] { new JudgementEvent { T = 10, Name = "火" }, a, b }, 30);
+            Assert.Null(c.TakeInput("火", 33, "p", 0));
+            Assert.Same(a, c.TakeInput("火", 33, "p", 1));
+            Assert.Same(b, c.TakeInput("火", 33, "p", 1));
+            Assert.Null(c.TakeInput("火", 33, "p", 1));
+            Assert.Null(new ReplayJudgements(new[] { a }).TakeInput("火", 50, "p", 1));
+        }
+
         [Fact]
         public void Party_position_is_interpolated_between_frames()
         {

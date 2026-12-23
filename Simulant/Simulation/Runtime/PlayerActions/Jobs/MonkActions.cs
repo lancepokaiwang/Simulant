@@ -296,7 +296,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     {
                         main.AddStatus(hit.Target, StatusId.义结金兰_攻击, 20, effectParam: 5);
                         main.AddStatus(hit.Target, StatusId.义结金兰_斗气, 20,
-                            effectParam: hit.Target.Identity == player.Identity ? (ushort)0x6400 : (ushort)0x1400);
+                            effectParam: player.Level >= 88 && hit.Target.Identity == player.Identity ? (ushort)0x6400 : (ushort)0x1400);
                     }
                     break;
                 case ActionId.轻身步法:

@@ -120,7 +120,19 @@ namespace Simulant.Simulation
         internal virtual string SerializeAppliedValue() => SerializeCurrentValue();
 
         /// <summary>跨預設共用選項時的識別：屬性名稱、選項型別、顯示文字都相同才視為同一個設定（繁中服分支新增）。</summary>
-        internal string ShareKey => string.IsNullOrEmpty(PropertyName) ? null
+        internal string Caption => _labelText;
+        internal string Section { get; set; }
+        internal string Page { get; set; }
+        internal string LinkedKey { get; set; }
+        internal bool LegacyOnly { get; set; }
+        internal Func<Configuration, int, string> LegacyValue { get; set; }
+        internal virtual string SerializeCurrentDefault() => null;
+        internal string SharedValue(Configuration config, int territory)
+            => config == null ? null : Core.SharedOptionStore.Find(config.SharedOptions, territory, ShareKey)
+                ?? LegacyValue?.Invoke(config, territory);
+
+        internal string ShareKey => LinkedKey ?? OriginalKey;
+        private string OriginalKey => string.IsNullOrEmpty(PropertyName) ? null
             : Simulant.Core.SharedOptionStore.Key(PropertyName, GetType().ToString(), _labelText);
 
         internal virtual void ApplyTo(object target, Random random = null)

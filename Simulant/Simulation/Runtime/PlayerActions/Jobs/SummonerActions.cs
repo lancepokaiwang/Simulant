@@ -19,6 +19,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         internal enum ActionId : uint
         {
             复生 = 173,
+            溃烂爆发 = 181,
             痛苦核爆 = 3578,
             毁荡 = 3579,
             死星核爆 = 3582,
@@ -39,12 +40,18 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             宝石兽召唤 = 25798,
             守护之光 = 25799,
             灼热之光 = 25801,
+            火神召唤 = 25805,
+            土神召唤 = 25806,
+            风神召唤 = 25807,
             星极脉冲 = 25820,
             星极核爆 = 25821,
             红宝石之仪 = 25823,
             黄宝石之仪 = 25824,
             绿宝石之仪 = 25825,
             三重灾祸 = 25826,
+            红宝石灾祸 = 25827,
+            黄宝石灾祸 = 25828,
+            绿宝石灾祸 = 25829,
             苏生之炎 = 25830,
             不死鸟召唤 = 25831,
             红宝石灾变 = 25832,
@@ -195,7 +202,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddHits(hits);
                     foreach (var hit in hits)
                         main.AddStatus(hit.Target, StatusId.灼热之光, 20);
-                    main.AddStatus(hits[0].Target, StatusId.灼热之闪预备, 30, atSource: true);
+                    if (player.Level >= 96 && hits.Length != 0)
+                        main.AddStatus(hits[0].Target, StatusId.灼热之闪预备, 30, atSource: true);
                     break;
                 case ActionId.灼热之闪:
                     if (!RequireStatus(player, request, StatusId.灼热之闪预备) ||
@@ -248,6 +256,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     Set以太超流(2);
                     main.AddStatus(hits[0].Target, StatusId.毁绝预备, 60, atSource: true);
                     break;
+                case ActionId.溃烂爆发:
                 case ActionId.坏死爆发:
                     if (!TryGetEnemy(player, request, out target) || !Spend以太超流(player, request))
                         return false;
@@ -307,12 +316,17 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                         }
                     };
                     return true;
+                case ActionId.火神召唤:
+                case ActionId.土神召唤:
+                case ActionId.风神召唤:
                 case ActionId.火神召唤II:
                 case ActionId.土神召唤II:
                 case ActionId.风神召唤II:
                     if (!Require宝石兽(player, request, out _) || !TryGetEnemy(player, request, out target))
                         return false;
-                    var element = (Attunement)(request.ActionId - (uint)ActionId.火神召唤II + 1);
+                    // 同步 80 級時仍是一階召喚，兩組技能都依火、土、風排列。
+                    var summonBase = action >= ActionId.火神召唤II ? ActionId.火神召唤II : ActionId.火神召唤;
+                    var element = (Attunement)(action - summonBase + 1);
                     var arcanum = GetArcanum(element);
                     var gauge = GetGauge();
                     if ((gauge.AetherFlags.Get() & arcanum) == 0)
@@ -327,9 +341,9 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     gauge.AttunementTimer.Set(30000);
                     main.AddGauge(target, 157, 0);
                     main.AddGauge(target, 266, (byte)element);
-                    if (element == Attunement.火)
+                    if (player.Level >= 86 && element == Attunement.火)
                         main.AddStatus(target, StatusId.深红旋风预备, 0, atSource: true);
-                    else if (element == Attunement.风)
+                    else if (player.Level >= 86 && element == Attunement.风)
                         main.AddStatus(target, StatusId.螺旋气流预备, 0, atSource: true);
                     main.AddCombo(target);
                     _lastEnemy = target;
@@ -339,14 +353,18 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 case ActionId.红宝石之仪:
                 case ActionId.黄宝石之仪:
                 case ActionId.绿宝石之仪:
+                case ActionId.红宝石灾祸:
+                case ActionId.黄宝石灾祸:
+                case ActionId.绿宝石灾祸:
                 case ActionId.红宝石灾变:
                 case ActionId.黄宝石灾变:
                 case ActionId.绿宝石灾变:
-                    if (!TryGetEnemy(player, request, out target))
+                    if (!TryGetEnemySpell(player, request, out target, out mpCost))
                         return false;
-                    var areaGem = action >= ActionId.红宝石灾变;
-                    var attunement = (Attunement)(request.ActionId -
-                        (uint)(areaGem ? ActionId.红宝石灾变 : ActionId.红宝石之仪) + 1);
+                    var areaGem = action >= ActionId.红宝石灾祸;
+                    var gemBase = action >= ActionId.红宝石灾变 ? ActionId.红宝石灾变 :
+                        areaGem ? ActionId.红宝石灾祸 : ActionId.红宝石之仪;
+                    var attunement = (Attunement)(action - gemBase + 1);
                     if (!SpendAttunement(player, request, attunement))
                         return false;
                     var gemSlot = target;
@@ -358,7 +376,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     }
                     else
                         main.AddDamage(target, WeaponAttackType);
-                    if (attunement == Attunement.土)
+                    if (player.Level >= 86 && attunement == Attunement.土)
                         main.AddStatus(gemSlot, StatusId.山崩预备, 0, atSource: true);
                     main.AddCombo(gemSlot);
                     break;
@@ -557,6 +575,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             var attack = element == Attunement.火 ? ActionId.地狱之火炎 :
                 element == Attunement.土 ? ActionId.大地之怒 : ActionId.大气爆发;
             var petId = (byte)(29 + (byte)element);
+            // 一階召喚暫沿用二階的模型、攻擊演出及延遲。
             // 二阶宝石神以主人包为起点，火神 2101 ms，土神和风神 2102 ms。
             var attackAt = resolvedAt + (element == Attunement.火 ? 2.101 : 2.102);
             ReplacePet(player, baseId, nameId, petId, pet =>

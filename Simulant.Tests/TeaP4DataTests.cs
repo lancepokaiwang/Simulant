@@ -130,7 +130,7 @@ namespace Simulant.Tests
         [Fact]
         public void Verdict_march_ends_in_the_north_without_touching_the_orange_bait()
         {
-            // 強制移動開始時橘色誘導在 A，並往北退到 (100, 82)；隊員在集合點附近 0.6 米內任一點、紫色誘導 0.2 米內任一點。
+            // 強制移動開始時橘色誘導在 A 定身；隊員在集合點附近 0.6 米內任一點、紫色誘導 0.2 米內任一點。
             foreach (var start in Around(VerdictCrowdSpot, 0.6f))
             {
                 foreach (var purpleBait in Around(VerdictPurpleBaitSpot, 0.2f))
@@ -139,12 +139,42 @@ namespace Simulant.Tests
                     Assert.True(InsideArena(purpleEnd), $"紫色走到 {purpleEnd}");
                     Assert.True(purpleEnd.Y < 100, "紫色往北走");
                 }
-                var orangeEnd = MarchEnd(start, VerdictOrangeBaitSpot, true);
-                Assert.True(InsideArena(orangeEnd));
-                Assert.True(Vector2.Distance(orangeEnd, VerdictOrangeBaitRetreat) > ContactDistance + 6, $"橘色走到 {orangeEnd}");
+                foreach (var orangeBait in Around(VerdictOrangeBaitSpot, 0.4f))
+                {
+                    Assert.True(InsideArena(MarchEnd(start, orangeBait, true)));
+                    Assert.False(MarchFailed(Vector2.Distance(start, orangeBait), true, MarchSeconds));
+                }
             }
             // 兩者重疊時往北。
             Assert.Equal(Math.PI, MarchHeading(VerdictCrowdSpot, VerdictCrowdSpot, true), 3);
+        }
+
+        [Theory]
+        [InlineData(11f, false, 0, false)]
+        [InlineData(11f, false, 4.75, false)]
+        [InlineData(11f, false, 4.8, true)]
+        [InlineData(10f, false, 5, false)]
+        [InlineData(10f, false, 6, false)]
+        [InlineData(10.01f, false, 5, true)]
+        [InlineData(1f, true, 0, true)]
+        [InlineData(9f, true, 1.99, false)]
+        [InlineData(9f, true, 2, true)]
+        [InlineData(9f, true, 5, true)]
+        [InlineData(21.1f, true, 6, false)]
+        public void March_only_checks_the_path_already_traveled(float distance, bool toward, double elapsed, bool failed)
+            => Assert.Equal(failed, MarchFailed(distance, toward, elapsed));
+
+        [Fact]
+        public void Beta_march_ends_before_the_west_jumper_leaves_dark_range()
+        {
+            for (var role = 2; role < PartySize; role++)
+            {
+                var toward = !IsPurple(role);
+                var bait = BetaStartSpot(toward ? BetaOrangeBait : BetaPurpleBait);
+                var distance = Vector2.Distance(BetaStartSpot(role), bait);
+                Assert.False(MarchFailed(distance, toward, BetaJumpAt - BetaMarchAt));
+            }
+            Assert.True(Vector2.Distance(BetaAfterMarchSpot(2), BetaStartSpot(BetaPurpleBait)) > EscapeMaxDistance);
         }
 
         // ── 制導 ──
@@ -763,6 +793,9 @@ namespace Simulant.Tests
             foreach (var order in JudgmentOrders)
             {
                 var route = JudgmentRoute(order);
+                var allowed = new[] { new Vector2(92, 108), new Vector2(100, 108), new Vector2(108, 108), new Vector2(108, 100) };
+                Assert.Contains(route.Start, allowed);
+                Assert.Contains(route.Then, allowed);
                 Assert.Contains(route.Start, JudgmentGroup(order[2]));
                 Assert.Contains(route.Then, JudgmentGroup(order[0]));
                 Assert.Equal(8, Vector2.Distance(route.Start, route.Then), 3);

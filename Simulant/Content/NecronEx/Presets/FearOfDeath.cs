@@ -154,7 +154,7 @@ namespace Simulant.Content.NecronEx.Presets
                     {
                         var hand = _hands[index];
                         hand.ActorSetPos(new Vector3(origin, 0), heading);
-                        hand.ExecuteActionEffect(ActionId.壓潰_引導, hand, heading, result.HitActors, 8, 0.6f);
+                        Strike(hand, ActionId.壓潰_引導, hand, heading, result.HitActors, 8, 0.6f);
                         // 實戰中每次命中都附加短暫的物理受傷加重。
                         foreach (var member in result.Participants)
                             if (IsAlive(member.Slot))

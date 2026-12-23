@@ -173,7 +173,7 @@ namespace Simulant.Content.NecronEx.Presets
                         // 扇形由站在首領位置的輔助施法者朝被瞄準的人放出，技能的目標是施法者自己，方向由面向決定。
                         // 記錄檔中這個技能不是以玩家為目標；以玩家為目標時特效會反過來，看起來像玩家打向首領（使用者回報）。
                         var helper = Helper(firstHelper + index, origin, heading);
-                        helper.ExecuteActionEffect(action, helper, heading, result.HitActors, 8, 0.6f);
+                        Strike(helper, action, helper, heading, result.HitActors, 8, 0.6f);
                         foreach (var member in result.Participants)
                             if (IsAlive(member.Slot))
                                 member.Actor.SetStatus(StatusId.魔法受傷加重, SoulReapingData.VulnerabilityDuration, 0, Boss);

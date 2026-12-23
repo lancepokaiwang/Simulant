@@ -218,13 +218,15 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     if (!TryGetEnemy(player, request, out target) || !TrySpendGauge(player, request, GetGauge().Ammo, 1))
                         return false;
                     main.AddDamage(target, WeaponAttackType);
-                    ready = StatusId.超高速预备;
+                    if (player.Level >= 86)
+                        ready = StatusId.超高速预备;
                     break;
                 case ActionId.命运之环:
                     if (!TrySpendGauge(player, request, GetGauge().Ammo, 1))
                         return false;
                     main.AddHits(AddAreaDamage(player, request, WeaponAttackType));
-                    ready = StatusId.命运之印预备;
+                    if (player.Level >= 96)
+                        ready = StatusId.命运之印预备;
                     break;
                 case ActionId.撕喉:
                 case ActionId.裂膛:
@@ -251,8 +253,9 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     if (!TryGetEnemy(player, request, out target))
                         return false;
                     main.AddStatus(target, StatusId.血壤, 30, atSource: true);
-                    AddAmmo(main, target, 3);
-                    main.AddStatus(target, StatusId.心有灵狮, 30, atSource: true);
+                    AddAmmo(main, target, AmmoCapacity(player), bloodfest: true);
+                    if (player.Level >= 100)
+                        main.AddStatus(target, StatusId.心有灵狮, 30, atSource: true);
                     break;
                 case ActionId.崛起之心:
                     if (!TryGetEnemy(player, request, out target) || !RequireStatus(player, request, StatusId.心有灵狮))
@@ -376,16 +379,20 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     RestoreHp(holder, 22500);
                     break;
                 case StatusId.血壤:
-                    // 血壤结束后晶壤上限恢复为 3。
+                    // 血壤結束時回到同步等級的上限。
                     var ammo = GetGauge().Ammo;
-                    ammo.Set(Math.Min((byte)3, ammo.Get()));
+                    ammo.Set(Math.Min(AmmoCapacity(player), ammo.Get()));
                     break;
             }
         }
 
-        private void AddAmmo(ActionEffects packet, Character target, byte amount = 1)
+        private static byte AmmoCapacity(Character player) => player.Level >= 88 ? (byte)3 : (byte)2;
+
+        private void AddAmmo(ActionEffects packet, Character target, byte amount = 1, bool bloodfest = false)
         {
-            GainGauge(GetGauge().Ammo, amount, HasStatus(packet.Caster, StatusId.血壤) ? 6 : 3);
+            // 血壤本次補彈時，狀態還在封包中，不能只查已生效的狀態。
+            var doubled = bloodfest || HasStatus(packet.Caster, StatusId.血壤);
+            GainGauge(GetGauge().Ammo, amount, AmmoCapacity(packet.Caster) * (doubled ? 2 : 1));
             packet.AddGauge(target, 237, amount);
         }
 

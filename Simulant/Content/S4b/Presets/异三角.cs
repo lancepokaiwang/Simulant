@@ -63,7 +63,11 @@ namespace Simulant.Content.S4b.Presets
                 mechanic.At(3.2, () => StartTriangles(2), "第一組異三角");
                 mechanic.At(5.2, () => StartTriangles(2), "第二組異三角");
                 mechanic.At(7.2, () => StartTriangles(3), "第三組異三角");
-                mechanic.At(20, boss.Despawn, "回收本體");
+                mechanic.At(20, () =>
+                {
+                    boss.Despawn();
+                    NotifyExerciseCompleted();
+                }, "回收本體並結束異三角");
 
                 if (VerifyEntranceMovement)
                     boss.MoveNetworkTo(Vector2.Zero, speedParam: 30,

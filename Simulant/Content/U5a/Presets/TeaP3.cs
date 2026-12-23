@@ -45,11 +45,11 @@ namespace Simulant.Content.U5a.Presets
             "每輪隨機：時間停止的判決與 CC、BJ 的左右、時空潛行至尊亞歷山大在南或北與最後出現在東北或西北、電漿球與審判結晶的人、時空潛行的判決（MT 或 ST 其中一人拿禁止接近）、" +
             "次元斷絕的編號與水池方向、淨化射線與計數的點名。\n\n" +
             "判定：易傷時再被打到陣亡（有記錄檔證據的例外寫在程式註解）；神罰射線之後的神聖火焰一定要開無敵（看你身上真正的無敵狀態，" +
-            "行屍走肉觸發後的 10 秒也算）；神聖審判先打 CC、再打 BJ、再把至尊亞歷山大打到 1 血；最後的神聖審判要有坦克三級極限技，你是坦克時要自己開；" +
+            "行屍走肉觸發後的 10 秒也算）；神聖審判先打 CC、再打 BJ、再於讀條結束前把至尊亞歷山大的血量打到零；最後的神聖審判要有坦克三級極限技，你是坦克時要自己開；" +
             "神罰射線打到非坦克直接陣亡；審判結晶重疊、碰到至尊亞歷山大或不在真心的路線上時真心吸不滿 4 顆，沒有英格瑪秘典；" +
             "兩個乙太炸彈重疊（超電磁爆發）或電漿球到時間還沒碰到人（全場大爆炸）是團滅級傷害。\n\n" +
             "和實戰不同：時間停止若無法鎖住你的移動，改用凍結那一刻的位置判定並提示；夏諾雅的兩句話用聊天訊息顯示；" +
-            "電漿球追人、真心吸收結晶、CC 與 BJ 的瞬移是近似的演出；乙太炸彈留下的水池（加重）與結晶破碎的距離衰減沒有做；計數人數不對、懺悔水池沒人踩、" +
+            "電漿球追人、真心吸收結晶、CC 與 BJ 的瞬移是近似的演出；乙太炸彈會在原地留罩，罩內的加重效果與結晶破碎的距離衰減沒有做；計數人數不對、懺悔水池沒人踩、" +
             "十字聖禮、雷射戰輪的後果是推論。尚未在遊戲中實測。\n\n" +
             "勾選「首領傷害」（實驗性）時，首領每一招照 FF Logs 通關紀錄的比例扣血，假隊友照「假隊友配置」那一場開減傷、上盾、補血。和實戰不同的地方：" +
             "每一招打到人之前，被打到的人血量比紀錄那一場同一招結算前少時，假補師補到那個比例（紀錄的治療常因點名不同補到別人身上），" +
@@ -97,9 +97,9 @@ namespace Simulant.Content.U5a.Presets
         protected override double OpeningLeadIn => StartSection == 0 && !Embedded ? 7 : 2;
 
         /// <summary>〔記錄檔〕P4 的零點（音樂 2D6）是本階段的 +303.05。</summary>
-        internal override double EmbedDuration => EndsAt;
+        internal override double EmbedDuration => _finale.Resolved && !_finale.Enraged ? _finale.End : 0;
 
-        private const double EndsAt = 303.05;
+        private JudgmentFinale _finale = new JudgmentFinale();
 
         // ── 實體 ──
 
@@ -229,9 +229,11 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 懺悔水池的場地物件：[階段, 0 西池／1 東池]。繁中服分支（2026-12-19，使用者回報水池畫成橘色的範圍預兆，實戰是黑色的水池）。
         /// </summary>
+        private readonly EventObject[] _aetherFields = new EventObject[4];
+        private readonly float[] _sphereScale = new float[4];
         private readonly EventObject[,] _pools = new EventObject[3, 2];
         private TeaBossHealth _alexanderHealth, _cruiseChaserHealth, _bruteJusticeHealth;
-        private bool _cruiseChaserDefeated, _bruteJusticeDefeated, _alexanderAtOne;
+        private bool _cruiseChaserDefeated, _bruteJusticeDefeated;
         /// <summary>各位置第一次出現坦克三級極限技減傷的時間。</summary>
         private readonly double?[] _limitBreakSeenAt = new double?[8];
         /// <summary>
@@ -276,6 +278,7 @@ namespace Simulant.Content.U5a.Presets
             _bladeTargets.Clear();
             Array.Clear(_spherePosition, 0, _spherePosition.Length);
             Array.Clear(_sphereDone, 0, _sphereDone.Length);
+            Array.Clear(_aetherFields, 0, _aetherFields.Length);
             Array.Clear(_crystalPosition, 0, _crystalPosition.Length);
             Array.Clear(_crystalFate, 0, _crystalFate.Length);
             Array.Clear(_bombCenter, 0, _bombCenter.Length);
@@ -288,7 +291,8 @@ namespace Simulant.Content.U5a.Presets
             _revealCount.Clear();
             Array.Clear(_pools, 0, _pools.Length);
             _alexanderHealth = _cruiseChaserHealth = _bruteJusticeHealth = null;
-            _cruiseChaserDefeated = _bruteJusticeDefeated = _alexanderAtOne = _alexanderLate = false;
+            _cruiseChaserDefeated = _bruteJusticeDefeated = false;
+            _finale = new JudgmentFinale();
             Array.Clear(_limitBreakSeenAt, 0, _limitBreakSeenAt.Length);
             _limitBreakStatus = 0;
             _limitBreakSimulationFailed = false;
@@ -344,10 +348,10 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-20，審查修正）：首領傷害，單獨從頭開始時在零點前（零點前約 7 秒的轉場期間；P3 沒有開場倒數）就開始（沒勾選時不做事），
             // 倒數期間自己加的護盾也進帳本（同 P1 的 BeforeMainTimeline）。計畫照段落的零點排，零點前不會提早放。
             // 全程串接時不在這裡開始（EmbedPreludeAhead 會在 P2 進行中就執行這個方法），由第 0 秒的設定節點接續 P2 那一段。
-            if (!Embedded)
+            if (!FromPreviousPhase)
                 StartIncoming(TeaIncomingSegment.P3, 0);
             // 〔記錄檔〕P3 零點前還是 P2 的音樂（2D3），+7.98 才換成時間停止的音樂。全程串接時 P2 的音樂已經在播。
-            if (!Embedded)
+            if (!FromPreviousPhase)
                 Bgm(Scene.P2.BGM);
             // 〔記錄檔〕−6.34 場地效果（7 號播放 2／保存 4、2 號 P3 地板播放 2／保存 1）。
             ScheduleAtOrNow(-6.34, () =>
@@ -387,7 +391,6 @@ namespace Simulant.Content.U5a.Presets
             Wormhole(timeline);
             Megaholy(timeline);
             Judgment(timeline);
-            timeline.At(EndsAt, End, "P3 結束");
             return timeline;
         }
 
@@ -430,7 +433,7 @@ namespace Simulant.Content.U5a.Presets
                 case 0:
                     // 全程串接時，零點前的轉場（−6.34～0）由全程在 P2 進行中預先排好（PreludePlayed）。
                     // 沒有預先排好時（P2 提早結束等）首領在零點才出現，臺詞也延到零點播放〔自訂〕。
-                    var late = Embedded && !PreludePlayed;
+                    var late = FromPreviousPhase && !PreludePlayed;
                     PlaceTemporalBosses(appear: late);
                     if (late)
                         Say(TeaSchedule.LineAlexanderPrimeP3, Scene.AlexanderPrimeName, ap);
@@ -455,8 +458,10 @@ namespace Simulant.Content.U5a.Presets
                 foreach (var slot in AliveSlots.ToArray())
                     Status(slot, StatusId.英格瑪秘典_862, 0, ap);
 
-            // 〔記錄檔〕至尊亞歷山大的血量照第 6 次的輸出；記錄檔裡最後剩 1 血，不會歸零，所以 DPS 檢查由本預設自己判斷（AlexanderCheck）。
-            _alexanderHealth = TrackHealth("至尊亞歷山大", ap, TeaDamageData.AlexanderPrime, deadline: double.PositiveInfinity);
+            // 只有純播放模式才把原始曲線的最後 1 HP 視為倒下。
+            _alexanderHealth = TrackHealth("至尊亞歷山大", ap, TeaDamageData.AlexanderPrime, ResolveJudgment, mayDieEarly: true);
+            _alexanderHealth.DamageDeadline = DivineJudgmentCastEnd;
+            _alexanderHealth.ReplayEndsAtOne = !DamageActive;
 
             ResumeMovement(section);
         }
@@ -791,6 +796,7 @@ namespace Simulant.Content.U5a.Presets
             if (TetherSatisfied(kind, distance))
             {
                 // 繁中服分支（2026-12-19）：首領傷害，距離對了兩人各吃一下誓約神判（沒勾選時不做事）。距離不對的照原本雙雙陣亡，不另外扣。
+                CheckRepeatDamage(ActionId.誓約神判, pair, Ap);
                 IncomingHit(ActionId.誓約神判, PartyActors(pair), Ap);
                 return;
             }
@@ -845,7 +851,7 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 時間停止的站位提示。繁中服分支（2026-12-19）：方向照這一輪 CC 的左右產生（原本寫死 CC 在東）。
+        /// 時間停止的站位提示。內側站位固定，招式依 CC 和 BJ 的位置決定。
         /// 場標〔記錄檔〕：B 在東、D 在西。
         /// </summary>
         private static string TemporalAdvice(Verdict verdict, bool tankHealer, bool cruiseChaserEast)
@@ -861,10 +867,11 @@ namespace Simulant.Content.U5a.Presets
                         : $"和連線的坦補拉開 30 米以上：你站最{cc}邊（CC 外側），吃 CC 第三刀。";
                 case Verdict.Aggravated:
                     return $"身上會有易傷：躲到最{bj}邊（{bjMarker} 外側，BJ 那一側），離 CC、BJ 都遠。";
-                case Verdict.HouseArrest:
-                    return $"和連線的人靠在一起：站 CC（{cc}側那隻）旁邊偏{(tankHealer ? "北" : "南")}，吃 CC 的刀。";
                 default:
-                    return $"站 BJ（{bj}側那隻）旁邊偏{(tankHealer ? "北" : "南")}，吃大火炎放射。";
+                    var tethered = verdict == Verdict.HouseArrest;
+                    var side = tethered ? "和連線的人靠在一起，站東側" : "站西側";
+                    var bait = tethered == cruiseChaserEast ? "CC 的刀" : "大火炎放射";
+                    return $"{side}首領偏{(tankHealer ? "北" : "南")}，吃{bait}。";
             }
         }
 
@@ -1247,13 +1254,18 @@ namespace Simulant.Content.U5a.Presets
             for (var i = 0; i < stackTimes.Length; i++)
             {
                 var stacks = (ushort)(i + 1);
-                timeline.At(stackTimes[i], () =>
+                var shrinkAt = stackTimes[i];
+                timeline.At(shrinkAt, () =>
                 {
                     for (var sphere = 0; sphere < 4; sphere++)
                     {
                         var actor = Actor(SphereKey(sphere));
                         if (!_sphereDone[sphere] && actor != null && actor.IsActive)
+                        {
                             actor.SetStatus(StatusId.傷害降低_3F8, 0, stacks, actor);
+                            actor.Entity.Scale = _sphereScale[sphere] * SphereScale(shrinkAt);
+                            actor.Entity.HitboxRadius = SphereRadius(shrinkAt);
+                        }
                     }
                 }, "電漿球縮小");
             }
@@ -1291,6 +1303,7 @@ namespace Simulant.Content.U5a.Presets
                             crystal.ExecuteActionEffect(ActionId.結晶破碎, crystal, null, AliveParty);
                             // 繁中服分支（2026-12-19）：首領傷害，提早破碎的結晶一樣全場吃一下結晶破碎（每顆結晶只破碎一次，
                             // 被真心吸收的在 +72.05／+72.99 破碎，見 ShatterCrystals）。這不是對被打到的人的處罰（機制只回報失誤），所以照扣〔推論〕。
+                            CheckRepeatDamage(ActionId.結晶破碎, AliveSlots, crystal);
                             IncomingHit(ActionId.結晶破碎, AliveParty, crystal);
                         }
                         var index = i;
@@ -1333,10 +1346,19 @@ namespace Simulant.Content.U5a.Presets
                 heart.SetStatus(StatusId.英格瑪秘典_863, 0, 0x171, heart);
             }, "真心吸收完結晶");
             timeline.At(77.55, () => Flamethrower(InceptionBruteJustice, RelativePositions(), frozen: false, groupAllowed: false), "大火炎放射 1");
+            timeline.At(AetherFieldEnd, RemoveAetherFields, "乙太炸彈罩子消失");
             timeline.At(79.5, () =>
             {
                 for (var i = 0; i < 4; i++)
-                    HideMechanic(Actor(SphereKey(i)));
+                {
+                    var actor = Actor(SphereKey(i));
+                    if (actor != null && actor.IsActive && _sphereScale[i] > 0)
+                    {
+                        actor.Entity.Scale = _sphereScale[i];
+                        actor.Entity.HitboxRadius = SphereRadius(0);
+                    }
+                    HideMechanic(actor);
+                }
             }, "電漿球消失");
             timeline.At(79.69, () => Flamethrower(InceptionBruteJustice, RelativePositions(), frozen: false, groupAllowed: false), "大火炎放射 2");
             timeline.At(81.93, () => Flamethrower(InceptionBruteJustice, RelativePositions(), frozen: false, groupAllowed: true), "大火炎放射 3（打人群）");
@@ -1371,8 +1393,7 @@ namespace Simulant.Content.U5a.Presets
                 var heart = Actor(TrueHeartKey);
                 if (HeartAwakened && heart != null && heart.IsActive)
                     heart.MoveNetworkTo(World(InceptionAppearPoint(_appearEast)), 76);
-                Hint($"【時空潛行】安全區：集團罪＋MT＋ST 在{Direction(InceptionPocket(_appearEast, _alexanderNorth, true))}，" +
-                    $"其他人在{Direction(InceptionPocket(_appearEast, _alexanderNorth, false))}（以北為上）。");
+                Hint("【時空潛行】以真心消失點為北，集團罪＋MT＋ST 到左側場邊，其他人到右側場邊。");
             }, "真心飛向至尊亞歷山大的出現點");
             // 繁中服分支（2026-12-19）：〔記錄檔〕這一次沒有 1E39；〔遊戲資料〕時空潛行 485E 的 AnimationEnd 是 mon_sp/[SKL_ID]/hide/mon_sp011，
             // 技能本身就是隱藏動作。原本在這裡又播了一次消失動作，改成只隱藏（+96.08 用 Appear 出現）。
@@ -1458,6 +1479,8 @@ namespace Simulant.Content.U5a.Presets
                 var target = _sphereTargets[i];
                 var heading = IsAlive(target) ? HeadingTo(starts[i], RelativePosition(target).Value) : 0;
                 ShowMechanic(sphere, starts[i], heading);
+                if (sphere != null && sphere.IsActive)
+                    _sphereScale[i] = sphere.Entity.Scale;
                 if (IsAlive(target))
                     Tether(sphere, Scene.Party[target], SphereTether);
             }
@@ -1539,6 +1562,8 @@ namespace Simulant.Content.U5a.Presets
                 sphere.ActorSetPos(new Vector3(World(center), 0), sphere.Heading);
                 Untether(sphere);
                 sphere.ExecuteActionEffect(ActionId.乙太炸彈, sphere, null, PartyActors(hits));
+                SpawnAetherField(index, center);
+                Scene.Conceal(sphere);
             }
             JudgeTargetedHits(hits, target, "乙太炸彈", "被別人的電漿球炸到。", HitKind.Default, sphere, null, ActionId.乙太炸彈, incoming);
             // 兩個乙太炸彈的範圍重疊 → 超電磁爆發（團滅）〔攻略：灰機、MR、CGW〕。繁中服分支（2026-12-19，稽核）。
@@ -1612,6 +1637,7 @@ namespace Simulant.Content.U5a.Presets
                 if (_crystalPosition[index].HasValue && crystal != null && crystal.IsActive)
                 {
                     crystal.ExecuteActionEffect(ActionId.結晶破碎, crystal, null, AliveParty);
+                    CheckRepeatDamage(ActionId.結晶破碎, AliveSlots, crystal);
                     IncomingHit(ActionId.結晶破碎, AliveParty, crystal);
                 }
             }
@@ -1625,7 +1651,7 @@ namespace Simulant.Content.U5a.Presets
         {
             var shared = InSharedGroup(slot);
             var group = Enumerable.Range(0, 8).Where(other => InSharedGroup(other) == shared).ToList();
-            return InceptionPocket(_appearEast, _alexanderNorth, shared) + StackSpot(group.IndexOf(slot));
+            return InceptionPocket(_appearEast, shared) + StackSpot(group.IndexOf(slot));
         }
 
         private Vector2 BladePosition(int slot)
@@ -2039,6 +2065,43 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
+        private void SpawnAetherField(int index, Vector2 center)
+        {
+            if (Now >= AetherFieldEnd || _aetherFields[index] != null)
+                return;
+            try
+            {
+                _aetherFields[index] = Scene.SpawnEObj(new EventObjectSpawnSpec
+                {
+                    Index = AetherFieldSlot(index),
+                    BaseId = AetherFieldBase,
+                    EventId = Scene.DirectorId,
+                    Pos = new Vector3(World(center), 0),
+                });
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogWarning($"乙太炸彈罩子生成失敗，改畫範圍提示（{error.Message}）。");
+                ShowCircleOmen(center, 6, AetherFieldEnd - Now);
+            }
+        }
+
+        private void RemoveAetherFields()
+        {
+            for (var i = 0; i < _aetherFields.Length; i++)
+            {
+                var field = _aetherFields[i];
+                _aetherFields[i] = null;
+                if (field == null)
+                    continue;
+                try { Scene.RemoveEObj(field); }
+                catch (Exception error) when (!(error is SimMechanicFailedException))
+                {
+                    _host.LogVerbose($"乙太炸彈罩子移除失敗（{error.Message}）。");
+                }
+            }
+        }
+
         private void RemovePools(int stage)
         {
             for (var side = 0; side < 2; side++)
@@ -2067,6 +2130,10 @@ namespace Simulant.Content.U5a.Presets
                 prime.FollowTopEnmity = EnmityFollowMode.Disabled;
             StopIncomingOnEnd();
             base.OnStop();
+            if (Embedded)
+                RemoveAetherFields();
+            else
+                Array.Clear(_aetherFields, 0, _aetherFields.Length);
             // 繁中服分支（2026-12-19）：全程串接時每個階段結束會經由 EmbedStop 走到這裡，這時不是停止模擬，場地物件不會由模擬回收，
             // 所以先試著刪除（水池在 +173.09 已由時間軸刪除，這裡只是保險）。全程停止模擬時也會走到這裡，刪除失敗只記詳細日誌。
             // 單獨練習停止模擬時場地物件由模擬本身回收（同 TeaP1、TeaP4），只放掉參照。
@@ -2365,13 +2432,9 @@ namespace Simulant.Content.U5a.Presets
         // ── 神聖審判（+213.61～+303.05）──
 
         /// <summary>〔記錄檔〕CC 在 +228.09、BJ 在 +242.61 倒下；至尊亞歷山大在 +281.53 剩 1 血。</summary>
-        private const double CruiseChaserDiesAt = 228.09, BruteJusticeDiesAt = 242.61, AlexanderAtOneAt = 281.53;
+        private const double CruiseChaserDiesAt = 228.09, BruteJusticeDiesAt = 242.61;
         /// <summary>CC 的黑暗命運讀完（+239.97）還沒打倒就全滅〔BossMod：EternalDarknessP3 是狂暴〕。</summary>
         private const double CruiseChaserDeadline = 239.97;
-        /// <summary>BJ 的期限〔自訂：記錄檔倒下的時間多給 2 秒，同 TeaBossHealth.Tolerance〕。</summary>
-        private const double BruteJusticeDeadline = BruteJusticeDiesAt + TeaBossHealth.Tolerance;
-        /// <summary>神聖審判 4878 讀完（+289.97）前至尊亞歷山大要打到 1 血〔BossMod：4878 是 75 秒的狂暴〕。</summary>
-        private const double DivineJudgmentCastEnd = 289.97;
         /// <summary>〔記錄檔〕坦克三級極限技的減傷狀態（終極堡壘 196、原初大地 863、暗黑之力 864、靈魂之青 1931），8 秒。</summary>
         private static readonly uint[] TankLimitBreakStatuses = { 196, 863, 864, 1931 };
         private const double TankLimitBreakSeconds = 8;
@@ -2394,8 +2457,8 @@ namespace Simulant.Content.U5a.Presets
                 Appear(bj, JudgmentBruteJustice, 0);
                 Appear(cc, JudgmentCruiseChaser, 0);
                 // 〔記錄檔〕兩者最大血量改成 433785（原本的 20%）並回滿；血量照記錄檔，倒下由本預設判斷（DefeatWatch）。
-                _cruiseChaserHealth = cc != null ? TrackHealth("巡航驅逐者", cc, TeaDamageData.CruiseChaserP3, deadline: double.PositiveInfinity) : null;
-                _bruteJusticeHealth = bj != null ? TrackHealth("殘暴正義號", bj, TeaDamageData.BruteJusticeP3, deadline: double.PositiveInfinity) : null;
+                _cruiseChaserHealth = cc != null ? TrackHealth("巡航驅逐者", cc, TeaDamageData.CruiseChaserP3) : null;
+                _bruteJusticeHealth = bj != null ? TrackHealth("殘暴正義號", bj, TeaDamageData.BruteJusticeP3) : null;
             }, "神聖審判：BJ、CC 出現");
             // 繁中服分支（2026-12-19）：出現時不可選中（原本是可選中，+214.02 再改成不可選中）；+215.18 的節點才改成可選中〔記錄檔〕。
             // 記錄檔裡至尊亞歷山大消失期間到 +214.02 前都還可以選中，模擬在 Vanish 時就不可選中，差約 2 秒。
@@ -2460,9 +2523,9 @@ namespace Simulant.Content.U5a.Presets
                 // 審查修正（2026-12-16）：〔記錄檔〕CC 先倒（+228.09）、BJ 後倒，模擬隊員先打 CC。
                 AttackTarget(_cruiseChaserDefeated ? bj : Cc);
             }, "BJ 可選中");
-            // 〔記錄檔〕正義衝擊狂潮 4877 每 3.04 秒一下、共 8 下，BJ 每下加一層傷害提高。
+            // 〔記錄檔〕正義衝擊狂潮 4877 每 3.04 秒一下，紀錄中 8 下，慢場持續到倒下或神聖審判讀完，BJ 每下加一層傷害提高。
             // 繁中服分支（2026-12-20，審查修正）：時間改用 TeaP3Data.CrashingWaveAt（數值不變；資料產生器與測試也用）。
-            for (var i = 0; i < CrashingWaveCount; i++)
+            for (var i = 0; CanContinueWaves(i + 1); i++)
             {
                 var stacks = (ushort)(i + 1);
                 timeline.At(CrashingWaveAt(i + 1), () =>
@@ -2481,6 +2544,8 @@ namespace Simulant.Content.U5a.Presets
             }
             timeline.At(CruiseChaserDeadline, () =>
             {
+                _cruiseChaserHealth?.Settle();
+                ResolveAdds();
                 if (_cruiseChaserDefeated)
                     return;
                 var cc = Cc;
@@ -2488,54 +2553,53 @@ namespace Simulant.Content.U5a.Presets
                     cc.ExecuteActionEffect(ActionId.黑暗命運, cc, null, AliveParty);
                 EnrageWipe("黑暗命運", "巡航驅逐者沒有在黑暗命運讀完前打倒。");
             }, "黑暗命運讀完（狂暴）");
-            timeline.At(BruteJusticeDeadline, () =>
+            timeline.At(DivineJudgmentCastEnd, () =>
             {
-                if (!_bruteJusticeDefeated)
-                    EnrageWipe("DPS 檢查", "殘暴正義號沒有在記錄檔倒下的時間（多給 2 秒）內打倒。");
-            }, "BJ 的 DPS 檢查");
-            timeline.At(AlexanderAtOneAt, AlexanderCheck, "至尊亞歷山大打到 1 血");
-            timeline.At(281.68, ShowLimitBreak, "坦克三級極限技：量表與提示");
-            timeline.At(282.24, () => Say(TeaSchedule.LineCountdown10, Scene.AlexanderCountdownSpeaker), "距神聖審判還有 10 秒");
-            // 審查修正（2026-12-16）：依輸出扣血時，打到 1 血之前至尊亞歷山大一直可以選中，讓你在神聖審判讀完前補完輸出；
-            // 晚打到時，不可選中與消失改在打到之後的同樣秒數〔自訂〕（見 AlexanderAtOne）。
-            timeline.At(AlexanderAtOneAt + AlexanderUntargetableDelay, () =>
-            {
-                if (_alexanderAtOne && !_alexanderLate)
-                    AlexanderLeaves();
-            }, "至尊亞歷山大不可選中");
-            timeline.At(AlexanderAtOneAt + AlexanderVanishDelay, () =>
-            {
-                if (_alexanderAtOne && !_alexanderLate)
-                    Vanish(Ap);
-            }, "至尊亞歷山大消失");
+                if (_finale.Resolved) return;
+                _cruiseChaserHealth?.Settle();
+                _bruteJusticeHealth?.Settle();
+                ResolveAdds();
+                _alexanderHealth?.Settle();
+                ResolveJudgmentAt(Math.Max(Now, DivineJudgmentCastEnd));
+            }, "神聖審判讀完（狂暴）");
+        }
+
+        private void ScheduleJudgment()
+        {
+            var start = _finale.Start;
+            ScheduleAtOrNow(start + 0.15, ShowLimitBreak, "坦克三級極限技：量表與提示");
+            ScheduleAtOrNow(start + 0.71, () => Say(TeaSchedule.LineCountdown10, Scene.AlexanderCountdownSpeaker), "距神聖審判還有 10 秒");
+            ScheduleAtOrNow(start + 2.01, AlexanderLeaves, "至尊亞歷山大不可選中");
+            ScheduleAtOrNow(start + 2.05, () => Vanish(Ap), "至尊亞歷山大消失");
             for (var i = 0; i < 5; i++)
             {
                 var row = TeaSchedule.LineCountdown10 + 1 + (uint)i;
-                timeline.At(287.24 + i, () => Say(row, Scene.AlexanderCountdownSpeaker), $"距神聖審判還有 {5 - i} 秒");
+                ScheduleAtOrNow(start + 5.71 + i, () => Say(row, Scene.AlexanderCountdownSpeaker), $"距神聖審判還有 {5 - i} 秒");
             }
             // 繁中服分支（2026-12-19）：使用者回報最後的神聖審判看起來是場外的亞歷山大放的。
             // 原本只在 +287.28 從地面高度 0 放效果。改照記錄檔：輔助施法者「亞歷山大」（BNpcBase 9020、名稱 9225）在北邊場外的空中
             // (100,44.9)、高度 28.7、面向 0〔記錄檔：+282.08 的 03 行與 +282.24 的 271 行；20 行的座標 (91,106) 和名稱是 ACT 的舊快取，不能用〕，
             // +282.29 起讀 4A5A 4.7 秒，地面目標在場中 (99.99,99.99)、預兆面向 −π〔記錄檔：263 行〕，+287.28 結算，打到 0 人、
             // 效果位置在場中〔記錄檔：21 行與 264 行〕。最後一下 487A 仍由場內 (109.83,88.84) 的「亞歷山大」放（FinalJudgment）。
-            timeline.At(282.29, () =>
+            ScheduleAtOrNow(start + 0.76, () =>
             {
                 var helper = JudgmentCountdownCaster();
                 CastFrom(helper, ActionId.未命名_4A5A, 4.7f, heading: (float)-Math.PI, ground: Center);
             }, "亞歷山大 4A5A 讀條（演出）");
-            timeline.At(287.28, () =>
+            ScheduleAtOrNow(start + 5.75, () =>
             {
                 var helper = JudgmentCountdownCaster();
                 helper.ExecuteActionEffectAt(ActionId.未命名_4A5A, new Vector3(Center, 0), 0);
             }, "亞歷山大 4A5A（演出）");
-            timeline.At(288.39, UseTankLimitBreakIfNeeded, "模擬坦克開三級極限技");
-            timeline.At(296.99, FinalJudgment, "神聖審判落下");
-            timeline.At(297.13, () =>
+            ScheduleAtOrNow(start + 6.86, UseTankLimitBreakIfNeeded, "模擬坦克開三級極限技");
+            ScheduleAtOrNow(_finale.Impact, FinalJudgment, "神聖審判落下");
+            ScheduleAtOrNow(start + 15.60, () =>
             {
                 MapEffect(5, 2, 1);
                 MapEffect(2, 8, 4);
             }, "場地換成 P4 地板");
-            timeline.At(300.02, () => Bgm(0x2C9), "P3 結束的音樂");
+            ScheduleAtOrNow(start + 18.49, () => Bgm(0x2C9), "P3 結束的音樂");
+            ScheduleAtOrNow(_finale.End, End, "P3 結束");
         }
 
         /// <summary>〔記錄檔〕倒數演出 4A5A 的施法者「亞歷山大」在北邊場外的空中 (100,44.9)、高度 28.7。</summary>
@@ -2562,15 +2626,21 @@ namespace Simulant.Content.U5a.Presets
             return health.Hp <= data.MaxHp - data.Total[data.Total.Length - 1] + 1;
         }
 
+        private void ResolveAdds()
+        {
+            if (!_cruiseChaserDefeated && Defeated(_cruiseChaserHealth, TeaDamageData.CruiseChaserP3, CruiseChaserDiesAt))
+                DefeatCruiseChaser();
+            if (!_bruteJusticeDefeated && Defeated(_bruteJusticeHealth, TeaDamageData.BruteJusticeP3, BruteJusticeDiesAt))
+                DefeatBruteJustice();
+            if (_alexanderHealth?.Zeroed == true) ResolveJudgment();
+        }
+
         private void DefeatWatch()
         {
             Poll(0.2, () =>
             {
-                if (!_cruiseChaserDefeated && Defeated(_cruiseChaserHealth, TeaDamageData.CruiseChaserP3, CruiseChaserDiesAt))
-                    DefeatCruiseChaser();
-                if (!_bruteJusticeDefeated && Defeated(_bruteJusticeHealth, TeaDamageData.BruteJusticeP3, BruteJusticeDiesAt))
-                    DefeatBruteJustice();
-                return !(_cruiseChaserDefeated && _bruteJusticeDefeated) && Now < BruteJusticeDeadline + 1;
+                ResolveAdds();
+                return !(_cruiseChaserDefeated && _bruteJusticeDefeated) && Now < DivineJudgmentCastEnd;
             }, "神聖審判：BJ、CC 的血量");
         }
 
@@ -2623,7 +2693,8 @@ namespace Simulant.Content.U5a.Presets
                 // 繁中服分支（2026-12-19）：原本沒有消失動作，1.08 秒後直接隱藏。
                 Scheduler.ScheduleAfter(0.09, () => Vanish(bj, beforeHide: () => ModelState(bj, 0)), "BJ 倒下後消失");
             }
-            // 〔記錄檔〕BJ 倒下時至尊亞歷山大的無敵解除。
+            // 先結清無敵時段，再解除，避免把雙王仍存活時的攻擊補算到本體。
+            _alexanderHealth?.Settle();
             var ap = Ap;
             if (ap != null && ap.IsActive)
                 ap.RemoveStatus(StatusId.無敵, ap);
@@ -2631,70 +2702,35 @@ namespace Simulant.Content.U5a.Presets
             AttackTarget(ap);
         }
 
-        private bool AlexanderReached()
-            => !DamageActive || _alexanderHealth == null
-                || _alexanderHealth.Hp <= TeaDamageData.AlexanderPrime.MaxHp - TeaDamageData.AlexanderPrime.Total[TeaDamageData.AlexanderPrime.Total.Length - 1] + 1.5;
+        private void ResolveJudgment() => ResolveJudgmentAt(Now);
 
-        /// <summary>
-        /// 〔記錄檔〕+281.53 至尊亞歷山大剩 1 血、施放 4879（神聖審判讀條中斷）。依輸出扣血時要等你把它打到那個血量，
-        /// 4878 讀完（+289.97）前沒打到就全滅（規則 1）。
-        /// </summary>
-        private void AlexanderCheck()
+        private void ResolveJudgmentAt(double at)
         {
-            if (AlexanderReached())
-            {
-                AlexanderAtOne();
+            if (!_finale.TryResolve(at, _bruteJusticeDefeated && _cruiseChaserDefeated, _alexanderHealth?.Zeroed == true))
                 return;
-            }
-            Poll(0.2, () =>
+            var ap = Ap;
+            _alexanderHealth?.Stop(report: true);
+            if (_finale.Enraged)
             {
-                if (_alexanderAtOne)
-                    return false;
-                if (AlexanderReached())
-                {
-                    AlexanderAtOne();
-                    return false;
-                }
-                if (Now < DivineJudgmentCastEnd)
-                    return true;
-                var ap = Ap;
                 if (ap != null && ap.IsActive)
                     ap.ExecuteActionEffect(ActionId.神聖審判_4878, ap, null, AliveParty);
-                EnrageWipe("神聖審判", "至尊亞歷山大沒有在神聖審判讀完前打到 1 血。");
-                return false;
-            }, "神聖審判：至尊亞歷山大的血量");
-        }
+                EnrageWipe("神聖審判", "神聖審判讀完時至尊亞歷山大仍未被打倒。");
+                return;
+            }
 
-        /// <summary>
-        /// 〔記錄檔〕打到 1 血（+281.53）後 2.01 秒不可選中、2.05 秒播消失動作 1E39（+283.58）、3.79 秒模型隱藏（+285.32）。
-        /// 繁中服分支（2026-12-19）：消失節點原本放在模型隱藏的時間（3.79 秒），改成 1E39 的時間，隱藏由 Vanish 在動作播完後執行。
-        /// </summary>
-        private const double AlexanderUntargetableDelay = 283.54 - AlexanderAtOneAt, AlexanderVanishDelay = 283.58 - AlexanderAtOneAt;
-        private bool _alexanderLate;
+            if (ap != null && ap.IsActive)
+            {
+                ap.StopCasting();
+                ap.ExecuteActionEffect(ActionId.神聖審判_4879, ap);
+            }
+            ScheduleJudgment();
+        }
 
         private void AlexanderLeaves()
         {
             var ap = Ap;
             if (ap != null && ap.IsActive)
                 ap.SetTargetable(false);
-        }
-
-        private void AlexanderAtOne()
-        {
-            _alexanderAtOne = true;
-            _alexanderLate = Now > AlexanderAtOneAt + 0.05;
-            if (_alexanderLate)
-            {
-                ScheduleAtOrNow(Now + AlexanderUntargetableDelay, AlexanderLeaves, "至尊亞歷山大不可選中（晚打到 1 血）");
-                ScheduleAtOrNow(Now + AlexanderVanishDelay, () => Vanish(Ap), "至尊亞歷山大消失（晚打到 1 血）");
-            }
-            _alexanderHealth?.Stop(report: true);
-            var ap = Ap;
-            if (ap == null || !ap.IsActive)
-                return;
-            ap.StopCasting();
-            ap.SetHp(1);
-            ap.ExecuteActionEffect(ActionId.神聖審判_4879, ap);
         }
 
         private bool PractitionerIsTank()
@@ -2727,7 +2763,7 @@ namespace Simulant.Content.U5a.Presets
             // 從現在起記錄全隊身上第一次出現坦克三級極限技減傷的時間（8 秒後消失）。
             Poll(0.1, () =>
             {
-                if (Now > 297.5)
+                if (Now > _finale.Impact + 0.51)
                     return false;
                 foreach (var slot in AliveSlots)
                     if (slot < _limitBreakSeenAt.Length && !_limitBreakSeenAt[slot].HasValue && HasTankLimitBreak(slot))

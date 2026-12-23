@@ -11,6 +11,18 @@ namespace Simulant.Tests
     /// <summary>絕 亞歷山大殲滅戰 P3 的分配、站位與範圍規則（繁中服分支新增）：檢查規則能重現記錄檔第 6 次（及第 3 次）的結果。</summary>
     public class TeaP3DataTests
     {
+        [Fact]
+        public void Surviving_justice_continues_after_record_until_judgment()
+        {
+            Assert.True(CanContinueWaves(9));
+            Assert.True(CrashingWaveAt(10) > 244.61);
+            Assert.True(CanContinueWaves(10));
+            Assert.True(CrashingWaveScale(10) > CrashingWaveScale(8));
+            Assert.True(CanContinueWaves(24));
+            Assert.False(CanContinueWaves(25));
+            Assert.Equal(289.97, DivineJudgmentCastEnd);
+        }
+
         private static readonly Vector2 Center = new Vector2(100, 100);
         private static Vector2 Rel(float x, float y) => new Vector2(x, y) - Center;
         private static Vector2 Offset(double heading, float distance)
@@ -62,90 +74,62 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Temporal_layout_with_the_cruise_chaser_west_is_a_left_right_mirror()
+        public void Temporal_inner_pairs_stay_in_place_and_outer_players_follow_the_bosses()
         {
-            // 繁中服分支（2026-12-19）：使用者決定。CC 在西時整個左右鏡像（x 取反、y 不變）。
             Assert.Equal(new Vector2(-6, 0), TemporalCruiseChaser(false));
             Assert.Equal(new Vector2(6, 0), TemporalBruteJustice(false));
-            foreach (var verdict in new[] { Verdict.Restraining, Verdict.HouseArrest, Verdict.Aggravated, Verdict.None })
-                foreach (var tankHealer in new[] { true, false })
+            foreach (var tankHealer in new[] { true, false })
+            {
+                foreach (var verdict in new[] { Verdict.None, Verdict.HouseArrest })
+                    Assert.Equal(TemporalSpot(verdict, tankHealer, true), TemporalSpot(verdict, tankHealer, false));
+                foreach (var verdict in new[] { Verdict.Restraining, Verdict.Aggravated })
                 {
                     var east = TemporalSpot(verdict, tankHealer, true);
-                    var west = TemporalSpot(verdict, tankHealer, false);
-                    Assert.Equal(-east.X, west.X);
-                    Assert.Equal(east.Y, west.Y);
+                    Assert.Equal(new Vector2(-east.X, east.Y), TemporalSpot(verdict, tankHealer, false));
                 }
-
-            // CC 在西時各組的位置：強制接近在 CC 旁、無判決在 BJ 旁、禁止接近的 DPS 在 CC 外側（比 CC 更西）、
-            // 禁止接近的坦補與加重罪兩人在 BJ 外側（比 BJ 更東 10 米以上）。
-            var cc = TemporalCruiseChaser(false);
-            var bj = TemporalBruteJustice(false);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.HouseArrest, true, false), cc) < 2.5f);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.HouseArrest, false, false), cc) < 2.5f);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.None, true, false), bj) < 2.5f);
-            Assert.True(Vector2.Distance(TemporalSpot(Verdict.None, false, false), bj) < 2.5f);
-            Assert.True(TemporalSpot(Verdict.Restraining, false, false).X < cc.X - 9);
-            Assert.True(TemporalSpot(Verdict.Restraining, true, false).X > bj.X + 10);
-            Assert.True(TemporalSpot(Verdict.Aggravated, true, false).X > bj.X + 10);
-            Assert.True(TemporalSpot(Verdict.Aggravated, false, false).X > bj.X + 10);
+            }
         }
 
         [Fact]
-        public void Temporal_baits_hit_the_house_arrest_pair_restraining_dps_and_the_unjudged_pair_only()
+        public void Temporal_baits_hit_only_the_pair_on_each_boss_and_the_restraining_dps()
         {
             for (var seed = 0; seed < 20; seed++)
             {
                 var verdicts = TemporalVerdicts(new Random(seed));
-                var bladesBySide = new Dictionary<bool, int[]>();
-                var bladeHeadings = new Dictionary<bool, float[]>();
-                var burnsBySide = new Dictionary<bool, int[]>();
-                var burnHeadings = new Dictionary<bool, float[]>();
                 foreach (var east in new[] { true, false })
                 {
                     var cc = TemporalCruiseChaser(east);
                     var bj = TemporalBruteJustice(east);
                     var positions = Enumerable.Range(0, 8).Select(slot => (Vector2?)TemporalSpot(verdicts[slot], IsTankHealer(slot), east)).ToArray();
 
-                    // CC 依距離連砍三刀：強制接近兩人、禁止接近的 DPS（CC 在東、在西都一樣）。
                     var blades = Enumerable.Range(0, 3).Select(rank => NearestEligible(positions, cc, null, rank)).ToArray();
-                    Assert.Contains(blades[0], Enumerable.Range(0, 8).Where(slot => verdicts[slot] == Verdict.HouseArrest));
-                    Assert.Contains(blades[1], Enumerable.Range(0, 8).Where(slot => verdicts[slot] == Verdict.HouseArrest));
+                    var swordPair = east ? Verdict.HouseArrest : Verdict.None;
+                    Assert.Equal(swordPair, verdicts[blades[0]]);
+                    Assert.Equal(swordPair, verdicts[blades[1]]);
+                    Assert.True(IsTankHealer(blades[0]));
+                    Assert.True(IsDps(blades[1]));
                     Assert.Equal(Verdict.Restraining, verdicts[blades[2]]);
                     Assert.True(IsDps(blades[2]));
-                    var headings = new float[3];
                     for (var i = 0; i < 3; i++)
                     {
                         var target = blades[i];
-                        var heading = headings[i] = HeadingTo(cc, positions[target].Value);
+                        var heading = HeadingTo(cc, positions[target].Value);
                         var hit = Enumerable.Range(0, 8).Where(slot => AlphaSwordArea.Contains(positions[slot].Value, cc, heading));
                         Assert.Equal(new[] { target }, hit);
                     }
-                    bladesBySide[east] = blades;
-                    bladeHeadings[east] = headings;
-
-                    // BJ 兩次大火炎放射：最近、沒有火屬性耐性降低的人 → 沒有判決的兩人。
+                    var firePair = east ? Verdict.None : Verdict.HouseArrest;
                     var burned = new List<int>();
-                    var fireHeadings = new float[2];
                     for (var i = 0; i < 2; i++)
                     {
                         var target = NearestEligible(positions, bj, burned.Contains);
-                        Assert.Equal(Verdict.None, verdicts[target]);
-                        var heading = fireHeadings[i] = HeadingTo(bj, positions[target].Value);
+                        Assert.Equal(firePair, verdicts[target]);
+                        Assert.Equal(i == 0, IsTankHealer(target));
+                        var heading = HeadingTo(bj, positions[target].Value);
                         var hit = Enumerable.Range(0, 8).Where(slot => FlamethrowerArea.Contains(positions[slot].Value, bj, heading));
                         Assert.Equal(new[] { target }, hit);
                         burned.Add(target);
                     }
-                    burnsBySide[east] = burned.ToArray();
-                    burnHeadings[east] = fireHeadings;
                 }
-
-                // 鏡像：CC 在西時打到的人和順序與 CC 在東相同，每一下的面向左右相反（0 南、π/2 東，取反＝左右鏡像）。
-                Assert.Equal(bladesBySide[true], bladesBySide[false]);
-                Assert.Equal(burnsBySide[true], burnsBySide[false]);
-                for (var i = 0; i < 3; i++)
-                    Assert.Equal(-bladeHeadings[true][i], bladeHeadings[false][i], 4);
-                for (var i = 0; i < 2; i++)
-                    Assert.Equal(-burnHeadings[true][i], burnHeadings[false][i], 4);
             }
         }
 
@@ -234,15 +218,51 @@ namespace Simulant.Tests
             Assert.True(Vector2.Distance(CrystalSpot(3, true), Rel(105.45f, 117.93f)) < 0.6f);
         }
 
-        [Fact]
-        public void Crystal_assignment_fills_in_slot_order()
+        [Theory]
+        [InlineData(260)]
+        [InlineData(281.53)]
+        [InlineData(289.969)]
+        [InlineData(DivineJudgmentCastEnd)]
+        public void Zero_starts_the_whole_judgment_sequence_once(double zero)
         {
-            var cells = AssignCrystals(new[] { 7, 1, 5, 6 });
-            Assert.Equal(0, cells[1]);
-            Assert.Equal(1, cells[5]);
-            Assert.Equal(2, cells[6]);
-            Assert.Equal(3, cells[7]);
-            Assert.Equal(-1, cells[0]);
+            var finale = new JudgmentFinale();
+            Assert.False(finale.TryResolve(zero - 0.01, true, false));
+            Assert.True(finale.TryResolve(zero, true, true));
+            Assert.False(finale.Enraged);
+            Assert.Equal(zero + 15.46, finale.Impact, 5);
+            Assert.Equal(zero + 21.52, finale.End, 5);
+            Assert.False(finale.TryResolve(DivineJudgmentCastEnd, true, false));
+            Assert.False(finale.Enraged);
+        }
+
+        [Fact]
+        public void Surviving_the_cast_wipes_and_cannot_start_the_transition()
+        {
+            var finale = new JudgmentFinale();
+            Assert.False(finale.TryResolve(281.53, true, false));
+            Assert.False(finale.TryResolve(289.96, false, true));
+            Assert.True(finale.TryResolve(DivineJudgmentCastEnd, true, false));
+            Assert.True(finale.Enraged);
+            Assert.False(finale.TryResolve(290, true, true));
+        }
+
+        [Fact]
+        public void Crystal_assignment_preserves_the_shuffled_order_for_every_party()
+        {
+            var seen = new HashSet<string>();
+            for (var a = 0; a < 8; a++)
+            for (var b = 0; b < 8; b++)
+            for (var c = 0; c < 8; c++)
+            for (var d = 0; d < 8; d++)
+            {
+                var slots = new[] { a, b, c, d };
+                if (slots.Distinct().Count() != 4) continue;
+                var cells = AssignCrystals(slots);
+                for (var slot = 0; slot < 8; slot++)
+                    Assert.Equal(Array.IndexOf(slots, slot), cells[slot]);
+                seen.Add(string.Join(",", cells));
+            }
+            Assert.Equal(70 * 24, seen.Count);
         }
 
         [Fact]
@@ -291,27 +311,27 @@ namespace Simulant.Tests
         public void Inception_pockets_reproduce_the_log_and_avoid_the_sacrament()
         {
             // 第 6 次：AP 北、西北出現，集團罪組 (90.4,115.7)、其他 (108.6,84)。第 3 次：AP 南、東北出現，(94.6,82.5)、(100.3,116.5)。
-            Assert.True(Vector2.Distance(InceptionPocket(false, true, true), Rel(90.4f, 115.7f)) < 2);
-            Assert.True(Vector2.Distance(InceptionPocket(false, true, false), Rel(108.6f, 84f)) < 3.5f);
-            Assert.True(Vector2.Distance(InceptionPocket(true, false, true), Rel(94.6f, 82.5f)) < 2);
-            Assert.True(Vector2.Distance(InceptionPocket(true, false, false), Rel(100.3f, 116.5f)) < 8.5f);
+            Assert.True(Vector2.Distance(InceptionPocket(false, true), Rel(90.4f, 115.7f)) < 2);
+            Assert.True(Vector2.Distance(InceptionPocket(false, false), Rel(108.6f, 84f)) < 3.5f);
+            Assert.True(Vector2.Distance(InceptionPocket(true, true), Rel(94.6f, 82.5f)) < 2);
+            Assert.True(Vector2.Distance(InceptionPocket(true, false), Rel(100.3f, 116.5f)) < 8.5f);
             Assert.Equal(1.18, InceptionAppearHeading(false), 2);
             Assert.Equal(-1.18, InceptionAppearHeading(true), 2);
 
             foreach (var east in new[] { true, false })
-                foreach (var north in new[] { true, false })
-                {
-                    var origin = InceptionAppearPoint(east);
-                    var heading = InceptionAppearHeading(east);
-                    var shared = InceptionPocket(east, north, true);
-                    var other = InceptionPocket(east, north, false);
-                    Assert.False(SacramentArea.Contains(shared, origin, heading));
-                    Assert.False(SacramentArea.Contains(other, origin, heading));
-                    Assert.True(TetherSatisfied(Verdict.Restraining, Vector2.Distance(shared, other)));
-                    Assert.True(shared.Length() <= 18.3f && other.Length() <= 18.3f);
-                    // 集團罪組在夏諾雅那一側。
-                    Assert.True(shared.Y * -AlexanderSide(north) > 0);
-                }
+            {
+                var origin = InceptionAppearPoint(east);
+                var heading = InceptionAppearHeading(east);
+                var shared = InceptionPocket(east, true);
+                var other = InceptionPocket(east, false);
+                Assert.False(SacramentArea.Contains(shared, origin, heading));
+                Assert.False(SacramentArea.Contains(other, origin, heading));
+                Assert.True(TetherSatisfied(Verdict.Restraining, Vector2.Distance(shared, other)));
+                Assert.True(shared.Length() <= 18.3f && other.Length() <= 18.3f);
+                // 從中心看向真心消失點，東北時左側在北半，西北時左側在南半。
+                Assert.True(shared.Y * (east ? -1 : 1) > 15);
+                Assert.True(other.Y * (east ? 1 : -1) > 15);
+            }
         }
 
         [Fact]
@@ -835,6 +855,11 @@ namespace Simulant.Tests
             for (var i = 1; i < radii.Length; i++)
                 Assert.True(radii[i] < radii[i - 1]);
             Assert.Equal(1.20f, SphereRadius(70));
+            Assert.Equal(1f, SphereScale(59));
+            Assert.Equal(0.4f, SphereScale(70), 4);
+            Assert.Equal(new byte[] { 20, 21, 22, 23 }, Enumerable.Range(0, 4).Select(AetherFieldSlot));
+            Assert.Equal(0x1EA1C9u, AetherFieldBase);
+            Assert.True(AetherFieldEnd > 79.5);
         }
 
         // ── 首領傷害（繁中服分支，2026-12-19）──

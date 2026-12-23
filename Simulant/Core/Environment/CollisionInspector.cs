@@ -160,6 +160,14 @@ namespace Simulant.Core.Environment
             return !layout.IsNull() && layout.InitState.Get() == 7 && layout.TerritoryTypeId.Get() == territory ? layout : default;
         }
 
+        // Call on the game frame. Simulation coordinates use Z for elevation.
+        internal static bool HasFloor(GameConnection connection, Vector3 position)
+        {
+            var raw = new Vector3(position.X, position.Z, position.Y);
+            var result = ScanRays(connection, ReadScenes(), LayoutWorld.Instance(), raw, groundOnly: true);
+            return result.GroundHit && result.Points.Any(p => Math.Abs(p.Y - raw.Y) < .5f);
+        }
+
         private static SceneManager ReadScenes() => Framework.Instance.ThrowIfNull().BGCollisionModule.ThrowIfNull().SceneManager.ThrowIfNull();
 
         private static Collider FindCollider(SceneManager scenes, CollisionHit hit)
@@ -186,7 +194,7 @@ namespace Simulant.Core.Environment
             return default;
         }
 
-        private static (CollisionHit[] Hits, bool GroundHit, Vector3[] Points) ScanRays(GameConnection connection, SceneManager scenes, LayoutWorld world, Vector3 playerPosition)
+        private static (CollisionHit[] Hits, bool GroundHit, Vector3[] Points) ScanRays(GameConnection connection, SceneManager scenes, LayoutWorld world, Vector3 playerPosition, bool groundOnly = false)
         {
             var wrappers = scenes.EnumerateScenes().Where(scene => !scene.Scene.IsNull()).ToArray();
             if (wrappers.Length == 0)
@@ -229,6 +237,7 @@ namespace Simulant.Core.Environment
                         groundHit = TryCast(scene, -Vector3.UnitY, 5f, out _);
                     }
 
+                    if (groundOnly) continue;
                     foreach (var height in RayHeights)
                     {
                         memory.Write(originAddress, new Vector4(playerPosition + Vector3.UnitY * height, 1f));

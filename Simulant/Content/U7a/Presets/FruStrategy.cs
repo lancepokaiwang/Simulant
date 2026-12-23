@@ -66,7 +66,7 @@ namespace Simulant.Content.U7a.Presets
         internal const RedMirrorAssignment TcRedAssignment = RedMirrorAssignment.Clockwise;
         internal const LightRampantStrategy TcLightRampant = LightRampantStrategy.Jp;
         internal const RelativitySolution TcRelativity = RelativitySolution.JP;
-        // P3 啟示分組：攻略 PDF（ぬけまる兩套解法，和日野巨集一致）的 TH／DPS 換組＋Z 字站位；引導：使用者說明繁中服是 ST（2026-12-13）。
+        // 繁中服依 TH／DPS 優先順序換組，固定繼承座位，ST 引導。
         internal const ApocalypseSolution TcApocalypse = ApocalypseSolution.SingleTcZ;
         internal const Role8 TcApocalypseBaitTank = Role8.ST;
         internal const ApocalypseReference TcHalfReference = ApocalypseReference.GroupSafe; // 安區

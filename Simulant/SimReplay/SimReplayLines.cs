@@ -20,6 +20,9 @@ namespace Simulant.SimReplay
         internal const string AnchorKind = "A";
         internal const string EnemyKind = "E";
         internal const string PartyKind = "P";
+        internal const string BossCastKind = "BC";
+        internal static string BossCast(double t, uint actionId, string name)
+            => Join(BossCastKind, Num(t), Int(actionId), name);
         internal const string EnemySampleKind = "N";
         internal const string DeathKind = "D";
         internal const string RaiseKind = "R";
@@ -144,13 +147,20 @@ namespace Simulant.SimReplay
         internal static LocalPlayerActionKind ParseLocalActionCode(string code)
             => code == "c" ? LocalPlayerActionKind.Cast : code == "a" ? LocalPlayerActionKind.AutoAttack : LocalPlayerActionKind.Instant;
 
-        /// <param name="segmentKey">判定所屬的段落（繁中服分支，重播跳轉）；null 時不寫段落欄位，和舊格式相同。</param>
+        // J 行可選的第八欄保留判定實際使用的座標。未記錄時維持原格式。
         internal static string Judgement(double t, string name, string outcome, IReadOnlyList<int> slots,
-            string segmentKey = null, int segmentOccurrence = -1)
-            => segmentKey == null
-                ? Join(JudgementKind, Num(t), name, outcome, string.Join(",", slots.Select(slot => Int(slot))))
-                : Join(JudgementKind, Num(t), name, outcome, string.Join(",", slots.Select(slot => Int(slot))),
-                    segmentKey, Int(segmentOccurrence));
+            string segmentKey = null, int segmentOccurrence = -1, IReadOnlyDictionary<int, Vector2> positions = null)
+        {
+            var hits = string.Join(",", slots.Select(slot => Int(slot)));
+            if (positions == null || positions.Count == 0)
+                return segmentKey == null ? Join(JudgementKind, Num(t), name, outcome, hits)
+                    : Join(JudgementKind, Num(t), name, outcome, hits, segmentKey, Int(segmentOccurrence));
+
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            var points = string.Join(";", positions.OrderBy(p => p.Key).Select(p => Int(p.Key) + "," +
+                p.Value.X.ToString("G9", culture) + "," + p.Value.Y.ToString("G9", culture)));
+            return Join(JudgementKind, Num(t), name, outcome, hits, segmentKey ?? "", Int(segmentOccurrence), points);
+        }
 
         internal static string Digest(string segmentKey, int occurrence, long draws, ulong digest)
             => Join(DigestKind, segmentKey, Int(occurrence), Int(draws), digest.ToString("X16", System.Globalization.CultureInfo.InvariantCulture));

@@ -78,6 +78,16 @@ namespace Simulant.UI
         internal static void Attach(Control control)
             => new ScrollBarTheme(control);
 
+        internal static void RaiseComboList(IntPtr combo)
+        {
+            var info = new ComboBoxInfo { Size = Marshal.SizeOf(typeof(ComboBoxInfo)) };
+            if (GetComboBoxInfo(combo, ref info) && info.List != IntPtr.Zero)
+            {
+                const uint noSizeMoveOrActivate = 0x1 | 0x2 | 0x10;
+                SetWindowPos(info.List, new IntPtr(-1), 0, 0, 0, 0, noSizeMoveOrActivate);
+            }
+        }
+
         internal static ScrollBarTheme AttachComboList(IntPtr combo)
         {
             var info = new ComboBoxInfo { Size = Marshal.SizeOf(typeof(ComboBoxInfo)) };

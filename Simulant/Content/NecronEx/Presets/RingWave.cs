@@ -172,7 +172,7 @@ namespace Simulant.Content.NecronEx.Presets
                 Visual = result =>
                 {
                     if (actor != null && actor.IsActive)
-                        actor.ExecuteActionEffect(ActionId.青藍環波_月環, actor, 0, result.HitActors, 8, 0.6f);
+                        Strike(actor, ActionId.青藍環波_月環, actor, 0, result.HitActors, 8, 0.6f);
                 },
                 Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot),
                     "沒有站在魂塊旁邊。").WithAttribution(result.Participants.Select(member => member.Slot)), result)

@@ -194,7 +194,7 @@ namespace Simulant.Content.NecronEx.Presets
                     Visual = result =>
                     {
                         var helper = Helper(FirstSecondHelper + index, origin, heading);
-                        helper.ExecuteActionEffect(ActionId.拖入_第二段, helper, heading, result.HitActors, 8, 0.6f);
+                        Strike(helper, ActionId.拖入_第二段, helper, heading, result.HitActors, 8, 0.6f);
                     },
                     Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot),
                         "被巨手抓走（實戰中會被抓進異空間）。").WithAttribution(result.Participants.Select(member => member.Slot)), result)

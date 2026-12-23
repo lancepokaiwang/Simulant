@@ -49,7 +49,7 @@ namespace Simulant.Content.U5a.Presets
             "到首領恢復普攻（約 43.4、151.4 秒）之間不普攻；" +
             "電漿護盾在記錄檔的時間自動打破；" +
             "看不見的地雷在本機畫出地面標記；沒勾「依輸出扣血」時兩隻首領在記錄檔的時間倒下；記錄檔裡首領在最後又出現一次，這裡不顯示（P3 會接手）。\n" +
-            "推論的數值：非判決的複製距離 2 米、水分攤至少 3 人、雷分攤恰好 2 人、踩地雷的距離 3 米、活水之怒吸取 8 米、寒冰凍住活水之怒 10 米、" +
+            "推論的數值：非判決的複製距離 2 米（NPC 僅依指定配對傳遞，擦撞不致死）、水分攤至少 3 人、雷分攤恰好 2 人、踩地雷的距離 3 米、活水之怒吸取 8 米、寒冰凍住活水之怒 10 米、" +
             "迴旋碎踢、大火炎放射、末世宣言的扇形 90 度、末世宣言射程 25.5 米、壓縮持有者陣亡時壓縮提前引爆並中斷傳遞、螺旋槳強風沒躲在冰牢後面陣亡、終審閉庭失敗時全滅。";
 
         // ── 選項 ──
@@ -78,11 +78,7 @@ namespace Simulant.Content.U5a.Presets
         }.Concat(CountdownOptions()).ToList();
 
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
-        [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
-        [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
         protected override int CountdownSeconds => Countdown;
-        protected override int CountdownSoundId => CountdownSound;
-        protected override int StartSoundId => StartSound;
 
         internal override double EmbedDuration => TeaSchedule.P3 - TeaSchedule.P2 + _finale.Shift;
         internal Action<double> PrepareNextPhase { get; set; }
@@ -180,6 +176,8 @@ namespace Simulant.Content.U5a.Presets
         private float _spinKickHeading;
         private Vector2? _kickOrigin;
         private bool _guideRows;
+        private Vector2 _lastPlayerPosition;
+        private double _lastPlayerAt;
         private int _rocketTarget = -1;
         private Vector2 _jumpLanding;
         private Vector2 _apocalypseOrigin;
@@ -241,6 +239,7 @@ namespace Simulant.Content.U5a.Presets
             _jumpLanding = SuperJumpBait;
             _kickOrigin = null;
             _guideRows = false;
+            _lastPlayerAt = double.NegativeInfinity;
             _finale = new Finale();
             _lastTornadoStarted = _phaseOver = _ownsPursuit = false;
             Array.Clear(_plannedBoss, 0, _plannedBoss.Length);
@@ -491,14 +490,14 @@ namespace Simulant.Content.U5a.Presets
         protected override void BeforeMainTimeline()
         {
             // 全程串接時，正義飛踢前的首領就位與臺詞由 P1 的限制器減檔收尾播放。
-            if (Embedded)
+            if (FromPreviousPhase)
                 return;
             // 繁中服分支（2026-12-20，最終審查修正）：首領傷害，單獨從頭開始時在開場倒數之前就開始（沒勾選時不做事）。以前要到第 0 秒的設定節點才開始，
             // 倒數期間自己上的護盾因為登記的掛鉤還沒設，不進帳本；開始之後護盾改成定量吸收、受傷不再自動打破，第 0 秒的正義飛踢完全沒被吸收，
             // 圖示卻一直留著（同 P1、P3 的 BeforeMainTimeline）。計畫照段落的零點排，零點前不會提早放；設定節點那一次遇到同一段不會重開。
-            // 這個方法只在單獨練習而且從頭開始時執行；全程串接時上面已經返回（全程的 EmbedPreludeAhead 會在 P1 中途就執行它）。
+            // 單獨練習或全程直接從 P2 開始時才執行；全程串接時上面已經返回（全程的 EmbedPreludeAhead 會在 P1 中途就執行它）。
             StartIncoming(TeaIncomingSegment.P2, 0);
-            ScheduleCountdown();
+            if (!Embedded) ScheduleCountdown();
             // 〔記錄檔〕−0.36 巡航驅逐者定位到 (104,100)、−0.09 殘暴正義號定位到 (94,100)（同時 267 行臺詞）、−0.04 巡航驅逐者出現動作。
             ScheduleAtOrNow(-0.36, () => ShowBoss(Cruise, CruiseChaserStart, 0, targetable: false), "巡航驅逐者就位");
             ScheduleAtOrNow(-0.09, () =>
@@ -525,8 +524,8 @@ namespace Simulant.Content.U5a.Presets
             EngageOffTank(cruise, EnmityFollowMode.MoveAndFace);
             // 審查修正（2026-12-16）：記錄檔的累計傷害沒有扣到 0（倒下的那一下沒有記到：巡航驅逐者差 1、殘暴正義號差 1049），
             // 依輸出扣血時打到記錄檔最後剩的血量就算打倒，否則示範模式也一定過不了 DPS 檢查。
-            _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice, deadline: double.PositiveInfinity, logRemainderCountsAsZero: true);
-            _cruiseHealth = TrackHealth("巡航驅逐者", cruise, TeaDamageData.CruiseChaser, DefeatCruiseChaser, deadline: double.PositiveInfinity, logRemainderCountsAsZero: true);
+            _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice, logRemainderCountsAsZero: true);
+            _cruiseHealth = TrackHealth("巡航驅逐者", cruise, TeaDamageData.CruiseChaser, DefeatCruiseChaser, logRemainderCountsAsZero: true);
             _motion = new TeaP2Motion(Enumerable.Range(0, 8).Select(slot => Scene.Party[slot].Pos).ToArray(), Now);
             // 繁中服分支（2026-12-19）：首領傷害的 P2 段落（沒勾選時不做事）。放在第 0 秒的「設定：」節點（從段落中途開始也會執行），
             // 在 SetupSection 補上非判決之前（持續傷害要首領傷害已經開始）；全程串接時是換段落（護盾帳本、護盾條、假補師延續）。
@@ -559,7 +558,7 @@ namespace Simulant.Content.U5a.Presets
                 ScheduleAtOrNow(Now, () => IncomingHit(ActionId.正義飛踢, AliveParty, Brute), "首領傷害：正義飛踢");
             // 〔記錄檔〕0.00 MAPF 00020004 位置 07（場地發光；前 4 位是播放、後 4 位是保存）。
             MapEffect(7, 2, 4);
-            if (Embedded)
+            if (FromPreviousPhase)
             {
                 // 串接時零點前的節點（BeforeMainTimeline）不執行：殘暴正義號的臺詞由 P1 的收尾播放，巡航驅逐者的出現動作延到零點（記錄檔 −0.04）。
                 Play(Cruise, AppearTimeline);
@@ -1067,7 +1066,7 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>
         /// 非判決的複製〔記錄檔〕：持有者與沒有非判決的人靠近時，對方拿到一份新的 36 秒，給出的人保留自己的。
         /// 距離 2 米〔推論〕；身上已有任何字母的人不會再拿到〔推論〕。
-        /// 繁中服分支（2026-12-16，使用者要求）：持有不同字母的兩人靠到 2 米內，兩人都陣亡（〔攻略〕Materia Raiding；距離是〔推論〕）。
+        /// 持有不同字母的兩人中心相距 1 米內時皆陣亡，僅非判決使用即時位置。
         /// 規則在 TeaP2Data.StepNisi（單元測試用同一套）。
         /// </summary>
         private bool TickNisi()
@@ -1079,7 +1078,8 @@ namespace Simulant.Content.U5a.Presets
                 return false;
             var clashes = new List<(int A, int B)>();
             var copies = new List<(int Slot, int From)>();
-            StepNisi(_nisi, _nisiUntil, now, PartyPosition, IsAlive, clashes, copies);
+            StepNisi(_nisi, _nisiUntil, now, slot => IsAlive(slot) ? Scene.Party[slot].Pos : Center, IsAlive, clashes, copies,
+                (a, b) => PracticeContact(a, b, now, _nisi, _plan.Judgment, IsSimulated, id => _plannedStages[id]));
             foreach (var (slot, from) in copies)
             {
                 var letter = _nisi[slot];
@@ -1095,7 +1095,48 @@ namespace Simulant.Content.U5a.Presets
                 PunishHit(a, "非判決", $"身上是非判決{LetterNames[letterA]}，和身上是非判決{LetterNames[letterB]}的 {Roles[b]} 靠太近（不同字母的非判決碰在一起，兩人都會陣亡）。", Brute, lethal: true);
                 PunishHit(b, "非判決", $"身上是非判決{LetterNames[letterB]}，和身上是非判決{LetterNames[letterA]}的 {Roles[a]} 靠太近（不同字母的非判決碰在一起，兩人都會陣亡）。", Brute, lethal: true);
             }
+            if (clashes.Count == 0)
+                AvoidPlayerOnRoute(now);
             return true;
+        }
+
+        private void AvoidPlayerOnRoute(double now)
+        {
+            var player = Self;
+            if (_motion == null || IsSolo || IsSpectating || player < 0 || player >= 8 || Directed(player) || !IsAlive(player))
+                return;
+            var actual = Scene.Party[player].Pos;
+            var elapsed = now - _lastPlayerAt;
+            var velocity = elapsed >= 0.04 && elapsed <= 0.3
+                ? (actual - _lastPlayerPosition) / (float)elapsed : Vector2.Zero;
+            _lastPlayerPosition = actual;
+            _lastPlayerAt = now;
+            if (velocity.LengthSquared() > 100)
+                velocity = Vector2.Zero; // 瞬移、重試，不外推。
+            if (velocity.LengthSquared() < 0.25f && Vector2.Distance(actual, _motion.PositionAt(player, now)) <= 0.1f
+                && !_motion.IsMoving(player, now))
+                return;
+            TeaP2Context context = null;
+            for (var slot = 0; slot < 8; slot++)
+            {
+                if (_nisi[slot] == _nisi[player] || !_motion.IsMoving(slot, now))
+                    continue;
+                var stage = _plannedStages.LastOrDefault(s => s != null && s.Targets.ContainsKey(slot) && s.DepartOf(slot) <= now);
+                if (stage == null)
+                    continue;
+                if (context == null)
+                {
+                    var positions = Enumerable.Range(0, 8).Select(i => IsActiveSlot(i) ? Scene.Party[i].Pos : Center).ToArray();
+                    context = Context(positions, Enumerable.Range(0, 8).Select(IsAlive).ToArray(), Enumerable.Range(0, 8).Select(Directed).ToArray());
+                }
+                var route = AvoidPlayer(context, stage, slot, player, now, velocity);
+                if (route == null)
+                    continue;
+                var target = route[route.Count - 1];
+                route.RemoveAt(route.Count - 1);
+                MoveVia(slot, target, route, CommandArrive(stage, slot, Now, EmbedDuration), EmbedDuration);
+                _host.LogVerbose($"走位「{stage.Name}」：{Roles[slot]} 改道避開練習者 {Roles[player]} 的非判決接觸。");
+            }
         }
 
         private void GiveJudgments()

@@ -12,6 +12,8 @@ namespace Simulant.Core
     {
         private static readonly Dictionary<string, string> Values = new Dictionary<string, string>
         {
+            ["FullFight.Gap"] = "Personal",
+            ["GraspCombo.Pattern"] = "TwoAny",
             // P2：日野巨集（Lily Doll）。「單逆」是鑽石星塵日野打法原本的預設（另一個選項不勾）。
             ["P21钻石星尘.JpStyle"] = "True",
             ["P22镜中奇遇.JpStyle"] = "True",

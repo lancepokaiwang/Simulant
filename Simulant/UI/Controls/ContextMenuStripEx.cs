@@ -31,10 +31,10 @@ namespace Simulant.UI
 
             protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
             {
+                e.ArrowColor = e.Item.Enabled ? WorkbenchTheme.Text : Dim;
                 if (e.Item is SplitMenuItem split)
                 {
                     split.ArrowBounds = e.ArrowRectangle;
-                    e.ArrowColor = split.Enabled ? WorkbenchTheme.Text : Dim;
                 }
 
                 base.OnRenderArrow(e);

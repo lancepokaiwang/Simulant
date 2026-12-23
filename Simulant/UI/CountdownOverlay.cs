@@ -16,7 +16,7 @@ namespace Simulant.UI
         private const int WidthAt1080 = 376;
         private const int HeightAt1080 = 164;
         private int _number = -1;
-        private bool _paused;
+        private bool _paused, _loading;
         private byte _opacity;
         private Point _position;
         private Bitmap _image;
@@ -43,14 +43,16 @@ namespace Simulant.UI
             }
         }
 
-        internal void ShowFrame(Rectangle client, OpeningCountdown.Frame frame)
+        internal void ShowLoading(Rectangle client) => ShowFrame(client, default, true);
+
+        internal void ShowFrame(Rectangle client, OpeningCountdown.Frame frame, bool loading = false)
         {
             var scale = Math.Min(client.Width / (float)WidthAt1080, Math.Max(0.72f, Math.Min(2f, client.Height / 1080f)));
             var size = new Size((int)(WidthAt1080 * scale), (int)(HeightAt1080 * scale));
             var position = new Point(client.Left + (client.Width - size.Width) / 2,
-                client.Top + Math.Max(0, client.Height / 3 - size.Height / 2));
-            var opacity = (byte)(frame.Paused ? 255 : 255 * Math.Min(1, (1 - frame.Age) / (frame.Number == 0 ? 0.28 : 0.12)));
-            bool redraw = _image == null || size != _image.Size || _number != frame.Number || _paused != frame.Paused;
+                client.Top + Math.Max(0, client.Height / (loading ? 2 : 3) - size.Height / 2));
+            var opacity = (byte)(loading || frame.Paused ? 255 : 255 * Math.Min(1, (1 - frame.Age) / (frame.Number == 0 ? 0.28 : 0.12)));
+            bool redraw = loading != _loading || _image == null || size != _image.Size || _number != frame.Number || _paused != frame.Paused;
             if (!redraw && Visible && position == _position && opacity == _opacity)
                 return;
 
@@ -59,7 +61,8 @@ namespace Simulant.UI
                 _image?.Dispose();
                 _image = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
                 using (var g = Graphics.FromImage(_image))
-                    Draw(g, scale, frame.Number, frame.Paused);
+                    DrawContent(g, scale, frame.Number, frame.Paused, loading);
+                _loading = loading;
                 _number = frame.Number;
                 _paused = frame.Paused;
             }
@@ -74,20 +77,23 @@ namespace Simulant.UI
 
         // 數字與「戰鬥開始」均為本機字型繪製，背景逐像素透明。
         internal static void Draw(Graphics g, float scale, int number, bool paused)
+            => DrawContent(g, scale, number, paused, false);
+
+        private static void DrawContent(Graphics g, float scale, int number, bool paused, bool loading)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.ScaleTransform(scale, scale);
             g.TranslateTransform(WidthAt1080 / 2f, HeightAt1080 / 2f);
             bool pull = number == 0;
-            var label = paused ? "已暫停" : pull ? "戰鬥開始" : number.ToString(CultureInfo.InvariantCulture);
-            bool text = paused || pull;
+            var label = loading ? "重播載入中…" : paused ? "已暫停" : pull ? "戰鬥開始" : number.ToString(CultureInfo.InvariantCulture);
+            bool text = loading || paused || pull;
             using (var font = new Font(text ? "Microsoft JhengHei" : "Georgia", 12, FontStyle.Bold))
             using (var family = font.FontFamily)
             using (var format = StringFormat.GenericTypographic)
             using (var path = new GraphicsPath())
             using (var matrix = new Matrix())
             {
-                path.AddString(label, family, (int)FontStyle.Bold, text ? 56 : 111,
+                path.AddString(label, family, (int)FontStyle.Bold, loading ? 42 : text ? 56 : 111,
                     PointF.Empty, format);
                 var bounds = path.GetBounds();
                 matrix.Translate(-bounds.Left - bounds.Width / 2, -bounds.Top - bounds.Height / 2);

@@ -158,7 +158,7 @@ namespace Simulant.Content.NecronEx.Presets
                     Heading = heading,
                     MaxPlayers = 0,
                     FailureSeverity = MechanicFailureSeverity.Warning,
-                    Visual = result => hand.ExecuteActionEffect(ActionId.壓潰_場中, hand, heading, result.HitActors, 8, 0.6f),
+                    Visual = result => Strike(hand, ActionId.壓潰_場中, hand, heading, result.HitActors, 8, 0.6f),
                     Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot))
                         .WithAttribution(result.Participants.Select(member => member.Slot)), result)
                 });

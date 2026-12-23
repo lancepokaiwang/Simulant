@@ -5,7 +5,7 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.U7a.Data
 {
     /// <summary>
-    /// P3-2 啟示的純計算（繁中服分支新增，2026-12-13）：換組、Z 字位子、兩種基準的安全點、跳劈端點、預站位的座標軸。
+    /// P3-2 啟示的純計算（繁中服分支新增，2026-12-13）：換組、固定散開、兩種基準的安全點、跳劈端點、預站位的座標軸。
     /// 不碰遊戲，可單元測試（Simulant.Tests/ApocalypseDataTests）。
     /// 〔攻略〕使用者提供的 PDF（Nukemaru 兩套解法，安置基準／啟示基準；和日野巨集「TH 組 D～1、DPS 組 B～3」一致）。
     /// 點名種類 0 無水、1 短水、2 中水、3 長水（同 P32启示.Orders）；組別 0＝TH 組（原作者的 0 組、左）、1＝DPS 組；
@@ -19,9 +19,6 @@ namespace Simulant.Content.U7a.Data
         /// （MT＞ST＞H1＞H2、D1＞D2＞D3＞D4，由排前者移動）。
         /// </summary>
         internal static readonly int[] TcSwapPriority = { 3, 2, 1, 0, 4, 5, 6, 7 };
-
-        /// <summary>〔攻略〕Z 字站位的優先順序 D1＞D2＞MT＞ST＞D3＞H1＞D4＞H2。</summary>
-        internal static readonly int[] TcZOrder = { 4, 5, 0, 1, 6, 2, 7, 3 };
 
         /// <summary>
         /// 預站位的座標軸要轉的 dir8 步數：原作者單分組的 0 組在正西（dir8 2），
@@ -39,17 +36,36 @@ namespace Simulant.Content.U7a.Data
             return groups;
         }
 
-        /// <summary>每組依 Z 字優先順序依序給內左、內右、外左、外右，回傳每個隊員的位子。</summary>
-        internal static int[] ZSeats(int[] groups)
+        /// <summary>
+        /// 第一水只讓換組的人互補空位。未換組的人（包括真人）保留原位。
+        /// 換組者繼承空位的散開方向，碎靈一擊及地火不再按職業重排。
+        /// </summary>
+        internal static void AssignSingleGroup(int[] groups, int[] stackOwners)
         {
-            var seats = new int[groups.Length];
-            for (var group = 0; group < 2; group++)
+            var left = Enumerable.Range(0, 4).Where(slot => groups[slot] == 1).ToArray();
+            var right = Enumerable.Range(4, 4).Where(slot => groups[slot] == 0).ToArray();
+            for (var slot = 0; slot < 8; slot++)
+                stackOwners[slot] = slot;
+            for (var i = 0; i < left.Length; i++)
             {
-                var members = TcZOrder.Where(slot => groups[slot] == group).ToArray();
-                for (var index = 0; index < members.Length; index++)
-                    seats[members[index]] = index;
+                stackOwners[left[i]] = right[i];
+                stackOwners[right[i]] = left[i];
             }
-            return seats;
+        }
+
+        // 左右互換以座位為單位。預站、補位及散開必須查同一張表。
+        internal static int Seat(int owner, bool swapInner, bool swapOuter)
+        {
+            var index = owner % 4;
+            return (index < 2 ? swapInner : swapOuter) ? index ^ 1 : index;
+        }
+
+        // 面向王固定左右。逆時針時旁邊的安全點在左，順時針在右。
+        // 外圈與其餘打法保留原來路線。散開與回中必須沿同一條放射線。
+        internal static int FireDirection(int groupDir, int turn, int seat, bool fixedSides)
+        {
+            int adjacentSeat = fixedSides && turn < 0 ? 0 : 1;
+            return seat == adjacentSeat ? Mod(groupDir + turn, 8) : groupDir;
         }
 
         // 以下三個是原作者 P32启示.AssignPositions 的公式（照抄，回傳值未取模）。halfStart：正北至西南為 0、東北至正西為 -1。

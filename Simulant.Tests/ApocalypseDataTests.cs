@@ -9,8 +9,8 @@ using Xunit;
 namespace Simulant.Tests
 {
     /// <summary>
-    /// P3-2 啟示的繁中服打法（繁中服分支新增）：換組、Z 字位子、兩種基準的安全點與跳劈端點。
-    /// 期望值取自使用者提供的攻略 PDF（Nukemaru 兩套解法）。
+    /// P3-2 啟示的繁中服打法（繁中服分支新增）：換組、固定散開、兩種基準的安全點與跳劈端點。
+    /// 分組取自攻略 PDF，散開依繁中服使用者指定繼承空位。
     /// 隊員順序 MT ST H1 H2 D1 D2 D3 D4；點名種類 0 無水、1 短水、2 中水、3 長水；組別 0 TH 組、1 DPS 組；
     /// 位子 0 內左、1 內右、2 外左、3 外右。dir8：A 0、4 1、D 2、3 3、C 4、2 5、B 6、1 7（以北為 0、逆時針）。
     /// </summary>
@@ -23,10 +23,10 @@ namespace Simulant.Tests
         {
             // 情境一：無重複，全員留下。
             new object[] { new[] { 1, 2, 3, 0, 3, 0, 1, 2 }, new[] { 0, 0, 0, 0, 1, 1, 1, 1 }, new[] { 0, 1, 2, 3, 0, 1, 2, 3 } },
-            // 情境二：MT 和 D1 互換；DPS 組 D2 內左、MT 內右。
-            new object[] { new[] { 1, 1, 2, 0, 3, 2, 3, 0 }, new[] { 1, 0, 0, 0, 0, 1, 1, 1 }, new[] { 1, 1, 2, 3, 0, 0, 2, 3 } },
+            // 情境二：MT 和 D1 互換；DPS 組 MT 內左、D2 內右。
+            new object[] { new[] { 1, 1, 2, 0, 3, 2, 3, 0 }, new[] { 1, 0, 0, 0, 0, 1, 1, 1 }, new[] { 0, 1, 2, 3, 0, 1, 2, 3 } },
             // 情境三：MT、H1 和 D1、D3 互換。
-            new object[] { new[] { 1, 1, 0, 0, 3, 3, 2, 2 }, new[] { 1, 0, 1, 0, 0, 1, 0, 1 }, new[] { 1, 1, 2, 3, 0, 0, 2, 3 } }
+            new object[] { new[] { 1, 1, 0, 0, 3, 3, 2, 2 }, new[] { 1, 0, 1, 0, 0, 1, 0, 1 }, new[] { 0, 1, 2, 3, 0, 1, 2, 3 } }
         };
 
         [Theory]
@@ -35,24 +35,23 @@ namespace Simulant.Tests
         {
             var actualGroups = ApocalypseData.Groups(kinds, ApocalypseData.TcSwapPriority);
             Assert.Equal(groups, actualGroups);
-            Assert.Equal(seats, ApocalypseData.ZSeats(actualGroups));
+            var owners = new int[8];
+            ApocalypseData.AssignSingleGroup(actualGroups, owners);
+            Assert.Equal(seats, owners.Select(i => ApocalypseData.Seat(i, false, false)));
         }
 
         [Fact]
-        public void Z_order_example_from_pdf()
+        public void Cross_role_swap_inherits_vacated_inner_and_outer_seats()
         {
-            // PDF 第 5 頁：TH 組留下 MT、H2，換進 D1、D2 → D1、D2、MT、H2。
-            var seats = ApocalypseData.ZSeats(new[] { 0, 1, 1, 0, 0, 0, 1, 1 });
-            Assert.Equal(0, seats[4]);
-            Assert.Equal(1, seats[5]);
-            Assert.Equal(2, seats[0]);
-            Assert.Equal(3, seats[3]);
+            var owners = new int[8];
+            ApocalypseData.AssignSingleGroup(new[] { 0, 1, 1, 0, 0, 0, 1, 1 }, owners);
+            Assert.Equal(new[] { 0, 4, 5, 3, 1, 2, 6, 7 }, owners);
+            Assert.Equal(new[] { 0, 0, 1, 3, 1, 2, 2, 3 }, owners.Select(i => ApocalypseData.Seat(i, false, false)));
         }
 
         [Fact]
-        public void All_2520_assignments_match_pdf_seat_table()
+        public void All_2520_assignments_keep_the_same_seat_after_swaps()
         {
-            var seen = Enumerable.Range(0, 8).Select(_ => new SortedSet<int>()).ToArray();
             var count = 0;
             foreach (var kinds in Assignments(new int[8], 0, new[] { 2, 2, 2, 2 }))
             {
@@ -61,21 +60,20 @@ namespace Simulant.Tests
                 for (var group = 0; group < 2; group++)
                     Assert.Equal(new[] { 0, 1, 2, 3 },
                         Enumerable.Range(0, 8).Where(slot => groups[slot] == group).Select(slot => kinds[slot]).OrderBy(k => k));
-                var seats = ApocalypseData.ZSeats(groups);
-                for (var slot = 0; slot < 8; slot++)
-                    seen[slot].Add(seats[slot]);
+                var owners = new int[8];
+                ApocalypseData.AssignSingleGroup(groups, owners);
+                var taken = new bool[8];
+                for (int i = 0; i < 8; ++i)
+                {
+                    var spot = groups[i] * 4 + ApocalypseData.Seat(owners[i], false, false);
+                    Assert.False(taken[spot]);
+                    taken[spot] = true;
+                    Assert.Equal(owners[i], spot);
+                    Assert.Equal(i, owners[spot]);
+                    if (groups[i] == i / 4) Assert.Equal(i, spot);
+                }
             }
-
             Assert.Equal(2520, count);
-            // PDF 第 5 頁「嚴格依序站位時，各職位有哪些可能」。
-            Assert.Equal(new[] { 0, 1, 2 }, seen[0]); // MT
-            Assert.Equal(new[] { 0, 1, 2 }, seen[1]); // ST
-            Assert.Equal(new[] { 2 }, seen[2]);       // H1
-            Assert.Equal(new[] { 3 }, seen[3]);       // H2
-            Assert.Equal(new[] { 0 }, seen[4]);       // D1
-            Assert.Equal(new[] { 0, 1 }, seen[5]);    // D2
-            Assert.Equal(new[] { 1, 2 }, seen[6]);    // D3
-            Assert.Equal(new[] { 3 }, seen[7]);       // D4
         }
 
         private static IEnumerable<int[]> Assignments(int[] kinds, int slot, int[] remaining)

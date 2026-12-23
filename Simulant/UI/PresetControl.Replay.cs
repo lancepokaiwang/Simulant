@@ -26,6 +26,7 @@ namespace Simulant.UI
             internal string FileName;
             internal SimReplayRecord Record;
             internal Type RootType;
+            internal double Rate = 1;
             internal ReplayControlModel Model;
         }
 
@@ -37,9 +38,11 @@ namespace Simulant.UI
             internal ReplayStartPlan Plan;
         }
 
-        private void ShowReplayList()
+        private bool _readingReplay;
+
+        private async void ShowReplayList(bool lastDeath = false)
         {
-            if (_host == null)
+            if (_host == null || _readingReplay || _startingReplay)
                 return;
 
             try
@@ -50,7 +53,34 @@ namespace Simulant.UI
                 ReplayStartPlan plan;
                 SimReplayRecord record;
                 ReplayControlModel model;
-                using (var dialog = new ReplayListForm(_host.ResolveReplayDirectory(), territory, LoadReplayForList))
+                Task<(SimReplayRecord Record, ReplayControlModel Model)> pending;
+                if (lastDeath)
+                {
+                    var directory = _host.ResolveReplayDirectory();
+                    var version = Volatile.Read(ref _stopVersion);
+                    var world = _host.WorldGeneration;
+                    var previous = _session;
+                    _readingReplay = true;
+                    try
+                    {
+                        summary = await Task.Run(() => ReplayReview.LatestDeath(directory, territory,
+                            () => Volatile.Read(ref _stopVersion) != version));
+                        if (IsDisposed || _host.Disposed || _host.WorldGeneration != world ||
+                            _session != previous || Volatile.Read(ref _stopVersion) != version) return;
+                        if (summary == null)
+                        {
+                            _host.LogWarning("此副本尚無自己的陣亡錄影。");
+                            return;
+                        }
+                    }
+                    finally { _readingReplay = false; }
+                    path = summary.Path;
+                    record = null;
+                    model = null;
+                    pending = null;
+                    plan = null;
+                }
+                else using (var dialog = new ReplayListForm(_host.ResolveReplayDirectory(), territory, LoadReplayForList))
                 {
                     if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
                         return;
@@ -59,6 +89,7 @@ namespace Simulant.UI
                     plan = dialog.SelectedPlan;
                     record = dialog.SelectedRecord;
                     model = dialog.SelectedModel;
+                    pending = dialog.SelectedRead;
                 }
 
                 var rootType = FindPresetType(summary.Get("preset"));
@@ -76,9 +107,31 @@ namespace Simulant.UI
 
                 if (record == null || model == null)
                 {
-                    record = ReadReplayRecord(path);
-                    model = BuildReplayModel(record, summary);
-                    plan = null;
+                    var version = Volatile.Read(ref _stopVersion);
+                    var world = _host.WorldGeneration;
+                    _readingReplay = true;
+                    try
+                    {
+                        var loaded = await (pending ?? Task.Run(() => LoadReplayForList(path, summary)));
+                        if (IsDisposed || _host.Disposed || _host.WorldGeneration != world ||
+                            Volatile.Read(ref _stopVersion) != version)
+                            return;
+                        record = loaded.Record;
+                        model = loaded.Model;
+                        plan = null;
+                    }
+                    finally
+                    {
+                        _readingReplay = false;
+                    }
+                }
+
+                if (lastDeath)
+                {
+                    if (_session?.IsRunning == true || !int.TryParse(summary.Get("self"), out int slot)) return;
+                    var death = record.Lives.LastOrDefault(life => life.Died && life.Slot == slot);
+                    if (death == null) return;
+                    plan = ReplaySeek.PlanFor(record, model.Segments, ReplayReview.BeforeDeath(death.T), 0, "陣亡前");
                 }
 
                 _replayLaunch = new ReplayLaunch
@@ -171,9 +224,12 @@ namespace Simulant.UI
                 .ToArray();
 
             var partySize = int.TryParse(summary.Get("partySize"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var size) ? size : 8;
-            var markers = new List<ReplayMarker>();
-            foreach (var life in record.Lives.Where(life => life.Died))
-                markers.Add(new ReplayMarker { T = life.T, Text = "紀錄：" + ReplayRoles.Slot(life.Slot, partySize) + " 陣亡", Color = WorkbenchTheme.PaleRed });
+            var markers = ReplayReview.Events(record, partySize, chapters).Select(item => new ReplayMarker
+            {
+                T = item.Time, Text = item.Label, DeathSlot = item.DeathSlot,
+                Color = item.DeathSlot >= 0 ? WorkbenchTheme.PaleRed : item.Failure ? WorkbenchTheme.Red : WorkbenchTheme.Blue,
+                Skill = item.DeathSlot < 0 && !item.Failure
+            }).ToList();
             if (record.End != null && record.End.Result == "failed")
             {
                 var reason = record.End.Reason ?? string.Empty;
@@ -194,9 +250,21 @@ namespace Simulant.UI
                 Segments = segments,
                 Chapters = chapters,
                 Boundaries = boundaries,
-                RecordedMarkers = markers,
+                RecordedMarkers = markers.OrderBy(marker => marker.T).ToArray(),
                 RecordedEnd = ReplaySeek.RecordedEnd(record)
             };
+        }
+
+        // 控制器在獨立 STA，載入狀態由 ACT 執行緒發布。
+        private volatile bool _startingReplay;
+        internal bool ReplayLoading
+        {
+            get
+            {
+                var run = Volatile.Read(ref _replayRun);
+                return _readingReplay || _startingReplay || (run != null && ReferenceEquals(run.Session, _session) &&
+                    run.Session.IsRunning && !run.Session.IsPaused && !run.Playback.StartAligned);
+            }
         }
 
         /// <summary>
@@ -209,6 +277,7 @@ namespace Simulant.UI
         {
             if (!_replayStarts.TryBegin((plan, retry)))
                 return;
+            _startingReplay = true;
             try
             {
                 (ReplayStartPlan Plan, bool Retry)? request = (plan, retry);
@@ -218,6 +287,7 @@ namespace Simulant.UI
             finally
             {
                 _replayStarts.End();
+                _startingReplay = false;
             }
         }
 
@@ -291,13 +361,20 @@ namespace Simulant.UI
                     mode == ReplayLaunchMode.RootSeek ? "最上層預設接續到紀錄結束"
                         : mode == ReplayLaunchMode.Standalone ? "段落的單獨預設，播到段落結尾" : "從頭"));
 
-                var playback = new ReplayPlayback(_host, launch.Record, launch.FileName, plan, mode);
+                var playback = new ReplayPlayback(_host, launch.Record, launch.FileName, plan, mode, launch.Model.Track);
+                launch.Model.Track = playback.Track;
+                foreach (var marker in launch.Model.RecordedMarkers.Where(m => !m.Replay && !m.Skill && m.DeathSlot < 0))
+                {
+                    var image = ReplayPictures.Picture(launch.Path, marker.T);
+                    marker.Picture = File.Exists(image) ? image : null;
+                }
                 var session = preset.CreateReplaySession(_host, playback);
                 _session = session;
                 _replayPlan = plan;
                 _lastWasReplay = true;
                 Volatile.Write(ref _replayRun, new ReplayRun { Session = session, Playback = playback, Plan = plan });
                 session.Start();
+                session.SetReplayRate(launch.Rate);
                 _lastAttempt = (world, session.RandomSeed);
                 ShowReplayControls(launch);
             }
@@ -330,6 +407,8 @@ namespace Simulant.UI
         {
             var seek = Volatile.Read(ref _seekTarget);
             var run = Volatile.Read(ref _replayRun);
+            if (_startingReplay)
+                return new ReplayViewState { Loading = true, Target = seek?.Target ?? 0 };
             if (run == null)
                 return new ReplayViewState { Target = seek?.Target ?? 0 };
 
@@ -367,9 +446,18 @@ namespace Simulant.UI
             var link = new ReplayWindowLink();
             _replayControlsLink = link;
             _replayControls = FormEx.ShowOnSta(() => new ReplayControlForm(launch.Model, ReadReplayState,
-                    (target, pauseLead, label) => PostQuickControlAction(() => SeekReplay(target, pauseLead, label)),
+                    (target, pauseLead, label, playNow) => PostQuickControlAction(() =>
+                    {
+                        if (!link.IsDetached) SeekReplay(target, pauseLead, label, playNow);
+                    }),
                     () => PostQuickControlAction(PlayReplay),
                     () => PostQuickControlAction(() => _session?.Pause()),
+                    rate => PostQuickControlAction(() =>
+                    {
+                        if (link.IsDetached || !ReferenceEquals(_replayLaunch, launch)) return;
+                        launch.Rate = rate;
+                        _session?.SetReplayRate(rate);
+                    }),
                     link.Guard(() => PostQuickControlAction(() =>
                     {
                         if (link.IsDetached)
@@ -402,7 +490,7 @@ namespace Simulant.UI
         /// 浮動視窗跳轉（繁中服分支，重播跳轉）：算出起點計畫。正在播（含暫停、正在恢復場地）就立刻從那裡重新開始；
         /// 沒有在播就只記下來、移動游標，按播放才開始。
         /// </summary>
-        private void SeekReplay(double target, double pauseLead, string label)
+        private void SeekReplay(double target, double pauseLead, string label, bool playNow)
         {
             var launch = _replayLaunch;
             if (launch == null)
@@ -411,7 +499,7 @@ namespace Simulant.UI
             Volatile.Write(ref _seekTarget, plan);
             var run = Volatile.Read(ref _replayRun);
             // 正在恢復場地（上一次跳轉還沒開始）也算在播：交給進行中的那次，用這次的計畫。
-            if (_replayStarts.IsBusy || run != null && ReferenceEquals(_session, run.Session) && run.Session.IsRunning)
+            if (playNow || _replayStarts.IsBusy || run != null && ReferenceEquals(_session, run.Session) && run.Session.IsRunning)
                 _ = StartReplayAsync(plan, retry: true);
         }
 

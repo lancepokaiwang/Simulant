@@ -335,12 +335,11 @@ namespace Simulant.UI
         private void RebuildOptions(SimPresetBase preset)
         {
             var saved = _host?.Configuration.Presets.Find(item => item.Id == preset.GetType().FullName);
-            var shared = _host?.Configuration.SharedOptions;
             _optionEditor.Build(preset.AllOptions, option =>
             {
                 // 繁中服分支新增：同一個副本的其他預設選過同一個選項時，優先採用那次的選擇。
                 // 這個預設不支援那個值時（例如只開放部分職能），改用它自己記住的值。
-                var sharedValue = SharedOptionStore.Find(shared, preset.TerritoryId, option.ShareKey);
+                var sharedValue = option.SharedValue(_host?.Configuration, preset.TerritoryId);
                 if (sharedValue != null)
                 {
                     try
@@ -416,6 +415,13 @@ namespace Simulant.UI
 
         private void TickLoop()
         {
+            // 連續練習由下一輪開始時釋放上一輪，最後一輪走正常的停止與復原流程。
+            if (!_preparingStart && !_reloadingZone && !_loop.HasNextRound && _session?.TakeCompletedStop() == true)
+            {
+                StopAndRestoreZone();
+                UpdateButtons();
+                return;
+            }
             if (!_loop.TryAdvance(DateTime.UtcNow, _preparingStart, _session?.ExerciseCompleted == true))
                 return;
             _host?.LogSim($"連續練習：開始第 {_loop.Round} / {_loop.Total} 輪。");
@@ -910,7 +916,75 @@ namespace Simulant.UI
             var canStart = btnStart.Enabled;
             var canRetry = btnRetry.Enabled;
             var canStop = btnEnd.Enabled;
-            Action<QuickControlForm> update = form => form.UpdateState(canStart, canRetry, canStop);
+            var session = _session;
+            var preset = _preset;
+            var running = session?.IsRunning == true;
+            var paused = running && session.IsPaused;
+            var run = running ? session.QuickRun : null;
+            var phase = run?.QuickPhase;
+            var status = run == null ? (preset.DemoSelected ? "示範模式" : lblRunState.Text) : QuickProgress.Label(
+                phase == null ? run.Phase.Name : $"P{phase.Phase}",
+                phase == null ? run.Now : run.Scheduler.ElapsedSeconds - phase.Origin);
+            var actions = new List<(string Label, Action Run)>();
+            Action Guard(Action command) => () => PostQuickControlAction(() =>
+            {
+                if (session == _session && preset == _preset && running == (_session?.IsRunning == true)
+                    && !_preparingStart && !_reloadingZone && !_readingReplay && !_startingReplay)
+                    command();
+            });
+            var primary = Guard(() =>
+            {
+                if (!running) StartCurrentSession();
+                else if (paused) session.Resume();
+                else session.Pause();
+            });
+
+            Control Option(string name) => preset.AllOptions.FirstOrDefault(o => o.PropertyName == name)?.Control;
+            void AddJump(string label, ComboBox box, int index)
+            {
+                Action jump = null;
+                if (box == null || index < 0 || index >= box.Items.Count) return;
+                if (canRetry)
+                    jump = Guard(() =>
+                    {
+                        if (!CanRetry || GetStartBlockReason() != null || box.IsDisposed || run.QuickPhase != phase) return;
+                        box.SelectedIndex = index;
+                        RetryCurrentSession();
+                    });
+                actions.Add((label, jump));
+            }
+
+            if (run != null && session.Replay == null && !_lastWasReplay)
+            {
+                var stages = Option("StartPhase") as ComboBox;
+                var sections = Option("StartSection") as ComboBox;
+                if (stages != null && phase != null)
+                {
+                    AddJump($"從 P{phase.Phase} 重來", stages, phase.Phase - 1);
+                    AddJump("上一階段", stages, phase.Phase - 2);
+                    AddJump("下一階段", stages, phase.Phase);
+                }
+                else if (sections != null && run.QuickSection is int index && index >= 0)
+                {
+                    AddJump("從本階段重來", sections, 0);
+                    if (index > 1 && index < sections.Items.Count)
+                        AddJump($"上一個機制　{sections.Items[index - 1].ToString().Trim()}", sections, index - 1);
+                    if (index + 1 < sections.Items.Count)
+                        AddJump($"下一個機制　{sections.Items[index + 1].ToString().Trim()}", sections, index + 1);
+                }
+                else if (stages == null)
+                    actions.Add(("重來本練習", canRetry ? Guard(RetryCurrentSession) : null));
+            }
+            if (canStop)
+                actions.Add((Option("DemoMode") is CheckBox ? "停止後可切換示範或回看陣亡" : "停止後可回看陣亡", null));
+            else if (Option("DemoMode") is CheckBox demo)
+                actions.Add((demo.Checked ? "關閉示範模式" : "開啟示範模式", demo.Enabled
+                    ? Guard(() => { if (!demo.IsDisposed && demo.Enabled) demo.Checked = !demo.Checked; }) : null));
+            if (!canStop) actions.Add(("回看上次陣亡（前 10 秒）", canStart
+                ? Guard(() => ShowReplayList(lastDeath: true)) : null));
+            var menu = actions.ToArray();
+            Action<QuickControlForm> update = form => form.UpdateState(running || canStart, canRetry, canStop,
+                running && !paused, paused, _lastWasReplay, status, primary, menu);
             if (_quickControls?.TryPost(update) == true)
                 return;
 
@@ -919,7 +993,6 @@ namespace Simulant.UI
             _quickControls = FormEx.ShowOnSta(() =>
             {
                 var form = new QuickControlForm(
-                    () => PostQuickControlAction(StartCurrentSession),
                     () => PostQuickControlAction(RetryCurrentSession),
                     // 繁中服分支（2026-12-19）：快捷控制的停止是使用者的停止（StopByUser：需要時重新載入場地）。
                     // 審查第二輪：和原本一樣不中斷連續練習（原本這裡只呼叫 StopCurrentSession）。

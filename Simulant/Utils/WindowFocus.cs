@@ -22,6 +22,36 @@ namespace Simulant.Utils
                 (processId != gameProcessId && !(preview && processId == GetCurrentProcessId())))
                 return Rectangle.Empty;
 
+            return ClientArea(window);
+        }
+
+        // 選單或清單仍是前景視窗時，載入提示也要對準遊戲，切到其他程式時則隱藏。
+        internal static Rectangle ReplayClient(int gameProcessId, ref IntPtr gameWindow)
+        {
+            var foreground = GetForegroundWindow();
+            if (gameProcessId <= 0 || GetWindowThreadProcessId(foreground, out var pid) == 0)
+                return Rectangle.Empty;
+            if (pid == gameProcessId)
+                return ClientArea(foreground);
+            if (pid != GetCurrentProcessId())
+                return Rectangle.Empty;
+            if (gameWindow == IntPtr.Zero || GetWindowThreadProcessId(gameWindow, out var cached) == 0 || cached != gameProcessId)
+            {
+                using (var process = System.Diagnostics.Process.GetProcessById(gameProcessId))
+                    gameWindow = process.MainWindowHandle;
+            }
+            return gameWindow != IntPtr.Zero && IsWindowVisible(gameWindow) && !IsIconic(gameWindow)
+                ? ClientArea(gameWindow) : Rectangle.Empty;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
+
+        private static Rectangle ClientArea(IntPtr window)
+        {
             var origin = Point.Empty;
             if (!GetClientRect(window, out var rect) || !ClientToScreen(window, ref origin))
                 return Rectangle.Empty;

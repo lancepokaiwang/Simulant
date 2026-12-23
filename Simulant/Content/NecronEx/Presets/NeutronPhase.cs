@@ -453,7 +453,7 @@ namespace Simulant.Content.NecronEx.Presets
                     var hits = target != null && IsAlive(line.Target) && NeutronData.InLine(line, target.JudgementPosition)
                         ? new[] { target }.Concat(result.HitActors)
                         : result.HitActors;
-                    actor.ExecuteActionEffect(action, target ?? actor, line.Heading, hits, 8, 0.6f);
+                    Strike(actor, action, target ?? actor, line.Heading, hits, 8, 0.6f);
                 },
                 Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot))
                     .WithAttribution(result.Participants.Select(member => member.Slot)), result)

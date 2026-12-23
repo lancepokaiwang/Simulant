@@ -30,6 +30,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             投盾 = 24,
             保护 = 27,
             钢铁信念 = 28,
+            深奥之灵 = 29,
             神圣领域 = 30,
             沥血剑 = 3538,
             王权剑 = 3539,
@@ -38,12 +39,14 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             盾阵 = 3542, // 繁中服分支新增：等級 82 起換成圣盾阵。
             全蚀斩 = 7381,
             干预 = 7382,
+            安魂祈祷 = 7383,
             圣灵 = 7384,
             武装戍卫 = 7385,
             日珥斩 = 16457,
             圣环 = 16458,
             悔罪 = 16459,
             赎罪剑 = 16460,
+            调停 = 16461,
             圣盾阵 = 25746,
             偿赎剑 = 25747,
             信念之剑 = 25748,
@@ -115,6 +118,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 [(ActionId.圣盾阵, StatusId.骑士的加护)] = 0,
                 [(ActionId.英勇之剑, StatusId.荣耀之剑预备)] = 0,
                 [(ActionId.祈告剑, StatusId.葬送剑预备)] = 0,
+                [(ActionId.安魂祈祷, StatusId.安魂祈祷)] = 0,
+                [(ActionId.安魂祈祷, StatusId.悔罪预备)] = 0,
                 [(ActionId.绝对统治, StatusId.安魂祈祷)] = 0,
                 [(ActionId.绝对统治, StatusId.悔罪预备)] = 0
             };
@@ -194,6 +199,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     }
                     Set悔罪ComboStep(player, 0);
                     break;
+                case ActionId.调停:
                 case ActionId.投盾:
                     if (!TryGetEnemy(player, request, out target))
                         return false;
@@ -228,11 +234,15 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     return Build赎罪Combo(main, StatusId.祈告剑预备, StatusId.葬送剑预备);
                 case ActionId.葬送剑:
                     return Build赎罪Combo(main, StatusId.葬送剑预备);
+                case ActionId.深奥之灵:
                 case ActionId.偿赎剑:
                     if (!TryGetEnemy(player, request, out target))
                         return false;
 
-                    main.AddDamage(GetAreaEnemyTargets(player, request, target), WeaponAttackType);
+                    if (action == ActionId.深奥之灵)
+                        main.AddDamage(target, WeaponAttackType);
+                    else
+                        main.AddDamage(GetAreaEnemyTargets(player, request, target), WeaponAttackType);
                     main.AddMpRecovery(target, 500);
                     break;
                 case ActionId.厄运流转:
@@ -240,11 +250,15 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddDamage(dotTargets, WeaponAttackType);
                     main.AddDamageOverTime(dotTargets, StatusId.厄运流转, 15, 10000);
                     break;
+                case ActionId.安魂祈祷:
                 case ActionId.绝对统治:
                     if (!TryGetEnemy(player, request, out target))
                         return false;
 
-                    main.AddDamage(GetAreaEnemyTargets(player, request, target), WeaponAttackType);
+                    if (action == ActionId.安魂祈祷)
+                        main.AddDamage(target, WeaponAttackType);
+                    else
+                        main.AddDamage(GetAreaEnemyTargets(player, request, target), WeaponAttackType);
                     main.AddStatus(target, StatusId.安魂祈祷, 30, param: 4, atSource: true);
                     main.AddStatus(target, StatusId.悔罪预备, 30, atSource: true);
                     break;
@@ -264,7 +278,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                         return false;
 
                     main.AddDamage(target, WeaponAttackType);
-                    main.AddHeal(target, SpellHealing, atSource: true);
+                    if (player.Level >= 84)
+                        main.AddHeal(target, SpellHealing, atSource: true);
                     ChangeMp(player, -spiritCost);
                     ConsumeHolySpellProc(player, request);
                     break;
@@ -274,7 +289,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
 
                     var circleTargets = GetAreaEnemyTargets(player, request);
                     main.AddDamage(circleTargets, WeaponAttackType);
-                    if (circleTargets.Length != 0)
+                    if (player.Level >= 84 && circleTargets.Length != 0)
                         main.AddHeal(circleTargets[0], SpellHealing, atSource: true);
                     ChangeMp(player, -circleCost);
                     ConsumeHolySpellProc(player, request);
@@ -315,7 +330,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 case ActionId.圣光幕帘:
                     var party = GetPartyInRange(player, request).ToArray();
                     main.AddStatus(party, StatusId.圣光幕帘, 30, breaksOnDamage: true);
-                    main.AddHeal(party, SpellHealing);
+                    if (player.Level >= 88)
+                        main.AddHeal(party, SpellHealing);
                     break;
                 case ActionId.钢铁信念:
                     main.AddStatus(player, StatusId.钢铁信念, 0, effectParam: 40);
@@ -427,14 +443,15 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
 
             packet.AnimationTarget = target;
             packet.AddDamage(GetAreaEnemyTargets(player, request, target), WeaponAttackType);
-            packet.AddHeal(target, SpellHealing, atSource: true);
+            if (player.Level >= 84)
+                packet.AddHeal(target, SpellHealing, atSource: true);
             ChangeMp(player, -mpCost);
             ConsumeStatusStack(player, StatusId.安魂祈祷);
             if (expectedStep == 0)
                 RemoveStatus(player, StatusId.悔罪预备);
-            if (nextStep == 0)
+            if (player.Level >= 100 && nextStep == 0)
                 packet.AddStatus(target, StatusId.荣耀之剑预备, 30, atSource: true);
-            Set悔罪ComboStep(player, nextStep);
+            Set悔罪ComboStep(player, player.Level >= 90 ? nextStep : (byte)0);
             return true;
         }
 

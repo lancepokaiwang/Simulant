@@ -162,6 +162,12 @@ namespace Simulant.Simulation.Mechanics
                 if (!_claimed || _stopping)
                     throw new InvalidOperationException("已停止的機制不能繼續判定。");
 
+                if (!(this is MechanicGroup))
+                {
+                    var playback = Simulant.SimReplay.ReplayPlayback.Current;
+                    if (playback != null)
+                        snapshot = playback.JudgementInput(Name, Segment, snapshot);
+                }
                 return Evaluate(snapshot) ?? throw new InvalidOperationException("機制沒有返回判定結果。");
             }
         }
@@ -207,7 +213,8 @@ namespace Simulant.Simulation.Mechanics
                 // 繁中服分支（模擬重播）：記下判定結果；機制組同樣由子機制分別記錄。
                 if (!(this is MechanicGroup))
                 {
-                    Simulant.SimReplay.ReplayCapture.Current?.Judgement(Name, result, Segment);
+                    // 延遲結算使用的是鎖定快照，不能記成演出結束時的位置。
+                    Simulant.SimReplay.ReplayCapture.Current?.Judgement(Name, result, Segment, result.Snapshot);
                     // 重播時和紀錄比對，不同就列為差異。
                     Simulant.SimReplay.ReplayPlayback.Current?.OnJudgement(Name, result, Segment);
                 }

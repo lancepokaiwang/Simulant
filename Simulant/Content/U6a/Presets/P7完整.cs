@@ -18,7 +18,7 @@ namespace Simulant.Content.U6a.Presets
     internal sealed class P7完整 : U6aPreset
     {
         public override string Name => "P7 完整階段";
-        public override string Description => "從異史終結開始，連續練習百京核爆劍、死亡輪迴劍、十億核爆劍及八組三劍一體。各段採用對應單練儲存的解法與接刀順序。";
+        public override string Description => "從異史終結開始，連續練習百京核爆劍、死亡輪迴劍、十億核爆劍及八組三劍一體。下方各段的解法與接刀順序會和單一機制練習同步。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
@@ -64,16 +64,27 @@ namespace Simulant.Content.U6a.Presets
             timeline.At(12.059, RestoreOpeningMusic, "切換至 P7 戰鬥音樂");
 
             var configuration = _host.Configuration;
+            // 三段的接刀欄位同名，須按機制分開保存。舊錄影無設定時仍照原方式讀取單練值。
+            var playback = Simulant.SimReplay.ReplayPlayback.Current != null;
+            T Setting<T>(SimPresetBase source, string property, T original)
+                => ReplayableSetting(source.GetType().Name + "." + property,
+                    playback ? original : MechanicOptions.Read(configuration, source, property, original));
+
+            var fire = new P71百京核爆剑();
+            var tower = new P72死亡轮回剑();
+            var giga = new P73十亿核爆剑();
             var exaflare = configuration.OptionsFor<P71百京核爆剑>();
             var akhMorn = configuration.OptionsFor<P72死亡轮回剑>();
             var gigaflare = configuration.OptionsFor<P73十亿核爆剑>();
-            var fireStrategy = exaflare.Read(nameof(P71百京核爆剑.FireStrategy), P71百京核爆剑.DefaultFireStrategy);
-            var towerGroups = akhMorn.Read(nameof(P72死亡轮回剑.TowerGroups), P72死亡轮回剑.DefaultTowerGroups);
+            var fireStrategy = Setting(fire, nameof(fire.FireStrategy),
+                exaflare.Read(nameof(fire.FireStrategy), P71百京核爆剑.DefaultFireStrategy));
+            var towerGroups = Setting(tower, nameof(tower.TowerGroups),
+                akhMorn.Read(nameof(tower.TowerGroups), P72死亡轮回剑.DefaultTowerGroups));
             var baitOrders = new[]
             {
-                exaflare.Read(nameof(BaitOrder), DefaultBaitOrder),
-                akhMorn.Read(nameof(BaitOrder), DefaultBaitOrder),
-                gigaflare.Read(nameof(BaitOrder), DefaultBaitOrder)
+                Setting(fire, nameof(BaitOrder), exaflare.Read(nameof(BaitOrder), DefaultBaitOrder)),
+                Setting(tower, nameof(BaitOrder), akhMorn.Read(nameof(BaitOrder), DefaultBaitOrder)),
+                Setting(giga, nameof(BaitOrder), gigaflare.Read(nameof(BaitOrder), DefaultBaitOrder))
             };
 
             var starts = new[] { 13.275, 34.404, 58.966, 92.133, 113.388, 138.839, 172.075, 193.222 };

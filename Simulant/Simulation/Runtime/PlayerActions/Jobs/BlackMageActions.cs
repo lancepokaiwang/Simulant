@@ -148,6 +148,17 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             var gauge = GetGauge();
             var action = (ActionId)main.ActionId;
             var target = player;
+
+            // 先驗證冰火狀態，避免不符合條件的請求結算傷害、扣魔或直接切換屬性。
+            var needsFire = action == ActionId.魔泉 || action == ActionId.炽炎 || action == ActionId.核爆 || action == ActionId.绝望;
+            var needsIce = action == ActionId.灵极魂 || action == ActionId.玄冰 || action == ActionId.冰澈;
+            if ((needsFire && gauge.AstralStacks == 0) || (needsIce && gauge.UmbralStacks == 0) ||
+                (action == ActionId.星灵移位 && gauge.ElementStance.Get() == 0))
+            {
+                player.RejectActionResult(request, 572);
+                return false;
+            }
+
             switch (action)
             {
                 case ActionId.星灵移位:

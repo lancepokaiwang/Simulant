@@ -48,6 +48,8 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>為 true 時本預設由另一個預設串接執行，不自行準備場景，也不自行結束本輪。</summary>
         internal bool Embedded { get; private set; }
+        internal bool DirectEntry { get; set; }
+        protected bool FromPreviousPhase => Embedded && !DirectEntry;
         private TeaPreset _root;
         /// <summary>串接流程最上層的預設；單獨執行時是自己。失誤紀錄、全滅判斷、共用的實體都記在這裡。</summary>
         protected TeaPreset Root => _root ?? this;
@@ -177,6 +179,7 @@ namespace Simulant.Content.U5a.Presets
         }
 
         private bool _phaseFinished;
+        protected bool PhaseEnded => _phaseFinished || _embedCancelled;
 
         /// <summary>讓時間軸的節點在 active 回傳 false 之後不再執行。</summary>
         internal static SimTimeline Guard(SimTimeline timeline, Func<bool> active)
@@ -228,11 +231,14 @@ namespace Simulant.Content.U5a.Presets
         {
         }
 
+        protected virtual void BeforePartyPlacement() { }
+
         private void PrepareScene()
         {
             // 〔記錄檔〕場地是半徑約 20 米的圓（電網），隊員空閒時的隨意走動限制在 18 米內。
             Scene.EntityManager.IdleAreaFilter = position => Vector2.DistanceSquared(position, Center) <= 18 * 18;
             var section = StartSection;
+            BeforePartyPlacement();
             PlaceParty(slot => InitialPartyPosition(slot, section));
 
             var actorReady = SimScene.WhenAllActorsReady(_helperCount + 1,
@@ -374,6 +380,8 @@ namespace Simulant.Content.U5a.Presets
         protected virtual IReadOnlyList<(string Name, double At)> Sections => new[] { ("從頭開始", 0.0) };
 
         /// <summary>「從哪裡開始」選的段落實際開始的時間（本預設的時間軸秒數）；從頭開始或串接時是 0。繁中服分支（2026-12-19，首領傷害用）。</summary>
+        internal override int QuickSection => QuickProgress.CurrentSection(Sections, Now, StartSection);
+
         protected double StartSectionTime => Embedded ? 0 : SectionStartTime(StartSection);
 
         private double SectionStartTime(int section)
@@ -402,20 +410,11 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>開場倒數的秒數；只有從開怪開始的預設會用到（覆寫並接到選項）。</summary>
         protected virtual int CountdownSeconds => 0;
-        /// <summary>倒數最後 5 秒每秒的音效（覆寫並接到選項 CountdownSound）。</summary>
-        protected virtual int CountdownSoundId => 12;
-        /// <summary>倒數開始與戰鬥開始的音效（覆寫並接到選項 StartSound）。</summary>
-        protected virtual int StartSoundId => 4;
 
-        /// <summary>「開場倒數」三個選項（名稱、說明同絕 光暗未來殲滅戰 P1 完整）。屬性名稱：Countdown、CountdownSound、StartSound。</summary>
         protected static IEnumerable<SimOptionBase> CountdownOptions() => new SimOptionBase[]
         {
             new IntegerOption("Countdown", "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。仿生石在遊戲視窗上方顯示本機倒數，保留聊天提示與音效。倒數期間隊友不會動手，首領在倒數結束後才開始普攻與讀條。"),
-            new IntegerOption("CountdownSound", "倒數音效（每秒）", 12, 16, 0,
-                "最後 5 秒每秒播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
-            new IntegerOption("StartSound", "倒數音效（開始與結束）", 4, 16, 0,
-                "倒數開始與戰鬥開始時播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。")
         };
 
         /// <summary>排開場倒數（做法同絕 光暗未來殲滅戰 P1 完整）：零點前用聊天訊息倒數，零點「戰鬥開始！」。</summary>
@@ -425,15 +424,7 @@ namespace Simulant.Content.U5a.Presets
             var countdown = CountdownSeconds;
             if (countdown <= 0 || Embedded)
                 return;
-            var tick = CountdownSoundId;
-            var start = StartSoundId;
-            ScheduleCountdownStart(countdown, start);
-            for (var second = Math.Min(5, countdown - 1); second >= 1; second--)
-            {
-                var remaining = second;
-                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", tick), "開場倒數");
-            }
-            ScheduleAtOrNow(0, () => GameChat.SendEcho("戰鬥開始！", start), "開場倒數結束");
+            ScheduleOpeningCountdown(countdown);
         }
 
         // ── 實體 ──
@@ -606,7 +597,19 @@ namespace Simulant.Content.U5a.Presets
         protected void Raidwide(SimActor source, ActionId action)
         {
             if (source != null && source.IsActive)
+            {
                 source.ExecuteActionEffect((uint)action, source, null, AliveParty, 8, 0.6f);
+                CheckRepeatDamage(action, AliveSlots, source);
+            }
+        }
+
+        protected void CheckRepeatDamage(ActionId action, IEnumerable<int> targets, SimActor source)
+        {
+            foreach (var slot in targets.ToArray())
+                if (IsAlive(slot) && Data.TeaIncomingChoice.LethalRepeat((uint)action,
+                    HasStatus(slot, StatusId.受傷加重), HasStatus(slot, StatusId.魔法受傷加重),
+                    HasStatus(slot, StatusId.物理受傷加重), Scene.Party[slot].JudgementInvulnerable))
+                    PunishHit(slot, action.ToString(), "易傷尚未結束又受到對應傷害。", source, lethal: true);
         }
 
         protected static void Play(SimActor actor, uint timeline)
@@ -1025,7 +1028,7 @@ namespace Simulant.Content.U5a.Presets
             _complete = true;
             if (!_failedSelf && IsAlive(Self))
                 VfxManager.ShowLockOn(Scene.Party[Self].Address, "m0489trg_a0c");
-            _host.LogSim("本輪機制已結束，可停止或重新開始模擬。");
+            _host.LogSim("本輪機制已結束。");
             NotifyExerciseCompleted();
         }
 

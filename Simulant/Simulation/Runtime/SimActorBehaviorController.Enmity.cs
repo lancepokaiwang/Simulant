@@ -140,7 +140,7 @@ namespace Simulant.Simulation.Runtime
             if (state.Mode == EnmityFollowMode.Disabled || !boss.IsActive)
                 return;
 
-            if (boss.MovementLocked || now < state.SuspendedUntil || boss.Entity.HP == 0 ||
+            if (boss.MovementLocked || boss.RecoveringFromAction(now) || now < state.SuspendedUntil || boss.Entity.HP == 0 ||
                 boss.Entity.CastingActionId != 0 || !boss.Entity.IsTargetable || !_movement.CanPursueEnmity(boss))
             {
                 _movement.StopEnmityPursuit(boss);

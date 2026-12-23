@@ -65,7 +65,7 @@ namespace Simulant.SimReplay
             var kept = KeptDirectory(directory);
             Directory.CreateDirectory(kept);
             var target = SimReplayFiles.UniquePath(kept, System.IO.Path.GetFileName(path));
-            File.Move(path, target);
+            ReplayPictures.Move(path, target);
             return target;
         }
 
@@ -76,7 +76,7 @@ namespace Simulant.SimReplay
                 return path;
             Directory.CreateDirectory(directory);
             var target = SimReplayFiles.UniquePath(directory, System.IO.Path.GetFileName(path));
-            File.Move(path, target);
+            ReplayPictures.Move(path, target);
             return target;
         }
 

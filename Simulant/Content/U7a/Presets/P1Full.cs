@@ -34,7 +34,7 @@ namespace Simulant.Content.U7a.Presets
         public override PhaseData Phase => Scene.P1;
         public override string Description => "依繁中服實戰紀錄校正主要讀條、拉位及臺詞。\n\n" +
             "依實戰順序連續演出：暴風破＋連鎖爆印銘刻 → 樂園絕技 → 暴風破（分身）＋光輪召喚 → 光焰圓光 → 罪壤斷 → 光焰圓光 → 連鎖爆印銘刻＋踩塔 → 狂暴。\n\n" +
-            "實戰要在狂暴結算前打完 P1，首領血量照「首領血量歸零時間」播放（或勾選依輸出扣血），狂暴結算前沒有歸零就全員陣亡。各段的分攤/分散、火雷等一律隨機；" +
+            "實戰要在狂暴結算前打完 P1，首領血量照「首領血量歸零時間」播放（或勾選依輸出扣血），狂暴結算前沒有歸零就全員陣亡。分攤、分散及火雷可在這裡直接指定，也可以選隨機。" +
             "各段的細節與單獨練習時相同。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -52,10 +52,6 @@ namespace Simulant.Content.U7a.Presets
             IncomingOption(),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。仿生石在遊戲視窗上方顯示本機倒數，保留聊天提示與音效。"),
-            new IntegerOption(nameof(CountdownSound), "倒數音效（每秒）", 12, 16, 0,
-                "最後 5 秒每秒播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
-            new IntegerOption(nameof(StartSound), "倒數音效（開始與結束）", 4, 16, 0,
-                "倒數開始與戰鬥開始時播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。")
         };
 
         // 以下時間以開怪（倒數結束）為零點。開怪後 7.4 秒才開始讀暴風破（cactbot：讀條結束 13.9，讀條 6.5 秒）。
@@ -115,8 +111,6 @@ namespace Simulant.Content.U7a.Presets
         // 繁中服分支（2026-12-14）：〔FF Logs〕9 場都在讀條開始後 3.97 秒結算並無法選中（UtopianSkyData.ResolveAt），
         // 原本是 4.5 秒（舊的消失時間），血量軌跡跟著改。
         private const double BossLeavesAt = UtopianSkyAt + UtopianSkyData.ResolveAt;
-        [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
-        [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
         private const double BaseLeadIn = 4;
 
         /// <summary>
@@ -197,7 +191,7 @@ namespace Simulant.Content.U7a.Presets
                 : new P13罪壤断 { SouthQueue = SouthQueue };
             _explosions = new P15踩塔 { SecondPowderMark = secondMark };
             foreach (var part in Parts)
-                part.Embed(this);
+                part.EmbedMechanic(this);
         }
 
         private IEnumerable<U7aPreset> Parts => new U7aPreset[] { _opening, _utopianSky, _turnOfHeavens, _fallOfFaith, _explosions };
@@ -246,7 +240,7 @@ namespace Simulant.Content.U7a.Presets
                 Scene.EntityManager.SetCombatTarget(Boss);
             }, "開怪：建立仇恨，隊友開始攻擊");
             // 倒數期間隊友留在入口，戰鬥開始才走位（使用者說明）。
-            ScheduleCountdown(Countdown, CountdownSound, StartSound);
+            ScheduleOpeningCountdown(Countdown);
 
             foreach (var time in new[] { -3.95, -2.5, -1.0 })
             {
@@ -405,7 +399,7 @@ namespace Simulant.Content.U7a.Presets
             _host.LogSim(byDamage
                 ? FormattableString.Invariant($"P1 完整：首領在 {Now:0.0} 秒被打倒（紀錄那一場是 156.6 秒，狂暴讀條約 56%）。")
                 : $"P1 完整：首領血量在 {Now:0} 秒歸零，本輪結束（血量依時間播放，與實際輸出無關）。");
-            GameChat.SendEcho("首領血量歸零，P1 結束。", StartSound);
+            GameChat.SendEcho("首領血量歸零，P1 結束。", 4);
             Boss.StopCasting();
             Boss.SetTargetable(false);
             // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕絕命戰士在 P1 結束時是「死亡」，2.19 秒後冰巫女可以選中；

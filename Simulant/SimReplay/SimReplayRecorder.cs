@@ -36,7 +36,11 @@ namespace Simulant.SimReplay
     /// </summary>
     internal sealed class SimReplayRecorder
     {
-        internal const double SampleInterval = 0.1;
+        internal const double SampleInterval = 0.01;
+        private readonly SampleWindow _partyWindow = new SampleWindow();
+        private readonly Dictionary<uint, SampleWindow> _enemyWindows = new Dictionary<uint, SampleWindow>();
+        internal bool DiagnosticsOnly { get; }
+        internal Action<double> OnFailure { get; set; }
         internal const string SampleNodeName = "記錄重播軌跡";
         internal const uint InvisibleDummyBaseId = 9020;
 
@@ -53,18 +57,27 @@ namespace Simulant.SimReplay
         private int _ended;
         private int _failureReported;
 
-        internal SimReplayRecorder(SimReplayWriter writer, Func<double> clock, string fileName, Action<string> reportFailure)
+        internal SimReplayRecorder(SimReplayWriter writer, Func<double> clock, string fileName, Action<string> reportFailure, bool diagnosticsOnly = false)
         {
             _writer = writer ?? throw new ArgumentNullException(nameof(writer));
             _clock = clock ?? throw new ArgumentNullException(nameof(clock));
             _reportFailure = reportFailure;
             FileName = fileName;
-            _writer.Write(SimReplayLines.Header());
+            DiagnosticsOnly = diagnosticsOnly;
+            _writer.Write(diagnosticsOnly ? "SIMDEBUG\t1" : SimReplayLines.Header());
         }
 
         internal string FileName { get; }
 
         private double Now => _clock();
+
+        internal void BossCast(Lumina.Excel.Sheets.Action action)
+            => Guard(() =>
+            {
+                var name = action.Name.ExtractText();
+                if (!string.IsNullOrWhiteSpace(name))
+                    Emit(SimReplayLines.BossCast(Now, action.RowId, name));
+            });
 
         internal void Header(string key, string value)
             => Guard(() => Emit(SimReplayLines.HeaderEntry(key, value)));
@@ -100,7 +113,7 @@ namespace Simulant.SimReplay
         internal void Anchor(SegmentStreams streams, double origin)
             => Guard(() => Emit(SimReplayLines.Anchor(Now, streams.Key, streams.Occurrence, origin)));
 
-        /// <summary>每 0.1 秒取樣一次隊員與敵人，直到記錄結束。</summary>
+        /// <summary>每 0.01 秒取樣一次隊員與敵人，直到記錄結束。</summary>
         internal void BeginSampling(SimScheduler scheduler, SimPresetBase run)
         {
             Guard(() =>
@@ -158,15 +171,30 @@ namespace Simulant.SimReplay
             => Guard(() => Emit(SimReplayLines.LimitBreak(Now, Reference(actor), level, Reference(target), ground)));
 
         /// <param name="segment">判定所屬的段落（繁中服分支，重播跳轉）；最上層為 null。</param>
-        internal void Judgement(string name, MechanicResult result, SegmentStreams segment)
+        internal void Judgement(string name, MechanicResult result, SegmentStreams segment, PartySnapshot input)
         {
             Guard(() =>
             {
                 if (result == null)
                     return;
 
-                Emit(SimReplayLines.Judgement(Now, name, ReplayOutcome.Of(result), ReplayOutcome.Slots(result),
-                    segment?.Key, segment?.Occurrence ?? -1));
+                var time = Now;
+                var points = new Dictionary<int, Vector2>();
+                SimPresetBase run;
+                lock (_gate)
+                    run = _run;
+                var party = run?.ReplayParty;
+                if (input != null)
+                    foreach (var member in input.Members)
+                    {
+                        var slot = PartySnapshot.PartySlot(party, member.Actor);
+                        if (slot >= 0)
+                            points[slot] = member.Position;
+                    }
+                Emit(SimReplayLines.Judgement(time, name, ReplayOutcome.Of(result), ReplayOutcome.Slots(result),
+                    segment?.Key, segment?.Occurrence ?? -1, points));
+                if (!result.Skipped && !result.Success)
+                    OnFailure?.Invoke(time);
             });
         }
 
@@ -183,7 +211,9 @@ namespace Simulant.SimReplay
             var failed = _stopped;
             _stopped = true;
             var lines = new List<string>();
-            if (!failed)
+            if (!failed && DiagnosticsOnly)
+                lines.Add(SimReplayLines.End(Now, result, string.Empty));
+            else if (!failed)
             {
                 var segments = (issued ?? Enumerable.Empty<SegmentStreams>()).ToArray();
                 foreach (var segment in segments)
@@ -240,8 +270,8 @@ namespace Simulant.SimReplay
             {
                 try
                 {
-                    // 以這個節點排定的時間為基準，取樣間隔不會因為節點延遲而越拉越長。
-                    _scheduler.ScheduleRelativeToNode(SampleInterval, Sample, SampleNodeName);
+                    // 從實際時刻排下一次。卡頓後不補採已經錯過的畫面。
+                    _scheduler.ScheduleAfter(SampleInterval, Sample, SampleNodeName);
                 }
                 catch (Exception)
                 { /* 排程已停止：模擬結束，取樣跟著結束。 */
@@ -287,7 +317,11 @@ namespace Simulant.SimReplay
                 }
             }
 
-            Emit(SimReplayLines.Party(t, samples));
+            var write = _partyWindow.Update(t, samples, out var held);
+            if (held.HasValue)
+                Emit(SimReplayLines.Party(held.Value, _partyWindow.Previous));
+            if (write)
+                Emit(SimReplayLines.Party(t, samples));
 
             if (firstSample)
                 return;
@@ -321,9 +355,15 @@ namespace Simulant.SimReplay
                 return;
             }
 
+            if (!_enemyWindows.TryGetValue(id, out var window))
+                _enemyWindows[id] = window = new SampleWindow();
+            if (!window.Update(t, new[] { sample }, out var held))
+                return;
             var reference = EnemyReference(id);
             if (_knownEnemies.Add(id))
                 Emit(SimReplayLines.Enemy(t, reference, enemy.BNpcBaseId, enemy.BNpcNameId));
+            if (held.HasValue)
+                Emit(SimReplayLines.EnemySample(held.Value, reference, window.Previous[0]));
             Emit(SimReplayLines.EnemySample(t, reference, sample));
         }
 
@@ -370,7 +410,7 @@ namespace Simulant.SimReplay
             if (_stopped)
                 return;
 
-            // 寫入器已經失敗（例如磁碟寫不進去）：不再組字串，省下每 0.1 秒的工作。
+            // 寫入器已經失敗（例如磁碟寫不進去）：不再組字串，省下每 0.01 秒的工作。
             if (_writer.Failed)
             {
                 _stopped = true;

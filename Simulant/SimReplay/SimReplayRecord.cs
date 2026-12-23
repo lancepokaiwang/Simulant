@@ -18,6 +18,7 @@ namespace Simulant.SimReplay
         internal readonly List<PartyFrame> Party = new List<PartyFrame>();
         internal readonly List<EnemyFrame> EnemyFrames = new List<EnemyFrame>();
         internal readonly List<LifeEvent> Lives = new List<LifeEvent>();
+        internal readonly List<(double Time, uint Id, string Name)> BossCasts = new List<(double, uint, string)>();
         internal readonly List<StatusEvent> Statuses = new List<StatusEvent>();
         internal readonly List<EnmityEvent> Enmity = new List<EnmityEvent>();
         internal readonly List<ActionEvent> Actions = new List<ActionEvent>();
@@ -170,6 +171,7 @@ namespace Simulant.SimReplay
     {
         internal double T;
         internal string Name, Outcome;
+        internal Dictionary<int, Vector2> Positions;
         internal int[] Slots;
         /// <summary>判定所屬的段落（繁中服分支，重播跳轉）；舊格式或歸到最上層的判定為 null。</summary>
         internal string SegmentKey;

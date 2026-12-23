@@ -47,7 +47,7 @@ namespace Simulant.Content.U7a.Presets
         public override DateTime LastUpdated => new DateTime(2026, 12, 11);
         public override string Description => "四劍斬與鑽石星塵已依繁中服實戰紀錄校正。\n\n" +
             "依實戰順序連續演出：四劍斬 → 鑽石星塵＋神聖射線 → 鏡中奇遇＋強放逐 → 光之失控＋強放逐＋光之波動 → 絕對零度～永久冰晶，全長約 4 分 17 秒。\n" +
-            "各段的細節與單獨練習時相同，隨機的部分一律隨機。不計算血量；最後的永久冰晶階段時間到就結束。\n" +
+            "機制選項可在這裡修改，與單一機制及全程同步。不計算血量；最後的永久冰晶階段時間到就結束。\n" +
             "各段的起點取自公開的時間軸；段落之間隊員走到下一段起始站位的時機是自訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -179,7 +179,7 @@ namespace Simulant.Content.U7a.Presets
             }
             _absoluteZero = new P24绝对零度();
             foreach (var part in Parts)
-                part.Embed(this);
+                part.EmbedMechanic(this);
         }
 
         private IEnumerable<U7aPreset> Parts

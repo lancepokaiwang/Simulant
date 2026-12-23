@@ -23,9 +23,11 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             医治 = 124,
             复活 = 125,
             愈疗 = 131,
+            医济 = 133,
             救疗 = 135,
             神速咏唱 = 136,
             再生 = 137,
+            神圣 = 139,
             天赐祝福 = 140,
             庇护所 = 3569,
             神名 = 3570,
@@ -35,6 +37,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             全大赦 = 7433,
             安慰之心 = 16531,
             天辉 = 16532,
+            闪耀 = 16533,
             狂喜之心 = 16534,
             苦难之心 = 16535,
             节制 = 16536,
@@ -54,6 +57,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         internal enum StatusId : ushort
         {
             眩晕 = 2,
+            医济 = 150,
             神速咏唱 = 157,
             再生 = 158,
             无中生有 = 1217,
@@ -97,8 +101,10 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 [(ActionId.无中生有, StatusId.无中生有)] = 0,
                 [(ActionId.全大赦, StatusId.告解)] = true,
                 [(ActionId.节制, StatusId.神爱抚预备)] = 0,
+                [(ActionId.神圣, StatusId.眩晕)] = true,
                 [(ActionId.豪圣, StatusId.眩晕)] = true,
                 [(ActionId.礼仪之铃, StatusId.礼仪之铃)] = 0,
+                [(ActionId.医济, StatusId.医济)] = true,
                 [(ActionId.医养, StatusId.医养)] = true,
                 [(ActionId.神爱抚, StatusId.神爱抚)] = 0
             };
@@ -153,6 +159,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
 
             switch (action)
             {
+                case ActionId.闪耀:
                 case ActionId.闪灼:
                     if (!TryGetEnemy(player, request, out target))
                         return false;
@@ -166,6 +173,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddHoTDoT(target, StatusId.天辉, 30, 10000);
                     main.AddCombo(target);
                     break;
+                case ActionId.神圣:
                 case ActionId.豪圣:
                     hits = AddAreaDamage(player, request, WeaponAttackType);
                     main.AddHits(hits);
@@ -175,7 +183,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 case ActionId.神速咏唱:
                     // 神速咏唱的状态确认参数为 0，ActionEffect.Param0 用有符号的 -20 表示加速。
                     main.AddStatus(player, StatusId.神速咏唱, 15, effectParam: unchecked((byte)-神速咏唱Haste));
-                    main.AddStatus(player, StatusId.闪飒预备, 30, param: 3, atSource: true);
+                    if (player.Level >= 92)
+                        main.AddStatus(player, StatusId.闪飒预备, 30, param: 3, atSource: true);
                     break;
                 case ActionId.闪飒:
                     if (!TryGetEnemy(player, request, out target) || !RequireStatus(player, request, StatusId.闪飒预备))
@@ -194,6 +203,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     break;
                 case ActionId.医治:
                 case ActionId.愈疗:
+                case ActionId.医济:
                 case ActionId.医养:
                     if (action == ActionId.愈疗 && !TryGetPartyTarget(player, request, out target, allowSelf: true))
                         return false;
@@ -202,8 +212,11 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddHits(hits);
                     foreach (var hit in hits)
                     {
-                        var healing = action == ActionId.医养 ? 6250u : action == ActionId.愈疗 ? 13750u : 10000u;
+                        var healing = action == ActionId.医济 ? (player.Level >= 85 ? 6250u : 5000u) :
+                            action == ActionId.医养 ? 6250u : action == ActionId.愈疗 ? 13750u : 10000u;
                         AddGroupHealing(main, hit.Target, healing);
+                        if (action == ActionId.医济)
+                            main.AddHoTDoT(hit.Target, StatusId.医济, 15, player.Level >= 85 ? (ushort)3750 : (ushort)2500, isHealing: true);
                         if (action == ActionId.医养)
                             main.AddHoTDoT(hit.Target, StatusId.医养, 15, 4375, isHealing: true);
                         main.AddCombo(hit.Target);
@@ -293,7 +306,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     break;
                 case ActionId.节制:
                     main.AddStatus(player, StatusId.节制, 20, atSource: true);
-                    main.AddStatus(player, StatusId.神爱抚预备, 30, atSource: true);
+                    if (player.Level >= 100)
+                        main.AddStatus(player, StatusId.神爱抚预备, 30, atSource: true);
                     break;
                 case ActionId.水流幕:
                     if (!TryGetPartyTarget(player, request, out target, allowSelf: true))

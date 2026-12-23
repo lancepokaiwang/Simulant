@@ -46,6 +46,14 @@ namespace Simulant.Content.U5a.Data
 
     internal static class TeaIncomingChoice
     {
+        internal static bool LethalRepeat(uint action, bool general, bool magic, bool physical, bool invulnerable)
+        {
+            if (invulnerable || !TeaIncomingData.Abilities.TryGetValue(action, out var ability))
+                return false;
+            return general || (magic && ability.Kind == Simulant.Simulation.Incoming.DamageKind.Magical)
+                || (physical && ability.Kind == Simulant.Simulation.Incoming.DamageKind.Physical);
+        }
+
         // 只改排程的副本，原始物件仍用來查血量、跨段狀態與出招。原始紀錄有不同的無敵輪次。
         internal static IncomingPhase PlaybackPlan(IncomingPhase phase)
         {

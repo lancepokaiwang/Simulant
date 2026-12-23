@@ -34,6 +34,48 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Failure_images_follow_keep_and_rename_without_changing_replay_contents()
+        {
+            var path = Replay("round.simrec");
+            var bytes = File.ReadAllBytes(path);
+            Directory.CreateDirectory(ReplayPictures.Folder(path));
+            File.WriteAllText(ReplayPictures.Picture(path, 12.333333), "image");
+            var kept = ReplayLibrary.Keep(_directory, path);
+            Assert.True(File.Exists(ReplayPictures.Picture(kept, 12.3333)));
+            Assert.False(Directory.Exists(ReplayPictures.Folder(path)));
+            Directory.CreateDirectory(ReplayPictures.Folder(path));
+            File.WriteAllText(ReplayPictures.Picture(path, 12.3333), "other");
+            var restored = ReplayLibrary.Unkeep(_directory, kept);
+            Assert.NotEqual(path, restored);
+            Assert.Equal("image", File.ReadAllText(ReplayPictures.Picture(restored, 12.3333)));
+            Assert.Equal("other", File.ReadAllText(ReplayPictures.Picture(path, 12.3333)));
+            Assert.Equal(bytes, File.ReadAllBytes(restored));
+        }
+
+        [Fact]
+        public void Pruning_only_removes_its_own_failure_images()
+        {
+            var path = Replay("round.simrec");
+            var folder = ReplayPictures.Folder(path);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(ReplayPictures.Picture(path, 0), "image");
+            File.WriteAllText(Path.Combine(folder, "other.jpg"), "unrelated");
+            File.WriteAllText(Path.Combine(folder, "Simulant-failure-custom.jpg"), "unrelated");
+            Assert.Equal(1, SimReplayFiles.Prune(_directory, 0));
+            Assert.False(File.Exists(ReplayPictures.Picture(path, 0)));
+            Assert.Equal(2, Directory.GetFiles(folder).Length);
+        }
+
+        [Fact]
+        public void Failure_path_uses_recorded_precision_and_stays_beside_the_record()
+        {
+            var path = Replay("round.simrec");
+            Assert.Equal(Path.Combine(_directory, "round", "Simulant-failure-123.1235.jpg"),
+                ReplayPictures.Picture(path, 123.123456));
+            Assert.False(Directory.Exists(ReplayPictures.Folder(path)));
+        }
+
+        [Fact]
         public void Keep_moves_the_replay_into_the_kept_folder()
         {
             var path = Replay("20261213-163432_1238_1.simrec");

@@ -45,11 +45,11 @@ namespace Simulant.Content.U5a.Presets
             "阿爾法之劍、超級摧毀者衝擊）→ 正義飛踢。\n\n" +
             "活水與手會追目前的一仇。MT 把活水拉到沒有龍捲的方位（M），ST 先接活水之手、MT 再把手帶到活水旁；" +
             "H1、D4 引導兩側龍捲的扇形，D3 引導對面龍捲，再跑回組內前方讓看不見的萬變水波從自己身上穿過整組（6 人一起吃），MT 開無敵硬吃。" +
-            "限制器減檔整組跟在鷹式破壞砲後面順時針繞場，奇數號站外圈、偶數號站同一方向的內圈。\n\n" +
+            "限制器減檔只從西北、北、東北或東起跑，整組跟在鷹式破壞砲後面順時針繞場，奇數號站外圈、偶數號站同一方向的內圈。\n\n" +
             "隨機：M（八方之一）、放填充水壓的兩個龍捲、第一發鷹式破壞砲的軸、1～8 號。\n\n" +
-            "和實戰不同或推論的部分：活水在記錄檔倒下的時間（65.56 秒）倒下，勾選「依輸出扣血」時要自己打出你那個位置的份（只算打在有生命活水身上的傷害）；" +
-            "龍捲底下的水窪沒有演出；離別之手沒疊好的距離、栓塞的觸碰距離（處罰照攻略是團滅級）、巡航驅逐者的瞬移點、東南／西北軸的基準端都是推論；" +
-            "阿爾法之劍與超級摧毀者衝擊沒有擊退（記錄檔每個人都開了防擊退，無法確認）；鷹式破壞砲沒有預兆（記錄檔看不到）。慢場才有的機制沒有做。\n\n" +
+            "和實戰不同或推論的部分：勾選「依輸出扣血」時，活水存活就繼續戰鬥到最後傾瀉讀完。慢場新增招式以演出為主，未完整模擬傷害、走位與驅散。" +
+            "龍捲底下的水窪沒有演出；離別之手沒疊好的距離、栓塞的觸碰距離（處罰照攻略是團滅級）、巡航驅逐者的瞬移點都是推論；" +
+            "阿爾法之劍與超級摧毀者衝擊沒有擊退（記錄檔每個人都開了防擊退，無法確認）；鷹式破壞砲沒有預兆（記錄檔看不到）。\n\n" +
             "勾選「首領傷害」（實驗性，尚未實測）時，首領每一招照 FF Logs 通關紀錄的比例扣血，假隊友照「假隊友配置」那一場開減傷、上盾、補血。";
 
         public override List<SimOptionBase> Options { get; } = BuildOptions();
@@ -62,9 +62,6 @@ namespace Simulant.Content.U5a.Presets
             {
                 RoleOption<Role8>(nameof(PlayerSlot)),
                 SectionOption(SectionNames),
-                new CheckBoxOption(nameof(DiagonalNorthWest), "限制器減檔：第一發在東南／西北時先往西北走", false,
-                    "記錄檔裡第一發鷹式破壞砲在北／南時隊伍往北、東／西時往東、東北／西南時往東北；東南／西北沒出現過，" +
-                    "預設推論為往東南走（從北到東南這半邊）。你的隊伍往西北走的話請勾選。"),
                 DamageOption(),
                 // 繁中服分支（2026-12-19）：首領傷害（實驗性，見 TeaPreset.Incoming.cs）。
                 IncomingOption(),
@@ -74,13 +71,8 @@ namespace Simulant.Content.U5a.Presets
             return options;
         }
 
-        [SimOption(IsOptional = true)] public bool DiagonalNorthWest { get; set; }
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
-        [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
-        [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
         protected override int CountdownSeconds => Countdown;
-        protected override int CountdownSoundId => CountdownSound;
-        protected override int StartSoundId => StartSound;
 
         /// <summary>
         /// 「從哪裡開始」的段落：萬變水波段落從 19.4 秒開始（傾瀉結算之後、手與龍捲出現前約 1 秒）；
@@ -91,7 +83,12 @@ namespace Simulant.Content.U5a.Presets
             (SectionNames[0], 0.0), (SectionNames[1], 22.4), (SectionNames[2], 68.0),
         };
 
-        internal override double EmbedDuration => TeaSchedule.P2 - TeaSchedule.P1;
+        internal Action<double> PrepareNextPhase { get; set; }
+        private double _delay;
+        private bool _enraged;
+        private double LimitCutStart => TeaP1Data.LimitCutAt + _delay;
+        internal override double EmbedDuration => TeaSchedule.P2 - TeaSchedule.P1 + _delay;
+        protected override double IncomingDelay(TeaIncomingSegment segment) => segment == TeaIncomingSegment.P1B ? _delay : 0;
 
         // ── 首領傷害（繁中服分支，2026-12-19，見 TeaPreset.Incoming.cs）──
         // 勾選時假隊友的職業與血量上限固定成選到的那一組；沒勾選時回傳 null，行為不變（同絕 光暗未來殲滅戰 P1 完整）。
@@ -100,13 +97,13 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>首領傷害的主要首領：P1A 是有生命活水，P1B（限制器減檔）是巡航驅逐者。</summary>
         protected override SimActor IncomingBoss
-            => TeaIncomingChoice.SegmentAt(Now) == TeaIncomingSegment.P1B ? CruiseChaser : Liquid;
+            => _defeated && Now >= LimitCutStart ? CruiseChaser : Liquid;
 
         /// <summary>
         /// 首領傷害的第二個首領：P1A 是活水之手（資料把首領方的減傷合成一個對象，計畫放在活水身上；手的招式活水與手身上的都算，見 IncomingHit），P1B 沒有。
         /// </summary>
         protected override SimActor IncomingSecondBoss
-            => TeaIncomingChoice.SegmentAt(Now) == TeaIncomingSegment.P1B ? null : Hand;
+            => _defeated && Now >= LimitCutStart ? null : Hand;
 
         /// <summary>從 P1 時間 p1Start 開始首領傷害：那個時間所在的段落，起點之前的計畫不放。沒勾選時不做事。</summary>
         private void StartP1Incoming(double p1Start)
@@ -185,7 +182,7 @@ namespace Simulant.Content.U5a.Presets
             var skipped = Random.Next(3);
             _fillers = Enumerable.Range(0, 3).Where(index => index != skipped).ToArray();
             var axis = Random.Next(4);
-            _base = TeaP1Data.BaseEnd(axis, southEast: !DiagonalNorthWest);
+            _base = TeaP1Data.BaseEnd(axis);
             var order = Enumerable.Range(0, 8).ToArray();
             for (var i = order.Length - 1; i > 0; i--)
             {
@@ -196,7 +193,8 @@ namespace Simulant.Content.U5a.Presets
             }
             _numberSlots = order;
             _health = null;
-            _defeated = false;
+            _defeated = _enraged = false;
+            _delay = 0;
             Array.Clear(_dodges, 0, _dodges.Length);
             Array.Clear(_emboliActive, 0, _emboliActive.Length);
         }
@@ -307,18 +305,26 @@ namespace Simulant.Content.U5a.Presets
             AddSecondHalf(timeline);
             AddDefeat(timeline);
             AddP1Movement(timeline);
+            if (DamageActive && (Embedded || StartSection < 2))
+                AddOvertime(timeline);
+            else
+                AddTransition(timeline);
+            return timeline;
+        }
+
+        private void AddTransition(SimTimeline timeline)
+        {
             AddLimitCut(timeline);
             if (IncomingActive)
             {
                 // 繁中服分支（2026-12-19）：首領傷害的 P1B 從限制器減檔第一個點名開始（各自數出招）。
                 // P2 開始時：單獨練習 P1 才關閉；全程串接時不關（StopIncomingOnEnd），由 P2 在它的零點換成 P2 那一段，護盾帳本、護盾條、假補師延續。
                 // 只在勾選時加節點，沒勾選時時間軸不變。
-                timeline.At(TeaP1Data.LimitCutAt, () => StartIncoming(TeaIncomingSegment.P1B), "首領傷害：P1B（限制器減檔）開始");
-                timeline.At(TeaSchedule.P2 - TeaSchedule.P1, StopIncomingOnEnd, "首領傷害：P1 結束");
+                timeline.At(LimitCutStart, () => StartIncoming(TeaIncomingSegment.P1B), "首領傷害：P1B（限制器減檔）開始");
+                timeline.At(EmbedDuration, StopIncomingOnEnd, "首領傷害：P1 結束");
             }
             // 比正義飛踢晚 0.01 秒結束：同一刻的節點（單獨練習時的正義飛踢）先執行，結束後的節點不再執行（TeaPreset.FinishPhase）。
-            timeline.At(TeaSchedule.P2 - TeaSchedule.P1 + 0.01, FinishPhase, "P1 結束（正義飛踢，P2 開始）");
-            return timeline;
+            timeline.At(EmbedDuration + 0.01, FinishPhase, "P1 結束（正義飛踢，P2 開始）");
         }
 
         private void AddOpening(SimTimeline timeline)
@@ -465,10 +471,92 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(TeaP1Data.FluidStrikeAt[1], () => Cleave(Hand, ActionId.流體強襲, "流體強襲"), "流體強襲（打 ST）");
         }
 
+        // cactbot TEA P1，秒數從開怪起算。慢場缺少同步的全隊走位與治療紀錄，
+        // 未校正的招式先播演出，不讓固定站位的隊友因缺少後半段處理腳本而被判滅團。
+        private void AddOvertime(SimTimeline timeline)
+        {
+            void At(double time, string name, Action action)
+            {
+                timeline.At(time, () =>
+                {
+                    if (_defeated || _enraged || !Active(Liquid))
+                        return;
+                    _health?.Settle();
+                    CheckDefeat();
+                    if (!_defeated)
+                        action();
+                }, name);
+            }
+
+            void Effect(SimActor source, uint id, SimActor target)
+            {
+                if (Active(source) && Active(target))
+                    source.ExecuteActionEffect(id, target, Scene.HeadingTo(source.Pos, target.Pos), new[] { target }, 8, 0.6f);
+            }
+
+            void Fans(uint id, bool nearest)
+            {
+                var slots = AliveSlots.OrderBy(slot => Vector2.Distance(Scene.Party[slot].Pos, Liquid.Pos)).ToArray();
+                foreach (var slot in (nearest ? slots.Take(4) : slots.Skip(4)))
+                    Effect(Liquid, id, Scene.Party[slot]);
+            }
+
+            foreach (var time in TeaP1Data.LateWaves)
+            {
+                At(time - 3, "萬變水波讀條", () => CastFrom(Liquid, ActionId.萬變水波_4822, 3));
+                At(time, "萬變水波預兆", () => Fans(0x4822, true));
+                At(time + 2.1, "萬變水波第一輪", () => Fans(0x4823, true));
+                At(time + 5.1, "沖洗", () => Fans(0x49B1, false));
+                At(time + 5.2, "萬變水波第二輪", () => Fans(0x4823, true));
+            }
+            foreach (var time in TeaP1Data.LatePain)
+            {
+                At(time - TeaP1Data.HandOfPainCast, "苦痛之手讀條", () => CastFrom(Hand, ActionId.苦痛之手, TeaP1Data.HandOfPainCast));
+                At(time, "苦痛之手", () => Raidwide(Hand, ActionId.苦痛之手));
+            }
+            foreach (var start in TeaP1Data.LateSplash)
+                for (var hit = 0; hit < 6; hit++)
+                    At(start + hit * 1.12, $"濺開 {hit + 1}", () => Raidwide(Liquid, (ActionId)0x49B2));
+            At(86.6, "排水", () =>
+            {
+                Effect(Rage(0), 0x4827, TopEnmity(Liquid));
+                if (Active(Hand))
+                    Effect(Rage(1), 0x4827, TopEnmity(Hand));
+            });
+            At(91.7 - TeaP1Data.DownpourCast, "第二次傾瀉讀條", () => CastFrom(Liquid, ActionId.傾瀉, TeaP1Data.DownpourCast));
+            At(91.7, "第二次傾瀉", () => Raidwide(Liquid, ActionId.傾瀉));
+            At(95.9, "液體監獄", () =>
+            {
+                foreach (var slot in AliveSlots.OrderBy(slot => IsTank(slot)).Take(6))
+                    Effect(Rage(slot % 3), 0x4828, Scene.Party[slot]);
+            });
+            void TornadoFans(uint id)
+            {
+                foreach (var rage in RageKeys.Select(Actor).Where(Active))
+                    Effect(rage, id, AliveSlots.Select(slot => Scene.Party[slot]).OrderBy(actor => Vector2.Distance(actor.Pos, rage.Pos)).FirstOrDefault());
+            }
+            At(113, "龍捲萬變水波", () => TornadoFans(0x49B5));
+            At(115.1, "龍捲萬變水波第二輪", () => TornadoFans(0x49B6));
+            At(119.1, "填充水壓", () => TornadoFans(0x4829));
+            At(124.2, "活水之手", () => Raidwide(Hand, ActionId.離別之手));
+            At(134.1, "流體擺動", () => Effect(Liquid, (uint)ActionId.流體擺動, TopEnmity(Liquid)));
+            At(TeaP1Data.EnrageAt - TeaP1Data.EnrageCast, "最後傾瀉讀條",
+                () => CastFrom(Liquid, (ActionId)0x49B3, TeaP1Data.EnrageCast));
+            At(TeaP1Data.EnrageAt, "最後傾瀉讀完", () =>
+            {
+                if (!TeaP1Data.EnrageFailed(Now, _defeated))
+                    return;
+                _enraged = true;
+                _health?.Stop(report: true);
+                Liquid.ExecuteActionEffect(0x49B3u, Liquid, null, AliveParty);
+                EnrageWipe("傾瀉", "最後一次傾瀉讀完，有生命活水仍存活。");
+            });
+        }
+
         private void AddDefeat(SimTimeline timeline)
         {
             var data = TeaDamageData.LivingLiquid;
-            // 記錄檔倒下的時間到了而血量只剩資料誤差（見 TeaP1Data.DefeatThreshold）就倒下；依輸出扣血打得不夠時由 TeaBossHealth 判定 DPS 檢查失敗。
+            // 記錄檔倒下的時間到了而血量只剩資料誤差（見 TeaP1Data.DefeatThreshold）就倒下；仍存活時持續判定到最後傾瀉。
             timeline.At(data.LogEndsAt, () => Poll(0.1, CheckDefeat, "有生命活水：倒下判定"), "有生命活水：倒下判定");
             timeline.At(TeaP1Data.LogDefeatAt + TeaP1Data.LineAfterDefeat, () =>
             {
@@ -948,19 +1036,27 @@ namespace Simulant.Content.U5a.Presets
                 Defeat();
                 return false;
             }
-            return Now < data.LogEndsAt + TeaBossHealth.Tolerance + 0.5;
+            return !_enraged && Now < TeaP1Data.EnrageAt;
         }
 
         /// <summary>
         /// 有生命活水倒下〔記錄檔〕：+0.04 巡航驅逐者喊話（臺詞 24000）、+0.5 栓塞消失、+0.76～1.14 手／龍捲／人偶消失、+9.5 活水消失。
-        /// 之後的限制器減檔照固定的時間（第一個點名 68.69）進行。
+        /// 慢場的限制器減檔及 P2 出場均隨實際擊殺延後。
         /// </summary>
         private void Defeat()
         {
-            if (_defeated)
+            if (_defeated || _enraged)
                 return;
             _defeated = true;
             _health?.Stop(report: true);
+            if (DamageActive)
+            {
+                _delay = TeaP1Data.TransitionDelay(Now);
+                var transition = new SimTimeline();
+                AddTransition(transition);
+                Scheduler.PlayAt(Guard(transition, () => !_enraged && !PhaseEnded), Origin, Scheduler.ElapsedSeconds);
+                PrepareNextPhase?.Invoke(Origin + EmbedDuration);
+            }
             var liquid = Liquid;
             var hand = Hand;
             foreach (var boss in new[] { liquid, hand })
@@ -1118,7 +1214,7 @@ namespace Simulant.Content.U5a.Presets
 
         private void AddLimitCut(SimTimeline timeline)
         {
-            var origin = TeaP1Data.LimitCutAt;
+            var origin = LimitCutStart;
             timeline.At(origin, () =>
             {
                 Scene.EntityManager.SetCombatTarget(null);
@@ -1189,7 +1285,7 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>限制器減檔的走位：照號碼走 TeaP1Data.LimitCutPath（a 在 _base），P1 結束後 66.5 秒先到中心集合。</summary>
         private void AddLimitCutMovement(SimTimeline timeline)
         {
-            var origin = TeaP1Data.LimitCutAt;
+            var origin = LimitCutStart;
             for (var slot = 0; slot < 8; slot++)
             {
                 var member = slot;

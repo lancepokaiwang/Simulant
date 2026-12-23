@@ -17,8 +17,7 @@ namespace Simulant.Content.U7b.Presets
         public override string Name => "P5 完整階段";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            Role8Option(),
-            new LabelOption("八方站位沿用「P5-2 癲狂交響曲」，找塔方式沿用「P5-3 三星」，斜向輔助線沿用「P5-4 混沌末世」。")
+            Role8Option()
         };
 
         private static readonly SimHealthTrack HealthTrack = new SimHealthTrack(
@@ -36,13 +35,27 @@ namespace Simulant.Content.U7b.Presets
         protected override SimTimeline BuildExercise()
         {
             var configuration = _host.Configuration;
-            var spread = configuration.OptionsFor<P52癫狂交响曲>().Read(nameof(P52癫狂交响曲.Spread), OrchestraSpread.Eden);
+            // 新錄影保存每項選擇。舊錄影未保存這些設定，沿用原本讀取單練設定的方式。
+            var playback = Simulant.SimReplay.ReplayPlayback.Current != null;
+            T Setting<T>(SimPresetBase source, string property, T original)
+                => ReplayableSetting(source.GetType().Name + "." + property,
+                    playback ? original : MechanicOptions.Read(configuration, source, property, original));
+
+            var orchestra = new P52癫狂交响曲();
+            var towersPreset = new P53三星();
+            var chaos = new P54混沌末世();
             var towerOptions = configuration.OptionsFor<P53三星>();
-            var towerOrder = towerOptions.Read(nameof(P53三星.TowerOrder), TowerRotation.Clockwise);
-            var idleClockwise = towerOptions.Read(nameof(P53三星.IdleClockwise), true);
-            var auxiliaryLines = configuration.OptionsFor<P54混沌末世>().Read(nameof(P54混沌末世.EnableAuxiliaryLines), true);
-            var leftOrder = ExaFlareOrder.Random.ResolveRandom(Random);
-            var rightOrder = ExaFlareOrder.Random.ResolveRandom(Random);
+            var spread = Setting(orchestra, nameof(orchestra.Spread),
+                configuration.OptionsFor<P52癫狂交响曲>().Read(nameof(orchestra.Spread), OrchestraSpread.Eden));
+            var towerOrder = Setting(towersPreset, nameof(towersPreset.TowerOrder),
+                towerOptions.Read(nameof(towersPreset.TowerOrder), TowerRotation.Clockwise));
+            var idleClockwise = Setting(towersPreset, nameof(towersPreset.IdleClockwise),
+                towerOptions.Read(nameof(towersPreset.IdleClockwise), true));
+            var auxiliaryLines = Setting(chaos, nameof(chaos.EnableAuxiliaryLines),
+                configuration.OptionsFor<P54混沌末世>().Read(nameof(chaos.EnableAuxiliaryLines), true));
+            // 依舊先左後右抽籤。重播讀回抽籤前的設定，讓後續機制消耗相同的亂數。
+            var leftOrder = Setting(chaos, nameof(chaos.LeftExaFlareOrder), ExaFlareOrder.Random).ResolveRandom(Random);
+            var rightOrder = Setting(chaos, nameof(chaos.RightExaFlareOrder), ExaFlareOrder.Random).ResolveRandom(Random);
             var timeline = new SimTimeline();
             timeline.At(0, () => HealthTrack.Play(Scene.Kefka, Origin), "開始回放本體血量");
 

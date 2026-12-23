@@ -17,6 +17,19 @@ namespace Simulant.Tests
 {
     public class TeaIncomingChoiceTests
     {
+        [Theory]
+        [InlineData(18470, false, true, false, false, true)]
+        [InlineData(18470, false, false, true, false, false)]
+        [InlineData(18484, false, false, true, false, true)]
+        [InlineData(18484, false, true, false, false, false)]
+        [InlineData(18531, true, false, false, false, true)]
+        [InlineData(19080, false, true, false, false, true)]
+        [InlineData(19080, false, false, false, false, false)]
+        [InlineData(19080, true, true, true, true, false)]
+        [InlineData(0, true, true, true, false, false)]
+        public void Repeat_damage_requires_active_matching_vulnerability(int id, bool general, bool magic, bool physical, bool immune, bool lethal)
+            => Assert.Equal(lethal, TeaIncomingChoice.LethalRepeat((uint)id, general, magic, physical, immune));
+
         [Fact]
         public void LineupLabelsMatchData()
         {

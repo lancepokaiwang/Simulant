@@ -25,13 +25,70 @@ namespace Simulant.UI
             Start,
             Retry,
             Stop,
-            Jobs
+            Jobs,
+            More
         }
 
-        private static readonly ButtonId[] ButtonOrder = { ButtonId.Start, ButtonId.Retry, ButtonId.Stop, ButtonId.Jobs };
+        private readonly ButtonId[] ButtonOrder = { ButtonId.Start, ButtonId.Retry, ButtonId.Stop, ButtonId.Jobs, ButtonId.More };
+        private int Columns => ButtonOrder.Length + 3;
+        private readonly ContextMenuStrip _menu = new ContextMenuStripEx();
+        private string _status = "";
+        private bool _paused;
+        private bool _playing;
+        private bool _replay;
+
+        private string ActionHint()
+        {
+            if (_hover == null) return _paused ? "已暫停" : _replay ? "重播中" : _playing ? "模擬中" : "";
+            bool available = _enabled.Contains(_hover.Value);
+            switch (_hover)
+            {
+                case ButtonId.Start: return !available ? "準備中" : _playing ? "暫停" : _paused ? "繼續" : "開始模擬";
+                case ButtonId.Retry: return !available ? "尚無上一場" : _replay ? "重新播放" : "重複上次起點";
+                case ButtonId.Stop: return available ? "停止" : "尚未開始";
+                case ButtonId.Jobs: return "切換職業";
+                default: return "更多操作";
+            }
+        }
+        private Action _primary;
+        private (string Label, Action Run)[] _actions;
+        private bool _autoFold;
+        private bool _folded;
+
+        private void ShowMenu()
+        {
+            _jobSelection.Hide();
+            while (_menu.Items.Count > 0) _menu.Items[0].Dispose();
+            foreach (var command in _actions)
+                _menu.Items.Add(command.Label, null, (_, __) => command.Run?.Invoke()).Enabled = command.Run != null;
+            _menu.Items.Add(new ToolStripSeparator());
+            var opacity = new ToolStripMenuItem("不透明度");
+            foreach (var value in new[] { 60, 75, 88, 100 })
+                opacity.DropDownItems.Add(new ToolStripMenuItem($"{value}%", null, (_, __) => Opacity = value / 100d)
+                    { Checked = Math.Abs(Opacity * 100 - value) < 1 });
+            _menu.Items.Add(opacity);
+            var order = new ToolStripMenuItem("移到最左側");
+            var names = new[] { "開始／暫停", "重複上次", "停止", "職業" };
+            for (int i = 1; i < ButtonOrder.Length - 1; i++)
+            {
+                int index = i;
+                order.DropDownItems.Add(names[(int)ButtonOrder[i]], null, (_, __) =>
+                {
+                    var first = ButtonOrder[index];
+                    Array.Copy(ButtonOrder, 0, ButtonOrder, 1, index);
+                    ButtonOrder[0] = first;
+                    Invalidate();
+                });
+            }
+            _menu.Items.Add(order);
+            _menu.Items.Add("還原預設排列", null, (_, __) => { Array.Sort(ButtonOrder); Invalidate(); });
+            _menu.Items.Add(new ToolStripMenuItem("滑鼠移開時收合") { Checked = _autoFold });
+            _menu.Items[_menu.Items.Count - 1].Click += (_, __) => _autoFold = !_autoFold;
+            _menu.Show(this, new Point(ClientSize.Width * 4 / Columns, Height));
+        }
         private readonly Timer _visibilityTimer;
         private readonly Dictionary<ButtonId, (Action Execute, Color Accent)> _buttons;
-        private readonly HashSet<ButtonId> _enabled = new HashSet<ButtonId> { ButtonId.Jobs };
+        private readonly HashSet<ButtonId> _enabled = new HashSet<ButtonId> { ButtonId.Jobs, ButtonId.More };
         private readonly JobSelectionForm _jobSelection;
         private readonly Bitmap _jobSelectionIcon;
         private ButtonId? _hover;
@@ -45,7 +102,7 @@ namespace Simulant.UI
         internal event Action<Point> LocationCommitted;
         internal Func<bool> IsGameForeground { get; set; }
 
-        internal QuickControlForm(Action start, Action retry, Action stop, Action<Job> selectJob)
+        internal QuickControlForm(Action retry, Action stop, Action<Job> selectJob)
         {
             var data = GameDataService.Instance;
             _jobSelection = new JobSelectionForm(data, selectJob);
@@ -53,10 +110,11 @@ namespace Simulant.UI
             _jobSelectionIcon = GameIcon.Load(data, JobSelectionIconId);
             _buttons = new Dictionary<ButtonId, (Action Execute, Color Accent)>
             {
-                [ButtonId.Start] = (start, WorkbenchTheme.Mint),
+                [ButtonId.Start] = (() => _primary?.Invoke(), WorkbenchTheme.Mint),
                 [ButtonId.Retry] = (retry, WorkbenchTheme.Yellow),
                 [ButtonId.Stop] = (stop, WorkbenchTheme.Red),
-                [ButtonId.Jobs] = (ToggleJobSelection, WorkbenchTheme.Text)
+                [ButtonId.Jobs] = (ToggleJobSelection, WorkbenchTheme.Text),
+                [ButtonId.More] = (ShowMenu, WorkbenchTheme.Text)
             };
             _visibilityTimer = new Timer { Interval = 33 };
             _visibilityTimer.Tick += (_, __) => UpdateVisibility();
@@ -74,7 +132,7 @@ namespace Simulant.UI
             var screen = Screen.PrimaryScreen;
             Location = screen.WorkingArea.Location;
             UpdateScreenLimits();
-            var width = screen.Bounds.Width * ButtonOrder.Length / 48;
+            var width = screen.Bounds.Width * Columns / 48;
             Size = new Size(width, CompactHeight(width, screen.Bounds.Height / 12));
             // 隐藏期间继续检测游戏窗口的焦点。
             _visibilityTimer.Start();
@@ -92,8 +150,15 @@ namespace Simulant.UI
             }
         }
 
-        internal void UpdateState(bool canStart, bool canRetry, bool canStop)
+        internal void UpdateState(bool canStart, bool canRetry, bool canStop, bool playing, bool paused, bool replay,
+            string status, Action primary, (string Label, Action Run)[] actions)
         {
+            _primary = primary;
+            _status = status;
+            _playing = playing;
+            _paused = paused;
+            _replay = replay;
+            _actions = actions;
             SetEnabled(ButtonId.Start, canStart);
             SetEnabled(ButtonId.Retry, canRetry);
             SetEnabled(ButtonId.Stop, canStop);
@@ -129,6 +194,15 @@ namespace Simulant.UI
 
         private void UpdateVisibility()
         {
+            if (_menu.Visible) return;
+            var fold = _autoFold && !Capture && !_jobSelection.Visible &&
+                !(_folded ? new Rectangle(Location, new Size(Width / Columns, Height)) : Bounds).Contains(Cursor.Position);
+            if (_folded != fold)
+            {
+                _folded = fold;
+                UpdateOutline();
+                Invalidate();
+            }
             if (IsGameForeground?.Invoke() == false)
             {
                 if (!Visible)
@@ -161,11 +235,11 @@ namespace Simulant.UI
         private float Inset => Math.Min(ClientSize.Width / 2f, ClientSize.Height / 2f) * 0.12f;
 
         private int CompactHeight(int width, int requestedHeight)
-            => Math.Max(MinimumSize.Height, Math.Min(requestedHeight, width / ButtonOrder.Length));
+            => Math.Max(MinimumSize.Height, Math.Min(requestedHeight, width / Columns));
 
         private IEnumerable<(ButtonId Button, RectangleF Bounds)> LayoutButtons()
         {
-            var width = ClientSize.Width / (float)ButtonOrder.Length;
+            var width = ClientSize.Width / (float)Columns;
             var inset = Inset;
             for (var column = 0; column < ButtonOrder.Length; column++)
             {
@@ -186,6 +260,29 @@ namespace Simulant.UI
         {
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            if (_folded)
+            {
+                var tab = new Rectangle(0, 0, ClientSize.Width / Columns, ClientSize.Height);
+                TextRenderer.DrawText(e.Graphics, "»", WorkbenchTheme.SectionFont, tab, WorkbenchTheme.Accent,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                return;
+            }
+            int left = ClientSize.Width * ButtonOrder.Length / Columns;
+            var area = new Rectangle(left, 0, ClientSize.Width - left, ClientSize.Height);
+            var hint = ActionHint();
+            const TextFormatFlags align = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            bool twoLines = area.Height >= 34 && hint.Length > 0;
+            int line = twoLines ? area.Height / 2 : area.Height;
+            using (var font = new Font(WorkbenchTheme.BodyFont.FontFamily,
+                Math.Max(9, Math.Min(area.Width / 6.4f, line * .72f)), GraphicsUnit.Pixel))
+            {
+                TextRenderer.DrawText(e.Graphics, twoLines || hint.Length == 0 || (_hover == null && !_paused) ? _status : hint, font,
+                    new Rectangle(left, 0, area.Width, line), WorkbenchTheme.Text, align);
+                if (twoLines)
+                    TextRenderer.DrawText(e.Graphics, hint, font, new Rectangle(left, line, area.Width, line),
+                        _paused ? WorkbenchTheme.Yellow : WorkbenchTheme.Accent, align);
+            }
             foreach (var (button, bounds) in LayoutButtons())
             {
                 var active = _enabled.Contains(button);
@@ -218,7 +315,17 @@ namespace Simulant.UI
                 var size = side * 0.44f;
                 using (var icon = new SolidBrush(active ? accent : WorkbenchTheme.QuickControl.DisabledAction(accent)))
                 {
-                    if (button == ButtonId.Start)
+                    if (button == ButtonId.More)
+                    {
+                        for (int dot = -1; dot <= 1; dot++)
+                            e.Graphics.FillEllipse(icon, x + dot * size * .45f - size * .11f, y - size * .11f, size * .22f, size * .22f);
+                    }
+                    else if (button == ButtonId.Start && _playing)
+                    {
+                        foreach (int sign in new[] { -1, 1 })
+                            e.Graphics.FillRectangle(icon, x + size * (sign * .3f - .13f), y - size * .5f, size * .26f, size);
+                    }
+                    else if (button == ButtonId.Start)
                         e.Graphics.FillPolygon(icon, new[]
                         {
                             new PointF(x - size * 0.38f, y - size * 0.6f),
@@ -252,12 +359,19 @@ namespace Simulant.UI
         protected override void OnSizeChanged(EventArgs e)
         {
             base.OnSizeChanged(e);
+            UpdateOutline();
+        }
+
+        private void UpdateOutline()
+        {
             if (ClientSize.Width <= 0 || ClientSize.Height <= 0)
                 return;
             using (var outline = WorkbenchTheme.RoundedRect(ClientRectangle, Inset * 1.7f))
             {
                 var old = Region;
-                Region = new Region(outline);
+                var region = new Region(outline);
+                if (_folded) region.Intersect(new Rectangle(0, 0, ClientSize.Width / Columns, ClientSize.Height));
+                Region = region;
                 old?.Dispose();
             }
             if (_jobSelection?.Visible == true)
@@ -286,7 +400,7 @@ namespace Simulant.UI
             _mouseOrigin = MousePosition;
             _originalBounds = Bounds;
             _resizeEdges = ResizeEdges(e.Location);
-            _pressed = ButtonAt(e.Location);
+            _pressed = _folded ? null : ButtonAt(e.Location);
             _dragging = false;
             Capture = true;
             Invalidate();
@@ -318,7 +432,8 @@ namespace Simulant.UI
             Cursor = horizontal && vertical
                 ? (edges == (AnchorStyles.Left | AnchorStyles.Top) || edges == (AnchorStyles.Right | AnchorStyles.Bottom)
                     ? Cursors.SizeNWSE : Cursors.SizeNESW)
-                : horizontal ? Cursors.SizeWE : vertical ? Cursors.SizeNS : Cursors.Hand;
+                : horizontal ? Cursors.SizeWE : vertical ? Cursors.SizeNS :
+                    ButtonAt(e.Location) is ButtonId id ? (_enabled.Contains(id) ? Cursors.Hand : Cursors.Default) : Cursors.SizeAll;
             var hover = ButtonAt(e.Location);
             if (_hover != hover)
             {
@@ -400,9 +515,9 @@ namespace Simulant.UI
             try
             {
                 var screen = Screen.FromRectangle(Bounds);
-                var minWidth = screen.Bounds.Width * ButtonOrder.Length / 72;
-                MaximumSize = new Size(screen.Bounds.Width * ButtonOrder.Length / 30, screen.Bounds.Height / 20);
-                MinimumSize = new Size(minWidth, Math.Min(screen.Bounds.Height / 40, minWidth / ButtonOrder.Length));
+                var minWidth = screen.Bounds.Width * Columns / 72;
+                MaximumSize = new Size(screen.Bounds.Width * Columns / 30, screen.Bounds.Height / 20);
+                MinimumSize = new Size(minWidth, Math.Min(screen.Bounds.Height / 40, minWidth / Columns));
                 Height = CompactHeight(Width, Height);
             }
             finally
@@ -423,6 +538,7 @@ namespace Simulant.UI
         {
             if (disposing)
             {
+                _menu.Dispose();
                 _visibilityTimer?.Dispose();
                 _jobSelection?.Dispose();
                 _jobSelectionIcon?.Dispose();

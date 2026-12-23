@@ -108,10 +108,10 @@ namespace Simulant.Content.U5a.Presets
             "本輪結束（之後的演出沒有資料；打倒時解除所有人的時間停止，籠子回到待機，自訂）。你要打出你那個位置的份（通關紀錄裡同職能的平均），打不夠、時間牢獄讀完前沒打光就照時間切全滅。\n\n" +
             "站位（以場地北方為上）：\n" +
             "· 平常坦克在首領北邊、其他人在南邊。\n" +
-            "· 終審判決：橘色誘導站北邊（離中心 14 米），紫色誘導站南邊，其他六人站在紫色誘導北邊 2 米；強制移動時橘色朝橘色誘導走、紫色背向紫色誘導走，都往北走 20 米。\n" +
+            "· 終審判決：橘色誘導站北邊（離中心 14 米），紫色誘導站南邊，其他六人站在紫色誘導北邊 2 米；強制移動的 5 秒內兩位誘導無法移動，橘色朝橘色誘導走、紫色背向紫色誘導走，都往北走 20 米。\n" +
             "· 制導：分散照記錄每人固定的位置；分攤是坦克與治療在北、DPS 在南，兩個點名在同一組時由編號較大的點名者和搭檔（MT↔D1、ST↔D2、H1↔D3、H2↔D4）交換。\n" +
             "· 未來觀測α：污名站在安全分身前面，其他人到對面；從場地南邊看，重罰三人在西、連帶與無在東（照記錄；「照攻略」時左右對調）。\n" +
-            "· 未來觀測β：影子互相連線時，頭上顯示光（橘色）或暗（紫色）。紫色誘導站東邊（離中心 17 米），橘色誘導站北偏西場邊，其他人站在紫色誘導西邊 1～2 米；強制移動後連帶分攤組在北，三位被跳的人在東、西、南的場邊；" +
+            "· 未來觀測β：影子互相連線時，頭上顯示光（橘色）或暗（紫色）。紫色誘導站東邊（離中心 17 米），橘色誘導站北偏西場邊，其他人站在紫色誘導西邊 1～2 米；強制移動的 5 秒內兩位誘導無法移動，結束後連帶分攤組在北，三位被跳的人在東、西、南的場邊；" +
             "之後分散（或分攤：橘色四人在北、紫色四人在南各一組），再全員進拜火聖禮分身的月環裡。\n" +
             "· 加重誅罰：第一次雙坦分攤三下，第二次 ST、第三次 MT 開無敵單吃三下與接續的誅罰。每輪誅罰鎖定後，另一坦退到 5 米外，第三下結束再挑釁。真人請自行開無敵及換坦。\n" +
             "· 神聖大審判：先站在最後爆炸那一組的格子，第一組爆炸後走到隔壁第一組的格子，在那裡吃株連分攤。\n" +
@@ -318,7 +318,7 @@ namespace Simulant.Content.U5a.Presets
         protected override void BeforeMainTimeline()
         {
             // 〔記錄檔〕P3 結尾的神聖審判讓全員擊倒 57 秒，P4 的 51.4 秒左右解除。單獨練習時從 0 秒補上；串接時由 P3 給。
-            if (Embedded)
+            if (FromPreviousPhase)
                 return;
             ScheduleAtOrNow(0, () =>
             {
@@ -372,7 +372,7 @@ namespace Simulant.Content.U5a.Presets
             if (_health != null)
                 return;
             var data = DamageModeActive ? TeaDamageData.PerfectAlexander : TeaDamageData.PerfectAlexanderLog;
-            _health = TrackHealth("完美亞歷山大", boss, data, Defeated, mayDieEarly: true, deadline: PrisonHitAt + 5);
+            _health = TrackHealth("完美亞歷山大", boss, data, Defeated, mayDieEarly: true);
         }
 
         /// <summary>在時間切前打倒完美亞歷山大：記錄檔沒有之後的資料，本輪在這裡結束〔自訂〕。</summary>
@@ -611,29 +611,35 @@ namespace Simulant.Content.U5a.Presets
             var oranges = Enumerable.Range(0, PartySize).Where(slot => _verdict[slot] == VerdictRole.Orange).ToArray();
             var purples = Enumerable.Range(0, PartySize).Where(slot => _verdict[slot] == VerdictRole.Purple).ToArray();
             var ends = ForcedMarch("終審判決", orangeBait, purpleBait, oranges, purples);
-            // 〔記錄檔〕橘色誘導在強制移動開始時往北再退 4 米，橘色走完 20 米時離他還有 8 米多。
-            _home[orangeBait] = VerdictOrangeBaitRetreat;
-            Move(orangeBait, Spot(VerdictOrangeBaitRetreat, 0.3f), VerdictMarchAt + 1.2, Guidance1CastAt + 0.1, urgent: true);
+            // 兩位誘導留在實際定身點，解鎖後維持站位到第二道命令。
+            foreach (var bait in new[] { orangeBait, purpleBait })
+            {
+                if (!IsAlive(bait))
+                    continue;
+                _home[bait] = Member(bait).Pos;
+                Move(bait, Spot(_home[bait], 0.05f), VerdictMarchAt + MarchSeconds + 0.1, Guidance1CastAt + 0.1);
+            }
             foreach (var pair in ends)
             {
                 _home[pair.Key] = pair.Value;
                 Move(pair.Key, Spot(pair.Value, 0.05f), VerdictMarchAt + MarchSeconds + 0.1, Guidance1CastAt + 0.1);
             }
-            Move(purpleBait, Spot(_home[purpleBait], 0.2f), VerdictMarchAt + 0.5, Guidance1CastAt + 0.1);
         }
 
         /// <summary>
         /// 強制移動（終審判決與未來觀測β共用）：附加 5 秒的強制移動狀態，橘色朝橘色誘導、紫色背向紫色誘導各走 20 米（直線近似〔推論〕），
-        /// 期間橘色碰到橘色誘導就陣亡。誘導已陣亡時同色的人陣亡〔推論〕。回傳模擬隊員走完的位置（用來排之後的站位）。
+        /// 期間兩位誘導定身，橘色碰到橘色誘導或紫色離紫色誘導過遠就陣亡。誘導已陣亡時同色的人陣亡〔推論〕。回傳模擬隊員走完的位置（用來排之後的站位）。
         /// </summary>
         private Dictionary<int, Vector2> ForcedMarch(string name, int orangeBait, int purpleBait, int[] oranges, int[] purples)
         {
             var orangeSource = orangeBait >= 0 && IsAlive(orangeBait) ? Member(orangeBait) : null;
             var purpleSource = purpleBait >= 0 && IsAlive(purpleBait) ? Member(purpleBait) : null;
-            if (orangeBait >= 0)
-                Status(orangeBait, StatusId.接觸保護命令, MarchSeconds, null);
-            if (purpleBait >= 0)
-                Status(purpleBait, StatusId.逃亡監察命令, MarchSeconds, null);
+            // 只鎖實際生效的 BF0 / BF2；先前的 869 / 86B 是走位預告。
+            // 交給狀態管理器在到期、移除或結束模擬時復原本機與隊員的移動。
+            if (orangeSource != null)
+                Scene.EntityManager.SetMovementLockStatus(orangeSource, (ushort)StatusId.接觸保護命令, MarchSeconds, 0, orangeSource);
+            if (purpleSource != null)
+                Scene.EntityManager.SetMovementLockStatus(purpleSource, (ushort)StatusId.逃亡監察命令, MarchSeconds, 0, purpleSource);
             foreach (var slot in oranges)
                 Status(slot, ContactProhibition, MarchSeconds, orangeSource);
             foreach (var slot in purples)
@@ -648,14 +654,17 @@ namespace Simulant.Content.U5a.Presets
                 Report(MechanicError.Rule(name, new[] { slot }, "同色的誘導已陣亡，強制移動失去對象。").WithAttribution(new[] { slot }));
 
             var ends = new Dictionary<int, Vector2>();
+            var paths = new List<(int Slot, int Bait, float Distance, bool Toward)>();
             void March(int slot, SimActor source, bool toward)
             {
                 if (!IsAlive(slot) || source == null || deaths.Contains(slot))
                     return;
                 var actor = Member(slot);
                 var position = actor.Pos;
-                var heading = MarchHeading(position, source.Pos, toward);
-                ends[slot] = MarchEnd(position, source.Pos, toward);
+                var origin = source.Pos;
+                paths.Add((slot, toward ? orangeBait : purpleBait, Vector2.Distance(position, origin), toward));
+                var heading = MarchHeading(position, origin, toward);
+                ends[slot] = MarchEnd(position, origin, toward);
                 actor.ApplyKnockback(heading, null, MarchDistance, MarchSeconds);
             }
             foreach (var slot in oranges)
@@ -670,52 +679,31 @@ namespace Simulant.Content.U5a.Presets
                 Kill(deaths);
             }
 
-            if (orangeSource != null)
-            {
-                var until = Now + MarchSeconds;
-                Poll(0.1, () => CheckContact(name, orangeBait, oranges, until), name + "：接觸檢查");
-            }
-            if (purpleSource != null && purples.Length != 0)
-                ScheduleAtOrNow(Now + MarchSeconds, () => CheckEscapeDistance(name, purpleBait, purples), name + "：逃亡禁止的距離檢查");
+            var start = Now;
+            if (paths.Count != 0)
+                Poll(0.1, () =>
+                {
+                    var elapsed = Now - start;
+                    deaths.Clear();
+                    foreach (var path in paths)
+                    {
+                        if (!IsAlive(path.Slot) || !MarchFailed(path.Distance, path.Toward, elapsed))
+                            continue;
+                        var reason = path.Toward
+                            ? $"接觸禁止命令：碰到了橘色誘導 {Roles[path.Bait]}。"
+                            : FormattableString.Invariant($"逃亡禁止命令：離紫色誘導 {Roles[path.Bait]} 太遠（{path.Distance + MarchDistanceSoFar(elapsed):0.0} 米，超過 {EscapeMaxDistance:0} 米）。");
+                        Report(MechanicError.Rule(name, new[] { path.Slot }, reason).WithAttribution(new[] { path.Slot }));
+                        deaths.Add(path.Slot);
+                    }
+                    if (deaths.Count != 0)
+                    {
+                        if (!DeathOnFailure)
+                            throw new SimMechanicFailedException(name, "強制移動時與誘導距離不符。", alreadyReported: true);
+                        Kill(deaths);
+                    }
+                    return elapsed < MarchSeconds;
+                }, name + "：強制移動距離檢查");
             return ends;
-        }
-
-        /// <summary>
-        /// 逃亡禁止命令：強制移動結束時離紫色誘導太遠就陣亡（見 TeaP4Data.EscapeMaxDistance）。紫色誘導已陣亡時由 ForcedMarch 處理。
-        /// 繁中服分支（2026-12-19，稽核後使用者決定依照正式副本處理）。
-        /// </summary>
-        private void CheckEscapeDistance(string name, int purpleBait, int[] purples)
-        {
-            if (!IsAlive(purpleBait))
-                return;
-            var bait = Member(purpleBait).JudgementPosition;
-            var far = purples.Where(IsAlive).Where(slot => Vector2.Distance(Member(slot).JudgementPosition, bait) > EscapeMaxDistance).ToArray();
-            if (far.Length == 0)
-                return;
-            foreach (var slot in far)
-                Report(MechanicError.Rule(name, new[] { slot }, FormattableString.Invariant(
-                    $"逃亡禁止命令：離紫色誘導 {Roles[purpleBait]} 太遠（{Vector2.Distance(Member(slot).JudgementPosition, bait):0.0} 米，超過 {EscapeMaxDistance:0} 米）。"))
-                    .WithAttribution(new[] { slot }));
-            if (!DeathOnFailure)
-                throw new SimMechanicFailedException(name, "離紫色誘導太遠。", alreadyReported: true);
-            Kill(far);
-        }
-
-        private bool CheckContact(string name, int orangeBait, int[] oranges, double until)
-        {
-            if (Now > until || !IsAlive(orangeBait))
-                return false;
-            var bait = Member(orangeBait).JudgementPosition;
-            var touched = oranges.Where(IsAlive).Where(slot => Vector2.Distance(Member(slot).JudgementPosition, bait) <= ContactDistance).ToArray();
-            if (touched.Length != 0)
-            {
-                foreach (var slot in touched)
-                    Report(MechanicError.Rule(name, new[] { slot }, $"接觸禁止命令：碰到了橘色誘導 {Roles[orangeBait]}。").WithAttribution(new[] { slot }));
-                if (!DeathOnFailure)
-                    throw new SimMechanicFailedException(name, "碰到了橘色誘導。", alreadyReported: true);
-                Kill(touched);
-            }
-            return true;
         }
 
         // ── 行動命令與靜止命令 ──
@@ -1034,7 +1022,7 @@ namespace Simulant.Content.U5a.Presets
 
         private void AddAlpha(SimTimeline timeline)
         {
-            timeline.At(Alpha4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "未來觀測前的演出（4895）");
+            timeline.At(Alpha4895At, ReturnToCenter, "未來觀測前回場中（4895）");
             timeline.At(LineFutureAt, () => Say(TeaSchedule.LinePerfectAlexanderFuture, Scene.PerfectAlexanderName, Boss()), "臺詞：未來觀測");
             timeline.At(AlphaCastAt, () => CastFixed(ActionId.未來觀測α), "未來觀測α讀條");
             timeline.At(AlphaEffectAt, () => SelfEffect(Boss(), ActionId.未來觀測α), "未來觀測α結算演出");
@@ -1230,12 +1218,25 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>〔記錄檔〕未來觀測、時空干涉讀完時首領轉向南（0）不再跟著一仇轉。</summary>
+        // 4895 只播放動作。先停掉舊追擊，再同步模型和目標圈，直到固定演出結束才恢復跟隨。
+        private void ReturnToCenter()
+        {
+            var boss = Boss();
+            if (boss == null || !boss.IsActive)
+                return;
+            boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            boss.StopMoving();
+            boss.ActorSetPos(new Vector3(Center, 0), boss.Heading);
+            SelfEffect(boss, ActionId.未命名_4895);
+        }
+
         private static void FaceSouth(SimActor boss)
         {
             if (boss == null || !boss.IsActive)
                 return;
             boss.FollowTopEnmity = EnmityFollowMode.Disabled;
-            boss.FaceNetwork(0);
+            boss.StopMoving();
+            boss.ActorSetPos(new Vector3(Center, 0), 0);
         }
 
         /// <summary>首領回場：顯示在中心、可選中、繼續跟隨一仇（仇恨表沿用，不重設，坦克交換的結果才會留下來）。</summary>
@@ -1632,7 +1633,7 @@ namespace Simulant.Content.U5a.Presets
 
         private void AddBeta(SimTimeline timeline)
         {
-            timeline.At(Beta4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "未來觀測前的演出（4895）");
+            timeline.At(Beta4895At, ReturnToCenter, "未來觀測前回場中（4895）");
             timeline.At(BetaCastAt, () => CastFixed(ActionId.未來觀測β), "未來觀測β讀條");
             timeline.At(BetaEffectAt, () => SelfEffect(Boss(), ActionId.未來觀測β), "未來觀測β結算演出");
             Setup(timeline, BetaEffectAt, () => FaceSouth(Boss()), "完美亞歷山大面向南");
@@ -2015,7 +2016,7 @@ namespace Simulant.Content.U5a.Presets
                 Setup(timeline, PrisonActivateAt[i], () => CageState(cell, CageActiveState, CageActiveMask), $"時間牢獄第 {i + 1} 格的籠子亮起");
                 Setup(timeline, PrisonFreezeAt[i], () => CageState(cell, CageFrozenState, CageFrozenMask), $"時間牢獄第 {i + 1} 格的籠子關上");
             }
-            timeline.At(Prison4895At, () => SelfEffect(Boss(), ActionId.未命名_4895), "時間牢獄前的演出（4895）");
+            timeline.At(Prison4895At, ReturnToCenter, "時間牢獄前回場中（4895）");
             timeline.At(LinePrisonAt, () => Say(TeaSchedule.LinePerfectAlexanderPrison, Scene.PerfectAlexanderName, Boss()), "臺詞：時間牢獄");
             timeline.At(PrisonInterferenceAt, () => CastFixed(ActionId.時空干涉), "時空干涉讀條");
             timeline.At(PrisonMoveAt, () => MoveAll(slot => Spot(PrisonCells[PrisonCellOf(slot)], 0.4f), PrisonCastAt + 1, PrisonHitAt + 2),

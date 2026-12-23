@@ -45,7 +45,9 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             腐秽黑暗 = 25755,
             腐秽黑暗结算 = 25756,
             暗影使者 = 25757,
-            暗影使者_掠影 = 25881,
+            暗影波动_掠影 = DarkKnightRules.Flood,
+            精雕怒斩_掠影 = DarkKnightRules.Carve,
+            暗影使者_掠影 = DarkKnightRules.Shadowbringer,
             解除深恶痛绝 = 32067,
             暗影步 = 36926,
             暗影卫 = 36927,
@@ -54,7 +56,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             戮山 = 36930,
             刺穿 = 36931,
             掠影的蔑视 = 36932,
-            掠影的蔑视_掠影 = 36933,
+            掠影的蔑视_掠影 = DarkKnightRules.Disesteem,
             暗影步_掠影 = 38512
         }
 
@@ -72,7 +74,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             暗黑布道 = 1894,
             献奉 = 2682,
             暗影卫 = 3835,
-            血乱 = 3836,
+            血乱_低阶 = DarkKnightRules.Delirium,
+            血乱 = DarkKnightRules.EnhancedDelirium,
             掠影的蔑视预备 = 3837,
             影卫 = 3902
         }
@@ -84,6 +87,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             new Dictionary<(ActionId, StatusId), StatusDelayInfo>
             {
                 [(ActionId.行尸走肉, StatusId.行尸走肉)] = 0,
+                [(ActionId.血乱, StatusId.血乱_低阶)] = 0,
                 [(ActionId.血乱, StatusId.血乱)] = 0,
                 [(ActionId.血乱, StatusId.嗜血)] = 0,
                 [(ActionId.暗黑布道, StatusId.暗黑布道)] = true,
@@ -165,18 +169,26 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     break;
                 case ActionId.血乱:
                     GetGauge().DeliriumStep.Set(0);
-                    main.AddStatus(player, StatusId.血乱, 15, param: 3, atSource: true);
-                    main.AddStatus(player, StatusId.嗜血, 15, param: 3, atSource: true);
+                    main.AddStatus(player, (StatusId)DarkKnightRules.DeliriumStatus(player.Level), 15, param: DarkKnightRules.Stacks, atSource: true);
+                    main.AddStatus(player, StatusId.嗜血, 15, param: DarkKnightRules.Stacks, atSource: true);
                     break;
                 case ActionId.血溅:
-                    if (!TryGetEnemy(player, request, out target) || !TrySpendGauge(player, request, GetGauge().Blood, 50))
-                        return false;
-                    main.AddDamage(target, WeaponAttackType);
-                    break;
                 case ActionId.寂灭:
-                    if (!TrySpendGauge(player, request, GetGauge().Blood, 50))
+                    var areaAttack = action == ActionId.寂灭;
+                    if (!areaAttack && !TryGetEnemy(player, request, out target))
                         return false;
-                    main.AddHits(AddAreaDamage(player, request, WeaponAttackType));
+                    var spender = DarkKnightRules.BloodSpender(player.Level, HasStatus(player, StatusId.血乱_低阶), areaAttack);
+                    if (spender.BloodCost != 0 && !TrySpendGauge(player, request, GetGauge().Blood, spender.BloodCost))
+                        return false;
+                    if (areaAttack)
+                        main.AddHits(AddAreaDamage(player, request, WeaponAttackType));
+                    else
+                        main.AddDamage(target, WeaponAttackType);
+                    if (spender.BloodCost == 0)
+                    {
+                        ConsumeStatusStack(player, StatusId.血乱_低阶);
+                        血乱Mp = spender.Mp;
+                    }
                     break;
                 case ActionId.血红乱:
                 case ActionId.报应:
@@ -250,7 +262,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 case ActionId.掠影示现:
                     GetGauge().ShadowTimer.Set(22000);
                     Summon掠影(player);
-                    main.AddStatus(player, StatusId.掠影的蔑视预备, 30, atSource: true);
+                    if (DarkKnightRules.GrantsScorn(player.Level))
+                        main.AddStatus(player, StatusId.掠影的蔑视预备, 30, atSource: true);
                     break;
                 case ActionId.掠影的蔑视:
                     if (!TryGetEnemy(player, request, out target) || !RequireStatus(player, request, StatusId.掠影的蔑视预备))
@@ -332,7 +345,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             if ((category == 2 || category == 3) && first.Effects?.Any(effect => effect.Type == 3) == true &&
                 HasStatus(player, StatusId.嗜血))
             {
-                main.AddMpRecovery(first.Target, 600);
+                main.AddMpRecovery(first.Target, DarkKnightRules.BloodWeaponMp);
                 GainGauge(GetGauge().Blood, 10);
                 ConsumeStatusStack(player, StatusId.嗜血);
             }
@@ -423,14 +436,15 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         private void Summon掠影(Character player)
         {
             // 英雄的掠影在生成约 6 秒后开始六段攻击。
+            var level = player.Level;
             SpawnActionPet(player, 10489, 8229, 17, pet =>
             {
                 Schedule掠影Attack(pet, player, ActionId.吸血深渊_掠影, 6);
                 Schedule掠影Attack(pet, player, ActionId.暗影步_掠影, 8.2);
-                Schedule掠影Attack(pet, player, ActionId.暗影使者_掠影, 10.4, 25);
+                Schedule掠影Attack(pet, player, (ActionId)DarkKnightRules.ShadowThird(level), 10.4, level >= 90 ? (byte)25 : (byte)0);
                 Schedule掠影Attack(pet, player, ActionId.暗影锋_掠影, 12.6);
                 Schedule掠影Attack(pet, player, ActionId.血溅_掠影, 14.8);
-                Schedule掠影Attack(pet, player, ActionId.掠影的蔑视_掠影, 17, 25);
+                Schedule掠影Attack(pet, player, (ActionId)DarkKnightRules.ShadowLast(level), 17, DarkKnightRules.GrantsScorn(level) ? (byte)25 : (byte)0);
             }, 22);
         }
 

@@ -16,6 +16,127 @@ namespace Simulant.Tests
     {
         private static Vector2 V(float x, float y) => new Vector2(x, y);
 
+        [Theory]
+        [InlineData(1.01f, false)]
+        [InlineData(1f, true)]
+        [InlineData(1.9f, false)]
+        public void D3_distinct_letters_require_contact_but_pass_still_works(float gap, bool lethal)
+        {
+            var letters = Enumerable.Repeat(-1, 8).ToArray();
+            letters[MT] = 0;
+            letters[D3] = 1;
+            var until = Enumerable.Repeat(100d, 8).ToArray();
+            var clashes = new List<(int, int)>();
+            void Tick() => StepNisi(letters, until, 30, i => i == MT ? Center : Center + V(gap, 0),
+                i => i == MT || i == D3, clashes, null);
+            Tick();
+            Assert.Equal(lethal, clashes.Count == 1);
+            letters[D3] = -1;
+            Tick();
+            Assert.Equal(0, letters[D3]);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(5)]
+        public void D3_as_player_can_stop_or_cross_the_path_of_a_carrier(int speed)
+        {
+            var points = Enumerable.Repeat(Center, 8).ToArray();
+            points[MT] = V(91, 100);
+            points[D3] = V(100, 100 - speed);
+            var motion = new TeaP2Motion(points, 23);
+            var stage = new TeaP2Stage(StageHawk, "D3", 23, 27, 29);
+            stage.Targets[MT] = V(109, 100);
+            motion.Add(MT, 23, 27, new[] { stage.Targets[MT] });
+            points[MT] = motion.PositionAt(MT, 24);
+            var context = new TeaP2Context(CreatePlan(new Random(1)))
+            {
+                Motion = motion, Position = i => points[i], Alive = i => i == MT || i == D3,
+                Directed = i => i != D3
+            };
+            context.Nisi[MT] = 0;
+            context.Nisi[D3] = 1;
+            context.NisiUntil[MT] = context.NisiUntil[D3] = 40;
+            var route = AvoidPlayer(context, stage, MT, D3, 24, V(0, speed));
+            Assert.NotNull(route);
+            Assert.Equal(stage.Targets[MT], route.Last());
+            for (var tick = 0; tick <= 200; tick++)
+                Assert.True(Vector2.Distance(motion.PositionAt(MT, 24 + tick * 0.02),
+                    points[D3] + V(0, speed * tick * 0.02f)) > NisiPassRadius);
+        }
+
+        [Fact]
+        public void Ice_line_always_uses_actual_carriers_and_fixed_south_to_north_order()
+        {
+            foreach (var plan in Plans(91, 32))
+            foreach (var supports in new[] { true, false })
+            {
+                var context = new TeaP2Context(plan) { Prison = V(86, 100), CruiseChaserHide = V(87.3f, 105.97f) };
+                var holders = Enumerable.Range(supports ? 0 : 4, 4).ToArray();
+                foreach (var slot in holders)
+                    context.Nisi[slot] = plan.Judgment[slot];
+                var first = BuildStage(StageRowsDps, context);
+                var second = BuildStage(StageRowsSupport, context);
+                var rows = new[] { 0, 1, 3, 2 }.Select(letter =>
+                {
+                    var holder = holders.Single(slot => plan.Judgment[slot] == letter);
+                    var other = Enumerable.Range(0, 8).Single(slot => slot != holder && plan.Judgment[slot] == letter);
+                    var row = first.Targets[holder];
+                    Assert.Equal(row, second.Targets[other]);
+                    if (first.Targets.TryGetValue(other, out var waiting))
+                        Assert.True(Vector2.Distance(row, waiting) > NisiClearance);
+                    return row;
+                }).ToArray();
+                Assert.All(rows, row => Assert.Equal(rows[0].X, row.X));
+                for (var k = 1; k < 4; k++)
+                    Assert.True(rows[k - 1].Y - rows[k].Y > NisiClearance);
+            }
+        }
+
+        [Theory]
+        [InlineData(-1, false)]
+        [InlineData(1, false)]
+        [InlineData(-1, true)]
+        public void Moving_Nisi_carrier_avoids_a_stopped_player_except_for_planned_passes(int playerLetter, bool passing)
+        {
+            // MT 預測往北走，實際停在場心。D3 已往東跑了 3 米，沿原路再跑 1 秒就會碰到 MT。
+            const double start = 23, now = start + 1;
+            var positions = Enumerable.Repeat(Center, 8).ToArray();
+            positions[D3] = V(91, 100);
+            var motion = new TeaP2Motion(positions, start);
+            var stage = new TeaP2Stage(StageHawk, "非判決途中停步", start, start + 4, start + 5);
+            stage.Targets[D3] = V(109, 100);
+            motion.Add(MT, start, stage.Arrive, new[] { V(100, 88) });
+            motion.Add(D3, start, stage.Arrive, new[] { stage.Targets[D3] });
+            positions[D3] = motion.PositionAt(D3, now) - V(0.4f, 0);
+            var context = new TeaP2Context(CreatePlan(new Random(42)))
+            {
+                Motion = motion, Position = i => positions[i], Alive = i => i == MT || i == D3,
+                Directed = i => i != MT, JudgementLag = i => i == MT ? 0.35 : 0
+            };
+            context.Nisi[D3] = 0;
+            context.Nisi[MT] = playerLetter;
+            context.NisiUntil[D3] = context.NisiUntil[MT] = NisiGiven + NisiSeconds;
+            if (passing)
+                motion.Exemptions.Add((MT, D3, stage.Arrive));
+            Assert.Equal(Center, motion.PositionAt(D3, now + 1));
+            var route = AvoidPlayer(context, stage, D3, MT, now);
+            Assert.Equal(V(100, 88), motion.PositionAt(MT, stage.Deadline));
+            if (passing)
+            {
+                Assert.Null(route);
+                Assert.Equal(Center, motion.PositionAt(D3, now + 1));
+                return;
+            }
+            Assert.NotNull(route);
+            Assert.Equal(positions[D3], motion.PositionAt(D3, now));
+            Assert.Equal(stage.Targets[D3], route.Last());
+            Assert.True(motion.EndOf(D3) <= stage.Deadline);
+            for (var time = now; time <= stage.Deadline; time += 0.02)
+                Assert.True(Vector2.Distance(Center, motion.PositionAt(D3, time)) > NisiPassRadius);
+            Assert.Null(AvoidPlayer(context, stage, D3, MT, now + 0.1));
+        }
+
         [Fact]
         public void Near_wall_prison_keeps_all_DPS_separated_in_MT_practice()
         {
@@ -464,6 +585,7 @@ namespace Simulant.Tests
             internal TeaP2Context Context;
             internal TeaP2Motion Motion;
             internal readonly Dictionary<int, Vector2[]> After = new Dictionary<int, Vector2[]>();
+            internal bool Practice;
             internal readonly Dictionary<int, TeaP2Stage> Built = new Dictionary<int, TeaP2Stage>();
             /// <summary>不同字母的兩人進入傳遞距離（模擬時兩人都會陣亡）。</summary>
             internal readonly List<string> Clashes = new List<string>();
@@ -511,7 +633,11 @@ namespace Simulant.Tests
                             run.NisiUntil[slot] = time + NisiSeconds;
                         }
                 var clashes = new List<(int A, int B)>();
-                StepNisi(run.Nisi, run.NisiUntil, time, slot => run.PositionAt(slot, time), _ => true, clashes, null);
+                Func<int, int, bool> filter = null;
+                if (run.Practice)
+                    filter = (a, b) => PracticeContact(a, b, time, run.Nisi, run.Plan.Judgment, i => i != D3,
+                        id => run.Built.TryGetValue(id, out var stage) ? stage : null);
+                StepNisi(run.Nisi, run.NisiUntil, time, slot => run.PositionAt(slot, time), _ => true, clashes, null, filter);
                 foreach (var (a, b) in clashes)
                     run.Clashes.Add($"{Stages.Last(s => s.Start <= time + 1e-6).Name}：slot {a} 與 slot {b}（不同字母）");
                 if (time <= VerdictEffect + 1e-6)
@@ -525,10 +651,51 @@ namespace Simulant.Tests
 
         private const float Separation = 2.3f;
 
-        /// <summary>照時間軸跑完整個 P2 的走位（同 TeaP2.RunStage：每段開始時用當下的非判決與位置建立、規劃）。</summary>
-        private static Run Simulate(TeaP2Plan plan, double lag = TeaP2Motion.StartLag, double oddLag = double.NaN)
+        [Fact]
+        public void Practice_NPC_contact_never_kills_or_steals_a_letter()
         {
-            var run = new Run { Plan = plan, Context = new TeaP2Context(plan), Lag = lag, OddLag = oddLag };
+            var plan = CreatePlan(new Random(1));
+            var stages = new TeaP2Stage[Stages.Length];
+            var pass = new TeaP2Stage(StagePass1, "H1 D3", 37, 39.5, 41);
+            stages[StagePass1] = pass;
+            pass.Exempt(H1, D3);
+            foreach (var player in Enumerable.Range(-1, 9))
+            foreach (var a in Enumerable.Range(0, 8))
+            foreach (var b in Enumerable.Range(a + 1, 7 - a))
+            {
+                var letters = Enumerable.Repeat(-1, 8).ToArray();
+                var until = Enumerable.Repeat(55d, 8).ToArray();
+                var clashes = new List<(int, int)>();
+                void Touch(double now) => StepNisi(letters, until, now, i => Center, i => i == a || i == b, clashes, null,
+                    (left, right) => PracticeContact(left, right, now, letters, plan.Judgment, i => i != player, id => stages[id]));
+                letters[a] = 0;
+                letters[b] = 1;
+                Touch(39);
+                Assert.Empty(clashes);
+                letters[b] = -1;
+                Touch(30);
+                Assert.Equal(-1, letters[b]);
+                Touch(39);
+                Assert.Equal(a == H1 && b == D3 ? 0 : -1, letters[b]);
+            }
+        }
+
+        [Fact]
+        public void Practice_D3_all_four_intended_handoffs_still_work()
+        {
+            foreach (var plan in Plans(308, 24))
+            {
+                var run = Simulate(plan, practice: true);
+                Assert.Empty(run.Clashes);
+                Assert.Equal(plan.Judgment, run.AtVerdict);
+            }
+        }
+
+
+        /// <summary>照時間軸跑完整個 P2 的走位（同 TeaP2.RunStage：每段開始時用當下的非判決與位置建立、規劃）。</summary>
+        private static Run Simulate(TeaP2Plan plan, double lag = TeaP2Motion.StartLag, double oddLag = double.NaN, bool practice = false)
+        {
+            var run = new Run { Plan = plan, Context = new TeaP2Context(plan), Lag = lag, OddLag = oddLag, Practice = practice };
             var context = run.Context;
             context.LiquidRage1 = context.Prison = context.Rounds[0].Spots[context.Rounds[0].Water[0]];
             context.LiquidRage2 = context.Rounds[1].Spots[context.Rounds[1].Water[0]];

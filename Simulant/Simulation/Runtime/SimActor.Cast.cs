@@ -126,7 +126,11 @@ namespace Simulant.Simulation.Runtime
                         ScheduleEffect();
 
                     if (duration > 0)
+                    {
                         CombatLog?.Cast(Entity, action, target?.Entity, duration, omenPosition, omenHeading);
+                        if (HoldsCastPose && BossBehaviorController != null)
+                            Simulant.SimReplay.ReplayCapture.Current?.BossCast(action);
+                    }
                 }
                 catch
                 {
@@ -244,6 +248,7 @@ namespace Simulant.Simulation.Runtime
                 if (_cast != state)
                     return;
 
+                RecoverAfterAction();
                 state.DisplayCompletion = null;
                 if (state.EffectCompletion == null)
                     _cast = null;
@@ -297,6 +302,7 @@ namespace Simulant.Simulation.Runtime
             {
                 if (target.IsActive && target.Entity.IsTargetable && target.Entity.HP != 0)
                 {
+                    RecoverAfterAction();
                     Entity.ExecuteActionEffect(action.RowId, target.Entity);
                     CombatLog?.Ability(Entity, action.RowId, target.Entity, effectOrigin, effectHeading, 0, hitTargets,
                         packetTargetCapacity);
@@ -304,6 +310,7 @@ namespace Simulant.Simulation.Runtime
                 return;
             }
 
+            RecoverAfterAction();
             var timeline = unchecked((int)action.AnimationEnd.RowId);
             if (timeline >= 0)
             {

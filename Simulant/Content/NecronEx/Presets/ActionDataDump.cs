@@ -58,7 +58,7 @@ namespace Simulant.Content.NecronEx.Presets
                     _host.LogSim(shape + extra);
                 }
 
-                _host.LogSim("技能資料輸出完成，可停止模擬。");
+                _host.LogSim("技能資料輸出完成。");
                 NotifyExerciseCompleted();
             }, "輸出技能資料");
     }

@@ -7,6 +7,15 @@ namespace Simulant.Tests
 {
     public class GrandCrossFloorTests
     {
+        [Fact]
+        public void GroundIndicatorMatchesGrandCross()
+        {
+            Assert.Equal("gl_sircle_6009at", GrandCrossData.FloorOmen);
+            Assert.Equal(new Vector3(60, 60, 1), GrandCrossData.FloorScale);
+            Assert.Equal(9f, GrandCrossData.ArenaRadius);
+            Assert.Equal(new Vector2(100, 100), GrandCrossData.Center);
+        }
+
         // 月環命中、隊員閒走及摔落各有用途。名義邊界同時在月環和圓場內。
         [Theory]
         [InlineData(100, 100, false, true,  true,  false)]

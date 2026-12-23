@@ -15,6 +15,42 @@ namespace Simulant.SimReplay
         private readonly Dictionary<string, int> _seen = new Dictionary<string, int>();
         private readonly int _partySize;
         private int _extra;
+        // 機制組先全部判定，再依序公布結果。同名子機制需要獨立的輸入游標。
+        private readonly Dictionary<string, int> _inputs = new Dictionary<string, int>();
+
+        internal JudgementEvent TakeInput(string name, double now, string segment, int occurrence, bool consume = true)
+        {
+            lock (_gate)
+            {
+                name = name ?? string.Empty;
+                _inputs.TryGetValue(name, out var index);
+                if (!_recorded.TryGetValue(name, out var list) || index >= list.Count)
+                    return null;
+
+                var j = list[index];
+                if (j.SegmentKey != null && (j.SegmentKey != segment || j.SegmentOccurrence != occurrence))
+                    return null;
+                // 鎖定目標時只預讀。到結算時才和一般機制一樣消耗一次。
+                if (consume)
+                    _inputs[name] = index + 1;
+                // 時間軸已分歧時不能借用其他輪的座標。
+                return System.Math.Abs(j.T - now) <= 1 ? j : null;
+            }
+        }
+
+        internal static System.Numerics.Vector2 Position(JudgementEvent j, int slot, ReplayTrack track,
+            int self, bool demo, double latency, System.Numerics.Vector2 fallback, double lockLead = 0)
+        {
+            if (j == null || slot < 0)
+                return fallback;
+            if (j.Positions != null && j.Positions.TryGetValue(slot, out var exact))
+                return exact;
+            // 舊錄影以判定時間取樣。只對真人套用原場的延遲，已記錄的快照不可重複扣除。
+            double at = j.T - lockLead - (slot == self && !demo ? latency : 0);
+            if (track != null && track.TryParty(slot, at, out var point))
+                return new System.Numerics.Vector2(point.Position.X, point.Position.Y);
+            return fallback;
+        }
 
         /// <param name="fromTime">從段落開始重播時，紀錄裡這個時間之前的判定不算。</param>
         /// <param name="excluded">傳回 true 的紀錄判定不參與比對（繁中服分支，重播跳轉：被略過的段落的判定）。</param>

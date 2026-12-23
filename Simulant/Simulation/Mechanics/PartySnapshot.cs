@@ -51,6 +51,16 @@ namespace Simulant.Simulation.Mechanics
             Members = Array.AsReadOnly(values);
         }
 
+        // 候選下標可能是過濾後的位置，錄影軌跡一律用原始隊伍下標。
+        internal static int PartySlot(IReadOnlyList<SimActor> party, SimActor actor)
+        {
+            if (actor != null && party != null)
+                for (int i = 0; i < party.Count; i++)
+                    if (ReferenceEquals(party[i], actor))
+                        return i;
+            return -1;
+        }
+
         public static PartySnapshot Capture(IEnumerable<SimActor> candidates)
         {
             if (candidates == null)

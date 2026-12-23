@@ -167,7 +167,7 @@ namespace Simulant.Content.NecronEx.Presets
             cone.Visual = result =>
             {
                 var helper = Helper(ConeHelper, origin, heading);
-                helper.ExecuteActionEffect(ActionId.青藍衝擊_扇形, target, heading, new[] { target }.Concat(result.HitActors), 8, 0.6f);
+                Strike(helper, ActionId.青藍衝擊_扇形, target, heading, new[] { target }.Concat(result.HitActors), 8, 0.6f);
                 if (IsAlive(slot))
                     target.SetStatus(StatusId.魔法受傷加重, BlueShockwaveData.VulnerabilityDuration, 0, Boss);
             };

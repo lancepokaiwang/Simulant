@@ -440,7 +440,8 @@ namespace Simulant.Simulation.Runtime
                     if (movement.Network && movement.NetworkStarted && now < movement.NextPollAt && !movement.Stopping)
                         continue;
 
-                    if (movement.Stopping || !movement.Actor.IsActive)
+                    if (movement.Stopping || !movement.Actor.IsActive ||
+                        (movement.EnmityPursuit && movement.Actor.RecoveringFromAction(now)))
                     {
                         StopCore(movement.Actor);
                         continue;
@@ -474,6 +475,8 @@ namespace Simulant.Simulation.Runtime
 
                         if (arrived && _moving.Contains(movement))
                         {
+                            if (!movement.EnmityPursuit && !movement.Knockback)
+                                movement.Actor.RecoverAtCenter(movement.Target);
                             movement.Arrived = true;
                             FinishAnimation(movement);
 

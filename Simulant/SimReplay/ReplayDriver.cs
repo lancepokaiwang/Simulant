@@ -67,6 +67,7 @@ namespace Simulant.SimReplay
             _playback = playback ?? throw new ArgumentNullException(nameof(playback));
             _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
             _run = run ?? throw new ArgumentNullException(nameof(run));
+            _playback.PartyForJudgement = () => _run.ReplayParty;
             _entities = entities ?? throw new ArgumentNullException(nameof(entities));
             _reachEnd = reachEnd;
             _segments = ReplaySegments.Build(playback.Record, _ => false);
@@ -305,7 +306,7 @@ namespace Simulant.SimReplay
 
             var current = entity.Pos3D;
             var from = _sent[slot] ?? current;
-            var plan = ReplayMotion.Plan(from, point.Position, Interval);
+            var plan = ReplayMotion.Plan(from, point.Position, Interval, _scheduler.ReplayRate);
             // 畫面上的位置和要去的地方差太多（剛開始或被其他東西拉開）：直接瞬移過去。
             if (plan.Kind != MotionKind.Teleport && Horizontal(current, point.Position) > ReplayMotion.TeleportDistance)
                 plan = new MotionPlan { Kind = MotionKind.Teleport };

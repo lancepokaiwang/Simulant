@@ -10,6 +10,7 @@ namespace Simulant.Content.U7a.Abilities
     internal sealed class 碎灵一击
     {
         internal const string Name = "碎靈一擊分散";
+        private const double LockLead = 0.934;
         internal readonly ActionArea Area = ActionArea.FromAction(ActionId.碎灵一击_结算);
         internal readonly PartyMemberSnapshot Target;
         private readonly Scene _scene;
@@ -19,7 +20,7 @@ namespace Simulant.Content.U7a.Abilities
         {
             _scene = scene;
             var crystal = scene.Crystal;
-            _snapshot = PartySnapshot.Capture(scene.Party);
+            _snapshot = Simulant.SimReplay.ReplayPlayback.CaptureLock(Name, scene.Party, LockLead);
             var positions = Enumerable.Range(0, scene.Party.Count).Select(slot => _snapshot.Get(slot).Position).ToArray();
             Target = _snapshot.Get(SelectTarget(positions, self, Area, crystal?.Pos, crystal?.HitboxRadius ?? 0, random));
         }
@@ -43,7 +44,7 @@ namespace Simulant.Content.U7a.Abilities
         {
             // 跳跃演出后 0.934 秒结算伤害和击退，沿用锁定目标时的站位。
             mechanic.LockedSnapshot = _snapshot;
-            mechanic.ResolveAfter = 0.934;
+            mechanic.ResolveAfter = LockLead;
             _scene.Run(mechanic);
         }
     }

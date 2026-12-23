@@ -20,6 +20,7 @@ namespace Simulant
         public SimActorBehaviorOptions SimulatedParty { get; set; } = new SimActorBehaviorOptions();
         public bool AutoInstallUpdates { get; set; } = true;
         public bool QuickControlsEnabled { get; set; } = true;
+        public bool CaptureReplayFailures { get; set; }
         public Keys GroundTeleportKey { get; set; } = Keys.OemSemicolon;
         public Point? QuickControlsLocation { get; set; }
         public bool ShouldSerializeQuickControlsLocation() => QuickControlsLocation.HasValue;
@@ -93,6 +94,7 @@ namespace Simulant
                 SimulatedParty = SimulatedParty.Copy(),
                 AutoInstallUpdates = AutoInstallUpdates,
                 QuickControlsEnabled = QuickControlsEnabled,
+                CaptureReplayFailures = CaptureReplayFailures,
                 GroundTeleportKey = GroundTeleportKey,
                 QuickControlsLocation = QuickControlsLocation,
                 SelectedTerritoryId = SelectedTerritoryId,

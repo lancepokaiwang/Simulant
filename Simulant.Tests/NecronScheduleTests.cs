@@ -7,6 +7,55 @@ namespace Simulant.Tests
     public class NecronScheduleTests
     {
         [Fact]
+        public void PersonalArenaPreservesFullDoomWindowAndBossReturnOrder()
+        {
+            var start = NecronSchedule.PersonalArenaStart;
+            var end = start + NecronSchedule.PersonalArenaDuration;
+            var delay = NecronSchedule.PersonalArenaExtension;
+            Assert.True(start > NecronSchedule.BossHidden);
+            Assert.Equal(50d, end - start, 6);
+            Assert.True(end < NecronSchedule.BossVisibleAgain + delay);
+            Assert.True(NecronSchedule.BossVisibleAgain < NecronSchedule.BossReappears);
+            Assert.True(NecronSchedule.BossReappears < NecronSchedule.BossTargetableAgain);
+            Assert.True(NecronSchedule.BossTargetableAgain < NecronSchedule.Grasp1);
+            Assert.DoesNotContain(NecronSchedule.AutoAttacks, t => t >= start && t < NecronSchedule.BossTargetableAgain);
+            Assert.Equal(485814u, NecronSchedule.PersonalTankHp);
+            Assert.InRange(NecronSchedule.PersonalInterruptAt + 4.7, 9.8, 10.1);
+            Assert.InRange(NecronSchedule.PersonalBusterAt + 5.05, 17.2, 17.6);
+        }
+
+        [Theory]
+        [InlineData(0, 1)]
+        [InlineData(1, 1)]
+        [InlineData(2, 1)]
+        [InlineData(3, 1)]
+        [InlineData(4, 2)]
+        [InlineData(5, 2)]
+        [InlineData(6, 2)]
+        [InlineData(7, 2)]
+        public void PersonalArenaRequiresEveryHandAndGateBeforeDoom(int slot, int count)
+        {
+            Assert.Equal(count, NecronSchedule.PersonalHandCount(slot));
+            Assert.False(NecronSchedule.PersonalCanExit(count - 1, slot, 3, 25));
+            Assert.False(NecronSchedule.PersonalCanExit(count, slot, 2, 30));
+            Assert.True(NecronSchedule.PersonalCanExit(count, slot, 3, 49.99));
+            Assert.False(NecronSchedule.PersonalCanExit(count, slot, 3, 50));
+        }
+
+        [Fact]
+        public void ExtendedRoomFreezesRecordedTimeAndKeepsLegacyTimelines()
+        {
+            var at = NecronSchedule.BossVisibleAgain;
+            double Clock(double now) => NecronSchedule.RecordedTime(now, at, -NecronSchedule.PersonalArenaExtension);
+            Assert.Equal(at - .01, Clock(at - .01), 5);
+            Assert.Equal(at, Clock(at + 6), 5);
+            Assert.Equal(at, Clock(at + 13), 5);
+            Assert.Equal(at + 1, Clock(at + 14), 5);
+            Assert.Equal(310, NecronSchedule.RecordedTime(310, 265.5, 0));
+            Assert.Equal(311, NecronSchedule.RecordedTime(276.5, 265.5, 34.5));
+        }
+
+        [Fact]
         public void Ending_follows_the_log_of_the_enrage_pull()
         {
             // 2026-12-11 最後一場：大十字 592.47 → 中子環 636.72 → 狂暴 655.91。

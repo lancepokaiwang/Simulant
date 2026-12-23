@@ -278,6 +278,8 @@ namespace Simulant.Content.U5a.Presets
         /// 綁定與死亡回報的「計畫裡應該有」換成新的，再排這一段的計畫並寫日誌。
         /// continuing：接續上一段（首領傷害已經開著，換段落）；零點時已生效的狀態只補上一段沒放到的（繁中服分支，2026-12-19）。
         /// </summary>
+        protected virtual double IncomingDelay(TeaIncomingSegment segment) => 0;
+
         private void BeginIncomingSegment(IncomingState state, TeaIncomingSegment segment, double cut, bool continuing)
         {
             var data = TeaIncomingChoice.SegmentData(state.Lineup, segment);
@@ -291,7 +293,7 @@ namespace Simulant.Content.U5a.Presets
                 state.HasSegment = true;
                 state.PhaseData = data;
                 state.PhasePreset = this;
-                state.Zero = Origin + TeaIncomingChoice.SegmentZero(segment);
+                state.Zero = Origin + TeaIncomingChoice.SegmentZero(segment) + IncomingDelay(segment);
                 state.Cut = cut;
                 state.ReplayCarried = TeaIncomingChoice.ReplayCarried(continuing, cut);
                 state.Hits = new IncomingHitCounter(data.HitGap);

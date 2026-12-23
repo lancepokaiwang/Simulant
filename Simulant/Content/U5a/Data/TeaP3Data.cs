@@ -69,9 +69,8 @@ namespace Simulant.Content.U5a.Data
         /// 禁止接近的坦補在最西、DPS 在最東；加重罪兩人和禁止接近的坦補一起在最西（離 CC、BJ 都最遠）；
         /// 強制接近兩人在 CC (106,100) 旁，坦補北、DPS 南（吃 CC 最近的兩刀）；沒有判決的兩人在 BJ (94,100) 旁，坦補北、DPS 南（吃 BJ 兩次大火炎放射）；
         /// 禁止接近的 DPS 在東邊吃 CC 第三刀。
-        /// 繁中服分支（2026-12-19）：使用者回報 CC、BJ 的左右是隨機的。CC 在西時整個左右鏡像（x 取反、y 不變）〔自訂：使用者決定〕：
-        /// 強制接近一律在 CC 旁吃 CC 的前兩刀、無判決一律在 BJ 旁吃大火炎放射、禁止接近的 DPS 在 CC 外側吃第三刀、
-        /// 禁止接近的坦補和加重罪兩人在 BJ 外側。記錄檔兩次都是 CC 在東，CC 在西的站法是記錄檔的位置鏡像過去。
+        /// 短線固定東、無判決固定西，CC 在西時無判決吃前兩刀、短線吃兩次大火炎放射。
+        /// 只有外側的禁止接近與加重罪跟著首領換邊。
         /// </summary>
         internal static Vector2 TemporalSpot(Verdict verdict, bool tankHealer, bool cruiseChaserEast)
         {
@@ -85,11 +84,9 @@ namespace Simulant.Content.U5a.Data
                     spot = tankHealer ? new Vector2(-19.0f, -0.8f) : new Vector2(-18.3f, 0.8f);
                     break;
                 case Verdict.HouseArrest:
-                    spot = tankHealer ? new Vector2(6.1f, -0.9f) : new Vector2(6.3f, 2.0f);
-                    break;
+                    return tankHealer ? new Vector2(6.1f, -0.9f) : new Vector2(6.3f, 2.0f);
                 default:
-                    spot = tankHealer ? new Vector2(-6.1f, -1.3f) : new Vector2(-5.9f, 2.0f);
-                    break;
+                    return tankHealer ? new Vector2(-6.1f, -1.3f) : new Vector2(-5.9f, 2.0f);
             }
             return TemporalSide(spot, cruiseChaserEast);
         }
@@ -170,6 +167,11 @@ namespace Simulant.Content.U5a.Data
         /// <summary>審判結晶落下（485C）：圓形 5 米〔記錄檔：技能表〕。</summary>
         internal static readonly ActionArea CrystalArea = ActionArea.Circle(5);
         /// <summary>乙太炸彈（4872）：圓形 6 米〔記錄檔：技能表〕。</summary>
+        // 4872 命中後出現的場地物件，約 +87.2 秒同時隱藏。
+        internal const uint AetherFieldBase = 0x1EA1C9;
+        internal const double AetherFieldEnd = 87.2;
+        internal static byte AetherFieldSlot(int index) => (byte)(20 + index);
+        internal static float SphereScale(double time) => SphereRadius(time) / SphereRadius(0);
         internal static readonly ActionArea AetheroplasmArea = ActionArea.Circle(6);
         /// <summary>連帶神判（4862）：圓形 4 米分攤〔記錄檔：技能表；另一組在 4.5 米外沒被打到〕。</summary>
         internal static readonly ActionArea SharedSentenceArea = ActionArea.Circle(4);
@@ -325,14 +327,14 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 結晶點名的人各去哪一格〔自訂〕：記錄檔兩次看不出規則（第 6 次近東 ST、近西 D3、遠東 D4、遠西 D2；第 3 次遠東 MT、遠西 H1、近東 D1、近西 ST），
-        /// 這裡依小隊位置的順序填 近西 → 近東 → 遠西 → 遠東。回傳每個小隊位置對應的格子（沒有結晶的人是 -1）。
+        /// 依本輪洗牌順序填 近西 → 近東 → 遠西 → 遠東。回傳每個小隊位置對應的格子（沒有結晶的人是 -1）。
         /// </summary>
         internal static int[] AssignCrystals(IEnumerable<int> crystalSlots)
         {
             var result = Enumerable.Repeat(-1, 8).ToArray();
             var index = 0;
-            foreach (var slot in crystalSlots.Distinct().OrderBy(slot => slot))
-                if (slot >= 0 && slot < 8 && index < 4)
+            foreach (var slot in crystalSlots)
+                if (slot >= 0 && slot < 8 && result[slot] < 0 && index < 4)
                     result[slot] = index++;
             return result;
         }
@@ -474,20 +476,14 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 十字聖禮（485F）外的兩個「口袋」：從出現點朝中心 20 米、往兩側 18 米〔記錄檔：第 6 次集團罪組 (90.4,115.7)、其他 (108.6,84)；
-        /// 第 3 次 (94.6,82.5)、(100.3,116.5)。兩組都離十字主軸約 17～18 米〕。集團罪那一組（集團罪 DPS＋MT＋ST）去夏諾雅那一側的口袋，
-        /// 其他人去另一個〔記錄檔：兩次都是；在沒出現過的組合也用「夏諾雅那一側」是推論〕。
+        /// 第 3 次 (94.6,82.5)、(100.3,116.5)。兩組都離十字主軸約 17～18 米〕。以真心消失點為北，集團罪 DPS 和雙坦在左，其他人在右。
         /// </summary>
-        internal static Vector2 InceptionPocket(bool appearEast, bool alexanderNorth, bool sharedGroup)
+        internal static Vector2 InceptionPocket(bool appearEast, bool sharedGroup)
         {
             var origin = InceptionAppearPoint(appearEast);
-            var forward = Vector2.Normalize(-origin);
-            var side = new Vector2(forward.Y, -forward.X);
-            var a = origin + forward * 20 + side * 18;
-            var b = origin + forward * 20 - side * 18;
-            var shanoa = -AlexanderSide(alexanderNorth);
-            var shanoaPocket = a.Y * shanoa > b.Y * shanoa ? a : b;
-            var otherPocket = shanoaPocket == a ? b : a;
-            return ClampRadius(sharedGroup ? shanoaPocket : otherPocket, 18.2f);
+            var north = Vector2.Normalize(origin);
+            var left = new Vector2(north.Y, -north.X);
+            return ClampRadius(origin - north * 20 + left * (sharedGroup ? 18 : -18), 18.2f);
         }
 
         /// <summary>
@@ -812,6 +808,31 @@ namespace Simulant.Content.U5a.Data
         /// </summary>
         internal const double CrashingWaveFirstAt = 219.25, CrashingWaveInterval = 3.04;
         internal const int CrashingWaveCount = 8;
+        // 上面的 8 下是紀錄與治療計畫的長度，實際排程不受此限制。
+        internal const double DivineJudgmentCastEnd = 289.97;
+
+        // 只有成功中斷 4878 才開始轉場。保留紀錄中各段的間隔。
+        internal sealed class JudgmentFinale
+        {
+            internal bool Resolved { get; private set; }
+            internal bool Enraged { get; private set; }
+            internal double Start { get; private set; }
+            internal double Impact => Start + 15.46;
+            internal double End => Start + 21.52;
+
+            internal bool TryResolve(double now, bool addsDown, bool depleted)
+            {
+                if (Resolved) return false;
+                var success = addsDown && depleted;
+                if (!success && now < DivineJudgmentCastEnd) return false;
+                Resolved = true;
+                Enraged = !success;
+                Start = now;
+                return true;
+            }
+        }
+
+        internal static bool CanContinueWaves(int n) => CrashingWaveAt(n) < DivineJudgmentCastEnd;
 
         /// <summary>第 n 下正義衝擊狂潮（1 起算）的時間。</summary>
         internal static double CrashingWaveAt(int n) => CrashingWaveFirstAt + CrashingWaveInterval * (n - 1);

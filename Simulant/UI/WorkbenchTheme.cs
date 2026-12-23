@@ -42,10 +42,10 @@ namespace Simulant.UI
 
         internal static class QuickControl
         {
-            internal static readonly Color Background = Color.FromArgb(30, 33, 39);
-            internal static readonly Color Button = Color.FromArgb(40, 44, 51);
-            internal static readonly Color ButtonHover = Color.FromArgb(58, 62, 70);
-            internal static readonly Color ButtonPressed = Color.FromArgb(69, 74, 82);
+            internal static readonly Color Background = Canvas;
+            internal static readonly Color Button = Field;
+            internal static readonly Color ButtonHover = Hover;
+            internal static readonly Color ButtonPressed = Stroke;
 
             internal static Color DisabledAction(Color accent)
                 => Color.FromArgb(accent.R / 2, accent.G / 2, accent.B / 2);

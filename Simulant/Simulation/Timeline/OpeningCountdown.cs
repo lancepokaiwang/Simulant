@@ -6,6 +6,14 @@ namespace Simulant.Simulation.Timeline
     /// <summary>顯示端只讀取當輪排程器。即使畫面較晚出現，也不會重新從頭倒數。</summary>
     internal sealed class OpeningCountdown
     {
+        internal const int BoundarySound = 10;
+        internal const int TickSound = 12;
+        internal static System.Collections.Generic.IEnumerable<int> Ticks(int seconds)
+        {
+            for (int remaining = Math.Min(seconds, 30) - 1; remaining > 0; --remaining)
+                yield return remaining;
+        }
+
         private readonly SimScheduler _clock;
         private readonly int _seconds;
         private readonly double _pullTime;

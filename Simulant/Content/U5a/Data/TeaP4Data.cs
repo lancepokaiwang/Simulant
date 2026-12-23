@@ -201,11 +201,10 @@ namespace Simulant.Content.U5a.Data
         internal static bool IsOrange(VerdictRole role) => role == VerdictRole.OrangeBait || role == VerdictRole.Orange;
 
         /// <summary>
-        /// 〔記錄檔〕這一隊的打法：橘色誘導先到北邊 (100, 86)，強制移動開始時再往北退 4 米；紫色誘導站南邊；其他六人站在紫色誘導北邊 2 米。
+        /// 〔記錄檔〕站位：橘色誘導到北邊 (100, 86)，模擬時兩個誘導在強制移動期間定身；紫色誘導站南邊；其他六人站在紫色誘導北邊 2 米。
         /// 強制移動時，橘色三人往橘色誘導（北）走、紫色三人背向紫色誘導（也是往北）走，都走 20 米停在場地北半。
         /// </summary>
         internal static readonly Vector2 VerdictOrangeBaitSpot = new Vector2(100, 86);
-        internal static readonly Vector2 VerdictOrangeBaitRetreat = new Vector2(100, 82);
         internal static readonly Vector2 VerdictPurpleBaitSpot = new Vector2(100, 112.5f);
         internal static readonly Vector2 VerdictCrowdSpot = new Vector2(100, 110.5f);
 
@@ -230,11 +229,22 @@ namespace Simulant.Content.U5a.Data
         /// <summary>橘色碰到橘色誘導就陣亡的距離〔推論〕：兩個角色的中心距離 1 米以內算碰到。</summary>
         internal const float ContactDistance = 1.0f;
         /// <summary>
-        /// 逃亡禁止命令：強制移動結束時離紫色誘導（逃亡監察命令）超過這個距離就陣亡〔攻略：灰機「離太遠就即死」，距離沒寫〕。
+        /// 逃亡禁止命令：強制移動期間離紫色誘導（逃亡監察命令）超過這個距離就陣亡〔攻略：灰機「離太遠就即死」，距離沒寫〕。
         /// 〔推論〕FF Logs 15 場通關紀錄裡，紫色的人走完 20 米後離誘導 13～27.5 米，沒有人陣亡（開始時都貼著誘導 1～4 米），
-        /// 所以門檻一定超過 27.5 米；取 30 米（開始時離誘導 10 米以上，走完就會超過）。繁中服分支（2026-12-19，使用者決定依照正式副本處理）。
+        /// 暫取 30 米（開始時離誘導超過 10 米，走完就會超過）。繁中服分支（2026-12-19，使用者決定依照正式副本處理）。
         /// </summary>
         internal const float EscapeMaxDistance = 30;
+
+        // 誘導定身，隊員沿兩人連線直走。只計入已走過的路段，避免提早判死，
+        // 也避免跳幀漏掉接觸、判定位置延遲或取到 β 解除後往場邊跑的位置。
+        internal static float MarchDistanceSoFar(double elapsed)
+            => MarchDistance * (float)Math.Max(0, Math.Min(1, elapsed / MarchSeconds));
+
+        internal static bool MarchFailed(float initialDistance, bool toward, double elapsed)
+        {
+            var traveled = MarchDistanceSoFar(elapsed);
+            return toward ? initialDistance <= traveled + ContactDistance : initialDistance + traveled > EscapeMaxDistance;
+        }
 
         /// <summary>強制移動的方向（ACT 面向）：toward 為 true 時朝 source 走（橘色），否則背向 source（紫色）。兩者重疊時往北。</summary>
         internal static float MarchHeading(Vector2 position, Vector2 source, bool toward)
@@ -1094,21 +1104,16 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 神聖大審判的走法〔記錄檔〕：先站在最後爆炸那一組的格子（Start），第一組爆炸後走到隔壁（8 米）第一組的格子（Then），
-        /// 在那裡吃株連分攤。兩次記錄都符合「Then 在首領南側（y ≥ 104）、兩格離 (100,108) 最近」〔推論〕，沒有這種格子時不限南側。
-        /// 四個角的格子在電網（20 米）外，不用〔推論〕。
+        /// 在那裡吃株連分攤。僅使用南側三格和東南格正北方的相鄰一格。
         /// </summary>
         internal static (Vector2 Start, Vector2 Then) JudgmentRoute(string order)
         {
-            var last = JudgmentGroup(order[2]).Where(cell => Vector2.Distance(cell, Center) <= JudgmentUsableRadius).ToArray();
-            var first = JudgmentGroup(order[0]).Where(cell => Vector2.Distance(cell, Center) <= JudgmentUsableRadius).ToArray();
-            var pairs = (from start in last
-                         from then in first
-                         where Math.Abs(Vector2.Distance(start, then) - 8) < 0.01f
-                         select (Start: start, Then: then)).ToArray();
-            var south = pairs.Where(pair => pair.Then.Y >= 104).ToArray();
-            var candidates = south.Length != 0 ? south : pairs;
-            return candidates.OrderBy(pair => Vector2.Distance(pair.Start, JudgmentReference) + Vector2.Distance(pair.Then, JudgmentReference))
-                .ThenBy(pair => pair.Then.Y).ThenBy(pair => pair.Then.X).First();
+            bool Allowed(Vector2 cell) => (cell.Y == 108 && cell.X >= 92 && cell.X <= 108)
+                || (cell.X == 108 && cell.Y == 100);
+            return (from start in JudgmentGroup(order[2]).Where(Allowed)
+                    from then in JudgmentGroup(order[0]).Where(Allowed)
+                    where Vector2.Distance(start, then) == 8
+                    select (Start: start, Then: then)).Single();
         }
 
         // ── 時間牢獄 ──

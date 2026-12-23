@@ -175,6 +175,7 @@ namespace Simulant.Content.NecronEx.Presets
             var helper = Helper(BurstHelper, tower.Position);
             // 記錄檔中恐慌之痕是以塔的位置為落點的技能。
             helper.ExecuteActionEffectAt(ActionId.恐慌之痕, new Vector3(tower.Position, 0), 0, 0.6f, inside.Select(slot => Arena.Party[slot]), 8);
+            IncomingHits(ActionId.恐慌之痕, inside.Select(slot => Arena.Party[slot]));
             _host.LogSim($"群體恐慌：{Now:0.00} 秒踩掉 {tower.Required} 人塔 <{tower.Position.X:0}, {tower.Position.Y:0}>（{string.Join("、", inside.Select(slot => Roles[slot]))}）。");
 
             // 身上還有上一座塔的魔法受傷加重就再踩，會陣亡。
@@ -206,7 +207,7 @@ namespace Simulant.Content.NecronEx.Presets
             }
 
             var helper = Helper(BurstHelper, MassPanicData.Towers[left[0]].Position);
-            helper.ExecuteActionEffect(ActionId.散佈_塔, helper, null, AliveParty, 8, 0.6f);
+            Strike(helper, ActionId.散佈_塔, helper, null, AliveParty, 8, 0.6f);
             var everyone = Enumerable.Range(0, Arena.Party.Count).Where(IsAlive).ToArray();
             Report(MechanicError.Rule("群體恐慌的塔", everyone, $"時限內還有 {left.Length} 座塔沒踩掉，全滅。"));
             Kill(everyone, "群體恐慌的塔");

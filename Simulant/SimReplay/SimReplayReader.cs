@@ -11,6 +11,23 @@ namespace Simulant.SimReplay
     /// <summary>讀取重播檔（繁中服分支新增）。不認得的種類略過，方便日後加新的行。</summary>
     internal static class SimReplayReader
     {
+        private static Dictionary<int, Vector2> ReadPositions(string text)
+        {
+            var points = new Dictionary<int, Vector2>();
+            foreach (var item in text.Split(';'))
+            {
+                var v = item.Split(',');
+                if (v.Length != 3 || !int.TryParse(v[0], NumberStyles.None, CultureInfo.InvariantCulture, out var slot)
+                    || !float.TryParse(v[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var x)
+                    || !float.TryParse(v[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var y)
+                    || float.IsNaN(x) || float.IsNaN(y) || float.IsInfinity(x) || float.IsInfinity(y)
+                    || points.ContainsKey(slot))
+                    return null;
+                points.Add(slot, new Vector2(x, y));
+            }
+            return points;
+        }
+
         internal static SimReplayRecord Read(TextReader reader)
         {
             if (reader == null)
@@ -154,12 +171,16 @@ namespace Simulant.SimReplay
                         Kind = SimReplayLines.ParseLocalActionCode(f.Length > 4 ? f[4] : null)
                     });
                     break;
+                case SimReplayLines.BossCastKind:
+                    record.BossCasts.Add((ParseNum(f[1]), ParseUInt(f[2]), f[3]));
+                    break;
                 case SimReplayLines.JudgementKind:
                     record.Judgements.Add(new JudgementEvent
                     {
                         T = ParseNum(f[1]),
                         Name = f[2],
                         Outcome = f[3],
+                        Positions = f.Length > 7 ? ReadPositions(f[7]) : null,
                         Slots = SplitList(f[4], ',').Select(ParseInt).ToArray(),
                         // 繁中服分支（重播跳轉）：判定所屬的段落；舊格式沒有這兩欄。
                         SegmentKey = f.Length > 6 && f[5].Length > 0 ? f[5] : null,

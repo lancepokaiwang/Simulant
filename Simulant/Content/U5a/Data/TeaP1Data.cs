@@ -286,6 +286,15 @@ namespace Simulant.Content.U5a.Data
         /// 依輸出扣血以外的情況照這個時間倒下（見 <see cref="DefeatThreshold"/>）。
         /// </summary>
         internal const double LogDefeatAt = 65.56;
+
+        // 慢場以 cactbot TEA 時間線的最後一次傾瀉 49B3 為界，與玩家的擊殺紀錄分開。
+        internal const double EnrageAt = 142.1;
+        internal const float EnrageCast = 8;
+        internal static double TransitionDelay(double defeatAt) => Math.Max(0, defeatAt - LogDefeatAt);
+        internal static bool EnrageFailed(double time, bool defeated) => !defeated && time >= EnrageAt;
+        internal static readonly double[] LatePain = { 70, 89.1, 109, 129.3 };
+        internal static readonly double[] LateSplash = { 81.1, 127.4 };
+        internal static readonly double[] LateWaves = { 69.8, 107.0 };
         /// <summary>
         /// 記錄檔倒下的時間到了、血量剩不到這個比例就當作倒下〔推論〕：
         /// 扣血資料（TeaDamageData.LivingLiquid）只算到 65.52，加上分給手的一半，算到這時還剩約 0.44% 的血（資料的誤差，記錄檔裡活水確實在 65.56 歸零）。
@@ -559,17 +568,16 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 第一發鷹式破壞砲的軸（0 北／南、1 東北／西南、2 東／西、3 東南／西北）→ 隊伍先走的那一端 a。
-        /// 〔記錄檔〕北／南選北（2 場）、東／西選東（3 場）、東北／西南選東北（1 場）；東南／西北沒出現過，
-        /// 〔推論〕照「從北到東南這半邊」選東南，southEast 為 false 時選西北。
+        /// 起跑只用西北、北、東北、東。東南／西北軸固定從西北起跑。
         /// </summary>
-        internal static double BaseEnd(int axis, bool southEast = true)
+        internal static double BaseEnd(int axis)
         {
             switch (axis)
             {
                 case 0: return 0;
                 case 1: return 45;
                 case 2: return 90;
-                case 3: return southEast ? 135 : 315;
+                case 3: return 315;
                 default: throw new ArgumentOutOfRangeException(nameof(axis));
             }
         }

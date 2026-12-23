@@ -7,6 +7,7 @@ namespace Simulant.UI
     {
         private DateTime? _nextAt;
         private bool _started;
+        internal bool HasNextRound => _started;
         internal int Round { get; private set; }
         internal int Total { get; private set; }
 

@@ -349,6 +349,18 @@ namespace Simulant.Content.U5a.Data
         /// <summary>出發後 elapsed 秒實際移動的秒數（扣掉起步延遲）。</summary>
         internal static double Travelled(double elapsed, double lag = StartLag) => Math.Max(0, elapsed - lag);
 
+        // 只改正在執行的最後一段，避免覆蓋已排好、尚未出發的下一段。
+        internal bool IsMoving(int slot, double now, double? depart = null)
+        {
+            var legs = _legs[slot];
+            if (legs.Count == 0)
+                return false;
+            var last = legs[legs.Count - 1];
+            return last.Depart <= now && EndOf(slot) > now && (!depart.HasValue || Math.Abs(last.Depart - depart.Value) < 1e-6);
+        }
+
+        internal double LastDepart(int slot) => _legs[slot].Last().Depart;
+
         /// <summary>最後一次移動到位的時間。</summary>
         internal double EndOf(int slot)
         {
@@ -698,6 +710,8 @@ namespace Simulant.Content.U5a.Data
         internal const float ApocalypseRadius = 25.5f, ApocalypseAngle = 90;
         /// <summary>非判決的複製距離〔推論〕：記錄檔傳遞時兩人的取樣距離 0.2～2.9 米，2.1～2.5 米有多次沒有傳遞。</summary>
         internal const float NisiPassRadius = 2;
+        // 不同字母實際碰撞採兩個角色各 0.5 米的近身距離，與主動傳遞、規劃餘裕分開。
+        internal const float NisiClashRadius = 1f;
 
         // ── 首領位置〔記錄檔〕第 6 次（坦克把首領拉到的位置；模擬裡由時間軸移動）──
 
@@ -1153,6 +1167,30 @@ namespace Simulant.Content.U5a.Data
             return Enumerable.Range(0, 4).Where(t => holding[t] >= 0 && holding[t] == judgment[dps]).DefaultIfEmpty(-1).First();
         }
 
+        // 練習時 NPC 的擦撞不算交接。每次只接受該段指定的配對，不能因靠得更近而搶走字母。
+        // 路線壓力測試仍用未套保護的 StepNisi 來找實際相撞的路徑。
+        internal static bool PracticeContact(int a, int b, double now, int[] letters, int[] judgment,
+            Func<int, bool> simulated, Func<int, TeaP2Stage> stage)
+        {
+            if (!simulated(a) && !simulated(b))
+                return true;
+            if (letters[a] >= 0 && letters[b] >= 0)
+                return false;
+            bool Pair(int id) => now >= Stages[id].Start && stage(id)?.IsExempt(a, b) == true;
+            if (now < Stages[StagePass2Healers].Start)
+                return Pair(StagePass1) || Pair(StagePass1OffTank);
+            if (now < Stages[StagePass3].Start)
+                return Pair(StagePass2Healers) || Pair(StagePass2MainTank) || Pair(StagePass2OffTank);
+            // 第三次傳完後舊字母陸續到期，禁止在水雷③或冰牢排隊時提早回傳。
+            var recipient = letters[a] < 0 ? a : b;
+            var incoming = letters[a] < 0 ? letters[b] : letters[a];
+            if (incoming < 0 || judgment[recipient] != incoming)
+                return false;
+            if (now < Stages[StageWater3Dps].Start)
+                return Pair(StagePass3);
+            return Pair(StageRowsSupport);
+        }
+
         /// <summary>
         /// 終審閉庭〔記錄檔〕第 4 次一人沒拿到就全滅：每個活著的人身上的非判決字母都要和自己的判決相同。回傳不符合的人。
         /// </summary>
@@ -1168,6 +1206,21 @@ namespace Simulant.Content.U5a.Data
         /// </summary>
         internal static Vector2[] HideRows(Vector2 cruiseChaser, Vector2 prison, out Vector2 inward)
         {
+            // 優先固定 X，從冰牢往正北排。整條線一起平移，不能逐點裁切。
+            foreach (var spacing in new[] { 2.8f, 2.65f, 2.5f })
+                for (var step = 0; step <= 24; step++)
+                {
+                    var x = prison.X + 0.1f * step;
+                    var line = Enumerable.Range(0, 4).Select(k =>
+                        new Vector2(x, prison.Y - PrisonRadius - 0.65f - k * spacing)).ToArray();
+                    if (line.All(point => Vector2.Distance(point, Center) <= PlanArena - 0.25f &&
+                        Shadowed(cruiseChaser, prison, PrisonRadius, point - Vector2.UnitX * 0.5f) &&
+                        Shadowed(cruiseChaser, prison, PrisonRadius, point + Vector2.UnitX * 0.5f)))
+                    {
+                        inward = Vector2.UnitX;
+                        return line;
+                    }
+                }
             var toPrison = prison - cruiseChaser;
             var distance = toPrison.Length();
             var baseHeading = HeadingTo(cruiseChaser, prison);
@@ -1226,8 +1279,8 @@ namespace Simulant.Content.U5a.Data
             return rows;
         }
 
-        /// <summary>同一排裡坦補站內側、DPS 站外側，相距 0.9 米（在 2 米內，會互相傳非判決）。</summary>
-        internal const float RowHalfGap = 0.45f;
+        /// <summary>相同字母在同一點交接，不分內外兩列。</summary>
+        internal const float RowHalfGap = 0f;
         /// <summary>坦補走進排之前先在內側 4 米等〔自訂〕（離其他排的 DPS 至少 4.9 米）。</summary>
         internal const float RowApproach = 4f;
 
@@ -1489,8 +1542,8 @@ namespace Simulant.Content.U5a.Data
             ("水雷③：DPS 先走", 101.0, 104.4, 106.5),
             ("水雷③：坦補再走", 104.5, 109.6, 110.2),               // 引爆 110.69
             ("活水之怒③：補師先離開", 110.8, 112.6, 113.5),
-            ("躲冰牢：DPS 排隊", 112.7, 118.5, 120.0),
-            ("躲冰牢：坦補入列（非判決傳遞④）", 119.2, 124.5, 126.0), // 螺旋槳強風 129.04
+            ("躲冰牢：持毒者先排隊", 112.7, 118.5, 120.0),
+            ("躲冰牢：同字母接毒（非判決傳遞④）", 119.2, 126.5, 128.8), // 螺旋槳強風 129.04
             ("雙重火箭拳擊站位", 133.4, 137.5, 138.0),
             ("超級跳躍：D3 跑到最遠", 150.5, 154.5, 155.0),
             ("末世宣言：D3 側閃", 157.0, 158.8, 159.1),             // 末世宣言 159.18
@@ -1545,6 +1598,24 @@ namespace Simulant.Content.U5a.Data
         /// 已陣亡的人不在清單裡。
         /// </summary>
         internal static TeaP2Stage BuildStage(int id, TeaP2Context context)
+        {
+            if (id != StageRowsDps || context.Motion == null)
+                return BuildRoute(id, context, false);
+            var before = context.Motion.Snapshot();
+            var direct = BuildRoute(id, context, false);
+            if (direct.Unresolved.Count == 0)
+                return direct;
+            // 玩家從東側橫穿時，改讓持毒 DPS 從自己字母的側面進入，再檢查整組路線。
+            var original = context.Motion.Snapshot();
+            context.Motion.Restore(before);
+            var alternate = BuildRoute(id, context, true);
+            if (alternate.Unresolved.Count < direct.Unresolved.Count)
+                return alternate;
+            context.Motion.Restore(original);
+            return direct;
+        }
+
+        private static TeaP2Stage BuildRoute(int id, TeaP2Context context, bool sideEntry)
         {
             var plan = context.Plan;
             var stage = new TeaP2Stage(id, Stages[id].Name, Stages[id].Start, Stages[id].Arrive, Stages[id].Deadline);
@@ -1751,38 +1822,50 @@ namespace Simulant.Content.U5a.Data
                 case StageRowsSupport:
                 {
                     var rows = HideRows(context.CruiseChaserHide, context.Prison, out var inward);
-                    var supports = id == StageRowsSupport;
-                    // ST 留在冰牢南側直到 CC 起讀，避免入列時把施法原點拉過冰牢。
-                    // 交換整對字母的排位，讓 ST 走最近的第一排，不改非判決配對。
+                    var first = id == StageRowsDps;
                     var guide = context.GuideCruise && context.Directed(ST);
-                    var tankRow = RowOfLetter[plan.Judgment[ST]];
-                    if (supports && guide && context.Alive(ST))
-                        stage.Depart[ST] = PropellerCast;
-                    for (var slot = supports ? 0 : 4; slot < (supports ? 4 : 8); slot++)
+                    for (var letter = 0; letter < 4; letter++)
                     {
-                        var letter = plan.Judgment[slot];
-                        var index = RowOfLetter[letter];
-                        if (guide)
-                            index = index == tankRow ? 0 : index == 0 ? tankRow : index;
-                        var row = rows[index];
-                        if (supports)
+                        var support = Enumerable.Range(0, 4).First(slot => plan.Judgment[slot] == letter);
+                        var dps = Enumerable.Range(4, 4).First(slot => plan.Judgment[slot] == letter);
+                        var row = rows[RowOfLetter[letter]];
+                        var supportHas = context.Nisi[support] == letter;
+                        var dpsHas = context.Nisi[dps] == letter;
+                        // 傳遞③後，起始組的舊狀態會先消失。兩人同時有或都無時才依原分組推算。
+                        var holder = (supportHas != dpsHas ? supportHas : !InStartingGroup(plan, support)) ? support : dps;
+                        var receiver = holder == support ? dps : support;
+                        var approach = InArena(row + inward * RowApproach);
+                        if (first)
                         {
-                            var support = InArena(row + inward * RowHalfGap);
-                            Set(slot, support);
-                            stage.Approach[slot] = InArena(row + inward * RowApproach);
-                            var partner = Enumerable.Range(4, 4).First(d => plan.Judgment[d] == letter);
-                            // 兩批入列之間 CC 又被拉動時，不能只改坦補而讓 DPS 留在舊陰影外。
-                            if (context.CheckRowPositions && context.Alive(partner) && context.Directed(partner))
+                            if (!guide || holder != ST)
+                                Set(holder, row);
+                            if (holder == support && (!guide || holder != ST))
                             {
-                                var old = context.Position(partner);
-                                if (!Shadowed(context.CruiseChaserHide, context.Prison, PrisonRadius, old)
-                                    || Vector2.Distance(old, support) > PassContact)
-                                    Set(partner, InArena(row - inward * RowHalfGap));
+                                stage.Depart[holder] = stage.Start + (holder == MT ? 0 : holder == ST ? 2.2 : 1.3);
+                                stage.Approach[holder] = approach;
                             }
-                            stage.Exempt(slot, partner);
+                            // 第三個水池在東側，無毒 DPS 需先離開吸取範圍，在接毒線外等待。
+                            if (sideEntry && holder == dps && context.Directed(dps))
+                                stage.Approach[holder] = approach;
+                            if (receiver == dps)
+                                Set(dps, InArena(row + inward * 15));
+                            continue;
                         }
-                        else
-                            Set(slot, InArena(row - inward * RowHalfGap));
+
+                        if (guide && support == ST)
+                        {
+                            stage.Depart[ST] = PropellerCast;
+                            stage.Approach[ST] = approach;
+                        }
+                        if ((guide && holder == ST) || (context.CheckRowPositions && context.Directed(holder)
+                            && Vector2.Distance(context.Position(holder), row) > 0.1f))
+                            Set(holder, row);
+                        Set(receiver, row);
+                        if (receiver == support)
+                            stage.Approach[receiver] = approach;
+                        if (guide && context.Nisi[ST] == plan.Judgment[ST])
+                            stage.Depart[receiver] = 125.9;
+                        stage.Exempt(support, dps);
                     }
                     break;
                 }
@@ -1830,12 +1913,13 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 非判決的一次判定（模擬每 0.1 秒一次，單元測試用同一套）：先清掉過期與陣亡的人；
-        /// 兩名持有不同字母的人在 NisiPassRadius 內——兩人都陣亡（〔攻略〕Materia Raiding：不同的非判決碰在一起，兩人都會死；距離是〔推論〕），
+        /// 兩名持有不同字母的人在 NisiClashRadius 內——兩人都陣亡（〔攻略〕Materia Raiding：不同的非判決碰在一起，兩人都會死；距離是〔推論〕），
         /// 記在 clashes；沒有非判決的人在持有者的 NisiPassRadius 內——從最近的持有者複製一份新的 36 秒〔記錄檔〕，記在 copies。
         /// 身上已有字母的人不會再拿到〔推論〕；相撞的人不再複製給別人〔自訂〕。
         /// </summary>
         internal static void StepNisi(int[] letter, double[] until, double time, Func<int, Vector2> position, Func<int, bool> alive,
-            List<(int A, int B)> clashes, List<(int Slot, int From)> copies)
+            List<(int A, int B)> clashes, List<(int Slot, int From)> copies,
+            Func<int, int, bool> mayTouch = null)
         {
             var count = letter.Length;
             for (var slot = 0; slot < count; slot++)
@@ -1847,7 +1931,9 @@ namespace Simulant.Content.U5a.Data
             var clashed = new bool[count];
             for (var a = 0; a < count; a++)
                 for (var b = a + 1; b < count; b++)
-                    if (letter[a] >= 0 && letter[b] >= 0 && letter[a] != letter[b] && Vector2.Distance(positions[a], positions[b]) <= NisiPassRadius)
+                    if (letter[a] >= 0 && letter[b] >= 0 && letter[a] != letter[b]
+                        && Vector2.Distance(positions[a], positions[b]) <= NisiClashRadius
+                        && (mayTouch == null || mayTouch(a, b)))
                     {
                         clashes?.Add((a, b));
                         clashed[a] = clashed[b] = true;
@@ -1864,7 +1950,7 @@ namespace Simulant.Content.U5a.Data
                     if (before[other] < 0 || clashed[other])
                         continue;
                     var distance = Vector2.Distance(positions[other], positions[slot]);
-                    if (distance <= NisiPassRadius && distance < nearest)
+                    if (distance <= NisiPassRadius && distance < nearest && (mayTouch == null || mayTouch(slot, other)))
                     {
                         nearest = distance;
                         from = other;
@@ -2127,6 +2213,85 @@ namespace Simulant.Content.U5a.Data
         {
             foreach (var slot in stage.Targets.Keys)
                 motion.Truncate(slot, stage.ReplaceFrom(slot));
+        }
+
+        /// <summary>玩家停步或即將橫穿路線時，從隊員目前位置繞過玩家。保留尚未經過的途經點、終點與交接豁免。</summary>
+        internal static List<Vector2> AvoidPlayer(TeaP2Context context, TeaP2Stage stage, int slot, int player, double now, Vector2 velocity = default)
+        {
+            var motion = context.Motion;
+            if (!context.Directed(slot) || context.Directed(player) || !context.Alive(slot) || !context.Alive(player)
+                || context.Nisi[slot] == context.Nisi[player] || !motion.IsMoving(slot, now))
+                return null;
+            // 改道後使用新路線的起步時間。不同字母不可沿用先前傳遞的豁免。
+            var depart = motion.LastDepart(slot);
+            if (depart < stage.DepartOf(slot) - 1e-6 || !motion.TryLeg(slot, depart, out var path, out var speed))
+                return null;
+            if ((context.Nisi[slot] < 0 || context.Nisi[player] < 0) &&
+                (stage.IsExempt(slot, player) || motion.Exemptions.Any(pair => pair.Until >= now &&
+                    (pair.A == slot && pair.B == player || pair.B == slot && pair.A == player))))
+                return null;
+            var obstacle = context.Position(player);
+            var current = context.Position(slot);
+            if (Vector2.Distance(obstacle, current) <= NisiClashRadius)
+                return null;
+
+            var travelled = TeaP2Motion.Travelled(now - depart) * speed;
+            var next = 1;
+            while (next < path.Length - 1)
+            {
+                var length = Vector2.Distance(path[next - 1], path[next]);
+                if (travelled < length)
+                    break;
+                travelled -= length;
+                next++;
+            }
+            // 檢查下一秒的相對移動，涵蓋橫穿及迎面。真人停步時仍檢查當前整段。
+            var closest = NisiClearance;
+            if (velocity.LengthSquared() >= 0.25f)
+            {
+                for (var tick = 1; tick <= 12; tick++)
+                {
+                    var seconds = tick * 0.1f;
+                    var predicted = obstacle + velocity * seconds;
+                    var gap = Vector2.Distance(predicted, motion.PositionAt(slot, now + seconds));
+                    if (gap >= closest)
+                        continue;
+                    closest = gap;
+                }
+                if (closest >= NisiClearance)
+                    return null;
+            }
+            else if (DistanceToSegment(obstacle, current, path[next]) >= NisiClearance)
+                return null;
+
+            // 試走要沿用玩家的移動方向。把交會點視為靜止障礙，可能反而繞到玩家前方。
+            var saved = motion.Snapshot();
+            List<Vector2> route;
+            try
+            {
+                if (velocity.LengthSquared() >= 0.25f)
+                {
+                    var since = now - TeaP2Motion.StartLag;
+                    motion.Anchor(player, obstacle, since);
+                    motion.AddWithSpeed(player, since, new[] { obstacle + velocity * 2.2f }, velocity.Length());
+                }
+                else
+                    motion.Anchor(player, obstacle, now);
+                motion.Anchor(slot, current, now);
+                var remaining = new TeaP2Stage(stage.Id, stage.Name, now, stage.Arrive, stage.Deadline);
+                var planner = new StagePlanner(remaining, context, Array.Empty<int>());
+                route = planner.AvoidPlayer(slot, player, path.Skip(next).ToList(), now, speed);
+            }
+            finally
+            {
+                motion.Restore(saved);
+            }
+            if (route != null)
+            {
+                motion.Anchor(slot, current, now);
+                motion.AddWithSpeed(slot, now, route, speed);
+            }
+            return route;
         }
 
         internal const double PlanStep = 0.1, PlanHold = 1.5, PlanHorizon = 6;
@@ -3128,6 +3293,14 @@ namespace Simulant.Content.U5a.Data
                     }
                 }
                 return best;
+            }
+
+            // 每次輪詢最多嘗試左右各三個繞路點，仍須滿足危險範圍、其他隊員、切彎與到位時限。
+            internal List<Vector2> AvoidPlayer(int slot, int player, List<Vector2> points, double now, double speed)
+            {
+                if (Check(slot, Full(slot, now, points), now, double.MaxValue, out var hit, speed) || hit.Other != player)
+                    return null;
+                return BestDetour(slot, points, now, _stage.Deadline + TeaP2Motion.StartLag, hit, 1, speed);
             }
 
             /// <summary>在衝突的那一段插入途經點繞過去（depth 為最多再插幾個），回傳最短的安全路線（不含起點）。</summary>

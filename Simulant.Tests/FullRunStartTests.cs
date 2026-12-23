@@ -31,8 +31,8 @@ namespace Simulant.Tests
         [InlineData(1, new int[0])]
         [InlineData(3, new[] { 2, 1 })]
         [InlineData(5, new[] { 4, 3, 2, 1 })]
-        [InlineData(10, new[] { 5, 4, 3, 2, 1 })]
-        public void CountdownTicksAreTheLastFiveSeconds(int countdown, int[] expected)
-            => Assert.Equal(expected, FullRunStart.CountdownTicks(countdown));
+        [InlineData(10, new[] { 9, 8, 7, 6, 5, 4, 3, 2, 1 })]
+        public void CountdownTicksCoverEveryIntermediateSecond(int countdown, int[] expected)
+            => Assert.Equal(expected, Simulant.Simulation.Timeline.OpeningCountdown.Ticks(countdown));
     }
 }

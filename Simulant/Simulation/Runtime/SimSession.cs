@@ -75,6 +75,8 @@ namespace Simulant.Simulation.Runtime
         internal int StartedWorld => _environmentWorld;
         public bool IsRunning => _scheduler?.IsRunning == true;
         private int _exerciseCompleted;
+        // UI 端只接手一次停止與場地復原，避免清理失敗時每半秒重試。
+        internal bool TakeCompletedStop() => Interlocked.CompareExchange(ref _exerciseCompleted, 2, 1) == 1;
         /// <summary>本輪練習已演完（預設呼叫了完成通知）。</summary>
         internal bool ExerciseCompleted => Volatile.Read(ref _exerciseCompleted) != 0;
         internal bool HasPendingCleanup => _entityManager.HasPendingCleanup || _waymarksPendingCleanup ||
@@ -114,6 +116,8 @@ namespace Simulant.Simulation.Runtime
             _scheduler.Cancel();
             // 自然收尾时保留场地标点，显式停止时再清除并发送重开通知。
             Cleanup(clearWaymarks: false);
+            // 自然播完也要讓 UI 接手清理標點和場地。重播啟動時已取消連續練習。
+            Volatile.Write(ref _exerciseCompleted, 1);
         }
 
         public void Start()
@@ -145,6 +149,7 @@ namespace Simulant.Simulation.Runtime
                 // 繁中服分支（2026-12-19）：上一輪（同一個會話再開始時）記下的重新載入要求不帶到這一輪。
                 // 介面每次都建新的會話，這裡是防禦性的；放在上面的 StopCore 之後，它清理上一輪時記下的值才會被清掉。
                 Volatile.Write(ref _reloadZoneAfterStop, 0);
+                Volatile.Write(ref _exerciseCompleted, 0);
 
                 _scheduler = new SimScheduler(HandleFailure, () => Interrupt(cancelCasts: false));
                 AttachNodeTrace(_scheduler);
@@ -158,14 +163,17 @@ namespace Simulant.Simulation.Runtime
                     _run.FinishTimeline = FinishTimeline;
                     _run.ExerciseCompleted = () =>
                     {
-                        Volatile.Write(ref _exerciseCompleted, 1);
-                        // 繁中服分支（模擬重播，最終審查 I-2）：從段落開始時，單獨的預設演完就結束重播。
-                        _replay?.OnExerciseCompleted();
+                        // 只有根預設有此回呼。讓目前的結算節點完整返回，再收尾。
+                        // 重播依紀錄的終點或選定段落結束，不截斷舊錄影。
+                        if (_replay != null)
+                            _replay.OnExerciseCompleted();
+                        else
+                            _scheduler.ScheduleAfter(0, FinishTimeline, "本輪完成，結束錄影與模擬");
                     };
                     // 繁中服分支（模擬重播）：先開始記錄，之後發出的段落亂數、選項、零點都會寫進重播檔。
                     // 重播本身不記錄；改成掛上重播，之後的選項、設定、零點與判定都照紀錄對照。
                     if (_replay == null)
-                        _recorder = StartRecording();
+                        _recorder = StartRecording(_preset.DemoSelected);
                     else
                     {
                         _replay.BindClock(() => _scheduler.ElapsedSeconds);
@@ -210,7 +218,7 @@ namespace Simulant.Simulation.Runtime
                     if (_recorder != null)
                     {
                         _recorder.BeginSampling(_scheduler, _run);
-                        _host.LogSim("本場重播檔：" + _recorder.FileName);
+                        _host.LogSim((_recorder.DiagnosticsOnly ? "示範除錯軌跡：" : "本場重播檔：") + _recorder.FileName);
                     }
                     // 繁中服分支（模擬重播）：重播驅動照紀錄移動八個位子、設定敵人血量、由替身做練習者當時的事。
                     if (_replay != null)
@@ -277,28 +285,35 @@ namespace Simulant.Simulation.Runtime
         private DateTime _recordingStartedAt;
 
         /// <summary>建立本場的重播檔。檔案在這裡同步建立，檔名才不會和緊接著開始的下一場相同；失敗只警告，本場不記錄。</summary>
-        private SimReplayRecorder StartRecording()
+        private SimReplayRecorder StartRecording(bool diagnostics)
         {
+            var kind = diagnostics ? "示範除錯軌跡" : "重播檔";
             try
             {
-                var directory = _host.ResolveReplayDirectory();
+                var directory = diagnostics ? Path.Combine(_host.ResolveLogDirectory(), SimReplayFiles.DebugFolder)
+                    : _host.ResolveReplayDirectory();
                 Directory.CreateDirectory(directory);
                 try
                 {
-                    SimReplayFiles.Prune(directory, SimReplayFiles.Keep - 1);
+                    if (diagnostics)
+                        SimReplayFiles.PruneDiagnostics(directory);
+                    else
+                        SimReplayFiles.Prune(directory, SimReplayFiles.Keep - 1);
                 }
                 catch (Exception)
                 { /* 清不掉舊檔不影響本場記錄。 */
                 }
                 _recordingStartedAt = DateTime.Now;
-                var path = SimReplayFiles.UniquePath(directory, SimReplayFiles.FileName(_recordingStartedAt, _preset.TerritoryId, RandomSeed));
+                var fileName = SimReplayFiles.FileName(_recordingStartedAt, _preset.TerritoryId, RandomSeed);
+                var path = SimReplayFiles.UniquePath(directory, diagnostics
+                    ? Path.ChangeExtension(fileName, SimReplayFiles.DebugExtension) : fileName);
                 var stream = new StreamWriter(path, false, new UTF8Encoding(true));
                 SimReplayRecorder recorder;
                 try
                 {
-                    Action<string> report = message => _host.LogWarning("重播檔寫入失敗，本場停止記錄：" + message);
+                    Action<string> report = message => _host.LogWarning(kind + "寫入失敗，本場停止記錄：" + message);
                     recorder = new SimReplayRecorder(new SimReplayWriter(() => stream, report), () => _scheduler.ElapsedSeconds,
-                        Path.GetFileName(path), report);
+                        Path.GetFileName(path), report, diagnostics);
                 }
                 catch
                 {
@@ -308,12 +323,20 @@ namespace Simulant.Simulation.Runtime
                 }
                 // 一開始就綁定這一場，準備階段施加的狀態也能把隊員寫成位子編號。
                 recorder.Bind(_run);
-                ReplayCapture.Attach(recorder);
+                if (!diagnostics)
+                {
+                    if (_host.Configuration.CaptureReplayFailures)
+                    {
+                        var pictures = new FailureCapture(path, _host.GameProcessId, message => _host.LogWarning(message));
+                        recorder.OnFailure = pictures.Request;
+                    }
+                    ReplayCapture.Attach(recorder);
+                }
                 return recorder;
             }
             catch (Exception error)
             {
-                _host.LogWarning("無法建立重播檔，本場不記錄：" + error.Message);
+                _host.LogWarning("無法建立" + kind + "，本場不記錄：" + error.Message);
                 return null;
             }
         }
@@ -370,7 +393,14 @@ namespace Simulant.Simulation.Runtime
         /// <summary>這一場是重播時的重播；一般模擬為 null。</summary>
         internal ReplayPlayback Replay => _replay;
 
+        internal void SetReplayRate(double rate)
+        {
+            if (_replay != null && _scheduler != null)
+                _scheduler.ReplayRate = rate;
+        }
+
         /// <summary>是否暫停中（重播的浮動視窗用）。</summary>
+        internal SimPresetBase QuickRun => Volatile.Read(ref _run);
         internal bool IsPaused => _scheduler?.IsPaused == true;
 
         /// <summary>

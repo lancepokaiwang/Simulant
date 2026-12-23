@@ -33,6 +33,10 @@ namespace Simulant.Content.U5a.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>(new SimOptionBase[]
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            new ComboBoxOption<int>(nameof(StartPhase), "起始階段", 0, new Map<int>
+            {
+                [0] = "P1（從頭開始）", [1] = "P2 → P4", [2] = "P3 → P4", [3] = "P4"
+            }),
             DamageOption(),
             // 繁中服分支（2026-12-19）：首領傷害（實驗性），P1～P4 都有資料，換階段時不關（各階段的 StopIncomingOnEnd），最後由 OnStop 關。
             IncomingOption(),
@@ -40,12 +44,9 @@ namespace Simulant.Content.U5a.Presets
         }.Concat(CountdownOptions()));
 
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
-        [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
-        [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
         protected override int CountdownSeconds => Countdown;
-        protected override int CountdownSoundId => CountdownSound;
-        protected override int StartSoundId => StartSound;
 
+        [SimOption(IsOptional = true)] public int StartPhase { get; set; }
         private TeaPreset[] _parts;
 
         // 繁中服分支（2026-12-19）：首領傷害。隊員職業與血量由最上層的預設在建立小隊時決定，所以全程自己要覆寫（同絕 光暗未來殲滅戰全程）；
@@ -62,13 +63,24 @@ namespace Simulant.Content.U5a.Presets
             _parts = new TeaPreset[] { new TeaP1(), new TeaP2(), new TeaP3(), new TeaP4() };
         }
 
-        protected override SimPosition InitialPartyPosition(int slot, int section) => _parts[0].EmbedInitialPosition(slot);
+        protected override SimPosition InitialPartyPosition(int slot, int section) => _parts[StartPhase].EmbedInitialPosition(slot);
+
+        protected override double OpeningLeadIn => StartPhase == 2 ? Math.Max(7, base.OpeningLeadIn) : base.OpeningLeadIn;
+
+        protected override void BeforePartyPlacement()
+        {
+            if (StartPhase == 0) return;
+            // P2 站位需要先建立本輪的點名計畫。跳過前段時不會收到上一階段的轉場狀態。
+            var first = _parts[StartPhase];
+            first.DirectEntry = true;
+            first.Embed(this);
+        }
 
         protected override void PrepareActors(Action ready)
         {
-            foreach (var part in _parts)
+            foreach (var part in _parts.Skip(StartPhase == 0 ? 0 : StartPhase + 1))
                 part.Embed(this);
-            PrepareParts(0, ready);
+            PrepareParts(StartPhase, ready);
         }
 
         private void PrepareParts(int index, Action ready)
@@ -84,11 +96,12 @@ namespace Simulant.Content.U5a.Presets
         protected override void BeforeMainTimeline()
         {
             ScheduleCountdown();
-            _parts[0].EmbedPrelude(Origin);
+            QuickPhase = new QuickProgress(StartPhase + 1, Origin);
+            _parts[StartPhase].EmbedPrelude(Origin);
         }
 
         protected override SimTimeline BuildExercise()
-            => new SimTimeline().At(0, () => StartPart(0), "P1 開始");
+            => new SimTimeline().At(0, () => StartPart(StartPhase), $"P{StartPhase + 1} 開始");
 
         private void StartPart(int index)
         {
@@ -107,7 +120,7 @@ namespace Simulant.Content.U5a.Presets
             // 審查修正（2026-12-16）：零點用預計的時間（上一個階段的零點＋長度），差 0.5 秒內時不累積排程延遲與 P1 的 0.01 秒；
             // 差太多（上一個階段提早結束）時用現在。
             var origin = Scheduler.ElapsedSeconds;
-            if (index == 0)
+            if (index == StartPhase)
                 origin = Origin;
             else if (_parts[index - 1].EmbedDuration > 0)
             {
@@ -116,11 +129,14 @@ namespace Simulant.Content.U5a.Presets
                     origin = planned;
             }
             // P2 慢場時兩隻首領仍在場上，P3 的登場必須等雙王都倒下。
+            if (part is TeaP1 liquid && DamageActive)
+                liquid.PrepareNextPhase = _parts[index + 1].EmbedPreludeAhead;
             if (part is TeaP2 duo)
                 duo.PrepareNextPhase = _parts[index + 1].EmbedPreludeAhead;
+            QuickPhase = new QuickProgress(index + 1, origin);
             part.EmbedStart(origin);
             // 下一個階段零點前的轉場（首領登場、臺詞、場地效果）照記錄檔的時間先排好，落在本階段的最後幾秒。
-            if (!(part is TeaP2) && index + 1 < _parts.Length && part.EmbedDuration > 0)
+            if (!(part is TeaP2) && !(part is TeaP1 && DamageActive) && index + 1 < _parts.Length && part.EmbedDuration > 0)
                 _parts[index + 1].EmbedPreludeAhead(part.Origin + part.EmbedDuration);
         }
 
@@ -130,7 +146,7 @@ namespace Simulant.Content.U5a.Presets
         {
             base.OnStop();
             if (_parts != null)
-                foreach (var part in _parts)
+                foreach (var part in _parts.Skip(StartPhase))
                     part.EmbedStop();
             // 繁中服分支（2026-12-19）：首領傷害的狀態在最上層，換階段時不關（各階段串接時呼叫 StopIncomingOnEnd 不做事），
             // 整輪結束或手動停止時在這裡關（沒開啟時不做事）。

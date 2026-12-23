@@ -177,7 +177,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     break;
                 case ActionId.原初的解放:
                     main.AddStatus(player, StatusId.原初的解放, 15, param: 3, atSource: true);
-                    main.AddStatus(player, StatusId.蛮荒崩裂预备, 30, atSource: true);
+                    if (player.Level >= 90)
+                        main.AddStatus(player, StatusId.蛮荒崩裂预备, 30, atSource: true);
                     main.AddStatus(player, StatusId.原初的觉悟, 15, atSource: true);
                     if (HasStatus(player, StatusId.战场风暴))
                         Extend战场风暴(main, player, 10);
@@ -201,7 +202,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                         return false;
                     hits = AddAreaDamage(player, request, WeaponAttackType, decayPercent: 50, selectedTarget: target);
                     main.AddHits(hits);
-                    main.AddStatus(hits[0].Target, StatusId.尽毁预备, 20, atSource: true);
+                    if (player.Level >= 100)
+                        main.AddStatus(hits[0].Target, StatusId.尽毁预备, 20, atSource: true);
                     RemoveStatus(player, StatusId.蛮荒崩裂预备);
                     break;
                 case ActionId.尽毁:
@@ -353,6 +355,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 return TrySpendGauge(player, request, GetGauge().BeastGauge, 50);
 
             ConsumeStatusStack(player, StatusId.原初的解放);
+            if (player.Level < 96)
+                return true;
             var stack = TryGetStatus(player, StatusId.原初的搏动, out var 原初的搏动Status) ? 原初的搏动Status.Param + 1 : 1;
             if (stack == 3)
             {

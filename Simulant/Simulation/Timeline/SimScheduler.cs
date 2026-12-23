@@ -48,6 +48,28 @@ namespace Simulant.Simulation.Timeline
         }
 
         private double _guardUntil, _excludedDelay, _observed;
+        private double _rate = 1, _wallOrigin, _simOrigin;
+
+        // 只由重播會話設定。保留已走過的時間，喚醒按舊倍率等待的節點。
+        internal double ReplayRate
+        {
+            get { lock (_gate) return _rate; }
+            set
+            {
+                if (value != 0.25 && value != 0.5 && value != 1 && value != 2)
+                    throw new ArgumentOutOfRangeException(nameof(value));
+                lock (_gate)
+                {
+                    if (_rate == value) return;
+                    var wall = _clock.Elapsed.TotalSeconds;
+                    _simOrigin += (wall - _wallOrigin) * _rate;
+                    _wallOrigin = wall;
+                    _rate = value;
+                    Monitor.PulseAll(_gate);
+                }
+            }
+        }
+
 
         // 僅用於密集走位段落。按當前節點或下一個待執行節點限制積壓，
         // 讓長時間停頓不會吃掉兩次判定間的移動時間。所有讀取均在 _gate 內。
@@ -62,7 +84,7 @@ namespace Simulant.Simulation.Timeline
 
         private double ClockSecondsLocked()
         {
-            var elapsed = _clock.Elapsed.TotalSeconds - _excludedDelay;
+            var elapsed = _simOrigin + (_clock.Elapsed.TotalSeconds - _wallOrigin) * _rate - _excludedDelay;
             if (_guardUntil <= 0)
                 return elapsed;
 
@@ -435,7 +457,7 @@ namespace Simulant.Simulation.Timeline
                     }
 
                     var dueAt = _heap.Count == 0 ? _nativePresentationUntil : _heap[0].Seconds;
-                    var remaining = dueAt - ClockSecondsLocked();
+                    var remaining = (dueAt - ClockSecondsLocked()) / _rate;
                     if (remaining > 0)
                     {
                         var milliseconds = remaining >= int.MaxValue / 1000.0

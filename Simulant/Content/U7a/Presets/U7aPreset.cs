@@ -65,6 +65,16 @@ namespace Simulant.Content.U7a.Presets
             PrepareExercise();
         }
 
+        // P1、P2 舊重播沒有子機制選項，須保留原有父階段指定的行為。
+        internal void EmbedMechanic(U7aPreset parent)
+        {
+            AdoptRuntime(parent);
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay == null || replay.TryGetSavedOptions(SegmentKey, Segment?.Occurrence ?? 0, out _))
+                LoadSavedOptions();
+            Embed(parent);
+        }
+
         internal void EmbedActors(U7aPreset parent, Action ready)
         {
             Boss = parent.Boss;
@@ -206,24 +216,6 @@ namespace Simulant.Content.U7a.Presets
         protected virtual void PrepareAdditionalActors(Action ready) => ready();
         protected virtual void BeforeMainTimeline()
         {
-        }
-
-        /// <summary>
-        /// 開場倒數（繁中服分支）：倒數開始、最後 5 秒每秒、零點各送一次聊天訊息。countdown 為 0 時不倒數。
-        /// 2026-12-17 從 P1 完整抽出，全程從 P2～P5 開始時共用（what 是階段名稱）。
-        /// 重播從段落接續時不倒數（重播跳轉：開場已經過了）。
-        /// </summary>
-        protected void ScheduleCountdown(int countdown, int countdownSound, int startSound, string what = "戰鬥")
-        {
-            if (countdown <= 0 || IsReplaySeek)
-                return;
-            ScheduleCountdownStart(countdown, startSound, what);
-            foreach (var second in FullRunStart.CountdownTicks(countdown))
-            {
-                var remaining = second;
-                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", countdownSound), "開場倒數");
-            }
-            ScheduleAtOrNow(0, () => GameChat.SendEcho($"{what}開始！", startSound), "開場倒數結束");
         }
 
         private void PrepareScene()
@@ -752,7 +744,7 @@ namespace Simulant.Content.U7a.Presets
             _complete = true;
             if (!_failedSelf)
                 VfxManager.ShowLockOn(Scene.Party[Self].Address, "m0489trg_a0c");
-            _host.LogSim("本輪機制已結束，可停止或重新開始模擬。");
+            _host.LogSim("本輪機制已結束。");
             NotifyExerciseCompleted();
         }
 

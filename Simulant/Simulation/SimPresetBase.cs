@@ -299,6 +299,7 @@ namespace Simulant.Simulation
         internal virtual int ReplaySelf => -1;
         /// <summary>本輪是否為示範模式。</summary>
         internal virtual bool ReplayDemo => false;
+        internal virtual bool DemoSelected => false;
         /// <summary>依位子排列的小隊。</summary>
         internal virtual IReadOnlyList<SimActor> ReplayParty => Array.Empty<SimActor>();
         /// <summary>本機角色。</summary>
@@ -409,6 +410,8 @@ namespace Simulant.Simulation
         }
 
         private double _origin;
+        internal volatile QuickProgress QuickPhase;
+        internal virtual int QuickSection => -1;
         internal double Now => Scheduler.ElapsedSeconds - Origin;
 
         /// <summary>记录实体就绪后的实际起点；快进和开场准备通过偏移量共用这个零点。</summary>
@@ -504,14 +507,22 @@ namespace Simulant.Simulation
             => Scheduler.PlayAt(timeline, Origin, _timelineStartedAt);
 
         /// <summary>繁中服分支：沿用原本的倒數起點，先記下本段零點，串接後不能讀到下一段的零點。</summary>
-        protected void ScheduleCountdownStart(int countdown, int startSound, string what = "戰鬥")
+        protected void ScheduleOpeningCountdown(int countdown, string what = "戰鬥", Action onPull = null)
         {
+            if (countdown <= 0 || IsReplaySeek) return;
             var pullTime = Origin;
             ScheduleAtOrNow(-countdown, () =>
             {
                 _host?.ShowOpeningCountdown(new OpeningCountdown(Scheduler, countdown, pullTime));
-                GameChat.SendEcho($"{what}開始倒數 {countdown} 秒。", startSound);
+                GameChat.SendEcho($"{what}開始倒數 {countdown} 秒。", OpeningCountdown.BoundarySound);
             }, "開場倒數");
+            foreach (int remaining in OpeningCountdown.Ticks(countdown))
+                ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", OpeningCountdown.TickSound), "開場倒數");
+            ScheduleAtOrNow(0, () =>
+            {
+                onPull?.Invoke();
+                GameChat.SendEcho($"{what}開始！", OpeningCountdown.BoundarySound);
+            }, "開場倒數結束");
         }
 
         /// <summary>按机制零点安排一个步骤。开场前可用负偏移，已到期的步骤从当前实际时刻入队。</summary>
@@ -542,7 +553,6 @@ namespace Simulant.Simulation
         internal void LoadSavedOptions()
         {
             var saved = _host.Configuration.Presets.Find(item => item.Id == GetType().FullName);
-            var shared = _host.Configuration.SharedOptions;
             // 繁中服分支（模擬重播）：重播時改用紀錄裡這個段落當時套用的原始值，不讀使用者現在存下的選項。
             IReadOnlyDictionary<string, string> recorded = null;
             var replay = Simulant.SimReplay.ReplayPlayback.Current;
@@ -557,7 +567,7 @@ namespace Simulant.Simulation
                 {
                     var value = recorded != null
                         ? (recorded.TryGetValue(option.PropertyName, out var raw) ? raw : null)
-                        : SharedOptionStore.Find(shared, TerritoryId, option.ShareKey)
+                        : option.SharedValue(_host.Configuration, TerritoryId)
                         ?? saved?.Options.Find(item => item.Name == option.PropertyName)?.Value
                         ?? TcDefaults.Find(GetType().Name, option.PropertyName);
                     if (value != null)
@@ -675,6 +685,10 @@ namespace Simulant.Simulation
 
         internal override int ReplaySelf => IsSolo ? 0 : Self;
         internal override bool ReplayDemo => IsDemo;
+
+        // 建立檔案在 Prepare 套用選項之前，從原預設讀取已勾選的示範開關。
+        internal override bool DemoSelected => AllOptions.OfType<CheckBoxOption>()
+            .Any(option => option.PropertyName == nameof(DemoMode) && option.GetValue());
         internal override IReadOnlyList<SimActor> ReplayParty => Scene?.Party;
         internal override SimActor ReplayLocalPlayer => Scene?.LocalPlayer;
 
@@ -711,8 +725,9 @@ namespace Simulant.Simulation
                 if (role >= 0 && !options.Exists(option => option.PropertyName == nameof(DemoMode)))
                     options.Insert(role + 1, new CheckBoxOption(nameof(DemoMode), "示範（旁觀）", false,
                         "勾選後，上面所選職能的位子由一位替身照模擬隊員的走位跑完整段，替身的名字開頭是「示範」。" +
-                        "你本人不在小隊裡，不會被點名，也不做失誤判定，不能使用技能，可以自由走動觀看。" +
+                        "你本人不在小隊裡，不會被點名，也不做失誤判定，不能使用技能，可以自由走動觀看。示範僅留除錯軌跡，不加入重播清單。" +
                         "小隊列表上仍顯示你自己（遊戲的列表必須包含本人）。"));
+                MechanicOptions.Bind(this, options);
                 return _allOptions = options;
             }
         }

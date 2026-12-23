@@ -35,6 +35,7 @@ namespace Simulant.Simulation.Runtime
         {
             // 繁中服分支（讀條後的停頓）：出招的同一刻才收掉保持中的詠唱姿勢（見 CastPoseHold）。
             ReleaseHeldCastPose();
+            RecoverAfterAction();
             Entity.ExecuteActionEffect(actionId, target?.Entity, heading, animationLock);
             CombatLog?.Ability(Entity, actionId, target?.Entity, null, heading, animationLock, AliveOnly(hitTargets), packetTargetCapacity);
         }
@@ -54,6 +55,7 @@ namespace Simulant.Simulation.Runtime
             IEnumerable<SimActor> hitTargets = null, int? packetTargetCapacity = null)
         {
             ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
+            RecoverAfterAction();
             Entity.ExecuteActionEffectAt(actionId, position, heading, animationLock);
             CombatLog?.Ability(Entity, actionId, null, position, heading, animationLock, AliveOnly(hitTargets), packetTargetCapacity);
         }
@@ -64,6 +66,9 @@ namespace Simulant.Simulation.Runtime
             if (ReplayDriven)
                 return;
             ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
+            // 速度 0 也用於原地轉向，不能讓轉向本身反覆延長硬直。
+            if (speed == 0 && BossBehaviorController != null && !BossRecovery.AtCenter(Pos))
+                RecoverAtCenter(new Vector2(position.X, position.Y));
             Entity.ActorMove(position, heading, speed, flags);
             CombatLog?.Move(Id, position, heading, speed, flags);
         }
@@ -73,6 +78,7 @@ namespace Simulant.Simulation.Runtime
             if (ReplayDriven)
                 return;
             ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
+            RecoverAtCenter(new Vector2(position.X, position.Y));
             Entity.ActorSetPos(position, heading);
             CombatLog?.SetPosition(Id, position, heading);
         }

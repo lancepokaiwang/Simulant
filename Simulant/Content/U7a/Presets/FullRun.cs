@@ -44,7 +44,7 @@ namespace Simulant.Content.U7a.Presets
         public override DateTime LastUpdated => new DateTime(2026, 12, 17);
         public override string Description => "繁中版新增，沒有實戰記錄檔可對照，也還沒有在遊戲裡完整跑過。\n\n" +
             "從 P1 開怪一路演到 P5 過本，全長約 17 分鐘。各階段的內容與「P1 完整」到「P5 完整」相同，" +
-            "並沿用你在那五個預設單獨練習時選的其他選項（例如 P1 首領血量歸零時間）；打法用下面的「攻略方式」。\n\n" +
+            "並沿用你在那五個預設單獨練習時選的其他選項（例如 P1 首領血量歸零時間）。\n\n" +
             "「起始階段」選 P2～P5 時，略過前面的階段，直接從那個階段的開頭一路打到 P5 過本；" +
             "選這個預設時載入的仍是 P1 的場地，開始模擬後才換成該階段的。\n\n" +
             "和實戰不同的地方：\n" +
@@ -54,9 +54,8 @@ namespace Simulant.Content.U7a.Presets
             "· 換階段時，陣亡的模擬隊員會復活（可取消勾選）。你自己陣亡的話不會復活，模擬仍會繼續。\n" +
             "· 勾選「依輸出扣血」時，各階段的首領照那份紀錄扣血，你要打出自己那個位置的份；P1、P4、P5 在首領被打倒時轉場，" +
             "P1 狂暴、P2 永久冰晶時間切、P3 記憶終結時首領高於 20%、P4／P5 狂暴讀完還沒打倒都會全滅。\n\n" +
-            "開場倒數的三個選項和「P1 完整」相同，兩邊的設定會共用。\n\n" +
-            "攻略方式：選「繁中打法」時，有依據的項目鎖定不能改（日野打法、自標、安區、Y字等），沒有依據的項目和單逆／雙逆仍可調；" +
-            "選「自定義」時全部自己選。全程只用這裡的打法，不使用各機制預設單獨練習時存下的打法。\n\n" +
+            "開場倒數使用這裡的設定。\n\n" +
+            "機制設定與各階段、單一機制同步。在這裡就能直接修改，各預設的職能與開場倒數分開保存。\n\n" +
             "建議先分別跑過各階段的「完整」預設，確認沒有問題再用這個。";
 
         // 繁中服分支（2026-12-15）：用到時才建立，轉場測試（子類別）用自己的選項時不必建立全程的選項。
@@ -83,13 +82,9 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-15）：首領傷害（實驗性）。各階段由 EmbedPhase 執行自己的 BeforeMainTimeline，
             // 其中的 StartIncoming(n) 依序換階段；狀態放在這個最上層的預設上（_root）。
             IncomingOption(),
-            // 開場倒數：和「P1 完整」相同的三個選項（名稱與標籤相同，兩邊的設定會共用）。
+            // 開場倒數：和「P1 完整」相同的秒數選項。
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。仿生石在遊戲視窗上方顯示本機倒數，保留聊天提示與音效。"),
-            new IntegerOption(nameof(CountdownSound), "倒數音效（每秒）", 12, 16, 0,
-                "最後 5 秒每秒播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
-            new IntegerOption(nameof(StartSound), "倒數音效（開始與結束）", 4, 16, 0,
-                "倒數開始與戰鬥開始時播放的遊戲內建聊天音效編號，對應巨集的 <se.1> 到 <se.16>，0 為無聲。"),
             new CheckBoxOption(nameof(ReviveBetweenPhases), "換階段時復活陣亡的模擬隊員", true,
                 "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。"),
             // 繁中服分支（2026-12-15，使用者要求方案 B）：P4→P5 的鏡頭演出會直接寫遊戲記憶體，做成可以關掉的選項。
@@ -104,19 +99,11 @@ namespace Simulant.Content.U7a.Presets
 
         // ── 攻略方式（繁中服分支 2026-12-12，使用者要求）──
         // 下面的選項複製自各機制預設（選項內容、預設值與說明相同），只換屬性名稱與標籤。
-        // 繁中打法時，有依據的項目固定（FruStrategy.cs），其餘可調；自定義時全部可調。每場隨機的機制變化不列出，維持隨機。
+        // 原始欄位名稱用於舊重播。介面由 MechanicOptions 統一建立，不再鎖定單一機制的選擇。
         private static IEnumerable<SimOptionBase> StrategyOptions()
         {
-            var mode = new ComboBoxOption<FruStrategyMode>(nameof(StrategyMode), "攻略方式", FruStrategyMode.Tc, new Map<FruStrategyMode>
-            {
-                [FruStrategyMode.Tc] = "繁中打法（部分項目鎖定）",
-                [FruStrategyMode.Custom] = "自定義（全部自己選）"
-            }, "繁中打法：日野打法加繁中服的常見選擇（單逆或雙逆、自標、安區、Y字等）。有依據的項目鎖定不能改，沒有依據的項目仍可調。\n" +
-               "自定義：下面所有項目自己選。\n" +
-               "全程只用這裡的設定，不使用各機制預設單獨練習時存下的打法。");
-            Func<bool> tc = () => mode.GetValue<FruStrategyMode>() == FruStrategyMode.Tc;
-            SimOptionBase Fixed(SimOptionBase option, object value)
-                => option.LockWhen(mode, tc, Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
+            var mode = new ComboBoxOption<FruStrategyMode>(nameof(StrategyMode), "攻略方式", FruStrategyMode.Custom,
+                new Map<FruStrategyMode> { [FruStrategyMode.Tc] = "繁中打法", [FruStrategyMode.Custom] = "同步設定" });
 
             var p13 = new P13罪壤断().Options;
             var p21 = new P21钻石星尘().Options;
@@ -134,32 +121,32 @@ namespace Simulant.Content.U7a.Presets
                 mode,
                 Copy(new P10旋风破().Options, "FirstPowderMark", nameof(P1FirstPowderMark), "P1 第一次連鎖爆印銘刻（暴風破後）"),
                 Copy(new P15踩塔().Options, "SecondPowderMark", nameof(P1SecondPowderMark), "P1 第二次連鎖爆印銘刻（踩塔前）"),
-                Fixed(Copy(p13, "SouthQueue", nameof(P1SouthQueue), "P1 罪壤斷：南邊排隊"), FruStrategy.TcSouthQueue),
-                Fixed(Copy(p13, "EastWest", nameof(P1EastWest), "P1 罪壤斷：東西分組（南邊排隊時不使用）"), FruStrategy.TcEastWest),
+                Copy(p13, "SouthQueue", nameof(P1SouthQueue), "P1 罪壤斷：南邊排隊"),
+                Copy(p13, "EastWest", nameof(P1EastWest), "P1 罪壤斷：東西分組（南邊排隊時不使用）"),
                 Copy(new P20四剑斩().Options, "Handling", nameof(P2SlapHandling), "P2 四劍斬：處理方式"),
-                Fixed(Copy(p21, "JpStyle", nameof(P2JpStyle), "P2 鑽石星塵與鏡中奇遇：日野打法"), FruStrategy.TcJpStyle),
+                Copy(p21, "JpStyle", nameof(P2JpStyle), "P2 鑽石星塵與鏡中奇遇：日野打法"),
                 Copy(p21, "JpBothCounterclockwise", nameof(P2BothCounterclockwise), "P2 鑽石星塵：雙逆（不勾為單逆）"),
-                Fixed(Copy(p22, "RedAssignment", nameof(P2RedAssignment), "P2 鏡中奇遇：第二次紅鏡子分配"), FruStrategy.TcRedAssignment),
-                Fixed(Copy(p23, "Strategy", nameof(P2LightRampant), "P2 光之暴走：解法"), FruStrategy.TcLightRampant),
-                Fixed(Copy(p31, "Solution", nameof(P3Relativity), "P3 時間壓縮：解法"), FruStrategy.TcRelativity),
+                Copy(p22, "RedAssignment", nameof(P2RedAssignment), "P2 鏡中奇遇：第二次紅鏡子分配"),
+                Copy(p23, "Strategy", nameof(P2LightRampant), "P2 光之暴走：解法"),
+                Copy(p31, "Solution", nameof(P3Relativity), "P3 時間壓縮：解法"),
                 // 繁中服分支（2026-12-13）：沒有依據固定哪一種，繁中打法下也可以選。
                 Copy(p31, "SideRule", nameof(P3RelativitySide), "P3 時間壓縮：左右分配"),
-                Fixed(Copy(p32, "Solution", nameof(P3Apocalypse), "P3 啟示：分組及優先順序"), FruStrategy.TcApocalypse),
-                Copy(p32, "SwapMeleeSpread", nameof(P3SwapMelee), "P3 啟示：地火分散近戰互換"),
-                Copy(p32, "SwapRangedSpread", nameof(P3SwapRanged), "P3 啟示：地火分散遠端互換"),
-                Fixed(Copy(p32, "HalfReference", nameof(P3HalfReference), "P3 啟示：劃分半場的方式"), FruStrategy.TcHalfReference),
-                Fixed(Copy(p32, "Half", nameof(P3Half), "P3 啟示：半場分界線"), FruStrategy.TcHalf),
-                Fixed(Copy(p32, "BaitTank", nameof(P3BaitTank), "P3 啟示：死刑跳躍引導"), FruStrategy.TcApocalypseBaitTank),
+                Copy(p32, "Solution", nameof(P3Apocalypse), "P3 啟示：分組及優先順序"),
+                Copy(p32, "SwapMeleeSpread", nameof(P3SwapMelee), "P3 啟示：同組內圈左右互換"),
+                Copy(p32, "SwapRangedSpread", nameof(P3SwapRanged), "P3 啟示：同組外圈左右互換"),
+                Copy(p32, "HalfReference", nameof(P3HalfReference), "P3 啟示：劃分半場的方式"),
+                Copy(p32, "Half", nameof(P3Half), "P3 啟示：半場分界線"),
+                Copy(p32, "BaitTank", nameof(P3BaitTank), "P3 啟示：死刑跳躍引導"),
                 // 繁中服分支（2026-12-18，使用者要求）：繁中打法下也可以選。
                 Copy(p32, "DanceInvulnerable", nameof(P3DanceInvulnerable), "P3 啟示：至黑之舞引導坦克開無敵"),
-                Fixed(Copy(p41, "Solution", nameof(P4Darklit), "P4 光與暗的龍詩：解法"), FruStrategy.TcDarklit),
+                Copy(p41, "Solution", nameof(P4Darklit), "P4 光與暗的龍詩：解法"),
                 Copy(p41, "HourglassSwap", nameof(P4HourglassSwap), "P4 光與暗的龍詩：沙漏換位"),
-                Fixed(Copy(p41, "SquareSwap", nameof(P4SquareSwap), "P4 光與暗的龍詩：方形換位"), FruStrategy.TcSquareSwap),
+                Copy(p41, "SquareSwap", nameof(P4SquareSwap), "P4 光與暗的龍詩：方形換位"),
                 Copy(p41, "TankBait", nameof(P4TankBait), "P4 光與暗的龍詩：死刑跳躍引導"),
                 Copy(p41, "WaterSwap", nameof(P4WaterSwap), "P4 光與暗的龍詩：暗水換位時機"),
-                Fixed(Copy(p42, "Solution", nameof(P4Crystal), "P4 時間結晶：解法"), FruStrategy.TcCrystal),
-                Fixed(Copy(p42, "RedPriority", nameof(P4RedPriority), "P4 時間結晶：紅組優先順序"), FruStrategy.TcRedPriority),
-                Fixed(Copy(p42, "SelfMark", nameof(P4SelfMark), "P4 時間結晶：自標"), FruStrategy.TcSelfMark),
+                Copy(p42, "Solution", nameof(P4Crystal), "P4 時間結晶：解法"),
+                Copy(p42, "RedPriority", nameof(P4RedPriority), "P4 時間結晶：紅組優先順序"),
+                Copy(p42, "SelfMark", nameof(P4SelfMark), "P4 時間結晶：自標"),
                 Copy(p42, "AkhMornGroups", nameof(P4AkhMorn), "P4 死亡輪迴（四連）分組"),
                 Copy(p52, "TowerRule", nameof(P5TowerRule), "P5 復樂園：踩塔分配方式"),
                 Copy(p52, "TowerGroups", nameof(P5TowerGroups), "P5 復樂園：踩塔者順序"),
@@ -267,8 +254,6 @@ namespace Simulant.Content.U7a.Presets
         [SimOption(IsOptional = true)] public bool ReviveBetweenPhases { get; set; } = true;
         [SimOption(IsOptional = true)] public bool TransitionCamera { get; set; } = true;
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
-        [SimOption(IsOptional = true)] public int CountdownSound { get; set; } = 12;
-        [SimOption(IsOptional = true)] public int StartSound { get; set; } = 4;
 
         // 下一個階段的實體在它的開場動作前這麼多秒開始生成（生成約需 1 秒）。
         private const double SpawnLead = 1.5;
@@ -329,8 +314,6 @@ namespace Simulant.Content.U7a.Presets
             _p1.EmbedWithSavedOptions(this);
             // 倒數用全程自己的選項（原本只能沿用「P1 完整」存下的值，全程的介面上沒有）。
             _p1.Countdown = Countdown;
-            _p1.CountdownSound = CountdownSound;
-            _p1.StartSound = StartSound;
             // P1 各段的時間軸排到開怪後約 150 秒；首領太早倒下的話，後面的節點會用到已經清掉的首領。
             // 所以全程裡歸零時間早於 150 秒（不含 0＝不扣血）時改用預設值。
             if (!DamageMode && _p1.KillTime < MinimumP1KillTime)
@@ -357,6 +340,7 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         protected override void BeforeMainTimeline()
         {
+            QuickPhase = new QuickProgress(FullRunStart.PhaseIndex(StartPhase) + 2, Origin);
             if (_startPreset == null || ReplaySeekPhaseIndex() >= 0)
                 return;
             var index = FullRunStart.PhaseIndex(StartPhase);
@@ -365,7 +349,7 @@ namespace Simulant.Content.U7a.Presets
             GameChat.SendEcho(message, playSound: false);
             // 從 P1 打過來時由 P1 完整打開，之後的階段沿用。
             Scene.KeepEnmity = true;
-            ScheduleCountdown(Countdown, CountdownSound, StartSound, PhaseNames[index] + " ");
+            ScheduleOpeningCountdown(Countdown, PhaseNames[index] + " ");
             BeginPhase(_startPreset, index, Origin);
         }
 
@@ -1065,6 +1049,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void BeginPhase(U7aPreset phase, int index, double originAt)
         {
+            QuickPhase = new QuickProgress(index + 2, originAt);
             var name = PhaseNames[index];
             _started.Add(phase);
             phase.EmbedPhase(this, () =>

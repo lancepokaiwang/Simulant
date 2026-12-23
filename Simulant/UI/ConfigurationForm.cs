@@ -100,6 +100,8 @@ namespace Simulant.UI
                     "繁中版已停用更新檢查與自動安裝，這個選項目前沒有作用。更新來源是原版的發布頁，安裝後會把繁中版換回原版。"),
                 new CheckBoxOption(nameof(Configuration.QuickControlsEnabled), "模擬期間啟用快捷控制懸浮窗", _draft.QuickControlsEnabled,
                     "選中模擬預設並進入副本後，顯示置頂的模擬控制與衝刺、防擊退按鈕。單擊圖示執行操作，按住拖動移動視窗，拖動邊緣調整大小；退出副本後自動關閉。"),
+                new CheckBoxOption(nameof(Configuration.CaptureReplayFailures), "機制失誤時截圖（僅存本機）", _draft.CaptureReplayFailures,
+                    "僅限一般練習，遊戲在前景時擷取遊戲視窗，可能包含聊天或角色名稱。圖片另存於重播旁的同名資料夾，從重播事件開啟。"),
                 new ComboBoxOption<Keys>(nameof(Configuration.GroundTeleportKey), "滑鼠傳送快捷鍵", _draft.GroundTeleportKey,
                     CreateGroundTeleportKeys(), "開啟防火牆後，按鍵傳送到滑鼠指向的地面。"),
                 // 繁中服分支：原說明寫「防擊退狀態」，程式只回頭查位置、面向與無敵（防擊退看當下狀態），照程式改寫；並說明是底值。

@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System;
+using static Simulant.Utils.Maths;
 using Job = Simulant.Game.FFCS.Client.Game.Character.Job;
 
 namespace Simulant.Content.U7a.Presets
@@ -32,7 +33,6 @@ namespace Simulant.Content.U7a.Presets
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            new LabelOption("沿用各階段模擬中的可用選項。"),
             Role8Option(),
             // 繁中服分支新增：依輸出扣血（同極 永恆黑暗殲滅戰）。
             DamageOption(),
@@ -63,6 +63,9 @@ namespace Simulant.Content.U7a.Presets
             (38.299, 1800, 3), (112.301, 2400, 3), (124.394, 600, 3), (151.396, 1800, 3),
             (174.999, 300, 3), (177.966, 300, 3), (180.535, 600, 1), (215.300, 600, 3), (242.275, 1800, 3)
         };
+        private (Dir4 Center, Dir4 FirstLine, ExerciseTurn Rotation) _fulgent;
+        private (ParadiseTower First, ExerciseTurn Rotation, ParadiseWings Wings) _paradise;
+        private ExerciseDirection _polarizingFacing;
         private (ParadiseTowerRule Rule, ParadiseTowerGroups Groups) _towerAssignment;
         private PolarizingOrder _polarizingOrder;
         private ParadiseWait _towerWait;
@@ -99,13 +102,31 @@ namespace Simulant.Content.U7a.Presets
 
         protected override void PrepareExercise()
         {
-            // 繁中服分支（模擬重播）：讀的是 P5-2／P5-3 存下的選項，經過 ReplayableSetting 記進重播檔，重播時照紀錄取回。
-            var assignment = P52复乐园.ConfiguredAssignment(_host.Configuration);
-            _towerAssignment = (ReplayableSetting("P52.TowerRule", assignment.Rule), ReplayableSetting("P52.TowerGroups", assignment.Groups));
-            _polarizingOrder = ReplayableSetting("P53.Order", P53星灵之剑.ConfiguredOrder(_host.Configuration));
-            // 繁中服分支（2026-12-13）：P5-2 的「首塔前 DPS 等待位置」。重播以前的紀錄（沒有這項設定）時用原作者的位置，和當時相同。
-            var liveWait = Simulant.SimReplay.ReplayPlayback.Current != null ? ParadiseWait.Between : P52复乐园.ConfiguredWait(_host.Configuration);
-            _towerWait = ReplayableSetting("P52.Wait", liveWait);
+            var config = _host.Configuration;
+            var playback = Simulant.SimReplay.ReplayPlayback.Current != null;
+            // 舊檔沒有方向等設定時沿用當時的逐輪抽籤，不讀現在的選項。
+            T Setting<T>(SimPresetBase source, string key, string property, T fallback)
+                => ReplayableSetting(key + "." + property, playback ? fallback :
+                    MechanicOptions.Read(config, source, property, fallback));
+
+            var blade = new P51光尘之剑();
+            var paradise = new P52复乐园();
+            var strikes = new P53星灵之剑();
+            _fulgent = (Setting(blade, "P51", nameof(blade.CenterDir4), Dir4.Random),
+                Setting(blade, "P51", nameof(blade.FirstLineDir4), Dir4.Random),
+                Setting(blade, "P51", nameof(blade.RotateDirection), ExerciseTurn.Random));
+            _paradise = (Setting(paradise, "P52", nameof(paradise.FirstTower), ParadiseTower.Random),
+                Setting(paradise, "P52", nameof(paradise.Rotation), ExerciseTurn.Random),
+                Setting(paradise, "P52", nameof(paradise.Wings), ParadiseWings.Random));
+
+            var assignment = P52复乐园.ConfiguredAssignment(config);
+            _towerAssignment = (Setting(paradise, "P52", nameof(paradise.TowerRule), assignment.Rule),
+                Setting(paradise, "P52", nameof(paradise.TowerGroups), assignment.Groups));
+            _towerWait = Setting(paradise, "P52", nameof(paradise.Wait),
+                playback ? ParadiseWait.Between : P52复乐园.ConfiguredWait(config));
+            _polarizingOrder = Setting(strikes, "P53", nameof(strikes.Order), P53星灵之剑.ConfiguredOrder(config));
+            _polarizingFacing = playback ? ExerciseDirection.Random :
+                MechanicOptions.Read(config, strikes, nameof(strikes.Facing), ExerciseDirection.Random);
             // 繁中服分支（2026-12-12）：全程設定攻略方式時照它（FruStrategy）。
             if (RunStrategy != null)
             {
@@ -198,20 +219,32 @@ namespace Simulant.Content.U7a.Presets
             {
                 var offset = PullLeadIn + start;
                 timeline.At(offset, new P51光尘之剑.Round(this, offset, occurrence,
-                    Dir4.Random, Dir4.Random, ExerciseTurn.Random).Build());
+                    _fulgent.Center, _fulgent.FirstLine, _fulgent.Rotation).Build());
             }
 
             void ParadiseRegained(double start, int occurrence)
             {
                 var offset = PullLeadIn + start;
                 timeline.At(offset, new P52复乐园.Round(this, offset, occurrence,
-                    ParadiseTower.Random, ExerciseTurn.Random, ParadiseWings.Random, _towerAssignment.Rule, _towerAssignment.Groups, _towerWait).Build());
+                    _paradise.First, _paradise.Rotation, _paradise.Wings, _towerAssignment.Rule, _towerAssignment.Groups, _towerWait).Build());
             }
 
             void PolarizingStrikes(double start, int occurrence)
             {
                 var offset = PullLeadIn + start;
-                timeline.At(offset, new P53星灵之剑.Round(this, offset, occurrence, _polarizingOrder).Build());
+                // 星靈之劍單練在建立 Round 前決定朝向。段落亂數從 0 編號，機制輪次從 1 編號。
+                var facing = ExerciseDirection.Random;
+                if (Simulant.SimReplay.ReplayPlayback.Current == null)
+                {
+                    var opening = RandomSource == null ? OpeningRandom ?? Random :
+                        new Random(SegmentSeeds.Derive(RandomSource.SessionSeed, typeof(P53星灵之剑).FullName,
+                            occurrence - 1, SegmentSeeds.OpeningStream));
+                    facing = _polarizingFacing.ResolveRandom(opening);
+                }
+                facing = ReplayableSetting($"P53.Facing.{occurrence}", facing);
+                // 舊檔未記錄朝向時沿用當場潘多拉的朝向與原有標點。
+                float? heading = facing == ExerciseDirection.Random ? (float?)null : (float)facing.DirToRad(8);
+                timeline.At(offset, new P53星灵之剑.Round(this, offset, occurrence, _polarizingOrder, heading).Build());
             }
         }
 

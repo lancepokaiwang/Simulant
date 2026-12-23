@@ -207,11 +207,14 @@ namespace Simulant.Content.NecronEx.Presets
             BeginTimeline((IsReplaySeek ? ReplaySeekLeadIn : OpeningLeadIn) - seekCut);
             Arena.SetCombatTarget(Boss);
             EnableDamage();
+            StartIncoming();
             CheckArena();
             if (seekCut > 0)
                 PrepareReplaySeek(Simulant.SimReplay.ReplayPlayback.Current.StartSegment);
             SchedulePrelude();
-            PlayFromOrigin(FilterForReplaySeek(BuildExercise(), seekCut));
+            var timeline = BuildExercise();
+            AddSoloDialogue(timeline);
+            PlayFromOrigin(FilterForReplaySeek(timeline, seekCut));
         }
 
         /// <summary>走出場地的人摔落陣亡（使用者說明）。場地範圍在 Data/ArenaData.cs，是由技能範圍與記錄檔推得的。</summary>
@@ -222,7 +225,8 @@ namespace Simulant.Content.NecronEx.Presets
 
             var hasFallen = _hasFallen ?? ArenaData.HasFallen;
             var fallen = Enumerable.Range(0, Arena.Party.Count)
-                .Where(slot => IsAlive(slot) && hasFallen(Arena.Party[slot].JudgementPosition)).ToArray();
+                .Where(slot => IsAlive(slot) && !(slot == Self && (_inRoom || (_personal && Simulant.SimReplay.ReplayPlayback.Current != null) || Scheduler.ElapsedSeconds < _landingUntil))
+                    && hasFallen(Arena.Party[slot].JudgementPosition)).ToArray();
             foreach (var slot in fallen)
                 Report(MechanicError.Boundary("場地邊緣", slot));
             Kill(fallen, "摔落");
@@ -247,28 +251,39 @@ namespace Simulant.Content.NecronEx.Presets
         }
 
         /// <summary>
-        /// 把被大十字破壞的場地恢復原狀（副本控制器的指令取自記錄檔；把首領的模型狀態設回 0 是推論）。場地沒有被破壞時什麼都不做。
+        /// 把被大十字破壞的場地恢復原狀（副本控制器的指令取自記錄檔；記錄中副本指令 0、1 之後模型狀態為 0）。場地沒有被破壞時什麼都不做。
         /// </summary>
         protected void RestoreArena()
         {
             if (!ArenaBroken)
                 return;
             ArenaBroken = false;
-            SendDirector(GrandCrossData.ArenaCommand, GrandCrossData.RestoreArguments);
-            if (Boss != null && Boss.IsActive)
-                Boss.ActorControl(ActorControlCategory.SetModelState, 0);
-            ResetArena();
+            try
+            {
+                SendDirector(GrandCrossData.ArenaCommand, GrandCrossData.RestoreArguments);
+                if (Boss != null && Boss.IsActive)
+                    Boss.ActorControl(ActorControlCategory.SetModelState, GrandCrossData.RestoredBossModelState);
+            }
+            finally
+            {
+                SetGrandCrossFloor(false);
+                ResetArena();
+            }
         }
 
         // 中途停止時，如果場地還是被破壞的狀態，由流程最上層的預設恢復。
         protected override void OnStop()
         {
+            StopIncoming();
             base.OnStop();
-            if (Embedded || Scene == null || !ArenaBroken)
+            if (Embedded || Scene == null)
                 return;
             try
             {
-                RestoreArena();
+                if (ArenaBroken)
+                    RestoreArena();
+                else if (_floorEffect != null)
+                    SetGrandCrossFloor(false);
             }
             catch (Exception)
             {
@@ -332,7 +347,10 @@ namespace Simulant.Content.NecronEx.Presets
         {
             var target = TopEnmity();
             if (target != null)
+            {
                 Boss.ExecuteActionEffect(ActionId.普攻, target, null, null, 1, 0.1f);
+                IncomingHits(ActionId.普攻, new[] { target });
+            }
         }
 
         /// <summary>首領對自己讀條（只顯示讀條列，結算由時間軸另外安排）。</summary>
@@ -383,7 +401,7 @@ namespace Simulant.Content.NecronEx.Presets
                 Heading = heading,
                 MaxPlayers = 0,
                 FailureSeverity = severity,
-                Visual = result => Boss.ExecuteActionEffect(action, Boss, heading, result.HitActors, 8, 0.6f),
+                Visual = result => Strike(Boss, action, Boss, heading, result.HitActors, 8, 0.6f),
                 Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot))
                     .WithAttribution(result.Participants.Select(member => member.Slot)), result)
             };
@@ -399,7 +417,7 @@ namespace Simulant.Content.NecronEx.Presets
             mechanic.Visual = result =>
             {
                 if (IsAlive(target))
-                    Helper(helper, Arena.Party[target].Pos).ExecuteActionEffect(action, Arena.Party[target], hitTargets: result.HitActors);
+                    Strike(Helper(helper, Arena.Party[target].Pos), action, Arena.Party[target], hitTargets: result.HitActors);
             };
             mechanic.Failed = result => Report(result.DescribeFailure(name, new[] { target }, target)
                 .WithAttribution(result.Participants.Any(member => member.Slot == Self) ? new[] { Self } : Array.Empty<int>(), "可能是自身站得太近"), result);
@@ -418,7 +436,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         /// <summary>首領對全隊的傷害演出（沒有判定）。</summary>
         protected void Raidwide(ActionId action)
-            => Boss.ExecuteActionEffect(action, Boss, null, AliveParty, 8, 0.6f);
+            => Strike(Boss, action, Boss, null, AliveParty, 8, 0.6f);
 
         /// <summary>要躲開的地面範圍：範圍內有人就算失誤。演出由指定的輔助施法者在範圍中心播放。</summary>
         protected internal AreaMechanic Avoid(string name, ActionId action, Vector2 center, int helper, ActionArea area, float heading = 0,
@@ -431,7 +449,7 @@ namespace Simulant.Content.NecronEx.Presets
                 Visual = result =>
                 {
                     var actor = Helper(helper, center, heading);
-                    actor.ExecuteActionEffect(action, actor, heading, result.HitActors);
+                    Strike(actor, action, actor, heading, result.HitActors);
                 },
                 Failed = result => Report(MechanicError.Fixed(name, Array.Empty<int>(), result.Participants.Select(member => member.Slot))
                     .WithAttribution(result.Participants.Select(member => member.Slot)), result)
@@ -524,7 +542,7 @@ namespace Simulant.Content.NecronEx.Presets
         /// 繁中服分支（模擬重播）：依輸出扣血由最上層決定（DamageActive = Root.DamageEnabled），從段落開始時照紀錄最上層的值。
         /// 各預設的選項屬性都叫 Damage；沒有這個屬性的預設略過。
         /// </summary>
-        internal override IEnumerable<string> RootGovernedOptions => new[] { "Damage" };
+        internal override IEnumerable<string> RootGovernedOptions => new[] { "Damage", nameof(IncomingMode) };
 
         /// <summary>讓指定的隊員陣亡。失誤致死關閉時改為中斷模擬。全員陣亡時結束本輪。</summary>
         protected void Kill(IEnumerable<int> slots, string mechanicName = "失誤")
@@ -560,7 +578,7 @@ namespace Simulant.Content.NecronEx.Presets
             _complete = true;
             if (!_failedSelf && IsAlive(Self))
                 VfxManager.ShowLockOn(Arena.Party[Self].Address, "m0489trg_a0c");
-            _host.LogSim("本輪機制已結束，可停止或重新開始模擬。");
+            _host.LogSim("本輪機制已結束。");
             NotifyExerciseCompleted();
         }
     }
