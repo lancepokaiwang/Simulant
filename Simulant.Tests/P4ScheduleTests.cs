@@ -46,6 +46,16 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Shiva_does_not_turn_while_transforming()
+        {
+            // 〔記錄檔〕14.35 變身，22.44 才第一次轉向。第一段空檔在變身中結束，第二段在變身後才開始。
+            const double armorAt = 5.23 + 9.10;
+            Assert.True(P4Schedule.Transforming(P4Schedule.ShivaMovableWindows[0].End, armorAt));
+            Assert.False(P4Schedule.Transforming(P4Schedule.TransformEndsAt, armorAt));
+            Assert.InRange(P4Schedule.TransformEndsAt, P4Schedule.ShivaAutoAttacks[0], P4Schedule.ShivaMovableWindows[1].Start);
+        }
+
+        [Fact]
         public void Shiva_auto_attacks_match_the_logs()
         {
             Assert.Equal(new[] { 22.39, 25.42, 28.45, 63.27 }, P4Schedule.ShivaAutoAttacks);

@@ -32,6 +32,15 @@ namespace Simulant.Content.U7a.Data
             (11.60, 14.83, false), (22.79, 25.33, false), (63.25, OracleJumpAt, true)
         };
 
+        /// <summary>
+        /// 變身動畫結束、冰巫女恢復轉向的時間（繁中服分支，2026-12-23）。〔記錄檔〕14.35 變身後到 22.44 之間她完全沒有移動或轉向，
+        /// 而 MT 在 20.5～22 已經走開；〔FF Logs〕22.39 普攻。變身期間轉向或移動會打斷動畫，所以這段不跟隨、不轉向。
+        /// </summary>
+        internal const double TransformEndsAt = 22.40;
+
+        /// <summary>這個時間是否在變身動畫中（armorAt 是變身的時間）。</summary>
+        internal static bool Transforming(double time, double armorAt) => time >= armorAt && time < TransformEndsAt;
+
         // 變身當下已對齊。只在可拉動期間每 0.1 秒取一次實際位置，最後一次補齊停點；
         // 直接接跳躍的空檔不補，交給 JumpShiva 的延遲落地。取樣頻率為演出用。
         internal static IEnumerable<double> WyrmFollowTimes(double armorAt)

@@ -35,7 +35,7 @@ namespace Simulant.Content.U7a.Presets
     //   補上冰巫女的 4 次普攻（P4Schedule.ShivaAutoAttacks），冰巫女只在紀錄裡被拉動過的空檔可被拉動（P4Schedule.ShivaMovableWindows），
     //   狂暴開始讀條改成 2 場中位數 165.48（P4Schedule.EnrageCastAt）；時間結晶結尾的死亡輪迴、無盡頓悟在 P42 改（見 P4Schedule）。
     //
-    // 〔自訂〕的部分：天光輪迴前的集合位置與躲開的方向、第一次死亡輪迴時兩位首領的位置（比照時間結晶預設結尾的站法）、
+    // 〔自訂〕的部分：第一次死亡輪迴時兩位首領的位置（比照時間結晶預設結尾的站法）、
     //         段落之間隊員走位的時機。這些沒有資料來源。
     // 繁中服分支（2026-12-16）：希瓦原本一開場就是龍的型態（原作者 P4 各段的模型），改成白衣出場、賦形後變身（見 DrachenArmorAt）。
     [PhaseSelectionOrder(4.9)]
@@ -52,12 +52,12 @@ namespace Simulant.Content.U7a.Presets
             "依實戰順序連續演出：賦形 → 天光輪迴＋忘卻的此岸 → 光與暗的龍詩 → 死亡輪迴＋無盡頓悟 → 時間結晶（含第二次死亡輪迴＋無盡頓悟）→ 狂暴讀條，全長約 3 分鐘。\n" +
             "龍詩與時間結晶的設定可直接在這裡修改，與單一機制及全程同步。開場加速限單一機制。\n\n" +
             "補上的段落：\n" +
-            "· 天光輪迴：每個人腳下出現圓圈，之後連續傷害 10 次。全隊先集合，圓圈出現後一起離開。只判定你自己有沒有站在圓圈裡。\n" +
+            "· 天光輪迴：每個人腳下出現圓圈，之後連續傷害 10 次。從場中看向希瓦，隊伍站右邊的標點、MT 站左邊的標點，圓圈出現後離開。只判定你自己有沒有站在圓圈裡。\n" +
             "· 第一次死亡輪迴：MT、ST 各帶四人分攤 4 次（MT 組在西、ST 組在東）；無盡頓悟：全員在場中偏南分攤。\n" +
             "· 賦形、忘卻的此岸：只有讀條與演出。不計算血量時照實戰紀錄在 165.7 秒打倒兩位首領；勾選依輸出扣血時沒打倒就會讀狂暴（記憶終結＋絕對零度），讀完全員陣亡。\n" +
             "無盡頓悟在實戰中會檢查兩位首領的血量差，這裡沒有模擬。\n" +
             "· 冰巫女只在紀錄裡被拉動過的三個時段（約 11.6～14.8 秒、22.8～25.3 秒、63.3～64.4 秒）會被你拉動，其他時間不移動；暗之巫女不會被拉動。\n\n" +
-            "各段的時間取自公開的時間軸；集合與躲避的位置、段落之間走位的時機是自訂的。";
+            "各段的時間取自公開的時間軸；段落之間走位的時機是自訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), FoodOption(), IncomingOption() };
 
@@ -75,9 +75,13 @@ namespace Simulant.Content.U7a.Presets
         private const double DrachenArmorAt = MaterializationCastAt + 9.10;
         // 冰巫女的名稱編號（BNpcName），同原作者 P2 鏡中奇遇的喊話。
         private const uint ShivaNameId = 12809;
-        // 天光輪迴：19.44 開始讀條（2.5 秒），22.02 起每 0.58 秒一次、共 10 次，最後一次 27.24。
+        // 天光輪迴：19.44 開始讀條，22.02 起每 0.58 秒一次、共 10 次，最後一次 27.24。
         private const double AkhRhaiBaitAt = 19.44;
-        private const float AkhRhaiCast = 2.5f;
+        private const float AkhRhaiCast = 2.2f;
+        // 繁中服分支（2026-12-23）：〔記錄檔〕讀條 2.2 秒，開始讀條後 2.46 秒圓圈的施放者放出 0x9D2D（硬直 3.1 秒），之後才由另外 8 個施放者連續放 0x9D2E。
+        // 原本只有讀條、沒有放 0x9D2D，所以地火沒有演出（使用者回報）。
+        private const double AkhRhaiEffectAt = AkhRhaiBaitAt + 2.46;
+        private const int AkhRhaiHitHelper = 8;
         private const double AkhRhaiFirstHitAt = 22.02;
         private const double AkhRhaiLastHitAt = 27.24;
         private const int AkhRhaiHits = 10;
@@ -107,14 +111,14 @@ namespace Simulant.Content.U7a.Presets
         private const double EndsAt = EnrageCastAt + EnrageCast + 1;
 
         private static readonly ActionArea AkhRhaiArea = ActionArea.Circle(4);
-        // 〔自訂〕天光輪迴前全隊集合在希瓦和場中之間（離場中 7 米），圓圈出現後往場中方向離開（過場中 4 米）。
+        // 天光輪迴的站位見 DarklitData.AkhRhaiStack／AkhRhaiEscape（2026-12-23，使用者指定；原本〔自訂〕全隊集合在希瓦和場中之間）。
         // 繁中服分支（2026-12-19，使用者回報）：原本固定在南側（C 點那一側），希瓦在北側（A 點那一側）出現時隊員仍站南側、打不到首領。
         // 改成跟著希瓦出現的那一側（BeforeMainTimeline 抽的北或南）。
         private bool? _shivaSouth;
         // BeforeMainTimeline 沒執行時（例如重播從後面的段落接續）改看希瓦目前的位置。
         private bool ShivaSouth => _shivaSouth ?? Scene.Shiva.Pos.Y >= Center.Y;
-        private Vector2 AkhRhaiStack => Center + new Vector2(0, ShivaSouth ? 7 : -7);
-        private Vector2 AkhRhaiEscape => Center + new Vector2(0, ShivaSouth ? -4 : 4);
+        private SimPosition AkhRhaiStack(int slot) => Spot(Center + DarklitData.AkhRhaiStack(ShivaSouth, slot == 0), slot == 0 ? 0.5f : 0.8f);
+        private SimPosition AkhRhaiEscape(int slot) => Spot(Center + DarklitData.AkhRhaiEscape(ShivaSouth, slot == 0), slot == 0 ? 0.5f : 1.5f);
 
         private P41光与暗的龙诗 _darklit;
         private P42时间结晶 _crystallize;
@@ -143,8 +147,8 @@ namespace Simulant.Content.U7a.Presets
         // 整場串接時不必等實體就定位，首領生成好就開始。
         internal override double EmbedLeadIn => 0;
 
-        // 輔助施法者的數量取各段中最多的（時間結晶），各段共用同一批；天光輪迴用前 8 個。
-        public P4完整() : base(Math.Max(P42时间结晶.EmbedHelperCount, 11), 9707)
+        // 輔助施法者的數量取各段中最多的（時間結晶），各段共用同一批；天光輪迴用前 16 個（圓圈 8 個、連續傷害 8 個）。
+        public P4完整() : base(Math.Max(P42时间结晶.EmbedHelperCount, 16), 9707)
         {
         }
 
@@ -169,12 +173,18 @@ namespace Simulant.Content.U7a.Presets
                 foreach (var window in P4Schedule.ShivaMovableWindows)
                 {
                     changes.Add((window.Start, BossFollow.Follow));
-                    changes.Add((window.End, window.HoldAfter ? BossFollow.Hold : BossFollow.Turn));
+                    changes.Add((window.End, window.HoldAfter || P4Schedule.Transforming(window.End, DrachenArmorAt) ? BossFollow.Hold : BossFollow.Turn));
+                    if (window.Start < DrachenArmorAt)
+                    {
+                        changes.Add((DrachenArmorAt, BossFollow.Hold));
+                        changes.Add((P4Schedule.TransformEndsAt, BossFollow.Turn));
+                    }
                 }
+                changes.Sort((a, b) => a.Item1.CompareTo(b.Item1));
                 ApplyFollow(Scene.Shiva, SimReplay.ReplaySeek.StateAt(cut, BossFollow.Hold, changes));
                 if (cut > DrachenArmorAt)
                 {
-                    Scene.ArmorShiva();
+                    Scene.ArmorShiva(animate: false);
                     Scene.Wyrm.ActorSetPos(Scene.Shiva.Pos3D, Scene.Shiva.Heading);
                     Scene.Wyrm.EnableDraw();
                 }
@@ -281,7 +291,7 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
-            timeline.At(0, () => MoveAll(_ => Spot(AkhRhaiStack, 1.2f), AkhRhaiBaitAt - 4, AkhRhaiBaitAt + 0.1), "集合，準備引導天光輪迴");
+            timeline.At(0, () => MoveAll(AkhRhaiStack, 5, AkhRhaiBaitAt + 0.1), "隊伍與 MT 分站希瓦兩側的標點，準備引導天光輪迴");
             // 繁中服分支（2026-12-15，讀條後的停頓）：〔FF Logs 9 場〕讀條列 2.7 秒（原本 3 秒），0.28 秒後本人出招（原本沒有）。
             timeline.At(MaterializationCastAt, () => CastFromWithSelfEffect(Scene.Shiva, (ActionId)Materialization, 2.7f), "賦形讀條");
             timeline.At(0, () =>
@@ -293,15 +303,19 @@ namespace Simulant.Content.U7a.Presets
                 TurnToTank(Scene.Shiva);
             }, "希瓦可選中，面向一仇");
             // 臺詞「來吧！聖龍！」（副本控制器臺詞 5 號，繁中客戶端 InstanceContentTextData 41805）。
-            // 〔攻略：Icy Veins FRU P4〕希瓦還是白衣形態時說，說完變成龍；確切時間沒有資料，〔推算〕放在聖龍出現前 3 秒。
-            timeline.At(DrachenArmorAt - 3, () => Scene.ShowDialogue(Self, 5, ShivaNameId), "希瓦的臺詞：來吧！聖龍！");
+            // 〔記錄檔〕和變身同一刻（14.35 秒）。原本〔推算〕早 3 秒。
+            timeline.At(DrachenArmorAt, () => Scene.ShowDialogue(Self, 5, ShivaNameId), "希瓦的臺詞：來吧！聖龍！");
             timeline.At(DrachenArmorAt, () =>
             {
+                // 變身動畫播完之前不跟隨、不轉向（見 P4Schedule.TransformEndsAt）。
+                HoldBoss(Scene.Shiva);
                 Scene.ArmorShiva();
                 Scene.Wyrm.ActorSetPos(Scene.Shiva.Pos3D, Scene.Shiva.Heading);
                 Scene.Wyrm.EnableDraw();
             }, "聖龍護甲：希瓦變成龍的型態、聖龍出現");
+            timeline.At(P4Schedule.TransformEndsAt, () => TurnToTank(Scene.Shiva), "變身動畫結束，希瓦面向一仇");
             timeline.At(AkhRhaiBaitAt, BaitAkhRhai, "天光輪迴：每人腳下出現圓圈");
+            timeline.At(AkhRhaiEffectAt, ShowAkhRhai, "天光輪迴：地火演出");
             for (var i = 0; i < AkhRhaiHits; i++)
                 timeline.At(AkhRhaiFirstHitAt + i * (AkhRhaiLastHitAt - AkhRhaiFirstHitAt) / (AkhRhaiHits - 1), HitAkhRhai, "天光輪迴連續傷害");
             timeline.At(FirstEdgeCastAt, CastEdge, "忘卻的此岸讀條");
@@ -387,7 +401,8 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(time, FollowShivaWithWyrm, "聖龍跟隨冰巫女");
             foreach (var window in P4Schedule.ShivaMovableWindows)
             {
-                var holdAfter = window.HoldAfter;
+                // 第一段的結束在變身動畫中，不恢復轉向，等動畫結束的節點。
+                var holdAfter = window.HoldAfter || P4Schedule.Transforming(window.End, DrachenArmorAt);
                 timeline.At(window.Start, () => FollowTank(Scene.Shiva), "空檔：冰巫女可被拉動");
                 timeline.At(window.End, () =>
                 {
@@ -555,15 +570,23 @@ namespace Simulant.Content.U7a.Presets
                 _puddles.Add(position);
                 CastFrom(Scene.PlaceHelper(index++, position), (ActionId)AkhRhai, AkhRhaiCast, ground: position);
             }
-            // 圓圈出現後全隊一起離開。
-            MoveAll(_ => Spot(AkhRhaiEscape, 1.5f), AkhRhaiFirstHitAt - 0.3, DarklitAt);
+            // 圓圈出現後離開。
+            MoveAll(AkhRhaiEscape, AkhRhaiFirstHitAt - 0.3, DarklitAt);
+        }
+
+        /// <summary>讀條後的地火演出（繁中服分支，2026-12-23）：由讀條的施放者在原地放出 0x9D2D。</summary>
+        private void ShowAkhRhai()
+        {
+            for (var i = 0; i < _puddles.Count; i++)
+                Scene.GroundEffect(i, (ActionId)AkhRhai, _puddles[i], duration: 3.1f);
         }
 
         private void HitAkhRhai()
         {
             var snapshot = PartySnapshot.Capture(Scene.Party);
             for (var i = 0; i < _puddles.Count; i++)
-                Scene.GroundEffect(i, (ActionId)AkhRhaiHit, _puddles[i], snapshot.InArea(AkhRhaiArea, _puddles[i]).Select(member => member.Actor), 0.3f);
+                // 用另外 8 個施放者（同記錄檔），才不會中斷 0x9D2D 的演出。
+                Scene.GroundEffect(AkhRhaiHitHelper + i, (ActionId)AkhRhaiHit, _puddles[i], snapshot.InArea(AkhRhaiArea, _puddles[i]).Select(member => member.Actor), 0.6f);
 
             // 每一下都算：第一下易傷＋傷害降低，0.58 秒後的下一下還在圈裡就陣亡（易傷 1.956 秒）。
             var hitSlots = _puddles.SelectMany(puddle => snapshot.InArea(AkhRhaiArea, puddle).Select(member => member.Slot)).Distinct().ToArray();

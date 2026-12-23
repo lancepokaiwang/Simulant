@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Numerics;
 
 namespace Simulant.Content.U7a.Data
 {
@@ -11,6 +12,40 @@ namespace Simulant.Content.U7a.Data
     /// </summary>
     internal static class DarklitData
     {
+        // ── 天光輪迴的站位（繁中服分支，2026-12-23，使用者指定）──都是相對場中的位移，x 往東、y 往南。
+        /// <summary>
+        /// 天光輪迴出現前的站位：從場中看向希瓦，隊伍在右手邊的斜點標點、MT 在左手邊的斜點標點（讓近戰打得到身位）。
+        /// 〔記錄檔〕絕伊甸 2026-12-23：希瓦在北，隊伍七人在 (107, 93)、MT 在 (93.4, 92.9)。〔FF Logs〕9 場有 7 場的圓圈也落在希瓦兩側的 (±7, ±7)。
+        /// 希瓦在南時的左右〔推論〕：記錄檔只有北側一次，照同一個視角旋轉。
+        /// </summary>
+        internal static Vector2 AkhRhaiStack(bool shivaSouth, bool mainTank)
+        {
+            var y = shivaSouth ? 7 : -7;
+            var x = shivaSouth ? -7 : 7;
+            return new Vector2(mainTank ? -x : x, y);
+        }
+
+        /// <summary>圓圈出現後離開的位置。〔記錄檔〕同一次：隊伍回場中，MT 沿著自己那一側走到對面的斜點 (93, 107.5)。</summary>
+        internal static Vector2 AkhRhaiEscape(bool shivaSouth, bool mainTank)
+        {
+            if (!mainTank)
+                return Vector2.Zero;
+            var stack = AkhRhaiStack(shivaSouth, true);
+            return new Vector2(stack.X, -stack.Y);
+        }
+
+        // ── 光之束縛與真夜舞蹈（繁中服分支，2026-12-23）──秒數是 P4-1 自己的時間軸。
+        internal const double TetherAt = 12.76;
+        /// <summary>〔FF Logs〕光之束縛附加到移除，9 場都是 14.0 秒（原本 27.3 秒才解除，晚約 0.5 秒）。</summary>
+        internal const float TetherSeconds = 14;
+        internal const double TetherEndsAt = TetherAt + TetherSeconds;
+
+        /// <summary>
+        /// 引導真夜舞蹈（最遠）的坦克位置：安全側的正東或正西 18 米。〔FF Logs〕9 場有 8 場在正東或正西 15～19 米。
+        /// 原本是 (±15, 11)；其他人改成等連線消失才集合後，那裡可能不比北側的隊員遠。
+        /// </summary>
+        internal static Vector2 FarBait(bool rightSafe) => new Vector2(rightSafe ? 18 : -18, 0);
+
         /// <summary>
         /// 兩個暗水同在北排或同在南排時，無線水和另一排同側（同為西或同為東）的無線隊友交換。
         /// baiters（無線四人）與 soakers（踩塔四人）都依左上、右上、左下、右下排列；

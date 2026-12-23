@@ -1,4 +1,5 @@
 using Simulant.Content.U7a.Data;
+using System.Numerics;
 using Xunit;
 
 namespace Simulant.Tests
@@ -106,6 +107,52 @@ namespace Simulant.Tests
                 var result = DarklitData.ArrangeWaters(new[] { 4, 1 }, Soakers, Baiters, true, self: 1, random: new System.Random(seed));
                 Assert.Equal(1, result[1]);
                 Assert.Contains(result[0], new[] { 2, 0 });
+            }
+        }
+
+        [Theory]
+        [InlineData(false, 7, -7, -7, -7)] // 希瓦在 A：隊伍 1 標點、MT 4 標點〔記錄檔〕
+        [InlineData(true, -7, 7, 7, 7)]    // 希瓦在 C：隊伍 3 標點、MT 2 標點
+        public void Party_and_main_tank_stand_on_the_two_markers_beside_Shiva(bool south, float px, float py, float mx, float my)
+        {
+            Assert.Equal(new Vector2(px, py), DarklitData.AkhRhaiStack(south, false));
+            Assert.Equal(new Vector2(mx, my), DarklitData.AkhRhaiStack(south, true));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Escapes_leave_both_groups_of_puddles(bool south)
+        {
+            // 圓圈半徑 4 米；站位散布最多 0.8 米、離開位置散布最多 1.5 米。
+            foreach (var tank in new[] { false, true })
+                foreach (var puddleTank in new[] { false, true })
+                    Assert.True(Vector2.Distance(DarklitData.AkhRhaiEscape(south, tank), DarklitData.AkhRhaiStack(south, puddleTank)) > 4 + 0.8f + 1.5f);
+        }
+
+        [Fact]
+        public void Tether_ends_before_the_first_dance()
+        {
+            // 〔FF Logs〕9 場的光之束縛都是 14.0 秒；真夜舞蹈（最遠）在 27.78 秒。
+            Assert.Equal(26.76, DarklitData.TetherEndsAt, 2);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Far_bait_stays_farthest_while_the_others_wait_at_the_stacks(bool rightSafe)
+        {
+            // 暗之巫女由 (0, 5) 跳向碎靈一擊的目標，停在目標前；其他人還在南北兩處分攤的位置（最外側）。
+            var side = rightSafe ? 1 : -1;
+            var others = new[] { new Vector2(2.5f * side, 11), new Vector2(4.5f * side, 9), new Vector2(1 * side, -9), new Vector2(5 * side, -8) };
+            var origin = new Vector2(0, 5);
+            foreach (var target in new[] { new Vector2(8.2f, 3.4f), new Vector2(-8.2f, 3.4f), new Vector2(8.2f, -3.4f), new Vector2(-8.2f, -3.4f),
+                new Vector2(3.4f, 8.2f), new Vector2(-3.4f, 8.2f), new Vector2(3.4f, -7.1f), new Vector2(-3.4f, -7.1f) })
+            {
+                var toTarget = target - origin;
+                var boss = origin + toTarget * System.Math.Max(0, 1 - 5 / toTarget.Length());
+                var tank = Vector2.Distance(boss, DarklitData.FarBait(rightSafe));
+                Assert.All(others, other => Assert.True(tank > Vector2.Distance(boss, other) + 0.45f, $"{target}: {tank}"));
             }
         }
 

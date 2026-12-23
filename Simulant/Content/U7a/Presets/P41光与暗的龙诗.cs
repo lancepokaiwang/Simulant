@@ -203,7 +203,7 @@ namespace Simulant.Content.U7a.Presets
                 Scene.PlayMapEffect(0x2B, 8);
             }, "雙塔場地預兆結束");
             timeline.At(8.13, () => Scene.Shiva.Cast(ActionId.光之波动_双塔读条, target: Scene.Shiva, castTime: 7.7f), "光之波動讀條與雙塔預兆");
-            timeline.At(12.76, () => Tethers(111), "轉為無盡光之束縛");
+            timeline.At(DarklitData.TetherAt, () => Tethers(111), "轉為無盡光之束縛");
             timeline.At(16.2, ResolveTowers, "南北雙人塔判定");
             timeline.At(16.2, () => Scene.Oracle.Cast(ActionId.碎灵一击_读条, executeOnFinish: false), "碎靈一擊讀條");
             timeline.At(17.04, ResolveProteans, "四近點光之波動判定");
@@ -223,7 +223,8 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(20.55, () =>
             {
                 var safeDistance = Scene.Crystal.HitboxRadius + GameDataService.Instance.GetSheet<Lumina.Excel.Sheets.Action>().GetRow((uint)ActionId.黑暗狂水_分摊).EffectRange;
-                MoveAll(slot => Stack(slot, Scene.Crystal.Pos, safeDistance), 23.55, 24.3, true);
+                // 繁中服分支（2026-12-23，使用者指定）：分攤後留在原地，連線消失才集合（原本 24.3 秒就放開）。引導最遠死刑的坦克 24.35 秒先離開。
+                MoveAll(slot => Stack(slot, Scene.Crystal.Pos, safeDistance), 23.55, DarklitData.TetherEndsAt + 0.1, true);
             }, "穿到安全半場，南北四人分攤");
             timeline.At(22.35, () => Scene.Oracle.Cast(ActionId.真夜舞蹈_读条, castTime: 4.7f, executeOnFinish: false), "真夜舞蹈讀條");
             timeline.At(24.12, () =>
@@ -239,13 +240,14 @@ namespace Simulant.Content.U7a.Presets
                 wing.Visual = result => Scene.Shiva.ExecuteActionEffect(WingAction, Scene.Shiva, πf, result.HitActors);
                 Scene.Run(wing);
             }, "半場刀判定");
-            timeline.At(24.35, () => MoveAll(FirstBait, 27.25, 27.9, true), "指定坦克引導最遠死刑");
+            timeline.At(24.35, () => Move(FirstTank, FirstBait(FirstTank), 27.25, 27.9, true), "指定坦克引導最遠死刑");
             timeline.At(26.3, () =>
             {
                 if (NeedsInvulnerability && IsSimulated(FirstTank))
                     Scene.Party[FirstTank].UseInvulnerability();
             }, "假坦克開啟本職業無敵");
-            timeline.At(27.3, () =>
+            // 繁中服分支（2026-12-23）：連線原本和過量光一起在 27.3 秒解除，改照紀錄的 14 秒；其他人這時才到場中集合。
+            timeline.At(DarklitData.TetherEndsAt, () =>
             {
                 foreach (var slot in Cycle)
                 {
@@ -253,8 +255,14 @@ namespace Simulant.Content.U7a.Presets
                     ClearStatus(slot, StatusId.光之束缚);
                 }
                 for (var slot = 0; slot < 8; slot++)
+                    if (slot != FirstTank)
+                        Move(slot, FirstBait(slot), 28.6, 29, true);
+            }, "光之束縛解除，其他人到場中集合");
+            timeline.At(27.3, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
                     ClearStatus(slot, StatusId.过量光);
-            }, "光之鎖解除");
+            }, "過量光解除");
             timeline.At(27.27, () => Scene.Oracle.ExecuteActionEffect(ActionId.真夜舞蹈_读条, Scene.Oracle), "真夜舞蹈讀條結束演出");
             timeline.At(27.78, () => ResolveDance(false), "真夜舞蹈最遠死刑");
             timeline.At(31.02, () => ResolveDance(true), "真夜舞蹈最近死刑");
@@ -287,7 +295,7 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Party[slot].CancelTether();
                 if (id == 111)
                     ClearStatus(slot, StatusId.光之锁);
-                Status(slot, id == 110 ? StatusId.光之锁 : StatusId.光之束缚, id == 110 ? 7 : 14.6f);
+                Status(slot, id == 110 ? StatusId.光之锁 : StatusId.光之束缚, id == 110 ? 7 : DarklitData.TetherSeconds);
                 Scene.Party[slot].TetherTo(Scene.Party[Cycle[(index + 1) % 4]], id);
             }
         }
@@ -516,7 +524,7 @@ namespace Simulant.Content.U7a.Presets
                 (RightSafe ? 15 : -15).Deg(), targeted ? 0.95f : 1, (targeted ? 5 : 13).Deg());
         }
         internal SimPosition FirstBait(int slot) => SimPosition.Ellipse(Center +
-            (slot == FirstTank ? new Vector2(RightSafe ? 15 : -15, 11) : new Vector2(RightSafe ? 2 : -2, 0)), 0.45f);
+            (slot == FirstTank ? DarklitData.FarBait(RightSafe) : new Vector2(RightSafe ? 2 : -2, 0)), 0.45f);
         internal SimPosition SecondBait(int slot, Vector2 landing) => SimPosition.Ellipse(
             slot == SecondTank ? landing + Vector2.Normalize(Center - landing) * 1.5f : Center, slot == SecondTank ? 0.3f : 1.1f);
     }

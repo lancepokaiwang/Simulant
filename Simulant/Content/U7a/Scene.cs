@@ -91,9 +91,10 @@ namespace Simulant.Content.U7a
         internal const byte LightShivaModelAttributes = 0xFC;
         // 繁中服分支（2026-12-16）：P4 希瓦·米特隆的兩種外觀〔遊戲資料〕。BNpcBase 17833 本來的模型是 4375（同 LightShivaModel，白衣），
         // 變身表 Transformation 547 → ModelChara 4376（龍的型態，原作者 P4 各段生成時直接用的模型）。
-        // 〔FF Logs 9 場〕賦形開始讀條後 9.08～9.12 秒，冰巫女得到武器狀態（2273，變身狀態）；參數是 547 為〔推論〕（紀錄沒有參數）。
+        // 〔FF Logs 9 場〕賦形開始讀條後 9.08～9.12 秒，冰巫女得到武器狀態（2273，變身狀態）；參數 547、模型狀態 4 見〔記錄檔〕絕伊甸 2026-12-23。
         internal const ushort ArmoredShivaModel = 4376;
         internal const ushort ArmoredShivaTransformation = 547;
+        internal const byte ArmoredShivaModelState = 4;
         internal const uint RyneNameId = 9347;
         internal const uint GaiaNameId = 9326;
 
@@ -487,10 +488,14 @@ namespace Simulant.Content.U7a
         /// 繁中服分支（2026-12-16）：P4 希瓦·米特隆從白衣變成龍的型態。做法同原作者 P2 的 SwapArmor（GainEffect 與武器狀態，
         /// 參數是變身表的列）；P2 那邊另外改的模型屬性與姿態是光之形態專用的，這裡不改〔推論〕。
         /// </summary>
-        internal void ArmorShiva()
+        internal void ArmorShiva(bool animate = true)
         {
             if (Shiva == null || !Shiva.IsActive)
                 return;
+            // 繁中服分支（2026-12-23）：〔記錄檔〕變身當下伺服器先送 SetModelState 4，再給武器狀態 547。原本漏了這個，變身動畫沒有播（使用者回報）。
+            // 重播從變身之後接續時（animate: false）不送，直接是變身後的樣子。
+            if (animate)
+                Shiva.SetModelState(ArmoredShivaModelState);
             Shiva.ActorControl(ActorControlCategory.GainEffect, (uint)StatusId.武器状态, ArmoredShivaTransformation);
             Shiva.SetStatus(StatusId.武器状态, 0, ArmoredShivaTransformation);
         }
