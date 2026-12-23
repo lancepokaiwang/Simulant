@@ -510,6 +510,38 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Hide_rows_stay_inside_the_fence_when_the_cruise_chaser_is_pulled_north()
+        {
+            // 〔使用者日誌 2026-12-22〕練習者挑釁巡航驅逐者，把牠拉到冰牢東北方；直排放不下，ST 被送到 (80.28,109.00) 踩電網。
+            var cc = V(92.21f, 90.26f);
+            var prison = V(86.0f, 100.0f);
+            var rows = HideRows(cc, prison, out _);
+            Assert.Equal(4, rows.Length);
+            Assert.All(rows, row => Assert.True(Vector2.Distance(row, Center) <= 18.51f, $"{row} 出界"));
+            Assert.All(rows, row => Assert.True(Shadowed(cc, prison, PrisonRadius, row), $"{row} 不在冰牢後面"));
+            for (var a = 0; a < 4; a++)
+                for (var b = a + 1; b < 4; b++)
+                    Assert.True(Vector2.Distance(rows[a], rows[b]) >= NisiClearance, $"{rows[a]} 與 {rows[b]} 太近");
+        }
+
+        [Fact]
+        public void Hide_rows_never_leave_the_fence_wherever_the_cruise_chaser_is()
+        {
+            foreach (var prison in new[] { V(86, 100), V(85.2f, 99), V(87, 101), V(83, 104), V(100, 85) })
+                for (var x = 82; x <= 118; x += 2)
+                    for (var y = 82; y <= 118; y += 2)
+                    {
+                        var cc = V(x, y);
+                        if (Vector2.Distance(cc, Center) > 19)
+                            continue;
+                        var rows = HideRows(cc, prison, out var inward);
+                        Assert.Equal(4, rows.Length);
+                        Assert.True(Math.Abs(inward.Length() - 1) < 0.01f, $"{cc} {prison} {inward}");
+                        Assert.All(rows, row => Assert.True(Vector2.Distance(row, Center) <= 18.51f, $"巡航驅逐者 {cc}、冰牢 {prison}：{row} 出界"));
+                    }
+        }
+
+        [Fact]
         public void Apocalypse_range_is_consistent_with_the_log()
         {
             // 〔記錄檔〕第 6 次：殘暴正義號 (115.65,101.88)，面向 −1.52；+159.8～164.1 的位置 0 人命中。

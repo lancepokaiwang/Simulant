@@ -1202,7 +1202,7 @@ namespace Simulant.Content.U5a.Data
 
         /// <summary>
         /// 躲螺旋槳強風的四排位置〔自訂〕：沿巡航驅逐者經過冰牢的方向排在冰牢後面，同一排是同一字母的坦補與 DPS（互相傳非判決）。
-        /// 排的方向在冰牢遮蔽範圍內往場地中心轉，讓四排都在場地半徑 17 米內。回傳各排中心與指向場地中心那一側的單位向量。
+        /// 排的方向在冰牢遮蔽範圍內往場地中心轉，讓四排都在場地半徑 17 米內；直排放不下時改用 HideCluster 的四個點，任何情況都不排到電網外。回傳各排中心與指向場地中心那一側的單位向量。
         /// </summary>
         internal static Vector2[] HideRows(Vector2 cruiseChaser, Vector2 prison, out Vector2 inward)
         {
@@ -1269,14 +1269,63 @@ namespace Simulant.Content.U5a.Data
             }
             if (rows == null)
             {
+                // 繁中服分支（使用者日誌 2026-12-22）：練習者把巡航驅逐者拉到冰牢東北方時，冰牢後方到電網只剩 3 米多，直排放不下。
+                // 原本照樣往外排，把 ST 送進電網。改在陰影裡找彼此分開的四點；連四點都找不到時，至少留在電網內。
                 var forward = Forward(baseHeading);
-                rows = Enumerable.Range(0, 4).Select(k => cruiseChaser + forward * (distance + PrisonRadius + 0.6f + 2.4f * k)).ToArray();
                 chosenInward = new Vector2(-forward.Y, forward.X);
-                if (Vector2.Dot(chosenInward, Center - rows[1]) < 0)
+                if (Vector2.Dot(chosenInward, Center - prison) < 0)
                     chosenInward = -chosenInward;
+                rows = HideCluster(cruiseChaser, prison, forward, chosenInward)
+                    ?? Enumerable.Range(0, 4).Select(k => InArena(prison + forward * (PrisonRadius + 0.6f + 2.4f * k))).ToArray();
             }
             inward = chosenInward;
             return rows;
+        }
+
+        /// <summary>
+        /// 直排放不下時的四個躲藏點〔自訂〕：在冰牢的陰影與電網內的格點裡，選彼此最近距離最大的四點。
+        /// 依離冰牢的遠近排列（和直排相同）；可用的點不到四個時回傳 null。
+        /// </summary>
+        private static Vector2[] HideCluster(Vector2 cruiseChaser, Vector2 prison, Vector2 forward, Vector2 inward)
+        {
+            const float step = 0.75f, margin = 0.4f;
+            var points = new List<Vector2>();
+            for (var depth = PrisonRadius + 0.4f; depth <= PrisonRadius + 8; depth += step)
+                for (var k = -6; k <= 6; k++)
+                {
+                    var point = prison + forward * depth + inward * (k * step);
+                    if (Vector2.Distance(point, Center) <= PlanArena
+                        && Shadowed(cruiseChaser, prison, PrisonRadius - margin, point))
+                        points.Add(point);
+                }
+            if (points.Count < 4)
+                return null;
+
+            Vector2[] best = null;
+            var widest = 0f;
+            for (var a = 0; a < points.Count; a++)
+                for (var b = a + 1; b < points.Count; b++)
+                {
+                    var ab = Vector2.DistanceSquared(points[a], points[b]);
+                    if (ab <= widest)
+                        continue;
+                    for (var c = b + 1; c < points.Count; c++)
+                    {
+                        var abc = Math.Min(ab, Math.Min(Vector2.DistanceSquared(points[a], points[c]), Vector2.DistanceSquared(points[b], points[c])));
+                        if (abc <= widest)
+                            continue;
+                        for (var d = c + 1; d < points.Count; d++)
+                        {
+                            var all = Math.Min(abc, Math.Min(Vector2.DistanceSquared(points[a], points[d]),
+                                Math.Min(Vector2.DistanceSquared(points[b], points[d]), Vector2.DistanceSquared(points[c], points[d]))));
+                            if (all <= widest)
+                                continue;
+                            widest = all;
+                            best = new[] { points[a], points[b], points[c], points[d] };
+                        }
+                    }
+                }
+            return best;
         }
 
         /// <summary>相同字母在同一點交接，不分內外兩列。</summary>
