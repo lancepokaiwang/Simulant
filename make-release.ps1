@@ -125,8 +125,12 @@ try {
     if ($guideExit -ne 0 -or -not (Test-Path -LiteralPath $guidePdf)) { throw ('產生入門指南 PDF 失敗，結束碼 ' + $guideExit + '（原因見上方輸出）。') }
 
     $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
+    # build 號直接從成品讀（TcBuild.Build），和外掛介面顯示的一致。用位元組載入，不會鎖住檔案。
+    $tcBuild = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($dll)).GetType('Simulant.Core.TcBuild', $true)
+    $build = $tcBuild.GetProperty('Build', [Reflection.BindingFlags]'Static, NonPublic').GetValue($null, $null)
+    Write-Output ('build 號：' + $build)
     $info = @(
-        ('仿生石（Simulant）繁中版 ' + $label),
+        ('仿生石（Simulant）繁中版 ' + $label + ' ' + $build),
         ('基於原版：' + $upstream),
         ('對應提交：' + $commit + $dirty),
         ('建置時間：' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')),

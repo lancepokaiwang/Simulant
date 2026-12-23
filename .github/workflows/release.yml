@@ -40,6 +40,8 @@ jobs:
         uses: actions/checkout@v6
         with:
           submodules: true
+          # build 號是提交數，要有完整歷史才算得出來。
+          fetch-depth: 0
 
       - name: 讀取版本編號，決定要不要發布
         id: plan

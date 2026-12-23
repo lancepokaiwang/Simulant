@@ -35,7 +35,7 @@ namespace Simulant.UI
         {
             InitializeComponent();
             // 繁中服分支：在標題旁顯示繁中版編號，方便分辨載入的是不是繁中版。
-            lblBrandEnglish.Text = "SIMULANT · 繁中版 " + TcBuild.Label(typeof(SimulantUI).Assembly.GetName().Version);
+            lblBrandEnglish.Text = "SIMULANT · 繁中版 " + TcBuild.Label(typeof(SimulantUI).Assembly.GetName().Version) + " " + TcBuild.Build;
             // 繁中服分支：精簡主視窗的按鈕（見 SimulantUI.Compact.cs）。
             ApplyCompactLayout();
             // 繁中服分支新增：執行日誌摺起來時調整上下分隔位置（見 SimulantUI.LogCollapse.cs）。

@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Reflection;
 
 namespace Simulant.Core
 {
@@ -25,7 +27,31 @@ namespace Simulant.Core
             return numbers + "-tc." + Revision;
         }
 
-        /// <summary>顯示在介面與日誌的完整說明，例如「繁中版 0.5.0-tc.2（基於原版 0.5.0.0）」。</summary>
-        internal static string Describe(Version upstream) => "繁中版 " + Label(upstream) + "（基於原版 " + upstream + "）";
+        /// <summary>
+        /// 這份外掛的 build 號，例如「build 1018」。號碼是建置時的 git 提交數，由 Simulant.csproj 的 ResolveTcBuild 寫進組件。
+        /// 發布標籤與更新紀錄用 <see cref="Label"/> 比對，不含 build 號。
+        /// </summary>
+        internal static string Build { get; } = FormatBuild(Metadata("TcBuildNumber"), Metadata("TcBuildStamp"));
+
+        private static readonly string BuildWithCommit = AppendCommit(Build, Metadata("TcBuildCommit"));
+
+        /// <summary>「build 提交數」；建置時有未提交的修改就加上「+月日-時分」。沒有提交數時是「build 不明」。</summary>
+        internal static string FormatBuild(string number, string stamp)
+        {
+            if (string.IsNullOrEmpty(number))
+                return "build 不明";
+            return "build " + number + (string.IsNullOrEmpty(stamp) ? string.Empty : "+" + stamp);
+        }
+
+        /// <summary>加上提交代碼。不同分支的提交數可能相同，要靠代碼區分。</summary>
+        internal static string AppendCommit(string build, string commit)
+            => string.IsNullOrEmpty(commit) ? build : build + "，" + commit;
+
+        /// <summary>顯示在介面與日誌的完整說明，例如「繁中版 0.5.0-tc.2 build 1018，9b8dd3f（基於原版 0.5.0.0）」。</summary>
+        internal static string Describe(Version upstream)
+            => "繁中版 " + Label(upstream) + " " + BuildWithCommit + "（基於原版 " + upstream + "）";
+
+        private static string Metadata(string key) => typeof(TcBuild).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(item => item.Key == key)?.Value;
     }
 }

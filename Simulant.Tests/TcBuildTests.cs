@@ -27,6 +27,32 @@ namespace Simulant.Tests
             Assert.StartsWith("繁中版", text);
         }
 
+        [Theory]
+        [InlineData("1018", null, "build 1018")]
+        [InlineData("1018", "1222-1435", "build 1018+1222-1435")]
+        [InlineData(null, null, "build 不明")]
+        [InlineData("", "1222-1435", "build 不明")]
+        public void FormatBuild_shows_the_commit_count_and_the_time_of_uncommitted_builds(string number, string stamp, string expected)
+        {
+            Assert.Equal(expected, TcBuild.FormatBuild(number, stamp));
+        }
+
+        [Theory]
+        [InlineData("9b8dd3f", "build 1018，9b8dd3f")]
+        [InlineData(null, "build 1018")]
+        public void AppendCommit_adds_the_commit_when_known(string commit, string expected)
+        {
+            Assert.Equal(expected, TcBuild.AppendCommit("build 1018", commit));
+        }
+
+        [Fact]
+        public void Describe_includes_the_build_but_the_release_label_does_not()
+        {
+            var version = new Version(0, 5, 0, 0);
+            Assert.Contains(TcBuild.Label(version) + " " + TcBuild.Build, TcBuild.Describe(version));
+            Assert.DoesNotContain("build", TcBuild.Label(version));
+        }
+
         [Fact]
         public void Label_rejects_a_missing_version()
         {

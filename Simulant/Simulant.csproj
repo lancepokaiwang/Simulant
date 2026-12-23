@@ -232,6 +232,44 @@
 		<EmbeddedResource Include="..\Lumina.ACT\Licenses\*" Link="Resources\Licenses\%(Filename)%(Extension)" LogicalName="Simulant.Licenses.%(Filename)%(Extension)" />
 	</ItemGroup>
 
+	<!--
+		繁中服分支新增（build 號）：編譯時把 git 提交數、提交代碼寫成組件中繼資料，由 Core/TcBuild.cs 讀出來顯示。
+		只看會編進外掛的檔案：有未提交的修改（含新檔案）時另外寫建置時間，同一個提交上的不同建置才分得出來。
+		找不到 git，或是淺層複製（算不出提交數）時不寫號碼，外掛顯示「build 不明」，不影響編譯。
+	-->
+	<Target Name="ResolveTcBuild" BeforeTargets="GetAssemblyAttributes" Condition="'$(DesignTimeBuild)' != 'true'">
+		<Exec Command="git rev-parse --is-shallow-repository 2&gt;nul" WorkingDirectory="$(MSBuildProjectDirectory)\.." ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+			<Output TaskParameter="ConsoleOutput" PropertyName="_TcShallow" />
+		</Exec>
+		<Exec Command="git rev-list --count HEAD 2&gt;nul" WorkingDirectory="$(MSBuildProjectDirectory)\.." ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" Condition="'$(_TcShallow)' == 'false'">
+			<Output TaskParameter="ConsoleOutput" PropertyName="_TcBuildNumber" />
+		</Exec>
+		<Exec Command="git rev-parse --short=7 HEAD 2&gt;nul" WorkingDirectory="$(MSBuildProjectDirectory)\.." ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" Condition="'$(_TcShallow)' != ''">
+			<Output TaskParameter="ConsoleOutput" PropertyName="_TcBuildCommit" />
+		</Exec>
+		<!-- docs/*.md 含更新紀錄，會內嵌進外掛。 -->
+		<Exec Command="git status --porcelain -- Simulant Lumina.ACT &quot;:(glob)docs/*.md&quot; 2&gt;nul" WorkingDirectory="$(MSBuildProjectDirectory)\.." ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" Condition="'$(_TcShallow)' != ''">
+			<Output TaskParameter="ConsoleOutput" PropertyName="_TcBuildChanges" />
+		</Exec>
+		<PropertyGroup>
+			<_TcBuildStamp Condition="'$(_TcBuildChanges)' != ''">$([System.DateTime]::Now.ToString('MMdd-HHmm'))</_TcBuildStamp>
+		</PropertyGroup>
+		<ItemGroup>
+			<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(_TcBuildNumber)' != ''">
+				<_Parameter1>TcBuildNumber</_Parameter1>
+				<_Parameter2>$(_TcBuildNumber)</_Parameter2>
+			</AssemblyAttribute>
+			<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(_TcBuildCommit)' != ''">
+				<_Parameter1>TcBuildCommit</_Parameter1>
+				<_Parameter2>$(_TcBuildCommit)</_Parameter2>
+			</AssemblyAttribute>
+			<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(_TcBuildStamp)' != ''">
+				<_Parameter1>TcBuildStamp</_Parameter1>
+				<_Parameter2>$(_TcBuildStamp)</_Parameter2>
+			</AssemblyAttribute>
+		</ItemGroup>
+	</Target>
+
 	<!-- 发布包含插件本体和当前版本号。 -->
 	<Target Name="CollectPluginPublishFiles" AfterTargets="ComputeFilesToPublish">
 		<WriteLinesToFile File="$(IntermediateOutputPath)version.txt" Lines="$(Version)" Overwrite="true" WriteOnlyWhenDifferent="true" />
