@@ -411,15 +411,55 @@ namespace Simulant.Content.U7a.Presets
             _iceVeil.ActorSetPos(new Vector3(Center, 0), 0);
         }
 
+        // 外層的冰：和場效 0x18 同一個冰塊特效〔遊戲資料〕，原尺寸約高 7 米，只蓋到冰巫女下半身，所以放大到蓋住全身〔自訂〕。
+        private const string OuterIcePath = "bg/ex3/01_nvt_n4/common/vfx/eff/b3561ice01_y1.avfx";
+        private static readonly Vector3 OuterIceScale = new Vector3(1.4f, 1.4f, 2.2f);
+        private readonly object _outerIce = new object();
+
         /// <summary>
         /// 擊退的同時冰巫女整個人被冰塊包住，到蓋婭第一次搥冰為止〔使用者說明，2026-12-23〕。
-        /// 〔記錄檔〕實戰她身上沒有「凍結」（1150），用哪個特效沒有資料；〔推論〕借用這個狀態自帶的冰封外觀（和玩家被凍住時相同）。
+        /// 〔記錄檔〕這一段沒有任何場效或狀態的紀錄，實戰用哪個特效沒有資料；〔推論〕用放大的 0x18 冰塊代替，
+        /// 再加上「凍結」（1150）讓她停住。單獨用 1150 只會讓她變色，沒有冰塊（使用者實測）。
         /// </summary>
         private void EncaseShiva()
         {
-            if (Scene.Shiva != null && Scene.Shiva.IsActive)
-                Scene.Shiva.SetStatus(Frozen, 0, 0, Scene.Shiva);
+            if (Scene.Shiva == null || !Scene.Shiva.IsActive)
+                return;
+            Scene.Shiva.SetStatus(Frozen, 0, 0, Scene.Shiva);
+            Diagnose(() =>
+            {
+                VfxManager.ShowScaledEffect(OuterIcePath, new Vector3(Center, 0), OuterIceScale, _outerIce);
+                _host.LogVerbose("[轉場診斷] 外層的冰：已生成。");
+            });
         }
+
+        // 碎冰的音效〔遊戲資料〕：0x18 的場景組帶的 scd。使用者實測場效有播、卻聽不到聲音（原因未明），所以另外直接播。
+        // 載體是蓋婭碎冰擊動作裡只有聲音、沒有畫面的特效檔。
+        private const string ShatterSoundPath = "bgcommon/sound/spot_wtr/spot_wtr_n4gw_b3561.scd";
+        private const string SoundCarrierPath = "vfx/monster/d1041/eff/d1041_sp_5_c3v.avfx";
+        // 音效約 6.6 秒，比本段結束晚，所以停止時不收，下一次播放前才收（共用同一個持有者）。
+        private static readonly object IceSound = new object();
+
+        private void PlayShatterSound()
+            => Diagnose(() =>
+            {
+                VfxManager.Remove(IceSound);
+                var carrier = Simulant.Game.Data.GameDataService.Instance.GetFile<Lumina.Data.FileResource>(SoundCarrierPath).Data;
+                var path = $"bgcommon/simulant/sound_{Guid.NewGuid():N}.avfx";
+                var resource = AvfxResourceInterop.Load(path, SoundEffectAvfx.Build(carrier, ShatterSoundPath));
+                try
+                {
+                    // 原生座標：Y 是高度。
+                    VfxManager.ShowStatic(path, resource, new Vector3(Center.X, 1, Center.Y), Quaternion.Identity, Vector3.One, IceSound);
+                }
+                finally
+                {
+                    resource.DecRef();
+                }
+                _host.LogVerbose("[轉場診斷] 碎冰音效：已播放。");
+            });
+
+        private void RemoveOuterIce() => Diagnose(() => VfxManager.Remove(_outerIce));
 
         /// <summary>
         /// 〔記錄檔〕26.11 秒：冰巫女加上狀態 2056（參數 0xAB），同一刻場中出現露出上半身的冰塊（場效 0x18，碎冰音效也在裡面）。
@@ -432,13 +472,16 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Shiva.RemoveStatus(Frozen);
                 Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0, TransitionData.ShivaFrozenStatusParam, Scene.Shiva);
             }
+            RemoveOuterIce();
+            PlayShatterSound();
             _iceBlockShown = true;
             PlayIceEffect(0x18, 0x2, 1, () => _iceBlockShown, "冰塊");
             Scheduler.ScheduleAfter(StageCheckAfter, () => Diagnose(CheckIceBlock), "檢查場中冰塊有沒有出現");
         }
 
         /// <summary>
-        /// 播放冰塊相關的場效，稍後讀回客戶端狀態，沒有真的播放時直接補播（碎冰的音效也在場效裡，沒播就沒有聲音）。
+        /// 播放冰塊相關的場效，稍後讀回客戶端狀態，讀不到播放紀錄時直接補播。
+        /// 0x18 出現的動畫只有 1 格，讀回時一定已經播完，所以每次都會補播；重播同一段不影響畫面。
         /// </summary>
         private void PlayIceEffect(uint slot, ushort play, ushort save, Func<bool> stillWanted, string name)
         {
@@ -475,7 +518,7 @@ namespace Simulant.Content.U7a.Presets
 
         // 繁中服分支（2026-12-23，使用者回報場中沒有大冰塊、蓋婭沒有搥冰的動作與音效）：送出的封包和記錄檔相同、客戶端也有檔案，
         // 離線查不出原因。所以送出後讀回客戶端的實際狀態寫進日誌（[轉場診斷]），確定沒播時才直接補播一次。
-        // 日誌確認（2026-12-23）：0x18 的封包送出後客戶端有記錄狀態、沒有播放，要直接補播；間隔縮短，畫面才跟得上。
+        // 日誌確認（2026-12-23）：送出後讀回狀態的間隔；0x18 讀不到播放紀錄是因為動畫只有 1 格，不是沒播（先前誤判）。
         private const double IceCheckAfter = 0.1;
         private const double StageCheckAfter = 0.5;
         private const ushort IcecrusherTimeline = 3205; // 〔遊戲資料〕碎冰擊的 AnimationEnd（mon_sp/[SKL_ID]/mon_sp005，7.2 秒）
@@ -1210,12 +1253,14 @@ namespace Simulant.Content.U7a.Presets
                 return;
             _iceBlockShown = false;
             Scene.IceShardsShown = true;
+            PlayShatterSound();
             PlayIceEffect(0x18, 0x8, 4, () => !_iceBlockShown, "冰塊收起");
             PlayIceEffect(0x19, 0x2, 1, () => Scene.IceShardsShown, "碎冰");
         }
 
         private void ClearIceEffects()
         {
+            RemoveOuterIce();
             if (_iceBlockShown)
                 Scene.PlayMapEffect(0x18, 0x8, 4);
             _iceBlockShown = false;

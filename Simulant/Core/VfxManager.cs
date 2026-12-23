@@ -41,6 +41,11 @@ namespace Simulant.Core
                 owner, color, duration, cancellation: cancellation);
         }
 
+        /// <summary>繁中服分支（2026-12-23）：以指定比例放一個固定位置的特效（位置與比例用 ACT 座標，Z 是高度），用 Remove(owner) 收起。</summary>
+        internal static void ShowScaledEffect(string path, Vector3 position, Vector3 scale, object owner)
+            => ShowStaticCore(path, new Vector3(position.X, position.Z, position.Y), Quaternion.Identity,
+                new Vector3(scale.X, scale.Z, scale.Y), owner, null);
+
         internal static void ShowGroundEffect(string path, Vector3 position, float heading, object owner)
         {
             var rotation = Quaternion.CreateFromYawPitchRoll(heading, 0, 0);

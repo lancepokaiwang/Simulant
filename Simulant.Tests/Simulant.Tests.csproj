@@ -28,6 +28,7 @@
 
 	<ItemGroup>
 		<Compile Include="..\Simulant\Core\PluginLog.cs" Link="Linked\PluginLog.cs" />
+		<Compile Include="..\Simulant\Core\Environment\SoundEffectAvfx.cs" Link="Linked\SoundEffectAvfx.cs" />
 		<Compile Include="..\Simulant\Simulation\QuickProgress.cs" Link="Linked\QuickProgress.cs" />
 		<Compile Include="..\Simulant\Core\Logging\LogFileFormat.cs" Link="Linked\LogFileFormat.cs" />
 		<Compile Include="..\Simulant\Core\Logging\NodeTraceFilter.cs" Link="Linked\NodeTraceFilter.cs" />
