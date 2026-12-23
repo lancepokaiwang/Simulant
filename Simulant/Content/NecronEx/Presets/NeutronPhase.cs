@@ -55,6 +55,8 @@ namespace Simulant.Content.NecronEx.Presets
         private const int BusterHelper = 7;
         private const double PollSeconds = 0.2;
         private readonly List<NeutronLine> _lines = new List<NeutronLine>();
+        /// <summary>讀條中的小圈，隊友走位時和直線一起避開（繁中服分支，2026-12-22）。</summary>
+        private readonly List<NeutronCircle> _circles = new List<NeutronCircle>();
         private readonly Vector2?[] _target = new Vector2?[8];
         private readonly Dictionary<int, SimActor> _adds = new Dictionary<int, SimActor>();
         /// <summary>每隻小觸手上一次由這裡指定的仇恨第一位；被挑釁走之後記為 -1，不再重抽。</summary>
@@ -87,6 +89,7 @@ namespace Simulant.Content.NecronEx.Presets
         {
             _waves = NeutronData.Layout(Random);
             _lines.Clear();
+            _circles.Clear();
             _adds.Clear();
             _assignedTop.Clear();
             _scripted.Clear();
@@ -145,7 +148,10 @@ namespace Simulant.Content.NecronEx.Presets
                     .At(start, () =>
                     {
                         for (var i = 0; i < adds.Length; i++)
+                        {
                             CastGround(i, ActionId.死之恐懼_小怪, adds[i].Position, NeutronData.CircleCastShown);
+                            _circles.Add(new NeutronCircle { Center = adds[i].Position, At = start + NeutronData.CircleDelay });
+                        }
                     }, $"第 {wave + 1} 波小圈讀條")
                     .At(start + NeutronData.CircleDelay, () => Run(adds.Select((add, i) => (SimCheck)Avoid($"第 {wave + 1} 波的小圈",
                         ActionId.死之恐懼_小怪, add.Position, i, ActionArea.Circle(NeutronData.CircleRadius),
@@ -460,7 +466,6 @@ namespace Simulant.Content.NecronEx.Presets
             });
         }
 
-        /// <summary>隊友平常站在固定的位置；有直線在讀條時，站在線上的人讓開（死刑的目標留在原地承受）。</summary>
         /// <summary>
         /// 讓隊友把目標切到小怪身上（會面向牠並做出攻擊動作）：選還活著、記錄檔中最早倒下的那一隻；沒有小怪時切回首領。
         /// 隊友實際造成的傷害是另外照記錄檔扣的（DrainAdds），和這裡的動作無關。
@@ -497,6 +502,7 @@ namespace Simulant.Content.NecronEx.Presets
             }
         }
 
+        /// <summary>隊友平常站在固定的位置；有直線或小圈在讀條時，站在範圍裡的人讓開（死刑的目標留在原地承受）。</summary>
         private void Direct()
         {
             UpdateFocus();
@@ -504,12 +510,13 @@ namespace Simulant.Content.NecronEx.Presets
             if (_finished && Now > NeutronData.EndsAt + 0.5)
                 return;
 
+            _circles.RemoveAll(circle => circle.At <= Now);
             for (var slot = 0; slot < Arena.Party.Count; slot++)
             {
                 if (!IsSimulated(slot) || !IsAlive(slot))
                     continue;
 
-                var destination = NeutronData.Dodge(slot, Arena.Party[slot].Pos, _target[slot], _lines, Now);
+                var destination = NeutronData.Dodge(slot, Arena.Party[slot].Pos, _target[slot], _lines, Now, _circles);
                 if (_target[slot].HasValue && Vector2.Distance(_target[slot].Value, destination) < 0.05f)
                     continue;
                 _target[slot] = destination;

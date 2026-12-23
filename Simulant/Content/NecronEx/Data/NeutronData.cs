@@ -17,6 +17,13 @@ namespace Simulant.Content.NecronEx.Data
         internal int BigTarget;
     }
 
+    /// <summary>讀條中的小圈（死之恐懼）。At 與直線用同一個零點（繁中服分支，2026-12-22）。</summary>
+    internal sealed class NeutronCircle
+    {
+        internal Vector2 Center;
+        internal double At;
+    }
+
     /// <summary>一條直線攻擊：起點、方向（0 朝南、π/2 朝東）、長度。寬度固定 6。</summary>
     internal struct NeutronLine
     {
@@ -281,19 +288,30 @@ namespace Simulant.Content.NecronEx.Data
             return new Vector2((float)(radius * Math.Sin(angle)), (float)(radius * Math.Cos(angle)));
         }).ToArray();
 
+        /// <summary>一個會在 At 結算的範圍，直線或小圈（繁中服分支，2026-12-22：原本只考慮直線，隊友會躲進小圈裡）。</summary>
+        private struct Threat
+        {
+            internal NeutronLine Line;
+            internal NeutronCircle Circle;
+            internal double At;
+
+            internal bool Contains(Vector2 position, float margin)
+                => Circle != null ? Vector2.Distance(position, Circle.Center) <= CircleRadius + margin : InLine(Line, position, margin);
+        }
+
         /// <summary>
-        /// 目前在 current 的人，先等 wait 秒再走向 to，會被幾條線打到。每條線結算時他可能在的位置依速度的上下限取一段，整段都要在線外。
+        /// 目前在 current 的人，先等 wait 秒再走向 to，會被幾個範圍打到。每個範圍結算時他可能在的位置依速度的上下限取一段，整段都要在範圍外。
         /// </summary>
-        private static int LinesHit(Vector2 current, Vector2 to, double wait, IReadOnlyList<NeutronLine> threats, double now)
+        private static int ThreatsHit(Vector2 current, Vector2 to, double wait, IReadOnlyList<Threat> threats, double now)
         {
             var distance = Vector2.Distance(current, to);
             var hit = 0;
-            foreach (var line in threats)
+            foreach (var threat in threats)
             {
-                var time = line.At - now;
+                var time = threat.At - now;
                 if (time <= wait + 0.05)
                 {
-                    if (InLine(line, current, PathMargin))
+                    if (threat.Contains(current, PathMargin))
                         hit++;
                     continue;
                 }
@@ -307,7 +325,7 @@ namespace Simulant.Content.NecronEx.Data
                     var travelled = (float)(low + (high - low) * step / 5);
                     var arrived = travelled >= distance - 0.01f;
                     var position = distance < 0.01f ? current : current + (to - current) / distance * travelled;
-                    inside = InLine(line, position, arrived ? SafetyMargin : PathMargin);
+                    inside = threat.Contains(position, arrived ? SafetyMargin : PathMargin);
                 }
                 if (inside)
                     hit++;
@@ -316,23 +334,25 @@ namespace Simulant.Content.NecronEx.Data
         }
 
         /// <summary>
-        /// 第 slot 位隊員現在要往哪裡走。current 為目前的位置，held 為上一次決定的目的地，now 與各條線的結算時間用同一個零點。
-        /// 沒有直線時回固定站位；原本的目的地或固定站位走得到又不會被打就維持；否則在附近找最近、不會被任何一條線打到的點，
-        /// 找不到立刻能走的就留在原地等最早的線結算（傳回目前的位置）。自己是死刑目標的那條線不躲。
+        /// 第 slot 位隊員現在要往哪裡走。current 為目前的位置，held 為上一次決定的目的地，now 與各條線、各個小圈的結算時間用同一個零點。
+        /// 沒有直線與小圈時回固定站位；原本的目的地或固定站位走得到又不會被打就維持；否則在附近找最近、不會被任何直線或小圈打到的點，
+        /// 找不到立刻能走的就留在原地等最早的範圍結算（傳回目前的位置）。自己是死刑目標的那條線不躲。
         /// </summary>
-        internal static Vector2 Dodge(int slot, Vector2 current, Vector2? held, IReadOnlyList<NeutronLine> lines, double now)
+        internal static Vector2 Dodge(int slot, Vector2 current, Vector2? held, IReadOnlyList<NeutronLine> lines, double now,
+            IReadOnlyList<NeutronCircle> circles = null)
         {
             var anchor = Anchors[slot];
-            var threats = lines.Where(line => line.Target != slot).ToArray();
+            var threats = lines.Where(line => line.Target != slot).Select(line => new Threat { Line = line, At = line.At })
+                .Concat((circles ?? Array.Empty<NeutronCircle>()).Select(circle => new Threat { Circle = circle, At = circle.At })).ToArray();
             if (threats.Length == 0)
                 return anchor;
-            if (held.HasValue && ArenaData.Contains(held.Value, 1) && LinesHit(current, held.Value, 0, threats, now) == 0)
+            if (held.HasValue && ArenaData.Contains(held.Value, 1) && ThreatsHit(current, held.Value, 0, threats, now) == 0)
                 return held.Value;
-            if (LinesHit(current, anchor, 0, threats, now) == 0)
+            if (ThreatsHit(current, anchor, 0, threats, now) == 0)
                 return anchor;
 
             var waits = new List<double> { 0 };
-            waits.AddRange(threats.Select(line => line.At - now + 0.15).Where(wait => wait > 0.15 && wait < 2.15).OrderBy(wait => wait));
+            waits.AddRange(threats.Select(threat => threat.At - now + 0.15).Where(wait => wait > 0.15 && wait < 2.15).OrderBy(wait => wait));
             var candidates = new List<Vector2> { current };
             candidates.AddRange(DodgeRing.Select(offset => current + offset));
             candidates.AddRange(Anchors);
@@ -350,7 +370,7 @@ namespace Simulant.Content.NecronEx.Data
                 var distance = Vector2.Distance(current, candidate);
                 foreach (var wait in waits)
                 {
-                    var hit = LinesHit(current, candidate, wait, threats, now);
+                    var hit = ThreatsHit(current, candidate, wait, threats, now);
                     if (found && (hit > bestHit || hit == bestHit && (wait > bestWait || wait == bestWait && distance >= bestDistance)))
                         continue;
                     found = true;

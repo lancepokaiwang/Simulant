@@ -19,23 +19,31 @@ namespace Simulant.Tests
             return distance <= length || distance < 1e-5f ? to : from + (to - from) / distance * length;
         }
 
-        /// <summary>傳回（被打到的人次，直線數）。allAlive 為 true 時小怪都活到計量槽全滿（依輸出扣血時最壞的情況）。</summary>
-        private static (int Hits, int Lines) Simulate(int seed, bool allAlive, int user)
+        /// <summary>傳回（被直線打到的人次，直線數，被小圈打到的人次，小圈數）。小怪配置每次重抽，小圈從讀條開始才知道位置。allAlive 為 true 時小怪都活到計量槽全滿（依輸出扣血時最壞的情況）。</summary>
+        private static (int Hits, int Lines, int CircleHits, int Circles) Simulate(int seed, bool allAlive, int user)
         {
             var random = new Random(seed);
             var end = allAlive ? NeutronData.GaugeFullAt : NeutronData.EndsAt;
-            var casts = new List<(double At, Vector2 Origin, bool Big, int Target)>();
-            for (var wave = 0; wave < NeutronData.Waves.Length; wave++)
+            var waves = NeutronData.Layout(random);
+            var circles = new List<NeutronCircle>();
+            var pending = waves.SelectMany((adds, wave) => adds.Select(add => new NeutronCircle
             {
-                for (var index = 0; index < NeutronData.Waves[wave].Length; index++)
+                Center = add.Position, At = NeutronData.WaveAt[wave] + NeutronData.CircleDelay
+            })).ToList();
+            var circleCount = pending.Count;
+            var circleHits = 0;
+            var casts = new List<(double At, Vector2 Origin, bool Big, int Target)>();
+            for (var wave = 0; wave < waves.Length; wave++)
+            {
+                for (var index = 0; index < waves[wave].Length; index++)
                 {
-                    var add = NeutronData.Waves[wave][index];
+                    var add = waves[wave][index];
                     var start = NeutronData.WaveAt[wave];
                     var dies = allAlive ? end : Math.Min(start + add.DiesAfter, NeutronData.EndsAt - 0.3);
                     if (add.Big)
                     {
                         if (start + NeutronData.BigCast < dies)
-                            casts.Add((start + NeutronData.BigCast, add.Position, true, NeutronData.InitialTopEnmity(wave, index)));
+                            casts.Add((start + NeutronData.BigCast, add.Position, true, NeutronData.InitialTopEnmity(wave, index, add)));
                         continue;
                     }
 
@@ -78,15 +86,28 @@ namespace Simulant.Tests
                     hits += Enumerable.Range(0, 8).Count(slot => slot != user && slot != line.Target && NeutronData.InLine(line, positions[slot]));
                 }
 
+                foreach (var circle in pending.Where(circle => circle.At - NeutronData.CircleDelay <= now).ToArray())
+                {
+                    pending.Remove(circle);
+                    circles.Add(circle);
+                }
+
+                foreach (var circle in circles.Where(circle => circle.At <= now).ToArray())
+                {
+                    circles.Remove(circle);
+                    circleHits += Enumerable.Range(0, 8).Count(slot => slot != user
+                        && Vector2.Distance(positions[slot], circle.Center) <= NeutronData.CircleRadius);
+                }
+
                 for (var slot = 0; slot < 8; slot++)
                 {
                     if (slot == user)
                         continue;
-                    held[slot] = NeutronData.Dodge(slot, positions[slot], held[slot], lines, now);
+                    held[slot] = NeutronData.Dodge(slot, positions[slot], held[slot], lines, now, circles);
                     positions[slot] = Step(positions[slot], held[slot].Value, (float)(4.6 + random.NextDouble() * 1.4) * 0.2f);
                 }
             }
-            return (hits, casts.Count);
+            return (hits, casts.Count, circleHits, circleCount);
         }
 
         [Theory]
@@ -94,19 +115,25 @@ namespace Simulant.Tests
         [InlineData(false, 4)]
         [InlineData(true, 0)]
         [InlineData(true, 4)]
-        public void Teammates_almost_never_stand_in_a_line_when_it_resolves(bool allAlive, int user)
+        public void Teammates_almost_never_stand_in_a_line_or_circle_when_it_resolves(bool allAlive, int user)
         {
             var hits = 0;
             var pairs = 0;
+            var circleHits = 0;
+            var circlePairs = 0;
             for (var seed = 0; seed < 60; seed++)
             {
                 var result = Simulate(seed, allAlive, user);
                 hits += result.Hits;
                 pairs += result.Lines * 7;
+                circleHits += result.CircleHits;
+                circlePairs += result.Circles * 7;
             }
 
             // 原本的走法在使用者實測的一場（十幾條線）就有 12 人次被打到。這裡要求低於千分之二。
             Assert.True(hits <= pairs * 0.002, $"{hits} 人次被打到（共 {pairs} 人次）");
+            // 〔使用者日誌 2026-12-22〕示範時 H2 躲直線躲進第 2 波小圈，第 3 波又有 MT、H1、D2 站在小圈裡：原本完全沒有考慮小圈。
+            Assert.True(circleHits <= circlePairs * 0.002, $"小圈 {circleHits} 人次（共 {circlePairs} 人次），直線 {hits} 人次（共 {pairs} 人次）");
         }
 
         [Fact]
@@ -114,6 +141,17 @@ namespace Simulant.Tests
         {
             for (var slot = 0; slot < 8; slot++)
                 Assert.Equal(NeutronData.Anchors[slot], NeutronData.Dodge(slot, new Vector2(90, 90), new Vector2(95, 95), new NeutronLine[0], 10));
+        }
+
+        [Fact]
+        public void Leaves_a_destination_that_is_about_to_be_hit_by_a_circle()
+        {
+            // 〔使用者日誌 2026-12-22〕第 2 波：H2 躲直線走到 (105.8,108.3)，小圈在 (106,108)。
+            var current = new Vector2(105.8f, 108.34f);
+            var circle = new NeutronCircle { Center = new Vector2(106, 108), At = 12.99 };
+            var line = new NeutronLine { Origin = new Vector2(111, 97), Heading = (float)(-Math.PI * 0.6), Length = 24, Target = -1, At = 12.2 };
+            var destination = NeutronData.Dodge(3, current, current, new[] { line }, 10, new[] { circle });
+            Assert.True(Vector2.Distance(destination, circle.Center) > NeutronData.CircleRadius, destination.ToString());
         }
 
         [Fact]
