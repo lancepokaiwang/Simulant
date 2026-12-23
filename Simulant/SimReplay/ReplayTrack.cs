@@ -48,6 +48,10 @@ namespace Simulant.SimReplay
 
         internal int PartySize => _party.Length;
 
+        /// <summary>一般模式的紀錄：練習者本人當時用延後判定延遲的位置判定，其他人用當下的位置。</summary>
+        internal static double JudgementTime(double now, int slot, int self, bool demo, double latency)
+            => slot == self && !demo ? now - latency : now;
+
         internal bool TryParty(int slot, double t, out TrackPoint point)
         {
             point = default(TrackPoint);

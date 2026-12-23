@@ -199,6 +199,7 @@ namespace Simulant.SimReplay
                     var entity = actor.Entity;
                     entity.ActorSetPos(point.Value.Position, point.Value.Heading);
                     _driven[slot] = actor;
+                    UseRecordedJudgement(slot, actor);
                     _sent[slot] = point.Value.Position;
                     if (!point.Value.Flag)
                         _run.ReplayRestoreDeath(slot);
@@ -274,6 +275,7 @@ namespace Simulant.SimReplay
                 {
                     // 新的角色（例如換階段重新生成）：從它目前的位置開始。
                     _driven[slot] = actor;
+                    UseRecordedJudgement(slot, actor);
                     _sent[slot] = null;
                 }
 
@@ -289,6 +291,12 @@ namespace Simulant.SimReplay
                 }
             }
         }
+
+        /// <summary>判定用紀錄裡這一刻的位置，不用畫面上還在追的位置（繁中服分支，2026-12-23）。已陣亡或還沒對上紀錄時照原本的。</summary>
+        private void UseRecordedJudgement(int slot, SimActor actor)
+            => actor.ReplayJudgement = () => !_ended && _playback.StartAligned && actor.Entity.Hp != 0 &&
+                _playback.Track.TryParty(slot, ReplayTrack.JudgementTime(_playback.RecordedNow, slot, _playback.Self, _playback.Demo, _playback.Latency), out var point)
+                ? point.Position : (Vector3?)null;
 
         private void MoveMember(int slot, SimActor actor, double t)
         {

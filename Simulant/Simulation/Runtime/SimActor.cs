@@ -270,9 +270,16 @@ namespace Simulant.Simulation.Runtime
         private SimScheduler _judgementClock;
         internal double JudgementAdvance { get; private set; }
 
+        /// <summary>
+        /// 繁中服分支（模擬重播，2026-12-23）：重播驅動提供的紀錄位置，沒有時回傳 null。畫面上的角色要平滑追上紀錄，會落後約 0.2 秒，
+        /// 拿來判定最遠、最近或範圍邊緣時會選到和當時不同的人（使用者回報：龍詩的最遠死刑在重播改打 ST、擊碎水晶）。
+        /// </summary>
+        internal Func<Vector3?> ReplayJudgement;
+        private Vector3? RecordedJudgement => ReplayDriven ? ReplayJudgement?.Invoke() : null;
+
         /// <summary>判定专用坐标；仅自身使用历史位置，移动和演出仍读取 Pos。</summary>
-        public Vector2 JudgementPosition => _judgementHistory?.At(_judgementClock.ElapsedSeconds - JudgementAdvance) ?? Pos;
-        public Vector3 JudgementPosition3D => _judgementHistory?.PositionAt(_judgementClock.ElapsedSeconds - JudgementAdvance) ?? Pos3D;
+        public Vector2 JudgementPosition => RecordedJudgement is Vector3 recorded ? new Vector2(recorded.X, recorded.Y) : _judgementHistory?.At(_judgementClock.ElapsedSeconds - JudgementAdvance) ?? Pos;
+        public Vector3 JudgementPosition3D => RecordedJudgement ?? _judgementHistory?.PositionAt(_judgementClock.ElapsedSeconds - JudgementAdvance) ?? Pos3D;
         public bool JudgementInvulnerable => _judgementHistory?.InvulnerabilityAt(_judgementClock.ElapsedSeconds - JudgementAdvance) ?? IsInvulnerable;
         public float JudgementHeading => _judgementHistory?.HeadingAt(_judgementClock.ElapsedSeconds - JudgementAdvance) ?? Heading;
 

@@ -30,6 +30,27 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Farthest_target_uses_recorded_positions_with_latency_only_for_the_player()
+        {
+            // 2026-12-23 回報的龍詩最遠死刑：練習者（0 號）往外走、隊友（1 號）往場中走，暗之巫女在 (102.3, 108.5)。
+            // 照紀錄的位置練習者最遠；延遲只扣練習者，示範模式不扣。
+            var track = new ReplayTrack(new[]
+            {
+                Frame(63.00, At(87.9f, 105.0f), At(98.56f, 92.79f)),
+                Frame(63.20, At(86.68f, 104.5f), At(98.54f, 92.79f)),
+                Frame(63.78, At(83.3f, 102.9f), At(98.23f, 95.45f))
+            }, null);
+            const double now = 63.78, latency = 0.58;
+            Assert.True(track.TryParty(0, ReplayTrack.JudgementTime(now, 0, 0, false, latency), out var self));
+            Assert.True(track.TryParty(1, ReplayTrack.JudgementTime(now, 1, 0, false, latency), out var other));
+            Assert.Equal(86.68f, self.Position.X, 2);
+            Assert.Equal(95.45f, other.Position.Y, 2);
+            var boss = new Vector3(102.3f, 108.5f, 0);
+            Assert.True(Vector3.Distance(self.Position, boss) > Vector3.Distance(other.Position, boss) + 2);
+            Assert.Equal(now, ReplayTrack.JudgementTime(now, 0, 0, true, latency));
+        }
+
+        [Fact]
         public void Legacy_input_is_sampled_at_judgement_time_not_display_time()
         {
             var track = new ReplayTrack(new[] { Frame(32, At(0, 0)), Frame(33, At(10, 0)) }, null);

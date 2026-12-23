@@ -95,6 +95,7 @@ namespace Simulant.Content.U7a
         internal const ushort ArmoredShivaModel = 4376;
         internal const ushort ArmoredShivaTransformation = 547;
         internal const byte ArmoredShivaModelState = 4;
+        internal const uint ArmoredShivaStance = 45;
         internal const uint RyneNameId = 9347;
         internal const uint GaiaNameId = 9326;
 
@@ -494,8 +495,13 @@ namespace Simulant.Content.U7a
                 return;
             // 繁中服分支（2026-12-23）：〔記錄檔〕變身當下伺服器先送 SetModelState 4，再給武器狀態 547。原本漏了這個，變身動畫沒有播（使用者回報）。
             // 重播從變身之後接續時（animate: false）不送，直接是變身後的樣子。
+            // StanceChange 45 啟動變身流程（動畫 4574 → 換模型 → 4562）〔遊戲資料：StanceChange 45 → Transformation 547〕，做法同原作者 P2 的 SwapArmor。
+            // ACT 記錄檔不收這種封包，所以記錄檔裡看不到；變身後 0.73 秒模型重新載入和這個流程相符〔推論〕。
             if (animate)
+            {
                 Shiva.SetModelState(ArmoredShivaModelState);
+                Shiva.ActorControl(ActorControlCategory.StanceChange, ArmoredShivaStance);
+            }
             Shiva.ActorControl(ActorControlCategory.GainEffect, (uint)StatusId.武器状态, ArmoredShivaTransformation);
             Shiva.SetStatus(StatusId.武器状态, 0, ArmoredShivaTransformation);
         }
