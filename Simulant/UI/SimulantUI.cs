@@ -234,6 +234,9 @@ namespace Simulant.UI
             var update = new ToolStripMenuItem("更新");
             update.DropDownItems.Add("檢查更新", null, async (_, __) => await _host.Updater.CheckAsync());
             update.DropDownItems.Add("安裝更新", null, async (_, __) => await _host.Updater.InstallAsync());
+            var reload = new ToolStripMenuItem("重新載入以完成更新", null, (_, __) => _host.ReloadAfterUpdate());
+            update.DropDownItems.Add(reload);
+            menu.Opening += (_, __) => reload.Visible = _host.Updater.ReloadPending;
             update.DropDownItems.Add("開啟發布頁面", null, (_, __) => _host.OpenReleasePage());
             // 繁中服分支（版本更新說明）：所有版本的更新內容。
             update.DropDownItems.Add("更新紀錄…", null, (_, __) => OpenChangelog());
@@ -295,6 +298,9 @@ namespace Simulant.UI
                 options.Show(position);
             };
         }
+
+        /// <summary>繁中服分支新增（更新功能）：正在模擬、重播或準備開始，不適合重新載入外掛。</summary>
+        internal bool IsPracticeBusy => _switchingTerritory || presetControl.IsPracticeBusy;
 
         internal void StopCurrentSession()
             => presetControl.StopCurrentSession();

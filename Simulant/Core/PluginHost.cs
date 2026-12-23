@@ -684,6 +684,50 @@ namespace Simulant.Core
             }
         }
 
+        /// <summary>
+        /// 繁中服分支新增（更新功能）：安裝更新後重新載入外掛，和在 ACT 的 Plugin Listing 取消勾選再勾選相同，
+        /// ACT 會重新從檔案讀取 DLL。通知視窗在自己的執行緒，所以一律排到 ACT 的介面執行緒。
+        /// </summary>
+        internal void ReloadAfterUpdate()
+        {
+            var form = ActGlobals.oFormActMain;
+            if (form == null || form.IsDisposed || Disposed)
+                return;
+
+            form.BeginInvoke((Action)(() =>
+            {
+                if (Disposed)
+                    return;
+
+                if (_ui?.IsPracticeBusy == true)
+                {
+                    const string busy = "模擬或重播還在進行，沒有重新載入。請先停止，再重新載入以完成更新。";
+                    LogWarning(busy);
+                    ShowUpdateNotification(busy, "立即重新載入", ReloadAfterUpdate);
+                    return;
+                }
+
+                var enabled = form.ActPlugins.FirstOrDefault(entry => entry.pluginObj?.GetType() == typeof(PluginMain))?.cbEnabled;
+                if (enabled == null)
+                {
+                    LogWarning("在 ACT 的外掛清單找不到仿生石，請重新啟動 ACT 以完成更新。");
+                    return;
+                }
+
+                LogRuntime("正在重新載入外掛以完成更新。");
+                enabled.Checked = false;
+                // 等 ACT 處理完停用留下的介面訊息再啟用。這時這個宿主已經卸載，不能再用日誌。
+                form.BeginInvoke((Action)(() =>
+                {
+                    if (_disposeCompleted)
+                        enabled.Checked = true;
+                    else
+                        MessageBox.Show(form, "舊版沒有清理完成，已停用仿生石。\n請重新啟動 ACT，再到 Plugin Listing 勾選仿生石。新版已經安裝好。",
+                            "仿生石更新", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }));
+            }));
+        }
+
         private async Task<GameImageScan> PrepareGameAsync(string path, Func<bool> isCurrent)
         {
             var file = new GameImageFile(path);

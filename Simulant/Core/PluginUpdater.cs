@@ -20,7 +20,7 @@ namespace Simulant.Core
         private readonly object _gate = new object();
         private bool _running;
         private bool _disposed;
-        private TcRelease _installedRelease;
+        private volatile TcRelease _installedRelease;
 
         internal PluginUpdater(PluginHost host, Version currentVersion, HttpMessageHandler handler = null)
         {
@@ -38,6 +38,9 @@ namespace Simulant.Core
                 NoCache = true
             };
         }
+
+        /// <summary>已經換好新的 DLL，等重新載入後生效。</summary>
+        internal bool ReloadPending => _installedRelease != null;
 
         internal Task CheckAsync() => RunAsync(false);
         internal Task InstallAsync() => RunAsync(true);
@@ -70,7 +73,7 @@ namespace Simulant.Core
 
                 if (_installedRelease != null && !release.IsNewerThan(_installedRelease.Revision))
                 {
-                    _host.LogRuntime(InstalledMessage(_installedRelease));
+                    ReportInstalled(_installedRelease);
                     return;
                 }
 
@@ -90,9 +93,7 @@ namespace Simulant.Core
 
                 _host.LogRuntime($"正在從 GitHub 下載 {release.Label}…");
                 await DownloadAndReplaceAsync(release, path).ConfigureAwait(false);
-                var message = InstalledMessage(release);
-                _host.LogRuntime(message);
-                _host.ShowUpdateNotification(message, "開啟發布頁面", _host.OpenReleasePage);
+                ReportInstalled(release);
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested)
             {
@@ -125,8 +126,13 @@ namespace Simulant.Core
             }
         }
 
-        private static string InstalledMessage(TcRelease release)
-            => $"已下載並安裝 {release.Label}。重新載入外掛或重新啟動 ACT 後生效。";
+        private void ReportInstalled(TcRelease release)
+        {
+            var installed = $"已下載並安裝 {release.Label}。";
+            _host.LogRuntime(installed + "請到「選單 → 更新 → 重新載入以完成更新」；沒有重新載入的話，下次啟動 ACT 時生效。");
+            _host.ShowUpdateNotification(installed + "\n要現在重新載入外掛嗎？不重新載入的話，下次啟動 ACT 時生效。",
+                "立即重新載入", _host.ReloadAfterUpdate);
+        }
 
         private async Task<byte[]> GetBytesAsync(string url, TimeSpan limit)
         {
