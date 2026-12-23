@@ -639,7 +639,10 @@ namespace Simulant.Core
             _statusLabel.Text = "仿生石已啟動，等待 FFXIV 解析外掛繫結遊戲。";
 
             _ = WatchGameProcessAsync();
-            _ = Updater.CheckAsync();
+            if (Configuration.CheckUpdatesOnStartup)
+                _ = Updater.CheckAsync();
+            else
+                LogRuntime(TcBuild.Describe(typeof(PluginMain).Assembly.GetName().Version) + "。啟動時不檢查更新（設定已關閉）。");
         }
 
         internal void OpenReleasePage()
@@ -658,7 +661,7 @@ namespace Simulant.Core
             }
         }
 
-        internal void ShowUpdateNotification(string message)
+        internal void ShowUpdateNotification(string message, string confirmText, Action confirm)
         {
             void ReportError(Exception error) => LogWarning("顯示更新提示失敗：" + error.GetBaseException().Message);
 
@@ -671,7 +674,7 @@ namespace Simulant.Core
                 {
                     _updateNotification?.Dispose();
                     _updateNotification = FormEx.ShowOnSta(
-                        () => new TraySliderForm("仿生石更新", message + "\n是否檢視更新日誌？", "檢視更新日誌", OpenReleasePage),
+                        () => new TraySliderForm("仿生石更新", message, confirmText, confirm),
                         ReportError);
                 }
                 catch (Exception error)

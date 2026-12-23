@@ -96,8 +96,8 @@ namespace Simulant.UI
                         (GameDataLanguage.DE, "德語（國際服）"),
                         (GameDataLanguage.FR, "法語（國際服）")
                     }, "儲存後重新載入外掛生效。"),
-                new CheckBoxOption(nameof(Configuration.AutoInstallUpdates), "自動安裝更新（繁中版已停用）", _draft.AutoInstallUpdates,
-                    "繁中版已停用更新檢查與自動安裝，這個選項目前沒有作用。更新來源是原版的發布頁，安裝後會把繁中版換回原版。"),
+                new CheckBoxOption(nameof(Configuration.CheckUpdatesOnStartup), "啟動時檢查更新", _draft.CheckUpdatesOnStartup,
+                    "載入外掛時到繁中版的 GitHub 發布頁面查有沒有新版。有新版只會通知，按「下載並安裝」才會更新。關閉後仍可從「選單 → 更新」手動檢查。"),
                 new CheckBoxOption(nameof(Configuration.QuickControlsEnabled), "模擬期間啟用快捷控制懸浮窗", _draft.QuickControlsEnabled,
                     "選中模擬預設並進入副本後，顯示置頂的模擬控制與衝刺、防擊退按鈕。單擊圖示執行操作，按住拖動移動視窗，拖動邊緣調整大小；退出副本後自動關閉。"),
                 new CheckBoxOption(nameof(Configuration.CaptureReplayFailures), "機制失誤時截圖（僅存本機）", _draft.CaptureReplayFailures,

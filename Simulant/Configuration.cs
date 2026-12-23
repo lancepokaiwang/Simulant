@@ -18,7 +18,11 @@ namespace Simulant
     public sealed class Configuration
     {
         public SimActorBehaviorOptions SimulatedParty { get; set; } = new SimActorBehaviorOptions();
-        public bool AutoInstallUpdates { get; set; } = true;
+        /// <summary>
+        /// 繁中服分支：取代原版的 AutoInstallUpdates（預設自動安裝）。繁中版只通知，不自動安裝；
+        /// 用新名稱，以免沿用設定檔裡存下的舊值。
+        /// </summary>
+        public bool CheckUpdatesOnStartup { get; set; } = true;
         public bool QuickControlsEnabled { get; set; } = true;
         public bool CaptureReplayFailures { get; set; }
         public Keys GroundTeleportKey { get; set; } = Keys.OemSemicolon;
@@ -92,7 +96,7 @@ namespace Simulant
             return new Configuration
             {
                 SimulatedParty = SimulatedParty.Copy(),
-                AutoInstallUpdates = AutoInstallUpdates,
+                CheckUpdatesOnStartup = CheckUpdatesOnStartup,
                 QuickControlsEnabled = QuickControlsEnabled,
                 CaptureReplayFailures = CaptureReplayFailures,
                 GroundTeleportKey = GroundTeleportKey,

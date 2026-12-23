@@ -19,6 +19,7 @@
 		<Reference Include="System.Numerics" />
 		<Reference Include="System.Drawing" />
 		<Reference Include="System.IO.Compression" />
+		<Reference Include="System.Runtime.Serialization" />
 		<Reference Include="System.IO.Compression.FileSystem" />
 		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
 		<PackageReference Include="xunit" Version="2.9.2" />
@@ -34,6 +35,7 @@
 		<Compile Include="..\Simulant\Core\Logging\NewErrorTracker.cs" Link="Linked\NewErrorTracker.cs" />
 		<Compile Include="..\Simulant\Core\ClientSelfCheck.cs" Link="Linked\ClientSelfCheck.cs" />
 		<Compile Include="..\Simulant\Core\TcBuild.cs" Link="Linked\TcBuild.cs" />
+		<Compile Include="..\Simulant\Core\TcRelease.cs" Link="Linked\TcRelease.cs" />
 		<Compile Include="..\Simulant\Core\Changelog\ChangelogDocument.cs" Link="Linked\ChangelogDocument.cs" />
 		<Compile Include="..\Simulant\Core\Changelog\ChangelogHtml.cs" Link="Linked\ChangelogHtml.cs" />
 		<Compile Include="..\Simulant\Core\Changelog\ChangelogResource.cs" Link="Linked\ChangelogResource.cs" />

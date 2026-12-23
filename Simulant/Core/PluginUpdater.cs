@@ -1,25 +1,18 @@
 using System;
 using System.IO;
-using System.Net;
 using System.Net.Http;
-using System.Reflection;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Simulant.Core
 {
-    /// <summary>启动检查和菜单共用的更新入口，安装使用查到该版本的渠道。</summary>
+    /// <summary>
+    /// 啟動檢查和選單共用的更新入口。
+    /// 繁中服分支：改寫原版的更新功能。原版會從原作者的發布頁與網盤下載，裝上後繁中版會變成不支援繁中服的原版，
+    /// 所以這裡只認繁中版的 GitHub 發布（<see cref="TcRelease"/>）。發現新版只通知，使用者按了才下載安裝。
+    /// </summary>
     internal sealed class PluginUpdater : IDisposable
     {
-        internal const string ReleasesUrl = "https://github.com/MnFeN/Simulant/releases";
-        internal const string FallbackVersionUrl = "https://1824544011.cdn.123clouddisk.com/1824544011/Simulant/version.txt";
-        internal const string FallbackDownloadUrl = "https://1824544011.cdn.123clouddisk.com/1824544011/Simulant/Simulant.dll";
-        /// <summary>
-        /// 繁中服分支：停用更新檢查與自動安裝。更新來源是原作者的發布頁與網盤，
-        /// 安裝後會把繁中版的 DLL 換成原版（原版不支援繁中服客戶端）。
-        /// </summary>
-        internal static readonly bool Enabled = false;
         private readonly PluginHost _host;
         private readonly Version _currentVersion;
         private readonly HttpClient _http;
@@ -27,22 +20,7 @@ namespace Simulant.Core
         private readonly object _gate = new object();
         private bool _running;
         private bool _disposed;
-        private Release _pendingRelease;
-        private Release _installedRelease;
-
-        private sealed class Release
-        {
-            internal Release(Version version, string source, string downloadUrl)
-            {
-                Version = version;
-                Source = source;
-                DownloadUrl = downloadUrl;
-            }
-
-            internal Version Version { get; }
-            internal string Source { get; }
-            internal string DownloadUrl { get; }
-        }
+        private TcRelease _installedRelease;
 
         internal PluginUpdater(PluginHost host, Version currentVersion, HttpMessageHandler handler = null)
         {
@@ -53,6 +31,7 @@ namespace Simulant.Core
                 SslProtocols = System.Security.Authentication.SslProtocols.Tls12
             });
             _http.Timeout = Timeout.InfiniteTimeSpan;
+            _http.MaxResponseContentBufferSize = TcRelease.MaxPackageBytes;
             _http.DefaultRequestHeaders.UserAgent.ParseAdd("Simulant/" + currentVersion);
             _http.DefaultRequestHeaders.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
             {
@@ -65,12 +44,6 @@ namespace Simulant.Core
 
         private async Task RunAsync(bool install)
         {
-            if (!Enabled)
-            {
-                _host.LogRuntime($"{TcBuild.Describe(_currentVersion)}。已停用更新檢查與自動安裝（更新來源是原版，安裝後會覆蓋繁中版）；新版請到選單「更新 → 開啟發布頁面」手動下載。");
-                return;
-            }
-
             lock (_gate)
             {
                 if (_disposed)
@@ -85,49 +58,41 @@ namespace Simulant.Core
                 _running = true;
             }
 
-            var release = install ? _pendingRelease : null;
-            _pendingRelease = null;
-
-            string Source() => $"（{release?.Source ?? "GitHub / 123 網盤"}）";
-            string UpdatedMessage() => $"已從 {_currentVersion} 版本更新至 {release.Version} 版本{Source()}。外掛對遊戲版本敏感，如果涉及遊戲更新，建議重啟 ACT。";
+            TcRelease release = null;
 
             try
             {
-                // 在调用线程取得 ACT 登记的原始路径；从字节加载的程序集没有 Location。
+                // 在呼叫的執行緒取得 ACT 登記的原始路徑；從位元組載入的組件沒有 Location。
                 var path = _host.PluginFilePath;
-                if (release == null)
-                    release = await CheckReleaseAsync().ConfigureAwait(false);
-
+                release = TcRelease.Parse(System.Text.Encoding.UTF8.GetString(
+                    await GetBytesAsync(TcRelease.LatestUrl, TimeSpan.FromSeconds(15)).ConfigureAwait(false)));
                 _stop.Token.ThrowIfCancellationRequested();
 
-                if (_installedRelease != null && release.Version <= _installedRelease.Version)
+                if (_installedRelease != null && !release.IsNewerThan(_installedRelease.Revision))
                 {
-                    release = _installedRelease;
-                    _host.LogRuntime(UpdatedMessage());
+                    _host.LogRuntime(InstalledMessage(_installedRelease));
                     return;
                 }
 
-                if (release.Version < _currentVersion || (!install && release.Version == _currentVersion))
+                if (!release.IsNewerThan(TcBuild.Revision))
                 {
-                    _host.LogRuntime($"當前版本 {_currentVersion}，暫無更新。{Source()}");
+                    _host.LogRuntime($"{TcBuild.Describe(_currentVersion)}。已經是最新版（GitHub 最新發布：{release.Label}）。");
                     return;
                 }
 
                 if (!install)
                 {
-                    _pendingRelease = release;
-                    if (!_host.Configuration.AutoInstallUpdates)
-                    {
-                        _host.LogWarning($"當前版本 {_currentVersion}，檢查到新版本 {release.Version}，請在左側選單中下載更新{Source()}");
-                        return;
-                    }
+                    var found = $"有新版 {release.Label}，目前是 {TcBuild.Label(_currentVersion)}。";
+                    _host.LogRuntime(found + "要更新請到「選單 → 更新 → 安裝更新」。");
+                    _host.ShowUpdateNotification(found + "\n要下載並安裝嗎？", "下載並安裝", () => _ = InstallAsync());
+                    return;
                 }
 
+                _host.LogRuntime($"正在從 GitHub 下載 {release.Label}…");
                 await DownloadAndReplaceAsync(release, path).ConfigureAwait(false);
-                _pendingRelease = null;
-                var message = UpdatedMessage();
+                var message = InstalledMessage(release);
                 _host.LogRuntime(message);
-                _host.ShowUpdateNotification(message);
+                _host.ShowUpdateNotification(message, "開啟發布頁面", _host.OpenReleasePage);
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested)
             {
@@ -137,12 +102,16 @@ namespace Simulant.Core
                 if (_stop.IsCancellationRequested)
                     return;
 
-                if (release != null)
-                    _host.LogWarning($"當前版本 {_currentVersion}，檢查到新版本 {release.Version}，但訪問 {release.Source} 下載失敗，請在左側選單中手動安裝更新{Source()}");
-                else
-                    _host.LogWarning($"從 GitHub 及 123 網盤嘗試獲取更新均失敗。{Source()}");
+                var reason = error is OperationCanceledException ? "連線逾時。" : error.GetBaseException().Message;
+                if (!install)
+                {
+                    _host.LogRuntime($"{TcBuild.Describe(_currentVersion)}。檢查更新失敗：{reason}");
+                    return;
+                }
 
-                _host.LogRuntime("更新失敗原因：" + error.Message);
+                var failed = "安裝更新失敗，外掛維持原本的版本。原因：" + reason;
+                _host.LogWarning(failed + "也可以到「選單 → 更新 → 開啟發布頁面」手動下載。");
+                _host.ShowUpdateNotification(failed, "開啟發布頁面", _host.OpenReleasePage);
             }
             finally
             {
@@ -156,70 +125,41 @@ namespace Simulant.Core
             }
         }
 
-        private async Task<Release> CheckReleaseAsync()
-        {
-            try
-            {
-                var tag = ParseReleaseTag(await GetTextAsync(ReleasesUrl).ConfigureAwait(false));
-                return new Release(ParseVersion(Uri.UnescapeDataString(tag)), "GitHub", ReleasesUrl + "/download/" + tag + "/Simulant.dll");
-            }
-            catch (Exception) when (!_stop.IsCancellationRequested)
-            {
-                var version = ParseVersion(await GetTextAsync(FallbackVersionUrl).ConfigureAwait(false));
-                return new Release(version, "123 網盤", FallbackDownloadUrl);
-            }
-        }
+        private static string InstalledMessage(TcRelease release)
+            => $"已下載並安裝 {release.Label}。重新載入外掛或重新啟動 ACT 後生效。";
 
-        private async Task<string> GetTextAsync(string url)
+        private async Task<byte[]> GetBytesAsync(string url, TimeSpan limit)
         {
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
             {
-                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                timeout.CancelAfter(limit);
 
+                // 預設會讀完整個內容才回來，所以時限包含下載。
                 using (var response = await _http.GetAsync(url, timeout.Token).ConfigureAwait(false))
                 {
                     response.EnsureSuccessStatusCode();
-                    return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
                 }
             }
         }
 
-        private async Task DownloadAndReplaceAsync(Release release, string path)
+        private async Task DownloadAndReplaceAsync(TcRelease release, string path)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
-                throw new IOException("未找到 ACT 登記的外掛檔案，無法確定更新位置。");
+                throw new IOException("找不到 ACT 登記的外掛檔案，無法確定更新位置。");
 
+            var package = await GetBytesAsync(release.DownloadUrl, TimeSpan.FromMinutes(3)).ConfigureAwait(false);
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
 
             try
             {
-                using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
-                {
-                    timeout.CancelAfter(TimeSpan.FromMinutes(3));
-                    using (var response = await _http.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false))
-                    {
-                        response.EnsureSuccessStatusCode();
-
-                        using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                        using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
-                            await input.CopyToAsync(output, 81920, timeout.Token).ConfigureAwait(false);
-
-                        if (response.Content.Headers.ContentLength.HasValue &&
-                            new FileInfo(temporary).Length != response.Content.Headers.ContentLength.Value)
-                            throw new InvalidDataException("下載的 DLL 長度不完整。");
-                    }
-                }
-
-                var assembly = AssemblyName.GetAssemblyName(temporary);
-
-                if (assembly.Name != "Simulant" || assembly.Version != release.Version)
-                    throw new InvalidDataException("下載的 DLL 名稱或版本與釋出版本不符。");
+                release.ExtractDll(package, temporary);
 
                 lock (_gate)
                 {
                     _stop.Token.ThrowIfCancellationRequested();
-                    // 同目录完整替换，不创建备份；失败时原文件仍可使用。
-                    File.Replace(temporary, path, null);
+                    // 在同一個資料夾整個替換，舊檔留成 .bak；失敗時原檔仍可使用。
+                    File.Replace(temporary, path, path + ".bak");
                     _installedRelease = release;
                 }
             }
@@ -228,32 +168,6 @@ namespace Simulant.Core
                 if (File.Exists(temporary))
                     File.Delete(temporary);
             }
-        }
-
-        internal static string ParseReleaseTag(string html)
-        {
-            var match = Regex.Match(html, "href=[\"'](?:https://github\\.com)?/MnFeN/Simulant/releases/tag/([^\"'#?]+)[\"']",
-                RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-
-            if (!match.Success)
-                throw new InvalidDataException("GitHub 釋出頁面沒有可識別的版本。");
-
-            var tag = WebUtility.HtmlDecode(match.Groups[1].Value);
-            ParseVersion(Uri.UnescapeDataString(tag));
-            return tag;
-        }
-
-        internal static Version ParseVersion(string text)
-        {
-            var value = text.Trim().TrimStart('\uFEFF').Trim();
-
-            if (value.StartsWith("v", StringComparison.OrdinalIgnoreCase))
-                value = value.Substring(1);
-
-            if (!Version.TryParse(value, out var version))
-                throw new InvalidDataException("更新版本號格式無效。");
-
-            return new Version(version.Major, version.Minor, Math.Max(0, version.Build), Math.Max(0, version.Revision));
         }
 
         public void Dispose()
