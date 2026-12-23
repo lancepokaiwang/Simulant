@@ -147,16 +147,11 @@ namespace Simulant.Content.U7a.Presets
                     _facing = _startFacing ?? _scene.PandoraHeading;
                     _facingDecided = true;
                     _scene.LockPandoraFacing();
+                    // 繁中服分支（使用者要求 2026-12-22）：原作者在這裡把場標換成擋槍站位用的一組，改為沿用開場的場標，不中途更換。
                     if (_startFacing.HasValue)
-                    {
                         _scene.FacePandora(_facing);
-                        GameMarkers.PlaceWaymarks(WaymarkLayout.Center(100, 100).Rotate(_facing)
-                            .At("A", -5, 5).At("1", -7, 7).At("3", -9, 9)
-                            .At("B", 5, 5).At("2", 7, 7).At("4", 9, 9)
-                            .At("C", 0, 8).At("D", 0, 10.5));
-                    }
                     MoveAll(slot => Stack(0, slot), BeamCastAt(0) - 0.35, BeamHitAt(0));
-                }, "就位並放置擋槍標點");
+                }, "星靈之劍就位");
 
                 for (var round = 0; round < RoundCount; round++)
                     AddRound(timeline, round);
