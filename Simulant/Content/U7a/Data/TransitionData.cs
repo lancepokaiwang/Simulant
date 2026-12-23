@@ -73,9 +73,11 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>
         /// 蓋婭用槌子敲碎永久冰晶、裂出小水晶〔使用者說明〕：水晶出現（CrystalsAppearAt）前幾秒播碎冰擊的動作，不扣血。
+        /// 〔遊戲資料〕碎冰擊的動作（mon_sp/d1041/mon_sp005，全長 7.2 秒）在第 56 格＝1.87 秒槌子落下，所以提早 1.87 秒，
+        /// 落下的那一刻水晶出現（2026-12-23，原本提早 1 秒）。之後 2 秒內不能換姿態，不然動作會被切掉。
         /// 〔推論〕FF Logs 與使用者的 ACT 記錄檔在 31～33 秒都沒有蓋婭的招式，所以只是演出。
         /// </summary>
-        internal const double GaiaCracksIceBeforeCrystals = 1.0;
+        internal const double GaiaCracksIceBeforeCrystals = 1.87;
 
         /// <summary>
         /// 最後一次碎冰擊（72.84 秒）時蓋婭的語音。〔遊戲資料〕vo_line 8205558 沒有對應的臺詞列；

@@ -149,7 +149,10 @@ namespace Simulant.Tests
         public void Frozen_shiva_faces_gaia_and_gaia_cracks_the_ice_before_the_crystals()
         {
             Assert.Equal(0.0, TransitionData.ShivaFrozenHeading, 3);
-            Assert.Equal(1.0, TransitionData.GaiaCracksIceBeforeCrystals, 3);
+            // 槌子在動作開始後 1.87 秒落下（56 格），落下的那一刻水晶出現。
+            Assert.Equal(56 / 30.0, TransitionData.GaiaCracksIceBeforeCrystals, 2);
+            // 第二次搥冰（72.84 秒）要等槌子落下，才在冰破時換成跪姿。
+            Assert.True(74.96 - 72.84 > TransitionData.GaiaCracksIceBeforeCrystals);
             Assert.Equal(8205558u, TransitionData.GaiaIcecrusherVoice);
         }
 

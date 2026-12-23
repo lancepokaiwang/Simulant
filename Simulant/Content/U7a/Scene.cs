@@ -622,7 +622,19 @@ namespace Simulant.Content.U7a
         /// 只是演出，呼叫端不必等她生成好。生成逾時和其他實體一樣會終止模擬（SimEntityManager 的生成期限）。
         /// </summary>
         internal void SpawnGaia(Vector2 position, float heading, Action<SimActor> ready = null)
-            => SpawnMechanicActor(StoryNpcSpec(GaiaBaseId, GaiaNameId, new Vector3(position, 0), heading, GaiaEquipment), actor =>
+            // 繁中服分支（2026-12-23，使用者回報看不到蓋婭搥冰塊）：原本沿用通關場景的生成參數，自己指定了裝備，
+            // 生成時就不會補武器，手上沒有槌子；顯示旗標也不是戰鬥用的。改成不指定裝備，由 BNpcBase 17830 的 NpcEquip 2004
+            // 補上身體與槌子（主手 w8019 b0004）〔遊戲資料〕，旗標用戰鬥 NPC 的預設值〔推論：和其他首領相同〕。
+            => SpawnMechanicActor(new NetworkNpcSpawnSpec
+            {
+                BNpcBaseId = GaiaBaseId,
+                BNpcNameId = GaiaNameId,
+                Pos = new Vector3(position, 0),
+                Heading = heading,
+                CharacterDataFlags = 0,
+                Targetable = false,
+                EnemyListVisibility = false
+            }, actor =>
             {
                 actor.Entity.Scale = GaiaScale;
                 Gaia = actor;
