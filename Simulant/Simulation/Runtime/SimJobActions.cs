@@ -35,17 +35,18 @@ namespace Simulant.Simulation.Runtime
             Loop = loop;
         }
 
+        // 繁中服分支（2026-12-23）：近戰循環加入身位技能（身位表見 PositionalActions），讓模擬隊員有身位可打〔自訂〕。
         private static readonly Dictionary<Job, SimJobActions> Jobs = new Dictionary<Job, SimJobActions>
         {
             [Job.PLD] = new SimJobActions(true, 0, 24, 16461, 9, 15, 3539), // 先锋剑、暴乱剑、王权剑；远处投盾
             [Job.WAR] = new SimJobActions(true, 0, 46, 7386, 31, 37, 42), // 重劈、凶残裂、暴风斩
             [Job.DRK] = new SimJobActions(true, 0, 3624, 36926, 3617, 3623, 3632), // 重斩、吸收斩、噬魂斩
             [Job.GNB] = new SimJobActions(true, 0, 16143, 36934, 16137, 16139, 16145), // 利刃斩、残暴弹、迅连斩
-            [Job.MNK] = new SimJobActions(true, 0, 36949, 25762, 53, 54, 56), // 连击、正拳、崩拳；远处绝空拳
-            [Job.DRG] = new SimJobActions(true, 0, 90, 36951, 75, 78, 84), // 精准刺、贯通刺、直刺
-            [Job.NIN] = new SimJobActions(true, 0, 2247, 2262, 2240, 2242, 2255), // 双刃旋、绝风、旋风刃
-            [Job.SAM] = new SimJobActions(true, 0, 7486, 7492, 7477, 7478, 7481), // 刃风、阵风、月光
-            [Job.RPR] = new SimJobActions(true, 0, 24386, 24401, 24373, 24374, 24375), // 切割、增盈切割、地狱切割；远处勾刃
+            [Job.MNK] = new SimJobActions(true, 0, 36949, 25762, 53, 54, 56, 74, 61, 66), // 连击、正拳、崩拳；远处绝空拳
+            [Job.DRG] = new SimJobActions(true, 0, 90, 36951, 75, 78, 84, 3554, 75, 87, 88, 3556), // 精准刺、贯通刺、直刺
+            [Job.NIN] = new SimJobActions(true, 0, 2247, 2262, 2240, 2242, 2255, 2240, 2242, 3563), // 双刃旋、绝风、旋风刃
+            [Job.SAM] = new SimJobActions(true, 0, 7486, 7492, 7477, 7478, 7481, 7477, 7479, 7482), // 刃风、阵风、月光
+            [Job.RPR] = new SimJobActions(true, 0, 24386, 24401, 24373, 24374, 24375, 24382, 24383), // 切割、增盈切割、地狱切割；远处勾刃
             [Job.VPR] = new SimJobActions(true, 0, 34632, 34646, 34606, 34608, 34610, 34607, 34609, 34612), // 两套三连交替
             [Job.BRD] = new SimJobActions(false, 0, 0, 0, 16495, 7409, 16495), // 爆发射击、辉煌箭
             [Job.MCH] = new SimJobActions(false, 0, 0, 0, 7411, 7412, 7413), // 热分裂弹、热独头弹、热狙击弹

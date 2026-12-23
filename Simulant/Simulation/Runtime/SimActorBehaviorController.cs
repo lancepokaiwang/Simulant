@@ -33,6 +33,8 @@ namespace Simulant.Simulation.Runtime
             /// 預設 None，任何時刻都不生效，行為與原本相同。
             /// </summary>
             public BehaviorQuietWindow Quiet = BehaviorQuietWindow.None;
+            /// <summary>繁中服分支（2026-12-23）新增：近戰隊員離開近戰範圍的時刻；在範圍內時為正無限大。</summary>
+            public double OutsideMeleeSince = double.PositiveInfinity;
         }
 
         private readonly object _gate = new object();
@@ -336,7 +338,7 @@ namespace Simulant.Simulation.Runtime
                 if (inCombat && targetable && actor.BehaviorOptions.AttackTarget)
                     UpdateAction(state, now);
                 else
-                    CancelOwnCast(state);
+                    StopAttacking(state);
                 return;
             }
 
@@ -374,7 +376,7 @@ namespace Simulant.Simulation.Runtime
 
             if (!inCombat)
             {
-                CancelOwnCast(state);
+                StopAttacking(state);
                 return;
             }
 
@@ -396,7 +398,7 @@ namespace Simulant.Simulation.Runtime
                 UpdateAction(state, now);
             }
             else
-                CancelOwnCast(state);
+                StopAttacking(state);
 
             if (!quiet)
                 UpdateIdle(state, now, targetable);
@@ -456,12 +458,31 @@ namespace Simulant.Simulation.Runtime
             var actor = state.Actor;
             var actions = state.Actions;
 
-            if (actions == null || now < state.NextAction || actor.Entity.CastingActionId != 0 || actor.HasPendingAction)
+            if (actions == null)
                 return;
 
             var distance = Distance(actor.Pos, _targetPosition) - _targetRadius;
+
+            // 繁中服分支（2026-12-23）：近戰距離要再扣掉自己的體型圓；離開範圍的時間要在提早返回之前持續記錄，
+            // 否則讀條、等下一次出手期間的時間會漏算。
+            if (actions.Melee)
+            {
+                distance -= actor.Entity.HitboxRadius;
+                if (distance <= 3)
+                    state.OutsideMeleeSince = double.PositiveInfinity;
+                else if (double.IsPositiveInfinity(state.OutsideMeleeSince))
+                    state.OutsideMeleeSince = now;
+            }
+
+            if (now < state.NextAction || actor.Entity.CastingActionId != 0 || actor.HasPendingAction)
+                return;
+
             var moving = actor.IsMoving || MustRun(state, now);
             var step = actions.Loop[state.ActionIndex % actions.Loop.Length];
+            // 繁中服分支（2026-12-23）：少甩遠程攻擊。剛離開、很快要回去或正在跑回去時什麼都不放（不更新 NextAction，回到範圍內立刻出手）。
+            if (actions.Melee && distance > 3 && !MayUseDistant(state, now))
+                return;
+
             var skill = actions.Caster && moving ? actions.MovingAction :
                 actions.Melee && distance > 3 ? actions.DistantAction : step;
 
@@ -511,6 +532,29 @@ namespace Simulant.Simulation.Runtime
 
             if (skill.Id == step.Id)
                 state.ActionIndex = (state.ActionIndex + 1) % actions.Loop.Length;
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-23）新增：這次更新不攻擊（脫戰、目標不可選中、關閉攻擊）。離開近戰範圍的時間沒辦法持續記錄，
+        /// 歸零，恢復攻擊後重新計算。
+        /// </summary>
+        private void StopAttacking(State state)
+        {
+            state.OutsideMeleeSince = double.PositiveInfinity;
+            CancelOwnCast(state);
+        }
+
+        /// <summary>繁中服分支（2026-12-23）新增：依目前走位判斷範圍外的近戰隊員能不能用遠程攻擊。</summary>
+        private static bool MayUseDistant(State state, double now)
+        {
+            // 重播驅動的角色走位由重播決定，沒有走位計畫可看，只看離開範圍多久。
+            if (state.Actor.ReplayDriven)
+                return PositionalActions.UseDistant(now, state.OutsideMeleeSince, double.PositiveInfinity, false);
+
+            var plan = state.Move;
+            var returning = plan != null && (plan.ReturnToMelee || plan.StageFirst && plan.Point == 0);
+            // 沒有走位計畫代表馬上要走回去。
+            return PositionalActions.UseDistant(now, state.OutsideMeleeSince, plan?.HoldUntil ?? now, returning);
         }
 
         private void UpdateIdle(State state, double now, bool targetable)
