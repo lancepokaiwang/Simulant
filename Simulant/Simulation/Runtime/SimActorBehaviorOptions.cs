@@ -11,6 +11,15 @@ namespace Simulant.Simulation.Runtime
         public double RouteAngleDegrees { get; set; } = 30;
         /// <summary>接近目标时间再完成站位；关闭时放弃滑步、贪刀与绕路，立即直达，紧急移动同理。</summary>
         public bool DelayArrival { get; set; } = true;
+        /// <summary>
+        /// 繁中服分支（2026-12-23）：NPC 空檔走位與身位的行為版本。不是使用者開關（internal，不進設定檔），
+        /// 實機模擬一律開啟；重播依紀錄的 behavior 標頭設定，改版前的紀錄沿用舊的首領移動與減傷規則。
+        /// </summary>
+        internal bool UptimePositioning { get; set; } = true;
+
+        /// <summary>繁中服分支（2026-12-23）：behavior 標頭有 uptime=1 才算開啟；舊紀錄沒有這一項。</summary>
+        internal static bool ParseUptime(string behaviorHeader)
+            => behaviorHeader != null && Array.IndexOf(behaviorHeader.Split(';'), "uptime=1") >= 0;
 
         internal SimActorBehaviorOptions Copy()
         {
