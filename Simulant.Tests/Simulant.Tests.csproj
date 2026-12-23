@@ -94,6 +94,7 @@
 		<Compile Include="..\Simulant\Simulation\Runtime\CastPoseHold.cs" Link="Linked\CastPoseHold.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\BossRecovery.cs" Link="Linked\BossRecovery.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\BehaviorQuietWindow.cs" Link="Linked\BehaviorQuietWindow.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\UptimeGeometry.cs" Link="Linked\UptimeGeometry.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerActionLog.cs" Link="Linked\LocalPlayerActionLog.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerCastTracker.cs" Link="Linked\LocalPlayerCastTracker.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\TransitionData.cs" Link="Linked\TransitionData.cs" />
