@@ -9,13 +9,19 @@ namespace Simulant.Tests
         [Fact]
         public void Label_appends_the_tc_revision_to_the_upstream_version()
         {
-            Assert.Equal("0.5.0-tc." + TcBuild.Revision, TcBuild.Label(new Version(0, 5, 0, 0)));
+            Assert.Equal("0.5.0-tc." + TcBuild.Number(TcBuild.Revision, TcBuild.Patch), TcBuild.Label(new Version(0, 5, 0, 0)));
         }
+
+        [Theory]
+        [InlineData(15, 0, "15")]
+        [InlineData(15, 1, "15.1")]
+        public void Number_adds_the_patch_only_for_small_releases(int revision, int patch, string expected)
+            => Assert.Equal(expected, TcBuild.Number(revision, patch));
 
         [Fact]
         public void Label_keeps_a_non_zero_fourth_part()
         {
-            Assert.Equal("0.4.1.2-tc." + TcBuild.Revision, TcBuild.Label(new Version(0, 4, 1, 2)));
+            Assert.Equal("0.4.1.2-tc." + TcBuild.Number(TcBuild.Revision, TcBuild.Patch), TcBuild.Label(new Version(0, 4, 1, 2)));
         }
 
         [Fact]

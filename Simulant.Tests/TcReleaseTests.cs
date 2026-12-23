@@ -35,7 +35,31 @@ namespace Simulant.Tests
         [InlineData(15, false)]
         [InlineData(100, false)]
         public void IsNewerThan_compares_the_tc_revision_as_a_number(int current, bool expected)
-            => Assert.Equal(expected, TcRelease.Parse(Json()).IsNewerThan(current));
+            => Assert.Equal(expected, TcRelease.Parse(Json()).IsNewerThan(current, 0));
+
+        private static TcRelease Release(string label) => TcRelease.Parse(Json("v" + label, "Simulant-TC-" + label + ".zip",
+            "https://github.com/lancepokaiwang/Simulant/releases/download/v" + label + "/Simulant-TC-" + label + ".zip"));
+
+        [Theory]
+        [InlineData("0.5.0-tc.15.1", 15, 0, true)]
+        [InlineData("0.5.0-tc.15.1", 15, 1, false)]
+        [InlineData("0.5.0-tc.15.10", 15, 9, true)]
+        [InlineData("0.5.0-tc.15", 15, 1, false)]
+        [InlineData("0.5.0-tc.16", 15, 1, true)]
+        [InlineData("0.5.0-tc.15.1", 16, 0, false)]
+        public void IsNewerThan_compares_small_releases_after_the_revision(string label, int revision, int patch, bool expected)
+        {
+            var release = Release(label);
+            Assert.Equal(label, release.Label);
+            Assert.Equal(expected, release.IsNewerThan(revision, patch));
+        }
+
+        [Theory]
+        [InlineData("0.5.0-tc.15.0")]
+        [InlineData("0.5.0-tc.15.1.1")]
+        [InlineData("0.5.0-tc.15.")]
+        public void Parse_rejects_malformed_small_release_labels(string label)
+            => Assert.Throws<InvalidDataException>(() => Release(label));
 
         [Fact]
         public void Parse_rejects_releases_that_are_not_verifiable_tc_packages()

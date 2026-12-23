@@ -6,12 +6,16 @@ namespace Simulant.Core
 {
     /// <summary>
     /// 繁中服分支的版本資訊（繁中服分支新增）。組件版本沿用原版（例如 0.5.0.0），方便對照是從原版哪一版改的；
-    /// 繁中版自己的編號寫成「原版版本-tc.N」，每次發布把 <see cref="Revision"/> 加一。
+    /// 繁中版自己的編號寫成「原版版本-tc.N」，一般發布把 <see cref="Revision"/> 加一、<see cref="Patch"/> 歸零；
+    /// 小版本寫成「原版版本-tc.N.M」，只把 <see cref="Patch"/> 加一。
     /// </summary>
     internal static class TcBuild
     {
         /// <summary>繁中版的發布序號（tc.N 的 N）。</summary>
         internal const int Revision = 15;
+
+        /// <summary>小版本序號（tc.N.M 的 M）。0 表示不是小版本，編號只寫 tc.N。</summary>
+        internal const int Patch = 1;
 
         /// <summary>繁中版的發布頁面。原版的發布頁面不提供繁中服可用的檔案。</summary>
         internal const string ReleasesUrl = "https://github.com/lancepokaiwang/Simulant/releases";
@@ -24,8 +28,11 @@ namespace Simulant.Core
 
             // 原版版本的第四段不是 0 時保留（例如 0.4.1.2），否則省略。
             var numbers = upstream.Revision > 0 ? upstream.ToString(4) : upstream.ToString(3);
-            return numbers + "-tc." + Revision;
+            return numbers + "-tc." + Number(Revision, Patch);
         }
+
+        /// <summary>tc 後面的數字：「15」或小版本的「15.1」。</summary>
+        internal static string Number(int revision, int patch) => patch > 0 ? revision + "." + patch : revision.ToString();
 
         /// <summary>
         /// 這份外掛的 build 號，例如「build 1018」。號碼是建置時的 git 提交數，由 Simulant.csproj 的 ResolveTcBuild 寫進組件。

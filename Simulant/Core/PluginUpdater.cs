@@ -71,13 +71,13 @@ namespace Simulant.Core
                     await GetBytesAsync(TcRelease.LatestUrl, TimeSpan.FromSeconds(15)).ConfigureAwait(false)));
                 _stop.Token.ThrowIfCancellationRequested();
 
-                if (_installedRelease != null && !release.IsNewerThan(_installedRelease.Revision))
+                if (_installedRelease != null && !release.IsNewerThan(_installedRelease.Revision, _installedRelease.Patch))
                 {
                     ReportInstalled(_installedRelease);
                     return;
                 }
 
-                if (!release.IsNewerThan(TcBuild.Revision))
+                if (!release.IsNewerThan(TcBuild.Revision, TcBuild.Patch))
                 {
                     _host.LogRuntime($"{TcBuild.Describe(_currentVersion)}。已經是最新版（GitHub 最新發布：{release.Label}）。");
                     return;

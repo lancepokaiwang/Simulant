@@ -26,11 +26,12 @@ namespace Simulant.Core
         private const string DllName = "Simulant.dll";
         private const string InfoName = "版本資訊.txt";
 
-        private TcRelease(string label, Version upstream, int revision, string downloadUrl, string sha256)
+        private TcRelease(string label, Version upstream, int revision, int patch, string downloadUrl, string sha256)
         {
             Label = label;
             Upstream = upstream;
             Revision = revision;
+            Patch = patch;
             DownloadUrl = downloadUrl;
             Sha256 = sha256;
         }
@@ -39,11 +40,14 @@ namespace Simulant.Core
         internal string Label { get; }
         internal Version Upstream { get; }
         internal int Revision { get; }
+        /// <summary>小版本序號，標籤沒有寫時是 0。</summary>
+        internal int Patch { get; }
         internal string DownloadUrl { get; }
         internal string Sha256 { get; }
 
-        /// <summary>發布序號每次發布都加一，不隨原版版本歸零，所以只比序號。build 號不參與比較。</summary>
-        internal bool IsNewerThan(int revision) => Revision > revision;
+        /// <summary>發布序號不隨原版版本歸零，所以只比序號，相同時再比小版本。build 號不參與比較。</summary>
+        internal bool IsNewerThan(int revision, int patch)
+            => Revision != revision ? Revision > revision : Patch > patch;
 
         /// <summary>讀 GitHub 的發布資料。標籤、檔名、下載位置或雜湊不符合繁中版的格式時丟出例外。</summary>
         internal static TcRelease Parse(string json)
@@ -53,7 +57,7 @@ namespace Simulant.Core
                 data = (ReleaseData)new DataContractJsonSerializer(typeof(ReleaseData)).ReadObject(stream);
 
             var tag = data?.Tag ?? string.Empty;
-            var match = Regex.Match(tag, @"\Av((\d{1,5}\.\d{1,5}\.\d{1,5}(?:\.\d{1,5})?)-tc\.(\d{1,6}))\z");
+            var match = Regex.Match(tag, @"\Av((\d{1,5}\.\d{1,5}\.\d{1,5}(?:\.\d{1,5})?)-tc\.(\d{1,6})(?:\.([1-9]\d{0,5}))?)\z");
             if (!match.Success)
                 throw new InvalidDataException("GitHub 最新發布的標籤不是繁中版的格式：" + tag);
 
@@ -73,7 +77,7 @@ namespace Simulant.Core
                 throw new InvalidDataException("GitHub 沒有提供發布檔的 SHA-256，無法核對。");
 
             return new TcRelease(label, new Version(version.Major, version.Minor, version.Build, Math.Max(0, version.Revision)),
-                int.Parse(match.Groups[3].Value), url, digest.Groups[1].Value);
+                int.Parse(match.Groups[3].Value), match.Groups[4].Success ? int.Parse(match.Groups[4].Value) : 0, url, digest.Groups[1].Value);
         }
 
         /// <summary>核對下載的發布包，把裡面的 Simulant.dll 寫到指定的新檔案。任何一項不符就丟出例外。</summary>

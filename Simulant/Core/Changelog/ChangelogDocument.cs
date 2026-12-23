@@ -24,7 +24,7 @@ namespace Simulant.Core.Changelog
     /// </summary>
     internal sealed class ChangelogDocument
     {
-        private static readonly Regex VersionLabel = new Regex(@"^\d+(\.\d+){2,3}-tc\.\d+$", RegexOptions.CultureInvariant);
+        private static readonly Regex VersionLabel = new Regex(@"^\d+(\.\d+){2,3}-tc\.\d+(\.\d+)?$", RegexOptions.CultureInvariant);
         // 「## 0.5.0-tc.8（2026-12-16）」或半形括號「## 0.5.0-tc.8 (2026-12-16)」。
         private static readonly Regex Heading = new Regex(@"^##\s+(?<label>.+?)\s*(?:[（(](?<date>[^）)]*)[）)])?\s*$", RegexOptions.CultureInvariant);
 

@@ -9,7 +9,7 @@ $env:VSLANG = '1033'
 Set-Location -LiteralPath $PSScriptRoot
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 try {
-    # 繁中版編號：原版版本（csproj 的 Version）加上 TcBuild.Revision，規則與 TcBuild.Label 相同。
+    # 繁中版編號：原版版本（csproj 的 Version）加上 TcBuild.Revision 與小版本 Patch，規則與 TcBuild.Label 相同。
     $csproj = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Simulant\Simulant.csproj'))
     $versionMatch = [regex]::Match($csproj, '<Version>(\d+)\.(\d+)\.(\d+)\.(\d+)</Version>')
     if (-not $versionMatch.Success) { throw '在 Simulant.csproj 找不到四段式的 <Version>。' }
@@ -19,7 +19,10 @@ try {
     $tcSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Simulant\Core\TcBuild.cs'))
     $revisionMatch = [regex]::Match($tcSource, 'const\s+int\s+Revision\s*=\s*(\d+)\s*;')
     if (-not $revisionMatch.Success) { throw '在 TcBuild.cs 找不到 Revision。' }
+    $patchMatch = [regex]::Match($tcSource, 'const\s+int\s+Patch\s*=\s*(\d+)\s*;')
+    if (-not $patchMatch.Success) { throw '在 TcBuild.cs 找不到 Patch。' }
     $label = $numbers + '-tc.' + $revisionMatch.Groups[1].Value
+    if ([int]$patchMatch.Groups[1].Value -gt 0) { $label = $label + '.' + $patchMatch.Groups[1].Value }
     Write-Output ('繁中版編號：' + $label + '（基於原版 ' + $upstream + '）')
 
     # 對應的提交。沒有安裝 git 或不在 git 資料夾時標為未知。

@@ -102,5 +102,14 @@ namespace Simulant.Tests
             Assert.NotNull(document.Find("0.5.0-tc.9"));
             Assert.False(ChangelogDocument.ShouldShowPopup("0.5.0-tc.8", "0.5.0-tc.9", document));
         }
+
+        [Fact]
+        public void Small_releases_have_their_own_section()
+        {
+            var document = ChangelogDocument.Parse("## 0.5.0-tc.15.1（2026-12-23）\n- 小版本\n\n## 0.5.0-tc.15（2026-12-22）\n- 舊的\n");
+            Assert.Equal("- 小版本", document.Find("0.5.0-tc.15.1").Body);
+            Assert.Equal("- 舊的", document.Find("0.5.0-tc.15").Body);
+            Assert.True(ChangelogDocument.ShouldShowPopup("0.5.0-tc.15", "0.5.0-tc.15.1", document));
+        }
     }
 }

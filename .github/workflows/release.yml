@@ -1,7 +1,7 @@
 # 繁中版的自動發布（繁中版新增）。
 #
 # 什麼時候會執行：
-#   1. 推送到 tc-main，而且這次推送改到 Simulant/Core/TcBuild.cs（也就是版本編號加一）→ 編譯、測試、打包，建立 Release。
+#   1. 推送到 tc-main，而且這次推送改到 Simulant/Core/TcBuild.cs（也就是版本編號加一，或小版本加一）→ 編譯、測試、打包，建立 Release。
 #      同一個編號的標籤已經存在時不會重複發布。
 #   2. 推送到 dev，而且改到這個檔案、make-release.ps1 或 tools/guide-pdf（入門指南 PDF）→ 只試跑（編譯、測試、打包），不發布。
 #      用來確認發布流程與入門指南 PDF 沒有壞。推送到 tc-main 改到這些檔案時也會執行，但這一版的標籤已經存在，所以只試跑。
@@ -55,7 +55,10 @@ jobs:
           $tc = Get-Content -Raw -Encoding UTF8 'Simulant/Core/TcBuild.cs'
           $r = [regex]::Match($tc, 'const\s+int\s+Revision\s*=\s*(\d+)\s*;')
           if (-not $r.Success) { throw '在 TcBuild.cs 找不到 Revision。' }
+          $p = [regex]::Match($tc, 'const\s+int\s+Patch\s*=\s*(\d+)\s*;')
+          if (-not $p.Success) { throw '在 TcBuild.cs 找不到 Patch。' }
           $label = $numbers + '-tc.' + $r.Groups[1].Value
+          if ([int]$p.Groups[1].Value -gt 0) { $label = $label + '.' + $p.Groups[1].Value }
           $tag = 'v' + $label
 
           $publish = ($env:GITHUB_EVENT_NAME -eq 'push') -and ($env:GITHUB_REF -eq 'refs/heads/tc-main')
