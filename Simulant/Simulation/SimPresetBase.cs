@@ -689,8 +689,10 @@ namespace Simulant.Simulation
                 Simulant.SimReplay.ReplayCapture.Current?.Option(this, property, option, optionValue);
             }
 
-            if (options.Count != 0)
-                throw new InvalidOperationException($"{GetType().Name} 未定義選項對應的屬性：{string.Join("、", options.Keys)}。");
+            // 繁中服分支：連動選項由子段落自己讀取，最上層的預設本來就沒有對應的屬性。
+            var missing = options.Keys.Where(name => !name.StartsWith(MechanicOptions.LinkedPrefix, StringComparison.Ordinal)).ToArray();
+            if (missing.Length != 0)
+                throw new InvalidOperationException($"{GetType().Name} 未定義選項對應的屬性：{string.Join("、", missing)}。");
         }
     }
 

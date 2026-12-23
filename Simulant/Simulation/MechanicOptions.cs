@@ -14,6 +14,9 @@ namespace Simulant.Simulation
     // A field is named by the mechanic, with optional phase and full-run aliases.
     internal static class MechanicOptions
     {
+        /// <summary>完整階段與全程列出、但自己沒有對應屬性的連動選項。值由子段落用 LinkedKey 讀取。</summary>
+        internal const string LinkedPrefix = "Linked_";
+
         private sealed class Group
         {
             internal Type Source, Phase, Full;
@@ -92,7 +95,7 @@ namespace Simulant.Simulation
                         && (key == "Pattern" || key == "Stored") ? null : source.ShareKey;
                     var local = single ? source : alias == null ? null : options.Single(o => o.PropertyName == alias);
                     if (!single && local != null) options.Remove(local);
-                    var item = single ? source : source.CloneAs(alias ?? $"Linked_{group.Source.Name}_{key}", source.Caption);
+                    var item = single ? source : source.CloneAs(alias ?? $"{LinkedPrefix}{group.Source.Name}_{key}", source.Caption);
                     var sourceType = group.Source;
                     if (type == typeof(全程) && key == "KillTime")
                         item = source.CloneAs(item.PropertyName, "血量歸零秒數（全程至少 150 秒）");
