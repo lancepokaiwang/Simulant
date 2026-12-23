@@ -60,7 +60,7 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>
         /// 冰巫女身上的狀態 2056（沒有名稱、永久）：絕對零度開始後 26.11 秒加上〔FF Logs 9 場、記錄檔〕，永久冰晶破碎時解除。
-        /// 〔記錄檔〕參數 0xAB，同一刻有場效 0x18 的封包；模擬的 0x18 依使用者說明提前到擊退時（P24AbsoluteZero.ShowIceBlock）。
+        /// 〔記錄檔〕參數 0xAB，同一刻有場效 0x18 的封包；是蓋婭敲碎外層的冰之後露出上半身的樣子（P24AbsoluteZero.ShowIceBlock）。
         /// </summary>
         internal const ushort ShivaFrozenStatus = 2056;
         internal const byte ShivaFrozenStatusParam = 0xAB;
@@ -72,12 +72,16 @@ namespace Simulant.Content.U7a.Data
         internal const float ShivaFrozenHeading = 0;
 
         /// <summary>
-        /// 蓋婭用槌子敲碎永久冰晶、裂出小水晶〔使用者說明〕：水晶出現（CrystalsAppearAt）前幾秒播碎冰擊的動作，不扣血。
-        /// 〔遊戲資料〕碎冰擊的動作（mon_sp/d1041/mon_sp005，全長 7.2 秒）在第 56 格＝1.87 秒槌子落下，所以提早 1.87 秒，
-        /// 落下的那一刻水晶出現（2026-12-23，原本提早 1 秒）。之後 2 秒內不能換姿態，不然動作會被切掉。
-        /// 〔推論〕FF Logs 與使用者的 ACT 記錄檔在 31～33 秒都沒有蓋婭的招式，所以只是演出。
+        /// 蓋婭第一次用槌子搥冰〔使用者說明〕：敲碎包住冰巫女的外層冰塊，不扣血。
+        /// 〔遊戲資料〕碎冰擊的動作（mon_sp/d1041/mon_sp005，全長 7.2 秒）在第 56 格＝1.87 秒槌子落下。
+        /// 〔推論〕落下的那一刻是 26.11 秒：〔記錄檔〕臺詞「哈——！」、場效 0x18、冰巫女的狀態 2056 都在這時候，
+        /// 所以提早 1.87 秒出招（2026-12-23；原本排在水晶出現前）。FF Logs 與記錄檔都沒有這一下的招式紀錄。
         /// </summary>
-        internal const double GaiaCracksIceBeforeCrystals = 1.87;
+        internal const double GaiaHammerLandsAfter = 1.87;
+        internal const double GaiaCracksIceAt = ShivaFrozenStatusAt - GaiaHammerLandsAfter;
+
+        /// <summary>換成永久冰晶背景音樂的時間〔記錄檔：兩次開怪都是水晶可以打的那一刻〕。</summary>
+        internal const double IceVeilMusicAt = 35.77;
 
         /// <summary>
         /// 最後一次碎冰擊（72.84 秒）時蓋婭的語音。〔遊戲資料〕vo_line 8205558 沒有對應的臺詞列；

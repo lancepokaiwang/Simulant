@@ -172,7 +172,8 @@ namespace Simulant.Content.U7a.Presets
         private static readonly int[] NoTargets = new int[0];
         private static readonly double[] NoRates = new double[0];
         private bool _crystalsActive;
-        private bool _iceBlockShown, _iceBroken, _breakIceOnZero;
+        private bool _iceBlockShown, _iceBroken, _breakIceOnZero, _musicChanged;
+        private int _musicWorld;
         private int _voidzoneCount;
         private bool _voidzoneObjectFailed;
 
@@ -324,7 +325,7 @@ namespace Simulant.Content.U7a.Presets
                     IncomingHit(AbsoluteZeroHit, "絕對零度", AliveParty);
                 }, "絕對零度全體傷害")
                 .At(KnockbackAt, SwellingFrostKnockback, "擊退並凍結")
-                .At(KnockbackAt, ShowIceBlock, "冰巫女變成冰塊")
+                .At(KnockbackAt, EncaseShiva, "冰巫女整個人被冰塊包住")
                 .At(TransitionData.GaiaAppearsAt, GaiaAppears, "冰巫女換姿態，蓋婭出現")
                 .At(FreezeAt, FreezeArena, "全員凍結，冰巫女停在場中")
                 .At(TransitionData.GaiaTetherAt, () => TetherIfActive(Scene.Gaia, _iceVeil, TransitionData.GaiaTether), "蓋婭連線永久冰晶")
@@ -334,12 +335,13 @@ namespace Simulant.Content.U7a.Presets
                 .At(TransitionData.CrystalTethersAt, TetherCrystalsToIceVeil, "光水晶與暗水晶連線永久冰晶")
                 // 〔FF Logs 9 場〕冰巫女身上的狀態 2056（作用不明），碎冰擊命中時解除（GaiaHitsIceVeil）。
                 // 繁中服分支（2026-12-23）：〔記錄檔〕參數是 0xAB（原本送 0），場中的冰塊（場效 0x18）也在這一刻出現。
-                .At(TransitionData.ShivaFrozenStatusAt, ApplyShivaFrozenStatus, "冰巫女加上狀態 2056")
+                .At(TransitionData.ShivaFrozenStatusAt, ShowIceBlock, "外層的冰被敲碎，冰塊露出上半身")
                 .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
                     CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
-                .At(CrystalsAppearAt - TransitionData.GaiaCracksIceBeforeCrystals, GaiaCracksIce, "蓋婭敲碎永久冰晶（推論，只是演出）")
+                .At(TransitionData.GaiaCracksIceAt, GaiaCracksIce, "蓋婭敲碎外層的冰（推論，只是演出）")
                 .At(CrystalsAppearAt, ShowCrystals, "光水晶與暗水晶出現")
                 .At(CrystalsAt, ShowIceVeil, "永久冰晶可以選中")
+                .At(TransitionData.IceVeilMusicAt, () => SwitchMusic(Scene.P25), "換成永久冰晶的背景音樂")
                 .At(EnrageCastAt, () => _iceVeil.Cast(EndlessIceAge, target: _iceVeil, castTime: EnrageCastSeconds, executeOnFinish: false),
                     "永久冰晶讀條（時間切）")
                 .At(GaiaAt, GaiaStrikes, "蓋婭的碎冰擊，暗水晶停止")
@@ -405,32 +407,75 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-15）：冰巫女不再隱藏，留在場中被冰封〔推論：琳在冰裡〕。
             FreezeShiva();
             Scene.SetCombatTarget(null);
-            // 繁中服分支（2026-12-23）：〔記錄檔〕這一段地板（場效 0x17）沒有換成結冰，場中的冰塊（0x18）在擊退時已經出現（ShowIceBlock）。
+            // 繁中服分支（2026-12-23）：〔記錄檔〕這一段地板（場效 0x17）沒有換成結冰，場中的冰塊（0x18）在蓋婭敲碎外層的冰時才出現（ShowIceBlock）。
             _iceVeil.ActorSetPos(new Vector3(Center, 0), 0);
         }
 
-        /// <summary>〔記錄檔〕26.11 秒：冰巫女加上狀態 2056（參數 0xAB）。</summary>
-        private void ApplyShivaFrozenStatus()
+        /// <summary>
+        /// 擊退的同時冰巫女整個人被冰塊包住，到蓋婭第一次搥冰為止〔使用者說明，2026-12-23〕。
+        /// 〔記錄檔〕實戰她身上沒有「凍結」（1150），用哪個特效沒有資料；〔推論〕借用這個狀態自帶的冰封外觀（和玩家被凍住時相同）。
+        /// </summary>
+        private void EncaseShiva()
         {
             if (Scene.Shiva != null && Scene.Shiva.IsActive)
-                Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0, TransitionData.ShivaFrozenStatusParam, Scene.Shiva);
+                Scene.Shiva.SetStatus(Frozen, 0, 0, Scene.Shiva);
         }
 
         /// <summary>
-        /// 場中出現冰塊（場效 0x18）。繁中服分支（2026-12-23）：使用者說明實戰是冰巫女把人擊退的同時變成冰塊，所以排在擊退那一刻。
-        /// 〔記錄檔〕0x18 的封包是 26.11 秒，和使用者看到的不同；擊退技能與姿態 7 的動作檔都沒有冰塊特效，
-        /// 用 0x18 重現擊退時的冰塊是〔推論〕。
+        /// 〔記錄檔〕26.11 秒：冰巫女加上狀態 2056（參數 0xAB），同一刻場中出現露出上半身的冰塊（場效 0x18，碎冰音效也在裡面）。
+        /// 〔推論〕這是蓋婭第一次搥冰的結果（臺詞「哈——！」也在這一刻），所以同時拿掉外層的冰。
         /// </summary>
         private void ShowIceBlock()
         {
-            Scene.PlayMapEffect(0x18, 0x2, 1);
+            if (Scene.Shiva != null && Scene.Shiva.IsActive)
+            {
+                Scene.Shiva.RemoveStatus(Frozen);
+                Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0, TransitionData.ShivaFrozenStatusParam, Scene.Shiva);
+            }
             _iceBlockShown = true;
-            Scheduler.ScheduleAfter(IceCheckAfter, () => Diagnose(CheckIceBlock), "檢查場中冰塊有沒有出現");
+            PlayIceEffect(0x18, 0x2, 1, () => _iceBlockShown, "冰塊");
+            Scheduler.ScheduleAfter(StageCheckAfter, () => Diagnose(CheckIceBlock), "檢查場中冰塊有沒有出現");
+        }
+
+        /// <summary>
+        /// 播放冰塊相關的場效，稍後讀回客戶端狀態，沒有真的播放時直接補播（碎冰的音效也在場效裡，沒播就沒有聲音）。
+        /// </summary>
+        private void PlayIceEffect(uint slot, ushort play, ushort save, Func<bool> stillWanted, string name)
+        {
+            Scene.PlayMapEffect(slot, play, save);
+            Scheduler.ScheduleAfter(IceCheckAfter, () => Diagnose(() =>
+            {
+                if (!stillWanted())
+                    return;
+                var (started, text) = _host.EnvironmentService.DescribeMapEffect(slot, play);
+                _host.LogVerbose($"[轉場診斷] {name}：{text}。");
+                if (!started)
+                    _host.LogVerbose($"[轉場診斷] {name}沒有播放，直接補播：{(_host.EnvironmentService.PlayMapEffectDirect(slot, play) ? "成功" : "失敗")}。");
+            }), $"檢查場效有沒有播放：{name}");
+        }
+
+        /// <summary>
+        /// 永久冰晶段落的背景音樂（繁中服分支，2026-12-23，使用者回報）。〔記錄檔〕導演事件 0x80000001：
+        /// 水晶可以打時 0x4EA8（20136，同原作者的 P2.5），永久冰晶破碎時 0x4E89（20105，同 P3）。
+        /// </summary>
+        private void SwitchMusic(PhaseData phase)
+        {
+            _host.EnvironmentService.SetBgm(phase.BGM);
+            _musicWorld = _host.WorldGeneration;
+            _musicChanged = true;
+        }
+
+        /// <summary>中途停止或單獨練習結束時換回 P2 的音樂；全程正常進 P3 時不換（KeepIceShards 只在那時成立）。</summary>
+        private void RestoreMusic()
+        {
+            if (_musicChanged && !Scene.KeepIceShards && _musicWorld == _host.WorldGeneration)
+                _host.EnvironmentService.SetBgm(Scene.P2.BGM);
+            _musicChanged = false;
         }
 
         // 繁中服分支（2026-12-23，使用者回報場中沒有大冰塊、蓋婭沒有搥冰的動作與音效）：送出的封包和記錄檔相同、客戶端也有檔案，
         // 離線查不出原因。所以送出後讀回客戶端的實際狀態寫進日誌（[轉場診斷]），確定沒播時才直接補播一次。
-        // 日誌確認（2026-12-23）：0x18 的封包送出後客戶端有記錄狀態、沒有播放，要直接補播；間隔縮短，冰塊才跟得上擊退。
+        // 日誌確認（2026-12-23）：0x18 的封包送出後客戶端有記錄狀態、沒有播放，要直接補播；間隔縮短，畫面才跟得上。
         private const double IceCheckAfter = 0.1;
         private const double StageCheckAfter = 0.5;
         private const ushort IcecrusherTimeline = 3205; // 〔遊戲資料〕碎冰擊的 AnimationEnd（mon_sp/[SKL_ID]/mon_sp005，7.2 秒）
@@ -452,12 +497,9 @@ namespace Simulant.Content.U7a.Presets
         {
             if (!_iceBlockShown)
                 return;
-            var (started, text) = _host.EnvironmentService.DescribeMapEffect(0x18, 0x2);
-            _host.LogVerbose($"[轉場診斷] 冰塊：{text}。");
+            _host.LogVerbose($"[轉場診斷] 冰塊（0.5 秒後）：{_host.EnvironmentService.DescribeMapEffect(0x18, 0x2).Text}。");
             LogStageActor("冰巫女", Scene.Shiva);
             LogStageActor("蓋婭", Scene.Gaia);
-            if (!started)
-                _host.LogVerbose($"[轉場診斷] 冰塊沒有播放，直接補播：{(_host.EnvironmentService.PlayMapEffectDirect(0x18, 0x2) ? "成功" : "失敗")}。");
         }
 
         private void CheckGaiaStrike()
@@ -521,7 +563,7 @@ namespace Simulant.Content.U7a.Presets
 
         /// <summary>
         /// 使用者回報（2026-12-15）：蓋婭用槌子敲碎永久冰晶，裂出小水晶才有東西可以打。
-        /// 水晶出現前 1 秒（臺詞「哈——！」同一刻）蓋婭對永久冰晶放碎冰擊的動作〔推論〕；只是演出，不扣血、沒有目標。
+        /// 槌子在 26.11 秒落下（臺詞「哈——！」同一刻，見 TransitionData.GaiaCracksIceAt）〔推論〕；只是演出，不扣血、沒有目標。
         /// </summary>
         private void GaiaCracksIce()
         {
@@ -1147,11 +1189,15 @@ namespace Simulant.Content.U7a.Presets
             // 原本跟著永久冰晶一起隱藏；改成解凍、留在場中（不可選中）。
             // 〔記錄檔〕同一刻解除狀態 2056、換成姿態 0x1F。
             if (Scene.Shiva != null && Scene.Shiva.IsActive)
+            {
+                Scene.Shiva.RemoveStatus(Frozen);
                 Scene.Shiva.RemoveStatus(TransitionData.ShivaFrozenStatus);
+            }
             Pose(Scene.Shiva, TransitionData.UsurperRaisedModelState);
             ClearActorTargets();
             Scene.SetCombatTarget(null);
             ShatterIceBlock();
+            SwitchMusic(Scene.P3);
             var message = "永久冰晶被擊碎。接下來是 P3。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
@@ -1163,9 +1209,9 @@ namespace Simulant.Content.U7a.Presets
             if (!_iceBlockShown)
                 return;
             _iceBlockShown = false;
-            Scene.PlayMapEffect(0x18, 0x8, 4);
-            Scene.PlayMapEffect(0x19, 0x2, 1);
             Scene.IceShardsShown = true;
+            PlayIceEffect(0x18, 0x8, 4, () => !_iceBlockShown, "冰塊收起");
+            PlayIceEffect(0x19, 0x2, 1, () => Scene.IceShardsShown, "碎冰");
         }
 
         private void ClearIceEffects()
@@ -1189,6 +1235,7 @@ namespace Simulant.Content.U7a.Presets
                         UnregisterDamageTarget(crystal);
             try
             {
+                RestoreMusic();
                 ClearActorTargets();
                 ClearIceEffects();
             }
