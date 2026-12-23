@@ -1,6 +1,6 @@
 using Simulant.Content.U7a.Presets;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,8 +12,8 @@ namespace Simulant.Content.U7a.Abilities
 {
     internal static class 光之海啸
     {
-        internal static IEnumerable<AreaMechanic> Cones(U7aPreset preset, PartySnapshot snapshot, Vector2 source, int firstHelper, int[] expected,
-            ActionId action = ActionId.光之海啸_扇形, Action<MechanicResult, SimActor> onHit = null)
+        internal static IEnumerable<AreaCheck> Cones(U7aPreset preset, PartySnapshot snapshot, Vector2 source, int firstHelper, int[] expected,
+            ActionId action = ActionId.光之海啸_扇形, Action<CheckResult, SimActor> onHit = null)
         {
             var scene = preset.Scene;
             var targets = snapshot.Nearest(source, expected.Length);

@@ -11,6 +11,7 @@ namespace Simulant.Simulation.Geometry
         private static readonly Regex OmenFan = new Regex(@"(?:^|[/\\_])fan([0-9]{3})(?![0-9])", RegexOptions.CultureInvariant);
         private static readonly Regex OmenDonut = new Regex(@"(?:^|[/\\_])(?:sircle_|sicle_|circle_?)([0-9]{2})([0-9]{2})(?![0-9])", RegexOptions.CultureInvariant);
 
+        /// <summary>繁中服分支：保留技能列舉的寫法，給自有副本使用。</summary>
         public static ActionArea FromAction<TActionEnum>(TActionEnum actionId, float casterHitboxRadius = 0,
             float? coneAngleDegrees = null, float? innerRadius = null)
             where TActionEnum : struct, Enum

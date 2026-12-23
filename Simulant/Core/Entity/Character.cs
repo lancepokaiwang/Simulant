@@ -21,17 +21,17 @@ namespace Simulant.Core.Entity
         {
         }
 
-        public uint HP
+        public uint Hp
         {
             get => Native.Health;
             set => Native.Health.Set(value);
         }
-        public uint MaxHP
+        public uint MaxHp
         {
             get => Native.MaxHealth;
             set => Native.MaxHealth.Set(value);
         }
-        public uint MP
+        public uint Mp
         {
             get => Native.Mana;
             set => Native.Mana.Set(value);
@@ -159,6 +159,9 @@ namespace Simulant.Core.Entity
             if (timelineId != 0)
                 Native.Timeline.TimelineSequencer.PlayTimeline(timelineId);
         }
+
+        internal void PlayTimelineFromFrame(ushort timelineId, float startFrame)
+            => Native.Timeline.TimelineSequencer.PlayTimelineFromFrame(timelineId, startFrame);
 
         public void PlayBaseTimeline(ushort timelineId, bool interrupt = true)
         {

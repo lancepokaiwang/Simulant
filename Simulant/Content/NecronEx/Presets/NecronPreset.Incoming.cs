@@ -39,7 +39,7 @@ namespace Simulant.Content.NecronEx.Presets
         private void StartIncoming()
         {
             if (Embedded) return;
-            _host.LogSim("【永恆黑暗血量】" + string.Join("、", Arena.Party.Select((a, i) => $"{Roles[i]} {a.Entity.MaxHP}")));
+            _host.LogSim("【永恆黑暗血量】" + string.Join("、", Arena.Party.Select((a, i) => $"{Roles[i]} {a.Entity.MaxHp}")));
             if (!IncomingMode) return;
             var slots = Arena.Party.Select((actor, i) => (actor.Id, Slot: i)).ToDictionary(x => x.Id, x => x.Slot);
             _damageOwner = _host.PlayerActions.EncounterEntities ?? Arena.EntityManager;
@@ -50,7 +50,7 @@ namespace Simulant.Content.NecronEx.Presets
                 if (!breaks || actor == null || source == null || !slots.TryGetValue(actor.Id, out int slot)) return;
                 var size = FruIncomingData.ShieldSize.TryGetValue(id, out var amount)
                     ? amount / FruIncomingData.MaxHp[slot] : FruIncomingData.Mitigations.ContainsKey(id) ? 0 : .10;
-                ledger.Add(actor.Id, id, source.Id, size * actor.MaxHP);
+                ledger.Add(actor.Id, id, source.Id, size * actor.MaxHp);
             };
             _host.LogSim("【首領傷害】極 永恆黑暗殲滅戰：依命中結算，傷害與隊友治療量為估算。");
             Scheduler.ScheduleAfter(2.5, HealTick, "模擬補師治療");
@@ -77,7 +77,7 @@ namespace Simulant.Content.NecronEx.Presets
                 {
                     if (!IsAlive(i)) continue;
                     var actor = Arena.Party[i];
-                    var heal = NecronIncoming.Heal(actor.Entity.HP, actor.Entity.MaxHP, healers, i < 2);
+                    var heal = NecronIncoming.Heal(actor.Entity.Hp, actor.Entity.MaxHp, healers, i < 2);
                     if (heal > 0) PlayerActionRules.RestoreHp(actor.Entity, heal);
                 }
             Scheduler.ScheduleAfter(2.5, HealTick, "模擬補師治療");
@@ -143,7 +143,7 @@ namespace Simulant.Content.NecronEx.Presets
                 actor, Arena.Party, ids, pairs, _personal ? Enumerable.Empty<ushort>() : Statuses(Boss).Select(x => x.Status),
                 FruIncomingData.Mitigations);
             if (mitigation.Invulnerable) return;
-            double raw = actor.Entity.MaxHP * fraction * mitigation.Multiplier;
+            double raw = actor.Entity.MaxHp * fraction * mitigation.Multiplier;
             bool magic = ids.Contains((ushort)StatusId.魔法受傷加重);
             bool repeated = _lastMagic.TryGetValue(slot, out var previous) && previous > Scheduler.ElapsedSeconds;
             raw *= NecronIncoming.Vulnerability(id, ids.Contains((ushort)StatusId.受傷加重), magic, repeated);
@@ -169,13 +169,13 @@ namespace Simulant.Content.NecronEx.Presets
                 }
                 catch (Exception error) { WarnIncoming(error); }
             }
-            uint loss = NecronIncoming.Loss(remaining, actor.Entity.HP, mitigation.HpFloor);
+            uint loss = NecronIncoming.Loss(remaining, actor.Entity.Hp, mitigation.HpFloor);
             if (loss == 0) return;
             try { actor.Entity.ActorControl(ActorControlCategory.HotDot, 0, 3u, loss, Boss.Id); }
             catch (Exception error) { WarnIncoming(error); }
             if (slot == Self && id != (uint)ActionId.普攻)
-                _host.LogSim($"【首領傷害】{Roles[slot]} 技能 {id:X}，扣血 {loss}，結算前 {actor.Entity.HP}。");
-            if (loss < actor.Entity.HP) actor.TakeDamage(loss);
+                _host.LogSim($"【首領傷害】{Roles[slot]} 技能 {id:X}，扣血 {loss}，結算前 {actor.Entity.Hp}。");
+            if (loss < actor.Entity.Hp) actor.TakeDamage(loss);
             else
             {
                 string label = id == 0 ? "出血" : id == 0xAE2B ? "壓潰" : ((ActionId)id).ToString();

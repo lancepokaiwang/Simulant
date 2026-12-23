@@ -85,16 +85,16 @@ namespace Simulant.UI
                     "FFXIV 客戶端|ffxiv_dx11.exe",
                     "用於在遊戲啟動前預掃 EXE 和讀取遊戲資源。連線時以 FFXIV 解析外掛繫結的客戶端為準。首次成功連線後會自動儲存尚未設定的路徑。"),
                 new ComboBoxOption<GameDataLanguage>(nameof(Configuration.GameDataLanguage), "遊戲資料語言", _draft.GameDataLanguage,
-                    new Map<GameDataLanguage>
+                    new[]
                     {
-                        [GameDataLanguage.Auto] = "自動",
-                        [GameDataLanguage.CHS]  = "簡體中文（國服）",
-                        [GameDataLanguage.EN]   = "英語（國際服）",
-                        [GameDataLanguage.CHT]  = "繁體中文（繁中服）",
-                        [GameDataLanguage.KR]   = "韓語（韓服）",
-                        [GameDataLanguage.JP]   = "日語（國際服）",
-                        [GameDataLanguage.DE]   = "德語（國際服）",
-                        [GameDataLanguage.FR]   = "法語（國際服）"
+                        (GameDataLanguage.Auto, "自動"),
+                        (GameDataLanguage.CHS, "簡體中文（國服）"),
+                        (GameDataLanguage.EN, "英語（國際服）"),
+                        (GameDataLanguage.CHT, "繁體中文（繁中服）"),
+                        (GameDataLanguage.KR, "韓語（韓服）"),
+                        (GameDataLanguage.JP, "日語（國際服）"),
+                        (GameDataLanguage.DE, "德語（國際服）"),
+                        (GameDataLanguage.FR, "法語（國際服）")
                     }, "儲存後重新載入外掛生效。"),
                 new CheckBoxOption(nameof(Configuration.AutoInstallUpdates), "自動安裝更新（繁中版已停用）", _draft.AutoInstallUpdates,
                     "繁中版已停用更新檢查與自動安裝，這個選項目前沒有作用。更新來源是原版的發布頁，安裝後會把繁中版換回原版。"),
@@ -170,9 +170,8 @@ namespace Simulant.UI
                 // 按实际字体测量路径和两个选项页，切换标签时保持窗口大小。
                 foreach (var path in _miscOptions.OfType<FilePathOption>())
                     path.FitPathWidth();
-                foreach (var combo in miscTable.Controls.OfType<ComboBox>())
-                    combo.Width = combo.Items.Cast<object>().Max(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
-                        + SystemInformation.VerticalScrollBarWidth + combo.Font.Height;
+                foreach (var combo in miscTable.Controls.OfType<ComboBoxEx>())
+                    combo.Width = combo.PreferredFieldWidth;
                 var pages = tabs.TabPages.Cast<TabPage>()
                     .Select(page => page.Controls[0].GetPreferredSize(Size.Empty) + page.Padding.Size).ToArray();
                 var tabFrame = tabs.Size - tabs.DisplayRectangle.Size;
@@ -215,31 +214,31 @@ namespace Simulant.UI
                 "防止模擬實體過早到達正確位置，干擾判斷機制"),
         };
 
-        private static Map<Keys> CreateGroundTeleportKeys()
+        private static (Keys Value, string Label)[] CreateGroundTeleportKeys()
         {
-            var keys = new Map<Keys>
+            var keys = new List<(Keys Value, string Label)>
             {
-                [Keys.None] = "禁用",
-                [Keys.OemSemicolon] = "分號（;）",
-                [Keys.Oemtilde] = "`",
-                [Keys.OemMinus] = "-",
-                [Keys.Oemplus] = "=",
-                [Keys.OemOpenBrackets] = "[",
-                [Keys.OemCloseBrackets] = "]",
-                [Keys.OemPipe] = "\\",
-                [Keys.OemQuotes] = "'",
-                [Keys.Oemcomma] = ",",
-                [Keys.OemPeriod] = ".",
-                [Keys.OemQuestion] = "/"
+                (Keys.None, "禁用"),
+                (Keys.OemSemicolon, "分號（;）"),
+                (Keys.Oemtilde, "`"),
+                (Keys.OemMinus, "-"),
+                (Keys.Oemplus, "="),
+                (Keys.OemOpenBrackets, "["),
+                (Keys.OemCloseBrackets, "]"),
+                (Keys.OemPipe, "\\"),
+                (Keys.OemQuotes, "'"),
+                (Keys.Oemcomma, ","),
+                (Keys.OemPeriod, "."),
+                (Keys.OemQuestion, "/")
             };
             var converter = new KeysConverter();
-            foreach (Keys key in Enum.GetValues(typeof(Keys)))
+            foreach (var key in Enum.GetValues(typeof(Keys)).Cast<Keys>().Distinct())
             {
                 if (key >= Keys.D0 && key <= Keys.D9 || key >= Keys.A && key <= Keys.Z ||
                     key >= Keys.NumPad0 && key <= Keys.F12)
-                    keys[key] = converter.ConvertToString(key);
+                    keys.Add((key, converter.ConvertToString(key)));
             }
-            return keys;
+            return keys.ToArray();
         }
 
         private void Save(object sender, EventArgs e)

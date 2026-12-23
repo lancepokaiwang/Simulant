@@ -39,7 +39,7 @@
 		<Compile Include="..\Simulant\Core\Changelog\ChangelogResource.cs" Link="Linked\ChangelogResource.cs" />
 		<EmbeddedResource Include="..\docs\更新紀錄.md" LogicalName="Simulant.Docs.Changelog.md" Link="Linked\Changelog.md" />
 		<Compile Include="..\Simulant\Game\ClientProfile.cs" Link="Linked\ClientProfile.cs" />
-		<Compile Include="..\Simulant\Simulation\Mechanics\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
+		<Compile Include="..\Simulant\Simulation\Checks\FailurePenalty.cs" Link="Linked\FailurePenalty.cs" />
 		<!-- 絕 亞歷山大殲滅戰依輸出扣血 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageData.cs" Link="Linked\TeaDamageData.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageDataP4.cs" Link="Linked\TeaDamageDataP4.cs" />
@@ -157,7 +157,7 @@
 		<Compile Include="..\Simulant\Simulation\Timeline\OpeningCountdown.cs" Link="Linked\OpeningCountdown.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimScheduledAction.cs" Link="Linked\SimScheduledAction.cs" />
 		<Compile Include="..\Simulant\Simulation\Timeline\SimTimeline.cs" Link="Linked\SimTimeline.cs" />
-		<Compile Include="..\Simulant\Simulation\Mechanics\SimMechanicFailedException.cs" Link="Linked\SimMechanicFailedException.cs" />
+		<Compile Include="..\Simulant\Simulation\Checks\SimMechanicFailedException.cs" Link="Linked\SimMechanicFailedException.cs" />
 		<!-- 絕 亞歷山大殲滅戰 P1 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP1Data.cs" Link="Linked\TeaP1Data.cs" />
 		<!-- 絕 亞歷山大殲滅戰首領傷害（P1） -->

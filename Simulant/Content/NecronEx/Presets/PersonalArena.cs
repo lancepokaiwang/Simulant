@@ -4,7 +4,7 @@ using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
@@ -166,7 +166,7 @@ namespace Simulant.Content.NecronEx.Presets
             hand.Max = hand.Hp = Self < 2 ? PersonalTankHp : Healer ? 360000u : 320000u;
             Arena.EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
             {
-                BNpcBaseId = 18703, BNpcNameId = Scene.HandNameId, MaxHealthPoints = hand.Max,
+                BNpcBaseId = 18703, BNpcNameId = Scene.HandNameId, MaxHp = hand.Max,
                 Pos = new Vector3(_roomCenter + new Vector2(Count == 1 ? 0 : index == 0 ? -4 : 4, -7.5f), _roomHeight),
                 Heading = 0, Level = 100, Targetable = true, EnemyListVisibility = true
             }, actor =>

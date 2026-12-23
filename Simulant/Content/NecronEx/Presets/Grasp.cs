@@ -2,7 +2,7 @@ using Simulant.Content.NecronEx.Data;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -179,14 +179,14 @@ namespace Simulant.Content.NecronEx.Presets
                 return;
             }
 
-            var sweeps = new List<SimMechanic>();
+            var sweeps = new List<SimCheck>();
             for (var i = 0; i < _rows.Length; i++)
             {
                 var index = i;
                 var origin = GraspData.HandPosition(_rows[index], _east[index]);
                 var heading = GraspData.HandHeading(_east[index]);
                 var name = "拖入（" + RowNames[_rows[index]] + "）";
-                sweeps.Add(new AreaMechanic(name, Sweep, origin)
+                sweeps.Add(new AreaCheck(name, Sweep, origin)
                 {
                     Heading = heading,
                     MaxPlayers = 0,

@@ -1,6 +1,6 @@
 using Simulant.Core.Entity;
 using Simulant.Simulation;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
@@ -171,7 +171,7 @@ namespace Simulant.SimReplay
             => Guard(() => Emit(SimReplayLines.LimitBreak(Now, Reference(actor), level, Reference(target), ground)));
 
         /// <param name="segment">判定所屬的段落（繁中服分支，重播跳轉）；最上層為 null。</param>
-        internal void Judgement(string name, MechanicResult result, SegmentStreams segment, PartySnapshot input)
+        internal void Judgement(string name, CheckResult result, SegmentStreams segment, PartySnapshot input)
         {
             Guard(() =>
             {
@@ -306,8 +306,8 @@ namespace Simulant.SimReplay
                 {
                     var entity = actor.Entity;
                     var position = entity.Pos3D;
-                    var alive = entity.HP != 0;
-                    samples[slot] = new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.HP, entity.MaxHP, alive);
+                    var alive = entity.Hp != 0;
+                    samples[slot] = new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.Hp, entity.MaxHp, alive);
                     _alive[slot] = alive;
                 }
                 catch (Exception)
@@ -347,7 +347,7 @@ namespace Simulant.SimReplay
                 var entity = enemy.Entity;
                 id = entity.Id;
                 var position = entity.Pos3D;
-                sample = new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.HP, entity.MaxHP, entity.IsTargetable);
+                sample = new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.Hp, entity.MaxHp, entity.IsTargetable);
             }
             catch (Exception)
             {

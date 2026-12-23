@@ -7,8 +7,8 @@ using Simulant.Content.U7a.Data;
 using Simulant.Simulation.Incoming;
 
 class Character {
-    internal uint HP,MaxHP;
-    internal void SetNetworkVitals(uint n){HP=n;}
+    internal uint Hp,MaxHp;
+    internal void SetNetworkVitals(uint n){Hp=n;}
 }
 static class PlayerActionRules {
     /*Restore*/
@@ -43,7 +43,7 @@ class Clock {
 class Lab {
     public int WorldGeneration=1;
     public Clock clock=new Clock();
-    public List<SimActor> Party=FruIncomingData.MaxHp.Select((h,i)=>new SimActor{Id=(uint)i+1,Entity=new Character{HP=1,MaxHP=(uint)h}}).ToList();
+    public List<SimActor> Party=FruIncomingData.MaxHp.Select((h,i)=>new SimActor{Id=(uint)i+1,Entity=new Character{Hp=1,MaxHp=(uint)h}}).ToList();
     public Lab EntityManager=>this;
     public List<(double at,int slot,int source,ushort id)> shields=new List<(double,int,int,ushort)>();
     public List<(double at,int slot,int source,uint amount)> heals=new List<(double,int,int,uint)>();
@@ -203,11 +203,11 @@ class Trial {
         var booked=root.grants.Where(g=>g.at==139.26 && g.id==2609 && g.source==3 && g.amount>0)
                               .Select(g=>g.slot).ToArray();
         Until(150.72);
-        foreach(var p in lab.Party)p.Entity.HP=1;
-        lab.Party[7].Entity.HP=initial;
+        foreach(var p in lab.Party)p.Entity.Hp=1;
+        lab.Party[7].Entity.Hp=initial;
         lab.heals.Clear();
         Until(158.726);
-        var hp=lab.Party.Select(a=>a.Entity.HP).ToArray();
+        var hp=lab.Party.Select(a=>a.Entity.Hp).ToArray();
         var ticks=lab.heals.Select(h=>new {h.at,h.source,h.slot,h.amount}).ToArray();
         Until(172.319);
         bool beforeClear=root.Mapped;

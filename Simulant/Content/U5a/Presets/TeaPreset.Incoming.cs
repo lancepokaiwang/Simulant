@@ -475,7 +475,7 @@ namespace Simulant.Content.U5a.Presets
                         var statuses = ReadIncomingStatuses(state, actor);
                         if (assumedStatus != 0 && !statuses.Ids.Contains(assumedStatus))
                             statuses = IncomingStatusSnapshot.WithAssumed(statuses, assumedStatus);
-                        var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHP / share * scale;
+                        var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHp / share * scale;
                         var mitigation = HitMitigation(ability.Kind, actor, statuses, bossStatuses);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss,
                             new IncomingIdeal(label, ability.Kind, raw * share / idealShare, bossTarget, ability.IgnoresBossMitigation));
@@ -501,7 +501,7 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         protected void IncomingAutoAttack(SimActor boss, ActionId action, SimActor target)
         {
-            if (!IncomingActive || target == null || !target.IsActive || target.Entity.HP == 0)
+            if (!IncomingActive || target == null || !target.IsActive || target.Entity.Hp == 0)
                 return;
             IncomingHit(action, new[] { target }, boss);
         }
@@ -694,7 +694,7 @@ namespace Simulant.Content.U5a.Presets
                             Invulnerable = now.Invulnerable,
                             HpFloor = now.HpFloor,
                         };
-                        var raw = TeaIncomingChoice.NisiDotDamage(slot, actor.Entity.MaxHP);
+                        var raw = TeaIncomingChoice.NisiDotDamage(slot, actor.Entity.MaxHp);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, IncomingStatusSnapshot.Empty, 0, entry.Value.Source,
                             new IncomingIdeal(label, kind, raw, int.MinValue, true, fixedAmount: true));
                         outcome.BossTarget = int.MinValue;
@@ -739,16 +739,16 @@ namespace Simulant.Content.U5a.Presets
                 Mitigation = mitigation,
                 TargetStatuses = statuses,
                 BossStatuses = bossStatuses,
-                MaxHp = actor.Entity.MaxHP,
+                MaxHp = actor.Entity.MaxHp,
             };
             if (mitigation.Invulnerable)
             {
-                outcome.HpAfter = actor.Entity.HP;
+                outcome.HpAfter = actor.Entity.Hp;
                 return outcome;
             }
 
-            var maxHp = actor.Entity.MaxHP;
-            state.Duty.Sync(slot, actor.Entity.HP, maxHp);
+            var maxHp = actor.Entity.MaxHp;
+            state.Duty.Sync(slot, actor.Entity.Hp, maxHp);
             var mitigated = raw * mitigation.Multiplier;
             var report = new List<(ushort Status, uint Source, double Absorbed, bool Depleted)>();
             var pairs = statuses.Pairs;
@@ -761,7 +761,7 @@ namespace Simulant.Content.U5a.Presets
             RefreshShieldBar(state, actor, statuses);
 
             var damage = (uint)Math.Max(0, Math.Round(left));
-            var hp = actor.Entity.HP;
+            var hp = actor.Entity.Hp;
             ShowIncomingNumber(state, actor, flyTextStatus, false, damage, boss?.Id ?? actor.Id);
             if (damage >= hp && hp != 0 && mitigation.HpFloor)
             {
@@ -778,7 +778,7 @@ namespace Simulant.Content.U5a.Presets
                 if (hp > 1)
                     actor.TakeDamage(hp - 1);
                 outcome.Floored = true;
-                outcome.HpAfter = actor.Entity.HP;
+                outcome.HpAfter = actor.Entity.Hp;
                 state.Duty.Mark(slot, outcome.HpAfter, maxHp);
                 if (!state.Demo)
                     state.Duty.SetIdeal(slot, idealHp, outcome.HpAfter, maxHp);
@@ -798,7 +798,7 @@ namespace Simulant.Content.U5a.Presets
                 if (hp > 1)
                     actor.TakeDamage(hp - 1);
                 outcome.DutyFloored = true;
-                outcome.HpAfter = actor.Entity.HP;
+                outcome.HpAfter = actor.Entity.Hp;
                 state.Duty.Mark(slot, outcome.HpAfter, maxHp);
                 _host.LogWarning($"【首領傷害】保底：「{ideal.Label}」會打死 {Roles[slot]}（剩 {IncomingNumber(hp)}、這一下 {IncomingNumber(damage)}；" +
                     $"照計畫打的話這一下後剩 {IncomingNumber(idealAfter)}，也會死），改成留 1 點血。這是資料或模擬的誤差，請回報這一行。");
@@ -814,7 +814,7 @@ namespace Simulant.Content.U5a.Presets
             else
             {
                 outcome.Dealt = damage > 0 ? actor.TakeDamage(damage) : 0;
-                outcome.HpAfter = actor.Entity.HP;
+                outcome.HpAfter = actor.Entity.Hp;
                 state.Duty.Mark(slot, outcome.HpAfter, maxHp);
             }
             return outcome;
@@ -897,7 +897,7 @@ namespace Simulant.Content.U5a.Presets
             var state = Incoming;
             if (state == null || slot < 0 || slot >= Scene.Party.Count || Scene.Party[slot] == null)
                 return;
-            state.Duty.Clear(slot, Scene.Party[slot].Entity.HP);
+            state.Duty.Clear(slot, Scene.Party[slot].Entity.Hp);
         }
 
         /// <summary>
@@ -1003,9 +1003,9 @@ namespace Simulant.Content.U5a.Presets
                 return;
             try
             {
-                var maxHp = actor.Entity.MaxHP;
+                var maxHp = actor.Entity.MaxHp;
                 var pairs = statuses.Pairs;
-                var remaining = actor.Entity.HP == 0 ? 0 : state.Ledger.Remaining(actor.Id, (status, source) => pairs.Contains((status, source)));
+                var remaining = actor.Entity.Hp == 0 ? 0 : state.Ledger.Remaining(actor.Id, (status, source) => pairs.Contains((status, source)));
                 var percent = maxHp == 0 ? (byte)0 : (byte)Math.Max(0, Math.Min(100, Math.Round(remaining * 100.0 / maxHp)));
                 if (state.ShieldBars.TryGetValue(actor.Id, out var last) ? last == percent : percent == 0)
                     return;
@@ -1229,12 +1229,12 @@ namespace Simulant.Content.U5a.Presets
                 return;
             double amount;
             if (TeaIncomingData.ShieldSize.TryGetValue(statusId, out var size))
-                amount = size * HpScale(state, actor.MaxHP, slot);
+                amount = size * HpScale(state, actor.MaxHp, slot);
             else if (TeaIncomingData.Mitigations.ContainsKey(statusId))
                 amount = 0;
             else
             {
-                amount = 0.10 * actor.MaxHP;
+                amount = 0.10 * actor.MaxHp;
                 if (state.WarnedShields.TryAdd(statusId, 0))
                     _host.LogWarning(FormattableString.Invariant($"【首領傷害】護盾量表裡沒有狀態 {statusId}，改用目標血量上限的 10%〔自訂〕。"));
             }
@@ -1244,11 +1244,11 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>練習者本人的治療量：PlayerHeal[職業][鍵] × HpScale(受治療者)。鍵：直接治療是技能編號，持續回復是 1000000＋狀態編號。找不到時回傳 null（保留原本的量）。</summary>
         private static uint? ResolvePracticeHeal(IncomingState state, uint key, CharacterEntity recipient)
         {
-            if (!state.Active || state.PracticeHeals == null || recipient == null || recipient.HP == 0)
+            if (!state.Active || state.PracticeHeals == null || recipient == null || recipient.Hp == 0)
                 return null;
             if (!state.SlotById.TryGetValue(recipient.Id, out var slot) || !state.PracticeHeals.TryGetValue(key, out var amount))
                 return null;
-            return (uint)Math.Max(0, Math.Round(amount * HpScale(state, recipient.MaxHP, slot)));
+            return (uint)Math.Max(0, Math.Round(amount * HpScale(state, recipient.MaxHp, slot)));
         }
 
         /// <summary>目標的血量上限 ÷ 選到的那一組該位置的血量上限（資料的量都是那一場紀錄的血量單位）。</summary>
@@ -1457,18 +1457,18 @@ namespace Simulant.Content.U5a.Presets
             {
                 var alive = IsAlive(slot);
                 var entity = alive ? Scene.Party[slot].Entity : null;
-                tanks.Add(new TankHp(slot, alive, alive ? entity.HP : 0, alive ? entity.MaxHP : 0));
+                tanks.Add(new TankHp(slot, alive, alive ? entity.Hp : 0, alive ? entity.MaxHp : 0));
             }
             var picked = IncomingTopUp.PickTank(tanks);
             if (picked < 0)
                 return;
             var target = Scene.Party[picked];
-            var amount = (uint)Math.Round(IncomingTopUp.Amount(target.Entity.HP, target.Entity.MaxHP));
+            var amount = (uint)Math.Round(IncomingTopUp.Amount(target.Entity.Hp, target.Entity.MaxHp));
             if (amount == 0)
                 return;
-            state.Duty.Sync(picked, target.Entity.HP, target.Entity.MaxHP);
+            state.Duty.Sync(picked, target.Entity.Hp, target.Entity.MaxHp);
             PlayerActionRules.RestoreHp(target.Entity, amount);
-            state.Duty.Mark(picked, target.Entity.HP, target.Entity.MaxHP);
+            state.Duty.Mark(picked, target.Entity.Hp, target.Entity.MaxHp);
             ShowIncomingNumber(state, target, 0, true, amount, Scene.Party[healer].Id);
         }
 
@@ -1488,15 +1488,15 @@ namespace Simulant.Content.U5a.Presets
                     tanks.Add(new TankHp(slot, false, 0, 0));
                     continue;
                 }
-                state.Duty.Sync(slot, entity.HP, entity.MaxHP);
-                tanks.Add(new TankHp(slot, true, entity.HP + state.Duty.Gap(slot, entity.HP, entity.MaxHP), entity.MaxHP));
+                state.Duty.Sync(slot, entity.Hp, entity.MaxHp);
+                tanks.Add(new TankHp(slot, true, entity.Hp + state.Duty.Gap(slot, entity.Hp, entity.MaxHp), entity.MaxHp));
             }
             var picked = IncomingTopUp.PickTank(tanks);
             if (picked < 0)
                 return;
             var tank = tanks.First(entry => entry.Slot == picked);
             var target = Scene.Party[picked].Entity;
-            state.Duty.Owe(picked, IncomingTopUp.Amount(tank.Hp, tank.MaxHp), target.HP, target.MaxHP);
+            state.Duty.Owe(picked, IncomingTopUp.Amount(tank.Hp, tank.MaxHp), target.Hp, target.MaxHp);
         }
 
         /// <summary>繁中服分支（2026-12-20）：練習者那一格在紀錄裡這時補別人的量，記成練習者欠那位隊員的血（見 TeaIncomingDuty）。</summary>
@@ -1505,8 +1505,8 @@ namespace Simulant.Content.U5a.Presets
             if (!state.Active || !IsAlive(heal.Target))
                 return;
             var target = Scene.Party[heal.Target].Entity;
-            state.Duty.Sync(heal.Target, target.HP, target.MaxHP);
-            state.Duty.Owe(heal.Target, heal.Amount * HpScale(state, target.MaxHP, heal.Target), target.HP, target.MaxHP);
+            state.Duty.Sync(heal.Target, target.Hp, target.MaxHp);
+            state.Duty.Owe(heal.Target, heal.Amount * HpScale(state, target.MaxHp, heal.Target), target.Hp, target.MaxHp);
         }
 
         /// <summary>
@@ -1521,7 +1521,7 @@ namespace Simulant.Content.U5a.Presets
             var shield = 0.0;
             if (planned.Target >= 0 && planned.Target < Scene.Party.Count && TeaIncomingData.ShieldSize.TryGetValue(planned.Status, out var size))
             {
-                var maxHp = Scene.Party[planned.Target]?.Entity?.MaxHP ?? 0;
+                var maxHp = Scene.Party[planned.Target]?.Entity?.MaxHp ?? 0;
                 shield = (planned.Shield > 0 ? planned.Shield : size) * HpScale(state, maxHp, planned.Target);
             }
             // 持續 0 秒是常駐（同 TeaIncomingChoice.PlacedUntil）；零點已生效的照 PlaceCarried 的規則（onlyIfMissing，見 TeaIncomingDuty.AddPlanned）。
@@ -1569,8 +1569,8 @@ namespace Simulant.Content.U5a.Presets
                     var fraction = TeaIncomingChoice.HpCheckpointFraction(checkpoint.Value, slot);
                     if (double.IsNaN(fraction))
                         continue;
-                    var maxHp = target.Entity.MaxHP;
-                    var before = target.Entity.HP;
+                    var maxHp = target.Entity.MaxHp;
+                    var before = target.Entity.Hp;
                     state.Duty.Sync(slot, before, maxHp);
                     // 這個比例對應的血量（從 0 補起的量就是目標血量）。
                     var goal = TeaIncomingChoice.HpCheckpointTopUp(0, maxHp, fraction);
@@ -1579,8 +1579,8 @@ namespace Simulant.Content.U5a.Presets
                     var amount = acts ? (uint)TeaIncomingChoice.HpCheckpointTopUp(from, maxHp, fraction) : 0u;
                     if (amount > 0)
                         PlayerActionRules.RestoreHp(target.Entity, amount);
-                    state.Duty.Mark(slot, target.Entity.HP, maxHp);
-                    state.Duty.TopUpTo(slot, goal, before, target.Entity.HP, maxHp);
+                    state.Duty.Mark(slot, target.Entity.Hp, maxHp);
+                    state.Duty.TopUpTo(slot, goal, before, target.Entity.Hp, maxHp);
                     if (amount == 0)
                         continue;
                     ShowIncomingNumber(state, target, 0, true, amount, Scene.Party[healer].Id);
@@ -1726,7 +1726,7 @@ namespace Simulant.Content.U5a.Presets
                     }
                     return;
                 }
-                if (target == null || !target.IsActive || target.Entity.HP == 0)
+                if (target == null || !target.IsActive || target.Entity.Hp == 0)
                     return;
             }
             else
@@ -1751,7 +1751,7 @@ namespace Simulant.Content.U5a.Presets
                 Scene.EntityManager.SetShieldStatus(target, planned.Status, planned.Seconds, IncomingStatusParam(planned.Status), source);
                 state.PlacedStatuses[key] = TeaIncomingChoice.PlacedUntil(Scheduler.ElapsedSeconds, planned.Seconds);
                 var amount = planned.Shield > 0 ? planned.Shield : size;
-                state.Ledger.Add(target.Id, planned.Status, source.Id, amount * HpScale(state, target.Entity.MaxHP, planned.Target));
+                state.Ledger.Add(target.Id, planned.Status, source.Id, amount * HpScale(state, target.Entity.MaxHp, planned.Target));
                 RefreshShieldBar(state, target, ReadIncomingStatuses(state, target));
             }
             else
@@ -1759,7 +1759,7 @@ namespace Simulant.Content.U5a.Presets
                 // 繁中服分支（2026-12-19，審查修正）：只放圖示的狀態（團輔、持續回復）先看狀態槽的空格，不夠時不放（見檔頭）。
                 if (TeaIncomingChoice.IsIconOnlyStatus(planned.Status) && !IconStatusFits(state, target, planned.Status, source))
                     return;
-                target.SetStatus(planned.Status, planned.Seconds, 0, source);
+                target.SetStatus(planned.Status, planned.Seconds, 0, source ?? target);
                 state.PlacedStatuses[key] = TeaIncomingChoice.PlacedUntil(Scheduler.ElapsedSeconds, planned.Seconds);
                 ApplyIncomingOverwrites(state);
             }
@@ -1849,13 +1849,13 @@ namespace Simulant.Content.U5a.Presets
             if (factor == 0)
                 return;
             var target = Scene.Party[heal.Target];
-            var amount = (uint)Math.Max(0, Math.Round(heal.Amount * factor * HpScale(state, target.Entity.MaxHP, heal.Target)));
+            var amount = (uint)Math.Max(0, Math.Round(heal.Amount * factor * HpScale(state, target.Entity.MaxHp, heal.Target)));
             if (amount == 0)
                 return;
             // 繁中服分支（2026-12-20）：模擬隊員的治療前後登記血量，這段變化不算練習者補的（見 TeaIncomingDuty）。
-            state.Duty.Sync(heal.Target, target.Entity.HP, target.Entity.MaxHP);
+            state.Duty.Sync(heal.Target, target.Entity.Hp, target.Entity.MaxHp);
             PlayerActionRules.RestoreHp(target.Entity, amount);
-            state.Duty.Mark(heal.Target, target.Entity.HP, target.Entity.MaxHP);
+            state.Duty.Mark(heal.Target, target.Entity.Hp, target.Entity.MaxHp);
             var status = heal.Tick && heal.Ability >= 1000000 ? (ushort)(heal.Ability - 1000000) : (ushort)0;
             ShowIncomingNumber(state, target, status, true, amount, heal.Source >= 0 ? Scene.Party[heal.Source].Id : target.Id);
         }

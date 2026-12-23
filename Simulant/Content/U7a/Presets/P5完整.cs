@@ -4,7 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -49,7 +49,7 @@ namespace Simulant.Content.U7a.Presets
         private const double LowHealthCheerPercent = 10;
         private const uint TotemItemId = 44_743;
         // 血量曲线以潘多拉可选中为零点，末点为击破前的剩余血量。
-        private static readonly SimHealthTrack HealthTrack = new SimHealthTrack(
+        private static readonly SimHpTrack HealthTrack = new SimHpTrack(
             (0, PandoraMaxHp), (10, 46_661_100), (20, 42_925_906), (30, 40_614_513),
             (40, 39_321_179), (50, 37_930_947), (60, 36_530_857), (70, 35_022_902),
             (80, 32_823_142), (90, 31_289_317), (100, 30_259_842), (110, 28_805_588),
@@ -193,7 +193,7 @@ namespace Simulant.Content.U7a.Presets
                     _health = new BossHealth(this, "潘多拉", Scene.Pandora, FruDamageData.P5, floor: 1, onZero: PlayDefeat);
                     _health.Start();
                 }
-                // 繁中服分支（重播跳轉）：接續時零點已經過去（可能是負數，SimHealthTrack 不收）；重播的首領血量照紀錄，不需要回放。
+                // 繁中服分支（重播跳轉）：接續時零點已經過去（可能是負數，SimHpTrack 不收）；重播的首領血量照紀錄，不需要回放。
                 else if (!IsReplaySeek)
                     HealthTrack.Play(Scene.Pandora, Origin);
             }, "潘多拉可選中並開始血量回放");
@@ -257,6 +257,7 @@ namespace Simulant.Content.U7a.Presets
                 CastFrom(Scene.Pandora, ActionId.潘多拉魔盒, 11.7f, Scene.PandoraHeading);
             }, "潘多拉魔盒讀條");
             timeline.At(0.889, () => Scene.ShowDialogue(Self, 34, Scene.PandoraNameId), "潘多拉魔盒起手臺詞");
+            timeline.At(4.446, () => Scene.SystemMessage(0x2975), "系統提示：超越極限"); // 上游 bf607e0
             timeline.At(7.930, () => Scene.ShowDialogue(Self, 38, Scene.PandoraNameId), "潘多拉魔盒結算前臺詞");
             timeline.At(8.222, UseTankLimitBreakIfNeeded, "非坦克玩家由假坦克開啟三級極限技");
             timeline.At(12.017, () =>
@@ -279,7 +280,7 @@ namespace Simulant.Content.U7a.Presets
             if (!IsDemo && SimEntityManager.IsTankJob(Scene.Party[Self].Job))
                 return;
 
-            var tank = Scene.Party.FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0 && SimEntityManager.IsTankJob(actor.Job));
+            var tank = Scene.Party.FirstOrDefault(actor => actor.IsActive && actor.Entity.Hp != 0 && SimEntityManager.IsTankJob(actor.Job));
             if (tank != null)
                 Scene.EntityManager.UsePartyLimitBreak(tank, 3);
         }

@@ -4,7 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -676,12 +676,12 @@ namespace Simulant.Content.U7a.Presets
             Scene.Run(Baits.Select((slot, side) =>
             {
                 var position = snapshot.Get(slot).Position;
-                return new AreaMechanic(name, area, position)
+                return new AreaCheck(name, area, position)
                 {
                     LockedSnapshot = snapshot,
                     FailureSeverity = MechanicFailureSeverity.Warning,
                     // 两个圈半径相同，只需从一侧检查两名放圈者是否互相命中。
-                    Check = members => side == 0 && members.Any(member => member.Slot == Baits[1])
+                    Rule = members => side == 0 && members.Any(member => member.Slot == Baits[1])
                         ? "兩名光錘點名玩家站得過近，互相吃到了對方的圈。" : null,
                     Failed = result => Report(MechanicError.Rule(name, Baits, result.Reason), result),
                     Visual = result =>
@@ -730,7 +730,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 var first = Chain[i];
                 var second = Chain[(i + 1) % Chain.Length];
-                var dead = Scene.Party[first].Entity.HP == 0 || Scene.Party[second].Entity.HP == 0;
+                var dead = Scene.Party[first].Entity.Hp == 0 || Scene.Party[second].Entity.Hp == 0;
                 if (!dead && (Now < CurseAt || Vector2.DistanceSquared(snapshot.Get(first).Position, snapshot.Get(second).Position)
                     >= ChainBreakDistance * ChainBreakDistance))
                     continue;
@@ -782,7 +782,7 @@ namespace Simulant.Content.U7a.Presets
         private Vector2 StackViaPoint(int tower)
             => _jp ? Center + TowerOffset(tower) * (LightRampantData.JpSoakerViaRadius / OuterTowerRadius) : TowerPosition(tower);
 
-        private AreaMechanic ResolveTower(int helperIndex, Vector2 center, int[] expected)
+        private AreaCheck ResolveTower(int helperIndex, Vector2 center, int[] expected)
         {
             var tower = HitArea(expected.Length == 1 ? "外圈光塔" : "中央四人塔", TowerArea, center, 0, result =>
             {
@@ -811,7 +811,7 @@ namespace Simulant.Content.U7a.Presets
             return tower;
         }
 
-        private void GrantStacks(MechanicResult result, SimActor source)
+        private void GrantStacks(CheckResult result, SimActor source)
         {
             foreach (var player in result.Participants)
             {
@@ -873,7 +873,7 @@ namespace Simulant.Content.U7a.Presets
                     GrantStacks(result, helper);
                 }, expected);
                 mechanic.LockedSnapshot = snapshot;
-                return (SimMechanic)mechanic;
+                return (SimCheck)mechanic;
             }));
         }
 

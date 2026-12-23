@@ -1,12 +1,12 @@
-using Simulant.Content.U7b.Abilities;
+using Simulant.Content.U7b.Mechanics;
 using Simulant.Core.Environment;
 using Simulant.Core;
-using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using Simulant.Simulation;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System;
@@ -28,33 +28,20 @@ namespace Simulant.Content.U7b.Presets
             $"7.x 客戶端需要在本次遊戲執行中實際進入過{Scene.DutyName}，才能解密本體模型和部分讀條名稱。";
 
         internal static readonly Vector2 Center = new Vector2(100, 100);
-        protected static readonly int[] AllSlots = Enumerable.Range(0, 8).ToArray();
-        private readonly int _helperCount;
-        private bool _failed;
 
         protected virtual int InitialMainTank => 0;
         protected virtual Vector2 InitialPartyPosition(int slot) => 魔击.Position(slot);
 
-        protected U7bPreset(int helperCount)
+        protected sealed override void OnStart()
         {
-            _helperCount = helperCount;
-        }
-
-        protected sealed override void BuildTimeline(SimTimeline timeline)
-            => timeline.At(0, () => PrepareParty(PrepareActors), $"準備{Scene.DutyName} P5 小隊");
-
-        private void PrepareActors()
-        {
-            var ready = WhenActorsReady(_helperCount + 1, 2, BeginExercise, "凱夫卡與演出實體就緒");
-            Scene.PrepareKefka(ready);
-            Scene.SpawnHelpers(_helperCount, new Vector3(Center, 0), ready, Scene.BossNameId);
+            PrepareParty(slot => SimPosition.Ellipse(InitialPartyPosition(slot), 0.22f), Center);
+            Scene.PrepareKefka();
+            Scheduler.ScheduleAfter(2, BeginExercise, "凱夫卡與演出實體就緒");
         }
 
         private void BeginExercise()
         {
             Scene.StartKefkaCombat(InitialMainTank);
-
-            PlaceParty(slot => SimPosition.Ellipse(InitialPartyPosition(slot), 0.22f), Center);
 
             var timeline = BuildExercise();
             BeginTimeline();
@@ -63,74 +50,25 @@ namespace Simulant.Content.U7b.Presets
 
         protected abstract SimTimeline BuildExercise();
 
-        protected void Finish(SimTimeline timeline, double at)
-        {
-            timeline.At(at, () =>
-            {
-                if (!_failed)
-                    VfxManager.ShowLockOn(Scene.Party[Self].Address, "m0489trg_a0c");
-                _host.LogSim($"［{Scene.DutyName}］{_preset.Name}練習完成。");
-            }, "完成練習");
-            timeline.At(at + 3, FinishTimeline, $"回收{Scene.DutyName} P5 模擬實體與場地");
-        }
-
         internal void Move(int slot, Vector2 position, double arrive, double hold, float tolerance = 0.24f, bool urgent = false)
             => base.Move(slot, SimPosition.Ellipse(position, tolerance), arrive, hold, urgent);
 
         internal void MoveParty(Vector2 position, double arrive, double hold, float tolerance = 0.24f, bool urgent = false)
-            => MoveAll(_ => SimPosition.Ellipse(position, tolerance), arrive, hold, urgent);
+            => MoveAll(SimPosition.Ellipse(position, tolerance), arrive, hold, urgent);
 
-        internal AreaMechanic Ground(string name, ActionId action, int helper, Vector2 position, float heading = 0,
-            ActionArea? area = null, MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal, Vector2? casterPosition = null)
+        /// <summary>按点名目标的位置结算。可选成员在范围内时也计入分工名单。</summary>
+        internal AreaCheck Targeted(string name, ActionDef action, int target, int[] expected = null,
+            int[] optional = null, Vector2? origin = null, float? heading = null)
         {
-            return new AreaMechanic(name, area ?? ActionArea.FromAction(action), position)
+            expected = expected ?? new[] { target };
+            return new AreaCheck(name, action, centerSlot: target)
             {
-                Heading = heading,
-                MaxPlayers = 0,
-                FailureSeverity = severity,
-                Visual = result =>
-                {
-                    var actor = Scene.PlaceHelper(helper, casterPosition ?? position, heading);
-                    actor.ExecuteActionEffect(action, actor, heading, result.HitActors, 8);
-                },
-                Failed = result => Report(result.DescribeFailure(name, Array.Empty<int>())
-                    .WithAttribution(result.Participants.Select(hit => hit.Slot)), result)
-            };
-        }
+                Rule = players => AreaCheck.CheckPartyAssignment(players, Expected(players)),
+                Failed = result => Report(result.DescribeFailure(name, Expected(result.Participants), target), result)
+            }.FromDummy(Scene, Scene.Party[target], origin ?? Center, heading ?? Scene.Kefka.Heading);
 
-        internal AreaMechanic Targeted(PartySnapshot snapshot, string name, ActionId action, int helper, int target,
-            int[] expected, bool exact = true, Action<MechanicResult> after = null)
-        {
-            var position = snapshot.Get(target).Position;
-            return new AreaMechanic(name, ActionArea.FromAction(action), position)
-            {
-                LockedSnapshot = snapshot,
-                Check = players => exact ? AreaMechanic.CheckPartyAssignment(players, expected)
-                    : expected.All(slot => players.Any(player => player.Slot == slot)) ? null : "必要的分攤成員未在範圍內。",
-                Visual = result =>
-                {
-                    var caster = action == ActionId.混沌涡旋_分散 || action == ActionId.遗弃末狱
-                        ? Scene.Helpers[helper] : Scene.PlaceHelper(helper, Center, Scene.Kefka.Heading);
-                    caster.ExecuteActionEffect(action, Scene.Party[target], hitTargets: result.HitActors, packetTargetCapacity: 8);
-                    after?.Invoke(result);
-                },
-                Failed = result => Report(result.DescribeFailure(name, expected, target), result)
-            };
-        }
-
-        internal void Report(MechanicError error, MechanicResult result = null)
-        {
-            _failed = true;
-            var message = error.Format(Self, slot => Roles[IsSolo ? (int)PlayerSlot - 1 : slot]);
-            _host.LogWarning(message);
-            GameChat.SendEcho(message, playSound: true);
-            foreach (var slot in error.Offenders)
-            {
-                if (Scene.Party[slot].IsActive)
-                    VfxManager.ShowLockOn(Scene.Party[slot].Address, "m0489trg_b0c");
-            }
-            if (result != null)
-                result.FailureReported = true;
+            IEnumerable<int> Expected(IReadOnlyList<PartyMemberSnapshot> players)
+                => optional == null ? expected : expected.Union(players.Select(player => player.Slot).Intersect(optional));
         }
 
         protected override void OnStop() => VfxManager.Remove(this);

@@ -5,7 +5,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -147,7 +147,7 @@ namespace Simulant.Content.NecronEx.Presets
                         for (var i = 0; i < adds.Length; i++)
                             CastGround(i, ActionId.死之恐懼_小怪, adds[i].Position, NeutronData.CircleCastShown);
                     }, $"第 {wave + 1} 波小圈讀條")
-                    .At(start + NeutronData.CircleDelay, () => Run(adds.Select((add, i) => (SimMechanic)Avoid($"第 {wave + 1} 波的小圈",
+                    .At(start + NeutronData.CircleDelay, () => Run(adds.Select((add, i) => (SimCheck)Avoid($"第 {wave + 1} 波的小圈",
                         ActionId.死之恐懼_小怪, add.Position, i, ActionArea.Circle(NeutronData.CircleRadius),
                         severity: MechanicFailureSeverity.Warning))), $"第 {wave + 1} 波小圈結算");
 
@@ -196,7 +196,7 @@ namespace Simulant.Content.NecronEx.Presets
                 {
                     BNpcBaseId = add.Big ? Scene.BigAddBaseId : Scene.SmallAddBaseId,
                     BNpcNameId = add.Big ? Scene.BigAddNameId : Scene.HandNameId,
-                    MaxHealthPoints = Scene.AddMaxHp,
+                    MaxHp = Scene.AddMaxHp,
                     Pos = new Vector3(add.Position, 0),
                     Heading = 0,
                     Level = 100,
@@ -381,7 +381,7 @@ namespace Simulant.Content.NecronEx.Presets
             if (!_assignedTop.TryGetValue(key, out var assigned) || assigned < 0)
                 return;
 
-            var top = Arena.EntityManager.GetPartyEnmityOrder(actor).FirstOrDefault(member => member.IsActive && member.Entity.HP != 0);
+            var top = Arena.EntityManager.GetPartyEnmityOrder(actor).FirstOrDefault(member => member.IsActive && member.Entity.Hp != 0);
             if (top != null && Arena.Party.IndexOf(top) != assigned && IsAlive(assigned))
             {
                 _assignedTop[key] = -1;
@@ -406,7 +406,7 @@ namespace Simulant.Content.NecronEx.Presets
             var add = _waves[wave][index];
             if (!add.Big)
                 RedrawTopEnmity(wave, index, actor);
-            var top = Arena.EntityManager.GetPartyEnmityOrder(actor).FirstOrDefault(member => member.IsActive && member.Entity.HP != 0)
+            var top = Arena.EntityManager.GetPartyEnmityOrder(actor).FirstOrDefault(member => member.IsActive && member.Entity.Hp != 0)
                 ?? AliveParty.FirstOrDefault();
             var target = top == null ? -1 : Arena.Party.IndexOf(top);
             if (target < 0)
@@ -442,7 +442,7 @@ namespace Simulant.Content.NecronEx.Presets
 
             var name = line.Target >= 0 ? "邀死之手的死刑直線" : "招死之手的直線";
             var target = line.Target >= 0 ? Arena.Party[line.Target] : null;
-            Run(new AreaMechanic(name, ActionArea.Rectangle(line.Length, NeutronData.LineWidth), line.Origin)
+            Run(new AreaCheck(name, ActionArea.Rectangle(line.Length, NeutronData.LineWidth), line.Origin)
             {
                 Heading = line.Heading,
                 Exclude = target,

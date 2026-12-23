@@ -3,7 +3,7 @@ using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -23,7 +23,7 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>繁中服分支（2026-12-19）：流程結束時自己呼叫 Complete()，基底不自動通知完成。</summary>
         protected override bool CompletesItself => true;
 
-        internal const int HelperCount = PandoraAutoAttack.NextHelperIndex + 12;
+        internal new const int HelperCount = PandoraAutoAttack.NextHelperIndex + 12;
 
         public override PhaseData Phase => Scene.P5;
 
@@ -294,7 +294,7 @@ namespace Simulant.Content.U7a.Presets
             private void ResolveLine(int index, ActionId action, Vector2 position, float heading, string name)
             {
                 var helper = _scene.PlaceHelper(index, position, heading);
-                _scene.Run(new AreaMechanic(name, _lineArea, position)
+                _scene.Run(new AreaCheck(name, _lineArea, position)
                 {
                     Heading = heading,
                     MaxPlayers = 0,
@@ -522,7 +522,7 @@ namespace Simulant.Content.U7a.Presets
                     SetStackPositions();
                 var snapshot = PartySnapshot.Capture(_scene.Party);
                 var stackSize = _preset.IsSolo ? 1 : 4;
-                var stacks = new List<SimMechanic>(2);
+                var stacks = new List<SimCheck>(2);
                 var targets = SelectStackTargets(snapshot, _preset.Self);
                 for (var side = 0; side < targets.Length; side++)
                     AddStack(side, targets[side]);
@@ -543,12 +543,12 @@ namespace Simulant.Content.U7a.Presets
                     var name = $"雙分攤第 {side + 1} 組";
                     var expected = _preset.IsSolo ? new[] { _preset.Self } :
                         Enumerable.Range(0, _scene.Party.Count).Where(slot => (slot & 1) == side).ToArray();
-                    stacks.Add(new AreaMechanic(name, _stackArea, location)
+                    stacks.Add(new AreaCheck(name, _stackArea, location)
                     {
                         LockedSnapshot = snapshot,
                         RequiredPlayers = stackSize,
                         FailureSeverity = MechanicFailureSeverity.Warning,
-                        Check = members => AreaMechanic.CheckPartyAssignment(members, expected),
+                        Rule = members => AreaCheck.CheckPartyAssignment(members, expected),
                         Visual = result =>
                         {
                             helper.ExecuteActionEffect(StackActions[side], member.Actor, heading, result.HitActors, 8, 2.1f);

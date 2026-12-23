@@ -35,6 +35,13 @@ namespace Simulant.Simulation.Runtime
                 _recovery.Start(Manager.Scheduler.ElapsedSeconds);
         }
 
+        /// <summary>繁中服分支：任何一種出招演出前都要做的收尾（收詠唱姿勢、開始出招後的停頓）。</summary>
+        internal void BeforeActionEffect()
+        {
+            ReleaseHeldCastPose();
+            RecoverAfterAction();
+        }
+
         internal void RecoverAtCenter(Vector2 destination)
         {
             if (BossBehaviorController != null && BossRecovery.AtCenter(destination))
@@ -78,6 +85,34 @@ namespace Simulant.Simulation.Runtime
         internal uint BNpcNameId { get; set; }
         public IntPtr Address => Entity.Address;
 
+        /// <summary>按定义的延迟和持续时间施加状态。省略来源表示无来源，自身施加时显式传入自身。</summary>
+        public void SetStatus(StatusDef status, ushort param = 0, SimActor source = null)
+            => status.Apply(Manager.Scheduler, () => SetStatus(status.Id, status.Seconds, param, source));
+
+        /// <summary>保留旧状态到生效时，再移除首条同编号状态并按指定来源重新施加。</summary>
+        public void RefreshStatus(StatusDef status, ushort param = 0, SimActor source = null)
+            => status.Apply(Manager.Scheduler, () => RefreshStatusNow(status, param, source));
+
+        internal void RefreshStatusNow(StatusDef status, ushort param, SimActor source)
+        {
+            RemoveStatus(status.Id);
+            SetStatus(status.Id, status.Seconds, param, source);
+        }
+
+        /// <summary>检查当前模拟会话施加且仍然生效的状态。</summary>
+        public bool HasStatus(StatusDef status)
+            => Manager.TryGetOwnedStatus(this, status.Id, out _, out _);
+
+        /// <summary>读取本次模拟施加的状态层数，状态消失时为零。</summary>
+        public ushort StatusStacks(StatusDef status)
+            => Manager.TryGetOwnedStatus(this, status.Id, out var stacks, out _) ? stacks : (ushort)0;
+
+        public void RemoveStatus(StatusDef status, SimActor source = null) => RemoveStatus(status.Id, source);
+
+        /// <summary>增减层数并按定义刷新持续时间。</summary>
+        public int AdjustStatusStacks(StatusDef status, int delta, SimActor source = null)
+            => AdjustStatusStacks(status.Id, delta, status.Seconds, source);
+
         /// <inheritdoc cref="SetStatus(ushort, float, ushort, SimActor)"/>
         public void SetStatus<TStatusEnum>(TStatusEnum statusId, float seconds, ushort param = 0, SimActor source = null)
             where TStatusEnum : struct, Enum
@@ -86,7 +121,7 @@ namespace Simulant.Simulation.Runtime
         /// <summary>
         /// 施加或刷新本会话的状态。同编号、同来源时，覆盖已有状态的时长和参数。
         /// 同编号状态需要同时存在并独立计时时，通过 <paramref name="source"/> 分别指定各自的施加者。
-        /// 省略来源时由自身施加，<paramref name="seconds"/> 为 0 时常驻。
+        /// 省略来源时写入 E0000000，自身施加时显式传入自身。<paramref name="seconds"/> 为 0 时常驻。
         /// 对层数型状态，<paramref name="param"/> 是写入后的层数。
         /// </summary>
         public void SetStatus(ushort statusId, float seconds, ushort param = 0, SimActor source = null)
@@ -100,7 +135,7 @@ namespace Simulant.Simulation.Runtime
         /// <summary>
         /// 按 <paramref name="delta"/> 增减单份机制状态的层数，返回新层数。
         /// 首次加层会施加状态，减至零时移除。传入时长会刷新计时。
-        /// 省略时长或来源时沿用已有状态的值。首次施加时默认常驻且由自身施加。
+        /// 省略时长或来源时沿用已有状态的值。首次施加时默认常驻且无来源。
         /// </summary>
         public int AdjustStatusStacks(ushort statusId, int delta, float? seconds = null, SimActor source = null)
             => Manager.AdjustStatusStacks(this, statusId, delta, seconds, source);
@@ -120,7 +155,7 @@ namespace Simulant.Simulation.Runtime
         public uint TakeDamage(uint damage)
         {
             EnsureActive();
-            var hp = Entity.HP;
+            var hp = Entity.Hp;
             var lost = Math.Min(damage, hp);
             if (lost == 0)
                 return 0;
@@ -142,7 +177,7 @@ namespace Simulant.Simulation.Runtime
         public bool Revive(uint hp, ushort? mp = null)
         {
             EnsureActive();
-            if (Entity.HP != 0 || hp == 0)
+            if (Entity.Hp != 0 || hp == 0)
                 return false;
 
             Entity.SetNetworkVitals(hp, mp);
@@ -163,7 +198,7 @@ namespace Simulant.Simulation.Runtime
             if (Simulant.SimReplay.ReplayPlayback.Current?.ControlsHp(this) == true)
                 return;
 
-            var previous = Entity.HP;
+            var previous = Entity.Hp;
             Entity.SetNetworkVitals(hp);
             if (hp >= previous)
                 return;
@@ -203,7 +238,7 @@ namespace Simulant.Simulation.Runtime
         /// <inheritdoc cref="SimEntityManager.UseKnockbackImmunity(SimActor, bool?)"/>
         public void UseKnockbackImmunity(bool? surecast = null) => Manager.UseKnockbackImmunity(this, surecast);
 
-        /// <summary>网络 Boss 对当前一仇的行为，默认为关闭。转向和追击均通过 ActorMove 同步。</summary>
+        /// <summary>控制首领是否转向或追击一仇，默认关闭。当前目标始终按仇恨同步。</summary>
         public EnmityFollowMode FollowTopEnmity
         {
             get => BossBehaviorController?.GetEnmityFollowMode(this) ?? EnmityFollowMode.Disabled;

@@ -48,7 +48,9 @@ namespace Simulant.Simulation.Runtime
         internal void Cast(Character source, ActionRow action, Character target, float duration,
             Vector3? castOrigin, float? castHeading)
         {
-            Record(time =>
+            Record(WriteCast);
+
+            void WriteCast(DateTimeOffset time)
             {
                 var sourcePos = source.Pos3D;
                 var sourceHeading = source.Heading;
@@ -58,7 +60,7 @@ namespace Simulant.Simulation.Runtime
                 var packetPosition = PacketPosition(origin, heading, 3);
                 Write(20, time, $"{Actor(source.Id, source)}|{Skill(action.RowId, action)}|{Actor(target?.Id ?? NoTarget, target)}|{duration:F3}|{Position(sourcePos, sourceHeading)}");
                 Write(263, time, $"{source.Id:X8}|{action.RowId:X4}|{packetPosition}");
-            });
+            }
         }
 
         /// <summary>一次结算共用一个技能序号。15/16 依网络包的目标容量决定，实际命中人数单独记录。</summary>
@@ -153,16 +155,21 @@ namespace Simulant.Simulation.Runtime
                 Write(24, time, $"{Actor(target.Id, target)}|{kind}|{statusId:X}|{amount:X}|{Vitals(target)}|{Actor(source?.Id ?? 0, source)}|0|{Vitals(source)}");
             });
 
-        internal void HealthAndMana(Character actor)
+        internal void HpAndMp(Character actor)
             => Record(time => Write(39, time, $"{Actor(actor.Id, actor)}|{Vitals(actor)}"));
 
         internal void Status(bool adding, ushort id, float duration, ushort param, Character source, Character target)
         {
             Record(time =>
             {
-                var name = GameDataService.Instance.GetSheet<StatusRow>().TryGetRow(id, out var status)
-                    ? TextField(status.Name.ExtractText()) : FormattableString.Invariant($"Unknown_{id:X}");
-                Write(adding ? 26 : 30, time, $"{id:X2}|{name}|{duration:F2}|{Actor(source.Id, source)}|{Actor(target.Id, target)}|{param:X2}|{target.MaxHP}|{(source.IsAlive ? source.MaxHP : 0)}");
+                var name = GameDataService.Instance.GetSheet<StatusRow>().GetRowOrDefault(id)?.Name.ExtractText();
+                if (string.IsNullOrEmpty(name))
+                    name = FormattableString.Invariant($"Unknown_{id:X}");
+
+                // 解析插件将常驻状态的添加时长记为 9999 秒，移除时仍为 0 秒。
+                var seconds = adding && duration == 0 ? 9999 : duration;
+                var sourceHp = source == null ? (uint?)null : source.IsAlive ? source.MaxHp : 0;
+                Write(adding ? 26 : 30, time, $"{id:X2}|{TextField(name)}|{seconds:F2}|{Actor(source?.Id ?? NoTarget, source)}|{Actor(target.Id, target)}|{param:X2}|{target.MaxHp}|{sourceHp}");
             });
         }
 
@@ -182,6 +189,11 @@ namespace Simulant.Simulation.Runtime
         internal void Tether(uint sourceId, Character source, uint targetId, Character target, uint slot, uint tetherId, uint width)
             => Record(time => Write(35, time, $"{Actor(sourceId, source)}|{Actor(targetId, target)}|0000|{slot:X4}|{tetherId:X4}|{targetId:X8}|{width:X4}|0000"));
 
+        /// <summary>
+        /// 记录满足解析条件的 DirectorUpdate，不触发游戏内演出。
+        /// ACT 日志: Director 0x21，子命令由 command 指定。
+        /// 客户端不会因此生成聊天日志。
+        /// </summary>
         internal void Director(uint instance, uint command, uint a, uint b, uint c, uint d)
         {
             // 解析插件的 ActorControlSelf 分支只记录同时带事件编号和命令高位的 DirectorUpdate。
@@ -192,13 +204,31 @@ namespace Simulant.Simulation.Runtime
         internal void LimitBreak(uint bars, uint units)
             => Record(time => Write(36, time, $"{(ushort)units:X4}|{(byte)bars}"));
 
+        /// <summary>
+        /// 记录无参数系统提示，不在游戏内显示提示。
+        /// ACT 日志: SystemLogMessage 0x29。
+        /// 客户端不会因此生成聊天日志。
+        /// </summary>
+        internal void SystemLogMessage(uint directorId, uint messageId)
+            => Record(time => Write(41, time, $"{directorId:X8}|{messageId:X2}|00|00|00"));
+
         internal void MapEffect(uint instance, uint slot, ushort saveTimelineMask, ushort playTimelineMask)
             => Record(time => Write(257, time, $"{instance:X8}|{playTimelineMask:X4}{saveTimelineMask:X4}|{slot:X2}||"));
 
-        internal void NpcYell(uint actor, ushort name, ushort yell)
-            => Record(time => Write(266, time, $"{actor:X8}|{name:X4}|{yell:X4}"));
+        /// <summary>
+        /// 记录 NPC 喊话包，不在游戏内显示喊话。
+        /// ACT 日志: NpcYell 0x10A。
+        /// 客户端不会因此生成聊天日志。
+        /// </summary>
+        internal void NpcYell(NpcYellPacket packet)
+            => Record(time => Write(266, time, $"{packet.Speaker.ObjectId:X8}|{(ushort)packet.NameId:X4}|{packet.NpcYellRowId:X4}"));
 
-        internal void BattleTalk(uint actor, uint instance, ushort name, ushort text, uint milliseconds,
+        /// <summary>
+        /// 记录战斗对白，不在游戏内显示对白框。
+        /// ACT 日志: BattleTalk2 0x10B。
+        /// 客户端不会因此生成聊天日志。
+        /// </summary>
+        internal void BattleTalk(uint actor, uint instance, uint name, ushort text, uint milliseconds,
             uint a1, uint a2, uint a3, uint a4)
             => Record(time => Write(267, time, $"{actor:X8}|{instance:X8}|{name:X4}|{text:X4}|{milliseconds}|{a1:X}|{a2:X}|{a3:X}|{a4:X}"));
 
@@ -297,7 +327,7 @@ namespace Simulant.Simulation.Runtime
 
         private static string Vitals(Character actor)
             => actor == null ? "|||||||||" :
-                FormattableString.Invariant($"{actor.HP}|{actor.MaxHP}|{actor.MP}|{actor.MaxMp}|||{Position(actor.Pos3D, actor.Heading)}");
+                FormattableString.Invariant($"{actor.Hp}|{actor.MaxHp}|{actor.Mp}|{actor.MaxMp}|||{Position(actor.Pos3D, actor.Heading)}");
 
         private static string Position(Vector3 point, float heading)
             => FormattableString.Invariant($"{point.X:0.00}|{point.Y:0.00}|{point.Z:0.00}|{heading:0.00}");

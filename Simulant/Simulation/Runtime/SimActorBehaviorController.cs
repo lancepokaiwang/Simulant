@@ -276,7 +276,7 @@ namespace Simulant.Simulation.Runtime
                     UpdateBossFollow(boss.Key, boss.Value, now);
 
                 var inCombat = InCombat;
-                var targetable = inCombat && _target.Entity.IsTargetable && _target.Entity.HP != 0;
+                var targetable = inCombat && _target.Entity.IsTargetable && _target.Entity.Hp != 0;
 
                 if (inCombat)
                 {
@@ -302,7 +302,7 @@ namespace Simulant.Simulation.Runtime
                         _target = own;
                         _targetPosition = own.Pos;
                         _targetRadius = own.Entity.HitboxRadius;
-                        TickState(state, now, inCombat, own.Entity.IsTargetable && own.Entity.HP != 0);
+                        TickState(state, now, inCombat, own.Entity.IsTargetable && own.Entity.Hp != 0);
                     }
                     finally
                     {
@@ -326,7 +326,7 @@ namespace Simulant.Simulation.Runtime
             // 繁中服分支（模擬重播）：重播驅動的角色只保留攻擊動作；走位、閒晃、轉向、突進都由重播決定。
             if (actor.ReplayDriven)
             {
-                if (actor.Entity.HP == 0)
+                if (actor.Entity.Hp == 0)
                 {
                     CancelOwnCast(state);
                     return;
@@ -358,7 +358,7 @@ namespace Simulant.Simulation.Runtime
                 state.NextIdle = now + 3 + _random.NextDouble() * 3;
             }
 
-            if (actor.Entity.HP == 0)
+            if (actor.Entity.Hp == 0)
             {
                 CancelOwnCast(state);
                 _movement.Stop(actor);
@@ -462,10 +462,10 @@ namespace Simulant.Simulation.Runtime
             var distance = Distance(actor.Pos, _targetPosition) - _targetRadius;
             var moving = actor.IsMoving || MustRun(state, now);
             var step = actions.Loop[state.ActionIndex % actions.Loop.Length];
-            var id = actions.Caster && moving ? actions.MovingAction :
-                actions.Melee && distance > 3 ? actions.DistantAction : step.Id;
+            var skill = actions.Caster && moving ? actions.MovingAction :
+                actions.Melee && distance > 3 ? actions.DistantAction : step;
 
-            if (id == 0 || !GameDataService.Instance.GetSheet<ActionRow>().TryGetRow(id, out var action))
+            if (skill.Id == 0 || !GameDataService.Instance.GetSheet<ActionRow>().TryGetRow(skill.Id, out var action))
                 return;
 
             var range = action.Range >= 0 ? action.Range : actions.Melee ? 3 : 25;
@@ -473,16 +473,16 @@ namespace Simulant.Simulation.Runtime
             if (distance > range)
                 return;
 
-            var castTime = id == step.Id && step.Instant ? 0 : SimActor.CastDuration(action.Cast100ms);
+            var castTime = skill.CastTimeOverride ?? SimActor.CastDuration(action.Cast100ms);
 
             if (castTime > 0 && (moving || !CanWait(state, now, castTime + 0.3)))
             {
                 if (!actions.Caster)
                     return;
 
-                id = actions.MovingAction;
+                skill = actions.MovingAction;
 
-                if (!GameDataService.Instance.GetSheet<ActionRow>().TryGetRow(id, out action) || (action.Cast100ms / 10f) != 0)
+                if (!GameDataService.Instance.GetSheet<ActionRow>().TryGetRow(skill.Id, out action) || (action.Cast100ms / 10f) != 0)
                     return;
 
                 castTime = 0;
@@ -501,15 +501,15 @@ namespace Simulant.Simulation.Runtime
 
             if (castTime > 0)
             {
-                actor.Cast(id, target: _target, castTime: castTime);
-                state.OwnCast = id;
+                actor.Cast(skill, target: _target);
+                state.OwnCast = skill.Id;
             }
             else
-                actor.ExecuteAction(id, _target);
+                actor.Execute(skill, target: _target);
 
             state.NextAction = now + Math.Max(2.5, castTime) + _random.NextDouble() * 0.12;
 
-            if (id == step.Id)
+            if (skill.Id == step.Id)
                 state.ActionIndex = (state.ActionIndex + 1) % actions.Loop.Length;
         }
 
@@ -600,7 +600,7 @@ namespace Simulant.Simulation.Runtime
                 _tick = null;
             }
 
-            if (_bossStates.Values.Any(state => state.Mode != EnmityFollowMode.Disabled) ||
+            if (_bossStates.Count != 0 ||
                 _states.Values.Any(state => _target != null || state.Move != null || state.ManualMovement || state.InCombat ||
                     state.SelectedTarget != 0xE0000000))
                 _tick = _scheduler.ScheduleAfter(immediate ? 0 : TickSeconds, _update, "更新模擬戰鬥與走位");

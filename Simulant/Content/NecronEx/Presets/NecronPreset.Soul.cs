@@ -2,7 +2,7 @@ using Simulant.Content.NecronEx.Data;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using System;
 using System.Collections.Generic;
@@ -113,7 +113,7 @@ namespace Simulant.Content.NecronEx.Presets
             switch (kind)
             {
                 case SoulKind.Wings:
-                    Run(new SimMechanic[]
+                    Run(new SimCheck[]
                     {
                         Avoid("儲存的兩翼（西）", action, ColdGripData.WestWing, firstHelper, strip, severity: MechanicFailureSeverity.Warning),
                         Avoid("儲存的兩翼（東）", action, ColdGripData.EastWing, firstHelper + 1, strip, severity: MechanicFailureSeverity.Warning)
@@ -145,7 +145,7 @@ namespace Simulant.Content.NecronEx.Presets
             var action = four ? ActionId.衝擊波_四重 : ActionId.衝擊波_二重;
             var groups = SoulReapingData.Groups(four);
             var hits = new int[Arena.Party.Count];
-            var waves = new List<SimMechanic>();
+            var waves = new List<SimCheck>();
             for (var i = 0; i < groups.Length; i++)
             {
                 var index = i;
@@ -162,7 +162,7 @@ namespace Simulant.Content.NecronEx.Presets
                         hits[member.Slot]++;
 
                 var name = four ? $"四重的扇形（{string.Join("＋", members.Select(slot => Roles[slot]))}）" : $"二重的扇形（{Roles[members[0]]} 組）";
-                waves.Add(new AreaMechanic(name, cone, origin)
+                waves.Add(new AreaCheck(name, cone, origin)
                 {
                     LockedSnapshot = snapshot,
                     Heading = heading,

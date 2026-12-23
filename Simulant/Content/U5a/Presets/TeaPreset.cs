@@ -4,7 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -25,6 +25,9 @@ namespace Simulant.Content.U5a.Presets
     /// </summary>
     internal abstract partial class TeaPreset : SimPresetBase<Scene>
     {
+        // 繁中服分支：零點由 BeginTimeline／EmbedInto 設定，Now 與 Move 一律以它計時，不跟著子時間軸。
+        private protected override bool ClockFollowsSubTimeline => false;
+
         public sealed override int TerritoryId => Scene.TerritoryId;
         public sealed override int Level => 80;
         public override WaymarkLayout Waymarks => Scene.TcWaymarks;
@@ -572,7 +575,7 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>仇恨第一位、而且還活著的隊員；沒有時為 null。</summary>
         protected SimActor TopEnmity(SimActor boss)
             => boss == null || !boss.IsActive ? null
-                : boss.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
+                : boss.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.Hp != 0);
 
         /// <summary>首領對一仇普攻（只有演出；坦克的血量不計算）。回傳打到的人（沒有時 null）。</summary>
         /// <remarks>繁中服分支（2026-12-19）：改成回傳打到的人，給首領傷害用（P1 的普攻）；原本的呼叫端不受影響。</remarks>
@@ -629,9 +632,9 @@ namespace Simulant.Content.U5a.Presets
         protected internal override bool CanDirect(int slot) => IsAlive(slot);
 
         protected internal bool IsAlive(int slot)
-            => slot >= 0 && slot < Scene.Party.Count && Scene.Party[slot].IsActive && Scene.Party[slot].Entity.HP != 0;
+            => slot >= 0 && slot < Scene.Party.Count && Scene.Party[slot].IsActive && Scene.Party[slot].Entity.Hp != 0;
 
-        protected IEnumerable<SimActor> AliveParty => Scene.Party.Where(actor => actor.IsActive && actor.Entity.HP != 0);
+        protected IEnumerable<SimActor> AliveParty => Scene.Party.Where(actor => actor.IsActive && actor.Entity.Hp != 0);
 
         protected IEnumerable<int> AliveSlots => Enumerable.Range(0, Scene.Party.Count).Where(IsAlive);
 
@@ -659,7 +662,7 @@ namespace Simulant.Content.U5a.Presets
         protected void Status(int slot, StatusId status, float seconds, SimActor source, ushort param = 0)
         {
             if (IsAlive(slot))
-                Scene.Party[slot].SetStatus(status, seconds, param, source);
+                Scene.Party[slot].SetStatus(status, seconds, param, source ?? Scene.Party[slot]);
         }
 
         protected void ClearStatus(int slot, StatusId status)
@@ -672,7 +675,7 @@ namespace Simulant.Content.U5a.Presets
             => IsAlive(slot) && Scene.Party[slot].Entity.HasStatus(status);
 
         /// <summary>頭上的點名標記（TargetIcon 的編號，〔記錄檔〕27 行）。已陣亡的人不會被點名。</summary>
-        protected void Icon(int slot, uint icon)
+        protected new void Icon(int slot, uint icon)
         {
             if (IsAlive(slot))
                 Scene.Party[slot].ActorControl(ActorControlCategory.TargetIcon, icon, Scene.Party[slot].Id);
@@ -693,19 +696,19 @@ namespace Simulant.Content.U5a.Presets
 
         // ── 判定 ──
 
-        internal void Run(SimMechanic mechanic) => Scene.EntityManager.RunMechanic(mechanic);
+        internal void Run(SimCheck mechanic) => Scene.EntityManager.RunCheck(mechanic);
 
-        internal void Run(IEnumerable<SimMechanic> mechanics)
+        internal void Run(IEnumerable<SimCheck> mechanics)
         {
-            var group = mechanics as IReadOnlyList<SimMechanic> ?? mechanics.ToArray();
+            var group = mechanics as IReadOnlyList<SimCheck> ?? mechanics.ToArray();
             if (group.Count != 0)
-                Run(group.Count == 1 ? group[0] : new MechanicGroup(group));
+                Run(group.Count == 1 ? group[0] : new CheckGroup(group));
         }
 
         /// <summary>要躲開的範圍：範圍內有人就是致命失誤（被打到的人陣亡）。visual 播放演出（可為 null）。</summary>
-        protected internal AreaMechanic Avoid(string name, ActionArea area, Vector2 center, float heading, Action<MechanicResult> visual,
+        protected internal AreaCheck Avoid(string name, ActionArea area, Vector2 center, float heading, Action<CheckResult> visual,
             MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal)
-            => new AreaMechanic(name, area, center)
+            => new AreaCheck(name, area, center)
             {
                 Heading = heading,
                 MaxPlayers = 0,
@@ -716,7 +719,7 @@ namespace Simulant.Content.U5a.Presets
             };
 
         /// <summary>要躲開的範圍，演出由輔助施法者在範圍中心放 action。</summary>
-        protected internal AreaMechanic Avoid(string name, ActionId action, Vector2 center, int helper, ActionArea? area = null, float heading = 0,
+        protected internal AreaCheck Avoid(string name, ActionId action, Vector2 center, int helper, ActionArea? area = null, float heading = 0,
             MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal)
             => Avoid(name, area ?? ActionArea.FromAction((uint)action), center, heading,
                 result => Scene.PointEffect(helper, action, center, heading, result.HitActors), severity);
@@ -725,11 +728,11 @@ namespace Simulant.Content.U5a.Presets
         /// 以某位隊員為中心的分攤：至少 minimum 人（含自己）。人數不足是非致命失誤（被打到的人附加易傷與傷害降低，
         /// 已有易傷的人陣亡，見 <see cref="Report"/>）。target 已陣亡時不發生。
         /// </summary>
-        protected internal AreaMechanic Stack(string name, ActionId action, int target, int minimum, IEnumerable<int> expected,
+        protected internal AreaCheck Stack(string name, ActionId action, int target, int minimum, IEnumerable<int> expected,
             ActionArea? area = null, int helper = -1)
         {
             var list = expected?.ToArray() ?? Array.Empty<int>();
-            var mechanic = new AreaMechanic(name, area ?? ActionArea.FromAction((uint)action), centerSlot: target)
+            var mechanic = new AreaCheck(name, area ?? ActionArea.FromAction((uint)action), centerSlot: target)
             {
                 MinPlayers = minimum,
                 FailureSeverity = MechanicFailureSeverity.Warning,
@@ -741,10 +744,10 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>以某位隊員為中心的分散：範圍內只能有他自己，重疊時被波及的人照處罰規則（易傷、已有易傷陣亡）。</summary>
-        protected internal AreaMechanic Spread(string name, ActionId action, int target, ActionArea? area = null, int helper = -1,
+        protected internal AreaCheck Spread(string name, ActionId action, int target, ActionArea? area = null, int helper = -1,
             MechanicFailureSeverity severity = MechanicFailureSeverity.Warning)
         {
-            var mechanic = new AreaMechanic(name, area ?? ActionArea.FromAction((uint)action), centerSlot: target)
+            var mechanic = new AreaCheck(name, area ?? ActionArea.FromAction((uint)action), centerSlot: target)
             {
                 MaxPlayers = 1,
                 FailureSeverity = severity,
@@ -756,21 +759,21 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>指定的人要在範圍內（例如踩塔）：expected 以外的人進去、或 expected 的人不在都算失誤。</summary>
-        internal AreaMechanic HitArea(string name, ActionArea area, Vector2 position, float heading, Action<MechanicResult> visual,
+        internal AreaCheck HitArea(string name, ActionArea area, Vector2 position, float heading, Action<CheckResult> visual,
             int[] expected, MechanicFailureSeverity severity = MechanicFailureSeverity.Warning)
-            => new AreaMechanic(name, area, position)
+            => new AreaCheck(name, area, position)
             {
                 Heading = heading,
                 RequiredPlayers = expected.Length,
                 FailureSeverity = severity,
-                Check = players => AreaMechanic.CheckPartyAssignment(players, expected),
+                Rule = players => AreaCheck.CheckPartyAssignment(players, expected),
                 Visual = visual,
                 Failed = result => Report(result.DescribeFailure(name, expected)
                     .WithAttribution(expected.Except(result.Participants.Select(p => p.Slot))
                         .Concat(result.Participants.Select(p => p.Slot).Except(expected))), result)
             };
 
-        private int[] Responsible(MechanicResult result, IEnumerable<int> expected, int target)
+        private int[] Responsible(CheckResult result, IEnumerable<int> expected, int target)
             => target == Self || expected.Contains(Self) != result.Participants.Any(p => p.Slot == Self)
                 ? new[] { Self } : Array.Empty<int>();
 
@@ -838,7 +841,7 @@ namespace Simulant.Content.U5a.Presets
         private void ApplyVulnerability(int slot, SimActor source)
         {
             if (IsAlive(slot))
-                Scene.Party[slot].SetStatus(StatusId.魔法受傷加重, PunishVulnerabilitySeconds, 0, source);
+                Scene.Party[slot].SetStatus(StatusId.魔法受傷加重, PunishVulnerabilitySeconds, 0, source ?? Scene.Party[slot]);
         }
 
         protected void ApplyDamageDown(IEnumerable<int> slots, SimActor source)
@@ -848,7 +851,7 @@ namespace Simulant.Content.U5a.Presets
                 if (!IsAlive(slot))
                     continue;
                 Scene.Party[slot].RemoveStatus(DamageDown);
-                Scene.Party[slot].SetStatus(DamageDown, DamageDownSeconds, 0, source);
+                Scene.Party[slot].SetStatus(DamageDown, DamageDownSeconds, 0, source ?? Scene.Party[slot]);
             }
         }
 
@@ -870,7 +873,7 @@ namespace Simulant.Content.U5a.Presets
         /// 非致命失誤——被打到的人身上已有易傷就陣亡，否則附加易傷與傷害降低（規則 2）。
         /// 「失誤致死」關閉時恢復原作者的行為：致命失誤直接中斷模擬。
         /// </summary>
-        internal void Report(MechanicError error, MechanicResult result = null)
+        internal new void Report(MechanicError error, CheckResult result = null)
         {
             foreach (var slot in error.Offenders)
                 MarkOffender(slot);
@@ -956,7 +959,7 @@ namespace Simulant.Content.U5a.Presets
             foreach (var slot in targets)
             {
                 var actor = Scene.Party[slot];
-                actor.TakeDamage(actor.Entity.HP);
+                actor.TakeDamage(actor.Entity.Hp);
                 try
                 {
                     Scene.EntityManager.ClearStatusesOnDeath(actor);
@@ -1021,7 +1024,7 @@ namespace Simulant.Content.U5a.Presets
         protected virtual float ArenaRadius => 20;
 
         /// <summary>本輪結束：沒有失誤的話在練習者頭上顯示成功標記。</summary>
-        protected void Complete()
+        protected new void Complete()
         {
             if (Embedded)
                 return;

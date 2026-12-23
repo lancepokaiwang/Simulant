@@ -49,7 +49,7 @@ namespace Simulant.Content.U5a.Presets
         // 僅 P2 使用。清掉前一個階段可能留下的拉動限制，坦克換人也照一仇走。
         protected static void FollowP2Tank(SimActor boss)
         {
-            if (boss != null && boss.IsActive && boss.Entity.HP > 0)
+            if (boss != null && boss.IsActive && boss.Entity.Hp > 0)
                 boss.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
         }
 
@@ -59,8 +59,8 @@ namespace Simulant.Content.U5a.Presets
             foreach (var slot in slots.Where(IsAlive))
             {
                 var actor = Scene.Party[slot];
-                if (actor.Entity.HP > 1)
-                    actor.TakeDamage(actor.Entity.HP - 1);
+                if (actor.Entity.Hp > 1)
+                    actor.TakeDamage(actor.Entity.Hp - 1);
                 // 繁中服分支（2026-12-20）：首領傷害的責任帳跟著設定（照計畫也是 1），見 TeaIncomingDuty。
                 IncomingHpSet(slot);
             }
@@ -72,8 +72,8 @@ namespace Simulant.Content.U5a.Presets
             foreach (var slot in slots.Where(IsAlive))
             {
                 var actor = Scene.Party[slot];
-                if (actor.Entity.HP < actor.Entity.MaxHP)
-                    actor.SetHp(actor.Entity.MaxHP);
+                if (actor.Entity.Hp < actor.Entity.MaxHp)
+                    actor.SetHp(actor.Entity.MaxHp);
                 // 繁中服分支（2026-12-20）：補滿不是練習者補的，責任帳跟著設定（見 TeaIncomingDuty）。
                 IncomingHpSet(slot);
             }

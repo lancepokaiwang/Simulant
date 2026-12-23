@@ -7,7 +7,6 @@ using Simulant.Content.NecronEx.Presets;
 using Simulant.Content.U7a.Presets;
 using Simulant.Content.U5a.Presets;
 using U7b = Simulant.Content.U7b.Presets;
-using U6a = Simulant.Content.U6a.Presets;
 
 namespace Simulant.Simulation
 {
@@ -51,9 +50,6 @@ namespace Simulant.Simulation
             Link<U7b.P52癫狂交响曲,U7b.P5完整>("Spread", typeof(U7b.P5完整)),
             Link<U7b.P53三星,U7b.P5完整>("TowerOrder IdleClockwise", typeof(U7b.P5完整)),
             Link<U7b.P54混沌末世,U7b.P5完整>("EnableAuxiliaryLines LeftExaFlareOrder RightExaFlareOrder", typeof(U7b.P5完整)),
-            Link<U6a.P71百京核爆剑,U6a.P7完整>("FireStrategy BaitOrder", typeof(U6a.P7完整)),
-            Link<U6a.P72死亡轮回剑,U6a.P7完整>("TowerGroups BaitOrder", typeof(U6a.P7完整)),
-            Link<U6a.P73十亿核爆剑,U6a.P7完整>("BaitOrder", typeof(U6a.P7完整)),
             Link<BlueShockwave,FrontHalf>("Tanks:Tanks:Tanks", typeof(FullFight), typeof(BackHalf), typeof(PanicCombo)),
             Link<ColdGrip,FrontHalf>("Side", typeof(FullFight), typeof(BackHalf), typeof(GraspCombo)),
             Link<FearOfDeath,FrontHalf>("Pattern", typeof(FullFight), typeof(BackHalf)),

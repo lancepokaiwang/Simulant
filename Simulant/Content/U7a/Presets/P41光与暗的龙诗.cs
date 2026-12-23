@@ -5,7 +5,7 @@ using Simulant.Core;
 using Simulant.Game.Data;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -158,6 +158,11 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
+            // 繁中服分支（合併上游 bf607e0）：臺詞與系統提示的時機照原作者的回放。放在機制裡，單項練習、完整階段與全程都會播。
+            timeline.At(0, () => Scene.ShowDialogue(Self, 6, UsurperName, Scene.Shiva), "臺詞 希瓦·米特隆：編織出新的龍詩");
+            timeline.At(7.956, () => Scene.ShowDialogue(Self, 7, GaiaImageName), "臺詞 蓋婭的幻影：做成項鏈不錯吧");
+            timeline.At(12.962, () => Scene.ShowDialogue(Self, 8, RyneImageName), "臺詞 琳的幻影：這個絕對很適合你");
+            timeline.At(18.951, () => Scene.ShowDialogue(Self, 9, GaiaImageName), "臺詞 蓋婭的幻影：給我戴著嗎");
             timeline.At(0, () =>
             {
                 Scene.PrepareDarklitTargets();
@@ -289,16 +294,16 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveTowers()
         {
-            var towers = new List<SimMechanic>();
+            var towers = new List<SimCheck>();
             for (var half = 0; half < 2; half++)
             {
                 var expected = Soakers.Skip(half * TowerPlayers).Take(TowerPlayers).ToArray();
                 var point = Tower(half);
                 var helper = half;
-                towers.Add(new AreaMechanic(half == 0 ? "北側雙人塔" : "南側雙人塔", TowerArea, point)
+                towers.Add(new AreaCheck(half == 0 ? "北側雙人塔" : "南側雙人塔", TowerArea, point)
                 {
                     RequiredPlayers = TowerPlayers,
-                    Check = members => members.Any(p => !Cycle.Contains(p.Slot)) ? "無連線玩家不應踩塔。" : null,
+                    Rule = members => members.Any(p => !Cycle.Contains(p.Slot)) ? "無連線玩家不應踩塔。" : null,
                     Visual = result =>
                     {
                         if (result.Participants.Count < TowerPlayers)
@@ -321,7 +326,7 @@ namespace Simulant.Content.U7a.Presets
         private void ResolveProteans()
         {
             var snapshot = PartySnapshot.Capture(Scene.Party);
-            var mechanics = new List<SimMechanic>();
+            var mechanics = new List<SimCheck>();
             foreach (var target in snapshot.Nearest(Center, 4))
             {
                 var heading = (float)Center.HeadingTo(target.Position);
@@ -336,7 +341,7 @@ namespace Simulant.Content.U7a.Presets
                     baitVisual?.Invoke(result);
                     IncomingHit(ActionId.光之波动_引导, result.HitActors, Scene.Shiva);
                 };
-                bait.Check = _ => Cycle.Contains(target.Slot) ? "連線玩家不應引導光之波動。" : null;
+                bait.Rule = _ => Cycle.Contains(target.Slot) ? "連線玩家不應引導光之波動。" : null;
                 bait.Failed = result => Report(result.DescribeFailure("光之波動扇形", new[] { target.Slot }, target.Slot)
                     .WithAttribution(target.Slot == Self || result.Participants.Any(p => p.Slot == Self)
                         ? new[] { Self } : Array.Empty<int>(), "可能是自身站歪了"), result);
@@ -362,7 +367,7 @@ namespace Simulant.Content.U7a.Presets
             var mechanic = Spread(second ? "真夜舞蹈最近死刑" : "真夜舞蹈最遠死刑", target,
                 second ? ActionId.真夜舞蹈_最近 : ActionId.真夜舞蹈_最远, false);
             mechanic.LockedSnapshot = snapshot;
-            mechanic.Check = _ => target != expected ? "未由約定坦克引導跳躍。" :
+            mechanic.Rule = _ => target != expected ? "未由約定坦克引導跳躍。" :
                 second && target == _firstHit && !invulnerable ? "連續承受兩次死刑，需要本職業無敵。" : null;
             mechanic.Visual = result =>
             {

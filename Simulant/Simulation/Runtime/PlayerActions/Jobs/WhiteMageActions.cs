@@ -236,7 +236,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 case ActionId.天赐祝福:
                     if (!TryGetPartyTarget(player, request, out target, allowSelf: true))
                         return false;
-                    main.AddHeal(target, target.MaxHP);
+                    main.AddHeal(target, target.MaxHp);
                     break;
                 case ActionId.神名:
                     if (!TryGetPartyTarget(player, request, out target, allowSelf: true))
@@ -455,7 +455,9 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 DisplayFlags = 0x40008,
                 CharacterDataFlags = 1,
                 Targetable = false
-            }, pet =>
+            }, AttachBell);
+
+            void AttachBell(SimActor pet)
             {
                 if (!entities.TryGetGroundEffect(player, ActionId.礼仪之铃, out var current) || !ReferenceEquals(current, bell))
                 {
@@ -466,7 +468,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 bell.Visual = pet.Entity;
                 // 提前结束礼仪之铃时，Action.SecondaryCostType 分支从本机 PetInfo 查找铃。
                 entities.RegisterPlayerPet(player, pet, BellPetId);
-            });
+            }
         }
 
         /// <summary>放置者受伤时由铃治疗，每秒至多一次，层数耗尽后回收。</summary>

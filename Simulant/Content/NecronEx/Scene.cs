@@ -65,7 +65,7 @@ namespace Simulant.Content.NecronEx
             {
                 BNpcBaseId = NecronBaseId,
                 BNpcNameId = NecronNameId,
-                MaxHealthPoints = NecronMaxHp,
+                MaxHp = NecronMaxHp,
                 Level = 100,
                 Pos = NecronPosition,
                 Heading = 0,

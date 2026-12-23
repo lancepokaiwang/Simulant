@@ -3,7 +3,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -143,7 +143,7 @@ namespace Simulant.Content.NecronEx.Presets
         private void ResolveCone(string name, bool second)
         {
             // 第一段打讀條開始時鎖定的人（他已陣亡時改打當下的仇恨第一位）；第二段打當下的仇恨第一位。
-            var locked = !second && _aimed != null && _aimed.IsActive && _aimed.Entity.HP != 0;
+            var locked = !second && _aimed != null && _aimed.IsActive && _aimed.Entity.Hp != 0;
             var target = locked ? _aimed : TopEnmity();
             if (target == null)
                 return;
@@ -157,7 +157,7 @@ namespace Simulant.Content.NecronEx.Presets
                 _firstTarget = slot;
 
             // 扇形裡除了被瞄準的坦克以外不能有其他人。
-            var cone = new AreaMechanic(name, ActionArea.Cone(BlueShockwaveData.ConeRange, BlueShockwaveData.ConeAngle), origin)
+            var cone = new AreaCheck(name, ActionArea.Cone(BlueShockwaveData.ConeRange, BlueShockwaveData.ConeAngle), origin)
             {
                 Heading = heading,
                 Exclude = target,

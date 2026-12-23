@@ -2,7 +2,7 @@ using Simulant.Content.U7a.Abilities;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -225,7 +225,7 @@ namespace Simulant.Content.U7a.Presets
                 _scene.Run(new[] { Stack(round, 0, snapshot), Stack(round, 1, snapshot) });
             }
 
-            private AreaMechanic Stack(int round, int side, PartySnapshot snapshot)
+            private AreaCheck Stack(int round, int side, PartySnapshot snapshot)
             {
                 var name = $"第 {round + 1} 輪{Colors[side]}之波濤";
                 var front = Front(round, side);
@@ -237,13 +237,13 @@ namespace Simulant.Content.U7a.Presets
                     .Select(member => member.Slot).ToArray();
                 bool DoubleHit(PartyMemberSnapshot member) => _beamArea.Contains(member.Position, Center, opposite);
 
-                return new AreaMechanic(name, _beamArea, Center)
+                return new AreaCheck(name, _beamArea, Center)
                 {
                     Heading = heading,
                     LockedSnapshot = snapshot,
                     RequiredPlayers = 4,
                     FailureSeverity = MechanicFailureSeverity.Warning,
-                    Check = members =>
+                    Rule = members =>
                     {
                         if (members.Any(DoubleHit))
                             return "有隊員同時站在光暗兩道直線內。";
@@ -285,7 +285,7 @@ namespace Simulant.Content.U7a.Presets
                     var name = $"第 {round + 1} 輪{Colors[side]}之波濤餘波";
                     var heading = _beamHeading[side];
                     var helper = _scene.PlaceHelper(HelperIndex(round, side), Center, heading);
-                    return new AreaMechanic(name, _beamArea, Center)
+                    return new AreaCheck(name, _beamArea, Center)
                     {
                         Heading = heading,
                         LockedSnapshot = snapshot,

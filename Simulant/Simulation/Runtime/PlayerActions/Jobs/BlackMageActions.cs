@@ -189,7 +189,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddStatus(player, StatusId.三连咏唱, 15, param: 3, atSource: true);
                     break;
                 case ActionId.魔罩:
-                    var shield = (ushort)Math.Min(ushort.MaxValue, player.MaxHP * 30u / 100);
+                    var shield = (ushort)Math.Min(ushort.MaxValue, player.MaxHp * 30u / 100);
                     main.AddStatus(player, StatusId.魔罩, 20, effectParam: shield, breaksOnDamage: true);
                     break;
                 case ActionId.黑魔纹:
@@ -261,7 +261,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             if (action == ActionId.悖论)
             {
                 cost = gauge.AstralStacks > 0 ? 1600 : 0;
-                if (player.MP < cost)
+                if (player.Mp < cost)
                 {
                     player.RejectActionResult(request, 568);
                     return false;
@@ -423,7 +423,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         private static void RecoverIceMp(ActionEffects packet, Character slot, int ice)
         {
             var player = packet.Caster;
-            if (slot != null && player.MP < player.MaxMp)
+            if (slot != null && player.Mp < player.MaxMp)
                 packet.AddMpRecovery(slot, ice >= 3 ? (ushort)10000 : (ushort)(2500 * ice));
         }
 

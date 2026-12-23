@@ -5,7 +5,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -98,6 +98,10 @@ namespace Simulant.Content.U7a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
+            // 繁中服分支（合併上游 bf607e0）：臺詞與系統提示的時機照原作者的回放。放在機制裡，單項練習、完整階段與全程都會播。
+            timeline.At(0, () => Scene.ShowDialogue(Self, 12, OracleName, Scene.Oracle), "臺詞 暗之巫女：過去……現在……未來……");
+            timeline.At(4.94, () => Scene.ShowDialogue(Self, 13, OracleName, Scene.Oracle), "臺詞 暗之巫女：無限的可能性");
+            timeline.At(9.98, () => Scene.SystemMessage(0x2997), "系統提示：時間壓縮");
             timeline.At(0, () => Scene.PlayMapEffect(0x28, 0x20), "切換時間壓縮地板");
             timeline.At(0, () => Scene.Oracle.Cast(ActionId.时间压缩ꞏ绝, target: Scene.Oracle, castTime: FastOpening ? 1 : 9.7f), "時間壓縮·絕讀條");
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕時間壓縮·絕 40266 讀條 10 秒，讀完全隊受傷（資料 32.58 秒，讀條開始 22.60）。
@@ -151,7 +155,7 @@ namespace Simulant.Content.U7a.Presets
                         {
                             var actor = _hourglasses[relativeDir8];
                             Scene.PlayMapEffect(HourglassMapSlot(relativeDir8), 0x200);
-                            actor.SetStatus(StatusId.沙漏_旋转, 0, (ushort)(Spins[relativeDir8] < 0 ? 0x15C : 0x10D));
+                            actor.SetStatus(StatusId.沙漏_旋转, 4, (ushort)(Spins[relativeDir8] < 0 ? 0x15C : 0x10D), actor);
                         }
                 }, "沙漏旋轉方向與讀條");
                 timeline.At(casts[round], () =>
@@ -160,13 +164,7 @@ namespace Simulant.Content.U7a.Presets
                         if (HourglassWave(relativeDir8) == wave)
                             _hourglasses[relativeDir8].Cast(ActionId.罪熔毁_读条, target: _hourglasses[relativeDir8], castTime: 3.7f);
                 }, "沙漏罪熔燬讀條");
-                timeline.At(new[] { 26.85, 36.81, 47.88 }[round], () =>
-                {
-                    // 2970 是常驻旋转标记，需要主动移除。
-                    for (var relativeDir8 = 0; relativeDir8 < 8; relativeDir8++)
-                        if (HourglassWave(relativeDir8) == wave)
-                            _hourglasses[relativeDir8].RemoveStatus(StatusId.沙漏_旋转);
-                }, "移除沙漏旋轉方向標記");
+                // 上游 b82be8f：旋轉標記是 4 秒的狀態，時間到自己消失，不需要另外移除。
                 timeline.At(hits[round], () => LockLasers(wave), "鎖定最近玩家並引導鐳射");
                 // 第一段之后固定等两秒，再让下一轮分散者穿出；不检测激光是否已经离开。
                 if (round < 2)
@@ -214,7 +212,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。這裡的 Visual 取代了 Stack 內建的那一份，所以要自己呼叫。〔FF Logs〕破盾一擊 40287。
                     IncomingHit(ActionId.破盾一击_结算, result.HitActors);
-                    if (Scene.Party[target].IsActive && Scene.Party[target].Entity.HP != 0)
+                    if (Scene.Party[target].IsActive && Scene.Party[target].Entity.Hp != 0)
                         Scene.Oracle.ExecuteActionEffect(ActionId.破盾一击_结算, Scene.Party[target], hitTargets: result.HitActors);
                 };
                 Scene.Run(stack);
@@ -279,7 +277,7 @@ namespace Simulant.Content.U7a.Presets
                     BNpcBaseId = 17832,
                     BNpcNameId = 9825,
                     LayoutId = 0xA55C00,
-                    MaxHealthPoints = 188300,
+                    MaxHp = 188300,
                     Pos = new Vector3(position, 0),
                     Heading = (float)(_northDir8 + i + 4).Dir8ToRad(),
                     EnemyListVisibility = true
@@ -307,7 +305,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveFire(int wave)
         {
-            var mechanics = new List<SimMechanic>();
+            var mechanics = new List<SimCheck>();
             for (var i = 0; i < 8; i++)
             {
                 if (HasFire(i, wave))
@@ -319,7 +317,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     ClearStatus(i, StatusId.延迟咏唱黑暗冰封);
                     var target = i;
-                    mechanics.Add(new AreaMechanic("黑暗冰封月環", ActionArea.Donut(4, 12), centerSlot: target)
+                    mechanics.Add(new AreaCheck("黑暗冰封月環", ActionArea.Donut(4, 12), centerSlot: target)
                     {
                         MaxPlayers = 0,
                         Visual = result => Scene.TargetEffect(ActionId.黑暗冰封, target, result.HitActors),
@@ -343,7 +341,7 @@ namespace Simulant.Content.U7a.Presets
                 return;
             var directions = Enumerable.Range(0, 8).Where(i => HourglassWave(i) == wave).ToArray();
             var headings = new float[8];
-            var firstLasers = new List<SimMechanic>();
+            var firstLasers = new List<SimCheck>();
             foreach (var relativeDir8 in directions)
             {
                 var center = Hourglass(relativeDir8);
@@ -409,7 +407,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveRewinds()
         {
-            var mechanics = new List<SimMechanic>();
+            var mechanics = new List<SimCheck>();
             for (var i = 0; i < 8; i++)
             {
                 var target = i;
@@ -417,9 +415,9 @@ namespace Simulant.Content.U7a.Presets
                 {
                     ClearStatus(i, StatusId.延迟咏唱暗影之眼);
                     var victims = Array.Empty<int>();
-                    var gaze = new AreaMechanic(Roles[i] + "的暗影之眼", ActionArea.Circle(100), centerSlot: target)
+                    var gaze = new AreaCheck(Roles[i] + "的暗影之眼", ActionArea.Circle(100), centerSlot: target)
                     {
-                        Check = members =>
+                        Rule = members =>
                         {
                             var source = Scene.Party[target].JudgementPosition;
                             victims = members.Where(m => FruFailureRules.GazeHits(target, m.Slot,

@@ -7,7 +7,7 @@ using Simulant.Game.Data;
 using Simulant.Game.FFCS.Client.LayoutEngine;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -37,7 +37,7 @@ namespace Simulant.Content.U5a.Presets
     internal sealed class TeaP4 : TeaPreset
     {
         /// <summary>本預設同時用到的輔助施法者：0～7 對各隊員的演出（神聖大審判的預兆與爆炸用 0～8），8～15 是未來觀測裡「未來的自己」。</summary>
-        internal const int HelperCount = 16;
+        internal new const int HelperCount = 16;
         private const int FutureHelper = 8;
 
         internal const string BossKey = "PerfectAlexander";
@@ -1358,7 +1358,7 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>讓未來的自己變成半透明（繁中服分支，2026-12-20，ActorControl 05F4）。</summary>
         private static void MakeTranslucent(SimActor shadow)
         {
-            if (shadow != null && shadow.IsActive && shadow.Entity.HP > 0)
+            if (shadow != null && shadow.IsActive && shadow.Entity.Hp > 0)
                 shadow.Entity.ActorControl(ActorControlCategory.SetActorTransparency);
         }
 
@@ -1393,11 +1393,11 @@ namespace Simulant.Content.U5a.Presets
                     ScheduleAtOrNow(BetaFutureTetherAt, () =>
                     {
                         if (round != _shadowRound || !CanSeeFutures || !_futuresShown ||
-                            !shadow.IsActive || shadow.Entity.HP == 0)
+                            !shadow.IsActive || shadow.Entity.Hp == 0)
                             return;
                         var remaining = BetaShadowRemaining(role, Now);
                         if (remaining > 0)
-                            shadow.SetStatus(BetaShadowStatus, remaining, BetaShadowParam(role));
+                            shadow.SetStatus(BetaShadowStatus, remaining, BetaShadowParam(role), shadow);
                     }, "未來觀測β：影子光暗標記");
                 }
                 for (var leg = 0; leg < path.Points.Length; leg++)
@@ -1406,7 +1406,7 @@ namespace Simulant.Content.U5a.Presets
                     var depart = path.DepartAt(leg, leg == 0 ? shadow.Pos : path.Points[leg - 1]);
                     ScheduleAtOrNow(depart, () =>
                     {
-                        if (round == _shadowRound && shadow.IsActive && shadow.Entity.HP > 0)
+                        if (round == _shadowRound && shadow.IsActive && shadow.Entity.Hp > 0)
                             shadow.MoveNetworkTo(target, ShadowSpeedParam);
                     }, "未來的自己移動");
                 }
@@ -1440,7 +1440,7 @@ namespace Simulant.Content.U5a.Presets
                 BNpcNameId = ShadowName,
                 Level = 80,
                 ModelCharaId = 0,
-                MaxHealthPoints = ShadowHp,
+                MaxHp = ShadowHp,
                 Pos = new Vector3(member.Pos, 0),
                 Heading = member.Heading,
                 Targetable = false,
@@ -1949,7 +1949,7 @@ namespace Simulant.Content.U5a.Presets
                 timeline.At(start + GrandJudgmentBlastDelays[i], () =>
                 {
                     var cells = JudgmentGroup(_judgmentOrders[index][group]);
-                    Run(cells.Select((cell, h) => (SimMechanic)Avoid($"神聖大審判（第 {group + 1} 組爆炸）", ActionId.神圣大审判_结算, cell, h,
+                    Run(cells.Select((cell, h) => (SimCheck)Avoid($"神聖大審判（第 {group + 1} 組爆炸）", ActionId.神圣大审判_结算, cell, h,
                         ActionArea.Circle(BlastRadius))).ToArray());
                 }, $"{name}第 {i + 1} 組爆炸");
             }
@@ -2409,7 +2409,7 @@ namespace Simulant.Content.U5a.Presets
                     cageText = $"EObj 0x{cage.Id:X8}、槽位 {cage.Identity.Slot}、客戶端版面編號 0x{native.LayoutId.Get():X}（應為 0x{PrisonCageLayouts[cell]:X}）、" +
                         $"GimmickId 0x{native.GimmickId.Get():X}、綁定場地組 0x{boundPtr.Hex()}（{BoundGroupLoadedText(boundPtr)}）、" +
                         $"ExportedSG 0x{eobj.ExportedSGRowPtr.Get().Hex()}、" +
-                        $"SharedTimelineState 0x{eobj.SharedTimelineState.Get():X}、SharedGroupState 0x{eobj.SharedGroupState.Get():X}";
+                        $"SharedTimelineState 0x{eobj.SharedTimelineState.Get():X}、SharedGroupState 0x{eobj.Arg.Get():X}";
                 }
 
                 var bound = boundPtr != IntPtr.Zero && !group.IsNull() && boundPtr == group.Ptr;
@@ -2653,7 +2653,7 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         private sealed class Zone
         {
-            internal AreaMechanic Area;
+            internal AreaCheck Area;
             internal ZoneRule Rule;
             internal int Owner => Rule.Owner;
             /// <summary>不該被打到的人被打到時的訊息；null 用「被{名稱}打到。」。</summary>
@@ -2666,7 +2666,7 @@ namespace Simulant.Content.U5a.Presets
 
         private Zone SpreadZone(string name, ActionId action, int owner, float radius)
         {
-            var area = new AreaMechanic(name, ActionArea.Circle(radius), centerSlot: owner) { FailureSeverity = MechanicFailureSeverity.Warning };
+            var area = new AreaCheck(name, ActionArea.Circle(radius), centerSlot: owner) { FailureSeverity = MechanicFailureSeverity.Warning };
             area.Visual = result => Scene.TargetEffect(action, owner, result.HitActors);
             return new Zone
             {
@@ -2676,9 +2676,9 @@ namespace Simulant.Content.U5a.Presets
             };
         }
 
-        private Zone StackZone(string name, ActionId action, int owner, float radius, int minimum, int[] expected, Action<MechanicResult> visual = null)
+        private Zone StackZone(string name, ActionId action, int owner, float radius, int minimum, int[] expected, Action<CheckResult> visual = null)
         {
-            var area = new AreaMechanic(name, ActionArea.Circle(radius), centerSlot: owner) { FailureSeverity = MechanicFailureSeverity.Warning };
+            var area = new AreaCheck(name, ActionArea.Circle(radius), centerSlot: owner) { FailureSeverity = MechanicFailureSeverity.Warning };
             area.Visual = visual ?? (result => Scene.TargetEffect(action, owner, result.HitActors));
             // 繁中服分支（2026-12-18，使用者決定照攻略）：〔攻略：灰機〕群體斷罪只有一人吃時發動逃逸之罪（全場＋傷害降低），那個人陣亡；
             // 連帶神判一人吃、株連少任何一人吃，吃到的人陣亡（2026-12-19，稽核）。規則與理由在 TeaP4Data.StackRule（2026-12-20 搬過去）。
@@ -2691,13 +2691,13 @@ namespace Simulant.Content.U5a.Presets
             var live = zones.Where(zone => zone.Owner >= 0 && zone.Owner < PartySize).ToArray();
             if (live.Length == 0)
                 return;
-            var group = new MechanicGroup(live.Select(zone => (SimMechanic)zone.Area)) { Name = name };
+            var group = new CheckGroup(live.Select(zone => (SimCheck)zone.Area)) { Name = name };
             group.Resolved = result => ResolveZones(name, kind, source, statuses, live, result);
             Run(group);
         }
 
         private void ResolveZones(string name, HitKind kind, SimActor source, (StatusId Status, float Seconds)[] statuses, Zone[] zones,
-            MechanicResult result)
+            CheckResult result)
         {
             // 繁中服分支（2026-12-20，審查修正）：誰失誤、誰陣亡、首領傷害的命中組由 TeaP4Data.ResolveZoneHits 判定（純函式，單元測試用情境直接測）；
             // 這裡組訊息、回報沒進分攤的人。判定的順序、訊息與回報的順序同原本。

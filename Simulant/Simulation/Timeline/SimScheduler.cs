@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 
 namespace Simulant.Simulation.Timeline
 {
@@ -22,13 +22,11 @@ namespace Simulant.Simulation.Timeline
         private long _sequence;
         private bool _started;
         private bool _cancelled;
-        private bool _failed;
         private bool _drainingFailure;
         private bool _disposed;
-        private bool _executing;
         // 繁中服分支（模擬重播）：暫停時時鐘停止、不取出任何節點。
         private bool _paused;
-        private double _currentNodeSeconds;
+        private SimScheduledAction _currentNode;
         private double _nativePresentationUntil;
 
         public SimScheduler(Action<Exception, string> errorHandler = null)
@@ -88,7 +86,7 @@ namespace Simulant.Simulation.Timeline
             if (_guardUntil <= 0)
                 return elapsed;
 
-            var due = _executing ? _currentNodeSeconds : _heap.Count > 0 ? _heap[0].Seconds : double.PositiveInfinity;
+            var due = _currentNode != null ? _currentNode.Seconds : _heap.Count > 0 ? _heap[0].Seconds : double.PositiveInfinity;
             var limit = Math.Max(_observed, due + 0.125);
             if (elapsed > limit)
             {
@@ -175,6 +173,19 @@ namespace Simulant.Simulation.Timeline
         /// <summary>每個節點開始執行前呼叫（名稱、排定秒數、實際秒數），供日誌追蹤使用；回呼的例外會被忽略（繁中服分支新增）。</summary>
         internal Action<string, double, double> NodeTrace { get; set; }
 
+        /// <summary>当前节点所属子轴的计划起点。节点派生的延迟动作沿用同一起点。</summary>
+        internal double? CurrentTimelineOrigin
+        {
+            get => IsSchedulerThread ? _currentNode?.TimelineOrigin : null;
+            set
+            {
+                if (IsSchedulerThread && _currentNode != null)
+                    _currentNode.TimelineOrigin = value;
+            }
+        }
+
+        internal bool HasFailed { get; private set; }
+
         internal bool IsDrainingFailure
         {
             get
@@ -185,7 +196,10 @@ namespace Simulant.Simulation.Timeline
         }
 
         /// <summary>Starts the clock and worker. Nodes may be queued before this call. Repeated calls are harmless.</summary>
-        public void Start()
+        public void Start() => Start(null);
+
+        /// <summary>先在调度线程上准备本轮场景，再按计划时间执行队列中的节点。</summary>
+        internal void Start(Action initialize)
         {
             lock (_gate)
             {
@@ -200,7 +214,7 @@ namespace Simulant.Simulation.Timeline
 
                 try
                 {
-                    _worker.Start();
+                    _worker.Start(initialize);
                     _started = true;
                 }
                 catch
@@ -259,7 +273,7 @@ namespace Simulant.Simulation.Timeline
             lock (_gate)
             {
                 ThrowIfStopped();
-                var anchor = IsSchedulerThread && _executing ? _currentNodeSeconds : ClockSecondsLocked();
+                var anchor = IsSchedulerThread && _currentNode != null ? _currentNode.Seconds : ClockSecondsLocked();
                 var time = anchor + seconds;
                 SimTimeline.ValidateSeconds(time, nameof(seconds));
                 var node = Enqueue(time, action, name, finishOnMechanicFailure);
@@ -283,24 +297,36 @@ namespace Simulant.Simulation.Timeline
             lock (_gate)
             {
                 ThrowIfStopped();
-                var anchor = (IsSchedulerThread && _executing ? _currentNodeSeconds : ClockSecondsLocked()) + delaySeconds;
+                var anchor = (IsSchedulerThread && _currentNode != null ? _currentNode.Seconds : ClockSecondsLocked()) + delaySeconds;
                 SimTimeline.ValidateSeconds(anchor, nameof(delaySeconds));
 
-                foreach (var node in nodes)
-                    SimTimeline.ValidateSeconds(anchor + node.Seconds, nameof(timeline));
-
-                foreach (var node in nodes)
-                    Enqueue(anchor + node.Seconds, node.Action, node.Name);
-
-                Monitor.Pulse(_gate);
+                QueueTimeline(nodes, anchor, 0);
             }
         }
 
-        /// <summary>按指定原点排入时间轴；早于开场的节点在开场时按添加顺序执行。</summary>
+        /// <summary>按指定原点排入时间轴，早于开场的节点在开场时按添加顺序执行。</summary>
         internal void PlayAt(SimTimeline timeline, double origin, double notBefore)
         {
-            foreach (var node in timeline.Snapshot())
-                Schedule(Math.Max(notBefore, origin + node.Seconds), node.Action, node.Name);
+            var nodes = timeline.Snapshot();
+            lock (_gate)
+            {
+                ThrowIfStopped();
+                QueueTimeline(nodes, origin, notBefore);
+            }
+        }
+
+        private void QueueTimeline(SimTimeline.Node[] nodes, double origin, double notBefore)
+        {
+            foreach (var node in nodes)
+                SimTimeline.ValidateSeconds(Math.Max(notBefore, origin + node.Seconds), nameof(nodes));
+
+            foreach (var node in nodes)
+            {
+                // 快进只改变节点执行的下限，走位截止时间仍按原计划计算。
+                var time = Math.Max(notBefore, origin + node.Seconds);
+                Enqueue(time, node.Action, node.Name).TimelineOrigin = origin + node.Offset;
+            }
+            Monitor.Pulse(_gate);
         }
 
         /// <summary>
@@ -387,8 +413,31 @@ namespace Simulant.Simulation.Timeline
                 throw new InvalidOperationException("The scheduler has been cancelled and cannot be restarted.");
         }
 
-        private void Run()
+        /// <summary>开场等待不占用队列。停止时唤醒线程，让会话立即接管待回收的请求。</summary>
+        internal void WaitForPreparation(int milliseconds)
         {
+            lock (_gate)
+            {
+                if (!_cancelled)
+                    Monitor.Wait(_gate, milliseconds);
+                ThrowIfStopped();
+            }
+        }
+
+        private void Run(object state)
+        {
+            if (state is Action initialize && IsRunning)
+            {
+                try
+                {
+                    initialize();
+                }
+                catch (Exception exception)
+                {
+                    HandleNodeFailure(exception, "初始化模擬");
+                }
+            }
+
             while (TryTakeNext(out var node, out var action))
             {
                 TraceNode(node);
@@ -408,7 +457,7 @@ namespace Simulant.Simulation.Timeline
             }
 
             Cancel();
-            if (_failed)
+            if (HasFailed)
             {
                 try
                 {
@@ -474,8 +523,7 @@ namespace Simulant.Simulation.Timeline
                     Volatile.Write(ref node.State, SimScheduledAction.Running);
                     action = node.Action;
                     node.Action = null;
-                    _currentNodeSeconds = node.Seconds;
-                    _executing = true;
+                    _currentNode = node;
                     return true;
                 }
             }
@@ -489,7 +537,7 @@ namespace Simulant.Simulation.Timeline
             {
                 if (_guardUntil > 0)
                     ClockSecondsLocked();
-                _executing = false;
+                _currentNode = null;
                 Volatile.Write(ref node.State, SimScheduledAction.Completed);
             }
         }
@@ -505,13 +553,13 @@ namespace Simulant.Simulation.Timeline
                 if (exception is SimMechanicFailedException && _interruptAfterFailure != null)
                 {
                     // 从第一次失败开始计时，期间后续判定仍按原时间运行并报告结果。
-                    if (!_failed)
+                    if (!HasFailed)
                         Enqueue(ClockSecondsLocked() + MechanicFailureDelay, BeginFailureDrain, "機制失敗後中斷時間軸");
                 }
                 else
                     CancelCore();
 
-                _failed = true;
+                HasFailed = true;
             }
 
             try
@@ -539,7 +587,10 @@ namespace Simulant.Simulation.Timeline
             // 繁中服分支（重播跳轉）：在某個段落的節點裡排出的動作也屬於同一段落（判定記錄所屬段落用）。
             // 沒有目前段落時（一般情況與最上層）不改動 action。
             action = SegmentScope.Bind(action);
-            var node = new SimScheduledAction(this, seconds, _sequence++, action, name, finishOnMechanicFailure);
+            var node = new SimScheduledAction(this, seconds, _sequence++, action, name, finishOnMechanicFailure)
+            {
+                TimelineOrigin = CurrentTimelineOrigin
+            };
             if (_drainingFailure && !finishOnMechanicFailure)
             {
                 node.Action = null;

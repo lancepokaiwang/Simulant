@@ -1,5 +1,5 @@
 using Simulant.Game;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using System;
 using System.Numerics;
@@ -26,10 +26,10 @@ namespace Simulant.Content.U7a.Entities
         }
 
         /// <summary>在原有范围判定中检查水晶，命中时保留原演出并追加击碎和失败处理。</summary>
-        internal AreaMechanic Protect(AreaMechanic mechanic, int target, int self, Action<MechanicError, MechanicResult> report)
+        internal AreaCheck Protect(AreaCheck mechanic, int target, int self, Action<MechanicError, CheckResult> report)
         {
             var centerAtResolve = mechanic.CenterAtResolve;
-            var check = mechanic.Check;
+            var check = mechanic.Rule;
             var visual = mechanic.Visual;
             var failed = mechanic.Failed;
             var hit = false;
@@ -46,7 +46,7 @@ namespace Simulant.Content.U7a.Entities
                 }
                 return center;
             };
-            mechanic.Check = members =>
+            mechanic.Rule = members =>
             {
                 var reason = check?.Invoke(members);
                 return hit ? (reason == null ? "" : reason + " ") + "點名範圍擊碎了北側水晶。" : reason;

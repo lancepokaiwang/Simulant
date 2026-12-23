@@ -1,5 +1,5 @@
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using System;
 using System.Linq;
@@ -36,11 +36,11 @@ namespace Simulant.Content.U7a.Abilities
             return nearby.Length != 0 ? nearby[random.Next(nearby.Length)] : random.Next(positions.Length);
         }
 
-        internal Action<MechanicResult> KnockbackFrom(Vector2 center)
+        internal Action<CheckResult> KnockbackFrom(Vector2 center)
             => result => SimKnockback.Resolve(_scene.EntityManager.Scheduler, result.HitActors,
                 KnockbackEffect.Radial(center, 40, 0.8f), exclude: Target.Actor);
 
-        internal void Resolve(AreaMechanic mechanic)
+        internal void Resolve(AreaCheck mechanic)
         {
             // 跳跃演出后 0.934 秒结算伤害和击退，沿用锁定目标时的站位。
             mechanic.LockedSnapshot = _snapshot;

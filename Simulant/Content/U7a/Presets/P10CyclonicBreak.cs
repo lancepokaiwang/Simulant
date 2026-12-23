@@ -4,7 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -215,7 +215,7 @@ namespace Simulant.Content.U7a.Presets
         {
             var tank = LockedCastTarget(_tankbusterTarget, TopEnmity);
             // 仇恨列表已排除陣亡者；全員陣亡時沒有目標。
-            if (!tank.IsActive || tank.Entity.HP == 0)
+            if (!tank.IsActive || tank.Entity.Hp == 0)
                 return;
             Boss.ExecuteActionEffect(ActionId.连锁爆印刻, tank, null, null, 1, 0.6f);
             // 實戰中這個狀態會在樂園絕技期間引爆（坦克與最近的一人各吃一個圓形範圍），本預設只演到上狀態為止。

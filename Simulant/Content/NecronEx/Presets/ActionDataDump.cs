@@ -18,6 +18,9 @@ namespace Simulant.Content.NecronEx.Presets
     [TestPreset]
     internal sealed class ActionDataDump : SimPresetBase<Scene>
     {
+        // 繁中服分支：零點由 BeginTimeline／EmbedInto 設定，Now 與 Move 一律以它計時，不跟著子時間軸。
+        private protected override bool ClockFollowsSubTimeline => false;
+
         protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
 
         public override int TerritoryId => Scene.TerritoryId;

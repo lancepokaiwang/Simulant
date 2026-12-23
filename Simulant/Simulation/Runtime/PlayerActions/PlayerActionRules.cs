@@ -99,7 +99,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
                 : null;
 
         internal static bool IsEnemy(Character target)
-            => target != null && target.IsAlive && target.HP != 0 && target.Native.IsHostile && target.IsTargetable;
+            => target != null && target.IsAlive && target.Hp != 0 && target.Native.IsHostile && target.IsTargetable;
 
         internal static bool TryGetEnemy(Character player, ActionRequest request, out Character target)
         {
@@ -155,7 +155,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
             bool allowSelf = false, bool dead = false)
         {
             target = FindTarget(request);
-            if (target != null && target.IsAlive && (target.HP == 0) == dead &&
+            if (target != null && target.IsAlive && (target.Hp == 0) == dead &&
                 (allowSelf || target.Identity != player.Identity) &&
                 Distance(player.Pos, target.Pos) <= GetAction(request).Range)
             {
@@ -482,8 +482,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions
 
         internal static void RestoreHp(Character recipient, uint amount)
         {
-            var current = recipient.HP;
-            var next = (uint)Math.Min(recipient.MaxHP, (ulong)current + amount);
+            var current = recipient.Hp;
+            var next = (uint)Math.Min(recipient.MaxHp, (ulong)current + amount);
             if (current != 0 && next > current)
                 recipient.SetNetworkVitals(next);
         }
@@ -513,7 +513,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
             cost = costType == 3 || costType == 4 || costType == 12 || costType == 51 || costType == 70
                 ? ActionManager.GetActionCost(request.ActionType, request.ActionId, 1, 0, 1, 0)
                 : 0;
-            if (player.MP >= Math.Max(minimumMp, cost))
+            if (player.Mp >= Math.Max(minimumMp, cost))
                 return true;
 
             player.RejectActionResult(request, 568);
@@ -523,11 +523,11 @@ namespace Simulant.Simulation.Runtime.PlayerActions
         /// <summary>通过原生角色血蓝更新应用魔力变化，结果限制在零到最大魔力之间。</summary>
         internal static void ChangeMp(Character player, int delta)
         {
-            var current = player.MP;
+            var current = player.Mp;
             var next = (uint)Math.Min(player.MaxMp, Math.Max(0L, (long)current + delta));
             if (current == next)
                 return;
-            player.SetNetworkVitals(player.HP, checked((ushort)next));
+            player.SetNetworkVitals(player.Hp, checked((ushort)next));
         }
 
         /// <summary>读取本机当前职业的量谱。职业与量谱类型由调用方对应。</summary>
@@ -581,7 +581,9 @@ namespace Simulant.Simulation.Runtime.PlayerActions
         private static void AdvanceCooldown(uint actionId, float seconds, int charges)
         {
             var connection = GameInterop.Connection;
-            connection.RunInFrame(() =>
+            connection.RunInFrame(UpdateCooldown);
+
+            void UpdateCooldown()
             {
                 var manager = ActionManager.Instance;
                 var group = manager.GetRecastGroup((int)ActionType.Action, actionId);
@@ -599,7 +601,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
                     seconds += recast.Total / Math.Max(1, (int)ActionManager.GetMaxCharges(trackedAction, 0)) * charges;
                 if (seconds > 0)
                     manager.SetCooldown(ActionType.Action, trackedAction, Math.Min(recast.Total, recast.Elapsed + seconds), recast.Total);
-            });
+            }
         }
 
         internal static bool HasCombo<TActionEnum>(TActionEnum prerequisite) where TActionEnum : struct, Enum
@@ -614,7 +616,10 @@ namespace Simulant.Simulation.Runtime.PlayerActions
 
         internal static void ApplyStatus<TStatusEnum>(Character target, TStatusEnum status, float seconds,
             ushort param = 0, Character source = null) where TStatusEnum : struct, Enum
-            => Entities.Attach(target).SetStatus(status, seconds, param, source == null ? null : Entities.Attach(source));
+        {
+            var actor = Entities.Attach(target);
+            actor.SetStatus(status, seconds, param, source == null ? actor : Entities.Attach(source));
+        }
 
         /// <summary>直接施加可被伤害击破的护盾状态，用于护盾破碎后的续盾。</summary>
         internal static void ApplyShield<TStatusEnum>(Character target, TStatusEnum status, float seconds,
@@ -623,7 +628,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
 
         internal static bool TryGetStatus<TStatusEnum>(Character target, TStatusEnum status,
             out (ushort Param, float RemainingTime) snapshot, Character source = null) where TStatusEnum : struct, Enum
-            => target.TryGetStatus(Convert.ToUInt16(status), out snapshot, source);
+            => target.TryGetStatus(Convert.ToUInt16(status), out snapshot, (source ?? target).Id);
 
         internal static bool HasStatus<TStatusEnum>(Character player, TStatusEnum status)
             where TStatusEnum : struct, Enum
@@ -657,8 +662,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions
         internal static bool TryConsumeLowHpStatus<TStatusEnum>(Character source, Character holder, TStatusEnum status)
             where TStatusEnum : struct, Enum
         {
-            var hp = holder.HP;
-            if (hp == 0 || 2UL * hp >= holder.MaxHP)
+            var hp = holder.Hp;
+            if (hp == 0 || 2UL * hp >= holder.MaxHp)
                 return false;
 
             RemoveStatus(holder, status, source);
@@ -682,7 +687,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
         /// <summary>向单个目标结算一次持续伤害或治疗，状态和地面效果共用。</summary>
         internal static void ApplyPeriodicEffect(Character source, Character target, ushort statusId, uint amount, bool isHealing)
         {
-            if (target.HP == 0)
+            if (target.Hp == 0)
                 return;
             // 繁中服分支（2026-12-15）：首領傷害模式下，練習者本人的持續回復每一跳的量可以由副本照紀錄改寫（隊員血量放大後，原本固定的量會太小）。
             // 掛鉤設在副本那一邊的管理器上；沒有設定時不呼叫，量維持原本的值。改寫後的量也用在跳字與戰鬥記錄。
@@ -754,7 +759,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions
                     origin = pet.Pos;
                 var delta = target.Pos - pet.Pos;
                 var facing = (float)delta.Heading();
-                var area = ActionArea.FromAction(action, pet.Entity.HitboxRadius);
+                var area = ActionArea.FromAction(actionId, pet.Entity.HitboxRadius);
                 targets = targets.Concat(GetAreaEnemies(area, origin, facing).Where(enemy => enemy.Identity != target.Identity));
             }
 

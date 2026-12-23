@@ -4,7 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -428,9 +428,7 @@ namespace Simulant.Content.U7a.Presets
             InferredLine(timeline, 1.0, 25, GaiaName, "P3 開場：你是……米特隆？！");
             InferredLine(timeline, 5.0, 26, OracleName, "P3 開場：我是無影阿洛格里夫……");
             InferredLine(timeline, 9.0, 27, OracleName, "P3 開場：為世界取回真正黑暗之人");
-            InferredLine(timeline, RelativityAt, 12, OracleName, "時間壓縮·絕讀條：過去……現在……未來……");
-            InferredLine(timeline, RelativityAt + 5, 13, OracleName, "時間壓縮·絕讀條：無限的可能性");
-            InferredLine(timeline, ApocalypseAt, 11, OracleName, "啟示讀條：混沌的黑暗啊");
+            // 11～13 號的時機改照原作者的回放（上游 bf607e0），排在 P31、P32 的時間軸裡，這裡不重複。
             // 暗之巫女只有語音的喊話（8205573「闇にまつろえ」、8205574「闇を呼び降ろす」），時機〔推論〕。
             InferredVoice(timeline, HellsJudgmentCastAt, () => Scene.Oracle, 8205574, "地獄審判：闇を呼び降ろす");
             InferredVoice(timeline, BlackHaloCastAt, () => Scene.Oracle, 8205573, "黑色光環：闇にまつろえ");
@@ -447,14 +445,14 @@ namespace Simulant.Content.U7a.Presets
         private void HealParty()
         {
             foreach (var actor in AliveParty)
-                actor.Entity.SetNetworkVitals(actor.Entity.MaxHP);
+                actor.Entity.SetNetworkVitals(actor.Entity.MaxHp);
         }
 
         private SimPosition HaloPosition(int slot)
             => slot < 2 ? Spot(Center + new Vector2(slot == 0 ? -0.8f : 0.8f, -8), 0.4f) : Spot(Center + new Vector2(0, 8), 2);
 
         private SimActor HaloTarget()
-            => Scene.Oracle.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
+            => Scene.Oracle.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.Hp != 0);
 
         // 繁中服分支：讀條開始時鎖定目標，結算打同一人（見 U7aPreset.LockedCastTarget）。
         private SimActor _haloTarget;

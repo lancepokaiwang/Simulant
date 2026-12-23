@@ -4,7 +4,7 @@ using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -27,7 +27,7 @@ namespace Simulant.Content.U5a.Presets
     internal sealed class TeaP3 : TeaPreset
     {
         /// <summary>本預設最多同時用到的輔助施法者數量（全程串接時取各階段的最大值）。</summary>
-        internal const int HelperCount = 10;
+        internal new const int HelperCount = 10;
 
         public TeaP3() : base(HelperCount)
         {
@@ -2668,7 +2668,7 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>模擬隊員的攻擊目標（只有演出；血量照記錄檔或依輸出扣血計算）。</summary>
         private void AttackTarget(SimActor boss)
         {
-            if (boss == null || !boss.IsActive || boss.Entity.HP == 0)
+            if (boss == null || !boss.IsActive || boss.Entity.Hp == 0)
                 return;
             try
             {

@@ -1,10 +1,10 @@
-using Simulant.Core;
+using Simulant.Content.U7b.ActionDefs;
+using Simulant.Content.U7b.StatusDefs;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
-using Simulant.Simulation.Geometry;
 using Simulant.Simulation;
-using Simulant.Simulation.Mechanics;
-using Simulant.Simulation.Options;
+using Simulant.Simulation.Checks;
+using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -21,45 +21,36 @@ namespace Simulant.Content.U7b.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
-            new ComboBoxOption<TowerRotation>(nameof(TowerOrder), "火易傷組首輪找塔方式",
-                TowerRotation.Clockwise, new Map<TowerRotation>
-                {
-                    [TowerRotation.Clockwise] = "去火塔順時針方向",
-                    [TowerRotation.Counterclockwise] = "去火塔逆時針方向",
-                    [TowerRotation.FireLightningIce] = "固定找雷",
-                    [TowerRotation.FireIceLightning] = "固定找冰"
-                }),
-            new ComboBoxOption<bool>(nameof(IdleClockwise), "閒人組踩同色雙塔中哪一個",
-                true, new Map<bool>
-                {
-                    [true] = "偏順時針／面向場外偏右",
-                    [false] = "偏逆時針／面向場外偏左"
-                })
+            Choice(nameof(TowerOrder), "火易傷組首輪找塔方式", TowerRotation.Clockwise,
+                (TowerRotation.Clockwise, "去火塔順時針方向"),
+                (TowerRotation.Counterclockwise, "去火塔逆時針方向"),
+                (TowerRotation.FireLightningIce, "固定找雷"),
+                (TowerRotation.FireIceLightning, "固定找冰")),
+            Choice(nameof(IdleClockwise), "閒人組踩同色雙塔中哪一個", true,
+                (true, "偏順時針／面向場外偏右"),
+                (false, "偏逆時針／面向場外偏左"))
         };
 
-        [SimOption] public TowerRotation TowerOrder { get; set; }
-        [SimOption] public bool IdleClockwise { get; set; } = true;
+        public TowerRotation TowerOrder { get; set; }
+        public bool IdleClockwise { get; set; } = true;
 
-        public P53三星() : base(6)
-        {
-        }
+        protected override int HelperCount => 6;
 
         protected override SimTimeline BuildExercise()
         {
-            var timeline = BuildRound(this, 0, TowerOrder, IdleClockwise);
-            Finish(timeline, 29);
+            var timeline = Build(this, TowerOrder, IdleClockwise);
+            timeline.At(29, Complete, "三星結束");
             return timeline;
         }
 
-        private static readonly StatusId[] TowerStatus =
+        private static readonly (string Name, ActionDef Hit, ActionDef Miss, StatusDef Status)[] Elements =
         {
-            StatusId.火属性耐性大幅降低, StatusId.雷属性耐性大幅降低, StatusId.冰属性耐性大幅降低
+            ("爆炎（火塔）", Actions.爆炎, Actions.三星_漏火塔, Statuses.火属性耐性大幅降低),
+            ("暴雷（雷塔）", Actions.暴雷, Actions.三星_漏雷塔, Statuses.雷属性耐性大幅降低),
+            ("冰封（冰塔）", Actions.冰封, Actions.三星_漏冰塔, Statuses.冰属性耐性大幅降低)
         };
-        private static readonly ActionId[] TowerAction = { ActionId.爆炎, ActionId.暴雷, ActionId.冰封 };
-        private static readonly ActionId[] EmptyTowerAction = { ActionId.三星_漏火塔, ActionId.三星_漏雷塔, ActionId.三星_漏冰塔 };
-        private static readonly string[] TowerColors = { "火", "雷", "冰" };
 
-        internal static SimTimeline BuildRound(U7bPreset preset, double offset, TowerRotation order, bool idleClockwise)
+        internal static SimTimeline Build(U7bPreset preset, TowerRotation order, bool idleClockwise)
         {
             var scene = preset.Scene;
             var timeline = new SimTimeline();
@@ -78,35 +69,8 @@ namespace Simulant.Content.U7b.Presets
             var doubles = new[] { 0, 1, 2 }.OrderBy(_ => preset.Random.Next()).ToArray();
             var picks = Enumerable.Range(0, 3).Select(_ => new[] { 0, 1, 2 }.OrderBy(i => preset.Random.Next()).ToArray()).ToArray();
             var towers = new EventObject[9];
-            timeline.At(0, () => scene.CastKefka(ActionId.三星_读条, 4.7f), "三星讀條");
-            timeline.At(4.97, () =>
-            {
-                scene.PlayKefkaEffect(ActionId.三星_读条);
-
-                for (var i = 0; i < towers.Length; i++)
-                {
-                    var color = colors[i];
-                    var elementIndex = color == 0 ? 0 : 3 - color;
-                    var baseId = 2015294u + (uint)elementIndex;
-                    var layout = 12327430u + (uint)(elementIndex * 3 + i % 3);
-                    towers[i] = scene.SpawnEObj(new EventObjectSpawnSpec
-                    {
-                        Index = (byte)i,
-                        BaseId = baseId,
-                        LayoutId = layout,
-                        EventId = scene.DirectorId,
-                        Pos = new Vector3(positions[i], 0),
-                        Heading = (float)positions[i].HeadingTo(Center),
-                        SharedTimelineState = 2,
-                        SharedGroupState = (uint)((layout - 12327365) << 16) | 3,
-                    });
-                }
-                foreach (var slot in AllSlots)
-                {
-                    if (statusBySlot[slot] < TowerStatus.Length)
-                        scene.Party[slot].SetStatus(TowerStatus[statusBySlot[slot]], 20, 0, scene.Kefka);
-                }
-            }, "出現三組元素塔並施加初始易傷");
+            timeline.At(0, () => scene.Kefka.BeginCast(Actions.三星_读条), "三星讀條");
+            timeline.At(4.97, ShowTowers, "出現三組元素塔並施加初始易傷");
 
             for (var i = 0; i < 3; i++)
             {
@@ -133,8 +97,8 @@ namespace Simulant.Content.U7b.Presets
                 }
                 var hit = 14 + round * 6.03;
                 var inner = round != 1 && preset.Random.Next(2) == 0;
-                var catastrophe = inner ? ActionId.龙卷 : ActionId.地震;
-                var catastropheCast = inner ? ActionId.二选一的灾祟_龙卷读条 : ActionId.二选一的灾祟_地震读条;
+                var catastrophe = inner ? Actions.龙卷 : Actions.地震;
+                var catastropheCast = inner ? Actions.二选一的灾祟_龙卷读条 : Actions.二选一的灾祟_地震读条;
                 timeline.At(hit - 6.04, () =>
                 {
                     foreach (var index in active)
@@ -142,8 +106,8 @@ namespace Simulant.Content.U7b.Presets
                 }, $"第 {round + 1} 輪三色塔發光");
                 if (round != 1)
                 {
-                    timeline.At(hit - 4.91, () => scene.CastKefka(catastropheCast, 4f), "二選一的災祟讀條");
-                    timeline.At(hit - 0.65, () => scene.PlayKefkaEffect(catastropheCast), "二選一的災祟起手");
+                    timeline.At(hit - 4.91, () => scene.Kefka.BeginCast(catastropheCast), "二選一的災祟讀條");
+                    timeline.At(hit - 0.65, () => scene.Kefka.Execute(catastropheCast), "二選一的災祟起手");
                 }
                 timeline.At(hit - 4.35, () =>
                 {
@@ -151,58 +115,74 @@ namespace Simulant.Content.U7b.Presets
                     {
                         var position = positions[AssignedTower(slot)];
                         var radiusOffset = round == 1 ? 0 : inner ? -1.65f : 1.65f;
-                        preset.Move(slot, position + Polar(radiusOffset, Center.HeadingTo(position)), offset + hit - 0.24, offset + hit + 0.35, 0.45f);
+                        preset.Move(slot, position + Polar(radiusOffset, Center.HeadingTo(position)), hit - 0.24, hit + 0.35, 0.45f);
                     }
                 }, $"第 {round + 1} 輪走向分配塔");
-                timeline.At(hit, () =>
-                {
-                    var mechanics = new List<SimMechanic>();
-                    for (var j = 0; j < active.Length; j++)
-                    {
-                        var tower = active[j];
-                        var helper = j;
-                        var color = colors[tower];
-                        var expected = AllSlots.Where(slot => AssignedTower(slot) == tower).ToArray();
-                        var name = $"三星第 {round + 1} 輪／{TowerAction[color]}（{TowerColors[color]}塔）";
-                        mechanics.Add(new AreaMechanic(name, ActionArea.FromAction(TowerAction[color]), positions[tower])
-                        {
-                            RequiredPlayers = 2,
-                            Check = hitPlayers => AreaMechanic.CheckPartyAssignment(hitPlayers, expected),
-                            Visual = result =>
-                            {
-                                var actor = scene.PlaceHelper(helper, positions[tower]);
-                                var action = result.Participants.Count == 0 ? EmptyTowerAction[color] : TowerAction[color];
-                                actor.ExecuteActionEffect(action, actor, hitTargets: result.Participants.Count == 0 ? scene.Party : result.HitActors,
-                                    packetTargetCapacity: 8);
-                                scene.PlayEObjAnimation(towers[tower], 0x40, 1);
-                                foreach (var member in result.Participants)
-                                {
-                                    member.Actor.SetStatus(TowerStatus[color], 20, 0, actor);
-                                }
-                            },
-                            Failed = result => preset.Report(result.DescribeFailure(name, expected), result)
-                        });
-                    }
-                    scene.Resolve(mechanics);
-                }, $"第 {round + 1} 輪三星踩塔");
+                timeline.At(hit, () => scene.Run(active.Select(CreateTower)), $"第 {round + 1} 輪三星踩塔");
                 if (round != 1)
+                    timeline.At(hit + 0.18, () => scene.Run(preset.Avoid(inner ? "龍捲（月環）" : "地震（鋼鐵）",
+                        catastrophe, Center, πf)), inner ? "龍捲結算" : "地震結算");
+
+                AreaCheck CreateTower(int tower)
                 {
-                    var area = inner ? ActionArea.FromAction(catastrophe, innerRadius: 10) : ActionArea.FromAction(catastrophe);
-                    timeline.At(hit + 0.18, () => scene.Resolve(new[]
+                    var element = Elements[colors[tower]];
+                    var expected = AllSlots.Where(slot => AssignedTower(slot) == tower).ToArray();
+                    var name = $"三星第 {round + 1} 輪／{element.Name}";
+                    return new AreaCheck(name, element.Hit, positions[tower])
                     {
-                        preset.Ground(inner ? "龍捲（月環）" : "地震（鋼鐵）", catastrophe, 5, Center, πf, area)
-                    }), inner ? "龍捲結算" : "地震結算");
+                        Visual = PlayTower
+                    }.RequireSlots(expected).ReportTo(preset);
+
+                    void PlayTower(CheckResult result)
+                    {
+                        var actor = scene.NextDummy(positions[tower]);
+                        if (result.Participants.Count == 0)
+                            actor.Execute(element.Miss, snapshot: result.Snapshot);
+                        else
+                            result.Apply(actor, element.Hit);
+                        scene.PlayEObjAnimation(towers[tower], 0x40, 1);
+                        // 各施法者的易伤独立计时，踩塔时保留其他来源的同名易伤。
+                        foreach (var member in result.Participants)
+                            member.Actor.SetStatus(element.Status, source: actor);
+                    }
                 }
             }
-            timeline.At(27.1, () =>
+            timeline.At(27.1, RemoveTowers, "移除三星塔與練習用元素易傷");
+            return timeline;
+
+            void ShowTowers()
+            {
+                scene.Kefka.Execute(Actions.三星_读条);
+
+                for (var i = 0; i < towers.Length; i++)
+                {
+                    var color = colors[i];
+                    var elementIndex = color == 0 ? 0 : 3 - color;
+                    var baseId = 2015294u + (uint)elementIndex;
+                    towers[i] = scene.SpawnEObj(new EventObjectSpawnSpec
+                    {
+                        Index = (byte)i,
+                        BaseId = baseId,
+                        Pos = new Vector3(positions[i], 0),
+                        Heading = (float)positions[i].HeadingTo(Center),
+                        SharedTimelineState = 2
+                    });
+                }
+                foreach (var slot in AllSlots)
+                {
+                    if (statusBySlot[slot] < Elements.Length)
+                        scene.Party[slot].SetStatus(Elements[statusBySlot[slot]].Status, source: scene.Kefka);
+                }
+            }
+
+            void RemoveTowers()
             {
                 foreach (var tower in towers)
                     scene.RemoveEObj(tower);
                 foreach (var actor in scene.Party)
-                    foreach (var status in TowerStatus)
-                        actor.RemoveStatus(status);
-            }, "移除三星塔與練習用元素易傷");
-            return timeline;
+                    foreach (var element in Elements)
+                        actor.RemoveStatus(element.Status);
+            }
         }
     }
 

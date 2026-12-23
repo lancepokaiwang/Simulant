@@ -5,7 +5,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -201,7 +201,7 @@ namespace Simulant.Content.U7a.Presets
                     BNpcBaseId = baseId,
                     BNpcNameId = nameId,
                     ModelCharaId = model,
-                    MaxHealthPoints = maxHp,
+                    MaxHp = maxHp,
                     Pos = new Vector3(Parked, 0),
                     Heading = 0
                 }, actor =>
@@ -305,7 +305,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(TransitionData.GaiaTetherAt, () => TetherIfActive(Scene.Gaia, _iceVeil, TransitionData.GaiaTether), "蓋婭連線永久冰晶")
                 .At(TransitionData.CrystalTethersAt, TetherCrystalsToIceVeil, "光水晶與暗水晶連線永久冰晶")
                 // 〔FF Logs 9 場〕冰巫女身上的狀態 2056（作用不明），碎冰擊命中時解除（GaiaHitsIceVeil）。
-                .At(TransitionData.ShivaFrozenStatusAt, () => Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0),
+                .At(TransitionData.ShivaFrozenStatusAt, () => Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0, 0, Scene.Shiva),
                     "冰巫女加上狀態 2056")
                 .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
                     CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
@@ -398,7 +398,7 @@ namespace Simulant.Content.U7a.Presets
             HoldBoss(shiva);
             shiva.StopMoving();
             shiva.ActorSetPos(new Vector3(Center, 0), TransitionData.ShivaFrozenHeading);
-            shiva.SetStatus(Frozen, 0);
+            shiva.SetStatus(Frozen, 0, 0, shiva);
         }
 
         /// <summary>
@@ -478,7 +478,7 @@ namespace Simulant.Content.U7a.Presets
                 // 播放到剩 1 點的同一刻倒下（KillLightCrystal 打掉最後 1 點；血量歸零後回放就停止）。不是依實際輸出計算。
                 // 繁中服分支（2026-12-16）：原本剩 1 點後再等 2 秒才倒下，見 LightCrystalData.LogDeathLag。
                 var lastHitAt = LightCrystalData.KilledAt(LightCrystalDiesAt[i]);
-                new SimHealthTrack((0, LightCrystalMaxHp), (lastHitAt - LightCrystalHitsFrom, 1u))
+                new SimHpTrack((0, LightCrystalMaxHp), (lastHitAt - LightCrystalHitsFrom, 1u))
                     .Play(_light[i], Scheduler, Origin + LightCrystalHitsFrom);
             }
             _crystalsActive = true;
@@ -611,7 +611,7 @@ namespace Simulant.Content.U7a.Presets
             var crystal = _light[index];
             if (_lightHealth == null || !_lightAlive[index] || crystal == null || !crystal.IsActive)
                 return;
-            var max = crystal.Entity.MaxHP;
+            var max = crystal.Entity.MaxHp;
             if (max < 2)
                 return;
             var shown = Math.Ceiling(_lightHealth.Hp[index] / FruDamageData.LightCrystal.MaxHp * max);

@@ -1,7 +1,8 @@
-﻿using Simulant.Core;
+﻿using Simulant.Content.U7b.ActionDefs;
+using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Timeline;
 using System;
@@ -26,17 +27,14 @@ namespace Simulant.Content.U7b.Presets
         };
 
         private static ComboBoxOption<ExaFlareOrder> ExaflareOrderOption(string property, string direction)
-            => new ComboBoxOption<ExaFlareOrder>(property, direction + "三輪地火出現順序（面向源頭）",
-                ExaFlareOrder.Random, new Map<ExaFlareOrder>
-                {
-                    [ExaFlareOrder.Random] = "隨機",
-                    [ExaFlareOrder.Line14_25_36] = "1/4列 - 2/5列 - 3/6列",
-                    [ExaFlareOrder.Line14_36_25] = "1/4列 - 3/6列 - 2/5列",
-                    [ExaFlareOrder.Line25_14_36] = "2/5列 - 1/4列 - 3/6列",
-                    [ExaFlareOrder.Line25_36_14] = "2/5列 - 3/6列 - 1/4列",
-                    [ExaFlareOrder.Line36_14_25] = "3/6列 - 1/4列 - 2/5列",
-                    [ExaFlareOrder.Line36_25_14] = "3/6列 - 2/5列 - 1/4列"
-                });
+            => Choice(property, direction + "三輪地火出現順序（面向源頭）", ExaFlareOrder.Random,
+                (ExaFlareOrder.Random, "隨機"),
+                (ExaFlareOrder.Line14_25_36, "1/4列 - 2/5列 - 3/6列"),
+                (ExaFlareOrder.Line14_36_25, "1/4列 - 3/6列 - 2/5列"),
+                (ExaFlareOrder.Line25_14_36, "2/5列 - 1/4列 - 3/6列"),
+                (ExaFlareOrder.Line25_36_14, "2/5列 - 3/6列 - 1/4列"),
+                (ExaFlareOrder.Line36_14_25, "3/6列 - 1/4列 - 2/5列"),
+                (ExaFlareOrder.Line36_25_14, "3/6列 - 2/5列 - 1/4列"));
 
         private static readonly (ExaFlareOrder Order, (int First, int Second)[] Rounds)[] Patterns =
         {
@@ -52,21 +50,20 @@ namespace Simulant.Content.U7b.Presets
             => Patterns.FirstOrDefault(pattern => pattern.Order == order).Rounds
                 ?? throw new ArgumentException("地火列順序無效：" + order);
 
-        [SimOption] public ExaFlareOrder LeftExaFlareOrder { get; set; }
-        [SimOption] public ExaFlareOrder RightExaFlareOrder { get; set; }
-        [SimOption] public bool EnableAuxiliaryLines { get; set; }
-        [SimOption] public bool UseSpreadDummies { get; set; } = true;
+        public ExaFlareOrder LeftExaFlareOrder { get; set; }
+        public ExaFlareOrder RightExaFlareOrder { get; set; }
+        public bool EnableAuxiliaryLines { get; set; }
+        public bool UseSpreadDummies { get; set; } = true;
 
         internal override bool IsSolo => !UseSpreadDummies;
 
-        public P54混沌末世() : base(12)
-        {
-        }
+        // 地火读条 3.7 秒内，两组预兆和十对地火结算共取用 24 次。
+        protected override int HelperCount => 24;
 
         protected override SimTimeline BuildExercise()
         {
-            var timeline = BuildRound(this, 0, LeftExaFlareOrder, RightExaFlareOrder, EnableAuxiliaryLines);
-            Finish(timeline, 24);
+            var timeline = Build(this, LeftExaFlareOrder, RightExaFlareOrder, EnableAuxiliaryLines);
+            timeline.At(24, Complete, "混沌末世結束");
             return timeline;
         }
 
@@ -205,7 +202,7 @@ namespace Simulant.Content.U7b.Presets
             Vector2.Zero, Vector2.Zero, new Vector2(0, -10), new Vector2(0, 10)
         };
 
-        internal static SimTimeline BuildRound(U7bPreset preset, double timelineOffset,
+        internal static SimTimeline Build(U7bPreset preset,
             ExaFlareOrder leftOrder, ExaFlareOrder rightOrder, bool enableAuxiliaryLines)
         {
             var scene = preset.Scene;
@@ -215,11 +212,11 @@ namespace Simulant.Content.U7b.Presets
             var right = RoundsFor(rightOrder);
             timeline.At(0, () =>
             {
-                scene.CastKefka(ActionId.混沌末世_读条, 3.7f);
+                scene.Kefka.BeginCast(Actions.混沌末世_读条);
                 if (enableAuxiliaryLines)
                     CreateAuxiliaryLines(preset);
             }, "混沌末世讀條與地火輔助線");
-            timeline.At(3.97, () => scene.PlayKefkaEffect(ActionId.混沌末世_读条), "混沌末世本體結算");
+            timeline.At(3.97, () => scene.Kefka.Execute(Actions.混沌末世_读条), "混沌末世本體結算");
 
             for (var i = 0; i < 6; i++)
             {
@@ -231,11 +228,10 @@ namespace Simulant.Content.U7b.Presets
                 var lineA = LineStart(pair.First, isLeft);
                 var lineB = LineStart(pair.Second, isLeft);
                 var at = WaveInterval * wave;
-                var helper = wave * 2;
                 timeline.At(at, () =>
                 {
-                    scene.CastAt(helper, ActionId.混沌末世_地火预兆, lineA, heading, 3.7f);
-                    scene.CastAt(helper + 1, ActionId.混沌末世_地火预兆, lineB, heading, 3.7f);
+                    scene.NextDummy(lineA, heading).BeginCast(Actions.混沌末世_地火预兆);
+                    scene.NextDummy(lineB, heading).BeginCast(Actions.混沌末世_地火预兆);
                 }, $"第 {wave + 1} 組地火預兆");
                 for (var j = 0; j < 7; j++)
                 {
@@ -243,36 +239,39 @@ namespace Simulant.Content.U7b.Presets
                     var time = BlastAt(wave, step);
                     var originA = lineA + step * offset;
                     var originB = lineB + step * offset;
-                    var action = step == 0 ? ActionId.混沌末世_地火预兆 : ActionId.混沌末世_地火;
+                    var action = step == 0 ? Actions.混沌末世_地火预兆 : Actions.混沌末世_地火;
                     var effectHeading = step == 0 ? heading : 0;
-                    // 最后一组地火的后四跳留在原地，八个施法者接混沌涡旋。
-                    var source = wave == 5 && step >= 3 ? (step - 3) * 2 : helper;
                     blasts.Add(new ExaflareBlast(time, originA));
                     blasts.Add(new ExaflareBlast(time, originB));
-                    timeline.At(time, () => scene.Resolve(new[]
+                    var label = $"地火第 {wave + 1} 組第 {step + 1} 次";
+                    timeline.At(time, ResolveBlasts, $"第 {wave + 1} 組第 {step + 1} 次地火結算");
+
+                    void ResolveBlasts()
                     {
-                        preset.Ground($"地火第 {wave + 1} 組第 {step + 1} 次（{pair.First} 列）", action, source, originA, effectHeading),
-                        preset.Ground($"地火第 {wave + 1} 組第 {step + 1} 次（{pair.Second} 列）", action, source + 1, originB, effectHeading)
-                    }), $"第 {wave + 1} 組第 {step + 1} 次地火結算");
+                        scene.Run(new[]
+                        {
+                            preset.Avoid($"{label}（{pair.First} 列）", action, originA, effectHeading),
+                            preset.Avoid($"{label}（{pair.Second} 列）", action, originB, effectHeading)
+                        });
+                    }
                 }
             }
 
             if (!preset.IsSolo)
             {
-                foreach (var slot in AllSlots.Where(i => preset.IsSimulated(i)))
+                foreach (var member in AllSlots.Where(i => preset.IsSimulated(i)))
                 {
-                    var member = slot;
                     var preferred = Center + PartyOffsets[member];
                     var spread = ExaflareSpread(member);
                     var route = Find(blasts, preferred, spread, preset.Random);
                     var first = route[0];
-                    timeline.At(0, () => preset.Move(member, first.Position, timelineOffset + 3.66, timelineOffset + first.Arrival, 0.14f),
+                    timeline.At(0, () => preset.Move(member, first.Position, 3.66, first.Arrival, 0.14f),
                         "假隊員進入各職能地火安全區");
                     for (var i = 1; i < route.Count; i++)
                     {
                         var leg = route[i];
                         var until = i + 1 < route.Count ? route[i + 1].Start : 21.97;
-                        timeline.At(leg.Start, () => preset.Move(member, leg.Position, timelineOffset + leg.Arrival, timelineOffset + until,
+                        timeline.At(leg.Start, () => preset.Move(member, leg.Position, leg.Arrival, until,
                             0.14f, urgent: leg.Arrival - leg.Start < 2.2), "假隊員轉移到下一處安全區");
                     }
                 }
@@ -280,14 +279,17 @@ namespace Simulant.Content.U7b.Presets
 
             timeline.At(16.16, () =>
             {
-                scene.CastKefka(ActionId.混沌涡旋_读条, 4.7f);
-                scene.PlayKefkaVoice(19495, 8206500);
+                scene.Kefka.BeginCast(Actions.混沌涡旋_读条);
+                scene.Kefka.NpcYell(19495);
+                scene.Kefka.PlayVoice(8206500);
             }, "混沌渦旋讀條");
-            timeline.At(21.12, () => scene.PlayKefkaEffect(ActionId.混沌涡旋_读条), "混沌渦旋起手");
+            timeline.At(21.12, () => scene.Kefka.Execute(Actions.混沌涡旋_读条), "混沌渦旋起手");
             timeline.At(22.02, () =>
             {
-                var snapshot = PartySnapshot.Capture(scene.Party);
-                scene.Resolve(Enumerable.Range(0, scene.Party.Count).Select(slot => preset.Targeted(snapshot, "混沌渦旋／八方分散", ActionId.混沌涡旋_分散, slot, slot, new[] { slot })));
+                // 分散从最后一组地火的后四跳共八处落点发出。
+                var origins = blasts.Skip(blasts.Count - 8).Take(scene.Party.Count);
+                scene.Run(origins.Select((blast, slot) =>
+                    preset.Targeted("混沌渦旋／八方分散", Actions.混沌涡旋_分散, slot, origin: blast.Position, heading: 0)));
                 VfxManager.Remove(preset);
             }, "混沌渦旋結算");
             return timeline;

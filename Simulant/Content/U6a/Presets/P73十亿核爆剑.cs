@@ -1,10 +1,7 @@
-using Simulant.Content.U6a.Abilities;
-using Simulant.Core;
+using Simulant.Content.U6a.ActionDefs;
+using Simulant.Content.U6a.Mechanics;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
-using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
-using Simulant.Simulation.Options;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -17,70 +14,84 @@ namespace Simulant.Content.U6a.Presets
     [PhaseSelectionOrder(7.3)]
     internal sealed class P73十亿核爆剑 : U6aPreset
     {
+        private const int TankHp = 100000;
+        private const int NonTankHp = 65000;
+
         public override string Name => "P7-3 十億核爆劍（核爆）";
-        public override string Description => "練習鋼鐵或月環與三輪距離衰減，之後接兩次三劍一體。";
+        public override string Description => "核爆只在聊天欄提示自身承受的裸傷。坦克超過自身血量上限的 100%、其他職能超過 120% 記為失誤。自身血量指的是實際副本中應有的血量，與模擬中的血量無關。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
-            BaitOrderOption()
+            BaitPairOption(Role8.H1)
         };
 
-        public P73十亿核爆剑() : base(4)
-        {
-        }
+        protected override int HelperCount => 4;
 
         protected override SimTimeline BuildExercise()
         {
-            const double start = 3;
             var timeline = new SimTimeline();
-            timeline.At(start, () => Play(BuildRound(this, start, 1, Scene.MainTankDirection)), "第 1 輪十億核爆劍");
-            Trinity.Add(timeline, BaitOrder, 2, 30.19);
-            Finish(timeline, 36);
+            const double firstHit = 30.19;
+            timeline.At(3, () => Play(Build(this, 1, firstHit - 3)), "第 1 輪十億核爆劍");
+            timeline.At(firstHit - 三剑一体.Lead, 三剑一体.Build(this, 2));
+            timeline.At(36, Complete, "十億核爆劍結束");
             return timeline;
         }
 
-        internal static SimTimeline BuildRound(U6aPreset preset, double offset, int occurrence, Vector2 front)
+        internal static SimTimeline Build(U6aPreset preset, int occurrence, double firstHit)
         {
             var scene = preset.Scene;
+            var heading = scene.ThordanP7.Heading;
             var timeline = new SimTimeline();
             var ice = preset.Random.Next(2) == 0;
             var turn = preset.Random.Next(2) == 0 ? -1 : 1;
-            var directions = P7SwordDirections(front);
+            var directions = P7SwordDirections(UnitVector(heading));
+            preset.SwordOrigins = directions.Select(direction => (Center + direction * 14, 0f)).ToArray();
             var first = preset.Random.Next(directions.Length);
             var name = $"第 {occurrence} 輪十億核爆劍";
-            var actions = new[] { ActionId.十亿核爆剑_第一击, ActionId.十亿核爆剑_第二击, ActionId.十亿核爆剑_第三击 };
-            timeline.At(0, () => scene.CastBoss(ActionId.十亿核爆剑_读条, 7.7f, front), name + "本體讀條");
-            timeline.At(7.96, () => scene.BossEffect(ActionId.十亿核爆剑_读条, front), name + "讀條結算");
-            阿斯卡隆冰焰.Add(timeline, preset, 0.933, 9.12, ice, front, name);
+            var (maxHp, minimumRatio) = preset.Self < 2 ? (TankHp, 0.45) : (NonTankHp, 1.0);
+            var actions = new[] { Actions.十亿核爆剑_第一击, Actions.十亿核爆剑_第二击, Actions.十亿核爆剑_第三击 };
+            var omenDelays = new[] { 1.8f, 3.6f, 5.4f };
+            var prepareTrinity = firstHit - 三剑一体.Lead;
+            timeline.At(0, () => scene.ThordanP7.BeginCast(Actions.十亿核爆剑_读条, heading), name + "本體讀條");
+            timeline.At(7.96, () => scene.ThordanP7.Execute(Actions.十亿核爆剑_读条, heading: heading), name + "讀條結算");
+            timeline.At(0, 阿斯卡隆冰焰.Build(preset, 9.12, ice, heading, name));
             for (var i = 0; i < 3; i++)
             {
                 var round = i;
-                var helper = Mod(first + round * turn, directions.Length);
-                var direction = directions[helper];
-                var impact = Center + direction * 14;
+                var sword = Mod(first + round * turn, directions.Length);
+                var direction = directions[sword];
+                var impact = preset.SwordOrigins[sword].Point;
                 var cast = actions[round];
                 var hit = 8.99 + round * 4;
                 var moveStart = round == 0 ? 0.95 : hit - (round == 1 ? 3.7 : 3.85);
-                var safeRadius = round == 0 && ice ? 7.65f : 11;
-                var safe = SimPosition.Ellipse(Center - direction * safeRadius, round == 0 && ice ? 0.15f : 0.35f);
-                timeline.At(0, () => scene.CastAt(helper, cast, impact, 0, 8.7f + round * 4), name + $"第 {round + 1} 顆核爆讀條");
-                timeline.At(moveStart, () => preset.MoveAll(_ => safe, offset + hit - 0.15, offset + hit + 0.22, urgent: round != 0),
+                var safe = preset.SwordSector(-direction, round == 0 && ice, 20.Deg());
+                var hold = round == 2 ? prepareTrinity : hit + 0.22;
+                timeline.At(0, () => scene.NextDummy(impact).BeginCast(cast, omenDelay: omenDelays[round]),
+                    name + $"第 {round + 1} 顆核爆讀條");
+                timeline.At(moveStart, () => preset.MoveAll(safe, hit - 0.15, hold, urgent: round != 0),
                     name + $"遠離第 {round + 1} 顆核爆");
-                timeline.At(hit, () =>
+                timeline.At(hit, ResolveFlare, name + $"第 {round + 1} 顆核爆結算");
+                if (round == 2)
+                    timeline.At(hit, CrossCenter, name + "一仇穿場到對面正點");
+
+                void ResolveFlare()
                 {
-                    var snapshot = PartySnapshot.Capture(scene.Party);
-                    scene.PointEffect(helper, cast, impact, snapshot.Members.Select(member => member.Actor));
-                    // 核爆伤害在距落点 21 米处衰减至最低值。
-                    var unsafeArea = ActionArea.Circle(21);
-                    var tooClose = snapshot.InArea(unsafeArea, impact).Select(member => member.Slot).ToArray();
-                    if (tooClose.Length == 0)
-                        return;
-                    var label = name + $"／第 {round + 1} 顆核爆";
-                    preset.Report(MechanicError.Rule(label, tooClose, "距離爆點不足 21 米。").WithAttribution(tooClose));
-                    throw new SimMechanicFailedException(label, null, true);
-                }, name + $"第 {round + 1} 顆核爆結算");
+                    var result = scene.NextDummy(impact).Execute(cast);
+                    var distance = Vector2.Distance(result.Snapshot.Get(preset.Self).Position, impact);
+                    // 21 米外伤害固定，向内每约 2.37 米增加一份最低伤害（数据源：宝宝椅触发器）。
+                    var damage = (int)Math.Round(maxHp * minimumRatio * (1 + Math.Max(0, 21 - distance) / 2.37));
+                    preset.ReportFlareDamage(name + $"／第 {round + 1} 顆核爆", damage, maxHp);
+                }
             }
             return timeline;
+
+            void CrossCenter()
+            {
+                var firstTank = scene.EnmitySlots().First;
+                var opposite = scene.Party[firstTank].Pos.HeadingTo(Center).RadToDir4().Dir4ToRad();
+                preset.Move(firstTank, OutsideHitbox(scene.ThordanP7.Entity.HitboxRadius, opposite),
+                    prepareTrinity - 0.12, prepareTrinity, urgent: true);
+            }
         }
     }
 }

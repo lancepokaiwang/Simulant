@@ -5,11 +5,9 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Game.Data;
 using Simulant.Game.FFCS.Client.Game.UI;
-using Simulant.Game.FFCS.Client.System.Framework;
-using Simulant.Game.FFCS.Client.UI;
-using Simulant.Simulation.Mechanics;
+using Simulant.Game.FFCS.Client.Network;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
-using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,7 +17,7 @@ using Job = Simulant.Game.FFCS.Client.Game.Character.Job;
 namespace Simulant.Simulation
 {
     /// <summary>一轮模拟的场景。通过本轮实体管理器准备小队和访问场地，所有预设读取同一份队员名单。</summary>
-    public class SimScene
+    public partial class SimScene
     {
         /// <summary>提供本机场地、小队和实体服务。</summary>
         protected readonly PluginHost _host;
@@ -29,7 +27,8 @@ namespace Simulant.Simulation
         /// <summary>按职能顺序排列的本轮小队，网络队员全部就绪后一次填入。</summary>
         internal List<SimActor> Party => EntityManager.Party;
 
-        internal SimActor[] Helpers { get; private set; } = Array.Empty<SimActor>();
+        /// <summary>锁定当前小队站位，供同一批判定共用。</summary>
+        internal PartySnapshot Snapshot() => PartySnapshot.Capture(Party);
 
         /// <summary>本機角色。一般情況下也是小隊名單裡自己的那一位；示範模式下不在名單裡（繁中服分支新增）。準備小隊後才有值。</summary>
         internal SimActor LocalPlayer { get; private set; }
@@ -46,14 +45,18 @@ namespace Simulant.Simulation
         /// </summary>
         internal int StandInMarkWorld { get; set; } = -1;
 
-        internal SimActor MT => EntityManager.GetPartyMember(1);
-        internal SimActor ST => EntityManager.GetPartyMember(2);
-        internal SimActor H1 => EntityManager.GetPartyMember(3);
-        internal SimActor H2 => EntityManager.GetPartyMember(4);
-        internal SimActor D1 => EntityManager.GetPartyMember(5);
-        internal SimActor D2 => EntityManager.GetPartyMember(6);
-        internal SimActor D3 => EntityManager.GetPartyMember(7);
-        internal SimActor D4 => EntityManager.GetPartyMember(8);
+        // 所有演出助手统一使用「木人」的名字，避免空名实体被解析插件忽略。
+        private static readonly EntityDef DummyDef = new EntityDef(9020, 541, 100)
+        {
+            Targetable = false,
+            EnemyListVisibility = false
+        };
+
+        private SimActor[] _dummies = Array.Empty<SimActor>();
+        private int _nextDummy;
+
+        internal SimActor MT => Party[0];
+        internal SimActor ST => Party[1];
 
         internal SimScene(PluginHost host, SimEntityManager entities)
         {
@@ -95,6 +98,22 @@ namespace Simulant.Simulation
 
         /// <summary>繁中服分支（2026-12-19）新增：和 [from, to] 重疊的本機角色出手紀錄（依開始時間排序），寫日誌用。見 <see cref="LocalPlayerActedBetween"/>。</summary>
         internal LocalPlayerActionRecord[] LocalPlayerActionsBetween(double from, double to) => EntityManager.LocalPlayerActions.Between(from, to);
+
+        /// <summary>取消首领和所有木人的读条及待执行的自动结算，再播放死亡演出并清除攻击目标。</summary>
+        internal void DefeatBoss(SimActor boss, uint deathAnimation = 0, bool resetTimeline = false)
+        {
+            boss.StopCasting();
+            foreach (var dummy in _dummies)
+                dummy.StopCasting();
+
+            boss.Entity.SetNetworkVitals(0);
+            if (resetTimeline)
+                boss.ActorControl(ActorControlCategory.ResetActionTimeline);
+            boss.ActorControl(ActorControlCategory.DeathAnimation, deathAnimation);
+            boss.ActorControl(ActorControlCategory.SetStatus, 2);
+            boss.SetTargetable(false);
+            SetCombatTarget(null);
+        }
 
         internal void StartEnemyListLettersAt(char letter) => EntityManager.EnemyList?.StartLettersAt(letter);
 
@@ -139,136 +158,91 @@ namespace Simulant.Simulation
             }
         }
 
-        internal void LogDirector(uint command, uint arg0 = 0)
-            => EntityManager.CombatLog?.Director(_host.ZoneService.ContentDirectorId, command, arg0, 0, 0, 0);
+        /// <summary>
+        /// 按通关顺序记录副本胜利和两次启用投票的命令，不触发游戏内通关演出。
+        /// ACT 日志: Director 0x21，子命令依次为 0x40000003、0x40000007、0x40000007。
+        /// 客户端不会因此生成聊天日志。
+        /// </summary>
+        internal void LogDutyComplete()
+        {
+            EntityManager.LogDirector(DirectorCommand.DutyVictory);
+            EntityManager.LogDirector(DirectorCommand.EnableVote);
+            EntityManager.LogDirector(DirectorCommand.EnableVote, 1);
+        }
+
+        /// <summary>
+        /// 按 LogMessage 的 DisplayFlags 显示当前副本的无参数系统提示。
+        /// ACT 日志: SystemLogMessage 0x29。
+        /// 客户端按提示类型自动生成聊天日志，绝伊甸的时间压缩和魔盒提示均为 ChatLog 00:0839。
+        /// </summary>
+        internal void SystemLogMessage(uint messageId)
+        {
+            var directorId = EntityManager.DirectorId;
+            PacketDispatcher.HandleSystemLogMessagePacket(directorId, messageId);
+            EntityManager.CombatLog?.SystemLogMessage(directorId, messageId);
+        }
 
         /// <summary>提交当前模拟的场地动画。保存掩码未指定时取播放掩码右移一位，最小为 1。</summary>
         internal void PlayMapEffect(uint slot, ushort playTimelineMask, ushort? saveTimelineMask = null)
         {
-            var directorId = _host.ZoneService.ContentDirectorId;
+            var directorId = EntityManager.DirectorId;
             var saveMask = saveTimelineMask ?? (ushort)Math.Max(1, playTimelineMask >> 1);
             _host.EnvironmentService.PlayMapEffect(directorId, slot, playTimelineMask, saveMask);
 
             EntityManager.CombatLog?.MapEffect(directorId, slot, saveMask, playTimelineMask);
         }
 
-        /// <summary>为模拟中已有的 NPC 喊话事件生成 10A 行，使用 BNpcName 和 NpcYell 的编号。</summary>
-        internal void LogNpcYell(uint actor, ushort npcName, ushort npcYell)
-            => EntityManager.CombatLog?.NpcYell(actor, npcName, npcYell);
+        /// <summary>开场生成敌人，网络角色就绪后返回。</summary>
+        internal SimActor SpawnEnemy(EntityDef definition, Vector2 position, float heading, bool? targetable = null)
+            => EntityManager.PrepareNpc(definition.At(position, heading, targetable: targetable));
 
-        /// <summary>为模拟中已有的 BattleTalk2 演出生成 10B 行，保留原包文本编号、时长和参数。</summary>
-        internal void LogBattleTalk(uint actor, ushort npcName, ushort text, uint milliseconds,
-            uint a1 = 0, uint a2 = 0, uint a3 = 0, uint a4 = 0)
-            => EntityManager.CombatLog?.BattleTalk(actor, _host.ZoneService.ContentDirectorId, npcName, text, milliseconds, a1, a2, a3, a4);
-
-        /// <summary>
-        /// 繁中服分支新增（2026-12-19）：用 UIModule.ShowBattleTalk 顯示副本對話框，並寫一行 267（BattleTalk2）記錄。
-        /// 名字取 BNpcName 的 Singular，文字取 InstanceContentTextData 的列，都保留遊戲原本的 SeString 位元組（含換行碼）。
-        /// 給副本控制器沒有對話表的副本用（例如絕 亞歷山大殲滅戰）；只有文字，沒有語音。顯示失敗只記警告，不中斷模擬。
-        /// </summary>
-        internal void ShowBattleTalk(uint textRow, uint nameId, SimActor speaker = null, float seconds = 4,
-            byte style = 0, uint a1 = 0, uint a2 = 0, uint a3 = 0, uint a4 = 0)
+        internal void SpawnHelpers(int count)
         {
-            try
-            {
-                var data = GameDataService.Instance;
-                var text = data.GetSheet<Lumina.Excel.Sheets.InstanceContentTextData>().GetRow(textRow).Text.Data.ToArray();
-                var name = data.GetSheet<Lumina.Excel.Sheets.BNpcName>().GetRow(nameId).Singular.Data.ToArray();
-                Framework.Instance.UIModule.Ptr.As<UIModuleInterface>()
-                    .ShowBattleTalk(RemoteInput.FromBytes(WithTerminator(name)), RemoteInput.FromBytes(WithTerminator(text)), seconds, style);
-            }
-            catch (Exception ex)
-            {
-                _host.LogWarning($"對話框顯示失敗（文字 {textRow}、名字 {nameId}）：{ex.Message}");
-            }
-
-            var actor = speaker != null && speaker.IsActive ? speaker.Id : SimCombatLog.NoTarget;
-            LogBattleTalk(actor, (ushort)nameId, (ushort)textRow, (uint)Math.Round(seconds * 1000), a1, a2, a3, a4);
+            _dummies = EntityManager.PrepareNpcs(Enumerable.Range(0, count).Select(_ => DummyDef.At(Vector3.Zero)).ToArray());
+            // 繁中服分支（讀條後的停頓）：輔助施法者看不到，讀條條結束照原作者的做法立刻收掉（連同預兆）。
+            foreach (var dummy in _dummies)
+                dummy.HoldsCastPose = false;
         }
 
-        private static byte[] WithTerminator(byte[] bytes)
-        {
-            var result = new byte[bytes.Length + 1];
-            Buffer.BlockCopy(bytes, 0, result, 0, bytes.Length);
-            return result;
-        }
+        /// <summary>繁中服分支（模擬重播）：看不到的輔助施法者，記錄軌跡時要排除。</summary>
+        internal IEnumerable<SimActor> HiddenCasters => _dummies.Concat(Helpers ?? Array.Empty<SimActor>());
 
-        /// <summary>按副本提供的基础数据布置敌人，就绪后可直接在角色上设置开场行为。</summary>
-        internal void SpawnEnemy(uint baseId, uint nameId, byte level, Vector3 position, float heading,
-            Action<SimActor> onReady, uint? maxHp = null, bool targetable = true)
-        {
-            var spec = new NetworkNpcSpawnSpec
-            {
-                BNpcBaseId = baseId,
-                BNpcNameId = nameId,
-                Level = level,
-                Pos = position,
-                Heading = heading,
-                Targetable = targetable
-            };
-            if (maxHp.HasValue)
-                spec.MaxHealthPoints = maxHp.Value;
-            EntityManager.SpawnNetworkBNpc(spec, onReady);
-        }
+        /// <summary>为当前动作按顺序轮换木人，后续节点执行时重新取用。</summary>
+        internal SimActor NextDummy(Vector2 position, float heading = 0)
+            => NextDummy(new Vector3(position, 0), heading);
 
-        /// <summary>生成承载技能演出的不可选中假人，就绪后交给调用者。</summary>
-        internal void Dummy(Vector3 pos, float heading, Action<SimActor> onReady, uint nameId = 0)
+        /// <summary>按给定高度和朝向放置本次演出的木人。</summary>
+        internal SimActor NextDummy(Vector3 position, float heading = 0)
         {
-            // 不可见模型仍承载技能特效；就绪时只关闭选中能力，不关闭游戏绘制。
-            EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
-            {
-                BNpcBaseId = 9020,
-                BNpcNameId = nameId,
-                Level = 100,
-                Pos = pos,
-                Heading = heading,
-                Targetable = false,
-                EnemyListVisibility = false,
-            }, onReady);
-        }
-
-        /// <summary>将就绪的技能假人填入对应槽位，每个假人到位后通知一次。</summary>
-        internal void SpawnHelpers(int count, Vector3 position, Action onHelperReady, uint nameId = 0)
-        {
-            var helpers = new SimActor[count];
-            Helpers = helpers;
-            for (var i = 0; i < helpers.Length; i++)
-            {
-                var index = i;
-                Dummy(position, 0, actor =>
-                {
-                    helpers[index] = actor;
-                    // 繁中服分支（2026-12-15，讀條後的停頓）：輔助施法者看不到，讀條條結束照原作者的做法立刻收掉（連同預兆）。
-                    actor.HoldsCastPose = false;
-                    onHelperReady();
-                }, nameId);
-            }
-        }
-
-        /// <summary>辅助施法者的瞬时演出需要同步位置和朝向，使用原生瞬移以免等待移动插值。</summary>
-        internal SimActor PlaceHelper(int index, Vector2 position, float heading = 0)
-        {
-            var actor = Helpers[index];
-            actor.ActorSetPos(new Vector3(position, 0), heading);
+            var actor = _dummies[_nextDummy];
+            _nextDummy = (_nextDummy + 1) % _dummies.Length;
+            actor.ActorSetPos(position, heading);
             return actor;
         }
 
-        internal void Run(SimMechanic mechanic) => EntityManager.RunMechanic(mechanic);
+        internal void Run(SimCheck check) => EntityManager.RunCheck(check);
 
-        internal void Run(IEnumerable<SimMechanic> mechanics)
+        /// <summary>同批判定共用锁定站位，所有子判定完成后再播放演出。</summary>
+        internal void Run(PartySnapshot snapshot, SimCheck check)
         {
-            var group = mechanics as IReadOnlyList<SimMechanic> ?? mechanics.ToArray();
-            if (group.Count != 0)
-                Run(group.Count == 1 ? group[0] : new MechanicGroup(group));
+            check.LockedSnapshot = snapshot;
+            Run(check);
         }
 
-        /// <summary>每个实体完成准备后调用一次返回的回调，最后一个就绪时执行后续步骤。</summary>
-        internal static Action WhenAllActorsReady(int remaining, Action onAllReady)
-            => () =>
-            {
-                if (--remaining == 0)
-                    onAllReady();
-            };
+        internal void Run(PartySnapshot snapshot, params SimCheck[] checks)
+            => Run(snapshot, (IEnumerable<SimCheck>)checks);
+
+        internal void Run(IEnumerable<SimCheck> checks) => Run(null, checks);
+
+        internal void Run(PartySnapshot snapshot, IEnumerable<SimCheck> checks)
+        {
+            var group = checks as IReadOnlyList<SimCheck> ?? checks.ToArray();
+            if (group.Count == 0)
+                return;
+
+            var check = group.Count == 1 ? group[0] : new CheckGroup(group);
+            Run(snapshot ?? check.LockedSnapshot, check);
+        }
 
         private static readonly AutoRole[] DefaultPartyRoles =
         {
@@ -282,9 +256,7 @@ namespace Simulant.Simulation
             AutoRole.Asc(JobRole.MagicalRanged),
         };
 
-        private bool _preparingParty;
-
-        /// <summary>按职能顺序准备网络玩家，全部就绪后在调度线程继续；自己只借用，不重复生成。</summary>
+        /// <summary>按职能顺序准备网络玩家，全部就绪后一次登记小队。自己只借用。</summary>
         /// <remarks>
         /// 繁中服分支新增 standIn（示範模式）：為 true 時自己的位子改由一位生成的替身站位，本人不在小隊名單裡、不受機制判定。
         /// 遊戲的小隊列表必須包含本人且最多八人，所以列表上仍顯示本人，替身的仇恨顯示在本人那一格。
@@ -295,12 +267,18 @@ namespace Simulant.Simulation
         /// 每一格生成的隊員（含示範替身）的血量上限；null 為原本的 10000（繁中服分支 2026-12-15 新增，首領傷害模式照紀錄的血量）。
         /// 本人不是生成的，血量照遊戲裡的角色。
         /// </param>
-        internal void GeneratePartyMembers(int myPartyIdx, Action onReady, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false,
+        internal void GeneratePartyMembers(int myPartyIdx, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false,
             string standInPrefix = null, Job? practitionerJob = null, IReadOnlyList<uint> partyMaxHp = null)
-        {
-            SimTimeline.ValidateAction(onReady, nameof(onReady));
+            => GenerateParty(myPartyIdx, null, partyRoles, standIn, standInPrefix, practitionerJob, partyMaxHp);
 
-            if (_preparingParty || Party.Count != 0)
+        /// <summary>
+        /// 繁中服分支：<paramref name="onReady"/> 不為 null 時非同步生成（可以在時間軸節點裡呼叫），全部就緒後在排程執行緒繼續；
+        /// 為 null 時同步等待，只能在開場準備期間呼叫。
+        /// </summary>
+        private void GenerateParty(int myPartyIdx, Action onReady, IReadOnlyList<AutoRole> partyRoles, bool standIn,
+            string standInPrefix, Job? practitionerJob, IReadOnlyList<uint> partyMaxHp)
+        {
+            if (Party.Count != 0)
                 throw new InvalidOperationException("本次模擬已準備小隊，不能重複追加隊員；請停止並完成清理後重新開始。");
 
             partyRoles = partyRoles ?? DefaultPartyRoles;
@@ -338,43 +316,26 @@ namespace Simulant.Simulation
             _host.LogSim("模擬小隊職業：" + string.Join("、", partyNames.Select((name, slot) => slot == myPartyIdx - 1 ? name + (standIn ? "（" + StandInLabel + "替身）" : "（自己）") : name)));
             var position = myself.Pos3D;
             var heading = myself.Heading;
-            var members = new SimActor[partyJobs.Length];
-            LocalPlayer = EntityManager.Attach(myself);
+            var self = myPartyIdx - 1;
+            var player = EntityManager.Attach(myself);
+            LocalPlayer = player;
             if (!standIn)
             {
-                members[myPartyIdx - 1] = LocalPlayer;
-                members[myPartyIdx - 1].TraceLabel = partyNames[myPartyIdx - 1];
-                EntityManager.SetTemporaryName(members[myPartyIdx - 1], partyNames[myPartyIdx - 1]);
-            }
-            _preparingParty = true;
-
-            void CompleteParty()
-            {
-                Party.AddRange(members);
-                if (standIn)
-                {
-                    StandIn = members[myPartyIdx - 1];
-                    StandInBaseName = partyNames[myPartyIdx - 1];
-                    EntityManager.SetPartyListProxy(StandIn, LocalPlayer);
-                }
-
-                if (members.Length > 1)
-                    EntityManager.ShowParty(_host.PartyService);
-
-                _preparingParty = false;
-                onReady();
+                player.TraceLabel = partyNames[self];
+                EntityManager.SetTemporaryName(player, partyNames[self]);
             }
 
-            if (members.Length == 1 && !standIn)
+
+            if (partyJobs.Length == 1 && !standIn)
             {
-                CompleteParty();
+                Party.Add(player);
+                onReady?.Invoke();
                 return;
             }
 
-            var actorReady = WhenAllActorsReady(standIn ? members.Length : members.Length - 1, CompleteParty);
             var specs = new NetworkPlayerSpawnSpec[partyJobs.Length];
             for (var i = 0; i < partyJobs.Length; i++)
-                if (standIn || i != myPartyIdx - 1)
+                if (standIn || i != self)
                     specs[i] = new NetworkPlayerSpawnSpec
                     {
                         Job = partyJobs[i],
@@ -389,19 +350,50 @@ namespace Simulant.Simulation
             if (partyMaxHp != null)
                 for (var i = 0; i < specs.Length; i++)
                     if (specs[i] != null)
-                        specs[i].MaxHealthPoints = partyMaxHp[i];
+                        specs[i].MaxHp = partyMaxHp[i];
 
-            EntityManager.SpawnNetworkParty(specs, ids =>
+            if (onReady == null)
+            {
+                CompleteParty(EntityManager.PrepareNetworkParty(specs, SyncPartyIds));
+                return;
+            }
+
+            var spawned = new SimActor[specs.Length];
+            var remaining = specs.Count(spec => spec != null);
+            EntityManager.SpawnNetworkParty(specs, SyncPartyIds, (slot, actor) =>
+            {
+                spawned[slot] = actor;
+                if (--remaining != 0)
+                    return;
+                CompleteParty(spawned);
+                onReady();
+            });
+
+            void CompleteParty(SimActor[] members)
             {
                 if (!standIn)
-                    ids[myPartyIdx - 1] = myself.Id;
-                TriggernometryPartyVariables.Write(ids, partyNames, partyJobs, myPartyIdx, _host.LogWarning);
-            }, (slot, player) =>
+                    members[self] = player;
+                for (var i = 0; i < members.Length; i++)
+                    members[i].TraceLabel = partyNames[i];
+                Party.AddRange(members);
+                if (standIn)
+                {
+                    StandIn = members[self];
+                    StandInBaseName = partyNames[self];
+                    EntityManager.SetPartyListProxy(StandIn, player);
+                }
+
+                if (members.Length > 1)
+                    EntityManager.ShowParty(_host.PartyService);
+            }
+
+            void SyncPartyIds(uint[] ids)
             {
-                members[slot] = player;
-                player.TraceLabel = partyNames[slot];
-                actorReady();
-            });
+                // 示範或重播時，這一格就是替身自己的編號。
+                if (!standIn)
+                    ids[self] = myself.Id;
+                TriggernometryPartyVariables.Write(ids, partyNames, partyJobs, myPartyIdx, _host.LogWarning);
+            }
         }
     }
 

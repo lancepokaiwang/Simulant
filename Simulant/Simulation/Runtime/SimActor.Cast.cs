@@ -2,72 +2,98 @@ using Simulant.Game.Data;
 using Simulant.Game.FFCS.Client.Game;
 using Simulant.Simulation.Timeline;
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 using System.Threading;
 using ActionRow = Lumina.Excel.Sheets.Action;
 
 namespace Simulant.Simulation.Runtime
 {
-    public sealed partial class SimActor
+    /// <summary>一次施法独有的读条和结算。取消读条时一并撤销尚未执行的效果和回调。</summary>
+    public sealed class SimCast
     {
-        private sealed class CastState
+        internal double EndsAt;
+        internal SimScheduledAction DisplayCompletion;
+        internal SimScheduledAction EffectCompletion;
+        internal Vector3? OmenPosition;
+        internal float? OmenHeading;
+        // 繁中服分支（讀條後的停頓）：追加讀條秒數與自動結算的排程時間（沒有自動結算時為 null），決定要不要保持詠唱姿勢、保底多久。
+        internal float ExtraCastSeconds;
+        internal double? EffectAt;
+        /// <summary>繁中服分支：舊介面（見 SimActor.LegacyCast.cs）的結算演出；null 時走技能定義的判定與結算。</summary>
+        internal Action LegacyEffect;
+        private Action<ActionResult> _onHit;
+
+        internal SimCast(ActionDef action, SimActor target)
         {
-            public uint ActionId;
-            public double EndsAt;
-            public bool Interruptible;
-            public SimScheduledAction DisplayCompletion;
-            public SimScheduledAction EffectCompletion;
-            public SimActor Target;
-            public Vector3? OmenPosition;
-            public float? OmenHeading;
-            // 繁中服分支（讀條後的停頓）：追加讀條秒數與自動結算的排程時間（沒有自動結算時為 null），決定要不要保持詠唱姿勢、保底多久。
-            public float ExtraCastSeconds;
-            public double? EffectAt;
+            Action = action;
+            Target = target;
         }
 
+        public ActionDef Action { get; }
+        public SimActor Target { get; }
+        /// <summary>只有实际结算后才有结果。未起读、已取消和仍在读条时均为空。</summary>
+        public ActionResult Result { get; private set; }
+
+        /// <summary>在技能实际结算后处理命中名单，包括打空的情况。</summary>
+        public SimCast OnHit(Action<ActionResult> onHit)
+        {
+            SimTimeline.ValidateAction(onHit, nameof(onHit));
+            _onHit += onHit;
+            return this;
+        }
+
+        internal void Complete(ActionResult result)
+        {
+            Result = result;
+            _onHit?.Invoke(result);
+        }
+    }
+
+    public sealed partial class SimActor
+    {
         private readonly object _castGate = new object();
-        private CastState _cast;
+        private SimCast _cast;
         // 繁中服分支（2026-12-15，讀條後的停頓）：讀條條已結束、詠唱姿勢還沒收掉的讀條，和它的保底收尾。
         // 不算進行中的讀條（_cast、HasPendingAction、RemainingCastTime 的意思不變），見 CastPoseHold。
-        private CastState _heldCast;
+        private SimCast _heldCast;
         private SimScheduledAction _heldCastFallback;
 
         /// <summary>繁中服分支（讀條後的停頓）：是否要保持詠唱姿勢。看不到的輔助施法者設成 false（SimScene.SpawnHelpers）。</summary>
         internal bool HoldsCastPose { get; set; } = true;
         private bool CanStartAction => Manager.CastsEnabled && IsActive;
 
-        /// <summary>模拟实体咏唱的入口（技能枚举泛型）。让非本机的网络战斗角色读条并播放技能演出。</summary>
-        /// <param name="omenDelay">预兆显示的延迟秒数，默认立即显示。是否有预兆由技能表决定。</param>
-        /// <param name="omenPosition">可选的预兆落点（ACT 坐标），用于同帧移动包尚未更新实体的情况。</param>
-        /// <param name="omenHeading">可选的预兆朝向，默认使用开始读条时的实体朝向。</param>
-        /// <param name="castTime">可选的实际咏唱秒数，未指定时使用技能表时长减 0.3 秒。</param>
-        /// <param name="effectDelay">读条结束至结算演出的秒数；默认 0.3 秒，瞬发默认 0。</param>
-        /// <param name="executeOnFinish">是否自动播放结算；由机制判定节点显式执行时设为 false。</param>
-        /// <param name="packetTargetCapacity">自动结算时用于生成日志的实战结算包目标容量。</param>
-        /// <param name="interruptible">是否显示可打断的读条，并允许插言和伤头取消结算。</param>
-        public void Cast<TActionEnum>(TActionEnum actionId, float omenDelay = 0, SimActor target = null,
-            Vector3? omenPosition = null, float? omenHeading = null, float? castTime = null, float? effectDelay = null,
-            bool executeOnFinish = true, int? packetTargetCapacity = null, bool interruptible = false)
-            where TActionEnum : struct, Enum
-            => Cast(Convert.ToUInt32(actionId), omenDelay, target, omenPosition, omenHeading, castTime, effectDelay,
-                executeOnFinish, packetTargetCapacity, interruptible);
+        /// <summary>对自身或指定目标读条，到期自动结算。通过返回值读取结果或登记命中回调。</summary>
+        public SimCast Cast(ActionDef action, SimActor target = null, float? heading = null,
+            Vector3? omenPosition = null, float omenDelay = 0)
+            => StartCast(action, target ?? this, omenPosition, heading, true, omenDelay);
 
-        /// <summary>模拟实体咏唱的入口。让非本机的网络战斗角色读条并播放技能演出。</summary>
-        /// <param name="omenDelay">预兆显示的延迟秒数，默认立即显示。是否有预兆由技能表决定。</param>
-        /// <param name="omenPosition">可选的预兆落点（ACT 坐标），用于同帧移动包尚未更新实体的情况。</param>
-        /// <param name="omenHeading">可选的预兆朝向，默认使用开始读条时的实体朝向。</param>
-        /// <param name="castTime">可选的实际咏唱秒数，未指定时使用技能表时长减 0.3 秒。</param>
-        /// <param name="effectDelay">读条结束至结算演出的秒数；默认 0.3 秒，瞬发默认 0。</param>
-        /// <param name="executeOnFinish">是否自动播放结算；由机制判定节点显式执行时设为 false。</param>
-        /// <param name="packetTargetCapacity">自动结算时用于生成日志的实战结算包目标容量。</param>
-        /// <param name="interruptible">是否显示可打断的读条，并允许插言和伤头取消结算。</param>
+        /// <summary>无主目标读条，到期在落点发送技能结算事件。</summary>
+        public SimCast CastUntargeted(ActionDef action, Vector3? omenPosition = null, float? heading = null,
+            float omenDelay = 0)
+            => StartCast(action, null, omenPosition, heading, true, omenDelay);
 
-        // todo：支持更准确的参数
-        public void Cast(uint actionId, float omenDelay = 0, SimActor target = null,
-            Vector3? omenPosition = null, float? omenHeading = null, float? castTime = null, float? effectDelay = null,
-            bool executeOnFinish = true, int? packetTargetCapacity = null, bool interruptible = false)
+        /// <summary>只显示读条。由独立时间轴节点决定结算时刻或结算技能。</summary>
+        public void BeginCast(ActionDef action, float? heading = null, SimActor target = null,
+            Vector3? omenPosition = null, float omenDelay = 0)
+            => StartCast(action, target ?? this, omenPosition, heading, false, omenDelay);
+
+        /// <summary>只显示无主目标读条及预兆，由机制另行结算。</summary>
+        public void BeginCastUntargeted(ActionDef action, Vector3? omenPosition = null, float? heading = null,
+            float omenDelay = 0)
+            => StartCast(action, null, omenPosition, heading, false, omenDelay);
+
+        private SimCast StartCast(ActionDef definition, SimActor target, Vector3? omenPosition, float? omenHeading,
+            bool automatic, float omenDelay, float? effectDelay = null, Action legacyEffect = null)
         {
+            var state = new SimCast(definition, target)
+            {
+                OmenPosition = omenPosition,
+                OmenHeading = omenHeading,
+                LegacyEffect = legacyEffect
+            };
+            var actionId = definition.Id;
+            var castTime = definition.CastTimeOverride;
+
             BehaviorController?.ManualAction(this);
             if (BossBehaviorController != null)
                 _movement.StopEnmityPursuit(this);
@@ -78,7 +104,7 @@ namespace Simulant.Simulation.Runtime
             lock (_castGate)
             {
                 if (!CanStartAction || !GameDataService.Instance.GetSheet<ActionRow>().TryGetRow(actionId, out var action))
-                    return;
+                    return state;
 
                 var duration = castTime ?? CastDuration(action.Cast100ms);
                 var extraCastTime = action.ExtraCastTime100ms / 10f;
@@ -88,46 +114,39 @@ namespace Simulant.Simulation.Runtime
 
                 // 取消日志的回调可以停止会话或开始另一条读条。
                 if (!CanStartAction || _cast != null)
-                    return;
+                    return state;
 
                 var targetPos = omenPosition ?? Entity.Pos3D;
                 var castHeading = omenHeading ?? Entity.Heading;
                 Entity.ActorCast((ushort)actionId, ActionType.Action, omenDelay, actionId, duration,
-                    target?.Id ?? 0xE0000000u, castHeading, interruptible, targetPos);
+                    target?.Id ?? 0xE0000000u, castHeading, definition.Interruptible, targetPos);
 
                 var scheduler = Manager.Scheduler;
-                var state = new CastState
-                {
-                    ActionId = actionId,
-                    Interruptible = interruptible,
-                    EndsAt = scheduler.ElapsedSeconds + duration,
-                    Target = target,
-                    OmenPosition = omenPosition,
-                    OmenHeading = omenHeading,
-                    ExtraCastSeconds = extraCastTime
-                };
+                state.EndsAt = scheduler.ElapsedSeconds + duration;
+                state.ExtraCastSeconds = extraCastTime;
                 _cast = state;
 
                 void ScheduleEffect()
                 {
                     state.EffectAt = scheduler.ElapsedSeconds + duration + delayAfterCast;
                     state.EffectCompletion = scheduler.ScheduleAfter(duration + delayAfterCast,
-                        () => PlayCastEffect(state, action, packetTargetCapacity), "技能 " + actionId + " 結算演出");
+                        () => PlayCastEffect(state), "技能 " + actionId + " 結算演出");
                 }
 
                 try
                 {
                     // 同时到期时，普通读条先结束，追加读条先播放结算。
-                    if (executeOnFinish && extraCastTime > 0)
+                    if (automatic && extraCastTime > 0)
                         ScheduleEffect();
                     state.DisplayCompletion = scheduler.ScheduleAfter(duration + extraCastTime,
                         () => FinishCastDisplay(state), "技能 " + actionId + " 讀條顯示結束");
-                    if (executeOnFinish && extraCastTime == 0)
+                    if (automatic && extraCastTime == 0)
                         ScheduleEffect();
 
                     if (duration > 0)
                     {
                         CombatLog?.Cast(Entity, action, target?.Entity, duration, omenPosition, omenHeading);
+                        // 繁中服分支（模擬重播）：記下首領的讀條，重播清單用它當小機制的名稱。
                         if (HoldsCastPose && BossBehaviorController != null)
                             Simulant.SimReplay.ReplayCapture.Current?.BossCast(action);
                     }
@@ -139,36 +158,7 @@ namespace Simulant.Simulation.Runtime
 
                     throw;
                 }
-            }
-        }
-
-        public void Execute<TActionEnum>(TActionEnum actionId, IEnumerable<SimActor> hitTargets = null,
-            int? packetTargetCapacity = null)
-            where TActionEnum : struct, Enum
-            => Execute(Convert.ToUInt32(actionId), hitTargets, packetTargetCapacity);
-
-        public void Execute(uint actionId, IEnumerable<SimActor> hitTargets = null, int? packetTargetCapacity = null)
-        {
-            BehaviorController?.ManualAction(this);
-            ExecuteAction(actionId, hitTargets: hitTargets, packetTargetCapacity: packetTargetCapacity);
-        }
-
-        internal void ExecuteAction<TActionEnum>(TActionEnum actionId, SimActor target = null,
-            IEnumerable<SimActor> hitTargets = null, int? packetTargetCapacity = null)
-            where TActionEnum : struct, Enum
-            => ExecuteAction(Convert.ToUInt32(actionId), target, hitTargets, packetTargetCapacity);
-
-        internal void ExecuteAction(uint actionId, SimActor target = null, IEnumerable<SimActor> hitTargets = null,
-            int? packetTargetCapacity = null)
-        {
-            lock (_castGate)
-            {
-                if (!CanStartAction || !GameDataService.Instance.GetSheet<ActionRow>().TryGetRow(actionId, out var action))
-                    return;
-
-                CancelCast();
-                if (CanStartAction && _cast == null)
-                    ExecuteCore(action, target, hitTargets: hitTargets, packetTargetCapacity: packetTargetCapacity);
+                return state;
             }
         }
 
@@ -186,8 +176,8 @@ namespace Simulant.Simulation.Runtime
                 var remaining = state.EndsAt - Manager.Scheduler.ElapsedSeconds;
                 if (remaining <= 0.05)
                     return;
-                Entity.ActorCast((ushort)state.ActionId, ActionType.Action, 0, state.ActionId, (float)remaining,
-                    state.Target?.Id ?? 0xE0000000u, state.OmenHeading ?? Entity.Heading, state.Interruptible,
+                Entity.ActorCast((ushort)state.Action.Id, ActionType.Action, 0, state.Action.Id, (float)remaining,
+                    state.Target?.Id ?? 0xE0000000u, state.OmenHeading ?? Entity.Heading, state.Action.Interruptible,
                     state.OmenPosition ?? Entity.Pos3D);
             }
         }
@@ -229,7 +219,7 @@ namespace Simulant.Simulation.Runtime
         {
             lock (_castGate)
             {
-                if (_cast == null || (interruptibleOnly && !_cast.Interruptible) ||
+                if (_cast == null || (interruptibleOnly && !_cast.Action.Interruptible) ||
                     Manager.Scheduler.ElapsedSeconds >= _cast.EndsAt)
                     return false;
 
@@ -241,7 +231,7 @@ namespace Simulant.Simulation.Runtime
         /// <summary>技能表包含结算前的 0.3 秒间隔；显式传入的网络咏唱时长不再扣除。</summary>
         internal static float CastDuration(ushort cast100ms) => Math.Max(0, cast100ms / 10f - 0.3f);
 
-        private void FinishCastDisplay(CastState state)
+        private void FinishCastDisplay(SimCast state)
         {
             lock (_castGate)
             {
@@ -273,7 +263,7 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
-        private void PlayCastEffect(CastState state, ActionRow action, int? packetTargetCapacity)
+        private void PlayCastEffect(SimCast state)
         {
             lock (_castGate)
             {
@@ -290,34 +280,21 @@ namespace Simulant.Simulation.Runtime
                     return;
 
                 var currentActionId = Entity.CastingActionId;
-                if (currentActionId == 0 || currentActionId == state.ActionId)
-                    ExecuteCore(action, state.Target, state.OmenPosition, state.OmenHeading, packetTargetCapacity: packetTargetCapacity);
-            }
-        }
+                if (currentActionId != 0 && currentActionId != state.Action.Id)
+                    return;
 
-        private void ExecuteCore(ActionRow action, SimActor target, Vector3? effectOrigin = null, float? effectHeading = null,
-            IEnumerable<SimActor> hitTargets = null, int? packetTargetCapacity = null)
-        {
-            if (target != null)
-            {
-                if (target.IsActive && target.Entity.IsTargetable && target.Entity.HP != 0)
+                if (state.LegacyEffect != null)
                 {
-                    RecoverAfterAction();
-                    Entity.ExecuteActionEffect(action.RowId, target.Entity);
-                    CombatLog?.Ability(Entity, action.RowId, target.Entity, effectOrigin, effectHeading, 0, hitTargets,
-                        packetTargetCapacity);
+                    state.LegacyEffect();
+                    return;
                 }
-                return;
-            }
 
-            RecoverAfterAction();
-            var timeline = unchecked((int)action.AnimationEnd.RowId);
-            if (timeline >= 0)
-            {
-                Entity.ResetBaseTimeline();
-                Entity.PlayBlendTimeline((ushort)timeline);
+                var target = state.Target;
+                if (target != null && target != this && (!target.IsActive || !target.Entity.IsTargetable || target.Entity.Hp == 0))
+                    return;
+
+                state.Complete(ResolveAction(state.Action, target, state.OmenPosition, state.OmenHeading));
             }
-            CombatLog?.Ability(Entity, action.RowId, null, effectOrigin, effectHeading, 0, hitTargets, packetTargetCapacity);
         }
 
         private void CancelCast(bool finalizeDisplay = false)
@@ -335,17 +312,17 @@ namespace Simulant.Simulation.Runtime
             if (finalizeDisplay || state.DisplayCompletion != null)
                 FinalizeCastDisplay(state);
             if (interrupted)
-                CombatLog?.Cancel(Entity, state.ActionId);
+                CombatLog?.Cancel(Entity, state.Action.Id);
         }
 
-        private void FinalizeCastDisplay(CastState state)
+        private void FinalizeCastDisplay(SimCast state)
         {
             if (Entity.IsAlive)
-                Entity.FinalizeCast(state.ActionId);
+                Entity.FinalizeCast(state.Action.Id);
         }
 
         /// <summary>繁中服分支（讀條後的停頓）：記下讀條條已結束的讀條，保底時間到還沒有下一個動作就收掉。</summary>
-        private void HoldCastPose(CastState state)
+        private void HoldCastPose(SimCast state)
         {
             ReleaseHeldCastPose();
             var scheduler = Manager.Scheduler;
@@ -354,7 +331,7 @@ namespace Simulant.Simulation.Runtime
                 : (double?)null;
             _heldCast = state;
             _heldCastFallback = scheduler.ScheduleAfter(CastPoseHold.FallbackSeconds(untilEffect),
-                () => ReleaseHeldCastPose(state), "技能 " + state.ActionId + " 詠唱姿勢保底收尾");
+                () => ReleaseHeldCastPose(state), "技能 " + state.Action.Id + " 詠唱姿勢保底收尾");
         }
 
         /// <summary>
@@ -382,10 +359,10 @@ namespace Simulant.Simulation.Runtime
         internal bool IsHoldingCastPose(uint actionId)
         {
             lock (_castGate)
-                return CastPoseHold.ShouldPlaySelfEffect(_heldCast?.ActionId, actionId);
+                return CastPoseHold.ShouldPlaySelfEffect(_heldCast?.Action.Id, actionId);
         }
 
-        private void ReleaseHeldCastPose(CastState expected)
+        private void ReleaseHeldCastPose(SimCast expected)
         {
             lock (_castGate)
                 if (_heldCast == expected)

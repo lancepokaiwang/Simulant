@@ -396,7 +396,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     break;
                 case ActionId.残影:
                     main.AddStatus(player, StatusId.残影, 20,
-                        effectParam: (ushort)Math.Min(ushort.MaxValue, player.MaxHP / 5), breaksOnDamage: true);
+                        effectParam: (ushort)Math.Min(ushort.MaxValue, player.MaxHp / 5), breaksOnDamage: true);
                     break;
                 case ActionId.隐遁:
                     if (HasStatus(player, StatusId.隐遁))
@@ -660,7 +660,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 return;
 
             const ActionId action = ActionId.分身残影镰鼬;
-            var area = ActionArea.FromAction(action);
+            var area = ActionArea.FromAction((uint)action);
             var origin = target.Pos;
             var nearby = GetAreaEnemies(area, origin).Where(enemy => enemy.Identity != target.Identity);
             var hits = CreateHits(SelectActionTargets(new[] { target }.Concat(nearby), origin, target));

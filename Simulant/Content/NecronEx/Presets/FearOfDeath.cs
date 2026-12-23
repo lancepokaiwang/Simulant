@@ -2,7 +2,7 @@ using Simulant.Content.NecronEx.Data;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -105,7 +105,7 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(CirclesAppearAt + 0.4, () => MoveAll(BaitSpot, CirclesAt - 0.6, LinesAt + 0.2, urgent: true), "各自到觸手旁準備引導")
                 .At(CirclesAt, () =>
                 {
-                    Run(_spots.Select((spot, i) => (SimMechanic)Avoid("觸手位置的圓形範圍", ActionId.死之恐懼_圓, spot, i,
+                    Run(_spots.Select((spot, i) => (SimCheck)Avoid("觸手位置的圓形範圍", ActionId.死之恐懼_圓, spot, i,
                         ActionArea.Circle(FearOfDeathData.CircleRadius), severity: MechanicFailureSeverity.Warning)));
                     for (var i = 0; i < _hands.Length; i++)
                         _hands[i].ActorSetPos(new Vector3(_spots[i], 0), 0);
@@ -123,7 +123,7 @@ namespace Simulant.Content.NecronEx.Presets
             var snapshot = PartySnapshot.Capture(Arena.Party);
             var line = ActionArea.Rectangle(FearOfDeathData.LineLength, FearOfDeathData.LineWidth);
             var hits = new int[Arena.Party.Count];
-            var lines = new List<SimMechanic>();
+            var lines = new List<SimCheck>();
             for (var i = 0; i < _spots.Length; i++)
             {
                 var index = i;
@@ -145,7 +145,7 @@ namespace Simulant.Content.NecronEx.Presets
                         .WithAttribution(target.Slot == Self || _assigned[index] == Self ? new[] { Self } : Array.Empty<int>()));
 
                 // 直線本身只負責演出與紀錄；被打到幾條在下面統一判定。
-                lines.Add(new AreaMechanic($"觸手直線（{Roles[_assigned[index]]}）", line, origin)
+                lines.Add(new AreaCheck($"觸手直線（{Roles[_assigned[index]]}）", line, origin)
                 {
                     LockedSnapshot = snapshot,
                     Heading = heading,

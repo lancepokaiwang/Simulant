@@ -6,7 +6,7 @@ using Simulant.Core;
 using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -164,7 +164,7 @@ namespace Simulant.Content.U7a.Presets
         internal bool FastOpening { get; set; }
 
         protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
-        private const int HelperCount = 19;
+        private new const int HelperCount = 19;
         private const double DefaultHoldUntil = 120;
         private readonly SimActor[] _sand = new SimActor[6], _heads = new SimActor[2];
         private readonly EventObject[] _puddles = new EventObject[4];
@@ -290,9 +290,7 @@ namespace Simulant.Content.U7a.Presets
         private void FaceBosses()
         {
             Scene.SetCombatTarget(Scene.Shiva);
-            // 双读条时南侧希瓦面朝南，中央暗之巫女面朝北。两者以自身为目标，保持各自朝向。
-            Scene.Shiva.Entity.SetNetworkTarget(Scene.Shiva.Entity);
-            Scene.Oracle.Entity.SetNetworkTarget(Scene.Oracle.Entity);
+            // 双读条时南侧希瓦面朝南，中央暗之巫女面朝北。（上游 addb485：首領目標一律跟著一仇，不再以自身為目標）
             Scene.Shiva.FaceNetwork(0);
             Scene.Oracle.FaceNetwork(πf);
         }
@@ -372,7 +370,7 @@ namespace Simulant.Content.U7a.Presets
             _markersOwned = false;
         }
 
-        private void Report(MechanicError error, MechanicResult result = null)
+        private new void Report(MechanicError error, CheckResult result = null)
         {
             _mistakes++;
 
@@ -397,19 +395,19 @@ namespace Simulant.Content.U7a.Presets
 
         private readonly double[] _puddleReadyAt = new double[4];
 
-        private AreaMechanic Targeted(string name, ActionId action, int target, int[] expected, int helper,
-            ActionArea? area = null, Action<MechanicResult> visual = null)
+        private AreaCheck Targeted(string name, ActionId action, int target, int[] expected, int helper,
+            ActionArea? area = null, Action<CheckResult> visual = null)
         {
-            var mechanic = new AreaMechanic(name, area ?? ActionArea.FromAction(action), centerSlot: target)
+            var mechanic = new AreaCheck(name, area ?? ActionArea.FromAction(action), centerSlot: target)
             {
                 RequiredPlayers = expected.Length,
-                Check = members => AreaMechanic.CheckPartyAssignment(members, expected)
+                Rule = members => AreaCheck.CheckPartyAssignment(members, expected)
             };
             return WithTargetEffects(mechanic, action, target, expected, helper, visual);
         }
 
-        private AreaMechanic WithTargetEffects(AreaMechanic mechanic, ActionId action, int target, int[] expected, int helper,
-            Action<MechanicResult> visual = null)
+        private AreaCheck WithTargetEffects(AreaCheck mechanic, ActionId action, int target, int[] expected, int helper,
+            Action<CheckResult> visual = null)
         {
             mechanic.Visual = result =>
             {
@@ -441,22 +439,22 @@ namespace Simulant.Content.U7a.Presets
                 foreach (var slot in result.PenaltyDeaths)
                 {
                     var actor = Scene.Party[slot];
-                    if (!actor.IsActive || actor.Entity.HP == 0)
+                    if (!actor.IsActive || actor.Entity.Hp == 0)
                         continue;
-                    actor.TakeDamage(actor.Entity.HP);
+                    actor.TakeDamage(actor.Entity.Hp);
                     Scene.EntityManager.ClearStatusesOnDeath(actor);
                     _host.LogSim($"{Roles[slot]} 破滅刻印疊至兩層，陣亡。");
                 }
-                if (!Scene.Party.Any(actor => actor.IsActive && actor.Entity.HP != 0))
+                if (!Scene.Party.Any(actor => actor.IsActive && actor.Entity.Hp != 0))
                     throw new SimMechanicFailedException("全滅", "全員陣亡。");
             };
             return ProtectCrystal(mechanic, target);
         }
 
-        private AreaMechanic ProtectCrystal(AreaMechanic mechanic, int target)
+        private AreaCheck ProtectCrystal(AreaCheck mechanic, int target)
             => Scene.Crystal.Protect(mechanic, target, Self, Report);
 
-        private int[] Responsible(MechanicResult result, int[] expected, int target)
+        private int[] Responsible(CheckResult result, int[] expected, int target)
         {
             var actual = result.Participants.Select(m => m.Slot).ToArray();
 
@@ -470,8 +468,8 @@ namespace Simulant.Content.U7a.Presets
             return Array.Empty<int>();
         }
 
-        private AreaMechanic Avoid(string name, ActionArea area, Vector2 center, float heading = 0, int? target = null)
-            => new AreaMechanic(name, area, center)
+        private AreaCheck Avoid(string name, ActionArea area, Vector2 center, float heading = 0, int? target = null)
+            => new AreaCheck(name, area, center)
             {
                 Heading = heading,
                 MaxPlayers = 0,
@@ -484,7 +482,7 @@ namespace Simulant.Content.U7a.Presets
                         return;
                     foreach (var member in result.Participants)
                     {
-                        if (!member.Actor.IsActive || member.Actor.Entity.HP == 0)
+                        if (!member.Actor.IsActive || member.Actor.Entity.Hp == 0)
                             continue;
                         ClearStatus(member.Slot, StatusId.伤害降低);
                         member.Actor.SetStatus(StatusId.伤害降低, FruFailureRules.PenaltySeconds, 0xA6, Scene.Oracle);
@@ -494,7 +492,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveSand(int wave)
         {
-            Scene.Run(new MechanicGroup(Enumerable.Range(0, 6).Where(i => HourglassWave(i) == wave)
+            Scene.Run(new CheckGroup(Enumerable.Range(0, 6).Where(i => HourglassWave(i) == wave)
                 .Select(i => Avoid($"第 {wave + 1} 組沙漏", ActionArea.FromAction(ActionId.巨漩涡), Hourglass(i))))
             {
                 Name = "沙漏範圍判定"
@@ -523,7 +521,7 @@ namespace Simulant.Content.U7a.Presets
             foreach (var slot in WaterGroup.Where(i => !IsRed(i) && IsSimulated(i)))
                 Scene.Party[slot].StopMoving();
 
-            var mechanics = new List<SimMechanic>();
+            var mechanics = new List<SimCheck>();
 
             for (var slot = 0; slot < 8; slot++)
             {
@@ -568,7 +566,7 @@ namespace Simulant.Content.U7a.Presets
                 }
             }
 
-            Scene.Run(new MechanicGroup(mechanics)
+            Scene.Run(new CheckGroup(mechanics)
             {
                 Name = "冰風暗同時結算"
             });
@@ -624,10 +622,10 @@ namespace Simulant.Content.U7a.Presets
             var area = ActionArea.FromAction(ActionId.圣龙气息);
             var name = $"{Roles[slot]} 的第 {_headHits[head] + 1} 次龍頭接觸爆炸";
 
-            Scene.Run(ProtectCrystal(new AreaMechanic(name, area, center)
+            Scene.Run(ProtectCrystal(new AreaCheck(name, area, center)
             {
                 RequiredPlayers = 1,
-                Check = members => slot != expected ? "該龍頭應由 " + Roles[expected] + " 接觸。" : null,
+                Rule = members => slot != expected ? "該龍頭應由 " + Roles[expected] + " 接觸。" : null,
                 Visual = result =>
                 {
                     // 辅助施法者立即定位到本次碰撞处；ActorMove 的插值尚未结束时不能播放原地特效。
@@ -693,7 +691,7 @@ namespace Simulant.Content.U7a.Presets
                 TargetableFlags = 5,
                 EventId = 0x800375BF,
                 Pos = new Vector3(center, 0),
-                SharedGroupState = (uint)(0x500003 + index * 0x10000)
+                Arg = (uint)(0x500003 + index * 0x10000)
             });
             // 从实际生成完成起计时，前两秒只显示白圈，不接受接触。
             _puddleReadyAt[index] = Now + 2;
@@ -849,6 +847,11 @@ namespace Simulant.Content.U7a.Presets
         private SimTimeline BuildMechanicTimeline()
         {
             var timeline = new SimTimeline();
+
+            // 繁中服分支（合併上游 bf607e0）：臺詞與系統提示的時機照原作者的回放。放在機制裡，單項練習、完整階段與全程都會播。
+            timeline.At(0, () => Scene.ShowDialogue(Self, 14, U7aPreset.OracleName, Scene.Oracle), "臺詞 暗之巫女：痛苦轉瞬，喜悅永恆");
+            timeline.At(4.94, () => Scene.ShowDialogue(Self, 15, U7aPreset.OracleName, Scene.Oracle), "臺詞 暗之巫女：時間的流逝由我掌控");
+            timeline.At(9.98, () => Scene.SystemMessage(0x2997), "系統提示：時間壓縮");
 
             timeline.At(0, () =>
             {

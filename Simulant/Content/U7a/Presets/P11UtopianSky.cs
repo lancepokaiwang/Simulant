@@ -4,7 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -377,7 +377,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveLines()
         {
-            var lines = new List<SimMechanic>();
+            var lines = new List<SimCheck>();
             var helper = LineHelperStart;
             for (var i = 0; i < _images.Length; i++)
             {
@@ -398,7 +398,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveStackOrSpread()
         {
-            var mechanics = new List<SimMechanic>();
+            var mechanics = new List<SimCheck>();
             if (_stack)
             {
                 for (var group = 0; group < 2; group++)

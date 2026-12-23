@@ -5,7 +5,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
@@ -21,6 +21,9 @@ namespace Simulant.Content.NecronEx.Presets
     /// </summary>
     internal abstract partial class NecronPreset : SimPresetBase<Scene>
     {
+        // 繁中服分支：零點由 BeginTimeline／EmbedInto 設定，Now 與 Move 一律以它計時，不跟著子時間軸。
+        private protected override bool ClockFollowsSubTimeline => false;
+
         public sealed override int TerritoryId => Scene.TerritoryId;
         public sealed override int Level => 100;
         public override WaymarkLayout Waymarks => Scene.Waymarks;
@@ -326,9 +329,9 @@ namespace Simulant.Content.NecronEx.Presets
         // ── 陣亡者 ──（首領的機制不會對已陣亡的人使用）
 
         protected internal bool IsAlive(int slot)
-            => slot >= 0 && slot < Arena.Party.Count && Arena.Party[slot].IsActive && Arena.Party[slot].Entity.HP != 0;
+            => slot >= 0 && slot < Arena.Party.Count && Arena.Party[slot].IsActive && Arena.Party[slot].Entity.Hp != 0;
 
-        protected IEnumerable<SimActor> AliveParty => Arena.Party.Where(actor => actor.IsActive && actor.Entity.HP != 0);
+        protected IEnumerable<SimActor> AliveParty => Arena.Party.Where(actor => actor.IsActive && actor.Entity.Hp != 0);
 
         // ── 首領 ──
 
@@ -341,7 +344,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         /// <summary>仇恨第一位、而且還活著的隊員；全員陣亡時為 null。</summary>
         protected SimActor TopEnmity()
-            => Boss.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.HP != 0);
+            => Boss.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.Hp != 0);
 
         protected void AttackTopEnmity()
         {
@@ -394,9 +397,9 @@ namespace Simulant.Content.NecronEx.Presets
         }
 
         /// <summary>從首領位置發出、要躲開的範圍，演出由首領自己播放。</summary>
-        protected internal AreaMechanic AvoidFromBoss(string name, ActionId action, ActionArea area, float heading = 0,
+        protected internal AreaCheck AvoidFromBoss(string name, ActionId action, ActionArea area, float heading = 0,
             MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal)
-            => new AreaMechanic(name, area, new Vector2(Scene.NecronPosition.X, Scene.NecronPosition.Y))
+            => new AreaCheck(name, area, new Vector2(Scene.NecronPosition.X, Scene.NecronPosition.Y))
             {
                 Heading = heading,
                 MaxPlayers = 0,
@@ -407,9 +410,9 @@ namespace Simulant.Content.NecronEx.Presets
             };
 
         /// <summary>以某位隊員為中心的分散：範圍內只能有他自己，重疊視為致命。該隊員已陣亡時不發生。</summary>
-        protected internal AreaMechanic Spread(string name, ActionId action, int target, float radius, int helper)
+        protected internal AreaCheck Spread(string name, ActionId action, int target, float radius, int helper)
         {
-            var mechanic = new AreaMechanic(name, ActionArea.Circle(radius), centerSlot: target)
+            var mechanic = new AreaCheck(name, ActionArea.Circle(radius), centerSlot: target)
             {
                 MaxPlayers = 1,
                 FailureSeverity = MechanicFailureSeverity.Fatal
@@ -439,9 +442,9 @@ namespace Simulant.Content.NecronEx.Presets
             => Strike(Boss, action, Boss, null, AliveParty, 8, 0.6f);
 
         /// <summary>要躲開的地面範圍：範圍內有人就算失誤。演出由指定的輔助施法者在範圍中心播放。</summary>
-        protected internal AreaMechanic Avoid(string name, ActionId action, Vector2 center, int helper, ActionArea area, float heading = 0,
+        protected internal AreaCheck Avoid(string name, ActionId action, Vector2 center, int helper, ActionArea area, float heading = 0,
             MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal)
-            => new AreaMechanic(name, area, center)
+            => new AreaCheck(name, area, center)
             {
                 Heading = heading,
                 MaxPlayers = 0,
@@ -457,13 +460,13 @@ namespace Simulant.Content.NecronEx.Presets
 
         // ── 判定 ──
 
-        internal void Run(SimMechanic mechanic) => Arena.EntityManager.RunMechanic(mechanic);
+        internal void Run(SimCheck mechanic) => Arena.EntityManager.RunCheck(mechanic);
 
-        internal void Run(IEnumerable<SimMechanic> mechanics)
+        internal void Run(IEnumerable<SimCheck> mechanics)
         {
-            var group = mechanics as IReadOnlyList<SimMechanic> ?? mechanics.ToArray();
+            var group = mechanics as IReadOnlyList<SimCheck> ?? mechanics.ToArray();
             if (group.Count != 0)
-                Run(group.Count == 1 ? group[0] : new MechanicGroup(group));
+                Run(group.Count == 1 ? group[0] : new CheckGroup(group));
         }
 
         /// <summary>
@@ -472,7 +475,7 @@ namespace Simulant.Content.NecronEx.Presets
         /// 非致命失誤——參與的人附加一層 60 秒的受傷加重並提示。
         /// 「失誤致死」設定關閉時恢復原作者的行為：致命失誤直接中斷模擬。
         /// </summary>
-        internal void Report(MechanicError error, MechanicResult result = null)
+        internal new void Report(MechanicError error, CheckResult result = null)
         {
             foreach (var slot in error.Offenders)
                 MarkOffender(slot);
@@ -557,7 +560,7 @@ namespace Simulant.Content.NecronEx.Presets
             foreach (var slot in targets)
             {
                 var actor = Arena.Party[slot];
-                actor.TakeDamage(actor.Entity.HP);
+                actor.TakeDamage(actor.Entity.Hp);
                 var isMe = slot == Self && !IsDemo;
                 _host.LogSim($"{Roles[slot]} 陣亡。" + (isMe ? "（你已陣亡，模擬會繼續進行，可按「停止模擬」結束。）" : string.Empty));
                 if (isMe)
@@ -570,7 +573,7 @@ namespace Simulant.Content.NecronEx.Presets
             Scheduler.ScheduleAfter(1.5, () => throw new SimMechanicFailedException("全滅", "全員陣亡。"), "全員陣亡，結束模擬");
         }
 
-        protected void Complete()
+        protected new void Complete()
         {
             if (Embedded)
                 return;

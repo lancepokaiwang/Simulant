@@ -1,5 +1,6 @@
 ﻿using Simulant.Game;
 using Simulant.Game.FFCS.Client.Game.Network;
+using Simulant.Game.FFCS.Client.Network;
 using Simulant.Content.U7a.Entities;
 using Simulant.Core;
 using Simulant.Core.Entity;
@@ -119,8 +120,36 @@ namespace Simulant.Content.U7a
         /// <summary>在同一节点播放 NPC 语音并记录喊话。</summary>
         internal void Yell(SimActor actor, uint voice, ushort name, ushort text)
         {
-            actor.ActorControl(ActorControlCategory.PlayVoiceLine, voice);
+            actor.PlayVoice(voice);
+            // 上游 bf607e0：喊話交給客戶端顯示（頭頂氣泡或對白框），以前只寫日誌。名字用傳入的編號，不用施放者本身的
+            // （P2 永久冰晶替蓋婭喊話）。顯示失敗不影響機制。
+            try
+            {
+                PacketDispatcher.HandleNPCYellPacket(new NpcYellPacket { Speaker = actor.Id, NameId = name, NpcYellRowId = text });
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("NPC 喊話顯示失敗：" + error.Message);
+            }
             LogNpcYell(actor.Id, name, text);
+        }
+
+        /// <summary>
+        /// 繁中服分支（上游 bf607e0）：顯示副本的系統提示。不在絕 光暗未來殲滅戰的副本控制器底下時不送（同 ShowDialogue），
+        /// 顯示失敗只記警告，不影響機制。
+        /// </summary>
+        internal void SystemMessage(uint messageId)
+        {
+            if (EntityManager.DirectorId != 0x800375BF)
+                return;
+            try
+            {
+                SystemLogMessage(messageId);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"系統提示 {messageId} 顯示失敗：{error.Message}");
+            }
         }
 
         internal Scene(PluginHost host, SimEntityManager entities) : base(host, entities)
@@ -276,8 +305,6 @@ namespace Simulant.Content.U7a
             EntityManager.SetSecondaryBossEnmity(Oracle);
             Oracle.FaceNetwork(0);
             Shiva.FaceNetwork(πf);
-            Oracle.Entity.SetNetworkTarget(Oracle.Entity);
-            Shiva.Entity.SetNetworkTarget(Shiva.Entity);
         }
 
         /// <summary>按时间结晶双读条的生成顺序、朝向、血量和仇恨布置同一组阶段实体。</summary>
@@ -312,7 +339,7 @@ namespace Simulant.Content.U7a
                 Level = 100
             };
             if (maxHp.HasValue)
-                spec.MaxHealthPoints = maxHp.Value;
+                spec.MaxHp = maxHp.Value;
             Park(spec, parked);
             EntityManager.SpawnNetworkBNpc(spec, actor =>
             {
@@ -378,7 +405,7 @@ namespace Simulant.Content.U7a
         internal void TargetEffect(ActionId action, int target, IEnumerable<SimActor> hitTargets = null)
         {
             // 繁中服分支新增：已陣亡的人不會成為技能的目標（合併上游 f0c10d6 前這個檢查在 U7aPreset.TargetEffect）。
-            if (Party[target].IsActive && Party[target].Entity.HP != 0)
+            if (Party[target].IsActive && Party[target].Entity.Hp != 0)
                 PlaceHelper(target, Party[target].Pos).ExecuteActionEffect(action, Party[target], hitTargets: hitTargets);
         }
 
@@ -641,20 +668,20 @@ namespace Simulant.Content.U7a
                 {
                     BNpcBaseId = 17841, BNpcNameId = 13559, LayoutId = 0xA55C07,
                     Pos = new Vector3(未来的碎片.Position, 0), Heading = 0,
-                    MaxHealthPoints = 201481, HealthPoints = health, DisplayFlags = 0x40003,
+                    MaxHp = 201481, Hp = health, DisplayFlags = 0x40003,
                     EnemyListVisibility = false
                 },
                 new NetworkNpcSpawnSpec
                 {
                     BNpcBaseId = 17844, BNpcNameId = 9829, LayoutId = 0xA5AF23,
                     Pos = new Vector3(未来的碎片.Position + new Vector2(0.7124f, 0), 0), Heading = -0.837806f,
-                    MaxHealthPoints = 188300, ModelState = 7, Targetable = false
+                    MaxHp = 188300, ModelState = 7, Targetable = false
                 },
                 new NetworkNpcSpawnSpec
                 {
                     BNpcBaseId = 17845, BNpcNameId = 9830, LayoutId = 0xA5AF24,
                     Pos = new Vector3(未来的碎片.Position - new Vector2(0.7124f, 0), 0), Heading = 1.221691f,
-                    MaxHealthPoints = 188300, ModelState = 121, Targetable = false
+                    MaxHp = 188300, ModelState = 121, Targetable = false
                 }
             };
 

@@ -573,7 +573,7 @@ namespace Simulant.Content.U7a.Presets
                 var seconds = (float)(TransitionData.KnockdownEndsAt - TransitionData.PullInAt);
                 // 狀態參數與來源同原作者 P5 開場的擊倒（Scene.PreparePandoraParty）；示範模式下替身也一樣。
                 foreach (var actor in Scene.Party)
-                    if (actor.IsActive && actor.Entity.HP > 0)
+                    if (actor.IsActive && actor.Entity.Hp > 0)
                         actor.SetStatus(StatusId.击倒, seconds, 3783, Scene.Helpers[0]);
             }, "P4→P5：全員擊倒");
             // 繁中服分支（2026-12-16，使用者要求）：場標會影響過場的視覺效果，拉人時藏起來，擊倒解除時放回本副本的場標
@@ -589,7 +589,7 @@ namespace Simulant.Content.U7a.Presets
                 var longest = 0f;
                 foreach (var actor in Scene.Party)
                 {
-                    if (!actor.IsActive || actor.Entity.HP == 0)
+                    if (!actor.IsActive || actor.Entity.Hp == 0)
                         continue;
                     var delta = TransitionData.PullTarget(actor.Pos) - actor.Pos;
                     var distance = delta.Length();
@@ -818,7 +818,7 @@ namespace Simulant.Content.U7a.Presets
             var missed = new List<string>();
             foreach (var actor in pulled)
             {
-                if (!actor.IsActive || actor.Entity.HP == 0)
+                if (!actor.IsActive || actor.Entity.Hp == 0)
                     continue;
                 var away = Vector2.Distance(actor.Pos, TransitionData.PullInPosition);
                 if (away > TransitionData.PullStopDistance + 1)
@@ -1103,11 +1103,11 @@ namespace Simulant.Content.U7a.Presets
             for (var slot = 0; slot < Scene.Party.Count; slot++)
             {
                 var actor = Scene.Party[slot];
-                if (!IsSimulated(slot) || !actor.IsActive || actor.Entity.HP != 0)
+                if (!IsSimulated(slot) || !actor.IsActive || actor.Entity.Hp != 0)
                     continue;
                 try
                 {
-                    actor.Revive(actor.Entity.MaxHP);
+                    actor.Revive(actor.Entity.MaxHp);
                     _host.LogSim($"【全程】{Roles[slot]} 在換階段時復活。");
                 }
                 catch (Exception error)

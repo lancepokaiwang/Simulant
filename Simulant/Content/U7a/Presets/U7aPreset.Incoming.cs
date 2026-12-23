@@ -315,7 +315,7 @@ namespace Simulant.Content.U7a.Presets
                     try
                     {
                         var statuses = ReadIncomingStatuses(state, actor);
-                        var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHP / share;
+                        var raw = (slot < 2 ? tankRatio : ability.NonTank) * actor.Entity.MaxHp / share;
                         var mitigation = HitMitigation(ability.Kind, actor, statuses, bossStatuses);
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, 0, boss);
                         outcome.BossTarget = bossTarget;
@@ -488,7 +488,7 @@ namespace Simulant.Content.U7a.Presets
                             Invulnerable = now.Invulnerable,
                             HpFloor = now.HpFloor,
                         };
-                        var raw = (slot < 2 ? ability.Tank : ability.NonTank) * actor.Entity.MaxHP;
+                        var raw = (slot < 2 ? ability.Tank : ability.NonTank) * actor.Entity.MaxHp;
                         var outcome = ResolveIncoming(state, actor, slot, raw, mitigation, statuses, bossStatuses, BleedStatus, PhaseBoss(state));
                         outcome.SnapshotPercent = 1 - entry.Value;
                         outcomes.Add(outcome);
@@ -522,11 +522,11 @@ namespace Simulant.Content.U7a.Presets
                 Mitigation = mitigation,
                 TargetStatuses = statuses,
                 BossStatuses = bossStatuses,
-                MaxHp = actor.Entity.MaxHP,
+                MaxHp = actor.Entity.MaxHp,
             };
             if (mitigation.Invulnerable)
             {
-                outcome.HpAfter = actor.Entity.HP;
+                outcome.HpAfter = actor.Entity.Hp;
                 return outcome;
             }
 
@@ -542,7 +542,7 @@ namespace Simulant.Content.U7a.Presets
             RefreshShieldBar(state, actor, statuses);
 
             var damage = (uint)Math.Max(0, Math.Round(left));
-            var hp = actor.Entity.HP;
+            var hp = actor.Entity.Hp;
             ShowIncomingNumber(state, actor, flyTextStatus, false, damage, boss?.Id ?? actor.Id);
             if (damage >= hp && hp != 0)
             {
@@ -552,7 +552,7 @@ namespace Simulant.Content.U7a.Presets
                     if (hp > 1)
                         actor.TakeDamage(hp - 1);
                     outcome.Floored = true;
-                    outcome.HpAfter = actor.Entity.HP;
+                    outcome.HpAfter = actor.Entity.Hp;
                 }
                 else
                 {
@@ -564,7 +564,7 @@ namespace Simulant.Content.U7a.Presets
             else if (damage > 0)
             {
                 outcome.Dealt = actor.TakeDamage(damage);
-                outcome.HpAfter = actor.Entity.HP;
+                outcome.HpAfter = actor.Entity.Hp;
             }
             else
                 outcome.HpAfter = hp;
@@ -674,9 +674,9 @@ namespace Simulant.Content.U7a.Presets
                 return;
             try
             {
-                var maxHp = actor.Entity.MaxHP;
+                var maxHp = actor.Entity.MaxHp;
                 var pairs = statuses.Pairs;
-                var remaining = actor.Entity.HP == 0 ? 0 : state.Ledger.Remaining(actor.Id, (status, source) => pairs.Contains((status, source)));
+                var remaining = actor.Entity.Hp == 0 ? 0 : state.Ledger.Remaining(actor.Id, (status, source) => pairs.Contains((status, source)));
                 var percent = maxHp == 0 ? (byte)0 : (byte)Math.Max(0, Math.Min(100, Math.Round(remaining * 100.0 / maxHp)));
                 if (state.ShieldBars.TryGetValue(actor.Id, out var last) ? last == percent : percent == 0)
                     return;
@@ -891,12 +891,12 @@ namespace Simulant.Content.U7a.Presets
                 return;
             double amount;
             if (FruIncomingData.ShieldSize.TryGetValue(statusId, out var size))
-                amount = size * HpScale(actor.MaxHP, slot);
+                amount = size * HpScale(actor.MaxHp, slot);
             else if (FruIncomingData.Mitigations.ContainsKey(statusId))
                 amount = 0;
             else
             {
-                amount = 0.10 * actor.MaxHP;
+                amount = 0.10 * actor.MaxHp;
                 if (state.WarnedShields.TryAdd(statusId, 0))
                     _host.LogWarning(FormattableString.Invariant($"【首領傷害】護盾量表裡沒有狀態 {statusId}，改用目標血量上限的 10%〔自訂〕。"));
             }
@@ -906,11 +906,11 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>練習者本人的治療量：PlayerHeal[職業][鍵] × HpScale(受治療者)。鍵：直接治療是技能編號，持續回復是 1000000＋狀態編號。找不到時回傳 null（保留原本的量）。</summary>
         private static uint? ResolvePracticeHeal(IncomingState state, uint key, CharacterEntity recipient)
         {
-            if (!state.Active || state.PracticeHeals == null || recipient == null || recipient.HP == 0)
+            if (!state.Active || state.PracticeHeals == null || recipient == null || recipient.Hp == 0)
                 return null;
             if (!state.SlotById.TryGetValue(recipient.Id, out var slot) || !state.PracticeHeals.TryGetValue(key, out var amount))
                 return null;
-            return (uint)Math.Max(0, Math.Round(amount * HpScale(recipient.MaxHP, slot)));
+            return (uint)Math.Max(0, Math.Round(amount * HpScale(recipient.MaxHp, slot)));
         }
 
         /// <summary>目標的血量上限 ÷ 參考那一場該位置的血量上限（資料的量都是紀錄的血量單位）。</summary>
@@ -1136,13 +1136,13 @@ namespace Simulant.Content.U7a.Presets
             {
                 var alive = IsAlive(slot);
                 var entity = alive ? Scene.Party[slot].Entity : null;
-                tanks.Add(new TankHp(slot, alive, alive ? entity.HP : 0, alive ? entity.MaxHP : 0));
+                tanks.Add(new TankHp(slot, alive, alive ? entity.Hp : 0, alive ? entity.MaxHp : 0));
             }
             var picked = IncomingTopUp.PickTank(tanks);
             if (picked < 0)
                 return;
             var target = Scene.Party[picked];
-            var amount = (uint)Math.Round(IncomingTopUp.Amount(target.Entity.HP, target.Entity.MaxHP));
+            var amount = (uint)Math.Round(IncomingTopUp.Amount(target.Entity.Hp, target.Entity.MaxHp));
             if (amount == 0)
                 return;
             PlayerActionRules.RestoreHp(target.Entity, amount);
@@ -1279,7 +1279,7 @@ namespace Simulant.Content.U7a.Presets
                     }
                     return;
                 }
-                if (target == null || !target.IsActive || target.Entity.HP == 0)
+                if (target == null || !target.IsActive || target.Entity.Hp == 0)
                     return;
             }
             else
@@ -1299,12 +1299,12 @@ namespace Simulant.Content.U7a.Presets
                 Scene.EntityManager.SetShieldStatus(target, planned.Status, planned.Seconds, IncomingStatusParam(planned.Status), source);
                 var amount = planned.Shield > 0 ? planned.Shield : size;
                 var basis = IncomingTargetSwap.SupportScaleSlot(planned.Target, slot);
-                state.Ledger.Add(target.Id, planned.Status, source.Id, amount * HpScale(target.Entity.MaxHP, basis));
+                state.Ledger.Add(target.Id, planned.Status, source.Id, amount * HpScale(target.Entity.MaxHp, basis));
                 RefreshShieldBar(state, target, ReadIncomingStatuses(state, target));
             }
             else
             {
-                target.SetStatus(planned.Status, planned.Seconds, 0, source);
+                target.SetStatus(planned.Status, planned.Seconds, 0, source ?? target);
                 ApplyIncomingOverwrites(state);
             }
         }
@@ -1387,7 +1387,7 @@ namespace Simulant.Content.U7a.Presets
                 return;
             var target = Scene.Party[slot];
             var basis = IncomingTargetSwap.SupportScaleSlot(heal.Target, slot);
-            var amount = (uint)Math.Max(0, Math.Round(heal.Amount * factor * HpScale(target.Entity.MaxHP, basis)));
+            var amount = (uint)Math.Max(0, Math.Round(heal.Amount * factor * HpScale(target.Entity.MaxHp, basis)));
             if (amount == 0)
                 return;
             PlayerActionRules.RestoreHp(target.Entity, amount);

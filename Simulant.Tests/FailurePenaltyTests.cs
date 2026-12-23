@@ -1,4 +1,4 @@
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Xunit;
 
 namespace Simulant.Tests

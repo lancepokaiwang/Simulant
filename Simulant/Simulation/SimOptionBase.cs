@@ -135,9 +135,17 @@ namespace Simulant.Simulation
         private string OriginalKey => string.IsNullOrEmpty(PropertyName) ? null
             : Simulant.Core.SharedOptionStore.Key(PropertyName, GetType().ToString(), _labelText);
 
-        internal virtual void ApplyTo(object target, Random random = null)
+        internal void ApplyTo(object target, Random random = null)
         {
-            // Implemented in SimOption<T> and will be ignored when the option is not SimOption<T>, such as LabelOption.
+            if (string.IsNullOrEmpty(PropertyName))
+                return;
+            var property = target.GetType().GetProperty(PropertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException($"{target.GetType().Name} 未定義選項對應的屬性 {PropertyName}。");
+            ApplyValue(target, property, random);
+        }
+
+        internal virtual void ApplyValue(object target, PropertyInfo property, Random random)
+        {
         }
     }
 }

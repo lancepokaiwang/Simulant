@@ -1,7 +1,7 @@
 using Simulant.Content.U7a.Presets;
 using Simulant.Core.Entity;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Timeline;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,7 +34,7 @@ namespace Simulant.Content.U7a.Abilities
                     EventId = 0x800375BF,
                     TargetableFlags = 5,
                     Pos = new Vector3(position, 0),
-                    SharedGroupState = (uint)(0x500003 + index * 0x10000)
+                    Arg = (uint)(0x500003 + index * 0x10000)
                 });
                 _icePuddles.Add(index, (position, radius, preset.Now + IcePuddleActivationDelay, new HashSet<int>()));
                 if (!_watchingIcePuddles)

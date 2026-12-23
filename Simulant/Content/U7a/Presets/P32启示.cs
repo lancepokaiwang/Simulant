@@ -6,7 +6,7 @@ using Simulant.Game.Data;
 using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -176,6 +176,8 @@ namespace Simulant.Content.U7a.Presets
                 for (var group = 0; group < 2; group++)
                     ShowDarkWaterStackMarker(Target(round, group));
             }, _ => "延遲水分攤標記");
+            // 繁中服分支（合併上游 bf607e0）：臺詞與系統提示的時機照原作者的回放。放在機制裡，單項練習、完整階段與全程都會播。
+            timeline.At(8.05, () => Scene.ShowDialogue(Self, 11, OracleName, Scene.Oracle), "臺詞 暗之巫女：混沌的黑暗啊");
             timeline.At(8.05, () => Scene.Oracle.Cast(ActionId.启示_读条, target: Scene.Oracle), "啟示讀條");
             timeline.At(8.42, SpawnLights, "生成啟示地火光點");
             timeline.AtEach(Enumerable.Range(0, LightAnimationCount), LightAnimationAt, AnimateLights, _ => "啟示光點步進演出");
@@ -239,7 +241,11 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(40.5, () => MoveAll(i => FinalStack(i, _dance), 42.6, 44.2, true, gapClose: true), "擊退後近戰突進並準備第三輪分攤");
             timeline.At(43.56, () => ResolveWater(2), "第三輪四人水分攤");
             timeline.At(43.65, () => MoveAll(_ => AfterFinalStack(_dance), 45.2, 49.1), "分攤結束後回到 Boss 身後集合");
-            timeline.At(43.96, () => Scene.Oracle.Cast(ActionId.脉冲星震波, target: Scene.Oracle), "脈衝星震波讀條");
+            timeline.At(43.96, () =>
+            {
+                Scene.Oracle.PlayVoice(8205574);
+                Scene.Oracle.Cast(ActionId.脉冲星震波, target: Scene.Oracle);
+            }, "脈衝星震波讀條與語音");
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕脈衝星震波 40282 讀條 5 秒，讀完全隊受傷（P3 資料 158.52 秒）。
             // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
             if (IncomingActive)
@@ -255,13 +261,13 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveWater(int round)
         {
-            var mechanics = new List<SimMechanic>();
+            var mechanics = new List<SimCheck>();
             for (var group = 0; group < 2; group++)
             {
                 var target = Target(round, group);
                 mechanics.Add(DarkWaterStack($"第{round + 1}輪{Roles[target]}的黑暗狂水", target, Group(group)));
             }
-            var water = new MechanicGroup(mechanics);
+            var water = new CheckGroup(mechanics);
             if (round == 2)
                 water.Resolved = _ =>
                 {
@@ -289,7 +295,7 @@ namespace Simulant.Content.U7a.Presets
             _danceHeading = (float)Scene.Oracle.Pos.HeadingTo(targetPosition);
             var buster = Spread(name, target, ActionId.暗夜舞蹈_死刑, false);
             buster.LockedSnapshot = snapshot;
-            buster.Check = _ => target != TankSlot ? $"應由 {Roles[TankSlot]} 引導，實際為 {Roles[target]}。" : null;
+            buster.Rule = _ => target != TankSlot ? $"應由 {Roles[TankSlot]} 引導，實際為 {Roles[target]}。" : null;
             buster.Failed = result => Report(result.DescribeBaitFailure("至黑之舞死刑", new[] { TankSlot }, TankSlot, target)
                 .WithAttribution(target == Self || TankSlot == Self || result.Participants.Any(p => p.Slot == Self)
                     ? new[] { Self } : Array.Empty<int>()), result);
@@ -368,7 +374,7 @@ namespace Simulant.Content.U7a.Presets
                     // 场中光点直接朝起始方向；外围 EObj 按切线朝向播放圆弧动画。
                     Heading = (float)(dir8 - (i < 8 ? Turn * 2 : 0)).Dir8ToRad(),
                     SharedTimelineState = 4,
-                    SharedGroupState = (uint)((i < 8 ? 0x42 + Mod(-i, 8) : i == 8 ? 0x40 : 0x41) << 16) | 3,
+                    Arg = (uint)((i < 8 ? 0x42 + Mod(-i, 8) : i == 8 ? 0x40 : 0x41) << 16) | 3,
                     TargetableFlags = 5
                 }));
             }
@@ -386,8 +392,13 @@ namespace Simulant.Content.U7a.Presets
             for (var trail = Math.Max(0, beat - 2); trail <= beat; trail++)
             {
                 var dir8 = Mod(FirstLightDir8 - Turn * trail, 8);
-                Scene.PlayEObjAnimation(_lights[dir8], 4, animation);
-                Scene.PlayEObjAnimation(_lights[(dir8 + 4) % 8], 4, animation);
+                // 从第二拍起，上一拍推进到的那对光点在同一拍内连续播放两次。（上游 cbf4e3c：畫面不變，補上缺的 8 行日誌）
+                var repeats = trail == beat - 1 ? 2 : 1;
+                for (var i = 0; i < repeats; i++)
+                {
+                    Scene.PlayEObjAnimation(_lights[dir8], 4, animation);
+                    Scene.PlayEObjAnimation(_lights[(dir8 + 4) % 8], 4, animation);
+                }
             }
         }
 

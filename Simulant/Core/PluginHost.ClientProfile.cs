@@ -73,8 +73,8 @@ namespace Simulant.Core
                 var ours = new ClientSelfCheck.Sample
                 {
                     Id = player.Id,
-                    Hp = player.HP,
-                    MaxHp = player.MaxHP,
+                    Hp = player.Hp,
+                    MaxHp = player.MaxHp,
                     Level = player.Level,
                     Job = (int)player.Job,
                     X = position.X,

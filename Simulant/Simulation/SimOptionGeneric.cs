@@ -59,30 +59,16 @@ namespace Simulant.Simulation
             SetValue(restored);
         }
 
-        internal override void ApplyTo(object target, Random random = null)
+        internal override void ApplyValue(object target, PropertyInfo property, Random random)
         {
-            if (target == null)
-                throw new ArgumentNullException(nameof(target));
-
-            if (string.IsNullOrEmpty(PropertyName))
-                return;
-
-            var property = target.GetType().GetProperty(PropertyName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                ?? throw new InvalidOperationException($"Property '{PropertyName}' was not found on {target.GetType().FullName}.");
-
             if (!property.CanWrite)
-                throw new InvalidOperationException($"Property '{PropertyName}' on {target.GetType().FullName} is not writable.");
-
+                throw new InvalidOperationException($"選項屬性 {PropertyName} 不可寫。");
             if (property.PropertyType != typeof(T))
-                throw new InvalidOperationException($"Option type mismatch: Option type = SimOption<{typeof(T).Name}>, {PropertyName} type = {property.PropertyType.Name}.");
+                throw new InvalidOperationException($"選項 {PropertyName} 的型別 {typeof(T).Name} 與屬性型別 {property.PropertyType.Name} 不符。");
 
+            // 繁中服分支：串接的子段落沒有介面控制項，用還原的值。
             var value = Control == null && _hasRestored ? _restored : GetValue();
-
-            if (typeof(T).IsEnum)
-                value = value.ResolveRandom(random);
-
-            property.SetValue(target, value, null);
+            property.SetValue(target, typeof(T).IsEnum ? value.ResolveRandom(random) : value);
         }
     }
-
 }

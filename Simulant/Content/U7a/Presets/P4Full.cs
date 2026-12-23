@@ -4,7 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -451,17 +451,12 @@ namespace Simulant.Content.U7a.Presets
                 Complete();
             }, "兩位首領無法選中，P4 完整結束");
             // 臺詞：灰機 wiki〈絕 光暗未來殲滅戰〉的副本台詞（2026-12-13）。誰說、在哪個機制說取自 wiki；
-            // 28 號與 7～9 號（蓋婭、琳的幻影）wiki 沒寫觸發條件，只知道順序，秒數是〔推論〕。
+            // 28 號 wiki 沒寫觸發條件，秒數是〔推論〕。
             // 5 號（聖龍護甲）另外排；53 號「光與暗的力量匯聚於此」（語音 8205529）原作者已放在時間結晶結尾的死亡輪迴，這裡不重複。
             // 31、32 號是伊甸守衛發動失樂園時說的（記憶或未來的碎片被破壞的失敗演出），模擬器沒有這段，不播。
             InferredLine(timeline, 0.5, 28, UsurperName, "P4 開場：她還沒有真正甦醒");
             InferredLine(timeline, MaterializationCastAt, 29, UsurperName, "賦形讀條：我將消除所有多餘的記憶");
-            InferredLine(timeline, DarklitAt, 6, UsurperName, "光與暗的龍詩讀條：編織出新的龍詩");
-            InferredLine(timeline, DarklitAt + 12, 7, GaiaImageName, "蓋婭的幻影：做成項鏈不錯吧");
-            InferredLine(timeline, DarklitAt + 16, 8, RyneImageName, "琳的幻影：這個絕對很適合蓋亞");
-            InferredLine(timeline, DarklitAt + 20, 9, GaiaImageName, "蓋婭的幻影：給我戴著嗎");
-            InferredLine(timeline, CrystallizeAt, 14, OracleName, "時間結晶讀條：痛苦轉瞬，喜悅永恆");
-            InferredLine(timeline, CrystallizeAt + 4, 15, OracleName, "時間結晶讀條：時間的流逝由我掌控");
+            // 6～9、14、15 號的時機改照原作者的回放（上游 bf607e0），排在 P41、P42 的時間軸裡，這裡不重複。
             // 繁中服分支（2026-12-15）：和狂暴讀條用同一個條件（原本 !_ended；狂暴提前到打倒之前，見 EnrageCastAt）。
             InferredLine(timeline, EnrageCastAt, 30, UsurperName, "碎片被破壞（狂暴）：一同回歸黑暗吧", () => EnrageCastStarts);
             return timeline;
@@ -487,7 +482,7 @@ namespace Simulant.Content.U7a.Presets
             // 〔FF Logs〕聖龍（17834）和冰巫女同時普攻（40178），9 場 35 次都打另一位坦克（36 下都是坦克）。
             // 只有首領傷害（不扣首領方的減傷，資料 IgnoresBossMitigation）；聖龍沒有普攻的演出，沒勾選時照舊不打。〔推論：另一位坦克＝冰巫女一仇以外、活著的坦克〕
             var other = Enumerable.Range(0, Math.Min(2, Scene.Party.Count)).Select(slot => Scene.Party[slot])
-                .FirstOrDefault(tank => !ReferenceEquals(tank, target) && tank.IsActive && tank.Entity.HP != 0);
+                .FirstOrDefault(tank => !ReferenceEquals(tank, target) && tank.IsActive && tank.Entity.Hp != 0);
             if (other != null)
                 IncomingHit(WyrmAutoAttack, "普攻（P4 巨龍）", new[] { other });
         }
@@ -580,7 +575,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveAkhMorn(int number)
         {
-            var mechanics = new List<AreaMechanic>();
+            var mechanics = new List<AreaCheck>();
             for (var tank = 0; tank < 2; tank++)
             {
                 if (!IsAlive(tank))

@@ -1,7 +1,7 @@
 using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Simulation;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -404,7 +404,7 @@ namespace Simulant.Content.U7a.Presets
         {
             if (Actor == null || !Actor.IsActive)
                 return;
-            var max = Actor.Entity.MaxHP;
+            var max = Actor.Entity.MaxHp;
             if (max < 2)
                 return;
             var shown = Math.Ceiling(Hp / _data.MaxHp * max);

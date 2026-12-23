@@ -1,14 +1,12 @@
-﻿using Simulant.Core.Entity;
+﻿using Simulant.Content.U7b.EntityDefs;
+using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Runtime;
-using Simulant.Simulation.Mechanics;
-using System.Collections.Generic;
 using Simulant.Simulation;
 using System.Linq;
 using System.Numerics;
-using System;
 using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U7b
@@ -83,19 +81,12 @@ namespace Simulant.Content.U7b
         {
         }
 
-        internal uint DirectorId => _host.ZoneService.ContentDirectorId;
-        internal const uint BossNameId = 7131;
-        internal const uint BossMaxHp = 5694_3803;
         internal SimActor Kefka { get; private set; }
 
-        internal void PrepareKefka(Action ready)
+        internal void PrepareKefka()
         {
-            SpawnEnemy(19511, BossNameId, 100, new Vector3(100, 100, 0), πf, actor =>
-            {
-                Kefka = actor;
-                actor.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
-                ready();
-            }, maxHp: BossMaxHp);
+            Kefka = SpawnEnemy(Npcs.凯夫卡, new Vector2(100, 100), πf);
+            Kefka.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
         }
 
         internal void StartKefkaCombat(int mainTank)
@@ -106,61 +97,28 @@ namespace Simulant.Content.U7b
             Kefka.SetPartyEnmity(Party.Count == 1 ? new[] { 100 } : enmity);
         }
 
-        internal SimActor[] ForsakenCasters { get; } = new SimActor[4];
+        internal SimActor[] ForsakenCasters { get; private set; }
 
         internal void StartForsakenCombat()
             => ForsakenCasters[0].SetPartyEnmity(100, 90, 30, 30, 50, 50, 50, 50);
 
-        internal void PrepareForsakenCasters(Action ready)
+        internal void PrepareForsakenCasters()
         {
+            var specs = new NetworkNpcSpawnSpec[4];
+            for (var i = 0; i < specs.Length; i++)
+            {
+                var caster = i == 0 ? Npcs.遗弃末世_本体 : Npcs.遗弃末世_分身;
+                specs[i] = caster.At(new Vector2(100, 100), πf);
+            }
+
+            ForsakenCasters = EntityManager.PrepareNpcs(specs);
             for (var i = 0; i < ForsakenCasters.Length; i++)
             {
-                var index = i;
-
-                EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
-                {
-                    BNpcBaseId = i == 0 ? 19506u : 19513u,
-                    BNpcNameId = 7131,
-                    ModelCharaId = (ushort)(i == 0 ? 4967 : 2137),
-                    LayoutId = i == 0 ? 0xBC1728u : 0xBC172Fu,
-                    Level = 100,
-                    Pos = new Vector3(100, 100, 0),
-                    Heading = πf,
-                    Targetable = i == 0,
-                }, actor =>
-                {
-                    ForsakenCasters[index] = actor;
-                    actor.Entity.Scale = 3.5f;
-
-                    if (index != 0)
-                        actor.Entity.DisableDraw();
-
-                    ready();
-                });
+                var actor = ForsakenCasters[i];
+                actor.Entity.Scale = Npcs.凯夫卡遗弃末世缩放;
+                if (i != 0)
+                    actor.Entity.DisableDraw();
             }
-        }
-
-        internal void CastKefka(ActionId action, float seconds)
-            => Kefka.Cast(action, target: Kefka, castTime: seconds, executeOnFinish: false, omenHeading: Kefka.Heading);
-
-        internal void PlayKefkaEffect(ActionId action, IEnumerable<SimActor> targets = null)
-            => Kefka.ExecuteActionEffect(action, Kefka, hitTargets: targets, packetTargetCapacity: targets == null ? 1 : 8);
-
-        internal void CastAt(int helper, ActionId action, Vector2 position, float heading, float seconds, Vector2? omenPosition = null)
-        {
-            var actor = PlaceHelper(helper, position, heading);
-            actor.Cast(action, target: actor, omenPosition: new Vector3(omenPosition ?? position, 0), omenHeading: heading,
-                castTime: seconds, executeOnFinish: false);
-        }
-
-        internal void Resolve(IEnumerable<SimMechanic> mechanics)
-            => Run(new MechanicGroup(mechanics) { Name = $"{DutyName} P5" });
-
-        // 播放凯夫卡的语音时同步写入对应的 NpcYell 日志。
-        internal void PlayKefkaVoice(ushort npcYell, uint voiceLine)
-        {
-            LogNpcYell(Kefka.Id, (ushort)BossNameId, npcYell);
-            Kefka.ActorControl(ActorControlCategory.PlayVoiceLine, voiceLine);
         }
     }
 }

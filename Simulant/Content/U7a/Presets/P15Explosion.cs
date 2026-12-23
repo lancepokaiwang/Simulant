@@ -4,7 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -198,7 +198,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     var tank = LockedCastTarget(_tankbusterTarget, TopEnmity);
                     // 仇恨列表已排除陣亡者；全員陣亡時沒有目標。
-                    if (!tank.IsActive || tank.Entity.HP == 0)
+                    if (!tank.IsActive || tank.Entity.Hp == 0)
                         return;
                     Boss.ExecuteActionEffect(ActionId.连锁爆印刻, tank, null, null, 1, 0.6f);
                     tank.SetStatus(StatusId.连锁爆印, (float)(BurnMarksAt - TankbusterCast), 0, Boss);
@@ -287,7 +287,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveTowers()
         {
-            var towers = new List<SimMechanic>();
+            var towers = new List<SimCheck>();
             for (var i = 0; i < 3; i++)
             {
                 var index = i;
@@ -296,7 +296,7 @@ namespace Simulant.Content.U7a.Presets
                 var name = $"{"北中南"[index]}塔（{count} 人）";
                 var expected = Enumerable.Range(0, 8).Where(slot => _tower[slot] == index).ToArray();
                 var snapshot = PartySnapshot.Capture(Scene.Party);
-                var tower = new AreaMechanic(name, ActionArea.Circle(TowerRadius), point)
+                var tower = new AreaCheck(name, ActionArea.Circle(TowerRadius), point)
                 {
                     LockedSnapshot = snapshot,
                     MinPlayers = count,

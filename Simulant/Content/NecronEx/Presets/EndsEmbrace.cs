@@ -2,7 +2,7 @@ using Simulant.Content.NecronEx.Data;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -96,7 +96,7 @@ namespace Simulant.Content.NecronEx.Presets
         private void ResolveDrops()
         {
             var snapshot = PartySnapshot.Capture(Arena.Party);
-            var circles = new List<SimMechanic>();
+            var circles = new List<SimCheck>();
             for (var slot = 0; slot < Arena.Party.Count; slot++)
             {
                 if (snapshot.IsDead(slot))
@@ -143,7 +143,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void ResolveLines()
         {
-            var lines = new List<SimMechanic>();
+            var lines = new List<SimCheck>();
             for (var i = 0; i < _hands.Length; i++)
             {
                 if (!_handPositions[i].HasValue)
@@ -153,7 +153,7 @@ namespace Simulant.Content.NecronEx.Presets
                 var hand = _hands[slot];
                 var heading = _headings[slot];
                 var name = $"觸手直線（{Roles[slot]} 放置的觸手）";
-                lines.Add(new AreaMechanic(name, Line, _handPositions[slot].Value)
+                lines.Add(new AreaCheck(name, Line, _handPositions[slot].Value)
                 {
                     Heading = heading,
                     MaxPlayers = 0,

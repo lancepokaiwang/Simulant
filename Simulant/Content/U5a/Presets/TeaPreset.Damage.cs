@@ -270,7 +270,7 @@ namespace Simulant.Content.U5a.Presets
         {
             if (Actor == null || !Actor.IsActive)
                 return;
-            var max = Actor.Entity.MaxHP;
+            var max = Actor.Entity.MaxHp;
             if (max < 2)
                 return;
             var shown = Math.Ceiling(Hp / _data.MaxHp * max);

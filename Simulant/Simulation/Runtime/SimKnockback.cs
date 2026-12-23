@@ -77,7 +77,7 @@ namespace Simulant.Simulation.Runtime
             SimTimeline.ValidateSeconds(suspendFor, nameof(suspendFor));
             var (distance, duration) = effect.GetMovement();
             // 已陣亡的角色不會被擊退（繁中服分支新增）。
-            var hits = hitActors.Where(actor => actor?.IsActive == true && actor != exclude && actor.Entity.HP != 0).Distinct()
+            var hits = hitActors.Where(actor => actor?.IsActive == true && actor != exclude && actor.Entity.Hp != 0).Distinct()
                 .Select(actor => (Actor: actor, KnockedBack: ignoreImmunity || !actor.IsKnockbackImmune)).ToArray();
 
             void Apply()

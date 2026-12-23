@@ -3,7 +3,7 @@ using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -25,7 +25,7 @@ namespace Simulant.Content.U5a.Presets
     internal sealed class TeaP2 : TeaPreset
     {
         /// <summary>輔助施法者的數量（見下方的分工）。全程串接時用最上層的數量。</summary>
-        internal const int HelperCount = 20;
+        internal new const int HelperCount = 20;
 
         public TeaP2() : base(HelperCount)
         {
@@ -1278,7 +1278,7 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
-        private void AfterStack(int holder, bool water, int[] expected, MechanicResult result, double nextUntil)
+        private void AfterStack(int holder, bool water, int[] expected, CheckResult result, double nextUntil)
         {
             var name = water ? "衝擊波" : "衝擊雷";
             var element = water ? "水" : "雷";
@@ -1650,7 +1650,7 @@ namespace Simulant.Content.U5a.Presets
                     continue;
                 var group = NorthGroup(north).Contains(marked) ? NorthGroup(north) : SouthGroup(south);
                 var helper = HelperEnumeration + i;
-                var mechanic = new AreaMechanic("計數", ActionArea.Circle(EnumerationRadius), marked)
+                var mechanic = new AreaCheck("計數", ActionArea.Circle(EnumerationRadius), marked)
                 {
                     RequiredPlayers = EnumerationPlayers,
                     FailureSeverity = MechanicFailureSeverity.Fatal,

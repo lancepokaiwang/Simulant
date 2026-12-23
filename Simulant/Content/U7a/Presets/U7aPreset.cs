@@ -6,7 +6,7 @@ using Simulant.Game.Data;
 using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using Simulant.SimReplay;
@@ -22,6 +22,9 @@ namespace Simulant.Content.U7a.Presets
     /// <summary>絕 光暗未來殲滅戰练习共用的小队、场景和判定演出；机制各自定义选项、解法与时间轴。</summary>
     internal abstract partial class U7aPreset : SimPresetBase<Scene>
     {
+        // 繁中服分支：零點由 BeginTimeline／EmbedInto 設定，Now 與 Move 一律以它計時，不跟著子時間軸。
+        private protected override bool ClockFollowsSubTimeline => false;
+
         public sealed override int TerritoryId => 1238;
         public sealed override int Level => 100;
         public override WaymarkLayout Waymarks => Scene.Waymarks;
@@ -378,10 +381,10 @@ namespace Simulant.Content.U7a.Presets
 
         /// <summary>隊員是否還活著（在場且血量不為零）。</summary>
         protected internal bool IsAlive(int slot)
-            => slot >= 0 && slot < Scene.Party.Count && Scene.Party[slot].IsActive && Scene.Party[slot].Entity.HP != 0;
+            => slot >= 0 && slot < Scene.Party.Count && Scene.Party[slot].IsActive && Scene.Party[slot].Entity.Hp != 0;
 
         /// <summary>目前還活著的隊員，用於全體攻擊的命中名單。</summary>
-        protected IEnumerable<SimActor> AliveParty => Scene.Party.Where(actor => actor.IsActive && actor.Entity.HP != 0);
+        protected IEnumerable<SimActor> AliveParty => Scene.Party.Where(actor => actor.IsActive && actor.Entity.Hp != 0);
 
         /// <summary>
         /// 點名在開場就隨機決定好；輪到這個機制時原定目標若已陣亡，從還活著、符合條件的人裡隨機改選一位。
@@ -420,7 +423,7 @@ namespace Simulant.Content.U7a.Presets
 
         protected void ClearStatus(int slot, StatusId status) => Scene.Party[slot].RemoveStatus(status);
 
-        protected void Icon(int slot, uint icon)
+        protected new void Icon(int slot, uint icon)
         {
             // 已陣亡的人不會被點名。
             if (IsAlive(slot))
@@ -472,9 +475,9 @@ namespace Simulant.Content.U7a.Presets
                 throw new AggregateException("清除小隊頭標失敗。", failures);
         }
 
-        protected internal AreaMechanic Avoid(string name, ActionId action, Vector2 center, int? helper = null, ActionArea? area = null, float heading = 0,
+        protected internal AreaCheck Avoid(string name, ActionId action, Vector2 center, int? helper = null, ActionArea? area = null, float heading = 0,
             MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal)
-            => new AreaMechanic(name, area ?? ActionArea.FromAction(action), center)
+            => new AreaCheck(name, area ?? ActionArea.FromAction(action), center)
             {
                 Heading = heading,
                 MaxPlayers = 0,
@@ -493,17 +496,17 @@ namespace Simulant.Content.U7a.Presets
 
         // 繁中服分支（2026-12-15，Task 5）：DarkWaterStack、Stack、WithStackEffects 加上 incomingSource（首領傷害的出招首領，見 IncomingHit 的 source）。
         // P4 有冰巫女與暗之巫女兩個首領，暗之巫女的招式要讀她身上的雪仇等；沒給時（其他階段）照舊用該階段的主要首領，行為不變。
-        protected AreaMechanic DarkWaterStack(string name, int target, IEnumerable<int> expected, SimActor incomingSource = null)
+        protected AreaCheck DarkWaterStack(string name, int target, IEnumerable<int> expected, SimActor incomingSource = null)
             => WithStackEffects(黑暗狂水.CreateStack(Scene, name, target, expected),
                 ActionId.黑暗狂水_分摊, target, expected, incomingSource);
 
-        protected internal AreaMechanic Stack(string name, int target, int minimum, IEnumerable<int> expected, ActionId action, SimActor incomingSource = null)
-            => WithStackEffects(new AreaMechanic(name, ActionArea.FromAction(action), centerSlot: target)
+        protected internal AreaCheck Stack(string name, int target, int minimum, IEnumerable<int> expected, ActionId action, SimActor incomingSource = null)
+            => WithStackEffects(new AreaCheck(name, ActionArea.FromAction(action), centerSlot: target)
             {
                 MinPlayers = minimum
             }, action, target, expected, incomingSource);
 
-        private AreaMechanic WithStackEffects(AreaMechanic stack, ActionId action, int target, IEnumerable<int> expected, SimActor incomingSource = null)
+        private AreaCheck WithStackEffects(AreaCheck stack, ActionId action, int target, IEnumerable<int> expected, SimActor incomingSource = null)
         {
             stack.FailureSeverity = MechanicFailureSeverity.Warning;
             stack.Visual = result =>
@@ -520,9 +523,9 @@ namespace Simulant.Content.U7a.Presets
             return ProtectCrystal(stack, target);
         }
 
-        protected internal AreaMechanic Spread(string name, int target, ActionId action = ActionId.暗炎喷发_结算, bool protectCrystal = true, ActionArea? area = null)
+        protected internal AreaCheck Spread(string name, int target, ActionId action = ActionId.暗炎喷发_结算, bool protectCrystal = true, ActionArea? area = null)
         {
-            var mechanic = new AreaMechanic(name, area ?? ActionArea.FromAction(action), centerSlot: target)
+            var mechanic = new AreaCheck(name, area ?? ActionArea.FromAction(action), centerSlot: target)
             {
                 MaxPlayers = 1,
                 Visual = result =>
@@ -537,11 +540,11 @@ namespace Simulant.Content.U7a.Presets
             return protectCrystal ? ProtectCrystal(mechanic, target) : mechanic;
         }
 
-        private int[] Responsible(MechanicResult result, IEnumerable<int> expected, int target)
+        private int[] Responsible(CheckResult result, IEnumerable<int> expected, int target)
             => target == Self || expected.Contains(Self) != result.Participants.Any(p => p.Slot == Self)
                 ? new[] { Self } : Array.Empty<int>();
 
-        protected AreaMechanic ProtectCrystal(AreaMechanic mechanic, int target)
+        protected AreaCheck ProtectCrystal(AreaCheck mechanic, int target)
             => Scene.Crystal?.Protect(mechanic, target, Self, Report) ?? mechanic;
 
         protected static bool FacingGaze(SimActor actor, Vector2 position, Vector2 source)
@@ -589,7 +592,7 @@ namespace Simulant.Content.U7a.Presets
             if (DeathOnFailure)
             {
                 // 碰到場外電網的人陣亡，模擬繼續；已陣亡的不重複處理。
-                var alive = outside.Where(slot => Scene.Party[slot].IsActive && Scene.Party[slot].Entity.HP != 0).ToArray();
+                var alive = outside.Where(slot => Scene.Party[slot].IsActive && Scene.Party[slot].Entity.Hp != 0).ToArray();
                 foreach (var slot in alive)
                     Report(MechanicError.Boundary("電網", slot));
                 Kill(alive);
@@ -613,7 +616,7 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         protected void ShowHeadMarker(SimActor target, uint lockonRow)
         {
-            if (target == null || !target.IsActive || target.Entity.HP == 0)
+            if (target == null || !target.IsActive || target.Entity.Hp == 0)
                 return;
             try
             {
@@ -638,7 +641,7 @@ namespace Simulant.Content.U7a.Presets
                 VfxManager.ShowLockOn(Scene.Party[slot].Address, "m0489trg_b0c");
         }
 
-        internal void Report(MechanicError error, MechanicResult result = null)
+        internal new void Report(MechanicError error, CheckResult result = null)
         {
             foreach (var slot in error.Offenders)
                 MarkOffender(slot);
@@ -658,7 +661,7 @@ namespace Simulant.Content.U7a.Presets
         /// 分攤類人數足夠但名單不符——只提示，不處罰；
         /// 單體類的非致命失誤——吃到的人附加傷害降低。
         /// </summary>
-        private void ApplyFailurePenalty(MechanicError error, MechanicResult result)
+        private void ApplyFailurePenalty(MechanicError error, CheckResult result)
         {
             // 規則本身在 Simulation/Mechanics/FailurePenalty.cs（有單元測試），這裡只負責執行。
             switch (FailurePenalty.Decide(result.Success, result.Skipped, result.FailureSeverity == MechanicFailureSeverity.Fatal,
@@ -674,7 +677,7 @@ namespace Simulant.Content.U7a.Presets
                 case PenaltyKind.DamageDown:
                     if (Boss != null)
                         ApplyDamageDown(result.Participants.Select(member => member.Slot)
-                            .Where(slot => Scene.Party[slot].IsActive && Scene.Party[slot].Entity.HP != 0), Boss);
+                            .Where(slot => Scene.Party[slot].IsActive && Scene.Party[slot].Entity.Hp != 0), Boss);
                     break;
             }
 
@@ -710,9 +713,9 @@ namespace Simulant.Content.U7a.Presets
                 if (slot < 0 || slot >= Scene.Party.Count)
                     continue;
                 var actor = Scene.Party[slot];
-                if (!actor.IsActive || actor.Entity.HP == 0)
+                if (!actor.IsActive || actor.Entity.Hp == 0)
                     continue;
-                actor.TakeDamage(actor.Entity.HP);
+                actor.TakeDamage(actor.Entity.Hp);
                 // 死亡會清掉身上的狀態（繁中服分支 2026-12-12，使用者說明）：被復活後不會留著傷害降低、易傷等。
                 try
                 {
@@ -730,13 +733,13 @@ namespace Simulant.Content.U7a.Presets
             }
 
             var root = _root ?? this;
-            if (root._wipeScheduled || Scene.Party.Any(actor => actor.IsActive && actor.Entity.HP != 0))
+            if (root._wipeScheduled || Scene.Party.Any(actor => actor.IsActive && actor.Entity.Hp != 0))
                 return;
             root._wipeScheduled = true;
             Scheduler.ScheduleAfter(1.5, () => throw new SimMechanicFailedException("全滅", "全員陣亡。"), "全員陣亡，結束模擬");
         }
 
-        protected void Complete()
+        protected new void Complete()
         {
             if (Embedded)
                 return;
@@ -776,7 +779,7 @@ namespace Simulant.Content.U7a.Presets
             boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
         }
 
-        internal void RefreshStatus(MechanicResult result, StatusId id, float duration, SimActor source, double delay = 0)
+        internal void RefreshStatus(CheckResult result, StatusId id, float duration, SimActor source, double delay = 0)
         {
             void Apply()
             {
@@ -796,11 +799,11 @@ namespace Simulant.Content.U7a.Presets
                 return;
 
             ClearStatus(slot, id);
-            Scene.Party[slot].SetStatus(id, duration, param, source);
+            Scene.Party[slot].SetStatus(id, duration, param, source ?? Scene.Party[slot]);
         }
 
         // 大爆炸、曝露光都是全場處罰。踩滿但帶易傷等其他錯誤仍交給原判定。
-        internal void ReportTowerFailure(MechanicError error, MechanicResult result, SimActor source)
+        internal void ReportTowerFailure(MechanicError error, CheckResult result, SimActor source)
         {
             if (!DeathOnFailure || !FruFailureRules.TowerExplodes(result.MinimumPlayers, result.Participants.Count))
             {
@@ -825,7 +828,7 @@ namespace Simulant.Content.U7a.Presets
         /// 他在讀條中陣亡時，改打結算當下仇恨最高、還活著的人（二仇）。原本結算時才重抓一仇，讀條中途挑釁會讓死刑打到挑釁的人。
         /// </summary>
         internal static SimActor LockedCastTarget(SimActor locked, Func<SimActor> currentTop)
-            => locked != null && locked.IsActive && locked.Entity.HP != 0 ? locked : currentTop();
+            => locked != null && locked.IsActive && locked.Entity.Hp != 0 ? locked : currentTop();
 
         /// <summary>
         /// P1 連鎖爆印銘刻讀條中換 T 的挑釁時間，以讀條開始為零點（繁中服分支，使用者要求 2026-12-14）。
@@ -845,7 +848,7 @@ namespace Simulant.Content.U7a.Presets
             for (var slot = 0; slot < 2 && slot < Scene.Party.Count; slot++)
             {
                 var tank = Scene.Party[slot];
-                if (ReferenceEquals(tank, castTarget) || !tank.IsActive || tank.Entity.HP == 0)
+                if (ReferenceEquals(tank, castTarget) || !tank.IsActive || tank.Entity.Hp == 0)
                     continue;
                 if (IsSimulated(slot))
                     Scene.EntityManager.UsePartyEnmityAction(tank, true, boss);
@@ -864,7 +867,7 @@ namespace Simulant.Content.U7a.Presets
             if (boss == null || !boss.IsActive || slot < 0 || slot >= Scene.Party.Count)
                 return;
             var tank = Scene.Party[slot];
-            if (!tank.IsActive || tank.Entity.HP == 0 || ReferenceEquals(boss.GetPartyEnmityOrder().FirstOrDefault(), tank))
+            if (!tank.IsActive || tank.Entity.Hp == 0 || ReferenceEquals(boss.GetPartyEnmityOrder().FirstOrDefault(), tank))
                 return;
             if (IsSimulated(slot))
             {
@@ -888,14 +891,14 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        internal AreaMechanic HitArea(string name, ActionArea area, Vector2 position, float heading, Action<MechanicResult> visual,
+        internal AreaCheck HitArea(string name, ActionArea area, Vector2 position, float heading, Action<CheckResult> visual,
             int[] expected, MechanicFailureSeverity severity = MechanicFailureSeverity.Warning)
-            => new AreaMechanic(name, area, position)
+            => new AreaCheck(name, area, position)
             {
                 Heading = heading,
                 RequiredPlayers = expected.Length,
                 FailureSeverity = severity,
-                Check = players => AreaMechanic.CheckPartyAssignment(players, expected),
+                Rule = players => AreaCheck.CheckPartyAssignment(players, expected),
                 Visual = visual,
                 Failed = result => Report(result.DescribeFailure(name, expected)
                     .WithAttribution(expected.Except(result.Participants.Select(p => p.Slot))

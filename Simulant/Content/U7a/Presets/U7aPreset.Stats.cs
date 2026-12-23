@@ -170,7 +170,7 @@ namespace Simulant.Content.U7a.Presets
                     _host.LogSim($"依輸出扣血：你身上已經有進食狀態，不另外顯示「{food.Name}」；傷害照選項的「{food.Name}」算。");
                     return;
                 }
-                self.SetStatus(status.Value.StatusId, FoodStatusSeconds, status.Value.Param);
+                self.SetStatus(status.Value.StatusId, FoodStatusSeconds, status.Value.Param, self);
                 _host.LogSim(FormattableString.Invariant($"依輸出扣血：顯示進食狀態「{food.Name}」（狀態 {status.Value.StatusId}，參數 {status.Value.Param}）。"));
             }
             catch (Exception error)

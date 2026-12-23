@@ -2,7 +2,7 @@ using Simulant.Content.NecronEx.Data;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -175,7 +175,7 @@ namespace Simulant.Content.NecronEx.Presets
 
         private void ResolveLines()
         {
-            var lines = new List<SimMechanic>();
+            var lines = new List<SimCheck>();
             for (var i = 0; i < _hands.Length; i++)
             {
                 var row = i;
@@ -183,7 +183,7 @@ namespace Simulant.Content.NecronEx.Presets
                 var origin = MementoMoriData.HandPosition(_eastFourLines, _oddRow, row);
                 var heading = Heading(MementoMoriData.FacesEast(_eastFourLines, _oddRow, row));
                 var name = $"第 {row + 1} 排觸手的直線";
-                lines.Add(new AreaMechanic(name, Line, origin)
+                lines.Add(new AreaCheck(name, Line, origin)
                 {
                     Heading = heading,
                     MaxPlayers = 0,
@@ -200,7 +200,7 @@ namespace Simulant.Content.NecronEx.Presets
         {
             Boss.ExecuteActionEffect(ActionId.黑暗一擊_讀條, Boss, null, null, 1, 0.6f);
             var snapshot = PartySnapshot.Capture(Arena.Party);
-            var circles = new List<SimMechanic>();
+            var circles = new List<SimCheck>();
             for (var slot = 0; slot < Arena.Party.Count; slot++)
             {
                 var circle = Spread("黑暗一擊（大圈分散）", ActionId.黑暗一擊_大圈, slot, MementoMoriData.SpreadRadius, slot);

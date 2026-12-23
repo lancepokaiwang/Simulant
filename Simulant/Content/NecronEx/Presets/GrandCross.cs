@@ -3,7 +3,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -59,7 +59,7 @@ namespace Simulant.Content.NecronEx.Presets
         private const int DonutHelper = 7;
         private const int SecondPuddleHelper = 8;
         private const int LaserHelper = 12;
-        private const int HelperCount = 13;
+        private new const int HelperCount = 13;
         private const double PollSeconds = 0.15;
         private const double OrbsLeaveAt = 36.0;
         private const double RestoreAt = 43.5;
@@ -295,7 +295,7 @@ namespace Simulant.Content.NecronEx.Presets
         private void ResolvePuddles(int index)
         {
             var positions = _puddles[index] ?? Array.Empty<Vector2>();
-            Run(positions.Select((position, i) => (SimMechanic)Avoid($"第 {index + 1} 批黃圈", ActionId.大十字_黃圈, position, PuddleHelper(index) + i,
+            Run(positions.Select((position, i) => (SimCheck)Avoid($"第 {index + 1} 批黃圈", ActionId.大十字_黃圈, position, PuddleHelper(index) + i,
                 ActionArea.Circle(GrandCrossData.PuddleRadius), severity: MechanicFailureSeverity.Warning)));
         }
 
@@ -317,7 +317,7 @@ namespace Simulant.Content.NecronEx.Presets
         {
             var supportsMarked = SupportsMarked(round);
             var snapshot = PartySnapshot.Capture(Arena.Party);
-            var mechanics = new List<SimMechanic>();
+            var mechanics = new List<SimCheck>();
             var marked = Group(supportsMarked).ToArray();
             for (var i = 0; i < marked.Length; i++)
             {
@@ -332,7 +332,7 @@ namespace Simulant.Content.NecronEx.Presets
                 var index = i;
                 var tower = towers[index];
                 var name = $"放電的塔 <{tower.X:0.#}, {tower.Y:0.#}>";
-                mechanics.Add(new AreaMechanic(name, ActionArea.Circle(GrandCrossData.TowerRadius), tower)
+                mechanics.Add(new AreaCheck(name, ActionArea.Circle(GrandCrossData.TowerRadius), tower)
                 {
                     LockedSnapshot = snapshot,
                     MinPlayers = 1,
@@ -357,12 +357,12 @@ namespace Simulant.Content.NecronEx.Presets
             // 實戰這一下全員都會被打到，傷害隨距離衰減（使用者說明）；演出照記錄檔由兩個施法者各打全員一次。
             // 模擬器不算傷害量，判定改成：離場地中線太近的人記一次警告。
             var band = ActionArea.Rectangle(100, GrandCrossData.CrossHalfWidth * 2);
-            var mechanics = new List<SimMechanic>();
+            var mechanics = new List<SimCheck>();
             for (var i = 0; i < GrandCrossData.CrossCasters.Length; i++)
             {
                 var index = i;
                 var name = index == 0 ? "最後的十字（縱向，離中線太近）" : "最後的十字（橫向，離中線太近）";
-                mechanics.Add(new AreaMechanic(name, band, GrandCrossData.CrossBandOrigins[index])
+                mechanics.Add(new AreaCheck(name, band, GrandCrossData.CrossBandOrigins[index])
                 {
                     Heading = GrandCrossData.CrossHeadings[index],
                     MaxPlayers = 0,

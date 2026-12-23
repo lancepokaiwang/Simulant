@@ -5,7 +5,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -27,7 +27,7 @@ namespace Simulant.Content.U5a.Presets
     internal sealed class TeaP1 : TeaPreset
     {
         /// <summary>輔助施法者的數量：鷹式破壞砲用 0、1 號，其餘預留給全程。</summary>
-        internal const int HelperCount = 8;
+        internal new const int HelperCount = 8;
 
         public TeaP1() : base(HelperCount)
         {
@@ -761,13 +761,13 @@ namespace Simulant.Content.U5a.Presets
                 hand.Entity.SetNetworkTarget(Scene.Party[2].Entity);
                 hand.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 if (Active(Liquid))
-                    hand.SetHp(Liquid.Entity.HP);
+                    hand.SetHp(Liquid.Entity.Hp);
                 Poll(0.5, () =>
                 {
                     // 手的血量跟著活水顯示（記錄檔兩隻一直打得差不多；依輸出扣血只算打在活水身上的傷害）。
                     if (_defeated || !Active(hand) || !Active(Liquid))
                         return false;
-                    hand.SetHp(Liquid.Entity.HP);
+                    hand.SetHp(Liquid.Entity.Hp);
                     return true;
                 }, "活水之手：血量");
             }
@@ -1312,7 +1312,7 @@ namespace Simulant.Content.U5a.Presets
         {
             var points = TeaP1Data.CannonPoints(_base, volley);
             var area = AreaOf(ActionId.鷹式破壞砲_4830, 0, null, ActionArea.Circle(TeaP1Data.CannonRadius));
-            Run(points.Select((point, index) => (SimMechanic)Avoid("鷹式破壞砲", ActionId.鷹式破壞砲_4830, point, index, area)).ToArray());
+            Run(points.Select((point, index) => (SimCheck)Avoid("鷹式破壞砲", ActionId.鷹式破壞砲_4830, point, index, area)).ToArray());
         }
 
         private Vector2? AlivePosition(int slot) => IsAlive(slot) ? Scene.Party[slot].JudgementPosition : (Vector2?)null;

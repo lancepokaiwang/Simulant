@@ -4,7 +4,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -360,11 +360,11 @@ namespace Simulant.Content.U7a.Presets
                 var snapshot = PartySnapshot.Capture(_scene.Party);
                 var vulnerable = snapshot.Members.Where(member => _preset.Now < _magicVulnerableUntil[member.Slot]).Select(member => member.Slot).ToArray();
                 var expected = TowerPair(wave);
-                var mechanic = new AreaMechanic(name, _towerArea, point)
+                var mechanic = new AreaCheck(name, _towerArea, point)
                 {
                     LockedSnapshot = snapshot,
                     MinPlayers = 2,
-                    Check = members => members.Any(member => vulnerable.Contains(member.Slot)) ? "有隊員在魔法受傷加重期間踩塔。" : null,
+                    Rule = members => members.Any(member => vulnerable.Contains(member.Slot)) ? "有隊員在魔法受傷加重期間踩塔。" : null,
                     Visual = result =>
                     {
                         var helper = _scene.Helpers[1];
@@ -436,13 +436,13 @@ namespace Simulant.Content.U7a.Presets
                 _scene.FacePandora((float)Center.HeadingTo(snapshot.Get(target).Position));
                 var facing = _scene.PandoraHeading;
                 var area = ActionArea.FromAction(action, coneAngleDegrees: 225);
-                var mechanic = new AreaMechanic(name, area, Center)
+                var mechanic = new AreaCheck(name, area, Center)
                 {
                     LockedSnapshot = snapshot,
                     Heading = CleaveHeading(facing, dark),
                     FailureSeverity = MechanicFailureSeverity.Warning,
                     MaxPlayers = 1,
-                    Check = _ => target == expected ? null : "本次扇形沒有由應有的坦克承傷，請檢查換仇時機。",
+                    Rule = _ => target == expected ? null : "本次扇形沒有由應有的坦克承傷，請檢查換仇時機。",
                     Visual = result =>
                     {
                         _scene.Pandora.ExecuteActionEffect(action, _scene.Pandora, facing, result.HitActors,
@@ -475,12 +475,12 @@ namespace Simulant.Content.U7a.Presets
                 var helper = _scene.PlaceHelper(0, Center, _openingHeading);
                 var area = ActionArea.FromAction(action);
                 var vulnerable = snapshot.Members.Where(member => _preset.Now < _magicVulnerableUntil[member.Slot]).Select(member => member.Slot).ToArray();
-                var mechanic = new AreaMechanic(name, area, snapshot.Get(actual).Position)
+                var mechanic = new AreaCheck(name, area, snapshot.Get(actual).Position)
                 {
                     LockedSnapshot = snapshot,
                     FailureSeverity = MechanicFailureSeverity.Warning,
                     MaxPlayers = 1,
-                    Check = members => actual != expected ? "坦克需要按亮翼引導最近或最遠連線。" :
+                    Rule = members => actual != expected ? "坦克需要按亮翼引導最近或最遠連線。" :
                         members.Any(member => vulnerable.Contains(member.Slot)) ? "有隊員帶著魔法受傷加重吃到連線死刑。" : null,
                     Visual = result =>
                     {
@@ -501,11 +501,11 @@ namespace Simulant.Content.U7a.Presets
                 _scene.Run(mechanic);
             }
 
-            private bool HitsPlannedPosition(MechanicResult result, ActionArea area, int wave, int target)
+            private bool HitsPlannedPosition(CheckResult result, ActionArea area, int wave, int target)
                 => result.Participants.Any(member => member.Slot != target && area.Contains(
                     (wave == 0 ? FirstPosition(member.Slot) : SecondPosition(member.Slot)).Pos, result.Center, result.Heading));
 
-            private void ApplyMagicVulnerability(MechanicResult result, float duration, SimActor source, double delay)
+            private void ApplyMagicVulnerability(CheckResult result, float duration, SimActor source, double delay)
             {
                 var until = _preset.Now + delay + duration;
                 foreach (var member in result.Participants)

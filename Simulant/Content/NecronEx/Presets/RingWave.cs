@@ -3,7 +3,7 @@ using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -165,7 +165,7 @@ namespace Simulant.Content.NecronEx.Presets
             var orb = _order[index];
             var actor = _orbs[index];
             var name = $"青藍環波第 {index + 1} 個月環（{Describe(orb)}）";
-            Run(new AreaMechanic(name, ActionArea.Donut(RingData.InnerRadius, RingData.OuterRadius), orb)
+            Run(new AreaCheck(name, ActionArea.Donut(RingData.InnerRadius, RingData.OuterRadius), orb)
             {
                 MaxPlayers = 0,
                 FailureSeverity = MechanicFailureSeverity.Warning,

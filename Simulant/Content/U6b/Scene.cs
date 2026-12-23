@@ -1,10 +1,10 @@
-﻿using Simulant.Core.Environment;
+﻿using Simulant.Content.U6b.EntityDefs;
+using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation;
 using System.Linq;
 using System.Numerics;
-using System;
 using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U6b
@@ -65,11 +65,7 @@ namespace Simulant.Content.U6b
         internal void StartOmegaCombat()
             => Omega.SetPartyEnmity(100, 90, 30, 30, 50, 50, 50, 50);
 
-        internal void PrepareOmega(Action ready)
-            => SpawnEnemy(15725, 12256, 90, new Vector3(100, 100, 0), πf, actor =>
-            {
-                Omega = actor;
-                ready();
-            });
+        internal void PrepareOmega()
+            => Omega = SpawnEnemy(Npcs.欧米茄, new Vector2(100, 100), πf);
     }
 }

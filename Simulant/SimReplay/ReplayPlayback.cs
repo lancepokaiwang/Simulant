@@ -1,7 +1,7 @@
 using Simulant.Core;
 using Simulant.Game.FFCS.Client.Game.Character;
 using Simulant.Simulation;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using System;
 using System.Collections.Generic;
@@ -22,12 +22,12 @@ namespace Simulant.SimReplay
     /// <summary>判定結果的簡寫，記錄與重播共用。</summary>
     internal static class ReplayOutcome
     {
-        internal static string Of(MechanicResult result)
+        internal static string Of(CheckResult result)
             => result.Skipped ? "skip"
                 : result.Success ? "ok"
                 : result.FailureSeverity == MechanicFailureSeverity.Fatal ? "fatal" : "warn";
 
-        internal static int[] Slots(MechanicResult result)
+        internal static int[] Slots(CheckResult result)
             => (result.Participants ?? Array.Empty<PartyMemberSnapshot>()).Select(member => member.Slot).ToArray();
     }
 
@@ -376,7 +376,7 @@ namespace Simulant.SimReplay
 
         /// <summary>重播中做了一次判定：和紀錄比對，不同時列為差異。</summary>
         /// <param name="segment">判定所屬的段落；最上層為 null。</param>
-        internal void OnJudgement(string name, MechanicResult result, SegmentStreams segment)
+        internal void OnJudgement(string name, CheckResult result, SegmentStreams segment)
         {
             if (result == null)
                 return;

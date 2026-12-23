@@ -186,7 +186,7 @@ namespace Simulant.Core
             if (!PluginReady || IsInitializing || Disposed || IsSwitchingTerritory)
                 throw new InvalidOperationException("請等待外掛連線遊戲並完成區域切換，再啟用防火牆。");
 
-            if (EntityProvider.GetMyself()?.HP == 0)
+            if (EntityProvider.GetMyself()?.Hp == 0)
                 throw new InvalidOperationException("角色已倒地，請復活後再啟用防火牆。");
 
             if (Configuration.DeveloperMode)
@@ -297,10 +297,10 @@ namespace Simulant.Core
                         if (player != null)
                         {
                             // 繁中服分支新增：模擬中的陣亡會把本機角色切到死亡模式。防火牆開啟時這個狀態只存在於本機，一併解除。
-                            if (FirewallEnabled && (player.HP == 0 || player.Mode == Simulant.Game.FFCS.Client.Game.Character.CharacterModes.Dead))
+                            if (FirewallEnabled && (player.Hp == 0 || player.Mode == Simulant.Game.FFCS.Client.Game.Character.CharacterModes.Dead))
                             {
-                                if (player.HP == 0)
-                                    player.SetNetworkVitals(player.MaxHP, checked((ushort)player.MaxMp));
+                                if (player.Hp == 0)
+                                    player.SetNetworkVitals(player.MaxHp, checked((ushort)player.MaxMp));
                                 player.ActorControl(ActorControlCategory.SetStatus,
                                     (uint)Simulant.Game.FFCS.Client.Game.Character.CharacterModes.Normal);
                             }
@@ -1007,6 +1007,15 @@ namespace Simulant.Core
                         {
                             GameInterop.Disconnect();
                             return false;
+                        }
+
+                        try
+                        {
+                            ReservedData.Register();
+                        }
+                        catch (Exception error)
+                        {
+                            LogWarning("副本 RSV 和 RSF 資料載入失敗，可在遊戲就緒後重試連線：" + error.Message);
                         }
 
                         EntitySpawner.ResumeWorld();

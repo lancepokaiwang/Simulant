@@ -3,7 +3,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -363,7 +363,7 @@ namespace Simulant.Content.U7a.Presets
             double kill = Math.Max(KillTime, 20);
             timeline.At(0, () =>
             {
-                var max = Boss.Entity.MaxHP;
+                var max = Boss.Entity.MaxHp;
                 if (max < 2)
                     return;
 
@@ -378,9 +378,9 @@ namespace Simulant.Content.U7a.Presets
                     var atLeave = (uint)Math.Max(1, max * (1 - BossLeavesAt / active));
                     samples = new[] { (0d, max), (BossLeavesAt, atLeave), (BossReturnsAt, atLeave), (kill, 1u) };
                 }
-                // 繁中服分支（重播跳轉）：接續時零點已經過去（可能是負數，SimHealthTrack 不收）；重播的首領血量照紀錄，不需要回放。
+                // 繁中服分支（重播跳轉）：接續時零點已經過去（可能是負數，SimHpTrack 不收）；重播的首領血量照紀錄，不需要回放。
                 if (!IsReplaySeek)
-                    new SimHealthTrack(samples).Play(Boss, Scheduler, Origin);
+                    new SimHpTrack(samples).Play(Boss, Scheduler, Origin);
             }, "開始播放首領血量");
 
             if (kill < P1Schedule.EnrageHitAt)

@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 
 namespace Simulant.Core.Logging
 {
@@ -50,7 +50,7 @@ namespace Simulant.Core.Logging
         /// 一次機制判定的結果。成功時只記名單；失敗時另外記下判定當下全員的座標，
         /// 事後不必重現就能看出是誰站錯。只用隊伍序號，不記角色名稱。
         /// </summary>
-        internal static string DescribeMechanic(string name, MechanicResult result)
+        internal static string DescribeMechanic(string name, CheckResult result)
         {
             if (result == null)
                 return "[判定] " + name + "：沒有結果";

@@ -1,7 +1,7 @@
 using Simulant.Content.U5a.Data;
 using Simulant.Core;
 using Simulant.Game;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using System;
 using System.Collections.Generic;
@@ -213,11 +213,11 @@ namespace Simulant.Content.U5a.Presets
         /// </summary>
         protected void RestoreBoss(SimActor boss)
         {
-            if (boss == null || !boss.IsActive || boss.Entity.HP != 0)
+            if (boss == null || !boss.IsActive || boss.Entity.Hp != 0)
                 return;
             try
             {
-                boss.Revive(Math.Max(1, boss.Entity.MaxHP));
+                boss.Revive(Math.Max(1, boss.Entity.MaxHp));
             }
             catch (Exception error) when (!(error is SimMechanicFailedException))
             {

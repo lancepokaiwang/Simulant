@@ -2,7 +2,7 @@ using Simulant.Content.U7a.Presets;
 using Simulant.Game.Data;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System.Linq;
@@ -48,7 +48,7 @@ namespace Simulant.Content.U7a.Abilities
                         preset.RefreshStatus(result, StatusId.魔法受伤加重, 1.956f, scene.Helpers[helper]);
                     }, assignment);
                     hit.LockedSnapshot = snapshot;
-                    return (SimMechanic)hit;
+                    return (SimCheck)hit;
                 });
                 scene.Run(mechanics);
             }, "放逐範圍判定");

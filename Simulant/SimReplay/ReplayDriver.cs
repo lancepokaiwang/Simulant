@@ -202,9 +202,9 @@ namespace Simulant.SimReplay
                     _sent[slot] = point.Value.Position;
                     if (!point.Value.Flag)
                         _run.ReplayRestoreDeath(slot);
-                    else if (point.Value.MaxHp != 0 && entity.MaxHP != 0)
-                        entity.SetNetworkVitals((uint)Math.Max(1, Math.Min(entity.MaxHP,
-                            Math.Ceiling((double)point.Value.Hp / point.Value.MaxHp * entity.MaxHP))));
+                    else if (point.Value.MaxHp != 0 && entity.MaxHp != 0)
+                        entity.SetNetworkVitals((uint)Math.Max(1, Math.Min(entity.MaxHp,
+                            Math.Ceiling((double)point.Value.Hp / point.Value.MaxHp * entity.MaxHp))));
                 }
                 catch (Exception error)
                 {
@@ -238,7 +238,7 @@ namespace Simulant.SimReplay
             {
                 var status = active.Event;
                 var target = Actor(status.Target);
-                if (target == null || target.Entity.HP == 0)
+                if (target == null || target.Entity.Hp == 0)
                     continue;
                 // 施加者已經不在場（例如上一個階段的首領）：當成自己身上的，效果（易傷、減傷）照樣保留。
                 var source = Actor(status.Source) ?? target;
@@ -293,7 +293,7 @@ namespace Simulant.SimReplay
         private void MoveMember(int slot, SimActor actor, double t)
         {
             var entity = actor.Entity;
-            if (entity.HP == 0)
+            if (entity.Hp == 0)
                 return;
 
             // 送的是「伺服器位置」，客戶端會平滑追上；往前看一格，畫面上的位置才會和紀錄同時。
@@ -337,7 +337,7 @@ namespace Simulant.SimReplay
                 return;
 
             var recordedAlive = point.Flag;
-            var liveAlive = actor.Entity.HP != 0;
+            var liveAlive = actor.Entity.Hp != 0;
             if (recordedAlive == liveAlive)
             {
                 _lifeSince[slot] = null;
@@ -387,12 +387,12 @@ namespace Simulant.SimReplay
             if (reference == null || !_playback.Track.TryEnemy(reference, t, out var point) || point.MaxHp == 0)
                 return;
 
-            var max = entity.MaxHP;
+            var max = entity.MaxHp;
             if (max != 0)
             {
                 var fraction = Math.Max(0, Math.Min(1, (double)point.Hp / point.MaxHp));
                 var hp = (uint)Math.Min(max, Math.Ceiling(fraction * max));
-                if (entity.HP != hp)
+                if (entity.Hp != hp)
                     entity.SetNetworkVitals(hp);
             }
 

@@ -1,7 +1,7 @@
 using Simulant.Content.U7a.Data;
 using Simulant.Content.U7a.Presets;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -52,7 +52,7 @@ namespace Simulant.Content.U7a.Abilities
         {
             var snapshot = PartySnapshot.Capture(_fight.Scene.Party);
             var origin = _origin();
-            var cones = new List<SimMechanic>();
+            var cones = new List<SimCheck>();
             for (var i = 0; i < 8; i++)
             {
                 var slot = i;
@@ -79,7 +79,7 @@ namespace Simulant.Content.U7a.Abilities
         internal void FollowUpCones(string name, int steps)
         {
             var origin = _origin();
-            var cones = new List<SimMechanic>();
+            var cones = new List<SimCheck>();
             for (var i = 0; i < 8; i++)
             {
                 if (!_active[i])
@@ -94,7 +94,7 @@ namespace Simulant.Content.U7a.Abilities
         /// <summary>與第二發同時結算的雙人分攤（點四名坦補或四名 DPS）或八人分散。</summary>
         internal void ResolveStackOrSpread(bool stack, bool stackOnSupports)
         {
-            var mechanics = new List<SimMechanic>();
+            var mechanics = new List<SimCheck>();
             if (stack)
             {
                 for (var i = 0; i < 4; i++)

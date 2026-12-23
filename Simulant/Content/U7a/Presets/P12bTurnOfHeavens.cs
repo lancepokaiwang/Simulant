@@ -5,7 +5,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -439,7 +439,7 @@ namespace Simulant.Content.U7a.Presets
                 .At(StacksAt + 2, Complete, "光輪召喚結束");
         }
 
-        private SimMechanic Line(string name, ActionId action, SimActor image, float width)
+        private SimCheck Line(string name, ActionId action, SimActor image, float width)
         {
             var heading = image.Heading;
             var line = Avoid(name, action, image.Pos, null, ActionArea.Rectangle(80, width), heading, MechanicFailureSeverity.Fatal);
@@ -460,7 +460,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveHalos()
         {
-            var halos = new List<SimMechanic>();
+            var halos = new List<SimCheck>();
             for (var i = 0; i < 8; i++)
             {
                 var large = Expands(i);
@@ -505,7 +505,7 @@ namespace Simulant.Content.U7a.Presets
 
         private void ResolveStacks()
         {
-            var stacks = new List<SimMechanic>();
+            var stacks = new List<SimCheck>();
             for (var i = 0; i < _tethered.Length; i++)
             {
                 var target = _tethered[i];

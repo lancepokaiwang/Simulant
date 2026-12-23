@@ -5,7 +5,7 @@ using Simulant.Core.Environment;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -511,7 +511,7 @@ namespace Simulant.Content.U7a.Presets
                     RefreshStatus(result, StatusId.魔法受伤加重, 1.956f, Scene.Helpers[ConeHelper + i]);
                 }, new[] { slot });
                 mechanic.LockedSnapshot = snapshot;
-                return (SimMechanic)mechanic;
+                return (SimCheck)mechanic;
             }));
         }
 
@@ -584,7 +584,7 @@ namespace Simulant.Content.U7a.Presets
                     _icePuddles.Add(this, 2 * wave + i, position, 6, PuddleSpawnAt(wave), PuddleFadeAt(wave), PuddleRemovalAt(wave));
                 }, group);
                 mechanic.LockedSnapshot = snapshot;
-                return (SimMechanic)mechanic;
+                return (SimCheck)mechanic;
             }));
         }
 
@@ -700,7 +700,7 @@ namespace Simulant.Content.U7a.Presets
             if (!IsSimulated(slot) || _sliding[slot])
                 return false;
             var actor = Scene.Party[slot];
-            return actor.IsActive && !actor.MovementLocked && actor.Entity.HP != 0;
+            return actor.IsActive && !actor.MovementLocked && actor.Entity.Hp != 0;
         }
 
         private void TryExtraSlide(double holdUntil, bool walkBack = false)
@@ -757,7 +757,7 @@ namespace Simulant.Content.U7a.Presets
             if (!IsSimulated(slot))
                 return;
             var actor = Scene.Party[slot];
-            if (!actor.IsActive || actor.Entity.HP == 0)
+            if (!actor.IsActive || actor.Entity.Hp == 0)
                 return;
             var melee = SimJobActions.For(actor.Job)?.Melee == true;
             if (melee && slot != _lateWalkBackSlot)

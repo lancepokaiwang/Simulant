@@ -6,7 +6,7 @@ using Simulant.Core.Logging;
 using Simulant.Game;
 using CharacterModes = Simulant.Game.FFCS.Client.Game.Character.CharacterModes;
 using Simulant.SimReplay;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -21,15 +21,6 @@ namespace Simulant.Simulation.Runtime
 {
     public sealed class SimSession : IDisposable
     {
-        private enum DirectorCommand : uint
-        {
-            FadeOut = 0x40000005,
-            Recommence = 0x40000006,
-            Reset = 0x4000000F,
-            Ready = 0x40000011,
-            ClearBattleTalk = 0x40000013
-        }
-
         private readonly PluginHost _host;
         private SimPresetBase _run;
         private readonly SimEntityManager _entityManager;
@@ -44,7 +35,6 @@ namespace Simulant.Simulation.Runtime
         private volatile bool _disposed;
         private bool _roundStarted;
         private int _stopping;
-        private uint _directorId;
         private long _wipeStartedAt;
 
         public int RandomSeed { get; }
@@ -192,6 +182,7 @@ namespace Simulant.Simulation.Runtime
                         ?? _host.Configuration.SimulatedParty.Copy();
                     // 繁中服分支（網路延遲）：開始時只決定一次，判定與重播標頭用同一個值；重播用紀錄裡的值。
                     _entityManager.SelfJudgementAdvance = _replay?.Latency ?? ChooseLatency(_host.Configuration);
+                    _entityManager.DirectorId = _host.ZoneService?.ContentDirectorId ?? 0;
                     _run.Prepare(_entityManager);
                     LogSessionParameters(world);
                     WriteRecordingHeader();
@@ -210,8 +201,6 @@ namespace Simulant.Simulation.Runtime
                         GameMarkers.PlaceWaymarks(waymarks);
                     }
 
-                    _scheduler.Schedule(0, _run.Start, "初始化模擬");
-                    _directorId = _host.ZoneService?.ContentDirectorId ?? 0;
                     _host.PlayerActions.BeginSimulation(_entityManager, checked((byte)_preset.Level));
                     _host.PlayerActions.ResetCooldowns();
                     _roundStarted = true;
@@ -223,7 +212,7 @@ namespace Simulant.Simulation.Runtime
                     // 繁中服分支（模擬重播）：重播驅動照紀錄移動八個位子、設定敵人血量、由替身做練習者當時的事。
                     if (_replay != null)
                         new ReplayDriver(_host, _replay, _scheduler, _run, _entityManager, ReachReplayEnd, () => Pause()).Begin();
-                    _scheduler.Start();
+                    _scheduler.Start(_run.Start);
                 }
                 catch (Exception error)
                 {
@@ -250,11 +239,11 @@ namespace Simulant.Simulation.Runtime
                     return;
 
                 var player = _host.EntityProvider.GetMyself();
-                if (player == null || !player.IsAlive || (player.HP != 0 && player.Mode != CharacterModes.Dead))
+                if (player == null || !player.IsAlive || (player.Hp != 0 && player.Mode != CharacterModes.Dead))
                     return;
 
-                if (player.HP == 0)
-                    player.SetNetworkVitals(player.MaxHP, checked((ushort)player.MaxMp));
+                if (player.Hp == 0)
+                    player.SetNetworkVitals(player.MaxHp, checked((ushort)player.MaxMp));
                 player.ActorControl(ActorControlCategory.SetStatus, (uint)CharacterModes.Normal);
                 player.ActorControl(ActorControlCategory.RaiseAnimation);
                 _host.LogSim("本機角色仍為倒地狀態，已恢復為可操作。");
@@ -632,10 +621,10 @@ namespace Simulant.Simulation.Runtime
         {
             Interrupt(cancelCasts: true);
             _wipeStartedAt = Stopwatch.GetTimestamp();
-            WriteDirectorLog(DirectorCommand.FadeOut);
+            _entityManager.LogDirector(DirectorCommand.FadeOut);
 
             WaitUntil(_wipeStartedAt, 100);
-            WriteDirectorLog(DirectorCommand.ClearBattleTalk);
+            _entityManager.LogDirector(DirectorCommand.ClearBattleTalk);
             ExceptionDispatchInfo cleanupError = null;
             try
             {
@@ -648,18 +637,15 @@ namespace Simulant.Simulation.Runtime
             }
 
             WaitUntil(_wipeStartedAt, 200);
-            WriteDirectorLog(DirectorCommand.Reset);
+            _entityManager.LogDirector(DirectorCommand.Reset);
             WaitUntil(_wipeStartedAt, 300);
-            WriteDirectorLog(DirectorCommand.Ready);
+            _entityManager.LogDirector(DirectorCommand.Ready);
             WaitUntil(_wipeStartedAt, 400);
-            WriteDirectorLog(DirectorCommand.Recommence);
+            _entityManager.LogDirector(DirectorCommand.Recommence);
             _host.PlayerActions.ResetCooldowns();
 
             cleanupError?.Throw();
         }
-
-        private void WriteDirectorLog(DirectorCommand command)
-            => _entityManager.CombatLog.Director(_directorId, (uint)command, 0, 0, 0, 0);
 
         private static void WaitUntil(long timestamp, int offsetMilliseconds = 0)
         {

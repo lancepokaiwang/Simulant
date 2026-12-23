@@ -1,5 +1,5 @@
 using Simulant.Content.U7a.Presets;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -31,7 +31,7 @@ namespace Simulant.Content.U7a.Abilities
             {
                 var mark = fight.Spread("連鎖爆印", slot, ActionId.爆印, protectCrystal: false);
                 mark.LockedSnapshot = snapshot;
-                return (SimMechanic)mark;
+                return (SimCheck)mark;
             }));
         }
     }

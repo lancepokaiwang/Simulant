@@ -3,7 +3,7 @@ using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -17,6 +17,9 @@ namespace Simulant.Content.U5a.Presets
     [PhaseSelectionOrder(4)]
     internal sealed class P4神圣大审判 : SimPresetBase<Scene>
     {
+        // 繁中服分支：沿用 BuildTimeline 開場，以自己的零點計時。
+        private protected override bool ClockFollowsSubTimeline => false;
+
         protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
 
         public override int TerritoryId => 887;
@@ -146,7 +149,7 @@ namespace Simulant.Content.U5a.Presets
             var area = ActionArea.FromAction(ActionId.神圣大审判_结算);
 
             // 同一快照判定整组圆形；先播放全部爆炸，再汇总一次提示，避免重叠圆重复报错。
-            Scene.Run(new MechanicGroup(casters.Select(actor => new AreaMechanic(name, area, actor.Pos)
+            Scene.Run(new CheckGroup(casters.Select(actor => new AreaCheck(name, area, actor.Pos)
             {
                 MaxPlayers = 0,
                 FailureSeverity = MechanicFailureSeverity.Warning,

@@ -2,7 +2,7 @@ using Simulant.Content.NecronEx.Data;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -91,7 +91,7 @@ namespace Simulant.Content.NecronEx.Presets
                 .At(1.5, () => MoveAll(slot => Spot(WaitLayout?.Invoke(slot, _eastSafe) ?? ColdGripData.WaitPosition(slot, _eastSafe), ColdGripData.SpotRadius),
                     WingsAt - 1, WingsAt + 0.1, urgent: true), "在中間靠安全側的位置躲兩翼")
                 .At(ColdGripData.CastEffectAt, () => Boss.ExecuteActionEffect(action, Boss, null, null, 1, 0.6f), "暗黑死腕讀條結算")
-                .At(WingsAt, () => Run(new SimMechanic[]
+                .At(WingsAt, () => Run(new SimCheck[]
                 {
                     Avoid("暗黑死腕西翼", ActionId.暗黑死腕_兩翼, ColdGripData.WestWing, WestWingHelper, Strip(ColdGripData.WingWidth),
                         severity: MechanicFailureSeverity.Warning),

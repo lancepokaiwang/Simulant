@@ -3,7 +3,7 @@ using Simulant.Content.U7a.Data;
 using Simulant.Core;
 using Simulant.Game;
 using Simulant.Simulation.Geometry;
-using Simulant.Simulation.Mechanics;
+using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
@@ -361,7 +361,7 @@ namespace Simulant.Content.U7a.Presets
                 }, group.Contains(member.Slot) ? new[] { member.Slot } : Array.Empty<int>());
                 cone.Exclude = Scene.Party[target];
                 cone.LockedSnapshot = snapshot;
-                return (SimMechanic)cone;
+                return (SimCheck)cone;
             }));
         }
     }

@@ -89,7 +89,7 @@ namespace Simulant.Content.U5a
                 BNpcBaseId = baseId,
                 BNpcNameId = nameId,
                 Level = 80,
-                MaxHealthPoints = maxHp,
+                MaxHp = maxHp,
                 Pos = Data.TeaP4Data.ActorPosition(baseId, parked ? ParkedPosition : position, ParkedPosition),
                 Heading = heading,
                 Targetable = !parked,
@@ -116,7 +116,7 @@ namespace Simulant.Content.U5a
                 EnemyListVisibility = visibleInEnemyList,
             };
             if (maxHp.HasValue)
-                spec.MaxHealthPoints = maxHp.Value;
+                spec.MaxHp = maxHp.Value;
             EntityManager.SpawnNetworkBNpc(spec, ready);
         }
 
@@ -139,7 +139,7 @@ namespace Simulant.Content.U5a
         /// <summary>以某位隊員為目標的技能演出（由輔助施法者放）。已陣亡的人不會是目標。</summary>
         internal void TargetEffect(ActionId action, int target, System.Collections.Generic.IEnumerable<SimActor> hitTargets = null, int helper = -1)
         {
-            if (target < 0 || target >= Party.Count || !Party[target].IsActive || Party[target].Entity.HP == 0)
+            if (target < 0 || target >= Party.Count || !Party[target].IsActive || Party[target].Entity.Hp == 0)
                 return;
             PlaceHelper(helper < 0 ? target : helper, Party[target].Pos).ExecuteActionEffect(action, Party[target], hitTargets: hitTargets);
         }
