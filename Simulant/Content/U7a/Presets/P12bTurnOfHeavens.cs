@@ -232,8 +232,6 @@ namespace Simulant.Content.U7a.Presets
             return new SimTimeline()
                 .At(0, () =>
                 {
-                    if (Embedded)
-                        ShowImages(true);
                     // 繁中服分支（2026-12-15，讀條後的停頓）：讀條後分身本人出招〔FF Logs：讀條條結束後 0.27 秒〕，見 CastFromWithSelfEffect。
                     CastFromWithSelfEffect(_images[0], castAction, ConeCastDuration);
                 }, "分身暴風破讀條")
@@ -260,28 +258,34 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>串接執行時，前一段機制還沒結束，隊友延後這麼多秒才去引導位。</summary>
         internal double EmbedDelay;
 
-        internal void ShowImages(bool show)
+        private void EnterImage(int index)
         {
-            for (var i = 0; i < _images.Length; i++)
-            {
-                var image = _images[i];
-                if (show)
-                {
-                    var position = Center + ImagePositions[i];
-                    image.ActorSetPos(new Vector3(position, 0), i == 0 ? 0 : (float)position.HeadingTo(Center));
-                    image.EnableDraw();
-                }
-                else
-                {
-                    image.Entity.DisableDraw();
-                    image.ActorSetPos(new Vector3(Center + new Vector2(0, -300), 0), 0);
-                }
-            }
+            var image = _images[index];
+            var position = Center + ImagePositions[index];
+            image.ActorSetPos(new Vector3(position, 0), index == 0 ? 0 : (float)position.HeadingTo(Center));
+            image.EnableDraw();
+            Play(image, TransitionData.AppearTimeline);
+        }
+
+        private void HideImage(int index)
+        {
+            var image = _images[index];
+            image.Entity.DisableDraw();
+            image.ActorSetPos(new Vector3(Center + new Vector2(0, -300), 0), 0);
         }
 
         internal void HideEverything()
         {
-            ShowImages(false);
+            for (var i = 0; i < _images.Length; i++)
+                HideImage(i);
+            ShowHalos(false);
+        }
+
+        /// <summary>本體重新出現時收場。連線的兩個分身在 0.43 秒後才退場〔記錄檔〕，留給自己的節點處理（繁中服分支，2026-12-23）。</summary>
+        internal void HideBeforeBossReturns()
+        {
+            foreach (var i in new[] { 0, 1, 2, 5 })
+                HideImage(i);
             ShowHalos(false);
         }
 
@@ -331,8 +335,8 @@ namespace Simulant.Content.U7a.Presets
                 var index = i;
                 var position = Center + ImagePositions[index];
                 var heading = index == 0 ? 0 : (float)position.HeadingTo(Center);
-                // 串接執行時分身要到這段機制才出現，先生成在場外遠處。
-                Scene.SpawnMechanicActor(17820, 9708, 3021, 0xA55BF5, Embedded ? Center + new Vector2(0, -300) : position, heading, actor =>
+                // 分身各自到時間才進場（EnterImage），先生成在場外遠處；單獨練習也一樣（繁中服分支，2026-12-23）。
+                Scene.SpawnMechanicActor(17820, 9708, 3021, 0xA55BF5, Center + new Vector2(0, -300), heading, actor =>
                 {
                     _images[index] = actor;
                     actorReady();
@@ -354,9 +358,24 @@ namespace Simulant.Content.U7a.Presets
             }, "絕命戰士本體退場，讀條的分身進敵對列表");
             foreach (var time in new[] { -3.9, -2.0, -0.1 })
                 ScheduleAtOrNow(time, () => ShowHalos(false), "光輪召喚前隱藏光輪");
+            // 場中的分身在讀條前就出現，零點之前的節點不能排進時間軸。
+            ScheduleAtOrNow(TurnOfHeavensData.ImageTimes[0].EnterAt, () => EnterImage(0), "場中的分身進場");
         }
 
-        protected override SimTimeline BuildExercise() => BuildCones().At(T, BuildTurnOfHeavens());
+        protected override SimTimeline BuildExercise()
+        {
+            var timeline = BuildCones();
+            for (var i = 0; i < _images.Length; i++)
+            {
+                var index = i;
+                var times = TurnOfHeavensData.ImageTimes[index];
+                if (times.EnterAt >= 0)
+                    timeline.At(times.EnterAt, () => EnterImage(index), "分身進場");
+                timeline.At(times.LeaveAt, () => Play(_images[index], TransitionData.LeaveTimeline), "分身退場");
+                timeline.At(times.LeaveAt + TurnOfHeavensData.ImageLeaveSeconds, () => HideImage(index), "分身停到場外");
+            }
+            return timeline.At(T, BuildTurnOfHeavens());
+        }
 
         private SimTimeline BuildTurnOfHeavens()
         {

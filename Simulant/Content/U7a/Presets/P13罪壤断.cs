@@ -217,7 +217,7 @@ namespace Simulant.Content.U7a.Presets
 
                 var target = _targets[wave];
                 actor.TetherTo(Scene.Party[target], _fire[wave] ? 249u : 287u);
-                // 繁中服移植新增：被連線的人在小隊列表上顯示點名狀態，命中時移除。狀態編號是推測的。
+                // 繁中服移植新增：被連線的人在小隊列表上顯示點名狀態，命中時移除。狀態編號已由使用者的 ACT 記錄檔確認（2026-12-23）。
                 Scene.Party[target].SetStatus(StatusId.连线点名, 14, 0, actor);
                 var side = wave % 2;
                 MoveInLine(target, side, wave / 2, at + 3, side == 0 ? 13.4 : 16.5);

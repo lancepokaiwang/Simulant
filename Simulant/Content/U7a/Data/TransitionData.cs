@@ -20,8 +20,28 @@ namespace Simulant.Content.U7a.Data
         /// <summary>冰巫女本人放絕對零度（0x9D20，結束動作 mon_sp004），同一刻無法選中。〔FF Logs〕9 場中位數 9.974（9.957～9.989）。</summary>
         internal const double AbsoluteZeroResolveAt = 9.97;
 
-        /// <summary>冰封（FreezeAt）後幾秒蓋婭出現。〔推論〕在臺詞「琳！」之前；FF Logs 第一次記到她是 33.6 秒的連線。</summary>
-        internal const double GaiaAppearsAfterFreeze = 2.5;
+        /// <summary>
+        /// 蓋婭開始顯示、姿態 4；同一刻冰巫女換成姿態 7（繁中服分支，2026-12-23）。
+        /// 〔記錄檔〕使用者的 ACT 記錄檔兩場都在絕對零度讀條後 12.57 秒（原本推論冰封後 2.5 秒）。
+        /// </summary>
+        internal const double GaiaAppearsAt = 12.57;
+        internal const uint GaiaAppearModelState = 4, ShivaFrozenModelState = 7;
+
+        /// <summary>
+        /// 蓋婭連線後的施法動作：33.76 秒播 7654（mon_sp/d1041/mon_sp001，蓋婭專用），34.70 秒換成姿態 5，
+        /// 放碎冰擊前（72.86 秒，和出招同一刻，這裡排在出招前一點）收回。〔記錄檔〕
+        /// </summary>
+        internal const double GaiaTetherPoseAt = 33.76, GaiaHoldPoseAt = 34.70, GaiaReleasePoseAt = 72.80;
+        internal const uint GaiaTetherTimeline = 7654, GaiaHoldModelState = 5;
+
+        /// <summary>
+        /// 絕對零度到永久冰晶的臺詞（17、18 號是琳，19 號起是蓋婭）。〔記錄檔〕秒數從絕對零度讀條算起；16 號在讀條前。
+        /// </summary>
+        internal const double UsurperTakesLightLineAt = -1.6;
+        internal static readonly (double At, uint Index)[] AbsoluteZeroLines =
+        {
+            (5.95, 17), (12.84, 18), (17.55, 19), (21.56, 20), (26.30, 21), (33.67, 22)
+        };
 
         /// <summary>蓋婭對永久冰晶連線（112）。〔FF Logs〕9 場中位數 33.646（33.624～33.708）。</summary>
         internal const double GaiaTetherAt = 33.65;
@@ -39,10 +59,11 @@ namespace Simulant.Content.U7a.Data
         internal const uint GaiaTether = 112, IceTether = 8, DarkCrystalTether = 37;
 
         /// <summary>
-        /// 冰巫女身上的狀態 2056（沒有名稱、永久，作用不明）〔FF Logs 9 場〕：絕對零度開始後 26.11 秒（26.09～26.15）加上，
-        /// 碎冰擊命中永久冰晶時解除。〔遊戲資料〕沒有特效欄位；照實戰送出，看得出效果再補說明。
+        /// 冰巫女身上的狀態 2056（沒有名稱、永久）：絕對零度開始後 26.11 秒加上〔FF Logs 9 場、記錄檔〕，永久冰晶破碎時解除。
+        /// 〔記錄檔〕參數 0xAB，同一刻場中的冰塊（場效 0x18）出現，所以是冰封的外觀。
         /// </summary>
         internal const ushort ShivaFrozenStatus = 2056;
+        internal const byte ShivaFrozenStatusParam = 0xAB;
         internal const double ShivaFrozenStatusAt = 26.11;
 
         /// <summary>
@@ -52,7 +73,7 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>
         /// 蓋婭用槌子敲碎永久冰晶、裂出小水晶〔使用者說明〕：水晶出現（CrystalsAppearAt）前幾秒播碎冰擊的動作，不扣血。
-        /// 〔推論〕和臺詞 21 號「哈——！」同一刻；FF Logs 31～33 秒沒有蓋婭的招式紀錄，所以只是演出。
+        /// 〔推論〕FF Logs 與使用者的 ACT 記錄檔在 31～33 秒都沒有蓋婭的招式，所以只是演出。
         /// </summary>
         internal const double GaiaCracksIceBeforeCrystals = 1.0;
 
@@ -63,39 +84,53 @@ namespace Simulant.Content.U7a.Data
         internal const uint GaiaIcecrusherVoice = 8205558;
 
         /// <summary>
-        /// 使用者回報（2026-12-15）：蓋婭放完碎冰擊應該一直跪著，模擬裡跪下後下一秒就自己站起來。
-        /// 碎冰擊的結束動作（ActionTimeline 3205，mon_sp/[SKL_ID]/mon_sp005）播完就回到站姿，所以出招後把模型狀態設成單膝跪地：
-        /// 〔遊戲資料〕ModelState 1 → ActionTimeline 936（event_base/event_base_knee_suffering，常駐、循環）。
-        /// 做法同原作者凍結幻影姿勢（Scene.SpawnCrystal：先播動作，再 SetModelState）；用哪個跪姿是〔推論〕，待實測。
+        /// 使用者回報（2026-12-15）：蓋婭放完碎冰擊應該一直跪著。
+        /// 繁中服分支（2026-12-23）：〔記錄檔〕永久冰晶破碎時（74.96 秒）她換成姿態 0x21（ActionTimeline 6849，idle_sp/idle_sp_7，
+        /// 每個模型自己的特殊待機），一直維持到變身。原本用通用的單膝跪地（姿態 1）是推論。
         /// </summary>
-        internal const uint GaiaKneelModelState = 1;
+        internal const uint GaiaKneelModelState = 0x21;
 
-        /// <summary>出招後幾秒設跪姿〔推論〕：使用者說跪下後約一秒站起來；原作者凍結幻影是在動作開始後 1.084 秒。</summary>
-        internal const double GaiaKneelAfterStrike = 1.0;
+        /// <summary>
+        /// 希瓦·米特隆舉起手〔使用者說明：舉手對蓋婭施放紫色光束〕：永久冰晶破碎時換成姿態 0x1F（idle_sp/idle_sp_5），
+        /// 75.10 秒播 3239（mon_sp/[SKL_ID]/mon_sp039），融合前 0.07 秒收回。〔記錄檔〕（繁中服分支，2026-12-23）
+        /// </summary>
+        internal const double UsurperRaisesHandAt = 75.10, UsurperLowersHandAt = -0.07;
+        internal const uint UsurperRaiseTimeline = 3239, UsurperRaisedModelState = 0x1F;
+
+        /// <summary>融合在絕對零度開始讀條後幾秒〔FF Logs、記錄檔〕；碎冰（場效 0x19）在融合前幾秒收起〔記錄檔：絕對零度後 81.04 秒〕。</summary>
+        internal const double JunctionAfterAbsoluteZero = 88.24, IceShardsClearBeforeJunction = 7.20;
 
         // ── P2→P3（零點＝融合的全體傷害，P3 完整的 0 秒）──
 
         /// <summary>
-        /// 希瓦·米特隆對蓋婭施法用的詠唱動作〔使用者說明：舉手對蓋亞施放紫色光束〕。
-        /// 融合（40226）本身沒有詠唱動作〔遊戲資料〕，借鏡中奇遇（40179）的讀條：詠唱動作是 battle/mon_sp_a_start〔遊戲資料〕，
-        /// 是否是舉手的樣子是〔推論〕，待實測。
+        /// 蓋婭變成暗之巫女（繁中服分支，2026-12-23，使用者要求還原動畫）。零點＝融合。
+        /// 〔記錄檔〕兩場都是：暗之巫女在 −2.4 秒開始顯示，蓋婭在 12.6 秒隱去，相隔 15.0 秒。
+        /// 〔遊戲資料〕蓋婭專用的隱去動作 mon_sp/d1041/hide/mon_sp002（4574）與暗之巫女專用的現身動作 mon_sp/d1049/show/mon_sp003（4563）
+        /// 長度都剛好是 450 格＝15.0 秒：蓋婭身上從第 110 格起有特效，兩個模型在第 330～360 格交接（約融合後 8.6～9.6 秒）。
+        /// 記錄檔沒有記到播放這兩個動作的封包，「同時播這一對」是由長度與顯示、隱去的時間推得〔推論〕。
+        /// 原本（2026-12-15）是希瓦讀條加光束、3 秒後直接換成暗之巫女，記錄檔裡沒有那個讀條和連線，已刪除。
         /// </summary>
-        internal const uint JunctionCastAction = 40179;
-
-        /// <summary>光束：連線 1＝chn_dark001f〔遊戲資料〕；顏色是否是紫色是〔推論〕，待實測。</summary>
-        internal const uint JunctionTether = 1;
-
-        /// <summary>希瓦·米特隆對蓋婭施法的讀條秒數〔推論〕，讀完時蓋婭變成暗之巫女。</summary>
-        internal const float JunctionCastSeconds = 3;
+        internal const double TransformAt = -2.42, TransformSeconds = 15.0;
+        internal const uint GaiaTransformTimeline = 4574, OracleTransformTimeline = 4563;
 
         /// <summary>
-        /// 蓋婭變成暗之巫女（暗之巫女在蓋婭的位置出現、不可選中）〔推論〕：臺詞 25 號「你是……米特隆？！啊、啊——！」（1 秒）之後。
-        /// 〔FF Logs〕暗之巫女 14.26 秒才可以選中；在那之前看得到與否沒有紀錄。
+        /// 暗之巫女在變身開始前先在場外顯示（讓客戶端載入模型），開始播現身動作（一開始是透明的）後 OracleMoveDelay 秒才移到蓋婭的位置，
+        /// 避免看到兩個人重疊。〔自訂〕
         /// </summary>
-        internal const double GaiaBecomesOracleAt = 3.0;
+        internal const double OracleLoadAt = -3.0, OracleMoveDelay = 0.1;
 
-        /// <summary>希瓦·米特隆離場（播 LeaveTimeline，LeaveDespawnDelay 秒後回收）〔推論〕。FF Logs 在 P3 沒有她的任何紀錄。</summary>
-        internal const double UsurperLeavesAt = 4.0;
+        /// <summary>變身的演出結束、蓋婭回收。〔記錄檔〕12.58～12.60 秒隱去。</summary>
+        internal const double GaiaBecomesOracleAt = TransformAt + TransformSeconds;
+
+        /// <summary>希瓦·米特隆離場：12.05 秒播 4581（mon_sp/[SKL_ID]/hide/mon_sp009），13.76 秒隱去後回收。〔記錄檔〕</summary>
+        internal const double UsurperLeavesAt = 12.05, UsurperGoneAt = 13.76;
+        internal const uint UsurperLeaveTimeline = 4581;
+
+        /// <summary>
+        /// P3 的地板在融合後幾秒才換（場效 0x17、0x28、0x29），和暗之巫女可以選中同一刻。〔記錄檔〕14.22～14.24。
+        /// 天氣跟著地板一起換、音樂在融合時換，沒有資料〔推論〕。
+        /// </summary>
+        internal const double P3FloorAt = 14.22;
 
         // ── P3→P4 ──
 

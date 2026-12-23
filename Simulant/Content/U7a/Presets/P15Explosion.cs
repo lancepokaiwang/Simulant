@@ -204,6 +204,10 @@ namespace Simulant.Content.U7a.Presets
                     tank.SetStatus(StatusId.连锁爆印, (float)(BurnMarksAt - TankbusterCast), 0, Boss);
                     // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。
                     IncomingHit(ActionId.连锁爆印刻, new[] { tank });
+                    // 繁中服分支（2026-12-23）：〔記錄檔〕命中後附加物理易傷，14 秒內再被機制打到就會陣亡。
+                    var tankSlot = Scene.Party.IndexOf(tank);
+                    Scheduler.ScheduleAfter(CyclonicBreakData.TankbusterVulnerabilityDelay,
+                        () => RefreshStatus(tankSlot, StatusId.物理受伤加重, CyclonicBreakData.TankbusterVulnerabilitySeconds, Boss), "死刑的物理易傷");
                 }, "連鎖爆印銘刻結算")
                 // 繁中服分支（使用者要求 2026-12-14）：讀條中另一位坦克挑釁；首領照目前的跟隨方式轉向（塔出現時才鎖定朝北）。
                 .At(PowderMarkSwapDelay, () =>

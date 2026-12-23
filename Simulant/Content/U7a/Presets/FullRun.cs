@@ -445,7 +445,13 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-15）：P4→P5 的演出要用到希瓦·米特隆與暗之巫女，換階段時先不回收（見 PlayP4ToP5）。
             var usurper = index == 3 ? Scene.Shiva : null;
             var oracle = index == 3 ? Scene.Oracle : null;
+            // 繁中服分支（2026-12-23）：〔記錄檔〕永久冰晶的碎冰在融合前 7.2 秒才收，不跟著 P2 收尾。
+            if (index == 1)
+                Scene.KeepIceShards = true;
             StopParts();
+            if (index == 1)
+                Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, originAt - TransitionData.IceShardsClearBeforeJunction),
+                    Scene.ClearIceShards, "碎冰收起");
             Scene.SetCombatTarget(null);
             // 繁中服分支（2026-12-15，使用者回報）：P2→P3 希瓦留在場中，P3 開頭對蓋婭施法、把她變成暗之巫女（P3 完整）。
             if (index == 1)
@@ -484,7 +490,8 @@ namespace Simulant.Content.U7a.Presets
         // 在 PlayP4ToP5 排（P4ToP5Lines，秒數見 TransitionData 的 Line 開頭常數，〔推論〕）。
         private static readonly (int Next, double After, uint Index, uint Speaker)[] TransitionLines =
         {
-            (1, 0.5, 23, GaiaName), (1, 4.0, 24, UsurperName),
+            // 繁中服分支（2026-12-23）：〔記錄檔〕23、24 號在絕對零度讀條後 78.18、84.20 秒，換階段（EndPhase）是 77.68 秒。
+            (1, 0.5, 23, GaiaName), (1, 6.52, 24, UsurperName),
             (3, 2.0, 54, UsurperName)
         };
 
@@ -1061,6 +1068,13 @@ namespace Simulant.Content.U7a.Presets
                     // 繁中服分支（2026-12-15）：場地已在轉場時換好（P4→P5 潘多拉出現）就只換音樂，不重播場地效果。
                     if (ReferenceEquals(_environment, phase.Phase) && _environmentWorld == _host.WorldGeneration)
                         SwitchMusic(phase.Phase);
+                    // 繁中服分支（2026-12-23）：〔記錄檔〕P3 的地板到暗之巫女可以選中時才換，零點只換音樂。
+                    else if (index == 1)
+                    {
+                        SwitchMusic(phase.Phase);
+                        Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, phase.Origin + TransitionData.P3FloorAt),
+                            () => SwitchEnvironment(phase.Phase, music: false), "換成 P3 的地板");
+                    }
                     else
                         SwitchEnvironment(phase.Phase);
                     var message = $"【全程】進入 {name}。";
@@ -1183,6 +1197,7 @@ namespace Simulant.Content.U7a.Presets
                 StopParts();
                 // 繁中服分支（2026-12-15）：首領傷害只在最上層關一次（各階段串接時的 OnStop 不關，見 StopIncomingOnEnd）；重複呼叫安全。
                 StopIncoming();
+                Scene.ClearIceShards();
                 // 場地效果由模擬工作階段還原成開始時的階段（P1，轉場測試是上一個階段）；天氣與音樂在這裡還原。
                 if (_environmentWorld == _host.WorldGeneration && !ReferenceEquals(_environment, _startEnvironment))
                 {

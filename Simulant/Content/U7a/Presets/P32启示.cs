@@ -265,7 +265,7 @@ namespace Simulant.Content.U7a.Presets
             for (var group = 0; group < 2; group++)
             {
                 var target = Target(round, group);
-                mechanics.Add(DarkWaterStack($"第{round + 1}輪{Roles[target]}的黑暗狂水", target, Group(group)));
+                mechanics.Add(DarkWaterStack($"第{round + 1}輪{Roles[target]}的黑暗狂水", target, Group(group), resolvesOnDead: true));
             }
             var water = new CheckGroup(mechanics);
             if (round == 2)

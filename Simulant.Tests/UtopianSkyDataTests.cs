@@ -12,7 +12,11 @@ namespace Simulant.Tests
         public void Values_match_the_tested_data()
         {
             Assert.Equal(4f, UtopianSkyData.CastDuration);
-            Assert.Equal(5.0, UtopianSkyData.ImagesAppearAt, 10);
+            // 使用者的 ACT 記錄檔（2026-12-23）：出現 7.10、隱去 12.29。
+            Assert.Equal(7.10, UtopianSkyData.ImagesAppearAt, 10);
+            Assert.Equal(12.29, UtopianSkyData.ImagesLeaveAt, 10);
+            Assert.True(UtopianSkyData.ArmsRaisedAt < UtopianSkyData.ImagesLeaveAt);
+            Assert.True(UtopianSkyData.ImagesLeaveAt + UtopianSkyData.ImageLeaveSeconds < UtopianSkyData.LinesAt);
             Assert.Equal(9.2, UtopianSkyData.ArmsRaisedAt, 10);
             Assert.Equal(9.4, UtopianSkyData.BurnMarkAt, 10);
             Assert.Equal(18.3, UtopianSkyData.LinesAt, 10);

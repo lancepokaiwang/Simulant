@@ -11,5 +11,11 @@ namespace Simulant.Content.U7a.Data
 
         /// <summary>黑色光環（0x9D62）的標記。〔FF Logs〕</summary>
         internal const uint BlackHalo = 259;
+
+        /// <summary>
+        /// 神聖射線的標記：掛在希瓦身上、指向被瞄準的人（27 行的對象是希瓦，參數是被瞄準的人）。
+        /// 〔記錄檔〕使用者的 ACT 記錄檔三場（繁中服分支，2026-12-23）。
+        /// </summary>
+        internal const uint HolyRay = 0x20D;
     }
 }

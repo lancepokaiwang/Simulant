@@ -496,9 +496,14 @@ namespace Simulant.Content.U7a.Presets
 
         // 繁中服分支（2026-12-15，Task 5）：DarkWaterStack、Stack、WithStackEffects 加上 incomingSource（首領傷害的出招首領，見 IncomingHit 的 source）。
         // P4 有冰巫女與暗之巫女兩個首領，暗之巫女的招式要讀她身上的雪仇等；沒給時（其他階段）照舊用該階段的主要首領，行為不變。
-        protected AreaCheck DarkWaterStack(string name, int target, IEnumerable<int> expected, SimActor incomingSource = null)
-            => WithStackEffects(黑暗狂水.CreateStack(Scene, name, target, expected),
-                ActionId.黑暗狂水_分摊, target, expected, incomingSource);
+        // 繁中服分支（2026-12-23，使用者決定只改 P3）：resolvesOnDead＝被點名的人陣亡後，水照樣在他倒下的位置結算。
+        // 〔記錄檔〕使用者的 ACT 記錄檔：忍者陣亡 0.6 秒後他的水照樣結算，只打到旁邊的騎士。其他階段沒有證據，照舊不發生。
+        protected AreaCheck DarkWaterStack(string name, int target, IEnumerable<int> expected, SimActor incomingSource = null, bool resolvesOnDead = false)
+        {
+            var stack = 黑暗狂水.CreateStack(Scene, name, target, expected);
+            stack.ResolvesOnDeadCenter = resolvesOnDead;
+            return WithStackEffects(stack, ActionId.黑暗狂水_分摊, target, expected, incomingSource);
+        }
 
         protected internal AreaCheck Stack(string name, int target, int minimum, IEnumerable<int> expected, ActionId action, SimActor incomingSource = null)
             => WithStackEffects(new AreaCheck(name, ActionArea.FromAction(action), centerSlot: target)
@@ -511,7 +516,11 @@ namespace Simulant.Content.U7a.Presets
             stack.FailureSeverity = MechanicFailureSeverity.Warning;
             stack.Visual = result =>
             {
-                Scene.TargetEffect(action, target, result.HitActors);
+                // 陣亡的人不能當招式的目標，改在他倒下的位置播（只有 ResolvesOnDeadCenter 的分攤會走到這裡）。
+                if (IsAlive(target))
+                    Scene.TargetEffect(action, target, result.HitActors);
+                else
+                    Scene.GroundEffect(target, action, result.Center, result.HitActors);
                 // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事；資料裡沒有的招式（其他階段）不做事。
                 IncomingHit(action, result.HitActors, incomingSource);
                 // 其他分攤在啟用失誤致死時由 Report 統一附加刻印。

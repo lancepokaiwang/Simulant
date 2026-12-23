@@ -311,10 +311,11 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(time, () => AttackTopEnmity(ActionId.AA_P1), "絕命戰士普攻");
             _opening.EmbedInto(timeline, this, OpeningCastAt, 0.5);
             _utopianSky.EmbedInto(timeline, this, UtopianSkyAt, 4);
-            _turnOfHeavens.EmbedInto(timeline, this, ImageCyclonicAt, 0.5);
+            // 繁中服分支（2026-12-23）：場中的分身在讀條前 1.12 秒進場，所以提前 1.2 秒（原本 0.5）。
+            _turnOfHeavens.EmbedInto(timeline, this, ImageCyclonicAt, 1.2);
             timeline.At(BossReturnsAt, () =>
             {
-                _turnOfHeavens.HideEverything();
+                _turnOfHeavens.HideBeforeBossReturns();
                 Play(Boss, 7747);
                 Boss.SetTargetable(true);
                 Scene.EntityManager.SetEnemyListVisibility(Boss, true);

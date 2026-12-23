@@ -766,15 +766,36 @@ namespace Simulant.Content.U7a.Presets
                 Move(slot, RayGatherArea(Center, Scene.Shiva.Entity.HitboxRadius), 55.8, 58.2, urgent: true);
         }
 
+        // 神聖射線瞄準的人（繁中服分支，2026-12-23）。
+        private int _rayTarget;
+
+        /// <summary>
+        /// 〔記錄檔〕使用者的 ACT 記錄檔三場裡，神聖射線瞄準的是忍者、白魔法師、學者，結算時希瓦正好面向他們，所以不是固定瞄準 MT。
+        /// 從存活的人裡隨機挑是〔推論〕（三場不足以看出規則）。
+        /// 用獨立的亂數串流，不碰段落亂數，舊的重播後面的抽籤才不會跟著變。
+        /// </summary>
+        private void MarkRayTarget()
+        {
+            var alive = Enumerable.Range(0, Scene.Party.Count).Where(IsAlive).ToArray();
+            if (alive.Length == 0)
+                return;
+            var random = Segment != null
+                ? new Random(SegmentSeeds.Derive(RandomSource.SessionSeed, Segment.Key, Segment.Occurrence, SegmentSeeds.HolyRayStream))
+                : new Random();
+            _rayTarget = alive[random.Next(alive.Length)];
+            Scene.Shiva.ActorControl(ActorControlCategory.TargetIcon, HeadMarkerData.HolyRay, Scene.Party[_rayTarget].Id);
+        }
+
         private void AddRay(SimTimeline timeline)
         {
+            timeline.At(52.32, MarkRayTarget, "神聖射線標記目標");
             timeline.At(52.409, () => CastFrom(Scene.Shiva, ActionId.神圣射线_读条, 4.7f), "神聖射線讀條");
             timeline.At(57.368, () => Scene.Shiva.ExecuteActionEffect(ActionId.神圣射线_读条, Scene.Shiva, null, null, 1, 0.4f), "神聖射線讀條結算");
             timeline.At(57.942, () =>
             {
                 // 射线特效跟随本体模型。结算前同步转向，判定使用同一朝向。
-                // 繁中服分支新增：原作者固定瞄準 MT；MT 已陣亡時改瞄準仇恨最高、還活著的人（改選規則是推測）。
-                var rayTarget = IsAlive(0) ? Scene.Party[0]
+                // 繁中服分支：原作者固定瞄準 MT，2026-12-23 改成標記的人（MarkRayTarget）；他已陣亡時改瞄準仇恨最高、還活著的人（改選規則是推測）。
+                var rayTarget = IsAlive(_rayTarget) ? Scene.Party[_rayTarget]
                     : Scene.Shiva.GetPartyEnmityOrder().FirstOrDefault() ?? Scene.Party[0];
                 _rayHeading = (float)Center.HeadingTo(rayTarget.JudgementPosition);
                 Scene.Shiva.ActorMove(Scene.Shiva.Pos3D, _rayHeading, 90);

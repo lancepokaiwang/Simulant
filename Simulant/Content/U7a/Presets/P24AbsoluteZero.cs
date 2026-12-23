@@ -49,7 +49,7 @@ namespace Simulant.Content.U7a.Presets
             "遠程在斜點引導暗水晶的扇形，D3 西北、H2 東北、H1 西南、D4 東南，站在自己的暗水晶外側，讓扇形朝場外。\n\n" +
             "只判定你自己：踩到圓圈、出血區域，被別人的扇形打到，或你引導的扇形打到光水晶或其他人時提示。\n\n" +
             "演出：冰巫女（琳）冰封後被凍在場中的永久冰晶裡、不會動；蓋婭在場中往南 10 米出現，先用槌子敲出光水晶與暗水晶，連線永久冰晶，最後用碎冰擊打碎它，冰巫女留在場上。" +
-            "時間、位置、連線照 FF Logs；蓋婭出現的方式、第一次敲冰的時機和冰巫女被凍住的樣子是推論。";
+            "時間、位置、連線、姿態照 FF Logs 與使用者的 ACT 記錄檔；蓋婭出現的方式是推論，第一次敲冰是依使用者說明加的演出。";
 
         // 繁中服分支（2026-12-16，使用者要求）：單獨練習也可以勾選「依輸出扣血」（見檔頭）。
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), FoodOption() };
@@ -61,7 +61,7 @@ namespace Simulant.Content.U7a.Presets
         private const ushort DarkCrystalModel = 4354;
         private const uint IceVeilBase = 17829, IceVeilName = 9358;
         private const ushort IceVeilModel = 476;
-        private const uint AbsoluteZero = 0x9D20, AbsoluteZeroHit = 0x9D8D, SwellingFrost = 0x9D21;
+        private const uint AbsoluteZero = 0x9D20, AbsoluteZeroHit = 0x9D8D, AbsoluteZeroWipe = 0x9D8E, SwellingFrost = 0x9D21;
         private const uint HiemalStormVisual = 0x9D3F, HiemalStorm = 0x9D40, HiemalRay = 0x9D41;
         private const uint SinboundBlizzardVisual = 0x9D42, SinboundBlizzard = 0x9D46, EndlessIceAge = 0x9D43;
         private const uint RayTether = 84;
@@ -93,6 +93,7 @@ namespace Simulant.Content.U7a.Presets
         private static readonly double[] StormCastsAt = { 42.85, 46.15, 49.50, 52.76, 56.05, 59.35 };
         // 連線攻擊的命中時間（那一場只有三次，之後被連線的光水晶就倒了）。
         private static readonly double[] RayHitsAt = { 52.93, 54.99, 57.04 };
+        private const double RayTethersAt = 47.84;
         // 〔自訂〕出血區域持續多久沒有資料（從連線命中算起）。
         private const double VoidzoneSeconds = 8;
         // 〔BossMod〕出血區域在連線命中後約 0.7 秒出現。
@@ -111,13 +112,17 @@ namespace Simulant.Content.U7a.Presets
         // （P2 零點起算、依先後，由 tools/fflogs/gen_fru_damage.py 產生；最後一個等於 RecordLastDeathAt）。
         // 紀錄沒有哪一顆在哪個方位，所以日誌依倒下的先後對照。換成本預設的時間用 LightCrystal.LogAbsoluteZeroAt（179.16，控制者裁定 2026-12-14），
         // 不用下面的 LogAbsoluteZeroAt（179.35 是 LightCrystalDiesAt 那一場的值）。
-        // 暗水晶停止、蓋婭放碎冰擊 72.84～72.92；永久冰晶消失 76.98。
+        // 暗水晶停止、蓋婭放碎冰擊 72.84～72.92；永久冰晶的死亡事件 76.98（實際破碎見 IceVeilBreaksAt）。
         private const double GaiaAt = 72.84;
         // 〔FF Logs〕九場紀錄：碎冰擊在讀條 2.00～2.05 秒後命中永久冰晶，未減傷的傷害都是 1,256,902（血量上限 2,513,805 的 50%）；
         // 永久冰晶剩不到 50% 時剛好打倒，否則由隊伍在無盡冰河讀完前補完（兩場是這樣）。
         private const double GaiaHitAt = GaiaAt + 2;
         private const double GaiaHitShare = 0.5;
-        internal const double IceVeilBreaksAt = 76.98;
+        // 繁中服分支（2026-12-23）：〔記錄檔〕永久冰晶的血量在 74.96 秒歸零、場效 75.01 秒破碎（使用者的 ACT 記錄檔）；
+        // 原本的 76.98 是死亡事件，和光水晶一樣晚約 2 秒（LightCrystalData.LogDeathLag）。
+        internal const double IceVeilBreaksAt = 74.96;
+        // 本段結束的時間不變（P2 完整與全程換階段用）。
+        internal const double PhaseEndsAt = 77.48;
         // 凍結 13.71 到 29.62。
         private const double FrozenSeconds = 15.91;
 
@@ -165,11 +170,16 @@ namespace Simulant.Content.U7a.Presets
         private static readonly int[] NoTargets = new int[0];
         private static readonly double[] NoRates = new double[0];
         private bool _crystalsActive;
-        private bool _floorFrozen;
+        private bool _iceBlockShown, _iceBroken, _breakIceOnZero;
         private int _voidzoneCount;
         private bool _voidzoneObjectFailed;
 
         protected override double OpeningLeadIn => 3;
+
+        /// <summary>
+        /// 冰巫女沒打到 20% 以下時的滅團原因（繁中服分支，2026-12-23）。由 P2 完整在絕對零度讀完那一刻設定；沒有設定時照常只是全體傷害。
+        /// </summary>
+        internal string WipeReason { get; set; }
 
         // 輔助施法者：0–3 扇形、4–7 圓圈、8–11 連線攻擊。
         public P24绝对零度() : base(12, LightCrystalName)
@@ -220,6 +230,10 @@ namespace Simulant.Content.U7a.Presets
             if (!Embedded)
                 ScheduleAtOrNow(-2, () => AttackTopEnmity(ActionId.AA_P2), "冰巫女普攻");
             ScheduleAtOrNow(-3, () => MoveAll(PreKnockbackSpot, 0.5, KnockbackAt - 0.2), "擊退前各自站在自己的方位");
+            // 〔記錄檔〕16 號在讀條前 1.6 秒，零點之前的節點不能排進時間軸。重播從這一段之後接續時不補。
+            if (SeekCut <= 0)
+                ScheduleAtOrNow(TransitionData.UsurperTakesLightLineAt,
+                    () => Scene.ShowDialogue(Self, 16, UsurperName), "臺詞：絕對零度前：那就利用你體內的光之力吧");
         }
 
         // ── 站位 ──
@@ -295,18 +309,29 @@ namespace Simulant.Content.U7a.Presets
                 .At(RaidwideAt, () =>
                 {
                     var helper = Scene.PlaceHelper(0, Center);
+                    // 繁中服分支（2026-12-23）：〔記錄檔〕冰巫女沒打到 20% 以下時，這一下改成 40334（0x9D8E），全員當場倒下。
+                    // 判定在讀完那一刻（P2 完整的 CheckAbsoluteZeroHp），陣亡在這裡。
+                    if (WipeReason != null)
+                    {
+                        helper.ExecuteActionEffect(AbsoluteZeroWipe, helper, null, AliveParty, 8, 2.1f);
+                        EnrageWipe("絕對零度", WipeReason);
+                        return;
+                    }
                     helper.ExecuteActionEffect(AbsoluteZeroHit, helper, null, AliveParty, 8, 2.1f);
                     // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。0x9D8D＝40333。
                     IncomingHit(AbsoluteZeroHit, "絕對零度", AliveParty);
                 }, "絕對零度全體傷害")
                 .At(KnockbackAt, SwellingFrostKnockback, "擊退並凍結")
-                .At(FreezeAt, FreezeArena, "冰巫女被冰封，場地結冰")
-                .At(FreezeAt + TransitionData.GaiaAppearsAfterFreeze, GaiaAppears, "蓋婭出現（推論）")
+                .At(TransitionData.GaiaAppearsAt, GaiaAppears, "冰巫女換姿態，蓋婭出現")
+                .At(FreezeAt, FreezeArena, "全員凍結，冰巫女停在場中")
                 .At(TransitionData.GaiaTetherAt, () => TetherIfActive(Scene.Gaia, _iceVeil, TransitionData.GaiaTether), "蓋婭連線永久冰晶")
+                .At(TransitionData.GaiaTetherPoseAt, () => PlayIfActive(Scene.Gaia, TransitionData.GaiaTetherTimeline), "蓋婭施法的動作")
+                .At(TransitionData.GaiaHoldPoseAt, () => Pose(Scene.Gaia, TransitionData.GaiaHoldModelState), "蓋婭維持施法姿態")
+                .At(TransitionData.GaiaReleasePoseAt, () => Pose(Scene.Gaia, 0), "蓋婭收起施法姿態")
                 .At(TransitionData.CrystalTethersAt, TetherCrystalsToIceVeil, "光水晶與暗水晶連線永久冰晶")
                 // 〔FF Logs 9 場〕冰巫女身上的狀態 2056（作用不明），碎冰擊命中時解除（GaiaHitsIceVeil）。
-                .At(TransitionData.ShivaFrozenStatusAt, () => Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0, 0, Scene.Shiva),
-                    "冰巫女加上狀態 2056")
+                // 繁中服分支（2026-12-23）：〔記錄檔〕參數是 0xAB（原本送 0），場中的冰塊（場效 0x18）也在這一刻出現。
+                .At(TransitionData.ShivaFrozenStatusAt, ShowIceBlock, "冰巫女被冰封，場中出現冰塊")
                 .At(FreezeAt + FrozenSeconds, () => MoveAll(slot => Spot(DutyPoint(slot, IsCardinal(slot) ? -12 : 0), 0.3f),
                     CrystalsAt - 1, 200), "解凍後到水晶階段的站位")
                 .At(CrystalsAppearAt - TransitionData.GaiaCracksIceBeforeCrystals, GaiaCracksIce, "蓋婭敲碎永久冰晶（推論，只是演出）")
@@ -317,18 +342,19 @@ namespace Simulant.Content.U7a.Presets
                 .At(GaiaAt, GaiaStrikes, "蓋婭的碎冰擊，暗水晶停止")
                 .At(GaiaHitAt, GaiaHitsIceVeil, "碎冰擊命中永久冰晶（血量上限的 50%）")
                 .At(EnrageCastAt + EnrageCastSeconds, CheckIceVeilEnrage, "無盡冰河讀完")
-                .At(IceVeilBreaksAt, BreakIceVeil, "永久冰晶被擊碎")
-                .At(IceVeilBreaksAt + 0.5, Complete, "永久冰晶階段結束");
+                .At(IceVeilBreaksAt, BreakIceVeilWhenDown, "永久冰晶被擊碎")
+                .At(TransitionData.UsurperRaisesHandAt, UsurperRaisesHand, "希瓦·米特隆舉起手")
+                .At(PhaseEndsAt, Complete, "永久冰晶階段結束");
 
             // 臺詞：灰機 wiki〈絕 光暗未來殲滅戰〉的副本台詞（2026-12-13 使用者提供）。誰說、在哪個機制說取自 wiki；
-            // wiki 沒寫觸發條件的句子只知道順序，秒數是〔推論〕。23、24 號在 P2→P3 轉場（FullRun.TransitionLines）。
-            InferredLine(timeline, 0, 16, UsurperName, "絕對零度讀條：那就利用你體內的光之力吧");
-            InferredLine(timeline, 3.5, 17, RyneName, "絕對零度讀條：不行……不會讓你得逞的");
-            InferredLine(timeline, FreezeAt, 18, RyneName, "永久冰晶：啊——");
-            InferredLine(timeline, FreezeAt + 3, 19, GaiaName, "永久冰晶：琳！");
-            InferredLine(timeline, FreezeAt + 6, 20, GaiaName, "永久冰晶：她的靈魂會承受不住");
-            InferredLine(timeline, CrystalsAppearAt - 1, 21, GaiaName, "永久冰晶：哈——");
-            InferredLine(timeline, CrystalsAppearAt + 1.5, 22, GaiaName, "永久冰晶：延遲詠唱！");
+            // 23、24 號在 P2→P3 轉場（FullRun.TransitionLines）。
+            // 繁中服分支（2026-12-23）：秒數改照使用者的 ACT 記錄檔（33 行 80000027），原本都是〔推論〕。16 號見 BeforeMainTimeline。
+            foreach (var line in TransitionData.AbsoluteZeroLines)
+            {
+                var spoken = line;
+                timeline.At(spoken.At, () => Scene.ShowDialogue(Self, spoken.Index, spoken.Index <= 18 ? RyneName : GaiaName),
+                    $"臺詞：永久冰晶 {spoken.Index} 號");
+            }
 
             foreach (var at in ConeCastsAt)
             {
@@ -376,19 +402,38 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-15）：冰巫女不再隱藏，留在場中被冰封〔推論：琳在冰裡〕。
             FreezeShiva();
             Scene.SetCombatTarget(null);
-            // 場地效果的編號與數值取自原作者的 Scene.P25 與「P2-1 鑽石星塵」。
-            Scene.PlayMapEffect(0x17, 0x20, 16);
-            Scene.PlayMapEffect(0x18, 0x2, 1);
-            _floorFrozen = true;
+            // 繁中服分支（2026-12-23）：〔記錄檔〕這一段地板（場效 0x17）沒有換成結冰，場中的冰塊（0x18）到 26.12 秒才出現（ShowIceBlock）。
             _iceVeil.ActorSetPos(new Vector3(Center, 0), 0);
+        }
+
+        /// <summary>〔記錄檔〕26.12 秒：冰巫女加上狀態 2056（參數 0xAB），同一刻場中出現冰塊（場效 0x18）。</summary>
+        private void ShowIceBlock()
+        {
+            if (Scene.Shiva != null && Scene.Shiva.IsActive)
+                Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0, TransitionData.ShivaFrozenStatusParam, Scene.Shiva);
+            Scene.PlayMapEffect(0x18, 0x2, 1);
+            _iceBlockShown = true;
+        }
+
+        private static void Pose(SimActor actor, uint modelState)
+        {
+            if (actor != null && actor.IsActive)
+                actor.ActorControl(ActorControlCategory.SetModelState, modelState);
+        }
+
+        private static void PlayIfActive(SimActor actor, uint timeline)
+        {
+            if (actor != null && actor.IsActive)
+                Play(actor, timeline);
         }
 
         // ── 轉場演出：冰巫女與蓋婭（繁中服分支，2026-12-15）──
 
         /// <summary>
         /// 使用者回報（2026-12-15）：希瓦應該被大冰塊凍住、不會動。冰巫女移到永久冰晶正中、面朝南邊的蓋婭（TransitionData.ShivaFrozenHeading），
-        /// 不再跟隨或轉向一仇，加上和隊員相同的「凍結」（1150，常駐）〔推論：遊戲資料裡凍結和石化一樣是鎖住行動的狀態，看起來是否停住待實測〕。
-        /// 永久冰晶被擊碎時解凍（BreakIceVeil）。
+        /// 不再跟隨或轉向一仇。
+        /// 繁中服分支（2026-12-23）：原本另外加「凍結」（1150）讓她停住，〔記錄檔〕實戰她身上沒有這個狀態，
+        /// 是 12.57 秒換成姿態 7、26.12 秒加上狀態 2056，已照實戰改。
         /// </summary>
         private void FreezeShiva()
         {
@@ -398,7 +443,6 @@ namespace Simulant.Content.U7a.Presets
             HoldBoss(shiva);
             shiva.StopMoving();
             shiva.ActorSetPos(new Vector3(Center, 0), TransitionData.ShivaFrozenHeading);
-            shiva.SetStatus(Frozen, 0, 0, shiva);
         }
 
         /// <summary>
@@ -411,16 +455,15 @@ namespace Simulant.Content.U7a.Presets
             if (gaia == null || !gaia.IsActive || _iceVeil == null || !_iceVeil.IsActive)
                 return;
             gaia.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
-            KneelGaiaAfterStrike();
         }
 
-        /// <summary>使用者回報（2026-12-15）：蓋婭出招後應該一直跪著（見 TransitionData.GaiaKneelModelState，跪姿與時機是推論）。</summary>
-        private void KneelGaiaAfterStrike()
-            => Scheduler.ScheduleAfter(TransitionData.GaiaKneelAfterStrike, Scene.KneelGaia, "蓋婭跪著（推論）");
-
-        /// <summary>蓋婭在場中往南 10 米面北出現〔FF Logs：碎冰擊時的位置〕，播放 7747（warp/warp_end）〔推論〕。</summary>
+        /// <summary>
+        /// 蓋婭在場中往南 10 米面北出現〔FF Logs：碎冰擊時的位置〕，播放 7747（warp/warp_end）〔推論〕。
+        /// 繁中服分支（2026-12-23）：時間與姿態照〔記錄檔〕（她開始顯示、姿態 4；同一刻冰巫女姿態 7）。
+        /// </summary>
         private void GaiaAppears()
         {
+            Pose(Scene.Shiva, TransitionData.ShivaFrozenModelState);
             var gaia = Scene.Gaia;
             if (gaia == null || !gaia.IsActive)
             {
@@ -429,6 +472,7 @@ namespace Simulant.Content.U7a.Presets
             }
             gaia.ActorSetPos(new Vector3(TransitionData.GaiaPosition, 0), TransitionData.GaiaHeading);
             Play(gaia, 7747);
+            Pose(gaia, TransitionData.GaiaAppearModelState);
         }
 
         private static void TetherIfActive(SimActor source, SimActor target, uint tetherId)
@@ -648,7 +692,13 @@ namespace Simulant.Content.U7a.Presets
             // 光水晶現在歸零就倒下，比原本早 2 秒；換算後永久冰晶扣血的時間相對光水晶歸零不變，只是不會一開始就跳掉一段。
             var recordKilledAt = LightCrystalData.KilledAt(crystals.RecordLastDeathAt);
             _iceVeilHealth = new BossHealth(this, "永久冰晶", _iceVeil, FruDamageData.IceVeil, recordKilledAt - Now,
-                onZero: () => DamageMessage(FormattableString.Invariant($"永久冰晶的血量在 {Now:0.0} 秒打掉了（紀錄那一場是 {recordBreaksAt:0.0} 秒）。"), echo: true));
+                onZero: () =>
+                {
+                    DamageMessage(FormattableString.Invariant($"永久冰晶的血量在 {Now:0.0} 秒打掉了（紀錄那一場是 {recordBreaksAt:0.0} 秒）。"), echo: true);
+                    // 繁中服分支（2026-12-23）：碎冰擊之後才打掉時，打掉的當下就破碎（IceVeilBreaksAt 時還有血，見 BreakIceVeilWhenDown）。
+                    if (_breakIceOnZero)
+                        Scheduler.ScheduleAfter(0, BreakIceVeil, "永久冰晶被打掉");
+                });
             _iceVeilHealth.Start();
             _host.LogSim(FormattableString.Invariant(
                 $"依輸出扣血：永久冰晶從 {Now:0.0} 秒起照紀錄扣血（紀錄那一場最後一個光水晶在 {recordKilledAt - crystals.LogAbsoluteZeroAt:0.0} 秒倒下，從那時算起）。"));
@@ -656,9 +706,6 @@ namespace Simulant.Content.U7a.Presets
 
         private void GaiaHitsIceVeil()
         {
-            // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕碎冰擊命中時冰巫女的狀態 2056 解除。
-            if (Scene.Shiva != null && Scene.Shiva.IsActive)
-                Scene.Shiva.RemoveStatus(TransitionData.ShivaFrozenStatus);
             if (_iceVeilHealth != null)
             {
                 _iceVeilHealth.Strike(FruDamageData.IceVeil.MaxHp * GaiaHitShare);
@@ -749,9 +796,10 @@ namespace Simulant.Content.U7a.Presets
             // 前三次圓圈：隊員在圓圈出現後離開原地；之後照 CardinalDodges。
             if (castAt < CardinalDodges[0].At - CardinalDodges[0].Lead)
                 StepCardinals();
-            // 〔攻略〕第二次圓圈判定時，光水晶連線離它最近的人（使用者說明，2026-12-12）。原本到連線攻擊命中時才顯示連線。
+            // 〔攻略〕第二次圓圈時，光水晶連線離它最近的人（使用者說明，2026-12-12）。
+            // 繁中服分支（2026-12-23）：〔記錄檔〕連線在 47.84 秒，是第二次圓圈讀條到一半（原本排在判定時 49.45）。
             if (Array.IndexOf(StormCastsAt, castAt) == 1)
-                Scheduler.Schedule(Origin + castAt + BaitCastSeconds, AttachRayTethers, "光水晶連線最近的人");
+                Scheduler.Schedule(Origin + RayTethersAt, AttachRayTethers, "光水晶連線最近的人");
         }
 
         private void AttachRayTethers()
@@ -919,7 +967,8 @@ namespace Simulant.Content.U7a.Presets
                 gaia.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
                 // 繁中服分支（2026-12-15）：喊聲「そりゃ！」〔推論，見 TransitionData.GaiaIcecrusherVoice〕。
                 Voice(gaia, TransitionData.GaiaIcecrusherVoice);
-                KneelGaiaAfterStrike();
+                // 〔記錄檔〕冰破時換成跪姿（BreakIceVeil 之外獨立排，永久冰晶沒打掉也照換）。
+                Scheduler.Schedule(Origin + IceVeilBreaksAt, Scene.KneelGaia, "蓋婭跪下");
             }
             else
             {
@@ -963,6 +1012,9 @@ namespace Simulant.Content.U7a.Presets
         // 依輸出扣血：無盡冰河讀完時永久冰晶還在就全滅（九場紀錄裡永久冰晶都在讀完前倒下）。
         private void CheckIceVeilEnrage()
         {
+            // 繁中服分支（2026-12-23）：已經破碎就不用檢查（破碎改到讀完之前）。
+            if (_iceBroken)
+                return;
             if (_iceVeilHealth == null)
             {
                 // 繁中服分支（2026-12-14）：依輸出扣血時永久冰晶要等四個光水晶倒下才開始扣血（StartIceVeilHealth），
@@ -976,42 +1028,77 @@ namespace Simulant.Content.U7a.Presets
             }
             _iceVeilHealth.Stop(report: true);
             if (_iceVeilHealth.Zeroed)
+            {
+                BreakIceVeil();
                 return;
+            }
             _iceVeilFailed = true;
             EnrageWipe("無盡冰河", FormattableString.Invariant($"永久冰晶在時間切前沒有打掉（還剩 {_iceVeilHealth.Percent:0.0}%，蓋婭的碎冰擊固定打 50%，隊伍要先打到 50% 以下），"));
         }
 
         private bool _iceVeilFailed;
 
+        /// <summary>
+        /// 實戰破碎的那一刻。依輸出扣血時血量還沒打掉就先不破，等打掉（onZero）或無盡冰河讀完時處理（繁中服分支，2026-12-23）。
+        /// </summary>
+        private void BreakIceVeilWhenDown()
+        {
+            if (DamageActive && (_iceVeilHealth == null || !_iceVeilHealth.Zeroed))
+                _breakIceOnZero = true;
+            else
+                BreakIceVeil();
+        }
+
+        /// <summary>〔記錄檔〕75.10 秒希瓦·米特隆播 3239，姿態 0x1F 維持到融合（P3 開頭）；還被冰封時不做。</summary>
+        private void UsurperRaisesHand()
+        {
+            if (_iceBroken)
+                PlayIfActive(Scene.Shiva, TransitionData.UsurperRaiseTimeline);
+        }
+
         private void BreakIceVeil()
         {
-            if (_iceVeilFailed)
+            if (_iceVeilFailed || _iceBroken)
                 return;
+            _iceBroken = true;
             _crystalsActive = false;
+            _iceVeilHealth?.Stop(report: true);
             _iceVeil.StopCasting();
             _iceVeil.SetTargetable(false);
             // 繁中服分支（2026-12-15）：〔FF Logs 9 場〕永久冰晶是「死亡」（原本直接隱藏）。依輸出扣血時血量已經是 0，所以用 Scene.PlayDeath。
             Scene.PlayDeath(_iceVeil);
             // 繁中服分支（2026-12-15，使用者回報）：永久冰晶打掉後希瓦還在場上，之後對蓋婭施法把她變成暗之巫女（P3 完整）。
             // 原本跟著永久冰晶一起隱藏；改成解凍、留在場中（不可選中）。
+            // 〔記錄檔〕同一刻解除狀態 2056、換成姿態 0x1F。
             if (Scene.Shiva != null && Scene.Shiva.IsActive)
-                Scene.Shiva.RemoveStatus(Frozen);
+                Scene.Shiva.RemoveStatus(TransitionData.ShivaFrozenStatus);
+            Pose(Scene.Shiva, TransitionData.UsurperRaisedModelState);
             ClearActorTargets();
             Scene.SetCombatTarget(null);
-            RestoreFloor();
+            ShatterIceBlock();
             var message = "永久冰晶被擊碎。接下來是 P3。";
             _host.LogSim(message);
             GameChat.SendEcho(message, playSound: false);
         }
 
-        private void RestoreFloor()
+        /// <summary>〔記錄檔〕75.01 秒冰塊（0x18）收起，碎冰（0x19）出現；碎冰在 81.04 秒收起，全程時由換階段的程式收（FullRun.EndPhase）。</summary>
+        private void ShatterIceBlock()
         {
-            if (!_floorFrozen)
+            if (!_iceBlockShown)
                 return;
-            _floorFrozen = false;
-            // 數值取自原作者「P2-1 鑽石星塵」恢復地板與關閉場地物件的寫法。
-            Scene.PlayMapEffect(0x17, 0x40, 1);
+            _iceBlockShown = false;
             Scene.PlayMapEffect(0x18, 0x8, 4);
+            Scene.PlayMapEffect(0x19, 0x2, 1);
+            Scene.IceShardsShown = true;
+        }
+
+        private void ClearIceEffects()
+        {
+            if (_iceBlockShown)
+                Scene.PlayMapEffect(0x18, 0x8, 4);
+            _iceBlockShown = false;
+            if (!Scene.KeepIceShards)
+                Scene.ClearIceShards();
         }
 
         protected override void OnStop()
@@ -1027,7 +1114,7 @@ namespace Simulant.Content.U7a.Presets
             try
             {
                 ClearActorTargets();
-                RestoreFloor();
+                ClearIceEffects();
             }
             catch (Exception)
             {

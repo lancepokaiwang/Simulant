@@ -40,6 +40,18 @@ namespace Simulant.Content.U7a.Data
         /// <summary>連線四人分攤結算。</summary>
         internal const double StacksAt = HalosAt + 4;
 
+        /// <summary>
+        /// 六個分身各自進場、退場的時間（繁中服分支，2026-12-23）。零點是分身暴風破開始讀條（不是光輪召喚的讀條）。
+        /// 索引：0 場中（暴風破）、1 西（雷直線）、2 北（火直線）、3 西南與 4 東南（連線）、5 北側讀光輪召喚的分身。
+        /// 〔記錄檔〕使用者的 ACT 記錄檔：進場播 7747、退場播 7737。原本六個在零點一起出現、本體回來時一起消失。
+        /// </summary>
+        internal static readonly (double EnterAt, double LeaveAt)[] ImageTimes =
+        {
+            (-1.12, 10.41), (6.89, 20.10), (12.92, 26.10), (14.93, 31.80), (14.93, 31.80), (6.89, 17.43)
+        };
+        /// <summary>退場動作播多久後停到場外。〔推論〕</summary>
+        internal const double ImageLeaveSeconds = 1.5;
+
         // ── 場地 ──
         /// <summary>光輪離場中的距離。〔推論〕</summary>
         internal const float HaloRadius = 15;

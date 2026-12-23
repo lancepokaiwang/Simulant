@@ -259,6 +259,7 @@ namespace Simulant.Content.U7a
             EntityManager.SpawnNetworkBNpc(spec, actor =>
             {
                 actor.SetStatus(StatusId.武器状态, 0, LightShivaTransformation);
+                RaiseUsurperHand(actor);
                 TransitionShiva = actor;
             });
         }
@@ -651,6 +652,29 @@ namespace Simulant.Content.U7a
             var gaia = Gaia;
             if (gaia != null && gaia.IsActive)
                 gaia.ActorControl(ActorControlCategory.SetModelState, Data.TransitionData.GaiaKneelModelState);
+        }
+
+        /// <summary>永久冰晶破碎後的碎冰（場效 0x19）正在場上（繁中服分支，2026-12-23）。</summary>
+        internal bool IceShardsShown { get; set; }
+
+        /// <summary>全程 P2→P3：碎冰留到換階段的演出中途才收（FullRun.EndPhase），P2 收尾時不收。</summary>
+        internal bool KeepIceShards { get; set; }
+
+        /// <summary>收起碎冰。沒有顯示時不做事。</summary>
+        internal void ClearIceShards()
+        {
+            KeepIceShards = false;
+            if (!IceShardsShown)
+                return;
+            IceShardsShown = false;
+            PlayMapEffect(0x19, 0x8, 4);
+        }
+
+        /// <summary>希瓦·米特隆舉著手的姿態（單獨練習 P3 完整、轉場測試時補上 P2 結尾的樣子）。</summary>
+        internal static void RaiseUsurperHand(SimActor shiva)
+        {
+            if (shiva != null && shiva.IsActive)
+                shiva.ActorControl(ActorControlCategory.SetModelState, Data.TransitionData.UsurperRaisedModelState);
         }
 
         /// <summary>回收轉場演出用的蓋婭（繁中服分支，2026-12-15）。沒有蓋婭時不做事。</summary>

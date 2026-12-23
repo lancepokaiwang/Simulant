@@ -564,12 +564,16 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(37.223, () => CastFrom(Scene.Shiva, ActionId.光之海啸_读条, 4.7f), "光之波動讀條");
             timeline.At(42.208, () => Scene.Shiva.ExecuteActionEffect(ActionId.光之海啸_读条, Scene.Shiva, null, null, 1, 3.1f), "光之海嘯讀條結算");
             timeline.At(43.119, () =>
-                Scene.Run(光之海啸.Cones(this, PartySnapshot.Capture(Scene.Party), Center, 0, PartySlots, ActionId.光之海啸_失控扇形, GrantStacks)),
+                Scene.Run(光之海啸.Cones(this, PartySnapshot.Capture(Scene.Party), Center, 0, PartySlots, ActionId.光之海啸_失控扇形, (result, source) =>
+                {
+                    GrantStacks(result, source);
+                    // 繁中服分支（2026-12-23）：〔記錄檔〕最後這八道也附加魔法受傷加重 1.96 秒（原本漏掉）。
+                    RefreshStatus(result, StatusId.魔法受伤加重, 1.956f, source);
+                })),
                 "最後八道光之波動及光層");
             timeline.At(44.5, () =>
             {
-                for (var slot = 0; slot < 8; slot++)
-                    ClearStatus(slot, StatusId.过量光);
+                // 繁中服分支（2026-12-23）：〔記錄檔〕過量光留到 36 秒自然結束（絕對零度中途），原本在這裡就清掉。
                 // 繁中服分支（2026-12-20）：光錘的換對象到這裡結束（見 AssignLight）。
                 ClearIncomingTargetSwap();
             }, "光之失控結束");

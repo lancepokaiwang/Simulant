@@ -22,6 +22,11 @@ namespace Simulant.Simulation.Checks
         /// <summary>默认失败时中断；设为 Warning 时仍记录失败，但允许后续结算和时间轴继续。</summary>
         public MechanicFailureSeverity FailureSeverity { get; set; } = MechanicFailureSeverity.Fatal;
         public SimActor Exclude { get; set; }
+        /// <summary>
+        /// 中心的隊員已陣亡時仍在他倒下的位置結算（繁中服分支，2026-12-23）。預設關閉：陣亡者身上的機制不發生。
+        /// 只有記錄檔證實照樣結算的機制才開（絕 光暗未來殲滅戰 P3 的黑暗狂水）。
+        /// </summary>
+        internal bool ResolvesOnDeadCenter { get; set; }
         public int? RequiredPlayers { get; set; }
         public int? MinPlayers { get; set; }
         public int? MaxPlayers { get; set; }
@@ -144,7 +149,7 @@ namespace Simulant.Simulation.Checks
         protected override CheckResult Evaluate(PartySnapshot snapshot)
         {
             // 以某位隊員為中心的機制（點名分散、點名分攤等）：該隊員已陣亡時，這個機制不會發生（繁中服分支新增，依使用者說明）。
-            if (_centerSlot.HasValue && _resolved == null && snapshot.IsDead(_centerSlot.Value))
+            if (_centerSlot.HasValue && !ResolvesOnDeadCenter && _resolved == null && snapshot.IsDead(_centerSlot.Value))
                 return new CheckResult(snapshot, Array.Empty<PartyMemberSnapshot>(), true, failureSeverity: FailureSeverity)
                 {
                     Skipped = true

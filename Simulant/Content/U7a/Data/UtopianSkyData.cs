@@ -18,8 +18,18 @@ namespace Simulant.Content.U7a.Data
         /// 繁中服分支：原本結算與首領消失為 4.3、4.5 秒，與實戰紀錄不符，改為同一刻（3.97 秒）。
         /// </summary>
         internal const double ResolveAt = 3.97;
-        /// <summary>八個分身出現。</summary>
-        internal const double ImagesAppearAt = CastDuration + 1.0;
+        /// <summary>
+        /// 八個分身出現。繁中服分支（2026-12-23）：〔記錄檔〕使用者的 ACT 記錄檔三場都是讀條開始後 7.10 秒（原本照 BossMod 推得 5.0）。
+        /// </summary>
+        internal const double ImagesAppearAt = 7.10;
+        /// <summary>
+        /// 八個分身隱去（繁中服分支，2026-12-23）。〔記錄檔〕三場都是 12.29 秒：舉手的播 4576、其餘播 4575
+        /// （〔遊戲資料〕mon_sp/[SKL_ID]/hide/mon_sp004、mon_sp003）。結算直線前舉手的三個再現形。
+        /// </summary>
+        internal const double ImagesLeaveAt = 12.29;
+        internal const uint RaisedImageLeaveTimeline = 4576, ImageLeaveTimeline = 4575;
+        /// <summary>隱去的動作播多久後停到場外。〔推論〕</summary>
+        internal const double ImageLeaveSeconds = 1.0;
         /// <summary>三個分身舉手。</summary>
         internal const double ArmsRaisedAt = CastDuration + 5.2;
         // 繁中 ACT：三個同時起讀的 9CDE 和直線傷害 9CDD 是不同事件。

@@ -220,7 +220,24 @@ namespace Simulant.Content.U7a.Presets
                 }, "絕命戰士消失")
                 .At(ResolveAt + TransitionData.UtopianSkyVanishDelay, () => Play(Boss, TransitionData.UtopianSkyVanishTimeline),
                     "絕命戰士維持離場（推論）")
-                .At(ImagesAppearAt, () => _fogActive = true, "霧中分身開始依距離顯示")
+                .At(ImagesAppearAt, () =>
+                {
+                    _fogActive = true;
+                    // 繁中服分支（2026-12-23）：〔記錄檔〕出現時播 7747。只有看得到的才播。
+                    UpdateImageVisibility();
+                    for (var i = 0; i < _images.Length; i++)
+                        if (_imageShown[i])
+                            Play(_images[i], TransitionData.AppearTimeline);
+                }, "霧中分身開始依距離顯示")
+                // 繁中服分支（2026-12-23）：〔記錄檔〕舉手約 3 秒後八個分身都隱去，不會一直站到直線結算。
+                .At(UtopianSkyData.ImagesLeaveAt, () =>
+                {
+                    _fogActive = false;
+                    for (var i = 0; i < _images.Length; i++)
+                        if (_imageShown[i])
+                            Play(_images[i], _dangerousSpot[i] ? UtopianSkyData.RaisedImageLeaveTimeline : UtopianSkyData.ImageLeaveTimeline);
+                }, "分身隱去")
+                .At(UtopianSkyData.ImagesLeaveAt + UtopianSkyData.ImageLeaveSeconds, HideAllImages, "分身停到場外")
                 .At(UtopianSkyData.LineCastAt, () =>
                 {
                     for (var i = 0; i < 3; i++)
@@ -265,9 +282,9 @@ namespace Simulant.Content.U7a.Presets
                 {
                     for (var i = 0; i < _images.Length; i++)
                         ShowImage(i, false, force: true);
-                }, "分身隱去")
+                }, "舉手的分身停到場外")
                 .At(StackSpreadAt + 3, Complete, "樂園絕技結束");
-            for (var time = ImagesAppearAt; time < LinesAt - 0.2; time += VisibilityInterval)
+            for (var time = ImagesAppearAt + VisibilityInterval; time < UtopianSkyData.ImagesLeaveAt; time += VisibilityInterval)
                 timeline.At(time, UpdateImageVisibility, "依距離更新分身顯示");
             return timeline;
         }

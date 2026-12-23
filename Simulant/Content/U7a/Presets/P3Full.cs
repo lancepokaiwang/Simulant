@@ -50,7 +50,7 @@ namespace Simulant.Content.U7a.Presets
         public override string Name => "P3 完整";
         public override string Author => "Claude（串接現有預設並補上缺少的段落）";
         public override DateTime LastUpdated => new DateTime(2026, 12, 14);
-        public override string Description => "繁中版新增，沒有實戰記錄檔可對照。\n\n" +
+        public override string Description => "繁中版新增，時間照 FF Logs 與使用者的 ACT 記錄檔。\n\n" +
             "依實戰順序連續演出：融合 → 地獄審判 → 時間壓縮·絕＋破盾一擊 → 脈衝星震波 → 黑色光環 → 啟示（含暗夜舞蹈）→ 脈衝星震波 → 記憶終結讀條，全長約 3 分鐘。\n" +
             "時間壓縮與啟示的設定可直接在這裡修改，與單一機制及全程同步。開場加速限單一機制。\n\n" +
             "補上的段落：\n" +
@@ -69,7 +69,7 @@ namespace Simulant.Content.U7a.Presets
 
         // ── 編號 ──〔BossMod〕FRUEnums.cs；技能名稱與讀條秒數已和繁中版客戶端的技能表核對（2026-12-12）。
         private const uint Junction = 40226, HellsJudgment = 40265, BlackHalo = 40290;
-        private const uint SpellInWaitingRefrain = 40269, MemorysEnd = 40300, MemorysEndRaidwide = 40335;
+        private const uint SpellInWaitingRefrain = 40269, MemorysEnd = 40300, MemorysEndRaidwide = 40335, MemorysEndWipe = 40336;
 
         // ── 時間 ──
         private const double TargetableAt = 14.26;
@@ -107,9 +107,9 @@ namespace Simulant.Content.U7a.Presets
         internal override double EmbedDuration => EndsAt;
         // 〔FF Logs〕融合後 181.05 秒 P4 希瓦可以選中（cactbot 是 180.8）。
         internal override double EmbedNextPhaseAt => 181.05;
-        protected override double OpeningLeadIn => 2;
-        // 整場串接時不必等實體就定位，首領生成好就開始。
-        internal override double EmbedLeadIn => 0;
+        // 繁中服分支（2026-12-23）：變身從融合前就開始，單獨練習與串接都提早到那之前（原本 2 與 0 秒）。
+        protected override double OpeningLeadIn => -TransitionData.OracleLoadAt;
+        internal override double EmbedLeadIn => -TransitionData.OracleLoadAt;
 
         public P3完整() : base(12, 9707)
         {
@@ -142,13 +142,10 @@ namespace Simulant.Content.U7a.Presets
             {
                 if (cut > TransitionData.GaiaBecomesOracleAt)
                 {
-                    var shiva = Scene.TransitionShiva;
-                    if (shiva != null && shiva.IsActive)
-                        shiva.CancelTether();
                     Scene.ReleaseGaia();
                     Scene.Oracle.EnableDraw();
                 }
-                if (cut > TransitionData.UsurperLeavesAt + TransitionData.LeaveDespawnDelay)
+                if (cut > TransitionData.UsurperGoneAt)
                     Scene.ReleaseTransitionShiva();
                 if (cut <= TargetableAt)
                     return;
@@ -168,7 +165,7 @@ namespace Simulant.Content.U7a.Presets
             }, "重播接續：還原暗之巫女的狀態");
         }
 
-        // 繁中服分支：暗之巫女停在場外，蓋婭變身時才移到出場位置並顯示（2026-12-15 起，見 GaiaBecomesOracle）。
+        // 繁中服分支：暗之巫女停在場外，蓋婭變身時才移到出場位置並顯示（見 StartTransform）。
         protected override bool ParksBosses => true;
 
         protected override void PrepareExercise()
@@ -247,41 +244,23 @@ namespace Simulant.Content.U7a.Presets
         private static readonly Vector2 OracleStart = new Vector2(0, 10);
         private const double TeleportAt = 21.49;
 
-        // 暗之巫女在蓋婭變身時（TransitionData.GaiaBecomesOracleAt）才出現。
+        // 暗之巫女在蓋婭變身時（StartTransform）才出現。
         protected override IEnumerable<SimActor> TransitionRevealed() => Enumerable.Empty<SimActor>();
 
         /// <summary>
-        /// 繁中服分支（2026-12-15，使用者說明：希瓦舉手對蓋亞施放紫色光束，讓她變成暗之巫女）：
-        /// 融合的同一刻希瓦·米特隆對蓋婭讀條（借鏡中奇遇的詠唱動作）並連一條光束。動作與光束的樣子是〔推論〕，見 TransitionData。
-        /// 〔FF Logs〕融合的施放者是看不到的輔助角色，希瓦在 P3 沒有任何紀錄；所以讀條不結算，傷害照舊由輔助角色放。
+        /// 蓋婭變成暗之巫女（繁中服分支，2026-12-23，使用者要求還原動畫，見 TransitionData.TransformAt）：
+        /// 蓋婭播隱去動作、暗之巫女在同一個位置 (100, 110) 面北播現身動作，兩個動作都是 15 秒，在融合後約 9 秒交接。
         /// </summary>
-        private void UsurperCastsOnGaia()
+        private void StartTransform()
         {
-            var shiva = Scene.TransitionShiva;
             var gaia = Scene.Gaia;
-            if (shiva == null || !shiva.IsActive || gaia == null || !gaia.IsActive)
-            {
-                _host.LogVerbose("[P3 完整] 希瓦·米特隆或蓋婭沒有生成，略過施法演出。");
-                return;
-            }
-            HoldBoss(shiva);
-            shiva.Cast(TransitionData.JunctionCastAction, target: gaia, castTime: TransitionData.JunctionCastSeconds, executeOnFinish: false);
-            shiva.TetherTo(gaia, TransitionData.JunctionTether);
-        }
-
-        /// <summary>
-        /// 繁中服分支（2026-12-15）：蓋婭變成暗之巫女〔推論〕。蓋婭回收，暗之巫女在她站的位置 (100, 110) 面北出現〔FF Logs：出現的位置〕，
-        /// 播 7747（warp_end）；可以選中的時間照舊是 TargetableAt〔FF Logs〕。
-        /// </summary>
-        private void GaiaBecomesOracle()
-        {
-            var shiva = Scene.TransitionShiva;
-            if (shiva != null && shiva.IsActive)
-                shiva.CancelTether();
-            Scene.ReleaseGaia();
-            Scene.Oracle.ActorSetPos(new Vector3(Center + OracleStart, 0), (float)Math.PI);
-            Scene.Oracle.EnableDraw();
-            Play(Scene.Oracle, TransitionData.AppearTimeline);
+            if (gaia != null && gaia.IsActive)
+                Play(gaia, TransitionData.GaiaTransformTimeline);
+            else
+                _host.LogVerbose("[P3 完整] 蓋婭沒有生成，只播暗之巫女現身。");
+            Play(Scene.Oracle, TransitionData.OracleTransformTimeline);
+            Scheduler.ScheduleAfter(TransitionData.OracleMoveDelay,
+                () => Scene.Oracle.ActorSetPos(new Vector3(Center + OracleStart, 0), (float)Math.PI), "暗之巫女移到蓋婭的位置");
         }
 
         protected override void BeforeMainTimeline()
@@ -290,13 +269,24 @@ namespace Simulant.Content.U7a.Presets
             // 〔FF Logs〕P3 資料的零點＝融合（0x9D22）的結算＝地獄審判開始讀條 − 14.35 秒，和本預設時間軸的零點相同；
             // 資料的第一次出招就是零點的融合，所以要在時間軸的 0 秒之前呼叫（BeforeMainTimeline 在 Origin 的時間軸節點之前執行）。
             StartIncoming(3);
-            // 暗之巫女在蓋婭變身時才出現（GaiaBecomesOracle）。
+            // 暗之巫女在蓋婭變身時才出現（StartTransform）。
             // 繁中服分支（2026-12-15，使用者回報暗之巫女提早出現、和蓋婭同時在場上）：原本在這裡就把隱藏中的暗之巫女移到出場位置，
             // 改成出現的那一刻才移過去，之前一直停在場外。〔推論〕隱藏後再瞬移可能讓客戶端重新顯示她（原因沒有確認）。
             Scene.Oracle.SetTargetable(false);
             Scene.Oracle.Entity.DisableDraw();
             HoldBoss(Scene.Oracle);
             Scene.EntityManager.SetCombatTarget(null);
+            // 重播從這一段中間接續時變身已經過去，由 PrepareReplaySeek 還原。
+            if (SeekCut > 0)
+                return;
+            ScheduleAtOrNow(TransitionData.OracleLoadAt, () => Scene.Oracle.EnableDraw(), "暗之巫女在場外載入模型");
+            ScheduleAtOrNow(TransitionData.TransformAt, StartTransform, "蓋婭開始變成暗之巫女");
+            ScheduleAtOrNow(TransitionData.UsurperLowersHandAt, () =>
+            {
+                var shiva = Scene.TransitionShiva;
+                if (shiva != null && shiva.IsActive)
+                    shiva.ActorControl(ActorControlCategory.SetModelState, 0);
+            }, "希瓦·米特隆放下手");
         }
 
         protected override SimTimeline BuildExercise()
@@ -309,16 +299,15 @@ namespace Simulant.Content.U7a.Presets
                 // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕融合 40226，資料的第一次出招（0.00 秒）。
                 IncomingHit(Junction, "融合", AliveParty);
             }, "融合：全體傷害");
-            // 繁中服分支（2026-12-15，使用者回報）：希瓦·米特隆舉手對蓋婭施法，蓋婭變成暗之巫女，之後希瓦離場。全部是〔推論〕的演出。
-            timeline.At(0, UsurperCastsOnGaia, "希瓦·米特隆對蓋婭施法（推論）");
-            timeline.At(TransitionData.GaiaBecomesOracleAt, GaiaBecomesOracle, "蓋婭變成暗之巫女（推論）");
+            // 繁中服分支（2026-12-23）：變身從融合前 2.42 秒開始（BeforeMainTimeline），這裡是收尾。時間都是〔記錄檔〕。
             timeline.At(TransitionData.UsurperLeavesAt, () =>
             {
                 var shiva = Scene.TransitionShiva;
                 if (shiva != null && shiva.IsActive)
-                    Play(shiva, TransitionData.LeaveTimeline);
-            }, "希瓦·米特隆離場（推論）");
-            timeline.At(TransitionData.UsurperLeavesAt + TransitionData.LeaveDespawnDelay, Scene.ReleaseTransitionShiva, "回收希瓦·米特隆");
+                    Play(shiva, TransitionData.UsurperLeaveTimeline);
+            }, "希瓦·米特隆離場");
+            timeline.At(TransitionData.GaiaBecomesOracleAt, Scene.ReleaseGaia, "變身結束，回收蓋婭");
+            timeline.At(TransitionData.UsurperGoneAt, Scene.ReleaseTransitionShiva, "回收希瓦·米特隆");
             timeline.At(TargetableAt, () =>
             {
                 Scene.Oracle.SetTargetable(true);
@@ -396,17 +385,20 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(EnrageCastAt + EnrageCast, () =>
             {
                 var helper = Scene.PlaceHelper(ExtraHelper, Center);
+                _health?.Stop(report: true);
+                // 繁中服分支（2026-12-23）：〔記錄檔〕沒打到 20% 以下時放的是 40336，全員倒下；過關時才是 40335。
+                if (_health != null && _health.Percent >= MemorysEndThreshold)
+                {
+                    helper.ExecuteActionEffect(MemorysEndWipe, helper, null, AliveParty, 8, 2.1f);
+                    EnrageWipe("記憶終結",
+                        FormattableString.Invariant($"結算時暗之巫女還有 {_health.Percent:0.0}%（要低於 {MemorysEndThreshold:0}%），"));
+                    return;
+                }
                 helper.ExecuteActionEffect(MemorysEndRaidwide, helper, null, AliveParty, 8, 2.1f);
                 // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕記憶終結（全體）40335（資料 172.30 秒）。
                 IncomingHit(MemorysEndRaidwide, "記憶終結（全體）", AliveParty);
                 if (_health != null)
-                {
-                    _health.Stop(report: true);
-                    if (_health.Percent >= MemorysEndThreshold)
-                        EnrageWipe("記憶終結",
-                            FormattableString.Invariant($"結算時暗之巫女還有 {_health.Percent:0.0}%（要低於 {MemorysEndThreshold:0}%），"));
                     return;
-                }
                 _host.LogSim("P3 完整：記憶終結讀條結束。實戰要在這之前打完 P3（首領血量低於 20% 時只是全體傷害）。");
             }, "記憶終結結算");
             timeline.At(BossLeavesAt, () =>
@@ -423,11 +415,11 @@ namespace Simulant.Content.U7a.Presets
                 Complete();
             }, "P3 完整結束");
             // 臺詞：灰機 wiki〈絕 光暗未來殲滅戰〉的副本台詞（2026-12-13）。P3 開場是蓋婭認出米特隆、暗之巫女自報名號；
-            // 時間壓縮讀條時說 12、13 號，啟示讀條時說 11 號。wiki 沒寫觸發條件的開場三句秒數是〔推論〕。
+            // 時間壓縮讀條時說 12、13 號，啟示讀條時說 11 號。開場三句的秒數照使用者的 ACT 記錄檔（2026-12-23，原本是〔推論〕）。
             // （16～23 號屬於 P2 絕對零度與永久冰晶，見 P24AbsoluteZero；14、15 號屬於 P4 時間結晶，見 P4Full。）
-            InferredLine(timeline, 1.0, 25, GaiaName, "P3 開場：你是……米特隆？！");
-            InferredLine(timeline, 5.0, 26, OracleName, "P3 開場：我是無影阿洛格里夫……");
-            InferredLine(timeline, 9.0, 27, OracleName, "P3 開場：為世界取回真正黑暗之人");
+            timeline.At(2.9, () => Scene.ShowDialogue(Self, 25, GaiaName), "臺詞：P3 開場：你是……米特隆？！");
+            timeline.At(10.93, () => Scene.ShowDialogue(Self, 26, OracleName), "臺詞：P3 開場：我是無影阿洛格里夫……");
+            timeline.At(17.97, () => Scene.ShowDialogue(Self, 27, OracleName), "臺詞：P3 開場：為世界取回真正黑暗之人");
             // 11～13 號的時機改照原作者的回放（上游 bf607e0），排在 P31、P32 的時間軸裡，這裡不重複。
             // 暗之巫女只有語音的喊話（8205573「闇にまつろえ」、8205574「闇を呼び降ろす」），時機〔推論〕。
             InferredVoice(timeline, HellsJudgmentCastAt, () => Scene.Oracle, 8205574, "地獄審判：闇を呼び降ろす");

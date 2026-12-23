@@ -45,6 +45,12 @@ namespace Simulant.Content.U7a.Data
         internal const float TankbusterCastDuration = 4.7f;
         /// <summary>〔FF Logs〕19.249 開始讀條、24.246 附加連鎖爆印。結算與減傷都以段落零點為準。</summary>
         internal const double TankbusterHitAt = BossTankbusterCastAt + 5.0;
+        /// <summary>
+        /// 死刑命中後 0.8 秒，被打的坦克得到物理受傷加重（2940）14 秒；P1 兩次死刑都有。
+        /// 〔記錄檔〕使用者的 ACT 記錄檔三場一致（繁中服分支，2026-12-23）。
+        /// </summary>
+        internal const float TankbusterVulnerabilitySeconds = 14;
+        internal const double TankbusterVulnerabilityDelay = 0.8;
         /// <summary>連鎖爆印狀態的持續時間。〔FFLogs〕</summary>
         internal const float PowderMarkDuration = 16;
 

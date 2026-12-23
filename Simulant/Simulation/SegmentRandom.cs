@@ -14,6 +14,8 @@ namespace Simulant.Simulation
         internal const int OpeningStream = 1;
         /// <summary>P13 罪壤斷南邊排隊的偏移與到位時間差用的獨立串流（追加的串流，既有導出不變，所以重播檔格式不用升版）。</summary>
         internal const int SouthQueueStream = 2;
+        /// <summary>P21 神聖射線挑目標用的獨立串流（同上，追加的串流）。</summary>
+        internal const int HolyRayStream = 3;
 
         /// <summary>FNV-1a 32 位元：先併入段落類別全名的每個 UTF-16 字元，再依序併入種子、出現次數、串流編號的 4 個位元組（小端）。</summary>
         internal static int Derive(int sessionSeed, string segmentKey, int occurrence, int stream)

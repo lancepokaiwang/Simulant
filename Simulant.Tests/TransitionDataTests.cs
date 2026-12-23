@@ -17,10 +17,28 @@ namespace Simulant.Tests
             Assert.Equal(35.74, TransitionData.CrystalTethersAt, 3);
         }
 
+        // 使用者的 ACT 記錄檔（2026-12-23），零點是絕對零度開始讀條。
         [Fact]
-        public void Gaia_appears_after_the_freeze_by_the_inferred_delay()
+        public void Gaia_poses_follow_the_log_in_order()
         {
-            Assert.Equal(2.5, TransitionData.GaiaAppearsAfterFreeze, 3);
+            Assert.Equal(12.57, TransitionData.GaiaAppearsAt, 3);
+            Assert.True(TransitionData.GaiaAppearsAt < TransitionData.ShivaFrozenStatusAt);
+            Assert.True(TransitionData.GaiaTetherAt < TransitionData.GaiaTetherPoseAt);
+            Assert.True(TransitionData.GaiaTetherPoseAt < TransitionData.GaiaHoldPoseAt);
+            Assert.True(TransitionData.GaiaHoldPoseAt < TransitionData.GaiaReleasePoseAt);
+            Assert.Equal(0xAB, TransitionData.ShivaFrozenStatusParam);
+        }
+
+        [Fact]
+        public void Absolute_zero_lines_are_in_order_after_the_opening_line()
+        {
+            var lines = TransitionData.AbsoluteZeroLines;
+            Assert.True(TransitionData.UsurperTakesLightLineAt < 0);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                Assert.Equal((uint)(17 + i), lines[i].Index);
+                Assert.True(lines[i].At > (i == 0 ? 0 : lines[i - 1].At));
+            }
         }
 
         [Fact]
@@ -136,26 +154,31 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Gaia_stays_kneeling_after_her_strikes()
+        public void Gaia_and_usurper_hold_their_logged_poses_until_the_junction()
         {
-            Assert.Equal(1u, TransitionData.GaiaKneelModelState);
-            Assert.Equal(1.0, TransitionData.GaiaKneelAfterStrike, 3);
-            // 第一次敲冰到水晶出現之間就要跪下。
-            Assert.True(TransitionData.GaiaKneelAfterStrike < TransitionData.GaiaCracksIceBeforeCrystals + 1.5);
+            Assert.Equal(0x21u, TransitionData.GaiaKneelModelState);
+            Assert.Equal(0x1Fu, TransitionData.UsurperRaisedModelState);
+            Assert.Equal(3239u, TransitionData.UsurperRaiseTimeline);
+            Assert.True(TransitionData.UsurperLowersHandAt < 0);
+            Assert.True(TransitionData.UsurperRaisesHandAt < TransitionData.JunctionAfterAbsoluteZero - TransitionData.IceShardsClearBeforeJunction);
         }
 
+        // 變身的一對動作各 450 格＝15 秒；起訖與記錄檔的顯示（−2.4）、隱去（12.6）相符。
         [Fact]
-        public void Junction_casts_on_gaia_then_she_becomes_the_oracle()
+        public void Gaia_transforms_into_the_oracle_over_fifteen_seconds()
         {
-            Assert.Equal(40179u, TransitionData.JunctionCastAction);
-            Assert.Equal(1u, TransitionData.JunctionTether);
-            Assert.Equal(3f, TransitionData.JunctionCastSeconds, 3);
-            Assert.Equal(3.0, TransitionData.GaiaBecomesOracleAt, 3);
-            Assert.Equal(4.0, TransitionData.UsurperLeavesAt, 3);
-            Assert.True(TransitionData.JunctionCastSeconds <= TransitionData.GaiaBecomesOracleAt);
-            Assert.True(TransitionData.GaiaBecomesOracleAt < TransitionData.UsurperLeavesAt);
-            // P3 完整：暗之巫女 14.26 秒可以選中〔FF Logs〕，變身要在那之前。
-            Assert.True(TransitionData.UsurperLeavesAt + TransitionData.LeaveDespawnDelay < 14.26);
+            Assert.Equal(4574u, TransitionData.GaiaTransformTimeline);
+            Assert.Equal(4563u, TransitionData.OracleTransformTimeline);
+            Assert.Equal(15.0, TransitionData.TransformSeconds, 3);
+            Assert.InRange(TransitionData.GaiaBecomesOracleAt, 12.55, 12.62);
+            // 暗之巫女先在場外載入模型，再開始演出。
+            Assert.True(TransitionData.OracleLoadAt < TransitionData.TransformAt);
+            Assert.True(TransitionData.TransformAt + TransitionData.OracleMoveDelay < TransitionData.UsurperLowersHandAt);
+            Assert.True(TransitionData.UsurperLeavesAt < TransitionData.GaiaBecomesOracleAt);
+            Assert.True(TransitionData.GaiaBecomesOracleAt < TransitionData.UsurperGoneAt);
+            // P3 完整：暗之巫女 14.26 秒可以選中〔FF Logs〕，變身、離場、換地板都要在那之前。
+            Assert.True(TransitionData.UsurperGoneAt < TransitionData.P3FloorAt);
+            Assert.True(TransitionData.P3FloorAt < 14.26);
         }
 
         [Fact]

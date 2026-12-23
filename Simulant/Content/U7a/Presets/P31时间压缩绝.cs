@@ -221,6 +221,8 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(61.23, () =>
             {
                 HourglassMaps(8);
+                // 繁中服分支（2026-12-23）：〔記錄檔〕同一刻地板恢復（原本漏掉；P4 時間結晶已經有）。
+                Scene.PlayMapEffect(0x28, 0x40);
                 foreach (var hourglass in _hourglasses)
                     hourglass.SetEnemyListVisibility(false);
             }, "沙漏退場");
@@ -303,6 +305,37 @@ namespace Simulant.Content.U7a.Presets
                     _hourglasses[i].TetherTo(Scene.Oracle, HourglassWave(i) == 0 ? 134u : 133u);
         }
 
+        // 火屬性耐性大幅降低（繁中服分支，2026-12-23）。〔記錄檔〕使用者的 ACT 記錄檔：黑暗爆炎命中後 12.00 秒、
+        // 沙漏的第一道鐳射命中後 11.96 秒，都在命中約 0.75 秒後附加。還帶著它又吃到火時陣亡是〔推論〕
+        // （重現規則 2：身上有易傷又被打到會死；記錄檔裡沒有這種情形）。照攻略走位時兩次火至少隔 14.9 秒，不會碰到。
+        // 旋轉的鐳射沒有資料，不附加也不判定。
+        private const float FireballResistanceSeconds = 12.00f, LaserResistanceSeconds = 11.96f;
+        private const double FireResistanceDelay = 0.75;
+        private readonly List<(int Slot, string Name)> _burnedAgain = new List<(int, string)>();
+
+        private AreaCheck LowersFireResistance(AreaCheck check, string name, float seconds)
+        {
+            var visual = check.Visual;
+            check.Visual = result =>
+            {
+                visual(result);
+                foreach (var member in result.Participants)
+                    if (Scene.Party[member.Slot].Entity.HasStatus(StatusId.火属性耐性大幅降低))
+                        _burnedAgain.Add((member.Slot, name));
+                RefreshStatus(result, StatusId.火属性耐性大幅降低, seconds, Scene.Oracle, FireResistanceDelay);
+            };
+            return check;
+        }
+
+        /// <summary>同一輪的演出都播完才處罰，避免第一個人陣亡就中斷其他判定。</summary>
+        private void PunishBurnedAgain()
+        {
+            var burned = _burnedAgain.ToArray();
+            _burnedAgain.Clear();
+            foreach (var (slot, name) in burned)
+                PunishHit(slot, name, "火屬性耐性大幅降低還沒結束又被火打到（致死是推論）。", Scene.Oracle, lethal: true);
+        }
+
         private void ResolveFire(int wave)
         {
             var mechanics = new List<SimCheck>();
@@ -311,7 +344,8 @@ namespace Simulant.Content.U7a.Presets
                 if (HasFire(i, wave))
                 {
                     ClearStatus(i, StatusId.延迟咏唱黑暗爆炎);
-                    mechanics.Add(Spread($"{Roles[i]}的黑暗爆炎", i, ActionId.黑暗爆炎));
+                    mechanics.Add(LowersFireResistance(Spread($"{Roles[i]}的黑暗爆炎", i, ActionId.黑暗爆炎),
+                        $"{Roles[i]}的黑暗爆炎", FireballResistanceSeconds));
                 }
                 else if (wave == 1 && Kind(Codes[i]) == 0)
                 {
@@ -330,7 +364,7 @@ namespace Simulant.Content.U7a.Presets
             ClearStatus(stack, StatusId.延迟咏唱黑暗神圣);
             mechanics.Add(Stack($"第{wave + 1}輪黑暗神聖", stack, 5,
                 Enumerable.Range(0, 8).Where(i => !HasFire(i, wave)), ActionId.黑暗神圣));
-            Scene.Run(mechanics);
+            Scene.Run(new CheckGroup(mechanics) { Resolved = _ => PunishBurnedAgain() });
         }
 
         private void LockLasers(int wave)
@@ -371,7 +405,7 @@ namespace Simulant.Content.U7a.Presets
                     .WithDetail(RelativityLaserData.FailureDetail(Roles[target.Slot], angle, result.Participants
                         .Where(p => p.Slot != target.Slot)
                         .Select(p => (Roles[p.Slot], RelativityLaserData.DistanceFromCenterLine(center, heading, p.Position))))), result);
-                firstLasers.Add(first);
+                firstLasers.Add(LowersFireResistance(first, "沙漏初始鐳射", LaserResistanceSeconds));
                 headings[relativeDir8] = heading;
                 if (wave == 2)
                     Move(target.Slot, LastLaserRetreat(relativeDir8), 49.0, 54.74, true);
@@ -380,7 +414,7 @@ namespace Simulant.Content.U7a.Presets
             }
 
             // 同一轮先播放全部激光，再报告失败，避免第一道出错就取消其余演出。
-            Scene.Run(firstLasers);
+            Scene.Run(new CheckGroup(firstLasers) { Resolved = _ => PunishBurnedAgain() });
             for (var step = 1; step <= 9; step++)
             {
                 var rotationStep = step;
@@ -439,7 +473,7 @@ namespace Simulant.Content.U7a.Presets
                     mechanics.Add(gaze);
                 }
                 else if (Water(i))
-                    mechanics.Add(DarkWaterStack("回返黑暗狂水", i, Enumerable.Range(0, 8).Where(s => Gaze(s) || Water(s))));
+                    mechanics.Add(DarkWaterStack("回返黑暗狂水", i, Enumerable.Range(0, 8).Where(s => Gaze(s) || Water(s)), resolvesOnDead: true));
                 else
                 {
                     ClearStatus(i, StatusId.延迟咏唱暗炎喷发);

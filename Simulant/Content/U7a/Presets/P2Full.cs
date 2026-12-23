@@ -77,7 +77,7 @@ namespace Simulant.Content.U7a.Presets
         // 〔cactbot〕場地切換後 4.1 秒首領才能選中。
         private const double TargetableAt = 4.1;
         // 絕對零度那一段從讀條到永久冰晶消失是 77 秒（FF Logs）。
-        private const double EndsAt = AbsoluteZeroAt + P24绝对零度.IceVeilBreaksAt + 0.5;
+        private const double EndsAt = AbsoluteZeroAt + P24绝对零度.PhaseEndsAt;
 
         // 〔FF Logs〕絕對零度讀完時冰巫女無法選中（讀條開始後 9.97 秒）。
         private const double ShivaLeavesAt = AbsoluteZeroAt + 9.97;
@@ -101,8 +101,8 @@ namespace Simulant.Content.U7a.Presets
         // 整場串接時不必等實體就定位，首領生成好就開始。
         internal override double EmbedLeadIn => 0;
         internal override double EmbedDuration => EndsAt;
-        // 〔FF Logs〕永久冰晶消失後 11.26 秒融合（cactbot 是 11.2 秒）。
-        internal override double EmbedNextPhaseAt => AbsoluteZeroAt + P24绝对零度.IceVeilBreaksAt + 11.26;
+        // 〔FF Logs〕永久冰晶的死亡事件（76.98）後 11.26 秒融合（cactbot 是 11.2 秒）；使用者的 ACT 記錄檔是 88.2～88.3 秒。
+        internal override double EmbedNextPhaseAt => AbsoluteZeroAt + TransitionData.JunctionAfterAbsoluteZero;
 
         // 輔助施法者的數量取各段中最多的（鑽石星塵 24 個），各段共用同一批。
         public P2完整() : base(24, 9707)
@@ -194,8 +194,9 @@ namespace Simulant.Content.U7a.Presets
         {
             if (_shivaHealth == null || !P2Schedule.AbsoluteZeroWipes(_shivaHealth.Percent))
                 return;
-            EnrageWipe("絕對零度", FormattableString.Invariant(
-                $"冰巫女在絕對零度讀完時還剩 {_shivaHealth.Percent:0.0}%（要低於 {P2Schedule.AbsoluteZeroHpLimit:0}%），"));
+            // 繁中服分支（2026-12-23）：〔記錄檔〕全員在 0.9 秒後的全體傷害（改成 40334）倒下，所以這裡只判定，陣亡由 P24 處理。
+            _absoluteZero.WipeReason = FormattableString.Invariant(
+                $"冰巫女在絕對零度讀完時還剩 {_shivaHealth.Percent:0.0}%（要低於 {P2Schedule.AbsoluteZeroHpLimit:0}%），");
         }
 
         // 〔自訂〕P1 結束後全隊在場中附近。

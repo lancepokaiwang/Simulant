@@ -74,6 +74,27 @@ namespace Simulant.Tests
             Assert.True(TurnOfHeavensData.Priority[5] > TurnOfHeavensData.Priority[4]);
         }
 
+        // 分身照記錄檔分批進場、退場（2026-12-23）：每個分身要用到的那段時間一定在場上。
+        [Fact]
+        public void Every_image_is_on_the_field_while_it_acts()
+        {
+            var turn = CyclonicBreakData.TurnOfHeavensCastAt;
+            var times = TurnOfHeavensData.ImageTimes;
+            Assert.Equal(6, times.Length);
+            Assert.All(times, time => Assert.True(time.EnterAt < time.LeaveAt));
+            void Covers(int image, double from, double to)
+            {
+                Assert.True(times[image].EnterAt < from, $"分身 {image} 進場太晚");
+                Assert.True(times[image].LeaveAt > to, $"分身 {image} 退場太早");
+            }
+            Covers(0, 0, CyclonicBreakData.ImageCastDuration);
+            Covers(1, turn + TurnOfHeavensData.LineCastAt, turn + TurnOfHeavensData.BurnoutAt);
+            Covers(2, turn + TurnOfHeavensData.FireCastAt, turn + TurnOfHeavensData.KnockbackAt);
+            Covers(3, turn + TurnOfHeavensData.TetherAt, turn + TurnOfHeavensData.StacksAt);
+            Covers(4, turn + TurnOfHeavensData.TetherAt, turn + TurnOfHeavensData.StacksAt);
+            Covers(5, turn, turn + TurnOfHeavensData.CastDuration);
+        }
+
         [Fact]
         public void The_starting_groups_stand_outside_the_widened_lightning_line()
         {

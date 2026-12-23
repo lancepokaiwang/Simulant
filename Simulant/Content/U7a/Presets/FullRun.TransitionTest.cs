@@ -36,7 +36,7 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>
         /// 下一個階段開始後幾秒結束測試（使用者選擇：開場約 10 秒）。P3 要等暗之巫女可以選中（14.26 秒〔FF Logs〕），所以是 17 秒。〔自訂〕
         /// </summary>
-        private static double TestStopsAfter(int index) => index == (int)TransitionTestChoice.P2ToP3 ? 17 : 10;
+        private static double TestStopsAfter(int index) => index == (int)TransitionTestChoice.P2ToP3 ? 19 : 10;
 
         /// <summary>
         /// 轉場測試的 Phase（選預設時載入、模擬開始時套用的場地效果）固定是 P4（審查意見）：
@@ -142,6 +142,9 @@ namespace Simulant.Content.U7a.Presets
                     HoldBoss(boss);
                     if (index != (int)TransitionTestChoice.P1ToP2)
                         boss.SetTargetable(false);
+                    // 繁中服分支（2026-12-23）：P2 結尾希瓦舉著手（記錄檔）。
+                    if (index == (int)TransitionTestChoice.P2ToP3)
+                        Scene.RaiseUsurperHand(boss);
                 }
                 var message = $"【轉場測試】{previous.Name} 的結尾，{TestPreviousEndsAt:0} 秒後轉場到 {next}。";
                 _host.LogSim(message);
