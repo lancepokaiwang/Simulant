@@ -1632,11 +1632,12 @@ namespace Simulant.Content.U7a.Presets
         internal static SimPosition AkhMorn(int slot) => Circle(Center + new Vector2(slot % 2 == 0 ? -5 : 5, 3));
         /// <summary>
         /// 繁中服分支新增：第 occurrence 次死亡輪迴的站位，依「死亡輪迴（四連）分組」選項（4＋4 時同 AkhMorn）。
-        /// 兩側的點和原作者相同（希瓦側西 5 米、暗之巫女側東 5 米，都偏南 3 米）；1＋7 時單吃的坦克站自己首領那一側，其餘七人站另一側。
+        /// 1＋7 時七人在場中、單吃的坦克站到自己首領那一側的外面，見 AkhMornData.Offset。
         /// </summary>
         internal SimPosition AkhMornFor(int slot, int occurrence)
-            => Circle(Center + new Vector2(AkhMornData.Side(slot, AkhMornGroups == AkhMornSplit.OneSeven, occurrence) == 0 ? -5 : 5, 3));
-        internal static SimPosition MornAfah => Circle(Center + new Vector2(0, 4));
+            => Circle(Center + AkhMornData.Offset(slot, AkhMornGroups == AkhMornSplit.OneSeven, occurrence));
+        // 繁中服分支（2026-12-23，使用者指定）：無盡頓悟全員在場中分攤，原本在場中偏南 4 米。〔FF Logs〕9 場兩次都在場中。
+        internal static SimPosition MornAfah => Circle(Center);
 
         internal static int[] FrontFour(Vector2[] positions, int wave, int side)
             => Enumerable.Range(0, 8).OrderByDescending(i => side * (wave == 0 ? positions[i].X : positions[i].Y)).ToArray();

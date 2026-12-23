@@ -1,5 +1,6 @@
 using Simulant.Content.U7a.Data;
 using System.Linq;
+using System.Numerics;
 using Xunit;
 
 namespace Simulant.Tests
@@ -27,5 +28,26 @@ namespace Simulant.Tests
         [Fact]
         public void One_seven_second_time_st_takes_the_oracle_alone()
             => Assert.Equal(new[] { 0, 1, 0, 0, 0, 0, 0, 0 }, Sides(true, 2));
+
+        [Theory]
+        [InlineData(1, 0)]
+        [InlineData(2, 1)]
+        public void One_seven_gathers_seven_in_the_middle_away_from_the_solo_tank(int occurrence, int solo)
+        {
+            for (var slot = 0; slot < 8; slot++)
+                if (slot != solo)
+                    Assert.Equal(Vector2.Zero, AkhMornData.Offset(slot, true, occurrence));
+            var tank = AkhMornData.Offset(solo, true, occurrence);
+            Assert.True(solo == 0 ? tank.X < 0 : tank.X > 0);
+            // 分攤半徑 4 米〔遊戲資料〕，兩邊各散布最多 1 米也不會互相波及。
+            Assert.True(tank.Length() > 4 + 1 + 1);
+        }
+
+        [Fact]
+        public void Four_four_positions_stay_as_the_original()
+        {
+            Assert.Equal(new Vector2(-5, 3), AkhMornData.Offset(0, false, 1));
+            Assert.Equal(new Vector2(5, 3), AkhMornData.Offset(1, false, 2));
+        }
     }
 }
