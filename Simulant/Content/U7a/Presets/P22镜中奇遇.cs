@@ -205,8 +205,10 @@ namespace Simulant.Content.U7a.Presets
 
         private void StartFirstPull()
         {
-            PullTank(_layout.FirstPull, () => Scene.Shiva.Pos, FirstCast, FirstCast,
-                () => Scene.Shiva.FollowTopEnmity = EnmityFollowMode.Disabled);
+            // 繁中服分支（2026-12-23，使用者回報拉怪時首領不走、遠端隊友被月環打到）：原版 MT 一到折返點就關掉首領的追仇。
+            // 練習者跑在首領前面時，首領會停在半路（實測重播：MT 離場中 17 米，首領只離場中 2.3 米），鐮踢月環就打到白鏡旁的遠端組。
+            // 改成一直追到鐮踢讀條（FirstCast 節點會關掉追仇）；〔FF Logs〕9 場的首領也是移動到讀條前後（P2 +97.9～101.4 秒）。
+            PullTank(_layout.FirstPull, () => Scene.Shiva.Pos, FirstCast, FirstCast, null);
         }
 
         private void MoveToRedMirrors()
