@@ -3,6 +3,8 @@ using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
+using Simulant.Game.FFCS.Client.Game.Character;
+using Simulant.Game.FFCS.Client.Game.Control;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Checks;
@@ -413,6 +415,66 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Shiva.SetStatus(TransitionData.ShivaFrozenStatus, 0, TransitionData.ShivaFrozenStatusParam, Scene.Shiva);
             Scene.PlayMapEffect(0x18, 0x2, 1);
             _iceBlockShown = true;
+            Scheduler.ScheduleAfter(StageCheckAfter, () => Diagnose(CheckIceBlock), "檢查場中冰塊有沒有出現");
+        }
+
+        // 繁中服分支（2026-12-23，使用者回報場中沒有大冰塊、蓋婭沒有搥冰的動作與音效）：送出的封包和記錄檔相同、客戶端也有檔案，
+        // 離線查不出原因。所以送出後讀回客戶端的實際狀態寫進日誌（[轉場診斷]），確定沒播時才直接補播一次。
+        private const double StageCheckAfter = 0.5;
+        private const ushort IcecrusherTimeline = 3205; // 〔遊戲資料〕碎冰擊的 AnimationEnd（mon_sp/[SKL_ID]/mon_sp005，7.2 秒）
+
+        /// <summary>診斷讀取失敗只記日誌，不影響模擬。</summary>
+        private void Diagnose(Action check)
+        {
+            try
+            {
+                check();
+            }
+            catch (Exception error)
+            {
+                _host.LogVerbose($"[轉場診斷] 讀取失敗：{error.Message}");
+            }
+        }
+
+        private void CheckIceBlock()
+        {
+            if (!_iceBlockShown)
+                return;
+            var (started, text) = _host.EnvironmentService.DescribeMapEffect(0x18, 0x2);
+            _host.LogVerbose($"[轉場診斷] 冰塊：{text}。");
+            LogStageActor("冰巫女", Scene.Shiva);
+            LogStageActor("蓋婭", Scene.Gaia);
+            if (!started)
+                _host.LogVerbose($"[轉場診斷] 冰塊沒有播放，直接補播：{(_host.EnvironmentService.PlayMapEffectDirect(0x18, 0x2) ? "成功" : "失敗")}。");
+        }
+
+        private void CheckGaiaStrike()
+        {
+            var gaia = Scene.Gaia;
+            LogStageActor("蓋婭搥冰", gaia);
+            if (gaia == null || !gaia.IsActive || PlayingTimelines(gaia).Contains(IcecrusherTimeline))
+                return;
+            _host.LogVerbose("[轉場診斷] 蓋婭沒有播放碎冰擊的動作，直接補播。");
+            Play(gaia, IcecrusherTimeline);
+        }
+
+        private static ushort[] PlayingTimelines(SimActor actor)
+        {
+            var sequencer = actor.Entity.Native.Timeline.TimelineSequencer;
+            return Enumerable.Range(0, ActionTimelineSequencer.TimelineSlotCount).Select(sequencer.GetTimelineId).ToArray();
+        }
+
+        private void LogStageActor(string name, SimActor actor)
+        {
+            if (actor == null || !actor.IsActive)
+            {
+                _host.LogVerbose($"[轉場診斷] {name}：實體不在。");
+                return;
+            }
+            var native = actor.Entity.Native;
+            _host.LogVerbose(FormattableString.Invariant(
+                $"[轉場診斷] {name}：位置 ({actor.Pos.X:0.0}, {actor.Pos.Y:0.0})，繪製旗標 0x{(ulong)native.RenderFlags.Get():X}，模型{(native.DrawObject.IsNull() ? "未載入" : "已載入")}，") +
+                $"姿態 {native.Timeline.ModelState.Get()}，主手 0x{native.DrawData.Weapon(DrawDataContainer.WeaponSlot.MainHand).ModelId.Get().Value:X}，動作 [{string.Join(", ", PlayingTimelines(actor))}]。");
         }
 
         private static void Pose(SimActor actor, uint modelState)
@@ -455,6 +517,7 @@ namespace Simulant.Content.U7a.Presets
             if (gaia == null || !gaia.IsActive || _iceVeil == null || !_iceVeil.IsActive)
                 return;
             gaia.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
+            Scheduler.ScheduleAfter(StageCheckAfter, () => Diagnose(CheckGaiaStrike), "檢查蓋婭第一次搥冰的動作");
         }
 
         /// <summary>
@@ -965,6 +1028,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 gaia.CancelTether();
                 gaia.ExecuteActionEffect(Icecrusher, _iceVeil, null, null, 1, 2.1f);
+                Scheduler.ScheduleAfter(StageCheckAfter, () => Diagnose(CheckGaiaStrike), "檢查蓋婭第二次搥冰的動作");
                 // 繁中服分支（2026-12-15）：喊聲「そりゃ！」〔推論，見 TransitionData.GaiaIcecrusherVoice〕。
                 Voice(gaia, TransitionData.GaiaIcecrusherVoice);
                 // 〔記錄檔〕冰破時換成跪姿（BreakIceVeil 之外獨立排，永久冰晶沒打掉也照換）。

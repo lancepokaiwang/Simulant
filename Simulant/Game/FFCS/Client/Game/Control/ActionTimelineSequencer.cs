@@ -30,6 +30,10 @@ namespace Simulant.Game.FFCS.Client.Game.Control
             [FieldOffset(0x4C)] internal byte A4C;
         }
 
+        // 繁中服分支（2026-12-23）：14 個欄位目前播放的 ActionTimeline 編號（FFCS _timelineIds），已用繁中服衛月附的 FFXIVClientStructs 核對偏移。
+        internal const int TimelineSlotCount = 14;
+        internal ushort GetTimelineId(int slot) => Ptr.Field<ushort>(0xE0 + slot * sizeof(ushort)).Get();
+
         public Character.Character Parent => Ptr.ReadPtr(0x1C8).As<Character.Character>();
 
         // Determines which slot the timeline belongs in and then plays it on that slot

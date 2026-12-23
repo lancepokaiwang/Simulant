@@ -213,6 +213,25 @@ namespace Simulant.Core.Environment
             });
         }
 
+        /// <summary>繁中服分支（2026-12-23）：讀回場效槽位的實際狀態（診斷用）。Started 是客戶端有沒有真的播過指定的動畫。</summary>
+        internal (bool Started, string Text) DescribeMapEffect(uint slot, ushort mask)
+        {
+            var director = EventFramework.Instance.ContentDirector;
+            var effects = director.IsNull() || slot >= ContentDirector.MapEffectList.Capacity ? default : director.MapEffects;
+            if (effects.IsNull() || slot >= effects.ItemCount.Get())
+                return (false, $"槽位 0x{slot:X} 不存在");
+
+            var item = effects.GetItem((int)slot);
+            var layoutId = (uint)item.LayoutId;
+            var groups = ReadCurrentSharedGroups();
+            var exists = groups?.HasInstance(layoutId) == true;
+            var loaded = exists && !groups.FindLoadedGroup(layoutId).IsNull();
+            var playback = loaded ? groups.ReadPlayback(layoutId) : null;
+            var started = playback.HasValue && ((playback.Value.Playing | (playback.Value.LastStarted ?? 0)) & mask) != 0;
+            return (started, $"場效 0x{slot:X}：佈局 {layoutId}，場景{(exists ? "有" : "沒有")}這個物件，{(loaded ? "已載入" : "未載入")}，" +
+                $"記錄 0x{(ushort)item.State.Get():X}，播放中 0x{playback?.Playing ?? 0:X}，最後播放 0x{playback?.LastStarted ?? 0:X}");
+        }
+
         /// <summary>直接播放当前场地动画，成功后同步槽位标记。</summary>
         internal bool PlayMapEffectDirect(uint slot, ushort playTimelineMask, bool logFailure = true)
             => PlayMapEffectDirect(EventFramework.Instance.ContentDirector, slot, playTimelineMask, logFailure);
