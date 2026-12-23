@@ -163,6 +163,9 @@ namespace Simulant.Content.U7a.Presets
         [SimOption]
         internal bool FastOpening { get; set; }
 
+        // 繁中服分支：本預設不經過 U7aPreset，要自己設定。串接時零點由 EmbedInto 設定，跟著子時間軸會用到 P4 開頭的零點，龍頭位置就錯了。
+        private protected override bool ClockFollowsSubTimeline => false;
+
         protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
         private new const int HelperCount = 19;
         private const double DefaultHoldUntil = 120;

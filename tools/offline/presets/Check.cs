@@ -97,6 +97,9 @@ internal static class Check
                     Console.WriteLine("OK 選項 " + type.FullName);
                     continue;
                 }
+                // 用 BuildTimeline 的預設自己設定 Origin；跟著子軸計時的話，串接時會用到上一層的起點。
+                if ((bool)Get(run, "ClockFollowsSubTimeline"))
+                    throw new InvalidOperationException("ClockFollowsSubTimeline 必須為 false，否則串接時的計時起點會錯。");
                 var entities = FormatterServices.GetUninitializedObject(entityType);
                 Set(run, "Scene", Call(run, "CreateScene", entities));
                 var timeline = Activator.CreateInstance(timelineType, true);
