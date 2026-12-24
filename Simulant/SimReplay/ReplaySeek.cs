@@ -28,6 +28,15 @@ namespace Simulant.SimReplay
         internal const double ChapterPauseLead = 5;
         /// <summary>舊紀錄（判定沒有段落欄位）選起點時，目標點往前算幾秒〔推論：避開段落重疊的尾巴〕。</summary>
         internal const double LegacyStartLead = 5;
+        /// <summary>準備時間內首領和紀錄差超過幾米才照紀錄放〔自訂〕：小誤差不動，免得抖動。</summary>
+        internal const float LeadInDistance = 1;
+
+        /// <summary>
+        /// 最上層接續時，段落零點之前的準備時間（<paramref name="origin"/> 是段落零點的紀錄時間）。
+        /// 這幾秒照紀錄播，但上層在零點之前的節點都略過，首領的跳躍、回中不會執行，所以位置要照紀錄。
+        /// </summary>
+        internal static bool InLeadIn(bool rootSeek, double? origin, double t) => rootSeek && origin.HasValue && t < origin.Value;
+
         // 目標點等於起點零點時視為「從段落開頭」，不暫停。
         private const double SameTime = 0.001;
 

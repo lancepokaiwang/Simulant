@@ -417,6 +417,15 @@ namespace Simulant.SimReplay
                 return;
             }
 
+            // 接續的準備時間內上層的節點沒有執行（例如首領跳回場中），位置照紀錄，不算差異。
+            if (ReplaySeek.InLeadIn(_playback.Mode == ReplayLaunchMode.RootSeek, _playback.StartSegment?.RecordedOrigin, t))
+            {
+                _bossSince.Remove(reference);
+                if (Horizontal(entity.Pos3D, point.Position) > ReplaySeek.LeadInDistance)
+                    entity.ActorSetPos(point.Position, point.Heading);
+                return;
+            }
+
             if (Horizontal(entity.Pos3D, point.Position) <= BossDistance)
             {
                 _bossSince.Remove(reference);

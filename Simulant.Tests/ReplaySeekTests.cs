@@ -44,6 +44,16 @@ namespace Simulant.Tests
         private static ReplayStartPlan Plan(SimReplayRecord record, double target, double pauseLead = 0)
             => ReplaySeek.PlanFor(record, ReplaySegments.Build(record, key => true), target, pauseLead);
 
+        // 2026-12-23 實測：「P1 完整」從 P1-1 接續，紀錄 40.8 秒還原、42.2 秒首領跳回場中、44.87 秒段落開始；首領停在 (100, 97)。
+        [Theory]
+        [InlineData(true, 44.87, 43.2, 3.03, true)]    // 準備時間內，上層的跳躍沒有執行：照紀錄放
+        [InlineData(true, 44.87, 43.2, 0.5, false)]    // 差一點點不動，免得抖動
+        [InlineData(true, 44.87, 44.87, 3.03, false)]  // 段落開始後由機制自己決定，差異照常回報
+        [InlineData(false, 44.87, 43.2, 3.03, false)]  // 單獨的段落預設沒有略過上層
+        [InlineData(true, null, 43.2, 3.03, false)]    // 從頭播
+        public void Boss_follows_the_record_only_during_the_lead_in(bool rootSeek, double? origin, double t, float distance, bool expected)
+            => Assert.Equal(expected, ReplaySeek.InLeadIn(rootSeek, origin, t) && distance > ReplaySeek.LeadInDistance);
+
         [Fact]
         public void PlanFor_TargetInsideOverlapTail_StartsAtEarlierSegment()
         {
