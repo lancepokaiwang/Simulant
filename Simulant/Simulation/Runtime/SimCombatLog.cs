@@ -36,6 +36,13 @@ namespace Simulant.Simulation.Runtime
 
         internal bool Enabled => _enabled();
 
+        /// <summary>
+        /// 繁中服分支（2026-12-23，使用者決定）：重播時 ACT 日誌不帶傷害與補血。
+        /// 〔記錄檔〕ACT 看到傷害紀錄就會自己開一場，沒有傷害的命中（模擬隊員、首領的出手）不會。
+        /// 只影響 ACT 日誌，遊戲裡的動作、傷害數字和血量走另一條路，不受影響。
+        /// </summary>
+        private static bool OmitEffects => SimReplay.ReplayPlayback.Current != null;
+
         internal void Party(IReadOnlyList<SimActor> members)
             => Record(time =>
             {
@@ -103,7 +110,7 @@ namespace Simulant.Simulation.Runtime
             for (var index = 0; index < rows.Length; index++)
             {
                 var target = count == 0 ? null : actualHits[index];
-                var effectFields = FormatAbilityEffects(count == 0 ? null : effects(index));
+                var effectFields = FormatAbilityEffects(count == 0 || OmitEffects ? null : effects(index));
                 rows[index] = $"{sourceAndSkill}|{Actor(target?.Id ?? NoTarget, target)}|{effectFields}|{Vitals(target)}|{sourceFields}|{sequence:X8}|{index}|{count}|00||01|{actionId:X2}|{actionId:X2}|{animationLock:F3}|{rawRotation:X4}";
             }
 
@@ -148,11 +155,16 @@ namespace Simulant.Simulation.Runtime
         }
 
         internal void PeriodicEffect(Character source, Character target, ushort statusId, uint amount, bool isHealing)
-            => Record(time =>
+        {
+            // 繁中服分支：這一行只有數值，重播時整行不寫。
+            if (OmitEffects)
+                return;
+            Record(time =>
             {
                 var kind = isHealing ? "HoT" : "DoT";
                 Write(24, time, $"{Actor(target.Id, target)}|{kind}|{statusId:X}|{amount:X}|{Vitals(target)}|{Actor(source?.Id ?? 0, source)}|0|{Vitals(source)}");
             });
+        }
 
         internal void HpAndMp(Character actor)
             => Record(time => Write(39, time, $"{Actor(actor.Id, actor)}|{Vitals(actor)}"));

@@ -39,6 +39,22 @@ namespace Simulant.Tests
         public void Replay_does_not_start_an_act_encounter()
             => Assert.Contains("startEncounter: !IsReplay", Read("Simulant", "Simulation", "SimPresetBase.cs"));
 
+        /// <summary>
+        /// ACT 看到傷害紀錄就會自己開一場。重播的命中仍要寫進日誌，但不能帶效果數值；持續傷害、持續補血整行不寫。
+        /// </summary>
+        [Fact]
+        public void Replay_writes_no_damage_or_healing_to_the_act_log()
+        {
+            var source = Read("Simulant", "Simulation", "Runtime", "SimCombatLog.cs");
+            Assert.Contains("private static bool OmitEffects => SimReplay.ReplayPlayback.Current != null;", source);
+            // 所有 21/22 行的效果欄都只從這一處產生。
+            Assert.Single(Regex.Matches(source, @"= FormatAbilityEffects\("));
+            Assert.Contains("FormatAbilityEffects(count == 0 || OmitEffects ? null : effects(index))", source);
+            var start = source.IndexOf("void PeriodicEffect(", StringComparison.Ordinal);
+            var body = source.Substring(start, source.IndexOf("Write(24,", start, StringComparison.Ordinal) - start);
+            Assert.Matches(@"if \(OmitEffects\)\s+return;", body);
+        }
+
         private static string Read(params string[] parts)
         {
             var relative = Path.Combine(parts);
