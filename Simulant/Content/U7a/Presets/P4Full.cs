@@ -498,7 +498,7 @@ namespace Simulant.Content.U7a.Presets
             var target = Scene.Shiva.GetPartyEnmityOrder().FirstOrDefault();
             if (target == null)
                 return;
-            Scene.Shiva.ExecuteActionEffect(ActionId.AA_P4, target, null, null, 1, 0.1f);
+            Scene.Shiva.ExecuteAutoAttack(ActionId.AA_P4, target, 0.1f);
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕冰巫女普攻 40177。
             IncomingHit(ActionId.AA_P4, new[] { target }, Scene.Shiva);
             if (!IncomingActive)

@@ -92,7 +92,7 @@ dotnet test Simulant.Tests\Simulant.Tests.csproj -c Release
   - 臺詞與觸發時機：灰機 wiki https://ff14.huijiwiki.com/wiki/%E5%85%89%E6%9A%97%E6%9C%AA%E6%9D%A5%E7%BB%9D%E5%A2%83%E6%88%98
   - 減傷時間軸：https://mit.xivtc.com/
   - 繁中打法：日野＋跡部王國改；MT 組＝MT/H1/D1/D3，ST 組＝ST/H2/D2/D4。
-  - 使用者沒有絕 光暗未來殲滅戰的 ACT 記錄檔，**不要再跟他要**；用 FF Logs、遊戲資料、公開攻略。缺的細節盡量還原，錯了也可以。
+  - 使用者的 ACT 記錄檔在 `act_logs/tc/絕伊甸/`（2026-12-23 確認有三份實戰紀錄），優先用它；缺的部分用 FF Logs、遊戲資料、公開攻略，盡量還原，錯了也可以。**不要再跟他要更多記錄檔。**
 - 極 永恆黑暗殲滅戰：https://xivstrat.cn/07/necron（和使用者實際打法有些不同，有疑問就問）。
 - BossMod 的模組可以當作機制幾何的參考。
 

@@ -55,6 +55,25 @@ namespace Simulant.Tests
             Assert.Matches(@"if \(OmitEffects\)\s+return;", body);
         }
 
+        /// <summary>絕 光暗未來殲滅戰 P1～P4 的首領普攻不停頓（見 SimActor.ExecuteAutoAttack）。首領傷害照算。</summary>
+        [Theory]
+        [InlineData("U7aPreset.cs", "void AttackTopEnmity(", "Boss.ExecuteAutoAttack(action, target, 0.1f);", "IncomingHit(action,")]
+        [InlineData("P4Full.cs", "void ShivaAutoAttack(", "Scene.Shiva.ExecuteAutoAttack(ActionId.AA_P4, target, 0.1f);", "IncomingHit(ActionId.AA_P4,")]
+        public void Fru_boss_auto_attacks_do_not_stop_the_boss(string file, string method, string attack, string damage)
+        {
+            var source = Read("Simulant", "Content", "U7a", "Presets", file);
+            var start = source.IndexOf(method, StringComparison.Ordinal);
+            var body = source.Substring(start, source.IndexOf(damage, start, StringComparison.Ordinal) - start);
+            Assert.Contains(attack, body);
+            Assert.DoesNotContain("ExecuteActionEffect(", body);
+
+            var actor = Read("Simulant", "Simulation", "Runtime", "SimActor.LoggedActions.cs");
+            start = actor.IndexOf("void ExecuteAutoAttack<", StringComparison.Ordinal);
+            body = actor.Substring(start, actor.IndexOf("\n        }", start, StringComparison.Ordinal) - start);
+            Assert.DoesNotContain("RecoverAfterAction", body);
+            Assert.DoesNotContain("BeforeActionEffect", body);
+        }
+
         private static string Read(params string[] parts)
         {
             var relative = Path.Combine(parts);

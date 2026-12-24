@@ -40,6 +40,21 @@ namespace Simulant.Simulation.Runtime
             CombatLog?.Ability(Entity, actionId, target?.Entity, null, heading, animationLock, AliveOnly(hitTargets), packetTargetCapacity);
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-23，使用者決定）：首領普攻，不觸發出招後的停頓（BossRecovery）。
+        /// 之前的招式還在停頓時，普攻也不會讓它提早結束。
+        /// 〔記錄檔〕絕 光暗未來殲滅戰：首領普攻後 0.55 秒內就有位移的，P1 23 次、P2 11 次、P3 3 次、P4 1 次；
+        /// P1 開場的第一下普攻和起步是同一刻。其他副本還沒有足夠的樣本，沿用 ExecuteActionEffect。
+        /// </summary>
+        internal void ExecuteAutoAttack<TActionEnum>(TActionEnum actionId, SimActor target, float animationLock)
+            where TActionEnum : struct, Enum
+        {
+            var id = Convert.ToUInt32(actionId);
+            ReleaseHeldCastPose();
+            Entity.ExecuteActionEffect(id, target?.Entity, null, animationLock);
+            CombatLog?.Ability(Entity, id, target?.Entity, null, null, animationLock, null, 1);
+        }
+
         /// <summary>機制的命中名單不包含已陣亡的角色（繁中服分支新增）；只影響產生的戰鬥紀錄。</summary>
         private static IReadOnlyList<Core.Entity.Character> AliveOnly(IEnumerable<SimActor> hitTargets)
             => LoggedHits(hitTargets?.Where(actor => actor?.IsActive == true && actor.Entity.Hp != 0));
