@@ -137,7 +137,14 @@ namespace Simulant.Tests
         [InlineData(false, 4, true, false, false)]  // 模擬隊員
         [InlineData(false, 3, false, false, false)] // 不要求站位的時段
         public void Only_the_practitioner_outside_required_wings_loses_mitigation(bool demo, int slot, bool needed, bool covered, bool denied)
-            => Assert.Equal(denied, WingSchedule.DeniesMitigation(demo, slot, 3, needed, covered));
+            => Assert.Equal(denied, WingSchedule.DeniesMitigation(demo, slot, 3, needed, () => covered));
+
+        [Theory]
+        [InlineData(true, 3, true)]
+        [InlineData(false, 4, true)]
+        [InlineData(false, 3, false)]
+        public void Range_is_not_checked_when_it_cannot_matter(bool demo, int slot, bool needed)
+            => Assert.False(WingSchedule.DeniesMitigation(demo, slot, 3, needed, () => throw new System.InvalidOperationException("不需要計算範圍")));
 
         private static WingEpisode[] Tea(string lineup, TeaIncomingSegment segment)
         {

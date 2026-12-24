@@ -74,7 +74,7 @@ namespace Simulant.Content.U7a.Presets
         {
             if (state.Wings == null || !WingSchedule.DeniesMitigation(state.Demo, slot, state.PracticeSlot,
                     FruWings.WingNeedsPosition(state.Phase, planned.At),
-                    state.Wings.Covers(Scene.Party[slot], Scene.Party[planned.Source])))
+                    () => state.Wings.Covers(Scene.Party[slot], Scene.Party[planned.Source])))
                 return false;
             if (state.Wings.FirstMiss())
                 _host.LogSim("【首領傷害】沒站進武裝戍衛的範圍，沒有拿到減傷。");

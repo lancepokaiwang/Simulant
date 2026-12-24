@@ -40,7 +40,7 @@ namespace Simulant.Simulation.Runtime
         /// <param name="stayUntil">目前走位要求留在外面到何時；沒有走位時傳 <paramref name="now"/>。</param>
         /// <param name="returning">是否正在跑回近戰位置。</param>
         internal static bool UseDistant(double now, double outsideSince, double stayUntil, bool returning)
-            => !returning && now - outsideSince >= DistantAfterSeconds && stayUntil - now >= DistantAfterSeconds;
+            => !returning && now - outsideSince > DistantAfterSeconds && stayUntil - now > DistantAfterSeconds;
 
         /// <summary>
         /// 目前的走位要求留在近戰範圍外到何時。沒有走位（<paramref name="holdUntil"/> 為 null），或目的地就在範圍內時，都等於馬上要回去。

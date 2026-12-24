@@ -27,6 +27,9 @@ namespace Simulant.Tests
         [Theory]
         [InlineData(10, 7.4, 13, false, true)]
         [InlineData(10, 7.6, 13, false, false)]   // 才離開 2.4 秒
+        [InlineData(10, 7.5, 13, false, false)]   // 剛好 2.5 秒不算
+        [InlineData(10, 7.0, 12.5, false, false)] // 剛好再待 2.5 秒不算
+        [InlineData(10, 7.0, 12.6, false, true)]
         [InlineData(10, 7.0, 12.4, false, false)] // 只再待 2.4 秒
         [InlineData(10, 5.0, 20, true, false)]    // 正在跑回去
         [InlineData(10, double.PositiveInfinity, 20, false, false)] // 在近戰範圍內

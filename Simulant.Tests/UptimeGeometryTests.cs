@@ -116,6 +116,65 @@ namespace Simulant.Tests
             Assert.False(float.IsNaN(p.X) || float.IsNaN(p.Y));
         }
 
+        // 站在首領正中央（擊退、重疊站位）出發，路線與判斷都要是有限數值，並走到指定的點
+        [Fact]
+        public void Starting_on_top_of_the_boss_still_reaches_the_spot()
+        {
+            foreach (var heading in new[] { 0.0, Math.PI / 2, Math.PI, -2.0 })
+                foreach (var side in new[] { AttackSide.None, AttackSide.Flank, AttackSide.Rear })
+                    foreach (var left in new[] { true, false })
+                    {
+                        var spot = UptimeGeometry.Melee(Boss, heading, 5, left, side);
+                        var route = UptimeGeometry.RouteAround(Boss, spot, Boss, heading, 5);
+                        Assert.All(route, point => Assert.False(float.IsNaN(point.X) || float.IsNaN(point.Y)));
+                        Near(spot, route.Last());
+                        // 重合時沒有方向，三種身位一定剛好符合「側面」「背面」「正面」其中一種。
+                        var matches = new[]
+                        {
+                            UptimeGeometry.InFront(Boss, Boss, heading),
+                            UptimeGeometry.InSide(Boss, Boss, heading, AttackSide.Flank),
+                            UptimeGeometry.InSide(Boss, Boss, heading, AttackSide.Rear)
+                        };
+                        Assert.Equal(1, matches.Count(match => match));
+                    }
+        }
+
+        // 半徑 0 的首領也要有站位（離中心 StandOffset）
+        [Fact]
+        public void Zero_hitbox_melee_spot_is_not_on_the_boss()
+            => Assert.Equal(UptimeGeometry.StandOffset, Vector2.Distance(Boss, UptimeGeometry.Melee(Boss, 1, 0, true, AttackSide.Rear)), 3);
+
+        // 身位界線在 45 度與 135 度
+        [Theory]
+        [InlineData(44.9, true, false, false)]
+        [InlineData(45.1, false, true, false)]
+        [InlineData(134.9, false, true, false)]
+        [InlineData(135.1, false, false, true)]
+        public void Side_boundaries(double degrees, bool front, bool flank, bool rear)
+        {
+            foreach (var heading in new[] { 0.0, Math.PI / 2, Math.PI, -2.0 })
+                foreach (var sign in new[] { 1, -1 })
+                {
+                    var point = Boss + Maths.Polar(7, heading + sign * degrees * Math.PI / 180);
+                    Assert.Equal(front, UptimeGeometry.InFront(point, Boss, heading));
+                    Assert.Equal(!front, UptimeGeometry.InSide(point, Boss, heading, AttackSide.None));
+                    Assert.Equal(flank, UptimeGeometry.InSide(point, Boss, heading, AttackSide.Flank));
+                    Assert.Equal(rear, UptimeGeometry.InSide(point, Boss, heading, AttackSide.Rear));
+                }
+        }
+
+        // 斜向：首領、場中、坦克在一直線上，坦克在場中另一側碰撞圈＋追擊距離
+        [Theory]
+        [InlineData(94, 92)]
+        [InlineData(107, 93)]
+        [InlineData(108, 106)]
+        public void Diagonal_drag_goes_through_the_centre(float x, float y)
+        {
+            var boss = new Vector2(x, y);
+            Assert.True(UptimeGeometry.TryDragSpot(boss, Center, 6.125f, out var tank));
+            Near(Center + Vector2.Normalize(Center - boss) * 8.625f, tank);
+        }
+
         [Fact]
         public void Debounce_needs_one_continuous_second()
         {

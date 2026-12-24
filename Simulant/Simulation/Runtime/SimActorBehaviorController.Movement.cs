@@ -82,6 +82,7 @@ namespace Simulant.Simulation.Runtime
                 state.Move = null;
                 state.Anchor = state.Actor.Pos;
                 state.NextIdle = now + 3;
+                // 繁中服分支（2026-12-23）：跟隨結束後同樣等 UptimeDelay 才換到輸出站位。
                 state.UptimeFrom = now + UptimeDelay;
                 return;
             }
@@ -151,6 +152,7 @@ namespace Simulant.Simulation.Runtime
                     Arrival = immediate ? now : arriveBy - 0.25 - _random.NextDouble() * 0.35
                 };
                 var origin = position;
+                // 繁中服分支（2026-12-23）：換成自己身位那一側的停留點時，記住原本的停留點；來得及的條件兩處共用（算式同原本）。
                 Vector2? nearStaging = null;
 
                 bool StagingFits(Vector2 point)
@@ -325,6 +327,7 @@ namespace Simulant.Simulation.Runtime
                     state.ManualMovement = false;
                     state.Anchor = actor.Pos;
                     state.NextIdle = now + 4;
+                    // 繁中服分支（2026-12-23）：預設直接下的移動結束後同樣等 UptimeDelay。
                     state.UptimeFrom = now + UptimeDelay;
                 }
 

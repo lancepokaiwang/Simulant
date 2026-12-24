@@ -19,7 +19,7 @@ namespace Simulant.Simulation.Runtime
     internal static class UptimeGeometry
     {
         internal const float FollowOffset = 2.5f;   // 同 BossStopOffset
-        internal const float StandOffset = 2f;      // 碰撞圈外 2 米，小於 FollowOffset，首領不會被帶走
+        internal const float StandOffset = 2f;      // 〔自訂〕碰撞圈外 2 米，小於 FollowOffset，首領不會被帶走
         internal const double DragDeadZone = 1;     // 〔自訂〕
 
         internal const float MeleeReach = 3;        // 碰撞圈外 3 米內不必回近戰，同 UpdateMeleeReturn

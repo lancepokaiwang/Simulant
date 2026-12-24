@@ -39,6 +39,7 @@ namespace Simulant.Content.U6a.Presets
             // 繁中服分支（2026-12-23）：讀條開始時的首領面向決定整組機制的正面。坦克空檔會走到正北帶著首領轉向，先留在起始位置。
             timeline.At(0, () => HoldTanks(3.1), "讀條前坦克保持起始站位");
             timeline.At(2.9, () => Scene.ThordanP7.SetModelState(Npcs.托尔丹举剑), "死亡輪迴劍舉劍");
+            // 繁中服分支（2026-12-23）：多傳三劍一體開始的時間（見 Build 的 trinityAt）。
             timeline.At(3, () => Play(Build(this, 1, TowerMode, 21.49 - 三剑一体.Lead - 3)), "第 1 輪死亡輪迴劍");
             timeline.At(21.49 - 三剑一体.Lead, 三剑一体.Build(this, 1));
             timeline.At(27.3, Complete, "死亡輪迴劍結束");
@@ -83,6 +84,7 @@ namespace Simulant.Content.U6a.Presets
                 for (var i = 0; i < centers.Length; i++)
                 {
                     var safe = preset.TowerPosition(directions[i], ice);
+                    // 繁中服分支（2026-12-23）：坦克至少留到三劍一體開始後 0.1 秒（見 trinityAt）。
                     foreach (var slot in assignments[i])
                         preset.Move(slot, safe, 6.47, System.Math.Max(6.75 + count * 1.07, slot < 2 ? trinityAt + 0.1 : 0));
                 }

@@ -143,7 +143,7 @@ namespace Simulant.Simulation.Incoming
 
                 if (run.Opened)
                 {
-                    if (!Alive(paladin) || Vector2.Distance(paladin.JudgementPosition, run.OpenedAt) > MovedAway
+                    if (!Alive(paladin) || Vector2.Distance(StandingAt(paladin), run.OpenedAt) > MovedAway
                         || run.Episode.Gathers && !_entities.IsGathering(run))
                         End(run);
                     return;
@@ -192,7 +192,7 @@ namespace Simulant.Simulation.Incoming
         {
             var paladin = run.Paladin;
             run.Opened = true;
-            run.OpenedAt = paladin.JudgementPosition;
+            run.OpenedAt = StandingAt(paladin);
             if (run.Episode.Gathers)
                 // 只轉向。FaceNetwork 會連還沒出發的機制走位一起取消，不能用。
                 paladin.ActorMove(paladin.Pos3D, (float)run.Heading, 0);
@@ -204,6 +204,12 @@ namespace Simulant.Simulation.Incoming
             paladin.SetStatus(WingGather.PaladinStatus, (float)(run.Episode.Close - now), StatusParam, paladin);
             _log("【首領傷害】騎士開武裝戍衛" + (run.Episode.Gathers ? "，隊伍集合到背後。" : "（隊伍在機制站位上，不集合）。"));
         }
+
+        /// <summary>
+        /// 判斷騎士有沒有離開原地用的位置，和「停下來才開」（IsMoving）看同一種來源：重播時是紀錄的位置，其他時候是現在的位置。
+        /// 不能一律用判定用的位置：示範模式由本機角色當騎士、又開延遲模擬時，它落後現在的位置，剛停下就開的翅膀會被當成離開原地而收起。
+        /// </summary>
+        private static Vector2 StandingAt(SimActor paladin) => paladin.ReplayDriven ? paladin.JudgementPosition : paladin.Pos;
 
         /// <summary>
         /// 開翅膀的面向（見 <see cref="WingSchedule.Facing"/>）。位置用判定用的位置：重播時是紀錄的位置，

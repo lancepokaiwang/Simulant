@@ -16,7 +16,7 @@ namespace Simulant.Simulation.Runtime
         /// </summary>
         private const double UptimeDelay = 1;
 
-        /// <summary>練習者是近戰 DPS 且活著時的位置，模擬近戰站他的另一側；其他情況（含示範模式、重播）為 null。</summary>
+        /// <summary>練習者活著時的位置。是近戰 DPS（Melee）時，模擬近戰站他的另一側；遠程、補師讓位時都避開他。示範模式與重播為 null。</summary>
         internal Func<(bool Melee, Vector2 Pos)?> PracticePlayer { get; set; }
 
         /// <summary>傳回 true 表示這位隊員這次由輸出站位管理，不再回近戰、不閒晃。</summary>

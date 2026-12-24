@@ -246,6 +246,7 @@ namespace Simulant.Content.U6a.Presets
                     case 1:
                         timeline.At(start - 0.1, () => Scene.ThordanP7.SetModelState(Npcs.托尔丹举剑),
                             $"第 {occurrence} 輪死亡輪迴劍舉劍");
+                        // 繁中服分支（2026-12-23）：接下來的三劍一體開始的時間，坦克在塔裡留到那時，不改變首領面向。
                         var trinityAt = trinity[i] - 三剑一体.Lead - start;
                         timeline.At(start, () => Play(P72死亡轮回剑.Build(this, occurrence, TowerForRound(occurrence), trinityAt)),
                             $"第 {occurrence} 輪死亡輪迴劍");

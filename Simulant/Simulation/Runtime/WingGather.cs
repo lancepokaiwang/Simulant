@@ -16,7 +16,7 @@ namespace Simulant.Simulation.Runtime
         internal const ushort AllyStatus = 1176, PaladinStatus = 1175;
         internal const uint Action = 7385;
         internal const double LeadSeconds = 3;     // 〔自訂〕
-        internal const double MergeGap = 4;        // 紀錄裡同一次翅膀每約 3～3.8 秒刷新一次
+        internal const double MergeGap = 4;        // 〔FF Logs〕紀錄裡同一次翅膀每約 3～3.8 秒刷新一次
         internal const double CloseAfterLast = 1;  // 〔推論〕最後一次刷新後約 1 秒收起
 
         internal const float SpotSlack = 1.5f;     // 〔自訂〕離集合點超過這個距離才換位，騎士小幅轉動時不追

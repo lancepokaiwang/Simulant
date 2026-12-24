@@ -67,8 +67,8 @@ namespace Simulant.Simulation.Incoming
             return Vector2.Distance(paladin, target) < OnTarget ? 0 : paladin.HeadingTo(target);
         }
 
-        /// <summary>這個人拿不到這次減傷：練習者本人（非示範）在要求站位的時段沒站進範圍。替身與模擬隊員照紀錄給。</summary>
-        internal static bool DeniesMitigation(bool demo, int slot, int practiceSlot, bool needsPosition, bool covered)
-            => !demo && slot == practiceSlot && needsPosition && !covered;
+        /// <summary>這個人拿不到這次減傷：練習者本人（非示範）在要求站位的時段沒站進範圍。替身與模擬隊員照紀錄給，不計算 covered。</summary>
+        internal static bool DeniesMitigation(bool demo, int slot, int practiceSlot, bool needsPosition, Func<bool> covered)
+            => !demo && slot == practiceSlot && needsPosition && !covered();
     }
 }

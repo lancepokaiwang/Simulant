@@ -180,9 +180,9 @@ namespace Simulant.Simulation.Runtime
                     // 行为来自插件全局配置；每次模拟取独立快照，不受窗口编辑或预设切换影响。
                     _entityManager.PlayerBehavior = _replay?.Behavior(_host.Configuration.SimulatedParty)
                         ?? _host.Configuration.SimulatedParty.Copy();
-                    // 繁中服分支（2026-12-23）：練習者是近戰時，模擬近戰站他的另一側。
+                    // 繁中服分支（2026-12-23）：練習者是近戰時，模擬近戰站他的另一側；遠程、補師讓位時避開他。
                     var run = _run;
-                    _entityManager.PracticePlayer = () => PracticeMelee(run);
+                    _entityManager.PracticePlayer = () => PracticePosition(run);
                     // 繁中服分支（網路延遲）：開始時只決定一次，判定與重播標頭用同一個值；重播用紀錄裡的值。
                     _entityManager.SelfJudgementAdvance = _replay?.Latency ?? ChooseLatency(_host.Configuration);
                     _entityManager.DirectorId = _host.ZoneService?.ContentDirectorId ?? 0;
@@ -332,10 +332,11 @@ namespace Simulant.Simulation.Runtime
                 return null;
             }
         }
+
         /// <summary>
-        /// 繁中服分支（2026-12-23）新增：練習者是近戰 DPS 且活著時傳回他的位置；示範模式與重播（自己的位子是替身）傳回 null。
+        /// 繁中服分支（2026-12-23）新增：練習者活著時傳回他的位置，以及他是不是近戰 DPS；示範模式與重播（自己的位子是替身）傳回 null。
         /// </summary>
-        private (bool Melee, System.Numerics.Vector2 Pos)? PracticeMelee(SimPresetBase run)
+        private (bool Melee, System.Numerics.Vector2 Pos)? PracticePosition(SimPresetBase run)
         {
             if (_replay != null || run.ReplayDemo)
                 return null;
@@ -343,9 +344,9 @@ namespace Simulant.Simulation.Runtime
             var party = run.ReplayParty;
             var self = run.ReplaySelf;
             var actor = party != null && self >= 0 && self < party.Count ? party[self] : null;
-            if (actor?.IsActive != true || actor.Entity.Hp == 0 || SimJobActions.For(actor.Job)?.Melee != true || SimEntityManager.IsTankJob(actor.Job))
+            if (actor?.IsActive != true || actor.Entity.Hp == 0)
                 return null;
-            return (true, actor.Pos);
+            return (SimJobActions.For(actor.Job)?.Melee == true && !SimEntityManager.IsTankJob(actor.Job), actor.Pos);
         }
 
         /// <summary>重現本場需要的條件。選項、段落亂數與零點由各處掛勾另外寫入。</summary>

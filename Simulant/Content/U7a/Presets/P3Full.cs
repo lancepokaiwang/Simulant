@@ -448,12 +448,11 @@ namespace Simulant.Content.U7a.Presets
         {
             if (!UptimePositioning || !Scene.Oracle.IsActive)
                 return;
-            var top = Scene.Oracle.GetPartyEnmityOrder().FirstOrDefault();
-            for (var slot = 0; slot < Math.Min(2, Scene.Party.Count); slot++)
-                if (ReferenceEquals(Scene.Party[slot], top) &&
-                    UptimeGeometry.TryDragSpot(Scene.Oracle.Pos, Center, Scene.Oracle.Entity.HitboxRadius, out var spot))
-                    // Move 只指揮活著的模擬隊員。
-                    Move(slot, spot, P3Schedule.LastDragArriveBy, P3Schedule.MovableWindows.Last().End);
+            var slot = TopEnmitySlot(Scene.Oracle);
+            if (DragRules.IsTankSeat(slot) &&
+                UptimeGeometry.TryDragSpot(Scene.Oracle.Pos, Center, Scene.Oracle.Entity.HitboxRadius, out var spot))
+                // Move 只指揮活著的模擬隊員。
+                Move(slot, spot, P3Schedule.LastDragArriveBy, P3Schedule.MovableWindows.Last().End);
         }
 
         private void ResolveHellsJudgment()

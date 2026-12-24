@@ -193,8 +193,7 @@ namespace Simulant.Content.U7a.Presets
         protected void FollowTank(SimActor boss, bool npcMayPull = false)
         {
             if (boss != null && boss.IsActive)
-                boss.FollowTopEnmityPulledOnlyBy(actor => !IsDemo && ReferenceEquals(actor, Scene.Party[Self])
-                    || npcMayPull && UptimePositioning && IsTankSeat(actor));
+                boss.FollowTopEnmityPulledOnlyBy(actor => DragRules.MayPull(SlotOf(actor), Self, IsDemo, npcMayPull, UptimePositioning));
         }
 
         /// <summary>
@@ -202,16 +201,24 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         protected bool UptimePositioning => Scene.EntityManager.PlayerBehavior.UptimePositioning;
 
-        /// <summary>MT 或 ST 的位子。坦克都倒下、一仇換成其他模擬隊員時不拖動。</summary>
-        private bool IsTankSeat(SimActor actor) => Scene.Party.Take(2).Any(tank => ReferenceEquals(tank, actor));
+        /// <summary>這個角色在小隊裡的位子，不在小隊裡（或為 null）時傳回 -1（繁中服分支，2026-12-23）。</summary>
+        private int SlotOf(SimActor actor)
+        {
+            for (var slot = 0; actor != null && slot < Scene.Party.Count; slot++)
+                if (ReferenceEquals(Scene.Party[slot], actor))
+                    return slot;
+            return -1;
+        }
+
+        /// <summary>首領一仇的位子，沒有時傳回 -1（繁中服分支，2026-12-23）。</summary>
+        protected int TopEnmitySlot(SimActor boss) => SlotOf(boss.GetPartyEnmityOrder().FirstOrDefault());
 
         /// <summary>拖動時段的開始與結束記到日誌，方便對照首領移動了多少（繁中服分支，2026-12-23）。</summary>
         protected void LogDrag(string phase, bool start, SimActor boss)
         {
             if (boss == null || !boss.IsActive)
                 return;
-            var top = boss.GetPartyEnmityOrder().FirstOrDefault();
-            var slot = Enumerable.Range(0, Scene.Party.Count).Where(i => ReferenceEquals(Scene.Party[i], top)).DefaultIfEmpty(-1).First();
+            var slot = TopEnmitySlot(boss);
             _host.LogVerbose(FormattableString.Invariant(
                 $"[拖動] {phase} {(start ? "開始" : "結束")} 首領 ({boss.Pos.X:F2}, {boss.Pos.Y:F2})，一仇 {(slot < 0 ? "無" : Roles[slot])}"));
         }

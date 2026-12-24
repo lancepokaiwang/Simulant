@@ -95,6 +95,7 @@
 		<Compile Include="..\Simulant\Simulation\Runtime\CastPoseHold.cs" Link="Linked\CastPoseHold.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\BossRecovery.cs" Link="Linked\BossRecovery.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\BehaviorQuietWindow.cs" Link="Linked\BehaviorQuietWindow.cs" />
+		<Compile Include="..\Simulant\Simulation\Runtime\DragRules.cs" Link="Linked\DragRules.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\UptimeGeometry.cs" Link="Linked\UptimeGeometry.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\PositionalActions.cs" Link="Linked\PositionalActions.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\WingGather.cs" Link="Linked\WingGather.cs" />

@@ -221,7 +221,7 @@ namespace Simulant.Simulation.Runtime
                 // 繁中服分支（2026-12-19）：停手期間不再建立回近戰與閒晃的計畫（TickState），呼叫時已經在走的也在這裡取消，
                 // 避免近戰離首領很遠時，回近戰的路程一路走進停手時段。機制走位不取消；重播驅動的角色走位由重播決定，不動。
                 var plan = state.Move;
-                if (!actor.ReplayDriven && plan != null && plan.Follow == null && (plan.ReturnToMelee || plan.Idle || plan.Gather))
+                if (!actor.ReplayDriven && plan != null && plan.Follow == null && IsOptional(plan))
                 {
                     if (plan.ReturnToMelee)
                         CancelMeleeApproach(state, now);
