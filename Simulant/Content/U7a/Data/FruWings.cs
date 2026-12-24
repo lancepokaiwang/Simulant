@@ -6,7 +6,7 @@ namespace Simulant.Content.U7a.Data
     {
         /// <summary>
         /// 這個時間（階段零點起算）的翅膀，隊伍要不要集合、練習者要不要站進範圍才有減傷。
-        /// P2 81.79 秒是光之暴走，每個人都在自己的機制站位上，只演出、照紀錄給減傷。〔推論：依模擬的站位〕
+        /// P2 81.79 秒是神聖射線，每個人都在自己的機制站位上，只演出、照紀錄給減傷。〔推論：依模擬的站位〕
         /// P2 257.88 秒（永久冰晶打破後，延續到 P3 開頭）與 P5 214.20 秒沒有機制站位。
         /// </summary>
         internal static bool WingNeedsPosition(int phase, double at)
