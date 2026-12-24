@@ -138,6 +138,9 @@ namespace Simulant.Content.U7a.Presets
                     StandInJobMatches = standInJobMatches,
                     PracticeJob = practiceJob,
                 };
+                // 繁中服分支（2026-12-23）：改版前錄的重播沒有這個行為，不建立，減傷照舊無條件給。
+                if (UptimePositioning)
+                    state.Wings = new WingPlayback(Scene.EntityManager, Scene.Center, _host.LogSim, _host.LogWarning);
                 root._incoming = state;
 
                 // 掛鉤設在副本那一邊的管理器上（讀取端照 damageOwner 的寫法讀 EncounterEntities ?? this）。
@@ -202,6 +205,7 @@ namespace Simulant.Content.U7a.Presets
             lock (state.Expected)
                 state.Expected.Clear();
 
+            BeginWings(state, data);
             var anchors = new Dictionary<int, List<AnchoredItem>>();
             var counts = ScheduleIncomingPlan(state, data, token, anchors);
             lock (state.AnchorGate)
@@ -229,6 +233,7 @@ namespace Simulant.Content.U7a.Presets
                 return;
             state.Active = false;
             root._incoming = null;
+            state.Wings?.Stop();
             try
             {
                 ClearIncomingHooks(state.Owner);
@@ -1304,6 +1309,8 @@ namespace Simulant.Content.U7a.Presets
             }
             else
             {
+                if (planned.Status == WingGather.AllyStatus && MissedWings(state, planned, slot))
+                    return;
                 target.SetStatus(planned.Status, planned.Seconds, 0, source ?? target);
                 ApplyIncomingOverwrites(state);
             }
@@ -1569,6 +1576,8 @@ namespace Simulant.Content.U7a.Presets
 
         private sealed class IncomingState
         {
+            /// <summary>模擬騎士開翅膀（繁中服分支，2026-12-23）；null＝改版前錄的重播。</summary>
+            internal WingPlayback Wings;
             internal volatile bool Active = true;
             internal readonly ShieldLedger Ledger = new ShieldLedger();
             internal SimEntityManager Owner;

@@ -223,6 +223,9 @@ namespace Simulant.Content.U5a.Presets
                     PracticeJob = practiceJob,
                     PracticeId = !demo && self >= 0 && self < party.Length && party[self] != null && party[self].IsActive ? party[self].Id : 0u,
                 };
+                // 繁中服分支（2026-12-23）：騎士開翅膀的演出。改版前錄的重播沒有，不建立。
+                if (Scene.EntityManager.PlayerBehavior.UptimePositioning)
+                    state.Wings = new WingPlayback(Scene.EntityManager, TeaP1Data.Center, _host.LogSim, _host.LogWarning);
                 root._incoming = state;
 
                 // 掛鉤設在副本那一邊的管理器上（讀取端照 damageOwner 的寫法讀 EncounterEntities ?? this）。
@@ -305,6 +308,7 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-20，保底與責任）：換段落時首領換了，責任帳裡練習者那一格放在上一段首領身上的（雪仇、牽制、昏亂）不再算。
             state.Duty.ClearBossPlanned();
 
+            BeginWings(state, segment, data);
             var anchors = new Dictionary<int, List<AnchoredItem>>();
             var counts = ScheduleIncomingPlan(state, data, token, anchors);
             lock (state.AnchorGate)
@@ -335,6 +339,7 @@ namespace Simulant.Content.U5a.Presets
                 return;
             state.Active = false;
             root._incoming = null;
+            state.Wings?.Stop();
             try
             {
                 ClearIncomingHooks(state.Owner);
@@ -2028,6 +2033,8 @@ namespace Simulant.Content.U5a.Presets
 
         private sealed class IncomingState
         {
+            /// <summary>模擬騎士開翅膀（繁中服分支，2026-12-23）；null＝改版前錄的重播。</summary>
+            internal WingPlayback Wings;
             internal volatile bool Active = true;
             internal readonly ShieldLedger Ledger = new ShieldLedger();
             internal SimEntityManager Owner;

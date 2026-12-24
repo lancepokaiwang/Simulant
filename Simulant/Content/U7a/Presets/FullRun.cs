@@ -470,7 +470,10 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-15）：P4→P5 在 9.64 秒全員擊倒，要在那之前走到。
             var p4End = originAt - P4完整.TransitionToP5;
             var arriveBy = index == 3 ? Math.Max(Now + 2.5, p4End + TransitionData.PullInAt - 0.5 - Origin) : Now + Math.Max(2.5, wait - 1);
-            MoveAll(phase.EmbedInitialPosition, arriveBy, Now + Math.Max(4, wait));
+            // 繁中服分支（2026-12-23，使用者要求）：P2→P3 騎士開著翅膀，隊伍留在他背後，收起之後才走到 P3 的起始站位（見 BeginPhase）。
+            _wingsIntoP3 = index == 1 && WingsCarryIntoP3();
+            if (!_wingsIntoP3)
+                MoveAll(phase.EmbedInitialPosition, arriveBy, Now + Math.Max(4, wait));
             if (index == 3)
                 PlayP4ToP5(usurper, oracle, p4End, phase);
             // 繁中服分支（2026-12-15）：P5 的潘多拉在轉場演出中途就出現（TransitionData.PandoraAppearsAt），所以提早生成；零點照舊。
@@ -1054,6 +1057,9 @@ namespace Simulant.Content.U7a.Presets
         // P4→P5 補語音的發聲者（場上看得到的：希瓦·米特隆 → 光球 → 潘多拉），沒有時是 null。
         private SimActor _transitionSpeaker;
 
+        /// <summary>P2→P3 的轉場隊伍留在騎士背後（EndPhase 設定，BeginPhase 使用）。繁中服分支（2026-12-23）。</summary>
+        private bool _wingsIntoP3;
+
         private void BeginPhase(U7aPreset phase, int index, double originAt)
         {
             QuickPhase = new QuickProgress(index + 2, originAt);
@@ -1081,6 +1087,11 @@ namespace Simulant.Content.U7a.Presets
                     _host.LogSim(message);
                     GameChat.SendEcho(message, playSound: false);
                 }, $"切換到 {name} 的場地");
+
+                if (index == 1 && _wingsIntoP3)
+                    // 4 秒內走到〔自訂〕；P3 最早和站位有關的機制在那之後。
+                    Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, phase.Origin + P3WingsClose),
+                        () => MoveAll(phase.EmbedInitialPosition, Now + 4, Now + 4.5), "翅膀收起，走到 P3 的起始站位");
 
                 void Finish()
                 {

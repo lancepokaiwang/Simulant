@@ -98,6 +98,9 @@
 		<Compile Include="..\Simulant\Simulation\Runtime\UptimeGeometry.cs" Link="Linked\UptimeGeometry.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\PositionalActions.cs" Link="Linked\PositionalActions.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\WingGather.cs" Link="Linked\WingGather.cs" />
+		<Compile Include="..\Simulant\Simulation\Incoming\WingSchedule.cs" Link="Linked\WingSchedule.cs" />
+		<Compile Include="..\Simulant\Content\U7a\Data\FruWings.cs" Link="Linked\FruWings.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaWings.cs" Link="Linked\TeaWings.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerActionLog.cs" Link="Linked\LocalPlayerActionLog.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerCastTracker.cs" Link="Linked\LocalPlayerCastTracker.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\TransitionData.cs" Link="Linked\TransitionData.cs" />
