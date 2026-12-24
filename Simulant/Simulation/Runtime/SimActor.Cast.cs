@@ -52,7 +52,11 @@ namespace Simulant.Simulation.Runtime
     public sealed partial class SimActor
     {
         private readonly object _castGate = new object();
-        private SimCast _cast;
+        private volatile SimCast _cast;
+
+        // 自动读条从起读锁到实际结算，覆盖读条显示结束后的等待。外部读条仍按原生状态判断。
+        internal bool CastLocksEnmity => _cast?.Action.LockDuringCast ?? Entity.CastingActionId != 0;
+
         // 繁中服分支（2026-12-15，讀條後的停頓）：讀條條已結束、詠唱姿勢還沒收掉的讀條，和它的保底收尾。
         // 不算進行中的讀條（_cast、HasPendingAction、RemainingCastTime 的意思不變），見 CastPoseHold。
         private SimCast _heldCast;
@@ -60,6 +64,7 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>繁中服分支（讀條後的停頓）：是否要保持詠唱姿勢。看不到的輔助施法者設成 false（SimScene.SpawnHelpers）。</summary>
         internal bool HoldsCastPose { get; set; } = true;
+
         private bool CanStartAction => Manager.CastsEnabled && IsActive;
 
         /// <summary>对自身或指定目标读条，到期自动结算。通过返回值读取结果或登记命中回调。</summary>
@@ -73,7 +78,7 @@ namespace Simulant.Simulation.Runtime
             => StartCast(action, null, omenPosition, heading, true, omenDelay);
 
         /// <summary>只显示读条。由独立时间轴节点决定结算时刻或结算技能。</summary>
-        public void BeginCast(ActionDef action, float? heading = null, SimActor target = null,
+        public void BeginCast(ActionDef action, SimActor target = null, float? heading = null,
             Vector3? omenPosition = null, float omenDelay = 0)
             => StartCast(action, target ?? this, omenPosition, heading, false, omenDelay);
 
@@ -95,8 +100,6 @@ namespace Simulant.Simulation.Runtime
             var castTime = definition.CastTimeOverride;
 
             BehaviorController?.ManualAction(this);
-            if (BossBehaviorController != null)
-                _movement.StopEnmityPursuit(this);
 
             if (castTime.HasValue)
                 SimTimeline.ValidateSeconds(castTime.Value, nameof(castTime));
@@ -115,6 +118,9 @@ namespace Simulant.Simulation.Runtime
                 // 取消日志的回调可以停止会话或开始另一条读条。
                 if (!CanStartAction || _cast != null)
                     return state;
+
+                if (BossBehaviorController != null && definition.LockDuringCast)
+                    _movement.StopEnmityPursuit(this);
 
                 var targetPos = omenPosition ?? Entity.Pos3D;
                 var castHeading = omenHeading ?? Entity.Heading;

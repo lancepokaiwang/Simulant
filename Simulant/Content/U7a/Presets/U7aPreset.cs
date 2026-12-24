@@ -284,6 +284,7 @@ namespace Simulant.Content.U7a.Presets
                         Complete();
                 }, "本輪演完，通知完成");
             }
+            EnterCombatUnlessCountingDown();
             PlayFromOrigin(exercise);
         }
 

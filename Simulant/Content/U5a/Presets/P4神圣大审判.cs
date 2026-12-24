@@ -107,6 +107,7 @@ namespace Simulant.Content.U5a.Presets
         private void BeginJudgment(SimActor boss, Dictionary<char, List<SimActor>> groups)
         {
             var myself = Scene.PrepareSoloParty();
+            EnterCombatUnlessCountingDown();
             boss.SetPartyEnmity(100);
             var order = Orders[(int)FlareOrder];
             var mechanic = new SimTimeline();

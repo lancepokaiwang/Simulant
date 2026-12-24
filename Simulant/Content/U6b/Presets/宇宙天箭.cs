@@ -54,9 +54,10 @@ namespace Simulant.Content.U6b.Presets
 
         protected override void OnStart()
         {
-            PrepareParty(_ => SpawnArea, Center);
+            PrepareParty();
             Scene.PrepareOmega();
-            Scheduler.ScheduleAfter(3, StartMechanic, "實體就緒後開始宇宙天箭");
+            PositionParty(_ => SpawnArea, Center);
+            StartCombat(Scene.StartOmegaCombat, StartMechanic);
         }
 
         private void StartMechanic()
@@ -65,7 +66,6 @@ namespace Simulant.Content.U6b.Presets
             _beamOrder = Enumerable.Range(0, 8).ToArray();
             AssignmentRandom.Shuffle(_beamOrder, Random);
             _chargeTarget = Random.Next(8);
-            Scene.StartOmegaCombat();
             _host.LogSim($"[宇宙天箭] 你的職能為 {Roles[Self]}；{(Occurrence == ArrowOccurrence.First ? "第一次，後接宇宙龍炎" : "第二次，後接波動炮")}；{(ArrowMode == ArrowMode.InsideFirst ? "先內側" : "先外側")}。");
             var timeline = 天箭直线.Build(this);
             var finish = FollowupHit(Occurrence);
@@ -104,14 +104,9 @@ namespace Simulant.Content.U6b.Presets
         /// <summary>两次近点死刑和远点分摊共用一次引导名单。</summary>
         private void ResolveDive()
         {
-            var snapshot = Scene.Snapshot();
-            var actualPositions = Positions(snapshot);
-            var targets = DiveTargets(actualPositions);
-            Scene.Run(snapshot, new CheckGroup(targets.Select(CreateDive))
-            {
-                Name = "宇宙龍炎",
-                Failed = ReportFailures
-            });
+            var targets = DiveTargets(Positions(Scene.Snapshot()));
+            for (var index = 0; index < targets.Length; index++)
+                Scene.Run(CreateDive(targets[index], index));
 
             AreaCheck CreateDive(int slot, int index)
             {
@@ -123,32 +118,25 @@ namespace Simulant.Content.U6b.Presets
                 {
                     RequiredPlayers = tank ? 1 : 6,
                     FailureSeverity = MechanicFailureSeverity.Warning,
-                    Visual = result => result.Apply(Scene.NextDummy(Scene.Omega.Pos, (float)Scene.Omega.Pos.HeadingTo(target.Pos)),
-                        action, target),
+                    Visual = result => Scene.NextDummy(Scene.Omega.Pos, (float)Scene.Omega.Pos.HeadingTo(result.Center))
+                        .Execute(action, target, result: result),
+                    Failed = result => ReportFailure(result, slot, tank),
                     Rule = members => tank
                         ? (slot < 2 && members.All(member => member.Slot < 2) ? null : "死刑必須由雙 T 在近點單獨引導。")
                         : (slot >= 2 && members.All(member => member.Slot >= 2) ? null : "分攤必須由非坦克在遠點引導，由六名非坦克共同承擔。")
                 };
             }
 
-            void ReportFailures(CheckResult result)
+            void ReportFailure(CheckResult result, int target, bool tank)
             {
-                var offenders = FindOffenders(actualPositions, FollowupHit(Occurrence),
+                var offenders = FindOffenders(Positions(result.Snapshot), FollowupHit(Occurrence),
                     positions => ValidDive(positions, Actions.宇宙龙炎_死刑.Area, Actions.宇宙龙炎_分摊.Area));
-                for (var index = 0; index < result.Children.Count; index++)
-                {
-                    var child = result.Children[index];
-                    if (child.Success)
-                        continue;
-
-                    var target = targets[index];
-                    var error = index == 2
-                        ? child.DescribeFailure($"{Roles[target]} 引導的宇宙龍炎分攤", Enumerable.Range(2, 6), target)
-                        : target < 2
-                            ? child.DescribeFailure($"{Roles[target]} 引導的宇宙龍炎死刑", new[] { target }, target)
-                            : MechanicError.Rule($"{Roles[target]} 誤引導宇宙龍炎死刑", child.Participants.Select(member => member.Slot), child.Reason);
-                    Report(error.WithAttribution(offenders, Self < 2 ? "自身未正確引導近點死刑，或與隊友距離不足" : "自身未正確參與遠點分攤，或誤入近點死刑範圍"));
-                }
+                var error = !tank
+                    ? result.DescribeFailure($"{Roles[target]} 引導的宇宙龍炎分攤", Enumerable.Range(2, 6), target)
+                    : target < 2
+                        ? result.DescribeFailure($"{Roles[target]} 引導的宇宙龍炎死刑", new[] { target }, target)
+                        : MechanicError.Rule($"{Roles[target]} 誤引導宇宙龍炎死刑", result.Participants.Select(member => member.Slot), result.Reason);
+                Report(error.WithAttribution(offenders, Self < 2 ? "自身未正確引導近點死刑，或與隊友距離不足" : "自身未正確參與遠點分攤，或誤入近點死刑範圍"));
             }
         }
 
@@ -156,38 +144,23 @@ namespace Simulant.Content.U6b.Presets
         {
             var targets = _beamOrder.Skip(wave * 4).Take(4).ToArray();
             var action = Actions.波动炮_分散;
-            var snapshot = Scene.Snapshot();
-            var actualPositions = Positions(snapshot);
-            Scene.Run(snapshot, new CheckGroup(targets.Select(CreateBeam))
+            foreach (var target in targets)
             {
-                Name = $"第 {wave + 1} 組波動炮",
-                Failed = ReportFailures
-            });
-
-            AreaCheck CreateBeam(int target)
-            {
-                return new AreaCheck($"第 {wave + 1} 組 {Roles[target]} 的波動炮", action, Center)
+                Scene.Run(new AreaCheck($"第 {wave + 1} 組 {Roles[target]} 的波動炮", action, Center)
                 {
-                    Heading = TargetHeading(actualPositions, target),
+                    HeadingAtResolve = party => (float)Center.HeadingTo(party.Get(target).Position),
                     RequiredPlayers = 1,
                     FailureSeverity = MechanicFailureSeverity.Warning,
-                    Visual = result => result.ApplyUntargeted(Scene.NextDummy(Center, (float)Center.HeadingTo(Scene.Party[target].Pos)), action)
-                };
+                    Visual = result => Scene.NextDummy(Center, result.Heading).ExecuteUntargeted(action, result: result),
+                    Failed = result => ReportFailure(result, target)
+                });
             }
 
-            void ReportFailures(CheckResult result)
+            void ReportFailure(CheckResult result, int target)
             {
-                var offenders = FindOffenders(actualPositions, BeamHit(wave), positions => ValidBeams(positions, targets, action.Area));
-                for (var index = 0; index < targets.Length; index++)
-                {
-                    var child = result.Children[index];
-                    if (child.Success)
-                        continue;
-
-                    var target = targets[index];
-                    Report(child.DescribeFailure($"第 {wave + 1} 組 {Roles[target]} 的波動炮分散", new[] { target }, target)
-                        .WithAttribution(offenders, "自身引導的直線波及隊友，或自身進入隊友的直線範圍"));
-                }
+                var offenders = FindOffenders(Positions(result.Snapshot), BeamHit(wave), positions => ValidBeams(positions, targets, action.Area));
+                Report(result.DescribeFailure($"第 {wave + 1} 組 {Roles[target]} 的波動炮分散", new[] { target }, target)
+                    .WithAttribution(offenders, "自身引導的直線波及隊友，或自身進入隊友的直線範圍"));
             }
         }
 

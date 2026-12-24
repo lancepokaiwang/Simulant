@@ -352,7 +352,9 @@ namespace Simulant.Content.U5a.Presets
             if (StartSection == 0)
                 BeforeMainTimeline();
             // 本階段提早結束（例如依輸出扣血時提早打倒首領）後，剩下的節點不再執行。
-            PlayFromOrigin(Guard(SkipBefore(BuildExercise(), start), () => !_phaseFinished));
+            var exercise = Guard(SkipBefore(BuildExercise(), start), () => !_phaseFinished);
+            EnterCombatUnlessCountingDown();
+            PlayFromOrigin(exercise);
         }
 
         /// <summary>

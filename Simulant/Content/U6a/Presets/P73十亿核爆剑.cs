@@ -2,6 +2,7 @@ using Simulant.Content.U6a.ActionDefs;
 using Simulant.Content.U6a.Mechanics;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
+using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -18,6 +19,8 @@ namespace Simulant.Content.U6a.Presets
         private const int NonTankHp = 65000;
 
         public override string Name => "P7-3 十億核爆劍（核爆）";
+        public override string Author => "阿洛";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 21);
         public override string Description => "核爆只在聊天欄提示自身承受的裸傷。坦克超過自身血量上限的 100%、其他職能超過 120% 記為失誤。自身血量指的是實際副本中應有的血量，與模擬中的血量無關。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -54,8 +57,7 @@ namespace Simulant.Content.U6a.Presets
             var actions = new[] { Actions.十亿核爆剑_第一击, Actions.十亿核爆剑_第二击, Actions.十亿核爆剑_第三击 };
             var omenDelays = new[] { 1.8f, 3.6f, 5.4f };
             var prepareTrinity = firstHit - 三剑一体.Lead;
-            timeline.At(0, () => scene.ThordanP7.BeginCast(Actions.十亿核爆剑_读条, heading), name + "本體讀條");
-            timeline.At(7.96, () => scene.ThordanP7.Execute(Actions.十亿核爆剑_读条, heading: heading), name + "讀條結算");
+            timeline.At(0, () => scene.ThordanP7.Cast(Actions.十亿核爆剑_读条, heading: heading), name + "本體讀條");
             timeline.At(0, 阿斯卡隆冰焰.Build(preset, 9.12, ice, heading, name));
             for (var i = 0; i < 3; i++)
             {
@@ -68,21 +70,19 @@ namespace Simulant.Content.U6a.Presets
                 var moveStart = round == 0 ? 0.95 : hit - (round == 1 ? 3.7 : 3.85);
                 var safe = preset.SwordSector(-direction, round == 0 && ice, 20.Deg());
                 var hold = round == 2 ? prepareTrinity : hit + 0.22;
-                timeline.At(0, () => scene.NextDummy(impact).BeginCast(cast, omenDelay: omenDelays[round]),
-                    name + $"第 {round + 1} 顆核爆讀條");
+                timeline.At(0, () => scene.NextDummy(impact).Cast(cast, omenDelay: omenDelays[round])
+                    .OnHit(ResolveFlare), name + $"第 {round + 1} 顆核爆讀條");
                 timeline.At(moveStart, () => preset.MoveAll(safe, hit - 0.15, hold, urgent: round != 0),
                     name + $"遠離第 {round + 1} 顆核爆");
-                timeline.At(hit, ResolveFlare, name + $"第 {round + 1} 顆核爆結算");
-                if (round == 2)
-                    timeline.At(hit, CrossCenter, name + "一仇穿場到對面正點");
 
-                void ResolveFlare()
+                void ResolveFlare(ActionResult result)
                 {
-                    var result = scene.NextDummy(impact).Execute(cast);
                     var distance = Vector2.Distance(result.Snapshot.Get(preset.Self).Position, impact);
                     // 21 米外伤害固定，向内每约 2.37 米增加一份最低伤害（数据源：宝宝椅触发器）。
                     var damage = (int)Math.Round(maxHp * minimumRatio * (1 + Math.Max(0, 21 - distance) / 2.37));
                     preset.ReportFlareDamage(name + $"／第 {round + 1} 顆核爆", damage, maxHp);
+                    if (round == 2)
+                        CrossCenter();
                 }
             }
             return timeline;

@@ -4,6 +4,7 @@ using System.Linq;
 
 namespace Simulant.Simulation.Checks
 {
+    // 繁中服分支：上游（8437d2e）改成逐個結算並刪掉這個類別；繁中版三個副本仍用同一份站位一起結算，所以保留。
     /// <summary>同组各项默认共用一份站位快照。先完成全部判定，再播放演出，最后依次处理各项和整组的结果。</summary>
     public sealed class CheckGroup : SimCheck
     {

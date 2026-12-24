@@ -6,6 +6,7 @@ using Simulant.Simulation;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -17,6 +18,8 @@ namespace Simulant.Content.U6a.Presets
     internal sealed class P72死亡轮回剑 : U6aPreset
     {
         public override string Name => "P7-2 死亡輪迴劍（三塔）";
+        public override string Author => "阿洛";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 21);
         public override string Description => "1/1/6 時，背後單踩塔的坦克需要開無敵覆蓋全部連擊。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -73,9 +76,9 @@ namespace Simulant.Content.U6a.Presets
             double HitAt(int pulse) => 6.67 + 2.18 + (pulse - 1) * 1.073;
             timeline.At(0, () =>
             {
-                // 连续挥剑期间不随换坦转向，三塔末击结算后恢复跟随。
+                // 连续挥剑期间不随换坦转向，三塔末击后仍受本体最后一击的动画锁限制。
                 scene.ThordanP7.SuspendBehavior(HitAt(count - 1));
-                scene.ThordanP7.BeginCast(Actions.死亡轮回剑_读条, heading);
+                scene.ThordanP7.Cast(Actions.死亡轮回剑_读条, heading: heading);
                 for (var i = 0; i < centers.Length; i++)
                     scene.NextDummy(centers[i]).BeginCast(casts[i], omenDelay: TowerOmenDelays[i]);
             }, name + "本體與三塔讀條");
@@ -89,7 +92,6 @@ namespace Simulant.Content.U6a.Presets
                         preset.Move(slot, safe, 6.47, System.Math.Max(6.75 + count * 1.07, slot < 2 ? trinityAt + 0.1 : 0));
                 }
             }, name + "分組進入安全半側塔");
-            timeline.At(5.99, () => scene.ThordanP7.Execute(Actions.死亡轮回剑_读条, heading: heading), name + "讀條結算");
             if (soloTank.HasValue && preset.IsSimulated(soloTank.Value)) // 繁中服分支：示範模式下自己的替身也要開無敵
                 timeline.At(6.2, () => scene.Party[soloTank.Value].UseInvulnerability(), name + "單踩後塔的假坦開無敵");
             timeline.At(6.67, () => ResolveTowers(preset, name, centers, assignments, casts), name + "三塔首次結算");
@@ -112,7 +114,8 @@ namespace Simulant.Content.U6a.Presets
             ActionDef[] actions)
         {
             var scene = preset.Scene;
-            scene.Run(centers.Select(CreateTower));
+            for (var i = 0; i < centers.Length; i++)
+                scene.Run(CreateTower(centers[i], i));
 
             AreaCheck CreateTower(Vector2 point, int index)
             {
@@ -141,7 +144,7 @@ namespace Simulant.Content.U6a.Presets
 
                 void PlayTower(CheckResult result)
                 {
-                    result.Apply(scene.NextDummy(point), actions[index]);
+                    scene.NextDummy(point).Execute(actions[index], result: result);
                     if (result.Participants.Count == 0)
                         preset.Scheduler.ScheduleRelativeToNode(1.1, () => scene.NextDummy(point).Execute(Actions.死亡轮回剑_漏塔),
                             label + "漏塔爆炸", finishOnMechanicFailure: true);

@@ -285,6 +285,7 @@ namespace Simulant.Content.U7a.Presets
             FaceBosses();
             Scene.PlayMapEffect(0x2E, 2);
             _host.LogSim($"[時間結晶] 你的職能為 {Roles[Self]}，點名為 {Label(Debuffs[Self])}。");
+            EnterCombatUnlessCountingDown();
             PlayFromOrigin(BuildMechanicTimeline());
 
             Poll(0.1, CheckArena, "電網即死檢查");

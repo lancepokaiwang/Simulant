@@ -133,29 +133,36 @@ namespace Simulant.Content.U6a.Mechanics
         private static void ResolveTrinity(U6aPreset preset, string name, int expectedBait, float? centerHeading)
         {
             var scene = preset.Scene;
-            var snapshot = scene.Snapshot();
-            var (first, second) = scene.EnmitySlots();
-            var closest = snapshot.Nearest(Center)?.Slot ?? expectedBait;
-            var targets = new[] { first, second, closest };
             var actions = new[] { Actions.三剑一体_一仇暗刀, Actions.三剑一体_二仇光刀, Actions.三剑一体_最近引导 };
-            scene.Run(snapshot, targets.Select(CreateHit));
+            for (var i = 0; i < actions.Length; i++)
+                RunHit(i);
 
-            AreaCheck CreateHit(int target, int index)
+            void RunHit(int index)
             {
                 var label = name + (index == 0 ? "／一仇暗刀" : index == 1 ? "／二仇光刀" : "／最近引導");
-                var expected = index == 2 ? expectedBait : target;
+                var target = 0;
                 var addsDark = index != 1;
                 var addsLight = index != 0;
-                return new AreaCheck(label, actions[index], centerSlot: target)
+                var check = new AreaCheck(label, actions[index])
                 {
                     Rule = CheckHit,
                     Visual = PlayHit,
-                    Failed = result => preset.Report(result.DescribeBaitFailure(label, expected, target), result)
-                }.RequireSlots(target);
+                    Failed = result => preset.Report(result.DescribeBaitFailure(label, index == 2 ? expectedBait : target, target), result)
+                };
+                check.CenterAtResolve = ResolveCenter;
+                scene.Run(check);
+
+                Vector2 ResolveCenter(PartySnapshot snapshot)
+                {
+                    target = index == 0 ? scene.EnmitySlots().First : index == 1 ? scene.EnmitySlots().Second
+                        : snapshot.Nearest(Center)?.Slot ?? expectedBait;
+                    check.RequireSlots(target);
+                    return snapshot.Get(target).Position;
+                }
 
                 string CheckHit(IReadOnlyList<PartyMemberSnapshot> hits)
                 {
-                    if (target != expected)
+                    if (index == 2 && target != expectedBait)
                         return "引導以結算時離托爾丹最近的隊員為準。";
                     var self = hits.FirstOrDefault(hit => hit.Slot == preset.Self).Actor;
                     if (self == null)
@@ -173,7 +180,7 @@ namespace Simulant.Content.U6a.Mechanics
                     var (point, heading) = index == 2 && centerHeading.HasValue
                         ? (Center, centerHeading.Value) : preset.SwordOrigins[2 - index];
                     var actor = scene.NextDummy(point, heading);
-                    result.Apply(actor, actions[index], scene.Party[target]);
+                    actor.Execute(actions[index], scene.Party[target], result: result);
                     foreach (var hit in result.Participants)
                     {
                         if (addsDark)

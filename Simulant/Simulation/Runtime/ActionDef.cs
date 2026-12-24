@@ -1,6 +1,7 @@
 using Simulant.Game.Data;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,13 +26,16 @@ namespace Simulant.Simulation.Runtime
         private ActionArea? _area;
 
         public ActionDef(uint id, int? targetCapacity = null, bool packetByHitCount = false, bool interruptible = false,
-            ActionTargeting targeting = ActionTargeting.Auto) : this()
+            ActionTargeting targeting = ActionTargeting.Auto, double animationLock = 0, bool lockedWhenCasting = true) : this()
         {
             Id = id;
             TargetCapacity = targetCapacity;
             PacketByHitCount = packetByHitCount;
             Interruptible = interruptible;
             Targeting = targeting;
+            AnimationLock = (float)animationLock;
+            SimTimeline.ValidateSeconds(AnimationLock, nameof(animationLock));
+            LockDuringCast = lockedWhenCasting;
         }
 
         public uint Id { get; }
@@ -52,6 +56,34 @@ namespace Simulant.Simulation.Runtime
         {
             var copy = this;
             copy.CastTime = seconds;
+            return copy;
+        }
+
+        /// <summary>结算包和日志中的动画锁秒数，同时限制施法者自动追仇。</summary>
+        /// <remarks>
+        /// 此值实战无意义，客户端不会自动对 Boss 应用动画锁。<br />
+        /// 但绝大多数技能通常在动画锁结束后服务器才继续发送 ActorMove，模拟器需要做出类似的调度。
+        /// </remarks>
+        public float AnimationLock { get; private set; }
+
+        /// <summary>读条期间是否暂停自动追击和转向。</summary>
+        /// <remarks>极个别技能咏唱时 Boss 依然跟随一仇旋转或移动，比如绝伊甸 P1 连锁爆印铭刻死刑点名。</remarks>
+        public bool LockDuringCast { get; private set; }
+
+        /// <summary>指定结算后的动画锁时长，单位为秒。</summary>
+        public ActionDef Lock(double seconds)
+        {
+            var copy = this;
+            copy.AnimationLock = (float)seconds;
+            SimTimeline.ValidateSeconds(copy.AnimationLock, nameof(seconds));
+            return copy;
+        }
+
+        /// <summary>指定读条期间是否暂停自动追仇，不改变结算后的动画锁。</summary>
+        public ActionDef LockedWhenCasting(bool locked)
+        {
+            var copy = this;
+            copy.LockDuringCast = locked;
             return copy;
         }
 
@@ -80,8 +112,11 @@ namespace Simulant.Simulation.Runtime
             set => _area = value;
         }
 
-        /// <summary>由施法者在每个实际命中者身上刷新的状态。</summary>
+        /// <summary>由施法者对每个实际命中者施加的状态。</summary>
         public StatusDef? HitStatus { get; set; }
+
+        /// <summary>已有同编号状态时保留其来源和剩余时间。</summary>
+        public bool KeepExistingHitStatus { get; set; }
 
         internal ActionTargeting ResolveTargeting(SimActor caster, SimActor target)
         {
@@ -121,12 +156,14 @@ namespace Simulant.Simulation.Runtime
                 return;
 
             var status = HitStatus.Value;
-            status.Apply(caster.Manager.Scheduler, RefreshHits);
+            var keepExisting = KeepExistingHitStatus;
+            status.Apply(caster.Manager.Scheduler, ApplyHits);
 
-            void RefreshHits()
+            void ApplyHits()
             {
                 foreach (var hit in hits)
-                    hit.RefreshStatusNow(status, 0, caster);
+                    if (!keepExisting || !hit.HasStatus(status))
+                        hit.RefreshStatusNow(status, 0, caster);
             }
         }
     }

@@ -81,10 +81,10 @@ namespace Simulant.Content.U7b.Presets
             _host.LogSim($"[遺棄末世] 你的職能為 {Roles[Self]}，{(GroupA[Self] ? "A 組（1238）" : "B 組（4567）")}，初始{MarkerName(InitialMarkers[Self])}；假隊員自行安排走位，在目標時間前到達。");
 
             // 开场全队按职能预站位；进入机制后只控制假队员，真实玩家自行走位。
-            PrepareParty(slot => InitialPosition(slot, SimJobActions.For(Scene.Party[slot].Job)?.Melee == true), Center);
+            PrepareParty();
             Scene.PrepareForsakenCasters();
-            Scene.StartForsakenCombat();
-            Scheduler.ScheduleAfter(3, StartMechanic, "演出實體就緒後開始遺棄末世");
+            PositionParty(slot => InitialPosition(slot, SimJobActions.For(Scene.Party[slot].Job)?.Melee == true), Center);
+            StartCombat(Scene.StartForsakenCombat, StartMechanic);
         }
 
         private void ApplyMarker(int slot, ForsakenMarker marker)
@@ -172,13 +172,6 @@ namespace Simulant.Content.U7b.Presets
 
         protected override string FormatFailure(MechanicError error) => TimedFailure("遺棄末世", error);
 
-        private SimCheck CreateTowers(int index)
-            => new CheckGroup(CreateTower(index, 0), CreateTower(index, 1))
-            {
-                Name = $"第 {index + 1} 輪雙人塔",
-                ResolveAfter = TowerHit(index) - TowerShow(index)
-            };
-
         /// <summary>只检查人数和层数，后续点名按实际入塔者结算。</summary>
         private AreaCheck CreateTower(int index, int tower)
         {
@@ -186,6 +179,7 @@ namespace Simulant.Content.U7b.Presets
             var mapIndex = round.TowerMapIndices[tower];
             return new AreaCheck($"第 {index + 1} 輪第 {tower + 1} 座塔", Actions.光之波动, round.TowerCenters[tower])
             {
+                ResolveAfter = TowerHit(index) - TowerShow(index),
                 RequiredPlayers = 2,
                 Rule = players => players.Any(player => !player.Actor.HasStatus(Statuses.咏唱危机)) ? "踩塔者已沒有詠唱危機層數。" : null,
                 Started = ShowTower,
@@ -205,7 +199,7 @@ namespace Simulant.Content.U7b.Presets
             {
                 var caster = Scene.NextDummy(result.Center);
                 if (result.Success)
-                    result.ApplyUntargeted(caster, Actions.光之波动);
+                    caster.ExecuteUntargeted(Actions.光之波动, result: result);
                 else
                     caster.ExecuteUntargeted(Actions.光之大波动, snapshot: result.Snapshot);
             }
@@ -226,24 +220,21 @@ namespace Simulant.Content.U7b.Presets
 
         private void ResolveSpells(int index)
         {
-            var spells = _triggered[index].Where(slot => _markers[slot] != ForsakenMarker.None)
-                .Select(source => CreateSpell(index, source)).ToArray();
-            if (spells.Length == 0)
-            {
+            var sources = _triggered[index].Where(slot => _markers[slot] != ForsakenMarker.None).ToArray();
+            var remaining = sources.Length;
+            if (remaining == 0)
                 FinishSpells(index);
-                return;
+            foreach (var source in sources)
+            {
+                var spell = CreateSpell(index, source);
+                spell.Succeeded = OnSuccess;
+                Scene.Run(spell);
             }
 
-            Scene.Run(new CheckGroup(spells)
+            void OnSuccess(CheckResult result)
             {
-                Name = $"第 {index + 1} 輪鋼鐵、扇形與分攤",
-                Resolved = ResolveHits
-            });
-
-            void ResolveHits(CheckResult result)
-            {
-                ApplyMagicHits(result, $"第 {index + 1} 輪鋼扇分攤");
-                FinishSpells(index);
+                if (--remaining == 0)
+                    FinishSpells(index);
             }
         }
 
@@ -258,6 +249,7 @@ namespace Simulant.Content.U7b.Presets
             var spell = new AreaCheck(name, action, centerSlot: source)
             {
                 RequiredPlayers = marker == ForsakenMarker.Stack ? 3 : 1,
+                Rule = CheckMagicHits,
                 Visual = ShowSpell,
                 Failed = result => Fail(DescribeMarkerFailure(index, source, name, action.Area, result, baitSlot))
             };
@@ -281,7 +273,7 @@ namespace Simulant.Content.U7b.Presets
             {
                 var center = Scene.Party[source].Pos;
                 var heading = baitSlot.HasValue ? (float)center.HeadingTo(Scene.Party[baitSlot.Value].Pos) : 0;
-                result.ApplyUntargeted(Scene.NextDummy(center, heading), action);
+                Scene.NextDummy(center, heading).ExecuteUntargeted(action, result: result);
 
                 // 人数也失败时，方向说明随 Failed 的中断提示一起发送。
                 if (fan && result.Success)
@@ -315,19 +307,8 @@ namespace Simulant.Content.U7b.Presets
         private void SelectJumpTargets()
             => _jumpTargets = Scene.Snapshot().Nearest(Center, 4).Select(player => player.Slot).ToArray();
 
-        private void ResolveJumps(ForsakenRound round, IEnumerable<int> sources)
-        {
-            var name = $"第 {round.Number} 輪近點圓";
-            var jumps = sources.Select(source => CreateJump(round, source));
-            Scene.Run(new CheckGroup(jumps)
-            {
-                Name = name,
-                Resolved = result => ApplyMagicHits(result, name)
-            });
-        }
-
         /// <summary>圆形伤害以锁定目标为中心，施法者沿场中心到目标的方向停在目标前四米。</summary>
-        private AreaCheck CreateJump(ForsakenRound round, int source)
+        private void ResolveJump(ForsakenRound round, int source)
         {
             var target = _jumpTargets[source];
             var actor = Scene.ForsakenCasters[source];
@@ -335,12 +316,13 @@ namespace Simulant.Content.U7b.Presets
                 ? (round.FutureEnd ? Actions.未来终结_本体 : Actions.过去终结_本体)
                 : (round.FutureEnd ? Actions.未来终结_分身 : Actions.过去终结_分身);
             var name = $"第 {round.Number} 輪 {Roles[target]} 的跳躍圓形傷害";
-            return new AreaCheck(name, action, centerSlot: target)
+            Scene.Run(new AreaCheck(name, action, centerSlot: target)
             {
                 RequiredPlayers = 1,
+                Rule = CheckMagicHits,
                 Failed = result => Fail(result.DescribeFailure(name, new[] { target }, target)),
                 Visual = PlayJump
-            };
+            });
 
             void PlayJump(CheckResult result)
             {
@@ -352,7 +334,7 @@ namespace Simulant.Content.U7b.Presets
                 actor.StopCasting();
                 actor.Entity.ResetBaseTimeline();
                 actor.FaceNetwork(heading);
-                result.Apply(actor, action, Scene.Party[target]);
+                actor.Execute(action, Scene.Party[target], result: result);
                 Scheduler.ScheduleAfter(0.65, () =>
                 {
                     if (actor.IsActive)
@@ -379,19 +361,18 @@ namespace Simulant.Content.U7b.Presets
             actor.BeginCastUntargeted(round.FutureEnd ? Actions.消灭之脚_前方 : Actions.消灭之脚_后方);
         }
 
-        private void ResolveCleaves(ForsakenRound round, IEnumerable<int> sources)
+        private void ResolveCleave(ForsakenRound round, int source)
         {
             var action = round.FutureEnd ? Actions.消灭之脚_前方 : Actions.消灭之脚_后方;
             var side = round.FutureEnd ? "前刀" : "後刀";
             var name = $"第 {round.Number} 輪{side}";
-            var cleaves = sources.Select(source => new AreaCheck(name, action, _cleaveOrigins[source])
+            Scene.Run(new AreaCheck(name, action, _cleaveOrigins[source])
             {
                 Heading = _cleaveHeadings[source],
                 RequiredPlayers = 0,
                 FailureSeverity = MechanicFailureSeverity.Warning,
                 Failed = WarnCleave
             }.Untargeted(Scene.ForsakenCasters[source]));
-            Scene.Run(cleaves);
 
             void WarnCleave(CheckResult result)
             {
@@ -401,22 +382,12 @@ namespace Simulant.Content.U7b.Presets
             }
         }
 
-        private void ApplyMagicHits(CheckResult result, string description)
+        private static string CheckMagicHits(IReadOnlyList<PartyMemberSnapshot> hits)
         {
-            // 组名单已按槽位去重，从各子技能的名单保留重复受击。
-            var hitsBySlot = result.Children.SelectMany(child => child.Participants)
-                .GroupBy(member => member.Slot).OrderBy(group => group.Key);
-
-            foreach (var hits in hitsBySlot)
-            {
-                var slot = hits.Key;
-
-                if (hits.Count() > 1 || Scene.Party[slot].HasStatus(Statuses.魔法受伤加重))
-                    Fail(MechanicError.Rule(description + "重複魔法傷害", new[] { slot }, "短時間內受到多次魔法傷害。")
-                        .WithDetail("僅憑受傷次數無法確定責任人，需結合各次傷害的位置與點名檢查"));
-
-                Scene.Party[slot].SetStatus(Statuses.魔法受伤加重.Duration(1.96f), source: Scene.ForsakenCasters[0]);
-            }
+            var repeated = hits.Where(hit => hit.Actor.HasStatus(Statuses.魔法受伤加重))
+                .Select(hit => Roles[hit.Slot]).ToArray();
+            return repeated.Length == 0 ? null :
+                $"{string.Join(" ", repeated)} 受擊時已有魔法受傷加重，需結合各次傷害的位置與點名檢查。";
         }
 
         private void StartMechanic()
@@ -463,8 +434,11 @@ namespace Simulant.Content.U7b.Presets
         private void AddTowerRound(SimTimeline timeline, int index)
         {
             var round = Rounds[index];
-            var towers = CreateTowers(index);
-            timeline.At(TowerShow(index), () => Scene.Run(towers), towers.Name);
+            timeline.At(TowerShow(index), () =>
+            {
+                Scene.Run(CreateTower(index, 0));
+                Scene.Run(CreateTower(index, 1));
+            }, $"第 {index + 1} 輪雙人塔");
 
             // 奇数轮（第一轮除外）必须等前后刀全部锁面向；偶数轮则等待上一轮点名伤害结束。
             var earliest = TowerMovementAvailable(index);
@@ -492,16 +466,12 @@ namespace Simulant.Content.U7b.Presets
 
             timeline.At(RowMin(JumpHit, pair), SelectJumpTargets, $"第 {pair + 1} 次選取最近四人");
 
-            timeline.AtEach(Enumerable.Range(0, 4).GroupBy(source => JumpHit(pair, source)), moment => moment.Key,
-                moment => ResolveJumps(round, moment), _ => $"第 {pair + 1} 次近點圓判定");
-
-            timeline.AtEach(Enumerable.Range(0, 4).GroupBy(source => CleaveHit(pair, source)), moment => moment.Key,
-                moment => ResolveCleaves(round, moment), _ => $"第 {pair + 1} 次消滅之腳判定");
-
             for (var caster = 0; caster < 4; caster++)
             {
                 var source = caster;
+                timeline.At(JumpHit(pair, caster), () => ResolveJump(round, source), $"第 {pair + 1} 次近點圓判定 {caster + 1}");
                 timeline.At(CleaveLock(pair, caster), () => LockCleave(round, source), $"第 {pair + 1} 次消滅之腳鎖朝向 {caster + 1}");
+                timeline.At(CleaveHit(pair, caster), () => ResolveCleave(round, source), $"第 {pair + 1} 次消滅之腳判定 {caster + 1}");
 
                 if (caster != 0)
                 {

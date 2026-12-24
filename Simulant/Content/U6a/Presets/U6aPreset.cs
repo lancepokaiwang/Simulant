@@ -12,14 +12,12 @@ using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U6a.Presets
 {
-    /// <summary>为龙威骑神练习准备小队和首领，在实体就绪后启动本段时间轴并处理结算反馈。</summary>
+    /// <summary>为龙威骑神练习准备小队和首领，开战后启动本段时间轴并处理结算反馈。</summary>
     internal abstract class U6aPreset : SimPresetBase<Scene>
     {
         protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
 
         public override int TerritoryId => 968;
-        public override string Author => "阿洛";
-        public override DateTime LastUpdated => new DateTime(2026, 11, 27);
         public override PhaseData Phase => Scene.P7;
         public override int Level => 90;
 
@@ -42,18 +40,26 @@ namespace Simulant.Content.U6a.Presets
 
         protected override void OnStart()
         {
+            PrepareParty();
             var front = Random.Next(4).Dir4ToRad();
             Scene.PrepareThordan(Center, (float)front);
             PreparePhase(front);
         }
 
-        protected void PreparePhase(double front, double leadIn = 2)
+        protected void PreparePhase(double front, Action transition = null)
         {
             Scene.ThordanP7.FollowTopEnmity = EnmityFollowMode.FacingOnly;
             var radius = Scene.ThordanP7.Entity.HitboxRadius;
-            PrepareParty(slot => InitialPosition(slot, front, radius), Center);
-            BeginTimeline(leadIn);
-            ScheduleAtOrNow(0, Begin, "龍威騎神與演出實體就緒");
+            PositionParty(slot => InitialPosition(slot, front, radius), Center);
+            StartCombat(Begin);
+
+            void Begin()
+            {
+                Scene.StartThordanCombat(InitialTankEnmity);
+                BeginTimeline(StartDelay);
+                transition?.Invoke();
+                PlayFromOrigin(BuildExercise());
+            }
         }
 
         /// <summary>在目标圈外 0 至 3 米的扇环内站位。</summary>
@@ -76,12 +82,6 @@ namespace Simulant.Content.U6a.Presets
                 return OutsideHitbox(radius, front);
             var angle = slot == 4 ? π / 2 : slot == 5 ? -π / 2 : π;
             return OutsideHitbox(radius, front + angle, 15.Deg());
-        }
-
-        private void Begin()
-        {
-            Scene.StartThordanCombat(InitialTankEnmity);
-            PlayFromOrigin(BuildExercise());
         }
 
         /// <summary>

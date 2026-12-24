@@ -20,7 +20,6 @@ namespace Simulant.Simulation.Runtime
             internal EnmityFollowMode Mode;
             internal SimActor[] EnmityOrder = Array.Empty<SimActor>();
             internal SimActor Target;
-            internal double SuspendedUntil;
             // 繁中服分支：「誰拿著一仇才拉得動」的篩選（null 表示不篩，行為同原版）。
             // 讀寫都在 _gate 內（SetEnmityFollowMode、SetEnmityPullFilter、更新迴圈）。
             internal Func<SimActor, bool> MayPull;
@@ -140,8 +139,10 @@ namespace Simulant.Simulation.Runtime
         internal void SuspendBoss(SimActor boss, double seconds)
         {
             lock (_gate)
-                if (_bossStates.TryGetValue(boss, out var state))
-                    state.SuspendedUntil = Math.Max(state.SuspendedUntil, _scheduler.ElapsedSeconds + seconds);
+            {
+                boss.EnmitySuspendedUntil = Math.Max(boss.EnmitySuspendedUntil, _scheduler.ElapsedSeconds + seconds);
+                _movement.StopEnmityPursuit(boss);
+            }
         }
 
         private static void UpdateBossTarget(SimActor boss, BossState state)
@@ -165,8 +166,8 @@ namespace Simulant.Simulation.Runtime
                 return;
 
             var target = state.Target;
-            if (target == null || boss.MovementLocked || boss.RecoveringFromAction(now) || now < state.SuspendedUntil || boss.Entity.Hp == 0 ||
-                boss.Entity.CastingActionId != 0 || !boss.Entity.IsTargetable || !_movement.CanPursueEnmity(boss))
+            if (target == null || boss.MovementLocked || boss.RecoveringFromAction(now) || now < boss.EnmitySuspendedUntil || boss.Entity.Hp == 0 ||
+                boss.CastLocksEnmity || !boss.Entity.IsTargetable || !_movement.CanPursueEnmity(boss))
             {
                 _movement.StopEnmityPursuit(boss);
                 return;

@@ -3,7 +3,9 @@ using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Checks;
+using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -17,10 +19,12 @@ namespace Simulant.Content.U7b.Presets
     internal sealed class P54混沌末世 : U7bPreset
     {
         public override string Name => "P5-4 混沌末世（地火）";
+        public override string Author => "阿洛";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 23);
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
-            new CheckBoxOption(nameof(EnableAuxiliaryLines), "開啟斜向輔助線", true),
+            new CheckBoxOption(nameof(EnableAuxiliaryLines), "開啟斜向輔助線", false),
             ExaflareOrderOption(nameof(LeftExaFlareOrder), "左上"),
             ExaflareOrderOption(nameof(RightExaFlareOrder), "右上"),
             new CheckBoxOption(nameof(UseSpreadDummies), "生成模擬小隊", true)
@@ -71,6 +75,8 @@ namespace Simulant.Content.U7b.Presets
         private const int LastTick = 87;
         private const int Span = 8;
         private const float RadiusWithMargin = 6.35f;
+        // 换点时给起步和位置同步留 0.5 秒，规划到达时间和检查途中地火共用这段余量。
+        private const double MoveDelay = 0.5;
         internal const double WaveInterval = 2.5;
 
         internal static double BlastAt(int wave, int step)
@@ -122,7 +128,7 @@ namespace Simulant.Content.U7b.Presets
                     {
                         var target = positions[to];
                         var length = Distance(source, target);
-                        var steps = from == to ? 1 : (int)Math.Ceiling((length / 6 + 0.22) / Interval);
+                        var steps = from == to ? 1 : (int)Math.Ceiling((length / 6 + MoveDelay) / Interval);
                         if (steps > Span || tick + steps > LastTick)
                             continue;
 
@@ -172,7 +178,7 @@ namespace Simulant.Content.U7b.Presets
                 {
                     // 以普通跑动至冲刺的进度区间检查，涵盖位置同步和移动启动的余量。
                     var elapsed = blast.At - start;
-                    var low = Math.Max(0, Math.Min(1, (elapsed - 0.22) * 6 / length));
+                    var low = Math.Max(0, Math.Min(1, (elapsed - MoveDelay) * 6 / length));
                     var high = Math.Max(low, Math.Min(1, (elapsed + 0.08) * 7.8 / length));
                     var projection = Vector2.Dot(blast.Position - source, vector) / (length * length);
                     closest += vector * (float)Math.Max(low, Math.Min(high, projection));
@@ -212,11 +218,11 @@ namespace Simulant.Content.U7b.Presets
             var right = RoundsFor(rightOrder);
             timeline.At(0, () =>
             {
-                scene.Kefka.BeginCast(Actions.混沌末世_读条);
+                scene.Kefka.FollowTopEnmity = EnmityFollowMode.Disabled;
+                scene.Kefka.Cast(Actions.混沌末世_读条);
                 if (enableAuxiliaryLines)
                     CreateAuxiliaryLines(preset);
             }, "混沌末世讀條與地火輔助線");
-            timeline.At(3.97, () => scene.Kefka.Execute(Actions.混沌末世_读条), "混沌末世本體結算");
 
             for (var i = 0; i < 6; i++)
             {
@@ -248,11 +254,8 @@ namespace Simulant.Content.U7b.Presets
 
                     void ResolveBlasts()
                     {
-                        scene.Run(new[]
-                        {
-                            preset.Avoid($"{label}（{pair.First} 列）", action, originA, effectHeading),
-                            preset.Avoid($"{label}（{pair.Second} 列）", action, originB, effectHeading)
-                        });
+                        scene.Run(preset.Avoid($"{label}（{pair.First} 列）", action, originA, effectHeading));
+                        scene.Run(preset.Avoid($"{label}（{pair.Second} 列）", action, originB, effectHeading));
                     }
                 }
             }
@@ -265,31 +268,34 @@ namespace Simulant.Content.U7b.Presets
                     var spread = ExaflareSpread(member);
                     var route = Find(blasts, preferred, spread, preset.Random);
                     var first = route[0];
-                    timeline.At(0, () => preset.Move(member, first.Position, 3.66, first.Arrival, 0.14f),
+                    timeline.At(0, () => preset.Move(member, SimPosition.Ellipse(first.Position, 0.14f), 3.66, first.Arrival),
                         "假隊員進入各職能地火安全區");
                     for (var i = 1; i < route.Count; i++)
                     {
                         var leg = route[i];
                         var until = i + 1 < route.Count ? route[i + 1].Start : 21.97;
-                        timeline.At(leg.Start, () => preset.Move(member, leg.Position, leg.Arrival, until,
-                            0.14f, urgent: leg.Arrival - leg.Start < 2.2), "假隊員轉移到下一處安全區");
+                        timeline.At(leg.Start, () => preset.Move(member, SimPosition.Ellipse(leg.Position, 0.14f),
+                            leg.Arrival, until, urgent: true), "假隊員轉移到下一處安全區");
                     }
                 }
             }
 
             timeline.At(16.16, () =>
             {
-                scene.Kefka.BeginCast(Actions.混沌涡旋_读条);
+                scene.Kefka.Cast(Actions.混沌涡旋_读条);
+                scene.Kefka.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 scene.Kefka.NpcYell(19495);
                 scene.Kefka.PlayVoice(8206500);
             }, "混沌渦旋讀條");
-            timeline.At(21.12, () => scene.Kefka.Execute(Actions.混沌涡旋_读条), "混沌渦旋起手");
             timeline.At(22.02, () =>
             {
                 // 分散从最后一组地火的后四跳共八处落点发出。
-                var origins = blasts.Skip(blasts.Count - 8).Take(scene.Party.Count);
-                scene.Run(origins.Select((blast, slot) =>
-                    preset.Targeted("混沌渦旋／八方分散", Actions.混沌涡旋_分散, slot, origin: blast.Position, heading: 0)));
+                for (var slot = 0; slot < scene.Party.Count; slot++)
+                {
+                    var origin = blasts[blasts.Count - 8 + slot].Position;
+                    scene.Run(preset.Targeted("混沌渦旋／八方分散", Actions.混沌涡旋_分散, slot, origin: origin, heading: 0,
+                        severity: MechanicFailureSeverity.Warning));
+                }
                 VfxManager.Remove(preset);
             }, "混沌渦旋結算");
             return timeline;

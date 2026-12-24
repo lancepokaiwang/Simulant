@@ -140,7 +140,7 @@ namespace Simulant.Simulation.Runtime
                         FormattableString.Invariant($"到位 {arriveBy:0.000}，停留至 {holdUntil:0.000}") +
                         (urgent ? "，緊急" : string.Empty) + (gapClose ? "，突進" : string.Empty) + (hasWaypoints ? "，指定途經點" : string.Empty));
                 // 关闭延迟与紧急意图都直接就位，不让自动读条、滑步、贪刀或绕路推迟移动。
-                var immediate = urgent || hasWaypoints || !state.Actor.BehaviorOptions.DelayArrival;
+                var immediate = urgent || !state.Actor.BehaviorOptions.DelayArrival;
                 var plan = new MovePlan
                 {
                     Destination = destination,
@@ -159,7 +159,7 @@ namespace Simulant.Simulation.Runtime
                 bool StagingFits(Vector2 point)
                     => now + (Distance(position, point) + Distance(point, destination)) / 6 + 1.6 < plan.Arrival;
 
-                if (!immediate && state.Actor.BehaviorOptions.AttackTarget && state.Actions?.Melee == true &&
+                if (!immediate && !hasWaypoints && state.Actor.BehaviorOptions.AttackTarget && state.Actions?.Melee == true &&
                     _target != null && _target.IsActive && _target.Entity.IsTargetable && _target.Entity.Hp != 0)
                 {
                     var center = _target.Pos;
@@ -373,6 +373,11 @@ namespace Simulant.Simulation.Runtime
                 // 移动控制器沿路推进队列。被定身打断后，从剩余路线继续。
                 plan.Point = plan.Points.Count - plan.RequiredRoute.Count;
                 TrySprint(plan, actor.Pos, now);
+                if (!MustRun(state, now))
+                    return;
+
+                if (actor.RemainingCastTime > SlideSeconds)
+                    CancelOwnCast(state);
                 _movement.MoveNetworkPath(actor, plan.RequiredRoute, plan.Speed);
                 plan.Running = true;
                 SetSprintEffect(state, plan.Speed > RunSpeed);

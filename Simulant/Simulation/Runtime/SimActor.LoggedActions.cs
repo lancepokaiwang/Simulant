@@ -41,8 +41,12 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>機制的命中名單不包含已陣亡的角色（繁中服分支新增）；只影響產生的戰鬥紀錄。</summary>
-        private static IEnumerable<SimActor> AliveOnly(IEnumerable<SimActor> hitTargets)
-            => hitTargets?.Where(actor => actor == null || !actor.IsActive || actor.Entity.Hp != 0).ToArray();
+        private static IReadOnlyList<Core.Entity.Character> AliveOnly(IEnumerable<SimActor> hitTargets)
+            => LoggedHits(hitTargets?.Where(actor => actor?.IsActive == true && actor.Entity.Hp != 0));
+
+        /// <summary>繁中服分支：把舊介面的命中名單轉成日誌用的名單；null 表示沒有判定名單，由日誌改用演出目標。</summary>
+        private static IReadOnlyList<Core.Entity.Character> LoggedHits(IEnumerable<SimActor> hitTargets)
+            => hitTargets?.Where(actor => actor?.IsActive == true).Select(actor => actor.Entity).Distinct().ToArray();
 
         public void ExecuteActionEffectAt<TActionEnum>(TActionEnum actionId, Vector3 position, float heading,
             float animationLock = 0, IEnumerable<SimActor> hitTargets = null, int? packetTargetCapacity = null)

@@ -1,3 +1,4 @@
+using Advanced_Combat_Tracker;
 using Simulant.Core.Entity;
 using Simulant.Game;
 using Simulant.Game.FFCS.Client.Network;
@@ -35,7 +36,7 @@ namespace Simulant.Simulation.Runtime
         /// </summary>
         internal bool HoldCastPoseUntilEffect { get; set; }
         internal bool InCombat => _behaviors.InCombat;
-        internal bool EnterCombatOnHostileAction { get; set; }
+        internal Action StartAfterCountdown { get; set; }
         private bool _isClearing;
         private SimPartyService _partyService;
         private Character _combatPlayerToRestore;
@@ -461,39 +462,37 @@ namespace Simulant.Simulation.Runtime
             _behaviors.EndAllGathers();
         }
 
-        private bool TryEnterCombatFromAction(Character source, Character target)
+        /// <summary>繁中服分支：本輪有開場倒數，等開怪的節點才進戰。</summary>
+        internal bool CombatWaitsForPull { get; set; }
+
+        /// <param name="startEncounter">繁中服分支：是否開始 ACT 的戰鬥紀錄；重播時為 false。</param>
+        internal void EnterCombat(Character player, bool startEncounter = true)
         {
-            if (target == null)
-                return false;
+            // 繁中服分支：串接的流程可能有多個入口，同一輪只進戰一次。
+            if (_combatPlayerToRestore != null)
+                return;
 
-            var fromPlayer = source.Identity.Slot == 0;
-            var player = fromPlayer ? source : target;
-            var enemy = fromPlayer ? target : source;
-            if (player.Identity.Slot != 0 || enemy.Identity.Slot == 0)
-                return false;
-
-            lock (_gate)
-            {
-                if (!_acceptingEntities || !_actors.TryGetValue(enemy.Identity, out var actor) ||
-                    !actor.IsActive || !_partyEnmity.ContainsKey(actor) || !enemy.Native.IsHostile)
-                    return false;
-
-                if (!player.Native.InCombat)
-                {
-                    // 入战调用可能部分成功后抛错，先登记退战责任。
-                    _combatPlayerToRestore = player;
-                    player.ActorControl(ActorControlCategory.SetBattle, 1);
-                }
-                if (!InCombat)
-                    SetCombatTarget(actor);
-                return true;
-            }
+            _combatPlayerToRestore = player;
+            player.ActorControl(ActorControlCategory.SetBattle, 1);
+            // OverlayPlugin 分别读取 ACT 与游戏的战斗状态，状态变化时自行写入 0x104。
+            if (!startEncounter)
+                return;
+            _encounterStarted = true;
+            ActGlobals.oFormActMain.SetEncounter(DateTime.Now, ActGlobals.charName, ActGlobals.charName);
         }
 
-        private void RestoreActionCombat()
+        private bool _encounterStarted;
+
+        private void RestoreCombat()
         {
-            if (_combatPlayerToRestore?.IsAlive == true)
+            if (_combatPlayerToRestore == null)
+                return;
+
+            if (_combatPlayerToRestore.IsAlive)
                 _combatPlayerToRestore.ActorControl(ActorControlCategory.SetBattle, 0);
+            if (_encounterStarted)
+                ActGlobals.oFormActMain.EndCombat(false);
+            _encounterStarted = false;
             _combatPlayerToRestore = null;
         }
 
@@ -786,6 +785,8 @@ namespace Simulant.Simulation.Runtime
                 movement = _movement;
                 _isClearing = true;
                 _acceptingEntities = false;
+                StartAfterCountdown = null;
+                CombatWaitsForPull = false;
                 _castsEnabled = false;
                 _partyEnmityPoll?.Cancel();
                 _partyEnmityPoll = null;
@@ -847,7 +848,7 @@ namespace Simulant.Simulation.Runtime
                 TryCleanup(() => ClearStatuses());
                 TryCleanup(() => RestoreNames());
                 var partyRestored = _partyService == null || TryCleanup(() => _partyService.Restore(this));
-                var combatRestored = TryCleanup(RestoreActionCombat);
+                var combatRestored = TryCleanup(RestoreCombat);
                 var enemyListRestored = EnemyList == null || TryCleanup(EnemyList.Restore);
 
                 if (partyRestored && combatRestored && enemyListRestored)

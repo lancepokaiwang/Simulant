@@ -217,6 +217,7 @@ namespace Simulant.Content.NecronEx.Presets
             SchedulePrelude();
             var timeline = BuildExercise();
             AddSoloDialogue(timeline);
+            EnterCombatUnlessCountingDown();
             PlayFromOrigin(FilterForReplaySeek(timeline, seekCut));
         }
 

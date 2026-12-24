@@ -161,6 +161,12 @@ namespace Simulant.Core
                     var start = request.Countdown;
                     AgentCountDownSettingDialog.Instance().StartCountdown(start.InitiatorId, start.Seconds,
                         start.FromTextCommand != 0, start.RecordReadyCheck);
+                    var encounter = EncounterEntities;
+                    if (encounter?.StartAfterCountdown is Action begin)
+                    {
+                        encounter.StartAfterCountdown = null;
+                        encounter.Scheduler.ScheduleAfter(start.Seconds, begin, "倒計時結束，開始戰鬥");
+                    }
                 }
                 else if (request.Kind == ActionRequestKind.CountdownCancel)
                     AgentCountDownSettingDialog.Instance().CancelCountdown(request.Countdown.InitiatorId);

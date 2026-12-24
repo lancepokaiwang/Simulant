@@ -1,4 +1,5 @@
 using Simulant.Core.Entity;
+using Simulant.Core.Environment;
 using Simulant.Game;
 using Simulant.Game.Data;
 using Simulant.Game.FFCS.Client.Game.Network;
@@ -65,14 +66,12 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>一次结算共用一个技能序号。15/16 依网络包的目标容量决定，实际命中人数单独记录。</summary>
         internal void Ability(Character source, uint actionId, Character animationTarget, Vector3? effectOrigin,
-            float? effectHeading, float animationLock, IEnumerable<SimActor> hitTargets, int? packetTargetCapacity,
+            float? effectHeading, float animationLock, IReadOnlyList<Character> hitTargets, int? packetTargetCapacity,
             ActionEffect[] effects = null)
         {
             Record(time =>
             {
-                var actualHits = hitTargets == null
-                    ? (animationTarget == null ? Array.Empty<Character>() : new[] { animationTarget })
-                    : hitTargets.Where(target => target?.IsActive == true).Select(target => target.Entity).Distinct().ToArray();
+                var actualHits = hitTargets ?? (animationTarget == null ? Array.Empty<Character>() : new[] { animationTarget });
                 WriteAbility(time, source, actionId, animationTarget, effectOrigin, effectHeading, animationLock,
                     actualHits, packetTargetCapacity, hitTargets != null, _ => effects);
             });
@@ -175,6 +174,15 @@ namespace Simulant.Simulation.Runtime
 
         internal void Icon(uint targetId, Character target, uint icon, uint a2, uint a3, uint a4)
             => Record(time => Write(27, time, $"{Actor(targetId, target)}|0000|0000|{icon:X4}|{a2:X4}|{a3:X4}|{a4:X4}"));
+
+        /// <summary>开场公开标点按原槽号同刻记录。标点包不含标点者信息，ACT 28 行的 ID 和名称使用固定占位值。</summary>
+        internal void Waymarks(WaymarkLayout layout)
+            => Record(time =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    if (layout.Position(slot) is Vector3 point)
+                        Write(28, time, $"Add|{slot}|10000000|Player|{point.X:F2}|{point.Y:F2}|{point.Z:F2}");
+            });
 
         internal void Mark(bool add, int marker, Character source, uint targetId, Character target)
             => Record(time => Write(29, time, $"{(add ? "Add" : "Delete")}|{marker}|{Actor(source?.Id ?? NoTarget, source)}|{Actor(targetId, target)}"));

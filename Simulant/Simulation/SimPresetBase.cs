@@ -39,11 +39,15 @@ namespace Simulant.Simulation
         public abstract PhaseData Phase { get; }
         /// <summary>启动和停止模拟时应用的场地效果，默认取对应阶段；空槽位跳过。</summary>
         public virtual IReadOnlyList<ushort?> InitialMapEffects => Phase.MapEffectFlags;
-        /// <summary>开始模拟时放置、停止时清除的本地场地标点；不需要标点时保持 null。</summary>
+        /// <summary>开场模拟公开场地标点，按设置生成 ACT 日志。停止时本地清除，无标点时保持 null。</summary>
         public virtual WaymarkLayout Waymarks => null;
         public abstract string Description { get; }
         /// <summary>占位预设设为 false，保留展示信息但禁止创建模拟会话。</summary>
         public virtual bool IsImplemented => true;
+        /// <summary>默认布置好场地后立即开战。设为 true 时，由玩家发起倒计时，归零时开战。</summary>
+        public virtual bool ManualStart => false;
+        /// <summary>开战到机制开始的间隔，单位为秒。</summary>
+        protected virtual double StartDelay => 2;
 
         /// <summary>
         /// 繁中服分支（2026-12-19）：這一輪停止後，介面要重新載入區域並進入預設開始的階段（<see cref="Phase"/>）。
@@ -382,7 +386,7 @@ namespace Simulant.Simulation
             }
         }
 
-        /// <summary>在调度线程上同步准备本轮实体，就绪后再安排机制时间轴。</summary>
+        /// <summary>在调度线程上布置实体，通过 StartCombat 指定开战后执行的步骤。</summary>
         protected virtual void OnStart()
         {
             // 繁中服分支：自有副本仍由 BuildTimeline 排出時間軸，實體在節點裡非同步準備、由就緒回呼接續。
@@ -472,7 +476,7 @@ namespace Simulant.Simulation
         /// <summary>当前机制子轴的经过时间，与 Move 的到达时刻共用一个起点。</summary>
         internal double Now => Scheduler.ElapsedSeconds - TimelineOrigin;
 
-        /// <summary>记录实体就绪后的实际起点；快进和开场准备通过偏移量共用这个零点。</summary>
+        /// <summary>记录时间轴的实际起点，快进和开场演出通过偏移量共用这个零点。</summary>
         protected void BeginTimeline(double offset = 0)
         {
             _timelineStartedAt = Scheduler.ElapsedSeconds;
@@ -565,11 +569,22 @@ namespace Simulant.Simulation
         internal void PlayFromOrigin(SimTimeline timeline)
             => Scheduler.PlayAt(timeline, Origin, _timelineStartedAt);
 
+        // 繁中服分支：進戰需要場景，實作在 SimPresetBase<TScene>。
+        private protected virtual void WaitForPull()
+        {
+        }
+
+        private protected virtual void EnterCombat()
+        {
+        }
+
         /// <summary>繁中服分支：沿用原本的倒數起點，先記下本段零點，串接後不能讀到下一段的零點。</summary>
         protected void ScheduleOpeningCountdown(int countdown, string what = "戰鬥", Action onPull = null)
         {
             if (countdown <= 0 || IsReplaySeek) return;
             var pullTime = Origin;
+            // 串接時由子段落排倒數，所以記在共用的實體管理器上。
+            WaitForPull();
             ScheduleAtOrNow(-countdown, () =>
             {
                 _host?.ShowOpeningCountdown(new OpeningCountdown(Scheduler, countdown, pullTime));
@@ -579,6 +594,7 @@ namespace Simulant.Simulation
                 ScheduleAtOrNow(-remaining, () => GameChat.SendEcho($"{remaining}", OpeningCountdown.TickSound), "開場倒數");
             ScheduleAtOrNow(0, () =>
             {
+                EnterCombat();
                 onPull?.Invoke();
                 GameChat.SendEcho($"{what}開始！", OpeningCountdown.BoundarySound);
             }, "開場倒數結束");
@@ -1031,19 +1047,67 @@ namespace Simulant.Simulation
             => Me.ActorControlSelf(ActorControlCategory.DirectorUpdate,
                 Scene.EntityManager.DirectorId, (uint)DirectorCommand.ShowDialogue, textIndex, 2, nameId, speakerId);
 
-        /// <summary>按职能生成并放置全队，默认朝北。单练只借用本机，保留当前位置和面向。</summary>
-        protected void PrepareParty(Func<int, SimPosition> destination, Vector2? faceTowards = null)
+        /// <summary>开战时立即设置仇恨并播放开场演出，经过 StartDelay 秒后开始机制。</summary>
+        protected void StartCombat(Action onCombat, Action startMechanic = null)
+        {
+            if (ManualStart)
+                Scene.EntityManager.StartAfterCountdown = Begin;
+            else
+                Begin();
+
+            void Begin()
+            {
+                EnterCombat();
+                onCombat();
+                if (startMechanic != null)
+                    Scheduler.ScheduleAfter(StartDelay, startMechanic, "開始階段機制");
+            }
+        }
+
+        /// <summary>
+        /// 繁中服分支：讓本機角色進入戰鬥並開始 ACT 的戰鬥紀錄；同一輪只做一次。
+        /// 示範模式下自己的位子是替身，所以固定用本機角色。重播不開新的 ACT 戰鬥紀錄（使用者決定，2026-12-23）。
+        /// </summary>
+        private protected override void EnterCombat()
+        {
+            var player = _host.EntityProvider.GetMyself();
+            if (player == null || !player.IsAlive)
+                throw new InvalidOperationException("無法取得目前玩家以進入模擬戰鬥。");
+            Scene.EntityManager.EnterCombat(player, startEncounter: !IsReplay);
+        }
+
+        private protected override void WaitForPull() => Scene.EntityManager.CombatWaitsForPull = true;
+
+        /// <summary>
+        /// 繁中服分支：自有副本用，在開場流程與時間軸都排好之後呼叫。
+        /// 有開場倒數時等開怪的節點才進戰（見 ScheduleOpeningCountdown），沒有倒數時立即進戰。
+        /// </summary>
+        protected void EnterCombatUnlessCountingDown()
+        {
+            if (!Scene.EntityManager.CombatWaitsForPull)
+                EnterCombat();
+        }
+
+        /// <summary>按职能生成模拟队员，单练只借用本机角色。</summary>
+        protected void PrepareParty()
         {
             if (IsSolo)
-            {
                 Scene.PrepareSoloParty();
-                return;
+            else
+            {
+                // 繁中服分支：示範與重播時自己的位子由替身站位；職業與血量照副本或紀錄指定。
+                Scene.GeneratePartyMembers((int)PlayerSlot, PartyRoles, IsSpectating, StandInNamePrefix,
+                    Simulant.SimReplay.ReplayPlayback.Current?.Job, PartyMaxHp);
+                AfterPartyReady();
             }
+        }
 
-            // 繁中服分支：示範與重播時自己的位子由替身站位；職業與血量照副本或紀錄指定。
-            Scene.GeneratePartyMembers((int)PlayerSlot, PartyRoles, IsSpectating, StandInNamePrefix,
-                Simulant.SimReplay.ReplayPlayback.Current?.Job, PartyMaxHp);
-            AfterPartyReady();
+        /// <summary>开场实体生成完毕后再放置全队，默认朝北。单练保留当前位置和面向。</summary>
+        protected void PositionParty(Func<int, SimPosition> destination, Vector2? faceTowards = null)
+        {
+            if (IsSolo)
+                return;
+
             PlaceParty(destination, faceTowards);
         }
 
@@ -1123,7 +1187,11 @@ namespace Simulant.Simulation
             var check = AvoidArea(name, action, center, heading, severity);
             if (caster == null)
                 return check.FromDummy(Scene);
-            check.Visual = result => result.ApplyFrom(caster, action, center, heading);
+            check.Visual = result =>
+            {
+                caster.ActorSetPos(new Vector3(center, 0), heading);
+                caster.Execute(action, heading: heading, result: result);
+            };
             return check;
         }
 
@@ -1132,7 +1200,8 @@ namespace Simulant.Simulation
             SimActor caster = null, MechanicFailureSeverity severity = MechanicFailureSeverity.Fatal)
         {
             var check = AvoidArea(name, action, center, heading, severity);
-            check.Visual = result => result.ApplyAt(caster ?? Scene.NextDummy(center, heading), action, new Vector3(center, 0), heading);
+            check.Visual = result => (caster ?? Scene.NextDummy(center, heading))
+                .ExecuteAt(action, new Vector3(center, 0), heading, result: result);
             return check;
         }
 

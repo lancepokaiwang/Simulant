@@ -65,12 +65,11 @@ namespace Simulant.Simulation
         }
 
         /// <summary>单人练习借用本机角色作为唯一队员。</summary>
-        internal SimActor PrepareSoloParty(bool enterCombatOnHostileAction = false)
+        internal SimActor PrepareSoloParty()
         {
             var player = EntityManager.Attach(_host.EntityProvider.GetMyself());
             LocalPlayer = player;
             Party.Add(player);
-            EntityManager.EnterCombatOnHostileAction = enterCombatOnHostileAction;
             return player;
         }
 
@@ -220,15 +219,17 @@ namespace Simulant.Simulation
             return actor;
         }
 
+        /// <summary>调度一次判定。同刻按入队顺序逐项结算并施加效果。</summary>
         internal void Run(SimCheck check) => EntityManager.RunCheck(check);
 
-        /// <summary>同批判定共用锁定站位，所有子判定完成后再播放演出。</summary>
+        /// <summary>沿用本次选人或引导时的站位完成这一次判定。</summary>
         internal void Run(PartySnapshot snapshot, SimCheck check)
         {
             check.LockedSnapshot = snapshot;
             Run(check);
         }
 
+        // 繁中服分支：上游（8437d2e）改成逐個結算並刪掉判定組，繁中版的副本仍用同一份站位一起結算，所以保留。
         internal void Run(PartySnapshot snapshot, params SimCheck[] checks)
             => Run(snapshot, (IEnumerable<SimCheck>)checks);
 

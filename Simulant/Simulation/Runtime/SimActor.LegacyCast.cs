@@ -90,7 +90,7 @@ namespace Simulant.Simulation.Runtime
                 {
                     RecoverAfterAction();
                     Entity.ExecuteActionEffect(action.RowId, target.Entity);
-                    CombatLog?.Ability(Entity, action.RowId, target.Entity, effectOrigin, effectHeading, 0, hitTargets,
+                    CombatLog?.Ability(Entity, action.RowId, target.Entity, effectOrigin, effectHeading, 0, LoggedHits(hitTargets),
                         packetTargetCapacity);
                 }
                 return;
@@ -103,7 +103,7 @@ namespace Simulant.Simulation.Runtime
                 Entity.ResetBaseTimeline();
                 Entity.PlayBlendTimeline((ushort)timeline);
             }
-            CombatLog?.Ability(Entity, action.RowId, null, effectOrigin, effectHeading, 0, hitTargets, packetTargetCapacity);
+            CombatLog?.Ability(Entity, action.RowId, null, effectOrigin, effectHeading, 0, LoggedHits(hitTargets), packetTargetCapacity);
         }
     }
 }
