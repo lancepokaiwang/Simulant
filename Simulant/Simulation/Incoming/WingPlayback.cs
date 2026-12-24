@@ -123,6 +123,14 @@ namespace Simulant.Simulation.Incoming
         {
             if (run.Ended)
                 return;
+            Advance(run, gatherStarted);
+            // Stop 可能在更新途中從其他執行緒收掉這次翅膀，之後才加上的狀態與集合在這裡補收。
+            if (run.Ended)
+                Clean(run);
+        }
+
+        private void Advance(Run run, Action<WingEpisode> gatherStarted)
+        {
             try
             {
                 var now = Now;
@@ -135,7 +143,7 @@ namespace Simulant.Simulation.Incoming
 
                 if (run.Opened)
                 {
-                    if (!Alive(paladin) || Vector2.Distance(paladin.Pos, run.OpenedAt) > MovedAway
+                    if (!Alive(paladin) || Vector2.Distance(paladin.JudgementPosition, run.OpenedAt) > MovedAway
                         || run.Episode.Gathers && !_entities.IsGathering(run))
                         End(run);
                     return;
@@ -149,7 +157,7 @@ namespace Simulant.Simulation.Incoming
                 if (opening && paladin.IsMoving)
                     return;
 
-                run.Heading = run.Episode.Gathers && !paladin.ReplayDriven ? HeadingToBoss(run) : paladin.Heading;
+                run.Heading = Facing(run);
                 if (run.Episode.Gathers)
                 {
                     if (!_entities.IsGathering(run))
@@ -184,7 +192,7 @@ namespace Simulant.Simulation.Incoming
         {
             var paladin = run.Paladin;
             run.Opened = true;
-            run.OpenedAt = paladin.Pos;
+            run.OpenedAt = paladin.JudgementPosition;
             if (run.Episode.Gathers)
                 // 只轉向。FaceNetwork 會連還沒出發的機制走位一起取消，不能用。
                 paladin.ActorMove(paladin.Pos3D, (float)run.Heading, 0);
@@ -197,13 +205,15 @@ namespace Simulant.Simulation.Incoming
             _log("【首領傷害】騎士開武裝戍衛" + (run.Episode.Gathers ? "，隊伍集合到背後。" : "（隊伍在機制站位上，不集合）。"));
         }
 
-        /// <summary>面向可以選中的首領；沒有時面向場中央。</summary>
-        private double HeadingToBoss(Run run)
+        /// <summary>
+        /// 開翅膀的面向（見 <see cref="WingSchedule.Facing"/>）。位置用判定用的位置：重播時是紀錄的位置，
+        /// 畫面上的角色還在追紀錄，會落後約 0.2 秒。
+        /// </summary>
+        private double Facing(Run run)
         {
-            var position = run.Paladin.Pos;
             var boss = run.Boss();
-            var target = boss != null && Alive(boss) && boss.Entity.IsTargetable ? boss.Pos : _center;
-            return Vector2.Distance(position, target) < 0.1f ? run.Paladin.Heading : position.HeadingTo(target);
+            var target = boss != null && Alive(boss) && boss.Entity.IsTargetable ? boss.Pos : (Vector2?)null;
+            return WingSchedule.Facing(run.Episode.Gathers, run.Paladin.JudgementPosition, target, _center, run.Paladin.Heading);
         }
 
         private void End(Run run)
@@ -215,6 +225,11 @@ namespace Simulant.Simulation.Incoming
                 run.Ended = true;
             }
 
+            Clean(run);
+        }
+
+        private void Clean(Run run)
+        {
             try
             {
                 _entities.EndGather(run);
@@ -240,14 +255,14 @@ namespace Simulant.Simulation.Incoming
         }
 
         /// <summary>
-        /// 隊員是否站在騎士的翅膀範圍內。位置照判定用的位置（重播時是紀錄的位置）；翅膀開著時用開啟時的面向，
-        /// 因為轉向要等客戶端更新，剛開的那一刻讀到的可能還是舊的。
+        /// 隊員是否站在騎士的翅膀範圍內。雙方都照判定用的位置（重播時是紀錄的位置）。翅膀開著時用開啟時的面向，
+        /// 沒開著時用現在開會面向的方向。不讀角色目前的面向：轉向要等客戶端更新，重播時也還沒轉。
         /// </summary>
         internal bool Covers(SimActor member, SimActor paladin)
         {
-            var open = Current();
-            return WingGather.Covers(member.JudgementPosition, paladin.Pos,
-                open != null && open.Opened && !open.Ended ? open.Heading : paladin.Heading, Range());
+            var run = Current();
+            var heading = run == null ? paladin.Heading : run.Opened && !run.Ended ? run.Heading : Facing(run);
+            return WingGather.Covers(member.JudgementPosition, paladin.JudgementPosition, heading, Range());
         }
 
         /// <summary>這一次翅膀第一次沒站進範圍時傳回 true，之後傳回 false。</summary>

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Numerics;
 using Simulant.Content.U5a.Data;
 using Simulant.Content.U7a.Data;
 using Simulant.Simulation.Incoming;
@@ -95,6 +96,48 @@ namespace Simulant.Tests
             Assert.True(Assert.Single(first).Continues);
             Assert.Equal(P1BEnd + 1, first[0].Close, 2);
         }
+
+        // 重播的騎士在開翅膀那一刻還沒轉身，讀到的面向是舊的，只有位置照紀錄。判定用的面向不能受它影響。
+        [Theory]
+        [InlineData(110f, 100f)] // 可選中的首領
+        [InlineData(null, null)] // 沒有首領，面向場中央
+        public void Live_and_replay_judge_the_cone_with_the_same_facing(float? bossX, float? bossY)
+        {
+            var center = new Vector2(100, 100);
+            var paladin = new Vector2(100, 108);
+            var boss = bossX.HasValue ? new Vector2(bossX.Value, bossY.Value) : (Vector2?)null;
+            var live = WingSchedule.Facing(true, paladin, boss, center, System.Math.PI / 2);
+            var replay = WingSchedule.Facing(true, paladin, boss, center, -System.Math.PI / 2);
+            Assert.Equal(live, replay);
+
+            for (var degrees = 0; degrees < 360; degrees++)
+            {
+                var angle = degrees * System.Math.PI / 180;
+                var member = paladin + 5 * new Vector2((float)System.Math.Sin(angle), (float)System.Math.Cos(angle));
+                Assert.Equal(WingGather.Covers(member, paladin, live, 8), WingGather.Covers(member, paladin, replay, 8));
+            }
+        }
+
+        [Fact]
+        public void Facing_points_at_the_target()
+        {
+            var center = new Vector2(100, 100);
+            Assert.Equal(System.Math.PI / 2, WingSchedule.Facing(true, center, new Vector2(110, 100), center, 0), 3);
+            Assert.Equal(System.Math.PI, System.Math.Abs(WingSchedule.Facing(true, new Vector2(100, 108), null, center, 0)), 3);
+            // 站在目標上時方向沒有意義，固定面向南。
+            Assert.Equal(0, WingSchedule.Facing(true, new Vector2(100.1f, 100), null, center, 2));
+            // 只演出時不轉身。
+            Assert.Equal(2, WingSchedule.Facing(false, new Vector2(100, 108), null, center, 2));
+        }
+
+        [Theory]
+        [InlineData(false, 3, true, false, true)]   // 練習者在範圍外
+        [InlineData(false, 3, true, true, false)]   // 練習者在範圍內
+        [InlineData(true, 3, true, false, false)]   // 示範模式的替身
+        [InlineData(false, 4, true, false, false)]  // 模擬隊員
+        [InlineData(false, 3, false, false, false)] // 不要求站位的時段
+        public void Only_the_practitioner_outside_required_wings_loses_mitigation(bool demo, int slot, bool needed, bool covered, bool denied)
+            => Assert.Equal(denied, WingSchedule.DeniesMitigation(demo, slot, 3, needed, covered));
 
         private static WingEpisode[] Tea(string lineup, TeaIncomingSegment segment)
         {

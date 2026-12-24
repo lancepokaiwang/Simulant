@@ -2,7 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Simulant.Simulation.Runtime;
+using Simulant.Utils;
 
 namespace Simulant.Simulation.Incoming
 {
@@ -49,5 +51,24 @@ namespace Simulant.Simulation.Incoming
         /// <summary>新階段的第一次翅膀 <paramref name="next"/> 是不是上一個階段還開著的 <paramref name="open"/>。</summary>
         internal static bool Joins(WingEpisode open, WingEpisode next)
             => open.Continues && next.Open <= open.Close;
+
+        /// <summary>離目標比這近時方向沒有意義，位置差一點就轉很多，固定面向南。〔自訂〕</summary>
+        private const float OnTarget = 0.5f;
+
+        /// <summary>
+        /// 騎士開翅膀時的面向：集合時朝首領（<paramref name="boss"/>，沒有可選中的首領時為 null，改朝場中央），只演出時維持 <paramref name="current"/>。
+        /// 集合時只由位置決定，不看目前的面向：重播的騎士在開翅膀那一刻還沒轉身，用目前的面向會和原本那一場判定不同。
+        /// </summary>
+        internal static double Facing(bool gathers, Vector2 paladin, Vector2? boss, Vector2 center, double current)
+        {
+            if (!gathers)
+                return current;
+            var target = boss ?? center;
+            return Vector2.Distance(paladin, target) < OnTarget ? 0 : paladin.HeadingTo(target);
+        }
+
+        /// <summary>這個人拿不到這次減傷：練習者本人（非示範）在要求站位的時段沒站進範圍。替身與模擬隊員照紀錄給。</summary>
+        internal static bool DeniesMitigation(bool demo, int slot, int practiceSlot, bool needsPosition, bool covered)
+            => !demo && slot == practiceSlot && needsPosition && !covered;
     }
 }

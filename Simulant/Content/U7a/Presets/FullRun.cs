@@ -1089,7 +1089,8 @@ namespace Simulant.Content.U7a.Presets
                 }, $"切換到 {name} 的場地");
 
                 if (index == 1 && _wingsIntoP3)
-                    // 4 秒內走到〔自訂〕；P3 最早和站位有關的機制在那之後。
+                    // 4 秒內走到〔自訂〕，約 11.2 秒到。P3 最早的機制走位是 19.60 秒走到時間壓縮的起始站位（P3完整 的 RelativityAt − 3），
+                    // 之前只有融合（0 秒）與地獄審判（讀條 14.35 秒）兩個全體傷害，不看站位。
                     Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, phase.Origin + P3WingsClose),
                         () => MoveAll(phase.EmbedInitialPosition, Now + 4, Now + 4.5), "翅膀收起，走到 P3 的起始站位");
 

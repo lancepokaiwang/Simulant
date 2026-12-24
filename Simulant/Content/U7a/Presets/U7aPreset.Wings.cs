@@ -72,8 +72,9 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>練習者沒站進翅膀範圍，拿不到這次減傷。模擬隊員照紀錄給。每一次翅膀只提示一次。</summary>
         private bool MissedWings(IncomingState state, PlannedStatus planned, int slot)
         {
-            if (state.Wings == null || state.Demo || slot != state.PracticeSlot || !FruWings.WingNeedsPosition(state.Phase, planned.At)
-                || state.Wings.Covers(Scene.Party[slot], Scene.Party[planned.Source]))
+            if (state.Wings == null || !WingSchedule.DeniesMitigation(state.Demo, slot, state.PracticeSlot,
+                    FruWings.WingNeedsPosition(state.Phase, planned.At),
+                    state.Wings.Covers(Scene.Party[slot], Scene.Party[planned.Source])))
                 return false;
             if (state.Wings.FirstMiss())
                 _host.LogSim("【首領傷害】沒站進武裝戍衛的範圍，沒有拿到減傷。");
