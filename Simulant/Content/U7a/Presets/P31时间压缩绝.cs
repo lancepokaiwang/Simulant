@@ -146,7 +146,10 @@ namespace Simulant.Content.U7a.Presets
             {
                 var wave = round;
                 timeline.At(FireAt(round), () => ResolveFire(wave), $"第 {round + 1} 次火與分攤");
-                timeline.At(FireAt(round) + 0.2, () => MoveAll(i => Between(i, wave), hits[wave] - 0.65, hits[wave] + 0.15), "引導鐳射或記錄回返");
+                // 繁中服分支（2026-12-23）：原本停到鐳射判定後 0.15 秒。旋轉鐳射從判定後 2.1 秒開始掃，空檔站位會讓坦克、近戰先離開安全位置，
+                // 所以前兩輪停到下一次走位（判定後約 2.05 秒），最後一輪停到旋轉鐳射結束（同 LastLaserRetreat 的 54.74 秒）。
+                var holdUntil = wave == 2 ? 54.74 : hits[wave] + 2.2;
+                timeline.At(FireAt(round) + 0.2, () => MoveAll(i => Between(i, wave), hits[wave] - 0.65, holdUntil), "引導鐳射或記錄回返");
                 timeline.At(20.798 + 5.005 * round, () => HourglassMaps(0x80, wave), "沙漏就緒場地效果");
                 timeline.At(casts[round] - 0.13, () =>
                 {

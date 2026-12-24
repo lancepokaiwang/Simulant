@@ -223,7 +223,7 @@ namespace Simulant.Content.U7a.Presets
                 for (var slot = 0; slot < 8; slot++)
                     // 繁中服分支：繁中服打法的外圈在 28.74 秒已經一路排到第二水的位置（MoveOuterAlongRadial），這裡不再改。
                     if (!(IsTcZ && SpreadIndices[slot] >= 2))
-                        Move(slot, SecondStack(slot), 33.4, 34.65, true);
+                        Move(slot, SecondStack(slot), 33.4, SecondStackHold, true);
             }, "沿安全方向按分攤組回中");
             timeline.At(31.41, () => Scene.Oracle.Cast(ActionId.暗夜舞蹈_读条, executeOnFinish: false), "至黑之舞讀條");
             timeline.At(34.53, () => ResolveWater(1), "第二輪四人水分攤");
@@ -675,6 +675,12 @@ namespace Simulant.Content.U7a.Presets
         internal Vector2 OuterRadialPoint(int slot) => Center + PolarDir8(17.5f, ThreeDir8 + SpreadGroups[slot] * 4);
 
         /// <summary>
+        /// 繁中服分支（2026-12-23）：第二次分攤的站位停到第六輪地火（36.04 秒）爆炸後。原本停到 34.65 秒，
+        /// 空檔站位會讓坦克走正北、近戰打身位時走進還沒爆炸的地火。
+        /// </summary>
+        private const double SecondStackHold = 36.2;
+
+        /// <summary>
         /// 繁中服分支新增：繁中服打法的外圈先沿外側橫移到自己那條放射線，再沿線直進，停在第二水的位置
         /// （〔攻略〕PDF 第 8 頁「外圈先橫移、再沿線回中央」「第二水停在自己這一側」，回中是一口氣跑完）。
         /// 用指定途經點一次走完（做法同 P23光之失控.MoveAroundPuddle）：轉彎不停，按全程判斷衝刺。
@@ -689,7 +695,7 @@ namespace Simulant.Content.U7a.Presets
             if (IsSolo || !IsSimulated(slot) || !CanDirect(slot))
                 return;
             Scene.Party[slot].MoveForMechanic(SecondStack(slot), new[] { OuterRadialPoint(slot), ReturnGate(slot).Midpoint() },
-                Origin + 31.0, Origin + 34.65);
+                Origin + 31.0, Origin + SecondStackHold);
         }
 
         internal SimPosition SecondStack(int slot)

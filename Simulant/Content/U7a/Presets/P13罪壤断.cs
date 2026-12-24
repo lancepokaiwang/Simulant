@@ -40,6 +40,8 @@ namespace Simulant.Content.U7a.Presets
         private const double FirstCloneEntrance = 1.9;
         private const double CloneInterval = 2.51;
         private const double FirstLinkAt = -0.130;
+        /// <summary>繁中服分支（2026-12-23）：最後一條線（21.1 秒）與雷線扇形（21.5 秒）判定完的時刻，兩側都停到這時。</summary>
+        private const double LastWaveHold = 21.6;
         private static readonly int[] QueuePriority = { 2, 3, 0, 1, 4, 5, 6, 7 };
 
         private readonly SimActor[] _clones = new SimActor[3];
@@ -138,8 +140,10 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(entrance, BuildCloneFallOfFaith(_clones[i], i + 1, entrance));
             }
 
-            timeline.At(13.56, () => PositionSide(2, 14.92, 19.1), "奇數線換位");
-            timeline.At(16.69, () => PositionSide(3, 17.45, 21.6), "偶數線換位");
+            // 繁中服分支（2026-12-23）：第 3 條線（索引 2）那一側原本停到 19.1 秒，另一側第 4 條線的衝鋒與雷線扇形
+            // 到 21.1～21.5 秒才判定。空檔站位會讓坦克走正北、近戰打身位時走進扇形，所以兩側一起停到 21.6 秒。
+            timeline.At(13.56, () => PositionSide(2, 14.92, LastWaveHold), "奇數線換位");
+            timeline.At(16.69, () => PositionSide(3, 17.45, LastWaveHold), "偶數線換位");
             timeline.At(22.670, AutoAttack, "絕命戰士普攻");
             timeline.At(24.45, Complete, "罪壤斷結束");
             return timeline;
@@ -188,7 +192,9 @@ namespace Simulant.Content.U7a.Presets
 
             if (!fire)
             {
-                timeline.At(lockAt, () => PositionSide(wave, castAt + hitAt - 0.2, castAt + hitAt + 0.45, spread: true),
+                // 繁中服分支（2026-12-23）：第 3 條線判定後不提早離開，原因同上（LastWaveHold）。
+                timeline.At(lockAt, () => PositionSide(wave, castAt + hitAt - 0.2,
+                        wave == 2 ? Math.Max(castAt + hitAt + 0.45, LastWaveHold) : castAt + hitAt + 0.45, spread: true),
                     "雷線隊尾向兩側分散");
                 timeline.At(hitAt + 0.33, () => ResolveLightningCones(wave), "雷線三道扇形結算");
             }
