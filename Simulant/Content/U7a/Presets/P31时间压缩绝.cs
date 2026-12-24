@@ -141,15 +141,15 @@ namespace Simulant.Content.U7a.Presets
 
             double FireAt(int round) => 21.853 + 10.010 * round;
             var casts = new[] { 22.95, 32.94, 43.90 };
-            var hits = new[] { 26.94, 36.94, 47.90 };
+            var hits = RelativityTiming.LaserHits;
             for (var round = 0; round < 3; round++)
             {
                 var wave = round;
                 timeline.At(FireAt(round), () => ResolveFire(wave), $"第 {round + 1} 次火與分攤");
                 // 繁中服分支（2026-12-23）：原本停到鐳射判定後 0.15 秒。旋轉鐳射從判定後 2.1 秒開始掃，空檔站位會讓坦克、近戰先離開安全位置，
-                // 所以前兩輪停到下一次走位（判定後約 2.05 秒），最後一輪停到旋轉鐳射結束（同 LastLaserRetreat 的 54.74 秒）。
-                var holdUntil = wave == 2 ? 54.74 : hits[wave] + 2.2;
-                timeline.At(FireAt(round) + 0.2, () => MoveAll(i => Between(i, wave), hits[wave] - 0.65, holdUntil), "引導鐳射或記錄回返");
+                // 所以前兩輪停到下一次走位（判定後約 2.05 秒），最後一輪停到 54.74 秒：
+                // 回返的眩暈結束、下一次走位（破盾一擊集合）的時刻。旋轉鐳射這時還沒結束，最後一段約在 58.5 秒。
+                timeline.At(FireAt(round) + 0.2, () => MoveAll(i => Between(i, wave), hits[wave] - 0.65, RelativityTiming.HoldUntil(wave)), "引導鐳射或記錄回返");
                 timeline.At(20.798 + 5.005 * round, () => HourglassMaps(0x80, wave), "沙漏就緒場地效果");
                 timeline.At(casts[round] - 0.13, () =>
                 {
@@ -171,7 +171,7 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(hits[round], () => LockLasers(wave), "鎖定最近玩家並引導鐳射");
                 // 第一段之后固定等两秒，再让下一轮分散者穿出；不检测激光是否已经离开。
                 if (round < 2)
-                    timeline.At(hits[round] + 2.05, () => MoveAll(i => FirePosition(i, wave + 1), FireAt(wave + 1) - 0.45, FireAt(wave + 1) + 0.1, true), "等待鐳射轉過後再出去分散");
+                    timeline.At(hits[round] + RelativityTiming.NextMoveDelay, () => MoveAll(i => FirePosition(i, wave + 1), FireAt(wave + 1) - 0.45, FireAt(wave + 1) + 0.1, true), "等待鐳射轉過後再出去分散");
             }
 
             timeline.At(26.77, () => RecordReturn(true), "第一組記錄回返位置");
@@ -199,7 +199,7 @@ namespace Simulant.Content.U7a.Presets
                     ClearStatus(i, StatusId.延迟咏唱_计时);
             }, "移除回返頭頂計時圖示");
             timeline.At(53.88, ResolveRewinds, "回返後的分散、分攤和石化");
-            timeline.At(54.74, () =>
+            timeline.At(RelativityTiming.StunEnds, () =>
             {
                 MoveAll(_ => Spot(Center, 1), 57.0, 58.2, true);
                 Scene.Oracle.Cast(ActionId.破盾一击_读条, executeOnFinish: false);
@@ -411,17 +411,17 @@ namespace Simulant.Content.U7a.Presets
                 firstLasers.Add(LowersFireResistance(first, "沙漏初始鐳射", LaserResistanceSeconds));
                 headings[relativeDir8] = heading;
                 if (wave == 2)
-                    Move(target.Slot, LastLaserRetreat(relativeDir8), 49.0, 54.74, true);
+                    Move(target.Slot, LastLaserRetreat(relativeDir8), 49.0, RelativityTiming.StunEnds, true);
                 else
                     Move(target.Slot, Spot(Center, 0.7f), Now + 1.75, Now + 4.7, true);
             }
 
             // 同一轮先播放全部激光，再报告失败，避免第一道出错就取消其余演出。
             Scene.Run(new CheckGroup(firstLasers) { Resolved = _ => PunishBurnedAgain() });
-            for (var step = 1; step <= 9; step++)
+            for (var step = 1; step <= RelativityTiming.SpinSteps; step++)
             {
                 var rotationStep = step;
-                Scheduler.ScheduleAfter(2.1 + (step - 1) * 1.067, () =>
+                Scheduler.ScheduleAfter(RelativityTiming.SpinDelay + (step - 1) * RelativityTiming.SpinInterval, () =>
                 {
                     var lasers = directions.Select(relativeDir8 => Avoid("沙漏旋轉鐳射", ActionId.罪熔毁_旋转, Hourglass(relativeDir8), relativeDir8,
                         ActionArea.Rectangle(50, 5), headings[relativeDir8] + (Spins[relativeDir8] * rotationStep * 15f).Deg()));

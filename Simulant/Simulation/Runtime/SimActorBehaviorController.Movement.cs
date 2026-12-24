@@ -56,6 +56,7 @@ namespace Simulant.Simulation.Runtime
                 SetSprintEffect(state, false);
                 CancelOwnCast(state);
                 state.Move = plan;
+                state.HeldUntil = UptimeHold.None;
                 state.Anchor = plan.Destination;
                 state.Initialized = true;
                 state.ManualMovement = false;
@@ -252,6 +253,7 @@ namespace Simulant.Simulation.Runtime
                     SetSprintEffect(state, false);
 
                 state.Move = plan;
+                state.HeldUntil = UptimeHold.None;
                 state.Anchor = destination;
                 state.Initialized = true;
                 state.ManualMovement = false;
@@ -327,8 +329,8 @@ namespace Simulant.Simulation.Runtime
                     state.ManualMovement = false;
                     state.Anchor = actor.Pos;
                     state.NextIdle = now + 4;
-                    // 繁中服分支（2026-12-23）：預設直接下的移動結束後同樣等 UptimeDelay。
-                    state.UptimeFrom = now + UptimeDelay;
+                    // 繁中服分支（2026-12-23）：預設直接下的移動、定身或擊退結束後同樣等 UptimeDelay；被中斷的機制站位要等它原本的停留結束。
+                    state.UptimeFrom = UptimeHold.RepositionFrom(now, state.HeldUntil, UptimeDelay);
                 }
 
                 return;

@@ -37,6 +37,8 @@ namespace Simulant.Simulation.Runtime
             public double OutsideMeleeSince = double.PositiveInfinity;
             /// <summary>繁中服分支（2026-12-23）新增：近戰範圍內的人從這個時刻起才換到輸出位置（見 UptimeDelay）。</summary>
             public double UptimeFrom;
+            /// <summary>繁中服分支（2026-12-23）新增：被中斷清掉的機制站位原本要停到何時（見 UptimeHold）。新的機制走位一來就清掉。</summary>
+            public double HeldUntil = UptimeHold.None;
             /// <summary>繁中服分支（2026-12-23）新增：換位的防抖。可變 struct，只能直接在這個欄位上呼叫。</summary>
             public SideDebounce SideWatch;
             /// <summary>繁中服分支（2026-12-23）新增：正在參加騎士開翅膀的集合。</summary>
@@ -169,7 +171,7 @@ namespace Simulant.Simulation.Runtime
                 if (_states.TryGetValue(actor, out var state))
                 {
                     SetSprintEffect(state, false);
-                    state.Move = null;
+                    ClearInterruptedMove(state);
                     state.ManualMovement = true;
                     state.NextIdle = _scheduler.ElapsedSeconds + 5;
                     QueueTick();
@@ -262,12 +264,23 @@ namespace Simulant.Simulation.Runtime
                 CancelOwnCast(state);
                 _movement.Stop(actor);
                 SetSprintEffect(state, false);
-                state.Move = null;
+                ClearInterruptedMove(state);
                 state.ManualMovement = true;
                 state.SuspendedUntil = Math.Max(state.SuspendedUntil, _scheduler.ElapsedSeconds + seconds);
                 state.NextIdle = state.SuspendedUntil + 5;
                 state.NextAction = Math.Max(state.NextAction, state.SuspendedUntil);
             }
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-23）新增：清掉被中斷的走位，但記住機制站位原本要停到何時。否則定身、擊退一結束，
+        /// 隊員就會在判定之前走去輸出站位（P1 罪壤斷被連線的人）。
+        /// </summary>
+        private static void ClearInterruptedMove(State state)
+        {
+            var plan = state.Move;
+            state.HeldUntil = UptimeHold.AfterInterrupt(state.HeldUntil, plan == null || IsOptional(plan) ? (double?)null : plan.HoldUntil);
+            state.Move = null;
         }
 
         private void Tick()
@@ -585,6 +598,10 @@ namespace Simulant.Simulation.Runtime
 
         private void UpdateIdle(State state, double now, bool targetable)
         {
+            // 繁中服分支（2026-12-23）：被中斷的機制站位還沒到停留結束時不閒晃。平常 NextIdle 一定比 UptimeFrom 晚，不受影響。
+            if (state.Actor.BehaviorOptions.UptimePositioning && now < state.UptimeFrom)
+                return;
+
             if (state.Move != null || state.ManualMovement || state.Actor.IsMoving || now < state.NextIdle || state.Actor.BehaviorOptions.IdleRadius <= 0)
                 return;
 

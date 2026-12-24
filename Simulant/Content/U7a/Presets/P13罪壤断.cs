@@ -36,12 +36,10 @@ namespace Simulant.Content.U7a.Presets
                 "沒被連線的四人，前兩人去西邊、後兩人去東邊。雷線時優先級高的閒人站北、低的站南，中間是同側另一位被連線的人。")
         };
 
-        private const float FettersDuration = 3.956f;
-        private const double FirstCloneEntrance = 1.9;
-        private const double CloneInterval = 2.51;
+        // 繁中服分支（2026-12-23）：判定時刻移到 FallOfFaithTiming（數值沒有改），測試用同一份核對停留時間。
+        private const float FettersDuration = FallOfFaithTiming.FettersDuration;
+        private const double LastWaveHold = FallOfFaithTiming.LastWaveHold;
         private const double FirstLinkAt = -0.130;
-        /// <summary>繁中服分支（2026-12-23）：最後一條線（21.1 秒）與雷線扇形（21.5 秒）判定完的時刻，兩側都停到這時。</summary>
-        private const double LastWaveHold = 21.6;
         private static readonly int[] QueuePriority = { 2, 3, 0, 1, 4, 5, 6, 7 };
 
         private readonly SimActor[] _clones = new SimActor[3];
@@ -136,7 +134,7 @@ namespace Simulant.Content.U7a.Presets
             }
             for (var i = 0; i < _clones.Length; i++)
             {
-                var entrance = FirstCloneEntrance + CloneInterval * i;
+                var entrance = FallOfFaithTiming.FirstCloneEntrance + FallOfFaithTiming.CloneInterval * i;
                 timeline.At(entrance, BuildCloneFallOfFaith(_clones[i], i + 1, entrance));
             }
 
@@ -151,8 +149,8 @@ namespace Simulant.Content.U7a.Presets
 
         private SimTimeline BuildCloneFallOfFaith(SimActor clone, int wave, double entrance)
         {
-            const double appearAt = 0.1;
-            const double tetherAt = appearAt + 1.035;
+            const double appearAt = FallOfFaithTiming.CloneAppear;
+            const double tetherAt = FallOfFaithTiming.CloneTether;
             var dir8 = 2 - wave;
             var point = Center + PolarDir8(20, dir8);
             return new SimTimeline()
@@ -163,17 +161,17 @@ namespace Simulant.Content.U7a.Presets
                     clone.SetEnemyListVisibility(true);
                 }, "絕命戰士分身現身")
                 .At(tetherAt, () => Link(wave, clone, entrance + tetherAt), "罪壤斷連線")
-                .At(tetherAt + 0.055, BuildFallOfFaith(clone, wave, entrance + tetherAt + 0.055));
+                .At(FallOfFaithTiming.CloneCast, BuildFallOfFaith(clone, wave, entrance + FallOfFaithTiming.CloneCast));
         }
 
         private SimTimeline BuildFallOfFaith(SimActor caster, int wave, double castAt)
         {
-            const double castDuration = 8.7;
-            const double castEffectAt = castDuration + 0.3;
-            const double lockAt = castEffectAt + 0.58;
-            const double chargeAt = lockAt + 2.055;
-            const double hitDelay = 1.37;
-            const double hitAt = chargeAt + hitDelay;
+            const double castDuration = FallOfFaithTiming.CastDuration;
+            const double castEffectAt = FallOfFaithTiming.CastEffect;
+            const double lockAt = FallOfFaithTiming.Lock;
+            const double chargeAt = FallOfFaithTiming.Charge;
+            const double hitDelay = FallOfFaithTiming.HitDelay;
+            const double hitAt = FallOfFaithTiming.Hit;
             var fire = _fire[wave];
             var castAction = fire ? ActionId.罪壤断_火读条 : ActionId.罪壤断_雷读条;
             var chargeAction = fire ? ActionId.急冲刺_火 : ActionId.急冲刺_雷;
@@ -196,7 +194,7 @@ namespace Simulant.Content.U7a.Presets
                 timeline.At(lockAt, () => PositionSide(wave, castAt + hitAt - 0.2,
                         wave == 2 ? Math.Max(castAt + hitAt + 0.45, LastWaveHold) : castAt + hitAt + 0.45, spread: true),
                     "雷線隊尾向兩側分散");
-                timeline.At(hitAt + 0.33, () => ResolveLightningCones(wave), "雷線三道扇形結算");
+                timeline.At(FallOfFaithTiming.Cones, () => ResolveLightningCones(wave), "雷線三道扇形結算");
             }
             if (wave != 0)
             {
