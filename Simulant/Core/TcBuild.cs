@@ -12,10 +12,10 @@ namespace Simulant.Core
     internal static class TcBuild
     {
         /// <summary>繁中版的發布序號（tc.N 的 N）。</summary>
-        internal const int Revision = 15;
+        internal const int Revision = 16;
 
         /// <summary>小版本序號（tc.N.M 的 M）。0 表示不是小版本，編號只寫 tc.N。</summary>
-        internal const int Patch = 1;
+        internal const int Patch = 0;
 
         /// <summary>繁中版的發布頁面。原版的發布頁面不提供繁中服可用的檔案。</summary>
         internal const string ReleasesUrl = "https://github.com/lancepokaiwang/Simulant/releases";
