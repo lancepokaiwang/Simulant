@@ -1824,7 +1824,8 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-19）議題 12：隊員在停手時段（SimActor.HoldStill，P4 靜止命令前後）內不放計畫裡的技能。
             // 這裡直接 ExecuteActionEffect，不經過隊員的自動攻擊，停手時段擋不到，所以自己檢查（瞬發，讀條秒數 0）。
             // 繁中服分支（2026-12-19）：P2～P4 也有隊友施放計畫了，靜止命令前後的施放會略過（狀態與減傷照計畫另外附加，不受影響）。
-            if (source.HoldStillBlocksAction())
+            // 繁中服分支（2026-12-23）：騎士開著翅膀時也不攻擊。翅膀不再使用停手時段（提前收起時要能單獨解除），所以另外檢查。
+            if (source.HoldStillBlocksAction() || state.Wings?.IsOpen(source) == true)
                 return;
             SimActor target;
             if (cast.Target < 0)

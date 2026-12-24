@@ -43,6 +43,8 @@ namespace Simulant.Simulation.Runtime
             public SideDebounce SideWatch;
             /// <summary>繁中服分支（2026-12-23）新增：正在參加騎士開翅膀的集合。</summary>
             public bool Gathered;
+            /// <summary>繁中服分支（2026-12-23）新增：開著只演出、不集合的翅膀（見 OpenShownWings）。只能直接在這個欄位上呼叫。</summary>
+            public WingHold ShownWings;
         }
 
         private readonly object _gate = new object();

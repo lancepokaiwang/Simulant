@@ -10,6 +10,26 @@ namespace Simulant.Simulation.Runtime
     /// <summary>集合中的隊員這次更新該做什麼：不參加、留在原地（或繼續目前的走位）、走到集合點。</summary>
     internal enum WingGatherStep { Leave, Wait, Go }
 
+    /// <summary>
+    /// 只演出、不集合的翅膀開著時，讓騎士不移動、不轉向、不出手。和停手時段（BehaviorQuietWindow）分開記，
+    /// 翅膀提前收起時才能只解除自己的，不影響機制要求的停手。收起時要指明是哪一次翅膀，比它晚開的不受影響。
+    /// 可變 struct，只能直接在欄位上呼叫。
+    /// </summary>
+    internal struct WingHold
+    {
+        private object _owner;
+
+        internal bool Active => _owner != null;
+
+        internal void Open(object owner) => _owner = owner;
+
+        internal void Close(object owner)
+        {
+            if (ReferenceEquals(_owner, owner))
+                _owner = null;
+        }
+    }
+
     // 繁中服分支（2026-12-23）：騎士開翅膀（武装戍卫）的時段、範圍與集合點。只算資料，不讀遊戲記憶體。
     internal static class WingGather
     {

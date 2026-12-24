@@ -60,6 +60,17 @@ namespace Simulant.Simulation.Incoming
         }
 
         /// <summary>
+        /// 這位隊員的翅膀正開著（集合與只演出的都算）。開著時不攻擊，所以計畫裡由預設直接放的技能演出要略過；
+        /// 狀態、減傷、治療另外附加，不受影響。武裝戍衛本身由 <see cref="Open"/> 施放，不經過計畫。
+        /// </summary>
+        internal bool IsOpen(SimActor actor)
+        {
+            var now = Now;
+            lock (_gate)
+                return _runs.Any(run => run.Opened && !run.Ended && run.Paladin == actor && now < run.Episode.Close);
+        }
+
+        /// <summary>
         /// 排一個階段的翅膀。要在排減傷計畫之前呼叫：同一刻的節點照排入的順序執行，翅膀要先開，減傷才判斷得到。
         /// 上一個階段延續過來的翅膀不重開，其他還沒收的收起來。
         /// </summary>
@@ -197,8 +208,8 @@ namespace Simulant.Simulation.Incoming
                 // 只轉向。FaceNetwork 會連還沒出發的機制走位一起取消，不能用。
                 paladin.ActorMove(paladin.Pos3D, (float)run.Heading, 0);
             else
-                // 隊伍沒有集合，控制器不知道翅膀開著，另外讓他停手。不轉向，機制可能看面向。
-                paladin.HoldStill(now, run.Episode.Close);
+                // 隊伍沒有集合，控制器不知道翅膀開著，另外告訴它，收起時由 Clean 解除。不轉向，機制可能看面向。
+                _entities.OpenShownWings(paladin, run);
 
             paladin.ExecuteActionEffect(WingGather.Action, paladin, (float)run.Heading);
             paladin.SetStatus(WingGather.PaladinStatus, (float)(run.Episode.Close - now), StatusParam, paladin);
@@ -239,6 +250,7 @@ namespace Simulant.Simulation.Incoming
             try
             {
                 _entities.EndGather(run);
+                _entities.CloseShownWings(run.Paladin, run);
                 if (run.Opened && run.Paladin.IsActive)
                     run.Paladin.RemoveStatus(WingGather.PaladinStatus, run.Paladin);
             }

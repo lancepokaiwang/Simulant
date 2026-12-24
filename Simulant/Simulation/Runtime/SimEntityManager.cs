@@ -254,6 +254,12 @@ namespace Simulant.Simulation.Runtime
         /// <summary>繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.IsGathering"/>。</summary>
         internal bool IsGathering(object owner) => _behaviors?.IsGathering(owner) == true;
 
+        /// <summary>繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.OpenShownWings"/>。</summary>
+        internal void OpenShownWings(SimActor actor, object owner) => _behaviors?.OpenShownWings(actor, owner);
+
+        /// <summary>繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.CloseShownWings"/>。</summary>
+        internal void CloseShownWings(SimActor actor, object owner) => _behaviors?.CloseShownWings(actor, owner);
+
         public SimEntityManager(EntitySpawner spawner, Action<Exception> onCleanupError = null)
         {
             _spawner = spawner ?? throw new ArgumentNullException(nameof(spawner));

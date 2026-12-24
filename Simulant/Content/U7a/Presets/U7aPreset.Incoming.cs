@@ -1329,6 +1329,10 @@ namespace Simulant.Content.U7a.Presets
             if (!state.Active || !IsAlive(cast.Source))
                 return;
             var source = Scene.Party[cast.Source];
+            // 繁中服分支（2026-12-23）：騎士開著翅膀時不攻擊。這裡直接 ExecuteActionEffect，不經過隊員的自動攻擊，所以自己檢查。
+            // 只略過演出，狀態、減傷與治療照計畫另外附加。
+            if (state.Wings?.IsOpen(source) == true)
+                return;
             SimActor target;
             if (cast.Target < 0)
             {

@@ -160,6 +160,26 @@ namespace Simulant.Tests
             => Assert.Equal(closes, WingGather.ClosesForMechanic(open, optionalMove, staging, mustRun));
 
         [Fact]
+        public void Closing_wings_releases_only_their_own_hold()
+        {
+            var hold = new WingHold();
+            object first = new object(), second = new object();
+            Assert.False(hold.Active);
+
+            hold.Open(first);
+            Assert.True(hold.Active);
+            hold.Close(first);
+            Assert.False(hold.Active);
+
+            hold.Open(first);
+            hold.Open(second);
+            hold.Close(first);  // 較早那一次晚收，不能解除後來開的
+            Assert.True(hold.Active);
+            hold.Close(second);
+            Assert.False(hold.Active);
+        }
+
+        [Fact]
         public void Renewing_never_closes_open_wings()
         {
             Assert.Equal(10, WingGather.RenewedOpenAt(10, 12, samePaladin: true));   // 已經開著，或本來就更早開

@@ -340,7 +340,34 @@ namespace Simulant.Simulation.Runtime
         }
 
         private bool WingsOpen(SimActor actor, double now)
-            => _gathers.Exists(gather => gather.PaladinActor == actor && now >= gather.OpenAt);
+            => _states.TryGetValue(actor, out var state) && state.ShownWings.Active ||
+                _gathers.Exists(gather => gather.PaladinActor == actor && now >= gather.OpenAt);
+
+        /// <summary>
+        /// 模擬騎士開了只演出、不集合的翅膀：到同一個 <paramref name="owner"/> 呼叫 <see cref="CloseShownWings"/> 為止不轉向、不出手，
+        /// 也不閒晃、不回輸出站位；機制走位照常。不是本控制器管理的角色不做事。
+        /// </summary>
+        internal void OpenShownWings(SimActor actor, object owner)
+        {
+            lock (_gate)
+            {
+                if (_disposed || !_states.TryGetValue(actor, out var state))
+                    return;
+
+                state.ShownWings.Open(owner);
+                // 重播驅動的角色走位由重播決定，不動。
+                if (!actor.ReplayDriven)
+                    CancelOptionalMove(state);
+            }
+        }
+
+        /// <summary>這次翅膀收起，下一次更新就恢復出手與走位。已經換成別次翅膀時不做事。</summary>
+        internal void CloseShownWings(SimActor actor, object owner)
+        {
+            lock (_gate)
+                if (_states.TryGetValue(actor, out var state))
+                    state.ShownWings.Close(owner);
+        }
 
         /// <summary>這位隊員參與的集合：自己是開翅膀的騎士，或在最近開始的集合裡有編號。沒有時為 null。</summary>
         private WingGathering GatherFor(SimActor actor)
@@ -368,7 +395,7 @@ namespace Simulant.Simulation.Runtime
             var gathering = state.Move?.Gather == true;
             // 機制走位、停手、預設直接下的移動與施放優先；機制站位剛結束的 1 秒也不動（見 UptimeDelay）。
             var busy = state.Move != null && !IsOptional(state.Move) ||
-                state.ManualMovement || state.Quiet.InEffect(now) || now < state.UptimeFrom ||
+                state.ManualMovement || state.Quiet.InEffect(now) || state.ShownWings.Active || now < state.UptimeFrom ||
                 state.OwnCast == 0 && actor.HasPendingAction;
             var step = WingGather.NextStep(HoldsBoss(actor), busy,
                 hasSpot && WingGather.OffSpot(gathering ? state.Move.Destination : actor.Pos, spot, gather.Pos, gather.Heading));
