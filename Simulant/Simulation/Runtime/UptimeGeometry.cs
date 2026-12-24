@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Simulant.Utils;
 
@@ -10,11 +11,22 @@ namespace Simulant.Simulation.Runtime
     /// <summary>近戰技能要求的身位；<see cref="None"/> 表示只要不在正面即可。</summary>
     internal enum AttackSide { None, Flank, Rear }
 
+    /// <summary>
+    /// 拿一仇的坦克下一步：不動、走到正北、先走最近的路回到首領旁（首領正追著他跑時，這樣首領被帶走的距離最短）。
+    /// </summary>
+    internal enum TankStep { Stay, GoNorth, Approach }
+
     internal static class UptimeGeometry
     {
         internal const float FollowOffset = 2.5f;   // 同 BossStopOffset
         internal const float StandOffset = 2f;      // 碰撞圈外 2 米，小於 FollowOffset，首領不會被帶走
         internal const double DragDeadZone = 1;     // 〔自訂〕
+
+        internal const float MeleeReach = 3;        // 碰撞圈外 3 米內不必回近戰，同 UpdateMeleeReturn
+        internal const float NorthTolerance = 0.5f; // 〔自訂〕
+        internal const float RangedFrontReach = 8;  // 〔自訂〕遠程、補師在碰撞圈外這個距離內才避開正面
+        internal const float RangedSpacing = 2;     // 〔自訂〕
+        internal const float DefaultArenaRadius = 19;   // 〔自訂〕沒有設定走動範圍的場地：中心 (100, 100)、半徑約 20 米
 
         private const double HalfPi = Math.PI / 2;
 
@@ -96,6 +108,87 @@ namespace Simulant.Simulation.Runtime
             return route;
         }
 
+        internal static bool InReach(Vector2 point, Vector2 boss, float hitbox)
+            => Vector2.Distance(point, boss) <= hitbox + MeleeReach;
+
+        /// <param name="chases">首領現在會追這位坦克（跟隨並移動，而且沒有被拉動篩選擋下）。</param>
+        internal static TankStep NextTankStep(Vector2 tank, Vector2 boss, float hitbox, bool chases, bool bossMoving)
+        {
+            if (Vector2.Distance(tank, North(boss, hitbox)) <= NorthTolerance)
+                return TankStep.Stay;
+            if (InReach(tank, boss, hitbox))
+                return bossMoving ? TankStep.Stay : TankStep.GoNorth;
+            return chases ? TankStep.Approach : TankStep.GoNorth;
+        }
+
+        /// <summary>
+        /// 坦克沿首領外圍走較短的一側到 <paramref name="to"/>。首領一直面向他，沒有「正面」可以避開，
+        /// 所以不用 <see cref="RouteAround"/>；沿圈走才不會從首領身上穿過去，也不會離開追擊距離。
+        /// </summary>
+        internal static IReadOnlyList<Vector2> OrbitRoute(Vector2 from, Vector2 to, Vector2 boss, float hitbox)
+        {
+            var start = boss.HeadingTo(from);
+            var turn = start.RelAngleTo(boss.HeadingTo(to));
+            var route = new List<Vector2>(4);
+            if (Math.Abs(turn) > HalfPi)
+            {
+                var steps = (int)Math.Ceiling(Math.Abs(turn) / (Math.PI / 3));
+                for (var i = 1; i < steps; i++)
+                    route.Add(boss + Maths.Polar(hitbox + StandOffset, start + turn * i / steps));
+            }
+            route.Add(to);
+            return route;
+        }
+
+        /// <summary>
+        /// 近戰站首領的左邊或右邊。<paramref name="order"/>：這位在活著的模擬近戰 DPS 裡排第幾（坦克傳 -1）；
+        /// 練習者是近戰 DPS 時站他的另一側，兩名近戰一左一右，其他情況選離自己近的一側。
+        /// </summary>
+        internal static bool StandsLeft(Vector2 self, Vector2 boss, double bossHeading, int order, int count, Vector2? practitioner)
+        {
+            if (order < 0)
+                return IsLeft(self, boss, bossHeading);
+            if (practitioner.HasValue)
+                return !IsLeft(practitioner.Value, boss, bossHeading);
+            return count >= 2 && order < 2 ? order == 0 : IsLeft(self, boss, bossHeading);
+        }
+
+        /// <summary>遠程、補師站在首領近處的正面。</summary>
+        internal static bool CrowdsFront(Vector2 point, Vector2 boss, double bossHeading, float hitbox)
+            => Vector2.Distance(point, boss) <= hitbox + RangedFrontReach && InFront(point, boss, bossHeading);
+
+        /// <summary>
+        /// 遠程、補師離開正面：同距離、較近那一側的 60 度方向；離其他人不到 2 米或不能站時，每次再往後 15 度，到 120 度為止，再試另一側。
+        /// 都不行時傳回 false。
+        /// </summary>
+        internal static bool TryLeaveFront(Vector2 self, Vector2 boss, double bossHeading, IReadOnlyList<Vector2> others,
+            Func<Vector2, bool> allowed, out Vector2 spot)
+        {
+            var distance = Vector2.Distance(self, boss);
+            var near = IsLeft(self, boss, bossHeading) ? 1 : -1;
+            foreach (var side in new[] { near, -near })
+                for (var degrees = 60; degrees <= 120; degrees += 15)
+                {
+                    var point = boss + Maths.Polar(distance, bossHeading + side * degrees * Math.PI / 180);
+                    if (!allowed(point) || others.Any(other => Vector2.Distance(other, point) < RangedSpacing))
+                        continue;
+                    spot = point;
+                    return true;
+                }
+            spot = self;
+            return false;
+        }
+
+        /// <summary>
+        /// 副本沒有設定走動範圍時的保底：不從場內走到場外（首領靠近或超出場邊時，牠的正北、背後可能在場外）。
+        /// 自己不在這個範圍內時（場地中心不是 (100, 100)）不限制。
+        /// </summary>
+        internal static bool InDefaultArena(Vector2 point, Vector2 self)
+        {
+            var center = new Vector2(100, 100);
+            return Vector2.Distance(point, center) <= DefaultArenaRadius || Vector2.Distance(self, center) > DefaultArenaRadius;
+        }
+
         /// <summary>相對首領面向的角度，正值在首領左手邊。</summary>
         private static double RelativeAngle(Vector2 point, Vector2 boss, double bossHeading)
             => bossHeading.RelAngleTo(boss.HeadingTo(point));
@@ -110,6 +203,21 @@ namespace Simulant.Simulation.Runtime
     {
         private const double Delay = 1;   // 〔自訂〕秒
         private double? _outSince;
+        private AttackSide _side;
+
+        /// <summary>同 <see cref="ShouldMove(bool, double)"/>，但下一招要的身位換了的那一刻不等待：不在位就立刻換。</summary>
+        internal bool ShouldMove(bool inPlace, AttackSide side, double now)
+        {
+            var changed = side != _side;
+            _side = side;
+            if (!changed)
+                return ShouldMove(inPlace, now);
+            Reset();
+            return !inPlace;
+        }
+
+        /// <summary>開始走動時呼叫，走完後重新計時。</summary>
+        internal void Reset() => _outSince = null;
 
         /// <summary>連續不在位滿 1 秒才傳回 true；回到位置就重新計時。</summary>
         internal bool ShouldMove(bool inPlace, double now)

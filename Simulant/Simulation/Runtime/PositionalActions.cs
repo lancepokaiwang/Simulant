@@ -41,5 +41,12 @@ namespace Simulant.Simulation.Runtime
         /// <param name="returning">是否正在跑回近戰位置。</param>
         internal static bool UseDistant(double now, double outsideSince, double stayUntil, bool returning)
             => !returning && now - outsideSince >= DistantAfterSeconds && stayUntil - now >= DistantAfterSeconds;
+
+        /// <summary>
+        /// 目前的走位要求留在近戰範圍外到何時。沒有走位（<paramref name="holdUntil"/> 為 null），或目的地就在範圍內時，都等於馬上要回去。
+        /// </summary>
+        /// <param name="destinationGap">目的地離首領碰撞圈的距離，已扣掉自己的碰撞半徑。</param>
+        internal static double StayOutsideUntil(double now, double? holdUntil, double destinationGap)
+            => holdUntil.HasValue && destinationGap > UptimeGeometry.MeleeReach ? holdUntil.Value : now;
     }
 }

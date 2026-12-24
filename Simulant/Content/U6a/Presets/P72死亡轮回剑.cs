@@ -36,14 +36,20 @@ namespace Simulant.Content.U6a.Presets
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
+            // 繁中服分支（2026-12-23）：讀條開始時的首領面向決定整組機制的正面。坦克空檔會走到正北帶著首領轉向，先留在起始位置。
+            timeline.At(0, () => HoldTanks(3.1), "讀條前坦克保持起始站位");
             timeline.At(2.9, () => Scene.ThordanP7.SetModelState(Npcs.托尔丹举剑), "死亡輪迴劍舉劍");
-            timeline.At(3, () => Play(Build(this, 1, TowerMode)), "第 1 輪死亡輪迴劍");
+            timeline.At(3, () => Play(Build(this, 1, TowerMode, 21.49 - 三剑一体.Lead - 3)), "第 1 輪死亡輪迴劍");
             timeline.At(21.49 - 三剑一体.Lead, 三剑一体.Build(this, 1));
             timeline.At(27.3, Complete, "死亡輪迴劍結束");
             return timeline;
         }
 
-        internal static SimTimeline Build(U6aPreset preset, int occurrence, BackTower mode)
+        /// <param name="trinityAt">
+        /// 繁中服分支（2026-12-23）新增：接下來的三劍一體開始的時間（從這裡的讀條起算）。它用當時的首領面向決定正面，
+        /// 所以坦克在塔裡留到那時，不走到正北。
+        /// </param>
+        internal static SimTimeline Build(U6aPreset preset, int occurrence, BackTower mode, double trinityAt)
         {
             var scene = preset.Scene;
             var heading = scene.ThordanP7.Heading;
@@ -78,7 +84,7 @@ namespace Simulant.Content.U6a.Presets
                 {
                     var safe = preset.TowerPosition(directions[i], ice);
                     foreach (var slot in assignments[i])
-                        preset.Move(slot, safe, 6.47, 6.75 + count * 1.07);
+                        preset.Move(slot, safe, 6.47, System.Math.Max(6.75 + count * 1.07, slot < 2 ? trinityAt + 0.1 : 0));
                 }
             }, name + "分組進入安全半側塔");
             timeline.At(5.99, () => scene.ThordanP7.Execute(Actions.死亡轮回剑_读条, heading: heading), name + "讀條結算");

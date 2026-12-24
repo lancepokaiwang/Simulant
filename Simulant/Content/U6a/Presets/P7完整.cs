@@ -246,7 +246,8 @@ namespace Simulant.Content.U6a.Presets
                     case 1:
                         timeline.At(start - 0.1, () => Scene.ThordanP7.SetModelState(Npcs.托尔丹举剑),
                             $"第 {occurrence} 輪死亡輪迴劍舉劍");
-                        timeline.At(start, () => Play(P72死亡轮回剑.Build(this, occurrence, TowerForRound(occurrence))),
+                        var trinityAt = trinity[i] - 三剑一体.Lead - start;
+                        timeline.At(start, () => Play(P72死亡轮回剑.Build(this, occurrence, TowerForRound(occurrence), trinityAt)),
                             $"第 {occurrence} 輪死亡輪迴劍");
                         break;
                     case 2:

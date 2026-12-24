@@ -31,6 +31,8 @@ namespace Simulant.Content.U6a.Presets
         {
             var timeline = new SimTimeline();
             const double firstHit = 30.19;
+            // 繁中服分支（2026-12-23）：讀條開始時的首領面向決定整組機制的正面。坦克空檔會走到正北帶著首領轉向，先留在起始位置。
+            timeline.At(0, () => HoldTanks(3.1), "讀條前坦克保持起始站位");
             timeline.At(3, () => Play(Build(this, 1, firstHit - 3)), "第 1 輪十億核爆劍");
             timeline.At(firstHit - 三剑一体.Lead, 三剑一体.Build(this, 2));
             timeline.At(36, Complete, "十億核爆劍結束");

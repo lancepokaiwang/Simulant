@@ -207,7 +207,7 @@ namespace Simulant.UI
             new LabelOption("用於所有預設的模擬隊員，不接管自己的角色。\r\n儲存後從下一次模擬開始生效。"),
             new CheckBoxOption(nameof(value.AttackTarget), "保持攻擊 Boss", value.AttackTarget, "僅作為演出效果"),
             new DecimalOption(nameof(value.IdleRadius), "空閒走動半徑範圍（米）", value.IdleRadius, 3, 0, 1,
-                "沒有機制站位約束時，原地小範圍隨機走動的半徑，僅作為演出效果"),
+                "沒有機制站位約束時，原地小範圍隨機走動的半徑，僅作為演出效果。\n戰鬥中只有遠程物理職業會走動；首領不可選中或沒有目標時全員都會"),
             new DecimalOption(nameof(value.RouteAngleDegrees), "繞路角度範圍（°）", value.RouteAngleDegrees, 90, 0, 0,
                 "時間允許時，走位過程中隨機加入的小幅轉折，僅作為演出效果"),
             new CheckBoxOption(nameof(value.DelayArrival), "延遲到達安全位置", value.DelayArrival,

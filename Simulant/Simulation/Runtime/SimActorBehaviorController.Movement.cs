@@ -80,6 +80,7 @@ namespace Simulant.Simulation.Runtime
                 state.Move = null;
                 state.Anchor = state.Actor.Pos;
                 state.NextIdle = now + 3;
+                state.UptimeFrom = now + UptimeDelay;
                 return;
             }
 
@@ -148,6 +149,10 @@ namespace Simulant.Simulation.Runtime
                     Arrival = immediate ? now : arriveBy - 0.25 - _random.NextDouble() * 0.35
                 };
                 var origin = position;
+                Vector2? nearStaging = null;
+
+                bool StagingFits(Vector2 point)
+                    => now + (Distance(position, point) + Distance(point, destination)) / 6 + 1.6 < plan.Arrival;
 
                 if (!immediate && state.Actor.BehaviorOptions.AttackTarget && state.Actions?.Melee == true &&
                     _target != null && _target.IsActive && _target.Entity.IsTargetable && _target.Entity.Hp != 0)
@@ -161,9 +166,16 @@ namespace Simulant.Simulation.Runtime
                         // 远处先沿当前方向返回最近的近战边缘；圈内则提前靠近下一站位的方向。
                         var staging = center + Polar(radius, center.HeadingTo(outside ? position : destination));
 
+                        // 繁中服分支（2026-12-23）：近戰 DPS 先回自己的身位那一側，時間不夠才用原本的停留點。
+                        var side = UptimeStaging(state, position);
+                        if (side.HasValue && StagingFits(side.Value))
+                        {
+                            nearStaging = staging;
+                            staging = side.Value;
+                        }
+
                         // 往返路程、两段更新余量之外，至少留一秒输出，避免刚回来就折返。
-                        if (Distance(origin, staging) > 0.3f &&
-                            now + (Distance(origin, staging) + Distance(staging, destination)) / 6 + 1.6 < plan.Arrival)
+                        if (Distance(origin, staging) > 0.3f && StagingFits(staging))
                         {
                             plan.Points.Add(staging);
                             plan.StageFirst = true;
@@ -189,6 +201,15 @@ namespace Simulant.Simulation.Runtime
                     }
                     else
                         plan.Points.AddRange(CreateRoute(origin, destination, immediate ? 0 : state.Actor.BehaviorOptions.RouteAngleDegrees, _random));
+
+                    // 繁中服分支（2026-12-23）：加上繞路後來不及去自己那一側時，退回原本的停留點再算一次。
+                    if (plan.StageFirst && nearStaging.HasValue && now + TravelTime(position, plan) + 1 > plan.Arrival &&
+                        Distance(position, nearStaging.Value) > 0.3f && StagingFits(nearStaging.Value))
+                    {
+                        plan.Points.Clear();
+                        plan.Points.Add(nearStaging.Value);
+                        plan.Points.AddRange(CreateRoute(nearStaging.Value, destination, state.Actor.BehaviorOptions.RouteAngleDegrees, _random));
+                    }
 
                     if (plan.StageFirst && now + TravelTime(position, plan) + 1 > plan.Arrival)
                     {
@@ -302,6 +323,7 @@ namespace Simulant.Simulation.Runtime
                     state.ManualMovement = false;
                     state.Anchor = actor.Pos;
                     state.NextIdle = now + 4;
+                    state.UptimeFrom = now + UptimeDelay;
                 }
 
                 return;
@@ -322,6 +344,8 @@ namespace Simulant.Simulation.Runtime
                 {
                     state.Move = null;
                     state.NextIdle = now + 3 + _random.NextDouble() * 3;
+                    if (!plan.ReturnToMelee && !plan.Idle)
+                        state.UptimeFrom = now + UptimeDelay;
                 }
 
                 return;

@@ -84,6 +84,16 @@ namespace Simulant.Content.U6a.Presets
             PlayFromOrigin(BuildExercise());
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-23）新增：兩位坦克留在現在的位置到 until（本預設的相對秒數）。
+        /// 用在首領面向即將決定機制方向的空檔，免得空檔站位（一仇走到正北）改變面向。
+        /// </summary>
+        internal void HoldTanks(double until)
+        {
+            for (var slot = 0; slot < 2 && slot < Scene.Party.Count; slot++)
+                Move(slot, Scene.Party[slot].Pos, Now, until, urgent: true);
+        }
+
         protected abstract SimTimeline BuildExercise();
 
         internal void ReportFlareDamage(string name, int damage, int maxHp)

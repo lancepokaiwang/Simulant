@@ -35,6 +35,10 @@ namespace Simulant.Simulation.Runtime
             public BehaviorQuietWindow Quiet = BehaviorQuietWindow.None;
             /// <summary>繁中服分支（2026-12-23）新增：近戰隊員離開近戰範圍的時刻；在範圍內時為正無限大。</summary>
             public double OutsideMeleeSince = double.PositiveInfinity;
+            /// <summary>繁中服分支（2026-12-23）新增：近戰範圍內的人從這個時刻起才換到輸出位置（見 UptimeDelay）。</summary>
+            public double UptimeFrom;
+            /// <summary>繁中服分支（2026-12-23）新增：換位的防抖。可變 struct，只能直接在這個欄位上呼叫。</summary>
+            public SideDebounce SideWatch;
         }
 
         private readonly object _gate = new object();
@@ -330,7 +334,7 @@ namespace Simulant.Simulation.Runtime
             {
                 if (actor.Entity.Hp == 0)
                 {
-                    CancelOwnCast(state);
+                    StopAttacking(state);
                     return;
                 }
 
@@ -347,6 +351,8 @@ namespace Simulant.Simulation.Runtime
                 if (state.Move != null)
                     state.Move.Running = false;
 
+                // 繁中服分支（2026-12-23）：定身期間沒有持續記錄離開範圍的時間，解除後重新計算。
+                state.OutsideMeleeSince = double.PositiveInfinity;
                 return;
             }
 
@@ -362,7 +368,7 @@ namespace Simulant.Simulation.Runtime
 
             if (actor.Entity.Hp == 0)
             {
-                CancelOwnCast(state);
+                StopAttacking(state);
                 _movement.Stop(actor);
                 SetSprintEffect(state, false);
                 return;
@@ -383,11 +389,17 @@ namespace Simulant.Simulation.Runtime
             // 繁中服分支（2026-12-19）：停手時段（HoldStill，絕 亞歷山大殲滅戰 P4 靜止命令）內不回近戰、不轉向目標、不閒晃；
             // 出手由 UpdateAction 自己判斷，機制走位（UpdateMovement）照常。沒有呼叫 HoldStill 時 quiet 一定是 false，行為與原本相同。
             var quiet = state.Quiet.InEffect(now);
+            // 繁中服分支（2026-12-23）：由輸出站位管理時不回近戰、不閒晃。
+            var managed = false;
 
             if (targetable && state.Actor.BehaviorOptions.AttackTarget)
             {
                 if (!quiet)
-                    UpdateMeleeReturn(state, now);
+                {
+                    managed = UpdateUptime(state, now);
+                    if (!managed)
+                        UpdateMeleeReturn(state, now);
+                }
 
                 if (!quiet && now >= state.NextFacing && !actor.IsMoving)
                 {
@@ -400,7 +412,7 @@ namespace Simulant.Simulation.Runtime
             else
                 StopAttacking(state);
 
-            if (!quiet)
+            if (!quiet && !managed)
                 UpdateIdle(state, now, targetable);
         }
 
@@ -535,7 +547,7 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>
-        /// 繁中服分支（2026-12-23）新增：這次更新不攻擊（脫戰、目標不可選中、關閉攻擊）。離開近戰範圍的時間沒辦法持續記錄，
+        /// 繁中服分支（2026-12-23）新增：這次更新不攻擊（陣亡、脫戰、目標不可選中、關閉攻擊）。離開近戰範圍的時間沒辦法持續記錄，
         /// 歸零，恢復攻擊後重新計算。
         /// </summary>
         private void StopAttacking(State state)
@@ -545,7 +557,7 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>繁中服分支（2026-12-23）新增：依目前走位判斷範圍外的近戰隊員能不能用遠程攻擊。</summary>
-        private static bool MayUseDistant(State state, double now)
+        private bool MayUseDistant(State state, double now)
         {
             // 重播驅動的角色走位由重播決定，沒有走位計畫可看，只看離開範圍多久。
             if (state.Actor.ReplayDriven)
@@ -553,8 +565,10 @@ namespace Simulant.Simulation.Runtime
 
             var plan = state.Move;
             var returning = plan != null && (plan.ReturnToMelee || plan.StageFirst && plan.Point == 0);
-            // 沒有走位計畫代表馬上要走回去。
-            return PositionalActions.UseDistant(now, state.OutsideMeleeSince, plan?.HoldUntil ?? now, returning);
+            // 沒有走位計畫，或目的地就在近戰範圍內，代表馬上要回到範圍。
+            var gap = plan == null ? 0 : Distance(plan.Destination, _targetPosition) - _targetRadius - state.Actor.Entity.HitboxRadius;
+            return PositionalActions.UseDistant(now, state.OutsideMeleeSince,
+                PositionalActions.StayOutsideUntil(now, plan?.HoldUntil, gap), returning);
         }
 
         private void UpdateIdle(State state, double now, bool targetable)
@@ -574,6 +588,11 @@ namespace Simulant.Simulation.Runtime
             if (targetable && state.Actor.BehaviorOptions.AttackTarget && state.Actions?.Melee == true &&
                 Distance(state.Anchor, _targetPosition) <= _targetRadius + 3 &&
                 Distance(position, _targetPosition) > _targetRadius + 2.8)
+                return;
+
+            // 繁中服分支（2026-12-23）：不閒晃到首領近處的正面，否則馬上又要移開。
+            if (targetable && state.Actor.BehaviorOptions.AttackTarget && state.Actor.BehaviorOptions.UptimePositioning &&
+                UptimeGeometry.CrowdsFront(position, _targetPosition, _target.Heading, _targetRadius))
                 return;
 
             var plan = new MovePlan

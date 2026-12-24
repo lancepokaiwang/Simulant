@@ -32,5 +32,14 @@ namespace Simulant.Tests
         [InlineData(10, double.PositiveInfinity, 20, false, false)] // 在近戰範圍內
         public void Distant_rule(double now, double since, double stay, bool returning, bool expected)
             => Assert.Equal(expected, PositionalActions.UseDistant(now, since, stay, returning));
+
+        // 走位的目的地就在近戰範圍內時，等於馬上要回到範圍，不能放遠程攻擊
+        [Fact]
+        public void Stay_outside_ends_now_without_a_plan_or_when_heading_into_range()
+        {
+            Assert.Equal(10, PositionalActions.StayOutsideUntil(10, null, 0));
+            Assert.Equal(10, PositionalActions.StayOutsideUntil(10, 30, 3));
+            Assert.Equal(30, PositionalActions.StayOutsideUntil(10, 30, 3.1));
+        }
     }
 }

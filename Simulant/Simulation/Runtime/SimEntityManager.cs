@@ -232,6 +232,12 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        /// <summary>繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.PracticePlayer"/>。設定 Scheduler 之後才能設定，每場模擬開始時清除。</summary>
+        internal Func<(bool Melee, System.Numerics.Vector2 Pos)?> PracticePlayer
+        {
+            set => _behaviors.PracticePlayer = value;
+        }
+
         public SimEntityManager(EntitySpawner spawner, Action<Exception> onCleanupError = null)
         {
             _spawner = spawner ?? throw new ArgumentNullException(nameof(spawner));

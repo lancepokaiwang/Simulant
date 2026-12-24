@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Numerics;
 using Simulant.Simulation.Runtime;
+using Simulant.Utils;
 using Xunit;
 
 namespace Simulant.Tests
@@ -125,6 +126,131 @@ namespace Simulant.Tests
             Assert.False(d.ShouldMove(false, 11));
             Assert.False(d.ShouldMove(false, 11.9));
             Assert.True(d.ShouldMove(false, 12.05));
+        }
+
+        // ── Task 4：角色決策 ──
+
+        private static Vector2 From(double degrees, float distance = 7) => Boss + Maths.Polar(distance, degrees * Math.PI / 180);
+
+        [Theory]
+        [InlineData(8, true)]
+        [InlineData(8.1, false)]
+        public void Reach_is_three_metres_from_the_hitbox(double distance, bool expected)
+            => Assert.Equal(expected, UptimeGeometry.InReach(From(0, (float)distance), Boss, 5));
+
+        [Fact]
+        public void Tank_stays_within_half_a_metre_of_north()
+        {
+            Assert.Equal(TankStep.Stay, UptimeGeometry.NextTankStep(new Vector2(100.4f, 93), Boss, 5, false, false));
+            Assert.Equal(TankStep.GoNorth, UptimeGeometry.NextTankStep(new Vector2(100.6f, 93), Boss, 5, false, false));
+        }
+
+        [Theory]
+        [InlineData(7, true, false, (int)TankStep.GoNorth)]
+        [InlineData(7, true, true, (int)TankStep.Stay)]       // 首領還在追，等牠停
+        [InlineData(15, true, false, (int)TankStep.Approach)] // 會被追著跑：先走最近的路回去，首領被帶走最少
+        [InlineData(15, false, false, (int)TankStep.GoNorth)]
+        [InlineData(15, false, true, (int)TankStep.GoNorth)]
+        public void Tank_does_not_drag_the_boss(float distance, bool chases, bool moving, int expected)
+            => Assert.Equal((TankStep)expected, UptimeGeometry.NextTankStep(From(0, distance), Boss, 5, chases, moving));
+
+        [Fact]
+        public void Tank_orbits_inside_the_follow_distance_and_outside_the_centre()
+        {
+            var north = UptimeGeometry.North(Boss, 5);
+            var from = From(10);
+            var route = UptimeGeometry.OrbitRoute(from, north, Boss, 5);
+            Near(north, route.Last());
+            var previous = from;
+            foreach (var point in route)
+            {
+                for (var i = 0; i <= 10; i++)
+                    Assert.InRange(Vector2.Distance(Vector2.Lerp(previous, point, i / 10f), Boss), 4.9f, 5 + UptimeGeometry.FollowOffset);
+                previous = point;
+            }
+        }
+
+        [Fact]
+        public void Short_orbit_is_direct() => Assert.Single(UptimeGeometry.OrbitRoute(From(120), From(180), Boss, 5));
+
+        [Fact]
+        public void Orbit_survives_a_tank_on_top_of_the_boss()
+            => Assert.All(UptimeGeometry.OrbitRoute(Boss, UptimeGeometry.North(Boss, 5), Boss, 5),
+                point => Assert.False(float.IsNaN(point.X) || float.IsNaN(point.Y)));
+
+        [Fact]
+        public void Two_melee_split_left_and_right()
+        {
+            Assert.True(UptimeGeometry.StandsLeft(From(-120), Boss, 0, 0, 2, null));
+            Assert.False(UptimeGeometry.StandsLeft(From(120), Boss, 0, 1, 2, null));
+        }
+
+        [Theory]
+        [InlineData(120, true)]
+        [InlineData(-120, false)]
+        public void Lone_melee_and_off_tank_take_the_near_side(double degrees, bool left)
+        {
+            Assert.Equal(left, UptimeGeometry.StandsLeft(From(degrees), Boss, 0, 0, 1, null));
+            Assert.Equal(left, UptimeGeometry.StandsLeft(From(degrees), Boss, 0, -1, 2, null));
+        }
+
+        [Fact]
+        public void Melee_takes_the_side_opposite_the_practitioner()
+        {
+            Assert.False(UptimeGeometry.StandsLeft(From(120), Boss, 0, 0, 1, From(100)));
+            Assert.True(UptimeGeometry.StandsLeft(From(-120), Boss, 0, 0, 1, From(-100)));
+        }
+
+        [Theory]
+        [InlineData(0, 13, true)]
+        [InlineData(0, 13.1, false)]
+        [InlineData(60, 10, false)]
+        public void Ranged_only_leave_the_front_near_the_boss(double degrees, double distance, bool expected)
+            => Assert.Equal(expected, UptimeGeometry.CrowdsFront(From(degrees, (float)distance), Boss, 0, 5));
+
+        [Fact]
+        public void Ranged_step_to_the_nearer_side_at_the_same_distance()
+        {
+            Assert.True(UptimeGeometry.TryLeaveFront(From(20, 10), Boss, 0, new Vector2[0], _ => true, out var spot));
+            Near(From(60, 10), spot);
+            Assert.True(UptimeGeometry.TryLeaveFront(From(-20, 10), Boss, 0, new Vector2[0], _ => true, out spot));
+            Near(From(-60, 10), spot);
+        }
+
+        [Fact]
+        public void Ranged_keep_two_metres_from_others_and_respect_the_arena()
+        {
+            var other = From(60, 10);
+            Assert.True(UptimeGeometry.TryLeaveFront(From(20, 10), Boss, 0, new[] { other }, _ => true, out var spot));
+            Assert.True(Vector2.Distance(other, spot) >= 2);
+            Assert.False(UptimeGeometry.InFront(spot, Boss, 0));
+            // 近側在場外時改走另一側；兩側都不行就不動
+            Assert.True(UptimeGeometry.TryLeaveFront(From(20, 10), Boss, 0, new Vector2[0], point => point.X < 100, out spot));
+            Assert.True(spot.X < 100);
+            Assert.False(UptimeGeometry.TryLeaveFront(From(20, 10), Boss, 0, new Vector2[0], _ => false, out _));
+        }
+
+        [Fact]
+        public void Default_arena_only_stops_leaving_it()
+        {
+            Assert.True(UptimeGeometry.InDefaultArena(new Vector2(100, 82), Boss));
+            Assert.False(UptimeGeometry.InDefaultArena(new Vector2(100, 78), Boss));
+            // 場地不在 (100, 100) 時不限制
+            Assert.True(UptimeGeometry.InDefaultArena(new Vector2(-300, 20), new Vector2(-300, 25)));
+        }
+
+        // 換招造成的換位立刻走；首領轉動造成的仍要滿 1 秒
+        [Fact]
+        public void Changing_the_needed_side_skips_the_debounce_once()
+        {
+            var d = new SideDebounce();
+            Assert.False(d.ShouldMove(true, AttackSide.Flank, 10));
+            Assert.True(d.ShouldMove(false, AttackSide.Rear, 10.1));
+            Assert.False(d.ShouldMove(false, AttackSide.Rear, 10.2));
+            Assert.True(d.ShouldMove(false, AttackSide.Rear, 11.3));
+            d.Reset();
+            Assert.False(d.ShouldMove(false, AttackSide.Rear, 11.4));
+            Assert.False(d.ShouldMove(true, AttackSide.None, 11.5));
         }
     }
 }
