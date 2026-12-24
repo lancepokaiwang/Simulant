@@ -49,8 +49,11 @@ namespace Simulant.Simulation.Runtime
         private static bool HasOwnTarget(State state) => state.Target != null && state.Target.IsActive;
 
         /// <summary>拿著另一個首領的一仇：離開會把那個首領帶走，照原本的規則。</summary>
-        private bool HoldsAnotherBoss(SimActor actor)
-            => _bossStates.Any(entry => entry.Key != _target && entry.Value.Target == actor &&
+        private bool HoldsAnotherBoss(SimActor actor) => HoldsBoss(actor, except: _target);
+
+        /// <summary>拿著可以攻擊的首領的一仇。</summary>
+        private bool HoldsBoss(SimActor actor, SimActor except = null)
+            => _bossStates.Any(entry => entry.Key != except && entry.Value.Target == actor &&
                 entry.Key.IsActive && entry.Key.Entity.IsTargetable && entry.Key.Entity.Hp != 0);
 
         private bool HoldNorth(State state, BossState boss, double now)
@@ -182,6 +185,240 @@ namespace Simulant.Simulation.Runtime
             var spot = MeleeSpot(state, false, side);
             return CanStand(spot, position) && UptimeGeometry.RouteAround(position, spot, boss, _target.Heading, radius).Count == 1
                 ? spot : (Vector2?)null;
+        }
+
+        /// <summary>騎士開翅膀（武装戍卫）時的一次集合。</summary>
+        private sealed class WingGathering
+        {
+            public object Owner;
+            public Func<(Vector2 Pos, double Heading)?> Paladin;
+            public SimActor PaladinActor;
+            public double OpenAt, Until;
+            public Vector2 Pos;
+            public double Heading;
+            /// <summary>每位隊員的集合點編號，整段集合不變，有人陣亡或晚到時其他人不換位。</summary>
+            public Dictionary<SimActor, int> Slots;
+            public int Count;
+        }
+
+        /// <summary>集合點最多 8 個（練習者自己開、又有替身坐在他的位子時）。</summary>
+        private const int MaxGatherSlots = 8;
+
+        /// <summary>進行中的集合，最近開始的在最後。</summary>
+        private readonly List<WingGathering> _gathers = new List<WingGathering>();
+
+        /// <summary>
+        /// 開始集合：沒有機制站位的隊員走到騎士背後，直到 <paramref name="until"/>、EndGather、<paramref name="paladin"/> 傳回 null，
+        /// 或模擬騎士陣亡、開著翅膀時要出發去機制站位。
+        /// 同一個 <paramref name="owner"/>（比對參考）還在集合時再呼叫，是延長或更新，不重新開始：隊員的集合點編號不變，已經開著的翅膀維持開著。
+        /// 換階段本身不會結束集合（全程 P2→P3 要延續），由 <paramref name="until"/> 或擁有者的 EndGather 結束。
+        /// </summary>
+        /// <param name="paladin">騎士目前的位置與面向。每次更新都在本控制器的鎖內呼叫，只能讀資料，不能取得其他的鎖。</param>
+        /// <param name="paladinActor">模擬騎士；練習者自己開翅膀時為 null。集合期間不換位；翅膀開著時也不轉向、不出手。</param>
+        /// <param name="until">最晚結束時刻（會話絕對秒數）。</param>
+        /// <param name="openAt">模擬騎士開翅膀的時刻（會話絕對秒數），之前是提前集合，騎士照常出手。省略表示現在就開著。</param>
+        internal void BeginGather(object owner, Func<(Vector2 Pos, double Heading)?> paladin, SimActor paladinActor, double until, double? openAt = null)
+        {
+            if (owner == null)
+                throw new ArgumentNullException(nameof(owner));
+            if (paladin == null)
+                throw new ArgumentNullException(nameof(paladin));
+            if (!Finite(until) || openAt.HasValue && !Finite(openAt.Value))
+                throw new ArgumentException("集合的時間必須是有限數值。");
+
+            lock (_gate)
+            {
+                var now = _scheduler.ElapsedSeconds;
+                if (_disposed || until <= now)
+                    return;
+
+                var open = openAt ?? now;
+                var gather = _gathers.Find(entry => ReferenceEquals(entry.Owner, owner));
+                var renewed = gather != null;
+                if (renewed)
+                    open = WingGather.RenewedOpenAt(gather.OpenAt, open, gather.PaladinActor == paladinActor);
+                else
+                {
+                    gather = new WingGathering { Owner = owner, Slots = new Dictionary<SimActor, int>() };
+                    // 陣亡的人與一仇坦克也先編號，復活、交出一仇後直接歸隊。
+                    foreach (var actor in _states.Keys.Where(actor => actor != paladinActor && actor.IsActive).Take(MaxGatherSlots))
+                        gather.Slots.Add(actor, gather.Slots.Count);
+                    gather.Count = Math.Max(MaxGatherSlots - 1, gather.Slots.Count);
+                    _gathers.Add(gather);
+                }
+
+                gather.Paladin = paladin;
+                gather.PaladinActor = paladinActor;
+                gather.OpenAt = open;
+                gather.Until = until;
+                if (!RefreshGather(gather, now))
+                    _gathers.Remove(gather);
+
+                TraceGather(gather, renewed ? "延續" : "開始", now);
+                QueueTick();
+            }
+        }
+
+        /// <summary>結束集合；隊員在下一次更新回到輸出站位。沒有這個擁有者的集合時不做事。</summary>
+        internal void EndGather(object owner)
+        {
+            lock (_gate)
+            {
+                var gather = _gathers.Find(entry => ReferenceEquals(entry.Owner, owner));
+                if (gather == null)
+                    return;
+
+                _gathers.Remove(gather);
+                TraceGather(gather, "結束", _scheduler.ElapsedSeconds);
+            }
+        }
+
+        /// <summary>這個擁有者的集合是否還在進行。控制器自己結束集合時（見 BeginGather）用來得知該收起翅膀。</summary>
+        internal bool IsGathering(object owner)
+        {
+            lock (_gate)
+                return _gathers.Exists(entry => ReferenceEquals(entry.Owner, owner));
+        }
+
+        /// <summary>戰鬥結束時結束所有集合。</summary>
+        internal void EndAllGathers()
+        {
+            lock (_gate)
+                _gathers.Clear();
+        }
+
+        private void UpdateGathers(double now)
+        {
+            for (var index = _gathers.Count - 1; index >= 0; index--)
+            {
+                var gather = _gathers[index];
+                if (RefreshGather(gather, now) && !PaladinMustLeave(gather, now))
+                    continue;
+
+                _gathers.RemoveAt(index);
+                TraceGather(gather, "結束", now);
+            }
+        }
+
+        /// <summary>更新騎士的位置與面向；時間到、騎士離場或陣亡時傳回 false。</summary>
+        private static bool RefreshGather(WingGathering gather, double now)
+        {
+            var actor = gather.PaladinActor;
+            if (now >= gather.Until || actor != null && (!actor.IsActive || actor.Entity.Hp == 0))
+                return false;
+
+            var paladin = gather.Paladin();
+            if (paladin == null)
+                return false;
+
+            (gather.Pos, gather.Heading) = paladin.Value;
+            return true;
+        }
+
+        /// <summary>模擬騎士開著翅膀，但該出發去機制站位了。已經站在機制站位上時不算。</summary>
+        private bool PaladinMustLeave(WingGathering gather, double now)
+        {
+            var actor = gather.PaladinActor;
+            if (actor == null || actor.ReplayDriven || !_states.TryGetValue(actor, out var state))
+                return false;
+
+            // 機制前先回近戰的停留點是可省略的，不為它收起翅膀。
+            if (!actor.MovementLocked && CanResumeMovement(state, now))
+                CancelMeleeApproach(state, now);
+            return now >= gather.OpenAt && MustRun(state, now);
+        }
+
+        private bool WingsOpen(SimActor actor, double now)
+            => _gathers.Exists(gather => gather.PaladinActor == actor && now >= gather.OpenAt);
+
+        /// <summary>這位隊員參與的集合：自己是開翅膀的騎士，或在最近開始的集合裡有編號。沒有時為 null。</summary>
+        private WingGathering GatherFor(SimActor actor)
+            => _gathers.FindLast(gather => gather.PaladinActor == actor) ?? _gathers.FindLast(gather => gather.Slots.ContainsKey(actor));
+
+        /// <summary>傳回 true 表示這位隊員這次由翅膀集合管理，不打身位、不回近戰、不閒晃。</summary>
+        private bool UpdateGather(State state, double now)
+        {
+            var actor = state.Actor;
+            var gather = GatherFor(actor);
+            if (gather == null)
+            {
+                LeaveGather(state, now);
+                return false;
+            }
+
+            if (gather.PaladinActor == actor)
+            {
+                state.Gathered = true;
+                CancelOptionalMove(state);
+                return true;
+            }
+
+            var hasSpot = WingGather.TrySpot(gather.Slots[actor], gather.Count, gather.Pos, gather.Heading, point => CanStand(point, actor.Pos), out var spot);
+            var gathering = state.Move?.Gather == true;
+            // 機制走位、停手、預設直接下的移動與施放優先；機制站位剛結束的 1 秒也不動（見 UptimeDelay）。
+            var busy = state.Move != null && !gathering && !state.Move.ReturnToMelee && !state.Move.Idle ||
+                state.ManualMovement || state.Quiet.InEffect(now) || now < state.UptimeFrom ||
+                state.OwnCast == 0 && actor.HasPendingAction;
+            var step = WingGather.NextStep(HoldsBoss(actor), busy,
+                hasSpot && WingGather.OffSpot(gathering ? state.Move.Destination : actor.Pos, spot, gather.Pos, gather.Heading));
+
+            if (step == WingGatherStep.Leave)
+            {
+                LeaveGather(state, now);
+                return false;
+            }
+
+            state.Gathered = true;
+            if (!gathering)
+                CancelOptionalMove(state);
+            if (step == WingGatherStep.Go)
+                StartGatherMove(state, spot, now);
+            return true;
+        }
+
+        private void StartGatherMove(State state, Vector2 spot, double now)
+        {
+            CancelOptionalMove(state);
+            var plan = new MovePlan { Destination = spot, Immediate = true, Gather = true, HoldUntil = now };
+            plan.Points.Add(spot);
+            plan.Arrival = now + TravelTime(state.Actor.Pos, plan);
+            // 這不是機制，晚到也不衝刺。
+            plan.Latest = double.PositiveInfinity;
+            state.Move = plan;
+            state.Anchor = spot;
+        }
+
+        /// <summary>離開集合：停下還沒走完的集合路程，接著照原本的規則回到輸出站位。</summary>
+        private void LeaveGather(State state, double now)
+        {
+            if (!state.Gathered)
+                return;
+
+            state.Gathered = false;
+            if (state.Move?.Gather == true)
+                CancelOptionalMove(state);
+            state.SideWatch.Reset();
+            state.NextIdle = now + 3 + _random.NextDouble() * 3;
+        }
+
+        /// <summary>取消回近戰、輸出站位、閒晃與集合的走位；機制走位不動。</summary>
+        private void CancelOptionalMove(State state)
+        {
+            var plan = state.Move;
+            if (plan == null || !plan.ReturnToMelee && !plan.Idle && !plan.Gather)
+                return;
+
+            _movement.Stop(state.Actor);
+            SetSprintEffect(state, false);
+            state.Move = null;
+            state.Anchor = state.Actor.Pos;
+        }
+
+        private static void TraceGather(WingGathering gather, string change, double now)
+        {
+            if (Simulant.Core.Logging.SimTrace.Enabled)
+                Simulant.Core.Logging.SimTrace.Write(FormattableString.Invariant(
+                    $"[翅膀集合] {change} 騎士 {gather.PaladinActor?.TraceLabel ?? "練習者"} ({gather.Pos.X:0.00}, {gather.Pos.Y:0.00})，開 {gather.OpenAt:0.000}，最晚到 {gather.Until:0.000}（{now:0.000}）"));
         }
     }
 }

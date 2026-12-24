@@ -24,6 +24,9 @@ namespace Simulant.Simulation.Runtime.PlayerActions
             _interval = interval;
         }
 
+        /// <summary>繁中服分支（2026-12-23）新增：狀態生效後仍在持續發動。可在其他執行緒讀取。</summary>
+        internal bool Active => _origin.HasValue;
+
         /// <summary>在目标槽登记延后施加的自身状态，以生效时的位置和朝向开始检测。</summary>
         /// <param name="onApply">状态实际施加时执行一次，如在施放位置生成区域。</param>
         internal void ApplyAfterAction(ActionEffects packet, Character slotTarget, float seconds, ushort param = 0,

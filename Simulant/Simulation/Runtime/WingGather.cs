@@ -7,6 +7,9 @@ using Simulant.Utils;
 
 namespace Simulant.Simulation.Runtime
 {
+    /// <summary>集合中的隊員這次更新該做什麼：不參加、留在原地（或繼續目前的走位）、走到集合點。</summary>
+    internal enum WingGatherStep { Leave, Wait, Go }
+
     // 繁中服分支（2026-12-23）：騎士開翅膀（武装戍卫）的時段、範圍與集合點。只算資料，不讀遊戲記憶體。
     internal static class WingGather
     {
@@ -15,6 +18,8 @@ namespace Simulant.Simulation.Runtime
         internal const double LeadSeconds = 3;     // 〔自訂〕
         internal const double MergeGap = 4;        // 紀錄裡同一次翅膀每約 3～3.8 秒刷新一次
         internal const double CloseAfterLast = 1;  // 〔推論〕最後一次刷新後約 1 秒收起
+
+        internal const float SpotSlack = 1.5f;     // 〔自訂〕離集合點超過這個距離才換位，騎士小幅轉動時不追
 
         private const float ConeDegrees = 120;     // 同 PaladinActions 的武装戍卫範圍
 
@@ -74,5 +79,36 @@ namespace Simulant.Simulation.Runtime
             var offset = (slot - (inRow - 1) / 2.0) * SpotStepDegrees.Deg();
             return paladin + Maths.Polar(front ? FrontRadius : BackRadius, paladinHeading + Math.PI + offset);
         }
+
+        /// <summary>
+        /// 可以站的集合點。原本的點不能站（例如在場外）時，沿同一個方向往騎士靠近再找；都不能站時傳回 false。
+        /// </summary>
+        internal static bool TrySpot(int index, int count, Vector2 paladin, double paladinHeading, Func<Vector2, bool> canStand, out Vector2 spot)
+        {
+            var full = Spot(index, count, paladin, paladinHeading);
+            foreach (var scale in new[] { 1f, 0.75f, 0.5f, 0.25f })
+            {
+                spot = scale == 1 ? full : paladin + (full - paladin) * scale;
+                if (canStand(spot))
+                    return true;
+            }
+
+            spot = full;
+            return false;
+        }
+
+        /// <summary>要不要換位：已經不在翅膀後方，或離集合點超過 <see cref="SpotSlack"/>。正在走的人傳目的地。</summary>
+        internal static bool OffSpot(Vector2 member, Vector2 spot, Vector2 paladin, double paladinHeading)
+            => Vector2.Distance(member, spot) > SpotSlack || !Covers(member, paladin, paladinHeading, BackRadius + SpotSlack);
+
+        /// <summary>
+        /// 集合的優先順序：拿著可攻擊首領的一仇時不參加；機制走位、停手等（<paramref name="busy"/>）優先於集合，做完再歸隊。
+        /// </summary>
+        internal static WingGatherStep NextStep(bool holdsBoss, bool busy, bool offSpot)
+            => holdsBoss ? WingGatherStep.Leave : !busy && offSpot ? WingGatherStep.Go : WingGatherStep.Wait;
+
+        /// <summary>同一個擁有者再次開始集合時的開翅膀時刻：同一名騎士已經開著的翅膀不會因此變回還沒開。</summary>
+        internal static double RenewedOpenAt(double current, double requested, bool samePaladin)
+            => samePaladin ? Math.Min(current, requested) : requested;
     }
 }

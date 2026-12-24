@@ -238,6 +238,22 @@ namespace Simulant.Simulation.Runtime
             set => _behaviors.PracticePlayer = value;
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.BeginGather"/>。改版前錄的重播沒有這個行為，不做事。
+        /// 不取得本管理器的鎖；呼叫端不要在別的管理器的鎖內呼叫。
+        /// </summary>
+        internal void BeginGather(object owner, Func<(System.Numerics.Vector2 Pos, double Heading)?> paladin, SimActor paladinActor, double until, double? openAt = null)
+        {
+            if (PlayerBehavior.UptimePositioning)
+                _behaviors?.BeginGather(owner, paladin, paladinActor, until, openAt);
+        }
+
+        /// <summary>繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.EndGather"/>。</summary>
+        internal void EndGather(object owner) => _behaviors?.EndGather(owner);
+
+        /// <summary>繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.IsGathering"/>。</summary>
+        internal bool IsGathering(object owner) => _behaviors?.IsGathering(owner) == true;
+
         public SimEntityManager(EntitySpawner spawner, Action<Exception> onCleanupError = null)
         {
             _spawner = spawner ?? throw new ArgumentNullException(nameof(spawner));
@@ -435,6 +451,8 @@ namespace Simulant.Simulation.Runtime
         {
             SetCombatTarget(null);
             _behaviors.StopEnmityFollow();
+            // 繁中服分支（2026-12-23）：戰鬥結束，不再為翅膀集合。
+            _behaviors.EndAllGathers();
         }
 
         private bool TryEnterCombatFromAction(Character source, Character target)

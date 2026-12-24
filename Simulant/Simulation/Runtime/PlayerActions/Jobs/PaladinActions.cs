@@ -395,6 +395,34 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
 
             _武装戍卫.OnApplied(player);
             Refresh武装戍卫(player, _武装戍卫Area);
+            Gather武装戍卫(player);
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-23）新增：練習者開翅膀時，有空的模擬隊員聚到背後。移動、轉向、出手、到期或陣亡都會讓 Active 變成 false
+        /// 或血量歸零，控制器下一次更新（0.1 秒內）就結束集合，不必在每個中斷處另外通知。
+        /// 這裡在技能管理器的鎖內執行，而隊員行為的鎖內可能反過來等技能管理器，所以排到副本的排程器上再呼叫，避免死結。
+        /// 重播的走位照紀錄，不集合。
+        /// </summary>
+        private void Gather武装戍卫(Character player)
+        {
+            var encounter = PluginHost.Instance?.PlayerActions.EncounterEntities;
+            var scheduler = encounter?.Scheduler;
+            if (scheduler?.IsRunning != true || Simulant.SimReplay.ReplayPlayback.Current != null)
+                return;
+
+            // 移動或轉向就會中斷，所以生效時的位置與面向在整段期間都有效。
+            var origin = (player.Pos, (double)player.Heading);
+            try
+            {
+                scheduler.ScheduleAfter(0, () => encounter.BeginGather(this,
+                    () => _武装戍卫.Active && player.Hp != 0 ? origin : ((System.Numerics.Vector2, double)?)null,
+                    null, scheduler.ElapsedSeconds + 18), "練習者開翅膀，隊員集合");
+            }
+            catch (InvalidOperationException)
+            {
+                // 模擬剛好在這時結束，排程器不再接受節點。
+            }
         }
 
         protected override void OnStatusTick(Character player, Character holder, StatusId status)

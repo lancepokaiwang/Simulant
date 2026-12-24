@@ -18,6 +18,8 @@ namespace Simulant.Simulation.Runtime
             public bool Immediate, StageFirst, Arrived, Running, ReturnToMelee, GapClose, GapCloseOnly;
             /// <summary>繁中服分支（2026-12-19）新增：空閒走動（UpdateIdle）建立的計畫；HoldStill 呼叫時會取消（絕 亞歷山大殲滅戰 P4 靜止命令）。</summary>
             public bool Idle;
+            /// <summary>繁中服分支（2026-12-23）新增：騎士開翅膀時走到集合點的計畫；機制走位一來就蓋掉。</summary>
+            public bool Gather;
             public byte Speed = RunSpeed;
             public Func<SimPosition> Follow;
             public double SampleFirst, SampleSecond, NorthHeading;
@@ -344,7 +346,7 @@ namespace Simulant.Simulation.Runtime
                 {
                     state.Move = null;
                     state.NextIdle = now + 3 + _random.NextDouble() * 3;
-                    if (!plan.ReturnToMelee && !plan.Idle)
+                    if (!plan.ReturnToMelee && !plan.Idle && !plan.Gather)
                         state.UptimeFrom = now + UptimeDelay;
                 }
 

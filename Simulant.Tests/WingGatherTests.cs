@@ -88,5 +88,74 @@ namespace Simulant.Tests
 
         [Fact]
         public void Member_on_the_paladin_is_covered() => Assert.True(WingGather.Covers(Center, Center, 1.3, 8));
+
+        [Fact] // 優先順序：拿首領一仇 ＞ 機制走位、停手 ＞ 集合
+        public void Mechanics_outrank_gathering()
+        {
+            Assert.Equal(WingGatherStep.Leave, WingGather.NextStep(holdsBoss: true, busy: false, offSpot: true));
+            Assert.Equal(WingGatherStep.Leave, WingGather.NextStep(holdsBoss: true, busy: true, offSpot: true));
+            Assert.Equal(WingGatherStep.Wait, WingGather.NextStep(holdsBoss: false, busy: true, offSpot: true));
+            Assert.Equal(WingGatherStep.Go, WingGather.NextStep(holdsBoss: false, busy: false, offSpot: true));
+            Assert.Equal(WingGatherStep.Wait, WingGather.NextStep(holdsBoss: false, busy: false, offSpot: false));
+        }
+
+        [Fact]
+        public void Small_turns_do_not_move_members_but_large_ones_do()
+        {
+            for (var index = 0; index < 7; index++)
+            {
+                var standing = WingGather.Spot(index, 7, Center, 0);
+                bool Off(double heading) => WingGather.OffSpot(standing, WingGather.Spot(index, 7, Center, heading), Center, heading);
+                Assert.False(Off(0));
+                Assert.False(Off(0.15));
+                Assert.False(Off(-0.15));
+                Assert.True(Off(Math.PI / 2));
+                Assert.True(Off(Math.PI));
+            }
+        }
+
+        [Fact] // 離集合點不到 1.5 米，但已經在範圍外
+        public void Uncovered_member_moves_even_when_close_to_the_spot()
+        {
+            var spot = WingGather.Spot(0, 7, Center, 0);
+            var beside = Center + new Vector2(spot.X < Center.X ? -2.5f : 2.5f, -1.2f);
+            Assert.True(Vector2.Distance(beside, spot) < WingGather.SpotSlack);
+            Assert.True(WingGather.OffSpot(beside, spot, Center, 0));
+        }
+
+        [Fact]
+        public void Paladin_moving_more_than_the_slack_moves_members()
+        {
+            var standing = WingGather.Spot(1, 7, Center, 0);
+            var near = Center + new Vector2(0, 1);
+            var far = Center + new Vector2(0, 2);
+            Assert.False(WingGather.OffSpot(standing, WingGather.Spot(1, 7, near, 0), near, 0));
+            Assert.True(WingGather.OffSpot(standing, WingGather.Spot(1, 7, far, 0), far, 0));
+        }
+
+        [Fact]
+        public void Spot_moves_in_towards_the_paladin_at_the_arena_edge()
+        {
+            // 騎士面南、背後（北邊）2 米就是場邊。
+            bool Inside(Vector2 point) => point.Y >= Center.Y - 2;
+            for (var index = 0; index < 7; index++)
+            {
+                Assert.True(WingGather.TrySpot(index, 7, Center, 0, Inside, out var spot));
+                Assert.True(Inside(spot));
+                Assert.True(WingGather.Covers(spot, Center, 0, 8));
+            }
+
+            Assert.True(WingGather.TrySpot(2, 7, Center, 0, _ => true, out var normal));
+            Assert.Equal(WingGather.Spot(2, 7, Center, 0), normal);
+            Assert.False(WingGather.TrySpot(2, 7, Center, 0, _ => false, out _));
+        }
+
+        [Fact]
+        public void Renewing_never_closes_open_wings()
+        {
+            Assert.Equal(10, WingGather.RenewedOpenAt(10, 12, samePaladin: true));   // 已經開著，或本來就更早開
+            Assert.Equal(10, WingGather.RenewedOpenAt(12, 10, samePaladin: true));
+            Assert.Equal(12, WingGather.RenewedOpenAt(10, 12, samePaladin: false));
+        }
     }
 }

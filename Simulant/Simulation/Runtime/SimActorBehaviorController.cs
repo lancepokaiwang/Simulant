@@ -39,6 +39,8 @@ namespace Simulant.Simulation.Runtime
             public double UptimeFrom;
             /// <summary>繁中服分支（2026-12-23）新增：換位的防抖。可變 struct，只能直接在這個欄位上呼叫。</summary>
             public SideDebounce SideWatch;
+            /// <summary>繁中服分支（2026-12-23）新增：正在參加騎士開翅膀的集合。</summary>
+            public bool Gathered;
         }
 
         private readonly object _gate = new object();
@@ -219,7 +221,7 @@ namespace Simulant.Simulation.Runtime
                 // 繁中服分支（2026-12-19）：停手期間不再建立回近戰與閒晃的計畫（TickState），呼叫時已經在走的也在這裡取消，
                 // 避免近戰離首領很遠時，回近戰的路程一路走進停手時段。機制走位不取消；重播驅動的角色走位由重播決定，不動。
                 var plan = state.Move;
-                if (!actor.ReplayDriven && plan != null && plan.Follow == null && (plan.ReturnToMelee || plan.Idle))
+                if (!actor.ReplayDriven && plan != null && plan.Follow == null && (plan.ReturnToMelee || plan.Idle || plan.Gather))
                 {
                     if (plan.ReturnToMelee)
                         CancelMeleeApproach(state, now);
@@ -280,6 +282,7 @@ namespace Simulant.Simulation.Runtime
                 var now = _scheduler.ElapsedSeconds;
                 foreach (var boss in _bossStates)
                     UpdateBossFollow(boss.Key, boss.Value, now);
+                UpdateGathers(now);
 
                 var inCombat = InCombat;
                 var targetable = inCombat && _target.Entity.IsTargetable && _target.Entity.Hp != 0;
@@ -339,7 +342,8 @@ namespace Simulant.Simulation.Runtime
                 }
 
                 RefreshCombat(state, now, inCombat, targetable);
-                if (inCombat && targetable && actor.BehaviorOptions.AttackTarget)
+                // 繁中服分支（2026-12-23）：騎士開著翅膀時不出手。
+                if (inCombat && targetable && actor.BehaviorOptions.AttackTarget && !WingsOpen(actor, now))
                     UpdateAction(state, now);
                 else
                     StopAttacking(state);
@@ -380,7 +384,10 @@ namespace Simulant.Simulation.Runtime
             UpdateMovement(state, now);
             RefreshCombat(state, now, inCombat, targetable);
 
-            if (!inCombat)
+            // 繁中服分支（2026-12-23）：騎士開翅膀的集合優先於下面的輸出站位、回近戰與閒晃；轉場沒有戰鬥目標時也要集合，所以放在返回之前。
+            // 開著翅膀的騎士不移動、不轉向、不出手。
+            var gathered = UpdateGather(state, now);
+            if (!inCombat || WingsOpen(actor, now))
             {
                 StopAttacking(state);
                 return;
@@ -389,12 +396,12 @@ namespace Simulant.Simulation.Runtime
             // 繁中服分支（2026-12-19）：停手時段（HoldStill，絕 亞歷山大殲滅戰 P4 靜止命令）內不回近戰、不轉向目標、不閒晃；
             // 出手由 UpdateAction 自己判斷，機制走位（UpdateMovement）照常。沒有呼叫 HoldStill 時 quiet 一定是 false，行為與原本相同。
             var quiet = state.Quiet.InEffect(now);
-            // 繁中服分支（2026-12-23）：由輸出站位管理時不回近戰、不閒晃。
-            var managed = false;
+            // 繁中服分支（2026-12-23）：由輸出站位或翅膀集合管理時不回近戰、不閒晃。
+            var managed = gathered;
 
             if (targetable && state.Actor.BehaviorOptions.AttackTarget)
             {
-                if (!quiet)
+                if (!quiet && !gathered)
                 {
                     managed = UpdateUptime(state, now);
                     if (!managed)
@@ -564,6 +571,11 @@ namespace Simulant.Simulation.Runtime
                 return PositionalActions.UseDistant(now, state.OutsideMeleeSince, double.PositiveInfinity, false);
 
             var plan = state.Move;
+            // 翅膀集合中的人會留在集合點，直到翅膀結束。
+            if (state.Gathered && (plan == null || plan.Gather) && GatherFor(state.Actor) is WingGathering gather)
+                return PositionalActions.UseDistant(now, state.OutsideMeleeSince, PositionalActions.StayOutsideUntil(now, gather.Until,
+                    Distance(plan?.Destination ?? state.Actor.Pos, _targetPosition) - _targetRadius - state.Actor.Entity.HitboxRadius), false);
+
             var returning = plan != null && (plan.ReturnToMelee || plan.StageFirst && plan.Point == 0);
             // 沒有走位計畫，或目的地就在近戰範圍內，代表馬上要回到範圍。
             var gap = plan == null ? 0 : Distance(plan.Destination, _targetPosition) - _targetRadius - state.Actor.Entity.HitboxRadius;
@@ -663,7 +675,7 @@ namespace Simulant.Simulation.Runtime
                 _tick = null;
             }
 
-            if (_bossStates.Count != 0 ||
+            if (_bossStates.Count != 0 || _gathers.Count != 0 ||
                 _states.Values.Any(state => _target != null || state.Move != null || state.ManualMovement || state.InCombat ||
                     state.SelectedTarget != 0xE0000000))
                 _tick = _scheduler.ScheduleAfter(immediate ? 0 : TickSeconds, _update, "更新模擬戰鬥與走位");
@@ -686,6 +698,7 @@ namespace Simulant.Simulation.Runtime
 
                 _states.Clear();
                 _bossStates.Clear();
+                _gathers.Clear();
                 _target = null;
             }
 
