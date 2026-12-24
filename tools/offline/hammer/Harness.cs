@@ -13,6 +13,10 @@ class Character {
 static class PlayerActionRules {
     /*Restore*/
 }
+static class WingGather {
+    /*Wings*/
+}
+class WingPlayback {public void Stop(){}}
 class SimActor {
     public uint Id;
     public bool IsActive=true;
@@ -63,9 +67,19 @@ class U7aPreset {
     protected virtual void OnStop(){}
     void RestoreStandInMark(){}
     /*Base*/
-    /*State*/
+    class IncomingState {
+        /*State*/
+        internal List<int> Expected=new List<int>();
+        internal Lab Owner;
+        internal WingPlayback Wings=null;
+    }
     /*Incoming*/
     void ScheduleAtOrNow(double t,Action a,string name)=>Scheduler.Schedule(t,a,name);
+    // Wing gathering has its own unit tests. Here every ally counts as inside.
+    void BeginWings(IncomingState s,IncomingPhase data){}
+    bool MissedWings(IncomingState s,PlannedStatus planned,int slot)=>false;
+    void ClearIncomingHooks(Lab owner){}
+    void ClearShieldBars(IncomingState s){}
     void AddExpected(IncomingState s,params object[] ignored){}
     string StatusName(ushort n)=>n.ToString();
     string Summarize(List<string> l)=>string.Join(",",l);

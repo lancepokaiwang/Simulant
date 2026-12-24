@@ -1,7 +1,8 @@
 """Compile selected managed P2 methods against in-memory party and clock doubles.
 
 Requires Windows x64, .NET Framework 4.8 and a dotnet SDK on PATH.
-Update render() ranges when preset methods move. Hit timing is supplied
+render() picks declarations by name. Update it when one is renamed, or when a
+picked method starts using something Harness.cs lacks. Hit timing is supplied
 by the phase table. No simulated damage, shield expiry or client I/O.
 Exit 0 for pass, 1 for failed checks, 2 for an incomplete run.
 """
@@ -19,44 +20,101 @@ U='Content/U7a/'
 PRE=U+'Presets/'
 INC='Simulation/Incoming/'
 FULL=[INC+x+'.cs' for x in ('IncomingMath','IncomingPlan','IncomingHitCounter','IncomingTargetSwap','ShieldLedger')]+[U+'Data/'+x+'.cs' for x in ('FruIncomingData','FruIncomingTypes','P2Schedule')]
-SHORT=[PRE+x+'.cs' for x in ('U7aPreset','U7aPreset.Incoming','P23光之失控','P2Full')]+['Simulation/Runtime/PlayerActions/PlayerActionRules.cs']
+SHORT=[PRE+x+'.cs' for x in ('U7aPreset','U7aPreset.Incoming','P23光之失控','P2Full')]+['Simulation/Runtime/'+x+'.cs' for x in ('PlayerActions/PlayerActionRules','WingGather')]
 
 
 def need(x,msg):
     if not x:raise ValueError(msg)
 
 
-def cut(raw,numbers):
-    lines=raw.decode('utf-8-sig').splitlines()
-    def take(item):
-        n=list(map(int,item.split('-')))
-        need(1 <= n[0] <= n[-1] <= len(lines), 'invalid source range')
-        return '\n'.join(lines[n[0]-1:n[-1]])
-    return '\n'.join(map(take,numbers.split()))+'\n'
+class Source:
+    """Pick whole declarations by name, so edits elsewhere in a file cannot shift the fixture.
+
+    Relies on the repo's formatting: a body opens and closes at the indent of its declaration.
+    """
+    def __init__(self, raw):
+        self.lines = raw.decode('utf-8-sig').splitlines() if isinstance(raw, bytes) else raw
+
+    def find(self, marker):
+        found = [i for i, line in enumerate(self.lines) if line.strip().startswith(marker)]
+        need(len(found) == 1, 'missing or ambiguous source anchor: ' + marker)
+        return found[0]
+
+    def bounds(self, marker):
+        first = self.find(marker)
+        head = self.lines[first]
+        indent = head[:len(head) - len(head.lstrip())]
+        for i in range(first, len(self.lines)):
+            line = self.lines[i].rstrip()
+            if line == indent + '{':
+                for end in range(i + 1, len(self.lines)):
+                    if self.lines[end].startswith(indent + '}'):
+                        return first, end + 1
+                break
+            if line.endswith(';') or i == first and line.endswith('}'):
+                return first, i + 1
+        raise ValueError('unterminated source block: ' + marker)
+
+    def take(self, *markers):
+        return ''.join('\n'.join(self.lines[slice(*self.bounds(m))]) + '\n' for m in markers)
+
+    def inside(self, marker):
+        return Source(self.lines[slice(*self.bounds(marker))])
+
+    def without(self, *markers):
+        rest = self
+        for marker in markers:
+            first, end = rest.bounds(marker)
+            rest = Source(rest.lines[:first] + rest.lines[end:])
+        return '\n'.join(rest.lines) + '\n'
+
+    def between(self, start, stop):
+        first, last = self.find(start), self.find(stop)
+        need(first <= last, 'reversed source range: ' + start)
+        return '\n'.join(self.lines[first:last + 1]) + '\n'
+
+    def fields(self, *names):
+        rows = []
+        for name in names:
+            found = [line for line in self.lines
+                     if line.strip().startswith('internal ') and line.split(' = ')[0].rstrip(';').endswith(' ' + name)]
+            need(len(found) == 1 and found[0].endswith(';'), 'missing or ambiguous field: ' + name)
+            rows.append(found[0])
+        return '\n'.join(rows) + '\n'
 
 
 def render(data):
-    inc,base,p,full,hp=[data[SHORT[i]] for i in (1,0,2,3,4)]
-    def I(s):return cut(inc,s)
-    def block(marker, spans, source=inc):
-        # Anchor each group independently so edits to earlier methods cannot shift the fixture.
-        rows = source.decode('utf-8-sig').splitlines()
-        matches = [i+1 for i,line in enumerate(rows) if line.strip().startswith(marker)]
-        need(len(matches)==1, 'missing or ambiguous source anchor: '+marker)
-        numbers = ' '.join('-'.join(str(matches[0]+int(n)) for n in item.split('-'))
-                           for item in spans.split())
-        return cut(source,numbers)
-    def P(s):return cut(p,s)
+    base, inc, p23, full, rules, wings = [Source(data[name]) for name in SHORT]
     harness=(HERE/'Harness.cs').read_text('utf8')
+    state = inc.inside('private sealed class IncomingState').fields(
+        'Active', 'Ledger', 'PracticeSlot', 'Demo', 'Replay', 'StandInJobMatches', 'Token', 'Phase', 'PhaseData',
+        'PhasePreset', 'Anchors', 'AnchoredCount', 'AnchorGate', 'Hits', 'SecondBossWarnedToken', 'TargetMap', 'TargetMapToken')
+    # P5 support and cast animations are outside this fixture.
+    plan = inc.inside('private PlanCounts ScheduleIncomingPlan(').without(
+        'if (phase.Number == 5)', 'foreach (var cast in phase.Casts)')
     pieces=dict(
-       Restore=cut(hp,'483-489'),Base=block('internal void EmbedStop()', '0-7', base)+
-            block('protected internal bool IsAlive(int slot)', '0-1', base),
-       State=block('private sealed class IncomingState', '0-3 7-11 27-40 45-46')+'internal List<int> Expected=new List<int>();}\n'+block('private sealed class AnchoredItem', '0-10'),
-       Incoming=I('39-42 54-65 189-221 224-231')+'}\n'+I('251-255')+block('private static readonly string[] SlotLabels =', '0')+
-                block('private static double HpScale(', '0-2 6-10 16-63 105-153 159 244 265-394 400-401 425-426 434-479 486-490'),
-       P23=P('130-142 171 447 450 578-622 747-759'),Selection=P('239-254'),
-       Nodes=P('505 538 569-575'),P2=block('protected override void OnStop()', '0-23', full))
-    pieces['P23']+=P('455') if 'LinksEnd' in P('455') else P('454')
+        Restore=rules.take('internal static void RestoreHp('),
+        Wings=wings.take('internal const ushort AllyStatus ='),
+        Base=base.take('internal void EmbedStop()', 'protected internal bool IsAlive(int slot)'),
+        State=state,
+        Incoming=inc.take(
+            'private sealed class AnchoredItem', 'public bool IncomingMode', 'protected bool IncomingActive',
+            'private IncomingState _incoming;', 'private IncomingState Incoming', 'private void BeginIncomingPhase(',
+            'protected void StopIncoming()', 'protected void StopIncomingOnEnd()', 'private static readonly string[] SlotLabels =',
+            'private static double HpScale(', 'private struct PlanCounts', 'protected virtual bool SkipPlannedStatus(',
+            'private const double IncomingAnchorTolerance', 'private void AddAnchored(', 'private void RunAnchoredBefore(',
+            'private void ScheduleAnchoredAfter(', 'private void RunAnchored(', 'private void PlayIncomingStatus(',
+            'private static ushort IncomingStatusParam(', 'private static int[] ActiveTargetMap(',
+            'protected void SwapIncomingTargets(', 'protected void ClearIncomingTargetSwap()', 'private void PlayIncomingHeal(',
+            'private static bool IsReplayPracticeRegeneration(', 'private static PlanItem ToPlanItem(') + plan,
+        P23=p23.take(
+            'protected override void OnStop()', 'private static readonly int[] JpHammerPrio =', 'private const double AssignLightAt =',
+            'private static readonly int[] ReferenceHammerTargets =', 'private const double LinksEnd =',
+            'private void AssignLight()', 'internal void CancelChains()'),
+        Selection=p23.between('var available = order.Where(', 'Chain = order.Where('),
+        Nodes=p23.take('timeline.At(AssignLightAt, AssignLight,', 'timeline.At(LinksEnd, CancelChains,') +
+              p23.inside('private void AddFinalWaves(').take('timeline.At(44.5,'),
+        P2=full.take('protected override void OnStop()'))
     for k,v in pieces.items():
         need(harness.count('/*'+k+'*/')==1,k)
         harness=harness.replace('/*'+k+'*/',v)
@@ -133,6 +191,8 @@ def main():
             report = evaluate(execute(Path(tmp)))
         need(len(report['cases']) == 19, 'case count')
     except (OSError, LookupError, ValueError, StopIteration, subprocess.SubprocessError) as error:
+        detail = getattr(error, 'stdout', None) or getattr(error, 'stderr', None) or str(error)
+        print(detail.decode('utf8', 'replace') if isinstance(detail, bytes) else detail, file=sys.stderr)
         print(json.dumps({'cases': [], 'error': type(error).__name__}))
         return 2
     print(json.dumps(report, allow_nan=False))
