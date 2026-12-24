@@ -187,11 +187,33 @@ namespace Simulant.Content.U7a.Presets
         /// 讓首領面向一仇，而且只有練習者本人（MT 或 ST，非示範模式）拿著一仇時才會被拉動（同實戰，拉走了機制位置也會跟著偏）；
         /// 模擬隊員或替身拿著時只轉向、不移動，預設好的站位才不會被打亂。每次更新都看當下的一仇，所以中途挑釁立即生效。
         /// 重播時 IsDemo 跟著紀錄、替身坐練習者的位子，結果和原本那場一致。
+        /// 繁中服分支（2026-12-23，使用者要求）：<paramref name="npcMayPull"/> 為 true 的空檔（P3Schedule／P4Schedule 的 NpcPulls），
+        /// 模擬坦克拿著一仇時首領也跟著走。改版前錄的重播沒有 UptimePositioning，照舊不動。
         /// </summary>
-        protected void FollowTank(SimActor boss)
+        protected void FollowTank(SimActor boss, bool npcMayPull = false)
         {
             if (boss != null && boss.IsActive)
-                boss.FollowTopEnmityPulledOnlyBy(actor => !IsDemo && ReferenceEquals(actor, Scene.Party[Self]));
+                boss.FollowTopEnmityPulledOnlyBy(actor => !IsDemo && ReferenceEquals(actor, Scene.Party[Self])
+                    || npcMayPull && UptimePositioning && IsTankSeat(actor));
+        }
+
+        /// <summary>
+        /// 這一場是否套用空檔站位與拖動（繁中服分支，2026-12-23）。重播時照紀錄的行為版本，所以讀 PlayerBehavior，不讀目前的設定。
+        /// </summary>
+        protected bool UptimePositioning => Scene.EntityManager.PlayerBehavior.UptimePositioning;
+
+        /// <summary>MT 或 ST 的位子。坦克都倒下、一仇換成其他模擬隊員時不拖動。</summary>
+        private bool IsTankSeat(SimActor actor) => Scene.Party.Take(2).Any(tank => ReferenceEquals(tank, actor));
+
+        /// <summary>拖動時段的開始與結束記到日誌，方便對照首領移動了多少（繁中服分支，2026-12-23）。</summary>
+        protected void LogDrag(string phase, bool start, SimActor boss)
+        {
+            if (boss == null || !boss.IsActive)
+                return;
+            var top = boss.GetPartyEnmityOrder().FirstOrDefault();
+            var slot = Enumerable.Range(0, Scene.Party.Count).Where(i => ReferenceEquals(Scene.Party[i], top)).DefaultIfEmpty(-1).First();
+            _host.LogVerbose(FormattableString.Invariant(
+                $"[拖動] {phase} {(start ? "開始" : "結束")} 首領 ({boss.Pos.X:F2}, {boss.Pos.Y:F2})，一仇 {(slot < 0 ? "無" : Roles[slot])}"));
         }
 
         /// <summary>首領只面向一仇、不移動（實戰中首領一招接一招，沒有被拉動的空檔）。</summary>
@@ -213,27 +235,29 @@ namespace Simulant.Content.U7a.Presets
         {
             Hold,
             Turn,
-            Follow
+            Follow,
+            /// <summary>模擬坦克也拉得動的空檔（繁中服分支，2026-12-23）。</summary>
+            FollowNpc
         }
 
-        /// <summary>套用 <see cref="BossFollow"/>：Hold → HoldBoss、Turn → TurnToTank、Follow → FollowTank。</summary>
+        /// <summary>套用 <see cref="BossFollow"/>：Hold → HoldBoss、Turn → TurnToTank、Follow 與 FollowNpc → FollowTank。</summary>
         protected void ApplyFollow(SimActor boss, BossFollow mode)
         {
-            if (mode == BossFollow.Follow)
-                FollowTank(boss);
+            if (mode == BossFollow.Follow || mode == BossFollow.FollowNpc)
+                FollowTank(boss, mode == BossFollow.FollowNpc);
             else if (mode == BossFollow.Turn)
                 TurnToTank(boss);
             else
                 HoldBoss(boss);
         }
 
-        /// <summary>空檔的開始與結束換成跟隨方式的變化（開始可被拉動，結束改成 after）。</summary>
+        /// <summary>空檔的開始與結束換成跟隨方式的變化（開始可被拉動，結束改成 after）。npcPulls：這個開始時間的空檔是否連模擬坦克也拉得動。</summary>
         protected static IEnumerable<(double At, BossFollow State)> WindowChanges(IEnumerable<(double Start, double End)> windows,
-            BossFollow after = BossFollow.Turn)
+            BossFollow after = BossFollow.Turn, Func<double, bool> npcPulls = null)
         {
             foreach (var window in windows)
             {
-                yield return (window.Start, BossFollow.Follow);
+                yield return (window.Start, npcPulls?.Invoke(window.Start) == true ? BossFollow.FollowNpc : BossFollow.Follow);
                 yield return (window.End, after);
             }
         }

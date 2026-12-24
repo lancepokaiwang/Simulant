@@ -245,6 +245,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 Scene.Oracle.PlayVoice(8205574);
                 Scene.Oracle.Cast(ActionId.脉冲星震波, target: Scene.Oracle);
+                RegroupBehindDraggedBoss();
             }, "脈衝星震波讀條與語音");
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕脈衝星震波 40282 讀條 5 秒，讀完全隊受傷（P3 資料 158.52 秒）。
             // 繁中服分支（2026-12-15）：只在勾選首領傷害時才排這個節點，沒勾選時時間軸和原本完全相同（日誌不多出節點）。選項在建立時間軸前就定了。〔自訂〕
@@ -357,6 +358,19 @@ namespace Simulant.Content.U7a.Presets
             Scene.Oracle.ExecuteActionEffectAt(ActionId.暗夜舞蹈_跳跃, new Vector3(_dance, 0), _danceHeading);
             // 繁中服分支（2026-12-15）：首領傷害，沒勾選時不做事。〔FF Logs〕至黑之舞（跳躍）40183，全隊。
             IncomingHit(ActionId.暗夜舞蹈_跳跃, AliveParty);
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-23，使用者要求拖動首領）：P3 完整的 152.23 空檔會把暗之巫女拖離至黑之舞的落點，43.65 秒的集合點卻是照落點算的。
+        /// 脈衝星震波開始讀條、她停下來之後，改照她實際的位置集合，才會仍在她身後。沒有移動時不重發；單獨練習沒有拖動的空檔，不會執行。
+        /// </summary>
+        private void RegroupBehindDraggedBoss()
+        {
+            if (Embedded && UptimePositioning && Distance(Scene.Oracle.Pos, _dance) > 0.5f)
+            {
+                var boss = Scene.Oracle.Pos;
+                MoveAll(_ => AfterFinalStack(boss), 45.2, 49.1);
+            }
         }
 
         private void SpawnLights()

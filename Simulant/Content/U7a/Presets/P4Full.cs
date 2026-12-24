@@ -56,7 +56,7 @@ namespace Simulant.Content.U7a.Presets
             "· 第一次死亡輪迴：MT、ST 各帶四人分攤 4 次（MT 組在西、ST 組在東）；無盡頓悟：全員在場中分攤。\n" +
             "· 賦形、忘卻的此岸：只有讀條與演出。不計算血量時照實戰紀錄在 165.7 秒打倒兩位首領；勾選依輸出扣血時沒打倒就會讀狂暴（記憶終結＋絕對零度），讀完全員陣亡。\n" +
             "無盡頓悟在實戰中會檢查兩位首領的血量差，這裡沒有模擬。\n" +
-            "· 冰巫女只在紀錄裡被拉動過的三個時段（約 11.6～14.8 秒、22.8～25.3 秒、63.3～64.4 秒）會被你拉動，其他時間不移動；暗之巫女不會被拉動。\n\n" +
+            "· 冰巫女只在紀錄裡被拉動過的三個時段（約 11.6～14.8 秒、22.8～25.3 秒、63.3～64.4 秒）會被你拉動，其他時間不移動；模擬坦克拿一仇時只在第二個時段拖她；暗之巫女不會被拉動。\n\n" +
             "各段的時間取自公開的時間軸；段落之間走位的時機是自訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), FoodOption(), IncomingOption() };
@@ -172,7 +172,7 @@ namespace Simulant.Content.U7a.Presets
                 var changes = new List<(double, BossFollow)> { (0, BossFollow.Turn), (BossesRepositionAt, BossFollow.Hold) };
                 foreach (var window in P4Schedule.ShivaMovableWindows)
                 {
-                    changes.Add((window.Start, BossFollow.Follow));
+                    changes.Add((window.Start, P4Schedule.NpcPulls(window.Start) ? BossFollow.FollowNpc : BossFollow.Follow));
                     changes.Add((window.End, window.HoldAfter || P4Schedule.Transforming(window.End, DrachenArmorAt) ? BossFollow.Hold : BossFollow.Turn));
                     if (window.Start < DrachenArmorAt)
                     {
@@ -403,13 +403,22 @@ namespace Simulant.Content.U7a.Presets
             {
                 // 第一段的結束在變身動畫中，不恢復轉向，等動畫結束的節點。
                 var holdAfter = window.HoldAfter || P4Schedule.Transforming(window.End, DrachenArmorAt);
-                timeline.At(window.Start, () => FollowTank(Scene.Shiva), "空檔：冰巫女可被拉動");
+                // 繁中服分支（2026-12-23）：NpcPulls 的空檔模擬坦克也拉得動，並記下首領從哪裡移到哪裡。
+                var npcPulls = P4Schedule.NpcPulls(window.Start);
+                timeline.At(window.Start, () =>
+                {
+                    if (npcPulls)
+                        LogDrag("P4", true, Scene.Shiva);
+                    FollowTank(Scene.Shiva, npcPulls);
+                }, "空檔：冰巫女可被拉動");
                 timeline.At(window.End, () =>
                 {
                     if (holdAfter)
                         HoldBoss(Scene.Shiva);
                     else
                         TurnToTank(Scene.Shiva);
+                    if (npcPulls)
+                        LogDrag("P4", false, Scene.Shiva);
                 }, holdAfter ? "空檔結束：冰巫女不跟隨" : "空檔結束：冰巫女只面向一仇");
             }
             // 繁中服分支（2026-12-15）：〔FF Logs〕9 場紀錄的冰巫女普攻（原本沒有）。都不在 P4-1、P4-2 的範圍裡。

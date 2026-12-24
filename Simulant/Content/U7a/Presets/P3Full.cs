@@ -57,7 +57,7 @@ namespace Simulant.Content.U7a.Presets
             "· 地獄審判：全隊血量變成 1，幾秒後補滿（只是演出）。\n" +
             "· 黑色光環：首領對一仇放扇形，兩位坦克要一起吃，其他人不能被打到。只判定你自己。\n" +
             "· 脈衝星震波、記憶終結：全體傷害，只有讀條與演出。記憶終結是狂暴：不計算血量時當作已經打到 20% 以下，只有全體傷害；勾選依輸出扣血時暗之巫女還有 20% 以上就全員陣亡。\n" +
-            "· 暗之巫女只在紀錄裡被拉動過的三個時段（約 101.0～102.6 秒、152.2～154.0 秒、161.5～162.7 秒）會被你拉動，其他時間只面向一仇。\n\n" +
+            "· 暗之巫女只在紀錄裡被拉動過的三個時段（約 101.0～102.6 秒、152.2～154.0 秒、161.5～162.7 秒）會被你拉動，其他時間只面向一仇。模擬坦克拿一仇時，後兩個時段也會把她拖向場中。\n\n" +
             "各段的時間取自公開的時間軸；段落之間隊員走位的時機與黑色光環的站位是自訂的。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { Role8Option(), DamageOption(), FoodOption(), IncomingOption() };
@@ -155,7 +155,7 @@ namespace Simulant.Content.U7a.Presets
                 {
                     (TargetableAt, BossFollow.Turn), (TeleportAt, BossFollow.Hold), (FirstPulsarCastAt, BossFollow.Turn), (ApocalypseAt - 0.1, BossFollow.Hold)
                 };
-                changes.AddRange(WindowChanges(P3Schedule.MovableWindows));
+                changes.AddRange(WindowChanges(P3Schedule.MovableWindows, npcPulls: P3Schedule.NpcPulls));
                 ApplyFollow(Scene.Oracle, SimReplay.ReplaySeek.StateAt(cut, BossFollow.Hold, changes));
                 if (DamageActive && _health == null && cut < EnrageCastAt + EnrageCast)
                 {
@@ -370,9 +370,22 @@ namespace Simulant.Content.U7a.Presets
             // （脈衝星震波讀條中首領本來就不移動，空檔結束節點就是回到只面向一仇的時刻）。
             foreach (var window in P3Schedule.MovableWindows)
             {
-                timeline.At(window.Start, () => FollowTank(Scene.Oracle), "空檔：暗之巫女可被拉動");
-                timeline.At(window.End, () => TurnToTank(Scene.Oracle), "空檔結束：暗之巫女只面向一仇");
+                // 繁中服分支（2026-12-23）：NpcPulls 的空檔模擬坦克也拉得動，並記下首領從哪裡移到哪裡。
+                var npcPulls = P3Schedule.NpcPulls(window.Start);
+                timeline.At(window.Start, () =>
+                {
+                    if (npcPulls)
+                        LogDrag("P3", true, Scene.Oracle);
+                    FollowTank(Scene.Oracle, npcPulls);
+                }, "空檔：暗之巫女可被拉動");
+                timeline.At(window.End, () =>
+                {
+                    TurnToTank(Scene.Oracle);
+                    if (npcPulls)
+                        LogDrag("P3", false, Scene.Oracle);
+                }, "空檔結束：暗之巫女只面向一仇");
             }
+            timeline.At(P3Schedule.LastDragMoveAt, PrepareLastDrag, "一仇的模擬坦克走到場中另一側，準備拖動暗之巫女");
             // 繁中服分支（2026-12-14）：〔FF Logs〕9 場紀錄的暗之巫女普攻（原本沒有）。啟示段內的三次由 P3-2 自己放（P3Schedule.ApocalypseAutoAttacks）。
             foreach (var time in P3Schedule.AutoAttacks)
                 timeline.At(time, () => AttackTopEnmity(ActionId.AA_P3), "暗之巫女普攻");
@@ -425,6 +438,22 @@ namespace Simulant.Content.U7a.Presets
             InferredVoice(timeline, HellsJudgmentCastAt, () => Scene.Oracle, 8205574, "地獄審判：闇を呼び降ろす");
             InferredVoice(timeline, BlackHaloCastAt, () => Scene.Oracle, 8205573, "黑色光環：闇にまつろえ");
             return timeline;
+        }
+
+        /// <summary>
+        /// 最後一個空檔前，拿一仇的模擬坦克先走到場中的另一側，空檔一開始暗之巫女就跟過去（繁中服分支，2026-12-23，使用者要求拖動首領）。
+        /// 練習者本人拿一仇、暗之巫女已經在場中 1 米以內，或改版前錄的重播都不做。
+        /// </summary>
+        private void PrepareLastDrag()
+        {
+            if (!UptimePositioning || !Scene.Oracle.IsActive)
+                return;
+            var top = Scene.Oracle.GetPartyEnmityOrder().FirstOrDefault();
+            for (var slot = 0; slot < Math.Min(2, Scene.Party.Count); slot++)
+                if (ReferenceEquals(Scene.Party[slot], top) &&
+                    UptimeGeometry.TryDragSpot(Scene.Oracle.Pos, Center, Scene.Oracle.Entity.HitboxRadius, out var spot))
+                    // Move 只指揮活著的模擬隊員。
+                    Move(slot, spot, P3Schedule.LastDragArriveBy, P3Schedule.MovableWindows.Last().End);
         }
 
         private void ResolveHellsJudgment()
