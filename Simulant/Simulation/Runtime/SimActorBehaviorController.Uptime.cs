@@ -251,10 +251,14 @@ namespace Simulant.Simulation.Runtime
                 gather.PaladinActor = paladinActor;
                 gather.OpenAt = open;
                 gather.Until = until;
-                if (!RefreshGather(gather, now))
+                if (RefreshGather(gather, now))
+                    TraceGather(gather, renewed ? "延續" : "開始", now);
+                else
+                {
                     _gathers.Remove(gather);
+                    TraceGather(gather, renewed ? "結束" : "騎士不在，沒有開始", now);
+                }
 
-                TraceGather(gather, renewed ? "延續" : "開始", now);
                 QueueTick();
             }
         }
@@ -322,10 +326,17 @@ namespace Simulant.Simulation.Runtime
             if (actor == null || actor.ReplayDriven || !_states.TryGetValue(actor, out var state))
                 return false;
 
-            // 機制前先回近戰的停留點是可省略的，不為它收起翅膀。
+            // 可取消的走位與機制前先回近戰的停留點都先取消，不為它們收起翅膀。這裡比 UpdateGather 先執行，不能等到那時才取消。
             if (!actor.MovementLocked && CanResumeMovement(state, now))
+            {
                 CancelMeleeApproach(state, now);
-            return now >= gather.OpenAt && MustRun(state, now);
+                CancelOptionalMove(state);
+            }
+
+            // 定身、擊退期間上面沒有取消，所以仍要看走位的種類。
+            var plan = state.Move;
+            return plan != null && WingGather.ClosesForMechanic(now >= gather.OpenAt, IsOptional(plan),
+                plan.StageFirst && plan.Point == 0, MustRun(state, now));
         }
 
         private bool WingsOpen(SimActor actor, double now)
@@ -356,7 +367,7 @@ namespace Simulant.Simulation.Runtime
             var hasSpot = WingGather.TrySpot(gather.Slots[actor], gather.Count, gather.Pos, gather.Heading, point => CanStand(point, actor.Pos), out var spot);
             var gathering = state.Move?.Gather == true;
             // 機制走位、停手、預設直接下的移動與施放優先；機制站位剛結束的 1 秒也不動（見 UptimeDelay）。
-            var busy = state.Move != null && !gathering && !state.Move.ReturnToMelee && !state.Move.Idle ||
+            var busy = state.Move != null && !IsOptional(state.Move) ||
                 state.ManualMovement || state.Quiet.InEffect(now) || now < state.UptimeFrom ||
                 state.OwnCast == 0 && actor.HasPendingAction;
             var step = WingGather.NextStep(HoldsBoss(actor), busy,
@@ -401,11 +412,17 @@ namespace Simulant.Simulation.Runtime
             state.NextIdle = now + 3 + _random.NextDouble() * 3;
         }
 
-        /// <summary>取消回近戰、輸出站位、閒晃與集合的走位；機制走位不動。</summary>
+        /// <summary>不是機制要求、可以隨時取消的走位：回近戰、輸出站位、閒晃與集合。</summary>
+        private static bool IsOptional(MovePlan plan) => plan.ReturnToMelee || plan.Idle || plan.Gather;
+
+        /// <summary>
+        /// 取消回近戰、輸出站位、閒晃與集合的走位；機制走位不動。
+        /// 和 HoldStill 的取消不同：HoldStill 保留閒晃的錨點並延後下一次閒晃，這裡以現在的位置為新的錨點，所以沒有合併。
+        /// </summary>
         private void CancelOptionalMove(State state)
         {
             var plan = state.Move;
-            if (plan == null || !plan.ReturnToMelee && !plan.Idle && !plan.Gather)
+            if (plan == null || !IsOptional(plan))
                 return;
 
             _movement.Stop(state.Actor);

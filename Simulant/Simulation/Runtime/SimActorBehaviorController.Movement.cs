@@ -346,7 +346,8 @@ namespace Simulant.Simulation.Runtime
                 {
                     state.Move = null;
                     state.NextIdle = now + 3 + _random.NextDouble() * 3;
-                    if (!plan.ReturnToMelee && !plan.Idle && !plan.Gather)
+                    // 繁中服分支（2026-12-23）：只有機制站位結束後要等 UptimeDelay；回近戰、閒晃、翅膀集合走完不用等。
+                    if (!IsOptional(plan))
                         state.UptimeFrom = now + UptimeDelay;
                 }
 

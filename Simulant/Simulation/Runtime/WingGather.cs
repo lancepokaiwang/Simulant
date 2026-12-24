@@ -107,6 +107,14 @@ namespace Simulant.Simulation.Runtime
         internal static WingGatherStep NextStep(bool holdsBoss, bool busy, bool offSpot)
             => holdsBoss ? WingGatherStep.Leave : !busy && offSpot ? WingGatherStep.Go : WingGatherStep.Wait;
 
+        /// <summary>
+        /// 模擬騎士要不要為了機制走位收起翅膀。閒晃、回近戰等可取消的走位（<paramref name="optionalMove"/>）
+        /// 與機制前先回近戰的停留點（<paramref name="staging"/>）都不算。
+        /// </summary>
+        /// <param name="mustRun">目前的走位已經到了該出發的時刻；已經到位時為 false。</param>
+        internal static bool ClosesForMechanic(bool open, bool optionalMove, bool staging, bool mustRun)
+            => open && mustRun && !optionalMove && !staging;
+
         /// <summary>同一個擁有者再次開始集合時的開翅膀時刻：同一名騎士已經開著的翅膀不會因此變回還沒開。</summary>
         internal static double RenewedOpenAt(double current, double requested, bool samePaladin)
             => samePaladin ? Math.Min(current, requested) : requested;

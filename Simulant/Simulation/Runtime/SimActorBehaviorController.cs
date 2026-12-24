@@ -675,6 +675,7 @@ namespace Simulant.Simulation.Runtime
                 _tick = null;
             }
 
+            // 繁中服分支（2026-12-23）：轉場沒有戰鬥目標時也要持續更新翅膀集合，隊員才會跟上騎士、集合才會準時結束。
             if (_bossStates.Count != 0 || _gathers.Count != 0 ||
                 _states.Values.Any(state => _target != null || state.Move != null || state.ManualMovement || state.InCombat ||
                     state.SelectedTarget != 0xE0000000))

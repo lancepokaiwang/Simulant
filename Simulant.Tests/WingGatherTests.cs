@@ -150,6 +150,15 @@ namespace Simulant.Tests
             Assert.False(WingGather.TrySpot(2, 7, Center, 0, _ => false, out _));
         }
 
+        [Theory]
+        [InlineData(true, false, false, true, true)]    // 該出發去機制站位
+        [InlineData(true, false, false, false, false)]  // 還不用出發，或已經站在機制站位上
+        [InlineData(true, true, false, true, false)]    // 閒晃、回近戰、集合的走位
+        [InlineData(true, false, true, true, false)]    // 機制前先回近戰的停留點
+        [InlineData(false, false, false, true, false)]  // 提前集合，翅膀還沒開
+        public void Only_a_due_mechanic_move_closes_the_wings(bool open, bool optionalMove, bool staging, bool mustRun, bool closes)
+            => Assert.Equal(closes, WingGather.ClosesForMechanic(open, optionalMove, staging, mustRun));
+
         [Fact]
         public void Renewing_never_closes_open_wings()
         {
