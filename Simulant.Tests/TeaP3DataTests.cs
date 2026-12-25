@@ -572,8 +572,8 @@ namespace Simulant.Tests
         [InlineData(true)]
         public void Apocalyptic_ray_spares_the_party_when_the_baiter_leaves_the_corner_early(bool bruteJusticeEast)
         {
-            // 繁中服分支（2026-12-25，使用者回報）：練習者當引導的人，被 CC 打完就沿場邊往南走，+161.54 時在 (−17.9,−4.1)，
-            // 扇形往南偏約 9 度，原本掃到對角的隊友。從角落到中線附近的任何位置，隊友都不能被掃到。
+            // 繁中服分支（2026-12-25）：引導的人沿場邊往南離開角落時，扇形會跟著偏，原本會掃到南側的隊友。
+            //從角落到中線附近的任何位置，隊友都不能被掃到。
             var side = bruteJusticeEast ? 1f : -1f;
             var baiter = WormholeRayNumber(bruteJusticeEast);
             var landing = WormholeJumpBait(bruteJusticeEast);
