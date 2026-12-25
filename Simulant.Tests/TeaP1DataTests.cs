@@ -511,6 +511,56 @@ namespace Simulant.Tests
             }
         }
 
+        /// <summary>每次起步都晚 delay 秒、跑速 6 米時，某一刻的實際位置（晚了就從當時的位置直接追下一點）。</summary>
+        private static Vector2 LaggedPosition(int number, double delay, double at)
+        {
+            var path = LimitCutWorld(number, 0);
+            var position = TeaP1Data.Center;
+            var target = position;
+            var next = 0;
+            const double step = 0.01;
+            for (var t = TeaP1Data.GatherDepartAt; t < at; t += step)
+            {
+                while (next < path.Length && t >= delay + (next == 0 ? TeaP1Data.GatherDepartAt :
+                    TeaP1Data.Departure(path[next - 1].At, path[next - 1].Position, path[next].At, path[next].Position)))
+                    target = path[next++].Position;
+                var left = Vector2.Distance(position, target);
+                if (left > 0)
+                    position = Vector2.Lerp(position, target, (float)Math.Min(1, TeaP1Data.RunSpeed * step / left));
+            }
+            return position;
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(0.2)]
+        [InlineData(0.4)]
+        [InlineData(0.6)]
+        [InlineData(0.8)]
+        public void Late_starts_do_not_get_anyone_hit(double delay)
+        {
+            // 2026-12-26 回報：假隊友實際起步晚 0.4～0.6 秒，1 號被 4 號的超級摧毀者衝擊打到。
+            for (var volley = 0; volley < TeaP1Data.CannonAt.Length; volley++)
+                foreach (var cannon in TeaP1Data.CannonPoints(0, volley))
+                    for (var number = 1; number <= 8; number++)
+                        Assert.True(Vector2.Distance(LaggedPosition(number, delay, TeaP1Data.CannonAt[volley]), cannon) > TeaP1Data.CannonRadius + 0.4f,
+                            $"{number} 號，第 {volley + 1} 發");
+            for (var pair = 0; pair < 4; pair++)
+            {
+                var odd = pair * 2 + 1;
+                var cruiser = TeaP1Data.TeleportPoint(LaggedPosition(odd, delay, TeaP1Data.TeleportAt[pair]), TeaP1Data.PairCompass[pair]);
+                var swordAt = TeaP1Data.SwordAt[pair];
+                var heading = TeaP1Data.HeadingTo(cruiser, LaggedPosition(odd, delay, swordAt));
+                Assert.Equal(new[] { odd }, Enumerable.Range(1, 8).Where(n =>
+                    TeaP1Data.InCone(cruiser, heading, LaggedPosition(n, delay, swordAt), 30, 90)));
+                var blasstyAt = TeaP1Data.BlasstyAt[pair];
+                heading = TeaP1Data.HeadingTo(cruiser, LaggedPosition(odd + 1, delay, blasstyAt));
+                // 寬 10 再加左右各 0.4 米的隨機站位。
+                Assert.Equal(new[] { odd + 1 }, Enumerable.Range(1, 8).Where(n =>
+                    TeaP1Data.InRectangle(cruiser, heading, LaggedPosition(n, delay, blasstyAt), 55, 10.8f)));
+            }
+        }
+
         [Fact]
         public void Teleport_lands_on_a_close_odd_number_and_inside_a_far_one()
         {
