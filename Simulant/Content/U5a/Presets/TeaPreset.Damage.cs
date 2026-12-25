@@ -27,6 +27,18 @@ namespace Simulant.Content.U5a.Presets
                 "身上有傷害降低時輸出只算 10%，陣亡的人不輸出。超過傷害紀錄時，假隊友仍會攻擊可選中的首領。滅團期限由各階段狂暴技能決定；" +
                 "比記錄檔快也不會提早換階段。不勾選時血量照記錄檔的時間播放。");
 
+        /// <summary>P2 假隊友自動轉火（2026-12-25）。由最上層的預設決定，只在依輸出扣血時有作用。</summary>
+        [SimOption(IsOptional = true)]
+        public bool NpcTargetSwap { get; set; } = true;
+
+        protected bool TargetSwapActive => Root.NpcTargetSwap;
+
+        protected static CheckBoxOption TargetSwapOption()
+            => new CheckBoxOption(nameof(NpcTargetSwap), "P2 假隊友自動轉火（依輸出扣血時）", true,
+                "只在勾選「依輸出扣血」時有作用。P2 兩隻首領的血量差距比記錄檔同一時間多出 3% 以上時，假隊友的遠程改打血多的那隻，" +
+                "多出 6% 以上時近戰也轉，拉回 1% 以內就換回來。一隻倒下後，所有活著的假隊友都打剩下那隻。" +
+                "轉火不會增加總輸出，也不改變機制站位；坦克、補師與你自己的位置不會自動轉火。");
+
         // 查詢發生在玩家技能的執行緒，登記與移除發生在副本的執行緒。只用最上層預設的這一份。
         private readonly ConcurrentDictionary<uint, Action<uint>> _damageTargets = new ConcurrentDictionary<uint, Action<uint>>();
         private bool _damageHooked;
@@ -142,6 +154,25 @@ namespace Simulant.Content.U5a.Presets
         internal bool Zeroed { get; private set; }
         internal double PlayerDealt { get; private set; }
 
+        /// <summary>某個位置的直接傷害現在改打哪一個首領（P2 轉火）；null 為照紀錄打這一個。</summary>
+        internal Func<int, TeaBossHealth> Redirect { get; set; }
+        private TeaDamageTarget _inherited;
+        private double _inheritedFrom;
+
+        /// <summary>現在能不能接收轉火過來的傷害。</summary>
+        internal bool CanReceive => _running && !Zeroed && Actor.IsActive && Actor.Entity.IsTargetable && !Invulnerable &&
+            TeaDamageShare.Hittable(_data, DataTime);
+
+        /// <summary>血量百分比比紀錄同一時間高多少（負的是比較低）。</summary>
+        internal double AheadOfLog => Percent - 100 * Math.Max(0, 1 - TeaDamageShare.Total(_data, DataTime) / _data.MaxHp);
+
+        /// <summary>另一個首領倒下後，假隊友原本打牠的直接傷害改打這一個。寵物與持續傷害分不出是誰的，不轉。</summary>
+        internal void Inherit(TeaBossHealth fallen)
+        {
+            _inheritedFrom = fallen._lastDrain;
+            _inherited = fallen._data;
+        }
+
         // 讀條截止後不能再補算玩家命中或 NPC 續打。預設無上限。
         internal double DamageDeadline { get; set; } = double.PositiveInfinity;
         internal bool ReplayEndsAtOne { get; set; }
@@ -232,11 +263,27 @@ namespace Simulant.Content.U5a.Presets
                 for (var slot = 0; slot < 8; slot++)
                 {
                     var direct = TeaDamageShare.Direct(_data, slot, now) - TeaDamageShare.Direct(_data, slot, from);
-                    if (continued)
-                        amount += TeaDamageShare.ContinuedDirect(_data, slot, ScriptSlot, from, now, _owner.OutputFactor(slot));
+                    var extra = continued ? TeaDamageShare.ContinuedDirect(_data, slot, ScriptSlot, from, now, _owner.OutputFactor(slot)) : 0;
+                    var receiver = slot == ScriptSlot ? null : Redirect?.Invoke(slot);
+                    if (receiver != null)
+                    {
+                        // 轉火：這個位置的份從這一個首領拿掉，同樣的量打在另一個首領身上。
+                        amount -= Math.Max(0, direct);
+                        receiver.Hit(Math.Max(0, direct) * _owner.OutputFactor(slot) + extra);
+                        continue;
+                    }
+                    amount += extra;
                     if (direct <= 0)
                         continue;
                     amount -= slot == ScriptSlot ? direct : direct * (1 - _owner.OutputFactor(slot));
+                }
+                if (_inherited != null)
+                {
+                    var since = _inheritedFrom;
+                    _inheritedFrom = now;
+                    if (CanReceive)
+                        for (var slot = 0; slot < 8; slot++)
+                            amount += TeaDamageShare.InheritedDirect(_inherited, _data, slot, ScriptSlot, since, now, _owner.OutputFactor(slot));
                 }
                 Hit(amount);
             }

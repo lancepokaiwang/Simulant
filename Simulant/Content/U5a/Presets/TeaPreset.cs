@@ -948,7 +948,7 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>依輸出扣血由最上層決定（各預設的選項屬性都叫 DamageMode）。</summary>
         /// <remarks>繁中服分支（2026-12-19）：首領傷害與假隊友配置（IncomingMode、IncomingLineup）同樣由最上層決定，從段落開始重播時一起照紀錄最上層的值。</remarks>
-        internal override IEnumerable<string> RootGovernedOptions => new[] { nameof(DamageMode), nameof(IncomingMode), nameof(IncomingLineup) };
+        internal override IEnumerable<string> RootGovernedOptions => new[] { nameof(DamageMode), nameof(NpcTargetSwap), nameof(IncomingMode), nameof(IncomingLineup) };
 
         /// <summary>讓指定的隊員陣亡（清掉身上的狀態）。失誤致死關閉時改為中斷模擬。全員陣亡時 1.5 秒後判定全滅。</summary>
         protected void Kill(IEnumerable<int> slots)

@@ -104,6 +104,23 @@ namespace Simulant.Content.U5a.Data
             return series[series.Length - 1] * (seconds / duration) * factor;
         }
 
+        /// <summary>
+        /// 另一個首領倒下後，某個位置原本打牠的直接傷害（2026-12-25）。存活首領的紀錄還沒結束時照倒下那隻的紀錄，
+        /// 結束後照倒下那隻的平均。分界用存活首領的紀錄結束時間，因為紀錄裡一隻倒下後隊員已經改打另一隻，不能重複算。
+        /// </summary>
+        internal static double InheritedDirect(TeaDamageTarget fallen, TeaDamageTarget survivor, int slot, int practice,
+            double from, double now, double factor)
+        {
+            if (now <= from || slot == practice || factor <= 0)
+                return 0;
+            var recorded = Direct(fallen, slot, Math.Min(now, survivor.RecordedThrough)) -
+                Direct(fallen, slot, Math.Min(from, survivor.RecordedThrough));
+            var series = fallen.Direct[slot];
+            var seconds = Math.Max(0, now - Math.Max(from, survivor.RecordedThrough));
+            var average = series[series.Length - 1] / (fallen.RecordedThrough - fallen.FirstHit);
+            return (Math.Max(0, recorded) + seconds * average) * factor;
+        }
+
         /// <summary>血量減去傷害，不低於 0。</summary>
         internal static double Subtract(double hp, double amount) => Math.Max(0, hp - amount);
 

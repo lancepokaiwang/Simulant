@@ -28,6 +28,8 @@ namespace Simulant.Simulation.Runtime
             public SimScheduledAction SprintEffect;
             /// <summary>這位隊員自己的攻擊目標（繁中服分支新增）；null 時用共同目標。</summary>
             public SimActor Target;
+            /// <summary>只換攻擊與面向的目標，站位仍以共同目標計算（繁中服分支 2026-12-25）。</summary>
+            public bool KeepPosition;
             /// <summary>
             /// 繁中服分支（2026-12-19）新增：停手時段（見 HoldStill；絕 亞歷山大殲滅戰 P4 靜止命令要隊員完全不動）。
             /// 預設 None，任何時刻都不生效，行為與原本相同。
@@ -312,7 +314,7 @@ namespace Simulant.Simulation.Runtime
                 {
                     // 繁中服分支新增（2026-12-12）：隊員有自己的攻擊目標時，這一輪暫時換成它（還在場上才算），處理完換回共同目標。
                     var own = state.Target != null && state.Target.IsActive ? state.Target : null;
-                    if (own == null || !inCombat)
+                    if (own == null || !inCombat || state.KeepPosition)
                     {
                         TickState(state, now, inCombat, targetable);
                         continue;
@@ -356,12 +358,16 @@ namespace Simulant.Simulation.Runtime
                     return;
                 }
 
-                RefreshCombat(state, now, inCombat, targetable);
-                // 繁中服分支（2026-12-23）：騎士開著翅膀時不出手。
-                if (inCombat && targetable && actor.BehaviorOptions.AttackTarget && !WingsOpen(actor, now))
-                    UpdateAction(state, now);
-                else
-                    StopAttacking(state);
+                WithAttackTarget(state, () =>
+                {
+                    var attackable = AttackTargetable(targetable);
+                    RefreshCombat(state, now, inCombat, attackable);
+                    // 繁中服分支（2026-12-23）：騎士開著翅膀時不出手。
+                    if (inCombat && attackable && actor.BehaviorOptions.AttackTarget && !WingsOpen(actor, now))
+                        UpdateAction(state, now);
+                    else
+                        StopAttacking(state);
+                });
                 return;
             }
 
@@ -397,7 +403,7 @@ namespace Simulant.Simulation.Runtime
                 CancelMeleeApproach(state, now);
 
             UpdateMovement(state, now);
-            RefreshCombat(state, now, inCombat, targetable);
+            WithAttackTarget(state, () => RefreshCombat(state, now, inCombat, AttackTargetable(targetable)));
 
             // 繁中服分支（2026-12-23）：騎士開翅膀的集合優先於下面的輸出站位、回近戰與閒晃；轉場沒有戰鬥目標時也要集合，所以放在返回之前。
             // 開著翅膀的騎士不移動、不轉向、不出手。
@@ -425,11 +431,15 @@ namespace Simulant.Simulation.Runtime
 
                 if (!quiet && now >= state.NextFacing && !actor.IsMoving)
                 {
-                    FaceTarget(actor);
+                    WithAttackTarget(state, () => FaceTarget(actor));
                     state.NextFacing = now + 0.5;
                 }
 
-                UpdateAction(state, now);
+                WithAttackTarget(state, () =>
+                {
+                    if (AttackTargetable(true))
+                        UpdateAction(state, now);
+                });
             }
             else
                 StopAttacking(state);
@@ -439,16 +449,50 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>
+        /// 繁中服分支新增（2026-12-25）：只換攻擊目標（KeepPosition）的隊員，在面向與出手時暫時換成自己的目標；其他人直接執行。
+        /// </summary>
+        private void WithAttackTarget(State state, Action action)
+        {
+            if (!state.KeepPosition || state.Target == null || !state.Target.IsActive || !InCombat)
+            {
+                action();
+                return;
+            }
+
+            var shared = _target;
+            var sharedPosition = _targetPosition;
+            var sharedRadius = _targetRadius;
+            try
+            {
+                _target = state.Target;
+                _targetPosition = _target.Pos;
+                _targetRadius = _target.Entity.HitboxRadius;
+                action();
+            }
+            finally
+            {
+                _target = shared;
+                _targetPosition = sharedPosition;
+                _targetRadius = sharedRadius;
+            }
+        }
+
+        /// <summary>共同目標可以打，而且現在的攻擊目標也可以打。</summary>
+        private bool AttackTargetable(bool shared)
+            => shared && _target != null && _target.Entity.IsTargetable && _target.Entity.Hp != 0;
+
+        /// <summary>
         /// 繁中服分支新增（2026-12-12）：指定某位隊員自己的攻擊目標，取代共同目標；傳 null 改回共同目標。
         /// 只在有共同目標（入戰）時生效；自己的目標離場後自動改回共同目標。
         /// </summary>
-        internal void SetActorTarget(SimActor actor, SimActor target)
+        internal void SetActorTarget(SimActor actor, SimActor target, bool keepPosition = false)
         {
             lock (_gate)
             {
                 if (_disposed || !_states.TryGetValue(actor, out var state) || ReferenceEquals(state.Target, target))
                     return;
                 state.Target = target;
+                state.KeepPosition = keepPosition && target != null;
                 CancelOwnCast(state);
                 state.NextRefresh = 0;
                 state.NextAction = _scheduler.ElapsedSeconds + 0.2 + _random.NextDouble() * 0.8;

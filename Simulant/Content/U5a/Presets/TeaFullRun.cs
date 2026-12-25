@@ -38,6 +38,7 @@ namespace Simulant.Content.U5a.Presets
                 [0] = "P1（從頭開始）", [1] = "P2 → P4", [2] = "P3 → P4", [3] = "P4"
             }),
             DamageOption(),
+            TargetSwapOption(),
             // 繁中服分支（2026-12-19）：首領傷害（實驗性），P1～P4 都有資料，換階段時不關（各階段的 StopIncomingOnEnd），最後由 OnStop 關。
             IncomingOption(),
             IncomingLineupOption(),

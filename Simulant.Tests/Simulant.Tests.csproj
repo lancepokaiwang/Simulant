@@ -49,6 +49,7 @@
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageData.cs" Link="Linked\TeaDamageData.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageDataP4.cs" Link="Linked\TeaDamageDataP4.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaDamageShare.cs" Link="Linked\TeaDamageShare.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaP2TargetSwap.cs" Link="Linked\TeaP2TargetSwap.cs" />
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaSchedule.cs" Link="Linked\TeaSchedule.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\IncomingMath.cs" Link="Linked\IncomingMath.cs" />
 		<Compile Include="..\Simulant\Simulation\Incoming\ShieldLedger.cs" Link="Linked\ShieldLedger.cs" />

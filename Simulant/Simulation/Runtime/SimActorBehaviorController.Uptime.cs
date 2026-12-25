@@ -46,7 +46,7 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>有自己的攻擊目標（例如絕 光暗未來殲滅戰的光水晶）時不是在打首領，站位照原本的規則。</summary>
-        private static bool HasOwnTarget(State state) => state.Target != null && state.Target.IsActive;
+        private static bool HasOwnTarget(State state) => !state.KeepPosition && state.Target != null && state.Target.IsActive;
 
         /// <summary>拿著另一個首領的一仇：離開會把那個首領帶走，照原本的規則。</summary>
         private bool HoldsAnotherBoss(SimActor actor) => HoldsBoss(actor, except: _target);

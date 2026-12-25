@@ -22,7 +22,7 @@ namespace Simulant.Content.U5a.Presets
     /// 時間、範圍、站位規則都在 Data/TeaP2Data.cs（有單元測試）；這裡只負責把它們排進時間軸、演出與判定。
     /// </summary>
     [PhaseSelectionOrder(2.0)]
-    internal sealed class TeaP2 : TeaPreset
+    internal sealed partial class TeaP2 : TeaPreset
     {
         /// <summary>輔助施法者的數量（見下方的分工）。全程串接時用最上層的數量。</summary>
         internal new const int HelperCount = 20;
@@ -72,6 +72,7 @@ namespace Simulant.Content.U5a.Presets
             Role8Option(),
             SectionOption(SectionList.Select(section => section.Name).ToArray()),
             DamageOption(),
+            TargetSwapOption(),
             // 繁中服分支（2026-12-19）：首領傷害（實驗性，見 TeaPreset.Incoming.cs）。全程串接時由最上層的選項決定。
             IncomingOption(),
             IncomingLineupOption(),
@@ -244,6 +245,10 @@ namespace Simulant.Content.U5a.Presets
             _lastTornadoStarted = _phaseOver = _ownsPursuit = false;
             Array.Clear(_plannedBoss, 0, _plannedBoss.Length);
             _bruteHealth = _cruiseHealth = null;
+            _swap = null;
+            // 繁中服分支（2026-12-25）：假隊友轉火。舊的重播檔沒有這個值，當時不會轉火，所以重播時的後備值是關閉。
+            _swapEnabled = ReplayableSetting("P2.NpcTargetSwap",
+                Simulant.SimReplay.ReplayPlayback.Current == null && TargetSwapActive) && DamageModeActive;
             _plannedPositions = null;
             _plannedFor = -1;
             _motion = null;
@@ -526,6 +531,7 @@ namespace Simulant.Content.U5a.Presets
             // 依輸出扣血時打到記錄檔最後剩的血量就算打倒，否則示範模式也一定過不了 DPS 檢查。
             _bruteHealth = TrackHealth("殘暴正義號", brute, TeaDamageData.BruteJustice, DefeatBruteJustice, logRemainderCountsAsZero: true);
             _cruiseHealth = TrackHealth("巡航驅逐者", cruise, TeaDamageData.CruiseChaser, DefeatCruiseChaser, logRemainderCountsAsZero: true);
+            StartTargetSwap();
             _motion = new TeaP2Motion(Enumerable.Range(0, 8).Select(slot => Scene.Party[slot].Pos).ToArray(), Now);
             // 繁中服分支（2026-12-19）：首領傷害的 P2 段落（沒勾選時不做事）。放在第 0 秒的「設定：」節點（從段落中途開始也會執行），
             // 在 SetupSection 補上非判決之前（持續傷害要首領傷害已經開始）；全程串接時是換段落（護盾帳本、護盾條、假補師延續）。
@@ -2073,6 +2079,7 @@ namespace Simulant.Content.U5a.Presets
         {
             // 戰鬥目標管假隊友出手演出，實際扣血由 TeaBossHealth 計算。
             Scene.EntityManager.SetCombatTarget(_finale.BothDown ? null : _bruteDown ? Cruise : Brute);
+            FocusSurvivor();
             if (!_finale.BothDown)
             {
                 if (!_finale.Casting)
@@ -2135,6 +2142,7 @@ namespace Simulant.Content.U5a.Presets
         {
             _phaseOver = true;
             StopPursuit();
+            ClearSwapTargets();
             _bruteHealth?.Stop(report: false);
             _cruiseHealth?.Stop(report: false);
             foreach (var marker in _mineMarkers)
