@@ -612,12 +612,13 @@ namespace Simulant.Content.U5a.Data
             hits.Add(new TeaSurvivalHit(106.68, TeaP3Data.SuperJumpAbility, new[] { TeaP3Data.InceptionSuperJumpTank },
                 scale: TeaP3Data.SuperJumpScale(true, true), label: "超級跳躍（時空潛行）"));
 
-            // 次元斷絕（TeaP3.Wormhole）：1～8 號隨機；CC 單數號阿爾法之劍、雙數號超級摧毀者衝擊；BJ 的超級跳躍打 4 號（招式表的量）；
+            // 次元斷絕（TeaP3.Wormhole）：1～8 號隨機；CC 單數號阿爾法之劍、雙數號超級摧毀者衝擊；BJ 的超級跳躍打 4 號，BJ 在東北時打 3 號（招式表的量；左右用抽到的 1 號決定，不多抽一次）；
             // 三輪罪惡感各由兩人踩（5、6 → 7、8 → 1、2，ConfessionSoaker）；淨化射線全員分攤。
             var numbers = Shuffle(random, Everyone);
             for (var n = 1; n <= 8; n++)
                 hits.Add(new TeaSurvivalHit(TeaP3Data.CruiseChaserHits[n - 1], n % 2 == 1 ? 18484u : 18883u, new[] { numbers[n - 1] }));
-            hits.Add(new TeaSurvivalHit(TeaP3Data.CruiseChaserHits[0], TeaP3Data.SuperJumpAbility, new[] { numbers[3] }));
+            hits.Add(new TeaSurvivalHit(TeaP3Data.CruiseChaserHits[0], TeaP3Data.SuperJumpAbility,
+                new[] { numbers[TeaP3Data.WormholeJumpNumber(numbers[0] % 2 == 0) - 1] }));
             var confessions = new uint[] { 18537, 18536, 18535 };
             for (var round = 0; round < 3; round++)
             {

@@ -24,7 +24,7 @@ namespace Simulant.Content.U5a.Presets
     /// 模擬隊員的站位照第 6 次的打法；記錄檔看不出來的部分標〔推論〕或〔自訂〕。
     /// </summary>
     [PhaseSelectionOrder(3.0)]
-    internal sealed class TeaP3 : TeaPreset
+    internal class TeaP3 : TeaPreset
     {
         /// <summary>本預設最多同時用到的輔助施法者數量（全程串接時取各階段的最大值）。</summary>
         internal new const int HelperCount = 10;
@@ -38,12 +38,12 @@ namespace Simulant.Content.U5a.Presets
         public override PhaseData Phase => Scene.P3;
         public override string Name => "P3 完整（至尊亞歷山大）";
         // 繁中服分支（2026-12-20，最終審查修正）：說明補上勾選首領傷害時和實戰不同的地方，日期跟著改。
-        public override DateTime LastUpdated => new DateTime(2026, 12, 20);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 25);
         public override string Description =>
             "依使用者的 ACT 記錄檔重現絕 亞歷山大殲滅戰 P3：時間停止 → 神罰射線（ST）→ 時空潛行 → 神罰射線（MT）→ 次元斷絕 → 百萬神聖 → 召喚亞歷山大 → 神聖審判，" +
             "從至尊亞歷山大讀時間停止開始，約 5 分鐘。可以從各機制前幾秒開始練習。\n\n" +
             "每輪隨機：時間停止的判決與 CC、BJ 的左右、時空潛行至尊亞歷山大在南或北與最後出現在東北或西北、電漿球與審判結晶的人、時空潛行的判決（MT 或 ST 其中一人拿禁止接近）、" +
-            "次元斷絕的編號與水池方向、淨化射線與計數的點名。\n\n" +
+            "次元斷絕的編號、CC 與 BJ 的左右、水池方向、淨化射線與計數的點名。\n\n" +
             "判定：易傷時再被打到陣亡（有記錄檔證據的例外寫在程式註解）；神罰射線之後的神聖火焰一定要開無敵（看你身上真正的無敵狀態，" +
             "行屍走肉觸發後的 10 秒也算）；神聖審判先打 CC、再打 BJ、再於讀條結束前把至尊亞歷山大的血量打到零；最後的神聖審判要有坦克三級極限技，你是坦克時要自己開；" +
             "神罰射線打到非坦克直接陣亡；審判結晶重疊、碰到至尊亞歷山大或不在真心的路線上時真心吸不滿 4 顆，沒有英格瑪秘典；" +
@@ -67,7 +67,9 @@ namespace Simulant.Content.U5a.Presets
             ("神聖審判", 204.83),
         };
 
-        private const int SectionBeam1 = 1, SectionInception = 2, SectionBeam2 = 3, SectionWormhole = 4, SectionWormholeResolve = 5, SectionJudgment = 6;
+        private const int SectionBeam1 = 1, SectionInception = 2, SectionBeam2 = 3;
+        private protected const int SectionWormhole = 4;
+        private const int SectionWormholeResolve = 5, SectionJudgment = 6;
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -173,6 +175,18 @@ namespace Simulant.Content.U5a.Presets
         private Verdict[] _inception = new Verdict[8];
         private int[] _numbers = { 1, 2, 3, 4, 5, 6, 7, 8 };
         private bool _westPoolSouth;
+        /// <summary>
+        /// 次元斷絕時 BJ 在東北（CC 在西北）。繁中服分支（2026-12-25，使用者：實戰不是固定的）：每輪各半隨機，原本固定在西北。
+        /// 〔FF Logs〕15 場中 10 場在東北，樣本少，不照比例抽。
+        /// </summary>
+        private bool _wormholeBruteJusticeEast;
+
+        // 單獨練習次元斷絕（TeaP3Wormhole）時指定的值；0 與 null 是照抽籤的結果。
+        private protected virtual int FixedNumber => 0;
+        private protected virtual bool? FixedBruteJusticeEast => null;
+        private protected virtual bool? FixedWestPoolSouth => null;
+        /// <summary>提早結束本輪的時間（時間軸秒數）；null 是打完整個 P3。</summary>
+        private protected virtual double? FinishAt => null;
         private int _rayTarget;
         private int[] _enumerationTargets = { 4, 5 };
 
@@ -267,6 +281,13 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-19）：使用者回報時間停止 CC、BJ 的左右是隨機的。各半〔FF Logs：15 場 7:8〕。
             // 同樣放在最後抽，前面各項抽籤的結果不變。
             _temporalCruiseChaserEast = random.Next(2) == 0;
+            // 繁中服分支（2026-12-25）：次元斷絕 BJ 的左右，同樣放在最後抽。舊的重播檔沒有這個值，當時固定在西北，所以重播時的後備值是西北。
+            var bruteJusticeEast = random.Next(2) == 0;
+            _wormholeBruteJusticeEast = FixedBruteJusticeEast ?? ReplayableSetting("P3.WormholeBruteJusticeEast",
+                Simulant.SimReplay.ReplayPlayback.Current == null && bruteJusticeEast);
+            _westPoolSouth = FixedWestPoolSouth ?? _westPoolSouth;
+            if (FixedNumber > 0)
+                SwapInto(_numbers, Self, FixedNumber);
 
             _frozen = null;
             _freezeLocked = true;
@@ -284,10 +305,10 @@ namespace Simulant.Content.U5a.Presets
             Array.Clear(_bombCenter, 0, _bombCenter.Length);
             _absorbedCrystals = null;
             _landing = Vector2.Zero;
-            _rayHeading = ApocalypticRayHeading(WormholeJumpBait);
+            _rayHeading = ApocalypticRayHeading(WormholeJumpBait(_wormholeBruteJusticeEast));
             _rayTargetSlot = -1;
             _jumpedSlot = -1;
-            _cruiseChaserPosition = WormholeCruiseChaser;
+            _cruiseChaserPosition = WormholeCruiseChaser(_wormholeBruteJusticeEast);
             _revealCount.Clear();
             Array.Clear(_pools, 0, _pools.Length);
             _alexanderHealth = _cruiseChaserHealth = _bruteJusticeHealth = null;
@@ -310,7 +331,7 @@ namespace Simulant.Content.U5a.Presets
                 $"電漿球 {Names(_sphereTargets)}；審判結晶 {Names(Enumerable.Range(0, 8).Where(slot => _crystalOf[slot] >= 0))}；" +
                 $"時空潛行判決 {Verdicts(_inception)}；" +
                 $"次元斷絕編號 {string.Join("、", Enumerable.Range(0, 8).Select(slot => Roles[slot] + _numbers[slot]))}，" +
-                $"懺悔水池西池偏{(_westPoolSouth ? "南" : "北")}；淨化射線 {Roles[_rayTarget]}；計數 {Names(_enumerationTargets)}。";
+                $"BJ 在{(_wormholeBruteJusticeEast ? "東北" : "西北")}，懺悔水池西池偏{(_westPoolSouth ? "南" : "北")}；淨化射線 {Roles[_rayTarget]}；計數 {Names(_enumerationTargets)}。";
         }
 
         /// <summary>這一輪時間停止 CC、BJ 在哪一邊（東或西）。</summary>
@@ -331,8 +352,8 @@ namespace Simulant.Content.U5a.Presets
                 case SectionWormhole:
                     return Spot(World(BeamSpot(slot, 0)), 0.4f);
                 case SectionWormholeResolve:
-                    var plan = WormholePlan(_numbers[slot], _westPoolSouth);
-                    return Spot(World(PlannedPosition(plan, SectionList[SectionWormholeResolve].At - SectionLeadIn, plan[0].Spot)), WormholeSpotRadius(_numbers[slot]));
+                    var plan = WormholePlan(_numbers[slot], _westPoolSouth, _wormholeBruteJusticeEast);
+                    return Spot(World(PlannedPosition(plan, SectionList[SectionWormholeResolve].At - SectionLeadIn, plan[0].Spot)), WormholeSpotRadius(_numbers[slot], _wormholeBruteJusticeEast));
                 case SectionJudgment:
                     return Spot(World(MegaholySpot(slot)), 0.4f);
                 default:
@@ -391,6 +412,8 @@ namespace Simulant.Content.U5a.Presets
             Wormhole(timeline);
             Megaholy(timeline);
             Judgment(timeline);
+            if (FinishAt is double finish)
+                timeline.At(finish, FinishPhase, "單獨練習結束");
             return timeline;
         }
 
@@ -485,12 +508,12 @@ namespace Simulant.Content.U5a.Presets
                     var start = SectionList[SectionWormholeResolve].At - SectionLeadIn;
                     for (var slot = 0; slot < 8 && slot < _numbers.Length; slot++)
                     {
-                        var plan = WormholePlan(_numbers[slot], _westPoolSouth);
+                        var plan = WormholePlan(_numbers[slot], _westPoolSouth, _wormholeBruteJusticeEast);
                         for (var i = plan.Count - 1; i >= 0; i--)
                         {
                             if (plan[i].At > start)
                                 continue;
-                            Go(slot, plan[i].Spot, i + 1 < plan.Count ? plan[i + 1].At : 178.3, WormholeSpotRadius(_numbers[slot]));
+                            Go(slot, plan[i].Spot, i + 1 < plan.Count ? plan[i + 1].At : 178.3, WormholeSpotRadius(_numbers[slot], _wormholeBruteJusticeEast));
                             break;
                         }
                     }
@@ -1805,11 +1828,13 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(140.57, () => Vanish(Ap), "至尊亞歷山大消失");
             timeline.At(142.28, () =>
             {
-                Appear(Bj, WormholeBruteJustice, HeadingTo(WormholeBruteJustice, Vector2.Zero));
-                Appear(Cc, WormholeCruiseChaser, HeadingTo(WormholeCruiseChaser, Vector2.Zero));
-                _cruiseChaserPosition = WormholeCruiseChaser;
+                var bruteJustice = WormholeBruteJustice(_wormholeBruteJusticeEast);
+                var cruiseChaser = WormholeCruiseChaser(_wormholeBruteJusticeEast);
+                Appear(Bj, bruteJustice, HeadingTo(bruteJustice, Vector2.Zero));
+                Appear(Cc, cruiseChaser, HeadingTo(cruiseChaser, Vector2.Zero));
+                _cruiseChaserPosition = cruiseChaser;
                 Appear(Ap, WormholeAlexander, WormholeAlexanderHeading);
-            }, "次元斷絕：BJ 西北、CC 東北、至尊亞歷山大南");
+            }, "次元斷絕：BJ、CC 在北側兩角，至尊亞歷山大南");
             timeline.At(143.87, () => CastFrom(Cc, ActionId.限制器減檔_4B0F, 1.7f), "CC 限制器減檔讀條");
             timeline.At(145.88, () => CastFrom(Bj, ActionId.系統連接, 2.7f), "BJ 系統連接讀條");
             timeline.At(148.87, () => CastFrom(Ap, ActionId.懺悔區, 2.7f), "懺悔區讀條");
@@ -1819,7 +1844,7 @@ namespace Simulant.Content.U5a.Presets
             {
                 ShowNumbers();
                 if (IsAlive(Self))
-                    Hint($"【次元斷絕】你是 {_numbers[Self]} 號。" + WormholeAdvice(_numbers[Self]));
+                    Hint($"【次元斷絕】你是 {_numbers[Self]} 號。" + WormholeAdvice(_numbers[Self], _wormholeBruteJusticeEast));
             }, "次元斷絕：編號 1～8");
             timeline.At(149.70, ShowChakrams, "蒸氣戰輪出現");
 
@@ -1856,7 +1881,7 @@ namespace Simulant.Content.U5a.Presets
                 if (n % 2 == 0)
                     timeline.At(at + CruiseChaserShockwaveHideSeconds, () => HideBoss(Cc), $"CC 衝擊後消失（{n} 號）");
             }
-            timeline.At(159.13, () => _landing = SuperJump(WormholeBruteJustice, out _jumpedSlot), "超級跳躍（打最遠的人）");
+            timeline.At(159.13, () => _landing = SuperJump(WormholeBruteJustice(_wormholeBruteJusticeEast), out _jumpedSlot), "超級跳躍（打最遠的人）");
             timeline.At(159.83, () =>
             {
                 for (var i = 0; i < 2; i++)
@@ -1943,14 +1968,14 @@ namespace Simulant.Content.U5a.Presets
         {
             if (slot >= _numbers.Length)
                 return;
-            var plan = WormholePlan(_numbers[slot], _westPoolSouth);
+            var plan = WormholePlan(_numbers[slot], _westPoolSouth, _wormholeBruteJusticeEast);
             for (var i = 0; i < plan.Count; i++)
             {
                 if (Math.Abs(plan[i].At - at) > 1e-6)
                     continue;
                 var hold = i + 1 < plan.Count ? plan[i + 1].At : 178.3;
                 // 繁中服分支（2026-12-19）：隨機範圍依編號（4、8 號較小，見 WormholeSpotRadius），原本一律 0.2 米。
-                Go(slot, plan[i].Spot, hold, WormholeSpotRadius(_numbers[slot]));
+                Go(slot, plan[i].Spot, hold, WormholeSpotRadius(_numbers[slot], _wormholeBruteJusticeEast));
             }
         }
 
@@ -1959,8 +1984,22 @@ namespace Simulant.Content.U5a.Presets
         /// 繁中服分支（2026-12-19，審查修正）：1 號在 163.6 從西北角 (−13.4,−13.4) 走到 (−18.5,∓0.51)，往南約 13 米、往西只有約 5 米，
         /// 是沿西邊場邊往南走，原本寫「往西走」；4 號的末世宣言原本寫「朝場中方向打」，和朝最遠的人的規則不一致（1 號提早離開時方向會變）。
         /// </summary>
-        private static string WormholeAdvice(int number)
+        private static string WormholeAdvice(int number, bool bruteJusticeEast)
         {
+            // 繁中服分支（2026-12-25）：BJ 在東北時由 3 號引導超級跳躍、2 號引導末世宣言〔攻略：MR〕。
+            if (bruteJusticeEast)
+                switch (number)
+                {
+                    case 3:
+                        return "殘暴正義號在東北，你引導它的超級跳躍（跳離它最遠的人）：先站西南角往內一點（離場中約 17.5 米）；" +
+                            "BJ 落地後馬上往外退一步（約 1.5 米）到它身後，站在落點上會被末世宣言打到；" +
+                            "在那裡等 CC 砍完你（落地約 4 秒後），再沿西邊場邊往北走。";
+                    case 2:
+                        return "殘暴正義號在東北，末世宣言由你引導：CC 衝擊完你之後先留在東北角，等 CC 打 3 號（約 3 秒後）再沿東邊場邊往南走到正東邊（中線附近）。" +
+                            "末世宣言朝殘暴正義號落地約 2.4 秒後離它最遠的人打（之後方向固定），你留在東北角時它就朝東北打，不會掃到隊友。";
+                    default:
+                        return "";
+                }
             switch (number)
             {
                 case 4:
@@ -2148,16 +2187,17 @@ namespace Simulant.Content.U5a.Presets
         {
             var ap = Ap;
             RevealBoss(ap, World(WormholeAlexander), WormholeAlexanderHeading, false);
-            RevealBoss(Bj, World(WormholeBruteJustice), HeadingTo(WormholeBruteJustice, Vector2.Zero), false);
+            var bruteJustice = WormholeBruteJustice(_wormholeBruteJusticeEast);
+            RevealBoss(Bj, World(bruteJustice), HeadingTo(bruteJustice, Vector2.Zero), false);
             // 繁中服分支（2026-12-19）：〔記錄檔〕CC 在 +149.58～+157.77 是隱藏的（+149.00 播消失動作），+157.77 瞬移到 1 號時才出現
             // （CruiseChaserTeleport）。原本在東北顯示。
             HideBoss(Cc);
-            _cruiseChaserPosition = WormholeCruiseChaser;
+            _cruiseChaserPosition = WormholeCruiseChaser(_wormholeBruteJusticeEast);
             ShowChakrams();
             ShowNumbers();
             // 繁中服分支（2026-12-19）：+149.63 的編號提示在段落開始前，這裡補上（含 4 號、1 號的提示）。
             if (IsAlive(Self))
-                Hint($"【次元斷絕】你是 {_numbers[Self]} 號。" + WormholeAdvice(_numbers[Self]));
+                Hint($"【次元斷絕】你是 {_numbers[Self]} 號。" + WormholeAdvice(_numbers[Self], _wormholeBruteJusticeEast));
             // 繁中服分支（2026-12-19）：〔記錄檔〕這時第 1 階段的水池已經亮起（+153.60）。原本畫圓形預兆。
             // 繁中服分支（2026-12-19，審查修正）：〔記錄檔〕生成（+152.52）到亮起（+153.60）相隔約 1.08 秒。〔推論〕客戶端還沒載入場地物件的 SGB 時，
             // 同一刻送的動畫可能被忽略，所以和時間軸一樣，生成約 1 秒後才亮起（第 1 階段 +163.64 才熄滅，不會先後顛倒）。
@@ -2236,7 +2276,7 @@ namespace Simulant.Content.U5a.Presets
 
         /// <summary>
         /// 末世宣言的目標方向：從 BJ 的落點朝向這時（+161.54）離它最遠、還活著的人；沒有人時朝場地中心。
-        /// 繁中服分支（2026-12-19，使用者決定，見 TeaP3Data.ApocalypticRayHeading）。照走位計畫最遠的是西北角的 1 號，和朝中心的方向相同；
+        /// 繁中服分支（2026-12-19，使用者決定，見 TeaP3Data.ApocalypticRayHeading）。照走位計畫最遠的是西北角的 1 號（BJ 在東北時是東北角的 2 號），和朝中心的方向相同；
         /// 練習者站錯變成最遠的人時，扇形會轉向他。
         /// </summary>
         private float ApocalypticRayTarget()

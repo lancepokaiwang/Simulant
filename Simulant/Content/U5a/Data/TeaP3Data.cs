@@ -526,11 +526,22 @@ namespace Simulant.Content.U5a.Data
         // ── 次元斷絕 ──
 
         /// <summary>〔記錄檔〕次元斷絕時 BJ 在西北 (84.8,84.8)、CC 在東北 (115.2,84.8)、至尊亞歷山大在南 (100,121.5) 面向北。</summary>
-        internal static readonly Vector2 WormholeBruteJustice = new Vector2(-15.2f, -15.2f), WormholeCruiseChaser = new Vector2(15.2f, -15.2f),
-            WormholeAlexander = new Vector2(0, 21.5f);
+        internal static readonly Vector2 WormholeAlexander = new Vector2(0, 21.5f);
+
+        // 繁中服分支（2026-12-25，使用者：實戰不是固定的）：BJ、CC 的左右每輪隨機，原本固定照記錄檔（BJ 西北）。
+        // 〔FF Logs〕15 場中 10 場是 BJ 在東北；〔攻略：MR〕兩邊都可能。
+        internal static Vector2 WormholeBruteJustice(bool bruteJusticeEast) => new Vector2(bruteJusticeEast ? 15.2f : -15.2f, -15.2f);
+        internal static Vector2 WormholeCruiseChaser(bool bruteJusticeEast) => WormholeBruteJustice(!bruteJusticeEast);
+
+        /// <summary>
+        /// 被超級跳躍跳的編號（BJ 對角的人）與末世宣言瞄準的編號〔攻略：MR〕：BJ 在西北是 4 號與 1 號，在東北是 3 號與 2 號。
+        /// 單數固定在西、雙數固定在東，不跟著 BJ 換邊。
+        /// </summary>
+        internal static int WormholeJumpNumber(bool bruteJusticeEast) => bruteJusticeEast ? 3 : 4;
+        internal static int WormholeRayNumber(bool bruteJusticeEast) => bruteJusticeEast ? 2 : 1;
         internal const float WormholeAlexanderHeading = (float)Math.PI;
 
-        /// <summary>〔記錄檔〕蒸氣戰輪在西 (78.5,100) 面向東、北 (100,78.5) 面向南，雷射戰輪沿 y＝100 與 x＝100。</summary>
+        /// <summary>BJ 在東北時沿用同一組位置〔推論：沒有記錄；雷射貫穿全場，戰輪換到對面時範圍相同〕。〔記錄檔〕蒸氣戰輪在西 (78.5,100) 面向東、北 (100,78.5) 面向南，雷射戰輪沿 y＝100 與 x＝100。</summary>
         internal static readonly (Vector2 Position, float Heading)[] SteamChakrams =
         {
             (new Vector2(-21.5f, 0), (float)(Math.PI / 2)),
@@ -542,6 +553,18 @@ namespace Simulant.Content.U5a.Data
         {
             var numbers = Shuffle(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, random);
             return numbers;
+        }
+
+        /// <summary>
+        /// 把 value 換到 index，原本在 index 的值換到 value 原本的位置，其餘不變。繁中服分支（2026-12-25）：單獨練習指定號碼用。
+        /// </summary>
+        internal static void SwapInto(int[] items, int index, int value)
+        {
+            var from = Array.IndexOf(items, value);
+            if (from < 0)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            items[from] = items[index];
+            items[index] = value;
         }
 
         /// <summary>
@@ -617,8 +640,11 @@ namespace Simulant.Content.U5a.Data
         /// 各編號被打的位置（角落）〔記錄檔：第 6 次、第 3 次相同〕：1、5 號西北，2、6 號東北，3、7 號西南，4、8 號東南。
         /// CC 一律從西邊（單數號身邊）衝向東邊（雙數號）。
         /// </summary>
-        internal static Vector2 WormholeCorner(int number)
+        internal static Vector2 WormholeCorner(int number, bool bruteJusticeEast)
         {
+            // BJ 在東北〔推論〕：3 號的角落是被跳後的退路（左右鏡像）；4 號往北 0.85 米，避開十字聖禮東西那一臂（y≥13.5）。
+            if (bruteJusticeEast && (number - 1) % 4 >= 2)
+                return (number - 1) % 4 == 2 ? new Vector2(-13.4f, 13.4f) : new Vector2(13.0f, 13.15f);
             switch ((number - 1) % 4)
             {
                 case 0:
@@ -643,12 +669,14 @@ namespace Simulant.Content.U5a.Data
         /// 1 號留在西北角到 <see cref="WormholeRayBaitLeaveAt"/>（末世宣言朝最遠的人，使用者決定）；8 號的等待點往中線靠 0.3 米
         /// （4 號比 8 號離 BJ 遠的差距從 0.43 米變成 0.58 米）。
         /// </summary>
-        internal static IReadOnlyList<(double At, Vector2 Spot)> WormholePlan(int number, bool westPoolSouth)
+        internal static IReadOnlyList<(double At, Vector2 Spot)> WormholePlan(int number, bool westPoolSouth, bool bruteJusticeEast)
         {
+            if (bruteJusticeEast)
+                return WormholePlanEast(number, westPoolSouth);
             var sy = westPoolSouth ? 1f : -1f;
             var westPool = ConfessionPool(true, westPoolSouth);
             var eastPool = ConfessionPool(false, westPoolSouth);
-            var corner = WormholeCorner(number);
+            var corner = WormholeCorner(number, false);
             var plan = new List<(double, Vector2)>();
             // 繁中服分支（2026-12-19，使用者回報全程裡 D4（5 號）在次元斷絕被 6 號的超級摧毀者衝擊波及暴斃）：
             // 模擬隊員出發晚約 0.4 秒、判定又用約 0.57 秒前的位置，5 號在 CC 瞬移時還在往角落的路上，6 號的衝擊擦過 5 號（離中線 5.02 米）。
@@ -674,7 +702,7 @@ namespace Simulant.Content.U5a.Data
                 case 4:
                     // 繁中服分支（2026-12-19）：原本從 150.0 到 164.66 一直站在角落（離中心 18.95 米），BJ 直接落在場邊、身後沒有退路。
                     // 角落 (13.4,13.4) 是記錄檔第 6 次 MT 退完、吃 CC 4 號的位置；退路不能更往南（十字聖禮東西那一臂在 y≥13.5）。
-                    plan.Add((WormholeMoveAt, WormholeJumpBait));
+                    plan.Add((WormholeMoveAt, WormholeJumpBait(false)));
                     plan.Add((WormholeJumpRetreatAt, corner));
                     plan.Add((164.66, new Vector2(18.6f, -0.6f * sy)));
                     break;
@@ -705,10 +733,71 @@ namespace Simulant.Content.U5a.Data
             return plan;
         }
 
-        /// <summary>走位計畫裡 <see cref="WormholeMoveAt"/> 之後所有的出發時間（兩種水池、八個編號），時間軸在這些時間呼叫走位。</summary>
+        /// <summary>
+        /// BJ 在東北時的走位〔推論：沒有記錄〕。繁中服分支（2026-12-25）：單數在西、雙數在東〔攻略：MR〕，工作由西北側的走位左右對調
+        /// （3 號做 4 號的、2 號做 1 號的）。CC 一樣先打單數再打雙數，所以時間與部分位置另外調整；單元測試檢查兩種水池、延遲 0～1.5 秒，
+        /// 每個機制只打到該打的人，並離範圍邊界至少 0.3 米。
+        /// </summary>
+        private static IReadOnlyList<(double At, Vector2 Spot)> WormholePlanEast(int number, bool westPoolSouth)
+        {
+            // 東池偏南時為 1（等於西北側走位左右鏡像後的 sy）。
+            var sy = westPoolSouth ? -1f : 1f;
+            var corner = WormholeCorner(number, true);
+            var plan = new List<(double, Vector2)>();
+            switch (number)
+            {
+                case 1:
+                    plan.Add((WormholeMoveAt, corner));
+                    plan.Add((164.17, new Vector2(-18.3f, -3.5f * sy)));
+                    plan.Add((169.65, ConfessionPool(true, westPoolSouth)));
+                    break;
+                case 2:
+                    // 留在東北角引導末世宣言。
+                    plan.Add((WormholeMoveAt, corner));
+                    plan.Add((WormholeRayBaitLeaveAt, new Vector2(18.5f, -0.51f * sy)));
+                    plan.Add((169.65, ConfessionPool(false, westPoolSouth)));
+                    break;
+                case 3:
+                    // 引導超級跳躍，落地後退到 BJ 身後；CC 砍完（+163.37）再沿西邊往北。
+                    plan.Add((WormholeMoveAt, WormholeJumpBait(true)));
+                    plan.Add((WormholeJumpRetreatAt, corner));
+                    plan.Add((164.2, new Vector2(-18.6f, -0.6f * sy)));
+                    break;
+                case 4:
+                    // 等末世宣言第五下（+166.45）打完才往北走。
+                    plan.Add((WormholeMoveAt, corner));
+                    plan.Add((166.6, new Vector2(18.5f, 5.0f * sy)));
+                    break;
+                case 5:
+                    // 西池偏南時先在池外等雷射戰輪與超級跳躍，再進池的北緣。
+                    plan.Add((WormholeMoveAt, westPoolSouth ? new Vector2(-14.0f, -4.6f) : new Vector2(-17.2f, -6.0f)));
+                    plan.Add((159.3, westPoolSouth ? new Vector2(-13.0f, -1.6f) : new Vector2(-17.2f, -6.0f)));
+                    plan.Add((163.61, corner));
+                    break;
+                case 6:
+                    plan.Add((WormholeMoveAt, new Vector2(17.0f, 6.55f * sy)));
+                    plan.Add((164.06, corner));
+                    break;
+                case 7:
+                    plan.Add((WormholeMoveAt, new Vector2(-18.4f, 3.5f * sy)));
+                    plan.Add((165.2, westPoolSouth ? new Vector2(-14.47f, 6.06f) : new Vector2(-14.47f, -4.59f)));
+                    plan.Add((168.1, corner));
+                    break;
+                default:
+                    plan.Add((WormholeMoveAt, new Vector2(16.6f, -7.5f * sy)));
+                    plan.Add((165.02, new Vector2(14.47f, 6.06f * sy)));
+                    plan.Add((168.1, corner));
+                    break;
+            }
+            plan.Add((WormholeStackAt, StackSpot(number)));
+            return plan;
+        }
+
+        /// <summary>走位計畫裡 <see cref="WormholeMoveAt"/> 之後所有的出發時間（BJ 左右、兩種水池、八個編號），時間軸在這些時間呼叫走位。</summary>
         internal static double[] WormholePlanTimes()
             => Enumerable.Range(1, 8)
-                .SelectMany(number => WormholePlan(number, true).Concat(WormholePlan(number, false)))
+                .SelectMany(number => new[] { true, false }.SelectMany(south =>
+                    WormholePlan(number, south, false).Concat(WormholePlan(number, south, true))))
                 .Select(step => step.At)
                 .Where(at => at > WormholeMoveAt)
                 .Distinct()
@@ -724,7 +813,7 @@ namespace Simulant.Content.U5a.Data
         /// 離 BJ 幾乎一樣遠（38.467 對 38.453 米，差不到 0.3 米的邊距），超級跳躍可能跳錯人。
         /// 繁中服分支（2026-12-19，審查修正）：原本寫「8 號會變成最遠的人」，那是 8 號等待點還在 (18.4,3.8) 時算的。
         /// </summary>
-        internal static readonly Vector2 WormholeJumpBait = new Vector2(12.4f, 12.4f);
+        internal static Vector2 WormholeJumpBait(bool bruteJusticeEast) => new Vector2(bruteJusticeEast ? -12.4f : 12.4f, 12.4f);
         /// <summary>
         /// 4 號被跳之後往外退到角落（BJ 身後約 1.4 米）的出發時間〔自訂〕。〔記錄檔〕第 6 次 MT 在 +159.60～+162.35 之間退、
         /// 第 3 次 H2 在 +160.89～+163.38 之間退；末世宣言第 1 下在 +162.17。
@@ -742,7 +831,9 @@ namespace Simulant.Content.U5a.Data
         /// 模擬隊員走位目的地的隨機範圍半徑（米）。一般 0.2 米〔自訂〕；4 號（被跳的人）與 8 號（西池偏南時離 BJ 第二遠）用 0.05 米，
         /// 讓兩人離 BJ 的距離差在隨機偏移後仍有 0.3 米以上（名目差距 0.58 米，最壞少 0.1 米）。繁中服分支（2026-12-19）。
         /// </summary>
-        internal static float WormholeSpotRadius(int number) => number == 4 || number == 8 ? 0.05f : 0.2f;
+        /// <remarks>BJ 在東北時對應的是 3 號與 7 號。</remarks>
+        internal static float WormholeSpotRadius(int number, bool bruteJusticeEast)
+            => (bruteJusticeEast ? number == 3 || number == 7 : number == 4 || number == 8) ? 0.05f : 0.2f;
 
         /// <summary>8 號被衝擊（+173.32）之後全員到中心分攤淨化射線（+178.18）。</summary>
         internal const double WormholeStackAt = 173.5;

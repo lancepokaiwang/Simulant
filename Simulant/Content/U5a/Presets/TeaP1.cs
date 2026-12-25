@@ -24,7 +24,7 @@ namespace Simulant.Content.U5a.Presets
     /// 機制的判定照 CLAUDE.md「重現副本的規則」，例外與推論都在各處註解寫明。
     /// </summary>
     [PhaseSelectionOrder(1.0)]
-    internal sealed class TeaP1 : TeaPreset
+    internal class TeaP1 : TeaPreset
     {
         /// <summary>輔助施法者的數量：鷹式破壞砲用 0、1 號，其餘預留給全程。</summary>
         internal new const int HelperCount = 8;
@@ -162,6 +162,11 @@ namespace Simulant.Content.U5a.Presets
         /// <summary>1～8 號各是哪個小隊位置（索引 0 是 1 號）。〔記錄檔〕和職能無關，隨機。</summary>
         private int[] _numberSlots = Enumerable.Range(0, 8).ToArray();
 
+        // 單獨練習限制器減檔（TeaP1LimitCut）時指定的值；0 與 null 是照抽籤的結果。繁中服分支（2026-12-25）。
+        private protected virtual int FixedNumber => 0;
+        /// <summary>第一發鷹式破壞砲的軸（TeaP1Data.BaseEnd 的 axis）。</summary>
+        private protected virtual int? FixedCannonAxis => null;
+
         private TeaBossHealth _health;
         private bool _defeated;
         /// <summary>龍捲底下的水窪（繁中服分支，2026-12-19 使用者回報沒有出現）。</summary>
@@ -182,7 +187,7 @@ namespace Simulant.Content.U5a.Presets
             var skipped = Random.Next(3);
             _fillers = Enumerable.Range(0, 3).Where(index => index != skipped).ToArray();
             var axis = Random.Next(4);
-            _base = TeaP1Data.BaseEnd(axis);
+            _base = TeaP1Data.BaseEnd(FixedCannonAxis ?? axis);
             var order = Enumerable.Range(0, 8).ToArray();
             for (var i = order.Length - 1; i > 0; i--)
             {
@@ -191,6 +196,8 @@ namespace Simulant.Content.U5a.Presets
                 order[i] = order[j];
                 order[j] = swap;
             }
+            if (FixedNumber > 0)
+                TeaP3Data.SwapInto(order, FixedNumber - 1, Self);
             _numberSlots = order;
             _health = null;
             _defeated = _enraged = false;

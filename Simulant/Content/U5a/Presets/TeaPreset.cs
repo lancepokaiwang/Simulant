@@ -411,6 +411,15 @@ namespace Simulant.Content.U5a.Presets
                 "可以直接從某個機制前幾秒開始練習；之前的機制不會發生（首領位置、場地照當時的狀態）。全程串接時一律從頭開始。");
         }
 
+        /// <summary>「我的號碼」的選項（單獨練習限制器減檔、次元斷絕）。繁中服分支，2026-12-25。</summary>
+        protected static ComboBoxOption<int> NumberOption(string property)
+        {
+            var map = new Map<int> { [0] = "隨機" };
+            for (var number = 1; number <= 8; number++)
+                map[number] = $"{number} 號";
+            return new ComboBoxOption<int>(property, "我的號碼", 0, map, "只指定你的號碼，其他人隨機。示範模式時是替身的號碼。");
+        }
+
         // ── 開場倒數（規則 7：從開怪開始的預設都要有）──
 
         /// <summary>開場倒數的秒數；只有從開怪開始的預設會用到（覆寫並接到選項）。</summary>
