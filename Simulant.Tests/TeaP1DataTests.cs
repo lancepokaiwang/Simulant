@@ -539,7 +539,7 @@ namespace Simulant.Tests
         [InlineData(0.8)]
         public void Late_starts_do_not_get_anyone_hit(double delay)
         {
-            // 2026-12-26 回報：假隊友實際起步晚 0.4～0.6 秒，1 號被 4 號的超級摧毀者衝擊打到。
+            // 2026-12-25 回報：假隊友實際起步晚 0.4～0.6 秒，1 號被 4 號的超級摧毀者衝擊打到。
             for (var volley = 0; volley < TeaP1Data.CannonAt.Length; volley++)
                 foreach (var cannon in TeaP1Data.CannonPoints(0, volley))
                     for (var number = 1; number <= 8; number++)
