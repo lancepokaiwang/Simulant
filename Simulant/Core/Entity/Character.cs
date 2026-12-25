@@ -257,6 +257,17 @@ namespace Simulant.Core.Entity
             });
         }
 
+        /// <summary>繁中服分支（重播播放速度）：改寫進行中讀條的已讀秒數與總長；客戶端正在讀別的技能或已結束時不動。</summary>
+        internal void SetCastProgress(uint expectedActionId, float current, float total)
+        {
+            var castInfo = Native.CastInfo;
+            if (!castInfo.IsCasting || castInfo.ActionId != expectedActionId)
+                return;
+
+            castInfo.TotalCastTime.Set(total);
+            castInfo.CurrentCastTime.Set(current);
+        }
+
         /// <summary>只结束调用者开始的技能，避免旧完成节点打断另一条读条。</summary>
         // 可考虑将所有 Cast 都用 ActionEffect 衔接，会自动终止动画等
         public bool FinalizeCast<TActionEnum>(TActionEnum expectedActionId)

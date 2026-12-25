@@ -164,6 +164,20 @@ namespace Simulant.SimReplay
         internal const float TeleportDistance = 6;
         internal const float TeleportSpeed = 40;
         internal const float StayDistance = 0.02f;
+        /// <summary>快於一倍速時，首領和紀錄差超過這個距離（米）、持續這麼久（模擬秒數）就拉回紀錄的位置。〔自訂〕</summary>
+        internal const float CatchUpDistance = 1;
+        internal const double CatchUpAfter = 0.3;
+
+        /// <summary>
+        /// 移動包的速度參數換成目前播放速度下的值。客戶端照真實時間走，不換算的話 2 倍速時首領只走一半的路，從錯的位置判定。
+        /// 0 是原地轉向，維持 0。
+        /// </summary>
+        internal static byte ScaleSpeed(byte speed, double rate)
+            => speed == 0 || rate == 1 ? speed : (byte)Math.Max(1, Math.Min(255, Math.Round(speed * rate)));
+
+        /// <summary>首領是不是落後紀錄太多，要直接拉過去。只在快於一倍速時用；一倍速以下照原本的移動。</summary>
+        internal static bool NeedsCatchUp(double rate, float distance, double seconds)
+            => rate > 1 && distance > CatchUpDistance && seconds >= CatchUpAfter;
 
         /// <param name="from">目前位置（ACT 座標）。</param>
         /// <param name="to">要到的位置。</param>

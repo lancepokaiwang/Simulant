@@ -405,8 +405,29 @@ namespace Simulant.Simulation.Runtime
 
         internal void SetReplayRate(double rate)
         {
-            if (_replay != null && _scheduler != null)
-                _scheduler.ReplayRate = rate;
+            var scheduler = _scheduler;
+            if (_replay == null || scheduler == null || scheduler.ReplayRate == rate)
+                return;
+            scheduler.ReplayRate = rate;
+
+            // 進行中的讀條由客戶端照真實時間走，要跟著換成新速度；之後開始的讀條在送出時換算。
+            var entities = _entityManager;
+            if (!IsRunning || entities == null)
+                return;
+            scheduler.ScheduleAfter(0, () =>
+            {
+                foreach (var actor in entities.SnapshotActors())
+                {
+                    try
+                    {
+                        actor.RescaleCast();
+                    }
+                    catch (Exception error)
+                    {
+                        _host.LogWarning("切換播放速度時更新讀條失敗：" + error.Message);
+                    }
+                }
+            }, "切換播放速度：更新讀條");
         }
 
         /// <summary>是否暫停中（重播的浮動視窗用）。</summary>

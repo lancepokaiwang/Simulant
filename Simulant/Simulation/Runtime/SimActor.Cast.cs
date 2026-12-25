@@ -12,6 +12,8 @@ namespace Simulant.Simulation.Runtime
     public sealed class SimCast
     {
         internal double EndsAt;
+        // 繁中服分支（重播播放速度）：不含追加讀條的秒數（模擬時間），切換速度時用來換算讀條條的進度。
+        internal float Duration;
         internal SimScheduledAction DisplayCompletion;
         internal SimScheduledAction EffectCompletion;
         internal Vector3? OmenPosition;
@@ -124,11 +126,15 @@ namespace Simulant.Simulation.Runtime
 
                 var targetPos = omenPosition ?? Entity.Pos3D;
                 var castHeading = omenHeading ?? Entity.Heading;
-                Entity.ActorCast((ushort)actionId, ActionType.Action, omenDelay, actionId, duration,
+                // 繁中服分支（重播播放速度）：客戶端照真實時間走讀條，要換算成目前速度下的秒數（一般模擬的速度固定是 1）。
+                var rate = Manager.Scheduler.ReplayRate;
+                Entity.ActorCast((ushort)actionId, ActionType.Action, (float)(omenDelay / rate), actionId,
+                    ReplayCastTime.PacketSeconds(duration, extraCastTime, rate),
                     target?.Id ?? 0xE0000000u, castHeading, definition.Interruptible, targetPos);
 
                 var scheduler = Manager.Scheduler;
                 state.EndsAt = scheduler.ElapsedSeconds + duration;
+                state.Duration = duration;
                 state.ExtraCastSeconds = extraCastTime;
                 _cast = state;
 
@@ -182,9 +188,29 @@ namespace Simulant.Simulation.Runtime
                 var remaining = state.EndsAt - Manager.Scheduler.ElapsedSeconds;
                 if (remaining <= 0.05)
                     return;
-                Entity.ActorCast((ushort)state.Action.Id, ActionType.Action, 0, state.Action.Id, (float)remaining,
+                Entity.ActorCast((ushort)state.Action.Id, ActionType.Action, 0, state.Action.Id,
+                    ReplayCastTime.PacketSeconds((float)remaining, state.ExtraCastSeconds, Manager.Scheduler.ReplayRate),
                     state.Target?.Id ?? 0xE0000000u, state.OmenHeading ?? Entity.Heading, state.Action.Interruptible,
                     state.OmenPosition ?? Entity.Pos3D);
+            }
+        }
+
+        /// <summary>
+        /// 繁中服分支（重播播放速度）：播放中切換速度時，直接改進行中讀條的總長與已讀秒數。
+        /// 不重送讀條包，讀條條的進度比例才不會歸零，詠唱動作與預兆也不會重來。
+        /// </summary>
+        internal void RescaleCast()
+        {
+            lock (_castGate)
+            {
+                var state = _cast;
+                if (state == null || !IsActive)
+                    return;
+                var scheduler = Manager.Scheduler;
+                var (current, total) = ReplayCastTime.Progress(state.Duration, state.ExtraCastSeconds,
+                    state.EndsAt - scheduler.ElapsedSeconds, scheduler.ReplayRate);
+                if (current < total)
+                    Entity.SetCastProgress(state.Action.Id, current, total);
             }
         }
 

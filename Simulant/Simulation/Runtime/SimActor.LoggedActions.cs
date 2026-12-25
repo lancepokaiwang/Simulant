@@ -88,7 +88,8 @@ namespace Simulant.Simulation.Runtime
             // 速度 0 也用於原地轉向，不能讓轉向本身反覆延長硬直。
             if (speed == 0 && BossBehaviorController != null && !BossRecovery.AtCenter(Pos))
                 RecoverAtCenter(new Vector2(position.X, position.Y));
-            Entity.ActorMove(position, heading, speed, flags);
+            // 繁中服分支（重播播放速度）：速度參數乘上播放速度（一般模擬固定是 1）；日誌照原本的值。
+            Entity.ActorMove(position, heading, Simulant.SimReplay.ReplayMotion.ScaleSpeed(speed, Manager.Scheduler.ReplayRate), flags);
             CombatLog?.Move(Id, position, heading, speed, flags);
         }
 

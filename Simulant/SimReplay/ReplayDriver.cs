@@ -51,6 +51,7 @@ namespace Simulant.SimReplay
         private readonly double?[] _lifeSince;
         private readonly bool[] _lifeReported;
         private readonly Dictionary<string, double> _bossSince = new Dictionary<string, double>();
+        private readonly Dictionary<string, double> _bossBehind = new Dictionary<string, double>();
         private readonly HashSet<string> _bossReported = new HashSet<string>();
         private readonly HashSet<string> _warned = new HashSet<string>();
         private int _nextEvent;
@@ -426,7 +427,21 @@ namespace Simulant.SimReplay
                 return;
             }
 
-            if (Horizontal(entity.Pos3D, point.Position) <= BossDistance)
+            // 快於一倍速時，跳躍動畫與超過速度上限的衝刺由客戶端照真實時間播，首領仍會落後；機制從首領的位置判定，所以要拉回來。
+            var distance = Horizontal(entity.Pos3D, point.Position);
+            if (distance <= ReplayMotion.CatchUpDistance)
+                _bossBehind.Remove(reference);
+            else if (!_bossBehind.TryGetValue(reference, out var behind))
+                _bossBehind[reference] = t;
+            else if (ReplayMotion.NeedsCatchUp(_scheduler.ReplayRate, distance, t - behind))
+            {
+                _bossBehind.Remove(reference);
+                _bossSince.Remove(reference);
+                entity.ActorSetPos(point.Position, point.Heading);
+                return;
+            }
+
+            if (distance <= BossDistance)
             {
                 _bossSince.Remove(reference);
                 return;
