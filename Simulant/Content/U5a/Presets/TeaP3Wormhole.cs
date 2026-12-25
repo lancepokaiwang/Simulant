@@ -44,7 +44,7 @@ namespace Simulant.Content.U5a.Presets
                 [0] = "隨機", [1] = "西偏南＋東偏北", [2] = "西偏北＋東偏南",
             }, "兩個黑色水池，單數踩西邊、雙數踩東邊。以北為上。"),
             new CheckBoxOption(nameof(FastOpening), "開場讀條加速", false,
-                "勾選時略過首領普攻與次元斷絕陣列的讀條，一開場殘暴正義號與巡航驅逐者就登場。登場之後的時間和實戰相同。"),
+                "勾選時略過首領普攻，一開場就讀次元斷絕陣列，而且只讀 2 秒（原本 3.7 秒）。讀完之後的時間和實戰相同。"),
             IncomingOption(),
             IncomingLineupOption(),
         };
@@ -56,10 +56,12 @@ namespace Simulant.Content.U5a.Presets
         [SimOption] public bool FastOpening { get; set; }
 
         /// <summary>
-        /// 加速時的起點〔自訂〕：從 +141.60 開始（段落時間減 3 秒），+142.28 三隻首領就登場。至尊亞歷山大的普攻、次元斷絕陣列的讀條
-        /// 與消失都在起點之前，全部略過（使用者要求，2026-12-25；第一版只把讀條縮短成 1.7 秒）。+142.28 起的時間軸不變。
+        /// 加速時的起點與讀條〔自訂〕：從 +138.20 開始（段落時間減 3 秒），+138.30 讀 2 秒，讀完接原本的消失（+140.57）與三隻首領登場（+142.28）。
+        /// 普攻與原本 +133.43 的讀條在起點之前，會被略過；+140.48 起的時間軸不變。
+        /// 使用者（2026-12-25）：不要普攻、等待要短，但讀條要看得到（完全略過讀條的版本太快）。
         /// </summary>
-        private const double FastSectionAt = 144.60;
+        private const double FastSectionAt = 141.20, FastCastAt = 138.30;
+        private const float FastCastSeconds = 2.0f;
 
         protected override IReadOnlyList<(string Name, double At)> Sections => FastOpening
             ? base.Sections.Select((section, index) => index == SectionWormhole ? (section.Name, FastSectionAt) : section).ToArray()
@@ -78,12 +80,16 @@ namespace Simulant.Content.U5a.Presets
         {
             var timeline = base.BuildExercise();
             if (FastOpening)
-                // 排在 TeaP3 的設定節點之後：它會把至尊亞歷山大擺在場中，這裡收起來，等 +142.28 登場。
+            {
+                // 排在 TeaP3 的設定節點之後：至尊亞歷山大留在場中，不追坦克。
                 timeline.At(0, () =>
                 {
-                    HideBoss(Ap);
+                    if (Ap != null && Ap.IsActive)
+                        Ap.FollowTopEnmity = Simulant.Simulation.Runtime.EnmityFollowMode.Disabled;
                     GoAll(CenterSpot, TeaP3Data.WormholeMoveAt);
-                }, SetupPrefix + "開場加速，首領登場前先收起至尊亞歷山大");
+                }, SetupPrefix + "開場加速，至尊亞歷山大留在場中");
+                timeline.At(FastCastAt, () => CastBeforeDeparture(ActionId.次元斷絕陣列, FastCastSeconds), "次元斷絕陣列讀條（加速）");
+            }
             return timeline;
         }
 

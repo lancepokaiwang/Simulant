@@ -634,7 +634,7 @@ namespace Simulant.Content.U5a.Presets
         }
 
         // 固定轉場從讀條開始鎖住，避免讀完到消失之間又追著坦克跑。
-        private void CastBeforeDeparture(ActionId id, float duration)
+        private protected void CastBeforeDeparture(ActionId id, float duration)
         {
             var ap = Ap;
             if (ap == null || !ap.IsActive)
