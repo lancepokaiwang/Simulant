@@ -430,7 +430,14 @@ namespace Simulant.SimReplay
             // 快於一倍速時，跳躍動畫與超過速度上限的衝刺由客戶端照真實時間播，首領仍會落後；機制從首領的位置判定，所以要拉回來。
             var distance = Horizontal(entity.Pos3D, point.Position);
             if (distance <= ReplayMotion.CatchUpDistance)
+            {
                 _bossBehind.Remove(reference);
+                // 紀錄裡已經站定、重播停在旁邊一點：走過去。用移動包，不打斷讀條與動作。
+                if (_playback.Track.TryEnemy(reference, t - ReplayMotion.CatchUpAfter, out var before) &&
+                    _playback.Track.TryEnemy(reference, t + Interval, out var after) &&
+                    ReplayMotion.NeedsSettle(_scheduler.ReplayRate, distance, before.Position, point.Position, after.Position))
+                    entity.ActorMove(point.Position, point.Heading, ReplayMotion.ScaleSpeed(60, _scheduler.ReplayRate));
+            }
             else if (!_bossBehind.TryGetValue(reference, out var behind))
                 _bossBehind[reference] = t;
             else if (ReplayMotion.NeedsCatchUp(_scheduler.ReplayRate, distance, t - behind))

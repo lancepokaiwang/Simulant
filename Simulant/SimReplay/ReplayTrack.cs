@@ -179,6 +179,19 @@ namespace Simulant.SimReplay
         internal static bool NeedsCatchUp(double rate, float distance, double seconds)
             => rate > 1 && distance > CatchUpDistance && seconds >= CatchUpAfter;
 
+        /// <summary>首領在紀錄裡站定時，重播的位置差超過這個距離（米）就走到紀錄的位置。〔自訂〕</summary>
+        internal const float SettleDistance = 0.05f;
+
+        /// <summary>
+        /// 播放速度不是一倍時，要不要把站定的首領走到紀錄的位置。客戶端追位置的時間差會讓首領停在稍微不同的地方，
+        /// 差半米就足以改變月環與扇形的命中名單。before、after 是紀錄裡前後一小段時間的位置，都沒有動才算站定；差太多的交給 NeedsCatchUp。
+        /// </summary>
+        internal static bool NeedsSettle(double rate, float distance, Vector3 before, Vector3 now, Vector3 after)
+            => rate != 1 && distance > SettleDistance && distance <= CatchUpDistance &&
+                Flat(before, now) < StayDistance && Flat(now, after) < StayDistance;
+
+        private static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Y - b.Y).Length();
+
         /// <param name="from">目前位置（ACT 座標）。</param>
         /// <param name="to">要到的位置。</param>
         /// <param name="seconds">預計花多久到。</param>

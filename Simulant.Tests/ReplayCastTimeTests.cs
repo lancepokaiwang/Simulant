@@ -1,5 +1,6 @@
 using Simulant.Simulation.Runtime;
 using Simulant.SimReplay;
+using System.Numerics;
 using Xunit;
 
 namespace Simulant.Tests
@@ -68,6 +69,20 @@ namespace Simulant.Tests
             Assert.False(ReplayMotion.NeedsCatchUp(2, 0.9f, 5));
             Assert.False(ReplayMotion.NeedsCatchUp(1, 7, 5));
             Assert.False(ReplayMotion.NeedsCatchUp(0.5, 7, 5));
+        }
+
+        /// <summary>實例：2 倍速的鏡中奇遇，首領停在離紀錄 0.64 米的地方，月環多打到 D2。</summary>
+        [Fact]
+        public void Standing_boss_settles_on_the_recorded_position()
+        {
+            var recorded = new Vector3(100.0533f, 90.1655f, 0);
+            Assert.True(ReplayMotion.NeedsSettle(2, 0.64f, recorded, recorded, recorded));
+            Assert.True(ReplayMotion.NeedsSettle(0.5, 0.64f, recorded, recorded, recorded));
+            Assert.False(ReplayMotion.NeedsSettle(1, 0.64f, recorded, recorded, recorded));
+            Assert.False(ReplayMotion.NeedsSettle(2, 0.03f, recorded, recorded, recorded));
+            var moving = recorded + new Vector3(0, 0.5f, 0);
+            Assert.False(ReplayMotion.NeedsSettle(2, 0.64f, moving, recorded, recorded));
+            Assert.False(ReplayMotion.NeedsSettle(2, 0.64f, recorded, recorded, moving));
         }
     }
 }
