@@ -567,6 +567,34 @@ namespace Simulant.Tests
             Assert.All(Numbers(), n => Assert.True(At(n, 178.18).Length() < 3));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Apocalyptic_ray_spares_the_party_when_the_baiter_leaves_the_corner_early(bool bruteJusticeEast)
+        {
+            // 繁中服分支（2026-12-25，使用者回報）：練習者當引導的人，被 CC 打完就沿場邊往南走，+161.54 時在 (−17.9,−4.1)，
+            // 扇形往南偏約 9 度，原本掃到對角的隊友。從角落到中線附近的任何位置，隊友都不能被掃到。
+            var side = bruteJusticeEast ? 1f : -1f;
+            var baiter = WormholeRayNumber(bruteJusticeEast);
+            var landing = WormholeJumpBait(bruteJusticeEast);
+            foreach (var westPoolSouth in new[] { true, false })
+                for (var step = 0; step <= 10; step++)
+                {
+                    var aim = Vector2.Lerp(new Vector2(13.4f * side, -13.4f), new Vector2(18.1f * side, -2.4f), step / 10f);
+                    var heading = ApocalypticRayHeading(landing, aim);
+                    foreach (var lag in new[] { 0.0, 0.5, 1.0, 1.5 })
+                        foreach (var time in ApocalypticRayTimes)
+                            for (var number = 1; number <= 8; number++)
+                            {
+                                if (number == baiter)
+                                    continue;
+                                var position = PlannedPosition(WormholePlan(number, westPoolSouth, bruteJusticeEast), time - lag, Vector2.Zero);
+                                Assert.False(ApocalypticRayHits(position, landing, heading),
+                                    $"西池偏南 {westPoolSouth}、延遲 {lag}、引導者在 {aim}：{time} 打到 {number} 號 {position}");
+                            }
+                }
+        }
+
         [Fact]
         public void Swap_into_gives_the_wanted_number_and_keeps_a_permutation()
         {

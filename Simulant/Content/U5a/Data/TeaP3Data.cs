@@ -642,9 +642,9 @@ namespace Simulant.Content.U5a.Data
         /// </summary>
         internal static Vector2 WormholeCorner(int number, bool bruteJusticeEast)
         {
-            // BJ 在東北〔推論〕：3 號的角落是被跳後的退路（左右鏡像）；4 號往北 0.85 米，避開十字聖禮東西那一臂（y≥13.5）。
+            // BJ 在東北〔推論〕：3 號的角落是被跳後的退路，4 號是射程外的位置（和西北側左右鏡像）。
             if (bruteJusticeEast && (number - 1) % 4 >= 2)
-                return (number - 1) % 4 == 2 ? new Vector2(-13.4f, 13.4f) : new Vector2(13.0f, 13.15f);
+                return (number - 1) % 4 == 2 ? new Vector2(-13.4f, 13.4f) : new Vector2(13.9f, 13.2f);
             switch ((number - 1) % 4)
             {
                 case 0:
@@ -652,7 +652,10 @@ namespace Simulant.Content.U5a.Data
                 case 1:
                     return new Vector2(13.4f, -13.4f);
                 case 2:
-                    return new Vector2(-13.0f, 14.0f);
+                    // 繁中服分支（2026-12-25，使用者回報 3 號被末世宣言打死）：原本 (−13.0,14.0) 離落點 25.46 米，在射程 25.5 米內，
+                    // 引導的 1 號提早往南走時扇形轉過來就會掃到。改到 26.3 米（射程外），也離開十字聖禮的範圍（y≥13.5）。
+                    // 〔記錄檔〕第 6 次 3 號在 (86.78,113.24)，和這裡差約 0.7 米。
+                    return new Vector2(-13.9f, 13.2f);
                 default:
                     return new Vector2(13.4f, 13.4f);
             }
@@ -821,7 +824,7 @@ namespace Simulant.Content.U5a.Data
         internal const double WormholeJumpRetreatAt = 159.6;
         /// <summary>
         /// 1 號離開西北角的時間。繁中服分支（2026-12-19，使用者決定末世宣言朝 +161.54 時最遠的人）：1 號要留在西北角引導方向，
-        /// 原本 159.3 就走，+161.54 時最遠的會變成 7 號（西北偏西），扇形打到西南角的 3 號〔自訂：照單元測試的條件檢查〕。
+        /// 原本 159.3 就走，+161.54 時最遠的會變成 7 號（西北偏西），扇形會往西南角的 3 號轉〔自訂；3 號在 2026-12-25 移到射程外〕。
         /// 〔記錄檔〕第 6 次 1 號 +159.54 還在 (86.56,86.59)、+164.76 已在 (83.25,90.74)，用 6 米／秒回推約 +163.9 離開〔推論〕；
         /// 第 3 次 1 號在 +160.03 已離開角落 1.6 米。
         /// </summary>
