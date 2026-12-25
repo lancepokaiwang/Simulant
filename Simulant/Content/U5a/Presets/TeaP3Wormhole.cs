@@ -2,10 +2,12 @@
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Options;
+using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 
 namespace Simulant.Content.U5a.Presets
 {
@@ -42,7 +44,7 @@ namespace Simulant.Content.U5a.Presets
                 [0] = "隨機", [1] = "西偏南＋東偏北", [2] = "西偏北＋東偏南",
             }, "兩個黑色水池，單數踩西邊、雙數踩東邊。以北為上。"),
             new CheckBoxOption(nameof(FastOpening), "開場讀條加速", false,
-                "勾選時次元斷絕陣列只讀 1.7 秒（原本 3.7 秒），也略過讀條前後的等待，首領約提早 8 秒就位。首領就位之後的時間和實戰相同。"),
+                "勾選時略過首領普攻與次元斷絕陣列的讀條，一開場殘暴正義號與巡航驅逐者就登場。登場之後的時間和實戰相同。"),
             IncomingOption(),
             IncomingLineupOption(),
         };
@@ -54,25 +56,34 @@ namespace Simulant.Content.U5a.Presets
         [SimOption] public bool FastOpening { get; set; }
 
         /// <summary>
-        /// 加速時的起點與讀條〔自訂〕：從 +138.45 開始（段落時間減 3 秒），+138.60 讀 1.7 秒，趕在 +140.48 至尊亞歷山大不可選中之前讀完。
-        /// 原本 +133.43 的讀條在起點之前，會被略過；+140.48 起的時間軸不變。
+        /// 加速時的起點〔自訂〕：從 +141.60 開始（段落時間減 3 秒），+142.28 三隻首領就登場。至尊亞歷山大的普攻、次元斷絕陣列的讀條
+        /// 與消失都在起點之前，全部略過（使用者要求，2026-12-25；第一版只把讀條縮短成 1.7 秒）。+142.28 起的時間軸不變。
         /// </summary>
-        private const double FastSectionAt = 141.45, FastCastAt = 138.60;
-        private const float FastCastSeconds = 1.7f;
+        private const double FastSectionAt = 144.60;
 
         protected override IReadOnlyList<(string Name, double At)> Sections => FastOpening
             ? base.Sections.Select((section, index) => index == SectionWormhole ? (section.Name, FastSectionAt) : section).ToArray()
             : base.Sections;
 
+        /// <summary>加速時起點前只留 0.5 秒，不用等首領就定位。</summary>
+        protected override double OpeningLeadIn => FastOpening ? 0.5 : base.OpeningLeadIn;
+
+        /// <summary>加速時沒有時間從神罰射線的站位走過來，直接在中心開始。</summary>
+        protected override SimPosition InitialPartyPosition(int slot, int section)
+            => FastOpening ? Spot(Center + CenterSpot(slot), 0.2f) : base.InitialPartyPosition(slot, section);
+
+        private static Vector2 CenterSpot(int slot) => TeaP3Data.StackSpot(slot) * 2;
+
         protected override SimTimeline BuildExercise()
         {
             var timeline = base.BuildExercise();
             if (FastOpening)
-                timeline.At(FastCastAt, () =>
+                // 排在 TeaP3 的設定節點之後：它會把至尊亞歷山大擺在場中，這裡收起來，等 +142.28 登場。
+                timeline.At(0, () =>
                 {
-                    GoAll(slot => TeaP3Data.StackSpot(slot) * 2, TeaP3Data.WormholeMoveAt);
-                    CastBeforeDeparture(ActionId.次元斷絕陣列, FastCastSeconds);
-                }, "次元斷絕陣列讀條（加速）、模擬隊員到中心");
+                    HideBoss(Ap);
+                    GoAll(CenterSpot, TeaP3Data.WormholeMoveAt);
+                }, SetupPrefix + "開場加速，首領登場前先收起至尊亞歷山大");
             return timeline;
         }
 
