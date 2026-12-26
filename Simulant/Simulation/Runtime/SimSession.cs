@@ -380,7 +380,7 @@ namespace Simulant.Simulation.Runtime
                 recorder.Header("job", ((byte)job.Value).ToString(CultureInfo.InvariantCulture));
             // 繁中服分支（2026-12-23）：加上 uptime，重播時才知道要不要套用新的走位與減傷規則。
             recorder.Header("behavior", FormattableString.Invariant(
-                $"attack={behavior.AttackTarget};idleRadius={behavior.IdleRadius:0.##};routeAngle={behavior.RouteAngleDegrees:0.##};delayArrival={behavior.DelayArrival};uptime={(behavior.UptimePositioning ? 1 : 0)}"));
+                $"attack={behavior.AttackTarget};idleRadius={behavior.IdleRadius:0.##};routeAngle={behavior.RouteAngleDegrees:0.##};delayArrival={behavior.DelayArrival};uptime={(behavior.UptimePositioning ? 1 : 0)};tether={(behavior.LightTetherRange ? 1 : 0)}"));
             recorder.Header("started", _recordingStartedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             recorder.Header("file", recorder.FileName);
         }

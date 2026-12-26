@@ -40,6 +40,30 @@ namespace Simulant.Content.U7a.Data
         internal const float TetherSeconds = 14;
         internal const double TetherEndsAt = TetherAt + TetherSeconds;
 
+        // ── 光之束縛的連線距離（繁中服分支，2026-12-26，使用者要求）──
+        /// <summary>
+        /// 相連兩人近於這個距離就拉斷。〔攻略〕Tuufless 的絕伊甸筆記寫「約 8 米」。
+        /// 〔記錄檔〕絕伊甸沒有太近拉斷的樣本；沒拉斷的場次最短約 9～10 米，和攻略不衝突。
+        /// </summary>
+        internal const float TetherMinDistance = 8;
+        /// <summary>
+        /// 相連兩人遠於這個距離就拉斷。〔攻略〕同上，寫「約 26 米」。
+        /// 〔記錄檔〕絕伊甸 2026-12-25 的第二份記錄：碎靈一擊分散時一條線拉到 30.9 米而拉斷，同一刻另一條約 26.1 米還沒拉斷；
+        /// 其他場次沒拉斷的最長是 25.5 米。所以確切門檻在 26～31 米之間，這裡取攻略的值。
+        /// </summary>
+        internal const float TetherMaxDistance = 26;
+        /// <summary>〔記錄檔〕同一次：拉斷的兩人先各放一次光之束縛，約 0.89 秒後其餘三人也各放一次，全員陣亡。</summary>
+        internal const double TetherCollapseDelay = 0.89;
+        /// <summary>
+        /// 連線的假隊友最晚進塔的時間：要在轉為光之束縛之前就位，否則還在換位時會近於 8 米。
+        /// 原本和無線的人一樣是 14.9 秒，模擬重播量到轉換當下只有 5～6 米。〔記錄檔〕實戰連線後約 6 秒（11.8 秒）都已站開。
+        /// </summary>
+        internal const double ChainedInPlaceAt = TetherAt - 0.26;
+
+        /// <summary>相連兩人的距離會不會拉斷：沒事傳回 null，否則傳回原因。</summary>
+        internal static string TetherFault(float distance)
+            => distance < TetherMinDistance ? "距離過近" : distance > TetherMaxDistance ? "距離過遠" : null;
+
         /// <summary>
         /// 引導真夜舞蹈（最遠）的坦克位置：安全側的正東或正西 18 米。〔FF Logs〕9 場有 8 場在正東或正西 15～19 米。
         /// 原本是 (±15, 11)；其他人改成等連線消失才集合後，那裡可能不比北側的隊員遠。

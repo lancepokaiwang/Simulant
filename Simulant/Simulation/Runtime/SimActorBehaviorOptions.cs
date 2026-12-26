@@ -21,6 +21,16 @@ namespace Simulant.Simulation.Runtime
         internal static bool ParseUptime(string behaviorHeader)
             => behaviorHeader != null && Array.IndexOf(behaviorHeader.Split(';'), "uptime=1") >= 0;
 
+        /// <summary>
+        /// 繁中服分支（2026-12-26）：絕伊甸 P4-1 光之束縛太近、太遠會拉斷。不是使用者開關，實機模擬一律開啟；
+        /// 改版前的紀錄沒有這個判定（假隊友也常常站太近），重播時要關閉，否則會出現紀錄裡沒有的全滅。
+        /// </summary>
+        internal bool LightTetherRange { get; set; } = true;
+
+        /// <summary>繁中服分支（2026-12-26）：behavior 標頭有 tether=1 才算開啟；舊紀錄沒有這一項。</summary>
+        internal static bool ParseLightTether(string behaviorHeader)
+            => behaviorHeader != null && Array.IndexOf(behaviorHeader.Split(';'), "tether=1") >= 0;
+
         internal SimActorBehaviorOptions Copy()
         {
             if (double.IsNaN(IdleRadius) || double.IsInfinity(IdleRadius) || IdleRadius < 0 || IdleRadius > 3)

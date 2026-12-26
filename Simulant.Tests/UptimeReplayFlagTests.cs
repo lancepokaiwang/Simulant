@@ -17,9 +17,21 @@ namespace Simulant.Tests
         public void Reads_flag(string header, bool expected)
             => Assert.Equal(expected, SimActorBehaviorOptions.ParseUptime(header));
 
+        [Theory]
+        [InlineData("attack=True;uptime=1", false)] // 加入連線距離判定以前的紀錄
+        [InlineData("attack=True;uptime=1;tether=1", true)]
+        [InlineData("tether=0", false)]
+        [InlineData("", false)]
+        [InlineData(null, false)]
+        public void Reads_light_tether_flag(string header, bool expected)
+            => Assert.Equal(expected, SimActorBehaviorOptions.ParseLightTether(header));
+
         [Fact]
         public void Live_default_is_on()
-            => Assert.True(new SimActorBehaviorOptions().UptimePositioning);
+        {
+            Assert.True(new SimActorBehaviorOptions().UptimePositioning);
+            Assert.True(new SimActorBehaviorOptions().LightTetherRange);
+        }
 
         /// <summary>設定檔用 XmlSerializer：旗標不寫入，讀回既有設定仍是開啟。</summary>
         [Fact]

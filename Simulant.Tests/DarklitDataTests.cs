@@ -138,6 +138,46 @@ namespace Simulant.Tests
         }
 
         [Theory]
+        [InlineData(5.3f, "距離過近")] // 改版前假隊友在轉換當下的距離
+        [InlineData(7.9f, "距離過近")]
+        [InlineData(8f, null)]
+        [InlineData(25.5f, null)] // 〔記錄檔〕沒拉斷的最長距離
+        [InlineData(26f, null)]
+        [InlineData(30.9f, "距離過遠")] // 〔記錄檔〕2026-12-25 拉斷的那次
+        public void Tether_breaks_when_too_close_or_too_far(float distance, string expected)
+            => Assert.Equal(expected, DarklitData.TetherFault(distance));
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(-1)]
+        public void Simulated_positions_keep_every_tether_intact(int side)
+        {
+            // 連線都是北塔的人連南塔的人。位置照 P41 的 TowerOrBait、Spread、Stack、FirstBait，散布取最大值。
+            void Check(Vector2[] north, Vector2[] south, float scatter)
+            {
+                foreach (var n in north)
+                    foreach (var s in south)
+                    {
+                        Assert.Null(DarklitData.TetherFault(Vector2.Distance(n, s) - 2 * scatter));
+                        Assert.Null(DarklitData.TetherFault(Vector2.Distance(n, s) + 2 * scatter));
+                    }
+            }
+            Check(new[] { new Vector2(-2, -10), new Vector2(2, -10) }, new[] { new Vector2(-2, 10), new Vector2(2, 10) }, 0.45f);
+            Check(new[] { new Vector2(-3.4f, -7.1f), new Vector2(3.4f, -7.1f) }, new[] { new Vector2(-3.4f, 8.2f), new Vector2(3.4f, 8.2f) }, 0.25f);
+            var northStack = new[] { new Vector2(1 * side, -9), new Vector2(5 * side, -8) };
+            var southStack = new[] { new Vector2(2.5f * side, 11), new Vector2(4.5f * side, 9), new Vector2(0.5f * side, 9), new Vector2(2.5f * side, 7) };
+            Check(northStack, southStack, 0);
+            // 引導最遠死刑的坦克先走到正東或正西，這時連線還在。
+            var tank = new[] { DarklitData.FarBait(side > 0) };
+            Check(tank, southStack, 0.45f);
+            Check(northStack, tank, 0.45f);
+        }
+
+        [Fact]
+        public void Chained_players_are_in_place_before_the_tether_can_break()
+            => Assert.True(DarklitData.ChainedInPlaceAt < DarklitData.TetherAt);
+
+        [Theory]
         [InlineData(true)]
         [InlineData(false)]
         public void Far_bait_stays_farthest_while_the_others_wait_at_the_stacks(bool rightSafe)

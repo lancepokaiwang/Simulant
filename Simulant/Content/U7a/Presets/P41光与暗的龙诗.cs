@@ -187,7 +187,9 @@ namespace Simulant.Content.U7a.Presets
                 for (var i = 0; i < 8; i++)
                     Status(i, StatusId.过量光, 600, 3);
                 Tethers(110);
-                MoveAll(TowerOrBait, 14.9, 17.15);
+                // 繁中服分支（2026-12-26）：連線的人要在轉為光之束縛前站開，否則假隊友自己就會太近而拉斷。舊重播照舊。
+                for (var slot = 0; slot < 8; slot++)
+                    Move(slot, TowerOrBait(slot), TetherRange && Cycle.Contains(slot) ? DarklitData.ChainedInPlaceAt : 14.9, 17.15);
             }, "光之鎖連線、換位與雙塔");
             timeline.At(8.06, () =>
             {
@@ -203,7 +205,14 @@ namespace Simulant.Content.U7a.Presets
                 Scene.PlayMapEffect(0x2B, 8);
             }, "雙塔場地預兆結束");
             timeline.At(8.13, () => Scene.Shiva.Cast(ActionId.光之波动_双塔读条, target: Scene.Shiva, castTime: 7.7f), "光之波動讀條與雙塔預兆");
-            timeline.At(DarklitData.TetherAt, () => Tethers(111), "轉為無盡光之束縛");
+            timeline.At(DarklitData.TetherAt, () =>
+            {
+                Tethers(111);
+                // 繁中服分支（2026-12-26，使用者要求）：太近、太遠都會拉斷。改版前錄的重播沒有這個判定。
+                _tethersBroken = false;
+                if (TetherRange)
+                    Poll(0.1, WatchTethers, "檢查光之束縛連線距離");
+            }, "轉為無盡光之束縛");
             timeline.At(16.2, ResolveTowers, "南北雙人塔判定");
             timeline.At(16.2, () => Scene.Oracle.Cast(ActionId.碎灵一击_读条, executeOnFinish: false), "碎靈一擊讀條");
             timeline.At(17.04, ResolveProteans, "四近點光之波動判定");
@@ -329,6 +338,61 @@ namespace Simulant.Content.U7a.Presets
                 });
             }
             Scene.Run(towers);
+        }
+
+        private bool _tethersBroken;
+        private bool TetherRange => Scene.EntityManager.PlayerBehavior.LightTetherRange;
+
+        /// <summary>
+        /// 繁中服分支（2026-12-26，使用者要求）：光之束縛期間相連兩人太近或太遠就拉斷，全員陣亡（數值與依據見 DarklitData）。
+        /// 有人陣亡的那條線不檢查：陣亡時連線怎麼處理沒有足夠的紀錄。
+        /// </summary>
+        private bool WatchTethers()
+        {
+            if (_tethersBroken || Now >= DarklitData.TetherEndsAt)
+                return false;
+            var snapshot = PartySnapshot.Capture(Scene.Party);
+            for (var i = 0; i < Cycle.Length; i++)
+            {
+                var first = Cycle[i];
+                var second = Cycle[(i + 1) % Cycle.Length];
+                if (!IsAlive(first) || !IsAlive(second))
+                    continue;
+                var distance = Vector2.Distance(snapshot.Get(first).Position, snapshot.Get(second).Position);
+                var fault = DarklitData.TetherFault(distance);
+                if (fault == null)
+                    continue;
+                BreakTethers(first, second, FormattableString.Invariant(
+                    $"{Roles[first]}與{Roles[second]}{fault}（{distance:0.0} 米），連線拉斷。相連兩人要保持 {DarklitData.TetherMinDistance:0}～{DarklitData.TetherMaxDistance:0} 米。"));
+                return false;
+            }
+            return true;
+        }
+
+        private void BreakTethers(int first, int second, string reason)
+        {
+            const string mechanic = "光之束縛";
+            _tethersBroken = true;
+            void Burst(int slot) => Scene.GroundEffect(slot, ActionId.光之束缚, Scene.Party[slot].Pos, AliveParty);
+            Burst(first);
+            Burst(second);
+            foreach (var slot in Cycle)
+            {
+                if (Scene.Party[slot].IsActive)
+                    Scene.Party[slot].CancelTether();
+                ClearStatus(slot, StatusId.光之束缚);
+            }
+            Report(MechanicError.Rule(mechanic, new[] { first, second }, reason));
+            // 關閉「失誤致死」時照原作者的行為：致命失誤直接中斷模擬。
+            if (!DeathOnFailure)
+                throw new SimMechanicFailedException(mechanic, reason, alreadyReported: true);
+            ApplyDamageDown(Enumerable.Range(0, Scene.Party.Count), Scene.Oracle);
+            Scheduler.ScheduleAfter(DarklitData.TetherCollapseDelay, () =>
+            {
+                foreach (var slot in Cycle.Where(slot => slot != first && slot != second && IsAlive(slot)))
+                    Burst(slot);
+                Kill(Enumerable.Range(0, Scene.Party.Count));
+            }, "其餘連線一起拉斷，全員陣亡");
         }
 
         private void ResolveProteans()
