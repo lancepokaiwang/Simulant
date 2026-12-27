@@ -19,7 +19,7 @@ namespace Simulant.Content.U6b.Presets
         public override string Author => "Codaaaaaa, 阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 25);
         public override string Description =>
-            "從開怪開始，依次練習迴圈程式和全能之主，在原子射線讀條結束前 3 秒擊敗歐米茄。兩次序號和火炎放射方向獨立隨機。優先順序、等機率分組和人群跑法沿用各自的單練設定。\n\n" + ManualStartHint;
+            "沿用各階段預設選項。\n\n" + ManualStartHint;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option()
@@ -43,9 +43,11 @@ namespace Simulant.Content.U6b.Presets
             var timeline = BuildOpening();
             timeline.At(Opening, CreateSubPreset<P11循环程序>().BuildMechanic());
             timeline.At(0.00, () => HpTrack.Play(Scene.OmegaP1, Origin), "開始回放歐米茄血量");
+
+            var 全能之主Preset = CreateSubPreset<P12全能之主>();
             timeline.At(Opening + P11循环程序.循环程序EndAt + 1.00,
-                () => MoveAll(全能之主Start, 全能之主At - 2.00, 全能之主At), "全能之主前集合");
-            timeline.At(全能之主At, CreateSubPreset<P12全能之主>().BuildMechanic());
+                () => MoveAll(全能之主Preset.InitialPartyPosition, (全能之主At - 5.50, 全能之主At - 2.00), 全能之主At), "全能之主前集合");
+            timeline.At(全能之主At, 全能之主Preset.BuildMechanic());
             timeline.At(全能之主At + 58.54, ResetModel, "歐米茄恢復原形");
             timeline.At(EnrageAt, () => Scene.OmegaP1.Cast(Actions.原子射线), "原子射線狂暴讀條");
             timeline.At(DefeatAt, DefeatOmega, "P1 結束");

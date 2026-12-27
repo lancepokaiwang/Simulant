@@ -25,7 +25,8 @@ namespace Simulant.Simulation.Runtime
             internal SimActor SourceActor;
             internal Character Source => SourceActor?.Entity;
             internal uint SourceId => Source?.Id ?? SimCombatLog.NoTarget;
-            internal ushort StatusId;
+            internal StatusDef Definition;
+            internal ushort StatusId => Definition.Id;
 
             internal bool TryGetParam(out ushort param)
             {
@@ -154,32 +155,124 @@ namespace Simulant.Simulation.Runtime
             ResolveAction(source.Entity, request, target.Entity, action, Array.Empty<ActionEffect>());
         }
 
+        /// <summary>按副本中的实际角色逐目标判定，宠物按主人判定，结算包仍以宠物为施法者。</summary>
+        internal PlayerAbilityResolution ResolvePlayerAbility(Character source, Character target, uint actionId,
+            bool isAutoAttack = false, ushort statusId = 0)
+        {
+            var encounter = PluginHost.Instance?.PlayerActions.EncounterEntities ?? this;
+            var attacker = FindActor(source)?.PetOwner ?? source.Identity;
+            lock (encounter._gate)
+            {
+                if (!encounter._mechanicUpdatesEnabled || !encounter._actors.TryGetValue(attacker, out var from) ||
+                    !encounter._actors.TryGetValue(target.Identity, out var to))
+                    return PlayerAbilityResolution.Normal;
+
+                var context = new PlayerAbilityContext(from, to, actionId, isAutoAttack, statusId);
+                var resolution = encounter.BeforePlayerAbilityResolve(context, outgoing: true);
+                return resolution == PlayerAbilityResolution.Normal
+                    ? encounter.BeforePlayerAbilityResolve(context, outgoing: false) : resolution;
+            }
+        }
+
+        /// <summary>按状态登记顺序同步查询首个非 Normal 结果。回调只读现场，提示由预设在结算后处理。</summary>
+        private PlayerAbilityResolution BeforePlayerAbilityResolve(PlayerAbilityContext context, bool outgoing)
+        {
+            var holder = outgoing ? context.Source : context.Target;
+            foreach (var status in _statuses)
+            {
+                if (status.Participant != holder)
+                    continue;
+                var resolve = outgoing ? status.Definition.OutgoingAbility : status.Definition.IncomingAbility;
+                if (resolve == null || !IsStatusActive(status))
+                    continue;
+
+                var resolution = resolve(context);
+                if (resolution != PlayerAbilityResolution.Normal)
+                    return resolution;
+            }
+            return PlayerAbilityResolution.Normal;
+        }
+
+        /// <summary>只在目标效果有变化时生成副本。零伤害保护允许独立状态生效，此时效果不变，仍要保留判定结果。</summary>
+        private List<ActionEffect> ResolveAbilityEffects(Character source, Character target, uint actionId,
+            bool isAutoAttack, IReadOnlyList<ActionEffect> effects, ref IReadOnlyList<ActionStatus> statuses,
+            out PlayerAbilityResolution resolution)
+        {
+            resolution = PlayerAbilityResolution.Normal;
+            var damage = effects.Any(effect => effect.Type == 0x03);
+            var targetStatus = effects.Any(effect => effect.Type == 0x0E);
+            if (!damage && !targetStatus)
+                return null;
+
+            resolution = ResolvePlayerAbility(source, target, actionId, isAutoAttack);
+            if (resolution == PlayerAbilityResolution.Normal || !damage && resolution == PlayerAbilityResolution.ZeroDamage)
+                return null;
+
+            // 直伤附带的目标状态随伤害失效。独立施加的状态仅在技能无效时被挡住，来源效果照常生效。
+            if (targetStatus && statuses != null)
+                statuses = statuses.Where(status => status.Target.Entity.Identity != target.Identity).ToArray();
+
+            var result = new List<ActionEffect>(effects.Count);
+            foreach (var original in effects)
+            {
+                var effect = original;
+                if (effect.Type == 0x0E)
+                {
+                    if (damage)
+                        continue;
+                    effect = new ActionEffect { Type = 0x07, Value = original.Value };
+                }
+                else if (effect.Type == 0x03)
+                {
+                    if (resolution == PlayerAbilityResolution.Ineffective)
+                        effect = new ActionEffect { Type = 0x07 };
+                    else
+                    {
+                        // 零伤害保留属性和伤害类型，标记无敌，同时清空伤害高位及其标志。
+                        effect.Param0 |= 1;
+                        effect.Param3 = 0;
+                        effect.Param4 &= 0xBF;
+                        effect.Value = 0;
+                    }
+                }
+                result.Add(effect);
+            }
+            return result;
+        }
+
         internal void ResolveAction(Character source, ActionRequest request, Character target, uint actionId,
             ActionEffect[] requestEffects = null, IReadOnlyList<ActionStatus> statuses = null, JobActionsBase job = null)
         {
             var animationLock = PlayerActionRules.GetAnimationLock(request, actionId);
             var resolvedAt = _scheduler.ElapsedSeconds;
+            var effects = requestEffects;
+            var resolution = PlayerAbilityResolution.Normal;
             if (request == null)
                 source.ExecuteActionEffect(actionId, target, null, animationLock);
             else
             {
                 var position = request.GroundPosition ?? target?.Pos3D ?? source.Pos3D;
-                source.ReceiveActionResult(request, actionId, target, position, animationLock, requestEffects);
-                if (statuses != null)
-                    ScheduleActionStatuses(statuses, job, actionId, null, resolvedAt, 0);
+                // 只过滤实际施加的状态。结算通知仍需识别被挡下的纯持续伤害技能。
+                var pendingStatuses = statuses;
+                if (target != null && effects != null)
+                    effects = ResolveAbilityEffects(source, target, actionId, false, effects, ref pendingStatuses,
+                        out resolution)?.ToArray() ?? effects;
+                source.ReceiveActionResult(request, actionId, target, position, animationLock, effects);
+                if (pendingStatuses != null)
+                    ScheduleActionStatuses(pendingStatuses, job, actionId, null, resolvedAt, 0);
                 ConsumeSharedCastProc(source, request);
             }
 
             var missed = target == null && request?.Kind == ActionRequestKind.Normal;
             CombatLog?.Ability(source, actionId, missed ? source : target, request?.GroundPosition, request?.Facing, animationLock,
-                missed ? Array.Empty<Character>() : null, null, request == null ? null : requestEffects);
+                missed ? Array.Empty<Character>() : null, null, request == null ? null : effects);
 
             if (request?.ActionType == ActionType.Action && source.Identity.Slot == 0)
             {
                 var targets = target == null ? Array.Empty<Character>() : new[] { target };
                 var damaged = requestEffects?.Any(effect => effect.Type == 0x03) == true ? targets : Array.Empty<Character>();
                 PluginHost.Instance?.PlayerActions.Entities?.PublishPlayerAction(
-                    new PlayerActionResult(source, actionId, request, targets, damaged, resolvedAt));
+                    new PlayerActionResult(source, actionId, request, targets, damaged, resolvedAt, resolution, statuses));
             }
 
             // 时间轴触发的本机技能需补播动作，网络假角色由结算演出驱动。
@@ -199,7 +292,7 @@ namespace Simulant.Simulation.Runtime
         internal void ResolveActionResults(Character source, ActionRequest request, Character animationTarget, uint actionId,
             IReadOnlyList<(Character Target, List<ActionEffect> Effects)> hits, float? animationLockOverride = null,
             Vector3? positionOverride = null, double? playerJudgementAt = null, float? facingOverride = null, int casterModelId = 0,
-            IReadOnlyList<ActionStatus> statuses = null, JobActionsBase job = null)
+            IReadOnlyList<ActionStatus> statuses = null, JobActionsBase job = null, bool isAutoAttack = false)
         {
             var groundPosition = positionOverride ?? request?.GroundPosition;
             var position = groundPosition ?? animationTarget?.Pos3D ?? source.Pos3D;
@@ -210,6 +303,10 @@ namespace Simulant.Simulation.Runtime
                 foreach (var hit in hits)
                     PlayerActionRules.Add浴血Healing(hit.Effects);
 
+            // 繁中服分支：先套用原作者的逐目標判定（無敵、免疫等），傷害與治療的數值再寫進判定後的效果。
+            var pendingStatuses = statuses;
+            var results = ResolveAbilityHits(source, actionId, isAutoAttack, request?.TargetId, hits,
+                ref pendingStatuses, out var primaryResolution);
             // 繁中服分支新增：練習者本人的傷害可以由副本決定數值，結算時通知副本扣血。沒有設定時不影響原本的流程。
             // 練習者的技能由「玩家技能」那一邊的管理器結算，掛鉤則設在副本這一邊的管理器上，所以要從副本的管理器讀。
             var damageOwner = PluginHost.Instance?.PlayerActions.EncounterEntities ?? this;
@@ -217,14 +314,14 @@ namespace Simulant.Simulation.Runtime
             var damageResolver = damageOwner.PlayerDamageResolver;
             if (damageResolver != null && source.Identity.Slot == 0)
             {
-                for (var hitIndex = 0; hitIndex < hits.Count; hitIndex++)
+                for (var hitIndex = 0; hitIndex < results.Count; hitIndex++)
                 {
-                    var effects = hits[hitIndex].Effects;
+                    var effects = results[hitIndex].Effects;
                     for (var effectIndex = 0; effectIndex < effects.Count; effectIndex++)
                     {
                         if (effects[effectIndex].Type != 0x03)
                             continue;
-                        var amount = damageResolver(source, actionId, hits[hitIndex].Target);
+                        var amount = damageResolver(source, actionId, results[hitIndex].Target);
                         if (amount == null)
                             continue;
 
@@ -233,7 +330,7 @@ namespace Simulant.Simulation.Runtime
                         var damageRoll = damageOwner.PlayerDamageRoll;
                         if (damageRoll != null)
                         {
-                            var rolled = damageRoll(source, actionId, hits[hitIndex].Target, amount.Value, effect.Param0);
+                            var rolled = damageRoll(source, actionId, results[hitIndex].Target, amount.Value, effect.Param0);
                             amount = rolled.Amount;
                             effect.Param0 = rolled.Flags;
                         }
@@ -241,7 +338,7 @@ namespace Simulant.Simulation.Runtime
                         effect.Param4 = (byte)((effect.Param4 & ~0x40) | (amount.Value > ushort.MaxValue ? 0x40 : 0));
                         effect.Value = (ushort)amount.Value;
                         effects[effectIndex] = effect;
-                        (dealt ?? (dealt = new List<(Character, uint, int)>())).Add((hits[hitIndex].Target, amount.Value, hitIndex));
+                        (dealt ?? (dealt = new List<(Character, uint, int)>())).Add((results[hitIndex].Target, amount.Value, hitIndex));
                     }
                 }
             }
@@ -251,9 +348,9 @@ namespace Simulant.Simulation.Runtime
             var healResolver = damageOwner.PlayerHealResolver;
             if (healResolver != null && source.Identity.Slot == 0)
             {
-                for (var hitIndex = 0; hitIndex < hits.Count; hitIndex++)
+                for (var hitIndex = 0; hitIndex < results.Count; hitIndex++)
                 {
-                    var effects = hits[hitIndex].Effects;
+                    var effects = results[hitIndex].Effects;
                     for (var effectIndex = 0; effectIndex < effects.Count; effectIndex++)
                     {
                         var effect = effects[effectIndex];
@@ -261,7 +358,7 @@ namespace Simulant.Simulation.Runtime
                             continue;
                         var original = effect.Value | ((effect.Param4 & 0x40) != 0 ? (uint)effect.Param3 << 16 : 0u);
                         // Param4 的 0x80 表示回復施放者自己（例如浴血），這時受治療的是施放者而不是命中的目標。
-                        var recipient = (effect.Param4 & 0x80) != 0 ? source : hits[hitIndex].Target;
+                        var recipient = (effect.Param4 & 0x80) != 0 ? source : results[hitIndex].Target;
                         var amount = healResolver(source, actionId, recipient, original);
                         if (amount == null)
                             continue;
@@ -278,9 +375,9 @@ namespace Simulant.Simulation.Runtime
             // 繁中服分支（模擬重播）：記下練習者（本機角色）施放的技能與結果；放在浴血回復與副本扣血都算好之後。
             // 同時記下由哪一邊的管理器結算：練習者技能那一邊是一般技能，副本這一邊是挑釁、退避等由副本代為結算的技能。
             if (source.Identity.Slot == 0)
-                Simulant.SimReplay.ReplayCapture.Current?.PlayerAction(actionId, animationTarget, source, groundPosition, hits,
+                Simulant.SimReplay.ReplayCapture.Current?.PlayerAction(actionId, animationTarget, source, groundPosition, results,
                     ReferenceEquals(this, PluginHost.Instance?.PlayerActions?.Entities));
-            source.ReceiveActionResults(request, actionId, animationTarget, position, animationLock, hits, facing);
+            source.ReceiveActionResults(request, actionId, animationTarget, position, animationLock, results, facing);
             var damageApplied = damageOwner.PlayerDamageApplied;
             if (dealt != null && damageApplied != null)
             {
@@ -293,18 +390,46 @@ namespace Simulant.Simulation.Runtime
                         "結算練習者造成的傷害");
                 }
             }
-            CombatLog?.AbilityResults(source, actionId, animationTarget, groundPosition, facing, animationLock, hits);
-            if (statuses != null)
-                ScheduleActionStatuses(statuses, job, actionId, hits, resolvedAt, casterModelId);
+            CombatLog?.AbilityResults(source, actionId, animationTarget, groundPosition, facing, animationLock, results);
+            if (pendingStatuses != null)
+                ScheduleActionStatuses(pendingStatuses, job, actionId, hits, resolvedAt, casterModelId);
             SchedulePlayerVitals(source, actionId, hits, resolvedAt, casterModelId);
             ConsumeSharedCastProc(source, request);
-            if (request?.ActionType == ActionType.Action && source.Identity.Slot == 0)
+            if (isAutoAttack || request?.ActionType == ActionType.Action && source.Identity.Slot == 0)
             {
                 var targets = hits.Select(hit => hit.Target).ToArray();
-                var damaged = hits.Where(hit => hit.Effects.Any(effect => effect.Type == 0x03)).Select(hit => hit.Target).ToArray();
-                PluginHost.Instance?.PlayerActions.Entities?.PublishPlayerAction(
-                    new PlayerActionResult(source, actionId, request, targets, damaged, resolvedAt));
+                var damaged = isAutoAttack ? targets : hits.Where(hit => hit.Effects.Any(effect => effect.Type == 0x03))
+                    .Select(hit => hit.Target).ToArray();
+                var playerActions = isAutoAttack ? this : PluginHost.Instance?.PlayerActions.Entities;
+                playerActions?.PublishPlayerAction(
+                    new PlayerActionResult(source, actionId, request, targets, damaged, resolvedAt, primaryResolution, statuses));
             }
+        }
+
+        /// <summary>保留原目标顺序，客户端和 ACT 共用逐目标判定后的效果。</summary>
+        private IReadOnlyList<(Character Target, List<ActionEffect> Effects)> ResolveAbilityHits(Character source,
+            uint actionId, bool isAutoAttack, ulong? primaryTargetId,
+            IReadOnlyList<(Character Target, List<ActionEffect> Effects)> hits,
+            ref IReadOnlyList<ActionStatus> statuses, out PlayerAbilityResolution primaryResolution)
+        {
+            primaryResolution = PlayerAbilityResolution.Normal;
+            (Character Target, List<ActionEffect> Effects)[] results = null;
+            for (var i = 0; i < hits.Count; i++)
+            {
+                var hit = hits[i];
+                var effects = ResolveAbilityEffects(source, hit.Target, actionId, isAutoAttack, hit.Effects,
+                    ref statuses, out var resolution);
+                // 平 A 只有一个目标。主动技能按请求中的主目标记录，避免溅射到受保护的敌人时误报。
+                if (isAutoAttack || hit.Target.Id == primaryTargetId)
+                    primaryResolution = resolution;
+                if (effects == null)
+                    continue;
+
+                if (results == null)
+                    results = hits.ToArray();
+                results[i] = (hit.Target, effects);
+            }
+            return results ?? hits;
         }
 
         internal void ResolveAutoAttack<TActionEnum>(Character source, Character target, TActionEnum actionId,
@@ -320,8 +445,8 @@ namespace Simulant.Simulation.Runtime
             if (source.HasStatus(GeneralStatusId.浴血))
                 PlayerActionRules.Add浴血Healing(hits[0].Effects);
             var resolvedAt = _scheduler.ElapsedSeconds;
-            ResolveActionResults(source, null, target, actionId, hits, animationLockOverride: 0.5f, playerJudgementAt: resolvedAt);
-            PublishPlayerAction(new PlayerActionResult(source, actionId, null, targets, targets, resolvedAt));
+            ResolveActionResults(source, null, target, actionId, hits, animationLockOverride: 0.5f,
+                playerJudgementAt: resolvedAt, isAutoAttack: true);
         }
 
         /// <summary>技能结算后按请求记录的咏唱修正消耗即刻咏唱。</summary>
@@ -447,11 +572,11 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>施加本会话的状态。来源为空表示没有施加者，0 秒表示常驻。</summary>
-        internal void SetStatus(SimActor actor, ushort statusId, float seconds, ushort param, SimActor source)
-            => ApplyStatus(actor, statusId, seconds, param, source);
+        internal void SetStatus(SimActor actor, StatusDef status, ushort param, SimActor source)
+            => ApplyStatus(actor, status, param, source);
 
         internal void SetMovementLockStatus(SimActor actor, ushort statusId, float seconds, ushort param, SimActor source)
-            => ApplyStatus(actor, statusId, seconds, param, source, lockMovement: true);
+            => ApplyStatus(actor, new StatusDef(statusId).Duration(seconds), param, source, lockMovement: true);
 
         /// <summary>
         /// 繁中服分支（模擬重播）：照紀錄施加練習者技能造成的狀態，護盾量、持續效果、鎖移動都照紀錄。
@@ -461,7 +586,7 @@ namespace Simulant.Simulation.Runtime
             Simulant.SimReplay.StatusDetail? detail)
         {
             var value = detail ?? default(Simulant.SimReplay.StatusDetail);
-            ApplyStatus(actor, statusId, seconds, param, source ?? actor, lockMovement: value.LockMovement,
+            ApplyStatus(actor, new StatusDef(statusId).Duration(seconds), param, source ?? actor, lockMovement: value.LockMovement,
                 breaksOnDamage: value.BreaksOnDamage, periodicAmount: value.PeriodicAmount, periodicHealing: value.PeriodicHealing,
                 tickInterval: value.TickInterval, value: value.Value);
         }
@@ -495,21 +620,24 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>施加可被伤害直接击破的护盾状态。</summary>
         internal void SetShieldStatus(SimActor actor, ushort statusId, float seconds, ushort param, SimActor source)
-            => ApplyStatus(actor, statusId, seconds, param, source, breaksOnDamage: true);
+            => ApplyStatus(actor, new StatusDef(statusId).Duration(seconds), param, source, breaksOnDamage: true);
 
         /// <summary>施加并登记本会话的状态。</summary>
         /// <param name="periodicAmount">每次刻度结算的持续伤害或治疗量。0 表示保留已登记的持续效果。</param>
         /// <param name="tickInterval">状态自行计时的刻度间隔。0 表示保留已登记的间隔。</param>
-        private void ApplyStatus(SimActor actor, ushort statusId, float seconds, ushort param, SimActor source,
-            bool lockMovement = false, bool breaksOnDamage = false, double? expiresAt = null,
+        /// <param name="remaining">沿用原到期时刻时，单独传入剩余秒数，保留定义中的完整时长供后续传递使用。</param>
+        private void ApplyStatus(SimActor actor, StatusDef definition, ushort param, SimActor source,
+            bool lockMovement = false, bool breaksOnDamage = false, (float Seconds, double ExpiresAt)? remaining = null,
             uint periodicAmount = 0, bool periodicHealing = false, double tickInterval = 0, uint value = 0)
         {
             if (actor == null)
                 throw new ArgumentNullException(nameof(actor));
 
+            var statusId = definition.Id;
             if (statusId == 0)
                 throw new ArgumentOutOfRangeException(nameof(statusId), "狀態編號不能為零。");
 
+            var seconds = remaining?.Seconds ?? definition.Seconds;
             if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0)
                 throw new ArgumentOutOfRangeException(nameof(seconds), "狀態持續時間必須為非負有限秒數，0 表示常駐。");
 
@@ -524,7 +652,7 @@ namespace Simulant.Simulation.Runtime
                     status.StatusId == statusId && status.Source?.Identity == source?.Entity.Identity);
                 if (owned == null)
                 {
-                    owned = new OwnedStatus { Participant = actor, SourceActor = source, StatusId = statusId };
+                    owned = new OwnedStatus { Participant = actor, SourceActor = source, Definition = new StatusDef(statusId) };
                     // 原生写入部分成功后抛错时，会话仍能清理。
                     _statuses.Add(owned);
                 }
@@ -533,7 +661,7 @@ namespace Simulant.Simulation.Runtime
                 // 來源管理器是練習者技能那一邊時，重播要照樣施加；副本施加的由機制程式重新產生。
                 Simulant.SimReplay.ReplayCapture.Current?.Status(true, statusId, actor.Entity, source?.Entity, seconds, param,
                     new Simulant.SimReplay.StatusDetail(value, breaksOnDamage, periodicAmount, periodicHealing, tickInterval,
-                        lockMovement || found && row.LockMovement, expiresAt),
+                        lockMovement || found && row.LockMovement, remaining?.ExpiresAt),
                     ReferenceEquals(this, PluginHost.Instance?.PlayerActions?.Entities));
 
                 owned.LockMovement = lockMovement || found && row.LockMovement;
@@ -544,9 +672,13 @@ namespace Simulant.Simulation.Runtime
                     owned.PeriodicAmount = periodicAmount;
                     owned.PeriodicHealing = periodicHealing;
                 }
-                owned.ExpiresAt = expiresAt ?? (seconds > 0 ? _scheduler.ElapsedSeconds + seconds : double.PositiveInfinity);
+                owned.ExpiresAt = remaining?.ExpiresAt ?? (seconds > 0 ? _scheduler.ElapsedSeconds + seconds : double.PositiveInfinity);
                 owned.Expiry?.Cancel();
                 owned.Expiry = seconds > 0 ? ScheduleStatusExpiry(owned, owned.ExpiresAt) : null;
+                var hadTransferRule = owned.Definition.TransferRule != null;
+                owned.Definition = definition;
+                if (hadTransferRule != (definition.TransferRule != null))
+                    RefreshContactSchedule();
                 if (tickInterval > 0)
                 {
                     owned.TickInterval = tickInterval;
@@ -585,7 +717,7 @@ namespace Simulant.Simulation.Runtime
         /// <summary>施加随刻度结算持续伤害或治疗的状态。</summary>
         internal void SetPeriodicStatus(SimActor actor, ushort statusId, float seconds, ushort param, SimActor source,
             uint amount, bool isHealing)
-            => ApplyStatus(actor, statusId, seconds, param, source, periodicAmount: amount, periodicHealing: isHealing);
+            => ApplyStatus(actor, new StatusDef(statusId).Duration(seconds), param, source, periodicAmount: amount, periodicHealing: isHealing);
 
         internal bool BreakShields(Character target, ushort? statusId = null)
         {
@@ -623,6 +755,8 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        internal Action<PlayerActionResult> PlayerAbility { get; set; }
+
         internal void PublishPlayerAction(PlayerActionResult result)
         {
             lock (_gate)
@@ -630,6 +764,25 @@ namespace Simulant.Simulation.Runtime
                     status.Source.Identity == result.Source.Identity).ToArray())
                     if (IsStatusActive(owned))
                         RaiseStatusEvent(StatusEvent.SourceAction, owned, result);
+
+            PluginHost.Instance?.PlayerActions.EncounterEntities?.QueuePlayerAbility(result);
+        }
+
+        // 副本收到通知时防护状态可能已变化，随通知传递结算当时的结果。入队后若已结束战斗，就不再调用预设。
+        private void QueuePlayerAbility(PlayerActionResult result)
+        {
+            var scheduler = _scheduler;
+            if (PlayerAbility == null)
+                return;
+
+            try
+            {
+                scheduler.ScheduleAfter(0, () => PlayerAbility?.Invoke(result), "本機技能結算");
+            }
+            catch (InvalidOperationException) when (!scheduler.IsRunning)
+            {
+                // 停止模拟时先关闭副本调度器，再断开本机技能与副本的关联。
+            }
         }
 
         private static bool IsFromPlayer(OwnedStatus owned) => owned.Source?.Identity.Slot == 0;
@@ -643,7 +796,7 @@ namespace Simulant.Simulation.Runtime
         }
 
         private bool IsStatusActive(OwnedStatus owned)
-            => _acceptingEntities && owned.Actor.IsAlive && owned.Source.IsAlive && _statuses.Contains(owned) &&
+            => _acceptingEntities && owned.Actor.IsAlive && owned.Source?.IsAlive != false && _statuses.Contains(owned) &&
                 _scheduler.ElapsedSeconds < owned.ExpiresAt && owned.TryGetParam(out _);
 
         /// <summary>结算同一三秒刻度上的持续状态和地面效果。</summary>
@@ -664,7 +817,7 @@ namespace Simulant.Simulation.Runtime
 
                     if (status.PeriodicAmount != 0)
                         PlayerActionRules.ApplyPeriodicEffect(status.Source, status.Actor, status.StatusId,
-                            status.PeriodicAmount, status.PeriodicHealing);
+                            status.PeriodicAmount, status.PeriodicHealing, fromStatus: true);
                     RaiseStatusEvent(StatusEvent.Tick, status);
                 }
                 foreach (var effect in groundEffects)
@@ -689,6 +842,10 @@ namespace Simulant.Simulation.Runtime
                 if (_acceptingEntities && actor.IsAlive && owned.Source?.IsAlive == true)
                     RaiseStatusEvent(StatusEvent.Expired, owned);
             }
+
+            var onExpire = owned.Definition.ExpiryCallback;
+            if (onExpire != null && _mechanicUpdatesEnabled && owned.Participant.IsActive)
+                onExpire(owned.Participant);
         }
 
         /// <summary>按状态自身的间隔安排下一次刻度。先安排下一次，刻度中移除状态时一并取消。</summary>
@@ -710,6 +867,8 @@ namespace Simulant.Simulation.Runtime
         private void ForgetStatus(OwnedStatus owned)
         {
             _statuses.Remove(owned);
+            if (owned.Definition.TransferRule != null)
+                RefreshContactSchedule();
             owned.Expiry?.Cancel();
             owned.Expiry = null;
             owned.IntervalTick?.Cancel();
@@ -813,11 +972,11 @@ namespace Simulant.Simulation.Runtime
             return null;
         }
 
-        internal int AdjustStatusStacks(SimActor actor, ushort statusId, int delta, float? seconds, SimActor source)
+        internal int AdjustStatusStacks(SimActor actor, StatusDef definition, int delta, float? seconds, SimActor source)
         {
             lock (_gate)
             {
-                var owned = GetOwnedStatus(actor, statusId, out var current, out var remaining);
+                var owned = GetOwnedStatus(actor, definition.Id, out var current, out var remaining);
                 if (delta == 0 && !seconds.HasValue && source == null)
                     return current;
                 var stacks = (ushort)Math.Max(0L, Math.Min(ushort.MaxValue, (long)current + delta));
@@ -828,9 +987,15 @@ namespace Simulant.Simulation.Runtime
                 }
                 if (stacks > 0)
                 {
-                    ApplyStatus(actor, statusId, seconds ?? remaining, stacks, source ?? owned?.SourceActor,
+                    definition.Seconds = seconds ?? owned?.Definition.Seconds ?? 0;
+                    definition.TransferRule = definition.TransferRule ?? owned?.Definition.TransferRule;
+                    definition.ExpiryCallback = definition.ExpiryCallback ?? owned?.Definition.ExpiryCallback;
+                    (float Seconds, double ExpiresAt)? expiry = null;
+                    if (!seconds.HasValue && owned != null)
+                        expiry = (remaining, owned.ExpiresAt);
+                    ApplyStatus(actor, definition, stacks, source ?? owned?.SourceActor,
                         lockMovement: owned?.LockMovement == true, breaksOnDamage: owned?.BreaksOnDamage == true,
-                        expiresAt: seconds.HasValue ? null : owned?.ExpiresAt);
+                        remaining: expiry);
                 }
                 return stacks;
             }
@@ -850,9 +1015,9 @@ namespace Simulant.Simulation.Runtime
                     RefreshMovementLocks();
                 }
                 else
-                    ApplyStatus(actor, statusId, remaining, (ushort)(stacks - 1), owned.SourceActor,
+                    ApplyStatus(actor, owned.Definition, (ushort)(stacks - 1), owned.SourceActor,
                         lockMovement: owned.LockMovement, breaksOnDamage: owned.BreaksOnDamage,
-                        expiresAt: owned.ExpiresAt);
+                        remaining: (remaining, owned.ExpiresAt));
 
                 return true;
             }

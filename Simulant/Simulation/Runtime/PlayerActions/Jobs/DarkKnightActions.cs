@@ -39,14 +39,14 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             暗黑布道 = 16471,
             掠影示现 = 16472,
             吸血深渊_掠影 = 17904,
+            暗影波动_掠影 = 17907,
             暗影锋_掠影 = 17908,
             血溅_掠影 = 17909,
+            精雕怒斩_掠影 = 17915,
             献奉 = 25754,
             腐秽黑暗 = 25755,
             腐秽黑暗结算 = 25756,
             暗影使者 = 25757,
-            暗影波动_掠影 = DarkKnightRules.Flood,
-            精雕怒斩_掠影 = DarkKnightRules.Carve,
             暗影使者_掠影 = DarkKnightRules.Shadowbringer,
             解除深恶痛绝 = 32067,
             暗影步 = 36926,
@@ -291,6 +291,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     if (!TryGetEnemy(player, request, out target))
                         return false;
                     main.AddDamage(target, WeaponAttackType);
+                    if (player.Level >= 84)
+                        ReduceCooldown(ActionId.暗影步, 5);
                     break;
                 case ActionId.暗影步:
                     if (!TryGetEnemy(player, request, out target))

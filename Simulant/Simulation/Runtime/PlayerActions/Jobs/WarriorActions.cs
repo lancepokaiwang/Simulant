@@ -243,11 +243,12 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     break;
                 case ActionId.泰然自若:
                     main.AddHeal(player, 30000, atSource: true);
-                    main.AddHoTDoT(player, StatusId.泰然自若, 15, 5000, isHealing: true);
+                    if (player.Level >= 84)
+                        main.AddHoTDoT(player, StatusId.泰然自若, 15, 5000, isHealing: true);
                     break;
                 case ActionId.复仇:
                     // 繁中服分支新增：等級 80 的復仇，減傷 30%、15 秒〔記錄檔〕絕 亞歷山大殲滅戰是 15 秒。反擊傷害沒有做。
-                    main.AddStatus(player, StatusId.复仇, 15);
+                    main.AddStatus(player, StatusId.复仇, 15, param: 55);
                     break;
                 case ActionId.原初的直觉:
                     // 繁中服分支新增：等級 80 的原初的直覺，減傷 10%、6 秒〔攻略〕；期間戰技命中回血，照原初的血气。
@@ -313,8 +314,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         {
             switch (status)
             {
-                case StatusId.原初的血气:
                 case StatusId.原初的直觉:
+                case StatusId.原初的血气:
                 case StatusId.原初的勇猛:
                 case StatusId.原初的武猛:
                     if (result.IsWeaponskill)

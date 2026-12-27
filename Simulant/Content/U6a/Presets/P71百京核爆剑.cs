@@ -133,7 +133,7 @@ namespace Simulant.Content.U6a.Presets
                 foreach (var blast in volleys[0])
                     Scene.NextDummy(blast.Point, blast.Heading).BeginCast(Actions.百京核爆剑_初始地火);
             }, name + "本體與三向地火讀條");
-            timeline.At(0.95, () => MoveAll(slot => routes[slot].Start, 6.68, 7.18),
+            timeline.At(0.95, () => MoveAll(slot => routes[slot].Start, (2.9, 6.4), 7.18),
                 name + "準備鋼鐵或月環並等候地火");
             timeline.At(0, 阿斯卡隆冰焰.Build(this, 7.12, ice, heading, name));
             timeline.At(7.18, () => MoveAll(slot => routes[slot].Cross, 8.65, 8.90, urgent: true),

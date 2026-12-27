@@ -22,7 +22,7 @@ namespace Simulant.Content.U6b.Presets
     [PhaseSelectionOrder(1.1)]
     internal sealed class P11循环程序 : U6bPreset
     {
-        public override string Name => "P1 迴圈程式";
+        public override string Name => "P1-1 迴圈程式";
         public override string Author => "Codaaaaaa, 阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 25);
         public override PhaseData Phase => Scene.P1;
@@ -175,7 +175,7 @@ namespace Simulant.Content.U6b.Presets
                 var helper = Scene.NextDummy(result.Center);
                 if (result.Participants.Count == 0)
                 {
-                    helper.Execute(Actions.引爆记忆污染, snapshot: snapshot);
+                    记忆污染塔.Detonate(helper, snapshot);
                     return;
                 }
 
@@ -184,7 +184,7 @@ namespace Simulant.Content.U6b.Presets
                 {
                     member.Actor.RemoveStatus(Statuses.目标序号[_number[member.Slot]]);
                     member.Actor.RemoveStatus(Statuses.循环程序);
-                    ApplyDoom(member.Actor, helper);
+                    ApplyDoom(member.Actor, helper, 11);
                 }
             }
         }
@@ -263,20 +263,8 @@ namespace Simulant.Content.U6b.Presets
                 var helper = Scene.NextDummy(Center, heading);
                 helper.Execute(action, Scene.Party[holder], heading, result: result);
                 foreach (var actor in result.HitActors)
-                    ApplyDoom(actor, helper);
+                    ApplyDoom(actor, helper, 11);
             }
-        }
-
-        /// <summary>踩塔与冲击波共用破灭之印，11 秒内第二次受击时由本次施法者施加死亡宣告。</summary>
-        internal static void ApplyDoom(SimActor actor, SimActor source)
-        {
-            if (actor.HasStatus(Statuses.破灭之印_贰))
-            {
-                actor.RemoveStatus(Statuses.破灭之印_贰);
-                actor.SetStatus(Statuses.死亡宣告, source: source);
-            }
-            else
-                actor.SetStatus(Statuses.破灭之印_贰, 1, source);
         }
 
         private int Rank(int slot) => Array.IndexOf(_pairs[_number[slot]], slot);
@@ -347,7 +335,7 @@ namespace Simulant.Content.U6b.Presets
 
         private void MoveMember(int slot)
         {
-            if (slot == Self)
+            if (!IsSimulated(slot)) // 繁中服分支：示範模式下自己的替身也要照做
                 return;
 
             var from = Position(slot);
@@ -367,7 +355,7 @@ namespace Simulant.Content.U6b.Presets
             }
             else
             {
-                var to = Spot(slot, _round, from).Sample(Random);
+                var to = Spot(slot, _round, from).Sample(MovementRandom);
                 var until = TimelineOrigin + end;
                 Scene.Party[slot].MoveForMechanic(to, AroundBoss(from, to), until - 2.00, until, urgent: false);
             }
@@ -379,7 +367,7 @@ namespace Simulant.Content.U6b.Presets
             var start = Center.HeadingTo(from);
             var turn = start.RelAngleTo(Center.HeadingTo(to));
             var steps = Math.Max(1, (int)Math.Ceiling(Math.Abs(turn) / 30.Deg()));
-            var radius = 10.50 + 0.50 * Random.NextDouble();
+            var radius = 10.50 + 0.50 * MovementRandom.NextDouble();
             return Enumerable.Range(0, steps + 1).Select(i => Center + Polar(radius, start + turn * i / steps)).ToArray();
         }
 
@@ -394,7 +382,7 @@ namespace Simulant.Content.U6b.Presets
                 var other = Holders.First(otherSlot => otherSlot != holder);
                 var otherDir4 = Center.HeadingTo(Position(other)).RadToDir4();
                 var viaDir4 = Mod(startDir4 + 1, 4) == otherDir4 ? startDir4 - 1 : startDir4 + 1;
-                via = SimPosition.AnnularSector(Center, 3, viaDir4.Dir4ToRad(), 0.5f, 5.Deg()).Sample(Random);
+                via = SimPosition.AnnularSector(Center, 3, viaDir4.Dir4ToRad(), 0.5f, 5.Deg()).Sample(MovementRandom);
             }
 
             Scene.Party[slot].FollowForMechanic(NextPoint, TimelineOrigin + end);
@@ -419,7 +407,7 @@ namespace Simulant.Content.U6b.Presets
                 return;
 
             foreach (var slot in _pairs[LineNumber(round)])
-                if (slot != Self && Holders.Contains(slot))
+                if (IsSimulated(slot) && Holders.Contains(slot))
                     Carry(slot, remaining);
         }
 

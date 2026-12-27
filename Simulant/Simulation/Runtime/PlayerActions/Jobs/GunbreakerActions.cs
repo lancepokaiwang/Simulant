@@ -312,14 +312,6 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     // 繁中服分支新增：等級 80 的星雲，減傷 30%、15 秒〔記錄檔〕絕 亞歷山大殲滅戰是 15 秒；回血是大星云才有。
                     main.AddStatus(player, StatusId.星云, 15);
                     break;
-                case ActionId.石之心:
-                    // 繁中服分支新增：等級 80 的石之心，減傷 15%、7 秒〔攻略〕；對隊友用時轉移自己的残暴弹，照刚玉之心。
-                    if (!TryGetPartyTarget(player, request, out target, allowSelf: true))
-                        return false;
-                    main.AddStatus(target, StatusId.石之心, 7);
-                    if (target != player && HasStatus(player, StatusId.残暴弹))
-                        main.AddStatus(target, StatusId.残暴弹, 30, breaksOnDamage: true);
-                    break;
                 case ActionId.大星云:
                     main.AddStatus(player, StatusId.大星云, 15);
                     main.AddHeal(player, (ushort)Math.Min(ushort.MaxValue, player.MaxHp / 5), atSource: true);
@@ -334,14 +326,22 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                         return false;
                     main.AddHoTDoT(target, StatusId.极光, 18, 5000, isHealing: true);
                     break;
+                case ActionId.石之心:
                 case ActionId.刚玉之心:
                     if (!TryGetPartyTarget(player, request, out target, allowSelf: true))
                         return false;
-                    main.AddStatus(target, StatusId.刚玉之心, 8);
-                    main.AddStatus(target, StatusId.刚玉之清, 4);
+                    // 等級 80 的石之心，減傷 15%、7 秒〔攻略〕。
+                    if (action == ActionId.石之心)
+                        main.AddStatus(target, StatusId.石之心, 7);
+                    else
+                    {
+                        main.AddStatus(target, StatusId.刚玉之心, 8);
+                        main.AddStatus(target, StatusId.刚玉之清, 4);
+                    }
                     if (target != player && HasStatus(player, StatusId.残暴弹))
                         main.AddStatus(target, StatusId.残暴弹, 30, breaksOnDamage: true);
-                    main.AddStatus(target, StatusId.刚玉之净, 20, param: 50);
+                    if (action == ActionId.刚玉之心)
+                        main.AddStatus(target, StatusId.刚玉之净, 20, param: 50);
                     break;
                 default:
                     return null;

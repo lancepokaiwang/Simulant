@@ -6,6 +6,7 @@ using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -78,8 +79,8 @@ namespace Simulant.Content.U7b.Presets
             timeline.At(6.04, MoveForSecondHoly, "雙坦集合，首輪神聖後退，另一組三人引導");
             timeline.At(6.49, () =>
             {
-                Scene.Party[flare].SetStatus(Statuses.顺手加个核爆);
-                Scene.Party[holy].SetStatus(Statuses.顺手加个神圣);
+                Scene.Party[flare].SetStatus(Statuses.顺手加个核爆.OnExpire(ResolveFlare));
+                Scene.Party[holy].SetStatus(Statuses.顺手加个神圣.OnExpire(ResolveHoly));
             }, "施加順手加個核爆與神聖");
             timeline.At(8.16, () => Scene.Kefka.Execute(Actions.癫狂交响曲_起手), "癲狂交響曲追加演出");
             timeline.At(9.06, ResolveSecondHoly, "混沌核爆與最近三人神聖結算");
@@ -90,7 +91,6 @@ namespace Simulant.Content.U7b.Presets
                 if (IsSimulated(holy))
                     Scene.Party[holy].UseInvulnerability();
             }, "模擬神聖坦開無敵");
-            timeline.At(12.56, ResolveTankMarkers, "核爆擴散與神聖分攤");
 
             var hits = secondOrchestra ? new[] { 4.00, 7.13, 10.26 } : new[] { 4.00, 7.13 };
             var magic = BuildMagic(MagicStart, hits);
@@ -123,16 +123,17 @@ namespace Simulant.Content.U7b.Presets
             void MoveForSecondHoly()
             {
                 // 引导点距场中 8 米，相邻两人各浮动 0.5 米后仍相距超过 5 米。
+                var arrival = (7.5, 8.6);
                 foreach (var slot in Tanks)
-                    Move(slot, SimPosition.Ellipse(Center + PolarDir4(9.5, 0), 0.5f), 8.88, 9.12, urgent: true);
+                    Move(slot, SimPosition.Ellipse(Center + PolarDir4(9.5, 0), 0.5f), arrival, 9.12);
                 foreach (var slot in secondHoly)
-                    Move(slot, SpreadArea(slot, 8), 8.88, 9.12, urgent: true);
+                    Move(slot, SpreadArea(slot, 8), arrival, 9.12);
                 foreach (var slot in firstHoly)
                 {
                     // 正八方 D3 退到正西引导点外侧。
                     var area = Spread八方 == OrchestraSpread.正八方 && slot == (int)Role8.D3 - 1
                         ? SimPosition.Ellipse(Center + PolarDir4(14.5, 1), 0.5f) : SpreadArea(slot, 14.5);
-                    Move(slot, area, 8.88, 9.12, urgent: true);
+                    Move(slot, area, arrival, 9.12);
                 }
             }
 
@@ -159,32 +160,35 @@ namespace Simulant.Content.U7b.Presets
                 Move(holy, SimPosition.Ellipse(Center + PolarDir4(8, 0), 0.5f), 12.20, 12.7, urgent: true);
                 var south = SimPosition.AnnularSector(Center, Scene.Kefka.Entity.HitboxRadius + 1.5f, 2.Dir4ToRad(), 1.5f, 15.Deg());
                 for (var slot = 2; slot < 8; slot++)
-                    Move(slot, south, 12.20, 12.7, urgent: true);
+                    Move(slot, south, (10.7, 12.0), 12.7);
             }
 
-            void ResolveTankMarkers()
+            void ResolveFlare(SimActor holder)
             {
-                // 神圣坦可以被核爆扩散波及，单吃混沌神圣时必须有无敌覆盖这次结算。
-                var solo = new[] { holy };
-                Scene.Run(Targeted("癲狂交響曲／核爆擴散", Actions.核爆扩散, flare, optional: solo));
-                var holyCheck = Targeted("癲狂交響曲／混沌神聖", Actions.混沌神圣_分摊, holy, solo);
+                // 神圣坦可以被核爆扩散波及。
+                Scene.Run(Targeted("癲狂交響曲／核爆擴散", Actions.核爆扩散, Scene.Party.IndexOf(holder), optional: new[] { holy }));
+            }
+
+            void ResolveHoly(SimActor holder)
+            {
+                var slot = Scene.Party.IndexOf(holder);
+                var solo = new[] { slot };
+                var holyCheck = Targeted("癲狂交響曲／混沌神聖", Actions.混沌神圣_分摊, slot, solo);
                 var invulnerable = false;
                 holyCheck.Rule = CheckHoly;
                 holyCheck.Failed = ReportHoly;
                 Scene.Run(holyCheck);
-                Scene.Party[flare].RemoveStatus(Statuses.顺手加个核爆);
-                Scene.Party[holy].RemoveStatus(Statuses.顺手加个神圣);
 
                 string CheckHoly(IReadOnlyList<PartyMemberSnapshot> players)
                 {
-                    invulnerable = Scene.Party[holy].JudgementInvulnerable;
+                    invulnerable = holder.JudgementInvulnerable;
                     return invulnerable ? AreaCheck.CheckPartyAssignment(players, solo)
-                        : $"{Roles[holy]} 的無敵未覆蓋混沌神聖，神聖坦應開無敵單吃。";
+                        : $"{Roles[slot]} 的無敵未覆蓋混沌神聖，神聖坦應開無敵單吃。";
                 }
 
                 void ReportHoly(CheckResult result)
                 {
-                    var error = result.DescribeFailure(holyCheck.Name, solo, holy);
+                    var error = result.DescribeFailure(holyCheck.Name, solo, slot);
                     if (!invulnerable)
                         error.WithAttribution(solo, "自身無敵未覆蓋混沌神聖");
                     Report(error, result);

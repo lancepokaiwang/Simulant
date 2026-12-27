@@ -68,7 +68,6 @@ namespace Simulant.Content.U6a.Presets
 
         protected override void OnStart()
         {
-            PrepareParty();
             var previous = Scene.PrepareThordanTransition(InitialBossPosition);
             if (!SkipTransition)
                 SetEnvironment(Scene.P6);
@@ -282,7 +281,7 @@ namespace Simulant.Content.U6a.Presets
             {
                 Scene.ThordanP7.Cast(Actions.无尽顿悟剑_读条, heading: heading);
                 for (var i = 0; i < 3; i++)
-                    Scene.NextDummy(centers[i]).Cast(actions[i], omenDelay: TowerOmenDelays[i]).OnHit(RecordSpent);
+                    Scene.NextDummy(centers[i]).Cast(actions[i]).OnHit(RecordSpent);
             }, "無盡頓悟劍讀條");
             if (!PlayEnrage)
                 return timeline;
@@ -294,14 +293,14 @@ namespace Simulant.Content.U6a.Presets
             timeline.At(0.93, () =>
             {
                 for (var i = 0; i < firstSoakers.Length; i++)
-                    Move(firstSoakers[i], positions[i], 10.44, 10.90);
+                    Move(firstSoakers[i], positions[i], (5.2, 10.2), 10.90);
                 foreach (var slot in AllSlots.Except(firstSoakers))
-                    Move(slot, SimPosition.Ellipse(Center, 0.22f), 10.44, 13.92);
+                    Move(slot, SimPosition.Ellipse(Center, 0.22f), (5.2, 10.2), 13.92);
             }, "無盡頓悟劍安排三座單人塔");
             timeline.At(10.8, () =>
             {
                 for (var i = 0; i < secondSoakers.Length; i++)
-                    Move(secondSoakers[i], positions[i], 13.68, 13.98);
+                    Move(secondSoakers[i], positions[i], (12.4, 13.5), 13.98);
             }, "無盡頓悟劍安排後續踩塔");
             var pulses = new[] { (Swing: 13.11, Hit: 13.92, Blast: 14.99), (Swing: 16.16, Hit: 16.97, Blast: 18.05) };
             for (var pulse = 0; pulse < pulses.Length; pulse++)

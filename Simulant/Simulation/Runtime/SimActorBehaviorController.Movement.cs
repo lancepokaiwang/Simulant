@@ -15,7 +15,7 @@ namespace Simulant.Simulation.Runtime
             public Queue<Vector2> RequiredRoute;
             public int Point;
             public double Arrival, NotBefore, Latest, HoldUntil, StageAt;
-            public bool Immediate, StageFirst, Arrived, Running, ReturnToMelee, GapClose, GapCloseOnly;
+            public bool Windowed, Immediate, StageFirst, Arrived, Running, ReturnToMelee, GapClose, GapCloseOnly;
             /// <summary>繁中服分支（2026-12-19）新增：空閒走動（UpdateIdle）建立的計畫；HoldStill 呼叫時會取消（絕 亞歷山大殲滅戰 P4 靜止命令）。</summary>
             public bool Idle;
             /// <summary>繁中服分支（2026-12-23）新增：騎士開翅膀時走到集合點的計畫；機制走位一來就蓋掉。</summary>
@@ -41,8 +41,8 @@ namespace Simulant.Simulation.Runtime
                 var plan = new MovePlan
                 {
                     Follow = destination,
-                    SampleFirst = _random.NextDouble(),
-                    SampleSecond = _random.NextDouble(),
+                    SampleFirst = _movementRandom.NextDouble(),
+                    SampleSecond = _movementRandom.NextDouble(),
                     NorthHeading = northHeading,
                     Latest = until,
                     HoldUntil = until,
@@ -112,11 +112,12 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>绝对时间均以会话调度器为基准；保持时间覆盖最后一次相关机制判定。</summary>
-        internal void MoveForMechanic(SimActor actor, SimPosition area, double arriveBy, double holdUntil,
+        internal void MoveForMechanic(SimActor actor, SimPosition area, ArrivalWindow arriveBy, double holdUntil,
             bool urgent, double northHeading, bool gapClose, bool gapCloseOnly = false, IReadOnlyList<Vector2> waypoints = null)
         {
-            if (!Finite(arriveBy) || !Finite(holdUntil) || holdUntil < arriveBy)
-                throw new ArgumentException("目標時間必須有效，且保持站位的結束時間不能早於目標時間。");
+            if (!Finite(arriveBy.Latest) || !Finite(holdUntil) || holdUntil < arriveBy.Latest ||
+                arriveBy.Earliest is double first && (!Finite(first) || first > arriveBy.Latest))
+                throw new ArgumentException("到達和保持時間必須有效，且最早到達 ≤ 最晚到達 ≤ 結束保持。");
 
             lock (_gate)
             {
@@ -124,7 +125,7 @@ namespace Simulant.Simulation.Runtime
                     throw new InvalidOperationException("只有本會話生成的有效網路假玩家可以接收機制移動意圖。");
 
                 // 取点与相对北只在接收指令时解析一次，后续滑步、转折和截止判断共用同一个终点。
-                var destination = area.Sample(_random, northHeading);
+                var destination = area.Sample(_movementRandom, northHeading);
 
                 if (Math.Abs(destination.X) > 1000 || Math.Abs(destination.Y) > 1000)
                     throw new ArgumentOutOfRangeException(nameof(area), "移動目的地必須位於網路座標範圍內。");
@@ -141,16 +142,19 @@ namespace Simulant.Simulation.Runtime
                         (urgent ? "，緊急" : string.Empty) + (gapClose ? "，突進" : string.Empty) + (hasWaypoints ? "，指定途經點" : string.Empty));
                 // 关闭延迟与紧急意图都直接就位，不让自动读条、滑步、贪刀或绕路推迟移动。
                 var immediate = urgent || !state.Actor.BehaviorOptions.DelayArrival;
+                // 每人只抽一次。先用这个时间判断能否回近战，路线确定后再按同一比例取可达区间。
+                var fraction = immediate ? 0 : _movementRandom.NextDouble();
                 var plan = new MovePlan
                 {
                     Destination = destination,
-                    Latest = arriveBy,
+                    Latest = arriveBy.Latest,
                     HoldUntil = holdUntil,
                     GapClose = gapClose,
                     GapCloseOnly = gapCloseOnly,
                     Immediate = immediate,
-                    NotBefore = immediate ? now : arriveBy - 1,
-                    Arrival = immediate ? now : arriveBy - 0.25 - _random.NextDouble() * 0.35
+                    Windowed = !immediate && arriveBy.Earliest.HasValue,
+                    NotBefore = arriveBy.Earliest ?? arriveBy.Latest - 1,
+                    Arrival = immediate ? now : arriveBy.Sample(fraction, now)
                 };
                 var origin = position;
                 // 繁中服分支（2026-12-23）：換成自己身位那一側的停留點時，記住原本的停留點；來得及的條件兩處共用（算式同原本）。
@@ -205,7 +209,7 @@ namespace Simulant.Simulation.Runtime
                         plan.RequiredRoute = new Queue<Vector2>(plan.Points);
                     }
                     else
-                        plan.Points.AddRange(CreateRoute(origin, destination, immediate ? 0 : state.Actor.BehaviorOptions.RouteAngleDegrees, _random));
+                        plan.Points.AddRange(CreateRoute(origin, destination, immediate ? 0 : state.Actor.BehaviorOptions.RouteAngleDegrees, _movementRandom));
 
                     // 繁中服分支（2026-12-23）：加上繞路後來不及去自己那一側時，退回原本的停留點再算一次。
                     if (plan.StageFirst && nearStaging.HasValue && now + TravelTime(position, plan) + 1 > plan.Arrival &&
@@ -220,10 +224,10 @@ namespace Simulant.Simulation.Runtime
                     {
                         plan.Points.Clear();
                         plan.StageFirst = false;
-                        plan.Points.AddRange(CreateRoute(position, destination, state.Actor.BehaviorOptions.RouteAngleDegrees, _random));
+                        plan.Points.AddRange(CreateRoute(position, destination, state.Actor.BehaviorOptions.RouteAngleDegrees, _movementRandom));
                     }
 
-                    if (!hasWaypoints && now + TravelTime(position, plan) > arriveBy)
+                    if (!hasWaypoints && now + TravelTime(position, plan) > plan.Latest)
                     {
                         plan.Points.Clear();
                         plan.Points.Add(destination);
@@ -236,12 +240,11 @@ namespace Simulant.Simulation.Runtime
                     {
                         // 贪刀前也留出各自的反应时间；只使用往返和输出之外的空闲，不挤占机制走位。
                         var spare = Math.Max(0, plan.Arrival - now - TravelTime(position, plan) - 1);
-                        plan.StageAt = now + Math.Min(spare, 0.5 + _random.NextDouble() * 1.5);
+                        plan.StageAt = now + Math.Min(spare, 0.5 + _movementRandom.NextDouble() * 1.5);
                     }
 
-                    // 延迟到达只推迟实体自己的出发安排，仍预留更新余量；关闭或紧急时尽早出发。
-                    var earliest = now + TravelTime(position, plan);
-                    plan.Arrival = Math.Max(earliest, plan.Arrival);
+                    var reachable = now + TravelTime(position, plan);
+                    plan.Arrival = plan.Windowed ? arriveBy.Sample(fraction, reachable) : Math.Max(reachable, plan.Arrival);
                 }
                 else
                     plan.Arrived = true;
@@ -398,6 +401,12 @@ namespace Simulant.Simulation.Runtime
                     return;
                 }
             }
+            else if (plan.Windowed || _movement.HasSentDestination(actor, plan.Destination))
+            {
+                // 指定区间时按每段起点决定是否冲刺。行进中读到的是滞后坐标，停下换速会让角色回跳。
+                // 只给截止时刻时仍允许途中加速，发出终点包后等客户端同步。
+                return;
+            }
 
             // 到位时间只用于规划和冲刺，迟到也继续赶路；机制是否成功按判定时的实际位置决定。
             // 延迟或原生插值较慢时，先删去可选绕路，再按需要开启冲刺。
@@ -481,7 +490,11 @@ namespace Simulant.Simulation.Runtime
         // 每段移动最多开启一次冲刺；下一条移动指令重新从正常跑速开始。
         private static bool TrySprint(MovePlan plan, Vector2 position, double now)
         {
-            if (plan.Speed != RunSpeed || now + TravelTime(position, plan) <= plan.Latest)
+            if (plan.Speed != RunSpeed)
+                return false;
+
+            // 显式区间允许抽到截止时刻，等待起跑的一次行为轮询不应触发冲刺。
+            if (now + TravelTime(position, plan) <= plan.Latest + (plan.Windowed ? TickSeconds : 0))
                 return false;
 
             plan.Speed = 78;
@@ -520,8 +533,14 @@ namespace Simulant.Simulation.Runtime
                 origin = plan.Points[i];
             }
 
-            // 留出共享更新节点和原生插值的时间；每增加一个转折都多留一次轮询。
-            return distance / (plan.Speed / 10.0) + 0.2 * (plan.Points.Count - plan.Point) + 0.2;
+            var duration = distance / (plan.Speed / 10.0);
+            var remaining = plan.Points.Count - plan.Point;
+            // 指定区间时按路程倒推出发时间。普通绕路需在每个拐点等坐标同步，必经路线会连续发送。
+            if (plan.Windowed)
+                return duration + (plan.RequiredRoute == null ? 0.2 * (remaining - 1) : 0);
+
+            // 单个截止时刻沿用原有的轮询和原生插值余量。
+            return duration + 0.2 * remaining + 0.2;
         }
 
         private static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);

@@ -22,6 +22,7 @@ namespace Simulant.Content.U5a.Presets
 
         protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
 
+        internal override bool IsSolo => true;
         public override int TerritoryId => 887;
         public override string Name => "P4 神聖大審判";
         public override string Author => "阿洛";

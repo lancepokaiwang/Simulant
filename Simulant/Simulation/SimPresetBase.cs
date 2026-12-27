@@ -1,4 +1,5 @@
-﻿using Simulant.Core;
+﻿using Simulant.ACT;
+using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -7,6 +8,7 @@ using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Runtime.PlayerActions;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -49,6 +51,9 @@ namespace Simulant.Simulation
         public virtual bool ManualStart { get; internal set; }
         /// <summary>开战到机制开始的间隔，单位为秒。</summary>
         protected virtual double StartDelay => 2;
+        /// <summary>开启 ACT 日志时，进战 0.5 秒后向 Triggernometry 单独发送初始化日志 <c>SimulantInit:此内容</c>，用于不方便拆分初始化的机制。</summary>
+        /// <remarks>预设需预留至少 1 秒开场时间。作为子预设运行时不生效。</remarks>
+        protected virtual string TriggernometryInitLog => null;
 
         /// <summary>
         /// 繁中服分支（2026-12-19）：這一輪停止後，介面要重新載入區域並進入預設開始的階段（<see cref="Phase"/>）。
@@ -99,6 +104,7 @@ namespace Simulant.Simulation
             internal SimPresetBase Preset;
             internal SimScheduler Scheduler;
             internal Random Random;
+            internal Random MovementRandom;
             internal Role8 PlayerSlot = Role8.MT;
             internal double TimelineStartedAt;
             internal double Origin;
@@ -163,11 +169,13 @@ namespace Simulant.Simulation
                 UseSegmentRandom(parent.RandomSource, parent.Segment);
             else
                 Random = parent.Random;
+            // 走位亂數不影響點名，段落之間共用同一條就好。
+            MovementRandom = parent.MovementRandom;
             FinishTimeline = parent.FinishTimeline;
             _state.World = parent._state.World;
         }
 
-        /// <summary>本场模拟的机制随机源。在加载选项、构建时间轴和执行节点时可用。</summary>
+        /// <summary>整场共享的机制随机源，用于选项、点名、分组和技能变化。</summary>
         protected internal Random Random
         {
             get => _state.Random;
@@ -373,6 +381,13 @@ namespace Simulant.Simulation
         /// <summary>要記錄軌跡的敵人：本輪的角色扣掉小隊、本機角色與技能假人。</summary>
         internal virtual IEnumerable<SimActor> ReplayEnemies => Enumerable.Empty<SimActor>();
 
+        /// <summary>整场共享的走位随机源，用于落点、路线、面向和假队员的行动时机。</summary>
+        protected internal Random MovementRandom
+        {
+            get => _state.MovementRandom;
+            internal set => _state.MovementRandom = value;
+        }
+
         /// <summary>为会话创建独立的执行实例，界面保存的选项在每轮开始时读入。</summary>
         internal SimPresetBase CreateRun(PluginHost host)
         {
@@ -408,7 +423,7 @@ namespace Simulant.Simulation
         }
 
         internal abstract void Prepare(SimEntityManager entities);
-        internal abstract void Start();
+        internal abstract void Start(Action onPartyReady = null);
 
         internal void Stop()
         {
@@ -446,6 +461,11 @@ namespace Simulant.Simulation
         /// <summary>繁中服分支：保留原作者改成 OnStart 之前的入口；兩者擇一覆寫。</summary>
         protected virtual void BuildTimeline(SimTimeline timeline)
             => throw new NotSupportedException("本預設沒有定義開場流程。");
+
+        /// <summary>进战后在副本时间轴接收本机技能结算。平 A 可用 IsAutoAttack 区分，子预设由完整阶段按需转发。</summary>
+        internal virtual void OnPlayerAbility(PlayerActionResult result)
+        {
+        }
 
         protected virtual void OnStop()
         {
@@ -620,9 +640,21 @@ namespace Simulant.Simulation
         {
         }
 
-        private protected virtual void EnterCombat()
+        internal virtual void EnterCombat()
         {
         }
+
+        /// <summary>
+        /// 繁中服分支：自有副本在時間軸的第一個節點才非同步生成小隊（見 PrepareParty(Action)），由 EnterCombatUnlessCountingDown 進戰；
+        /// 原作者的副本由 Start 先建好小隊。和 <see cref="ClockFollowsSubTimeline"/> 是同一批預設。
+        /// </summary>
+        private protected virtual bool PreparesOwnParty => !ClockFollowsSubTimeline;
+
+        /// <summary>
+        /// 繁中服分支：開場時要不要先進戰並等 OverlayPlugin 的進戰日誌（104），觸發器才來得及初始化。
+        /// 手動開怪、重播與自有副本各有自己的進戰時機，不等。
+        /// </summary>
+        internal bool WaitsForCombatLog => !ManualStart && !PreparesOwnParty && Simulant.SimReplay.ReplayPlayback.Current == null;
 
         /// <summary>繁中服分支：沿用原本的倒數起點，先記下本段零點，串接後不能讀到下一段的零點。</summary>
         protected void ScheduleOpeningCountdown(int countdown, string what = "戰鬥", Action onPull = null)
@@ -1157,7 +1189,16 @@ namespace Simulant.Simulation
 
             void Begin()
             {
+                var initLog = TriggernometryInitLog;
+                if (initLog != null && StartDelay < 1)
+                    throw new InvalidOperationException($"指定 {nameof(TriggernometryInitLog)} 的預設必須將 {nameof(StartDelay)} 設為至少 1 秒。");
+
+                // 繁中服分支：示範模式下自己的位子是替身，進戰固定用本機角色（見 EnterCombat）。
                 EnterCombat();
+                Scene.EntityManager.PlayerAbility = OnPlayerAbility;
+                // 繁中服分支：重播不寫 ACT 的戰鬥紀錄，也不初始化觸發器。
+                if (initLog != null && !IsReplay && _host.Configuration.GenerateActLogs)
+                    Scheduler.ScheduleAfter(0.5, () => TriggernometryInterop.QueueInitLog(initLog), "初始化 Triggernometry");
                 onCombat();
                 if (startMechanic != null)
                     Scheduler.ScheduleAfter(StartDelay, startMechanic, "開始階段機制");
@@ -1168,7 +1209,7 @@ namespace Simulant.Simulation
         /// 繁中服分支：讓本機角色進入戰鬥並開始 ACT 的戰鬥紀錄；同一輪只做一次。
         /// 示範模式下自己的位子是替身，所以固定用本機角色。重播不開新的 ACT 戰鬥紀錄（使用者決定，2026-12-23）。
         /// </summary>
-        private protected override void EnterCombat()
+        internal override void EnterCombat()
         {
             var player = _host.EntityProvider.GetMyself();
             if (player == null || !player.IsAlive)
@@ -1189,20 +1230,23 @@ namespace Simulant.Simulation
         }
 
         /// <summary>按职能生成模拟队员，单练只借用本机角色。</summary>
-        protected void PrepareParty()
+        private void PrepareParty()
         {
             if (IsSolo)
                 Scene.PrepareSoloParty();
             else
             {
                 // 繁中服分支：示範與重播時自己的位子由替身站位；職業與血量照副本或紀錄指定。
-                Scene.GeneratePartyMembers((int)PlayerSlot, PartyRoles, IsSpectating, StandInNamePrefix,
+                Scene.GeneratePartyMembers((int)PlayerSlot, checked((byte)Level), PartyRoles, IsSpectating, StandInNamePrefix,
                     Simulant.SimReplay.ReplayPlayback.Current?.Job, PartyMaxHp);
                 AfterPartyReady();
             }
         }
 
-        /// <summary>开场实体生成完毕后再放置全队，默认朝北。单练保留当前位置和面向。</summary>
+        /// <summary>开场只放置假队员，保留本机角色的位置和面向。</summary>
+        protected virtual bool KeepPlayerPosition => false;
+
+        /// <summary>开场实体生成完毕后放置队员，默认朝北。单人模式跳过放置。</summary>
         protected void PositionParty(Func<int, SimPosition> destination, Vector2? faceTowards = null)
         {
             if (IsSolo)
@@ -1223,7 +1267,7 @@ namespace Simulant.Simulation
                 return;
             }
 
-            Scene.GeneratePartyMembers((int)PlayerSlot, () =>
+            Scene.GeneratePartyMembers((int)PlayerSlot, checked((byte)Level), () =>
             {
                 AfterPartyReady();
                 ready();
@@ -1247,6 +1291,9 @@ namespace Simulant.Simulation
                 return;
             for (var slot = 0; slot < Scene.Party.Count; slot++)
             {
+                if (KeepPlayerPosition && slot == Self)
+                    continue;
+
                 var actor = Scene.Party[slot];
                 // 繁中服分支（模擬重播）：開場擺位只在單獨執行時發生，改用開場亂數。
                 actor.Pos = destination(slot).Sample(OpeningRandom ?? Random);
@@ -1254,26 +1301,26 @@ namespace Simulant.Simulation
             }
         }
 
-        /// <summary>按本轮机制的相对时刻指挥假队员到位和保持站位。</summary>
-        internal void Move(int slot, SimPosition position, double arrive, double hold, bool urgent = false,
+        /// <summary>按本轮相对时间指定到达时限或（最早，最晚）区间，每名假队员独立安排到位并保持至 hold。</summary>
+        internal void Move(int slot, SimPosition position, ArrivalWindow arrive, double hold, bool urgent = false,
             bool gapClose = false, double northHeading = π)
         {
             if (!IsSolo && IsSimulated(slot) && CanDirect(slot))
             {
                 var origin = TimelineOrigin;
-                Scene.Party[slot].MoveForMechanic(position, origin + arrive, origin + hold, urgent, northHeading, gapClose);
+                Scene.Party[slot].MoveForMechanic(position, arrive.FromOrigin(origin), origin + hold, urgent, northHeading, gapClose);
             }
         }
 
-        internal void MoveAll(SimPosition destination, double arrive, double hold, bool urgent = false,
+        internal void MoveAll(SimPosition destination, ArrivalWindow arrive, double hold, bool urgent = false,
             bool gapClose = false, double northHeading = π)
             => MoveAll(_ => destination, arrive, hold, urgent, gapClose, northHeading);
 
-        internal void MoveAll(IReadOnlyList<SimPosition> destinations, double arrive, double hold, bool urgent = false,
+        internal void MoveAll(IReadOnlyList<SimPosition> destinations, ArrivalWindow arrive, double hold, bool urgent = false,
             bool gapClose = false, double northHeading = π)
             => MoveAll(slot => destinations[slot], arrive, hold, urgent, gapClose, northHeading);
 
-        internal void MoveAll(Func<int, SimPosition> destination, double arrive, double hold, bool urgent = false,
+        internal void MoveAll(Func<int, SimPosition> destination, ArrivalWindow arrive, double hold, bool urgent = false,
             bool gapClose = false, double northHeading = π)
         {
             for (var slot = 0; slot < Scene.Party.Count; slot++)
@@ -1466,9 +1513,16 @@ namespace Simulant.Simulation
             _host.LogSim($"重播：職能 {PlayerSlot}、{(DemoMode ? "示範" : "一般")}模式（紀錄當時）。");
         }
 
-        internal sealed override void Start()
+        internal sealed override void Start(Action onPartyReady = null)
         {
-            Scene.EntityManager.Attach(_host.EntityProvider.GetMyself());
+            // 触发器收到 104 时会逐个查找队员实体，自动开怪须在队员就绪后、生成木人和首领前确认进战。
+            // 繁中服分支：自有副本在自己的時間軸裡生成小隊與進戰。
+            if (!PreparesOwnParty)
+            {
+                PrepareParty();
+                onPartyReady?.Invoke();
+            }
+
             if (HelperCount > 0)
                 Scene.SpawnHelpers(HelperCount);
             if (ManualStart)

@@ -28,6 +28,7 @@ namespace Simulant.Simulation.Runtime
         public SimActorBehaviorOptions PlayerBehavior { get; set; } = new SimActorBehaviorOptions();
 
         private bool _acceptingEntities;
+        private bool _mechanicUpdatesEnabled;
         private volatile bool _castsEnabled;
         internal bool CastsEnabled => _castsEnabled;
         /// <summary>
@@ -160,6 +161,7 @@ namespace Simulant.Simulation.Runtime
                     // 繁中服分支（2026-12-19）：本機角色的出手紀錄每場重新開始（時間以這一場的排程器為準）。
                     LocalPlayerActions.Clear();
                     _castsEnabled = true;
+                    _mechanicUpdatesEnabled = true;
                     _acceptingEntities = true;
                 }
             }
@@ -458,7 +460,7 @@ namespace Simulant.Simulation.Runtime
         /// <summary>结束自动攻击和首领追仇，保留场上的实体与已排定的演出。</summary>
         internal void EndCombat()
         {
-            StopTetherUpdates();
+            StopMechanicUpdates();
             SetCombatTarget(null);
             _behaviors.StopEnmityFollow();
             // 繁中服分支（2026-12-23）：戰鬥結束，不再為翅膀集合。
@@ -805,7 +807,7 @@ namespace Simulant.Simulation.Runtime
                 CombatWaitsForPull = false;
                 _enemiesAwaitingCombat = null;
                 _castsEnabled = false;
-                StopTetherUpdates();
+                StopMechanicUpdates();
                 _partyEnmityPoll?.Cancel();
                 _partyEnmityPoll = null;
                 _enemyListPoll?.Cancel();

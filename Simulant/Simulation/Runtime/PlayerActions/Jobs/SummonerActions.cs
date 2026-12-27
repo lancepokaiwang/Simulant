@@ -64,6 +64,9 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             土神召唤II = 25839,
             风神召唤II = 25840,
             宝石兽守护之光 = 25841,
+            地狱之火炎_灵 = 25849,
+            大地之怒_灵 = 25850,
+            大气爆发_灵 = 25851,
             地狱之火炎 = 25852,
             大地之怒 = 25853,
             大气爆发 = 25854,
@@ -572,12 +575,26 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
         /// <summary>召唤师结算召唤技能后替换为宝石神。</summary>
         private void Summon宝石神(Character player, Character target, Attunement element, double resolvedAt)
         {
-            var baseId = element == Attunement.火 ? 13505u : element == Attunement.土 ? 13507u : 13506u;
-            var nameId = element == Attunement.火 ? 10262u : element == Attunement.土 ? 10264u : 10263u;
-            var attack = element == Attunement.火 ? ActionId.地狱之火炎 :
-                element == Attunement.土 ? ActionId.大地之怒 : ActionId.大气爆发;
-            var petId = (byte)(29 + (byte)element);
-            // 一階召喚暫沿用二階的模型、攻擊演出及延遲。
+            uint baseId;
+            uint nameId;
+            ActionId attack;
+            byte petId;
+            if (player.Level >= 90)
+            {
+                baseId = element == Attunement.火 ? 13505u : element == Attunement.土 ? 13507u : 13506u;
+                nameId = element == Attunement.火 ? 10262u : element == Attunement.土 ? 10264u : 10263u;
+                attack = element == Attunement.火 ? ActionId.地狱之火炎 :
+                    element == Attunement.土 ? ActionId.大地之怒 : ActionId.大气爆发;
+                petId = (byte)(29 + (byte)element);
+            }
+            else
+            {
+                baseId = element == Attunement.火 ? 13502u : element == Attunement.土 ? 13503u : 13504u;
+                nameId = element == Attunement.火 ? 1402u : element == Attunement.土 ? 1403u : 1404u;
+                attack = element == Attunement.火 ? ActionId.地狱之火炎_灵 :
+                    element == Attunement.土 ? ActionId.大地之怒_灵 : ActionId.大气爆发_灵;
+                petId = (byte)(26 + (byte)element);
+            }
             // 二阶宝石神以主人包为起点，火神 2101 ms，土神和风神 2102 ms。
             var attackAt = resolvedAt + (element == Attunement.火 ? 2.101 : 2.102);
             ReplacePet(player, baseId, nameId, petId, pet =>

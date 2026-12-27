@@ -580,7 +580,7 @@ namespace Simulant.SimReplay
         private void PlayLimitBreak(SimActor standIn, ReplayEvent next)
         {
             var limitBreak = next.LimitBreak;
-            if (_entities.UsePartyLimitBreak(standIn, limitBreak.Level, Actor(limitBreak.Target)))
+            if (_entities.ReplayPartyLimitBreak(standIn, limitBreak.Level, Actor(limitBreak.Target), limitBreak.Ground))
                 return;
 
             // 可能還在前一個技能的動作裡：一秒內重試。

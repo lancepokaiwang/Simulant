@@ -89,7 +89,7 @@ namespace Simulant.Content.U6a.Presets
                 Scene.ThordanP7.SuspendBehavior(HitAt(count - 1));
                 Scene.ThordanP7.Cast(Actions.死亡轮回剑_读条, heading: heading);
                 for (var i = 0; i < centers.Length; i++)
-                    Scene.NextDummy(centers[i]).BeginCast(casts[i], omenDelay: TowerOmenDelays[i]);
+                    Scene.NextDummy(centers[i]).BeginCast(casts[i]);
             }, name + "本體與三塔讀條");
             timeline.At(0.94, () =>
             {
@@ -98,7 +98,7 @@ namespace Simulant.Content.U6a.Presets
                     var safe = TowerPosition(directions[i], ice);
                     // 繁中服分支（2026-12-23）：坦克至少留到三劍一體開始後 0.1 秒（見 trinityAt）。
                     foreach (var slot in assignments[i])
-                        Move(slot, safe, 6.47, Math.Max(6.75 + count * 1.07, slot < 2 ? trinityAt + 0.1 : 0));
+                        Move(slot, safe, (3.0, 6.2), Math.Max(6.75 + count * 1.07, slot < 2 ? trinityAt + 0.1 : 0));
                 }
             }, name + "分組進入安全半側塔");
             if (soloTank.HasValue && IsSimulated(soloTank.Value)) // 繁中服分支：示範模式下自己的替身也要開無敵

@@ -471,7 +471,7 @@ namespace Simulant.Content.U7a.Presets
             var balanceSelf = equalGroups && rank > 0 && rank < prio.Length - 1;
             Orders = balanceSelf && solution == ApocalypseSolution.SingleBalanced
                 ? DrawBalanced(self, initial, random)
-                : AssignmentRandom.Draw(Enumerable.Range(0, 8).Select(i => i / 2).ToArray(), random, self,
+                : AssignmentRandom.EqualDraw(Enumerable.Range(0, 8).Select(i => i / 2).ToArray(), random, self,
                     value => value == initial, balanceSelf ? prio : null);
             var doubleGroups = !IsSingleGroup;
             // 同点名的两人按优先级分为左、右；单分组只让原侧别不符的人换位。

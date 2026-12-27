@@ -22,9 +22,9 @@ namespace Simulant.Simulation
         internal SimActor[] Helpers { get; private set; } = Array.Empty<SimActor>();
 
         /// <summary>非同步準備小隊，全部就緒後在排程執行緒繼續。參數說明見同步版本。</summary>
-        internal void GeneratePartyMembers(int myPartyIdx, Action onReady, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false,
+        internal void GeneratePartyMembers(int myPartyIdx, byte level, Action onReady, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false,
             string standInPrefix = null, Job? practitionerJob = null, IReadOnlyList<uint> partyMaxHp = null)
-            => GenerateParty(myPartyIdx, onReady ?? throw new ArgumentNullException(nameof(onReady)), partyRoles, standIn,
+            => GenerateParty(myPartyIdx, level, onReady ?? throw new ArgumentNullException(nameof(onReady)), partyRoles, standIn,
                 standInPrefix, practitionerJob, partyMaxHp);
 
         internal void LogDirector(uint command, uint arg0 = 0)

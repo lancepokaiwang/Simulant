@@ -42,7 +42,6 @@ namespace Simulant.Content.U6a.Presets
 
         protected override void OnStart()
         {
-            PrepareParty();
             var front = Random.Next(4).Dir4ToRad();
             Scene.PrepareThordan(Center, (float)front);
             PreparePhase(front);
@@ -152,6 +151,9 @@ namespace Simulant.Content.U6a.Presets
                 front = UnitVector(firstBaitOrigin?.Heading ?? Scene.ThordanP7.Heading);
                 tanks = Scene.EnmitySlots();
                 PositionTanks(firstHit - 0.12);
+                // 地火第四拍后距首刀只剩约 2.6 秒，接刀者和近战立即转移。
+                var urgent = firstHit < TrinityLead;
+                var arrival = (firstHit - 2.4, firstHit - (urgent ? 0.12 : 0.55));
                 foreach (var slot in AllSlots)
                 {
                     if (slot == tanks.First || slot == tanks.Second)
@@ -159,7 +161,7 @@ namespace Simulant.Content.U6a.Presets
                     if (slot != firstBait && moveOutside?.Invoke(slot) == false)
                         continue;
                     var hold = slot == firstBait || slot == secondBait ? firstHit + 0.12 : firstHit + 4.18;
-                    Move(slot, slot == firstBait ? Bait() : Outside(slot), firstHit - 0.12, hold, urgent: true);
+                    Move(slot, slot == firstBait ? Bait() : Outside(slot), arrival, hold, urgent);
                 }
             }
 
@@ -171,14 +173,15 @@ namespace Simulant.Content.U6a.Presets
                     tanks = order;
                     PositionTanks(firstHit + 3.9);
                 }
-                Move(firstBait, Outside(firstBait), firstHit + 3.9, firstHit + 4.22, urgent: true);
-                Move(secondBait, Bait(), firstHit + 3.9, firstHit + 4.22, urgent: true);
+                var arrival = (firstHit + 1.9, firstHit + 3.6);
+                Move(firstBait, Outside(firstBait), arrival, firstHit + 4.22);
+                Move(secondBait, Bait(), arrival, firstHit + 4.22);
             }
 
             void PositionTanks(double arrive)
             {
                 var radius = Scene.ThordanP7.Entity.HitboxRadius;
-                var second = OffTankPosition(front, Scene.Party[tanks.Second].Pos, radius, Random);
+                var second = OffTankPosition(front, Scene.Party[tanks.Second].Pos, radius, MovementRandom);
                 Move(tanks.First, OutsideHitbox(radius, front.Heading()), arrive, firstHit + 4.18, urgent: true);
                 Move(tanks.Second, second, arrive, firstHit + 4.18, urgent: true);
             }
@@ -206,8 +209,5 @@ namespace Simulant.Content.U6a.Presets
 
         /// <summary>取得地火和塔共用的八米落点。</summary>
         protected static Vector2 SwordCenter(Vector2 direction) => Center + 8 * direction;
-
-        // 死亡轮回剑和无尽顿悟剑均为右塔先亮、左塔次之、后塔最后，单位为秒。
-        protected static readonly float[] TowerOmenDelays = { 2, 1, 3 };
     }
 }

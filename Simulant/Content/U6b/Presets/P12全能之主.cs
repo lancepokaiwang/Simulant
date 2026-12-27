@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using static Simulant.Content.U6b.Scene;
 using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U6b.Presets
@@ -28,7 +29,7 @@ namespace Simulant.Content.U6b.Presets
     internal sealed class P12全能之主 : U6bPreset
     {
         public override PhaseData Phase => Scene.P1;
-        public override string Name => "P1 全能之主";
+        public override string Name => "P1-2 全能之主";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 25);
         public override string Description =>
@@ -50,7 +51,9 @@ namespace Simulant.Content.U6b.Presets
         internal bool ChaseFire { get; set; }
         protected override int HelperCount => 32;
 
-        protected override SimPosition InitialPartyPosition(int slot) => 全能之主Start(slot);
+        /// <summary>MT 在正北调整首领朝向，其他队员到场中集合。</summary>
+        internal override SimPosition InitialPartyPosition(int slot)
+            => slot == 0 ? Center + Polar(9, π) : SimPosition.Ellipse(Center, 6);
 
         public override IReadOnlyList<ushort?> InitialMapEffects
         {
@@ -99,7 +102,6 @@ namespace Simulant.Content.U6b.Presets
             timeline.Repeat(14.60, 2.00, 10, DropMissiles, "導彈命中P 記錄落點");
             // 32.60 秒取最后一批黄圈，4 号仍和前三轮一样向场边移动，躲避这批黄圈和最后一次火炎放射。
             timeline.AtEach(Enumerable.Range(1, 11), step => DepartureTime(step, ChaseFire), MoveParty, _ => "繞場躲避導彈和火炎放射");
-            timeline.Repeat(17.05, 6.00, 4, ResolveNumbers, "跟蹤導彈和大功率波動炮");
             timeline.At(37.25, Spread, "坦克去正北，其餘隊員分散");
             timeline.At(42.80, UseInvulnerability, "坦克使用無敵");
 
@@ -121,7 +123,7 @@ namespace Simulant.Content.U6b.Presets
             boss.FollowTopEnmity = EnmityFollowMode.Disabled;
             boss.Cast(Actions.全能之主);
             LogGroups("全能之主", _pairs);
-            MoveAll(SimPosition.Ellipse(boss.Pos, 2), 5.00, 7.10);
+            MoveAll(SimPosition.Ellipse(boss.Pos, 2), (1.50, 5.00), 7.10);
 
             // 首个扇形相对欧米茄朝向偏转 30° 的整数倍。高优先级组取 105°～285° 一侧的安全方向（数据源：宝宝椅触发器）。
             _firstFlame = boss.Heading + Random.Next(6) * 30.Deg();
@@ -130,14 +132,17 @@ namespace Simulant.Content.U6b.Presets
 
         private void AssignNumbers()
         {
-            foreach (var slot in AllSlots)
+            // 同轮先结算两侧的跟踪导弹，再结算两侧的波动炮，各自按高、低优先级依次施加。
+            var slots = _pairs.SelectMany(pair => pair);
+            foreach (var slot in slots)
             {
                 var actor = Scene.Party[slot];
                 var number = _numbers[slot];
-                actor.SetStatus(Statuses.跟踪导弹P_分散[number]);
+                actor.SetStatus(Statuses.跟踪导弹P_分散[number].OnExpire(ResolveMissile));
                 actor.SetStatus(Statuses.目标序号[number]);
-                actor.SetStatus(Statuses.大功率波动炮P_分摊[(number + 2) % 4]);
             }
+            foreach (var slot in slots)
+                Scene.Party[slot].SetStatus(Statuses.大功率波动炮P_分摊[CannonRound(slot)].OnExpire(ResolveCannon));
         }
 
         /// <summary> 背部不断发射火箭的模型状态。 </summary>
@@ -154,8 +159,8 @@ namespace Simulant.Content.U6b.Presets
             for (var side = 0; side < 2; side++)
             {
                 var heading = (float)Mod(angle + side * π, π2, -π);
-                Scene.NextDummy(Scene.OmegaP1.Pos, heading).Cast(action, omenDelay: wave == 0 ? 0 : 2.00f)
-                    .OnHit(hit => CheckAvoidance($"第 {wave + 1} 輪火炎放射", hit));
+                Scene.NextDummy(Scene.OmegaP1.Pos, heading).Cast(action)
+                    .OnHit(hit => CheckDamageDown($"第 {wave + 1} 輪火炎放射", hit));
             }
         }
 
@@ -164,10 +169,11 @@ namespace Simulant.Content.U6b.Presets
             // 同一轮八个圆同时取点，重合的落点仍分别结算。
             foreach (var member in Scene.Snapshot().Members)
                 Scene.NextDummy(member.Position).CastUntargeted(Actions.导弹命中P_黄圈, new Vector3(member.Position, 0))
-                    .OnHit(hit => CheckAvoidance($"第 {wave + 1} 輪 {Roles[member.Slot]} 腳下的導彈", hit));
+                    .OnHit(hit => CheckDamageDown($"第 {wave + 1} 輪 {Roles[member.Slot]} 腳下的導彈", hit));
         }
 
-        private double Side(int slot) => _pairs[_numbers[slot]][0] == slot ? _highSide : _highSide + π;
+        private int SideIndex(int slot) => _pairs[_numbers[slot]][0] == slot ? 0 : 1;
+        private double Side(int slot) => _highSide + SideIndex(slot) * π;
 
         private void MoveToSides()
         {
@@ -209,42 +215,29 @@ namespace Simulant.Content.U6b.Presets
         private void UseInvulnerability()
         {
             foreach (var slot in Tanks)
-                if (slot != Self)
+                if (IsSimulated(slot)) // 繁中服分支：示範模式下自己的替身也要照做
                     Scene.Party[slot].UseInvulnerability();
         }
 
-        private void CheckAvoidance(string name, ActionResult hit)
+        private void ResolveMissile(SimActor holder)
         {
-            if (hit.Hits.Count == 0)
-                return;
-            Scene.Run(new AreaCheck(name, hit)
-            {
-                MaxPlayers = 0,
-                FailureSeverity = MechanicFailureSeverity.Warning,
-                Failed = result => Report(result.DescribeFailure(name, Array.Empty<int>())
-                    .WithAttribution(result.Participants.Select(member => member.Slot)), result)
-            });
+            var slot = Scene.Party.IndexOf(holder);
+            var round = _numbers[slot];
+            holder.RemoveStatus(Statuses.目标序号[round]);
+            Scene.Run(new AreaCheck($"第 {round + 1} 輪跟蹤導彈", Actions.跟踪导弹P_分散圆形, centerSlot: slot)
+                .RequireSlots(slot).ReportTo(this, slot).FromDummy(Scene, holder, Scene.OmegaP1.Pos));
         }
 
-        private void ResolveNumbers(int round)
-        {
-            // 每侧一人单独承受跟踪导弹，另外三人分摊指向 3、4、1、2 号的直线。
-            for (var side = 0; side < 2; side++)
-            {
-                var slot = _pairs[round][side];
-                var actor = Scene.Party[slot];
-                // 两个倒计时状态各自到期，常驻序号随本人的跟踪导弹移除。
-                actor.RemoveStatus(Statuses.目标序号[round]);
-                Scene.Run(new AreaCheck($"第 {round + 1} 輪跟蹤導彈", Actions.跟踪导弹P_分散圆形, centerSlot: slot)
-                    .RequireSlots(slot).ReportTo(this, slot).FromDummy(Scene, actor, Scene.OmegaP1.Pos));
-            }
+        // 波动炮依次指向 3、4、1、2 号，由同侧未被跟踪导弹点名的三人分摊。
+        private int CannonRound(int slot) => (_numbers[slot] + 2) % 4;
 
-            for (var side = 0; side < 2; side++)
-            {
-                var target = _pairs[(round + 2) % 4][side];
-                var group = _pairs.Select(pair => pair[side]).Where(slot => slot != _pairs[round][side]).ToArray();
-                Scene.Run(AimedAt($"第 {round + 1} 輪大功率波動炮分攤", Actions.大功率波动炮P_分摊激光, target, group));
-            }
+        private void ResolveCannon(SimActor holder)
+        {
+            var target = Scene.Party.IndexOf(holder);
+            var round = CannonRound(target);
+            var side = SideIndex(target);
+            var group = _pairs.Select(pair => pair[side]).Where(slot => slot != _pairs[round][side]).ToArray();
+            Scene.Run(AimedAt($"第 {round + 1} 輪大功率波動炮分攤", Actions.大功率波动炮P_分摊激光, target, group));
         }
 
         private AreaCheck AimedAt(string name, ActionDef action, int target, params int[] expected)
@@ -281,7 +274,7 @@ namespace Simulant.Content.U6b.Presets
 
             // 自己是坦克时，让随机 HD 站在 11.9 米处，自己进圈就会漏掉死刑。
             // 自己是治疗或 DPS 时，让随机 T 站在 12.1 米处，自己出圈就会引到死刑。
-            var fixedSlot = Self < 2 ? Random.Next(2, 8) : Random.Next(2);
+            var fixedSlot = Self < 2 ? MovementRandom.Next(2, 8) : MovementRandom.Next(2);
 
             // 从正南向两侧依次为近战、治疗、远程。远程向北偏 10° 就会压到死刑边缘，预留 0.5°。
             var angles = new[] { 180, 180, -63, 63, -21, 21, -105, 105 };
@@ -297,7 +290,7 @@ namespace Simulant.Content.U6b.Presets
                 }
 
                 var area = SimPosition.AnnularSector(center, radius, angles[slot].Deg(), radial, (tank ? 5 : 9.5).Deg());
-                Move(slot, area, 42.80, End);
+                Move(slot, area, (39.50, 42.80), End);
             }
         }
 

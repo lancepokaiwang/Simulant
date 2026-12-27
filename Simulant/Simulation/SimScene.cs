@@ -141,6 +141,42 @@ namespace Simulant.Simulation
         internal void Mark(MarkerType marker, SimActor target) => SetMarker(marker, target.Id);
         internal void ClearMark(MarkerType marker) => SetMarker(marker, SimCombatLog.NoTarget);
 
+        /// <summary>一批头标在请求后约 0.25 秒开始显示，之后每隔 50 毫秒标一人，八人首尾相隔约 0.35 秒。</summary>
+        internal void MarkParty(params (SimActor Target, MarkerType Marker)[] marks)
+        {
+            if (marks.Length == 0)
+                return;
+
+            var scheduler = EntityManager.Scheduler;
+            var index = 0;
+            scheduler.ScheduleAfter(0.25, MarkNext, "小隊頭標");
+
+            void MarkNext()
+            {
+                var (target, marker) = marks[index++];
+                Mark(marker, target);
+                // 从实际写入时刻起算，避免调度稍晚时把多枚头标一次补齐。
+                if (index < marks.Length)
+                    scheduler.ScheduleAfter(0.05, MarkNext, "小隊頭標");
+            }
+        }
+
+        /// <summary>按给定头标顺序读取客户端的实际队员下标。缺标、重复或标在队外时不采用这组分工。</summary>
+        internal int[] ReadPartyMarkers(MarkerType[] markers)
+        {
+            var targets = GameMarkers.ReadTargetMarkers();
+            var slots = new int[markers.Length];
+            for (var i = 0; i < markers.Length; i++)
+            {
+                var id = targets[(int)markers[i]];
+                var slot = Party.FindIndex(actor => actor.Id == id);
+                if (slot < 0 || Array.IndexOf(slots, slot, 0, i) >= 0)
+                    return null;
+                slots[i] = slot;
+            }
+            return slots;
+        }
+
         private void SetMarker(MarkerType marker, uint entityId)
         {
             var source = _host.EntityProvider.GetMyself();
@@ -268,15 +304,15 @@ namespace Simulant.Simulation
         /// 每一格生成的隊員（含示範替身）的血量上限；null 為原本的 10000（繁中服分支 2026-12-15 新增，首領傷害模式照紀錄的血量）。
         /// 本人不是生成的，血量照遊戲裡的角色。
         /// </param>
-        internal void GeneratePartyMembers(int myPartyIdx, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false,
+        internal void GeneratePartyMembers(int myPartyIdx, byte level, IReadOnlyList<AutoRole> partyRoles = null, bool standIn = false,
             string standInPrefix = null, Job? practitionerJob = null, IReadOnlyList<uint> partyMaxHp = null)
-            => GenerateParty(myPartyIdx, null, partyRoles, standIn, standInPrefix, practitionerJob, partyMaxHp);
+            => GenerateParty(myPartyIdx, level, null, partyRoles, standIn, standInPrefix, practitionerJob, partyMaxHp);
 
         /// <summary>
         /// 繁中服分支：<paramref name="onReady"/> 不為 null 時非同步生成（可以在時間軸節點裡呼叫），全部就緒後在排程執行緒繼續；
         /// 為 null 時同步等待，只能在開場準備期間呼叫。
         /// </summary>
-        private void GenerateParty(int myPartyIdx, Action onReady, IReadOnlyList<AutoRole> partyRoles, bool standIn,
+        private void GenerateParty(int myPartyIdx, byte level, Action onReady, IReadOnlyList<AutoRole> partyRoles, bool standIn,
             string standInPrefix, Job? practitionerJob, IReadOnlyList<uint> partyMaxHp)
         {
             if (Party.Count != 0)
@@ -340,6 +376,7 @@ namespace Simulant.Simulation
                     specs[i] = new NetworkPlayerSpawnSpec
                     {
                         Job = partyJobs[i],
+                        Level = level,
                         // 示範替身的名字前面加「示範」，方便在八個人裡認出來（頭上的目標標記實測沒有顯示，2026-12-11）。
                         Name = standIn && i == myPartyIdx - 1 ? StandInLabel + partyNames[i] : partyNames[i],
                         AppearanceSource = myself,
@@ -393,7 +430,7 @@ namespace Simulant.Simulation
                 // 示範或重播時，這一格就是替身自己的編號。
                 if (!standIn)
                     ids[self] = myself.Id;
-                TriggernometryPartyVariables.Write(ids, partyNames, partyJobs, myPartyIdx, _host.LogWarning);
+                TriggernometryInterop.WritePartyVariables(ids, partyNames, partyJobs, myPartyIdx);
             }
         }
     }

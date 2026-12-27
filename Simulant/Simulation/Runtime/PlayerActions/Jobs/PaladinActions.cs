@@ -295,7 +295,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     ConsumeHolySpellProc(player, request);
                     break;
                 case ActionId.悔罪:
-                    return Build悔罪Combo(main, expectedStep: 0, nextStep: 1);
+                    return Build悔罪Combo(main, expectedStep: 0, nextStep: player.Level >= 90 ? (byte)1 : (byte)0);
                 case ActionId.信念之剑:
                     return Build悔罪Combo(main, expectedStep: 1, nextStep: 2);
                 case ActionId.真理之剑:

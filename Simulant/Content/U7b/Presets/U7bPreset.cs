@@ -36,7 +36,6 @@ namespace Simulant.Content.U7b.Presets
 
         protected sealed override void OnStart()
         {
-            PrepareParty();
             Scene.PrepareKefka();
             PositionParty(InitialPartyPosition, Center);
             StartCombat(() => Scene.StartKefkaCombat(InitialMainTank), BeginExercise);
@@ -78,7 +77,9 @@ namespace Simulant.Content.U7b.Presets
         {
             var timeline = new SimTimeline();
             var holdUntil = hits[hits.Length - 1] + 0.10;
-            timeline.At(0, () => MoveAll(position, hits[0] - 0.12, holdUntil, urgent: true), "按職能集合準備魔擊");
+            // 三星后留出 5 秒分批集合，在连续究极第一击前到位。
+            var arrival = (1.8, Math.Min(6.8, hits[0] - 0.4));
+            timeline.At(0, () => MoveAll(position, arrival, holdUntil), "按職能集合準備魔擊");
             for (var i = 0; i < hits.Length; i++)
                 timeline.At(0, 魔击.Build(this, hits[i], i + 1, Target(Healers), Target(DamageDealers)));
             return timeline;
