@@ -33,9 +33,7 @@ namespace Simulant.Content.U6b
             var mapEffects = Enumerable.Repeat<ushort?>(0x4, 0x16).ToList();
             mapEffects[0] = 0x1; // 电网
 
-            var p1Effects = mapEffects.ToList();
-            p1Effects[0x09] = 0x1; // 北侧隧道特效
-            P1 = new PhaseData("P1", 77, 962, p1Effects);
+            P1 = new PhaseData("P1", 77, 962, mapEffects);
 
             var p2Effects = mapEffects.ToList();
             p2Effects[0x0A] = 0x1; // 场外赤道面上的符文特效
@@ -60,12 +58,21 @@ namespace Simulant.Content.U6b
         {
         }
 
-        internal SimActor Omega { get; private set; }
+        internal static readonly Vector2 Center = new Vector2(100, 100);
 
-        internal void StartOmegaCombat()
-            => Omega.SetPartyEnmity(100, 90, 30, 30, 50, 50, 50, 50);
+        internal SimActor OmegaP1 { get; private set; }
+        internal SimActor OmegaP6 { get; private set; }
 
-        internal void PrepareOmega()
-            => Omega = SpawnEnemy(Npcs.欧米茄, new Vector2(100, 100), πf);
+        internal void PrepareP1Omega(bool manualStart = false)
+            => OmegaP1 = SpawnEnemy(Npcs.欧米茄_P1, manualStart ? Center + Polar(10, π) : Center, 0);
+
+        internal void StartP1Combat()
+            => OmegaP1.SetPartyEnmity(100, 90, 30, 30, 50, 50, 50, 50);
+
+        internal void PrepareP6Omega()
+            => OmegaP6 = SpawnEnemy(Npcs.欧米茄_P6, Center, πf);
+
+        internal void StartP6Combat()
+            => OmegaP6.SetPartyEnmity(100, 90, 30, 30, 50, 50, 50, 50);
     }
 }

@@ -40,6 +40,7 @@ namespace Simulant.Simulation.Runtime
         private bool _isClearing;
         private SimPartyService _partyService;
         private Character _combatPlayerToRestore;
+        private List<SimActor> _enemiesAwaitingCombat;
         private SimScheduledAction _partyEnmityPoll;
         private SimScheduledAction _enemyListPoll;
         private readonly List<EnemyListEntry> _enemyEntries = new List<EnemyListEntry>();
@@ -88,7 +89,7 @@ namespace Simulant.Simulation.Runtime
             get
             {
                 lock (_gate)
-                    return _isClearing || _movementLockPlayer != null || _limitBreakPlayer != null || _owned.Count != 0 || _playerPet.HasValue || _networkSpawns.Count != 0 || _groundEffects.Count != 0 || _statuses.Count != 0 || _checks.Count != 0 || _names.Count != 0 ||
+                    return _isClearing || _movementLockPlayer != null || _limitBreakPlayer != null || _owned.Count != 0 || _playerPet.HasValue || _networkSpawns.Count != 0 || _groundEffects.Count != 0 || _statuses.Count != 0 || _checks.Count != 0 || _names.Count != 0 || Tethers.Count != 0 ||
                         _spawner.HasPendingCreationCleanup || _movement?.HasPendingCleanup == true ||
                         _partyService?.IsOwnedBy(this) == true || _combatPlayerToRestore != null || EnemyList?.HasPendingCleanup == true;
             }
@@ -457,11 +458,15 @@ namespace Simulant.Simulation.Runtime
         /// <summary>结束自动攻击和首领追仇，保留场上的实体与已排定的演出。</summary>
         internal void EndCombat()
         {
+            StopTetherUpdates();
             SetCombatTarget(null);
             _behaviors.StopEnmityFollow();
             // 繁中服分支（2026-12-23）：戰鬥結束，不再為翅膀集合。
             _behaviors.EndAllGathers();
         }
+
+        /// <summary>手动开怪时，开场敌人等倒计时归零后再进战并按原有规则加入敌对列表。</summary>
+        internal void DeferEnemyCombat() => _enemiesAwaitingCombat = new List<SimActor>();
 
         /// <summary>繁中服分支：本輪有開場倒數，等開怪的節點才進戰。</summary>
         internal bool CombatWaitsForPull { get; set; }
@@ -475,6 +480,13 @@ namespace Simulant.Simulation.Runtime
 
             _combatPlayerToRestore = player;
             player.ActorControl(ActorControlCategory.SetBattle, 1);
+            if (_enemiesAwaitingCombat != null)
+            {
+                foreach (var enemy in _enemiesAwaitingCombat)
+                    enemy.ActorControl(ActorControlCategory.SetBattle, 1);
+                _enemiesAwaitingCombat = null;
+            }
+
             // OverlayPlugin 分别读取 ACT 与游戏的战斗状态，状态变化时自行写入 0x104。
             if (!startEncounter)
                 return;
@@ -562,7 +574,7 @@ namespace Simulant.Simulation.Runtime
                     foreach (var entry in _enemyEntries)
                     {
                         var actor = entry.Actor;
-                        if (!actor.IsActive || actor.Entity.Hp == 0)
+                        if (_enemiesAwaitingCombat != null || !actor.IsActive || actor.Entity.Hp == 0)
                             continue;
 
                         // 原生 HUD 独立判断可选中状态与行的亮度。辅助施法者的读条也不会使其入列。
@@ -702,6 +714,8 @@ namespace Simulant.Simulation.Runtime
                 if (!_isClearing && _checks.Any(check => check.HasFailedCleanup))
                     throw new InvalidOperationException("仍有判定尚未清理，不能提前解除角色關聯，請重試停止模擬。");
 
+                foreach (var line in Tethers.Where(line => line.Source == actor || line.Target == actor).ToArray())
+                    line.Cancel();
                 ClearStatuses(actor.Entity);
                 RestoreNames(actor.Entity);
                 _partyService?.RemoveMember(this, actor.Id);
@@ -714,6 +728,7 @@ namespace Simulant.Simulation.Runtime
                 {
                     _actors.Remove(actor.Entity.Identity);
                     _enemyEntries.RemoveAll(entry => entry.Actor == actor);
+                    _enemiesAwaitingCombat?.Remove(actor);
                     _partyEnmity.Remove(actor);
                     foreach (var scores in _partyEnmity.Values)
                         scores.Remove(actor);
@@ -788,7 +803,9 @@ namespace Simulant.Simulation.Runtime
                 _acceptingEntities = false;
                 StartAfterCountdown = null;
                 CombatWaitsForPull = false;
+                _enemiesAwaitingCombat = null;
                 _castsEnabled = false;
+                StopTetherUpdates();
                 _partyEnmityPoll?.Cancel();
                 _partyEnmityPoll = null;
                 _enemyListPoll?.Cancel();
@@ -833,6 +850,11 @@ namespace Simulant.Simulation.Runtime
 
                     return;
                 }
+
+                foreach (var line in Tethers.ToArray())
+                    TryCleanup(line.Cancel);
+                if (Tethers.Count != 0)
+                    return;
 
                 lock (_gate)
                 {

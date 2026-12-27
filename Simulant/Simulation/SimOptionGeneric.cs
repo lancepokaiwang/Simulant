@@ -47,9 +47,12 @@ namespace Simulant.Simulation
         private bool _hasRestored;
         private T _restored;
 
+        internal static T DeserializeValue(string value)
+            => (T)TypeDescriptor.GetConverter(typeof(T)).ConvertFromInvariantString(value);
+
         internal override void RestoreValue(string value)
         {
-            var restored = (T)TypeDescriptor.GetConverter(typeof(T)).ConvertFromInvariantString(value);
+            var restored = DeserializeValue(value);
             if (Control == null)
             {
                 _restored = restored;

@@ -1,11 +1,9 @@
+using Simulant.Core;
 using Simulant.Content.U7b.ActionDefs;
 using Simulant.Content.U7b.EntityDefs;
-using Simulant.Content.U7b.Mechanics;
-using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Runtime;
-using Simulant.Simulation.Options;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -43,29 +41,11 @@ namespace Simulant.Content.U7b.Presets
 
         protected override SimTimeline BuildExercise()
         {
-            var configuration = _host.Configuration;
-            // 新錄影保存每項選擇。舊錄影未保存這些設定，沿用原本讀取單練設定的方式。
-            var playback = Simulant.SimReplay.ReplayPlayback.Current != null;
-            T Setting<T>(SimPresetBase source, string property, T original)
-                => ReplayableSetting(source.GetType().Name + "." + property,
-                    playback ? original : MechanicOptions.Read(configuration, source, property, original));
-
-            var orchestra = new P52癫狂交响曲();
-            var towersPreset = new P53三星();
-            var chaos = new P54混沌末世();
-            var towerOptions = configuration.OptionsFor<P53三星>();
-            var spread = Setting(orchestra, nameof(orchestra.Spread),
-                configuration.OptionsFor<P52癫狂交响曲>().Read(nameof(orchestra.Spread), OrchestraSpread.Eden));
-            var towerAssignment = TowerAssignment.Random.ResolveRandom(Random);
-            var towerOrder = Setting(towersPreset, nameof(towersPreset.TowerOrder),
-                towerOptions.Read(nameof(towersPreset.TowerOrder), TowerRotation.Clockwise));
-            var idleClockwise = Setting(towersPreset, nameof(towersPreset.IdleClockwise),
-                towerOptions.Read(nameof(towersPreset.IdleClockwise), true));
-            var auxiliaryLines = Setting(chaos, nameof(chaos.EnableAuxiliaryLines),
-                configuration.OptionsFor<P54混沌末世>().Read(nameof(chaos.EnableAuxiliaryLines), false));
-            // 依舊先左後右抽籤。重播讀回抽籤前的設定，讓後續機制消耗相同的亂數。
-            var leftOrder = Setting(chaos, nameof(chaos.LeftExaFlareOrder), ExaFlareOrder.Random).ResolveRandom(Random);
-            var rightOrder = Setting(chaos, nameof(chaos.RightExaFlareOrder), ExaFlareOrder.Random).ResolveRandom(Random);
+            const double forsakenAt = 149.68;
+            const double end = 214.30;
+            // 先抽取三星点名和两侧地火顺序，再按时间轴抽取各次技能目标。
+            var stars = CreateSubPreset<P53三星>();
+            var exaflares = _exaflares = CreateSubPreset<P54混沌末世>();
             var firstTank = (int)FirstInvulnerableTank - 1;
             var secondTank = 1 - firstTank;
             var timeline = new SimTimeline();
@@ -73,22 +53,34 @@ namespace Simulant.Content.U7b.Presets
 
             // 时间轴以本体可选中为零点。
             timeline.At(3.13, BuildUltima(second: false));
-            timeline.At(9.08, 魔击.Build(this, 4.00, 7.17, 10.29));
-            timeline.At(19.69, P51洪水.Build(this));
-            timeline.At(32.87, P52癫狂交响曲.Build(this, spread, firstTank, magicAt: 13.20));
-            timeline.At(54.63, P53三星.Build(this, towerAssignment, towerOrder, idleClockwise));
+            timeline.At(9.08, BuildMagic(MagicPosition, 4.00, 7.17, 10.29));
+            timeline.At(19.69, CreateSubPreset<P51洪水>().BuildMechanic());
+            timeline.At(32.87, CreateSubPreset<P52癫狂交响曲>().BuildMechanic(firstTank, magicAt: 13.20));
+            timeline.At(54.63, stars.BuildMechanic());
             // 三星最后一次钢铁或月环在 80.87 秒结算，2 秒后开始就位，连续究极期间保持魔击站位。
-            timeline.At(82.87, 魔击.Build(this, 12.15, 15.31));
+            timeline.At(82.87, BuildMagic(MagicPosition, 12.15, 15.31));
             timeline.At(85.09, BuildUltima(second: true));
+            timeline.At(99.61, exaflares.BuildMechanic());
             // 繁中服分支：斜向輔助線仍可由「P5-4 混沌末世」的設定開啟（上游完整階段固定關閉），預設關閉。
-            timeline.At(99.61, P54混沌末世.Build(this, leftOrder, rightOrder, auxiliaryLines));
-            timeline.At(124.93, P52癫狂交响曲.Build(this, spread, secondTank, secondOrchestra: true));
-            timeline.At(149.68, P55遗弃末世.Build(this, completePhase: true));
+            timeline.At(99.61, exaflares.BuildAuxiliaryLines());
+            timeline.At(124.93, CreateSubPreset<P52癫狂交响曲>().BuildMechanic(secondTank, secondOrchestra: true));
+            timeline.At(forsakenAt, CreateSubPreset<P55遗弃末世>().BuildMechanic(end - forsakenAt));
             timeline.At(194.25, () => Scene.Kefka.BeginCast(Actions.遗弃末点), "遺棄末點讀條");
+            timeline.At(195.15, () =>
+            {
+                for (uint slot = 0x1D; slot <= 0x20; slot++)
+                    Scene.PlayMapEffect(slot, 8, 4);
+                Scene.PlayMapEffect(0x21, 0x10, 8);
+            }, "軟狂暴瓦礫之塔切換至最終演出");
             timeline.At(212.913, () => Scene.DefeatBoss(Scene.Kefka), "完成階段，凱夫卡倒下");
-            timeline.At(214.3, Complete, "凱夫卡戰鬥結束");
+            timeline.At(end, Complete, "凱夫卡戰鬥結束");
             return timeline;
         }
+
+        // 繁中服分支：輔助線由子預設建立，停止時要另外移除。
+        protected override void OnStop() => VfxManager.Remove(_exaflares);
+
+        private P54混沌末世 _exaflares;
 
         private SimTimeline BuildUltima(bool second)
         {

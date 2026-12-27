@@ -1,6 +1,5 @@
 using Simulant.Content.U6a.EntityDefs;
 using Simulant.Content.U6a.ActionDefs;
-using Simulant.Content.U6a.Mechanics;
 using Simulant.Core;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -165,19 +164,6 @@ namespace Simulant.Content.U6a.Presets
             }
         }
 
-        internal override int BaitSlot(int group)
-        {
-            switch (BaitOrder)
-            {
-                case TrinityOrder.HealersMeleeRanged:
-                    return 2 + 2 * (group % 3);
-                case TrinityOrder.MeleeRanged:
-                    return group % 2 == 0 ? 4 : 6;
-                default:
-                    return 2 + 2 * ((group + 1) % 3);
-            }
-        }
-
         private BackTower TowerForRound(int occurrence)
         {
             if (occurrence == 1 || TowerOrder == BackTower.Shared)
@@ -208,6 +194,9 @@ namespace Simulant.Content.U6a.Presets
             timeline.At(58.865, () => Scene.ThordanP7.BattleTalk(0x7F6B, 4000), "BattleTalk 龍威騎神托爾丹：吞噬龍眼的聖劍啊！用你悔恨的光輝，將光之使徒連同大地一起化為焦土！");
             timeline.At(219.727, () => Scene.ThordanP7.BattleTalk(0x7F6C, 4000), "BattleTalk 龍威騎神托爾丹：該結束了！所有的龍眼啊，帶來永恆的死亡吧！");
 
+            var baits = BaitOrder == TrinityOrder.HealersMeleeRanged ? new[] { Role8.H1, Role8.D1, Role8.D3 }
+                : BaitOrder == TrinityOrder.MeleeRanged ? new[] { Role8.D1, Role8.D3 }
+                : new[] { Role8.D1, Role8.D3, Role8.H1 };
             var starts = new[] { 13.275, 34.404, 58.966, 92.133, 113.388, 138.839, 172.075, 193.222 };
             var trinity = new[] { 28.461, 52.980, 86.118, 107.314, 132.849, 165.985, 187.217, 213.755 };
             const double enrage = 219.828;
@@ -222,7 +211,7 @@ namespace Simulant.Content.U6a.Presets
                 var occurrence = i / 3 + 1;
                 var nextCast = i + 1 < starts.Length ? starts[i + 1] : enrage;
                 var nextTank = 0;
-                timeline.At(trinity[i] + 三剑一体.SecondHitDelay + 0.12, HoldCardinal, $"第 {i + 1} 組三劍一體後保持正點");
+                timeline.At(trinity[i] + TrinityInterval + 0.12, HoldCardinal, $"第 {i + 1} 組三劍一體後保持正點");
                 if (i + 1 < starts.Length)
                     timeline.At(nextCast + 0.1, SwapTanks, $"第 {i + 1} 組三劍一體後換坦");
 
@@ -242,28 +231,29 @@ namespace Simulant.Content.U6a.Presets
                         Scene.Party[nextTank].Provoke(Scene.ThordanP7);
                 }
 
+                // 各组的三剑一体沿用本轮剑位，剑位在对应读条开始时按托尔丹的实际朝向确定。
+                var firstBait = baits[i % baits.Length];
+                var firstHit = trinity[i] - start;
                 switch (i % 3)
                 {
                     case 0:
                         var group = i;
-                        timeline.At(start, () => Play(P71百京核爆剑.Build(this, group, trinity[group] - start)),
-                            $"第 {occurrence} 輪百京核爆劍");
-                        continue;
+                        var exaflare = CreateSubPreset<P71百京核爆剑>();
+                        exaflare.FirstBait = firstBait;
+                        timeline.At(start, () => Play(exaflare.BuildMechanic(group, firstHit)), $"第 {occurrence} 輪百京核爆劍");
+                        break;
                     case 1:
-                        timeline.At(start - 0.1, () => Scene.ThordanP7.SetModelState(Npcs.托尔丹举剑),
-                            $"第 {occurrence} 輪死亡輪迴劍舉劍");
-                        // 繁中服分支（2026-12-23）：接下來的三劍一體開始的時間，坦克在塔裡留到那時，不改變首領面向。
-                        var trinityAt = trinity[i] - 三剑一体.Lead - start;
-                        timeline.At(start, () => Play(P72死亡轮回剑.Build(this, occurrence, TowerForRound(occurrence), trinityAt)),
-                            $"第 {occurrence} 輪死亡輪迴劍");
+                        var towers = CreateSubPreset<P72死亡轮回剑>();
+                        towers.FirstBait = firstBait;
+                        towers.TowerMode = TowerForRound(occurrence);
+                        timeline.At(start - P72死亡轮回剑.RaiseLead, towers.BuildMechanic(i, firstHit));
                         break;
                     case 2:
-                        var firstHit = trinity[i] - start;
-                        timeline.At(start, () => Play(P73十亿核爆剑.Build(this, occurrence, firstHit)),
-                            $"第 {occurrence} 輪十億核爆劍");
+                        var flares = CreateSubPreset<P73十亿核爆剑>();
+                        flares.FirstBait = firstBait;
+                        timeline.At(start, flares.BuildMechanic(i, firstHit));
                         break;
                 }
-                timeline.At(trinity[i] - 三剑一体.Lead, 三剑一体.Build(this, i));
             }
 
             timeline.At(enrage, () => Play(BuildEnrage()), "無盡頓悟劍");

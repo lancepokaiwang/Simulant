@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System;
+using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U7b.Presets
 {
@@ -26,9 +27,12 @@ namespace Simulant.Content.U7b.Presets
 
         internal static readonly Vector2 Center = new Vector2(100, 100);
 
-        internal bool AllowBossOffCenter { get; set; }
+        private static readonly int[] Healers = { 2, 3 };
+        private static readonly int[] DamageDealers = { 4, 5, 6, 7 };
+        internal static readonly int[] Tanks = { 0, 1 };
+
         protected virtual int InitialMainTank => 0;
-        protected virtual SimPosition InitialPartyPosition(int slot) => 魔击.Position(slot);
+        protected virtual SimPosition InitialPartyPosition(int slot) => MagicPosition(slot);
 
         protected sealed override void OnStart()
         {
@@ -50,7 +54,7 @@ namespace Simulant.Content.U7b.Presets
 
         private bool CheckBossPosition()
         {
-            if (AllowBossOffCenter)
+            if (Scene.AllowBossOffCenter)
                 return false;
 
             // 100.1f 与场心相减约为 0.099998，消除坐标相减在阈值上的舍入误差。
@@ -62,6 +66,25 @@ namespace Simulant.Content.U7b.Presets
         }
 
         protected abstract SimTimeline BuildExercise();
+
+        internal static SimPosition MagicPosition(int slot)
+        {
+            var offset = slot < 2 ? PolarDir3(7, 0) : PolarDir3(6, slot < 4 ? 1 : 2);
+            return SimPosition.Ellipse(Center + offset, 1.5f);
+        }
+
+        /// <summary>按本轮解法集合，并按给定的判定时刻安排连续魔击。</summary>
+        internal SimTimeline BuildMagic(Func<int, SimPosition> position, params double[] hits)
+        {
+            var timeline = new SimTimeline();
+            var holdUntil = hits[hits.Length - 1] + 0.10;
+            timeline.At(0, () => MoveAll(position, hits[0] - 0.12, holdUntil, urgent: true), "按職能集合準備魔擊");
+            for (var i = 0; i < hits.Length; i++)
+                timeline.At(0, 魔击.Build(this, hits[i], i + 1, Target(Healers), Target(DamageDealers)));
+            return timeline;
+
+            int Target(int[] group) => group.Contains(Self) ? Self : group[Random.Next(group.Length)];
+        }
 
         /// <summary>按点名目标的位置结算。可选成员在范围内时也计入分工名单。</summary>
         internal AreaCheck Targeted(string name, ActionDef action, int target, int[] expected = null,
@@ -79,7 +102,5 @@ namespace Simulant.Content.U7b.Presets
             IEnumerable<int> Expected(IReadOnlyList<PartyMemberSnapshot> players)
                 => optional == null ? expected : expected.Union(players.Select(player => player.Slot).Intersect(optional));
         }
-
-        protected override void OnStop() => VfxManager.Remove(this);
     }
 }
