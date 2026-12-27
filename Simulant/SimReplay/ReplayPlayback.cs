@@ -269,6 +269,7 @@ namespace Simulant.SimReplay
             options.UptimePositioning = SimActorBehaviorOptions.ParseUptime(text);
             options.LightTetherRange = SimActorBehaviorOptions.ParseLightTether(text);
             options.MornAfahHpCheck = SimActorBehaviorOptions.ParseMornAfahHpCheck(text);
+            options.RandomExaflareLight = SimActorBehaviorOptions.ParseRandomExaflareLight(text);
             if (string.IsNullOrEmpty(text))
                 return options;
 

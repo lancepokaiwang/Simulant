@@ -159,7 +159,10 @@ namespace Simulant.Content.U7a.Presets
                 var turn = rotation == ExerciseTurn.Clockwise ? -1 : 1;
                 _octagonCenter = Center + innerOffset;
                 _approachArea = Spot(Center + PolarDir4(6, centerDir4), 4);
-                _lines = CalculateLines(innerOffset, firstDir8, turn);
+                // 繁中服分支（2026-12-27，移植原作者 a1d95fc）：每組恰好一條線向內打光，是哪一條各組獨立隨機。
+                // 〔記錄檔〕絕伊甸三份戰鬥紀錄的地火首段讀條：向內打光的正向線 11 條、斜向線 6 條，不是固定正向線。
+                var randomLight = _scene.EntityManager.PlayerBehavior.RandomExaflareLight;
+                _lines = CalculateLines(innerOffset, firstDir8, turn, () => randomLight ? _random.Next(2) : 0);
 
                 // 交点落在首线偏转半格的位置，窄扇先取逆着地火顺序的一边。
                 var cornerDirN8 = turn > 0 ? firstDir8 : firstDir8 - 1;
@@ -244,8 +247,15 @@ namespace Simulant.Content.U7a.Presets
                 for (var index = _lines.Length - 1; index >= 0; index--)
                 {
                     var line = _lines[index];
-                    _lineObjects[index] = _scene.SpawnEObj((ushort)index, 2014199,
-                        new Vector3(line.Position, 0), line.Heading);
+                    _lineObjects[index] = _scene.SpawnEObj(new EventObjectSpawnSpec
+                    {
+                        Index = (byte)index,
+                        BaseId = 2014199,
+                        Pos = new Vector3(line.Position, 0),
+                        // 物件正面為光、背面為暗；初始熄滅，六條細線之後同時顯現（移植原作者 a1d95fc）。
+                        Heading = line.Heading,
+                        SharedTimelineState = 4
+                    });
                 }
             }
 
@@ -261,7 +271,7 @@ namespace Simulant.Content.U7a.Presets
                         var heading = line.Heading + side * πf;
                         var helper = _scene.PlaceHelper(LineHelper(index, side), line.Position, heading);
                         helper.Cast(FirstActions[side], target: helper, castTime: 6.7f, omenHeading: heading,
-                            omenDelay: 0, executeOnFinish: false);
+                            omenDelay: 5, executeOnFinish: false); // 矩形預兆原本太早出現（移植原作者 a1d95fc）
                     }
                 }, "地火光暗預兆");
                 timeline.At(firstHit - 0.06, () => _scene.PlayEObjAnimation(_lineObjects[index], 4, 8), "地火雙向箭頭");
@@ -562,18 +572,21 @@ namespace Simulant.Content.U7a.Presets
             }
 
             private static (Vector2 Position, Vector2 Normal, float Heading)[] CalculateLines(
-                Vector2 innerOffset, int firstDir8, int turn)
+                Vector2 innerOffset, int firstDir8, int turn, Func<int> drawInwardLight)
             {
                 var result = new (Vector2 Position, Vector2 Normal, float Heading)[6];
+                var inwardLight = 0;
                 for (var index = 0; index < result.Length; index++)
                 {
+                    if (index % 2 == 0)
+                        inwardLight = drawInwardLight();
                     var dir8 = firstDir8 + turn * index;
                     var normal = PolarDir8(1, dir8);
                     var cardinal = dir8 % 2 == 0;
                     // 正向线到场心的垂距为 3、10、17 米，斜向线为 5.071、15.071 米。
                     var distance = 10 + Vector2.Dot(innerOffset, normal);
                     distance = cardinal ? (float)Round(distance) : distance + (float)Sqrt(50) - 7;
-                    result[index] = (Center + normal * distance, normal, (float)(cardinal ? dir8 + 4 : dir8).Dir8ToRad());
+                    result[index] = (Center + normal * distance, normal, (float)(index % 2 == inwardLight ? dir8 + 4 : dir8).Dir8ToRad());
                 }
 
                 return result;

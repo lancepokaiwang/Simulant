@@ -38,6 +38,16 @@ namespace Simulant.Simulation.Runtime
         internal static bool ParseMornAfahHpCheck(string behaviorHeader)
             => behaviorHeader != null && Array.IndexOf(behaviorHeader.Split(';'), "morn=1") >= 0;
 
+        /// <summary>
+        /// 繁中服分支（2026-12-27）：絕伊甸 P5 光塵之劍每組地火各自抽哪一條向內打光。用法同 <see cref="LightTetherRange"/>：
+        /// 改版前的紀錄固定由正向線向內打光，也沒有多抽這幾次亂數，重播時要關閉。
+        /// </summary>
+        internal bool RandomExaflareLight { get; set; } = true;
+
+        /// <summary>繁中服分支（2026-12-27）：behavior 標頭有 exa=1 才算開啟；舊紀錄沒有這一項。</summary>
+        internal static bool ParseRandomExaflareLight(string behaviorHeader)
+            => behaviorHeader != null && Array.IndexOf(behaviorHeader.Split(';'), "exa=1") >= 0;
+
         internal SimActorBehaviorOptions Copy()
         {
             if (double.IsNaN(IdleRadius) || double.IsInfinity(IdleRadius) || IdleRadius < 0 || IdleRadius > 3)
