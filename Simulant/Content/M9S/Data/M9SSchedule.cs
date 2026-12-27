@@ -72,6 +72,26 @@ namespace Simulant.Content.M9S.Data
             => Autos.Select(at => (at, AutoAction)).Concat(RangedAutos.Select(at => (at, RangedAutoAction)))
                 .Where(item => item.Item1 >= from && item.Item1 < to).OrderBy(item => item.Item1).ToArray();
 
+        /// <summary>
+        /// 臺詞：副本臺詞表的列號與時間。文字與語音取自國際服客戶端（ContentDirectorBattleTalk 52）；
+        /// 表裡沒有時間，也沒有國際服的 ACT 記錄檔可以對，時間是照內容對應技能的〔推論〕。
+        /// </summary>
+        internal static readonly (double At, uint Row, bool Commentator)[] Dialogue =
+        {
+            (0.3, 1, true),                       // 重量級的第一戰
+            (KillerVoice, 0, false),              // 你會用什麼聲音哭
+            (KillerVoiceHit + 0.8, 2, true),      // 挑戰者會不會成為處刑人的獵物
+            (VampStomp1, 3, false),               // 來吧，僕人們
+            (Screech1, 4, false),                 // 表演時間
+            (Screech1Hit + 0.8, 5, true),         // 處刑的凶器登場
+            (81.31, 6, false),                    // 變成擂臺上的汙漬
+            (103.77 + 0.8, 7, true),              // 挑戰者沒有退路了
+            (MassSlaughter, 8, false),            // 好戲現在才開始
+            (MassSlaughterHit + 0.8, 9, true),    // 群體殺戮
+            (Finale, 10, false),                  // 把你們全部吞掉
+            (FinaleHit + 0.8, 11, true)           // 解放乙太
+        };
+
         /// <summary>首領的滿足到這個層數後，硬核與半月斬的範圍變大〔BossMod〕。</summary>
         internal const int LargeSatiety = 8;
         internal const int MaxSatiety = 16;

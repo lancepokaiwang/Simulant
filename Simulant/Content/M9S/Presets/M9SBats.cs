@@ -80,7 +80,7 @@ namespace Simulant.Content.M9S.Presets
                 for (var i = 0; i < _pattern.Length; i++)
                 {
                     Bats[i].SetTargetable(false);
-                    Bats[i].ActorSetPos(new Vector3(_pattern[i].PositionAt(BatPatternData.BatsDepart), 0), 0);
+                    Teleport(Bats[i], _pattern[i].PositionAt(BatPatternData.BatsDepart));
                 }
                 Poll(0.2, FlyBats, "蝙蝠飛行", 0.2);
             }, "蝙蝠出現");
@@ -104,11 +104,11 @@ namespace Simulant.Content.M9S.Presets
                 var action = Define(45941, ActionArea.Circle(BatPatternData.BlastRadius));
                 timeline.At(blast - BatPatternData.BatCast, () =>
                 {
-                    Bats[index].ActorSetPos(new Vector3(bat.BlastPosition, 0), Bats[index].Heading);
+                    Teleport(Bats[index], bat.BlastPosition, Bats[index].Heading);
                     Bats[index].BeginCast(action);
                 }, "蝙蝠讀條");
                 timeline.At(blast, () => Scene.Run(Dodge("蝙蝠爆炸", action, bat.BlastPosition, 0, Bats[index], HitPenalty.Death)), "蝙蝠爆炸");
-                timeline.At(blast + 0.8, () => Bats[index].ActorSetPos(new Vector3(Scene.Parked, 0), 0), "收走蝙蝠");
+                timeline.At(blast + 0.8, () => Teleport(Bats[index], Scene.Parked), "收走蝙蝠");
             }
 
             void MoveGroup(bool near, double arrive)

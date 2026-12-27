@@ -29,6 +29,9 @@ namespace Simulant.Content.M9S.Presets
             var timeline = new SimTimeline();
             foreach (var (at, action) in M9SSchedule.AutosBetween(M9SSchedule.StartOf(Section), M9SSchedule.EndOf(Section)))
                 timeline.At(T(at), () => AutoAttack(action), "首領普攻");
+            foreach (var (at, row, commentator) in M9SSchedule.Dialogue)
+                if (at >= M9SSchedule.StartOf(Section) && at < M9SSchedule.EndOf(Section))
+                    timeline.At(T(at), () => Say(row, commentator), "臺詞");
             // 重播從這一段接續時，前面被打到多少次沒有重演，所以把開始時的層數寫進重播檔。
             timeline.At(0, () => AddSatiety(ReplayableSetting("Satiety", Satiety) - Satiety), "記錄滿足層數");
             Build(timeline);

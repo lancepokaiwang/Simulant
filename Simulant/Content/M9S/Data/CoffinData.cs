@@ -25,6 +25,15 @@ namespace Simulant.Content.M9S.Data
             (new Vector2(112, 100), -Math.PI / 2), (new Vector2(88, 110), Math.PI / 2), (new Vector2(100, 121.8f), Math.PI)
         };
 
+        /// <summary>
+        /// 四條電鋸的場地效果（播放、保存），每前進一次換一組：移到新位置、往前推、收掉。
+        /// 取自國際服客戶端的動畫清單 saw1_10m_a／20m_a／30m_a、saw1_push_*、saw1_off_*；第一輪和〔BossMod〕記下的值相同。
+        /// </summary>
+        internal const uint FirstSawSlot = 0x09;
+        internal static readonly (ushort Play, ushort Save)[] SawMove = { (0x20, 0x10), (0x80, 0x40), (0x200, 0x100) };
+        internal static readonly (ushort Play, ushort Save)[] SawPush = { (0x400, 0x10), (0x800, 0x40), (0x1000, 0x100) };
+        internal static readonly (ushort Play, ushort Save) SawOffAfterLastRound = (0x8000, 0x4);
+
         /// <summary>第一批電鋸的四種組合（紀錄出現過外外與交錯），第二批是另外兩條〔BossMod〕。</summary>
         internal static readonly int[][] FirstSaws = { new[] { 0, 3 }, new[] { 1, 2 }, new[] { 0, 2 }, new[] { 1, 3 } };
         internal static int[] OtherSaws(int[] first) => Enumerable.Range(0, 4).Except(first).ToArray();

@@ -51,6 +51,12 @@ namespace Simulant.Content.M9S.Data
                 && position.Y >= NorthEdge(shape) + margin && position.Y <= Center.Y + HalfSize - margin;
         }
 
+        /// <summary>
+        /// 掉出場地。棺材機場地的北側與圓形場地的角落在客戶端裡是傷害地板（dfloor），地面還在，只有變窄的兩側真的消失。
+        /// </summary>
+        internal static bool Falls(Vector2 position, M9SArenaShape shape)
+            => !Contains(position, shape == M9SArenaShape.Square || shape == M9SArenaShape.Circle ? M9SArenaShape.Square : M9SArenaShape.Narrow);
+
         /// <summary>方位角的單位向量：0 南、π/2 東、π 北。</summary>
         internal static Vector2 Direction(double heading) => new Vector2((float)Math.Sin(heading), (float)Math.Cos(heading));
 

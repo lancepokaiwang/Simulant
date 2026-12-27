@@ -60,7 +60,7 @@ namespace Simulant.Content.M9S.Presets
             {
                 Raidwide(45926);
                 SetShape(M9SArenaShape.Narrow);
-                Coffinmaker.ActorSetPos(new Vector3(M9SArena.Center.X, CoffinData.MachineY[0], 0), 0);
+                Teleport(Coffinmaker, new Vector2(M9SArena.Center.X, CoffinData.MachineY[0]));
             }, "淒厲尖嘯，場地變窄");
 
             for (var i = 0; i < CoffinData.Rounds; i++)
@@ -77,9 +77,12 @@ namespace Simulant.Content.M9S.Presets
                 Coffinmaker.SetTargetable(false);
                 Coffinmaker.TakeDamage(uint.MaxValue);
                 Boss.SetTargetable(true);
+                // 電鋸跟著棺材機一起收掉；收掉的時間是〔推論〕。
+                for (uint lane = 0; lane < 4; lane++)
+                    PlaySaw(lane, CoffinData.SawOffAfterLastRound);
                 Scene.SetCombatTarget(Boss);
             }, "棺材機被打倒");
-            timeline.At(T(M9SSchedule.CoffinDown) + 3, () => Coffinmaker.ActorSetPos(new Vector3(Scene.Parked, 0), 0), "收走棺材機");
+            timeline.At(T(M9SSchedule.CoffinDown) + 3, () => Teleport(Coffinmaker, Scene.Parked), "收走棺材機");
 
             var last = CoffinData.BossSpots[2];
             AddHalfMoon(timeline, T(M9SSchedule.HalfMoon[3]), last.Position, last.Heading, _leftFirst[3], null);
@@ -104,6 +107,9 @@ namespace Simulant.Content.M9S.Presets
             }, "第二次淒厲尖嘯，場地恢復");
         }
 
+        private void PlaySaw(uint lane, (ushort Play, ushort Save) effect)
+            => Scene.PlayMapEffect(CoffinData.FirstSawSlot + lane, effect.Play, effect.Save);
+
         private void AddRound(SimTimeline timeline, int round)
         {
             var hit = T(M9SSchedule.AdvanceHit[round]);
@@ -126,7 +132,7 @@ namespace Simulant.Content.M9S.Presets
                 Coffinmaker.MoveNetworkTo(new Vector2(M9SArena.Center.X, CoffinData.MachineY[round] + 10), 100);
                 SetShape(CoffinData.Shapes[round]);
                 for (uint lane = 0; lane < 4; lane++)
-                    Scene.PlayMapEffect(0x09 + lane, 0x20, 0x10);
+                    PlaySaw(lane, CoffinData.SawMove[round]);
             }, "棺材機前進，場地縮短");
             timeline.At(T(M9SSchedule.BossJump[round]), () =>
             {
@@ -146,7 +152,7 @@ namespace Simulant.Content.M9S.Presets
             {
                 foreach (var lane in lanes)
                 {
-                    timeline.At(at - 4.98, () => Scene.PlayMapEffect(0x09 + (uint)lane, 0x400, 0x10), "電鋸充能");
+                    timeline.At(at - 4.98, () => PlaySaw((uint)lane, CoffinData.SawPush[round]), "電鋸往前推");
                     AddDodge(timeline, "電鋸", saw, at, 4.98, () => new Vector2(CoffinData.LaneX[lane], CoffinData.SawOriginY(round)));
                 }
             }

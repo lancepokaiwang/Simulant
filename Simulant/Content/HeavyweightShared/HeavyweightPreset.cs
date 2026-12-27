@@ -41,6 +41,9 @@ namespace Simulant.Content.HeavyweightShared
         // 同時存在的讀條最多約 30 個（乙太流失的扇形、分散與十字）。
         private const int HelperTotal = 40;
         private const double ArenaCheckInterval = 0.1;
+        // 傷害地板多久判定一次；實際的間隔與傷害沒有資料〔自訂〕。
+        private const double DamageFloorInterval = 3;
+        private readonly double[] _nextFloorHit = new double[8];
 
         private HeavyweightPreset<TScene> _root;
         /// <summary>串接流程的最上層；單獨執行時是自己。跨段落的狀態都記在這裡。</summary>
@@ -62,6 +65,8 @@ namespace Simulant.Content.HeavyweightShared
         protected abstract void SpawnBoss(Action<SimActor> ready);
         /// <summary>位置是否在目前的場地裡，margin 是離邊緣保留的距離。</summary>
         protected abstract bool InArena(Vector2 position, float margin);
+        /// <summary>不在安全範圍裡的位置會不會掉下去。傳回 false 代表站在傷害地板上。</summary>
+        protected virtual bool Falls(Vector2 position) => true;
         /// <summary>每輪開始時決定隨機結果，串接時在這裡加入各段。</summary>
         protected virtual void PrepareExercise() { }
         /// <summary>生成首領以外的實體，全部就緒後呼叫 ready。只有最上層會執行。</summary>
@@ -150,10 +155,17 @@ namespace Simulant.Content.HeavyweightShared
         {
             if (_finished)
                 return;
-            var fallen = Enumerable.Range(0, Scene.Party.Count)
-                .Where(slot => IsAlive(slot) && !InArena(Scene.Party[slot].JudgementPosition, 0)).ToArray();
-            foreach (var slot in fallen)
-                Punish(MechanicError.Boundary("場地邊緣", slot), new[] { slot }, HitPenalty.Death);
+            foreach (var slot in AliveSlots.Where(slot => !InArena(Scene.Party[slot].JudgementPosition, 0)).ToArray())
+            {
+                if (Falls(Scene.Party[slot].JudgementPosition))
+                    Punish(MechanicError.Boundary("場地邊緣", slot), new[] { slot }, HitPenalty.Death);
+                else if (Scheduler.ElapsedSeconds >= _nextFloorHit[slot])
+                {
+                    _nextFloorHit[slot] = Scheduler.ElapsedSeconds + DamageFloorInterval;
+                    Punish(MechanicError.Rule("傷害地板", new[] { slot }, "站在有傷害的地板上").WithAttribution(new[] { slot }),
+                        new[] { slot }, HitPenalty.DamageDown);
+                }
+            }
             Scheduler.ScheduleAfter(ArenaCheckInterval, CheckArena, "場地邊緣檢查");
         }
 
@@ -189,10 +201,17 @@ namespace Simulant.Content.HeavyweightShared
         protected void PlaceBoss(Vector2 position, double heading)
         {
             Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
-            Boss.ActorSetPos(new Vector3(position, 0), (float)heading);
+            Teleport(Boss, position, heading);
         }
 
         // ── 技能演出與判定 ──
+        /// <summary>直接移到指定位置。先停掉進行中的移動，否則舊的移動會一直等它走到原本的目標，30 秒後逾時而中斷模擬。</summary>
+        protected static void Teleport(SimActor actor, Vector2 position, double heading = 0)
+        {
+            actor.StopMoving();
+            actor.ActorSetPos(new Vector3(position, 0), (float)heading);
+        }
+
         /// <summary>輪流取用看不見的輔助施法者。整個流程共用同一批，串接的各段接著上一段的順序。</summary>
         protected SimActor Helper(Vector2 position, double heading = 0)
         {

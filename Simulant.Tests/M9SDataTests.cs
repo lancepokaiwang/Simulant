@@ -207,6 +207,34 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Saws_use_a_different_effect_each_round()
+        {
+            Assert.Equal(CoffinData.Rounds, CoffinData.SawMove.Select(item => item.Play).Distinct().Count());
+            Assert.Equal(CoffinData.Rounds, CoffinData.SawPush.Select(item => item.Play).Distinct().Count());
+            // 推出後要停在同一輪的位置。
+            for (var round = 0; round < CoffinData.Rounds; round++)
+                Assert.Equal(CoffinData.SawMove[round].Save, CoffinData.SawPush[round].Save);
+        }
+
+        [Fact]
+        public void Only_removed_ground_makes_players_fall()
+        {
+            Assert.True(M9SArena.Falls(new Vector2(115, 100), M9SArenaShape.Narrow));
+            Assert.True(M9SArena.Falls(new Vector2(115, 100), M9SArenaShape.Coffin2));
+            Assert.False(M9SArena.Falls(new Vector2(100, 95), M9SArenaShape.Coffin2));
+            Assert.False(M9SArena.Contains(new Vector2(100, 95), M9SArenaShape.Coffin2));
+            Assert.False(M9SArena.Falls(new Vector2(118, 118), M9SArenaShape.Circle));
+            Assert.True(M9SArena.Falls(new Vector2(121, 100), M9SArenaShape.Circle));
+        }
+
+        [Fact]
+        public void Every_dialogue_line_of_the_front_half_plays_once()
+        {
+            Assert.Equal(Enumerable.Range(0, 12).Select(row => (uint)row), M9SSchedule.Dialogue.Select(line => line.Row).OrderBy(row => row));
+            Assert.All(M9SSchedule.Dialogue, line => Assert.InRange(line.At, 0, M9SSchedule.FrontHalfEnd));
+        }
+
+        [Fact]
         public void Finder_reports_when_nothing_is_safe()
         {
             Assert.Null(SafeSpotFinder.Nearest(Vector2.Zero, Vector2.Zero, 5, _ => false));

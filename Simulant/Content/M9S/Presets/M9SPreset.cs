@@ -70,6 +70,8 @@ namespace Simulant.Content.M9S.Presets
         protected M9SArenaShape Shape => Top._shape;
         protected override bool InArena(Vector2 position, float margin) => M9SArena.Contains(position, Shape, margin);
 
+        protected override bool Falls(Vector2 position) => M9SArena.Falls(position, Shape);
+
         /// <summary>改變場地：播放場地效果，並從現在起用新的範圍判斷摔落。</summary>
         protected void SetShape(M9SArenaShape shape)
         {
@@ -97,9 +99,25 @@ namespace Simulant.Content.M9S.Presets
                     Scene.PlayMapEffect(0x10, 2, 1);
                     break;
                 case M9SArenaShape.Square:
+                    // 棺材機的傷害地板在第二次淒厲尖嘯時一起關掉〔FF Logs：隊員從那時才往北走〕。
+                    if (previous >= M9SArenaShape.Coffin1 && previous <= M9SArenaShape.Coffin3)
+                        Scene.PlayMapEffect(0x11, 8, 4);
                     Scene.PlayMapEffect(previous == M9SArenaShape.Circle ? 0x10u : 0x00u, 8, 4);
                     break;
             }
+        }
+
+        // ── 臺詞 ──
+        // 解說員 Metem，不在場上，只用名稱編號。
+        private static readonly Simulant.Simulation.Runtime.EntityDef Commentator = new Simulant.Simulation.Runtime.EntityDef(0, 13066, 100);
+
+        protected void Say(uint row, bool commentator)
+        {
+            _host.LogSim($"臺詞 {row}（{(commentator ? "解說員" : "首領")}）");
+            if (commentator)
+                ShowDialogue(row, Commentator);
+            else
+                ShowDialogue(row, Boss);
         }
 
         // ── 滿足 ──
