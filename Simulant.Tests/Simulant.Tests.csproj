@@ -27,7 +27,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Compile Include="..\Simulant\Content\M9S\M9SPrototypeData.cs" Link="Linked\M9SPrototypeData.cs" />
+		<Compile Include="..\Simulant\Content\HeavyweightShared\SafeSpotFinder.cs" Link="Linked\SafeSpotFinder.cs" />
+		<Compile Include="..\Simulant\Content\M9S\Data\M9SArena.cs" Link="Linked\M9SArena.cs" />
+		<Compile Include="..\Simulant\Content\M9S\Data\M9SSchedule.cs" Link="Linked\M9SSchedule.cs" />
+		<Compile Include="..\Simulant\Content\M9S\Data\BatPatternData.cs" Link="Linked\BatPatternData.cs" />
+		<Compile Include="..\Simulant\Content\M9S\Data\CoffinData.cs" Link="Linked\CoffinData.cs" />
+		<Compile Include="..\Simulant\Content\M9S\Data\AetherDrainData.cs" Link="Linked\AetherDrainData.cs" />
 		<Compile Include="..\Simulant\Content\M10S\M10SPrototypeData.cs" Link="Linked\M10SPrototypeData.cs" />
 		<Compile Include="..\Simulant\Content\M12S\M12SPrototypeData.cs" Link="Linked\M12SPrototypeData.cs" />
 		<Compile Include="..\Simulant\ACT\ACTCombatStart.cs" Link="Linked\ACTCombatStart.cs" />

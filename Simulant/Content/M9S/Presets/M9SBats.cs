@@ -1,0 +1,246 @@
+using Simulant.Content.HeavyweightShared;
+using Simulant.Content.M9S.Data;
+using Simulant.Core.Environment;
+using Simulant.Simulation;
+using Simulant.Simulation.Checks;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.M9S.Presets
+{
+    internal enum M9SBatPattern
+    {
+        Any, First, Second
+    }
+
+    /// <summary>
+    /// 繁中服分支：蝙蝠踐踏。全員帶詛咒，圓環碰到人就以他為中心爆炸，同時要躲三圈蝙蝠。
+    /// 兩次的內容相同，由子類別決定時間與後面接的機制。
+    /// </summary>
+    internal abstract class M9SBats : M9SSectionPreset
+    {
+        private const ushort CurseStatus = 4729;
+        private const ushort VulnerabilityStatus = 2941;
+        private const double RingPollInterval = 0.05;
+
+        protected static ComboBoxOption<M9SBatPattern> PatternOption(string property)
+            => new ComboBoxOption<M9SBatPattern>(property, "蝙蝠的圖形", M9SBatPattern.Any, new Map<M9SBatPattern>
+            {
+                [M9SBatPattern.Any] = "隨機",
+                [M9SBatPattern.First] = "中圈和內外圈反方向",
+                [M9SBatPattern.Second] = "三圈同方向"
+            }, "紀錄裡出現過這兩種圖形。整個圖形每次再隨機旋轉 90 度的倍數（旋轉是推論）。");
+
+        protected abstract M9SBatPattern SelectedPattern { get; }
+        protected abstract double Stomp { get; }
+        protected sealed override bool NeedsBats => true;
+
+        private BatPatternData.Bat[] _pattern;
+        private Vector2[] _spots;
+        private readonly bool[] _cursed = new bool[8];
+        private readonly double[] _vulnerableUntil = new double[8];
+
+        protected override void PrepareExercise()
+        {
+            var log = SelectedPattern == M9SBatPattern.Any ? Random.Next(2) : SelectedPattern == M9SBatPattern.First ? 0 : 1;
+            _pattern = BatPatternData.Build(log, Random.Next(4));
+            _spots = BatPatternData.Solve(_pattern);
+        }
+
+        protected void AddBats(SimTimeline timeline)
+        {
+            var zero = T(Stomp);
+            var stomp = Define(45940, ActionArea.Circle(BatPatternData.StompRadius));
+            timeline.At(zero, () =>
+            {
+                Boss.Cast(new ActionDef(45898));
+                foreach (var slot in AliveSlots.ToArray())
+                {
+                    _cursed[slot] = true;
+                    Scene.Party[slot].SetStatus(CurseStatus, 0, 0, Boss);
+                }
+                MoveAll(slot => Spot(BatPatternData.StartPosition(slot)), (zero + 2, zero + 4.4), zero + BatPatternData.BatsDepart);
+            }, "蝙蝠踐踏讀條");
+            AddDodge(timeline, "蝙蝠踐踏", stomp, zero + BatPatternData.StompHit, 4.98, () => Center);
+
+            timeline.At(zero + BatPatternData.RingStart, () =>
+            {
+                Helper(Center).Execute(new ActionDef(45900), hits: Array.Empty<SimActor>());
+                Poll(RingPollInterval, ExpandRing, "圓環擴大");
+            }, "圓環出現");
+
+            timeline.At(zero + BatPatternData.BatsDepart, () =>
+            {
+                for (var i = 0; i < _pattern.Length; i++)
+                {
+                    Bats[i].SetTargetable(false);
+                    Bats[i].ActorSetPos(new Vector3(_pattern[i].PositionAt(BatPatternData.BatsDepart), 0), 0);
+                }
+                Poll(0.2, FlyBats, "蝙蝠飛行", 0.2);
+            }, "蝙蝠出現");
+            // 看到蝙蝠之後才調整角度。
+            timeline.At(zero + BatPatternData.BatsDepart + 0.6, () => MoveAll(slot => Spot(_spots[slot]),
+                (zero + 7, zero + 8.7), zero + (BatPatternData.NearBlast + 0.15), urgent: true), "依蝙蝠調整引爆位置");
+            timeline.At(zero + BatPatternData.NearBlast + 0.2, () => MoveGroup(near: true, BatPatternData.BatBlast[1] - 0.3), "近組引爆後進中間");
+            timeline.At(zero + BatPatternData.NearBlast + 0.2, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    if (!BatPatternData.IsNear(slot))
+                        Move(slot, Spot(_spots[slot]), zero + 12.3, zero + BatPatternData.FarBlast + 0.15);
+            }, "遠組維持引爆位置");
+            timeline.At(zero + BatPatternData.FarBlast + 0.2, () => MoveGroup(near: false, BatPatternData.BatBlast[2] - 0.2), "遠組引爆後往內");
+
+            for (var i = 0; i < _pattern.Length; i++)
+            {
+                var index = i;
+                var bat = _pattern[i];
+                var blast = zero + BatPatternData.BatBlast[bat.Ring];
+                var action = Define(45941, ActionArea.Circle(BatPatternData.BlastRadius));
+                timeline.At(blast - BatPatternData.BatCast, () =>
+                {
+                    Bats[index].ActorSetPos(new Vector3(bat.BlastPosition, 0), Bats[index].Heading);
+                    Bats[index].BeginCast(action);
+                }, "蝙蝠讀條");
+                timeline.At(blast, () => Scene.Run(Dodge("蝙蝠爆炸", action, bat.BlastPosition, 0, Bats[index], HitPenalty.Death)), "蝙蝠爆炸");
+                timeline.At(blast + 0.8, () => Bats[index].ActorSetPos(new Vector3(Scene.Parked, 0), 0), "收走蝙蝠");
+            }
+
+            void MoveGroup(bool near, double arrive)
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    if (BatPatternData.IsNear(slot) == near)
+                        Move(slot, Spot(BatPatternData.Retreat(slot, _spots[slot])), zero + arrive, zero + BatPatternData.BatBlast[2] + 0.1, urgent: true);
+            }
+
+            bool FlyBats()
+            {
+                var now = Now - zero;
+                var flying = false;
+                for (var i = 0; i < _pattern.Length; i++)
+                {
+                    if (now >= BatPatternData.BatBlast[_pattern[i].Ring] - BatPatternData.BatCast - 0.05)
+                        continue;
+                    flying = true;
+                    Bats[i].FollowNetworkTo(_pattern[i].PositionAt(now + 0.3), 32);
+                }
+                return flying;
+            }
+        }
+
+        /// <summary>圓環擴大到帶詛咒的人身上時引爆。全部引爆或超出場地後停止。</summary>
+        private bool ExpandRing()
+        {
+            var radius = BatPatternData.RingRadius(Now - T(Stomp));
+            var snapshot = Scene.Snapshot();
+            foreach (var member in snapshot.Members)
+                if (_cursed[member.Slot] && IsAlive(member.Slot) && Vector2.Distance(member.Position, Center) <= radius)
+                    Detonate(member.Slot, snapshot);
+            return radius < 30 && AliveSlots.Any(slot => _cursed[slot]);
+        }
+
+        private void Detonate(int target, PartySnapshot snapshot)
+        {
+            _cursed[target] = false;
+            Scene.Party[target].RemoveStatus(CurseStatus, Boss);
+            var action = Define(45942, ActionArea.Circle(BatPatternData.BlastRadius));
+            var hits = snapshot.InArea(action.Area, snapshot.Get(target).Position).Select(member => member.Slot).Where(IsAlive).ToArray();
+            Helper(snapshot.Get(target).Position).Execute(action, Scene.Party[target], hits: hits.Select(slot => Scene.Party[slot]).ToArray());
+
+            // 帶著魔法傷害增加再被打到會死；坦克在紀錄中連續中兩次沒有死〔FF Logs〕。
+            var doubled = hits.Where(slot => Now < _vulnerableUntil[slot]).ToArray();
+            var dead = doubled.Where(slot => slot > 1).ToArray();
+            foreach (var slot in hits.Except(dead))
+            {
+                _vulnerableUntil[slot] = Now + BatPatternData.MagicVulnerability;
+                Scene.Party[slot].SetStatus(VulnerabilityStatus, BatPatternData.MagicVulnerability, 0, Boss);
+            }
+            if (doubled.Length > 0)
+                Punish(MechanicError.Targeted("詛咒爆炸重疊", new[] { target }, hits, target)
+                    .WithAttribution(doubled.Contains(Self) || target == Self ? new[] { Self } : Array.Empty<int>(), "可能是自身站得太近"),
+                    dead, HitPenalty.Death);
+        }
+    }
+
+    /// <summary>繁中服分支：第一次蝙蝠踐踏與殘暴之雨。</summary>
+    [PhaseSelectionOrder(2)]
+    internal sealed class M9SFirstBats : M9SBats
+    {
+        internal override M9SSection Section => M9SSection.FirstBats;
+        public override string Name => "2 蝙蝠踐踏、殘暴之雨";
+        public override string Description => "全員帶詛咒，圓環由內往外擴大，碰到人就以他為中心爆炸（半徑 8）。坦克與近戰站近圈先引爆，補師與遠程站遠圈後引爆，" +
+            "爆炸不能重疊，同時要躲內、中、外三圈蝙蝠。之後全員分攤殘暴之雨。\n\n" + SourceNote;
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            PatternOption(nameof(Pattern))
+        };
+
+        [SimOption] public M9SBatPattern Pattern { get; set; }
+        protected override M9SBatPattern SelectedPattern => Pattern;
+        protected override double Stomp => M9SSchedule.VampStomp1;
+
+        protected override void Build(SimTimeline timeline)
+        {
+            AddBats(timeline);
+            AddBrutalRain(timeline, T(M9SSchedule.Rain1), T(M9SSchedule.Rain1Hit), new Vector2(100, 105));
+        }
+    }
+
+    /// <summary>繁中服分支：圓形場地的第二次蝙蝠踐踏、半月斬、殘暴之雨、貪渴。</summary>
+    [PhaseSelectionOrder(6)]
+    internal sealed class M9SSecondBats : M9SBats
+    {
+        internal override M9SSection Section => M9SSection.SecondBats;
+        public override string Name => "6 圓形場地的蝙蝠踐踏、半月斬、貪渴";
+        public override string Description => "在圓形場地再做一次蝙蝠踐踏，接著半月斬與殘暴之雨，最後貪渴把場地恢復成方形。\n\n" + SourceNote;
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            PatternOption(nameof(Pattern)),
+            new CheckBoxOption(nameof(Large), "大範圍半月斬", false, "首領的滿足到 8 層以上時，半月斬會多蓋過中線 4 公尺。只影響單項練習。")
+        };
+
+        [SimOption] public M9SBatPattern Pattern { get; set; }
+        [SimOption] public bool Large { get; set; }
+        protected override M9SBatPattern SelectedPattern => Pattern;
+        protected override double Stomp => M9SSchedule.VampStomp2;
+        internal override M9SArenaShape StartShape => M9SArenaShape.Circle;
+        internal override int StartSatiety => Large ? M9SSchedule.LargeSatiety : M9SSchedule.MassSlaughterSatiety;
+
+        private bool _leftFirst;
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            _leftFirst = Random.Next(2) == 0;
+        }
+
+        protected override void Build(SimTimeline timeline)
+        {
+            AddBats(timeline);
+            // 外圈蝙蝠爆炸和半月斬起讀是同一刻。
+            AddHalfMoon(timeline, T(M9SSchedule.HalfMoon5), Center, Math.PI, _leftFirst, null);
+            timeline.At(T(M9SSchedule.HalfMoon5) + 9, () => Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly, "首領恢復轉向");
+            AddBrutalRain(timeline, T(M9SSchedule.Rain2), T(M9SSchedule.Rain2Hit), new Vector2(100, 105));
+            timeline.At(T(M9SSchedule.Thirst), () =>
+            {
+                Boss.Cast(new ActionDef(45892));
+                MoveAll(slot => Spot(NeutralSpots[slot], 1), (T(M9SSchedule.Thirst) + 1, T(M9SSchedule.Thirst) + 4), T(M9SSchedule.ThirstHit));
+            }, "貪渴讀條");
+            timeline.At(T(M9SSchedule.ThirstHit), () =>
+            {
+                Raidwide(45938);
+                SetShape(M9SArenaShape.Square);
+            }, "貪渴，場地恢復方形");
+            timeline.At(T(M9SSchedule.BossToCenter2), () => PlaceBoss(Center, Math.PI), "首領回中央");
+        }
+    }
+}
