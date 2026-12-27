@@ -92,6 +92,26 @@ namespace Simulant.Content.U7a.Data
         /// </summary>
         internal const double CrystalMornAfahCastAt = 71.05;
 
+        // ── 無盡頓悟的血量差檢查（繁中服分支，2026-12-26，使用者要求）──
+        /// <summary>
+        /// 兩位首領的剩餘血量相差超過幾個百分點，無盡頓悟就變成致命傷害。〔攻略〕多份攻略寫 5%。
+        /// 〔記錄檔〕絕伊甸 2026-12-25、12-26：開始讀條時差 5.35、6.18、9.17、13.83 都出現連線，差 4.17 以下都沒有。
+        /// </summary>
+        internal const double MornAfahHpLimit = 5;
+        /// <summary>〔記錄檔〕讀條開始後 0.04～0.13 秒兩位首領連線（只在差太多時）。</summary>
+        internal const double MornAfahTetherDelay = 0.1;
+        /// <summary>〔攻略〕讀條結束那一刻判定，讀條途中壓回 5% 以內就沒事。〔記錄檔〕兩次開始時差太多、讀完前壓回，都是一般傷害。</summary>
+        internal const double MornAfahJudgeDelay = 6.0;
+        /// <summary>分攤在讀條開始後幾秒打中。〔記錄檔〕6.86～6.89。</summary>
+        internal const double MornAfahHitDelay = 6.88;
+
+        internal static bool MornAfahFails(double shivaPercent, double oraclePercent)
+            => System.Math.Abs(shivaPercent - oraclePercent) > MornAfahHpLimit;
+
+        /// <summary>兩位首領之間的連線編號，不用連線時傳回 0。〔記錄檔〕希瓦血少是 1（兩次）、希瓦血多是 2（兩次）。</summary>
+        internal static uint MornAfahTether(double shivaPercent, double oraclePercent)
+            => !MornAfahFails(shivaPercent, oraclePercent) ? 0u : shivaPercent < oraclePercent ? 1u : 2u;
+
         /// <summary>
         /// 狂暴（記憶終結＋絕對零度）開始讀條。〔FF Logs〕2 場中位數 165.48（165.45、165.50；其他 7 場在這之前已打倒，沒有讀）。
         /// 原 165.7（cactbot 時間軸）。比打倒的時間（P4Full.DefeatedAt 165.66）早，所以是否讀狂暴由 <see cref="EnrageCastStarts"/> 決定。

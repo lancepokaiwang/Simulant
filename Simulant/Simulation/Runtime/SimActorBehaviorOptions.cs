@@ -31,6 +31,13 @@ namespace Simulant.Simulation.Runtime
         internal static bool ParseLightTether(string behaviorHeader)
             => behaviorHeader != null && Array.IndexOf(behaviorHeader.Split(';'), "tether=1") >= 0;
 
+        /// <summary>繁中服分支（2026-12-26）：絕伊甸 P4 無盡頓悟檢查雙王血量差。用法同 <see cref="LightTetherRange"/>：改版前的紀錄沒有這個判定。</summary>
+        internal bool MornAfahHpCheck { get; set; } = true;
+
+        /// <summary>繁中服分支（2026-12-26）：behavior 標頭有 morn=1 才算開啟；舊紀錄沒有這一項。</summary>
+        internal static bool ParseMornAfahHpCheck(string behaviorHeader)
+            => behaviorHeader != null && Array.IndexOf(behaviorHeader.Split(';'), "morn=1") >= 0;
+
         internal SimActorBehaviorOptions Copy()
         {
             if (double.IsNaN(IdleRadius) || double.IsInfinity(IdleRadius) || IdleRadius < 0 || IdleRadius > 3)

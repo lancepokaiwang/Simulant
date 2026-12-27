@@ -765,6 +765,9 @@ namespace Simulant.Content.U7a.Presets
             return true;
         }
 
+        /// <summary>繁中服分支（2026-12-26）：無盡頓悟打誰，由「P4 完整」指定（希瓦的一仇）；單獨練習時照原作者固定打 MT。</summary>
+        internal Func<int> MornAfahTarget { get; set; }
+
         private void PlayStackHit(ActionId action, int target, PartySnapshot snapshot)
         {
             var hits = snapshot.InArea(ActionArea.FromAction(action), snapshot.Get(target).Position);
@@ -1173,7 +1176,7 @@ namespace Simulant.Content.U7a.Presets
                 MoveAll(_ => MornAfah, mornAfahAt + (75.8 - 71.418), mornAfahAt + (79 - 71.418));
             }, "無盡頓悟雙讀條與八人集合");
 
-            timeline.At(mornAfahAt + (78.318 - 71.418), () => PlayStackHit(ActionId.无尽顿悟_光结算, 0, PartySnapshot.Capture(Scene.Party)), "無盡頓悟演出");
+            timeline.At(mornAfahAt + (78.318 - 71.418), () => PlayStackHit(ActionId.无尽顿悟_光结算, MornAfahTarget?.Invoke() ?? 0, PartySnapshot.Capture(Scene.Party)), "無盡頓悟演出");
 
             timeline.At(81, () =>
             {

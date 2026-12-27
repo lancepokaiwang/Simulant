@@ -26,11 +26,20 @@ namespace Simulant.Tests
         public void Reads_light_tether_flag(string header, bool expected)
             => Assert.Equal(expected, SimActorBehaviorOptions.ParseLightTether(header));
 
+        [Theory]
+        [InlineData("uptime=1;tether=1", false)] // 加入血量差檢查以前的紀錄
+        [InlineData("uptime=1;tether=1;morn=1", true)]
+        [InlineData("morn=0", false)]
+        [InlineData(null, false)]
+        public void Reads_morn_afah_flag(string header, bool expected)
+            => Assert.Equal(expected, SimActorBehaviorOptions.ParseMornAfahHpCheck(header));
+
         [Fact]
         public void Live_default_is_on()
         {
             Assert.True(new SimActorBehaviorOptions().UptimePositioning);
             Assert.True(new SimActorBehaviorOptions().LightTetherRange);
+            Assert.True(new SimActorBehaviorOptions().MornAfahHpCheck);
         }
 
         /// <summary>設定檔用 XmlSerializer：旗標不寫入，讀回既有設定仍是開啟。</summary>

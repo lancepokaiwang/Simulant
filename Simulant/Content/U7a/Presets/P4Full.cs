@@ -55,7 +55,7 @@ namespace Simulant.Content.U7a.Presets
             "· 天光輪迴：每個人腳下出現圓圈，之後連續傷害 10 次。從場中看向希瓦，隊伍站右邊的標點、MT 站左邊的標點，圓圈出現後離開。只判定你自己有沒有站在圓圈裡。\n" +
             "· 第一次死亡輪迴：MT、ST 各帶四人分攤 4 次（MT 組在西、ST 組在東）；無盡頓悟：全員在場中分攤。\n" +
             "· 賦形、忘卻的此岸：只有讀條與演出。不計算血量時照實戰紀錄在 165.7 秒打倒兩位首領；勾選依輸出扣血時沒打倒就會讀狂暴（記憶終結＋絕對零度），讀完全員陣亡。\n" +
-            "無盡頓悟在實戰中會檢查兩位首領的血量差，這裡沒有模擬。\n" +
+            "· 無盡頓悟的血量差（只在勾選依輸出扣血時檢查）：讀條結束時兩位首領的血量相差超過 5%，這次分攤就變成致命傷害，被打到的人全部陣亡；開始讀條時差太多，兩位首領之間會出現連線。\n" +
             "· 冰巫女只在紀錄裡被拉動過的三個時段（約 11.6～14.8 秒、22.8～25.3 秒、63.3～64.4 秒）會被你拉動，其他時間不移動；模擬坦克拿一仇時只在第二個時段拖她；暗之巫女不會被拉動。\n\n" +
             "各段的時間取自公開的時間軸；段落之間走位的時機是自訂的。";
 
@@ -125,7 +125,6 @@ namespace Simulant.Content.U7a.Presets
         private readonly List<Vector2> _puddles = new List<Vector2>();
         // 依輸出扣血：兩位首領都要打倒。四場紀錄都在 165.6 秒左右轉場（首領在 160 秒前後就已經歸零），
         // 所以在這之前打倒仍照 165.66 秒結束；來不及的話在狂暴讀條中打倒就立刻結束，讀完還沒打倒就全滅。
-        // 無盡頓悟的血量差檢查沒有模擬（門檻沒有資料）。
         private BossHealth _shivaHealth, _oracleHealth;
         private bool _ended;
         private double? _endedAt;
@@ -381,7 +380,16 @@ namespace Simulant.Content.U7a.Presets
                 JumpShiva(Center + new Vector2(0, 5), 0);
                 JumpBoss(Scene.Oracle, (uint)ActionId.跳跃_暗, Center, πf);
             }, "首領換位");
+            _crystallize.MornAfahTarget = MornAfahTarget;
             _crystallize.EmbedInto(timeline, this, CrystallizeAt);
+            // 繁中服分支（2026-12-26）：第二次無盡頓悟的分攤由時間結晶演出，這裡只補血量差的檢查；排在嵌入之後，同一刻先演出再判定。
+            AddMornAfahHpCheck(timeline, MornAfahCastAt);
+            AddMornAfahHpCheck(timeline, CrystallizeAt + P4Schedule.CrystalMornAfahCastAt);
+            timeline.At(CrystallizeAt + P4Schedule.CrystalMornAfahCastAt + P4Schedule.MornAfahHitDelay + 0.05, () =>
+            {
+                if (_mornAfahLethal)
+                    KillByMornAfah(playEffect: false);
+            }, "第二次無盡頓悟：血量差結算");
             // 繁中服分支（2026-12-15）：第四次忘卻的此岸（原本兩個預設都沒有，見 P4Schedule.FourthEdgeCastAt）。
             // 讀條與結算都只在勾選首領傷害時出現：沒勾選時行為和原本相同（控制者裁定；08 的時間軸對照不含忘卻的此岸）。
             // 繁中服分支（2026-12-15）：節點只在勾選時才排（選項在建立時間軸前就定了），沒勾選時日誌不多出這些節點。
@@ -624,10 +632,93 @@ namespace Simulant.Content.U7a.Presets
                 Scene.Run(mechanics);
         }
 
+        /// <summary>無盡頓悟打希瓦的一仇〔攻略、BossMod〕（繁中服分支，2026-12-26；原本固定打 MT）。沒有存活的人時傳回 0。</summary>
+        private int MornAfahTarget()
+        {
+            var top = Scene.Shiva.GetPartyEnmityOrder().FirstOrDefault(actor => actor.IsActive && actor.Entity.Hp != 0);
+            return Enumerable.Range(0, Scene.Party.Count).Where(slot => top == null ? IsAlive(slot) : ReferenceEquals(Scene.Party[slot], top))
+                .DefaultIfEmpty(0).First();
+        }
+
+        private bool _mornAfahLethal;
+        private double _mornAfahShiva, _mornAfahOracle;
+
+        /// <summary>
+        /// 無盡頓悟的血量差檢查（繁中服分支，2026-12-26，使用者要求；門檻與依據見 P4Schedule）。
+        /// 只在依輸出扣血時有意義：不扣血時血量照紀錄播放。改版前錄的重播沒有這個檢查。
+        /// </summary>
+        private void AddMornAfahHpCheck(SimTimeline timeline, double castAt)
+        {
+            if (!DamageActive)
+                return;
+            timeline.At(castAt + P4Schedule.MornAfahTetherDelay, () =>
+            {
+                _mornAfahLethal = false;
+                if (!ReadMornAfahHp())
+                    return;
+                var tether = P4Schedule.MornAfahTether(_mornAfahShiva, _mornAfahOracle);
+                if (tether == 0)
+                    return;
+                Scene.Shiva.TetherTo(Scene.Oracle, tether);
+                DamageMessage($"【無盡頓悟】{MornAfahGap()}，讀條結束前要壓到 {P4Schedule.MornAfahHpLimit:0}% 以內。", echo: true);
+            }, "無盡頓悟：血量差連線");
+            timeline.At(castAt + P4Schedule.MornAfahJudgeDelay,
+                () => _mornAfahLethal = ReadMornAfahHp() && P4Schedule.MornAfahFails(_mornAfahShiva, _mornAfahOracle),
+                "無盡頓悟：讀條結束，檢查血量差");
+            // 〔推論〕連線何時消失沒有紀錄，取分攤之後。
+            timeline.At(castAt + P4Schedule.MornAfahHitDelay + 0.5, () =>
+            {
+                if (Scene.Shiva.IsActive)
+                    Scene.Shiva.CancelTether();
+            }, "無盡頓悟：連線消失");
+        }
+
+        private bool ReadMornAfahHp()
+        {
+            if (!Scene.EntityManager.PlayerBehavior.MornAfahHpCheck || _shivaHealth == null || _oracleHealth == null || !_shivaHealth.Running || !_oracleHealth.Running)
+                return false;
+            _mornAfahShiva = _shivaHealth.Percent;
+            _mornAfahOracle = _oracleHealth.Percent;
+            return true;
+        }
+
+        private string MornAfahGap() => FormattableString.Invariant(
+            $"希瓦 {_mornAfahShiva:0.0}%、暗之巫女 {_mornAfahOracle:0.0}%，相差 {Math.Abs(_mornAfahShiva - _mornAfahOracle):0.0}%");
+
+        /// <summary>
+        /// 血量差太多的無盡頓悟：範圍內的人全部陣亡，無敵也擋不住〔攻略〕。〔記錄檔〕兩次都是 9999999 傷害。
+        /// 只打範圍內的人，所以一仇的坦克離開人群單吃，其他人可以活下來〔攻略〕。
+        /// </summary>
+        private void KillByMornAfah(bool playEffect)
+        {
+            _mornAfahLethal = false;
+            var target = MornAfahTarget();
+            if (!IsAlive(target))
+                return;
+            const string mechanic = "無盡頓悟";
+            var snapshot = PartySnapshot.Capture(Scene.Party);
+            var hit = snapshot.InArea(ActionArea.FromAction(ActionId.无尽顿悟_光结算), snapshot.Get(target).Position)
+                .Where(member => IsAlive(member.Slot)).ToArray();
+            if (playEffect)
+                Scene.TargetEffect(ActionId.无尽顿悟_光结算, target, hit.Select(member => member.Actor));
+            var slots = hit.Select(member => member.Slot).ToArray();
+            var reason = $"{MornAfahGap()}，超過 {P4Schedule.MornAfahHpLimit:0}%，分攤變成致命傷害。";
+            Report(MechanicError.Rule(mechanic, slots, reason));
+            // 關閉「失誤致死」時照原作者的行為：致命失誤直接中斷模擬。
+            if (!DeathOnFailure)
+                throw new SimMechanicFailedException(mechanic, reason, alreadyReported: true);
+            Kill(slots);
+        }
+
         private void ResolveMornAfah()
         {
+            if (_mornAfahLethal)
+            {
+                KillByMornAfah(playEffect: true);
+                return;
+            }
             var alive = Enumerable.Range(0, 8).Where(IsAlive).ToArray();
-            var target = alive.Contains(0) ? 0 : alive.FirstOrDefault();
+            var target = MornAfahTarget();
             if (alive.Length != 0)
                 // 繁中服分支（2026-12-15）：首領傷害的出招首領是冰巫女〔FF Logs〕。
                 Scene.Run(Stack("無盡頓悟", target, alive.Length, alive, ActionId.无尽顿悟_光结算, Scene.Shiva));

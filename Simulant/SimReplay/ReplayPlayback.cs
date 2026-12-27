@@ -268,6 +268,7 @@ namespace Simulant.SimReplay
             // 繁中服分支（2026-12-23）：要在空標頭返回之前設定，沒有標頭的舊紀錄也沿用舊規則。
             options.UptimePositioning = SimActorBehaviorOptions.ParseUptime(text);
             options.LightTetherRange = SimActorBehaviorOptions.ParseLightTether(text);
+            options.MornAfahHpCheck = SimActorBehaviorOptions.ParseMornAfahHpCheck(text);
             if (string.IsNullOrEmpty(text))
                 return options;
 

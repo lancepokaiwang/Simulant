@@ -119,6 +119,30 @@ namespace Simulant.Tests
             Assert.Equal(expected, P4Schedule.EnrageCastStarts(ended, damageActive, bothZeroed));
         }
 
+        [Theory]
+        // 〔記錄檔〕開始讀條時的血量（希瓦、暗之巫女）與有沒有連線、哪一種。
+        [InlineData(32.75, 38.10, 1u)]
+        [InlineData(35.98, 49.82, 1u)]
+        [InlineData(16.87, 7.70, 2u)]
+        [InlineData(9.26, 3.07, 2u)]
+        [InlineData(20.62, 16.91, 0u)]
+        [InlineData(29.46, 31.69, 0u)]
+        // 剛好 5% 不算超過；都打倒時不連線。
+        [InlineData(20, 15, 0u)]
+        [InlineData(0, 0, 0u)]
+        public void Morn_afah_tethers_the_bosses_when_hp_differs_too_much(double shiva, double oracle, uint tether)
+        {
+            Assert.Equal(tether, P4Schedule.MornAfahTether(shiva, oracle));
+            Assert.Equal(tether != 0, P4Schedule.MornAfahFails(shiva, oracle));
+        }
+
+        [Fact]
+        public void Morn_afah_is_judged_after_the_tether_and_before_the_hit()
+        {
+            Assert.True(P4Schedule.MornAfahTetherDelay < P4Schedule.MornAfahJudgeDelay);
+            Assert.True(P4Schedule.MornAfahJudgeDelay < P4Schedule.MornAfahHitDelay);
+        }
+
         [Fact]
         public void Auto_attacks_are_in_order()
         {
