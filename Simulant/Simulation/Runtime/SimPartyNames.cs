@@ -115,7 +115,17 @@ namespace Simulant.Simulation.Runtime
 
             var language = Simulant.Game.Data.GameDataService.Instance?.Language;
             var traditional = language == Lumina.Data.Language.TraditionalChinese || language == Lumina.Data.Language.ChineseTraditional;
-            return roles[partyIndex - 1] + (traditional ? JobsTraditional : Jobs)[(byte)job];
+            if (traditional)
+                return roles[partyIndex - 1] + JobsTraditional[(byte)job];
+
+            // 繁中服分支（2026-12-27，使用者回報國際服上隊員名字缺字）：國際服的字型沒有大部分簡體字，
+            // 繁體簡稱只缺「鍊、黑、絕」三個字，改用字型裡有的日文字形。只有讀簡體中文資料時才用簡體簡稱。
+            var international = language == Lumina.Data.Language.Japanese || language == Lumina.Data.Language.English
+                || language == Lumina.Data.Language.German || language == Lumina.Data.Language.French;
+            var name = international
+                ? JobsTraditional[(byte)job].Replace('鍊', '錬').Replace('黑', '黒').Replace('絕', '絶')
+                : Jobs[(byte)job];
+            return roles[partyIndex - 1] + name;
         }
     }
 }

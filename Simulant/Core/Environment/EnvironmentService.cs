@@ -269,6 +269,19 @@ namespace Simulant.Core.Environment
                 BGMSystem.SetBGM(songId, eventScene);
         }
 
+        /// <summary>繁中服分支：把遊戲目前的音樂狀態寫進日誌；讀取失敗不影響模擬。</summary>
+        internal void LogBgmState(string when)
+        {
+            try
+            {
+                _host.LogVerbose($"[音樂] {when}：{BGMSystem.DescribeScenes()}");
+            }
+            catch (Exception error)
+            {
+                _host.LogVerbose($"[音樂] {when}：讀取失敗（{error.Message}）");
+            }
+        }
+
         internal void FadeScreen(bool toBlack, uint frames)
             => Framework.Instance.UIModule.FadeMiddle(toBlack, frames);
     }

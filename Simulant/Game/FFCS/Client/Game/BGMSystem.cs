@@ -37,5 +37,34 @@ namespace Simulant.Game.FFCS.Client.Game
 
         public void ResetBGM(uint sceneId)
             => ResetBGMFuncPtr.Call(Ptr, sceneId);
+
+        /// <summary>
+        /// 繁中服分支（2026-12-27，查國際服沒有音樂）：列出有內容的音樂槽，只供日誌診斷，不寫入遊戲。
+        /// 槽位數 +0x08、槽位陣列 +0xC0、每槽 0x60、指定的音樂 +0x0C 取自 7.58 執行檔的 SetBGM 機器碼；
+        /// +0x0E（實際的音樂）是〔推論〕，所以日誌同時留下原始位元組。
+        /// </summary>
+        internal static string DescribeScenes()
+        {
+            var instance = InstancePtr.ReadPtr();
+            if (instance == IntPtr.Zero)
+                return "音樂系統尚未建立";
+
+            var count = Math.Min(BitConverter.ToInt32(instance.ReadBytes(4, 0x08), 0), 16);
+            var scenes = instance.ReadPtr(0xC0);
+            if (count <= 0 || scenes == IntPtr.Zero)
+                return $"沒有音樂槽（數量 {count}）";
+
+            var text = new global::System.Text.StringBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                var bytes = scenes.ReadBytes(0x20, i * 0x60);
+                var requested = BitConverter.ToUInt16(bytes, 0x0C);
+                var actual = BitConverter.ToUInt16(bytes, 0x0E);
+                if (requested != 0 || actual != 0)
+                    text.Append($"[槽 {i}：指定 {requested}、實際 {actual}、{BitConverter.ToString(bytes)}] ");
+            }
+
+            return text.Length == 0 ? "所有音樂槽都是空的" : text.ToString().TrimEnd();
+        }
     }
 }

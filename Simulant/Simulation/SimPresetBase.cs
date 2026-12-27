@@ -1478,6 +1478,7 @@ namespace Simulant.Simulation
         internal sealed override void Prepare(SimEntityManager entities)
         {
             _host.LogSim($"正在開始模擬：{_preset.Name}（{_preset.Phase.Name}）");
+            _host.EnvironmentService.LogBgmState("開始模擬");
             Scene = CreateScene(entities);
             // 繁中服分支（模擬重播）：重播時選項照紀錄，不讀、也不改動介面上的選項。
             if (IsReplay)

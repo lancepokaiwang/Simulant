@@ -155,6 +155,7 @@ namespace Simulant.Core.Zone
 
                 CheckCurrent(token);
                 _host.LogVerbose(FormattableString.Invariant($"[場地初始化] 區域 {territoryId}，{clock.Elapsed.TotalSeconds:F3} 秒：階段「{phaseData.Name}」已就緒。"));
+                _host.EnvironmentService.LogBgmState("階段就緒");
             });
         }
     }
