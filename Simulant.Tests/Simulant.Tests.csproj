@@ -27,6 +27,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\Simulant\Content\M9S\M9SPrototypeData.cs" Link="Linked\M9SPrototypeData.cs" />
+		<Compile Include="..\Simulant\Content\M10S\M10SPrototypeData.cs" Link="Linked\M10SPrototypeData.cs" />
+		<Compile Include="..\Simulant\Content\M12S\M12SPrototypeData.cs" Link="Linked\M12SPrototypeData.cs" />
 		<Compile Include="..\Simulant\ACT\ACTCombatStart.cs" Link="Linked\ACTCombatStart.cs" />
 		<Compile Include="..\Simulant\Core\PluginLog.cs" Link="Linked\PluginLog.cs" />
 		<Compile Include="..\Simulant\Core\Environment\SoundEffectAvfx.cs" Link="Linked\SoundEffectAvfx.cs" />
