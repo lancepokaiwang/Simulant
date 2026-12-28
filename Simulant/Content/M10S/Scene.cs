@@ -39,19 +39,28 @@ namespace Simulant.Content.M10S
             Blue = SpawnEnemy(DeepBlue, new Vector2(107, 100), πf);
         }
 
-        internal const uint RedNameId = 14370;
+        internal SimActor Swell { get; private set; }
+        internal const uint RedNameId = 14370, BlueNameId = 14369;
         /// <summary>火紅。血量取自〔FF Logs〕。</summary>
-        internal void SpawnRed(Action<SimActor> ready)
+        internal void SpawnRed(Action<SimActor> ready) => Spawn(19287, RedNameId, 59491502, true, actor => { Red = actor; ready(actor); });
+
+        /// <summary>深藍。血量取自〔FF Logs〕，和火紅相同。上場之前不能選中。</summary>
+        internal void SpawnBlue(Action<SimActor> ready) => Spawn(19288, BlueNameId, 59491502, false, actor => { Blue = actor; ready(actor); });
+
+        /// <summary>大浪：深藍用連線標出浪從哪一側來〔BossMod〕〔cactbot〕。</summary>
+        internal void SpawnSwell(Action<SimActor> ready) => Spawn(19290, BlueNameId, 44, false, actor => { Swell = actor; ready(actor); });
+
+        private void Spawn(uint baseId, uint nameId, uint hp, bool active, Action<SimActor> ready)
             => EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
             {
-                BNpcBaseId = 19287,
-                BNpcNameId = RedNameId,
-                MaxHp = 59491502,
+                BNpcBaseId = baseId,
+                BNpcNameId = nameId,
+                MaxHp = hp,
                 Level = 100,
                 Pos = new Vector3(Center, 0),
                 Heading = πf,
-                Targetable = true,
-                EnemyListVisibility = true
+                Targetable = active,
+                EnemyListVisibility = active
             }, ready);
 
         internal static bool Contains(Vector2 position, float margin = 0)

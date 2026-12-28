@@ -198,28 +198,30 @@ namespace Simulant.Content.HeavyweightShared
             Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
         }
 
-        /// <summary>還活著的隊員，照仇恨高低排列。</summary>
-        protected int[] EnmityOrder()
-            => Boss.GetPartyEnmityOrder().Select(actor => Scene.Party.IndexOf(actor)).Where(IsAlive).ToArray();
+        /// <summary>還活著的隊員，照仇恨高低排列。有兩隻首領時用 <paramref name="boss"/> 指定是哪一隻。</summary>
+        protected int[] EnmityOrder(SimActor boss = null)
+            => (boss ?? Boss).GetPartyEnmityOrder().Select(actor => Scene.Party.IndexOf(actor)).Where(IsAlive).ToArray();
 
-        protected void AutoAttack(uint action)
+        protected void AutoAttack(uint action, SimActor boss = null)
         {
             if (Finished)
                 return;
-            var order = EnmityOrder();
+            boss = boss ?? Boss;
+            var order = EnmityOrder(boss);
             if (order.Length == 0)
                 return;
             var target = Scene.Party[order[0]];
-            Boss.ExecuteActionEffect(action, target, null, null, 1, 0.1f);
+            boss.ExecuteActionEffect(action, target, null, null, 1, 0.1f);
             // 普攻走的是另一條出招路徑，不會觸發 ActionResolved。
-            Root.OnActionResolved(Boss, action, new[] { target });
+            Root.OnActionResolved(boss, action, new[] { target });
         }
 
         /// <summary>把首領固定在指定位置與面向，不再跟著仇恨轉向。</summary>
-        protected void PlaceBoss(Vector2 position, double heading)
+        protected void PlaceBoss(Vector2 position, double heading, SimActor boss = null)
         {
-            Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
-            Teleport(Boss, position, heading);
+            boss = boss ?? Boss;
+            boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            Teleport(boss, position, heading);
         }
 
         // ── 技能演出與判定 ──

@@ -29,6 +29,9 @@ namespace Simulant.Content.M10S.Data
         /// </summary>
         internal static readonly int[][] ObservedLanes = { new[] { -15, 15 }, new[] { -15, 0 }, new[] { -15, 0, 15 } };
 
+        /// <summary>兩次狂浪騰空的內容。</summary>
+        internal InsaneAirData.Pattern InsaneAir1, InsaneAir2;
+
         internal static M10SBranches Roll(Random random)
         {
             var result = new M10SBranches();
@@ -39,13 +42,15 @@ namespace Simulant.Content.M10S.Data
             }
             for (var i = 0; i < 3; i++)
             {
-                // 前兩次是東西向，場地分割時是南北向。
+                // 推進的方向：前兩次往南或往北，場地分割時往東或往西〔FF Logs〕（由隊員被推動的方向確認）。
                 var forward = random.Next(2) == 0;
-                result.Waves[i] = i < 2 ? (forward ? WaveDirection.East : WaveDirection.West) : forward ? WaveDirection.South : WaveDirection.North;
+                result.Waves[i] = i < 2 ? (forward ? WaveDirection.South : WaveDirection.North) : forward ? WaveDirection.East : WaveDirection.West;
                 result.Lanes[i] = ObservedLanes[i][random.Next(ObservedLanes[i].Length)];
             }
             result.SnakingNearest = random.Next(2) == 0;
             result.SnakingSwapped = random.Next(2) == 0;
+            result.InsaneAir1 = InsaneAirData.First[random.Next(InsaneAirData.First.Length)];
+            result.InsaneAir2 = InsaneAirData.Second[random.Next(InsaneAirData.Second.Length)];
             return result;
         }
     }

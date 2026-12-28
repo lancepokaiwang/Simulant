@@ -17,7 +17,7 @@ namespace Simulant.Content.M10S.Presets
     /// 繁中服分支：第二層（火紅與深藍）各預設共用的場地、臺詞與地上的火。
     /// 時間取自〔FF Logs〕，技能編號與範圍取自〔BossMod〕，站位照〔攻略〕MMW。
     /// </summary>
-    internal abstract class M10SPreset : HeavyweightPreset<Scene>
+    internal abstract partial class M10SPreset : HeavyweightPreset<Scene>
     {
         protected const string SourceNote = "時間取自國際服擊殺紀錄，技能範圍取自 BossMod，站位照 MMW 攻略。只有國際服（或繁中服更新 7.4 之後）能執行。";
 
@@ -44,7 +44,7 @@ namespace Simulant.Content.M10S.Presets
         {
             // 沒事做的隊友會自己走動，不要走進火裡。
             Scene.EntityManager.IdleAreaFilter = position => InArena(position, 1.2f) && !NearFire(position);
-            ScheduleAtOrNow(-3, SetOpeningEnmity, "準備首領");
+            ScheduleAtOrNow(-3, () => EnterSection(Section), "準備首領");
             Poll(FireInterval, CheckFire, "地上的火");
         }
 
@@ -61,10 +61,10 @@ namespace Simulant.Content.M10S.Presets
         }
 
         /// <summary>首領讀條。首領倒下後、清場前的幾秒不再出招。</summary>
-        protected void BossCast(uint action, SimActor target = null)
+        protected void BossCast(uint action, SimActor target = null, SimActor boss = null)
         {
             if (!Finished)
-                Boss.Cast(new ActionDef(action), target);
+                (boss ?? Boss).Cast(new ActionDef(action), target);
         }
 
         // 解說員 Metem，不在場上，只用名稱編號。
@@ -78,7 +78,7 @@ namespace Simulant.Content.M10S.Presets
             if (commentator)
                 ShowDialogue(row, Commentator);
             else
-                ShowDialogue(row, Boss);
+                ShowDialogue(row, BlueRows.Contains(row) ? Blue : Red);
         }
 
         // ── 地上的火 ──

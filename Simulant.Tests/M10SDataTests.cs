@@ -57,7 +57,7 @@ namespace Simulant.Tests
             for (var i = 0; i < 4; i++)
                 Assert.Equal(2, rolls.Select(roll => roll.DoubleDip[i]).Distinct().Count());
             Assert.All(rolls, roll => Assert.False(roll.Spread[3]));
-            Assert.All(rolls, roll => Assert.True(roll.Waves[0] <= WaveDirection.West && roll.Waves[2] >= WaveDirection.South));
+            Assert.All(rolls, roll => Assert.True(roll.Waves[0] >= WaveDirection.South && roll.Waves[2] <= WaveDirection.West));
         }
 
         [Theory]
@@ -197,6 +197,118 @@ namespace Simulant.Tests
             Assert.True(Gap(second, RedHotData.BossGoal) < 1, $"停在 {second}");
             // 坦克回到角落時不會再把火紅拉走。
             Assert.True(Gap(second, RedHotData.Pocket) < RedHotData.BossStop - 0.5);
+        }
+
+        [Fact]
+        public void Everyone_avoids_the_lane_and_lands_ready_for_the_splash()
+        {
+            foreach (WaveDirection wave in Enum.GetValues(typeof(WaveDirection)))
+                foreach (var lane in new[] { -15, 0, 15 })
+                    foreach (var spread in new[] { true, false })
+                    {
+                        var stand = Enumerable.Range(0, 8).Select(slot => WaveData.Stand(slot, wave, lane, spread)).ToArray();
+                        var land = stand.Select(position => position + WaveData.Push(wave) * WaveData.Knockback).ToArray();
+                        for (var a = 0; a < 8; a++)
+                        {
+                            Assert.True(Scene(stand[a], 1) && Scene(land[a], 1), $"{wave} {lane} {spread}：{a} 出場");
+                            Assert.False(WaveData.InLane(stand[a], wave, lane), $"{wave} {lane} {spread}：{a} 在深藍那一道");
+                            for (var b = 0; b < a; b++)
+                            {
+                                var gap = Gap(land[a], land[b]);
+                                if (spread)
+                                    Assert.True(gap > WaveData.SplashRadius + 1, $"{wave} {lane}：{a}、{b} 只隔 {gap}");
+                                else if (a % 2 != b % 2)
+                                    Assert.True(gap > WaveData.SlabRadius + 1);
+                                else
+                                    Assert.True(gap < 1);
+                            }
+                        }
+                    }
+        }
+
+        [Fact]
+        public void The_main_tank_group_stands_on_the_left_when_facing_the_wave()
+        {
+            // 浪從北邊來（往南推），面向北時左邊是西。
+            Assert.True(WaveData.Stand(0, WaveDirection.South, 0, false).X < 100);
+            Assert.True(WaveData.Stand(0, WaveDirection.North, 0, false).X > 100);
+            Assert.True(WaveData.Stand(0, WaveDirection.West, 0, false).Y < 100); // 往西推，浪從東邊來；面向東時左邊是北
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Spin_spots_are_hit_once_and_dodge_the_second_volley(bool twice)
+        {
+            var boss = WaveData.BlueReturn;
+            var spots = Enumerable.Range(0, 8).Select(slot => WaveData.Clock(boss, Math.PI, slot)).ToArray();
+            var headings = spots.Select(spot => Math.Atan2(spot.X - boss.X, spot.Y - boss.Y)).ToArray();
+            foreach (var spot in spots)
+                Assert.Equal(1, headings.Count(heading => WaveData.InCone(spot, boss, heading, WaveData.SpinDegrees)));
+            var second = twice ? headings : headings.SelectMany(value => new[] { value - Math.PI / 8, value + Math.PI / 8 }).ToArray();
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var stay = WaveData.Clock(boss, Math.PI, slot, turn: twice ? WaveData.SpinStep : 0);
+                Assert.True(Scene(stay, 0.5f));
+                Assert.DoesNotContain(second, heading => WaveData.InCone(stay, boss, heading, twice ? WaveData.SpinDegrees : WaveData.ReverseDegrees));
+                Assert.True(Gap(stay, spots[slot]) / 6 < 1.6);
+            }
+        }
+
+        /// <summary>照站位走完四次標記：只有該打到的人被打到，站的位置與走過去的路都沒有火。</summary>
+        [Fact]
+        public void Every_board_pattern_can_be_solved_without_standing_in_fire()
+        {
+            foreach (var pattern in InsaneAirData.First.Concat(InsaneAirData.Second))
+            {
+                var fires = new System.Collections.Generic.List<Func<System.Numerics.Vector2, bool>>();
+                var label = string.Join("", pattern.Blue) + "/" + string.Join("", pattern.Red) + pattern.RedCentered;
+                for (var round = 0; round < 4; round++)
+                {
+                    var stands = new System.Numerics.Vector2[8];
+                    foreach (var red in new[] { true, false })
+                        for (var rank = 0; rank < 4; rank++)
+                            stands[rank * 2 + (red ? 0 : 1)] = InsaneAirData.Stand(red, round, pattern.RedCentered == red, (red ? pattern.Red : pattern.Blue)[round], rank);
+                    for (var i = 0; i < 8; i++)
+                    {
+                        Assert.True(Scene(stands[i], 0.6f), $"{label} 第 {round + 1} 次 {i} 出場");
+                        Assert.False(fires.Any(fire => fire(stands[i])), $"{label} 第 {round + 1} 次 {i} 站在火上 {stands[i]}");
+                        if (round == 0)
+                            continue;
+                        var isRed = i % 2 == 0;
+                        var from = InsaneAirData.StepBack(isRed, round - 1, pattern.RedCentered == isRed);
+                        for (var step = 0; step <= 30; step++)
+                            Assert.False(fires.Any(fire => fire(System.Numerics.Vector2.Lerp(from, stands[i], step / 30f))), $"{label} 第 {round + 1} 次 {i} 走過火");
+                        Assert.True(Gap(from, stands[i]) / 6 < 3.5, $"{label} 第 {round + 1} 次 {i} 太遠");
+                    }
+                    foreach (var red in new[] { true, false })
+                    {
+                        var mechanic = (red ? pattern.Red : pattern.Blue)[round];
+                        var marker = InsaneAirData.Marker(red, round, pattern.RedCentered == red);
+                        var near = Enumerable.Range(0, 8).OrderBy(i => Gap(stands[i], marker)).ToArray();
+                        var own = red ? 0 : 1;
+                        if (mechanic == BoardMechanic.Buster)
+                        {
+                            Assert.Equal(own, near[0]);
+                            Assert.All(Enumerable.Range(0, 8).Where(i => i != own), i => Assert.True(Gap(stands[i], stands[own]) > 6.8, $"{label} 第 {round + 1} 次 {i} 會吃到死刑"));
+                            if (red)
+                            {
+                                var center = stands[own];
+                                fires.Add(position => Gap(position, center) <= 6);
+                            }
+                            continue;
+                        }
+                        var baiters = near.Take(mechanic == BoardMechanic.Spread ? 4 : 1).ToArray();
+                        Assert.All(baiters, i => Assert.Equal(own, i % 2));
+                        var headings = InsaneAirData.Baited(marker, baiters.Select(i => stands[i]));
+                        for (var i = 0; i < 8; i++)
+                            Assert.True(headings.Count(heading => WaveData.InCone(stands[i], marker, heading, 45)) == (i % 2 == own ? 1 : 0), $"{label} 第 {round + 1} 次 {i} 被打到的次數不對");
+                        if (red)
+                            foreach (var heading in headings)
+                                fires.Add(position => InsaneAirData.OnConeFire(position, marker, heading) && Gap(position, marker) > 0.5);
+                    }
+                }
+            }
         }
     }
 }

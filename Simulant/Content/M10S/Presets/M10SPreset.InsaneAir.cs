@@ -1,0 +1,142 @@
+using Simulant.Content.HeavyweightShared;
+using Simulant.Content.M10S.Data;
+using Simulant.Simulation;
+using Simulant.Simulation.Checks;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.M10S.Presets
+{
+    /// <summary>繁中服分支：狂浪騰空（滑板標記），兩次共用。</summary>
+    internal abstract partial class M10SPreset
+    {
+        private const uint ConeFire = 0x1EBFCE, BusterFire = 0x1EBF32;
+        private const double ConeFireDelay = 2.1;
+
+        /// <summary>這一段裡兩隻首領的普攻。</summary>
+        protected void AddLateAutos(SimTimeline timeline)
+        {
+            double from = M10SSchedule.StartOf(Section), to = M10SSchedule.EndOf(Section);
+            foreach (var at in M10SSchedule.LateRedAutos.Where(at => at >= from && at < to))
+                timeline.At(T(at), () => AutoAttack(48639), "火紅普攻");
+            foreach (var at in M10SSchedule.LateBlueAutos.Where(at => at >= from && at < to))
+                timeline.At(T(at), () => AutoAttack(48640, Blue), "深藍普攻");
+        }
+
+        /// <summary>
+        /// 第 round 次標記。redGroup 與 blueGroup 是這一次由誰處理（依坦克、補師、遠程、近戰排），
+        /// resolved 在判定後收到每種顏色打到的人。
+        /// </summary>
+        protected void AddBoardRound(SimTimeline timeline, InsaneAirData.Pattern pattern, int round, double cast, double hit, double jumpAfter,
+            uint redCast, uint blueCast, int[] redGroup, int[] blueGroup, double nextHit, Action<bool, int[]> resolved = null)
+        {
+            foreach (var red in new[] { true, false })
+            {
+                var isRed = red;
+                var centered = pattern.RedCentered == isRed;
+                var mechanic = (isRed ? pattern.Red : pattern.Blue)[round];
+                var marker = InsaneAirData.Marker(isRed, round, centered);
+                var group = isRed ? redGroup : blueGroup;
+                byte index = InsaneAirData.MarkerIndex(marker);
+                var state = InsaneAirData.MarkerState(isRed, mechanic);
+                var label = isRed ? "火紅" : "深藍";
+                // 標記出現的時間〔BossMod〕：第一次在判定前約 9.9 秒，之後約 11.6 秒。
+                timeline.At(hit - (round == 0 ? 9.9 : 11.6), () => PlayMapEffect(index, state), label + "滑板標記");
+                timeline.At(cast, () => BossCast(isRed ? redCast : blueCast, boss: isRed ? Red : Blue), label + "狂浪騰空讀條");
+                timeline.At(cast + jumpAfter, () =>
+                {
+                    if (Finished)
+                        return;
+                    var boss = isRed ? Red : Blue;
+                    boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+                    boss.MoveTo(marker, 30);
+                }, label + "滑到標記");
+                timeline.At(hit, () =>
+                {
+                    PlayMapEffect(index, 0x00080004);
+                    ResolveBoard(isRed, mechanic, marker, resolved);
+                }, label + "狂浪騰空判定");
+                for (var i = 0; i < group.Length; i++)
+                {
+                    int rank = i, slot = group[i];
+                    // 前一次判定後先退到標記內側（見下面），再走到這一次的位置。
+                    var from = round == 0 ? hit - 8 : hit - 5.8;
+                    timeline.At(from, () => Move(slot, Spot(InsaneAirData.Stand(isRed, round, centered, mechanic, rank), mechanic == BoardMechanic.Spread ? 0.15f : 0.3f),
+                        (hit - 3.2, hit - 1.3), hit + 0.1), $"{label}第 {round + 1} 次站位");
+                }
+                timeline.At(hit + 0.15, () =>
+                {
+                    foreach (var slot in group.Where(IsAlive))
+                        Move(slot, Spot(InsaneAirData.StepBack(isRed, round, centered), 0.4f), (hit + 0.8, hit + 1.5), Math.Min(hit + 2, nextHit), urgent: true);
+                }, label + "退回標記內側");
+            }
+        }
+
+        private void PlayMapEffect(byte index, uint state) => Scene.PlayMapEffect(index, (ushort)(state >> 16), (ushort)(state & 0xFFFF));
+
+        private void ResolveBoard(bool red, BoardMechanic mechanic, Vector2 marker, Action<bool, int[]> resolved)
+        {
+            if (Finished)
+                return;
+            var near = AliveSlots.OrderBy(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, marker)).ToArray();
+            if (near.Length == 0)
+                return;
+            var color = red ? "火" : "水";
+            if (mechanic == BoardMechanic.Buster)
+            {
+                var action = Define(red ? 46585u : 46586u, ActionArea.Circle(InsaneAirData.BusterRadius));
+                var target = near[0];
+                var center = Scene.Party[target].JudgementPosition;
+                TankBuster(color + "滑板死刑", action, target, Helper(marker));
+                if (red)
+                    AddFire("滑板死刑", BusterFire, center, 0, PyrotationLikeDelay, position => Vector2.Distance(position, center) <= InsaneAirData.BusterRadius);
+                resolved?.Invoke(red, AliveSlots.Where(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, center) <= InsaneAirData.BusterRadius).ToArray());
+                return;
+            }
+            var spread = mechanic == BoardMechanic.Spread;
+            var baiters = near.Take(spread ? 4 : 1).ToArray();
+            var headings = InsaneAirData.Baited(marker, baiters.Select(slot => Scene.Party[slot].JudgementPosition));
+            var cone = Define(spread ? (red ? 46577u : 46578u) : red ? 46581u : 46582u, ActionArea.Cone(InsaneAirData.Length, (float)InsaneAirData.ConeDegrees));
+            var hits = Cones(cone, marker, headings, InsaneAirData.ConeDegrees);
+            var name = color + (spread ? "滑板分散" : "滑板分攤");
+            if (spread)
+            {
+                var wrong = hits.Where(item => item.Value > 1 || !baiters.Contains(item.Key)).Select(item => item.Key).ToArray();
+                if (wrong.Length > 0)
+                    Punish(MechanicError.Fixed(name, Array.Empty<int>(), hits.Keys.ToArray(), "被別人的扇形打到").WithAttribution(wrong), wrong, HitPenalty.DamageDown);
+            }
+            else if (hits.Count < 4)
+            {
+                // 〔BossMod〕要 4 人分攤；人數不足時範圍裡的人陣亡是〔推論〕。
+                var absent = AliveSlots.Except(hits.Keys).OrderBy(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, marker)).Take(4 - hits.Count).ToArray();
+                Punish(MechanicError.Fixed(name, Array.Empty<int>(), hits.Keys.ToArray(), "分攤人數不足，要 4 人").WithAttribution(absent), hits.Keys.ToArray(), HitPenalty.Death);
+            }
+            if (red)
+                foreach (var value in headings)
+                {
+                    var heading = value;
+                    AddFire(name, ConeFire, marker, heading, ConeFireDelay, position => InsaneAirData.OnConeFire(position, marker, heading));
+                }
+            resolved?.Invoke(red, hits.Keys.ToArray());
+        }
+
+        private const double PyrotationLikeDelay = 1.9;
+
+        /// <summary>兩位坦克把兩隻合拉到中間，全員打王。</summary>
+        protected void GatherBosses(double at, double hold)
+        {
+            Red.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
+            Blue.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
+            SplitTargets();
+            Move(0, Spot(new Vector2(96, 93), 0.5f), (at + 2, at + 4), hold);
+            Move(1, Spot(new Vector2(104, 93), 0.5f), (at + 2, at + 4), hold);
+            for (var slot = 2; slot < 8; slot++)
+                Move(slot, Spot(new Vector2(slot % 2 == 0 ? 95 : 105, slot < 4 ? 107 : 104), 2), (at + 2, at + 4.5), hold);
+        }
+    }
+}

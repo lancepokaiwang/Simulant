@@ -88,6 +88,7 @@ namespace Simulant.Content.M10S.Presets
 
         protected override void PrepareExercise()
         {
+            base.PrepareExercise();
             var side = FlameFloaterData.ObservedSides[Random.Next(FlameFloaterData.ObservedSides.Length)];
             _side = Edge == M10SEdge.Any ? side : Edge == M10SEdge.North ? 0 : 3;
             var slots = Enumerable.Range(0, 8).OrderBy(_ => Random.Next()).ToList();

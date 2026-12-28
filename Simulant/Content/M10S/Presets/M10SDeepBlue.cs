@@ -1,0 +1,117 @@
+using Simulant.Content.HeavyweightShared;
+using Simulant.Content.M10S.Data;
+using Simulant.Core.Environment;
+using Simulant.Simulation;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using Simulant.Utils;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.M10S.Presets
+{
+    /// <summary>二選一的隨機機制要不要固定。</summary>
+    public enum M10SEither { Any, First, Second }
+
+    /// <summary>繁中服分支：火紅離場後，只有深藍一隻首領。</summary>
+    [PhaseSelectionOrder(2)]
+    internal sealed class M10SDeepBlue : M10SPreset
+    {
+        internal override M10SSection Section => M10SSection.DeepBlue;
+        public override string Name => "2 深藍單獨";
+        public override string Description => "深藍上場到第二次鬥志昂揚。\n\n" +
+            "驚濤駭浪：深藍用連線標出浪從哪一側來。\n" +
+            "破勢乘浪：深藍佔左、中、右其中一道衝過全場，同時全場被大浪推 10 公尺。面向浪，MT 組偏左、ST 組偏右，靠浪那一側站，避開深藍那一道。\n" +
+            "推完接分散（小水球八顆）或兩組分攤（大水球兩顆）。\n" +
+            "旋水：以深藍為中心八方站位。雙重打原位，要移到兩道之間；反向打原位兩側，留在原地。\n" +
+            "深海衝擊：打離深藍最遠的人，由 MT 站遠承受，會被推開 10 公尺。\n\n" + SourceNote;
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)),
+            new ComboBoxOption<M10SEither>(nameof(Splash), "乘浪之後", M10SEither.Any, new Map<M10SEither>
+            {
+                [M10SEither.Any] = "隨機", [M10SEither.First] = "分散", [M10SEither.Second] = "分攤"
+            }),
+            new ComboBoxOption<M10SEither>(nameof(Spin), "旋水", M10SEither.Any, new Map<M10SEither>
+            {
+                [M10SEither.Any] = "隨機", [M10SEither.First] = "雙重", [M10SEither.Second] = "反向"
+            })
+        };
+
+        [SimOption] public M10SEither Splash { get; set; }
+        [SimOption] public M10SEither Spin { get; set; }
+
+        protected override SimPosition InitialPartyPosition(int slot) => Spot(WaveData.Clock(WaveData.BlueReturn, Math.PI, slot, 6), 0.6f);
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            if (Splash != M10SEither.Any)
+                Rolled.Spread[0] = Splash == M10SEither.First;
+            if (Spin != M10SEither.Any)
+                Rolled.DoubleDip[0] = Spin == M10SEither.First;
+        }
+
+        protected override void EnterSection(M10SSection section)
+        {
+            base.EnterSection(section);
+            // 火紅還在場上，1 秒後才跳走。
+            Appear(Red, Scene.Center, Math.PI);
+        }
+
+        private Vector2 Around(int slot, float distance = WaveData.SpinDistance, double turn = 0)
+            => WaveData.Clock(WaveData.BlueReturn, Math.PI, slot, distance, turn);
+
+        protected override void Build(SimTimeline timeline)
+        {
+            timeline.At(T(87.07), () =>
+            {
+                Red.FollowTopEnmity = EnmityFollowMode.Disabled;
+                Red.ExecuteUntargeted(new ActionDef(46456));
+            }, "火紅跳走");
+            timeline.At(T(87.9), () =>
+            {
+                Leave(Red);
+                Appear(Blue, WaveData.BlueReturn, 0, targetable: false);
+                MoveAll(slot => Spot(Around(slot, 6), 0.8f), (T(89), T(91)), T(M10SSchedule.TakeOff[0]) + 4);
+            }, "深藍上場");
+            timeline.At(T(91.12), () =>
+            {
+                Appear(Blue, WaveData.BlueReturn, Math.PI);
+                Scene.SetCombatTarget(Blue);
+            }, "深藍可以選中");
+            foreach (var at in M10SSchedule.BlueAutos)
+                timeline.At(T(at), () => AutoAttack(48640, Blue), "深藍普攻");
+
+            AddWave(timeline, 0, 0);
+
+            double spin = T(M10SSchedule.SpinHit[0]), splash = T(M10SSchedule.SplashOrSlab[0]);
+            timeline.At(splash + 0.3, () =>
+            {
+                Scene.SetCombatTarget(Blue);
+                MoveAll(slot => Spot(Around(slot), 0.2f), (splash + 2.5, spin - 1.5), spin + 0.1);
+            }, "以深藍為中心八方站位");
+            timeline.At(spin - 3, () => Blue.FollowTopEnmity = EnmityFollowMode.Disabled, "深藍固定面向");
+            AddSpin(timeline, 0, () => AliveSlots.ToArray(), twice =>
+                MoveAll(slot => Spot(Around(slot, turn: twice ? WaveData.SpinStep : 0), 0.15f), (spin + 0.7, spin + 1.6), spin + 2.7, urgent: true));
+            timeline.At(spin + 2.8, () =>
+            {
+                var hold = T(M10SSchedule.DeepImpactHit[0]) + 0.1;
+                Blue.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+                // MT 站到場地中間偏南，被推開後還在場內；其他人貼著深藍。
+                Move(0, Spot(new Vector2(100, 102), 0.3f), (spin + 4.5, hold - 2.5), hold);
+                for (var slot = 1; slot < 8; slot++)
+                    Move(slot, Spot(new Vector2(100, 90), 1), (spin + 4.5, hold - 2.5), hold);
+            }, "MT 站最遠，其他人靠近深藍");
+            AddDeepImpact(timeline, 0, () => AliveSlots.ToArray());
+            timeline.At(T(M10SSchedule.DeepImpactHit[0]) + 0.8, () => MoveAll(slot => Spot(Around(slot, 6), 0.8f),
+                (T(M10SSchedule.DeepImpactHit[0]) + 2, T(M10SSchedule.DiversDareHit[1]) - 1), T(M10SSchedule.DiversDareHit[1]) + 0.5), "回到深藍旁");
+            AddDiversDare(timeline, 1, red: false, blue: true);
+        }
+    }
+}
