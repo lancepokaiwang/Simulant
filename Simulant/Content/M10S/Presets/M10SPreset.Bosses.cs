@@ -136,7 +136,7 @@ namespace Simulant.Content.M10S.Presets
         /// <summary>
         /// 整套乘浪：連線標出方向、離場、全場擊退、分散或分攤。index 是第幾次（0～2），splash 是 M10SBranches.Spread 的索引。
         /// </summary>
-        protected void AddWave(SimTimeline timeline, int index, int splash)
+        protected void AddWave(SimTimeline timeline, int index, int splash, Func<int, Vector2> stand = null, Func<int[]> waterOnly = null, Vector2? returnTo = null)
         {
             double tell = T(M10SSchedule.SickSwell[index]), takeOff = T(M10SSchedule.TakeOff[index]), cast = T(M10SSchedule.WaveCast[index]),
                 hit = T(M10SSchedule.WaveHit[index]), after = T(M10SSchedule.SplashOrSlab[splash]);
@@ -158,7 +158,7 @@ namespace Simulant.Content.M10S.Presets
             }, "連線標出浪的方向");
             timeline.At(takeOff, () =>
             {
-                Blue.SetStatus(BallStatus, 9999, (ushort)(spread ? 0x3EE : 0x3ED), Blue);
+                Blue.SetStatus(BallStatus, 9999, (ushort)(waterOnly != null ? (spread ? 0x3F0 : 0x3EF) : spread ? 0x3EE : 0x3ED), Blue);
                 BossCast(46541, boss: Blue);
             }, "破勢乘浪起跳讀條");
             timeline.At(takeOff + 3.97, () =>
@@ -176,7 +176,8 @@ namespace Simulant.Content.M10S.Presets
                 ride = Helper(laneStart, heading);
                 surge.BeginCastUntargeted(surgeAction, null, (float)heading);
                 ride.BeginCastUntargeted(rideAction, null, (float)heading);
-                MoveAll(slot => Spot(WaveData.Stand(slot, wave, lane, spread), 0.35f), (cast + 2, hit - 1.5), hit + 0.05);
+                if (stand == null)
+                    MoveAll(slot => Spot(WaveData.Stand(slot, wave, lane, spread), 0.35f), (cast + 2, hit - 1.5), hit + 0.05);
             }, "破勢乘浪與大浪讀條");
             timeline.At(hit, () =>
             {
@@ -192,30 +193,30 @@ namespace Simulant.Content.M10S.Presets
                 SimKnockback.Resolve(Scheduler, hits.Where(actor => actor.IsActive), KnockbackEffect.Directional((float)heading, WaveData.Knockback, 0.6f), name: "大浪擊退");
                 Blue.MoveTo(laneStart + push * 38, 38);
             }, "大浪判定");
-            timeline.At(hit + 0.8, () => MoveAll(slot => Spot(WaveData.Stand(slot, wave, lane, spread) + push * WaveData.Knockback, 0.2f), (hit + 1, hit + 1.6), after + 0.1, urgent: true), "擊退後站定");
+            timeline.At(hit + 0.8, () => MoveAll(slot => Spot((stand?.Invoke(slot) ?? WaveData.Stand(slot, wave, lane, spread)) + push * WaveData.Knockback, 0.2f), (hit + 1, hit + 1.6), after + 0.1, urgent: true), "擊退後站定");
             timeline.At(hit + 1.4, () => Leave(Blue), "深藍衝出場外");
             timeline.At(hit + 2.14, () =>
             {
-                Appear(Blue, WaveData.BlueReturn, 0);
+                Appear(Blue, returnTo ?? WaveData.BlueReturn, 0);
                 Blue.RemoveStatus(BallStatus);
             }, "深藍回場");
-            AddSplash(timeline, after, spread, () => AliveSlots.ToArray());
+            AddSplash(timeline, after, spread, waterOnly ?? (() => AliveSlots.ToArray()));
         }
 
         /// <summary>浪花飛濺（分散）或浪濤翻湧（補師為中心的分攤）。</summary>
-        protected void AddSplash(SimTimeline timeline, double at, bool spread, Func<int[]> targets, int minimum = 4)
+        protected void AddSplash(SimTimeline timeline, double at, bool spread, Func<int[]> targets, int minimum = 4, bool aerial = false)
         {
             timeline.At(at, () =>
             {
                 var slots = targets().Where(IsAlive).ToArray();
                 if (spread)
                 {
-                    var action = Define(46543, ActionArea.Circle(WaveData.SplashRadius));
+                    var action = Define(aerial ? 46551u : 46543u, ActionArea.Circle(WaveData.SplashRadius));
                     foreach (var slot in slots)
                         Scene.Run(Spread("浪花飛濺", action, slot, Helper(Scene.Party[slot].Pos), HitPenalty.DamageDown));
                     return;
                 }
-                var slab = Define(46544, ActionArea.Circle(WaveData.SlabRadius));
+                var slab = Define(aerial ? 46552u : 46544u, ActionArea.Circle(WaveData.SlabRadius));
                 var healers = slots.Where(slot => slot == 2 || slot == 3).ToArray();
                 foreach (var slot in healers.Length > 0 ? healers : slots.Take(1).ToArray())
                     Scene.Run(Stack("浪濤翻湧", slab, slot, minimum, Helper(Scene.Party[slot].Pos), reportAbsent: false));

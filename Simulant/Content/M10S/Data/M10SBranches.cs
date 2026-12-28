@@ -22,6 +22,8 @@ namespace Simulant.Content.M10S.Data
         internal bool SnakingNearest;
         /// <summary>第二次火蛇／水蛇時兩組互換顏色。四場裡一場換、三場不換。</summary>
         internal bool SnakingSwapped;
+        /// <summary>火蛇／水蛇那一段，深藍引旋水時在西側偏北（true）或偏南。四場裡一場北、三場南，和浪的方向無關。</summary>
+        internal bool SpinNorth;
 
         /// <summary>
         /// 每次乘浪會出現的那一道。第一次四場只看到兩側，第二次只看到西側與中間，第三次三道都看到。
@@ -49,6 +51,7 @@ namespace Simulant.Content.M10S.Data
             }
             result.SnakingNearest = random.Next(2) == 0;
             result.SnakingSwapped = random.Next(2) == 0;
+            result.SpinNorth = random.Next(2) == 0;
             result.InsaneAir1 = InsaneAirData.First[random.Next(InsaneAirData.First.Length)];
             result.InsaneAir2 = InsaneAirData.Second[random.Next(InsaneAirData.Second.Length)];
             return result;

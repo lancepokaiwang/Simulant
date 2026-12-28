@@ -310,5 +310,115 @@ namespace Simulant.Tests
                 }
             }
         }
+
+        [Fact]
+        public void Snaking_first_round_spreads_without_overlap()
+        {
+            foreach (var north in new[] { true, false })
+            {
+                var blue = SnakingData.SpinOrigin(north);
+                var spots = Enumerable.Range(0, 4).Select(rank => SnakingData.SpinSpot(blue, rank)).ToArray();
+                var headings = spots.Select(spot => Math.Atan2(spot.X - blue.X, spot.Y - blue.Y)).ToArray();
+                Assert.All(spots, spot => Assert.True(Scene(spot, 0.5f)));
+                Assert.All(spots, spot => Assert.Equal(1, headings.Count(value => WaveData.InCone(spot, blue, value, 30))));
+                var dodge = SnakingData.SpinDodge(blue);
+                Assert.All(headings, value => Assert.False(WaveData.InCone(dodge, blue, value, 34) || WaveData.InCone(dodge, blue, value - Math.PI / 8, 19) || WaveData.InCone(dodge, blue, value + Math.PI / 8, 19)));
+                Assert.All(spots, spot => Assert.True(Gap(spot, dodge) / 6 < 1.7));
+            }
+            foreach (var set in new[] { SnakingData.FirstFire, SnakingData.SecondFire })
+                for (var a = 0; a < 4; a++)
+                    for (var b = 0; b < a; b++)
+                        Assert.True(Gap(set[a], set[b]) > SnakingData.FireRadius + 0.7);
+        }
+
+        [Fact]
+        public void Snaking_dive_and_aerial_splash_have_room()
+        {
+            Assert.All(SnakingData.SecondFire, spot => Assert.False(WaveData.InCone(spot, SnakingData.DiveOrigin, 0, 124)));
+            Assert.False(WaveData.InCone(SnakingData.WaterWait, SnakingData.DiveOrigin, 0, 128));
+            for (var a = 0; a < 4; a++)
+            {
+                var spot = SnakingData.Aerial(a, true);
+                Assert.True(Gap(SnakingData.WaterWait, spot) / 6 < 1.8);
+                Assert.All(SnakingData.SecondFire, fire => Assert.True(Gap(fire, spot) > 5.6));
+                for (var b = 0; b < a; b++)
+                    Assert.True(Gap(spot, SnakingData.Aerial(b, true)) > 5.6);
+            }
+            Assert.All(SnakingData.SecondFire, fire => Assert.True(Gap(fire, SnakingData.Aerial(0, false)) > 6.5));
+            // 第一輪火圈的蒸氣爆發時，火組不在範圍裡。
+            Assert.All(SnakingData.LeaveSecondFire, spot => Assert.All(SnakingData.FirstFire, fire => Assert.True(Gap(fire, spot) > SnakingData.SteamRadius + 0.4)));
+            for (var rank = 0; rank < 4; rank++)
+                Assert.True(Gap(SnakingData.LeaveSecondFire[rank], SnakingData.SecondFire[rank]) > SnakingData.FireRadius + 0.5);
+        }
+
+        [Fact]
+        public void Flame_jumps_go_tank_ranged_melee_healer()
+        {
+            var at = SnakingData.JumpWait.ToArray();
+            var red = new System.Numerics.Vector2(100, 100);
+            for (var jump = 0; jump < 4; jump++)
+            {
+                var order = Enumerable.Range(0, 4).OrderByDescending(rank => Gap(at[rank], red)).ToArray();
+                Assert.Equal(SnakingData.JumpOrder[jump], order[0]);
+                Assert.True(Gap(at[order[0]], red) > Gap(at[order[1]], red) + 0.8, $"第 {jump + 1} 跳差距太小");
+                var center = at[order[0]];
+                Assert.All(order.Skip(1), rank => Assert.True(Gap(at[rank], center) > SnakingData.JumpRadius - 0.01, $"第 {jump + 1} 跳打到 {rank}"));
+                Assert.True(Gap(SnakingData.WaterDuringJumps, center) > SnakingData.JumpRadius + 0.6);
+                red = center;
+                at[order[0]] = SnakingData.JumpSafe[order[0]];
+            }
+        }
+
+        [Fact]
+        public void Snaking_wave_and_cutback_have_room()
+        {
+            var puddles = SnakingData.FirstFire.Concat(SnakingData.SecondFire).Concat(SnakingData.JumpWait).ToArray();
+            foreach (var lane in new[] { -15, 0 })
+            {
+                foreach (var spread in new[] { true, false })
+                {
+                    var land = Enumerable.Range(0, 4).Select(rank => SnakingData.WaterLand(rank, lane, spread)).ToArray();
+                    var fire = SnakingData.FireLand(lane);
+                    foreach (var spot in land.Concat(new[] { fire }))
+                    {
+                        var start = spot + new System.Numerics.Vector2(0, 10);
+                        Assert.True(Scene(start, 0.9f) && !WaveData.InLane(start, WaveDirection.North, lane), $"{lane} {spot}");
+                        Assert.All(SnakingData.FirstFire.Concat(SnakingData.SecondFire), center => Assert.True(Gap(center, spot) > 5.3 && Gap(center, start) > 5.3));
+                        Assert.All(SnakingData.JumpWait, center => Assert.True(Gap(center, spot) > 6.3 && Gap(center, start) > 6.3, $"{lane} {spot} 踩到 {center}"));
+                    }
+                    Assert.All(land, spot => Assert.True(Gap(spot, fire) > (spread ? 5.8 : 6.8), $"{lane} {spread} 水組打到火組"));
+                    if (spread)
+                        for (var a = 0; a < 4; a++)
+                            for (var b = 0; b < a; b++)
+                                Assert.True(Gap(land[a], land[b]) > 5.8);
+                    // 火補最後才離開，趕得到乘浪的位置。
+                    Assert.True(Gap(SnakingData.JumpWait[1], fire + new System.Numerics.Vector2(0, 10)) / 6 < 4.0);
+                }
+                var red = SnakingData.RedStop(lane);
+                var pocket = SnakingData.Pocket(lane);
+                Assert.All(puddles, center => Assert.True(Gap(center, pocket) > SnakingData.SteamRadius + 0.5, $"{lane} {center} 的蒸氣"));
+                foreach (var distance in new[] { 5f, 12.5f })
+                {
+                    var spot = SnakingData.Channel(lane, distance);
+                    Assert.False(RedHotData.OnCutbackFire(spot, red, pocket));
+                    Assert.All(SnakingData.FirstFire.Concat(SnakingData.SecondFire), center => Assert.True(Gap(center, spot) > 5.3));
+                    Assert.All(SnakingData.JumpWait, center => Assert.True(Gap(center, spot) > 6.3));
+                }
+                Assert.True(Scene(SnakingData.Channel(lane, 22.5f), 0.5f), "被擊退出場");
+                Assert.True(Gap(SnakingData.Channel(lane, 5), SnakingData.Channel(lane, 12.5f)) > 6.8);
+            }
+        }
+
+        [Theory]
+        [InlineData(new[] { 0, 2, 4, 6 }, new[] { 0, 2, 4, 6 })]
+        [InlineData(new[] { 7, 1, 5, 3 }, new[] { 1, 3, 5, 7 })]
+        [InlineData(new[] { 0, 4, 5, 6 }, new[] { 0, 5, 4, 6 })]
+        public void Snake_teams_are_arranged_by_role(int[] slots, int[] expected) => Assert.Equal(expected, SnakingData.Arrange(slots));
+
+        [Fact]
+        public void Snake_team_with_two_tanks_fills_the_gap()
+        {
+            Assert.Equal(new[] { 0, 1, 4, 6 }, SnakingData.Arrange(new[] { 0, 1, 4, 6 }));
+        }
     }
 }

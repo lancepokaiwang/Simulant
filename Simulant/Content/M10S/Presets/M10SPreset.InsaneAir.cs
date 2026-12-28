@@ -77,7 +77,7 @@ namespace Simulant.Content.M10S.Presets
             }
         }
 
-        private void PlayMapEffect(byte index, uint state) => Scene.PlayMapEffect(index, (ushort)(state >> 16), (ushort)(state & 0xFFFF));
+        protected void PlayMapEffect(byte index, uint state) => Scene.PlayMapEffect(index, (ushort)(state >> 16), (ushort)(state & 0xFFFF));
 
         private void ResolveBoard(bool red, BoardMechanic mechanic, Vector2 marker, Action<bool, int[]> resolved)
         {

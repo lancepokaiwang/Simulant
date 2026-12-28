@@ -124,7 +124,8 @@ namespace Simulant.Content.M10S.Data
         // 火蛇／水蛇奪浪
         internal const double Snaking = 240.91, SnakingHit = 245.90;
         internal const double HotImpact2 = 264.98, HotImpact2Hit = 269.97;
-        internal const double DeepVarial = 271.04;
+        internal const double DeepVarial = 271.04, DeepVarialHit = 277.84;
+        internal static readonly double[] FlameJumpHit = { 291.2, 293.3, 295.4, 297.5 }; // 騰火踏浪四跳
         internal const double HotAerial = 284.80;
         // 水牢
         internal const double DeepAerial = 330.47, DeepAerialHit = 336.44;
