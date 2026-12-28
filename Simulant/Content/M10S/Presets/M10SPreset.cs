@@ -35,6 +35,32 @@ namespace Simulant.Content.M10S.Presets
         private bool _roundArena;
         protected void MarkRoundArena(bool round) => Top._roundArena = round;
 
+        // ── 依輸出扣血與首領傷害 ──
+        protected sealed override CombatData Combat => M10SCombat.Data;
+        protected sealed override (string Name, SimActor Actor, DamageCurve Curve)[] CombatBosses
+            => new[] { ("火紅", Top.Red, M10SCombatData.Red), ("深藍", Top.Blue, M10SCombatData.Blue) };
+        protected sealed override double[] AverageTimes => M10SSchedule.BrotherlyLove;
+        protected sealed override IReadOnlyDictionary<ushort, uint> DamageOverTime => M10SCombat.DamageOverTime;
+
+        protected sealed override void BossDowned(SimActor boss) => Defeat(boss);
+
+        protected sealed override void BossDefeated()
+        {
+            _host.LogSim("兩隻首領都被擊倒。");
+            Defeat(Red);
+            Defeat(Blue);
+            Complete();
+        }
+
+        private void Defeat(SimActor boss)
+        {
+            boss.StopCasting();
+            boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            boss.StopMoving();
+            boss.SetTargetable(false);
+            boss.TakeDamage(uint.MaxValue);
+        }
+
         private M10SPreset Top => (M10SPreset)Root;
 
         internal abstract M10SSection Section { get; }
@@ -68,7 +94,7 @@ namespace Simulant.Content.M10S.Presets
         /// <summary>首領讀條。首領倒下後、清場前的幾秒不再出招。</summary>
         protected void BossCast(uint action, SimActor target = null, SimActor boss = null)
         {
-            if (!Finished)
+            if (!Finished && (boss ?? Boss).Entity.Hp > 0)
                 (boss ?? Boss).Cast(new ActionDef(action), target);
         }
 

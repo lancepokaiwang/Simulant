@@ -23,7 +23,7 @@ namespace Simulant.Content.M10S.Presets
         public override string Description => "火紅回到場上，兩隻合體。\n\n" +
             "中央橫貫東西的一擊，傷害離中線越遠越小，貼著南側場邊站；接著六次小傷害和一次大傷害。\n" +
             "開始前 ST 接深藍、MT 接火紅。離中線 10 公尺內陣亡是推論。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
         // 傷害衰減的曲線查不到；〔FF Logs〕四場的人都離中線 15 公尺以上，太近陣亡的距離是〔推論〕。
         private const float LethalDistance = 10;
@@ -93,7 +93,7 @@ namespace Simulant.Content.M10S.Presets
             "滑板水平：最近的一人引扇形，四人疊在一起分攤。\n" +
             "滑板朝上：最近的一人吃死刑，坦克靠近，其他人離開。\n" +
             "深藍走北、東北、東，火紅走南、西南、西，第四次火紅折回中央、深藍到東南。火紅的攻擊會留下火，雙鬥志昂揚清掉。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
         private static readonly int[] RedGroup = { 0, 2, 6, 4 }, BlueGroup = { 1, 3, 7, 5 };
 

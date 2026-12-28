@@ -33,6 +33,8 @@ namespace Simulant.Content.M10S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             new ComboBoxOption<M10SEither>(nameof(Splash), "乘浪之後", M10SEither.Any, new Map<M10SEither>
             {
                 [M10SEither.Any] = "隨機", [M10SEither.First] = "分散", [M10SEither.Second] = "分攤"

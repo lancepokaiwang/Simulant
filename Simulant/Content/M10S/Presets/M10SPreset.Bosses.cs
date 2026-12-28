@@ -143,6 +143,8 @@ namespace Simulant.Content.M10S.Presets
                 return;
             Red.Execute(new ActionDef(46458), Blue);
             Blue.Execute(new ActionDef(46459), Red);
+            // 施放時兩隻的血量都變成平均值〔FF Logs：四場 24 次全部吻合〕。
+            AverageBosses();
         }
 
         // ── 驚濤駭浪與破勢乘浪 ──

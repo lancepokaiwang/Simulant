@@ -25,12 +25,13 @@ namespace Simulant.Content.M10S.Presets
             "每輪火紅與深藍各點一人連線，朝那個人衝過去。火線要穿過中央的水牢（混合爆破），水線走西側、不能碰到水牢。連線要拉到 30 公尺以上。\n" +
             "沒有線的人第一輪站兩隻首領中間，之後站水牢東邊。六輪火線要全部打中，否則水牢沒破，全滅。\n\n" +
             "被關的人不能移動：示範替身會站著不動，自己操作時不會鎖住角色。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
         private bool _south;
         private int[] _caged = Array.Empty<int>();
         private int _redTarget = -1, _blueTarget = -1, _blasts;
         private Vector2 _redFrom, _blueFrom;
+        private bool _broken;
 
         protected override void PrepareExercise()
         {
@@ -39,6 +40,7 @@ namespace Simulant.Content.M10S.Presets
             _caged = Array.Empty<int>();
             _redTarget = _blueTarget = -1;
             _blasts = 0;
+            _broken = false;
         }
 
         private Vector2 F(Vector2 position) => GraveData.Flip(position, _south);
@@ -70,14 +72,15 @@ namespace Simulant.Content.M10S.Presets
                 if (Finished)
                     return;
                 // 六輪火線共 90%、隊伍補 10%〔攻略〕；沒有依輸出扣血時，六輪都打中才算破〔推論〕。
-                if (_blasts >= 6)
+                if (DamageActive ? _broken : _blasts >= 6)
                 {
-                    Scene.Grave.SetEnemyListVisibility(false);
                     FadeGrave();
                     return;
                 }
+                if (DamageActive)
+                    AbandonFight(Scene.Grave);
                 Raidwide(46572);
-                Report(MechanicError.Rule("浪崩", Array.Empty<int>(), $"水牢沒有打破（火線只穿過 {_blasts} 次）"));
+                Report(MechanicError.Rule("浪崩", Array.Empty<int>(), $"水牢沒有打破（火線穿過 {_blasts} 次" + (DamageActive ? "，其餘要靠隊伍打掉）" : "）")));
                 Kill(AliveSlots.ToArray(), "浪崩");
             }, "水牢結束");
             timeline.At(T(393), () =>
@@ -97,6 +100,7 @@ namespace Simulant.Content.M10S.Presets
         private void FadeGrave()
         {
             Scene.Grave.SetTargetable(false);
+            Scene.Grave.SetEnemyListVisibility(false);
             Scene.Grave.Entity.DisableDraw();
         }
 
@@ -146,6 +150,12 @@ namespace Simulant.Content.M10S.Presets
                 Scene.Grave.EnableDraw();
                 Scene.Grave.SetEnemyListVisibility(true);
                 Scene.Grave.SetTargetable(true);
+                if (DamageActive)
+                    FightAdd("水牢", Scene.Grave, M10SCombat.Grave, M10SCombat.Grave.MaxHp, () =>
+                    {
+                        _broken = true;
+                        FadeGrave();
+                    });
             }, "騰水踏浪判定");
         }
 
@@ -201,8 +211,12 @@ namespace Simulant.Content.M10S.Presets
                 if (Finished || !mixed)
                     return;
                 _blasts++;
-                Raidwide(44487);
-                Scene.Grave.Entity.SetNetworkVitals((uint)(1000 - 150 * _blasts));
+                // 被關的人受到的傷害只有約 4%〔FF Logs〕，不算被打到。
+                Helper(Scene.Center).ExecuteUntargeted(Define(44487, ActionArea.Circle(60)), hits: AliveSlots.Except(_caged).Select(slot => Scene.Party[slot]).ToArray());
+                if (DamageActive)
+                    DamageAdd(Scene.Grave, M10SCombat.BlastFraction);
+                else
+                    Scene.Grave.Entity.SetNetworkVitals((uint)(1000 - 150 * _blasts));
             }, "混合爆破");
         }
 

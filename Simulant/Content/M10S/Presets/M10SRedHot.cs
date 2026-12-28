@@ -37,6 +37,8 @@ namespace Simulant.Content.M10S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             new ComboBoxOption<M10SEdge>(nameof(Edge), "火紅跳到哪一邊", M10SEdge.Any, new Map<M10SEdge>
             {
                 [M10SEdge.Any] = "隨機",

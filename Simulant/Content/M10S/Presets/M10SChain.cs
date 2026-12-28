@@ -102,6 +102,8 @@ namespace Simulant.Content.M10S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             StartOption(nameof(StartFrom), M10SSection.RedHot, M10SSection.Snaking),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0, "開場前的倒數秒數，0 為不倒數。只有從開怪開始時有效。")
         };
@@ -121,6 +123,8 @@ namespace Simulant.Content.M10S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             StartOption(nameof(StartFrom), M10SSection.WateryGrave, M10SSection.Enrage)
         };
         [SimOption] public M10SSection StartFrom { get; set; } = M10SSection.WateryGrave;
@@ -137,6 +141,8 @@ namespace Simulant.Content.M10S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             StartOption(nameof(StartFrom), M10SSection.RedHot, M10SSection.Enrage),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0, "開場前的倒數秒數，0 為不倒數。只有從開怪開始時有效。")
         };

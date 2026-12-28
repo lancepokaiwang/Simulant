@@ -31,6 +31,10 @@ namespace Simulant.Content.HeavyweightShared
         protected virtual double CombatStart => 0;
         /// <summary>首領被打的過程。</summary>
         protected virtual DamageCurve BossCurve => null;
+        /// <summary>同時在場的首領與各自被打的過程。預設只有一隻。</summary>
+        protected virtual (string Name, SimActor Actor, DamageCurve Curve)[] CombatBosses => new[] { ("首領", Boss, BossCurve) };
+        /// <summary>首領之間血量平均的時間（開怪後秒數）。</summary>
+        protected virtual double[] AverageTimes => Array.Empty<double>();
         /// <summary>會持續扣血的狀態與每一跳的編號。</summary>
         protected virtual IReadOnlyDictionary<ushort, uint> DamageOverTime => null;
 
@@ -88,14 +92,51 @@ namespace Simulant.Content.HeavyweightShared
         private void StartDamage(double seekCut)
         {
             _drained = _damageFrom = CombatStart + seekCut;
-            var boss = new DamagePool.Target(BossCurve, BossCurve.MaxHp, main: true) { Active = true };
-            boss.Hp = Math.Max(1, boss.MaxHp - BossCurve.Total(_drained));
-            AddFight("首領", Boss, boss, () => BossDefeated());
+            var bosses = CombatBosses;
+            var fractions = DamagePool.LoggedFractions(bosses.Select(item => item.Curve).ToArray(), AverageTimes, _drained);
+            for (var i = 0; i < bosses.Length; i++)
+            {
+                var (name, actor, curve) = bosses[i];
+                var boss = new DamagePool.Target(curve, curve.MaxHp, main: true) { Active = true };
+                boss.Hp = Math.Max(1, boss.MaxHp * fractions[i]);
+                AddFight(name, actor, boss, () =>
+                {
+                    bool all;
+                    lock (_pool)
+                        all = _pool.Targets.Where(target => target.Main).All(target => target.Down);
+                    if (all)
+                        BossDefeated();
+                    else
+                        BossDowned(actor);
+                });
+            }
             HookPlayerDamage();
             Poll(DrainInterval, Drain, "依輸出扣血");
         }
 
-        /// <summary>首領血量歸零。</summary>
+        /// <summary>其中一隻首領倒下，還有別的首領活著。</summary>
+        protected virtual void BossDowned(SimActor boss) { }
+
+        /// <summary>首領的血量變成平均值。</summary>
+        protected void AverageBosses()
+        {
+            var root = Root;
+            if (!root.DamageActive || root._allFights.Count == 0)
+                return;
+            lock (root._pool)
+                root._pool.AverageMains();
+        }
+
+        /// <summary>機制打掉小怪一部分血量（佔最大值的比例）。</summary>
+        protected void DamageAdd(SimActor actor, double fraction)
+        {
+            if (!Root._fights.TryGetValue(actor.Id, out var fight))
+                return;
+            lock (Root._pool)
+                fight.Target.Hit(fraction * fight.Target.MaxHp, BattleNow);
+        }
+
+        /// <summary>全部首領的血量都歸零。</summary>
         protected virtual void BossDefeated() { }
 
         /// <summary>小怪出現、可以被打。floorUntil 之前（開怪後秒數）打不死；practiceOnly 是隊友打不到的目標。</summary>
@@ -245,10 +286,10 @@ namespace Simulant.Content.HeavyweightShared
             double left, dealt;
             lock (_pool)
             {
-                left = 100 * _pool.Targets[0].Hp / _pool.Targets[0].MaxHp;
+                left = 100 * _pool.Targets.Where(target => target.Main).Average(target => target.Hp / target.MaxHp);
                 dealt = _dealt;
             }
-            var logged = 100 * Math.Max(0, 1 - BossCurve.Total(_drained) / BossCurve.MaxHp);
+            var logged = 100 * DamagePool.LoggedFractions(CombatBosses.Select(item => item.Curve).ToArray(), AverageTimes, _drained).Average();
             var message = FormattableString.Invariant($"首領血量剩 {left:0.0}%，紀錄這時是 {logged:0.0}%。");
             if (!IsDemo && !IsReplay)
             {
@@ -394,8 +435,10 @@ namespace Simulant.Content.HeavyweightShared
             var source = Scene.Party[buff.Source];
             if (buff.Target < 0)
             {
-                if (Boss.IsActive && Boss.Entity.Hp != 0)
-                    Boss.SetStatus(buff.Status, (float)buff.Seconds, 0, source);
+                // 有兩隻首領時都上：減傷判定只看主要的那一隻。
+                foreach (var boss in CombatBosses.Select(item => item.Actor))
+                    if (boss != null && boss.IsActive && boss.Entity.Hp != 0)
+                        boss.SetStatus(buff.Status, (float)buff.Seconds, 0, source);
                 return;
             }
             if (!IsAlive(buff.Target))
@@ -462,7 +505,7 @@ namespace Simulant.Content.HeavyweightShared
             if (_incomingOwner == null || Finished || hits.Length == 0 || _slotOf.ContainsKey(source.Id))
                 return;
             // 首領本體的讀條多半只是演出，傷害由輔助施法者另外出招；本體的招式有紀錄才算，免得同一招扣兩次。
-            if (source == Boss && !Combat.Hits.ContainsKey(action))
+            if (CombatBosses.Any(item => item.Actor == source) && !Combat.Hits.ContainsKey(action))
                 return;
             var victims = hits.Select(actor => _slotOf.TryGetValue(actor.Id, out var slot) ? slot : -1).Where(IsAlive).Distinct().ToArray();
             foreach (var slot in victims)

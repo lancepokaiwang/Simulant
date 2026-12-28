@@ -133,11 +133,43 @@ namespace Simulant.Content.HeavyweightShared
             }
         }
 
+        /// <summary>還活著的首領血量變成平均值（登天鬥祭場第二層的兄弟同心）。</summary>
+        internal void AverageMains()
+        {
+            var alive = _targets.Where(target => target.Main && !target.Down).ToArray();
+            if (alive.Length < 2)
+                return;
+            var average = alive.Average(target => target.Hp / target.MaxHp);
+            foreach (var target in alive)
+                target.Hp = average * target.MaxHp;
+        }
+
+        /// <summary>紀錄裡兩隻首領到 time 為止剩下的血量比例，averages 是血量平均的時間。</summary>
+        internal static double[] LoggedFractions(DamageCurve[] curves, double[] averages, double time)
+        {
+            var hp = curves.Select(curve => (double)curve.MaxHp).ToArray();
+            var last = double.NegativeInfinity;
+            foreach (var at in averages.Where(value => value < time).OrderBy(value => value).Concat(new[] { time }))
+            {
+                for (var i = 0; i < hp.Length; i++)
+                    hp[i] -= curves[i].Total(at) - curves[i].Total(last);
+                last = at;
+                if (at < time && hp.Length > 1)
+                {
+                    var average = hp.Select((value, i) => value / curves[i].MaxHp).Average();
+                    for (var i = 0; i < hp.Length; i++)
+                        hp[i] = average * curves[i].MaxHp;
+                }
+            }
+            return hp.Select((value, i) => Math.Max(0, value / curves[i].MaxHp)).ToArray();
+        }
+
         private Target Receiver(Target target, double time)
         {
             var adds = _targets.Where(other => !other.Main && !other.Private && other.Active && !other.Down);
             if (target.Main)
-                return adds.Where(other => time > other.Curve.End).OrderBy(other => other.Hp).FirstOrDefault() ?? (target.Active && !target.Down ? target : null);
+                return adds.Where(other => time > other.Curve.End).OrderBy(other => other.Hp).FirstOrDefault() ?? (target.Active && !target.Down ? target
+                    : target.Down ? _targets.FirstOrDefault(other => other.Main && other.Active && !other.Down) : null);
             if (!target.Down)
                 return target.Active ? target : null;
             return adds.OrderBy(other => other.Hp).FirstOrDefault() ?? _targets.FirstOrDefault(other => other.Main && other.Active && !other.Down);

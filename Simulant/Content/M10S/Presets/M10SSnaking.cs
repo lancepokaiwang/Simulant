@@ -181,7 +181,7 @@ namespace Simulant.Content.M10S.Presets
             "騰火踏浪：火紅跳四次，每次跳最遠的火組，順序是坦克、遠程、近戰、補師。\n" +
             "乘浪後水組分散或分攤，接著全員擠到火紅旁，由火補引導火浪回切，穿過火紅進安全區；水坦站最遠接深海衝擊。\n" +
             "水打到火圈會爆出 9 公尺的蒸氣。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
         private bool DiveNorth => Rolled.Waves[1] == WaveDirection.North;
         private Vector2 F(Vector2 position) => SnakingData.Flip(position, DiveNorth);

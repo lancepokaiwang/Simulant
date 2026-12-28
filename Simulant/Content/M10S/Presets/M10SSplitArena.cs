@@ -26,7 +26,7 @@ namespace Simulant.Content.M10S.Presets
             "旋水掃過火會爆出 9 公尺的蒸氣，先到各自半場中間。\n" +
             "異常旋繞巨火：每半場北邊坦克配遠程、南邊補師配近戰，剛好兩人。\n" +
             "乘浪從東或西來：深藍衝中間就站北邊，否則站中間；接著各半場四人分攤。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
         private bool _blueEast;
         private readonly List<Vector2> _puddles = new List<Vector2>();
