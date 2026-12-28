@@ -270,6 +270,8 @@ namespace Simulant.Content.M11S.Presets
                     var actor = Scene.Magnets[i];
                     Teleport(actor, MeteorData.Magnets[magnets[i]], WeaponData.Heading(MeteorData.Magnets[magnets[i]], Scene.Center));
                     _chains.Add(new Chain { Magnet = magnets[i], Stone = nearest[i] });
+                    // 19178 同時是連線端點及 46134 的施法者，不能只顯示地圖效果。
+                    actor.EnableDraw();
                     actor.TetherTo(nearest[i].Actor, DeadlyTether);
                 }
                 SendTanks(round, hit);
@@ -348,6 +350,13 @@ namespace Simulant.Content.M11S.Presets
             if (Finished)
                 return;
             var chains = _chains.ToArray();
+            // 給結算特效半秒起播〔自訂〕，下輪連線前收走。
+            Scheduler.ScheduleAfter(0.5, () =>
+            {
+                foreach (var source in Scene.Magnets.Take(chains.Length))
+                    if (source.IsActive)
+                        source.Conceal();
+            }, "奪命鏈來源退場");
             _chains.Clear();
             foreach (var chain in chains)
             {

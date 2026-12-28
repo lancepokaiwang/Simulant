@@ -117,6 +117,8 @@ namespace Simulant.Content.M11S.Presets
         private void AddTowers(SimTimeline timeline)
         {
             double cast = T(M11SSchedule.ImpactCast), hit = T(M11SSchedule.ImpactHit);
+            // 讓每座塔從讀條到結算都使用同一個施法者。
+            var towerCasters = new SimActor[4];
             timeline.At(cast, () =>
             {
                 if (Finished)
@@ -125,7 +127,8 @@ namespace Simulant.Content.M11S.Presets
                 for (var tower = 0; tower < 4; tower++)
                 {
                     var center = MeteorData.Towers[tower];
-                    Helper(center).BeginCastUntargeted(Define(Rolled.SingleTower[tower] ? 46166u : 46167u, ActionArea.Circle(MeteorData.ImpactRadius)), new Vector3(center, 0));
+                    towerCasters[tower] = Helper(center);
+                    towerCasters[tower].BeginCastUntargeted(Define(Rolled.SingleTower[tower] ? 46166u : 46167u, ActionArea.Circle(MeteorData.ImpactRadius)), new Vector3(center, 0));
                 }
             }, "四座塔出現");
             // 最後一個黃圈還沒爆炸：塔在圈裡的人等爆炸後再進去，其他人繞開。
@@ -154,7 +157,7 @@ namespace Simulant.Content.M11S.Presets
                 for (var tower = 0; tower < 4; tower++)
                 {
                     var single = Rolled.SingleTower[tower];
-                    var hits = Burst(single ? 46166u : 46167u, MeteorData.Towers[tower], MeteorData.ImpactRadius);
+                    var hits = Burst(single ? 46166u : 46167u, MeteorData.Towers[tower], MeteorData.ImpactRadius, towerCasters[tower]);
                     if (hits.Length < (single ? 1 : 2))
                         missed.AddRange(_towers.Length > tower ? _towers[tower].Except(hits) : Array.Empty<int>());
                     else if (hits.Length > (single ? 1 : 2))

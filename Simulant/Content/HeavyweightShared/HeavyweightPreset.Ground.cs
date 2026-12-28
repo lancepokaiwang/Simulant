@@ -38,12 +38,13 @@ namespace Simulant.Content.HeavyweightShared
         private byte _nextFireObject;
 
         /// <summary>
-        /// 生成場地物件。遊戲只有 0～39 這 40 個編號，消退中的舊物件還佔著，所以火、塔、肉塊共用同一個輪流的編號。
+        /// 從輪到的編號起找空位，不覆蓋職業技能或仍在消退的物件。
         /// </summary>
         protected EventObject SpawnGroundObject(uint objectId, Vector2 position, double heading = 0)
             => Scene.SpawnEObj(new EventObjectSpawnSpec
             {
                 Index = (byte)(Root._nextFireObject++ % 40),
+                PreferFreeSlot = true,
                 BaseId = objectId,
                 EventId = Scene.EntityManager.DirectorId,
                 Pos = new Vector3(position, 0),

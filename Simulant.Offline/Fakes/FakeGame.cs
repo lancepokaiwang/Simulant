@@ -143,7 +143,12 @@ namespace Simulant.Game
         {
             int Index(uint id) => Enumerable.Range(1, 8).FirstOrDefault(index => Marshal.ReadIntPtr(CharacterSlot(index)) is var address && address != IntPtr.Zero && address == Find(id)) - 1;
             if (Index(caster) < 0)
-                Trace?.Invoke($"命中 {action} 由 {BaseOf(Find(caster))} 打到 {string.Join(",", targets.Select(Index).Where(index => index >= 0).Distinct().OrderBy(index => index))}");
+            {
+                var source = Find(caster);
+                if (source != IntPtr.Zero && !Visible.Contains(source))
+                    Trace?.Invoke($"隱藏中出招 {action} 來源模型 {BaseOf(source)}");
+                Trace?.Invoke($"命中 {action} 由 {BaseOf(source)} 打到 {string.Join(",", targets.Select(Index).Where(index => index >= 0).Distinct().OrderBy(index => index))}");
+            }
         }
 
         internal static uint BaseOf(IntPtr address) => Bases.TryGetValue(address, out var id) ? id : 0;
@@ -297,6 +302,7 @@ namespace Simulant.Game
                 case "PacketDispatcher.HandleSpawnObjectPacketFuncPtr":
                     {
                         var packet = Packet<SpawnObjectPacket>(args[1]);
+                        Trace?.Invoke($"場地物件生成 槽位 {packet.ObjectIndex} 種類 {packet.ObjectKind} 原型 {packet.BaseId}");
                         var address = FakeMemory.Allocate(0x1000);
                         FakeMemory.Write(address + 0x78, (uint)args[0]);
                         FakeMemory.Write(address + 0x84, packet.BaseId);
@@ -306,6 +312,7 @@ namespace Simulant.Game
                         break;
                     }
                 case "PacketDispatcher.HandleDespawnObjectPacketFuncPtr":
+                    Trace?.Invoke($"場地物件移除 槽位 {((RemoteInput)args[1]).Bytes[0]}");
                     Remove(EventObjectStart + ((RemoteInput)args[1]).Bytes[0]);
                     break;
                 case "PacketDispatcher.HandleActorMovePacketFuncPtr":

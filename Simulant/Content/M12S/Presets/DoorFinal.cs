@@ -69,15 +69,17 @@ namespace Simulant.Content.M12S.Presets
                     Protean("引爆細胞", AliveSlots.ToArray().Select(slot => (slot, BurstOn(Rotting(slot) ? 46252u : 46250u, slot, DoorData.SpreadRadius))));
             }, "分散判定");
             timeline.At(burst + 0.3, () => ChangeArena(DoorArena.Full), "場地完全恢復");
-            timeline.At(burst + 0.7, () => MoveAll(slot => Spot(DoorData.FinalGather(slot), 0.15f), (tether - 2.5, tether - 0.8), tether + 0.1), "場中集合等連線");
+            timeline.At(burst + 0.7, () => MoveAll(slot => Spot(DoorData.FinalGather(slot), 0.15f), (tether - 2.5, tether - 0.8), tether + PullDelay + 0.1), "場中集合等連線");
             timeline.At(tether, () =>
             {
                 for (var i = 0; i < 4; i++)
                 {
                     int support = i, dps = 4 + Rolled.FinalPair[i];
-                    foreach (var slot in new[] { support, dps })
-                        Move(slot, Spot(DoorData.FinalPull(slot), 0.2f), (tether + 2, tether + 3.6), tether + 5, urgent: true);
-                    Connect(support, dps, 4753, 4753, DoorData.FinalBreak, () => Scheduler.ScheduleAfter(0.5, () =>
+                    Connect(support, dps, 4753, 4753, DoorData.FinalBreak, () =>
+                    {
+                        foreach (var slot in new[] { support, dps })
+                            Move(slot, Spot(DoorData.FinalPull(slot), 0.2f), (tether + 2, tether + 3.6), tether + 5, urgent: true);
+                    }, () => Scheduler.ScheduleAfter(0.5, () =>
                     {
                         // 練習者很晚才拉斷時，剩下的時間可能不到 1 秒。
                         var latest = Math.Max(Now + 1, T(DoorSchedule.FinalFlesh) - 0.8);

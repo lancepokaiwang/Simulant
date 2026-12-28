@@ -142,6 +142,7 @@ namespace Simulant.Content.M12S.Presets
         private void AddTowers(SimTimeline timeline)
         {
             double burst = T(DoorSchedule.LateBurst), hit = T(DoorSchedule.LateTower);
+            var casters = new SimActor[8];
             timeline.At(hit - 1.8, () =>
             {
                 Array.Clear(_landing, 0, 8);
@@ -153,7 +154,8 @@ namespace Simulant.Content.M12S.Presets
                     _landing[slot] = landing;
                     // 每個落點同時有一個大圈的演出〔FF Logs〕。
                     Helper(landing).Cast(Silent(46257));
-                    Helper(landing).BeginCastUntargeted(Define(47395, ActionArea.Circle(DoorData.TowerRadius)), new Vector3(landing, 0));
+                    casters[slot] = Helper(landing);
+                    casters[slot].BeginCastUntargeted(Define(47395, ActionArea.Circle(DoorData.TowerRadius)), new Vector3(landing, 0));
                 }
             }, "細胞飛散");
             timeline.At(burst, () =>
@@ -166,7 +168,8 @@ namespace Simulant.Content.M12S.Presets
                 _towersMissed = 0;
                 if (Finished)
                     return;
-                var occupants = _landing.Where(spot => spot != null).Select(spot => Burst(47395, spot.Value, DoorData.TowerRadius)).ToArray();
+                var occupants = Enumerable.Range(0, _landing.Length).Where(slot => _landing[slot].HasValue)
+                    .Select(slot => Burst(47395, _landing[slot].Value, DoorData.TowerRadius, casters[slot])).ToArray();
                 _towersMissed = occupants.Count(hits => hits.Length == 0);
                 PunishStruck("細胞飛散（塔）", occupants.Where(hits => hits.Length > 1).SelectMany(hits => hits), HitPenalty.DamageDown, "塔裡超過一個人");
                 foreach (var slot in occupants.SelectMany(hits => hits).Distinct().ToArray())
@@ -194,8 +197,7 @@ namespace Simulant.Content.M12S.Presets
                     var head = Scene.Heads[i];
                     var place = DoorData.Head(Cardinal, i == 0);
                     Teleport(head, place, HeadingOf(place, DoorData.Center));
-                    head.EnableDraw();
-                    head.PlayTimeline(0x11D3);
+                    Reveal(head, 0x11D3);
                 }
                 for (var slot = 0; slot < 8; slot++)
                     Go(slot, DoorData.BusterSpot(Cardinal, slot), 0.2f, (appear + 2, buster - 1.5), buster + 0.05);

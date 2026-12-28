@@ -85,8 +85,7 @@ namespace Simulant.Content.M12S.Presets
                 return;
             var vessel = Scene.Vessels[index];
             Teleport(vessel, place);
-            vessel.EnableDraw();
-            vessel.PlayTimeline(0x2488);
+            Reveal(vessel, 0x2488);
         }
 
         // ── 蛇圈 ──
@@ -164,17 +163,20 @@ namespace Simulant.Content.M12S.Presets
                 }, "缺口轉向");
                 timeline.At(at + 1.1, () => ChangeWall(WallOf(gap)), "蛇圈的牆換邊");
             }
+            SimActor coil = null;
             timeline.At(T(DoorSchedule.Constrictor), () =>
             {
+                if (Finished)
+                    return;
                 BossGesture(46272);
-                if (!Finished)
-                    Helper(DoorData.Center).BeginCastUntargeted(Define(46274, ActionArea.Circle(DoorData.ConstrictorRadius)), new Vector3(DoorData.Center, 0));
+                coil = Helper(DoorData.Center);
+                coil.BeginCastUntargeted(Define(46274, ActionArea.Circle(DoorData.ConstrictorRadius)), new Vector3(DoorData.Center, 0));
             }, "巨蟒絞纏讀條");
             timeline.At(T(DoorSchedule.Constrictor) + 1, () =>
             {
                 if (Finished)
                     return;
-                var hit = Burst(46274, DoorData.Center, DoorData.ConstrictorRadius);
+                var hit = Burst(46274, DoorData.Center, DoorData.ConstrictorRadius, coil);
                 if (hit.Length > 0)
                     Say(5);
                 PunishStruck("巨蟒絞纏", hit, HitPenalty.Death, "留在蛇圈裡");
@@ -209,9 +211,11 @@ namespace Simulant.Content.M12S.Presets
                 if (Finished)
                     return;
                 int alpha = _alpha[pair], beta = _beta[pair];
-                Move(alpha, Spot(DoorData.AlphaOut(gap), 0.15f), (at + 2.2, at + 3.2), pair == 2 ? T(DoorSchedule.FieldTower[2]) + 0.1 : at + 3.7, urgent: true);
-                Move(beta, Spot(DoorData.BetaPull(gap), 0.15f), (at + 1, at + 1.8), at + 8, urgent: true);
-                Connect(alpha, beta, 4753, 4755, DoorData.MiddleBreak, () => LeaveTower(pair, gap));
+                Connect(alpha, beta, 4753, 4755, DoorData.MiddleBreak, () =>
+                {
+                    Move(alpha, Spot(DoorData.AlphaOut(gap), 0.15f), (at + 2.2, at + 3.2), pair == 2 ? T(DoorSchedule.FieldTower[2]) + 0.1 : at + 3.7, urgent: true);
+                    Move(beta, Spot(DoorData.BetaPull(gap), 0.15f), (at + 1, at + 1.8), at + 8, urgent: true);
+                }, () => LeaveTower(pair, gap));
             }, $"第 {pair + 1} 對連線");
             // α3 沿場邊讓開時會經過場地塔 3，等 α1 踩完再走，免得塔裡變成兩個人。
             timeline.At(pair == 2 ? Math.Max(at + 3.75, T(DoorSchedule.FieldTower[2]) + 0.15) : at + 3.75, () => WalkOutside(pair, gap), $"α{pair + 1} 沿場邊走");

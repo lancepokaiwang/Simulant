@@ -110,6 +110,8 @@ namespace Simulant.Content.M11S.Presets
         {
             const float radius = MeteorData.TowerRadius;
             var action = Define(46148, ActionArea.Circle(radius));
+            // 讓每座塔從讀條到結算都使用同一個施法者。
+            var towerCasters = new SimActor[4];
             timeline.At(cast, () =>
             {
                 if (Finished)
@@ -120,7 +122,8 @@ namespace Simulant.Content.M11S.Presets
                 {
                     Effect(0x0E + tower, 0x2, 0x1);
                     var center = MeteorData.Tower(TowerWest[tower], TowerNorth[tower]);
-                    Helper(center).BeginCastUntargeted(action, new Vector3(center, 0));
+                    towerCasters[tower] = Helper(center);
+                    towerCasters[tower].BeginCastUntargeted(action, new Vector3(center, 0));
                 }
                 for (var slot = 0; move && slot < 8; slot++)
                     if (IsAlive(slot))
@@ -154,7 +157,7 @@ namespace Simulant.Content.M11S.Presets
                 for (var tower = 0; tower < 4; tower++)
                 {
                     var center = MeteorData.Tower(TowerWest[tower], TowerNorth[tower]);
-                    var occupants = Burst(46148, center, radius);
+                    var occupants = Burst(46148, center, radius, towerCasters[tower]);
                     if (occupants.Length < 2)
                         missed++;
                     else if (occupants.Length > 2)
@@ -209,6 +212,7 @@ namespace Simulant.Content.M11S.Presets
                     var actor = Scene.Magnets[source];
                     Teleport(actor, rows[source], source < 2 ? Math.PI / 2 : -Math.PI / 2);
                     // 57 太短、249 夠長；變色的距離用〔BossMod〕的 48。
+                    actor.EnableDraw();
                     actor.DynamicTetherTo(Scene.Party[slot], 57, 249, MeteorData.SafeTether);
                 }
             }, $"第 {round + 1} 輪連線");
@@ -287,7 +291,10 @@ namespace Simulant.Content.M11S.Presets
         private void ResolveMajestic(bool rainWest, int[] rain)
         {
             foreach (var actor in Scene.Magnets)
+            {
                 actor.CancelTether();
+                actor.Conceal();
+            }
             if (Finished)
                 return;
             var shots = new List<(int Target, int[] Hit)>();

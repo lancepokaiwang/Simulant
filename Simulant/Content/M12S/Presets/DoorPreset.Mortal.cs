@@ -98,9 +98,17 @@ namespace Simulant.Content.M12S.Presets
                         shots.Add((side[i], near[i]));
                 }
                 var hits = shots.Select(shot => (shot.Orb, Hit: BurstOn(orbs[shot.Orb].Purple ? 46232u : 46230u, shot.Target, DoorData.OrbRadius, actors[shot.Orb]))).ToArray();
+                // 特效由球本身施放。沿用塔的退場緩衝〔自訂〕，不要在送出技能的同一刻關閉繪製。
+                // 即使存活人數不足、這輪有球沒找到目標，也要一併收走。
+                var retiring = actors.Where((actor, i) => actor != null && orbs[i].Round == round).ToArray();
+                Scheduler.ScheduleAfter(0.5, () =>
+                {
+                    foreach (var actor in retiring)
+                        if (actor.IsActive)
+                            actor.Conceal();
+                }, $"第 {round + 1} 輪球退場");
                 foreach (var (orb, hit) in hits)
                 {
-                    actors[orb]?.Conceal();
                     if (orbs[orb].Purple)
                         PunishStruck("致命災變（紫球）", hit.Where(slot => slot > 1), HitPenalty.Death, "坦克以外的人吃到紫球");
                     foreach (var slot in hit)

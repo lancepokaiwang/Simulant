@@ -354,13 +354,7 @@ namespace Simulant.Content.M9S.Presets
             RemoveLeak();
             try
             {
-                _leak = Scene.SpawnEObj(new EventObjectSpawnSpec
-                {
-                    Index = 0,
-                    BaseId = LeakObject,
-                    EventId = Scene.EntityManager.DirectorId,
-                    Pos = new Vector3(position, 0)
-                });
+                _leak = SpawnGroundObject(LeakObject, position);
             }
             catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
             {

@@ -145,15 +145,25 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>還沒上場的首領與分身，模型載入後會被客戶端顯示出來；每 0.1 秒檢查，看到就再隱藏。</summary>
         private void KeepActorsHidden()
         {
-            var hidden = 0;
+            int hidden = 0, onStage = 0;
             var failed = false;
             Poll(0.1, () =>
             {
                 try
                 {
                     foreach (var actor in Scene.EntityManager.SnapshotActors())
-                        if (actor.KeepHidden() && hidden++ == 0)
-                            _host.LogVerbose($"實體 {actor.Id:X8} 載入後自己顯示出來，再隱藏一次（之後不再記錄）。");
+                        if (actor.KeepHidden())
+                        {
+                            // 區分場外預載與場中閃現。避免每次輪詢刷滿日誌。
+                            var position = actor.Pos;
+                            if (Vector2.DistanceSquared(position, ArenaCenter) > 10000)
+                            {
+                                if (hidden++ == 0)
+                                    _host.LogVerbose($"場外預載模型 {actor.BNpcBaseId} 自行顯示，已重新隱藏。");
+                            }
+                            else if (++onStage <= 20 || onStage % 100 == 0)
+                                _host.LogVerbose($"場內模型 {actor.BNpcBaseId} 自行顯示，已重新隱藏。位置 ({position.X:F1}, {position.Y:F1})，流程 {Now:F3} 秒，累計 {onStage} 次。");
+                        }
                 }
                 catch (Exception error) when (error is InvalidOperationException || error is NullReferenceException)
                 {

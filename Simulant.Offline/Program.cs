@@ -53,6 +53,8 @@ namespace Simulant.Offline
             FakeGame.Initialize();
             new GameDataService(args[0]).Activate();
             _host = Host();
+            if (args[1] == "-ground-slots")
+                return CheckGroundSlots();
             var type = typeof(Program).Assembly.GetTypes().Where(item => !item.IsAbstract && typeof(SimPresetBase).IsAssignableFrom(item))
                 .Where(item => item.FullName.EndsWith("." + args[1], StringComparison.Ordinal)).Single();
             int first = args.Length > 2 ? int.Parse(args[2]) : 1, count = args.Length > 3 ? int.Parse(args[3]) : 1;
@@ -80,6 +82,34 @@ namespace Simulant.Offline
             var field = type.GetField(name, Any) ?? type.GetField($"<{name}>k__BackingField", Any)
                 ?? throw new MissingFieldException(type.Name, name);
             field.SetValue(target, value);
+        }
+
+        // 場地物件與職業技能共用 40 格。用實際的生成與回收流程測試覆蓋、滿載和重用。
+        private static int CheckGroundSlots()
+        {
+            var spawner = _host.EntitySpawner;
+            var first = spawner.SpawnEObj(new EventObjectSpawnSpec { Index = 39, BaseId = 1 });
+            EventObject Spawn() => spawner.SpawnEObj(new EventObjectSpawnSpec { Index = 39, BaseId = 2, PreferFreeSlot = true });
+            var second = Spawn();
+            if (!first.IsAlive || !second.IsAlive || first.Identity.Slot == second.Identity.Slot)
+                throw new InvalidOperationException("碰撞時原有特效被覆蓋。");
+            var rest = Enumerable.Range(0, 38).Select(_ => Spawn()).ToArray();
+            var full = false;
+            try { Spawn(); }
+            catch (InvalidOperationException) { full = true; }
+            if (!full || !first.IsAlive || !second.IsAlive || rest.Any(item => !item.IsAlive))
+                throw new InvalidOperationException("滿載時不應移除其他物件。");
+            spawner.Delete(second);
+            var replacement = Spawn();
+            spawner.Delete(second);
+            if (!replacement.IsAlive || replacement.Identity.Slot != second.Identity.Slot || !first.IsAlive)
+                throw new InvalidOperationException("回收後重用或延遲刪除錯誤。");
+            spawner.Delete(replacement);
+            foreach (var item in rest)
+                spawner.Delete(item);
+            spawner.Delete(first);
+            Console.WriteLine("場地物件碰撞、滿載、重用與延遲刪除檢查通過。");
+            return 0;
         }
 
         private static PluginHost Host()
