@@ -71,6 +71,18 @@ namespace Simulant.Content.M9S.Presets
         private readonly SimActor[] _cells = new SimActor[CellData.Sets * CellData.PerSet];
         private SimActor _coffin, _doornail;
         protected SimActor[] Bats => Top._bats;
+        /// <summary>
+        /// 收走爆炸過的蝙蝠，換一隻新的放在場外待命。紀錄中每次用的都是新生成的蝙蝠〔FF Logs〕；
+        /// 沿用爆炸過的那一隻，之後再出現時會看不到（爆炸動作把模型藏起來是〔推論〕）。
+        /// </summary>
+        protected void RenewBat(int index)
+        {
+            var bats = Bats;
+            bats[index].StopMoving();
+            bats[index].Despawn();
+            Scene.SpawnBat(actor => bats[index] = actor);
+        }
+
         protected SimActor Coffinmaker => Top._coffin;
         protected SimActor[] FlailActors => Top._flails;
         protected SimActor[] SmallSaws => Top._smallSaws;
@@ -294,7 +306,7 @@ namespace Simulant.Content.M9S.Presets
         }
 
         /// <summary>群體殺戮：全體傷害，首領增加 4 層滿足。</summary>
-        protected void AddMassSlaughter(SimTimeline timeline, double cast, double hit)
+        protected void AddMassSlaughter(SimTimeline timeline, double cast, double hit, bool clears = false)
         {
             timeline.At(cast, () =>
             {
@@ -303,6 +315,16 @@ namespace Simulant.Content.M9S.Presets
                 MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1, cast + 4), hit);
             }, "群體殺戮讀條");
             timeline.At(hit, () => Raidwide(45933), "群體殺戮");
+            if (clears)
+            {
+                // 第三次群體殺戮不加層，首領的滿足反而消失〔FF Logs：兩場〕。
+                timeline.At(hit + 0.3, () =>
+                {
+                    Boss.RemoveStatus(SatietyStatus, Boss);
+                    Top._satiety = 0;
+                }, "首領的滿足消失");
+                return;
+            }
             for (var i = 0; i < M9SSchedule.MassSlaughterSatiety; i++)
                 timeline.At(hit + 0.1 + i * 0.3, () => AddSatiety(1), "首領增加滿足");
         }
@@ -357,7 +379,7 @@ namespace Simulant.Content.M9S.Presets
                     casters[cone].BeginCast(Define(45989, area), heading: (float)Heading(0, cone));
                 }
             }, "血腥抓撓讀條");
-            timeline.At(cast + 0.9, () => MoveAll(slot => Spot(spot(slot, 0), 0.3f), (cast + 1.6, cast + 2.5),
+            timeline.At(cast + 0.9, () => MoveAll(slot => Spot(spot(slot, 0), 0.3f), (cast + 1.5, cast + DeathmatchData.HitAt(0) - 1),
                 cast + DeathmatchData.HitAt(0) + 0.1), "血腥抓撓第一下的位置");
 
             for (var i = 0; i < DeathmatchData.Scratches; i++)

@@ -214,7 +214,7 @@ namespace Simulant.Content.M9S.Presets
                 timeline.At(burst + 0.9, () =>
                 {
                     for (var group = 0; group < 2; group++)
-                        Teleport(Bats[group], Scene.Parked);
+                        RenewBat(group);
                 }, "收走蝙蝠");
         }
     }

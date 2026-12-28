@@ -65,7 +65,8 @@ namespace Simulant.Content.M9S.Presets
                     _cursed[slot] = true;
                     Scene.Party[slot].SetStatus(CurseStatus, 0, 0, Boss);
                 }
-                MoveAll(slot => Spot(BatPatternData.StartPosition(slot)), (zero + 2, zero + 4.4), zero + BatPatternData.BatsDepart);
+                // 判定用的是約 0.45 秒前的位置，至少提早 1 秒到。
+                MoveAll(slot => Spot(BatPatternData.StartPosition(slot)), (zero + 2, zero + BatPatternData.StompHit - 1), zero + BatPatternData.BatsDepart);
             }, "蝙蝠踐踏讀條");
             AddDodge(timeline, "蝙蝠踐踏", stomp, zero + BatPatternData.StompHit, 4.98, () => Center);
 
@@ -108,7 +109,7 @@ namespace Simulant.Content.M9S.Presets
                     Bats[index].BeginCast(action);
                 }, "蝙蝠讀條");
                 timeline.At(blast, () => Scene.Run(Dodge("蝙蝠爆炸", action, bat.BlastPosition, 0, Bats[index], HitPenalty.Death)), "蝙蝠爆炸");
-                timeline.At(blast + 0.8, () => Teleport(Bats[index], Scene.Parked), "收走蝙蝠");
+                timeline.At(blast + 0.8, () => RenewBat(index), "收走蝙蝠");
             }
 
             void MoveGroup(bool near, double arrive)

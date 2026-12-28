@@ -83,6 +83,7 @@ namespace Simulant.Content.HeavyweightShared
         private readonly ConcurrentDictionary<uint, Fight> _fights = new ConcurrentDictionary<uint, Fight>();
         private readonly List<Fight> _allFights = new List<Fight>();
         private double _drained, _damageFrom, _dealt;
+        private bool _damageReported;
 
         private void StartDamage(double seekCut)
         {
@@ -238,8 +239,9 @@ namespace Simulant.Content.HeavyweightShared
 
         private void ReportDamage()
         {
-            if (!DamageActive || _drained <= _damageFrom)
+            if (_damageReported || !DamageActive || _drained <= _damageFrom)
                 return;
+            _damageReported = true;
             double left, dealt;
             lock (_pool)
             {

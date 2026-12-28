@@ -72,7 +72,7 @@ namespace Simulant.Content.M9S.Presets
             AddScratch(timeline, T(M9SSchedule.Scratch3), _shifted, (_, index) => CellData.At(path[index], DeathmatchData.StandDistance));
             AddThirst(timeline, T(M9SSchedule.Thirst2), T(M9SSchedule.Thirst2Hit));
             timeline.At(T(M9SSchedule.BossToCenter5), () => PlaceBoss(Center, Math.PI), "首領回中央");
-            AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter3), T(M9SSchedule.MassSlaughter3Hit));
+            AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter3), T(M9SSchedule.MassSlaughter3Hit), clears: true);
 
             timeline.At(T(M9SSchedule.Enrage), () => BossCast(new ActionDef(45934)), "狂暴讀條");
             if (!DamageActive && Ending == M9SEnding.KillDuringEnrage)
