@@ -910,7 +910,8 @@ namespace Simulant.Content.U7a.Presets
         private void DeleteOrbs(int parity)
         {
             for (var tower = parity; tower < 6; tower += 2)
-                _orbs[tower].Despawn();
+                // 繁中服分支：淡出後再回收，不要瞬間消失。
+                _orbs[tower].FadeAndDespawn();
         }
 
         private void MoveToCenterTower()

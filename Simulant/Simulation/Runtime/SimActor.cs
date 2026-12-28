@@ -217,6 +217,36 @@ namespace Simulant.Simulation.Runtime
         /// <summary>回收本会话生成的角色；借用的实体保留。</summary>
         public void Despawn() => Manager.Delete(this);
 
+        internal const double FadeSeconds = 1;
+
+        /// <summary>
+        /// 繁中服分支（使用者要求，物件不要瞬間消失）：delaySeconds 秒後開始花 1 秒淡出，看不見之後才回收。
+        /// 指令和原作者在龍眼、歐米茄拳頭用的相同。只給不再使用的角色；已經有退場動作或自己會淡出的不要用。
+        /// </summary>
+        internal void FadeAndDespawn(double delaySeconds = 0)
+        {
+            if (delaySeconds > 0)
+            {
+                Manager.Scheduler.ScheduleAfter(delaySeconds, () => FadeAndDespawn(), "開始淡出");
+                return;
+            }
+            if (!IsActive)
+                return;
+            StopMoving();
+            SetTargetable(false);
+            SetEnemyListVisibility(false);
+            FadeOut();
+            Manager.Scheduler.ScheduleAfter(FadeSeconds + 0.1, () =>
+            {
+                if (IsActive)
+                    Despawn();
+            }, "淡出後回收");
+        }
+
+        /// <summary>繁中服分支：花 1 秒淡出，角色保留但不會再顯示。</summary>
+        internal void FadeOut()
+            => ActorControl(ActorControlCategory.ActorVisualControl, Id, 1, 0, (uint)(FadeSeconds * 100));
+
         /// <summary>从当前实际时刻起延迟回收。</summary>
         public void Despawn(double delaySeconds, string name = null)
             => Manager.Scheduler.ScheduleAfter(delaySeconds, Despawn, name);

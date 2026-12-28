@@ -69,7 +69,8 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(42, () =>
             {
                 Complete();
-                Scene.Pandora.Despawn();
+                // 繁中服分支：淡出後再回收，不要瞬間消失。
+                Scene.Pandora.FadeAndDespawn();
             }, "光塵之劍練習結束");
             return timeline;
         }

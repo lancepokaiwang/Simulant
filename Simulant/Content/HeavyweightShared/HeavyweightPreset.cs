@@ -230,18 +230,15 @@ namespace Simulant.Content.HeavyweightShared
             actor.ActorSetPos(new Vector3(position, 0), (float)heading);
         }
 
-        private const double FadeSeconds = 1;
-
         /// <summary>
         /// 花 1 秒淡出，完全看不見之後才收走，不會瞬間消失。淡出後的實體不會再顯示，不能重複使用。
-        /// 淡出指令和絕 龍詩戰爭、絕 歐米茄驗證戰的預設相同。
         /// </summary>
         protected void FadeAway(SimActor actor, Action remove)
         {
             if (!actor.IsActive)
                 return;
-            actor.ActorControl(ActorControlCategory.ActorVisualControl, actor.Id, 1, 0, (uint)(FadeSeconds * 100));
-            Scheduler.ScheduleAfter(FadeSeconds + 0.1, () =>
+            actor.FadeOut();
+            Scheduler.ScheduleAfter(SimActor.FadeSeconds + 0.1, () =>
             {
                 if (actor.IsActive)
                     remove();

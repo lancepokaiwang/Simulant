@@ -69,7 +69,8 @@ namespace Simulant.Content.U6b.Presets
             meteor.ActorControl(ActorControlCategory.SetStatus, 2);
             meteor.SetTargetable(false);
             Scene.PlayMapEffect((uint)(index < 6 ? 0x11 - index : 0x12 + index - 6), 8);
-            meteor.Despawn(8);
+            // 繁中服分支：淡出後再回收，不要瞬間消失。
+            meteor.FadeAndDespawn(7);
         }
 
         /// <summary>到时尚未击破的每颗陨石均会独立坠落。</summary>

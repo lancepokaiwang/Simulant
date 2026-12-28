@@ -235,7 +235,7 @@ namespace Simulant.Content.NecronEx.Presets
             if (actor == null)
                 return;
             UnregisterDamageTarget(actor);
-            Arena.EntityManager.Delete(actor);
+            actor.FadeAndDespawn();
         }
 
         // ── 依輸出扣血 ──
@@ -272,7 +272,7 @@ namespace Simulant.Content.NecronEx.Presets
             Scheduler.ScheduleAfter(NeutronData.RemovedAfterDown, () =>
             {
                 if (actor.IsActive)
-                    Arena.EntityManager.Delete(actor);
+                    actor.FadeAndDespawn();
             }, "移除倒下的小怪");
             _killed++;
             if (_killed == _spawned && _spawned == DamageShare.AddCount)

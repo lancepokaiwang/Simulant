@@ -243,7 +243,7 @@ namespace Simulant.Content.NecronEx.Presets
                 var actor = _orbs[i];
                 _orbs[i] = null;
                 if (actor != null && actor.IsActive)
-                    Arena.EntityManager.Delete(actor);
+                    actor.FadeAndDespawn();
             }
         }
 

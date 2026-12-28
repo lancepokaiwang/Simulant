@@ -188,7 +188,8 @@ namespace Simulant.Content.U6b.Presets
         {
             _head.PlayTimeline(7737);
             _head.Despawn(2.2);
-            _eye.Despawn();
+            // 繁中服分支：淡出後再回收，不要瞬間消失。
+            _eye.FadeAndDespawn();
         }
 
         private void ReturnMale()
