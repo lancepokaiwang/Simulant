@@ -17,7 +17,7 @@
 各層的內容表、狂暴時間、隨機分支、引擎缺口、完成定義在主資料夾的 `docs/superpowers/specs/2026-12-27-aac-heavyweight-savage-design.md`（第 5～7 節；未提交）。
 M9S 每個數值的出處在 `docs/開發說明/12-登天鬥祭場零式.md`。
 
-`guides/mmw_*` 只抓到騰訊文件的網頁外殼，沒有內文，不能當攻略用；xivstrat 的文字在 `guides_txt/`。
+**M10S～M12S 的 MMW 打法先看 `guides/FF14-M10S-M12S.md`**（使用者提供，由影片畫面與字幕整理，未核聽配音），對應的圖在 `guides/mmw_img/`。時間是影片位置，不是開怪秒數；俯視圖用標點換算座標（M10S 的標點離中心 13）。`guides/mmw_DS*` 只有騰訊文件的網頁外殼，不能用；xivstrat 的文字在 `guides_txt/`。
 xivstrat 的戰術板連結（`plan.xivstrat.cn/#/plan/…`）把整張圖編在網址裡：base64url 解碼再 zlib 解壓就是 JSON，有每一步的座標。原點是場地中心，M10S 是 10 單位等於 1 公尺。頁面沒寫明這些圖就是 MMW 打法。
 
 不繞過拒絕自動讀取的網站（Bilibili API、灰機 wiki、game8、飛書、Icy Veins 等），改用別的來源或請使用者提供。

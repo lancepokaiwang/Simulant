@@ -41,6 +41,7 @@
 		<Compile Include="..\Simulant\Content\M9S\Data\M9SCombat.cs" Link="Linked\M9SCombat.cs" />
 		<Compile Include="..\Simulant\Content\M10S\Data\M10SSchedule.cs" Link="Linked\M10SSchedule.cs" />
 		<Compile Include="..\Simulant\Content\M10S\Data\M10SBranches.cs" Link="Linked\M10SBranches.cs" />
+		<Compile Include="..\Simulant\Content\M10S\Data\FlameFloaterData.cs" Link="Linked\FlameFloaterData.cs" />
 		<Compile Include="..\Simulant\Content\M10S\M10SPrototypeData.cs" Link="Linked\M10SPrototypeData.cs" />
 		<Compile Include="..\Simulant\Content\M12S\M12SPrototypeData.cs" Link="Linked\M12SPrototypeData.cs" />
 		<Compile Include="..\Simulant\ACT\ACTCombatStart.cs" Link="Linked\ACTCombatStart.cs" />
