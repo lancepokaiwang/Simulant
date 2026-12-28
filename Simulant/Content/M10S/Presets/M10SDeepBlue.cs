@@ -57,7 +57,7 @@ namespace Simulant.Content.M10S.Presets
                 Rolled.DoubleDip[0] = Spin == M10SEither.First;
         }
 
-        protected override void EnterSection(M10SSection section)
+        protected internal override void EnterSection(M10SSection section)
         {
             base.EnterSection(section);
             // 火紅還在場上，1 秒後才跳走。

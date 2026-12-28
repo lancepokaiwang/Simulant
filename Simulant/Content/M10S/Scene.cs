@@ -50,6 +50,10 @@ namespace Simulant.Content.M10S
         /// <summary>大浪：深藍用連線標出浪從哪一側來〔BossMod〕〔cactbot〕。</summary>
         internal void SpawnSwell(Action<SimActor> ready) => Spawn(19290, BlueNameId, 44, false, actor => { Swell = actor; ready(actor); });
 
+        internal SimActor Grave { get; private set; }
+        /// <summary>水牢。血量只用來顯示被火線打掉多少，不是實際數值。</summary>
+        internal void SpawnGrave(Action<SimActor> ready) => Spawn(19292, 14373, 1000, false, actor => { Grave = actor; ready(actor); });
+
         private void Spawn(uint baseId, uint nameId, uint hp, bool active, Action<SimActor> ready)
             => EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
             {

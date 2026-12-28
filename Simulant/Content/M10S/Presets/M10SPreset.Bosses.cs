@@ -34,17 +34,22 @@ namespace Simulant.Content.M10S.Presets
 
         protected sealed override void PrepareAdditionalActors(Action ready)
         {
-            var actorReady = SimScene.WhenAllActorsReady(2, ready);
+            var actorReady = SimScene.WhenAllActorsReady(3, ready);
             Scene.SpawnBlue(actor =>
             {
                 actor.Entity.DisableDraw();
                 actorReady();
             });
             Scene.SpawnSwell(_ => actorReady());
+            Scene.SpawnGrave(actor =>
+            {
+                actor.Entity.DisableDraw();
+                actorReady();
+            });
         }
 
         /// <summary>段落開始時兩隻首領的狀態。從中途開始與單獨練習都用這個補上。</summary>
-        protected virtual void EnterSection(M10SSection section)
+        protected internal virtual void EnterSection(M10SSection section)
         {
             SetOpeningEnmity();
             var at = M10SSchedule.StartOf(section);
@@ -73,6 +78,17 @@ namespace Simulant.Content.M10S.Presets
                 Blue.SetPartyEnmity(false, 100, 85, 20, 20, 25, 25, 25, 25);
             else
                 Blue.SetPartyEnmity(false, 85, 100, 20, 20, 25, 25, 25, 25);
+        }
+
+        /// <summary>回到預設的分工：MT 接火紅、ST 接深藍，並清掉火蛇與水蛇。</summary>
+        protected void ResetTeams()
+        {
+            Red.SetPartyEnmity(false, 100, 85, 20, 20, 25, 25, 25, 25);
+            HandBlueToOffTank();
+            foreach (var actor in AliveParty)
+                foreach (var status in new[] { FireSnake, WaterSnake, XtremeFireSnake, XtremeWaterSnake })
+                    actor.RemoveStatus(status);
+            SplitTargets();
         }
 
         protected void HandBlueToOffTank() => Blue.SetPartyEnmity(false, 85, 100, 20, 20, 25, 25, 25, 25);

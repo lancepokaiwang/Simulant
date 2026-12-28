@@ -29,26 +29,31 @@ namespace Simulant.Content.M10S.Presets
         protected override uint BossNameId => Scene.RedNameId;
         protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnRed(ready);
         // 方形場地，走出邊緣會摔落是〔推論〕（攻略與紀錄都沒有人走出去）。
-        protected override bool InArena(Vector2 position, float margin) => Scene.Contains(position, margin);
+        protected override bool InArena(Vector2 position, float margin) => Top._roundArena
+            ? Vector2.Distance(position, Scene.Center) <= 20 - margin : Scene.Contains(position, margin);
+        /// <summary>水牢期間場地變成半徑 20 的圓形〔BossMod〕。</summary>
+        private bool _roundArena;
+        protected void MarkRoundArena(bool round) => Top._roundArena = round;
 
         private M10SPreset Top => (M10SPreset)Root;
 
         internal abstract M10SSection Section { get; }
         /// <summary>把開怪後的秒數換成這一段的秒數。</summary>
         protected double T(double battleTime) => battleTime - M10SSchedule.StartOf(Section);
-        protected sealed override double CombatStart => M10SSchedule.StartOf(Section);
+        protected override double CombatStart => M10SSchedule.StartOf(Section);
 
         protected abstract void Build(SimTimeline timeline);
 
-        protected sealed override void SchedulePrelude()
+        protected override void SchedulePrelude()
         {
             // 沒事做的隊友會自己走動，不要走進火裡。
             Scene.EntityManager.IdleAreaFilter = position => InArena(position, 1.2f) && !NearFire(position);
-            ScheduleAtOrNow(-3, () => EnterSection(Section), "準備首領");
+            if (!IsReplaySeek)
+                ScheduleAtOrNow(-3, () => EnterSection(Section), "準備首領");
             Poll(FireInterval, CheckFire, "地上的火");
         }
 
-        protected sealed override SimTimeline BuildExercise()
+        protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
             foreach (var (at, row, commentator) in M10SSchedule.Dialogue)

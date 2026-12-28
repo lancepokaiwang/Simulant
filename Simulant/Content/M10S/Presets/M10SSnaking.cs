@@ -17,7 +17,7 @@ namespace Simulant.Content.M10S.Presets
     /// <summary>繁中服分支：火蛇／水蛇的狀態與分組，火蛇段、場地分割與第二次狂浪騰空共用。</summary>
     internal abstract partial class M10SPreset
     {
-        protected const ushort FireSnake = 4974, WaterSnake = 4975;
+        protected const ushort FireSnake = 4974, WaterSnake = 4975, XtremeFireSnake = 4827, XtremeWaterSnake = 4828;
         private int[] _fire = { 0, 2, 4, 6 }, _water = { 1, 3, 5, 7 };
         /// <summary>拿到火蛇與水蛇的人，依坦克、補師、近戰、遠程排。</summary>
         protected int[] FireTeam => Top._fire;
@@ -213,6 +213,8 @@ namespace Simulant.Content.M10S.Presets
             AddJumps(timeline);
             AddWaveAndCutback(timeline);
             AddDiversDare(timeline, 3, red: true, blue: true);
+            // 火蛇與水蛇什麼時候消失查不到；這裡在鬥志昂揚之後清掉〔推論〕。
+            timeline.At(T(323.2), ResetTeams, "清掉火蛇與水蛇");
         }
 
         private void AddFirstFire(SimTimeline timeline)

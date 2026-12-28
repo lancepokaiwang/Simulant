@@ -96,6 +96,9 @@ namespace Simulant.Content.HeavyweightShared
             PrepareExercise();
         }
 
+        /// <summary>在排進時間軸之前就需要首領的場合（補上段落的起始狀態）。</summary>
+        internal void AdoptBoss(HeavyweightPreset<TScene> parent) => Boss = parent.Boss;
+
         /// <summary>把這一段排進父時間軸，offset 是這一段的零點相對父零點的秒數。</summary>
         internal void EmbedInto(SimTimeline timeline, HeavyweightPreset<TScene> parent, double offset)
         {

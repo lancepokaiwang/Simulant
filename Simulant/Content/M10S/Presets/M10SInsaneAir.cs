@@ -97,7 +97,7 @@ namespace Simulant.Content.M10S.Presets
 
         private static readonly int[] RedGroup = { 0, 2, 6, 4 }, BlueGroup = { 1, 3, 7, 5 };
 
-        protected override void EnterSection(M10SSection section)
+        protected internal override void EnterSection(M10SSection section)
         {
             base.EnterSection(section);
             Leave(Red);
@@ -130,7 +130,7 @@ namespace Simulant.Content.M10S.Presets
             var pattern = Rolled.InsaneAir1;
             for (var round = 0; round < 4; round++)
                 AddBoardRound(timeline, pattern, round, T(M10SSchedule.InsaneAir[round]), T(M10SSchedule.InsaneAirHit[round]), round == 0 ? 5.9 : 3.9,
-                    round == 0 ? 47255u : 47257u, round == 0 ? 47256u : 47258u, RedGroup, BlueGroup,
+                    round == 0 ? 47255u : 47257u, round == 0 ? 47256u : 47258u, () => RedGroup, () => BlueGroup,
                     round == 3 ? T(M10SSchedule.InsaneAirHit[3]) + 2 : T(M10SSchedule.InsaneAirHit[round + 1]));
             var end = T(M10SSchedule.InsaneAirHit[3]);
             timeline.At(end + 2, () => GatherBosses(end + 2, T(M10SSchedule.DiversDareHit[2]) + 1), "合拉兩隻");

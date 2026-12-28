@@ -420,5 +420,89 @@ namespace Simulant.Tests
         {
             Assert.Equal(new[] { 0, 1, 4, 6 }, SnakingData.Arrange(new[] { 0, 1, 4, 6 }));
         }
+
+        [Fact]
+        public void Grave_lines_cross_or_spare_the_cage()
+        {
+            System.Numerics.Vector2 red = GraveData.RedStart, blue = GraveData.BlueStart;
+            for (var round = 0; round < 6; round++)
+            {
+                System.Numerics.Vector2 toRed = GraveData.RedLine(round), toBlue = GraveData.BlueLine(round), others = GraveData.Others(round);
+                Assert.True(GraveData.DistanceToLine(GraveData.Center, red, toRed) < 7, $"第 {round + 1} 輪火線沒有穿過水牢");
+                Assert.True(GraveData.DistanceToLine(GraveData.Center, blue, toBlue) > 8.8, $"第 {round + 1} 輪水線碰到水牢");
+                Assert.True(Gap(red, toRed) > GraveData.SafeTether && Gap(blue, toBlue) > GraveData.SafeTether + 0.2);
+                Assert.True(GraveData.DistanceToLine(toBlue, red, toRed) > 5 && GraveData.DistanceToLine(toRed, blue, toBlue) > 5, $"第 {round + 1} 輪兩條線互相打到");
+                Assert.True(GraveData.DistanceToLine(others, red, toRed) > 5 && GraveData.DistanceToLine(others, blue, toBlue) > 5, $"第 {round + 1} 輪打到沒有線的人");
+                foreach (var spot in new[] { toRed, toBlue, others })
+                    Assert.True(Gap(spot, GraveData.Center) < 19.5);
+                red = toRed;
+                blue = toBlue;
+            }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Split_arena_spin_can_be_dodged(bool twice)
+        {
+            var blue = GraveData.BlueEast;
+            var spots = new System.Collections.Generic.List<(System.Numerics.Vector2 First, System.Numerics.Vector2 Second)>();
+            foreach (var far in new[] { true, false })
+                for (var rank = 0; rank < 4; rank++)
+                    spots.Add((GraveData.Spin(far, rank), GraveData.SpinDodge(far, rank, twice)));
+            double Heading(System.Numerics.Vector2 to) => Math.Atan2(to.X - blue.X, to.Y - blue.Y);
+            var random = new Random(3);
+            for (var trial = 0; trial < 300; trial++)
+            {
+                System.Numerics.Vector2 Shake(System.Numerics.Vector2 at) => at + new System.Numerics.Vector2((float)(random.NextDouble() - 0.5) * 0.16f, (float)(random.NextDouble() - 0.5) * 0.16f);
+                var first = spots.Select(item => Shake(item.First)).ToArray();
+                var headings = first.Select(Heading).ToArray();
+                Assert.All(first, spot => Assert.Equal(1, headings.Count(value => WaveData.InCone(spot, blue, value, 30))));
+                var second = twice ? headings : headings.SelectMany(value => new[] { value - Math.PI / 8, value + Math.PI / 8 }).ToArray();
+                for (var i = 0; i < 8; i++)
+                {
+                    var spot = Shake(spots[i].Second);
+                    Assert.True(Math.Abs(spot.X - 100) > 4.6 && Scene(spot, 0.6f));
+                    Assert.False(second.Any(value => WaveData.InCone(spot, blue, value, twice ? 30 : 15)), $"{i} 被第二下打到");
+                    Assert.True(Gap(spots[i].First, spots[i].Second) / 6 < 1.7, $"{i} 太遠");
+                }
+            }
+        }
+
+        [Fact]
+        public void Split_arena_steam_pairs_and_wave_have_room()
+        {
+            var corners = GraveData.CornerFire.Concat(GraveData.CornerFire.Select(spot => GraveData.Mirror(spot, true))).ToArray();
+            for (var a = 0; a < 4; a++)
+                for (var b = 0; b < a; b++)
+                    Assert.True(Gap(GraveData.CornerFire[a], GraveData.CornerFire[b]) > 5.7);
+            var headings = Enumerable.Range(0, 4).SelectMany(rank => new[] { GraveData.Spin(true, rank), GraveData.Spin(false, rank) })
+                .Select(spot => Math.Atan2(spot.X - 112, spot.Y - 100)).ToArray();
+            var band = GraveData.BandHits(GraveData.BlueEast, headings).ToArray();
+            Assert.Equal(4, band.Length);
+            foreach (var north in new[] { true, false })
+            {
+                // 蒸氣的位置隨旋水左右鏡像，兩個半場都要安全。
+                Assert.All(corners.Concat(band), center => Assert.True(Gap(GraveData.AfterSpin(north), center) > 9.2, $"{north} {center}"));
+                Assert.All(corners, center => Assert.True(Gap(GraveData.Pair(north), center) > 5.7));
+                Assert.True(Gap(GraveData.AfterSpin(north), GraveData.Pair(north)) / 6 < 2.4);
+            }
+            foreach (var lane in new[] { -15, 0, 15 })
+                foreach (var east in new[] { true, false })
+                {
+                    var start = GraveData.WaveStart(lane, east);
+                    var land = start + new System.Numerics.Vector2(east ? 10 : -10, 0);
+                    Assert.False(WaveData.InLane(start, WaveDirection.East, lane));
+                    foreach (var spot in new[] { start, land })
+                    {
+                        Assert.True(spot.X > 81 && spot.X < 95.5);
+                        Assert.All(corners, center => Assert.True(Gap(spot, center) > 5.05, $"{lane} {east} {spot}"));
+                        Assert.True(Gap(spot, GraveData.Pair(true)) > 6.5 && Gap(spot, GraveData.Pair(false)) > 6.5);
+                    }
+                    Assert.True(Gap(land, GraveData.AfterWave) / 6 < 1.6);
+                }
+            Assert.All(corners.Concat(new[] { GraveData.Pair(true), GraveData.Pair(false), GraveData.Center, new System.Numerics.Vector2(100, 85), new System.Numerics.Vector2(100, 115) }),
+                center => Assert.True(Gap(GraveData.AfterWave, center) > 9.3, $"{center}"));
+        }
     }
 }

@@ -33,7 +33,7 @@ namespace Simulant.Content.M10S.Presets
         /// resolved 在判定後收到每種顏色打到的人。
         /// </summary>
         protected void AddBoardRound(SimTimeline timeline, InsaneAirData.Pattern pattern, int round, double cast, double hit, double jumpAfter,
-            uint redCast, uint blueCast, int[] redGroup, int[] blueGroup, double nextHit, Action<bool, int[]> resolved = null)
+            uint redCast, uint blueCast, Func<int[]> redGroup, Func<int[]> blueGroup, double nextHit, Action<bool, int[], Vector2> resolved = null, bool blueStays = false)
         {
             foreach (var red in new[] { true, false })
             {
@@ -61,17 +61,20 @@ namespace Simulant.Content.M10S.Presets
                     PlayMapEffect(index, 0x00080004);
                     ResolveBoard(isRed, mechanic, marker, resolved);
                 }, label + "狂浪騰空判定");
-                for (var i = 0; i < group.Length; i++)
+                for (var i = 0; i < 4; i++)
                 {
-                    int rank = i, slot = group[i];
+                    var rank = i;
                     // 前一次判定後先退到標記內側（見下面），再走到這一次的位置。
                     var from = round == 0 ? hit - 8 : hit - 5.8;
-                    timeline.At(from, () => Move(slot, Spot(InsaneAirData.Stand(isRed, round, centered, mechanic, rank), mechanic == BoardMechanic.Spread ? 0.15f : 0.3f),
+                    timeline.At(from, () => MoveRank(group(), rank, Spot(InsaneAirData.Stand(isRed, round, centered, mechanic, rank), mechanic == BoardMechanic.Spread ? 0.15f : 0.3f),
                         (hit - 3.2, hit - 1.3), hit + 0.1), $"{label}第 {round + 1} 次站位");
                 }
+                // 深藍的攻擊不留火；要等消色大圈炸完的那一次，水組先留在原地。
+                if (blueStays && !isRed)
+                    continue;
                 timeline.At(hit + 0.15, () =>
                 {
-                    foreach (var slot in group.Where(IsAlive))
+                    foreach (var slot in group().Where(IsAlive))
                         Move(slot, Spot(InsaneAirData.StepBack(isRed, round, centered), 0.4f), (hit + 0.8, hit + 1.5), Math.Min(hit + 2, nextHit), urgent: true);
                 }, label + "退回標記內側");
             }
@@ -79,7 +82,13 @@ namespace Simulant.Content.M10S.Presets
 
         protected void PlayMapEffect(byte index, uint state) => Scene.PlayMapEffect(index, (ushort)(state >> 16), (ushort)(state & 0xFFFF));
 
-        private void ResolveBoard(bool red, BoardMechanic mechanic, Vector2 marker, Action<bool, int[]> resolved)
+        private void MoveRank(int[] group, int rank, SimPosition spot, (double, double) arrive, double hold)
+        {
+            if (group[rank] >= 0 && IsAlive(group[rank]))
+                Move(group[rank], spot, arrive, hold);
+        }
+
+        private void ResolveBoard(bool red, BoardMechanic mechanic, Vector2 marker, Action<bool, int[], Vector2> resolved)
         {
             if (Finished)
                 return;
@@ -95,7 +104,7 @@ namespace Simulant.Content.M10S.Presets
                 TankBuster(color + "滑板死刑", action, target, Helper(marker));
                 if (red)
                     AddFire("滑板死刑", BusterFire, center, 0, PyrotationLikeDelay, position => Vector2.Distance(position, center) <= InsaneAirData.BusterRadius);
-                resolved?.Invoke(red, AliveSlots.Where(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, center) <= InsaneAirData.BusterRadius).ToArray());
+                resolved?.Invoke(red, AliveSlots.Where(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, center) <= InsaneAirData.BusterRadius).ToArray(), marker);
                 return;
             }
             var spread = mechanic == BoardMechanic.Spread;
@@ -122,7 +131,7 @@ namespace Simulant.Content.M10S.Presets
                     var heading = value;
                     AddFire(name, ConeFire, marker, heading, ConeFireDelay, position => InsaneAirData.OnConeFire(position, marker, heading));
                 }
-            resolved?.Invoke(red, hits.Keys.ToArray());
+            resolved?.Invoke(red, hits.Keys.ToArray(), marker);
         }
 
         private const double PyrotationLikeDelay = 1.9;
