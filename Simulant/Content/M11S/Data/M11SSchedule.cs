@@ -95,6 +95,14 @@ namespace Simulant.Content.M11S.Data
         internal static readonly double[] KickCast = { 591.1, 610.3, 631.5 }, KickFirst = { 597.3, 616.4, 637.7 };
         internal static readonly int[] KickCount = { 5, 6, 7 };
         internal const double KickInterval = 2.02;
+        /// <summary>首領另外的動作，只有演出：重斬擊揮兩刀、統治起手、轟擊、第四次大火後、登天碎地丟出、碎心踢前〔FF Logs：三場都有〕。</summary>
+        internal static readonly (double At, uint Action)[] Gestures =
+        {
+            (142.0, 46110), (335.7, 46139), (461.7, 46156), (589.5, 46172)
+        };
+        /// <summary>轟擊起讀後的揮擊：鐮刀兩下、斧一下〔FF Logs〕。</summary>
+        internal const double ScytheSwing1 = 8.1, ScytheSwing2 = 8.3, AxeSwing = 8.1;
+
         internal const double Enrage = 654.7, EnrageHit = 662.9;
 
         /// <summary>臺詞：時間、列、是不是解說員。順序取自〔遊戲資料〕，什麼時候說是依內容〔推論〕。</summary>

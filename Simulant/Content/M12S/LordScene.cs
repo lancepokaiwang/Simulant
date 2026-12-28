@@ -39,7 +39,7 @@ namespace Simulant.Content.M12S
         {
             void Hide(SimActor[] list, int index, SimActor actor)
             {
-                actor.Entity.DisableDraw();
+                actor.Conceal();
                 list[index] = actor;
                 ready();
             }

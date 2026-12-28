@@ -599,8 +599,34 @@ namespace Simulant.Simulation.Runtime
 
         public void EnableDraw()
         {
+            StayHidden = false;
             if (IsActive)
                 Entity.EnableDraw();
+        }
+
+        /// <summary>繁中服分支新增：應該保持隱藏，直到下一次 <see cref="EnableDraw"/>。</summary>
+        internal bool StayHidden { get; private set; }
+
+        /// <summary>
+        /// 繁中服分支新增：隱藏並記下來。客戶端載入完模型會自己顯示，蓋掉剛生成時的隱藏，所以要再檢查（<see cref="KeepHidden"/>）。
+        /// </summary>
+        internal void Conceal()
+        {
+            StayHidden = true;
+            if (IsActive)
+                Entity.DisableDraw();
+        }
+
+        /// <summary>繁中服分支新增：模型已經載入。</summary>
+        internal bool ModelLoaded => IsActive && !Entity.Native.DrawObject.IsNull();
+
+        /// <summary>繁中服分支新增：應該隱藏卻顯示出來時再隱藏一次。0x800 是 DisableDraw 設的位元（絕 亞歷山大的日誌）。</summary>
+        internal bool KeepHidden()
+        {
+            if (!StayHidden || !IsActive || Entity.Native.DrawObject.IsNull() || ((ulong)Entity.Native.RenderFlags.Get() & 0x800) != 0)
+                return false;
+            Entity.DisableDraw();
+            return true;
         }
 
         public void Redraw()

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Simulant.Simulation.Geometry;
 using static Simulant.Utils.Maths;
@@ -20,9 +21,84 @@ namespace Simulant.Simulation.Runtime
             public bool Idle;
             /// <summary>繁中服分支（2026-12-23）新增：騎士開翅膀時走到集合點的計畫；機制走位一來就蓋掉。</summary>
             public bool Gather;
+            /// <summary>繁中服分支（2026-12-28）新增：途經點由副本指定，不另外繞路。</summary>
+            public bool Explicit;
             public byte Speed = RunSpeed;
             public Func<SimPosition> Follow;
             public double SampleFirst, SampleSecond, NorthHeading;
+        }
+
+        /// <summary>繁中服分支（2026-12-28）新增：地上的危險區；沒有設定時走位照原本的方式。見 <see cref="SafeRoute"/>。</summary>
+        internal SafeRoute Hazards { get; set; }
+
+        /// <summary>剩下的路線會穿過危險區時，改成從現在的位置繞過去。</summary>
+        private bool GuardRoute(MovePlan plan, Vector2 position)
+        {
+            if (Hazards == null || plan.Explicit || plan.Follow != null || plan.Arrived || plan.Point >= plan.Points.Count)
+                return false;
+
+            // 站在危險區裡就立刻出發，不等排定的到位時間。
+            if (!Hazards.IsSafe(position))
+                plan.Immediate = true;
+            var from = position;
+            var clear = true;
+            for (var i = plan.Point; i < plan.Points.Count && clear; i++)
+            {
+                clear = Hazards.Exposure(from, plan.Points[i]) <= 0;
+                from = plan.Points[i];
+            }
+            if (clear)
+                return false;
+
+            var detour = Hazards.Plan(position, plan.Destination);
+            plan.StageFirst = false;
+            plan.Points.Clear();
+            plan.Points.AddRange(detour);
+            plan.Points.Add(plan.Destination);
+            plan.Point = 0;
+            plan.RequiredRoute = detour.Length > 0 ? new Queue<Vector2>(plan.Points) : null;
+            return true;
+        }
+
+        /// <summary>地上的危險區變了：走到一半的人重新規劃路線。</summary>
+        internal void HazardsChanged()
+        {
+            lock (_gate)
+            {
+                if (_disposed || Hazards == null)
+                    return;
+                foreach (var state in _states.Values)
+                {
+                    var plan = state.Move;
+                    if (plan == null || !state.Actor.IsActive || !state.Actor.IsMoving)
+                        continue;
+                    if (plan.RequiredRoute != null && !plan.Explicit)
+                        plan.Point = Math.Min(plan.Points.Count - 1, plan.Points.Count - plan.RequiredRoute.Count);
+                    if (!GuardRoute(plan, state.Actor.Pos))
+                        continue;
+                    _movement.Stop(state.Actor);
+                    plan.Immediate = true;
+                }
+                QueueTick(true);
+            }
+        }
+
+        /// <summary>沒有走位時站在危險區裡，走到最近的安全位置。</summary>
+        private bool LeaveHazard(State state, double now)
+        {
+            if (Hazards == null || state.Move != null || state.ManualMovement || state.Actor.IsMoving || now < state.SuspendedUntil || Hazards.IsSafe(state.Actor.Pos))
+                return false;
+            var refuge = Hazards.Refuge(state.Actor.Pos);
+            if (!refuge.HasValue)
+                return false;
+            var plan = new MovePlan { Destination = refuge.Value, Immediate = true, Explicit = true, HoldUntil = now };
+            plan.Points.Add(refuge.Value);
+            plan.Arrival = now + TravelTime(state.Actor.Pos, plan);
+            plan.Latest = plan.Arrival + 1;
+            state.Move = plan;
+            state.Anchor = refuge.Value;
+            CancelOwnCast(state);
+            return true;
         }
 
         internal void FollowForMechanic(SimActor actor, Func<SimPosition> destination, double until, double northHeading)
@@ -105,7 +181,7 @@ namespace Simulant.Simulation.Runtime
             }
 
             // 目标会随玩家改变，尽力追赶即可；是否赶上由机制按实际位置判断。
-            TrySprint(plan, position, now);
+            TrySprint(plan, position, now, state.Actor.BehaviorOptions.CatchUp);
             CancelOwnCast(state);
             _movement.FollowNetworkTo(state.Actor, plan.Destination, plan.Speed);
             SetSprintEffect(state, plan.Speed > RunSpeed);
@@ -130,6 +206,10 @@ namespace Simulant.Simulation.Runtime
                 if (Math.Abs(destination.X) > 1000 || Math.Abs(destination.Y) > 1000)
                     throw new ArgumentOutOfRangeException(nameof(area), "移動目的地必須位於網路座標範圍內。");
 
+                // 繁中服分支（2026-12-28）：排好的站位剛好在危險區裡（之前的機制留下的火）時，改站最近的安全位置。
+                if (Hazards != null && !gapCloseOnly && !Hazards.IsSafe(destination))
+                    destination = Hazards.Refuge(destination) ?? destination;
+
                 // 暂停期间可以接收下一段走位，但只能从击退落点、暂停结束后开始规划。
                 var now = Math.Max(_scheduler.ElapsedSeconds, state.SuspendedUntil);
                 var position = _movement.PositionAfterKnockback(actor);
@@ -152,6 +232,7 @@ namespace Simulant.Simulation.Runtime
                     GapClose = gapClose,
                     GapCloseOnly = gapCloseOnly,
                     Immediate = immediate,
+                    Explicit = hasWaypoints,
                     Windowed = !immediate && arriveBy.Earliest.HasValue,
                     NotBefore = arriveBy.Earliest ?? arriveBy.Latest - 1,
                     Arrival = immediate ? now : arriveBy.Sample(fraction, now)
@@ -184,7 +265,7 @@ namespace Simulant.Simulation.Runtime
                         }
 
                         // 往返路程、两段更新余量之外，至少留一秒输出，避免刚回来就折返。
-                        if (Distance(origin, staging) > 0.3f && StagingFits(staging))
+                        if (Distance(origin, staging) > 0.3f && StagingFits(staging) && Hazards?.IsSafe(staging) != false)
                         {
                             plan.Points.Add(staging);
                             plan.StageFirst = true;
@@ -234,7 +315,10 @@ namespace Simulant.Simulation.Runtime
                         plan.StageFirst = false;
                     }
 
-                    TrySprint(plan, position, now);
+                    // 繁中服分支（2026-12-28）：先繞開危險區再算趕不趕得上；衝刺會改走直線，所以再查一次。
+                    GuardRoute(plan, position);
+                    if (TrySprint(plan, position, now, state.Actor.BehaviorOptions.CatchUp))
+                        GuardRoute(plan, position);
 
                     if (plan.StageFirst)
                     {
@@ -281,6 +365,16 @@ namespace Simulant.Simulation.Runtime
                 return;
 
             var destination = _targetPosition + Polar(radius, _targetPosition.HeadingTo(position));
+            // 繁中服分支（2026-12-28）：回近戰的落點在危險區時往兩側找，整圈都不安全就先留在原地。
+            if (Hazards != null && !Hazards.IsSafe(destination))
+            {
+                var heading = _targetPosition.HeadingTo(position);
+                var spots = Enumerable.Range(1, 12).SelectMany(step => new[] { step * π / 12, -step * π / 12 })
+                    .Select(turn => _targetPosition + Polar(radius, heading + turn)).Where(Hazards.IsSafe).Take(1).ToArray();
+                if (spots.Length == 0)
+                    return;
+                destination = spots[0];
+            }
             var plan = new MovePlan
             {
                 Destination = destination,
@@ -324,6 +418,9 @@ namespace Simulant.Simulation.Runtime
         {
             var actor = state.Actor;
             var plan = state.Move;
+
+            if (plan == null && LeaveHazard(state, now))
+                plan = state.Move;
 
             if (plan == null)
             {
@@ -375,7 +472,9 @@ namespace Simulant.Simulation.Runtime
 
                 // 移动控制器沿路推进队列。被定身打断后，从剩余路线继续。
                 plan.Point = plan.Points.Count - plan.RequiredRoute.Count;
-                TrySprint(plan, actor.Pos, now);
+                if (GuardRoute(plan, actor.Pos) && plan.RequiredRoute == null)
+                    return;
+                TrySprint(plan, actor.Pos, now, state.Actor.BehaviorOptions.CatchUp);
                 if (!MustRun(state, now))
                     return;
 
@@ -419,7 +518,7 @@ namespace Simulant.Simulation.Runtime
                 plan.StageFirst = false;
             }
 
-            if (TrySprint(plan, position, now))
+            if (TrySprint(plan, position, now, state.Actor.BehaviorOptions.CatchUp))
             {
                 _movement.Stop(actor);
                 CancelOwnCast(state);
@@ -427,6 +526,13 @@ namespace Simulant.Simulation.Runtime
 
             if (actor.IsMoving)
                 return;
+
+            // 繁中服分支（2026-12-28）：每一段出發前確認不會穿過危險區；要繞路時下一次更新改走途經點。
+            if (GuardRoute(plan, position) && plan.RequiredRoute != null)
+            {
+                QueueTick(true);
+                return;
+            }
 
             var casting = actor.RemainingCastTime;
             var run = MustRun(state, now);
@@ -488,7 +594,7 @@ namespace Simulant.Simulation.Runtime
         }
 
         // 每段移动最多开启一次冲刺；下一条移动指令重新从正常跑速开始。
-        private static bool TrySprint(MovePlan plan, Vector2 position, double now)
+        private static bool TrySprint(MovePlan plan, Vector2 position, double now, bool catchUp)
         {
             if (plan.Speed != RunSpeed)
                 return false;
@@ -506,6 +612,9 @@ namespace Simulant.Simulation.Runtime
                 plan.Points.Add(plan.Destination);
                 plan.Point = 0;
             }
+            // 繁中服分支（2026-12-28）：衝刺也趕不到時再加快；0.4 秒是單段路程的輪詢與插值餘量（見 TravelTime）。
+            if (catchUp && now + TravelTime(position, plan) > plan.Latest)
+                plan.Speed = SimActorBehaviorOptions.CatchUpSpeed((TravelTime(position, plan) - 0.2) * plan.Speed / 10, plan.Latest - now - 0.4);
             return true;
         }
 

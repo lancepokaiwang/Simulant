@@ -120,7 +120,7 @@ namespace Simulant.Content.M9S.Presets
             {
                 missed = false;
                 PlaceBoss(Center, Math.PI);
-                BossCast(new ActionDef(45973));
+                BossCast(Plain(45973));
                 for (var order = 0; order < CellData.PerSet; order++)
                 {
                     casters[order] = Helper(CellData.Tower(places[order]));
@@ -265,7 +265,7 @@ namespace Simulant.Content.M9S.Presets
                     || Vector2.Distance(Scene.Party[slot].JudgementPosition, CellData.Tower(_towers[set][order])) <= CellData.TowerRadius)
                     continue;
                 _nextLeaveHit[slot] = Now + LeaveInterval;
-                Helper(Scene.Party[slot].Pos).Execute(new ActionDef(45976), Scene.Party[slot], hits: new[] { Scene.Party[slot] });
+                Helper(Scene.Party[slot].Pos).Execute(Plain(45976), Scene.Party[slot], hits: new[] { Scene.Party[slot] });
                 Punish(MechanicError.Rule("籠中地獄", new[] { slot }, "跑出自己的籠子").WithAttribution(new[] { slot }), new[] { slot }, HitPenalty.DamageDown);
             }
             return Now < end;
@@ -278,7 +278,7 @@ namespace Simulant.Content.M9S.Presets
             var shared = _sharedFirst[set] == (round == 0);
             var cast = T(M9SSchedule.SonicCast[set][round]);
             var hit = cast + M9SSchedule.SonicDelay;
-            timeline.At(cast, () => BossCast(new ActionDef(shared ? 45981u : 45980u)), shared ? "聚集音波讀條" : "擴散音波讀條");
+            timeline.At(cast, () => BossCast(Plain(shared ? 45981u : 45980u)), shared ? "聚集音波讀條" : "擴散音波讀條");
             timeline.At(cast + 0.5, () =>
             {
                 for (var slot = 0; slot < 8; slot++)

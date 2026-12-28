@@ -63,8 +63,7 @@ namespace Simulant.Content.M10S.Presets
         private void AddBand(SimTimeline timeline)
         {
             double cast = T(M10SSchedule.FlameFloater2), hit = T(416.9);
-            timeline.At(T(409.4), () => Red.ExecuteUntargeted(new ActionDef(46456)), "火紅跳到北側");
-            timeline.At(T(410), () => PlaceBoss(new Vector2(100, 80), 0), "火紅落在北側");
+            timeline.At(T(409.4), () => Jump(Red, 46456, new Vector2(100, 80), 0), "火紅跳到北側");
             timeline.At(cast, () =>
             {
                 BossCast(46548);
@@ -82,7 +81,8 @@ namespace Simulant.Content.M10S.Presets
                     Punish(MechanicError.Fixed("浪頂熾火", Array.Empty<int>(), struck).WithAttribution(struck), struck, HitPenalty.DamageDown);
                 AddFire("浪頂熾火", 0x1EBF30, origin, 0, 1.5, position => Math.Abs(position.X - 100) <= GraveData.BandHalfWidth);
             }, "浪頂熾火把場地切成兩半");
-            timeline.At(hit + 0.4, () => PlaceBoss(Scene.Center, 0), "火紅停在中央");
+            timeline.At(hit + 0.05, () => Slide(Red, Scene.Center, 0.6, 0), "火紅衝到中央");
+            timeline.At(T(419.9), () => Gesture(Red, 46460), "火紅收起滑板");
         }
 
         private void AddCorners(SimTimeline timeline)
@@ -90,8 +90,7 @@ namespace Simulant.Content.M10S.Presets
             double hit = T(M10SSchedule.InfernoHit[3]);
             timeline.At(T(417.4), () => MoveAll(slot => Spot(Half(slot, GraveData.CornerFire[Rank(slot)]), 0.2f), (T(420.5), hit - 1.5), hit + 0.1), "往場邊角落散開");
             AddInfernoOn(timeline, T(M10SSchedule.Inferno[3]), hit, () => AliveSlots.ToArray(), _puddles);
-            timeline.At(T(423.6), () => Blue.ExecuteUntargeted(new ActionDef(46457)), "深藍跳到半場");
-            timeline.At(T(424.2), () => PlaceBoss(BluePosition, _blueEast ? -Math.PI / 2 : Math.PI / 2, Blue), "深藍落在半場中間");
+            timeline.At(T(423.6), () => Jump(Blue, 46457, BluePosition, _blueEast ? -Math.PI / 2 : Math.PI / 2), "深藍跳到半場中間");
         }
 
         private void AddSpinAndPairs(SimTimeline timeline)

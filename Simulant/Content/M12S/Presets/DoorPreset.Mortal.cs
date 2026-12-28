@@ -32,6 +32,7 @@ namespace Simulant.Content.M12S.Presets
 
             timeline.At(T(DoorSchedule.MortalPrepare[index]), () => BossGesture(47044), "致命災變準備");
             timeline.At(cast, () => BossCast(46229), "致命災變讀條");
+            Brace(timeline, first);
             timeline.At(T(DoorSchedule.MortalEnd[index]), () => BossGesture(47045), "致命災變結束");
             for (var i = 0; i < 8; i++)
             {
@@ -99,7 +100,7 @@ namespace Simulant.Content.M12S.Presets
                 var hits = shots.Select(shot => (shot.Orb, Hit: BurstOn(orbs[shot.Orb].Purple ? 46232u : 46230u, shot.Target, DoorData.OrbRadius, actors[shot.Orb]))).ToArray();
                 foreach (var (orb, hit) in hits)
                 {
-                    actors[orb]?.Entity.DisableDraw();
+                    actors[orb]?.Conceal();
                     if (orbs[orb].Purple)
                         PunishStruck("致命災變（紫球）", hit.Where(slot => slot > 1), HitPenalty.Death, "坦克以外的人吃到紫球");
                     foreach (var slot in hit)

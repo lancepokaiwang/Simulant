@@ -143,6 +143,7 @@ namespace Simulant.Content.M9S.Presets
                 return;
             MarkArenaChanged();
             Top._shape = shape;
+            Scene.EntityManager.HazardsChanged();
             switch (shape)
             {
                 case M9SArenaShape.Narrow:
@@ -223,7 +224,7 @@ namespace Simulant.Content.M9S.Presets
             {
                 large = LargeAttacks;
                 action = Define(large ? 45952u : 45951u, ActionArea.Circle(large ? 15 : 6));
-                BossCast(new ActionDef(45914));
+                BossCast(Plain(45914));
                 targets = EnmityOrder().Take(2).ToArray();
                 for (var i = 0; i < targets.Length; i++)
                 {
@@ -266,7 +267,7 @@ namespace Simulant.Content.M9S.Presets
             var target = -1;
             timeline.At(cast, () =>
             {
-                BossCast(new ActionDef(45917));
+                BossCast(Plain(45917));
                 var alive = AliveSlots.ToArray();
                 if (alive.Length == 0)
                     return;
@@ -295,7 +296,7 @@ namespace Simulant.Content.M9S.Presets
         {
             timeline.At(cast, () =>
             {
-                BossCast(new ActionDef(45875));
+                BossCast(Plain(45875));
                 if (!narrow)
                     return;
                 MarkArenaChanged();
@@ -315,7 +316,7 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(cast, () =>
             {
                 PlaceBoss(Center, Math.PI);
-                BossCast(new ActionDef(45886));
+                BossCast(Plain(45886));
                 MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1, cast + 4), hit);
             }, "群體殺戮讀條");
             timeline.At(hit, () => Raidwide(45933), "群體殺戮");
@@ -340,7 +341,7 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(cast, () =>
             {
                 large = LargeAttacks;
-                BossCast(new ActionDef(large ? 45889u : 45888u));
+                BossCast(Plain(large ? 45889u : 45888u));
                 MoveAll(_ => Spot(new Vector2(100, 104), 0.8f), (cast + 1.5, cast + 4.5), pulse + 0.3);
             }, "終曲讀條");
             timeline.At(hit, () =>
@@ -356,7 +357,7 @@ namespace Simulant.Content.M9S.Presets
         {
             timeline.At(cast, () =>
             {
-                BossCast(new ActionDef(45892));
+                BossCast(Plain(45892));
                 MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1, cast + 4), hit);
             }, "貪渴讀條");
             timeline.At(hit, () =>
@@ -376,7 +377,7 @@ namespace Simulant.Content.M9S.Presets
             var casters = new SimActor[DeathmatchData.Cones];
             timeline.At(cast, () =>
             {
-                BossCast(new ActionDef(45988));
+                BossCast(Plain(45988));
                 for (var cone = 0; cone < casters.Length; cone++)
                 {
                     casters[cone] = Helper(Center, Heading(0, cone));
@@ -392,7 +393,7 @@ namespace Simulant.Content.M9S.Presets
                 var hit = cast + DeathmatchData.HitAt(index);
                 if (index > 0)
                 {
-                    timeline.At(hit - 0.67, () => Boss.Execute(new ActionDef(45990), hits: Array.Empty<SimActor>()), "血腥抓撓動作");
+                    timeline.At(hit - 0.67, () => Boss.Execute(Plain(45990), hits: Array.Empty<SimActor>()), "血腥抓撓動作");
                     // 上一下打完馬上換到下一個空隙。
                     timeline.At(cast + DeathmatchData.HitAt(index - 1) + 0.12, () => MoveAll(slot => Spot(spot(slot, index), 0.3f),
                         hit - 0.4, hit + 0.1, urgent: true), "血腥抓撓換位");
@@ -455,7 +456,7 @@ namespace Simulant.Content.M9S.Presets
                 PlaceBoss(boss, heading);
                 var large = LargeAttacks;
                 _host.LogSim($"半月斬：先打首領{(leftFirst ? "左" : "右")}側{(large ? "，大範圍" : string.Empty)}。");
-                BossCast(new ActionDef(CoffinData.CleaveCast(leftFirst, large)));
+                BossCast(Plain(CoffinData.CleaveCast(leftFirst, large)));
                 Cut(true);
                 Cut(false);
 

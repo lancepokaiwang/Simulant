@@ -88,15 +88,16 @@ namespace Simulant.Content.M12S.Presets
             AddRaidwide(timeline, name, 46387, T(cast), T(cast) + LordSchedule.HellDelay);
             timeline.At(T(cast), () =>
             {
-                for (var i = 0; i < count; i++)
-                    CloneCast(first + i, action);
+                if (!Finished && Boss.Entity.Hp > 0)
+                    for (var i = 0; i < count; i++)
+                        Scene.Clones[first + i].BeginCast(Plain(action));
             }, name + "分身讀條");
             timeline.At(T(cast) + LordSchedule.HellDelay, () =>
             {
                 if (Finished || Boss.Entity.Hp == 0)
                     return;
                 for (var i = 0; i < count; i++)
-                    Raidwide(action);
+                    Scene.Clones[first + i].Execute(Plain(action), hits: AliveParty);
             }, name + "分身判定");
         }
     }

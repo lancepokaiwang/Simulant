@@ -94,7 +94,8 @@ namespace Simulant.Content.M10S.Presets
         protected void BossCast(uint action, SimActor target = null, SimActor boss = null)
         {
             if (!Finished && (boss ?? Boss).Entity.Hp > 0)
-                (boss ?? Boss).Cast(new ActionDef(action), target);
+                // 鬥志昂揚由兩隻首領自己打到全隊，其他招式的傷害由輔助施法者放〔FF Logs〕。
+                (boss ?? Boss).Cast(action == 46520 || action == 46521 ? Plain(action) : Silent(action), target);
         }
 
         // 解說員 Metem，不在場上，只用名稱編號。

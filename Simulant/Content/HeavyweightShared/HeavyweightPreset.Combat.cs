@@ -466,7 +466,7 @@ namespace Simulant.Content.HeavyweightShared
         }
 
         /// <summary>
-        /// 兩位模擬補師在紀錄的治療之外輪流補血：先補血量低於一半的人，否則補沒滿血的坦克〔自訂〕。
+        /// 兩位模擬補師在紀錄的治療之外輪流補血：先補血量最低、不到八成的人，否則補沒滿血的坦克〔自訂〕。
         /// 模擬的點名和紀錄不同，只照紀錄補會漏掉被點到的人。練習者是補師時，他那一份不代補。
         /// </summary>
         private bool TopUp()
@@ -479,7 +479,7 @@ namespace Simulant.Content.HeavyweightShared
                 if (!IncomingTopUp.Acts(healer, Self, IsDemo) || !IsAlive(healer))
                     return;
                 double Ratio(int slot) => (double)Scene.Party[slot].Entity.Hp / Scene.Party[slot].Entity.MaxHp;
-                var pick = AliveSlots.Where(slot => Ratio(slot) < 0.5 || slot < 2 && Ratio(slot) < 1).OrderBy(Ratio).Select(slot => (int?)slot).FirstOrDefault();
+                var pick = AliveSlots.Where(slot => Ratio(slot) < 0.8 || slot < 2 && Ratio(slot) < 1).OrderBy(Ratio).Select(slot => (int?)slot).FirstOrDefault();
                 if (pick is int target)
                     Restore(target, IncomingTopUp.Fraction * Scene.Party[target].Entity.MaxHp, Scene.Party[healer].Id);
             });
@@ -538,6 +538,13 @@ namespace Simulant.Content.HeavyweightShared
             var damage = (uint)Math.Max(0, Math.Round(left));
             var hp = entity.Hp;
             var fatal = damage >= hp && !mitigation.HpFloor;
+            if (fatal && KeepsAlive(slot, action, victims, pairs))
+            {
+                fatal = false;
+                if (_rescued.Add((slot, action)))
+                    _host.LogSim(FormattableString.Invariant($"【首領傷害】{Roles[slot]} 站位正確，但照紀錄補的血不夠撐過技能 {action}（受到 {damage}、當時 {hp}），留 1 點血繼續。"));
+                damage = Math.Max(1, damage);
+            }
             if (slot == Self && !periodic || fatal)
                 _host.LogSim(FormattableString.Invariant($"【首領傷害】{Roles[slot]} 技能 {action}：原始 {raw:0}，減傷 {1 - mitigation.Multiplier:0%}，護盾吸收 {raw * mitigation.Multiplier - left:0}，扣 {damage}，剩 {(fatal ? 0 : Math.Max(1, (long)hp - damage))}。"));
             if (damage == 0)
@@ -551,6 +558,29 @@ namespace Simulant.Content.HeavyweightShared
             GameChat.SendEcho(FormattableString.Invariant($"【首領傷害】{Roles[slot]} 被打死：受到 {damage}，當時血量 {hp}，減傷 {1 - mitigation.Multiplier:0%}。"), playSound: slot == Self);
             Kill(new[] { slot }, "首領傷害");
         });
+
+        private readonly HashSet<(int, uint)> _rescued = new HashSet<(int, uint)>();
+
+        /// <summary>
+        /// 替身站位正確，只因為減傷與治療照另一隊的紀錄放、和這一輪的點名對不上而死，是模擬的誤差，留 1 點血。
+        /// 練習者造成的不擋：自己被打死、自己是補師沒補、該放的減傷沒放、分攤人數不足都照樣陣亡（使用者 2026-12-27 的規定）。
+        /// 站錯位置的陣亡由各機制的 Punish 判定，不經過這裡。
+        /// </summary>
+        private bool KeepsAlive(int slot, uint action, int victims, IReadOnlyCollection<(ushort Status, uint Source)> pairs)
+        {
+            if (IsReplay || !IsDemo && slot == Self)
+                return false;
+            if (Combat.Shared != null && Combat.Shared.TryGetValue(action, out var usual) && victims < usual)
+                return false;
+            if (IsDemo)
+                return true;
+            if (Self == 2 || Self == 3)
+                return false;
+            var now = BattleNow;
+            var onBoss = ReadStatuses(Boss).Select(item => item.Status).ToArray();
+            return !Combat.Statuses.Any(buff => buff.Source == Self && buff.At <= now && now <= buff.At + buff.Seconds
+                && (buff.Target == slot && !pairs.Any(item => item.Status == buff.Status) || buff.Target < 0 && !onBoss.Contains(buff.Status)));
+        }
 
         private void BreakShield(SimActor actor, ushort status)
         {

@@ -165,7 +165,7 @@ namespace Simulant.Content.M12S.Presets
                 foreach (var slot in anchors.Keys.Where(slot => IsAlive(slot) && Vector2.Distance(anchors[slot], Scene.Party[slot].JudgementPosition) > 0.3f).ToArray())
                 {
                     anchors.Remove(slot);
-                    Helper(Scene.Party[slot].Pos).Execute(new ActionDef(46329), Scene.Party[slot], hits: new[] { Scene.Party[slot] });
+                    Helper(Scene.Party[slot].Pos).Execute(Plain(46329), Scene.Party[slot], hits: new[] { Scene.Party[slot] });
                     PunishStruck("熱病", new[] { slot }, HitPenalty.DamageDown, "身上有熱病時移動");
                 }
                 return anchors.Count > 0;
@@ -223,13 +223,13 @@ namespace Simulant.Content.M12S.Presets
                     if (order.Length == 0)
                         continue;
                     var target = far ? order.Last() : order.First();
-                    shots.Add((target, Fan(46330, origin, HeadingOf(origin, Scene.Party[target].JudgementPosition), LordData.ThunderLength, LordData.ThunderDegrees).Where(other => other != slot).ToArray()));
+                    shots.Add((target, Fan(46330, origin, HeadingOf(origin, Scene.Party[target].JudgementPosition), LordData.ThunderLength, LordData.ThunderDegrees, except: slot)));
                 }
                 Protean("雷光遠近扇", shots);
                 Wound("雷光遠近扇", shots.SelectMany(shot => shot.Hit), 1.96f);
                 var lit = sources.Select(source => source.Slot).Where(IsAlive).ToArray();
                 foreach (var slot in lit)
-                    Helper(Scene.Party[slot].Pos).Execute(new ActionDef(46328), Scene.Party[slot], hits: new[] { Scene.Party[slot] });
+                    Helper(Scene.Party[slot].Pos).Execute(Plain(46328), Scene.Party[slot], hits: new[] { Scene.Party[slot] });
                 PunishStruck("光", lit.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(LightDown))).ToArray(), HitPenalty.Death, "身上有光耐性降低卻踩了風塔或暗塔");
                 Wound("光", lit, 1.96f);
             }, "遠近扇判定");
@@ -313,7 +313,7 @@ namespace Simulant.Content.M12S.Presets
                 // 平台消失之後才能過去。
                 var leave = T(LordSchedule.Vision[round == 0 ? 5 : 7]) + LordSchedule.VisionSwitch + 0.2;
                 timeline.At(leave, () => MoveAll(slot => Spot(LordData.DreamReplaySpot(slot, cardinal), 0.3f), (leave + 1.5, at + (round == 0 ? -0.5 : 0.5)), end, urgent: true), $"偽人重播第 {round + 1} 輪站位");
-                AddReplay(timeline, $"偽人重播第 {round + 1} 輪", at, () => directions, direction => Dream[direction], direction => Scene.Doubles[Array.IndexOf(Rolled.DreamDouble, direction)]);
+                AddReplay(timeline, $"偽人重播第 {round + 1} 輪", at, () => directions, direction => Dream[direction], round == 0 ? 9 : 5, world: LordWorld.Green);
                 timeline.At(at + LordSchedule.ReplaySlam + 0.8, () => Hide(directions.Select(direction => Scene.Doubles[Array.IndexOf(Rolled.DreamDouble, direction)]).ToArray()), $"第 {round + 1} 輪偽人消失");
             }
             timeline.At(T(LordSchedule.DreamReplay[0]) + LordSchedule.ReplaySlam + 0.1, () => MoveAll(slot => Spot(LordData.PlatformCutSpot(slot, east, !vertical), 0.3f),

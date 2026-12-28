@@ -158,17 +158,16 @@ namespace Simulant.Content.M11S.Presets
             {
                 timeline.At(T(at), () =>
                 {
-                    if (!Finished)
-                        Boss.ExecuteUntargeted(new ActionDef(46084));
+                    Jump(Boss, 46084, Scene.Center, Boss.Heading, EnmityFollowMode.FacingOnly);
                 }, "首領跳回場中");
-                timeline.At(T(at) + 0.6, () =>
-                {
-                    if (Finished)
-                        return;
-                    PlaceBoss(Scene.Center, Boss.Heading);
-                    FaceTank();
-                }, "首領回到場中");
             }
+            foreach (var (at, action) in M11SSchedule.Gestures.Where(item => Mine(item.At)))
+                timeline.At(T(at), () => Gesture(Boss, action), "首領動作");
+            // 場中的暴風與隕石背景 sgvf_x6rb_b3772，狀態編號取自場地檔案；什麼時候播是〔推論〕。
+            foreach (var (at, play, save) in new (double, ushort, ushort)[]
+                { (M11SSchedule.Charybdistopia + 5, 0x2, 0x1), (M11SSchedule.OneAndOnlyHit, 0x8, 0x4), (M11SSchedule.MeteorainCast + 5, 0x20, 0x10) })
+                if (Mine(at))
+                    timeline.At(T(at), () => Effect(0x01, play, save), "場地背景");
             foreach (var at in M11SSchedule.Crown.Where(Mine))
                 AddRaidwide(timeline, "天頂的主宰", 46086, T(at) - 5, T(at));
             Build(timeline);
@@ -181,7 +180,7 @@ namespace Simulant.Content.M11S.Presets
         protected void BossCast(uint action, SimActor target = null)
         {
             if (!Finished && Boss.Entity.Hp > 0)
-                Boss.Cast(new ActionDef(action), target);
+                Boss.Cast(Silent(action), target);
         }
 
         // 解說員 Metem，不在場上，只用名稱編號。

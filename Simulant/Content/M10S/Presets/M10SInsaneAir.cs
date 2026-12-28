@@ -37,8 +37,7 @@ namespace Simulant.Content.M10S.Presets
                 HandBlueToOffTank();
                 MoveAll(slot => Spot(new Vector2(97 + slot % 4 * 2, 108), 2), (T(151), T(153)), cast);
             }, "ST 接深藍");
-            timeline.At(T(150.58), () => Blue.ExecuteUntargeted(new ActionDef(46457)), "深藍起跳");
-            timeline.At(T(151.2), () => Appear(Blue, new Vector2(95, 100), 0), "深藍落到西側");
+            timeline.At(T(150.58), () => Jump(Blue, 46457, new Vector2(95, 100), 0, EnmityFollowMode.FacingOnly), "深藍跳到西側");
             timeline.At(T(151.9), () => Appear(Red, new Vector2(105, 100), 0, targetable: false), "火紅回場");
             timeline.At(T(152.68), () =>
             {
@@ -118,15 +117,9 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(M10SSchedule.BrotherlyLove[0]), BrotherlyLove, "兄弟同心");
             timeline.At(T(186.76), () =>
             {
-                Red.FollowTopEnmity = Blue.FollowTopEnmity = EnmityFollowMode.Disabled;
-                Red.ExecuteUntargeted(new ActionDef(46456));
-                Blue.ExecuteUntargeted(new ActionDef(46457));
+                Jump(Red, 46456, new Vector2(113, 113), Math.PI * 1.25);
+                Jump(Blue, 46457, new Vector2(87, 87), Math.PI * 0.25);
             }, "兩隻跳到斜角");
-            timeline.At(T(187.3), () =>
-            {
-                PlaceBoss(new Vector2(113, 113), Math.PI * 1.25);
-                PlaceBoss(new Vector2(87, 87), Math.PI * 0.25, Blue);
-            }, "兩隻落到斜角");
             var pattern = Rolled.InsaneAir1;
             for (var round = 0; round < 4; round++)
                 AddBoardRound(timeline, pattern, round, T(M10SSchedule.InsaneAir[round]), T(M10SSchedule.InsaneAirHit[round]), round == 0 ? 5.9 : 3.9,

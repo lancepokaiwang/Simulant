@@ -554,5 +554,19 @@ namespace Simulant.Tests
                         Assert.False(Burning(InsaneAirData.Gather(slot) + shift + WaveData.Direction(turn * Math.PI / 4) * (slot < 2 ? 0.5f : 1.5f)), $"{slot} 站在火裡");
             }
         }
+
+        /// <summary>解除後的大圈半徑 15，只能炸到自己這一隊。</summary>
+        [Fact]
+        public void Cleansed_player_does_not_reach_the_other_team()
+        {
+            foreach (var pattern in InsaneAirData.Second)
+                for (var round = 2; round < 4; round++)
+                {
+                    var from = InsaneAirData.StepBack(true, round, pattern.RedCentered);
+                    for (var rank = 0; rank < 4; rank++)
+                        Assert.True(Gap(from, InsaneAirData.Stand(false, round, !pattern.RedCentered, pattern.Blue[round], rank)) > 15,
+                            $"第 {round + 1} 次 {pattern.Blue[round]} 水組 {rank} 被火組的大圈炸到");
+                }
+        }
     }
 }

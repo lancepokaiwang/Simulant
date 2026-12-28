@@ -71,7 +71,7 @@ namespace Simulant.Content.M11S.Presets
                 }
             }, "融解轟擊點名");
             // 傷害隨距離減少；離落點 20 公尺內會很痛，用傷害降低代表〔推論〕，紀錄裡沒有人站在附近。
-            AddAreas(timeline, "遮天隕石", hit, 6, new ActionDef(46163), () => (Rolled.MammothNorthEast
+            AddAreas(timeline, "遮天隕石", hit, 6, Plain(46163), () => (Rolled.MammothNorthEast
                     ? new[] { new Vector2(115, 85), new Vector2(85, 115) } : new[] { new Vector2(85, 85), new Vector2(115, 115) }).Select(spot => (spot, 0d)),
                 (spot, center, _) => Vector2.Distance(spot, center) <= 15);
             timeline.At(hit, () => Raidwide(46163), "遮天隕石全體傷害");
@@ -100,7 +100,7 @@ namespace Simulant.Content.M11S.Presets
                 timeline.At(at + 0.05, () =>
                 {
                     for (var order = 0; order < _marked.Length; order++)
-                        Move(_marked[order], index < 5 ? Spot(MeteorData.Fire(order == 0, Rolled.MammothNorthEast, index + 1), 0.12f) : Spot(new Vector2(order == 0 ? 90 : 110, order == 0 ? 93 : 107), 0.6f),
+                        Move(_marked[order], index < 5 ? Spot(MeteorData.Fire(order == 0, Rolled.MammothNorthEast, index + 1), 0.12f) : Spot(MeteorData.AfterFires(order == 0), 0.4f),
                             (at + 1.2, at + 1.85), index < 5 ? T(M11SSchedule.AtomicHits[index + 1]) + 0.05 : T(M11SSchedule.ImpactHit) + 0.1, urgent: true);
                 }, $"融解轟擊第 {i + 1} 次後移動");
 

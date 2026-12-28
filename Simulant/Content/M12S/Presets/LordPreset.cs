@@ -57,7 +57,16 @@ namespace Simulant.Content.M12S.Presets
         {
             Effect(0x00, 0x2000, 0x4000);
             Effect(0x01, 0x2, 0x1);
+            // 地面要另外換成第二階段的（bg2_ch_2nd），否則停在門神的狀態。
+            Effect(0x21, 0x2, 0x1);
+            SetBgm(LordBgm);
+            SetWeather(LordWeather, 0);
         }
+
+        // 門神是 20241（BGM_EX5_Raid_27）；20242（Raid_28）是同一組曲子裡唯一沒有指定給副本的一首，用在本體是〔推論〕。
+        private const ushort LordBgm = 20242;
+        // 這張地圖有 105～108 四組天氣，背景有門神、本體、綠色世界、藍色世界四種；照順序對應是〔推論〕。
+        private const byte LordWeather = 106, GreenWeather = 107, BlueWeather = 108;
 
         /// <summary>四運的綠色世界：看得到偽人與八個分身。</summary>
         protected void EnterDream()
@@ -85,11 +94,12 @@ namespace Simulant.Content.M12S.Presets
             if (Finished)
                 return;
             Top._world = world;
+            SetWeather(world == LordWorld.Green ? GreenWeather : world == LordWorld.Blue ? BlueWeather : LordWeather, 1);
             foreach (var item in Top._present.ToArray())
                 if (Seen(item.Value))
                     item.Key.EnableDraw();
                 else
-                    item.Key.Entity.DisableDraw();
+                    item.Key.Conceal();
         }
 
         private bool Seen(LordWorld world) => world == LordWorld.Any || Top._world == LordWorld.Any || world == Top._world;
@@ -121,7 +131,7 @@ namespace Simulant.Content.M12S.Presets
                 Scheduler.ScheduleAfter(SimActor.FadeSeconds + 0.1, () =>
                 {
                     if (actor.IsActive && Top._faded.Contains(actor))
-                        actor.Entity.DisableDraw();
+                        actor.Conceal();
                 }, "淡出後藏起來");
             }
         }
@@ -213,6 +223,7 @@ namespace Simulant.Content.M12S.Presets
 
         protected override void SchedulePrelude()
         {
+            ShowLordStage();
             if (!IsReplaySeek)
                 ScheduleAtOrNow(-3, () => StartSection(CombatStart), "準備首領與場地");
         }
@@ -290,14 +301,7 @@ namespace Simulant.Content.M12S.Presets
         protected void BossCast(uint action)
         {
             if (!Finished && Boss.Entity.Hp > 0)
-                Boss.Cast(new ActionDef(action));
-        }
-
-        /// <summary>首領與分身的瞬發演出。</summary>
-        protected void Gesture(SimActor actor, uint action)
-        {
-            if (!Finished && Boss.Entity.Hp > 0)
-                actor.ExecuteUntargeted(new ActionDef(action), hits: Array.Empty<SimActor>());
+                Boss.Cast(Silent(action));
         }
 
         // 解說員 Metem，不在場上，只用名稱編號。這一層的臺詞全部是解說員說的。
@@ -332,7 +336,7 @@ namespace Simulant.Content.M12S.Presets
         protected void CloneCast(int index, uint action)
         {
             if (!Finished && Boss.Entity.Hp > 0)
-                Scene.Clones[index].Cast(new ActionDef(action));
+                Scene.Clones[index].Cast(Silent(action));
         }
 
         /// <summary>讓分身走到新的位置（瞬發位移）。</summary>
@@ -376,7 +380,11 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(untether, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
+                {
                     Scene.Doubles[slot].CancelTether();
+                    if (!Finished)
+                        Helper(Scene.Doubles[slot].Pos, Scene.Doubles[slot].Heading).ExecuteUntargeted(Silent(46306), Scene.Doubles[slot].Heading);
+                }
             }, "偽人連線收起");
         }
 
@@ -409,11 +417,12 @@ namespace Simulant.Content.M12S.Presets
         }
 
         /// <summary>點名四人分攤。人數太少時分攤的人陣亡，門檻 3 人取自〔BossMod〕。</summary>
-        protected void SlamOn(string name, uint action, IEnumerable<int> targets)
+        protected void SlamOn(string name, uint action, IEnumerable<(SimActor Caster, int Target)> shots)
         {
             if (Finished)
                 return;
-            foreach (var hit in targets.Where(IsAlive).Select(target => BurstOn(action, target, LordData.SlamRadius)).ToArray())
+            // 由連著線的分身出招，看得到分身的動作〔FF Logs〕。
+            foreach (var hit in shots.Where(shot => IsAlive(shot.Target)).Select(shot => BurstOn(action, shot.Target, LordData.SlamRadius, shot.Caster)).ToArray())
                 if (RequireShare(name, hit, 3))
                     Wound(name, hit, 4.96f);
         }
@@ -433,11 +442,13 @@ namespace Simulant.Content.M12S.Presets
 
         /// <summary>
         /// 一組偽人重播當時的技能，<paramref name="contents"/> 是每個方位要重播什麼。
+        /// 出招的是站在偽人前面（離場中 10）、面向偽人的首領分身，從 <paramref name="firstClone"/> 開始依序使用〔FF Logs〕；提早一秒出現是〔推論〕。
         /// 炎波打原本被打到的那四個人，不是最近的人〔FF Logs〕〔BossMod〕。
         /// </summary>
-        protected void AddReplay(SimTimeline timeline, string name, double at, Func<int[]> directions, Func<int, IEnumerable<LordLine>> contents, Func<int, SimActor> actorAt,
-            Func<IEnumerable<int>> waved = null)
+        protected void AddReplay(SimTimeline timeline, string name, double at, Func<int[]> directions, Func<int, IEnumerable<LordLine>> contents, int firstClone,
+            Func<IEnumerable<int>> waved = null, LordWorld world = LordWorld.Any)
         {
+            SimActor actorAt(int direction) => Scene.Clones[firstClone + Array.IndexOf(directions(), direction)];
             Vector2 Origin(int direction) => LordData.Direction(direction, LordData.DoubleRadius);
             int[] With(LordLine line) => directions().Where(direction => contents(direction).Contains(line)).ToArray();
             void When(double delay, LordLine line, Action<int> action, string what) => timeline.At(at + delay, () =>
@@ -448,6 +459,17 @@ namespace Simulant.Content.M12S.Presets
                     action(direction);
             }, name + what);
 
+            timeline.At(at - 1, () =>
+            {
+                if (Finished)
+                    return;
+                foreach (var direction in directions())
+                {
+                    var spot = LordData.Direction(direction, 10);
+                    ShowClone(Array.IndexOf(Scene.Clones, actorAt(direction)), spot, HeadingOf(LordData.Center, spot), world);
+                }
+            }, name + "分身出現");
+            timeline.At(at + LordSchedule.ReplayFan + 0.5, () => Hide(directions().Select(actorAt).ToArray()), name + "分身消失");
             When(0, LordLine.Burst, direction => Gesture(actorAt(direction), 46318), "大圈起手");
             When(0, LordLine.Slam, direction => Gesture(actorAt(direction), 46319), "分攤起手");
             When(0, LordLine.Fan, direction => Gesture(actorAt(direction), 46321), "扇形起手");
@@ -487,6 +509,9 @@ namespace Simulant.Content.M12S.Presets
                     Wound(name + "炎波", shots.Select(shot => shot.Item1), ReplaySeconds);
                 }
             }, name + "分攤與炎波判定");
+            // 扇形判定前 0.6 秒的預兆〔FF Logs〕。
+            When(LordSchedule.ReplayFan - 0.58, LordLine.Fan, direction => Helper(Origin(direction), HeadingOf(Origin(direction), LordData.Center))
+                .ExecuteUntargeted(Silent(46314), (float)HeadingOf(Origin(direction), LordData.Center)), "扇形預兆");
             When(LordSchedule.ReplayFan, LordLine.Fan, direction =>
             {
                 var hit = Fan(47394, Origin(direction), HeadingOf(Origin(direction), LordData.Center), LordData.FanLength, LordData.FanDegrees);
@@ -528,8 +553,6 @@ namespace Simulant.Content.M12S.Presets
 
         // ── 四運的塔 ──
         private readonly List<EventObject> _towers = new List<EventObject>();
-        private ushort _nextTower;
-
         /// <summary>八顆隕石，看得出屬性。只在藍色世界出現〔攻略〕。</summary>
         protected void ShowTowers()
         {
@@ -543,7 +566,7 @@ namespace Simulant.Content.M12S.Presets
                 var baseId = element == LordElement.Wind ? 0x1EBF25u : element == LordElement.Dark ? 0x1EBF26u : element == LordElement.Stone ? 0x1EBF27u : 0x1EBF28u;
                 try
                 {
-                    var tower = Scene.SpawnEObj((ushort)(40 + Top._nextTower++ % 20), baseId, new Vector3(LordData.Tower(index), 0));
+                    var tower = SpawnGroundObject(baseId, LordData.Tower(index));
                     Scene.PlayEObjAnimation(tower, 0x1, 0x2);
                     Top._towers.Add(tower);
                 }
@@ -570,6 +593,7 @@ namespace Simulant.Content.M12S.Presets
 
         // ── 雙重飛踢 ──
         private double _sobatHeading;
+        private SimActor _sobatCaster;
 
         private void AddSobat(SimTimeline timeline, int index)
         {
@@ -605,13 +629,15 @@ namespace Simulant.Content.M12S.Presets
                 // 往左轉 0、90、180、270 度〔cactbot〕〔FF Logs〕。
                 _sobatHeading += turn * Math.PI / 2;
                 PlaceBoss(LordData.Center, _sobatHeading);
-                Boss.BeginCastUntargeted(Define(46373, ActionArea.Cone(LordData.RoomRadius, 180)), new Vector3(LordData.Center, 0), (float)_sobatHeading);
+                // 第二刀的讀條與判定由輔助施法者放，首領的動作在第一刀那一招裡〔FF Logs〕。
+                _sobatCaster = Helper(LordData.Center, _sobatHeading);
+                _sobatCaster.BeginCastUntargeted(Define(46373, ActionArea.Cone(LordData.RoomRadius, 180)), new Vector3(LordData.Center, 0), (float)_sobatHeading);
                 MoveAll(slot => Spot(LordData.SobatSpot(slot, _sobatHeading), 0.4f), (first + 2, second - 0.9), finisher + 0.05, urgent: true);
             }, "雙重飛踢第一刀判定");
             timeline.At(second, () =>
             {
                 if (!Finished && target >= 0)
-                    PunishStruck("雙重飛踢第二刀", Fan(46373, LordData.Center, _sobatHeading, LordData.RoomRadius, 180, Boss));
+                    PunishStruck("雙重飛踢第二刀", Fan(46373, LordData.Center, _sobatHeading, LordData.RoomRadius, 180, _sobatCaster));
             }, "雙重飛踢第二刀判定");
             timeline.At(finisher, () =>
             {
@@ -649,14 +675,15 @@ namespace Simulant.Content.M12S.Presets
                     return;
                 _kickHeading = HeadingOf(origin(), Scene.Party[targets[Random.Next(targets.Length)]].Pos);
                 PlaceBoss(origin(), _kickHeading);
-                BossCast(46375);
+                if (Boss.Entity.Hp > 0)
+                    Boss.BeginCastUntargeted(Define(46375, ActionArea.Cone(LordData.RoomRadius, 180)), null, (float)_kickHeading);
             }, "迴旋蛇踢讀條");
             timeline.At(leave, () => MoveAll(slot => Spot(Behind(origin()), 0.5f), (leave + 1, hit - 0.9), hit + 0.05, urgent: true), "繞到首領背後");
             timeline.At(hit, () =>
             {
                 if (Finished)
                     return;
-                PunishStruck("迴旋蛇踢", Fan(46375, origin(), _kickHeading, LordData.RoomRadius, 180));
+                PunishStruck("迴旋蛇踢", Fan(46375, origin(), _kickHeading, LordData.RoomRadius, 180, Boss));
                 FaceTank();
             }, "迴旋蛇踢判定");
         }

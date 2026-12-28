@@ -87,6 +87,8 @@ namespace Simulant.Content.M12S.Presets
                     Teleport(snake, from, heading);
                     snake.EnableDraw();
                     snake.BeginCastUntargeted(action, new Vector3(from, 0), (float)heading);
+                    Warn(from, 2, cast + 3.1);
+                    Warn(to, 2, cast + 3.6);
                     landing = Helper(to);
                     landing.BeginCastUntargeted(Define(46243, ActionArea.Circle(2)), new Vector3(to, 0));
                 }, $"盛大登場第 {i + 1} 條蛇");
@@ -96,8 +98,10 @@ namespace Simulant.Content.M12S.Presets
                 {
                     if (!Finished)
                         PunishStruck("盛大登場", Burst(46243, to, 2, landing));
-                    Scene.Snakes[index].Entity.DisableDraw();
                 }, "蛇落下");
+                // 蛇留到震場開始時才一起離場〔FF Logs〕。
+                timeline.At(T(DoorSchedule.QuakeCast) + 0.05, () => Gesture(Scene.Snakes[index], shared ? 46447u : Cardinal ? 46448u : 46449u), "蛇離場");
+                timeline.At(T(DoorSchedule.QuakeHit) + 0.5, () => Scene.Snakes[index].Conceal(), "蛇消失");
             }
             if (!Cardinal)
                 timeline.At(T(DoorSchedule.LateSnakes) + 1.2, () => MoveAll(slot => Spot(DoorData.PlatformSpot(false, slot < 4, SideOf(slot)), 0.12f),
@@ -147,6 +151,8 @@ namespace Simulant.Content.M12S.Presets
                 {
                     var landing = Scene.Party[slot].JudgementPosition + DoorData.Launch[SideOf(slot)];
                     _landing[slot] = landing;
+                    // 每個落點同時有一個大圈的演出〔FF Logs〕。
+                    Helper(landing).Cast(Silent(46257));
                     Helper(landing).BeginCastUntargeted(Define(47395, ActionArea.Circle(DoorData.TowerRadius)), new Vector3(landing, 0));
                 }
             }, "細胞飛散");
@@ -198,7 +204,7 @@ namespace Simulant.Content.M12S.Presets
             {
                 foreach (var head in Scene.Heads)
                     if (!Finished)
-                        head.ExecuteUntargeted(new ActionDef(46247), hits: Array.Empty<SimActor>());
+                        head.ExecuteUntargeted(Plain(46247), hits: Array.Empty<SimActor>());
             }, "分裂災變演出");
             timeline.At(buster, () =>
             {
@@ -242,7 +248,7 @@ namespace Simulant.Content.M12S.Presets
             {
                 BossGesture(46201);
                 foreach (var head in Scene.Heads)
-                    head.Entity.DisableDraw();
+                    head.Conceal();
             }, "蛇頭收走");
         }
     }

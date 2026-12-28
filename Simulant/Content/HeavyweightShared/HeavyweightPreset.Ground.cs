@@ -4,6 +4,7 @@ using Simulant.Simulation;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,6 +38,19 @@ namespace Simulant.Content.HeavyweightShared
         private byte _nextFireObject;
 
         /// <summary>
+        /// 生成場地物件。遊戲只有 0～39 這 40 個編號，消退中的舊物件還佔著，所以火、塔、肉塊共用同一個輪流的編號。
+        /// </summary>
+        protected EventObject SpawnGroundObject(uint objectId, Vector2 position, double heading = 0)
+            => Scene.SpawnEObj(new EventObjectSpawnSpec
+            {
+                Index = (byte)(Root._nextFireObject++ % 40),
+                BaseId = objectId,
+                EventId = Scene.EntityManager.DirectorId,
+                Pos = new Vector3(position, 0),
+                Heading = (float)heading
+            });
+
+        /// <summary>
         /// 在地上留下火。畫面立刻出現，<paramref name="delay"/> 秒後踩到才算；實戰是出現多久後開始有傷害沒有資料，
         /// 用紀錄裡放火的人都來得及離開、沒有灼傷的時間〔自訂〕。
         /// </summary>
@@ -47,21 +61,14 @@ namespace Simulant.Content.HeavyweightShared
             var fire = new Fire { Name = name, Contains = contains, ActiveAt = Scheduler.ElapsedSeconds + delay };
             try
             {
-                fire.Object = Scene.SpawnEObj(new EventObjectSpawnSpec
-                {
-                    // 消退中的舊火還佔著編號，所以輪流使用，不從頭開始。
-                    Index = (byte)(Root._nextFireObject++ % 40),
-                    BaseId = objectId,
-                    EventId = Scene.EntityManager.DirectorId,
-                    Pos = new Vector3(position, 0),
-                    Heading = (float)heading
-                });
+                fire.Object = SpawnGroundObject(objectId, position, heading);
             }
             catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
             {
                 _host.LogWarning($"「{name}」的場地物件生成失敗（{error.Message}），判定仍然有效。");
             }
             Root._fires.Add(fire);
+            Scene.EntityManager.HazardsChanged();
         }
 
         /// <summary>鬥志昂揚清掉場上所有的火。</summary>
@@ -82,10 +89,40 @@ namespace Simulant.Content.HeavyweightShared
             Root._fires.Clear();
         }
 
-        protected bool NearFire(Vector2 position)
+        protected bool NearFire(Vector2 position) => NearFire(position, 1);
+
+        protected bool NearFire(Vector2 position, float margin)
         {
-            var around = new[] { position, position + new Vector2(1, 0), position - new Vector2(1, 0), position + new Vector2(0, 1), position - new Vector2(0, 1) };
+            var around = new[] { position, position + new Vector2(margin, 0), position - new Vector2(margin, 0), position + new Vector2(0, margin), position - new Vector2(0, margin) };
             return Root._fires.ToArray().Any(fire => around.Any(fire.Contains));
+        }
+
+        private readonly List<(Vector2 Center, float Radius, double Until)> _warnings = new List<(Vector2, float, double)>();
+
+        /// <summary>馬上要爆的圈：到 <paramref name="until"/>（流程秒數）為止，隊友走路時繞開。</summary>
+        protected void Warn(Vector2 center, float radius, double until)
+        {
+            // 串接的段落各有自己的零點，一律換成排程器的時間。
+            Root._warnings.RemoveAll(item => item.Until < Scheduler.ElapsedSeconds);
+            Root._warnings.Add((center, radius, Scheduler.ElapsedSeconds + until - Now));
+            Scene.EntityManager.HazardsChanged();
+        }
+
+        private int FireHazard(Vector2 position, float margin)
+        {
+            var worst = SafeRoute.Safe;
+            foreach (var warning in Root._warnings.ToArray())
+                if (Scheduler.ElapsedSeconds <= warning.Until && Vector2.Distance(position, warning.Center) <= warning.Radius + margin)
+                    worst = SafeRoute.Danger;
+            foreach (var fire in Root._fires.ToArray())
+            {
+                // 已經走得到的時間才算會被燒：剛留下的火在開始傷人之前可以穿過去。
+                var weight = Scheduler.ElapsedSeconds + 0.6 >= fire.ActiveAt ? SafeRoute.Danger : SafeRoute.Soon;
+                if (weight > worst && (fire.Contains(position) || fire.Contains(position + new Vector2(margin, 0)) || fire.Contains(position - new Vector2(margin, 0))
+                    || fire.Contains(position + new Vector2(0, margin)) || fire.Contains(position - new Vector2(0, margin))))
+                    worst = weight;
+            }
+            return worst;
         }
 
         /// <summary>每 0.1 秒檢查一次；用到地上的火的層在 SchedulePrelude 啟動。</summary>
@@ -134,6 +171,27 @@ namespace Simulant.Content.HeavyweightShared
         private static readonly ushort[] InvulnerableStatuses = { 82, 409, 810, 811, 3255, 1836 };
         /// <summary>坦克正在開無敵。</summary>
         protected bool Invulnerable(int slot) => InvulnerableStatuses.Any(status => Scene.Party[slot].HasStatus(new StatusDef(status)));
+
+        /// <summary>
+        /// 替身坦克在死刑前開自己的減傷；<paramref name="invulnerable"/> 是改開無敵（攻略要求單吃的死刑）。
+        /// 紀錄的減傷跟著那一隊的分工，這一輪吃死刑的坦克不同時會對不上〔自訂〕。練習者自己的要自己按。
+        /// </summary>
+        protected void Brace(SimTimeline timeline, double hit, bool invulnerable = false, Func<int> only = null) => timeline.At(hit - 1.5, () =>
+        {
+            if (Finished || !IncomingActive)
+                return;
+            foreach (var slot in only == null ? new[] { 0, 1 } : new[] { only() })
+            {
+                if (!IsAlive(slot) || slot == Self && !IsDemo)
+                    continue;
+                var job = Combat.Jobs[slot];
+                // 19 騎士、21 戰士、32 暗黑騎士、37 絕槍戰士〔遊戲資料〕。
+                ushort status = job == 19 ? (ushort)(invulnerable ? 82 : 3829) : job == 21 ? (ushort)(invulnerable ? 409 : 3832)
+                    : job == 32 ? (ushort)(invulnerable ? 810 : 3835) : (ushort)(invulnerable ? 1836 : 3838);
+                if (!Scene.Party[slot].HasStatus(new StatusDef(status)))
+                    Scene.Party[slot].SetStatus(status, invulnerable ? 8 : 15, 0, Scene.Party[slot]);
+            }
+        }, invulnerable ? "替身坦克開無敵" : "替身坦克開減傷");
 
         /// <summary>
         /// 雙坦分攤的死刑：坦克以外的人被打到就陣亡（規則 3）；只有一名坦克而且沒開無敵也陣亡〔推論〕。

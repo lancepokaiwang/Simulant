@@ -99,6 +99,9 @@ namespace Simulant.Content.M12S.Presets
             AddReenactment(timeline);
         }
 
+        /// <summary>六個分身裡放這種線的那幾個。</summary>
+        private IEnumerable<SimActor> Casting(LordLine line) => Enumerable.Range(0, 6).Where(i => Rolled.Six[i] == line).Select(i => Scene.Clones[8 + i]);
+
         private void AddFirefall(SimTimeline timeline)
         {
             var target = -1;
@@ -106,8 +109,9 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(LordSchedule.FirefallCast) + 1.5, () =>
             {
                 DropLines();
-                HideClones(Enumerable.Range(8, 6));
-            }, "分身消失");
+            }, "技能線收起");
+            // 分身留在場上，照自己的線放出大圈、分攤與扇形之後才消失〔FF Logs〕。
+            timeline.At(T(LordSchedule.FanHit) + 0.6, () => HideClones(Enumerable.Range(8, 6)), "分身消失");
             timeline.At(T(LordSchedule.Firefall), () =>
             {
                 if (Finished)
@@ -116,8 +120,8 @@ namespace Simulant.Content.M12S.Presets
                 if (target < 0)
                     return;
                 _landing = Scene.Party[target].JudgementPosition;
-                PlaceBoss(_landing, HeadingOf(_landing, LordData.Center));
-                var hit = BurstOn(46308, target, LordData.FirefallRadius);
+                Slide(Boss, _landing, 0.35, HeadingOf(_landing, LordData.Center));
+                var hit = BurstOn(46308, target, LordData.FirefallRadius, Boss);
                 Protean("落火飛濺", new[] { (target, hit) });
                 Wound("落火飛濺", new[] { target }, 4.96f);
             }, "落火飛濺判定");
@@ -127,10 +131,15 @@ namespace Simulant.Content.M12S.Presets
                     return;
                 // 最近的四人，不含首領跳過去的那位。
                 _waved = ByDistance(AliveSlots.Where(slot => slot != target), _landing).Take(4).ToArray();
-                Protean("炎波", _waved.Select(wave => (wave, Fan(46309, _landing, HeadingOf(_landing, Scene.Party[wave].JudgementPosition), LordData.WaveLength, LordData.WaveDegrees)
-                    .Where(slot => slot != target).ToArray())).ToArray());
+                Protean("炎波", _waved.Select(wave => (wave, Fan(46309, _landing, HeadingOf(_landing, Scene.Party[wave].JudgementPosition), LordData.WaveLength, LordData.WaveDegrees, except: target))).ToArray());
                 Wound("炎波", _waved, 4.96f);
             }, "炎波判定");
+            timeline.At(T(129.5), () =>
+            {
+                Gesture(Boss, 46310);
+                foreach (var clone in Casting(LordLine.Burst))
+                    Gesture(clone, 46310);
+            }, "首領與大圈分身起手");
             timeline.At(T(LordSchedule.Burst), () => BurstsOn("魔力爆發", 46311, Bursting), "魔力爆發判定");
         }
 
@@ -142,14 +151,17 @@ namespace Simulant.Content.M12S.Presets
             {
                 if (Finished)
                     return;
-                SlamOn("重猛擊", 46312, Holding(LordLine.Slam));
+                var slams = Casting(LordLine.Slam).ToArray();
+                SlamOn("重猛擊", 46312, Holding(LordLine.Slam).Select((slot, i) => (i < slams.Length ? slams[i] : null, slot)));
+                foreach (var clone in Casting(LordLine.Fan))
+                    Gesture(clone, 46313);
                 MoveAll(slot => Spot(_held[slot].Contains(LordLine.Fan) ? LordData.FanSpot(DirectionOf(slot), EastUp) : LordData.AfterSlamSpot(DirectionOf(slot), EastUp), 0.15f),
                     (Now + 0.3, Now + 0.8), T(LordSchedule.FanHit) + 0.05, urgent: true);
             }, "重猛擊判定");
             timeline.At(T(LordSchedule.FanSnapshot) - 0.4, () =>
             {
-                foreach (var slot in Holding(LordLine.Fan).Where(slot => IsSimulated(slot)))
-                    Scene.Party[slot].FaceNetwork((float)LordData.FanHeading(DirectionOf(slot), EastUp));
+                foreach (var slot in Holding(LordLine.Fan))
+                    FaceMember(slot, LordData.FanHeading(DirectionOf(slot), EastUp), 0.6);
             }, "扇形朝外");
             var shots = new List<(int Target, Vector2 Origin, double Heading)>();
             timeline.At(T(LordSchedule.FanSnapshot), () =>
@@ -160,14 +172,14 @@ namespace Simulant.Content.M12S.Presets
                 foreach (var slot in Holding(LordLine.Fan))
                 {
                     shots.Add((slot, Scene.Party[slot].JudgementPosition, Scene.Party[slot].JudgementHeading));
-                    Helper(Scene.Party[slot].JudgementPosition, Scene.Party[slot].JudgementHeading).ExecuteUntargeted(new ActionDef(46314), hits: Array.Empty<SimActor>());
+                    Helper(Scene.Party[slot].JudgementPosition, Scene.Party[slot].JudgementHeading).ExecuteUntargeted(Plain(46314), hits: Array.Empty<SimActor>());
                 }
             }, "扇形記下面向");
             timeline.At(T(LordSchedule.FanHit), () =>
             {
                 if (!Finished)
                     // 紀錄的角度比 45° 寬，用 50° 判定〔FF Logs〕。
-                    PunishStruck("出血投射", shots.SelectMany(shot => Fan(46315, shot.Origin, shot.Heading, LordData.FanLength, 50).Where(slot => slot != shot.Target)).ToArray());
+                    PunishStruck("出血投射", shots.SelectMany(shot => Fan(46315, shot.Origin, shot.Heading, LordData.FanLength, 50, except: shot.Target)).ToArray());
             }, "出血投射判定");
             AddKick(timeline, T(LordSchedule.SecondKick), T(LordSchedule.SecondKickHit), T(LordSchedule.FanHit) + 0.15, () => _landing);
         }
@@ -185,7 +197,7 @@ namespace Simulant.Content.M12S.Presets
                 timeline.At(leave, () => MoveAll(slot => Spot(LordData.ReplaySpot(group, slot, DirectionOf(slot), EastUp), 0.15f),
                     group == 0 ? (at - 6, at - 1) : (leave + 0.8, at + (Replays(group).Concat(Replays(group + 4)).Contains(LordLine.Boss) ? -0.2 : 0.6)),
                     at + LordSchedule.ReplayFan + 0.05, urgent: true), $"重播第 {group + 1} 組站位");
-                AddReplay(timeline, $"重播第 {group + 1} 組", at, () => new[] { group, group + 4 }, Replays, direction => Scene.Doubles[SlotAt(direction)], () => _waved);
+                AddReplay(timeline, $"重播第 {group + 1} 組", at, () => new[] { group, group + 4 }, Replays, group * 2, () => _waved);
                 timeline.At(at + LordSchedule.ReplayFan + 0.5, () => Hide(Scene.Doubles[SlotAt(group)], Scene.Doubles[SlotAt(group + 4)]), $"第 {group + 1} 組偽人消失");
             }
             timeline.At(T(LordSchedule.Spite), () =>
@@ -206,9 +218,7 @@ namespace Simulant.Content.M12S.Presets
             {
                 if (Finished)
                     return;
-                Gesture(Boss, 46297);
-                PlaceBoss(LordData.Center, Boss.Heading);
-                FaceTank();
+                Jump(Boss, 46297, LordData.Center, Boss.Heading, EnmityFollowMode.FacingOnly);
             }, "首領回場中");
         }
     }

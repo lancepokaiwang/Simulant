@@ -51,8 +51,8 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(457.3), () => GatherBosses(T(457.3), T(460.5)), "合拉兩隻");
             timeline.At(T(460.7), () =>
             {
-                PlaceBoss(new Vector2(105, 100), 0);
-                PlaceBoss(new Vector2(95, 100), 0, Blue);
+                Jump(Red, 46456, new Vector2(105, 100), 0);
+                Jump(Blue, 46457, new Vector2(95, 100), 0);
                 MoveAll(slot => Spot(new Vector2(slot % 2 == 0 ? 109 : 91, 97 + slot / 2 * 2), 0.5f), (T(462.5), T(464.5)), T(M10SSchedule.XtremeSnakingHit) + 0.6);
             }, "兩組各站一邊");
             timeline.At(T(M10SSchedule.BrotherlyLove[4]), BrotherlyLove, "兄弟同心");
@@ -60,15 +60,9 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(471), PlanGroups, "決定換組順序");
             timeline.At(T(475.5), () =>
             {
-                Red.FollowTopEnmity = Blue.FollowTopEnmity = EnmityFollowMode.Disabled;
-                Red.ExecuteUntargeted(new ActionDef(46456));
-                Blue.ExecuteUntargeted(new ActionDef(46457));
+                Jump(Red, 46456, new Vector2(113, 113), Math.PI * 1.25);
+                Jump(Blue, 46457, new Vector2(87, 87), Math.PI * 0.25);
             }, "兩隻跳到斜角");
-            timeline.At(T(476), () =>
-            {
-                PlaceBoss(new Vector2(113, 113), Math.PI * 1.25);
-                PlaceBoss(new Vector2(87, 87), Math.PI * 0.25, Blue);
-            }, "兩隻落到斜角");
             var hits = M10SSchedule.XtremeAirHit;
             for (var i = 0; i < 4; i++)
             {
@@ -153,7 +147,7 @@ namespace Simulant.Content.M10S.Presets
         [SimOption] public M10SEnding Ending { get; set; }
 
         private readonly List<Vector2> _puddles = new List<Vector2>();
-        internal static readonly Vector2[] StackSpots = { new Vector2(100, 100), new Vector2(104.5f, 106), new Vector2(95.5f, 106), new Vector2(90.5f, 99.5f) };
+        internal static readonly Vector2[] StackSpots = { new Vector2(100, 100), new Vector2(104.5f, 107), new Vector2(95.5f, 107), new Vector2(90.5f, 99.5f) };
 
         protected override void PrepareExercise()
         {
@@ -167,11 +161,10 @@ namespace Simulant.Content.M10S.Presets
             var twice = Rolled.DoubleDip[3];
             double spin = T(M10SSchedule.SpinHit[3]), inferno = T(M10SSchedule.InfernoHit[4]);
             timeline.At(T(M10SSchedule.BrotherlyLove[5]), BrotherlyLove, "兄弟同心");
-            timeline.At(T(536.8), () => Blue.ExecuteUntargeted(new ActionDef(46457)), "深藍跳到中央");
+            timeline.At(T(536.8), () => Jump(Blue, 46457, Scene.Center, Math.PI), "深藍跳到中央");
             timeline.At(T(537.3), () =>
             {
-                PlaceBoss(Scene.Center, Math.PI, Blue);
-                PlaceBoss(new Vector2(100, 97), Math.PI);
+                Slide(Red, new Vector2(100, 97), 0.8, Math.PI);
                 MoveAll(slot => Spot(WaveData.Clock(Scene.Center, Math.PI, slot, 17), 0.2f), (T(539.5), spin - 1.5), spin + 0.1);
             }, "依場地八方散開");
             AddSpin(timeline, 3, () => AliveSlots.ToArray(), again =>
@@ -224,6 +217,11 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(M10SSchedule.DiversDareHit[7]) + 0.6, () => GatherBosses(T(M10SSchedule.DiversDareHit[7]) + 0.6, T(600)), "合拉兩隻");
             AddDiversDare(timeline, 7, red: true, blue: true);
 
+            timeline.At(T(585.9), () =>
+            {
+                Jump(Red, 46456, new Vector2(102.5f, 100), Math.PI);
+                Jump(Blue, 46457, new Vector2(97.5f, 100), Math.PI);
+            }, "兩隻跳回場中");
             timeline.At(T(587.4), () =>
             {
                 BossCast(46588);

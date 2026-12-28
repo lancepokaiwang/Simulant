@@ -30,7 +30,8 @@ namespace Simulant.Content.M12S.Presets
         protected override uint BossNameId => DoorScene.BossNameId;
         protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready);
         protected sealed override void PrepareAdditionalActors(Action ready) => Scene.SpawnAdditional(SimScene.WhenAllActorsReady(DoorScene.AdditionalActors, ready));
-        protected override SimPosition InitialPartyPosition(int slot) => Spot(DoorData.Center + new Vector2((slot % 4 - 1.5f) * 2.5f, slot < 4 ? 0 : 3), 0.6f);
+        // 末期開始時場地是十字或 X，只有場中兩種形狀都站得住。
+        protected override SimPosition InitialPartyPosition(int slot) => Section == DoorSection.Final ? Spot(DoorData.Center, 1.5f) : Spot(DoorData.Center + new Vector2((slot % 4 - 1.5f) * 2.5f, slot < 4 ? 0 : 3), 0.6f);
         private DoorPreset Top => (DoorPreset)Root;
 
         // ── 場地 ──
@@ -127,8 +128,11 @@ namespace Simulant.Content.M12S.Presets
             SetOpeningEnmity();
             PlaceBoss(DoorData.BossSpot, 0);
             // 四運的場地沿用三運的結果。
-            if (Section == DoorSection.Final)
-                ChangeArena(Rolled.CardinalSafe ? DoorArena.Cross : DoorArena.Saltire);
+            if (Section != DoorSection.Final)
+                return;
+            ChangeArena(Rolled.CardinalSafe ? DoorArena.Cross : DoorArena.Saltire);
+            // 首領站的位置在 X 場地是缺口，坦克與近戰追過去會摔下去；第一圈之前先留在場中。
+            MoveAll(slot => Spot(DoorData.Center, 1.5f), (Now + 0.5, Now + 2), T(DoorSchedule.FinalPuddles[0]));
         }
 
         protected override SimTimeline BuildExercise()
@@ -157,14 +161,14 @@ namespace Simulant.Content.M12S.Presets
         protected void BossCast(uint action)
         {
             if (!Finished && Boss.Entity.Hp > 0)
-                Boss.Cast(new ActionDef(action));
+                Boss.Cast(Silent(action));
         }
 
         /// <summary>首領的瞬發演出。</summary>
         protected void BossGesture(uint action)
         {
             if (!Finished && Boss.Entity.Hp > 0)
-                Boss.ExecuteUntargeted(new ActionDef(action), hits: Array.Empty<SimActor>());
+                Boss.ExecuteUntargeted(Plain(action), hits: Array.Empty<SimActor>());
         }
 
         // 解說員 Metem，不在場上，只用名稱編號。這一層的臺詞全部是解說員說的。
@@ -225,8 +229,6 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(cast) + 5.4, () => Raidwide(47558), "濺血判定");
         }
 
-        private byte _nextFlesh;
-
         /// <summary>五塊肉：出現 6.7 秒後爆炸，讀條 2.5 秒。被炸到的傷害約是血量的 30 倍〔FF Logs〕，直接陣亡。</summary>
         protected void AddFlesh(SimTimeline timeline, double at, Func<Vector2[]> places)
         {
@@ -241,7 +243,7 @@ namespace Simulant.Content.M12S.Presets
                 {
                     try
                     {
-                        var flesh = Scene.SpawnEObj((ushort)(40 + Top._nextFlesh++ % 15), 0x1EBF29, new Vector3(place, 0));
+                        var flesh = SpawnGroundObject(0x1EBF29, place);
                         Scene.PlayEObjAnimation(flesh, 0x10, 0x20);
                         objects.Add(flesh);
                     }
@@ -276,7 +278,7 @@ namespace Simulant.Content.M12S.Presets
                 var head = Scene.Heads[0];
                 Teleport(head, new Vector2(110, 85));
                 head.EnableDraw();
-                head.ExecuteUntargeted(new ActionDef(westSafe ? 46234u : 46235u), hits: Array.Empty<SimActor>());
+                head.ExecuteUntargeted(Plain(westSafe ? 46234u : 46235u), hits: Array.Empty<SimActor>());
                 caster = Helper(origin, heading);
                 caster.BeginCastUntargeted(action, new Vector3(origin, 0), (float)heading);
             }, "蛇頭移動");
@@ -284,14 +286,14 @@ namespace Simulant.Content.M12S.Presets
             {
                 BossGesture(46190);
                 if (!Finished)
-                    Scene.Heads[0].ExecuteUntargeted(new ActionDef(westSafe ? 46953u : 46954u), hits: Array.Empty<SimActor>());
+                    Scene.Heads[0].ExecuteUntargeted(Plain(westSafe ? 46953u : 46954u), hits: Array.Empty<SimActor>());
             }, "蛇頭咬下");
             timeline.At(hit, () =>
             {
                 if (!Finished)
                     resolve(Fan(46237, origin, heading, DoorData.FeralLength, DoorData.FeralDegrees, caster));
             }, "極餓伸展判定");
-            timeline.At(hit + 1.5, () => Scene.Heads[0].Entity.DisableDraw(), "蛇頭收走");
+            timeline.At(hit + 1.5, () => Scene.Heads[0].Conceal(), "蛇頭收走");
         }
 
         /// <summary>腳下圈：全員疊在一起，每輪移到下一個點。最後一輪之後由呼叫端安排走位。</summary>
@@ -307,8 +309,10 @@ namespace Simulant.Content.M12S.Presets
                 var index = i;
                 var cast = T(casts[i]);
                 AddPuddles(timeline, "細胞落地", 46238, cast, DoorSchedule.PuddleCast, DoorData.PuddleRadius, () => AliveSlots.ToArray());
+                // 最後一圈點完後停到前一圈落地，否則近戰會先走回首領旁邊，踩到還沒落地的那一圈。
+                var hold = index + 2 < casts.Length ? T(casts[index + 1]) + 0.08 : cast + DoorSchedule.PuddleCast + 0.08;
                 if (i + 1 < casts.Length)
-                    timeline.At(cast + 0.1, () => MoveAll(slot => Spot(path()[index + 1], 0.2f), (cast + 0.7, T(casts[index + 1]) - 0.35), T(casts[index + 1]) + 0.08, urgent: true),
+                    timeline.At(cast + 0.1, () => MoveAll(slot => Spot(path()[index + 1], 0.2f), (cast + 0.7, T(casts[index + 1]) - 0.35), hold, urgent: true),
                         $"第 {i + 2} 圈位置");
             }
         }

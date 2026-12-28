@@ -117,7 +117,7 @@ namespace Simulant.Content.M12S.Presets
                     if (Finished)
                         return;
                     var claw = DoorData.Claw(west);
-                    Helper(claw).ExecuteUntargeted(new ActionDef(47559), hits: AliveParty);
+                    Helper(claw).ExecuteUntargeted(Plain(47559), hits: AliveParty);
                     MarkAirborne(AliveSlots.ToArray(), 2);
                     SimKnockback.Resolve(Scheduler, AliveParty, KnockbackEffect.Radial(claw, DoorData.ClawDistance, 0.9f), name: "爪子擊退");
                 }, name + "擊退");

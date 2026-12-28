@@ -42,6 +42,11 @@ namespace Simulant.Content.M12S.Presets
             double Facing(int kind, Vector2 position) => kind < 2 ? HeadingOf(position, LordData.Center) : Vertical;
 
             timeline.At(0.6, Gather, "開場站位");
+            timeline.At(T(LordSchedule.CloneCast) - 2.3, () =>
+            {
+                if (!Finished)
+                    Jump(Boss, 46297, LordData.Center, Boss.Heading, EnmityFollowMode.FacingOnly);
+            }, "首領回場中");
             timeline.At(T(LordSchedule.CloneCast), () => BossCast(46296), "自我複製讀條");
             timeline.At(T(LordSchedule.ClonesAppear), () =>
             {
@@ -98,8 +103,8 @@ namespace Simulant.Content.M12S.Presets
             {
                 if (Finished)
                     return;
-                var shots = fires.Select(item => ByDistance(AliveSlots, item.Position).Take(1).ToArray()).Where(target => target.Length > 0)
-                    .Select(target => (Target: target[0], Hit: BurstOn(46302, target[0], LordData.SlamRadius))).ToArray();
+                var shots = fires.Select(item => (item.Clone, Target: ByDistance(AliveSlots, item.Position).DefaultIfEmpty(-1).First())).Where(shot => shot.Target >= 0)
+                    .Select(shot => (shot.Target, Hit: BurstOn(46302, shot.Target, LordData.SlamRadius, Scene.Clones[shot.Clone]))).ToArray();
                 foreach (var shot in shots)
                     RequireShare(name + "天頂猛擊", shot.Hit, 2);
                 Mark(name + "天頂猛擊", shots.SelectMany(shot => shot.Hit), Fire, 25);

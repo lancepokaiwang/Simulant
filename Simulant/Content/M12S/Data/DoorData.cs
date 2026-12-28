@@ -283,6 +283,9 @@ namespace Simulant.Content.M12S.Data
         internal static Vector2 FinalPull(int slot)
             => new Vector2(slot < 4 ? 81.2f : 118.8f, 85.9f + slot % 4 * 9.2f);
 
+        /// <summary>連線前在場中集合的位置：先照散開的順序排好，往外拉時相鄰兩人才不會太近而互炸〔自訂〕。</summary>
+        internal static Vector2 FinalGather(int slot) => new Vector2(slot < 4 ? 99.4f : 100.6f, 100 + (slot % 4 - 1.5f) * 2);
+
         internal static readonly Vector2[][] FinalFlesh =
         {
             new[] { new Vector2(110, 87), new Vector2(85, 100), new Vector2(100, 100), new Vector2(115, 100), new Vector2(91, 113) },

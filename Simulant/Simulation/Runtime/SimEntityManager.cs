@@ -146,6 +146,7 @@ namespace Simulant.Simulation.Runtime
                     _movement = new SimMovementController(value);
                     _behaviors = new SimActorBehaviorController(value, _movement, SetSprintEffect, BehaviorRandom);
                     _idleAreaFilter = null;
+                    _hazards = null;
                     _listStandIn = null;
                     _listSelf = null;
                     PlayerActionsBlocked = false;
@@ -241,6 +242,22 @@ namespace Simulant.Simulation.Runtime
                     _behaviors.IdleAreaFilter = value;
             }
         }
+
+        private SafeRoute _hazards;
+
+        /// <summary>繁中服分支（2026-12-28）新增：地上的危險區，模擬隊員走路時會繞開。每場模擬開始時清除，由需要的副本設定。</summary>
+        internal SafeRoute Hazards
+        {
+            get => _hazards;
+            set
+            {
+                _hazards = value;
+                if (_behaviors != null)
+                    _behaviors.Hazards = value;
+            }
+        }
+
+        internal void HazardsChanged() => _behaviors?.HazardsChanged();
 
         /// <summary>繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.PracticePlayer"/>。設定 Scheduler 之後才能設定，每場模擬開始時清除。</summary>
         internal Func<(bool Melee, System.Numerics.Vector2 Pos)?> PracticePlayer

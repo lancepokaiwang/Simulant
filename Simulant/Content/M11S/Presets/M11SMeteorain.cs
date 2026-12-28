@@ -99,8 +99,19 @@ namespace Simulant.Content.M11S.Presets
                     var place = Array.IndexOf(MeteorData.KissSlots[round], _kissed[i]);
                     if (place < 0)
                         place = _kissed.Contains(MeteorData.KissSlots[round][0]) ? 1 : _kissed.Contains(MeteorData.KissSlots[round][1]) ? 0 : i;
-                    Move(_kissed[i], Spot(MeteorData.KissSpots[round][place], 0.15f), (hit - 3.5, hit - 1.2),
+                    var slot = _kissed[i];
+                    var spot = MeteorData.KissSpots[round][place];
+                    void Carry() => Move(slot, Spot(spot, 0.15f), (hit - 3.5, hit - 1.2),
                         round == 2 ? T(M11SSchedule.FireballHit[2]) + M11SSchedule.StoneBlastDelay + 0.1 : hit + 0.05, urgent: true);
+                    // 落點旁邊有正要爆炸的石頭：在原地等它炸完再過去。
+                    if (round > 0 && _stones.Any(stone => stone.Exploding && Vector2.Distance(stone.Position, spot) < MeteorData.StoneBlast + 0.5f))
+                    {
+                        var blast = T(M11SSchedule.FireballHit[round - 1]) + M11SSchedule.StoneBlastDelay + 0.1;
+                        Move(slot, Spot(MeteorData.KissWait[place], 0.1f), (Now, Now + 1), blast, urgent: true);
+                        Scheduler.ScheduleAfter(Math.Max(0, blast - Now), Carry, "石頭爆炸後去放落石");
+                    }
+                    else
+                        Carry();
                 }
             }, $"落石第 {round + 1} 輪點名");
             timeline.At(hit, () =>
@@ -111,14 +122,15 @@ namespace Simulant.Content.M11S.Presets
                 foreach (var slot in _kissed.Where(IsAlive).ToArray())
                 {
                     var place = Scene.Party[slot].JudgementPosition;
-                    struck.AddRange(Burst(46133, place, MeteorData.KissRadius).Where(other => other != slot));
-                    Drop(place, slot);
+                    // 落下來的石頭自己出招〔FF Logs〕。
+                    var stone = Drop(place, slot);
+                    struck.AddRange(Burst(46133, place, MeteorData.KissRadius, stone).Where(other => other != slot));
                 }
                 PunishStruck("轟擊（落石）", struck, detail: "被別人的落石砸到");
             }, $"落石第 {round + 1} 輪落下");
         }
 
-        private void Drop(Vector2 place, int slot)
+        private SimActor Drop(Vector2 place, int slot)
         {
             var actor = Scene.Stones[_stoneCount++ % Scene.StoneCount];
             Teleport(actor, place);
@@ -127,19 +139,20 @@ namespace Simulant.Content.M11S.Presets
             var added = new Stone { Position = place, Actor = actor };
             _stones.Add(added);
             if (near == null)
-                return;
+                return actor;
             foreach (var stone in new[] { near, added })
             {
                 stone.Exploding = true;
                 Scheduler.ScheduleAfter(1, () => Break(stone), "太近的石頭爆炸");
             }
             PunishAll("無減輕爆炸", 46135, new[] { slot }, "兩顆石頭離太近");
+            return actor;
         }
 
         private void Break(Stone stone)
         {
             if (_stones.Remove(stone) && stone.Actor.IsActive)
-                stone.Actor.Entity.DisableDraw();
+                stone.Actor.Conceal();
         }
 
         // ── 大火 ──
@@ -159,10 +172,11 @@ namespace Simulant.Content.M11S.Presets
                                 (T(M11SSchedule.KissMark[round]) - 1.4, T(M11SSchedule.KissMark[round]) - 0.6), T(M11SSchedule.KissMark[round]) + 0.1, urgent: true);
                     // 石頭落下之後才走進它後面，落點本身有範圍。
                     var safe = T(M11SSchedule.KissHit[round - 1]) + 0.5;
+                    // 第二次要直接過去：近戰先回首領旁邊輸出的話，會比預定的人更近而被點落石。
                     void Take(IEnumerable<int> slots)
                     {
                         foreach (var slot in slots)
-                            Move(slot, Spot(MeteorData.Behind(cover), 0.35f), (Math.Max(safe, hit - 6), hit - 1.2), hit + 0.1);
+                            Move(slot, Spot(MeteorData.Behind(cover), 0.35f), (Math.Max(safe, hit - 6), hit - 1.2), hit + 0.1, urgent: round == 1);
                     }
                     var sharing = Enumerable.Range(2, 6).Where(Sharing).ToArray();
                     // 手上還有落石的人要等石頭落下才能離開。
@@ -191,7 +205,7 @@ namespace Simulant.Content.M11S.Presets
                     pool = AliveSlots.ToArray();
                 target = pool[Random.Next(pool.Length)];
                 Boss.ActorControl(Simulant.Game.ActorControlCategory.TargetIcon, 525, Scene.Party[target].Id);
-                BossCast(46137, Scene.Party[target]);
+                BossCast(46137);
             }, $"大火第 {round + 1} 次讀條");
             timeline.At(hit, () =>
             {
@@ -335,7 +349,7 @@ namespace Simulant.Content.M11S.Presets
             {
                 if (chain.Holder >= 0 && IsAlive(chain.Holder))
                 {
-                    Helper(MeteorData.Magnets[chain.Magnet]).Execute(new ActionDef(46134), Scene.Party[chain.Holder], hits: new[] { Scene.Party[chain.Holder] });
+                    Scene.Magnets[Array.IndexOf(chains, chain)].Execute(Plain(46134), Scene.Party[chain.Holder], hits: new[] { Scene.Party[chain.Holder] });
                     var twice = chains.Count(other => other.Holder == chain.Holder) > 1 && !Invulnerable(chain.Holder);
                     if (chain.Holder > 1 || twice)
                         Punish(MechanicError.Rule("奪命鏈", new[] { chain.Holder }, twice ? "一個人接了兩條" : "坦克以外的人接到死刑").WithAttribution(new[] { chain.Holder }),
@@ -372,20 +386,20 @@ namespace Simulant.Content.M11S.Presets
                         return;
                     var stones = _stones.Select(stone => stone.Position).ToArray();
                     var exposed = Struck(position => !MeteorData.Covered(position, stones));
-                    Helper(Scene.Center).ExecuteUntargeted(new ActionDef(46141), hits: exposed.Select(slot => Scene.Party[slot]).ToArray());
+                    Helper(Scene.Center).ExecuteUntargeted(Plain(46141), hits: exposed.Select(slot => Scene.Party[slot]).ToArray());
                     // 沒躲到是秒殺〔攻略〕。
                     PunishStruck("衝擊波", exposed, HitPenalty.Death, "沒有躲在石頭後面");
                     var first = _stones.OrderBy(stone => Vector2.Distance(stone.Position, Scene.Center)).FirstOrDefault();
                     if (first == null)
                         return;
-                    Helper(Scene.Center).ExecuteUntargeted(new ActionDef(46142), hits: Array.Empty<SimActor>());
+                    Gesture(first.Actor, 46142);
                     Scheduler.ScheduleAfter(0.4, () => Break(first), "石頭被衝擊波毀掉");
                 }, $"衝擊波第 {i + 1} 次");
             }
             timeline.At(hits[2] + 0.8, () =>
             {
                 if (!Finished)
-                    Boss.ExecuteUntargeted(new ActionDef(46176));
+                    Boss.ExecuteUntargeted(Plain(46176));
             }, "三重霸王墜擊結束");
         }
     }

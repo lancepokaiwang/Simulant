@@ -25,6 +25,8 @@ namespace Simulant.Content.M10S.Data
             {
                 // 被關的人幾乎不受傷（約 4%），中位數被拉低，改用沒被關的人的數值〔FF Logs〕。
                 [44487] = new IncomingHit(0.20, 0.51, false),
+                // 第一下在紀錄裡全被護盾吸收，沒有數值，用後面幾下的水準〔推論〕。
+                [46500] = M10SCombatData.Hits[46556],
                 [46545] = new IncomingHit(0.103, 0.254, false),
                 // 騰火踏浪四下樣本少，統一用同一組的水準〔推論〕。
                 [47390] = new IncomingHit(0.335, 0.844, false)

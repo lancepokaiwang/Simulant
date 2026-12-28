@@ -51,6 +51,7 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(325.2), () => GatherBosses(T(325.2), T(330)), "合拉兩隻");
             timeline.At(T(M10SSchedule.BrotherlyLove[2]), BrotherlyLove, "兄弟同心");
             AddTower(timeline);
+            timeline.At(T(337.62), () => Gesture(Blue, 46461), "深藍落地");
             timeline.At(T(339.69), () =>
             {
                 Leave(Red);
@@ -89,6 +90,8 @@ namespace Simulant.Content.M10S.Presets
                 PlayMapEffect(0x01, 0x00020001);
                 Appear(Red, new Vector2(95, 100), 0);
                 Appear(Blue, new Vector2(105, 100), 0);
+                Gesture(Red, 46460);
+                Gesture(Blue, 46461);
                 ResetTeams();
                 foreach (var slot in _caged.Where(IsAlive))
                     Scene.Party[slot].RemoveStatus(4829);
@@ -101,7 +104,7 @@ namespace Simulant.Content.M10S.Presets
         {
             Scene.Grave.SetTargetable(false);
             Scene.Grave.SetEnemyListVisibility(false);
-            Scene.Grave.Entity.DisableDraw();
+            Scene.Grave.Conceal();
         }
 
         private void AddTower(SimTimeline timeline)
@@ -144,6 +147,7 @@ namespace Simulant.Content.M10S.Presets
                 {
                     Scene.Party[slot].SetStatus(2656, 2, 0, Blue);
                     Scene.Party[slot].SetStatus(4829, 59, 0x12C, Scene.Grave);
+                    Helper(Scene.Center).Execute(Silent(46570), Scene.Party[slot]);
                     Move(slot, Spot(new Vector2(slot == _caged[0] ? 98.6f : 101.4f, 100), 0.05f), (hit + 0.3, hit + 1.5), T(392.9));
                 }
                 Teleport(Scene.Grave, Scene.Center);
@@ -206,13 +210,19 @@ namespace Simulant.Content.M10S.Presets
                 else if (!mixed && _redTarget >= 0)
                     Report(MechanicError.Rule("極限浪波", new[] { _redTarget }, "火線沒有穿過水牢").WithAttribution(new[] { _redTarget }));
             }, $"極限浪波第 {round + 1} 次衝刺");
+            timeline.At(blast - 0.98, () =>
+            {
+                // 由水牢自己讀條放出來〔FF Logs〕。
+                if (!Finished && mixed && Scene.Grave.IsActive)
+                    Scene.Grave.BeginCast(Define(44487, ActionArea.Circle(60)));
+            }, "混合爆破讀條");
             timeline.At(blast, () =>
             {
                 if (Finished || !mixed)
                     return;
                 _blasts++;
                 // 被關的人受到的傷害只有約 4%〔FF Logs〕，不算被打到。
-                Helper(Scene.Center).ExecuteUntargeted(Define(44487, ActionArea.Circle(60)), hits: AliveSlots.Except(_caged).Select(slot => Scene.Party[slot]).ToArray());
+                Scene.Grave.ExecuteUntargeted(Define(44487, ActionArea.Circle(60)), hits: AliveSlots.Except(_caged).Select(slot => Scene.Party[slot]).ToArray());
                 if (DamageActive)
                     DamageAdd(Scene.Grave, M10SCombat.BlastFraction);
                 else
@@ -230,7 +240,8 @@ namespace Simulant.Content.M10S.Presets
             var heading = Math.Atan2(end.X - start.X, end.Y - start.Y);
             var action = Define(red ? 46545u : 46546u, ActionArea.Rectangle(60, GraveData.LineHalfWidth * 2));
             var hit = AliveSlots.Where(slot => GraveData.OnLine(Scene.Party[slot].JudgementPosition, start, end)).ToArray();
-            Helper(start, heading).ExecuteUntargeted(action, (float)heading, hits: hit.Select(slot => Scene.Party[slot]).ToArray());
+            // 由首領本體出招〔FF Logs〕，才會有衝刺的動作。
+            (red ? Red : Blue).ExecuteAt(action, new Vector3(end, 0), (float)heading, hits: hit.Select(slot => Scene.Party[slot]).ToArray());
             var name = red ? "極限浪波（火線）" : "極限浪波（水線）";
             var others = hit.Where(slot => slot != target && !_caged.Contains(slot)).ToArray();
             if (others.Length > 0)

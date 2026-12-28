@@ -73,8 +73,7 @@ namespace Simulant.Content.M10S.Presets
         {
             timeline.At(T(87.07), () =>
             {
-                Red.FollowTopEnmity = EnmityFollowMode.Disabled;
-                Red.ExecuteUntargeted(new ActionDef(46456));
+                Jump(Red, 46456, new Vector2(100, 92.5f), Math.PI); // 落點〔FF Logs〕
             }, "火紅跳走");
             timeline.At(T(87.9), () =>
             {

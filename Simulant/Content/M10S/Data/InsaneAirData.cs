@@ -72,15 +72,17 @@ namespace Simulant.Content.M10S.Data
                 default:
                     if (rank == 0)
                         return marker + Direction(outward) * 3.2f;
-                    // 其他人離開坦克：標記在場邊時站到場內側，在中央時站到更外側。
+                    // 其他人離開坦克，也離另一隊夠遠：解除後的大圈半徑 15，紀錄裡每次都只炸到自己這隊的四個人〔FF Logs〕。
                     var idle = round == 3 && centered ? marker + Direction(outward) * 10.5f
-                        : marker + Vector2.Normalize(new Vector2(100, 100) - marker) * 9;
+                        : marker + (round == 3 ? Direction(red ? 120 : 170) : round == 2 ? new Vector2(0, red ? -1 : 1)
+                            : Vector2.Normalize(new Vector2(100, 100) - marker)) * 9;
                     return idle + new Vector2(0, (rank - 2) * 0.8f);
             }
         }
 
-        /// <summary>判定後先退到標記內側，不要留在自己放的火裡。</summary>
-        internal static Vector2 StepBack(bool red, int round, bool centered) => Marker(red, round, centered) - Direction(Outward(red, round, centered)) * 4.5f;
+        /// <summary>判定後先退出自己放的火。前三次退到標記內側；第四次兩隊離得近，火紅往旁邊退，大圈才不會炸到水組。</summary>
+        internal static Vector2 StepBack(bool red, int round, bool centered)
+            => Marker(red, round, centered) + (round == 3 && red ? Direction(centered ? 165 : 130) * 5.4f : -Direction(Outward(red, round, centered)) * 4.5f);
 
         /// <summary>合拉時的站位：坦克在北邊，其他人在南邊。</summary>
         internal static Vector2 Gather(int slot)

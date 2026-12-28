@@ -57,9 +57,12 @@ namespace Simulant.Content.M9S.Presets
             var zero = T(M9SSchedule.AetherDrain);
             timeline.At(zero, () =>
             {
-                BossCast(new ActionDef(45967));
+                BossCast(Plain(45967));
                 MoveAll(slot => Spot(AetherDrainData.StandPosition(slot, null)), (zero + 3, zero + 7), zero + AetherDrainData.FanHit[0] - 3);
             }, "乙太流失讀條");
+            // 讀條後三次的首領動作〔FF Logs〕。
+            foreach (var pose in new[] { 193.17, 195.18, 197.18 })
+                timeline.At(T(pose), () => Gesture(Boss, 45968), "乙太流失的動作");
 
             var fan = Define(45969, ActionArea.Cone(AetherDrainData.FanRadius, AetherDrainData.FanAngle));
             for (var i = 0; i < AetherDrainData.Steps; i++)

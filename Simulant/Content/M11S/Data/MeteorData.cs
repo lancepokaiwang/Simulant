@@ -130,6 +130,8 @@ namespace Simulant.Content.M11S.Data
                 spot.X = 200 - spot.X;
             return north ? spot : new Vector2(200 - spot.X, 200 - spot.Y);
         }
+        /// <summary>放完最後一個火圈後站的位置：在首領旁邊，火圈與四座塔都碰不到〔自訂〕。</summary>
+        internal static Vector2 AfterFires(bool north) => new Vector2(100, north ? 95 : 105);
         /// <summary>其他六人順時針繞首領放六圈，最後停在第七個位置〔BossMod〕。</summary>
         internal static readonly Vector2[] Laps =
         {

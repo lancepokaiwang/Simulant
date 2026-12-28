@@ -17,7 +17,7 @@ namespace Simulant.Content.HeavyweightShared
         // ── 範圍 ──
         // 每個函式都播放技能、傳回被打到的隊員，處罰由呼叫的機制決定。
         protected int[] Struck(Func<Vector2, bool> contains) => AliveSlots.Where(slot => contains(Scene.Party[slot].JudgementPosition)).ToArray();
-        private SimActor[] Actors(IEnumerable<int> slots) => slots.Select(slot => Scene.Party[slot]).ToArray();
+        protected SimActor[] Actors(IEnumerable<int> slots) => slots.Select(slot => Scene.Party[slot]).ToArray();
 
         protected int[] Burst(uint action, Vector2 center, float radius, SimActor caster = null)
         {
@@ -43,9 +43,10 @@ namespace Simulant.Content.HeavyweightShared
             return hit;
         }
 
-        protected int[] Fan(uint action, Vector2 origin, double heading, float radius, float degrees, SimActor caster = null)
+        /// <summary>扇形。<paramref name="except"/> 是放出扇形、不會被自己打到的人。</summary>
+        protected int[] Fan(uint action, Vector2 origin, double heading, float radius, float degrees, SimActor caster = null, int except = -1)
         {
-            var hit = Struck(position => InFan(position, origin, heading, radius, degrees));
+            var hit = Struck(position => InFan(position, origin, heading, radius, degrees)).Where(slot => slot != except).ToArray();
             (caster ?? Helper(origin, heading)).ExecuteUntargeted(Define(action, ActionArea.Cone(radius, degrees)), (float)heading, hits: Actors(hit));
             return hit;
         }
@@ -142,15 +143,21 @@ namespace Simulant.Content.HeavyweightShared
         {
             timeline.At(cast, () =>
             {
-                if (!Finished && Boss.Entity.Hp > 0)
-                    Boss.BeginCast(new ActionDef(action));
+                if (Finished || Boss.Entity.Hp == 0)
+                    return;
+                // 傷害另外出招的，首領照自己的讀條時間出手，不等傷害判定。
+                if (damage == 0)
+                    Boss.BeginCast(Plain(action));
+                else
+                    Boss.Cast(Silent(action));
             }, name + "讀條");
             timeline.At(hit, () =>
             {
                 if (Finished || Boss.Entity.Hp == 0)
                     return;
-                Boss.Execute(new ActionDef(action), hits: damage == 0 ? AliveParty : Array.Empty<SimActor>());
-                if (damage != 0)
+                if (damage == 0)
+                    Boss.Execute(Plain(action), hits: AliveParty);
+                else
                     Raidwide(damage);
             }, name + "判定");
         }
@@ -198,11 +205,33 @@ namespace Simulant.Content.HeavyweightShared
         private bool Airborne(int slot) => Scheduler.ElapsedSeconds < Root._airborneUntil[slot];
 
         // ── 走位 ──
+        /// <summary>隊員轉向並維持一段時間，讓身上的扇形朝對的方向。練習者自己轉。</summary>
+        protected void FaceMember(int slot, double heading, double seconds)
+        {
+            if (IsAlive(slot) && IsSimulated(slot))
+                Scene.Party[slot].BehaviorController?.FaceForMechanic(Scene.Party[slot], (float)heading, seconds);
+        }
+
         /// <summary>走到指定位置，路上繞開危險圈。練習者自己走。</summary>
         protected void MoveAround(int slot, Vector2 spot, float radius, (double Earliest, double Latest) arrive, double hold,
             IReadOnlyList<(Vector2 Center, float Radius)> circles, bool urgent = true)
         {
-            var path = IsSimulated(slot) && IsAlive(slot) ? Detour.Plan(Scene.Party[slot].Pos, spot, circles, position => InArena(position, 0.8f)) : Array.Empty<Vector2>();
+            var path = Array.Empty<Vector2>();
+            if (IsSimulated(slot) && IsAlive(slot))
+            {
+                // 起點貼著圈的邊緣時先往外退一步，不然會從圈的邊上直接切過去。
+                var from = Scene.Party[slot].Pos;
+                var start = from;
+                foreach (var (center, reach) in circles)
+                {
+                    var away = Vector2.Distance(start, center);
+                    if (away < reach && away > reach - 1)
+                        start = center + (start - center) * ((reach + 0.15f) / away);
+                }
+                path = Detour.Plan(start, spot, circles, position => InArena(position, 0.8f)).ToArray();
+                if (start != from)
+                    path = new[] { start }.Concat(path).ToArray();
+            }
             MoveVia(slot, spot, radius, path, arrive, hold, urgent);
         }
 

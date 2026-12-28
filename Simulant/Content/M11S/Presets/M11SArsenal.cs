@@ -154,7 +154,6 @@ namespace Simulant.Content.M11S.Presets
             {
                 if (Finished)
                     return;
-                Raidwide(46117);
                 foreach (var actor in AliveParty)
                     actor.SetHp(1);
             }, "全員血量變成 1");

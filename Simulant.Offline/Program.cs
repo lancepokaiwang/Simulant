@@ -1,0 +1,204 @@
+using Simulant.Core;
+using Simulant.Core.Entity;
+using Simulant.Core.Logging;
+using Simulant.Game;
+using Simulant.Game.Data;
+using Simulant.Simulation;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using System.Threading;
+
+namespace Simulant.Offline
+{
+    /// <summary>用法：Simulant.Offline &lt;sqpack 目錄&gt; &lt;預設類別名稱的一部分&gt; [種子起點] [場數] [選項=值…] [-v]</summary>
+    internal static class Program
+    {
+        private static PluginHost _host;
+        private static readonly object Gate = new object();
+        private static StreamWriter _log;
+
+        private static int Main(string[] args)
+        {
+            AppDomain.CurrentDomain.AssemblyResolve += (_, e) =>
+            {
+                var name = new AssemblyName(e.Name).Name;
+                return AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(item => item.GetName().Name == name);
+            };
+            try
+            {
+                return Check(args);
+            }
+            catch (Exception error)
+            {
+                for (; error != null; error = error.InnerException)
+                {
+                    Console.WriteLine($"{error.GetType()}: {error.Message}\n{error.StackTrace}");
+                    if (error is ReflectionTypeLoadException load)
+                        foreach (var item in load.LoaderExceptions.Select(e => e.Message).Distinct())
+                            Console.WriteLine("  " + item);
+                }
+                return 2;
+            }
+        }
+
+        private static int Check(string[] args)
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            FakeGame.Initialize();
+            new GameDataService(args[0]).Activate();
+            _host = Host();
+            var type = typeof(Program).Assembly.GetTypes().Where(item => !item.IsAbstract && typeof(SimPresetBase).IsAssignableFrom(item))
+                .Where(item => item.FullName.EndsWith("." + args[1], StringComparison.Ordinal)).Single();
+            int first = args.Length > 2 ? int.Parse(args[2]) : 1, count = args.Length > 3 ? int.Parse(args[3]) : 1;
+            var options = args.Skip(4).Where(item => item.Contains("=")).Select(item => item.Split('=')).ToDictionary(item => item[0], item => item[1]);
+            var bad = 0;
+            for (var seed = first; seed < first + count; seed++)
+                bad += Run(type, seed, options, args.Contains("-v")) ? 0 : 1;
+            Console.WriteLine($"{type.Name}：{count} 場，{bad} 場有問題。");
+            if (args.Contains("-v"))
+                Console.WriteLine("沒有模擬的原生呼叫：" + string.Join("、", FakeGame.Ignored.Select(item => $"{item.Key}×{item.Value}")));
+            return bad == 0 ? 0 : 1;
+        }
+
+        private static T Bare<T>() => (T)FormatterServices.GetUninitializedObject(typeof(T));
+
+        private static void Set(object target, string name, object value)
+        {
+            const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            var type = target.GetType();
+            var field = type.GetField(name, Any) ?? type.GetField($"<{name}>k__BackingField", Any)
+                ?? throw new MissingFieldException(type.Name, name);
+            field.SetValue(target, value);
+        }
+
+        private static PluginHost Host()
+        {
+            var host = Bare<PluginHost>();
+            PluginHost.Instance = host;
+            Set(host, "Configuration", new Configuration { GenerateActLogs = false, DeveloperMode = true });
+            Set(host, "PluginReady", true);
+            Set(host, "PluginLog", new PluginLog());
+            host.FirewallService = new Core.Firewall.FirewallService(host);
+            host.EntityRegistry = new EntityRegistry();
+            host.EntityProvider = new EntityProvider(host.EntityRegistry, () => 0x10FF0001);
+            host.EntitySpawner = new EntitySpawner(host.EntityRegistry, host.EntityProvider, message => host.LogError(message), () => true);
+            host.EntitySpawner.ResumeWorld();
+            host.ZoneService = new Core.Zone.ZoneService(host);
+            host.EnvironmentService = new Core.Environment.EnvironmentService(host);
+            host.PartyService = new Core.Party.SimPartyService(host);
+            Set(host, "PlayerActions", new SimActionService(host));
+            return host;
+        }
+
+        private static bool Run(Type type, int seed, Dictionary<string, string> options, bool verbose)
+        {
+            Directory.CreateDirectory("offline-logs");
+            var problems = new List<string>();
+            using (_log = new StreamWriter(Path.Combine("offline-logs", $"{type.Name}-{seed}.log")))
+            {
+                SimSession session = null;
+                SimScheduler scheduler = null;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                double Now()
+                {
+                    if (scheduler == null && session != null)
+                        scheduler = (SimScheduler)typeof(SimSession).GetField("_scheduler", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                    return scheduler?.ElapsedSeconds ?? 0;
+                }
+                PluginLog.Sink = (kind, message) =>
+                {
+                    lock (Gate)
+                    {
+                        _log.WriteLine($"{Now(),8:F2} [{kind}] {message}");
+                        if (kind == LogType.Error || kind == LogType.Warning || message.Contains("陣亡") || message.Contains("全滅") || message.Contains("留 1 點血"))
+                        {
+                            _log.WriteLine("         [位置] " + FakeGame.PartyPositions());
+                            problems.Add($"{Now(),8:F2} [{kind}] {message.Replace("\r", "").Replace("\n", " ")}");
+                        }
+                    }
+                };
+                FakeGame.Trace = message =>
+                {
+                    lock (Gate)
+                        _log.WriteLine($"{Now(),8:F2} [畫面] {message}");
+                };
+                Simulant.Core.Logging.SimTrace.Attach(message =>
+                {
+                    lock (Gate)
+                        if (!message.Contains("期間略過"))
+                            _log.WriteLine($"{Now(),8:F2} {message}");
+                });
+                SpawnSelf();
+                var preset = (SimPresetBase)Activator.CreateInstance(type);
+                preset.AllOptions.Single(item => item.PropertyName == "DemoMode").RestoreValue("True");
+                foreach (var pair in options)
+                {
+                    var option = preset.AllOptions.Single(item => item.PropertyName == pair.Key);
+                    option.RestoreValue(pair.Value);
+                }
+                session = preset.CreateSimSession(_host, seed);
+                session.Start();
+                Now();
+                var last = -1d;
+                var moved = watch.Elapsed.TotalSeconds;
+                var stuck = false;
+                while (session.IsRunning && !stuck)
+                {
+                    Thread.Sleep(5);
+                    if (scheduler.ElapsedSeconds > last)
+                    {
+                        last = scheduler.ElapsedSeconds;
+                        moved = watch.Elapsed.TotalSeconds;
+                    }
+                    // 模擬時間十秒沒有前進就是卡死，在遊戲裡會整個凍結；印出卡在哪裡。
+                    stuck = watch.Elapsed.TotalSeconds - moved > 10;
+                }
+                Thread.Sleep(100);
+                if (stuck)
+                    problems.Add("模擬卡住，時間不再前進：" + Environment.NewLine + StackOf((Thread)typeof(Simulant.Simulation.Timeline.SimScheduler).GetField("_worker", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(scheduler)));
+                Console.WriteLine($"── 種子 {seed}：{(problems.Count == 0 ? "沒有失誤" : problems.Count + " 個問題")}，模擬 {scheduler.ElapsedSeconds:F0} 秒，花 {watch.Elapsed.TotalSeconds:F1} 秒");
+                foreach (var line in problems.Take(verbose ? 200 : 25))
+                    Console.WriteLine("   " + (line.Length > 1800 ? line.Substring(0, 1800) : line));
+                session.Stop();
+                PluginLog.Sink = null;
+                Simulant.Core.Logging.SimTrace.Attach(null);
+                FakeGame.Trace = null;
+            }
+            return problems.Count == 0;
+        }
+
+        private static string StackOf(Thread thread)
+        {
+            if (thread == null)
+                return "（找不到執行緒）";
+#pragma warning disable 612, 618
+            thread.Suspend();
+            try { return new System.Diagnostics.StackTrace(thread, false).ToString(); }
+            finally { thread.Resume(); }
+#pragma warning restore 612, 618
+        }
+
+        private static void SpawnSelf()
+        {
+            if (_host.EntityProvider.GetMyself() != null)
+                return;
+            FakeGame.SpawnCharacter(0, 0x10FF0001, new Simulant.Game.FFCS.Client.Game.Network.CommonSpawnData
+            {
+                ObjectKind = Simulant.Game.FFCS.Client.Game.Object.ObjectKind.Pc,
+                Position = new System.Numerics.Vector3(100, 0, 110),
+                HealthPoints = 300000,
+                MaxHealthPoints = 300000,
+                ResourcePoints = 10000,
+                MaxResourcePoints = 10000,
+                Level = 100,
+                ClassJobId = 32
+            });
+        }
+    }
+}

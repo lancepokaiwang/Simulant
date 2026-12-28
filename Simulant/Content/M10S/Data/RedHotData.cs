@@ -51,6 +51,32 @@ namespace Simulant.Content.M10S.Data
             return position;
         }
 
+        /// <summary>
+        /// 第 step 次分攤的位置：預定點沒有火就用預定點，否則在 30 度通道裡找離預定點最近、沒有火的地方；都沒有時用預定點。
+        /// </summary>
+        internal static Vector2 StackSpot(Vector2 boss, Vector2 farthest, int step, Func<Vector2, bool> blocked)
+        {
+            var planned = Channel(boss, farthest, ChannelSteps[step]);
+            if (!blocked(planned))
+                return planned;
+            var forward = Vector2.Normalize(boss - farthest);
+            var side = new Vector2(forward.Y, -forward.X);
+            var best = planned;
+            var nearest = float.MaxValue;
+            for (var distance = 4f; distance < 40; distance += 0.4f)
+                for (var turn = -13; turn <= 13; turn++)
+                {
+                    var angle = turn * Math.PI / 180;
+                    var spot = boss + (forward * (float)Math.Cos(angle) + side * (float)Math.Sin(angle)) * distance;
+                    var gap = Vector2.Distance(spot, planned);
+                    if (gap >= nearest || Math.Abs(spot.X - 100) > 19 || Math.Abs(spot.Y - 100) > 19 || blocked(spot))
+                        continue;
+                    nearest = gap;
+                    best = spot;
+                }
+            return best;
+        }
+
         /// <summary>火浪回切留下的火：以火紅為中心，朝最遠的人張開 330 度，只剩背後 30 度沒有火。</summary>
         internal static bool OnCutbackFire(Vector2 position, Vector2 boss, Vector2 farthest)
         {

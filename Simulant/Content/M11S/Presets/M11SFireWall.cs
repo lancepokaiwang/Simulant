@@ -43,6 +43,7 @@ namespace Simulant.Content.M11S.Presets
                     Move(slot, slot == 0 ? Spot(OnLine(FirstHeading, 6.8f), 0.15f) : slot == 1 ? Spot(OnLine(FirstHeading, 9.4f), 0.15f)
                         : Spot(new Vector2(100 + (slot % 2 == 0 ? -3 : 3), 107 + slot / 2), 0.6f), (cast + 2, hits[0] - 1), hits[0] + 0.05);
             }, "火焰流讀條");
+            Brace(timeline, hits[0]);
             for (var i = 0; i < 2; i++)
             {
                 var index = i;
@@ -59,6 +60,11 @@ namespace Simulant.Content.M11S.Presets
                     if (front.Length > 0)
                         FrontOfLine("火焰流", front[0], 7);
                 }, $"火焰流第 {i + 1} 下");
+                timeline.At(hits[i] + 0.8, () =>
+                {
+                    if (!Finished)
+                        Helper(Scene.Center, heading).ExecuteUntargeted(Silent(46125), (float)heading);
+                }, $"火焰流第 {i + 1} 下的地面");
                 AddAreas(timeline, "火焰流殘線", blasts[i], 3, Define(46126, ActionArea.Rectangle(60, 6)), () => new[] { (Scene.Center, heading) },
                     (spot, origin, line) => InBeam(spot, origin, line, 60, 6));
             }
@@ -115,8 +121,10 @@ namespace Simulant.Content.M11S.Presets
                 path = WeaponData.Orbital(rows, columns, facing);
                 MoveAll(_ => Spot(path[0], 0.25f), (fury + 1.2, hits[0] - 1), furyHit + 0.03);
             }, "獸焰連尾擊讀條");
-            AddAreas(timeline, "獸焰連尾擊", furyHit, 4.85, Define(46129, ActionArea.Cone(60, 90)), () => new[] { (Boss.Pos, facing), (Boss.Pos, facing + Math.PI) },
-                (spot, origin, heading) => InFan(spot, origin, heading, 60, 90));
+            // 前後各是一招〔FF Logs〕。
+            foreach (var (tail, turn) in new[] { (46129u, 0d), (46128u, Math.PI) })
+                AddAreas(timeline, turn == 0 ? "獸焰連尾擊" : "獸焰連尾擊（後）", furyHit, 4.85, Define(tail, ActionArea.Cone(60, 90)), () => new[] { (Boss.Pos, facing + turn) },
+                    (spot, origin, heading) => InFan(spot, origin, heading, 60, 90));
             timeline.At(furyHit + 0.05, () => MoveAll(_ => Spot(path[1], 0.2f), (furyHit + 0.4, furyHit + 0.85), hits[1] + 0.03, urgent: true), "躲第二輪");
             timeline.At(hits[1] + 0.05, () => MoveAll(_ => Spot(path[2], 0.2f), (hits[1] + 0.8, hits[1] + 1.2), hits[3] + 0.1, urgent: true), "鑽進第一輪的交點");
             timeline.At(furyHit + 0.6, FaceTank, "首領恢復轉向");

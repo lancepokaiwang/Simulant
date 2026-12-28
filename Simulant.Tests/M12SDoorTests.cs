@@ -342,5 +342,20 @@ namespace Simulant.Tests
                         Assert.True(Gap(DoorData.EarlyPath[3], goal) < (DoorSchedule.FeralHit - leave - 1) * 6);
                     }
         }
+
+        /// <summary>末期四對連線從場中往外拉，先斷的人炸到旁邊的隊友就會失誤：斷的那一刻相鄰兩人要離得夠遠。</summary>
+        [Fact]
+        public void Final_tethers_break_far_enough_from_neighbours()
+        {
+            for (var support = 0; support < 4; support++)
+                for (var dps = 4; dps < 8; dps++)
+                {
+                    System.Numerics.Vector2 At(int slot, float part) => System.Numerics.Vector2.Lerp(DoorData.FinalGather(slot), DoorData.FinalPull(slot), part);
+                    var broken = Enumerable.Range(0, 101).Select(i => i / 100f).First(part => System.Numerics.Vector2.Distance(At(support, part), At(dps, part)) >= DoorData.FinalBreak);
+                    foreach (var center in new[] { support, dps })
+                        foreach (var other in Enumerable.Range(center < 4 ? 0 : 4, 4).Where(slot => slot != center))
+                            Assert.True(System.Numerics.Vector2.Distance(At(center, broken), At(other, broken)) > DoorData.BreakRadius + 1, $"{support}-{dps} 斷線時 {center} 炸到 {other}");
+                }
+        }
     }
 }

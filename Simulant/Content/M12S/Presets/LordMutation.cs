@@ -63,6 +63,12 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(LordSchedule.MutateCast) + 0.5, () => MoveAll(slot => Spot(LordData.Center + new Vector2((slot % 4 - 1.5f) * 1.2f, slot < 4 ? -1.2f : 1.2f), 0.4f),
                 // 停到撞球結束，否則近戰會自己走到比較近的那對球旁邊。
                 (Now + 1, T(LordSchedule.MutateFirst)), T(LordSchedule.SphereLive) + 0.6), "場中集合");
+            timeline.At(T(LordSchedule.MutateFirst) - 0.47, () =>
+            {
+                if (!Finished)
+                    foreach (var actor in AliveParty)
+                        Helper(LordData.Center).Execute(Silent(46342), actor);
+            }, "變異細胞打到每個人");
             timeline.At(T(LordSchedule.MutateFirst), () => GiveCells(17), "附加 α 與 β");
             AddSpheres(timeline, hits);
             timeline.At(T(LordSchedule.MutateSwap), () =>
@@ -111,7 +117,9 @@ namespace Simulant.Content.M12S.Presets
             foreach (var slot in AliveSlots.ToArray())
             {
                 Scene.Party[slot].RemoveStatus(_beta[slot] ? Beta : Alpha, Boss);
-                Helper(LordData.Center).Execute(new ActionDef(alpha.Contains(slot) || beta.Contains(slot) ? 46344u : 46343u), Scene.Party[slot], hits: new[] { Scene.Party[slot] });
+                // 做對的人只有演出，沒有傷害〔FF Logs〕。
+                var wrong = alpha.Contains(slot) || beta.Contains(slot);
+                Helper(LordData.Center).Execute(Plain(wrong ? 46344u : 46343u), Scene.Party[slot], hits: wrong ? new[] { Scene.Party[slot] } : Array.Empty<SimActor>());
             }
             PunishStruck(name, alpha, HitPenalty.DamageDown, "α 期間被攻擊打到");
             PunishStruck(name, beta, HitPenalty.DamageDown, "β 期間沒有被攻擊打到");
@@ -135,13 +143,20 @@ namespace Simulant.Content.M12S.Presets
                     return;
                 _queues[0].Clear();
                 _queues[1].Clear();
+                _waiting[0].Clear();
+                _waiting[1].Clear();
                 _popped = new bool[8];
                 _absorbed = new bool[8];
                 _moving = new bool[8];
                 _at = _spheres.Select(sphere => sphere.Position).ToArray();
                 _resume = Enumerable.Repeat(T(LordSchedule.SphereMove), 8).ToArray();
                 for (var i = 0; i < 8; i++)
-                    Show(Sphere(i), _spheres[i].Position, 0);
+                {
+                    // 從場中出現，飛到自己的位置〔FF Logs〕；飛行速度沒有資料〔推論〕。
+                    Show(Sphere(i), LordData.Center, 0);
+                    Gesture(Sphere(i), 46333);
+                    Sphere(i).MoveTo(_spheres[i].Position, 14, false);
+                }
             }, "八顆球出現");
             timeline.At(T(LordSchedule.Spheres) + 1.3, () =>
             {
@@ -155,6 +170,7 @@ namespace Simulant.Content.M12S.Presets
         }
 
         private const double SphereStep = 0.1;
+        private readonly List<SimActor>[] _waiting = { new List<SimActor>(), new List<SimActor>() };
 
         /// <summary>第 <paramref name="index"/> 顆球的實體。同一種顏色有兩顆，東西各一。</summary>
         private SimActor Sphere(int index)
@@ -186,9 +202,21 @@ namespace Simulant.Content.M12S.Presets
                     continue;
                 }
                 _absorbed[i] = true;
-                _queues[_spheres[i].East ? 1 : 0].Add(_spheres[i].Kind);
-                Gesture(Scene.Holes[_spheres[i].East ? 1 : 0], 46335);
-                Hide(Sphere(i));
+                var side = _spheres[i].East ? 1 : 0;
+                _queues[side].Add(_spheres[i].Kind);
+                // 兩顆到齊才一起被吸進去，0.8 秒後黑洞有動作〔FF Logs〕。
+                _waiting[side].Add(Sphere(i));
+                if (_waiting[side].Count < 2)
+                    continue;
+                var pair = _waiting[side].ToArray();
+                _waiting[side].Clear();
+                foreach (var sphere in pair)
+                    Gesture(sphere, 46335, HeadingOf(sphere.Pos, hole));
+                Scheduler.ScheduleAfter(0.8, () =>
+                {
+                    Hide(pair);
+                    Gesture(Scene.Holes[side], 48304);
+                }, "黑洞吸收兩顆球");
             }
             return _absorbed.Contains(false);
         }
@@ -219,6 +247,8 @@ namespace Simulant.Content.M12S.Presets
         private void AddHoles(SimTimeline timeline)
         {
             timeline.At(T(LordSchedule.WakeCast), () => BossCast(46336), "魔力球甦醒讀條");
+            // 坦克撞剩下的球之前。
+            Brace(timeline, T(201.4));
             for (var i = 0; i < 2; i++)
             {
                 var round = i;

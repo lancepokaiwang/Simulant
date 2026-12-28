@@ -43,7 +43,7 @@ namespace Simulant.Content.M10S.Data
         /// <summary>放完第二輪火圈先退出來。遠程要等第一輪火圈的蒸氣爆發結束才能往東走。</summary>
         internal static readonly Vector2[] LeaveSecondFire = { new Vector2(81, 88), new Vector2(105, 88), new Vector2(87, 88), new Vector2(107.5f, 88.5f) };
         /// <summary>騰火踏浪的等待位置。依序跳坦克、遠程、近戰、補師。</summary>
-        internal static readonly Vector2[] JumpWait = { new Vector2(81, 87), new Vector2(105, 87), new Vector2(87, 87), new Vector2(111, 93) };
+        internal static readonly Vector2[] JumpWait = { new Vector2(80.8f, 87), new Vector2(105, 87), new Vector2(87.7f, 87), new Vector2(111, 93) };
         internal static readonly int[] JumpOrder = { 0, 3, 2, 1 };
         internal static readonly Vector2[] JumpSafe = { new Vector2(91.2f, 95), new Vector2(97, 95), new Vector2(92.5f, 92.5f), new Vector2(94.5f, 95.1f) };
         internal static readonly Vector2 WaterDuringJumps = new Vector2(88, 96.5f);

@@ -42,7 +42,7 @@ namespace Simulant.Content.M12S
                     var index = i;
                     Spawn(baseId, nameId, 10000, false, Center, 0, actor =>
                     {
-                        actor.Entity.DisableDraw();
+                        actor.Conceal();
                         list[index] = actor;
                         ready();
                     });

@@ -1,0 +1,471 @@
+using Simulant.Game.FFCS.Client.Game;
+using Simulant.Game.FFCS.Client.Game.Character;
+using Simulant.Game.FFCS.Client.Game.Network;
+using Simulant.Game.FFCS.Client.Game.Object;
+using Simulant.Game.FFCS.Client.Network;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using NativeCharacter = Simulant.Game.FFCS.Client.Game.Character.Character;
+
+namespace Simulant.Game
+{
+    /// <summary>遊戲記憶體換成本行程自己配置的記憶體，結構與偏移照用。</summary>
+    internal static class FakeMemory
+    {
+        internal static T Read<T>(IntPtr address) where T : struct
+        {
+            FakeGame.Advance();
+            return typeof(T).IsEnum
+                ? (T)Enum.ToObject(typeof(T), Marshal.PtrToStructure(address, Enum.GetUnderlyingType(typeof(T))))
+                : typeof(T) == typeof(bool) ? (T)(object)(Marshal.ReadByte(address) != 0) : Marshal.PtrToStructure<T>(address);
+        }
+
+        internal static byte[] ReadBytes(IntPtr address, int count)
+        {
+            FakeGame.Advance();
+            var bytes = new byte[count];
+            Marshal.Copy(address, bytes, 0, count);
+            return bytes;
+        }
+
+        internal static void Write<T>(IntPtr address, T value) where T : struct
+        {
+            if (typeof(T).IsEnum)
+                Marshal.StructureToPtr(Convert.ChangeType(value, Enum.GetUnderlyingType(typeof(T))), address, false);
+            else if (typeof(T) == typeof(bool))
+                Marshal.WriteByte(address, (bool)(object)value ? (byte)1 : (byte)0);
+            else
+                Marshal.StructureToPtr(value, address, false);
+        }
+
+        internal static void WriteBytes(IntPtr address, byte[] data) => Marshal.Copy(data, 0, address, data.Length);
+
+        internal static IntPtr Allocate(int size)
+        {
+            var pointer = Marshal.AllocHGlobal(size);
+            Marshal.Copy(new byte[size], 0, pointer, size);
+            return pointer;
+        }
+    }
+
+    /// <summary>
+    /// 模擬會用到的客戶端行為：生成、刪除、移動、瞬移、擊退、狀態、讀條與模式。其餘原生呼叫不做事、回傳零。
+    /// 這裡的規則是「客戶端照封包做」的簡化版，不含畫面。
+    /// </summary>
+    internal static class FakeGame
+    {
+        private const int EventObjectStart = 449;
+        private sealed class Motion
+        {
+            internal IntPtr Address;
+            internal Vector2 From, To;
+            internal double Start, End;
+            internal bool Knockback;
+        }
+
+        private static readonly Dictionary<IntPtr, string> Functions = new Dictionary<IntPtr, string>();
+        private static readonly Dictionary<IntPtr, Motion> Motions = new Dictionary<IntPtr, Motion>();
+        private static readonly Dictionary<IntPtr, (double Start, float Total)> Casts = new Dictionary<IntPtr, (double, float)>();
+        private static readonly List<(double At, Action Action)> Pending = new List<(double, Action)>();
+        private static readonly Dictionary<IntPtr, uint> Bases = new Dictionary<IntPtr, uint>();
+        private static double _now = -1;
+        private static bool _advancing;
+        internal static readonly SortedDictionary<string, int> Ignored = new SortedDictionary<string, int>();
+        /// <summary>看得見的狀態（EnableDraw／DisableDraw 的結果）。</summary>
+        internal static readonly HashSet<IntPtr> Visible = new HashSet<IntPtr>();
+        internal static Action<string> Trace;
+
+        internal static void Initialize()
+        {
+            foreach (var type in typeof(FakeGame).Assembly.GetTypes().Where(type => !type.ContainsGenericParameters))
+                foreach (var property in type.GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    if (property.PropertyType != typeof(IntPtr) || !property.CanWrite || property.GetCustomAttribute<SigPatternAttribute>() == null)
+                        continue;
+                    var address = FakeMemory.Allocate(0x10000);
+                    if (property.Name.EndsWith("PtrPtr", StringComparison.Ordinal))
+                        FakeMemory.Write(address, FakeMemory.Allocate(0x10000));
+                    property.SetValue(null, address);
+                    Functions[address] = type.Name + "." + property.Name;
+                }
+        }
+
+        private static IntPtr Slot(int slot) => GameObjectManager.InstancePtr + 0x20 + slot * 8;
+        private static IntPtr CharacterSlot(int index) => CharacterManager.InstancePtr + 0x50 + index * 8;
+
+        internal static IntPtr SpawnCharacter(int index, uint id, CommonSpawnData data)
+        {
+            var address = FakeMemory.Allocate(0x4000);
+            var native = new NativeCharacter { Ptr = address };
+            native.EntityId.Set(id);
+            native.ObjectIndex.Set((ushort)(index * 2));
+            native.ObjectKind.Set(data.ObjectKind);
+            native.BaseId.Set(data.BaseId);
+            native.OwnerId.Set(data.OwnerId);
+            native.Position.Set(data.Position);
+            native.Rotation.Set(PacketCodec.DecodeUShortHeading(data.Rotation));
+            native.HitboxRadius.Set(0.5f);
+            native.Scale.Set(1);
+            native.ModelScale.Set(1);
+            native.Alpha.Set(1);
+            native.Health.Set(data.HealthPoints);
+            native.MaxHealth.Set(data.MaxHealthPoints);
+            native.Mana.Set(data.ResourcePoints);
+            native.MaxMana.Set(data.MaxResourcePoints);
+            native.Level.Set(data.Level);
+            native.ClassJob.Set((Job)data.ClassJobId);
+            native.TargetableStatus.Set(ObjectTargetableFlags.IsTargetable | ObjectTargetableFlags.ReadyToDraw);
+            native.Mode.Set(CharacterModes.Normal);
+            // DrawObject 不為空，代表模型載入完成。
+            FakeMemory.Write(address + 0x100, FakeMemory.Allocate(0x1000));
+            FakeMemory.Write(CharacterSlot(index), address);
+            FakeMemory.Write(Slot(index * 2), address);
+            Bases[address] = data.BaseId;
+            Visible.Add(address);
+            return address;
+        }
+
+        internal static string PartyPositions()
+        {
+            var names = new[] { "MT", "ST", "H1", "H2", "D1", "D2", "D3", "D4" };
+            // 1～8 號是模擬小隊，依職能順序生成；0 號是本機角色。
+            return string.Join(" ", Enumerable.Range(1, 8).Select(index => Marshal.ReadIntPtr(CharacterSlot(index))).Select((address, slot)
+                => address == IntPtr.Zero ? names[slot] + "(無)" : $"{names[slot]}({Position(address).X:F1},{Position(address).Y:F1})"));
+        }
+
+        /// <summary>記下一招由誰放、打到哪些隊員（MT 起算 0～7），用來和公開紀錄逐招對照。</summary>
+        internal static void TraceHits(uint action, uint caster, IEnumerable<uint> targets)
+        {
+            int Index(uint id) => Enumerable.Range(1, 8).FirstOrDefault(index => Marshal.ReadIntPtr(CharacterSlot(index)) is var address && address != IntPtr.Zero && address == Find(id)) - 1;
+            if (Index(caster) < 0)
+                Trace?.Invoke($"命中 {action} 由 {BaseOf(Find(caster))} 打到 {string.Join(",", targets.Select(Index).Where(index => index >= 0).Distinct().OrderBy(index => index))}");
+        }
+
+        internal static uint BaseOf(IntPtr address) => Bases.TryGetValue(address, out var id) ? id : 0;
+
+        private static void Remove(int slot)
+        {
+            var address = Marshal.ReadIntPtr(Slot(slot));
+            Motions.Remove(address);
+            Casts.Remove(address);
+            Visible.Remove(address);
+            FakeMemory.Write(Slot(slot), IntPtr.Zero);
+            if (slot < 200)
+                FakeMemory.Write(CharacterSlot(slot / 2), IntPtr.Zero);
+        }
+
+        private static IntPtr Find(uint id)
+        {
+            for (var slot = 0; slot < GameObjectPtrs.Count; slot++)
+            {
+                var address = Marshal.ReadIntPtr(Slot(slot));
+                if (address != IntPtr.Zero && (uint)Marshal.ReadInt32(address + 0x78) == id)
+                    return address;
+            }
+            return IntPtr.Zero;
+        }
+
+        private static T Packet<T>(object argument) where T : struct
+        {
+            var bytes = ((RemoteInput)argument).Bytes;
+            var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+            try
+            {
+                return Marshal.PtrToStructure<T>(handle.AddrOfPinnedObject());
+            }
+            finally
+            {
+                handle.Free();
+            }
+        }
+
+        /// <summary>讀記憶體之前，先把移動、狀態倒數、讀條與延後的生成推進到現在。</summary>
+        internal static void Advance()
+        {
+            var now = VirtualTime.Seconds;
+            if (now == _now || _advancing)
+                return;
+            _advancing = true;
+            var elapsed = _now < 0 ? 0 : now - _now;
+            _now = now;
+            foreach (var item in Pending.Where(item => item.At <= now).ToArray())
+            {
+                Pending.Remove(item);
+                item.Action();
+            }
+            foreach (var motion in Motions.Values.ToArray())
+            {
+                var part = motion.End <= motion.Start ? 1 : Math.Min(1, (now - motion.Start) / (motion.End - motion.Start));
+                Place(motion.Address, Vector2.Lerp(motion.From, motion.To, (float)(motion.Knockback ? part * (2 - part) : part)));
+                if (part >= 1)
+                    Motions.Remove(motion.Address);
+            }
+            foreach (var item in Casts.ToArray())
+            {
+                var cast = new NativeCharacter { Ptr = item.Key }.CastInfo;
+                var current = now - item.Value.Start;
+                cast.CurrentCastTime.Set((float)Math.Min(current, item.Value.Total));
+                if (current >= item.Value.Total)
+                {
+                    cast.IsCasting.Set(false);
+                    Casts.Remove(item.Key);
+                }
+            }
+            for (var index = 0; index < 100 && elapsed > 0; index++)
+            {
+                var address = Marshal.ReadIntPtr(CharacterSlot(index));
+                if (address == IntPtr.Zero)
+                    continue;
+                var table = new NativeCharacter { Ptr = address }.StatusManager.Ptr + 8;
+                for (var status = 0; status < StatusManager.StatusCount; status++)
+                {
+                    var entry = table + status * StatusManager.StatusSize;
+                    if (Marshal.ReadInt16(entry) == 0)
+                        continue;
+                    var left = Marshal.PtrToStructure<float>(entry + 4);
+                    if (left <= 0)
+                        continue;
+                    // 倒數到零後狀態留著，等外掛送移除（和客戶端相同）。
+                    FakeMemory.Write(entry + 4, Math.Max(0.001f, left - (float)elapsed));
+                }
+            }
+            _advancing = false;
+        }
+
+        private static Vector2 Position(IntPtr address)
+        {
+            var position = Marshal.PtrToStructure<Vector3>(address + 0xB0);
+            return new Vector2(position.X, position.Z);
+        }
+
+        private static void Place(IntPtr address, Vector2 position)
+        {
+            FakeMemory.Write(address + 0xB0, position.X);
+            FakeMemory.Write(address + 0xB8, position.Y);
+        }
+
+        internal static void VirtualCall(IntPtr target, int index) => VirtualCall<IntPtr>(target, index);
+
+        internal static T VirtualCall<T>(IntPtr target, int index) where T : struct
+        {
+            object result = null;
+            switch (index)
+            {
+                case 4: result = true; break;
+                case 7: result = Marshal.PtrToStructure<float>(target + 0xD0); break;
+                case 12:
+                    if (Visible.Add(target))
+                        Trace?.Invoke($"顯示 {BaseOf(target)}（{Position(target).X:F1}, {Position(target).Y:F1}）");
+                    break;
+                case 13:
+                    if (Visible.Remove(target))
+                        Trace?.Invoke($"隱藏 {BaseOf(target)}");
+                    break;
+                case 58: result = true; break;
+            }
+            return result is T value ? value : default;
+        }
+
+        internal static T Call<T>(IntPtr function, object[] args) where T : struct
+        {
+            Advance();
+            var name = Functions.TryGetValue(function, out var known) ? known : "?";
+            object result = null;
+            switch (name)
+            {
+                case "PacketDispatcher.HandleSpawnPlayerPacketFuncPtr":
+                    {
+                        var data = Packet<SpawnPlayerPacket>(args[1]).Common;
+                        Pending.Add((VirtualTime.Seconds + 0.02, () => SpawnCharacter(data.SpawnIndex, (uint)args[0], data)));
+                        break;
+                    }
+                case "PacketDispatcher.HandleSpawnNpcPacketFuncPtr":
+                    {
+                        var data = Packet<SpawnNpcPacket>(args[1]).Common;
+                        Pending.Add((VirtualTime.Seconds + 0.02, () => SpawnCharacter(data.SpawnIndex, (uint)args[0], data)));
+                        break;
+                    }
+                case "PacketDispatcher.HandleDespawnCharacterPacketFuncPtr":
+                    Remove(((RemoteInput)args[1]).Bytes[0] * 2);
+                    break;
+                case "PacketDispatcher.HandleSpawnObjectPacketFuncPtr":
+                    {
+                        var packet = Packet<SpawnObjectPacket>(args[1]);
+                        var address = FakeMemory.Allocate(0x1000);
+                        FakeMemory.Write(address + 0x78, (uint)args[0]);
+                        FakeMemory.Write(address + 0x84, packet.BaseId);
+                        FakeMemory.Write(address + 0x8C, (ushort)(EventObjectStart + packet.ObjectIndex));
+                        FakeMemory.Write(address + 0x90, packet.ObjectKind);
+                        FakeMemory.Write(Slot(EventObjectStart + packet.ObjectIndex), address);
+                        break;
+                    }
+                case "PacketDispatcher.HandleDespawnObjectPacketFuncPtr":
+                    Remove(EventObjectStart + ((RemoteInput)args[1]).Bytes[0]);
+                    break;
+                case "PacketDispatcher.HandleActorMovePacketFuncPtr":
+                    Move((uint)args[0], Packet<ActorMovePacket>(args[1]));
+                    break;
+                case "PacketDispatcher.HandleActorSetPosPacketFuncPtr":
+                    {
+                        var address = Find((uint)args[0]);
+                        var packet = Packet<ActorSetPosPacket>(args[1]);
+                        if (address == IntPtr.Zero)
+                            break;
+                        Motions.Remove(address);
+                        var target = new Vector2(packet.Position.X, packet.Position.Z);
+                        if (Visible.Contains(address) && Vector2.Distance(Position(address), target) > 1)
+                            Trace?.Invoke($"瞬移 {BaseOf(address)}：({Position(address).X:F1}, {Position(address).Y:F1}) → ({target.X:F1}, {target.Y:F1})");
+                        Place(address, target);
+                        FakeMemory.Write(address + 0xC0, PacketCodec.DecodeUShortHeading(packet.Rotation));
+                        break;
+                    }
+                case "PacketDispatcher.HandleActorCastPacketFuncPtr":
+                    {
+                        var address = Find((uint)args[0]);
+                        var packet = Packet<ActorCastPacket>(args[1]);
+                        if (address == IntPtr.Zero)
+                            break;
+                        var cast = new NativeCharacter { Ptr = address }.CastInfo;
+                        cast.ActionId.Set(packet.ActionId);
+                        cast.IsCasting.Set(true);
+                        cast.CurrentCastTime.Set(0);
+                        cast.BaseCastTime.Set(packet.CastTime);
+                        cast.TotalCastTime.Set(packet.CastTime);
+                        FakeMemory.Write(address + 0xC0, PacketCodec.DecodeUShortHeading(packet.RotationInt));
+                        Casts[address] = (VirtualTime.Seconds, packet.CastTime);
+                        break;
+                    }
+                case "PacketDispatcher.HandleStatusEffectListDoublePacketFuncPtr":
+                    {
+                        var address = Find((uint)args[0]);
+                        var packet = Packet<StatusEffectListDoublePacket>(args[1]);
+                        var native = new NativeCharacter { Ptr = address };
+                        native.Health.Set(packet.CurrentHP);
+                        native.MaxHealth.Set(packet.MaxHP);
+                        native.Mana.Set(packet.CurrentMP);
+                        native.Level.Set(packet.Level);
+                        break;
+                    }
+                case "PacketDispatcher.HandleActorControlFuncPtr":
+                    result = Control((uint)args[0], (ActorControlCategory)(ushort)args[1], (uint)args[2], (uint)args[3], (uint)args[4]);
+                    break;
+                case "StatusManager.SetStatusFuncPtr":
+                    {
+                        var entry = (IntPtr)args[0] + 8 + (int)args[1] * StatusManager.StatusSize;
+                        FakeMemory.Write(entry, (ushort)args[2]);
+                        FakeMemory.Write(entry + 2, (ushort)args[4]);
+                        FakeMemory.Write(entry + 4, (float)args[3]);
+                        FakeMemory.Write(entry + 8, (ulong)args[5]);
+                        result = true;
+                        break;
+                    }
+                case "StatusManager.GetStatusIndexFuncPtr":
+                    result = FindStatus((IntPtr)args[0], (uint)args[1], (uint)args[2]);
+                    break;
+                case "StatusManager.HasStatusFuncPtr":
+                    result = FindStatus((IntPtr)args[0], (uint)args[1], (uint)args[2]) >= 0;
+                    break;
+                case "Character.HasStatusFuncPtr":
+                    result = FindStatus(new NativeCharacter { Ptr = (IntPtr)args[0] }.StatusManager.Ptr, (uint)args[1], 0xE0000000) >= 0;
+                    break;
+                case "Character.SetModeFuncPtr":
+                    new NativeCharacter { Ptr = (IntPtr)args[0] }.Mode.Set((CharacterModes)(byte)args[1]);
+                    break;
+                case "Character.ClearCastAnimationAndStateFuncPtr":
+                    Casts.Remove((IntPtr)args[0]);
+                    new NativeCharacter { Ptr = (IntPtr)args[0] }.CastInfo.IsCasting.Set(false);
+                    break;
+                case "Character.KnockbackFuncPtr":
+                    {
+                        var address = (IntPtr)args[0];
+                        var from = Position(address);
+                        float angle = (float)args[1], distance = (float)args[2], seconds = (float)args[3];
+                        Motions[address] = new Motion
+                        {
+                            Address = address,
+                            From = from,
+                            To = from + new Vector2((float)Math.Sin(angle), (float)Math.Cos(angle)) * distance,
+                            Start = VirtualTime.Seconds,
+                            End = VirtualTime.Seconds + seconds,
+                            Knockback = true
+                        };
+                        break;
+                    }
+                case "VfxObject.CreateActorFuncPtr":
+                    result = FakeMemory.Allocate(0x1000);
+                    break;
+                case "EventFramework.HandleMapEffectPacketFuncPtr":
+                    Trace?.Invoke("地圖效果 " + string.Join(", ", args.Select(item => item is RemoteInput input ? BitConverter.ToString(input.Bytes) : Convert.ToString(item))));
+                    break;
+                default:
+                    Ignored.TryGetValue(name, out var count);
+                    Ignored[name] = count + 1;
+                    break;
+            }
+            return result is T value ? value : default;
+        }
+
+        private static int FindStatus(IntPtr manager, uint status, uint source)
+        {
+            for (var index = 0; index < StatusManager.StatusCount; index++)
+            {
+                var entry = manager + 8 + index * StatusManager.StatusSize;
+                if ((ushort)Marshal.ReadInt16(entry) == status && (source == 0xE0000000 || (uint)Marshal.ReadInt32(entry + 8) == source))
+                    return index;
+            }
+            return -1;
+        }
+
+        private static void Move(uint id, ActorMovePacket packet)
+        {
+            var address = Find(id);
+            if (address == IntPtr.Zero)
+                return;
+            var from = Position(address);
+            var to = new Vector2(PacketCodec.DecodeUShortCoord(packet.RawX), PacketCodec.DecodeUShortCoord(packet.RawZ));
+            FakeMemory.Write(address + 0xC0, PacketCodec.DecodeUShortHeading(packet.RawHeading));
+            var distance = Vector2.Distance(from, to);
+            // 封包報的是伺服器的現在位置，客戶端照速度平滑追上。
+            var speed = Math.Max(0.1f, packet.SpeedParam / 10f);
+            Motions[address] = new Motion
+            {
+                Address = address,
+                From = from,
+                To = to,
+                Start = VirtualTime.Seconds,
+                End = VirtualTime.Seconds + distance / speed
+            };
+        }
+
+        private static object Control(uint id, ActorControlCategory category, uint a1, uint a2, uint a3)
+        {
+            var address = Find(id);
+            if (address == IntPtr.Zero)
+                return IntPtr.Zero;
+            var native = new NativeCharacter { Ptr = address };
+            var manager = native.StatusManager.Ptr;
+            switch (category)
+            {
+                case ActorControlCategory.LoseEffect:
+                    {
+                        var index = FindStatus(manager, a1, a3);
+                        if (index >= 0)
+                            FakeMemory.WriteBytes(manager + 8 + index * StatusManager.StatusSize, new byte[StatusManager.StatusSize]);
+                        break;
+                    }
+                case ActorControlCategory.UpdateEffect:
+                    FakeMemory.Write(manager + 8 + (int)a1 * StatusManager.StatusSize + 2, (ushort)a3);
+                    break;
+                case ActorControlCategory.SetStatus:
+                    native.Mode.Set((CharacterModes)(byte)a1);
+                    break;
+            }
+            return IntPtr.Zero;
+        }
+    }
+}

@@ -28,10 +28,12 @@ namespace Simulant.Content.M10S.Presets
         {
             timeline.At(cast, () =>
             {
-                BossCast(redAction);
-                BossCast(blueAction, boss: Blue);
+                if (Finished)
+                    return;
+                Red.BeginCast(Plain(redAction));
+                Blue.BeginCast(Plain(blueAction));
             }, "火蛇與水蛇讀條");
-            timeline.At(cast + 5.5, () =>
+            timeline.At(cast + 5, () =>
             {
                 if (Finished)
                     return;
@@ -40,6 +42,14 @@ namespace Simulant.Content.M10S.Presets
                     Array.Reverse(order);
                 Top._fire = SnakingData.Arrange(order.Take(4));
                 Top._water = SnakingData.Arrange(order.Skip(4));
+                // 每隻只打到自己那四個人〔FF Logs〕。
+                Red.Execute(Plain(redAction), hits: Actors(FireTeam.Where(IsAlive)));
+                Blue.Execute(Plain(blueAction), hits: Actors(WaterTeam.Where(IsAlive)));
+            }, "火蛇與水蛇判定");
+            timeline.At(cast + 5.5, () =>
+            {
+                if (Finished)
+                    return;
                 foreach (var slot in FireTeam.Where(IsAlive))
                     Scene.Party[slot].SetStatus(fire, 9999, 0, Red);
                 foreach (var slot in WaterTeam.Where(IsAlive))
@@ -199,12 +209,15 @@ namespace Simulant.Content.M10S.Presets
             AddLateAutos(timeline);
             timeline.At(T(234.2), () =>
             {
-                PlaceBoss(new Vector2(105, 100), 0);
-                PlaceBoss(new Vector2(95, 100), 0, Blue);
                 SplitTargets();
                 // 兩組各站自己首領的圈裡，拿到的狀態整組一致。
                 MoveAll(slot => Spot(new Vector2(slot % 2 == 0 ? 109 : 91, 97 + slot / 2 * 2), 0.5f), (T(236.5), T(239)), T(M10SSchedule.SnakingHit) + 0.6);
             }, "兩組各站一邊");
+            timeline.At(T(236.3), () =>
+            {
+                Jump(Red, 46456, new Vector2(105, 100), 0);
+                Jump(Blue, 46457, new Vector2(95, 100), 0);
+            }, "兩隻跳回場中");
             timeline.At(T(M10SSchedule.BrotherlyLove[1]), BrotherlyLove, "兄弟同心");
             AddSnaking(timeline, T(M10SSchedule.Snaking), 45953, 45954, FireSnake, WaterSnake, () => Rolled.SnakingNearest);
 
@@ -223,13 +236,11 @@ namespace Simulant.Content.M10S.Presets
             var blue = SnakingData.SpinOrigin(Rolled.SpinNorth);
             timeline.At(T(251.1), () =>
             {
-                Red.ExecuteUntargeted(new ActionDef(46456));
-                Blue.ExecuteUntargeted(new ActionDef(46457));
+                Jump(Red, 46456, SnakingData.RedEast, Math.PI / 2);
+                Jump(Blue, 46457, blue, Math.PI / 2);
             }, "兩隻跳到東西兩側");
             timeline.At(T(251.6), () =>
             {
-                PlaceBoss(SnakingData.RedEast, Math.PI / 2);
-                PlaceBoss(blue, Math.PI / 2, Blue);
                 MoveTeam(FireTeam, rank => Spot(SnakingData.FirstFire[rank], 0.2f), (cast - 0.5, hit - 1.5), hit + 0.1);
                 MoveTeam(WaterTeam, rank => Spot(SnakingData.SpinSpot(blue, rank), 0.15f), (spin - 4, spin - 1.5), spin + 0.1);
             }, "火組到東側、水組到西側");
@@ -267,6 +278,7 @@ namespace Simulant.Content.M10S.Presets
                     Red.BeginCast(hotImpact, Scene.Party[FireTeam[0]]);
                 }
             }, "熾焰衝擊讀條");
+            Brace(timeline, impactHit, invulnerable: true, only: () => FireTeam[0]);
             timeline.At(impactHit, () =>
             {
                 // 〔攻略〕火坦開無敵單吃，所以單人承受不算失誤。
@@ -276,9 +288,10 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(268.95), () =>
             {
                 Blue.CancelTether();
-                Blue.ExecuteUntargeted(new ActionDef(46457));
-            }, "深藍跳到場邊");
-            timeline.At(T(269.6), () => Appear(Blue, F(SnakingData.DiveOrigin), DiveNorth ? 0 : Math.PI, follow: EnmityFollowMode.Disabled), "深藍落在場邊");
+                Jump(Blue, 46457, Scene.Center, DiveNorth ? 0 : Math.PI);
+            }, "深藍跳到場中");
+            // 讀條結束時移到場邊，約 0.8 秒〔FF Logs：四場都是先跳到場中〕。
+            timeline.At(T(276.4), () => Slide(Blue, F(SnakingData.DiveOrigin), 0.8, DiveNorth ? 0 : Math.PI), "深藍滑到場邊");
             timeline.At(impactHit + 0.4, () =>
             {
                 for (var rank = 1; rank < 4; rank++)
@@ -294,7 +307,7 @@ namespace Simulant.Content.M10S.Presets
                 BossCast(47249, boss: Blue);
                 caster = Helper(F(SnakingData.DiveOrigin), heading);
                 caster.BeginCastUntargeted(cone, null, heading);
-                PlayMapEffect(DiveNorth ? (byte)0x02 : (byte)0x04, spread ? 0x08000400u : 0x00800040u);
+                PlayMapEffect(DiveNorth ? (byte)0x02 : (byte)0x04, spread ? WallSpread : WallStack);
             }, "浪尖轉體讀條");
             timeline.At(dive, () =>
             {
@@ -304,9 +317,9 @@ namespace Simulant.Content.M10S.Presets
                 caster.ExecuteUntargeted(cone, heading, hits: hit.Select(slot => Scene.Party[slot]).ToArray());
                 if (hit.Length > 0)
                     Punish(MechanicError.Fixed("浪尖轉體", Array.Empty<int>(), hit).WithAttribution(hit), hit, HitPenalty.DamageDown);
-                PlaceBoss(F(new Vector2(84, 87)), heading, Blue);
                 MoveTeam(WaterTeam, rank => Spot(F(SnakingData.Aerial(rank, spread)), 0.2f), (dive + 1, splash - 1.1), splash + 0.1, urgent: true);
             }, "浪尖轉體判定");
+            timeline.At(splash + 0.3, () => PlayMapEffect(DiveNorth ? (byte)0x02 : (byte)0x04, WallHide), "水牆消失");
             AddInfernoOn(timeline, T(M10SSchedule.Inferno[2]), inferno, () => FireTeam, _fires);
             AddSplash(timeline, splash, spread, () => WaterTeam, aerial: true);
             // 浪尖轉體的水打到第一輪火圈。
@@ -321,11 +334,11 @@ namespace Simulant.Content.M10S.Presets
                 MoveTeam(FireTeam, rank => Spot(F(SnakingData.LeaveSecondFire[rank]), 0.2f), (leave + 1.2, leave + 1.7), leave + 1.7, urgent: true);
                 MoveTeam(WaterTeam, _ => Spot(F(SnakingData.WaterDuringJumps), 0.4f), (leave + 2, leave + 4.5), T(M10SSchedule.FlameJumpHit[3]) + 0.3);
             }, "離開第二輪火圈");
-            timeline.At(T(282.5), () => Red.ExecuteUntargeted(new ActionDef(46456)), "火紅跳回中央");
+            timeline.At(T(282.5), () => Jump(Red, 46456, Scene.Center, 0), "火紅跳回中央");
             timeline.At(T(283), () =>
             {
-                PlaceBoss(Scene.Center, 0);
-                Appear(Blue, F(new Vector2(88, 91.5f)), 0);
+                // 深藍從場邊走回 ST 旁邊〔FF Logs：約 284 秒開始走〕。
+                Blue.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
                 MoveTeam(FireTeam, rank => Spot(F(SnakingData.JumpWait[rank]), 0.2f), (T(284.5), T(287)), T(M10SSchedule.FlameJumpHit[Array.IndexOf(SnakingData.JumpOrder, 0)]) + 0.1);
                 for (var i = 1; i < 4; i++)
                 {
@@ -335,11 +348,11 @@ namespace Simulant.Content.M10S.Presets
                 }
             }, "騰火踏浪站位");
             timeline.At(T(M10SSchedule.HotAerial), () => BossCast(46532), "騰火踏浪讀條");
-            var origin = Vector2.Zero;
             for (var i = 0; i < 4; i++)
             {
                 var jump = i;
                 var hit = T(M10SSchedule.FlameJumpHit[jump]);
+                timeline.At(hit - 1.1, () => Gesture(Red, 47389), $"騰火踏浪第 {jump + 1} 跳起跳");
                 timeline.At(hit, () => ResolveJump(jump), $"騰火踏浪第 {jump + 1} 跳");
             }
         }
@@ -356,7 +369,7 @@ namespace Simulant.Content.M10S.Presets
             {
                 MinPlayers = 0,
                 FailureSeverity = MechanicFailureSeverity.Warning,
-                Visual = result => Red.Execute(action, Scene.Party[target], result: result),
+                Visual = result => Helper(center).Execute(action, Scene.Party[target], result: result),
                 Succeeded = result =>
                 {
                     var hit = Slots(result);
@@ -373,7 +386,7 @@ namespace Simulant.Content.M10S.Presets
             });
             AddFire("騰火踏浪", 0x1EBF32, center, 0, 1.7, position => Vector2.Distance(position, center) <= SnakingData.JumpRadius);
             _fires.Add(center);
-            PlaceBoss(center, center.HeadingToCenter());
+            Slide(Red, center, 0.5, center.HeadingToCenter());
             var rank = Array.IndexOf(FireTeam, target);
             if (rank >= 0 && jump < 3)
                 Move(target, Spot(F(SnakingData.JumpSafe[rank]), 0.2f), (Now + 1.5, Math.Min(Now + 3.6, T(M10SSchedule.FlameJumpHit[3]) + 0.2)), T(M10SSchedule.FlameJumpHit[3]) + 0.2, urgent: true);
@@ -394,6 +407,7 @@ namespace Simulant.Content.M10S.Presets
             AddWave(timeline, 1, 2, stand: slot => Land(slot) + back, waterOnly: () => WaterTeam, returnTo: F(SnakingData.RedStop(lane) + new Vector2(0, -3)));
             // 最後一跳之後火補要立刻趕過去。
             timeline.At(T(M10SSchedule.FlameJumpHit[3]) + 0.15, () => MoveAll(slot => Spot(Land(slot) + back, 0.2f), (T(300), hit - 0.9), hit + 0.05, urgent: true), "乘浪站位");
+            timeline.At(T(298.4), () => Gesture(Red, 46460), "火紅落地");
             timeline.At(hit + 0.2, () =>
             {
                 Red.FollowTopEnmity = EnmityFollowMode.Disabled;

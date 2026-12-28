@@ -74,6 +74,10 @@ namespace Simulant.Content.HeavyweightShared
         protected abstract void SpawnBoss(Action<SimActor> ready);
         /// <summary>位置是否在目前的場地裡，margin 是離邊緣保留的距離。</summary>
         protected abstract bool InArena(Vector2 position, float margin);
+
+        /// <summary>地上有持續傷害的區域，隊友走路時會繞開。各層可以加上自己的（漩渦、傷害地板）。</summary>
+        protected virtual int Hazard(Vector2 position, float margin) => FireHazard(position, margin);
+        protected bool Unsafe(Vector2 position, float margin) => Hazard(position, margin) > SafeRoute.Safe;
         /// <summary>不在安全範圍裡的位置會不會掉下去。傳回 false 代表站在傷害地板上。</summary>
         protected virtual bool Falls(Vector2 position) => true;
         /// <summary>每輪開始時決定隨機結果，串接時在這裡加入各段。</summary>
@@ -116,13 +120,15 @@ namespace Simulant.Content.HeavyweightShared
 
         private void PrepareScene()
         {
-            Scene.EntityManager.IdleAreaFilter = position => InArena(position, 1.2f);
+            Scene.EntityManager.IdleAreaFilter = position => InArena(position, 1.2f) && !Unsafe(position, 0.6f);
+            Scene.EntityManager.Hazards = new SafeRoute(position => !InArena(position, 0.15f) ? SafeRoute.Void : Hazard(position, 0.5f));
             for (var slot = 0; slot < Scene.Party.Count; slot++)
             {
                 if (!IsSimulated(slot))
                     continue;
                 Scene.Party[slot].Pos = InitialPartyPosition(slot).Sample(OpeningRandom ?? Random);
                 Scene.Party[slot].Heading = (float)Math.PI;
+                Scene.Party[slot].BehaviorOptions.CatchUp = true;
             }
 
             var actorReady = SimScene.WhenAllActorsReady(HelperTotal + 1,
@@ -133,6 +139,30 @@ namespace Simulant.Content.HeavyweightShared
                 actorReady();
             });
             Scene.SpawnHelpers(HelperTotal, new Vector3(ArenaCenter, 0), actorReady, BossNameId);
+            KeepActorsHidden();
+        }
+
+        /// <summary>還沒上場的首領與分身，模型載入後會被客戶端顯示出來；每 0.1 秒檢查，看到就再隱藏。</summary>
+        private void KeepActorsHidden()
+        {
+            var hidden = 0;
+            var failed = false;
+            Poll(0.1, () =>
+            {
+                try
+                {
+                    foreach (var actor in Scene.EntityManager.SnapshotActors())
+                        if (actor.KeepHidden() && hidden++ == 0)
+                            _host.LogVerbose($"實體 {actor.Id:X8} 載入後自己顯示出來，再隱藏一次（之後不再記錄）。");
+                }
+                catch (Exception error) when (error is InvalidOperationException || error is NullReferenceException)
+                {
+                    if (!failed)
+                        _host.LogWarning($"檢查實體的顯示狀態失敗（之後不再記錄）：{error.Message}");
+                    failed = true;
+                }
+                return true;
+            }, "還沒上場的實體保持隱藏");
         }
 
         private void BeginExercise()
@@ -224,9 +254,117 @@ namespace Simulant.Content.HeavyweightShared
         protected void PlaceBoss(Vector2 position, double heading, SimActor boss = null)
         {
             boss = boss ?? Boss;
+            Root._glides.Remove(boss);
             boss.FollowTopEnmity = EnmityFollowMode.Disabled;
             Teleport(boss, position, heading);
         }
+
+        // 進行中的滑行；換成新的移動或被放到別處時，舊的收尾就不再執行。
+        private readonly Dictionary<SimActor, object> _glides = new Dictionary<SimActor, object>();
+
+        /// <summary>取消還沒結束的跳躍或滑行（首領離場時用）。</summary>
+        protected void StopGlide(SimActor boss) => Root._glides.Remove(boss);
+
+        /// <summary>在 <paramref name="seconds"/> 秒內滑到目標，不瞬移。衝刺約 0.5 秒滑完〔FF Logs〕。</summary>
+        protected void Slide(SimActor boss, Vector2 target, double seconds, double heading)
+        {
+            if (Finished || boss.Entity.Hp == 0)
+                return;
+            var token = new object();
+            Root._glides[boss] = token;
+            boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            Glide(boss, target, seconds, heading, token);
+        }
+
+        /// <summary>
+        /// 首領跳到別處：招式帶著落點，起跳約 0.4 秒後滑過去、0.45 秒到〔FF Logs：兩隻首領的座標〕。
+        /// </summary>
+        protected void Jump(SimActor boss, uint action, Vector2 landing, double heading, EnmityFollowMode follow = EnmityFollowMode.Disabled)
+        {
+            if (Finished || boss.Entity.Hp == 0)
+                return;
+            var token = new object();
+            Root._glides[boss] = token;
+            boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            boss.StopMoving();
+            Vector2 from = boss.Pos;
+            var facing = Vector2.Distance(from, landing) < 0.5f ? heading : HeadingOf(from, landing);
+            boss.ExecuteAt(Plain(action), new Vector3(landing, 0), (float)facing, hits: Array.Empty<SimActor>());
+            Scheduler.ScheduleAfter(0.4, () => Glide(boss, landing, 0.45, heading, token, follow), "首領起跳後移動");
+        }
+
+        private void Glide(SimActor boss, Vector2 target, double seconds, double heading, object token, EnmityFollowMode follow = EnmityFollowMode.Disabled)
+        {
+            bool Current() => !Finished && boss.IsActive && Root._glides.TryGetValue(boss, out var current) && current == token;
+            if (!Current())
+                return;
+            var distance = Vector2.Distance(boss.Pos, target);
+            if (distance > 0.3f)
+                boss.MoveTo(target, (float)(distance / seconds));
+            Scheduler.ScheduleAfter(seconds + 0.05, () =>
+            {
+                if (!Current())
+                    return;
+                Root._glides.Remove(boss);
+                // 途中已經改成跟著坦克走的，不要拉回來。
+                if (boss.FollowTopEnmity != EnmityFollowMode.Disabled)
+                    return;
+                Teleport(boss, target, heading);
+                boss.FollowTopEnmity = follow;
+            }, "首領到位");
+        }
+
+        /// <summary>
+        /// 重新出現。用隱藏動畫（hide/mon_sp）離場的模型，只開啟繪製仍然看不見，要再播一次出現動畫〔遊戲資料〕。
+        /// 模型載入要一點時間，載入前播的動畫會被吃掉，所以等到載入完再播。
+        /// </summary>
+        protected void Reveal(SimActor actor, uint showTimeline)
+        {
+            actor.EnableDraw();
+            var tries = 0;
+            Poll(0.05, () =>
+            {
+                if (Finished || !actor.IsActive || actor.StayHidden)
+                    return false;
+                if (!actor.ModelLoaded && ++tries < 60)
+                    return true;
+                actor.PlayTimeline(showTimeline);
+                return false;
+            }, "等模型載入後播出現動畫", 0.05);
+        }
+
+        /// <summary>首領的瞬發演出，沒有判定。</summary>
+        protected void Gesture(SimActor actor, uint action, double? heading = null)
+        {
+            if (!Finished && actor.IsActive && Boss.Entity.Hp > 0)
+                actor.ExecuteUntargeted(Plain(action), (float?)heading, hits: Array.Empty<SimActor>());
+        }
+
+        /// <summary>
+        /// 只用技能表資料的招式。技能表的範圍類型沒有定義時（例如 47249 的 CastType 7），結算會丟例外中止整個模擬，
+        /// 這類招式只播演出；判定由各機制自己指定範圍。
+        /// </summary>
+        protected static ActionDef Plain(uint action)
+        {
+            var plain = new ActionDef(action);
+            if (plain.ResolveTargeting(null, null) != ActionTargeting.Auto)
+                return plain;
+            try
+            {
+                _ = plain.Area;
+                return plain;
+            }
+            catch (Exception error) when (error is NotSupportedException || error is InvalidOperationException || error is ArgumentException)
+            {
+                return new ActionDef(action, targeting: ActionTargeting.None);
+            }
+        }
+
+        /// <summary>
+        /// 只有演出、不算打到任何人的招式。首領與分身的讀條多半是這種，傷害由輔助施法者另外出招〔FF Logs〕；
+        /// 照技能表的範圍算的話，會把站對位置的人也算成被打到。
+        /// </summary>
+        protected static ActionDef Silent(uint action) => new ActionDef(action, targeting: ActionTargeting.None);
 
         // ── 技能演出與判定 ──
         /// <summary>直接移到指定位置。先停掉進行中的移動，否則舊的移動會一直等它走到原本的目標，30 秒後逾時而中斷模擬。</summary>
@@ -262,7 +400,7 @@ namespace Simulant.Content.HeavyweightShared
 
         /// <summary>對全隊的傷害演出，沒有判定。</summary>
         protected void Raidwide(uint action)
-            => Helper(ArenaCenter).Execute(new ActionDef(action), hits: AliveParty);
+            => Helper(ArenaCenter).Execute(Plain(action), hits: AliveParty);
 
         protected static ActionDef Define(uint action, ActionArea area) => new ActionDef(action) { Area = area };
 

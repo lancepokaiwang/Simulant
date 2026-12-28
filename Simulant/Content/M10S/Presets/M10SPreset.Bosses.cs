@@ -37,13 +37,13 @@ namespace Simulant.Content.M10S.Presets
             var actorReady = SimScene.WhenAllActorsReady(3, ready);
             Scene.SpawnBlue(actor =>
             {
-                actor.Entity.DisableDraw();
+                actor.Conceal();
                 actorReady();
             });
             Scene.SpawnSwell(_ => actorReady());
             Scene.SpawnGrave(actor =>
             {
-                actor.Entity.DisableDraw();
+                actor.Conceal();
                 actorReady();
             });
         }
@@ -100,20 +100,34 @@ namespace Simulant.Content.M10S.Presets
             if (Finished || boss.Entity.Hp == 0)
                 return;
             PlaceBoss(position, heading, boss);
-            boss.EnableDraw();
+            if (Top._left.Remove(boss))
+                Reveal(boss, ShowTimeline);
+            else
+                boss.EnableDraw();
             boss.SetTargetable(targetable);
             boss.SetEnemyListVisibility(targetable);
             boss.FollowTopEnmity = targetable ? follow : EnmityFollowMode.Disabled;
         }
 
-        /// <summary>首領離場：不能選中，也看不見。</summary>
+        // 兩隻首領的模型 m0982 唯一對應的出現動畫 show/mon_sp001〔遊戲資料〕。破勢乘浪 46541 用 hide/mon_sp003 離場。
+        private const uint ShowTimeline = 0x11D1;
+        // 離場過的首領，再出現時要播出現動畫。
+        private readonly HashSet<SimActor> _left = new HashSet<SimActor>();
+
+        /// <summary>首領離場：馬上不能選中，1 秒後看不見，讓離場的動作播完〔自訂〕。</summary>
         protected void Leave(SimActor boss)
         {
+            StopGlide(boss);
+            Top._left.Add(boss);
             boss.FollowTopEnmity = EnmityFollowMode.Disabled;
             boss.StopMoving();
             boss.SetTargetable(false);
             boss.SetEnemyListVisibility(false);
-            boss.Entity.DisableDraw();
+            Scheduler.ScheduleAfter(1, () =>
+            {
+                if (boss.IsActive && Top._left.Contains(boss))
+                    boss.Conceal();
+            }, "首領離場後隱藏");
         }
 
         /// <summary>兩隻都在場時的分工：MT 組打火紅、ST 組打深藍〔攻略〕MMW。</summary>
@@ -142,8 +156,8 @@ namespace Simulant.Content.M10S.Presets
         {
             if (Finished)
                 return;
-            Red.Execute(new ActionDef(46458), Blue);
-            Blue.Execute(new ActionDef(46459), Red);
+            Red.Execute(Plain(46458), Blue);
+            Blue.Execute(Plain(46459), Red);
             // 施放時兩隻的血量都變成平均值〔FF Logs：四場 24 次全部吻合〕。
             AverageBosses();
         }
@@ -151,6 +165,17 @@ namespace Simulant.Content.M10S.Presets
         // ── 驚濤駭浪與破勢乘浪 ──
         private const ushort BallStatus = 2056; // 深藍身上的水球：0x3ED 分攤、0x3EE 分散〔BossMod〕
         private const uint SwellTether = 372;
+        // 大浪實體標出方向時播的動畫〔BossMod：0x2487，show/mon_sp014〕。
+        private const uint SwellTimeline = 0x2487;
+        // 場邊的水牆 sgvf_x6ra_b4032：0x02 北、0x03 東、0x04 南、0x05 西。狀態編號取自場地檔案的對照表〔遊戲資料〕，
+        // 其中水組分攤與分散和〔BossMod〕相符；驚濤駭浪時播哪一個狀態是〔推論〕。
+        protected const uint WallShow = 0x00020001, WallHide = 0x10000004, WallStack = 0x00800040, WallSpread = 0x08000400;
+
+        private static byte WallIndex(WaveDirection wave)
+        {
+            var from = WaveData.Source(wave) - new Vector2(100, 100);
+            return Math.Abs(from.X) > Math.Abs(from.Y) ? from.X > 0 ? (byte)0x03 : (byte)0x05 : from.Y < 0 ? (byte)0x02 : (byte)0x04;
+        }
 
         /// <summary>
         /// 整套乘浪：連線標出方向、離場、全場擊退、分散或分攤。index 是第幾次（0～2），splash 是 M10SBranches.Spread 的索引。
@@ -174,6 +199,8 @@ namespace Simulant.Content.M10S.Presets
                     return;
                 Teleport(Scene.Swell, WaveData.Source(wave), heading);
                 Blue.TetherTo(Scene.Swell, SwellTether);
+                Scene.Swell.PlayTimeline(SwellTimeline);
+                PlayMapEffect(WallIndex(wave), WallShow);
             }, "連線標出浪的方向");
             timeline.At(takeOff, () =>
             {
@@ -213,6 +240,7 @@ namespace Simulant.Content.M10S.Presets
                 SimKnockback.Resolve(Scheduler, hits.Where(actor => actor.IsActive), KnockbackEffect.Directional((float)heading, WaveData.Knockback, 0.6f), name: "大浪擊退");
                 Blue.MoveTo(laneStart + push * 38, 38);
             }, "大浪判定");
+            timeline.At(hit + 0.8, () => PlayMapEffect(WallIndex(wave), WallHide), "水牆消失");
             timeline.At(hit + 0.8, () => MoveAll(slot => Spot((stand?.Invoke(slot) ?? WaveData.Stand(slot, wave, lane, spread)) + push * WaveData.Knockback, 0.2f), (hit + 1, hit + 1.6), after + 0.1, urgent: true), "擊退後站定");
             timeline.At(hit + 1.4, () => Leave(Blue), "深藍衝出場外");
             timeline.At(hit + 2.14, () =>
@@ -310,6 +338,7 @@ namespace Simulant.Content.M10S.Presets
             double cast = T(M10SSchedule.DeepImpact[index]), hit = T(M10SSchedule.DeepImpactHit[index]);
             var action = Define(44486, ActionArea.Circle(WaveData.ImpactRadius));
             timeline.At(cast, () => BossCast(46519, boss: Blue), "深海衝擊讀條");
+            Brace(timeline, hit);
             timeline.At(hit, () =>
             {
                 var target = targets().Where(IsAlive)

@@ -161,19 +161,19 @@ namespace Simulant.Content.M10S.Presets
         // ── 浪頂熾火 ──
         private void AddFlameFloater(SimTimeline timeline)
         {
+            timeline.At(T(43.5), () => Gesture(Red, 46460), "火紅收起滑板");
             double jump = T(M10SSchedule.JumpToEdge), cast = T(M10SSchedule.FlameFloater);
             var last = T(M10SSchedule.FlameHit[3]);
             timeline.At(T(M10SSchedule.HotImpactHit) + 0.6, () => MoveAll(slot => Spot(OpeningSpots[slot], 0.8f),
                 (T(M10SSchedule.HotImpactHit) + 1.5, jump - 1), jump + 1), "回到首領旁");
             timeline.At(jump, () =>
             {
-                Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
-                Boss.ExecuteUntargeted(new ActionDef(46456));
+                var landing = FlameFloaterData.Boss(_side);
+                Jump(Boss, 46456, landing, landing.HeadingTo(Scene.Center));
             }, "火紅起跳");
             timeline.At(jump + 0.5, () =>
             {
                 var edge = FlameFloaterData.Boss(_side);
-                PlaceBoss(edge, edge.HeadingTo(Scene.Center));
                 _dashFrom = edge;
                 // 全員先到場地中間靠後的地方，被點到的人再上前。
                 MoveAll(slot => Spot(At(IdleSpots[slot])), (jump + 2, jump + 4.5), last + 0.5);
@@ -248,11 +248,8 @@ namespace Simulant.Content.M10S.Presets
             });
             AddFire("浪頂熾火", FlameFire, from, heading, FlameFireDelay, position => FlameFloaterData.OnFire(position, from, target));
             _dashFrom = target;
-            Scheduler.ScheduleAfter(0.3, () =>
-            {
-                if (!Finished)
-                    PlaceBoss(target, target.HeadingTo(Scene.Center));
-            }, "火紅衝到落點");
+            // 判定後約 0.5 秒滑到落點〔FF Logs〕。
+            Scheduler.ScheduleAfter(0.05, () => Slide(Boss, target, 0.5, target.HeadingTo(Scene.Center)), "火紅衝到落點");
         }
 
         // ── 空中旋火 ──
@@ -334,7 +331,11 @@ namespace Simulant.Content.M10S.Presets
         }
 
         private void MoveToChannel(int step, double earliest, double latest, double hold)
-            => MoveAll(_ => Spot(RedHotData.Channel(_bladeFrom, _bladeFarthest, RedHotData.ChannelSteps[step]), 0.3f), (earliest, latest), hold, urgent: true);
+        {
+            // 練習者是 MT 時，火紅的位置與通道方向和規劃的不同，通道可能碰到空中旋火的火圈；改挑最近的空位。
+            var spot = RedHotData.StackSpot(_bladeFrom, _bladeFarthest, step, position => NearFire(position, 0.4f));
+            MoveAll(_ => Spot(spot, 0.3f), (earliest, latest), hold, urgent: true);
+        }
 
         // ── 旋繞巨火 ──
         private void AddPyrotation(SimTimeline timeline)

@@ -56,6 +56,11 @@ namespace Simulant.Content.M10S.Presets
                     boss.FollowTopEnmity = EnmityFollowMode.Disabled;
                     boss.MoveTo(marker, 30);
                 }, label + "滑到標記");
+                // 到標記上方時依機制用不同的動作，判定前 1.2 秒；四次打完 0.4 秒後落地〔FF Logs〕。
+                timeline.At(hit - 1.2, () => Gesture(isRed ? Red : Blue,
+                    (mechanic == BoardMechanic.Spread ? 46575u : mechanic == BoardMechanic.Buster ? 46583u : 46579u) + (isRed ? 0u : 1u)), label + "騰空動作");
+                if (round == 3)
+                    timeline.At(hit + 0.4, () => Gesture(isRed ? Red : Blue, isRed ? 46460u : 46461u), label + "落地");
                 timeline.At(hit, () =>
                 {
                     PlayMapEffect(index, 0x00080004);

@@ -61,12 +61,12 @@ namespace Simulant.Content.M9S.Presets
             for (var i = 0; i < FlailData.Waves; i++)
                 AddWave(timeline, i);
             foreach (var at in M9SSchedule.KillerVoices)
-                timeline.At(T(at), () => BossCast(new ActionDef(45956)), "殺手之聲讀條");
+                timeline.At(T(at), () => BossCast(Plain(45956)), "殺手之聲讀條");
 
             AddScreech(timeline, T(M9SSchedule.Screech4), T(M9SSchedule.Screech4Hit), narrow: false);
             timeline.At(T(M9SSchedule.BossToCenter3), () =>
             {
-                Boss.ExecuteAt(new ActionDef(45874), new Vector3(Center, 0), (float)Math.PI, hits: Array.Empty<SimActor>());
+                Boss.ExecuteAt(Plain(45874), new Vector3(Center, 0), (float)Math.PI, hits: Array.Empty<SimActor>());
                 PlaceBoss(Center, Math.PI);
                 Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
             }, "首領回中央");
@@ -237,7 +237,7 @@ namespace Simulant.Content.M9S.Presets
                         continue;
                     }
                     FlailActors[side].SetTargetable(true);
-                    FlailActors[side].BeginCast(new ActionDef(45965));
+                    FlailActors[side].BeginCast(Plain(45965));
                     if (DamageActive)
                         FightAdd(side == 0 ? "北邊的連枷" : "南邊的連枷", FlailActors[side], curve, Scene.FlailHp, () => Down(FlailActors[side], FlailPlace(side)));
                 }
@@ -274,7 +274,7 @@ namespace Simulant.Content.M9S.Presets
                         continue;
                     // 讀完還沒倒：全體傷害加傷害降低〔攻略：Consolegameswiki、Eorzean Tavern〕。
                     Report(MechanicError.Rule("連枷", Array.Empty<int>(), $"{(side == 0 ? "北" : "南")}邊的連枷沒有在讀條結束前打倒"));
-                    FlailActors[side].Execute(new ActionDef(45965), hits: AliveParty);
+                    FlailActors[side].Execute(Plain(45965), hits: AliveParty);
                     foreach (var slot in AliveSlots.ToArray())
                         Scene.Party[slot].SetStatus(DamageDownStatus, DamageDownSeconds, 0, Boss);
                     AbandonFight(FlailActors[side]);

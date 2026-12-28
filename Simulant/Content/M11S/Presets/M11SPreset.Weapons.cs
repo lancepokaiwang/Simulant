@@ -78,14 +78,14 @@ namespace Simulant.Content.M11S.Presets
                         return;
                     Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
                     Boss.FaceNetwork((float)heading);
-                    Boss.ExecuteUntargeted(new ActionDef(DashActions[(int)kind]), (float)heading);
+                    Boss.ExecuteAt(Plain(DashActions[(int)kind]), new Vector3(place, 0), (float)heading, hits: Array.Empty<SimActor>());
+                    Slide(Boss, place, 0.5, heading);
                 }, name + "衝刺");
                 timeline.At(dash + 0.6, () =>
                 {
                     if (Finished)
                         return;
-                    PlaceBoss(place, heading);
-                    weapon?.Entity.DisableDraw(); // 首領把武器拿走
+                    weapon?.Conceal(); // 首領把武器拿走
                 }, name + "首領拿起武器");
                 timeline.At(team, () => WeaponTeam(kind, place), name + "隊伍機制");
                 AddAreas(timeline, name, area, M11SSchedule.AreaDelay, AreaAction(kind), () => new[] { (place, heading) }, (spot, _, __) => WeaponData.Hits(kind, place, heading, spot));
@@ -144,6 +144,7 @@ namespace Simulant.Content.M11S.Presets
             Teleport(actor, position);
             actor.EnableDraw();
             Top._vortices.Add(new Vortex { Position = position, ActiveAt = Scheduler.ElapsedSeconds + VortexGrace, Actor = actor });
+            Scene.EntityManager.HazardsChanged();
         }
 
         protected void RemoveVortices()
@@ -154,6 +155,9 @@ namespace Simulant.Content.M11S.Presets
         }
 
         protected (Vector2 Position, SimActor Actor)[] ActiveVortices => Top._vortices.Select(vortex => (vortex.Position, vortex.Actor)).ToArray();
+        protected override int Hazard(Vector2 position, float margin)
+            => Math.Max(base.Hazard(position, margin), Top._vortices.ToArray().Where(vortex => Vector2.Distance(vortex.Position, position) < VortexRadius + margin)
+                .Select(vortex => Scheduler.ElapsedSeconds + 0.3 >= vortex.ActiveAt ? SafeRoute.Danger : SafeRoute.Soon).DefaultIfEmpty(SafeRoute.Safe).Max());
         protected bool NearVortex(Vector2 position) => Top._vortices.Any(vortex => Vector2.Distance(vortex.Position, position) < VortexRadius + 1);
         /// <summary>走位要避開的漩渦；<paramref name="coming"/> 是馬上會出現的。</summary>
         protected (Vector2, float)[] VortexCircles(params Vector2[] coming)
@@ -171,7 +175,7 @@ namespace Simulant.Content.M11S.Presets
                     continue;
                 foreach (var slot in hit)
                     _vortexAgain[slot] = Scheduler.ElapsedSeconds + 2.5;
-                vortex.Actor.ExecuteUntargeted(new ActionDef(46118), hits: hit.Select(slot => Scene.Party[slot]).ToArray());
+                vortex.Actor.ExecuteUntargeted(Plain(46118), hits: hit.Select(slot => Scene.Party[slot]).ToArray());
                 PunishStruck("大漩渦", hit, detail: "踩到大漩渦");
                 SimKnockback.Resolve(Scheduler, hit.Select(slot => Scene.Party[slot]).Where(actor => actor.IsActive), KnockbackEffect.Radial(vortex.Position, 10, 0.5f), name: "大漩渦擊退");
             }
@@ -190,12 +194,19 @@ namespace Simulant.Content.M11S.Presets
                 MoveAll(slot => Spot(axe ? WeaponData.AxeStand[slot] : WeaponData.ScytheStand(slot), 0.3f), (cast + 3, hit - 1.5), cast + 9.6);
             }, axe ? "轟擊（斧）讀條" : "轟擊（鐮刀）讀條");
             if (axe)
+                timeline.At(cast + M11SSchedule.AxeSwing, () => Gesture(Boss, 46090), "轟擊揮斧");
+            else
+            {
+                timeline.At(cast + M11SSchedule.ScytheSwing1, () => Gesture(Boss, 46093), "重斬擊第一刀");
+                timeline.At(cast + M11SSchedule.ScytheSwing2, () => Gesture(Boss, 46094), "重斬擊第二刀");
+            }
+            if (axe)
             {
                 timeline.At(hit, () =>
                 {
                     var order = EnmityOrder();
                     if (order.Length > 0 && !Finished)
-                        SharedBuster("轟擊", Burst(46091, Scene.Party[order[0]].JudgementPosition, 6));
+                        SharedBuster("轟擊", Burst(46091, Scene.Party[order[0]].JudgementPosition, 6, Boss));
                 }, "轟擊雙坦分攤");
                 timeline.At(cast + M11SSchedule.AxeSpread, () =>
                 {
@@ -242,7 +253,17 @@ namespace Simulant.Content.M11S.Presets
                 }, $"彗星風暴第 {i + 1} 圈後移動");
             }
             var second = cast + M11SSchedule.CometiteStep + M11SSchedule.CometiteSeconds;
-            timeline.At(second + 0.05, () => MoveAll(slot => Spot(spreading ? spread[slot] : stack, spreading ? 0.2f : 0.8f), (second + 1.6, comet - 0.4), comet + 0.1, urgent: true), "第二圈爆炸後到彗星的位置");
+            timeline.At(second + 0.05, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                {
+                    // 第三圈還沒爆炸：自己腳下那一圈直接離開，別人的要繞過去。
+                    var from = trail(slot, 2);
+                    var pending = Enumerable.Range(0, 8).Select(other => trail(other, 2)).Distinct().Where(center => Vector2.Distance(center, from) > 6.6f)
+                        .Select(center => (center, 6.6f)).ToArray();
+                    MoveAround(slot, spreading ? spread[slot] : stack, spreading ? 0.2f : 0.8f, (second + 1.6, comet - 0.4), comet + 0.1, pending);
+                }
+            }, "第二圈爆炸後到彗星的位置");
             var target = -1;
             timeline.At(cometCast, () =>
             {

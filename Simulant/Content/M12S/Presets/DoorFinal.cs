@@ -69,7 +69,7 @@ namespace Simulant.Content.M12S.Presets
                     Protean("引爆細胞", AliveSlots.ToArray().Select(slot => (slot, BurstOn(Rotting(slot) ? 46252u : 46250u, slot, DoorData.SpreadRadius))));
             }, "分散判定");
             timeline.At(burst + 0.3, () => ChangeArena(DoorArena.Full), "場地完全恢復");
-            timeline.At(burst + 0.7, () => MoveAll(slot => Spot(DoorData.Center, 0.9f), (tether - 2.5, tether - 0.8), tether + 0.1), "場中集合等連線");
+            timeline.At(burst + 0.7, () => MoveAll(slot => Spot(DoorData.FinalGather(slot), 0.15f), (tether - 2.5, tether - 0.8), tether + 0.1), "場中集合等連線");
             timeline.At(tether, () =>
             {
                 for (var i = 0; i < 4; i++)

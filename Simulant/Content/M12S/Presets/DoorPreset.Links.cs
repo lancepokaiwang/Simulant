@@ -63,6 +63,6 @@ namespace Simulant.Content.M12S.Presets
         }
 
         private void Raidless(uint action, params int[] slots)
-            => Helper(DoorData.Center).Execute(new ActionDef(action), hits: slots.Where(IsAlive).Select(slot => Scene.Party[slot]).ToArray());
+            => Helper(DoorData.Center).Execute(Plain(action), hits: slots.Where(IsAlive).Select(slot => Scene.Party[slot]).ToArray());
     }
 }

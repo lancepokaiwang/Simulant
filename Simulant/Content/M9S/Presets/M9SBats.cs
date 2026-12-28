@@ -59,7 +59,7 @@ namespace Simulant.Content.M9S.Presets
             var stomp = Define(45940, ActionArea.Circle(BatPatternData.StompRadius));
             timeline.At(zero, () =>
             {
-                BossCast(new ActionDef(45898));
+                BossCast(Plain(45898));
                 foreach (var slot in AliveSlots.ToArray())
                 {
                     _cursed[slot] = true;
@@ -72,7 +72,7 @@ namespace Simulant.Content.M9S.Presets
 
             timeline.At(zero + BatPatternData.RingStart, () =>
             {
-                Helper(Center).Execute(new ActionDef(45900), hits: Array.Empty<SimActor>());
+                Helper(Center).Execute(Plain(45900), hits: Array.Empty<SimActor>());
                 Poll(RingPollInterval, ExpandRing, "圓環擴大");
             }, "圓環出現");
 

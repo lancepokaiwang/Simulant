@@ -74,7 +74,7 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(T(M9SSchedule.BossToCenter5), () => PlaceBoss(Center, Math.PI), "首領回中央");
             AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter3), T(M9SSchedule.MassSlaughter3Hit), clears: true);
 
-            timeline.At(T(M9SSchedule.Enrage), () => BossCast(new ActionDef(45934)), "狂暴讀條");
+            timeline.At(T(M9SSchedule.Enrage), () => BossCast(Plain(45934)), "狂暴讀條");
             if (!DamageActive && Ending == M9SEnding.KillDuringEnrage)
                 timeline.At(T(M9SSchedule.Enrage) + 9, () =>
                 {

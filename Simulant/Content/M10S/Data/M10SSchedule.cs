@@ -117,7 +117,7 @@ namespace Simulant.Content.M10S.Data
         internal static readonly double[] DeepImpactHit = { 137.29, 314.96, 556.15 };
         // 極限炫技
         internal const double Spectacular = 157.89, SpectacularCast = 162.12, SpectacularHit = 169.52;
-        internal static readonly double[] SpectacularPulses = { 170.59, 171.61, 172.41, 172.95, 173.48, 174.28 };
+        internal static readonly double[] SpectacularPulses = { 170.59, 171.61, 172.41, 172.95, 173.48, 173.88, 174.28 };
         // 狂浪騰空
         internal static readonly double[] InsaneAir = { 189.48, 198.84, 206.20, 213.55 };
         internal static readonly double[] InsaneAirHit = { 198.39, 205.75, 213.10, 220.46 };

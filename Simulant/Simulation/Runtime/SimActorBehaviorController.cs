@@ -111,6 +111,8 @@ namespace Simulant.Simulation.Runtime
             {
                 if (_states.TryGetValue(actor, out var state))
                 {
+                    // 繁中服分支：CatchUp 由副本決定，模擬中改設定時要保留。
+                    copy.CatchUp = actor.BehaviorOptions.CatchUp;
                     actor.BehaviorOptions = copy;
                     state.NextRefresh = 0;
 
@@ -698,6 +700,25 @@ namespace Simulant.Simulation.Runtime
             plan.Arrival = now + TravelTime(state.Actor.Pos, plan);
             plan.Latest = plan.Arrival + 1;
             state.Move = plan;
+        }
+
+        /// <summary>
+        /// 繁中服分支新增：機制要求的面向。這段時間內不轉回首領也不出手，不影響原本的走位與停留；
+        /// 直接轉向的話，0.5 秒內就會被「面向目標」蓋掉（M12S 的觸手扇形與出血投射）。
+        /// </summary>
+        internal void FaceForMechanic(SimActor actor, float heading, double seconds)
+        {
+            lock (_gate)
+            {
+                if (_disposed || !_states.TryGetValue(actor, out var state) || !actor.IsActive)
+                    return;
+                var until = _scheduler.ElapsedSeconds + seconds;
+                state.NextFacing = Math.Max(state.NextFacing, until);
+                state.NextAction = Math.Max(state.NextAction, until);
+                CancelOwnCast(state);
+                if (!actor.IsMoving)
+                    actor.ActorMove(actor.Pos3D, heading, RunSpeed);
+            }
         }
 
         private void FaceTarget(SimActor actor)

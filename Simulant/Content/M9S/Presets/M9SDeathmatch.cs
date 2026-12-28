@@ -94,7 +94,7 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(cast, () =>
             {
                 PlaceBoss(Center, Math.PI);
-                BossCast(new ActionDef(45984));
+                BossCast(Plain(45984));
                 for (var group = 0; group < 2; group++)
                 {
                     casters[group] = Helper(BatPosition(group, cast));
@@ -169,7 +169,7 @@ namespace Simulant.Content.M9S.Presets
                 if (!_stretched[slot] || before && Now < _nextBurst[slot])
                     continue;
                 _nextBurst[slot] = Now + BurstInterval;
-                Helper(Scene.Party[slot].Pos).Execute(new ActionDef(45987), Scene.Party[slot], hits: new[] { Scene.Party[slot] });
+                Helper(Scene.Party[slot].Pos).Execute(Plain(45987), Scene.Party[slot], hits: new[] { Scene.Party[slot] });
                 Punish(MechanicError.Rule("蝙蝠連線", new[] { slot }, "離自己的蝙蝠超過 10 公尺").WithAttribution(new[] { slot }), new[] { slot }, HitPenalty.RepeatableDamageDown);
             }
             return true;

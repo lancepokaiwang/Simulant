@@ -127,16 +127,15 @@ namespace Simulant.Content.M11S.Presets
             {
                 if (marker != null)
                     Scene.RemoveEObj(marker, 7, 1.5, "碎心踢的塔消失");
-                if (!Finished)
-                    Boss.ExecuteUntargeted(new ActionDef(46175), hits: Array.Empty<SimActor>());
             }, $"第 {tower + 1} 座結束");
+            timeline.At(last + 1.96, () => Gesture(Boss, 46175), $"第 {tower + 1} 座後首領收腳");
         }
 
         private EventObject SpawnTower()
         {
             try
             {
-                return Scene.SpawnEObj(60, 0x1EBF23, new Vector3(Scene.Center, 0));
+                return SpawnGroundObject(0x1EBF23, Scene.Center);
             }
             catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
             {
@@ -149,7 +148,7 @@ namespace Simulant.Content.M11S.Presets
         {
             if (Finished)
                 return;
-            var hit = Burst(46174, Scene.Center, KickRadius, Boss);
+            var hit = Burst(46174, Scene.Center, KickRadius);
             if (hit.Length == 0)
             {
                 PunishAll("碎心踢", 46177, solo >= 0 ? new[] { solo } : AliveSlots.ToArray(), "沒有人踩塔");

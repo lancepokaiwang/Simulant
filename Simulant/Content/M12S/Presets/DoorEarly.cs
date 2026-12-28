@@ -51,8 +51,8 @@ namespace Simulant.Content.M12S.Presets
             foreach (var before in new[] { 1.1, 0.5 })
                 timeline.At(burst - before, () =>
                 {
-                    foreach (var slot in AliveSlots.Where(IsSimulated))
-                        Scene.Party[slot].FaceNetwork((float)(DoorData.EarlyWave(west, Spreads(slot), slot % 4) - DoorData.TentacleOffset(Rolled.Tentacle[slot])));
+                    foreach (var slot in AliveSlots)
+                        FaceMember(slot, DoorData.EarlyWave(west, Spreads(slot), slot % 4) - DoorData.TentacleOffset(Rolled.Tentacle[slot]), before + 0.2);
                 }, "轉向讓扇形朝場外");
             timeline.At(burst, ResolveBurst, "分散、分攤與觸手判定");
 
@@ -111,8 +111,8 @@ namespace Simulant.Content.M12S.Presets
                 var actor = Scene.Party[slot];
                 Vector2 origin = actor.JudgementPosition;
                 // 0.6 公尺內的人不算，免得站在同一點分攤的人因為誤差互相打到〔自訂〕。
-                waves.AddRange(Fan(46255, origin, actor.JudgementHeading + DoorData.TentacleOffset(Rolled.Tentacle[slot]), DoorData.WaveLength, DoorData.WaveDegrees)
-                    .Where(other => other != slot && Vector2.Distance(Scene.Party[other].JudgementPosition, origin) > 0.6f));
+                waves.AddRange(Fan(46255, origin, actor.JudgementHeading + DoorData.TentacleOffset(Rolled.Tentacle[slot]), DoorData.WaveLength, DoorData.WaveDegrees, except: slot)
+                    .Where(other => Vector2.Distance(Scene.Party[other].JudgementPosition, origin) > 0.6f));
             }
             SpreadAndStack("引爆細胞", 46250, 46254, AliveSlots.Where(Spreads).ToArray(), StackTarget,
                 // 四人分攤；有人已經陣亡時照剩下的人數〔自訂〕。

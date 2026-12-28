@@ -48,6 +48,16 @@ namespace Simulant.Simulation.Runtime
         internal static bool ParseRandomExaflareLight(string behaviorHeader)
             => behaviorHeader != null && Array.IndexOf(behaviorHeader.Split(';'), "exa=1") >= 0;
 
+        /// <summary>
+        /// 繁中服分支（2026-12-28）：衝刺也趕不到機制站位時再加快到剛好趕上（<see cref="CatchUpSpeed"/>）。只有阿卡狄亞登天鬥祭場零式開啟：
+        /// 模擬的隨機結果會排出跑不到的距離，隊友遲到會連帶害整隊失誤。比真人快，是〔自訂〕的取捨。
+        /// </summary>
+        internal bool CatchUp { get; set; }
+
+        /// <summary>封包速度（每秒距離 × 10）：在 seconds 秒內跑完 distance，最低 78（衝刺），最高 140。</summary>
+        internal static byte CatchUpSpeed(double distance, double seconds)
+            => (byte)Math.Max(78, Math.Min(140, seconds <= 0 ? 140 : Math.Ceiling(distance / seconds * 10)));
+
         internal SimActorBehaviorOptions Copy()
         {
             if (double.IsNaN(IdleRadius) || double.IsInfinity(IdleRadius) || IdleRadius < 0 || IdleRadius > 3)

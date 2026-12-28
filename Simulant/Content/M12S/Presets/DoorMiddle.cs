@@ -130,8 +130,14 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(DoorSchedule.CoilPull) + 1.7, () =>
             {
                 if (!Finished)
-                    PlaceBoss(DoorData.Center, DoorData.GapHeading(start));
+                    Slide(Boss, DoorData.Center, 0.6, DoorData.GapHeading(start));
             }, "首領到場中繞成蛇圈");
+            // 第一次蛻鱗時場中有一個讀條 3 秒的演出〔FF Logs〕。
+            timeline.At(T(DoorSchedule.Slough[0]), () =>
+            {
+                if (!Finished)
+                    Helper(DoorData.Center).Cast(Silent(46273));
+            }, "場中的演出");
             for (var i = 0; i < DoorSchedule.Slough.Length; i++)
             {
                 var gap = start + i + 1;
@@ -177,7 +183,7 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(DoorSchedule.Constrictor) + 4, () =>
             {
                 if (!Finished)
-                    PlaceBoss(DoorData.BossSpot, 0);
+                    Slide(Boss, DoorData.BossSpot, 0.6, 0);
             }, "首領回到北邊");
 
             // 踩完塔的 β 從第六次、第七次蛻鱗後的缺口出去；β2 還要踩最後一座塔。
@@ -190,7 +196,7 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(seventh, () => Move(_beta[1], Spot(DoorData.AlphaOut(start + 7), 0.3f), (seventh + 1.8, seventh + 2.8), T(DoorSchedule.Constrictor) + 1.2, urgent: true), "β2 出蛇圈");
         }
 
-        private void Raidless() => Helper(DoorData.Center).Execute(new ActionDef(46194), hits: AliveParty);
+        private void Raidless() => Helper(DoorData.Center).Execute(Silent(46194));
 
         // ── 連線 ──
 
@@ -203,11 +209,12 @@ namespace Simulant.Content.M12S.Presets
                 if (Finished)
                     return;
                 int alpha = _alpha[pair], beta = _beta[pair];
-                Move(alpha, Spot(DoorData.AlphaOut(gap), 0.15f), (at + 2.2, at + 3.2), at + 3.7, urgent: true);
+                Move(alpha, Spot(DoorData.AlphaOut(gap), 0.15f), (at + 2.2, at + 3.2), pair == 2 ? T(DoorSchedule.FieldTower[2]) + 0.1 : at + 3.7, urgent: true);
                 Move(beta, Spot(DoorData.BetaPull(gap), 0.15f), (at + 1, at + 1.8), at + 8, urgent: true);
                 Connect(alpha, beta, 4753, 4755, DoorData.MiddleBreak, () => LeaveTower(pair, gap));
             }, $"第 {pair + 1} 對連線");
-            timeline.At(at + 3.75, () => WalkOutside(pair, gap), $"α{pair + 1} 沿場邊走");
+            // α3 沿場邊讓開時會經過場地塔 3，等 α1 踩完再走，免得塔裡變成兩個人。
+            timeline.At(pair == 2 ? Math.Max(at + 3.75, T(DoorSchedule.FieldTower[2]) + 0.15) : at + 3.75, () => WalkOutside(pair, gap), $"α{pair + 1} 沿場邊走");
         }
 
         private void WalkOutside(int pair, int gap)
@@ -284,7 +291,7 @@ namespace Simulant.Content.M12S.Presets
             if (Finished)
                 return;
             var hit = Burst(action, place, DoorData.TowerRadius, Scene.Vessels[vessel]);
-            Scheduler.ScheduleAfter(0.5, () => Scene.Vessels[vessel].Entity.DisableDraw(), name + "消失");
+            Scheduler.ScheduleAfter(0.5, () => Scene.Vessels[vessel].Conceal(), name + "消失");
             if (hit.Length == 0)
             {
                 PunishAll(name, 46258, new[] { owner }, "沒有人踩塔");

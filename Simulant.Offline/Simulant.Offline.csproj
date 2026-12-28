@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		離線整場檢查（繁中服分支新增）：把外掛的原始碼整個編進來，只換掉遊戲記憶體、原生呼叫與時鐘（Fakes/），
+		用真正的時間軸、走位與判定跑示範模式，找出替身失誤與例外。不進發布檔，也不在 Simulant.sln 裡。
+		用法見 docs/開發說明/12-阿卡狄亞登天鬥祭場零式機制.md。
+	-->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net48</TargetFramework>
+		<RootNamespace>Simulant.Offline</RootNamespace>
+		<AssemblyName>Simulant.Offline</AssemblyName>
+		<StartupObject>Simulant.Offline.Program</StartupObject>
+		<UseWindowsForms>true</UseWindowsForms>
+		<LangVersion>7.3</LangVersion>
+		<ImplicitUsings>false</ImplicitUsings>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<PlatformTarget>x64</PlatformTarget>
+		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+		<EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+		<TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+	</PropertyGroup>
+	<ItemGroup>
+		<Compile Include="..\Simulant\**\*.cs" Exclude="..\Simulant\bin\**;..\Simulant\obj\**;..\Simulant\Core\PluginLog.cs;..\Simulant\Core\GameChat.cs;..\Simulant\Game\IMemoryObject.cs;..\Simulant\Simulation\Timeline\SimScheduler.cs;..\Simulant\Simulation\Runtime\SimActor.ActionDef.cs;..\Simulant\Core\Party\SimPartyService.cs;..\Simulant\Core\Entity\SimEnemyList.cs;..\Simulant\Game\IntPtrExtensions.cs;..\Simulant\Game\GameConnection.cs;..\Simulant\Game\GameInterop.cs" Link="Plugin\%(RecursiveDir)%(Filename)%(Extension)" />
+		<EmbeddedResource Include="..\Simulant\Resources\NpcIndexes\*.csv" LogicalName="Simulant.Data.%(Filename)%(Extension)" />
+		<EmbeddedResource Include="..\Simulant\Resources\ReservedData\*.tsv" LogicalName="Simulant.ReservedData.%(Filename)%(Extension)" />
+	</ItemGroup>
+	<ItemGroup>
+		<Reference Include="..\DLibs\Advanced Combat Tracker.dll" />
+		<Reference Include="..\FFXIV_ACT_Plugin_CN\SDK\Latest\*.dll" />
+		<Reference Include="Microsoft.VisualBasic" />
+		<Reference Include="System.IO.Compression" />
+		<Reference Include="System.Runtime.Serialization" />
+		<Reference Include="System.Drawing" />
+		<Reference Include="System.Management" />
+		<Reference Include="System.Windows.Forms" />
+		<Reference Include="System.Xml.Linq" />
+		<Reference Include="System.Net.Http" />
+		<Reference Include="System.Xml" />
+		<ProjectReference Include="..\Lumina.ACT\Lumina.Core\Lumina.Core.csproj" />
+		<PackageReference Include="System.Buffers" Version="4.6.1" />
+		<PackageReference Include="System.Memory" Version="4.6.3" />
+		<PackageReference Include="System.Numerics.Vectors" Version="4.6.1" />
+		<PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2" />
+	</ItemGroup>
+	<!-- 這三個檔照原檔改寫：排程器改用虛擬時鐘，日誌與每一招打到的人另外交給檢查程式。每次建置重新產生，不會和外掛脫節。 -->
+	<Target Name="PatchSources" BeforeTargets="CoreCompile">
+		<PropertyGroup>
+			<_Scheduler>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\Simulant\Simulation\Timeline\SimScheduler.cs').Replace('Stopwatch', 'VirtualClock').Replace('Monitor.', 'VirtualMonitor.'))</_Scheduler>
+			<_Log>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\Simulant\Core\PluginLog.cs').Replace('var item = new LogItem', 'Sink?.Invoke(type, message); var item = new LogItem').Replace('private const int MaxCountPerLevel', 'internal static Action&lt;LogType, string&gt; Sink; private const int MaxCountPerLevel'))</_Log>
+			<_Action>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\Simulant\Simulation\Runtime\SimActor.ActionDef.cs').Replace('Manager?.ActionResolved?.Invoke(this', 'Simulant.Game.FakeGame.TraceHits(action.Id, Id, resolved.HitActors.Where(actor => actor?.IsActive == true).Select(actor => actor.Id)); Manager?.ActionResolved?.Invoke(this'))</_Action>
+		</PropertyGroup>
+		<WriteLinesToFile File="$(IntermediateOutputPath)SimActor.ActionDef.g.cs" Lines="$([MSBuild]::Escape($(_Action)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+		<WriteLinesToFile File="$(IntermediateOutputPath)SimScheduler.g.cs" Lines="$([MSBuild]::Escape($(_Scheduler)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+		<WriteLinesToFile File="$(IntermediateOutputPath)PluginLog.g.cs" Lines="$([MSBuild]::Escape($(_Log)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+		<ItemGroup>
+			<Compile Include="$(IntermediateOutputPath)SimScheduler.g.cs" />
+			<Compile Include="$(IntermediateOutputPath)PluginLog.g.cs" />
+			<Compile Include="$(IntermediateOutputPath)SimActor.ActionDef.g.cs" />
+		</ItemGroup>
+	</Target>
+</Project>

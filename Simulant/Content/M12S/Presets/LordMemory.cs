@@ -38,6 +38,11 @@ namespace Simulant.Content.M12S.Presets
             for (var i = 0; i < 4; i++)
                 AddVision(timeline, i);
 
+            timeline.At(T(262.2), () =>
+            {
+                if (!Finished)
+                    Jump(Boss, 46297, LordData.Center, Boss.Heading, EnmityFollowMode.FacingOnly);
+            }, "首領回場中");
             timeline.At(T(LordSchedule.DreamStaging), () => BossCast(46305), "模仿細胞讀條");
             int[] cardinal = { 0, 2, 4, 6 }, diagonal = { 1, 3, 5, 7 };
             AddDoubles(timeline, () => Rolled.DreamDouble, () => Rolled.CardinalFirst ? new[] { cardinal, diagonal } : new[] { diagonal, cardinal },
@@ -54,6 +59,14 @@ namespace Simulant.Content.M12S.Presets
                 ShowCutOmen(LordData.NorthCutter, vertical);
                 ShowCutOmen(LordData.SouthCutter, !vertical);
             }, "存刀演出");
+            timeline.At(T(LordSchedule.CuttersPoseEnd), () =>
+            {
+                if (Finished)
+                    return;
+                foreach (var (origin, upright) in new[] { (LordData.NorthCutter, vertical), (LordData.SouthCutter, !vertical) })
+                    foreach (var turn in new[] { 0, Math.PI })
+                        Helper(origin, (upright ? 0 : Math.PI / 2) + turn).ExecuteUntargeted(Silent(46354), (float)((upright ? 0 : Math.PI / 2) + turn));
+            }, "存刀演出結束");
 
             AddLines(timeline);
 
@@ -174,7 +187,8 @@ namespace Simulant.Content.M12S.Presets
                         return;
                     if (!burst)
                     {
-                        SlamOn($"第 {beat + 1} 拍重猛擊", 46361, Holders(beat, LordLine.Slam));
+                        SlamOn($"第 {beat + 1} 拍重猛擊", 46361, LordData.EightOrder[beat].Where(source => LordData.EightLine(source, Rolled.CardinalSlam) == LordLine.Slam)
+                            .Select(source => (Scene.Clones[1 + source], EightHeld[source])).GroupBy(shot => shot.Item2).Select(group => group.First()));
                         return;
                     }
                     foreach (var source in LordData.EightOrder[beat])
