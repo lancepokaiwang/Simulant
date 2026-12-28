@@ -128,8 +128,47 @@ namespace Simulant.Content.NecronEx.Presets
             }
 
             Array.Copy(Root.HandPool, hands, hands.Length);
+            ShareWithRoot(hands);
             ready();
         }
+
+        /// <summary>登記這一段複製的共用實體，之後換新時一起更新。</summary>
+        protected void ShareWithRoot(SimActor[] actors) => Root._actorHolders.Add(actors);
+
+        /// <summary>各段複製過去的共用實體陣列。實體換新時每一份都要跟著換。只有最上層的有內容。</summary>
+        private readonly List<SimActor[]> _actorHolders = new List<SimActor[]>();
+
+        /// <summary>
+        /// 繁中服分支（使用者要求，物件不要瞬間消失）：這些實體花 1 秒淡出後收走。
+        /// 淡出過的實體不會再顯示，不能移到場外等下一次使用，所以串接時同時在場外生成新的，好了再換進共用的陣列與各段手上的那一份。
+        /// 換好之前各段拿到的還是舊的，不會是空的。
+        /// </summary>
+        protected void RetireShared(SimActor[] actors, uint baseId, uint nameId)
+        {
+            foreach (var old in actors.ToArray())
+            {
+                if (old == null || !old.IsActive)
+                    continue;
+                old.FadeAndDespawn();
+                if (!Embedded)
+                    continue;
+                SpawnMechanicActor(baseId, nameId, ParkedPosition, 0, fresh =>
+                {
+                    var holders = Root._actorHolders.Concat(Root._sharedActors.Values);
+                    if (Root.HandPool != null)
+                        holders = holders.Concat(new[] { Root.HandPool });
+                    foreach (var holder in holders)
+                    {
+                        var index = Array.IndexOf(holder, old);
+                        if (index >= 0)
+                            holder[index] = fresh;
+                    }
+                });
+            }
+        }
+
+        /// <summary>觸手淡出後收走。</summary>
+        protected void RetireHands(SimActor[] hands) => RetireShared(hands, Scene.HandBaseId, Scene.HandNameId);
 
         /// <summary>生成觸手並放在場外遠處，要用時才移到位置上。</summary>
         protected void SpawnHands(SimActor[] hands, Action ready)

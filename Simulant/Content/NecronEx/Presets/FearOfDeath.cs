@@ -111,11 +111,7 @@ namespace Simulant.Content.NecronEx.Presets
                         _hands[i].ActorSetPos(new Vector3(_spots[i], 0), 0);
                 }, "圓形範圍結算，觸手出現")
                 .At(LinesAt, ResolveLines, "觸手直線")
-                .At(LinesAt + 1.6, () =>
-                {
-                    foreach (var hand in _hands)
-                        hand.ActorSetPos(new Vector3(ParkedPosition, 0), 0);
-                }, "觸手消失")
+                .At(LinesAt + 1.6, () => RetireHands(_hands), "觸手消失")
                 .At(LinesAt + 2.2, Complete, "死之恐懼結束");
 
         private void ResolveLines()

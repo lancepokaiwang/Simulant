@@ -106,6 +106,7 @@ namespace Simulant.Content.NecronEx.Presets
                 AcquireShared("黑暗巨腕" + ActorSet, 2, Scene.GraspHandBaseId, Scene.GraspNameId, hands =>
                 {
                     Array.Copy(hands, _handActors, 2);
+                    ShareWithRoot(_handActors);
                     ready();
                 });
             });
@@ -209,8 +210,8 @@ namespace Simulant.Content.NecronEx.Presets
             {
                 _tetherActors[i].CancelTether();
                 _tetherActors[i].ActorSetPos(new Vector3(ParkedPosition, 0), 0);
-                _handActors[i].ActorSetPos(new Vector3(ParkedPosition, 0), 0);
             }
+            RetireShared(_handActors, Scene.GraspHandBaseId, Scene.GraspNameId);
         }
 
         protected override void OnStop()
