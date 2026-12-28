@@ -29,6 +29,26 @@ namespace Simulant.Tests
             Assert.Same(ClientProfile.Tc73, ClientProfile.Resolve(ClientProfileChoice.Tc73, ClientProfile.Global758));
         }
 
+        [Theory]
+        // 連線時手動指定國際服，改回自動（偵測到繁中服）→ 要重新連線。
+        [InlineData(ClientProfileChoice.Auto, true, false, true)]
+        // 採用的版本沒有變 → 不重新連線。
+        [InlineData(ClientProfileChoice.Auto, true, true, false)]
+        [InlineData(ClientProfileChoice.Tc73, true, true, false)]
+        [InlineData(ClientProfileChoice.Global758, true, false, false)]
+        // 改成手動指定另一個版本 → 要重新連線。
+        [InlineData(ClientProfileChoice.Global758, true, true, true)]
+        [InlineData(ClientProfileChoice.Tc73, false, false, true)]
+        public void Saving_reconnects_only_when_the_active_profile_would_change(ClientProfileChoice stored,
+            bool detectedTc, bool activeTc, bool expected)
+            => Assert.Equal(expected, ClientProfile.NeedsReconnect(stored,
+                detectedTc ? ClientProfile.Tc73 : ClientProfile.Global758,
+                activeTc ? ClientProfile.Tc73 : ClientProfile.Global758));
+
+        [Fact]
+        public void Saving_before_the_first_connection_does_not_reconnect()
+            => Assert.False(ClientProfile.NeedsReconnect(ClientProfileChoice.Tc73, null, ClientProfile.Global758));
+
         [Fact]
         public void The_dropdown_shows_the_detected_profile_when_nothing_is_forced()
         {

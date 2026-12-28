@@ -80,7 +80,7 @@ namespace Simulant.UI
                         ? "已自動偵測到：" + _detectedProfile.DisplayName + "。"
                         : "尚未連線遊戲，連線後會自動偵測並選好。") +
                     "\n一般不需要更改；只有偵測結果不對時才手動指定。選錯版本會讀到錯誤的資料，嚴重時可能讓遊戲當掉。" +
-                    "\n更改後按主畫面的「重試連線」，或重新載入外掛才會生效。"),
+                    "\n更改並儲存後會自動重新連線。防火牆開著時不會，請先關閉防火牆，再點主畫面上方的連線狀態。"),
                 new FilePathOption(nameof(Configuration.FfxivPath), "FFXIV 安裝路徑", _draft.FfxivPath,
                     "FFXIV 客戶端|ffxiv_dx11.exe",
                     "用於在遊戲啟動前預掃 EXE 和讀取遊戲資源。連線時以 FFXIV 解析外掛繫結的客戶端為準。首次成功連線後會自動儲存尚未設定的路徑。"),
@@ -263,6 +263,11 @@ namespace Simulant.UI
                 _draft.ClientProfile = toStore;
 
                 _host.SaveConfiguration(_draft);
+                if (!_host.ReconnectIfClientProfileChanged())
+                    MessageBox.Show(this,
+                        "設定已儲存，但防火牆還開著，伺服器（客戶端版本）的更改尚未生效。\n" +
+                        "請先關閉防火牆，再點主畫面上方的連線狀態（顯示「↻」時可以點）重新連線。",
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 DialogResult = DialogResult.OK;
             }
             catch (Exception error)
