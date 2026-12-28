@@ -47,7 +47,25 @@ namespace Simulant.Content.M10S.Data
             return result;
         }
 
+        /// <summary>火紅的普攻時間，到深藍上場之前。</summary>
+        internal static readonly double[] RedAutos = { 3.79, 6.82, 9.85, 17.91, 44.50, 47.53, 54.88, 57.91, 69.59, 72.62, 75.65, 83.72 };
+
+        /// <summary>
+        /// 臺詞是 ContentDirectorBattleTalk 第 53 列，編號與說話的人取自國際服客戶端；播放的時間是照內容對應的〔推論〕。
+        /// </summary>
+        internal static readonly (double At, uint Row, bool Commentator)[] Dialogue =
+        {
+            (0.3, 0, true),                  // 這是一場極限的雙人賽
+            (HotImpact, 1, false),           // 你，我一個人就夠了
+            (HotImpactHit + 0.8, 2, true),   // 真是不把挑戰者放在眼裡
+            (FlameFloater, 3, false),        // 我駕馭烈焰
+            (41.2, 4, true),                 // 擂臺燒起來了
+            (54.4, 5, true),                 // 火勢蔓延，挑戰者要被困住了
+            (58.05, 6, false)                // 我要把你掃平
+        };
+
         // 火紅單獨
+        internal const double JumpToEdge = 21.02;
         internal const double HotImpact = 9.90, HotImpactHit = 14.88;
         internal const double FlameOrder = 23.3, FlameOrderInterval = 2; // 第 1～4 順位的減益依序出現
         internal const double FlameFloater = 23.34;

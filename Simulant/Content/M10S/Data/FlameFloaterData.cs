@@ -57,13 +57,7 @@ namespace Simulant.Content.M10S.Data
             return along >= -margin && along <= Length + margin && side <= HalfWidth + margin;
         }
 
-        /// <summary>這個位置在不在衝刺留下的火帶上。火帶從起點到落點。</summary>
-        internal static bool OnFire(Vector2 position, Vector2 from, Vector2 target)
-        {
-            var direction = Vector2.Normalize(target - from);
-            var offset = position - from;
-            var along = Vector2.Dot(offset, direction);
-            return along >= 0 && along <= Vector2.Distance(from, target) && Math.Abs(offset.X * direction.Y - offset.Y * direction.X) <= HalfWidth;
-        }
+        /// <summary>這個位置在不在衝刺留下的火帶上。火帶和衝刺的範圍相同，會一路延伸到場邊〔BossMod〕〔攻略〕。</summary>
+        internal static bool OnFire(Vector2 position, Vector2 from, Vector2 target) => Hits(position, from, target);
     }
 }

@@ -103,5 +103,100 @@ namespace Simulant.Tests
             Assert.True(System.Numerics.Vector2.Distance(FlameFloaterData.Bait(2, 3), new System.Numerics.Vector2(85.6f, 119.4f)) < 1.5);
             Assert.True(System.Numerics.Vector2.Distance(FlameFloaterData.Bait(0, 0), new System.Numerics.Vector2(81.2f, 81.8f)) < 1.5);
         }
+
+        private static float Gap(System.Numerics.Vector2 a, System.Numerics.Vector2 b) => System.Numerics.Vector2.Distance(a, b);
+
+        /// <summary>從 a 走到 b 的路上離 center 最近的距離。</summary>
+        private static float Closest(System.Numerics.Vector2 a, System.Numerics.Vector2 b, System.Numerics.Vector2 center)
+            => Enumerable.Range(0, 41).Min(i => Gap(System.Numerics.Vector2.Lerp(a, b, i / 40f), center));
+
+        private static bool OnFlame(System.Numerics.Vector2 position)
+            => Enumerable.Range(0, 4).Any(order => FlameFloaterData.OnFire(position, FlameFloaterData.DashFrom(order, 0), FlameFloaterData.Bait(order, 0)));
+
+        [Fact]
+        public void Inferno_spots_do_not_overlap_and_avoid_the_flames()
+        {
+            for (var a = 0; a < 8; a++)
+            {
+                Assert.False(OnFlame(RedHotData.Inferno[a]), $"{a} 站在火帶上");
+                Assert.True(Scene(RedHotData.Inferno[a], 1));
+                for (var b = 0; b < 8; b++)
+                    if (a != b)
+                        Assert.True(Gap(RedHotData.Inferno[a], RedHotData.Inferno[b]) > RedHotData.InfernoRadius + 0.8, $"{a} 與 {b} 太近");
+            }
+        }
+
+        private static bool Scene(System.Numerics.Vector2 position, float margin)
+            => Math.Abs(position.X - 100) <= 20 - margin && Math.Abs(position.Y - 100) <= 20 - margin;
+
+        [Fact]
+        public void Everyone_leaves_the_inferno_without_crossing_another_ring()
+        {
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var exit = RedHotData.Exit[slot];
+                var next = slot == 0 ? RedHotData.PullSpot : RedHotData.Pocket;
+                Assert.True(Gap(RedHotData.Inferno[slot], exit) > RedHotData.InfernoRadius + 0.5, $"{slot} 還在自己的火圈裡");
+                // 走出自己的火圈要在火圈開始有傷害之前（1.8 秒，扣掉起步與判定延遲）。
+                Assert.True(RedHotData.InfernoRadius / 6 + 0.15 + 0.5 < 1.8);
+                for (var other = 0; other < 8; other++)
+                {
+                    if (other != slot)
+                        Assert.True(Closest(RedHotData.Inferno[slot], exit, RedHotData.Inferno[other]) > RedHotData.InfernoRadius + 0.3, $"{slot} 離開時穿過 {other} 的火圈");
+                    Assert.True(Closest(exit, next, RedHotData.Inferno[other]) > RedHotData.InfernoRadius + 0.3, $"{slot} 集合時穿過 {other} 的火圈");
+                }
+                Assert.False(OnFlame(exit));
+            }
+            // MT 拉完回到角落。
+            for (var other = 0; other < 8; other++)
+                Assert.True(Closest(RedHotData.PullSpot, RedHotData.Pocket, RedHotData.Inferno[other]) > RedHotData.InfernoRadius + 0.3);
+        }
+
+        [Fact]
+        public void The_channel_is_free_of_every_fire_even_when_the_aim_is_slightly_off()
+        {
+            // 火紅停的位置、最遠的人站的位置都有誤差。
+            var random = new Random(1);
+            for (var trial = 0; trial < 500; trial++)
+            {
+                System.Numerics.Vector2 Shake(System.Numerics.Vector2 at, double radius)
+                {
+                    var angle = random.NextDouble() * Math.PI * 2;
+                    var distance = random.NextDouble() * radius;
+                    return at + new System.Numerics.Vector2((float)(Math.Cos(angle) * distance), (float)(Math.Sin(angle) * distance));
+                }
+                var boss = Shake(RedHotData.BossGoal, 1);
+                var farthest = Shake(RedHotData.Pocket, 0.4);
+                var steps = RedHotData.ChannelSteps.Select(step => RedHotData.Channel(boss, farthest, step)).ToArray();
+                for (var i = 0; i < steps.Length; i++)
+                {
+                    var spot = Shake(steps[i], 0.3);
+                    Assert.True(Scene(spot, 0.5f));
+                    Assert.False(RedHotData.OnCutbackFire(spot, boss, farthest), $"第 {i + 1} 步在火裡");
+                    Assert.False(OnFlame(spot));
+                    Assert.All(RedHotData.Inferno, ring => Assert.True(Gap(spot, ring) > RedHotData.InfernoRadius));
+                    // 每一步都離開前一個火圈。
+                    if (i > 0)
+                        Assert.True(Gap(steps[i], steps[i - 1]) > RedHotData.PyrotationRadius, $"第 {i + 1} 步沒有離開火圈");
+                }
+            }
+        }
+
+        [Fact]
+        public void The_tank_pulls_red_hot_to_the_planned_spot()
+        {
+            // 火紅停在離坦克 6.5 的地方：先停在散開位置旁，再被拉到外側。
+            var start = FlameFloaterData.Bait(3, 0);
+            System.Numerics.Vector2 Pull(System.Numerics.Vector2 boss, System.Numerics.Vector2 tank)
+            {
+                var gap = Gap(boss, tank);
+                return gap <= RedHotData.BossStop ? boss : boss + (tank - boss) * ((gap - RedHotData.BossStop) / gap);
+            }
+            var first = Pull(start, RedHotData.Inferno[0]);
+            var second = Pull(first, RedHotData.PullSpot);
+            Assert.True(Gap(second, RedHotData.BossGoal) < 1, $"停在 {second}");
+            // 坦克回到角落時不會再把火紅拉走。
+            Assert.True(Gap(second, RedHotData.Pocket) < RedHotData.BossStop - 0.5);
+        }
     }
 }
