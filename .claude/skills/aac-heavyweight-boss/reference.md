@@ -55,7 +55,7 @@ xivstrat 的戰術板連結（`plan.xivstrat.cn/#/plan/…`）把整張圖編在
 | `M9S/Presets/M9SPreset.cs` | 這一層的場地、規則、共用機制 | 否 |
 | `M9S/Presets/M9SFrontHalf.cs` | 串接：前半、後半、整場 | 否 |
 
-`M10S`、`M12S` 目錄目前只有技術試作（`PrototypeP0`），不是範本；但 `M10S/Presets/PrototypeP0.cs` 示範了兩個首領各自的仇恨、同時讀條、分開被攻擊與離場，做 M10S 時可以參考。
+`M10S`～`M12S` 用同樣的分法。隨機結果多了一個檔案：`M10SBranches`、`M11SBranches`、`DoorBranches`（門神）、`LordBranches`（本體），`Roll(Random)` 一次抽完，由最上層提供。兩隻首領的上下場與仇恨看 `M10S/Presets/M10SPreset.Bosses.cs`；分身、偽人、兩個世界與可搶的線看 `M12S/Presets/LordPreset.cs`。
 
 測試專案逐檔連結來源，只能用 `System`、`System.Numerics`；新的資料檔要加進 `Simulant.Tests/Simulant.Tests.csproj`。
 
@@ -66,6 +66,13 @@ xivstrat 的戰術板連結（`plan.xivstrat.cn/#/plan/…`）把整張圖編在
 | 時間 | 資料檔寫開怪後秒數，段落裡用 `T(秒數)` 換算成段落內秒數（在 `M9SSectionPreset`，綁 `M9SSchedule`，新首領要自己寫一份） |
 | 躲避 | `AddDodge(timeline, 名稱, 技能, 判定秒數, 讀條秒數, 位置)` 含讀條與判定；只要判定用 `Dodge` |
 | 分散、分攤 | `Spread`、`Stack(…, 最少人數, …, 是否回報沒進的人)` |
+| 演出加判定 | `Burst`（圓）、`BurstOn`（以某人為中心）、`Beam`、`Fan`，都傳回被打到的槽位，處罰由呼叫端用 `PunishStruck` 決定；有讀條的多個範圍用 `AddAreas`，腳下圈用 `AddPuddles` |
+| 對人的範圍 | `Protean`（每人一道，波及別人才罰）、`RequireShare`（人數不足陣亡）、`ByDistance`（由近到遠）、`SharedBuster`（雙坦分攤或開無敵） |
+| 全體攻擊 | `AddRaidwide`；機制沒做好的全體傷害用 `PunishAll` |
+| 繞路 | `MoveAround`（繞開危險圈）、`MoveVia`；擊退飛行途中用 `MarkAirborne` 暫停摔落判定 |
+| 地上的火 | `AddFire`、`ClearFires`、`WatchFires` |
+| 可以搶的線 | `來源.TetherTo(隊員, 編號).AllowPickup(TetherEnd.Target)`，鎖定時 `DisablePickup()`；隊友用 `FollowForMechanic` 走過去，見 `LordPreset.OpenLines` |
+| 每 0.1 秒檢查 | `Poll(間隔, 傳回是否繼續, 名稱)` |
 | 後果 | `Punish(錯誤, 受害者, 懲罰, 結果)`、`Kill(槽位集合, 機制名稱)` |
 | 移動實體 | `Teleport`；不要直接 `ActorSetPos` |
 | 收走實體 | `FadeAway(實體, 收走的動作)`；`actor.FadeAndDespawn(延遲)` |
@@ -78,9 +85,7 @@ xivstrat 的戰術板連結（`plan.xivstrat.cn/#/plan/…`）把整張圖編在
 槽位：0 MT、1 ST、2 H1、3 H2、4 D1、5 D2、6 D3、7 D4；偶數是 MT 組。
 座標 x 往東、y 往南；面向 0 南、π/2 東、π 北。
 
-`BossCast`、`RenewBat`、`BossDefeated` 的處理目前寫在 `M9SPreset`。第二個首領也需要時，搬到共用底層，不要複製。
-
-**雙首領（M10S）**：共用底層目前只有一個 `Boss`、一條 `BossCurve`，首領傷害也只認這一個來源。`FightAdd` 可以登記第二個目標，但讀條要能指定首領、勝利條件、兩隻的血量規則都還沒有，要先補底層，補完確認 M9S 的測試與行為不變。
+**雙首領（M10S）**：每隻首領各有一條血量曲線與仇恨，`EnmityOrder(boss)`、`AutoAttack(action, boss)`、`PlaceBoss(位置, 面向, boss)` 可以指定是哪一隻。
 
 ## 每隻首領要有的測試
 
@@ -102,6 +107,8 @@ nice -n 19 dotnet test Simulant.Tests/Simulant.Tests.csproj -c Release --filter 
 交付前要跑全部測試，不只這一層的。
 
 ## 首領傷害與輸出資料
+
+M10S 以後用 `tools/fflogs/gen_heavyweight_combat.py <類別名前綴> <fflogs_data 資料夾> <基準場次> <其他場次>...`；不吃首領身上減益的招式由 `CombatData.IgnoreBossDebuffs` 列出。下面是 M9S 的：
 
 ```
 python -I -X utf8 tools/fflogs/gen_m9s_combat.py <fflogs_data 資料夾> <基準場次> <其他場次>...
