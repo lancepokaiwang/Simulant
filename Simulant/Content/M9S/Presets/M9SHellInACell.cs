@@ -29,12 +29,14 @@ namespace Simulant.Content.M9S.Presets
         public override string Description => "四座塔各一人踩，踩到的人被關進籠子，要打倒自己的籠子才能出來。MT 組踩第一次，ST 組踩第二次，" +
             "從正北起順時針依序是坦克、補師、近戰、遠程。\n" +
             "沒踩塔的四個人處理兩次音波：聚集音波四人一起站在籠子之間最寬的空隙；擴散音波坦克站最寬的空隙，補師站順時針下一個空隙，兩名輸出站逆時針下一個空隙一起分攤。\n\n" +
-            "籠子固定在紀錄中的時間倒下。塔的方位每次旋轉 45 度的倍數、兩種音波的先後是隨機的（旋轉是推論）。" +
-            "漏踩一座塔只有全體傷害，和紀錄相同。跑出籠子給傷害降低是推論，沒有做拉回去的效果。\n\n" + SourceNote;
+            "籠子固定在紀錄中的時間倒下；勾選「依傷害輸出扣血」時，關著你的那一個要自己打倒。塔的方位每次旋轉 45 度的倍數、兩種音波的先後是隨機的（旋轉是推論）。" +
+            "漏踩一座塔是全體傷害加 15 秒的持續傷害，和紀錄相同。跑出籠子給傷害降低是推論，沒有做拉回去的效果。\n\n" + SourceNote;
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             new ComboBoxOption<M9SSonicOrder>(nameof(SonicOrder), "音波的順序", M9SSonicOrder.Any, new Map<M9SSonicOrder>
             {
                 [M9SSonicOrder.Any] = "隨機",
@@ -87,6 +89,10 @@ namespace Simulant.Content.M9S.Presets
                 AddPulse(timeline, T(pulse), gather);
         }
 
+        /// <summary>練習者的籠子要自己打倒。</summary>
+        private bool OwnCell => DamageActive && !IsDemo;
+        private double ForcedOpen => T(M9SSchedule.EndOf(Section)) - 0.2;
+
         private bool IsCaged(int slot) => _prisoner.Contains(slot);
 
         /// <summary>這一輪最晚倒下的籠子之後 0.1 秒。</summary>
@@ -114,7 +120,7 @@ namespace Simulant.Content.M9S.Presets
             {
                 missed = false;
                 PlaceBoss(Center, Math.PI);
-                Boss.Cast(new ActionDef(45973));
+                BossCast(new ActionDef(45973));
                 for (var order = 0; order < CellData.PerSet; order++)
                 {
                     casters[order] = Helper(CellData.Tower(places[order]));
@@ -145,13 +151,13 @@ namespace Simulant.Content.M9S.Presets
             {
                 if (!missed)
                     return;
-                // 紀錄中漏踩一座塔時全隊各受約 3.5 萬傷害，沒有人陣亡，也沒有附加狀態〔FF Logs〕。
-                Raidwide(45975);
+                // 紀錄中漏踩一座塔時全隊各受約 3.5 萬傷害並附加持續傷害，沒有人陣亡〔FF Logs〕。
+                TowerExplosion(45975);
             }, "塔沒人踩的爆炸");
 
             for (var i = 0; i < CellData.PerSet; i++)
                 AddCell(timeline, set, i, hit);
-            timeline.At(hit + CellData.CellAppear, () => Poll(0.1, () => KeepInside(set, last), "籠子邊界"), "開始檢查籠子邊界");
+            timeline.At(hit + CellData.CellAppear, () => Poll(0.1, () => KeepInside(set, OwnCell ? ForcedOpen : last), "籠子邊界"), "開始檢查籠子邊界");
         }
 
         private void Lock(int set, int order, int[] inside, CheckResult result)
@@ -193,10 +199,26 @@ namespace Simulant.Content.M9S.Presets
             }, "籠子出現");
             timeline.At(hit + CellData.CellTargetable, () =>
             {
-                if (_prisoner[index] >= 0)
-                    Cells[index].SetTargetable(true);
+                var slot = _prisoner[index];
+                if (slot < 0)
+                    return;
+                Cells[index].SetTargetable(true);
+                if (!OwnCell || slot != Self)
+                    return;
+                FightAdd("自己的籠子", Cells[index], null, M9SCombat.CellHp(slot), Open, practiceOnly: true);
+                Poll(0.5, () =>
+                {
+                    if (!IsFighting(Cells[index]))
+                        return false;
+                    if (IsAlive(slot))
+                        return true;
+                    // 被關的人陣亡，籠子跟著收掉〔自訂〕。
+                    AbandonFight(Cells[index]);
+                    Open();
+                    return false;
+                }, "籠子裡的人陣亡");
             }, "籠子可以選中");
-            for (var at = hit + CellData.LashFirst; at < down; at += CellData.LashInterval)
+            for (var at = hit + CellData.LashFirst; at < (OwnCell ? ForcedOpen : down); at += CellData.LashInterval)
                 timeline.At(at, () =>
                 {
                     var slot = _prisoner[index];
@@ -204,6 +226,22 @@ namespace Simulant.Content.M9S.Presets
                         Cells[index].Execute(lash, hits: new[] { Scene.Party[slot] });
                 }, "籠子的鞭打");
             timeline.At(down, () =>
+            {
+                if (!OwnCell || _prisoner[index] != Self)
+                    Open();
+            }, "籠子被打倒");
+            if (OwnCell)
+                timeline.At(ForcedOpen, () =>
+                {
+                    if (!IsFighting(Cells[index]))
+                        return;
+                    // 一直沒打倒的後果沒有資料，段落結束時放開〔自訂〕。
+                    Report(MechanicError.Rule("籠中地獄", new[] { Self }, "沒有打倒自己的籠子").WithAttribution(new[] { Self }));
+                    AbandonFight(Cells[index]);
+                    Open();
+                }, "放開沒打倒的籠子");
+
+            void Open()
             {
                 var slot = _prisoner[index];
                 if (slot < 0)
@@ -214,8 +252,8 @@ namespace Simulant.Content.M9S.Presets
                 Cells[index].TakeDamage(uint.MaxValue);
                 if (IsAlive(slot))
                     Scene.Party[slot].RemoveStatus((ushort)(LockedStatus + index), Boss);
-            }, "籠子被打倒");
-            timeline.At(down + 1.5, () => Teleport(Cells[index], Scene.Parked), "收走籠子");
+                Scheduler.ScheduleAfter(1.5, () => Teleport(Cells[index], Scene.Parked), "收走籠子");
+            }
         }
 
         private bool KeepInside(int set, double end)
@@ -240,7 +278,7 @@ namespace Simulant.Content.M9S.Presets
             var shared = _sharedFirst[set] == (round == 0);
             var cast = T(M9SSchedule.SonicCast[set][round]);
             var hit = cast + M9SSchedule.SonicDelay;
-            timeline.At(cast, () => Boss.Cast(new ActionDef(shared ? 45981u : 45980u)), shared ? "聚集音波讀條" : "擴散音波讀條");
+            timeline.At(cast, () => BossCast(new ActionDef(shared ? 45981u : 45980u)), shared ? "聚集音波讀條" : "擴散音波讀條");
             timeline.At(cast + 0.5, () =>
             {
                 for (var slot = 0; slot < 8; slot++)

@@ -49,6 +49,8 @@ namespace Simulant.Simulation.Runtime
 
             CombatLog?.Ability(Entity, action.Id, target?.Entity, origin, facing, animationLock, hitTargets, action.PacketCapacity(resolved.HasHitList));
             action.ApplyHitStatus(this, resolved.HitActors);
+            // 繁中服分支：首領傷害依這一招實際打到的人扣血。
+            Manager?.ActionResolved?.Invoke(this, action.Id, resolved.HitActors.Where(actor => actor?.IsActive == true).Distinct().ToArray());
             return resolved;
         }
     }

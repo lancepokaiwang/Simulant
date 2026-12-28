@@ -22,11 +22,13 @@ namespace Simulant.Content.M9S.Presets
         public override string Name => "3 棺材機、電鋸、半月斬";
         public override string Description => "淒厲尖嘯後東西兩側消失。棺材機從北邊前進三次，場地一次比一次短；每次前進後同時躲電鋸和半月斬，" +
             "電鋸先打兩條、3 秒後打另外兩條，半月斬也是先後打兩邊。最後再一次沒有電鋸的半月斬。\n\n" +
-            "棺材機固定在紀錄中的時間（開怪後 115.7 秒）倒下，還沒有依輸出計算，也沒有做「來不及打倒就全滅」。\n\n" + SourceNote;
+            "沒有勾選「依傷害輸出扣血」時，棺材機固定在紀錄中的時間（開怪後 115.7 秒）倒下。勾選時要打完才會倒：來不及時最後一次半月斬也有電鋸，再拖就把全員推出場地。\n\n" + SourceNote;
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             new CheckBoxOption(nameof(Large), "大範圍半月斬", false, "首領的滿足到 8 層以上時，半月斬會多蓋過中線 4 公尺。只影響單項練習。")
         };
 
@@ -35,7 +37,7 @@ namespace Simulant.Content.M9S.Presets
         protected override bool NeedsCoffin => true;
 
         private readonly bool[] _leftFirst = new bool[4];
-        private readonly int[][] _saws = new int[CoffinData.Rounds][];
+        private readonly int[][] _saws = new int[CoffinData.Rounds + 1][];
 
         protected override void PrepareExercise()
         {
@@ -60,21 +62,16 @@ namespace Simulant.Content.M9S.Presets
             {
                 Coffinmaker.SetTargetable(true);
                 Scene.SetCombatTarget(Coffinmaker);
+                if (DamageActive)
+                    FightAdd("棺材機", Coffinmaker, M9SCombatData.Coffinmaker, M9SCombatData.Coffinmaker.MaxHp, CoffinDowned, M9SCombat.CoffinFloor);
             }, "棺材機可以選中");
-            timeline.At(T(M9SSchedule.CoffinDown), () =>
-            {
-                Coffinmaker.SetTargetable(false);
-                Coffinmaker.TakeDamage(uint.MaxValue);
-                Boss.SetTargetable(true);
-                // 電鋸跟著棺材機一起收掉；收掉的時間是〔推論〕。
-                for (uint lane = 0; lane < 4; lane++)
-                    PlaySaw(lane, CoffinData.SawOffAfterLastRound);
-                Scene.SetCombatTarget(Boss);
-            }, "棺材機被打倒");
-            timeline.At(T(M9SSchedule.CoffinDown) + 3, () => Teleport(Coffinmaker, Scene.Parked), "收走棺材機");
+            if (DamageActive)
+                AddLateCoffin(timeline);
+            else
+                timeline.At(T(M9SSchedule.CoffinDown), CoffinDowned, "棺材機被打倒");
 
             var last = CoffinData.BossSpots[2];
-            AddHalfMoon(timeline, T(M9SSchedule.HalfMoon[3]), last.Position, last.Heading, _leftFirst[3], null);
+            AddHalfMoon(timeline, T(M9SSchedule.HalfMoon[3]), last.Position, last.Heading, _leftFirst[3], DamageActive ? _saws[CoffinData.Rounds] : null);
 
             // 首領站在場外的 y=121.8，隊友留在場內等到首領回中央。
             timeline.At(T(M9SSchedule.HalfMoon[3]) + M9SSchedule.HalfMoonSecond + 0.2, () => MoveAll(
@@ -89,6 +86,77 @@ namespace Simulant.Content.M9S.Presets
             }, "首領落在中央");
 
             AddScreech(timeline, T(M9SSchedule.Screech2), T(M9SSchedule.Screech2Hit), narrow: false);
+        }
+
+        private readonly List<SimActor> _lateSaws = new List<SimActor>();
+
+        private void CoffinDowned()
+        {
+            Coffinmaker.StopCasting();
+            Coffinmaker.SetTargetable(false);
+            Coffinmaker.TakeDamage(uint.MaxValue);
+            Boss.SetTargetable(true);
+            // 棺材機一倒，讀條中的電鋸就取消〔FF Logs〕；場地效果跟著收掉的時間是〔推論〕。
+            foreach (var saw in _lateSaws)
+                saw.StopCasting();
+            _lateSaws.Clear();
+            for (uint lane = 0; lane < 4; lane++)
+                PlaySaw(lane, CoffinData.SawOffAfterLastRound);
+            Scene.SetCombatTarget(Boss);
+            Scheduler.ScheduleAfter(3, () => Teleport(Coffinmaker, Scene.Parked), "收走棺材機");
+        }
+
+        /// <summary>棺材機還沒倒：最後一次半月斬照樣有電鋸〔FF Logs〕，再沒打倒就把全員推出場地〔cactbot〕。</summary>
+        private void AddLateCoffin(SimTimeline timeline)
+        {
+            const int round = CoffinData.Rounds - 1;
+            var cast = T(M9SSchedule.HalfMoon[CoffinData.Rounds]);
+            var saw = Define(CoffinData.SawAction[round], ActionArea.Rectangle(CoffinData.SawLength[round], CoffinData.LaneWidth));
+            timeline.At(cast, () =>
+            {
+                if (IsFighting(Coffinmaker))
+                    Coffinmaker.Cast(new ActionDef(46854));
+            }, "棺材機還沒倒，電鋸讀條");
+            Add(_saws[CoffinData.Rounds], cast + M9SSchedule.HalfMoonFirst);
+            Add(CoffinData.OtherSaws(_saws[CoffinData.Rounds]), cast + 8.0);
+
+            timeline.At(T(M9SCombat.CoffinPush), () =>
+            {
+                if (IsFighting(Coffinmaker))
+                    Coffinmaker.Cast(new ActionDef(46853));
+            }, "棺材機還沒倒，最後一次前進");
+            timeline.At(T(M9SCombat.CoffinPushHit), () =>
+            {
+                if (!IsFighting(Coffinmaker))
+                    return;
+                AbandonFight(Coffinmaker);
+                Kill(AliveSlots.ToArray(), "棺材機沒有打倒，被推出場地");
+            }, "棺材機把全員推出場地");
+
+            void Add(int[] lanes, double at)
+            {
+                foreach (var lane in lanes)
+                {
+                    var origin = new Vector2(CoffinData.LaneX[lane], CoffinData.SawOriginY(round));
+                    SimActor caster = null;
+                    timeline.At(at - 4.98, () =>
+                    {
+                        if (!IsFighting(Coffinmaker))
+                            return;
+                        PlaySaw((uint)lane, CoffinData.SawPush[round]);
+                        caster = Helper(origin);
+                        caster.BeginCast(saw, heading: 0);
+                        _lateSaws.Add(caster);
+                    }, "電鋸往前推");
+                    timeline.At(at, () =>
+                    {
+                        if (caster == null || !IsFighting(Coffinmaker))
+                            return;
+                        _lateSaws.Remove(caster);
+                        Scene.Run(Dodge("電鋸", saw, origin, 0, caster));
+                    }, "電鋸判定");
+                }
+            }
         }
 
         private void PlaySaw(uint lane, (ushort Play, ushort Save) effect)

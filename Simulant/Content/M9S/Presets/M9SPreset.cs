@@ -31,6 +31,35 @@ namespace Simulant.Content.M9S.Presets
         protected static readonly Vector2 Center = M9SArena.Center;
         private M9SPreset Top => (M9SPreset)Root;
 
+        // ── 依輸出扣血與首領傷害 ──
+        protected sealed override CombatData Combat => M9SCombat.Data;
+        protected sealed override DamageCurve BossCurve => M9SCombatData.Boss;
+        protected sealed override IReadOnlyDictionary<ushort, uint> DamageOverTime => M9SCombat.DamageOverTime;
+
+        protected sealed override void BossDefeated()
+        {
+            _host.LogSim("首領被擊倒。");
+            Boss.StopCasting();
+            Boss.SetTargetable(false);
+            Boss.TakeDamage(uint.MaxValue);
+            Complete();
+        }
+
+        /// <summary>首領讀條。首領倒下後、清場前的幾秒不再出招。</summary>
+        protected void BossCast(ActionDef action)
+        {
+            if (!Finished)
+                Boss.Cast(action);
+        }
+
+        /// <summary>沒有踩塔造成的全體傷害與持續傷害。</summary>
+        protected void TowerExplosion(uint action)
+        {
+            Raidwide(action);
+            foreach (var slot in AliveSlots)
+                Scene.Party[slot].SetStatus(M9SCombat.Burn, M9SCombat.BurnSeconds, 0, Boss);
+        }
+
         // ── 蝙蝠與棺材機：由最上層生成一次，各段共用 ──
         protected virtual bool NeedsBats => false;
         protected virtual bool NeedsCoffin => false;
@@ -131,6 +160,8 @@ namespace Simulant.Content.M9S.Presets
 
         protected void Say(uint row, bool commentator)
         {
+            if (Finished)
+                return;
             _host.LogSim($"臺詞 {row}（{(commentator ? "解說員" : "首領")}）");
             if (commentator)
                 ShowDialogue(row, Commentator);
@@ -176,7 +207,7 @@ namespace Simulant.Content.M9S.Presets
             {
                 large = LargeAttacks;
                 action = Define(large ? 45952u : 45951u, ActionArea.Circle(large ? 15 : 6));
-                Boss.Cast(new ActionDef(45914));
+                BossCast(new ActionDef(45914));
                 targets = EnmityOrder().Take(2).ToArray();
                 for (var i = 0; i < targets.Length; i++)
                 {
@@ -219,7 +250,7 @@ namespace Simulant.Content.M9S.Presets
             var target = -1;
             timeline.At(cast, () =>
             {
-                Boss.Cast(new ActionDef(45917));
+                BossCast(new ActionDef(45917));
                 var alive = AliveSlots.ToArray();
                 if (alive.Length == 0)
                     return;
@@ -248,7 +279,7 @@ namespace Simulant.Content.M9S.Presets
         {
             timeline.At(cast, () =>
             {
-                Boss.Cast(new ActionDef(45875));
+                BossCast(new ActionDef(45875));
                 if (!narrow)
                     return;
                 MarkArenaChanged();
@@ -268,7 +299,7 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(cast, () =>
             {
                 PlaceBoss(Center, Math.PI);
-                Boss.Cast(new ActionDef(45886));
+                BossCast(new ActionDef(45886));
                 MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1, cast + 4), hit);
             }, "群體殺戮讀條");
             timeline.At(hit, () => Raidwide(45933), "群體殺戮");
@@ -283,7 +314,7 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(cast, () =>
             {
                 large = LargeAttacks;
-                Boss.Cast(new ActionDef(large ? 45889u : 45888u));
+                BossCast(new ActionDef(large ? 45889u : 45888u));
                 MoveAll(_ => Spot(new Vector2(100, 104), 0.8f), (cast + 1.5, cast + 4.5), pulse + 0.3);
             }, "終曲讀條");
             timeline.At(hit, () =>
@@ -299,7 +330,7 @@ namespace Simulant.Content.M9S.Presets
         {
             timeline.At(cast, () =>
             {
-                Boss.Cast(new ActionDef(45892));
+                BossCast(new ActionDef(45892));
                 MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1, cast + 4), hit);
             }, "貪渴讀條");
             timeline.At(hit, () =>
@@ -319,7 +350,7 @@ namespace Simulant.Content.M9S.Presets
             var casters = new SimActor[DeathmatchData.Cones];
             timeline.At(cast, () =>
             {
-                Boss.Cast(new ActionDef(45988));
+                BossCast(new ActionDef(45988));
                 for (var cone = 0; cone < casters.Length; cone++)
                 {
                     casters[cone] = Helper(Center, Heading(0, cone));
@@ -398,7 +429,7 @@ namespace Simulant.Content.M9S.Presets
                 PlaceBoss(boss, heading);
                 var large = LargeAttacks;
                 _host.LogSim($"半月斬：先打首領{(leftFirst ? "左" : "右")}側{(large ? "，大範圍" : string.Empty)}。");
-                Boss.Cast(new ActionDef(CoffinData.CleaveCast(leftFirst, large)));
+                BossCast(new ActionDef(CoffinData.CleaveCast(leftFirst, large)));
                 Cut(true);
                 Cut(false);
 

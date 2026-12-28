@@ -25,6 +25,8 @@ namespace Simulant.Content.M9S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             new CheckBoxOption(nameof(Large), "大範圍硬核", false, "首領的滿足到 8 層以上時，硬核的半徑從 6 公尺變成 15 公尺。只影響單項練習。")
         };
 
@@ -33,7 +35,7 @@ namespace Simulant.Content.M9S.Presets
 
         protected override void Build(SimTimeline timeline)
         {
-            timeline.At(T(M9SSchedule.KillerVoice), () => Boss.Cast(new ActionDef(45956)), "殺手之聲讀條");
+            timeline.At(T(M9SSchedule.KillerVoice), () => BossCast(new ActionDef(45956)), "殺手之聲讀條");
             AddHardcore(timeline, T(M9SSchedule.Hardcore1), T(M9SSchedule.Hardcore1Hit));
             timeline.At(T(M9SSchedule.Hardcore1Hit) + 0.4, () => MoveAll(slot => Spot(NeutralSpots[slot], 1),
                 (T(M9SSchedule.Hardcore1Hit) + 1.5, T(M9SSchedule.Hardcore1Hit) + 3.5), T(M9SSchedule.Hardcore1Hit) + 4), "硬核後回到首領旁");

@@ -23,10 +23,11 @@ namespace Simulant.Content.M9S.Presets
         public override string Name => "8 坦克塔、連枷、鐵釘、小電鋸";
         public override string Description => "淒厲尖嘯後場地變窄，四把電鋸沿固定路線來回。共三波，每波兩座坦克塔加一個鐵釘的落點：MT 踩北塔、ST 踩南塔，其他人躲開。" +
             "塔落下後出現連枷，鐵釘周圍的漏電範圍會越來越大，要先打倒。\n\n" +
-            "連枷與鐵釘固定在紀錄中的時間倒下，還沒有依輸出計算。位置從三場紀錄的組合中隨機，再隨機轉 180 度（旋轉是推論）。" +
-            "碰到電鋸會切傷，站進漏電範圍會感電，兩者都是持續傷害；切傷還在又碰到電鋸、或在漏電裡累積待 9 秒會陣亡（自訂）。塔沒人踩就全滅是推論。\n\n" + SourceNote;
+            "塔沒人踩時不會出現連枷，全隊受到傷害並附加 15 秒的持續傷害。連枷讀條 16 秒，沒打倒會爆炸，全隊受到傷害並附加傷害降低。" +
+            "沒有勾選「依傷害輸出扣血」時，連枷與鐵釘固定在紀錄中的時間倒下。位置從三場紀錄的組合中隨機，再隨機轉 180 度（旋轉是推論）。" +
+            "碰到電鋸會切傷，站進漏電範圍會感電，兩者都是持續傷害；切傷還在又碰到電鋸會陣亡；沒有勾選「首領攻擊傷害」時，在漏電裡累積待 9 秒也會陣亡（自訂）。\n\n" + SourceNote;
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
         protected override bool NeedsFlails => true;
 
@@ -60,7 +61,7 @@ namespace Simulant.Content.M9S.Presets
             for (var i = 0; i < FlailData.Waves; i++)
                 AddWave(timeline, i);
             foreach (var at in M9SSchedule.KillerVoices)
-                timeline.At(T(at), () => Boss.Cast(new ActionDef(45956)), "殺手之聲讀條");
+                timeline.At(T(at), () => BossCast(new ActionDef(45956)), "殺手之聲讀條");
 
             AddScreech(timeline, T(M9SSchedule.Screech4), T(M9SSchedule.Screech4Hit), narrow: false);
             timeline.At(T(M9SSchedule.BossToCenter3), () =>
@@ -183,10 +184,10 @@ namespace Simulant.Content.M9S.Presets
             }, "坦克塔讀條");
             AddDodge(timeline, "鐵釘落下", Define(46857, ActionArea.Circle(3)), hit, hit - cast, () => wave.Doornail);
 
-            var empty = false;
+            var stepped = new bool[2];
             timeline.At(hit, () =>
             {
-                empty = false;
+                stepped[0] = stepped[1] = true;
                 Scene.Run(new[] { 0, 1 }.Select(side => new AreaCheck("坦克塔", tower, wave.Tower(side))
                 {
                     MinPlayers = 1,
@@ -194,14 +195,14 @@ namespace Simulant.Content.M9S.Presets
                     Visual = result => casters[side].Execute(tower, result: result),
                     Succeeded = result =>
                     {
-                        // 規則 3：非坦克踩坦克塔直接死亡。
+                        // 規則 3 的例外：這座塔非坦克在滿血時踩得住〔攻略：Thaliak〕，只提示；有沒有事由「首領攻擊傷害」計算。
                         var wrong = Slots(result).Where(slot => slot > 1).ToArray();
                         if (wrong.Length > 0)
-                            Punish(MechanicError.Fixed("坦克塔", Array.Empty<int>(), wrong, "只有坦克能踩").WithAttribution(wrong), wrong, HitPenalty.Death, result);
+                            Report(MechanicError.Fixed("坦克塔", Array.Empty<int>(), wrong, "應該由坦克踩").WithAttribution(wrong), result);
                     },
                     Failed = result =>
                     {
-                        empty = true;
+                        stepped[side] = false;
                         Report(MechanicError.Fixed("坦克塔", new[] { side }, Array.Empty<int>(), $"{(side == 0 ? "北" : "南")}塔沒有人踩").WithAttribution(new[] { side }), result);
                     }
                 }).ToArray());
@@ -210,28 +211,43 @@ namespace Simulant.Content.M9S.Presets
             {
                 for (var side = 0; side < 2; side++)
                 {
+                    if (!stepped[side])
+                    {
+                        // 有人踩才會出現連枷；沒人踩是全體傷害加持續傷害〔攻略：Consolegameswiki、Eorzean Tavern〕。
+                        Scene.PlayMapEffect(FlailPlace(side), 0x8, 0x4);
+                        TowerExplosion(45964);
+                        continue;
+                    }
                     Scene.PlayMapEffect(FlailPlace(side), 0x2, 0x1);
                     Place(FlailActors[side], Scene.FlailHp, wave.Tower(side));
                 }
                 Scene.PlayMapEffect(nailPlace, 0x2, 0x1);
                 Place(Doornail, Scene.DoornailHp, wave.Doornail);
-                if (!empty)
-                    return;
-                Raidwide(45964);
-                Kill(AliveSlots.ToArray(), "坦克塔沒有人踩");
             }, "連枷與鐵釘出現");
             timeline.At(hit + FlailData.FlailTargetable + 0.5, () =>
             {
-                foreach (var flail in FlailActors)
+                for (var i = 0; i < 2; i++)
                 {
-                    flail.SetTargetable(true);
-                    flail.BeginCast(new ActionDef(45965));
+                    var side = i;
+                    var curve = M9SCombat.Flail(index, side);
+                    if (!stepped[side])
+                    {
+                        if (DamageActive)
+                            FightSkip(curve);
+                        continue;
+                    }
+                    FlailActors[side].SetTargetable(true);
+                    FlailActors[side].BeginCast(new ActionDef(45965));
+                    if (DamageActive)
+                        FightAdd(side == 0 ? "北邊的連枷" : "南邊的連枷", FlailActors[side], curve, Scene.FlailHp, () => Down(FlailActors[side], FlailPlace(side)));
                 }
             }, "連枷可以選中，開始讀條");
 
             timeline.At(hit + FlailData.DoornailTargetable, () =>
             {
                 Doornail.SetTargetable(true);
+                if (DamageActive)
+                    FightAdd("鐵釘", Doornail, M9SCombatData.Doornails[index], Scene.DoornailHp, NailDowned);
                 Scene.SetCombatTarget(Doornail);
                 Scene.PlayMapEffect(nailPlace, 0x20, 0x10);
                 SpawnLeak(wave.Doornail);
@@ -243,13 +259,49 @@ namespace Simulant.Content.M9S.Presets
                     Scene.PlayEObjAnimation(_leak, 0x10, 0x20); // 〔BossMod〕EObjAnim 0x00100020，高位是第一個參數。
             }, "漏電範圍開始變大");
 
-            timeline.At(T(FlailData.DoornailDown[index]), () =>
+            if (!DamageActive)
+            {
+                timeline.At(T(FlailData.DoornailDown[index]), NailDowned, "鐵釘被打倒");
+                timeline.At(T(FlailData.NorthDown[index]), () => FlailDowned(0), "北邊的連枷被打倒");
+                timeline.At(T(FlailData.SouthDown[index]), () => FlailDowned(1), "南邊的連枷被打倒");
+                return;
+            }
+            timeline.At(hit + FlailData.FlailTargetable + 0.5 + M9SCombat.FlailCast, () =>
+            {
+                for (var side = 0; side < 2; side++)
+                {
+                    if (!stepped[side] || !IsFighting(FlailActors[side]))
+                        continue;
+                    // 讀完還沒倒：全體傷害加傷害降低〔攻略：Consolegameswiki、Eorzean Tavern〕。
+                    Report(MechanicError.Rule("連枷", Array.Empty<int>(), $"{(side == 0 ? "北" : "南")}邊的連枷沒有在讀條結束前打倒"));
+                    FlailActors[side].Execute(new ActionDef(45965), hits: AliveParty);
+                    foreach (var slot in AliveSlots.ToArray())
+                        Scene.Party[slot].SetStatus(DamageDownStatus, DamageDownSeconds, 0, Boss);
+                    AbandonFight(FlailActors[side]);
+                    FlailDowned(side);
+                }
+            }, "連枷讀條結束");
+            // 鐵釘一直沒倒時，漏電最多留到下一波塔落下〔簡化〕：同一個實體要給下一波用。
+            timeline.At(index + 1 < FlailData.Waves ? T(M9SSchedule.TowerHit[index + 1]) - 0.1 : T(M9SSchedule.Screech4Hit), () =>
+            {
+                if (!IsFighting(Doornail))
+                    return;
+                Report(MechanicError.Rule("鐵釘", Array.Empty<int>(), "鐵釘沒有打倒"));
+                AbandonFight(Doornail);
+                NailDowned();
+            }, "收走沒打倒的鐵釘");
+
+            void FlailDowned(int side)
+            {
+                if (stepped[side])
+                    Down(FlailActors[side], FlailPlace(side));
+            }
+
+            void NailDowned()
             {
                 Down(Doornail, nailPlace);
                 RemoveLeak();
-            }, "鐵釘被打倒");
-            timeline.At(T(FlailData.NorthDown[index]), () => Down(FlailActors[0], FlailPlace(0)), "北邊的連枷被打倒");
-            timeline.At(T(FlailData.SouthDown[index]), () => Down(FlailActors[1], FlailPlace(1)), "南邊的連枷被打倒");
+            }
         }
 
         private static void Place(SimActor actor, uint hp, Vector2 position)
@@ -261,6 +313,7 @@ namespace Simulant.Content.M9S.Presets
 
         private void Down(SimActor actor, uint place)
         {
+            actor.StopCasting();
             actor.SetTargetable(false);
             actor.TakeDamage(uint.MaxValue);
             Scene.PlayMapEffect(place, 0x8, 0x4);
@@ -271,11 +324,13 @@ namespace Simulant.Content.M9S.Presets
         private bool Leak(int wave)
         {
             var time = Now + M9SSchedule.StartOf(Section);
-            var active = time < FlailData.DoornailDown[wave];
+            var logged = time < FlailData.DoornailDown[wave];
+            var active = DamageActive ? IsFighting(Doornail) : logged;
             var radius = FlailData.LeakRadius(wave, time);
             foreach (var slot in AliveSlots.ToArray())
             {
-                var inside = active && Vector2.Distance(Scene.Party[slot].JudgementPosition, _waves[wave].Doornail) < radius;
+                // 隊友的走位是照紀錄的倒下時間算的，鐵釘比那時晚倒的部分不罰隊友〔簡化〕。
+                var inside = active && (logged || slot == Self && !IsDemo) && Vector2.Distance(Scene.Party[slot].JudgementPosition, _waves[wave].Doornail) < radius;
                 if (inside && !_inLeak[slot])
                 {
                     Scene.Party[slot].RemoveStatus(AfterLeakStatus, Boss);
@@ -288,7 +343,7 @@ namespace Simulant.Content.M9S.Presets
                     Scene.Party[slot].SetStatus(AfterLeakStatus, AfterLeakSeconds, 0, Boss);
                 }
                 _inLeak[slot] = inside;
-                if (inside && (_leakSeconds[slot] += LeakInterval) >= DeadlyLeakSeconds)
+                if (inside && !IncomingActive && (_leakSeconds[slot] += LeakInterval) >= DeadlyLeakSeconds)
                     Kill(new[] { slot }, "鐵釘漏電");
             }
             return active;

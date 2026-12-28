@@ -30,7 +30,7 @@ namespace Simulant.Content.HeavyweightShared
     /// 繁中服分支：阿卡狄亞登天鬥祭場零式各層共用的底層。負責開場流程、段落串接、重播跳轉、走位、失誤處罰與場地邊緣。
     /// 各層只要提供首領、場地形狀與機制。做法比照 NecronPreset 與 U7aPreset，差別是沒有依賴特定副本的內容。
     /// </summary>
-    internal abstract class HeavyweightPreset<TScene> : SimPresetBase<TScene> where TScene : SimScene
+    internal abstract partial class HeavyweightPreset<TScene> : SimPresetBase<TScene> where TScene : SimScene
     {
         // 零點由 BeginTimeline 與 EmbedInto 設定，走位一律以它計時。小隊由 PrepareParty 非同步生成。
         private protected override bool ClockFollowsSubTimeline => false;
@@ -61,6 +61,8 @@ namespace Simulant.Content.HeavyweightShared
         private int _nextHelper;
         private bool _wipeScheduled;
         private bool _finished;
+        /// <summary>本輪已經結束，只剩清場前的幾秒，之後的機制不再判定。</summary>
+        protected bool Finished => Root._finished;
         private bool _arenaChanged;
 
         protected virtual double OpeningLeadIn => 4;
@@ -140,6 +142,7 @@ namespace Simulant.Content.HeavyweightShared
             // 起點是流程的第一段時 seekCut 為 0，一樣要補上該段開始時的場地。
             if (IsReplaySeek && Simulant.SimReplay.ReplayPlayback.Current.StartSegment != null)
                 PrepareReplaySeek(Simulant.SimReplay.ReplayPlayback.Current.StartSegment);
+            StartCombat(seekCut);
             var timeline = BuildExercise();
             EnterCombatUnlessCountingDown();
             PlayFromOrigin(FilterForReplaySeek(timeline, seekCut));
@@ -149,6 +152,8 @@ namespace Simulant.Content.HeavyweightShared
         {
             if (Embedded)
                 return;
+            if (!_finished)
+                ReportDamage();
             _finished = true;
             base.Complete();
         }
@@ -199,9 +204,15 @@ namespace Simulant.Content.HeavyweightShared
 
         protected void AutoAttack(uint action)
         {
+            if (Finished)
+                return;
             var order = EnmityOrder();
-            if (order.Length > 0)
-                Boss.ExecuteActionEffect(action, Scene.Party[order[0]], null, null, 1, 0.1f);
+            if (order.Length == 0)
+                return;
+            var target = Scene.Party[order[0]];
+            Boss.ExecuteActionEffect(action, target, null, null, 1, 0.1f);
+            // 普攻走的是另一條出招路徑，不會觸發 ActionResolved。
+            Root.OnActionResolved(Boss, action, new[] { target });
         }
 
         /// <summary>把首領固定在指定位置與面向，不再跟著仇恨轉向。</summary>
@@ -323,6 +334,8 @@ namespace Simulant.Content.HeavyweightShared
         internal new void Report(MechanicError error, CheckResult result = null)
         {
             var root = Root;
+            if (root._finished)
+                return;
             var message = FormattableString.Invariant($"[{Name}] {root.Now:0.000} 秒：") + root.RecordMistake(error);
             _host.LogWarning(message);
             GameChat.SendEcho(message, playSound: true);
@@ -335,6 +348,8 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>提示失誤並處罰被打到的人。</summary>
         protected void Punish(MechanicError error, IReadOnlyCollection<int> victims, HitPenalty penalty, CheckResult result = null)
         {
+            if (Finished)
+                return;
             Report(error, result);
             if (penalty == HitPenalty.Death)
             {
@@ -369,7 +384,7 @@ namespace Simulant.Content.HeavyweightShared
         protected void Kill(IEnumerable<int> slots, string mechanic)
         {
             var targets = slots.Where(IsAlive).Distinct().ToArray();
-            if (targets.Length == 0)
+            if (targets.Length == 0 || Finished)
                 return;
             if (!DeathOnFailure)
                 throw new SimMechanicFailedException(mechanic, "有人受到致命傷害。", alreadyReported: true);
@@ -386,6 +401,7 @@ namespace Simulant.Content.HeavyweightShared
             if (Root._wipeScheduled || AliveSlots.Any())
                 return;
             Root._wipeScheduled = true;
+            Root.ReportDamage();
             Scheduler.ScheduleAfter(1.5, () => throw new SimMechanicFailedException("全滅", "全員陣亡。"), "全員陣亡，結束模擬");
         }
     }

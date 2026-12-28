@@ -93,5 +93,20 @@ namespace Simulant.Content.M9S.Data
         /// 另一隻永遠在正對面，兩種位置都同時躲得過它。
         /// </summary>
         internal static Vector2 BurstSpot(double batBearing, bool donut) => CellData.At(batBearing, donut ? BatDistance - 2.5 : BatDistance - 8.2);
+
+        /// <summary>
+        /// 每個人連到哪一隻蝙蝠：從最近的一對開始配，每隻最多四個人。陣亡的人（沒有位置）是 -1。
+        /// </summary>
+        internal static int[] AssignBats(Vector2?[] party, Vector2[] bats)
+        {
+            var result = Enumerable.Repeat(-1, party.Length).ToArray();
+            var pairs = Enumerable.Range(0, party.Length).Where(slot => party[slot] != null)
+                .SelectMany(slot => Enumerable.Range(0, bats.Length).Select(bat => (Slot: slot, Bat: bat, Distance: Vector2.Distance(party[slot].Value, bats[bat]))))
+                .OrderBy(pair => pair.Distance);
+            foreach (var pair in pairs)
+                if (result[pair.Slot] < 0 && result.Count(bat => bat == pair.Bat) < party.Length / bats.Length)
+                    result[pair.Slot] = pair.Bat;
+            return result;
+        }
     }
 }

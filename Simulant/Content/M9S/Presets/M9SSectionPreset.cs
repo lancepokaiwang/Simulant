@@ -10,6 +10,8 @@ namespace Simulant.Content.M9S.Presets
         /// <summary>把開怪後的秒數換成這一段的秒數。</summary>
         protected double T(double battleTime) => battleTime - M9SSchedule.StartOf(Section);
 
+        protected sealed override double CombatStart => M9SSchedule.StartOf(Section);
+
         /// <summary>從這一段開始時的場地；前面的段落都沒有執行，要直接擺好。</summary>
         internal virtual M9SArenaShape StartShape => M9SSchedule.ShapeAt(Section);
         internal virtual int StartSatiety => M9SSchedule.SatietyAt(Section);

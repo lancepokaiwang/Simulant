@@ -24,9 +24,9 @@ namespace Simulant.Content.M9S.Presets
         public override string Description => "兩座塔各四個人踩，MT 組北或西、ST 組南或東，踩完和塔上的蝙蝠連線，離蝙蝠超過 10 公尺會爆炸。" +
             "蝙蝠繞半圈到對面，這段時間首領連續五下血腥抓撓，每下的扇形轉 22.5 度，要在空隙間換位並跟上蝙蝠。\n" +
             "最後兩隻蝙蝠一隻放圓形、一隻放月環：自己的蝙蝠放圓形就站中央偏自己這一側，放月環就貼到蝙蝠身上。整套做兩次。\n\n" +
-            "蝙蝠每次繞的方向、哪一隻放圓形是隨機的。蝙蝠的速度由紀錄中的隊員位置反推。踩塔人數不對就全滅也是推論。\n\n" + SourceNote;
+            "蝙蝠每次繞的方向、哪一隻放圓形是隨機的。蝙蝠的速度由紀錄中的隊員位置反推。踩完塔後每隻蝙蝠連最近的四個人，站錯塔的人會連到對面的蝙蝠而立刻爆炸。\n\n" + SourceNote;
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
         protected override bool NeedsBats => true;
 
@@ -60,6 +60,9 @@ namespace Simulant.Content.M9S.Presets
                 _batOf[slot] = -1;
         }
 
+        /// <summary>跟著哪一隻蝙蝠走：連線之後跟連到的那一隻。</summary>
+        private int GroupOf(int slot) => _batOf[slot] >= 0 ? _batOf[slot] : slot % 2;
+
         private double StartBearing(int set, int group) => (_firstBearing + (set + group) * 180) % 360;
 
         /// <summary>蝙蝠這一刻的位置，time 是這一段的秒數。</summary>
@@ -76,7 +79,7 @@ namespace Simulant.Content.M9S.Presets
             {
                 var set = i;
                 var cast = T(M9SSchedule.Scratch[set]);
-                AddScratch(timeline, cast, _shifted[set], (slot, index) => CellData.At(_paths[set][slot % 2][index], DeathmatchData.StandDistance));
+                AddScratch(timeline, cast, _shifted[set], (slot, index) => CellData.At(_paths[set][GroupOf(slot)][index], DeathmatchData.StandDistance));
                 timeline.At(cast + DeathmatchData.BatDepart, () => Poll(0.2, () => FlyBats(cast), "蝙蝠繞場"), "蝙蝠出發");
                 AddBurst(timeline, set);
             }
@@ -88,12 +91,10 @@ namespace Simulant.Content.M9S.Presets
             var hit = T(M9SSchedule.DeathmatchHit);
             var tower = Define(45985, ActionArea.Circle(DeathmatchData.TowerRadius));
             var casters = new SimActor[2];
-            var failed = false;
             timeline.At(cast, () =>
             {
-                failed = false;
                 PlaceBoss(Center, Math.PI);
-                Boss.Cast(new ActionDef(45984));
+                BossCast(new ActionDef(45984));
                 for (var group = 0; group < 2; group++)
                 {
                     casters[group] = Helper(BatPosition(group, cast));
@@ -103,31 +104,28 @@ namespace Simulant.Content.M9S.Presets
             }, "不死者死鬥讀條");
             timeline.At(hit, () => Scene.Run(new[] { 0, 1 }.Select(group => new AreaCheck("不死者死鬥的塔", tower, BatPosition(group, cast))
             {
-                RequiredPlayers = 4,
+                MinPlayers = 1,
                 FailureSeverity = MechanicFailureSeverity.Warning,
                 Visual = result => casters[group].Execute(tower, result: result),
+                Succeeded = result =>
+                {
+                    var absent = AliveSlots.Where(slot => slot % 2 == group).Except(Slots(result)).ToArray();
+                    if (absent.Length > 0)
+                        Report(MechanicError.Fixed("不死者死鬥的塔", AliveSlots.Where(slot => slot % 2 == group).ToArray(), Slots(result), "有人沒踩自己那一組的塔")
+                            .WithAttribution(absent), result);
+                },
                 Failed = result =>
                 {
-                    failed = true;
-                    var owners = Enumerable.Range(0, 8).Where(slot => slot % 2 == group).ToArray();
-                    Report(MechanicError.Fixed("不死者死鬥的塔", owners, Slots(result), "每座塔要剛好四個人")
-                        .WithAttribution(owners.Except(Slots(result)).Concat(Slots(result).Except(owners)).ToArray()), result);
-                },
-                Resolved = result =>
-                {
-                    foreach (var slot in Slots(result))
-                        _batOf[slot] = group;
+                    // 整座塔沒人踩的紀錄沒有看過，用全體傷害〔推論〕。
+                    Report(MechanicError.Fixed("不死者死鬥的塔", Array.Empty<int>(), Array.Empty<int>(), "塔沒有人踩"), result);
+                    Raidwide(45986);
                 }
             }).ToArray()), "不死者死鬥的塔判定");
-            timeline.At(hit + 0.1, () =>
-            {
-                if (!failed)
-                    return;
-                Raidwide(45986);
-                Kill(AliveSlots.ToArray(), "不死者死鬥的塔人數不對");
-            }, "塔人數不對的爆炸");
             timeline.At(hit + DeathmatchData.TetherAt, () =>
             {
+                // 每隻蝙蝠連最近的四個人；人數不平均時不會全滅，多出來的人連到對面的蝙蝠〔攻略：Consolegameswiki、Eorzean Tavern〕。
+                DeathmatchData.AssignBats(Enumerable.Range(0, 8).Select(slot => IsAlive(slot) ? Scene.Party[slot].JudgementPosition : (Vector2?)null).ToArray(),
+                    new[] { BatPosition(0, Now), BatPosition(1, Now) }).CopyTo(_batOf, 0);
                 for (var group = 0; group < 2; group++)
                 {
                     Bats[group].SetTargetable(false);
@@ -191,7 +189,7 @@ namespace Simulant.Content.M9S.Presets
                 for (var group = 0; group < 2; group++)
                     Bats[group].SetStatus(BatLookStatus, 4, _donutGroup[set] == group ? DonutLook : CircleLook, Bats[group]);
             }, "蝙蝠顯示爆炸的形狀");
-            timeline.At(last + 0.12, () => MoveAll(slot => Spot(DeathmatchData.BurstSpot(StartBearing(set, slot % 2) + 180, _donutGroup[set] == slot % 2), 0.4f),
+            timeline.At(last + 0.12, () => MoveAll(slot => Spot(DeathmatchData.BurstSpot(StartBearing(set, GroupOf(slot)) + 180, _donutGroup[set] == GroupOf(slot)), 0.4f),
                 burst - 0.5, set == 0 ? T(M9SSchedule.Scratch[1]) + 0.95 : burst + 0.2, urgent: true), "躲蝙蝠爆炸");
             timeline.At(burst - 0.98, () =>
             {

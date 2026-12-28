@@ -32,12 +32,14 @@ namespace Simulant.Content.M9S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             PatternOption(nameof(Pattern)),
             new ComboBoxOption<M9SEnding>(nameof(Ending), "結尾", M9SEnding.KillDuringEnrage, new Map<M9SEnding>
             {
                 [M9SEnding.KillDuringEnrage] = "狂暴讀條中擊倒首領",
                 [M9SEnding.Wipe] = "狂暴讀完，全滅"
-            }, "還沒有依輸出計算首領血量，所以由這裡決定結尾。後半完整與整場完整也沿用這個選項。")
+            }, "勾選「依傷害輸出扣血」時不看這個選項：血量打完就擊倒，狂暴讀完還沒倒就全滅。後半完整與整場完整也沿用這個選項。")
         };
 
         [SimOption] public M9SBatPattern Pattern { get; set; }
@@ -72,8 +74,8 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(T(M9SSchedule.BossToCenter5), () => PlaceBoss(Center, Math.PI), "首領回中央");
             AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter3), T(M9SSchedule.MassSlaughter3Hit));
 
-            timeline.At(T(M9SSchedule.Enrage), () => Boss.Cast(new ActionDef(45934)), "狂暴讀條");
-            if (Ending == M9SEnding.KillDuringEnrage)
+            timeline.At(T(M9SSchedule.Enrage), () => BossCast(new ActionDef(45934)), "狂暴讀條");
+            if (!DamageActive && Ending == M9SEnding.KillDuringEnrage)
                 timeline.At(T(M9SSchedule.Enrage) + 9, () =>
                 {
                     _host.LogSim("首領在狂暴讀條中被擊倒。");
@@ -83,6 +85,8 @@ namespace Simulant.Content.M9S.Presets
             else
                 timeline.At(T(M9SSchedule.EnrageHit), () =>
                 {
+                    if (Finished)
+                        return;
                     // 規則 1：狂暴時間到，全員陣亡。
                     Raidwide(45937);
                     Kill(AliveSlots.ToArray(), "狂暴");

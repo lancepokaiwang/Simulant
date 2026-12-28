@@ -36,6 +36,9 @@
 		<Compile Include="..\Simulant\Content\M9S\Data\FlailData.cs" Link="Linked\FlailData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\CellData.cs" Link="Linked\CellData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\DeathmatchData.cs" Link="Linked\DeathmatchData.cs" />
+		<Compile Include="..\Simulant\Content\HeavyweightShared\CombatPlan.cs" Link="Linked\CombatPlan.cs" />
+		<Compile Include="..\Simulant\Content\M9S\Data\M9SCombatData.cs" Link="Linked\M9SCombatData.cs" />
+		<Compile Include="..\Simulant\Content\M9S\Data\M9SCombat.cs" Link="Linked\M9SCombat.cs" />
 		<Compile Include="..\Simulant\Content\M10S\M10SPrototypeData.cs" Link="Linked\M10SPrototypeData.cs" />
 		<Compile Include="..\Simulant\Content\M12S\M12SPrototypeData.cs" Link="Linked\M12SPrototypeData.cs" />
 		<Compile Include="..\Simulant\ACT\ACTCombatStart.cs" Link="Linked\ACTCombatStart.cs" />

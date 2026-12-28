@@ -27,6 +27,8 @@ namespace Simulant.Content.M9S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             new CheckBoxOption(nameof(Large), "大範圍硬核", false, "首領的滿足到 8 層以上時，硬核的半徑從 6 公尺變成 15 公尺。只影響單項練習。")
         };
 
@@ -55,7 +57,7 @@ namespace Simulant.Content.M9S.Presets
             var zero = T(M9SSchedule.AetherDrain);
             timeline.At(zero, () =>
             {
-                Boss.Cast(new ActionDef(45967));
+                BossCast(new ActionDef(45967));
                 MoveAll(slot => Spot(AetherDrainData.StandPosition(slot, null)), (zero + 3, zero + 7), zero + AetherDrainData.FanHit[0] - 3);
             }, "乙太流失讀條");
 

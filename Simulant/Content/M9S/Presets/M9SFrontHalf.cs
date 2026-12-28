@@ -37,6 +37,7 @@ namespace Simulant.Content.M9S.Presets
             return new ComboBoxOption<M9SSection>(property, "從哪裡開始", first, names);
         }
 
+        protected sealed override double CombatStart => M9SSchedule.StartOf(StartSection);
         protected override double OpeningLeadIn => Math.Max(base.OpeningLeadIn, CountdownSeconds);
         private bool Includes(M9SSection section) => section >= StartSection && section <= Last;
         protected override bool NeedsBats => true;
@@ -112,6 +113,8 @@ namespace Simulant.Content.M9S.Presets
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             StartOption(nameof(StartFrom), M9SSection.Opening, M9SSection.SecondBats),
+            DamageOption(),
+            IncomingOption(),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0, "開場前的倒數秒數，0 為不倒數。倒數期間隊友不會動手。只有從開怪開始時有效。")
         };
 
@@ -133,7 +136,9 @@ namespace Simulant.Content.M9S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
-            StartOption(nameof(StartFrom), M9SSection.Flails, M9SSection.Enrage)
+            StartOption(nameof(StartFrom), M9SSection.Flails, M9SSection.Enrage),
+            DamageOption(),
+            IncomingOption()
         };
 
         [SimOption] public M9SSection StartFrom { get; set; } = M9SSection.Flails;
@@ -153,6 +158,8 @@ namespace Simulant.Content.M9S.Presets
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             StartOption(nameof(StartFrom), M9SSection.Opening, M9SSection.Enrage),
+            DamageOption(),
+            IncomingOption(),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0, "開場前的倒數秒數，0 為不倒數。倒數期間隊友不會動手。只有從開怪開始時有效。")
         };
 

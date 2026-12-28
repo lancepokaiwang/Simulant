@@ -59,7 +59,7 @@ namespace Simulant.Content.M9S.Presets
             var stomp = Define(45940, ActionArea.Circle(BatPatternData.StompRadius));
             timeline.At(zero, () =>
             {
-                Boss.Cast(new ActionDef(45898));
+                BossCast(new ActionDef(45898));
                 foreach (var slot in AliveSlots.ToArray())
                 {
                     _cursed[slot] = true;
@@ -179,6 +179,8 @@ namespace Simulant.Content.M9S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             PatternOption(nameof(Pattern))
         };
 
@@ -204,6 +206,8 @@ namespace Simulant.Content.M9S.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
+            DamageOption(),
+            IncomingOption(),
             PatternOption(nameof(Pattern)),
             new CheckBoxOption(nameof(Large), "大範圍半月斬", false, "首領的滿足到 8 層以上時，半月斬會多蓋過中線 4 公尺。只影響單項練習。")
         };
