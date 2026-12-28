@@ -61,10 +61,13 @@ namespace Simulant.Content.M11S.Presets
                     weapon.PlayTimeline(WeaponTimelines[(int)kind]);
                 }, name + "出現");
 
-                var leave = i == 0 ? dash - 3.5 : team - M11SSchedule.DashInterval + 0.08;
+                // 上一把的範圍打完才走；第二組的第一把要先等彗星打完。
+                var leave = i > 0 ? area - M11SSchedule.DashInterval + 0.05
+                    : set == 1 ? Math.Max(dash - 3.5, T(M11SSchedule.CometiteCast[0]) + M11SSchedule.CometDelay + M11SSchedule.CometSeconds + 0.05) : dash - 3.5;
                 timeline.At(leave, () =>
                 {
-                    var circles = VortexCircles();
+                    // 上一把留下的漩渦這時還沒出現，先算進去。
+                    var circles = set == 2 && order > 2 ? VortexCircles(places[order - 1]) : VortexCircles();
                     for (var slot = 0; slot < 8; slot++)
                         MoveAround(slot, WeaponData.Stand(kind, place, heading, slot), kind == WeaponKind.Scythe ? 0.1f : 0.25f,
                             (order == 0 ? dash - 1 : team - 2, team - 0.8), area + 0.05, circles);
@@ -152,7 +155,9 @@ namespace Simulant.Content.M11S.Presets
 
         protected (Vector2 Position, SimActor Actor)[] ActiveVortices => Top._vortices.Select(vortex => (vortex.Position, vortex.Actor)).ToArray();
         protected bool NearVortex(Vector2 position) => Top._vortices.Any(vortex => Vector2.Distance(vortex.Position, position) < VortexRadius + 1);
-        protected (Vector2, float)[] VortexCircles() => Top._vortices.Select(vortex => (vortex.Position, VortexRadius + 0.6f)).ToArray();
+        /// <summary>走位要避開的漩渦；<paramref name="coming"/> 是馬上會出現的。</summary>
+        protected (Vector2, float)[] VortexCircles(params Vector2[] coming)
+            => Top._vortices.Select(vortex => vortex.Position).Concat(coming).Select(position => (position, VortexRadius + 0.6f)).ToArray();
 
         /// <summary>踩到大漩渦：46118，附帶擊退〔cactbot〕；擊退 10 公尺與傷害降低是〔推論〕。</summary>
         private bool CheckVortices()
@@ -232,9 +237,12 @@ namespace Simulant.Content.M11S.Presets
                     if (round < 2)
                         MoveAll(slot => Spot(trail(slot, round + 1), 0.15f), (at + 1.2, at + 1.8), at + 2.05, urgent: true);
                     else
-                        MoveAll(slot => Spot(spreading ? spread[slot] : stack, spreading ? 0.2f : 0.8f), (at + 1.5, comet - 0.7), comet + 0.1, urgent: true);
+                        // 第二圈還沒爆炸，往外走會踩到；先停在原地。
+                        MoveAll(slot => Spot(trail(slot, round), 0.15f), (at + 0.3, at + 0.8), at + 1.1, urgent: true);
                 }, $"彗星風暴第 {i + 1} 圈後移動");
             }
+            var second = cast + M11SSchedule.CometiteStep + M11SSchedule.CometiteSeconds;
+            timeline.At(second + 0.05, () => MoveAll(slot => Spot(spreading ? spread[slot] : stack, spreading ? 0.2f : 0.8f), (second + 1.6, comet - 0.4), comet + 0.1, urgent: true), "第二圈爆炸後到彗星的位置");
             var target = -1;
             timeline.At(cometCast, () =>
             {

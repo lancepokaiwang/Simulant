@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Numerics;
 using System.Linq;
 using Simulant.Content.M10S.Data;
 using Xunit;
@@ -503,6 +505,54 @@ namespace Simulant.Tests
                 }
             Assert.All(corners.Concat(new[] { GraveData.Pair(true), GraveData.Pair(false), GraveData.Center, new System.Numerics.Vector2(100, 85), new System.Numerics.Vector2(100, 115) }),
                 center => Assert.True(Gap(GraveData.AfterWave, center) > 9.3, $"{center}"));
+        }
+
+        [Fact]
+        public void Fire_team_waits_between_spins()
+        {
+            foreach (var north in new[] { true, false })
+            {
+                var blue = SnakingData.SpinOrigin(north);
+                var headings = Enumerable.Range(0, 4).Select(rank => SnakingData.SpinSpot(blue, rank)).Select(spot => Math.Atan2(spot.X - blue.X, spot.Y - blue.Y)).ToArray();
+                for (var rank = 0; rank < 4; rank++)
+                {
+                    var spot = SnakingData.FireBetweenSpins(north, rank);
+                    Assert.All(SnakingData.FirstFire, fire => Assert.True(Gap(spot, fire) > SnakingData.FireRadius + 0.5, $"{north} {rank} 在火裡"));
+                    Assert.True(Gap(spot, SnakingData.FirstFire[rank]) / 7.8 < 2.4, $"{north} {rank} 太遠");
+                    foreach (var heading in headings)
+                    {
+                        Assert.False(WaveData.InCone(spot, blue, heading, WaveData.SpinDegrees + 2), $"{north} {rank} 雙重");
+                        foreach (var side in new[] { -1, 1 })
+                            Assert.False(WaveData.InCone(spot, blue, heading + side * WaveData.SpinStep * Math.PI / 180, WaveData.ReverseDegrees + 2), $"{north} {rank} 反向");
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Gather_after_insane_air_is_not_on_fire()
+        {
+            foreach (var pattern in InsaneAirData.First.Concat(InsaneAirData.Second))
+            {
+                var fires = new List<Func<Vector2, bool>>();
+                for (var round = 0; round < 4; round++)
+                {
+                    var centered = pattern.RedCentered;
+                    var marker = InsaneAirData.Marker(true, round, centered);
+                    var mechanic = pattern.Red[round];
+                    var stands = Enumerable.Range(0, 4).Select(rank => InsaneAirData.Stand(true, round, centered, mechanic, rank)).ToArray();
+                    if (mechanic == BoardMechanic.Buster)
+                        fires.Add(spot => Gap(spot, stands[0]) <= InsaneAirData.BusterRadius);
+                    else
+                        foreach (var heading in InsaneAirData.Baited(marker, mechanic == BoardMechanic.Spread ? stands : stands.Take(1)))
+                            fires.Add(spot => InsaneAirData.OnConeFire(spot, marker, heading));
+                }
+                bool Burning(Vector2 spot) => fires.Any(fire => fire(spot));
+                var shift = new Vector2(InsaneAirData.GatherShift(Burning), 0);
+                for (var slot = 0; slot < 8; slot++)
+                    for (var turn = 0; turn < 8; turn++)
+                        Assert.False(Burning(InsaneAirData.Gather(slot) + shift + WaveData.Direction(turn * Math.PI / 4) * (slot < 2 ? 0.5f : 1.5f)), $"{slot} 站在火裡");
+            }
         }
     }
 }

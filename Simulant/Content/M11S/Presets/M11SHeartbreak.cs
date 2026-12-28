@@ -74,6 +74,17 @@ namespace Simulant.Content.M11S.Presets
             var count = M11SSchedule.KickCount[tower];
             var last = first + (count - 1) * M11SSchedule.KickInterval;
             EventObject marker = null;
+            var filled = false;
+            // 該單吃（或第二座第一下要一起分攤）的坦克陣亡時，剩下的人全部進塔分攤〔推論〕。
+            bool TankMissing() => tower == 0 ? !IsAlive(0) : tower == 1 && !(IsAlive(0) && IsAlive(1));
+            void Fill()
+            {
+                if (filled || Finished)
+                    return;
+                filled = true;
+                foreach (var slot in AliveSlots.ToArray())
+                    Move(slot, Spot(Scene.Center + WeaponData.Direction(slot * Math.PI / 4) * 2, 0.4f), (Now + 1, Now + 1.5), last + 0.2, urgent: true);
+            }
             timeline.At(cast, () =>
             {
                 BossCast(46173);
@@ -82,6 +93,8 @@ namespace Simulant.Content.M11S.Presets
                 for (var slot = 0; slot < 8; slot++)
                     Move(slot, Spot(tower == 2 || slot == 0 || slot == 1 && tower == 1 ? Scene.Center + WeaponData.Direction(slot * Math.PI / 4) * 2 : Aside(slot), 0.4f),
                         (cast + 2, first - 1.5), tower == 1 && slot < 2 ? first + 0.1 : last + 0.2);
+                if (TankMissing())
+                    Fill();
             }, $"第 {tower + 1} 座碎心踢");
             // 無敵持續 10 秒，在需要單吃的第一下之前開。
             var solo = tower == 0 ? 0 : tower == 1 ? 1 : -1;
@@ -94,11 +107,22 @@ namespace Simulant.Content.M11S.Presets
             if (tower == 1)
                 timeline.At(first + 0.15, () =>
                 {
+                    if (filled)
+                        return;
                     Move(0, Spot(Aside(0), 0.4f), (first + 1, first + 1.6), last + 0.2, urgent: true);
                     Move(1, Spot(Scene.Center, 0.4f), (first + 0.5, first + 1), last + 0.2, urgent: true);
                 }, "MT 離開，ST 單吃");
             for (var i = 0; i < count; i++)
+            {
+                var order = i;
                 timeline.At(first + i * M11SSchedule.KickInterval, () => Kick(solo), $"第 {tower + 1} 座第 {i + 1} 下");
+                timeline.At(first + i * M11SSchedule.KickInterval + 0.2, () =>
+                {
+                    // 第二座的第一下過後 MT 本來就會離開，只看單吃的坦克。
+                    if (order < count - 1 && solo >= 0 && !IsAlive(solo))
+                        Fill();
+                }, $"第 {tower + 1} 座第 {i + 1} 下後補位");
+            }
             timeline.At(last + 0.3, () =>
             {
                 if (marker != null)

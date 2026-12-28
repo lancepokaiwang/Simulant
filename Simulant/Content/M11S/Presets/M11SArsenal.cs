@@ -172,7 +172,8 @@ namespace Simulant.Content.M11S.Presets
             double gust = T(M11SSchedule.GustHit), last = T(M11SSchedule.FirstDash[2]) + 5 * M11SSchedule.DashInterval + M11SSchedule.AreaDelay;
             timeline.At(last + 0.1, () =>
             {
-                var circles = VortexCircles();
+                // 最後一把的漩渦要再過 0.1 秒才出現。
+                var circles = VortexCircles(Rolled.Positions[2].Last());
                 for (var slot = 0; slot < 8; slot++)
                     MoveAround(slot, WeaponData.Gust(slot), 0.15f, (gust - 3, gust - 1), gust + 0.1, circles);
             }, "引導強風");

@@ -155,14 +155,22 @@ namespace Simulant.Content.HeavyweightShared
             }, name + "判定");
         }
 
-        /// <summary>機制沒處理好造成的全體傷害：全員傷害降低，身上已經有傷害降低的人陣亡。</summary>
+        private readonly double[] _downAt = Enumerable.Repeat(double.NegativeInfinity, 8).ToArray();
+        /// <summary>
+        /// 機制沒處理好造成的全體傷害：全員傷害降低，身上已經有傷害降低的人陣亡。
+        /// 同一刻的好幾個失誤（例如兩座塔同時沒人踩）只算一次，不是「易傷還在又被打到」。
+        /// </summary>
         protected void PunishAll(string name, uint action, IReadOnlyCollection<int> causes, string detail)
         {
             if (Finished)
                 return;
             var hit = AliveSlots.ToArray();
             Raidwide(action);
-            Punish(MechanicError.Rule(name, causes.ToArray(), detail).WithAttribution(causes.ToArray()), hit, HitPenalty.DamageDown);
+            var now = Scheduler.ElapsedSeconds;
+            var fresh = hit.Where(slot => now - Root._downAt[slot] >= 0.1).ToArray();
+            foreach (var slot in fresh)
+                Root._downAt[slot] = now;
+            Punish(MechanicError.Rule(name, causes.ToArray(), detail).WithAttribution(causes.ToArray()), fresh, HitPenalty.DamageDown);
         }
 
         // ── 場地變化 ──
@@ -207,8 +215,8 @@ namespace Simulant.Content.HeavyweightShared
             }
             if (IsSolo || !IsSimulated(slot) || !CanDirect(slot))
                 return;
-            ArrivalWindow window = arrive;
-            Scene.Party[slot].MoveForMechanic(Spot(spot, radius), path, window.FromOrigin(TimelineOrigin), TimelineOrigin + hold, urgent: urgent);
+            var window = Tidy(arrive);
+            Scene.Party[slot].MoveForMechanic(Spot(spot, radius), path, window.FromOrigin(TimelineOrigin), TimelineOrigin + Math.Max(hold, window.Latest), urgent: urgent);
         }
     }
 }

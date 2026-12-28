@@ -183,7 +183,7 @@ namespace Simulant.Content.M10S.Presets
             var hits = M10SSchedule.PyrotationHits[1].Select(T).ToArray();
             double impact = T(M10SSchedule.DeepImpactHit[2]);
             var action = Define(46531, ActionArea.Circle(6));
-            var healer = -1;
+            int healer = -1, soaker = 0;
             timeline.At(T(M10SSchedule.Pyrotation[1]), () =>
             {
                 BossCast(46530);
@@ -194,14 +194,16 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(552.15), () =>
             {
                 // 火圈在正八方時站北邊偏東的縫，火圈轉過縫時站正北。
-                Move(0, Spot(WaveData.Clock(Scene.Center, Math.PI, 0, 16.5f, twice ? 0 : WaveData.SpinStep), 0.2f), (T(554), impact - 0.9), impact + 0.1);
-                for (var slot = 1; slot < 8; slot++)
+                // MT 陣亡時換 ST〔推論〕。
+                soaker = IsAlive(0) || !IsAlive(1) ? 0 : 1;
+                Move(soaker, Spot(WaveData.Clock(Scene.Center, Math.PI, 0, 16.5f, twice ? 0 : WaveData.SpinStep), 0.2f), (T(554), impact - 0.9), impact + 0.1);
+                foreach (var slot in AliveSlots.Where(slot => slot != soaker).ToArray())
                     Move(slot, Spot(StackSpots[0], 0.4f), (T(553), T(554.5)), hits[0] + 0.1);
             }, "MT 到北側接死刑");
             timeline.At(impact - 2, () =>
             {
-                if (IsAlive(0) && IsSimulated(0))
-                    Scene.Party[0].UseKnockbackImmunity();
+                if (IsAlive(soaker) && IsSimulated(soaker))
+                    Scene.Party[soaker].UseKnockbackImmunity();
             }, "MT 開防擊退");
             AddDeepImpact(timeline, 2, () => AliveSlots.ToArray());
             for (var i = 0; i < 3; i++)
@@ -214,7 +216,7 @@ namespace Simulant.Content.M10S.Presets
                     var center = Scene.Party[healer].JudgementPosition;
                     Scene.Run(Stack("旋繞巨火", action, healer, 6, Helper(center), reportAbsent: false));
                     AddFire("旋繞巨火", 0x1EBF32, center, 0, 1.7, position => Vector2.Distance(position, center) <= 6);
-                    for (var slot = 1; slot < 8; slot++)
+                    foreach (var slot in AliveSlots.Where(slot => slot != soaker).ToArray())
                         Move(slot, Spot(StackSpots[step + 1], 0.3f), (hits[step] + 1.3, hits[step] + 1.6), step < 2 ? hits[step + 1] + 0.1 : T(564), urgent: true);
                 }, $"旋繞巨火第 {step + 1} 次");
             }

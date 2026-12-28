@@ -305,5 +305,102 @@ namespace Simulant.Tests
             Assert.Equal(8, M11SCombat.Data.MaxHp.Length);
             Assert.All(M11SCombat.Data.Shared.Keys, action => Assert.True(M11SCombat.Data.Hits.ContainsKey(action), $"{action}"));
         }
+
+        private static float PathGap(Vector2 point, Vector2 from, Vector2 to) => Detour.SegmentDistance(point, from, to);
+
+        [Fact]
+        public void Meteorain_blasts_can_be_escaped()
+        {
+            // 每次大火後，躲在石頭後面的人要在 3.8 秒內離開 8 公尺，而且不能走進下一批落石。
+            var covers = new[] { MeteorData.KissSpots[0][1], MeteorData.KissSpots[1][1], MeteorData.KissSpots[2][1] };
+            for (var i = 0; i < 3; i++)
+            {
+                var from = MeteorData.Behind(covers[i]);
+                var flee = MeteorData.BlastFlee[i];
+                Assert.True(Inside(flee) && Gap(flee, covers[i]) > MeteorData.StoneBlast + 0.5, $"{i} 離爆炸太近");
+                Assert.True(Gap(from, flee) / Speed < 2.9, $"{i} 太遠");
+                if (i < 2)
+                {
+                    Assert.All(MeteorData.KissSpots[i + 1], kiss => Assert.True(Gap(flee, kiss) > MeteorData.KissRadius + 0.5, $"{i} 站在落石裡"));
+                    var next = MeteorData.Behind(covers[i + 1]);
+                    double left = M11SSchedule.FireballHit[i + 2] - M11SSchedule.FireballHit[i + 1] - M11SSchedule.StoneBlastDelay - 0.05 - 1.2;
+                    Assert.True(Gap(flee, next) / Speed < left, $"{i} 來不及到下一顆石頭後面");
+                    Assert.True(Gap(next, covers[i]) > MeteorData.StoneBlast + 0.5);
+                }
+            }
+            // 第三輪放石頭的兩人原地等前一顆石頭爆炸。
+            Assert.All(MeteorData.KissSpots[2], spot => Assert.True(Gap(spot, covers[1]) > MeteorData.StoneBlast + 0.3));
+            Assert.True(Gap(MeteorData.BlastFlee[2], MeteorData.ShockwaveSpot) / Speed < M11SSchedule.Shockwave[0] - M11SSchedule.FireballHit[3] - M11SSchedule.StoneBlastDelay - 1.5);
+        }
+
+        [Fact]
+        public void Stampede_laps_and_towers_avoid_puddles()
+        {
+            const float radius = 6, fastest = 7.8f;
+            // 走到下一圈的路上，前一圈會在出發約 1 秒後爆炸。
+            for (var i = 1; i < 6; i++)
+                Assert.True(PathGap(MeteorData.Laps[i - 1], MeteorData.Laps[i], MeteorData.Laps[i + 1]) > radius + 0.3, $"{i} 經過前一圈");
+            double last = M11SSchedule.StampedeMeteor[5] + 3;
+            for (var tower = 0; tower < 4; tower++)
+                foreach (var melee in new[] { true, false })
+                {
+                    var spot = MeteorData.TowerSpot(tower, melee);
+                    if (Gap(spot, MeteorData.Laps[5]) < 6.3f)
+                    {
+                        Assert.Equal(2, tower);
+                        Assert.True(last + 0.05 + Gap(MeteorData.Laps[6], spot) / fastest < M11SSchedule.ImpactHit - 0.5, "西南塔來不及");
+                        continue;
+                    }
+                    var path = Detour.Plan(MeteorData.Laps[6], spot, new[] { (MeteorData.Laps[5], 6.3f) }, position => Inside(position));
+                    var route = new[] { MeteorData.Laps[6] }.Concat(path).Concat(new[] { spot }).ToArray();
+                    var length = 0f;
+                    for (var i = 1; i < route.Length; i++)
+                    {
+                        length += Gap(route[i - 1], route[i]);
+                        Assert.True(PathGap(MeteorData.Laps[5], route[i - 1], route[i]) > radius + 0.2, $"塔 {tower} 經過黃圈");
+                    }
+                    Assert.True(M11SSchedule.ImpactCast + 0.6 + length / fastest < M11SSchedule.ImpactHit - 0.5, $"塔 {tower} 太遠");
+                }
+        }
+
+        [Fact]
+        public void Stampede_towers_skip_marked_and_dead()
+        {
+            var single = new[] { false, true, false, true };
+            foreach (var marked in new[] { new[] { 4, 2 }, new[] { 4, 5 }, new[] { 3, 7 }, new[] { 0, 6 } })
+            {
+                var towers = MeteorData.TowerSlots(single, marked);
+                var used = towers.SelectMany(slots => slots).ToArray();
+                Assert.Empty(used.Intersect(marked));
+                Assert.Equal(used.Length, used.Distinct().Count());
+                Assert.All(new[] { 0, 2 }, tower => Assert.Equal(2, towers[tower].Length));
+                Assert.All(new[] { 1, 3 }, tower => Assert.True(towers[tower].All(slot => slot < 2)));
+            }
+            Assert.DoesNotContain(1, MeteorData.TowerSlots(single, new[] { 6, 3 }, slot => slot != 1).SelectMany(slots => slots));
+        }
+
+        [Fact]
+        public void Cometites_leave_after_the_second_ring()
+        {
+            // 第二圈爆炸後才出發，第三圈爆炸前要離開 6 公尺，彗星判定前要到位。
+            double leave = M11SSchedule.CometiteStep + M11SSchedule.CometiteSeconds + 0.05, third = 2 * M11SSchedule.CometiteStep + M11SSchedule.CometiteSeconds,
+                comet = M11SSchedule.CometDelay + M11SSchedule.CometSeconds;
+            Assert.True((third - leave) * 7.8 > 7);
+            for (var slot = 0; slot < 8; slot++)
+                foreach (var goal in new[] { WeaponData.CometStack, WeaponData.CometSpread[slot] })
+                    Assert.True(leave + Gap(WeaponData.Cometite(slot, 2), goal) / 7.8 < comet - 0.3, $"{slot} 來不及");
+            foreach (var turned in new[] { true, false })
+                foreach (var weapon in WeaponData.Triangle(0, turned))
+                    for (var slot = 0; slot < 8; slot++)
+                        Assert.True(leave + Gap(WeaponData.Ring(weapon, 2), WeaponData.RingSpread[slot]) / 7.8 < comet - 0.3, $"外圈 {slot} 來不及 {Gap(WeaponData.Ring(weapon, 2), WeaponData.RingSpread[slot])}");
+        }
+
+        [Fact]
+        public void Fire_wall_spot_is_off_both_lines()
+        {
+            var spot = new Vector2(98, 93);
+            Vector2 Line(double degrees) => new Vector2((float)Math.Sin(degrees * Math.PI / 180), -(float)Math.Cos(degrees * Math.PI / 180));
+            Assert.False(MeteorData.OnRay(spot, WeaponData.Center, WeaponData.Center + Line(25), 4));
+        }
     }
 }

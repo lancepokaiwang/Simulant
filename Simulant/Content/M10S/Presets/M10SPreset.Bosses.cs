@@ -96,7 +96,8 @@ namespace Simulant.Content.M10S.Presets
         /// <summary>首領上場：出現在指定位置，可以選中，並跟著第一仇恨。</summary>
         protected void Appear(SimActor boss, Vector2 position, double heading, bool targetable = true, EnmityFollowMode follow = EnmityFollowMode.FacingOnly)
         {
-            if (Finished)
+            // 依輸出扣血時可能已經被擊倒，不要再出現。
+            if (Finished || boss.Entity.Hp == 0)
                 return;
             PlaceBoss(position, heading, boss);
             boss.EnableDraw();
@@ -183,7 +184,8 @@ namespace Simulant.Content.M10S.Presets
             {
                 Blue.CancelTether();
                 Leave(Blue);
-                Scene.SetCombatTarget(null);
+                // 第一次只有深藍在場，之後的火紅還能打。
+                Scene.SetCombatTarget(index == 0 || Red.Entity.Hp == 0 ? null : Red);
             }, "深藍離場");
             timeline.At(cast - 0.6, () => Appear(Blue, laneStart, heading, targetable: false), "深藍出現在要衝的那一道");
             timeline.At(cast, () =>

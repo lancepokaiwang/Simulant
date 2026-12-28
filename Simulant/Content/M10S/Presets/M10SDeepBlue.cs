@@ -106,9 +106,12 @@ namespace Simulant.Content.M10S.Presets
                 var hold = T(M10SSchedule.DeepImpactHit[0]) + 0.1;
                 Blue.FollowTopEnmity = EnmityFollowMode.FacingOnly;
                 // MT 站到場地中間偏南，被推開後還在場內；其他人貼著深藍。
-                Move(0, Spot(new Vector2(100, 102), 0.3f), (spin + 4.5, hold - 2.5), hold);
-                for (var slot = 1; slot < 8; slot++)
-                    Move(slot, Spot(new Vector2(100, 90), 1), (spin + 4.5, hold - 2.5), hold);
+                var soaker = IsAlive(0) ? 0 : 1;
+                for (var slot = 0; slot < 8; slot++)
+                    if (slot == soaker)
+                        Move(slot, Spot(new Vector2(100, 102), 0.3f), (spin + 4.5, hold - 2.5), hold);
+                    else
+                        Move(slot, Spot(new Vector2(100, 90), 1), (spin + 4.5, hold - 2.5), hold);
             }, "MT 站最遠，其他人靠近深藍");
             AddDeepImpact(timeline, 0, () => AliveSlots.ToArray());
             timeline.At(T(M10SSchedule.DeepImpactHit[0]) + 0.8, () => MoveAll(slot => Spot(Around(slot, 6), 0.8f),

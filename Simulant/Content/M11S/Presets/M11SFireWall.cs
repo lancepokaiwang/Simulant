@@ -67,7 +67,8 @@ namespace Simulant.Content.M11S.Presets
                 Move(1, Spot(OnLine(SecondHeading, 6.8f), 0.15f), (hits[0] + 1.6, hits[1] - 1), hits[1] + 0.05, urgent: true);
                 Move(0, Spot(OnLine(SecondHeading, 9.8f), 0.15f), (hits[0] + 1.6, hits[1] - 1), hits[1] + 0.05, urgent: true);
             }, "坦克換到另一條線");
-            timeline.At(hits[1] + 0.1, () => MoveAll(slot => slot == 0 ? Spot(new Vector2(100, 93), 0.1f) : Spot(new Vector2(slot % 2 == 0 ? 95 : 105, 103), 1),
+            // 正北離第二條殘線的中心只有 2.96 公尺，所以稍微偏西。
+            timeline.At(hits[1] + 0.1, () => MoveAll(slot => slot == 0 ? Spot(new Vector2(98, 93), 0.1f) : Spot(new Vector2(slot % 2 == 0 ? 95 : 105, 103), 1),
                 (hits[1] + 1.8, blasts[1] - 0.9), At(M11SSchedule.FireAndFuryCast), urgent: true), "MT 把首領拉朝北");
             AddOrbital(timeline, At);
         }

@@ -23,6 +23,8 @@ namespace Simulant.Content.M11S.Data
         internal static readonly Vector2[] KissWait = { new Vector2(97.3f, 101), new Vector2(98.8f, 103) };
         /// <summary>第一次大火：坦克排在最前面，隊伍在東南。</summary>
         internal static readonly Vector2 FirstTank = new Vector2(103.4f, 103.2f), FirstSecond = new Vector2(104.6f, 104.3f), FirstParty = new Vector2(107.2f, 106.7f);
+        /// <summary>第二、三、四次大火後先退到這裡，躲開石頭的爆炸；也避開正要落下的石頭。</summary>
+        internal static readonly Vector2[] BlastFlee = { new Vector2(110, 108), new Vector2(112, 92.5f), new Vector2(93.5f, 91.5f) };
         internal static readonly Vector2 ShockwaveSpot = new Vector2(82.8f, 116.7f);
 
         /// <summary>石頭後面、從首領看過去的直線上。</summary>
@@ -131,7 +133,7 @@ namespace Simulant.Content.M11S.Data
         /// <summary>其他六人順時針繞首領放六圈，最後停在第七個位置〔BossMod〕。</summary>
         internal static readonly Vector2[] Laps =
         {
-            new Vector2(100, 100), new Vector2(100, 93.2f), new Vector2(106.8f, 97.2f), new Vector2(106.6f, 103.8f),
+            new Vector2(100, 100), new Vector2(100, 92.6f), new Vector2(107.2f, 96.9f), new Vector2(106.6f, 103.8f),
             new Vector2(100, 107.2f), new Vector2(93.5f, 103.8f), new Vector2(92.5f, 97)
         };
         /// <summary>四座塔：東北、東南、西南、西北〔FF Logs〕。</summary>
@@ -140,11 +142,25 @@ namespace Simulant.Content.M11S.Data
         /// <summary>
         /// 每座塔由誰踩。順時針數：單人塔 MT、ST；雙人塔 D1 配順位高的、D2 配順位低的遠程，順位 H1、D3、D4、H2〔攻略〕MMW。
         /// </summary>
-        internal static int[][] TowerSlots(bool[] single, int[] marked)
+        /// <remarks>被點火圈的人不踩。近戰被點或有人陣亡時，雙人塔由剩下的人遞補；單人塔只有坦克能踩，沒有坦克就空著〔推論〕。</remarks>
+        internal static int[][] TowerSlots(bool[] single, int[] marked, Func<int, bool> alive = null)
         {
-            var ranged = new[] { 2, 6, 7, 3 }.Where(slot => !marked.Contains(slot)).ToArray();
-            int singles = 0, doubles = 0;
-            return single.Select(one => one ? new[] { singles++ } : new[] { 4 + doubles, ranged[doubles++] }).ToArray();
+            int[] Free(params int[] slots) => slots.Where(slot => !marked.Contains(slot) && (alive == null || alive(slot))).ToArray();
+            var tanks = new Queue<int>(Free(0, 1));
+            var alone = single.Select(one => one && tanks.Count > 0 ? new[] { tanks.Dequeue() } : new int[0]).ToArray();
+            var melee = new Queue<int>(Free(4, 5));
+            var ranged = new Queue<int>(Free(2, 6, 7, 3).Concat(tanks));
+            var pairs = single.Select(_ => new List<int>()).ToArray();
+            foreach (var second in new[] { false, true })
+                for (var tower = 0; tower < single.Length; tower++)
+                {
+                    if (single[tower])
+                        continue;
+                    var from = !second && melee.Count > 0 ? melee : ranged.Count > 0 ? ranged : melee;
+                    if (from.Count > 0)
+                        pairs[tower].Add(from.Dequeue());
+                }
+            return single.Select((one, tower) => one ? alone[tower] : pairs[tower].ToArray()).ToArray();
         }
         /// <summary>塔裡的站位：坦克與遠程站靠外的位置讓連線連到自己，近戰貼首領〔攻略〕MMW。</summary>
         internal static Vector2 TowerSpot(int tower, bool melee) => Center + Vector2.Normalize(Towers[tower] - Center) * (melee ? 8.3f : 12);

@@ -151,7 +151,7 @@ namespace Simulant.Content.M10S.Presets
                         var others = hit2.Except(tanks).ToArray();
                         if (others.Length > 0)
                             Punish(MechanicError.Fixed("熾焰衝擊", new[] { 0, 1 }, hit2, "坦克以外的人不能進來").WithAttribution(others), others, HitPenalty.Death);
-                        if (tanks.Length == 1)
+                        if (tanks.Length == 1 && !Invulnerable(tanks[0]))
                             Punish(MechanicError.Fixed("熾焰衝擊", new[] { 0, 1 }, hit2, "要兩位坦克一起分攤").WithAttribution(new[] { 0, 1 }), tanks, HitPenalty.Death);
                     }
                 });
@@ -202,7 +202,7 @@ namespace Simulant.Content.M10S.Presets
                     Boss.DynamicTetherTo(Scene.Party[_order[order]], NearTether, FarTether, FlameFloaterData.SafeTether);
                 }, $"浪頂熾火第 {order + 1} 條連線");
                 timeline.At(hit, () => Dash(order), $"浪頂熾火第 {order + 1} 次衝刺");
-                timeline.At(hit + 0.15, () => Move(_order[order], Spot(FlameFloaterData.Wait(order, _side)), (hit + 1.7, hit + 2.2), last + 0.4, urgent: true),
+                timeline.At(hit + 0.15, () => Move(_order[order], Spot(FlameFloaterData.Wait(order, _side)), (hit + 1.7, hit + 2.2), Math.Max(last + 0.4, hit + 2.2), urgent: true),
                     $"浪頂熾火第 {order + 1} 位離開");
             }
         }

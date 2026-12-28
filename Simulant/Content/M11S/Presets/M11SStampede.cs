@@ -121,15 +121,31 @@ namespace Simulant.Content.M11S.Presets
             {
                 if (Finished)
                     return;
-                _towers = MeteorData.TowerSlots(Rolled.SingleTower, _marked);
+                _towers = MeteorData.TowerSlots(Rolled.SingleTower, _marked, IsAlive);
                 for (var tower = 0; tower < 4; tower++)
                 {
                     var center = MeteorData.Towers[tower];
                     Helper(center).BeginCastUntargeted(Define(Rolled.SingleTower[tower] ? 46166u : 46167u, ActionArea.Circle(MeteorData.ImpactRadius)), new Vector3(center, 0));
-                    foreach (var slot in _towers[tower])
-                        Move(slot, Spot(MeteorData.TowerSpot(tower, slot == 4 || slot == 5), 0.1f), (cast + 1.8, hit - 1.2), T(M11SSchedule.StampedeTether) + 0.1);
                 }
             }, "四座塔出現");
+            // 最後一個黃圈還沒爆炸：塔在圈裡的人等爆炸後再進去，其他人繞開。
+            var last = T(M11SSchedule.StampedeMeteor[5]) + 3;
+            void Enter(bool blocked)
+            {
+                for (var tower = 0; tower < _towers.Length; tower++)
+                    foreach (var slot in _towers[tower])
+                    {
+                        var spot = MeteorData.TowerSpot(tower, slot == 4 || slot == 5);
+                        var inside = Vector2.Distance(spot, MeteorData.Laps[5]) < 6.3f;
+                        if (inside && blocked)
+                            Move(slot, Spot(MeteorData.Laps[6], 0.12f), Now + 0.3, last + 0.1, urgent: true);
+                        else if (inside != blocked)
+                            MoveAround(slot, spot, 0.1f, blocked ? (cast + 1.8, hit - 1.2) : (last + 1.2, hit - 0.9), T(M11SSchedule.StampedeTether) + 0.1,
+                                blocked ? new[] { (MeteorData.Laps[5], 6.3f) } : new (Vector2, float)[0]);
+                    }
+            }
+            timeline.At(cast + 0.6, () => Enter(true), "進塔");
+            timeline.At(last + 0.05, () => Enter(false), "黃圈爆炸後進塔");
             timeline.At(hit, () =>
             {
                 if (Finished)

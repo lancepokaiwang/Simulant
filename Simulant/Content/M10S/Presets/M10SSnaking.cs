@@ -239,11 +239,16 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(hit + 0.15, () =>
             {
                 Red.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
-                // 火坦往浪尖轉體那一側的西邊角落拉；其他火組離開火圈後在中間等。
+                // 旋水第二下（判定後 2.58 秒）沒有距離限制：先離開火圈，停在兩道扇形之間。
+                MoveTeam(FireTeam, rank => Spot(SnakingData.FireBetweenSpins(Rolled.SpinNorth, rank), 0.2f), (hit + 1.6, spin + 2.3), spin + 2.65, urgent: true);
+            }, "離開第一輪火圈");
+            timeline.At(spin + 2.7, () =>
+            {
+                // 火坦往浪尖轉體那一側的西邊角落拉；其他火組在中間等。
                 Move(FireTeam[0], Spot(F(SnakingData.SecondFire[0]), 0.2f), (hit + 6.8, T(M10SSchedule.HotImpact2Hit) - 2), T(M10SSchedule.InfernoHit[2]) + 0.1, urgent: true);
                 for (var rank = 1; rank < 4; rank++)
                     if (FireTeam[rank] >= 0)
-                        Move(FireTeam[rank], Spot(F(new Vector2(103 + rank, 92)), 0.6f), (hit + 2.5, hit + 5), T(M10SSchedule.HotImpact2Hit) + 0.3, urgent: true);
+                        Move(FireTeam[rank], Spot(F(new Vector2(103 + rank, 92)), 0.6f), (hit + 4.5, hit + 6.5), T(M10SSchedule.HotImpact2Hit) + 0.3, urgent: true);
             }, "火坦往角落拉");
         }
 
@@ -371,7 +376,7 @@ namespace Simulant.Content.M10S.Presets
             PlaceBoss(center, center.HeadingToCenter());
             var rank = Array.IndexOf(FireTeam, target);
             if (rank >= 0 && jump < 3)
-                Move(target, Spot(F(SnakingData.JumpSafe[rank]), 0.2f), (Now + 1.5, Now + 3.6), T(M10SSchedule.FlameJumpHit[3]) + 0.2, urgent: true);
+                Move(target, Spot(F(SnakingData.JumpSafe[rank]), 0.2f), (Now + 1.5, Math.Min(Now + 3.6, T(M10SSchedule.FlameJumpHit[3]) + 0.2)), T(M10SSchedule.FlameJumpHit[3]) + 0.2, urgent: true);
         }
 
         private void AddWaveAndCutback(SimTimeline timeline)

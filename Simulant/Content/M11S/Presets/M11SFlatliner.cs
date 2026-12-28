@@ -84,7 +84,7 @@ namespace Simulant.Content.M11S.Presets
                 FaceTank();
                 ChangeArena(M11SArena.Split);
             }, "絕命分斷擊把場地切成兩半");
-            AddWait(timeline, hit + 1.2, T(M11SSchedule.TowerCast[0]) + 0.1);
+            AddWait(timeline, hit + 0.85, T(M11SSchedule.TowerCast[0]) + 0.1);
             timeline.At(T(M11SSchedule.MajesticCast), () => BossCast(46144), "王者隕石讀條");
         }
 
@@ -167,6 +167,8 @@ namespace Simulant.Content.M11S.Presets
                 if (missed > 0)
                     PunishAll("無減輕爆炸", 46149, AliveSlots.Except(inside.SelectMany(slots => slots)).ToArray(), "塔沒有踩滿兩個人");
             }, "塔判定");
+            // 擊退落地後停在原地等下一個指令，不要自己跑向首領而走進平台中間的缺口。
+            timeline.At(hit + 0.95, () => MoveAll(slot => Spot(new Vector2(Scene.Party[slot].Pos.X, Scene.Party[slot].Pos.Y), 0.1f), hit + 1.1, hit + 1.6), "落地後停住");
         }
 
         private int[] Inside(int tower)
@@ -240,7 +242,7 @@ namespace Simulant.Content.M11S.Presets
             timeline.At(T(M11SSchedule.MajesticMeteor[round]) + 4.15, () => MoveAll(slot => Spot(MeteorData.Final(West(slot), _north[slot], _tethered[slot], rainWest), 0.1f),
                 (hit - 1.3, hit - 0.85), hit + 0.1, urgent: true), "直線站位");
             timeline.At(hit, () => ResolveMajestic(rainWest, rain), $"第 {round + 1} 輪直線判定");
-            AddWait(timeline, hit + 0.4, (round == 0 ? T(M11SSchedule.TowerCast[1]) : T(M11SSchedule.MassiveCast)) + 0.1);
+            AddWait(timeline, hit + 0.15, (round == 0 ? T(M11SSchedule.TowerCast[1]) : T(M11SSchedule.MassiveCast)) + 0.1);
             timeline.At(hit + 1.5, () =>
             {
                 for (var source = 0; source < 4; source++)

@@ -366,6 +366,29 @@ namespace Simulant.Content.HeavyweightShared
 
         private readonly double[] _bleedAt = Enumerable.Repeat(double.NegativeInfinity, 8).ToArray();
 
+        // ── 走位 ──
+        /// <summary>
+        /// 整理到位時間窗：底層規定「最早到達 ≤ 最晚到達 ≤ 結束保持」，不符合就中止整個模擬。
+        /// 段落裡的時間由多個機制時間相減得出，這裡統一把順序排好，不因為時間窗太緊而中斷練習。
+        /// </summary>
+        private static ArrivalWindow Tidy(ArrivalWindow arrive)
+            => arrive.Earliest is double first && first > arrive.Latest ? (arrive.Latest, arrive.Latest) : arrive;
+
+        protected new void Move(int slot, SimPosition position, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI)
+            => base.Move(slot, position, Tidy(arrive), Math.Max(hold, arrive.Latest), urgent, gapClose, northHeading);
+
+        protected new void MoveAll(SimPosition destination, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI)
+            => MoveAll(_ => destination, arrive, hold, urgent, gapClose, northHeading);
+
+        protected new void MoveAll(IReadOnlyList<SimPosition> destinations, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI)
+            => MoveAll(slot => destinations[slot], arrive, hold, urgent, gapClose, northHeading);
+
+        protected new void MoveAll(Func<int, SimPosition> destination, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI)
+        {
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+                Move(slot, destination(slot), arrive, hold, urgent, gapClose, northHeading);
+        }
+
         /// <summary>提示失誤並處罰被打到的人。</summary>
         protected void Punish(MechanicError error, IReadOnlyCollection<int> victims, HitPenalty penalty, CheckResult result = null)
         {

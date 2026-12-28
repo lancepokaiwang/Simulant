@@ -30,6 +30,9 @@ namespace Simulant.Content.M10S.Data
         internal static Vector2 SpinSpot(Vector2 blue, int rank) => blue + WaveData.Direction(SpinHeadings[rank] * Math.PI / 180) * 6;
         internal static Vector2 SpinDodge(Vector2 blue) => blue + new Vector2(5, 0);
 
+        /// <summary>火組離開第一輪火圈後等旋水第二下的位置：深藍正東方，兩種旋水都打不到。</summary>
+        internal static Vector2 FireBetweenSpins(bool north, int rank) => new Vector2(112, (north ? 95 : 102) + rank);
+
         /// <summary>第二輪火圈的位置，也是躲浪尖轉體的位置。</summary>
         internal static readonly Vector2[] SecondFire = { new Vector2(81, 81), new Vector2(105, 81), new Vector2(87, 81), new Vector2(111, 81) };
         internal static readonly Vector2 WaterWait = new Vector2(82, 87);

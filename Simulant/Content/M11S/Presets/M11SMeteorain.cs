@@ -99,7 +99,8 @@ namespace Simulant.Content.M11S.Presets
                     var place = Array.IndexOf(MeteorData.KissSlots[round], _kissed[i]);
                     if (place < 0)
                         place = _kissed.Contains(MeteorData.KissSlots[round][0]) ? 1 : _kissed.Contains(MeteorData.KissSlots[round][1]) ? 0 : i;
-                    Move(_kissed[i], Spot(MeteorData.KissSpots[round][place], 0.15f), (hit - 3.5, hit - 1.2), hit + 0.05, urgent: true);
+                    Move(_kissed[i], Spot(MeteorData.KissSpots[round][place], 0.15f), (hit - 3.5, hit - 1.2),
+                        round == 2 ? T(M11SSchedule.FireballHit[2]) + M11SSchedule.StoneBlastDelay + 0.1 : hit + 0.05, urgent: true);
                 }
             }, $"落石第 {round + 1} 輪點名");
             timeline.At(hit, () =>
@@ -165,9 +166,21 @@ namespace Simulant.Content.M11S.Presets
                     }
                     var sharing = Enumerable.Range(2, 6).Where(Sharing).ToArray();
                     // 手上還有落石的人要等石頭落下才能離開。
-                    Take(sharing.Except(_kissed));
+                    var early = sharing.Except(_kissed).ToArray();
+                    if (round < 2)
+                        Take(early);
+                    else
+                    {
+                        // 剛被打到的石頭 3.8 秒後爆炸：先退開，炸完再到下一顆石頭後面。
+                        double before = T(M11SSchedule.FireballHit[round - 1]), blast = before + M11SSchedule.StoneBlastDelay;
+                        foreach (var slot in early)
+                            Move(slot, Spot(MeteorData.BlastFlee[round - 2], 0.4f), (before + 2, before + 2.8), blast + 0.1, urgent: true);
+                        Scheduler.ScheduleAfter(blast + 0.05 - Now, () => Take(early), "石頭爆炸後到下一顆石頭後面");
+                    }
                     var late = sharing.Intersect(_kissed).ToArray();
-                    Scheduler.ScheduleAfter(Math.Max(0, safe - 0.4 - Now), () => Take(late), "放完落石後進石頭後面");
+                    // 第三輪放石頭的近戰走過去會經過正要爆炸的石頭，也等它炸完。
+                    var free = round == 3 ? T(M11SSchedule.FireballHit[2]) + M11SSchedule.StoneBlastDelay + 0.05 : safe - 0.4;
+                    Scheduler.ScheduleAfter(Math.Max(0, free - Now), () => Take(late), "放完落石後進石頭後面");
                 }, $"大火第 {round + 1} 次站位");
             timeline.At(cast, () =>
             {
@@ -277,8 +290,15 @@ namespace Simulant.Content.M11S.Presets
                 return Math.Min(gap, Vector2.Distance(spot, Scene.Center) - 3);
             }
             for (var i = 0; i < _chains.Count; i++)
-                Move(i, Spot(MeteorData.Intercept(MeteorData.Magnets[_chains[i].Magnet], _chains[i].Stone.Position, Clearance), 0.05f),
+            {
+                var chain = _chains[i];
+                // 也不要壓到另一條線，免得一個人接到兩條。
+                float Alone(Vector2 spot) => _chains.Where(other => other != chain)
+                    .Select(other => Detour.SegmentDistance(spot, MeteorData.Magnets[other.Magnet], other.Stone.Position) - InterceptWidth - 0.4f)
+                    .Concat(new[] { Clearance(spot) }).Min();
+                Move(i, Spot(MeteorData.Intercept(MeteorData.Magnets[chain.Magnet], chain.Stone.Position, Alone), 0.05f),
                     (hit - 3.5, hit - 1.3), hit + 0.15, urgent: true);
+            }
         }
 
         private bool TrackChains(double hit)
@@ -333,7 +353,9 @@ namespace Simulant.Content.M11S.Presets
         private void AddTyrannhilation(SimTimeline timeline)
         {
             var hits = M11SSchedule.Shockwave.Select(T).ToArray();
-            timeline.At(T(M11SSchedule.FireballHit[3]) + 0.2, () =>
+            double fireball = T(M11SSchedule.FireballHit[3]), blast = fireball + M11SSchedule.StoneBlastDelay;
+            timeline.At(fireball + 0.15, () => MoveAll(_ => Spot(MeteorData.BlastFlee[2], 1), (fireball + 2, fireball + 3), blast + 0.1, urgent: true), "離開要爆炸的石頭");
+            timeline.At(blast + 0.05, () =>
             {
                 // 石頭照分配放時，三顆都在西南對角線上，躲在最遠那顆後面就能撐完三次。
                 var far = _stones.Where(stone => !stone.Exploding).OrderByDescending(stone => Vector2.Distance(stone.Position, Scene.Center)).FirstOrDefault();

@@ -82,6 +82,14 @@ namespace Simulant.Content.M10S.Data
         /// <summary>判定後先退到標記內側，不要留在自己放的火裡。</summary>
         internal static Vector2 StepBack(bool red, int round, bool centered) => Marker(red, round, centered) - Direction(Outward(red, round, centered)) * 4.5f;
 
+        /// <summary>合拉時的站位：坦克在北邊，其他人在南邊。</summary>
+        internal static Vector2 Gather(int slot)
+            => slot < 2 ? new Vector2(slot == 0 ? 96 : 104, 93) : new Vector2(slot % 2 == 0 ? 96.5f : 104.5f, slot < 4 ? 106 : 103);
+
+        /// <summary>有火擋在集合點時往東移多少。</summary>
+        internal static float GatherShift(Func<Vector2, bool> burning)
+            => Enumerable.Range(0, 8).Any(slot => burning(Gather(slot))) ? 9 : 0;
+
         internal sealed class Pattern
         {
             internal BoardMechanic[] Blue, Red;
