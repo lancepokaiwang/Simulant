@@ -252,7 +252,7 @@ namespace Simulant.Content.M9S.Presets
                 Cells[index].TakeDamage(uint.MaxValue);
                 if (IsAlive(slot))
                     Scene.Party[slot].RemoveStatus((ushort)(LockedStatus + index), Boss);
-                Scheduler.ScheduleAfter(1.5, () => Teleport(Cells[index], Scene.Parked), "收走籠子");
+                Scheduler.ScheduleAfter(0.5, () => FadeAway(Cells[index], () => Teleport(Cells[index], Scene.Parked)), "籠子淡出");
             }
         }
 

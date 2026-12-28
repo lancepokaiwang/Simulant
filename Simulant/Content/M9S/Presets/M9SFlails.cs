@@ -155,7 +155,7 @@ namespace Simulant.Content.M9S.Presets
                 Scene.PlayMapEffect(0x0D, 0x10, 0x4);
                 Scene.PlayMapEffect(0x0E, 0x8, 0x4);
                 foreach (var saw in SmallSaws)
-                    Teleport(saw, Scene.Parked);
+                    FadeAway(saw, () => Teleport(saw, Scene.Parked));
             }, "收走電鋸");
 
             void MoveLargeSaw(uint place, bool toWest) => Scene.PlayMapEffect(place, (ushort)(toWest ? 0x100 : 0x80), (ushort)(toWest ? 0x20 : 0x40));

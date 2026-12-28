@@ -103,7 +103,7 @@ namespace Simulant.Content.M9S.Presets
             for (uint lane = 0; lane < 4; lane++)
                 PlaySaw(lane, CoffinData.SawOffAfterLastRound);
             Scene.SetCombatTarget(Boss);
-            Scheduler.ScheduleAfter(3, () => Teleport(Coffinmaker, Scene.Parked), "收走棺材機");
+            Scheduler.ScheduleAfter(2, () => FadeAway(Coffinmaker, () => Teleport(Coffinmaker, Scene.Parked)), "棺材機淡出");
         }
 
         /// <summary>棺材機還沒倒：最後一次半月斬照樣有電鋸〔FF Logs〕，再沒打倒就把全員推出場地〔cactbot〕。</summary>

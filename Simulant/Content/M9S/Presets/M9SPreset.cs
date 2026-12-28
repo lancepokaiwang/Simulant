@@ -78,9 +78,13 @@ namespace Simulant.Content.M9S.Presets
         protected void RenewBat(int index)
         {
             var bats = Bats;
-            bats[index].StopMoving();
-            bats[index].Despawn();
-            Scene.SpawnBat(actor => bats[index] = actor);
+            var old = bats[index];
+            FadeAway(old, () =>
+            {
+                old.StopMoving();
+                old.Despawn();
+                Scene.SpawnBat(actor => bats[index] = actor);
+            });
         }
 
         protected SimActor Coffinmaker => Top._coffin;
