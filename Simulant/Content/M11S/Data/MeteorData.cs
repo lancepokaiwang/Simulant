@@ -1,0 +1,166 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.M11S.Data
+{
+    /// <summary>繁中服分支：流星雨、王者隕石、隕石狂奔的幾何與站位。範圍取自〔BossMod〕，站位照〔攻略〕MMW，和〔FF Logs〕核對過。</summary>
+    internal static class MeteorData
+    {
+        private static readonly Vector2 Center = WeaponData.Center;
+
+        // ── 流星雨 ──
+        internal const float KissRadius = 4, StoneBlast = 8, FireballHalfWidth = 3, StoneRadius = 2.16f, StoneSpacing = 6;
+        /// <summary>三輪放石頭的人與位置。</summary>
+        internal static readonly int[][] KissSlots = { new[] { 2, 3 }, new[] { 6, 7 }, new[] { 4, 5 } };
+        internal static readonly Vector2[][] KissSpots =
+        {
+            new[] { new Vector2(84.6f, 114.9f), new Vector2(104.7f, 94.9f) }, new[] { new Vector2(89.7f, 109.5f), new Vector2(104.2f, 103.7f) },
+            new[] { new Vector2(95.3f, 103.9f), new Vector2(103.8f, 95.2f) }
+        };
+        /// <summary>被點名前要離首領最近的兩個位置，避開前一顆石頭的爆炸。</summary>
+        internal static readonly Vector2[] KissWait = { new Vector2(97.3f, 101), new Vector2(98.8f, 103) };
+        /// <summary>第一次大火：坦克排在最前面，隊伍在東南。</summary>
+        internal static readonly Vector2 FirstTank = new Vector2(103.4f, 103.2f), FirstSecond = new Vector2(104.6f, 104.3f), FirstParty = new Vector2(107.2f, 106.7f);
+        internal static readonly Vector2 ShockwaveSpot = new Vector2(82.8f, 116.7f);
+
+        /// <summary>石頭後面、從首領看過去的直線上。</summary>
+        internal static Vector2 Behind(Vector2 stone, float gap = 3.8f) => stone + Vector2.Normalize(stone - Center) * gap;
+        internal static bool OnRay(Vector2 position, Vector2 from, Vector2 toward, float halfWidth)
+        {
+            var direction = Vector2.Normalize(toward - from);
+            var offset = position - from;
+            return Vector2.Dot(offset, direction) >= 0 && Math.Abs(offset.X * direction.Y - offset.Y * direction.X) <= halfWidth;
+        }
+        /// <summary>有石頭擋在首領與這個位置之間。寬度比石頭的半徑多留一點〔自訂〕。</summary>
+        internal static bool Covered(Vector2 position, IEnumerable<Vector2> stones)
+            => stones.Any(stone => OnRay(position, Center, stone, StoneRadius + 0.6f) && Vector2.Distance(position, Center) > Vector2.Distance(stone, Center));
+
+        internal static readonly Vector2[] Magnets = { new Vector2(100, 75), new Vector2(125, 100), new Vector2(100, 125), new Vector2(75, 100) };
+
+        /// <summary>坦克接奪命鏈的位置：在魔法陣與石頭之間，離危險越遠越好，一樣安全時靠魔法陣。</summary>
+        internal static Vector2 Intercept(Vector2 magnet, Vector2 stone, Func<Vector2, float> clearance)
+        {
+            var direction = Vector2.Normalize(magnet - stone);
+            var length = Vector2.Distance(magnet, stone);
+            var best = stone + direction * 3;
+            var score = float.MinValue;
+            for (var along = length - 5; along >= 3; along -= 0.5f)
+            {
+                var spot = stone + direction * along;
+                if (Math.Abs(spot.X - 100) > 18.8f || Math.Abs(spot.Y - 100) > 18.8f)
+                    continue;
+                var value = Math.Min(clearance(spot), 2.5f);
+                if (value <= score + 0.01f)
+                    continue;
+                score = value;
+                best = spot;
+            }
+            return best;
+        }
+
+        // ── 分割場地 ──
+        internal const float TowerRadius = 4, TowerKnockback = 23, FlatlinerKnockback = 15, LineHalfWidth = 5, BreathHalfWidth = 3, SafeTether = 48;
+        internal static bool OnPlatform(Vector2 position, bool west, float margin = 0)
+            => Math.Abs(position.X - (west ? 84 : 116)) <= 10 - margin && Math.Abs(position.Y - 100) <= 20 - margin;
+        internal static Vector2 Tower(bool west, bool north) => new Vector2(west ? 84 : 116, north ? 89 : 111);
+        /// <summary>塔裡的站位：往對岸飛就靠場地內側，留在原平台就靠場中的南北側〔攻略〕MMW。</summary>
+        internal static Vector2 TowerStand(bool west, bool north, bool fly)
+            => Tower(west, north) + (fly ? new Vector2(west ? 1.7f : -1.7f, 0) : new Vector2(0, north ? 1.6f : -1.6f));
+        internal static Vector2 TowerLanding(Vector2 stand, bool west, bool north) => stand + Vector2.Normalize(stand - Tower(west, north)) * TowerKnockback;
+
+        /// <summary>連線來源：前兩個在西側，後兩個在東側〔cactbot〕〔FF Logs〕。</summary>
+        internal static Vector2[] Sources(bool outerWest)
+        {
+            float outer = 15, inner = 5, west = outerWest ? outer : inner, east = outerWest ? inner : outer;
+            return new[] { new Vector2(69, 100 - west), new Vector2(69, 100 + west), new Vector2(131, 100 - east), new Vector2(131, 100 + east) };
+        }
+
+        /// <summary>等點名的位置：沒連線的人靠內側，要是離首領最近的四人。</summary>
+        internal static Vector2 Gather(bool west, bool north, bool tethered)
+            => new Vector2(100 + (tethered ? 12.2f : 7.7f) * (west ? -1 : 1), north ? 97.8f : 102.4f);
+        /// <summary>三圈隕石的引導位置，沿平台長邊往南北兩端走。</summary>
+        internal static Vector2 Trail(bool west, bool north, int round)
+            => new Vector2(west ? 92 : 108, 100 + (north ? -1 : 1) * new[] { 1.2f, 8, 15 }[round]);
+        /// <summary>直線危險的那一半：rainWest 是兩塊平台的西半。</summary>
+        internal static bool InRain(Vector2 position, bool rainWest)
+            => new[] { rainWest ? 79 : 89, rainWest ? 111 : 121 }.Any(x => Math.Abs(position.X - x) <= 5);
+        internal static Vector2 Final(bool west, bool north, bool tethered, bool rainWest)
+            => new Vector2(west ? rainWest ? 85.2f : 82.6f : rainWest ? 117.4f : 114.8f, 100 + (north ? -1 : 1) * (tethered ? 19.2f : 12));
+
+        internal static Vector2 Massive(bool west) => new Vector2(west ? 91.5f : 108.5f, 100);
+        /// <summary>登天碎地在剩下的平台打出的 40×40 矩形〔FF Logs〕：從場中朝這個方向。</summary>
+        internal static double AvalancheHeading(bool eastLeft, bool safeNorth) => (eastLeft ? safeNorth ? 60 : 120 : safeNorth ? 300 : 240) * Math.PI / 180;
+        internal static bool InAvalanche(Vector2 position, bool eastLeft, bool safeNorth)
+        {
+            var forward = WeaponData.Direction(AvalancheHeading(eastLeft, safeNorth));
+            var offset = position - Center;
+            var along = Vector2.Dot(offset, forward);
+            return along >= 0 && along <= 40 && Math.Abs(offset.X * forward.Y - offset.Y * forward.X) <= 20;
+        }
+        internal static Vector2 AvalancheSafe(bool eastLeft, bool safeNorth) => new Vector2(eastLeft ? 121 : 79, safeNorth ? 83 : 117);
+
+        // ── 隕石狂奔 ──
+        internal const float MammothDanger = 20, AtomicRadius = 5, ImpactRadius = 4;
+        /// <summary>點名前遠程與補師在西側排成一列：H1、D3、D4、H2 由北到南〔攻略〕MMW。</summary>
+        internal static Vector2 StampedeWait(int slot)
+        {
+            switch (slot)
+            {
+                case 2: return new Vector2(91.3f, 91.6f);
+                case 6: return new Vector2(91.3f, 96.9f);
+                case 7: return new Vector2(91.3f, 103.3f);
+                case 3: return new Vector2(91.3f, 108.8f);
+                default: return Center;
+            }
+        }
+        // 北側那個人放的六個火圈，遮天隕石在東北時從西北開始。南側是點對稱。
+        private static readonly Vector2[] Fires =
+        {
+            new Vector2(88.8f, 81.6f), new Vector2(95.8f, 81.4f), new Vector2(102.6f, 81.4f), new Vector2(109.4f, 81.4f),
+            new Vector2(105.9f, 87), new Vector2(98.6f, 87.2f)
+        };
+        internal static Vector2 Fire(bool north, bool mammothNorthEast, int index)
+        {
+            var spot = Fires[index];
+            if (!mammothNorthEast)
+                spot.X = 200 - spot.X;
+            return north ? spot : new Vector2(200 - spot.X, 200 - spot.Y);
+        }
+        /// <summary>其他六人順時針繞首領放六圈，最後停在第七個位置〔BossMod〕。</summary>
+        internal static readonly Vector2[] Laps =
+        {
+            new Vector2(100, 100), new Vector2(100, 93.2f), new Vector2(106.8f, 97.2f), new Vector2(106.6f, 103.8f),
+            new Vector2(100, 107.2f), new Vector2(93.5f, 103.8f), new Vector2(92.5f, 97)
+        };
+        /// <summary>四座塔：東北、東南、西南、西北〔FF Logs〕。</summary>
+        internal static readonly Vector2[] Towers = { new Vector2(107.8f, 92.2f), new Vector2(107.8f, 107.8f), new Vector2(92.2f, 107.8f), new Vector2(92.2f, 92.2f) };
+
+        /// <summary>
+        /// 每座塔由誰踩。順時針數：單人塔 MT、ST；雙人塔 D1 配順位高的、D2 配順位低的遠程，順位 H1、D3、D4、H2〔攻略〕MMW。
+        /// </summary>
+        internal static int[][] TowerSlots(bool[] single, int[] marked)
+        {
+            var ranged = new[] { 2, 6, 7, 3 }.Where(slot => !marked.Contains(slot)).ToArray();
+            int singles = 0, doubles = 0;
+            return single.Select(one => one ? new[] { singles++ } : new[] { 4 + doubles, ranged[doubles++] }).ToArray();
+        }
+        /// <summary>塔裡的站位：坦克與遠程站靠外的位置讓連線連到自己，近戰貼首領〔攻略〕MMW。</summary>
+        internal static Vector2 TowerSpot(int tower, bool melee) => Center + Vector2.Normalize(Towers[tower] - Center) * (melee ? 8.3f : 12);
+
+        /// <summary>以自己的魔法陣為 12 點，往右下角拉〔攻略〕MMW。</summary>
+        internal static readonly Vector2[] StretchCorners = { new Vector2(118, 118), new Vector2(82, 118), new Vector2(82, 82), new Vector2(118, 82) };
+        /// <summary>去角落與回來時經過的點，避開南北兩邊的火圈。</summary>
+        internal static Vector2 StretchVia(Vector2 corner) => new Vector2(corner.X, 100 + Math.Sign(corner.Y - 100) * 7);
+
+        /// <summary>沒連線的四人在首領腳下：依序 D1 西、D2 東、北側放火的人、南側放火的人。</summary>
+        internal static readonly Vector2[] Inner = { new Vector2(96.6f, 100), new Vector2(103.6f, 100), new Vector2(100.1f, 96.4f), new Vector2(100.1f, 103.4f) };
+        // 四向：三場裡打到四向的那一場站在四個斜角〔FF Logs〕，南北兩邊有火圈，站不下兩個人。
+        internal static readonly Vector2[] FourWayInner = { new Vector2(97.5f, 102.5f), new Vector2(102.5f, 97.5f), new Vector2(97.5f, 97.5f), new Vector2(102.5f, 102.5f) };
+        internal static Vector2 FourWayOuter(Vector2 corner) => Center + new Vector2(Math.Sign(corner.X - 100), Math.Sign(corner.Y - 100)) * 7.2f;
+        /// <summary>二向：D1 在西、D2 在東站最前面，放火的兩人在後面，連線的人回到自己那一側〔FF Logs〕。MMW 是南北，但連線的人從角落來不及回到南北側〔推論〕。</summary>
+        internal static readonly Vector2[] TwoWayInner = { new Vector2(97, 100), new Vector2(103, 100), new Vector2(94, 100), new Vector2(106, 100) };
+        internal static Vector2 TwoWayOuter(Vector2 corner) => new Vector2(corner.X < 100 ? 87 : 113, 100);
+    }
+}

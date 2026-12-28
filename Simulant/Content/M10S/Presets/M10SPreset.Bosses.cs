@@ -319,20 +319,5 @@ namespace Simulant.Content.M10S.Presets
                     KnockbackEffect.Radial(Blue.Pos, WaveData.ImpactKnockback, 0.5f), name: "深海衝擊擊退");
             }, "深海衝擊判定");
         }
-
-        /// <summary>單人死刑：坦克以外的人被打到就陣亡（規則 3）。</summary>
-        protected void TankBuster(string name, ActionDef action, int target, SimActor caster)
-            => Scene.Run(new AreaCheck(name, action, target)
-            {
-                MinPlayers = 0,
-                FailureSeverity = MechanicFailureSeverity.Warning,
-                Visual = result => caster.Execute(action, Scene.Party[target], result: result),
-                Succeeded = result =>
-                {
-                    var others = Slots(result).Where(slot => slot > 1).ToArray();
-                    if (others.Length > 0)
-                        Punish(MechanicError.Fixed(name, new[] { 0, 1 }, Slots(result), "坦克以外的人吃到死刑").WithAttribution(others), others, HitPenalty.Death);
-                }
-            });
     }
 }

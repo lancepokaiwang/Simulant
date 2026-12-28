@@ -170,7 +170,7 @@ namespace Simulant.Content.HeavyweightShared
         {
             if (_finished)
                 return;
-            foreach (var slot in AliveSlots.Where(slot => !InArena(Scene.Party[slot].JudgementPosition, 0)).ToArray())
+            foreach (var slot in AliveSlots.Where(slot => !Airborne(slot) && !InArena(Scene.Party[slot].JudgementPosition, 0)).ToArray())
             {
                 if (Falls(Scene.Party[slot].JudgementPosition))
                     Punish(MechanicError.Boundary("場地邊緣", slot), new[] { slot }, HitPenalty.Death);

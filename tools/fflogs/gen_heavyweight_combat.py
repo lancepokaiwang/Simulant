@@ -6,6 +6,7 @@ sys.stdout.reconfigure(encoding='utf-8',newline='\n'); sys.stderr.reconfigure(en
 CONFIG={
     # 層：(命名空間, 首領 {變數: 名稱}, 小怪 {變數: 名稱})。同名的小怪依出現順序排成陣列。
     'M10S':('M10S',{'Red':'Red Hot','Blue':'Deep Blue'},{'Grave':'Watery Grave'}),
+    'M11S':('M11S',{'Boss':'The Tyrant'},{}),
 }
 FLOOR,BOSSES,ADDS=CONFIG[sys.argv[1]]
 root,KEYS=sys.argv[2],sys.argv[3:]
@@ -25,7 +26,7 @@ class Log:
         for e in s.ev: e['t']=(e['timestamp']-t0)/1000
         s.ab={a['gameID']:a['name'] for a in info['masterData']['abilities']}; s.act={a['id']:a.get('name') for a in info['masterData']['actors']}
         s.owner={a['id']:a.get('petOwner') for a in info['masterData']['actors']}
-        s.party=[e['sourceID'] for e in s.ev if e['type']=='combatantinfo']
+        s.party=list(dict.fromkeys(e['sourceID'] for e in s.ev if e['type']=='combatantinfo'))
         s.job={}
         for e in s.ev:
             if e['type']=='cast' and e.get('sourceID') in s.party and s.ab.get(e['abilityGameID']) in JOBS: s.job.setdefault(e['sourceID'],JOBS[s.ab[e['abilityGameID']]])
@@ -37,6 +38,8 @@ logs=[Log(k) for k in KEYS]; L=logs[0]
 isenemy=lambda l,x: x not in l.party and l.act.get(x) in set(BOSSES.values())|set(ADDS.values())
 # ── 位置：MT 是第一次普攻的對象；H1 純補（白魔、占星）、H2 盾補（學者、賢者）；D1／D2 兩個近戰誰先是推定；D3 遠程、D4 法系 ──
 mt=next(e['targetID'] for e in L.ev if e['type']=='damage' and e.get('targetID') in L.party and isenemy(L,e.get('sourceID')))
+if L.job[mt] not in TANK:   # 第一下是全體攻擊時，改用前 60 秒挨打次數最多的坦克
+    mt=collections.Counter(e['targetID'] for e in L.ev if e['type']=='damage' and e['t']<60 and e.get('targetID') in L.party and isenemy(L,e.get('sourceID')) and L.job[e['targetID']] in TANK).most_common(1)[0][0]
 pick=lambda js:[p for p in L.party if L.job[p] in js]
 st_=[p for p in pick(TANK) if p!=mt]
 S=[mt]+st_+pick({33,24})+pick({28,40})+pick(MELEE)+pick(RANGED)+pick(set(range(50))-TANK-HEAL-MELEE-RANGED)

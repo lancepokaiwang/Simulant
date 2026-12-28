@@ -1,0 +1,309 @@
+using Simulant.Content.HeavyweightShared;
+using Simulant.Content.M11S.Data;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    public class M11SDataTests
+    {
+        private const float Speed = 6;
+        private static float Gap(Vector2 a, Vector2 b) => Vector2.Distance(a, b);
+        private static bool Inside(Vector2 spot, float margin = 0.8f) => Math.Abs(spot.X - 100) <= 20 - margin && Math.Abs(spot.Y - 100) <= 20 - margin;
+
+        [Fact]
+        public void Sections_are_ordered()
+        {
+            Assert.Equal(Enum.GetValues(typeof(M11SSection)).Length, M11SSchedule.SectionStarts.Length);
+            for (var i = 1; i < M11SSchedule.SectionStarts.Length; i++)
+                Assert.True(M11SSchedule.SectionStarts[i] > M11SSchedule.SectionStarts[i - 1]);
+            Assert.True(M11SSchedule.BattleEnd > M11SSchedule.EnrageHit);
+        }
+
+        [Fact]
+        public void Weapon_stands_are_safe_and_reachable()
+        {
+            for (var seed = 0; seed < 400; seed++)
+            {
+                var rolled = M11SBranches.Roll(new Random(seed));
+                for (var set = 0; set < 3; set++)
+                {
+                    var from = WeaponData.Center;
+                    Vector2[] before = null;
+                    for (var i = 0; i < rolled.Weapons[set].Length; i++)
+                    {
+                        var kind = rolled.Weapons[set][i];
+                        var weapon = rolled.Positions[set][i];
+                        var heading = WeaponData.Heading(from, weapon);
+                        var stands = Enumerable.Range(0, 8).Select(slot => WeaponData.Stand(kind, weapon, heading, slot)).ToArray();
+                        for (var slot = 0; slot < 8; slot++)
+                        {
+                            Assert.True(Inside(stands[slot], 0.5f), $"{seed} {set} {i} {kind} {stands[slot]}");
+                            Assert.False(WeaponData.Hits(kind, weapon, heading, stands[slot]), $"{kind} 打到 {slot}");
+                            for (var vortex = 2; set == 2 && vortex < i; vortex++)
+                                Assert.True(Gap(stands[slot], rolled.Positions[2][vortex]) > 4.8, $"{i} {kind} 踩到第 {vortex} 個漩渦");
+                            if (before != null)
+                                Assert.True(Gap(before[slot], stands[slot]) / Speed < 4.35, $"{set} {i} {kind} {rolled.Weapons[set][i - 1]} {slot} 來不及 {Gap(before[slot], stands[slot]) / Speed}");
+                        }
+                        if (kind == WeaponKind.Scythe)
+                            for (var slot = 0; slot < 8; slot++)
+                            {
+                                var mine = WeaponData.Heading(weapon, stands[slot]);
+                                Assert.Equal(1, stands.Count(other => Math.Abs(Math.IEEERemainder(WeaponData.Heading(weapon, other) - mine, Math.PI * 2)) < 15.5 * Math.PI / 180));
+                            }
+                        before = stands;
+                        from = weapon;
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Gust_pairs_do_not_overlap()
+        {
+            for (var a = 0; a < 8; a++)
+            {
+                var spot = WeaponData.Gust(a);
+                Assert.True(Inside(spot, 0.5f));
+                var nearest = Enumerable.Range(2, 4).OrderBy(i => Gap(WeaponData.Ultimate[i], spot)).First();
+                Assert.True(Enumerable.Range(2, 4).All(i => Gap(WeaponData.Ultimate[i], spot) > 5));
+                var heading = WeaponData.Heading(WeaponData.Ultimate[nearest], spot);
+                for (var b = 0; b < 8; b++)
+                    if (b != a)
+                        Assert.True(Math.Abs(Math.IEEERemainder(WeaponData.Heading(WeaponData.Ultimate[nearest], WeaponData.Gust(b)) - heading, Math.PI * 2)) > 47 * Math.PI / 180, $"{a} 打到 {b}");
+            }
+        }
+
+        [Fact]
+        public void Cometite_trails_are_walkable()
+        {
+            for (var slot = 0; slot < 8; slot++)
+            {
+                var spots = Enumerable.Range(0, 3).Select(round => WeaponData.Cometite(slot, round)).ToArray();
+                for (var round = 1; round < 3; round++)
+                {
+                    Assert.True(Gap(spots[round], spots[round - 1]) / Speed < 1.8, $"{slot} {round} 太遠");
+                    for (var other = 0; other < 8; other++)
+                        Assert.True(Gap(spots[round], WeaponData.Cometite(other, round - 1)) > 6.6, $"{slot} 第 {round} 圈踩到 {other}");
+                }
+                foreach (var last in new[] { WeaponData.CometStack, WeaponData.CometSpread[slot] })
+                {
+                    Assert.True(Gap(spots[2], last) / Speed < 3.2 && Inside(last), $"{slot} {last} 太遠");
+                    for (var other = 0; other < 8; other++)
+                        Assert.True(Gap(last, WeaponData.Cometite(other, 2)) > 6.5, $"{slot} {last} 踩到 {other}");
+                }
+            }
+            foreach (var layout in new[] { WeaponData.CometSpread, WeaponData.RingSpread })
+                for (var a = 0; a < 8; a++)
+                    for (var b = 0; b < a; b++)
+                        Assert.True(Gap(layout[a], layout[b]) > 6.7, $"{a} {b}");
+            foreach (var turned in new[] { true, false })
+                foreach (var weapon in WeaponData.Triangle(0, turned))
+                {
+                    var ring = Enumerable.Range(0, 3).Select(round => WeaponData.Ring(weapon, round)).ToArray();
+                    Assert.True(Gap(ring[0], ring[1]) > 7.5 && Gap(ring[1], ring[2]) > 7.5, "三圈太近");
+                    Assert.True(Gap(weapon, ring[0]) + 2.6 < 12.6, $"離武器 {Gap(weapon, ring[0])}");
+                    Assert.True(Gap(ring[2], WeaponData.RingStack(weapon)) > 7.5, "集合點太近");
+                    for (var slot = 0; slot < 8; slot++)
+                    {
+                        Assert.True(Gap(ring[2], WeaponData.RingSpread[slot]) > 6.6, $"{ring[2]} {slot} 太近");
+                        Assert.True(Gap(ring[2], WeaponData.RingSpread[slot]) / Speed < 4.3);
+                    }
+                }
+        }
+
+        [Fact]
+        public void Domination_and_raw_steel_stands()
+        {
+            for (var lone = 0; lone < 4; lone++)
+                for (var slot = 0; slot < 8; slot++)
+                {
+                    var spot = WeaponData.HurricaneStand(slot, lone);
+                    Assert.True(Inside(spot));
+                    foreach (var shift in new[] { new Vector2(0.4f, 0), new Vector2(-0.4f, 0), new Vector2(0, 0.4f), new Vector2(0, -0.4f) })
+                        Assert.DoesNotContain(WeaponData.Slashes(lone), slash => WeaponData.InSlash(spot + shift, slash));
+                    Assert.Equal(2, Enumerable.Range(0, 8).Count(other => Gap(spot, WeaponData.HurricaneStand(other, lone)) < 7));
+                }
+            for (var a = 2; a < 8; a++)
+                for (var b = 0; b < a; b++)
+                    Assert.True(Gap(WeaponData.AxeStand[a], WeaponData.AxeStand[b]) > 6.7, $"{a} {b}");
+        }
+
+        [Fact]
+        public void Orbital_path_is_safe()
+        {
+            for (var seed = 0; seed < 300; seed++)
+            {
+                var rolled = M11SBranches.Roll(new Random(seed));
+                int[] rows = rolled.Rows[0], columns = rolled.Columns[0];
+                var spots = WeaponData.Orbital(rows, columns, Math.PI);
+                Assert.True(!WeaponData.InLines(spots[0], rows[0], columns[0], 0.6f) && !WeaponData.InFrontOrBack(spots[0], Math.PI, 0.6f));
+                Assert.False(WeaponData.InLines(spots[1], rows[1], columns[1], 0.6f));
+                Assert.True(Gap(spots[0], spots[1]) / Speed < 0.8, $"{seed}：{spots[0]} → {spots[1]}");
+                Assert.True(Gap(spots[1], spots[2]) / Speed < 1.3, $"{seed}：{spots[1]} → {spots[2]}");
+                for (var i = 1; i < 4; i++)
+                    Assert.False(WeaponData.InLines(spots[2], rows[i], columns[i]));
+            }
+        }
+
+        [Fact]
+        public void Meteorain_layout_has_room()
+        {
+            var stones = MeteorData.KissSpots.SelectMany(pair => pair).ToArray();
+            for (var a = 0; a < 6; a++)
+                for (var b = 0; b < a; b++)
+                    if (!(b == 1 && a == 5)) // 第一顆東北石在第三輪落下前已經爆掉
+                        Assert.True(Gap(stones[a], stones[b]) > 6.5, $"{a} {b}");
+            Assert.All(MeteorData.KissWait, spot => Assert.True(Gap(spot, stones[1]) > 8.6));
+            for (var round = 1; round < 3; round++)
+                for (var i = 0; i < 2; i++)
+                    Assert.True(Gap(MeteorData.KissSpots[round][i], stones[(round - 1) * 2 + 1]) > 8.4 || round == 2 && i == 1 && Gap(MeteorData.KissSpots[2][1], stones[3]) > 8.4);
+            // 衝擊波：三顆石頭在西南對角線上，躲在最後面。
+            var left = new List<Vector2> { stones[0], stones[2], stones[4] };
+            while (left.Count > 0)
+            {
+                Assert.True(MeteorData.Covered(MeteorData.ShockwaveSpot, left));
+                left.Remove(left.OrderBy(stone => Gap(stone, WeaponData.Center)).First());
+            }
+        }
+
+        [Fact]
+        public void Majestic_lines_cross_without_hitting_others()
+        {
+            foreach (var outerWest in new[] { true, false })
+                foreach (var rainWest in new[] { true, false })
+                {
+                    var sources = MeteorData.Sources(outerWest);
+                    var people = new List<(Vector2 Spot, Vector2? Source)>();
+                    foreach (var west in new[] { true, false })
+                        foreach (var north in new[] { true, false })
+                        {
+                            // 來源在對岸；來源在北就去南。
+                            people.Add((MeteorData.Final(west, north, true, rainWest), sources[(west ? 2 : 0) + (north ? 1 : 0)]));
+                            people.Add((MeteorData.Final(west, north, false, rainWest), null));
+                        }
+                    foreach (var (spot, source) in people)
+                    {
+                        Assert.True(MeteorData.OnPlatform(spot, spot.X < 100, 0.5f) && !MeteorData.InRain(spot, rainWest), $"{spot}");
+                        if (source.HasValue)
+                            Assert.True(Gap(spot, source.Value) > MeteorData.SafeTether + 1, $"{Gap(spot, source.Value)}");
+                        Assert.DoesNotContain(people, other => other.Spot != spot && MeteorData.OnRay(other.Spot, source ?? WeaponData.Center, spot, source.HasValue ? 5.3f : 3.3f));
+                    }
+                }
+        }
+
+        [Fact]
+        public void Majestic_trail_and_towers()
+        {
+            foreach (var west in new[] { true, false })
+                foreach (var north in new[] { true, false })
+                {
+                    for (var round = 1; round < 3; round++)
+                        foreach (var otherNorth in new[] { true, false })
+                        {
+                            Assert.True(Gap(MeteorData.Trail(west, north, round), MeteorData.Trail(west, otherNorth, round - 1)) > 6.6);
+                            Assert.True(Gap(MeteorData.Trail(west, north, round), MeteorData.Trail(west, north, round - 1)) / Speed < 1.4);
+                        }
+                    foreach (var rainWest in new[] { true, false })
+                        foreach (var tethered in new[] { true, false })
+                        {
+                            var final = MeteorData.Final(west, north, tethered, rainWest);
+                            Assert.True(Gap(final, MeteorData.Trail(west, north, 2)) > 6.5, $"{final}");
+                            Assert.True(Gap(final, MeteorData.Trail(west, north, 2)) / Speed < 1.9, $"{final}");
+                        }
+                    foreach (var fly in new[] { true, false })
+                    {
+                        var stand = MeteorData.TowerStand(west, north, fly);
+                        Assert.True(MeteorData.OnPlatform(MeteorData.TowerLanding(stand, west, north), fly ? !west : west, 0.9f));
+                    }
+                }
+            foreach (var east in new[] { true, false })
+                foreach (var safeNorth in new[] { true, false })
+                {
+                    var safe = MeteorData.AvalancheSafe(east, safeNorth);
+                    Assert.True(MeteorData.OnPlatform(safe, !east, 1) && !MeteorData.InAvalanche(safe, east, safeNorth));
+                    Assert.True(Enumerable.Range(0, 8).All(i => !MeteorData.InAvalanche(safe + new Vector2((float)Math.Sin(i), (float)Math.Cos(i)), east, safeNorth)));
+                    Assert.True(MeteorData.InAvalanche(MeteorData.AvalancheSafe(east, !safeNorth), east, safeNorth));
+                }
+        }
+
+        [Fact]
+        public void Stampede_spots_are_clear()
+        {
+            foreach (var northEast in new[] { true, false })
+            {
+                var fires = new[] { true, false }.SelectMany(north => Enumerable.Range(0, 6).Select(i => MeteorData.Fire(north, northEast, i))).ToArray();
+                foreach (var north in new[] { true, false })
+                    for (var i = 1; i < 6; i++)
+                    {
+                        Assert.True(Gap(MeteorData.Fire(north, northEast, i), MeteorData.Fire(north, northEast, i - 1)) / Speed < 1.3);
+                        for (var j = 0; j < i; j++)
+                            Assert.True(Gap(MeteorData.Fire(north, northEast, i), MeteorData.Fire(north, northEast, j)) > 5.7, $"{i} {j}");
+                    }
+                foreach (var mammoth in new[] { new Vector2(northEast ? 115 : 85, 85), new Vector2(northEast ? 85 : 115, 115) })
+                    Assert.All(new[] { MeteorData.Fire(true, northEast, 0), MeteorData.Fire(false, northEast, 0), WeaponData.Center }, spot => Assert.True(Gap(spot, mammoth) > MeteorData.MammothDanger + 0.5));
+                var spots = MeteorData.Laps.Concat(MeteorData.StretchCorners).Concat(MeteorData.StretchCorners.Select(MeteorData.StretchVia)).Concat(MeteorData.Inner)
+                    .Concat(MeteorData.FourWayInner).Concat(MeteorData.StretchCorners.Select(MeteorData.FourWayOuter)).Concat(MeteorData.TwoWayInner)
+                    .Concat(MeteorData.StretchCorners.Select(MeteorData.TwoWayOuter)).Concat(Enumerable.Range(0, 4).SelectMany(i => new[] { MeteorData.TowerSpot(i, true), MeteorData.TowerSpot(i, false) }));
+                foreach (var spot in spots)
+                    Assert.All(fires, fire => Assert.True(Gap(spot, fire) > 5.2, $"{northEast} {spot} 在 {fire} 的火圈裡"));
+            }
+            for (var i = 1; i < 7; i++)
+                Assert.True(Gap(MeteorData.Laps[i], MeteorData.Laps[i - 1]) > 6.5 && Gap(MeteorData.Laps[i], MeteorData.Laps[i - 1]) / Speed < 1.4);
+            for (var tower = 0; tower < 4; tower++)
+                Assert.True(Gap(MeteorData.TowerSpot(tower, true), MeteorData.Towers[tower]) < 3.6 && Gap(MeteorData.TowerSpot(tower, false), MeteorData.Towers[tower]) < 3.6);
+        }
+
+        [Fact]
+        public void Stampede_lines_and_fireballs()
+        {
+            for (var magnet = 0; magnet < 4; magnet++)
+            {
+                var corner = MeteorData.StretchCorners[magnet];
+                Assert.True(Gap(MeteorData.Magnets[magnet], corner) > 42);
+                Assert.All(MeteorData.Inner.Concat(MeteorData.StretchCorners.Where(other => other != corner)),
+                    spot => Assert.False(MeteorData.OnRay(spot, MeteorData.Magnets[magnet], corner, 5.3f), $"{magnet} 打到 {spot}"));
+            }
+            // 四向：最近的四人各帶一條，每條剛好兩人。
+            var outer = MeteorData.StretchCorners.Select(MeteorData.FourWayOuter).ToArray();
+            Assert.All(MeteorData.FourWayInner, inner => Assert.Equal(1, outer.Count(spot => MeteorData.OnRay(spot, WeaponData.Center, inner, 2.4f))));
+            Assert.All(MeteorData.StretchCorners, corner => Assert.True((Gap(corner, new Vector2(corner.X, 100 + Math.Sign(corner.Y - 100) * 9)) + 12) / Speed < 3.6));
+            foreach (var single in new[] { new[] { true, true, false, false }, new[] { false, true, false, true } })
+            {
+                var towers = MeteorData.TowerSlots(single, new[] { 6, 3 });
+                Assert.Equal(new[] { 0, 1, 2, 4, 5, 7 }, towers.SelectMany(slots => slots).OrderBy(slot => slot));
+                for (var i = 0; i < 4; i++)
+                    Assert.Equal(single[i] ? 1 : 2, towers[i].Length);
+            }
+        }
+
+        [Fact]
+        public void Detour_goes_around_circles()
+        {
+            bool Inside(Vector2 spot) => Math.Abs(spot.X - 100) < 19.2f && Math.Abs(spot.Y - 100) < 19.2f;
+            for (var seed = 0; seed < 300; seed++)
+            {
+                var random = new Random(seed);
+                Vector2 Any() => new Vector2(82 + (float)random.NextDouble() * 36, 82 + (float)random.NextDouble() * 36);
+                var circles = WeaponData.Ultimate.Skip(2).Select(center => (center, 4.6f)).ToArray();
+                Vector2 from = Any(), to = Any();
+                if (circles.Any(circle => Gap(circle.center, from) < 4.7 || Gap(circle.center, to) < 4.7))
+                    continue;
+                var path = new[] { from }.Concat(Detour.Plan(from, to, circles, Inside)).Concat(new[] { to }).ToArray();
+                for (var i = 1; i < path.Length; i++)
+                    Assert.All(circles, circle => Assert.True(Detour.SegmentDistance(circle.center, path[i - 1], path[i]) > 4.55, $"{seed}"));
+            }
+        }
+
+        [Fact]
+        public void Combat_data_matches_the_boss()
+        {
+            Assert.Equal(8, M11SCombat.Data.Jobs.Length);
+            Assert.Equal(8, M11SCombat.Data.MaxHp.Length);
+            Assert.All(M11SCombat.Data.Shared.Keys, action => Assert.True(M11SCombat.Data.Hits.ContainsKey(action), $"{action}"));
+        }
+    }
+}
