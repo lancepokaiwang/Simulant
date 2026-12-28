@@ -1,0 +1,750 @@
+using Simulant.Content.HeavyweightShared;
+using Simulant.Content.M12S.Data;
+using Simulant.Core;
+using Simulant.Core.Entity;
+using Simulant.Core.Environment;
+using Simulant.Game;
+using Simulant.Simulation;
+using Simulant.Simulation.Checks;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using Simulant.Utils;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.M12S.Presets
+{
+    /// <summary>
+    /// 繁中服分支：第四層本體（林德布魯姆）各預設共用的場地、臺詞、普攻、全體攻擊與雙重飛踢。
+    /// 時間與站位來源見 LordSchedule 與 LordData。
+    /// </summary>
+    internal abstract partial class LordPreset : HeavyweightPreset<LordScene>
+    {
+        protected const string SourceNote = "時間與分身位置取自國際服擊殺紀錄，技能範圍取自 BossMod，站位照 MMW 攻略。只有國際服（或繁中服更新 7.4 之後）能執行。";
+
+        protected override LordScene CreateScene(SimEntityManager entities) => new LordScene(_host, entities);
+        public sealed override int TerritoryId => Simulant.Content.M12S.Scene.Territory;
+        public override WaymarkLayout Waymarks => LordScene.Waymarks;
+        public override DateTime LastUpdated => new DateTime(2026, 12, 27);
+        protected override Vector2 ArenaCenter => LordData.Center;
+        protected override uint BossNameId => LordScene.BossNameId;
+        protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready);
+        protected sealed override void PrepareAdditionalActors(Action ready) => Scene.SpawnAdditional(SimScene.WhenAllActorsReady(LordScene.AdditionalActors, ready));
+        protected override SimPosition InitialPartyPosition(int slot) => Spot(slot == 0 ? new Vector2(100, 94) : new Vector2(100 + (slot % 4 - 1.5f) * 2, slot < 4 ? 104 : 107), 0.6f);
+
+        private LordPreset Top => (LordPreset)Root;
+
+        // ── 場地 ──
+        private LordArena _arena;
+
+        // 場邊是紫色電網，碰到的後果沒有資料；摔出場外或平台之間的空隙當作陣亡〔攻略〕〔推論〕。
+        protected override bool InArena(Vector2 position, float margin) => LordData.Contains(Top._arena, position, margin);
+
+        /// <summary>地圖效果的編號取自場地檔案的動畫名稱，播放的時機是〔推論〕；平台的兩個狀態取自〔BossMod〕。</summary>
+        protected void Effect(int index, ushort play, ushort save)
+        {
+            if (Finished)
+                return;
+            MarkArenaChanged();
+            Scene.PlayMapEffect((uint)index, play, save);
+        }
+
+        private void ShowLordStage()
+        {
+            Effect(0x00, 0x2000, 0x4000);
+            Effect(0x01, 0x2, 0x1);
+        }
+
+        /// <summary>四運的綠色世界：看得到偽人與八個分身。</summary>
+        protected void EnterDream()
+        {
+            Effect(0x01, 0x8, 0x10);
+            SetWorld(LordWorld.Green);
+        }
+
+        protected void LeaveDream()
+        {
+            Effect(0x01, 0x1000, 0x1);
+            SetWorld(LordWorld.Any);
+        }
+
+        // ── 四運的兩個世界 ──
+        /// <summary>分身屬於哪個世界。藍色世界看得到存刀的分身與塔，綠色世界看得到偽人與接線的分身〔攻略〕。</summary>
+        protected enum LordWorld { Any, Green, Blue }
+
+        private LordWorld _world;
+        private readonly Dictionary<SimActor, LordWorld> _present = new Dictionary<SimActor, LordWorld>();
+        private readonly HashSet<SimActor> _faded = new HashSet<SimActor>();
+
+        private void SetWorld(LordWorld world)
+        {
+            if (Finished)
+                return;
+            Top._world = world;
+            foreach (var item in Top._present.ToArray())
+                if (Seen(item.Value))
+                    item.Key.EnableDraw();
+                else
+                    item.Key.Entity.DisableDraw();
+        }
+
+        private bool Seen(LordWorld world) => world == LordWorld.Any || Top._world == LordWorld.Any || world == Top._world;
+
+        /// <summary>讓分身出現。之前淡出過的先還原透明度，否則會看不見。</summary>
+        protected void Show(SimActor actor, Vector2 position, double heading, uint timeline = 0, LordWorld world = LordWorld.Any)
+        {
+            if (Finished)
+                return;
+            Teleport(actor, position, heading);
+            Top._present[actor] = world;
+            if (Top._faded.Remove(actor))
+                actor.ActorControl(ActorControlCategory.ActorVisualControl, actor.Id, 4);
+            if (!Seen(world))
+                return;
+            actor.EnableDraw();
+            if (timeline != 0)
+                actor.PlayTimeline(timeline);
+        }
+
+        /// <summary>淡出後藏起來，之後還會再用，所以不收走。</summary>
+        protected void Hide(params SimActor[] actors)
+        {
+            foreach (var actor in actors.Where(actor => actor.IsActive && Top._present.ContainsKey(actor)))
+            {
+                Top._present.Remove(actor);
+                Top._faded.Add(actor);
+                actor.FadeOut();
+                Scheduler.ScheduleAfter(SimActor.FadeSeconds + 0.1, () =>
+                {
+                    if (actor.IsActive && Top._faded.Contains(actor))
+                        actor.Entity.DisableDraw();
+                }, "淡出後藏起來");
+            }
+        }
+
+        protected void SetPlatforms(bool platforms)
+        {
+            if (Finished || Top._arena == LordArena.Platforms == platforms)
+                return;
+            Top._arena = platforms ? LordArena.Platforms : LordArena.Circle;
+            // 分裂過一次之後，再變成平台用另一個動畫〔BossMod〕。
+            if (platforms)
+                Effect(0x21, Top._split ? (ushort)0x200 : (ushort)0x80, 0x40);
+            else
+                Effect(0x21, 0x100, 0x1);
+            Top._split |= platforms;
+        }
+
+        private bool _split;
+
+        /// <summary>第 <paramref name="index"/> 次心象投影：偶數次切到藍色世界，奇數次切回綠色世界。第五次起藍色世界是兩個平台。</summary>
+        protected void AddVision(SimTimeline timeline, int index, Action switched = null)
+        {
+            var cast = T(LordSchedule.Vision[index]);
+            var toBlue = index % 2 == 0;
+            timeline.At(cast, () =>
+            {
+                BossCast(48098);
+                Effect(0x01, toBlue ? (ushort)0x20 : (ushort)0x200, toBlue ? (ushort)0x40 : (ushort)0x400);
+                if (index >= 4 && toBlue)
+                    Effect(0x21, 0x20, 0x10);
+            }, $"心象投影 {index + 1} 讀條");
+            timeline.At(cast + LordSchedule.VisionSwitch, () =>
+            {
+                Effect(0x01, toBlue ? (ushort)0x80 : (ushort)0x800, toBlue ? (ushort)0x100 : (ushort)0x10);
+                SetWorld(toBlue ? LordWorld.Blue : LordWorld.Green);
+                if (index >= 3)
+                    SetPlatforms(toBlue);
+                if (!Finished)
+                    switched?.Invoke();
+            }, toBlue ? "切到藍色世界" : "切到綠色世界");
+        }
+
+        // ── 依輸出扣血與首領傷害 ──
+        protected sealed override CombatData Combat => LordCombat.Data;
+        protected sealed override DamageCurve BossCurve => LordCombatData.Boss;
+
+        protected sealed override void BossDefeated()
+        {
+            DefeatBoss();
+            Complete();
+        }
+
+        protected void DefeatBoss()
+        {
+            _host.LogSim("本體被擊倒。");
+            Boss.StopCasting();
+            Boss.StopMoving();
+            Boss.SetTargetable(false);
+            Boss.TakeDamage(uint.MaxValue);
+        }
+
+        // ── 段落 ──
+        private LordBranches _branches;
+        /// <summary>這一輪的隨機結果，整個流程共用一份。</summary>
+        protected LordBranches Rolled => Top._branches;
+        internal abstract LordSection Section { get; }
+        /// <summary>把開怪後的秒數換成這一段的秒數。</summary>
+        protected double T(double battleTime) => battleTime - LordSchedule.StartOf(Section);
+        protected override double CombatStart => LordSchedule.StartOf(Section);
+        protected abstract void Build(SimTimeline timeline);
+
+        protected override void PrepareExercise()
+        {
+            if (Embedded)
+                return;
+            _branches = LordBranches.Roll(Random);
+            _arena = LordArena.Circle;
+            _split = false;
+            _world = LordWorld.Any;
+            _present.Clear();
+            _faded.Clear();
+            // 單獨練習後半、或重播從中間接續時，前半的結果照打法。
+            _dream = Enumerable.Range(0, 8).Select(direction => new List<LordLine> { LordData.TakesSlam(direction) ? LordLine.Slam : LordLine.Burst }).ToArray();
+            _eight = new int[8];
+            for (var direction = 0; direction < 8; direction++)
+                _eight[LordData.EightSource(direction, _branches.CardinalSlam)] = Array.IndexOf(_branches.DreamDouble, direction);
+            _lit = Enumerable.Range(0, 8).Select(slot => LordData.IsSupport(slot) == _branches.LightSupport).ToArray();
+        }
+
+        protected override void SchedulePrelude()
+        {
+            if (!IsReplaySeek)
+                ScheduleAtOrNow(-3, () => StartSection(CombatStart), "準備首領與場地");
+        }
+
+        /// <summary>補上開怪後 <paramref name="at"/> 秒時首領、場地與分身的狀態。</summary>
+        protected void StartSection(double at)
+        {
+            SetOpeningEnmity();
+            PlaceBoss(LordData.Center, Math.PI);
+            FaceTank();
+            ShowLordStage();
+            double dreamFrom = LordSchedule.Dream[0] + LordSchedule.RaidDelay, dreamTo = LordSchedule.Dream[1] + LordSchedule.RaidDelay;
+            if (at < dreamFrom || at >= dreamTo)
+                return;
+            EnterDream();
+            var switched = LordSchedule.Vision.Count(cast => cast + LordSchedule.VisionSwitch <= at);
+            if (switched % 2 == 1)
+            {
+                Effect(0x01, 0x80, 0x100);
+                SetWorld(LordWorld.Blue);
+            }
+            SetPlatforms(switched >= 5 && switched % 2 == 1 || at >= LordSchedule.PlatformsFirst && switched == 3);
+            for (var slot = 0; slot < 8; slot++)
+                if (at >= LordSchedule.DreamDoublesEnd)
+                    ShowDouble(slot, Rolled.DreamDouble[slot], LordWorld.Green);
+            if (at >= LordSchedule.CuttersAppear)
+                ShowCutters();
+            if (at >= LordSchedule.EightAppear + 3 && at < LordSchedule.Beats[3] + 1.6)
+                for (var source = 0; source < 8; source++)
+                    ShowEight(source);
+            if (switched % 2 == 1 && switched >= 3 && at < LordSchedule.TowerEffect)
+                ShowTowers();
+        }
+
+        /// <summary>首領回到面對第一仇恨。</summary>
+        protected void FaceTank()
+        {
+            if (!Finished)
+                Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+        }
+
+        protected override SimTimeline BuildExercise()
+        {
+            var timeline = new SimTimeline();
+            double from = LordSchedule.StartOf(Section), to = LordSchedule.EndOf(Section);
+            bool Mine(double at) => at >= from && at < to;
+            foreach (var (at, row) in LordSchedule.Dialogue.Where(line => Mine(line.At)))
+                timeline.At(T(at), () => Say(row), "臺詞");
+            foreach (var at in LordSchedule.Autos.Where(Mine))
+                timeline.At(T(at), () =>
+                {
+                    if (Finished || Boss.Entity.Hp == 0)
+                        return;
+                    foreach (var slot in EnmityOrder().Take(1))
+                        Touched(slot);
+                    AutoAttack(46367);
+                }, "普攻");
+            foreach (var at in LordSchedule.Aflame.Where(Mine))
+                AddRaidwide(timeline, "境中奇焰", 46376, T(at), T(at) + LordSchedule.RaidDelay);
+            foreach (var at in LordSchedule.Dream.Where(Mine))
+                AddRaidwide(timeline, "境中奇夢", 46345, T(at), T(at) + LordSchedule.RaidDelay);
+            for (var i = 0; i < LordSchedule.Sobat.Length; i++)
+                if (Mine(LordSchedule.Sobat[i]))
+                    AddSobat(timeline, i);
+            Build(timeline);
+            if (!Embedded)
+                timeline.At(T(to), Complete, Name + "結束");
+            return timeline;
+        }
+
+        /// <summary>有人被攻擊打到。只有三運要記（α 不能碰到任何攻擊，β 一定要碰到）。</summary>
+        protected virtual void Touched(int slot) { }
+
+        /// <summary>首領讀條。首領倒下後、清場前的幾秒不再出招。</summary>
+        protected void BossCast(uint action)
+        {
+            if (!Finished && Boss.Entity.Hp > 0)
+                Boss.Cast(new ActionDef(action));
+        }
+
+        /// <summary>首領與分身的瞬發演出。</summary>
+        protected void Gesture(SimActor actor, uint action)
+        {
+            if (!Finished && Boss.Entity.Hp > 0)
+                actor.ExecuteUntargeted(new ActionDef(action), hits: Array.Empty<SimActor>());
+        }
+
+        // 解說員 Metem，不在場上，只用名稱編號。這一層的臺詞全部是解說員說的。
+        private static readonly EntityDef Commentator = new EntityDef(0, 13066, 100);
+
+        protected void Say(uint row)
+        {
+            if (Finished)
+                return;
+            _host.LogSim($"臺詞 {row}（解說員）");
+            ShowDialogue(row, Commentator);
+        }
+
+        /// <summary>單獨練習後半段時，把前半段要記住的結果用默語告訴練習者。</summary>
+        protected void Hint(string message)
+        {
+            if (Finished)
+                return;
+            _host.LogSim(message);
+            GameChat.SendEcho(message);
+        }
+
+        // ── 分身 ──
+        private const ushort Stand = 0x11D5, StandDouble = 0x11D2;
+
+        protected void ShowClone(int index, Vector2 position, double heading, LordWorld world = LordWorld.Any)
+            => Show(Scene.Clones[index], position, heading, Stand, world);
+
+        protected void HideClones(IEnumerable<int> indexes) => Hide(indexes.Select(index => Scene.Clones[index]).ToArray());
+
+        /// <summary>分身讀條。首領倒下後不再出招。</summary>
+        protected void CloneCast(int index, uint action)
+        {
+            if (!Finished && Boss.Entity.Hp > 0)
+                Scene.Clones[index].Cast(new ActionDef(action));
+        }
+
+        /// <summary>讓分身走到新的位置（瞬發位移）。</summary>
+        protected void SlideClone(int index, Vector2 position, float speed = 14)
+        {
+            if (!Finished)
+                Scene.Clones[index].MoveTo(position, speed, false);
+        }
+
+        /// <summary>偽人出現在八個方位，固定面向場中〔攻略〕。</summary>
+        private void ShowDouble(int slot, int direction, LordWorld world)
+        {
+            if (Finished)
+                return;
+            var actor = Scene.Doubles[slot];
+            var spot = LordData.Direction(direction, LordData.DoubleRadius);
+            Show(actor, spot, HeadingOf(spot, LordData.Center), StandDouble, world);
+            actor.SetStatus(2056, 9999, 0x442, Boss);
+        }
+
+        /// <summary>八個偽人依出現順序，每次出現 <paramref name="perStep"/> 個，最後各自和本人連線。</summary>
+        protected void AddDoubles(SimTimeline timeline, Func<int[]> directions, Func<int[][]> steps, double first, double gap, double tether, double untether, LordWorld world)
+        {
+            for (var i = 0; i < steps().Length; i++)
+            {
+                var step = i;
+                timeline.At(first + i * gap, () =>
+                {
+                    foreach (var direction in steps()[step])
+                        ShowDouble(Array.IndexOf(directions(), direction), direction, world);
+                }, $"第 {i + 1} 批偽人出現");
+            }
+            timeline.At(tether, () =>
+            {
+                if (Finished)
+                    return;
+                foreach (var slot in AliveSlots)
+                    Scene.Doubles[slot].TetherTo(Scene.Party[slot], LockedTether);
+                _host.LogSim("偽人：" + string.Join("、", Enumerable.Range(0, 8).Select(slot => $"{Roles[slot]} {LordData.DirectionNames[directions()[slot]]}")));
+            }, "偽人連線");
+            timeline.At(untether, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    Scene.Doubles[slot].CancelTether();
+            }, "偽人連線收起");
+        }
+
+        // ── 易傷 ──
+        protected const ushort MagicVulnerability = 2941;
+        /// <summary>光耐性降低。</summary>
+        protected const ushort LightDown = 4164;
+
+        /// <summary>打到人並給魔法易傷；身上還有易傷的人直接陣亡（規則 2）。</summary>
+        protected void Wound(string name, IEnumerable<int> hit, float seconds)
+        {
+            if (Finished)
+                return;
+            foreach (var slot in hit.Where(IsAlive).Distinct().ToArray())
+                if (Scene.Party[slot].HasStatus(new StatusDef(MagicVulnerability)) && !Invulnerable(slot))
+                    Punish(MechanicError.Rule(name, new[] { slot }, "身上還有魔法易傷").WithAttribution(new[] { slot }), new[] { slot }, HitPenalty.Death);
+                else
+                    Scene.Party[slot].SetStatus(MagicVulnerability, seconds, 0, Boss);
+        }
+
+        /// <summary>被範圍打到：身上還有魔法易傷的人陣亡（規則 2），其他人給傷害降低。</summary>
+        protected new void PunishStruck(string name, IEnumerable<int> struck, HitPenalty penalty = HitPenalty.DamageDown, string detail = null)
+        {
+            var hit = struck.Distinct().ToArray();
+            var fatal = penalty == HitPenalty.DamageDown
+                ? hit.Where(slot => IsAlive(slot) && Scene.Party[slot].HasStatus(new StatusDef(MagicVulnerability)) && !Invulnerable(slot)).ToArray()
+                : Array.Empty<int>();
+            base.PunishStruck(name, fatal, HitPenalty.Death, "身上還有魔法易傷");
+            base.PunishStruck(name, hit.Except(fatal), penalty, detail);
+        }
+
+        /// <summary>點名四人分攤。人數太少時分攤的人陣亡，門檻 3 人取自〔BossMod〕。</summary>
+        protected void SlamOn(string name, uint action, IEnumerable<int> targets)
+        {
+            if (Finished)
+                return;
+            foreach (var hit in targets.Where(IsAlive).Select(target => BurstOn(action, target, LordData.SlamRadius)).ToArray())
+                if (RequireShare(name, hit, 3))
+                    Wound(name, hit, 4.96f);
+        }
+
+        /// <summary>點名大圈：本人給易傷，被波及的人受罰。</summary>
+        protected void BurstsOn(string name, uint action, IEnumerable<int> targets)
+        {
+            if (Finished)
+                return;
+            var shots = targets.Where(IsAlive).Select(target => (Target: target, Hit: BurstOn(action, target, LordData.BurstRadius))).ToArray();
+            Protean(name, shots);
+            Wound(name, shots.Select(shot => shot.Target), 1.96f);
+        }
+
+        // ── 偽人重播 ──
+        private const float ReplaySeconds = 5.96f;
+
+        /// <summary>
+        /// 一組偽人重播當時的技能，<paramref name="contents"/> 是每個方位要重播什麼。
+        /// 炎波打原本被打到的那四個人，不是最近的人〔FF Logs〕〔BossMod〕。
+        /// </summary>
+        protected void AddReplay(SimTimeline timeline, string name, double at, Func<int[]> directions, Func<int, IEnumerable<LordLine>> contents, Func<int, SimActor> actorAt,
+            Func<IEnumerable<int>> waved = null)
+        {
+            Vector2 Origin(int direction) => LordData.Direction(direction, LordData.DoubleRadius);
+            int[] With(LordLine line) => directions().Where(direction => contents(direction).Contains(line)).ToArray();
+            void When(double delay, LordLine line, Action<int> action, string what) => timeline.At(at + delay, () =>
+            {
+                if (Finished)
+                    return;
+                foreach (var direction in With(line))
+                    action(direction);
+            }, name + what);
+
+            When(0, LordLine.Burst, direction => Gesture(actorAt(direction), 46318), "大圈起手");
+            When(0, LordLine.Slam, direction => Gesture(actorAt(direction), 46319), "分攤起手");
+            When(0, LordLine.Fan, direction => Gesture(actorAt(direction), 46321), "扇形起手");
+            When(0, LordLine.Boss, direction =>
+            {
+                var hit = Burst(46317, Origin(direction), LordData.FirefallRadius, actorAt(direction));
+                PunishStruck(name + "落火飛濺", hit);
+                Wound(name + "落火飛濺", hit, ReplaySeconds);
+            }, "落火飛濺判定");
+            timeline.At(at + LordSchedule.ReplayBurst, () =>
+            {
+                if (Finished)
+                    return;
+                var hit = With(LordLine.Burst).SelectMany(direction => Burst(48099, Origin(direction), LordData.BurstRadius)).Distinct().ToArray();
+                PunishStruck(name + "大圈", hit);
+                Wound(name + "大圈", hit, ReplaySeconds);
+            }, name + "大圈判定");
+            timeline.At(at + LordSchedule.ReplaySlam, () =>
+            {
+                if (Finished)
+                    return;
+                foreach (var direction in With(LordLine.Slam))
+                {
+                    var hit = Burst(48733, Origin(direction), LordData.SlamRadius);
+                    // 沒有人進來時改成全體攻擊〔cactbot〕；至少 3 人是照點名分攤的門檻〔推論〕。
+                    if (hit.Length == 0)
+                        PunishAll(name + "分攤", 46320, Array.Empty<int>(), "沒有人進分攤");
+                    else if (RequireShare(name + "分攤", hit, 3))
+                        Wound(name + "分攤", hit, ReplaySeconds);
+                }
+                foreach (var direction in With(LordLine.Boss))
+                {
+                    var origin = Origin(direction);
+                    var shots = (waved?.Invoke() ?? Array.Empty<int>()).Where(IsAlive)
+                        .Select(target => (target, Fan(47329, origin, HeadingOf(origin, Scene.Party[target].JudgementPosition), LordData.WaveLength, LordData.WaveDegrees))).ToArray();
+                    Protean(name + "炎波", shots);
+                    Wound(name + "炎波", shots.Select(shot => shot.Item1), ReplaySeconds);
+                }
+            }, name + "分攤與炎波判定");
+            When(LordSchedule.ReplayFan, LordLine.Fan, direction =>
+            {
+                var hit = Fan(47394, Origin(direction), HeadingOf(Origin(direction), LordData.Center), LordData.FanLength, LordData.FanDegrees);
+                PunishStruck(name + "扇形", hit);
+                Wound(name + "扇形", hit, ReplaySeconds);
+            }, "扇形判定");
+        }
+
+        // ── 四運的分身 ──
+        // 1～8 是接線的分身，14、15、0 是存刀的北、南、鋼鐵。單獨練習時每個分身只會出現一次，不靠淡出後再顯示。
+        protected const int NorthCutterIndex = 14, SouthCutterIndex = 15, KickerIndex = 0;
+        /// <summary>接線的分身最後各連到誰，依分身的方位。</summary>
+        private int[] _eight;
+        protected int[] EightHeld => Top._eight;
+        /// <summary>吃到光點的人，不能踩風塔與暗塔。</summary>
+        private bool[] _lit;
+        protected bool[] Lit => Top._lit;
+
+        protected void ShowCutters()
+        {
+            ShowClone(NorthCutterIndex, LordData.NorthCutter, Math.PI, LordWorld.Blue);
+            ShowClone(SouthCutterIndex, LordData.SouthCutter, 0, LordWorld.Blue);
+            ShowClone(KickerIndex, LordData.Kicker, 0, LordWorld.Blue);
+        }
+
+        protected void ShowEight(int source)
+        {
+            var spot = LordData.Direction(source, LordData.EightRadius);
+            ShowClone(1 + source, spot, HeadingOf(spot, LordData.Center), LordWorld.Green);
+        }
+
+        /// <summary>前後各一道 90° 扇。</summary>
+        protected int[] Cut(Vector2 origin, bool vertical)
+        {
+            var heading = vertical ? 0 : Math.PI / 2;
+            return Fan(46358, origin, heading, LordData.CutLength, LordData.CutDegrees)
+                .Concat(Fan(46358, origin, heading + Math.PI, LordData.CutLength, LordData.CutDegrees)).ToArray();
+        }
+
+        // ── 四運的塔 ──
+        private readonly List<EventObject> _towers = new List<EventObject>();
+        private ushort _nextTower;
+
+        /// <summary>八顆隕石，看得出屬性。只在藍色世界出現〔攻略〕。</summary>
+        protected void ShowTowers()
+        {
+            if (Finished)
+                return;
+            HideTowers();
+            for (var index = 0; index < 8; index++)
+            {
+                var element = LordData.TowerElement(index, Rolled.StoneNorthWest);
+                // 物件編號〔BossMod〕。
+                var baseId = element == LordElement.Wind ? 0x1EBF25u : element == LordElement.Dark ? 0x1EBF26u : element == LordElement.Stone ? 0x1EBF27u : 0x1EBF28u;
+                try
+                {
+                    var tower = Scene.SpawnEObj((ushort)(40 + Top._nextTower++ % 20), baseId, new Vector3(LordData.Tower(index), 0));
+                    Scene.PlayEObjAnimation(tower, 0x1, 0x2);
+                    Top._towers.Add(tower);
+                }
+                catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
+                {
+                    _host.LogWarning($"塔的場地物件生成失敗（{error.Message}），判定仍然有效。");
+                }
+            }
+        }
+
+        protected void HideTowers()
+        {
+            foreach (var tower in Top._towers)
+                try
+                {
+                    Scene.RemoveEObj(tower, 7, 1, "塔消失");
+                }
+                catch (InvalidOperationException error)
+                {
+                    _host.LogVerbose($"塔刪除失敗（{error.Message}）。");
+                }
+            Top._towers.Clear();
+        }
+
+        // ── 雙重飛踢 ──
+        private double _sobatHeading;
+
+        private void AddSobat(SimTimeline timeline, int index)
+        {
+            var start = T(LordSchedule.Sobat[index]);
+            var turn = Rolled.SobatTurn[index];
+            double first = start + LordSchedule.SobatFirst, second = start + LordSchedule.SobatSecond, finisher = start + LordSchedule.SobatFinisher;
+            var target = -1;
+            timeline.At(start, () =>
+            {
+                if (Finished)
+                    return;
+                target = EnmityOrder().DefaultIfEmpty(-1).First();
+                if (target < 0)
+                    return;
+                _sobatHeading = HeadingOf(LordData.Center, Scene.Party[target].Pos);
+                PlaceBoss(LordData.Center, _sobatHeading);
+                Icon(target, 598);
+                BossCast(46368);
+                MoveAll(slot => Spot(LordData.Center + Toward(_sobatHeading, slot < 2 ? 5.5f : -4.5f), 0.4f), (start + 1, first - 1), first + 0.05, urgent: true);
+            }, "雙重飛踢讀條");
+            timeline.At(first - 1.2, () =>
+            {
+                // 紀錄裡是被點名的坦克開無敵；模擬的坦克都開，兩人一起吃。
+                foreach (var tank in new[] { 0, 1 })
+                    if (IsAlive(tank) && IsSimulated(tank))
+                        Scene.Party[tank].UseInvulnerability();
+            }, "坦克開無敵");
+            timeline.At(first, () =>
+            {
+                if (Finished || target < 0)
+                    return;
+                SharedBuster("雙重飛踢第一刀", Fan((uint)(46369 + turn), LordData.Center, _sobatHeading, LordData.RoomRadius, 180, Boss));
+                // 往左轉 0、90、180、270 度〔cactbot〕〔FF Logs〕。
+                _sobatHeading += turn * Math.PI / 2;
+                PlaceBoss(LordData.Center, _sobatHeading);
+                Boss.BeginCastUntargeted(Define(46373, ActionArea.Cone(LordData.RoomRadius, 180)), new Vector3(LordData.Center, 0), (float)_sobatHeading);
+                MoveAll(slot => Spot(LordData.SobatSpot(slot, _sobatHeading), 0.4f), (first + 2, second - 0.9), finisher + 0.05, urgent: true);
+            }, "雙重飛踢第一刀判定");
+            timeline.At(second, () =>
+            {
+                if (!Finished && target >= 0)
+                    PunishStruck("雙重飛踢第二刀", Fan(46373, LordData.Center, _sobatHeading, LordData.RoomRadius, 180, Boss));
+            }, "雙重飛踢第二刀判定");
+            timeline.At(finisher, () =>
+            {
+                if (Finished)
+                    return;
+                var targets = EnmityOrder().Take(2).ToArray();
+                var struck = targets.Select(slot => (slot, BurstOn(46374, slot, LordData.FinisherRadius))).ToArray();
+                foreach (var (slot, hit) in struck)
+                {
+                    var others = hit.Where(other => other != slot || other > 1).ToArray();
+                    if (others.Length > 0)
+                        Punish(MechanicError.Fixed("魔力連擊", new[] { slot }, hit, "被別人的死刑打到，或坦克不在前兩名仇恨").WithAttribution(others), others, HitPenalty.Death);
+                }
+                FaceTank();
+            }, "魔力連擊判定");
+            timeline.At(finisher + 0.2, Gather, "回到場中");
+        }
+
+        /// <summary>空檔時的位置：MT 在北、其他人在首領南邊。</summary>
+        protected void Gather() => MoveAll(slot => Spot(slot == 0 ? new Vector2(100, 94) : new Vector2(100 + (slot % 4 - 1.5f) * 1.6f, slot < 4 ? 104 : 106.5f), 0.6f),
+            (Now + 2, Now + 4.5), Now + 5);
+
+        // ── 迴旋蛇踢 ──
+        private double _kickHeading;
+
+        /// <summary>首領朝隨機一人的方向踢半個場地〔cactbot〕。隊友在 <paramref name="leave"/> 之後繞到背後。</summary>
+        protected void AddKick(SimTimeline timeline, double cast, double hit, double leave, Func<Vector2> origin)
+        {
+            timeline.At(cast, () =>
+            {
+                if (Finished)
+                    return;
+                var targets = AliveSlots.ToArray();
+                if (targets.Length == 0)
+                    return;
+                _kickHeading = HeadingOf(origin(), Scene.Party[targets[Random.Next(targets.Length)]].Pos);
+                PlaceBoss(origin(), _kickHeading);
+                BossCast(46375);
+            }, "迴旋蛇踢讀條");
+            timeline.At(leave, () => MoveAll(slot => Spot(Behind(origin()), 0.5f), (leave + 1, hit - 0.9), hit + 0.05, urgent: true), "繞到首領背後");
+            timeline.At(hit, () =>
+            {
+                if (Finished)
+                    return;
+                PunishStruck("迴旋蛇踢", Fan(46375, origin(), _kickHeading, LordData.RoomRadius, 180));
+                FaceTank();
+            }, "迴旋蛇踢判定");
+        }
+
+        // 首領停在場邊時，正後方可能是場外，改站斜後方。
+        private Vector2 Behind(Vector2 origin)
+        {
+            foreach (var turn in new[] { 0, 20, -20, 40, -40, 60, -60, 70, -70 })
+            {
+                var spot = origin - Toward(_kickHeading + turn * Math.PI / 180, 3.2f);
+                if (InArena(spot, 1))
+                    return spot;
+            }
+            return origin - Toward(_kickHeading, 0.8f);
+        }
+
+        // ── 可以搶的線 ──
+        private const uint LockedTether = 373;
+        private static uint TetherOf(LordLine line) => line == LordLine.Boss ? 374u : line == LordLine.Fan ? 367u : line == LordLine.Burst ? 368u : 369u;
+
+        private List<(SimActor Source, LordLine Line, int Taker, SimTether Tether)> _lines = new List<(SimActor, LordLine, int, SimTether)>();
+
+        /// <summary>
+        /// 拉出可以搶的線。隊友走到自己要的那條線上搶下來，再站到來源前面等鎖定；練習者自己接。
+        /// <paramref name="taker"/> 是打法規定要接的人。
+        /// </summary>
+        protected void OpenLines(IEnumerable<(SimActor Source, LordLine Line, int Holder, int Taker)> lines, double until)
+        {
+            _lines.Clear();
+            if (Finished)
+                return;
+            foreach (var (source, line, holder, taker) in lines)
+            {
+                var first = IsAlive(holder) ? holder : AliveSlots.DefaultIfEmpty(-1).First();
+                if (first >= 0)
+                    _lines.Add((source, line, taker, source.TetherTo(Scene.Party[first], TetherOf(line)).AllowPickup(TetherEnd.Target)));
+            }
+            foreach (var item in _lines.ToArray())
+            {
+                var (source, line, taker, tether) = item;
+                if (!IsSimulated(taker) || !CanDirect(taker) || IsSolo)
+                    continue;
+                Scene.Party[taker].FollowForMechanic(() => Spot(Grab(source, tether, Scene.Party[taker]), 0.05f), TimelineOrigin + until);
+            }
+        }
+
+        private static Vector2 Grab(SimActor source, SimTether tether, SimActor taker)
+        {
+            // 首領在場中，往自己目前的方向站；分身在外圈，往場中站。
+            var inward = LordData.Center - source.Pos;
+            if (tether.Target == taker)
+            {
+                var side = inward.Length() > 1 ? inward : taker.Pos - source.Pos;
+                return source.Pos + (side.Length() > 0.1f ? Vector2.Normalize(side) : new Vector2(0, -1)) * 3;
+            }
+            var along = tether.Target.JudgementPosition - source.Pos;
+            var length = along.Length();
+            return length < 0.1f ? source.Pos : source.Pos + along / length * Math.Min(2.5f, length / 2);
+        }
+
+        /// <summary>鎖定線，傳回每個人手上的線。沒接到該接的線只提示，後果由之後的技能決定。</summary>
+        protected List<LordLine>[] LockLines()
+        {
+            var held = Enumerable.Range(0, 8).Select(_ => new List<LordLine>()).ToArray();
+            foreach (var (source, line, taker, tether) in _lines)
+            {
+                tether.DisablePickup();
+                var holder = Scene.Party.IndexOf(tether.Target);
+                if (holder < 0)
+                    continue;
+                held[holder].Add(line);
+                if (!Finished)
+                    tether.Apply(LockedTether);
+                if (holder != taker && IsAlive(taker))
+                    Report(MechanicError.Fixed("接線", new[] { taker }, new[] { holder }).WithAttribution(new[] { taker, holder }.Where(slot => slot == Self).ToArray()));
+            }
+            return held;
+        }
+
+        protected void DropLines()
+        {
+            foreach (var item in _lines)
+                item.Tether.Cancel();
+            _lines.Clear();
+        }
+
+        /// <summary>四運每個方位的偽人會重播什麼。</summary>
+        private List<LordLine>[] _dream;
+        protected List<LordLine>[] Dream => Top._dream;
+    }
+}
