@@ -72,9 +72,9 @@ namespace Simulant.Content.M10S.Presets
                     // 前一次判定後先退到標記內側（見下面），再走到這一次的位置。
                     var from = round == 0 ? hit - 8 : hit - 5.8;
                     timeline.At(from, () => MoveRank(group(), rank, Spot(InsaneAirData.Stand(isRed, round, centered, mechanic, rank), mechanic == BoardMechanic.Spread ? 0.15f : 0.3f),
-                        (hit - 3.2, hit - 1.3), hit + 0.1), $"{label}第 {round + 1} 次站位");
+                        (hit - 3.2, hit - 1.3), blueStays && !isRed ? hit + 1.8 : hit + 0.1), $"{label}第 {round + 1} 次站位");
                 }
-                // 深藍的攻擊不留火；要等消色大圈炸完的那一次，水組先留在原地。
+                // 深藍的攻擊不留火；要等消色大圈（判定後約 1.5 秒）炸完，水組先留在原地；提早放開，坦克和近戰會去貼首領而被火組的大圈炸到。
                 if (blueStays && !isRed)
                     continue;
                 timeline.At(hit + 0.15, () =>

@@ -27,7 +27,7 @@ namespace Simulant.Content.M12S.Presets
             "・狂暴讀條 10 秒，讀完全滅。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
-            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(), SobatOption(),
             new ComboBoxOption<DoorEnding>(nameof(Ending), "狂暴怎麼結束（沒有勾依輸出扣血時）", DoorEnding.Kill, new Map<DoorEnding>
             {
                 [DoorEnding.Kill] = "狂暴讀條中擊倒首領", [DoorEnding.Wipe] = "狂暴讀完，全滅"

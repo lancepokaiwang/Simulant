@@ -88,6 +88,7 @@ namespace Simulant.Content.M12S.Presets
             RoleOption<Role8>(nameof(PlayerSlot)),
             DamageOption(),
             IncomingOption(),
+            SobatOption(),
             StartOption(nameof(StartFrom), LordSection.Replication, LordSection.Mutation),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0, "開場前的倒數秒數，0 為不倒數。只有從開怪開始時有效。")
         };
@@ -120,6 +121,7 @@ namespace Simulant.Content.M12S.Presets
             RoleOption<Role8>(nameof(PlayerSlot)),
             DamageOption(),
             IncomingOption(),
+            SobatOption(),
             StartOption(nameof(StartFrom), LordSection.Replication, LordSection.Finale),
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0, "開場前的倒數秒數，0 為不倒數。只有從開怪開始時有效。")
         };

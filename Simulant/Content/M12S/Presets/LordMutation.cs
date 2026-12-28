@@ -27,7 +27,7 @@ namespace Simulant.Content.M12S.Presets
             "・八顆球：找離黑洞比較近的一對，到對面那個黑洞撞同一款的兩顆。β 坦單獨撞北邊那顆，其他三個 β 合撞南邊那顆；α 留在場中。非坦克單獨撞會陣亡。\n" +
             "・黑洞：先去先吸到綠球的黑洞南北側，打完一輪換到另一個黑洞。藍是圓、綠是月環、紫是南北扇、橘是東西扇。\n" +
             "・陰界近景：β 四人在首領腳下分攤；遠景：β 在首領正前方最遠處分攤。α 站到另一頭。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(), SobatOption() };
 
         private const ushort Alpha = 4769, Beta = 4771, Fading = 4770;
         private readonly bool[] _beta = new bool[8], _touched = new bool[8];

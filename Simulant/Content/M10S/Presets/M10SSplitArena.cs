@@ -143,7 +143,7 @@ namespace Simulant.Content.M10S.Presets
                         Failed = result => Punish(MechanicError.Targeted("異常旋繞巨火", new[] { slot }, Slots(result), slot).WithAttribution(Slots(result)),
                             Slots(result), Slots(result).Length < 2 ? HitPenalty.Death : HitPenalty.DamageDown, result)
                     });
-                    AddFire("異常旋繞巨火", 0x1EBF32, center, 0, 1.7, position => Vector2.Distance(position, center) <= 6);
+                    AddFire("異常旋繞巨火", 0x1EBF32, center, 0, 2.1, position => Vector2.Distance(position, center) <= 6);
                     _puddles.Add(center);
                 }
             }, "異常旋繞巨火判定");

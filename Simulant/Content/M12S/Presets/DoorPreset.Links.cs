@@ -42,6 +42,12 @@ namespace Simulant.Content.M12S.Presets
                 if (alive && Vector2.Distance(Scene.Party[a].JudgementPosition, Scene.Party[b].JudgementPosition) < distance)
                 {
                     // 六秒沒拉斷，之後每秒受罰一次〔cactbot〕。
+                    // 連線還在時，看不見的施法者從第 2 秒起約每 1.07 秒放一次，六秒內不打人；同時有好幾對也只放一份〔FF Logs〕。
+                    if (Now - started >= 2 && Now >= _nextLysis)
+                    {
+                        _nextLysis = Now + 1.07;
+                        Raidless(46261);
+                    }
                     if (Now - started < DoorSchedule.TetherLimit + punished)
                         return true;
                     punished++;
@@ -61,6 +67,8 @@ namespace Simulant.Content.M12S.Presets
                 return false;
             }, "細胞連線");
         }
+
+        private double _nextLysis;
 
         private void Raidless(uint action, params int[] slots)
             => Helper(DoorData.Center).Execute(Plain(action), hits: slots.Where(IsAlive).Select(slot => Scene.Party[slot]).ToArray());

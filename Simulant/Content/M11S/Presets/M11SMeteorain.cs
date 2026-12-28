@@ -172,11 +172,11 @@ namespace Simulant.Content.M11S.Presets
                                 (T(M11SSchedule.KissMark[round]) - 1.4, T(M11SSchedule.KissMark[round]) - 0.6), T(M11SSchedule.KissMark[round]) + 0.1, urgent: true);
                     // 石頭落下之後才走進它後面，落點本身有範圍。
                     var safe = T(M11SSchedule.KissHit[round - 1]) + 0.5;
-                    // 第二次要直接過去：近戰先回首領旁邊輸出的話，會比預定的人更近而被點落石。
+                    // 後面還有落石點名的第二、三次要直接過去：近戰（或坐遠程位子的近戰職業）先回首領旁邊輸出的話，會比預定的人更近而被點落石。
                     void Take(IEnumerable<int> slots)
                     {
                         foreach (var slot in slots)
-                            Move(slot, Spot(MeteorData.Behind(cover), 0.35f), (Math.Max(safe, hit - 6), hit - 1.2), hit + 0.1, urgent: round == 1);
+                            Move(slot, Spot(MeteorData.Behind(cover), 0.35f), (Math.Max(safe, hit - 6), hit - 1.2), hit + 0.1, urgent: round < 3);
                     }
                     var sharing = Enumerable.Range(2, 6).Where(Sharing).ToArray();
                     // 手上還有落石的人要等石頭落下才能離開。

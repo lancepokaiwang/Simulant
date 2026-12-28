@@ -109,7 +109,7 @@ namespace Simulant.Content.M10S.Presets
                 {
                     var center = Scene.Party[slot].JudgementPosition;
                     Scene.Run(Spread("空中旋火", action, slot, casters[slot], HitPenalty.DamageDown));
-                    AddFire("空中旋火", 0x1EBF31, center, 0, 1.8, position => Vector2.Distance(position, center) <= RedHotData.InfernoRadius);
+                    AddFire("空中旋火", 0x1EBF31, center, 0, 2.2, position => Vector2.Distance(position, center) <= RedHotData.InfernoRadius);
                     puddles?.Add(center);
                 }
             }, "空中旋火判定");
@@ -384,7 +384,7 @@ namespace Simulant.Content.M10S.Presets
                         Scene.Party[slot].SetStatus(2937, remaining, 0, Red);
                 }
             });
-            AddFire("騰火踏浪", 0x1EBF32, center, 0, 1.7, position => Vector2.Distance(position, center) <= SnakingData.JumpRadius);
+            AddFire("騰火踏浪", 0x1EBF32, center, 0, 2.1, position => Vector2.Distance(position, center) <= SnakingData.JumpRadius);
             _fires.Add(center);
             Slide(Red, center, 0.5, center.HeadingToCenter());
             var rank = Array.IndexOf(FireTeam, target);

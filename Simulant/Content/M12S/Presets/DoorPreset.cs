@@ -118,8 +118,12 @@ namespace Simulant.Content.M12S.Presets
 
         protected override void SchedulePrelude()
         {
-            if (!IsReplaySeek)
-                ScheduleAtOrNow(-3, StartSection, "準備首領");
+            if (IsReplaySeek)
+                return;
+            // 場地在 StartSection 才變成十字或 X；在那之前坦克與近戰就會往首領走，先留在場中，變化時才不會站在洞上。
+            if (Section == DoorSection.Final)
+                MoveAll(slot => Spot(DoorData.Center, 1.5f), (Now, Now + 0.5), Now + 5, urgent: true);
+            ScheduleAtOrNow(-3, StartSection, "準備首領");
         }
 
         protected void StartSection()

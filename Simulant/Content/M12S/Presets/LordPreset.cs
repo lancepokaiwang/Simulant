@@ -592,8 +592,26 @@ namespace Simulant.Content.M12S.Presets
         }
 
         // ── 雙重飛踢 ──
+        /// <summary>第一刀的打法。三場九次〔FF Logs〕都是被點名的坦克單獨開無敵、另一位在王背後；〔攻略〕另寫雙坦重疊分攤。</summary>
+        internal enum SobatPlan { Solo, Share }
+        [SimOption(IsOptional = true)] public SobatPlan SobatStrategy { get; set; }
+
+        protected static ComboBoxOption<SobatPlan> SobatOption()
+            => new ComboBoxOption<SobatPlan>(nameof(SobatStrategy), "雙重飛踢第一刀", SobatPlan.Solo, new Map<SobatPlan>
+            {
+                [SobatPlan.Solo] = "被點名的坦克單獨開無敵（紀錄的打法）", [SobatPlan.Share] = "雙坦重疊分攤（攻略的打法）"
+            });
+
+        private bool SobatSolo => Top.SobatStrategy == SobatPlan.Solo;
+
         private double _sobatHeading;
         private SimActor _sobatCaster;
+
+        private void TakeBoss(int tank)
+        {
+            if (!Finished && SobatSolo && IsAlive(tank) && IsSimulated(tank) && EnmityOrder().FirstOrDefault() != tank)
+                Scene.Party[tank].Provoke(Boss);
+        }
 
         private void AddSobat(SimTimeline timeline, int index)
         {
@@ -601,6 +619,12 @@ namespace Simulant.Content.M12S.Presets
             var turn = Rolled.SobatTurn[index];
             double first = start + LordSchedule.SobatFirst, second = start + LordSchedule.SobatSecond, finisher = start + LordSchedule.SobatFinisher;
             var target = -1;
+            // 紀錄裡三次輪流點兩位坦克：第二次由 ST 承受，打完還給 MT〔FF Logs〕。
+            if (index == 1)
+            {
+                timeline.At(start - 1.5, () => TakeBoss(1), "ST 挑釁");
+                timeline.At(finisher + 1, () => TakeBoss(0), "MT 挑釁");
+            }
             timeline.At(start, () =>
             {
                 if (Finished)
@@ -612,20 +636,19 @@ namespace Simulant.Content.M12S.Presets
                 PlaceBoss(LordData.Center, _sobatHeading);
                 Icon(target, 598);
                 BossCast(46368);
-                MoveAll(slot => Spot(LordData.Center + Toward(_sobatHeading, slot < 2 ? 5.5f : -4.5f), 0.4f), (start + 1, first - 1), first + 0.05, urgent: true);
+                MoveAll(slot => Spot(LordData.Center + Toward(_sobatHeading, slot == target || slot < 2 && !SobatSolo ? 5.5f : -4.5f), 0.4f), (start + 1, first - 1), first + 0.05, urgent: true);
             }, "雙重飛踢讀條");
             timeline.At(first - 1.2, () =>
             {
-                // 紀錄裡是被點名的坦克開無敵；模擬的坦克都開，兩人一起吃。
                 foreach (var tank in new[] { 0, 1 })
-                    if (IsAlive(tank) && IsSimulated(tank))
+                    if ((tank == target || !SobatSolo) && IsAlive(tank) && IsSimulated(tank))
                         Scene.Party[tank].UseInvulnerability();
             }, "坦克開無敵");
             timeline.At(first, () =>
             {
                 if (Finished || target < 0)
                     return;
-                SharedBuster("雙重飛踢第一刀", Fan((uint)(46369 + turn), LordData.Center, _sobatHeading, LordData.RoomRadius, 180, Boss));
+                SharedBuster("雙重飛踢第一刀", Fan((uint)(46369 + turn), LordData.Center, _sobatHeading, LordData.RoomRadius, 180, Boss), SobatSolo ? target : -1);
                 // 往左轉 0、90、180、270 度〔cactbot〕〔FF Logs〕。
                 _sobatHeading += turn * Math.PI / 2;
                 PlaceBoss(LordData.Center, _sobatHeading);

@@ -27,7 +27,7 @@ namespace Simulant.Content.M12S.Presets
             "・第二次八個分身：第一次吃到暗的四人去火那邊兩兩分攤，其他四人各自吃一個暗。扇形方向和第一次相同，遠程走扇形沒打到的軸。\n" +
             "・身上有火或暗的耐性降低時又吃到同一種會陣亡。\n" +
             "・雙重飛踢：第一刀坦克兩人分攤，其他人在背後；首領轉向後第二刀打半場，接著仇恨前兩名各吃一個大圈。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(), SobatOption() };
 
         private const ushort Fire = 2937, Dark = 3323;
         // 分身的編號：第一次是 0 火、1 暗、2 與 3 扇；分裂後依 SecondClones 的順序對應。

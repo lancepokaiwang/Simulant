@@ -161,7 +161,7 @@ namespace Simulant.Simulation.Runtime
                     // 繁中服分支（模擬重播）：先開始記錄，之後發出的段落亂數、選項、零點都會寫進重播檔。
                     // 重播本身不記錄；改成掛上重播，之後的選項、設定、零點與判定都照紀錄對照。
                     if (_replay == null)
-                        _recorder = StartRecording(_preset.DemoSelected);
+                        _recorder = StartRecording(_preset.DemoSelected && !RecordDemoAsReplay);
                     else
                     {
                         _replay.BindClock(() => _scheduler.ElapsedSeconds);
@@ -283,6 +283,9 @@ namespace Simulant.Simulation.Runtime
         }
 
         // ── 重播檔記錄（繁中服分支新增）──
+        /// <summary>示範模式也寫成可以重播的檔案。只有離線檢查會打開（遊戲裡示範模式只留除錯軌跡）。</summary>
+        internal static bool RecordDemoAsReplay = false;
+
         private SimReplayRecorder _recorder;
         private DateTime _recordingStartedAt;
 

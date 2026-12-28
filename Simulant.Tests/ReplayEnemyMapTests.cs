@@ -18,6 +18,14 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Peers_are_the_other_enemies_of_the_same_kind()
+        {
+            var map = new ReplayEnemyMap(new[] { Enemy(0, "eA", 10), Enemy(0, "eB", 10), Enemy(0, "eC", 20), Enemy(0, "eD", 10, 2) });
+            Assert.Equal(new[] { "eB" }, map.Peers("eA"));
+            Assert.Empty(map.Peers("eC"));
+        }
+
+        [Fact]
         public void Different_kinds_are_matched_separately()
         {
             var map = new ReplayEnemyMap(new[] { Enemy(0, "eA", 10), Enemy(0, "eB", 20), Enemy(0, "eC", 10, 2) });

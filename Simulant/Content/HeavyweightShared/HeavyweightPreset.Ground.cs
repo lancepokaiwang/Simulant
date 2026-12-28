@@ -111,16 +111,22 @@ namespace Simulant.Content.HeavyweightShared
         private int FireHazard(Vector2 position, float margin)
         {
             var worst = SafeRoute.Safe;
+            // 規劃一條路線會問幾千次，時間只讀一次，到最高的一級就不用再看。
+            var now = Scheduler.ElapsedSeconds;
             foreach (var warning in Root._warnings.ToArray())
-                if (Scheduler.ElapsedSeconds <= warning.Until && Vector2.Distance(position, warning.Center) <= warning.Radius + margin)
-                    worst = SafeRoute.Danger;
+                if (now <= warning.Until && Vector2.Distance(position, warning.Center) <= warning.Radius + margin)
+                    return SafeRoute.Danger;
             foreach (var fire in Root._fires.ToArray())
             {
                 // 已經走得到的時間才算會被燒：剛留下的火在開始傷人之前可以穿過去。
-                var weight = Scheduler.ElapsedSeconds + 0.6 >= fire.ActiveAt ? SafeRoute.Danger : SafeRoute.Soon;
+                var weight = now + 0.6 >= fire.ActiveAt ? SafeRoute.Danger : SafeRoute.Soon;
                 if (weight > worst && (fire.Contains(position) || fire.Contains(position + new Vector2(margin, 0)) || fire.Contains(position - new Vector2(margin, 0))
                     || fire.Contains(position + new Vector2(0, margin)) || fire.Contains(position - new Vector2(0, margin))))
+                {
+                    if (weight == SafeRoute.Danger)
+                        return weight;
                     worst = weight;
+                }
             }
             return worst;
         }
@@ -196,7 +202,7 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>
         /// 雙坦分攤的死刑：坦克以外的人被打到就陣亡（規則 3）；只有一名坦克而且沒開無敵也陣亡〔推論〕。
         /// </summary>
-        protected void SharedBuster(string name, IReadOnlyCollection<int> hit)
+        protected void SharedBuster(string name, IReadOnlyCollection<int> hit, int solo = -1)
         {
             if (Finished)
                 return;
@@ -206,7 +212,8 @@ namespace Simulant.Content.HeavyweightShared
             var tanks = hit.Where(slot => slot < 2 && IsAlive(slot)).ToArray();
             if (tanks.Length != 1 || Invulnerable(tanks[0]))
                 return;
-            var absent = new[] { 0, 1 }.Except(tanks).ToArray();
+            // 打法是單獨承受時，沒開無敵是被點名那個人的責任，不是沒來分攤的人。
+            var absent = solo >= 0 ? new[] { solo } : new[] { 0, 1 }.Except(tanks).ToArray();
             Punish(MechanicError.Fixed(name, new[] { 0, 1 }, hit, "只有一名坦克承受，也沒有開無敵").WithAttribution(absent), tanks, HitPenalty.Death);
         }
     }

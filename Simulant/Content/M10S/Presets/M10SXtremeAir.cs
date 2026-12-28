@@ -208,7 +208,7 @@ namespace Simulant.Content.M10S.Presets
                         return;
                     var center = Scene.Party[healer].JudgementPosition;
                     Scene.Run(Stack("旋繞巨火", action, healer, 6, Helper(center), reportAbsent: false));
-                    AddFire("旋繞巨火", 0x1EBF32, center, 0, 1.7, position => Vector2.Distance(position, center) <= 6);
+                    AddFire("旋繞巨火", 0x1EBF32, center, 0, 2.1, position => Vector2.Distance(position, center) <= 6);
                     foreach (var slot in AliveSlots.Where(slot => slot != soaker).ToArray())
                         Move(slot, Spot(StackSpots[step + 1], 0.3f), (hits[step] + 1.3, hits[step] + 1.6), step < 2 ? hits[step + 1] + 0.1 : T(564), urgent: true);
                 }, $"旋繞巨火第 {step + 1} 次");

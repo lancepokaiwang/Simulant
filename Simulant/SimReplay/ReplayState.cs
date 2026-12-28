@@ -98,7 +98,8 @@ namespace Simulant.SimReplay
         private static double? ExpiresAt(StatusEvent status)
         {
             if (!status.FromPlayerActions && status.Detail?.ExpiresAt is double explicitExpiry)
-                return explicitExpiry;
+                // 沒有期限的狀態存成無限大：當成常駐，否則剩餘時間算出無限大，還原時會失敗而少掉這個狀態。
+                return double.IsInfinity(explicitExpiry) || double.IsNaN(explicitExpiry) || explicitExpiry >= float.MaxValue ? (double?)null : explicitExpiry;
             return status.Seconds > 0 ? status.T + status.Seconds : (double?)null;
         }
     }

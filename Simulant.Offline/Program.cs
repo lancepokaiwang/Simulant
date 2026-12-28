@@ -56,10 +56,15 @@ namespace Simulant.Offline
             var type = typeof(Program).Assembly.GetTypes().Where(item => !item.IsAbstract && typeof(SimPresetBase).IsAssignableFrom(item))
                 .Where(item => item.FullName.EndsWith("." + args[1], StringComparison.Ordinal)).Single();
             int first = args.Length > 2 ? int.Parse(args[2]) : 1, count = args.Length > 3 ? int.Parse(args[3]) : 1;
+            Simulant.Simulation.Runtime.SimSession.RecordDemoAsReplay = args.Contains("-replay");
             var options = args.Skip(4).Where(item => item.Contains("=")).Select(item => item.Split('=')).ToDictionary(item => item[0], item => item[1]);
             var bad = 0;
             for (var seed = first; seed < first + count; seed++)
+            {
                 bad += Run(type, seed, options, args.Contains("-v")) ? 0 : 1;
+                if (args.Contains("-replay"))
+                    bad += Replay(type, seed, args.Contains("-v"));
+            }
             Console.WriteLine($"{type.Name}：{count} 場，{bad} 場有問題。");
             if (args.Contains("-v"))
                 Console.WriteLine("沒有模擬的原生呼叫：" + string.Join("、", FakeGame.Ignored.Select(item => $"{item.Key}×{item.Value}")));
@@ -96,11 +101,32 @@ namespace Simulant.Offline
             return host;
         }
 
-        private static bool Run(Type type, int seed, Dictionary<string, string> options, bool verbose)
+        /// <summary>把剛錄好的一場從頭重播一次，再從每個可以跳轉的段落各播一次；回傳有問題的次數。</summary>
+        private static int Replay(Type type, int seed, bool verbose)
+        {
+            var path = Directory.GetFiles(_host.ResolveReplayDirectory(), $"*_{seed}*.simrec").OrderByDescending(File.GetLastWriteTimeUtc).First();
+            SimReplay.SimReplayRecord record;
+            using (var reader = new StreamReader(path))
+                record = SimReplay.SimReplayReader.Read(reader);
+            var bad = 0;
+            var starts = new SimReplay.ReplaySegment[] { null }.Concat(SimReplay.ReplaySegments.Build(record, _ => true).Where(item => item.IsEntryPoint)).ToArray();
+            for (var i = 0; i < starts.Length; i++)
+            {
+                var start = starts[i];
+                var plan = new SimReplay.ReplayStartPlan { Start = start, Target = start?.RecordedOrigin ?? 0 };
+                var playback = new SimReplay.ReplayPlayback(_host, record, Path.GetFileName(path), plan, SimReplay.ReplayLaunchMode.RootSeek);
+                bad += Run(type, seed, null, verbose, playback, $"重播{i}") ? 0 : 1;
+            }
+            File.Delete(path);
+            return bad;
+        }
+
+        private static bool Run(Type type, int seed, Dictionary<string, string> options, bool verbose,
+            SimReplay.ReplayPlayback playback = null, string label = null)
         {
             Directory.CreateDirectory("offline-logs");
             var problems = new List<string>();
-            using (_log = new StreamWriter(Path.Combine("offline-logs", $"{type.Name}-{seed}.log")))
+            using (_log = new StreamWriter(Path.Combine("offline-logs", $"{type.Name}-{seed}{(label == null ? null : "-r" + label.Substring(2))}.log")))
             {
                 SimSession session = null;
                 SimScheduler scheduler = null;
@@ -137,13 +163,15 @@ namespace Simulant.Offline
                 SpawnSelf();
                 var preset = (SimPresetBase)Activator.CreateInstance(type);
                 preset.AllOptions.Single(item => item.PropertyName == "DemoMode").RestoreValue("True");
-                foreach (var pair in options)
+                foreach (var pair in options ?? new Dictionary<string, string>())
                 {
                     var option = preset.AllOptions.Single(item => item.PropertyName == pair.Key);
                     option.RestoreValue(pair.Value);
                 }
-                session = preset.CreateSimSession(_host, seed);
+                session = playback == null ? preset.CreateSimSession(_host, seed) : preset.CreateReplaySession(_host, playback);
                 session.Start();
+                if (playback != null)
+                    session.SetReplayRate(1);
                 Now();
                 var last = -1d;
                 var moved = watch.Elapsed.TotalSeconds;
@@ -162,7 +190,10 @@ namespace Simulant.Offline
                 Thread.Sleep(100);
                 if (stuck)
                     problems.Add("模擬卡住，時間不再前進：" + Environment.NewLine + StackOf((Thread)typeof(Simulant.Simulation.Timeline.SimScheduler).GetField("_worker", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(scheduler)));
-                Console.WriteLine($"── 種子 {seed}：{(problems.Count == 0 ? "沒有失誤" : problems.Count + " 個問題")}，模擬 {scheduler.ElapsedSeconds:F0} 秒，花 {watch.Elapsed.TotalSeconds:F1} 秒");
+                if (playback != null)
+                    foreach (var diff in playback.Diffs)
+                        problems.Add($"{diff.T,8:F2} [不同] {diff.Text}");
+                Console.WriteLine($"── {(label == null ? "種子" : label + "（從 " + (playback.StartSegment?.Key.Split('.').Last() ?? "頭") + "）種子")} {seed}：{(problems.Count == 0 ? "沒有失誤" : problems.Count + " 個問題")}，模擬 {scheduler.ElapsedSeconds:F0} 秒，花 {watch.Elapsed.TotalSeconds:F1} 秒");
                 foreach (var line in problems.Take(verbose ? 200 : 25))
                     Console.WriteLine("   " + (line.Length > 1800 ? line.Substring(0, 1800) : line));
                 session.Stop();
@@ -197,7 +228,7 @@ namespace Simulant.Offline
                 ResourcePoints = 10000,
                 MaxResourcePoints = 10000,
                 Level = 100,
-                ClassJobId = 32
+                ClassJobId = byte.Parse(Environment.GetEnvironmentVariable("SELFJOB") ?? "32")
             });
         }
     }

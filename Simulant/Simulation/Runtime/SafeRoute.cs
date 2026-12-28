@@ -40,9 +40,29 @@ namespace Simulant.Simulation.Runtime
             if (straight <= 0)
                 return Array.Empty<Vector2>();
 
-            var path = Search(from, to);
-            if (path == null)
-                return Array.Empty<Vector2>();
+            // 兩個安全的格子之間仍可能切過很窄的危險區（扇形火的尖端）。搜尋時每一步都查會多問好幾倍的位置，
+            // 所以找到路之後才查；真的切過去就記下那一步的代價重找。
+            var crossings = new Dictionary<(int, int), int>();
+            List<Vector2> path = null;
+            for (var attempt = 0; attempt < 6; attempt++)
+            {
+                path = Search(from, to, crossings);
+                if (path == null)
+                    return Array.Empty<Vector2>();
+                var found = false;
+                // 最後一段接到終點，不在格子上，不查。
+                for (var i = 1; i < path.Count - 1; i++)
+                {
+                    var middle = (path[i - 1] + path[i]) / 2;
+                    var weight = _cost(middle);
+                    if (weight <= Math.Max(_cost(path[i - 1]), _cost(path[i])))
+                        continue;
+                    crossings[((int)Math.Round((middle.X - from.X) / Cell * 2), (int)Math.Round((middle.Y - from.Y) / Cell * 2))] = weight;
+                    found = true;
+                }
+                if (!found)
+                    break;
+            }
 
             // 拉直：只要不增加暴露，就跳過中間的格子。
             var points = new List<Vector2> { from };
@@ -80,7 +100,7 @@ namespace Simulant.Simulation.Runtime
             return null;
         }
 
-        private List<Vector2> Search(Vector2 from, Vector2 to)
+        private List<Vector2> Search(Vector2 from, Vector2 to, Dictionary<(int, int), int> crossings)
         {
             Vector2 At((int X, int Y) cell) => from + new Vector2(cell.X, cell.Y) * Cell;
             var goal = ((int)Math.Round((to.X - from.X) / Cell), (int)Math.Round((to.Y - from.Y) / Cell));
@@ -115,6 +135,8 @@ namespace Simulant.Simulation.Runtime
                             continue;
                         if (!weights.TryGetValue(next, out var weight))
                             weights[next] = weight = _cost(At(next));
+                        if (crossings.Count > 0 && crossings.TryGetValue((current.X + next.Item1, current.Y + next.Item2), out var crossing))
+                            weight = Math.Max(weight, crossing);
                         var reached = cost[current] + Math.Sqrt(dx * dx + dy * dy) * Cell * weight;
                         if (cost.TryGetValue(next, out var known) && known <= reached)
                             continue;

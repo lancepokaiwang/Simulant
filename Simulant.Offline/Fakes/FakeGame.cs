@@ -257,6 +257,7 @@ namespace Simulant.Game
             switch (index)
             {
                 case 4: result = true; break;
+                case 6: result = target + 0x30; break;
                 case 7: result = Marshal.PtrToStructure<float>(target + 0xD0); break;
                 case 12:
                     if (Visible.Add(target))
@@ -362,6 +363,13 @@ namespace Simulant.Game
                         FakeMemory.Write(entry + 4, (float)args[3]);
                         FakeMemory.Write(entry + 8, (ulong)args[5]);
                         result = true;
+                        break;
+                    }
+                case "GameObject.SetNameFuncPtr":
+                    {
+                        var name64 = new byte[64];
+                        Marshal.Copy((IntPtr)args[1], name64, 0, 64);
+                        Marshal.Copy(name64, 0, (IntPtr)args[0] + 0x30, 64);
                         break;
                     }
                 case "StatusManager.GetStatusIndexFuncPtr":

@@ -134,7 +134,7 @@ namespace Simulant.Content.M12S.Presets
                 {
                     Scene.Party[slot].SetStatus(BindStatus, 3, 0, Boss);
                     var spot = Scene.Party[slot].Pos;
-                    Move(slot, Spot(spot, 0.05f), (Now, Now + 0.5), T(DoorSchedule.PlatformsRestored) + 0.1, urgent: true);
+                    Move(slot, Spot(spot, 0.05f), (Now, Now + 0.5), T(DoorSchedule.HeadsAppear) + 0.05, urgent: true); // 蛇頭出現才換位；提早放開，坦克會去貼首領而踩到還沒恢復的洞。
                 }
             }, "止步");
         }

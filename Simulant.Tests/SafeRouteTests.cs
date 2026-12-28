@@ -15,6 +15,19 @@ namespace Simulant.Tests
         public void Clear_line_needs_no_waypoint()
             => Assert.Empty(Circle(3).Plan(new Vector2(-10, 5), new Vector2(10, 5)));
 
+        /// <summary>扇形火的尖端很窄，兩個安全的格子之間也可能切過去；數字取自離線檢查失誤的那一場。</summary>
+        [Fact]
+        public void Route_does_not_cut_the_tip_of_a_cone()
+        {
+            bool Fire(Vector2 p) => p.X < 100 && System.Math.Abs(p.Y - 100) <= (100 - p.X) * 0.41421356f;
+            var route = new SafeRoute(p => Fire(p) || Fire(p + new Vector2(0.5f, 0)) || Fire(p - new Vector2(0.5f, 0)) ||
+                Fire(p + new Vector2(0, 0.5f)) || Fire(p - new Vector2(0, 0.5f)) ? SafeRoute.Danger : SafeRoute.Safe);
+            Vector2 from = new Vector2(101.3961f, 94.77374f), to = new Vector2(96.30706f, 106.8063f);
+            var points = new[] { from }.Concat(route.Plan(from, to)).Concat(new[] { to }).ToArray();
+            for (var i = 1; i < points.Length; i++)
+                Assert.True(route.Exposure(points[i - 1], points[i]) <= 0.01, $"第 {i} 段穿過火：{string.Join(" ", points)}");
+        }
+
         [Fact]
         public void Route_goes_around_the_fire()
         {

@@ -66,8 +66,8 @@ namespace Simulant.Content.M10S.Presets
         private const uint FlameFire = 0x1EBF30, InfernoFire = 0x1EBF31, PyrotationFire = 0x1EBF32, CutbackFire = 0x1EBF33;
         // 連線的近與遠：〔BossMod〕378 近、379 遠；〔cactbot〕相反。客戶端的檔名看不出來，要在遊戲裡看顏色確認。
         private const uint NearTether = 378, FarTether = 379;
-        // 地上的火出現後多久踩到才算〔自訂〕，見 AddFire。
-        private const double FlameFireDelay = 1.5, InfernoFireDelay = 1.8, CutbackFireDelay = 2.6, PyrotationFireDelay = 1.7;
+        // 地上的火出現後多久踩到才算〔自訂〕，見 AddFire。圓形火圈要留給出發慢 0.2 秒的人（網路延遲、隊友依序出發）離開的時間。
+        private const double FlameFireDelay = 1.5, InfernoFireDelay = 2.2, CutbackFireDelay = 2.6, PyrotationFireDelay = 2.1;
 
         private static readonly Vector2[] OpeningSpots =
         {
