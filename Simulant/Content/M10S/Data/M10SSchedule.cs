@@ -1,0 +1,101 @@
+using System;
+
+namespace Simulant.Content.M10S.Data
+{
+    /// <summary>可以單獨練習、也可以當作起點的段落。</summary>
+    internal enum M10SSection
+    {
+        RedHot, DeepBlue, Spectacular, InsaneAir, Snaking, WateryGrave, SplitArena, XtremeAir, Enrage
+    }
+
+    /// <summary>
+    /// 繁中服分支：第二層的時間表，單位是秒，以開怪為零點。取自〔FF Logs〕一場 600 秒的擊殺紀錄；
+    /// 另外三場的讀條順序相同，時間相差多半在 1 秒內。判定時間用 calculateddamage，不是扣血的時間。
+    /// </summary>
+    internal static class M10SSchedule
+    {
+        // 段落的零點，第一段是開怪，其他各段放在前一段最後一次全體攻擊之後、下一段第一個動作之前〔自訂〕。
+        internal static readonly double[] SectionStarts = { 0, 86, 148, 177, 234, 325, 404, 457, 531 };
+        internal const double BattleEnd = 605;
+
+        internal static double StartOf(M10SSection section) => SectionStarts[(int)section];
+        internal static double EndOf(M10SSection section)
+            => (int)section + 1 < SectionStarts.Length ? SectionStarts[(int)section + 1] : BattleEnd;
+
+        /// <summary>
+        /// 兄弟同心的施放時間：兩隻首領的血量都變成兩隻的平均。〔FF Logs〕四場、每場六次都吻合。
+        /// 兩次之間各自扣血，沒有看到血量差的懲罰。
+        /// </summary>
+        internal static readonly double[] BrotherlyLove = { 179.4, 238.7, 328.3, 407.3, 463.0, 534.9 };
+
+        /// <summary>兩隻首領可不可以選中的變化。</summary>
+        internal static readonly (double At, bool Red, bool Targetable)[] Targetability =
+        {
+            (89.16, true, false), (91.12, false, true), (106.55, false, false), (117.74, false, true),
+            (152.68, true, true), (162.56, true, false), (162.56, false, false), (178.03, true, true), (178.03, false, true),
+            (293.49, false, false), (304.68, false, true), (339.69, true, false), (339.69, false, false),
+            (392.77, true, true), (392.77, false, true), (438.04, false, false), (449.22, false, true)
+        };
+
+        /// <summary>這個時間首領能不能選中。開怪時只有火紅可以。</summary>
+        internal static bool TargetableAt(bool red, double at)
+        {
+            var result = red;
+            foreach (var change in Targetability)
+                if (change.At <= at && change.Red == red)
+                    result = change.Targetable;
+            return result;
+        }
+
+        // 火紅單獨
+        internal const double HotImpact = 9.90, HotImpactHit = 14.88;
+        internal const double FlameOrder = 23.3, FlameOrderInterval = 2; // 第 1～4 順位的減益依序出現
+        internal const double FlameFloater = 23.34;
+        internal static readonly double[] FlameHit = { 30.69, 33.90, 37.24, 40.40 };
+        internal static readonly double[] Inferno = { 48.60, 253.52, 276.11, 421.02 };
+        internal static readonly double[] InfernoHit = { 53.59, 258.51, 281.11, 426.01, 547.11 };
+        internal static readonly double[] Cutback = { 58.05, 303.52 };
+        internal static readonly double[] CutbackHit = { 63.22, 308.69 };
+        internal static readonly double[] Pyrotation = { 64.47, 550.89 };
+        internal static readonly double[][] PyrotationHits = { new[] { 69.63, 71.64, 73.65 }, new[] { 556.06, 558.07, 560.07 } };
+        // 全體攻擊（鬥志昂揚）。兩隻都在場時兩隻一起放。
+        internal static readonly double[] DiversDare = { 77.88, 139.39, 225.13, 317.10, 396.06, 449.45, 564.30, 573.49 };
+        internal static readonly double[] DiversDareHit = { 82.88, 144.38, 230.12, 322.10, 401.06, 454.43, 528.71, 569.30, 578.47 };
+        // 深藍單獨與之後的乘浪
+        internal static readonly double[] SickSwell = { 94.38, 260.65, 409.48 };
+        internal static readonly double[] TakeOff = { 102.58, 289.52, 434.08 };
+        internal static readonly double[] WaveCast = { 108.64, 295.59, 440.13 };
+        internal static readonly double[] WaveHit = { 115.60, 302.58, 447.13 };
+        internal static readonly double[] SplashOrSlab = { 118.23, 280.88, 305.17, 449.71 };
+        internal static readonly double[] Spin = { 120.86, 253.43, 425.88 };
+        internal static readonly double[] SpinHit = { 126.47, 259.09, 431.49, 544.79 };
+        internal static readonly double[] DeepImpact = { 131.99, 309.80, 551.02 };
+        internal static readonly double[] DeepImpactHit = { 137.29, 314.96, 556.15 };
+        // 極限炫技
+        internal const double Spectacular = 157.89, SpectacularCast = 162.12, SpectacularHit = 169.52;
+        internal static readonly double[] SpectacularPulses = { 170.59, 171.61, 172.41, 172.95, 173.48, 174.28 };
+        // 狂浪騰空
+        internal static readonly double[] InsaneAir = { 189.48, 198.84, 206.20, 213.55 };
+        internal static readonly double[] InsaneAirHit = { 198.39, 205.75, 213.10, 220.46 };
+        // 火蛇／水蛇奪浪
+        internal const double Snaking = 240.91, SnakingHit = 245.90;
+        internal const double HotImpact2 = 264.98, HotImpact2Hit = 269.97;
+        internal const double DeepVarial = 271.04;
+        internal const double HotAerial = 284.80;
+        // 水牢
+        internal const double DeepAerial = 330.47, DeepAerialHit = 336.44;
+        internal static readonly double[] XtremeWave = { 342.62, 351.18, 359.69, 368.34, 376.94, 385.50 };
+        internal static readonly double[] XtremeWaveHit = { 347.80, 356.40, 364.95, 373.55, 382.11, 390.72 };
+        internal static readonly double[] ScathingSteam = { 349.58, 358.18, 366.73, 375.33, 383.89, 392.50 };
+        // 場地分割
+        internal const double FlameFloater2 = 411.71;
+        internal const double FreakyPyrotation = 433.99, FreakyPyrotationHit = 439.16;
+        // 狂浪騰空 2
+        internal const double XtremeSnaking = 465.21, XtremeSnakingHit = 470.21;
+        internal static readonly double[] XtremeAir = { 478.14, 488.48, 498.82, 509.15 };
+        internal static readonly double[] XtremeAirHit = { 488.03, 498.37, 508.71, 519.05 };
+        internal static readonly double[] BailoutHit = { 489.55, 500.02, 510.23, 520.56 };
+        // 最後的讀條。四場都在讀完之前擊殺，讀完全滅是〔推論〕。
+        internal const double OverTheFalls = 591.17;
+    }
+}

@@ -18,6 +18,7 @@
 M9S 每個數值的出處在 `docs/開發說明/12-登天鬥祭場零式.md`。
 
 `guides/mmw_*` 只抓到騰訊文件的網頁外殼，沒有內文，不能當攻略用；xivstrat 的文字在 `guides_txt/`。
+xivstrat 的戰術板連結（`plan.xivstrat.cn/#/plan/…`）把整張圖編在網址裡：base64url 解碼再 zlib 解壓就是 JSON，有每一步的座標。原點是場地中心，M10S 是 10 單位等於 1 公尺。頁面沒寫明這些圖就是 MMW 打法。
 
 不繞過拒絕自動讀取的網站（Bilibili API、灰機 wiki、game8、飛書、Icy Veins 等），改用別的來源或請使用者提供。
 
@@ -33,6 +34,7 @@ M9S 每個數值的出處在 `docs/開發說明/12-登天鬥祭場零式.md`。
 - 憑證只由指令稿讀取，不要印出來。戰報代碼與玩家名字不寫進要提交的檔案。
 - encounterID：M9S 101、M10S 102、M11S 103、M12S 前半 104、後半 105。
 - `.local/analysis/heavyweight/scripts/slow_kills.py <encounterID>` 列出擊殺時間最長的場次。同資料夾其餘的 `m9s_*.py` 是查 M9S 用的一次性指令稿，可以改來用。
+- 抓下來的資料沒有玩家名單，職業用專屬技能推（`scripts/m10lib.py` 有現成的讀取模組）。
 - 開怪時間取第一個 `combatantinfo`。座標換算成遊戲座標後先拿已知位置（場地中心、首領開場位置）核對。
 - 判定的時間用 `calculateddamage`（M9S 的紀錄裡和施放者的 `cast` 同一刻）；`damage` 是扣血的時間，M9S 中位數晚約 0.5 秒，長的超過 1 秒，不能拿來當判定時間。
 - 查後果：找真的有人失誤的場次，看被打到之後多了什麼狀態、有沒有死、其他人受到什麼。
