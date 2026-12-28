@@ -267,5 +267,80 @@ namespace Simulant.Tests
                 Assert.True(Gap(land, DoorData.ClawStand(!west)) / Speed < DoorSchedule.SecondHand - DoorSchedule.FirstHand - 2.4, $"{Gap(land, DoorData.ClawStand(!west))}");
             }
         }
+
+        private static Vector2[] FullPath(DoorArena arena, Vector2 from, Vector2 to)
+        {
+            var path = new[] { from }.Concat(DoorData.Route(arena, from, to)).Concat(new[] { to }).ToArray();
+            for (var i = 1; i < path.Length; i++)
+                for (var step = 0; step <= 40; step++)
+                    Assert.True(DoorData.Contains(arena, Vector2.Lerp(path[i - 1], path[i], step / 40f), 0.1f), $"{arena} {from} 到 {to} 會走進洞裡（{path[i - 1]} 到 {path[i]}）");
+            return path;
+        }
+
+        private static Vector2 Along(Vector2[] path, double meters)
+        {
+            for (var i = 1; i < path.Length; i++)
+            {
+                var length = Gap(path[i - 1], path[i]);
+                if (meters <= length)
+                    return length < 0.01f ? path[i] : Vector2.Lerp(path[i - 1], path[i], (float)(meters / length));
+                meters -= length;
+            }
+            return path[path.Length - 1];
+        }
+
+        [Fact]
+        public void Late_players_always_find_a_way_around_the_holes()
+        {
+            foreach (var cross in new[] { true, false })
+            {
+                var arena = cross ? DoorArena.Cross : DoorArena.Saltire;
+                foreach (var slot in Slots)
+                {
+                    for (var side = 0; side < 4; side++)
+                        FullPath(arena, DoorData.PlatformSpot(cross, slot < 4, side), DoorData.BusterSpot(cross, slot));
+                    FullPath(arena, DoorData.BusterSpot(cross, slot), DoorData.DropSpot(cross, slot));
+                    FullPath(arena, DoorData.DropSpot(cross, slot), DoorData.Center + new Vector2((slot % 4 - 1.5f) * 2, slot < 4 ? -1.5f : 1.5f));
+                }
+            }
+        }
+
+        [Fact]
+        public void Final_players_leave_the_last_puddles_without_stepping_back_in()
+        {
+            const float speed = 6;
+            foreach (var cross in new[] { true, false })
+            {
+                var arena = cross ? DoorArena.Cross : DoorArena.Saltire;
+                var puddle = (cross ? DoorData.CrossPath : DoorData.SaltirePath)[4];
+                double leave = DoorSchedule.FinalPuddles[3] + DoorSchedule.PuddleCast + 0.1, land = DoorSchedule.FinalPuddles[4] + DoorSchedule.PuddleCast;
+                foreach (var west in new[] { true, false })
+                    foreach (var rotting in new[] { true, false })
+                        for (var order = 0; order < 4; order++)
+                        {
+                            var goal = DoorData.FinalSpot(west, rotting, order);
+                            var beside = DoorData.BesidePuddle(arena, puddle, goal);
+                            var now = Along(FullPath(arena, puddle, beside), (land - leave - 0.4) * speed);
+                            Assert.True(Gap(now, puddle) > DoorData.PuddleRadius + 0.3f, $"{arena} {goal} 第五圈落地時在 {now}");
+                            var path = FullPath(arena, beside, goal);
+                            Assert.True(Gap(Along(path, (DoorSchedule.FinalFeralHit - land - 0.9) * speed), goal) < 0.1f, $"{goal} 來不及");
+                        }
+            }
+        }
+
+        [Fact]
+        public void Early_players_wait_for_the_third_puddle_and_still_leave_the_fourth()
+        {
+            double leave = DoorSchedule.EarlyPuddles[2] + DoorSchedule.PuddleCast + 0.1, land = DoorSchedule.EarlyPuddles[3] + DoorSchedule.PuddleCast;
+            Assert.True(Gap(DoorData.EarlyPath[2], DoorData.EarlyPath[3]) > DoorData.PuddleRadius + 0.3f);
+            foreach (var west in new[] { true, false })
+                foreach (var spreads in new[] { true, false })
+                    for (var order = 0; order < 4; order++)
+                    {
+                        var goal = DoorData.EarlySpot(west, spreads, order);
+                        Assert.True(Gap(Along(new[] { DoorData.EarlyPath[3], goal }, (land - leave - 0.4) * 6), DoorData.EarlyPath[3]) > DoorData.PuddleRadius + 0.3f, $"{goal}");
+                        Assert.True(Gap(DoorData.EarlyPath[3], goal) < (DoorSchedule.FeralHit - leave - 1) * 6);
+                    }
+        }
     }
 }

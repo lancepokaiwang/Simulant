@@ -74,7 +74,10 @@ namespace Simulant.Content.M12S.Presets
                 // 光耐性降低在這時重新給 16 秒〔FF Logs〕。
                 foreach (var slot in AliveSlots.Where(slot => Lit[slot]).ToArray())
                     Scene.Party[slot].SetStatus(LightDown, 16, 0, Boss);
-                MoveAll(slot => Spot(LordData.TowerSpot(TowerOf(slot), Rolled.StoneNorthWest), 0.12f), (Now + 0.8, hit - 0.7), effect, urgent: true);
+                foreach (var slot in AliveSlots.ToArray())
+                    Move(slot, Spot(LordData.TowerSpot(TowerOf(slot), Rolled.StoneNorthWest), 0.12f), (Now + 0.8, hit - 0.7),
+                    // 停到下一個指令：火塔的人動了會爆；風塔的人要讓擊退帶走，不能再走回來。
+                    Element(TowerOf(slot)) == LordElement.Fire ? effect + LordSchedule.HotSeconds + 0.4 : Element(TowerOf(slot)) == LordElement.Wind ? effect : effect + 1.8, urgent: true);
             }, "踩塔站位");
             timeline.At(hit, () =>
             {
@@ -200,10 +203,11 @@ namespace Simulant.Content.M12S.Presets
             void Go(double when, Func<int, bool> who, string name) => timeline.At(when, () =>
             {
                 foreach (var slot in AliveSlots.Where(who).ToArray())
-                    Move(slot, Spot(LordData.PortentSpot(TowerOf(slot), Rolled.StoneNorthWest), 0.15f), (Now + 1, at - 1), at + 0.05, urgent: true);
+                    Move(slot, Spot(LordData.PortentSpot(TowerOf(slot), Rolled.StoneNorthWest), 0.15f), (Now + 1, at - 1), at + 0.5, urgent: true);
             }, name);
             // 熱病的人要等 5 秒過後才能動。
-            Go(T(LordSchedule.TowerEffect) + 1.7, slot => Element(TowerOf(slot)) != LordElement.Fire, "遠近扇站位");
+            Go(T(LordSchedule.TowerEffect) + 1.1, slot => Element(TowerOf(slot)) == LordElement.Wind, "風塔的人落地後站位");
+            Go(T(LordSchedule.TowerEffect) + 1.7, slot => Element(TowerOf(slot)) != LordElement.Fire && Element(TowerOf(slot)) != LordElement.Wind, "遠近扇站位");
             Go(T(LordSchedule.TowerEffect) + LordSchedule.HotSeconds + 0.3, slot => Element(TowerOf(slot)) == LordElement.Fire, "火塔的人站位");
             timeline.At(at, () =>
             {
@@ -238,7 +242,7 @@ namespace Simulant.Content.M12S.Presets
             int swallowed = Rolled.NorthCutsVertical == vertical ? NorthCutterIndex : SouthCutterIndex, left = swallowed == NorthCutterIndex ? SouthCutterIndex : NorthCutterIndex;
             timeline.At(T(LordSchedule.CurtainCast), () => BossCast(46364), "空間裂斷讀條");
             timeline.At(T(LordSchedule.Portent) + 0.4, () => MoveAll(slot => Spot(new Vector2(Scene.Party[slot].Pos.X < 100 ? 88 : 112, 100 + (slot % 4 - 1.5f) * 2), 0.6f),
-                (Now + 2, Now + 4), T(LordSchedule.Vision[5]) + LordSchedule.VisionSwitch), "留在平台上");
+                (Now + 2, Now + 4), T(LordSchedule.Vision[5]) + LordSchedule.VisionSwitch + 0.3), "留在平台上");
             timeline.At(T(LordSchedule.CurtainCast) + 3, () => Show(Scene.Tear[0], LordData.LastCutter, 0, world: LordWorld.Blue), "裂縫出現");
             timeline.At(T(LordSchedule.Swallow), () =>
             {
@@ -313,7 +317,7 @@ namespace Simulant.Content.M12S.Presets
                 timeline.At(at + LordSchedule.ReplaySlam + 0.8, () => Hide(directions.Select(direction => Scene.Doubles[Array.IndexOf(Rolled.DreamDouble, direction)]).ToArray()), $"第 {round + 1} 輪偽人消失");
             }
             timeline.At(T(LordSchedule.DreamReplay[0]) + LordSchedule.ReplaySlam + 0.1, () => MoveAll(slot => Spot(LordData.PlatformCutSpot(slot, east, !vertical), 0.3f),
-                (Now + 2, T(LordSchedule.Vision[6]) + LordSchedule.VisionSwitch - 0.9), T(LordSchedule.PlatformFans) + 0.05, urgent: true), "去扇形分身的平台");
+                (Now + 2, T(LordSchedule.Vision[6]) + LordSchedule.VisionSwitch - 0.9), T(LordSchedule.Vision[7]) + LordSchedule.VisionSwitch + 0.3, urgent: true), "去扇形分身的平台");
             timeline.At(T(LordSchedule.DreamReplay[1]) + LordSchedule.ReplaySlam + 0.1, () => MoveAll(slot =>
             {
                 var x = Scene.Party[slot].Pos.X;

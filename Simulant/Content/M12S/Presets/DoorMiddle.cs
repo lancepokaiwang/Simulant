@@ -205,7 +205,7 @@ namespace Simulant.Content.M12S.Presets
                 int alpha = _alpha[pair], beta = _beta[pair];
                 Move(alpha, Spot(DoorData.AlphaOut(gap), 0.15f), (at + 2.2, at + 3.2), at + 3.7, urgent: true);
                 Move(beta, Spot(DoorData.BetaPull(gap), 0.15f), (at + 1, at + 1.8), at + 8, urgent: true);
-                Connect(alpha, beta, 4753, 4755, DoorData.MiddleBreak, () => LeaveTower(pair));
+                Connect(alpha, beta, 4753, 4755, DoorData.MiddleBreak, () => LeaveTower(pair, gap));
             }, $"第 {pair + 1} 對連線");
             timeline.At(at + 3.75, () => WalkOutside(pair, gap), $"α{pair + 1} 沿場邊走");
         }
@@ -223,10 +223,11 @@ namespace Simulant.Content.M12S.Presets
             MoveVia(slot, spot, 0.2f, path, (Now + 1, tower ? T(DoorSchedule.FieldTower[pair + 2]) - 1 : Now + 9), until);
         }
 
-        private void LeaveTower(int pair)
+        private void LeaveTower(int pair, int gap)
         {
             var beta = _beta[pair];
-            var place = Scene.Party[beta].Pos;
+            // 有人陣亡時沒有拉線，塔放在原本要拉過去的位置，免得落在大家集合的場中〔自訂〕。
+            var place = IsAlive(_alpha[pair]) && IsAlive(beta) ? Scene.Party[beta].Pos : DoorData.BetaPull(gap);
             var hit = Now + DoorSchedule.TetherTowerDelay;
             var stepper = _beta[DoorData.TowerOrder(pair) - 1];
             Scheduler.ScheduleAfter(0.3, () => Vessel(4 + pair, place), $"連線塔 {pair + 1} 出現");
@@ -235,6 +236,14 @@ namespace Simulant.Content.M12S.Presets
                 if (Finished)
                     return;
                 Move(beta, Spot(DoorData.Center, 0.8f), (Now + 1, Now + 2), hit + 3, urgent: true);
+                // 塔落在場中附近時，要踩的人以外都先讓開。
+                var away = DoorData.Center - place;
+                if (away.Length() < DoorData.TowerRadius + 1.5f)
+                {
+                    var aside = place + (away.Length() > 0.5f ? Vector2.Normalize(away) : Toward(DoorData.GapHeading(gap) + Math.PI)) * (DoorData.TowerRadius + 1.5f);
+                    foreach (var slot in AliveSlots.Where(slot => slot != stepper && Vector2.Distance(Scene.Party[slot].Pos, DoorData.Center) < DoorData.CoilInner).ToArray())
+                        Move(slot, Spot(aside, 0.4f), (Now + 0.8, hit - 0.9), hit + 0.1, urgent: true);
+                }
                 Move(stepper, Spot(place, 0.2f), (Now + 1, hit - 0.9), hit + 0.1, urgent: true);
             }, $"踩連線塔 {pair + 1}");
             Scheduler.ScheduleAfter(DoorSchedule.TetherTowerDelay - 3, () =>
@@ -246,7 +255,7 @@ namespace Simulant.Content.M12S.Presets
             {
                 ResolveTower($"連線塔 {pair + 1}", 4 + pair, 46259, place, stepper);
                 // 踩完回場中等下一件事；β3、β4 接著要拉線，β1、β2 等缺口出去。
-                Move(stepper, Spot(DoorData.Center, 0.6f), (Now + 1, Now + 2), Now + 8, urgent: true);
+                Move(stepper, Spot(DoorData.Center, 0.6f), (Now + 1, Now + 2), Math.Max(Now + 8, T(DoorSchedule.Slough[6])), urgent: true);
             }, $"連線塔 {pair + 1} 判定");
         }
 

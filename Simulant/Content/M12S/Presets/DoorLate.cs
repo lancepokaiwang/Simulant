@@ -236,7 +236,7 @@ namespace Simulant.Content.M12S.Presets
             {
                 // 場地還有洞，集合在場中等下一個機制，不要自己走動。
                 for (var slot = 0; slot < 8; slot++)
-                    Go(slot, DoorData.Center + new Vector2((slot % 4 - 1.5f) * 2, slot < 4 ? -1.5f : 1.5f), 0.4f, (drops + 1, drops + 4), T(DoorSchedule.EndOf(Section)) + 7.8, urgent: false);
+                    Go(slot, DoorData.Center + new Vector2((slot % 4 - 1.5f) * 2, slot < 4 ? -1.5f : 1.5f), 0.4f, (drops + 1, drops + 4), T(DoorSchedule.EndOf(Section)) + 7.8);
             }, "回場中");
             timeline.At(drops + 1.1, () =>
             {

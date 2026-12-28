@@ -44,7 +44,8 @@ namespace Simulant.Content.M12S.Presets
             AddPuddleRounds(timeline, DoorSchedule.EarlyPuddles, () => DoorData.EarlyPath);
             AddFeral(timeline, T(DoorSchedule.FeralCast), feral, west, hit => PunishStruck("極餓伸展", hit));
 
-            timeline.At(T(DoorSchedule.EarlyPuddles[3]) + 0.1, () => MoveAll(slot => Spot(DoorData.EarlySpot(west, Spreads(slot), slot % 4), 0.1f),
+            // 第三圈落地後才出發，否則會踩回去。
+            timeline.At(T(DoorSchedule.EarlyPuddles[2]) + DoorSchedule.PuddleCast + 0.1, () => MoveAll(slot => Spot(DoorData.EarlySpot(west, Spreads(slot), slot % 4), 0.1f),
                 (feral - 2.5, feral - 0.8), burst + 0.05, urgent: true), "分散與分攤站位");
             // 扇形跟著面向轉，移動停下來之後再轉一次。
             foreach (var before in new[] { 1.1, 0.5 })
@@ -113,7 +114,9 @@ namespace Simulant.Content.M12S.Presets
                 waves.AddRange(Fan(46255, origin, actor.JudgementHeading + DoorData.TentacleOffset(Rolled.Tentacle[slot]), DoorData.WaveLength, DoorData.WaveDegrees)
                     .Where(other => other != slot && Vector2.Distance(Scene.Party[other].JudgementPosition, origin) > 0.6f));
             }
-            SpreadAndStack("引爆細胞", 46250, 46254, AliveSlots.Where(Spreads).ToArray(), StackTarget, 4);
+            SpreadAndStack("引爆細胞", 46250, 46254, AliveSlots.Where(Spreads).ToArray(), StackTarget,
+                // 四人分攤；有人已經陣亡時照剩下的人數〔自訂〕。
+                Math.Max(1, AliveSlots.Count(slot => !Spreads(slot))));
             PunishStruck("指向性衝擊波", waves, HitPenalty.DamageDown, "被別人的觸手扇形打到");
             foreach (var slot in AliveSlots.ToArray())
                 Scene.Party[slot].SetStatus(MagicVulnerability, 1.96f, 0, Boss);

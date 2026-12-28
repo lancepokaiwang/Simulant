@@ -50,10 +50,18 @@ namespace Simulant.Content.M12S.Presets
                 PunishStruck("極餓伸展", hit.Where(slot => !Rotting(slot)), HitPenalty.DamageDown, "引爆細胞的人被蛇頭咬到");
                 PunishStruck("細胞死亡", AliveSlots.Where(Rotting).Except(hit).ToArray(), HitPenalty.Death, "致死細胞的人沒有被蛇頭咬到");
             });
-            timeline.At(T(DoorSchedule.FinalPuddles[4]) + 0.1, () =>
+            // 第四圈落地後才穿過去；目的地被第五圈蓋到的人，先在圈外等它落地。
+            double fourth = T(DoorSchedule.FinalPuddles[3]) + DoorSchedule.PuddleCast + 0.1, fifth = T(DoorSchedule.FinalPuddles[4]) + DoorSchedule.PuddleCast;
+            timeline.At(fourth, () =>
+            {
+                var last = (Rolled.CardinalSafe ? DoorData.CrossPath : DoorData.SaltirePath)[4];
+                for (var slot = 0; slot < 8; slot++)
+                    Go(slot, DoorData.BesidePuddle(Arena, last, DoorData.FinalSpot(west, Rotting(slot), slot % 4)), 0.1f, (fourth + 0.8, fifth - 0.5), burst + 0.05);
+            }, "離開最後兩圈");
+            timeline.At(fifth + 0.1, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
-                    Go(slot, DoorData.FinalSpot(west, Rotting(slot), slot % 4), 0.1f, (feral - 3, feral - 1), burst + 0.05);
+                    Go(slot, DoorData.FinalSpot(west, Rotting(slot), slot % 4), 0.1f, (fifth + 0.8, feral - 0.9), burst + 0.05);
             }, "分邊散開");
             timeline.At(burst, () =>
             {
@@ -71,8 +79,10 @@ namespace Simulant.Content.M12S.Presets
                         Move(slot, Spot(DoorData.FinalPull(slot), 0.2f), (tether + 2, tether + 3.6), tether + 5, urgent: true);
                     Connect(support, dps, 4753, 4753, DoorData.FinalBreak, () => Scheduler.ScheduleAfter(0.5, () =>
                     {
+                        // 練習者很晚才拉斷時，剩下的時間可能不到 1 秒。
+                        var latest = Math.Max(Now + 1, T(DoorSchedule.FinalFlesh) - 0.8);
                         foreach (var slot in new[] { support, dps })
-                            Move(slot, Spot(DoorData.FinalFleshSafe(Rolled.FinalFlesh, slot), 0.2f), (Now + 1, T(DoorSchedule.FinalFlesh) - 0.8), T(DoorSchedule.FinalFlesh) + 0.1, urgent: true);
+                            Move(slot, Spot(DoorData.FinalFleshSafe(Rolled.FinalFlesh, slot), 0.2f), (Math.Min(Now + 1, latest), latest), Math.Max(latest, T(DoorSchedule.FinalFlesh)) + 0.1, urgent: true);
                     }, "拉斷後進安全區"));
                 }
             }, "四對連線");

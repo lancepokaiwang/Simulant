@@ -40,7 +40,9 @@ namespace Simulant.Content.M12S.Data
         }
 
         // 十字與 X 場地的內側轉角，繞過洞時經過這裡。
-        private static readonly Vector2[] Inner = { new Vector2(92, 96.4f), new Vector2(108, 96.4f), new Vector2(92, 103.6f), new Vector2(108, 103.6f) };
+        private static readonly Vector2[] Inner = { new Vector2(92, 96.4f), new Vector2(108, 96.4f), new Vector2(92, 103.6f), new Vector2(108, 103.6f),
+            // X 場地從斜點平台外側進來時，先靠到洞角外面。
+            new Vector2(88.5f, 93), new Vector2(111.5f, 93), new Vector2(88.5f, 107), new Vector2(111.5f, 107) };
 
         /// <summary>有洞的場地上從一點走到另一點要經過的轉角；直線走得過去時是空的。</summary>
         internal static Vector2[] Route(DoorArena arena, Vector2 from, Vector2 to)
@@ -53,10 +55,15 @@ namespace Simulant.Content.M12S.Data
 
             if (Clear(from, to))
                 return Array.Empty<Vector2>();
-            var best = Inner.Select(corner => new[] { corner }).Concat(Inner.SelectMany(first => Inner.Where(second => second != first).Select(second => new[] { first, second })))
-                .Where(path => Clear(from, path[0]) && Clear(path[path.Length - 1], to) && (path.Length == 1 || Clear(path[0], path[1])))
-                .OrderBy(path => Length(from, path, to)).FirstOrDefault();
-            return best ?? Array.Empty<Vector2>();
+            var corners = Inner.Where(corner => Contains(arena, corner, 0.25f)).ToArray();
+            var paths = corners.Where(corner => Clear(from, corner)).Select(corner => new[] { corner }).ToList();
+            var found = new List<Vector2[]>();
+            for (var turns = 1; turns <= 4; turns++)
+            {
+                found.AddRange(paths.Where(path => Clear(path[path.Length - 1], to)));
+                paths = paths.SelectMany(path => corners.Where(next => !path.Contains(next) && Clear(path[path.Length - 1], next)).Select(next => path.Concat(new[] { next }).ToArray())).ToList();
+            }
+            return found.OrderBy(path => Length(from, path, to)).FirstOrDefault() ?? Array.Empty<Vector2>();
         }
 
         // ── 致命災變 ──
@@ -253,6 +260,14 @@ namespace Simulant.Content.M12S.Data
         internal static Vector2 DropSpot(bool cross, int slot) => (cross ? CrossDrops : SaltireDrops)[slot];
 
         // ── 末期 ──
+
+        /// <summary>最後一圈落地前先站在圈外、離目的地近的地方。目的地本來就在圈外時不用。</summary>
+        internal static Vector2 BesidePuddle(DoorArena arena, Vector2 puddle, Vector2 goal)
+        {
+            const float clear = PuddleRadius + 1.2f;
+            return Vector2.Distance(goal, puddle) >= clear ? goal
+                : Enumerable.Range(0, 36).Select(i => puddle + Direction(i * Math.PI / 18) * clear).Where(spot => Contains(arena, spot, 1)).OrderBy(spot => Vector2.Distance(spot, goal)).First();
+        }
 
         /// <summary>五輪腳下圈。十字場照〔攻略〕，X 場攻略沒有座標，用〔WTFDIG〕並和〔FF Logs〕相符。</summary>
         internal static readonly Vector2[] CrossPath = { new Vector2(91.1f, 86), new Vector2(91.1f, 92.4f), new Vector2(91.1f, 98.3f), new Vector2(97.2f, 98.3f), new Vector2(103.5f, 98.3f) },

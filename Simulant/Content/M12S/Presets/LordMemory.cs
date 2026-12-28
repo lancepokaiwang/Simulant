@@ -86,7 +86,9 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(LordSchedule.MeteorsAppear), ShowTowers, "八顆隕石出現");
             timeline.At(T(LordSchedule.ArcanumCast), () => BossCast(46377), "境中奇奧讀條");
             timeline.At(T(LordSchedule.MeteorsAppear) + 1, () => MoveAll(slot => Spot(LordData.TowerWaitSpot(slot), 0.3f),
-                (Now + 1.5, T(LordSchedule.Arcanum) - 1), T(LordSchedule.Arcanum) + 0.1), "光點散開");
+                (Now + 1.5, T(LordSchedule.Arcanum) - 1),
+                // 平台收起來之前不能自己走動，中間有空隙。
+                T(LordSchedule.Vision[3]) + LordSchedule.VisionSwitch + 0.4), "光點散開");
             timeline.At(T(LordSchedule.Arcanum), () =>
             {
                 if (Finished)

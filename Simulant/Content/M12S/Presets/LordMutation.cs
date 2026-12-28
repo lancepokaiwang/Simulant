@@ -61,7 +61,8 @@ namespace Simulant.Content.M12S.Presets
 
             timeline.At(T(LordSchedule.MutateCast), () => BossCast(46341), "變異細胞讀條");
             timeline.At(T(LordSchedule.MutateCast) + 0.5, () => MoveAll(slot => Spot(LordData.Center + new Vector2((slot % 4 - 1.5f) * 1.2f, slot < 4 ? -1.2f : 1.2f), 0.4f),
-                (Now + 1, T(LordSchedule.MutateFirst)), T(LordSchedule.Holes)), "場中集合");
+                // 停到撞球結束，否則近戰會自己走到比較近的那對球旁邊。
+                (Now + 1, T(LordSchedule.MutateFirst)), T(LordSchedule.SphereLive) + 0.6), "場中集合");
             timeline.At(T(LordSchedule.MutateFirst), () => GiveCells(17), "附加 α 與 β");
             AddSpheres(timeline, hits);
             timeline.At(T(LordSchedule.MutateSwap), () =>
@@ -149,7 +150,8 @@ namespace Simulant.Content.M12S.Presets
             }, "β 去撞球");
             timeline.At(T(LordSchedule.SphereLive), () => Poll(SphereStep, MoveSpheres, "魔力球"), "球開始可以撞");
             timeline.At(T(LordSchedule.SphereLive) + 0.5, () => MoveAll(slot => Spot(LordData.Center + new Vector2((slot % 4 - 1.5f) * 1.2f, slot < 4 ? -1.2f : 1.2f), 0.4f),
-                (Now + 1.5, Now + 5), T(LordSchedule.WakeCast)), "撞完回場中");
+                // 立刻直線回來，晚走會碰到正在移動的另一款球。
+                (Now + 0.5, Now + 3), T(LordSchedule.WakeCast) + 0.6, urgent: true), "撞完回場中");
         }
 
         private const double SphereStep = 0.1;
