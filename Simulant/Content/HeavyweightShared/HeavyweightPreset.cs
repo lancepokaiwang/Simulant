@@ -205,7 +205,8 @@ namespace Simulant.Content.HeavyweightShared
         protected int[] EnmityOrder(SimActor boss = null)
             => (boss ?? Boss).GetPartyEnmityOrder().Select(actor => Scene.Party.IndexOf(actor)).Where(IsAlive).ToArray();
 
-        protected void AutoAttack(uint action, SimActor boss = null)
+        /// <summary>普攻。<paramref name="count"/> 是同時打到仇恨最高的幾個人。</summary>
+        protected void AutoAttack(uint action, SimActor boss = null, int count = 1)
         {
             if (Finished)
                 return;
@@ -213,10 +214,10 @@ namespace Simulant.Content.HeavyweightShared
             var order = EnmityOrder(boss);
             if (order.Length == 0)
                 return;
-            var target = Scene.Party[order[0]];
-            boss.ExecuteActionEffect(action, target, null, null, 1, 0.1f);
+            var targets = order.Take(count).Select(slot => Scene.Party[slot]).ToArray();
+            boss.ExecuteActionEffect(action, targets[0], null, count == 1 ? null : targets, count, 0.1f);
             // 普攻走的是另一條出招路徑，不會觸發 ActionResolved。
-            Root.OnActionResolved(boss, action, new[] { target });
+            Root.OnActionResolved(boss, action, targets);
         }
 
         /// <summary>把首領固定在指定位置與面向，不再跟著仇恨轉向。</summary>

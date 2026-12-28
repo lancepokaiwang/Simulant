@@ -40,6 +40,9 @@
 		<Compile Include="..\Simulant\Content\M9S\Data\M9SCombatData.cs" Link="Linked\M9SCombatData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\M9SCombat.cs" Link="Linked\M9SCombat.cs" />
 		<Compile Include="..\Simulant\Content\M11S\Data\M11SSchedule.cs" Link="Linked\M11SSchedule.cs" />
+		<Compile Include="..\Simulant\Content\M12S\Data\DoorData.cs" Link="Linked\DoorData.cs" />
+		<Compile Include="..\Simulant\Content\M12S\Data\DoorBranches.cs" Link="Linked\DoorBranches.cs" />
+		<Compile Include="..\Simulant\Content\M12S\Data\DoorSchedule.cs" Link="Linked\DoorSchedule.cs" />
 		<Compile Include="..\Simulant\Content\M11S\Data\M11SBranches.cs" Link="Linked\M11SBranches.cs" />
 		<Compile Include="..\Simulant\Content\M11S\Data\M11SCombat.cs" Link="Linked\M11SCombat.cs" />
 		<Compile Include="..\Simulant\Content\M11S\Data\M11SCombatData.cs" Link="Linked\M11SCombatData.cs" />
@@ -56,8 +59,6 @@
 		<Compile Include="..\Simulant\Content\M10S\Data\InsaneAirData.cs" Link="Linked\InsaneAirData.cs" />
 		<Compile Include="..\Simulant\Content\M10S\Data\WaveData.cs" Link="Linked\WaveData.cs" />
 		<Compile Include="..\Simulant\Content\M10S\Data\FlameFloaterData.cs" Link="Linked\FlameFloaterData.cs" />
-		<Compile Include="..\Simulant\Content\M10S\M10SPrototypeData.cs" Link="Linked\M10SPrototypeData.cs" />
-		<Compile Include="..\Simulant\Content\M12S\M12SPrototypeData.cs" Link="Linked\M12SPrototypeData.cs" />
 		<Compile Include="..\Simulant\ACT\ACTCombatStart.cs" Link="Linked\ACTCombatStart.cs" />
 		<Compile Include="..\Simulant\Core\PluginLog.cs" Link="Linked\PluginLog.cs" />
 		<Compile Include="..\Simulant\Core\Environment\SoundEffectAvfx.cs" Link="Linked\SoundEffectAvfx.cs" />

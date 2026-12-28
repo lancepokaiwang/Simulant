@@ -26,6 +26,15 @@ namespace Simulant.Content.HeavyweightShared
             return hit;
         }
 
+        /// <summary>以某位隊員為中心的圓，畫面打在那個人身上。</summary>
+        protected int[] BurstOn(uint action, int target, float radius, SimActor caster = null)
+        {
+            var center = Scene.Party[target].JudgementPosition;
+            var hit = Struck(position => Vector2.Distance(position, center) <= radius);
+            (caster ?? Helper(center)).Execute(Define(action, ActionArea.Circle(radius)), Scene.Party[target], hits: Actors(hit));
+            return hit;
+        }
+
         /// <summary>從 origin 朝 heading 的直線。</summary>
         protected int[] Beam(uint action, Vector2 origin, double heading, float length, float width, SimActor caster = null)
         {

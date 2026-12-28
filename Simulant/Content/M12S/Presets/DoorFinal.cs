@@ -1,0 +1,83 @@
+using Simulant.Content.HeavyweightShared;
+using Simulant.Content.M12S.Data;
+using Simulant.Core.Environment;
+using Simulant.Simulation;
+using Simulant.Simulation.Checks;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.M12S.Presets
+{
+    /// <summary>繁中服分支：細胞附身・末期（四運，致死細胞與全員連線）。</summary>
+    [PhaseSelectionOrder(5)]
+    internal sealed class DoorFinal : DoorPreset
+    {
+        internal override DoorSection Section => DoorSection.Final;
+        public override string Name => "門神 5 細胞附身・末期";
+        public override string Description => "場地沿用上一個機制的形狀：十字或 X，單獨練習時隨機。\n\n" +
+            "・五輪腳下圈：十字場從北側左上往南排三圈，再往東排兩圈；X 場從場中偏西往北，繞到西北那塊再回來。\n" +
+            "・坦補或輸出其中一整組是致死細胞（紫），要去被蛇頭咬的那半場，被咬到才能活；另一組是引爆細胞（黃），去安全的半場。兩組都由北到南散開。\n" +
+            "・場地恢復後全員在場中集合，坦補與輸出隨機兩兩連線；坦補往西、輸出往東拉斷。\n" +
+            "・五塊肉爆炸前進對角的安全區：坦克與 D1、D2 去北邊，補師與 D3、D4 去南邊。\n\n" + SourceNote;
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+
+        private bool Rotting(int slot) => DoorData.IsSupport(slot) == Rolled.RottingSupport;
+
+        protected override void Build(SimTimeline timeline)
+        {
+            var west = Rolled.FinalWestSafe;
+            double burst = T(DoorSchedule.FinalBurst), feral = T(DoorSchedule.FinalFeralHit), tether = T(DoorSchedule.FinalTether);
+            timeline.At(T(DoorSchedule.FinalCast), () => BossCast(48832), "細胞附身・末期讀條");
+            timeline.At(T(DoorSchedule.FinalStatus), () =>
+            {
+                if (Finished)
+                    return;
+                foreach (var slot in AliveSlots.ToArray())
+                {
+                    Scene.Party[slot].SetStatus(4752, 19, 0, Boss);
+                    Scene.Party[slot].SetStatus(Rotting(slot) ? (ushort)4763 : (ushort)4761, 14.2f, 0, Boss);
+                }
+            }, "附加細胞");
+            AddPuddleRounds(timeline, DoorSchedule.FinalPuddles, () => Rolled.CardinalSafe ? DoorData.CrossPath : DoorData.SaltirePath);
+            AddFeral(timeline, T(DoorSchedule.FinalFeralCast), feral, west, hit =>
+            {
+                PunishStruck("極餓伸展", hit.Where(slot => !Rotting(slot)), HitPenalty.DamageDown, "引爆細胞的人被蛇頭咬到");
+                PunishStruck("細胞死亡", AliveSlots.Where(Rotting).Except(hit).ToArray(), HitPenalty.Death, "致死細胞的人沒有被蛇頭咬到");
+            });
+            timeline.At(T(DoorSchedule.FinalPuddles[4]) + 0.1, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    Go(slot, DoorData.FinalSpot(west, Rotting(slot), slot % 4), 0.1f, (feral - 3, feral - 1), burst + 0.05);
+            }, "分邊散開");
+            timeline.At(burst, () =>
+            {
+                if (!Finished)
+                    Protean("引爆細胞", AliveSlots.ToArray().Select(slot => (slot, BurstOn(Rotting(slot) ? 46252u : 46250u, slot, DoorData.SpreadRadius))));
+            }, "分散判定");
+            timeline.At(burst + 0.3, () => ChangeArena(DoorArena.Full), "場地完全恢復");
+            timeline.At(burst + 0.7, () => MoveAll(slot => Spot(DoorData.Center, 0.9f), (tether - 2.5, tether - 0.8), tether + 0.1), "場中集合等連線");
+            timeline.At(tether, () =>
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    int support = i, dps = 4 + Rolled.FinalPair[i];
+                    foreach (var slot in new[] { support, dps })
+                        Move(slot, Spot(DoorData.FinalPull(slot), 0.2f), (tether + 2, tether + 3.6), tether + 5, urgent: true);
+                    Connect(support, dps, 4753, 4753, DoorData.FinalBreak, () => Scheduler.ScheduleAfter(0.5, () =>
+                    {
+                        foreach (var slot in new[] { support, dps })
+                            Move(slot, Spot(DoorData.FinalFleshSafe(Rolled.FinalFlesh, slot), 0.2f), (Now + 1, T(DoorSchedule.FinalFlesh) - 0.8), T(DoorSchedule.FinalFlesh) + 0.1, urgent: true);
+                    }, "拉斷後進安全區"));
+                }
+            }, "四對連線");
+            AddFlesh(timeline, T(DoorSchedule.FinalFlesh), () => DoorData.FinalFlesh[Rolled.FinalFlesh]);
+            AddSplatter(timeline, 47555, DoorSchedule.FinalSplatter);
+        }
+    }
+}

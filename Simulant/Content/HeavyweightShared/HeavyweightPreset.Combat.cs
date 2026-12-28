@@ -522,7 +522,8 @@ namespace Simulant.Content.HeavyweightShared
                 _host.LogSim($"【首領傷害】技能 {action} 沒有紀錄，用其他要躲的範圍的水準（推論）。");
             var pairs = ReadStatuses(actor);
             var mitigation = HitMitigationRules.Resolve(physical ? DamageKind.Physical : DamageKind.Magical, actor, Scene.Party,
-                new HashSet<ushort>(pairs.Select(item => item.Status)), pairs, ReadStatuses(Boss).Select(item => item.Status), FruIncomingData.Mitigations);
+                new HashSet<ushort>(pairs.Select(item => item.Status)), pairs,
+                Combat.IgnoreBossDebuffs?.Contains(action) == true ? Enumerable.Empty<ushort>() : ReadStatuses(Boss).Select(item => item.Status), FruIncomingData.Mitigations);
             if (mitigation.Invulnerable)
                 return;
 

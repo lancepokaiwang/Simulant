@@ -237,6 +237,8 @@ namespace Simulant.Content.HeavyweightShared
         internal Dictionary<uint, IncomingHit> Hits;
         /// <summary>平均分攤的招式與紀錄裡的分攤人數；人數不同時每個人吃到的量照比例變〔推論〕。</summary>
         internal Dictionary<uint, int> Shared;
+        /// <summary>不吃首領身上減益（昏亂、牽制、血仇、武裝解除）的招式。沒有資料的層是 null，全部都吃。</summary>
+        internal uint[] IgnoreBossDebuffs = null;
         internal PlannedBuff[] Statuses;
         internal PlannedCure[] Heals;
 

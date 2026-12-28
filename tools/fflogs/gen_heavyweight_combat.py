@@ -7,6 +7,8 @@ CONFIG={
     # 層：(命名空間, 首領 {變數: 名稱}, 小怪 {變數: 名稱})。同名的小怪依出現順序排成陣列。
     'M10S':('M10S',{'Red':'Red Hot','Blue':'Deep Blue'},{'Grave':'Watery Grave'}),
     'M11S':('M11S',{'Boss':'The Tyrant'},{}),
+    'Door':('M12S',{'Boss':'Lindwurm'},{}),
+    'Lord':('M12S',{'Boss':'Lindwurm'},{}),
 }
 FLOOR,BOSSES,ADDS=CONFIG[sys.argv[1]]
 root,KEYS=sys.argv[2],sys.argv[3:]
@@ -87,18 +89,18 @@ avgd=lambda d,lo:{j:{a:round(sum(v)/len(v)) for a,v in sorted(x.items()) if len(
 A=avgd(acts,2); H=avgd(heals,3)
 jobavg={j:round(sum(map(sum,x.values()))/sum(map(len,x.values()))) for j,x in acts.items()}
 # ── 首領傷害 ──
-ratio=collections.defaultdict(lambda:([],[])); kind=collections.defaultdict(lambda:[0,0]); good=allr=0
+ratio=collections.defaultdict(lambda:([],[])); kind=collections.defaultdict(lambda:[0,0]); allr=0; kinds=collections.defaultdict(lambda:([0,0],[0,0])); fit=collections.defaultdict(lambda:[0,0])
 for l in logs:
-    on=collections.defaultdict(set); snap={}
+    on=collections.defaultdict(dict); snap={}   # 狀態 → 最晚到什麼時候；有的減益沒有移除的紀錄
     for e in l.ev:
         t=e['type']; x=(e.get('abilityGameID')or 0)-1000000
-        if t in('applybuff','applydebuff','refreshbuff','refreshdebuff'): on[e['targetID']].add(x)
-        elif t in('removebuff','removedebuff'): on[e['targetID']].discard(x)
+        if t in('applybuff','applydebuff','refreshbuff','refreshdebuff'): on[e['targetID']][x]=e['t']+(e['duration']/1000+1 if e.get('duration') else 9999)
+        elif t in('removebuff','removedebuff'): on[e['targetID']].pop(x,None)
         elif t=='calculateddamage' and e.get('targetID') in l.party:
-            b=set()
+            b=set()   # 首領身上的減益；不是首領本體放的招式（部位、球、蛇頭）不吃，見下面的 IGNORE
             for y in list(on):
-                if isenemy(l,y): b|=on[y]
-            snap[(e.get('packetID'),e['targetID'])]=on[e['targetID']]|b
+                if isenemy(l,y): b|={x for x,z in on[y].items() if z>=e['t']}
+            snap[(e.get('packetID'),e['targetID'])]=({x for x,z in on[e['targetID']].items() if z>=e['t']},b)
         elif t=='damage' and e.get('targetID') in l.party and e.get('sourceID') not in l.party and e['abilityGameID'] not in COMBINED:
             u=e.get('unmitigatedAmount') or 0
             if u<=0: continue
@@ -106,13 +108,18 @@ for l in logs:
             if r<3: ratio[e['abilityGameID']][0 if l.job[e['targetID']] in TANK else 1].append(r)
             s=snap.get((e.get('packetID'),e['targetID']))
             if s is None or not e.get('multiplier') or e.get('tick'): continue
-            err=[]
-            for k in(0,1):
-                m=1
-                for y in s:
-                    if y in MIT: m*=1-MIT[y][k]
-                err.append(abs(m-e['multiplier'])); kind[e['abilityGameID']][k]+=err[k]
-            allr+=1; good+=min(err)<.03
+            for w in(0,1):
+                err=[]
+                for k in(0,1):
+                    m=1
+                    for y in(s[0]|s[1] if w else s[0]):
+                        if y in MIT: m*=1-MIT[y][k]
+                    err.append(abs(m-e['multiplier'])); kinds[e['abilityGameID']][w][k]+=err[k]
+                fit[e['abilityGameID']][w]+=min(err)<.03
+            allr+=1
+IGNORE={a for a,(own,both) in fit.items() if own>both}
+for a in fit: kind[a]=kinds[a][0 if a in IGNORE else 1]
+good=sum(map(max,fit.values()))
 print(f'減傷倍率相符 {good}/{allr}',file=sys.stderr)
 pairs=[(st.median(v[0]),st.median(v[1])) for v in ratio.values() if len(v[0])>2 and len(v[1])>2]; k=st.median(b/a for a,b in pairs)
 print(f'非坦克／坦克 比例中位數 {k:.2f}',file=sys.stderr)
@@ -189,7 +196,7 @@ def replay():
                 led=[y for y in led if not(y[0]==sid and y[1]==x and y[4]==s)]; led.append([sid,x,at+dur,sh or SIZE[sid],s])
         elif z[0]=='h': hp[z[3]]=min(L.hp[S[z[3]]],hp[z[3]]+z[4])
         else:
-            e=z[1]; i=S.index(e['targetID']); h=fr[e['abilityGameID']]; ids={a[0] for a in active if a[1] in(i,-1) and a[2]>=t}
+            e=z[1]; i=S.index(e['targetID']); h=fr[e['abilityGameID']]; ids={a[0] for a in active if a[1] in((i,) if e['abilityGameID'] in IGNORE else (i,-1)) and a[2]>=t}
             m=1
             for y in ids:
                 if y in MIT: m*=1-MIT[y][0 if h[3] else 1]
@@ -207,7 +214,7 @@ w(f'// 這個檔案由 tools/fflogs/gen_heavyweight_combat.py 從 FF Logs {len(K
 w('// 首領與小怪被打的過程、隊友的減傷與治療取自其中擊殺較慢的一場；')
 w('// 招式傷害、每個技能的平均傷害與治療量是全部場次合計。資料只有職業與小隊位置，不含玩家名稱。')
 w('using System.Collections.Generic;\nusing Simulant.Content.HeavyweightShared;\n\nnamespace Simulant.Content.'+FLOOR+'.Data\n{')
-w('    /// <summary>繁中服分支：依輸出扣血與首領傷害資料。時間以開怪為零點。</summary>\n    internal static class '+FLOOR+'CombatData\n    {')
+w('    /// <summary>繁中服分支：依輸出扣血與首領傷害資料。時間以開怪為零點。</summary>\n    internal static class '+(sys.argv[1])+'CombatData\n    {')
 w('        /// <summary>基準場次的職業（ClassJob）與血量上限，依 MT、ST、H1、H2、D1、D2、D3、D4。D1／D2 誰是誰是推定。</summary>')
 w('        internal static readonly uint[] Jobs = { %s };'%', '.join(str(L.job[p]) for p in S)); w('        internal static readonly uint[] MaxHp = { %s };'%', '.join(str(L.hp[p]) for p in S))
 w(); w('\n'.join(out))
@@ -221,6 +228,7 @@ w('        /// <summary>護盾能吸收的量（這幾場的血量單位）。</
 w('        /// <summary>每一招未減傷的傷害 ÷ 目標血量上限的中位數。只有一欄有樣本時，另一欄用全部招式的平均比例換算〔推論〕。</summary>\n        internal static readonly Dictionary<uint, IncomingHit> Hits = new Dictionary<uint, IncomingHit>\n        {')
 for a,t,n,ph,nt,nn in hits: w(f'            [{a}] = new IncomingHit({t:.3f}, {n:.3f}, {"true" if ph else "false"}), // 坦克 {nt} 筆、其他 {nn} 筆')
 w('        };\n')
+if IGNORE: w('        /// <summary>不吃首領身上減益（昏亂、牽制、血仇、武裝解除）的招式，由減傷倍率反推〔FF Logs〕。</summary>\n        internal static readonly uint[] IgnoreBossDebuffs = { '+', '.join(map(str,sorted(IGNORE)))+' };\n')
 def chunk(name,doc,typ,rows,parse):
     w(f'        /// <summary>{doc}</summary>\n        internal static readonly {typ}[] {name} = PlanText.{parse}(')
     lines=[';'.join(rows[i:i+12]) for i in range(0,len(rows),12)]
