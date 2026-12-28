@@ -130,13 +130,16 @@ namespace Simulant.Content.M11S.Presets
             // 沒事做的隊友會自己走動，不要走進火或漩渦裡。
             Scene.EntityManager.IdleAreaFilter = position => InArena(position, 1.2f) && !NearFire(position) && !NearVortex(position);
             if (!IsReplaySeek)
-                ScheduleAtOrNow(-3, StartSection, "準備首領");
+                ScheduleAtOrNow(-3, () => StartSection(CombatStart), "準備首領");
             WatchFires();
             Poll(0.1, CheckVortices, "大漩渦");
         }
 
-        protected void StartSection()
+        protected void StartSection(double at)
         {
+            var background = M11SSchedule.BackgroundBefore(at);
+            if (background.Play != 0)
+                Effect(0x01, background.Play, background.Save);
             SetOpeningEnmity();
             PlaceBoss(Scene.Center, Math.PI);
             FaceTank();
@@ -164,8 +167,7 @@ namespace Simulant.Content.M11S.Presets
             foreach (var (at, action) in M11SSchedule.Gestures.Where(item => Mine(item.At)))
                 timeline.At(T(at), () => Gesture(Boss, action), "首領動作");
             // 場中的暴風與隕石背景 sgvf_x6rb_b3772，狀態編號取自場地檔案；什麼時候播是〔推論〕。
-            foreach (var (at, play, save) in new (double, ushort, ushort)[]
-                { (M11SSchedule.Charybdistopia + 5, 0x2, 0x1), (M11SSchedule.OneAndOnlyHit, 0x8, 0x4), (M11SSchedule.MeteorainCast + 5, 0x20, 0x10) })
+            foreach (var (at, play, save) in M11SSchedule.Backgrounds)
                 if (Mine(at))
                     timeline.At(T(at), () => Effect(0x01, play, save), "場地背景");
             foreach (var at in M11SSchedule.Crown.Where(Mine))

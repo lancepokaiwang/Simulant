@@ -20,6 +20,20 @@ namespace Simulant.Content.M11S.Data
         internal static double EndOf(M11SSection section)
             => (int)section + 1 < SectionStarts.Length ? SectionStarts[(int)section + 1] : BattleEnd;
 
+        // 場地檔案 sgvf_x6rb_b3772 的三個狀態，切換時機為推論。中途進入和整場共用。
+        internal static readonly (double At, ushort Play, ushort Save)[] Backgrounds =
+        {
+            (Charybdistopia + 5, 0x2, 0x1), (OneAndOnlyHit, 0x8, 0x4), (MeteorainCast + 5, 0x20, 0x10)
+        };
+
+        internal static (double At, ushort Play, ushort Save) BackgroundBefore(double at)
+        {
+            for (var i = Backgrounds.Length - 1; i >= 0; i--)
+                if (Backgrounds[i].At < at)
+                    return Backgrounds[i];
+            return default;
+        }
+
         /// <summary>首領普攻打到 MT 的時間〔FF Logs〕。</summary>
         internal static readonly double[] Autos =
         {
@@ -108,7 +122,7 @@ namespace Simulant.Content.M11S.Data
         /// <summary>臺詞：時間、列、是不是解說員。順序取自〔遊戲資料〕，什麼時候說是依內容〔推論〕。</summary>
         internal static readonly (double At, uint Row, bool Commentator)[] Dialogue =
         {
-            (0.5, 0, true), (6.4, 2, false), (12, 4, true), (16.5, 3, false), (27, 6, true), (36.2, 7, false), (40, 8, true), (76.8, 5, false),
+            (0.5, 0, true), (5.6, 1, true), (6.4, 2, false), (12, 4, true), (16.5, 3, false), (27, 6, true), (36.2, 7, false), (40, 8, true), (76.8, 5, false),
             (107, 9, true), (133.9, 10, false), (155.7, 11, false), (175.4, 12, false), (188.8, 13, false), (222.6, 14, true), (226.0, 15, false),
             (233.1, 16, false), (243, 17, true), (249.3, 18, false), (289.0, 19, false), (303.6, 20, true), (337.5, 21, false), (364.5, 22, true),
             (373.1, 23, false), (463, 24, true), (476.9, 25, true), (531.9, 26, false), (538, 27, true), (589.5, 28, false), (631.5, 29, false)

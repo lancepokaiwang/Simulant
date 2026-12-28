@@ -280,6 +280,10 @@ namespace Simulant.Content.M11S.Presets
             var until = round < 2 ? T(M11SSchedule.FatalityTether[round + 1]) + 0.1 : T(M11SSchedule.FireballHit[3]) + 0.1;
             timeline.At(hit + 0.2, () =>
             {
+                // 回程也要避開下一輪落石，兩坦從東、南側直走都可能在判定時穿過落點。
+                if (round < 2)
+                    foreach (var spot in MeteorData.KissSpots[round + 1])
+                        Warn(spot, MeteorData.KissRadius + 0.15f, T(M11SSchedule.KissHit[round + 1]) + 0.1);
                 Move(0, Spot(new Vector2(93, 93), 0.4f), (hit + 1.5, hit + 3), until, urgent: true);
                 Move(1, Spot(new Vector2(94.5f, 91.5f), 0.4f), (hit + 1.5, hit + 3), until, urgent: true);
             }, "坦克回到西北邊");

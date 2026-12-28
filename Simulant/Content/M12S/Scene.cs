@@ -29,7 +29,8 @@ namespace Simulant.Content.M12S
                 BNpcNameId = nameId,
                 MaxHp = hp,
                 Level = 100,
-                Pos = new Vector3(position, 0),
+                // 和第一層一樣，待命實體在場外載入，避免模型就緒時閃現在場中央。
+                Pos = new Vector3(active ? position : new Vector2(100, -200), 0),
                 Heading = heading,
                 Targetable = active,
                 EnemyListVisibility = active

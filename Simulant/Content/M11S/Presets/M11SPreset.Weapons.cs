@@ -150,7 +150,7 @@ namespace Simulant.Content.M11S.Presets
         protected void RemoveVortices()
         {
             foreach (var vortex in Top._vortices)
-                vortex.Actor.FadeOut();
+                FadeAway(vortex.Actor, vortex.Actor.Conceal);
             Top._vortices.Clear();
         }
 

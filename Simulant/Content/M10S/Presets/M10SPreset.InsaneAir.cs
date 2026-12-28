@@ -85,7 +85,13 @@ namespace Simulant.Content.M10S.Presets
             }
         }
 
-        protected void PlayMapEffect(byte index, uint state) => Scene.PlayMapEffect(index, (ushort)(state >> 16), (ushort)(state & 0xFFFF));
+        protected void PlayMapEffect(byte index, uint state)
+        {
+            if (Finished)
+                return;
+            MarkArenaChanged();
+            Scene.PlayMapEffect(index, (ushort)(state >> 16), (ushort)(state & 0xFFFF));
+        }
 
         private void MoveRank(int[] group, int rank, SimPosition spot, (double, double) arrive, double hold)
         {

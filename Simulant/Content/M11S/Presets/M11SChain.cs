@@ -69,7 +69,7 @@ namespace Simulant.Content.M11S.Presets
         private protected override void PrepareReplaySeek(Simulant.SimReplay.ReplaySegment start)
         {
             var cut = ReplaySeekCut(Segment);
-            ScheduleAtOrNow(cut - 3, StartSection, "重播接續：補上首領的狀態");
+            ScheduleAtOrNow(cut - 3, () => StartSection(CombatStart + cut), "重播接續：補上首領的狀態");
         }
 
         protected sealed override void Build(SimTimeline timeline) { }

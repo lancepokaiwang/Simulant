@@ -243,7 +243,10 @@ namespace Simulant.Content.M10S.Presets
                 {
                     // 基準場次在 600.1 秒擊倒，全隊當時還活著；依輸出扣血時照那一場留到 600.4 秒。
                     if (!Finished)
+                    {
+                        Say(32, false);
                         Kill(AliveSlots.ToArray(), "無歸浪捲");
+                    }
                 }, "狂暴");
         }
     }

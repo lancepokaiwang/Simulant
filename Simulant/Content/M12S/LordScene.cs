@@ -77,7 +77,8 @@ namespace Simulant.Content.M12S
                 Level = 100,
                 MaxHp = 10000,
                 ModelCharaId = 0,
-                Pos = new Vector3(Center, 0),
+                // 和第一層一樣，待命實體在場外載入，避免模型就緒時閃現在場中央。
+                Pos = new Vector3(new Vector2(100, -200), 0),
                 Targetable = false,
                 EnemyListVisibility = false,
                 Customize = look.Customize,

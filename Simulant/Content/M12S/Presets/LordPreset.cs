@@ -87,6 +87,7 @@ namespace Simulant.Content.M12S.Presets
 
         private LordWorld _world;
         private readonly Dictionary<SimActor, LordWorld> _present = new Dictionary<SimActor, LordWorld>();
+        private readonly Dictionary<SimActor, uint> _pendingPose = new Dictionary<SimActor, uint>();
         private readonly HashSet<SimActor> _faded = new HashSet<SimActor>();
 
         private void SetWorld(LordWorld world)
@@ -97,24 +98,40 @@ namespace Simulant.Content.M12S.Presets
             SetWeather(world == LordWorld.Green ? GreenWeather : world == LordWorld.Blue ? BlueWeather : LordWeather, 1);
             foreach (var item in Top._present.ToArray())
                 if (Seen(item.Value))
+                {
                     item.Key.EnableDraw();
+                    if (Top._pendingPose.TryGetValue(item.Key, out var pose))
+                    {
+                        Top._pendingPose.Remove(item.Key);
+                        item.Key.PlayTimeline(pose);
+                    }
+                }
                 else
                     item.Key.Conceal();
         }
 
-        private bool Seen(LordWorld world) => world == LordWorld.Any || Top._world == LordWorld.Any || world == Top._world;
+        private bool Seen(LordWorld world) => world == LordWorld.Any || world == Top._world;
 
         /// <summary>讓分身出現。之前淡出過的先還原透明度，否則會看不見。</summary>
         protected void Show(SimActor actor, Vector2 position, double heading, uint timeline = 0, LordWorld world = LordWorld.Any)
         {
             if (Finished)
                 return;
+            // 先隱藏，再移動與還原透明度，避免在目前世界短暫露出。
+            if (!Seen(world))
+                actor.Conceal();
+            Top._pendingPose.Remove(actor);
             Teleport(actor, position, heading);
             Top._present[actor] = world;
             if (Top._faded.Remove(actor))
                 actor.ActorControl(ActorControlCategory.ActorVisualControl, actor.Id, 4);
             if (!Seen(world))
+            {
+                // 切到所屬世界時才播第一次站姿，後續切換不重播。
+                if (timeline != 0)
+                    Top._pendingPose[actor] = timeline;
                 return;
+            }
             actor.EnableDraw();
             if (timeline != 0)
                 actor.PlayTimeline(timeline);
@@ -126,6 +143,7 @@ namespace Simulant.Content.M12S.Presets
             foreach (var actor in actors.Where(actor => actor.IsActive && Top._present.ContainsKey(actor)))
             {
                 Top._present.Remove(actor);
+                Top._pendingPose.Remove(actor);
                 Top._faded.Add(actor);
                 actor.FadeOut();
                 Scheduler.ScheduleAfter(SimActor.FadeSeconds + 0.1, () =>
@@ -212,6 +230,7 @@ namespace Simulant.Content.M12S.Presets
             _split = false;
             _world = LordWorld.Any;
             _present.Clear();
+            _pendingPose.Clear();
             _faded.Clear();
             // 單獨練習後半、或重播從中間接續時，前半的結果照打法。
             _dream = Enumerable.Range(0, 8).Select(direction => new List<LordLine> { LordData.TakesSlam(direction) ? LordLine.Slam : LordLine.Burst }).ToArray();
@@ -234,7 +253,7 @@ namespace Simulant.Content.M12S.Presets
             SetOpeningEnmity();
             PlaceBoss(LordData.Center, Math.PI);
             FaceTank();
-            ShowLordStage();
+            // SchedulePrelude 已切到本體場地。倒數與重播接續都不要再播一次轉場。
             double dreamFrom = LordSchedule.Dream[0] + LordSchedule.RaidDelay, dreamTo = LordSchedule.Dream[1] + LordSchedule.RaidDelay;
             if (at < dreamFrom || at >= dreamTo)
                 return;

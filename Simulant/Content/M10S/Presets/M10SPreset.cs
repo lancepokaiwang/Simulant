@@ -101,7 +101,7 @@ namespace Simulant.Content.M10S.Presets
         // 解說員 Metem，不在場上，只用名稱編號。
         private static readonly Simulant.Simulation.Runtime.EntityDef Commentator = new Simulant.Simulation.Runtime.EntityDef(0, 13066, 100);
 
-        private void Say(uint row, bool commentator)
+        protected void Say(uint row, bool commentator)
         {
             if (Finished)
                 return;
@@ -109,7 +109,14 @@ namespace Simulant.Content.M10S.Presets
             if (commentator)
                 ShowDialogue(row, Commentator);
             else
-                ShowDialogue(row, BlueRows.Contains(row) ? Blue : Red);
+            {
+                var speaker = BlueRows.Contains(row) ? Blue : Red;
+                // 深藍在 87.6 秒先說話、87.9 秒才入場。場外臺詞不綁定遠處的待命模型。
+                if (speaker.StayHidden)
+                    ShowDialogue(row, new Simulant.Simulation.Runtime.EntityDef(0, speaker.BNpcNameId, 100));
+                else
+                    ShowDialogue(row, speaker);
+            }
         }
     }
 }

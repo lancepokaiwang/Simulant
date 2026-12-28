@@ -20,7 +20,7 @@ namespace Simulant.Content.M10S.Presets
     {
         protected SimActor Red => Boss;
         protected SimActor Blue => Scene.Blue;
-        private static readonly uint[] BlueRows = { 7, 9, 11, 12, 14 };
+        private static readonly uint[] BlueRows = { 7, 9, 11, 12, 14, 16, 20, 22, 25, 27, 28, 32 };
 
         private M10SBranches _branches;
         /// <summary>這一輪的隨機結果，整個流程共用一份。</summary>
@@ -29,7 +29,11 @@ namespace Simulant.Content.M10S.Presets
         protected override void PrepareExercise()
         {
             if (!Embedded)
+            {
+                _roundArena = false;
+                _left.Clear();
                 _branches = M10SBranches.Roll(Random);
+            }
         }
 
         protected sealed override void PrepareAdditionalActors(Action ready)
@@ -40,7 +44,11 @@ namespace Simulant.Content.M10S.Presets
                 actor.Conceal();
                 actorReady();
             });
-            Scene.SpawnSwell(_ => actorReady());
+            Scene.SpawnSwell(actor =>
+            {
+                actor.Conceal();
+                actorReady();
+            });
             Scene.SpawnGrave(actor =>
             {
                 actor.Conceal();
@@ -199,7 +207,7 @@ namespace Simulant.Content.M10S.Presets
                     return;
                 Teleport(Scene.Swell, WaveData.Source(wave), heading);
                 Blue.TetherTo(Scene.Swell, SwellTether);
-                Scene.Swell.PlayTimeline(SwellTimeline);
+                Reveal(Scene.Swell, SwellTimeline);
                 PlayMapEffect(WallIndex(wave), WallShow);
             }, "連線標出浪的方向");
             timeline.At(takeOff, () =>
@@ -240,7 +248,11 @@ namespace Simulant.Content.M10S.Presets
                 SimKnockback.Resolve(Scheduler, hits.Where(actor => actor.IsActive), KnockbackEffect.Directional((float)heading, WaveData.Knockback, 0.6f), name: "大浪擊退");
                 Blue.MoveTo(laneStart + push * 38, 38);
             }, "大浪判定");
-            timeline.At(hit + 0.8, () => PlayMapEffect(WallIndex(wave), WallHide), "水牆消失");
+            timeline.At(hit + 0.8, () =>
+            {
+                Scene.Swell.Conceal();
+                PlayMapEffect(WallIndex(wave), WallHide);
+            }, "水牆消失");
             timeline.At(hit + 0.8, () => MoveAll(slot => Spot((stand?.Invoke(slot) ?? WaveData.Stand(slot, wave, lane, spread)) + push * WaveData.Knockback, 0.2f), (hit + 1, hit + 1.6), after + 0.1, urgent: true), "擊退後站定");
             timeline.At(hit + 1.4, () => Leave(Blue), "深藍衝出場外");
             timeline.At(hit + 2.14, () =>

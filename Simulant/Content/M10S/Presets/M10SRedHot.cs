@@ -256,7 +256,8 @@ namespace Simulant.Content.M10S.Presets
         private void AddInferno(SimTimeline timeline)
         {
             double cast = T(M10SSchedule.Inferno[0]), hit = T(M10SSchedule.InfernoHit[0]);
-            var free = T(M10SSchedule.FlameHit[3]) + 0.6;
+            // 第四位離開火帶的緊急走位到衝刺後 2.2 秒。提早散開會覆寫這段走位，斜穿仍在燃燒的火帶。
+            var free = T(M10SSchedule.FlameHit[3]) + 2.2;
             var action = Define(46529, ActionArea.Circle(RedHotData.InfernoRadius));
             var casters = new SimActor[8];
             timeline.At(free, () =>
