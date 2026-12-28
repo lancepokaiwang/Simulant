@@ -468,6 +468,25 @@ namespace Simulant.Tests
             }
         }
 
+        [Theory]
+        [InlineData(340, false, false)]
+        [InlineData(348.5, true, false)]
+        [InlineData(351, true, true)]
+        [InlineData(366.05, false, false)]
+        [InlineData(390, false, false)]
+        [InlineData(396.55, true, false)]
+        [InlineData(396.61, true, true)]
+        [InlineData(399.7, true, false)]
+        [InlineData(432.55, false, false)]
+        [InlineData(448, true, false)]
+        [InlineData(455.35, false, false)]
+        public void Dream_replay_restores_platforms_and_towers_independently(double at, bool platforms, bool towers)
+        {
+            Assert.Equal(platforms, LordSchedule.PlatformsVisible(at));
+            Assert.Equal(towers, LordSchedule.TowersVisible(at));
+            Assert.False(towers && !platforms);
+        }
+
         [Fact]
         public void Dream_moves_fit_between_the_hits()
         {

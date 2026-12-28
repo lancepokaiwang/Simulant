@@ -99,12 +99,13 @@ namespace Simulant.Content.M12S.Presets
             foreach (var item in Top._present.ToArray())
                 if (Seen(item.Value))
                 {
-                    item.Key.EnableDraw();
                     if (Top._pendingPose.TryGetValue(item.Key, out var pose))
                     {
                         Top._pendingPose.Remove(item.Key);
-                        item.Key.PlayTimeline(pose);
+                        Reveal(item.Key, pose);
                     }
+                    else if (item.Key.StayHidden)
+                        item.Key.EnableDraw();
                 }
                 else
                     item.Key.Conceal();
@@ -132,9 +133,10 @@ namespace Simulant.Content.M12S.Presets
                     Top._pendingPose[actor] = timeline;
                 return;
             }
-            actor.EnableDraw();
             if (timeline != 0)
-                actor.PlayTimeline(timeline);
+                Reveal(actor, timeline);
+            else
+                actor.EnableDraw();
         }
 
         /// <summary>淡出後藏起來，之後還會再用，所以不收走。</summary>
@@ -264,7 +266,9 @@ namespace Simulant.Content.M12S.Presets
                 Effect(0x01, 0x80, 0x100);
                 SetWorld(LordWorld.Blue);
             }
-            SetPlatforms(switched >= 5 && switched % 2 == 1 || at >= LordSchedule.PlatformsFirst && switched == 3);
+            // 四運後半單獨開始時已經分裂過一次，下一次須用再次分裂的動畫。
+            Top._split = at >= LordSchedule.Vision[3] + LordSchedule.VisionSwitch;
+            SetPlatforms(LordSchedule.PlatformsVisible(at));
             for (var slot = 0; slot < 8; slot++)
                 if (at >= LordSchedule.DreamDoublesEnd)
                     ShowDouble(slot, Rolled.DreamDouble[slot], LordWorld.Green);
@@ -273,7 +277,7 @@ namespace Simulant.Content.M12S.Presets
             if (at >= LordSchedule.EightAppear + 3 && at < LordSchedule.Beats[3] + 1.6)
                 for (var source = 0; source < 8; source++)
                     ShowEight(source);
-            if (switched % 2 == 1 && switched >= 3 && at < LordSchedule.TowerEffect)
+            if (LordSchedule.TowersVisible(at))
                 ShowTowers();
         }
 
@@ -596,12 +600,16 @@ namespace Simulant.Content.M12S.Presets
             }
         }
 
-        protected void HideTowers()
+        protected void HideTowers(bool immediate = false)
         {
             foreach (var tower in Top._towers)
                 try
                 {
-                    Scene.RemoveEObj(tower, 7, 1, "塔消失");
+                    // 換世界時不能在綠色圓場留下藍色平台的塔。踩塔結算仍保留退場動畫。
+                    if (immediate)
+                        Scene.RemoveEObj(tower);
+                    else
+                        Scene.RemoveEObj(tower, 7, 1, "塔消失");
                 }
                 catch (InvalidOperationException error)
                 {

@@ -122,8 +122,8 @@ namespace Simulant.Content.M10S.Presets
         // 離場過的首領，再出現時要播出現動畫。
         private readonly HashSet<SimActor> _left = new HashSet<SimActor>();
 
-        /// <summary>首領離場：馬上不能選中，1 秒後看不見，讓離場的動作播完〔自訂〕。</summary>
-        protected void Leave(SimActor boss)
+        /// <summary>首領離場：馬上不能選中，預設 1 秒後看不見，讓離場的動作播完〔自訂〕。</summary>
+        protected void Leave(SimActor boss, double hideAfter = 1)
         {
             StopGlide(boss);
             Top._left.Add(boss);
@@ -131,7 +131,7 @@ namespace Simulant.Content.M10S.Presets
             boss.StopMoving();
             boss.SetTargetable(false);
             boss.SetEnemyListVisibility(false);
-            Scheduler.ScheduleAfter(1, () =>
+            Scheduler.ScheduleAfter(hideAfter, () =>
             {
                 if (boss.IsActive && Top._left.Contains(boss))
                     boss.Conceal();
@@ -254,7 +254,8 @@ namespace Simulant.Content.M10S.Presets
                 PlayMapEffect(WallIndex(wave), WallHide);
             }, "水牆消失");
             timeline.At(hit + 0.8, () => MoveAll(slot => Spot((stand?.Invoke(slot) ?? WaveData.Stand(slot, wave, lane, spread)) + push * WaveData.Knockback, 0.2f), (hit + 1, hit + 1.6), after + 0.1, urgent: true), "擊退後站定");
-            timeline.At(hit + 1.4, () => Leave(Blue), "深藍衝出場外");
+            // 回場前只有 0.74 秒。保留半秒收尾，先藏好再換位置〔自訂〕。
+            timeline.At(hit + 1.4, () => Leave(Blue, 0.5), "深藍衝出場外");
             timeline.At(hit + 2.14, () =>
             {
                 Appear(Blue, returnTo ?? WaveData.BlueReturn, 0);

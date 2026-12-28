@@ -145,6 +145,8 @@ namespace Simulant.Game
             if (Index(caster) < 0)
             {
                 var source = Find(caster);
+                if (BaseOf(source) == 9020)
+                    Trace?.Invoke($"輔助施放 {action} 實體 {caster}");
                 if (source != IntPtr.Zero && !Visible.Contains(source))
                     Trace?.Invoke($"隱藏中出招 {action} 來源模型 {BaseOf(source)}");
                 Trace?.Invoke($"命中 {action} 由 {BaseOf(source)} 打到 {string.Join(",", targets.Select(Index).Where(index => index >= 0).Distinct().OrderBy(index => index))}");
@@ -339,6 +341,8 @@ namespace Simulant.Game
                         if (address == IntPtr.Zero)
                             break;
                         var cast = new NativeCharacter { Ptr = address }.CastInfo;
+                        if (BaseOf(address) == 9020)
+                            Trace?.Invoke($"輔助讀條 {packet.ActionId} 實體 {(uint)args[0]} 秒數 {packet.CastTime:F2}");
                         cast.ActionId.Set(packet.ActionId);
                         cast.IsCasting.Set(true);
                         cast.CurrentCastTime.Set(0);

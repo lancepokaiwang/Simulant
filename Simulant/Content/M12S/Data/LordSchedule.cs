@@ -69,6 +69,14 @@ namespace Simulant.Content.M12S.Data
         internal const double VisionCast = 4, VisionSwitch = 5.25;
         /// <summary>兩個平台出現的時間〔BossMod〕換算。</summary>
         internal const double PlatformsFirst = 348.5;
+        internal static bool TowersVisible(double at)
+            => (at >= MeteorsAppear && at < Vision[3] + VisionSwitch)
+                || (at >= Vision[4] + VisionSwitch + 0.05 && at < TowerHit);
+
+        internal static bool PlatformsVisible(double at)
+            => (at >= PlatformsFirst && at < Vision[3] + VisionSwitch)
+                || (at >= Vision[4] + VisionSwitch && at < Vision[5] + VisionSwitch)
+                || (at >= Vision[6] + VisionSwitch && at < Vision[7] + VisionSwitch);
         /// <summary>四拍攤圈的時間；攤在 0 秒、圈在 1.3 秒判定。</summary>
         internal static readonly double[] Beats = { 371.3, 376.3, 381.3, 386.3 };
         internal const double BeatBurst = 1.3;

@@ -57,8 +57,7 @@ namespace Simulant.Content.M11S.Presets
                     weapon = TakeWeapon(kind);
                     // 第一把面向場中，之後每一把面向前一把〔cactbot〕。
                     Teleport(weapon, place, heading + Math.PI);
-                    weapon.EnableDraw();
-                    weapon.PlayTimeline(WeaponTimelines[(int)kind]);
+                    Reveal(weapon, WeaponTimelines[(int)kind]);
                 }, name + "出現");
 
                 // 上一把的範圍打完才走；第二組的第一把要先等彗星打完。

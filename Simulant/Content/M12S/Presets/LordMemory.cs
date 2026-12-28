@@ -34,6 +34,7 @@ namespace Simulant.Content.M12S.Presets
         protected override void Build(SimTimeline timeline)
         {
             var vertical = Rolled.NorthCutsVertical;
+            var omens = new List<(SimActor Caster, float Heading)>();
             timeline.At(T(LordSchedule.Dream[0]) + LordSchedule.RaidDelay + 0.05, EnterDream, "進入綠色世界");
             for (var i = 0; i < 4; i++)
                 AddVision(timeline, i);
@@ -56,16 +57,16 @@ namespace Simulant.Content.M12S.Presets
                 CloneCast(NorthCutterIndex, vertical ? 46352u : 46351u);
                 CloneCast(SouthCutterIndex, vertical ? 46351u : 46352u);
                 CloneCast(KickerIndex, 46353);
-                ShowCutOmen(LordData.NorthCutter, vertical);
-                ShowCutOmen(LordData.SouthCutter, !vertical);
+                omens.Clear();
+                ShowCutOmen(LordData.NorthCutter, vertical, omens);
+                ShowCutOmen(LordData.SouthCutter, !vertical, omens);
             }, "存刀演出");
             timeline.At(T(LordSchedule.CuttersPoseEnd), () =>
             {
                 if (Finished)
                     return;
-                foreach (var (origin, upright) in new[] { (LordData.NorthCutter, vertical), (LordData.SouthCutter, !vertical) })
-                    foreach (var turn in new[] { 0, Math.PI })
-                        Helper(origin, (upright ? 0 : Math.PI / 2) + turn).ExecuteUntargeted(Silent(46354), (float)((upright ? 0 : Math.PI / 2) + turn));
+                foreach (var (caster, heading) in omens)
+                    caster.ExecuteUntargeted(Silent(46354), heading);
             }, "存刀演出結束");
 
             AddLines(timeline);
@@ -115,7 +116,7 @@ namespace Simulant.Content.M12S.Presets
                     Scene.Party[slot].SetStatus(LightDown, 24, 0, Boss);
                 }
             }, "境中奇奧判定");
-            timeline.At(T(LordSchedule.Vision[3]) + LordSchedule.VisionSwitch, HideTowers, "塔看不見了");
+            timeline.At(T(LordSchedule.Vision[3]) + LordSchedule.VisionSwitch, () => HideTowers(immediate: true), "塔看不見了");
             AddBeats(timeline);
             timeline.At(T(LordSchedule.Beats[3]) + LordSchedule.BeatBurst + 0.5, () =>
             {
@@ -124,7 +125,7 @@ namespace Simulant.Content.M12S.Presets
             }, "接線分身消失");
         }
 
-        private void ShowCutOmen(Vector2 origin, bool vertical)
+        private void ShowCutOmen(Vector2 origin, bool vertical, List<(SimActor Caster, float Heading)> omens)
         {
             if (Finished || Boss.Entity.Hp == 0)
                 return;
@@ -132,7 +133,9 @@ namespace Simulant.Content.M12S.Presets
             foreach (var turn in new[] { 0, Math.PI })
             {
                 var heading = (vertical ? 0 : Math.PI / 2) + turn;
-                Helper(origin, heading).BeginCastUntargeted(action, new Vector3(origin, 0), (float)heading);
+                var caster = Helper(origin, heading);
+                caster.BeginCastUntargeted(action, new Vector3(origin, 0), (float)heading);
+                omens.Add((caster, (float)heading));
             }
         }
 

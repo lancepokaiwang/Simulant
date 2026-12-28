@@ -84,6 +84,12 @@ namespace Simulant.Content.M10S.Presets
                 Report(MechanicError.Rule("浪崩", Array.Empty<int>(), $"水牢沒有打破（火線穿過 {_blasts} 次" + (DamageActive ? "，其餘要靠隊伍打掉）" : "）")));
                 Kill(AliveSlots.ToArray(), "浪崩");
             }, "水牢結束");
+            // 最後一次混合爆破後先藏起場邊模型，回場沿用 46460、46461 落地動作。
+            timeline.At(T(392.75), () =>
+            {
+                Red.Conceal();
+                Blue.Conceal();
+            }, "水牢結束前收起場邊首領");
             timeline.At(T(393), () =>
             {
                 SetRound(false);
