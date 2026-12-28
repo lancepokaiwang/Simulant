@@ -3,7 +3,7 @@ using Simulant.Simulation.Timeline;
 
 namespace Simulant.Content.M9S.Presets
 {
-    /// <summary>繁中服分支：前半場的一個段落。單獨執行是單項練習，也由「前半完整」依實戰時間串接。</summary>
+    /// <summary>繁中服分支：一個段落。單獨執行是單項練習，也由前半、後半與整場依實戰時間串接。</summary>
     internal abstract class M9SSectionPreset : M9SPreset
     {
         internal abstract M9SSection Section { get; }
@@ -11,8 +11,8 @@ namespace Simulant.Content.M9S.Presets
         protected double T(double battleTime) => battleTime - M9SSchedule.StartOf(Section);
 
         /// <summary>從這一段開始時的場地；前面的段落都沒有執行，要直接擺好。</summary>
-        internal virtual M9SArenaShape StartShape => M9SArenaShape.Square;
-        internal virtual int StartSatiety => 0;
+        internal virtual M9SArenaShape StartShape => M9SSchedule.ShapeAt(Section);
+        internal virtual int StartSatiety => M9SSchedule.SatietyAt(Section);
 
         protected abstract void Build(SimTimeline timeline);
 

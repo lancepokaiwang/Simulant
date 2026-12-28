@@ -27,27 +27,25 @@ namespace Simulant.Content.M9S.Presets
 
         protected override void Build(SimTimeline timeline)
         {
-            timeline.At(T(M9SSchedule.MassSlaughter), () =>
-            {
-                PlaceBoss(Center, Math.PI);
-                Boss.Cast(new ActionDef(45886));
-                MoveAll(slot => Spot(NeutralSpots[slot], 1), (T(M9SSchedule.MassSlaughter) + 1, T(M9SSchedule.MassSlaughter) + 4), T(M9SSchedule.MassSlaughterHit));
-            }, "群體殺戮讀條");
-            timeline.At(T(M9SSchedule.MassSlaughterHit), () => Raidwide(45933), "群體殺戮");
-            for (var i = 0; i < M9SSchedule.MassSlaughterSatiety; i++)
-                timeline.At(T(M9SSchedule.MassSlaughterHit) + 0.1 + i * 0.3, () => AddSatiety(1), "首領增加滿足");
+            AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter), T(M9SSchedule.MassSlaughterHit));
+            AddFinale(timeline, T(M9SSchedule.Finale), T(M9SSchedule.FinaleHit), T(M9SSchedule.Pulse1));
+        }
+    }
 
-            timeline.At(T(M9SSchedule.Finale), () =>
-            {
-                Boss.Cast(new ActionDef(45888));
-                MoveAll(_ => Spot(new Vector2(100, 104), 0.8f), (T(M9SSchedule.Finale) + 1.5, T(M9SSchedule.Finale) + 4.5), T(M9SSchedule.Pulse1) + 0.3);
-            }, "終曲讀條");
-            timeline.At(T(M9SSchedule.FinaleHit), () =>
-            {
-                Raidwide(45935);
-                SetShape(M9SArenaShape.Circle);
-            }, "終曲，場地變圓形");
-            AddPulse(timeline, T(M9SSchedule.Pulse1), new Vector2(100, 104));
+    /// <summary>繁中服分支：後半場的第二次群體殺戮與終曲。內容相同，首領的滿足到 8 層，之後的攻擊都是大範圍。</summary>
+    [PhaseSelectionOrder(9)]
+    internal sealed class M9SSecondSlaughter : M9SSectionPreset
+    {
+        internal override M9SSection Section => M9SSection.SecondSlaughter;
+        public override string Name => "9 第二次群體殺戮、終曲、粉碎脈衝";
+        public override string Description => "首領再增加 4 層滿足，到 8 層之後硬核與半月斬都變成大範圍，殘暴之雨變成五次。終曲後場地變成圓形，接粉碎脈衝。\n\n" + SourceNote;
+
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)) };
+
+        protected override void Build(SimTimeline timeline)
+        {
+            AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter2), T(M9SSchedule.MassSlaughter2Hit));
+            AddFinale(timeline, T(M9SSchedule.Finale2), T(M9SSchedule.Finale2Hit), T(M9SSchedule.Pulse3));
         }
     }
 }

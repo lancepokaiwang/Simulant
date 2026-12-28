@@ -19,7 +19,11 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>直接陣亡。</summary>
         Death,
         /// <summary>附加傷害降低；身上已經有傷害降低時陣亡。</summary>
-        DamageDown
+        DamageDown,
+        /// <summary>附加傷害降低，已經有時只重新計時。用在紀錄證實連續被打到也沒有陣亡的機制（規則 5 的例外）。</summary>
+        RepeatableDamageDown,
+        /// <summary>附加切傷（持續傷害）；身上已經有切傷時陣亡。</summary>
+        Bleed
     }
 
     /// <summary>
@@ -38,6 +42,9 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>技能「傷害降低」，30 秒〔FF Logs〕。</summary>
         protected const ushort DamageDownStatus = 2911;
         protected const float DamageDownSeconds = 30;
+        /// <summary>技能「切傷」，15 秒〔FF Logs〕。</summary>
+        private const ushort BleedStatus = 2942;
+        private const float BleedSeconds = 15;
         // 同時存在的讀條最多約 30 個（乙太流失的扇形、分散與十字）。
         private const int HelperTotal = 40;
         private const double ArenaCheckInterval = 0.1;
@@ -323,6 +330,8 @@ namespace Simulant.Content.HeavyweightShared
                 result.FailureReported = true;
         }
 
+        private readonly double[] _bleedAt = Enumerable.Repeat(double.NegativeInfinity, 8).ToArray();
+
         /// <summary>提示失誤並處罰被打到的人。</summary>
         protected void Punish(MechanicError error, IReadOnlyCollection<int> victims, HitPenalty penalty, CheckResult result = null)
         {
@@ -334,10 +343,17 @@ namespace Simulant.Content.HeavyweightShared
             }
 
             var downed = victims.Where(IsAlive).ToArray();
-            var already = downed.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(DamageDownStatus))).ToArray();
+            var status = penalty == HitPenalty.Bleed ? BleedStatus : DamageDownStatus;
+            var already = penalty == HitPenalty.RepeatableDamageDown ? Array.Empty<int>()
+                : downed.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(status))
+                    // 同一刻被兩把電鋸打到只算一次，不是「切傷還在又碰到」。
+                    && !(penalty == HitPenalty.Bleed && Now - _bleedAt[slot] < 0.05)).ToArray();
             foreach (var slot in downed.Except(already))
-                Scene.Party[slot].SetStatus(DamageDownStatus, DamageDownSeconds, 0, Boss);
-            // 規則 2：身上還有傷害降低時又被打到，死亡。
+                Scene.Party[slot].SetStatus(status, penalty == HitPenalty.Bleed ? BleedSeconds : DamageDownSeconds, 0, Boss);
+            if (penalty == HitPenalty.Bleed)
+                foreach (var slot in downed.Except(already))
+                    _bleedAt[slot] = Now;
+            // 規則 2：身上還有同一種狀態時又被打到，死亡。
             Kill(already, error.Description);
         }
 

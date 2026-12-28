@@ -200,7 +200,7 @@ namespace Simulant.Tests
             Assert.Equal(Enum.GetValues(typeof(M9SSection)).Length, M9SSchedule.SectionStarts.Length);
             Assert.Equal(M9SSchedule.SectionStarts.OrderBy(at => at), M9SSchedule.SectionStarts);
             var sections = Enum.GetValues(typeof(M9SSection)).Cast<M9SSection>().ToArray();
-            Assert.Equal(M9SSchedule.AutosBetween(0, M9SSchedule.FrontHalfEnd),
+            Assert.Equal(M9SSchedule.AutosBetween(0, M9SSchedule.BattleEnd),
                 sections.SelectMany(section => M9SSchedule.AutosBetween(M9SSchedule.StartOf(section), M9SSchedule.EndOf(section))));
             Assert.Equal(3, M9SSchedule.RainHits(0));
             Assert.Equal(4, M9SSchedule.RainHits(4));
@@ -228,10 +228,10 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Every_dialogue_line_of_the_front_half_plays_once()
+        public void Every_dialogue_line_plays_once()
         {
-            Assert.Equal(Enumerable.Range(0, 12).Select(row => (uint)row), M9SSchedule.Dialogue.Select(line => line.Row).OrderBy(row => row));
-            Assert.All(M9SSchedule.Dialogue, line => Assert.InRange(line.At, 0, M9SSchedule.FrontHalfEnd));
+            Assert.Equal(Enumerable.Range(0, 25).Select(row => (uint)row), M9SSchedule.Dialogue.Select(line => line.Row).OrderBy(row => row));
+            Assert.All(M9SSchedule.Dialogue, line => Assert.InRange(line.At, 0, M9SSchedule.BattleEnd));
         }
 
         [Fact]

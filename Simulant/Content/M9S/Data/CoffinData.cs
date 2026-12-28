@@ -13,7 +13,11 @@ namespace Simulant.Content.M9S.Data
         internal const float LaneWidth = 5;
         internal static readonly float[] SawLength = { 32, 22, 12 };
         internal static readonly uint[] SawAction = { 45928, 45929, 45930 };
-        internal static readonly float[] AdvanceOriginY = { 85, 95, 105 };
+        /// <summary>
+        /// 前進打到的範圍的北端，往南 10 公尺，剛好打到前進後的場地北端 90／100／110。
+        /// 〔FF Logs〕第一次前進時有三名隊員站在 y=91 沒被打到；用棺材機停下的位置 85 當起點會多打半排。
+        /// </summary>
+        internal static readonly float[] AdvanceOriginY = { 80, 90, 100 };
         internal const float AdvanceLength = 10, AdvanceWidth = 20;
         /// <summary>棺材機每次前進前的位置；前進後往南 10 公尺。</summary>
         internal static readonly float[] MachineY = { 75, 85, 95 };

@@ -230,16 +230,7 @@ namespace Simulant.Content.M9S.Presets
             AddHalfMoon(timeline, T(M9SSchedule.HalfMoon5), Center, Math.PI, _leftFirst, null);
             timeline.At(T(M9SSchedule.HalfMoon5) + 9, () => Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly, "首領恢復轉向");
             AddBrutalRain(timeline, T(M9SSchedule.Rain2), T(M9SSchedule.Rain2Hit), new Vector2(100, 105));
-            timeline.At(T(M9SSchedule.Thirst), () =>
-            {
-                Boss.Cast(new ActionDef(45892));
-                MoveAll(slot => Spot(NeutralSpots[slot], 1), (T(M9SSchedule.Thirst) + 1, T(M9SSchedule.Thirst) + 4), T(M9SSchedule.ThirstHit));
-            }, "貪渴讀條");
-            timeline.At(T(M9SSchedule.ThirstHit), () =>
-            {
-                Raidwide(45938);
-                SetShape(M9SArenaShape.Square);
-            }, "貪渴，場地恢復方形");
+            AddThirst(timeline, T(M9SSchedule.Thirst), T(M9SSchedule.ThirstHit));
             timeline.At(T(M9SSchedule.BossToCenter2), () => PlaceBoss(Center, Math.PI), "首領回中央");
         }
     }

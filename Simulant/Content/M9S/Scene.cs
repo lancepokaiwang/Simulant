@@ -38,6 +38,24 @@ namespace Simulant.Content.M9S
         internal void SpawnBat(Action<SimActor> ready)
             => Spawn(19503, 0, Parked, 0, 10000, false, ready);
 
+        // 連枷與鐵釘在畫面上是場地物件，實體本身沒有模型，只用來選中和讀條。血量取自〔FF Logs〕。
+        internal void SpawnFlail(Action<SimActor> ready)
+            => Spawn(19169, 14302, Parked, 0, FlailHp, false, ready);
+
+        internal void SpawnDoornail(Action<SimActor> ready)
+            => Spawn(19170, 14303, Parked, 0, DoornailHp, false, ready);
+
+        /// <summary>沿南北向車道來回的小電鋸。</summary>
+        internal void SpawnSmallSaw(Action<SimActor> ready)
+            => Spawn(19189, 0, Parked, 0, 10000, false, ready);
+
+        /// <summary>籠子，order 依序是坦克、補師、近戰、遠程。</summary>
+        internal void SpawnCell(int order, Action<SimActor> ready)
+            => Spawn(order == 0 ? 19171u : order == 1 ? 19187u : 19188u, 14304, Parked, 0,
+                order == 0 ? 210896u : order == 1 ? 131810u : 280567u, false, ready);
+
+        internal const uint FlailHp = 431207, DoornailHp = 964096;
+
         private void Spawn(uint baseId, uint nameId, Vector2 position, double heading, uint hp, bool targetable, Action<SimActor> ready)
             => EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
             {

@@ -6,6 +6,7 @@ using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 
@@ -17,7 +18,7 @@ namespace Simulant.Content.M9S.Presets
     /// </summary>
     internal abstract class M9SPreset : HeavyweightPreset<Scene>
     {
-        protected const string SourceNote = "時間取自一場國際服擊殺紀錄，技能範圍取自 BossMod。站位還不是 MMW 打法。只有國際服（或繁中服更新 7.4 之後）能執行。";
+        protected const string SourceNote = "時間取自國際服擊殺紀錄，技能範圍取自 BossMod。站位還不是 MMW 打法。只有國際服（或繁中服更新 7.4 之後）能執行。";
 
         protected override Scene CreateScene(Simulant.Simulation.Runtime.SimEntityManager entities) => new Scene(_host, entities);
         public sealed override int TerritoryId => Scene.Territory;
@@ -33,36 +34,53 @@ namespace Simulant.Content.M9S.Presets
         // ── 蝙蝠與棺材機：由最上層生成一次，各段共用 ──
         protected virtual bool NeedsBats => false;
         protected virtual bool NeedsCoffin => false;
+        protected virtual bool NeedsFlails => false;
+        protected virtual bool NeedsCells => false;
         private readonly SimActor[] _bats = new SimActor[BatPatternData.BatCount];
-        private SimActor _coffin;
+        private readonly SimActor[] _flails = new SimActor[2];
+        private readonly SimActor[] _smallSaws = new SimActor[2];
+        private readonly SimActor[] _cells = new SimActor[CellData.Sets * CellData.PerSet];
+        private SimActor _coffin, _doornail;
         protected SimActor[] Bats => Top._bats;
         protected SimActor Coffinmaker => Top._coffin;
+        protected SimActor[] FlailActors => Top._flails;
+        protected SimActor[] SmallSaws => Top._smallSaws;
+        protected SimActor Doornail => Top._doornail;
+        protected SimActor[] Cells => Top._cells;
 
         protected sealed override void PrepareAdditionalActors(Action ready)
         {
-            var count = (NeedsBats ? _bats.Length : 0) + (NeedsCoffin ? 1 : 0);
-            if (count == 0)
+            var spawns = new List<Action<Action>>();
+            if (NeedsBats)
+                AddGroup(_bats, (_, done) => Scene.SpawnBat(done));
+            if (NeedsCoffin)
+                spawns.Add(done => Scene.SpawnCoffinmaker(actor => { _coffin = actor; done(); }));
+            if (NeedsFlails)
+            {
+                AddGroup(_flails, (_, done) => Scene.SpawnFlail(done));
+                AddGroup(_smallSaws, (_, done) => Scene.SpawnSmallSaw(done));
+                spawns.Add(done => Scene.SpawnDoornail(actor => { _doornail = actor; done(); }));
+            }
+            if (NeedsCells)
+                AddGroup(_cells, (index, done) => Scene.SpawnCell(index % CellData.PerSet, done));
+
+            if (spawns.Count == 0)
             {
                 ready();
                 return;
             }
+            var actorReady = Simulant.Simulation.SimScene.WhenAllActorsReady(spawns.Count, ready);
+            foreach (var spawn in spawns)
+                spawn(actorReady);
 
-            var actorReady = Simulant.Simulation.SimScene.WhenAllActorsReady(count, ready);
-            for (var i = 0; NeedsBats && i < _bats.Length; i++)
+            void AddGroup(SimActor[] actors, Action<int, Action<SimActor>> spawn)
             {
-                var index = i;
-                Scene.SpawnBat(actor =>
+                for (var i = 0; i < actors.Length; i++)
                 {
-                    _bats[index] = actor;
-                    actorReady();
-                });
+                    var index = i;
+                    spawns.Add(done => spawn(index, actor => { actors[index] = actor; done(); }));
+                }
             }
-            if (NeedsCoffin)
-                Scene.SpawnCoffinmaker(actor =>
-                {
-                    _coffin = actor;
-                    actorReady();
-                });
         }
 
         // ── 場地 ──
@@ -223,6 +241,119 @@ namespace Simulant.Content.M9S.Presets
                     }, "殘暴之雨判定");
                 }
             }, "殘暴之雨讀條");
+        }
+
+        /// <summary>淒厲尖嘯：全體傷害，同時讓場地變窄或恢復成正方形。</summary>
+        protected void AddScreech(SimTimeline timeline, double cast, double hit, bool narrow)
+        {
+            timeline.At(cast, () =>
+            {
+                Boss.Cast(new ActionDef(45875));
+                if (!narrow)
+                    return;
+                MarkArenaChanged();
+                Scene.PlayMapEffect(0x0F, 2, 1);
+                MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1.5, cast + 4), hit + 0.5);
+            }, "淒厲尖嘯讀條");
+            timeline.At(hit, () =>
+            {
+                Raidwide(45926);
+                SetShape(narrow ? M9SArenaShape.Narrow : M9SArenaShape.Square);
+            }, narrow ? "淒厲尖嘯，場地變窄" : "淒厲尖嘯，場地恢復");
+        }
+
+        /// <summary>群體殺戮：全體傷害，首領增加 4 層滿足。</summary>
+        protected void AddMassSlaughter(SimTimeline timeline, double cast, double hit)
+        {
+            timeline.At(cast, () =>
+            {
+                PlaceBoss(Center, Math.PI);
+                Boss.Cast(new ActionDef(45886));
+                MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1, cast + 4), hit);
+            }, "群體殺戮讀條");
+            timeline.At(hit, () => Raidwide(45933), "群體殺戮");
+            for (var i = 0; i < M9SSchedule.MassSlaughterSatiety; i++)
+                timeline.At(hit + 0.1 + i * 0.3, () => AddSatiety(1), "首領增加滿足");
+        }
+
+        /// <summary>終曲：全體傷害，場地變成圓形，緊接著粉碎脈衝。滿足 8 層以上時用另一組技能編號。</summary>
+        protected void AddFinale(SimTimeline timeline, double cast, double hit, double pulse)
+        {
+            var large = false;
+            timeline.At(cast, () =>
+            {
+                large = LargeAttacks;
+                Boss.Cast(new ActionDef(large ? 45889u : 45888u));
+                MoveAll(_ => Spot(new Vector2(100, 104), 0.8f), (cast + 1.5, cast + 4.5), pulse + 0.3);
+            }, "終曲讀條");
+            timeline.At(hit, () =>
+            {
+                Raidwide(large ? 45936u : 45935u);
+                SetShape(M9SArenaShape.Circle);
+            }, "終曲，場地變圓形");
+            AddPulse(timeline, pulse, new Vector2(100, 104));
+        }
+
+        /// <summary>貪渴：全體傷害，圓形場地恢復成正方形。</summary>
+        protected void AddThirst(SimTimeline timeline, double cast, double hit)
+        {
+            timeline.At(cast, () =>
+            {
+                Boss.Cast(new ActionDef(45892));
+                MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1, cast + 4), hit);
+            }, "貪渴讀條");
+            timeline.At(hit, () =>
+            {
+                Raidwide(45938);
+                SetShape(M9SArenaShape.Square);
+            }, "貪渴，場地恢復方形");
+        }
+
+        /// <summary>
+        /// 血腥抓撓：八個 30 度的扇形同時打，每下轉 22.5 度，共五下。
+        /// spot 傳回每個人在第幾下抓撓要站的位置。
+        /// </summary>
+        protected void AddScratch(SimTimeline timeline, double cast, bool shifted, Func<int, int, Vector2> spot)
+        {
+            var area = ActionArea.Cone(DeathmatchData.ConeLength, DeathmatchData.ConeAngle);
+            var casters = new SimActor[DeathmatchData.Cones];
+            timeline.At(cast, () =>
+            {
+                Boss.Cast(new ActionDef(45988));
+                for (var cone = 0; cone < casters.Length; cone++)
+                {
+                    casters[cone] = Helper(Center, Heading(0, cone));
+                    casters[cone].BeginCast(Define(45989, area), heading: (float)Heading(0, cone));
+                }
+            }, "血腥抓撓讀條");
+            timeline.At(cast + 0.9, () => MoveAll(slot => Spot(spot(slot, 0), 0.3f), (cast + 1.6, cast + 2.5),
+                cast + DeathmatchData.HitAt(0) + 0.1), "血腥抓撓第一下的位置");
+
+            for (var i = 0; i < DeathmatchData.Scratches; i++)
+            {
+                var index = i;
+                var hit = cast + DeathmatchData.HitAt(index);
+                if (index > 0)
+                {
+                    timeline.At(hit - 0.67, () => Boss.Execute(new ActionDef(45990), hits: Array.Empty<SimActor>()), "血腥抓撓動作");
+                    // 上一下打完馬上換到下一個空隙。
+                    timeline.At(cast + DeathmatchData.HitAt(index - 1) + 0.12, () => MoveAll(slot => Spot(spot(slot, index), 0.3f),
+                        hit - 0.4, hit + 0.1, urgent: true), "血腥抓撓換位");
+                }
+                timeline.At(hit, () =>
+                {
+                    var action = Define(index == 0 ? 45989u : 45991u, area);
+                    Scene.Run(Enumerable.Range(0, DeathmatchData.Cones).Select(cone =>
+                    {
+                        var heading = Heading(index, cone);
+                        var caster = index == 0 ? casters[cone] : Helper(Center, heading);
+                        // 紀錄中帶著傷害降低再被抓到的人沒有陣亡〔FF Logs：兩場共 3 人〕。
+                        return Dodge("血腥抓撓", action, Center, (float)heading, caster, HitPenalty.RepeatableDamageDown);
+                    }).ToArray());
+                }, "血腥抓撓判定");
+            }
+
+            double Heading(int index, int cone) => Math.PI - (DeathmatchData.ConeOffset(index, shifted) + cone * 45) * Math.PI / 180;
         }
 
         /// <summary>粉碎脈衝：所有人腳下各一個圓，起讀時決定位置。對象是全員〔推論〕。</summary>

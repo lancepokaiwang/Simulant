@@ -49,19 +49,8 @@ namespace Simulant.Content.M9S.Presets
         {
             var screech = T(M9SSchedule.Screech1);
             var narrow = T(M9SSchedule.Screech1Hit);
-            timeline.At(screech, () =>
-            {
-                MarkArenaChanged();
-                Scene.PlayMapEffect(0x0F, 2, 1);
-                Boss.Cast(new ActionDef(45875));
-                MoveAll(slot => Spot(NeutralSpots[slot], 1), (screech + 1.5, screech + 4), narrow + 0.5);
-            }, "淒厲尖嘯讀條");
-            timeline.At(narrow, () =>
-            {
-                Raidwide(45926);
-                SetShape(M9SArenaShape.Narrow);
-                Teleport(Coffinmaker, new Vector2(M9SArena.Center.X, CoffinData.MachineY[0]));
-            }, "淒厲尖嘯，場地變窄");
+            AddScreech(timeline, screech, narrow, narrow: true);
+            timeline.At(narrow, () => Teleport(Coffinmaker, new Vector2(M9SArena.Center.X, CoffinData.MachineY[0])), "棺材機就位");
 
             for (var i = 0; i < CoffinData.Rounds; i++)
                 AddRound(timeline, i);
@@ -99,12 +88,7 @@ namespace Simulant.Content.M9S.Presets
                 Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
             }, "首領落在中央");
 
-            timeline.At(T(M9SSchedule.Screech2), () => Boss.Cast(new ActionDef(45875)), "第二次淒厲尖嘯讀條");
-            timeline.At(T(M9SSchedule.Screech2Hit), () =>
-            {
-                Raidwide(45926);
-                SetShape(M9SArenaShape.Square);
-            }, "第二次淒厲尖嘯，場地恢復");
+            AddScreech(timeline, T(M9SSchedule.Screech2), T(M9SSchedule.Screech2Hit), narrow: false);
         }
 
         private void PlaySaw(uint lane, (ushort Play, ushort Save) effect)
