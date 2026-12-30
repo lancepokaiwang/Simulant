@@ -215,8 +215,8 @@ namespace Simulant.Content.M10S.Presets
             }, "兩組各站一邊");
             timeline.At(T(236.3), () =>
             {
-                Jump(Red, 46456, new Vector2(105, 100), 0);
-                Jump(Blue, 46457, new Vector2(95, 100), 0);
+                Jump(Red, 46456, new Vector2(105, 100), 0, EnmityFollowMode.MoveAndFace);
+                Jump(Blue, 46457, new Vector2(95, 100), 0, EnmityFollowMode.MoveAndFace);
             }, "兩隻跳回場中");
             timeline.At(T(M10SSchedule.BrotherlyLove[1]), BrotherlyLove, "兄弟同心");
             AddSnaking(timeline, T(M10SSchedule.Snaking), 45953, 45954, FireSnake, WaterSnake, () => Rolled.SnakingNearest);
@@ -255,6 +255,8 @@ namespace Simulant.Content.M10S.Presets
             }, "離開第一輪火圈");
             timeline.At(spin + 2.7, () =>
             {
+                // 深藍從這時起跟著水坦走，直到跳回場中〔FF Logs：四場裡三場有移動〕。
+                FaceTank(Blue);
                 // 火坦往浪尖轉體那一側的西邊角落拉；其他火組在中間等。
                 Move(FireTeam[0], Spot(F(SnakingData.SecondFire[0]), 0.2f), (hit + 6.8, T(M10SSchedule.HotImpact2Hit) - 2), T(M10SSchedule.InfernoHit[2]) + 0.1, urgent: true);
                 for (var rank = 1; rank < 4; rank++)
@@ -407,7 +409,7 @@ namespace Simulant.Content.M10S.Presets
                 return F(rank < 0 ? SnakingData.FireLand(lane) : SnakingData.WaterLand(rank, lane, spread, DiveNorth));
             }
             var back = new Vector2(0, DiveNorth ? 10 : -10);
-            AddWave(timeline, 1, 2, stand: slot => Land(slot) + back, waterOnly: () => WaterTeam, returnTo: F(SnakingData.RedStop(lane) + new Vector2(0, -3)));
+            AddWave(timeline, 1, 2, stand: slot => Land(slot) + back, waterOnly: () => WaterTeam);
             // 最後一跳之後火補要立刻趕過去。
             timeline.At(T(M10SSchedule.FlameJumpHit[3]) + 0.15, () => MoveAll(slot => Spot(Land(slot) + back, 0.2f), (T(300), hit - 0.9), hit + 0.05, urgent: true), "乘浪站位");
             timeline.At(T(298.4), () => Gesture(Red, 46460), "火紅落地");
@@ -425,7 +427,9 @@ namespace Simulant.Content.M10S.Presets
                 Blue.MoveTo(RedHotData.Channel(from, farthest, 4), 9);
                 MoveAll(slot => Spot(RedHotData.Channel(from, farthest, slot == WaterTeam[0] ? 12.5f : 5), slot == WaterTeam[0] ? 0.2f : 0.3f), (cut + 1, cut + 2.4), impact + 0.1, urgent: true);
             });
+            timeline.At(cut + 0.4, () => FaceTank(Red), "火紅恢復跟著坦克");
             AddDeepImpact(timeline, 1, () => WaterTeam);
+            timeline.At(impact + 0.3, () => FaceTank(Blue), "深藍恢復跟著坦克");
         }
     }
 

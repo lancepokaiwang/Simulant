@@ -71,19 +71,14 @@ namespace Simulant.Content.M9S.Presets
                 timeline.At(T(M9SSchedule.CoffinDown), CoffinDowned, "棺材機被打倒");
 
             var last = CoffinData.BossSpots[2];
-            AddHalfMoon(timeline, T(M9SSchedule.HalfMoon[3]), last.Position, last.Heading, _leftFirst[3], DamageActive ? _saws[CoffinData.Rounds] : null);
+            AddHalfMoon(timeline, T(M9SSchedule.HalfMoon[3]), last, _leftFirst[3], DamageActive ? _saws[CoffinData.Rounds] : null);
 
             // 首領站在場外的 y=121.8，隊友留在場內等到首領回中央。
             timeline.At(T(M9SSchedule.HalfMoon[3]) + M9SSchedule.HalfMoonSecond + 0.2, () => MoveAll(
                 slot => Spot(new Vector2(96 + slot % 4 * 2.6f, 113.5f + slot / 4 * 2)),
                 (T(M9SSchedule.HalfMoon[3]) + 9.5, T(M9SSchedule.HalfMoon[3]) + 12), T(M9SSchedule.BossToCenter) + 0.7), "半月斬後在場內集合");
-            timeline.At(T(M9SSchedule.BossToCenter), () => Boss.ExecuteAt(Plain(45874), new Vector3(Center, 0), (float)Math.PI,
-                hits: Array.Empty<SimActor>()), "首領跳回中央");
-            timeline.At(T(M9SSchedule.BossToCenter) + 0.6, () =>
-            {
-                PlaceBoss(Center, Math.PI);
-                Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
-            }, "首領落在中央");
+            // 之後先在場邊轉向坦克，140.4 秒起走回場內〔FF Logs〕。
+            timeline.At(T(M9SSchedule.HalfMoon[3]) + M9SSchedule.HalfMoonSecond + 1, () => FaceTank(), "首領恢復跟著坦克");
 
             AddScreech(timeline, T(M9SSchedule.Screech2), T(M9SSchedule.Screech2Hit), narrow: false);
         }
@@ -127,7 +122,7 @@ namespace Simulant.Content.M9S.Presets
             }, "棺材機還沒倒，最後一次前進");
             timeline.At(T(M9SCombat.CoffinPushHit), () =>
             {
-                if (!IsFighting(Coffinmaker))
+                if (!Survived(Coffinmaker))
                     return;
                 AbandonFight(Coffinmaker);
                 Kill(AliveSlots.ToArray(), "棺材機沒有打倒，被推出場地");
@@ -186,19 +181,14 @@ namespace Simulant.Content.M9S.Presets
                 for (uint lane = 0; lane < 4; lane++)
                     PlaySaw(lane, CoffinData.SawMove[round]);
             }, "棺材機前進，場地縮短");
-            timeline.At(T(M9SSchedule.BossJump[round]), () =>
-            {
-                Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
-                Boss.ExecuteAt(Plain(45874), new Vector3(boss.Position, 0), (float)boss.Heading, hits: Array.Empty<SimActor>());
-            }, "首領跳到場邊");
-            timeline.At(T(M9SSchedule.BossJump[round]) + 0.6, () => PlaceBoss(boss.Position, boss.Heading), "首領落在場邊");
+            timeline.At(T(M9SSchedule.BossJump[round]), () => Jump(Boss, 45874, boss.Position, boss.Heading), "首領跳到場邊");
 
             var cast = T(M9SSchedule.HalfMoon[round]);
             timeline.At(cast, () => Coffinmaker.Cast(Plain(46854)), "電鋸讀條");
             var saw = Define(CoffinData.SawAction[round], ActionArea.Rectangle(CoffinData.SawLength[round], CoffinData.LaneWidth));
             AddSaws(_saws[round], cast + M9SSchedule.HalfMoonFirst);
             AddSaws(CoffinData.OtherSaws(_saws[round]), cast + 8.0);
-            AddHalfMoon(timeline, cast, boss.Position, boss.Heading, _leftFirst[round], _saws[round]);
+            AddHalfMoon(timeline, cast, boss, _leftFirst[round], _saws[round]);
 
             void AddSaws(int[] lanes, double at)
             {

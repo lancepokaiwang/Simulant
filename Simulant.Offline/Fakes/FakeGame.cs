@@ -76,6 +76,8 @@ namespace Simulant.Game
         private static readonly Dictionary<IntPtr, uint> Bases = new Dictionary<IntPtr, uint>();
         private static double _now = -1;
         private static bool _advancing;
+        /// <summary>只看不動的執行緒（主程式記首領位置）設成 true，讀記憶體時不推進模擬，否則會和排程執行緒同時改字典。</summary>
+        [ThreadStatic] internal static bool Observing;
         internal static readonly SortedDictionary<string, int> Ignored = new SortedDictionary<string, int>();
         /// <summary>看得見的狀態（EnableDraw／DisableDraw 的結果）。</summary>
         internal static readonly HashSet<IntPtr> Visible = new HashSet<IntPtr>();
@@ -101,6 +103,18 @@ namespace Simulant.Game
         private static IntPtr Slot(int slot) => GameObjectManager.InstancePtr + 0x20 + slot * 8;
         private static IntPtr CharacterSlot(int index) => CharacterManager.InstancePtr + 0x50 + index * 8;
 
+        /// <summary>登天鬥首領的目標圈半徑〔BossMod〕；追擊距離與近戰距離都看它。</summary>
+        private static float Radius(uint baseId)
+        {
+            switch (baseId)
+            {
+                case 19167: case 19287: case 19288: return 4;
+                case 19180: case 19202: return 5;
+                case 19195: return 13.8f;
+                default: return 0.5f;
+            }
+        }
+
         internal static IntPtr SpawnCharacter(int index, uint id, CommonSpawnData data)
         {
             var address = FakeMemory.Allocate(0x4000);
@@ -112,7 +126,7 @@ namespace Simulant.Game
             native.OwnerId.Set(data.OwnerId);
             native.Position.Set(data.Position);
             native.Rotation.Set(PacketCodec.DecodeUShortHeading(data.Rotation));
-            native.HitboxRadius.Set(0.5f);
+            native.HitboxRadius.Set(Radius(data.BaseId));
             native.Scale.Set(1);
             native.ModelScale.Set(1);
             native.Alpha.Set(1);
@@ -141,6 +155,20 @@ namespace Simulant.Game
                 => address == IntPtr.Zero ? names[slot] + "(無)" : $"{names[slot]}({Position(address).X:F1},{Position(address).Y:F1})"));
         }
 
+        /// <summary>場上首領的模型編號、位置、面向（度，0 是南）與能不能選中。</summary>
+        internal static IEnumerable<string> BossPositions()
+        {
+            for (var index = 0; index < 100; index++)
+            {
+                var address = Marshal.ReadIntPtr(CharacterSlot(index));
+                if (address == IntPtr.Zero || Radius(BaseOf(address)) < 1)
+                    continue;
+                var native = new NativeCharacter { Ptr = address };
+                bool targetable = ((ObjectTargetableFlags)native.TargetableStatus).HasFlag(ObjectTargetableFlags.IsTargetable);
+                yield return $"{BaseOf(address)} {Position(address).X:F2},{Position(address).Y:F2} 朝{(float)native.Rotation * 180 / Math.PI:F0} 選{(targetable ? 1 : 0)}";
+            }
+        }
+
         /// <summary>記下一招由誰放、打到哪些隊員（MT 起算 0～7），用來和公開紀錄逐招對照。</summary>
         internal static void TraceHits(uint action, uint caster, IEnumerable<uint> targets)
         {
@@ -154,6 +182,20 @@ namespace Simulant.Game
                     Trace?.Invoke($"隱藏中出招 {action} 來源模型 {BaseOf(source)}");
                 Trace?.Invoke($"命中 {action} 由 {BaseOf(source)} 打到 {string.Join(",", targets.Select(Index).Where(index => index >= 0).Distinct().OrderBy(index => index))}");
             }
+        }
+
+        // 上一次檢查就留在場內的，避開「剛隱藏、還沒移走」的瞬間。
+        private static HashSet<IntPtr> _hiddenOnStage = new HashSet<IntPtr>();
+
+        /// <summary>隱藏卻留在場內的模型。遊戲裡會一直被客戶端重新顯示而閃爍〔2026-12-29 遊戲日誌〕，離線環境不會重現，所以直接檢查位置。</summary>
+        internal static IEnumerable<string> HiddenOnStage()
+        {
+            var found = new HashSet<IntPtr>(Enumerable.Range(0, 100).Select(index => Marshal.ReadIntPtr(CharacterSlot(index)))
+                .Where(address => address != IntPtr.Zero && !Visible.Contains(address) && BaseOf(address) != 0 && BaseOf(address) != 9020 &&
+                    Vector2.Distance(Position(address), new Vector2(100, 100)) < 100));
+            var stayed = found.Where(_hiddenOnStage.Contains).ToArray();
+            _hiddenOnStage = found;
+            return stayed.Select(address => $"隱藏卻留在場內 {BaseOf(address)}（{Position(address).X:F1}, {Position(address).Y:F1}）");
         }
 
         internal static uint BaseOf(IntPtr address) => Bases.TryGetValue(address, out var id) ? id : 0;
@@ -198,7 +240,7 @@ namespace Simulant.Game
         internal static void Advance()
         {
             var now = VirtualTime.Seconds;
-            if (now == _now || _advancing)
+            if (Observing || now == _now || _advancing)
                 return;
             _advancing = true;
             var elapsed = _now < 0 ? 0 : now - _now;
@@ -473,6 +515,11 @@ namespace Simulant.Game
             var manager = native.StatusManager.Ptr;
             switch (category)
             {
+                case ActorControlCategory.Tether:
+                    foreach (var end in new[] { Find(id), Find(a3) })
+                        if (end != IntPtr.Zero && !Visible.Contains(end))
+                            Trace?.Invoke($"隱藏中連線 {a2} 端點模型 {BaseOf(end)}");
+                    break;
                 case ActorControlCategory.LoseEffect:
                     {
                         var index = FindStatus(manager, a1, a3);

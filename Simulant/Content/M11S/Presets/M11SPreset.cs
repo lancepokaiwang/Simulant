@@ -28,8 +28,10 @@ namespace Simulant.Content.M11S.Presets
         public override WaymarkLayout Waymarks => Scene.Waymarks;
         public override DateTime LastUpdated => new DateTime(2026, 12, 27);
         protected override Vector2 ArenaCenter => Scene.Center;
+        protected override Vector2? PullPosition => new Vector2(100, 90);
+        protected override (double From, double To)[] RootedWindows => M11SSchedule.Rooted;
         protected override uint BossNameId => Scene.BossNameId;
-        protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready);
+        protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready, PullStart);
         protected sealed override void PrepareAdditionalActors(Action ready) => Scene.SpawnAdditional(SimScene.WhenAllActorsReady(Scene.AdditionalActors, ready));
 
         private M11SPreset Top => (M11SPreset)Root;
@@ -68,7 +70,8 @@ namespace Simulant.Content.M11S.Presets
                     SendArena(0x10);
                     break;
                 default:
-                    Effect(0x00, 0x8, 0x4);
+                    // 0x4 是方形地板（def_on）。這個物件的 0x8 沒有動畫，播了不會恢復〔遊戲資料〕。
+                    Effect(0x00, 0x4, 0x4);
                     SendArena(1);
                     break;
             }
@@ -141,13 +144,10 @@ namespace Simulant.Content.M11S.Presets
             if (state != 0)
                 Effect(0x01, state, state);
             ChangeSky(weather, 0);
+            if (!Root.FromPull)
+                PlaceBoss(Scene.Center, Math.PI);
             SetOpeningEnmity();
-            PlaceBoss(Scene.Center, Math.PI);
-            FaceTank();
         }
-
-        /// <summary>首領原地轉向第一仇恨。</summary>
-        protected void FaceTank() => Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
 
         protected override SimTimeline BuildExercise()
         {
@@ -162,7 +162,7 @@ namespace Simulant.Content.M11S.Presets
             {
                 timeline.At(T(at), () =>
                 {
-                    Jump(Boss, 46084, Scene.Center, Boss.Heading, EnmityFollowMode.FacingOnly);
+                    Jump(Boss, 46084, Scene.Center, Boss.Heading, FollowMode);
                 }, "首領跳回場中");
             }
             foreach (var (at, action) in M11SSchedule.Gestures.Where(item => Mine(item.At)))

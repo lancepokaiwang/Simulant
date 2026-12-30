@@ -33,7 +33,7 @@ namespace Simulant.Content.M11S.Presets
             if (Finished)
                 return;
             Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
-            Boss.FaceNetwork((float)WeaponData.Heading(Scene.Center, Rolled.Positions[set][0]));
+            Boss.FaceNetwork((float)WeaponData.Heading(Boss.Pos, Rolled.Positions[set][0]));
         }, "首領面向第一把武器");
 
         /// <summary>只有演出的首領讀條。</summary>
@@ -98,6 +98,8 @@ namespace Simulant.Content.M11S.Presets
                 }, name + "首領拿起武器");
                 timeline.At(team, () => WeaponTeam(kind, place), name + "隊伍機制");
                 AddAreas(timeline, name, area, M11SSchedule.AreaDelay, AreaAction(kind), () => new[] { (place, heading) }, (spot, _, __) => WeaponData.Hits(kind, place, heading, spot));
+                if (set < 2 && i == kinds.Length - 1)
+                    timeline.At(area + 0.3, () => FaceTank(), "首領恢復跟著坦克"); // 跳回場中前會走動〔FF Logs：三場〕
                 if (set == 2 && i >= 2)
                     timeline.At(area + 0.2, () => AddVortex(place, order - 2), $"第 {i - 1} 個大漩渦");
             }

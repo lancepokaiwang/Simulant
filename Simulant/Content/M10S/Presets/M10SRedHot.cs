@@ -328,7 +328,7 @@ namespace Simulant.Content.M10S.Presets
                 AddFire("火浪回切", CutbackFire, boss, heading, CutbackFireDelay, position => RedHotData.OnCutbackFire(position, boss, farthest));
                 MoveToChannel(0, hit + 0.8, hit + 2, T(M10SSchedule.PyrotationHits[0][0]) + 0.1);
             }, "火浪回切判定");
-            timeline.At(hit + 3, () => Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly, "火紅恢復面向坦克");
+            timeline.At(hit + 3, () => FaceTank(), "火紅恢復跟著坦克");
         }
 
         private void MoveToChannel(int step, double earliest, double latest, double hold)

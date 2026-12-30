@@ -32,6 +32,9 @@ namespace Simulant.Content.M12S.Data
             505.2, 508.2, 516.3, 519.3, 522.3, 525.4, 533.4, 536.5, 539.5, 542.5
         };
 
+        /// <summary>首領釘在原地的時段〔FF Logs：三場〕：模仿細胞起讀到時空重現打完（接線時坦克走到外圈，首領也沒有跟過去），以及回場中準備境中奇夢之後。</summary>
+        internal static readonly (double From, double To)[] Rooted = { (89.1, 176.0), (262.2, double.MaxValue) };
+
         /// <summary>境中奇焰與境中奇夢（全體攻擊）的起讀時間，5 秒後判定。</summary>
         internal static readonly double[] Aflame = { 11.1, 232.3 }, Dream = { 265.3, 467.6 };
         internal const double RaidDelay = 4.96;

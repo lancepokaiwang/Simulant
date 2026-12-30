@@ -119,7 +119,6 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(cast, () =>
             {
                 missed = false;
-                PlaceBoss(Center, Math.PI);
                 BossCast(Plain(45973));
                 for (var order = 0; order < CellData.PerSet; order++)
                 {
@@ -208,7 +207,7 @@ namespace Simulant.Content.M9S.Presets
                 FightAdd("自己的籠子", Cells[index], null, M9SCombat.CellHp(slot), Open, practiceOnly: true);
                 Poll(0.5, () =>
                 {
-                    if (!IsFighting(Cells[index]))
+                    if (!Survived(Cells[index]))
                         return false;
                     if (IsAlive(slot))
                         return true;
@@ -233,7 +232,7 @@ namespace Simulant.Content.M9S.Presets
             if (OwnCell)
                 timeline.At(ForcedOpen, () =>
                 {
-                    if (!IsFighting(Cells[index]))
+                    if (!Survived(Cells[index]))
                         return;
                     // 一直沒打倒的後果沒有資料，段落結束時放開〔自訂〕。
                     Report(MechanicError.Rule("籠中地獄", new[] { Self }, "沒有打倒自己的籠子").WithAttribution(new[] { Self }));

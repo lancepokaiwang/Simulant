@@ -234,6 +234,17 @@ namespace Simulant.Tests
             Assert.All(M9SSchedule.Dialogue, line => Assert.InRange(line.At, 0, M9SSchedule.BattleEnd));
         }
 
+        /// <summary>首領釘在原地時用遠距離的普攻，會追坦克時用一般普攻〔FF Logs〕。</summary>
+        [Fact]
+        public void Boss_uses_ranged_autos_exactly_while_rooted()
+        {
+            bool Rooted(double at) => M9SSchedule.Rooted.Any(window => at >= window.From && at < window.To);
+            foreach (var (at, action) in M9SSchedule.AutosBetween(0, M9SSchedule.BattleEnd))
+                Assert.True(Rooted(at) == (action == M9SSchedule.RangedAutoAction), $"{at} 秒的普攻 {action}");
+            Assert.Equal(M9SSchedule.Recenter.OrderBy(at => at), M9SSchedule.Recenter);
+            Assert.All(M9SSchedule.Rooted, window => Assert.True(window.From < window.To));
+        }
+
         [Fact]
         public void Finder_reports_when_nothing_is_safe()
         {

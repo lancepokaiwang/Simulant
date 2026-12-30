@@ -32,8 +32,11 @@ namespace Simulant.Content.M12S
         internal readonly SimActor[] Spheres = new SimActor[8];
         internal readonly SimActor[] Tear = new SimActor[1];
         internal const int AdditionalActors = 16 + 8 + 2 + 8 + 1;
+        // 還沒上場的都生在場外，載入模型時才不會在場中閃現。
+        private static readonly Vector2 Parked = new Vector2(100, -200);
 
-        internal void SpawnBoss(Action<SimActor> ready) => Spawn(19202, BossNameId, 131936161, true, Center, (float)Math.PI, ready);
+        internal void SpawnBoss(Action<SimActor> ready, Vector2? pull)
+            => Spawn(19202, BossNameId, 131936161, true, pull ?? Center, pull == null ? (float)Math.PI : 0, ready);
 
         internal void SpawnAdditional(Action ready)
         {
@@ -49,7 +52,7 @@ namespace Simulant.Content.M12S
                 for (var i = first; i < first + count; i++)
                 {
                     var index = i;
-                    Spawn(baseId, nameId, 10000, false, Center, 0, actor => Hide(list, index, actor));
+                    Spawn(baseId, nameId, 10000, false, Parked, 0, actor => Hide(list, index, actor));
                 }
             }
 
@@ -78,7 +81,7 @@ namespace Simulant.Content.M12S
                 MaxHp = 10000,
                 ModelCharaId = 0,
                 // 和第一層一樣，待命實體在場外載入，避免模型就緒時閃現在場中央。
-                Pos = new Vector3(new Vector2(100, -200), 0),
+                Pos = new Vector3(Parked, 0),
                 Targetable = false,
                 EnemyListVisibility = false,
                 Customize = look.Customize,

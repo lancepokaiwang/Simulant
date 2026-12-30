@@ -295,13 +295,13 @@ namespace Simulant.Content.M12S.Presets
         {
             var near = Rolled.NetherNear;
             timeline.At(T(LordSchedule.NetherCast), () => BossCast(near ? 46379u : 46380u), near ? "陰界近景讀條" : "陰界遠景讀條");
-            timeline.At(T(LordSchedule.HoleSecond) + 0.15, () => MoveAll(slot => Spot(LordData.NetherSpot(_beta[slot], near), 0.35f),
+            timeline.At(T(LordSchedule.HoleSecond) + 0.15, () => MoveAll(slot => Spot(Shifted(LordData.NetherSpot(_beta[slot], near), Boss.Pos), 0.35f),
                 (Now + 1.5, T(LordSchedule.NetherHit) - 1), T(LordSchedule.NetherHit) + 0.05, urgent: true), "陰界站位");
             timeline.At(T(LordSchedule.NetherHit), () =>
             {
                 if (Finished)
                     return;
-                var order = ByDistance(AliveSlots, LordData.Center);
+                var order = ByDistance(AliveSlots, Boss.Pos); // 遠近以首領為準
                 if (order.Length == 0)
                     return;
                 var hit = BurstOn(46381, near ? order.First() : order.Last(), LordData.WailRadius);

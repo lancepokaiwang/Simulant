@@ -29,8 +29,8 @@ namespace Simulant.Content.M9S
         {
         }
 
-        internal void SpawnBoss(Action<SimActor> ready)
-            => Spawn(19167, BossNameId, M9SArena.Center, Math.PI, 110594239, true, ready);
+        internal void SpawnBoss(Action<SimActor> ready, Vector2? pull)
+            => Spawn(19167, BossNameId, pull ?? M9SArena.Center, pull == null ? Math.PI : 0, 110594239, true, ready);
 
         internal void SpawnCoffinmaker(Action<SimActor> ready)
             => Spawn(19168, 14301, Parked, 0, 10260467, false, ready);

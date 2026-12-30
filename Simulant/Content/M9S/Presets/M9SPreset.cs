@@ -26,7 +26,7 @@ namespace Simulant.Content.M9S.Presets
         public override DateTime LastUpdated => new DateTime(2026, 12, 27);
         protected override Vector2 ArenaCenter => M9SArena.Center;
         protected override uint BossNameId => Scene.BossNameId;
-        protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready);
+        protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready, PullStart);
 
         protected static readonly Vector2 Center = M9SArena.Center;
         private M9SPreset Top => (M9SPreset)Root;
@@ -212,6 +212,8 @@ namespace Simulant.Content.M9S.Presets
         };
 
         protected override SimPosition InitialPartyPosition(int slot) => Spot(NeutralSpots[slot], 1);
+        protected override Vector2? PullPosition => new Vector2(100, 90);
+        protected override (double From, double To)[] RootedWindows => M9SSchedule.Rooted;
 
         private static readonly Vector2[] BusterSpots = { new Vector2(100, 90), new Vector2(100, 111), new Vector2(90, 100) };
         private static readonly Vector2[] LargeBusterSpots = { new Vector2(110, 86), new Vector2(110, 114), new Vector2(86, 100) };
@@ -318,7 +320,6 @@ namespace Simulant.Content.M9S.Presets
         {
             timeline.At(cast, () =>
             {
-                PlaceBoss(Center, Math.PI);
                 BossCast(Plain(45886));
                 MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1, cast + 4), hit);
             }, "群體殺戮讀條");
@@ -449,13 +450,15 @@ namespace Simulant.Content.M9S.Presets
         /// <summary>
         /// 半月斬：先後打首領左右兩邊。被打到的人附加傷害降低，首領每打到一個人增加一層滿足。
         /// </summary>
+        /// <param name="spot">首領指定的位置與面向；null 代表從目前的位置朝著第一仇恨出招。</param>
         /// <param name="saws">第一批電鋸的車道；沒有電鋸時為 null。只用來決定隊友站哪裡，電鋸本身另外判定。</param>
-        protected void AddHalfMoon(SimTimeline timeline, double cast, Vector2 boss, double heading, bool leftFirst, int[] saws)
+        protected void AddHalfMoon(SimTimeline timeline, double cast, (Vector2 Position, double Heading)? spot, bool leftFirst, int[] saws)
         {
             var first = cast + M9SSchedule.HalfMoonFirst;
             var second = cast + M9SSchedule.HalfMoonSecond;
             timeline.At(cast, () =>
             {
+                var (boss, heading) = spot ?? (Boss.Pos, Boss.Heading);
                 PlaceBoss(boss, heading);
                 var large = LargeAttacks;
                 _host.LogSim($"半月斬：先打首領{(leftFirst ? "左" : "右")}側{(large ? "，大範圍" : string.Empty)}。");
@@ -487,6 +490,8 @@ namespace Simulant.Content.M9S.Presets
                         onHit: result => AddSatiety(result.Participants.Count))), name + "判定");
                 }
             }, "半月斬讀條");
+            if (spot == null)
+                timeline.At(second + 1, () => FaceTank(), "首領恢復跟著坦克");
         }
     }
 }

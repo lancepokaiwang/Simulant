@@ -39,7 +39,8 @@ namespace Simulant.Content.M11S
         internal const int StoneCount = 6, VortexCount = 4, MagnetCount = 4, WeaponCount = 6;
         internal const int AdditionalActors = StoneCount + VortexCount + MagnetCount + WeaponCount;
 
-        internal void SpawnBoss(Action<SimActor> ready) => Spawn(19180, BossNameId, 154287371, true, actor => { Boss = actor; ready(actor); });
+        internal void SpawnBoss(Action<SimActor> ready, Vector2? pull)
+            => Spawn(19180, BossNameId, 154287371, true, actor => { Boss = actor; ready(actor); }, pull);
 
         internal void SpawnAdditional(Action ready)
         {
@@ -63,7 +64,7 @@ namespace Simulant.Content.M11S
             Add(Magnets, 19178, 0, MagnetCount);
         }
 
-        private void Spawn(uint baseId, uint nameId, uint hp, bool active, Action<SimActor> ready)
+        private void Spawn(uint baseId, uint nameId, uint hp, bool active, Action<SimActor> ready, Vector2? pull = null)
             => EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = baseId,
@@ -71,8 +72,8 @@ namespace Simulant.Content.M11S
                 MaxHp = hp,
                 Level = 100,
                 // 和第一層一樣，待命實體在場外載入，避免模型就緒時閃現在場中央。
-                Pos = new Vector3(active ? Center : new Vector2(100, -200), 0),
-                Heading = πf,
+                Pos = new Vector3(pull ?? (active ? Center : new Vector2(100, -200)), 0),
+                Heading = pull == null ? πf : 0,
                 Targetable = active,
                 EnemyListVisibility = active
             }, ready);

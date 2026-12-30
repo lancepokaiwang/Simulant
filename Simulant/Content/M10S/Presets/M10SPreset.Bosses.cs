@@ -102,7 +102,7 @@ namespace Simulant.Content.M10S.Presets
         protected void HandBlueToOffTank() => Blue.SetPartyEnmity(false, 85, 100, 20, 20, 25, 25, 25, 25);
 
         /// <summary>首領上場：出現在指定位置，可以選中，並跟著第一仇恨。</summary>
-        protected void Appear(SimActor boss, Vector2 position, double heading, bool targetable = true, EnmityFollowMode follow = EnmityFollowMode.FacingOnly)
+        protected void Appear(SimActor boss, Vector2 position, double heading, bool targetable = true, EnmityFollowMode follow = EnmityFollowMode.MoveAndFace)
         {
             // 依輸出扣血時可能已經被擊倒，不要再出現。
             if (Finished || boss.Entity.Hp == 0)
@@ -188,7 +188,7 @@ namespace Simulant.Content.M10S.Presets
         /// <summary>
         /// 整套乘浪：連線標出方向、離場、全場擊退、分散或分攤。index 是第幾次（0～2），splash 是 M10SBranches.Spread 的索引。
         /// </summary>
-        protected void AddWave(SimTimeline timeline, int index, int splash, Func<int, Vector2> stand = null, Func<int[]> waterOnly = null, Vector2? returnTo = null)
+        protected void AddWave(SimTimeline timeline, int index, int splash, Func<int, Vector2> stand = null, Func<int[]> waterOnly = null)
         {
             double tell = T(M10SSchedule.SickSwell[index]), takeOff = T(M10SSchedule.TakeOff[index]), cast = T(M10SSchedule.WaveCast[index]),
                 hit = T(M10SSchedule.WaveHit[index]), after = T(M10SSchedule.SplashOrSlab[splash]);
@@ -198,6 +198,7 @@ namespace Simulant.Content.M10S.Presets
             Vector2 push = WaveData.Push(wave), laneStart = WaveData.LaneCenter(wave, lane) - push * 19;
             var heading = Math.Atan2(push.X, push.Y);
             SimActor surge = null, ride = null;
+            var left = WaveData.BlueReturn;
             ActionDef surgeAction = Define(46540, ActionArea.Rectangle(50, 50)), rideAction = Define(46542, ActionArea.Rectangle(50, 15));
 
             timeline.At(tell, () => BossCast(46539, boss: Blue), "驚濤駭浪讀條");
@@ -206,8 +207,8 @@ namespace Simulant.Content.M10S.Presets
                 if (Finished)
                     return;
                 Teleport(Scene.Swell, WaveData.Source(wave), heading);
-                Blue.TetherTo(Scene.Swell, SwellTether);
                 Reveal(Scene.Swell, SwellTimeline);
+                Blue.TetherTo(Scene.Swell, SwellTether);
                 PlayMapEffect(WallIndex(wave), WallShow);
             }, "連線標出浪的方向");
             timeline.At(takeOff, () =>
@@ -218,6 +219,7 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(takeOff + 3.97, () =>
             {
                 Blue.CancelTether();
+                left = Blue.Pos;
                 Leave(Blue);
                 // 第一次只有深藍在場，之後的火紅還能打。
                 Scene.SetCombatTarget(index == 0 || Red.Entity.Hp == 0 ? null : Red);
@@ -258,7 +260,8 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(hit + 1.4, () => Leave(Blue, 0.5), "深藍衝出場外");
             timeline.At(hit + 2.14, () =>
             {
-                Appear(Blue, returnTo ?? WaveData.BlueReturn, 0);
+                // 回到離場前的位置〔FF Logs：四場、每場三次〕。
+                Appear(Blue, left, 0);
                 Blue.RemoveStatus(BallStatus);
             }, "深藍回場");
             AddSplash(timeline, after, spread, waterOnly ?? (() => AliveSlots.ToArray()));

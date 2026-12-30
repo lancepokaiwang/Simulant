@@ -30,6 +30,8 @@ namespace Simulant.Content.M12S
         internal readonly SimActor[] Vessels = new SimActor[8];
 
         internal const int AdditionalActors = 8 + 2 + 9 + 8;
+        // 還沒上場的都生在場外，載入模型時才不會在場中閃現。
+        private static readonly Vector2 Parked = new Vector2(100, -200);
 
         internal void SpawnBoss(Action<SimActor> ready) => Spawn(19195, BossNameId, 104593118, true, new Vector2(100, 85), 0, ready);
 
@@ -40,7 +42,7 @@ namespace Simulant.Content.M12S
                 for (var i = first; i < first + count; i++)
                 {
                     var index = i;
-                    Spawn(baseId, nameId, 10000, false, Center, 0, actor =>
+                    Spawn(baseId, nameId, 10000, false, Parked, 0, actor =>
                     {
                         actor.Conceal();
                         list[index] = actor;

@@ -64,12 +64,6 @@ namespace Simulant.Content.M9S.Presets
                 timeline.At(T(at), () => BossCast(Plain(45956)), "殺手之聲讀條");
 
             AddScreech(timeline, T(M9SSchedule.Screech4), T(M9SSchedule.Screech4Hit), narrow: false);
-            timeline.At(T(M9SSchedule.BossToCenter3), () =>
-            {
-                Boss.ExecuteAt(Plain(45874), new Vector3(Center, 0), (float)Math.PI, hits: Array.Empty<SimActor>());
-                PlaceBoss(Center, Math.PI);
-                Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
-            }, "首領回中央");
         }
 
         // ── 隊友走位 ──
@@ -270,7 +264,7 @@ namespace Simulant.Content.M9S.Presets
             {
                 for (var side = 0; side < 2; side++)
                 {
-                    if (!stepped[side] || !IsFighting(FlailActors[side]))
+                    if (!stepped[side] || !Survived(FlailActors[side]))
                         continue;
                     // 讀完還沒倒：全體傷害加傷害降低〔攻略：Consolegameswiki、Eorzean Tavern〕。
                     Report(MechanicError.Rule("連枷", Array.Empty<int>(), $"{(side == 0 ? "北" : "南")}邊的連枷沒有在讀條結束前打倒"));
@@ -284,7 +278,7 @@ namespace Simulant.Content.M9S.Presets
             // 鐵釘一直沒倒時，漏電最多留到下一波塔落下〔簡化〕：同一個實體要給下一波用。
             timeline.At(index + 1 < FlailData.Waves ? T(M9SSchedule.TowerHit[index + 1]) - 0.1 : T(M9SSchedule.Screech4Hit), () =>
             {
-                if (!IsFighting(Doornail))
+                if (!Survived(Doornail))
                     return;
                 Report(MechanicError.Rule("鐵釘", Array.Empty<int>(), "鐵釘沒有打倒"));
                 AbandonFight(Doornail);

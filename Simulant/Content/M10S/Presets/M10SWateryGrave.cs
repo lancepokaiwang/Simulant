@@ -75,6 +75,7 @@ namespace Simulant.Content.M10S.Presets
             {
                 if (Finished)
                     return;
+                SettleDamage();
                 // 六輪火線共 90%、隊伍補 10%〔攻略〕；沒有依輸出扣血時，六輪都打中才算破〔推論〕。
                 if (DamageActive ? _broken : _blasts >= 6)
                 {
@@ -172,6 +173,8 @@ namespace Simulant.Content.M10S.Presets
                     FightAdd("水牢", Scene.Grave, M10SCombat.Grave, M10SCombat.Grave.MaxHp, () =>
                     {
                         _broken = true;
+                        // 血量要歸零，重播才知道紀錄裡是被打破的。
+                        Scene.Grave.SetHp(0);
                         FadeGrave();
                     });
             }, "騰水踏浪判定");

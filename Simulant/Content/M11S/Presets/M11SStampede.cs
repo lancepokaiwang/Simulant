@@ -202,6 +202,8 @@ namespace Simulant.Content.M11S.Presets
                     var magnet = Rolled.StretchMagnet[tower];
                     var actor = Scene.Magnets[magnet];
                     Teleport(actor, MeteorData.Magnets[magnet], WeaponData.Heading(MeteorData.Magnets[magnet], Scene.Center));
+                    // 來源要先顯示，否則會一直被重新隱藏，線跟著閃爍〔2026-12-29 遊戲日誌〕。
+                    actor.EnableDraw();
                     actor.DynamicTetherTo(Scene.Party[_stretched[tower]], 57, 249, StretchEnough);
                     var corner = MeteorData.StretchCorners[magnet];
                     MoveAround(_stretched[tower], corner, 0.3f, (hit - 4, hit - 1.2), hit + 0.05, FireCircles());
@@ -211,7 +213,10 @@ namespace Simulant.Content.M11S.Presets
             timeline.At(hit, () =>
             {
                 foreach (var actor in Scene.Magnets)
+                {
                     actor.CancelTether();
+                    actor.Conceal();
+                }
                 for (var magnet = 0; magnet < 4; magnet++)
                     Effect(0x12 + magnet, 0x8, 0x4);
                 if (Finished)

@@ -21,6 +21,8 @@ namespace Simulant.Simulation.Runtime
         // 繁中服分支（讀條後的停頓）：追加讀條秒數與自動結算的排程時間（沒有自動結算時為 null），決定要不要保持詠唱姿勢、保底多久。
         internal float ExtraCastSeconds;
         internal double? EffectAt;
+        // 繁中服分支：結算演出已經播放，動作還在進行（追加讀條期間）。
+        internal bool EffectPlayed;
         /// <summary>繁中服分支：舊介面（見 SimActor.LegacyCast.cs）的結算演出；null 時走技能定義的判定與結算。</summary>
         internal Action LegacyEffect;
         private Action<ActionResult> _onHit;
@@ -280,7 +282,7 @@ namespace Simulant.Simulation.Runtime
                     // 繁中服分支（2026-12-15，讀條後的停頓）：開啟時先不收詠唱姿勢，等下一個動作的同一刻才收（見 CastPoseHold）。
                     if (CastPoseHold.ShouldHold(Manager.HoldCastPoseUntilEffect, state.ExtraCastSeconds, HoldsCastPose) && Entity.IsAlive)
                         HoldCastPose(state);
-                    else
+                    else if (!state.EffectPlayed || !Manager.KeepEffectAfterExtraCast)
                         FinalizeCastDisplay(state);
                 }
                 catch
@@ -325,6 +327,7 @@ namespace Simulant.Simulation.Runtime
                 if (target != null && target != this && (!target.IsActive || !target.Entity.IsTargetable || target.Entity.Hp == 0))
                     return;
 
+                state.EffectPlayed = true;
                 state.Complete(ResolveAction(state.Action, target, state.OmenPosition, state.OmenHeading));
             }
         }

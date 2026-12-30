@@ -63,11 +63,17 @@ namespace Simulant.Content.M10S.Presets
         {
             base.EnterSection(section);
             // 火紅還在場上，1 秒後才跳走。
-            Appear(Red, Scene.Center, Math.PI);
+            Appear(Red, Scene.Center, Math.PI, follow: EnmityFollowMode.FacingOnly);
         }
 
+        // 深藍會跟著坦克走，八方以牠現在的位置為準；靠場邊時收在場內。
         private Vector2 Around(int slot, float distance = WaveData.SpinDistance, double turn = 0)
-            => WaveData.Clock(WaveData.BlueReturn, Math.PI, slot, distance, turn);
+        {
+            var spot = WaveData.Clock(Blue.Entity.IsTargetable ? Blue.Pos : WaveData.BlueReturn, Math.PI, slot, distance, turn);
+            return new Vector2(Math.Max(81, Math.Min(119, spot.X)), Math.Max(81, Math.Min(119, spot.Y)));
+        }
+
+        private int Soaker => IsAlive(0) ? 0 : 1;
 
         protected override void Build(SimTimeline timeline)
         {
@@ -97,21 +103,25 @@ namespace Simulant.Content.M10S.Presets
                 Scene.SetCombatTarget(Blue);
                 MoveAll(slot => Spot(Around(slot), 0.2f), (splash + 2.5, spin - 1.5), spin + 0.1);
             }, "以深藍為中心八方站位");
-            timeline.At(spin - 3, () => Blue.FollowTopEnmity = EnmityFollowMode.Disabled, "深藍固定面向");
+            timeline.At(spin - 3, () =>
+            {
+                Blue.FollowTopEnmity = EnmityFollowMode.Disabled;
+                // 前面算站位時深藍還在追坦克，站定之後要照牠最後的位置校正，否則扇形的角度會偏。
+                MoveAll(slot => Spot(Around(slot), 0.15f), (spin - 2.1, spin - 1.1), spin + 0.1, urgent: true);
+            }, "深藍固定面向，校正八方站位");
             AddSpin(timeline, 0, () => AliveSlots.ToArray(), twice =>
                 MoveAll(slot => Spot(Around(slot, turn: twice ? WaveData.SpinStep : 0), 0.15f), (spin + 0.7, spin + 1.6), spin + 2.7, urgent: true));
             timeline.At(spin + 2.8, () =>
             {
                 var hold = T(M10SSchedule.DeepImpactHit[0]) + 0.1;
-                Blue.FollowTopEnmity = EnmityFollowMode.FacingOnly;
-                // MT 站到場地中間偏南，被推開後還在場內；其他人貼著深藍。
-                var soaker = IsAlive(0) ? 0 : 1;
+                FaceTank(Blue);
                 for (var slot = 0; slot < 8; slot++)
-                    if (slot == soaker)
-                        Move(slot, Spot(new Vector2(100, 102), 0.3f), (spin + 4.5, hold - 2.5), hold);
-                    else
-                        Move(slot, Spot(new Vector2(100, 90), 1), (spin + 4.5, hold - 2.5), hold);
-            }, "MT 站最遠，其他人靠近深藍");
+                    if (slot != Soaker)
+                        Move(slot, Spot(Blue.Pos + new Vector2(0, -2.5f), 1), (spin + 4.5, hold - 2.5), hold);
+            }, "其他人靠近深藍");
+            // 起讀後深藍就不追了，MT 這時才走，不會把牠帶偏。站到場地中間偏南，被推開後還在場內。
+            timeline.At(T(M10SSchedule.DeepImpact[0]) + 0.1, () => Move(Soaker, Spot(Blue.Pos + new Vector2(0, 9.5f), 0.3f),
+                (T(M10SSchedule.DeepImpact[0]) + 1.8, T(M10SSchedule.DeepImpactHit[0]) - 1.6), T(M10SSchedule.DeepImpactHit[0]) + 0.1, urgent: true), "MT 站最遠");
             AddDeepImpact(timeline, 0, () => AliveSlots.ToArray());
             timeline.At(T(M10SSchedule.DeepImpactHit[0]) + 0.8, () => MoveAll(slot => Spot(Around(slot, 6), 0.8f),
                 (T(M10SSchedule.DeepImpactHit[0]) + 2, T(M10SSchedule.DiversDareHit[1]) - 1), T(M10SSchedule.DiversDareHit[1]) + 0.5), "回到深藍旁");

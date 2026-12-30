@@ -50,6 +50,12 @@ namespace Simulant.Content.M11S.Data
         /// <summary>首領回到場中的跳躍 46084。</summary>
         internal static readonly double[] Recenter = { 34.0, 68.6, 131.6, 173.2, 222.8, 286.8, 529.7, 587.4 };
 
+        /// <summary>
+        /// 首領釘在場中的時段〔FF Logs：三場〕：第二組兵武後跳回場中起，坦克離 9 到 25 公尺也不追。
+        /// 第一次轟擊從讀條到揮擊結束也不走動：三場都停在原地；走路會蓋掉拿著武器的動作〔推論〕。
+        /// </summary>
+        internal static readonly (double From, double To)[] Rooted = { (16.5, 27), (131.6, double.MaxValue) };
+
         /// <summary>天頂的主宰（全體攻擊，讀條 5 秒）的判定時間。</summary>
         internal static readonly double[] Crown = { 11.4, 123.4, 481.9, 524.5, 582.1 };
 

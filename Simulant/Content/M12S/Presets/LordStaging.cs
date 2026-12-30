@@ -218,7 +218,7 @@ namespace Simulant.Content.M12S.Presets
             {
                 if (Finished)
                     return;
-                Jump(Boss, 46297, LordData.Center, Boss.Heading, EnmityFollowMode.FacingOnly);
+                Jump(Boss, 46297, LordData.Center, Boss.Heading, FollowMode);
             }, "首領回場中");
         }
     }

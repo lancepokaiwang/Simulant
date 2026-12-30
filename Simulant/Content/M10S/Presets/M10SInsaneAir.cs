@@ -35,9 +35,10 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(149.2), () =>
             {
                 HandBlueToOffTank();
-                MoveAll(slot => Spot(new Vector2(97 + slot % 4 * 2, 108), 2), (T(151), T(153)), cast);
+                // 坦克留在首領旁邊，兩隻才不會被帶走〔FF Logs：起讀前都停在 (95, 100) 與 (105, 100)〕。
+                MoveAll(slot => slot < 2 ? Spot(new Vector2(slot == 0 ? 105 : 95, 104.5f), 0.5f) : Spot(new Vector2(97 + slot % 4 * 2, 108), 2), (T(151), T(153)), cast);
             }, "ST 接深藍");
-            timeline.At(T(150.58), () => Jump(Blue, 46457, new Vector2(95, 100), 0, EnmityFollowMode.FacingOnly), "深藍跳到西側");
+            timeline.At(T(150.58), () => Jump(Blue, 46457, new Vector2(95, 100), 0, EnmityFollowMode.MoveAndFace), "深藍跳到西側");
             timeline.At(T(151.9), () => Appear(Red, new Vector2(105, 100), 0, targetable: false), "火紅回場");
             timeline.At(T(152.68), () =>
             {

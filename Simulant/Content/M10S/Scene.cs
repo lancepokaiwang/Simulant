@@ -42,7 +42,8 @@ namespace Simulant.Content.M10S
         internal SimActor Swell { get; private set; }
         internal const uint RedNameId = 14370, BlueNameId = 14369;
         /// <summary>火紅。血量取自〔FF Logs〕。</summary>
-        internal void SpawnRed(Action<SimActor> ready) => Spawn(19287, RedNameId, 59491502, true, actor => { Red = actor; ready(actor); });
+        internal void SpawnRed(Action<SimActor> ready, Vector2? pull)
+            => Spawn(19287, RedNameId, 59491502, true, actor => { Red = actor; ready(actor); }, pull);
 
         /// <summary>深藍。血量取自〔FF Logs〕，和火紅相同。上場之前不能選中。</summary>
         internal void SpawnBlue(Action<SimActor> ready) => Spawn(19288, BlueNameId, 59491502, false, actor => { Blue = actor; ready(actor); });
@@ -54,7 +55,7 @@ namespace Simulant.Content.M10S
         /// <summary>水牢。血量只用來顯示被火線打掉多少，不是實際數值。</summary>
         internal void SpawnGrave(Action<SimActor> ready) => Spawn(19292, 14373, 1000, false, actor => { Grave = actor; ready(actor); });
 
-        private void Spawn(uint baseId, uint nameId, uint hp, bool active, Action<SimActor> ready)
+        private void Spawn(uint baseId, uint nameId, uint hp, bool active, Action<SimActor> ready, Vector2? pull = null)
             => EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = baseId,
@@ -62,8 +63,8 @@ namespace Simulant.Content.M10S
                 MaxHp = hp,
                 Level = 100,
                 // 和第一層一樣，待命實體在場外載入，避免模型就緒時閃現在場中央。
-                Pos = new Vector3(active ? Center : new Vector2(100, -200), 0),
-                Heading = πf,
+                Pos = new Vector3(pull ?? (active ? Center : new Vector2(100, -200)), 0),
+                Heading = pull == null ? πf : 0,
                 Targetable = active,
                 EnemyListVisibility = active
             }, ready);

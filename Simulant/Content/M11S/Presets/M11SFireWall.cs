@@ -127,7 +127,7 @@ namespace Simulant.Content.M11S.Presets
                     (spot, origin, heading) => InFan(spot, origin, heading, 60, 90));
             timeline.At(furyHit + 0.05, () => MoveAll(_ => Spot(path[1], 0.2f), (furyHit + 0.4, furyHit + 0.85), hits[1] + 0.03, urgent: true), "躲第二輪");
             timeline.At(hits[1] + 0.05, () => MoveAll(_ => Spot(path[2], 0.2f), (hits[1] + 0.8, hits[1] + 1.2), hits[3] + 0.1, urgent: true), "鑽進第一輪的交點");
-            timeline.At(furyHit + 0.6, FaceTank, "首領恢復轉向");
+            timeline.At(furyHit + 0.6, () => FaceTank(), "首領恢復轉向");
         }
     }
 

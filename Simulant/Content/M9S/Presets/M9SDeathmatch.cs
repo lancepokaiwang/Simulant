@@ -93,7 +93,6 @@ namespace Simulant.Content.M9S.Presets
             var casters = new SimActor[2];
             timeline.At(cast, () =>
             {
-                PlaceBoss(Center, Math.PI);
                 BossCast(Plain(45984));
                 for (var group = 0; group < 2; group++)
                 {

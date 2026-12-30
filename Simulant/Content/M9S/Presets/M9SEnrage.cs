@@ -60,18 +60,15 @@ namespace Simulant.Content.M9S.Presets
         {
             AddBrutalRain(timeline, T(M9SSchedule.Rain3), T(M9SSchedule.Rain3Hit), new Vector2(100, 105));
             AddBats(timeline);
-            AddHalfMoon(timeline, T(M9SSchedule.HalfMoon6), Center, Math.PI, _leftFirst, null);
-            timeline.At(T(M9SSchedule.HalfMoon6) + 9, () => Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly, "首領恢復轉向");
+            AddHalfMoon(timeline, T(M9SSchedule.HalfMoon6), null, _leftFirst, null);
             AddHardcore(timeline, T(M9SSchedule.Hardcore3), T(M9SSchedule.Hardcore3Hit));
             timeline.At(T(M9SSchedule.Hardcore3Hit) + 0.15, () => MoveAll(slot => Spot(slot == 0 ? new Vector2(100, 94) : new Vector2(98, 101), 0.6f),
                 T(M9SSchedule.Pulse4), T(M9SSchedule.Pulse4) + 0.2, urgent: true), "集合放粉碎脈衝");
             AddPulse(timeline, T(M9SSchedule.Pulse4), Center);
-            timeline.At(T(M9SSchedule.BossToCenter4), () => PlaceBoss(Center, Math.PI), "首領回中央");
 
             var path = DeathmatchData.Solve(180, null, _shifted);
             AddScratch(timeline, T(M9SSchedule.Scratch3), _shifted, (_, index) => CellData.At(path[index], DeathmatchData.StandDistance));
             AddThirst(timeline, T(M9SSchedule.Thirst2), T(M9SSchedule.Thirst2Hit));
-            timeline.At(T(M9SSchedule.BossToCenter5), () => PlaceBoss(Center, Math.PI), "首領回中央");
             AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter3), T(M9SSchedule.MassSlaughter3Hit), clears: true);
 
             timeline.At(T(M9SSchedule.Enrage), () => BossCast(Plain(45934)), "狂暴讀條");

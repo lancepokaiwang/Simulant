@@ -203,7 +203,7 @@ namespace Simulant.Offline
                 if (playback != null)
                     session.SetReplayRate(1);
                 Now();
-                var last = -1d;
+                double last = -1, nextTrack = 0;
                 var moved = watch.Elapsed.TotalSeconds;
                 var stuck = false;
                 while (session.IsRunning && !stuck)
@@ -213,6 +213,19 @@ namespace Simulant.Offline
                     {
                         last = scheduler.ElapsedSeconds;
                         moved = watch.Elapsed.TotalSeconds;
+                        // 每 0.25 秒記一次首領的位置，用來和實戰紀錄比對有沒有跟著坦克走。
+                        if (last >= nextTrack)
+                        {
+                            nextTrack = last + 0.25;
+                            FakeGame.Observing = true;
+                            lock (Gate)
+                                foreach (var line in FakeGame.BossPositions())
+                                    _log.WriteLine($"{last,8:F2} [首領] {line}");
+                            lock (Gate)
+                                foreach (var line in FakeGame.HiddenOnStage())
+                                    _log.WriteLine($"{last,8:F2} [畫面] {line}");
+                            FakeGame.Observing = false;
+                        }
                     }
                     // 模擬時間十秒沒有前進就是卡死，在遊戲裡會整個凍結；印出卡在哪裡。
                     stuck = watch.Elapsed.TotalSeconds - moved > 10;

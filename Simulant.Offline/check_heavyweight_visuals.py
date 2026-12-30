@@ -11,6 +11,8 @@ def require(condition, message):
 def read(name, seed):
     text = Path("offline-logs", f"{name}-{seed}.log").read_text(encoding="utf-8-sig")
     require("隱藏中出招" not in text, f"{name} 有隱藏中的施法者")
+    require("隱藏中連線" not in text, f"{name} 有連線的端點是隱藏的，線會閃爍")
+    require("隱藏卻留在場內" not in text, f"{name} 有隱藏的模型留在場內，遊戲裡會閃爍")
     active = set()
     for op, slot in re.findall(r"場地物件(生成|移除) 槽位 (\d+)", text):
         if op == "生成":
@@ -51,6 +53,9 @@ def main():
     require(not re.search(r"瞬移 1928[78]：", runs["M10S"]), "雙首領仍在顯示時瞬移")
     require(runs["M10S"].count("深藍回場") >= 3, "未覆蓋三次大浪回場")
     require(len(re.findall(r"顯示 1918[456]（", runs["M11S"])) == 12, "武器數量不符")
+    # 場地物件 0 的 0x4 是方形地板，0x8 沒有動畫。
+    floor = re.findall(r"地圖效果 \d+, 00-00-00-00-(..-..)-(..-..)-00-", runs["M11S"])
+    require(floor and floor[-1] == ("04-00", "04-00"), f"第三層平台沒有恢復方形 {floor[-1:]}")
     require(runs["Door"].count("命中 46261 ") == 5, "門神連線演出次數不符")
     lord = runs["Lord"]
     require(lord.count("輔助讀條 46354 ") == 4, "缺少存刀預兆")

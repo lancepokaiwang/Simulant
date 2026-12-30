@@ -31,8 +31,10 @@ namespace Simulant.Content.M12S.Presets
         public override WaymarkLayout Waymarks => LordScene.Waymarks;
         public override DateTime LastUpdated => new DateTime(2026, 12, 27);
         protected override Vector2 ArenaCenter => LordData.Center;
+        protected override Vector2? PullPosition => new Vector2(100, 92);
+        protected override (double From, double To)[] RootedWindows => LordSchedule.Rooted;
         protected override uint BossNameId => LordScene.BossNameId;
-        protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready);
+        protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready, PullStart);
         protected sealed override void PrepareAdditionalActors(Action ready) => Scene.SpawnAdditional(SimScene.WhenAllActorsReady(LordScene.AdditionalActors, ready));
         protected override SimPosition InitialPartyPosition(int slot) => Spot(slot == 0 ? new Vector2(100, 94) : new Vector2(100 + (slot % 4 - 1.5f) * 2, slot < 4 ? 104 : 107), 0.6f);
 
@@ -262,9 +264,9 @@ namespace Simulant.Content.M12S.Presets
         /// <summary>補上開怪後 <paramref name="at"/> 秒時首領、場地與分身的狀態。</summary>
         protected void StartSection(double at)
         {
+            if (!Root.FromPull)
+                PlaceBoss(LordData.Center, Math.PI);
             SetOpeningEnmity();
-            PlaceBoss(LordData.Center, Math.PI);
-            FaceTank();
             // SchedulePrelude 已切到本體場地。倒數與重播接續都不要再播一次轉場。
             double dreamFrom = LordSchedule.Dream[0] + LordSchedule.RaidDelay, dreamTo = LordSchedule.Dream[1] + LordSchedule.RaidDelay;
             if (at < dreamFrom || at >= dreamTo)
@@ -289,13 +291,6 @@ namespace Simulant.Content.M12S.Presets
                     ShowEight(source);
             if (LordSchedule.TowersVisible(at))
                 ShowTowers(at >= LordSchedule.MeteorsLower);
-        }
-
-        /// <summary>首領回到面對第一仇恨。</summary>
-        protected void FaceTank()
-        {
-            if (!Finished)
-                Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
         }
 
         protected override SimTimeline BuildExercise()
@@ -689,11 +684,13 @@ namespace Simulant.Content.M12S.Presets
                 target = EnmityOrder().DefaultIfEmpty(-1).First();
                 if (target < 0)
                     return;
-                _sobatHeading = HeadingOf(LordData.Center, Scene.Party[target].Pos);
-                PlaceBoss(LordData.Center, _sobatHeading);
+                // 首領會跟著坦克走，從現在的位置出招。
+                _sobatFrom = Boss.Pos;
+                _sobatHeading = HeadingOf(_sobatFrom, Scene.Party[target].Pos);
+                PlaceBoss(_sobatFrom, _sobatHeading);
                 Icon(target, 598);
                 BossCast(46368);
-                MoveAll(slot => Spot(LordData.Center + Toward(_sobatHeading, slot == target || slot < 2 && !SobatSolo ? 5.5f : -4.5f), 0.4f), (start + 1, first - 1), first + 0.05, urgent: true);
+                MoveAll(slot => Spot(_sobatFrom + Toward(_sobatHeading, slot == target || slot < 2 && !SobatSolo ? 5.5f : -4.5f), 0.4f), (start + 1, first - 1), first + 0.05, urgent: true);
             }, "雙重飛踢讀條");
             timeline.At(first - 1.2, () =>
             {
@@ -705,19 +702,19 @@ namespace Simulant.Content.M12S.Presets
             {
                 if (Finished || target < 0)
                     return;
-                SharedBuster("雙重飛踢第一刀", Fan((uint)(46369 + turn), LordData.Center, _sobatHeading, LordData.RoomRadius, 180, Boss), SobatSolo ? target : -1);
+                SharedBuster("雙重飛踢第一刀", Fan((uint)(46369 + turn), _sobatFrom, _sobatHeading, LordData.RoomRadius, 180, Boss), SobatSolo ? target : -1);
                 // 往左轉 0、90、180、270 度〔cactbot〕〔FF Logs〕。
                 _sobatHeading += turn * Math.PI / 2;
-                PlaceBoss(LordData.Center, _sobatHeading);
+                PlaceBoss(_sobatFrom, _sobatHeading);
                 // 第二刀的讀條與判定由輔助施法者放，首領的動作在第一刀那一招裡〔FF Logs〕。
-                _sobatCaster = Helper(LordData.Center, _sobatHeading);
-                _sobatCaster.BeginCastUntargeted(Define(46373, ActionArea.Cone(LordData.RoomRadius, 180)), new Vector3(LordData.Center, 0), (float)_sobatHeading);
-                MoveAll(slot => Spot(LordData.SobatSpot(slot, _sobatHeading), 0.4f), (first + 2, second - 0.9), finisher + 0.05, urgent: true);
+                _sobatCaster = Helper(_sobatFrom, _sobatHeading);
+                _sobatCaster.BeginCastUntargeted(Define(46373, ActionArea.Cone(LordData.RoomRadius, 180)), new Vector3(_sobatFrom, 0), (float)_sobatHeading);
+                MoveAll(slot => Spot(Shifted(LordData.SobatSpot(slot, _sobatHeading), _sobatFrom), 0.4f), (first + 2, second - 0.9), finisher + 0.05, urgent: true);
             }, "雙重飛踢第一刀判定");
             timeline.At(second, () =>
             {
                 if (!Finished && target >= 0)
-                    PunishStruck("雙重飛踢第二刀", Fan(46373, LordData.Center, _sobatHeading, LordData.RoomRadius, 180, _sobatCaster));
+                    PunishStruck("雙重飛踢第二刀", Fan(46373, _sobatFrom, _sobatHeading, LordData.RoomRadius, 180, _sobatCaster));
             }, "雙重飛踢第二刀判定");
             timeline.At(finisher, () =>
             {
@@ -731,14 +728,24 @@ namespace Simulant.Content.M12S.Presets
                     if (others.Length > 0)
                         Punish(MechanicError.Fixed("魔力連擊", new[] { slot }, hit, "被別人的死刑打到，或坦克不在前兩名仇恨").WithAttribution(others), others, HitPenalty.Death);
                 }
-                FaceTank();
             }, "魔力連擊判定");
+            // 收招約 3 秒，這段時間坦克離 15 公尺也不追〔FF Logs：三場〕。
+            timeline.At(finisher + 3, () => FaceTank(), "首領恢復跟著坦克");
             timeline.At(finisher + 0.2, Gather, "回到場中");
         }
 
         /// <summary>空檔時的位置：MT 在北、其他人在首領南邊。</summary>
         protected void Gather() => MoveAll(slot => Spot(slot == 0 ? new Vector2(100, 94) : new Vector2(100 + (slot % 4 - 1.5f) * 1.6f, slot < 4 ? 104 : 106.5f), 0.6f),
             (Now + 2, Now + 4.5), Now + 5);
+
+        private Vector2 _sobatFrom;
+
+        /// <summary>以場中為準的站位，跟著首領的位置平移；移出場地就用原本的位置。</summary>
+        protected Vector2 Shifted(Vector2 spot, Vector2 boss)
+        {
+            var moved = spot + boss - LordData.Center;
+            return InArena(moved, 1) ? moved : spot;
+        }
 
         // ── 迴旋蛇踢 ──
         private double _kickHeading;

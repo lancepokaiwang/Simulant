@@ -46,6 +46,16 @@ namespace Simulant.Content.M9S.Data
         internal const double Screech1 = 55.79, Screech1Hit = 61.67;
         internal static readonly double[] Advance = { 63.94, 81.31, 98.78 };
         internal static readonly double[] AdvanceHit = { 68.93, 86.30, 103.77 };
+        /// <summary>首領跳回場中的時間（45874）〔FF Logs：三場〕。</summary>
+        internal static readonly double[] Recenter = { 52.6, BossToCenter, 163.3, BossToCenter2, BossToCenter3, 381.5, BossToCenter4, BossToCenter5 };
+        /// <summary>
+        /// 首領釘在原地的時段〔FF Logs〕：普攻換成遠距離的 47048，第一仇恨離 9 到 19 公尺也不追。
+        /// 起點取前一次跳回場中，血腥抓撓那一段（545.3～561）是〔推論〕。
+        /// </summary>
+        internal static readonly (double From, double To)[] Rooted =
+        {
+            (BossUntargetable, 140.4), (163.3, Hardcore2Hit), (BossToCenter2, Screech4Hit), (381.5, Rain3Hit), (BossToCenter4, 561), (BossToCenter5, double.MaxValue)
+        };
         internal static readonly double[] BossJump = { 68.44, 85.85, 103.32 };
         internal static readonly double[] HalfMoon = { 71.16, 88.58, 106.04, 116.20 };
         internal const double BossUntargetable = 68.35, CoffinTargetable = 68.62, CoffinDown = 115.70;

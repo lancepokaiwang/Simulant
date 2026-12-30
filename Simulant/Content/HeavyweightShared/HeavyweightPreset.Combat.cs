@@ -232,6 +232,20 @@ namespace Simulant.Content.HeavyweightShared
         private double OutputFactor(int slot)
             => !IsAlive(slot) ? 0 : Scene.Party[slot].HasStatus(new StatusDef(DamageDownStatus)) ? DamageDownFactor : 1;
 
+        /// <summary>立刻結算到現在為止的輸出。限時打倒的目標在判定前要先結算，否則會差最後一次輪詢〔離線重播：水牢〕。</summary>
+        protected void SettleDamage()
+        {
+            if (DamageActive)
+                Root.Drain();
+        }
+
+        /// <summary>限時到了還沒打倒：先結算到現在的輸出再看。</summary>
+        protected bool Survived(SimActor actor)
+        {
+            SettleDamage();
+            return IsFighting(actor);
+        }
+
         private bool Drain()
         {
             if (_finished)

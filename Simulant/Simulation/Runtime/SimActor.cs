@@ -341,7 +341,7 @@ namespace Simulant.Simulation.Runtime
             get
             {
                 EnsureActive();
-                return Entity.Pos;
+                return _stowed is Placement stowed ? new Vector2(stowed.Position.X, stowed.Position.Y) : Entity.Pos;
             }
 
             set
@@ -351,7 +351,10 @@ namespace Simulant.Simulation.Runtime
                 if (ReplayDriven)
                     return;
                 RecoverAtCenter(value);
-                Entity.Pos = value;
+                if (_stowed is Placement stowed)
+                    _stowed = new Placement(new Vector3(value, stowed.Position.Z), stowed.Heading);
+                else
+                    Entity.Pos = value;
             }
         }
 
@@ -360,7 +363,7 @@ namespace Simulant.Simulation.Runtime
             get
             {
                 EnsureActive();
-                return Entity.Pos3D;
+                return _stowed?.Position ?? Entity.Pos3D;
             }
 
             set
@@ -369,7 +372,10 @@ namespace Simulant.Simulation.Runtime
                 if (ReplayDriven)
                     return;
                 RecoverAtCenter(new Vector2(value.X, value.Y));
-                Entity.Pos3D = value;
+                if (_stowed is Placement stowed)
+                    _stowed = new Placement(value, stowed.Heading);
+                else
+                    Entity.Pos3D = value;
             }
         }
 
@@ -379,7 +385,7 @@ namespace Simulant.Simulation.Runtime
             get
             {
                 EnsureActive();
-                return Entity.Heading;
+                return _stowed?.Heading ?? Entity.Heading;
             }
 
             set
@@ -387,7 +393,10 @@ namespace Simulant.Simulation.Runtime
                 EnsureActive();
                 if (ReplayDriven)
                     return;
-                Entity.Heading = value;
+                if (_stowed is Placement stowed)
+                    _stowed = new Placement(stowed.Position, value);
+                else
+                    Entity.Heading = value;
             }
         }
 
@@ -537,6 +546,8 @@ namespace Simulant.Simulation.Runtime
             BehaviorController?.ManualMove(this);
             // 繁中服分支（讀條後的停頓）：移動前先收掉保持中的詠唱姿勢（見 CastPoseHold）。
             ReleaseHeldCastPose();
+            if (MoveStowed(target, onArrived))
+                return;
             _movement.MoveTo(this, target, speed, faceMovement, animationId, onArrived);
         }
 
@@ -549,6 +560,8 @@ namespace Simulant.Simulation.Runtime
         {
             BehaviorController?.ManualMove(this);
             ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
+            if (MoveStowed(target, onArrived))
+                return;
             _movement.MoveNetworkTo(this, target, speedParam, onArrived);
         }
 
@@ -561,6 +574,8 @@ namespace Simulant.Simulation.Runtime
         {
             BehaviorController?.ManualMove(this);
             ReleaseHeldCastPose();
+            if (MoveStowed(target, null))
+                return;
             _movement.FollowNetworkTo(this, target, speedParam);
         }
 
@@ -581,7 +596,7 @@ namespace Simulant.Simulation.Runtime
                 throw new InvalidOperationException("網路轉向只支援網路角色，不能用於自身玩家或本地備用實體。");
 
             StopMoving();
-            ActorMove(Entity.Pos3D, heading);
+            ActorMove(Pos3D, heading);
         }
 
         /// <summary>停止本会话的本地或网络移动；不会接管直接调用 Entity.ActorMove 产生的移动。</summary>
@@ -600,8 +615,42 @@ namespace Simulant.Simulation.Runtime
         public void EnableDraw()
         {
             StayHidden = false;
-            if (IsActive)
-                Entity.EnableDraw();
+            var stowed = _stowed;
+            _stowed = null;
+            if (!IsActive)
+                return;
+            // 先放回該在的位置再顯示，不會看到從場外過來。
+            if (stowed is Placement place)
+                Entity.ActorSetPos(place.Position, place.Heading);
+            Entity.EnableDraw();
+        }
+
+        private readonly struct Placement
+        {
+            internal readonly Vector3 Position;
+            internal readonly float Heading;
+
+            internal Placement(Vector3 position, float heading)
+            {
+                Position = position;
+                Heading = heading;
+            }
+        }
+
+        // 隱藏期間應該在的位置；null 表示沒有隱藏。
+        private Placement? _stowed;
+
+        /// <summary>繁中服分支新增：隱藏的實體停放的位置。</summary>
+        internal static readonly Vector3 StowedAt = new Vector3(100, -200, 0);
+
+        /// <summary>隱藏期間的移動只更新記住的位置，不把模型帶回場內。</summary>
+        private bool MoveStowed(Vector2 target, Action onArrived)
+        {
+            if (!(_stowed is Placement stowed))
+                return false;
+            _stowed = new Placement(new Vector3(target, stowed.Position.Z), stowed.Heading);
+            onArrived?.Invoke();
+            return true;
         }
 
         /// <summary>繁中服分支新增：應該保持隱藏，直到下一次 <see cref="EnableDraw"/>。</summary>
@@ -609,12 +658,20 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>
         /// 繁中服分支新增：隱藏並記下來。客戶端載入完模型會自己顯示，蓋掉剛生成時的隱藏，所以要再檢查（<see cref="KeepHidden"/>）。
+        /// 留在場內的模型會一直被客戶端重新顯示，和 <see cref="KeepHidden"/> 拉扯而閃爍；停在場外的只會重顯一次〔2026-12-29 遊戲日誌〕。
+        /// 所以同時移到場外，<see cref="EnableDraw"/> 再放回來。隱藏期間讀到的位置仍是原本的位置。
         /// </summary>
         internal void Conceal()
         {
             StayHidden = true;
-            if (IsActive)
-                Entity.DisableDraw();
+            if (!IsActive)
+                return;
+            Entity.DisableDraw();
+            if (_stowed != null)
+                return;
+            _movement.Stop(this);
+            _stowed = new Placement(Entity.Pos3D, Entity.Heading);
+            Entity.ActorSetPos(StowedAt, Entity.Heading);
         }
 
         /// <summary>繁中服分支新增：模型已經載入。</summary>

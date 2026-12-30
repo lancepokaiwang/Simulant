@@ -246,7 +246,8 @@ namespace Simulant.Content.M12S.Presets
             {
                 if (Finished)
                     return;
-                Move(beta, Spot(DoorData.Center, 0.8f), (Now + 1, Now + 2), hit + 3, urgent: true);
+                // 在場中停到下一件事；提早放開，坦克與近戰會去追首領，走進下一對連線的爆炸範圍。
+                Move(beta, Spot(DoorData.Center, 0.8f), (Now + 1, Now + 2), Math.Max(hit + 3, T(DoorSchedule.Slough[6])), urgent: true);
                 // 塔落在場中附近時，要踩的人以外都先讓開。
                 var away = DoorData.Center - place;
                 if (away.Length() < DoorData.TowerRadius + 1.5f)

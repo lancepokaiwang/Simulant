@@ -50,6 +50,7 @@ namespace Simulant.Content.HeavyweightShared
         // 同時存在的讀條最多約 30 個（乙太流失的扇形、分散與十字）。
         private const int HelperTotal = 40;
         private const double ArenaCheckInterval = 0.1;
+        private const float FallenDepth = 1.5f;
         // 傷害地板多久判定一次；實際的間隔與傷害沒有資料〔自訂〕。
         private const double DamageFloorInterval = 3;
         private readonly double[] _nextFloorHit = new double[8];
@@ -122,13 +123,14 @@ namespace Simulant.Content.HeavyweightShared
 
         private void PrepareScene()
         {
+            Scene.EntityManager.KeepEffectAfterExtraCast = true;
             Scene.EntityManager.IdleAreaFilter = position => InArena(position, 1.2f) && !Unsafe(position, 0.6f);
             Scene.EntityManager.Hazards = new SafeRoute(position => !InArena(position, 0.15f) ? SafeRoute.Void : Hazard(position, 0.5f));
             for (var slot = 0; slot < Scene.Party.Count; slot++)
             {
                 if (!IsSimulated(slot))
                     continue;
-                Scene.Party[slot].Pos = InitialPartyPosition(slot).Sample(OpeningRandom ?? Random);
+                Scene.Party[slot].Pos = (FromPull ? Spot(PullSpots[slot], 0.6f) : InitialPartyPosition(slot)).Sample(OpeningRandom ?? Random);
                 Scene.Party[slot].Heading = (float)Math.PI;
                 Scene.Party[slot].BehaviorOptions.CatchUp = true;
             }
@@ -157,7 +159,7 @@ namespace Simulant.Content.HeavyweightShared
                         if (actor.KeepHidden())
                         {
                             // 區分場外預載與場中閃現。避免每次輪詢刷滿日誌。
-                            var position = actor.Pos;
+                            var position = actor.Entity.Pos;
                             if (Vector2.DistanceSquared(position, ArenaCenter) > 10000)
                             {
                                 if (hidden++ == 0)
@@ -184,9 +186,13 @@ namespace Simulant.Content.HeavyweightShared
             Scene.SetCombatTarget(Boss);
             CheckArena();
             SchedulePrelude();
+            ScheduleFollow();
             // 起點是流程的第一段時 seekCut 為 0，一樣要補上該段開始時的場地。
             if (IsReplaySeek && Simulant.SimReplay.ReplayPlayback.Current.StartSegment != null)
+            {
                 PrepareReplaySeek(Simulant.SimReplay.ReplayPlayback.Current.StartSegment);
+                ScheduleAtOrNow(seekCut - 2.9, PlaceBossesAsRecorded, "重播接續：首領放到紀錄裡的位置");
+            }
             StartCombat(seekCut);
             var timeline = BuildExercise();
             EnterCombatUnlessCountingDown();
@@ -232,7 +238,26 @@ namespace Simulant.Content.HeavyweightShared
                         new[] { slot }, HitPenalty.DamageDown);
                 }
             }
+            CatchFallenSpectator();
             Scheduler.ScheduleAfter(ArenaCheckInterval, CheckArena, "場地邊緣檢查");
+        }
+
+        /// <summary>
+        /// 旁觀（示範與重播）時地板收起來，本人會掉下去，之後整場都看不到場地〔2026-12-30 遊戲錄影：王者隕石〕。
+        /// 掉下去就放回最近的平台。自己練習時摔下去是失誤，照常判定，不放回。
+        /// </summary>
+        private void CatchFallenSpectator()
+        {
+            var me = IsSpectating ? Scene.LocalPlayer : null;
+            if (me == null || !me.IsActive || me.Pos3D.Z > -FallenDepth)
+                return;
+            var from = me.Pos;
+            var spots = Enumerable.Range(-20, 41).SelectMany(x => Enumerable.Range(-20, 41).Select(y => ArenaCenter + new Vector2(x, y)))
+                .Where(spot => InArena(spot, 2)).OrderBy(spot => Vector2.DistanceSquared(spot, from)).ToArray();
+            if (spots.Length == 0)
+                return;
+            me.ActorSetPos(new Vector3(spots[0], 0), me.Heading);
+            _host.LogVerbose($"旁觀的角色掉出場地，放回 {spots[0]}。");
         }
 
         // ── 走位 ──
@@ -249,7 +274,63 @@ namespace Simulant.Content.HeavyweightShared
         {
             // 不連帶設定攻擊目標，否則開場倒數期間隊友會提早開打。
             Boss.SetPartyEnmity(false, 100, 85, 20, 20, 25, 25, 25, 25);
-            Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+            if (Root.FromPull)
+                PlaceBoss(PullPosition.Value, 0);
+            else
+                FaceTank();
+        }
+
+        // ── 跟著第一仇恨 ──
+        /// <summary>
+        /// 首領釘在原地、只轉向不走路的時段（開怪後的秒數）。其他時候沒有讀條就會追第一仇恨：
+        /// 離開目標圈 2.5 公尺以上才走，和原版的規則相同〔FF Logs：各層三場以上，普攻與移動的位置〕。
+        /// </summary>
+        protected virtual (double From, double To)[] RootedWindows => Array.Empty<(double, double)>();
+
+        /// <summary>現在沒有讀條時首領該怎麼跟。</summary>
+        protected EnmityFollowMode FollowMode
+            // 跳回場中常和釘住的起點同一刻，留 0.05 秒避免浮點誤差。
+            => RootedWindows.Any(window => BattleNow + 0.05 >= window.From && BattleNow + 0.05 < window.To) ? EnmityFollowMode.FacingOnly : EnmityFollowMode.MoveAndFace;
+
+        /// <summary>機制結束，首領恢復跟著第一仇恨。</summary>
+        protected void FaceTank(SimActor boss = null)
+        {
+            boss = boss ?? Boss;
+            if (!Finished && boss.Entity.Hp != 0)
+                boss.FollowTopEnmity = FollowMode;
+        }
+
+        /// <summary>開怪前首領站的地方，由 MT 往場中拉〔FF Logs〕。首領不會走動的關卡傳回 null。</summary>
+        protected virtual Vector2? PullPosition => null;
+        /// <summary>開怪時首領直接生成的位置；不是從開怪開始時為 null。生成後才搬會看到首領瞬移。</summary>
+        protected Vector2? PullStart => FromPull ? PullPosition : null;
+        /// <summary>這一輪是從開怪開始的。重播從中間接續時不是。</summary>
+        protected internal bool FromPull => PullPosition != null && CombatStart <= 0 && (!IsReplaySeek || ReplaySeekCut(Segment) <= 0);
+
+        // 開怪前全隊在首領南邊。〔FF Logs〕MT 離首領 17 到 24 公尺，其他人的位置是〔自訂〕。
+        private static readonly Vector2[] PullSpots =
+        {
+            new Vector2(100, 108), new Vector2(102.5f, 109.5f), new Vector2(97, 113), new Vector2(103, 113),
+            new Vector2(97.5f, 110), new Vector2(105, 111), new Vector2(94.5f, 112), new Vector2(107, 113.5f)
+        };
+
+        private void ScheduleFollow()
+        {
+            if (FromPull)
+            {
+                ScheduleAtOrNow(0, () => FaceTank(), "開怪，首領追向 MT");
+                // 首領往南走到場中，MT 再穿過去站到北邊〔FF Logs：約 4 秒完成〕。
+                // 準備期間就要叫大家留在原地，否則坦克與近戰會先跑去貼首領，首領拉不到場中〔2026-12-30 離線日誌：第三層停在 (99, 93)〕。
+                ScheduleAtOrNow(-600, () => MoveAll(slot => Spot(PullSpots[slot], 0.6f), (Now, Now + 0.4), 1.4), "開怪前留在首領南邊");
+                ScheduleAtOrNow(1.4, () => MoveAll(InitialPartyPosition, (3.2, 4.4), 5, urgent: true), "MT 把首領拉到場中");
+            }
+            foreach (var edge in RootedWindows.SelectMany(window => new[] { window.From, window.To }))
+                if (edge > BattleNow && edge < 1e6)
+                    ScheduleAtOrNow(edge - CombatStart + 0.01, () =>
+                    {
+                        if (Boss.FollowTopEnmity != EnmityFollowMode.Disabled)
+                            FaceTank();
+                    }, "首領開始或停止追第一仇恨");
         }
 
         /// <summary>還活著的隊員，照仇恨高低排列。有兩隻首領時用 <paramref name="boss"/> 指定是哪一隻。</summary>
@@ -270,6 +351,21 @@ namespace Simulant.Content.HeavyweightShared
             // 普攻走的是另一條出招路徑，不會觸發 ActionResolved。
             Root.OnActionResolved(boss, action, targets);
         }
+
+        /// <summary>
+        /// 重播從中間開始時，首領要站在紀錄裡的位置。首領會跟著坦克走，不一定在場中；
+        /// 差半公尺，從首領拉出來的線就可能被別人擋到〔離線重播：本體二運〕。
+        /// </summary>
+        private void PlaceBossesAsRecorded()
+        {
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            foreach (var boss in Bosses)
+                if (!Finished && boss != null && boss.IsActive && boss.Entity.IsTargetable && replay.RecordedPosition(boss, out var position, out var heading) && InArena(position, 0))
+                    Teleport(boss, position, heading);
+        }
+
+        /// <summary>場上的首領；有兩隻的由該層覆寫。</summary>
+        protected virtual IEnumerable<SimActor> Bosses => new[] { Boss };
 
         /// <summary>把首領固定在指定位置與面向，不再跟著仇恨轉向。</summary>
         protected void PlaceBoss(Vector2 position, double heading, SimActor boss = null)
@@ -330,7 +426,14 @@ namespace Simulant.Content.HeavyweightShared
                 // 途中已經改成跟著坦克走的，不要拉回來。
                 if (boss.FollowTopEnmity != EnmityFollowMode.Disabled)
                     return;
-                Teleport(boss, target, heading);
+                // 已經滑到就只轉向：瞬移剛好落在衝刺動作拿起武器的時刻（第 0.53 秒〔遊戲資料〕），避免打斷動作〔推論〕。
+                if (Vector2.Distance(boss.Pos, target) < 0.3f)
+                {
+                    boss.StopMoving();
+                    boss.ActorMove(new Vector3(target, 0), (float)heading);
+                }
+                else
+                    Teleport(boss, target, heading);
                 boss.FollowTopEnmity = follow;
             }, "首領到位");
         }

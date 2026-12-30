@@ -25,8 +25,10 @@ namespace Simulant.Content.M10S.Presets
         public override WaymarkLayout Waymarks => Scene.Waymarks;
         public override DateTime LastUpdated => new DateTime(2026, 12, 27);
         protected override Vector2 ArenaCenter => Scene.Center;
+        protected override Vector2? PullPosition => new Vector2(100, 90);
+        protected override IEnumerable<SimActor> Bosses => new[] { Red, Blue };
         protected override uint BossNameId => Scene.RedNameId;
-        protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnRed(ready);
+        protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnRed(ready, PullStart);
         // 方形場地，走出邊緣會摔落是〔推論〕（攻略與紀錄都沒有人走出去）。
         protected override bool InArena(Vector2 position, float margin) => Top._roundArena
             ? Vector2.Distance(position, Scene.Center) <= 20 - margin : Scene.Contains(position, margin);

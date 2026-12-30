@@ -41,11 +41,10 @@ namespace Simulant.Content.M12S.Presets
             var second = LordData.SecondClones(Rolled.FireEast, Rolled.FireSouth);
             double Facing(int kind, Vector2 position) => kind < 2 ? HeadingOf(position, LordData.Center) : Vertical;
 
-            timeline.At(0.6, Gather, "開場站位");
             timeline.At(T(LordSchedule.CloneCast) - 2.3, () =>
             {
                 if (!Finished)
-                    Jump(Boss, 46297, LordData.Center, Boss.Heading, EnmityFollowMode.FacingOnly);
+                    Jump(Boss, 46297, LordData.Center, Boss.Heading, FollowMode);
             }, "首領回場中");
             timeline.At(T(LordSchedule.CloneCast), () => BossCast(46296), "自我複製讀條");
             timeline.At(T(LordSchedule.ClonesAppear), () =>
@@ -57,7 +56,7 @@ namespace Simulant.Content.M12S.Presets
                 (T(LordSchedule.FirstCast) - 4, T(LordSchedule.FirstCast) + 1), T(LordSchedule.FirstDark) + 0.1, urgent: true), "第一次站位");
             AddWave(timeline, "一運第一次", LordSchedule.FirstCast, LordSchedule.FirstFire, LordSchedule.FirstScourge, LordSchedule.FirstDark,
                 new[] { (0, first[0]) }, new[] { (1, first[1]) }, new[] { (2, first[2]), (3, first[3]) }, shared: true);
-            AddKick(timeline, T(LordSchedule.FirstKick), T(LordSchedule.FirstKickHit), T(LordSchedule.FirstDark) + 0.2, () => LordData.Center);
+            AddKick(timeline, T(LordSchedule.FirstKick), T(LordSchedule.FirstKickHit), T(LordSchedule.FirstDark) + 0.2, () => Boss.Pos);
             timeline.At(T(LordSchedule.FirstKickHit) + 0.5, Gather, "回到場中");
 
             timeline.At(T(LordSchedule.SplitCasters), () => SplitClones(first, second, 0, 4, Facing), "火暗分身分裂");

@@ -51,8 +51,8 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(457.3), () => GatherBosses(T(457.3), T(460.5)), "合拉兩隻");
             timeline.At(T(460.7), () =>
             {
-                Jump(Red, 46456, new Vector2(105, 100), 0);
-                Jump(Blue, 46457, new Vector2(95, 100), 0);
+                Jump(Red, 46456, new Vector2(105, 100), 0, EnmityFollowMode.MoveAndFace);
+                Jump(Blue, 46457, new Vector2(95, 100), 0, EnmityFollowMode.MoveAndFace);
                 MoveAll(slot => Spot(new Vector2(slot % 2 == 0 ? 109 : 91, 97 + slot / 2 * 2), 0.5f), (T(462.5), T(464.5)), T(M10SSchedule.XtremeSnakingHit) + 0.6);
             }, "兩組各站一邊");
             timeline.At(T(M10SSchedule.BrotherlyLove[4]), BrotherlyLove, "兄弟同心");
@@ -169,6 +169,9 @@ namespace Simulant.Content.M10S.Presets
             }, "依場地八方散開");
             AddSpin(timeline, 3, () => AliveSlots.ToArray(), again =>
                 MoveAll(slot => Spot(WaveData.Clock(Scene.Center, Math.PI, slot, 17, again ? -WaveData.SpinStep : 0), 0.15f), (spin + 0.8, spin + 1.5), spin + 2.62, urgent: true));
+            // 兩隻放完招就各自跟著坦克走〔FF Logs：四場〕。
+            timeline.At(T(538.3), () => FaceTank(Red), "火紅恢復跟著坦克");
+            timeline.At(spin + 2.7, () => FaceTank(Blue), "深藍恢復跟著坦克");
             AddInfernoOn(timeline, T(542), inferno, () => AliveSlots.ToArray(), _puddles);
             timeline.At(spin + 2.7, () => MoveAll(_ => Spot(Scene.Center, 1.2f), (spin + 4.5, spin + 6.5), T(552.1), urgent: true), "放完火進中間");
             AddSteam(timeline, T(549), () => _puddles.ToArray());
@@ -214,8 +217,8 @@ namespace Simulant.Content.M10S.Presets
 
             timeline.At(T(585.9), () =>
             {
-                Jump(Red, 46456, new Vector2(102.5f, 100), Math.PI);
-                Jump(Blue, 46457, new Vector2(97.5f, 100), Math.PI);
+                Jump(Red, 46456, new Vector2(102.5f, 100), Math.PI, EnmityFollowMode.MoveAndFace);
+                Jump(Blue, 46457, new Vector2(97.5f, 100), Math.PI, EnmityFollowMode.MoveAndFace);
             }, "兩隻跳回場中");
             timeline.At(T(587.4), () =>
             {

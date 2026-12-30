@@ -1,5 +1,6 @@
 using Simulant.Content.M9S.Data;
 using Simulant.Simulation.Timeline;
+using System;
 
 namespace Simulant.Content.M9S.Presets
 {
@@ -34,6 +35,9 @@ namespace Simulant.Content.M9S.Presets
             foreach (var (at, row, commentator) in M9SSchedule.Dialogue)
                 if (at >= M9SSchedule.StartOf(Section) && at < M9SSchedule.EndOf(Section))
                     timeline.At(T(at), () => Say(row, commentator), "臺詞");
+            foreach (var at in M9SSchedule.Recenter)
+                if (at >= M9SSchedule.StartOf(Section) && at < M9SSchedule.EndOf(Section))
+                    timeline.At(T(at), () => Jump(Boss, 45874, Center, Math.PI, FollowMode), "首領跳回場中");
             // 重播從這一段接續時，前面被打到多少次沒有重演，所以把開始時的層數寫進重播檔。
             timeline.At(0, () => AddSatiety(ReplayableSetting("Satiety", Satiety) - Satiety), "記錄滿足層數");
             Build(timeline);

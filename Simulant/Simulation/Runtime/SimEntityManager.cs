@@ -36,6 +36,11 @@ namespace Simulant.Simulation.Runtime
         /// 預設關閉（原作者的行為）；目前只有絕 光暗未來殲滅戰的 Scene 打開。見 CastPoseHold。
         /// </summary>
         internal bool HoldCastPoseUntilEffect { get; set; }
+        /// <summary>
+        /// 繁中服分支：有追加讀條的招式，出招後的動作常比讀條條長（例如霸王拿出武器的動作長 6 秒，武器在第 3.5 秒才到手上〔遊戲資料〕）。
+        /// 開啟後讀條條走完不再清除動作，讓它播到完或接下一招；讀條條由客戶端自己收掉。預設關閉（原作者的行為），只有登天鬥打開。
+        /// </summary>
+        internal bool KeepEffectAfterExtraCast { get; set; }
         internal bool InCombat => _behaviors.InCombat;
         internal Action StartAfterCountdown { get; set; }
         private bool _isClearing;

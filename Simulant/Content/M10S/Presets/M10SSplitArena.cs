@@ -83,6 +83,8 @@ namespace Simulant.Content.M10S.Presets
             }, "浪頂熾火把場地切成兩半");
             timeline.At(hit + 0.05, () => Slide(Red, Scene.Center, 0.6, 0), "火紅衝到中央");
             timeline.At(T(419.9), () => Gesture(Red, 46460), "火紅收起滑板");
+            // 之後釘在場中，只轉向：一仇離 20 公尺以上也不追，火帶消失才會走〔FF Logs：四場〕。
+            timeline.At(T(418.2), () => Red.FollowTopEnmity = EnmityFollowMode.FacingOnly, "火紅在場中面向坦克");
         }
 
         private void AddCorners(SimTimeline timeline)
@@ -158,7 +160,7 @@ namespace Simulant.Content.M10S.Presets
             // 西半場往東推時靠場邊站，東半場相反。
             Vector2 Stand(int slot) => Half(slot, GraveData.WaveStart(lane, pushEast: (wave == WaveDirection.East) != East(slot)));
             double pairs = T(M10SSchedule.FreakyPyrotationHit), hit = T(M10SSchedule.WaveHit[2]), splash = T(M10SSchedule.SplashOrSlab[3]);
-            AddWave(timeline, 2, 3, stand: Stand, returnTo: new Vector2(100, 92.5f));
+            AddWave(timeline, 2, 3, stand: Stand);
             timeline.At(pairs + 0.15, () => MoveAll(slot => Spot(Half(slot, GraveData.AfterWave), 0.3f), (pairs + 1.2, pairs + 3.3), T(442.5), urgent: true), "離開火圈");
             timeline.At(T(442.6), () => MoveAll(slot => Spot(Stand(slot), 0.15f), (T(444), hit - 1.1), hit + 0.05), "乘浪站位");
             AddSteam(timeline, T(448.4), () => _puddles.Concat(new[] { Scene.Center, new Vector2(100, 100 + lane) }).ToArray());

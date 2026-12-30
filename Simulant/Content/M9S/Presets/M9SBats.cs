@@ -232,11 +232,9 @@ namespace Simulant.Content.M9S.Presets
         {
             AddBats(timeline);
             // 外圈蝙蝠爆炸和半月斬起讀是同一刻。
-            AddHalfMoon(timeline, T(M9SSchedule.HalfMoon5), Center, Math.PI, _leftFirst, null);
-            timeline.At(T(M9SSchedule.HalfMoon5) + 9, () => Boss.FollowTopEnmity = EnmityFollowMode.FacingOnly, "首領恢復轉向");
+            AddHalfMoon(timeline, T(M9SSchedule.HalfMoon5), null, _leftFirst, null);
             AddBrutalRain(timeline, T(M9SSchedule.Rain2), T(M9SSchedule.Rain2Hit), new Vector2(100, 105));
             AddThirst(timeline, T(M9SSchedule.Thirst), T(M9SSchedule.ThirstHit));
-            timeline.At(T(M9SSchedule.BossToCenter2), () => PlaceBoss(Center, Math.PI), "首領回中央");
         }
     }
 }
