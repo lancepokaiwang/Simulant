@@ -41,7 +41,8 @@ namespace Simulant.Content.HeavyweightShared
         /// 從輪到的編號起找空位，不覆蓋職業技能或仍在消退的物件。
         /// </summary>
         protected EventObject SpawnGroundObject(uint objectId, Vector2 position, double heading = 0)
-            => Scene.SpawnEObj(new EventObjectSpawnSpec
+        {
+            var item = Scene.SpawnEObj(new EventObjectSpawnSpec
             {
                 Index = (byte)(Root._nextFireObject++ % 40),
                 PreferFreeSlot = true,
@@ -50,6 +51,9 @@ namespace Simulant.Content.HeavyweightShared
                 Pos = new Vector3(position, 0),
                 Heading = (float)heading
             });
+            Root._groundObjects.Add(item);
+            return item;
+        }
 
         /// <summary>
         /// 在地上留下火。畫面立刻出現，<paramref name="delay"/> 秒後踩到才算；實戰是出現多久後開始有傷害沒有資料，

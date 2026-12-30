@@ -55,6 +55,7 @@ namespace Simulant.Content.M11S.Presets
                         return;
                     _host.LogSim("霸王在狂暴讀條中被擊倒。");
                     DefeatBoss();
+                    Victory();
                 }, "擊倒首領");
             else
                 timeline.At(T(M11SSchedule.EnrageHit), () =>

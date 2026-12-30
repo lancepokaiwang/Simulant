@@ -37,10 +37,13 @@ namespace Simulant.Content.M12S.Presets
             new ComboBoxOption<DoorEnding>(nameof(Ending), "狂暴怎麼結束（沒有勾依輸出扣血時）", DoorEnding.Kill, new Map<DoorEnding>
             {
                 [DoorEnding.Kill] = "狂暴讀條中擊倒首領", [DoorEnding.Wipe] = "狂暴讀完，全滅"
-            })
+            }),
+            TransitionOption(nameof(Transition), false)
         };
 
         [SimOption] public DoorEnding Ending { get; set; }
+        [SimOption(IsOptional = true)] public bool Transition { get; set; }
+        protected override bool PlaysTransition => Transition;
 
         protected override void Build(SimTimeline timeline)
         {
@@ -51,13 +54,7 @@ namespace Simulant.Content.M12S.Presets
                 AddRound(timeline, round);
             timeline.At(T(DoorSchedule.Enrage), () => BossCast(46392), "狂暴讀條");
             if (!DamageActive && Ending == DoorEnding.Kill)
-                timeline.At(T(DoorSchedule.Killed), () =>
-                {
-                    if (Finished)
-                        return;
-                    _host.LogSim("門神在狂暴讀條中被擊倒。實戰會接著轉場到本體。");
-                    DefeatBoss();
-                }, "擊倒首領");
+                timeline.At(T(DoorSchedule.Killed), DefeatBoss, "擊倒首領");
             else
                 timeline.At(T(DoorSchedule.EnrageHit), () =>
                 {

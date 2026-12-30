@@ -261,7 +261,11 @@ namespace Simulant.Content.HeavyweightShared
                     // 重播時血量照紀錄，倒下的時間才會和當時相同。
                     foreach (var fight in fights)
                         if (fight.Actor.IsActive && replay.RecordedHpFraction(fight.Actor, out var fraction))
-                            fight.Target.Hp = fraction * fight.Target.MaxHp;
+                        {
+                            // 門神倒下時血量留 1（要播最後一招，不播倒地），紀錄裡不會有 0；棺材機在能被打倒之前也停在 1，那時還不算倒下。
+                            var hp = fraction * fight.Target.MaxHp;
+                            fight.Target.Hp = hp < 1.5 && now >= fight.Target.FloorUntil ? 0 : hp;
+                        }
                 }
                 else if (now > _drained)
                 {
@@ -624,7 +628,7 @@ namespace Simulant.Content.HeavyweightShared
             _shieldBars[actor.Id] = percent;
         });
 
-        private static HashSet<(ushort Status, uint Source)> ReadStatuses(SimActor actor)
+        protected static HashSet<(ushort Status, uint Source)> ReadStatuses(SimActor actor)
         {
             var result = new HashSet<(ushort, uint)>();
             if (actor == null || !actor.IsActive)

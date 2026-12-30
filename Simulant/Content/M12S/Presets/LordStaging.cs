@@ -18,7 +18,7 @@ namespace Simulant.Content.M12S.Presets
     public enum LordStrategy { NorthUp, EastUp }
 
     /// <summary>繁中服分支：本體二運。偽人連線、六條技能線，之後偽人依序重播。</summary>
-    [PhaseSelectionOrder(12)]
+    [PhaseSelectionOrder(13)]
     internal sealed class LordStaging : LordPreset
     {
         internal override LordSection Section => LordSection.Staging;

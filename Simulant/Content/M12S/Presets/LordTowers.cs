@@ -16,7 +16,7 @@ using System.Numerics;
 namespace Simulant.Content.M12S.Presets
 {
     /// <summary>繁中服分支：本體四運後半。踩塔、遠近扇、被裂縫吸走的分身與偽人重播。</summary>
-    [PhaseSelectionOrder(15)]
+    [PhaseSelectionOrder(16)]
     internal sealed class LordTowers : LordPreset
     {
         internal override LordSection Section => LordSection.Towers;

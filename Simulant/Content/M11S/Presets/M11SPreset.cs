@@ -99,7 +99,7 @@ namespace Simulant.Content.M11S.Presets
         {
             _host.LogSim("霸王被擊倒。");
             DefeatBoss();
-            Complete();
+            Victory();
         }
 
         protected void DefeatBoss()

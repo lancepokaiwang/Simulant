@@ -3,6 +3,7 @@ using Simulant.Content.M11S.Data;
 using Simulant.Content.M12S.Data;
 using Simulant.Content.M9S.Data;
 using System.Linq;
+using System.Numerics;
 using Xunit;
 
 namespace Simulant.Tests
@@ -95,6 +96,37 @@ namespace Simulant.Tests
             Assert.Equal(new[] { 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37 }, LordSchedule.Dialogue.Select(line => (int)line.Row).OrderBy(row => row));
             Assert.All(DoorSchedule.Dialogue, line => Assert.InRange(line.At, 0, DoorSchedule.Killed));
             Assert.All(LordSchedule.Dialogue, line => Assert.InRange(line.At, 0, LordSchedule.Killed));
+        }
+
+        [Fact]
+        public void Transition_covers_every_line_the_fights_leave_out()
+        {
+            Assert.Equal(new[] { 16, 17, 18, 19, 20 }, DoorTransition.Dialogue.Select(line => (int)line.Row));
+            Assert.Empty(DoorTransition.Dialogue.Select(line => line.Row).Intersect(DoorSchedule.Dialogue.Concat(LordSchedule.Dialogue).Select(line => line.Row)));
+            // 最長的一句 7.1 秒，下一句開始前都說得完，最後一句在開打前說完。
+            Assert.All(DoorTransition.Dialogue.Zip(DoorTransition.Dialogue.Skip(1), (a, b) => b.At - a.At), gap => Assert.True(gap > 7.2));
+            Assert.True(DoorTransition.Dialogue.Last().At + 6 < DoorTransition.Start);
+            Assert.True(DoorTransition.Dialogue.First().At + 3 < DoorTransition.ShortSeconds);
+        }
+
+        [Fact]
+        public void Transition_steps_happen_in_order()
+        {
+            Assert.True(DoorTransition.HeartAppears < DoorTransition.BossGone);
+            Assert.True(DoorTransition.HeartAppears < DoorTransition.Heartbeats.First());
+            // 一次心跳 1 秒，下一次開始前要播完；最後一次在鏡頭切走前播完。
+            Assert.All(DoorTransition.Heartbeats.Zip(DoorTransition.Heartbeats.Skip(1), (a, b) => b - a), gap => Assert.InRange(gap, 1, 4));
+            Assert.True(DoorTransition.Heartbeats.Last() + 1 < DoorTransition.Birth);
+            // 先跪倒再被拖走；從場地最遠的角落也趕得上：場邊判定時已經到了，而且那裡不在場邊的範圍內。
+            var farthest = new[] { 80f, 120f }.SelectMany(x => new[] { 85f, 115f }.Select(y => Vector2.Distance(new Vector2(x, y), DoorTransition.PullSpot))).Max();
+            Assert.True(DoorTransition.Pull < DoorTransition.Knockdown && DoorTransition.Knockdown < DoorTransition.PullMoves);
+            Assert.True(DoorTransition.PullMoves + farthest / DoorTransition.PullSpeed < DoorTransition.RimCast + DoorTransition.RimCastSeconds);
+            Assert.True(Vector2.Distance(DoorTransition.PullSpot, DoorData.Center) < DoorTransition.RimInner);
+            // 地板在鏡頭切走之後才換；背景換好、鏡頭演完才起身、才能選中本體。
+            Assert.True(DoorTransition.Birth < DoorTransition.Floor && DoorTransition.Floor < DoorTransition.Backdrop);
+            Assert.InRange(DoorTransition.Backdrop - DoorTransition.Birth, 0, DoorTransition.LordSeconds);
+            Assert.True(DoorTransition.Birth + DoorTransition.LordSeconds < DoorTransition.Knockdown + DoorTransition.KnockdownSeconds);
+            Assert.True(DoorTransition.Knockdown + DoorTransition.KnockdownSeconds < DoorTransition.Targetable && DoorTransition.Targetable < DoorTransition.Start);
         }
 
         [Theory]

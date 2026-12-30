@@ -235,6 +235,7 @@ namespace Simulant.Content.M10S.Presets
                         boss.SetTargetable(false);
                         boss.TakeDamage(uint.MaxValue);
                     }
+                    Victory();
                 }, "擊倒首領");
             else
                 timeline.At(T(596.6) + (DamageActive ? 3.8 : 0), () =>

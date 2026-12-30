@@ -42,7 +42,7 @@ namespace Simulant.Content.M9S.Presets
             Boss.StopCasting();
             Boss.SetTargetable(false);
             Boss.TakeDamage(uint.MaxValue);
-            Complete();
+            Victory();
         }
 
         /// <summary>首領讀條。首領倒下後、清場前的幾秒不再出招。</summary>

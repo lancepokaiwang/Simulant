@@ -209,15 +209,15 @@ namespace Simulant.Content.HeavyweightShared
             StartCombat(seekCut);
             var timeline = BuildExercise();
             EnterCombatUnlessCountingDown();
-            PlayFromOrigin(FilterForReplaySeek(timeline, seekCut));
+            // 首領提早倒下時，剩下的節點不再執行；倒下後的演出可能長達一分多鐘。
+            PlayFromOrigin(FilterForReplaySeek(SegmentGate.Guard(timeline, () => !_concluded), seekCut));
         }
 
         protected new void Complete()
         {
-            if (Embedded)
+            if (Embedded || _finished)
                 return;
-            if (!_finished)
-                ReportDamage();
+            ReportDamage();
             _finished = true;
             base.Complete();
         }
@@ -239,7 +239,14 @@ namespace Simulant.Content.HeavyweightShared
         private void CheckArena()
         {
             if (_finished)
+            {
+                // 首領倒下後的過場也會換地板，旁觀的人掉下去一樣要放回來。
+                if (!Concluding)
+                    return;
+                CatchFallenSpectator();
+                Scheduler.ScheduleAfter(ArenaCheckInterval, CheckArena, "場地邊緣檢查");
                 return;
+            }
             foreach (var slot in AliveSlots.Where(slot => !Airborne(slot) && !InArena(Scene.Party[slot].JudgementPosition, 0)).ToArray())
             {
                 if (Falls(Scene.Party[slot].JudgementPosition))

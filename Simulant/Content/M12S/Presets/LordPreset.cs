@@ -70,13 +70,15 @@ namespace Simulant.Content.M12S.Presets
             SetBgm(LordBgm);
             ChangeSky(LordWeather, 0);
             // 天空會隨艾歐澤亞時間變色，〔實戰影片〕全程是同一個樣子，所以固定在正午〔推論〕。
-            FreezeTime(12 * 3600);
+            FreezeTime(StageTime);
         }
 
         // 門神是 20241（BGM_EX5_Raid_27）；20242（Raid_28）是同一組曲子裡唯一沒有指定給副本的一首，用在本體是〔推論〕。
-        private const ushort LordBgm = 20242;
+        internal const ushort LordBgm = 20242;
         // 天氣編號取自這張地圖的環境檔案〔遊戲資料〕，和〔實戰影片〕的天空顏色相符：門神是 2。
-        private const byte LordWeather = 105, GreenWeather = 106, BlueWeather = 107;
+        internal const byte LordWeather = 105;
+        private const byte GreenWeather = 106, BlueWeather = 107;
+        internal const long StageTime = 12 * 3600;
 
         /// <summary>四運的綠色世界：看得到偽人與八個分身。</summary>
         protected void EnterDream() => EnterDream(false);

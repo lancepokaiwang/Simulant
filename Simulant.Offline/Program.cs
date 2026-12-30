@@ -203,6 +203,16 @@ namespace Simulant.Offline
                 if (playback != null)
                     session.SetReplayRate(1);
                 Now();
+                // KILLAT=秒數：在那一刻把首領打倒，檢查提早擊倒時場上有沒有收乾淨；之後每 2 秒記一次隊員的位置。
+                if (playback == null && double.TryParse(Environment.GetEnvironmentVariable("KILLAT"), out var killAt))
+                {
+                    var defeated = type.GetMethod("BossDefeated", BindingFlags.Instance | BindingFlags.NonPublic);
+                    // 執行的是另外建立的一份，不是上面那個預設物件。
+                    var run = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                    scheduler.Schedule(killAt, () => defeated.Invoke(run, null), "離線檢查：提早擊倒");
+                    for (var after = 0; after < 50; after++)
+                        scheduler.Schedule(killAt + after * 2, () => { lock (Gate) _log.WriteLine($"{Now(),8:F2} [位置] " + FakeGame.PartyPositions()); }, "離線檢查：記位置");
+                }
                 double last = -1, nextTrack = 0;
                 var moved = watch.Elapsed.TotalSeconds;
                 var stuck = false;

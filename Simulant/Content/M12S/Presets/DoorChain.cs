@@ -120,9 +120,12 @@ namespace Simulant.Content.M12S.Presets
             RoleOption<Role8>(nameof(PlayerSlot)),
             DamageOption(),
             IncomingOption(),
-            StartOption(nameof(StartFrom), DoorSection.Late, DoorSection.Slaughter)
+            StartOption(nameof(StartFrom), DoorSection.Late, DoorSection.Slaughter),
+            TransitionOption(nameof(Transition), true)
         };
         [SimOption] public DoorSection StartFrom { get; set; } = DoorSection.Late;
+        [SimOption(IsOptional = true)] public bool Transition { get; set; } = true;
+        protected override bool PlaysTransition => Transition;
         internal override DoorSection Section => StartFrom < DoorSection.Late ? DoorSection.Late : StartFrom;
         protected override DoorSection Last => DoorSection.Slaughter;
     }
@@ -132,15 +135,18 @@ namespace Simulant.Content.M12S.Presets
     internal sealed class DoorFullRun : DoorChain
     {
         public override string Name => "門神 10 整場完整（開怪到狂暴）";
-        public override string Description => "整場門神，依實戰時間連續執行全部段落，約 7 分 23 秒。不含轉場與本體。" + ChainNote + "\n\n" + SourceNote;
+        public override string Description => "整場門神，依實戰時間連續執行全部段落，約 7 分 17 秒；擊倒後接著播轉場到本體的過場（可以關掉）。不含本體的戰鬥。" + ChainNote + "\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)),
             DamageOption(),
             IncomingOption(),
             StartOption(nameof(StartFrom), DoorSection.Opening, DoorSection.Slaughter),
-            new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0, "開場前的倒數秒數，0 為不倒數。只有從開怪開始時有效。")
+            new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0, "開場前的倒數秒數，0 為不倒數。只有從開怪開始時有效。"),
+            TransitionOption(nameof(Transition), true)
         };
+        [SimOption(IsOptional = true)] public bool Transition { get; set; } = true;
+        protected override bool PlaysTransition => Transition;
         [SimOption] public DoorSection StartFrom { get; set; }
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
         internal override DoorSection Section => StartFrom;

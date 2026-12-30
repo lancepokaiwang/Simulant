@@ -79,6 +79,7 @@ namespace Simulant.Content.M9S.Presets
                     _host.LogSim("首領在狂暴讀條中被擊倒。");
                     Boss.SetTargetable(false);
                     Boss.TakeDamage(uint.MaxValue);
+                    Victory();
                 }, "擊倒首領");
             else
                 timeline.At(T(M9SSchedule.EnrageHit), () =>

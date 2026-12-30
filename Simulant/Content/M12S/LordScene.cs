@@ -11,7 +11,7 @@ namespace Simulant.Content.M12S
     /// <summary>繁中服分支：第四層本體（林德布魯姆，圓形場地）的場景。編號來自〔BossMod〕、〔FF Logs〕與國際服客戶端資料。</summary>
     public sealed class LordScene : Scene
     {
-        internal const uint BossNameId = 14379;
+        internal const uint BossNameId = 14379, BossHp = 131936161;
 
         // 位置照〔攻略〕MMW 的 4A1 式：1 東北、2 東南、3 西南、4 西北，和繁中服標準八方相同。
         public static readonly WaymarkLayout Waymarks = WaymarkLayout.Center(100, 100, 0)
@@ -42,7 +42,7 @@ namespace Simulant.Content.M12S
         private static readonly Vector2 Parked = new Vector2(100, -200);
 
         internal void SpawnBoss(Action<SimActor> ready, Vector2? pull)
-            => Spawn(19202, BossNameId, 131936161, true, pull ?? Center, pull == null ? (float)Math.PI : 0, ready);
+            => Spawn(19202, BossNameId, BossHp, true, pull ?? Center, pull == null ? (float)Math.PI : 0, ready);
 
         /// <summary>裂縫每次打開都換新的，直接生在要出現的位置。</summary>
         internal void RenewTear(Vector2 position, Action<SimActor> ready)

@@ -16,7 +16,7 @@ using System.Numerics;
 namespace Simulant.Content.M12S.Presets
 {
     /// <summary>繁中服分支：本體四運前半。偽人、存刀、接線、隕石、光點與四拍攤圈。</summary>
-    [PhaseSelectionOrder(14)]
+    [PhaseSelectionOrder(15)]
     internal sealed class LordMemory : LordPreset
     {
         internal override LordSection Section => LordSection.Memory;

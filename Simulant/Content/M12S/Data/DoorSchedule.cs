@@ -84,7 +84,7 @@ namespace Simulant.Content.M12S.Data
 
         /// <summary>
         /// 臺詞全部是解說員說的。內容取自〔遊戲資料〕，時間是拿遊戲內的語音檔和〔實戰影片〕的聲音比對出來的。
-        /// 第 3、5、15 句在影片裡沒有出現，所以不播；第 16 句在門神倒下時說。
+        /// 第 3、5、15 句在影片裡沒有出現，所以不播；第 16 句以後在門神倒下後的過場裡說（DoorTransition）。
         /// </summary>
         internal static readonly (double At, uint Row)[] Dialogue =
         {

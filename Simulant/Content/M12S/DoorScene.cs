@@ -49,6 +49,21 @@ namespace Simulant.Content.M12S
             });
         }
 
+        // ── 轉場的演員，門神倒下後才生成 ──
+        private void SpawnPerformer(uint baseId, uint nameId, uint hp, Vector2 position, Action<SimActor> ready)
+            => Spawn(baseId, nameId, hp, false, Parked, 0, actor =>
+            {
+                actor.Conceal();
+                actor.ActorSetPos(new Vector3(position, 0), 0);
+                ready(actor);
+            });
+
+        /// <summary>和蛇頭同一個模型：懸空的心臟，以及包住它的肉塊。</summary>
+        internal void SpawnHeart(Vector2 position, Action<SimActor> ready) => SpawnPerformer(19196, BossNameId, 10000, position, ready);
+        /// <summary>肉塊長成人形，和本體分身分裂時同一個模型。</summary>
+        internal void SpawnShape(Vector2 position, Action<SimActor> ready) => SpawnPerformer(19241, 0, 10000, position, ready);
+        internal void SpawnLord(Vector2 position, Action<SimActor> ready) => SpawnPerformer(19202, LordScene.BossNameId, LordScene.BossHp, position, ready);
+
         internal void SpawnAdditional(Action ready)
         {
             void Add(SimActor[] list, uint baseId, uint nameId, int first, int count)

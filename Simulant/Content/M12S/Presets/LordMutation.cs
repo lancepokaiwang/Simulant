@@ -16,7 +16,7 @@ using System.Numerics;
 namespace Simulant.Content.M12S.Presets
 {
     /// <summary>繁中服分支：本體三運。α、β 細胞、八顆魔力球與兩個黑洞。</summary>
-    [PhaseSelectionOrder(13)]
+    [PhaseSelectionOrder(14)]
     internal sealed class LordMutation : LordPreset
     {
         internal override LordSection Section => LordSection.Mutation;

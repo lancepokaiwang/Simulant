@@ -40,7 +40,7 @@ namespace Simulant.Content.M12S.Presets
         protected DoorArena Arena => Top._arena;
 
         // 走出邊緣或踩進洞會摔落是〔推論〕（攻略與紀錄都沒有）。
-        protected override bool InArena(Vector2 position, float margin) => DoorData.Contains(Arena, position, margin);
+        protected override bool InArena(Vector2 position, float margin) => Top._lordFloor ? LordData.Contains(LordArena.Circle, position, margin) : DoorData.Contains(Arena, position, margin);
 
         /// <summary>地圖效果 0 的狀態取自〔BossMod〕與場地檔案的動畫名稱。</summary>
         protected void ChangeArena(DoorArena arena)
@@ -70,7 +70,16 @@ namespace Simulant.Content.M12S.Presets
                 return;
             MarkArenaChanged();
             Scene.PlayMapEffect((uint)index, play, save);
+            // 蛇圈的牆：記下還立著的，門神提早倒下時要收掉。
+            if (index >= 0x02 && index <= 0x0A)
+            {
+                Top._walls.Remove(index);
+                if (save == 0x1)
+                    Top._walls.Add(index);
+            }
         }
+
+        private readonly HashSet<int> _walls = new HashSet<int>();
 
         // ── 依輸出扣血與首領傷害 ──
 
@@ -92,18 +101,7 @@ namespace Simulant.Content.M12S.Presets
 
         protected sealed override void BossDefeated()
         {
-            _host.LogSim("門神被擊倒。實戰會接著轉場到本體。");
             DefeatBoss();
-            Complete();
-        }
-
-        protected void DefeatBoss()
-        {
-            Boss.StopCasting();
-            Boss.StopMoving();
-            Boss.SetTargetable(false);
-            Say(16);
-            Boss.TakeDamage(uint.MaxValue);
         }
 
         // ── 段落 ──

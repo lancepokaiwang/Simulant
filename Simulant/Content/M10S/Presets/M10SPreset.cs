@@ -70,7 +70,7 @@ namespace Simulant.Content.M10S.Presets
             _host.LogSim("兩隻首領都被擊倒。");
             Defeat(Red);
             Defeat(Blue);
-            Complete();
+            Victory();
         }
 
         private void Defeat(SimActor boss)

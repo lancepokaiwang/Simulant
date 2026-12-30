@@ -43,6 +43,7 @@
 		<Compile Include="..\Simulant\Content\M12S\Data\DoorData.cs" Link="Linked\DoorData.cs" />
 		<Compile Include="..\Simulant\Content\M12S\Data\DoorBranches.cs" Link="Linked\DoorBranches.cs" />
 		<Compile Include="..\Simulant\Content\M12S\Data\DoorSchedule.cs" Link="Linked\DoorSchedule.cs" />
+		<Compile Include="..\Simulant\Content\M12S\Data\DoorTransition.cs" Link="Linked\DoorTransition.cs" />
 		<Compile Include="..\Simulant\Content\M12S\Data\LordSchedule.cs" Link="Linked\LordSchedule.cs" />
 		<Compile Include="..\Simulant\Content\M12S\Data\LordBranches.cs" Link="Linked\LordBranches.cs" />
 		<Compile Include="..\Simulant\Content\M12S\Data\LordData.cs" Link="Linked\LordData.cs" />

@@ -78,7 +78,7 @@ namespace Simulant.Content.M12S.Presets
     }
 
     /// <summary>繁中服分支：一運到三運連續執行。</summary>
-    [PhaseSelectionOrder(17)]
+    [PhaseSelectionOrder(18)]
     internal sealed class LordFrontHalf : LordChain
     {
         public override string Name => "本體 7 前半完整（一運到三運）";
@@ -100,7 +100,7 @@ namespace Simulant.Content.M12S.Presets
     }
 
     /// <summary>繁中服分支：四運連續執行。</summary>
-    [PhaseSelectionOrder(18)]
+    [PhaseSelectionOrder(19)]
     internal sealed class LordDream : LordChain
     {
         public override string Name => "本體 8 四運完整（境中奇夢）";
@@ -111,7 +111,7 @@ namespace Simulant.Content.M12S.Presets
     }
 
     /// <summary>繁中服分支：整場連續執行。</summary>
-    [PhaseSelectionOrder(19)]
+    [PhaseSelectionOrder(20)]
     internal sealed class LordFullRun : LordChain
     {
         public override string Name => "本體 9 整場完整（開怪到狂暴）";

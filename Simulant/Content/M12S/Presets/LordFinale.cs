@@ -16,7 +16,7 @@ using System.Numerics;
 namespace Simulant.Content.M12S.Presets
 {
     /// <summary>繁中服分支：本體終盤。第三次雙重飛踢、兩次境中奇獄與狂暴。</summary>
-    [PhaseSelectionOrder(16)]
+    [PhaseSelectionOrder(17)]
     internal sealed class LordFinale : LordPreset
     {
         internal override LordSection Section => LordSection.Finale;

@@ -16,7 +16,7 @@ using System.Numerics;
 namespace Simulant.Content.M12S.Presets
 {
     /// <summary>繁中服分支：本體一運。兩次火、暗、扇形分身，第一次吃到暗的人第二次吃火。</summary>
-    [PhaseSelectionOrder(11)]
+    [PhaseSelectionOrder(12)]
     internal sealed class LordReplication : LordPreset
     {
         internal override LordSection Section => LordSection.Replication;
