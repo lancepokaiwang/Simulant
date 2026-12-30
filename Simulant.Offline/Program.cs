@@ -23,6 +23,55 @@ namespace Simulant.Offline
         private static readonly object Gate = new object();
         private static StreamWriter _log;
 
+        /// <summary>首領倒下後場上還留著什麼：沒藏起來的角色、讀條、連線、不是隊員給的狀態、地上的物件。</summary>
+        private static string Leftovers(object run)
+        {
+            const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+            object Member(object owner, string name)
+            {
+                for (var type = owner.GetType(); type != null; type = type.BaseType)
+                {
+                    var property = type.GetProperty(name, all | BindingFlags.DeclaredOnly);
+                    if (property != null)
+                        return property.GetValue(owner);
+                    var field = type.GetField(name, all | BindingFlags.DeclaredOnly);
+                    if (field != null)
+                        return field.GetValue(owner);
+                }
+                throw new MissingMemberException(name);
+            }
+            MethodInfo read = null;
+            for (var type = run.GetType(); type != null && read == null; type = type.BaseType)
+                read = type.GetMethod("ReadStatuses", all | BindingFlags.DeclaredOnly, null, new[] { typeof(SimActor) }, null);
+
+            var scene = Member(run, "Scene");
+            var manager = (SimEntityManager)Member(scene, "EntityManager");
+            var party = ((IEnumerable<SimActor>)Member(scene, "Party")).Append((SimActor)Member(scene, "LocalPlayer")).ToArray();
+            var helpers = new HashSet<SimActor>((IEnumerable<SimActor>)Member(scene, "Helpers"));
+            var bosses = new HashSet<SimActor>(((ValueTuple<string, SimActor, Simulant.Content.HeavyweightShared.DamageCurve>[])Member(run, "CombatBosses")).Select(item => item.Item2)) { (SimActor)Member(run, "Boss") };
+            var ids = new HashSet<uint>(party.Select(actor => actor.Id));
+            var actors = manager.SnapshotActors();
+            var shown = actors.Where(actor => !bosses.Contains(actor) && !party.Contains(actor) && !helpers.Contains(actor) && actor.IsActive && !actor.StayHidden
+                // 停在場外待命的看不到，不算。
+                && Math.Abs(actor.Pos.X - 100) < 40 && Math.Abs(actor.Pos.Y - 100) < 40).ToArray();
+            var casting = actors.Where(actor => actor.IsActive && !party.Contains(actor) && actor.Entity.CastingActionId != 0).ToArray();
+            var statuses = party.Distinct().SelectMany(actor => ((HashSet<(ushort Status, uint Source)>)read.Invoke(null, new object[] { actor }))
+                .Where(item => !ids.Contains(item.Source)).Select(item => item.Status)).ToArray();
+            var ground = ((System.Collections.ICollection)Member(run, "_groundObjects")).Count;
+            var auras = bosses.Where(actor => actor.IsActive).SelectMany(actor => ((HashSet<(ushort Status, uint Source)>)read.Invoke(null, new object[] { actor }))
+                .Where(item => !ids.Contains(item.Source)).Select(item => item.Status)).ToArray();
+            MethodInfo open = null;
+            for (var type = run.GetType(); type != null && open == null; type = type.BaseType)
+                open = type.GetMethod("OpenMarks", all | BindingFlags.DeclaredOnly);
+            var marks = ((uint Slot, ushort Play, ushort Save)[])open.Invoke(run, null);
+            return $"光環 {auras.Length} 圖案 {marks.Length} 角色 {shown.Length} 讀條 {casting.Length} 連線 {manager.Tethers.Count()} 狀態 {statuses.Length} 地上 {ground}"
+                + (shown.Length > 0 ? "｜" + string.Join(",", shown.Select(actor => actor.Id.ToString("X")).Distinct()) : "")
+                + (marks.Length > 0 ? "｜圖案 " + string.Join(",", marks.Select(mark => mark.Slot.ToString("X2"))) : "")
+                + (auras.Length > 0 ? "｜光環 " + string.Join(",", auras.Distinct()) : "")
+                + "｜效果 " + string.Join(",", ((SimScene)scene).MapEffectStates.OrderBy(item => item.Key).Where(item => item.Value != 4).Select(item => $"{item.Key:X2}={item.Value:X}"))
+                + (statuses.Length > 0 ? "｜狀態 " + string.Join(",", statuses.Distinct()) : "");
+        }
+
         private static int Main(string[] args)
         {
             AppDomain.CurrentDomain.AssemblyResolve += (_, e) =>
@@ -210,6 +259,8 @@ namespace Simulant.Offline
                     // 執行的是另外建立的一份，不是上面那個預設物件。
                     var run = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
                     scheduler.Schedule(killAt, () => defeated.Invoke(run, null), "離線檢查：提早擊倒");
+                    foreach (var wait in new[] { 1.6, 4.3 })
+                        scheduler.Schedule(killAt + wait, () => { lock (Gate) _log.WriteLine($"{Now(),8:F2} [殘留] {wait} " + Leftovers(run)); }, "離線檢查：殘留");
                     for (var after = 0; after < 50; after++)
                         scheduler.Schedule(killAt + after * 2, () => { lock (Gate) _log.WriteLine($"{Now(),8:F2} [位置] " + FakeGame.PartyPositions()); }, "離線檢查：記位置");
                 }

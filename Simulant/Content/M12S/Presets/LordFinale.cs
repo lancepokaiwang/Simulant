@@ -66,15 +66,7 @@ namespace Simulant.Content.M12S.Presets
                     CloneCast(i, 48833);
             }, "狂暴讀條");
             if (!DamageActive && Ending == DoorEnding.Kill)
-                timeline.At(T(LordSchedule.Killed), () =>
-                {
-                    if (Finished)
-                        return;
-                    for (var i = 0; i < 16; i++)
-                        Scene.Clones[i].StopCasting();
-                    MeltClones(Enumerable.Range(0, 16));
-                    DefeatBoss();
-                }, "擊倒首領");
+                timeline.At(T(LordSchedule.Killed), BossDefeated, "擊倒首領");
             else
                 timeline.At(T(LordSchedule.EnrageHit), () =>
                 {

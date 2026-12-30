@@ -102,6 +102,25 @@ namespace Simulant.Content.M10S.Presets
             WatchFires();
         }
 
+        // 0x01 的 0x10 是圓形場地的預兆，退回開場的狀態；0x02、0x04 水牆，0x06～0x0D 滑板軌跡，0x0E～0x16 滑板標記，0x17 水牢的水泡。
+        protected sealed override (ushort Play, ushort Save)? MarkOff(uint slot, ushort state)
+        {
+            uint off;
+            if (slot == 0x01 && state == 0x10)
+                off = 0x00010001;
+            else if (slot == 0x02 || slot == 0x04)
+                off = WallHide;
+            else if (slot >= 0x06 && slot <= 0x0D)
+                off = InsaneAirData.TrackEnd;
+            else if (slot >= 0x0E && slot <= 0x16)
+                off = 0x00080004;
+            else if (slot == 0x17)
+                off = 0x00400004;
+            else
+                return null;
+            return ((ushort)(off >> 16), (ushort)(off & 0xFFFF));
+        }
+
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();

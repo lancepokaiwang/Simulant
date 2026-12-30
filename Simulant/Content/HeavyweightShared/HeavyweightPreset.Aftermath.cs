@@ -76,33 +76,66 @@ namespace Simulant.Content.HeavyweightShared
         }
 
         /// <summary>
-        /// 首領倒下時，把場上剩下的都收掉：小怪、分身、武器淡出，讀條、連線、首領給的狀態、地上的火與肉塊移除。
+        /// 首領倒下時，把場上剩下的都收掉：小怪、分身、武器淡出，讀條、連線、隊員以外給的狀態、地上的火與肉塊、塔圈與預兆移除。
         /// 倒下之後排好的節點不再執行，原本負責收走它們的節點也包括在內。
+        /// <paramref name="leaving"/> 自己有離場動畫，只取消連線，不停讀條（會蓋掉離場的動作）也不加淡出。
         /// </summary>
-        protected void ClearLeftovers()
+        protected void ClearLeftovers(params SimActor[] leaving)
         {
             var bosses = CombatBosses.Select(item => item.Actor).Append(Boss).Where(actor => actor != null).Distinct().ToArray();
+            CloseMarks();
             var kept = new HashSet<SimActor>(Scene.Party.Concat(Scene.Helpers).Concat(bosses)) { Scene.LocalPlayer };
             foreach (var actor in Scene.EntityManager.SnapshotActors())
-                if (!kept.Contains(actor) && actor.IsActive && !actor.StayHidden)
+                if (!kept.Contains(actor) && actor.PetOwner == null && actor.IsActive && !actor.StayHidden)
                 {
-                    actor.StopCasting();
                     actor.CancelTether();
                     actor.SetEnemyListVisibility(false);
+                    if (leaving.Contains(actor))
+                        continue;
+                    actor.StopCasting();
                     FadeAway(actor, actor.Conceal);
                 }
             foreach (var helper in Scene.Helpers)
                 helper.StopCasting();
-            foreach (var actor in AliveParty.Concat(bosses))
+            // 有些狀態的來源不是首領本體，例如水牢是水牢物件給的，所以隊員以外給的都清掉。
+            var party = new HashSet<uint>(Scene.Party.Append(Scene.LocalPlayer).Select(actor => actor.Id));
+            var sources = Scene.EntityManager.SnapshotActors().Where(actor => !party.Contains(actor.Id)).ToDictionary(actor => actor.Id);
+            foreach (var actor in Scene.Party.Concat(bosses).Where(actor => actor.IsActive))
             {
                 actor.CancelTether();
-                var statuses = ReadStatuses(actor);
-                foreach (var source in bosses)
-                    foreach (var status in statuses.Where(item => item.Source == source.Id).Select(item => item.Status).ToArray())
+                foreach (var (status, id) in ReadStatuses(actor))
+                    if (sources.TryGetValue(id, out var source))
                         actor.RemoveStatus(status, source);
             }
+            // 首領身上的光環沒有來源，上面清不到。
+            foreach (var (boss, status) in BossAuras.Select(aura => (Bosses.ElementAt(aura.Boss), aura.Status)).Distinct())
+                if (boss?.IsActive == true)
+                    boss.RemoveStatus(status);
             RemoveGroundObjects();
         }
+
+        /// <summary>
+        /// 塔圈、預兆這些用場地效果畫的東西怎麼關；不是這一類的（場地形狀、底圖）回傳 null，不去動它。
+        /// 各層的數值和平常關掉時相同，關掉後的狀態是 4；場地自己的預兆則退回沒有預兆的狀態。
+        /// </summary>
+        protected virtual (ushort Play, ushort Save)? MarkOff(uint slot, ushort state) => null;
+
+        /// <summary>還開著的塔圈與預兆。</summary>
+        internal (uint Slot, ushort Play, ushort Save)[] OpenMarks()
+            => (from item in Scene.MapEffectStates.ToArray()
+                let off = MarkOff(item.Key, item.Value)
+                where off != null && off.Value.Save != item.Value
+                orderby item.Key
+                select (item.Key, off.Value.Play, off.Value.Save)).ToArray();
+
+        private void CloseMarks()
+        {
+            foreach (var (slot, play, save) in OpenMarks())
+                Scene.PlayMapEffect(slot, play, save);
+        }
+
+        /// <summary>這個場地物件自己播退場動畫，收場時不要立刻刪掉。</summary>
+        protected void ReleaseGroundObject(EventObject item) => Root._groundObjects.Remove(item);
 
         /// <summary>收掉還留在地上的場地物件（火、肉塊）。</summary>
         private void RemoveGroundObjects()

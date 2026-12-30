@@ -217,12 +217,16 @@ namespace Simulant.Simulation
             EntityManager.CombatLog?.SystemLogMessage(directorId, messageId);
         }
 
+        /// <summary>繁中服分支新增：這次模擬裡每個場地效果最後停在哪個狀態。首領提早倒下時靠它找出還開著的塔圈與預兆。</summary>
+        internal readonly System.Collections.Concurrent.ConcurrentDictionary<uint, ushort> MapEffectStates = new System.Collections.Concurrent.ConcurrentDictionary<uint, ushort>();
+
         /// <summary>提交当前模拟的场地动画。保存掩码未指定时取播放掩码右移一位，最小为 1。</summary>
         internal void PlayMapEffect(uint slot, ushort playTimelineMask, ushort? saveTimelineMask = null)
         {
             var directorId = EntityManager.DirectorId;
             var saveMask = saveTimelineMask ?? (ushort)Math.Max(1, playTimelineMask >> 1);
             _host.EnvironmentService.PlayMapEffect(directorId, slot, playTimelineMask, saveMask);
+            MapEffectStates[slot] = saveMask;
 
             EntityManager.CombatLog?.MapEffect(directorId, slot, saveMask, playTimelineMask);
         }

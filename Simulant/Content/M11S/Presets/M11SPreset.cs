@@ -82,6 +82,12 @@ namespace Simulant.Content.M11S.Presets
             }
         }
 
+        // 0x00 是場地：裂開前與毀掉一邊之前的預兆（0x4000、0x800、0x200）退回沒有預兆的樣子。0x01 是背景，不動。
+        // 0x0A～0x0D 是塔上的隕石，其他是魔法陣、塔的圖案與磁場。
+        protected sealed override (ushort Play, ushort Save)? MarkOff(uint slot, ushort state)
+            => slot == 0x00 && state == 0x4000 ? ((ushort)0x4, (ushort)0x4) : slot == 0x00 && (state == 0x800 || state == 0x200) ? ((ushort)0x1, (ushort)0x1)
+                : slot < 0x02 ? ((ushort, ushort)?)null : slot >= 0x0A && slot <= 0x0D ? ((ushort)0x4, (ushort)0x4) : ((ushort)0x8, (ushort)0x4);
+
         protected void Effect(int index, ushort play, ushort save)
         {
             if (Finished)

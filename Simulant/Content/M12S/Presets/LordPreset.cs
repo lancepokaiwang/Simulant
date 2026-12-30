@@ -107,8 +107,15 @@ namespace Simulant.Content.M12S.Presets
         private readonly Dictionary<SimActor, int> _turns = new Dictionary<SimActor, int>();
         private int _nextSnake;
 
+        // 正在播離場動畫、等著藏起來的分身；再次出現時移除。
+        private readonly HashSet<SimActor> _leaving = new HashSet<SimActor>();
+        // 剛分裂出來的分身到這個時間（開怪後的秒數）為止都看不見。
+        private readonly Dictionary<SimActor, double> _unseenUntil = new Dictionary<SimActor, double>();
+
         private int Turn(SimActor actor)
         {
+            Top._leaving.Remove(actor);
+            Top._unseenUntil.Remove(actor);
             Top._turns.TryGetValue(actor, out var turn);
             return Top._turns[actor] = turn + 1;
         }
@@ -222,11 +229,13 @@ namespace Simulant.Content.M12S.Presets
         {
             // 不能用 Turn：還在等模型載入的出現會被當成過期。
             Top._turns.TryGetValue(actor, out var turn);
+            Top._leaving.Add(actor);
             Scheduler.ScheduleAfter(seconds, () =>
             {
                 Top._turns.TryGetValue(actor, out var current);
                 if (!actor.IsActive || current != turn)
                     return;
+                Top._leaving.Remove(actor);
                 Top._present.Remove(actor);
                 Top._pendingPose.Remove(actor);
                 actor.Conceal();
@@ -295,11 +304,41 @@ namespace Simulant.Content.M12S.Presets
         protected sealed override CombatData Combat => LordCombat.Data;
         protected sealed override DamageCurve BossCurve => LordCombatData.Boss;
 
+        // 塔底的藍色光圈，與地板換成平台前的預兆（0x21 的 0x10）。其他是場地與背景，不動。
+        protected sealed override (ushort Play, ushort Save)? MarkOff(uint slot, ushort state)
+            => slot == 0x21 && state == 0x10 ? ((ushort)0x1, (ushort)0x1) : slot >= 0x22 && slot <= 0x29 ? ((ushort)0x8, (ushort)0x4) : ((ushort, ushort)?)null;
+
         protected sealed override void BossDefeated()
         {
+            if (Finished)
+                return;
             DefeatBoss();
-            Complete();
+            Conclude(VanishSeconds);
+            // 站在場上的分身變紅融化，和狂暴讀條中擊倒時一樣；其他時候擊倒也用同一個動作〔推論〕。
+            var now = BattleNow;
+            var shown = Top._present.Keys.Where(actor => actor.IsActive && !actor.StayHidden).ToArray();
+            // 已經在播離場動畫或淡出的照原本的播完，不重播。分裂用的模型離場動畫很長，直接淡出。
+            var leaving = shown.Where(Top._leaving.Contains).Except(Scene.Splits)
+                .Concat(Top._faded.Where(actor => actor.IsActive && !actor.StayHidden)).ToArray();
+            // 剛分裂出來、還看不見的分身直接藏起來，換動作會讓它現形。
+            var unseen = shown.Where(actor => Top._unseenUntil.TryGetValue(actor, out var until) && now < until).ToArray();
+            var melting = Scene.Clones.Intersect(shown).Except(leaving).Except(unseen).ToArray();
+            foreach (var actor in Top._present.Keys.Except(leaving).ToArray())
+                Turn(actor);
+            // 要在融化之前停。讀條顯示結束後還有 0.3 秒才結算，所以不看有沒有在讀條，一律停掉。
+            foreach (var clone in melting)
+                clone.StopCasting();
+            Leave(CloneMelt, 3, melting);
+            foreach (var actor in unseen)
+                actor.Conceal();
+            HideTowers();
+            Top._pendingPose.Clear();
+            Top._present.Clear();
+            ClearLeftovers(leaving.Concat(melting).ToArray());
         }
+
+        /// <summary>倒下後幾秒算結束；加上清場前的 3 秒，最長的離場動畫（4.2 秒）播得完〔自訂〕。</summary>
+        private const double VanishSeconds = 1.5;
 
         protected void DefeatBoss()
         {
@@ -447,6 +486,9 @@ namespace Simulant.Content.M12S.Presets
         /// <summary>小蛇落下後，化成光柱與分身現身的時間〔實戰影片〕。</summary>
         private const double SnakeBurstAt = 2.1, CloneRiseAt = 2.9;
 
+        /// <summary>分裂出來的分身，出現的動畫前面 5.7 秒看不見〔遊戲資料〕，加上放進場的延遲。</summary>
+        private const double SplitUnseen = 5.8;
+
         /// <summary>分身直接站在場上。</summary>
         protected void ShowClone(int index, Vector2 position, double heading, LordWorld world = LordWorld.Any)
             => Show(Scene.Clones[index], position, heading, CloneRise, world);
@@ -474,11 +516,16 @@ namespace Simulant.Content.M12S.Presets
             Stow(Scene.Splits[shell], 7.2);
             Scheduler.ScheduleAfter(0.1, () =>
             {
+                if (Finished)
+                    return;
                 // 先藏起原本的分身，再讓新的在兩側等著顯現；動畫的前 5.7 秒是看不見的。
                 Top._present.Remove(Scene.Clones[parent]);
                 Scene.Clones[parent].Conceal();
                 foreach (var half in halves)
+                {
                     Show(Scene.Clones[half.Index], half.Position, heading, SplitRise);
+                    Top._unseenUntil[Scene.Clones[half.Index]] = BattleNow + SplitUnseen;
+                }
             }, "分身換成分裂的模型");
         }
 
@@ -802,7 +849,10 @@ namespace Simulant.Content.M12S.Presets
                     if (immediate)
                         Scene.RemoveEObj(tower);
                     else
+                    {
                         Scene.RemoveEObj(tower, 7, 1, "塔消失");
+                        ReleaseGroundObject(tower);
+                    }
                 }
                 catch (InvalidOperationException error)
                 {

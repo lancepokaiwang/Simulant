@@ -148,6 +148,16 @@ namespace Simulant.Content.M9S.Presets
 
         protected override bool Falls(Vector2 position) => M9SArena.Falls(position, Shape);
 
+        // 0x01～0x08 連枷、0x09～0x0C 四條電鋸、0x0D 與 0x0E 大電鋸、0x0F 場地變窄的預兆、0x11 棺材機的傷害地板、0x12 起是鐵釘。0x00 與 0x10 是場地形狀，不動。
+        protected sealed override (ushort Play, ushort Save)? MarkOff(uint slot, ushort state)
+        {
+            if (slot >= CoffinData.FirstSawSlot && slot < CoffinData.FirstSawSlot + CoffinData.LaneX.Length)
+                return CoffinData.SawOffAfterLastRound;
+            if (slot == 0x0D)
+                return (0x10, 0x4);
+            return slot != 0x00 && slot != 0x10 ? ((ushort)0x8, (ushort)0x4) : ((ushort, ushort)?)null;
+        }
+
         /// <summary>改變場地：播放場地效果，並從現在起用新的範圍判斷摔落。</summary>
         protected void SetShape(M9SArenaShape shape)
         {
