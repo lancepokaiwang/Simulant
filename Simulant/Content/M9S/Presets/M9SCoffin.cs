@@ -52,7 +52,11 @@ namespace Simulant.Content.M9S.Presets
             var screech = T(M9SSchedule.Screech1);
             var narrow = T(M9SSchedule.Screech1Hit);
             AddScreech(timeline, screech, narrow, narrow: true);
-            timeline.At(narrow, () => Teleport(Coffinmaker, new Vector2(M9SArena.Center.X, CoffinData.MachineY[0])), "棺材機就位");
+            timeline.At(narrow, () =>
+            {
+                Teleport(Coffinmaker, new Vector2(M9SArena.Center.X, CoffinData.MachineY[0]));
+                PlaySaws(CoffinData.SawAppear);
+            }, "棺材機就位");
 
             for (var i = 0; i < CoffinData.Rounds; i++)
                 AddRound(timeline, i);
@@ -107,6 +111,7 @@ namespace Simulant.Content.M9S.Presets
             const int round = CoffinData.Rounds - 1;
             var cast = T(M9SSchedule.HalfMoon[CoffinData.Rounds]);
             var saw = Define(CoffinData.SawAction[round], ActionArea.Rectangle(CoffinData.SawLength[round], CoffinData.LaneWidth));
+            saw.OmenDelay = CoffinData.OmenDelay;
             timeline.At(cast, () =>
             {
                 if (IsFighting(Coffinmaker))
@@ -154,6 +159,12 @@ namespace Simulant.Content.M9S.Presets
             }
         }
 
+        private void PlaySaws((ushort Play, ushort Save) effect)
+        {
+            for (uint lane = 0; lane < CoffinData.LaneX.Length; lane++)
+                PlaySaw(lane, effect);
+        }
+
         private void PlaySaw(uint lane, (ushort Play, ushort Save) effect)
             => Scene.PlayMapEffect(CoffinData.FirstSawSlot + lane, effect.Play, effect.Save);
 
@@ -166,6 +177,7 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(T(M9SSchedule.Advance[round]), () =>
             {
                 Coffinmaker.Cast(Plain(46853));
+                PlaySaws(CoffinData.SawMove[round]);
                 // 前進打到的範圍是 y 起點往南 10 公尺，隊友退到更南邊。
                 var safeY = origin.Y + CoffinData.AdvanceLength;
                 MoveAll(slot => Spot(new Vector2(98 + slot % 4 * 1.3f, Math.Min(safeY + 2 + slot / 4, 118.5f))),
@@ -178,14 +190,13 @@ namespace Simulant.Content.M9S.Presets
             {
                 Coffinmaker.MoveNetworkTo(new Vector2(M9SArena.Center.X, CoffinData.MachineY[round] + 10), 100);
                 SetShape(CoffinData.Shapes[round]);
-                for (uint lane = 0; lane < 4; lane++)
-                    PlaySaw(lane, CoffinData.SawMove[round]);
             }, "棺材機前進，場地縮短");
             timeline.At(T(M9SSchedule.BossJump[round]), () => Jump(Boss, 45874, boss.Position, boss.Heading), "首領跳到場邊");
 
             var cast = T(M9SSchedule.HalfMoon[round]);
             timeline.At(cast, () => Coffinmaker.Cast(Plain(46854)), "電鋸讀條");
             var saw = Define(CoffinData.SawAction[round], ActionArea.Rectangle(CoffinData.SawLength[round], CoffinData.LaneWidth));
+            saw.OmenDelay = CoffinData.OmenDelay;
             AddSaws(_saws[round], cast + M9SSchedule.HalfMoonFirst);
             AddSaws(CoffinData.OtherSaws(_saws[round]), cast + 8.0);
             AddHalfMoon(timeline, cast, boss, _leftFirst[round], _saws[round]);

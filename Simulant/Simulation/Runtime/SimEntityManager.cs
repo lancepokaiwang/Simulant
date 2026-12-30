@@ -165,6 +165,7 @@ namespace Simulant.Simulation.Runtime
                     PlayerHealResolver = null;
                     PeriodicHealResolver = null;
                     ActionResolved = null;
+                    ActionResolving = null;
                     // 繁中服分支（2026-12-19）：本機角色的出手紀錄每場重新開始（時間以這一場的排程器為準）。
                     LocalPlayerActions.Clear();
                     _castsEnabled = true;
@@ -233,6 +234,11 @@ namespace Simulant.Simulation.Runtime
         /// 繁中服分支：用 ActionDef 出的招結算完時通知（施放者、技能編號、打到的人）。預設 null，每場模擬開始時清除。
         /// </summary>
         internal Action<SimActor, uint, SimActor[]> ActionResolved { get; set; }
+
+        /// <summary>
+        /// 繁中服分支：用 ActionDef 出的招播出之前通知（施放者、技能編號），讓副本先恢復首領的待機姿勢。預設 null，每場模擬開始時清除。
+        /// </summary>
+        internal Action<SimActor, uint> ActionResolving { get; set; }
 
         /// <summary>
         /// 模擬隊員空閒走動可以到的範圍（繁中服分支新增）。每場模擬開始時會清除，由需要的場地自行設定。

@@ -30,12 +30,19 @@ namespace Simulant.Content.M9S.Data
         };
 
         /// <summary>
-        /// 四條電鋸的場地效果（播放、保存），每前進一次換一組：移到新位置、往前推、收掉。
+        /// 四條電鋸的場地效果（播放、保存），每前進一次換一組：前進、出招、收掉。
+        /// 前進（180 格）是「點火、5.3 秒後往前衝、熄火」的整段動畫，要在棺材機前進起讀時播；
+        /// 出招（210 格）一開始就換成藍火，5 秒時衝出去〔遊戲資料〕〔實戰影片〕。前進播得太晚會蓋掉藍火。
         /// 取自國際服客戶端的動畫清單 saw1_10m_a／20m_a／30m_a、saw1_push_*、saw1_off_*；第一輪和〔BossMod〕記下的值相同。
         /// </summary>
         internal const uint FirstSawSlot = 0x09;
         internal static readonly (ushort Play, ushort Save)[] SawMove = { (0x20, 0x10), (0x80, 0x40), (0x200, 0x100) };
         internal static readonly (ushort Play, ushort Save)[] SawPush = { (0x400, 0x10), (0x800, 0x40), (0x1000, 0x100) };
+        /// <summary>尖嘯命中、場地變窄時出現的電鋸牆，還沒點火〔遊戲資料：saw1_default_a〕〔實戰影片〕。</summary>
+        internal static readonly (ushort Play, ushort Save) SawAppear = (0x2, 0x1);
+        // 另有 saw1_40m_a（0x8），9.3 秒時才往前衝，和最後一次前進的 5 秒讀條對不上，用途查不到，不播。
+        /// <summary>電鋸與半月斬第一刀的地面範圍在起讀 4 秒後才亮，第二刀是 7 秒〔實戰影片：兩次半月斬、兩批電鋸相同〕。</summary>
+        internal const float OmenDelay = 4, SecondCutOmenDelay = 7;
         internal static readonly (ushort Play, ushort Save) SawOffAfterLastRound = (0x8000, 0x4);
 
         /// <summary>第一批電鋸的四種組合（紀錄出現過外外與交錯），第二批是另外兩條〔BossMod〕。</summary>

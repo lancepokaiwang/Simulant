@@ -339,7 +339,7 @@ namespace Simulant.Tests
             const float radius = 6, fastest = 7.8f;
             // 走到下一圈的路上，前一圈會在出發約 1 秒後爆炸。
             for (var i = 1; i < 6; i++)
-                Assert.True(PathGap(MeteorData.Laps[i - 1], MeteorData.Laps[i], MeteorData.Laps[i + 1]) > radius + 0.3, $"{i} 經過前一圈");
+                Assert.True(PathGap(MeteorData.Laps[i - 1], MeteorData.Laps[i], MeteorData.Laps[i + 1]) > radius + 0.8, $"{i} 經過前一圈");
             double last = M11SSchedule.StampedeMeteor[5] + 3;
             for (var tower = 0; tower < 4; tower++)
                 foreach (var melee in new[] { true, false })

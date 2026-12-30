@@ -50,7 +50,8 @@ def main():
     for name, text in runs.items():
         check_casts(name, text)
     require("打倒棺材機" in runs["M9S"], "未覆蓋棺材機退場")
-    require(not re.search(r"瞬移 1928[78]：", runs["M10S"]), "雙首領仍在顯示時瞬移")
+    # 起點 (100, -200) 是 Emerge 在場外載入模型，玩家看不到；只抓起點在場內的。
+    require(not re.search(r"瞬移 1928[78]：(?!\(100\.0, -200\.0\))", runs["M10S"]), "雙首領仍在顯示時瞬移")
     require(runs["M10S"].count("深藍回場") >= 3, "未覆蓋三次大浪回場")
     require(len(re.findall(r"顯示 1918[456]（", runs["M11S"])) == 12, "武器數量不符")
     # 場地物件 0 的 0x4 是方形地板，0x8 沒有動畫。

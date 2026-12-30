@@ -1,6 +1,7 @@
 using Simulant.Content.M10S.Data;
 using Simulant.Content.M11S.Data;
 using Simulant.Content.M12S.Data;
+using Simulant.Content.M9S.Data;
 using System.Linq;
 using Xunit;
 
@@ -20,6 +21,29 @@ namespace Simulant.Tests
             Assert.True(lines.Last().At > M10SSchedule.SectionStarts.Last());
             Assert.Equal(new uint[] { 0, 2, 4, 5, 8, 10, 13, 18, 21, 23 },
                 lines.Where(line => line.Commentator).Select(line => line.Row).OrderBy(row => row));
+        }
+
+        [Fact]
+        public void Vampire_says_every_line_once_in_order()
+        {
+            var lines = M9SSchedule.Dialogue;
+            Assert.Equal(Enumerable.Range(0, 25), lines.Select(line => (int)line.Row).OrderBy(row => row));
+            Assert.Equal(lines.OrderBy(line => line.At).Select(line => line.At), lines.Select(line => line.At));
+            Assert.All(lines.Zip(lines.Skip(1), (a, b) => b.At - a.At), gap => Assert.True(gap >= 4));
+        }
+
+        [Fact]
+        public void Commentary_never_overlaps_a_scripted_line()
+        {
+            void Check((double Since, double At)[] remarks, double[] lines)
+                => Assert.All(remarks, remark =>
+                {
+                    Assert.True(remark.Since < remark.At);
+                    Assert.All(lines, line => Assert.True(System.Math.Abs(line - remark.At) >= 4, $"評論 {remark.At} 和臺詞 {line} 重疊"));
+                });
+            Check(M9SSchedule.Remarks, M9SSchedule.Dialogue.Select(line => line.At).ToArray());
+            Check(M10SSchedule.Remarks, M10SSchedule.Dialogue.Select(line => line.At).ToArray());
+            Check(M11SSchedule.Remarks, M11SSchedule.Dialogue.Select(line => line.At).ToArray());
         }
 
         [Theory]

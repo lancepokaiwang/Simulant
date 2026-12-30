@@ -66,7 +66,7 @@ namespace Simulant.Content.M11S.Presets
                 for (var slot = 0; slot < 8; slot++)
                 {
                     var order = Array.IndexOf(_marked, slot);
-                    Move(slot, Spot(order < 0 ? MeteorData.Laps[0] : MeteorData.Fire(order == 0, Rolled.MammothNorthEast, 0), order < 0 ? 0.4f : 0.15f),
+                    Move(slot, Spot(order < 0 ? MeteorData.Laps[0] : MeteorData.Fire(order == 0, Rolled.MammothNorthEast, 0), order < 0 ? 0.2f : 0.15f),
                         (hit - 3, hit - 1), hit + 0.05);
                 }
             }, "融解轟擊點名");

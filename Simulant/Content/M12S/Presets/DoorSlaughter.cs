@@ -78,8 +78,11 @@ namespace Simulant.Content.M12S.Presets
             var name = $"喋血第 {round + 1} 輪";
             double spread = start + DoorSchedule.SlaughterSpread, first = start + DoorSchedule.FirstHand, second = start + DoorSchedule.SecondHand;
 
-            // 46275 與 46278 只是兩種演出，和後面的機制沒有關係〔FF Logs〕。
-            timeline.At(start, () => BossCast(Random.Next(2) == 0 ? 46275u : 46278u), name + "讀條");
+            // 先拆掉現在的手臂再長出新的：46275 拆龍臂、46278 拆人形的手〔遊戲資料〕，三場紀錄都和上一輪的手一致〔FF Logs〕。
+            var dragon = round > 0 && !Rolled.SlaughterKnock[round - 1];
+            timeline.At(start, () => BossCast(dragon ? 46275u : 46278u), name + "讀條");
+            timeline.At(start + 6, () => SetParts(0, DoorSchedule.NoArms), name + "手臂拆掉");
+            timeline.At(start + DoorSchedule.SlaughterHands + 0.15, () => SetParts(0, knock ? DoorSchedule.HumanArms : DoorSchedule.DragonArms), name + "換手臂");
             timeline.At(start + DoorSchedule.SlaughterRaid, () => Raidwide(44489), name + "全體攻擊");
             timeline.At(start + DoorSchedule.SlaughterHands, () => BossGesture(knock ? westFirst ? 46284u : 46286u : westFirst ? 46283u : 46285u), name + (knock ? "長出爪子" : "長出蛇頭"));
             timeline.At(start + DoorSchedule.SlaughterMark, () =>

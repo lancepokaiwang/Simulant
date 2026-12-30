@@ -127,8 +127,9 @@ namespace Simulant.Content.M9S.Presets
                     new[] { BatPosition(0, Now), BatPosition(1, Now) }).CopyTo(_batOf, 0);
                 for (var group = 0; group < 2; group++)
                 {
-                    Bats[group].SetTargetable(false);
-                    Teleport(Bats[group], BatPosition(group, Now), Facing(group, Now));
+                    LandBat(group, BatPosition(group, Now), Facing(group, Now));
+                    // 一出現就有繞圈的狀態，參數 75，三場相同〔FF Logs〕。
+                    Bats[group].SetStatus(BatOrbitStatus, 0, 75, Bats[group]);
                 }
                 foreach (var slot in AliveSlots.Where(slot => _batOf[slot] >= 0))
                     Scene.Party[slot].DynamicTetherTo(Bats[_batOf[slot]], NearTether, FarTether, DeathmatchData.TetherLimit);

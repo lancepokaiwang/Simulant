@@ -48,7 +48,8 @@ namespace Simulant.Content.HeavyweightShared
         private const ushort BleedStatus = 2942;
         private const float BleedSeconds = 15;
         // 同時存在的讀條最多約 30 個（乙太流失的扇形、分散與十字）。
-        private const int HelperTotal = 40;
+        // 遊戲最多 99 個角色（扣掉自己）；分身多的本體改用較少的數量。
+        protected virtual int HelperTotal => 40;
         private const double ArenaCheckInterval = 0.1;
         private const float FallenDepth = 1.5f;
         // 傷害地板多久判定一次；實際的間隔與傷害沒有資料〔自訂〕。
@@ -150,6 +151,7 @@ namespace Simulant.Content.HeavyweightShared
         private void KeepActorsHidden()
         {
             int hidden = 0, onStage = 0;
+            var transparent = new Dictionary<SimActor, double>();
             var failed = false;
             Poll(0.1, () =>
             {
@@ -167,6 +169,16 @@ namespace Simulant.Content.HeavyweightShared
                             }
                             else if (++onStage <= 20 || onStage % 100 == 0)
                                 _host.LogVerbose($"場內模型 {actor.BNpcBaseId} 自行顯示，已重新隱藏。位置 ({position.X:F1}, {position.Y:F1})，流程 {Now:F3} 秒，累計 {onStage} 次。");
+                        }
+                        else if (!actor.UnexpectedlyTransparent || Vector2.DistanceSquared(actor.Entity.Pos, ArenaCenter) > 2500)
+                            transparent.Remove(actor);
+                        else if (!transparent.TryGetValue(actor, out var since))
+                            transparent[actor] = Now;
+                        else if (since >= 0 && Now - since > 1.5)
+                        {
+                            // 淡出只有 1 秒，之後會收走；超過就是該出現的東西看不到。每次出現只記一次。
+                            transparent[actor] = -1;
+                            _host.LogWarning($"場內模型 {actor.BNpcBaseId} 應該看得到，卻是透明的（流程 {since:F1} 秒起）。");
                         }
                 }
                 catch (Exception error) when (error is InvalidOperationException || error is NullReferenceException)
@@ -187,6 +199,7 @@ namespace Simulant.Content.HeavyweightShared
             CheckArena();
             SchedulePrelude();
             ScheduleFollow();
+            StartAppearance();
             // 起點是流程的第一段時 seekCut 為 0，一樣要補上該段開始時的場地。
             if (IsReplaySeek && Simulant.SimReplay.ReplayPlayback.Current.StartSegment != null)
             {
@@ -239,6 +252,7 @@ namespace Simulant.Content.HeavyweightShared
                 }
             }
             CatchFallenSpectator();
+            WatchRisen();
             Scheduler.ScheduleAfter(ArenaCheckInterval, CheckArena, "場地邊緣檢查");
         }
 
@@ -457,6 +471,28 @@ namespace Simulant.Content.HeavyweightShared
             }, "等模型載入後播出現動畫", 0.05);
         }
 
+        /// <summary>
+        /// 讓藏起來的物件出現：先在場外載入模型，放進場的同時播 <paramref name="timeline"/>，不會先露出站著的樣子。
+        /// <paramref name="valid"/> 回傳 false 時放棄（等載入的期間又被藏起來或改用在別處）。
+        /// </summary>
+        protected void Emerge(SimActor actor, uint timeline, Func<bool> valid = null)
+        {
+            var tries = 0;
+            actor.Preload();
+            Poll(0.05, () =>
+            {
+                if (Finished || !actor.IsActive || actor.StayHidden || valid?.Invoke() == false)
+                    return false;
+                if (!actor.ModelLoaded && ++tries < 60)
+                    return true;
+                if (tries > 2)
+                    _host.LogVerbose($"模型 {actor.BNpcBaseId} 載入較慢，晚了 {tries * 0.05:F2} 秒出現。");
+                actor.EnableDraw();
+                actor.PlayTimeline(timeline);
+                return false;
+            }, "等模型載入後出現", 0.05);
+        }
+
         /// <summary>首領的瞬發演出，沒有判定。</summary>
         protected void Gesture(SimActor actor, uint action, double? heading = null)
         {
@@ -499,7 +535,8 @@ namespace Simulant.Content.HeavyweightShared
         }
 
         /// <summary>
-        /// 花 1 秒淡出，完全看不見之後才收走，不會瞬間消失。淡出後的實體不會再顯示，不能重複使用。
+        /// 花 1 秒淡出，完全看不見之後才收走，不會瞬間消失。
+        /// 淡出後透明度會停在 0，再顯示也看不見〔2026-12-30 遊戲內量測〕，所以收走之後馬上還原，之後可以重複使用。
         /// </summary>
         protected void FadeAway(SimActor actor, Action remove)
         {
@@ -508,8 +545,11 @@ namespace Simulant.Content.HeavyweightShared
             actor.FadeOut();
             Scheduler.ScheduleAfter(SimActor.FadeSeconds + 0.1, () =>
             {
+                if (!actor.IsActive)
+                    return;
+                remove();
                 if (actor.IsActive)
-                    remove();
+                    actor.FadeIn();
             }, "淡出後收走");
         }
 
@@ -619,6 +659,7 @@ namespace Simulant.Content.HeavyweightShared
             var root = Root;
             if (root._finished)
                 return;
+            NoteMistake();
             var message = FormattableString.Invariant($"[{Name}] {root.Now:0.000} 秒：") + root.RecordMistake(error);
             _host.LogWarning(message);
             GameChat.SendEcho(message, playSound: true);
@@ -704,6 +745,7 @@ namespace Simulant.Content.HeavyweightShared
                     GameChat.SendEcho("【你已陣亡】模擬會繼續進行，可按「停止模擬」結束或重新開始。", playSound: true);
             }
 
+            NoteDowned(targets);
             if (Root._wipeScheduled || AliveSlots.Any())
                 return;
             Root._wipeScheduled = true;

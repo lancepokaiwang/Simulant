@@ -96,6 +96,8 @@ namespace Simulant.Content.M9S.Presets
                 {
                     var (position, heading) = FlailData.Saws[i].At(FlailData.SawFirst);
                     Teleport(SmallSaws[i], position, heading);
+                    // 小電鋸的外觀狀態，三場都從 287.0 秒到 357.5 秒〔FF Logs〕。
+                    SmallSaws[i].SetStatus(2056, 9999, 1091, SmallSaws[i]);
                 }
             }, "電鋸出現");
 
@@ -149,6 +151,8 @@ namespace Simulant.Content.M9S.Presets
                 Scene.PlayMapEffect(0x0D, 0x10, 0x4);
                 Scene.PlayMapEffect(0x0E, 0x8, 0x4);
                 foreach (var saw in SmallSaws)
+                    saw.RemoveStatus(2056);
+                foreach (var saw in SmallSaws)
                     FadeAway(saw, () => Teleport(saw, Scene.Parked));
             }, "收走電鋸");
 
@@ -173,9 +177,14 @@ namespace Simulant.Content.M9S.Presets
                 {
                     casters[side] = Helper(wave.Tower(side));
                     casters[side].BeginCast(tower);
-                    Scene.PlayMapEffect(FlailPlace(side), 0x40, 0x20);
                 }
             }, "坦克塔讀條");
+            // 讀條時只有紅色光柱；連枷從天花板掉下來要 1 秒，剛好在判定時落地〔實戰影片〕。
+            timeline.At(hit - FlailData.FlailDrop, () =>
+            {
+                for (var side = 0; side < 2; side++)
+                    Scene.PlayMapEffect(FlailPlace(side), 0x2, 0x1);
+            }, "連枷落下");
             AddDodge(timeline, "鐵釘落下", Define(46857, ActionArea.Circle(3)), hit, hit - cast, () => wave.Doornail);
 
             var stepped = new bool[2];
@@ -212,7 +221,6 @@ namespace Simulant.Content.M9S.Presets
                         TowerExplosion(45964);
                         continue;
                     }
-                    Scene.PlayMapEffect(FlailPlace(side), 0x2, 0x1);
                     Place(FlailActors[side], Scene.FlailHp, wave.Tower(side));
                 }
                 Scene.PlayMapEffect(nailPlace, 0x2, 0x1);
@@ -232,6 +240,8 @@ namespace Simulant.Content.M9S.Presets
                     }
                     FlailActors[side].SetTargetable(true);
                     FlailActors[side].BeginCast(Plain(45965));
+                    // 鏈條上的光球往下燒，燒到球就爆炸〔遊戲資料：spike_omen_a〕〔實戰影片〕。
+                    Scene.PlayMapEffect(FlailPlace(side), 0x40, 0x20);
                     if (DamageActive)
                         FightAdd(side == 0 ? "北邊的連枷" : "南邊的連枷", FlailActors[side], curve, Scene.FlailHp, () => Down(FlailActors[side], FlailPlace(side)));
                 }
@@ -272,7 +282,7 @@ namespace Simulant.Content.M9S.Presets
                     foreach (var slot in AliveSlots.ToArray())
                         Scene.Party[slot].SetStatus(DamageDownStatus, DamageDownSeconds, 0, Boss);
                     AbandonFight(FlailActors[side]);
-                    FlailDowned(side);
+                    Down(FlailActors[side], FlailPlace(side), burst: true);
                 }
             }, "連枷讀條結束");
             // 鐵釘一直沒倒時，漏電最多留到下一波塔落下〔簡化〕：同一個實體要給下一波用。
@@ -305,12 +315,13 @@ namespace Simulant.Content.M9S.Presets
             Teleport(actor, position);
         }
 
-        private void Down(SimActor actor, uint place)
+        private void Down(SimActor actor, uint place, bool burst = false)
         {
             actor.StopCasting();
             actor.SetTargetable(false);
             actor.TakeDamage(uint.MaxValue);
-            Scene.PlayMapEffect(place, 0x8, 0x4);
+            // 連枷讀完會炸開（spike_burst_a），被打倒是碎掉（spike_off_a）〔遊戲資料〕。
+            Scene.PlayMapEffect(place, burst ? (ushort)0x10 : (ushort)0x8, 0x4);
             Scene.SetCombatTarget(new[] { Doornail, FlailActors[0], FlailActors[1] }
                 .FirstOrDefault(other => other != actor && other.Entity.IsTargetable && other.Entity.Hp != 0) ?? Boss);
         }
@@ -349,6 +360,8 @@ namespace Simulant.Content.M9S.Presets
             try
             {
                 _leak = SpawnGroundObject(LeakObject, position);
+                // 要先播出現（spark_on_a），之後變大（spark_max_a）才看得到；少了它整個圓圈都不會畫出來〔遊戲資料〕。
+                Scene.PlayEObjAnimation(_leak, 0x1, 0x2);
             }
             catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
             {
@@ -364,7 +377,8 @@ namespace Simulant.Content.M9S.Presets
                 return;
             try
             {
-                Scene.RemoveEObj(leak);
+                Scene.PlayEObjAnimation(leak, 0x4, 0x8);
+                Scheduler.ScheduleAfter(1, () => Scene.RemoveEObj(leak), "刪除漏電範圍");
             }
             catch (InvalidOperationException error)
             {

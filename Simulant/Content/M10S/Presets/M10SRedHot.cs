@@ -169,7 +169,7 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(jump, () =>
             {
                 var landing = FlameFloaterData.Boss(_side);
-                Jump(Boss, 46456, landing, landing.HeadingTo(Scene.Center));
+                JumpOntoBoard(Boss, 46456, landing, landing.HeadingTo(Scene.Center));
             }, "火紅起跳");
             timeline.At(jump + 0.5, () =>
             {

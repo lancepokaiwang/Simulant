@@ -554,7 +554,13 @@ namespace Simulant.Tests
                             fires.Add(spot => InsaneAirData.OnConeFire(spot, marker, heading));
                 }
                 bool Burning(Vector2 spot) => fires.Any(fire => fire(spot));
-                var shift = new Vector2(InsaneAirData.GatherShift(Burning), 0);
+                bool Near(Vector2 spot) => Burning(spot) || Enumerable.Range(0, 4).Any(side => Burning(spot + WaveData.Direction(side * 90)));
+                // 偶數位是火紅那一組，第四次判定後各自退到標記內側再集合。
+                Vector2 From(int slot) => InsaneAirData.StepBack(slot % 2 == 0, 3, slot % 2 == 0 ? pattern.RedCentered : !pattern.RedCentered);
+                var shift = new Vector2(InsaneAirData.GatherShift(Near, From), 0);
+                for (var slot = 0; slot < 8; slot++)
+                    for (var step = 1; step < 20; step++)
+                        Assert.False(Burning(Vector2.Lerp(From(slot), InsaneAirData.Gather(slot) + shift, step / 20f)), $"{slot} 走過去會踩到火（折回中央的是火紅：{pattern.RedCentered}）");
                 for (var slot = 0; slot < 8; slot++)
                     for (var turn = 0; turn < 8; turn++)
                         Assert.False(Burning(InsaneAirData.Gather(slot) + shift + WaveData.Direction(turn * Math.PI / 4) * (slot < 2 ? 0.5f : 1.5f)), $"{slot} 站在火裡");

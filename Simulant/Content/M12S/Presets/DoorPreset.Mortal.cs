@@ -98,14 +98,20 @@ namespace Simulant.Content.M12S.Presets
                         shots.Add((side[i], near[i]));
                 }
                 var hits = shots.Select(shot => (shot.Orb, Hit: BurstOn(orbs[shot.Orb].Purple ? 46232u : 46230u, shot.Target, DoorData.OrbRadius, actors[shot.Orb]))).ToArray();
-                // 特效由球本身施放。沿用塔的退場緩衝〔自訂〕，不要在送出技能的同一刻關閉繪製。
+                // 毒霧由球本身施放、約 1 秒散掉〔實戰影片〕；球收得太早，毒霧會跟著斷掉。
                 // 即使存活人數不足、這輪有球沒找到目標，也要一併收走。
                 var retiring = actors.Where((actor, i) => actor != null && orbs[i].Round == round).ToArray();
-                Scheduler.ScheduleAfter(0.5, () =>
+                Scheduler.ScheduleAfter(1.5, () =>
                 {
                     foreach (var actor in retiring)
-                        if (actor.IsActive)
-                            actor.Conceal();
+                    {
+                        if (!actor.IsActive)
+                            continue;
+                        actor.Conceal();
+                        // 第二次致命災變還要用。
+                        if (index == 0)
+                            Scene.RenewOrb(actor);
+                    }
                 }, $"第 {round + 1} 輪球退場");
                 foreach (var (orb, hit) in hits)
                 {
@@ -127,7 +133,11 @@ namespace Simulant.Content.M12S.Presets
         public override string Description => "補天之手：全體攻擊。\n" + MortalText + "\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
-        protected override void Build(SimTimeline timeline) => AddMortal(timeline, 0);
+        protected override void Build(SimTimeline timeline)
+        {
+            AddMortal(timeline, 0);
+            timeline.At(T(DoorSchedule.FirstDragonArm), () => BossGesture(47579), "右手換成龍頭");
+        }
     }
 
     /// <summary>繁中服分支：第二次致命災變。</summary>

@@ -35,6 +35,12 @@ namespace Simulant.Content.M12S.Data
         /// <summary>首領釘在原地的時段〔FF Logs：三場〕：模仿細胞起讀到時空重現打完（接線時坦克走到外圈，首領也沒有跟過去），以及回場中準備境中奇夢之後。</summary>
         internal static readonly (double From, double To)[] Rooted = { (89.1, 176.0), (262.2, double.MaxValue) };
 
+        /// <summary>方向無視（3808）的時段〔FF Logs：三場相同〕。</summary>
+        internal static readonly (double At, int Boss, ushort Status, ushort? Param)[] Auras =
+        {
+            (348.4, 0, 3808, 0), (366.0, 0, 3808, null), (396.57, 0, 3808, 0), (432.52, 0, 3808, null), (447.86, 0, 3808, 0), (455.35, 0, 3808, null)
+        };
+
         /// <summary>境中奇焰與境中奇夢（全體攻擊）的起讀時間，5 秒後判定。</summary>
         internal static readonly double[] Aflame = { 11.1, 232.3 }, Dream = { 265.3, 467.6 };
         internal const double RaidDelay = 4.96;
@@ -44,13 +50,14 @@ namespace Simulant.Content.M12S.Data
         internal const double SobatFirst = 5.6, SobatSecond = 10.1, SobatFinisher = 12.7;
 
         // ── 一運 ──
-        internal const double CloneCast = 25.7, ClonesAppear = 30.0, FirstCast = 37.1, FirstFire = 40.3, FirstScourge = 41.1, FirstDark = 41.4,
+        internal const double CloneCast = 25.7, ClonesAppear = 31.9, SplitStart = 47.45, FirstCast = 37.1, FirstFire = 40.3, FirstScourge = 41.1, FirstDark = 41.4,
             FirstKick = 41.1, FirstKickHit = 46.1, SplitCasters = 54.4, SplitFans = 55.4, SecondCast = 58.5, SecondFire = 61.7, SecondScourge = 62.5, SecondDark = 62.8;
 
         // ── 二運 ──
         internal const double StagingCast = 89.1, DoublesLock = 100.0, SixCast = 103.3, SixAppear = 109.5, LinesAppear = 114.7, LinesLock = 122.7,
             FirefallCast = 122.8, Firefall = 128.7, Waves = 129.3, Burst = 130.8, Slam = 136.3, FanSnapshot = 137.6, FanHit = 138.1, SecondKick = 136.7, SecondKickHit = 141.7,
-            ReenactCast = 148.9, WrathCast = 155.1, Spite = 161.4, BossReturn = 179.3;
+            ReenactCast = 148.9, WrathCast = 155.1, Spite = 161.4, BossReturn = 179.3,
+            ReenactWind = 4.9;
         /// <summary>偽人每 1.5 秒出現一對〔cactbot〕。</summary>
         internal const double DoublesAppear = 93.4, DoublesInterval = 1.5;
         /// <summary>重播四組的時間，下面是各種技能相對的判定時間〔FF Logs〕。</summary>
@@ -58,8 +65,8 @@ namespace Simulant.Content.M12S.Data
         internal const double ReplayBurst = 1.25, ReplaySlam = 1.5, ReplayWaves = 1.5, ReplayFan = 1.9;
 
         // ── 三運 ──
-        internal const double MutateCast = 181.5, MutateFirst = 186.2, SphereCast = 187.6, Holes = 194.0, Spheres = 194.5, SphereLive = 201.4, SphereMove = 202.1,
-            MutateSwap = 203.2, MutateSecond = 205.2, WakeCast = 214.9, HoleFirst = 219.7, HoleSecond = 224.8, NetherCast = 224.1, NetherHit = 230.4, MutateEnd = 233.2;
+        internal const double MutateCast = 181.5, MutateFirst = 186.2, SphereCast = 187.6, HolesAppear = 192.25, Holes = 194.0, Spheres = 194.5, SphereLive = 201.4, SphereMove = 202.1,
+            MutateSwap = 203.2, MutateSecond = 205.2, WakeCast = 214.9, HoleFirst = 219.7, HoleSecond = 224.8, HolesVanish = 229.6, NetherCast = 224.1, NetherHit = 230.4, MutateEnd = 233.2;
         /// <summary>被撞的球晚 3 秒才開始移動；球的速度由吸收時間與距離反推〔FF Logs〕〔推論〕。</summary>
         internal const double SphereDelay = 3, SphereSpeed = 2.07;
 
@@ -87,13 +94,13 @@ namespace Simulant.Content.M12S.Data
         internal const double BeatBurst = 1.3;
 
         // ── 四運後半 ──
-        internal const double TowerHit = 399.7, TowerEffect = 400.3, StoneHit = 405.3, DoomDeadline = 408.8, Portent = 410.3, CurtainCast = 415.7, Swallow = 421.9, CuttersFly = 425.0,
-            CutterPose = 427.3, DreamReenact = 434.4, PlatformKick = 451.0, PlatformFans = 451.2, TearOpens = 460.5, LastCutCast = 462.6, LastCut = 466.8;
+        internal const double TowerHit = 399.7, TowerEffect = 400.3, StoneHit = 405.3, DoomDeadline = 408.8, Portent = 410.3, CurtainCast = 415.7, TearFirst = 420.0, Swallow = 421.9, TearFirstShut = 424.1, CuttersFly = 425.0,
+            CutterPose = 427.3, DreamReenact = 434.4, PlatformKick = 451.0, PlatformFans = 451.2, TearSecond = 458.2, TearOpens = 460.5, TearSecondShut = 462.5, LastCutCast = 462.6, LastCut = 466.8;
         internal static readonly double[] DreamReplay = { 439.5, 460.5 };
         internal const double HotSeconds = 5, DoomSeconds = 8;
 
         // ── 終盤 ──
-        internal const double FinaleCast = 497.1, HellFour = 510.5, HellEight = 526.8, Enrage = 544.6, EnrageHit = 554.6, Killed = 552.0, HellDelay = 4.96;
+        internal const double FinaleCast = 497.1, FinaleAppear = 505.1, HellFour = 510.5, SplitEight = 519.2, HellEight = 526.8, SplitSixteen = 537.0, Enrage = 544.6, EnrageHit = 554.6, Killed = 552.0, HellDelay = 4.96;
 
         /// <summary>
         /// 臺詞全部是解說員說的。內容取自〔遊戲資料〕，時間是拿遊戲內的語音檔和〔實戰影片〕的聲音比對出來的。

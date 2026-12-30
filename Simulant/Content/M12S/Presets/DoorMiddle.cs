@@ -62,6 +62,7 @@ namespace Simulant.Content.M12S.Presets
             }
             AddCoil(timeline);
             AddSplatter(timeline, 47556, DoorSchedule.MiddleSplatter);
+            timeline.At(T(DoorSchedule.DragonArmsGrow), () => BossGesture(46283), "長出兩條龍臂");
         }
 
         private void GiveStatuses()
@@ -296,7 +297,8 @@ namespace Simulant.Content.M12S.Presets
             if (Finished)
                 return;
             var hit = Burst(action, place, DoorData.TowerRadius, Scene.Vessels[vessel]);
-            Scheduler.ScheduleAfter(0.5, () => Scene.Vessels[vessel].Conceal(), name + "消失");
+            // 出招動作會自己收起肉塊並播爆開特效，太早收走特效會被切斷〔遊戲資料：hide/mon_sp030〕。
+            Scheduler.ScheduleAfter(2.5, () => Scene.Vessels[vessel].Conceal(), name + "消失");
             if (hit.Length == 0)
             {
                 PunishAll(name, 46258, new[] { owner }, "沒有人踩塔");

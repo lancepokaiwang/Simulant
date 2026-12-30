@@ -41,8 +41,13 @@ namespace Simulant.Content.M11S.Presets
 
         private SimActor TakeWeapon(WeaponKind kind) => Scene.Weapons[(int)kind * 2 + Top._weaponsUsed[(int)kind]++ % 2];
 
-        private static ActionDef AreaAction(WeaponKind kind) => Define(AreaActions[(int)kind],
-            kind == WeaponKind.Axe ? ActionArea.Circle(WeaponData.AxeRadius) : kind == WeaponKind.Scythe ? ActionArea.Donut(WeaponData.DonutInner, 60) : ActionArea.Cross(40, 10));
+        private static ActionDef AreaAction(WeaponKind kind)
+        {
+            var action = Define(AreaActions[(int)kind],
+                kind == WeaponKind.Axe ? ActionArea.Circle(WeaponData.AxeRadius) : kind == WeaponKind.Scythe ? ActionArea.Donut(WeaponData.DonutInner, 60) : ActionArea.Cross(40, 10));
+            action.OmenDelay = 1; // 地面範圍只在判定前約 0.6 秒亮〔實戰影片〕。
+            return action;
+        }
 
         /// <summary>
         /// 一組武器。appear 是第一把出現的時間，step 是間隔（同時出現時是 0）。極武（set 為 2）第三把起在原地留下大漩渦。

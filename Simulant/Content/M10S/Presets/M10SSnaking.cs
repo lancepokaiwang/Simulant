@@ -115,21 +115,39 @@ namespace Simulant.Content.M10S.Presets
             }, "空中旋火判定");
         }
 
-        /// <summary>水打到火圈：火圈的位置讀條後爆出圓 9 的蒸氣，打到人給傷害降低〔FF Logs〕。</summary>
+        // 漩渦球浮出的時間比讀條早 1.3 秒；爆開的動畫自帶消失〔實戰影片〕。
+        private const double AetherLead = 1.3;
+        private const uint AetherRise = 0x11D5;
+
+        /// <summary>水打到火圈：火圈的位置浮出漩渦球，讀條後爆出圓 9 的蒸氣，打到人給傷害降低〔FF Logs〕。</summary>
         protected void AddSteam(SimTimeline timeline, double cast, Func<Vector2[]> centers)
         {
             var action = Define(46587, ActionArea.Circle(SnakingData.SteamRadius));
             var casters = new List<(SimActor Actor, Vector2 Center)>();
+            void Rise()
+            {
+                foreach (var center in centers().Where(center => casters.All(item => item.Center != center)).ToArray())
+                {
+                    var actor = Scene.NextAether();
+                    actor.Conceal();
+                    Teleport(actor, center);
+                    Emerge(actor, AetherRise);
+                    casters.Add((actor, center));
+                }
+            }
+            timeline.At(cast - AetherLead, () =>
+            {
+                if (!Finished)
+                    Rise();
+            }, "漩渦球浮出");
             timeline.At(cast, () =>
             {
                 if (Finished)
                     return;
-                foreach (var center in centers())
-                {
-                    var actor = Helper(center);
-                    actor.BeginCastUntargeted(action);
-                    casters.Add((actor, center));
-                }
+                // 讀條前才決定的位置補上。
+                Rise();
+                foreach (var item in casters)
+                    item.Actor.BeginCastUntargeted(action, new Vector3(item.Center, 0));
             }, "蒸氣爆發讀條");
             timeline.At(cast + 3, () =>
             {
@@ -142,6 +160,11 @@ namespace Simulant.Content.M10S.Presets
                 if (hit.Length > 0)
                     Punish(MechanicError.Fixed("蒸氣爆發", Array.Empty<int>(), hit).WithAttribution(hit), hit, HitPenalty.DamageDown);
             }, "蒸氣爆發判定");
+            timeline.At(cast + 3 + 1.3, () =>
+            {
+                foreach (var item in casters.Where(item => item.Actor.IsActive))
+                    item.Actor.Conceal();
+            }, "漩渦球收走");
         }
 
         /// <summary>火浪回切：朝 candidates 裡最遠的人打出 330 度，留下火區。判定後呼叫 after（起點、最遠的人的位置）。</summary>
@@ -236,8 +259,8 @@ namespace Simulant.Content.M10S.Presets
             var blue = SnakingData.SpinOrigin(Rolled.SpinNorth);
             timeline.At(T(251.1), () =>
             {
-                Jump(Red, 46456, SnakingData.RedEast, Math.PI / 2);
-                Jump(Blue, 46457, blue, Math.PI / 2);
+                JumpOntoBoard(Red, 46456, SnakingData.RedEast, Math.PI / 2);
+                JumpOntoBoard(Blue, 46457, blue, Math.PI / 2);
             }, "兩隻跳到東西兩側");
             timeline.At(T(251.6), () =>
             {
@@ -302,6 +325,7 @@ namespace Simulant.Content.M10S.Presets
                 MoveTeam(WaterTeam, _ => Spot(F(SnakingData.WaterWait), 0.35f), (T(273), T(275.5)), dive + 0.2);
             }, "沿著場邊躲浪尖轉體");
             var cone = Define(46547, ActionArea.Cone(60, (float)SnakingData.DiveDegrees));
+            cone.OmenDelay = 5.5f; // 扇形在判定前 1.3 秒才亮〔實戰影片〕。
             var heading = DiveNorth ? 0f : (float)Math.PI;
             SimActor caster = null;
             timeline.At(cast, () =>
@@ -336,7 +360,7 @@ namespace Simulant.Content.M10S.Presets
                 MoveTeam(FireTeam, rank => Spot(F(SnakingData.LeaveSecondFire[rank]), 0.2f), (leave + 1.2, leave + 1.7), leave + 1.7, urgent: true);
                 MoveTeam(WaterTeam, _ => Spot(F(SnakingData.WaterDuringJumps), 0.4f), (leave + 2, leave + 4.5), T(M10SSchedule.FlameJumpHit[3]) + 0.3);
             }, "離開第二輪火圈");
-            timeline.At(T(282.5), () => Jump(Red, 46456, Scene.Center, 0), "火紅跳回中央");
+            timeline.At(T(282.5), () => JumpOntoBoard(Red, 46456, Scene.Center, 0), "火紅跳回中央");
             timeline.At(T(283), () =>
             {
                 // 深藍從場邊走回 ST 旁邊〔FF Logs：約 284 秒開始走〕。

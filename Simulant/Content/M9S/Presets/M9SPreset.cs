@@ -87,6 +87,19 @@ namespace Simulant.Content.M9S.Presets
             });
         }
 
+        /// <summary>蝙蝠繞圈時的狀態，數值依圈數不同〔BossMod〕。</summary>
+        protected const ushort BatOrbitStatus = 1957;
+
+        /// <summary>蝙蝠落到定位並播現身動作（show/mon_sp001）〔BossMod〕。</summary>
+        protected void LandBat(int index, Vector2 position, double heading)
+        {
+            var bat = Bats[index];
+            if (Finished || !bat.IsActive)
+                return;
+            Teleport(bat, position, heading);
+            Reveal(bat, 0x11D1);
+        }
+
         protected SimActor Coffinmaker => Top._coffin;
         protected SimActor[] FlailActors => Top._flails;
         protected SimActor[] SmallSaws => Top._smallSaws;
@@ -204,6 +217,13 @@ namespace Simulant.Content.M9S.Presets
             Top._satiety = next;
         }
 
+        /// <summary>第三次群體殺戮命中後，滿足變成過度滿足；打到這裡的兩場都是〔FF Logs〕。</summary>
+        protected void OverSatisfy()
+        {
+            Boss.RemoveStatus(SatietyStatus);
+            Boss.SetStatus(4728, 9999, 0, Boss);
+        }
+
         // ── 重複出現的機制（時間是該段的秒數）──
         protected static readonly Vector2[] NeutralSpots =
         {
@@ -214,6 +234,7 @@ namespace Simulant.Content.M9S.Presets
         protected override SimPosition InitialPartyPosition(int slot) => Spot(NeutralSpots[slot], 1);
         protected override Vector2? PullPosition => new Vector2(100, 90);
         protected override (double From, double To)[] RootedWindows => M9SSchedule.Rooted;
+        protected sealed override IReadOnlyList<(double At, int Boss, ushort Status, ushort? Param)> BossAuras => M9SSchedule.Auras;
 
         private static readonly Vector2[] BusterSpots = { new Vector2(100, 90), new Vector2(100, 111), new Vector2(90, 100) };
         private static readonly Vector2[] LargeBusterSpots = { new Vector2(110, 86), new Vector2(110, 114), new Vector2(86, 100) };
@@ -483,6 +504,7 @@ namespace Simulant.Content.M9S.Presets
                     var origin = CoffinData.CleaveOrigin(boss, direction, large);
                     var radius = CoffinData.HalfMoonRadius + (large ? CoffinData.LargeOverlap : 0);
                     var action = Define(CoffinData.CleaveAction(leftFirst, firstCut, large), ActionArea.Cone(radius, 180));
+                    action.OmenDelay = firstCut ? CoffinData.OmenDelay : CoffinData.SecondCutOmenDelay;
                     var name = firstCut ? "半月斬第一刀" : "半月斬第二刀";
                     var caster = Helper(origin, direction);
                     caster.BeginCast(action, heading: (float)direction);

@@ -90,6 +90,7 @@ namespace Simulant.Content.M12S.Presets
             }, "四對連線");
             AddFlesh(timeline, T(DoorSchedule.FinalFlesh), () => DoorData.FinalFlesh[Rolled.FinalFlesh]);
             AddSplatter(timeline, 47555, DoorSchedule.FinalSplatter);
+            timeline.At(T(DoorSchedule.HumanArmsGrow), () => BossGesture(46284), "長回人形的手");
         }
     }
 }

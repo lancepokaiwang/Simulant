@@ -247,6 +247,12 @@ namespace Simulant.Simulation.Runtime
         internal void FadeOut()
             => ActorControl(ActorControlCategory.ActorVisualControl, Id, 1, 0, (uint)(FadeSeconds * 100));
 
+        /// <summary>
+        /// 繁中服分支新增：把淡出過的角色還原成不透明，約需 1 秒。淡出後透明度會一直停在 0，重新顯示也看不見；
+        /// ActorVisualControl 沒有還原的效果，要用 ActorFadeIn〔2026-12-30 遊戲內量測〕。
+        /// </summary>
+        internal void FadeIn() => ActorControl(ActorControlCategory.ActorFadeIn);
+
         /// <summary>从当前实际时刻起延迟回收。</summary>
         public void Despawn(double delaySeconds, string name = null)
             => Manager.Scheduler.ScheduleAfter(delaySeconds, Despawn, name);
@@ -625,6 +631,17 @@ namespace Simulant.Simulation.Runtime
             Entity.EnableDraw();
         }
 
+        /// <summary>
+        /// 繁中服分支新增：停在場外先把模型顯示出來，之後 <see cref="EnableDraw"/> 放回場內時模型已經就緒，
+        /// 出現的動畫可以同時播，不會先露出站著的樣子。
+        /// </summary>
+        internal void Preload()
+        {
+            StayHidden = false;
+            if (IsActive)
+                Entity.EnableDraw();
+        }
+
         private readonly struct Placement
         {
             internal readonly Vector3 Position;
@@ -664,6 +681,7 @@ namespace Simulant.Simulation.Runtime
         internal void Conceal()
         {
             StayHidden = true;
+            _hiddenOnceLoaded = false;
             if (!IsActive)
                 return;
             Entity.DisableDraw();
@@ -677,10 +695,22 @@ namespace Simulant.Simulation.Runtime
         /// <summary>繁中服分支新增：模型已經載入。</summary>
         internal bool ModelLoaded => IsActive && !Entity.Native.DrawObject.IsNull();
 
-        /// <summary>繁中服分支新增：應該隱藏卻顯示出來時再隱藏一次。0x800 是 DisableDraw 設的位元（絕 亞歷山大的日誌）。</summary>
+        /// <summary>繁中服分支新增：模型已經載入、沒有要隱藏，卻完全透明。淡出過的實體沒有還原透明度就會這樣。</summary>
+        internal bool UnexpectedlyTransparent => !StayHidden && _stowed == null && ModelLoaded && Entity.Native.Alpha.Get() <= 0.01f;
+
+        private bool _hiddenOnceLoaded;
+
+        /// <summary>
+        /// 繁中服分支新增：應該隱藏卻顯示出來時再隱藏一次。0x800 是 DisableDraw 設的位元（絕 亞歷山大的日誌）。
+        /// 客戶端每一幀都會把這個位元清掉〔2026-12-30 遊戲內量測〕，反覆重送會讓每個分身每秒多 10 次排隊等畫面幀的呼叫；
+        /// 已經停到場外的只在模型載入後隱藏一次。
+        /// </summary>
         internal bool KeepHidden()
         {
-            if (!StayHidden || !IsActive || Entity.Native.DrawObject.IsNull() || ((ulong)Entity.Native.RenderFlags.Get() & 0x800) != 0)
+            if (!StayHidden || (_stowed != null && _hiddenOnceLoaded) || !IsActive || Entity.Native.DrawObject.IsNull())
+                return false;
+            _hiddenOnceLoaded = true;
+            if (((ulong)Entity.Native.RenderFlags.Get() & 0x800) != 0)
                 return false;
             Entity.DisableDraw();
             return true;

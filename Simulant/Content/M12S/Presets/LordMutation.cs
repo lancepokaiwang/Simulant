@@ -129,14 +129,22 @@ namespace Simulant.Content.M12S.Presets
         private void AddSpheres(SimTimeline timeline, int[] hits)
         {
             timeline.At(T(LordSchedule.SphereCast), () => BossCast(46331), "魔力球讀條");
-            timeline.At(T(LordSchedule.Holes), () =>
+            // 黑洞先在閃光中出現，1.7 秒後才放出魔力球〔實戰影片〕。
+            timeline.At(T(LordSchedule.HolesAppear), () =>
             {
                 for (var hole = 0; hole < 2; hole++)
                 {
-                    Show(Scene.Holes[hole], LordData.Hole(hole == 1), 0);
-                    Gesture(Scene.Holes[hole], 48304);
+                    Show(Scene.Holes[hole], LordData.Hole(hole == 1), 0, HoleShow);
+                    Glow(hole, false);
                 }
             }, "黑洞出現");
+            timeline.At(T(LordSchedule.Holes), () =>
+            {
+                foreach (var hole in Scene.Holes)
+                    Gesture(hole, 48304);
+                // 放出魔力球的同時變成銀色的球，吸到第一對後變回金色〔實戰影片〕。
+                Scheduler.ScheduleAfter(1, () => { Glow(0, true); Glow(1, true); }, "黑洞變成銀色");
+            }, "黑洞放出魔力球");
             timeline.At(T(LordSchedule.Spheres), () =>
             {
                 if (Finished)
@@ -152,10 +160,9 @@ namespace Simulant.Content.M12S.Presets
                 _resume = Enumerable.Repeat(T(LordSchedule.SphereMove), 8).ToArray();
                 for (var i = 0; i < 8; i++)
                 {
-                    // 從場中出現，飛到自己的位置〔FF Logs〕；飛行速度沒有資料〔推論〕。
-                    Show(Sphere(i), LordData.Center, 0);
-                    Gesture(Sphere(i), 46333);
-                    Sphere(i).MoveTo(_spheres[i].Position, 14, false);
+                    // 兩個黑洞各放出四顆，拋到定點後在白光中現形〔FF Logs：施放時都在黑洞上〕〔實戰影片〕。46333 帶著落點〔遊戲資料〕。
+                    Show(Sphere(i), LordData.Hole(_spheres[i].East), 0);
+                    Jump(Sphere(i), 46333, _spheres[i].Position, 0);
                 }
             }, "八顆球出現");
             timeline.At(T(LordSchedule.Spheres) + 1.3, () =>
@@ -216,6 +223,7 @@ namespace Simulant.Content.M12S.Presets
                 {
                     Hide(pair);
                     Gesture(Scene.Holes[side], 48304);
+                    Scheduler.ScheduleAfter(1, () => Glow(side, false), "黑洞變回金色");
                 }, "黑洞吸收兩顆球");
             }
             return _absorbed.Contains(false);
@@ -235,6 +243,16 @@ namespace Simulant.Content.M12S.Presets
         }
 
         // ── 黑洞 ──
+        /// <summary>黑洞出現與收掉的動畫 show/mon_sp019、hide/mon_sp057，兩個用同一個特效檔〔遊戲資料〕〔2026-12-30 遊戲內和實戰影片比對〕。</summary>
+        private const uint HoleShow = 9356, HoleHide = 9482;
+
+        /// <summary>附帶特效的狀態：有光時是銀色的球，清空後是金色光環的黑洞〔2026-12-30 遊戲內確認〕。</summary>
+        private void Glow(int hole, bool silver)
+        {
+            if (!Finished && Scene.Holes[hole].IsActive)
+                Scene.Holes[hole].ActorControl(Simulant.Game.ActorControlCategory.SetAnimationState, 0, silver ? 0u : 1u);
+        }
+
         private bool Green(int hole, int round) => _queues[hole].Skip(round * 2).Take(2).DefaultIfEmpty(0).All(kind => kind >= 2);
 
         /// <summary>這一輪安全的黑洞。撞錯球時可能兩邊都不安全，照打法站。</summary>
@@ -269,7 +287,8 @@ namespace Simulant.Content.M12S.Presets
                     PunishStruck($"黑洞第 {round + 1} 輪", struck);
                 }, $"黑洞第 {round + 1} 輪判定");
             }
-            timeline.At(T(LordSchedule.HoleSecond) + 1, () => Hide(Scene.Holes), "黑洞消失");
+            // 放完第二輪還留在場上，到首領的陰界近景／遠景放出來之前才在閃光中收掉〔實戰影片〕。
+            timeline.At(T(LordSchedule.HolesVanish), () => Leave(HoleHide, 2, Scene.Holes), "黑洞消失");
         }
 
         private int[] Release(Vector2 hole, int kind)

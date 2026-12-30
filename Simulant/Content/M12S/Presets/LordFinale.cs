@@ -39,17 +39,26 @@ namespace Simulant.Content.M12S.Presets
         protected override void Build(SimTimeline timeline)
         {
             timeline.At(T(LordSchedule.FinaleCast), () => BossCast(46188), "自我複製讀條");
-            timeline.At(T(LordSchedule.FinaleCast) + 5.4, () => ShowAll(0, LordData.FourClones), "四個分身出現");
-            AddHell(timeline, "境中奇獄第一次", LordSchedule.HellFour, 46388, 0, 4);
-            timeline.At(T(LordSchedule.HellFour) + LordSchedule.HellDelay + 1, () => HideClones(Enumerable.Range(0, 4)), "四個分身消失");
-            timeline.At(T(LordSchedule.HellEight) - 3, () => ShowAll(4, LordData.EightClones), "八個分身出現");
-            AddHell(timeline, "境中奇獄第二次", LordSchedule.HellEight, 46389, 4, 8);
-            timeline.At(T(LordSchedule.Enrage) - 3, () =>
+            timeline.At(T(LordSchedule.FinaleAppear), () =>
             {
-                // 另外八個分身的位置沒有查，放在外面一圈〔自訂〕。12～15 沒出現過，0～3 先前淡出過。
+                for (var i = 0; i < 4; i++)
+                    SummonClone(i, LordData.FourClones[i].Position, LordData.FourClones[i].Heading);
+            }, "四個分身出現");
+            AddHell(timeline, "境中奇獄第一次", LordSchedule.HellFour, 46388, 0, 4);
+            // 四個分身沒有離場，各自分裂成兩個；狂暴前八個再分裂成十六個〔實戰影片〕。
+            timeline.At(T(LordSchedule.SplitEight), () =>
+            {
+                for (var i = 0; i < 4; i++)
+                    SplitClone(i, i, LordData.FourClones[i].Position, LordData.FourClones[i].Heading,
+                        (4 + i * 2, LordData.EightClones[i * 2].Position), (5 + i * 2, LordData.EightClones[i * 2 + 1].Position));
+            }, "分裂成八個分身");
+            AddHell(timeline, "境中奇獄第二次", LordSchedule.HellEight, 46389, 4, 8);
+            timeline.At(T(LordSchedule.SplitSixteen), () =>
+            {
                 for (var i = 0; i < 8; i++)
-                    ShowClone(i < 4 ? 12 + i : i - 4, LordData.Direction(i, 15), HeadingOf(LordData.Direction(i, 15), LordData.Center));
-            }, "十六個分身");
+                    SplitClone(i, 4 + i, LordData.EightClones[i].Position, LordData.SixteenClones[i].Heading,
+                        (4 + i, LordData.SixteenClones[i].First), (i < 4 ? i : 8 + i, LordData.SixteenClones[i].Second));
+            }, "分裂成十六個分身");
             timeline.At(T(LordSchedule.Enrage), () =>
             {
                 BossCast(46391);
@@ -63,7 +72,7 @@ namespace Simulant.Content.M12S.Presets
                         return;
                     for (var i = 0; i < 16; i++)
                         Scene.Clones[i].StopCasting();
-                    HideClones(Enumerable.Range(0, 16));
+                    MeltClones(Enumerable.Range(0, 16));
                     DefeatBoss();
                 }, "擊倒首領");
             else
@@ -74,12 +83,6 @@ namespace Simulant.Content.M12S.Presets
                     Raidwide(46391);
                     Kill(AliveSlots.ToArray(), "境中奇獄（狂暴）");
                 }, "狂暴");
-        }
-
-        private void ShowAll(int first, (Vector2 Position, double Heading)[] places)
-        {
-            for (var i = 0; i < places.Length; i++)
-                ShowClone(first + i, places[i].Position, places[i].Heading);
         }
 
         /// <summary>首領與每個分身各打一次全體。</summary>

@@ -57,17 +57,26 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(337.62), () => Gesture(Blue, 46461), "深藍落地");
             timeline.At(T(339.69), () =>
             {
-                Leave(Red);
-                Leave(Blue);
-                Scene.SetCombatTarget(null);
-            }, "兩隻離場");
-            timeline.At(T(341.6), () =>
-            {
+                if (Finished)
+                    return;
+                // 四場都在 339.7～340.1 秒不能選中並各跳一次，從中央跳到場邊兩角站著，不會消失〔FF Logs〕〔實戰影片〕。
                 _redFrom = F(GraveData.RedStart);
                 _blueFrom = F(GraveData.BlueStart);
-                Appear(Red, _redFrom, _redFrom.HeadingToCenter(), targetable: false);
-                Appear(Blue, _blueFrom, _blueFrom.HeadingToCenter(), targetable: false);
-            }, "兩隻落到場邊");
+                Scene.SetCombatTarget(null);
+                JumpAside(Red, 46456, _redFrom);
+                JumpAside(Blue, 46457, _blueFrom);
+                // 首領不能選中的同一刻，水牢才能選中〔FF Logs：四場〕。
+                Scene.Grave.SetEnemyListVisibility(true);
+                Scene.Grave.SetTargetable(true);
+                if (DamageActive)
+                    FightAdd("水牢", Scene.Grave, M10SCombat.Grave, M10SCombat.Grave.MaxHp, () =>
+                    {
+                        _broken = true;
+                        // 血量要歸零，重播才知道紀錄裡是被打破的。
+                        Scene.Grave.SetHp(0);
+                        FadeGrave();
+                    });
+            }, "兩隻跳到場邊，水牢可以打");
             for (var round = 0; round < 6; round++)
                 AddLines(timeline, round);
 
@@ -109,6 +118,13 @@ namespace Simulant.Content.M10S.Presets
                 GatherBosses(T(393), T(M10SSchedule.DiversDareHit[4]) + 1);
             }, "兩隻回場");
             AddDiversDare(timeline, 4, red: true, blue: true);
+        }
+
+        private void JumpAside(SimActor boss, uint action, Vector2 landing)
+        {
+            boss.SetTargetable(false);
+            boss.SetEnemyListVisibility(false);
+            Jump(boss, action, landing, landing.HeadingToCenter());
         }
 
         private void FadeGrave()
@@ -167,16 +183,6 @@ namespace Simulant.Content.M10S.Presets
                 }
                 Teleport(Scene.Grave, Scene.Center);
                 Scene.Grave.EnableDraw();
-                Scene.Grave.SetEnemyListVisibility(true);
-                Scene.Grave.SetTargetable(true);
-                if (DamageActive)
-                    FightAdd("水牢", Scene.Grave, M10SCombat.Grave, M10SCombat.Grave.MaxHp, () =>
-                    {
-                        _broken = true;
-                        // 血量要歸零，重播才知道紀錄裡是被打破的。
-                        Scene.Grave.SetHp(0);
-                        FadeGrave();
-                    });
             }, "騰水踏浪判定");
         }
 
@@ -229,8 +235,10 @@ namespace Simulant.Content.M10S.Presets
                 if (!mixed || _burst)
                     return;
                 // 動畫的爆開比衝刺晚約 2 秒，和混合爆破同時，所以衝刺時就要決定會不會破。
-                _burst = DamageActive ? Scene.Grave.Entity.Hp <= M10SCombat.Grave.MaxHp * M10SCombat.BlastFraction : _blasts >= 5;
+                // 實體的血量是顯示用的比例，要和自己的最大值比；拿紀錄的血量比會在第一次就播打破，水球從此不見（2026-12-30 遊戲內發生過）。
+                _burst = DamageActive ? Scene.Grave.Entity.Hp <= Scene.Grave.Entity.MaxHp * M10SCombat.BlastFraction : _blasts >= 5;
                 PlayMapEffect(Bubble, _burst ? BubbleBurst : BubbleHit);
+                // 「被打中」播完不用再接待機：重播待機水球會縮小再長回來，實戰沒有〔實戰影片〕。
             }, $"極限浪波第 {round + 1} 次衝刺");
             timeline.At(blast - 0.98, () =>
             {

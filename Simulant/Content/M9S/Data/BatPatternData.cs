@@ -19,7 +19,13 @@ namespace Simulant.Content.M9S.Data
         /// <summary>被詛咒爆炸打到後，受到魔法傷害增加的秒數。</summary>
         internal const float MagicVulnerability = 1.96f;
 
-        internal const double BatsDepart = 5.2;
+        /// <summary>蝙蝠落到定位的時間〔實戰影片〕兩次相同；停到起飛才開始繞圈。</summary>
+        internal const double BatsAppear = 0.7;
+        /// <summary>起飛時得到狀態 1957，之後 4.6、8.1、11.6 秒爆炸〔BossMod〕；用爆炸時間倒推出起飛時間。</summary>
+        internal const double BatsDepart = 4.57;
+        internal static readonly ushort[] BatRingParam = { 0x25, 0x33, 0x37 };
+        /// <summary>隊友看到蝙蝠後調整角度的時間〔自訂〕。</summary>
+        internal const double Adjust = 5.8;
         /// <summary>內、中、外三圈蝙蝠的半徑與爆炸時間；讀條比爆炸早 0.98 秒。</summary>
         internal static readonly double[] BatRadius = { 6, 13, 20 };
         internal static readonly double[] BatBlast = { 9.17, 12.65, 16.17 };

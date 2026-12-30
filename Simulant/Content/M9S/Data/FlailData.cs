@@ -64,6 +64,8 @@ namespace Simulant.Content.M9S.Data
         internal static readonly double[] NorthDown = { 312.3, 322.0, 347.2 };
         internal static readonly double[] SouthDown = { 307.9, 325.5, 348.7 };
         internal const double FlailTargetable = 0.13, DoornailTargetable = 1.02;
+        /// <summary>連枷的落下動畫比塔的判定早這麼多秒開始〔實戰影片：落地和塔的判定幾乎同時〕。</summary>
+        internal const double FlailDrop = 0.8;
 
         /// <summary>鐵釘的漏電範圍：落下 4 秒後從半徑 3 開始，每秒大 0.5，最大 10〔BossMod〕。</summary>
         internal const double LeakStart = 4;

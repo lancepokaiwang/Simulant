@@ -38,7 +38,7 @@ namespace Simulant.Content.M10S.Presets
 
         protected sealed override void PrepareAdditionalActors(Action ready)
         {
-            var actorReady = SimScene.WhenAllActorsReady(3, ready);
+            var actorReady = SimScene.WhenAllActorsReady(3 + Scene.Aethers.Length, ready);
             Scene.SpawnBlue(actor =>
             {
                 actor.Conceal();
@@ -54,6 +54,12 @@ namespace Simulant.Content.M10S.Presets
                 actor.Conceal();
                 actorReady();
             });
+            for (var i = 0; i < Scene.Aethers.Length; i++)
+                Scene.SpawnAether(i, actor =>
+                {
+                    actor.Conceal();
+                    actorReady();
+                });
         }
 
         /// <summary>段落開始時兩隻首領的狀態。從中途開始與單獨練習都用這個補上。</summary>
@@ -173,17 +179,13 @@ namespace Simulant.Content.M10S.Presets
         // ── 驚濤駭浪與破勢乘浪 ──
         private const ushort BallStatus = 2056; // 深藍身上的水球：0x3ED 分攤、0x3EE 分散〔BossMod〕
         private const uint SwellTether = 372;
-        // 大浪實體標出方向時播的動畫〔BossMod：0x2487，show/mon_sp014〕。
-        private const uint SwellTimeline = 0x2487;
-        // 場邊的水牆 sgvf_x6ra_b4032：0x02 北、0x03 東、0x04 南、0x05 西。狀態編號取自場地檔案的對照表〔遊戲資料〕，
-        // 其中水組分攤與分散和〔BossMod〕相符；驚濤駭浪時播哪一個狀態是〔推論〕。
-        protected const uint WallShow = 0x00020001, WallHide = 0x10000004, WallStack = 0x00800040, WallSpread = 0x08000400;
-
-        private static byte WallIndex(WaveDirection wave)
-        {
-            var from = WaveData.Source(wave) - new Vector2(100, 100);
-            return Math.Abs(from.X) > Math.Abs(from.Y) ? from.X > 0 ? (byte)0x03 : (byte)0x05 : from.Y < 0 ? (byte)0x02 : (byte)0x04;
-        }
+        // 大浪就是大浪實體身上的附帶特效〔遊戲資料〕。實體永遠在場中央，只有面向不同；讀條結束時播 0x2487（show/mon_sp014）漲起〔BossMod〕。
+        // 打下是 hide/mon_sp006：第 200 格（6.67 秒）浪頭蓋下來，和 7 秒讀條剛好對上〔遊戲資料〕〔實戰影片：三次相同〕。
+        private const uint SwellRise = 0x2487, SwellCrash = 4578;
+        // 深藍踩著浪面斜滑下來，最後激起水花衝過全場：hide/mon_sp004，第 201 格（6.7 秒）衝出，播完自己收模型〔遊戲資料〕〔實戰影片〕。
+        private const uint BlueSurf = 4576;
+        // 浪尖轉體時場邊掛著水球的水柱 sgvf_x6ra_b4032：0x02 北、0x04 南〔BossMod〕〔遊戲資料〕。驚濤駭浪的整面大浪和它無關。
+        protected const uint WallHide = 0x10000004, WallStack = 0x00800040, WallSpread = 0x08000400;
 
         /// <summary>
         /// 整套乘浪：連線標出方向、離場、全場擊退、分散或分攤。index 是第幾次（0～2），splash 是 M10SBranches.Spread 的索引。
@@ -200,17 +202,27 @@ namespace Simulant.Content.M10S.Presets
             SimActor surge = null, ride = null;
             var left = WaveData.BlueReturn;
             ActionDef surgeAction = Define(46540, ActionArea.Rectangle(50, 50)), rideAction = Define(46542, ActionArea.Rectangle(50, 15));
+            // 擊退箭頭與直線在起讀 5 秒後才亮〔實戰影片：兩次相同〕。
+            surgeAction.OmenDelay = rideAction.OmenDelay = 5;
 
-            timeline.At(tell, () => BossCast(46539, boss: Blue), "驚濤駭浪讀條");
-            timeline.At(tell + 3, () =>
+            // 白色的風浪就是連線：起讀時從浪的那一邊拉到深藍，約 5 秒後斷掉；三次都一樣〔實戰影片〕。
+            timeline.At(tell, () =>
             {
+                BossCast(46539, boss: Blue);
                 if (Finished)
                     return;
-                Teleport(Scene.Swell, WaveData.Source(wave), heading);
-                Reveal(Scene.Swell, SwellTimeline);
+                Teleport(Scene.Swell, new Vector2(100, 100), heading);
+                Scene.Swell.EnableDraw();
+                // 附帶特效的預設狀態就是整面浪；先清空，讀條結束才漲起來。
+                Scene.Swell.ActorControl(Simulant.Game.ActorControlCategory.SetAnimationState, 0, 1);
                 Blue.TetherTo(Scene.Swell, SwellTether);
-                PlayMapEffect(WallIndex(wave), WallShow);
-            }, "連線標出浪的方向");
+            }, "驚濤駭浪讀條，連線標出浪的方向");
+            timeline.At(tell + 3.1, () =>
+            {
+                if (!Finished)
+                    Scene.Swell.PlayTimeline(SwellRise);
+            }, "大浪漲起");
+            timeline.At(tell + 5, () => Blue.CancelTether(), "大浪連線斷掉");
             timeline.At(takeOff, () =>
             {
                 Blue.SetStatus(BallStatus, 9999, (ushort)(waterOnly != null ? (spread ? 0x3F0 : 0x3EF) : spread ? 0x3EE : 0x3ED), Blue);
@@ -224,11 +236,17 @@ namespace Simulant.Content.M10S.Presets
                 // 第一次只有深藍在場，之後的火紅還能打。
                 Scene.SetCombatTarget(index == 0 || Red.Entity.Hp == 0 ? null : Red);
             }, "深藍離場");
-            timeline.At(cast - 0.6, () => Appear(Blue, laneStart, heading, targetable: false), "深藍出現在要衝的那一道");
             timeline.At(cast, () =>
             {
                 if (Finished)
                     return;
+                Scene.Swell.PlayTimeline(SwellCrash);
+                if (Blue.Entity.Hp > 0)
+                {
+                    PlaceBoss(laneStart, heading, Blue);
+                    Top._left.Remove(Blue);
+                    Emerge(Blue, BlueSurf);
+                }
                 surge = Helper(WaveData.Source(wave), heading);
                 ride = Helper(laneStart, heading);
                 surge.BeginCastUntargeted(surgeAction, null, (float)heading);
@@ -248,16 +266,11 @@ namespace Simulant.Content.M10S.Presets
                 if (run.Length > 0)
                     Punish(MechanicError.Fixed("破勢乘浪", Array.Empty<int>(), run).WithAttribution(run), run, HitPenalty.DamageDown);
                 SimKnockback.Resolve(Scheduler, hits.Where(actor => actor.IsActive), KnockbackEffect.Directional((float)heading, WaveData.Knockback, 0.6f), name: "大浪擊退");
-                Blue.MoveTo(laneStart + push * 38, 38);
             }, "大浪判定");
-            timeline.At(hit + 0.8, () =>
-            {
-                Scene.Swell.Conceal();
-                PlayMapEffect(WallIndex(wave), WallHide);
-            }, "水牆消失");
+            timeline.At(hit + 4, () => Scene.Swell.Conceal(), "大浪退去");
             timeline.At(hit + 0.8, () => MoveAll(slot => Spot((stand?.Invoke(slot) ?? WaveData.Stand(slot, wave, lane, spread)) + push * WaveData.Knockback, 0.2f), (hit + 1, hit + 1.6), after + 0.1, urgent: true), "擊退後站定");
-            // 回場前只有 0.74 秒。保留半秒收尾，先藏好再換位置〔自訂〕。
-            timeline.At(hit + 1.4, () => Leave(Blue, 0.5), "深藍衝出場外");
+            // 滑浪動作在判定後 0.7 秒播完；先藏好再換位置〔自訂〕。
+            timeline.At(hit + 1, () => Leave(Blue, 0.5), "深藍衝出場外");
             timeline.At(hit + 2.14, () =>
             {
                 // 回到離場前的位置〔FF Logs：四場、每場三次〕。

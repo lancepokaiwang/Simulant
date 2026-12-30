@@ -33,8 +33,11 @@ namespace Simulant.Content.M12S.Presets
         protected override Vector2 ArenaCenter => LordData.Center;
         protected override Vector2? PullPosition => new Vector2(100, 92);
         protected override (double From, double To)[] RootedWindows => LordSchedule.Rooted;
+        protected sealed override IReadOnlyList<(double At, int Boss, ushort Status, ushort? Param)> BossAuras => LordSchedule.Auras;
         protected override uint BossNameId => LordScene.BossNameId;
         protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready, PullStart);
+        // 本體光分身就有 59 個角色，40 個會超過遊戲的上限。整場用量最密時，16 個輪一圈也要 10 秒以上〔離線量測〕。
+        protected sealed override int HelperTotal => 16;
         protected sealed override void PrepareAdditionalActors(Action ready) => Scene.SpawnAdditional(SimScene.WhenAllActorsReady(LordScene.AdditionalActors, ready));
         protected override SimPosition InitialPartyPosition(int slot) => Spot(slot == 0 ? new Vector2(100, 94) : new Vector2(100 + (slot % 4 - 1.5f) * 2, slot < 4 ? 104 : 107), 0.6f);
 
@@ -98,6 +101,22 @@ namespace Simulant.Content.M12S.Presets
         private readonly Dictionary<SimActor, LordWorld> _present = new Dictionary<SimActor, LordWorld>();
         private readonly Dictionary<SimActor, uint> _pendingPose = new Dictionary<SimActor, uint>();
         private readonly HashSet<SimActor> _faded = new HashSet<SimActor>();
+        // 每次出現加一，排好的隱藏只在中間沒有再出現時才生效。
+        private readonly Dictionary<SimActor, int> _turns = new Dictionary<SimActor, int>();
+        private int _nextSnake;
+
+        private int Turn(SimActor actor)
+        {
+            Top._turns.TryGetValue(actor, out var turn);
+            return Top._turns[actor] = turn + 1;
+        }
+
+        /// <summary>之後檢查這個分身有沒有再次出現。</summary>
+        private Func<bool> Current(SimActor actor)
+        {
+            Top._turns.TryGetValue(actor, out var turn);
+            return () => Top._turns.TryGetValue(actor, out var current) && current == turn;
+        }
 
         private void SetWorld(LordWorld world)
         {
@@ -111,7 +130,7 @@ namespace Simulant.Content.M12S.Presets
                     if (Top._pendingPose.TryGetValue(item.Key, out var pose))
                     {
                         Top._pendingPose.Remove(item.Key);
-                        Reveal(item.Key, pose);
+                        Emerge(item.Key, pose, Current(item.Key));
                     }
                     else if (item.Key.StayHidden)
                         item.Key.EnableDraw();
@@ -120,13 +139,17 @@ namespace Simulant.Content.M12S.Presets
                     item.Key.Conceal();
         }
 
-        private bool Seen(LordWorld world) => world == LordWorld.Any || world == Top._world;
+        protected bool Seen(LordWorld world) => world == LordWorld.Any || world == Top._world;
 
-        /// <summary>讓分身出現。之前淡出過的先還原透明度，否則會看不見。</summary>
+        /// <summary>
+        /// 讓分身出現，<paramref name="timeline"/> 是出現的動畫。
+        /// 先在場外載入模型，放進場的同時播動畫，不會先露出站著的樣子。
+        /// </summary>
         protected void Show(SimActor actor, Vector2 position, double heading, uint timeline = 0, LordWorld world = LordWorld.Any)
         {
             if (Finished)
                 return;
+            Turn(actor);
             // 先隱藏，再移動與還原透明度，避免在目前世界短暫露出。
             if (!Seen(world))
                 actor.Conceal();
@@ -134,7 +157,7 @@ namespace Simulant.Content.M12S.Presets
             Teleport(actor, position, heading);
             Top._present[actor] = world;
             if (Top._faded.Remove(actor))
-                actor.ActorControl(ActorControlCategory.ActorVisualControl, actor.Id, 4);
+                actor.FadeIn();
             if (!Seen(world))
             {
                 // 切到所屬世界時才播第一次站姿，後續切換不重播。
@@ -143,16 +166,77 @@ namespace Simulant.Content.M12S.Presets
                 return;
             }
             if (timeline != 0)
-                Reveal(actor, timeline);
+                Emerge(actor, timeline, Current(actor));
             else
                 actor.EnableDraw();
         }
 
-        /// <summary>淡出後藏起來，之後還會再用，所以不收走。</summary>
+        /// <summary>先把分身在場外載入好。之後用 <see cref="Perform"/> 出招時才放進場。</summary>
+        protected void Prepare(SimActor actor, Vector2 position, double heading, LordWorld world = LordWorld.Any)
+        {
+            if (Finished)
+                return;
+            Turn(actor);
+            actor.Conceal();
+            Top._pendingPose.Remove(actor);
+            Teleport(actor, position, heading);
+            if (Top._faded.Remove(actor))
+                actor.FadeIn();
+            Top._present[actor] = world;
+            if (Seen(world))
+                actor.Preload();
+        }
+
+        /// <summary>招式的動畫自帶出現與離場〔遊戲資料〕：放進場的同時出招，<paramref name="seconds"/> 秒後動畫播完就藏起來。</summary>
+        protected void Perform(SimActor actor, uint action, double seconds)
+        {
+            if (Finished)
+                return;
+            Enter(actor, seconds);
+            Gesture(actor, action);
+        }
+
+        /// <summary>把 <see cref="Prepare"/> 過的分身放進場，<paramref name="seconds"/> 秒後藏起來。</summary>
+        protected void Enter(SimActor actor, double seconds)
+        {
+            if (Top._present.TryGetValue(actor, out var world) && Seen(world))
+                actor.EnableDraw();
+            Stow(actor, seconds);
+        }
+
+        /// <summary>播離場的動畫，播完藏起來。這些動畫自己會讓模型消失，不要再加淡出：淡出過的透明度不會自己還原。</summary>
+        protected void Leave(uint timeline, double seconds, params SimActor[] actors)
+        {
+            foreach (var actor in actors.Where(actor => actor.IsActive && Top._present.ContainsKey(actor)))
+            {
+                if (!actor.StayHidden)
+                    actor.PlayTimeline(timeline);
+                Stow(actor, seconds);
+            }
+        }
+
+        /// <summary><paramref name="seconds"/> 秒後藏起來，中間又出現的不藏。</summary>
+        protected void Stow(SimActor actor, double seconds)
+        {
+            // 不能用 Turn：還在等模型載入的出現會被當成過期。
+            Top._turns.TryGetValue(actor, out var turn);
+            Scheduler.ScheduleAfter(seconds, () =>
+            {
+                Top._turns.TryGetValue(actor, out var current);
+                if (!actor.IsActive || current != turn)
+                    return;
+                Top._present.Remove(actor);
+                Top._pendingPose.Remove(actor);
+                actor.Conceal();
+            }, "離場動畫播完後藏起來");
+        }
+
+        /// <summary>淡出後藏起來，之後還會再用，所以不收走。沒有離場動畫的物件才用這個。</summary>
         protected void Hide(params SimActor[] actors)
         {
             foreach (var actor in actors.Where(actor => actor.IsActive && Top._present.ContainsKey(actor)))
             {
+                Turn(actor);
                 Top._present.Remove(actor);
                 Top._pendingPose.Remove(actor);
                 Top._faded.Add(actor);
@@ -246,6 +330,8 @@ namespace Simulant.Content.M12S.Presets
             _present.Clear();
             _pendingPose.Clear();
             _faded.Clear();
+            _turns.Clear();
+            _nextSnake = 0;
             // 單獨練習後半、或重播從中間接續時，前半的結果照打法。
             _dream = Enumerable.Range(0, 8).Select(direction => new List<LordLine> { LordData.TakesSlam(direction) ? LordLine.Slam : LordLine.Burst }).ToArray();
             _eight = new int[8];
@@ -353,12 +439,57 @@ namespace Simulant.Content.M12S.Presets
         }
 
         // ── 分身 ──
-        private const ushort Stand = 0x11D5, StandDouble = 0x11D2;
+        // 動畫編號：小蛇落下與分身現身是〔BossMod〕，其他由模型的動畫檔案對照影片找到〔遊戲資料〕〔實戰影片〕。
+        private const ushort SnakeDrop = 0x11D5, SnakeBurst = 0x24DE, CloneRise = 0x1E46, CloneMelt = 0x11DE, SplitPose = 0x11DD, SplitRise = 0x11D3,
+            DoubleRise = 0x11D2, DoubleLeave = 0x24DE;
+        /// <summary>小蛇落下後，化成光柱與分身現身的時間〔實戰影片〕。</summary>
+        private const double SnakeBurstAt = 2.1, CloneRiseAt = 2.9;
 
+        /// <summary>分身直接站在場上。</summary>
         protected void ShowClone(int index, Vector2 position, double heading, LordWorld world = LordWorld.Any)
-            => Show(Scene.Clones[index], position, heading, Stand, world);
+            => Show(Scene.Clones[index], position, heading, CloneRise, world);
 
-        protected void HideClones(IEnumerable<int> indexes) => Hide(indexes.Select(index => Scene.Clones[index]).ToArray());
+        /// <summary>自我複製：小蛇從天上落下，化成紅色光柱，約 3 秒後分身現身〔實戰影片〕。</summary>
+        protected void SummonClone(int index, Vector2 position, double heading, LordWorld world = LordWorld.Any)
+        {
+            if (Finished)
+                return;
+            var snake = Scene.Snakes[Top._nextSnake++ % Scene.Snakes.Length];
+            Show(snake, position, heading, SnakeDrop, world);
+            Scheduler.ScheduleAfter(SnakeBurstAt, () => Leave(SnakeBurst, 2, snake), "小蛇化成光柱");
+            Scheduler.ScheduleAfter(CloneRiseAt, () => ShowClone(index, position, heading, world), "分身現身");
+        }
+
+        /// <summary>
+        /// 分身一分為二：換成分裂用的模型演出 5.7 秒，兩個新的分身在左右各 5 公尺處顯現〔遊戲資料〕〔實戰影片〕。
+        /// <paramref name="parent"/> 可以同時是新分身的其中一個。
+        /// </summary>
+        protected void SplitClone(int shell, int parent, Vector2 position, double heading, params (int Index, Vector2 Position)[] halves)
+        {
+            if (Finished)
+                return;
+            Show(Scene.Splits[shell], position, heading, SplitPose);
+            Stow(Scene.Splits[shell], 7.2);
+            Scheduler.ScheduleAfter(0.1, () =>
+            {
+                // 先藏起原本的分身，再讓新的在兩側等著顯現；動畫的前 5.7 秒是看不見的。
+                Top._present.Remove(Scene.Clones[parent]);
+                Scene.Clones[parent].Conceal();
+                foreach (var half in halves)
+                    Show(Scene.Clones[half.Index], half.Position, heading, SplitRise);
+            }, "分身換成分裂的模型");
+        }
+
+        private void PlaceClone(int index, Vector2 position, double heading, LordWorld world, bool summon)
+        {
+            if (summon)
+                SummonClone(index, position, heading, world);
+            else
+                ShowClone(index, position, heading, world);
+        }
+
+        /// <summary>分身變紅融化〔實戰影片〕。</summary>
+        protected void MeltClones(IEnumerable<int> indexes) => Leave(CloneMelt, 3, indexes.Select(index => Scene.Clones[index]).ToArray());
 
         /// <summary>分身讀條。首領倒下後不再出招。</summary>
         protected void CloneCast(int index, uint action)
@@ -379,10 +510,29 @@ namespace Simulant.Content.M12S.Presets
         {
             if (Finished)
                 return;
-            var actor = Scene.Doubles[slot];
             var spot = LordData.Direction(direction, LordData.DoubleRadius);
-            Show(actor, spot, HeadingOf(spot, LordData.Center), StandDouble, world);
-            actor.SetStatus(2056, 9999, 0x442, Boss);
+            Show(Scene.Doubles[slot], spot, HeadingOf(spot, LordData.Center), CloneRise, world);
+        }
+
+        /// <summary>時空重現：偽人腳下出現時鐘光圈，重播完消失〔BossMod〕〔實戰影片〕。</summary>
+        protected void WindDoubles()
+        {
+            if (!Finished)
+                foreach (var actor in Scene.Doubles.Where(Top._present.ContainsKey))
+                    actor.SetStatus(2056, 9999, 0x442, Boss);
+        }
+
+        /// <summary>重播完的偽人化成黑色圓球消失。分攤的比其他的晚約 2 秒〔實戰影片〕。</summary>
+        protected void AddDoubleLeave(SimTimeline timeline, double at, string name, Func<int[]> slots, Func<int, bool> slams)
+        {
+            foreach (var slam in new[] { false, true })
+                timeline.At(at + (slam ? 5.2 : 3.2), () =>
+                {
+                    var actors = slots().Where(slot => slams(slot) == slam).Select(slot => Scene.Doubles[slot]).ToArray();
+                    foreach (var actor in actors)
+                        actor.RemoveStatus(2056);
+                    Leave(DoubleLeave, 2, actors);
+                }, name + (slam ? "分攤的偽人消失" : "偽人消失"));
         }
 
         /// <summary>八個偽人依出現順序，每次出現 <paramref name="perStep"/> 個，最後各自和本人連線。</summary>
@@ -393,8 +543,14 @@ namespace Simulant.Content.M12S.Presets
                 var step = i;
                 timeline.At(first + i * gap, () =>
                 {
+                    if (Finished)
+                        return;
+                    // 先是看不出是誰的人形光影，之後才變成玩家的樣子〔實戰影片〕。
                     foreach (var direction in steps()[step])
-                        ShowDouble(Array.IndexOf(directions(), direction), direction, world);
+                    {
+                        var spot = LordData.Direction(direction, LordData.DoubleRadius);
+                        Show(Scene.Shades[Array.IndexOf(directions(), direction)], spot, HeadingOf(spot, LordData.Center), DoubleRise, world);
+                    }
                 }, $"第 {i + 1} 批偽人出現");
             }
             timeline.At(tether, () =>
@@ -402,18 +558,26 @@ namespace Simulant.Content.M12S.Presets
                 if (Finished)
                     return;
                 foreach (var slot in AliveSlots)
-                    Scene.Doubles[slot].TetherTo(Scene.Party[slot], LockedTether);
+                    Scene.Shades[slot].TetherTo(Scene.Party[slot], LockedTether);
                 _host.LogSim("偽人：" + string.Join("、", Enumerable.Range(0, 8).Select(slot => $"{Roles[slot]} {LordData.DirectionNames[directions()[slot]]}")));
             }, "偽人連線");
             timeline.At(untether, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
                 {
-                    Scene.Doubles[slot].CancelTether();
+                    Scene.Shades[slot].CancelTether();
                     if (!Finished)
-                        Helper(Scene.Doubles[slot].Pos, Scene.Doubles[slot].Heading).ExecuteUntargeted(Silent(46306), Scene.Doubles[slot].Heading);
+                        Helper(Scene.Shades[slot].Pos, Scene.Shades[slot].Heading).ExecuteUntargeted(Silent(46306), Scene.Shades[slot].Heading);
                 }
             }, "偽人連線收起");
+            timeline.At(untether + 0.5, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                {
+                    Stow(Scene.Shades[slot], 0);
+                    ShowDouble(slot, directions()[slot], world);
+                }
+            }, "偽人變成玩家的樣子");
         }
 
         // ── 易傷 ──
@@ -470,7 +634,8 @@ namespace Simulant.Content.M12S.Presets
 
         /// <summary>
         /// 一組偽人重播當時的技能，<paramref name="contents"/> 是每個方位要重播什麼。
-        /// 出招的是站在偽人前面（離場中 10）、面向偽人的首領分身，從 <paramref name="firstClone"/> 開始依序使用〔FF Logs〕；提早一秒出現是〔推論〕。
+        /// 出招的是站在偽人前面（離場中 10）、面向偽人的首領分身，從 <paramref name="firstClone"/> 開始依序使用〔FF Logs〕。
+        /// 分身出招時才現身，出完招就消失，都在招式的動畫裡〔遊戲資料〕〔實戰影片〕。
         /// 炎波打原本被打到的那四個人，不是最近的人〔FF Logs〕〔BossMod〕。
         /// </summary>
         protected void AddReplay(SimTimeline timeline, string name, double at, Func<int[]> directions, Func<int, IEnumerable<LordLine>> contents, int firstClone,
@@ -494,15 +659,15 @@ namespace Simulant.Content.M12S.Presets
                 foreach (var direction in directions())
                 {
                     var spot = LordData.Direction(direction, 10);
-                    ShowClone(Array.IndexOf(Scene.Clones, actorAt(direction)), spot, HeadingOf(LordData.Center, spot), world);
+                    Prepare(actorAt(direction), spot, HeadingOf(LordData.Center, spot), world);
                 }
-            }, name + "分身出現");
-            timeline.At(at + LordSchedule.ReplayFan + 0.5, () => Hide(directions().Select(actorAt).ToArray()), name + "分身消失");
-            When(0, LordLine.Burst, direction => Gesture(actorAt(direction), 46318), "大圈起手");
-            When(0, LordLine.Slam, direction => Gesture(actorAt(direction), 46319), "分攤起手");
-            When(0, LordLine.Fan, direction => Gesture(actorAt(direction), 46321), "扇形起手");
+            }, name + "分身準備");
+            When(0, LordLine.Burst, direction => Perform(actorAt(direction), 46318, 3.2), "大圈起手");
+            When(0, LordLine.Slam, direction => Perform(actorAt(direction), 46319, 4.2), "分攤起手");
+            When(0, LordLine.Fan, direction => Perform(actorAt(direction), 46321, 3.2), "扇形起手");
             When(0, LordLine.Boss, direction =>
             {
+                Enter(actorAt(direction), 4.2);
                 var hit = Burst(46317, Origin(direction), LordData.FirefallRadius, actorAt(direction));
                 PunishStruck(name + "落火飛濺", hit);
                 Wound(name + "落火飛濺", hit, ReplaySeconds);
@@ -558,17 +723,18 @@ namespace Simulant.Content.M12S.Presets
         private bool[] _lit;
         protected bool[] Lit => Top._lit;
 
-        protected void ShowCutters()
+        /// <summary><paramref name="summon"/> 是照實戰從小蛇開始演出；從中間接續時直接站在場上。</summary>
+        protected void ShowCutters(bool summon = false)
         {
-            ShowClone(NorthCutterIndex, LordData.NorthCutter, Math.PI, LordWorld.Blue);
-            ShowClone(SouthCutterIndex, LordData.SouthCutter, 0, LordWorld.Blue);
-            ShowClone(KickerIndex, LordData.Kicker, 0, LordWorld.Blue);
+            PlaceClone(NorthCutterIndex, LordData.NorthCutter, Math.PI, LordWorld.Blue, summon);
+            PlaceClone(SouthCutterIndex, LordData.SouthCutter, 0, LordWorld.Blue, summon);
+            PlaceClone(KickerIndex, LordData.Kicker, 0, LordWorld.Blue, summon);
         }
 
-        protected void ShowEight(int source)
+        protected void ShowEight(int source, bool summon = false)
         {
             var spot = LordData.Direction(source, LordData.EightRadius);
-            ShowClone(1 + source, spot, HeadingOf(spot, LordData.Center), LordWorld.Green);
+            PlaceClone(1 + source, spot, HeadingOf(spot, LordData.Center), LordWorld.Green, summon);
         }
 
         /// <summary>前後各一道 90° 扇。</summary>

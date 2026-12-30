@@ -18,7 +18,7 @@ namespace Simulant.Content.M9S.Data
     internal static class M9SSchedule
     {
         // 段落的零點，第一段是開怪，其他各段在第一個動作之前留一點時間〔自訂〕。
-        internal static readonly double[] SectionStarts = { 0, 25.6, 54.2, 145.5, 178.0, 226.12, 277, 365.2, 396.3, 449.3, 494.0 };
+        internal static readonly double[] SectionStarts = { 0, 25.6, 54.2, 145.5, 178.0, 226.12, 277, 364.6, 396.3, 449.3, 494.0 };
         internal const double FrontHalfEnd = 277;
         internal const double BattleEnd = 608;
 
@@ -55,6 +55,26 @@ namespace Simulant.Content.M9S.Data
         internal static readonly (double From, double To)[] Rooted =
         {
             (BossUntargetable, 140.4), (163.3, Hardcore2Hit), (BossToCenter2, Screech4Hit), (381.5, Rain3Hit), (BossToCenter4, 561), (BossToCenter5, double.MaxValue)
+        };
+        /// <summary>
+        /// 首領身上的光環（狀態 2056，參數決定樣子）與方向無視（3808）〔FF Logs：三場相同〕。
+        /// 光環隨吸到的乙太換成更強的樣子；放大招時會先收起來，再換一種或加回去。
+        /// </summary>
+        internal static readonly (double At, int Boss, ushort Status, ushort? Param)[] Auras =
+        {
+            (3.21, 0, 2056, 1046), (20.0, 0, 2056, null), (21.03, 0, 2056, 1045), (76.13, 0, 2056, null), (77.65, 0, 2056, 1045),
+            (79.16, 0, 2056, null), (80.18, 0, 2056, 1045), (93.63, 0, 2056, null), (95.14, 0, 2056, 1045), (96.65, 0, 2056, null),
+            (97.67, 0, 2056, 1045), (111.1, 0, 2056, null), (112.62, 0, 2056, 1045), (114.13, 0, 2056, null),
+            (115.16, 0, 2056, 1045), (121.26, 0, 2056, null), (122.77, 0, 2056, 1045), (124.28, 0, 2056, null),
+            (125.31, 0, 2056, 1045), (154.89, 0, 2056, 1050), (172.62, 0, 2056, null), (174.45, 0, 2056, 1047),
+            (179.3, 0, 2056, null), (198.33, 0, 2056, 1047), (220.25, 0, 2056, null), (221.28, 0, 2056, 1047),
+            (247.56, 0, 2056, null), (249.07, 0, 2056, 1047), (250.59, 0, 2056, null), (251.61, 0, 2056, 1047),
+            (373.0, 0, 2056, 1051), (390.72, 0, 2056, null), (392.55, 0, 2056, 1048), (404.53, 0, 2056, null),
+            (417.53, 0, 2056, 1048), (426.93, 0, 2056, null), (439.96, 0, 2056, 1048), (459.44, 0, 2056, null),
+            (472.61, 0, 2056, 1048), (477.76, 0, 2056, null), (490.94, 0, 2056, 1048), (529.02, 0, 2056, null),
+            (530.54, 0, 2056, 1048), (532.06, 0, 2056, null), (533.08, 0, 2056, 1048), (538.11, 0, 2056, null),
+            (539.13, 0, 2056, 1048), (548.97, 0, 2056, null), (562.15, 0, 2056, 1048), (584.6, 0, 2056, 1053),
+            (601.49, 0, 2056, null), (70.48, 0, 3808, 0), (140.61, 0, 3808, null), (286.27, 0, 3808, 0), (358.71, 0, 3808, null)
         };
         internal static readonly double[] BossJump = { 68.44, 85.85, 103.32 };
         internal static readonly double[] HalfMoon = { 71.16, 88.58, 106.04, 116.20 };
@@ -132,36 +152,40 @@ namespace Simulant.Content.M9S.Data
 
         /// <summary>
         /// 臺詞：副本臺詞表的列號與時間。文字與語音取自國際服客戶端（ContentDirectorBattleTalk 52）；
-        /// 表裡沒有時間，也沒有國際服的 ACT 記錄檔可以對，時間是照內容對應技能的〔推論〕。
+        /// 時間由〔實戰影片〕的對話框逐句量出（誤差約 0.3 秒），再對到相應的技能。
+        /// 第 21 列影片裡沒有打到，照前兩次群體殺戮的間隔〔推論〕。
         /// </summary>
         internal static readonly (double At, uint Row, bool Commentator)[] Dialogue =
         {
-            (0.3, 1, true),                       // 重量級的第一戰
-            (KillerVoice, 0, false),              // 你會用什麼聲音哭
-            (KillerVoiceHit + 0.8, 2, true),      // 挑戰者會不會成為處刑人的獵物
+            (0.9, 0, false),                      // 你會用什麼聲音哭
+            (6.9, 1, true),                       // 重量級的第一戰
+            (13.0, 2, true),                      // 挑戰者會不會成為處刑人的獵物
             (VampStomp1, 3, false),               // 來吧，僕人們
+            (33.9, 23, true),                     // 吸走挑戰者的乙太
             (Screech1, 4, false),                 // 表演時間
-            (Screech1Hit + 0.8, 5, true),         // 處刑的凶器登場
-            (81.31, 6, false),                    // 變成擂臺上的汙漬
-            (103.77 + 0.8, 7, true),              // 挑戰者沒有退路了
-            (MassSlaughter, 8, false),            // 好戲現在才開始
-            (MassSlaughterHit + 0.8, 9, true),    // 群體殺戮
+            (63.9, 5, true),                      // 處刑的凶器登場
+            (87.3, 6, false),                     // 變成擂臺上的汙漬
+            (104.8, 7, true),                     // 挑戰者沒有退路了
+            (MassSlaughter - 1.0, 8, false),      // 好戲現在才開始
+            (MassSlaughterHit + 2.6, 9, true),    // 群體殺戮
             (Finale, 10, false),                  // 把你們全部吞掉
-            (FinaleHit + 0.8, 11, true),          // 解放乙太
+            (FinaleHit + 0.9, 11, true),          // 解放乙太
             (Screech3, 12, false),                // 還真頑強
-            (Screech3Hit + 0.8, 13, true),        // 殺戮秀再次上演
-            (290.19, 14, true),                   // 凶器降下
-            (MassSlaughter2, 15, false),          // 需要更多乙太
-            (MassSlaughter2Hit + 0.8, 16, true),  // 又是群體殺戮
+            (Screech3Hit + 1.3, 13, true),        // 殺戮秀再次上演
+            (298.2, 14, true),                    // 凶器降下
+            (MassSlaughter2 - 1.0, 15, false),    // 需要更多乙太
+            (MassSlaughter2Hit + 2.6, 16, true),  // 又是群體殺戮
             (Finale2, 17, false),                 // 徹底折磨
-            (Finale2Hit + 0.8, 18, true),         // 釋放大量乙太
-            (396.85, 19, false),                  // 絕不讓你逃
-            (MassSlaughter3, 20, false),          // 還不夠
-            (MassSlaughter3Hit + 0.8, 21, true),  // 第三次群體殺戮
-            (Enrage, 22, false),                  // 道歉也不原諒
-            (Enrage + 4, 23, true),               // 吸走挑戰者的乙太
-            (Enrage + 7.5, 24, false)             // 給我跪下
+            (Finale2Hit + 0.9, 18, true),         // 釋放大量乙太
+            (Deathmatch, 19, false),              // 絕不讓你逃
+            (477.4, 24, false),                   // 給我跪下
+            (Hardcore3 + 1.5, 22, false),         // 道歉也不原諒
+            (Thirst2 + 0.8, 20, false),           // 還不夠
+            (MassSlaughter3Hit + 2.6, 21, true)   // 第三次群體殺戮
         };
+
+        /// <summary>解說員臨場評論的時間，看從 Since 起有沒有人失誤〔實戰影片：同一場的兩次〕。</summary>
+        internal static readonly (double Since, double At)[] Remarks = { (AetherDrain, 221.9), (BossToCenter4, 556.9) };
 
         /// <summary>首領的滿足到這個層數後，硬核與半月斬的範圍變大〔BossMod〕。</summary>
         internal const int LargeSatiety = 8;

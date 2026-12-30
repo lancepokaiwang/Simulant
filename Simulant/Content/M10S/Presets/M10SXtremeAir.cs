@@ -60,8 +60,8 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(471), PlanGroups, "決定換組順序");
             timeline.At(T(475.5), () =>
             {
-                Jump(Red, 46456, new Vector2(113, 113), Math.PI * 1.25);
-                Jump(Blue, 46457, new Vector2(87, 87), Math.PI * 0.25);
+                JumpOntoBoard(Red, 46456, new Vector2(113, 113), Math.PI * 1.25);
+                JumpOntoBoard(Blue, 46457, new Vector2(87, 87), Math.PI * 0.25);
             }, "兩隻跳到斜角");
             var hits = M10SSchedule.XtremeAirHit;
             for (var i = 0; i < 4; i++)
@@ -161,7 +161,7 @@ namespace Simulant.Content.M10S.Presets
             var twice = Rolled.DoubleDip[3];
             double spin = T(M10SSchedule.SpinHit[3]), inferno = T(M10SSchedule.InfernoHit[4]);
             timeline.At(T(M10SSchedule.BrotherlyLove[5]), BrotherlyLove, "兄弟同心");
-            timeline.At(T(536.8), () => Jump(Blue, 46457, Scene.Center, Math.PI), "深藍跳到中央");
+            timeline.At(T(536.8), () => JumpOntoBoard(Blue, 46457, Scene.Center, Math.PI), "深藍跳到中央");
             timeline.At(T(537.3), () =>
             {
                 Slide(Red, new Vector2(100, 97), 0.8, Math.PI);

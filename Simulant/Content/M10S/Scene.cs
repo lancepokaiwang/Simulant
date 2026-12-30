@@ -49,13 +49,19 @@ namespace Simulant.Content.M10S
         internal void SpawnBlue(Action<SimActor> ready) => Spawn(19288, BlueNameId, 59491502, false, actor => { Blue = actor; ready(actor); });
 
         /// <summary>大浪：深藍用連線標出浪從哪一側來〔BossMod〕〔cactbot〕。</summary>
-        internal void SpawnSwell(Action<SimActor> ready) => Spawn(19290, BlueNameId, 44, false, actor => { Swell = actor; ready(actor); });
+        internal void SpawnSwell(Action<SimActor> ready) => Spawn(19290, BlueNameId, 44, false, actor => { Swell = actor; ready(actor); }, animationState: 1);
 
         internal SimActor Grave { get; private set; }
         /// <summary>水牢。血量只用來顯示被火線打掉多少，不是實際數值。</summary>
         internal void SpawnGrave(Action<SimActor> ready) => Spawn(19292, 14373, 1000, false, actor => { Grave = actor; ready(actor); });
 
-        private void Spawn(uint baseId, uint nameId, uint hp, bool active, Action<SimActor> ready, Vector2? pull = null)
+        /// <summary>極限乙太：水打到火圈後浮出的漩渦球，由它放蒸氣爆發〔BossMod〕〔FF Logs〕。旋水兩次疊在一起時最多 18 顆，輪流使用。</summary>
+        internal readonly SimActor[] Aethers = new SimActor[20];
+        private int _nextAether;
+        internal SimActor NextAether() => Aethers[_nextAether++ % Aethers.Length];
+        internal void SpawnAether(int index, Action<SimActor> ready) => Spawn(19289, 0, 44, false, actor => { Aethers[index] = actor; ready(actor); });
+
+        private void Spawn(uint baseId, uint nameId, uint hp, bool active, Action<SimActor> ready, Vector2? pull = null, byte animationState = 0)
             => EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = baseId,
@@ -65,6 +71,7 @@ namespace Simulant.Content.M10S
                 // 和第一層一樣，待命實體在場外載入，避免模型就緒時閃現在場中央。
                 Pos = new Vector3(pull ?? (active ? Center : new Vector2(100, -200)), 0),
                 Heading = pull == null ? πf : 0,
+                AnimationState = animationState,
                 Targetable = active,
                 EnemyListVisibility = active
             }, ready);

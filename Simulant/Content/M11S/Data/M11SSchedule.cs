@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Simulant.Content.M11S.Data
 {
     /// <summary>可以單獨練習、也可以當作起點的段落。</summary>
@@ -15,6 +17,9 @@ namespace Simulant.Content.M11S.Data
         // 段落的零點放在兩段機制之間的空檔〔自訂〕。
         internal static readonly double[] SectionStarts = { 0, 67, 130.5, 174, 248, 286, 357, 486.4, 529, 586.5 };
         internal const double BattleEnd = 668;
+
+        /// <summary>解說員評論閃避表現的時間〔實戰影片〕，以及從什麼時候開始看〔推論〕。</summary>
+        internal static readonly (double Since, double At)[] Remarks = { (135, 165.5), (248, 282), (370, 439), (486.4, 521) };
 
         internal static double StartOf(M11SSection section) => SectionStarts[(int)section];
         internal static double EndOf(M11SSection section)
@@ -124,6 +129,27 @@ namespace Simulant.Content.M11S.Data
         {
             (142.0, 46110), (335.7, 46139), (461.7, 46156), (589.5, 46172)
         };
+        /// <summary>
+        /// 首領身上的特效（狀態 3913）〔FF Logs：三場相同〕：1004 是極武第三次起衝刺後的漩渦，1074 是連續踢擊腳下的火柱；3808 是方向無視。
+        /// </summary>
+        internal static readonly (double At, int Boss, ushort Status, ushort? Param)[] Auras =
+        {
+            (205.05, 0, 3913, 1004), (206.39, 0, 3913, null), (210.18, 0, 3913, 1004), (211.52, 0, 3913, null),
+            (215.31, 0, 3913, 1004), (216.64, 0, 3913, null), (220.44, 0, 3913, 1004), (221.77, 0, 3913, null),
+            (345.23, 0, 3913, 1074), (349.59, 0, 3913, null), (596.85, 0, 3913, 1074), (607.28, 0, 3913, null),
+            (616.0, 0, 3913, 1074), (628.48, 0, 3913, null), (637.21, 0, 3913, 1074), (651.64, 0, 3913, null), (363.98, 0, 3808, 0),
+            (483.37, 0, 3808, null),
+            // 狂暴循環每輪多一層增傷〔FF Logs〕。
+            (590.85, 0, 2550, 1), (609.97, 0, 2550, 2), (631.15, 0, 2550, 3)
+        };
+        /// <summary>
+        /// 召喚出來的武器要握到揮擊為止，連踢要一直踢到收腳〔遊戲資料：下一招的起手姿勢〕〔實戰影片〕。47 是 mon_sp_b_loop，113 是 mon_sp_c_loop。
+        /// </summary>
+        internal static readonly Dictionary<uint, (byte State, double After)> Poses = new Dictionary<uint, (byte, double)>
+        {
+            [46114] = (47, 5.35), [46115] = (47, 5.35), [47035] = (47, 5.35), [46140] = (113, 1.73), [46173] = (113, 1.73)
+        };
+        internal static readonly HashSet<uint> PoseEnders = new HashSet<uint> { 46090, 46091, 46093, 46094, 46110, 46176, 46175 };
         /// <summary>轟擊起讀後的揮擊：鐮刀兩下、斧一下〔FF Logs〕。</summary>
         internal const double ScytheSwing1 = 8.1, ScytheSwing2 = 8.3, AxeSwing = 8.1;
 

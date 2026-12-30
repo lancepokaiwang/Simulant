@@ -35,8 +35,9 @@ namespace Simulant.Content.M9S
         internal void SpawnCoffinmaker(Action<SimActor> ready)
             => Spawn(19168, 14301, Parked, 0, 10260467, false, ready);
 
+        // 紅色光柱與紫霧是模型附帶的特效（vm0003），動畫狀態 1 才會亮，狀態 0 會清掉〔遊戲資料〕〔2026-12-30 遊戲內試驗〕。
         internal void SpawnBat(Action<SimActor> ready)
-            => Spawn(19503, 0, Parked, 0, 10000, false, ready);
+            => Spawn(19503, 0, Parked, 0, 10000, false, ready, animationState: 1);
 
         // 連枷與鐵釘在畫面上是場地物件，實體本身沒有模型，只用來選中和讀條。血量取自〔FF Logs〕。
         internal void SpawnFlail(Action<SimActor> ready)
@@ -56,7 +57,7 @@ namespace Simulant.Content.M9S
 
         internal const uint FlailHp = 431207, DoornailHp = 964096;
 
-        private void Spawn(uint baseId, uint nameId, Vector2 position, double heading, uint hp, bool targetable, Action<SimActor> ready)
+        private void Spawn(uint baseId, uint nameId, Vector2 position, double heading, uint hp, bool targetable, Action<SimActor> ready, byte animationState = 0)
             => EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = baseId,
@@ -65,6 +66,7 @@ namespace Simulant.Content.M9S
                 Level = 100,
                 Pos = new Vector3(position, 0),
                 Heading = (float)heading,
+                AnimationState = animationState,
                 Targetable = targetable,
                 EnemyListVisibility = targetable
             }, ready);

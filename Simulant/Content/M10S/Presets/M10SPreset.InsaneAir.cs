@@ -161,7 +161,7 @@ namespace Simulant.Content.M10S.Presets
             Blue.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
             SplitTargets();
             // 火紅第四次折回中央時，火往西邊張開；改到東側集合，不要站在火裡。
-            var shift = new Vector2(InsaneAirData.GatherShift(NearFire), 0);
+            var shift = new Vector2(InsaneAirData.GatherShift(NearFire, slot => Scene.Party[slot].Pos), 0);
             // 時間不夠時（合拉後馬上接下一招）提早到位。
             double late = Math.Min(at + 4.5, hold), early = Math.Min(at + 2, late);
             for (var slot = 0; slot < 8; slot++)

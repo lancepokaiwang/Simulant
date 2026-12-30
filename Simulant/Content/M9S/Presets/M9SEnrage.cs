@@ -71,6 +71,7 @@ namespace Simulant.Content.M9S.Presets
             AddThirst(timeline, T(M9SSchedule.Thirst2), T(M9SSchedule.Thirst2Hit));
             AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter3), T(M9SSchedule.MassSlaughter3Hit), clears: true);
 
+            timeline.At(T(M9SSchedule.MassSlaughter3Hit) + 0.13, OverSatisfy, "滿足變成過度滿足");
             timeline.At(T(M9SSchedule.Enrage), () => BossCast(Plain(45934)), "狂暴讀條");
             if (!DamageActive && Ending == M9SEnding.KillDuringEnrage)
                 timeline.At(T(M9SSchedule.Enrage) + 9, () =>

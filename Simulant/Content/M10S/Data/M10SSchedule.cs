@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Simulant.Content.M10S.Data
 {
@@ -17,6 +18,9 @@ namespace Simulant.Content.M10S.Data
         // 段落的零點，第一段是開怪，其他各段放在前一段最後一次全體攻擊之後、下一段第一個動作之前〔自訂〕。
         internal static readonly double[] SectionStarts = { 0, 86, 148, 177, 234, 325, 404, 457, 531 };
         internal const double BattleEnd = 605;
+
+        /// <summary>解說員評論閃避表現的時間〔實戰影片〕，以及從什麼時候開始看〔推論〕。</summary>
+        internal static readonly (double Since, double At)[] Remarks = { (186, 222), (339, 349.3), (404, 450.3) };
 
         internal static double StartOf(M10SSection section) => SectionStarts[(int)section];
         internal static double EndOf(M10SSection section)
@@ -46,6 +50,32 @@ namespace Simulant.Content.M10S.Data
                     result = change.Targetable;
             return result;
         }
+
+        /// <summary>方向無視（3808）的時段〔FF Logs：四場相同〕。0 是火紅，1 是深藍。</summary>
+        internal static readonly (double At, int Boss, ushort Status, ushort? Param)[] Auras =
+        {
+            (20.94, 0, 3808, 0), (44.5, 0, 3808, null), (186.63, 0, 3808, 0), (221.97, 0, 3808, null), (186.63, 1, 3808, 0),
+            (221.97, 1, 3808, null), (251.02, 1, 3808, 0), (265.69, 1, 3808, null), (409.35, 0, 3808, 0), (456.53, 0, 3808, null),
+            (475.33, 0, 3808, 0), (520.56, 0, 3808, null), (475.33, 1, 3808, 0), (520.56, 1, 3808, null),
+            // 兄弟情（4972）從各自上場後掛到結束；深藍在 271.1 秒多一個外觀狀態，參數 1077，下一招前收掉。
+            (3.8, 0, 4972, 0), (93.8, 1, 4972, 0), (271.1, 1, 2056, 1077), (276.55, 1, 2056, null)
+        };
+        /// <summary>踩在衝浪板上的待機姿勢（mon_sp_b_loop）。</summary>
+        internal const byte BoardPose = 47;
+        /// <summary>
+        /// 在衝浪板上出的招，播完要停在板子上，直到收板（46460、46461）或下一個大動作〔遊戲資料：下一招的起手姿勢〕。
+        /// 前五行有自己的動作；最後兩行的讀條只有演出用的空動作，讀完立刻維持。
+        /// </summary>
+        internal static readonly Dictionary<uint, (byte State, double After)> Poses = new Dictionary<uint, (byte, double)>
+        {
+            [46523] = (BoardPose, 1.73), [46524] = (BoardPose, 1.73), [46525] = (BoardPose, 1.73), [46526] = (BoardPose, 1.73), [46527] = (BoardPose, 1.73),
+            [46545] = (BoardPose, 1.73), [46546] = (BoardPose, 1.73), [47389] = (BoardPose, 1.73), [46563] = (BoardPose, 1.4),
+            [46575] = (BoardPose, 2.23), [46576] = (BoardPose, 2.3), [46579] = (BoardPose, 2.23), [46580] = (BoardPose, 1.73),
+            [46583] = (BoardPose, 2.23), [46584] = (BoardPose, 2.23),
+            [46522] = (BoardPose, 0.05), [46548] = (BoardPose, 0.05), [46532] = (BoardPose, 0.05), [46533] = (BoardPose, 0.05), [46534] = (BoardPose, 0.05), [46535] = (BoardPose, 0.05),
+            [46536] = (BoardPose, 0.05), [47257] = (BoardPose, 0.05), [47258] = (BoardPose, 0.05), [46568] = (BoardPose, 0.05), [46569] = (BoardPose, 0.05)
+        };
+        internal static readonly HashSet<uint> PoseEnders = new HashSet<uint> { 46460, 46461, 46528, 46530, 46537, 46486, 46541, 46557, 46560 };
 
         /// <summary>火紅的普攻時間，到深藍上場之前。</summary>
         internal static readonly double[] RedAutos = { 3.79, 6.82, 9.85, 17.91, 44.50, 47.53, 54.88, 57.91, 69.59, 72.62, 75.65, 83.72 };

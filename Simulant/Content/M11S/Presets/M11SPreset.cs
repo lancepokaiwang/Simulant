@@ -30,6 +30,11 @@ namespace Simulant.Content.M11S.Presets
         protected override Vector2 ArenaCenter => Scene.Center;
         protected override Vector2? PullPosition => new Vector2(100, 90);
         protected override (double From, double To)[] RootedWindows => M11SSchedule.Rooted;
+        protected sealed override IReadOnlyList<(double At, int Boss, ushort Status, ushort? Param)> BossAuras => M11SSchedule.Auras;
+        // 萬劫不朽的統治之後，身上多一層紫色的鬥氣，一直到最後〔實戰影片〕〔2026-12-30 遊戲內逐一試出來〕。
+        protected sealed override IReadOnlyList<(double At, int Boss, uint State)> BossForms => new[] { (230.1, 0, 1u) };
+        protected sealed override IReadOnlyDictionary<uint, (byte State, double After)> PosesAfter => M11SSchedule.Poses;
+        protected sealed override ISet<uint> PoseEnders => M11SSchedule.PoseEnders;
         protected override uint BossNameId => Scene.BossNameId;
         protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnBoss(ready, PullStart);
         protected sealed override void PrepareAdditionalActors(Action ready) => Scene.SpawnAdditional(SimScene.WhenAllActorsReady(Scene.AdditionalActors, ready));
@@ -156,6 +161,8 @@ namespace Simulant.Content.M11S.Presets
             bool Mine(double at) => at >= from && at < to;
             foreach (var (at, row, commentator) in M11SSchedule.Dialogue.Where(line => Mine(line.At)))
                 timeline.At(T(at), () => Say(row, commentator), "臺詞");
+            foreach (var (since, at) in M11SSchedule.Remarks.Where(remark => Mine(remark.At)))
+                AddRemark(timeline, T(Math.Max(since, from)), T(at));
             foreach (var at in M11SSchedule.Autos.Where(Mine))
                 timeline.At(T(at), () => AutoAttack(46085), "普攻");
             foreach (var at in M11SSchedule.Recenter.Where(Mine))

@@ -99,9 +99,19 @@ namespace Simulant.Content.M10S.Data
         internal static Vector2 Gather(int slot)
             => slot < 2 ? new Vector2(slot == 0 ? 96 : 104, 93) : new Vector2(slot % 2 == 0 ? 96.5f : 104.5f, slot < 4 ? 106 : 103);
 
-        /// <summary>有火擋在集合點時往東移多少。</summary>
-        internal static float GatherShift(Func<Vector2, bool> burning)
-            => Enumerable.Range(0, 8).Any(slot => burning(Gather(slot))) ? 9 : 0;
+        /// <summary>
+        /// 集合點往東移多少：原位有火，或大家走過去要貼著火繞時，改到東側。
+        /// 貼著扇形火的尖端走，遊戲內的位置誤差就足以踩到〔2026-12-30 遊戲日誌〕。
+        /// </summary>
+        internal static float GatherShift(Func<Vector2, bool> burning, Func<int, Vector2> from)
+        {
+            int Trouble(float shift) => Enumerable.Range(0, 8).Sum(slot =>
+            {
+                Vector2 start = from(slot), spot = Gather(slot) + new Vector2(shift, 0);
+                return burning(spot) ? 100 : Enumerable.Range(1, 19).Any(i => burning(Vector2.Lerp(start, spot, i / 20f))) ? 1 : 0;
+            });
+            return Trouble(9) < Trouble(0) ? 9 : 0;
+        }
 
         internal sealed class Pattern
         {

@@ -407,6 +407,18 @@ namespace Simulant.Content.M12S.Data
                 return (Center + forward + new Vector2(forward.Y, -forward.X) * side / 10, HeadingTo(forward, Vector2.Zero));
             })).ToArray();
 
+        /// <summary>
+        /// 狂暴前八個分身再各自分裂：先轉 45°，再往左右分開，成為十六個〔實戰影片：由畫面上的位移方向量出，四個方向都相同〕。
+        /// 依序對應 <see cref="EightClones"/>，每個給兩個位置。
+        /// </summary>
+        internal static readonly (Vector2 First, Vector2 Second, double Heading)[] SixteenClones = EightClones.Select((clone, i) =>
+        {
+            var outward = Vector2.Normalize(Direction(i / 2 * 2, 10) - Center);
+            var side = new Vector2(outward.Y, -outward.X);
+            var shift = Vector2.Normalize(side - outward) * 5;
+            return (clone.Position + shift, clone.Position - shift, HeadingTo(side + outward, Vector2.Zero));
+        }).ToArray();
+
         private static Vector2[] Points(params float[] values) => Enumerable.Range(0, values.Length / 2).Select(i => new Vector2(values[i * 2], values[i * 2 + 1])).ToArray();
     }
 }

@@ -31,12 +31,29 @@ namespace Simulant.Content.M12S
         /// <summary>魔力球，依序是藍、紫、綠、橘各兩顆。</summary>
         internal readonly SimActor[] Spheres = new SimActor[8];
         internal readonly SimActor[] Tear = new SimActor[1];
-        internal const int AdditionalActors = 16 + 8 + 2 + 8 + 1;
+        /// <summary>分身出現前從天上落下的小蛇，輪流使用；每隻約 4 秒，四運每秒落下兩隻，共八隻。</summary>
+        internal readonly SimActor[] Snakes = new SimActor[8];
+        /// <summary>分身一分為二時的模型，最多同時 8 個（狂暴前）。</summary>
+        internal readonly SimActor[] Splits = new SimActor[8];
+        /// <summary>偽人變成玩家的樣子之前的人形光影。</summary>
+        internal readonly SimActor[] Shades = new SimActor[8];
+        internal const int AdditionalActors = 16 + 8 + 2 + 8 + 1 + 8 + 8 + 8;
         // 還沒上場的都生在場外，載入模型時才不會在場中閃現。
         private static readonly Vector2 Parked = new Vector2(100, -200);
 
         internal void SpawnBoss(Action<SimActor> ready, Vector2? pull)
             => Spawn(19202, BossNameId, 131936161, true, pull ?? Center, pull == null ? (float)Math.PI : 0, ready);
+
+        /// <summary>裂縫每次打開都換新的，直接生在要出現的位置。</summary>
+        internal void RenewTear(Vector2 position, Action<SimActor> ready)
+        {
+            Tear[0]?.Despawn();
+            Spawn(19211, 14384, 10000, false, position, 0, actor =>
+            {
+                Tear[0] = actor;
+                ready(actor);
+            });
+        }
 
         internal void SpawnAdditional(Action ready)
         {
@@ -62,6 +79,9 @@ namespace Simulant.Content.M12S
             for (var kind = 0; kind < 4; kind++)
                 Add(Spheres, kinds[kind], 14382, kind * 2, 2);
             Add(Tear, 19211, 14384, 0, 1);
+            Add(Snakes, 19203, 0, 0, Snakes.Length);
+            Add(Splits, 19241, 0, 0, Splits.Length);
+            Add(Shades, 19210, 14383, 0, Shades.Length);
             for (var i = 0; i < 8; i++)
             {
                 var index = i;

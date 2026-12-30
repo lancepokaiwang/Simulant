@@ -51,12 +51,14 @@ namespace Simulant.Content.M12S.Presets
 
             // ── 存刀 ──
             timeline.At(T(LordSchedule.CuttersCast), () => BossCast(46296), "自我複製讀條（存刀）");
-            timeline.At(T(LordSchedule.CuttersAppear), ShowCutters, "三個分身出現");
+            timeline.At(T(LordSchedule.CuttersAppear), () => ShowCutters(true), "三個分身出現");
             timeline.At(T(LordSchedule.CuttersPose), () =>
             {
                 CloneCast(NorthCutterIndex, vertical ? 46352u : 46351u);
                 CloneCast(SouthCutterIndex, vertical ? 46351u : 46352u);
-                CloneCast(KickerIndex, 46353);
+                // 飛踢分身腳下的圓和兩組扇形一起亮〔實戰影片〕。
+                if (!Finished && Boss.Entity.Hp > 0)
+                    Scene.Clones[KickerIndex].BeginCastUntargeted(Define(46353, ActionArea.Circle(LordData.KickRadius)), new Vector3(LordData.Kicker, 0));
                 omens.Clear();
                 ShowCutOmen(LordData.NorthCutter, vertical, omens);
                 ShowCutOmen(LordData.SouthCutter, !vertical, omens);
@@ -67,6 +69,8 @@ namespace Simulant.Content.M12S.Presets
                     return;
                 foreach (var (caster, heading) in omens)
                     caster.ExecuteUntargeted(Silent(46354), heading);
+                if (omens.Count > 0)
+                    Scene.Clones[KickerIndex].ExecuteUntargeted(Silent(46353));
             }, "存刀演出結束");
 
             AddLines(timeline);
@@ -121,9 +125,8 @@ namespace Simulant.Content.M12S.Presets
             AddBeats(timeline);
             timeline.At(T(LordSchedule.Beats[3]) + LordSchedule.BeatBurst + 0.5, () =>
             {
-                HideClones(Enumerable.Range(1, 8));
                 MoveAll(slot => Spot(LordData.Platform(!LordData.WestGroup(slot)) + new Vector2(0, slot < 4 ? -2 : 2), 0.8f), (Now + 1.5, T(LordSchedule.EndOf(Section)) + 5), T(LordSchedule.EndOf(Section)) + 5);
-            }, "接線分身消失");
+            }, "回到平台位置");
         }
 
         private void ShowCutOmen(Vector2 origin, bool vertical, List<(SimActor Caster, float Heading)> omens)
@@ -150,7 +153,7 @@ namespace Simulant.Content.M12S.Presets
                 timeline.At(T(LordSchedule.EightAppear) + i * LordSchedule.EightGap, () =>
                 {
                     foreach (var source in LordData.EightOrder[pair])
-                        ShowEight(source);
+                        ShowEight(source, true);
                 }, $"接線分身第 {i + 1} 對出現");
             }
             timeline.At(T(LordSchedule.EightAppear), () => MoveAll(slot => Spot(LordData.Direction(DirectionOf(slot), 5.5f), 0.4f),
@@ -198,6 +201,8 @@ namespace Simulant.Content.M12S.Presets
                     foreach (var source in LordData.EightOrder[beat])
                         Gesture(Scene.Clones[1 + source], 46359);
                 }, $"第 {beat + 1} 拍");
+                // 每一拍出招的兩個分身各自融化〔實戰影片〕。
+                timeline.At(at + 3.65, () => MeltClones(LordData.EightOrder[beat].Select(source => 1 + source)), $"第 {beat + 1} 拍的分身融化");
                 if (burst)
                     timeline.At(hit, () => BurstsOn($"第 {beat + 1} 拍魔力爆發", 46360, Holders(beat, LordLine.Burst)), $"第 {beat + 1} 拍大圈判定");
             }

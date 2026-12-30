@@ -27,6 +27,17 @@ namespace Simulant.Content.M10S.Presets
         protected override Vector2 ArenaCenter => Scene.Center;
         protected override Vector2? PullPosition => new Vector2(100, 90);
         protected override IEnumerable<SimActor> Bosses => new[] { Red, Blue };
+        protected sealed override IReadOnlyList<(double At, int Boss, ushort Status, ushort? Param)> BossAuras => M10SSchedule.Auras;
+        protected sealed override IReadOnlyDictionary<uint, (byte State, double After)> PosesAfter => M10SSchedule.Poses;
+        protected sealed override ISet<uint> PoseEnders => M10SSchedule.PoseEnders;
+
+        /// <summary>跳過去之後留在衝浪板上：接下來是板上的招式時用這個；接普通招式的用 Jump〔遊戲資料〕。</summary>
+        protected void JumpOntoBoard(SimActor boss, uint action, Vector2 landing, double heading)
+        {
+            Jump(boss, action, landing, heading);
+            // 跳躍動作 42 格。
+            HoldPose(boss, M10SSchedule.BoardPose, 0.8);
+        }
         protected override uint BossNameId => Scene.RedNameId;
         protected override void SpawnBoss(Action<SimActor> ready) => Scene.SpawnRed(ready, PullStart);
         // 方形場地，走出邊緣會摔落是〔推論〕（攻略與紀錄都沒有人走出去）。
@@ -43,7 +54,16 @@ namespace Simulant.Content.M10S.Presets
         protected sealed override double[] AverageTimes => M10SSchedule.BrotherlyLove;
         protected sealed override IReadOnlyDictionary<ushort, uint> DamageOverTime => M10SCombat.DamageOverTime;
 
-        protected sealed override void BossDowned(SimActor boss) => Defeat(boss);
+        /// <summary>
+        /// 先打到 1 滴血的那隻不會倒：另一隻掩護牠（2412，參數 100；被掩護 2413），兩隻繼續打，另一隻歸零才一起結束。四場都是〔FF Logs〕。
+        /// </summary>
+        protected sealed override void BossDowned(SimActor boss)
+        {
+            var guard = boss == Red ? Blue : Red;
+            boss.SetHp(1);
+            guard.SetStatus(2412, 9999, 100, guard);
+            boss.SetStatus(2413, 9999, 0, guard);
+        }
 
         protected sealed override void BossDefeated()
         {
@@ -88,6 +108,9 @@ namespace Simulant.Content.M10S.Presets
             foreach (var (at, row, commentator) in M10SSchedule.Dialogue)
                 if (at >= M10SSchedule.StartOf(Section) && at < M10SSchedule.EndOf(Section))
                     timeline.At(T(at), () => Say(row, commentator), "臺詞");
+            foreach (var (since, at) in M10SSchedule.Remarks)
+                if (at >= M10SSchedule.StartOf(Section) && at < M10SSchedule.EndOf(Section))
+                    AddRemark(timeline, T(Math.Max(since, M10SSchedule.StartOf(Section))), T(at));
             foreach (var stage in M10SSchedule.Stages)
                 if (stage.At > M10SSchedule.StartOf(Section) && stage.At < M10SSchedule.EndOf(Section))
                     timeline.At(T(stage.At), () =>

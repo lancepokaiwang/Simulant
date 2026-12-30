@@ -50,17 +50,18 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(LordSchedule.ClonesAppear), () =>
             {
                 for (var i = 0; i < 4; i++)
-                    ShowClone(i, first[i], Facing(i, first[i]));
+                    SummonClone(i, first[i], Facing(i, first[i]));
             }, "四個分身出現");
-            timeline.At(T(LordSchedule.ClonesAppear) + 1.5, () => MoveAll(slot => Spot(LordData.FirstSpot(slot, Rolled.ScourgeOnNorthSouth), 0.2f),
+            timeline.At(T(LordSchedule.ClonesAppear) + 0.5, () => MoveAll(slot => Spot(LordData.FirstSpot(slot, Rolled.ScourgeOnNorthSouth), 0.2f),
                 (T(LordSchedule.FirstCast) - 4, T(LordSchedule.FirstCast) + 1), T(LordSchedule.FirstDark) + 0.1, urgent: true), "第一次站位");
             AddWave(timeline, "一運第一次", LordSchedule.FirstCast, LordSchedule.FirstFire, LordSchedule.FirstScourge, LordSchedule.FirstDark,
                 new[] { (0, first[0]) }, new[] { (1, first[1]) }, new[] { (2, first[2]), (3, first[3]) }, shared: true);
             AddKick(timeline, T(LordSchedule.FirstKick), T(LordSchedule.FirstKickHit), T(LordSchedule.FirstDark) + 0.2, () => Boss.Pos);
             timeline.At(T(LordSchedule.FirstKickHit) + 0.5, Gather, "回到場中");
 
-            timeline.At(T(LordSchedule.SplitCasters), () => SplitClones(first, second, 0, 4, Facing), "火暗分身分裂");
-            timeline.At(T(LordSchedule.SplitFans), () => SplitClones(first, second, 4, 8, Facing), "扇形分身分裂");
+            timeline.At(T(LordSchedule.SplitStart), () => SplitClones(first, second, Facing), "四個分身分裂");
+            timeline.At(T(LordSchedule.SplitCasters), () => SendClones(second, 0, 4), "火暗分身就位");
+            timeline.At(T(LordSchedule.SplitFans), () => SendClones(second, 4, 8), "扇形分身就位");
             timeline.At(T(LordSchedule.SplitFans) + 0.8, () => MoveAll(slot => Spot(
                     LordData.SecondSpot(slot, Scene.Party[slot].HasStatus(new StatusDef(Dark)), Rolled.ScourgeVertical, Rolled.FireEast, Rolled.FireSouth), 0.15f),
                 (T(LordSchedule.SecondCast) + 0.3, T(LordSchedule.SecondFire) - 0.9), T(LordSchedule.SecondDark) + 0.1, urgent: true), "第二次站位");
@@ -68,29 +69,53 @@ namespace Simulant.Content.M12S.Presets
                 new[] { (Split[0], second[0]), (Split[1], second[1]) }, new[] { (Split[2], second[2]), (Split[3], second[3]) },
                 Enumerable.Range(4, 4).Select(i => (Split[i], second[i])).ToArray(), shared: false);
             timeline.At(T(LordSchedule.SecondDark) + 0.3, Gather, "回到場中");
-            timeline.At(T(LordSchedule.SecondDark) + 0.8, () => HideClones(Enumerable.Range(0, 8)), "分身消失");
+            timeline.At(T(LordSchedule.SecondDark) + 2.85, () => MeltClones(Enumerable.Range(0, 8)), "分身融化");
         }
 
-        private void SplitClones(Vector2[] first, Vector2[] second, int from, int to, Func<int, Vector2, double> facing)
+        private void SplitClones(Vector2[] first, Vector2[] second, Func<int, Vector2, double> facing)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var parent = i;
+                // 新的分身從同一種的舊分身身上分出來。
+                var pair = Enumerable.Range(0, 8).Where(item => (item < 2 ? 0 : item < 4 ? 1 : item % 2 == 0 ? 2 : 3) == parent).ToArray();
+                var heading = facing(Math.Min(parent, 2), first[parent]);
+                var side = new Vector2((float)Math.Cos(heading), -(float)Math.Sin(heading)) * 5;
+                // 兩個各往離自己落點近的那一側分開。
+                if (Vector2.Dot(side, second[pair[0]] - second[pair[1]]) < 0)
+                    side = -side;
+                SplitClone(parent, parent, first[parent], heading, (Split[pair[0]], first[parent] + side), (Split[pair[1]], first[parent] - side));
+            }
+        }
+
+        private void SendClones(Vector2[] second, int from, int to)
         {
             for (var i = from; i < to; i++)
             {
-                var index = Split[i];
-                // 新的分身從同一種的舊分身身上分出來。
-                var parent = i < 2 ? 0 : i < 4 ? 1 : i % 2 == 0 ? 2 : 3;
-                var kind = Math.Min(parent, 2);
-                if (index >= 4)
-                    ShowClone(index, first[parent], facing(kind, first[parent]));
-                Gesture(Scene.Clones[index], 46297);
-                SlideClone(index, second[i]);
+                Gesture(Scene.Clones[Split[i]], 46297);
+                SlideClone(Split[i], second[i]);
             }
         }
 
         private void AddWave(SimTimeline timeline, string name, double cast, double fire, double scourge, double dark,
             (int Clone, Vector2 Position)[] fires, (int Clone, Vector2 Position)[] darks, (int Clone, Vector2 Position)[] scourges, bool shared)
         {
+            var fans = new List<(SimActor Caster, Vector2 Origin, double Heading)>();
             timeline.At(T(cast), () =>
             {
+                fans.Clear();
+                if (Finished)
+                    return;
+                foreach (var (_, position) in scourges)
+                    foreach (var turn in new[] { 0, Math.PI })
+                    {
+                        // 扇形和分身的讀條同時起讀〔FF Logs〕，判定前約 1.3 秒才亮、亮約 1 秒〔實戰影片〕。
+                        var fan = Define(46300, ActionArea.Cone(LordData.ScourgeLength, LordData.ScourgeDegrees));
+                        fan.OmenDelay = 2.7f;
+                        var caster = Helper(position, Vertical + turn);
+                        caster.BeginCastUntargeted(fan, new Vector3(position, 0), (float)(Vertical + turn));
+                        fans.Add((caster, position, Vertical + turn));
+                    }
                 foreach (var (clone, _) in fires)
                     CloneCast(clone, 46301);
                 foreach (var (clone, _) in darks)
@@ -111,8 +136,7 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(scourge), () =>
             {
                 if (!Finished)
-                    PunishStruck(name + "有翼災變", scourges.SelectMany(item => new[] { 0, Math.PI }
-                        .SelectMany(turn => Fan(46300, item.Position, Vertical + turn, LordData.ScourgeLength, LordData.ScourgeDegrees))).ToArray());
+                    PunishStruck(name + "有翼災變", fans.SelectMany(item => Fan(46300, item.Origin, item.Heading, LordData.ScourgeLength, LordData.ScourgeDegrees, item.Caster)).ToArray());
             }, name + "有翼災變判定");
             timeline.At(T(dark), () =>
             {

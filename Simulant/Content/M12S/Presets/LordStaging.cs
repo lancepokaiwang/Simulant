@@ -74,7 +74,7 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(LordSchedule.SixAppear), () =>
             {
                 for (var i = 0; i < 6; i++)
-                    ShowClone(8 + i, LordData.SixSpot(i), HeadingOf(LordData.SixSpot(i), LordData.Center));
+                    SummonClone(8 + i, LordData.SixSpot(i), HeadingOf(LordData.SixSpot(i), LordData.Center));
             }, "六個分身出現");
             timeline.At(T(LordSchedule.LinesAppear), () =>
             {
@@ -111,7 +111,11 @@ namespace Simulant.Content.M12S.Presets
                 DropLines();
             }, "技能線收起");
             // 分身留在場上，照自己的線放出大圈、分攤與扇形之後才消失〔FF Logs〕。
-            timeline.At(T(LordSchedule.FanHit) + 0.6, () => HideClones(Enumerable.Range(8, 6)), "分身消失");
+            // 三種分身各自在出招後融化〔實戰影片〕。
+            void Melt(double at, LordLine line, string name) => timeline.At(T(at), () => MeltClones(Enumerable.Range(0, 6).Where(i => Rolled.Six[i] == line).Select(i => 8 + i)), name);
+            Melt(LordSchedule.Burst + 1.8, LordLine.Burst, "大圈分身融化");
+            Melt(LordSchedule.Slam + 2.6, LordLine.Slam, "分攤分身融化");
+            Melt(LordSchedule.Slam + 3.9, LordLine.Fan, "扇形分身融化");
             timeline.At(T(LordSchedule.Firefall), () =>
             {
                 if (Finished)
@@ -188,6 +192,7 @@ namespace Simulant.Content.M12S.Presets
         {
             var near = Rolled.WrathNear;
             timeline.At(T(LordSchedule.ReenactCast), () => BossCast(46316), "時空重現讀條");
+            timeline.At(T(LordSchedule.ReenactCast) + LordSchedule.ReenactWind, WindDoubles, "偽人腳下出現時鐘");
             timeline.At(T(LordSchedule.WrathCast), () => BossCast(near ? 46382u : 46383u), near ? "近界陰怒讀條" : "遠界陰怒讀條");
             for (var i = 0; i < 4; i++)
             {
@@ -198,7 +203,7 @@ namespace Simulant.Content.M12S.Presets
                     group == 0 ? (at - 6, at - 1) : (leave + 0.8, at + (Replays(group).Concat(Replays(group + 4)).Contains(LordLine.Boss) ? -0.2 : 0.6)),
                     at + LordSchedule.ReplayFan + 0.05, urgent: true), $"重播第 {group + 1} 組站位");
                 AddReplay(timeline, $"重播第 {group + 1} 組", at, () => new[] { group, group + 4 }, Replays, group * 2, () => _waved);
-                timeline.At(at + LordSchedule.ReplayFan + 0.5, () => Hide(Scene.Doubles[SlotAt(group)], Scene.Doubles[SlotAt(group + 4)]), $"第 {group + 1} 組偽人消失");
+                AddDoubleLeave(timeline, at, $"第 {group + 1} 組", () => new[] { SlotAt(group), SlotAt(group + 4) }, slot => Replays(DirectionOf(slot)).Contains(LordLine.Slam));
             }
             timeline.At(T(LordSchedule.Spite), () =>
             {

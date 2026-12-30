@@ -66,7 +66,7 @@ namespace Simulant.Content.M9S.Presets
                     Scene.Party[slot].SetStatus(CurseStatus, 0, 0, Boss);
                 }
                 // 判定用的是約 0.45 秒前的位置，至少提早 1 秒到。
-                MoveAll(slot => Spot(BatPatternData.StartPosition(slot)), (zero + 2, zero + BatPatternData.StompHit - 1), zero + BatPatternData.BatsDepart);
+                MoveAll(slot => Spot(BatPatternData.StartPosition(slot)), (zero + 2, zero + BatPatternData.StompHit - 1), zero + BatPatternData.Adjust - 0.6);
             }, "蝙蝠踐踏讀條");
             AddDodge(timeline, "蝙蝠踐踏", stomp, zero + BatPatternData.StompHit, 4.98, () => Center);
 
@@ -76,17 +76,24 @@ namespace Simulant.Content.M9S.Presets
                 Poll(RingPollInterval, ExpandRing, "圓環擴大");
             }, "圓環出現");
 
-            timeline.At(zero + BatPatternData.BatsDepart, () =>
+            timeline.At(zero + BatPatternData.BatsAppear, () =>
             {
                 for (var i = 0; i < _pattern.Length; i++)
                 {
-                    Bats[i].SetTargetable(false);
-                    Teleport(Bats[i], _pattern[i].PositionAt(BatPatternData.BatsDepart));
+                    var start = _pattern[i].PositionAt(0);
+                    LandBat(i, start, HeadingOf(start, _pattern[i].PositionAt(BatPatternData.BatsDepart + 0.1)));
                 }
-                Poll(0.2, FlyBats, "蝙蝠飛行", 0.2);
             }, "蝙蝠出現");
+            timeline.At(zero + BatPatternData.BatsDepart, () =>
+            {
+                if (Finished)
+                    return;
+                for (var i = 0; i < _pattern.Length; i++)
+                    Bats[i].SetStatus(BatOrbitStatus, 0, BatPatternData.BatRingParam[_pattern[i].Ring], Bats[i]);
+                Poll(0.2, FlyBats, "蝙蝠飛行", 0.2);
+            }, "蝙蝠起飛");
             // 看到蝙蝠之後才調整角度。
-            timeline.At(zero + BatPatternData.BatsDepart + 0.6, () => MoveAll(slot => Spot(_spots[slot]),
+            timeline.At(zero + BatPatternData.Adjust, () => MoveAll(slot => Spot(_spots[slot]),
                 (zero + 7, zero + 8.7), zero + (BatPatternData.NearBlast + 0.15), urgent: true), "依蝙蝠調整引爆位置");
             timeline.At(zero + BatPatternData.NearBlast + 0.2, () => MoveGroup(near: true, BatPatternData.BatBlast[1] - 0.3), "近組引爆後進中間");
             timeline.At(zero + BatPatternData.NearBlast + 0.2, () =>

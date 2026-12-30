@@ -58,6 +58,18 @@ namespace Simulant.Content.M12S.Data
         internal const double LateCast = 203.9, LateStatus = 208.0, LateSnakes = 210.1, QuakeCast = 216.2, QuakeHit = 217.2, LateBind = 218.0, LateBurst = 219.7,
             LateTower = 219.9, PlatformsRestored = 221.7, HeadsAppear = 222.4, SplitScourge = 229.8, VenomousScourge = 232.3;
 
+        // ── 手臂 ──
+        internal const byte HumanArms = 0xC, DragonArms = 0x3, NoArms = 0;
+        /// <summary>
+        /// 首領的手臂：1、2 是龍頭，4、8 是人形的手。換手臂的動作（47579、46190、47556、46283、47555、46284）時間取自〔FF Logs〕，
+        /// 哪幾隻手與第幾格出現取自動作檔的 C202〔遊戲資料〕，並和〔實戰影片〕對過。拆掉手臂的動作在第 70 格藏起來，播完之前要關掉，否則會再冒出來。
+        /// </summary>
+        internal static readonly (double At, int Boss, byte Parts)[] Arms =
+        {
+            (-60, 0, HumanArms), (62.9, 0, 0x9), (90.7, 0, HumanArms), (189.6, 0, NoArms), (190.9, 0, DragonArms), (270.5, 0, 0x6), (291.2, 0, NoArms), (292.5, 0, HumanArms)
+        };
+        internal const double DragonArmsGrow = 190.76, HumanArmsGrow = 292.35, FirstDragonArm = 61.69;
+
         // ── 細胞附身・末期 ──
         internal const double FinalCast = 250.7, FinalStatus = 254.6, FinalFeralCast = 257.9, FinalFeralHit = 268.5, FinalBurst = 268.9, FinalTether = 273.6,
             FinalFlesh = 281.5, FinalSplatter = 285.2;

@@ -249,13 +249,15 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(LordSchedule.CurtainCast), () => BossCast(46364), "空間裂斷讀條");
             timeline.At(T(LordSchedule.Portent) + 0.4, () => MoveAll(slot => Spot(new Vector2(Scene.Party[slot].Pos.X < 100 ? 88 : 112, 100 + (slot % 4 - 1.5f) * 2), 0.6f),
                 (Now + 2, Now + 4), T(LordSchedule.Vision[5]) + LordSchedule.VisionSwitch + 0.3), "留在平台上");
-            timeline.At(T(LordSchedule.CurtainCast) + 3, () => Show(Scene.Tear[0], LordData.LastCutter, 0, world: LordWorld.Blue), "裂縫出現");
+            timeline.At(T(LordSchedule.TearFirst), () => OpenTear(LordWorld.Blue), "裂縫出現");
             timeline.At(T(LordSchedule.Swallow), () =>
             {
+                // 吸走的動畫 1.7 秒，自帶消失〔遊戲資料〕。
                 Gesture(Scene.Clones[swallowed], 46365);
                 SlideClone(swallowed, LordData.LastCutter);
+                Stow(Scene.Clones[swallowed], 1.7);
             }, "分身被裂縫吸走");
-            timeline.At(T(LordSchedule.Swallow) + 0.9, () => Hide(Scene.Clones[swallowed], Scene.Tear[0]), "裂縫關閉");
+            timeline.At(T(LordSchedule.TearFirstShut), () => Hide(Scene.Tear[0]), "裂縫關閉");
             timeline.At(T(LordSchedule.CuttersFly), () =>
             {
                 Gesture(Scene.Clones[left], 46297);
@@ -284,31 +286,45 @@ namespace Simulant.Content.M12S.Presets
                 if (!Finished)
                     PunishStruck("平台力量噴湧", Cut(LordData.Platform(east), !vertical));
             }, "平台扇形判定");
-            timeline.At(T(LordSchedule.PlatformFans) + 0.8, () => Hide(Scene.Clones[left], Scene.Clones[KickerIndex]), "平台上的分身消失");
+            timeline.At(T(LordSchedule.PlatformFans) + 1.8, () => MeltClones(new[] { left, KickerIndex }), "平台上的分身融化");
 
+            timeline.At(T(LordSchedule.TearOpens) - 1, () => Prepare(Scene.Clones[LastCutterIndex], LordData.LastCutter, 0, LordWorld.Green), "被吸走的分身準備");
+            timeline.At(T(LordSchedule.TearSecond), () => OpenTear(LordWorld.Green), "裂縫再打開");
             timeline.At(T(LordSchedule.TearOpens), () =>
             {
-                Show(Scene.Tear[0], LordData.LastCutter, 0, world: LordWorld.Green);
-                // 換一個分身，不靠淡出後再顯示。
-                Show(Scene.Clones[LastCutterIndex], LordData.LastCutter, 0, world: LordWorld.Green);
+                // 從裂縫出來的動畫自帶現身〔遊戲資料〕。
+                if (Seen(LordWorld.Green))
+                    Scene.Clones[LastCutterIndex].EnableDraw();
                 Gesture(Scene.Clones[LastCutterIndex], 46366);
-            }, "裂縫再打開");
+            }, "分身從裂縫出來");
             timeline.At(T(LordSchedule.LastCutCast), () => CloneCast(LastCutterIndex, vertical ? 46363u : 46362u), "被吸走的扇形讀條");
             timeline.At(T(LordSchedule.LastCut), () =>
             {
                 if (!Finished)
                     PunishStruck("被吸走的力量噴湧", Cut(LordData.LastCutter, vertical));
             }, "被吸走的扇形判定");
-            timeline.At(T(LordSchedule.LastCut) + 0.8, () => Hide(Scene.Clones[LastCutterIndex], Scene.Tear[0]), "裂縫消失");
+            timeline.At(T(LordSchedule.LastCut) + 1.8, () => MeltClones(new[] { LastCutterIndex }), "被吸走的分身融化");
+            timeline.At(T(LordSchedule.TearSecondShut), () => Hide(Scene.Tear[0]), "裂縫消失");
         }
 
         private const int LastCutterIndex = 13;
+
+        /// <summary>
+        /// 裂縫的樣子是模型附帶的特效，剛生成時才會從小放大〔實戰影片〕；先載入再顯示的一出現就是全開，所以每次都換新的。
+        /// 開關的時間從實戰影片量出來。
+        /// </summary>
+        private void OpenTear(LordWorld world)
+        {
+            if (!Finished)
+                Scene.RenewTear(LordData.LastCutter, tear => Show(tear, LordData.LastCutter, 0, world: world));
+        }
 
         // ── 偽人重播 ──
         private void AddDreams(SimTimeline timeline)
         {
             bool vertical = Rolled.SwallowVertical, east = Rolled.CutterEast;
             timeline.At(T(LordSchedule.DreamReenact), () => BossCast(46316), "時空重現讀條");
+            timeline.At(T(LordSchedule.DreamReenact) + LordSchedule.ReenactWind, WindDoubles, "偽人腳下出現時鐘");
             for (var i = 0; i < 2; i++)
             {
                 var round = i;
@@ -320,7 +336,8 @@ namespace Simulant.Content.M12S.Presets
                 var leave = T(LordSchedule.Vision[round == 0 ? 5 : 7]) + LordSchedule.VisionSwitch + 0.2;
                 timeline.At(leave, () => MoveAll(slot => Spot(LordData.DreamReplaySpot(slot, cardinal), 0.3f), (leave + 1.5, at + (round == 0 ? -0.5 : 0.5)), end, urgent: true), $"偽人重播第 {round + 1} 輪站位");
                 AddReplay(timeline, $"偽人重播第 {round + 1} 輪", at, () => directions, direction => Dream[direction], round == 0 ? 9 : 5, world: LordWorld.Green);
-                timeline.At(at + LordSchedule.ReplaySlam + 0.8, () => Hide(directions.Select(direction => Scene.Doubles[Array.IndexOf(Rolled.DreamDouble, direction)]).ToArray()), $"第 {round + 1} 輪偽人消失");
+                AddDoubleLeave(timeline, at, $"第 {round + 1} 輪", () => directions.Select(direction => Array.IndexOf(Rolled.DreamDouble, direction)).ToArray(),
+                    slot => Dream[Rolled.DreamDouble[slot]].Contains(LordLine.Slam));
             }
             timeline.At(T(LordSchedule.DreamReplay[0]) + LordSchedule.ReplaySlam + 0.1, () => MoveAll(slot => Spot(LordData.PlatformCutSpot(slot, east, !vertical), 0.3f),
                 (Now + 2, T(LordSchedule.Vision[6]) + LordSchedule.VisionSwitch - 0.9), T(LordSchedule.Vision[7]) + LordSchedule.VisionSwitch + 0.3, urgent: true), "去扇形分身的平台");

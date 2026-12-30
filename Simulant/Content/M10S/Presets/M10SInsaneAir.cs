@@ -27,6 +27,9 @@ namespace Simulant.Content.M10S.Presets
 
         // 傷害衰減的曲線查不到；〔FF Logs〕四場的人都離中線 15 公尺以上，太近陣亡的距離是〔推論〕。
         private const float LethalDistance = 10;
+        // 深藍用 hide/mon_sp005（場景特效都在這一個），火紅用 hide/mon_sp006〔遊戲資料〕；給反了會站在原地不飛〔2026-12-30 遊戲內確認〕。
+        private const uint RedUnite = 4578, BlueUnite = 4577;
+        private const double UniteSeconds = 14.4;
 
         protected override void Build(SimTimeline timeline)
         {
@@ -51,13 +54,17 @@ namespace Simulant.Content.M10S.Presets
                 BossCast(46554, boss: Blue);
                 MoveAll(slot => Spot(new Vector2(97 + slot % 4 * 2, 118), 0.6f), (T(160), T(164)), T(M10SSchedule.SpectacularPulses[5]) + 0.6);
             }, "極限炫技讀條");
-            timeline.At(T(162.56), () =>
+            timeline.At(T(162.3), () =>
             {
-                Leave(Red);
-                Leave(Blue);
+                // 兩隻踩著水火繞場，在場中合成一顆球再爆開：牠們自己的離場動作，長 14.3 秒，鏡頭也由動作控制〔遊戲資料〕〔實戰影片〕。
+                Leave(Red, UniteSeconds);
+                Leave(Blue, UniteSeconds);
+                Red.PlayTimeline(RedUnite);
+                Blue.PlayTimeline(BlueUnite);
                 Scene.SetCombatTarget(null);
             }, "兩隻合體離場");
             var action = Define(46500, ActionArea.Rectangle(50, 40));
+            action.OmenDelay = 3.5f; // 〔實戰影片〕
             SimActor caster = null;
             timeline.At(cast, () =>
             {
@@ -118,8 +125,8 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(M10SSchedule.BrotherlyLove[0]), BrotherlyLove, "兄弟同心");
             timeline.At(T(186.76), () =>
             {
-                Jump(Red, 46456, new Vector2(113, 113), Math.PI * 1.25);
-                Jump(Blue, 46457, new Vector2(87, 87), Math.PI * 0.25);
+                JumpOntoBoard(Red, 46456, new Vector2(113, 113), Math.PI * 1.25);
+                JumpOntoBoard(Blue, 46457, new Vector2(87, 87), Math.PI * 0.25);
             }, "兩隻跳到斜角");
             var pattern = Rolled.InsaneAir1;
             for (var round = 0; round < 4; round++)

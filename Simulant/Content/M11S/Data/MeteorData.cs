@@ -132,10 +132,13 @@ namespace Simulant.Content.M11S.Data
         }
         /// <summary>放完最後一個火圈後站的位置：在首領旁邊，火圈與四座塔都碰不到〔自訂〕。</summary>
         internal static Vector2 AfterFires(bool north) => new Vector2(100, north ? 95 : 105);
-        /// <summary>其他六人順時針繞首領放六圈，最後停在第七個位置〔BossMod〕。</summary>
+        /// <summary>
+        /// 其他六人順時針繞首領放六圈，最後停在第七個位置〔BossMod〕。第一圈放在場中偏南 0.6 公尺〔自訂〕：
+        /// 第二圈走到第三圈的路上第一圈才爆炸，放在正中央只離 6.35 公尺，加上每人站位的誤差會被打到（2026-12-30 遊戲內整場發生過）。
+        /// </summary>
         internal static readonly Vector2[] Laps =
         {
-            new Vector2(100, 100), new Vector2(100, 92.6f), new Vector2(107.2f, 96.9f), new Vector2(106.6f, 103.8f),
+            new Vector2(100, 100.6f), new Vector2(100, 92.6f), new Vector2(107.2f, 96.9f), new Vector2(106.6f, 103.8f),
             new Vector2(100, 107.2f), new Vector2(93.5f, 103.8f), new Vector2(92.5f, 97)
         };
         /// <summary>四座塔：東北、東南、西南、西北〔FF Logs〕。</summary>

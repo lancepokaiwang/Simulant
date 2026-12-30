@@ -63,7 +63,7 @@ namespace Simulant.Content.M10S.Presets
         private void AddBand(SimTimeline timeline)
         {
             double cast = T(M10SSchedule.FlameFloater2), hit = T(416.9);
-            timeline.At(T(409.4), () => Jump(Red, 46456, new Vector2(100, 80), 0), "火紅跳到北側");
+            timeline.At(T(409.4), () => JumpOntoBoard(Red, 46456, new Vector2(100, 80), 0), "火紅跳到北側");
             timeline.At(cast, () =>
             {
                 BossCast(46548);
@@ -92,7 +92,7 @@ namespace Simulant.Content.M10S.Presets
             double hit = T(M10SSchedule.InfernoHit[3]);
             timeline.At(T(417.4), () => MoveAll(slot => Spot(Half(slot, GraveData.CornerFire[Rank(slot)]), 0.2f), (T(420.5), hit - 1.5), hit + 0.1), "往場邊角落散開");
             AddInfernoOn(timeline, T(M10SSchedule.Inferno[3]), hit, () => AliveSlots.ToArray(), _puddles);
-            timeline.At(T(423.6), () => Jump(Blue, 46457, BluePosition, _blueEast ? -Math.PI / 2 : Math.PI / 2), "深藍跳到半場中間");
+            timeline.At(T(423.6), () => JumpOntoBoard(Blue, 46457, BluePosition, _blueEast ? -Math.PI / 2 : Math.PI / 2), "深藍跳到半場中間");
         }
 
         private void AddSpinAndPairs(SimTimeline timeline)

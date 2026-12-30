@@ -93,16 +93,33 @@ namespace Simulant.Content.M11S.Presets
 
             double cast = T(M11SSchedule.HurricaneCast), hit = T(M11SSchedule.HurricaneHit), slash = T(M11SSchedule.ExplosionHit);
             var slashes = WeaponData.Slashes(Rolled.LoneSlash);
-            // 先後兩招是同一組線〔FF Logs〕，只有第一招畫預兆；兩下都打到的人只罰一次。
+            // 先後兩招是同一組線、同時起讀〔FF Logs〕；兩下都打到的人只罰一次。
+            // 第二招的預兆就是地上那六道劍痕，從起讀留到爆炸；第一招的紅色範圍到最後才亮〔實戰影片〕。
             var already = new int[0];
-            AddAreas(timeline, "爆炸（劍痕）", slash, M11SSchedule.ExplosionHit - M11SSchedule.ExplosionCast, Define(46112, ActionArea.Rectangle(60, 10)),
+            var scars = new List<(SimActor Caster, Vector2 Origin, double Heading)>();
+            timeline.At(T(M11SSchedule.ExplosionCast), () =>
+            {
+                scars.Clear();
+                if (Finished)
+                    return;
+                foreach (var line in slashes)
+                {
+                    var origin = line.Center - WeaponData.Direction(line.Heading) * 30;
+                    var caster = Helper(origin, line.Heading);
+                    caster.BeginCastUntargeted(Define(47036, ActionArea.Rectangle(60, 10)), new Vector3(origin, 0), (float)line.Heading);
+                    scars.Add((caster, origin, line.Heading));
+                }
+            }, "劍痕出現");
+            var explosion = Define(46112, ActionArea.Rectangle(60, 10));
+            explosion.OmenDelay = 4; // 判定前約 0.6 秒才亮〔實戰影片〕。
+            AddAreas(timeline, "爆炸（劍痕）", slash, M11SSchedule.ExplosionHit - M11SSchedule.ExplosionCast, explosion,
                 () => slashes.Select(line => (line.Center - WeaponData.Direction(line.Heading) * 30, line.Heading)),
                 (spot, origin, heading) => InBeam(spot, origin, heading, 60, 10), onHit: struck => already = struck);
             timeline.At(T(M11SSchedule.ExplosionHit2), () =>
             {
                 if (Finished)
                     return;
-                var struck = slashes.SelectMany(line => Beam(47036, line.Center - WeaponData.Direction(line.Heading) * 30, line.Heading, 60, 10)).ToArray();
+                var struck = scars.SelectMany(scar => Beam(47036, scar.Origin, scar.Heading, 60, 10, scar.Caster)).ToArray();
                 PunishStruck("爆炸（劍痕）", struck.Except(already));
             }, "劍痕第二下");
 

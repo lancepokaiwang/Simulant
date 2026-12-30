@@ -151,7 +151,11 @@ namespace Simulant.Content.M11S.Presets
             foreach (var stone in new[] { near, added })
             {
                 stone.Exploding = true;
-                Scheduler.ScheduleAfter(1, () => Break(stone), "太近的石頭爆炸");
+                Scheduler.ScheduleAfter(1, () =>
+                {
+                    Gesture(stone.Actor, 46135);
+                    Break(stone);
+                }, "太近的石頭爆炸");
             }
             PunishAll("無減輕爆炸", 46135, new[] { slot }, "兩顆石頭離太近");
             return actor;
@@ -159,8 +163,13 @@ namespace Simulant.Content.M11S.Presets
 
         private void Break(Stone stone)
         {
-            if (_stones.Remove(stone) && stone.Actor.IsActive)
-                stone.Actor.Conceal();
+            // 出招動作會自己收起模型並播碎裂特效，太早收走特效會被切斷〔遊戲資料：hide/mon_sp004〕。
+            if (_stones.Remove(stone))
+                Scheduler.ScheduleAfter(2, () =>
+                {
+                    if (stone.Actor.IsActive)
+                        stone.Actor.Conceal();
+                }, "碎裂的石頭收走");
         }
 
         // ── 大火 ──
@@ -241,6 +250,9 @@ namespace Simulant.Content.M11S.Presets
         private void Explode(Stone stone)
         {
             stone.Exploding = true;
+            // 燒紅、裂縫發光〔BossMod〕〔實戰影片〕。
+            if (stone.Actor.IsActive)
+                stone.Actor.ActorControl(Simulant.Game.ActorControlCategory.SetAnimationState, 1, 1);
             var action = Define(46136, ActionArea.Circle(MeteorData.StoneBlast));
             Scheduler.ScheduleAfter(M11SSchedule.StoneBlastDelay - 3, () =>
             {
@@ -362,8 +374,8 @@ namespace Simulant.Content.M11S.Presets
             if (Finished)
                 return;
             var chains = _chains.ToArray();
-            // 給結算特效半秒起播〔自訂〕，下輪連線前收走。
-            Scheduler.ScheduleAfter(0.5, () =>
+            // 等結算特效播完〔自訂〕，下輪連線前收走。
+            Scheduler.ScheduleAfter(2, () =>
             {
                 foreach (var source in Scene.Magnets.Take(chains.Length))
                     if (source.IsActive)
@@ -383,6 +395,7 @@ namespace Simulant.Content.M11S.Presets
                 }
                 // 沒有人接時打在石頭上：石頭爆炸、全隊傷害降低〔推論〕，紀錄裡沒有這種情況。
                 var absent = new[] { 0, 1 }.Except(chains.Select(other => other.Holder)).ToArray();
+                Gesture(chain.Stone.Actor, 46135);
                 Break(chain.Stone);
                 PunishAll("奪命鏈", 46135, absent, "沒有人接");
             }
@@ -418,7 +431,7 @@ namespace Simulant.Content.M11S.Presets
                     if (first == null)
                         return;
                     Gesture(first.Actor, 46142);
-                    Scheduler.ScheduleAfter(0.4, () => Break(first), "石頭被衝擊波毀掉");
+                    Break(first);
                 }, $"衝擊波第 {i + 1} 次");
             }
             timeline.At(hits[2] + 0.8, () =>

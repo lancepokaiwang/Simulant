@@ -35,6 +35,9 @@ namespace Simulant.Content.M9S.Presets
             foreach (var (at, row, commentator) in M9SSchedule.Dialogue)
                 if (at >= M9SSchedule.StartOf(Section) && at < M9SSchedule.EndOf(Section))
                     timeline.At(T(at), () => Say(row, commentator), "臺詞");
+            foreach (var (since, at) in M9SSchedule.Remarks)
+                if (at >= M9SSchedule.StartOf(Section) && at < M9SSchedule.EndOf(Section))
+                    AddRemark(timeline, T(Math.Max(since, M9SSchedule.StartOf(Section))), T(at));
             foreach (var at in M9SSchedule.Recenter)
                 if (at >= M9SSchedule.StartOf(Section) && at < M9SSchedule.EndOf(Section))
                     timeline.At(T(at), () => Jump(Boss, 45874, Center, Math.PI, FollowMode), "首領跳回場中");

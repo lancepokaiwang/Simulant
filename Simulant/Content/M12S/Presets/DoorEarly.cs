@@ -38,7 +38,6 @@ namespace Simulant.Content.M12S.Presets
         {
             var west = Rolled.EarlyWestSafe;
             double burst = T(DoorSchedule.EarlyBurst), buster = T(DoorSchedule.SplitBuster), feral = T(DoorSchedule.FeralHit);
-            timeline.At(T(61.6 + 2), () => BossGesture(47579), "細胞附身準備");
             timeline.At(T(DoorSchedule.EarlyCast), () => BossCast(48829), "細胞附身・早期讀條");
             timeline.At(T(DoorSchedule.EarlyStatus), GiveStatuses, "附加觸手");
             AddPuddleRounds(timeline, DoorSchedule.EarlyPuddles, () => DoorData.EarlyPath);

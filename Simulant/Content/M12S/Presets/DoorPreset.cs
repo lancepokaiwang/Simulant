@@ -75,6 +75,19 @@ namespace Simulant.Content.M12S.Presets
         // ── 依輸出扣血與首領傷害 ──
 
         protected sealed override CombatData Combat => DoorCombat.Data;
+
+        /// <summary>
+        /// 蛇與蛇頭鑽出來後停在各自的待機姿勢，到離場或咬下為止；首領潛入地下後停在地下的姿勢，到鑽回來為止〔遊戲資料：下一招的起手姿勢是 idle_sp_1 到 3〕。
+        /// 4、5、6 依序是 idle_sp_1、2、3。
+        /// </summary>
+        private static readonly Dictionary<uint, (byte State, double After)> DoorPoses = new Dictionary<uint, (byte, double)>
+        {
+            [46234] = (4, 8.7), [46240] = (4, 0.4), [46235] = (5, 8.7), [46241] = (5, 0.4), [46242] = (6, 0.4), [48649] = (6, 2.4)
+        };
+        private static readonly HashSet<uint> DoorPoseEnders = new HashSet<uint> { 46953, 46954, 46447, 46448, 46449, 46201 };
+        protected sealed override IReadOnlyDictionary<uint, (byte State, double After)> PosesAfter => DoorPoses;
+        protected sealed override ISet<uint> PoseEnders => DoorPoseEnders;
+        protected sealed override IReadOnlyList<(double At, int Boss, byte Parts)> BossParts => DoorSchedule.Arms;
         protected sealed override DamageCurve BossCurve => DoorCombatData.Boss;
 
         protected sealed override void BossDefeated()
@@ -233,12 +246,17 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(cast) + 5.4, () => Raidwide(47558), "濺血判定");
         }
 
-        /// <summary>五塊肉：出現 6.7 秒後爆炸，讀條 2.5 秒。被炸到的傷害約是血量的 30 倍〔FF Logs〕，直接陣亡。</summary>
+        /// <summary>
+        /// 五塊肉：落下 6.7 秒後爆炸，讀條 2.5 秒。被炸到的傷害約是血量的 30 倍〔FF Logs〕，直接陣亡。
+        /// 場地物件有三段動畫：落下 0x20、膨脹 0x2（3.5 秒）、爆開 0x8（2 秒）〔遊戲資料〕，膨脹和爆開的時間取自〔實戰影片〕。
+        /// 落下只播一次，物件要先載入，所以提早 0.5 秒生成。
+        /// </summary>
         protected void AddFlesh(SimTimeline timeline, double at, Func<Vector2[]> places)
         {
             var action = Define(46239, ActionArea.Circle(DoorData.FleshRadius));
+            action.OmenDelay = 1; // 起讀後 1 秒才亮〔實戰影片〕三次相同。
             var objects = new List<EventObject>();
-            timeline.At(at - DoorSchedule.FleshLead, () =>
+            timeline.At(at - DoorSchedule.FleshLead - 0.5, () =>
             {
                 objects.Clear();
                 if (Finished)
@@ -247,23 +265,29 @@ namespace Simulant.Content.M12S.Presets
                 {
                     try
                     {
-                        var flesh = SpawnGroundObject(0x1EBF29, place);
-                        Scene.PlayEObjAnimation(flesh, 0x10, 0x20);
-                        objects.Add(flesh);
+                        objects.Add(SpawnGroundObject(0x1EBF29, place));
                     }
                     catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
                     {
                         _host.LogWarning($"肉塊生成失敗（{error.Message}），判定仍然有效。");
                     }
                 }
-            }, "肉塊出現");
-            AddAreas(timeline, "大爆炸", at, 2.5, action, () => places().Select(place => (place, 0d)), (spot, center, _) => Vector2.Distance(spot, center) <= DoorData.FleshRadius, HitPenalty.Death);
-            timeline.At(at + 0.1, () =>
+            }, "準備肉塊");
+            void Animate(ushort state, ushort play)
             {
                 foreach (var flesh in objects)
-                    Scene.RemoveEObj(flesh, 7, 1.5, "肉塊消失");
+                    Scene.PlayEObjAnimation(flesh, state, play);
+            }
+            timeline.At(at - DoorSchedule.FleshLead, () => Animate(0x10, 0x20), "肉塊落下");
+            timeline.At(at - 2.5, () => Animate(0x1, 0x2), "肉塊膨脹");
+            AddAreas(timeline, "大爆炸", at, 2.5, action, () => places().Select(place => (place, 0d)), (spot, center, _) => Vector2.Distance(spot, center) <= DoorData.FleshRadius, HitPenalty.Death);
+            timeline.At(at, () =>
+            {
+                Animate(0x4, 0x8);
+                foreach (var flesh in objects.ToArray())
+                    Scheduler.ScheduleAfter(2.2, () => Scene.RemoveEObj(flesh), "肉塊消失");
                 objects.Clear();
-            }, "肉塊消失");
+            }, "肉塊爆開");
         }
 
         /// <summary>極餓伸展：蛇頭咬掉半場，120° 扇形。</summary>
@@ -272,6 +296,7 @@ namespace Simulant.Content.M12S.Presets
             Vector2 origin = DoorData.FeralOrigin(westSafe);
             var heading = DoorData.FeralHeading(westSafe);
             var action = Define(46237, ActionArea.Cone(DoorData.FeralLength, DoorData.FeralDegrees));
+            action.OmenDelay = 9.5f; // 地面範圍只在咬下前約 0.7 秒亮〔實戰影片〕。
             SimActor caster = null;
             timeline.At(cast - 1, () => BossCast(46185), "極餓伸展讀條");
             timeline.At(cast, () =>

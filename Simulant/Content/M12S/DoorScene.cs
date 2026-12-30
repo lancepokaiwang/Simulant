@@ -35,6 +35,20 @@ namespace Simulant.Content.M12S
 
         internal void SpawnBoss(Action<SimActor> ready) => Spawn(19195, BossNameId, 104593118, true, new Vector2(100, 85), 0, ready);
 
+        /// <summary>球播過爆開就收起模型，之後再顯示也看不到，所以第一次致命災變用完要換一顆新的。</summary>
+        internal void RenewOrb(SimActor old)
+        {
+            var index = Array.IndexOf(Orbs, old);
+            if (index < 0)
+                return;
+            old.Despawn();
+            Spawn(index < 2 ? 19200u : 19201u, 14382, 10000, false, Parked, 0, actor =>
+            {
+                actor.Conceal();
+                Orbs[index] = actor;
+            });
+        }
+
         internal void SpawnAdditional(Action ready)
         {
             void Add(SimActor[] list, uint baseId, uint nameId, int first, int count)
