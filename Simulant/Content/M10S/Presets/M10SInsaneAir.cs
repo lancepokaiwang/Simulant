@@ -124,7 +124,7 @@ namespace Simulant.Content.M10S.Presets
             for (var round = 0; round < 4; round++)
                 AddBoardRound(timeline, pattern, round, T(M10SSchedule.InsaneAir[round]), T(M10SSchedule.InsaneAirHit[round]), round == 0 ? 5.9 : 3.9,
                     round == 0 ? 47255u : 47257u, round == 0 ? 47256u : 47258u, () => RedGroup, () => BlueGroup,
-                    round == 3 ? T(M10SSchedule.InsaneAirHit[3]) + 2 : T(M10SSchedule.InsaneAirHit[round + 1]));
+                    round == 3 ? T(M10SSchedule.InsaneAirHit[3]) + 2 : T(M10SSchedule.InsaneAirHit[round + 1]), Rolled.OtherTrack[0]);
             var end = T(M10SSchedule.InsaneAirHit[3]);
             timeline.At(end + 2, () => GatherBosses(end + 2, T(M10SSchedule.DiversDareHit[2]) + 1), "合拉兩隻");
             AddDiversDare(timeline, 2, red: true, blue: true);

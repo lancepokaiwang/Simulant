@@ -33,6 +33,17 @@ namespace Simulant.Content.M10S.Data
         internal static byte MarkerIndex(Vector2 marker)
             => (byte)(0x0E + (int)Math.Round((marker.X - 87) / Spacing) + 3 * (int)Math.Round((marker.Y - 87) / Spacing));
 
+        /// <summary>
+        /// 紅藍兩條滑板軌跡的地圖效果（場地檔案 rai_blu／rai_red，索引 0x06～0x0D，藍紅交錯、共四種曲線）〔遊戲資料〕。
+        /// 曲線的終點決定哪幾種可用：火紅折回中央是第 0、3 種，深藍折回中央是第 1、2 種。
+        /// </summary>
+        internal static byte TrackIndex(bool red, bool redCentered, bool other)
+            => (byte)(0x06 + 2 * (redCentered ? (other ? 3 : 0) : other ? 2 : 1) + (red ? 1 : 0));
+
+        /// <summary>第 round 次標記出現時，軌跡畫到那一段；四次打完收掉〔實戰影片〕。</summary>
+        internal static uint TrackState(int round) => new[] { 0x00020001u, 0x00200010u, 0x00800040u, 0x02000100u }[round];
+        internal const uint TrackEnd = 0x04000004;
+
         /// <summary>地圖效果的狀態〔BossMod〕〔cactbot〕。</summary>
         internal static uint MarkerState(bool red, BoardMechanic mechanic)
         {

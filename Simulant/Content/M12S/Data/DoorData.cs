@@ -97,7 +97,7 @@ namespace Simulant.Content.M12S.Data
 
         internal const float PuddleRadius = 5, FleshRadius = 12, SpreadRadius = 6, FeralLength = 35, FeralDegrees = 120, WaveDegrees = 30, WaveLength = 60;
 
-        /// <summary>四輪腳下圈的位置，由西往東再往中間〔FF Logs〕，MMW 沒有座標。</summary>
+        /// <summary>四輪腳下圈的位置，由西往東再往中間〔FF Logs〕；MMW 的方向相反（北、西、南、東）。</summary>
         internal static readonly Vector2[] EarlyPath = { new Vector2(87, 87.8f), new Vector2(93, 87.8f), new Vector2(99.2f, 87.8f), new Vector2(100, 93.5f) };
 
         internal static Vector2 FeralOrigin(bool westSafe) => new Vector2(westSafe ? 90 : 110, 100);
@@ -165,7 +165,7 @@ namespace Simulant.Content.M12S.Data
         // 蛇圈外沿著場邊走一圈的四個角。
         private static readonly Vector2[] Corners = { new Vector2(115.5f, 86), new Vector2(115.5f, 114), new Vector2(84.5f, 114), new Vector2(84.5f, 86) };
 
-        /// <summary>從場外的一點沿著場邊走到另一點，傳回中途要經過的轉角。順時針超過 budget 公尺就改走逆時針〔推論〕。</summary>
+        /// <summary>從場外的一點沿著場邊走到另一點，傳回中途要經過的轉角。順時針超過 budget 公尺就改走逆時針：攻略寫一律順時針，但三場六次都走比較短的那一側〔FF Logs〕，套用這個規則六次都相符。</summary>
         internal static Vector2[] OuterPath(Vector2 from, Vector2 to, float budget = 65)
         {
             var clockwise = Walk(from, to, true);
@@ -269,7 +269,7 @@ namespace Simulant.Content.M12S.Data
                 : Enumerable.Range(0, 36).Select(i => puddle + Direction(i * Math.PI / 18) * clear).Where(spot => Contains(arena, spot, 1)).OrderBy(spot => Vector2.Distance(spot, goal)).First();
         }
 
-        /// <summary>五輪腳下圈。十字場照〔攻略〕，X 場攻略沒有座標，用〔WTFDIG〕並和〔FF Logs〕相符。</summary>
+        /// <summary>五輪腳下圈。十字場照〔攻略〕，X 場用〔WTFDIG〕並和〔FF Logs〕相符；MMW 是左上斜向三圈再到中央北緣兩圈。</summary>
         internal static readonly Vector2[] CrossPath = { new Vector2(91.1f, 86), new Vector2(91.1f, 92.4f), new Vector2(91.1f, 98.3f), new Vector2(97.2f, 98.3f), new Vector2(103.5f, 98.3f) },
             SaltirePath = { new Vector2(93.9f, 96.2f), new Vector2(93.9f, 87.9f), new Vector2(86.6f, 86.5f), new Vector2(87.2f, 92.6f), new Vector2(93.5f, 95.9f) };
 

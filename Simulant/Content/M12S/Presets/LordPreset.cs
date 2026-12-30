@@ -55,23 +55,30 @@ namespace Simulant.Content.M12S.Presets
 
         private void ShowLordStage()
         {
-            Effect(0x00, 0x2000, 0x4000);
-            Effect(0x01, 0x2, 0x1);
+            // 直接呈現本體的樣子，不播轉場。
+            Effect(0x00, 0x4000, 0x4000);
+            Effect(0x01, 0x1, 0x1);
             // 地面要另外換成第二階段的（bg2_ch_2nd），否則停在門神的狀態。
-            Effect(0x21, 0x2, 0x1);
+            Effect(0x21, 0x1, 0x1);
+            // 圓場外圈的紫色電網。
+            Effect(0x20, 0x1, 0x1);
             SetBgm(LordBgm);
-            SetWeather(LordWeather, 0);
+            ChangeSky(LordWeather, 0);
+            // 天空會隨艾歐澤亞時間變色，〔實戰影片〕全程是同一個樣子，所以固定在正午〔推論〕。
+            FreezeTime(12 * 3600);
         }
 
         // 門神是 20241（BGM_EX5_Raid_27）；20242（Raid_28）是同一組曲子裡唯一沒有指定給副本的一首，用在本體是〔推論〕。
         private const ushort LordBgm = 20242;
-        // 這張地圖有 105～108 四組天氣，背景有門神、本體、綠色世界、藍色世界四種；照順序對應是〔推論〕。
-        private const byte LordWeather = 106, GreenWeather = 107, BlueWeather = 108;
+        // 天氣編號取自這張地圖的環境檔案〔遊戲資料〕，和〔實戰影片〕的天空顏色相符：門神是 2。
+        private const byte LordWeather = 105, GreenWeather = 106, BlueWeather = 107;
 
         /// <summary>四運的綠色世界：看得到偽人與八個分身。</summary>
-        protected void EnterDream()
+        protected void EnterDream() => EnterDream(false);
+
+        private void EnterDream(bool instant)
         {
-            Effect(0x01, 0x8, 0x10);
+            Effect(0x01, instant ? (ushort)0x10 : (ushort)0x8, 0x10);
             SetWorld(LordWorld.Green);
         }
 
@@ -95,7 +102,7 @@ namespace Simulant.Content.M12S.Presets
             if (Finished)
                 return;
             Top._world = world;
-            SetWeather(world == LordWorld.Green ? GreenWeather : world == LordWorld.Blue ? BlueWeather : LordWeather, 1);
+            ChangeSky(world == LordWorld.Green ? GreenWeather : world == LordWorld.Blue ? BlueWeather : LordWeather, 1);
             foreach (var item in Top._present.ToArray())
                 if (Seen(item.Value))
                 {
@@ -166,6 +173,8 @@ namespace Simulant.Content.M12S.Presets
                 Effect(0x21, Top._split ? (ushort)0x200 : (ushort)0x80, 0x40);
             else
                 Effect(0x21, 0x100, 0x1);
+            // 平台沒有外圈的電網〔實戰影片〕。
+            Effect(0x20, platforms ? (ushort)0x8 : (ushort)0x2, platforms ? (ushort)0x4 : (ushort)0x1);
             Top._split |= platforms;
         }
 
@@ -230,6 +239,7 @@ namespace Simulant.Content.M12S.Presets
             _branches = LordBranches.Roll(Random);
             _arena = LordArena.Circle;
             _split = false;
+            _rings = false;
             _world = LordWorld.Any;
             _present.Clear();
             _pendingPose.Clear();
@@ -259,11 +269,11 @@ namespace Simulant.Content.M12S.Presets
             double dreamFrom = LordSchedule.Dream[0] + LordSchedule.RaidDelay, dreamTo = LordSchedule.Dream[1] + LordSchedule.RaidDelay;
             if (at < dreamFrom || at >= dreamTo)
                 return;
-            EnterDream();
+            EnterDream(true);
             var switched = LordSchedule.Vision.Count(cast => cast + LordSchedule.VisionSwitch <= at);
             if (switched % 2 == 1)
             {
-                Effect(0x01, 0x80, 0x100);
+                Effect(0x01, 0x100, 0x100);
                 SetWorld(LordWorld.Blue);
             }
             // 四運後半單獨開始時已經分裂過一次，下一次須用再次分裂的動畫。
@@ -278,7 +288,7 @@ namespace Simulant.Content.M12S.Presets
                 for (var source = 0; source < 8; source++)
                     ShowEight(source);
             if (LordSchedule.TowersVisible(at))
-                ShowTowers();
+                ShowTowers(at >= LordSchedule.MeteorsLower);
         }
 
         /// <summary>首領回到面對第一仇恨。</summary>
@@ -576,8 +586,11 @@ namespace Simulant.Content.M12S.Presets
 
         // ── 四運的塔 ──
         private readonly List<EventObject> _towers = new List<EventObject>();
-        /// <summary>八顆隕石，看得出屬性。只在藍色世界出現〔攻略〕。</summary>
-        protected void ShowTowers()
+        /// <summary>
+        /// 八顆隕石，看得出屬性。只在藍色世界出現〔攻略〕。<paramref name="low"/> 是直接出現在低處（第二次切到藍色世界時）。
+        /// 動畫編號取自場地檔案：高處出現 0x2、降下 0x10、低處出現 0x20、砸落 0x80〔遊戲資料〕，時間取自〔實戰影片〕。
+        /// </summary>
+        protected void ShowTowers(bool low)
         {
             if (Finished)
                 return;
@@ -590,7 +603,7 @@ namespace Simulant.Content.M12S.Presets
                 try
                 {
                     var tower = SpawnGroundObject(baseId, LordData.Tower(index));
-                    Scene.PlayEObjAnimation(tower, 0x1, 0x2);
+                    Scene.PlayEObjAnimation(tower, low ? (ushort)0x40 : (ushort)0x1, low ? (ushort)0x20 : (ushort)0x2);
                     Top._towers.Add(tower);
                 }
                 catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
@@ -598,10 +611,27 @@ namespace Simulant.Content.M12S.Presets
                     _host.LogWarning($"塔的場地物件生成失敗（{error.Message}），判定仍然有效。");
                 }
             }
+            // 塔底的藍色光圈是場地物件 0x22～0x29，和塔同時出現。
+            for (var ring = 0; ring < 8; ring++)
+                Effect(0x22 + ring, 0x2, 0x1);
+            Top._rings = true;
+        }
+
+        private bool _rings;
+
+        protected void MoveTowers(ushort play, ushort save)
+        {
+            foreach (var tower in Top._towers)
+                if (!Finished)
+                    Scene.PlayEObjAnimation(tower, save, play);
         }
 
         protected void HideTowers(bool immediate = false)
         {
+            if (Top._rings)
+                for (var ring = 0; ring < 8; ring++)
+                    Effect(0x22 + ring, immediate ? (ushort)0x4 : (ushort)0x8, 0x4);
+            Top._rings = false;
             foreach (var tower in Top._towers)
                 try
                 {

@@ -187,9 +187,9 @@ namespace Simulant.Content.M10S.Presets
         public override string Description => "全隊分成火組與水組，各自處理同色首領的機制。\n\n" +
             "起手 MT 組站火紅旁、ST 組站深藍旁，拿到狀態後改看身上的蛇，坦克挑釁同色的首領。\n" +
             "第一輪：火組在東側貼邊放四個火圈，水組在西側引旋水後往中間躲。\n" +
-            "深藍的連線標出浪的來向，對面先出 120 度的浪尖轉體。火坦把火紅拉到西側角落，單吃熾焰衝擊。\n" +
+            "深藍的連線標出浪的來向，對面先出 120 度的浪尖轉體。火坦把火紅拉到西側角落，單吃熾焰衝擊。火圈由北到南是遠程、近戰、坦克、補師；第二輪由西到東是坦克、近戰、遠程、補師。\n" +
             "騰火踏浪：火紅跳四次，每次跳最遠的火組，順序是坦克、遠程、近戰、補師。\n" +
-            "乘浪後水組分散或分攤，接著全員擠到火紅旁，由火補引導火浪回切，穿過火紅進安全區；水坦站最遠接深海衝擊。\n" +
+            "乘浪後水組分散或分攤，接著火補站到深藍衝鋒正前方的圈外引導火浪回切，其他人進火紅腳下；安全的縫在衝鋒的反方向。水坦站最遠、開防擊退接深海衝擊。\n" +
             "水打到火圈會爆出 9 公尺的蒸氣。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
@@ -392,6 +392,9 @@ namespace Simulant.Content.M10S.Presets
                 Move(target, Spot(F(SnakingData.JumpSafe[rank]), 0.2f), (Now + 1.5, Math.Min(Now + 3.6, T(M10SSchedule.FlameJumpHit[3]) + 0.2)), T(M10SSchedule.FlameJumpHit[3]) + 0.2, urgent: true);
         }
 
+        /// <summary>引導火浪回切的人：火補，陣亡時由其他火組頂替〔自訂〕。</summary>
+        private int CutbackBaiter => IsAlive(FireTeam[1]) ? FireTeam[1] : FireTeam.Where(IsAlive).DefaultIfEmpty(-1).Last();
+
         private void AddWaveAndCutback(SimTimeline timeline)
         {
             var lane = Rolled.Lanes[1];
@@ -401,7 +404,7 @@ namespace Simulant.Content.M10S.Presets
             Vector2 Land(int slot)
             {
                 var rank = Array.IndexOf(WaterTeam, slot);
-                return F(rank < 0 ? SnakingData.FireLand(lane) : SnakingData.WaterLand(rank, lane, spread));
+                return F(rank < 0 ? SnakingData.FireLand(lane) : SnakingData.WaterLand(rank, lane, spread, DiveNorth));
             }
             var back = new Vector2(0, DiveNorth ? 10 : -10);
             AddWave(timeline, 1, 2, stand: slot => Land(slot) + back, waterOnly: () => WaterTeam, returnTo: F(SnakingData.RedStop(lane) + new Vector2(0, -3)));
@@ -414,7 +417,8 @@ namespace Simulant.Content.M10S.Presets
                 Red.MoveTo(F(SnakingData.RedStop(lane)), 25);
             }, "火紅到安全的那一道");
             AddSteam(timeline, T(303.88), () => _firstFires.Concat(_fires).ToArray());
-            timeline.At(splash + 0.2, () => MoveAll(_ => Spot(F(SnakingData.Pocket(lane)), 0.3f), (splash + 1.3, cut - 1.6), cut + 0.1, urgent: true), "擠到火紅旁");
+            timeline.At(splash + 0.2, () => MoveAll(slot => slot == CutbackBaiter ? Spot(F(SnakingData.CutbackBait(lane)), 0.2f) : Spot(F(SnakingData.UnderRed(lane)), 0.4f),
+                (splash + 1.3, cut - 1.6), cut + 0.1, urgent: true), "火補引導，其他人進火紅腳下");
             AddCutbackOn(timeline, 1, () => FireTeam, (from, farthest) =>
             {
                 Blue.FollowTopEnmity = EnmityFollowMode.Disabled;

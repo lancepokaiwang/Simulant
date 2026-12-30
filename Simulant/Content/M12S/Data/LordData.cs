@@ -209,7 +209,7 @@ namespace Simulant.Content.M12S.Data
                     default: return close ? new Vector2(108, 88.5f) : new Vector2(84, 99);
                 }
             }
-            // B、D、3、4 四人一組，A、1、2、C 是引小扇的人。
+            // B、D、3、4 四人一組，A、1、2、C 是引小扇的人。四人組站首領外側：三場紀錄都是這樣〔FF Logs〕，MMW 畫在靠場中那一側。
             var pack = direction == 2 || direction >= 5;
             if (pack)
                 switch (group)
@@ -339,6 +339,17 @@ namespace Simulant.Content.M12S.Data
             var element = TowerElement(home, stoneNorthWest);
             var single = element == LordElement.Stone || element == LordElement.Fire;
             return single == (IsSupport(slot) == lightSupport) ? home : home ^ 2;
+        }
+
+        /// <summary>兩位補師都在時，<paramref name="slot"/> 的死亡宣告由誰解。<paramref name="doomed"/> 是踩暗塔的人。</summary>
+        internal static int DispelHealer(int slot, int[] doomed)
+        {
+            if (slot == 2 || slot == 3)
+                return slot;
+            foreach (var healer in new[] { 2, 3 })
+                if (doomed.Contains(healer))
+                    return 5 - healer;
+            return doomed.Length > 0 && slot == doomed.Min() ? 2 : 3;
         }
 
         internal static Vector2 TowerWaitSpot(int slot) => Tower(TowerHome[slot]);

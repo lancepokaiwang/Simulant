@@ -137,9 +137,10 @@ namespace Simulant.Content.M11S.Presets
 
         protected void StartSection(double at)
         {
-            var background = M11SSchedule.BackgroundBefore(at);
-            if (background.Play != 0)
-                Effect(0x01, background.Play, background.Save);
+            var (state, weather) = M11SSchedule.BackgroundBefore(at);
+            if (state != 0)
+                Effect(0x01, state, state);
+            ChangeSky(weather, 0);
             SetOpeningEnmity();
             PlaceBoss(Scene.Center, Math.PI);
             FaceTank();
@@ -166,10 +167,13 @@ namespace Simulant.Content.M11S.Presets
             }
             foreach (var (at, action) in M11SSchedule.Gestures.Where(item => Mine(item.At)))
                 timeline.At(T(at), () => Gesture(Boss, action), "首領動作");
-            // 場中的暴風與隕石背景 sgvf_x6rb_b3772，狀態編號取自場地檔案；什麼時候播是〔推論〕。
-            foreach (var (at, play, save) in M11SSchedule.Backgrounds)
+            foreach (var (at, play, save, weather) in M11SSchedule.Backgrounds)
                 if (Mine(at))
-                    timeline.At(T(at), () => Effect(0x01, play, save), "場地背景");
+                    timeline.At(T(at), () =>
+                    {
+                        Effect(0x01, play, save);
+                        ChangeSky(weather);
+                    }, "場地背景");
             foreach (var at in M11SSchedule.Crown.Where(Mine))
                 AddRaidwide(timeline, "天頂的主宰", 46086, T(at) - 5, T(at));
             Build(timeline);

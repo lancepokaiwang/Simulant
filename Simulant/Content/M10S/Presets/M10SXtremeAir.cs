@@ -69,7 +69,7 @@ namespace Simulant.Content.M10S.Presets
                 var round = i;
                 AddBoardRound(timeline, Rolled.InsaneAir2, round, T(M10SSchedule.XtremeAir[round]), T(hits[round]), 6.9,
                     round == 0 ? 46566u : 46568u, round == 0 ? 46567u : 46569u, () => _redGroups[round] ?? Idle, () => _blueGroups[round] ?? Idle,
-                    round == 3 ? T(hits[3]) + 2.5 : T(hits[round + 1]), (red, slots, _) => Cleanse(red, slots, T(M10SSchedule.BailoutHit[round])), blueStays: true);
+                    round == 3 ? T(hits[3]) + 2.5 : T(hits[round + 1]), Rolled.OtherTrack[1], (red, slots, _) => Cleanse(red, slots, T(M10SSchedule.BailoutHit[round])), blueStays: true);
             }
             timeline.At(T(521.4), () =>
             {
@@ -193,11 +193,6 @@ namespace Simulant.Content.M10S.Presets
                 foreach (var slot in AliveSlots.Where(slot => slot != soaker).ToArray())
                     Move(slot, Spot(StackSpots[0], 0.4f), (T(553), T(554.5)), hits[0] + 0.1);
             }, "MT 到北側接死刑");
-            timeline.At(impact - 2, () =>
-            {
-                if (IsAlive(soaker) && IsSimulated(soaker))
-                    Scene.Party[soaker].UseKnockbackImmunity();
-            }, "MT 開防擊退");
             AddDeepImpact(timeline, 2, () => AliveSlots.ToArray());
             for (var i = 0; i < 3; i++)
             {
@@ -243,10 +238,7 @@ namespace Simulant.Content.M10S.Presets
                 {
                     // 基準場次在 600.1 秒擊倒，全隊當時還活著；依輸出扣血時照那一場留到 600.4 秒。
                     if (!Finished)
-                    {
-                        Say(32, false);
                         Kill(AliveSlots.ToArray(), "無歸浪捲");
-                    }
                 }, "狂暴");
         }
     }

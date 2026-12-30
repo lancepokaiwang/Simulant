@@ -70,7 +70,7 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(0.4, () => MoveAll(slot => Spot(LordData.TowerWaitSpot(slot), 0.3f), (Now + 1.5, switched - 1.2), switched), "塔的位置待命");
             timeline.At(switched + 0.05, () =>
             {
-                ShowTowers();
+                ShowTowers(true);
                 // 光耐性降低在這時重新給 16 秒〔FF Logs〕。
                 foreach (var slot in AliveSlots.Where(slot => Lit[slot]).ToArray())
                     Scene.Party[slot].SetStatus(LightDown, 16, 0, Boss);
@@ -79,6 +79,7 @@ namespace Simulant.Content.M12S.Presets
                     // 停到下一個指令：火塔的人動了會爆；風塔的人要讓擊退帶走，不能再走回來。
                     Element(TowerOf(slot)) == LordElement.Fire ? effect + LordSchedule.HotSeconds + 0.4 : Element(TowerOf(slot)) == LordElement.Wind ? effect : effect + 1.8, urgent: true);
             }, "踩塔站位");
+            timeline.At(T(LordSchedule.MeteorsLand), () => MoveTowers(0x80, 0x4), "隕石砸落");
             timeline.At(hit, () =>
             {
                 if (Finished)
@@ -172,12 +173,17 @@ namespace Simulant.Content.M12S.Presets
             }, "熱病");
         }
 
-        /// <summary>負責解死亡宣告的補師：踩西平台暗塔的由 H1 解，東平台由 H2 解〔自訂〕；負責的人陣亡時換另一位。</summary>
+        /// <summary>
+        /// 負責解死亡宣告的補師：補師自己有就先解自己、另一位解剩下的人；都沒有時 H1 從隊伍清單由上往下、H2 由下往上〔攻略〕MMW。
+        /// 清單順序是 MT、ST、H1、H2、D1～D4〔推論〕；只剩一位補師時全部由那一位解。
+        /// </summary>
         private IEnumerable<int> Healers(IEnumerable<int> doomed) => doomed.Select(HealerFor).Where(healer => healer >= 0).Distinct();
         private int HealerFor(int slot)
         {
-            var first = Enumerable.Range(0, 8).Where(tower => _standing[tower].Contains(slot)).DefaultIfEmpty(0).First() < 4 ? 2 : 3;
-            return IsAlive(first) ? first : IsAlive(5 - first) ? 5 - first : -1;
+            var alive = new[] { 2, 3 }.Where(IsAlive).ToArray();
+            if (alive.Length < 2)
+                return alive.Length == 0 ? -1 : alive[0];
+            return LordData.DispelHealer(slot, Standing(LordElement.Dark).ToArray());
         }
 
         private void Dispel()

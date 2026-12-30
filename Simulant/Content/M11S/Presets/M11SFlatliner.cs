@@ -112,6 +112,22 @@ namespace Simulant.Content.M11S.Presets
             var action = Define(46148, ActionArea.Circle(radius));
             // 讓每座塔從讀條到結算都使用同一個施法者。
             var towerCasters = new SimActor[4];
+            // 塔的圖案比讀條早 3 秒出現；塔上方的隕石（地圖效果 0x0A～0x0D）花 10.1 秒落下，三輪相同〔實戰影片〕。
+            timeline.At(cast - 3, () =>
+            {
+                for (var tower = 0; tower < 4; tower++)
+                    Effect(0x0E + tower, 0x2, 0x1);
+            }, "塔的圖案出現");
+            timeline.At(hit - 10.1, () =>
+            {
+                for (var tower = 0; tower < 4; tower++)
+                    Effect(0x0A + tower, 0x2, 0x1);
+            }, "塔上的隕石落下");
+            timeline.At(hit + 0.6, () =>
+            {
+                for (var tower = 0; tower < 4; tower++)
+                    Effect(0x0A + tower, 0x4, 0x4);
+            }, "塔上的隕石消失");
             timeline.At(cast, () =>
             {
                 if (Finished)
@@ -120,7 +136,6 @@ namespace Simulant.Content.M11S.Presets
                     SplitNorthSouth();
                 for (var tower = 0; tower < 4; tower++)
                 {
-                    Effect(0x0E + tower, 0x2, 0x1);
                     var center = MeteorData.Tower(TowerWest[tower], TowerNorth[tower]);
                     towerCasters[tower] = Helper(center);
                     towerCasters[tower].BeginCastUntargeted(action, new Vector3(center, 0));
@@ -144,7 +159,7 @@ namespace Simulant.Content.M11S.Presets
                     }
                     return true;
                 }, "塔的人數");
-            }, "塔出現");
+            }, "塔開始讀條");
             timeline.At(hit, () =>
             {
                 for (var tower = 0; tower < 4; tower++)
@@ -190,7 +205,8 @@ namespace Simulant.Content.M11S.Presets
             int RowIndex(int source) => (source < 2 ? 0x1A : 0x1E) + (int)Math.Round((rows[source].Y - 85) / 10);
             var rain = rainWest ? new[] { 0x16, 0x18 } : new[] { 0x17, 0x19 };
 
-            timeline.At(tether - 2.5, () =>
+            // 光圈和塔的圖案同時出現；只有雨的那兩個連成白線，連線的來源沒有〔實戰影片〕〔cactbot〕。
+            timeline.At(tether - 0.95, () =>
             {
                 for (var source = 0; source < 4; source++)
                     Effect(RowIndex(source), 0x2, 0x1);
@@ -208,7 +224,6 @@ namespace Simulant.Content.M11S.Presets
                 foreach (var slot in AliveSlots.Where(slot => _tethered[slot]).ToArray())
                 {
                     var source = _source[slot];
-                    Effect(RowIndex(source), 0x20, 0x10);
                     var actor = Scene.Magnets[source];
                     Teleport(actor, rows[source], source < 2 ? Math.PI / 2 : -Math.PI / 2);
                     // 57 太短、249 夠長；變色的距離用〔BossMod〕的 48。
@@ -247,7 +262,7 @@ namespace Simulant.Content.M11S.Presets
                 (hit - 1.3, hit - 0.85), hit + 0.1, urgent: true), "直線站位");
             timeline.At(hit, () => ResolveMajestic(rainWest, rain), $"第 {round + 1} 輪直線判定");
             AddWait(timeline, hit + 0.15, (round == 0 ? T(M11SSchedule.TowerCast[1]) : T(M11SSchedule.MassiveCast)) + 0.1);
-            timeline.At(hit + 1.5, () =>
+            timeline.At(hit + 0.9, () =>
             {
                 for (var source = 0; source < 4; source++)
                     Effect(RowIndex(source), 0x8, 0x4);
@@ -370,6 +385,11 @@ namespace Simulant.Content.M11S.Presets
             var heading = MeteorData.AvalancheHeading(eastLeft, safeNorth);
             AddAreas(timeline, "登天碎地", hit, hit - cast - 0.1, Define(id + 1, ActionArea.Rectangle(40, 40)), () => new[] { (Scene.Center, heading) },
                 (spot, _, __) => MeteorData.InAvalanche(spot, eastLeft, safeNorth));
+            timeline.At(hit - 3.7, () =>
+            {
+                if (!Finished)
+                    Boss.FaceNetwork((float)heading);
+            }, "首領轉向要打的地方"); // 三場都在 467.5 秒左右轉過去〔FF Logs〕，來不及看低的那一側時看這個
             timeline.At(T(M11SSchedule.TowerHit[2]) + 1.4, () => MoveAll(_ => Spot(MeteorData.AvalancheSafe(eastLeft, safeNorth), 0.8f), (hit - 5, hit - 1.5), hit + 0.2), "跑到安全角");
             timeline.At(hit + 0.6, () =>
             {

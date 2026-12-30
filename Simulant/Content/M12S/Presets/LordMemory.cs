@@ -97,7 +97,8 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(LordSchedule.CutFans) + 0.3, () => MoveAll(slot => Spot(LordData.Platform(!LordData.WestGroup(slot)) + new Vector2(0, slot < 4 ? -2 : 2), 0.8f),
                 (Now + 2, T(LordSchedule.PlatformsFirst) - 1.5), T(LordSchedule.MeteorsAppear)), "站到自己的平台");
             timeline.At(T(LordSchedule.PlatformsFirst), () => SetPlatforms(true), "場地變成兩個平台");
-            timeline.At(T(LordSchedule.MeteorsAppear), ShowTowers, "八顆隕石出現");
+            timeline.At(T(LordSchedule.MeteorsAppear), () => ShowTowers(false), "八顆隕石出現");
+            timeline.At(T(LordSchedule.MeteorsLower), () => MoveTowers(0x10, 0x40), "隕石降到低處");
             timeline.At(T(LordSchedule.ArcanumCast), () => BossCast(46377), "境中奇奧讀條");
             timeline.At(T(LordSchedule.MeteorsAppear) + 1, () => MoveAll(slot => Spot(LordData.TowerWaitSpot(slot), 0.3f),
                 (Now + 1.5, T(LordSchedule.Arcanum) - 1),

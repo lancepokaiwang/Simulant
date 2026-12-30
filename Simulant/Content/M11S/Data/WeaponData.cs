@@ -89,10 +89,11 @@ namespace Simulant.Content.M11S.Data
         internal static Vector2 Cometite(int slot, int round) => slot == 2 ? Corner[0][round] : slot == 3 ? Corner[1][round] : slot == 6 ? Corner[2][round] : slot == 7 ? Corner[3][round] : Middle[round];
 
         internal static readonly Vector2 CometStack = new Vector2(100, 103);
+        /// <summary>坦克北排、近戰南排排成方形〔攻略〕MMW；整組往西挪 1.6 公尺，避開還沒爆炸的第三圈〔自訂〕。</summary>
         internal static readonly Vector2[] CometSpread =
         {
-            new Vector2(100, 92.5f), new Vector2(100, 100), new Vector2(82, 111.4f), new Vector2(119, 109.9f),
-            new Vector2(93, 104), new Vector2(101.5f, 107.3f), new Vector2(82, 88.5f), new Vector2(118, 88.5f)
+            new Vector2(94.4f, 96), new Vector2(102.4f, 96), new Vector2(82, 111.4f), new Vector2(119, 109.9f),
+            new Vector2(94.4f, 104), new Vector2(102.4f, 104), new Vector2(82, 88.5f), new Vector2(118, 88.5f)
         };
 
         /// <summary>第二次：全隊一起順時針走三圈。從離最後一把武器最近的斜角開始，三個點兩兩距離都超過 6。</summary>
@@ -158,7 +159,7 @@ namespace Simulant.Content.M11S.Data
             float along = Math.Abs(Vector2.Dot(offset, forward)), across = Math.Abs(offset.X * forward.Y - offset.Y * forward.X);
             return across <= along + margin * 1.42f;
         }
-        /// <summary>第一輪在斜鄰格等，判定後鑽進第一輪的交點〔攻略〕MMW 初見跑法。傳回等待點、第二輪的位置與交點。</summary>
+        /// <summary>第一輪在斜鄰格等，判定後鑽進第一輪的交點〔攻略〕MMW 初見跑法；攻略是首領那一招打完直接進格，這裡先停在第二輪也安全的地方，練習者的判定位置比畫面晚時才不會被第二輪打到〔自訂〕。傳回等待點、第二輪的位置與交點。</summary>
         internal static Vector2[] Orbital(int[] rows, int[] columns, double facing)
         {
             var cell = new Vector2(Line(columns[0]), Line(rows[0]));

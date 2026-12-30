@@ -144,6 +144,9 @@ namespace Simulant.Content.M9S.Presets
             MarkArenaChanged();
             Top._shape = shape;
             Scene.EntityManager.HazardsChanged();
+            // 電鋸那一段會場變暗：變窄時換成天氣 105，恢復方形時換回 2〔遊戲資料〕〔實戰影片〕。
+            if (shape == M9SArenaShape.Narrow || shape == M9SArenaShape.Square)
+                ChangeSky(shape == M9SArenaShape.Narrow ? (byte)105 : (byte)2);
             switch (shape)
             {
                 case M9SArenaShape.Narrow:

@@ -36,7 +36,9 @@ namespace Simulant.Content.HeavyweightShared
         private protected override bool ClockFollowsSubTimeline => false;
 
         public sealed override int Level => 100;
-        public override PhaseData Phase => PhaseData.TerritoryDefaults;
+        // 四層的開場都是天氣 2〔實戰影片〕〔遊戲資料：環境檔〕；自動讀取會拿到 105，那是中途才換的。
+        private static readonly PhaseData OpeningPhase = PhaseData.TerritoryWithWeather(2);
+        public override PhaseData Phase => OpeningPhase;
         public override string Author => "Lance Wang";
 
         /// <summary>技能「傷害降低」，30 秒〔FF Logs〕。</summary>
@@ -205,6 +207,15 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>場地效果改變過後，停止時要重新載入區域才會恢復原狀。</summary>
         internal override bool ReloadZoneAfterStop => Root._arenaChanged;
         protected void MarkArenaChanged() => Root._arenaChanged = true;
+
+        /// <summary>換天氣（天空與光線）。記在最上層，停止時才會還原。</summary>
+        protected void ChangeSky(byte weather, float transition = 1)
+        {
+            if (Finished)
+                return;
+            _host.LogVerbose($"天氣 {weather}，流程 {Now:F3} 秒。");
+            Root.SetWeather(weather, transition);
+        }
 
         private void CheckArena()
         {

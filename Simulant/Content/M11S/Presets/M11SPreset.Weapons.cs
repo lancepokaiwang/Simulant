@@ -24,7 +24,17 @@ namespace Simulant.Content.M11S.Presets
         {
             timeline.At(T(M11SSchedule.TrophyWeapons[index]), () => BossCast(46102), "歷戰之兵武讀條");
             timeline.At(T(M11SSchedule.AssaultCast[index]), () => BossCast(46103), "鑄兵突襲讀條");
+            AddWeaponHint(timeline, index, T(M11SSchedule.AssaultCast[index]) + 1);
         }
+
+        /// <summary>讀條約 1 秒後首領轉向第一把武器，隊伍靠這個認順序〔FF Logs〕三場相符。</summary>
+        protected void AddWeaponHint(SimTimeline timeline, int set, double at) => timeline.At(at, () =>
+        {
+            if (Finished)
+                return;
+            Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            Boss.FaceNetwork((float)WeaponData.Heading(Scene.Center, Rolled.Positions[set][0]));
+        }, "首領面向第一把武器");
 
         /// <summary>只有演出的首領讀條。</summary>
         protected void AddRaidless(SimTimeline timeline, string name, uint action, double at) => timeline.At(at, () => BossCast(action), name + "讀條");

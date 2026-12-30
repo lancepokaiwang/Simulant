@@ -70,10 +70,14 @@ namespace Simulant.Content.M12S.Data
         internal const double SlaughterRaid = 5.5, SlaughterHands = 7.1, SlaughterMark = 9.1, SlaughterSpread = 14.2, SlaughterFlesh = 14.6, FirstHand = 20.6, SecondHand = 25.2;
         internal const double Enrage = 429.0, EnrageHit = 439.0, Killed = 437.0;
 
-        /// <summary>臺詞全部是解說員說的。順序取自〔遊戲資料〕，什麼時候說是依內容〔推論〕。</summary>
+        /// <summary>
+        /// 臺詞全部是解說員說的。內容取自〔遊戲資料〕，時間是拿遊戲內的語音檔和〔實戰影片〕的聲音比對出來的。
+        /// 第 3、5、15 句在影片裡沒有出現，所以不播；第 16 句在門神倒下時說。
+        /// </summary>
         internal static readonly (double At, uint Row)[] Dialogue =
         {
-            (0.5, 0), (27, 1), (73, 15), (78.5, 2), (92, 3), (133.5, 4), (212, 6), (217.4, 7), (232.6, 14), (274, 8), (303, 10), (339, 11), (368, 12), (397, 13)
+            (0.7, 0), (65.4, 1), (72.8, 8), (82.8, 2), (143.0, 4), (213.4, 6), (220.2, 7), (268.8, 14), (300.3, 9), (353.5, 12),
+            (382.5, 10), (411.5, 11), (430.2, 13)
         };
     }
 }

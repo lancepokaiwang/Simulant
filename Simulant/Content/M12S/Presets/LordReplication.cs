@@ -26,14 +26,14 @@ namespace Simulant.Content.M12S.Presets
             "・接著迴旋蛇踢，看首領朝哪邊，躲到背後。\n" +
             "・第二次八個分身：第一次吃到暗的四人去火那邊兩兩分攤，其他四人各自吃一個暗。扇形方向和第一次相同，遠程走扇形沒打到的軸。\n" +
             "・身上有火或暗的耐性降低時又吃到同一種會陣亡。\n" +
-            "・雙重飛踢：第一刀坦克兩人分攤，其他人在背後；首領轉向後第二刀打半場，接著仇恨前兩名各吃一個大圈。\n\n" + SourceNote;
+            "・雙重飛踢：第一刀由被點名的坦克單獨開無敵（選項可改成雙坦分攤），其他人在背後；首領轉向後第二刀打半場，接著仇恨前兩名各吃一個大圈。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(), SobatOption() };
 
         private const ushort Fire = 2937, Dark = 3323;
         // 分身的編號：第一次是 0 火、1 暗、2 與 3 扇；分裂後依 SecondClones 的順序對應。
         private static readonly int[] Split = { 0, 4, 1, 5, 2, 3, 6, 7 };
 
-        private double Vertical => Rolled.ScourgeVertical ? 0 : Math.PI / 2;
+        private double Vertical => Rolled.ScourgeVertical ? 0 : -Math.PI / 2; // 南北扇的分身面南、東西扇的面西〔cactbot〕
 
         protected override void Build(SimTimeline timeline)
         {

@@ -31,7 +31,10 @@ namespace Simulant.Content.M10S.Presets
         private int[] _caged = Array.Empty<int>();
         private int _redTarget = -1, _blueTarget = -1, _blasts;
         private Vector2 _redFrom, _blueFrom;
-        private bool _broken;
+        private bool _broken, _burst;
+        // 水牢的水球（場地檔案 jai，索引 0x17）：出現、被火線打中、打破、浪崩、淡出〔遊戲資料〕；播放時機依動畫名稱與長度〔推論〕。
+        private const byte Bubble = 0x17;
+        private const uint BubbleShow = 0x00020001, BubbleHit = 0x00080001, BubbleBurst = 0x00100004, BubbleOver = 0x00200004, BubbleFade = 0x00400004;
 
         protected override void PrepareExercise()
         {
@@ -40,7 +43,7 @@ namespace Simulant.Content.M10S.Presets
             _caged = Array.Empty<int>();
             _redTarget = _blueTarget = -1;
             _blasts = 0;
-            _broken = false;
+            _broken = _burst = false;
         }
 
         private Vector2 F(Vector2 position) => GraveData.Flip(position, _south);
@@ -80,6 +83,7 @@ namespace Simulant.Content.M10S.Presets
                 }
                 if (DamageActive)
                     AbandonFight(Scene.Grave);
+                PlayMapEffect(Bubble, BubbleOver);
                 Raidwide(46572);
                 Report(MechanicError.Rule("浪崩", Array.Empty<int>(), $"水牢沒有打破（火線穿過 {_blasts} 次" + (DamageActive ? "，其餘要靠隊伍打掉）" : "）")));
                 Kill(AliveSlots.ToArray(), "浪崩");
@@ -108,6 +112,9 @@ namespace Simulant.Content.M10S.Presets
 
         private void FadeGrave()
         {
+            if (!_burst)
+                PlayMapEffect(Bubble, BubbleFade);
+            _burst = true;
             Scene.Grave.SetTargetable(false);
             Scene.Grave.SetEnemyListVisibility(false);
             Scene.Grave.Conceal();
@@ -138,6 +145,7 @@ namespace Simulant.Content.M10S.Presets
                 var inside = AliveSlots.Where(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, Scene.Center) <= GraveData.TowerRadius).ToArray();
                 tower.ExecuteUntargeted(action, hits: inside.Select(slot => Scene.Party[slot]).ToArray());
                 PlayMapEffect(0x01, 0x00800040);
+                PlayMapEffect(Bubble, BubbleShow);
                 SetRound(true);
                 if (inside.Length < 2)
                 {
@@ -209,12 +217,17 @@ namespace Simulant.Content.M10S.Presets
                 mixed = Charge(true, _redTarget, ref _redFrom);
                 if (Charge(false, _blueTarget, ref _blueFrom))
                 {
-                    // 水線擦到水牢，水牢得到減傷〔攻略〕；沒有依輸出扣血時這一輪的火線不算〔推論〕。
+                    // 水線擦到水牢，水牢得到減傷〔攻略〕；減多少沒有資料，當作這一輪的火線無效〔推論〕。
                     Report(MechanicError.Rule("極限浪波", new[] { _blueTarget }, "水線碰到水牢").WithAttribution(new[] { _blueTarget }));
                     mixed = false;
                 }
                 else if (!mixed && _redTarget >= 0)
                     Report(MechanicError.Rule("極限浪波", new[] { _redTarget }, "火線沒有穿過水牢").WithAttribution(new[] { _redTarget }));
+                if (!mixed || _burst)
+                    return;
+                // 動畫的爆開比衝刺晚約 2 秒，和混合爆破同時，所以衝刺時就要決定會不會破。
+                _burst = DamageActive ? Scene.Grave.Entity.Hp <= M10SCombat.Grave.MaxHp * M10SCombat.BlastFraction : _blasts >= 5;
+                PlayMapEffect(Bubble, _burst ? BubbleBurst : BubbleHit);
             }, $"極限浪波第 {round + 1} 次衝刺");
             timeline.At(blast - 0.98, () =>
             {

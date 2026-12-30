@@ -44,6 +44,9 @@ namespace Simulant.Content.M12S.Presets
 
         protected override void Build(SimTimeline timeline)
         {
+            // 坦補偏左、輸出偏右，三輪讀條前都這樣站〔攻略〕MMW。
+            var opening = T(DoorSchedule.Slaughter[0]);
+            timeline.At(opening - 3.5, () => MoveAll(Ready, (opening - 2, opening - 0.5), opening + 1), "喋血前站位");
             for (var round = 0; round < 3; round++)
                 AddRound(timeline, round);
             timeline.At(T(DoorSchedule.Enrage), () => BossCast(46392), "狂暴讀條");
@@ -100,9 +103,11 @@ namespace Simulant.Content.M12S.Presets
             AddHand(timeline, name + "第一隻手", first, knock, westFirst);
             timeline.At(first + (knock ? 1.15 : 0.15), () => MoveAll(slot => Hand(knock, !westFirst, slot), (first + 1.8, second - 0.8), second + 0.05, urgent: true), name + "第二隻手站位");
             AddHand(timeline, name + "第二隻手", second, knock, !westFirst);
-            timeline.At(second + (knock ? 1.2 : 0.3), () => MoveAll(slot => Spot(new Vector2(slot < 4 ? 97 : 103, 93 + slot % 4 * 2), 0.6f), (second + 2, second + 4),
+            timeline.At(second + (knock ? 1.2 : 0.3), () => MoveAll(Ready, (second + 2, second + 4),
                 round < 2 ? start + DoorSchedule.Slaughter[1] - DoorSchedule.Slaughter[0] + 1 : T(DoorSchedule.Enrage)), name + "回場中");
         }
+
+        private static SimPosition Ready(int slot) => Spot(new Vector2(slot < 4 ? 97 : 103, 93 + slot % 4 * 2), 0.6f);
 
         private static SimPosition Hand(bool knock, bool west, int slot)
             => knock ? Spot(DoorData.ClawStand(west), 0.12f) : Spot(DoorData.BreathStand(west) + new Vector2(0, (slot % 4 - 1.5f) * 1.2f), 0.2f);

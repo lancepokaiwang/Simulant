@@ -3,6 +3,7 @@ using Simulant.Game.FFCS.Client.Game.Character;
 using Simulant.Game.FFCS.Client.Game.Network;
 using Simulant.Game.FFCS.Client.Game.Object;
 using Simulant.Game.FFCS.Client.Network;
+using Simulant.Game.FFCS.Client.System.Framework;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -93,6 +94,8 @@ namespace Simulant.Game
                     property.SetValue(null, address);
                     Functions[address] = type.Name + "." + property.Name;
                 }
+            // 遊戲時間是現實時間的 144／7 倍，外掛會檢查這個關係。
+            Framework.Instance.EorzeaTime.Set(DateTimeOffset.UtcNow.ToUnixTimeSeconds() * 144 / 7);
         }
 
         private static IntPtr Slot(int slot) => GameObjectManager.InstancePtr + 0x20 + slot * 8;

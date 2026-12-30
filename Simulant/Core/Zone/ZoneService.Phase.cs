@@ -58,9 +58,10 @@ namespace Simulant.Core.Zone
                 placeBeforeReady = greenScreen == null && (phaseSpawn.HasValue || recommended?.Circle != null);
             }
 
-            var useDefaults = phaseData == PhaseData.TerritoryDefaults && greenScreen == null;
+            // 繁中服分支：副本可以只指定天氣，其餘照區域資料。
+            var useDefaults = phaseData.ReadsTerritory && greenScreen == null;
             var defaults = useDefaults ? TerritoryEnvironmentData.ReadDefaults(GameDataService.Instance, territoryId) : default;
-            var weather = useDefaults ? defaults.Weather : phaseData.Weather;
+            var weather = useDefaults && phaseData.Weather == 0 ? defaults.Weather : phaseData.Weather;
             var bgm = useDefaults ? defaults.Bgm : phaseData.BGM;
             var mapEffectFlags = phaseData.MapEffectFlags;
             var clock = Stopwatch.StartNew();

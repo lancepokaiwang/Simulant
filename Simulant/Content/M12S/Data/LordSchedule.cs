@@ -63,12 +63,14 @@ namespace Simulant.Content.M12S.Data
         // ── 四運前半 ──
         internal const double DreamStaging = 273.5, DreamDoubles = 277.8, DreamDoublesGap = 2.0, DreamDoublesLock = 281.9, DreamDoublesEnd = 285.0, CuttersCast = 294.8, CuttersAppear = 301.0,
             CuttersPose = 306.3, CuttersPoseEnd = 311.2, EightCast = 313.4, EightAppear = 319.6, EightGap = 1.0, EightLines = 327.8, EightLock = 335.8,
-            CutKick = 340.3, CutFans = 340.5, MeteorCast = 339.4, MeteorHit = 344.4, DownfallCast = 347.6, MeteorsAppear = 351.0, ArcanumCast = 353.7, Arcanum = 358.0;
-        /// <summary>心象投影的起讀時間，4 秒讀完、再 1.2 秒切換場地。</summary>
+            CutKick = 340.3, CutFans = 340.5, MeteorCast = 339.4, MeteorHit = 344.4, DownfallCast = 347.6, MeteorsAppear = 351.9, ArcanumCast = 353.7, Arcanum = 358.0;
+        /// <summary>心象投影的起讀時間，4 秒讀完、再約 1.25 秒切換場地；存刀預兆和它同時起讀，拿來和〔實戰影片〕對時，三次都是 5.2～5.4 秒。</summary>
         internal static readonly double[] Vision = { 287.6, 306.3, 331.9, 360.8, 391.3, 427.3, 442.6, 450.1 };
         internal const double VisionCast = 4, VisionSwitch = 5.25;
         /// <summary>兩個平台出現的時間〔BossMod〕換算。</summary>
         internal const double PlatformsFirst = 348.5;
+        /// <summary>隕石出現（MeteorsAppear）、開始降到低處、最後開始砸下來的時間〔實戰影片〕；砸落的動畫 2.5 秒，約 1.9 秒時落地。</summary>
+        internal const double MeteorsLower = 357.7, MeteorsLand = TowerHit - 1.9;
         internal static bool TowersVisible(double at)
             => (at >= MeteorsAppear && at < Vision[3] + VisionSwitch)
                 || (at >= Vision[4] + VisionSwitch + 0.05 && at < TowerHit);
@@ -90,11 +92,14 @@ namespace Simulant.Content.M12S.Data
         // ── 終盤 ──
         internal const double FinaleCast = 497.1, HellFour = 510.5, HellEight = 526.8, Enrage = 544.6, EnrageHit = 554.6, Killed = 552.0, HellDelay = 4.96;
 
-        /// <summary>臺詞全部是解說員說的。順序取自〔遊戲資料〕，什麼時候說是依內容〔推論〕。</summary>
+        /// <summary>
+        /// 臺詞全部是解說員說的。內容取自〔遊戲資料〕，時間是拿遊戲內的語音檔和〔實戰影片〕的聲音比對出來的。
+        /// 第 23、34 句在影片裡沒有出現，所以不播。
+        /// </summary>
         internal static readonly (double At, uint Row)[] Dialogue =
         {
-            (0.5, 21), (29, 22), (55, 23), (92, 25), (110, 23), (150, 26), (187, 28), (195.5, 24), (216, 29), (272, 30), (293, 31), (314, 35), (349, 27), (368, 32),
-            (397.5, 36), (417, 37), (436, 33), (498, 34)
+            (0.5, 21), (49.8, 22), (95.3, 24), (105.0, 25), (166.3, 26), (187.8, 28), (196.4, 29), (275.3, 30), (295.6, 31), (350.7, 27),
+            (368.6, 36), (421.7, 35), (442.7, 37), (518.6, 32), (534.8, 33)
         };
     }
 }

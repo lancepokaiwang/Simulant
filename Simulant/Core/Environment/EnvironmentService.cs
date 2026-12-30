@@ -33,6 +33,35 @@ namespace Simulant.Core.Environment
             envManager.TransitionTime.Set(transitionTime);
         }
 
+        private const long DaySeconds = 86400;
+
+        /// <summary>
+        /// 繁中服分支：把畫面的時刻固定在一天中的 <paramref name="secondOfDay"/> 秒，傳入 null 時恢復成跟著時間走。
+        /// 有些天氣在不同時刻的光線不同。寫入前先確認讀到的是時鐘；對不上（改版後偏移不同）就不寫，只記警告。
+        /// </summary>
+        internal bool FreezeTime(long? secondOfDay)
+        {
+            var framework = Framework.Instance;
+            framework.Ptr.ThrowIfZero(nameof(FreezeTime), 0, "固定時刻");
+            var now = framework.EorzeaTime.Get();
+            var flag = framework.IsEorzeaTimeOverridden.Get();
+            // 艾歐澤亞時間是現實時間（Unix 秒）的 144/7 倍；相差一天以上就代表讀到的不是時鐘。
+            var expected = DateTimeOffset.UtcNow.ToUnixTimeSeconds() * 144 / 7;
+            if (flag > 1 || flag == 0 && Math.Abs(now - expected) > DaySeconds)
+            {
+                _host.LogWarning($"讀到的遊戲時刻不合理（{now}，旗標 {flag}），不固定時刻。");
+                return false;
+            }
+            if (secondOfDay.HasValue)
+            {
+                framework.EorzeaTimeOverride.Set(now - now % DaySeconds + secondOfDay.Value);
+                framework.IsEorzeaTimeOverridden.Set(1);
+            }
+            else
+                framework.IsEorzeaTimeOverridden.Set(0);
+            return true;
+        }
+
         /// <summary>读取已加载的区域及其当前生效的天气和场地效果列表。</summary>
         internal bool TryReadCurrent(out LiveEnvironment current)
         {

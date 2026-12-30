@@ -471,7 +471,7 @@ namespace Simulant.Tests
         [Theory]
         [InlineData(340, false, false)]
         [InlineData(348.5, true, false)]
-        [InlineData(351, true, true)]
+        [InlineData(352, true, true)]
         [InlineData(366.05, false, false)]
         [InlineData(390, false, false)]
         [InlineData(396.55, true, false)]

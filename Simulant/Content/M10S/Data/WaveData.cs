@@ -5,7 +5,7 @@ namespace Simulant.Content.M10S.Data
 {
     /// <summary>
     /// 繁中服分支：乘浪、浪花飛濺／浪濤翻湧、旋水與深海衝擊的站位。
-    /// 打法照〔攻略〕MMW：把浪當北，避開深藍那一道，MT 組偏左、ST 組偏右；確切座標參考〔FF Logs〕隊員的位置排的〔自訂〕。
+    /// 打法照〔攻略〕MMW：把浪當北，避開深藍那一道，MT 組偏左、ST 組偏右，分散時每組排成一直列；確切座標參考〔FF Logs〕隊員的位置排的〔自訂〕。
     /// </summary>
     internal static class WaveData
     {
@@ -37,13 +37,7 @@ namespace Simulant.Content.M10S.Data
         internal static Vector2 Source(WaveDirection wave) => Center - Push(wave) * 20;
 
         /// <summary>面向浪來的方向，由左到右的各欄（離中線多遠）。</summary>
-        private static float[] Columns(int lane, bool spread)
-        {
-            if (lane == 0)
-                return spread ? new[] { -17.6f, -10.4f, 10.4f, 17.6f } : new[] { -13.5f, 13.5f };
-            var side = -Math.Sign(lane);
-            return spread ? new[] { -3.5f * side, 3.7f * side, 10.9f * side, 18.1f * side } : new[] { 0f, 13.5f * side };
-        }
+        private static float[] Columns(int lane) => lane == 0 ? new[] { -13.5f, 13.5f } : new[] { 0f, -13.5f * Math.Sign(lane) };
 
         /// <summary>擊退前的站位；被推 10 公尺後剛好是分散或分攤的位置。</summary>
         internal static Vector2 Stand(int slot, WaveDirection wave, int lane, bool spread)
@@ -52,17 +46,16 @@ namespace Simulant.Content.M10S.Data
             var across = Across(wave);
             // 面向浪（-push）時的右手邊。
             var right = new Vector2(push.Y, -push.X);
-            var columns = Columns(lane, spread);
+            var columns = Columns(lane);
             Array.Sort(columns);
             if (Vector2.Dot(right, across) < 0)
                 Array.Reverse(columns);
             var group = slot % 2; // MT 組偏左
             if (!spread)
                 return Center + across * columns[group] - push * 9;
-            // 坦克與補師靠浪，近戰與遠程在後；MT 組左邊兩欄，ST 組右邊兩欄。
-            var column = slot < 2 || slot == 4 || slot == 5 ? (group == 0 ? 1 : 2) : group == 0 ? 0 : 3;
-            var row = slot < 4 ? -13 : -5;
-            return Center + across * columns[column] + push * row;
+            // 每組一直列，由浪往內是遠程、坦克、近戰、補師，間隔 6.3 公尺（浪花半徑 5）〔攻略〕。
+            var order = new[] { 1, 3, 2, 0 }[slot / 2];
+            return Center + across * columns[group] + push * (-18.9f + 6.3f * order);
         }
 
         // ── 旋水 ──

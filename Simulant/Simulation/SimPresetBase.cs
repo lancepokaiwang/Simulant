@@ -110,6 +110,8 @@ namespace Simulant.Simulation
             internal double Origin;
             internal bool WeatherChanged;
             internal bool BgmChanged;
+            // 繁中服分支：本輪固定過畫面的時刻。
+            internal bool TimeFrozen;
             internal bool IsComplete;
             // 以下由繁中服分支新增。完整階段的子預設和父預設共用同一份 RunState，這些也要一起共用。
             internal Action FinishTimeline;
@@ -434,6 +436,9 @@ namespace Simulant.Simulation
                 TryStop(() => _host.EnvironmentService.SetWeather(Phase.Weather, 0));
             if (_state.BgmChanged && IsCurrentWorld)
                 TryStop(() => _host.EnvironmentService.SetBgm(Phase.BGM));
+            // 時刻是整個客戶端共用的，換了區域也要還原。
+            if (_state.TimeFrozen)
+                TryStop(() => _host.EnvironmentService.FreezeTime(null));
         }
 
         // 个别恢复步骤失败时，仍需继续恢复其余项目。
@@ -487,6 +492,13 @@ namespace Simulant.Simulation
         {
             _state.WeatherChanged = weather != Phase.Weather;
             _host.EnvironmentService.SetWeather(weather, transition);
+        }
+
+        /// <summary>繁中服分支：固定畫面的時刻（一天中的第幾秒），停止時還原。</summary>
+        protected void FreezeTime(long secondOfDay)
+        {
+            if (_host.EnvironmentService.FreezeTime(secondOfDay))
+                _state.TimeFrozen = true;
         }
 
         protected void SetBgm(ushort bgm)

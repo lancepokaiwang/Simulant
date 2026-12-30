@@ -12,36 +12,76 @@ namespace Simulant.Tests
         public void BrothersHaveDialogueAfterTheFirstThreeMinutes()
         {
             var lines = M10SSchedule.Dialogue;
-            Assert.Equal(Enumerable.Range(0, 32), lines.Select(line => (int)line.Row));
+            // 每一句都有；3、9、22 說兩次，28 說三次〔實戰影片〕。
+            Assert.Equal(Enumerable.Range(0, 33), lines.Select(line => (int)line.Row).Distinct().OrderBy(row => row));
+            Assert.Equal(new[] { 3, 9, 22, 28, 28 }, lines.GroupBy(line => (int)line.Row).SelectMany(group => Enumerable.Repeat(group.Key, group.Count() - 1)).OrderBy(row => row));
+            Assert.Equal(lines.OrderBy(line => line.At).Select(line => line.At), lines.Select(line => line.At));
             Assert.All(lines, line => Assert.InRange(line.At, 0, M10SSchedule.BattleEnd));
             Assert.True(lines.Last().At > M10SSchedule.SectionStarts.Last());
             Assert.Equal(new uint[] { 0, 2, 4, 5, 8, 10, 13, 18, 21, 23 },
-                lines.Where(line => line.Commentator).Select(line => line.Row));
+                lines.Where(line => line.Commentator).Select(line => line.Row).OrderBy(row => row));
+        }
+
+        [Theory]
+        [InlineData(0, 105, 1)]
+        [InlineData(86, 105, 1)]
+        [InlineData(148, 106, 0x10)]
+        [InlineData(177, 108, 0x100)]
+        [InlineData(531, 108, 0x100)]
+        public void Brothers_arena_matches_the_section_start(double at, int weather, int save)
+        {
+            var stage = M10SSchedule.StageAt(at);
+            Assert.Equal((weather, save), (stage.Weather, stage.Save));
+        }
+
+        [Fact]
+        public void Board_tracks_use_every_slot_once()
+        {
+            var slots = from red in new[] { true, false } from centered in new[] { true, false } from other in new[] { true, false }
+                select (int)InsaneAirData.TrackIndex(red, centered, other);
+            Assert.Equal(Enumerable.Range(0x06, 8), slots.OrderBy(slot => slot));
         }
 
         [Fact]
         public void TyrantHasBothOpeningAnnouncementsAndAllBattleLines()
         {
-            Assert.Equal(Enumerable.Range(0, 30), M11SSchedule.Dialogue.Select(line => (int)line.Row).OrderBy(row => row));
+            // 第 28 句在實戰影片裡沒有出現，第 16 句說兩次。
+            Assert.Equal(Enumerable.Range(0, 30).Except(new[] { 28 }), M11SSchedule.Dialogue.Select(line => (int)line.Row).Distinct().OrderBy(row => row));
+            Assert.Equal(2, M11SSchedule.Dialogue.Count(line => line.Row == 16));
             Assert.True(M11SSchedule.Dialogue.Single(line => line.Row == 1).Commentator);
         }
 
         [Theory]
-        [InlineData(174, 0)]
-        [InlineData(180.4, 0)]
-        [InlineData(200, 2)]
-        [InlineData(286, 8)]
-        [InlineData(357, 32)]
-        public void BackgroundBeforeSectionExcludesEventsAtStart(double at, int play)
+        [InlineData(174, 0, 2)]
+        [InlineData(180.4, 0, 2)]
+        [InlineData(200, 0x1, 105)]
+        [InlineData(248, 0x10, 106)]
+        [InlineData(357, 0x10, 106)]
+        public void BackgroundBeforeSectionExcludesEventsAtStart(double at, int state, int weather)
         {
-            Assert.Equal(play, (int)M11SSchedule.BackgroundBefore(at).Play);
+            Assert.Equal(state, (int)M11SSchedule.BackgroundBefore(at).State);
+            Assert.Equal(weather, (int)M11SSchedule.BackgroundBefore(at).Weather);
         }
 
         [Fact]
-        public void DoorVenomLineIsInLateSection()
+        public void Lindwurm_lines_follow_the_recorded_fight()
         {
-            var line = DoorSchedule.Dialogue.Single(item => item.Row == 14);
-            Assert.InRange(line.At, DoorSchedule.VenomousScourge, DoorSchedule.FinalCast);
+            // 影片裡沒有出現的句子不播；門神第 16 句在倒下時說。
+            Assert.Equal(new[] { 0, 1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14 }, DoorSchedule.Dialogue.Select(line => (int)line.Row).OrderBy(row => row));
+            Assert.Equal(new[] { 21, 22, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37 }, LordSchedule.Dialogue.Select(line => (int)line.Row).OrderBy(row => row));
+            Assert.All(DoorSchedule.Dialogue, line => Assert.InRange(line.At, 0, DoorSchedule.Killed));
+            Assert.All(LordSchedule.Dialogue, line => Assert.InRange(line.At, 0, LordSchedule.Killed));
+        }
+
+        [Theory]
+        [InlineData(new[] { 0, 6 }, 0, 2)]
+        [InlineData(new[] { 0, 6 }, 6, 3)]
+        [InlineData(new[] { 2, 5 }, 2, 2)]
+        [InlineData(new[] { 2, 5 }, 5, 3)]
+        [InlineData(new[] { 3, 5 }, 5, 2)]
+        public void Doom_is_dispelled_by_list_order(int[] doomed, int slot, int healer)
+        {
+            Assert.Equal(healer, LordData.DispelHealer(slot, doomed));
         }
     }
 }

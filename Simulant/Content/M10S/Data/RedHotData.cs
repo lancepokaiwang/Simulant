@@ -6,7 +6,7 @@ namespace Simulant.Content.M10S.Data
     /// <summary>
     /// 繁中服分支：空中旋火、火浪回切、旋繞巨火的站位。座標以「火紅跳到北邊」為準，用 FlameFloaterData.Rotate 轉到實際的方向。
     /// 打法照〔攻略〕MMW：MT 往左拉，全員散開放火圈，擠在火區旁的角落，讓唯一沒有火的 30 度通道朝向對角，再沿通道分攤三次。
-    /// 攻略這一段沒有俯視圖，確切座標是參考一場〔FF Logs〕的散開方式排的〔自訂〕。
+    /// 北排由西向東是 D1、D2、ST、H2、D4，D1 往下是 MT、H1、D3〔攻略〕MMW；確切座標參考一場〔FF Logs〕的散開方式排的〔自訂〕。
     /// </summary>
     internal static class RedHotData
     {
@@ -18,19 +18,19 @@ namespace Simulant.Content.M10S.Data
         /// <summary>散開放火圈的位置，索引是隊伍位置。</summary>
         internal static readonly Vector2[] Inferno =
         {
-            new Vector2(81.5f, 110.6f), new Vector2(81, 104.3f), new Vector2(97.5f, 95), new Vector2(103.5f, 94),
-            new Vector2(85.5f, 98.3f), new Vector2(88, 112.8f), new Vector2(91.5f, 96.5f), new Vector2(109.5f, 93)
+            new Vector2(81, 104.3f), new Vector2(97.5f, 95), new Vector2(81.5f, 110.6f), new Vector2(103.5f, 94),
+            new Vector2(85.5f, 98.3f), new Vector2(91.5f, 96.5f), new Vector2(88, 112.8f), new Vector2(109.5f, 93)
         };
 
         /// <summary>放完火圈先走到這裡，不穿過別人的火圈。</summary>
         internal static readonly Vector2[] Exit =
         {
-            new Vector2(89.4f, 105.2f), new Vector2(87.2f, 104.4f), new Vector2(97.5f, 102), new Vector2(103, 101.5f),
-            new Vector2(88.4f, 103.5f), new Vector2(94, 109.5f), new Vector2(92.5f, 102.5f), new Vector2(108.5f, 101.5f)
+            new Vector2(87.2f, 104.4f), new Vector2(97.5f, 102), new Vector2(89.4f, 105.2f), new Vector2(103, 101.5f),
+            new Vector2(88.4f, 103.5f), new Vector2(92.5f, 102.5f), new Vector2(94, 109.5f), new Vector2(108.5f, 101.5f)
         };
 
         /// <summary>MT 站到這裡，把火紅拉到 BossGoal。</summary>
-        internal static readonly Vector2 PullSpot = new Vector2(99.4f, 107);
+        internal static readonly Vector2 PullSpot = new Vector2(98, 110.1f);
         internal static readonly Vector2 BossGoal = new Vector2(93, 106);
         /// <summary>擠在一起的位置：在火紅的另一側，通道朝場地遠端的對角方向。
         /// 通道只往下偏約 12 度而不是正對角落：首領或最遠的人偏一點時，第三次分攤後仍有地方可以離開火圈〔自訂〕。</summary>

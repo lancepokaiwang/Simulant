@@ -20,18 +20,22 @@ namespace Simulant.Content.M11S.Data
         internal static double EndOf(M11SSection section)
             => (int)section + 1 < SectionStarts.Length ? SectionStarts[(int)section + 1] : BattleEnd;
 
-        // 場地檔案 sgvf_x6rb_b3772 的三個狀態，切換時機為推論。中途進入和整場共用。
-        internal static readonly (double At, ushort Play, ushort Save)[] Backgrounds =
+        /// <summary>
+        /// 地圖效果 1（場地檔案 sgvf_x6rb_b3772）的背景與天氣。狀態與天氣編號取自〔遊戲資料〕，切換時間由〔實戰影片〕量出：
+        /// 霸王大漩渦打完起風暴，舉世無雙的霸王打完直接換成隕石。Play 是帶轉場的動畫，Save 是停住的樣子。
+        /// </summary>
+        internal static readonly (double At, ushort Play, ushort Save, byte Weather)[] Backgrounds =
         {
-            (Charybdistopia + 5, 0x2, 0x1), (OneAndOnlyHit, 0x8, 0x4), (MeteorainCast + 5, 0x20, 0x10)
+            (Charybdistopia + 5.4, 0x2, 0x1, 105), (OneAndOnlyHit + 1.2, 0x20, 0x10, 106)
         };
 
-        internal static (double At, ushort Play, ushort Save) BackgroundBefore(double at)
+        /// <summary>這個時間點之前已經換好的背景；從中間開始時直接呈現，不播轉場。</summary>
+        internal static (ushort State, byte Weather) BackgroundBefore(double at)
         {
             for (var i = Backgrounds.Length - 1; i >= 0; i--)
                 if (Backgrounds[i].At < at)
-                    return Backgrounds[i];
-            return default;
+                    return (Backgrounds[i].Save, Backgrounds[i].Weather);
+            return (0, 2);
         }
 
         /// <summary>首領普攻打到 MT 的時間〔FF Logs〕。</summary>
@@ -119,13 +123,16 @@ namespace Simulant.Content.M11S.Data
 
         internal const double Enrage = 654.7, EnrageHit = 662.9;
 
-        /// <summary>臺詞：時間、列、是不是解說員。順序取自〔遊戲資料〕，什麼時候說是依內容〔推論〕。</summary>
+        /// <summary>
+        /// 臺詞：時間、列、是不是解說員。內容取自〔遊戲資料〕，時間是拿遊戲內的語音檔和〔實戰影片〕的聲音比對出來的。
+        /// 第 16 句說兩次；第 28 句在影片裡沒有出現，所以不播。
+        /// </summary>
         internal static readonly (double At, uint Row, bool Commentator)[] Dialogue =
         {
-            (0.5, 0, true), (5.6, 1, true), (6.4, 2, false), (12, 4, true), (16.5, 3, false), (27, 6, true), (36.2, 7, false), (40, 8, true), (76.8, 5, false),
-            (107, 9, true), (133.9, 10, false), (155.7, 11, false), (175.4, 12, false), (188.8, 13, false), (222.6, 14, true), (226.0, 15, false),
-            (233.1, 16, false), (243, 17, true), (249.3, 18, false), (289.0, 19, false), (303.6, 20, true), (337.5, 21, false), (364.5, 22, true),
-            (373.1, 23, false), (463, 24, true), (476.9, 25, true), (531.9, 26, false), (538, 27, true), (589.5, 28, false), (631.5, 29, false)
+            (1.0, 0, true), (7.5, 1, true), (17.5, 2, false), (35.3, 3, false), (61.5, 9, true), (68.9, 7, false), (75.9, 10, false), (117.9, 6, true),
+            (126.0, 11, false), (135.7, 5, false), (152.3, 4, true), (174.0, 12, false), (182.8, 13, false), (191.0, 8, true), (214.4, 14, true), (224.8, 15, false),
+            (231.2, 17, true), (239.1, 16, false), (288.9, 18, false), (335.8, 21, false), (349.3, 20, true), (362.0, 19, false), (367.5, 22, true), (455.7, 23, false),
+            (472.2, 24, true), (479.2, 25, true), (531.1, 26, false), (590.8, 16, false), (599.2, 27, true), (630.2, 29, false)
         };
     }
 }

@@ -352,10 +352,18 @@ namespace Simulant.Content.M10S.Presets
             var action = Define(44486, ActionArea.Circle(WaveData.ImpactRadius));
             timeline.At(cast, () => BossCast(46519, boss: Blue), "深海衝擊讀條");
             Brace(timeline, hit);
+            int Farthest() => targets().Where(IsAlive)
+                .OrderByDescending(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, Blue.Pos)).DefaultIfEmpty(-1).First();
+            // 站最遠的人開防擊退〔攻略〕MMW。
+            timeline.At(hit - 1.2, () =>
+            {
+                var soaker = Farthest();
+                if (!Finished && soaker >= 0 && IsSimulated(soaker))
+                    Scene.Party[soaker].UseKnockbackImmunity();
+            }, "站最遠的人開防擊退");
             timeline.At(hit, () =>
             {
-                var target = targets().Where(IsAlive)
-                    .OrderByDescending(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, Blue.Pos)).DefaultIfEmpty(-1).First();
+                var target = Farthest();
                 if (target < 0 || Finished)
                     return;
                 TankBuster("深海衝擊", action, target, Blue);

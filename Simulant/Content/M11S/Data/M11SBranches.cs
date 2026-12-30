@@ -20,7 +20,7 @@ namespace Simulant.Content.M11S.Data
         internal int LoneSlash;
         /// <summary>霸王颶風點名輸出，否則點名坦克與補師。</summary>
         internal bool HurricaneOnDps;
-        /// <summary>兩次星軌鏈依爆炸順序的橫線（y）與豎線（x），值是 0～3，代表 85、95、105、115。三場六次都沒有重複，也看不出前後關聯〔FF Logs〕。</summary>
+        /// <summary>兩次星軌鏈依爆炸順序的橫線（y）與豎線（x），值是 0～3，代表 85、95、105、115。三場六次都沒有重複，第二輪的交點都在內側四格〔FF Logs〕〔攻略〕。</summary>
         internal int[][] Rows, Columns;
         /// <summary>三輪奪命鏈的兩個魔法陣，0 北、1 東、2 南、3 西。</summary>
         internal int[][] Magnets;
@@ -42,6 +42,15 @@ namespace Simulant.Content.M11S.Data
         {
             WeaponKind[] Set() => new[] { WeaponKind.Axe, WeaponKind.Scythe, WeaponKind.Sword }.OrderBy(_ => random.Next()).ToArray();
             int[] Shuffle() => new[] { 0, 1, 2, 3 }.OrderBy(_ => random.Next()).ToArray();
+            // 第二個元素（第二輪）只會是 1 或 2。
+            int[] Lines()
+            {
+                var lines = Shuffle();
+                var inner = lines[0] == 1 || lines[0] == 2 ? 3 - lines[0] : 1 + random.Next(2);
+                var at = Array.IndexOf(lines, inner);
+                (lines[1], lines[at]) = (lines[at], lines[1]);
+                return lines;
+            }
             bool Coin() => random.Next(2) == 0;
             var singles = Shuffle().Take(2).ToArray();
             return new M11SBranches
@@ -53,8 +62,8 @@ namespace Simulant.Content.M11S.Data
                 Positions = new[] { WeaponData.Triangle(0, false), WeaponData.Triangle(random.Next(3), Coin()), WeaponData.Ultimate },
                 LoneSlash = random.Next(4),
                 HurricaneOnDps = Coin(),
-                Rows = new[] { Shuffle(), Shuffle() },
-                Columns = new[] { Shuffle(), Shuffle() },
+                Rows = new[] { Lines(), Lines() },
+                Columns = new[] { Lines(), Lines() },
                 Magnets = new[] { Shuffle().Take(2).ToArray(), Shuffle().Take(2).ToArray(), Shuffle().Take(2).ToArray() },
                 SourceOuterWest = new[] { Coin(), Coin() },
                 RainWestFirst = Coin(),

@@ -82,9 +82,9 @@ namespace Simulant.Content.M11S.Data
         /// <summary>等點名的位置：沒連線的人靠內側，要是離首領最近的四人。</summary>
         internal static Vector2 Gather(bool west, bool north, bool tethered)
             => new Vector2(100 + (tethered ? 12.2f : 7.7f) * (west ? -1 : 1), north ? 97.8f : 102.4f);
-        /// <summary>三圈隕石的引導位置，沿平台長邊往南北兩端走。</summary>
+        /// <summary>三圈隕石的引導位置，沿平台長邊往南北兩端走；第三圈不要壓到場邊〔攻略〕。</summary>
         internal static Vector2 Trail(bool west, bool north, int round)
-            => new Vector2(west ? 92 : 108, 100 + (north ? -1 : 1) * new[] { 1.2f, 8, 15 }[round]);
+            => new Vector2(west ? 92 : 108, 100 + (north ? -1 : 1) * new[] { 0.7f, 7.35f, 14 }[round]);
         /// <summary>直線危險的那一半：rainWest 是兩塊平台的西半。</summary>
         internal static bool InRain(Vector2 position, bool rainWest)
             => new[] { rainWest ? 79 : 89, rainWest ? 111 : 121 }.Any(x => Math.Abs(position.X - x) <= 5);

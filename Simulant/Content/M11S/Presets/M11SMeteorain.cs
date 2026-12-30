@@ -24,7 +24,7 @@ namespace Simulant.Content.M11S.Presets
             "落石點名離首領最近的兩個人，依序是補師、遠程、近戰。放完會留下石頭，兩顆石頭離太近會一起爆炸。\n" +
             "・H1 放西南最遠、H2 放東北；D3 放西南中間、D4 放東南；D1 放西南最近、D2 放東北。\n" +
             "大火朝一個沒被點名的非坦克打直線。第一次由坦克站最前面擋，之後站在石頭後面讓石頭擋：第二次東北、第三次東南、第四次東北。被打到的石頭幾秒後爆炸，要離開。\n" +
-            "奪命鏈：兩個魔法陣各連著一顆石頭，坦克各站進一條線裡接走。順時針從北邊數，第一個魔法陣給 MT、第二個給 ST。\n" +
+            "奪命鏈：兩個魔法陣各連著一顆石頭，坦克各站進一條線裡接走。MT 接連到西南那顆石頭的線，ST 接另一條。\n" +
             "三重墜擊：剩下的三顆石頭排在西南，全隊躲在最遠那顆的後面。每次衝擊波會毀掉離首領最近的一顆。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
@@ -43,6 +43,7 @@ namespace Simulant.Content.M11S.Presets
         }
 
         private const uint DeadlyTether = 356;
+        private const ushort KissVulnerability = 2940;
         private const float InterceptWidth = 0.7f;
         private readonly List<Stone> _stones = new List<Stone>();
         private readonly List<Chain> _chains = new List<Chain>();
@@ -118,15 +119,22 @@ namespace Simulant.Content.M11S.Presets
             {
                 if (Finished)
                     return;
-                var struck = new List<int>();
+                List<int> struck = new List<int>(), vulnerable = new List<int>();
                 foreach (var slot in _kissed.Where(IsAlive).ToArray())
                 {
                     var place = Scene.Party[slot].JudgementPosition;
                     // 落下來的石頭自己出招〔FF Logs〕。
                     var stone = Drop(place, slot);
-                    struck.AddRange(Burst(46133, place, MeteorData.KissRadius, stone).Where(other => other != slot));
+                    var hits = Burst(46133, place, MeteorData.KissRadius, stone);
+                    struck.AddRange(hits.Where(other => other != slot));
+                    vulnerable.AddRange(hits);
                 }
-                PunishStruck("轟擊（落石）", struck, detail: "被別人的落石砸到");
+                // 落石會留下 20 秒的易傷〔FF Logs〕，還沒消失又被砸到就陣亡（規則 2）。
+                var again = vulnerable.Distinct().Where(other => IsAlive(other) && !Invulnerable(other) && Scene.Party[other].HasStatus(new StatusDef(KissVulnerability))).ToArray();
+                PunishStruck("轟擊（落石）", again, HitPenalty.Death, "易傷還沒消失又被落石砸到");
+                PunishStruck("轟擊（落石）", struck.Except(again), detail: "被別人的落石砸到");
+                foreach (var other in vulnerable.Distinct().Where(IsAlive))
+                    Scene.Party[other].SetStatus(KissVulnerability, 20, 0, Boss);
             }, $"落石第 {round + 1} 輪落下");
         }
 
@@ -253,7 +261,7 @@ namespace Simulant.Content.M11S.Presets
         {
             double tether = T(M11SSchedule.FatalityTether[round]), hit = T(M11SSchedule.FatalityHit[round]);
             var magnets = Rolled.Magnets[round].OrderBy(index => index).ToArray();
-            timeline.At(tether - 2, () =>
+            timeline.At(tether - 0.95, () =>
             {
                 foreach (var magnet in magnets)
                     Effect(0x22 + magnet, 0x2, 0x1);
@@ -266,7 +274,6 @@ namespace Simulant.Content.M11S.Presets
                 var nearest = _stones.Where(stone => !stone.Exploding).OrderBy(stone => Vector2.Distance(stone.Position, Boss.Pos)).Take(2).ToArray();
                 for (var i = 0; i < magnets.Length && i < nearest.Length; i++)
                 {
-                    Effect(0x22 + magnets[i], 0x20, 0x10);
                     var actor = Scene.Magnets[i];
                     Teleport(actor, MeteorData.Magnets[magnets[i]], WeaponData.Heading(MeteorData.Magnets[magnets[i]], Scene.Center));
                     _chains.Add(new Chain { Magnet = magnets[i], Stone = nearest[i] });
@@ -309,9 +316,11 @@ namespace Simulant.Content.M11S.Presets
                 }
                 return Math.Min(gap, Vector2.Distance(spot, Scene.Center) - 3);
             }
-            for (var i = 0; i < _chains.Count; i++)
+            // MT 接西南那顆石頭的線、ST 接另一條〔攻略〕MMW。
+            var order = _chains.OrderBy(chain => chain.Stone.Position.X - chain.Stone.Position.Y).ToArray();
+            for (var i = 0; i < order.Length; i++)
             {
-                var chain = _chains[i];
+                var chain = order[i];
                 // 也不要壓到另一條線，免得一個人接到兩條。
                 float Alone(Vector2 spot) => _chains.Where(other => other != chain)
                     .Select(other => Detour.SegmentDistance(spot, MeteorData.Magnets[other.Magnet], other.Stone.Position) - InterceptWidth - 0.4f)
@@ -343,8 +352,11 @@ namespace Simulant.Content.M11S.Presets
 
         private void ResolveChains(int[] magnets)
         {
-            foreach (var magnet in magnets)
-                Effect(0x22 + magnet, 0x8, 0x4);
+            Scheduler.ScheduleAfter(0.4, () =>
+            {
+                foreach (var magnet in magnets)
+                    Effect(0x22 + magnet, 0x8, 0x4);
+            }, "奪命鏈魔法陣消失");
             foreach (var actor in Scene.Magnets)
                 actor.CancelTether();
             if (Finished)

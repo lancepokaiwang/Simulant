@@ -27,7 +27,17 @@ namespace Simulant.Core.Environment
         }
 
         public static PhaseData Empty => new PhaseData("無資料", 0, 0, Enumerable.Empty<ushort?>());
-        internal static PhaseData TerritoryDefaults { get; } = new PhaseData("自動讀取", 0, 0, Enumerable.Empty<ushort?>());
+        internal static PhaseData TerritoryDefaults { get; } = new PhaseData("自動讀取", 0, 0, Enumerable.Empty<ushort?>()) { ReadsTerritory = true };
+
+        /// <summary>繁中服分支：音樂與場地效果照區域資料讀取。</summary>
+        internal bool ReadsTerritory { get; private set; }
+
+        /// <summary>
+        /// 繁中服分支：音樂與場地效果照區域資料，天氣由副本指定。
+        /// 自動讀取取第一個大於 2 的天氣，有些副本的開場其實是天氣 2（登天鬥祭場零式四層都是）。
+        /// </summary>
+        internal static PhaseData TerritoryWithWeather(byte weather)
+            => new PhaseData("自動讀取（指定天氣）", weather, 0, Enumerable.Empty<ushort?>()) { ReadsTerritory = true };
 
         public override string ToString()
             => $"[階段] {Name}";

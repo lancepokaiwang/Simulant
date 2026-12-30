@@ -21,7 +21,7 @@ namespace Simulant.Content.M12S.Presets
         internal override DoorSection Section => DoorSection.Early;
         public override string Name => "門神 2 細胞附身・早期";
         public override string Description => "每個人身上長出一根觸手（前、後、左、右），最後會朝那個方向噴出扇形，方向跟著角色的面向轉。\n\n" +
-            "・四輪腳下圈：全隊疊在一起，從北邊偏西開始往東走，每出現一圈就往下一點移動。\n" +
+            "・四輪腳下圈：全隊疊在一起，從北邊偏西開始往東走，每出現一圈就往下一點移動（照擊殺紀錄；MMW 從北邊往西走，方向相反）。\n" +
             "・蛇頭往西就是西邊安全，往東就是東邊安全；去安全的那半場。\n" +
             "・坦補或輸出其中一整組身上是分散，由北到南依 MT、ST、H1、H2（或 D1、D2、D3、D4）散開；另一組四人在北邊並排分攤。\n" +
             "・站好後轉面向，讓觸手的扇形朝場外沒有人的地方。\n" +

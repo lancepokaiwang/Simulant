@@ -165,6 +165,7 @@ namespace Simulant.Content.M11S.Presets
                 }, "補滿（沒有開首領攻擊傷害時自動處理）");
             timeline.At(T(M11SSchedule.UltimateCast), () => BossCast(47085), "歷戰之極武讀條");
             timeline.At(T(M11SSchedule.ApexCast), () => BossCast(47086), "鑄兵崩落讀條");
+            AddWeaponHint(timeline, 2, T(M11SSchedule.ApexCast) + 1);
             // 武器出現的間隔沒有紀錄，由〔cactbot〕的提示時間推算約 4 秒〔推論〕。
             AddWeapons(timeline, 2, T(M11SSchedule.FirstDash[2]) - 6.6, 4.05);
 

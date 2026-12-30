@@ -78,6 +78,7 @@ namespace Simulant.Content.M10S.Presets
         {
             var cut = ReplaySeekCut(Segment);
             var first = _parts.First(part => OffsetOf(part) >= cut - 0.5);
+            ShowStage(M10SSchedule.StartOf(first.Section));
             ScheduleAtOrNow(cut - 3, () => EnterSection(first.Section), "重播接續：補上兩隻首領的狀態");
         }
 

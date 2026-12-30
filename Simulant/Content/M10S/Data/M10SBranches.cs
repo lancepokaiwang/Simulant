@@ -34,6 +34,9 @@ namespace Simulant.Content.M10S.Data
         /// <summary>兩次狂浪騰空的內容。</summary>
         internal InsaneAirData.Pattern InsaneAir1, InsaneAir2;
 
+        /// <summary>兩次狂浪騰空的滑板軌跡用哪一種曲線。場地檔案每種折返各有兩條，選法是〔推論〕：隨機。</summary>
+        internal readonly bool[] OtherTrack = new bool[2];
+
         internal static M10SBranches Roll(Random random)
         {
             var result = new M10SBranches();
@@ -54,6 +57,8 @@ namespace Simulant.Content.M10S.Data
             result.SpinNorth = random.Next(2) == 0;
             result.InsaneAir1 = InsaneAirData.First[random.Next(InsaneAirData.First.Length)];
             result.InsaneAir2 = InsaneAirData.Second[random.Next(InsaneAirData.Second.Length)];
+            for (var i = 0; i < 2; i++)
+                result.OtherTrack[i] = random.Next(2) == 0;
             return result;
         }
     }

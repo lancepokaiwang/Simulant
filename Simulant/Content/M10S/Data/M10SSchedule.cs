@@ -51,31 +51,38 @@ namespace Simulant.Content.M10S.Data
         internal static readonly double[] RedAutos = { 3.79, 6.82, 9.85, 17.91, 44.50, 47.53, 54.88, 57.91, 69.59, 72.62, 75.65, 83.72 };
 
         /// <summary>
-        /// 臺詞是 ContentDirectorBattleTalk 第 53 列，編號與說話的人取自國際服客戶端；播放的時間是照內容對應的〔推論〕。
+        /// 臺詞是 ContentDirectorBattleTalk 第 53 列，編號與說話的人取自國際服客戶端；時間是拿客戶端的語音檔
+        /// 和〔實戰影片〕的聲音比對出來的，有幾句會說兩次。第 16 句遊戲本身沒有語音，和第 17 句放在一起是〔推論〕；第 29 句比對的吻合度偏低。
         /// </summary>
         internal static readonly (double At, uint Row, bool Commentator)[] Dialogue =
         {
-            (0.3, 0, true),                  // 這是一場極限的雙人賽
-            (HotImpact, 1, false),           // 你，我一個人就夠了
-            (HotImpactHit + 0.8, 2, true),   // 真是不把挑戰者放在眼裡
-            (FlameFloater, 3, false),        // 我駕馭烈焰
-            (41.2, 4, true),                 // 擂臺燒起來了
-            (54.4, 5, true),                 // 火勢蔓延，挑戰者要被困住了
-            (58.05, 6, false),               // 我要把你掃平
-            (87.6, 7, false),                // 留點樂子給我
-            (91.2, 8, true),                 // 深藍按捺不住，換他上場
-            (94.38, 9, false),               // 沒有浪就自己造
-            (98.2, 10, true),                // 好大的浪
-            (102.58, 11, false),             // 沒見過這麼猛的吧
-            // 依第 53 列的 VoLine、說話者與事件排入。時間均為推論，避免同一人的兩句互相截斷。
-            (148.5, 12, false), (153.5, 13, true), (155, 14, false), (160, 15, false),
-            (164.1, 16, false), (168.2, 17, false), (180, 18, true),
-            (189.48, 19, false), (198.84, 20, false), (221.5, 21, true),
-            (330.47, 22, false), (465.21, 23, true), (478.14, 24, false), (488.48, 25, false),
-            (498.82, 26, false), (509.15, 27, false), (544.79, 28, false),
-            (569.3, 29, false), (578.47, 30, false), (587.4, 31, false)
-            // 32 是對挑戰者落敗的反應，不在正常流程播放。
+            (0.38, 0, true), (9.47, 1, false), (16.15, 2, true), (22.85, 3, false), (42.67, 4, true), (64.27, 5, true),
+            (78.37, 6, false), (84.65, 7, false), (90.70, 8, true), (99.18, 9, false), (104.68, 10, true), (135.85, 28, false),
+            (146.50, 12, false), (152.37, 13, true), (158.70, 14, false), (164.05, 15, false), (170.48, 16, false), (170.52, 17, false),
+            (178.78, 18, true), (186.57, 19, false), (191.32, 22, false), (197.32, 23, true), (252.87, 20, false), (270.07, 29, false),
+            (284.47, 26, false), (288.97, 28, false), (308.32, 21, true), (329.95, 25, false), (339.25, 11, false), (367.60, 24, false),
+            (390.80, 27, false), (414.33, 9, false), (420.67, 3, false), (479.92, 22, false), (541.80, 31, false), (546.40, 30, false),
+            (553.58, 32, false), (574.13, 28, false)
         };
+
+        /// <summary>
+        /// 場地底圖（場地檔案的 main_bg，索引 0x00）與天氣，兩者一起換〔實戰影片〕〔遊戲資料〕：
+        /// 開場紅色，深藍上場變藍色，極限炫技時整片變成海面，合體落地後是兩色各半。
+        /// </summary>
+        internal static readonly (double At, byte Weather, ushort Play, ushort Save)[] Stages =
+        {
+            (0, 105, 0x2, 0x1), (89.65, 106, 0x20, 0x10), (162.5, 107, 0x80, 0x40), (175.05, 108, 0x200, 0x100)
+        };
+
+        /// <summary>這個時間的底圖與天氣。</summary>
+        internal static (double At, byte Weather, ushort Play, ushort Save) StageAt(double at)
+        {
+            var result = Stages[0];
+            foreach (var stage in Stages)
+                if (stage.At <= at)
+                    result = stage;
+            return result;
+        }
 
         /// <summary>深藍單獨時的普攻時間。</summary>
         internal static readonly double[] BlueAutos = { 89.96, 93.0, 99.06, 102.09, 118.76, 126.83, 129.85, 137.79, 145.85 };

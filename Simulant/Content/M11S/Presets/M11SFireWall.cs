@@ -88,8 +88,8 @@ namespace Simulant.Content.M11S.Presets
             for (var i = 0; i < 4; i++)
             {
                 var index = i;
-                // 魔法陣在讀條前約 1.5 秒出現〔推論〕；地圖效果的位置與狀態取自場地檔案。
-                timeline.At(hits[i] - 7.5, () =>
+                // 光圈在判定前 8.1 秒出現、6.1 秒連成白線、判定後 0.9 秒淡出〔實戰影片〕；位置與狀態取自場地檔案。
+                timeline.At(hits[i] - 8.1, () =>
                 {
                     Effect(0x02 + columns[index], 0x2, 0x1);
                     Effect(0x06 + rows[index], 0x2, 0x1);
@@ -97,12 +97,12 @@ namespace Simulant.Content.M11S.Presets
                 AddAreas(timeline, $"星軌鏈第 {i + 1} 輪", hits[i], 6, Define(46131, ActionArea.Rectangle(60, 10)),
                     () => new[] { (new Vector2(WeaponData.Line(columns[index]), 70), 0d), (new Vector2(70, WeaponData.Line(rows[index])), Math.PI / 2) },
                     (spot, origin, heading) => InBeam(spot, origin, heading, 60, 10));
-                timeline.At(hits[i] - 0.1, () =>
+                timeline.At(hits[i] - 6.1, () =>
                 {
                     Effect(0x02 + columns[index], 0x20, 0x10);
                     Effect(0x06 + rows[index], 0x20, 0x10);
-                }, $"星軌鏈第 {i + 1} 組發射");
-                timeline.At(hits[i] + 1.5, () =>
+                }, $"星軌鏈第 {i + 1} 組連成線");
+                timeline.At(hits[i] + 0.9, () =>
                 {
                     Effect(0x02 + columns[index], 0x8, 0x4);
                     Effect(0x06 + rows[index], 0x8, 0x4);

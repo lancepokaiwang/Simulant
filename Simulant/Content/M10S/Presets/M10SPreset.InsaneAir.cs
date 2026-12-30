@@ -33,7 +33,7 @@ namespace Simulant.Content.M10S.Presets
         /// resolved 在判定後收到每種顏色打到的人。
         /// </summary>
         protected void AddBoardRound(SimTimeline timeline, InsaneAirData.Pattern pattern, int round, double cast, double hit, double jumpAfter,
-            uint redCast, uint blueCast, Func<int[]> redGroup, Func<int[]> blueGroup, double nextHit, Action<bool, int[], Vector2> resolved = null, bool blueStays = false)
+            uint redCast, uint blueCast, Func<int[]> redGroup, Func<int[]> blueGroup, double nextHit, bool otherTrack, Action<bool, int[], Vector2> resolved = null, bool blueStays = false)
         {
             foreach (var red in new[] { true, false })
             {
@@ -46,7 +46,12 @@ namespace Simulant.Content.M10S.Presets
                 var state = InsaneAirData.MarkerState(isRed, mechanic);
                 var label = isRed ? "火紅" : "深藍";
                 // 標記出現的時間〔BossMod〕：第一次在判定前約 9.9 秒，之後約 11.6 秒。
-                timeline.At(hit - (round == 0 ? 9.9 : 11.6), () => PlayMapEffect(index, state), label + "滑板標記");
+                byte track = InsaneAirData.TrackIndex(isRed, pattern.RedCentered, otherTrack);
+                timeline.At(hit - (round == 0 ? 9.9 : 11.6), () =>
+                {
+                    PlayMapEffect(index, state);
+                    PlayMapEffect(track, InsaneAirData.TrackState(round));
+                }, label + "滑板標記");
                 timeline.At(cast, () => BossCast(isRed ? redCast : blueCast, boss: isRed ? Red : Blue), label + "狂浪騰空讀條");
                 timeline.At(cast + jumpAfter, () =>
                 {
@@ -59,6 +64,8 @@ namespace Simulant.Content.M10S.Presets
                 // 到標記上方時依機制用不同的動作，判定前 1.2 秒；四次打完 0.4 秒後落地〔FF Logs〕。
                 timeline.At(hit - 1.2, () => Gesture(isRed ? Red : Blue,
                     (mechanic == BoardMechanic.Spread ? 46575u : mechanic == BoardMechanic.Buster ? 46583u : 46579u) + (isRed ? 0u : 1u)), label + "騰空動作");
+                if (round == 3)
+                    timeline.At(hit + 0.3, () => PlayMapEffect(track, InsaneAirData.TrackEnd), label + "軌跡消失");
                 if (round == 3)
                     timeline.At(hit + 0.4, () => Gesture(isRed ? Red : Blue, isRed ? 46460u : 46461u), label + "落地");
                 timeline.At(hit, () =>

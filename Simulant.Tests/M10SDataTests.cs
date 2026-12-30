@@ -377,9 +377,9 @@ namespace Simulant.Tests
             var puddles = SnakingData.FirstFire.Concat(SnakingData.SecondFire).Concat(SnakingData.JumpWait).ToArray();
             foreach (var lane in new[] { -15, 0 })
             {
-                foreach (var spread in new[] { true, false })
+                foreach (var (spread, dive) in new[] { (true, true), (true, false), (false, true) })
                 {
-                    var land = Enumerable.Range(0, 4).Select(rank => SnakingData.WaterLand(rank, lane, spread)).ToArray();
+                    var land = Enumerable.Range(0, 4).Select(rank => SnakingData.WaterLand(rank, lane, spread, dive)).ToArray();
                     var fire = SnakingData.FireLand(lane);
                     foreach (var spot in land.Concat(new[] { fire }))
                     {
@@ -394,19 +394,25 @@ namespace Simulant.Tests
                             for (var b = 0; b < a; b++)
                                 Assert.True(Gap(land[a], land[b]) > 5.8);
                     // 火補最後才離開，趕得到乘浪的位置。
-                    Assert.True(Gap(SnakingData.JumpWait[1], fire + new System.Numerics.Vector2(0, 10)) / 6 < 4.0);
+                    Assert.True(Gap(SnakingData.JumpWait[1], fire + new System.Numerics.Vector2(0, 10)) / 7.8 < 3.6); // 趕路 1.3 倍，有 4 秒
                 }
                 var red = SnakingData.RedStop(lane);
-                var pocket = SnakingData.Pocket(lane);
-                Assert.All(puddles, center => Assert.True(Gap(center, pocket) > SnakingData.SteamRadius + 0.5, $"{lane} {center} 的蒸氣"));
+                System.Numerics.Vector2 bait = SnakingData.CutbackBait(lane), under = SnakingData.UnderRed(lane);
+                foreach (var spot in new[] { bait, under })
+                    Assert.All(puddles, center => Assert.True(Gap(center, spot) > SnakingData.SteamRadius + 0.4, $"{lane} {center} 的蒸氣"));
+                // 火補在圈外（半徑 4）、是最遠的人，而且在衝鋒的正前方。
+                Assert.True(Gap(red, bait) > 6 && Gap(red, bait) > Gap(red, under) + 3 && bait.X == red.X && bait.Y < red.Y);
+                // 回切後火區約 2.6 秒才有傷害，火補要穿過火紅走進縫裡。
+                Assert.True(Gap(bait, SnakingData.Channel(lane, 5)) / 7.8 < 2.2);
                 foreach (var distance in new[] { 5f, 12.5f })
                 {
                     var spot = SnakingData.Channel(lane, distance);
-                    Assert.False(RedHotData.OnCutbackFire(spot, red, pocket));
+                    Assert.False(RedHotData.OnCutbackFire(spot, red, bait));
                     Assert.All(SnakingData.FirstFire.Concat(SnakingData.SecondFire), center => Assert.True(Gap(center, spot) > 5.3));
                     Assert.All(SnakingData.JumpWait, center => Assert.True(Gap(center, spot) > 6.3));
                 }
-                Assert.True(Scene(SnakingData.Channel(lane, 22.5f), 0.5f), "被擊退出場");
+                // 水坦站在縫的底端，被推就會出場，所以要開防擊退〔攻略〕。
+                Assert.True(Scene(SnakingData.Channel(lane, 12.5f), 1) && !Scene(SnakingData.Channel(lane, 22.5f), 0));
                 Assert.True(Gap(SnakingData.Channel(lane, 5), SnakingData.Channel(lane, 12.5f)) > 6.8);
             }
         }

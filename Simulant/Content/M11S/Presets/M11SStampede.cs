@@ -200,7 +200,6 @@ namespace Simulant.Content.M11S.Presets
                 for (var tower = 0; tower < _stretched.Length; tower++)
                 {
                     var magnet = Rolled.StretchMagnet[tower];
-                    Effect(0x12 + magnet, 0x20, 0x10);
                     var actor = Scene.Magnets[magnet];
                     Teleport(actor, MeteorData.Magnets[magnet], WeaponData.Heading(MeteorData.Magnets[magnet], Scene.Center));
                     actor.DynamicTetherTo(Scene.Party[_stretched[tower]], 57, 249, StretchEnough);

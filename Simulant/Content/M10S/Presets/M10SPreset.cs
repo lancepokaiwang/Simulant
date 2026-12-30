@@ -74,6 +74,8 @@ namespace Simulant.Content.M10S.Presets
             // 沒事做的隊友會自己走動，不要走進火裡。
             Scene.EntityManager.IdleAreaFilter = position => InArena(position, 1.2f) && !NearFire(position);
             if (!IsReplaySeek)
+                ShowStage(CombatStart);
+            if (!IsReplaySeek)
                 ScheduleAtOrNow(-3, () => EnterSection(Section), "準備首領");
             WatchFires();
         }
@@ -84,10 +86,27 @@ namespace Simulant.Content.M10S.Presets
             foreach (var (at, row, commentator) in M10SSchedule.Dialogue)
                 if (at >= M10SSchedule.StartOf(Section) && at < M10SSchedule.EndOf(Section))
                     timeline.At(T(at), () => Say(row, commentator), "臺詞");
+            foreach (var stage in M10SSchedule.Stages)
+                if (stage.At > M10SSchedule.StartOf(Section) && stage.At < M10SSchedule.EndOf(Section))
+                    timeline.At(T(stage.At), () =>
+                    {
+                        PlayMapEffect(0x00, (uint)stage.Play << 16 | stage.Save);
+                        ChangeSky(stage.Weather);
+                    }, "場地底圖");
             Build(timeline);
             if (!Embedded)
                 timeline.At(T(M10SSchedule.EndOf(Section)), Complete, Name + "結束");
             return timeline;
+        }
+
+        /// <summary>直接換成開怪後 <paramref name="at"/> 秒的底圖、天氣與場邊的彩色地板，不播轉場。</summary>
+        protected void ShowStage(double at)
+        {
+            var stage = M10SSchedule.StageAt(at);
+            PlayMapEffect(0x00, (uint)stage.Save << 16 | stage.Save);
+            // 方形場地四邊會打落的彩色地板（場地檔案 dmg_fl），開場就有〔實戰影片〕。
+            PlayMapEffect(0x01, 0x00010001);
+            ChangeSky(stage.Weather, 0);
         }
 
         /// <summary>首領讀條。首領倒下後、清場前的幾秒不再出招。</summary>
