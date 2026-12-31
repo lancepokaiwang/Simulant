@@ -43,6 +43,13 @@ namespace Simulant.Content.U5a.Data
         /// </summary>
         internal const double SceneSendLead = 0.1;
 
+        /// <summary>
+        /// 完美亞歷山大在演出開始前先到場地下方解除隱藏的時間與高度〔自訂〕：解除後模型要幾個影格淡入，不能讓玩家看到。
+        /// 高度同 TeaP4Data 停放她的地方。
+        /// </summary>
+        internal const double BossUnveilAt = 11.0;
+        internal const float BelowArena = -600;
+
         /// <summary>動作的長度。〔遊戲資料〕1160 格、每秒 30 格。</summary>
         internal const double SceneSeconds = 1160 / 30.0;
 
