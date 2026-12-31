@@ -322,6 +322,8 @@ namespace Simulant.Content.ArkveldEx.Presets
 
         [SimOption] public int Turn { get; set; }
         private int[] _targets = new int[WealData.Shots];
+        // 第一發換人引導時是誰；沒有換人是 -1。
+        private int _guide = -1;
 
         /// <summary>三發點三個不同的人，9 場都剛好有一位坦克〔FF Logs〕；順序與人選隨機。</summary>
         protected override void Roll()
@@ -362,6 +364,19 @@ namespace Simulant.Content.ArkveldEx.Presets
             for (var i = 0; i < WealData.Shots; i++)
                 AddShot(timeline, zero, i);
             AddRoute(timeline, zero, slot => WealData.Route(slot, _targets[0]), WealData.SpreadHit + 0.2, "龍閃炮");
+            // 第一發原本要點的人已經倒下時，換誰被點就由誰去右側引導。
+            _guide = -1;
+            var lead = WealData.Route(0, 0).TakeWhile(step => step.Leave < WealData.Casts[1]).ToArray();
+            for (var i = 0; i < lead.Length; i++)
+            {
+                var step = lead[i];
+                var next = zero + (i + 1 < lead.Length ? lead[i + 1].Leave : WealData.Casts[1]);
+                timeline.At(zero + step.Leave + 0.02, () =>
+                {
+                    if (!Finished && _guide >= 0 && IsAlive(_guide))
+                        Move(_guide, Spot(step.Spot, 0.25f), (zero + step.Leave, zero + step.Arrive), next, urgent: true);
+                }, "龍閃炮替補引導");
+            }
             AddPairOfStacks(timeline, zero + WealData.StackCast, zero + WealData.StackHit, 43906);
             AddSpread(timeline, zero + WealData.SpreadCast, zero + WealData.SpreadHit, () => AliveSlots);
             timeline.At(zero + WealData.End, () =>
@@ -380,12 +395,19 @@ namespace Simulant.Content.ArkveldEx.Presets
             {
                 // 該點的人已經倒下時換一位活著的〔推論〕。
                 target = IsAlive(_targets[shot]) ? _targets[shot] : AliveSlots.OrderBy(_ => Random.Next()).DefaultIfEmpty(-1).First();
+                if (shot == 0 && target != _targets[0])
+                    _guide = target;
                 if (!Finished && target >= 0)
                     Icon(target, 470);
             }, "龍閃炮點名");
             timeline.At(zero + WealData.Casts[shot], () =>
             {
                 if (Finished || target < 0)
+                    return;
+                // 鎖定前倒下：第一發朝他倒下的地方（他自己在右側），後兩發全隊站在一起，改鎖最近的人〔推論〕。
+                if (shot > 0)
+                    Retarget();
+                if (target < 0)
                     return;
                 Chase(double.MaxValue);
                 caster = Helper(WealData.Boss, heading);
@@ -404,8 +426,7 @@ namespace Simulant.Content.ArkveldEx.Presets
                     {
                         if (Finished || target < 0)
                             return;
-                        if (!IsAlive(target))
-                            target = AliveSlots.OrderBy(slot => Vector2.Distance(Scene.Party[slot].Pos, WealData.Boss)).DefaultIfEmpty(-1).First();
+                        Retarget();
                         if (target < 0)
                             return;
                         Chase(WealData.Turn);
@@ -421,6 +442,11 @@ namespace Simulant.Content.ArkveldEx.Presets
                 }, WealData.Name + "判定");
             }
 
+            void Retarget()
+            {
+                if (!IsAlive(target))
+                    target = AliveSlots.OrderBy(slot => Vector2.Distance(Scene.Party[slot].Pos, WealData.Boss)).DefaultIfEmpty(-1).First();
+            }
             void Chase(double limit)
             {
                 var wanted = ArkveldArena.HeadingOf(WealData.Boss, Scene.Party[target].Pos);

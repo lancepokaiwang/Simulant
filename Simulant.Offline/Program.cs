@@ -390,6 +390,14 @@ namespace Simulant.Offline
                         afflict.Invoke(run, new object[] { int.Parse(part[1]), ushort.Parse(part[2]), float.Parse(part[3]) });
                     }, "離線檢查：給減益");
                 }
+                // DOWN=秒數:槽位（可用 ; 分隔好幾個）：在那一刻讓隊員陣亡，檢查之後的補位與其他人受不受牽連。
+                foreach (var item in playback == null ? (Environment.GetEnvironmentVariable("DOWN") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>())
+                {
+                    var part = item.Split(':');
+                    var run = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                    var kill = run.GetType().GetMethod("Kill", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(IEnumerable<int>), typeof(string) }, null);
+                    scheduler.Schedule(double.Parse(part[0]), () => kill.Invoke(run, new object[] { new[] { int.Parse(part[1]) }, "離線檢查" }), "離線檢查：隊員陣亡");
+                }
                 // LOCKAT=秒數,秒數…：記下那時每位隊員是不是被定身，檢查束縛有沒有真的鎖住移動。
                 foreach (var at in (Environment.GetEnvironmentVariable("LOCKAT") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(double.Parse))
                 {

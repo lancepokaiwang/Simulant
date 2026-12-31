@@ -109,8 +109,9 @@ namespace Simulant.Content.ArkveldEx.Presets
                 casters.Clear();
                 if (Finished)
                     return;
-                // 9 場都是點兩位補師；有補師倒下時補其他活著的人〔推論〕。
-                foreach (var target in Healers().Concat(AliveSlots.Where(slot => slot != 2 && slot != 3).OrderByDescending(slot => slot)).Take(2).ToArray())
+                // 9 場都是點兩位補師；有補師倒下時改點他那一組活著的人，兩組才都有分攤〔推論〕。
+                foreach (var target in new[] { 2, 3 }.Select(healer => AliveSlots.Where(slot => SiegeData.NearGroup(slot) == SiegeData.NearGroup(healer))
+                    .OrderByDescending(slot => slot == healer).ThenByDescending(slot => slot).DefaultIfEmpty(-1).First()).Where(slot => slot >= 0).ToArray())
                 {
                     Icon(target, StackMark);
                     var caster = Helper(Center);
@@ -125,7 +126,8 @@ namespace Simulant.Content.ArkveldEx.Presets
                 // 3 個人分還活得下來（每人約 0.75），2 個人是 1.1～1.2，沒有減傷就會倒〔FF Logs〕。
                 Scene.Run(casters.Where(item => IsAlive(item.Target)).Select(item => Stack(name, definition, item.Target, 3, item.Caster, false)).ToArray());
                 var missed = AliveSlots.Where(slot => casters.All(item => Vector2.Distance(Scene.Party[slot].JudgementPosition, Scene.Party[item.Target].JudgementPosition) > SiegeData.StackRadius)).ToArray();
-                if (missed.Length > 0)
+                // 被點名的人讀條中倒下時，那一組已經沒有分攤可以進，不算失誤。
+                if (missed.Length > 0 && casters.All(item => IsAlive(item.Target)))
                     Report(MechanicError.Rule(name, missed, "沒有進分攤").WithAttribution(missed));
             }, name + "判定");
         }
