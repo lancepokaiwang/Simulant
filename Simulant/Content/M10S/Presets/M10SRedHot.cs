@@ -304,7 +304,7 @@ namespace Simulant.Content.M10S.Presets
             var locked = hit - 0.9;
             timeline.At(from, () =>
             {
-                Move(0, Spot(RedHotData.PullSpot(Boss.Pos, At(RedHotData.BossGoal)), 0.2f), (from + 1.7, cast - 0.3), cast - 0.2, urgent: true);
+                Move(0, Spot(RedHotData.PullSpot(Boss.Pos, Scene.Party[0].Pos, At(RedHotData.BossGoal)), 0.2f), (from + 1.7, cast - 0.3), cast - 0.2, urgent: true);
                 for (var slot = 1; slot < 8; slot++)
                     Move(slot, Spot(At(RedHotData.Pocket), 0.35f), (from + 1.5, cast + 1.5), hit + 0.1);
             }, "MT 把火紅拉到外側，其他人擠到角落");

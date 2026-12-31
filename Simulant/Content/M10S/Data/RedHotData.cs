@@ -31,11 +31,32 @@ namespace Simulant.Content.M10S.Data
 
         internal static readonly Vector2 BossGoal = new Vector2(91, 101.5f);
         /// <summary>
-        /// MT 要站哪裡才會把火紅從 boss 拉到 goal：火紅停在離坦克 BossStop 的地方。
-        /// 火紅起讀空中旋火時就停下，每場停的位置不同，固定站一點會差到 2 公尺。
+        /// MT 要站哪裡才會把火紅從 boss 拉到 goal。火紅起讀空中旋火時就停下，每場停的位置不同，固定站一點會差到 2 公尺；
+        /// 火紅又會邊追邊轉彎，只看起點與終點仍會差 1.2 公尺，所以先推算牠追過去的路線，再把差的距離補回來。
         /// </summary>
-        internal static Vector2 PullSpot(Vector2 boss, Vector2 goal)
-            => goal + (Vector2.Distance(boss, goal) < 0.5f ? new Vector2(0, 1) : Vector2.Normalize(goal - boss)) * BossStop;
+        internal static Vector2 PullSpot(Vector2 boss, Vector2 tank, Vector2 goal)
+        {
+            var spot = goal + (Vector2.Distance(boss, goal) < 0.5f ? new Vector2(0, 1) : Vector2.Normalize(goal - boss)) * BossStop;
+            for (var i = 0; i < 8; i++)
+                spot += goal - Pursue(boss, tank, spot);
+            return spot;
+        }
+
+        /// <summary>坦克從 tank 直線走到 spot 時，火紅最後停在哪裡：一路朝坦克當下的位置追，離 BossStop 就停。</summary>
+        internal static Vector2 Pursue(Vector2 boss, Vector2 tank, Vector2 spot)
+        {
+            const float step = 0.05f, tankSpeed = 6, bossSpeed = 9;
+            for (var time = 0f; time < 6; time += step)
+            {
+                var left = Vector2.Distance(tank, spot);
+                tank = left <= tankSpeed * step ? spot : tank + (spot - tank) / left * tankSpeed * step;
+                var gap = Vector2.Distance(boss, tank);
+                if (gap > BossStop)
+                    boss += (tank - boss) / gap * Math.Min(bossSpeed * step, gap - BossStop);
+            }
+            return boss;
+        }
+
         /// <summary>擠在一起的位置：北排與西欄的夾角，在火紅的另一側，通道因此朝場地遠端的對角〔攻略〕MMW。</summary>
         internal static readonly Vector2 Pocket = new Vector2(86.9f, 98.1f);
 

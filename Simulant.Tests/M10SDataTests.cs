@@ -191,9 +191,8 @@ namespace Simulant.Tests
         public void The_tank_pulls_red_hot_to_the_planned_spot(float x, float y)
         {
             var start = new Vector2(x, y);
-            var tank = RedHotData.PullSpot(start, RedHotData.BossGoal);
-            var gap = Gap(start, tank);
-            var boss = start + (tank - start) * ((gap - RedHotData.BossStop) / gap);
+            var tank = RedHotData.PullSpot(start, RedHotData.Exit[0], RedHotData.BossGoal);
+            var boss = RedHotData.Pursue(start, RedHotData.Exit[0], tank);
             Assert.True(Gap(boss, RedHotData.BossGoal) < 0.1, $"停在 {boss}");
             Assert.All(RedHotData.Inferno, ring => Assert.True(Closest(RedHotData.Exit[0], tank, ring) > RedHotData.InfernoRadius + 0.3
                 && Closest(tank, RedHotData.Pocket, ring) > RedHotData.InfernoRadius + 0.3));
