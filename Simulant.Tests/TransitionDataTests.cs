@@ -179,7 +179,7 @@ namespace Simulant.Tests
         }
 
         // P4→P5 原生演出（繁中服分支，2026-12-30）：時間是使用者 2026-12-26 兩次實戰的記錄檔，零點是兩位首領無法選中。
-        // 記錄檔以 0x9D28 為準量測，換算成零點要加 9.64；兩次相差不到 0.1 秒。
+        // 記錄檔以 0x9D28 為準量測，換算成零點要加 9.64；下列各項兩次相差不到 0.1 秒。
         [Theory]
         [InlineData(-9.553, TransitionData.P4BossesHideAt)]
         [InlineData(-6.339, TransitionData.P4BossesPlacedAt)]
@@ -225,6 +225,13 @@ namespace Simulant.Tests
         {
             // 生成約需 1 秒（FullRun.SpawnLead 的說明），留 5 秒以上。
             Assert.True(TransitionData.PandoraSpawnAt + 5 <= TransitionData.SceneStartAt);
+        }
+
+        [Fact]
+        public void Limit_break_gauge_fills_while_the_interface_is_hidden()
+        {
+            // 量表從零漲到滿約 5 秒〔遊戲內錄影〕，要在介面回來前漲完。
+            Assert.InRange(TransitionData.LimitBreakFilledAt, TransitionData.SceneStartAt + 1, TransitionData.SceneEndAt - 6);
         }
 
         [Fact]

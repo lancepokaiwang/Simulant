@@ -294,7 +294,7 @@ namespace Simulant.Content.U7a
 
         /// <summary>
         /// 轉場測試用（繁中服分支，2026-12-15）：P4 結束時場上的希瓦·米特隆與暗之巫女。生成參數與站位同 PrepareDarklit，
-        /// 不生成聖龍與水晶（P4 結束時不在場上〔推論〕）。主首領交給 ready 的是希瓦·米特隆。
+        /// 不生成聖龍（P4 結束時不在場上〔推論〕）。主首領交給 ready 的是希瓦·米特隆。
         /// </summary>
         internal void PrepareP4Ending(Action<SimActor> ready)
         {
@@ -379,11 +379,14 @@ namespace Simulant.Content.U7a
                 foreach (var actor in Party)
                     actor.SetStatus(StatusId.击倒, PandoraOpeningStunSeconds, 3783, Helpers[0]);
             // 繁中服分支：極限技量表是本機的介面，示範模式下要交給本人而不是替身（替身是模擬出來的角色，收不到只給本機的控制）。
-            EntityManager.ShowLimitBreakGauge(LocalPlayer ?? Party[playerSlot], 3, 30_000);
+            FillLimitBreakGauge(playerSlot);
             if (openingStun)
                 EntityManager.Scheduler.ScheduleAfter(PandoraOpeningStunSeconds,
                     () => LogDirector(0x8000001B, 1), "全隊擊倒解除");
         }
+
+        internal void FillLimitBreakGauge(int playerSlot)
+            => EntityManager.ShowLimitBreakGauge(LocalPlayer ?? Party[playerSlot], 3, 30_000);
 
         /// <summary>初始化八人小队的开场仇恨，并让首领选中主坦。</summary>
         internal void SetTankTarget(SimActor boss)

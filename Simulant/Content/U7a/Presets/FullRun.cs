@@ -599,17 +599,20 @@ namespace Simulant.Content.U7a.Presets
             foreach (var effect in TransitionData.SceneMapEffects)
             {
                 var played = effect;
-                At(played.At, () => Scene.PlayMapEffect(played.Slot, played.Play, played.Save), $"場地效果 0x{played.Slot:X2}");
+                At(played.At, () => TryScene($"場地效果 0x{played.Slot:X2}", () => Scene.PlayMapEffect(played.Slot, played.Play, played.Save)),
+                    $"場地效果 0x{played.Slot:X2}");
             }
-            At(TransitionData.SceneWeatherAt, () =>
+            At(TransitionData.SceneWeatherAt, () => TryScene("P5 的天氣", () =>
             {
                 // 場地效果已在上面照記錄檔換好，這裡只換天氣，並記下現在是 P5 的場地（P5 零點不再重播，停止時還原）。
                 _host.EnvironmentService.SetWeather(Scene.P5.Weather);
                 _environmentWorld = _host.WorldGeneration;
                 _environment = Scene.P5;
-            }, "換成 P5 的天氣");
-            At(TransitionData.SceneSilenceAt, () => SetSceneMusic(TransitionData.SilentBgm), "音樂停下");
-            At(TransitionData.SceneMusicAt, () => SetSceneMusic(Scene.P5.BGM), "P5 的音樂");
+            }), "換成 P5 的天氣");
+            // 實戰 P5 一開始極限技就是滿的；介面還隱藏時先填，介面回來才不會看到量表從零開始漲。
+            At(TransitionData.LimitBreakFilledAt, () => Scene.FillLimitBreakGauge(Self), "極限技量表先填滿");
+            At(TransitionData.SceneSilenceAt, () => TryScene("停下音樂", () => SetSceneMusic(TransitionData.SilentBgm)), "音樂停下");
+            At(TransitionData.SceneMusicAt, () => TryScene("P5 的音樂", () => SetSceneMusic(Scene.P5.BGM)), "P5 的音樂");
             At(TransitionData.P4BossesGoneAt, () => Retire(usurper, oracle), "回收希瓦·米特隆與暗之巫女");
             At(TransitionData.SceneEndAt, () =>
             {
@@ -660,6 +663,19 @@ namespace Simulant.Content.U7a.Presets
             }, "P4→P5：核對潘多拉的顯示");
         }
 
+        /// <summary>演出用的場地、天氣、音樂失敗時只記警告，機制仍會繼續（和 SwitchEnvironment 相同）。</summary>
+        private void TryScene(string what, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"【全程】P4→P5：{what}失敗，機制仍會繼續：{error.Message}");
+            }
+        }
+
         private void RevealPandora()
         {
             if (!_pandoraConcealed)
@@ -676,8 +692,9 @@ namespace Simulant.Content.U7a.Presets
         {
             if (!_nativeScene)
                 return;
-            _nativeScene = false;
+            // 送出成功才清旗標：失敗時停止流程還會再送一次，不會把介面留在隱藏狀態。
             Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.ExitCutscene, 1);
+            _nativeScene = false;
         }
 
         /// <summary>演出中途停止模擬：先停下潘多拉的動作（鏡頭軌在裡面），再退出演出介面。</summary>
@@ -695,7 +712,8 @@ namespace Simulant.Content.U7a.Presets
             {
                 _host.LogWarning("【全程】停下潘多拉的演出動作失敗：" + error.Message);
             }
-            EndNativeScene();
+            // 這裡失敗不能影響 OnStop 後面的收尾（各階段、首領傷害、音樂與天氣）。
+            TryScene("還原介面與鏡頭", EndNativeScene);
         }
 
         private void SetSceneMusic(ushort songId)
