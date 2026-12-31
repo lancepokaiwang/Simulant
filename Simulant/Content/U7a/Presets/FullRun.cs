@@ -643,6 +643,7 @@ namespace Simulant.Content.U7a.Presets
             // 〔遊戲內實測 2026-12-31〕先播動作、0.1～0.2 秒後才進入介面的三種寫法，鏡頭都停在玩家的視角。
             _nativeScene = true;
             Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.EnterCutscene, 1, 1);
+            _host.LogSim("【全程】P4→P5：原生演出開始，介面隱藏。");
             // 先播動作再解除隱藏：動作的前 650 格她本來就看不見，反過來做會閃現待機姿勢。
             Play(pandora, TransitionData.PandoraSceneTimeline);
             RevealPandora();
@@ -695,9 +696,13 @@ namespace Simulant.Content.U7a.Presets
             // 送出成功才清旗標：失敗時停止流程還會再送一次，不會把介面留在隱藏狀態。
             Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.ExitCutscene, 1);
             _nativeScene = false;
+            _host.LogSim("【全程】P4→P5：已還原介面與鏡頭。");
         }
 
-        /// <summary>演出中途停止模擬：先停下潘多拉的動作（鏡頭軌在裡面），再退出演出介面。</summary>
+        /// <summary>模擬出錯時會話立刻呼叫，不等使用者按停止。</summary>
+        internal override void ReturnScreen() => AbortNativeScene();
+
+        /// <summary>演出中途停止模擬或出錯：先停下潘多拉的動作（鏡頭軌在裡面），再退出演出介面。</summary>
         private void AbortNativeScene()
         {
             if (!_nativeScene)

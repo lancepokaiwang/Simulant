@@ -403,6 +403,14 @@ namespace Simulant.Simulation
         {
         }
 
+        /// <summary>
+        /// 歸還演出借用的介面與鏡頭（繁中服分支新增）。模擬出錯時由會話立刻呼叫，之後停止時 OnStop 還會再跑一次，所以要能重複呼叫。
+        /// 演出會隱藏介面或移動鏡頭的預設要覆寫。
+        /// </summary>
+        internal virtual void ReturnScreen()
+        {
+        }
+
         /// <summary>共用基底自己的收尾，在預設的 OnStop 之後執行（繁中服分支新增）。</summary>
         private protected virtual void AfterStop()
         {
