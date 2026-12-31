@@ -67,9 +67,11 @@ namespace Simulant.Content.M11S.Data
         internal static bool OnPlatform(Vector2 position, bool west, float margin = 0)
             => Math.Abs(position.X - (west ? 84 : 116)) <= 10 - margin && Math.Abs(position.Y - 100) <= 20 - margin;
         internal static Vector2 Tower(bool west, bool north) => new Vector2(west ? 84 : 116, north ? 89 : 111);
-        /// <summary>塔裡的站位：往對岸飛就靠場地內側，留在原平台就靠場中的南北側〔攻略〕MMW。</summary>
-        internal static Vector2 TowerStand(bool west, bool north, bool fly)
-            => Tower(west, north) + (fly ? new Vector2(west ? 1.7f : -1.7f, 0) : new Vector2(0, north ? 1.6f : -1.6f));
+        /// <summary>塔裡的站位：往對岸飛就靠場地內側，留在原平台就靠場中的南北側〔攻略〕MMW。
+        /// 沒有連線的人踩塔內靠場中的菱形花紋（toBoss），直接落進對岸首領的目標圈；位置由影片 1176 秒的圖量出。</summary>
+        internal static Vector2 TowerStand(bool west, bool north, bool fly, bool toBoss = false)
+            => Tower(west, north) + (!fly ? new Vector2(0, north ? 1.6f : -1.6f)
+                : toBoss ? new Vector2(west ? 2.9f : -2.9f, north ? 1.3f : -1.3f) : new Vector2(west ? 1.7f : -1.7f, 0));
         internal static Vector2 TowerLanding(Vector2 stand, bool west, bool north) => stand + Vector2.Normalize(stand - Tower(west, north)) * TowerKnockback;
 
         /// <summary>連線來源：前兩個在西側，後兩個在東側〔cactbot〕〔FF Logs〕。</summary>
@@ -167,8 +169,8 @@ namespace Simulant.Content.M11S.Data
                 }
             return single.Select((one, tower) => one ? alone[tower] : pairs[tower].ToArray()).ToArray();
         }
-        /// <summary>塔裡的站位：坦克與遠程站靠外的位置讓連線連到自己，近戰貼首領〔攻略〕MMW。</summary>
-        internal static Vector2 TowerSpot(int tower, bool melee) => Center + Vector2.Normalize(Towers[tower] - Center) * (melee ? 8.3f : 12);
+        /// <summary>塔裡的站位：坦克與遠程站塔的中心，近戰站靠首領那一側，連線就會連到坦克與遠程〔攻略〕MMW。</summary>
+        internal static Vector2 TowerSpot(int tower, bool melee) => Center + Vector2.Normalize(Towers[tower] - Center) * (melee ? 8.3f : 11);
 
         /// <summary>以自己的魔法陣為 12 點，往右下角拉〔攻略〕MMW。</summary>
         internal static readonly Vector2[] StretchCorners = { new Vector2(118, 118), new Vector2(82, 118), new Vector2(82, 82), new Vector2(118, 82) };
@@ -177,11 +179,12 @@ namespace Simulant.Content.M11S.Data
 
         /// <summary>沒連線的四人在首領腳下：依序 D1 西、D2 東、北側放火的人、南側放火的人。</summary>
         internal static readonly Vector2[] Inner = { new Vector2(96.6f, 100), new Vector2(103.6f, 100), new Vector2(100.1f, 96.4f), new Vector2(100.1f, 103.4f) };
-        // 四向：三場裡打到四向的那一場站在四個斜角〔FF Logs〕，南北兩邊有火圈，站不下兩個人。
-        internal static readonly Vector2[] FourWayInner = { new Vector2(97.5f, 102.5f), new Vector2(102.5f, 97.5f), new Vector2(97.5f, 97.5f), new Vector2(102.5f, 102.5f) };
-        internal static Vector2 FourWayOuter(Vector2 corner) => Center + new Vector2(Math.Sign(corner.X - 100), Math.Sign(corner.Y - 100)) * 7.2f;
-        /// <summary>二向：D1 在西、D2 在東站最前面，放火的兩人在後面，連線的人回到自己那一側〔FF Logs〕。MMW 是南北，但連線的人從角落來不及回到南北側〔推論〕。</summary>
-        internal static readonly Vector2[] TwoWayInner = { new Vector2(97, 100), new Vector2(103, 100), new Vector2(94, 100), new Vector2(106, 100) };
-        internal static Vector2 TwoWayOuter(Vector2 corner) => new Vector2(corner.X < 100 ? 87 : 113, 100);
+        /// <summary>四向：場中四人留在原位各引導一條，拉完線的四人各去一個方向，站在他們後面〔攻略〕MMW。哪個角落去哪個方向〔自訂〕：順時針最近的那個。</summary>
+        internal static Vector2 FourWayOuter(Vector2 corner)
+            => corner.Y < 100 ? corner.X < 100 ? new Vector2(100, 93.4f) : new Vector2(107.2f, 100) : corner.X < 100 ? new Vector2(92.8f, 100) : new Vector2(100, 106.6f);
+        /// <summary>二向：放過火的兩人在內圈的南北站最前面，D1 站北側、D2 站南側的目標圈外環〔攻略〕MMW。</summary>
+        internal static readonly Vector2[] TwoWayInner = { new Vector2(100, 95), new Vector2(100, 105), new Vector2(100, 96.6f), new Vector2(100, 103.4f) };
+        /// <summary>拉完線的人回到同一側的南北，站在 D1、D2 後面；離首領多遠〔自訂〕，再外面就是火圈。</summary>
+        internal static Vector2 TwoWayOuter(Vector2 corner) => new Vector2(corner.X < 100 ? 99.4f : 100.6f, corner.Y < 100 ? 93.4f : 106.6f);
     }
 }

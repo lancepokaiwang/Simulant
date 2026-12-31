@@ -137,7 +137,8 @@ namespace Simulant.Tests
             for (var slot = 0; slot < 8; slot++)
             {
                 var exit = RedHotData.Exit[slot];
-                var next = slot == 0 ? RedHotData.PullSpot : RedHotData.Pocket;
+                // MT 接著去拉火紅，路線在 The_tank_pulls_red_hot_to_the_planned_spot 檢查。
+                var next = slot == 0 ? exit : RedHotData.Pocket;
                 Assert.True(Gap(RedHotData.Inferno[slot], exit) > RedHotData.InfernoRadius + 0.5, $"{slot} 還在自己的火圈裡");
                 // 走出自己的火圈要在火圈開始有傷害之前（1.8 秒，扣掉起步與判定延遲）。
                 Assert.True(RedHotData.InfernoRadius / 6 + 0.15 + 0.5 < 1.8);
@@ -149,9 +150,6 @@ namespace Simulant.Tests
                 }
                 Assert.False(OnFlame(exit));
             }
-            // MT 拉完回到角落。
-            for (var other = 0; other < 8; other++)
-                Assert.True(Closest(RedHotData.PullSpot, RedHotData.Pocket, RedHotData.Inferno[other]) > RedHotData.InfernoRadius + 0.3);
         }
 
         [Fact]
@@ -167,7 +165,7 @@ namespace Simulant.Tests
                     var distance = random.NextDouble() * radius;
                     return at + new System.Numerics.Vector2((float)(Math.Cos(angle) * distance), (float)(Math.Sin(angle) * distance));
                 }
-                var boss = Shake(RedHotData.BossGoal, 1);
+                var boss = Shake(RedHotData.BossGoal, 0.5);
                 var farthest = Shake(RedHotData.Pocket, 0.4);
                 var steps = RedHotData.ChannelSteps.Select(step => RedHotData.Channel(boss, farthest, step)).ToArray();
                 for (var i = 0; i < steps.Length; i++)
@@ -184,21 +182,23 @@ namespace Simulant.Tests
             }
         }
 
-        [Fact]
-        public void The_tank_pulls_red_hot_to_the_planned_spot()
+        /// <summary>火紅起讀時停在哪裡，MT 都能把牠拉到定點；去程與回角落的路都不穿過火圈。</summary>
+        [Theory]
+        [InlineData(86.3f, 96.2f)]
+        [InlineData(89, 95.5f)]
+        [InlineData(93, 92.5f)]
+        [InlineData(100, 86.2f)]
+        public void The_tank_pulls_red_hot_to_the_planned_spot(float x, float y)
         {
-            // 火紅停在離坦克 6.5 的地方：先停在散開位置旁，再被拉到外側。
-            var start = FlameFloaterData.Bait(3, 0);
-            System.Numerics.Vector2 Pull(System.Numerics.Vector2 boss, System.Numerics.Vector2 tank)
-            {
-                var gap = Gap(boss, tank);
-                return gap <= RedHotData.BossStop ? boss : boss + (tank - boss) * ((gap - RedHotData.BossStop) / gap);
-            }
-            var first = Pull(start, RedHotData.Inferno[0]);
-            var second = Pull(first, RedHotData.PullSpot);
-            Assert.True(Gap(second, RedHotData.BossGoal) < 1, $"停在 {second}");
+            var start = new Vector2(x, y);
+            var tank = RedHotData.PullSpot(start, RedHotData.BossGoal);
+            var gap = Gap(start, tank);
+            var boss = start + (tank - start) * ((gap - RedHotData.BossStop) / gap);
+            Assert.True(Gap(boss, RedHotData.BossGoal) < 0.1, $"停在 {boss}");
+            Assert.All(RedHotData.Inferno, ring => Assert.True(Closest(RedHotData.Exit[0], tank, ring) > RedHotData.InfernoRadius + 0.3
+                && Closest(tank, RedHotData.Pocket, ring) > RedHotData.InfernoRadius + 0.3));
             // 坦克回到角落時不會再把火紅拉走。
-            Assert.True(Gap(second, RedHotData.Pocket) < RedHotData.BossStop - 0.5);
+            Assert.True(Gap(boss, RedHotData.Pocket) < RedHotData.BossStop - 0.5);
         }
 
         [Fact]
@@ -333,6 +333,56 @@ namespace Simulant.Tests
                         Assert.True(Gap(set[a], set[b]) > SnakingData.FireRadius + 0.7);
         }
 
+        /// <summary>分攤時站在靠浪那一側的標點上（標點離中心 13）〔攻略〕MMW。</summary>
+        [Fact]
+        public void Deep_blue_stacks_wait_on_the_markers_facing_the_wave()
+        {
+            foreach (var slot in Enumerable.Range(0, 8))
+                Assert.Equal(87, WaveData.Stand(slot, WaveDirection.South, 0, false).Y, 1); // 浪從北邊來
+        }
+
+        /// <summary>坦克一個人在靠場中的一側，其他三人往外側角落緊排〔攻略〕MMW。</summary>
+        [Fact]
+        public void Snaking_spin_leaves_the_tank_alone_on_the_inner_side()
+        {
+            foreach (var north in new[] { true, false })
+            {
+                var blue = SnakingData.SpinOrigin(north);
+                Assert.True(Math.Abs(SnakingData.SpinSpot(blue, 0).Y - 100) < Math.Abs(blue.Y - 100));
+                for (var rank = 1; rank < 4; rank++)
+                    Assert.True(Math.Abs(SnakingData.SpinSpot(blue, rank).Y - 100) > Math.Abs(blue.Y - 100));
+            }
+        }
+
+        [Fact]
+        public void Second_fire_runs_tank_melee_healer_ranged_from_the_west()
+            => Assert.Equal(new[] { 0, 2, 1, 3 }, Enumerable.Range(0, 4).OrderBy(rank => SnakingData.SecondFire[rank].X).ToArray());
+
+        /// <summary>最後的旋水：八方貼著場邊，斜角站到角落；雙重時沿著場邊逆時針移到縫裡，兩下都不重疊。</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Last_spin_uses_the_arena_edge(bool twice)
+        {
+            var spots = Enumerable.Range(0, 8).Select(slot => WaveData.EdgeClock(slot)).ToArray();
+            double Heading(Vector2 spot) => Math.Atan2(spot.X - 100, spot.Y - 100);
+            var headings = spots.Select(Heading).ToArray();
+            Assert.True(Gap(spots[4], new Vector2(81.7f, 118.3f)) < 0.1); // D1 在西南角
+            var second = twice ? headings : headings.SelectMany(value => new[] { value - Math.PI / 8, value + Math.PI / 8 }).ToArray();
+            var stay = Enumerable.Range(0, 8).Select(slot => WaveData.EdgeClock(slot, twice ? -WaveData.SpinStep : 0)).ToArray();
+            for (var slot = 0; slot < 8; slot++)
+            {
+                Assert.True(Scene(spots[slot], 1) && Scene(stay[slot], 1));
+                Assert.Equal(1, headings.Count(value => WaveData.InCone(spots[slot], WaveData.Center, value, WaveData.SpinDegrees)));
+                Assert.DoesNotContain(second, value => WaveData.InCone(stay[slot], WaveData.Center, value, (twice ? WaveData.SpinDegrees : WaveData.ReverseDegrees) + 2));
+                Assert.True(Gap(spots[slot], stay[slot]) / 7.8 < 1.5);
+                for (var other = 0; other < slot; other++)
+                    Assert.True(Gap(stay[slot], stay[other]) > RedHotData.InfernoRadius + 1);
+                // 放完火圈到場中，蒸氣（半徑 9）打不到。
+                Assert.True(Gap(stay[slot], WaveData.Center) > SnakingData.SteamRadius + 2);
+            }
+        }
+
         [Fact]
         public void Snaking_dive_and_aerial_splash_have_room()
         {
@@ -364,6 +414,7 @@ namespace Simulant.Tests
                 Assert.Equal(SnakingData.JumpOrder[jump], order[0]);
                 Assert.True(Gap(at[order[0]], red) > Gap(at[order[1]], red) + 0.8, $"第 {jump + 1} 跳差距太小");
                 var center = at[order[0]];
+                // 水組的坦克、遠程、近戰和同職能的火組疊在一起，位置與退路都相同。
                 Assert.All(order.Skip(1), rank => Assert.True(Gap(at[rank], center) > SnakingData.JumpRadius - 0.01, $"第 {jump + 1} 跳打到 {rank}"));
                 Assert.True(Gap(SnakingData.WaterDuringJumps, center) > SnakingData.JumpRadius + 0.6);
                 red = center;
@@ -381,20 +432,25 @@ namespace Simulant.Tests
                 {
                     var land = Enumerable.Range(0, 4).Select(rank => SnakingData.WaterLand(rank, lane, spread, dive)).ToArray();
                     var fire = SnakingData.FireLand(lane);
-                    foreach (var spot in land.Concat(new[] { fire }))
+                    foreach (var spot in land.Concat(new[] { fire, SnakingData.HealerWait, SnakingData.HealerApproach(lane) }))
                     {
-                        var start = spot + new System.Numerics.Vector2(0, 10);
-                        Assert.True(Scene(start, 0.9f) && !WaveData.InLane(start, WaveDirection.North, lane), $"{lane} {spot}");
+                        // 水坦被推過來，起點往南 10 公尺；其他人站定。
+                        var start = spot == land[0] ? spot + new System.Numerics.Vector2(0, 10) : spot;
+                        Assert.True(Scene(start, 0.9f) && (spot == SnakingData.HealerApproach(lane) || !WaveData.InLane(start, WaveDirection.North, lane)), $"{lane} {spot}");
                         Assert.All(SnakingData.FirstFire.Concat(SnakingData.SecondFire), center => Assert.True(Gap(center, spot) > 5.3 && Gap(center, start) > 5.3));
                         Assert.All(SnakingData.JumpWait, center => Assert.True(Gap(center, spot) > 6.3 && Gap(center, start) > 6.3, $"{lane} {spot} 踩到 {center}"));
                     }
-                    Assert.All(land, spot => Assert.True(Gap(spot, fire) > (spread ? 5.8 : 6.8), $"{lane} {spread} 水組打到火組"));
+                    // 分散不能打到火組；分攤時火補以外的火組一起分〔攻略〕MMW。
+                    Assert.All(land, spot => Assert.True(spread ? Gap(spot, fire) > 5.8 : Gap(spot, fire) < 0.1, $"{lane} {spread} 水組與火組的距離不對"));
+                    Assert.All(land, spot => Assert.True(Gap(spot, SnakingData.HealerApproach(lane)) > 5.9 && Gap(spot, SnakingData.HealerWait) > 5.9, $"{lane} {spread} 打到火補"));
                     if (spread)
                         for (var a = 0; a < 4; a++)
                             for (var b = 0; b < a; b++)
                                 Assert.True(Gap(land[a], land[b]) > 5.8);
                     // 火補最後才離開，趕得到乘浪的位置。
-                    Assert.True(Gap(SnakingData.JumpWait[1], fire + new System.Numerics.Vector2(0, 10)) / 7.8 < 3.6); // 趕路 1.3 倍，有 4 秒
+                    Assert.True(Gap(SnakingData.JumpWait[1], SnakingData.HealerWait) / 7.8 < 3.6); // 趕路 1.3 倍，有 4 秒
+                    Assert.True(Gap(SnakingData.HealerWait, SnakingData.HealerApproach(lane)) / 7.8 < 2);
+                    Assert.True(Gap(SnakingData.HealerApproach(lane), SnakingData.CutbackBait(lane)) / 7.8 < 1.4);
                 }
                 var red = SnakingData.RedStop(lane);
                 System.Numerics.Vector2 bait = SnakingData.CutbackBait(lane), under = SnakingData.UnderRed(lane);
@@ -498,16 +554,19 @@ namespace Simulant.Tests
             foreach (var lane in new[] { -15, 0, 15 })
                 foreach (var east in new[] { true, false })
                 {
+                    // MT 讓浪推，其他人開防擊退站定。
                     var start = GraveData.WaveStart(lane, east);
                     var land = start + new System.Numerics.Vector2(east ? 10 : -10, 0);
-                    Assert.False(WaveData.InLane(start, WaveDirection.East, lane));
-                    foreach (var spot in new[] { start, land })
+                    var stand = GraveData.WaveStand(lane);
+                    Assert.False(WaveData.InLane(start, WaveDirection.East, lane) || WaveData.InLane(stand, WaveDirection.East, lane));
+                    Assert.True(Gap(land, stand) / 7.8 < 1);
+                    foreach (var spot in new[] { start, land, stand })
                     {
                         Assert.True(spot.X > 81 && spot.X < 95.5);
                         Assert.All(corners, center => Assert.True(Gap(spot, center) > 5.05, $"{lane} {east} {spot}"));
                         Assert.True(Gap(spot, GraveData.Pair(true)) > 6.5 && Gap(spot, GraveData.Pair(false)) > 6.5);
                     }
-                    Assert.True(Gap(land, GraveData.AfterWave) / 6 < 1.6);
+                    Assert.True(Gap(stand, GraveData.AfterWave) / 6 < 1.6);
                 }
             Assert.All(corners.Concat(new[] { GraveData.Pair(true), GraveData.Pair(false), GraveData.Center, new System.Numerics.Vector2(100, 85), new System.Numerics.Vector2(100, 115) }),
                 center => Assert.True(Gap(GraveData.AfterWave, center) > 9.3, $"{center}"));

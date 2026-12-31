@@ -163,7 +163,7 @@ namespace Simulant.Content.M11S.Presets
                 }
                 for (var slot = 0; move && slot < 8; slot++)
                     if (IsAlive(slot))
-                        Move(slot, Spot(MeteorData.TowerStand(West(slot), _north[slot], flies(slot)), 0.1f), (cast + 3, hit - 1.5), hit + 0.1);
+                        Move(slot, Spot(MeteorData.TowerStand(West(slot), _north[slot], flies(slot), !_tethered[slot]), 0.1f), (cast + 3, hit - 1.5), hit + 0.1);
                 var shown = new[] { 0, 0, 0, 0 };
                 // 塔上的人數標示：地圖效果 0x0E～0x11，0 人 0x100、1 人 0x20/0x10、2 人 0x80/0x40（場地檔案的動畫名稱）。
                 Poll(0.2, () =>

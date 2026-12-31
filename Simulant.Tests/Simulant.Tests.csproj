@@ -48,6 +48,7 @@
 		<Compile Include="..\Simulant\Content\M9S\Data\BatPatternData.cs" Link="Linked\BatPatternData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\CoffinData.cs" Link="Linked\CoffinData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\AetherDrainData.cs" Link="Linked\AetherDrainData.cs" />
+		<Compile Include="..\Simulant\Content\M9S\Data\PulseData.cs" Link="Linked\PulseData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\FlailData.cs" Link="Linked\FlailData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\CellData.cs" Link="Linked\CellData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\DeathmatchData.cs" Link="Linked\DeathmatchData.cs" />

@@ -181,7 +181,10 @@ namespace Simulant.Content.M9S.Data
             return true;
         }
 
-        /// <summary>這名隊員這一刻想站的地方：坦克先踩塔再打自己的連枷，其他人先打鐵釘，再分南北打連枷。</summary>
+        /// <summary>打鐵釘的人：兩位補師與兩位遠程。MT 與 D1 打北邊的連枷，ST 與 D2 打南邊的〔攻略：MMW〕。</summary>
+        internal static bool OnDoornail(int slot) => slot == 2 || slot == 3 || slot > 5;
+
+        /// <summary>這名隊員這一刻想站的地方：坦克先踩塔再打連枷，近戰在同一側等塔判定完再靠近，補師與遠程離鐵釘遠一些。</summary>
         internal static Vector2 Wish(int slot, double time, Wave[] waves)
         {
             var side = slot % 2;
@@ -192,13 +195,9 @@ namespace Simulant.Content.M9S.Data
             var hit = M9SSchedule.TowerHit[wave];
             if (slot < 2)
                 return data.Tower(side) + (time <= hit + 0.3 ? Vector2.Zero : Toward(data.Tower(side), 2.5f));
-            if (time < DoornailDown[wave])
-            {
-                // 近戰貼著漏電範圍的外緣，遠程與補師再遠一些。
-                var distance = LeakRadius(wave, time) + (slot == 4 || slot == 5 ? 1.5f : 4 + slot % 3);
-                return data.Doornail + Toward(data.Doornail, distance);
-            }
-            return data.Tower(side) + Toward(data.Tower(side), slot < 6 && slot > 3 ? 2.5f : 5);
+            if (OnDoornail(slot))
+                return data.Doornail + Toward(data.Doornail, LeakRadius(wave, Math.Min(time, DoornailDown[wave])) + 4 + slot % 3);
+            return data.Tower(side) + Toward(data.Tower(side), time <= hit + 0.3 ? TowerRadius + 1.5f : 2.5f);
         }
 
         private static Vector2 Toward(Vector2 from, float distance) => Vector2.Normalize(M9SArena.Center - from) * distance;

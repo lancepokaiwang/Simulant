@@ -65,7 +65,8 @@ namespace Simulant.Content.M10S.Data
                 Statuses = M10SCombatData.Statuses,
                 Heals = M10SCombatData.Heals,
                 Hits = hits,
-                Shared = new Dictionary<uint, int> { [46464] = 2, [46487] = 2, [46531] = 8, [46552] = 4 }
+                // 騰火踏浪的紀錄都是一人承受，兩人分攤時各吃一半〔攻略：可以分攤〕〔推論：平分〕。
+                Shared = new Dictionary<uint, int> { [46464] = 2, [46487] = 2, [46531] = 8, [46552] = 4, [47390] = 1, [47391] = 1, [47392] = 1, [47393] = 1 }
             };
         }
     }

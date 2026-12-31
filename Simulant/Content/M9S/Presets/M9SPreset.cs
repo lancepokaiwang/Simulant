@@ -15,11 +15,11 @@ namespace Simulant.Content.M9S.Presets
 {
     /// <summary>
     /// 繁中服分支：第一層各預設共用的場地、滿足層數與重複出現的機制。
-    /// 時間取自〔FF Logs〕，技能編號與範圍取自〔BossMod〕。站位暫用〔BossMod〕（toxic）的安排與〔自訂〕，還不是 MMW 打法。
+    /// 時間取自〔FF Logs〕，技能編號與範圍取自〔BossMod〕。站位照〔攻略：MMW〕，攻略沒有寫的標〔自訂〕。
     /// </summary>
     internal abstract class M9SPreset : HeavyweightPreset<Scene>
     {
-        protected const string SourceNote = "時間取自國際服擊殺紀錄，技能範圍取自 BossMod。站位還不是 MMW 打法。只有國際服（或繁中服更新 7.4 之後）能執行。";
+        protected const string SourceNote = "時間取自國際服擊殺紀錄，技能範圍取自 BossMod。站位照 MMW 攻略。只有國際服（或繁中服更新 7.4 之後）能執行。";
 
         protected override Scene CreateScene(Simulant.Simulation.Runtime.SimEntityManager entities) => new Scene(_host, entities);
         public sealed override int TerritoryId => Scene.Territory;
@@ -243,6 +243,7 @@ namespace Simulant.Content.M9S.Presets
             => periodic || M9SCombat.FromAdds.Contains(action) ? fraction : fraction * M9SSchedule.SatietyDamage(Satiety, Top._overSatisfied);
 
         // ── 重複出現的機制（時間是該段的秒數）──
+        // 沒有機制時圍著首領的位置〔自訂〕。
         protected static readonly Vector2[] NeutralSpots =
         {
             new Vector2(100, 94), new Vector2(100, 106), new Vector2(97, 109), new Vector2(103, 109),
@@ -254,8 +255,9 @@ namespace Simulant.Content.M9S.Presets
         protected override (double From, double To)[] RootedWindows => M9SSchedule.Rooted;
         protected sealed override IReadOnlyList<(double At, int Boss, ushort Status, ushort? Param)> BossAuras => M9SSchedule.Auras;
 
-        private static readonly Vector2[] BusterSpots = { new Vector2(100, 90), new Vector2(100, 111), new Vector2(90, 100) };
-        private static readonly Vector2[] LargeBusterSpots = { new Vector2(110, 86), new Vector2(110, 114), new Vector2(86, 100) };
+        // 兩位坦克在北側，MT 左（西）ST 右（東），其他人在南側〔攻略：MMW，座標由速覽圖量出〕；三場紀錄的站法相同〔FF Logs〕。
+        private static readonly Vector2[] BusterSpots = { new Vector2(93, 94), new Vector2(107, 94), new Vector2(100, 106) };
+        private static readonly Vector2[] LargeBusterSpots = { new Vector2(88.5f, 89), new Vector2(111.5f, 89), new Vector2(100, 106) };
 
         /// <summary>硬核：仇恨前兩名各吃一個範圍死刑，滿足 8 層以上時半徑從 6 變 15。</summary>
         protected void AddHardcore(SimTimeline timeline, double cast, double hit)
@@ -304,8 +306,8 @@ namespace Simulant.Content.M9S.Presets
             }, "硬核判定");
         }
 
-        /// <summary>殘暴之雨：連續多次的分攤，次數隨滿足層數增加。點名對象是隨機的〔推論〕。</summary>
-        protected void AddBrutalRain(SimTimeline timeline, double cast, double firstHit, Vector2 gather)
+        /// <summary>殘暴之雨：連續多次的分攤，次數隨滿足層數增加。隨機點一名補師，全員在場中集合〔攻略：MMW〕。</summary>
+        protected void AddBrutalRain(SimTimeline timeline, double cast, double firstHit)
         {
             var action = Define(45955, ActionArea.Circle(6));
             var target = -1;
@@ -315,12 +317,14 @@ namespace Simulant.Content.M9S.Presets
                 var alive = AliveSlots.ToArray();
                 if (alive.Length == 0)
                     return;
-                target = alive[Random.Next(alive.Length)];
+                // 兩位補師都陣亡時點其他人〔自訂〕。
+                var healers = alive.Where(slot => slot == 2 || slot == 3).DefaultIfEmpty(alive[0]).ToArray();
+                target = healers[Random.Next(healers.Length)];
                 Icon(target, 305);
                 var hits = M9SSchedule.RainHits(Satiety);
                 var end = firstHit + (hits - 1) * M9SSchedule.RainInterval;
-                // 不管點到誰，隊友都到固定的集合點；本人被點名時要自己過去。
-                MoveAll(_ => Spot(gather, 1), (cast + 1.2, firstHit - 1), end + 0.3, urgent: true);
+                // 不管點到誰，隊友都到場中；本人被點名時要自己過去。
+                MoveAll(_ => Spot(Center, 1), (cast + 1.2, firstHit - 1), end + 0.3, urgent: true);
                 for (var i = 0; i < hits; i++)
                 {
                     var first = i == 0;
@@ -380,21 +384,22 @@ namespace Simulant.Content.M9S.Presets
         }
 
         /// <summary>終曲：全體傷害，場地變成圓形，緊接著粉碎脈衝。滿足 8 層以上時用另一組技能編號。</summary>
-        protected void AddFinale(SimTimeline timeline, double cast, double hit, double pulse)
+        protected void AddFinale(SimTimeline timeline, double cast, double hit, double pulse, int circles)
         {
             var large = false;
             timeline.At(cast, () =>
             {
                 large = LargeAttacks;
                 BossCast(Plain(large ? 45889u : 45888u));
-                MoveAll(_ => Spot(new Vector2(100, 104), 0.8f), (cast + 1.5, cast + 4.5), pulse + 0.3);
+                // 場地會變成圓形，先離開四個角落。
+                MoveAll(slot => Spot(NeutralSpots[slot], 1), (cast + 1.5, cast + 4.5), pulse + 0.3);
             }, "終曲讀條");
             timeline.At(hit, () =>
             {
                 Raidwide(large ? 45936u : 45935u);
                 SetShape(M9SArenaShape.Circle);
             }, "終曲，場地變圓形");
-            AddPulse(timeline, pulse, new Vector2(100, 104));
+            AddPulse(timeline, pulse, circles);
         }
 
         /// <summary>貪渴：全體傷害，圓形場地恢復成正方形。</summary>
@@ -459,27 +464,28 @@ namespace Simulant.Content.M9S.Presets
             double Heading(int index, int cone) => Math.PI - (DeathmatchData.ConeOffset(index, shifted) + cone * 45) * Math.PI / 180;
         }
 
-        /// <summary>粉碎脈衝：所有人腳下各一個圓，起讀時決定位置。對象是全員〔推論〕。</summary>
-        protected void AddPulse(SimTimeline timeline, double cast, Vector2 gather)
+        /// <summary>
+        /// 粉碎脈衝：隨機地面出現延遲爆炸的圓，躲開就好〔攻略：MMW〕。前兩次 6 個，之後 8 個〔FF Logs：三場〕。
+        /// 圓不會互相重疊是看〔實戰影片〕兩次的畫面，位置沒有紀錄，隨機放是〔推論〕。
+        /// </summary>
+        protected void AddPulse(SimTimeline timeline, double cast, int count)
         {
-            var action = Define(45939, ActionArea.Circle(5));
+            var action = Define(45939, ActionArea.Circle(PulseData.Radius));
             var hit = cast + M9SSchedule.PulseDelay;
             var circles = Array.Empty<(Vector2 Position, SimActor Caster)>();
             timeline.At(cast, () =>
             {
-                circles = AliveSlots.Select(slot =>
+                circles = PulseData.Place(count, Random).Select(position =>
                 {
-                    var position = Scene.Party[slot].Pos;
                     var caster = Helper(position);
                     caster.BeginCast(action);
                     return (position, caster);
                 }).ToArray();
-                bool Safe(Vector2 position, float margin)
-                    => InArena(position, 1.2f) && circles.All(circle => Vector2.Distance(position, circle.Position) >= 5 + margin);
-                var spot = SafeSpotFinder.Nearest(gather, Center, M9SArena.HalfSize, position => Safe(position, 1.5f))
-                    ?? SafeSpotFinder.Nearest(gather, Center, M9SArena.HalfSize, position => Safe(position, 0.5f));
-                if (spot is Vector2 safe)
-                    MoveAll(_ => Spot(safe), (cast + 1.2, hit - 0.6), hit + 0.1, urgent: true);
+                var places = circles.Select(circle => circle.Position).ToArray();
+                // 沒有被蓋到的人不用動，其他人就近躲開。
+                foreach (var slot in AliveSlots)
+                    if (PulseData.SafeSpot(Scene.Party[slot].Pos, places) is Vector2 safe)
+                        Move(slot, Spot(safe, 0.2f), (cast + 1.2, hit - 0.8), hit + 0.1, urgent: true);
             }, "粉碎脈衝讀條");
             timeline.At(hit, () =>
             {

@@ -251,7 +251,7 @@ namespace Simulant.Content.M11S.Presets
 
         // ── 彗星雨 ──
         /// <summary>三輪腳下圈，接著分散（彗星）或分攤（重彗星）。</summary>
-        protected void AddCometites(SimTimeline timeline, int index, Func<int, int, Vector2> trail, Vector2 stack, Vector2[] spread, double gather)
+        protected void AddCometites(SimTimeline timeline, int index, Func<int, int, Vector2> trail, Vector2 stack, Func<int, Vector2> spread, double gather)
         {
             var cast = T(M11SSchedule.CometiteCast[index]);
             var spreading = index == 0 ? Rolled.FirstSpread : !Rolled.FirstSpread;
@@ -274,15 +274,25 @@ namespace Simulant.Content.M11S.Presets
             var second = cast + M11SSchedule.CometiteStep + M11SSchedule.CometiteSeconds;
             timeline.At(second + 0.05, () =>
             {
+                var third = Enumerable.Range(0, 8).Select(other => trail(other, 2)).Distinct().ToArray();
                 for (var slot = 0; slot < 8; slot++)
                 {
                     // 第三圈還沒爆炸：自己腳下那一圈直接離開，別人的要繞過去。
                     var from = trail(slot, 2);
-                    var pending = Enumerable.Range(0, 8).Select(other => trail(other, 2)).Distinct().Where(center => Vector2.Distance(center, from) > 6.6f)
-                        .Select(center => (center, 6.6f)).ToArray();
-                    MoveAround(slot, spreading ? spread[slot] : stack, spreading ? 0.2f : 0.8f, (second + 1.6, comet - 0.4), comet + 0.1, pending);
+                    var pending = third.Where(center => Vector2.Distance(center, from) > 6.6f).Select(center => (center, 6.6f)).ToArray();
+                    var goal = spreading ? spread(slot) : stack;
+                    var wait = WeaponData.Outside(goal, third, 6.7f);
+                    var early = wait != goal;
+                    MoveAround(slot, wait, spreading ? early ? 0.1f : 0.2f : 0.8f, early ? (second + 1.2, second + 1.75) : (second + 1.6, comet - 0.4), early ? second + 2.05 : comet + 0.1, pending);
                 }
             }, "第二圈爆炸後到彗星的位置");
+            timeline.At(second + M11SSchedule.CometiteStep + 0.05, () =>
+            {
+                var third = Enumerable.Range(0, 8).Select(other => trail(other, 2)).Distinct().ToArray();
+                for (var slot = 0; spreading && slot < 8; slot++)
+                    if (WeaponData.Outside(spread(slot), third, 6.7f) != spread(slot))
+                        Move(slot, Spot(spread(slot), 0.2f), (comet - 1, comet - 0.4), comet + 0.1, urgent: true);
+            }, "第三圈爆炸後就位");
             var target = -1;
             timeline.At(cometCast, () =>
             {

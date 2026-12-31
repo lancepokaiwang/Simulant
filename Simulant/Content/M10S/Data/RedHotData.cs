@@ -6,7 +6,7 @@ namespace Simulant.Content.M10S.Data
     /// <summary>
     /// 繁中服分支：空中旋火、火浪回切、旋繞巨火的站位。座標以「火紅跳到北邊」為準，用 FlameFloaterData.Rotate 轉到實際的方向。
     /// 打法照〔攻略〕MMW：MT 往左拉，全員散開放火圈，擠在火區旁的角落，讓唯一沒有火的 30 度通道朝向對角，再沿通道分攤三次。
-    /// 北排由西向東是 D1、D2、ST、H2、D4，D1 往下是 MT、H1、D3〔攻略〕MMW；確切座標參考一場〔FF Logs〕的散開方式排的〔自訂〕。
+    /// 貼著火帶的北排由西向東是 D1、D2、ST、H2、D4，貼著場邊的西欄往下是 MT、H1、D3；座標由攻略影片的俯視圖換算，誤差約 1 公尺。
     /// </summary>
     internal static class RedHotData
     {
@@ -18,26 +18,29 @@ namespace Simulant.Content.M10S.Data
         /// <summary>散開放火圈的位置，索引是隊伍位置。</summary>
         internal static readonly Vector2[] Inferno =
         {
-            new Vector2(81, 104.3f), new Vector2(97.5f, 95), new Vector2(81.5f, 110.6f), new Vector2(103.5f, 94),
-            new Vector2(85.5f, 98.3f), new Vector2(91.5f, 96.5f), new Vector2(88, 112.8f), new Vector2(109.5f, 93)
+            new Vector2(81, 100), new Vector2(96, 91.5f), new Vector2(81, 107), new Vector2(103, 91.5f),
+            new Vector2(81.2f, 91.5f), new Vector2(89, 91.5f), new Vector2(81, 114), new Vector2(110, 91.5f)
         };
 
         /// <summary>放完火圈先走到這裡，不穿過別人的火圈。</summary>
         internal static readonly Vector2[] Exit =
         {
-            new Vector2(87.2f, 104.4f), new Vector2(97.5f, 102), new Vector2(89.4f, 105.2f), new Vector2(103, 101.5f),
-            new Vector2(88.4f, 103.5f), new Vector2(92.5f, 102.5f), new Vector2(94, 109.5f), new Vector2(108.5f, 101.5f)
+            new Vector2(87, 101), new Vector2(95, 97.7f), new Vector2(87, 105.5f), new Vector2(102, 98),
+            new Vector2(85.4f, 96), new Vector2(89, 97.5f), new Vector2(86.5f, 111), new Vector2(109, 98)
         };
 
-        /// <summary>MT 站到這裡，把火紅拉到 BossGoal。</summary>
-        internal static readonly Vector2 PullSpot = new Vector2(98, 110.1f);
-        internal static readonly Vector2 BossGoal = new Vector2(93, 106);
-        /// <summary>擠在一起的位置：在火紅的另一側，通道朝場地遠端的對角方向。
-        /// 通道只往下偏約 12 度而不是正對角落：首領或最遠的人偏一點時，第三次分攤後仍有地方可以離開火圈〔自訂〕。</summary>
-        internal static readonly Vector2 Pocket = new Vector2(87.9f, 104.9f);
+        internal static readonly Vector2 BossGoal = new Vector2(91, 101.5f);
+        /// <summary>
+        /// MT 要站哪裡才會把火紅從 boss 拉到 goal：火紅停在離坦克 BossStop 的地方。
+        /// 火紅起讀空中旋火時就停下，每場停的位置不同，固定站一點會差到 2 公尺。
+        /// </summary>
+        internal static Vector2 PullSpot(Vector2 boss, Vector2 goal)
+            => goal + (Vector2.Distance(boss, goal) < 0.5f ? new Vector2(0, 1) : Vector2.Normalize(goal - boss)) * BossStop;
+        /// <summary>擠在一起的位置：北排與西欄的夾角，在火紅的另一側，通道因此朝場地遠端的對角〔攻略〕MMW。</summary>
+        internal static readonly Vector2 Pocket = new Vector2(86.9f, 98.1f);
 
         /// <summary>三次分攤與最後離開火圈的位置，離火紅多遠。每次往前走超過一個火圈的半徑。</summary>
-        internal static readonly float[] ChannelSteps = { 5, 11.4f, 17.8f, 24.2f };
+        internal static readonly float[] ChannelSteps = { 4, 10.2f, 16.4f, 22.6f };
 
         internal static Vector2 Rotate(Vector2 northPosition, int side) => FlameFloaterData.Rotate(northPosition, side);
 

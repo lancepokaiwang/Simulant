@@ -148,7 +148,7 @@ namespace Simulant.Content.M10S.Presets
     {
         internal override M10SSection Section => M10SSection.Enrage;
         public override string Name => "9 最後的旋水到狂暴";
-        public override string Description => "最後一次兄弟同心後，依場地八方往外引旋水，同時在原地放空中旋火。\n\n" +
+        public override string Description => "最後一次兄弟同心後，依場地八方貼著場邊引旋水（斜角站到角落），同時在原地放空中旋火。\n\n" +
             "反向留在原位放火，雙重往逆時針轉到縫裡放火；放完立刻進中間躲蒸氣爆發。\n" +
             "旋繞巨火三次分攤：中間、右下、左下。MT 不跟分攤，到北側空地接深海衝擊（站最遠，記得開防擊退）。\n" +
             "兩次雙鬥志昂揚後讀無歸浪捲，讀完全滅。\n\n" + SourceNote;
@@ -187,10 +187,10 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(537.3), () =>
             {
                 Slide(Red, new Vector2(100, 97), 0.8, Math.PI);
-                MoveAll(slot => Spot(WaveData.Clock(Scene.Center, Math.PI, slot, 17), 0.2f), (T(539.5), spin - 1.5), spin + 0.1);
+                MoveAll(slot => Spot(WaveData.EdgeClock(slot), 0.2f), (T(539.5), spin - 1.5), spin + 0.1);
             }, "依場地八方散開");
             AddSpin(timeline, 3, () => AliveSlots.ToArray(), again =>
-                MoveAll(slot => Spot(WaveData.Clock(Scene.Center, Math.PI, slot, 17, again ? -WaveData.SpinStep : 0), 0.15f), (spin + 0.8, spin + 1.5), spin + 2.62, urgent: true));
+                MoveAll(slot => Spot(WaveData.EdgeClock(slot, again ? -WaveData.SpinStep : 0), 0.15f), (spin + 0.8, spin + 1.5), spin + 2.62, urgent: true));
             // 兩隻放完招就各自跟著坦克走〔FF Logs：四場〕。
             timeline.At(T(538.3), () => FaceTank(Red), "火紅恢復跟著坦克");
             timeline.At(spin + 2.7, () => FaceTank(Blue), "深藍恢復跟著坦克");

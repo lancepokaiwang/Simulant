@@ -39,7 +39,7 @@ namespace Simulant.Content.M10S.Data
         /// <summary>面向浪來的方向，由左到右的各欄（離中線多遠）。</summary>
         private static float[] Columns(int lane) => lane == 0 ? new[] { -13.5f, 13.5f } : new[] { 0f, -13.5f * Math.Sign(lane) };
 
-        /// <summary>擊退前的站位；被推 10 公尺後剛好是分散或分攤的位置。</summary>
+        /// <summary>擊退前的站位；被推 10 公尺後就是分散或分攤的位置。</summary>
         internal static Vector2 Stand(int slot, WaveDirection wave, int lane, bool spread)
         {
             var push = Push(wave);
@@ -52,7 +52,8 @@ namespace Simulant.Content.M10S.Data
                 Array.Reverse(columns);
             var group = slot % 2; // MT 組偏左
             if (!spread)
-                return Center + across * columns[group] - push * 9;
+                // 站在靠浪那一側的標點上（標點離中心 13），被推到中線附近分攤〔攻略〕MMW。
+                return Center + across * columns[group] - push * 13;
             // 每組一直列，由浪往內是遠程、坦克、近戰、補師，間隔 6.3 公尺（浪花半徑 5）〔攻略〕。
             var order = new[] { 1, 3, 2, 0 }[slot / 2];
             return Center + across * columns[group] + push * (-18.9f + 6.3f * order);
@@ -69,6 +70,13 @@ namespace Simulant.Content.M10S.Data
         /// <summary>以首領為中心的八方位置。heading 是首領的面向，turn 是再轉幾度。</summary>
         internal static Vector2 Clock(Vector2 boss, double heading, int slot, float distance = SpinDistance, double turn = 0)
             => boss + Direction(heading - (ClockSteps[slot] * 45 + turn) * Math.PI / 180) * distance;
+
+        /// <summary>場地八方貼著場邊的位置：正方位在邊的中央、斜角在角落〔攻略〕MMW。turn 是再轉幾度，同樣貼著邊。</summary>
+        internal static Vector2 EdgeClock(int slot, double turn = 0)
+        {
+            var direction = Direction(Math.PI - (ClockSteps[slot] * 45 + turn) * Math.PI / 180);
+            return Center + direction * (18.3f / Math.Max(Math.Abs(direction.X), Math.Abs(direction.Y)));
+        }
 
         internal static Vector2 Direction(double heading) => new Vector2((float)Math.Sin(heading), (float)Math.Cos(heading));
 

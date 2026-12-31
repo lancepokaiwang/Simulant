@@ -63,8 +63,9 @@ namespace Simulant.Content.M11S.Presets
         public override string Description => "武器先放在地上，中間插入一次彗星雨，三把武器打完再來一次，兩次的分散與分攤一定相反。\n\n" +
             "第一次彗星雨：坦克與近戰一起從首領腳下往北、再順時針走三圈；H1 西南、H2 東南、D3 西北、D4 東北各走自己的角落。\n" +
             "兵武：和第一次相同，但起點與三角形的朝向不固定。\n" +
-            "第二次彗星雨：全隊一起順時針走三圈。\n" +
-            "攻略沒有寫第三圈之後的座標，集合分攤與分散的位置是自訂的。\n\n" + SourceNote;
+            "第二次彗星雨：首領停在最後一把武器的位置，全隊先到首領背後（場中那一側）。坦克與近戰順時針繞首領走三圈，遠程與補師往後退三圈。\n" +
+            "分攤在首領背後；分散時坦克在首領前面兩側、近戰在背後兩側，遠程與補師在外圈，由左到右是 H1、D3、D4、H2（從場中看向首領是由右到左）。\n" +
+            "分散的位置如果還有沒爆炸的黃圈，先停在圈外，爆完再就位。每一圈的間隔是自訂的。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
@@ -92,9 +93,9 @@ namespace Simulant.Content.M11S.Presets
             AddTrophyCasts(timeline, 1);
             AddRaidless(timeline, "彗星雨", 46098, T(M11SSchedule.Stardust));
             AddWeapons(timeline, 1, T(M11SSchedule.TrophyWeapons[1]) + 3, 0);
-            AddCometites(timeline, 0, WeaponData.Cometite, WeaponData.CometStack, WeaponData.CometSpread, T(M11SSchedule.Stardust) + 0.5);
+            AddCometites(timeline, 0, WeaponData.Cometite, WeaponData.CometStack, slot => WeaponData.CometSpread[slot], T(M11SSchedule.Stardust) + 0.5);
             var last = Rolled.Positions[1][2];
-            AddCometites(timeline, 1, (_, round) => WeaponData.Ring(last, round), WeaponData.RingStack(last), WeaponData.RingSpread,
+            AddCometites(timeline, 1, (slot, round) => WeaponData.Ring(last, slot, round), WeaponData.RingStack(last), slot => WeaponData.RingSpread(last, slot),
                 T(M11SSchedule.FirstDash[1]) + 2 * M11SSchedule.DashInterval + M11SSchedule.AreaDelay + 0.1);
         }
     }
@@ -214,7 +215,7 @@ namespace Simulant.Content.M11S.Presets
         public override string Description => "全員血量變成 1，接著連續六把武器。\n\n" +
             "記住武器出現的順序，每把的處理和兵武相同。前三把與後三把各是斧、鐮刀、劍一把。\n" +
             "從第三把開始，武器打完會在原地留下大漩渦，判定完馬上離開，也不要走進之前的漩渦。\n" +
-            "六把打完後，每個漩渦朝最近的兩個人各吹一道 90 度的強風：北邊 MT、D3，西邊 H1、D1，東邊 H2、D4，南邊 ST、D2，往外側兩邊拉開。\n" +
+            "六把打完後，每個漩渦朝最近的兩個人各吹一道 90 度的強風：北邊 MT、D1，西邊 H1、D3，東邊 H2、D4，南邊 ST、D2，往外側兩邊拉開。\n" +
             "漩渦什麼時候消失沒有資料，這裡是強風後 2.5 秒。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {

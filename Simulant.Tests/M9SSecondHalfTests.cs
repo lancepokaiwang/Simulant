@@ -93,7 +93,7 @@ namespace Simulant.Tests
                     Assert.Equal(3, new[] { wave.Doornail, wave.North, wave.South }.Select(FlailData.PlaceOf).Where(place => place < 8).Distinct().Count());
         }
 
-        public static IEnumerable<object[]> Turns() => Enumerable.Range(0, 8).Select(turn => new object[] { turn });
+        public static IEnumerable<object[]> Turns() => Enumerable.Range(0, CellData.Patterns).Select(turn => new object[] { turn });
 
         [Theory]
         [MemberData(nameof(Turns))]
@@ -107,7 +107,12 @@ namespace Simulant.Tests
                     Enumerable.Range(0, 4).Select(order => CellData.SlotOf(set, order)));
                 var places = sets[set];
                 var spots = Enumerable.Range(0, 8).Select(slot => CellData.IsOnTowers(slot, set)
-                    ? CellData.Tower(places[slot / 2]) : CellData.SonicSpot(places, slot, false)).ToArray();
+                    ? CellData.TowerSpot(places, slot / 2) : CellData.SonicSpot(places, slot, false)).ToArray();
+                for (var order = 0; order < CellData.PerSet; order++)
+                    Assert.True(Vector2.Distance(CellData.TowerSpot(places, order), CellData.Tower(places[order])) < CellData.TowerRadius - 1);
+                // 不會四正或四斜，也不會連續三個〔攻略：MMW〕。
+                Assert.False(places.All(place => place % 2 == places[0] % 2));
+                Assert.DoesNotContain(places, place => places.Contains((place + 1) % 8) && places.Contains((place + 2) % 8));
                 var tank = 1 - set;
                 Assert.Equal(new[] { tank }, Hit(spots, tank, CellData.WideCone));
                 Assert.Equal(new[] { tank + 2 }, Hit(spots, tank + 2, CellData.NarrowCone));
@@ -129,10 +134,22 @@ namespace Simulant.Tests
             var sets = CellData.Build(0);
             Assert.True(Vector2.Distance(CellData.Tower(sets[0][0]), new Vector2(108.5f, 91.5f)) < 0.1f);
             Assert.True(Vector2.Distance(CellData.Tower(sets[1][3]), new Vector2(88, 100)) < 0.1f);
-            // 紀錄中第一組的分攤在西南偏西，補師在正北，兩名輸出在東南。
             Assert.Equal(247.5, CellData.WideGap(sets[0]));
-            Assert.Equal(0, CellData.SpreadGap(sets[0], 3));
-            Assert.Equal(135, CellData.SpreadGap(sets[0], 5));
+            // 三場紀錄的第一組塔都排得出來。
+            foreach (var logged in new[] { new[] { 1, 3, 4, 7 }, new[] { 1, 2, 4, 7 }, new[] { 1, 4, 6, 7 } })
+                Assert.Contains(Enumerable.Range(0, CellData.Patterns), pattern => CellData.Build(pattern)[0].SequenceEqual(logged));
+            Assert.Equal(CellData.Patterns, Enumerable.Range(0, CellData.Patterns).Select(CellData.FirstSetName).Distinct().Count());
+        }
+
+        /// <summary>攻略圖：塔在北、東南、西南、西北時，十二點是東偏北，補師在西，輸出在南〔攻略：MMW〕。</summary>
+        [Fact]
+        public void Spread_sonic_puts_healers_left_and_damage_right()
+        {
+            var places = new[] { 0, 3, 5, 7 };
+            Assert.Contains(Enumerable.Range(0, CellData.Patterns), pattern => CellData.Build(pattern).Any(set => set.SequenceEqual(places)));
+            Assert.Equal(67.5, CellData.WideGap(places));
+            Assert.Equal(270, CellData.SpreadGap(places, 3));
+            Assert.Equal(180, CellData.SpreadGap(places, 5));
         }
 
         public static IEnumerable<object[]> ScratchCases()

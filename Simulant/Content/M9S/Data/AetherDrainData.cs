@@ -21,11 +21,15 @@ namespace Simulant.Content.M9S.Data
         /// <summary>十字每一臂的長度與完整寬度。</summary>
         internal const float CrossLength = 40, CrossWidth = 10;
 
-        internal const double StandRadius = 18;
-        private const double DodgeDegrees = 7;
+        /// <summary>被點名的人貼著場邊放；還沒點到與放完的人在內側等，距離是〔自訂〕。</summary>
+        internal const double EdgeRadius = 18.7, WaitRadius = 9;
+        // 兩種距離往旁邊讓的寬度都約 1 公尺。場邊不能讓太多，十字才不會蓋到場中。
+        private const double EdgeDodge = 3, WaitDodge = 7;
 
-        /// <summary>每個位置固定的方位角，剛好在兩個扇形的交界〔BossMod〕（toxic 站位）。</summary>
-        internal static readonly double[] StandHeadings = new[] { -157.5, 22.5, -67.5, 112.5, -22.5, 67.5, -112.5, 157.5 }
+        /// <summary>
+        /// 每個位置固定的方位角，剛好在兩個扇形的交界：北邊 MT 左 ST 右，西邊 D3 上 H1 下，東邊 D4 上 H2 下，南邊 D1 左 D2 右〔攻略：MMW〕。
+        /// </summary>
+        internal static readonly double[] StandHeadings = new[] { -157.5, 157.5, -67.5, 67.5, -22.5, 22.5, -112.5, 112.5 }
             .Select(degrees => degrees * Math.PI / 180).ToArray();
 
         /// <summary>第 step 組扇形的方位角（另一個在正對面）。每組轉 45 度；起點與方向是〔推論〕。</summary>
@@ -39,8 +43,11 @@ namespace Simulant.Content.M9S.Data
             return difference < (FanAngle / 2 + marginDegrees) * Math.PI / 180;
         }
 
-        /// <summary>這一組扇形判定時的站位：扇形貼著自己的位置時，往另一邊挪 7 度。</summary>
-        internal static Vector2 StandPosition(int slot, double? fanHeading)
+        /// <summary>第 group 組被點名的人，從哪一組扇形前走到場邊、到哪一組扇形後才放完。</summary>
+        internal static bool AtEdge(int group, int step) => step == group || step == group + 1;
+
+        /// <summary>這一組扇形判定時的站位：扇形貼著自己的位置時，往另一邊挪一點。</summary>
+        internal static Vector2 StandPosition(int slot, double? fanHeading, bool edge)
         {
             var heading = StandHeadings[slot];
             if (fanHeading is double fan && InFan(heading, fan, 1))
@@ -48,9 +55,9 @@ namespace Simulant.Content.M9S.Data
                 var fromFan = M9SArena.AngleDifference(heading, fan);
                 if (Math.Abs(fromFan) > Math.PI / 2)
                     fromFan = M9SArena.AngleDifference(heading, fan + Math.PI);
-                heading += Math.Sign(fromFan) * DodgeDegrees * Math.PI / 180;
+                heading += Math.Sign(fromFan) * (edge ? EdgeDodge : WaitDodge) * Math.PI / 180;
             }
-            return M9SArena.Polar(heading, StandRadius);
+            return M9SArena.Polar(heading, edge ? EdgeRadius : WaitRadius);
         }
 
         internal static bool InCross(Vector2 position, Vector2 center, double heading, float margin)
@@ -64,11 +71,15 @@ namespace Simulant.Content.M9S.Data
         }
 
         /// <summary>
-        /// 依序躲各組十字的位置。所有十字在第一組爆炸之前就都看得到，所以整條路線一起選，讓每次換位都短。
+        /// 依序躲各組十字的位置。沒有人放歪的話場中一定安全，全員在首領腳下集合就好〔攻略：MMW〕；
+        /// 有人放歪時才另外找〔自訂〕。所有十字在第一組爆炸之前就都看得到，所以整條路線一起選，讓每次換位都短。
         /// 某一組完全沒有安全點時為 null。
         /// </summary>
         internal static Vector2[] SolveCrosses(Vector2 from, IReadOnlyList<(Vector2 Center, double Heading)[]> groups)
         {
+            if (groups.All(group => group.All(cross => !InCross(from, cross.Center, cross.Heading, 0.6f))))
+                return Enumerable.Repeat(from, groups.Count).ToArray();
+
             var points = new List<Vector2>[groups.Count];
             var costs = new float[groups.Count][];
             var previous = new int[groups.Count][];

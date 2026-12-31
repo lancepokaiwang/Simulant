@@ -883,14 +883,15 @@ namespace Simulant.Content.M12S.Presets
         }
 
         // ── 雙重飛踢 ──
-        /// <summary>第一刀的打法。三場九次〔FF Logs〕都是被點名的坦克單獨開無敵、另一位在王背後；〔攻略〕另寫雙坦重疊分攤。</summary>
-        internal enum SobatPlan { Solo, Share }
-        [SimOption(IsOptional = true)] public SobatPlan SobatStrategy { get; set; }
+        /// <summary>第一刀的打法。雙坦在正面分攤〔攻略：MMW〕；三場九次〔FF Logs〕都是被點名的坦克單獨開無敵、另一位在王背後。</summary>
+        internal enum SobatPlan { Share, Solo }
+        /// <summary>原本叫 SobatStrategy、預設單人無敵。改名讓以前存下來的選項不會蓋過新的預設。</summary>
+        [SimOption(IsOptional = true)] public SobatPlan SobatOpener { get; set; }
 
         protected static ComboBoxOption<SobatPlan> SobatOption()
-            => new ComboBoxOption<SobatPlan>(nameof(SobatStrategy), "雙重飛踢第一刀", SobatPlan.Solo, new Map<SobatPlan>
+            => new ComboBoxOption<SobatPlan>(nameof(SobatOpener), "雙重飛踢第一刀", SobatPlan.Share, new Map<SobatPlan>
             {
-                [SobatPlan.Solo] = "被點名的坦克單獨開無敵（紀錄的打法）", [SobatPlan.Share] = "雙坦重疊分攤（攻略的打法）"
+                [SobatPlan.Share] = "雙坦在正面分攤（MMW）", [SobatPlan.Solo] = "被點名的坦克單獨開無敵"
             });
 
         /// <summary>第一刀之後左轉幾個 90°；每一段各有一次飛踢，各段分開選。</summary>
@@ -898,7 +899,7 @@ namespace Simulant.Content.M12S.Presets
         protected static ComboBoxOption<int> SobatSideOption()
             => Branch(nameof(SobatSide), "雙重飛踢第二刀打哪邊（首領面向坦克時）", "同一邊（前方）", "首領的左側", "首領的背後", "首領的右側");
 
-        private bool SobatSolo => Top.SobatStrategy == SobatPlan.Solo;
+        private bool SobatSolo => Top.SobatOpener == SobatPlan.Solo;
 
         private double _sobatHeading;
         private SimActor _sobatCaster;
@@ -915,7 +916,7 @@ namespace Simulant.Content.M12S.Presets
             var turn = Rolled.SobatTurn[index];
             double first = start + LordSchedule.SobatFirst, second = start + LordSchedule.SobatSecond, finisher = start + LordSchedule.SobatFinisher;
             var target = -1;
-            // 紀錄裡三次輪流點兩位坦克：第二次由 ST 承受，打完還給 MT〔FF Logs〕。
+            // 單獨承受時三次輪流：第二次由 ST 承受，打完還給 MT〔FF Logs〕。分攤時不換坦。
             if (index == 1)
             {
                 timeline.At(start - 1.5, () => TakeBoss(1), "ST 挑釁");
@@ -936,12 +937,14 @@ namespace Simulant.Content.M12S.Presets
                 BossCast(46368);
                 MoveAll(slot => Spot(_sobatFrom + Toward(_sobatHeading, slot == target || slot < 2 && !SobatSolo ? 5.5f : -4.5f), 0.4f), (start + 1, first - 1), first + 0.05, urgent: true);
             }, "雙重飛踢讀條");
-            timeline.At(first - 1.2, () =>
-            {
-                foreach (var tank in new[] { 0, 1 })
-                    if ((tank == target || !SobatSolo) && IsAlive(tank) && IsSimulated(tank))
-                        Scene.Party[tank].UseInvulnerability();
-            }, "坦克開無敵");
+            if (SobatSolo)
+                timeline.At(first - 1.2, () =>
+                {
+                    if (target >= 0 && target < 2 && IsAlive(target) && IsSimulated(target))
+                        Scene.Party[target].UseInvulnerability();
+                }, "坦克開無敵");
+            else
+                Brace(timeline, first, stacked: true);
             timeline.At(first, () =>
             {
                 if (Finished || target < 0)

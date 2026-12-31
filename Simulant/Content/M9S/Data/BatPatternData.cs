@@ -24,23 +24,31 @@ namespace Simulant.Content.M9S.Data
         /// <summary>起飛時得到狀態 1957，之後 4.6、8.1、11.6 秒爆炸〔BossMod〕；用爆炸時間倒推出起飛時間。</summary>
         internal const double BatsDepart = 4.57;
         internal static readonly ushort[] BatRingParam = { 0x25, 0x33, 0x37 };
-        /// <summary>隊友看到蝙蝠後調整角度的時間〔自訂〕。</summary>
-        internal const double Adjust = 5.8;
+        /// <summary>隊友看到蝙蝠落地後開始移動的時間〔自訂〕。</summary>
+        internal const double Adjust = BatsAppear + 0.4;
         /// <summary>內、中、外三圈蝙蝠的半徑與爆炸時間；讀條比爆炸早 0.98 秒。</summary>
         internal static readonly double[] BatRadius = { 6, 13, 20 };
         internal static readonly double[] BatBlast = { 9.17, 12.65, 16.17 };
         internal const double BatCast = 0.98;
         internal const int BatCount = 10;
 
-        /// <summary>近組引爆、進中間、遠組引爆的時間（由圓環速度算出）。</summary>
-        internal const double NearRadius = 11, FarRadius = 18.5;
-        internal static readonly double NearBlast = RingStart + NearRadius / RingSpeed;
-        internal static readonly double FarBlast = RingStart + FarRadius / RingSpeed;
-        internal const double NearRetreatRadius = 2.5, FarRetreatRadius = 10;
+        // ── 走位〔攻略：MMW〕──
+        /// <summary>坦克與近戰等踐踏判定的距離：踐踏半徑 10 以外。</summary>
+        internal const double WaitRadius = 11.5;
+        /// <summary>MT 踐踏判定後往場中跑，途中撞圈；離 ST 要超過爆炸半徑，不能跑過頭。</summary>
+        internal const double MainTankRadius = 2.2;
+        /// <summary>兩位坦克之後留在安全點的距離，ST 在這裡等圈自己擴到。</summary>
+        internal const double TankRadius = 9;
+        /// <summary>D1、D2 等內圈蝙蝠爆完，往左右相鄰的標點撞圈。</summary>
+        internal const double MeleeRadius = 11, MeleeSpread = 45;
+        /// <summary>遠程的角落（正方形場地）與圓形場地的等待距離。</summary>
+        internal const double CornerRadius = 24.5, CircleRadius = 18.5;
+        /// <summary>引爆後往場內退的距離。</summary>
+        internal const double NearRetreatRadius = 2.5, FarRetreatRadius = 8;
 
         internal static double RingRadius(double seconds) => Math.Max(0, (seconds - RingStart) * RingSpeed);
 
-        /// <summary>坦克與近戰站近組，補師與遠程站遠組〔BossMod〕的分組。</summary>
+        /// <summary>坦克與近戰在內圈蝙蝠的安全點，補師與遠程在自己的角落〔攻略：MMW〕。</summary>
         internal static bool IsNear(int slot) => slot == 0 || slot == 1 || slot == 4 || slot == 5;
 
         internal readonly struct Bat
@@ -97,53 +105,74 @@ namespace Simulant.Content.M9S.Data
                 new Bat(index, M9SArena.HeadingOf(position) + quarterTurns * Math.PI / 2, turns[index]))).ToArray();
         }
 
-        private static readonly double[] StartHeadings =
-        {
-            Math.PI, 0, -Math.PI / 4, Math.PI / 4, -Math.PI / 2, Math.PI / 2, -Math.PI * 3 / 4, Math.PI * 3 / 4
-        };
+        /// <summary>遠程各自的角落：D3 西北、D4 東北、H1 西南、H2 東南〔攻略：MMW〕。</summary>
+        private static double CornerHeading(int slot)
+            => slot == 6 ? -Math.PI * 3 / 4 : slot == 7 ? Math.PI * 3 / 4 : slot == 2 ? -Math.PI / 4 : Math.PI / 4;
 
-        /// <summary>還沒看到蝙蝠時的站位：近組正點、遠組斜點，在踐踏範圍外。</summary>
-        internal static Vector2 StartPosition(int slot)
-            => M9SArena.Polar(StartHeadings[slot], IsNear(slot) ? NearRadius : FarRadius);
+        /// <summary>還沒看到蝙蝠時的站位：坦克先到東北、近戰先到西南，遠程先到自己的角落。</summary>
+        internal static Vector2 StartPosition(int slot, bool square)
+            => IsNear(slot) ? M9SArena.Polar((slot < 2 ? Math.PI * 3 / 4 : -Math.PI / 4) + Aside(slot), WaitRadius)
+                : M9SArena.Polar(CornerHeading(slot), square ? CornerRadius : CircleRadius);
+
+        /// <summary>兩個人站同一點時各往旁邊錯開一點。</summary>
+        private static double Aside(int slot) => Rad(slot == 0 || slot == 4 ? -4 : 4);
+
+        internal sealed class Plan
+        {
+            /// <summary>躲踐踏與等內圈蝙蝠的位置、撞圈的位置、撞圈之後的位置。</summary>
+            internal readonly Vector2[] Wait = new Vector2[8], Blast = new Vector2[8], Retreat = new Vector2[8];
+        }
 
         /// <summary>
-        /// 看到蝙蝠後每個人引爆詛咒的位置〔自訂〕：近組避開內圈蝙蝠，遠組避開中圈蝙蝠，
-        /// 而且任何人的爆炸都打不到別人。找不到時為 null（單元測試確認所有圖形都有解）。
+        /// 內圈蝙蝠的刷新點就是安全點（之後轉 90 度才爆）：坦克站 A、1、B、2 那半場的一隻，近戰站 C、3、D、4 那半場的一隻〔攻略：MMW〕。
+        /// 圓形場地沒有角落，遠程要看中圈蝙蝠挪開；挪多少由程式找最少的〔推論〕。找不到時為 null（單元測試確認所有圖形都有解）。
         /// </summary>
-        internal static Vector2[] Solve(IReadOnlyList<Bat> bats)
+        internal static Plan Solve(IReadOnlyList<Bat> bats, bool square)
         {
-            var result = new Vector2[8];
-            var inner = bats.First(bat => bat.Ring == 0).BlastHeading;
-            var near = new[] { 0, 5, 1, 4 };
-            // 兩隻內圈蝙蝠在對面，近組站在離蝙蝠 52 度的四個點；整組選轉最少的對應。
-            var spots = new[] { inner + Rad(52), inner - Rad(52), inner + Math.PI + Rad(52), inner + Math.PI - Rad(52) }
-                .OrderBy(heading => M9SArena.AngleDifference(heading, 0)).ToArray();
-            var ordered = near.OrderBy(slot => M9SArena.AngleDifference(StartHeadings[slot], 0)).ToArray();
-            var shift = Enumerable.Range(0, 4).OrderBy(offset => Enumerable.Range(0, 4)
-                .Max(i => Math.Abs(M9SArena.AngleDifference(spots[(i + offset) % 4], StartHeadings[ordered[i]])))).First();
-            var nearHeadings = new double[4];
-            for (var i = 0; i < 4; i++)
+            var plan = new Plan();
+            var starts = bats.Where(bat => bat.Ring == 0).Select(bat => M9SArena.HeadingOf(bat.PositionAt(0))).ToArray();
+            // 半場的中線是正北偏東 22.5 度，四種圖形都剛好一隻在這一側。
+            var tanks = starts.OrderBy(heading => Math.Abs(M9SArena.AngleDifference(heading, Rad(157.5)))).First();
+            var melee = tanks + Math.PI;
+            for (var slot = 0; slot < 2; slot++)
             {
-                nearHeadings[i] = spots[(i + shift) % 4];
-                result[ordered[i]] = M9SArena.Polar(nearHeadings[i], NearRadius);
+                plan.Wait[slot] = M9SArena.Polar(tanks + Aside(slot), WaitRadius);
+                plan.Blast[slot] = M9SArena.Polar(tanks + Aside(slot), slot == 0 ? MainTankRadius : TankRadius);
+                plan.Retreat[slot] = M9SArena.Polar(tanks + Aside(slot), slot == 0 ? TankRadius : NearRetreatRadius);
+            }
+            for (var slot = 4; slot < 6; slot++)
+            {
+                // 面向場中，D1 往左、D2 往右。
+                var spot = melee + Rad(slot == 4 ? -MeleeSpread : MeleeSpread);
+                plan.Wait[slot] = M9SArena.Polar(melee + Aside(slot), WaitRadius);
+                plan.Blast[slot] = M9SArena.Polar(spot, MeleeRadius);
+                plan.Retreat[slot] = M9SArena.Polar(spot, NearRetreatRadius);
             }
 
             var far = new[] { 2, 3, 6, 7 };
+            var headings = square ? far.Select(CornerHeading).ToArray() : CircleHeadings(bats, far, new[] { melee - Rad(MeleeSpread), melee + Rad(MeleeSpread) });
+            if (headings == null)
+                return null;
+            for (var i = 0; i < far.Length; i++)
+            {
+                plan.Wait[far[i]] = M9SArena.Polar(headings[i], square ? CornerRadius : CircleRadius);
+                plan.Blast[far[i]] = plan.Retreat[far[i]] = M9SArena.Polar(headings[i], FarRetreatRadius);
+            }
+            return plan;
+        }
+
+        private static double[] CircleHeadings(IReadOnlyList<Bat> bats, int[] far, double[] melee)
+        {
             var middle = bats.Where(bat => bat.Ring == 1).Select(bat => bat.BlastHeading).ToArray();
             var candidates = far.Select(slot => Enumerable.Range(-20, 41).OrderBy(Math.Abs)
-                .Select(step => (Heading: StartHeadings[slot] + Rad(step * 3), Turn: Math.Abs(step)))
-                .Where(item => middle.All(heading => Apart(item.Heading, heading, 26)) && nearHeadings.All(heading => Apart(item.Heading, heading, 16)))
+                .Select(step => (Heading: CornerHeading(slot) + Rad(step * 3), Turn: Math.Abs(step)))
+                .Where(item => middle.All(heading => Apart(item.Heading, heading, 26)) && melee.All(heading => Apart(item.Heading, heading, 22)))
                 .ToArray()).ToArray();
-
             var chosen = new double[4];
             double[] best = null;
             var bestCost = int.MaxValue;
             Search(0, 0);
-            if (best == null)
-                return null;
-            for (var i = 0; i < 4; i++)
-                result[far[i]] = M9SArena.Polar(best[i], FarRadius);
-            return result;
+            return best;
 
             void Search(int index, int cost)
             {
@@ -157,7 +186,7 @@ namespace Simulant.Content.M9S.Data
                 }
                 foreach (var item in candidates[index])
                 {
-                    if (Enumerable.Range(0, index).Any(i => !Apart(chosen[i], item.Heading, 30)))
+                    if (Enumerable.Range(0, index).Any(i => !Apart(chosen[i], item.Heading, 35)))
                         continue;
                     chosen[index] = item.Heading;
                     Search(index + 1, cost + item.Turn * item.Turn);
@@ -165,9 +194,12 @@ namespace Simulant.Content.M9S.Data
             }
         }
 
-        /// <summary>引爆後往中間靠：近組躲中圈蝙蝠，遠組躲外圈蝙蝠。</summary>
-        internal static Vector2 Retreat(int slot, Vector2 blastPosition)
-            => M9SArena.Polar(M9SArena.HeadingOf(blastPosition), IsNear(slot) ? NearRetreatRadius : FarRetreatRadius);
+        // ── 隊友換位的時間 ──
+        /// <summary>踐踏判定後 MT 起跑；MT 撞完圈後 ST 靠到等圈的位置，MT 退回去。</summary>
+        internal const double MainTankRun = StompHit + 0.06, MainTankBack = 6.75;
+        internal static readonly double MeleeRun = BatBlast[0] + 0.05, FarRun = BatBlast[1] + 0.12;
+        /// <summary>自己撞完圈後往場內走，躲中圈蝙蝠。</summary>
+        internal const double TanksIn = 10.1, MeleeIn = 11.0;
 
         private static double Rad(double degrees) => degrees * Math.PI / 180;
         private static bool Apart(double a, double b, double degrees) => Math.Abs(M9SArena.AngleDifference(a, b)) >= Rad(degrees) - 1e-6;

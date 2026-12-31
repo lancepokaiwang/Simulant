@@ -29,7 +29,7 @@ namespace Simulant.Content.M11S.Data
             new Vector2(98.6f, 112.1f), new Vector2(110.6f, 100.1f), new Vector2(100, 88)
         };
 
-        // 鐮刀：每人相對衝刺方向的角度。坦前後、補左右、輸出四斜〔攻略〕MMW，誰在哪一側用〔BossMod〕的分配。
+        // 鐮刀：每人相對衝刺方向的角度。從前方順時針 MT、D4、H2、D2、ST、D1、H1、D3，站在目標圈上〔攻略〕MMW。
         private static readonly double[] ScytheAngle = { 0, 180, 90, -90, 135, -135, 45, -45 };
 
         /// <summary>這把武器的站位，heading 是衝刺方向。</summary>
@@ -40,10 +40,10 @@ namespace Simulant.Content.M11S.Data
                 case WeaponKind.Axe:
                     return weapon + Vector2.Normalize(Center - weapon) * 10;
                 case WeaponKind.Scythe:
-                    return weapon + Direction(heading + ScytheAngle[slot] * Math.PI / 180) * 2.2f;
+                    return weapon + Direction(heading + ScytheAngle[slot] * Math.PI / 180) * 2.6f;
                 default:
-                    // 十字的左後與右後：MT 組左、ST 組右。
-                    return weapon + Direction(heading + (slot % 2 == 0 ? 135 : -135) * Math.PI / 180) * 7.5f;
+                    // 十字的左後與右後：MT 組左、ST 組右〔攻略〕MMW。圖上離武器約 12 公尺，鐮刀接劍時從對面跑不到，所以站 8 公尺；鐮刀圖上約 4 公尺，也縮到 2.6〔自訂〕。
+                    return weapon + Direction(heading + (slot % 2 == 0 ? 135 : -135) * Math.PI / 180) * 8;
             }
         }
 
@@ -59,15 +59,15 @@ namespace Simulant.Content.M11S.Data
             return Math.Abs(across) <= CrossHalfWidth && Math.Abs(along) <= 40 || Math.Abs(along) <= CrossHalfWidth && Math.Abs(across) <= 40;
         }
 
-        /// <summary>四個大漩渦（極武第 3 到第 6 把的位置）各由兩個人往外引〔BossMod〕，和〔FF Logs〕的站位相符。</summary>
+        /// <summary>四個大漩渦（極武第 3 到第 6 把的位置）各由兩個人往外引：北 MT、D1，西 H1、D3，東 H2、D4，南 ST、D2〔攻略〕MMW。</summary>
         internal static Vector2 Gust(int slot)
         {
             switch (slot)
             {
                 case 0: return Ultimate[5] + new Vector2(4.7f, -4.7f);
-                case 6: return Ultimate[5] + new Vector2(-4.7f, -4.7f);
+                case 4: return Ultimate[5] + new Vector2(-4.7f, -4.7f);
                 case 2: return Ultimate[2] + new Vector2(-4.9f, -4.4f);
-                case 4: return Ultimate[2] + new Vector2(-4.9f, 4.4f);
+                case 6: return Ultimate[2] + new Vector2(-4.9f, 4.4f);
                 case 7: return Ultimate[4] + new Vector2(4.4f, -4.9f);
                 case 3: return Ultimate[4] + new Vector2(4.4f, 4.9f);
                 case 5: return Ultimate[3] + new Vector2(4.9f, 4.4f);
@@ -89,26 +89,49 @@ namespace Simulant.Content.M11S.Data
         internal static Vector2 Cometite(int slot, int round) => slot == 2 ? Corner[0][round] : slot == 3 ? Corner[1][round] : slot == 6 ? Corner[2][round] : slot == 7 ? Corner[3][round] : Middle[round];
 
         internal static readonly Vector2 CometStack = new Vector2(100, 103);
-        /// <summary>坦克北排、近戰南排排成方形〔攻略〕MMW；整組往西挪 1.6 公尺，避開還沒爆炸的第三圈〔自訂〕。</summary>
+        /// <summary>坦克北排、近戰南排排成方形，遠程與補師在四個外角〔攻略〕MMW，座標由影片 357 秒的圖量出。</summary>
         internal static readonly Vector2[] CometSpread =
         {
-            new Vector2(94.4f, 96), new Vector2(102.4f, 96), new Vector2(82, 111.4f), new Vector2(119, 109.9f),
-            new Vector2(94.4f, 104), new Vector2(102.4f, 104), new Vector2(82, 88.5f), new Vector2(118, 88.5f)
+            new Vector2(93.8f, 94.2f), new Vector2(105.3f, 94.2f), new Vector2(88.4f, 111.8f), new Vector2(111.1f, 111.6f),
+            new Vector2(93.8f, 105.7f), new Vector2(105.3f, 105.7f), new Vector2(87.6f, 88.3f), new Vector2(111.6f, 88.3f)
         };
 
-        /// <summary>第二次：全隊一起順時針走三圈。從離最後一把武器最近的斜角開始，三個點兩兩距離都超過 6。</summary>
-        internal static Vector2 Ring(Vector2 weapon, int round)
+        /// <summary>第二次彗星雨以停在最後一把武器上的首領為中心：back 是往背後（場中）的距離，right 是背對場外時順時針那一側的距離。</summary>
+        private static Vector2 BehindBoss(Vector2 weapon, float back, float right)
         {
-            // 第三圈落在斜角上，分散時東西南北四個內圈位置才不會踩到。
-            var start = new[] { 45, 135, 225, 315 }.OrderBy(angle => Vector2.Distance(Polar(angle + 220, 5), weapon)).First();
-            return Polar(start + 220 - 110 * round, 5);
+            var toward = Vector2.Normalize(Center - weapon);
+            return weapon + toward * back + new Vector2(-toward.Y, toward.X) * right;
         }
-        internal static Vector2 RingStack(Vector2 weapon) => Center - Vector2.Normalize(Ring(weapon, 2) - Center) * 4;
-        internal static readonly Vector2[] RingSpread =
+        /// <summary>第二次：全員先在首領背後集合，坦克與近戰順時針繞首領的目標圈，遠程與補師往後退〔攻略〕MMW。每圈的間隔〔自訂〕，要超過 6 公尺。</summary>
+        internal static Vector2 Ring(Vector2 weapon, int slot, int round)
         {
-            new Vector2(100, 90.3f), new Vector2(109.7f, 100), new Vector2(86, 114), new Vector2(114, 114),
-            new Vector2(90.3f, 100), new Vector2(100, 109.7f), new Vector2(86, 86), new Vector2(114, 86)
+            if (slot == 2 || slot == 3 || slot >= 6)
+                return BehindBoss(weapon, 5 + 6.8f * round, 0);
+            var angle = 110 * round * Math.PI / 180;
+            return BehindBoss(weapon, 5 * (float)Math.Cos(angle), 5 * (float)Math.Sin(angle));
+        }
+        internal static Vector2 RingStack(Vector2 weapon) => BehindBoss(weapon, 8, 0);
+        // 坦克在首領前面兩側、近戰在背後兩側，遠程與補師在外圈由左到右 H1、D3、D4、H2〔攻略〕MMW，座標由影片 419 秒的圖量出。
+        private static readonly Vector2[] AroundBoss =
+        {
+            new Vector2(-5.2f, 5.2f), new Vector2(-5.2f, -5.2f), new Vector2(7.6f, 16), new Vector2(14.8f, -12.7f),
+            new Vector2(5, 5), new Vector2(5, -5), new Vector2(22.3f, 10.6f), new Vector2(24.4f, -4)
         };
+        internal static Vector2 RingSpread(Vector2 weapon, int slot) => BehindBoss(weapon, AroundBoss[slot].X, AroundBoss[slot].Y);
+
+        /// <summary>目標點還在沒爆炸的黃圈裡時，先停在圈外離目標最近的地方，爆炸後再走過去。</summary>
+        internal static Vector2 Outside(Vector2 goal, IReadOnlyList<Vector2> circles, float radius)
+        {
+            bool Clear(Vector2 spot) => Math.Abs(spot.X - Center.X) < 19 && Math.Abs(spot.Y - Center.Y) < 19 && circles.All(center => Vector2.Distance(center, spot) >= radius);
+            for (var distance = 0f; distance < 14; distance += 0.25f)
+                for (var step = 0; step < 48; step++)
+                {
+                    var spot = goal + Direction(step * Math.PI / 24) * distance;
+                    if (Clear(spot))
+                        return spot;
+                }
+            return goal;
+        }
 
         // ── 鑄兵之令：轟擊 ──
         internal static readonly Vector2[] AxeStand =
@@ -116,7 +139,7 @@ namespace Simulant.Content.M11S.Data
             new Vector2(100, 92), new Vector2(100, 92), new Vector2(86, 105.3f), new Vector2(113.7f, 106.7f),
             new Vector2(94.5f, 103.1f), new Vector2(105.7f, 103.1f), new Vector2(91, 112.6f), new Vector2(107.4f, 112.9f)
         };
-        internal static Vector2 ScytheStand(int slot) => slot == 0 ? new Vector2(94.3f, 96.3f) : slot == 1 ? new Vector2(105.7f, 96.3f) : new Vector2(100, 107.4f);
+        internal static Vector2 ScytheStand(int slot) => slot == 0 ? new Vector2(95, 92.8f) : slot == 1 ? new Vector2(105, 92.8f) : new Vector2(100, 107.4f);
 
         // ── 鑄兵之令：統治 ──
         /// <summary>六道劍痕：落單的一道在 lone 側，另一方向三道，加上兩條對角線。〔FF Logs〕三場相符。</summary>
@@ -159,31 +182,18 @@ namespace Simulant.Content.M11S.Data
             float along = Math.Abs(Vector2.Dot(offset, forward)), across = Math.Abs(offset.X * forward.Y - offset.Y * forward.X);
             return across <= along + margin * 1.42f;
         }
-        /// <summary>第一輪在斜鄰格等，判定後鑽進第一輪的交點〔攻略〕MMW 初見跑法；攻略是首領那一招打完直接進格，這裡先停在第二輪也安全的地方，練習者的判定位置比畫面晚時才不會被第二輪打到〔自訂〕。傳回等待點、第二輪的位置與交點。</summary>
+        /// <summary>
+        /// 第一輪在斜鄰格等，首領前後的扇形一打完就鑽進第一輪的交點，留到結束〔攻略〕MMW 初見跑法。
+        /// 等待點選避開第一輪與扇形、又離交點最近的地方。傳回等待點與交點。
+        /// </summary>
         internal static Vector2[] Orbital(int[] rows, int[] columns, double facing)
         {
             var cell = new Vector2(Line(columns[0]), Line(rows[0]));
-            // 兩段路的時間不同（等待點到第二輪約 1 秒、第二輪到交點 1.5 秒），找比較緊的那一段最寬鬆的組合。
-            var grid = Enumerable.Range(-18, 37).SelectMany(x => Enumerable.Range(-18, 37).Select(y => Center + new Vector2(x, y))).ToArray();
-            var firsts = grid.Where(spot => !InLines(spot, rows[0], columns[0], 0.7f) && !InFrontOrBack(spot, facing, 0.7f)).ToArray();
             Vector2 InCell(Vector2 spot) => Vector2.Clamp(spot, cell - new Vector2(3.6f), cell + new Vector2(3.6f));
-            var best = new[] { cell, cell, cell };
-            var cost = double.MaxValue;
-            foreach (var second in grid.Where(spot => !InLines(spot, rows[1], columns[1], 0.7f)))
-            {
-                var last = Vector2.Distance(second, InCell(second)) / 7.2;
-                if (last >= cost)
-                    continue;
-                foreach (var first in firsts)
-                {
-                    var value = Math.Max(last, Vector2.Distance(first, second) / 4.2) + Vector2.Distance(first, Center) * 0.001;
-                    if (value >= cost)
-                        continue;
-                    cost = value;
-                    best = new[] { first, second, InCell(second) };
-                }
-            }
-            return best;
+            var first = Enumerable.Range(-36, 73).SelectMany(x => Enumerable.Range(-36, 73).Select(y => Center + new Vector2(x, y) * 0.5f))
+                .Where(spot => !InLines(spot, rows[0], columns[0], 0.7f) && !InFrontOrBack(spot, facing, 0.7f))
+                .OrderBy(spot => Vector2.Distance(spot, InCell(spot)) + Vector2.Distance(spot, Center) * 0.001).First();
+            return new[] { first, InCell(first) };
         }
     }
 }

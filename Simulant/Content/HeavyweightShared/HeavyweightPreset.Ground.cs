@@ -193,8 +193,9 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>
         /// 替身坦克在死刑前開自己的減傷；<paramref name="invulnerable"/> 是改開無敵（攻略要求單吃的死刑）。
         /// 紀錄的減傷跟著那一隊的分工，這一輪吃死刑的坦克不同時會對不上〔自訂〕。練習者自己的要自己按。
+        /// <paramref name="stacked"/> 是再疊鐵壁與短減傷：兩人分攤後每人仍有血量的兩倍，只開一個 40% 撐不過〔推論〕。
         /// </summary>
-        protected void Brace(SimTimeline timeline, double hit, bool invulnerable = false, Func<int> only = null) => timeline.At(hit - 1.5, () =>
+        protected void Brace(SimTimeline timeline, double hit, bool invulnerable = false, Func<int> only = null, bool stacked = false) => timeline.At(hit - 1.5, () =>
         {
             if (Finished || !IncomingActive)
                 return;
@@ -206,8 +207,17 @@ namespace Simulant.Content.HeavyweightShared
                 // 19 騎士、21 戰士、32 暗黑騎士、37 絕槍戰士〔遊戲資料〕。
                 ushort status = job == 19 ? (ushort)(invulnerable ? 82 : 3829) : job == 21 ? (ushort)(invulnerable ? 409 : 3832)
                     : job == 32 ? (ushort)(invulnerable ? 810 : 3835) : (ushort)(invulnerable ? 1836 : 3838);
-                if (!Scene.Party[slot].HasStatus(new StatusDef(status)))
-                    Scene.Party[slot].SetStatus(status, invulnerable ? 8 : 15, 0, Scene.Party[slot]);
+                void Give(ushort id, float seconds)
+                {
+                    if (!Scene.Party[slot].HasStatus(new StatusDef(id)))
+                        Scene.Party[slot].SetStatus(id, seconds, 0, Scene.Party[slot]);
+                }
+                Give(status, invulnerable ? 8 : 15);
+                if (!stacked)
+                    continue;
+                // 鐵壁，以及聖盾陣、原初的血氣、獻奉、剛玉之心〔遊戲資料〕。
+                Give(1191, 20);
+                Give(job == 19 ? (ushort)2674 : job == 21 ? (ushort)2678 : job == 32 ? (ushort)2682 : (ushort)2683, 8);
             }
         }, invulnerable ? "替身坦克開無敵" : "替身坦克開減傷");
 

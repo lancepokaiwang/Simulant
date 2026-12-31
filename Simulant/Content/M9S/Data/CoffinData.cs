@@ -23,11 +23,12 @@ namespace Simulant.Content.M9S.Data
         internal static readonly float[] MachineY = { 75, 85, 95 };
         internal static readonly M9SArenaShape[] Shapes = { M9SArenaShape.Coffin1, M9SArenaShape.Coffin2, M9SArenaShape.Coffin3 };
 
-        /// <summary>首領放半月斬的位置與面向，第四次和第三次相同。</summary>
-        internal static readonly (Vector2 Position, double Heading)[] BossSpots =
-        {
-            (new Vector2(112, 100), -Math.PI / 2), (new Vector2(88, 110), Math.PI / 2), (new Vector2(100, 121.8f), Math.PI)
-        };
+        /// <summary>
+        /// 首領放半月斬的位置與面向：前兩輪在左右兩側各一次，先哪一側是隨機的〔FF Logs：兩場先東、一場先西〕；第三、四輪都在最南側。
+        /// </summary>
+        internal static (Vector2 Position, double Heading) BossSpot(int round, bool eastFirst)
+            => round >= 2 ? (new Vector2(100, 121.8f), Math.PI)
+                : (round == 0) == eastFirst ? (new Vector2(112, round == 0 ? 100 : 110), -Math.PI / 2) : (new Vector2(88, round == 0 ? 100 : 110), Math.PI / 2);
 
         /// <summary>
         /// 四條電鋸的場地效果（播放、保存），每前進一次換一組：前進、出招、收掉。

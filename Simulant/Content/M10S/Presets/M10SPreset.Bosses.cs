@@ -204,8 +204,10 @@ namespace Simulant.Content.M10S.Presets
 
         /// <summary>
         /// 整套乘浪：連線標出方向、離場、全場擊退、分散或分攤。index 是第幾次（0～2），splash 是 M10SBranches.Spread 的索引。
+        /// stand 是擊退前的站位；braced 的人開防擊退、站定不動，其他人擊退後走到 settle（沒給就是被推到的位置）。
         /// </summary>
-        protected void AddWave(SimTimeline timeline, int index, int splash, Func<int, Vector2> stand = null, Func<int[]> waterOnly = null)
+        protected void AddWave(SimTimeline timeline, int index, int splash, Func<int, Vector2> stand = null, Func<int[]> waterOnly = null,
+            Func<int, bool> braced = null, Func<int, Vector2> settle = null)
         {
             double tell = T(M10SSchedule.SickSwell[index]), takeOff = T(M10SSchedule.TakeOff[index]), cast = T(M10SSchedule.WaveCast[index]),
                 hit = T(M10SSchedule.WaveHit[index]), after = T(M10SSchedule.SplashOrSlab[splash]);
@@ -269,6 +271,14 @@ namespace Simulant.Content.M10S.Presets
                 if (stand == null)
                     MoveAll(slot => Spot(WaveData.Stand(slot, wave, lane, spread), 0.35f), (cast + 2, hit - 1.5), hit + 0.05);
             }, "破勢乘浪與大浪讀條");
+            // 防擊退持續 6 秒；四場紀錄多半在判定前 2～4 秒開〔FF Logs〕。
+            timeline.At(hit - 2.5, () =>
+            {
+                if (Finished || braced == null)
+                    return;
+                foreach (var slot in AliveSlots.Where(slot => IsSimulated(slot) && braced(slot)).ToArray())
+                    Scene.Party[slot].UseKnockbackImmunity();
+            }, "開防擊退");
             timeline.At(hit, () =>
             {
                 if (Finished || surge == null)
@@ -283,7 +293,12 @@ namespace Simulant.Content.M10S.Presets
                 SimKnockback.Resolve(Scheduler, hits.Where(actor => actor.IsActive), KnockbackEffect.Directional((float)heading, WaveData.Knockback, 0.6f), name: "大浪擊退");
             }, "大浪判定");
             timeline.At(hit + 4, () => Scene.Swell.Conceal(), "大浪退去");
-            timeline.At(hit + 0.8, () => MoveAll(slot => Spot((stand?.Invoke(slot) ?? WaveData.Stand(slot, wave, lane, spread)) + push * WaveData.Knockback, 0.2f), (hit + 1, hit + 1.6), after + 0.1, urgent: true), "擊退後站定");
+            timeline.At(hit + 0.8, () =>
+            {
+                foreach (var slot in AliveSlots.Where(slot => braced?.Invoke(slot) != true).ToArray())
+                    Move(slot, Spot(settle?.Invoke(slot) ?? (stand?.Invoke(slot) ?? WaveData.Stand(slot, wave, lane, spread)) + push * WaveData.Knockback, 0.2f),
+                        (hit + 1, hit + 1.6), after + 0.1, urgent: true);
+            }, "擊退後站定");
             // 滑浪動作在判定後 0.7 秒播完；先藏好再換位置〔自訂〕。
             timeline.At(hit + 1, () => Leave(Blue, 0.5), "深藍衝出場外");
             timeline.At(hit + 2.14, () =>
