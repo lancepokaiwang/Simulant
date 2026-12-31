@@ -73,8 +73,13 @@ namespace Simulant.Core
         private void ResetGameClientNotice()
         {
             _gameClientScanAge = null;
+            if (GameClientNoticeText == null)
+                return;
+
             GameClientCount = 0;
             GameClientNoticeText = null;
+            // 兩個遊戲同時關掉時，接下來的檢查看不出變化、不會更新畫面，所以在這裡更新。
+            _ui?.UpdateControlStates();
         }
 
         private static List<GameClientInfo> ReadGameClients()
