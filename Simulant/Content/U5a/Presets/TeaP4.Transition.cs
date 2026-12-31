@@ -1,0 +1,298 @@
+﻿using Simulant.Content.U5a.Data;
+using Simulant.Core.Entity;
+using Simulant.Game;
+using Simulant.Simulation;
+using Simulant.Simulation.Checks;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Numerics;
+using static Simulant.Content.U5a.Data.TeaP4Data;
+
+namespace Simulant.Content.U5a.Presets
+{
+    /// <summary>
+    /// P3→P4 的原生演出（繁中服分支新增，2026-12-31，使用者要求轉場和遊戲內建的一樣；做法同絕 光暗未來殲滅戰的 P4→P5）。
+    /// 播的是遊戲原生的動作：五個角色各一個 38.67 秒的動作，鏡頭、特效、音效都在裡面（見 <see cref="TeaTransitionData"/>）；
+    /// 這裡只照使用者記錄檔的伺服器事件排時間，另外處理暫停、停止、出錯、重播快轉時的還原。
+    /// </summary>
+    internal sealed partial class TeaP4
+    {
+        /// <summary>演出專用的角色（和 P1～P3 的首領分開，避免沾到倒下、仇恨、模型狀態）。〔記錄檔〕實戰也是另外生成的一組。</summary>
+        internal const string ScenePrimeKey = "TransitionPrime", SceneBruteKey = "TransitionBrute",
+            SceneCruiseKey = "TransitionCruise", SceneMergedKey = "TransitionMerged";
+        private static readonly string[] SceneExtraKeys = { ScenePrimeKey, SceneBruteKey, SceneCruiseKey, SceneMergedKey };
+
+        // 暫停會從別的執行緒中斷演出，進出演出都要先拿這個鎖。
+        private readonly object _sceneGate = new object();
+        // _nativeScene：已進入演出、還沒退出；_screenHeld：暫停中，不能進入演出；_sceneInterrupted：演出被中斷，不再接著演。
+        private bool _nativeScene, _screenHeld, _sceneInterrupted;
+        // 完美亞歷山大已在演出中現身，50.68 秒不用再顯示一次。
+        private bool _bossRevealedByScene;
+        // 用隱藏旗標待命的角色。這個旗標不會自己消失，要用 SetRenderVisibility 1 解除。
+        private readonly HashSet<SimActor> _concealed = new HashSet<SimActor>();
+        // 動作開始後的真實時間：重播可以變速，但遊戲播的動作一定是 38.67 秒。
+        private readonly Stopwatch _sceneClock = new Stopwatch();
+
+        private void ResetTransition()
+        {
+            lock (_sceneGate)
+            {
+                _sceneInterrupted = false;
+                _bossRevealedByScene = false;
+                _concealed.Clear();
+                _sceneClock.Reset();
+            }
+        }
+
+        /// <summary>演出用的角色；從後面的段落開始時不需要。</summary>
+        private IEnumerable<(string, Action<Action<SimActor>>)> SceneActors()
+        {
+            if (StartSectionTime > 0)
+                yield break;
+            // 〔記錄檔〕11422、11340、11421、11423，名稱 9220、9216、9218、9042。
+            yield return Mechanic(ScenePrimeKey, Scene.FutureAlexanderPrimeBase, Scene.AlexanderPrimeName);
+            yield return Mechanic(SceneBruteKey, Scene.BruteJusticeBase, Scene.BruteJusticeName);
+            yield return Mechanic(SceneCruiseKey, Scene.FutureCruiseChaserBase, Scene.CruiseChaserName);
+            yield return Mechanic(SceneMergedKey, Scene.FuturePerfectAlexanderBase, Scene.PerfectAlexanderName);
+        }
+
+        private void AddNativeScene(SimTimeline timeline)
+        {
+            timeline.At(TeaTransitionData.ActorsStandByAt, () =>
+            {
+                foreach (var key in SceneExtraKeys)
+                    StandBy(Actor(key));
+                StandBy(Boss());
+            }, "轉場：演出角色隱藏待命");
+            timeline.At(TeaTransitionData.PrimeAppearsAt, () => TryScene("至尊亞歷山大出現", () =>
+            {
+                lock (_sceneGate)
+                {
+                    var prime = Actor(ScenePrimeKey);
+                    Play(prime, TeaTransitionData.PrimeAppearTimeline);
+                    Unveil(prime);
+                }
+            }), "轉場：至尊亞歷山大在場中出現");
+            timeline.At(TeaTransitionData.SceneEnterAt, EnterNativeScene, "轉場：進入演出，介面隱藏");
+            timeline.At(TeaTransitionData.SceneStartAt, PlayNativeScene, "轉場：合體演出開始");
+            // 從後面的段落開始時沒有這些角色，不做事。
+            timeline.At(TeaTransitionData.ActorsGoneAt, RetireSceneActors, "轉場：演出角色離場");
+            timeline.At(TeaTransitionData.SceneLeaveAt, () =>
+            {
+                StopUnfinishedScene();
+                LeaveNativeScene();
+            }, "轉場：演出結束，介面恢復");
+        }
+
+        /// <summary>
+        /// 在場中面朝南待命，用遊戲的顯示指令藏起來（實戰是生成時帶隱藏旗標 0x4000，由動作自己解除）。
+        /// 只用 DisableDraw 的話，要先 EnableDraw 才播得了動作，會在動作接手前閃現待機姿勢。
+        /// </summary>
+        private void StandBy(SimActor actor) => TryScene("演出角色待命", () =>
+        {
+            lock (_sceneGate)
+            {
+                if (actor == null || !actor.IsActive)
+                    return;
+                actor.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+                PlaceForScene(actor);
+                actor.EnableDraw();
+                _concealed.Add(actor);
+            }
+        });
+
+        private static void PlaceForScene(SimActor actor)
+        {
+            var position = new Vector3(Center, 0);
+            actor.StopMoving();
+            actor.ActorSetPos(position, TeaTransitionData.SceneHeading);
+            // 隱藏中的角色只送位置封包時，模型會留在原地（見絕 光暗未來殲滅戰全程的 PlaceWithModel）。
+            actor.Entity.Pos3D = position;
+            actor.Entity.Heading = TeaTransitionData.SceneHeading;
+        }
+
+        private void Unveil(SimActor actor)
+        {
+            if (actor != null && actor.IsActive && _concealed.Remove(actor))
+                actor.ActorControl(ActorControlCategory.SetRenderVisibility, 1);
+        }
+
+        private void SendDirector(DirectorCommand command)
+            => Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, Scene.DirectorId, (uint)command);
+
+        private void EnterNativeScene()
+        {
+            lock (_sceneGate)
+            {
+                if (_screenHeld)
+                {
+                    InterruptScene();
+                    return;
+                }
+                var boss = Boss();
+                if (_host.ZoneService.ContentDirectorId != Scene.DirectorId || boss == null || !boss.IsActive)
+                {
+                    _host.LogWarning("P3→P4：副本控制器或完美亞歷山大不在，略過轉場演出。");
+                    InterruptScene();
+                    return;
+                }
+                // 先記下來再送：送出途中出錯時也會還原。
+                _nativeScene = true;
+                SendDirector(DirectorCommand.EnterPreparedScene);
+                _host.LogSim("P3→P4：進入原生演出，介面隱藏。");
+            }
+        }
+
+        private void PlayNativeScene()
+        {
+            lock (_sceneGate)
+            {
+                if (!_nativeScene || _sceneInterrupted)
+                    return;
+                _sceneClock.Restart();
+                // 先播動作再解除隱藏：動作一開始是透明的，反過來做會閃現待機姿勢。
+                foreach (var (actor, action) in new[]
+                {
+                    (Boss(), TeaTransitionData.PerfectTimeline),
+                    (Actor(ScenePrimeKey), TeaTransitionData.PrimeTimeline),
+                    (Actor(SceneBruteKey), TeaTransitionData.BruteJusticeTimeline),
+                    (Actor(SceneCruiseKey), TeaTransitionData.CruiseChaserTimeline),
+                    (Actor(SceneMergedKey), TeaTransitionData.MergedTimeline),
+                })
+                {
+                    if (actor == null || !actor.IsActive)
+                    {
+                        _host.LogWarning("P3→P4：少了一個演出角色，合體演出會不完整。");
+                        continue;
+                    }
+                    PlaceForScene(actor);
+                    Play(actor, action);
+                    Unveil(actor);
+                }
+                _bossRevealedByScene = true;
+            }
+        }
+
+        private void RetireSceneActors()
+        {
+            foreach (var key in SceneExtraKeys)
+                TryScene("回收演出角色", () =>
+                {
+                    var actor = Actor(key);
+                    if (actor == null || !actor.IsActive)
+                        return;
+                    _concealed.Remove(actor);
+                    actor.Despawn();
+                });
+        }
+
+        /// <summary>完美亞歷山大留在場上（50.68 秒）。演出正常播完時她已經站在場中，不再重新顯示。</summary>
+        private void SettleBoss()
+        {
+            lock (_sceneGate)
+            {
+                var boss = Boss();
+                if (_bossRevealedByScene && !_sceneInterrupted)
+                {
+                    boss?.SetTargetable(false);
+                    return;
+                }
+                Unveil(boss);
+                ShowBoss(boss, Center, TeaTransitionData.SceneHeading, targetable: false);
+            }
+        }
+
+        /// <summary>
+        /// 演出被暫停、停止或出錯中斷（呼叫前先拿 _sceneGate）：動作都停下，之後不再接著演；演出由遊戲播放，沒有辦法停在一半再接著播。
+        /// 只停動作時特效會繼續播〔遊戲內實測，絕 光暗未來殲滅戰 P4→P5〕，所以演出角色直接離場，完美亞歷山大藏到 50.68 秒才出現〔自訂〕。
+        /// </summary>
+        private void InterruptScene()
+        {
+            _sceneInterrupted = true;
+            var boss = Boss();
+            TryScene("停下演出動作", () =>
+            {
+                if (boss == null || !boss.IsActive)
+                    return;
+                boss.ActorControl(ActorControlCategory.StopActorTimeline);
+                boss.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+                boss.Entity.DisableDraw();
+                _concealed.Add(boss);
+            });
+            foreach (var key in SceneExtraKeys)
+                TryScene("停下演出動作", () =>
+                {
+                    var actor = Actor(key);
+                    if (actor != null && actor.IsActive)
+                        actor.ActorControl(ActorControlCategory.StopActorTimeline);
+                });
+            RetireSceneActors();
+        }
+
+        /// <summary>重播快轉時，退出演出的時間到了動作還沒播完：和暫停一樣中斷演出，特效與鏡頭才不會留到 P4。</summary>
+        private void StopUnfinishedScene()
+        {
+            lock (_sceneGate)
+            {
+                if (!_nativeScene || _sceneInterrupted || _sceneClock.Elapsed.TotalSeconds >= TeaTransitionData.SceneSeconds)
+                    return;
+                InterruptScene();
+                _host.LogSim("P3→P4：播放速度比演出快，沒播完的演出在這裡停下。");
+            }
+        }
+
+        /// <summary>退出演出，最多試三次；都失敗時記警告，機制仍會繼續，停止時會再試。</summary>
+        private void LeaveNativeScene()
+        {
+            lock (_sceneGate)
+                for (var attempt = 0; attempt < 3 && _nativeScene; attempt++)
+                    TryScene("還原介面與鏡頭", () =>
+                    {
+                        // 送出成功才清旗標：失敗時停止流程還會再送一次。
+                        SendDirector(DirectorCommand.LeavePreparedScene);
+                        _nativeScene = false;
+                        _host.LogSim("P3→P4：已還原介面與鏡頭。");
+                    });
+        }
+
+        private void AbortNativeScene()
+        {
+            lock (_sceneGate)
+            {
+                if (!_nativeScene)
+                    return;
+                InterruptScene();
+                LeaveNativeScene();
+            }
+        }
+
+        internal override void ReturnScreen() => AbortNativeScene();
+
+        internal override void HoldScreen(bool held)
+        {
+            lock (_sceneGate)
+            {
+                _screenHeld = held;
+                if (held)
+                    AbortNativeScene();
+            }
+        }
+
+        /// <summary>演出的步驟失敗時只記警告，機制仍會繼續。</summary>
+        private void TryScene(string what, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception error) when (!(error is SimMechanicFailedException))
+            {
+                _host.LogWarning($"P3→P4：{what}失敗，機制仍會繼續：{error.Message}");
+            }
+        }
+    }
+}

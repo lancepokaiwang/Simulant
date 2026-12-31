@@ -20,7 +20,7 @@ namespace Simulant.Content.U5a.Presets
     internal sealed class TeaFullRun : TeaPreset
     {
         public override string Name => "P1～P4 全程（開場到時間切）";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 20);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 31);
         public override PhaseData Phase => Scene.P1;
         public override string Description => "依繁中服戰鬥記錄的時間，" +
             "把 P1（有生命活水、限制器減檔）、P2（殘暴正義號、巡航驅逐者）、P3（至尊亞歷山大）、P4（完美亞歷山大）連續演出，" +
@@ -139,6 +139,19 @@ namespace Simulant.Content.U5a.Presets
             // 下一個階段零點前的轉場（首領登場、臺詞、場地效果）照記錄檔的時間先排好，落在本階段的最後幾秒。
             if (!(part is TeaP2) && !(part is TeaP1 && DamageActive) && index + 1 < _parts.Length && part.EmbedDuration > 0)
                 _parts[index + 1].EmbedPreludeAhead(part.Origin + part.EmbedDuration);
+        }
+
+        // 繁中服分支（2026-12-31）：P4 的原生轉場演出會借用介面與鏡頭，出錯與暫停時轉給各階段歸還。
+        internal override void ReturnScreen()
+        {
+            foreach (var part in _parts ?? Array.Empty<TeaPreset>())
+                part.ReturnScreen();
+        }
+
+        internal override void HoldScreen(bool held)
+        {
+            foreach (var part in _parts ?? Array.Empty<TeaPreset>())
+                part.HoldScreen(held);
         }
 
         private static double PartStartsAt(int index) => new[] { TeaSchedule.P1, TeaSchedule.P2, TeaSchedule.P3, TeaSchedule.P4 }[index];

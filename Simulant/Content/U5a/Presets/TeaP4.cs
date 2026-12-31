@@ -34,7 +34,7 @@ namespace Simulant.Content.U5a.Presets
     /// 尚未在遊戲內實測。
     /// </summary>
     [PhaseSelectionOrder(4.0)]
-    internal sealed class TeaP4 : TeaPreset
+    internal sealed partial class TeaP4 : TeaPreset
     {
         /// <summary>本預設同時用到的輔助施法者：0～7 對各隊員的演出（神聖大審判的預兆與爆炸用 0～8），8～15 是未來觀測裡「未來的自己」。</summary>
         internal new const int HelperCount = 16;
@@ -98,7 +98,7 @@ namespace Simulant.Content.U5a.Presets
         public override PhaseData Phase => Scene.P4;
         public override string Name => "P4 完整（完美亞歷山大）";
         // 繁中服分支（2026-12-20，最終審查修正）：說明補上出招前的血量、練習者造成的缺口與分攤人數，日期跟著改。
-        public override DateTime LastUpdated => new DateTime(2026, 12, 20);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 31);
 
         public override string Description => "繁中版新增，尚未在遊戲內實測。依使用者的 ACT 記錄檔（打到時間切的一場）重現 P4，時間、站位都照那一場。\n\n" +
             "流程：P3→P4 轉場（約 51 秒，三位首領的臺詞）→ 完美亞歷山大可選中 → 終審判決（兩道命令＋強制移動）→ 制導兩次（分散、分攤順序隨機）→ " +
@@ -129,7 +129,8 @@ namespace Simulant.Content.U5a.Presets
             "誓約神判的距離（強制接近 5 米內、禁止接近 30 米以上）、拜火聖禮的內徑（6 米）、α的安全分身只在北偏東或北偏西、十字的順序、" +
             "β分散時依月環位置旋轉站位、β的分攤版（記錄是分散）、神聖大審判走的格子、時間牢獄格子的順序（照攻略固定，記錄那一場不同）、點名都是隨機。\n" +
             // 繁中服分支（2026-12-19）：首領傷害（實驗性，見 TeaPreset.Incoming.cs），說明跟著改（原本寫首領普攻的傷害沒有計算）。
-            "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用；β分攤版的影子也照分散版走）；" +
+            "P3→P4 的轉場播的是遊戲原生的合體演出（介面會自動隱藏，約 40 秒後恢復；演出中按暫停或停止會立刻還原介面，不接著演）。\n\n" +
+            "和實戰不同：影子的路線照記錄那一場（依未來角色套用；β分攤版的影子也照分散版走）；" +
             "沒勾選「首領傷害」時首領各招與普攻的傷害沒有計算（普攻只用來判定誅罰後有沒有換坦）。\n\n" +
             "勾選「首領傷害」（實驗性，尚未實測）時，首領每一招照 FF Logs 通關紀錄的比例扣血，假隊友照「假隊友配置」那一場開減傷、上盾、補血。" +
             "處理成功的人才扣（分攤照人數分，失誤站進分攤的人、這一下被判陣亡的人也分走一份），失誤被打到的人照上面的判定處罰、不另外扣；" +
@@ -292,6 +293,7 @@ namespace Simulant.Content.U5a.Presets
             _bindingTarget = -1;
             _busterVulnerable = -1;
             ResetCageState();
+            ResetTransition();
         }
 
         protected override void PrepareActors(Action ready)
@@ -303,6 +305,8 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕四個分身（B74～B77）和首領是同一種實體（BNpcBase 11349、名稱 9042），不可選中、不在敵人列表。
             foreach (var key in CloneKeys)
                 actors.Add(Mechanic(key, Scene.PerfectAlexanderBase, Scene.PerfectAlexanderName, Scene.PerfectAlexanderHp));
+            // 繁中服分支（2026-12-31）：P3→P4 原生演出用的四個角色。
+            actors.AddRange(SceneActors());
             AcquireAll(ready, actors.ToArray());
         }
 
@@ -472,8 +476,10 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(LineCruiseChaserAt, () => Say(TeaSchedule.LineCruiseChaserMerge, Scene.CruiseChaserName), "臺詞：巡航驅逐者");
             Setup(timeline, ArenaEffect4At, () => Scene.PlayMapEffect(4, 2, 1), "場地效果（槽位 4）");
             timeline.At(LineMergedAt, () => Say(TeaSchedule.LinePerfectAlexanderMerged, Scene.PerfectAlexanderName), "臺詞：完美亞歷山大");
-            // 〔記錄檔〕首領出現時面向北（讀條時的面向 3.13）。
-            Setup(timeline, BossAppearsAt, () => ShowBoss(Boss(), Center, (float)Math.PI, targetable: false), "完美亞歷山大出現");
+            // 繁中服分支（2026-12-31，使用者要求轉場和遊戲內建的一樣）：合體改播遊戲原生的演出，見 TeaP4.Transition.cs。
+            AddNativeScene(timeline);
+            // 〔記錄檔〕演出結束時她在場中、面朝南（0），可以選中之後才轉向一仇（原本寫成一出現就面朝北）。
+            Setup(timeline, BossAppearsAt, SettleBoss, "完美亞歷山大出現");
             timeline.At(KnockdownEndsAt, () =>
             {
                 if (Embedded)
@@ -1485,6 +1491,8 @@ namespace Simulant.Content.U5a.Presets
         protected override void OnStop()
         {
             // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；串接在全程裡時不關（全程的 OnStop 最後關），同 TeaP1。
+            // 繁中服分支（2026-12-31）：演出中停止時先還介面與鏡頭。
+            AbortNativeScene();
             var boss = Boss();
             if (boss != null && boss.IsActive)
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;

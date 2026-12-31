@@ -29,6 +29,13 @@ namespace Simulant.Game
         /// <summary>覆盖副本 BGM，a3 为覆盖曲目编号。</summary>
         OverrideBgm = 0x80000005,
         /// <summary>
+        /// 繁中服分支新增：進入副本控制器進場時登記好的演出場景（隱藏介面、接管鏡頭狀態），a3 為場景序號，由 <see cref="LeavePreparedScene"/> 結束。
+        /// 〔記錄檔〕絕亞歷山大 P3→P4 為 a3=0。〔反組譯〕場景狀態是 2（已備妥）才會動作；和 <see cref="EnterCutscene"/> 呼叫同一組切換介面與鏡頭的函式。
+        /// </summary>
+        EnterPreparedScene = 0x80000008,
+        /// <summary>繁中服分支新增：結束 <see cref="EnterPreparedScene"/>，還原介面與鏡頭。沒有進行中的場景時不做事〔反組譯〕。</summary>
+        LeavePreparedScene = 0x80000009,
+        /// <summary>
         /// 更新副本量表。a3 低 8 位为 ContentGauge 编号，a4 低 16 位按有符号数读取，
         /// 负值隐藏量表，非负值上限为 10000。部分量表用 a5 指定倒计时秒数。
         /// </summary>
