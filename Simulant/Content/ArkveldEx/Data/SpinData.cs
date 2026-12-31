@@ -21,6 +21,9 @@ namespace Simulant.Content.ArkveldEx.Data
         /// <summary>半場範圍判定前約 1.2 秒才亮，之前只能看首領的動作〔實戰影片量測，誤差 0.2 秒〕。</summary>
         internal const double OmenLead = 1.2;
 
+        /// <summary>跳回場中後的面向：0～7 是北起順時針的八方〔FF Logs〕。</summary>
+        internal static double Facing(int site) => ArkveldArena.HeadingOf(ArkveldArena.Center, ArkveldArena.Edge(site));
+
         internal static double HalfHeading(double heading, bool left) => heading + (left ? Math.PI / 2 : -Math.PI / 2);
         internal static Strike HalfStrike(Vector2 boss, double heading, bool left, bool late)
             => Strike.Fan("迴旋鎖刃", Half(left, late), 0, HalfHit(late), boss, HalfHeading(heading, left), 40, 180).Lit(OmenLead);

@@ -48,6 +48,8 @@ namespace Simulant.Content.HeavyweightShared
         protected virtual (ushort Status, float Seconds) HitMark => (DamageDownStatus, DamageDownSeconds);
         /// <summary>帶著 <see cref="HitMark"/> 再被打到時只疊層、不直接陣亡（由扣血決定生死）。規則 2 的例外，要有證據才能開。</summary>
         protected virtual bool HitMarkStacks => false;
+        /// <summary>疊層的上限。</summary>
+        protected virtual int HitMarkLimit => 16;
         /// <summary>技能「切傷」，15 秒〔FF Logs〕。</summary>
         private const ushort BleedStatus = 2942;
         private const float BleedSeconds = 15;
@@ -243,6 +245,9 @@ namespace Simulant.Content.HeavyweightShared
             Root.SetWeather(weather, transition);
         }
 
+        // 地板沒有技能編號。
+        private const uint FloorAction = 0;
+
         private void CheckArena()
         {
             if (_finished)
@@ -263,6 +268,9 @@ namespace Simulant.Content.HeavyweightShared
                     _nextFloorHit[slot] = Scheduler.ElapsedSeconds + DamageFloorInterval;
                     Punish(MechanicError.Rule("傷害地板", new[] { slot }, "站在有傷害的地板上").WithAttribution(new[] { slot }),
                         new[] { slot }, HitPenalty.DamageDown);
+                    // 疊層的關卡照實際傷害決定生死，地板也要扣血；沒有紀錄，用其他要躲的範圍的水準〔推論〕。
+                    if (HitMarkStacks)
+                        Hurt(slot, FloorAction, 1, periodic: false);
                 }
             }
             CatchFallenSpectator();
@@ -733,7 +741,8 @@ namespace Simulant.Content.HeavyweightShared
             if (penalty == HitPenalty.DamageDown && HitMarkStacks)
             {
                 foreach (var slot in downed)
-                    Scene.Party[slot].AdjustStatusStacks(HitMark.Status, 1, HitMark.Seconds, Boss);
+                    // 到上限時只刷新時間。
+                    Scene.Party[slot].AdjustStatusStacks(HitMark.Status, Scene.Party[slot].StatusStacks(new StatusDef(HitMark.Status)) < HitMarkLimit ? 1 : 0, HitMark.Seconds, Boss);
                 return;
             }
             var status = penalty == HitPenalty.Bleed ? BleedStatus : HitMark.Status;

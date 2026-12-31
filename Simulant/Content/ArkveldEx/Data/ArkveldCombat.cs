@@ -15,6 +15,8 @@ namespace Simulant.Content.ArkveldEx.Data
         /// </summary>
         internal const ushort Vulnerable = 1789;
         internal const float VulnerableSeconds = 60;
+        /// <summary>狀態表的層數上限〔遊戲資料〕。</summary>
+        internal const int VulnerableStacks = 8;
         internal const double PerVulnerable = 0.15;
 
         /// <summary>護龍威壓：護龍亂擊後全員都有，一直到結束。每 3 秒扣一次血，承受的傷害多 5%〔FF Logs：9 場〕。</summary>
@@ -27,7 +29,7 @@ namespace Simulant.Content.ArkveldEx.Data
 
         /// <summary>
         /// 打到人就附加的易傷，和命中次數相同〔FF Logs〕。分攤與龍光擴散給魔法易傷 2 秒，八連跳落地給物理易傷 9 秒；
-        /// 帶著物理易傷再被跳到或劈到，傷害是平常的 6～8 倍，當場陣亡〔FF Logs〕。
+        /// 帶著物理易傷再被跳到或劈到，傷害是平常的 11～12 倍（82 萬～137 萬，6 下），當場陣亡〔FF Logs〕；魔法易傷照規則 2 處理。
         /// </summary>
         internal static readonly AfflictionTable Afflictions = new AfflictionTable
         {

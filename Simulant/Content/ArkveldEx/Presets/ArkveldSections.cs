@@ -1,4 +1,5 @@
 using Simulant.Content.ArkveldEx.Data;
+using Simulant.Content.HeavyweightShared;
 using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Checks;
@@ -61,6 +62,7 @@ namespace Simulant.Content.ArkveldEx.Presets
         protected static ComboBoxOption<int> BlowOption(string property) => Branch(property, "鎖刃敲打", "先打首領左側", "先打首領右側");
         protected static ComboBoxOption<int> SoloBlowOption(string property) => SoloBranch(property, "鎖刃敲打", "先打首領左側", "先打首領右側");
         protected static ComboBoxOption<int> SpinOption(string property) => Branch(property, "迴旋鎖刃", "打首領左側", "打首領右側");
+        protected static ComboBoxOption<int> FacingOption(string property) => Branch(property, "迴旋時首領的面向", Eight);
         protected static ComboBoxOption<int> ChargeOption(string property) => Branch(property, "鎖刃下揮的點名", "H1", "H2");
         protected static ComboBoxOption<int> RushOption(string property)
             => Branch(property, "三連突進的落點（以首領起點為上）", "正對面 → 右上 → 左上", "正對面 → 左上 → 右上", "右下 → 左下 → 首領前方", "左下 → 右下 → 首領前方");
@@ -134,10 +136,12 @@ namespace Simulant.Content.ArkveldEx.Presets
         protected virtual int StartSite => 0;
         protected int Pattern;
         protected bool SpinLeft, BlowLeft;
+        /// <summary>跳回場中後面向八方的哪裡。</summary>
+        protected int Heading;
 
         protected void AddCombo(SimTimeline timeline, int blow, int charge, int target, double leave = 0.6)
         {
-            AddRush(timeline, T(ArkveldSchedule.Rushes[Round]), StartSite, Pattern, Late, leave);
+            AddRush(timeline, T(ArkveldSchedule.Rushes[Round]), StartSite, Pattern, Late, Heading, leave);
             AddSpin(timeline, T(ArkveldSchedule.Spins[Round]), SpinLeft, Late);
             AddTail(timeline, T(ArkveldSchedule.Tails[Round]), Late);
             AddCharge(timeline, T(ArkveldSchedule.Charges[charge]), target, Late);
@@ -151,9 +155,10 @@ namespace Simulant.Content.ArkveldEx.Presets
         internal override ArkveldSection Section => ArkveldSection.Rush;
         public override string Name => "3 三連突進、迴旋鎖刃、甩尾、鎖刃下揮";
         public override string Description => RushText + "，最後再一次鎖刃敲打。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = Choices(RushOption(nameof(Landing)), SpinOption(nameof(Spin)), ChargeOption(nameof(Charge)), BlowOption(nameof(Blow)));
+        public override List<SimOptionBase> Options { get; } = Choices(RushOption(nameof(Landing)), FacingOption(nameof(Facing)), SpinOption(nameof(Spin)), ChargeOption(nameof(Charge)), BlowOption(nameof(Blow)));
 
         [SimOption] public int Landing { get; set; }
+        [SimOption] public int Facing { get; set; }
         [SimOption] public int Spin { get; set; }
         [SimOption] public int Charge { get; set; }
         [SimOption] public int Blow { get; set; }
@@ -162,6 +167,7 @@ namespace Simulant.Content.ArkveldEx.Presets
         protected override void Roll()
         {
             Pattern = Fix(Landing, Random.Next(RushData.Patterns));
+            Heading = Fix(Facing, Random.Next(8));
             SpinLeft = Fix(Spin, Random.Next(2) == 0);
             BlowLeft = Rolls.Blow(2, Blow);
         }
@@ -240,8 +246,6 @@ namespace Simulant.Content.ArkveldEx.Presets
         // 第 i 號是誰。
         private int[] _order = new int[ChaseData.Jumps];
         private bool _clockwise;
-        /// <summary>第一條連線變色的距離：9 場裡 21 公尺以下是一種、21.4 以上是另一種〔FF Logs〕。</summary>
-        private const float TetherDistance = 21.3f;
 
         protected override void Roll()
         {
@@ -266,7 +270,7 @@ namespace Simulant.Content.ArkveldEx.Presets
                     if (IsAlive(_order[i]))
                         Icon(_order[i], 404u + (uint)i);
                 if (IsAlive(_order[0]))
-                    Boss.DynamicTetherTo(Scene.Party[_order[0]], 57, 1, TetherDistance);
+                    Boss.DynamicTetherTo(Scene.Party[_order[0]], 57, 1, ChaseData.SafeDistance);
             }, "鎖刃躍動點名");
             timeline.At(cast, () =>
             {
@@ -290,8 +294,12 @@ namespace Simulant.Content.ArkveldEx.Presets
                     var landing = IsAlive(target) ? Scene.Party[target].JudgementPosition : ChaseData.Stand(index, _clockwise);
                     var heading = ArkveldArena.HeadingOf(from, landing);
                     var hit = Struck(position => Vector2.Distance(position, landing) <= ChaseData.LandingRadius);
+                    var close = hit.Contains(target) && Vector2.Distance(from, landing) < ChaseData.SafeDistance;
+                    Blame(hit.Where(slot => slot != target || close));
                     Boss.ExecuteAt(Silent(ChaseData.JumpAction(_clockwise)), new Vector3(landing, 0), (float)heading, hits: Actors(hit));
                     PunishStruck("鎖刃躍動", hit.Where(slot => slot != target), detail: "被別人的落點打到");
+                    if (close)
+                        PunishStruck("鎖刃躍動", new[] { target }, HitPenalty.Death, "離首領起跳的地方太近");
                     var cleave = ChaseData.CleaveHeading(from, landing, _clockwise);
                     Slide(Boss, landing, 0.4, cleave);
                     from = landing;
@@ -470,9 +478,10 @@ namespace Simulant.Content.ArkveldEx.Presets
         internal override ArkveldSection Section => ArkveldSection.LateRush;
         public override string Name => "8 第二次三連突進";
         public override string Description => "開始時上一段的十字線還有兩輪往外推，先留在中間。" + RushText + "，護龍亂擊之後原地還會再炸半徑 12 的圓，分攤完馬上離開。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = Choices(RushOption(nameof(Landing)), SpinOption(nameof(Spin)), ChargeOption(nameof(Charge)), SoloBlowOption(nameof(Blow)));
+        public override List<SimOptionBase> Options { get; } = Choices(RushOption(nameof(Landing)), FacingOption(nameof(Facing)), SpinOption(nameof(Spin)), ChargeOption(nameof(Charge)), SoloBlowOption(nameof(Blow)));
 
         [SimOption] public int Landing { get; set; }
+        [SimOption] public int Facing { get; set; }
         [SimOption] public int Spin { get; set; }
         [SimOption] public int Charge { get; set; }
         [SimOption] public int Blow { get; set; }
@@ -481,6 +490,7 @@ namespace Simulant.Content.ArkveldEx.Presets
         protected override void Roll()
         {
             Pattern = Fix(Landing, Random.Next(RushData.Patterns));
+            Heading = Fix(Facing, Random.Next(8));
             SpinLeft = Fix(Spin, Random.Next(2) == 0);
             BlowLeft = Rolls.Blow(4, Embedded ? 0 : Blow);
             // 單獨練這一段時沒有上一段的結果，十字照紀錄用正的。
@@ -581,7 +591,7 @@ namespace Simulant.Content.ArkveldEx.Presets
         public override string Name => "11 最後的三連突進到狂暴";
         public override string Description => RushText + "（原地再炸半徑 12 的圓），鎖刃敲打與兩次咆哮後，首領用護龍亂擊讓全隊倒下。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = Choices(
-            SoloBranch(nameof(From), "首領的起點", Eight), RushOption(nameof(Landing)), SpinOption(nameof(Spin)), ChargeOption(nameof(Charge)), BlowOption(nameof(Blow)),
+            SoloBranch(nameof(From), "首領的起點", Eight), RushOption(nameof(Landing)), FacingOption(nameof(Facing)), SpinOption(nameof(Spin)), ChargeOption(nameof(Charge)), BlowOption(nameof(Blow)),
             new ComboBoxOption<ArkveldEnding>(nameof(Ending), "結尾", ArkveldEnding.KillDuringEnrage, new Map<ArkveldEnding>
             {
                 [ArkveldEnding.KillDuringEnrage] = "狂暴讀條中擊倒首領",
@@ -590,6 +600,7 @@ namespace Simulant.Content.ArkveldEx.Presets
 
         [SimOption] public int From { get; set; }
         [SimOption] public int Landing { get; set; }
+        [SimOption] public int Facing { get; set; }
         [SimOption] public int Spin { get; set; }
         [SimOption] public int Charge { get; set; }
         [SimOption] public int Blow { get; set; }
@@ -604,6 +615,7 @@ namespace Simulant.Content.ArkveldEx.Presets
             _start = Embedded || From == 0 ? (LateSiegeStart(0) + 4) % 8 : From - 1;
             Rolls.LateSiegeStart = (_start + 4) % 8;
             Pattern = Fix(Landing, Random.Next(RushData.Patterns));
+            Heading = Fix(Facing, Random.Next(8));
             SpinLeft = Fix(Spin, Random.Next(2) == 0);
             BlowLeft = Rolls.Blow(7, Blow);
         }

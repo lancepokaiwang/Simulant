@@ -24,6 +24,15 @@ namespace Simulant.Content.ArkveldEx.Presets
 
         protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
         public sealed override int TerritoryId => Scene.Territory;
+        // 天氣 105 是開場的金色光柱、106 是護龍亂擊後的紅藍天空〔遊戲內逐一播放，和實戰影片比對〕。
+        private const byte OpeningWeather = 105, LateWeather = 106;
+        private static readonly PhaseData Opening = PhaseData.TerritoryWithWeather(OpeningWeather);
+        public override PhaseData Phase => Opening;
+        /// <summary>
+        /// 場地效果第 0 格的 0x10 是白色發光的場邊，實戰整場都亮著。0x1 是紅色場邊；第 1、3 格是紅霧、第 2 格看不出變化，
+        /// 實戰影片裡都沒有出現〔遊戲內逐一播放，和實戰影片比對〕。
+        /// </summary>
+        public override IReadOnlyList<ushort?> InitialMapEffects { get; } = new ushort?[] { 0x10 };
         public override WaymarkLayout Waymarks => Scene.Waymarks;
         public override DateTime LastUpdated => new DateTime(2026, 12, 31);
         protected override Vector2 ArenaCenter => ArkveldArena.Center;
@@ -83,12 +92,25 @@ namespace Simulant.Content.ArkveldEx.Presets
         // 圓形場地外圈是一直都在的傷害地板，不會掉下去〔遊戲資料：場景檔的 dmfld〕；站上去的傷害與間隔沒有紀錄，用底層的規則〔推論〕。
         protected override bool Falls(Vector2 position) => false;
 
+        /// <summary>
+        /// 首領在第一次跳走（22.6 秒）之前一直站在 (100, 89.5)、面向正南，不跟著第一仇恨轉向〔FF Logs：9 場的咆哮與第一次鎖刃敲打〕。
+        /// </summary>
+        private bool Planted => BattleNow < ArkveldSchedule.Leaps[0].At;
+
+        /// <summary>機制結束，首領恢復跟著第一仇恨；開場還不能動的時候留在原地。</summary>
+        protected new void FaceTank(SimActor boss = null)
+        {
+            if (!Planted)
+                base.FaceTank(boss);
+        }
+
         // ── 失誤 ──
         // 被打到給易傷，不給傷害降低〔FF Logs：9 場 0 次傷害降低〕，所以輸出不會變少。
         protected override (ushort Status, float Seconds) HitMark => (ArkveldCombat.Vulnerable, ArkveldCombat.VulnerableSeconds);
         // 規則 5 的例外：戰報裡帶著易傷又被機制打到 436 下（不含全隊傷害與分攤），3 秒內倒下的 81 下，傷害每層多 15%〔FF Logs：9 場〕。
         // 有開「首領攻擊傷害」時照實際傷害決定生死；沒開時沒有血量可以算，照規則 2，帶著易傷再中招就陣亡。
         protected override bool HitMarkStacks => IncomingActive;
+        protected override int HitMarkLimit => ArkveldCombat.VulnerableStacks;
 
         protected override bool HasCommentator => false;
 
@@ -286,6 +308,7 @@ namespace Simulant.Content.ArkveldEx.Presets
         protected int[] Hit(Strike strike, SimActor caster)
         {
             var hit = Struck(position => strike.Hits(position));
+            Blame(hit);
             caster.ExecuteUntargeted(Define(strike), (float)strike.Heading, hits: Actors(hit));
             return hit;
         }
@@ -344,10 +367,9 @@ namespace Simulant.Content.ArkveldEx.Presets
             SetOpeningEnmity();
             var (position, heading) = BossAt(section);
             Teleport(Boss, position, heading);
-            if (section == ArkveldSection.Opening || section == ArkveldSection.Siege || section == ArkveldSection.Rush)
+            PlaceBoss(position, heading);
+            if (section == ArkveldSection.Rush)
                 FaceTank();
-            else
-                PlaceBoss(position, heading);
             if (!ArkveldSchedule.IsLate(section))
                 return;
             LateSky();
@@ -363,7 +385,6 @@ namespace Simulant.Content.ArkveldEx.Presets
 
         /// <summary>護龍亂擊後的天空。</summary>
         protected void LateSky() => ChangeSky(LateWeather);
-        private const byte LateWeather = 105;
 
         // ── 結晶 ──
         private sealed class Crystal
@@ -375,8 +396,10 @@ namespace Simulant.Content.ArkveldEx.Presets
 
         private readonly Crystal[] _crystals = new Crystal[6];
         protected virtual bool NeedsCrystals => FirstSection <= ArkveldSection.SideWave;
-        /// <summary>現身動作 show/mon_sp001〔遊戲資料〕。</summary>
+        /// <summary>現身動作 show/mon_sp001：碎片聚成結晶，約 0.7 秒〔遊戲資料〕，和實戰影片相同。</summary>
         private const uint CrystalShow = 0x11D1;
+        /// <summary>塔爆開後多久才長出結晶〔實戰影片量測，誤差 0.2 秒〕。</summary>
+        private const double CrystalDelay = 1.4;
 
         protected sealed override void PrepareAdditionalActors(Action ready)
         {
@@ -411,7 +434,11 @@ namespace Simulant.Content.ArkveldEx.Presets
                 crystal.Shown = true;
                 crystal.Lit = false;
                 Teleport(crystal.Actor, crystal.Position);
-                Emerge(crystal.Actor, CrystalShow, () => crystal.Shown);
+                ScheduleAtOrNow(Now + CrystalDelay, () =>
+                {
+                    if (!Finished && crystal.Shown)
+                        Emerge(crystal.Actor, CrystalShow, () => crystal.Shown);
+                }, "結晶出現");
             }
         }
 
@@ -447,6 +474,7 @@ namespace Simulant.Content.ArkveldEx.Presets
             {
                 if (Finished || caster == null)
                     return;
+                Blame(Struck(position => Vector2.Distance(position, crystal.Position) <= radius));
                 PunishStruck(CrystalData.Name, Burst(CrystalData.Action(crystal.Big), crystal.Position, radius, caster));
                 crystal.Shown = false;
                 foreach (var other in Top._crystals)

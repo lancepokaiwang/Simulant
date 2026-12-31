@@ -58,6 +58,15 @@ namespace Simulant.Content.ArkveldEx.Data
         internal static Vector2 Final(int pattern, int slot)
             => slot == 2 || slot == 3 ? Standby[pattern][slot - 2] : Sets[pattern].First(tower => tower.Slot == slot).Position;
 
+        /// <summary>
+        /// 小塔沒有人時由哪位補師補：西邊 H1、東邊 H2〔攻略〕；那一位也倒下時換另一位〔推論〕。沒有人可以補時傳回 -1。
+        /// </summary>
+        internal static int Substitute(Vector2 tower, Func<int, bool> free)
+        {
+            var near = tower.X < ArkveldArena.Center.X ? 2 : 3;
+            return free(near) ? near : free(5 - near) ? 5 - near : -1;
+        }
+
         internal static Vector2 Bait(int pattern, int slot, int round)
             => round == 0 ? ArkveldArena.Center : round == 1 ? Within(Final(pattern, slot), 12.6f) : slot >= 6 ? Outside[pattern][slot - 6] : ArkveldArena.Center;
 

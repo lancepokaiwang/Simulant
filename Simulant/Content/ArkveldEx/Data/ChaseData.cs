@@ -14,6 +14,11 @@ namespace Simulant.Content.ArkveldEx.Data
         internal const int Jumps = 8;
         internal const double FirstJump = 8.19, Interval = 3.07, CleaveCast = 1.03, CleaveHit = 2.0;
         internal const float LandingRadius = 6, StandDistance = 18;
+        /// <summary>
+        /// 被跳的人離起跳點太近時當場陣亡。9 場 72 跳裡 7.1、14.4、15.5 公尺的三次傷害都在 170 萬以上，24 公尺以上的都正常〔FF Logs〕；
+        /// 界線取第一條連線變色的距離（21 公尺以下是一種、21.4 以上是另一種〔FF Logs〕），15.5～24 公尺之間沒有紀錄〔推論〕。
+        /// </summary>
+        internal const float SafeDistance = 21.3f;
         internal static double JumpAt(int index) => FirstJump + Interval * index;
         internal static uint Visual(bool clockwise) => clockwise ? 43955u : 43958u;
         internal static uint JumpAction(bool clockwise) => clockwise ? 43956u : 43959u;

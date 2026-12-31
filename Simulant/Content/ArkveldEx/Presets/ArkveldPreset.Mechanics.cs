@@ -90,6 +90,9 @@ namespace Simulant.Content.ArkveldEx.Presets
             {
                 if (Finished)
                     return;
+                // 疊在一起的人先記下失誤：傷害在處罰之前就算，免得被保底留住。
+                Blame(AliveSlots.Where(slot => casters.Any(item => item.Target != slot && IsAlive(item.Target)
+                    && Vector2.Distance(Scene.Party[slot].JudgementPosition, Scene.Party[item.Target].JudgementPosition) <= SpinData.SpreadRadius)).ToArray());
                 Protean(SpreadName, casters.Where(item => IsAlive(item.Target)).ToArray()
                     .Select(item => (item.Target, BurstOn(43932, item.Target, SpinData.SpreadRadius, item.Caster))));
             }, SpreadName + "判定");
@@ -242,7 +245,7 @@ namespace Simulant.Content.ArkveldEx.Presets
         }
 
         // ── 三連突進＋擴散環 ──
-        protected void AddRush(SimTimeline timeline, double cast, int start, int pattern, bool late, double leave = 0.6)
+        protected void AddRush(SimTimeline timeline, double cast, int start, int pattern, bool late, int facing, double leave = 0.6)
         {
             var landings = RushData.Landings(start, pattern);
             var points = new[] { ArkveldArena.Edge(start) }.Concat(landings).ToArray();
@@ -272,12 +275,14 @@ namespace Simulant.Content.ArkveldEx.Presets
                     if (Finished || Boss.Entity.Hp == 0)
                         return;
                     var hit = Struck(position => dash.Hits(position));
+                    Blame(hit);
                     Boss.ExecuteAt(Silent(dash.Action), new Vector3(to, 0), (float)dash.Heading, hits: Actors(hit));
                     PunishStruck(RushData.DashName, hit);
                     Slide(Boss, to, 0.4, index + 1 < landings.Length ? ArkveldArena.HeadingOf(to, points[index + 2]) : dash.Heading);
                 }, RushData.DashName);
             }
-            timeline.At(cast + RushData.Recenter(late), () => Leap(-1), "首領跳回場中");
+            // 落地後面向八方之一，停在那裡到迴旋鎖刃打完；和坦克的位置無關〔FF Logs：27 次都是 45 度的倍數，八個方向都有〕。
+            timeline.At(cast + RushData.Recenter(late), () => Jump(Boss, 43827, Center, SpinData.Facing(facing)), "首領跳回場中");
             var route = RushData.Route(Center, leave, start, pattern);
             AddRoute(timeline, cast, _ => route, RushData.End + 0.1, "三連突進");
         }
@@ -302,6 +307,19 @@ namespace Simulant.Content.ArkveldEx.Presets
             foreach (var puddle in TowerData.PuddleCasts)
                 DropPuddles(timeline, 43923, cast + puddle, TowerData.PuddleSeconds, TowerData.PuddleRadius);
             AddRoute(timeline, cast, slot => TowerData.Route(pattern, slot), TowerData.Judge + 0.1, "護龍共振", keepLast: true);
+            // 踩小塔的人倒下時由補師補〔攻略：看到空的小塔才補〕。
+            timeline.At(cast + TowerData.PuddleCasts[2] + 0.1, () =>
+            {
+                var busy = new HashSet<int>();
+                foreach (var tower in towers.Where(tower => !tower.Big && !IsAlive(tower.Slot)))
+                {
+                    var healer = TowerData.Substitute(tower.Position, slot => IsAlive(slot) && !busy.Contains(slot));
+                    if (healer < 0)
+                        continue;
+                    busy.Add(healer);
+                    Move(healer, Spot(tower.Position, 0.25f), (Now, cast + TowerData.Judge - 0.3), cast + TowerData.Judge + 0.1, urgent: true);
+                }
+            }, "補師補空的小塔");
             timeline.At(cast + TowerData.Judge, () =>
             {
                 if (Finished)

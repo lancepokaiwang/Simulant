@@ -12,7 +12,7 @@ namespace Simulant.Content.ArkveldEx.Data
 
     /// <summary>
     /// 繁中服分支：極 護鎖刃龍狩獵戰的時間表，單位是秒，以開怪為零點。取自〔FF Logs〕9 場公開戰報（5 場擊殺、4 場打到狂暴）的中位數，
-    /// 首領的時間軸固定，各場在 400 秒前相差不到 0.3 秒。
+    /// 首領的時間軸固定，同一招在各場之間的差距越後面越大：三次迴旋鎖刃（109、427、627 秒）分別相差 0.5、0.8、1.0 秒。
     /// </summary>
     internal static class ArkveldSchedule
     {

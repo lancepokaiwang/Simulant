@@ -219,6 +219,43 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void BossFacesOneOfTheEightDirectionsBeforeTheSpin()
+        {
+            // 0 是北起順時針；面向 0 是南、π/2 是東。
+            Assert.Equal(new[] { 180, 135, 90, 45, 0, -45, -90, -135 }, Enumerable.Range(0, 8).Select(site =>
+                (int)Math.Round(Math.IEEERemainder(SpinData.Facing(site), Math.PI * 2) * 180 / Math.PI)).Select(degrees => degrees == -180 ? 180 : degrees));
+        }
+
+        [Fact]
+        public void HealersCoverEmptySmallTowersOnTheirOwnSide()
+        {
+            for (var pattern = 0; pattern < 2; pattern++)
+                foreach (var tower in TowerData.Towers(pattern).Where(tower => !tower.Big))
+                {
+                    var west = tower.Position.X < 100;
+                    Assert.Equal(west ? 2 : 3, TowerData.Substitute(tower.Position, _ => true));
+                    Assert.Equal(west ? 3 : 2, TowerData.Substitute(tower.Position, slot => slot != (west ? 2 : 3)));
+                    Assert.Equal(-1, TowerData.Substitute(tower.Position, _ => false));
+                }
+        }
+
+        [Fact]
+        public void ChaseStandsAreFarEnoughFromThePreviousJump()
+        {
+            foreach (var clockwise in Both)
+            {
+                var from = ArkveldArena.Edge(0);
+                for (var index = 0; index < ChaseData.Jumps; index++)
+                {
+                    var stand = ChaseData.Stand(index, clockwise);
+                    // 24 公尺以上才有活下來的紀錄〔FF Logs〕。
+                    Assert.True(Vector2.Distance(from, stand) > 24, $"第 {index + 1} 跳只有 {Vector2.Distance(from, stand):0.0} 公尺");
+                    from = stand;
+                }
+            }
+        }
+
+        [Fact]
         public void ChaseRoutesAreSafeAndLandOnThePlannedSites()
         {
             foreach (var clockwise in Both)
