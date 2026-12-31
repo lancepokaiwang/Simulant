@@ -411,6 +411,16 @@ namespace Simulant.Simulation
         {
         }
 
+        /// <summary>
+        /// 暫停（true）與恢復（false）時由會話呼叫（繁中服分支新增）：暫停時歸還借用的介面與鏡頭，恢復之前不能再借。
+        /// 呼叫的執行緒不是排程執行緒，暫停那一刻可能還有節點在執行，覆寫時要自己防止同時進出演出。
+        /// </summary>
+        internal virtual void HoldScreen(bool held)
+        {
+            if (held)
+                ReturnScreen();
+        }
+
         /// <summary>共用基底自己的收尾，在預設的 OnStop 之後執行（繁中服分支新增）。</summary>
         private protected virtual void AfterStop()
         {

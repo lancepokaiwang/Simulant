@@ -504,6 +504,12 @@ namespace Simulant.Content.U7a.Presets
         private bool _nativeScene, _sceneMusic;
         // _pandoraConcealed：潘多拉已在場中用隱藏旗標待命。
         private bool _pandoraConcealed;
+        // 暫停會從別的執行緒中斷演出，進出演出介面都要先拿這個鎖。
+        private readonly object _sceneGate = new object();
+        // _screenHeld：暫停中，不能進入演出介面；_sceneInterrupted：演出被暫停或出錯中斷，不再接著演；
+        // _sceneSkipped：潘多拉太晚生成，整段略過；_sceneMerged：白光之後，場上只剩潘多拉。
+        private bool _screenHeld, _sceneInterrupted, _sceneSkipped, _sceneMerged;
+        private SimActor[] _sceneBosses = Array.Empty<SimActor>();
         // SetRenderVisibility 0 設的繪製旗標〔遊戲內實測 2026-12-31〕。它不會自己消失，要用 SetRenderVisibility 1 解除；
         // 還在的時候角色動作裡的鏡頭軌也不會播。
         private const ulong RenderHiddenFlag = 0x10000;
@@ -609,6 +615,7 @@ namespace Simulant.Content.U7a.Presets
                 _environmentWorld = _host.WorldGeneration;
                 _environment = Scene.P5;
             }), "換成 P5 的天氣");
+            At(TransitionData.SceneWeatherAt, MergeScene, "白光：場上只剩潘多拉");
             // 實戰介面回來時極限技就是滿的；介面隱藏時量表不會漲，所以要在隱藏前先填滿。
             At(TransitionData.LimitBreakFilledAt, () => Scene.FillLimitBreakGauge(Self), "極限技量表先填滿");
             At(TransitionData.SceneSilenceAt, () => TryScene("停下音樂", () => SetSceneMusic(TransitionData.SilentBgm)), "音樂停下");
@@ -616,7 +623,8 @@ namespace Simulant.Content.U7a.Presets
             At(TransitionData.P4BossesGoneAt, () => Retire(usurper, oracle), "回收希瓦·米特隆與暗之巫女");
             At(TransitionData.SceneEndAt, () =>
             {
-                EndNativeScene();
+                // 還原失敗也要解除擊倒、讓 P5 開始；停止時 OnStop 會再試。
+                LeaveNativeScene();
                 foreach (var actor in Scene.Party)
                     if (actor.IsActive)
                         actor.RemoveStatus(StatusId.击倒);
@@ -630,8 +638,10 @@ namespace Simulant.Content.U7a.Presets
             {
                 // 潘多拉帶著鏡頭與特效，沒有她就不能演；不進入演出介面，P5 照常開始。
                 _host.LogWarning("【全程】P4→P5：潘多拉還沒生成，略過轉場演出。");
+                _sceneSkipped = true;
                 return;
             }
+            _sceneBosses = new[] { usurper, oracle };
             // 她要停在場中、面朝南，鏡頭與特效都以她為準；演出期間不轉向一仇（P5 零點再打開）。
             if (!_pandoraConcealed)
             {
@@ -639,32 +649,85 @@ namespace Simulant.Content.U7a.Presets
                 PlaceWithModel(pandora, Center, 0);
                 pandora.EnableDraw();
             }
-            // 順序不能換：要先進入演出介面，動作裡的鏡頭才會動。
-            // 〔遊戲內實測 2026-12-31〕先播動作、0.1～0.2 秒後才進入介面的三種寫法，鏡頭都停在玩家的視角。
-            _nativeScene = true;
-            Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.EnterCutscene, 1, 1);
-            _host.LogSim("【全程】P4→P5：原生演出開始，介面隱藏。");
-            // 先播動作再解除隱藏：動作的前 650 格她本來就看不見，反過來做會閃現待機姿勢。
-            Play(pandora, TransitionData.PandoraSceneTimeline);
-            RevealPandora();
-            if (usurper != null && usurper.IsActive)
-                Play(usurper, TransitionData.UsurperSceneTimeline);
-            if (oracle != null && oracle.IsActive)
-                Play(oracle, TransitionData.OracleSceneTimeline);
             p5.RevealedByTransition = true;
+            lock (_sceneGate)
+            {
+                // 剛好在按下暫停時輪到這個節點：不進入演出介面，當成演出被中斷。
+                if (_screenHeld)
+                {
+                    InterruptScene();
+                    return;
+                }
+                // 順序不能換：要先進入演出介面，動作裡的鏡頭才會動。
+                // 〔遊戲內實測 2026-12-31〕先播動作、0.1～0.2 秒後才進入介面的三種寫法，鏡頭都停在玩家的視角。
+                _nativeScene = true;
+                Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.EnterCutscene, 1, 1);
+                _host.LogSim("【全程】P4→P5：原生演出開始，介面隱藏。");
+                // 先播動作再解除隱藏：動作的前 650 格她本來就看不見，反過來做會閃現待機姿勢。
+                Play(pandora, TransitionData.PandoraSceneTimeline);
+                RevealPandora();
+                if (usurper != null && usurper.IsActive)
+                    Play(usurper, TransitionData.UsurperSceneTimeline);
+                if (oracle != null && oracle.IsActive)
+                    Play(oracle, TransitionData.OracleSceneTimeline);
+            }
             Scheduler.ScheduleAfter(0.5, () =>
             {
                 LogPandoraFlags("演出開始 0.5 秒後");
-                // 還隱藏著就沒有鏡頭，整段演出和 P5 都看不到她：再解除一次並留下警告。
-                if (!pandora.IsActive || !IsPandoraHidden(pandora))
-                    return;
-                _host.LogWarning("【全程】P4→P5：潘多拉的隱藏沒有解除，再解除一次。");
-                _pandoraConcealed = true;
-                RevealPandora();
+                lock (_sceneGate)
+                {
+                    // 還隱藏著就沒有鏡頭，整段演出和 P5 都看不到她：再解除一次並留下警告。演出被中斷時是故意藏的。
+                    if (_sceneInterrupted || !pandora.IsActive || !IsPandoraHidden(pandora))
+                        return;
+                    _host.LogWarning("【全程】P4→P5：潘多拉的隱藏沒有解除，再解除一次。");
+                    _pandoraConcealed = true;
+                    RevealPandora();
+                }
             }, "P4→P5：核對潘多拉的顯示");
         }
 
-        /// <summary>演出用的場地、天氣、音樂失敗時只記警告，機制仍會繼續（和 SwitchEnvironment 相同）。</summary>
+        /// <summary>白光那一刻起，實戰場上只剩潘多拉。演出被中斷過的話，這時收起兩位舊首領、讓她出現。</summary>
+        private void MergeScene()
+        {
+            lock (_sceneGate)
+            {
+                _sceneMerged = true;
+                if (_sceneInterrupted)
+                    ShowSceneActors();
+            }
+        }
+
+        /// <summary>
+        /// 演出被暫停或出錯中斷（呼叫前先拿 _sceneGate）：三個動作都停下，之後不再接著演，場上只留這個時間該看到的角色〔自訂〕。
+        /// 演出由遊戲播放，沒有辦法停在一半再接著播。
+        /// </summary>
+        private void InterruptScene()
+        {
+            _sceneInterrupted = true;
+            foreach (var actor in _sceneBosses.Concat(new[] { Scene.Pandora }))
+                TryScene("停下演出動作", () =>
+                {
+                    if (actor != null && actor.IsActive)
+                        actor.ActorControl(ActorControlCategory.StopActorTimeline);
+                });
+            ShowSceneActors();
+        }
+
+        /// <summary>白光前顯示兩位舊首領、藏起潘多拉；白光後相反。</summary>
+        private void ShowSceneActors()
+        {
+            void Show(SimActor actor, bool visible) => TryScene("切換首領的顯示", () =>
+            {
+                if (actor != null && actor.IsActive)
+                    actor.ActorControl(ActorControlCategory.SetRenderVisibility, visible ? 1u : 0u);
+            });
+            foreach (var actor in _sceneBosses)
+                Show(actor, !_sceneMerged);
+            Show(Scene.Pandora, _sceneMerged);
+            _pandoraConcealed = !_sceneMerged;
+        }
+
+        /// <summary>演出用的場地、天氣、音樂與角色顯示失敗時只記警告，機制仍會繼續（和 SwitchEnvironment 相同）。</summary>
         private void TryScene(string what, Action action)
         {
             try
@@ -699,26 +762,38 @@ namespace Simulant.Content.U7a.Presets
             _host.LogSim("【全程】P4→P5：已還原介面與鏡頭。");
         }
 
+        /// <summary>退出演出介面，最多試三次；都失敗時記警告，機制仍會繼續，OnStop 會再試。</summary>
+        private void LeaveNativeScene()
+        {
+            lock (_sceneGate)
+                for (var attempt = 0; attempt < 3 && _nativeScene; attempt++)
+                    TryScene("還原介面與鏡頭", EndNativeScene);
+        }
+
         /// <summary>模擬出錯時會話立刻呼叫，不等使用者按停止。</summary>
         internal override void ReturnScreen() => AbortNativeScene();
 
-        /// <summary>演出中途停止模擬或出錯：先停下潘多拉的動作（鏡頭軌在裡面），再退出演出介面。</summary>
+        /// <summary>暫停：把介面與鏡頭還給使用者。恢復後不再進入演出，P5 照原本的時間開始。</summary>
+        internal override void HoldScreen(bool held)
+        {
+            lock (_sceneGate)
+            {
+                _screenHeld = held;
+                if (held)
+                    AbortNativeScene();
+            }
+        }
+
+        /// <summary>演出中途停止、暫停或出錯：先停下三個動作（鏡頭軌在潘多拉的動作裡），再退出演出介面。每一步失敗都只記警告，不影響後面的收尾。</summary>
         private void AbortNativeScene()
         {
-            if (!_nativeScene)
-                return;
-            try
+            lock (_sceneGate)
             {
-                var pandora = Scene.Pandora;
-                if (pandora != null && pandora.IsActive)
-                    pandora.ActorControl(ActorControlCategory.StopActorTimeline);
+                if (!_nativeScene)
+                    return;
+                InterruptScene();
+                LeaveNativeScene();
             }
-            catch (Exception error)
-            {
-                _host.LogWarning("【全程】停下潘多拉的演出動作失敗：" + error.Message);
-            }
-            // 這裡失敗不能影響 OnStop 後面的收尾（各階段、首領傷害、音樂與天氣）。
-            TryScene("還原介面與鏡頭", EndNativeScene);
         }
 
         private void SetSceneMusic(ushort songId)
@@ -735,7 +810,7 @@ namespace Simulant.Content.U7a.Presets
         /// </summary>
         private void ConcealPandora(U7aPreset p5, int attempt)
         {
-            if (p5.RevealedByTransition)
+            if (p5.RevealedByTransition || _sceneSkipped)
                 return;
             var pandora = Scene.Pandora;
             if (pandora == null || !pandora.IsActive)
