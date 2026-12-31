@@ -44,8 +44,8 @@ namespace Simulant.Content.U5a.Data
         /// <summary>退出演出：副本指令 0x80000009，介面與鏡頭還給玩家。〔記錄檔〕50.672、50.686。</summary>
         internal const double SceneLeaveAt = 50.68;
 
-        /// <summary>角色的隱藏旗標（GameObject.RenderFlags）。〔記錄檔〕實戰的五個角色生成時 ModelStatus 帶 0x4000，動作播到現身的格數時自己變成 0。</summary>
-        internal const ulong HiddenFlag = 0x4000;
+        /// <summary>SetRenderVisibility 0 設的隱藏旗標（GameObject.RenderFlags）〔遊戲內實測，同絕 光暗未來殲滅戰 P4→P5〕。</summary>
+        internal const ulong HiddenFlag = 0x10000;
 
         /// <summary>DisableDraw 設的隱藏旗標（同 TeaPreset 的 HiddenDrawFlag，日誌觀察）。</summary>
         internal const ulong DrawDisabledFlag = 0x800;

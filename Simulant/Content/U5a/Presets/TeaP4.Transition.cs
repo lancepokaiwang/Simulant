@@ -35,8 +35,8 @@ namespace Simulant.Content.U5a.Presets
         private bool _bossRevealedByScene;
         // 完美亞歷山大已經留在場上（50.68 秒之後），再中斷只還介面，不能又把她藏起來。
         private bool _bossSettled;
-        // 演出中斷時用 SetRenderVisibility 0 藏起完美亞歷山大。這個旗標不會自己消失，要再送 1 解除。
-        private bool _bossConcealed;
+        // 用 SetRenderVisibility 0 藏起來、還沒解除的角色。
+        private readonly HashSet<SimActor> _concealed = new HashSet<SimActor>();
         // 動作開始後的真實時間：重播可以變速，但遊戲播的動作一定是 38.67 秒。
         private readonly Stopwatch _sceneClock = new Stopwatch();
 
@@ -48,7 +48,7 @@ namespace Simulant.Content.U5a.Presets
                 _bossRevealedByScene = false;
                 _bossSettled = false;
                 _primeAppeared = _standByWarned = false;
-                _bossConcealed = false;
+                _concealed.Clear();
                 _sceneClock.Reset();
             }
         }
@@ -85,9 +85,10 @@ namespace Simulant.Content.U5a.Presets
             {
                 lock (_sceneGate)
                 {
-                    // 動作自己解除隱藏。
                     _primeAppeared = true;
-                    Play(Actor(ScenePrimeKey), TeaTransitionData.PrimeAppearTimeline);
+                    var prime = Actor(ScenePrimeKey);
+                    Play(prime, TeaTransitionData.PrimeAppearTimeline);
+                    Unveil(prime);
                 }
             }), "轉場：至尊亞歷山大在場中出現");
             timeline.At(TeaTransitionData.SceneEnterAt, EnterNativeScene, "轉場：進入演出，介面隱藏");
@@ -102,9 +103,9 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 在場中面朝南待命，用遊戲的隱藏旗標（0x4000）藏著，由動作在各自的時間解除。〔記錄檔〕實戰五個角色生成時都帶這個旗標：
-        /// 殘暴正義號 15.3、巡航驅逐者 33.9、完成體 40.9、完美亞歷山大 44.8 秒解除，正好是動作裡現身的時間。
-        /// 提早解除的話，動作的透明生效前會閃現待機姿勢（2026-12-31 遊戲內錄影，切鏡頭前約 0.1 秒）。
+        /// 在場中面朝南待命，用遊戲的顯示指令藏起來，讓客戶端先載入模型。
+        /// 〔記錄檔〕實戰是生成時帶隱藏旗標 0x4000，由動作自己解除；直接寫這個旗標，模型仍然看得到（2026-12-31 遊戲內錄影：
+        /// 五個模型從待命起就疊在場中），所以用 SetRenderVisibility。只用 DisableDraw 的話播不了動作。
         /// </summary>
         private void StandBy(SimActor actor) => TryScene("演出角色待命", () =>
         {
@@ -113,12 +114,10 @@ namespace Simulant.Content.U5a.Presets
                 if (actor == null || !actor.IsActive)
                     return;
                 actor.StopMoving();
-                InOneFrame(() =>
-                {
-                    SetHidden(actor, true);
-                    PlaceForScene(actor);
-                    actor.EnableDraw();
-                });
+                _concealed.Add(actor);
+                actor.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+                InOneFrame(() => PlaceForScene(actor));
+                actor.EnableDraw();
             }
         });
 
@@ -141,9 +140,9 @@ namespace Simulant.Content.U5a.Presets
                     {
                         var actor = Actor(key);
                         if (actor == null || !actor.IsActive || key == ScenePrimeKey && _primeAppeared
-                            || HasRenderFlag(actor, TeaTransitionData.HiddenFlag))
+                            || !_concealed.Contains(actor) || HasRenderFlag(actor, TeaTransitionData.HiddenFlag))
                             continue;
-                        SetHidden(actor, true);
+                        actor.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
                         if (!_standByWarned)
                             _host.LogWarning($"P3→P4：{key} 待命時的隱藏旗標被清掉，已補回（之後不再記錄）。");
                         _standByWarned = true;
@@ -157,13 +156,6 @@ namespace Simulant.Content.U5a.Presets
 
         private static bool HasRenderFlag(SimActor actor, ulong flag) => ((ulong)actor.Entity.Native.RenderFlags.Get() & flag) != 0;
 
-        private static void SetHidden(SimActor actor, bool hidden)
-        {
-            var field = actor.Entity.Native.RenderFlags;
-            var flags = (ulong)field.Get();
-            field.Set((VisibilityFlags)(hidden ? flags | TeaTransitionData.HiddenFlag : flags & ~TeaTransitionData.HiddenFlag));
-        }
-
         // 在 RunInFrame 裡執行，不能拿模擬的鎖：StopMoving 由呼叫端先做。
         private static void PlaceForScene(SimActor actor)
         {
@@ -174,19 +166,13 @@ namespace Simulant.Content.U5a.Presets
             actor.Entity.Heading = TeaTransitionData.SceneHeading;
         }
 
-        /// <summary>把完美亞歷山大的隱藏全部解除（兩種旗標）。</summary>
-        private void UnveilBoss(SimActor boss)
+        /// <summary>解除 SetRenderVisibility 0 的隱藏。這個旗標不會自己消失。</summary>
+        private void Unveil(SimActor actor)
         {
-            if (boss == null || !boss.IsActive)
+            if (actor == null || !actor.IsActive || !_concealed.Contains(actor))
                 return;
-            InOneFrame(() => SetHidden(boss, false));
-            // 待命時沒有顯示成功的話，停放時的隱藏（0x800）還在，只清 0x4000 會看不到她卻選得到。
-            if (HasRenderFlag(boss, TeaTransitionData.DrawDisabledFlag))
-                boss.EnableDraw();
-            if (!_bossConcealed)
-                return;
-            boss.ActorControl(ActorControlCategory.SetRenderVisibility, 1);
-            _bossConcealed = false;
+            actor.ActorControl(ActorControlCategory.SetRenderVisibility, 1);
+            _concealed.Remove(actor);
         }
 
         private void SendDirector(DirectorCommand command)
@@ -236,7 +222,7 @@ namespace Simulant.Content.U5a.Presets
                 {
                     foreach (var (actor, _) in cast)
                         actor?.StopMoving();
-                    // 五個角色在同一個影格開始，動作才會對齊。隱藏由動作自己解除（見 StandBy）。
+                    // 五個角色在同一個影格開始，動作才會對齊。
                     InOneFrame(() =>
                     {
                         foreach (var (actor, action) in cast)
@@ -247,6 +233,10 @@ namespace Simulant.Content.U5a.Presets
                             Play(actor, action);
                         }
                     });
+                    // 動作一開始是透明的（C094），但要隔一個影格才生效；同一個影格就解除的話，切鏡頭前會閃過疊在一起的模型。
+                    // 完美亞歷山大藏著的時候鏡頭不會播，下一個影格就解除；其他人等透明生效之後，早在現身的格數（125、685、896）之前。
+                    InOneFrame(() => Unveil(Boss()));
+                    Scheduler.ScheduleAfter(UnveilDelay, UnveilSceneActors, "轉場：解除演出角色的隱藏");
                     _bossRevealedByScene = true;
                 });
                 if (!_bossRevealedByScene)
@@ -257,6 +247,19 @@ namespace Simulant.Content.U5a.Presets
                 Poll(StandByCheckInterval, FinishSlowScene, "轉場：核對演出是否已播完", StandByCheckInterval);
             }
         }
+
+        private const double UnveilDelay = 0.3;
+
+        private void UnveilSceneActors() => TryScene("解除演出角色的隱藏", () =>
+        {
+            lock (_sceneGate)
+            {
+                if (_sceneInterrupted)
+                    return;
+                foreach (var key in SceneExtraKeys)
+                    Unveil(Actor(key));
+            }
+        });
 
         /// <summary>
         /// 重播慢速（0.25×、0.5×）時，動作照真實時間 38.67 秒就播完，排程的離場與退出卻還沒到：
@@ -325,11 +328,14 @@ namespace Simulant.Content.U5a.Presets
                 var boss = Boss();
                 if (_bossRevealedByScene && !_sceneInterrupted)
                 {
-                    UnveilBoss(boss);
+                    Unveil(boss);
+                    // 待命時沒有顯示成功的話，停放時的隱藏（0x800）還在，會看不到她卻選得到。
+                    if (boss != null && boss.IsActive && HasRenderFlag(boss, TeaTransitionData.DrawDisabledFlag))
+                        boss.EnableDraw();
                     boss?.SetTargetable(false);
                     return;
                 }
-                UnveilBoss(boss);
+                Unveil(boss);
                 ShowBoss(boss, Center, TeaTransitionData.SceneHeading, targetable: false);
             }
         }
@@ -351,7 +357,7 @@ namespace Simulant.Content.U5a.Presets
                     return;
                 boss.ActorControl(ActorControlCategory.StopActorTimeline);
                 // 先記下來再送：送到一半出錯時，50.68 秒也會解除。
-                _bossConcealed = true;
+                _concealed.Add(boss);
                 boss.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
                 boss.Entity.DisableDraw();
             });
