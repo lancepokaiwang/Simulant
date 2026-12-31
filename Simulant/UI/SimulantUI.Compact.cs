@@ -17,8 +17,7 @@ namespace Simulant.UI
 
         private void ApplyCompactLayout()
         {
-            // 預設 5 秒就消失，同時開著兩個遊戲的提示來不及看完。
-            _compactToolTip = new ToolTip(components) { AutoPopDelay = 30000 };
+            _compactToolTip = new ToolTip(components);
 
             // ── 上方 ──
             frame.RowStyles[0] = new RowStyle(SizeType.Absolute, 62F);
@@ -107,7 +106,11 @@ namespace Simulant.UI
 
             var tip = notice == null ? ConnectionTip : notice + Environment.NewLine + Environment.NewLine + ConnectionTip;
             if (_compactToolTip.GetToolTip(lblConnection) != tip)
+            {
+                // 預設 5 秒就消失，同時開著兩個遊戲的提示來不及看完。
+                _compactToolTip.AutoPopDelay = notice == null ? 5000 : 30000;
                 _compactToolTip.SetToolTip(lblConnection, tip);
+            }
         }
 
         private void UpdateRegionCard()

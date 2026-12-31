@@ -13,7 +13,7 @@ namespace Simulant.Core
 
         /// <summary>距離上次檢查多久；null 表示下一輪馬上檢查。</summary>
         private Stopwatch _gameClientScanAge;
-        private string _loggedGameClientNotice;
+        private string _loggedGameClientKey;
         private string _gameClientScanError;
 
         /// <summary>正在執行的遊戲數量，最近一次檢查的結果。</summary>
@@ -26,7 +26,7 @@ namespace Simulant.Core
         internal string ConnectedClientName => PluginReady ? ClientLayout.Detected?.DisplayName : null;
 
         /// <summary>
-        /// 每 5 秒數一次正在執行的遊戲。內容和上次寫進日誌的不同時（多開一個、換了連線的遊戲）才寫一次，不會洗版。
+        /// 每 5 秒數一次正在執行的遊戲。狀況和上次寫進日誌的不同時（多開一個、換了連線的遊戲）才寫一次，不會洗版。
         /// 由 WatchGameProcessAsync 在介面執行緒呼叫；列舉程序在執行緒集區做，不卡介面。
         /// </summary>
         private async Task RefreshGameClientsAsync()
@@ -41,9 +41,11 @@ namespace Simulant.Core
                     return;
 
                 var notice = GameClientNotice.Build(clients, GameProcessId, ConnectedClientName);
-                if (notice != null && notice != _loggedGameClientNotice)
+                var key = GameClientNotice.LogKey(clients, GameProcessId, ConnectedClientName);
+                if (key != null && key != _loggedGameClientKey)
                     LogWarning(notice);
-                _loggedGameClientNotice = notice;
+                if (key != null || clients.Count < 2)
+                    _loggedGameClientKey = key;
 
                 if (GameClientCount != clients.Count || GameClientNoticeText != notice)
                 {
@@ -67,15 +69,27 @@ namespace Simulant.Core
             }
         }
 
+        /// <summary>換了遊戲或手動重試時呼叫：清掉舊的提示，連線處理完馬上重新檢查，避免連線途中還寫著舊的遊戲。</summary>
+        private void ResetGameClientNotice()
+        {
+            _gameClientScanAge = null;
+            GameClientCount = 0;
+            GameClientNoticeText = null;
+        }
+
         private static List<GameClientInfo> ReadGameClients()
         {
             var clients = new List<GameClientInfo>();
             // 和 FFXIV 解析外掛用同一個程序名稱。
-            foreach (var process in Process.GetProcessesByName("ffxiv_dx11"))
+            var processes = Process.GetProcessesByName("ffxiv_dx11");
+            // 只有一個遊戲時不會顯示提示，不用讀啟動時間與路徑。
+            var detailed = processes.Length > 1;
+            foreach (var process in processes)
             {
                 using (process)
                     clients.Add(new GameClientInfo(process.Id,
-                        TryRead(() => (DateTime?)process.StartTime), TryRead(() => process.MainModule?.FileName)));
+                        detailed ? TryRead(() => (DateTime?)process.StartTime) : null,
+                        detailed ? TryRead(() => process.MainModule?.FileName) : null));
             }
 
             return clients;

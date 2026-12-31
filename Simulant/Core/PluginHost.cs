@@ -1333,11 +1333,13 @@ namespace Simulant.Core
                     {
                         connectPending = identity.HasValue;
                         attemptedPath = null;
-                        _gameClientScanAge = null; // 繁中服分支新增：換了遊戲，連線處理完馬上重新檢查。
+                        ResetGameClientNotice(); // 繁中服分支新增
                     }
 
                     var retry = _retryConnection;
                     _retryConnection = false;
+                    if (retry)
+                        ResetGameClientNotice(); // 繁中服分支新增
                     var oldConnectionClosed = !Disposed && FinishProcessDisconnect();
                     if (!Disposed && identity.HasValue)
                     {

@@ -66,13 +66,34 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Region_is_changed_before_the_process()
+        public void Notice_tells_how_to_switch()
         {
-            // 解析外掛只在換程序時套用地區的封包格式，順序寫反會用錯格式。
+            // 地區和 PID 兩項都要改，少一項解析外掛就會用錯地區或接錯遊戲。
             var notice = GameClientNotice.Build(new[] { Tc, Global }, 200, "繁中服（7.3x）");
 
-            Assert.True(notice.IndexOf("FFXIV Game Region", StringComparison.Ordinal) < notice.IndexOf("FFXIV Process ID", StringComparison.Ordinal));
             Assert.Contains("先關閉防火牆", notice);
+            Assert.Contains("FFXIV Game Region", notice);
+            Assert.Contains("Refresh List", notice);
+            Assert.Contains("FFXIV Process ID", notice);
+        }
+
+        [Fact]
+        public void Log_key_changes_only_with_the_clients_or_the_connection()
+        {
+            var key = GameClientNotice.LogKey(new[] { Tc, Global }, 200, "繁中服（7.3x）");
+
+            // 列舉順序不同、剛啟動還讀不到路徑：同樣的狀況，不再寫一次。
+            Assert.Equal(key, GameClientNotice.LogKey(new[] { new GameClientInfo(100, null, null), Tc }, 200, "繁中服（7.3x）"));
+            Assert.NotEqual(key, GameClientNotice.LogKey(new[] { Tc, Global }, 100, "國服／國際服（7.58）"));
+            Assert.NotEqual(key, GameClientNotice.LogKey(new[] { Tc, Global }, 200, null));
+            Assert.NotEqual(key, GameClientNotice.LogKey(new[] { Tc, Global, new GameClientInfo(300, null, null) }, 200, "繁中服（7.3x）"));
+        }
+
+        [Fact]
+        public void Nothing_is_logged_with_one_client_or_before_the_parser_picks_one()
+        {
+            Assert.Null(GameClientNotice.LogKey(new[] { Tc }, 200, "繁中服（7.3x）"));
+            Assert.Null(GameClientNotice.LogKey(new[] { Tc, Global }, 0, null));
         }
 
         [Theory]

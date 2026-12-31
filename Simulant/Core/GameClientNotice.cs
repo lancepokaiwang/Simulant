@@ -40,7 +40,7 @@ namespace Simulant.Core
             {
                 "同時開著 " + clients.Count + " 個遊戲，外掛只會連線 FFXIV 解析外掛選到的那一個："
             };
-            // 選到的排第一，其餘依編號，讓同樣的狀況每次都產生同樣的文字（用來判斷要不要再寫一次日誌）。
+            // 選到的排第一，其餘依編號，順序不受列舉順序影響。
             foreach (var client in clients.OrderBy(client => client.Id == boundId ? 0 : 1).ThenBy(client => client.Id))
             {
                 var state = client.Id != boundId ? "○ 沒有連線"
@@ -60,6 +60,16 @@ namespace Simulant.Core
             lines.Add("仿生石「配置」裡的「伺服器（客戶端版本）」不會切換遊戲。");
             return string.Join(System.Environment.NewLine, lines);
         }
+
+        /// <summary>
+        /// 用來判斷要不要再寫一次日誌：同一組遊戲、選到同一個、同一種客戶端就算同樣的狀況。
+        /// 不比對整段文字：遊戲剛啟動時可能還讀不到路徑，讀到之後不必再寫一次。
+        /// 還沒有選到任何一個時傳回 null（不寫日誌）：ACT 剛啟動時解析外掛會晚幾秒才選到，等選到再寫。
+        /// </summary>
+        internal static string LogKey(IReadOnlyCollection<GameClientInfo> clients, int boundId, string connectedName)
+            => clients == null || clients.Count < 2 || boundId == 0
+                ? null
+                : string.Join(",", clients.Select(client => client.Id).OrderBy(id => id)) + "|" + boundId + "|" + connectedName;
 
         /// <summary>主畫面的連線狀態文字：只開一個遊戲時維持原樣，兩個以上時寫出接到的是哪一種客戶端。</summary>
         internal static string ConnectedState(int clientCount, string connectedName)
