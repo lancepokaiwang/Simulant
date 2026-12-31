@@ -57,7 +57,7 @@ namespace Simulant.Content.U5a.Data
         /// 五人同時送的話，切鏡頭前會看到至尊亞歷山大的翅膀淡淡浮出來，〔實戰影片〕沒有。其他四人晚這麼多真實秒數開始，和鏡頭對齊；
         /// 晚 0.1 秒時還剩一格很淡的翅膀，所以再多 0.02 秒。
         /// </summary>
-        internal const double CameraLag = 0.12;
+        internal const double CameraLag = 0.16;
 
         /// <summary>動作的長度。〔遊戲資料〕1160 格、每秒 30 格。</summary>
         internal const double SceneSeconds = 1160 / 30.0;
