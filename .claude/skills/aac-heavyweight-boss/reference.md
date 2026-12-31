@@ -1,10 +1,13 @@
 # 參考：檔案、API、查資料、測試
 
-行數與簽名會變，用之前先在程式裡確認。
+行數與簽名會變，用之前先在程式裡確認。範例取自登天鬥；開新副本要換掉的地方見 [new-duty.md](new-duty.md)。
+
+目錄：[資料來源](#資料來源與先後)｜[FF Logs](#ff-logs)｜[檔案配置](#檔案配置以-m9s-為例)｜[常用 API](#常用-api)｜[測試](#每隻首領要有的測試)｜[離線整場檢查](#離線整場檢查)｜[首領傷害與輸出資料](#首領傷害與輸出資料)｜[部署與讀日誌](#部署與讀日誌)
 
 ## 資料來源與先後
 
-本機資料在主資料夾的 `.local/analysis/heavyweight/`（不進版本庫；工作樹裡沒有，要到主資料夾讀）。
+使用者的 ACT 記錄檔（主資料夾 `act_logs/tc/`）有該副本時，以記錄檔為準。
+登天鬥的本機資料在主資料夾的 `.local/analysis/heavyweight/`（不進版本庫；工作樹裡沒有，要到主資料夾讀）。
 
 | 先後 | 來源 | 用來查 | 注意 |
 |---|---|---|---|
@@ -38,6 +41,15 @@ xivstrat 的戰術板連結（`plan.xivstrat.cn/#/plan/…`）把整張圖編在
 - 開怪時間取第一個 `combatantinfo`。座標換算成遊戲座標後先拿已知位置（場地中心、首領開場位置）核對。
 - 判定的時間用 `calculateddamage`（M9S 的紀錄裡和施放者的 `cast` 同一刻）；`damage` 是扣血的時間，M9S 中位數晚約 0.5 秒，長的超過 1 秒，不能拿來當判定時間。
 - 查後果：找真的有人失誤的場次，看被打到之後多了什麼狀態、有沒有死、其他人受到什麼。
+
+### 使用者的 ACT 記錄檔
+
+`act_logs/tc/<副本>/Network_*.log`。解析指令稿在主資料夾 `.local/analysis/`，先讀那裡的 `README.md`：
+
+- `necron_ex/survey.py`、`pulls.py`：接記錄檔路徑，先看有哪些區域、開打幾次、每次多久。
+- `necron_ex/`、`queen_eternal_ex/`：讀條、技能、位置、傷害的解析。複製一份到新副本的資料夾再改，寫死的檔名與開打時間要換掉。
+- 記錄檔不記場地物件的版面編號，要用 Lumina 從客戶端的場景檔找。
+- 內容有其他玩家的名字，輸出不要提交。
 
 ## 檔案配置（以 M9S 為例）
 
@@ -75,8 +87,12 @@ xivstrat 的戰術板連結（`plan.xivstrat.cn/#/plan/…`）把整張圖編在
 | 每 0.1 秒檢查 | `Poll(間隔, 傳回是否繼續, 名稱)` |
 | 後果 | `Punish(錯誤, 受害者, 懲罰, 結果)`、`Kill(槽位集合, 機制名稱)` |
 | 移動實體 | `Teleport`；不要直接 `ActorSetPos` |
+| 給減益 | `Afflict(槽位, 狀態, 秒數)`（易傷、耐性降低，會真的加重傷害）、`Bind(槽位, 秒數, 幾秒後才鎖)`（真的定住）；招式打到就附加的寫進 `*Combat.Afflictions` |
+| 維持姿勢、面向 | `HoldPose`、`PosesAfter`；`FaceTank`、`FaceMember` |
+| 隨機分支的選項 | `Branch`、`SoloBranch`；套用用 `Fix`、`FixMine`、`FixOwn`、`Trade`、`Prefer` |
+| 收場 | `Victory`、`Conclude`、`ClearLeftovers`、`MarkOff` |
 | 收走實體 | `FadeAway(實體, 收走的動作)`；`actor.FadeAndDespawn(延遲)` |
-| 首領讀條 | `BossCast`（倒下後不會再讀） |
+| 首領讀條 | `BossCast`（倒下後不會再讀）。底層沒有，各層自己寫一份，照 `M9SPreset` 或 `M10SPreset` |
 | 場地效果 | `Scene.PlayMapEffect(位置, 播放, 保存)`；〔BossMod〕寫 `0x00100020` 就是 `0x10, 0x20` |
 | 要打的目標 | `FightAdd` 登記、`FightSkip` 這次沒出現、`AbandonFight` 被收走、`IsFighting` 還活著 |
 | 選項 | `DamageOption()`、`IncomingOption()`；程式裡看 `DamageActive`、`IncomingActive`，不要看段落自己的欄位 |
@@ -106,9 +122,33 @@ nice -n 19 dotnet test Simulant.Tests/Simulant.Tests.csproj -c Release --filter 
 
 交付前要跑全部測試，不只這一層的。
 
+## 離線整場檢查
+
+不用開遊戲，十分鐘的戰鬥約 10～20 秒跑完。完整說明在 `docs/開發說明/12-登天鬥祭場零式.md` 的「離線整場檢查」。
+
+```
+dotnet build Simulant.Offline -c Release
+Simulant.Offline.exe <sqpack> <預設類別> <種子起點> <場數> [選項=值…] [段落.選項=值…] [-replay]
+Simulant.Offline.exe <sqpack> -branches      # 列出每個隨機分支的選項與值
+```
+
+| 環境變數 | 用途 |
+|---|---|
+| `KILLAT=秒數` | 那一刻打倒首領，日誌 `[殘留]` 要歸零 |
+| `NUDGE=秒數:槽位:靠近誰:x,y` | 把人推到錯的位置，看後果 |
+| `AFFLICT=秒數:槽位:狀態:持續秒數` | 給減益，看之後被打到有沒有真的加重 |
+| `LOCKAT=秒數,…` | 叫全員走 3 公尺，看誰被定住 |
+| `FAILAT`、`PAUSEAT`、`PAUSEHIT`、`STOPAT`、`FAILFADE` | 出錯、暫停、停止時，借用的畫面有沒有還 |
+| `SELFJOB=職業編號` | 換練習者的職業 |
+
+- 日誌在 `offline-logs/<類別>-<種子>.log`。標籤：`[走位]`、`[判定]`、`[節點]`、`[畫面]`、`[首領]`、`[隨機]`、`[殘留]`、`[定身]`。
+- 建置輸出資料夾與 `offline-logs` 是共用的：掃描還在跑時不要重新建置；同時跑好幾批就各複製一份資料夾，種子錯開。
+- 大量掃描拆成好幾批平行、低優先權跑。寫好的批次腳本在主資料夾 `.local/analysis/heavyweight/ingame/`，先看該資料夾的 `README.md`。
+- 新檢查要做對照：把原始碼複製到暫存資料夾、拿掉修正、建置，用同一組種子跑，確認抓得到。
+
 ## 首領傷害與輸出資料
 
-M10S 以後用 `tools/fflogs/gen_heavyweight_combat.py <類別名前綴> <fflogs_data 資料夾> <基準場次> <其他場次>...`；不吃首領身上減益的招式由 `CombatData.IgnoreBossDebuffs` 列出。下面是 M9S 的：
+M10S 以後用 `tools/fflogs/gen_heavyweight_combat.py <類別名前綴> <fflogs_data 資料夾> <基準場次> <其他場次>...`；不吃首領身上減益的招式由 `CombatData.IgnoreBossDebuffs` 列出。新首領要先把名稱加進指令稿開頭的 `CONFIG`。產生器只吃 FF Logs 的檔案；只有 ACT 記錄檔時，先列出需要的場次給使用者看再抓。下面是 M9S 的：
 
 ```
 python -I -X utf8 tools/fflogs/gen_m9s_combat.py <fflogs_data 資料夾> <基準場次> <其他場次>...
@@ -121,4 +161,5 @@ python -I -X utf8 tools/fflogs/gen_m9s_combat.py <fflogs_data 資料夾> <基準
 
 - ACT 只載入**主資料夾**的 `Simulant/bin/Release/Simulant.dll`。在工作樹建置後要複製過去，複製前確認使用者沒有在跑模擬，複製後比對雜湊值。
 - 日誌在主資料夾的 `Simulant/bin/Release/SimulantLogs/`。先搜 `[ERROR]`、`【模擬已終止】`、`[WARN ]`，再用時間軸的節點名稱對照時間。
+- 部署後核對 ACT 畫面上的 build 時間，才確定跑的是新版。
 - 判斷失誤時看三件事：走位指令的時間、實際到位的時間、判定的時間。電腦卡頓造成的延遲和程式錯誤分開記。

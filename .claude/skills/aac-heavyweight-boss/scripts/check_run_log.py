@@ -34,6 +34,10 @@ for start, name, lines in runs[-count:]:
         problems.insert(0, f"隱藏的模型在場內重新顯示至少 {total} 次（會閃爍、拖慢遊戲）：BNpc {', '.join(sorted(shown))}")
     text = "沒有節點紀錄"
     if delays:
+        third = len(delays) // 3
+        early, late = (sorted(part)[len(part) // 2] if part else 0 for part in (delays[:third], delays[-third:] if third else []))
+        if third >= 50 and late > MEDIAN_LIMIT and late > early * 2:
+            problems.append(f"越跑越卡：前三分之一中位 {early:.3f}、後三分之一 {late:.3f} 秒（有東西一直累積）")
         delays.sort()
         median, tail = delays[len(delays) // 2], delays[int(len(delays) * 0.95)]
         text = f"延遲中位 {median:.3f}、95% {tail:.3f} 秒"
