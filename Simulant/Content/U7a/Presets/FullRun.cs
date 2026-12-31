@@ -504,6 +504,9 @@ namespace Simulant.Content.U7a.Presets
         private bool _nativeScene, _sceneMusic;
         // _sceneTimeline：三個動作正在播；_pandoraConcealed：潘多拉已在場中用隱藏旗標待命。
         private bool _sceneTimeline, _pandoraConcealed;
+        // SetRenderVisibility 0 設的繪製旗標〔遊戲內實測 2026-12-31〕。它不會自己消失，要用 SetRenderVisibility 1 解除；
+        // 還在的時候角色動作裡的鏡頭軌也不會播。
+        private const ulong RenderHiddenFlag = 0x10000;
 
         /// <summary>
         /// P4→P5 的演出（繁中服分支，2026-12-30 重寫，使用者要求和遊戲內建的一樣）。zeroAt 是 P4 結束（兩位首領無法選中）的排程器絕對秒數。
@@ -635,15 +638,36 @@ namespace Simulant.Content.U7a.Presets
                 pandora.EnableDraw();
             }
             _sceneTimeline = true;
-            // 動作自己解除她的隱藏〔記錄檔、遊戲內實測〕。
+            // 先播動作再解除隱藏：動作的前 650 格她本來就看不見，反過來做會閃現待機姿勢。
             Play(pandora, TransitionData.PandoraSceneTimeline);
+            RevealPandora();
             if (usurper != null && usurper.IsActive)
                 Play(usurper, TransitionData.UsurperSceneTimeline);
             if (oracle != null && oracle.IsActive)
                 Play(oracle, TransitionData.OracleSceneTimeline);
             p5.RevealedByTransition = true;
-            Scheduler.ScheduleAfter(1, () => LogPandoraFlags("演出開始 1 秒後"), "P4→P5：核對潘多拉的顯示");
+            Scheduler.ScheduleAfter(0.5, () =>
+            {
+                LogPandoraFlags("演出開始 0.5 秒後");
+                // 還隱藏著就沒有鏡頭，整段演出和 P5 都看不到她：再解除一次並留下警告。
+                if (!pandora.IsActive || !IsPandoraHidden(pandora))
+                    return;
+                _host.LogWarning("【全程】P4→P5：潘多拉的隱藏沒有解除，再解除一次。");
+                _pandoraConcealed = true;
+                RevealPandora();
+            }, "P4→P5：核對潘多拉的顯示");
         }
+
+        private void RevealPandora()
+        {
+            if (!_pandoraConcealed)
+                return;
+            _pandoraConcealed = false;
+            Scene.Pandora.ActorControl(ActorControlCategory.SetRenderVisibility, 1);
+        }
+
+        private static bool IsPandoraHidden(SimActor pandora)
+            => ((ulong)pandora.Entity.Native.RenderFlags.Get() & RenderHiddenFlag) != 0;
 
         /// <summary>進入演出介面：遊戲隱藏介面與場標。演出沒有開始時不進入。</summary>
         private void EnterNativeScene()
@@ -690,8 +714,8 @@ namespace Simulant.Content.U7a.Presets
         }
 
         /// <summary>
-        /// P4→P5：潘多拉生成好之後在場中面朝南待命，用遊戲自己的隱藏旗標（0x4000）藏起來（繁中服分支 2026-12-30）；還沒生成好時每 0.1 秒再試。
-        /// 〔記錄檔〕實戰她就是這樣生成，由演出的動作解除。只用 DisableDraw 的話，要先 EnableDraw 才播得了動作，
+        /// P4→P5：潘多拉生成好之後在場中面朝南待命，用遊戲的顯示指令藏起來（繁中服分支 2026-12-30），開演時由 RevealPandora 解除；還沒生成好時每 0.1 秒再試。
+        /// 〔記錄檔〕實戰她也是隱藏著生成在場中，不過用的是生成時的旗標 0x4000，不是這個指令。只用 DisableDraw 的話，要先 EnableDraw 才播得了動作，
         /// 遊戲內錄影看得到她在動作接手前閃現約 0.07 秒。
         /// </summary>
         private void ConcealPandora(U7aPreset p5, int attempt)
@@ -714,7 +738,7 @@ namespace Simulant.Content.U7a.Presets
             {
                 LogPandoraFlags("待命");
                 // 隱藏旗標沒有生效就退回舊做法，不能讓她提早站在場中。
-                if (!p5.RevealedByTransition && pandora.IsActive && ((ulong)pandora.Entity.Native.RenderFlags.Get() & 0x4000) == 0)
+                if (!p5.RevealedByTransition && pandora.IsActive && !IsPandoraHidden(pandora))
                 {
                     _pandoraConcealed = false;
                     pandora.Entity.DisableDraw();
