@@ -363,6 +363,20 @@ namespace Simulant.Offline
                     for (var after = 0; after < 50; after++)
                         scheduler.Schedule(killAt + after * 2, () => { lock (Gate) _log.WriteLine($"{Now(),8:F2} [位置] " + FakeGame.PartyPositions()); }, "離線檢查：記位置");
                 }
+                // LAG=秒數：隊友也改用這麼久以前的位置判定。遊戲裡隊友的實際位置會比這裡的假遊戲慢，剛好走到的路線在這裡不會失誤、在遊戲裡會中招。
+                if (playback == null && double.TryParse(Environment.GetEnvironmentVariable("LAG"), out var lag))
+                {
+                    var run = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                    var sample = typeof(SimActor).GetMethod("StartJudgementSampling", BindingFlags.Instance | BindingFlags.NonPublic);
+                    scheduler.Schedule(0.1, () =>
+                    {
+                        var party = ((SimScene)run.GetType().GetProperty("Scene", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run)).Party;
+                        foreach (var actor in party.Skip(1))
+                            sample.Invoke(actor, new object[] { scheduler, lag });
+                        lock (Gate)
+                            _log.WriteLine($"{Now(),8:F2} [落後] {party.Count() - 1} 位隊友用 {lag} 秒前的位置判定");
+                    }, "離線檢查：隊友的位置落後");
+                }
                 // NUDGE=秒數:槽位:靠近的槽位:x,y（可用 ; 分隔好幾個）：在那一刻把某位隊員搬到另一位旁邊，重現站錯位置的後果。靠近的槽位寫 -1 時，x,y 是場地座標。
                 foreach (var item in playback == null ? (Environment.GetEnvironmentVariable("NUDGE") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>())
                 {

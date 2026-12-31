@@ -389,8 +389,11 @@ namespace Simulant.Tests
                         var routes = Slots.Select(slot => WealData.Route(slot, first)).ToArray();
                         var strikes = WealData.Strikes(targets, (slot, time) => RoutePlanner.PositionAt(origins[slot], routes[slot], time));
                         Assert.Equal(27, strikes.Length);
+                        // 光束會引爆塔留下的結晶；第一個被點名的人換邊時，要趕在 (102, 90) 的大結晶爆炸前離開。
+                        var blasts = CrystalData.Explosions(TowerData.NorthSouth, strikes, CrystalData.LaserDelay);
+                        Assert.Equal(6, blasts.Length);
                         foreach (var slot in Slots)
-                            AssertSafe($"三炮 {first}{second}{third} 第 {slot} 位", origins[slot], routes[slot], strikes);
+                            AssertSafe($"三炮 {first}{second}{third} 第 {slot} 位", origins[slot], routes[slot], strikes.Concat(blasts));
                         var stack = Slots.Select(slot => RoutePlanner.PositionAt(origins[slot], routes[slot], WealData.StackHit)).ToArray();
                         foreach (var a in Slots)
                             foreach (var b in Slots)

@@ -35,7 +35,8 @@ namespace Simulant.Content.ArkveldEx.Data
         }
 
         // 面向首領（朝北）時的左右：左是西、右是東〔攻略站位圖量出，誤差約 1 公尺〕；Around 是繞開光束時經過的點〔自訂〕。
-        private static readonly Vector2 Right = new Vector2(109.1f, 84.2f), Left = new Vector2(90.4f, 84), Far = new Vector2(115.8f, 90.5f), Around = new Vector2(98, 100);
+        // 第一發要走近一點的 Near：光束掃到 (102, 90) 的大結晶後，它在起讀後約 13.55 秒爆炸（半徑 12 公尺），繞遠路會來不及。
+        private static readonly Vector2 Right = new Vector2(109.1f, 84.2f), Left = new Vector2(90.4f, 84), Far = new Vector2(115.8f, 90.5f), Around = new Vector2(98, 100), Near = new Vector2(99, 93);
         // 最後八散〔攻略站位圖量出，誤差約 1 公尺〕：MT 靠首領、ST 在其後、D1 D2 分左右、H1 H2 再後，D3 D4 往左側空間。照槽位順序。
         private static readonly Vector2[] Spreads =
         {
@@ -50,19 +51,19 @@ namespace Simulant.Content.ArkveldEx.Data
         {
             var steps = new List<Step> { new Step(0.8, Casts[0] - 1, slot == firstTarget ? Right : Left) };
             if (slot == firstTarget)
-                Cross(0, Casts[0] + 6.5, Left);
-            Cross(1, StackHit - 1.2, Stack(slot));
+                Cross(0, Casts[0] + 4.5, Left, Near);
+            Cross(1, StackHit - 1.2, Stack(slot), Around);
             // 第三炮：等線定住、分攤也判定完，全員回左邊；炮掃完再散開。
-            Cross(2, Casts[2] + 6.5, Left);
+            Cross(2, Casts[2] + 6.5, Left, Around);
             steps.Add(new Step(HitAt(2, Repeats) + 0.1, SpreadHit - 0.95, Spread(slot)));
             return steps.ToArray();
 
             // 先往首領的反方向繞出光束，再到對面；直接橫越會沿著光束跑。
-            void Cross(int shot, double arrive, Vector2 goal)
+            void Cross(int shot, double arrive, Vector2 goal, Vector2 via)
             {
                 var leave = Casts[shot] + 0.12;
-                var turn = leave + Vector2.Distance(steps[steps.Count - 1].Spot, Around) / RoutePlanner.Speed;
-                steps.Add(new Step(leave, turn, Around));
+                var turn = leave + Vector2.Distance(steps[steps.Count - 1].Spot, via) / RoutePlanner.Speed;
+                steps.Add(new Step(leave, turn, via));
                 steps.Add(new Step(turn, arrive, goal));
             }
         }
