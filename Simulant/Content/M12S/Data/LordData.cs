@@ -74,15 +74,26 @@ namespace Simulant.Content.M12S.Data
         }
 
         /// <summary>
-        /// 第一次：西北 MT／D3、東北 D2／H2、西南 D1／H1、東南 ST／D4，每組一近一遠。攻略的位置再往火暗分身的方向挪開，
-        /// 讓近的那位一定是最近的人，也離開所有扇形〔推論〕。
+        /// 第一次：西北 MT／D3、東北 D2／H2、西南 D1／H1、東南 ST／D4，每組一近一遠。遠程站地板花紋的中點，是離分身最近的人；
+        /// 近戰站斜點方向的目標圈上〔攻略：MMW，座標由速覽圖量出〕。
         /// </summary>
-        internal static Vector2 FirstSpot(int slot, bool scourgeOnNorthSouth)
+        internal static Vector2 FirstSpot(int slot)
+        {
+            var reach = IsClose(slot) ? 4 : 7;
+            return FirstCorner(slot, reach, reach);
+        }
+
+        /// <summary>扇形的方向和扇形分身所在的軸相同時，預兆會蓋住近戰的位置，要往火暗分身的方向橫挪；另外兩種組合不用動〔攻略：MMW〕。</summary>
+        internal static bool FirstCovered(bool scourgeOnNorthSouth, bool scourgeVertical) => scourgeOnNorthSouth == scourgeVertical;
+
+        /// <summary>近戰橫挪之後的位置，距離由扇形的角度算出。</summary>
+        internal static Vector2 FirstDodge(int slot, bool scourgeOnNorthSouth)
+            => scourgeOnNorthSouth ? FirstCorner(slot, 6.1f, 4) : FirstCorner(slot, 4, 6.1f);
+
+        private static Vector2 FirstCorner(int slot, float x, float y)
         {
             bool west = slot == 0 || slot == 6 || slot == 4 || slot == 2, north = slot == 0 || slot == 6 || slot == 5 || slot == 3;
-            float toward = 7.2f, across = IsClose(slot) ? 4 : 7.4f;
-            var offset = scourgeOnNorthSouth ? new Vector2(toward, across) : new Vector2(across, toward);
-            return Center + new Vector2(west ? -offset.X : offset.X, north ? -offset.Y : offset.Y);
+            return Center + new Vector2(west ? -x : x, north ? -y : y);
         }
 
         /// <summary>第二次的八個分身，順序是火內、火外、暗內、暗外、扇四個。火內與暗外同一角，暗內與火外在對角。</summary>
@@ -154,18 +165,18 @@ namespace Simulant.Content.M12S.Data
             return takers;
         }
 
-        private static readonly Vector2[] NorthWave = Points(99.9f, 89.1f, 103.3f, 81.3f, 106.9f, 83.4f, 118.9f, 101.5f, 97, 118.8f, 81.1f, 101.5f, 92.5f, 83.5f, 96.5f, 81.3f);
-        // うしこ式的座標：三場紀錄都是 D 朝上的同一套打法，旋轉 180° 得到〔FF Logs〕。
-        private static readonly Vector2[] EastWave = Points(117.2f, 93.9f, 118.5f, 98.2f, 110.5f, 100, 118.5f, 101.8f, 117.2f, 106.1f, 100, 119, 81, 100, 97, 81.5f);
+        private static readonly Vector2[] NorthWave = Points(99.9f, 89.1f, 103.3f, 81.3f, 106.9f, 83.4f, 118.9f, 101.5f, 100, 118.9f, 81.1f, 101.5f, 92.5f, 83.5f, 96.5f, 81.3f);
+        // うしこ式的座標。接本體線的 B 與放大圈的 3 由攻略畫面量出〔攻略：MMW〕，其他和攻略相差不到 1 公尺，沿用三場紀錄的位置〔FF Logs〕。
+        private static readonly Vector2[] EastWave = Points(117.2f, 93.9f, 118.5f, 98.2f, 112.8f, 100, 118.5f, 101.8f, 117.2f, 106.1f, 96.8f, 118.6f, 81, 100, 97, 81.5f);
 
         /// <summary>落火飛濺、炎波與大圈的站位，依偽人的方位。</summary>
         internal static Vector2 WaveSpot(int direction, bool eastUp) => (eastUp ? EastWave : NorthWave)[direction];
 
-        /// <summary>兩組四人分攤的位置。</summary>
+        /// <summary>兩組四人分攤的位置〔攻略：MMW〕。</summary>
         internal static Vector2 PartySlamSpot(int direction, bool eastUp)
         {
             if (eastUp)
-                return new Vector2(107, direction == 6 || direction == 7 || direction <= 1 ? 94.2f : 105.8f);
+                return direction == 6 || direction == 7 || direction <= 1 ? new Vector2(112, 92.4f) : new Vector2(112.3f, 109.2f);
             return new Vector2(direction <= 3 ? 108.1f : 91.8f, 91.9f);
         }
 
@@ -173,7 +184,7 @@ namespace Simulant.Content.M12S.Data
         internal static Vector2 FanSpot(int direction, bool eastUp)
         {
             if (eastUp)
-                return new Vector2(110, PartySlamSpot(direction, true).Y < 100 ? 91.2f : 108.8f);
+                return new Vector2(114.5f, PartySlamSpot(direction, true).Y < 100 ? 89.5f : 110.9f);
             return new Vector2(direction <= 3 ? 111 : 89, 89);
         }
 
@@ -205,16 +216,16 @@ namespace Simulant.Content.M12S.Data
                 {
                     case 1: return close ? new Vector2(110.7f, 97.6f) : new Vector2(90.5f, 86.5f);
                     case 2: return close ? new Vector2(113.4f, 100) : new Vector2(86.6f, 100);
-                    // 攻略只寫「往北拉」與「留在西側」，座標是算出來的〔推論〕。
-                    default: return close ? new Vector2(108, 88.5f) : new Vector2(84, 99);
+                    // 近戰組把首領往北帶，站在 A 標點外側；遠程留在西側〔攻略：MMW〕。
+                    default: return close ? new Vector2(101.6f, 85) : new Vector2(86.2f, 99);
                 }
             }
-            // B、D、3、4 四人一組，A、1、2、C 是引小扇的人。四人組站首領外側：三場紀錄都是這樣〔FF Logs〕，MMW 畫在靠場中那一側。
+            // B、D、3、4 四人一組，站在首領目標圈上靠場中的一側；A、1、2、C 是引小扇的人〔攻略：MMW〕。
             var pack = direction == 2 || direction >= 5;
             if (pack)
                 switch (group)
                 {
-                    case 0: return new Vector2(116.5f, 100);
+                    case 0: return new Vector2(107.5f, 100);
                     case 1: return new Vector2(110.2f, 91.8f);
                     case 2: return new Vector2(107.8f, 105);
                     default: return new Vector2(110.2f, 108.2f);
@@ -222,12 +233,12 @@ namespace Simulant.Content.M12S.Data
             var south = direction >= 3;
             var outer = direction == 0 || direction == 4;
             if (group == 0)
-                return new Vector2(outer ? 111.5f : 110.3f, 100 + (outer ? 7.7f : 3.5f) * (south ? 1 : -1));
+                return new Vector2(outer ? 114.7f : 113.2f, 100 + (outer ? 6.4f : 3.5f) * (south ? 1 : -1));
             return new Vector2(outer ? 117.2f : 118.5f, 100 + (outer ? 7 : 4.6f) * (south ? 1 : -1));
         }
 
         /// <summary>落火飛濺之後首領停在接線人的位置旁邊〔FF Logs〕。</summary>
-        internal static Vector2 LandingSpot(bool eastUp) => eastUp ? new Vector2(111, 100) : new Vector2(100, 89);
+        internal static Vector2 LandingSpot(bool eastUp) => eastUp ? new Vector2(112.8f, 100) : new Vector2(100, 89);
 
         // ── 三運 ──
         internal static Vector2 Hole(bool east) => new Vector2(east ? 110 : 90, 100);
@@ -268,6 +279,20 @@ namespace Simulant.Content.M12S.Data
         internal static Vector2 SphereSpot(LordSphere sphere)
             => sphere.Position + Vector2.Normalize(Center - sphere.Position) * 1.1f;
 
+        /// <summary>
+        /// 撞完球回場中要繞的點：撞外側那顆的人直線走會從另一款球的前方切過去，改從它的後方繞〔攻略：MMW〕，座標是算出來的〔推論〕。
+        /// 撞內側那顆的人直線回來就在球的後方。
+        /// </summary>
+        internal static Vector2[] SphereReturn(LordSphere[] spheres, int hit)
+        {
+            var own = spheres[hit];
+            if (Math.Abs(own.Position.X - Center.X) < 10)
+                return Array.Empty<Vector2>();
+            var south = own.Position.Y > Center.Y;
+            var other = spheres.First(sphere => sphere.East == own.East && sphere.Green != own.Green && sphere.Position.Y > Center.Y == south);
+            return new[] { other.Position + new Vector2(0, south ? 2 : -2) };
+        }
+
         internal const float SphereTouch = 2;
 
         /// <summary>黑洞第一輪的安全側：較近的一對有綠球就在那一側，沒有就在對面〔攻略〕。</summary>
@@ -275,9 +300,9 @@ namespace Simulant.Content.M12S.Data
 
         internal static Vector2 HoleSpot(int slot, bool east) => Hole(east) + new Vector2(0, IsClose(slot) ? -3 : 3);
 
-        /// <summary>陰界近景：β 在王腳下；遠景：β 在王前 8.7 公尺。α 站在另一頭〔攻略〕。</summary>
+        /// <summary>陰界近景：β 在王腳下、α 在王的正面；遠景相反〔攻略：MMW，座標由畫面量出〕。</summary>
         internal static Vector2 NetherSpot(bool beta, bool near)
-            => near ? new Vector2(100, beta ? 98 : 107.8f) : new Vector2(100, beta ? 91.3f : 103);
+            => near ? new Vector2(100, beta ? 99.5f : 91.5f) : new Vector2(100, beta ? 91.3f : 100.5f);
 
         // ── 四運 ──
         /// <summary>存下來的三個分身：北、南兩個扇形，以及中間偏南的鋼鐵〔FF Logs〕。</summary>
@@ -309,6 +334,9 @@ namespace Simulant.Content.M12S.Data
             var east = direction <= 3;
             return burst ? new Vector2(east ? 113.6f : 86.4f, 113.7f) : new Vector2(east ? 107.8f : 92.2f, 93.5f);
         }
+
+        /// <summary>別人放大圈的那兩拍，留在集合點的人往 A 走一步〔攻略：MMW〕，2.5 公尺是自訂的〔自訂〕。</summary>
+        internal static Vector2 BeatAside(int direction) => BeatSpot(direction, false) + new Vector2(0, -2.5f);
 
         /// <summary>塔的位置：0～3 是西平台的外北、內北、外南、內南，4～7 是東平台的外北、內北、外南、內南。</summary>
         internal static Vector2 Tower(int index)
@@ -353,6 +381,10 @@ namespace Simulant.Content.M12S.Data
         }
 
         internal static Vector2 TowerWaitSpot(int slot) => Tower(TowerHome[slot]);
+
+        /// <summary>看完塔之後往前貼近首領，在自己平台的內緣等場地切換〔攻略：MMW〕。</summary>
+        internal static Vector2 TowerGather(int slot)
+            => Center + new Vector2(WestGroup(slot) ? -6.3f : 6.3f, IsSupport(slot) ? -1.2f : 1.2f);
 
         /// <summary>踩塔的站位：風塔站靠對岸那邊，暗塔站朝外那邊，其他站中間〔攻略〕。</summary>
         internal static Vector2 TowerSpot(int index, bool stoneNorthWest)

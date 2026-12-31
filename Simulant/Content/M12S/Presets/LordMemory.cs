@@ -147,6 +147,9 @@ namespace Simulant.Content.M12S.Presets
                 }
             }, "境中奇奧判定");
             // 給的時候是 24 秒，離開境中時就提早消失〔FF Logs：三場都是 8.0 秒〕。
+            // 確認塔位後往前集合，等場地切換〔攻略：MMW〕。平台收起來之前不能走進中間的空隙。
+            timeline.At(T(LordSchedule.Arcanum) + 0.5, () => MoveAll(slot => Spot(LordData.TowerGather(slot), 0.4f),
+                (Now + 1.5, Now + 4), T(LordSchedule.Vision[3]) + LordSchedule.VisionSwitch + 0.4), "往首領前面集合");
             timeline.At(T(LordSchedule.Arcanum) + 8.02, () =>
             {
                 foreach (var slot in AliveSlots.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(LightDown))).ToArray())
@@ -156,8 +159,9 @@ namespace Simulant.Content.M12S.Presets
             AddBeats(timeline);
             timeline.At(T(LordSchedule.Beats[3]) + LordSchedule.BeatBurst + 0.5, () =>
             {
-                MoveAll(slot => Spot(LordData.Platform(!LordData.WestGroup(slot)) + new Vector2(0, slot < 4 ? -2 : 2), 0.8f), (Now + 1.5, T(LordSchedule.EndOf(Section)) + 5), T(LordSchedule.EndOf(Section)) + 5);
-            }, "回到平台位置");
+                // 直接站換好的塔位〔攻略：MMW〕。
+                MoveAll(slot => Spot(LordData.Tower(LordData.TowerOf(slot, Rolled.StoneNorthWest, Rolled.LightSupport)), 0.3f), (Now + 1.5, T(LordSchedule.EndOf(Section)) + 5), T(LordSchedule.EndOf(Section)) + 5);
+            }, "回到換好的塔位");
         }
 
         private void ShowCutOmen(Vector2 origin, bool vertical, List<(SimActor Caster, float Heading)> omens)
@@ -217,7 +221,8 @@ namespace Simulant.Content.M12S.Presets
                 var hit = at + (burst ? LordSchedule.BeatBurst : 0);
                 var leave = beat == 0 ? T(LordSchedule.Vision[3]) + LordSchedule.VisionSwitch + 0.3
                     : T(LordSchedule.Beats[beat - 1]) + (burst ? 0 : LordSchedule.BeatBurst) + 0.1;
-                timeline.At(leave, () => MoveAll(slot => Spot(LordData.BeatSpot(DirectionOf(slot), burst && Holders(beat, LordLine.Burst).Contains(slot)), 0.35f),
+                timeline.At(leave, () => MoveAll(slot => Spot(!burst ? LordData.BeatSpot(DirectionOf(slot), false)
+                        : Holders(beat, LordLine.Burst).Contains(slot) ? LordData.BeatSpot(DirectionOf(slot), true) : LordData.BeatAside(DirectionOf(slot)), 0.35f),
                     (leave + 1.5, hit - 0.8), hit + 0.05, urgent: true), $"第 {beat + 1} 拍站位");
                 timeline.At(at, () =>
                 {

@@ -46,7 +46,14 @@ namespace Simulant.Tests
                     foreach (var fireFirst in Both)
                     {
                         var clones = LordData.FirstClones(axis, fireFirst);
-                        var spots = Slots.Select(slot => LordData.FirstSpot(slot, axis)).ToArray();
+                        // 腳下被預兆蓋住的兩種組合，近戰橫挪；另外兩種站原位。
+                        var spots = Slots.Select(slot => FirstStand(slot, axis, vertical)).ToArray();
+                        foreach (var slot in Slots)
+                            if (Gap(LordData.FirstSpot(slot), spots[slot]) > 0)
+                                Assert.Contains(clones.Skip(2), clone => new[] { 0, Math.PI }.Any(turn => Clear(LordData.FirstSpot(slot), clone, (vertical ? 0 : Math.PI / 2) + turn, 30) < 0));
+                        // 還沒橫挪時，遠程是離分身最近的人。
+                        foreach (var clone in clones.Take(2))
+                            Assert.All(Slots.OrderBy(slot => Gap(LordData.FirstSpot(slot), clone)).Take(2), slot => Assert.True(slot == 2 || slot == 3 || slot > 5));
                         foreach (var spot in spots)
                         {
                             Inside(spot);
@@ -62,9 +69,12 @@ namespace Simulant.Tests
                         // 吃到暗的四人一定是坦、補、近戰、遠程各一。
                         Assert.Equal(4, burnt.Select(slot => slot / 2).Distinct().Count());
                         // 近的那位要明顯比較近，走位有誤差也不會變成同一組兩個人。
-                        Assert.True(Gap(spots[dark[2]], clones[1]) - Gap(spots[dark[1]], clones[1]) > 1.5);
+                        Assert.True(Gap(spots[dark[2]], clones[1]) - Gap(spots[dark[1]], clones[1]) > 0.8);
                     }
         }
+
+        private static Vector2 FirstStand(int slot, bool axis, bool vertical)
+            => LordData.FirstCovered(axis, vertical) && (slot < 2 || slot == 4 || slot == 5) ? LordData.FirstDodge(slot, axis) : LordData.FirstSpot(slot);
 
         [Fact]
         public void Replication_second_wave_hits_the_right_people()
@@ -73,10 +83,11 @@ namespace Simulant.Tests
                 foreach (var fireFirst in Both)
                 {
                     var clones = LordData.FirstClones(axis, fireFirst);
-                    var first = Slots.Select(slot => LordData.FirstSpot(slot, axis)).ToArray();
-                    var near = Slots.OrderBy(slot => Gap(first[slot], clones[1])).Take(2).ToArray();
-                    var burnt = Slots.Select(slot => near.Any(target => Gap(first[slot], first[target]) < 5)).ToArray();
                     foreach (var vertical in Both)
+                    {
+                        var first = Slots.Select(slot => FirstStand(slot, axis, vertical)).ToArray();
+                        var near = Slots.OrderBy(slot => Gap(first[slot], clones[1])).Take(2).ToArray();
+                        var burnt = Slots.Select(slot => near.Any(target => Gap(first[slot], first[target]) < 5)).ToArray();
                         foreach (var east in Both)
                             foreach (var south in Both)
                             {
@@ -107,6 +118,7 @@ namespace Simulant.Tests
                                         Far(spots[target], spots[other], 5.3f);
                                 }
                             }
+                    }
                 }
         }
 
@@ -277,6 +289,35 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Sphere_poppers_walk_back_behind_the_other_ball()
+        {
+            for (var seed = 0; seed < 300; seed++)
+            {
+                var spheres = LordData.RollSpheres(LordBranches.Roll(new Random(seed)));
+                var hits = LordData.SpheresToHit(spheres);
+                foreach (var index in hits)
+                    foreach (var delay in new[] { 0.0, 1, 2 })
+                    {
+                        var at = LordData.SphereSpot(spheres[index]);
+                        var now = LordSchedule.SphereLive + 0.6 + delay;
+                        foreach (var next in LordData.SphereReturn(spheres, index).Concat(new[] { LordData.Center }))
+                            while (Gap(at, next) > 0.4)
+                            {
+                                at += Vector2.Normalize(next - at) * 0.3f;
+                                now += 0.05;
+                                foreach (var other in Enumerable.Range(0, 8).Where(i => !hits.Contains(i)))
+                                {
+                                    var hole = LordData.Hole(spheres[other].East);
+                                    var moved = (float)(Math.Max(0, now - LordSchedule.SphereMove) * LordSchedule.SphereSpeed);
+                                    if (moved < Gap(spheres[other].Position, hole))
+                                        Far(at, spheres[other].Position + Vector2.Normalize(hole - spheres[other].Position) * moved, LordData.SphereTouch + 0.8f);
+                                }
+                            }
+                    }
+            }
+        }
+
+        [Fact]
         public void Hole_spots_are_safe_and_reachable()
         {
             foreach (var east in Both)
@@ -297,6 +338,8 @@ namespace Simulant.Tests
                 Vector2 beta = LordData.NetherSpot(true, near), alpha = LordData.NetherSpot(false, near);
                 Far(beta, alpha, 7);
                 Assert.Equal(near, Gap(beta, LordData.Center) + 1 < Gap(alpha, LordData.Center));
+                // 離首領遠的那一組站在首領正面（北）〔攻略：MMW〕。
+                Assert.True((near ? alpha : beta).Y < 92.5f);
             }
         }
 
@@ -325,6 +368,7 @@ namespace Simulant.Tests
                 {
                     Inside(LordData.BeatSpot(east, true), 0.6f);
                     Far(LordData.BeatSpot(east, true), LordData.BeatSpot(other, false), 20.8f);
+                    Far(LordData.BeatSpot(east, true), LordData.BeatAside(other), 22.5f);
                 }
             Far(LordData.BeatSpot(0, true), LordData.BeatSpot(7, true), 20.8f);
             Far(LordData.BeatSpot(0, false), LordData.BeatSpot(7, false), 12);
@@ -505,7 +549,7 @@ namespace Simulant.Tests
                         Dash(LordData.Direction(source, 7), LordData.StoredCutSpot(slot, one), LordSchedule.CutKick - LordSchedule.EightLock - 0.3, "接完線躲存刀");
                     Reach(LordData.StoredCutSpot(slot, one), LordData.Platform(!LordData.WestGroup(slot)), LordSchedule.PlatformsFirst - LordSchedule.CutFans - 1.5);
                     foreach (var light in Both)
-                        Dash(LordData.TowerWaitSpot(slot), LordData.TowerSpot(LordData.TowerOf(slot, one, light), one), LordSchedule.TowerHit - LordSchedule.Vision[4] - LordSchedule.VisionSwitch - 0.8, "踩塔");
+                        Dash(LordData.Tower(LordData.TowerOf(slot, one, light)), LordData.TowerSpot(LordData.TowerOf(slot, one, light), one), LordSchedule.TowerHit - LordSchedule.Vision[4] - LordSchedule.VisionSwitch - 0.8, "踩塔");
                     foreach (var east in Both)
                         foreach (var vertical in Both)
                         {

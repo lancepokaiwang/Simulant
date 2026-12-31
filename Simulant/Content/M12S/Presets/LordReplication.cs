@@ -78,8 +78,16 @@ namespace Simulant.Content.M12S.Presets
                 for (var i = 0; i < 4; i++)
                     SummonClone(i, first[i], Facing(i, first[i]));
             }, "四個分身出現");
-            timeline.At(T(LordSchedule.ClonesAppear) + 0.5, () => MoveAll(slot => Spot(LordData.FirstSpot(slot, Rolled.ScourgeOnNorthSouth), 0.2f),
+            timeline.At(T(LordSchedule.ClonesAppear) + 0.5, () => MoveAll(slot => Spot(LordData.FirstSpot(slot), 0.2f),
                 (T(LordSchedule.FirstCast) - 4, T(LordSchedule.FirstCast) + 1), T(LordSchedule.FirstDark) + 0.1, urgent: true), "第一次站位");
+            // 預兆在起讀後 2.7 秒才亮，看到腳下被蓋住才橫挪〔攻略：MMW〕；0.3 秒是反應時間〔自訂〕。
+            timeline.At(T(LordSchedule.FirstCast) + 3, () =>
+            {
+                if (!LordData.FirstCovered(Rolled.ScourgeOnNorthSouth, Rolled.ScourgeVertical))
+                    return;
+                foreach (var slot in new[] { 0, 1, 4, 5 })
+                    Move(slot, Spot(LordData.FirstDodge(slot, Rolled.ScourgeOnNorthSouth), 0.2f), (Now + 0.3, T(LordSchedule.FirstScourge) - 0.3), T(LordSchedule.FirstDark) + 0.1, urgent: true);
+            }, "近戰躲開扇形預兆");
             AddWave(timeline, "一運第一次", LordSchedule.FirstCast, LordSchedule.FirstFire, LordSchedule.FirstScourge, LordSchedule.FirstDark,
                 new[] { (0, first[0]) }, new[] { (1, first[1]) }, new[] { (2, first[2]), (3, first[3]) }, shared: true);
             AddKick(timeline, T(LordSchedule.FirstKick), T(LordSchedule.FirstKickHit), T(LordSchedule.FirstDark) + 0.2, () => Boss.Pos);

@@ -100,7 +100,7 @@ namespace Simulant.Content.M12S.Presets
         private void AddTowers(SimTimeline timeline)
         {
             double hit = T(LordSchedule.TowerHit), effect = T(LordSchedule.TowerEffect), switched = T(LordSchedule.Vision[4]) + LordSchedule.VisionSwitch;
-            timeline.At(0.4, () => MoveAll(slot => Spot(LordData.TowerWaitSpot(slot), 0.3f), (Now + 1.5, switched - 1.2), switched), "塔的位置待命");
+            timeline.At(0.4, () => MoveAll(slot => Spot(LordData.Tower(TowerOf(slot)), 0.3f), (Now + 1.5, switched - 1.2), switched), "換好的塔位待命");
             timeline.At(switched + 0.05, () =>
             {
                 ShowTowers(true);

@@ -32,8 +32,9 @@ namespace Simulant.Content.M12S.Data
             505.2, 508.2, 516.3, 519.3, 522.3, 525.4, 533.4, 536.5, 539.5, 542.5
         };
 
-        /// <summary>首領釘在原地的時段〔FF Logs：三場〕：模仿細胞起讀到時空重現打完（接線時坦克走到外圈，首領也沒有跟過去），以及回場中準備境中奇夢之後。</summary>
-        internal static readonly (double From, double To)[] Rooted = { (89.1, 176.0), (262.2, double.MaxValue) };
+        /// <summary>首領釘在原地的時段〔FF Logs：三場〕：模仿細胞起讀到陰怒判定（接線時坦克走到外圈，首領也沒有跟過去），以及回場中準備境中奇夢之後。
+        /// 陰怒之後會追坦克：攻略要近戰組把首領往 B、再往北帶〔攻略：MMW〕，紀錄也看到坦克離 8.6 公尺時首領跟上去〔FF Logs〕。</summary>
+        internal static readonly (double From, double To)[] Rooted = { (89.1, 161.4), (262.2, double.MaxValue) };
 
         /// <summary>方向無視（3808）的時段〔FF Logs：三場相同〕。</summary>
         internal static readonly (double At, int Boss, ushort Status, ushort? Param)[] Auras =
