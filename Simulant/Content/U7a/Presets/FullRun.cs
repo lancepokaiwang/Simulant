@@ -500,10 +500,10 @@ namespace Simulant.Content.U7a.Presets
         }
 
         // P4→P5 的原生演出（繁中服分支，2026-12-30）。
-        // _nativeScene：已進入演出介面、還沒退出，中止時要還原；_sceneMusic：演出中換過音樂。
+        // _nativeScene：演出進行中、還沒退出演出介面，中止時要還原；_sceneMusic：演出中換過音樂。
         private bool _nativeScene, _sceneMusic;
-        // _sceneTimeline：三個動作正在播；_pandoraConcealed：潘多拉已在場中用隱藏旗標待命。
-        private bool _sceneTimeline, _pandoraConcealed;
+        // _pandoraConcealed：潘多拉已在場中用隱藏旗標待命。
+        private bool _pandoraConcealed;
         // SetRenderVisibility 0 設的繪製旗標〔遊戲內實測 2026-12-31〕。它不會自己消失，要用 SetRenderVisibility 1 解除；
         // 還在的時候角色動作裡的鏡頭軌也不會播。
         private const ulong RenderHiddenFlag = 0x10000;
@@ -595,8 +595,7 @@ namespace Simulant.Content.U7a.Presets
             At(TransitionData.CrystalGoneAt, () => Retire(crystal), "水晶消失");
             At(TransitionData.PhantomsGoneAt, () => Retire(phantoms), "琳與蓋婭的幻影離開");
             At(TransitionData.PandoraSpawnAt, () => ConcealPandora(p5, 0), "潘多拉在場中隱藏待命");
-            At(TransitionData.SceneTimelineAt, () => StartNativeScene(usurper, oracle, p5), "原生演出開始");
-            At(TransitionData.SceneStartAt, EnterNativeScene, "進入演出介面");
+            At(TransitionData.SceneStartAt, () => StartNativeScene(usurper, oracle, p5), "原生演出開始");
             foreach (var effect in TransitionData.SceneMapEffects)
             {
                 var played = effect;
@@ -637,7 +636,10 @@ namespace Simulant.Content.U7a.Presets
                 PlaceWithModel(pandora, Center, 0);
                 pandora.EnableDraw();
             }
-            _sceneTimeline = true;
+            // 順序不能換：要先進入演出介面，動作裡的鏡頭才會動。
+            // 〔遊戲內實測 2026-12-31〕先播動作、0.1～0.2 秒後才進入介面的三種寫法，鏡頭都停在玩家的視角。
+            _nativeScene = true;
+            Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.EnterCutscene, 1, 1);
             // 先播動作再解除隱藏：動作的前 650 格她本來就看不見，反過來做會閃現待機姿勢。
             Play(pandora, TransitionData.PandoraSceneTimeline);
             RevealPandora();
@@ -669,19 +671,9 @@ namespace Simulant.Content.U7a.Presets
         private static bool IsPandoraHidden(SimActor pandora)
             => ((ulong)pandora.Entity.Native.RenderFlags.Get() & RenderHiddenFlag) != 0;
 
-        /// <summary>進入演出介面：遊戲隱藏介面與場標。演出沒有開始時不進入。</summary>
-        private void EnterNativeScene()
-        {
-            if (!_sceneTimeline)
-                return;
-            _nativeScene = true;
-            Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.EnterCutscene, 1, 1);
-        }
-
-        /// <summary>退出演出介面：介面與鏡頭還給玩家。沒有進入時不做事。</summary>
+        /// <summary>退出演出介面：介面、場標與鏡頭還給玩家。沒有進入時不做事。</summary>
         private void EndNativeScene()
         {
-            _sceneTimeline = false;
             if (!_nativeScene)
                 return;
             _nativeScene = false;
@@ -691,7 +683,7 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>演出中途停止模擬：先停下潘多拉的動作（鏡頭軌在裡面），再退出演出介面。</summary>
         private void AbortNativeScene()
         {
-            if (!_sceneTimeline)
+            if (!_nativeScene)
                 return;
             try
             {
