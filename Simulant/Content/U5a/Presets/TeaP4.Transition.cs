@@ -135,7 +135,7 @@ namespace Simulant.Content.U5a.Presets
             }
         });
 
-        // 至尊亞歷山大 6.09 秒起本來就看得見，之後不再核對她。
+        // 至尊亞歷山大 5.5 秒在地下解除隱藏後本來就看得見，之後不再核對她。
         private bool _primeAppeared, _standByWarned;
 
         /// <summary>
@@ -366,16 +366,18 @@ namespace Simulant.Content.U5a.Presets
             MapEffect(4, TeaTransitionData.ArenaBeforeScene, TeaTransitionData.ArenaBeforeScene);
         }
 
+        // 時間軸的離場節點和暫停可能同時回收，所以也要拿鎖（鎖可以重複拿）。
         private void RetireSceneActors()
         {
-            foreach (var key in SceneExtraKeys)
-                TryScene("回收演出角色", () =>
-                {
-                    var actor = Actor(key);
-                    if (actor == null || !actor.IsActive)
-                        return;
-                    actor.Despawn();
-                });
+            lock (_sceneGate)
+                foreach (var key in SceneExtraKeys)
+                    TryScene("回收演出角色", () =>
+                    {
+                        var actor = Actor(key);
+                        if (actor == null || !actor.IsActive)
+                            return;
+                        actor.Despawn();
+                    });
         }
 
         /// <summary>完美亞歷山大留在場上（50.68 秒）。演出正常播完時她已經站在場中，不再重新顯示。</summary>

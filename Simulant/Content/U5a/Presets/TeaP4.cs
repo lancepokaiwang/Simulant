@@ -1496,12 +1496,12 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void OnStop()
         {
-            // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；串接在全程裡時不關（全程的 OnStop 最後關），同 TeaP1。
             // 繁中服分支（2026-12-31）：演出中停止時先還介面與鏡頭。
             AbortNativeScene();
             var boss = Boss();
             if (boss != null && boss.IsActive)
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；串接在全程裡時不關（全程的 OnStop 最後關），同 TeaP1。
             StopIncomingOnEnd();
             base.OnStop();
             // 停止模擬時實體由模擬本身回收（回收中途有機制沒清乾淨時提前刪除會丟例外），這裡只讓排好的動作作廢、放掉參照。

@@ -24,6 +24,7 @@ namespace Simulant.Tests
         public void Camera_returns_when_the_video_does()
         {
             // 〔實戰影片〕介面消失後 1.100 秒切入低角度、39.700 秒回到玩家視角、40.167 秒介面恢復（30 fps，容許兩格）。
+            // 切鏡頭的下限放寬到 0.1 秒：動作提早 SceneSendLead 送出、約 0.2 秒後才切鏡頭，常數只決定排定的時刻，實際間隔以遊戲內錄影為準。
             const double tolerance = 2 / 30.0;
             var enter = TeaTransitionData.SceneEnterAt;
             Assert.InRange(TeaTransitionData.SceneStartAt - enter, 1.100 - 0.1, 1.100 + tolerance);
