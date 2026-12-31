@@ -461,6 +461,24 @@ namespace Simulant.Tests
             });
         }
 
+        /// <summary>前兩批過後切進的空地：攻略示範的順序要停在圖上的位置，其他順序也在場中央偏東、第三批的線外。</summary>
+        [Fact]
+        public void SideWaveEndsWhereTheGuideDoes()
+        {
+            Assert.Equal(41, SideWaveData.Orders.Count(SideWaveData.FollowsGuide));
+            SideWaveData.Orders.Where(SideWaveData.FollowsGuide).AsParallel().ForAll(order =>
+            {
+                foreach (var slot in Slots)
+                {
+                    var spot = RoutePlanner.PositionAt(TowerData.Final(TowerData.EastWest, slot), SideWaveData.Route(slot, order), SideWaveData.End);
+                    Assert.InRange(spot.X, 101.5f, 104.5f);
+                    Assert.True(SideWaveData.FromThirdLane(order, spot) >= SideWaveData.Radius + 1, $"場邊波狀 {string.Join("", order)} 第 {slot} 位最後還在第三批的線上：{spot}");
+                    if (order.SequenceEqual(new[] { 1, 0, 1, 2, 0, 2 }))
+                        Assert.True(Vector2.Distance(spot, new Vector2(104.2f, 111)) <= 1.5f, $"攻略示範的順序，第 {slot} 位停在 {spot}");
+                }
+            });
+        }
+
         [Fact]
         public void CenterWaveStartsInTwoTeamsAwayFromTheBigCrystals()
         {

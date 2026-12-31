@@ -112,14 +112,80 @@ namespace Simulant.Content.ArkveldEx.Data
         /// <summary>離第三批最近的那條線多遠。</summary>
         internal static float FromThirdLane(int[] order, Vector2 spot) => Enumerable.Range(0, 6).Where(row => order[row] == 2).Min(row => Math.Abs(spot.Y - Rows[row]));
 
+        // 每種順序（和 Orders 同一個次序，註解是由北往南各在第幾批）的起點、離開起點的時間、最後的位置、到位的時間。
+        // 最後的位置照攻略示範的那一種（第二、一、二、三、一、三批，停在約 (104, 111)）：場中央偏東、不在第三批的線上、離起點近。
+        // 其他順序照同樣的規則逐一規劃過才填進來〔推論〕；null 是前兩批過後來不及走到，用下面算的路線〔自訂〕。
+        private static readonly float[][] Guide =
+        {
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 3、2、3、1、2、1
+            new[] { 98, 96, 13.38f, 104, 104, 17.4f }, // 2、3、3、1、2、1
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 3、1、3、2、2、1
+            null, // 1、3、3、2、2、1
+            new[] { 97, 104, 13.38f, 104, 96, 17.4f }, // 3、2、1、3、2、1
+            new[] { 97, 104, 13.38f, 104, 96, 17.4f }, // 2、3、1、3、2、1
+            null, // 3、1、2、3、2、1
+            null, // 1、3、2、3、2、1
+            new[] { 95, 113, 13.38f, 102, 104, 17.4f }, // 3、2、2、1、3、1
+            new[] { 100, 88, 14.58f, 104, 96, 17.4f }, // 2、3、2、1、3、1
+            new[] { 95, 112, 13.38f, 104, 104, 17.4f }, // 3、2、1、2、3、1
+            new[] { 100, 88, 14.58f, 104, 96, 17.4f }, // 2、3、1、2、3、1
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 2、1、3、2、3、1
+            null, // 1、2、3、2、3、1
+            null, // 2、1、2、3、3、1
+            null, // 1、2、2、3、3、1
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 3、2、3、1、1、2
+            new[] { 98, 96, 13.38f, 104, 104, 17.4f }, // 2、3、3、1、1、2
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 3、1、3、2、1、2
+            new[] { 98, 96, 12.58f, 102, 104, 17.85f }, // 1、3、3、2、1、2
+            new[] { 97, 104, 13.38f, 104, 96, 17.4f }, // 3、2、1、3、1、2
+            new[] { 97, 104, 13.38f, 104, 96, 17.4f }, // 2、3、1、3、1、2
+            new[] { 97, 104, 13.38f, 104, 112, 17.4f }, // 3、1、2、3、1、2
+            new[] { 97, 104, 13.38f, 104, 112, 17.4f }, // 1、3、2、3、1、2
+            new[] { 95, 113, 13.38f, 102, 104, 17.4f }, // 3、1、2、1、3、2
+            new[] { 100, 88, 14.58f, 104, 96, 17.4f }, // 1、3、2、1、3、2
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 2、1、3、1、3、2
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 1、2、3、1、3、2
+            new[] { 95, 112, 13.38f, 104, 104, 17.4f }, // 3、1、1、2、3、2
+            new[] { 100, 88, 14.58f, 104, 96, 17.4f }, // 1、3、1、2、3、2
+            new[] { 97, 104, 13.38f, 104, 96, 17.4f }, // 2、1、1、3、3、2
+            new[] { 97, 104, 13.38f, 104, 96, 17.4f }, // 1、2、1、3、3、2
+            null, // 3、2、2、1、1、3
+            new[] { 100, 88, 14.58f, 104, 96, 17.4f }, // 2、3、2、1、1、3
+            new[] { 99, 83, 12.58f, 104, 88, 17.4f }, // 3、2、1、2、1、3
+            new[] { 100, 88, 14.58f, 104, 96, 17.4f }, // 2、3、1、2、1、3
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 2、1、3、2、1、3
+            new[] { 98, 96, 12.58f, 102, 104, 17.85f }, // 1、2、3、2、1、3
+            new[] { 97, 104, 13.38f, 104, 112, 17.4f }, // 2、1、2、3、1、3
+            new[] { 97, 104, 13.38f, 104, 112, 17.4f }, // 1、2、2、3、1、3
+            new[] { 99, 117, 14.58f, 103, 112, 17.4f }, // 3、1、2、1、2、3
+            new[] { 100, 88, 14.58f, 104, 96, 17.4f }, // 1、3、2、1、2、3
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 2、1、3、1、2、3
+            new[] { 98, 96, 13.38f, 104, 88, 17.4f }, // 1、2、3、1、2、3
+            new[] { 99, 117, 14.58f, 103, 112, 17.4f }, // 3、1、1、2、2、3
+            new[] { 100, 88, 14.58f, 104, 96, 17.4f }, // 1、3、1、2、2、3
+            new[] { 97, 104, 13.38f, 104, 96, 17.4f }, // 2、1、1、3、2、3
+            new[] { 97, 104, 13.38f, 104, 96, 17.4f } // 1、2、1、3、2、3
+        };
+
+        internal static bool FollowsGuide(int[] order) => Guide[IndexOf(order)] != null;
+        private static int IndexOf(int[] order) => Array.FindIndex(Orders, item => item.SequenceEqual(order));
+
         /// <summary>
         /// 「三穿一」〔攻略 18:30～18:50〕：先站在第三批箭頭的直線上，離開前兩批會引爆的結晶；前兩批都過去後，切進已經炸完的空地，讓過第三批。
-        /// 圖上只示範一種順序，其他順序照規則算：線上最晚才會被打到、又靠近場中央的點。
+        /// 圖上只示範一種順序，其他順序照同樣的規則換算（<see cref="Guide"/>）；換算不出來的才在線上找最晚被打到、又靠近場中央的點。
         /// </summary>
         internal static Step[] Route(int slot, int[] order)
         {
             var strikes = Strikes(order);
             var all = strikes.Concat(CrystalData.Explosions(TowerData.EastWest, strikes)).ToArray();
+            var from = TowerData.Final(TowerData.EastWest, slot);
+            if (Guide[IndexOf(order)] is float[] guide
+                && RoutePlanner.Plan(from, -2.0, all, new[]
+                {
+                    new Anchor(FirstHits[0] - 0.1, new Vector2(guide[0], guide[1]), until: guide[2]),
+                    new Anchor(guide[5], new Vector2(guide[3], guide[4]), until: End)
+                }, ArkveldArena.Center, 0.08f) is Step[] taught)
+                return taught;
             var spots = from x in Enumerable.Range(-14, 25)
                         from y in Enumerable.Range(-17, 35)
                         let spot = ArkveldArena.Center + new Vector2(x, y)
@@ -133,10 +199,10 @@ namespace Simulant.Content.ArkveldEx.Data
                 {
                     var until = Math.Min(hit - 0.95, FirstHits[2] - 1.4) - early;
                     if (until > FirstHits[0]
-                        && RoutePlanner.Plan(TowerData.Final(TowerData.EastWest, slot), -2.0, all, new[] { new Anchor(FirstHits[0] - 0.1, spot, until: until) }, ArkveldArena.Center, 0.08f) is Step[] route)
+                        && RoutePlanner.Plan(from, -2.0, all, new[] { new Anchor(FirstHits[0] - 0.1, spot, until: until) }, ArkveldArena.Center, 0.08f) is Step[] route)
                         return route;
                 }
-            return RoutePlanner.Plan(TowerData.Final(TowerData.EastWest, slot), -2.0, all, prefer: ArkveldArena.Center, preference: 0.08f);
+            return RoutePlanner.Plan(from, -2.0, all, prefer: ArkveldArena.Center, preference: 0.08f);
         }
     }
 }
