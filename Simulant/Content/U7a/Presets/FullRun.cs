@@ -780,12 +780,19 @@ namespace Simulant.Content.U7a.Presets
             _host.LogSim("【全程】P4→P5：已還原介面與鏡頭。");
         }
 
-        /// <summary>重播快轉時，退出演出介面的時間到了動作還沒播完：先停下潘多拉的動作（鏡頭軌在裡面），P5 的鏡頭才會是玩家自己的。</summary>
+        /// <summary>
+        /// 重播快轉時，退出演出介面的時間到了動作還沒播完：和暫停一樣中斷演出，沒播完的特效、字幕與鏡頭才不會留到 P5。
+        /// 這時白光已經過了，潘多拉收掉模型後馬上重新出現。
+        /// </summary>
         private void StopUnfinishedScene()
         {
             lock (_sceneGate)
-                if (_nativeScene && _sceneClock.Elapsed.TotalSeconds < TransitionData.SceneSeconds)
-                    TryScene("停下還沒播完的演出", () => Scene.Pandora.ActorControl(ActorControlCategory.StopActorTimeline));
+            {
+                if (!_nativeScene || _sceneClock.Elapsed.TotalSeconds >= TransitionData.SceneSeconds)
+                    return;
+                InterruptScene();
+                _host.LogSim("【全程】P4→P5：播放速度比演出快，沒播完的演出在這裡停下。");
+            }
         }
 
         /// <summary>退出演出介面，最多試三次；都失敗時記警告，機制仍會繼續，OnStop 會再試。</summary>
