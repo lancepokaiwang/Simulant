@@ -53,7 +53,11 @@ namespace Simulant.Content.ArkveldEx.Data
         /// <summary>圓環的內徑、直線的寬度、扇形的角度。</summary>
         internal float Width;
 
+        /// <summary>地面範圍在判定前幾秒才亮；0 是一起讀就亮。</summary>
+        internal double Lead;
+
         internal bool Instant => At - Cast < 0.05;
+        internal float OmenDelay => Lead > 0 ? (float)Math.Max(0, At - Cast - Lead) : 0;
 
         /// <summary>打不打得到。margin 是額外保留的距離，走位用正數。</summary>
         internal bool Hits(Vector2 position, float margin = 0)
@@ -87,6 +91,13 @@ namespace Simulant.Content.ArkveldEx.Data
             => new Strike { Name = name, Action = action, Cast = cast, At = at, Shape = StrikeShape.Rect, Origin = origin, Heading = heading, Size = length, Width = width };
         internal static Strike Fan(string name, uint action, double cast, double at, Vector2 origin, double heading, float radius, float degrees)
             => new Strike { Name = name, Action = action, Cast = cast, At = at, Shape = StrikeShape.Fan, Origin = origin, Heading = heading, Size = radius, Width = degrees };
+
+        /// <summary>地面範圍晚亮的招式。</summary>
+        internal Strike Lit(double lead)
+        {
+            Lead = lead;
+            return this;
+        }
 
         internal Strike Delayed(double seconds)
         {

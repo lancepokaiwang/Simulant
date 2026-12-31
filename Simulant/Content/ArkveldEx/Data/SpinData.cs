@@ -18,10 +18,12 @@ namespace Simulant.Content.ArkveldEx.Data
         internal static double SpreadCast(bool late) => late ? -1.78 : -0.80;
         internal static double SpreadHit(bool late) => late ? 6.19 : 7.17;
         internal const float SpreadRadius = 6;
+        /// <summary>半場範圍判定前約 1.2 秒才亮，之前只能看首領的動作〔實戰影片量測，誤差 0.2 秒〕。</summary>
+        internal const double OmenLead = 1.2;
 
         internal static double HalfHeading(double heading, bool left) => heading + (left ? Math.PI / 2 : -Math.PI / 2);
         internal static Strike HalfStrike(Vector2 boss, double heading, bool left, bool late)
-            => Strike.Fan("迴旋鎖刃", Half(left, late), 0, HalfHit(late), boss, HalfHeading(heading, left), 40, 180);
+            => Strike.Fan("迴旋鎖刃", Half(left, late), 0, HalfHit(late), boss, HalfHeading(heading, left), 40, 180).Lit(OmenLead);
 
         // 安全半場裡的位置：離安全方向幾度（正的靠首領前方）、離首領多遠。MT 與 D1 貼近首領。
         private static readonly (float Degrees, float Distance)[] Fanned =

@@ -17,6 +17,8 @@ namespace Simulant.Content.ArkveldEx.Data
         internal static readonly double[] TelegraphCasts = { 0, 2.05, 4.05 };
         internal const double LineTelegraph = 2.5, CircleTelegraph = 3.5;
         internal const double FirstRing = 7.53, RingInterval = 2.0;
+        /// <summary>每一環在自己判定前約 1.8 秒才亮，不會四環一起亮〔實戰影片量測，誤差 0.2 秒〕。</summary>
+        internal const double OmenLead = 1.8;
         internal static readonly uint[] RingActions = { 43911, 43912, 43913, 43914 };
         internal static readonly float[] RingEdges = { 0, 8, 14, 20, 26 };
         /// <summary>跳回場中；護龍亂擊之後的兩次晚半秒〔FF Logs：27 次〕。</summary>
@@ -47,8 +49,8 @@ namespace Simulant.Content.ArkveldEx.Data
                 for (var ring = 0; ring < 4; ring++)
                 {
                     var at = FirstRing + (i + ring) * RingInterval;
-                    strikes.Add(ring == 0 ? Strike.Circle(RingName, RingActions[0], TelegraphCasts[i], at, landings[i], RingEdges[1])
-                        : Strike.Ring(RingName, RingActions[ring], TelegraphCasts[i], at, landings[i], RingEdges[ring], RingEdges[ring + 1]));
+                    strikes.Add((ring == 0 ? Strike.Circle(RingName, RingActions[0], TelegraphCasts[i], at, landings[i], RingEdges[1])
+                        : Strike.Ring(RingName, RingActions[ring], TelegraphCasts[i], at, landings[i], RingEdges[ring], RingEdges[ring + 1])).Lit(OmenLead));
                 }
             }
             return strikes.OrderBy(strike => strike.At).ToArray();

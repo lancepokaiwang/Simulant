@@ -241,7 +241,7 @@ namespace Simulant.Content.ArkveldEx.Presets
         /// 播放並判定一串範圍，zero 是它們的零點（這一段的秒數）。同一刻打到的人只罰一次。
         /// touch 是碰到結晶後多久引爆，null 代表不會引爆結晶。
         /// </summary>
-        protected void Play(double zero, IEnumerable<Strike> strikes, double? touch = null, float omenDelay = 0)
+        protected void Play(double zero, IEnumerable<Strike> strikes, double? touch = null)
         {
             var casters = new Dictionary<Strike, SimActor>();
             var list = strikes.ToArray();
@@ -255,7 +255,7 @@ namespace Simulant.Content.ArkveldEx.Presets
                     foreach (var strike in items)
                     {
                         var caster = casters[strike] = Helper(strike.Origin, strike.Heading);
-                        caster.BeginCastUntargeted(Define(strike), new Vector3(strike.Origin, 0), (float)strike.Heading, omenDelay);
+                        caster.BeginCastUntargeted(Define(strike), new Vector3(strike.Origin, 0), (float)strike.Heading, strike.OmenDelay);
                     }
                 }, items[0].Name + "讀條");
             }

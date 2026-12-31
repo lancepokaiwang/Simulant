@@ -31,6 +31,8 @@ namespace Simulant.Content.ArkveldEx.Data
         internal static double FirstHit(bool late) => late ? 6.24 : 7.21;
         internal static double SecondHit(bool late) => late ? 10.30 : 11.31;
         internal const double Length = 12.2;
+        /// <summary>大矩形不是一起讀就亮，判定前約 1.2 秒才亮〔實戰影片量測，誤差 0.2 秒〕。</summary>
+        internal const double OmenLead = 1.2;
 
         internal const float Offset = 7, CleaveWidth = 28, CleaveLength = 80, ArmLength = 40, ArmWidth = 4;
         private const double ArmTurn = Math.PI / 12;
@@ -51,7 +53,7 @@ namespace Simulant.Content.ArkveldEx.Data
             Strike Arm(string name, uint action, double start, double at, double turn)
                 => Strike.Rect(name, action, start, at, boss, heading + turn, ArmLength, ArmWidth);
             Strike Cleave(string name, uint action, double start, double at, bool left)
-                => Strike.Rect(name, action, start, at, boss + ArkveldArena.RightOf(heading, left ? -Offset : Offset) - ArkveldArena.Toward(heading, CleaveLength / 2), heading, CleaveLength, CleaveWidth);
+                => Strike.Rect(name, action, start, at, boss + ArkveldArena.RightOf(heading, left ? -Offset : Offset) - ArkveldArena.Toward(heading, CleaveLength / 2), heading, CleaveLength, CleaveWidth).Lit(OmenLead);
         }
 
         // 每個人離中線與前後的距離；離中線至少 8.7，比危險範圍多 1.7 公尺〔自訂〕。

@@ -270,5 +270,22 @@ namespace Simulant.Tests
                     AssertSafe($"往返 斜={diagonal} 左={left}", from, CrossData.Route(from, diagonal, left), strikes);
                 }
         }
+        /// <summary>地面範圍亮起的時間：敲打與迴旋在判定前 1.2 秒、擴散環在自己判定前 1.8 秒，其他一起讀就亮。</summary>
+        [Fact]
+        public void OmensLightUpWhenTheVideoShowsThem()
+        {
+            foreach (var late in Both)
+            {
+                var blows = BlowData.Strikes(ArkveldArena.Center, 0, true, late);
+                foreach (var strike in blows)
+                    Assert.Equal(strike.Size == BlowData.CleaveLength ? strike.At - strike.Cast - 1.2 : 0, strike.OmenDelay, 3);
+                Assert.Equal(SpinData.HalfHit(late) - 1.2, SpinData.HalfStrike(ArkveldArena.Center, 0, true, late).OmenDelay, 3);
+                Assert.Equal(0, SpinData.TailStrike(ArkveldArena.Center, 0, late).OmenDelay);
+            }
+            var rings = RushData.Strikes(0, 0).Where(strike => strike.Name == RushData.RingName).ToArray();
+            Assert.Equal(12, rings.Length);
+            Assert.All(rings, ring => Assert.Equal(ring.At - 1.8, ring.Cast + ring.OmenDelay, 3));
+            Assert.All(CrossData.Strikes(true).Concat(SiegeData.Charge(0, true, true)), strike => Assert.Equal(0, strike.OmenDelay));
+        }
     }
 }
