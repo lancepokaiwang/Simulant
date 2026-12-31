@@ -433,12 +433,45 @@ namespace Simulant.Tests
         [Fact]
         public void Tanks_take_the_deadly_tethers_next_to_the_boss()
         {
-            Assert.Equal(new[] { 3, 1 }, MeteorData.ChainMagnets(new[] { 1, 3 }));
-            Assert.Equal(new[] { 0, 2 }, MeteorData.ChainMagnets(new[] { 2, 0 }));
             var main = MeteorData.Intercept(MeteorData.Magnets[0], MeteorData.KissSpots[1][0], _ => 9);
             var off = MeteorData.Intercept(MeteorData.Magnets[2], MeteorData.KissSpots[1][1], _ => 9);
             Assert.True(Gap(main, new Vector2(94.5f, 94.1f)) < 1.5, $"MT {main}");
             Assert.True(Gap(off, new Vector2(100, 105.6f)) < 4, $"ST {off}");
+        }
+
+        /// <summary>影片 1012 秒西連西南、東連東北；1056 秒北連西南、南連東南。其餘是三場擊殺紀錄的路線推出來的。</summary>
+        [Theory]
+        [InlineData(0, 3, 1)] [InlineData(0, 1, 0)] [InlineData(0, 2, 1)] [InlineData(0, 2, 3)] [InlineData(2, 1, 0)] [InlineData(2, 2, 0)] [InlineData(2, 3, 0)]
+        [InlineData(1, 0, 2)] [InlineData(1, 2, 1)] [InlineData(1, 3, 2)]
+        public void Deadly_tethers_connect_like_the_records(int round, int southWest, int other)
+        {
+            Assert.Equal(new[] { southWest, other }, MeteorData.ChainMagnets(new[] { southWest, other }, round));
+            Assert.Equal(new[] { southWest, other }, MeteorData.ChainMagnets(new[] { other, southWest }, round));
+        }
+
+        /// <summary>三輪的六種魔法陣組合，兩條線都不交叉，坦克最後都能貼在首領旁邊、靠自己的魔法陣那一側。</summary>
+        [Fact]
+        public void Deadly_tethers_never_cross_and_are_held_next_to_the_boss()
+        {
+            var stones = new[]
+            {
+                new[] { MeteorData.KissSpots[0][0], MeteorData.KissSpots[0][1] }, new[] { MeteorData.KissSpots[1][0], MeteorData.KissSpots[1][1] },
+                new[] { MeteorData.KissSpots[2][0], MeteorData.KissSpots[2][1] }
+            };
+            float Side(Vector2 a, Vector2 b, Vector2 c) => (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+            for (var round = 0; round < 3; round++)
+                foreach (var pair in M11SBranches.Pairs)
+                {
+                    var order = MeteorData.ChainMagnets(pair, round);
+                    Vector2 a = MeteorData.Magnets[order[0]], b = stones[round][0], c = MeteorData.Magnets[order[1]], d = stones[round][1];
+                    Assert.False(Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0, $"第 {round + 1} 輪 {order[0]}、{order[1]} 交叉");
+                    foreach (var magnet in order)
+                    {
+                        var hold = MeteorData.HoldNearBoss(MeteorData.Magnets[magnet], _ => 9);
+                        Assert.True(Gap(hold, WeaponData.Center) < MeteorData.InterceptFar);
+                        Assert.True(Vector2.Dot(hold - WeaponData.Center, MeteorData.Magnets[magnet] - WeaponData.Center) > 0);
+                    }
+                }
         }
     }
 }

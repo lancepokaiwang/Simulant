@@ -41,13 +41,19 @@ namespace Simulant.Content.M11S.Data
 
         internal static readonly Vector2[] Magnets = { new Vector2(100, 75), new Vector2(125, 100), new Vector2(100, 125), new Vector2(75, 100) };
 
-        // 影片 1012 秒是西陣連西南石、東陣連東北石，1056 秒是北陣連西南石、南陣連東南石〔攻略〕MMW；其他組合照這個順序類推〔推論〕。
-        private static readonly int[] MagnetOrder = { 0, 3, 1, 2 };
+        // 另一顆石頭在東北（第一、三輪）：三場擊殺紀錄的 6 輪裡，坦克接線的路線都符合「南、西、東、北」依序優先連西南石〔FF Logs〕，
+        // 影片 1012 秒的「西連西南、東連東北」也是〔攻略〕MMW。
+        // 另一顆在東南（第二輪）：影片 1056 秒是北連西南、南連東南〔攻略〕MMW。紀錄的打法放在西北，把它對著西南的對角線鏡射後
+        // 是「西先於南、南先於東」〔FF Logs〕；北與西一起出現時兩邊都沒有資料，取兩條線不交叉的那種〔推論〕。
+        private static readonly int[] OrderNorthEast = { 2, 3, 1, 0 }, OrderSouthEast = { 3, 0, 2, 1 };
         /// <summary>兩個魔法陣各連哪一顆石頭：回傳的第一個連西南那顆，第二個連另一顆。</summary>
-        internal static int[] ChainMagnets(IEnumerable<int> magnets) => magnets.OrderBy(magnet => Array.IndexOf(MagnetOrder, magnet)).ToArray();
+        internal static int[] ChainMagnets(IEnumerable<int> magnets, int round)
+            => magnets.OrderBy(magnet => Array.IndexOf(round == 1 ? OrderSouthEast : OrderNorthEast, magnet)).ToArray();
 
         /// <summary>接線時離首領多遠。影片 1059～1068 秒 MT 在西北 8 公尺、ST 在南邊 5.6 公尺，都貼著目標圈〔攻略〕MMW。</summary>
         internal const float InterceptDistance = 8.2f;
+        /// <summary>線離首領比這個遠時，要先到石頭旁邊接線，再把線帶回首領旁邊。</summary>
+        internal const float InterceptFar = 9.5f;
 
         /// <summary>坦克接奪命鏈的位置：在魔法陣與石頭之間貼近首領的一點；那裡危險時沿線找最近的安全點，都不安全就取最安全的。</summary>
         internal static Vector2 Intercept(Vector2 magnet, Vector2 stone, Func<Vector2, float> clearance)
@@ -70,6 +76,30 @@ namespace Simulant.Content.M11S.Data
                 off = apart;
                 best = spot;
             }
+            return best;
+        }
+
+        /// <summary>
+        /// 線不經過首領旁邊時，接到線之後回來等判定的位置：貼著目標圈、朝魔法陣那一側；那裡危險就往兩旁找最近的安全點。
+        /// 影片 1036～1037 秒 MT 在西南石頭旁接線後衝回首領旁〔攻略〕MMW；三場紀錄判定時坦克離場中 5.8～11 公尺，都在魔法陣那一側〔FF Logs〕。
+        /// </summary>
+        internal static Vector2 HoldNearBoss(Vector2 magnet, Func<Vector2, float> clearance)
+        {
+            var toward = Vector2.Normalize(magnet - Center);
+            var best = Center + toward * InterceptDistance;
+            var score = float.MinValue;
+            for (var step = 0; step <= 9; step++)
+                foreach (var side in new[] { 1, -1 })
+                {
+                    var turn = side * step * Math.PI / 18;
+                    var spot = Center + new Vector2((float)(toward.X * Math.Cos(turn) - toward.Y * Math.Sin(turn)),
+                        (float)(toward.X * Math.Sin(turn) + toward.Y * Math.Cos(turn))) * InterceptDistance;
+                    var value = Math.Min(clearance(spot), 0.5f);
+                    if (value <= score + 0.001f)
+                        continue;
+                    score = value;
+                    best = spot;
+                }
             return best;
         }
 

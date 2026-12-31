@@ -227,7 +227,8 @@ namespace Simulant.Content.M12S.Data
                 {
                     case 0: return new Vector2(107.5f, 100);
                     case 1: return new Vector2(110.2f, 91.8f);
-                    case 2: return new Vector2(107.8f, 105);
+                    // 影片 1283～1296 秒：繞著目標圈到 2 點，不進圈內、也不靠近 D 側〔攻略：MMW〕；兩組只隔 2 秒，停在來得及走到的地方，比影片少走約 2 公尺〔推論〕。
+                    case 2: return new Vector2(109.8f, 106.8f);
                     default: return new Vector2(110.2f, 108.2f);
                 }
             var south = direction >= 3;
