@@ -374,6 +374,9 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕P3 零點前還是 P2 的音樂（2D3），+7.98 才換成時間停止的音樂。全程串接時 P2 的音樂已經在播。
             if (!FromPreviousPhase)
                 Bgm(Scene.P2.BGM);
+            // 繁中服分支（2026-12-31）：上一輪的結尾換成了 P4 的天氣；沒有重新載入區域就再開始時，要換回 P3 的。
+            if (!FromPreviousPhase)
+                Weather(Scene.P3.Weather);
             // 〔記錄檔〕−6.34 場地效果（7 號播放 2／保存 4、2 號 P3 地板播放 2／保存 1）。
             ScheduleAtOrNow(-6.34, () =>
             {

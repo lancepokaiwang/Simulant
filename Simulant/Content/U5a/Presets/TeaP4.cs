@@ -476,11 +476,7 @@ namespace Simulant.Content.U5a.Presets
             timeline.At(LineAlexanderPrimeAt, () => Say(TeaSchedule.LineAlexanderPrimeP4, Scene.AlexanderPrimeName), "臺詞：至尊亞歷山大");
             timeline.At(LineBruteJusticeAt, () => Say(TeaSchedule.LineBruteJusticeMerge, Scene.BruteJusticeName), "臺詞：殘暴正義號");
             timeline.At(LineCruiseChaserAt, () => Say(TeaSchedule.LineCruiseChaserMerge, Scene.CruiseChaserName), "臺詞：巡航驅逐者");
-            Setup(timeline, ArenaEffect4At, () =>
-            {
-                _arenaPending = false;
-                Scene.PlayMapEffect(4, 2, 1);
-            }, "場地效果（槽位 4）");
+            Setup(timeline, ArenaEffect4At, () => Scene.PlayMapEffect(4, 2, 1), "場地效果（槽位 4）");
             timeline.At(LineMergedAt, () => Say(TeaSchedule.LinePerfectAlexanderMerged, Scene.PerfectAlexanderName), "臺詞：完美亞歷山大");
             // 繁中服分支（2026-12-31，使用者要求轉場和遊戲內建的一樣）：合體改播遊戲原生的演出，見 TeaP4.Transition.cs。
             AddNativeScene(timeline);
@@ -1499,7 +1495,6 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；串接在全程裡時不關（全程的 OnStop 最後關），同 TeaP1。
             // 繁中服分支（2026-12-31）：演出中停止時先還介面與鏡頭。
             AbortNativeScene();
-            RestoreArena();
             var boss = Boss();
             if (boss != null && boss.IsActive)
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;

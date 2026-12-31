@@ -158,6 +158,8 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void OnStop()
         {
+            // 繁中服分支（2026-12-31）：先還介面與鏡頭；後面任何一個階段停止時出錯，畫面也已經還給玩家。
+            ReturnScreen();
             base.OnStop();
             if (_parts != null)
                 foreach (var part in _parts.Skip(StartPhase))

@@ -56,7 +56,7 @@ namespace Simulant.Content.U5a
         internal const uint PerfectAlexanderBase = Data.TeaP4Data.PerfectBaseId, PerfectAlexanderName = 9042, PerfectAlexanderHp = 7535109;
         internal const uint IcePrisonBase = 11393, IcePrisonName = 9219;
         /// <summary>未來觀測裡的分身（巡航驅逐者、至尊亞歷山大、完美亞歷山大的另一組 BNpcBase）。</summary>
-        internal const uint FutureCruiseChaserBase = 11421, FutureAlexanderPrimeBase = 11422, FuturePerfectAlexanderBase = 11423;
+        internal const uint FutureCruiseChaserBase = 11421, FutureAlexanderPrimeBase = 11422, FuturePerfectAlexanderBase = Data.TeaP4Data.MergedBaseId;
         /// <summary>P3 結尾倒數臺詞的說話者「亞歷山大」（BNpcName 9225；臺詞列用的名稱編號是 5174）。</summary>
         internal const uint AlexanderName = 9225;
         internal const uint AlexanderCountdownSpeaker = 5174;

@@ -33,8 +33,8 @@ namespace Simulant.Content.U5a.Presets
         private bool _nativeScene, _screenHeld, _sceneInterrupted;
         // 完美亞歷山大已在演出中現身，50.68 秒不用再顯示一次。
         private bool _bossRevealedByScene;
-        // 場地還在轉場前的樣子（PrepareArena 之後、齒輪與橫樑出現之前）。
-        private bool _arenaPending;
+        // 完美亞歷山大已經留在場上（50.68 秒之後），再中斷只還介面，不能又把她藏起來。
+        private bool _bossSettled;
         // 演出中斷時用 SetRenderVisibility 0 藏起完美亞歷山大。這個旗標不會自己消失，要再送 1 解除。
         private bool _bossConcealed;
         // 動作開始後的真實時間：重播可以變速，但遊戲播的動作一定是 38.67 秒。
@@ -46,6 +46,8 @@ namespace Simulant.Content.U5a.Presets
             {
                 _sceneInterrupted = false;
                 _bossRevealedByScene = false;
+                _bossSettled = false;
+                _primeAppeared = _standByWarned = false;
                 _bossConcealed = false;
                 _sceneClock.Reset();
             }
@@ -77,12 +79,14 @@ namespace Simulant.Content.U5a.Presets
                 foreach (var key in SceneExtraKeys)
                     StandBy(Actor(key));
                 StandBy(Boss());
+                Poll(StandByCheckInterval, KeepStandByHidden, "轉場：核對演出角色的隱藏", StandByCheckInterval);
             }, "轉場：演出角色隱藏待命");
             timeline.At(TeaTransitionData.PrimeAppearsAt, () => TryScene("至尊亞歷山大出現", () =>
             {
                 lock (_sceneGate)
                 {
                     // 動作自己解除隱藏。
+                    _primeAppeared = true;
                     Play(Actor(ScenePrimeKey), TeaTransitionData.PrimeAppearTimeline);
                 }
             }), "轉場：至尊亞歷山大在場中出現");
@@ -108,6 +112,7 @@ namespace Simulant.Content.U5a.Presets
             {
                 if (actor == null || !actor.IsActive)
                     return;
+                actor.StopMoving();
                 InOneFrame(() =>
                 {
                     SetHidden(actor, true);
@@ -117,6 +122,41 @@ namespace Simulant.Content.U5a.Presets
             }
         });
 
+        // 至尊亞歷山大 6.09 秒起本來就看得見，之後不再核對她。
+        private bool _primeAppeared, _standByWarned;
+
+        /// <summary>
+        /// 待命到演出開始之間，隱藏旗標被清掉（例如模型載入時）就補回去；沒有補的話五個模型會疊在場中。
+        /// 絕 光暗未來殲滅戰的潘多拉也有同樣的核對。
+        /// </summary>
+        private bool KeepStandByHidden()
+        {
+            lock (_sceneGate)
+            {
+                if (_sceneInterrupted || _sceneClock.IsRunning)
+                    return false;
+                TryScene("核對演出角色的隱藏", () =>
+                {
+                    foreach (var key in SceneExtraKeys.Concat(new[] { BossKey }))
+                    {
+                        var actor = Actor(key);
+                        if (actor == null || !actor.IsActive || key == ScenePrimeKey && _primeAppeared
+                            || HasRenderFlag(actor, TeaTransitionData.HiddenFlag))
+                            continue;
+                        SetHidden(actor, true);
+                        if (!_standByWarned)
+                            _host.LogWarning($"P3→P4：{key} 待命時的隱藏旗標被清掉，已補回（之後不再記錄）。");
+                        _standByWarned = true;
+                    }
+                });
+                return true;
+            }
+        }
+
+        private const double StandByCheckInterval = 0.1;
+
+        private static bool HasRenderFlag(SimActor actor, ulong flag) => ((ulong)actor.Entity.Native.RenderFlags.Get() & flag) != 0;
+
         private static void SetHidden(SimActor actor, bool hidden)
         {
             var field = actor.Entity.Native.RenderFlags;
@@ -124,10 +164,10 @@ namespace Simulant.Content.U5a.Presets
             field.Set((VisibilityFlags)(hidden ? flags | TeaTransitionData.HiddenFlag : flags & ~TeaTransitionData.HiddenFlag));
         }
 
+        // 在 RunInFrame 裡執行，不能拿模擬的鎖：StopMoving 由呼叫端先做。
         private static void PlaceForScene(SimActor actor)
         {
             var position = new Vector3(Center, 0);
-            actor.StopMoving();
             actor.ActorSetPos(position, TeaTransitionData.SceneHeading);
             // 隱藏中的角色只送位置封包時，模型會留在原地（見絕 光暗未來殲滅戰全程的 PlaceWithModel）。
             actor.Entity.Pos3D = position;
@@ -140,6 +180,9 @@ namespace Simulant.Content.U5a.Presets
             if (boss == null || !boss.IsActive)
                 return;
             InOneFrame(() => SetHidden(boss, false));
+            // 待命時沒有顯示成功的話，停放時的隱藏（0x800）還在，只清 0x4000 會看不到她卻選得到。
+            if (HasRenderFlag(boss, TeaTransitionData.DrawDisabledFlag))
+                boss.EnableDraw();
             if (!_bossConcealed)
                 return;
             boss.ActorControl(ActorControlCategory.SetRenderVisibility, 1);
@@ -167,7 +210,7 @@ namespace Simulant.Content.U5a.Presets
                 }
                 // 先記下來再送：送出途中出錯時也會還原。
                 _nativeScene = true;
-                SendDirector(DirectorCommand.EnterPreparedScene);
+                TryScene("隱藏介面", () => SendDirector(DirectorCommand.EnterPreparedScene));
                 _host.LogSim("P3→P4：進入原生演出，介面隱藏。");
             }
         }
@@ -189,20 +232,55 @@ namespace Simulant.Content.U5a.Presets
                 };
                 if (cast.Any(item => item.Item1 == null || !item.Item1.IsActive))
                     _host.LogWarning("P3→P4：少了演出角色，合體演出會不完整。");
-                // 五個角色在同一個影格開始，動作才會對齊。隱藏由動作自己解除（見 StandBy）。
-                InOneFrame(() =>
+                TryScene("播放合體演出", () =>
                 {
-                    foreach (var (actor, action) in cast)
+                    foreach (var (actor, _) in cast)
+                        actor?.StopMoving();
+                    // 五個角色在同一個影格開始，動作才會對齊。隱藏由動作自己解除（見 StandBy）。
+                    InOneFrame(() =>
                     {
-                        if (actor == null || !actor.IsActive)
-                            continue;
-                        PlaceForScene(actor);
-                        Play(actor, action);
-                    }
+                        foreach (var (actor, action) in cast)
+                        {
+                            if (actor == null || !actor.IsActive)
+                                continue;
+                            PlaceForScene(actor);
+                            Play(actor, action);
+                        }
+                    });
+                    _bossRevealedByScene = true;
                 });
-                _bossRevealedByScene = true;
+                if (!_bossRevealedByScene)
+                {
+                    AbortNativeScene();
+                    return;
+                }
+                Poll(StandByCheckInterval, FinishSlowScene, "轉場：核對演出是否已播完", StandByCheckInterval);
             }
         }
+
+        /// <summary>
+        /// 重播慢速（0.25×、0.5×）時，動作照真實時間 38.67 秒就播完，排程的離場與退出卻還沒到：
+        /// 改照真實時間讓演出角色離場、還介面與鏡頭，不讓介面一直藏著。正常速度時排程的節點先執行，這裡不做事。
+        /// </summary>
+        private bool FinishSlowScene()
+        {
+            lock (_sceneGate)
+            {
+                if (!_nativeScene || _sceneInterrupted)
+                    return false;
+                var elapsed = _sceneClock.Elapsed.TotalSeconds;
+                if (elapsed > TeaTransitionData.ActorsGoneAt - TeaTransitionData.SceneStartAt + SlowSceneMargin)
+                    RetireSceneActors();
+                if (elapsed <= TeaTransitionData.SceneLeaveAt - TeaTransitionData.SceneStartAt + SlowSceneMargin)
+                    return true;
+                LeaveNativeScene();
+                _host.LogSim("P3→P4：播放速度比演出慢，演出已播完，先還原介面與鏡頭。");
+                return false;
+            }
+        }
+
+        // 正常速度下排程的誤差在這之內，不會搶在排程的節點前面〔自訂〕。
+        private const double SlowSceneMargin = 0.3;
 
         private static void InOneFrame(Action action)
         {
@@ -214,23 +292,16 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 單獨練習從頭開始時，場地先擺成 P3 剛結束的樣子（進場時是 P4 打完轉場的場地，齒輪與橫樑已經在）。全程串接時由 P3 留下。
+        /// 不是接著 P3 開始時，場地先擺成 P3 剛結束的樣子（進場時是 P4 打完轉場的場地，齒輪與橫樑已經在）。全程串接時由 P3 留下。
+        /// 停止後的還原由模擬本身做（SimSession 的 ApplyInitialMapEffects）。
         /// </summary>
         private void PrepareArena()
         {
-            _arenaPending = true;
-            MapEffect(3, TeaTransitionData.ArenaBeforeScene);
-            MapEffect(4, TeaTransitionData.ArenaBeforeScene);
-        }
-
-        /// <summary>轉場到一半就停止時，把場地還原成 P4 的樣子，之後從後面的段落或其他 P4 預設開始才不會少東西。</summary>
-        private void RestoreArena()
-        {
-            if (!_arenaPending)
-                return;
-            _arenaPending = false;
-            MapEffect(3, (ushort)1);
-            MapEffect(4, (ushort)1);
+            // 全程從 P4 開始時，進場是 P1 的地板與背景，平常由 P3 的結尾換掉。
+            if (DirectEntry)
+                SwitchEnvironment(Scene.P4, music: false);
+            MapEffect(3, TeaTransitionData.ArenaBeforeScene, TeaTransitionData.ArenaBeforeScene);
+            MapEffect(4, TeaTransitionData.ArenaBeforeScene, TeaTransitionData.ArenaBeforeScene);
         }
 
         private void RetireSceneActors()
@@ -250,6 +321,7 @@ namespace Simulant.Content.U5a.Presets
         {
             lock (_sceneGate)
             {
+                _bossSettled = true;
                 var boss = Boss();
                 if (_bossRevealedByScene && !_sceneInterrupted)
                 {
@@ -269,15 +341,19 @@ namespace Simulant.Content.U5a.Presets
         private void InterruptScene()
         {
             _sceneInterrupted = true;
+            // 介面一直還不了、已經開打之後才中斷：她留在場上。
+            if (_bossSettled)
+                return;
             var boss = Boss();
             TryScene("停下演出動作", () =>
             {
                 if (boss == null || !boss.IsActive)
                     return;
                 boss.ActorControl(ActorControlCategory.StopActorTimeline);
+                // 先記下來再送：送到一半出錯時，50.68 秒也會解除。
+                _bossConcealed = true;
                 boss.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
                 boss.Entity.DisableDraw();
-                _bossConcealed = true;
             });
             foreach (var key in SceneExtraKeys)
                 TryScene("停下演出動作", () =>
@@ -294,12 +370,15 @@ namespace Simulant.Content.U5a.Presets
         {
             lock (_sceneGate)
             {
-                if (!_nativeScene || _sceneInterrupted || _sceneClock.Elapsed.TotalSeconds >= TeaTransitionData.SceneSeconds)
+                if (!_nativeScene || _sceneInterrupted || _sceneClock.Elapsed.TotalSeconds >= TeaTransitionData.SceneSeconds - LateStartTolerance)
                     return;
                 InterruptScene();
                 _host.LogSim("P3→P4：播放速度比演出快，沒播完的演出在這裡停下。");
             }
         }
+
+        // 正常速度下電腦卡頓讓演出晚開始時不算快轉：最後 3 秒只剩她站在場中，直接退出不會留下特效〔自訂〕。
+        private const double LateStartTolerance = 3;
 
         /// <summary>退出演出，最多試三次；都失敗時記警告，機制仍會繼續，停止時會再試。</summary>
         private void LeaveNativeScene()

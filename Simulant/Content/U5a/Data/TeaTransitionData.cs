@@ -47,6 +47,9 @@ namespace Simulant.Content.U5a.Data
         /// <summary>角色的隱藏旗標（GameObject.RenderFlags）。〔記錄檔〕實戰的五個角色生成時 ModelStatus 帶 0x4000，動作播到現身的格數時自己變成 0。</summary>
         internal const ulong HiddenFlag = 0x4000;
 
+        /// <summary>DisableDraw 設的隱藏旗標（同 TeaPreset 的 HiddenDrawFlag，日誌觀察）。</summary>
+        internal const ulong DrawDisabledFlag = 0x800;
+
         /// <summary>
         /// 擊倒狀態（0x30F）的參數。〔記錄檔〕兩次都是 0xEC7（3783）；帶這個參數，角色才會躺在地上，只給 0 會站著。
         /// </summary>
