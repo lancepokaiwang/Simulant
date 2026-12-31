@@ -418,7 +418,8 @@ namespace Simulant.UI
             // 连接中或仍需清理防火墙时禁用手动重试。
             btnInitPlugin.Enabled = !_host.IsInitializing && !_switchingTerritory && !firewallPending;
             // 繁中服分支：「重試連線」併進連線狀態，可以重試時狀態後面加「↻」（SimulantUI.Compact.cs）。
-            UpdateConnectionChip(_host.IsInitializing ? "正在連線" : pluginReady ? "遊戲已連線" : "未連線");
+            UpdateConnectionChip(_host.IsInitializing ? "正在連線" : pluginReady
+                ? Core.GameClientNotice.ConnectedState(_host.GameClientCount, _host.ConnectedClientName) : "未連線");
 
             // 游戏数据加载完：允许选地图、输入区域 ID、选择阶段
             btnSelectTerritory.Enabled = gameDataReady && !_switchingTerritory;

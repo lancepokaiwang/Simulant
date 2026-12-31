@@ -1333,6 +1333,7 @@ namespace Simulant.Core
                     {
                         connectPending = identity.HasValue;
                         attemptedPath = null;
+                        _gameClientScanAge = null; // 繁中服分支新增：換了遊戲，連線處理完馬上重新檢查。
                     }
 
                     var retry = _retryConnection;
@@ -1360,6 +1361,10 @@ namespace Simulant.Core
                                     !GetProcessIdentity(ReadGameProcess()).HasValue);
                         }
                     }
+
+                    // 繁中服分支新增：同時開著兩個以上遊戲時，提示接到的是哪一個。連線還沒處理完時先不檢查。
+                    if (!Disposed && !connectPending)
+                        await RefreshGameClientsAsync();
 
                     observationError = null;
                 }

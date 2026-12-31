@@ -79,6 +79,7 @@ namespace Simulant.UI
                     (_detectedProfile != null
                         ? "已自動偵測到：" + _detectedProfile.DisplayName + "。"
                         : "尚未連線遊戲，連線後會自動偵測並選好。") +
+                    "\n這裡只決定用哪個版本的格式讀取遊戲資料，不會切換連線的遊戲。同時開著兩個遊戲時，要到 ACT 的 FFXIV 解析外掛設定頁切換。" +
                     "\n一般不需要更改；只有偵測結果不對時才手動指定。選錯版本會讀到錯誤的資料，嚴重時可能讓遊戲當掉。" +
                     "\n更改並儲存後會自動重新連線。防火牆開著時不會，請先關閉防火牆，再點主畫面上方的連線狀態。"),
                 new FilePathOption(nameof(Configuration.FfxivPath), "FFXIV 安裝路徑", _draft.FfxivPath,

@@ -37,6 +37,7 @@
 		<Compile Include="..\Simulant\Core\Logging\BugReport.cs" Link="Linked\BugReport.cs" />
 		<Compile Include="..\Simulant\Core\Logging\NewErrorTracker.cs" Link="Linked\NewErrorTracker.cs" />
 		<Compile Include="..\Simulant\Core\ClientSelfCheck.cs" Link="Linked\ClientSelfCheck.cs" />
+		<Compile Include="..\Simulant\Core\GameClientNotice.cs" Link="Linked\GameClientNotice.cs" />
 		<Compile Include="..\Simulant\Core\TcBuild.cs" Link="Linked\TcBuild.cs" />
 		<Compile Include="..\Simulant\Core\TcRelease.cs" Link="Linked\TcRelease.cs" />
 		<Compile Include="..\Simulant\Core\Changelog\ChangelogDocument.cs" Link="Linked\ChangelogDocument.cs" />
