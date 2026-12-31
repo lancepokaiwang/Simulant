@@ -229,20 +229,16 @@ namespace Simulant.Content.U5a.Presets
                 {
                     foreach (var (actor, _) in cast)
                         actor?.StopMoving();
-                    // 五個角色在同一個影格開始，動作才會對齊。
+                    // 完美亞歷山大藏著的時候鏡頭不會播：她先開始動作，等開頭的透明（C094）生效，下一個影格才解除隱藏，鏡頭在這時切走。
+                    // 其他四人和切鏡頭同一個影格開始；提早一個影格的話，至尊亞歷山大的翅膀會在切鏡頭前閃過一格〔遊戲內實測〕。
+                    InOneFrame(() => StartSceneAction(cast[0]));
                     InOneFrame(() =>
                     {
-                        foreach (var (actor, action) in cast)
-                        {
-                            if (actor == null || !actor.IsActive)
-                                continue;
-                            PlaceForScene(actor);
-                            Play(actor, action);
-                        }
+                        Unveil(Boss());
+                        foreach (var item in cast.Skip(1))
+                            StartSceneAction(item);
                     });
-                    // 動作一開始是透明的（C094），但要隔一個影格才生效；同一個影格就解除的話，切鏡頭前會閃過疊在一起的模型。
-                    // 完美亞歷山大藏著的時候鏡頭不會播，下一個影格就解除；其他人等透明生效之後，早在現身的格數（125、685、896）之前。
-                    InOneFrame(() => Unveil(Boss()));
+                    // 四人等透明生效之後才解除隱藏，早在現身的格數（125、685、896）之前。
                     Scheduler.ScheduleAfter(UnveilDelay, UnveilSceneActors, "轉場：解除演出角色的隱藏");
                     _bossRevealedByScene = true;
                 });
@@ -254,6 +250,15 @@ namespace Simulant.Content.U5a.Presets
                 // 最慢的 0.25× 也要排程 9 秒以上才播得完，之前不用核對。
                 Poll(0.25, FinishSlowScene, "轉場：核對演出是否已播完", 9);
             }
+        }
+
+        // 在 RunInFrame 裡執行。
+        private void StartSceneAction((SimActor Actor, uint Timeline) item)
+        {
+            if (item.Actor == null || !item.Actor.IsActive)
+                return;
+            PlaceForScene(item.Actor);
+            Play(item.Actor, item.Timeline);
         }
 
         private const double UnveilDelay = 0.3;
