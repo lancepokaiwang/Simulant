@@ -543,6 +543,7 @@ namespace Simulant.Content.U7a.Presets
             Scene.Shiva.SetTargetable(false);
             Scene.SetCombatTarget(null);
             DamageMessage(FormattableString.Invariant($"P4 完整：在 {Now:0.0} 秒打倒暗之巫女與希瓦（提早打倒的紀錄都在 165.7 秒左右轉場；扣血資料那一場在狂暴讀條中 168.6 秒打倒）。"), echo: true);
+            HideP4Bosses();
             if (Embedded)
                 NotifyEmbedFinished();
             else

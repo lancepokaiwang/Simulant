@@ -161,11 +161,12 @@ namespace Simulant.Content.U7a.Presets
                     foreach (var shown in TransitionRevealed())
                         if (shown != null && shown.IsActive)
                         {
+                            // 轉場演出已經在零點前讓首領出場的話（P4→P5 的潘多拉）什麼都不做，免得打斷還在播的動作（2026-12-30）。
+                            if (RevealedByTransition)
+                                continue;
                             shown.EnableDraw();
                             // 繁中服分支（2026-12-15，轉場演出）：換階段時首領出場播 7747（warp_end）〔推論，同原作者冰巫女重新出現的做法〕。
-                            // 轉場演出已經在零點前讓首領出場的話（P4→P5 的潘多拉）不再播一次。
-                            if (!RevealedByTransition)
-                                Play(shown, TransitionData.AppearTimeline);
+                            Play(shown, TransitionData.AppearTimeline);
                         }
                     var exercise = FilterForReplaySeek(SegmentGate.Wrap(BuildExercise(), Segment), Segment, out _);
                     Scheduler.PlayAt(Guard(exercise, () => !_embedCancelled), Origin, Scheduler.ElapsedSeconds);
@@ -176,7 +177,7 @@ namespace Simulant.Content.U7a.Presets
 
         /// <summary>
         /// 整場串接時，轉場演出已經在零點前把本階段的首領顯示出來（繁中服分支，2026-12-15：P4→P5 的潘多拉，見 全程.PlayP4ToP5）。
-        /// 為 true 時零點只確保顯示，不再播出場動作。
+        /// 為 true 時零點不再顯示、也不播出場動作。
         /// </summary>
         internal bool RevealedByTransition { get; set; }
 

@@ -176,9 +176,12 @@ namespace Simulant.Content.U7a.Presets
             // 也就是模擬時間比資料時間晚約 0.05 秒；資料第一次出招在 11.23 秒（光塵之劍結算，模擬 11.30）。
             StartIncoming(5);
             // 繁中服分支：潘多拉從停放點移到場中出場，面向 0（面朝南，同原本生成時）。
-            Scene.Pandora.ActorSetPos(new Vector3(Center, 0), 0);
+            // 2026-12-30：全程的轉場演出還沒結束時她已經在場中，不能再移動，會打斷演出的動作。
+            if (!RevealedByTransition)
+                Scene.Pandora.ActorSetPos(new Vector3(Center, 0), 0);
             // 繁中服分支（重播跳轉）：從段落接續時開場已經過了，不再暈眩（隊員的狀態由重播照紀錄還原）。
-            Scene.PreparePandoraParty(Self, openingStun: SeekCut == 0);
+            // 2026-12-30：全程的轉場演出自己處理全員擊倒，不再重設時間。
+            Scene.PreparePandoraParty(Self, openingStun: SeekCut == 0 && !RevealedByTransition);
         }
 
         protected override SimTimeline BuildExercise()
