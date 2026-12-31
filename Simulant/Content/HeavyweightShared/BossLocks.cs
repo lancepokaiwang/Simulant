@@ -1,4 +1,4 @@
-// 由 tools/fflogs/gen_boss_locks.py 產生，不要手改。
+// 繁中服分支：由 tools/fflogs/gen_boss_locks.py 產生，不要手改。
 using System.Collections.Generic;
 
 namespace Simulant.Content.HeavyweightShared
@@ -68,6 +68,7 @@ namespace Simulant.Content.HeavyweightShared
             [45902] = 5.7f, // ≥5.8，8 次
             [45903] = 5.7f, // ≥5.8，8 次
             [45904] = 5.7f, // ≥5.8，8 次
+            [45905] = 5.7f, // ≥5.8，8 次
             [45914] = 4.1f, // 7 次／4.23
             [45917] = 3.1f, // 4 次／3.87
             [45953] = 2.1f, // 4 次／2.27
@@ -90,6 +91,7 @@ namespace Simulant.Content.HeavyweightShared
             [46102] = 3.7f, // ≥3.7，6 次
             [46103] = 2.1f, // ≥0.2，2 次
             [46110] = 12.5f, // ≥12.5，1 次
+            [46114] = 6.1f, // ≥6.1，3 次
             [46115] = 6.1f, // ≥6.1，3 次
             [46117] = 2.5f, // ≥2.6，1 次
             [46120] = 4.0f, // ≥4.1，3 次
@@ -109,6 +111,7 @@ namespace Simulant.Content.HeavyweightShared
             [46156] = 12.1f, // 3 次／12.34
             [46158] = 12.1f, // 3 次／12.34
             [46162] = 8.1f, // 3 次／8.38
+            [46170] = 4.0f, // ≥4.1，2 次
             [46172] = 2.1f, // ≥0.9，1 次
             [46173] = 14.8f, // ≥14.9，3 次
             [46175] = 2.9f, // ≥3.0，3 次

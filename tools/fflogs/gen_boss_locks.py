@@ -12,7 +12,7 @@ import sys,os,json,math,bisect,collections
 sys.stdout.reconfigure(encoding='utf-8',newline='\n'); sys.stderr.reconfigure(encoding='utf-8')
 AUTO={43342,48039,47048,48639,48640,46085,46291,46367}
 # 同一招的變體（兩隻首領各一個、左右或連段的第幾下），樣本合在一起算。
-SAME=[{43887,43888},{43893,43894},{45081,45082},{45089,45090},{43915,43917},{45105,45106},{46369,46370,46371,46372},{46458,46459},{46456,46457},{46403,46404,46405},{46460,46461},{45902,45903,45904},{46520,46521},{46156,46158},{45888,45889}]
+SAME=[{43887,43888},{43893,43894},{45081,45082},{45089,45090},{43915,43917},{45105,45106},{46369,46370,46371,46372},{46458,46459},{46456,46457},{46403,46404,46405},{46460,46461},{45902,45903,45904,45905},{46520,46521},{46156,46158},{45888,45889},{46114,46115},{46170,47037}]
 root,keys=sys.argv[1],sys.argv[2:]
 turn=lambda a,b:abs((a-b+math.pi)%(2*math.pi)-math.pi)
 seen=collections.defaultdict(lambda:([],[])); name={}
@@ -55,7 +55,7 @@ for key in keys:
             until=free or stop
             off=[x-t for x in me.t[bisect.bisect_left(me.t,max(t+.1,dash)):bisect.bisect_left(me.t,until)] if error(x)>math.radians(15)]
             if off: seen[a][1].append(max(off))
-print('''// 由 tools/fflogs/gen_boss_locks.py 產生，不要手改。
+print('''// 繁中服分支：由 tools/fflogs/gen_boss_locks.py 產生，不要手改。
 using System.Collections.Generic;
 
 namespace Simulant.Content.HeavyweightShared
@@ -74,7 +74,8 @@ namespace Simulant.Content.HeavyweightShared
 
         internal static readonly IReadOnlyDictionary<uint, float> Seconds = new Dictionary<uint, float>
         {''')
-for a in sorted(seen):
+# 紀錄裡沒出現的變體也印出來，否則會退回 2.1 秒。
+for a in sorted(set(seen)|{x for g in SAME if g&set(seen) for x in g}):
     group=next((g for g in SAME if a in g),{a})
     free=sorted(x for g in group for x in seen[g][0]); held=[x for g in group for x in seen[g][1]]
     if sum(x<1.5 for x in free)*2<len(free): free=[x for x in free if x>=1.5]

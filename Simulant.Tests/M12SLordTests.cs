@@ -69,6 +69,7 @@ namespace Simulant.Tests
                         // 吃到暗的四人一定是坦、補、近戰、遠程各一。
                         Assert.Equal(4, burnt.Select(slot => slot / 2).Distinct().Count());
                         // 近的那位要明顯比較近，走位有誤差也不會變成同一組兩個人。
+                        // 第二近與第三近至少差 0.8 公尺：隊友站位的散佈約 0.2 公尺，點名的人不會換。
                         Assert.True(Gap(spots[dark[2]], clones[1]) - Gap(spots[dark[1]], clones[1]) > 0.8);
                     }
         }
@@ -575,6 +576,29 @@ namespace Simulant.Tests
                             Dash(LordData.TowerSpot(tower, type), LordData.PortentSpot(tower, type),
                                 LordSchedule.Portent - LordSchedule.TowerEffect - (fire ? LordSchedule.HotSeconds + 0.5 : 2), "踩完塔去引扇");
                     }
+        }
+
+        /// <summary>遠近扇的站位只看職責，不看塔型：影片 2174 秒的圖。</summary>
+        [Fact]
+        public void Portent_spots_follow_the_duty_not_the_tower_layout()
+        {
+            foreach (var type in Both)
+                for (var tower = 0; tower < 8; tower++)
+                {
+                    var spot = LordData.PortentSpot(tower, type) - LordData.Center;
+                    var west = tower < 4;
+                    switch (LordData.TowerElement(tower, type))
+                    {
+                        // 風塔的人被吹到對面平台：東平台站北、西平台站南。
+                        case LordElement.Wind: Assert.True(west ? spot.X > 5 && spot.Y < -3 : spot.X < -5 && spot.Y > 3, $"{type} {tower} {spot}"); break;
+                        case LordElement.Dark: Assert.True(Math.Abs(spot.Y) < 0.5 && Math.Abs(spot.X) < 6 && spot.X < 0 == west, $"{type} {tower} {spot}"); break;
+                        default:
+                            // 外側的塔是遠程：西平台北緣、東平台南緣；內側的塔是近戰，站中線。
+                            Assert.True(tower % 2 == 0 ? west ? spot.X < -14 && spot.Y < -8 : spot.X > 14 && spot.Y > 8 : Math.Abs(spot.Y) < 0.5 && Math.Abs(spot.X) > 7 && spot.X < 0 == west,
+                                $"{type} {tower} {spot}");
+                            break;
+                    }
+                }
         }
     }
 }

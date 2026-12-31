@@ -23,7 +23,7 @@ namespace Simulant.Content.M10S.Presets
         public override string Description => "兩位補師踩中央的塔，被關進水牢；其他六人輪流拉線。\n\n" +
             "塔裡少於兩人會滅團，超過兩人隨機抓兩人。\n" +
             "每輪火紅與深藍各點一人連線，朝那個人衝過去。火線要穿過中央的水牢（混合爆破），水線走西側、不能碰到水牢。連線要拉到 30 公尺以上。\n" +
-            "沒有線的人第一輪站兩隻首領中間，之後站水牢東邊。六輪火線要全部打中，否則水牢沒破，全滅。\n\n" +
+            "沒有線的人站兩隻首領起始位置的中間，也就是水牢前面。六輪火線要全部打中，否則水牢沒破，全滅。\n\n" +
             "被關的人不能移動：示範替身會站著不動，自己操作時不會鎖住角色。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {

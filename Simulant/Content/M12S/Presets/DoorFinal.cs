@@ -21,10 +21,10 @@ namespace Simulant.Content.M12S.Presets
         internal override DoorSection Section => DoorSection.Final;
         public override string Name => "門神 5 細胞附身・末期";
         public override string Description => "場地沿用上一個機制的形狀：十字或 X，單獨練習時隨機。\n\n" +
-            "・五輪腳下圈：十字場從北側左上往南排三圈，再往東排兩圈；X 場從場中偏西往北，繞到西北那塊再回來（照擊殺紀錄；MMW 是左上斜向三圈，再到中央北緣兩圈）。\n" +
+            "・五輪腳下圈：十字場從北側左上往南排三圈，再往東排兩圈；X 場從左上沿目標圈斜向放三圈，再沿中央地板的北緣放兩圈，空出南側。\n" +
             "・坦補或輸出其中一整組是致死細胞（紫），要去被蛇頭咬的那半場，被咬到才能活；另一組是引爆細胞（黃），去安全的半場。兩組都由北到南散開。\n" +
             "・場地恢復後全員在場中集合，坦補與輸出隨機兩兩連線；坦補往西、輸出往東拉斷。\n" +
-            "・五塊肉爆炸前進對角的安全區：坦克與 D1、D2 去北邊，補師與 D3、D4 去南邊。\n\n" + SourceNote;
+            "・五塊肉爆炸前進對角的安全區：坦克與 D1、D2 去北邊；安全區在東北與西南時 D3 也去北邊，在西北與東南時是 H1，其他人去南邊。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
