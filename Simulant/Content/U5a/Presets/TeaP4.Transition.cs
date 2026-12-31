@@ -88,12 +88,11 @@ namespace Simulant.Content.U5a.Presets
                     _primeAppeared = true;
                     var prime = Actor(ScenePrimeKey);
                     InOneFrame(() => Play(prime, TeaTransitionData.PrimeAppearTimeline));
-                    // 動作的透明要隔幾個影格才生效，同時解除的話會先閃過整個模型（2026-12-31 遊戲內錄影，2 格）。
-                    Scheduler.ScheduleAfter(PrimeUnveilDelay, () => TryScene("解除至尊亞歷山大的隱藏", () =>
-                    {
-                        lock (_sceneGate)
-                            Unveil(prime);
-                    }), "轉場：解除至尊亞歷山大的隱藏");
+                    // 動作的透明要隔幾個影格才生效，同時解除的話會先閃過整個模型；太晚解除，動作裡的白色閃光就不會播。
+                    // 用秒數等的話時機剛好卡在中間，四場有兩場沒有閃光（2026-12-31 遊戲內錄影），所以照影格算。
+                    for (var frame = 1; frame < PrimeUnveilFrames; frame++)
+                        InOneFrame(() => { });
+                    InOneFrame(() => Unveil(prime));
                 }
             }), "轉場：至尊亞歷山大在場中出現");
             timeline.At(TeaTransitionData.SceneEnterAt, EnterNativeScene, "轉場：進入演出，介面隱藏");
@@ -126,7 +125,7 @@ namespace Simulant.Content.U5a.Presets
             }
         });
 
-        private const double PrimeUnveilDelay = 0.1;
+        private const int PrimeUnveilFrames = 2;
 
         // 至尊亞歷山大 6.09 秒起本來就看得見，之後不再核對她。
         private bool _primeAppeared, _standByWarned;
