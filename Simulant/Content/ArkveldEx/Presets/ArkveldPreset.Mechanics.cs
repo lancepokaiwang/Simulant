@@ -128,6 +128,15 @@ namespace Simulant.Content.ArkveldEx.Presets
                 var missed = AliveSlots.Where(slot => casters.All(item => Vector2.Distance(Scene.Party[slot].JudgementPosition, Scene.Party[item.Target].JudgementPosition) > SiegeData.StackRadius)).ToArray();
                 // 被點名的人讀條中倒下時，那一組已經沒有分攤可以進，不算失誤。
                 if (missed.Length > 0 && casters.All(item => IsAlive(item.Target)))
+                {
+                    // 整組都沒進分攤，是被點名的人自己沒到位，不是其他人的錯。
+                    var strayed = casters.Select(item => item.Target).Where(target => AliveSlots.Count(slot => slot != target && SiegeData.NearGroup(slot) == SiegeData.NearGroup(target)) > 1
+                        && AliveSlots.Where(slot => slot != target && SiegeData.NearGroup(slot) == SiegeData.NearGroup(target)).All(missed.Contains)).ToArray();
+                    foreach (var target in strayed)
+                        Report(MechanicError.Rule(name, new[] { target }, "被點名的人沒有到自己那一組的位置").WithAttribution(new[] { target }));
+                    missed = missed.Where(slot => !strayed.Any(target => SiegeData.NearGroup(slot) == SiegeData.NearGroup(target))).ToArray();
+                }
+                if (missed.Length > 0 && casters.All(item => IsAlive(item.Target)))
                     Report(MechanicError.Rule(name, missed, "沒有進分攤").WithAttribution(missed));
             }, name + "判定");
         }
@@ -309,19 +318,24 @@ namespace Simulant.Content.ArkveldEx.Presets
             foreach (var puddle in TowerData.PuddleCasts)
                 DropPuddles(timeline, 43923, cast + puddle, TowerData.PuddleSeconds, TowerData.PuddleRadius);
             AddRoute(timeline, cast, slot => TowerData.Route(pattern, slot), TowerData.Judge + 0.1, "護龍共振", keepLast: true);
-            // 踩小塔的人倒下時由補師補〔攻略：看到空的小塔才補〕。
-            timeline.At(cast + TowerData.PuddleCasts[2] + 0.1, () =>
-            {
-                var busy = new HashSet<int>();
-                foreach (var tower in towers.Where(tower => !tower.Big && !IsAlive(tower.Slot)))
+            // 踩小塔的人倒下時由補師補〔攻略：看到空的小塔才補〕。第二圈在第三圈放下後 0.5 秒才爆，所以之後還要再看幾次；最後一次還來得及走到。
+            var covers = new Dictionary<int, int>();
+            foreach (var look in new[] { 0.1, 0.6, 1.1, 1.6 })
+                timeline.At(cast + TowerData.PuddleCasts[2] + look, () =>
                 {
-                    var healer = TowerData.Substitute(tower.Position, slot => IsAlive(slot) && !busy.Contains(slot));
-                    if (healer < 0)
-                        continue;
-                    busy.Add(healer);
-                    Move(healer, Spot(tower.Position, 0.25f), (Now, cast + TowerData.Judge - 0.3), cast + TowerData.Judge + 0.1, urgent: true);
-                }
-            }, "補師補空的小塔");
+                    if (Finished)
+                        return;
+                    if (look == 0.1)
+                        covers.Clear();
+                    foreach (var tower in towers.Where(tower => !tower.Big && !IsAlive(tower.Slot) && !(covers.TryGetValue(tower.Slot, out var cover) && IsAlive(cover))))
+                    {
+                        var healer = TowerData.Substitute(tower.Position, slot => IsAlive(slot) && !covers.ContainsValue(slot));
+                        if (healer < 0)
+                            continue;
+                        covers[tower.Slot] = healer;
+                        Walk(healer, ++_walk[healer], tower.Position, Now, cast + TowerData.Judge - 0.3, cast + TowerData.Judge + 0.1, cast, null, true);
+                    }
+                }, "補師補空的小塔");
             timeline.At(cast + TowerData.Judge, () =>
             {
                 if (Finished)

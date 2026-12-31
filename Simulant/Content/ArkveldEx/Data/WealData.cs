@@ -34,8 +34,8 @@ namespace Simulant.Content.ArkveldEx.Data
             return heading + Math.Max(-Turn, Math.Min(Turn, turn));
         }
 
-        // 面向首領（朝北）時的左右：左是西、右是東〔攻略〕。
-        private static readonly Vector2 Right = new Vector2(110.5f, 84.5f), Left = new Vector2(90.4f, 84), Far = new Vector2(117.6f, 93.6f), Around = new Vector2(98, 100);
+        // 面向首領（朝北）時的左右：左是西、右是東〔攻略站位圖量出，誤差約 1 公尺〕；Around 是繞開光束時經過的點〔自訂〕。
+        private static readonly Vector2 Right = new Vector2(109.1f, 84.2f), Left = new Vector2(90.4f, 84), Far = new Vector2(115.8f, 90.5f), Around = new Vector2(98, 100);
         // 最後八散〔攻略站位圖量出，誤差約 1 公尺〕：MT 靠首領、ST 在其後、D1 D2 分左右、H1 H2 再後，D3 D4 往左側空間。照槽位順序。
         private static readonly Vector2[] Spreads =
         {

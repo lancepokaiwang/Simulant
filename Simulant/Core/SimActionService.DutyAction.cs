@@ -85,7 +85,7 @@ namespace Simulant.Core
             if (_dutyAction == MegaPotion)
             {
                 var packets = new ActionEffectPackets(player, request);
-                // 補血量是自己血量上限的 100%〔FF Logs：9 場 237 次〕。
+                // 補血量是自己血量上限的 100%〔FF Logs：9 場用了 237 次，有補血紀錄的 230 次都是〕。
                 packets.Add(0).AddHeal(player, player.MaxHp);
                 _entities.ResolveActionEffects(packets, JobActionsBase.For(player.Job));
             }

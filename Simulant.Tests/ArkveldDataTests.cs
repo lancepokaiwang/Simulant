@@ -281,6 +281,25 @@ namespace Simulant.Tests
         public void MegaPotionIsNotAJobHeal()
             => Assert.DoesNotContain(ArkveldCombatData.PlayerHeal.Values, heals => heals.ContainsKey(44247));
 
+        /// <summary>開頭要先站著等的路線也要有一步，否則隊友在第一次出發前沒有指令，會自己走回首領身邊而被打到。</summary>
+        [Fact]
+        public void PlannedRoutesGiveAnOrderFromTheStart()
+        {
+            var routes = new List<(string Name, double Start, Step[] Steps)>();
+            for (var order = 0; order < SideWaveData.Orders.Length; order++)
+                foreach (var slot in Slots)
+                    routes.Add(($"場邊波狀 {order} 第 {slot} 位", -2, SideWaveData.Route(slot, SideWaveData.Orders[order])));
+            foreach (var pattern in new[] { 0, 1 })
+                foreach (var supportFirst in Both)
+                    foreach (var slot in Slots)
+                        routes.Add(($"中央波狀 {pattern} {supportFirst} 第 {slot} 位", -2, CenterWaveData.Route(pattern, slot, supportFirst)));
+            foreach (var diagonal in Both)
+                foreach (var left in Both)
+                    routes.Add(($"往返 {diagonal} {left}", 0.5, CrossData.Route(ArkveldArena.Center + new Vector2(0, 8), diagonal, left)));
+            foreach (var (name, start, steps) in routes)
+                Assert.True(steps[0].Leave <= start + 0.001, $"{name}：第一步在 {steps[0].Leave:0.0} 秒，之前沒有指令");
+        }
+
         [Fact]
         public void WealRoutesAreSafeForEveryTarget()
         {

@@ -41,12 +41,8 @@ namespace Simulant.Content.ArkveldEx.Data
         internal const double PuddleSeconds = 2.99, Judge = 10.99, MissedAt = 12.10;
         internal const float PuddleRadius = 6;
 
-        // 補師預設不踩，西邊 H1、東邊 H2 待命〔攻略〕；位置要離開第三圈。
-        private static readonly Vector2[][] Standby =
-        {
-            new[] { new Vector2(86, 97.5f), new Vector2(114, 102.5f) },
-            new[] { new Vector2(86.5f, 103), new Vector2(112, 108.5f) }
-        };
+        // 補師預設不踩，西邊 H1、東邊 H2 待命；兩種塔的位置都相同〔攻略站位圖量出，誤差約 1 公尺〕。
+        private static readonly Vector2[] Standby = { new Vector2(83.2f, 95.5f), new Vector2(118, 104.3f) };
 
         // 第三圈：近戰回中央，遠程往外〔攻略〕。
         private static readonly Vector2[][] Outside =
@@ -56,7 +52,7 @@ namespace Simulant.Content.ArkveldEx.Data
         };
 
         internal static Vector2 Final(int pattern, int slot)
-            => slot == 2 || slot == 3 ? Standby[pattern][slot - 2] : Sets[pattern].First(tower => tower.Slot == slot).Position;
+            => slot == 2 || slot == 3 ? Standby[slot - 2] : Sets[pattern].First(tower => tower.Slot == slot).Position;
 
         /// <summary>
         /// 小塔沒有人時由哪位補師補：西邊 H1、東邊 H2〔攻略〕；那一位也倒下時換另一位〔推論〕。沒有人可以補時傳回 -1。
@@ -82,8 +78,9 @@ namespace Simulant.Content.ArkveldEx.Data
             new Step(0.5, PuddleCasts[0] - 0.4, Bait(pattern, slot, 0)),
             new Step(PuddleCasts[0] + 0.08, PuddleCasts[1] - 0.3, Bait(pattern, slot, 1)),
             new Step(PuddleCasts[1] + 0.08, PuddleCasts[2] - 0.2, Bait(pattern, slot, 2)),
+            // 補師只是去待命，不必趕在判定前到。
             // 遠程要等自己塔上的第二圈爆完才能進去。
-            new Step(slot >= 6 ? PuddleCasts[1] + PuddleSeconds + 0.1 : PuddleCasts[2] + 0.08, Judge - 0.6, Final(pattern, slot))
+            new Step(slot >= 6 ? PuddleCasts[1] + PuddleSeconds + 0.1 : PuddleCasts[2] + 0.08, slot == 2 || slot == 3 ? Judge + 0.5 : Judge - 0.6, Final(pattern, slot))
         };
     }
 

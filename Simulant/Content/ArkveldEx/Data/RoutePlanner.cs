@@ -151,6 +151,9 @@ namespace Simulant.Content.ArkveldEx.Data
             }
             // 把一小步一小步併成幾段直線。
             var steps = new List<Step>();
+            // 一開始就要站著等時也要有一步，否則隊友在第一次出發前沒有指令，會自己走回首領身邊。
+            if (Vector2.Distance(route[0], route[1]) < 0.05f)
+                steps.Add(new Step(start, start, from));
             for (var tick = 0; tick < ticks - 1;)
             {
                 if (Vector2.Distance(route[tick], route[tick + 1]) < 0.05f)
