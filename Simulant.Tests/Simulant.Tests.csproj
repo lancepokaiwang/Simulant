@@ -29,6 +29,20 @@
 	<ItemGroup>
 		<Compile Include="..\Simulant\Content\HeavyweightShared\SafeSpotFinder.cs" Link="Linked\SafeSpotFinder.cs" />
 		<Compile Include="..\Simulant\Content\HeavyweightShared\BossLocks.cs" Link="Linked\BossLocks.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ArkveldArena.cs" Link="Linked\ArkveldArena.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\RoutePlanner.cs" Link="Linked\RoutePlanner.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\BlowData.cs" Link="Linked\BlowData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\SiegeData.cs" Link="Linked\SiegeData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\RushData.cs" Link="Linked\RushData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\SpinData.cs" Link="Linked\SpinData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\TowerData.cs" Link="Linked\TowerData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\WaveData.cs" Link="Linked\WaveData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ChaseData.cs" Link="Linked\ChaseData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\WealData.cs" Link="Linked\WealData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\CrossData.cs" Link="Linked\CrossData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ArkveldSchedule.cs" Link="Linked\ArkveldSchedule.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ArkveldCombat.cs" Link="Linked\ArkveldCombat.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ArkveldCombatData.cs" Link="Linked\ArkveldCombatData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\M9SArena.cs" Link="Linked\M9SArena.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\M9SSchedule.cs" Link="Linked\M9SSchedule.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\BatPatternData.cs" Link="Linked\BatPatternData.cs" />
@@ -155,9 +169,6 @@
 		<Compile Include="..\Simulant\Simulation\Runtime\LocalPlayerCastTracker.cs" Link="Linked\LocalPlayerCastTracker.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\TransitionData.cs" Link="Linked\TransitionData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\FullRunStart.cs" Link="Linked\FullRunStart.cs" />
-		<Compile Include="..\Simulant\Simulation\Runtime\CameraController.cs" Link="Linked\CameraController.cs" />
-		<Compile Include="..\Simulant\Simulation\Runtime\CameraSequence.cs" Link="Linked\CameraSequence.cs" />
-		<Compile Include="..\Simulant\Simulation\Runtime\CameraPump.cs" Link="Linked\CameraPump.cs" />
 		<Compile Include="..\Simulant\UI\PhaseListFilter.cs" Link="Linked\PhaseListFilter.cs" />
 		<Compile Include="..\Simulant\UI\DutyArtwork.cs" Link="Linked\DutyArtwork.cs" />
 		<Compile Include="..\Simulant\Content\NecronEx\Data\ArenaData.cs" Link="Linked\NecronArenaData.cs" />
@@ -227,6 +238,7 @@
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaIncomingDuty.cs" Link="Linked\TeaIncomingDuty.cs" />
 		<!-- 絕 亞歷山大殲滅戰 P4 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP4Data.cs" Link="Linked\TeaP4Data.cs" />
+		<Compile Include="..\Simulant\Content\U5a\Data\TeaTransitionData.cs" Link="Linked\TeaTransitionData.cs" />
 		<!-- 絕 亞歷山大殲滅戰 P3 -->
 		<Compile Include="..\Simulant\Content\U5a\Data\TeaP3Data.cs" Link="Linked\TeaP3Data.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\PlayerActions\Jobs\DarkKnightRules.cs" Link="Linked\DarkKnightRules.cs" />

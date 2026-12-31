@@ -111,6 +111,15 @@ namespace Simulant.Game
                     Functions[address] = type.Name + "." + property.Name;
                 }
             FakeMemory.Write(Agents + 0x20 + 8 * IntPtr.Size, FakeMemory.Allocate(0x100));
+            // 開場的場地效果會先查槽位有沒有設定，給一份全部有編號的清單。
+            var director = FakeMemory.Allocate(0x2000);
+            var effects = FakeMemory.Allocate(0x700);
+            for (var slot = 0; slot < 128; slot++)
+                FakeMemory.Write(effects + slot * 0x0C, slot + 1);
+            FakeMemory.Write(effects + 0x602, (ushort)128);
+            FakeMemory.Write(director + 0xC90, effects);
+            FakeMemory.Write(director + 0xCE8, effects);
+            FakeMemory.Write(Simulant.Game.FFCS.Client.Game.Event.EventFramework.Instance.Ptr + 0x158, director);
             // 遊戲時間是現實時間的 144／7 倍，外掛會檢查這個關係。
             Framework.Instance.EorzeaTime.Set(DateTimeOffset.UtcNow.ToUnixTimeSeconds() * 144 / 7);
         }
@@ -118,7 +127,7 @@ namespace Simulant.Game
         private static IntPtr Slot(int slot) => GameObjectManager.InstancePtr + 0x20 + slot * 8;
         private static IntPtr CharacterSlot(int index) => CharacterManager.InstancePtr + 0x50 + index * 8;
 
-        /// <summary>登天鬥首領的目標圈半徑〔BossMod〕；追擊距離與近戰距離都看它。</summary>
+        /// <summary>首領的目標圈半徑〔BossMod〕；追擊距離與近戰距離都看它。</summary>
         private static float Radius(uint baseId)
         {
             switch (baseId)
@@ -126,6 +135,7 @@ namespace Simulant.Game
                 case 19167: case 19287: case 19288: return 4;
                 case 19180: case 19202: return 5;
                 case 19195: return 13.8f;
+                case 18661: return 7.8f;
                 default: return 0.5f;
             }
         }
@@ -569,6 +579,10 @@ namespace Simulant.Game
                     break;
                 case "VfxObject.CreateActorFuncPtr":
                     result = FakeMemory.Allocate(0x1000);
+                    break;
+                case "ContentDirector.PlayMapEffectTimelineFuncPtr":
+                    result = true;
+                    Trace?.Invoke($"場地效果 {args[1]}, {args[2]}");
                     break;
                 case "EventFramework.HandleMapEffectPacketFuncPtr":
                     Trace?.Invoke("地圖效果 " + string.Join(", ", args.Select(item => item is RemoteInput input ? BitConverter.ToString(input.Bytes) : Convert.ToString(item))));

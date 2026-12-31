@@ -45,6 +45,12 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>技能「傷害降低」，30 秒〔FF Logs〕。</summary>
         protected const ushort DamageDownStatus = 2911;
         protected const float DamageDownSeconds = 30;
+        /// <summary>被打到時附加的狀態。登天鬥是傷害降低；其他副本依戰報覆寫。</summary>
+        protected virtual (ushort Status, float Seconds) HitMark => (DamageDownStatus, DamageDownSeconds);
+        /// <summary>帶著 <see cref="HitMark"/> 再被打到時只疊層、不直接陣亡（由扣血決定生死）。規則 2 的例外，要有證據才能開。</summary>
+        protected virtual bool HitMarkStacks => false;
+        /// <summary>疊層的上限。</summary>
+        protected virtual int HitMarkLimit => 16;
         /// <summary>技能「切傷」，15 秒〔FF Logs〕。</summary>
         private const ushort BleedStatus = 2942;
         private const float BleedSeconds = 15;
@@ -242,6 +248,9 @@ namespace Simulant.Content.HeavyweightShared
             Root.SetWeather(weather, transition);
         }
 
+        // 地板沒有技能編號。
+        private const uint FloorAction = 0;
+
         private void CheckArena()
         {
             if (_finished)
@@ -262,6 +271,9 @@ namespace Simulant.Content.HeavyweightShared
                     _nextFloorHit[slot] = Scheduler.ElapsedSeconds + DamageFloorInterval;
                     Punish(MechanicError.Rule("傷害地板", new[] { slot }, "站在有傷害的地板上").WithAttribution(new[] { slot }),
                         new[] { slot }, HitPenalty.DamageDown);
+                    // 疊層的關卡照實際傷害決定生死，地板也要扣血；沒有紀錄，用其他要躲的範圍的水準〔推論〕。
+                    if (HitMarkStacks)
+                        Hurt(slot, FloorAction, 1, periodic: false);
                 }
             }
             CatchFallenSpectator();
@@ -492,6 +504,8 @@ namespace Simulant.Content.HeavyweightShared
             boss.StopMoving();
             Vector2 from = boss.Pos;
             var facing = Vector2.Distance(from, landing) < 1 ? boss.Heading : HeadingOf(from, landing);
+            if (!LandingFacesTravel && castHeading is double fixedHeading)
+                facing = (float)fixedHeading;
             if (castHeading is double next)
                 Root._castHeadings[boss] = next;
             else
@@ -499,6 +513,9 @@ namespace Simulant.Content.HeavyweightShared
             boss.ExecuteAt(Plain(action), new Vector3(landing, 0), (float)facing, hits: Array.Empty<SimActor>());
             Scheduler.ScheduleAfter(0.4, () => Glide(boss, landing, 0.45, facing, token, follow), "首領起跳後移動");
         }
+
+        /// <summary>跳躍落地面向移動的方向，讀條才轉〔FF Logs：登天鬥四層〕。沒有核對過的副本傳回 false，落地就朝指定的方向。</summary>
+        protected virtual bool LandingFacesTravel => true;
 
         private readonly Dictionary<SimActor, double> _castHeadings = new Dictionary<SimActor, double>();
 
@@ -740,7 +757,7 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>
         /// 以某位隊員為中心的分攤。人數不足時範圍內的人陣亡；人數夠但有人沒進來時只提示。
         /// </summary>
-        protected AreaCheck Stack(string name, ActionDef action, int target, int minimum, SimActor caster, bool reportAbsent)
+        protected AreaCheck Stack(string name, ActionDef action, int target, int minimum, SimActor caster, bool reportAbsent, Func<int, bool> member = null)
             => new AreaCheck(name, action, target)
             {
                 MinPlayers = minimum,
@@ -754,7 +771,8 @@ namespace Simulant.Content.HeavyweightShared
                 },
                 Failed = result =>
                 {
-                    var absent = AliveSlots.Except(Slots(result)).ToArray();
+                    // 同時有好幾個分攤時，只有該進這一個的人算沒到。
+                    var absent = AliveSlots.Except(Slots(result)).Where(slot => member?.Invoke(slot) != false).ToArray();
                     Punish(MechanicError.Fixed(name, Array.Empty<int>(), Slots(result), $"分攤人數不足，至少要 {minimum} 人").WithAttribution(absent),
                         Slots(result), HitPenalty.Death, result);
                 }
@@ -828,13 +846,20 @@ namespace Simulant.Content.HeavyweightShared
             }
 
             var downed = victims.Where(IsAlive).ToArray();
-            var status = penalty == HitPenalty.Bleed ? BleedStatus : DamageDownStatus;
+            if (penalty == HitPenalty.DamageDown && HitMarkStacks)
+            {
+                foreach (var slot in downed)
+                    // 到上限時只刷新時間。
+                    Scene.Party[slot].AdjustStatusStacks(HitMark.Status, Scene.Party[slot].StatusStacks(new StatusDef(HitMark.Status)) < HitMarkLimit ? 1 : 0, HitMark.Seconds, Boss);
+                return;
+            }
+            var status = penalty == HitPenalty.Bleed ? BleedStatus : HitMark.Status;
             var already = penalty == HitPenalty.RepeatableDamageDown ? Array.Empty<int>()
                 : downed.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(status))
                     // 同一刻被兩把電鋸打到只算一次，不是「切傷還在又碰到」。
                     && !(penalty == HitPenalty.Bleed && Now - _bleedAt[slot] < 0.05)).ToArray();
             foreach (var slot in downed.Except(already))
-                Scene.Party[slot].SetStatus(status, penalty == HitPenalty.Bleed ? BleedSeconds : DamageDownSeconds, 0, Boss);
+                Scene.Party[slot].SetStatus(status, penalty == HitPenalty.Bleed ? BleedSeconds : HitMark.Seconds, 0, Boss);
             if (penalty == HitPenalty.Bleed)
                 foreach (var slot in downed.Except(already))
                     _bleedAt[slot] = Now;

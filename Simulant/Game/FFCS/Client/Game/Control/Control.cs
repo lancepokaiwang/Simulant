@@ -15,12 +15,6 @@ namespace Simulant.Game.FFCS.Client.Game.Control
 
         internal static Control Instance() => InstancePtr.As<Control>();
 
-        // 繁中服分支（2026-12-15，P4→P5 鏡頭演出）：CameraManager 在 Control 開頭（+0x0），
-        // 第一個欄位是一般遊戲鏡頭的指標，+0x48 是目前使用中的鏡頭編號（0＝一般鏡頭）。
-        // 偏移取自繁中服衛月附的 FFXIVClientStructs（第 6966 版 e95eb0de7），國際服 15.0.4.3 版相同。
-        internal GameCamera Camera => Ptr.ReadPtr(0x0).As<GameCamera>();
-        internal MemoryField<int> ActiveCameraIndex => Ptr.Field<int>(0x48);
-
         // 繁中服分支（2026-12-30，登天鬥第四層轉場）：動作檔裡的鏡頭軌（TMB 的 C168）要有這個物件才會接管鏡頭，
         // 平常是空的，副本流程（Director）需要時才建立、結束時釋放〔遊戲程式：國際服與繁中服 7.3 相同〕。FFCS 沒有收錄。
         internal IntPtr TimelineCamera => Ptr.ReadPtr(0x7690);

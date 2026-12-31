@@ -41,6 +41,8 @@ namespace Simulant.Simulation
         public abstract PhaseData Phase { get; }
         /// <summary>启动和停止模拟时应用的场地效果，默认取对应阶段；空槽位跳过。</summary>
         public virtual IReadOnlyList<ushort?> InitialMapEffects => Phase.MapEffectFlags;
+        /// <summary>繁中服分支：副本專用技能在 ContentExAction 表的列號，0 是沒有。</summary>
+        public virtual byte DutyAction => 0;
         /// <summary>开场模拟公开场地标点，按设置生成 ACT 日志。停止时本地清除，无标点时保持 null。</summary>
         public virtual WaymarkLayout Waymarks => null;
         public abstract string Description { get; }
@@ -474,6 +476,24 @@ namespace Simulant.Simulation
 
         protected virtual void OnStop()
         {
+        }
+
+        /// <summary>
+        /// 歸還演出借用的介面與鏡頭（繁中服分支新增）。模擬出錯時由會話立刻呼叫，之後停止時 OnStop 還會再跑一次，所以要能重複呼叫。
+        /// 演出會隱藏介面或移動鏡頭的預設要覆寫。
+        /// </summary>
+        internal virtual void ReturnScreen()
+        {
+        }
+
+        /// <summary>
+        /// 暫停（true）與恢復（false）時由會話呼叫（繁中服分支新增）：暫停時歸還借用的介面與鏡頭，恢復之前不能再借。
+        /// 呼叫的執行緒不是排程執行緒，暫停那一刻可能還有節點在執行，覆寫時要自己防止同時進出演出。
+        /// </summary>
+        internal virtual void HoldScreen(bool held)
+        {
+            if (held)
+                ReturnScreen();
         }
 
         /// <summary>共用基底自己的收尾，在預設的 OnStop 之後執行（繁中服分支新增）。</summary>

@@ -237,6 +237,23 @@ namespace Simulant.Content.U7a.Presets
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;
         }
 
+        /// <summary>
+        /// P4 結束時兩位首領原地隱去（繁中服分支，2026-12-30，〔記錄檔〕；P4 完整與轉場演出測試共用）。
+        /// 先記住實體再排程：換階段時 Scene 的引用會馬上清掉。
+        /// </summary>
+        protected void HideP4Bosses()
+        {
+            var usurper = Scene.Shiva;
+            var oracle = Scene.Oracle;
+            Scheduler.ScheduleAfter(TransitionData.P4BossesHideAt, () =>
+            {
+                if (oracle != null && oracle.IsActive)
+                    Play(oracle, TransitionData.OracleHideTimeline);
+                if (usurper != null && usurper.IsActive)
+                    Play(usurper, TransitionData.UsurperHideTimeline);
+            }, "P4→P5：兩位首領隱去");
+        }
+
         /// <summary>首領的跟隨方式（繁中服分支，重播跳轉：從段落接續時依時間表還原起點當時的方式）。</summary>
         protected enum BossFollow
         {

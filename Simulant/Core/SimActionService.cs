@@ -42,7 +42,7 @@ namespace Simulant.Core
 
         private bool Enabled => _host.FirewallEnabled && _host.PluginReady && !_host.Disposed && !_host.IsSwitchingTerritory;
 
-        internal void BeginSimulation(SimEntityManager encounterEntities, byte? level = null)
+        internal void BeginSimulation(SimEntityManager encounterEntities, byte? level = null, byte dutyAction = 0)
         {
             lock (_gate)
             {
@@ -56,6 +56,7 @@ namespace Simulant.Core
                     EnsureScheduler();
                     PrepareSimPlayer(level.Value);
                 }
+                ShowDutyAction(dutyAction);
             }
         }
 
@@ -64,7 +65,16 @@ namespace Simulant.Core
             lock (_gate)
             {
                 if (ReferenceEquals(_encounterEntities, encounterEntities))
-                    ResetCore(endingSimulation: true);
+                {
+                    try
+                    {
+                        ResetCore(endingSimulation: true);
+                    }
+                    finally
+                    {
+                        HideDutyAction(); // 排程停了才收，免得「啟用」又跑一次。
+                    }
+                }
             }
         }
 
@@ -379,6 +389,8 @@ namespace Simulant.Core
             var encounter = EncounterEntities;
             if (encounter?.TryUseLimitBreak(player, request) == true)
                 return;
+            if (TryUseDutyAction(player, request))
+                return;
 
             ResolveCapturedAction(player, request, job, jobActions);
         }
@@ -487,7 +499,17 @@ namespace Simulant.Core
         internal void Reset()
         {
             lock (_gate)
-                ResetCore(endingSimulation: false);
+            {
+                // 這裡會放掉這一場的記錄，之後 EndSimulation 就不會再進來收按鈕。
+                try
+                {
+                    ResetCore(endingSimulation: false);
+                }
+                finally
+                {
+                    HideDutyAction();
+                }
+            }
         }
 
         private void ResetCore(bool endingSimulation, bool keepEncounter = false)

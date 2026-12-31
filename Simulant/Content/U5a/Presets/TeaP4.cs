@@ -31,10 +31,10 @@ namespace Simulant.Content.U5a.Presets
     /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔的第 6 次開怪；時間、站位、點名的規則與來源在 Data/TeaP4Data.cs。
     /// 時間軸的零點是 P4 音樂（記錄檔 581.68，TeaSchedule.P4）。
     /// 首領的實體名稱用 "PerfectAlexander"（全程串接共用），四個未來的分身用 "PaFuture1"～"PaFuture4"（只有 P4 用）。
-    /// 尚未在遊戲內實測。
+    /// P3→P4 的合體演出 2026-12-31 在國際服客戶端錄影比對過；各機制尚未逐項在遊戲內實測。
     /// </summary>
     [PhaseSelectionOrder(4.0)]
-    internal sealed class TeaP4 : TeaPreset
+    internal sealed partial class TeaP4 : TeaPreset
     {
         /// <summary>本預設同時用到的輔助施法者：0～7 對各隊員的演出（神聖大審判的預兆與爆炸用 0～8），8～15 是未來觀測裡「未來的自己」。</summary>
         internal new const int HelperCount = 16;
@@ -98,10 +98,10 @@ namespace Simulant.Content.U5a.Presets
         public override PhaseData Phase => Scene.P4;
         public override string Name => "P4 完整（完美亞歷山大）";
         // 繁中服分支（2026-12-20，最終審查修正）：說明補上出招前的血量、練習者造成的缺口與分攤人數，日期跟著改。
-        public override DateTime LastUpdated => new DateTime(2026, 12, 20);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 31);
 
-        public override string Description => "繁中版新增，尚未在遊戲內實測。依使用者的 ACT 記錄檔（打到時間切的一場）重現 P4，時間、站位都照那一場。\n\n" +
-            "流程：P3→P4 轉場（約 51 秒，三位首領的臺詞）→ 完美亞歷山大可選中 → 終審判決（兩道命令＋強制移動）→ 制導兩次（分散、分攤順序隨機）→ " +
+        public override string Description => "繁中版新增，轉場演出在國際服客戶端錄影比對過，機制尚未逐項在遊戲內實測。依使用者的 ACT 記錄檔（打到時間切的一場）重現 P4，時間、站位都照那一場。\n\n" +
+            "流程：P3→P4 轉場（約 51 秒，遊戲原生的合體演出）→ 完美亞歷山大可選中 → 終審判決（兩道命令＋強制移動）→ 制導兩次（分散、分攤順序隨機）→ " +
             "未來觀測α → 加重誅罰 → 未來觀測β → 加重誅罰 → 神聖大審判 → 加重誅罰 → 神聖大審判 → 時間牢獄（時間切）。" +
             "不勾「依輸出扣血」時首領血量照記錄檔播放，時間牢獄命中 3 秒後全滅（記錄那一場剩約 1.3%）。" +
             "勾選時改用 FF Logs 7 場通關紀錄（P4 陣亡不超過 1 人）的平均：沒有人失誤時約在時間牢獄讀條中（P4 第 380 秒，可選中後約 328 秒）打倒首領，" +
@@ -129,7 +129,8 @@ namespace Simulant.Content.U5a.Presets
             "誓約神判的距離（強制接近 5 米內、禁止接近 30 米以上）、拜火聖禮的內徑（6 米）、α的安全分身只在北偏東或北偏西、十字的順序、" +
             "β分散時依月環位置旋轉站位、β的分攤版（記錄是分散）、神聖大審判走的格子、時間牢獄格子的順序（照攻略固定，記錄那一場不同）、點名都是隨機。\n" +
             // 繁中服分支（2026-12-19）：首領傷害（實驗性，見 TeaPreset.Incoming.cs），說明跟著改（原本寫首領普攻的傷害沒有計算）。
-            "和實戰不同：轉場沒有過場動畫，影子的路線照記錄那一場（依未來角色套用；β分攤版的影子也照分散版走）；" +
+            "P3→P4 的轉場播的是遊戲原生的合體演出（介面會自動隱藏，約 40 秒後恢復；演出中按暫停或停止會立刻還原介面，不接著演）。\n\n" +
+            "和實戰不同：影子的路線照記錄那一場（依未來角色套用；β分攤版的影子也照分散版走）；" +
             "沒勾選「首領傷害」時首領各招與普攻的傷害沒有計算（普攻只用來判定誅罰後有沒有換坦）。\n\n" +
             "勾選「首領傷害」（實驗性，尚未實測）時，首領每一招照 FF Logs 通關紀錄的比例扣血，假隊友照「假隊友配置」那一場開減傷、上盾、補血。" +
             "處理成功的人才扣（分攤照人數分，失誤站進分攤的人、這一下被判陣亡的人也分走一份），失誤被打到的人照上面的判定處罰、不另外扣；" +
@@ -292,6 +293,7 @@ namespace Simulant.Content.U5a.Presets
             _bindingTarget = -1;
             _busterVulnerable = -1;
             ResetCageState();
+            ResetTransition();
         }
 
         protected override void PrepareActors(Action ready)
@@ -303,6 +305,8 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕四個分身（B74～B77）和首領是同一種實體（BNpcBase 11349、名稱 9042），不可選中、不在敵人列表。
             foreach (var key in CloneKeys)
                 actors.Add(Mechanic(key, Scene.PerfectAlexanderBase, Scene.PerfectAlexanderName, Scene.PerfectAlexanderHp));
+            // 繁中服分支（2026-12-31）：P3→P4 原生演出用的四個角色。
+            actors.AddRange(SceneActors());
             AcquireAll(ready, actors.ToArray());
         }
 
@@ -320,11 +324,13 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕P3 結尾的神聖審判讓全員擊倒 57 秒，P4 的 51.4 秒左右解除。單獨練習時從 0 秒補上；串接時由 P3 給。
             if (FromPreviousPhase)
                 return;
+            // 繁中服分支（2026-12-31）：場地先擺成 P3 剛結束的樣子，齒輪與橫樑照記錄檔在 46.72 秒才出現。
+            PrepareArena();
             ScheduleAtOrNow(0, () =>
             {
                 // 審查修正（2026-12-16）：同 P3，用 SafeStatus（狀態會鎖移動，本機角色鎖不住時只記警告）。
                 foreach (var slot in AliveSlots.ToArray())
-                    SafeStatus(slot, StatusId.擊倒, (float)KnockdownEndsAt, null);
+                    SafeStatus(slot, StatusId.擊倒, (float)KnockdownEndsAt, null, TeaTransitionData.KnockdownParam);
             }, "轉場的擊倒");
         }
 
@@ -463,17 +469,23 @@ namespace Simulant.Content.U5a.Presets
         {
             Setup(timeline, 0, () => Bgm(Scene.P4.BGM), "P4 音樂");
             // 繁中服分支（2026-12-19，使用者回報全程的 P4 場地暗暗的）：全程串接時天氣一直是 P3 的（71），沒有換成 P4 的（108）；
-            // 單獨練習時進場就是 P4 的天氣。記錄檔沒有天氣，換的時間點取 P4 零點〔推論〕；地板、齒輪等場地效果照記錄檔另外播。
+            // 單獨練習時進場就是 P4 的天氣。全程由 P3 在白光中換好（2026-12-31），這裡保留給單獨練習與從後面的段落開始；地板、齒輪等場地效果照記錄檔另外播。
             Setup(timeline, 0, () => Weather(Scene.P4.Weather), "P4 天氣");
             // 〔記錄檔〕場地效果（槽位 3、4，播放 2、保存 1）。
-            Setup(timeline, ArenaEffect3At, () => Scene.PlayMapEffect(3, 2, 1), "場地效果（槽位 3）");
+            // 繁中服分支（2026-12-31）：從後面的段落開始時，進場的場地（Scene.P4）已經是播完的樣子，不再補播；
+            // 補播的話，開頭會看到北側閃光和齒輪重新出現一次（遊戲內錄影）。
+            if (StartSectionTime <= ArenaEffect3At)
+                Setup(timeline, ArenaEffect3At, () => Scene.PlayMapEffect(3, 2, 1), "場地效果（槽位 3）");
             timeline.At(LineAlexanderPrimeAt, () => Say(TeaSchedule.LineAlexanderPrimeP4, Scene.AlexanderPrimeName), "臺詞：至尊亞歷山大");
             timeline.At(LineBruteJusticeAt, () => Say(TeaSchedule.LineBruteJusticeMerge, Scene.BruteJusticeName), "臺詞：殘暴正義號");
             timeline.At(LineCruiseChaserAt, () => Say(TeaSchedule.LineCruiseChaserMerge, Scene.CruiseChaserName), "臺詞：巡航驅逐者");
-            Setup(timeline, ArenaEffect4At, () => Scene.PlayMapEffect(4, 2, 1), "場地效果（槽位 4）");
+            if (StartSectionTime <= ArenaEffect4At)
+                Setup(timeline, ArenaEffect4At, () => Scene.PlayMapEffect(4, 2, 1), "場地效果（槽位 4）");
             timeline.At(LineMergedAt, () => Say(TeaSchedule.LinePerfectAlexanderMerged, Scene.PerfectAlexanderName), "臺詞：完美亞歷山大");
-            // 〔記錄檔〕首領出現時面向北（讀條時的面向 3.13）。
-            Setup(timeline, BossAppearsAt, () => ShowBoss(Boss(), Center, (float)Math.PI, targetable: false), "完美亞歷山大出現");
+            // 繁中服分支（2026-12-31，使用者要求轉場和遊戲內建的一樣）：合體改播遊戲原生的演出，見 TeaP4.Transition.cs。
+            AddNativeScene(timeline);
+            // 〔記錄檔〕演出結束時她在場中、面朝南（0），可以選中之後才轉向一仇（原本寫成一出現就面朝北）。
+            Setup(timeline, BossAppearsAt, SettleBoss, "完美亞歷山大出現");
             timeline.At(KnockdownEndsAt, () =>
             {
                 if (Embedded)
@@ -1484,10 +1496,12 @@ namespace Simulant.Content.U5a.Presets
 
         protected override void OnStop()
         {
-            // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；串接在全程裡時不關（全程的 OnStop 最後關），同 TeaP1。
+            // 繁中服分支（2026-12-31）：演出中停止時先還介面與鏡頭。
+            AbortNativeScene();
             var boss = Boss();
             if (boss != null && boss.IsActive)
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；串接在全程裡時不關（全程的 OnStop 最後關），同 TeaP1。
             StopIncomingOnEnd();
             base.OnStop();
             // 停止模擬時實體由模擬本身回收（回收中途有機制沒清乾淨時提前刪除會丟例外），這裡只讓排好的動作作廢、放掉參照。

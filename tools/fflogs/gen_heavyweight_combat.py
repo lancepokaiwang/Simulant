@@ -9,7 +9,10 @@ CONFIG={
     'M11S':('M11S',{'Boss':'The Tyrant'},{}),
     'Door':('M12S',{'Boss':'Lindwurm'},{}),
     'Lord':('M12S',{'Boss':'Lindwurm'},{}),
+    'Arkveld':('ArkveldEx',{'Boss':'Guardian Arkveld'},{}),   # 極 護鎖刃龍狩獵戰
 }
+# 會讓承受的傷害變多的狀態：算每一招的基準時先除掉。狀態 → 每層多幾成（None：倍率太大，帶著時的樣本不用）
+AMPLIFY={'Arkveld':{1789:.15,4574:.05,2940:None,2941:None}}.get(sys.argv[1],{})
 FLOOR,BOSSES,ADDS=CONFIG[sys.argv[1]]
 root,KEYS=sys.argv[2],sys.argv[3:]
 here=os.path.dirname(os.path.abspath(__file__))
@@ -21,8 +24,9 @@ JOBS={'Royal Authority':19,'Fell Cleave':21,'Drakesbane':22,'Glare III':24,'Fire
       'Ruin III':27,'Umbral Impulse':27,'Jolt III':35,'Verthunder III':35,'Fire in Red':42}
 TANK={19,21,32,37}; HEAL={24,28,33,40}; MELEE={20,22,30,34,39,41}; RANGED={23,31,38}; JOBS.update({'Heated Clean Shot':31,'Blazing Shot':31,'Heat Blast':31})
 # 物理招式〔遊戲資料〕：技能表 AttackType 1～3，其餘（5）是魔法。不要用減傷倍率反推：沒有分辨力的時候會猜錯。
-PHYSICAL={44486,46085,46086,46091,46092,46095,46096,46107,46108,46109,46111,46113,46122,46133,46367,46398,46464,46518,47082,47559,47760,48639,48640}
+PHYSICAL={44486,46085,46086,46091,46092,46095,46096,46107,46108,46109,46111,46113,46122,46133,46367,46398,46464,46518,47082,47559,47760,48639,48640,43342,43889,43890,43895,43896,43900,43903,43909,43910,43935,43956,43957,43959,43960,44792,44805,44806,44812,45077,45078,45079,45080,45083,45084,45086,45087,45091,45092,45094,45095,45099,45101}
 COMBINED={500000,500001}
+ITEMS={44247}   # 副本專用的回復藥：補滿自己的血，不是職業的治療；記進 PlayerHeal 會把補血量改成別人的平均
 class Log:
     def __init__(s,key):
         info=json.load(open(os.path.join(root,key+'_info.json'),encoding='utf-8-sig')); s.ev=json.load(open(os.path.join(root,key+'_events.json'),encoding='utf-8-sig'))
@@ -86,29 +90,35 @@ for l in logs:
     for e in l.ev:
         if e.get('sourceID') not in l.party or e.get('abilityGameID') in COMBINED: continue
         if e['type']=='damage' and not e.get('tick') and isenemy(l,e.get('targetID')) and e['amount']>0: acts[l.job[e['sourceID']]][e['abilityGameID']].append(e['amount'])
-        if e['type']=='heal' and e.get('targetID') in l.party: heals[l.job[e['sourceID']]][e['abilityGameID']].append(e['amount']+e.get('overheal',0))
+        if e['type']=='heal' and e.get('targetID') in l.party and e.get('abilityGameID') not in ITEMS: heals[l.job[e['sourceID']]][e['abilityGameID']].append(e['amount']+e.get('overheal',0))
 avgd=lambda d,lo:{j:{a:round(sum(v)/len(v)) for a,v in sorted(x.items()) if len(v)>=lo} for j,x in sorted(d.items())}
 A=avgd(acts,2); H=avgd(heals,3)
 jobavg={j:round(sum(map(sum,x.values()))/sum(map(len,x.values()))) for j,x in acts.items()}
 # ── 首領傷害 ──
 ratio=collections.defaultdict(lambda:([],[])); kind=collections.defaultdict(lambda:[0,0]); allr=0; kinds=collections.defaultdict(lambda:([0,0],[0,0])); fit=collections.defaultdict(lambda:[0,0])
 for l in logs:
-    on=collections.defaultdict(dict); snap={}   # 狀態 → 最晚到什麼時候；有的減益沒有移除的紀錄
+    on=collections.defaultdict(dict); snap={}; layers=collections.Counter()   # 狀態 → 最晚到什麼時候；有的減益沒有移除的紀錄
     for e in l.ev:
         t=e['type']; x=(e.get('abilityGameID')or 0)-1000000
         if t in('applybuff','applydebuff','refreshbuff','refreshdebuff'): on[e['targetID']][x]=e['t']+(e['duration']/1000+1 if e.get('duration') else 9999)
         elif t in('removebuff','removedebuff'): on[e['targetID']].pop(x,None)
-        elif t=='calculateddamage' and e.get('targetID') in l.party:
+        if t in('applydebuffstack','removedebuffstack') and x in AMPLIFY: layers[(e['targetID'],x)]=e['stack']
+        elif t=='applydebuff' and x in AMPLIFY: layers[(e['targetID'],x)]=1
+        if t=='calculateddamage' and e.get('targetID') in l.party:
             b=set()   # 首領身上的減益；不是首領本體放的招式（部位、球、蛇頭）不吃，見下面的 IGNORE
             for y in list(on):
                 if isenemy(l,y): b|={x for x,z in on[y].items() if z>=e['t']}
-            snap[(e.get('packetID'),e['targetID'])]=({x for x,z in on[e['targetID']].items() if z>=e['t']},b)
+            snap[(e.get('packetID'),e['targetID'])]=({x for x,z in on[e['targetID']].items() if z>=e['t']},b,{y:max(1,layers[(e['targetID'],y)]) for y in AMPLIFY})
         elif t=='damage' and e.get('targetID') in l.party and e.get('sourceID') not in l.party and e['abilityGameID'] not in COMBINED:
             u=e.get('unmitigatedAmount') or 0
             if u<=0: continue
             r=u/l.hp[e['targetID']]
-            if r<3: ratio[e['abilityGameID']][0 if l.job[e['targetID']] in TANK else 1].append(r)
             s=snap.get((e.get('packetID'),e['targetID']))
+            boost=1   # 判定那一刻身上有的才算；同一下附加的不算
+            for y,more in AMPLIFY.items():
+                if s and y in s[0]: boost=99 if more is None else boost*(1+more*s[2][y])
+            r/=boost if boost<99 else .001
+            if r<3: ratio[e['abilityGameID']][0 if l.job[e['targetID']] in TANK else 1].append(r)
             if s is None or not e.get('multiplier') or e.get('tick'): continue
             for w in(0,1):
                 err=[]
@@ -116,7 +126,7 @@ for l in logs:
                     m=1
                     for y in(s[0]|s[1] if w else s[0]):
                         if y in MIT: m*=1-MIT[y][k]
-                    err.append(abs(m-e['multiplier'])); kinds[e['abilityGameID']][w][k]+=err[k]
+                    err.append(min(abs(m-e['multiplier']),abs(m*boost-e['multiplier']))); kinds[e['abilityGameID']][w][k]+=err[k]
                 fit[e['abilityGameID']][w]+=min(err)<.03
             allr+=1
 IGNORE={a for a,(own,both) in fit.items() if own>both}
@@ -212,7 +222,7 @@ def replay():
 replay()
 # ── 輸出 ──
 w=print
-w(f'// 這個檔案由 tools/fflogs/gen_heavyweight_combat.py 從 FF Logs {len(KEYS)} 場公開擊殺紀錄產生，請不要手動修改數值。')
+w(f'// 這個檔案由 tools/fflogs/gen_heavyweight_combat.py 從 FF Logs {len(KEYS)} 場公開紀錄產生，請不要手動修改數值。')
 w('// 首領與小怪被打的過程、隊友的減傷與治療取自其中擊殺較慢的一場；')
 w('// 招式傷害、每個技能的平均傷害與治療量是全部場次合計。資料只有職業與小隊位置，不含玩家名稱。')
 w('using System.Collections.Generic;\nusing Simulant.Content.HeavyweightShared;\n\nnamespace Simulant.Content.'+FLOOR+'.Data\n{')

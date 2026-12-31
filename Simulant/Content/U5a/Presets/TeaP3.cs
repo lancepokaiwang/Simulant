@@ -374,6 +374,9 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕P3 零點前還是 P2 的音樂（2D3），+7.98 才換成時間停止的音樂。全程串接時 P2 的音樂已經在播。
             if (!FromPreviousPhase)
                 Bgm(Scene.P2.BGM);
+            // 繁中服分支（2026-12-31）：上一輪的結尾換成了 P4 的天氣；沒有重新載入區域就再開始時，要換回 P3 的。
+            if (!FromPreviousPhase)
+                Weather(Scene.P3.Weather);
             // 〔記錄檔〕−6.34 場地效果（7 號播放 2／保存 4、2 號 P3 地板播放 2／保存 1）。
             ScheduleAtOrNow(-6.34, () =>
             {
@@ -2637,6 +2640,9 @@ namespace Simulant.Content.U5a.Presets
             {
                 MapEffect(5, 2, 1);
                 MapEffect(2, 8, 4);
+                // 繁中服分支（2026-12-31）：天氣也在這時換成 P4 的。〔實戰影片〕白光散去時（P4 −2.8 秒）天空已經是 P4 的；
+                // 記錄檔沒有天氣，和地板同一刻是〔推論〕（畫面全白）。原本到 P4 零點才換，看得到天空跳一下。
+                Weather(Scene.P4.Weather);
             }, "場地換成 P4 地板");
             ScheduleAtOrNow(start + 18.49, () => Bgm(0x2C9), "P3 結束的音樂");
             ScheduleAtOrNow(_finale.End, End, "P3 結束");
@@ -2923,7 +2929,7 @@ namespace Simulant.Content.U5a.Presets
             }
             var knockdown = Embedded ? 57f : 6f;
             foreach (var slot in AliveSlots.ToArray())
-                SafeStatus(slot, StatusId.擊倒, knockdown, helper);
+                SafeStatus(slot, StatusId.擊倒, knockdown, helper, TeaTransitionData.KnockdownParam);
         }
 
         private void End()

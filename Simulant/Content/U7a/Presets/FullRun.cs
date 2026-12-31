@@ -11,7 +11,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Threading;
 
 namespace Simulant.Content.U7a.Presets
 {
@@ -26,10 +25,10 @@ namespace Simulant.Content.U7a.Presets
     // （下一個階段的首領何時出現、何時可以選中，由該階段的「完整」預設自己安排）。
     // 間隔（各「完整」預設的 EmbedNextPhaseAt），2026-12-12 用一份公開通關紀錄（FF Logs）校正：
     //   P1→P2 首領血量歸零後 0.17 秒切換場地；P2→P3 永久冰晶消失後 11.26 秒融合；P3→P4 融合後 181.05 秒希瓦可以選中；
-    //   P4→P5 兩位首領無法選中後 77.1 秒潘多拉可以選中——這段是過場動畫，動畫沒有製作，但照紀錄留出時間（2026-12-13 使用者要求）。
+    //   P4→P5 兩位首領無法選中後 77.1 秒潘多拉可以選中，中間播遊戲原生的轉場演出（2026-12-30，PlayP4ToP5）。
     //   2026-12-13 用兩份 FF Logs 檢查各階段首領可以選中與無法選中的時刻，見各「完整」預設；串接時下一個階段的首領生成後先隱藏、不可選中（U7aPreset.EmbedPhase）。
     //   P1→P2 實際上要等下一個階段的首領生成（約 1 秒），會比紀錄晚一點。
-    // 實戰轉場時首領的動作、台詞與鏡頭沒有資料，都沒有製作。〔自訂〕換階段時模擬隊員復活。
+    // 〔自訂〕換階段時模擬隊員復活。
     // （2026-12-15 起轉場有演出與臺詞，見 PlayP4ToP5、TransitionData；只看轉場用「工具：轉場演出測試」，FullRun.TransitionTest.cs。）
     // 繁中服分支（2026-12-15，使用者要求轉場測試）：改成 partial、不再 sealed，讓「工具：轉場演出測試」（FullRun.TransitionTest.cs）沿用這裡的轉場。
     [PhaseSelectionOrder(5.95)]
@@ -50,7 +49,7 @@ namespace Simulant.Content.U7a.Presets
             "和實戰不同的地方：\n" +
             "· 不計算首領血量：P1 在「P1 完整」設定的歸零時間結束（早於 150 秒時改用預設的 158 秒），P2 到 P4 照那份紀錄的時間換下一個階段（P3、P4 是打倒首領的時間）。\n" +
             "· 階段轉換是簡化的：上一個階段的首領消失，隔幾秒切換場地與音樂，下一個階段的首領出現。" +
-            "P1→P2、P2→P3、P3→P4 的間隔照一份公開通關紀錄；P4→P5 照紀錄留約 77 秒（實戰是過場動畫，遊戲檔案裡沒有；改在場上演：兩位首領化成光球、潘多拉出現，期間播轉場臺詞，可選鏡頭演出）。轉場時下一個階段的首領先隱藏、不可選中，到該階段開始才出現。\n" +
+            "P1→P2、P2→P3、P3→P4 的間隔照一份公開通關紀錄；P4→P5 照紀錄約 77 秒，播遊戲原生的轉場演出。轉場時下一個階段的首領先隱藏、不可選中，到該階段開始才出現。\n" +
             "· 換階段時，陣亡的模擬隊員會復活（可取消勾選）。你自己陣亡的話不會復活，模擬仍會繼續。\n" +
             "· 勾選「依輸出扣血」時，各階段的首領照那份紀錄扣血，你要打出自己那個位置的份；P1、P4、P5 在首領被打倒時轉場，" +
             "P1 狂暴、P2 永久冰晶時間切、P3 記憶終結時首領高於 20%、P4／P5 狂暴讀完還沒打倒都會全滅。\n\n" +
@@ -86,12 +85,7 @@ namespace Simulant.Content.U7a.Presets
             new IntegerOption(nameof(Countdown), "開場倒數秒數", 0, 30, 0,
                 "開場前的倒數秒數，0 為不倒數。仿生石在遊戲視窗上方顯示本機倒數，保留聊天提示與音效。"),
             new CheckBoxOption(nameof(ReviveBetweenPhases), "換階段時復活陣亡的模擬隊員", true,
-                "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。"),
-            // 繁中服分支（2026-12-15，使用者要求方案 B）：P4→P5 的鏡頭演出會直接寫遊戲記憶體，做成可以關掉的選項。
-            new CheckBoxOption(nameof(TransitionCamera), "P4→P5 鏡頭演出（實驗性）", true,
-                "P4→P5 的對話期間照過場的分鏡運鏡：特寫兩位首領、俯瞰光球繞場、潘多拉由腳到臉的特寫等，" +
-                "結束前轉回原本的距離與視角、面向潘多拉。遊戲鏡頭只能繞著自己的角色轉，所以每個鏡頭都是從自己背後看過去。" +
-                "會直接修改遊戲鏡頭的角度、距離與視角；鏡頭轉錯方向、畫面異常或遊戲不穩時請取消勾選。")
+                "實戰沒有這回事；勾選是為了讓後面的階段仍有完整的八人可以練習。")
             };
             options.AddRange(StrategyOptions());
             return options;
@@ -252,7 +246,6 @@ namespace Simulant.Content.U7a.Presets
 
         [SimOption(IsOptional = true)] public FruStartPhase StartPhase { get; set; }
         [SimOption(IsOptional = true)] public bool ReviveBetweenPhases { get; set; } = true;
-        [SimOption(IsOptional = true)] public bool TransitionCamera { get; set; } = true;
         [SimOption(IsOptional = true)] public int Countdown { get; set; }
 
         // 下一個階段的實體在它的開場動作前這麼多秒開始生成（生成約需 1 秒）。
@@ -456,7 +449,9 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-15，使用者回報）：P2→P3 希瓦留在場中，P3 開頭對蓋婭施法、把她變成暗之巫女（P3 完整）。
             if (index == 1)
                 Scene.KeepShivaForTransition();
-            Scene.ClearPhaseActors(usurper, oracle);
+            // 繁中服分支（2026-12-30）：北側的水晶、琳與蓋婭也留到演出開頭。
+            var (crystal, phantoms) = index == 3 ? Scene.TakeCrystalForTransition() : (null, new SimActor[0]);
+            Scene.ClearPhaseActors(new[] { usurper, oracle, crystal }.Concat(phantoms).ToArray());
             if (ReviveBetweenPhases)
                 ReviveParty();
 
@@ -475,8 +470,8 @@ namespace Simulant.Content.U7a.Presets
             if (!_wingsIntoP3)
                 MoveAll(phase.EmbedInitialPosition, arriveBy, Now + Math.Max(4, wait));
             if (index == 3)
-                PlayP4ToP5(usurper, oracle, p4End, phase);
-            // 繁中服分支（2026-12-15）：P5 的潘多拉在轉場演出中途就出現（TransitionData.PandoraAppearsAt），所以提早生成；零點照舊。
+                PlayP4ToP5(usurper, oracle, crystal, phantoms, p4End, phase);
+            // 繁中服分支（2026-12-15）：P5 的潘多拉在轉場演出就要用到，所以提早生成；零點照舊。
             var spawnAt = index == 3
                 ? Math.Min(p4End + TransitionData.PandoraSpawnAt, originAt - phase.EmbedLeadIn - SpawnLead)
                 : originAt - phase.EmbedLeadIn - SpawnLead;
@@ -487,23 +482,11 @@ namespace Simulant.Content.U7a.Presets
         // 轉場臺詞：灰機 wiki〈絕 光暗未來殲滅戰〉的副本台詞（2026-12-13）。P2→P3 是永久冰晶被擊碎後蓋婭與希瓦·米特隆的對話；
         // P4→P5 是希瓦·米特隆與暗之巫女合而為一、潘多拉·米特隆現身。順序與說話者取自 wiki，秒數是〔推論〕
         // （P4→P5 約 77 秒的過場；FF Logs 記到希瓦在無法選中後約 9 秒還有動作，推論 54、55 號在那之前；P5 開場的 36 號由 P5 完整播放）。
-        // 繁中服分支（2026-12-15）：55 號改由希瓦·米特隆與暗之巫女一起說（「你我將化為一體」）；補上漏掉的 57 號（蓋婭「不會讓你得逞的！」，
-        // 秒數〔推論〕，語音辨識對到蓋婭的語音）。55～61 號表裡沒有語音，另外補（TransitionData.P4ToP5VoiceOf）。
-        // 繁中服分支（2026-12-15，過場分析報告）：P4→P5 的 55 號之後改照影片的時間，從 P4 結束（兩位首領無法選中）算起，
-        // 在 PlayP4ToP5 排（P4ToP5Lines，秒數見 TransitionData 的 Line 開頭常數，〔推論〕）。
+        // 繁中服分支（2026-12-30）：P4→P5 的臺詞改在 PlayP4ToP5：54 號照記錄檔，之後的字幕與語音都在原生動作裡，不另外播。
         private static readonly (int Next, double After, uint Index, uint Speaker)[] TransitionLines =
         {
             // 繁中服分支（2026-12-23）：〔記錄檔〕23、24 號在絕對零度讀條後 78.18、84.20 秒，換階段（EndPhase）是 77.68 秒。
-            (1, 0.5, 23, GaiaName), (1, 6.52, 24, UsurperName),
-            (3, 2.0, 54, UsurperName)
-        };
-
-        private static readonly (double At, uint Index, uint Speaker)[] P4ToP5Lines =
-        {
-            (TransitionData.Line55At, 55, UsurperAndOracleName), (TransitionData.Line56At, 56, GaiaName),
-            (TransitionData.Line57At, 57, GaiaName), (TransitionData.Line58At, 58, Scene.PandoraNameId),
-            (TransitionData.Line59At, 59, GaiaName), (TransitionData.Line60At, 60, RyneName),
-            (TransitionData.Line61At, 61, Scene.PandoraNameId), (TransitionData.Line33At, 33, Scene.PandoraNameId)
+            (1, 0.5, 23, GaiaName), (1, 6.52, 24, UsurperName)
         };
 
         private void PlayTransitionDialogue(int next)
@@ -511,71 +494,80 @@ namespace Simulant.Content.U7a.Presets
             foreach (var line in TransitionLines.Where(line => line.Next == next))
             {
                 var spoken = line;
-                Scheduler.ScheduleAfter(spoken.After, () =>
-                {
-                    Scene.ShowDialogue(Self, spoken.Index, spoken.Speaker);
-                    if (spoken.Next == 3)
-                        PlayTransitionVoice(TransitionData.P4ToP5VoiceOf(spoken.Index));
-                }, $"臺詞（推論）：轉場 {spoken.Index} 號");
+                Scheduler.ScheduleAfter(spoken.After, () => Scene.ShowDialogue(Self, spoken.Index, spoken.Speaker),
+                    $"臺詞：轉場 {spoken.Index} 號");
             }
         }
 
-        /// <summary>
-        /// 補上表裡沒有的語音（繁中服分支，2026-12-15）。由場上看得到的首領發聲：合體前是希瓦·米特隆，潘多拉出現後是她
-        /// （原作者的語音都由看得到的角色播；看不到的輔助施法者能不能發聲沒有確認）。都沒有時才用輔助施法者。voice 為 0 時不做事。
-        /// </summary>
-        private void PlayTransitionVoice(uint voice)
-        {
-            if (voice == 0)
-                return;
-            var speaker = _transitionSpeaker;
-            var source = speaker != null && speaker.IsActive
-                ? speaker
-                : Scene.Helpers.FirstOrDefault(helper => helper != null && helper.IsActive);
-            if (source != null)
-                Voice(source, voice);
-        }
+        // P4→P5 的原生演出（繁中服分支，2026-12-30）。
+        // _nativeScene：演出進行中、還沒退出演出介面，中止時要還原；_sceneMusic：演出中換過音樂。
+        private bool _nativeScene, _sceneMusic;
+        // _pandoraConcealed：潘多拉已在場中用隱藏旗標待命。
+        private bool _pandoraConcealed;
+        // 暫停會從別的執行緒中斷演出，進出演出介面都要先拿這個鎖。
+        private readonly object _sceneGate = new object();
+        // _screenHeld：暫停中，不能進入演出介面；_sceneInterrupted：演出被暫停或出錯中斷，不再接著演；
+        // _sceneSkipped：潘多拉太晚生成，整段略過；_sceneMerged：白光之後，場上只剩潘多拉。
+        private bool _screenHeld, _sceneInterrupted, _sceneSkipped, _sceneMerged;
+        private SimActor[] _sceneBosses = Array.Empty<SimActor>();
+        // P5 的音樂已在演出中換好；沒換成的話 P5 零點再換一次。
+        private bool _sceneMusicReady;
+        // 演出開始後的真實時間：重播可以變速，但遊戲播的動作一定是 65 秒。
+        private readonly System.Diagnostics.Stopwatch _sceneClock = new System.Diagnostics.Stopwatch();
+        // SetRenderVisibility 0 設的繪製旗標〔遊戲內實測 2026-12-31〕。它不會自己消失，要用 SetRenderVisibility 1 解除；
+        // 還在的時候角色動作裡的鏡頭軌也不會播。
+        private const ulong RenderHiddenFlag = 0x10000;
 
         /// <summary>
-        /// P4→P5 的演出（繁中服分支，2026-12-15，使用者要求還原轉場）。zeroAt 是 P4 結束（兩位首領無法選中）的排程器絕對秒數。
-        /// 〔FF Logs 9 場〕8.74 秒希瓦·米特隆在 (94.5, 100) 面南放 0x9D27；9.64 秒 (100, 115) 面北放 0x9D28（施放者是輔助角色），
-        /// 同一刻全員「擊倒」，76.85 秒解除（P5 開場自己的 2 秒擊倒接在最後，見 Scene.PreparePandoraParty）。
-        /// 實戰這段是過場動畫，但客戶端沒有這段的過場檔，模擬器播不出來（見 TransitionData 的 P4→P5 說明），改成在場上演。
-        /// 第二版（2026-12-15，使用者提供的過場分析報告）：兩位首領發光 → 化成兩顆光球逆時針繞場、在場中相撞（閃光）→
-        /// 場中留下光核 → 潘多拉出現，臺詞時爆發、拔劍。時間依影片換算，都是〔推論〕；動作與特效用遊戲裡現成的代替（TransitionData）。
+        /// P4→P5 的演出（繁中服分支，2026-12-30 重寫，使用者要求和遊戲內建的一樣）。zeroAt 是 P4 結束（兩位首領無法選中）的排程器絕對秒數。
+        /// 播的是遊戲原生的動作：潘多拉、希瓦·米特隆、暗之巫女各一個 65 秒的動作，鏡頭、特效、字幕、語音都在裡面（見 TransitionData）；
+        /// 這裡只照使用者記錄檔的伺服器事件排時間。以前自製的光球、運鏡、補語音都已移除。
         /// </summary>
-        private void PlayP4ToP5(SimActor usurper, SimActor oracle, double zeroAt, U7aPreset p5)
+        private void PlayP4ToP5(SimActor usurper, SimActor oracle, SimActor crystal, SimActor[] phantoms, double zeroAt, U7aPreset p5)
         {
-            _transitionSpeaker = usurper;
             bool Active(SimActor actor) => actor != null && actor.IsActive;
             void At(double offset, Action action, string name)
-                => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, zeroAt + offset), action, name);
-            var bosses = new[] { usurper, oracle };
-            var orbs = new SimActor[2];
-            // 首領不再跟隨或轉向一仇，只照演出移動。
-            foreach (var boss in bosses)
-                HoldBoss(boss);
-
-            At(TransitionData.UsurperVisualAt - 3, () =>
+                => Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, zeroAt + offset), action, "P4→P5：" + name);
+            void Place(SimActor actor, Vector2 position)
             {
-                if (Active(usurper))
-                    usurper.MoveNetworkTo(TransitionData.UsurperVisualPosition, 60);
-                if (Active(oracle))
-                    oracle.MoveNetworkTo(TransitionData.OracleJoinPosition, 60);
-            }, "P4→P5：希瓦·米特隆與暗之巫女走到場中兩側（推論）");
+                if (!Active(actor))
+                    return;
+                actor.StopMoving();
+                actor.ActorSetPos(new Vector3(position, 0), TransitionData.UsurperVisualHeading);
+            }
+            void PlayOn(SimActor actor, uint timeline)
+            {
+                if (Active(actor))
+                    Play(actor, timeline);
+            }
+
+            void Retire(params SimActor[] actors)
+            {
+                foreach (var actor in actors)
+                    if (Active(actor))
+                        actor.Despawn();
+            }
+
+            // 首領不再跟隨或轉向一仇，只照演出移動。
+            HoldBoss(usurper);
+            HoldBoss(oracle);
+
+            At(TransitionData.P4BossesPlacedAt, () =>
+            {
+                Place(usurper, TransitionData.UsurperVisualPosition);
+                Place(oracle, TransitionData.OracleVisualPosition);
+            }, "兩位首領移到場中兩側");
+            At(TransitionData.P4BossesReturnAt, () =>
+            {
+                PlayOn(oracle, TransitionData.OracleReturnTimeline);
+                PlayOn(usurper, TransitionData.UsurperReturnTimeline);
+            }, "兩位首領重新出現");
+            At(TransitionData.UsurperLineAt, () => Scene.ShowDialogue(Self, 54, UsurperName, Active(usurper) ? usurper : null), "臺詞 54 號");
             At(TransitionData.UsurperVisualAt, () =>
             {
-                if (Active(oracle))
-                {
-                    oracle.StopMoving();
-                    oracle.ActorSetPos(new Vector3(TransitionData.OracleJoinPosition, 0), TransitionData.UsurperVisualHeading);
-                }
-                if (!Active(usurper))
-                    return;
-                usurper.StopMoving();
-                usurper.ActorSetPos(new Vector3(TransitionData.UsurperVisualPosition, 0), TransitionData.UsurperVisualHeading);
-                usurper.ExecuteActionEffect(TransitionData.UsurperVisual, usurper, TransitionData.UsurperVisualHeading, null, 1, 0.6f);
-            }, "P4→P5：希瓦·米特隆的演出招式");
+                if (Active(usurper))
+                    usurper.ExecuteActionEffect(TransitionData.UsurperVisual, usurper, TransitionData.UsurperVisualHeading, null, 1, 0.6f);
+            }, "希瓦·米特隆的演出招式");
             At(TransitionData.PullInAt, () =>
             {
                 var helper = Scene.PlaceHelper(0, TransitionData.PullInPosition, TransitionData.PullInHeading);
@@ -585,13 +577,9 @@ namespace Simulant.Content.U7a.Presets
                 foreach (var actor in Scene.Party)
                     if (actor.IsActive && actor.Entity.Hp > 0)
                         actor.SetStatus(StatusId.击倒, seconds, 3783, Scene.Helpers[0]);
-            }, "P4→P5：全員擊倒");
-            // 繁中服分支（2026-12-16，使用者要求）：場標會影響過場的視覺效果，拉人時藏起來，擊倒解除時放回本副本的場標
-            // （同模擬開始時放的；寫法同原作者 P5 星靈之劍途中換場標）。只是演出，寫入失敗記警告、不中止模擬。
-            At(TransitionData.WaymarksHiddenAt, () => SetTransitionWaymarks(false), "P4→P5：隱藏場標");
-            At(TransitionData.WaymarksBackAt, () => SetTransitionWaymarks(true), "P4→P5：放回場標");
-            // 繁中服分支（2026-12-16，使用者回報）：0x9D28 會把全員沿直線吸到離施法點 (100, 115) 1 米處（從場中來的停在 (100, 114)），
-            // 之前只播特效、沒有移動；鏡頭繞著本機角色轉，人不在南邊時分鏡的角度會錯。終點、時間見 TransitionData.PullTarget〔FF Logs〕。
+            }, "全員擊倒");
+            // 繁中服分支（2026-12-16，使用者回報）：0x9D28 會把全員沿直線吸到離施法點 (100, 115) 1 米處（從場中來的停在 (100, 114)）。
+            // 終點、時間見 TransitionData.PullTarget〔FF Logs〕。
             // 和擊倒一樣只拉活著的人；示範模式下替身也拉。不看防擊退〔推論：過場演出，FF Logs 10 場 80 人都被拉到〕。
             At(TransitionData.PullInAt + TransitionData.PullStartDelay, () =>
             {
@@ -612,214 +600,281 @@ namespace Simulant.Content.U7a.Presets
                 }
                 // 本機角色在擊倒（鎖移動）時能不能被遊戲的擊退函式拉動沒有實測過，拉完核對一次，沒到的記警告。
                 Scheduler.ScheduleAfter(longest + 0.5, () => CheckPulled(pulled), "P4→P5：核對全員被拉到南邊");
-            }, "P4→P5：全員被拉到南邊");
+            }, "全員被拉到南邊");
 
-            foreach (var line in P4ToP5Lines)
+            At(TransitionData.CrystalGoneAt, () => Retire(crystal), "水晶消失");
+            At(TransitionData.PhantomsGoneAt, () => Retire(phantoms), "琳與蓋婭的幻影離開");
+            At(TransitionData.PandoraSpawnAt, () => ConcealPandora(p5, 0), "潘多拉在場中隱藏待命");
+            At(TransitionData.SceneStartAt, () => StartNativeScene(usurper, oracle, p5), "原生演出開始");
+            foreach (var effect in TransitionData.SceneMapEffects)
             {
-                var spoken = line;
-                At(spoken.At, () =>
-                {
-                    Scene.ShowDialogue(Self, spoken.Index, spoken.Speaker);
-                    PlayTransitionVoice(TransitionData.P4ToP5VoiceOf(spoken.Index));
-                }, $"臺詞（推論）：轉場 {spoken.Index} 號");
+                var played = effect;
+                At(played.At, () => TryScene($"場地效果 0x{played.Slot:X2}", () => Scene.PlayMapEffect(played.Slot, played.Play, played.Save)),
+                    $"場地效果 0x{played.Slot:X2}");
             }
+            At(TransitionData.SceneWeatherAt, () => TryScene("P5 的天氣", () =>
+            {
+                // 場地效果已在上面照記錄檔換好，這裡只換天氣，並記下現在是 P5 的場地（P5 零點不再重播，停止時還原）。
+                _host.EnvironmentService.SetWeather(Scene.P5.Weather);
+                _environmentWorld = _host.WorldGeneration;
+                _environment = Scene.P5;
+            }), "換成 P5 的天氣");
+            At(TransitionData.SceneWeatherAt, MergeScene, "白光：場上只剩潘多拉");
+            // 實戰介面回來時極限技就是滿的；介面隱藏時量表不會漲，所以要在隱藏前先填滿。
+            At(TransitionData.LimitBreakFilledAt, () => Scene.FillLimitBreakGauge(Self), "極限技量表先填滿");
+            At(TransitionData.SceneSilenceAt, () => TryScene("停下音樂", () => SetSceneMusic(TransitionData.SilentBgm)), "音樂停下");
+            At(TransitionData.SceneMusicAt, () => TryScene("P5 的音樂", () =>
+            {
+                SetSceneMusic(Scene.P5.BGM);
+                _sceneMusicReady = true;
+            }), "P5 的音樂");
+            At(TransitionData.P4BossesGoneAt, () => Retire(usurper, oracle), "回收希瓦·米特隆與暗之巫女");
+            At(TransitionData.SceneEndAt, () =>
+            {
+                // 還原失敗也要解除擊倒、讓 P5 開始；停止時 OnStop 會再試。
+                StopUnfinishedScene();
+                LeaveNativeScene();
+                foreach (var actor in Scene.Party)
+                    if (actor.IsActive)
+                        actor.RemoveStatus(StatusId.击倒);
+            }, "原生演出結束");
+        }
 
-            At(TransitionData.UsurperGlowAt, () =>
+        private void StartNativeScene(SimActor usurper, SimActor oracle, U7aPreset p5)
+        {
+            var pandora = Scene.Pandora;
+            if (pandora == null || !pandora.IsActive)
             {
-                if (Active(usurper))
-                    Play(usurper, TransitionData.GlowTimeline);
-            }, "P4→P5：希瓦·米特隆發光（推論）");
-            At(TransitionData.OracleGlowAt, () =>
+                // 潘多拉帶著鏡頭與特效，沒有她就不能演；不進入演出介面，P5 照常開始。
+                _host.LogWarning("【全程】P4→P5：潘多拉還沒生成，略過轉場演出。");
+                _sceneSkipped = true;
+                return;
+            }
+            _sceneBosses = new[] { usurper, oracle };
+            // 她要停在場中、面朝南，鏡頭與特效都以她為準；演出期間不轉向一仇（P5 零點再打開）。
+            if (!_pandoraConcealed)
             {
-                if (Active(oracle))
-                    Play(oracle, TransitionData.GlowTimeline);
-            }, "P4→P5：暗之巫女發光（推論）");
-            At(TransitionData.OrbSpawnAt, () =>
-            {
-                // 光球先停在場外，化成光球時才放到首領的位置。〔遊戲資料〕P2「聖光」，同 P23光之失控。
-                // 繁中服分支（2026-12-16）：待命點從北邊的停放點改到鏡頭後方（BehindCameraPosition），往北看時不會出現在遠處。
-                for (var i = 0; i < orbs.Length; i++)
-                {
-                    var index = i;
-                    Scene.SpawnMechanicActor(17826, 9318, 4355, 0xA55BFA, TransitionData.BehindCameraPosition + new Vector2(index * 5, 0), 0,
-                        actor => orbs[index] = actor);
-                }
-            }, "P4→P5：生成光球（鏡頭後方待命）");
-            // 繁中服分支（2026-12-16，使用者回報潘多拉還是在北邊很遠的地方看得到）：生成時的 DisableDraw 沒有維持住〔推論〕，
-            // 生成後把她移到鏡頭後方再隱藏一次；前後記下繪製旗標，下次實測可以確認原因。
-            At(TransitionData.PandoraWaitAt, () => WaitBehindCamera(p5, 0), "P4→P5：潘多拉移到鏡頭後方待命");
-            At(TransitionData.BossesBecomeOrbsAt, () =>
-            {
-                foreach (var boss in bosses)
-                {
-                    if (!Active(boss))
-                        continue;
-                    boss.StopMoving();
-                    Play(boss, TransitionData.LeaveTimeline);
-                    boss.Despawn(TransitionData.LeaveDespawnDelay, "P4→P5：回收希瓦·米特隆與暗之巫女");
-                }
-                // 光球還沒生成好的話，生成好之後先瞬移到軌道上再開始移動（審查意見：否則會從場外滑進來）。
-                var placed = new bool[orbs.Length];
-                for (var i = 0; i < orbs.Length; i++)
-                    if (Active(orbs[i]))
-                    {
-                        orbs[i].ActorSetPos(new Vector3(TransitionData.OrbPosition(i, TransitionData.BossesBecomeOrbsAt), 0), 0);
-                        placed[i] = true;
-                    }
-                if (!placed[0] || !placed[1])
-                    _host.LogWarning("【全程】P4→P5 的光球還沒生成好，生成好後才加入繞場。");
-                // 56、57 號（蓋婭）的語音由場中的光球發聲（PlayTransitionVoice）。
-                _transitionSpeaker = Active(orbs[0]) ? orbs[0] : null;
-                // 繁中服分支（2026-12-15，使用者回報繞場「幀率很低」）：不再每 0.2 秒重新下 MoveNetworkTo（每次都會先停下再起步），
-                // 改成直接送軌道前方的位置封包，客戶端一路平順地追（見 TransitionData.OrbPacketSeconds）。
-                Poll(TransitionData.OrbPacketSeconds, () =>
-                {
-                    var t = Scheduler.ElapsedSeconds - zeroAt;
-                    if (t >= TransitionData.OrbsCollideAt)
-                        return false;
-                    for (var i = 0; i < orbs.Length; i++)
-                    {
-                        if (!Active(orbs[i]))
-                            continue;
-                        if (!placed[i])
-                        {
-                            orbs[i].ActorSetPos(new Vector3(TransitionData.OrbPosition(i, t), 0), 0);
-                            placed[i] = true;
-                            continue;
-                        }
-                        var target = TransitionData.OrbPacketTarget(i, t);
-                        var from = orbs[i].Pos;
-                        var heading = (float)Math.Atan2(target.X - from.X, target.Y - from.Y);
-                        orbs[i].ActorMove(new Vector3(target, 0), heading, TransitionData.OrbSpeedParam(i, t));
-                    }
-                    return true;
-                }, "P4→P5：光球繞場（推論）");
-            }, "P4→P5：兩位首領化成光球（推論）");
-            At(TransitionData.OrbsCollideAt, () =>
-            {
-                // 兩顆在場中相撞：第一顆留下當光核並放爆炸的閃光（沒有判定，不扣血），第二顆回收。
-                if (Active(orbs[1]))
-                    orbs[1].Despawn();
-                if (!Active(orbs[0]))
-                    return;
-                orbs[0].StopMoving();
-                orbs[0].ActorSetPos(new Vector3(Center, 0), 0);
-                orbs[0].ExecuteActionEffect((uint)ActionId.爆炸_光球, orbs[0], 0, null, 1, 0.6f);
-            }, "P4→P5：光球相撞、閃光（推論）");
-            // 繁中服分支（2026-12-15）：先在隱藏中移到場中，連模型的位置一起寫（PlaceWithModel），出現時再寫一次並核對。
-            // 2026-12-16：移過來後再隱藏一次，並記下繪製旗標（見 WaitBehindCamera）。
-            At(TransitionData.PandoraAppearsAt - TransitionData.PandoraPlaceLead, () =>
-            {
-                var pandora = Scene.Pandora;
-                if (!Active(pandora) || p5.RevealedByTransition)
-                    return;
+                HoldBoss(pandora);
                 PlaceWithModel(pandora, Center, 0);
-                pandora.Entity.DisableDraw();
-                LogDrawFlags(pandora, "潘多拉移到場中（出現前）");
-            }, "P4→P5：潘多拉在隱藏中移到場中");
-            At(TransitionData.PandoraAppearsAt, () =>
+                pandora.EnableDraw();
+            }
+            p5.RevealedByTransition = true;
+            lock (_sceneGate)
             {
-                // 繁中服分支（2026-12-16，使用者要求：沒有瞬移特效的話，用很刺眼的特效掩護她出現）：
-                // 光核炸開成強光（同 22.2 秒相撞的閃光，沒有判定），潘多拉在閃光裡出現；光核稍後回收，免得特效跟著消失。
-                var core = orbs[0];
-                if (Active(core))
+                // 剛好在按下暫停時輪到這個節點：不進入演出介面，當成演出被中斷。
+                if (_screenHeld)
                 {
-                    core.ExecuteActionEffect((uint)ActionId.爆炸_光球, core, 0, null, 1, 0.6f);
-                    core.Despawn(TransitionData.CoreDespawnAfterFlash, "P4→P5：回收光核");
-                }
-                _transitionSpeaker = null;
-                // 繁中服分支（2026-12-15，使用者要求）：潘多拉出現時就換成 P5 的場地與天氣（原本要等 P5 開始、潘多拉可選中時才換）；
-                // 音樂仍在 P5 開始時換（BeginPhase）。
-                SwitchEnvironment(Scene.P5, music: false);
-                // P5 的首領提早生成（EndPhase 的 spawnAt），這時應該已經生成好、隱藏著停在場中。
-                var pandora = Scene.Pandora;
-                if (!Active(pandora))
-                {
-                    _host.LogVerbose("【全程】潘多拉還沒生成，P5 開始時才出現。");
+                    InterruptScene();
                     return;
                 }
-                Scheduler.ScheduleAfter(TransitionData.PandoraRevealAfterFlash, () =>
+                // 順序不能換：要先進入演出介面，動作裡的鏡頭才會動。
+                // 〔遊戲內實測 2026-12-31〕先播動作、0.1～0.2 秒後才進入介面的三種寫法，鏡頭都停在玩家的視角。
+                _nativeScene = true;
+                Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.EnterCutscene, 1, 1);
+                _sceneClock.Restart();
+                _host.LogSim("【全程】P4→P5：原生演出開始，介面隱藏。");
+                // 先播動作再解除隱藏：動作的前 650 格她本來就看不見，反過來做會閃現待機姿勢。
+                Play(pandora, TransitionData.PandoraSceneTimeline);
+                RevealPandora();
+                if (usurper != null && usurper.IsActive)
+                    Play(usurper, TransitionData.UsurperSceneTimeline);
+                if (oracle != null && oracle.IsActive)
+                    Play(oracle, TransitionData.OracleSceneTimeline);
+            }
+            Scheduler.ScheduleAfter(0.5, () =>
+            {
+                LogPandoraFlags("演出開始 0.5 秒後");
+                lock (_sceneGate)
                 {
-                    if (!pandora.IsActive)
+                    // 還隱藏著就沒有鏡頭，整段演出和 P5 都看不到她：再解除一次並留下警告。演出被中斷時是故意藏的。
+                    if (_sceneInterrupted || !pandora.IsActive || !IsPandoraHidden(pandora))
                         return;
-                    PlaceWithModel(pandora, Center, 0);
-                    pandora.EnableDraw();
-                    // 7747＝warp/warp_end（同原作者 P2「本體在中央顯現」）。這個動作只播 cbbm_warp_3，潘多拉的模型看不出效果〔遊戲資料〕，
-                    // 出現的特效靠上面的閃光；留著是為了和其他首領出場一致。
-                    Play(pandora, TransitionData.AppearTimeline);
-                    p5.RevealedByTransition = true;
-                    _transitionSpeaker = pandora;
-                    Scheduler.ScheduleAfter(TransitionData.PandoraModelCheckDelay, () => CheckModelPosition(pandora, "潘多拉", Center),
-                        "P4→P5：核對潘多拉的模型位置");
-                }, "P4→P5：潘多拉在閃光中出現");
-            }, "P4→P5：光核炸開，潘多拉出現（推論）");
-            At(TransitionData.PandoraBurstAt, () =>
+                    _host.LogWarning("【全程】P4→P5：潘多拉的隱藏沒有解除，再解除一次。");
+                    _pandoraConcealed = true;
+                    RevealPandora();
+                }
+            }, "P4→P5：核對潘多拉的顯示");
+        }
+
+        /// <summary>白光那一刻起，實戰場上只剩潘多拉。演出被中斷過的話，這時讓她出現。</summary>
+        private void MergeScene()
+        {
+            lock (_sceneGate)
             {
-                if (Active(Scene.Pandora) && p5.RevealedByTransition)
-                    Play(Scene.Pandora, TransitionData.PandoraBurstTimeline);
-            }, "P4→P5：潘多拉爆發（推論）");
-            At(TransitionData.PandoraSwordsAt, () =>
-            {
-                if (Active(Scene.Pandora) && p5.RevealedByTransition)
-                    Play(Scene.Pandora, TransitionData.PandoraSwordsTimeline);
-            }, "P4→P5：潘多拉拔劍（推論）");
-            if (TransitionCamera)
-                At(TransitionData.CameraStartAt, () => StartTransitionCamera(zeroAt, usurper, oracle, orbs), "P4→P5：鏡頭演出開始（實驗性）");
+                _sceneMerged = true;
+                if (_sceneInterrupted)
+                    ShowPandoraAfterInterrupt();
+            }
         }
 
         /// <summary>
-        /// P4→P5：潘多拉生成好之後移到鏡頭後方待命、再隱藏一次（繁中服分支 2026-12-16）；還沒生成好時每 0.5 秒再試，最多 10 次。
-        /// 前後記下繪製旗標：移動前「不畫模型的位元」已經沒有的話，表示生成時的 DisableDraw 被客戶端蓋掉了。
+        /// 演出被暫停或出錯中斷（呼叫前先拿 _sceneGate）：三個動作都停下，之後不再接著演；演出由遊戲播放，沒有辦法停在一半再接著播。
+        /// 〔遊戲內實測 2026-12-31〕只送 StopActorTimeline 時鏡頭會停，但動作帶的特效（包括全白的閃光）與字幕會繼續播，
+        /// 所以兩位舊首領直接離場，潘多拉收掉模型並藏起來，白光之後才重新出現〔自訂〕。
         /// </summary>
-        private void WaitBehindCamera(U7aPreset p5, int attempt)
+        private void InterruptScene()
         {
-            if (p5.RevealedByTransition)
+            _sceneInterrupted = true;
+            var pandora = Scene.Pandora;
+            foreach (var actor in _sceneBosses.Concat(new[] { pandora }))
+                TryScene("停下演出動作", () =>
+                {
+                    if (actor == null || !actor.IsActive)
+                        return;
+                    actor.ActorControl(ActorControlCategory.StopActorTimeline);
+                    if (actor != pandora)
+                    {
+                        actor.Despawn();
+                        return;
+                    }
+                    // 只收模型的話遊戲會馬上再畫出來，她會提早站在 P4 的場地；另外用隱藏旗標藏到白光。
+                    _pandoraConcealed = true;
+                    actor.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+                    actor.Entity.DisableDraw();
+                });
+            if (_sceneMerged)
+                ShowPandoraAfterInterrupt();
+        }
+
+        private void ShowPandoraAfterInterrupt() => TryScene("顯示潘多拉", () =>
+        {
+            var pandora = Scene.Pandora;
+            if (pandora == null || !pandora.IsActive)
+                return;
+            RevealPandora();
+            pandora.EnableDraw();
+        });
+
+        /// <summary>演出用的場地、天氣、音樂與角色顯示失敗時只記警告，機制仍會繼續（和 SwitchEnvironment 相同）。</summary>
+        private void TryScene(string what, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning($"【全程】P4→P5：{what}失敗，機制仍會繼續：{error.Message}");
+            }
+        }
+
+        private void RevealPandora()
+        {
+            if (!_pandoraConcealed)
+                return;
+            _pandoraConcealed = false;
+            Scene.Pandora.ActorControl(ActorControlCategory.SetRenderVisibility, 1);
+        }
+
+        private static bool IsPandoraHidden(SimActor pandora)
+            => ((ulong)pandora.Entity.Native.RenderFlags.Get() & RenderHiddenFlag) != 0;
+
+        /// <summary>退出演出介面：介面、場標與鏡頭還給玩家。沒有進入時不做事。</summary>
+        private void EndNativeScene()
+        {
+            if (!_nativeScene)
+                return;
+            // 送出成功才清旗標：失敗時停止流程還會再送一次，不會把介面留在隱藏狀態。
+            Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.ExitCutscene, 1);
+            _nativeScene = false;
+            _host.LogSim("【全程】P4→P5：已還原介面與鏡頭。");
+        }
+
+        /// <summary>
+        /// 重播快轉時，退出演出介面的時間到了動作還沒播完：和暫停一樣中斷演出，沒播完的特效、字幕與鏡頭才不會留到 P5。
+        /// 這時白光已經過了，潘多拉收掉模型後馬上重新出現。
+        /// </summary>
+        private void StopUnfinishedScene()
+        {
+            lock (_sceneGate)
+            {
+                if (!_nativeScene || _sceneClock.Elapsed.TotalSeconds >= TransitionData.SceneSeconds)
+                    return;
+                InterruptScene();
+                _host.LogSim("【全程】P4→P5：播放速度比演出快，沒播完的演出在這裡停下。");
+            }
+        }
+
+        /// <summary>退出演出介面，最多試三次；都失敗時記警告，機制仍會繼續，OnStop 會再試。</summary>
+        private void LeaveNativeScene()
+        {
+            lock (_sceneGate)
+                for (var attempt = 0; attempt < 3 && _nativeScene; attempt++)
+                    TryScene("還原介面與鏡頭", EndNativeScene);
+        }
+
+        /// <summary>模擬出錯時會話立刻呼叫，不等使用者按停止。</summary>
+        internal override void ReturnScreen() => AbortNativeScene();
+
+        /// <summary>暫停：把介面與鏡頭還給使用者。恢復後不再進入演出，P5 照原本的時間開始。</summary>
+        internal override void HoldScreen(bool held)
+        {
+            lock (_sceneGate)
+            {
+                _screenHeld = held;
+                if (held)
+                    AbortNativeScene();
+            }
+        }
+
+        /// <summary>演出中途停止、暫停或出錯：先停下三個動作（鏡頭軌在潘多拉的動作裡），再退出演出介面。每一步失敗都只記警告，不影響後面的收尾。</summary>
+        private void AbortNativeScene()
+        {
+            lock (_sceneGate)
+            {
+                if (!_nativeScene)
+                    return;
+                InterruptScene();
+                LeaveNativeScene();
+            }
+        }
+
+        private void SetSceneMusic(ushort songId)
+        {
+            _sceneMusic = true;
+            _environmentWorld = _host.WorldGeneration;
+            _host.EnvironmentService.SetBgm(songId);
+        }
+
+        /// <summary>
+        /// P4→P5：潘多拉生成好之後在場中面朝南待命，用遊戲的顯示指令藏起來（繁中服分支 2026-12-30），開演時由 RevealPandora 解除；還沒生成好時每 0.1 秒再試。
+        /// 〔記錄檔〕實戰她也是隱藏著生成在場中，不過用的是生成時的旗標 0x4000，不是這個指令。只用 DisableDraw 的話，要先 EnableDraw 才播得了動作，
+        /// 遊戲內錄影看得到她在動作接手前閃現約 0.07 秒。
+        /// </summary>
+        private void ConcealPandora(U7aPreset p5, int attempt)
+        {
+            if (p5.RevealedByTransition || _sceneSkipped)
                 return;
             var pandora = Scene.Pandora;
             if (pandora == null || !pandora.IsActive)
             {
-                if (attempt < 10)
-                    Scheduler.ScheduleAfter(0.5, () => WaitBehindCamera(p5, attempt + 1), "P4→P5：等潘多拉生成好");
-                else
-                    _host.LogVerbose("【全程】潘多拉還沒生成，沒有移到鏡頭後方。");
+                if (attempt < 60)
+                    Scheduler.ScheduleAfter(0.1, () => ConcealPandora(p5, attempt + 1), "P4→P5：等潘多拉生成好");
                 return;
             }
-            LogDrawFlags(pandora, "潘多拉生成後（移到鏡頭後方前）");
-            PlaceWithModel(pandora, TransitionData.BehindCameraPosition, 0);
-            pandora.Entity.DisableDraw();
-            LogDrawFlags(pandora, "潘多拉移到鏡頭後方、再隱藏一次後");
+            HoldBoss(pandora);
+            pandora.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+            PlaceWithModel(pandora, Center, 0);
+            pandora.EnableDraw();
+            _pandoraConcealed = true;
+            Scheduler.ScheduleAfter(0.05, () =>
+            {
+                LogPandoraFlags("待命");
+                // 隱藏旗標沒有生效就退回舊做法，不能讓她提早站在場中。
+                if (!p5.RevealedByTransition && pandora.IsActive && !IsPandoraHidden(pandora))
+                {
+                    _pandoraConcealed = false;
+                    pandora.Entity.DisableDraw();
+                    _host.LogWarning("【全程】P4→P5：潘多拉的隱藏旗標沒有生效，改用停止繪製。");
+                }
+            }, "P4→P5：核對潘多拉的隱藏");
         }
 
-        /// <summary>在日誌記下角色的繪製旗標（GameObject+0x118；0x2 是不畫模型）。只是診斷，讀不到時記警告。</summary>
-        private void LogDrawFlags(SimActor actor, string when)
+        private void LogPandoraFlags(string when)
         {
-            try
-            {
-                var flags = (ulong)actor.Entity.Native.RenderFlags.Get();
-                _host.LogVerbose(FormattableString.Invariant(
-                    $"【全程】{when}的繪製旗標 0x{flags:X}（不畫模型的位元：{((flags & 2) != 0 ? "有" : "沒有")}）。"));
-            }
-            catch (Exception error)
-            {
-                _host.LogWarning($"【全程】讀不到{when}的繪製旗標：{error.Message}");
-            }
-        }
-
-        /// <summary>P4→P5 過場期間隱藏（visible = false）或放回（true）場標。</summary>
-        private void SetTransitionWaymarks(bool visible)
-        {
-            try
-            {
-                if (visible)
-                    GameMarkers.PlaceWaymarks(Waymarks);
-                else
-                    GameMarkers.ClearWaymarks();
-                _host.LogVerbose(visible ? "【全程】P4→P5：放回場標。" : "【全程】P4→P5：隱藏場標。");
-            }
-            catch (Exception error)
-            {
-                _host.LogWarning((visible ? "【全程】放回場標失敗：" : "【全程】隱藏場標失敗：") + error.Message);
-            }
+            var pandora = Scene.Pandora;
+            if (pandora != null && pandora.IsActive)
+                _host.LogVerbose($"[轉場診斷] 潘多拉 {when}：繪製旗標 0x{(ulong)pandora.Entity.Native.RenderFlags.Get():X}，位置 ({pandora.Pos.X:0.0}, {pandora.Pos.Y:0.0})");
         }
 
         /// <summary>P4→P5 拉人之後核對：還離施法點超過 PullStopDistance＋1 米的記警告（本機角色另外標明），都到了記一筆 Verbose。</summary>
@@ -859,204 +914,6 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        /// <summary>出現後核對模型（DrawObject）的位置，在日誌記一筆；離預期超過 1 米時再同步一次。</summary>
-        private void CheckModelPosition(SimActor actor, string label, Vector2 expected)
-        {
-            if (actor == null || !actor.IsActive)
-                return;
-            try
-            {
-                var draw = actor.Entity.Native.DrawObject;
-                if (draw.IsNull())
-                {
-                    _host.LogVerbose($"【全程】{label}的模型還沒建立。");
-                    return;
-                }
-                Vector3 model = draw.Position;
-                var offset = (new Vector2(model.X, model.Z) - expected).Length();
-                _host.LogVerbose(FormattableString.Invariant(
-                    $"【全程】{label}的模型位置 ({model.X:F1}, {model.Z:F1})，離預期 {offset:F1} 米{(offset > 1 ? "，重新同步" : "")}。"));
-                if (offset > 1)
-                    PlaceWithModel(actor, expected, actor.Heading);
-            }
-            catch (Exception error)
-            {
-                _host.LogWarning($"【全程】讀不到{label}的模型位置：{error.Message}");
-            }
-        }
-
-        // P4→P5 的鏡頭演出（繁中服分支，2026-12-15）；模擬中止時在 OnStop 還原。
-        private CameraController _camera;
-        private CameraPump _cameraPump;
-
-        /// <summary>
-        /// P4→P5 的鏡頭演出（繁中服分支，2026-12-15，使用者要求方案 B，第二版依過場分析報告改成分鏡表）：
-        /// 客戶端沒有過場檔，改成直接寫遊戲鏡頭（CameraController），照 TransitionData.P4ToP5Camera 的分鏡運鏡，
-        /// CameraFinishAt 還原。讀不到鏡頭時只記警告、不影響模擬。
-        /// 第三版（使用者回報「幀率很低」）：鏡頭在自己的執行緒上跟著遊戲畫面每幀寫一次（CameraPump），不再用排程器的輪詢（實際約 47 毫秒一次）；
-        /// 對象的位置仍在排程器執行緒上讀（每 CameraSubjectSeconds 一次），鏡頭執行緒只讀最新的一份。
-        /// </summary>
-        private void StartTransitionCamera(double zeroAt, SimActor usurper, SimActor oracle, SimActor[] orbs)
-        {
-            StopTransitionCamera();
-            var camera = new CameraController(new GameCameraRig(), message => _host.LogVerbose("【全程】" + message));
-            if (!camera.Begin(TransitionData.CameraLimits))
-            {
-                _host.LogWarning("【全程】P4→P5 鏡頭演出略過：讀不到遊戲鏡頭或數值不合理，鏡頭維持原狀。");
-                return;
-            }
-            _camera = camera;
-            var sequence = new CameraSequence(TransitionData.P4ToP5Camera);
-            var original = camera.OriginalPose;
-            var logged = new HashSet<SimActor>();
-
-            // 對象的地面位置換成遊戲座標（X 東、Y 上、Z 南）；身高用縮放×模型高度（TransitionData.CameraSubjectHeight）。
-            CameraSubject? Of(SimActor actor, string label, float modelHeight)
-            {
-                if (actor == null || !actor.IsActive)
-                    return null;
-                Vector3 position;
-                try
-                {
-                    position = actor.Pos3D;
-                }
-                catch (Exception)
-                {
-                    return null;
-                }
-                var height = TransitionData.CameraDefaultHeight;
-                try
-                {
-                    var native = actor.Entity.Native;
-                    float scale = native.Scale;
-                    height = TransitionData.CameraSubjectHeight(scale, modelHeight);
-                    if (logged.Add(actor))
-                    {
-                        float field = native.Height;
-                        _host.LogVerbose(FormattableString.Invariant(
-                            $"【全程】鏡頭對象 {label}：縮放 {scale:F2}，身高取 {height:F2} 米（模型高度欄位 {field:F2}）；地面高度 {position.Z:F2}。"));
-                    }
-                }
-                catch (Exception)
-                {
-                    // 讀不到就用預設身高。
-                }
-                return new CameraSubject { Ground = new Vector3(position.X, position.Z, position.Y), Height = height };
-            }
-
-            CameraSubject? Resolve(int subject)
-            {
-                switch (subject)
-                {
-                    case TransitionData.CameraSubjectUsurper:
-                        return Of(usurper, "希瓦·米特隆", TransitionData.UsurperModelHeight);
-                    case TransitionData.CameraSubjectOracle:
-                        return Of(oracle, "暗之巫女", TransitionData.OracleModelHeight);
-                    case TransitionData.CameraSubjectBossPair:
-                    {
-                        var a = Of(usurper, "希瓦·米特隆", TransitionData.UsurperModelHeight);
-                        var b = Of(oracle, "暗之巫女", TransitionData.OracleModelHeight);
-                        if (!a.HasValue || !b.HasValue)
-                            return a ?? b;
-                        return new CameraSubject
-                        {
-                            Ground = (a.Value.Ground + b.Value.Ground) / 2,
-                            Height = Math.Max(a.Value.Height, b.Value.Height)
-                        };
-                    }
-                    case TransitionData.CameraSubjectCenter:
-                    {
-                        // 光球只取地面高度，身高用 CameraCenterHeight。
-                        var core = Of(orbs[0], "光球", 1f);
-                        var ground = core?.Ground.Y ?? 0;
-                        return new CameraSubject { Ground = new Vector3(Center.X, ground, Center.Y), Height = TransitionData.CameraCenterHeight };
-                    }
-                    case TransitionData.CameraSubjectPandora:
-                        return Of(Scene.Pandora, "潘多拉", TransitionData.PandoraModelHeight);
-                    default:
-                        return null;
-                }
-            }
-
-            // 對象的位置只在排程器執行緒上讀，鏡頭執行緒讀最新的一份（整份換掉，不會讀到一半）。
-            CameraSubject?[] subjects = null;
-            void Snapshot()
-            {
-                var next = new CameraSubject?[TransitionData.CameraSubjectCount];
-                for (var i = 0; i < next.Length; i++)
-                    next[i] = Resolve(i);
-                Volatile.Write(ref subjects, next);
-            }
-            Snapshot();
-
-            var scheduler = Scheduler;
-            var finishAt = zeroAt + TransitionData.CameraFinishAt;
-            var startedAt = scheduler.ElapsedSeconds;
-            var ticks = 0;
-            var rateLogged = false;
-            var nextReportAt = startedAt + TransitionData.CameraReportSeconds;
-            CameraPump pump = null;
-            pump = new CameraPump(new GameFrameCounter(), () =>
-            {
-                if (!scheduler.IsRunning)
-                {
-                    camera.Abort();
-                    return false;
-                }
-                var now = scheduler.ElapsedSeconds;
-                if (now >= finishAt)
-                {
-                    camera.Finish();
-                    return false;
-                }
-                var current = Volatile.Read(ref subjects);
-                CameraSubject? Current(int subject) => subject >= 0 && subject < current.Length ? current[subject] : null;
-                camera.Apply(lookAt => sequence.Evaluate(now - zeroAt, lookAt, original, Current));
-
-                ticks++;
-                if (!rateLogged && now - startedAt >= 1)
-                {
-                    rateLogged = true;
-                    _host.LogVerbose(FormattableString.Invariant(
-                        $"【全程】鏡頭演出每秒寫入約 {ticks / (now - startedAt):F0} 次（{(pump.FollowingFrames ? "跟著遊戲畫面" : "固定間隔，讀不到畫面幀數")}）。"));
-                }
-                if (now >= nextReportAt)
-                {
-                    nextReportAt = now + TransitionData.CameraReportSeconds;
-                    _host.LogVerbose(FormattableString.Invariant(
-                        $"【全程】鏡頭演出 t={now - zeroAt:F1}：仰角修正 {camera.ElevationCorrection:F3}。"));
-                }
-                return camera.Active;
-            }, error =>
-            {
-                _host.LogWarning("【全程】P4→P5 鏡頭演出出錯，已還原鏡頭：" + error.Message);
-                camera.Abort();
-            });
-            _cameraPump = pump;
-            pump.Start();
-
-            Poll(TransitionData.CameraSubjectSeconds, () =>
-            {
-                if (!ReferenceEquals(_cameraPump, pump) || !pump.Running)
-                    return false;
-                Snapshot();
-                return true;
-            }, "P4→P5：鏡頭對象位置");
-        }
-
-        /// <summary>停下鏡頭執行緒並還原鏡頭（已經結束的話什麼都不做）。</summary>
-        private void StopTransitionCamera()
-        {
-            var pump = _cameraPump;
-            _cameraPump = null;
-            pump?.Stop();
-            _camera?.Abort();
-            _camera = null;
-        }
-
-        // P4→P5 補語音的發聲者（場上看得到的：希瓦·米特隆 → 光球 → 潘多拉），沒有時是 null。
-        private SimActor _transitionSpeaker;
-
         /// <summary>P2→P3 的轉場隊伍留在騎士背後（EndPhase 設定，BeginPhase 使用）。繁中服分支（2026-12-23）。</summary>
         private bool _wingsIntoP3;
 
@@ -1072,8 +929,12 @@ namespace Simulant.Content.U7a.Presets
                 Scheduler.Schedule(Math.Max(Scheduler.ElapsedSeconds, phase.Origin), () =>
                 {
                     // 繁中服分支（2026-12-15）：場地已在轉場時換好（P4→P5 潘多拉出現）就只換音樂，不重播場地效果。
+                    // 2026-12-30：P4→P5 的音樂也在演出中換好了，再換一次會從頭播。
                     if (ReferenceEquals(_environment, phase.Phase) && _environmentWorld == _host.WorldGeneration)
-                        SwitchMusic(phase.Phase);
+                    {
+                        if (!_sceneMusicReady)
+                            SwitchMusic(phase.Phase);
+                    }
                     // 繁中服分支（2026-12-23）：〔記錄檔〕P3 的地板到暗之巫女可以選中時才換，零點只換音樂。
                     else if (index == 1)
                     {
@@ -1204,14 +1065,15 @@ namespace Simulant.Content.U7a.Presets
         {
             try
             {
-                // 繁中服分支（2026-12-15）：P4→P5 鏡頭演出進行中就中止時，停下鏡頭執行緒並還原鏡頭。
-                StopTransitionCamera();
+                // 繁中服分支（2026-12-30）：P4→P5 的原生演出進行中就中止時，還原介面與鏡頭。
+                AbortNativeScene();
                 StopParts();
                 // 繁中服分支（2026-12-15）：首領傷害只在最上層關一次（各階段串接時的 OnStop 不關，見 StopIncomingOnEnd）；重複呼叫安全。
                 StopIncoming();
                 Scene.ClearIceShards();
                 // 場地效果由模擬工作階段還原成開始時的階段（P1，轉場測試是上一個階段）；天氣與音樂在這裡還原。
-                if (_environmentWorld == _host.WorldGeneration && !ReferenceEquals(_environment, _startEnvironment))
+                // 音樂在演出中途先停下（場地還沒換），這時停止也要還原。
+                if (_environmentWorld == _host.WorldGeneration && (_sceneMusic || !ReferenceEquals(_environment, _startEnvironment)))
                 {
                     _host.EnvironmentService.SetBgm(_startEnvironment.BGM);
                     _host.EnvironmentService.SetWeather(_startEnvironment.Weather);

@@ -178,7 +178,7 @@ namespace Simulant.Offline
                     if (choices == null || choices.Length == 0 || !choices.GetValue(0).ToString().Contains("隨機"))
                         continue;
                     // 登天鬥各段的隨機分支要各記各的，識別相同就會互相蓋掉。
-                    if (System.Text.RegularExpressions.Regex.IsMatch(type.Namespace ?? "", @"\.M(9|1[012])S\."))
+                    if (System.Text.RegularExpressions.Regex.IsMatch(type.Namespace ?? "", @"\.(M(9|1[012])S|ArkveldEx)\."))
                     {
                         if (keys.TryGetValue(option.ShareKey, out var other))
                         {
@@ -363,7 +363,21 @@ namespace Simulant.Offline
                     for (var after = 0; after < 50; after++)
                         scheduler.Schedule(killAt + after * 2, () => { lock (Gate) _log.WriteLine($"{Now(),8:F2} [位置] " + FakeGame.PartyPositions()); }, "離線檢查：記位置");
                 }
-                // NUDGE=秒數:槽位:靠近的槽位:x,y（可用 ; 分隔好幾個）：在那一刻把某位隊員搬到另一位旁邊，重現站錯位置的後果。
+                // LAG=秒數：隊友也改用這麼久以前的位置判定。遊戲裡隊友的實際位置會比這裡的假遊戲慢，剛好走到的路線在這裡不會失誤、在遊戲裡會中招。
+                if (playback == null && double.TryParse(Environment.GetEnvironmentVariable("LAG"), out var lag))
+                {
+                    var run = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                    var sample = typeof(SimActor).GetMethod("StartJudgementSampling", BindingFlags.Instance | BindingFlags.NonPublic);
+                    scheduler.Schedule(0.1, () =>
+                    {
+                        var party = ((SimScene)run.GetType().GetProperty("Scene", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run)).Party;
+                        foreach (var actor in party.Skip(1))
+                            sample.Invoke(actor, new object[] { scheduler, lag });
+                        lock (Gate)
+                            _log.WriteLine($"{Now(),8:F2} [落後] {party.Count() - 1} 位隊友用 {lag} 秒前的位置判定");
+                    }, "離線檢查：隊友的位置落後");
+                }
+                // NUDGE=秒數:槽位:靠近的槽位:x,y（可用 ; 分隔好幾個）：在那一刻把某位隊員搬到另一位旁邊，重現站錯位置的後果。靠近的槽位寫 -1 時，x,y 是場地座標。
                 foreach (var item in playback == null ? (Environment.GetEnvironmentVariable("NUDGE") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>())
                 {
                     var part = item.Split(':');
@@ -374,7 +388,7 @@ namespace Simulant.Offline
                         var party = ((SimScene)run.GetType().GetProperty("Scene", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run)).Party;
                         var actor = party[int.Parse(part[1])];
                         actor.StopMoving();
-                        actor.ActorSetPos(new System.Numerics.Vector3(party[int.Parse(part[2])].Pos + new System.Numerics.Vector2(offset[0], offset[1]), 0), actor.Heading);
+                        actor.ActorSetPos(new System.Numerics.Vector3((part[2] == "-1" ? default(System.Numerics.Vector2) : (System.Numerics.Vector2)party[int.Parse(part[2])].Pos) + new System.Numerics.Vector2(offset[0], offset[1]), 0), actor.Heading);
                     }, "離線檢查：搬動隊員");
                 }
                 // AFFLICT=秒數:槽位:狀態:持續秒數（可用 ; 分隔好幾個）：在那一刻給隊員一個減益，檢查之後被打到有沒有真的加重。
@@ -389,6 +403,14 @@ namespace Simulant.Offline
                             _log.WriteLine($"{Now(),8:F2} [注入] {item}");
                         afflict.Invoke(run, new object[] { int.Parse(part[1]), ushort.Parse(part[2]), float.Parse(part[3]) });
                     }, "離線檢查：給減益");
+                }
+                // DOWN=秒數:槽位（可用 ; 分隔好幾個）：在那一刻讓隊員陣亡，檢查之後的補位與其他人受不受牽連。
+                foreach (var item in playback == null ? (Environment.GetEnvironmentVariable("DOWN") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>())
+                {
+                    var part = item.Split(':');
+                    var run = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                    var kill = run.GetType().GetMethod("Kill", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(IEnumerable<int>), typeof(string) }, null);
+                    scheduler.Schedule(double.Parse(part[0]), () => kill.Invoke(run, new object[] { new[] { int.Parse(part[1]) }, "離線檢查" }), "離線檢查：隊員陣亡");
                 }
                 // LOCKAT=秒數,秒數…：記下那時每位隊員是不是被定身，檢查束縛有沒有真的鎖住移動。
                 foreach (var at in (Environment.GetEnvironmentVariable("LOCKAT") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(double.Parse))

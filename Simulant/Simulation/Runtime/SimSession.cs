@@ -456,11 +456,25 @@ namespace Simulant.Simulation.Runtime
                 return false;
             scheduler.Pause();
             _host.EnvironmentService.HoldScreen(true);
+            HoldScreen(true);
             _host.PlayerActions.PauseSimulation();
             if (_replay != null)
                 _replay.Paused = true;
             _host.LogSim("模擬已暫停。");
             return true;
+        }
+
+        /// <summary>繁中服分支（2026-12-31）：暫停時歸還演出藏起來的介面與鏡頭，恢復之前也不再借；失敗只記警告，不影響暫停。</summary>
+        private void HoldScreen(bool held)
+        {
+            try
+            {
+                Volatile.Read(ref _run)?.HoldScreen(held);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("暫停時還原介面與鏡頭失敗：" + error.Message);
+            }
         }
 
         /// <summary>
@@ -474,6 +488,7 @@ namespace Simulant.Simulation.Runtime
             if (_replay != null)
                 _replay.Paused = false;
             _host.EnvironmentService.HoldScreen(false);
+            HoldScreen(false);
             scheduler.Resume();
             _host.PlayerActions.ResumeSimulation();
             var entities = _entityManager;
@@ -598,7 +613,7 @@ namespace Simulant.Simulation.Runtime
         private void PreparePlayer()
         {
             // 学者和召唤师的职业初始化也会生成实体。
-            _host.PlayerActions.BeginSimulation(_entityManager, checked((byte)_preset.Level));
+            _host.PlayerActions.BeginSimulation(_entityManager, checked((byte)_preset.Level), _preset.DutyAction);
             _host.PlayerActions.ResetCooldowns();
             _roundStarted = true;
         }
@@ -642,14 +657,25 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        /// <summary>
+        /// 繁中服分支（2026-12-31）：模擬出錯後場上的角色保留給使用者看，到按停止才清理；
+        /// 演出藏起來的介面、鏡頭與白幕要馬上還，不然使用者看不到「模擬已終止」的提示，也沒有畫面可以操作。
+        /// </summary>
         private void InterruptAfterFailure()
         {
+            try
+            {
+                _run?.ReturnScreen();
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("模擬出錯後還原介面與鏡頭失敗：" + error.Message);
+            }
             // 进战确认或职业初始化失败时还没有可保留的现场，立即还原战斗状态和场地。
             if (!_roundStarted)
                 StopCore();
             else
             {
-                // 繁中服分支：場上的角色保留給使用者看，借用的畫面（白幕、演出鏡頭）要馬上還。
                 _host.EnvironmentService.ReleaseScreen();
                 Interrupt(cancelCasts: false);
             }

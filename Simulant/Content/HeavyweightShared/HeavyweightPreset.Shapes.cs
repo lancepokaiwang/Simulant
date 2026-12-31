@@ -75,6 +75,9 @@ namespace Simulant.Content.HeavyweightShared
                 Punish(MechanicError.Fixed(name, Array.Empty<int>(), hit, detail).WithAttribution(hit), hit, penalty);
         }
 
+        /// <summary>被範圍打到的人，要不要在傷害結算之前先記成失誤（見 <see cref="Blame"/>）。預設維持原本的順序。</summary>
+        protected virtual bool BlameBeforeDamage => false;
+
         /// <summary>同時出現的多個範圍：起讀時決定位置，判定時一起算，每人最多罰一次。</summary>
         protected void AddAreas(SimTimeline timeline, string name, double at, double castSeconds, ActionDef action, Func<IEnumerable<(Vector2 Position, double Heading)>> places,
             Func<Vector2, Vector2, double, bool> contains, HitPenalty penalty = HitPenalty.DamageDown, Action<int[]> onHit = null)
@@ -97,6 +100,8 @@ namespace Simulant.Content.HeavyweightShared
                 if (Finished)
                     return;
                 var struck = new HashSet<int>();
+                if (BlameBeforeDamage)
+                    Blame(casters.SelectMany(item => Struck(spot => contains(spot, item.Position, item.Heading))).Distinct().ToArray());
                 foreach (var (caster, position, heading) in casters)
                 {
                     var hit = Struck(spot => contains(spot, position, heading));
@@ -172,6 +177,8 @@ namespace Simulant.Content.HeavyweightShared
             if (Finished)
                 return;
             var hit = AliveSlots.ToArray();
+            if (BlameBeforeDamage)
+                Blame(hit);
             Raidwide(action);
             var now = Scheduler.ElapsedSeconds;
             var fresh = hit.Where(slot => now - Root._downAt[slot] >= 0.1).ToArray();
