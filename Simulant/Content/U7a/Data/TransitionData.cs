@@ -158,12 +158,38 @@ namespace Simulant.Content.U7a.Data
         internal const double DefeatFadeOutAfter = 0.3;
 
         // ── P4→P5（零點＝P4 兩位首領都無法選中）──
+        //
+        // 繁中服分支（2026-12-30，使用者要求轉場和遊戲內建的一樣）：整段演出改成播遊戲原生的動作，取代之前自製的光球、運鏡與補語音。
+        // 〔遊戲資料〕三位首領各有一個 1950 格（65 秒）的動作，同時播就是整段轉場：
+        //   潘多拉 show/mon_sp001（鏡頭軌、11 組特效、字幕、語音，650 格起淡入）、
+        //   希瓦·米特隆 hide/mon_sp006（字幕、語音）、暗之巫女 hide/mon_sp001。
+        // 以前只查 Cutscene 表就以為客戶端沒有這段，是錯的。
+        // 〔記錄檔〕伺服器事件的順序與時間：使用者 2026-12-26 的兩次實戰，兩次相差不到 0.1 秒
+        // （水晶與兩個幻影移除除外：分別差 0.24、0.14 秒，取中間值）。
+        // 兩位首領無法選中（網路行 34）在 0x9D28 之前 9.64 秒，以下都換算成這個零點。
 
-        /// <summary>希瓦·米特隆的演出招式 0x9D27（結束動作 mon_sp002）。〔FF Logs〕9 場中位數 8.744（8.697～8.763）。</summary>
-        internal const double UsurperVisualAt = 8.74;
+        /// <summary>兩位首領原地隱去：暗之巫女 4576、希瓦·米特隆 4581。〔記錄檔〕0.09 秒。</summary>
+        internal const double P4BossesHideAt = 0.09;
+        internal const uint OracleHideTimeline = 4576, UsurperHideTimeline = 4581;
+
+        /// <summary>隱去時移到場中兩側，面朝南。〔記錄檔〕3.30 秒。</summary>
+        internal const double P4BossesPlacedAt = 3.30;
         internal static readonly Vector2 UsurperVisualPosition = new Vector2(94.5f, 100);
-        /// <summary>面朝南（0）。〔FF Logs〕facing −472（換算後是南）。</summary>
+        internal static readonly Vector2 OracleVisualPosition = new Vector2(105.5f, 100);
         internal const float UsurperVisualHeading = 0;
+
+        /// <summary>在兩側重新出現：暗之巫女 4564、希瓦·米特隆 7747。〔記錄檔〕3.53 秒。</summary>
+        internal const double P4BossesReturnAt = 3.53;
+        internal const uint OracleReturnTimeline = 4564, UsurperReturnTimeline = 7747;
+
+        /// <summary>P5 的首領（潘多拉）提早在這時生成（隱藏）。〔記錄檔〕3.4 秒生成在場中、面朝南、不顯示，等動作播放時才出現。</summary>
+        internal const double PandoraSpawnAt = 3.4;
+
+        /// <summary>希瓦·米特隆的臺詞（54 號）。〔記錄檔〕5.63 秒。</summary>
+        internal const double UsurperLineAt = 5.63;
+
+        /// <summary>希瓦·米特隆的演出招式 0x9D27（結束動作 mon_sp002）。〔FF Logs〕9 場中位數 8.744；〔記錄檔〕8.75。</summary>
+        internal const double UsurperVisualAt = 8.74;
 
         /// <summary>演出招式 0x9D28（結束動作 alexthree_magnet_hikiyose），同一刻全員「擊倒」。〔FF Logs〕9 場中位數 9.636（9.594～9.657）。</summary>
         internal const double PullInAt = 9.64;
@@ -171,8 +197,46 @@ namespace Simulant.Content.U7a.Data
         /// <summary>面朝北（π）。〔FF Logs〕facing −158。</summary>
         internal const float PullInHeading = (float)Math.PI;
 
-        /// <summary>全員的擊倒解除。〔FF Logs〕9 場中位數 76.853（76.803～76.893）；潘朵拉 77.07 可以選中。</summary>
-        internal const double KnockdownEndsAt = 76.85;
+        /// <summary>
+        /// 原生演出開始：進入演出介面（導演事件 0x8000001A，遊戲自己隱藏介面與場標），同時播三個動作。〔記錄檔〕0x8000001A 在 10.76 秒。
+        /// ACT 不記播放動作的封包，和介面同時播是〔推論〕；依據是遊戲內實測（要先進入介面，鏡頭才會動）和實戰影片比對
+        /// （以演出畫面對齊，介面消失與臺詞淡出和實戰差約 0.07 秒）。
+        /// </summary>
+        internal const double SceneStartAt = 10.76;
+
+        /// <summary>極限技量表填滿的時間〔自訂〕：要在介面隱藏前漲滿（約 5 秒）。〔遊戲內錄影〕介面隱藏時量表不會漲，隱藏後才填的話，介面回來時會從零開始漲。
+        /// 〔實戰影片〕實戰在 P4 就一直是滿的三格，介面回來時也是。</summary>
+        internal const double LimitBreakFilledAt = 0.5;
+
+        /// <summary>
+        /// 北側的水晶（未來的碎片）與裡面的琳、蓋婭的幻影離開。〔記錄檔〕水晶 3.3 秒，兩個幻影 12.6 秒（場地效果 0x2E 收掉水晶外層的同時）。
+        /// </summary>
+        internal const double CrystalGoneAt = 3.3, PhantomsGoneAt = 12.6;
+        internal const uint PandoraSceneTimeline = 4561, UsurperSceneTimeline = 4578, OracleSceneTimeline = 4573;
+
+        /// <summary>三個動作的長度（秒）。〔遊戲資料〕1950 格、每秒 30 格。</summary>
+        internal const double SceneSeconds = 65;
+
+        /// <summary>演出中的場地效果（時間、槽位、播放、保存）：北邊的水晶收起；白光時地板換成 P5。〔記錄檔〕</summary>
+        internal static readonly (double At, uint Slot, ushort Play, ushort Save)[] SceneMapEffects =
+        {
+            (12.76, 0x2E, 0x8, 0x4),
+            (32.79, 0x28, 0x8, 0x4), (32.79, 0x29, 0x4, 0x4), (32.79, 0x2F, 0x2, 0x1)
+        };
+
+        /// <summary>天氣換成 P5：ACT 不記天氣，和地板同一刻〔推論：那時畫面全白〕。</summary>
+        internal const double SceneWeatherAt = 32.79;
+
+        /// <summary>音樂停下（曲目 1），遮嘴後吉他響起時換成 P5 的音樂。〔記錄檔〕導演事件 0x80000001。</summary>
+        internal const double SceneSilenceAt = 25.78, SceneMusicAt = 65.31;
+        internal const ushort SilentBgm = 1;
+
+        /// <summary>兩位舊首領隱藏、回收。〔記錄檔〕75.25 秒隱藏（動作還沒播完），約 1 秒後移除。</summary>
+        internal const double P4BossesGoneAt = 75.25;
+
+        /// <summary>退出演出介面（導演事件 0x8000001B）、全員的擊倒解除。〔記錄檔〕76.80 與 76.86；〔FF Logs〕擊倒 9 場中位數 76.853；潘朵拉 77.07 可以選中。</summary>
+        internal const double SceneEndAt = 76.80;
+        internal const double KnockdownEndsAt = SceneEndAt;
 
         internal const uint UsurperVisual = 0x9D27, PullIn = 0x9D28;
 
@@ -192,257 +256,12 @@ namespace Simulant.Content.U7a.Data
         /// </summary>
         internal const float PullSpeed = 25f;
 
-        /// <summary>
-        /// 場標在拉人時（0x9D28）隱藏、擊倒解除時放回（繁中服分支 2026-12-16，使用者要求：場標會影響過場的視覺效果）。
-        /// 隱藏時間照使用者的要求；放回的時間是〔自訂〕：起身後 P5 要用場標。
-        /// </summary>
-        internal const double WaymarksHiddenAt = PullInAt, WaymarksBackAt = KnockdownEndsAt;
-
         /// <summary>從 position 被拉到哪裡：沿著到施法點的直線，停在離施法點 PullStopDistance 米；本來就在這個距離內的不動。</summary>
         internal static Vector2 PullTarget(Vector2 position)
         {
             var away = position - PullInPosition;
             var distance = away.Length();
             return distance <= PullStopDistance ? position : PullInPosition + away * (PullStopDistance / distance);
-        }
-
-        // 繁中服分支（2026-12-15，使用者回報這段沒有演出、臺詞沒有語音）：客戶端沒有這段的過場動畫檔
-        // （〔遊戲資料〕Cutscene 表絕 光暗未來殲滅戰只有開場 bosrag00310 與過本 bosrag00320），副本控制器也只能播 Cutscene 表的過場，
-        // 所以改成在場上演。第二版（使用者提供的過場分析報告，影片 00:45～01:52）：
-        // 兩位首領發光 → 化成兩顆光球逆時針繞場、在場中相撞 → 閃光後場中留下光核 → 潘多拉出現、擺姿勢。
-        // 〔推論〕影片與模擬的對應：模擬秒數 ≈ 影片秒數 − 35.2（過場 67 秒對上擊倒 9.64～76.85 秒的 67.2 秒）。
-        // 以下時間、位置都是依影片換算的〔推論〕；動作、特效用遊戲裡現成的代替（見各常數說明）。
-
-        /// <summary>暗之巫女站到希瓦·米特隆的對面（場中往東 5.5 米），面朝南〔推論：和 UsurperVisualPosition 對稱〕。</summary>
-        internal static readonly Vector2 OracleJoinPosition = new Vector2(105.5f, 100);
-
-        /// <summary>
-        /// 兩位首領身上發光（影片 00:49、00:50）。用施法舉手的光（ActionTimeline 3202，mon_sp/[SKL_ID]/mon_sp002）代替
-        /// 〔遊戲資料：暗之巫女的時間結晶等招式用這個〕；是否像影片的發光是〔推論〕，待實測。
-        /// </summary>
-        internal const double UsurperGlowAt = 14.0, OracleGlowAt = 15.0;
-        internal const uint GlowTimeline = 3202;
-
-        /// <summary>兩顆光球提早生成（隱藏），BossesBecomeOrbsAt 才放到首領的位置〔自訂〕。</summary>
-        internal const double OrbSpawnAt = 12.0;
-
-        /// <summary>
-        /// 兩位首領化成光球（影片 00:52）：首領播離場動作後回收，光球出現在首領的位置。
-        /// 光球用 P2 的「聖光」〔遊戲資料：BNpcBase 17826〕；影片一顆白一顆紫，遊戲資料沒有紫色的光球，兩顆都用聖光。
-        /// </summary>
-        internal const double BossesBecomeOrbsAt = 17.0;
-
-        /// <summary>兩顆光球在場中相撞（影片 00:57.4），閃光（聖光的爆炸）後只留一顆在場中當光核。</summary>
-        internal const double OrbsCollideAt = 22.2;
-
-        /// <summary>光球繞場：繞 1.25 圈；半徑從 5.5 米放大到 9 米（OrbitPeakAt），再收到場中。〔推論：依影片〕</summary>
-        internal const double OrbitTurns = 1.25;
-        internal const float OrbitMaxRadius = 9f;
-        internal const double OrbitPeakAt = 19.5;
-
-        /// <summary>
-        /// 光球的移動封包（繁中服分支，2026-12-15，使用者回報光球繞場「幀率很低」：原本每 0.2 秒重新下一次移動指令，每次都先停下再起步）：
-        /// 改成每 OrbPacketSeconds 直接送一次位置封包（同 SimMovementController 一般移動的做法，客戶端會平順地追上），
-        /// 位置取軌道前方 OrbLeadSeconds，讓光球在下一個封包到之前不會先到點停下。〔自訂〕
-        /// </summary>
-        internal const double OrbPacketSeconds = 0.1, OrbLeadSeconds = 0.15;
-
-        /// <summary>第 orb 顆光球在 t 秒要送出的位置（軌道前方 OrbLeadSeconds）。</summary>
-        internal static Vector2 OrbPacketTarget(int orb, double t) => OrbPosition(orb, t + OrbLeadSeconds);
-
-        /// <summary>第 orb 顆光球在 t 秒沿軌道的速度，換成移動封包的速度參數（每秒 0.1 米為 1，至少 1）。</summary>
-        internal static byte OrbSpeedParam(int orb, double t)
-        {
-            const double h = 0.01;
-            var speed = (OrbPosition(orb, t + h) - OrbPosition(orb, t - h)).Length() / (2 * h);
-            return (byte)Math.Max(1, Math.Min(255, Math.Round(speed * 10)));
-        }
-
-        /// <summary>
-        /// 第 orb 顆光球（0＝希瓦·米特隆、1＝暗之巫女）在 t 秒的位置（模擬座標，y 往南）。
-        /// 北在上時逆時針繞場，兩顆始終在場中兩側對稱；BossesBecomeOrbsAt 前在首領的位置，OrbsCollideAt 後在場中。
-        /// </summary>
-        internal static Vector2 OrbPosition(int orb, double t)
-        {
-            var center = new Vector2(100, 100);
-            var start = orb == 0 ? UsurperVisualPosition : OracleJoinPosition;
-            if (t <= BossesBecomeOrbsAt)
-                return start;
-            if (t >= OrbsCollideAt)
-                return center;
-
-            var startRadius = (start - center).Length();
-            double radius;
-            if (t <= OrbitPeakAt)
-                radius = startRadius + (OrbitMaxRadius - startRadius) * SmoothStep((t - BossesBecomeOrbsAt) / (OrbitPeakAt - BossesBecomeOrbsAt));
-            else
-                radius = OrbitMaxRadius * (1 - SmoothStep((t - OrbitPeakAt) / (OrbsCollideAt - OrbitPeakAt)));
-
-            var u = (t - BossesBecomeOrbsAt) / (OrbsCollideAt - BossesBecomeOrbsAt);
-            var angle = (orb == 0 ? Math.PI : 0) + 2 * Math.PI * OrbitTurns * u;
-            return center + new Vector2((float)(radius * Math.Cos(angle)), (float)(-radius * Math.Sin(angle)));
-        }
-
-        private static double SmoothStep(double t)
-        {
-            var x = t < 0 ? 0 : t > 1 ? 1 : t;
-            return x * x * (3 - 2 * x);
-        }
-
-        /// <summary>潘多拉在場中出現（不可選中，播 AppearTimeline），光核同時回收（影片 01:09.7）〔推論〕；〔FF Logs〕77.07 秒才可以選中。</summary>
-        internal const double PandoraAppearsAt = 34.5;
-
-        /// <summary>P5 的首領（潘多拉）提早在這時生成（隱藏、停在場外），PandoraAppearsAt 才顯示〔自訂〕。</summary>
-        internal const double PandoraSpawnAt = 11.0;
-
-        /// <summary>
-        /// 潘多拉在隱藏中提早幾秒移到場中（連模型位置一起寫），出現後幾秒核對模型位置。〔自訂〕
-        /// 繁中服分支（2026-12-15，使用者回報潘多拉出現在北邊很遠的地方）：當時推論出現時才移動的話模型會留在待命點；
-        /// 2026-12-16 的日誌顯示模型有移到場中，使用者看到的是她停放時沒有隱藏住（見下面 BehindCameraPosition）。保留提早移動與核對。
-        /// </summary>
-        internal const double PandoraPlaceLead = 0.5, PandoraModelCheckDelay = 0.3;
-
-        // 繁中服分支（2026-12-16，使用者回報潘多拉還是在北邊很遠的地方看得到、出現時沒有瞬移特效）：
-        // 1. 停放點在場中往北 300 米（Scene.ParkedPosition），剛好在玩家往北看場中的視線後面。上一版 22～34 秒（潘多拉還沒出現）
-        //    使用者就看到她，表示生成時的 DisableDraw 沒有維持住〔推論，原因待日誌的繪製旗標確認〕。改成生成後移到鏡頭後方、再隱藏一次。
-        // 2. 7747（warp/warp_end）只播 cbbm_warp_3 這段動畫〔遊戲資料：TMB 只有一個 C010〕；原作者的希瓦是先播自己模型的
-        //    hide/mon_sp009（有音效、特效、透明淡出）再播 7747，潘多拉的模型 m0914 沒有任何 hide 動作，所以看不到瞬移特效。
-        //    改用使用者提的做法：光核炸開成強光（同 22.2 秒相撞的閃光），潘多拉在閃光裡出現。
-
-        /// <summary>鏡頭後方的待命點：場中往南 300 米。分鏡都從玩家（被拉到南邊）背後往北看，這裡在鏡頭後面。〔自訂〕</summary>
-        internal static readonly Vector2 BehindCameraPosition = new Vector2(100, 400);
-
-        /// <summary>潘多拉生成後這時移到鏡頭後方待命。〔自訂：生成要一點時間〕</summary>
-        internal const double PandoraWaitAt = PandoraSpawnAt + 1.0;
-
-        /// <summary>光核炸開後幾秒潘多拉出現、幾秒回收光核（太早回收，閃光的特效可能跟著消失）。〔自訂〕</summary>
-        internal const double PandoraRevealAfterFlash = 0.1, CoreDespawnAfterFlash = 0.5;
-
-        /// <summary>
-        /// 潘多拉擺姿勢：臺詞 61 號「啊——！」時爆發（影片 01:34），33 號之前拔雙劍（影片 01:42）。
-        /// 用 P5 招式的動作代替〔遊戲資料〕：3208＝mon_sp008（潘朵拉魔盒）、3206＝mon_sp006（雙劍技）；像不像是〔推論〕，待實測。
-        /// </summary>
-        internal const double PandoraBurstAt = 59.0, PandoraSwordsAt = 66.8;
-        internal const uint PandoraBurstTimeline = 3208, PandoraSwordsTimeline = 3206;
-
-        /// <summary>臺詞時間（影片換算）。〔推論〕</summary>
-        internal const double Line55At = 12.3, Line56At = 24.5, Line57At = 30.0, Line58At = 43.0,
-            Line59At = 47.0, Line60At = 51.0, Line61At = 59.0, Line33At = 69.0;
-
-        // 繁中服分支（2026-12-15，使用者回報第一版鏡頭「很陽春」、拉近後只看到潘多拉的下半身）：改成分鏡表。
-        // 遊戲鏡頭只能繞著本機角色的注視點轉，所以每個分鏡都是「從玩家背後、隔著玩家看對象的某個高度」，
-        // 拉近用縮小視角（FoV）。
-        // 對象的高度：第一版用模型的 GameObject.Height，實測首領都只有約 1 米（日誌 2026-12-15：希瓦·米特隆 0.98、縮放 3.50），
-        // 不是畫面上的身高，鏡頭因此一直對著首領腳邊（使用者回報「一直看地板」）。改用縮放×模型高度（CameraSubjectHeight）。
-        // 第三版先用 1.6 米（人的身高）當模型高度，使用者回報特寫「焦點全是潘多拉的腰」；改用遊戲資料 ModelChara 的模型高度（約 2.3 米）。
-        // 以下分鏡依過場分析報告排，時間是影片換算的〔推論〕，距離、視角、高度比例是〔自訂〕。
-
-        /// <summary>分鏡看的對象。</summary>
-        internal const int CameraSubjectBossPair = 0, CameraSubjectUsurper = 1, CameraSubjectOracle = 2,
-            CameraSubjectCenter = 3, CameraSubjectPandora = 4;
-
-        /// <summary>開始控制鏡頭（全員擊倒之後；約 10.5～11.1 秒玩家被拉到南邊，鏡頭每幀照玩家當下的位置算，會跟著移動）與還原鏡頭的時間。〔自訂〕</summary>
-        internal const double CameraStartAt = 9.8, CameraFinishAt = 76.6;
-
-        /// <summary>
-        /// 縮放 1 時的模型高度（米）。〔遊戲資料〕ModelChara 的 Unknown1：希瓦·米特隆（BNpcBase 17833 → ModelChara 4375，m0640）2.25455、
-        /// 暗之巫女（17835 → 3057）2.3899、潘多拉（17839 → 4293，m0914）2.28399。這一欄是模型高度是〔推論〕：
-        /// 換算潘多拉約 8 米，和使用者實測（瞄 4.8～5.2 米時特寫對到腰）相符。
-        /// </summary>
-        internal const float UsurperModelHeight = 2.25455f, OracleModelHeight = 2.3899f, PandoraModelHeight = 2.28399f;
-
-        /// <summary>讀不到縮放時用的身高（米），等於縮放 3.5 的潘多拉。〔推論〕</summary>
-        internal const float CameraDefaultHeight = 3.5f * PandoraModelHeight;
-
-        /// <summary>場中（光球、光核）的參考高度（米）；分鏡用它的比例取高度。〔自訂，沿用第二版〕</summary>
-        internal const float CameraCenterHeight = 8f;
-
-        /// <summary>縮放 scale、模型高度 modelHeight 的對象在畫面上的身高（米）；縮放不合理時用 CameraDefaultHeight。</summary>
-        internal static float CameraSubjectHeight(float scale, float modelHeight)
-            => !float.IsNaN(scale) && scale >= 0.1f && scale <= 20f ? scale * modelHeight : CameraDefaultHeight;
-
-        /// <summary>演出時放寬的鏡頭限制（只放寬，結束時還原）。〔自訂〕</summary>
-        internal static readonly CameraLimits CameraLimits = new CameraLimits { MinFoV = 0.1f, MaxFoV = 1.0f, MinDistance = 1.0f, MaxDistance = 30f };
-
-        /// <summary>
-        /// 鏡頭跟著遊戲畫面每幀寫一次（CameraPump，繁中服分支 2026-12-15：原本每 1/30 秒輪詢，實際約 47 毫秒才一次，使用者回報幀率很低）；
-        /// 對象位置每 CameraSubjectSeconds 讀一次（對象幾乎不動）；每 CameraReportSeconds 在日誌記一次仰角修正。〔自訂〕
-        /// </summary>
-        internal const double CameraSubjectSeconds = 0.1, CameraReportSeconds = 5;
-
-        /// <summary>分鏡對象的數量（CameraSubjectBossPair～CameraSubjectPandora）。</summary>
-        internal const int CameraSubjectCount = 5;
-
-        /// <summary>P4→P5 分鏡表（零點同上）。括號裡是影片的時間。</summary>
-        internal static readonly CameraCue[] P4ToP5Camera =
-        {
-            // 擊倒後看向兩位首領（00:45）
-            Cue(9.9, 1.5, CameraSubjectBossPair, 0.35f, 6, 0.9f),
-            // 希瓦·米特隆臉部特寫，說「你我將化為一體」（00:47）
-            Cue(11.4, 1.6, CameraSubjectUsurper, 0.86f, 3, 0.22f),
-            // 暗之巫女特寫（00:50）
-            Cue(14.8, 0.6, CameraSubjectOracle, 0.84f, 3, 0.24f),
-            // 兩位一起發光（00:51）
-            Cue(15.8, 1.2, CameraSubjectBossPair, 0.5f, 4, 0.75f),
-            // 俯瞰光球繞場（00:52～00:57）
-            High(17.3, 0, CameraSubjectCenter, 1.1f, 8, 0.9f),
-            High(17.6, 1.4, CameraSubjectCenter, 1.1f, 24, 1.0f),
-            // 相撞、閃光，看著光核（00:57～01:09）
-            Cue(22.3, 0.4, CameraSubjectCenter, 0.3f, 5, 0.6f),
-            Cue(26.0, 4.0, CameraSubjectCenter, 0.3f, 4, 0.32f),
-            // 潘多拉出現：腳 → 臉（01:10～01:14）
-            Cue(34.8, 0, CameraSubjectPandora, 0.8f, 3, 0.2f),
-            Cue(38.3, 0, CameraSubjectPandora, 0.72f, 3, 0.14f),
-            Cue(39.3, 3.0, CameraSubjectPandora, 0.5f, 4, 0.8f),
-            // 「這個樣子是？！」臉部特寫（01:18）
-            Cue(42.8, 0, CameraSubjectPandora, 0.92f, 2, 0.2f),
-            // 「琳，你在嗎？！」（01:22）
-            Cue(46.8, 0.8, CameraSubjectPandora, 0.92f, 3, 0.17f),
-            // 由上往下看潘多拉（01:25）
-            High(50.3, 0, CameraSubjectPandora, 0.75f, 14, 0.85f),
-            // 「蓋亞！」之後的掙扎（01:30～01:32）
-            Cue(54.8, 0, CameraSubjectPandora, 0.6f, 2, 0.5f),
-            Cue(56.5, 2.0, CameraSubjectPandora, 0.85f, 2, 0.3f),
-            // 「啊——！」爆發，俯瞰拉遠（01:34～01:37）
-            High(58.8, 0, CameraSubjectPandora, 1.1f, 12, 0.9f),
-            High(59.3, 2.5, CameraSubjectPandora, 1.1f, 22, 1.0f),
-            // 眼睛特寫（01:39～01:41）
-            Cue(63.8, 0, CameraSubjectPandora, 0.9f, 1.8f, 0.16f),
-            Cue(65.0, 1.5, CameraSubjectPandora, 0.9f, 1.8f, 0.13f),
-            // 拔雙劍（01:42～01:44）
-            Cue(66.8, 0, CameraSubjectPandora, 0.75f, 3, 0.3f),
-            Cue(68.8, 0.8, CameraSubjectPandora, 0.6f, 3, 0.45f),
-            // 「還沒完！」全身（01:46）
-            Cue(70.8, 0, CameraSubjectPandora, 0.45f, 2, 0.85f),
-            // 轉回原本的鏡頭，面向潘多拉（01:49～）
-            new CameraCue { At = 74.0, Blend = 2.5, Subject = CameraSubjectPandora, HeightRatio = 0.5f, OriginalView = true },
-        };
-
-        private static CameraCue Cue(double at, double blend, int subject, float heightRatio, float distance, float fov)
-            => new CameraCue { At = at, Blend = blend, Subject = subject, HeightRatio = heightRatio, Distance = distance, FoV = fov };
-
-        private static CameraCue High(double at, double blend, int subject, float elevation, float distance, float fov)
-            => new CameraCue { At = at, Blend = blend, Subject = subject, Elevation = elevation, Distance = distance, FoV = fov };
-
-        /// <summary>
-        /// P4→P5 臺詞補的語音：〔遊戲資料〕副本控制器臺詞 55～61 號的語音欄位是 0（沒有語音），
-        /// 這裡的對應是用語音辨識比對沒有臺詞列的 vo_line（日語原音）找出來的〔推論〕。
-        /// 信心：55、57、59 高；56、60、61 中；58 低（辨識是「そんな…まさか」，和「這個樣子是？！」不完全相同）。
-        /// 其他臺詞（54、33 號等）表裡本來就有語音，回傳 0。
-        /// </summary>
-        internal static uint P4ToP5VoiceOf(uint line)
-        {
-            switch (line)
-            {
-                case 55: return 8205536;
-                case 56: return 8205537;
-                case 57: return 8205561;
-                case 58: return 8205538;
-                case 59: return 8205562;
-                case 60: return 8205511;
-                case 61: return 8205539;
-                default: return 0;
-            }
         }
 
         // ── P1 樂園絕技 ──

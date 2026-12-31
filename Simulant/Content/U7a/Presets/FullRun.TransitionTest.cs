@@ -182,6 +182,14 @@ namespace Simulant.Content.U7a.Presets
                     }, "轉場測試：暗之巫女離場");
                     timeline.At(TestPreviousEndsAt + 1.2, () => EndForTransitionTest(index), "轉場測試：P3 結束");
                     break;
+                case (int)TransitionTestChoice.P4ToP5:
+                    // 同 P4 完整的結尾：兩位首領原地隱去。
+                    timeline.At(TestPreviousEndsAt, () =>
+                    {
+                        HideP4Bosses();
+                        EndForTransitionTest(index);
+                    }, "轉場測試：P4 結束");
+                    break;
                 default:
                     timeline.At(TestPreviousEndsAt, () => EndForTransitionTest(index), $"轉場測試：{previous.Name} 結束");
                     break;
@@ -250,10 +258,8 @@ namespace Simulant.Content.U7a.Presets
                 [TransitionTestChoice.P1ToP2] = "P1→P2（絕命戰士倒下、冰巫女出場）",
                 [TransitionTestChoice.P2ToP3] = "P2→P3（希瓦對蓋婭施法、蓋婭變成暗之巫女）",
                 [TransitionTestChoice.P3ToP4] = "P3→P4（暗之巫女離場、P4 首領出場）",
-                [TransitionTestChoice.P4ToP5] = "P4→P5（化成光球、潘多拉出現，約 1.5 分鐘）"
-            }, "要看哪一段轉場。"),
-            new CheckBoxOption(nameof(TransitionCamera), "P4→P5 鏡頭演出（實驗性）", true,
-                "同「P1～P5 全程」的同名選項：P4→P5 的對話期間照過場的分鏡運鏡，會直接修改遊戲鏡頭。")
+                [TransitionTestChoice.P4ToP5] = "P4→P5（遊戲原生的轉場演出，約 1.5 分鐘）"
+            }, "要看哪一段轉場。")
         };
 
         [SimOption] public TransitionTestChoice Transition { get; set; } = TransitionTestChoice.P4ToP5;

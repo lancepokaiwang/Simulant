@@ -37,6 +37,11 @@ namespace Simulant.Game
         SetContentAttributeRectMask = 0x8000000D,
         /// <summary>a3 非零时打开封锁区域传送提示，为 0 时关闭。</summary>
         SetSealedAreaTeleportPrompt = 0x80000013,
+        /// <summary>
+        /// 繁中服分支新增：进入过场演出界面（隐藏战斗界面）。a3 非零时接管镜头相关状态，a4 非零时隐藏界面，由 <see cref="ExitCutscene"/> 恢复。
+        /// 〔記錄檔〕絕伊甸 P4→P5 為 a3=1、a4=1；參數含義由反組譯推論。
+        /// </summary>
+        EnterCutscene = 0x8000001A,
         /// <summary>退出过场演出界面，恢复演出期间接管的镜头。</summary>
         ExitCutscene = 0x8000001B,
         /// <summary>显示副本字幕。a3 为 InstanceContentTextData 编号，显示时长为 a4 × 0.1 秒。</summary>

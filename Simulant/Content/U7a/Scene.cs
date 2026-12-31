@@ -294,14 +294,28 @@ namespace Simulant.Content.U7a
 
         /// <summary>
         /// 轉場測試用（繁中服分支，2026-12-15）：P4 結束時場上的希瓦·米特隆與暗之巫女。生成參數與站位同 PrepareDarklit，
-        /// 不生成聖龍與水晶（P4 結束時不在場上〔推論〕）。主首領交給 ready 的是希瓦·米特隆。
+        /// 不生成聖龍（P4 結束時不在場上〔推論〕）。主首領交給 ready 的是希瓦·米特隆。
         /// </summary>
         internal void PrepareP4Ending(Action<SimActor> ready)
         {
-            var actorReady = WhenAllActorsReady(2, () => ready(Shiva));
+            var actorReady = WhenAllActorsReady(5, () => ready(Shiva));
             SpawnOracle(Center + new Vector2(0, 5), actorReady);
             SpawnShiva(Center, πf, actorReady);
+            // 繁中服分支（2026-12-30）：實戰演出開頭北側的水晶、琳與蓋婭都還在。血量同時間結晶的練習。
+            SpawnCrystal(169245, actorReady);
         }
+
+        /// <summary>
+        /// P4→P5 的演出開頭還看得到水晶裡的琳與蓋婭（繁中服分支，2026-12-30）：換階段前取出來，由 全程.PlayP4ToP5 照記錄檔的時間回收。
+        /// </summary>
+        internal (SimActor Crystal, SimActor[] Phantoms) TakeCrystalForTransition()
+        {
+            var result = (Crystal?.Actor, _crystalPhantoms.ToArray());
+            _crystalPhantoms.Clear();
+            return result;
+        }
+
+        private readonly List<SimActor> _crystalPhantoms = new List<SimActor>();
 
         internal void PrepareDarklitTargets()
         {
@@ -365,11 +379,14 @@ namespace Simulant.Content.U7a
                 foreach (var actor in Party)
                     actor.SetStatus(StatusId.击倒, PandoraOpeningStunSeconds, 3783, Helpers[0]);
             // 繁中服分支：極限技量表是本機的介面，示範模式下要交給本人而不是替身（替身是模擬出來的角色，收不到只給本機的控制）。
-            EntityManager.ShowLimitBreakGauge(LocalPlayer ?? Party[playerSlot], 3, 30_000);
+            FillLimitBreakGauge(playerSlot);
             if (openingStun)
                 EntityManager.Scheduler.ScheduleAfter(PandoraOpeningStunSeconds,
                     () => LogDirector(0x8000001B, 1), "全隊擊倒解除");
         }
+
+        internal void FillLimitBreakGauge(int playerSlot)
+            => EntityManager.ShowLimitBreakGauge(LocalPlayer ?? Party[playerSlot], 3, 30_000);
 
         /// <summary>初始化八人小队的开场仇恨，并让首领选中主坦。</summary>
         internal void SetTankTarget(SimActor boss)
@@ -577,6 +594,7 @@ namespace Simulant.Content.U7a
                 }
             }
             Crystal = null;
+            _crystalPhantoms.Clear();
             Pandora = null;
             Oracle = null;
             Shiva = null;
@@ -758,6 +776,7 @@ namespace Simulant.Content.U7a
 
                     // 不继承前一阶段的显示标志；保留不可选中，但让人物正常绘制。
                     var ryne = spec.BNpcBaseId == 17844;
+                    _crystalPhantoms.Add(actor);
                     actor.ActorControl(ActorControlCategory.PlayActionTimeline, ryne ? 11415u : 3207u);
                     EntityManager.Scheduler.ScheduleAfter(1.084, () =>
                     {
