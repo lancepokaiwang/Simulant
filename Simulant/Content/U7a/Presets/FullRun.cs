@@ -510,6 +510,10 @@ namespace Simulant.Content.U7a.Presets
         // _sceneSkipped：潘多拉太晚生成，整段略過；_sceneMerged：白光之後，場上只剩潘多拉。
         private bool _screenHeld, _sceneInterrupted, _sceneSkipped, _sceneMerged;
         private SimActor[] _sceneBosses = Array.Empty<SimActor>();
+        // P5 的音樂已在演出中換好；沒換成的話 P5 零點再換一次。
+        private bool _sceneMusicReady;
+        // 演出開始後的真實時間：重播可以變速，但遊戲播的動作一定是 65 秒。
+        private readonly System.Diagnostics.Stopwatch _sceneClock = new System.Diagnostics.Stopwatch();
         // SetRenderVisibility 0 設的繪製旗標〔遊戲內實測 2026-12-31〕。它不會自己消失，要用 SetRenderVisibility 1 解除；
         // 還在的時候角色動作裡的鏡頭軌也不會播。
         private const ulong RenderHiddenFlag = 0x10000;
@@ -619,11 +623,16 @@ namespace Simulant.Content.U7a.Presets
             // 實戰介面回來時極限技就是滿的；介面隱藏時量表不會漲，所以要在隱藏前先填滿。
             At(TransitionData.LimitBreakFilledAt, () => Scene.FillLimitBreakGauge(Self), "極限技量表先填滿");
             At(TransitionData.SceneSilenceAt, () => TryScene("停下音樂", () => SetSceneMusic(TransitionData.SilentBgm)), "音樂停下");
-            At(TransitionData.SceneMusicAt, () => TryScene("P5 的音樂", () => SetSceneMusic(Scene.P5.BGM)), "P5 的音樂");
+            At(TransitionData.SceneMusicAt, () => TryScene("P5 的音樂", () =>
+            {
+                SetSceneMusic(Scene.P5.BGM);
+                _sceneMusicReady = true;
+            }), "P5 的音樂");
             At(TransitionData.P4BossesGoneAt, () => Retire(usurper, oracle), "回收希瓦·米特隆與暗之巫女");
             At(TransitionData.SceneEndAt, () =>
             {
                 // 還原失敗也要解除擊倒、讓 P5 開始；停止時 OnStop 會再試。
+                StopUnfinishedScene();
                 LeaveNativeScene();
                 foreach (var actor in Scene.Party)
                     if (actor.IsActive)
@@ -662,6 +671,7 @@ namespace Simulant.Content.U7a.Presets
                 // 〔遊戲內實測 2026-12-31〕先播動作、0.1～0.2 秒後才進入介面的三種寫法，鏡頭都停在玩家的視角。
                 _nativeScene = true;
                 Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.EnterCutscene, 1, 1);
+                _sceneClock.Restart();
                 _host.LogSim("【全程】P4→P5：原生演出開始，介面隱藏。");
                 // 先播動作再解除隱藏：動作的前 650 格她本來就看不見，反過來做會閃現待機姿勢。
                 Play(pandora, TransitionData.PandoraSceneTimeline);
@@ -760,6 +770,14 @@ namespace Simulant.Content.U7a.Presets
             Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.ExitCutscene, 1);
             _nativeScene = false;
             _host.LogSim("【全程】P4→P5：已還原介面與鏡頭。");
+        }
+
+        /// <summary>重播快轉時，退出演出介面的時間到了動作還沒播完：先停下潘多拉的動作（鏡頭軌在裡面），P5 的鏡頭才會是玩家自己的。</summary>
+        private void StopUnfinishedScene()
+        {
+            lock (_sceneGate)
+                if (_nativeScene && _sceneClock.Elapsed.TotalSeconds < TransitionData.SceneSeconds)
+                    TryScene("停下還沒播完的演出", () => Scene.Pandora.ActorControl(ActorControlCategory.StopActorTimeline));
         }
 
         /// <summary>退出演出介面，最多試三次；都失敗時記警告，機制仍會繼續，OnStop 會再試。</summary>
@@ -899,7 +917,7 @@ namespace Simulant.Content.U7a.Presets
                     // 2026-12-30：P4→P5 的音樂也在演出中換好了，再換一次會從頭播。
                     if (ReferenceEquals(_environment, phase.Phase) && _environmentWorld == _host.WorldGeneration)
                     {
-                        if (!_sceneMusic)
+                        if (!_sceneMusicReady)
                             SwitchMusic(phase.Phase);
                     }
                     // 繁中服分支（2026-12-23）：〔記錄檔〕P3 的地板到暗之巫女可以選中時才換，零點只換音樂。
