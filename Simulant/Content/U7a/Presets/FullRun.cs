@@ -710,7 +710,7 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>
         /// 演出被暫停或出錯中斷（呼叫前先拿 _sceneGate）：三個動作都停下，之後不再接著演；演出由遊戲播放，沒有辦法停在一半再接著播。
         /// 〔遊戲內實測 2026-12-31〕只送 StopActorTimeline 時鏡頭會停，但動作帶的特效（包括全白的閃光）與字幕會繼續播，
-        /// 所以兩位舊首領直接離場，潘多拉收掉模型，白光之後才重新出現〔自訂〕。
+        /// 所以兩位舊首領直接離場，潘多拉收掉模型並藏起來，白光之後才重新出現〔自訂〕。
         /// </summary>
         private void InterruptScene()
         {
@@ -722,10 +722,15 @@ namespace Simulant.Content.U7a.Presets
                     if (actor == null || !actor.IsActive)
                         return;
                     actor.ActorControl(ActorControlCategory.StopActorTimeline);
-                    if (actor == pandora)
-                        actor.Entity.DisableDraw();
-                    else
+                    if (actor != pandora)
+                    {
                         actor.Despawn();
+                        return;
+                    }
+                    // 只收模型的話遊戲會馬上再畫出來，她會提早站在 P4 的場地；另外用隱藏旗標藏到白光。
+                    _pandoraConcealed = true;
+                    actor.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+                    actor.Entity.DisableDraw();
                 });
             if (_sceneMerged)
                 ShowPandoraAfterInterrupt();
