@@ -400,7 +400,8 @@ namespace Simulant.Content.HeavyweightShared
         {
             var replay = Simulant.SimReplay.ReplayPlayback.Current;
             foreach (var boss in Bosses)
-                if (!Finished && boss != null && boss.IsActive && boss.Entity.IsTargetable && replay.RecordedPosition(boss, out var position, out var heading) && InArena(position, 0)
+                // 已經離場藏起來的不放回場內，否則會在場上閃爍。
+                if (!Finished && boss != null && boss.IsActive && !boss.StayHidden && boss.Entity.IsTargetable && replay.RecordedPosition(boss, out var position, out var heading) && InArena(position, 0)
                     && Vector2.Distance(boss.Pos, position) >= tolerance)
                     Teleport(boss, position, heading);
         }
@@ -503,15 +504,21 @@ namespace Simulant.Content.HeavyweightShared
             boss.FollowTopEnmity = EnmityFollowMode.Disabled;
             boss.StopMoving();
             Vector2 from = boss.Pos;
+            // 起跳朝移動的方向；落地預設維持同一個方向。
             var facing = Vector2.Distance(from, landing) < 1 ? boss.Heading : HeadingOf(from, landing);
+            var landed = facing;
             if (!LandingFacesTravel && castHeading is double fixedHeading)
-                facing = (float)fixedHeading;
+            {
+                landed = fixedHeading;
+                if (Vector2.Distance(from, landing) < 0.5f)
+                    facing = landed;
+            }
             if (castHeading is double next)
                 Root._castHeadings[boss] = next;
             else
                 Root._castHeadings.Remove(boss);
             boss.ExecuteAt(Plain(action), new Vector3(landing, 0), (float)facing, hits: Array.Empty<SimActor>());
-            Scheduler.ScheduleAfter(0.4, () => Glide(boss, landing, 0.45, facing, token, follow), "首領起跳後移動");
+            Scheduler.ScheduleAfter(0.4, () => Glide(boss, landing, 0.45, landed, token, follow), "首領起跳後移動");
         }
 
         /// <summary>跳躍落地面向移動的方向，讀條才轉〔FF Logs：登天鬥四層〕。沒有核對過的副本傳回 false，落地就朝指定的方向。</summary>

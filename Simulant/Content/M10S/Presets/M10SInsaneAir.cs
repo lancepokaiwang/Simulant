@@ -134,6 +134,9 @@ namespace Simulant.Content.M10S.Presets
                 Appear(Blue, new Vector2(95, 100), 0);
                 SplitTargets();
                 GatherBosses(T(178.03), T(188.5));
+                // 極限炫技的停頓一直接到兄弟同心〔FF Logs〕；從這一段開始（單獨練習、重播跳轉）時沒有前一招，要自己停住。
+                foreach (var boss in new[] { Red, Blue })
+                    HoldBoss(boss, M10SSchedule.BrotherlyLove[0] - 178.03 + 0.1);
             }, "兩隻落地");
             timeline.At(T(M10SSchedule.BrotherlyLove[0]), BrotherlyLove, "兄弟同心");
             timeline.At(T(186.76), () =>
