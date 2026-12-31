@@ -66,8 +66,14 @@ namespace Simulant.Core
             {
                 if (ReferenceEquals(_encounterEntities, encounterEntities))
                 {
-                    ResetCore(endingSimulation: true);
-                    HideDutyAction(); // 排程停了才收，免得「啟用」又跑一次。
+                    try
+                    {
+                        ResetCore(endingSimulation: true);
+                    }
+                    finally
+                    {
+                        HideDutyAction(); // 排程停了才收，免得「啟用」又跑一次。
+                    }
                 }
             }
         }
@@ -493,7 +499,17 @@ namespace Simulant.Core
         internal void Reset()
         {
             lock (_gate)
-                ResetCore(endingSimulation: false);
+            {
+                // 這裡會放掉這一場的記錄，之後 EndSimulation 就不會再進來收按鈕。
+                try
+                {
+                    ResetCore(endingSimulation: false);
+                }
+                finally
+                {
+                    HideDutyAction();
+                }
+            }
         }
 
         private void ResetCore(bool endingSimulation, bool keepEncounter = false)

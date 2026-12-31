@@ -35,17 +35,16 @@ namespace Simulant.Content.ArkveldEx.Data
         }
 
         // 面向首領（朝北）時的左右：左是西、右是東〔攻略〕。
-        private static readonly Vector2 Right = new Vector2(110.5f, 84.5f), Left = new Vector2(82.7f, 94), Far = new Vector2(117.6f, 93.6f), Around = new Vector2(98, 100);
-        // 最後八散〔攻略〕：MT 靠首領、ST 在其後、D1 D2 分左右、H1 H2 再後，D3 D4 往左側空間；座標是〔自訂〕。
+        private static readonly Vector2 Right = new Vector2(110.5f, 84.5f), Left = new Vector2(90.4f, 84), Far = new Vector2(117.6f, 93.6f), Around = new Vector2(98, 100);
+        // 最後八散〔攻略站位圖量出，誤差約 1 公尺〕：MT 靠首領、ST 在其後、D1 D2 分左右、H1 H2 再後，D3 D4 往左側空間。照槽位順序。
         private static readonly Vector2[] Spreads =
         {
-            new Vector2(97, 86.5f), new Vector2(97, 94.5f), new Vector2(89.5f, 90), new Vector2(104.5f, 90.5f),
-            new Vector2(89.5f, 98), new Vector2(99, 102.5f), new Vector2(82.5f, 104), new Vector2(91, 106.5f)
+            new Vector2(99, 81.5f), new Vector2(99.4f, 88.9f), new Vector2(89.5f, 92.6f), new Vector2(109.4f, 90.8f),
+            new Vector2(91, 84), new Vector2(106.8f, 83.3f), new Vector2(82.2f, 98.6f), new Vector2(92, 102.3f)
         };
-        private static readonly int[] SpreadOrder = { 0, 1, 4, 5, 2, 3, 6, 7 };
 
         internal static Vector2 Stack(int slot) => SiegeData.NearGroup(slot) ? Right : Far;
-        internal static Vector2 Spread(int slot) => Spreads[SpreadOrder[slot]];
+        internal static Vector2 Spread(int slot) => Spreads[slot];
 
         internal static Step[] Route(int slot, int firstTarget)
         {

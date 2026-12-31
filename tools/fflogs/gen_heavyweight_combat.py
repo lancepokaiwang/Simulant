@@ -26,6 +26,7 @@ TANK={19,21,32,37}; HEAL={24,28,33,40}; MELEE={20,22,30,34,39,41}; RANGED={23,31
 # 物理招式〔遊戲資料〕：技能表 AttackType 1～3，其餘（5）是魔法。不要用減傷倍率反推：沒有分辨力的時候會猜錯。
 PHYSICAL={44486,46085,46086,46091,46092,46095,46096,46107,46108,46109,46111,46113,46122,46133,46367,46398,46464,46518,47082,47559,47760,48639,48640,43342,43889,43890,43895,43896,43900,43903,43909,43910,43935,43956,43957,43959,43960,44792,44805,44806,44812,45077,45078,45079,45080,45083,45084,45086,45087,45091,45092,45094,45095,45099,45101}
 COMBINED={500000,500001}
+ITEMS={44247}   # 副本專用的回復藥：補滿自己的血，不是職業的治療；記進 PlayerHeal 會把補血量改成別人的平均
 class Log:
     def __init__(s,key):
         info=json.load(open(os.path.join(root,key+'_info.json'),encoding='utf-8-sig')); s.ev=json.load(open(os.path.join(root,key+'_events.json'),encoding='utf-8-sig'))
@@ -89,7 +90,7 @@ for l in logs:
     for e in l.ev:
         if e.get('sourceID') not in l.party or e.get('abilityGameID') in COMBINED: continue
         if e['type']=='damage' and not e.get('tick') and isenemy(l,e.get('targetID')) and e['amount']>0: acts[l.job[e['sourceID']]][e['abilityGameID']].append(e['amount'])
-        if e['type']=='heal' and e.get('targetID') in l.party: heals[l.job[e['sourceID']]][e['abilityGameID']].append(e['amount']+e.get('overheal',0))
+        if e['type']=='heal' and e.get('targetID') in l.party and e.get('abilityGameID') not in ITEMS: heals[l.job[e['sourceID']]][e['abilityGameID']].append(e['amount']+e.get('overheal',0))
 avgd=lambda d,lo:{j:{a:round(sum(v)/len(v)) for a,v in sorted(x.items()) if len(v)>=lo} for j,x in sorted(d.items())}
 A=avgd(acts,2); H=avgd(heals,3)
 jobavg={j:round(sum(map(sum,x.values()))/sum(map(len,x.values()))) for j,x in acts.items()}

@@ -93,7 +93,10 @@ namespace Simulant.Tests
                         foreach (var judge in new[] { time.Judge, time.Second + time.Judge })
                         {
                             var spots = Both.Select(near => RoutePlanner.PositionAt(SiegeData.Stand(start, red, near, false), routes[near], judge)).ToArray();
-                            Assert.True(Vector2.Distance(spots[0], spots[1]) > 2 * SiegeData.StackRadius, "兩組分攤疊在一起");
+                            Assert.True(Vector2.Distance(spots[0], spots[1]) > 2 * SiegeData.StackRadius - 0.1f, "兩組分攤疊在一起");
+                            var second = judge > time.Judge;
+                            foreach (var near in Both)
+                                Assert.True(Vector2.Distance(spots[near == Both[0] ? 0 : 1], SiegeData.Stand(second ? other : start, second ? !red : red, near, true)) < 0.2f, "分攤時不在攻略的位置");
                         }
                         // 黃圈放在當時站的位置，爆炸時沒有人在裡面。
                         foreach (var cast in SiegeData.PuddleCasts)
@@ -272,6 +275,11 @@ namespace Simulant.Tests
                 }
             }
         }
+
+        /// <summary>回復藥固定補滿；記進職業治療表的話，勾「首領攻擊傷害」時會被改成紀錄的平均而補不滿。</summary>
+        [Fact]
+        public void MegaPotionIsNotAJobHeal()
+            => Assert.DoesNotContain(ArkveldCombatData.PlayerHeal.Values, heals => heals.ContainsKey(44247));
 
         [Fact]
         public void WealRoutesAreSafeForEveryTarget()

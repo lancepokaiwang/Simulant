@@ -67,7 +67,12 @@ namespace Simulant.Content.ArkveldEx.Data
 
         // ── 站位 ──〔攻略〕MT 組（MT、H1、D1、D2）貼首領的新位置，ST 組（ST、H2、D3、D4）留在起點那一側；先站自己面向首領時的左邊。
         internal static bool NearGroup(int slot) => slot == 0 || slot == 2 || slot == 4 || slot == 5;
-        private const float GroupDistance = 9, WhiteSide = 10.5f, RedSide = 7.5f;
+        // 沿突進方向（首領落點那側為正）與往左的距離，從攻略站位圖量出，誤差約 1 公尺〔攻略〕。
+        private const float WhiteNear = 13.3f, WhiteNearSide = 11.6f, WhiteFar = 1, WhiteFarSide = 14.5f, RedNear = 12, RedFar = 0;
+        /// <summary>MT 組在場邊那條行進線外面等的位置〔自訂〕。</summary>
+        private const float Outside = 9, OutsideSide = 10.5f;
+        /// <summary>紅線衝過之前先讓開多少〔自訂〕。</summary>
+        private const float RedSide = 7.5f;
 
         /// <summary>突進前後站的地方。judged 是線衝過之後、兩個分攤判定時。</summary>
         internal static Vector2 Stand(int start, bool red, bool near, bool judged)
@@ -75,8 +80,21 @@ namespace Simulant.Content.ArkveldEx.Data
             var from = ArkveldArena.Edge(start);
             var heading = ArkveldArena.HeadingOf(from, ArkveldArena.Center);
             // 面向首領時的左手邊，就是首領的右手邊。
-            var side = !red ? WhiteSide : judged ? 0 : RedSide;
-            return ArkveldArena.Center + ArkveldArena.Toward(heading, near ? GroupDistance : -GroupDistance) + ArkveldArena.RightOf(heading, side);
+            // 第二次突進衝過時，最後一條行進線還沒打場邊；MT 組先停在線外，衝過再貼首領〔攻略：待衝過再貼〕。
+            var along = near ? judged ? red ? RedNear : WhiteNear : Outside : red ? RedFar : WhiteFar;
+            var side = red ? judged ? 0 : RedSide : !near ? WhiteFarSide : judged ? WhiteNearSide : OutsideSide;
+            return ArkveldArena.Center + ArkveldArena.Toward(heading, along) + ArkveldArena.RightOf(heading, side);
+        }
+
+        /// <summary>
+        /// 分攤完放黃圈的地方：MT 組站在第一條行進線裡，要先往場內退出去〔攻略：影片裡整組疊著放在第一條線外〕；
+        /// 確切退到哪裡是〔自訂〕。
+        /// </summary>
+        internal static Vector2 Bait(int start, bool red, bool near)
+        {
+            var from = ArkveldArena.Edge(start);
+            var heading = ArkveldArena.HeadingOf(from, ArkveldArena.Center);
+            return near ? ArkveldArena.Center + ArkveldArena.Toward(heading, Outside) + ArkveldArena.RightOf(heading, red ? 0 : OutsideSide) : Stand(start, red, false, true);
         }
 
         /// <summary>整組（突進、行進線、突進）一個小組的路線。</summary>
@@ -86,13 +104,15 @@ namespace Simulant.Content.ArkveldEx.Data
             var other = (start + 4) % 8;
             var from = Stand(start, redFirst, near, false);
             var strikes = Charge(start, redFirst, late).Concat(Rattle(other, time.Rattle)).Concat(Charge(other, !redFirst, late, time.Second)).ToList();
-            var bait = Stand(start, redFirst, near, true);
+            var bait = Bait(start, redFirst, near);
             foreach (var group in new[] { true, false })
                 foreach (var cast in PuddleCasts)
-                    strikes.Add(Strike.Circle("黃圈", 43942, time.Rattle + cast, time.Rattle + cast + PuddleSeconds, Stand(start, redFirst, group, true), PuddleRadius + 0.6f));
+                    strikes.Add(Strike.Circle("黃圈", 43942, time.Rattle + cast, time.Rattle + cast + PuddleSeconds, Bait(start, redFirst, group), PuddleRadius + 0.6f));
             var anchors = new[]
             {
-                new Anchor(time.Line, from), new Anchor(time.Judge, bait, until: time.Rattle + PuddleCasts[1] + 0.05),
+                new Anchor(time.Line, from), new Anchor(time.Judge, Stand(start, redFirst, near, true)),
+                // 行進線起讀時就要到位；路線會提早 0.95 秒站好，所以時間寫晚一點。
+                new Anchor(time.Rattle + RoutePlanner.Settle - 0.08, bait, until: time.Rattle + PuddleCasts[1] + 0.05),
                 new Anchor(time.Second + time.Line, Stand(other, !redFirst, near, false)), new Anchor(time.Second + time.Judge, Stand(other, !redFirst, near, true))
             };
             return RoutePlanner.Plan(from, 0.6, strikes, anchors);
