@@ -46,7 +46,7 @@ namespace Simulant.Content.M9S.Presets
         protected sealed override bool NeedsBats => true;
 
         private BatPatternData.Bat[] _pattern;
-        private Vector2[] _spots;
+        private BatPatternData.Plan _plan;
         private readonly bool[] _cursed = new bool[8];
         private readonly double[] _vulnerableUntil = new double[8];
 
@@ -54,7 +54,6 @@ namespace Simulant.Content.M9S.Presets
         {
             var log = SelectedPattern == M9SBatPattern.Any ? Random.Next(2) : SelectedPattern == M9SBatPattern.First ? 0 : 1;
             _pattern = BatPatternData.Build(log, Fix(SelectedTurn, Random.Next(4)));
-            _spots = BatPatternData.Solve(_pattern);
         }
 
         protected void AddBats(SimTimeline timeline)
@@ -63,14 +62,14 @@ namespace Simulant.Content.M9S.Presets
             var stomp = Define(45940, ActionArea.Circle(BatPatternData.StompRadius));
             timeline.At(zero, () =>
             {
+                _plan = BatPatternData.Solve(_pattern, Shape == M9SArenaShape.Square);
                 BossCast(Plain(45898));
                 foreach (var slot in AliveSlots.ToArray())
                 {
                     _cursed[slot] = true;
                     Scene.Party[slot].SetStatus(CurseStatus, 0, 0, Boss);
                 }
-                // 判定用的是約 0.45 秒前的位置，至少提早 1 秒到。
-                MoveAll(slot => Spot(BatPatternData.StartPosition(slot)), (zero + 2, zero + BatPatternData.StompHit - 1), zero + BatPatternData.Adjust - 0.6);
+                MoveAll(slot => Spot(BatPatternData.StartPosition(slot, Shape == M9SArenaShape.Square)), (zero + 2, zero + BatPatternData.StompHit - 1), zero + BatPatternData.StompHit);
             }, "蝙蝠踐踏讀條");
             AddDodge(timeline, "蝙蝠踐踏", stomp, zero + BatPatternData.StompHit, 4.98, () => Center);
 
@@ -96,17 +95,32 @@ namespace Simulant.Content.M9S.Presets
                     Bats[i].SetStatus(BatOrbitStatus, 0, BatPatternData.BatRingParam[_pattern[i].Ring], Bats[i]);
                 Poll(0.2, FlyBats, "蝙蝠飛行", 0.2);
             }, "蝙蝠起飛");
-            // 看到蝙蝠之後才調整角度。
-            timeline.At(zero + BatPatternData.Adjust, () => MoveAll(slot => Spot(_spots[slot]),
-                (zero + 7, zero + 8.7), zero + (BatPatternData.NearBlast + 0.15), urgent: true), "依蝙蝠調整引爆位置");
-            timeline.At(zero + BatPatternData.NearBlast + 0.2, () => MoveGroup(near: true, BatPatternData.BatBlast[1] - 0.3), "近組引爆後進中間");
-            timeline.At(zero + BatPatternData.NearBlast + 0.2, () =>
+            // 內圈蝙蝠的刷新點就是安全點，落地就能站好。判定用的是約 0.45 秒前的位置，至少提早 0.7 秒到。
+            timeline.At(zero + BatPatternData.Adjust, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    Move(slot, Spot(_plan.Wait[slot]), (zero + 2.5, zero + BatPatternData.StompHit - 0.7), zero + (BatPatternData.IsNear(slot) ? BatPatternData.BatBlast[0] : BatPatternData.BatBlast[1]), urgent: true);
+            }, "依內圈蝙蝠的刷新點站位");
+            timeline.At(zero + BatPatternData.MainTankRun, () => Move(0, Spot(_plan.Blast[0], 0.2f), zero + 6.4, zero + BatPatternData.MainTankBack, urgent: true), "MT 進場中撞圈");
+            timeline.At(zero + BatPatternData.MainTankBack, () =>
+            {
+                Move(0, Spot(_plan.Retreat[0]), zero + 8.4, zero + BatPatternData.BatBlast[0] + 0.6, urgent: true);
+                Move(1, Spot(_plan.Blast[1], 0.2f), zero + 8.4, zero + BatPatternData.BatBlast[0] + 0.6);
+            }, "MT 退回安全點，ST 等圈");
+            timeline.At(zero + BatPatternData.MeleeRun, () =>
+            {
+                foreach (var slot in new[] { 4, 5 })
+                    Move(slot, Spot(_plan.Blast[slot], 0.3f), zero + 10.6, zero + 11.1, urgent: true);
+            }, "D1、D2 左右分開撞圈");
+            // 內圈爆完、圈也過去了，近戰與坦克往場內走，躲中圈蝙蝠。
+            timeline.At(zero + BatPatternData.TanksIn, () => MoveIn(0, 1), "坦克往場內");
+            timeline.At(zero + BatPatternData.MeleeIn, () => MoveIn(4, 5), "近戰往場內");
+            timeline.At(zero + BatPatternData.FarRun, () =>
             {
                 for (var slot = 0; slot < 8; slot++)
                     if (!BatPatternData.IsNear(slot))
-                        Move(slot, Spot(_spots[slot]), zero + 12.3, zero + BatPatternData.FarBlast + 0.15);
-            }, "遠組維持引爆位置");
-            timeline.At(zero + BatPatternData.FarBlast + 0.2, () => MoveGroup(near: false, BatPatternData.BatBlast[2] - 0.2), "遠組引爆後往內");
+                        Move(slot, Spot(_plan.Blast[slot]), zero + BatPatternData.BatBlast[2] - 0.6, zero + BatPatternData.BatBlast[2] + 0.1, urgent: true);
+            }, "遠程穿過圈往場內");
 
             for (var i = 0; i < _pattern.Length; i++)
             {
@@ -123,11 +137,11 @@ namespace Simulant.Content.M9S.Presets
                 timeline.At(blast + 0.8, () => RenewBat(index), "收走蝙蝠");
             }
 
-            void MoveGroup(bool near, double arrive)
+            void MoveIn(params int[] slots)
             {
-                for (var slot = 0; slot < 8; slot++)
-                    if (BatPatternData.IsNear(slot) == near)
-                        Move(slot, Spot(BatPatternData.Retreat(slot, _spots[slot])), zero + arrive, zero + BatPatternData.BatBlast[2] + 0.1, urgent: true);
+                foreach (var slot in slots)
+                    Move(slot, Spot(M9SArena.Polar(M9SArena.HeadingOf(slot < 2 ? _plan.Wait[slot] : _plan.Blast[slot]), BatPatternData.NearRetreatRadius)),
+                        zero + BatPatternData.BatBlast[1] - 0.3, zero + BatPatternData.BatBlast[2] + 0.1, urgent: true);
             }
 
             bool FlyBats()
@@ -185,8 +199,9 @@ namespace Simulant.Content.M9S.Presets
     {
         internal override M9SSection Section => M9SSection.FirstBats;
         public override string Name => "2 蝙蝠踐踏、殘暴之雨";
-        public override string Description => "全員帶詛咒，圓環由內往外擴大，碰到人就以他為中心爆炸（半徑 8）。坦克與近戰站近圈先引爆，補師與遠程站遠圈後引爆，" +
-            "爆炸不能重疊，同時要躲內、中、外三圈蝙蝠。之後全員分攤殘暴之雨。\n\n" + SourceNote;
+        public override string Description => "全員帶詛咒，圓環由內往外擴大，碰到人就以他為中心爆炸（半徑 8）。同時要躲內、中、外三圈蝙蝠。\n" +
+            "內圈蝙蝠的刷新點就是安全點：坦克站 A、1、B、2 半場那一隻，近戰站 C、3、D、4 半場那一隻，遠程在自己的角落。" +
+            "MT 躲完踐踏立刻進場中撞圈再退回來，ST 在原地等圈；D1、D2 等內圈蝙蝠爆完，往左右相鄰的標點撞圈；遠程等中圈蝙蝠爆完，穿過圈進場中。之後在場中集合分攤殘暴之雨。\n\n" + SourceNote;
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -206,7 +221,7 @@ namespace Simulant.Content.M9S.Presets
         protected override void Build(SimTimeline timeline)
         {
             AddBats(timeline);
-            AddBrutalRain(timeline, T(M9SSchedule.Rain1), T(M9SSchedule.Rain1Hit), new Vector2(100, 105));
+            AddBrutalRain(timeline, T(M9SSchedule.Rain1), T(M9SSchedule.Rain1Hit));
         }
     }
 
@@ -252,7 +267,7 @@ namespace Simulant.Content.M9S.Presets
             AddBats(timeline);
             // 外圈蝙蝠爆炸和半月斬起讀是同一刻。
             AddHalfMoon(timeline, T(M9SSchedule.HalfMoon5), null, _leftFirst, null);
-            AddBrutalRain(timeline, T(M9SSchedule.Rain2), T(M9SSchedule.Rain2Hit), new Vector2(100, 105));
+            AddBrutalRain(timeline, T(M9SSchedule.Rain2), T(M9SSchedule.Rain2Hit));
             AddThirst(timeline, T(M9SSchedule.Thirst), T(M9SSchedule.ThirstHit));
         }
     }

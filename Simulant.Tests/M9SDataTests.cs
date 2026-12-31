@@ -19,44 +19,77 @@ namespace Simulant.Tests
         public static IEnumerable<object[]> BatCases()
             => from log in new[] { 0, 1 } from turn in new[] { 0, 1, 2, 3 } select new object[] { log, turn };
 
+        /// <summary>用隊友的跑速把整套走位跑一遍：踐踏、三圈蝙蝠、每個人撞圈的時間，以及誰會被誰的爆炸打到。</summary>
         [Theory]
         [MemberData(nameof(BatCases))]
-        public void Bat_solution_never_overlaps_any_blast(int log, int turn)
+        public void Bat_plan_survives_every_blast(int log, int turn)
         {
-            var bats = BatPatternData.Build(log, turn);
-            Assert.Equal(BatPatternData.BatCount, bats.Length);
-            var spots = BatPatternData.Solve(bats);
-            Assert.NotNull(spots);
+            foreach (var square in new[] { true, false })
+                foreach (var delay in new[] { 0.05, 0.25 })
+                    Run(square, delay);
 
-            var safe = BatPatternData.BlastRadius + 2 * Slack / 2;
-            foreach (var slot in Slots)
+            void Run(bool square, double delay)
             {
-                Assert.True(M9SArena.Contains(spots[slot], M9SArenaShape.Square, 1) && M9SArena.Contains(spots[slot], M9SArenaShape.Circle, 1));
-                Assert.True(Vector2.Distance(spots[slot], M9SArena.Center) > BatPatternData.StompRadius + Slack);
-                // 內圈爆炸時全員都在引爆位置。
-                AssertClearOfBats(spots[slot], 0);
-                var retreat = BatPatternData.Retreat(slot, spots[slot]);
-                if (BatPatternData.IsNear(slot))
-                    AssertClearOfBats(retreat, 1);
-                else
-                    AssertClearOfBats(spots[slot], 1);
-                AssertClearOfBats(retreat, 2);
-            }
+                var bats = BatPatternData.Build(log, turn);
+                Assert.Equal(BatPatternData.BatCount, bats.Length);
+                var plan = BatPatternData.Solve(bats, square);
+                Assert.NotNull(plan);
+                // 內圈蝙蝠的刷新點就是安全點：坦克在 A、1、B、2 那半場，近戰在對面。
+                Assert.InRange(M9SArena.AngleDifference(M9SArena.HeadingOf(plan.Wait[0]), Math.PI * 7 / 8), -1.35, 1.35);
+                Assert.Contains(bats.Where(bat => bat.Ring == 0), bat => Vector2.Distance(plan.Wait[0], bat.PositionAt(0)) < 6);
 
-            // 近組引爆時全員在引爆位置；遠組引爆時近組已經在中間。
-            foreach (var source in Slots.Where(BatPatternData.IsNear))
-                foreach (var other in Slots.Where(slot => slot != source))
-                    Assert.True(Vector2.Distance(spots[source], spots[other]) >= safe);
-            foreach (var source in Slots.Where(slot => !BatPatternData.IsNear(slot)))
-                foreach (var other in Slots.Where(slot => slot != source))
-                    Assert.True(Vector2.Distance(spots[source], BatPatternData.IsNear(other)
-                        ? BatPatternData.Retreat(other, spots[other]) : spots[other]) >= safe);
+                var position = plan.Wait.ToArray();
+                var cursed = Enumerable.Repeat(true, 8).ToArray();
+                var vulnerable = new double[8];
+                var hits = new int[8];
+                const double step = 0.02;
+                for (var time = BatPatternData.StompHit; time < 17; time += step)
+                {
+                    for (var slot = 0; slot < 8; slot++)
+                    {
+                        var travel = Target(slot, time - delay) - position[slot];
+                        position[slot] += travel * (float)Math.Min(1, 6 * step / Math.Max(travel.Length(), 1e-3));
+                    }
+                    if (time < BatPatternData.StompHit + step)
+                        Assert.All(position, spot => Assert.True(Vector2.Distance(spot, M9SArena.Center) > BatPatternData.StompRadius + Slack));
+                    for (var ring = 0; ring < 3; ring++)
+                        if (time <= BatPatternData.BatBlast[ring] && time + step > BatPatternData.BatBlast[ring])
+                            foreach (var bat in bats.Where(bat => bat.Ring == ring))
+                                for (var slot = 0; slot < 8; slot++)
+                                    Assert.True(Vector2.Distance(position[slot], bat.BlastPosition) > BatPatternData.BlastRadius + 0.3f,
+                                        $"{slot} 離第 {ring} 圈蝙蝠 {Vector2.Distance(position[slot], bat.BlastPosition)}");
+                    for (var slot = 0; slot < 8; slot++)
+                    {
+                        if (!cursed[slot] || Vector2.Distance(position[slot], M9SArena.Center) > BatPatternData.RingRadius(time))
+                            continue;
+                        cursed[slot] = false;
+                        for (var other = 0; other < 8; other++)
+                        {
+                            var distance = Vector2.Distance(position[slot], position[other]);
+                            // ST 引爆時 MT 就在旁邊，那時 MT 的易傷已經消失；除此之外誰都不能被別人打到。
+                            if (slot != 1 || other != 0)
+                                Assert.True(other == slot || distance > BatPatternData.BlastRadius + 0.3f, $"{time:0.00} 秒 {slot} 炸到 {other}（{distance}）");
+                            if (distance > BatPatternData.BlastRadius)
+                                continue;
+                            Assert.True(time >= vulnerable[other], $"{time:0.00} 秒 {other} 在易傷中又被 {slot} 炸到");
+                            vulnerable[other] = time + BatPatternData.MagicVulnerability + 0.2;
+                            hits[other]++;
+                        }
+                    }
+                }
+                Assert.All(cursed, Assert.False);
 
-            void AssertClearOfBats(Vector2 position, int ring)
-            {
-                foreach (var bat in bats.Where(bat => bat.Ring == ring))
-                    Assert.True(Vector2.Distance(position, bat.BlastPosition) >= safe,
-                        $"圈 {ring} 距離 {Vector2.Distance(position, bat.BlastPosition)}");
+                Vector2 Target(int slot, double time)
+                {
+                    if (slot == 0)
+                        return time < BatPatternData.MainTankRun ? plan.Wait[0] : time < BatPatternData.MainTankBack ? plan.Blast[0]
+                            : time < BatPatternData.TanksIn ? plan.Retreat[0] : plan.Retreat[1];
+                    if (slot == 1)
+                        return time < BatPatternData.MainTankBack ? plan.Wait[1] : time < BatPatternData.TanksIn ? plan.Blast[1] : plan.Retreat[1];
+                    if (BatPatternData.IsNear(slot))
+                        return time < BatPatternData.MeleeRun ? plan.Wait[slot] : time < BatPatternData.MeleeIn ? plan.Blast[slot] : plan.Retreat[slot];
+                    return time < BatPatternData.FarRun ? plan.Wait[slot] : plan.Blast[slot];
+                }
             }
         }
 
@@ -90,25 +123,35 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Ring_reaches_each_group_at_the_logged_time()
+        public void Pulse_circles_never_overlap_and_always_leave_a_close_gap()
         {
-            Assert.Equal(10.67, BatPatternData.NearBlast, 2);
-            Assert.Equal(14.42, BatPatternData.FarBlast, 2);
+            var random = new Random(3);
+            for (var round = 0; round < 300; round++)
+            {
+                var places = PulseData.Place(round % 2 == 0 ? PulseData.Few : PulseData.Many, random);
+                foreach (var place in places)
+                    Assert.True(places.Count(other => Vector2.Distance(place, other) < 9.99f) == 1 && M9SArena.Contains(place, M9SArenaShape.Circle));
+                var from = M9SArena.Polar(random.NextDouble() * 7, random.NextDouble() * 12);
+                var safe = PulseData.SafeSpot(from, places);
+                Assert.NotNull(safe);
+                Assert.All(places, place => Assert.True(Vector2.Distance(place, safe.Value) >= PulseData.Radius + 0.3f));
+                Assert.True(Vector2.Distance(from, safe.Value) < 9, $"要走 {Vector2.Distance(from, safe.Value)} 公尺");
+            }
         }
 
         public static IEnumerable<object[]> CoffinCases()
             => from round in new[] { 0, 1, 2, 3 } from left in new[] { true, false } from large in new[] { true, false }
-               from saws in new[] { 0, 1, 2, 3 } select new object[] { round, left, large, saws };
+               from saws in new[] { 0, 1, 2, 3 } from east in new[] { true, false } select new object[] { round, left, large, saws, east };
 
         [Theory]
         [MemberData(nameof(CoffinCases))]
-        public void Half_moon_with_saws_always_has_two_reachable_spots(int round, bool left, bool large, int sawPattern)
+        public void Half_moon_with_saws_always_has_two_reachable_spots(int round, bool left, bool large, int sawPattern, bool eastFirst)
         {
             // 第四次半月斬和第三次同位置，沒有電鋸。
             var place = Math.Min(round, 2);
             var shape = CoffinData.Shapes[place];
             var saws = round == 3 ? null : CoffinData.FirstSaws[sawPattern];
-            var boss = CoffinData.BossSpots[place];
+            var boss = CoffinData.BossSpot(place, eastFirst);
             var solution = CoffinData.Solve(new Vector2(100, 112), shape, boss.Position, boss.Heading, left, large, saws);
             Assert.NotNull(solution);
             var (first, second) = solution.Value;
@@ -150,26 +193,46 @@ namespace Simulant.Tests
         [MemberData(nameof(DrainCases))]
         public void Aether_drain_positions_avoid_fans_and_each_other(int start, bool clockwise)
         {
+            // 被點名的人貼場邊，其他人在內側；兩種距離都要躲得過，也不能被旁邊的人的範圍打到。
             for (var step = 0; step < AetherDrainData.Steps; step++)
             {
                 var fan = AetherDrainData.FanHeading(step, start, clockwise);
-                var spots = Slots.Select(slot => AetherDrainData.StandPosition(slot, fan)).ToArray();
                 foreach (var slot in Slots)
-                {
-                    foreach (var heading in new[] { fan, fan + Math.PI })
-                        Assert.False(ActionArea.Cone(AetherDrainData.FanRadius, AetherDrainData.FanAngle)
-                            .Contains(spots[slot], M9SArena.Center, (float)heading));
-                    Assert.False(AetherDrainData.InFan(M9SArena.HeadingOf(spots[slot]), fan, 5));
-                    foreach (var other in Slots.Where(other => other != slot))
-                        Assert.True(Vector2.Distance(spots[slot], spots[other]) > AetherDrainData.SpreadRadius + 2 * Slack);
-                }
+                    foreach (var edge in new[] { true, false })
+                    {
+                        var spot = AetherDrainData.StandPosition(slot, fan, edge);
+                        foreach (var heading in new[] { fan, fan + Math.PI })
+                            Assert.False(ActionArea.Cone(AetherDrainData.FanRadius, AetherDrainData.FanAngle).Contains(spot, M9SArena.Center, (float)heading));
+                        Assert.False(AetherDrainData.InFan(M9SArena.HeadingOf(spot), fan, 2.5));
+                        if (edge)
+                            foreach (var other in Slots.Where(other => other != slot))
+                                foreach (var otherEdge in new[] { true, false })
+                                    Assert.True(Vector2.Distance(spot, AetherDrainData.StandPosition(other, fan, otherEdge)) > AetherDrainData.SpreadRadius + 2 * Slack);
+                    }
             }
         }
 
         [Fact]
-        public void Crosses_always_leave_a_reachable_safe_spot()
+        public void Center_is_safe_from_every_cross_when_nobody_misplaces()
         {
-            // 分散時每個人站在哪一組扇形的閃避位置、誰和誰一組、十字的角度都是隨機的。
+            // 分散時每個人站在哪一組扇形的閃避位置、十字的角度都是隨機的，全部窮舉。
+            foreach (var start in Enumerable.Range(0, 4))
+                foreach (var clockwise in new[] { true, false })
+                    foreach (var step in Enumerable.Range(0, AetherDrainData.Steps))
+                        foreach (var slot in Slots)
+                            foreach (var heading in new[] { 0, Math.PI / 4 })
+                            {
+                                var place = AetherDrainData.StandPosition(slot, AetherDrainData.FanHeading(step, start, clockwise), true);
+                                Assert.False(AetherDrainData.InCross(M9SArena.Center, place, heading, 1));
+                                var group = new[] { (place, heading) };
+                                Assert.All(AetherDrainData.SolveCrosses(M9SArena.Center, new[] { group, group, group, group }), spot => Assert.Equal(M9SArena.Center, spot));
+                            }
+        }
+
+        [Fact]
+        public void Misplaced_crosses_still_leave_a_reachable_safe_spot()
+        {
+            // 有一個人放在離場中 10 公尺的隨機位置，十字會蓋到場中。
             var random = new Random(1);
             var worst = 0f;
             for (var round = 0; round < 200; round++)
@@ -177,8 +240,10 @@ namespace Simulant.Tests
                 var start = random.Next(4);
                 var clockwise = random.Next(2) == 0;
                 var order = Slots.OrderBy(_ => random.Next()).ToArray();
+                var bad = random.Next(8);
                 var groups = Enumerable.Range(0, AetherDrainData.Steps).Select(step => order.Skip(step * 2).Take(2).Select(slot => (
-                    AetherDrainData.StandPosition(slot, AetherDrainData.FanHeading(Math.Min(step + 1, AetherDrainData.Steps - 1), start, clockwise)),
+                    slot == bad ? M9SArena.Polar(random.Next(8) * Math.PI / 4, 10)
+                        : AetherDrainData.StandPosition(slot, AetherDrainData.FanHeading(Math.Min(step + 1, AetherDrainData.Steps - 1), start, clockwise), true),
                     random.Next(2) * Math.PI / 4)).ToArray()).ToArray();
                 var path = AetherDrainData.SolveCrosses(M9SArena.Center, groups);
                 Assert.NotNull(path);

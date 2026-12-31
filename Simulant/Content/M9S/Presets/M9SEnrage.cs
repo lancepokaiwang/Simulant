@@ -65,16 +65,16 @@ namespace Simulant.Content.M9S.Presets
 
         protected override void Build(SimTimeline timeline)
         {
-            AddBrutalRain(timeline, T(M9SSchedule.Rain3), T(M9SSchedule.Rain3Hit), new Vector2(100, 105));
+            AddBrutalRain(timeline, T(M9SSchedule.Rain3), T(M9SSchedule.Rain3Hit));
             AddBats(timeline);
             AddHalfMoon(timeline, T(M9SSchedule.HalfMoon6), null, _leftFirst, null);
             AddHardcore(timeline, T(M9SSchedule.Hardcore3), T(M9SSchedule.Hardcore3Hit));
-            timeline.At(T(M9SSchedule.Hardcore3Hit) + 0.15, () => MoveAll(slot => Spot(slot == 0 ? new Vector2(100, 94) : new Vector2(98, 101), 0.6f),
-                T(M9SSchedule.Pulse4), T(M9SSchedule.Pulse4) + 0.2, urgent: true), "集合放粉碎脈衝");
-            AddPulse(timeline, T(M9SSchedule.Pulse4), Center);
+            AddPulse(timeline, T(M9SSchedule.Pulse4), PulseData.Many);
 
-            var path = DeathmatchData.Solve(180, null, _shifted);
-            AddScratch(timeline, T(M9SSchedule.Scratch3), _shifted, (_, index) => CellData.At(path[index], DeathmatchData.StandDistance));
+            // 沒有蝙蝠，來回穿安全區就好〔攻略：MMW〕。攻略沒指定位置：MT 在北側是〔FF Logs：三場〕，其他人在南側是〔自訂〕。
+            var tank = DeathmatchData.Solve(0, null, _shifted);
+            var others = DeathmatchData.Solve(180, null, _shifted);
+            AddScratch(timeline, T(M9SSchedule.Scratch3), _shifted, (slot, index) => CellData.At((slot == 0 ? tank : others)[index], DeathmatchData.StandDistance));
             AddThirst(timeline, T(M9SSchedule.Thirst2), T(M9SSchedule.Thirst2Hit));
             AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter3), T(M9SSchedule.MassSlaughter3Hit), clears: true);
 

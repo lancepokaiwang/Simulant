@@ -31,20 +31,24 @@ namespace Simulant.Content.M9S.Presets
             IncomingOption(),
             new CheckBoxOption(nameof(Large), "大範圍半月斬", false, "首領的滿足到 8 層以上時，半月斬會多蓋過中線 4 公尺。只影響單項練習。"),
             HalfMoonOption(nameof(HalfMoon), "半月斬（四次都一樣）"),
+            Branch(nameof(BossSide), "首領前兩輪跳到哪一側", "先東後西", "先西後東"),
             Branch(nameof(Saws), "先出現的兩條電鋸（每輪都一樣）", "最外側兩條", "中間兩條", "西邊數來第 1、3 條", "西邊數來第 2、4 條")
         };
 
         [SimOption] public int HalfMoon { get; set; }
         [SimOption] public int Saws { get; set; }
+        [SimOption] public int BossSide { get; set; }
         [SimOption] public bool Large { get; set; }
         internal override int StartSatiety => Large ? M9SSchedule.LargeSatiety : 0;
         protected override bool NeedsCoffin => true;
 
         private readonly bool[] _leftFirst = new bool[4];
+        private bool _eastFirst;
         private readonly int[][] _saws = new int[CoffinData.Rounds + 1][];
 
         protected override void PrepareExercise()
         {
+            _eastFirst = Fix(BossSide, Random.Next(2) == 0);
             for (var i = 0; i < _leftFirst.Length; i++)
                 _leftFirst[i] = Fix(HalfMoon, Random.Next(2) == 0);
             for (var i = 0; i < _saws.Length; i++)
@@ -78,7 +82,7 @@ namespace Simulant.Content.M9S.Presets
             else
                 timeline.At(T(M9SSchedule.CoffinDown), CoffinDowned, "棺材機被打倒");
 
-            var last = CoffinData.BossSpots[2];
+            var last = CoffinData.BossSpot(2, _eastFirst);
             AddHalfMoon(timeline, T(M9SSchedule.HalfMoon[3]), last, _leftFirst[3], DamageActive ? _saws[CoffinData.Rounds] : null);
 
             // 首領站在場外的 y=121.8，隊友留在場內等到首領回中央。
@@ -176,7 +180,7 @@ namespace Simulant.Content.M9S.Presets
         {
             var hit = T(M9SSchedule.AdvanceHit[round]);
             var origin = new Vector2(M9SArena.Center.X, CoffinData.AdvanceOriginY[round]);
-            var boss = CoffinData.BossSpots[round];
+            var boss = CoffinData.BossSpot(round, _eastFirst);
 
             timeline.At(T(M9SSchedule.Advance[round]), () =>
             {

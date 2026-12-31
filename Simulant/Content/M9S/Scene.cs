@@ -20,7 +20,8 @@ namespace Simulant.Content.M9S
         internal const uint BossNameId = 14300;
 
         public static readonly WaymarkLayout Waymarks = WaymarkLayout.Center(100, 100, 0)
-            .Circle("A1D4C3B2", true, 12, 12 * Math.Sqrt(2));
+            // 離場中 7 公尺，剛好是近戰能打到的最遠處〔攻略：MMW〕。
+            .Circle("A1D4C3B2", true, 7);
 
         /// <summary>不用時把實體放在場外遠處。</summary>
         internal static readonly Vector2 Parked = new Vector2(100, -200);

@@ -22,7 +22,7 @@ namespace Simulant.Content.M9S.Presets
         internal override M9SSection Section => M9SSection.Flails;
         public override string Name => "8 坦克塔、連枷、鐵釘、小電鋸";
         public override string Description => "淒厲尖嘯後場地變窄，四把電鋸沿固定路線來回。共三波，每波兩座坦克塔加一個鐵釘的落點：MT 踩北塔、ST 踩南塔，其他人躲開。" +
-            "塔落下後出現連枷，鐵釘周圍的漏電範圍會越來越大，要先打倒。\n\n" +
+            "塔落下後出現連枷：MT 與 D1 打北邊的，ST 與 D2 打南邊的，兩位補師與兩位遠程打鐵釘。鐵釘周圍的漏電範圍會越來越大。\n\n" +
             "塔沒人踩時不會出現連枷，全隊受到傷害並附加 15 秒的持續傷害。連枷讀條 16 秒，沒打倒會爆炸，全隊受到傷害並附加傷害降低。" +
             "沒有勾選「依傷害輸出扣血」時，連枷與鐵釘固定在紀錄中的時間倒下。位置從三場紀錄的組合中隨機，再隨機轉 180 度（旋轉是推論）。" +
             "碰到電鋸會切傷，站進漏電範圍會感電，兩者都是持續傷害；切傷還在又碰到電鋸會陣亡；沒有勾選「首領攻擊傷害」時，在漏電裡累積待 9 秒也會陣亡（自訂）。\n\n" + SourceNote;
@@ -260,6 +260,7 @@ namespace Simulant.Content.M9S.Presets
                 if (DamageActive)
                     FightAdd("鐵釘", Doornail, M9SCombatData.Doornails[index], Scene.DoornailHp, NailDowned);
                 Scene.SetCombatTarget(Doornail);
+                AssignTargets();
                 Scene.PlayMapEffect(nailPlace, 0x20, 0x10);
                 SpawnLeak(wave.Doornail);
                 Poll(LeakInterval, () => Leak(index), "漏電範圍");
@@ -332,6 +333,19 @@ namespace Simulant.Content.M9S.Presets
             Scene.PlayMapEffect(place, burst ? (ushort)0x10 : (ushort)0x8, 0x4);
             Scene.SetCombatTarget(new[] { Doornail, FlailActors[0], FlailActors[1] }
                 .FirstOrDefault(other => other != actor && other.Entity.IsTargetable && other.Entity.Hp != 0) ?? Boss);
+            AssignTargets();
+        }
+
+        /// <summary>每個人打自己負責的目標，倒了就改打共同目標〔攻略：MMW〕的分工。</summary>
+        private void AssignTargets()
+        {
+            for (var slot = 0; slot < Scene.Party.Count; slot++)
+            {
+                if (slot == Self && !IsDemo)
+                    continue;
+                var own = FlailData.OnDoornail(slot) ? Doornail : FlailActors[slot % 2];
+                Scene.EntityManager.SetActorTarget(Scene.Party[slot], own.IsActive && own.Entity.IsTargetable && own.Entity.Hp != 0 ? own : null);
+            }
         }
 
         private bool Leak(int wave)

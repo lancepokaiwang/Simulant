@@ -21,14 +21,14 @@ namespace Simulant.Content.M9S.Presets
         internal override M9SSection Section => M9SSection.MassSlaughter;
         public override string Name => "4 群體殺戮、終曲、粉碎脈衝";
         public override string Description => "群體殺戮是全體傷害，首領增加 4 層滿足。終曲後場地變成圓形，四個角落會消失。" +
-            "接著粉碎脈衝落在每個人腳下，要離開。\n\n" + SourceNote;
+            "接著粉碎脈衝在隨機地面放 6 個延遲爆炸的圓，躲開就好。\n\n" + SourceNote;
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
         protected override void Build(SimTimeline timeline)
         {
             AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter), T(M9SSchedule.MassSlaughterHit));
-            AddFinale(timeline, T(M9SSchedule.Finale), T(M9SSchedule.FinaleHit), T(M9SSchedule.Pulse1));
+            AddFinale(timeline, T(M9SSchedule.Finale), T(M9SSchedule.FinaleHit), T(M9SSchedule.Pulse1), PulseData.Few);
         }
     }
 
@@ -38,14 +38,14 @@ namespace Simulant.Content.M9S.Presets
     {
         internal override M9SSection Section => M9SSection.SecondSlaughter;
         public override string Name => "9 第二次群體殺戮、終曲、粉碎脈衝";
-        public override string Description => "首領再增加 4 層滿足，到 8 層之後硬核與半月斬都變成大範圍，殘暴之雨變成五次。終曲後場地變成圓形，接粉碎脈衝。\n\n" + SourceNote;
+        public override string Description => "首領再增加 4 層滿足，到 8 層之後硬核與半月斬都變成大範圍，殘暴之雨變成五次。終曲後場地變成圓形，接粉碎脈衝，這次有 8 個圓。\n\n" + SourceNote;
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
 
         protected override void Build(SimTimeline timeline)
         {
             AddMassSlaughter(timeline, T(M9SSchedule.MassSlaughter2), T(M9SSchedule.MassSlaughter2Hit));
-            AddFinale(timeline, T(M9SSchedule.Finale2), T(M9SSchedule.Finale2Hit), T(M9SSchedule.Pulse3));
+            AddFinale(timeline, T(M9SSchedule.Finale2), T(M9SSchedule.Finale2Hit), T(M9SSchedule.Pulse3), PulseData.Many);
         }
     }
 }

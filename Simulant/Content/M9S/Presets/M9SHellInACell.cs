@@ -28,8 +28,8 @@ namespace Simulant.Content.M9S.Presets
         public override string Name => "10 籠中地獄、音波、粉碎脈衝";
         public override string Description => "四座塔各一人踩，踩到的人被關進籠子，要打倒自己的籠子才能出來。MT 組踩第一次，ST 組踩第二次，" +
             "從正北起順時針依序是坦克、補師、近戰、遠程。\n" +
-            "沒踩塔的四個人處理兩次音波：聚集音波四人一起站在籠子之間最寬的空隙；擴散音波坦克站最寬的空隙，補師站順時針下一個空隙，兩名輸出站逆時針下一個空隙一起分攤。\n\n" +
-            "籠子固定在紀錄中的時間倒下；勾選「依傷害輸出扣血」時，關著你的那一個要自己打倒。塔的方位每次旋轉 45 度的倍數、兩種音波的先後是隨機的（旋轉是推論）。" +
+            "沒踩塔的四個人處理兩次音波：聚集音波四人一起站在籠子之間最寬的空隙；擴散音波把最寬的空隙當成十二點，坦克站十二點，補師站左後，兩名輸出站右後一起分攤。\n\n" +
+            "籠子固定在紀錄中的時間倒下；勾選「依傷害輸出扣血」時，關著你的那一個要自己打倒。塔有三種排法、每次再旋轉 45 度的倍數，兩種音波的先後也是隨機的（旋轉是推論）。" +
             "漏踩一座塔是全體傷害加 15 秒的持續傷害，和紀錄相同。跑出籠子給傷害降低是推論，沒有做拉回去的效果。\n\n" + SourceNote;
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -43,7 +43,7 @@ namespace Simulant.Content.M9S.Presets
                 [M9SSonicOrder.SharedFirst] = "先聚集再擴散",
                 [M9SSonicOrder.SpreadFirst] = "先擴散再聚集"
             }),
-            Branch(nameof(TowerPlaces), "第一組塔的方位（第二組是剩下四個）", Enumerable.Range(0, 8).Select(CellData.FirstSetName).ToArray())
+            Branch(nameof(TowerPlaces), "第一組塔的方位（第二組是剩下四個）", Enumerable.Range(0, CellData.Patterns).Select(CellData.FirstSetName).ToArray())
         };
 
         [SimOption] public int TowerPlaces { get; set; }
@@ -63,7 +63,7 @@ namespace Simulant.Content.M9S.Presets
 
         protected override void PrepareExercise()
         {
-            _towers = CellData.Build(Fix(TowerPlaces, Random.Next(8)));
+            _towers = CellData.Build(Fix(TowerPlaces, Random.Next(CellData.Patterns)));
             for (var set = 0; set < CellData.Sets; set++)
             {
                 var random = Random.Next(2) == 0;
@@ -84,11 +84,10 @@ namespace Simulant.Content.M9S.Presets
             // 近戰的籠子比第二次音波晚倒，還被關著的人等籠子倒了才走。
             timeline.At(T(M9SSchedule.SonicCast[0][1]) + M9SSchedule.SonicDelay + 0.3, () => ReturnToBoss(slot => !IsCaged(slot)), "第一輪結束，回到首領旁");
             timeline.At(CellsEnd(0) + 0.05, () => ReturnToBoss(slot => CellData.IsOnTowers(slot, 0) && CellData.DownAfterHit[0][slot / 2] >= CellData.DownAfterHit[0].Max()), "最後一個籠子倒下，回到首領旁");
-            var gather = new Vector2(100, 104);
-            timeline.At(T(M9SSchedule.SonicCast[1][1]) + M9SSchedule.SonicDelay + 0.15, () => MoveAll(_ => Spot(gather, 0.8f),
-                T(M9SSchedule.CellPulses[0]) + 0.2, T(M9SSchedule.CellPulses[0]) + 0.3, urgent: true), "集合放粉碎脈衝");
+            timeline.At(T(M9SSchedule.SonicCast[1][1]) + M9SSchedule.SonicDelay + 0.15, () => MoveAll(slot => Spot(NeutralSpots[slot], 1),
+                T(M9SSchedule.CellPulses[0]) + 0.2, T(M9SSchedule.CellPulses[0]) + 0.3), "第二輪結束，回到首領旁");
             foreach (var pulse in M9SSchedule.CellPulses)
-                AddPulse(timeline, T(pulse), gather);
+                AddPulse(timeline, T(pulse), PulseData.Many);
         }
 
         /// <summary>練習者的籠子要自己打倒。</summary>
@@ -130,7 +129,7 @@ namespace Simulant.Content.M9S.Presets
                 for (var slot = 0; slot < 8; slot++)
                     if (CellData.IsOnTowers(slot, set))
                         // 被關住的人留在原地打籠子，出來後也不亂走，免得被音波掃到。
-                        Move(slot, Spot(CellData.Tower(places[slot / 2]), 0.5f), (cast + 2, hit - 0.8), last);
+                        Move(slot, Spot(CellData.TowerSpot(places, slot / 2), 0.5f), (cast + 2, hit - 0.8), last);
                     else
                         Move(slot, Spot(CellData.At(CellData.WideGap(places), 4)), (cast + 2, hit - 0.8), T(M9SSchedule.SonicCast[set][0]) + 0.8);
             }, "籠中地獄讀條");

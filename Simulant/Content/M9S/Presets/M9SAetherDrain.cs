@@ -20,8 +20,9 @@ namespace Simulant.Content.M9S.Presets
     {
         internal override M9SSection Section => M9SSection.AetherDrain;
         public override string Name => "5 乙太流失、硬核、粉碎脈衝";
-        public override string Description => "成對的扇形每 2 秒轉 45 度，共四組。同時每 2 秒點名兩個人，5 秒後在各自位置放半徑 6 公尺的範圍並留下十字。" +
-            "八個人各站一個扇形交界，扇形來時往旁邊挪一點；全部放完後依序躲四組十字，再接硬核與粉碎脈衝。\n\n" +
+        public override string Description => "成對的扇形每 2 秒轉 45 度，共四組。同時每 2 秒點名一位坦克或補師加一位輸出，5 秒後在各自位置放半徑 6 公尺的範圍並留下十字。" +
+            "八個人各站一個扇形交界：北邊 MT 左 ST 右，西邊 D3 上 H1 下，東邊 D4 上 H2 下，南邊 D1 左 D2 右。扇形來時往旁邊挪一點，被點名的人貼著場邊放。" +
+            "放完後全員回首領腳下集合，沒有人放歪的話場中不會被十字打到。再接硬核與粉碎脈衝。\n\n" +
             "扇形的起點與旋轉方向、點名的分組是隨機的（推論，紀錄只有一次實例）。\n\n" + SourceNote;
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -54,13 +55,16 @@ namespace Simulant.Content.M9S.Presets
         {
             _startEighth = Fix(FanStart, Random.Next(4));
             _clockwise = Fix(FanTurn, Random.Next(2) == 0);
-            _order = Enumerable.Range(0, 8).OrderBy(_ => Random.Next()).ToArray();
+            // 每組一位坦克或補師、一位輸出〔攻略：MMW〕。
+            var order = Enumerable.Range(0, 8).OrderBy(_ => Random.Next()).ToArray();
+            var supports = order.Where(slot => slot < 4).ToArray();
+            var damage = order.Where(slot => slot > 3).ToArray();
+            _order = Enumerable.Range(0, 8).Select(index => index % 2 == 0 ? supports[index / 2] : damage[index / 2]).ToArray();
             _crossHeadings = _order.Select(_ => Fix(CrossShape, Random.Next(2)) * Math.PI / 4).ToArray();
-            // 每組點兩個人；已經在選的那一組就不用換。
-            if (MyGroup > 0 && Array.IndexOf(_order, Self) / 2 != MyGroup - 1)
-                Trade(MyGroup, _order, (MyGroup - 1) * 2, Self);
+            Trade(MyGroup, _order, (MyGroup - 1) * 2 + Self / 4, Self);
         }
 
+        private int GroupOf(int slot) => Array.IndexOf(_order, slot) / 2;
         private double Fan(int step) => AetherDrainData.FanHeading(step, _startEighth, _clockwise);
 
         protected override void Build(SimTimeline timeline)
@@ -69,7 +73,7 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(zero, () =>
             {
                 BossCast(Plain(45967));
-                MoveAll(slot => Spot(AetherDrainData.StandPosition(slot, null)), (zero + 3, zero + 7), zero + AetherDrainData.FanHit[0] - 3);
+                MoveAll(slot => Spot(AetherDrainData.StandPosition(slot, null, false)), (zero + 3, zero + 7), zero + AetherDrainData.FanHit[0] - 3);
             }, "乙太流失讀條");
             // 讀條後三次的首領動作〔FF Logs〕。
             foreach (var pose in new[] { 193.17, 195.18, 197.18 })
@@ -83,18 +87,22 @@ namespace Simulant.Content.M9S.Presets
                 foreach (var opposite in new[] { 0, Math.PI })
                     AddDodge(timeline, "乙太流失的扇形", fan, hit, AetherDrainData.FanCast, () => Center, () => Fan(step) + opposite);
                 var moveAt = step == 0 ? hit - 2.8 : zero + AetherDrainData.FanHit[step - 1] + 0.15;
-                timeline.At(moveAt, () => MoveAll(slot => Spot(AetherDrainData.StandPosition(slot, Fan(step))), hit - 0.5,
+                timeline.At(moveAt, () => MoveAll(slot => Spot(AetherDrainData.StandPosition(slot, Fan(step), AetherDrainData.AtEdge(GroupOf(slot), step)), 0.2f), hit - 0.4,
                     // 最後一組扇形之後還有一組分散，要站到放完為止。
-                    step == AetherDrainData.Steps - 1 ? zero + AetherDrainData.SpreadHit[step] + 0.8 : hit + 0.1),
+                    step == AetherDrainData.Steps - 1 ? zero + AetherDrainData.SpreadHit[step] + 0.8 : hit + 0.1, urgent: step > 0),
                     "依扇形微調位置");
                 AddSpread(timeline, zero, step);
             }
 
+            timeline.At(zero + AetherDrainData.FanHit[AetherDrainData.Steps - 1] + 0.2, () =>
+            {
+                for (var slot = 0; slot < 8; slot++)
+                    if (GroupOf(slot) < AetherDrainData.Steps - 1)
+                        Move(slot, Spot(Center), (Now + 1.5, zero + AetherDrainData.SpreadHit[3] + 0.8), zero + AetherDrainData.CrossHit[0]);
+            }, "放完的人回場中集合");
             timeline.At(zero + AetherDrainData.SpreadHit[3] + 0.8, DodgeCrosses, "開始躲十字");
             AddHardcore(timeline, T(M9SSchedule.Hardcore2), T(M9SSchedule.Hardcore2Hit));
-            timeline.At(T(M9SSchedule.Hardcore2Hit) + 0.15, () => MoveAll(slot => Spot(slot == 0 ? new Vector2(100, 94) : new Vector2(98, 101), 0.6f),
-                T(M9SSchedule.Pulse2), T(M9SSchedule.Pulse2) + 0.2, urgent: true), "集合放粉碎脈衝");
-            AddPulse(timeline, T(M9SSchedule.Pulse2), Center);
+            AddPulse(timeline, T(M9SSchedule.Pulse2), PulseData.Few);
         }
 
         private void AddSpread(SimTimeline timeline, double zero, int step)
