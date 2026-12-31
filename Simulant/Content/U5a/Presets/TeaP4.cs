@@ -472,11 +472,15 @@ namespace Simulant.Content.U5a.Presets
             // 單獨練習時進場就是 P4 的天氣。全程由 P3 在白光中換好（2026-12-31），這裡保留給單獨練習與從後面的段落開始；地板、齒輪等場地效果照記錄檔另外播。
             Setup(timeline, 0, () => Weather(Scene.P4.Weather), "P4 天氣");
             // 〔記錄檔〕場地效果（槽位 3、4，播放 2、保存 1）。
-            Setup(timeline, ArenaEffect3At, () => Scene.PlayMapEffect(3, 2, 1), "場地效果（槽位 3）");
+            // 繁中服分支（2026-12-31）：從後面的段落開始時，進場的場地（Scene.P4）已經是播完的樣子，不再補播；
+            // 補播的話，開頭會看到北側閃光和齒輪重新出現一次（遊戲內錄影）。
+            if (StartSectionTime <= ArenaEffect3At)
+                Setup(timeline, ArenaEffect3At, () => Scene.PlayMapEffect(3, 2, 1), "場地效果（槽位 3）");
             timeline.At(LineAlexanderPrimeAt, () => Say(TeaSchedule.LineAlexanderPrimeP4, Scene.AlexanderPrimeName), "臺詞：至尊亞歷山大");
             timeline.At(LineBruteJusticeAt, () => Say(TeaSchedule.LineBruteJusticeMerge, Scene.BruteJusticeName), "臺詞：殘暴正義號");
             timeline.At(LineCruiseChaserAt, () => Say(TeaSchedule.LineCruiseChaserMerge, Scene.CruiseChaserName), "臺詞：巡航驅逐者");
-            Setup(timeline, ArenaEffect4At, () => Scene.PlayMapEffect(4, 2, 1), "場地效果（槽位 4）");
+            if (StartSectionTime <= ArenaEffect4At)
+                Setup(timeline, ArenaEffect4At, () => Scene.PlayMapEffect(4, 2, 1), "場地效果（槽位 4）");
             timeline.At(LineMergedAt, () => Say(TeaSchedule.LinePerfectAlexanderMerged, Scene.PerfectAlexanderName), "臺詞：完美亞歷山大");
             // 繁中服分支（2026-12-31，使用者要求轉場和遊戲內建的一樣）：合體改播遊戲原生的演出，見 TeaP4.Transition.cs。
             AddNativeScene(timeline);
