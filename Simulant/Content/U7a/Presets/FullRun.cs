@@ -609,7 +609,7 @@ namespace Simulant.Content.U7a.Presets
                 _environmentWorld = _host.WorldGeneration;
                 _environment = Scene.P5;
             }), "換成 P5 的天氣");
-            // 實戰 P5 一開始極限技就是滿的；介面還隱藏時先填，介面回來才不會看到量表從零開始漲。
+            // 實戰介面回來時極限技就是滿的；介面隱藏時量表不會漲，所以要在隱藏前先填滿。
             At(TransitionData.LimitBreakFilledAt, () => Scene.FillLimitBreakGauge(Self), "極限技量表先填滿");
             At(TransitionData.SceneSilenceAt, () => TryScene("停下音樂", () => SetSceneMusic(TransitionData.SilentBgm)), "音樂停下");
             At(TransitionData.SceneMusicAt, () => TryScene("P5 的音樂", () => SetSceneMusic(Scene.P5.BGM)), "P5 的音樂");

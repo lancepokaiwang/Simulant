@@ -204,8 +204,9 @@ namespace Simulant.Content.U7a.Data
         /// </summary>
         internal const double SceneStartAt = 10.76;
 
-        /// <summary>極限技量表填滿的時間〔自訂〕：要在介面隱藏期間、退出演出前填好。〔實戰影片〕介面回來時已經是滿的三格。</summary>
-        internal const double LimitBreakFilledAt = 60;
+        /// <summary>極限技量表填滿的時間〔自訂〕：要在介面隱藏前漲滿（約 5 秒）。〔遊戲內錄影〕介面隱藏時量表不會漲，隱藏後才填的話，介面回來時會從零開始漲。
+        /// 〔實戰影片〕實戰在 P4 就一直是滿的三格，介面回來時也是。</summary>
+        internal const double LimitBreakFilledAt = 0.5;
 
         /// <summary>
         /// 北側的水晶（未來的碎片）與裡面的琳、蓋婭的幻影離開。〔記錄檔〕水晶 3.3 秒，兩個幻影 12.6 秒（場地效果 0x2E 收掉水晶外層的同時）。

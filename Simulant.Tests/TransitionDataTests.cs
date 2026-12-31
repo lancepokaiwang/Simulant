@@ -228,10 +228,10 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Limit_break_gauge_fills_while_the_interface_is_hidden()
+        public void Limit_break_gauge_fills_before_the_interface_hides()
         {
-            // 量表從零漲到滿約 5 秒〔遊戲內錄影〕，要在介面回來前漲完。
-            Assert.InRange(TransitionData.LimitBreakFilledAt, TransitionData.SceneStartAt + 1, TransitionData.SceneEndAt - 6);
+            // 量表從零漲到滿約 5 秒，介面隱藏時不會漲〔遊戲內錄影〕，要在介面隱藏前漲完。
+            Assert.InRange(TransitionData.LimitBreakFilledAt, 0, TransitionData.SceneStartAt - 6);
         }
 
         [Fact]
