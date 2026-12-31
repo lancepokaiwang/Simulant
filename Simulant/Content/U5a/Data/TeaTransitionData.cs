@@ -22,6 +22,15 @@ namespace Simulant.Content.U5a.Data
         internal const uint PrimeAppearTimeline = 7747;
 
         /// <summary>
+        /// 她現身前先在場地下方解除隱藏，開始動作後晚 0.1 秒才放到場中〔自訂〕。直接在場中解除的話，時機怎麼選都會出錯〔遊戲內實測 2026-12-31〕：
+        /// 早 2 個影格解除，閃光前會先閃過整個模型（六場有三場）；晚 0.1 秒解除，動作裡的白色閃光不會播（四場有兩場）。
+        /// </summary>
+        internal const double PrimeUnveilAt = 5.5, PrimeRaiseDelay = 0.1;
+
+        /// <summary>演出角色藏在場地下方的高度，同 TeaP4Data 停放完美亞歷山大的地方。</summary>
+        internal const float BelowArena = -600;
+
+        /// <summary>
         /// 至尊亞歷山大（m0597）生成時的模型部件：第 0 項（翅膀）改成 0。〔實戰影片〕P4 6～11 秒的她沒有翅膀；預設會有。
         /// 〔遊戲內實測 2026-12-31〕逐一試過部件、動畫、模型狀態與武器，只有這一項管翅膀。記錄檔沒有這個欄位，用生成參數設定是〔推論〕。
         /// </summary>

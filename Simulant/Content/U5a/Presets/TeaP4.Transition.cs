@@ -81,19 +81,28 @@ namespace Simulant.Content.U5a.Presets
                 StandBy(Boss());
                 Poll(StandByCheckInterval, KeepStandByHidden, "轉場：核對演出角色的隱藏", StandByCheckInterval);
             }, "轉場：演出角色隱藏待命");
-            timeline.At(TeaTransitionData.PrimeAppearsAt, () => TryScene("至尊亞歷山大出現", () =>
+            timeline.At(TeaTransitionData.PrimeUnveilAt, () => TryScene("解除至尊亞歷山大的隱藏", () =>
             {
                 lock (_sceneGate)
                 {
                     _primeAppeared = true;
                     var prime = Actor(ScenePrimeKey);
-                    InOneFrame(() => Play(prime, TeaTransitionData.PrimeAppearTimeline));
-                    // 動作的透明要隔幾個影格才生效，同時解除的話會先閃過整個模型；太晚解除，動作裡的白色閃光就不會播。
-                    // 用秒數等的話時機剛好卡在中間，四場有兩場沒有閃光（2026-12-31 遊戲內錄影），所以照影格算。
-                    for (var frame = 1; frame < PrimeUnveilFrames; frame++)
-                        InOneFrame(() => { });
-                    InOneFrame(() => Unveil(prime));
+                    if (prime == null || !prime.IsActive)
+                        return;
+                    InOneFrame(() => PlaceForScene(prime, TeaTransitionData.BelowArena));
+                    Unveil(prime);
                 }
+            }), "轉場：至尊亞歷山大在場地下方解除隱藏");
+            timeline.At(TeaTransitionData.PrimeAppearsAt, () => TryScene("至尊亞歷山大出現", () =>
+            {
+                var prime = Actor(ScenePrimeKey);
+                InOneFrame(() => Play(prime, TeaTransitionData.PrimeAppearTimeline));
+                Scheduler.ScheduleAfter(TeaTransitionData.PrimeRaiseDelay, () => TryScene("至尊亞歷山大出現", () =>
+                {
+                    lock (_sceneGate)
+                        if (prime != null && prime.IsActive && !_sceneClock.IsRunning)
+                            InOneFrame(() => PlaceForScene(prime));
+                }), "轉場：至尊亞歷山大放到場中");
             }), "轉場：至尊亞歷山大在場中出現");
             timeline.At(TeaTransitionData.SceneEnterAt, EnterNativeScene, "轉場：進入演出，介面隱藏");
             timeline.At(TeaTransitionData.SceneStartAt - TeaTransitionData.SceneSendLead, PlayNativeScene, "轉場：合體演出開始");
@@ -124,8 +133,6 @@ namespace Simulant.Content.U5a.Presets
                 actor.EnableDraw();
             }
         });
-
-        private const int PrimeUnveilFrames = 2;
 
         // 至尊亞歷山大 6.09 秒起本來就看得見，之後不再核對她。
         private bool _primeAppeared, _standByWarned;
@@ -163,9 +170,9 @@ namespace Simulant.Content.U5a.Presets
         private static bool HasRenderFlag(SimActor actor, ulong flag) => ((ulong)actor.Entity.Native.RenderFlags.Get() & flag) != 0;
 
         // 在 RunInFrame 裡執行，不能拿模擬的鎖：StopMoving 由呼叫端先做。
-        private static void PlaceForScene(SimActor actor)
+        private static void PlaceForScene(SimActor actor, float height = 0)
         {
-            var position = new Vector3(Center, 0);
+            var position = new Vector3(Center, height);
             actor.ActorSetPos(position, TeaTransitionData.SceneHeading);
             // 隱藏中的角色只送位置封包時，模型會留在原地（見絕 光暗未來殲滅戰全程的 PlaceWithModel）。
             actor.Entity.Pos3D = position;
