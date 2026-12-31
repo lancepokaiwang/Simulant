@@ -105,6 +105,7 @@ namespace Simulant.Content.U5a.Presets
                 }), "轉場：至尊亞歷山大放到場中");
             }), "轉場：至尊亞歷山大在場中出現");
             timeline.At(TeaTransitionData.SceneEnterAt, EnterNativeScene, "轉場：進入演出，介面隱藏");
+            timeline.At(TeaTransitionData.BossUnveilAt, UnveilBossBelow, "轉場：完美亞歷山大在場地下方解除隱藏");
             timeline.At(TeaTransitionData.SceneStartAt - TeaTransitionData.SceneSendLead, PlayNativeScene, "轉場：合體演出開始");
             // 從後面的段落開始時沒有這些角色，不做事。
             timeline.At(TeaTransitionData.ActorsGoneAt, RetireSceneActors, "轉場：演出角色離場");
@@ -214,6 +215,23 @@ namespace Simulant.Content.U5a.Presets
             }
         }
 
+        /// <summary>
+        /// 解除隱藏後模型要幾個影格淡入，在場中解除的話，切鏡頭前會看到她的羽翼淡淡浮出來 3～4 格〔遊戲內實測，60 格錄影連跑五場〕；
+        /// 藏著開始動作的話鏡頭又不會播。所以先在看不到的地方淡入完〔自訂〕。
+        /// </summary>
+        private void UnveilBossBelow() => TryScene("解除完美亞歷山大的隱藏", () =>
+        {
+            lock (_sceneGate)
+            {
+                var boss = Boss();
+                if (!_nativeScene || _sceneInterrupted || boss == null || !boss.IsActive)
+                    return;
+                boss.StopMoving();
+                InOneFrame(() => PlaceForScene(boss, TeaTransitionData.BelowArena));
+                Unveil(boss);
+            }
+        });
+
         private void PlayNativeScene()
         {
             lock (_sceneGate)
@@ -235,16 +253,24 @@ namespace Simulant.Content.U5a.Presets
                 {
                     foreach (var (actor, _) in cast)
                         actor?.StopMoving();
-                    // 完美亞歷山大帶著鏡頭，其他四人晚一點、在鏡頭切走時同一個影格開始（見 CameraLag）。
-                    InOneFrame(() => StartSceneActions(cast.Take(1)));
+                    // 完美亞歷山大帶著鏡頭：先在場地下方開始動作，等開頭的透明（C094）生效才放到場中，
+                    // 其他四人在同一個影格開始（見 CameraLag）。
+                    InOneFrame(() => StartSceneActions(cast.Take(1), TeaTransitionData.BelowArena));
                     Scheduler.ScheduleAfter(RealSeconds(TeaTransitionData.CameraLag), () => TryScene("播放合體演出", () =>
                     {
                         lock (_sceneGate)
                             if (!_sceneInterrupted)
-                                InOneFrame(() => StartSceneActions(cast.Skip(1)));
+                                InOneFrame(() =>
+                                {
+                                    var (boss, _) = cast[0];
+                                    if (boss != null && boss.IsActive)
+                                        PlaceForScene(boss);
+                                    StartSceneActions(cast.Skip(1));
+                                });
                     }), "轉場：其他演出角色開始動作");
-                    // 動作一開始是透明的（C094），但要隔一個影格才生效；同一個影格就解除的話，切鏡頭前會閃過疊在一起的模型。
-                    // 完美亞歷山大藏著的時候鏡頭不會播，下一個影格就解除；其他人等透明生效之後，早在現身的格數（125、685、896）之前。
+                    // 動作一開始是透明的（C094），但要隔幾個影格才生效；太早解除的話，切鏡頭前會閃過疊在一起的模型。
+                    // 其他三人等透明生效之後才解除，早在現身的格數（125、685、896）之前。
+                    // 完美亞歷山大平常已經在場地下方解除；沒有解除成功的話這裡補做，藏著的時候鏡頭不會播。
                     InOneFrame(() => Unveil(Boss()));
                     Scheduler.ScheduleAfter(RealSeconds(UnveilDelay), UnveilSceneActors, "轉場：解除演出角色的隱藏");
                     _bossRevealedByScene = true;
@@ -260,13 +286,13 @@ namespace Simulant.Content.U5a.Presets
         }
 
         // 在 RunInFrame 裡執行，不能拿模擬的鎖。
-        private static void StartSceneActions(IEnumerable<(SimActor, uint)> cast)
+        private static void StartSceneActions(IEnumerable<(SimActor, uint)> cast, float height = 0)
         {
             foreach (var (actor, action) in cast)
             {
                 if (actor == null || !actor.IsActive)
                     continue;
-                PlaceForScene(actor);
+                PlaceForScene(actor, height);
                 Play(actor, action);
             }
         }

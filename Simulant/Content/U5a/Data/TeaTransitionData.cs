@@ -57,7 +57,10 @@ namespace Simulant.Content.U5a.Data
         /// 五人同時送的話，切鏡頭前會看到至尊亞歷山大的翅膀淡淡浮出來，〔實戰影片〕沒有。其他四人晚這麼多真實秒數開始，和鏡頭對齊；
         /// 晚 0.1 秒時還剩一格很淡的翅膀，所以再多 0.02 秒。
         /// </summary>
-        internal const double CameraLag = 0.16;
+        internal const double CameraLag = 0.06;
+
+        /// <summary>完美亞歷山大在演出開始前先到場地下方解除隱藏的時間〔自訂〕：介面已經隱藏，又來得及淡入完。</summary>
+        internal const double BossUnveilAt = 11.0;
 
         /// <summary>動作的長度。〔遊戲資料〕1160 格、每秒 30 格。</summary>
         internal const double SceneSeconds = 1160 / 30.0;
