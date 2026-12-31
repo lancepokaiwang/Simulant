@@ -9,6 +9,27 @@ namespace Simulant.Content.M12S.Data
     /// </summary>
     internal static class DoorCombat
     {
+        /// <summary>打到人就附加的易傷與耐性降低〔FF Logs：附加次數和命中次數相同〕。機制自己給的不在這裡。</summary>
+        internal static readonly AfflictionTable Afflictions = new AfflictionTable
+        {
+            OnHit = new Dictionary<uint, (ushort, float)>
+            {
+                [46250] = (2941, 1.96f), [46254] = (2941, 1.96f), // 引爆細胞的分散與分攤
+                [47545] = (2941, 1.96f), [46292] = (2941, 1.96f), [46293] = (2941, 1.96f), // 細胞轟炸、喋血
+                [46260] = (2941, 8.96f), // 細胞連線拉斷
+                [46251] = (2941, 4.96f), // 分裂災變
+                [46248] = (2941, 1.96f), // 滴液災變；坦克吃完分裂災變 2.5 秒內又中就陣亡〔FF Logs〕
+                [46252] = (3935, 1.96f), // 致死細胞的分散
+                [46256] = (3935, 3.96f), // 細胞飛散的分散；0.2 秒後的塔不給
+                [46255] = (4149, 14.96f), // 被觸手扇形打到
+                [46258] = (4149, 14.91f), // 落點沒人踩的爆炸
+            },
+            // 肉塊爆炸：帶著連線拉斷的易傷被炸到，兩次都陣亡〔FF Logs〕。
+            AlsoLethal = new HashSet<uint> { 46239 }
+        };
+
+        internal static readonly Dictionary<ushort, uint> DamageOverTime = new Dictionary<ushort, uint> { [4149] = 1004149 };
+
         internal static readonly CombatData Data = new CombatData
         {
             Jobs = DoorCombatData.Jobs,

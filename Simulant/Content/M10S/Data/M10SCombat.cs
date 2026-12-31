@@ -13,7 +13,25 @@ namespace Simulant.Content.M10S.Data
 
         internal static readonly CombatData Data = Build();
 
-        internal static readonly Dictionary<ushort, uint> DamageOverTime = new Dictionary<ushort, uint> { [Burn] = 1003065, [Caged] = 1004829 };
+        internal static readonly Dictionary<ushort, uint> DamageOverTime = new Dictionary<ushort, uint> { [Burn] = 1003065, [3066] = 1003066, [Caged] = 1004829 };
+
+        /// <summary>打到人就附加的易傷與耐性降低〔FF Logs：附加次數和命中次數相同〕。機制自己給的不在這裡。</summary>
+        internal static readonly AfflictionTable Afflictions = new AfflictionTable
+        {
+            OnHit = new Dictionary<uint, (ushort, float)>
+            {
+                [46529] = (2941, 1.96f), // 空中旋火
+                [46543] = (2941, 1.96f), [46544] = (2941, 1.96f), [46551] = (2941, 1.96f), [46552] = (2941, 1.96f), // 浪花飛濺、浪濤翻湧
+                [46558] = (2941, 1.96f), [46561] = (2941, 1.96f), // 雙重與反向的扇形
+                [46487] = (2941, 1.96f), // 異常旋繞巨火
+                [46512] = (2941, 1.96f), [46513] = (2941, 1.96f), // 解除極限火蛇／水蛇的大圈
+                [46577] = (2941, 0.96f), [46578] = (2941, 0.96f), [46581] = (2941, 0.96f), [46582] = (2941, 0.96f), // 滑板分散與分攤
+                [46585] = (2941, 0.96f), [46586] = (2941, 0.96f), // 滑板死刑
+                [46545] = (2941, 0.96f), [46546] = (2941, 0.96f), // 極限浪波
+            },
+            // 雙重扇形的第二發：帶著空中旋火的易傷吃到，兩次都陣亡〔FF Logs〕。
+            AlsoLethal = new HashSet<uint> { 46559 }
+        };
 
         internal static DamageCurve Grave => M10SCombatData.Grave[0];
         /// <summary>混合爆破一次打掉水牢的比例。紀錄是 15%〔FF Logs〕；多給 0.1% 讓隊伍的份有約 6% 的餘裕〔自訂〕。</summary>

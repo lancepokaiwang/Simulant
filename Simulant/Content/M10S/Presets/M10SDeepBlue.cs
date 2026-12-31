@@ -42,9 +42,13 @@ namespace Simulant.Content.M10S.Presets
             new ComboBoxOption<M10SEither>(nameof(Spin), "旋水", M10SEither.Any, new Map<M10SEither>
             {
                 [M10SEither.Any] = "隨機", [M10SEither.First] = "雙重", [M10SEither.Second] = "反向"
-            })
+            }),
+            WaveOption(nameof(Wave), false),
+            LaneOption(nameof(Lane), 0)
         };
 
+        [SimOption] public int Wave { get; set; }
+        [SimOption] public int Lane { get; set; }
         [SimOption] public M10SEither Splash { get; set; }
         [SimOption] public M10SEither Spin { get; set; }
 
@@ -53,6 +57,7 @@ namespace Simulant.Content.M10S.Presets
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
+            FixWave(0, Wave, Lane);
             if (Splash != M10SEither.Any)
                 Rolled.Spread[0] = Splash == M10SEither.First;
             if (Spin != M10SEither.Any)

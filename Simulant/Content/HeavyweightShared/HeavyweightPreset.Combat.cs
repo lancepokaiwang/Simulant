@@ -67,6 +67,8 @@ namespace Simulant.Content.HeavyweightShared
         protected override void OnStop()
         {
             StopIncoming();
+            if (Scene?.EntityManager != null)
+                Scene.EntityManager.ActionResolved = null;
             base.OnStop();
         }
 
@@ -336,7 +338,6 @@ namespace Simulant.Content.HeavyweightShared
             _incomingOwner = PluginHost.Instance?.PlayerActions.EncounterEntities ?? Scene.EntityManager;
             _incomingOwner.ShieldsAbsorbByAmount = true;
             _incomingOwner.StatusApplied = OnShieldApplied;
-            Scene.EntityManager.ActionResolved = OnActionResolved;
             if (!IsDemo)
             {
                 var job = (uint)Scene.Party[Self].Entity.Job;
@@ -532,7 +533,7 @@ namespace Simulant.Content.HeavyweightShared
 
         private void Hurt(int slot, uint action, int victims, bool periodic) => Safely(() =>
         {
-            if (!IsAlive(slot))
+            if (!IsAlive(slot) || Root._doomed.ContainsKey(slot))
                 return;
             var actor = Scene.Party[slot];
             var fraction = Combat.Fraction(action, slot, victims, out var physical, out var estimated);
@@ -560,7 +561,7 @@ namespace Simulant.Content.HeavyweightShared
             {
                 fatal = false;
                 if (_rescued.Add((slot, action)))
-                    _host.LogSim(FormattableString.Invariant($"【首領傷害】{Roles[slot]} 站位正確，但照紀錄補的血不夠撐過技能 {action}（受到 {damage}、當時 {hp}），留 1 點血繼續。"));
+                    _host.LogSim(FormattableString.Invariant($"【首領傷害】{Roles[slot]} 照紀錄補的血不夠撐過技能 {action}（受到 {damage}、當時 {hp}），留 1 點血繼續。"));
                 damage = Math.Max(1, damage);
             }
             if (slot == Self && !periodic || fatal)
@@ -581,7 +582,7 @@ namespace Simulant.Content.HeavyweightShared
 
         /// <summary>
         /// 替身站位正確，只因為減傷與治療照另一隊的紀錄放、和這一輪的點名對不上而死，是模擬的誤差，留 1 點血。
-        /// 練習者造成的不擋：自己被打死、自己是補師沒補、該放的減傷沒放、分攤人數不足都照樣陣亡（使用者 2026-12-27 的規定）。
+        /// 練習者造成的不擋：自己被打死、自己是補師沒補、該放的減傷沒放、分攤人數不足、被失誤波及都照樣陣亡（使用者 2026-12-27 的規定）。
         /// 站錯位置的陣亡由各機制的 Punish 判定，不經過這裡。
         /// </summary>
         private bool KeepsAlive(int slot, uint action, int victims, IReadOnlyCollection<(ushort Status, uint Source)> pairs)
@@ -589,6 +590,9 @@ namespace Simulant.Content.HeavyweightShared
             if (IsReplay || !IsDemo && slot == Self)
                 return false;
             if (Combat.Shared != null && Combat.Shared.TryGetValue(action, out var usual) && victims < usual)
+                return false;
+            // 剛失誤多挨了一下，血不夠是失誤的後果。
+            if (JustFaulted(slot))
                 return false;
             if (IsDemo)
                 return true;

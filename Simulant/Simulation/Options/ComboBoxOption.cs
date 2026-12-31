@@ -22,6 +22,16 @@ namespace Simulant.Simulation.Options
         {
         }
 
+        internal override bool StartsRandom => _options.Length > 0 && _options[0].Label == "隨機";
+
+        // 繁中服分支：串接時沒有控制項，不會經過 SetValue 的檢查；隨機分支的值拿去查表會越界，所以先擋下來，改用隨機。
+        internal override void RestoreValue(string value)
+        {
+            if (Control == null && StartsRandom && IndexOf(DeserializeValue(value)) < 0)
+                throw new ArgumentException($"選項「{_labelText}」已不支援配置中的取值。");
+            base.RestoreValue(value);
+        }
+
         private int IndexOf(T value)
             => Array.FindIndex(_options, option => EqualityComparer<T>.Default.Equals(option.Value, value));
 

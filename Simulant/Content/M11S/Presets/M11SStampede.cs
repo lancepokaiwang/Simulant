@@ -28,7 +28,30 @@ namespace Simulant.Content.M11S.Presets
             "塔判定後每座塔有一人連線，離場中較遠的人會被連到，所以近戰貼著首領踩。以自己的魔法陣為 12 點，往右下角拉。\n" +
             "回旋火：四向每條兩人、二向每條四人。剛被直線打到的人身上有火抗性降低，不能站最前面。\n" +
             "四向的內圈站四個斜角，二向是 D1 在西、D2 在東站最前面。攻略寫二向在南北，擊殺紀錄是東西，這裡照紀錄。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(Mammoth), "遮天隕石落在", "東北與西南", "西北與東南"),
+            Branch(nameof(MyMark), "融解轟擊點名", "能點我就點我", "不點我"),
+            Branch(nameof(SingleTowers), "單人塔的位置", "東北、東南", "東北、西南", "東北、西北", "東南、西南", "東南、西北", "西南、西北"),
+            Branch(nameof(MyMagnet), "我的塔連到哪個魔法陣", "北", "東", "南", "西"),
+            Branch(nameof(Ways), "回旋火", "四向", "二向")
+        };
+
+        [SimOption] public int Mammoth { get; set; }
+        [SimOption] public int MyMark { get; set; }
+        [SimOption] public int SingleTowers { get; set; }
+        [SimOption] public int MyMagnet { get; set; }
+        [SimOption] public int Ways { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            Rolled.MammothNorthEast = Fix(Mammoth, Rolled.MammothNorthEast);
+            Rolled.FourWay = Fix(Ways, Rolled.FourWay);
+            if (SingleTowers > 0)
+                Rolled.SingleTower = Enumerable.Range(0, 4).Select(tower => M11SBranches.Pairs[SingleTowers - 1].Contains(tower)).ToArray();
+        }
 
         private const uint AtomicFire = 0x1EBF24;
         private int[] _marked = Array.Empty<int>();
@@ -59,8 +82,8 @@ namespace Simulant.Content.M11S.Presets
                 if (Finished)
                     return;
                 // 最遠的四人中隨機兩人〔攻略〕。
-                _marked = AliveSlots.OrderByDescending(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, Scene.Center)).Take(4)
-                    .OrderBy(_ => Random.Next()).Take(2).OrderBy(slot => Scene.Party[slot].Pos.Y).ToArray();
+                _marked = Prefer(MyMark, AliveSlots.OrderByDescending(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, Scene.Center)).Take(4)
+                    .OrderBy(_ => Random.Next())).Take(2).OrderBy(slot => Scene.Party[slot].Pos.Y).ToArray();
                 foreach (var slot in _marked)
                     Icon(slot, 30);
                 for (var slot = 0; slot < 8; slot++)
@@ -196,6 +219,13 @@ namespace Simulant.Content.M11S.Presets
                         : pool.OrderBy(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, center)).First());
                 }
                 _stretched = taken.ToArray();
+                // 選的是自己那座塔連到哪裡，和原本連到那裡的塔互換。雙人塔連的可能是另一個人，所以看自己站在哪座塔。
+                var mine = Array.IndexOf(_stretched, Self);
+                if (mine < 0)
+                    mine = Enumerable.Range(0, _stretched.Length).Where(tower => Vector2.Distance(Scene.Party[Self].JudgementPosition, MeteorData.Towers[tower]) <= MeteorData.ImpactRadius + 0.5f)
+                        .DefaultIfEmpty(-1).First();
+                if (mine >= 0)
+                    FixOwn(MyMagnet, Rolled.StretchMagnet, mine);
                 var free = AliveSlots.Except(_stretched).ToArray();
                 for (var tower = 0; tower < _stretched.Length; tower++)
                 {
@@ -235,7 +265,7 @@ namespace Simulant.Content.M11S.Presets
                     if (Vector2.Distance(from, position) < StretchEnough)
                         near.Add(slot);
                     foreach (var member in struck.Where(IsAlive))
-                        Scene.Party[member].SetStatus(FireResistanceDown, 7, 0, Boss);
+                        Scene.Party[member].SetStatus(FireResistanceDown, 6.96f, 0, Boss);
                 }
                 var wrong = shots.SelectMany(shot => shot.Hit.Where(slot => slot != shot.Target))
                     .Concat(near).ToArray();
@@ -305,7 +335,7 @@ namespace Simulant.Content.M11S.Presets
                     var struck = ByDistance(Beam(four ? 46171u : 47038u, Boss.Pos, WeaponData.Heading(Boss.Pos, Scene.Party[slot].JudgementPosition), 60, 6), Boss.Pos);
                     // 二向正常是四人；少一人時傷害提高但還撐得住〔推論〕。
                     if (RequireShare(four ? "四向回旋火" : "二向回旋火", struck, four ? 2 : 3) && struck.Length > 0)
-                        FrontOfLine(four ? "四向回旋火" : "二向回旋火", struck[0], 7);
+                        FrontOfLine(four ? "四向回旋火" : "二向回旋火", struck[0], 0); // 這一招給的是魔法易傷，不是火抗性降低〔FF Logs〕。
                 }
             }, "回旋火判定");
         }

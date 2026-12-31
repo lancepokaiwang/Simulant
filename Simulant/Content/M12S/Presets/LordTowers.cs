@@ -28,7 +28,40 @@ namespace Simulant.Content.M12S.Presets
             "・踩完塔後，風塔的人朝最遠的人、暗塔的人朝最近的人放 30° 扇，要由踩火、土的四人去引，每人只吃一道。\n" +
             "・南北刀或東西刀其中一個分身被裂縫吸走，剩下的扇形分身與鋼鐵分身各飛到一個平台。\n" +
             "・綠：先出現的四個偽人先重播。MT 組去 A 或 4、ST 組去 B 或 3 分攤。藍：到扇形分身那個平台躲扇。綠：另外四個偽人重播，最後躲被吸走的那一刀（從場中偏北放出）。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(TowerLayout), "塔的排列", "西北土、東北風、西南暗、東南火", "西北風、東北土、西南火、東南暗"),
+            Branch(nameof(Swallowed), "被裂縫吸走的分身", "打南北的", "打東西的"),
+            Branch(nameof(CutterSide), "剩下的扇形分身飛到", "東平台", "西平台"),
+            SoloBranch(nameof(NorthCutter), "北邊分身的扇形", "打南北", "打東西"),
+            SoloBranch(nameof(MyLight), "境中奇奧點過我", "點過我", "沒有點過我"),
+            SoloBranch(nameof(MyDouble), "我的偽人在哪個方位", LordData.DirectionNames),
+            SoloBranch(nameof(FirstDoubles), "先出現的偽人", "正點（ABCD）", "斜點（1234）")
+        };
+
+        [SimOption] public int TowerLayout { get; set; }
+        [SimOption] public int Swallowed { get; set; }
+        [SimOption] public int CutterSide { get; set; }
+        [SimOption] public int NorthCutter { get; set; }
+        [SimOption] public int MyLight { get; set; }
+        [SimOption] public int MyDouble { get; set; }
+        [SimOption] public int FirstDoubles { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            Rolled.StoneNorthWest = Fix(TowerLayout, Rolled.StoneNorthWest);
+            Rolled.SwallowVertical = Fix(Swallowed, Rolled.SwallowVertical);
+            Rolled.CutterEast = Fix(CutterSide, Rolled.CutterEast);
+            if (Embedded)
+                return;
+            Rolled.NorthCutsVertical = Fix(NorthCutter, Rolled.NorthCutsVertical);
+            Rolled.LightSupport = FixMine(MyLight, Rolled.LightSupport);
+            FixOwn(MyDouble, Rolled.DreamDouble, Self);
+            Rolled.CardinalFirst = Fix(FirstDoubles, Rolled.CardinalFirst);
+            ((LordPreset)Root).ArrangeDream();
+        }
 
         private const ushort Hot = 4768, Magic = 4765, Farther = 4766, Nearer = 4767, Doom = 3364;
         private readonly int[][] _standing = Enumerable.Range(0, 8).Select(_ => Array.Empty<int>()).ToArray();
@@ -231,8 +264,7 @@ namespace Simulant.Content.M12S.Presets
                     var target = far ? order.Last() : order.First();
                     shots.Add((target, Fan(46330, origin, HeadingOf(origin, Scene.Party[target].JudgementPosition), LordData.ThunderLength, LordData.ThunderDegrees, except: slot)));
                 }
-                Protean("雷光遠近扇", shots);
-                Wound("雷光遠近扇", shots.SelectMany(shot => shot.Hit), 1.96f);
+                Strike("雷光遠近扇", shots.ToArray(), 1.96f);
                 var lit = sources.Select(source => source.Slot).Where(IsAlive).ToArray();
                 foreach (var slot in lit)
                     Helper(Scene.Party[slot].Pos).Execute(Plain(46328), Scene.Party[slot], hits: new[] { Scene.Party[slot] });

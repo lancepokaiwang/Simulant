@@ -43,10 +43,10 @@ namespace Simulant.Content.HeavyweightShared
             return hit;
         }
 
-        /// <summary>扇形。<paramref name="except"/> 是放出扇形、不會被自己打到的人。</summary>
-        protected int[] Fan(uint action, Vector2 origin, double heading, float radius, float degrees, SimActor caster = null, int except = -1)
+        /// <summary>扇形。<paramref name="except"/> 是放出扇形、不會被自己打到的人；<paramref name="ignoreWithin"/> 公尺內的人不算。</summary>
+        protected int[] Fan(uint action, Vector2 origin, double heading, float radius, float degrees, SimActor caster = null, int except = -1, float ignoreWithin = 0)
         {
-            var hit = Struck(position => InFan(position, origin, heading, radius, degrees)).Where(slot => slot != except).ToArray();
+            var hit = Struck(position => InFan(position, origin, heading, radius, degrees) && (ignoreWithin <= 0 || Vector2.Distance(position, origin) > ignoreWithin)).Where(slot => slot != except).ToArray();
             (caster ?? Helper(origin, heading)).ExecuteUntargeted(Define(action, ActionArea.Cone(radius, degrees)), (float)heading, hits: Actors(hit));
             return hit;
         }

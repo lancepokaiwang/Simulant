@@ -53,16 +53,19 @@ namespace Simulant.Content.M10S.Presets
                 [M10SFlameOrder.Third] = "3",
                 [M10SFlameOrder.Fourth] = "4",
                 [M10SFlameOrder.None] = "沒有點到"
-            })
+            }),
+            Branch(nameof(Healer), "旋繞巨火點誰", "H1", "H2")
         };
 
+        [SimOption] public int Healer { get; set; }
         [SimOption] public M10SEdge Edge { get; set; }
         [SimOption] public M10SFlameOrder FlameOrder { get; set; }
 
         private static readonly ushort[] OrderStatuses = { 3004, 3005, 3006, 3451 };
         private static readonly uint[] DashActions = { 46523, 46524, 46525, 46526 };
         private const ushort FireResistanceDown = 2937;
-        private const float FireResistanceDownSeconds = 11.96f; // 〔FF Logs〕
+        // 每一次衝刺給的秒數不同，全部在同一刻到期〔FF Logs〕。
+        private static readonly float[] FireResistanceDownSeconds = { 11.96f, 8.96f, 5.96f, 2.96f };
         private const uint FlameFire = 0x1EBF30, InfernoFire = 0x1EBF31, PyrotationFire = 0x1EBF32, CutbackFire = 0x1EBF33;
         // 連線的近與遠：〔BossMod〕378 近、379 遠；〔cactbot〕相反。客戶端的檔名看不出來，要在遊戲裡看顏色確認。
         private const uint NearTether = 378, FarTether = 379;
@@ -100,7 +103,7 @@ namespace Simulant.Content.M10S.Presets
                 slots.Insert(FlameOrder == M10SFlameOrder.None ? slots.Count : (int)FlameOrder - 1, Self);
             }
             _order = slots.Take(4).ToArray();
-            _healer = Random.Next(2) + 2;
+            _healer = Fix(Healer, Random.Next(2)) + 2;
         }
 
         private Vector2 At(Vector2 northPosition) => FlameFloaterData.Rotate(northPosition, _side);
@@ -190,7 +193,13 @@ namespace Simulant.Content.M10S.Presets
                 {
                     if (!IsAlive(_order[order]))
                         return;
-                    Scene.Party[_order[order]].SetStatus(OrderStatuses[order], (float)(hit - status), 0, Boss);
+                    // 列表上只有順位、沒有倒數，被衝到前約 0.2 秒消失〔FF Logs〕。
+                    Scene.Party[_order[order]].SetStatus(OrderStatuses[order], 0, 0, Boss);
+                    Scheduler.ScheduleAfter(hit - status - 0.2, () =>
+                    {
+                        if (IsAlive(_order[order]))
+                            Scene.Party[_order[order]].RemoveStatus(OrderStatuses[order], Boss);
+                    }, "順位消失");
                     if (order > 0)
                         Move(_order[order], Spot(FlameFloaterData.Wait(order, _side)), (status + 1, Math.Max(status + 2.5, before - 0.5)), before);
                 }, $"浪頂熾火第 {order + 1} 位點名");
@@ -243,7 +252,7 @@ namespace Simulant.Content.M10S.Presets
                     if (Vector2.Distance(from, target) < FlameFloaterData.SafeTether)
                         Punish(MechanicError.Rule("浪頂熾火", new[] { baiter }, "連線太短，要拉到變色").WithAttribution(new[] { baiter }), new[] { baiter }, HitPenalty.DamageDown);
                     foreach (var slot in hit.Where(IsAlive))
-                        Scene.Party[slot].SetStatus(FireResistanceDown, FireResistanceDownSeconds, 0, Boss);
+                        Scene.Party[slot].SetStatus(FireResistanceDown, FireResistanceDownSeconds[order], 0, Boss);
                 }
             });
             AddFire("浪頂熾火", FlameFire, from, heading, FlameFireDelay, position => FlameFloaterData.OnFire(position, from, target));

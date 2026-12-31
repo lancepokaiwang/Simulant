@@ -124,6 +124,8 @@ namespace Simulant.Simulation
         internal string Section { get; set; }
         internal string Page { get; set; }
         internal string LinkedKey { get; set; }
+        /// <summary>第一項是「隨機」的下拉選單，也就是固定隨機分支用的選項（繁中服分支新增）。</summary>
+        internal virtual bool StartsRandom => false;
         internal bool LegacyOnly { get; set; }
         internal Func<Configuration, int, string> LegacyValue { get; set; }
         internal virtual string SerializeCurrentDefault() => null;

@@ -26,7 +26,19 @@ namespace Simulant.Content.M10S.Presets
             "旋水掃過火會爆出 9 公尺的蒸氣，先到各自半場中間。\n" +
             "異常旋繞巨火：每半場北邊坦克配遠程、南邊補師配近戰，剛好兩人。\n" +
             "乘浪從東或西來：深藍衝中間就站北邊，否則站中間；接著各半場四人分攤。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(BlueSide), "旋水時深藍在哪一邊", "東邊", "西邊"),
+            Branch(nameof(Spin), "旋水", "雙重", "反向"),
+            WaveOption(nameof(Wave), true),
+            LaneOption(nameof(Lane), 2)
+        };
+
+        [SimOption] public int BlueSide { get; set; }
+        [SimOption] public int Spin { get; set; }
+        [SimOption] public int Wave { get; set; }
+        [SimOption] public int Lane { get; set; }
 
         private bool _blueEast;
         private readonly List<Vector2> _puddles = new List<Vector2>();
@@ -36,8 +48,10 @@ namespace Simulant.Content.M10S.Presets
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
-            _blueEast = Random.Next(2) == 0; // 〔FF Logs〕東西各兩場
+            _blueEast = Fix(BlueSide, Random.Next(2) == 0); // 〔FF Logs〕東西各兩場
             _puddles.Clear();
+            Rolled.DoubleDip[2] = Fix(Spin, Rolled.DoubleDip[2]);
+            FixWave(2, Wave, Lane);
         }
 
         // 每個隊伍位置在自己半場的順位：0 坦克、1 補師、2 近戰、3 遠程。

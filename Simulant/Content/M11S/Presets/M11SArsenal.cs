@@ -28,7 +28,23 @@ namespace Simulant.Content.M11S.Presets
             "・斧：武器周圍危險，全隊靠場中分攤。\n" +
             "・鐮刀：進武器腳下，坦克前後、補師左右、輸出四個斜角，每人一道扇形。\n" +
             "・劍：避開十字，MT 組在左後、ST 組在右後，跟著自己的補師四人分攤。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(Steel), "鑄兵之令", "斧", "鐮刀"),
+            WeaponOption(nameof(WeaponOrder), "三把武器的順序")
+        };
+
+        [SimOption] public int Steel { get; set; }
+        [SimOption] public int WeaponOrder { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            Rolled.FirstAxe = Fix(Steel, Rolled.FirstAxe);
+            if (WeaponOrder > 0)
+                Rolled.Weapons[0] = M11SBranches.Orders[WeaponOrder - 1];
+        }
 
         protected override void Build(SimTimeline timeline)
         {
@@ -49,7 +65,27 @@ namespace Simulant.Content.M11S.Presets
             "兵武：和第一次相同，但起點與三角形的朝向不固定。\n" +
             "第二次彗星雨：全隊一起順時針走三圈。\n" +
             "攻略沒有寫第三圈之後的座標，集合分攤與分散的位置是自訂的。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(Comet), "第一次彗星雨（第二次相反）", "分散", "分攤"),
+            WeaponOption(nameof(WeaponOrder), "三把武器的順序"),
+            Branch(nameof(FirstPlace), "第一把武器的位置", "西南", "北", "東", "東北", "南", "西")
+        };
+
+        [SimOption] public int Comet { get; set; }
+        [SimOption] public int WeaponOrder { get; set; }
+        [SimOption] public int FirstPlace { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            Rolled.FirstSpread = Fix(Comet, Rolled.FirstSpread);
+            if (WeaponOrder > 0)
+                Rolled.Weapons[1] = M11SBranches.Orders[WeaponOrder - 1];
+            if (FirstPlace > 0)
+                Rolled.Positions[1] = WeaponData.Triangle((FirstPlace - 1) % 3, FirstPlace > 3);
+        }
 
         protected override void Build(SimTimeline timeline)
         {
@@ -75,7 +111,26 @@ namespace Simulant.Content.M11S.Presets
             "・H1＋D3 與 H2＋D4 站外圍，面向場中看是左邊與右邊。\n" +
             "點名的是坦克與補師，或全部輸出，每圈剛好兩人。\n" +
             "接著是和開場相反的轟擊。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(LoneSide), "統治落單的劍痕在哪一側", "北", "東", "南", "西"),
+            Branch(nameof(Hurricane), "霸王颶風點誰", "輸出", "坦克與補師"),
+            SoloBranch(nameof(Steel), "鑄兵之令", "斧", "鐮刀")
+        };
+
+        [SimOption] public int LoneSide { get; set; }
+        [SimOption] public int Hurricane { get; set; }
+        [SimOption] public int Steel { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            Rolled.LoneSlash = Fix(LoneSide, Rolled.LoneSlash);
+            Rolled.HurricaneOnDps = Fix(Hurricane, Rolled.HurricaneOnDps);
+            if (!Embedded)
+                Rolled.FirstAxe = !Fix(Steel, !Rolled.FirstAxe);
+        }
 
         protected override void Build(SimTimeline timeline)
         {
@@ -161,7 +216,23 @@ namespace Simulant.Content.M11S.Presets
             "從第三把開始，武器打完會在原地留下大漩渦，判定完馬上離開，也不要走進之前的漩渦。\n" +
             "六把打完後，每個漩渦朝最近的兩個人各吹一道 90 度的強風：北邊 MT、D3，西邊 H1、D1，東邊 H2、D4，南邊 ST、D2，往外側兩邊拉開。\n" +
             "漩渦什麼時候消失沒有資料，這裡是強風後 2.5 秒。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            WeaponOption(nameof(FrontOrder), "前三把武器的順序"),
+            WeaponOption(nameof(RearOrder), "後三把武器的順序")
+        };
+
+        [SimOption] public int FrontOrder { get; set; }
+        [SimOption] public int RearOrder { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            var weapons = Rolled.Weapons[2];
+            Rolled.Weapons[2] = (FrontOrder > 0 ? M11SBranches.Orders[FrontOrder - 1] : weapons.Take(3))
+                .Concat(RearOrder > 0 ? M11SBranches.Orders[RearOrder - 1] : weapons.Skip(3)).ToArray();
+        }
 
         protected override void Build(SimTimeline timeline)
         {

@@ -64,11 +64,12 @@ namespace Simulant.Content.M12S.Presets
 
         private void PlayTransition()
         {
-            SimActor heart = null, flesh = null, shape = null, lord = null, rimCaster = null;
+            SimActor heart = null, flesh = null, shape = null, dragon = null, lord = null, rimCaster = null;
             var rim = Define(46395, ActionArea.Donut(DoorTransition.RimInner, DoorTransition.RimOuter));
             Scene.SpawnHeart(DoorTransition.HeartSpot, actor => heart = actor);
-            After(2, () => Scene.SpawnHeart(DoorTransition.BirthSpot, actor => flesh = actor), "準備肉塊");
-            After(9, () => Scene.SpawnShape(DoorTransition.BirthSpot, actor => shape = actor), "準備人形");
+            After(2, () => Scene.SpawnHeart(DoorTransition.MoltSpot, actor => flesh = actor), "準備肉塊");
+            After(9, () => Scene.SpawnShape(DoorTransition.MoltSpot, actor => shape = actor), "準備人形");
+            After(10.5, () => Scene.SpawnDragon(DoorTransition.MoltSpot, actor => dragon = actor), "準備飛龍");
             After(12, () => Scene.SpawnLord(DoorTransition.BirthSpot, actor => lord = actor), "準備本體");
 
             After(DoorTransition.HeartAppears - DoorTransition.PreloadLead, () =>
@@ -81,6 +82,7 @@ namespace Simulant.Content.M12S.Presets
             foreach (var beat in DoorTransition.Heartbeats)
                 After(beat, () => heart?.PlayTimeline(DoorTransition.HeartbeatTimeline), "心跳");
 
+            After(DoorTransition.Darken, () => Top.SetWeather(DoorTransition.DarkWeather, 1), "場上變暗");
             After(DoorTransition.RimCast, () =>
             {
                 rimCaster = Helper(DoorData.Center);
@@ -102,18 +104,24 @@ namespace Simulant.Content.M12S.Presets
                 flesh?.SetModelAttributes((byte)(0xF0 | DoorTransition.FleshParts));
                 shape?.Preload();
                 shape?.SetModelAttributes((byte)(0xF0 | DoorTransition.ShapeParts));
+                dragon?.Preload();
+                dragon?.SetModelAttributes((byte)(0xF0 | DoorTransition.DragonParts));
                 lord?.Preload();
             }, "載入變身的模型");
             After(DoorTransition.Birth, () =>
             {
                 heart?.Conceal();
+                // 鏡頭軌在本體的動作檔裡（38 秒，最後 1 秒淡回玩家的鏡頭），開始播之前要先允許。
+                Top.AllowTimelineCamera();
                 Enter(flesh, DoorTransition.FleshTimeline);
                 Enter(shape, DoorTransition.ShapeTimeline);
+                Enter(dragon, DoorTransition.DragonTimeline);
                 Enter(lord, DoorTransition.LordTimeline);
                 _host.LogVerbose("過場：鏡頭演出開始。");
             }, "本體誕生");
             After(DoorTransition.Birth + DoorTransition.FleshSeconds, () => flesh?.Conceal(), "肉塊收掉");
             After(DoorTransition.Birth + DoorTransition.ShapeSeconds, () => shape?.Conceal(), "人形收掉");
+            After(DoorTransition.Birth + DoorTransition.DragonSeconds, () => dragon?.Conceal(), "飛龍收掉");
 
             After(DoorTransition.Floor, () =>
             {
@@ -131,6 +139,8 @@ namespace Simulant.Content.M12S.Presets
                 Top.SetBgm(LordPreset.LordBgm);
             }, "背景與音樂換成本體");
 
+            After(DoorTransition.WhiteOut, () => Top.WhiteOut(DoorTransition.WhiteOutSeconds), "畫面轉白");
+            After(DoorTransition.WhiteIn, () => Top.WhiteIn(DoorTransition.WhiteInSeconds), "從全白退回場上");
             After(DoorTransition.Start - DoorTransition.CountdownSeconds,
                 () => _host.ShowOpeningCountdown(new OpeningCountdown(Scheduler, DoorTransition.CountdownSeconds, Scheduler.ElapsedSeconds + DoorTransition.CountdownSeconds)), "本體開打倒數");
             After(DoorTransition.Targetable, () => lord?.SetTargetable(true), "本體可以選中");

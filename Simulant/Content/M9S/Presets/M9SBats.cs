@@ -37,7 +37,11 @@ namespace Simulant.Content.M9S.Presets
                 [M9SBatPattern.Second] = "三圈同方向"
             }, "紀錄裡出現過這兩種圖形。整個圖形每次再隨機旋轉 90 度的倍數（旋轉是推論）。");
 
+        protected static ComboBoxOption<int> TurnOption(string property)
+            => Branch(property, "蝙蝠圖形的方向", "原本的方向", "逆時針轉 90 度", "轉 180 度", "順時針轉 90 度");
+
         protected abstract M9SBatPattern SelectedPattern { get; }
+        protected abstract int SelectedTurn { get; }
         protected abstract double Stomp { get; }
         protected sealed override bool NeedsBats => true;
 
@@ -49,7 +53,7 @@ namespace Simulant.Content.M9S.Presets
         protected override void PrepareExercise()
         {
             var log = SelectedPattern == M9SBatPattern.Any ? Random.Next(2) : SelectedPattern == M9SBatPattern.First ? 0 : 1;
-            _pattern = BatPatternData.Build(log, Random.Next(4));
+            _pattern = BatPatternData.Build(log, Fix(SelectedTurn, Random.Next(4)));
             _spots = BatPatternData.Solve(_pattern);
         }
 
@@ -160,9 +164,9 @@ namespace Simulant.Content.M9S.Presets
             var hits = snapshot.InArea(action.Area, snapshot.Get(target).Position).Select(member => member.Slot).Where(IsAlive).ToArray();
             Helper(snapshot.Get(target).Position).Execute(action, Scene.Party[target], hits: hits.Select(slot => Scene.Party[slot]).ToArray());
 
-            // 帶著魔法傷害增加再被打到會死；坦克在紀錄中連續中兩次沒有死〔FF Logs〕。
+            // 帶著魔法傷害增加再被打到會死，坦克也一樣；紀錄中兩位坦克各中一次，陣亡一人，活著的那位開著無敵〔FF Logs〕。
             var doubled = hits.Where(slot => Now < _vulnerableUntil[slot]).ToArray();
-            var dead = doubled.Where(slot => slot > 1).ToArray();
+            var dead = doubled.Where(slot => !Invulnerable(slot)).ToArray();
             foreach (var slot in hits.Except(dead))
             {
                 _vulnerableUntil[slot] = Now + BatPatternData.MagicVulnerability;
@@ -189,11 +193,14 @@ namespace Simulant.Content.M9S.Presets
             RoleOption<Role8>(nameof(PlayerSlot)),
             DamageOption(),
             IncomingOption(),
-            PatternOption(nameof(Pattern))
+            PatternOption(nameof(Pattern)),
+            TurnOption(nameof(Turn))
         };
 
+        [SimOption] public int Turn { get; set; }
         [SimOption] public M9SBatPattern Pattern { get; set; }
         protected override M9SBatPattern SelectedPattern => Pattern;
+        protected override int SelectedTurn => Turn;
         protected override double Stomp => M9SSchedule.VampStomp1;
 
         protected override void Build(SimTimeline timeline)
@@ -217,12 +224,17 @@ namespace Simulant.Content.M9S.Presets
             DamageOption(),
             IncomingOption(),
             PatternOption(nameof(Pattern)),
-            new CheckBoxOption(nameof(Large), "大範圍半月斬", false, "首領的滿足到 8 層以上時，半月斬會多蓋過中線 4 公尺。只影響單項練習。")
+            new CheckBoxOption(nameof(Large), "大範圍半月斬", false, "首領的滿足到 8 層以上時，半月斬會多蓋過中線 4 公尺。只影響單項練習。"),
+            TurnOption(nameof(Turn)),
+            HalfMoonOption(nameof(HalfMoon))
         };
 
+        [SimOption] public int Turn { get; set; }
+        [SimOption] public int HalfMoon { get; set; }
         [SimOption] public M9SBatPattern Pattern { get; set; }
         [SimOption] public bool Large { get; set; }
         protected override M9SBatPattern SelectedPattern => Pattern;
+        protected override int SelectedTurn => Turn;
         protected override double Stomp => M9SSchedule.VampStomp2;
         internal override M9SArenaShape StartShape => M9SArenaShape.Circle;
         internal override int StartSatiety => Large ? M9SSchedule.LargeSatiety : M9SSchedule.MassSlaughterSatiety;
@@ -232,7 +244,7 @@ namespace Simulant.Content.M9S.Presets
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
-            _leftFirst = Random.Next(2) == 0;
+            _leftFirst = Fix(HalfMoon, Random.Next(2) == 0);
         }
 
         protected override void Build(SimTimeline timeline)

@@ -29,6 +29,23 @@ namespace Simulant.Content.M11S.Data
                 [46171] = 2, [47038] = 4
             }
         };
-        internal static readonly Dictionary<ushort, uint> DamageOverTime = new Dictionary<ushort, uint> { [Burn] = 1003065 };
+        /// <summary>打到人就附加的易傷與耐性降低〔FF Logs：附加次數和命中次數相同〕。機制自己給的不在這裡。</summary>
+        internal static readonly AfflictionTable Afflictions = new AfflictionTable
+        {
+            OnHit = new Dictionary<uint, (ushort, float)>
+            {
+                [46091] = (2940, 1.96f), [46092] = (2940, 1.96f), [46095] = (2940, 1.96f), [46096] = (2940, 1.96f), // 兩種開場死刑與分攤
+                [46107] = (2940, 1.96f), [46108] = (2940, 1.96f), [46109] = (2940, 1.96f), // 三種武器的範圍
+                [46100] = (2941, 2.96f), [46116] = (2941, 2.96f), [46119] = (2941, 2.96f), // 彗星、霸王颶風、強風
+                [46134] = (2941, 2.96f), [46138] = (2941, 2.96f), // 奪命鏈、大火
+                [46147] = (2941, 2.96f), [46151] = (2941, 2.96f), // 平臺上的連線直線與火焰吐息
+                [46171] = (2941, 2.96f), [47038] = (2941, 2.96f), // 四向與二向回旋火
+                [46153] = (2941, 0.96f), // 重隕石
+            },
+            // 平臺上的隕石直線：同一瞬間被連線直線打到又站在上面，陣亡〔FF Logs：1 次〕。
+            AlsoLethal = new HashSet<uint> { 46146 }
+        };
+
+        internal static readonly Dictionary<ushort, uint> DamageOverTime = new Dictionary<ushort, uint> { [Burn] = 1003065, [3066] = 1003066 };
     }
 }

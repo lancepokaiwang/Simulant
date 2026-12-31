@@ -31,7 +31,8 @@ namespace Simulant.Content.M12S.Presets
             new ComboBoxOption<DoorEnding>(nameof(Ending), "狂暴怎麼結束（沒有勾依輸出扣血時）", DoorEnding.Kill, new Map<DoorEnding>
             {
                 [DoorEnding.Kill] = "狂暴讀條中擊倒首領", [DoorEnding.Wipe] = "狂暴讀完，全滅"
-            })
+            }),
+            SobatSideOption()
         };
 
         [SimOption] public DoorEnding Ending { get; set; }

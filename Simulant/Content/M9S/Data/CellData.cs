@@ -40,6 +40,9 @@ namespace Simulant.Content.M9S.Data
             return new[] { first, Enumerable.Range(0, 8).Except(first).ToArray() };
         }
 
+        private static readonly string[] PlaceNames = { "北", "東北", "東", "東南", "南", "西南", "西", "西北" };
+        internal static string FirstSetName(int turn) => string.Join("、", Build(turn)[0].Select(place => PlaceNames[place]));
+
         /// <summary>從正北起順時針的角度換成位置。</summary>
         internal static Vector2 At(double degrees, double distance) => M9SArena.Polar(Math.PI - degrees * Math.PI / 180, distance);
         internal static Vector2 Tower(int place) => At(place * 45, Distance);

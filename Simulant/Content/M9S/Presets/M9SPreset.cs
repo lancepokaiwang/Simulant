@@ -3,6 +3,7 @@ using Simulant.Content.M9S.Data;
 using Simulant.Core.Environment;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
@@ -35,6 +36,7 @@ namespace Simulant.Content.M9S.Presets
         protected sealed override CombatData Combat => M9SCombat.Data;
         protected sealed override DamageCurve BossCurve => M9SCombatData.Boss;
         protected sealed override IReadOnlyDictionary<ushort, uint> DamageOverTime => M9SCombat.DamageOverTime;
+        protected sealed override AfflictionTable Afflictions => M9SCombat.Afflictions;
 
         protected sealed override void BossDefeated()
         {
@@ -477,6 +479,12 @@ namespace Simulant.Content.M9S.Presets
                     Scene.Run(Dodge("粉碎脈衝", action, position, 0, caster));
             }, "粉碎脈衝判定");
         }
+
+        protected static ComboBoxOption<int> HalfMoonOption(string property, string label = "半月斬")
+            => Branch(property, label, "先打首領左側", "先打首領右側");
+
+        protected static ComboBoxOption<int> ScratchOption(string property, string label)
+            => Branch(property, label, "第一下打在八方之間", "第一下打在八方");
 
         /// <summary>
         /// 半月斬：先後打首領左右兩邊。被打到的人附加傷害降低，首領每打到一個人增加一層滿足。

@@ -26,7 +26,28 @@ namespace Simulant.Content.M12S.Presets
             "・坦補或輸出其中一整組身上是分散，由北到南依 MT、ST、H1、H2（或 D1、D2、D3、D4）散開；另一組四人在北邊並排分攤。\n" +
             "・站好後轉面向，讓觸手的扇形朝場外沒有人的地方。\n" +
             "・五塊肉爆炸前，六個人留在原本的半場進安全區分攤；兩位坦克去另一半場的安全區疊在一起，各開無敵。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(MyTentacle), "我的觸手方向", "前", "右", "後", "左"),
+            Branch(nameof(MyBurst), "我這一組", "分散", "分攤"),
+            Branch(nameof(FeralSafe), "極餓伸展的安全側", "西邊", "東邊"),
+            Branch(nameof(Flesh), "肉塊的安全區", "西北與東", "西與東北")
+        };
+
+        [SimOption] public int MyTentacle { get; set; }
+        [SimOption] public int MyBurst { get; set; }
+        [SimOption] public int FeralSafe { get; set; }
+        [SimOption] public int Flesh { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            FixOwn(MyTentacle, Rolled.Tentacle, Self);
+            Rolled.EarlySpreadSupport = FixMine(MyBurst, Rolled.EarlySpreadSupport);
+            Rolled.EarlyWestSafe = Fix(FeralSafe, Rolled.EarlyWestSafe);
+            Rolled.EarlyFlesh = Fix(Flesh, Rolled.EarlyFlesh);
+        }
 
         private bool Spreads(int slot) => DoorData.IsSupport(slot) == Rolled.EarlySpreadSupport;
 
@@ -104,21 +125,21 @@ namespace Simulant.Content.M12S.Presets
         {
             if (Finished)
                 return;
+            // 實戰裡同時中扇形和分散的人，先中分散的陣亡、先中扇形的活著，各一次〔FF Logs〕；這裡固定先算扇形。
             var waves = new List<int>();
             foreach (var slot in AliveSlots.ToArray())
             {
                 var actor = Scene.Party[slot];
                 Vector2 origin = actor.JudgementPosition;
                 // 0.6 公尺內的人不算，免得站在同一點分攤的人因為誤差互相打到〔自訂〕。
-                waves.AddRange(Fan(46255, origin, actor.JudgementHeading + DoorData.TentacleOffset(Rolled.Tentacle[slot]), DoorData.WaveLength, DoorData.WaveDegrees, except: slot)
-                    .Where(other => Vector2.Distance(Scene.Party[other].JudgementPosition, origin) > 0.6f));
+                waves.AddRange(Fan(46255, origin, actor.JudgementHeading + DoorData.TentacleOffset(Rolled.Tentacle[slot]), DoorData.WaveLength, DoorData.WaveDegrees, except: slot, ignoreWithin: 0.6f));
             }
+            // 處罰排在分攤之後：重複失誤而陣亡的人這一刻仍然算一份分攤。
+            Blame(waves);
             SpreadAndStack("引爆細胞", 46250, 46254, AliveSlots.Where(Spreads).ToArray(), StackTarget,
                 // 四人分攤；有人已經陣亡時照剩下的人數〔自訂〕。
                 Math.Max(1, AliveSlots.Count(slot => !Spreads(slot))));
             PunishStruck("指向性衝擊波", waves, HitPenalty.DamageDown, "被別人的觸手扇形打到");
-            foreach (var slot in AliveSlots.ToArray())
-                Scene.Party[slot].SetStatus(MagicVulnerability, 1.96f, 0, Boss);
         }
 
         private void ResolveBuster()
@@ -133,7 +154,7 @@ namespace Simulant.Content.M12S.Presets
             if (_share < 0 || !IsAlive(_share))
                 return;
             // 六人分攤的傷害約是血量的 92%，少一人時約 111%，有減傷才撐得住；少兩人以上當作陣亡〔推論，由 FF Logs 換算〕。
-            RequireShare("細胞轟炸", BurstOn(47545, _share, DoorData.SpreadRadius).Where(IsAlive).ToArray(), 5);
+            RequireShare("細胞轟炸", BurstOn(47545, _share, DoorData.SpreadRadius), 5);
         }
     }
 }

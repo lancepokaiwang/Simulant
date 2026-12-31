@@ -25,7 +25,25 @@ namespace Simulant.Content.M10S.Presets
             "被異色的攻擊打到會解除自己的蛇，1.5 秒後以自己為中心炸 15 公尺，所以每輪每邊只能換一人。\n" +
             "死刑那一輪雙坦互換；其他三輪依序是補師、近戰、遠程互換。沒輪到的人繼續吃同色，解完留在新的那組。\n" +
             "四次結束還沒解除的人陣亡是推論（狀態 51 秒到期）。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(SnakingTargets), "誰拿火蛇（其他人拿水蛇）", "離火紅最近的四人", "離火紅最遠的四人"),
+            Branch(nameof(Contents), "四次的內容（兩隻相同）", InsaneAirData.SecondNames)
+        };
+
+        [SimOption] public int SnakingTargets { get; set; }
+        [SimOption] public int Contents { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            // 選的是這一次的結果，不是和第一次比：單項練習沒有第一次可以對照。
+            if (SnakingTargets > 0)
+                Rolled.SnakingSwapped = Rolled.SnakingNearest != (SnakingTargets == 1);
+            if (Contents > 0)
+                Rolled.InsaneAir2 = InsaneAirData.Second[Contents - 1];
+        }
 
         // 各輪在火紅與深藍那邊的人，依坦克、補師、遠程、近戰排。
         private readonly int[][] _redGroups = new int[4][], _blueGroups = new int[4][];
@@ -142,8 +160,11 @@ namespace Simulant.Content.M10S.Presets
             new ComboBoxOption<M10SEnding>(nameof(Ending), "結局", M10SEnding.Kill, new Map<M10SEnding>
             {
                 [M10SEnding.Kill] = "狂暴讀條中擊倒首領", [M10SEnding.Wipe] = "狂暴讀完，全滅"
-            })
+            }),
+            Branch(nameof(Spin), "旋水", "雙重", "反向")
         };
+
+        [SimOption] public int Spin { get; set; }
         [SimOption] public M10SEnding Ending { get; set; }
 
         private readonly List<Vector2> _puddles = new List<Vector2>();
@@ -152,6 +173,7 @@ namespace Simulant.Content.M10S.Presets
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
+            Rolled.DoubleDip[3] = Fix(Spin, Rolled.DoubleDip[3]);
             _puddles.Clear();
         }
 

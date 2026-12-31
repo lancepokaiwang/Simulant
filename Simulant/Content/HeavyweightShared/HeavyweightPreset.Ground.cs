@@ -16,10 +16,12 @@ namespace Simulant.Content.HeavyweightShared
     internal abstract partial class HeavyweightPreset<TScene>
     {
         // ── 地上的火 ──
-        // 踩到火會有灼傷，離開就消失；約 2 秒後第一次扣血，未減傷約 15 萬到 18 萬〔FF Logs〕。
+        // 踩到火會有灼傷，離開後換成 15 秒的灼傷；約 2 秒後第一次扣血，未減傷約 15 萬到 18 萬〔FF Logs〕。
         /// <summary>踩到時的灼傷狀態。預設是第二層火圈的灼傷 II〔FF Logs〕。</summary>
         protected virtual ushort BurnStatus => 3065;
-        private const float BurnSeconds = 9999;
+        /// <summary>離開火之後還會燒 15 秒，再踩進去時換回上面那個〔FF Logs：第二層 10 次、第三層 1 次〕。</summary>
+        protected const ushort AfterBurnStatus = 3066;
+        private const float BurnSeconds = 0, AfterBurnSeconds = 15;
         private const double FireInterval = 0.1;
         // 兩次扣血（間隔 3 秒）會超過非坦克的血量，連續站這麼久就陣亡〔推論〕。
         private const double DeadlyFireSeconds = 5;
@@ -150,11 +152,16 @@ namespace Simulant.Content.HeavyweightShared
                 if (fire != null && !_inFire[slot])
                 {
                     _burning[slot] = 0;
+                    if (actor.HasStatus(new StatusDef(AfterBurnStatus)))
+                        actor.RemoveStatus(AfterBurnStatus, Boss);
                     actor.SetStatus(BurnStatus, BurnSeconds, 0, Boss);
                     Report(MechanicError.Rule("地上的火", new[] { slot }, $"站在{fire.Name}留下的火裡").WithAttribution(new[] { slot }));
                 }
                 else if (fire == null && _inFire[slot])
+                {
                     actor.RemoveStatus(BurnStatus, Boss);
+                    actor.SetStatus(AfterBurnStatus, AfterBurnSeconds, 0, Boss);
+                }
                 _inFire[slot] = fire != null;
                 if (fire != null && (_burning[slot] += FireInterval) >= DeadlyFireSeconds)
                     Kill(new[] { slot }, "地上的火");

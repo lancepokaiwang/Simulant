@@ -197,6 +197,8 @@ namespace Simulant.Content.HeavyweightShared
             BeginTimeline((IsReplaySeek ? 4 : OpeningLeadIn) - seekCut);
             Scene.SetCombatTarget(Boss);
             CheckArena();
+            WatchHits();
+            Scene.EntityManager.MirrorStandInDebuffs = true;
             SchedulePrelude();
             ScheduleFollow();
             StartAppearance();
@@ -704,7 +706,17 @@ namespace Simulant.Content.HeavyweightShared
         {
             if (Finished)
                 return;
+            // 這些人同一刻已經因為易傷要陣亡，不再記一次失誤；陣亡時用這個機制的名稱。
+            if (penalty != HitPenalty.Death && victims.Any(Root._doomed.ContainsKey))
+            {
+                foreach (var slot in victims.Where(slot => Root._doomed.TryGetValue(slot, out var cause) && cause == UnnamedDoom).ToArray())
+                    Root._doomed[slot] = error.Description;
+                victims = victims.Where(slot => !Root._doomed.ContainsKey(slot)).ToArray();
+                if (victims.Count == 0)
+                    return;
+            }
             Report(error, result);
+            Blame(victims);
             if (penalty == HitPenalty.Death)
             {
                 Kill(victims, error.Description);

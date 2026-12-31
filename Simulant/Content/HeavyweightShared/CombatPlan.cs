@@ -199,6 +199,18 @@ namespace Simulant.Content.HeavyweightShared
         internal ushort Status;
     }
 
+    /// <summary>
+    /// 繁中服分支：一層裡「哪一招打到人會附加哪個減益」。戰報裡附加次數和命中次數相同，所以照招式附加，不看站位對錯〔FF Logs〕。
+    /// 機制自己給的狀態（順位、細胞、耐性降低等）由各段落處理，不放在這裡，免得給兩次。
+    /// </summary>
+    internal sealed class AfflictionTable
+    {
+        /// <summary>技能 → 狀態與秒數。</summary>
+        internal Dictionary<uint, (ushort Status, float Seconds)> OnHit;
+        /// <summary>自己不附加易傷，但帶著易傷被打到也會死的技能。</summary>
+        internal HashSet<uint> AlsoLethal = new HashSet<uint>();
+    }
+
     internal struct PlannedCure
     {
         internal double At, Amount;

@@ -26,7 +26,25 @@ namespace Simulant.Content.M9S.Presets
             "最後兩隻蝙蝠一隻放圓形、一隻放月環：自己的蝙蝠放圓形就站中央偏自己這一側，放月環就貼到蝙蝠身上。整套做兩次。\n\n" +
             "蝙蝠每次繞的方向、哪一隻放圓形是隨機的。蝙蝠的速度由紀錄中的隊員位置反推。踩完塔後每隻蝙蝠連最近的四個人，站錯塔的人會連到對面的蝙蝠而立刻爆炸。\n\n" + SourceNote;
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(BatSide), "第一次兩隻蝙蝠從哪裡開始", "北與南", "西與東"),
+            Branch(nameof(BatTurn1), "第一次蝙蝠繞的方向", "順時針", "逆時針"),
+            ScratchOption(nameof(ScratchStart1), "第一次血腥抓撓"),
+            Branch(nameof(Donut1), "第一次哪一隻放月環", "MT 組跟的那一隻", "ST 組跟的那一隻"),
+            Branch(nameof(BatTurn2), "第二次蝙蝠繞的方向", "順時針", "逆時針"),
+            ScratchOption(nameof(ScratchStart2), "第二次血腥抓撓"),
+            Branch(nameof(Donut2), "第二次哪一隻放月環", "MT 組跟的那一隻", "ST 組跟的那一隻")
+        };
+
+        [SimOption] public int BatSide { get; set; }
+        [SimOption] public int BatTurn1 { get; set; }
+        [SimOption] public int ScratchStart1 { get; set; }
+        [SimOption] public int Donut1 { get; set; }
+        [SimOption] public int BatTurn2 { get; set; }
+        [SimOption] public int ScratchStart2 { get; set; }
+        [SimOption] public int Donut2 { get; set; }
 
         protected override bool NeedsBats => true;
 
@@ -48,12 +66,12 @@ namespace Simulant.Content.M9S.Presets
 
         protected override void PrepareExercise()
         {
-            _firstBearing = Random.Next(2) == 0 ? 0 : 270;
+            _firstBearing = Fix(BatSide, Random.Next(2) == 0) ? 0 : 270;
             for (var set = 0; set < 2; set++)
             {
-                _direction[set] = Random.Next(2) == 0 ? 1 : -1;
-                _shifted[set] = Random.Next(2) == 0;
-                _donutGroup[set] = Random.Next(2);
+                _direction[set] = Fix(set == 0 ? BatTurn1 : BatTurn2, Random.Next(2) == 0) ? 1 : -1;
+                _shifted[set] = Fix(set == 0 ? ScratchStart1 : ScratchStart2, Random.Next(2) == 0);
+                _donutGroup[set] = Fix(set == 0 ? Donut1 : Donut2, Random.Next(2));
                 _paths[set] = Enumerable.Range(0, 2).Select(group => DeathmatchData.Solve(StartBearing(set, group), _direction[set], _shifted[set])).ToArray();
             }
             for (var slot = 0; slot < 8; slot++)

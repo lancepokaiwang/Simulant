@@ -693,6 +693,11 @@ namespace Simulant.Simulation.Runtime
                     owned.LoggedParam = param;
                 }
                 RefreshMovementLocks();
+                // 繁中服分支：示範與重播時，小隊列表上練習者那一格是本人，替身的減益要同步過去才看得到。
+                // 只同步副本給的減益；會鎖住操作的（昏迷）與沒有圖示的不同步，附帶模型效果的參數也不帶。
+                if (MirrorStandInDebuffs && found && actor == _listStandIn && _listSelf?.IsActive == true && !lockMovement && !Party.Contains(source)
+                    && row.StatusCategory == 2 && row.Icon != 0 && !row.LockMovement && !row.LockActions)
+                    ApplyStatus(_listSelf, new StatusDef(statusId).Duration(seconds), row.ParamEffect != 0 ? (ushort)0 : param, source, remaining: remaining);
             }
 
             // 繁中服分支（2026-12-15）：狀態寫入後通知副本（首領傷害模式用來登記護盾量）。沒有設定 StatusApplied 時不做任何事。
@@ -867,6 +872,10 @@ namespace Simulant.Simulation.Runtime
         private void ForgetStatus(OwnedStatus owned)
         {
             _statuses.Remove(owned);
+            // 繁中服分支：替身的減益消失時，本人那一格的也收掉。
+            if (MirrorStandInDebuffs && owned.Participant == _listStandIn)
+                foreach (var shown in _statuses.Where(status => status.Participant == _listSelf && status.StatusId == owned.StatusId && status.SourceId == owned.SourceId).ToArray())
+                    RemoveOwnedStatus(shown);
             if (owned.Definition.TransferRule != null)
                 RefreshContactSchedule();
             owned.Expiry?.Cancel();

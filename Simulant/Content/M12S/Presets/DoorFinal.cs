@@ -25,7 +25,36 @@ namespace Simulant.Content.M12S.Presets
             "・坦補或輸出其中一整組是致死細胞（紫），要去被蛇頭咬的那半場，被咬到才能活；另一組是引爆細胞（黃），去安全的半場。兩組都由北到南散開。\n" +
             "・場地恢復後全員在場中集合，坦補與輸出隨機兩兩連線；坦補往西、輸出往東拉斷。\n" +
             "・五塊肉爆炸前進對角的安全區：坦克與 D1、D2 去北邊，補師與 D3、D4 去南邊。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            SoloBranch(nameof(Field), "場地", "十字", "X"),
+            Branch(nameof(MyCell), "我的細胞", "致死細胞（要被蛇頭咬）", "引爆細胞（要躲蛇頭）"),
+            Branch(nameof(FeralSafe), "極餓伸展的安全側", "西邊", "東邊"),
+            Branch(nameof(Flesh), "肉塊的安全區", "西北與東南", "東北與西南"),
+            Branch(nameof(MyPartner), "我和誰連線", "MT／D1", "ST／D2", "H1／D3", "H2／D4")
+        };
+
+        [SimOption] public int Field { get; set; }
+        [SimOption] public int MyCell { get; set; }
+        [SimOption] public int FeralSafe { get; set; }
+        [SimOption] public int Flesh { get; set; }
+        [SimOption] public int MyPartner { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            if (!Embedded)
+                Rolled.CardinalSafe = Fix(Field, Rolled.CardinalSafe);
+            Rolled.RottingSupport = FixMine(MyCell, Rolled.RottingSupport);
+            Rolled.FinalWestSafe = Fix(FeralSafe, Rolled.FinalWestSafe);
+            Rolled.FinalFlesh = Fix(Flesh, Rolled.FinalFlesh);
+            // FinalPair 是第 i 位坦補連到第幾位輸出。
+            if (Self < 4)
+                FixOwn(MyPartner, Rolled.FinalPair, Self);
+            else if (MyPartner > 0)
+                Trade(MyPartner, Rolled.FinalPair, MyPartner - 1, Self - 4);
+        }
 
         private bool Rotting(int slot) => DoorData.IsSupport(slot) == Rolled.RottingSupport;
 
@@ -41,12 +70,15 @@ namespace Simulant.Content.M12S.Presets
                 foreach (var slot in AliveSlots.ToArray())
                 {
                     Scene.Party[slot].SetStatus(4752, 19, 0, Boss);
-                    Scene.Party[slot].SetStatus(Rotting(slot) ? (ushort)4763 : (ushort)4761, 14.2f, 0, Boss);
+                    Scene.Party[slot].SetStatus(Rotting(slot) ? (ushort)4763 : (ushort)4761, Rotting(slot) ? 16 : 14, 0, Boss); // 〔FF Logs〕
                 }
             }, "附加細胞");
             AddPuddleRounds(timeline, DoorSchedule.FinalPuddles, () => Rolled.CardinalSafe ? DoorData.CrossPath : DoorData.SaltirePath);
             AddFeral(timeline, T(DoorSchedule.FinalFeralCast), feral, west, hit =>
             {
+                // 致死細胞被蛇頭咬掉就消失〔FF Logs〕。
+                foreach (var slot in hit.Where(slot => IsAlive(slot) && Rotting(slot)))
+                    Scene.Party[slot].RemoveStatus(4763, Boss);
                 PunishStruck("極餓伸展", hit.Where(slot => !Rotting(slot)), HitPenalty.DamageDown, "引爆細胞的人被蛇頭咬到");
                 PunishStruck("細胞死亡", AliveSlots.Where(Rotting).Except(hit).ToArray(), HitPenalty.Death, "致死細胞的人沒有被蛇頭咬到");
             });

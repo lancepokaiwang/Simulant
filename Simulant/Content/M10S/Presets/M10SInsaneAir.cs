@@ -100,7 +100,20 @@ namespace Simulant.Content.M10S.Presets
             "滑板水平：最近的一人引扇形，四人疊在一起分攤。\n" +
             "滑板朝上：最近的一人吃死刑，坦克靠近，其他人離開。\n" +
             "深藍走北、東北、東，火紅走南、西南、西，第四次火紅折回中央、深藍到東南。火紅的攻擊會留下火，雙鬥志昂揚清掉。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(Contents), "四次的內容", InsaneAirData.FirstNames)
+        };
+
+        [SimOption] public int Contents { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            if (Contents > 0)
+                Rolled.InsaneAir1 = InsaneAirData.First[Contents - 1];
+        }
 
         private static readonly int[] RedGroup = { 0, 2, 6, 4 }, BlueGroup = { 1, 3, 7, 5 };
 

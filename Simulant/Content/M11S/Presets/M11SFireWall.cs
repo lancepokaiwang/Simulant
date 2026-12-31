@@ -26,6 +26,23 @@ namespace Simulant.Content.M11S.Presets
         protected abstract double Shift { get; }
         protected abstract int Round { get; }
 
+        protected static ComboBoxOption<int>[] LineOptions() => new[]
+        {
+            Branch(nameof(FirstRow), "星軌鏈第一輪的橫線", "北邊數來第 1 條", "北邊數來第 2 條", "北邊數來第 3 條", "北邊數來第 4 條"),
+            Branch(nameof(FirstColumn), "星軌鏈第一輪的豎線", "西邊數來第 1 條", "西邊數來第 2 條", "西邊數來第 3 條", "西邊數來第 4 條")
+        };
+        [SimOption] public int FirstRow { get; set; }
+        [SimOption] public int FirstColumn { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            if (FirstRow > 0)
+                M11SBranches.StartWith(Rolled.Rows[Round], FirstRow - 1);
+            if (FirstColumn > 0)
+                M11SBranches.StartWith(Rolled.Columns[Round], FirstColumn - 1);
+        }
+
         private const float FirstHeading = -33, SecondHeading = 25;
         private static Vector2 OnLine(float degreesEastOfNorth, float distance)
             => Scene.Center + new Vector2((float)Math.Sin(degreesEastOfNorth * Math.PI / 180), -(float)Math.Cos(degreesEastOfNorth * Math.PI / 180)) * distance;
@@ -139,7 +156,7 @@ namespace Simulant.Content.M11S.Presets
         protected override int Round => 0;
         public override string Name => "5 火焰流與星軌鏈（一）";
         public override string Description => Explanation + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(), LineOptions()[0], LineOptions()[1] };
     }
 
     [PhaseSelectionOrder(8)]
@@ -150,6 +167,6 @@ namespace Simulant.Content.M11S.Presets
         protected override int Round => 1;
         public override string Name => "8 火焰流與星軌鏈（二）";
         public override string Description => "和第 5 段相同，最後多一次全體攻擊。\n\n" + Explanation + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(), LineOptions()[0], LineOptions()[1] };
     }
 }

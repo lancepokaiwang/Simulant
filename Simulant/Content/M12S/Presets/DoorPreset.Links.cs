@@ -35,8 +35,8 @@ namespace Simulant.Content.M12S.Presets
                 Scene.Party[a].TetherTo(Scene.Party[b], CellTether);
                 Icon(a, CellTetherIcon);
                 Icon(b, CellTetherIcon);
-                Scene.Party[a].SetStatus(statusA, 60, 0, Boss);
-                Scene.Party[b].SetStatus(statusB, 60, 0, Boss);
+                Scene.Party[a].SetStatus(statusA, 18, 0, Boss); // 〔FF Logs〕
+                Scene.Party[b].SetStatus(statusB, 18, 0, Boss);
             }
             var connected = true;
             if (PullDelay == 0)

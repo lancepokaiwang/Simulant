@@ -62,6 +62,8 @@ namespace Simulant.Content.M12S
         internal void SpawnHeart(Vector2 position, Action<SimActor> ready) => SpawnPerformer(19196, BossNameId, 10000, position, ready);
         /// <summary>肉塊長成人形，和本體分身分裂時同一個模型。</summary>
         internal void SpawnShape(Vector2 position, Action<SimActor> ready) => SpawnPerformer(19241, 0, 10000, position, ready);
+        /// <summary>帶著火焰繞著人形飛、最後纏到本體身上的龍。</summary>
+        internal void SpawnDragon(Vector2 position, Action<SimActor> ready) => SpawnPerformer(19203, 0, 10000, position, ready);
         internal void SpawnLord(Vector2 position, Action<SimActor> ready) => SpawnPerformer(19202, LordScene.BossNameId, LordScene.BossHp, position, ready);
 
         internal void SpawnAdditional(Action ready)

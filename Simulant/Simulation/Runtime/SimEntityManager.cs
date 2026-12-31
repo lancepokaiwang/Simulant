@@ -154,6 +154,7 @@ namespace Simulant.Simulation.Runtime
                     _hazards = null;
                     _listStandIn = null;
                     _listSelf = null;
+                    MirrorStandInDebuffs = false;
                     PlayerActionsBlocked = false;
                     PlayerDamageResolver = null;
                     PlayerDamageApplied = null;
@@ -317,6 +318,8 @@ namespace Simulant.Simulation.Runtime
         // 繁中服分支新增（示範模式）：遊戲的小隊列表必須包含本人，替身在列表與仇恨顯示上由本人那一格代表。
         private SimActor _listStandIn;
         private SimActor _listSelf;
+        /// <summary>繁中服分支：替身身上的減益是否同步顯示在本人那一格（登天鬥四層開啟）。每場模擬開始時清除。</summary>
+        internal bool MirrorStandInDebuffs;
 
         internal void SetPartyListProxy(SimActor standIn, SimActor self)
         {

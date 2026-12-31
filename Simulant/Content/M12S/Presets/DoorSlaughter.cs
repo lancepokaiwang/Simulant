@@ -38,8 +38,29 @@ namespace Simulant.Content.M12S.Presets
             {
                 [DoorEnding.Kill] = "狂暴讀條中擊倒首領", [DoorEnding.Wipe] = "狂暴讀完，全滅"
             }),
-            TransitionOption(nameof(Transition), false)
+            TransitionOption(nameof(Transition), false),
+            Branch(nameof(MyBurst), "我這一組（三輪都一樣）", "分散", "分攤"),
+            Branch(nameof(FleshSide), "位置會變的肉塊（三輪都一樣）", "東邊（分散去西北）", "西邊（分散去東北）"),
+            Branch(nameof(Hands), "長出來的手（三輪都一樣）", "爪子（擊退）", "蛇頭（半場吐息）"),
+            Branch(nameof(HandOrder), "先出手的那一邊（三輪都一樣）", "西邊", "東邊")
         };
+
+        [SimOption] public int MyBurst { get; set; }
+        [SimOption] public int FleshSide { get; set; }
+        [SimOption] public int Hands { get; set; }
+        [SimOption] public int HandOrder { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            for (var round = 0; round < 3; round++)
+            {
+                Rolled.SlaughterSpreadSupport[round] = FixMine(MyBurst, Rolled.SlaughterSpreadSupport[round]);
+                Rolled.SlaughterFleshEast[round] = Fix(FleshSide, Rolled.SlaughterFleshEast[round]);
+                Rolled.SlaughterKnock[round] = Fix(Hands, Rolled.SlaughterKnock[round]);
+                Rolled.SlaughterWestFirst[round] = Fix(HandOrder, Rolled.SlaughterWestFirst[round]);
+            }
+        }
 
         [SimOption] public DoorEnding Ending { get; set; }
         [SimOption(IsOptional = true)] public bool Transition { get; set; }

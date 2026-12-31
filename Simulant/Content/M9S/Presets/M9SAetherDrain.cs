@@ -29,9 +29,17 @@ namespace Simulant.Content.M9S.Presets
             RoleOption<Role8>(nameof(PlayerSlot)),
             DamageOption(),
             IncomingOption(),
-            new CheckBoxOption(nameof(Large), "大範圍硬核", false, "首領的滿足到 8 層以上時，硬核的半徑從 6 公尺變成 15 公尺。只影響單項練習。")
+            new CheckBoxOption(nameof(Large), "大範圍硬核", false, "首領的滿足到 8 層以上時，硬核的半徑從 6 公尺變成 15 公尺。只影響單項練習。"),
+            Branch(nameof(FanStart), "第一組扇形的方向", "南與北", "東南與西北", "東與西", "東北與西南"),
+            Branch(nameof(FanTurn), "扇形旋轉的方向", "順時針", "逆時針"),
+            Branch(nameof(MyGroup), "我的分散是第幾組", "第 1 組", "第 2 組", "第 3 組", "第 4 組"),
+            Branch(nameof(CrossShape), "十字的方向（全部一樣）", "正十字", "斜十字")
         };
 
+        [SimOption] public int FanStart { get; set; }
+        [SimOption] public int FanTurn { get; set; }
+        [SimOption] public int MyGroup { get; set; }
+        [SimOption] public int CrossShape { get; set; }
         [SimOption] public bool Large { get; set; }
         internal override M9SArenaShape StartShape => M9SArenaShape.Circle;
         internal override int StartSatiety => Large ? M9SSchedule.LargeSatiety : M9SSchedule.MassSlaughterSatiety;
@@ -44,10 +52,13 @@ namespace Simulant.Content.M9S.Presets
 
         protected override void PrepareExercise()
         {
-            _startEighth = Random.Next(4);
-            _clockwise = Random.Next(2) == 0;
+            _startEighth = Fix(FanStart, Random.Next(4));
+            _clockwise = Fix(FanTurn, Random.Next(2) == 0);
             _order = Enumerable.Range(0, 8).OrderBy(_ => Random.Next()).ToArray();
-            _crossHeadings = _order.Select(_ => Random.Next(2) * Math.PI / 4).ToArray();
+            _crossHeadings = _order.Select(_ => Fix(CrossShape, Random.Next(2)) * Math.PI / 4).ToArray();
+            // 每組點兩個人；已經在選的那一組就不用換。
+            if (MyGroup > 0 && Array.IndexOf(_order, Self) / 2 != MyGroup - 1)
+                Trade(MyGroup, _order, (MyGroup - 1) * 2, Self);
         }
 
         private double Fan(int step) => AetherDrainData.FanHeading(step, _startEighth, _clockwise);

@@ -25,7 +25,15 @@ namespace Simulant.Content.M10S.Presets
             "每輪火紅與深藍各點一人連線，朝那個人衝過去。火線要穿過中央的水牢（混合爆破），水線走西側、不能碰到水牢。連線要拉到 30 公尺以上。\n" +
             "沒有線的人第一輪站兩隻首領中間，之後站水牢東邊。六輪火線要全部打中，否則水牢沒破，全滅。\n\n" +
             "被關的人不能移動：示範替身會站著不動，自己操作時不會鎖住角色。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(StartSide), "兩隻先跳到哪一邊", "南邊", "北邊"),
+            Branch(nameof(MyLine), "極限浪波點名（關在水牢裡的人不會被點）", "火紅點我（隔一輪一次）", "深藍點我（隔一輪一次）", "不點我")
+        };
+
+        [SimOption] public int StartSide { get; set; }
+        [SimOption] public int MyLine { get; set; }
 
         private bool _south;
         private int[] _caged = Array.Empty<int>();
@@ -39,7 +47,7 @@ namespace Simulant.Content.M10S.Presets
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
-            _south = Random.Next(2) == 0;
+            _south = Fix(StartSide, Random.Next(2) == 0);
             _caged = Array.Empty<int>();
             _redTarget = _blueTarget = -1;
             _blasts = 0;
@@ -177,7 +185,13 @@ namespace Simulant.Content.M10S.Presets
                 foreach (var slot in _caged)
                 {
                     Scene.Party[slot].SetStatus(2656, 2, 0, Blue);
-                    Scene.Party[slot].SetStatus(4829, 59, 0x12C, Scene.Grave);
+                    // 昏迷後約 1.25 秒才關進去〔FF Logs〕。
+                    var caged = slot;
+                    Scheduler.ScheduleAfter(1.25, () =>
+                    {
+                        if (!Finished && IsAlive(caged))
+                            Scene.Party[caged].SetStatus(4829, 59, 0x12C, Scene.Grave);
+                    }, "水牢狀態");
                     Helper(Scene.Center).Execute(Silent(46570), Scene.Party[slot]);
                     Move(slot, Spot(new Vector2(slot == _caged[0] ? 98.6f : 101.4f, 100), 0.05f), (hit + 0.3, hit + 1.5), T(392.9));
                 }
@@ -196,8 +210,11 @@ namespace Simulant.Content.M10S.Presets
             {
                 // 每輪各點一人；〔FF Logs〕看不出固定的順序，隨機抽上一輪沒有線的人。
                 var free = AliveSlots.Except(_caged).ToArray();
-                var pool = free.Where(slot => slot != _redTarget && slot != _blueTarget).OrderBy(_ => Random.Next())
-                    .Concat(free.Where(slot => slot == _redTarget || slot == _blueTarget)).ToArray();
+                var fresh = Prefer(MyLine == 3 ? 2 : MyLine > 0 ? 1 : 0, free.Where(slot => slot != _redTarget && slot != _blueTarget).OrderBy(_ => Random.Next())).ToArray();
+                // 名單第一個給火紅、第二個給深藍。
+                if (MyLine == 2 && fresh.Length > 1 && fresh[0] == Self)
+                    (fresh[0], fresh[1]) = (fresh[1], fresh[0]);
+                var pool = fresh.Concat(free.Where(slot => slot == _redTarget || slot == _blueTarget)).ToArray();
                 _redTarget = pool.Length > 0 ? pool[0] : -1;
                 _blueTarget = pool.Length > 1 ? pool[1] : -1;
                 if (Finished || _redTarget < 0)

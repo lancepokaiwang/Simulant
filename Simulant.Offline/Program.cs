@@ -104,11 +104,22 @@ namespace Simulant.Offline
             _host = Host();
             if (args[1] == "-ground-slots")
                 return CheckGroundSlots();
+            if (args[1] == "-branches")
+                return ListBranches();
             var type = typeof(Program).Assembly.GetTypes().Where(item => !item.IsAbstract && typeof(SimPresetBase).IsAssignableFrom(item))
                 .Where(item => item.FullName.EndsWith("." + args[1], StringComparison.Ordinal)).Single();
             int first = args.Length > 2 ? int.Parse(args[2]) : 1, count = args.Length > 3 ? int.Parse(args[3]) : 1;
             Simulant.Simulation.Runtime.SimSession.RecordDemoAsReplay = args.Contains("-replay");
             var options = args.Skip(4).Where(item => item.Contains("=")).Select(item => item.Split('=')).ToDictionary(item => item[0], item => item[1]);
+            // 「段落.選項=值」：當作在那一段的單項練習存過，跑前半、後半或整場時會沿用。
+            foreach (var pair in options.Where(item => item.Key.Contains(".")).ToArray())
+            {
+                options.Remove(pair.Key);
+                var name = pair.Key.Split('.');
+                var section = (SimPresetBase)Activator.CreateInstance(typeof(Program).Assembly.GetTypes().Single(item => item.Name == name[0] && !item.IsAbstract), true);
+                Simulant.Core.SharedOptionStore.Update(_host.Configuration.SharedOptions, section.TerritoryId,
+                    new[] { new KeyValuePair<string, string>(section.AllOptions.Single(item => item.PropertyName == name[1]).ShareKey, pair.Value) });
+            }
             var bad = 0;
             for (var seed = first; seed < first + count; seed++)
             {
@@ -120,6 +131,72 @@ namespace Simulant.Offline
             if (args.Contains("-v"))
                 Console.WriteLine("沒有模擬的原生呼叫：" + string.Join("、", FakeGame.Ignored.Select(item => $"{item.Key}×{item.Value}")));
             return bad == 0 ? 0 : 1;
+        }
+
+        /// <summary>列出每個預設的隨機分支選項：類別、屬性、值、顯示的文字，用來逐一測試。</summary>
+        private static int ListBranches()
+        {
+            var keys = new Dictionary<string, string>();
+            var bad = 0;
+            foreach (var type in typeof(Program).Assembly.GetTypes().Where(item => !item.IsAbstract && typeof(SimPresetBase).IsAssignableFrom(item)).OrderBy(item => item.FullName))
+            {
+                var preset = (SimPresetBase)Activator.CreateInstance(type);
+                IReadOnlyList<SimOptionBase> all;
+                try
+                {
+                    all = preset.AllOptions;
+                }
+                catch (Exception error)
+                {
+                    Console.WriteLine($"{type.Name} 的選項列不出來：{error.Message}");
+                    continue;
+                }
+                foreach (var option in all)
+                {
+                    object Field(string name)
+                    {
+                        for (var owner = option.GetType(); owner != null; owner = owner.BaseType)
+                            if (owner.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic) is FieldInfo field)
+                                return field.GetValue(option);
+                        return null;
+                    }
+                    var choices = Field("_options") as Array;
+                    if (choices == null || choices.Length == 0 || !choices.GetValue(0).ToString().Contains("隨機"))
+                        continue;
+                    // 登天鬥各段的隨機分支要各記各的，識別相同就會互相蓋掉。
+                    if (System.Text.RegularExpressions.Regex.IsMatch(type.Namespace ?? "", @"\.M(9|1[012])S\."))
+                    {
+                        if (keys.TryGetValue(option.ShareKey, out var other))
+                        {
+                            Console.WriteLine($"重複的識別：{other} 與 {type.Name}.{option.PropertyName}");
+                            bad++;
+                        }
+                        keys[option.ShareKey] = $"{type.Name}.{option.PropertyName}";
+                    }
+                    foreach (var choice in choices)
+                    {
+                        Console.WriteLine($"{type.Name}\t{option.PropertyName}\t{choice.GetType().GetField("Item1").GetValue(choice)}\t{Field("_labelText")}\t{choice.GetType().GetField("Item2").GetValue(choice)}");
+                    }
+                }
+            }
+            Console.WriteLine($"登天鬥的隨機分支選項 {keys.Count} 個，識別重複 {bad} 個。");
+            return bad == 0 ? 0 : 1;
+        }
+
+        /// <summary>這一場抽到（或選定）的結果，寫進日誌供核對。</summary>
+        private static string Rolls(object run)
+        {
+            const BindingFlags Own = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            string Show(object value) => value is string || !(value is System.Collections.IEnumerable many) ? value?.ToString() : "[" + string.Join(" ", many.Cast<object>().Select(Show)) + "]";
+            bool Plain(Type type) => type.IsArray ? Plain(type.GetElementType()) : type.IsEnum || type.IsPrimitive || type == typeof(System.Numerics.Vector2) || type.Name == "MortalOrb" || type.Name == "Pattern";
+            var found = new List<string>();
+            for (var type = run.GetType(); type != null && !type.Name.StartsWith("HeavyweightPreset"); type = type.BaseType)
+                foreach (var field in type.GetFields(Own))
+                    if (field.Name == "_branches")
+                        found.AddRange(field.FieldType.GetFields(Own).Select(item => $"{item.Name}={Show(item.GetValue(field.GetValue(run)))}"));
+                    else if (Plain(field.FieldType) && !field.Name.StartsWith("<"))
+                        found.Add($"{field.Name}={Show(field.GetValue(run))}");
+            return string.Join("; ", found);
         }
 
         private static T Bare<T>() => (T)FormatterServices.GetUninitializedObject(typeof(T));
@@ -205,6 +282,7 @@ namespace Simulant.Offline
         {
             Directory.CreateDirectory("offline-logs");
             var problems = new List<string>();
+            var screen = new List<string>();
             using (_log = new StreamWriter(Path.Combine("offline-logs", $"{type.Name}-{seed}{(label == null ? null : "-r" + label.Substring(2))}.log")))
             {
                 SimSession session = null;
@@ -252,6 +330,8 @@ namespace Simulant.Offline
                 if (playback != null)
                     session.SetReplayRate(1);
                 Now();
+                var rolled = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                scheduler.Schedule(0.5, () => { lock (Gate) _log.WriteLine("         [隨機] " + Rolls(rolled)); }, "離線檢查：記隨機結果");
                 // KILLAT=秒數：在那一刻把首領打倒，檢查提早擊倒時場上有沒有收乾淨；之後每 2 秒記一次隊員的位置。
                 if (playback == null && double.TryParse(Environment.GetEnvironmentVariable("KILLAT"), out var killAt))
                 {
@@ -264,12 +344,65 @@ namespace Simulant.Offline
                     for (var after = 0; after < 50; after++)
                         scheduler.Schedule(killAt + after * 2, () => { lock (Gate) _log.WriteLine($"{Now(),8:F2} [位置] " + FakeGame.PartyPositions()); }, "離線檢查：記位置");
                 }
+                // NUDGE=秒數:槽位:靠近的槽位:x,y（可用 ; 分隔好幾個）：在那一刻把某位隊員搬到另一位旁邊，重現站錯位置的後果。
+                foreach (var item in playback == null ? (Environment.GetEnvironmentVariable("NUDGE") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>())
+                {
+                    var part = item.Split(':');
+                    var offset = part[3].Split(',').Select(float.Parse).ToArray();
+                    var run = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                    scheduler.Schedule(double.Parse(part[0]), () =>
+                    {
+                        var party = ((SimScene)run.GetType().GetProperty("Scene", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run)).Party;
+                        var actor = party[int.Parse(part[1])];
+                        actor.StopMoving();
+                        actor.ActorSetPos(new System.Numerics.Vector3(party[int.Parse(part[2])].Pos + new System.Numerics.Vector2(offset[0], offset[1]), 0), actor.Heading);
+                    }, "離線檢查：搬動隊員");
+                }
+                // 檢查借用的畫面（白幕、演出鏡頭）有沒有還：FAILAT=秒數 讓節點出錯、PAUSEAT=秒數 暫停兩秒再繼續、FAILFADE=次數 讓前幾次退白幕出錯、
+                // STOPAT=秒數 在那時按停止、PAUSEHIT=1 在轉白的呼叫執行到一半時按暫停。
+                int.TryParse(Environment.GetEnvironmentVariable("FAILFADE"), out FakeGame.FailFadeIn);
+                if (double.TryParse(Environment.GetEnvironmentVariable("FAILAT"), out var failAt))
+                {
+                    scheduler.Schedule(failAt - 0.01, () => screen.Add($"出錯前：{FakeGame.ScreenState()}"), "離線檢查：記畫面");
+                    scheduler.Schedule(failAt, () => throw new InvalidOperationException("離線檢查：節點故意出錯"), "離線檢查：節點出錯");
+                }
+                var stopAt = double.TryParse(Environment.GetEnvironmentVariable("STOPAT"), out var stop) ? stop : double.MaxValue;
+                if (Environment.GetEnvironmentVariable("PAUSEHIT") == "1")
+                    FakeGame.WhiteOutHook = () =>
+                    {
+                        System.Threading.Tasks.Task.Run(() =>
+                        {
+                            session.Pause();
+                            screen.Add($"撞上轉白的暫停之後：{FakeGame.ScreenState()}");
+                            Thread.Sleep(1000);
+                            session.Resume();
+                        });
+                        Thread.Sleep(200);
+                    };
+                var pauseAt = double.TryParse(Environment.GetEnvironmentVariable("PAUSEAT"), out var pause) ? pause : double.MaxValue;
                 double last = -1, nextTrack = 0;
                 var moved = watch.Elapsed.TotalSeconds;
                 var stuck = false;
                 while (session.IsRunning && !stuck)
                 {
                     Thread.Sleep(5);
+                    if (scheduler.ElapsedSeconds >= stopAt)
+                    {
+                        screen.Add($"{Now():F2} 按停止前：{FakeGame.ScreenState()}");
+                        session.Stop();
+                        screen.Add($"第一次停止後：{FakeGame.ScreenState()}，還有東西沒還 {session.HasPendingCleanup}");
+                        break;
+                    }
+                    if (scheduler.ElapsedSeconds >= pauseAt)
+                    {
+                        pauseAt = double.MaxValue;
+                        screen.Add($"{Now():F2} 暫停前：{FakeGame.ScreenState()}");
+                        session.Pause();
+                        Thread.Sleep(2000);
+                        screen.Add($"{Now():F2} 暫停中：{FakeGame.ScreenState()}");
+                        session.Resume();
+                        moved = watch.Elapsed.TotalSeconds;
+                    }
                     if (scheduler.ElapsedSeconds > last)
                     {
                         last = scheduler.ElapsedSeconds;
@@ -300,7 +433,17 @@ namespace Simulant.Offline
                 Console.WriteLine($"── {(label == null ? "種子" : label + "（從 " + (playback.StartSegment?.Key.Split('.').Last() ?? "頭") + "）種子")} {seed}：{(problems.Count == 0 ? "沒有失誤" : problems.Count + " 個問題")}，模擬 {scheduler.ElapsedSeconds:F0} 秒，花 {watch.Elapsed.TotalSeconds:F1} 秒");
                 foreach (var line in problems.Take(verbose ? 200 : 25))
                     Console.WriteLine("   " + (line.Length > 1800 ? line.Substring(0, 1800) : line));
+                screen.Add($"停止前：{FakeGame.ScreenState()}");
                 session.Stop();
+                screen.Add($"停止後：{FakeGame.ScreenState()}，還有東西沒還 {session.HasPendingCleanup}");
+                if (session.HasPendingCleanup)
+                {
+                    session.Stop();
+                    screen.Add($"再停止一次：{FakeGame.ScreenState()}，還有東西沒還 {session.HasPendingCleanup}");
+                }
+                if (screen.Count > 2 || Environment.GetEnvironmentVariable("FAILFADE") != null)
+                    foreach (var line in screen)
+                        Console.WriteLine("   [借用的畫面] " + line);
                 PluginLog.Sink = null;
                 Simulant.Core.Logging.SimTrace.Attach(null);
                 FakeGame.Trace = null;

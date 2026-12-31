@@ -3,6 +3,7 @@ using Simulant.Content.HeavyweightShared;
 using Simulant.Simulation;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
@@ -16,6 +17,8 @@ namespace Simulant.Content.M11S.Presets
     internal abstract partial class M11SPreset
     {
         private static readonly string[] WeaponNames = { "斧", "鐮刀", "劍" };
+        protected static ComboBoxOption<int> WeaponOption(string property, string label)
+            => Branch(property, label, M11SBranches.Orders.Select(order => string.Join("、", order.Select(kind => WeaponNames[(int)kind]))).ToArray());
         private static readonly uint[] DashActions = { 46403, 46404, 46405 }, AreaActions = { 46104, 46105, 46106 };
         private static readonly uint[] WeaponTimelines = { 0x11D2, 0x11D3, 0x11D1 };
         private readonly int[] _weaponsUsed = new int[3];

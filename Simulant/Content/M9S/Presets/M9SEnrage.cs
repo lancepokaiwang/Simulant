@@ -39,12 +39,19 @@ namespace Simulant.Content.M9S.Presets
             {
                 [M9SEnding.KillDuringEnrage] = "狂暴讀條中擊倒首領",
                 [M9SEnding.Wipe] = "狂暴讀完，全滅"
-            }, "勾選「依傷害輸出扣血」時不看這個選項：血量打完就擊倒，狂暴讀完還沒倒就全滅。後半完整與整場完整也沿用這個選項。")
+            }, "勾選「依傷害輸出扣血」時不看這個選項：血量打完就擊倒，狂暴讀完還沒倒就全滅。後半完整與整場完整也沿用這個選項。"),
+            TurnOption(nameof(Turn)),
+            HalfMoonOption(nameof(HalfMoon)),
+            ScratchOption(nameof(ScratchStart), "血腥抓撓")
         };
 
+        [SimOption] public int Turn { get; set; }
+        [SimOption] public int HalfMoon { get; set; }
+        [SimOption] public int ScratchStart { get; set; }
         [SimOption] public M9SBatPattern Pattern { get; set; }
         [SimOption] public M9SEnding Ending { get; set; }
         protected override M9SBatPattern SelectedPattern => Pattern;
+        protected override int SelectedTurn => Turn;
         protected override double Stomp => M9SSchedule.VampStomp3;
 
         private bool _leftFirst, _shifted;
@@ -52,8 +59,8 @@ namespace Simulant.Content.M9S.Presets
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
-            _leftFirst = Random.Next(2) == 0;
-            _shifted = Random.Next(2) == 0;
+            _leftFirst = Fix(HalfMoon, Random.Next(2) == 0);
+            _shifted = Fix(ScratchStart, Random.Next(2) == 0);
         }
 
         protected override void Build(SimTimeline timeline)

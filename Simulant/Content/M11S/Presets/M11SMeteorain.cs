@@ -26,7 +26,19 @@ namespace Simulant.Content.M11S.Presets
             "大火朝一個沒被點名的非坦克打直線。第一次由坦克站最前面擋，之後站在石頭後面讓石頭擋：第二次東北、第三次東南、第四次東北。被打到的石頭幾秒後爆炸，要離開。\n" +
             "奪命鏈：兩個魔法陣各連著一顆石頭，坦克各站進一條線裡接走。MT 接連到西南那顆石頭的線，ST 接另一條。\n" +
             "三重墜擊：剩下的三顆石頭排在西南，全隊躲在最遠那顆的後面。每次衝擊波會毀掉離首領最近的一顆。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(MyFire), "大火點名", "能點我就點我", "不點我"),
+            MagnetOption(nameof(Magnet1), 1),
+            MagnetOption(nameof(Magnet2), 2),
+            MagnetOption(nameof(Magnet3), 3)
+        };
+
+        [SimOption] public int MyFire { get; set; }
+        [SimOption] public int Magnet1 { get; set; }
+        [SimOption] public int Magnet2 { get; set; }
+        [SimOption] public int Magnet3 { get; set; }
 
         private sealed class Stone
         {
@@ -50,9 +62,18 @@ namespace Simulant.Content.M11S.Presets
         private int[] _kissed = Array.Empty<int>();
         private int _stoneCount;
 
+        private static ComboBoxOption<int> MagnetOption(string property, int round)
+            => Branch(property, $"奪命鏈第 {round} 輪的魔法陣", "北、東", "北、南", "北、西", "東、南", "東、西", "南、西");
+
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
+            for (var round = 0; round < 3; round++)
+            {
+                var choice = round == 0 ? Magnet1 : round == 1 ? Magnet2 : Magnet3;
+                if (choice > 0)
+                    Rolled.Magnets[round] = M11SBranches.Pairs[choice - 1];
+            }
             _stones.Clear();
             _chains.Clear();
             _stoneCount = 0;
@@ -221,6 +242,13 @@ namespace Simulant.Content.M11S.Presets
                 if (pool.Length == 0)
                     pool = AliveSlots.ToArray();
                 target = pool[Random.Next(pool.Length)];
+                if (MyFire == 1 && pool.Contains(Self))
+                    target = Self;
+                else if (MyFire == 2 && target == Self && pool.Length > 1)
+                {
+                    var others = pool.Where(slot => slot != Self).ToArray();
+                    target = others[Random.Next(others.Length)];
+                }
                 Boss.ActorControl(Simulant.Game.ActorControlCategory.TargetIcon, 525, Scene.Party[target].Id);
                 BossCast(46137);
             }, $"大火第 {round + 1} 次讀條");

@@ -11,6 +11,7 @@ using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using NativeCharacter = Simulant.Game.FFCS.Client.Game.Character.Character;
 
 namespace Simulant.Game
@@ -82,6 +83,19 @@ namespace Simulant.Game
         /// <summary>看得見的狀態（EnableDraw／DisableDraw 的結果）。</summary>
         internal static readonly HashSet<IntPtr> Visible = new HashSet<IntPtr>();
         internal static Action<string> Trace;
+        private static IntPtr _fade, _control;
+
+        /// <summary>接下來幾次退白幕會丟例外，用來檢查還原有沒有重試。</summary>
+        internal static int FailFadeIn;
+        /// <summary>轉白的呼叫執行到一半時要做的事（只有一次），用來檢查暫停和轉白撞在一起。</summary>
+        internal static Action WhiteOutHook;
+
+        /// <summary>模擬借用的畫面現在的狀態：白幕與演出鏡頭。</summary>
+        internal static string ScreenState()
+            => $"白幕 {(_fade == IntPtr.Zero ? 0 : System.Runtime.InteropServices.Marshal.ReadInt32(_fade + 0x28))}，演出鏡頭 {(_control == IntPtr.Zero || System.Runtime.InteropServices.Marshal.ReadIntPtr(_control + 0x7690) == IntPtr.Zero ? "無" : "有")}";
+
+        /// <summary>介面代理的表，只放模擬會用到的 EventFade（編號 8）。</summary>
+        private static readonly IntPtr Agents = FakeMemory.Allocate(0x1200);
 
         internal static void Initialize()
         {
@@ -96,6 +110,7 @@ namespace Simulant.Game
                     property.SetValue(null, address);
                     Functions[address] = type.Name + "." + property.Name;
                 }
+            FakeMemory.Write(Agents + 0x20 + 8 * IntPtr.Size, FakeMemory.Allocate(0x100));
             // 遊戲時間是現實時間的 144／7 倍，外掛會檢查這個關係。
             Framework.Instance.EorzeaTime.Set(DateTimeOffset.UtcNow.ToUnixTimeSeconds() * 144 / 7);
         }
@@ -319,6 +334,7 @@ namespace Simulant.Game
                     if (Visible.Remove(target))
                         Trace?.Invoke($"隱藏 {BaseOf(target)}");
                     break;
+                case 37: result = Agents; break;
                 case 58: result = true; break;
             }
             return result is T value ? value : default;
@@ -418,6 +434,7 @@ namespace Simulant.Game
                         FakeMemory.Write(entry + 2, (ushort)args[4]);
                         FakeMemory.Write(entry + 4, (float)args[3]);
                         FakeMemory.Write(entry + 8, (ulong)args[5]);
+                        TraceStatus((IntPtr)args[0], "給", (ushort)args[2], $"{(float)args[3]:F1} 秒 參數 {(ushort)args[4]}");
                         result = true;
                         break;
                     }
@@ -460,6 +477,27 @@ namespace Simulant.Game
                         };
                         break;
                     }
+                case "AgentEventFade.FadeFuncPtr":
+                    _fade = (IntPtr)args[0];
+                    if (Convert.ToInt32(args[1]) == 1)
+                        Interlocked.Exchange(ref WhiteOutHook, null)?.Invoke();
+                    if (FailFadeIn > 0 && Convert.ToInt32(args[1]) != 1)
+                    {
+                        FailFadeIn--;
+                        throw new InvalidOperationException("離線檢查：退白幕時故意出錯");
+                    }
+                    FakeMemory.Write((IntPtr)args[0] + 0x28, Convert.ToInt32(args[1]) == 1 ? 2 : 0);
+                    Trace?.Invoke($"畫面轉白 {(Convert.ToInt32(args[1]) == 1 ? "開" : "關")} {args[2]} 秒");
+                    break;
+                case "Control.CreateTimelineCameraFuncPtr":
+                    _control = (IntPtr)args[0];
+                    FakeMemory.Write((IntPtr)args[0] + 0x7690, FakeMemory.Allocate(0x10));
+                    Trace?.Invoke("鏡頭演出 開");
+                    break;
+                case "Control.ReleaseTimelineCameraFuncPtr":
+                    FakeMemory.Write((IntPtr)args[0] + 0x7690, IntPtr.Zero);
+                    Trace?.Invoke("鏡頭演出 關");
+                    break;
                 case "VfxObject.CreateActorFuncPtr":
                     result = FakeMemory.Allocate(0x1000);
                     break;
@@ -472,6 +510,23 @@ namespace Simulant.Game
                     break;
             }
             return result is T value ? value : default;
+        }
+
+        // 隊員身上的狀態，用來和戰報逐筆比對小隊列表看得到的減益。
+        private static void TraceStatus(IntPtr manager, string what, ushort status, string detail)
+        {
+            for (var slot = 0; slot < GameObjectPtrs.Count; slot++)
+            {
+                var address = Marshal.ReadIntPtr(Slot(slot));
+                if (address == IntPtr.Zero)
+                    continue;
+                var native = new NativeCharacter { Ptr = address };
+                if (native.StatusManager.Ptr != manager)
+                    continue;
+                if (native.ObjectKind.Get() == ObjectKind.Pc)
+                    Trace?.Invoke($"狀態{what} {status} 對象 {(uint)native.EntityId.Get():X} {detail}");
+                return;
+            }
         }
 
         private static int FindStatus(IntPtr manager, uint status, uint source)
@@ -520,9 +575,14 @@ namespace Simulant.Game
                         if (end != IntPtr.Zero && !Visible.Contains(end))
                             Trace?.Invoke($"隱藏中連線 {a2} 端點模型 {BaseOf(end)}");
                     break;
+                case ActorControlCategory.TargetIcon:
+                    Trace?.Invoke($"點名圖示 {a1} 給 {a2:X}");
+                    break;
                 case ActorControlCategory.LoseEffect:
                     {
                         var index = FindStatus(manager, a1, a3);
+                        if (index >= 0)
+                            TraceStatus(manager, "收", (ushort)a1, null);
                         if (index >= 0)
                             FakeMemory.WriteBytes(manager + 8 + index * StatusManager.StatusSize, new byte[StatusManager.StatusSize]);
                         break;

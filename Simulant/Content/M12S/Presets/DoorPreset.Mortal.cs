@@ -131,7 +131,21 @@ namespace Simulant.Content.M12S.Presets
         internal override DoorSection Section => DoorSection.Opening;
         public override string Name => "門神 1 開場與致命災變";
         public override string Description => "補天之手：全體攻擊。\n" + MortalText + "\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            PurpleOption(nameof(PurpleSide)),
+            OrbOption(nameof(OrbLayout))
+        };
+
+        [SimOption] public int PurpleSide { get; set; }
+        [SimOption] public int OrbLayout { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            FixOrbs(0, PurpleSide, OrbLayout);
+        }
 
         protected override void Build(SimTimeline timeline)
         {
@@ -147,7 +161,21 @@ namespace Simulant.Content.M12S.Presets
         internal override DoorSection Section => DoorSection.Ravenous;
         public override string Name => "門神 6 致命災變（二）";
         public override string Description => "和第一次相同，球的左右重新抽。\n" + MortalText + "\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            PurpleOption(nameof(PurpleSide)),
+            OrbOption(nameof(OrbLayout))
+        };
+
+        [SimOption] public int PurpleSide { get; set; }
+        [SimOption] public int OrbLayout { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            FixOrbs(1, PurpleSide, OrbLayout);
+        }
 
         protected override void Build(SimTimeline timeline) => AddMortal(timeline, 1);
     }

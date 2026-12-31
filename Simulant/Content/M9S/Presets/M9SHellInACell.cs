@@ -42,9 +42,11 @@ namespace Simulant.Content.M9S.Presets
                 [M9SSonicOrder.Any] = "隨機",
                 [M9SSonicOrder.SharedFirst] = "先聚集再擴散",
                 [M9SSonicOrder.SpreadFirst] = "先擴散再聚集"
-            })
+            }),
+            Branch(nameof(TowerPlaces), "第一組塔的方位（第二組是剩下四個）", Enumerable.Range(0, 8).Select(CellData.FirstSetName).ToArray())
         };
 
+        [SimOption] public int TowerPlaces { get; set; }
         [SimOption] public M9SSonicOrder SonicOrder { get; set; }
         protected override bool NeedsCells => true;
 
@@ -61,7 +63,7 @@ namespace Simulant.Content.M9S.Presets
 
         protected override void PrepareExercise()
         {
-            _towers = CellData.Build(Random.Next(8));
+            _towers = CellData.Build(Fix(TowerPlaces, Random.Next(8)));
             for (var set = 0; set < CellData.Sets; set++)
             {
                 var random = Random.Next(2) == 0;
@@ -194,7 +196,7 @@ namespace Simulant.Content.M9S.Presets
                 Teleport(Cells[index], position);
                 Cells[index].TetherTo(Scene.Party[slot], ChainTether);
                 Cells[index].SetStatus((ushort)(CellStatus + index), 0, 0, Boss);
-                Scene.Party[slot].SetStatus((ushort)(LockedStatus + index), 0, 0, Boss);
+                Scene.Party[slot].SetStatus((ushort)(LockedStatus + index), 0, 50, Boss); // 參數 50〔FF Logs〕
             }, "籠子出現");
             timeline.At(hit + CellData.CellTargetable, () =>
             {

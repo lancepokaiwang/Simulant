@@ -27,7 +27,32 @@ namespace Simulant.Content.M12S.Presets
             "・綠：八個分身，正點四個同一種、斜點四個另一種。偽人在 A、B、3、4 的接攤，在 C、D、1、2 的接圈；同色一組（A1、B2、C3、D4）。\n" +
             "・藍：存下來的刀放出來。打南北的在北邊就站北側外角，在南邊就站南側外角。接著場地變成兩個平台，各四人散開吃光點，順便記塔的屬性。\n" +
             "・綠：依分身出現順序四拍攤圈。A、1、B、2 在東北，C、3、D、4 在西北；輪到大圈的人往南貼邊。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(MyDouble), "我的偽人在哪個方位", LordData.DirectionNames),
+            Branch(nameof(FirstDoubles), "先出現的偽人", "正點（ABCD）", "斜點（1234）"),
+            Branch(nameof(NorthCutter), "北邊分身的扇形", "打南北", "打東西"),
+            Branch(nameof(SlamSource), "給攤的四個分身在", "正點", "斜點"),
+            Branch(nameof(MyLight), "境中奇奧點我", "點我", "不點我")
+        };
+
+        [SimOption] public int MyDouble { get; set; }
+        [SimOption] public int FirstDoubles { get; set; }
+        [SimOption] public int NorthCutter { get; set; }
+        [SimOption] public int SlamSource { get; set; }
+        [SimOption] public int MyLight { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            FixOwn(MyDouble, Rolled.DreamDouble, Self);
+            Rolled.CardinalFirst = Fix(FirstDoubles, Rolled.CardinalFirst);
+            Rolled.NorthCutsVertical = Fix(NorthCutter, Rolled.NorthCutsVertical);
+            Rolled.CardinalSlam = Fix(SlamSource, Rolled.CardinalSlam);
+            Rolled.LightSupport = FixMine(MyLight, Rolled.LightSupport);
+            ((LordPreset)Root).ArrangeDream();
+        }
 
         private int DirectionOf(int slot) => Rolled.DreamDouble[slot];
 
@@ -121,6 +146,12 @@ namespace Simulant.Content.M12S.Presets
                     Scene.Party[slot].SetStatus(LightDown, 24, 0, Boss);
                 }
             }, "境中奇奧判定");
+            // 給的時候是 24 秒，離開境中時就提早消失〔FF Logs：三場都是 8.0 秒〕。
+            timeline.At(T(LordSchedule.Arcanum) + 8.02, () =>
+            {
+                foreach (var slot in AliveSlots.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(LightDown))).ToArray())
+                    Scene.Party[slot].RemoveStatus(LightDown, Boss);
+            }, "光耐性降低消失");
             timeline.At(T(LordSchedule.Vision[3]) + LordSchedule.VisionSwitch, () => HideTowers(immediate: true), "塔看不見了");
             AddBeats(timeline);
             timeline.At(T(LordSchedule.Beats[3]) + LordSchedule.BeatBurst + 0.5, () =>

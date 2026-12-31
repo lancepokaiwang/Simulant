@@ -2,6 +2,7 @@ using Simulant.Content.M10S.Data;
 using Simulant.Simulation;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using Simulant.Utils;
@@ -25,6 +26,20 @@ namespace Simulant.Content.M10S.Presets
         private M10SBranches _branches;
         /// <summary>這一輪的隨機結果，整個流程共用一份。</summary>
         protected M10SBranches Rolled => Top._branches;
+
+        // 乘浪的方向與哪一道。第 3 次（場地分割）是東西向，那時的「北」「南」對應 -15、15〔FF Logs〕。
+        protected static ComboBoxOption<int> WaveOption(string property, bool sideways)
+            => sideways ? Branch(property, "乘浪的方向", "往東推（從西邊來）", "往西推（從東邊來）") : Branch(property, "乘浪的方向", "往南推（從北邊來）", "往北推（從南邊來）");
+        protected static ComboBoxOption<int> LaneOption(string property, int index)
+            => Branch(property, "乘浪經過哪一道", M10SBranches.ObservedLanes[index].Select(lane => lane == 0 ? "中間" : index == 2 ? lane < 0 ? "北側" : "南側" : lane < 0 ? "西側" : "東側").ToArray());
+
+        protected void FixWave(int index, int direction, int lane)
+        {
+            if (direction > 0)
+                Rolled.Waves[index] = index < 2 ? direction == 1 ? WaveDirection.South : WaveDirection.North : direction == 1 ? WaveDirection.East : WaveDirection.West;
+            if (lane > 0)
+                Rolled.Lanes[index] = M10SBranches.ObservedLanes[index][lane - 1];
+        }
 
         protected override void PrepareExercise()
         {

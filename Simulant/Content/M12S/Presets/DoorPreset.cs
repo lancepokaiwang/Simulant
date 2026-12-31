@@ -5,6 +5,7 @@ using Simulant.Core.Environment;
 using Simulant.Simulation;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
@@ -84,16 +85,26 @@ namespace Simulant.Content.M12S.Presets
         // ── 依輸出扣血與首領傷害 ──
 
         protected sealed override CombatData Combat => DoorCombat.Data;
+        protected sealed override IReadOnlyDictionary<ushort, uint> DamageOverTime => DoorCombat.DamageOverTime;
+        protected sealed override AfflictionTable Afflictions => DoorCombat.Afflictions;
 
         /// <summary>
         /// 蛇與蛇頭鑽出來後停在各自的待機姿勢，到離場或咬下為止；首領潛入地下後停在地下的姿勢，到鑽回來為止〔遊戲資料：下一招的起手姿勢是 idle_sp_1 到 3〕。
-        /// 4、5、6 依序是 idle_sp_1、2、3。
+        /// 4、5、6、7 依序是 idle_sp_1、2、3、4，31 是 idle_sp_5。
+        /// 首領自己還有四組：極餓伸展伸出手臂到收回（1）、殘暴拘束盤起到巨蟒絞纏（2）、拆掉手臂到長出新的（4）、致命災變準備到結束（5）。
+        /// 這幾組的下一招大多寫一般的起手姿勢或空白，看不出要停在哪裡，是比對動作首尾和待機姿勢的骨架得到的〔遊戲資料〕，盤起另外對過〔實戰影片〕：每次蛻鱗之間都維持盤起。
         /// </summary>
         private static readonly Dictionary<uint, (byte State, double After)> DoorPoses = new Dictionary<uint, (byte, double)>
         {
-            [46234] = (4, 8.7), [46240] = (4, 0.4), [46235] = (5, 8.7), [46241] = (5, 0.4), [46242] = (6, 0.4), [48649] = (6, 2.4)
+            [46234] = (4, 8.7), [46240] = (4, 0.4), [46235] = (5, 8.7), [46241] = (5, 0.4), [46242] = (6, 0.4), [48649] = (6, 2.4),
+            [46185] = (4, 2.4), [46264] = (5, 5.2), [46265] = (5, 5.2), [46266] = (5, 5.2), [46267] = (5, 5.2), [47044] = (31, 2.4),
+            [46275] = (7, 3.0), [46276] = (7, 3.0), [46277] = (7, 3.0), [46278] = (7, 3.0), [47553] = (7, 3.0), [47554] = (7, 3.0), [47555] = (7, 3.0), [47556] = (7, 3.0)
         };
-        private static readonly HashSet<uint> DoorPoseEnders = new HashSet<uint> { 46953, 46954, 46447, 46448, 46449, 46201 };
+        private static readonly HashSet<uint> DoorPoseEnders = new HashSet<uint>
+        {
+            46953, 46954, 46447, 46448, 46449, 46201, 46190, 46269, 46270, 46271, 46272, 47045, 46279, 46280, 46281, 46282, 46283, 46284, 46285, 46286,
+            46393
+        };
         protected sealed override IReadOnlyDictionary<uint, (byte State, double After)> PosesAfter => DoorPoses;
         protected sealed override ISet<uint> PoseEnders => DoorPoseEnders;
         protected sealed override IReadOnlyList<(double At, int Boss, byte Parts)> BossParts => DoorSchedule.Arms;
@@ -125,6 +136,16 @@ namespace Simulant.Content.M12S.Presets
                 return;
             _branches = DoorBranches.Roll(Random);
             _arena = DoorArena.Full;
+        }
+
+        protected static ComboBoxOption<int> PurpleOption(string property) => Branch(property, "紫球在哪一邊", "西邊", "東邊");
+        protected static ComboBoxOption<int> OrbOption(string property) => Branch(property, "綠球與紫球的左右", "每輪東西各一顆", "有兩輪是兩顆同一邊");
+        /// <summary>照選的條件重抽，直到符合為止；沒有選就不多抽。</summary>
+        protected void FixOrbs(int index, int purple, int layout)
+        {
+            bool Fits(MortalOrb[] orbs) => (purple == 0 || orbs.First(orb => orb.Purple).West == (purple == 1)) && (layout == 0 || orbs.Any(orb => orb.Second) == (layout == 2));
+            while (!Fits(Rolled.Orbs[index]))
+                Rolled.Orbs[index] = DoorBranches.RollOrbs(Random);
         }
 
         protected override void SchedulePrelude()
@@ -220,14 +241,15 @@ namespace Simulant.Content.M12S.Presets
         {
             if (Finished)
                 return;
-            var shots = spreaders.Where(IsAlive).Select(slot => (slot, BurstOn(spread, slot, DoorData.SpreadRadius))).ToArray();
+            // 先出分攤：人數照命中當下算，這一刻倒下的人也算一份。
+            var spreading = spreaders.Where(IsAlive).ToArray();
             var shared = IsAlive(stackTarget) ? BurstOn(stack, stackTarget, DoorData.SpreadRadius) : null;
-            var spreading = shots.Select(shot => shot.Item1).ToArray();
+            var shots = spreading.Where(IsAlive).Select(slot => (slot, BurstOn(spread, slot, DoorData.SpreadRadius))).ToArray();
             Protean(name + "（分散）", shots);
             if (shared == null)
                 return;
             PunishStruck(name + "（分攤）", shared.Where(spreading.Contains), HitPenalty.DamageDown, "分散組進了分攤");
-            RequireShare(name + "（分攤）", shared.Where(IsAlive).Except(spreading).ToArray(), minimum);
+            RequireShare(name + "（分攤）", shared.Except(spreading).ToArray(), minimum);
         }
 
         /// <summary>走到指定位置，場地有洞時繞過去。</summary>

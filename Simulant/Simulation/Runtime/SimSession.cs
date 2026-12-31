@@ -71,7 +71,7 @@ namespace Simulant.Simulation.Runtime
         /// <summary>本輪練習已演完（預設呼叫了完成通知）。</summary>
         internal bool ExerciseCompleted => Volatile.Read(ref _exerciseCompleted) != 0;
         internal bool HasPendingCleanup => _entityManager.HasPendingCleanup || _waymarksPendingCleanup ||
-            _initialMapEffects != null || Volatile.Read(ref _failureRetained) != 0;
+            _initialMapEffects != null || _host.EnvironmentService.ScreenBorrowed || Volatile.Read(ref _failureRetained) != 0;
         internal long RestartNotBefore { get; private set; }
 
         internal static int DelayMillisecondsUntil(long timestamp)
@@ -455,6 +455,7 @@ namespace Simulant.Simulation.Runtime
             if (scheduler == null || !IsRunning || scheduler.IsPaused)
                 return false;
             scheduler.Pause();
+            _host.EnvironmentService.HoldScreen(true);
             _host.PlayerActions.PauseSimulation();
             if (_replay != null)
                 _replay.Paused = true;
@@ -472,6 +473,7 @@ namespace Simulant.Simulation.Runtime
                 return false;
             if (_replay != null)
                 _replay.Paused = false;
+            _host.EnvironmentService.HoldScreen(false);
             scheduler.Resume();
             _host.PlayerActions.ResumeSimulation();
             var entities = _entityManager;
@@ -646,7 +648,11 @@ namespace Simulant.Simulation.Runtime
             if (!_roundStarted)
                 StopCore();
             else
+            {
+                // 繁中服分支：場上的角色保留給使用者看，借用的畫面（白幕、演出鏡頭）要馬上還。
+                _host.EnvironmentService.ReleaseScreen();
                 Interrupt(cancelCasts: false);
+            }
         }
 
         private void Interrupt(bool cancelCasts)
@@ -798,6 +804,9 @@ namespace Simulant.Simulation.Runtime
         private void Cleanup(bool clearWaymarks = true)
         {
             Interlocked.Exchange(ref _failureRetained, 0);
+            // 繁中服分支：先還借用的畫面（白幕、演出鏡頭）；還不掉時 HasPendingCleanup 維持 true，再按一次停止會重試。
+            _host.EnvironmentService.HoldScreen(false);
+            _host.EnvironmentService.ReleaseScreen();
 
             try
             {

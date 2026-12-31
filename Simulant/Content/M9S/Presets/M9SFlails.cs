@@ -27,7 +27,13 @@ namespace Simulant.Content.M9S.Presets
             "沒有勾選「依傷害輸出扣血」時，連枷與鐵釘固定在紀錄中的時間倒下。位置從三場紀錄的組合中隨機，再隨機轉 180 度（旋轉是推論）。" +
             "碰到電鋸會切傷，站進漏電範圍會感電，兩者都是持續傷害；切傷還在又碰到電鋸會陣亡；沒有勾選「首領攻擊傷害」時，在漏電裡累積待 9 秒也會陣亡（自訂）。\n\n" + SourceNote;
 
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(Pattern), "鐵釘與塔的位置（每側由北到南 1～4）", FlailData.DistinctNames)
+        };
+
+        [SimOption] public int Pattern { get; set; }
 
         protected override bool NeedsFlails => true;
 
@@ -48,7 +54,8 @@ namespace Simulant.Content.M9S.Presets
 
         protected override void PrepareExercise()
         {
-            _pattern = Random.Next(FlailData.Patterns);
+            var rolled = Random.Next(FlailData.Patterns);
+            _pattern = Pattern > 0 ? FlailData.Distinct[Pattern - 1] : rolled;
             _waves = FlailData.Build(_pattern);
             FlailData.Solve(_pattern);
         }
@@ -278,6 +285,7 @@ namespace Simulant.Content.M9S.Presets
                         continue;
                     // 讀完還沒倒：全體傷害加傷害降低〔攻略：Consolegameswiki、Eorzean Tavern〕。
                     Report(MechanicError.Rule("連枷", Array.Empty<int>(), $"{(side == 0 ? "北" : "南")}邊的連枷沒有在讀條結束前打倒"));
+                    Blame(AliveSlots);
                     FlailActors[side].Execute(Plain(45965), hits: AliveParty);
                     foreach (var slot in AliveSlots.ToArray())
                         Scene.Party[slot].SetStatus(DamageDownStatus, DamageDownSeconds, 0, Boss);

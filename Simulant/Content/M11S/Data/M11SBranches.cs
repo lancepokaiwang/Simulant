@@ -38,6 +38,26 @@ namespace Simulant.Content.M11S.Data
         /// <summary>每座塔連到哪個魔法陣（0 北、1 東、2 南、3 西）。三場都不同，看不出規則〔FF Logs〕。</summary>
         internal int[] StretchMagnet;
 
+        /// <summary>一組三把武器的六種順序，給選項用。</summary>
+        internal static readonly WeaponKind[][] Orders =
+        {
+            new[] { WeaponKind.Axe, WeaponKind.Scythe, WeaponKind.Sword }, new[] { WeaponKind.Axe, WeaponKind.Sword, WeaponKind.Scythe },
+            new[] { WeaponKind.Scythe, WeaponKind.Axe, WeaponKind.Sword }, new[] { WeaponKind.Scythe, WeaponKind.Sword, WeaponKind.Axe },
+            new[] { WeaponKind.Sword, WeaponKind.Axe, WeaponKind.Scythe }, new[] { WeaponKind.Sword, WeaponKind.Scythe, WeaponKind.Axe }
+        };
+
+        /// <summary>四個之中的兩個，六種。</summary>
+        internal static readonly int[][] Pairs = { new[] { 0, 1 }, new[] { 0, 2 }, new[] { 0, 3 }, new[] { 1, 2 }, new[] { 1, 3 }, new[] { 2, 3 } };
+
+        /// <summary>讓星軌鏈第一輪的線固定，其他線互換位置，仍然保持第二輪在內側兩條。</summary>
+        internal static void StartWith(int[] lines, int first)
+        {
+            void Swap(int a, int b) => (lines[a], lines[b]) = (lines[b], lines[a]);
+            Swap(0, Array.IndexOf(lines, first));
+            if (lines[1] == 0 || lines[1] == 3)
+                Swap(1, lines[2] == 1 || lines[2] == 2 ? 2 : 3);
+        }
+
         internal static M11SBranches Roll(Random random)
         {
             WeaponKind[] Set() => new[] { WeaponKind.Axe, WeaponKind.Scythe, WeaponKind.Sword }.OrderBy(_ => random.Next()).ToArray();

@@ -31,7 +31,23 @@ namespace Simulant.Content.M11S.Presets
             "重隕石：兩邊各四人靠內側分攤五下。\n" +
             "登天碎地：首領面向的平台會毀掉，在那邊的人靠第三輪塔飛到對岸，其他人留下，之後跑到剩下那塊平台的安全角。\n" +
             "恢復方形場地時，最外側會消失，要先回到場內。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(MyTether), "我的連線", "第一輪", "第二輪"),
+            Branch(nameof(Sources1), "第一輪魔法陣", "西邊的在外側、東邊的在內側", "西邊的在內側、東邊的在外側"),
+            Branch(nameof(Sources2), "第二輪魔法陣", "西邊的在外側、東邊的在內側", "西邊的在內側、東邊的在外側"),
+            Branch(nameof(Rain), "第一輪直線（第二輪相反）", "打兩塊平台的西半", "打兩塊平台的東半"),
+            Branch(nameof(Destroyed), "登天碎地毀掉哪一邊", "西邊的平台", "東邊的平台"),
+            Branch(nameof(SafeCorner), "登天碎地的安全角", "北邊", "南邊")
+        };
+
+        [SimOption] public int MyTether { get; set; }
+        [SimOption] public int Sources1 { get; set; }
+        [SimOption] public int Sources2 { get; set; }
+        [SimOption] public int Rain { get; set; }
+        [SimOption] public int Destroyed { get; set; }
+        [SimOption] public int SafeCorner { get; set; }
 
         private readonly bool[] _tethered = new bool[8], _wasTethered = new bool[8];
         /// <summary>連到這個人的魔法陣，沒有連線是 -1。0、1 在西側，2、3 在東側。</summary>
@@ -43,6 +59,11 @@ namespace Simulant.Content.M11S.Presets
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
+            Rolled.SourceOuterWest[0] = Fix(Sources1, Rolled.SourceOuterWest[0]);
+            Rolled.SourceOuterWest[1] = Fix(Sources2, Rolled.SourceOuterWest[1]);
+            Rolled.RainWestFirst = Fix(Rain, Rolled.RainWestFirst);
+            Rolled.DestroyWest = Fix(Destroyed, Rolled.DestroyWest);
+            Rolled.SafeNorth = Fix(SafeCorner, Rolled.SafeNorth);
             for (var slot = 0; slot < 8; slot++)
             {
                 _tethered[slot] = _wasTethered[slot] = false;
@@ -278,7 +299,7 @@ namespace Simulant.Content.M11S.Presets
             foreach (var west in new[] { true, false })
             {
                 var here = AliveSlots.Where(slot => West(slot) == west).OrderBy(_ => Random.Next()).ToArray();
-                chosen.AddRange((round == 0 ? here : here.OrderBy(slot => _wasTethered[slot]).ToArray()).Take(2));
+                chosen.AddRange((round == 0 ? Prefer(MyTether, here) : here.OrderBy(slot => _wasTethered[slot]).ToArray()).Take(2));
             }
             var sources = new[] { 0, 1, 2, 3 }.OrderBy(_ => Random.Next()).ToArray();
             for (var slot = 0; slot < 8; slot++)

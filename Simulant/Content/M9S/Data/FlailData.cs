@@ -46,6 +46,14 @@ namespace Simulant.Content.M9S.Data
         };
         /// <summary>三場各一種，再各轉 180 度。</summary>
         internal const int Patterns = 6;
+        /// <summary>第二、三種轉 180 度後正好是對方，不同的只有四種。給選項用，名稱是第一波的位置。</summary>
+        internal static readonly int[] Distinct = { 0, 3, 1, 2 };
+        internal static readonly string[] DistinctNames = Distinct.Select(pattern =>
+        {
+            string Name(Vector2 position) => (position.X > M9SArena.Center.X ? "東" : "西") + (PlaceOf(position) % 4 + 1);
+            var wave = Build(pattern)[0];
+            return $"第一波鐵釘{Name(wave.Doornail)}、塔{Name(wave.North)}與{Name(wave.South)}";
+        }).ToArray();
 
         /// <summary>前三種是紀錄出現過的；後三種是整組繞中央轉 180 度〔推論〕，電鋸的路線轉過去剛好相同。</summary>
         internal static Wave[] Build(int pattern)

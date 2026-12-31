@@ -135,6 +135,12 @@ namespace Simulant.Content.M10S.Data
         internal static readonly Pattern[] Second =
             new[] { "散死散攤", "散攤散死", "散攤死散" }.SelectMany(order => new[] { true, false }.Select(centered => Parse(order, order, centered))).ToArray();
 
+        /// <summary>選項的名稱，順序和上面兩組相同。</summary>
+        internal static readonly string[] FirstNames = First.Select(pattern => $"深藍{Spell(pattern.Blue)}，火紅{Spell(pattern.Red)}").ToArray(),
+            SecondNames = Second.Select(pattern => $"{Spell(pattern.Red)}，{(pattern.RedCentered ? "火紅" : "深藍")}折回中央").ToArray();
+        private static string Spell(BoardMechanic[] mechanics)
+            => string.Concat(mechanics.Select(mechanic => mechanic == BoardMechanic.Spread ? "散" : mechanic == BoardMechanic.Stack ? "攤" : "死"));
+
         /// <summary>火紅留下的火：分散與分攤各留一道 45 度扇形，死刑留圓圈〔BossMod〕〔推論：依圓形火只有一個〕。</summary>
         internal static bool OnConeFire(Vector2 position, Vector2 origin, double heading) => WaveData.InCone(position, origin, heading, ConeDegrees);
 

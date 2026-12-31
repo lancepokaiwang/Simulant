@@ -53,6 +53,8 @@ namespace Simulant.Content.M10S.Presets
             => new[] { ("火紅", Top.Red, M10SCombatData.Red), ("深藍", Top.Blue, M10SCombatData.Blue) };
         protected sealed override double[] AverageTimes => M10SSchedule.BrotherlyLove;
         protected sealed override IReadOnlyDictionary<ushort, uint> DamageOverTime => M10SCombat.DamageOverTime;
+        protected sealed override AfflictionTable Afflictions => M10SCombat.Afflictions;
+        protected sealed override bool CanAfflict(int slot) => !Scene.Party[slot].HasStatus(new StatusDef(M10SCombat.Caged));
 
         /// <summary>
         /// 先打到 1 滴血的那隻不會倒：另一隻掩護牠（2412，參數 100；被掩護 2413），兩隻繼續打，另一隻歸零才一起結束。四場都是〔FF Logs〕。

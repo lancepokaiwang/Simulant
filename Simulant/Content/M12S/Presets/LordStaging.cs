@@ -35,8 +35,20 @@ namespace Simulant.Content.M12S.Presets
             new ComboBoxOption<LordStrategy>(nameof(Strategy), "二運打法", LordStrategy.NorthUp, new Map<LordStrategy>
             {
                 [LordStrategy.NorthUp] = "常規（A 朝上）", [LordStrategy.EastUp] = "うしこ式（B 朝上）"
-            })
+            }),
+            Branch(nameof(MyDouble), "我的偽人在哪個方位", LordData.DirectionNames),
+            Branch(nameof(Wrath), "陰怒", "近界（打最近的兩人）", "遠界（打最遠的兩人）")
         };
+
+        [SimOption] public int MyDouble { get; set; }
+        [SimOption] public int Wrath { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            FixOwn(MyDouble, Rolled.Double, Self);
+            Rolled.WrathNear = Fix(Wrath, Rolled.WrathNear);
+        }
 
         [SimOption] public LordStrategy Strategy { get; set; }
         private bool EastUp => Strategy == LordStrategy.EastUp;
@@ -126,8 +138,7 @@ namespace Simulant.Content.M12S.Presets
                 _landing = Scene.Party[target].JudgementPosition;
                 Slide(Boss, _landing, 0.35, HeadingOf(_landing, LordData.Center));
                 var hit = BurstOn(46308, target, LordData.FirefallRadius, Boss);
-                Protean("落火飛濺", new[] { (target, hit) });
-                Wound("落火飛濺", new[] { target }, 4.96f);
+                Strike("落火飛濺", new[] { (target, hit) }, 4.96f);
             }, "落火飛濺判定");
             timeline.At(T(LordSchedule.Waves), () =>
             {
@@ -135,8 +146,7 @@ namespace Simulant.Content.M12S.Presets
                     return;
                 // 最近的四人，不含首領跳過去的那位。
                 _waved = ByDistance(AliveSlots.Where(slot => slot != target), _landing).Take(4).ToArray();
-                Protean("炎波", _waved.Select(wave => (wave, Fan(46309, _landing, HeadingOf(_landing, Scene.Party[wave].JudgementPosition), LordData.WaveLength, LordData.WaveDegrees, except: target))).ToArray());
-                Wound("炎波", _waved, 4.96f);
+                Strike("炎波", _waved.Select(wave => (wave, Fan(46309, _landing, HeadingOf(_landing, Scene.Party[wave].JudgementPosition), LordData.WaveLength, LordData.WaveDegrees, except: target))).ToArray(), 4.96f);
             }, "炎波判定");
             timeline.At(T(129.5), () =>
             {
@@ -215,7 +225,8 @@ namespace Simulant.Content.M12S.Presets
                 var shots = order.Take(2).Select(target => BurstOn(46384, target, LordData.SpiteRadius)).ToArray();
                 foreach (var hit in shots)
                     RequireShare("陰怒", hit, 2);
-                PunishStruck("陰怒", shots.SelectMany(hit => hit).GroupBy(slot => slot).Where(group => group.Count() > 1).Select(group => group.Key), HitPenalty.DamageDown, "兩個圈重疊");
+                PunishStruck("陰怒", shots.SelectMany(hit => hit).GroupBy(slot => slot).Where(group => group.Count() > 1 && !Invulnerable(group.Key)).Select(group => group.Key),
+                    HitPenalty.Death, "兩個圈重疊，同時吃到兩發"); // 〔推論〕比照第二、三層與門神的紀錄。
                 Wound("陰怒", shots.SelectMany(hit => hit), 5.96f);
             }, "陰怒判定");
             timeline.At(T(LordSchedule.Replay[3]) + LordSchedule.ReplayFan + 0.2, Gather, "回到場中");

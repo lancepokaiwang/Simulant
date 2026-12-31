@@ -361,8 +361,16 @@ namespace Simulant.Content.M12S.Presets
 
         protected override void PrepareExercise()
         {
-            if (Embedded)
-                return;
+            if (!Embedded)
+                StartOver();
+            for (var i = 0; i < Rolled.SobatTurn.Length; i++)
+                if (LordSchedule.Sobat[i] >= CombatStart && LordSchedule.Sobat[i] < LordSchedule.EndOf(Section))
+                    Rolled.SobatTurn[i] = Fix(SobatSide, Rolled.SobatTurn[i]);
+            Top.ArrangeDream();
+        }
+
+        private void StartOver()
+        {
             _branches = LordBranches.Roll(Random);
             _arena = LordArena.Circle;
             _split = false;
@@ -373,7 +381,11 @@ namespace Simulant.Content.M12S.Presets
             _faded.Clear();
             _turns.Clear();
             _nextSnake = 0;
-            // 單獨練習後半、或重播從中間接續時，前半的結果照打法。
+        }
+
+        /// <summary>單獨練習後半、或重播從中間接續時，前半的結果照打法。改了四運的隨機結果之後要再叫一次。</summary>
+        internal void ArrangeDream()
+        {
             _dream = Enumerable.Range(0, 8).Select(direction => new List<LordLine> { LordData.TakesSlam(direction) ? LordLine.Slam : LordLine.Burst }).ToArray();
             _eight = new int[8];
             for (var direction = 0; direction < 8; direction++)
@@ -665,7 +677,8 @@ namespace Simulant.Content.M12S.Presets
             // 由連著線的分身出招，看得到分身的動作〔FF Logs〕。
             foreach (var hit in shots.Where(shot => IsAlive(shot.Target)).Select(shot => BurstOn(action, shot.Target, LordData.SlamRadius, shot.Caster)).ToArray())
                 if (RequireShare(name, hit, 3))
-                    Wound(name, hit, 4.96f);
+                    // 二運的分攤給 5 秒，其他給 2 秒〔FF Logs〕。
+                    Wound(name, hit, action == 46312 ? 4.96f : 1.96f);
         }
 
         /// <summary>點名大圈：本人給易傷，被波及的人受罰。</summary>
@@ -674,8 +687,17 @@ namespace Simulant.Content.M12S.Presets
             if (Finished)
                 return;
             var shots = targets.Where(IsAlive).Select(target => (Target: target, Hit: BurstOn(action, target, LordData.BurstRadius))).ToArray();
-            Protean(name, shots);
-            Wound(name, shots.Select(shot => shot.Target), 1.96f);
+            Strike(name, shots, 1.96f);
+        }
+
+        /// <summary>每人一發、不能重疊：同一瞬間吃到兩發的人陣亡〔推論，比照第二、三層與門神的紀錄〕，被波及的人受罰，被打到的人都有易傷〔FF Logs：一場的大圈 46360 波及第二人，兩人都有；其他招式沒有波及的樣本，比照處理〔推論〕〕。</summary>
+        protected void Strike(string name, (int Target, int[] Hit)[] shots, float seconds)
+        {
+            var hit = shots.SelectMany(shot => shot.Hit).ToArray();
+            var twice = hit.GroupBy(slot => slot).Where(group => group.Count() > 1 && !Invulnerable(group.Key)).Select(group => group.Key).ToArray();
+            PunishStruck(name, twice, HitPenalty.Death, "同時吃到兩發");
+            Protean(name, shots.Select(shot => (shot.Target, shot.Hit.Except(twice).ToArray())));
+            Wound(name, hit.Except(twice), seconds);
         }
 
         // ── 偽人重播 ──
@@ -747,8 +769,7 @@ namespace Simulant.Content.M12S.Presets
                     var origin = Origin(direction);
                     var shots = (waved?.Invoke() ?? Array.Empty<int>()).Where(IsAlive)
                         .Select(target => (target, Fan(47329, origin, HeadingOf(origin, Scene.Party[target].JudgementPosition), LordData.WaveLength, LordData.WaveDegrees))).ToArray();
-                    Protean(name + "炎波", shots);
-                    Wound(name + "炎波", shots.Select(shot => shot.Item1), ReplaySeconds);
+                    Strike(name + "炎波", shots, ReplaySeconds);
                 }
             }, name + "分攤與炎波判定");
             // 扇形判定前 0.6 秒的預兆〔FF Logs〕。
@@ -871,6 +892,11 @@ namespace Simulant.Content.M12S.Presets
             {
                 [SobatPlan.Solo] = "被點名的坦克單獨開無敵（紀錄的打法）", [SobatPlan.Share] = "雙坦重疊分攤（攻略的打法）"
             });
+
+        /// <summary>第一刀之後左轉幾個 90°；每一段各有一次飛踢，各段分開選。</summary>
+        [SimOption(IsOptional = true)] public int SobatSide { get; set; }
+        protected static ComboBoxOption<int> SobatSideOption()
+            => Branch(nameof(SobatSide), "雙重飛踢第二刀打哪邊（首領面向坦克時）", "同一邊（前方）", "首領的左側", "首領的背後", "首領的右側");
 
         private bool SobatSolo => Top.SobatStrategy == SobatPlan.Solo;
 

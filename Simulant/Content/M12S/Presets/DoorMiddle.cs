@@ -26,7 +26,19 @@ namespace Simulant.Content.M12S.Presets
             "・連線出現後 α 從缺口跑出去、β 往缺口的反方向拉，拉斷的瞬間 β 腳下會留下連線塔。六秒內沒拉斷會受罰。\n" +
             "・塔 1、2、3、4 依序由順位 3、4、1、2 踩，場地塔給 α、連線塔給 β；每座只能一個人。\n" +
             "・α 出去後沿場邊繞到外場的塔。β 都踩完後趁缺口出去，最後蛇圈會絞殺裡面的人。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(MyCell), "我的細胞", "α", "β"),
+            Branch(nameof(MyOrder), "我的順位", "1", "2", "3", "4"),
+            Branch(nameof(FirstTower), "第一座塔的位置", "東南", "東北", "西北", "西南"),
+            Branch(nameof(Gap), "蛇圈一開始的缺口", "南", "東", "北", "西")
+        };
+
+        [SimOption] public int MyCell { get; set; }
+        [SimOption] public int MyOrder { get; set; }
+        [SimOption] public int FirstTower { get; set; }
+        [SimOption] public int Gap { get; set; }
 
         // 依順位（0～3）的隊員。
         private int[] _alpha, _beta;
@@ -35,6 +47,10 @@ namespace Simulant.Content.M12S.Presets
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
+            Rolled.AlphaSupport = FixMine(MyCell, Rolled.AlphaSupport);
+            Trade(MyOrder, Self < 4 ? Rolled.SupportOrder : Rolled.DpsOrder, Self % 4, MyOrder);
+            Rolled.TowerType = Fix(FirstTower, Rolled.TowerType);
+            Rolled.StartGap = Fix(Gap, Rolled.StartGap);
             int[] Members(bool support, int[] order) => Enumerable.Range(1, 4).Select(number => Array.IndexOf(order, number) + (support ? 0 : 4)).ToArray();
             int[] supports = Members(true, Rolled.SupportOrder), dps = Members(false, Rolled.DpsOrder);
             _alpha = Rolled.AlphaSupport ? supports : dps;
@@ -75,7 +91,14 @@ namespace Simulant.Content.M12S.Presets
                     if (IsAlive(slot))
                     {
                         Scene.Party[slot].SetStatus(status, 26 + i * 5, 0, Boss);
-                        Scene.Party[slot].SetStatus(numbers[i], 26 + i * 5, 0, Boss);
+                        // 順位沒有倒數，和細胞同時消失〔FF Logs〕。
+                        int holder = slot, number = numbers[i];
+                        Scene.Party[holder].SetStatus((ushort)number, 0, 0, Boss);
+                        Scheduler.ScheduleAfter(26 + i * 5, () =>
+                        {
+                            if (IsAlive(holder))
+                                Scene.Party[holder].RemoveStatus((ushort)number, Boss);
+                        }, "順位消失");
                     }
             _host.LogSim($"細胞附身・中期：α 依順位 {string.Join("、", _alpha.Select(slot => Roles[slot]))}；β {string.Join("、", _beta.Select(slot => Roles[slot]))}。");
         }

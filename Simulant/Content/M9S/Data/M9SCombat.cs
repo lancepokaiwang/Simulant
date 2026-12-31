@@ -20,6 +20,15 @@ namespace Simulant.Content.M9S.Data
             [Bleed] = 1002942, [InsideLeak] = 1003074, [AfterLeak] = 1003074, [Burn] = 1004149
         };
 
+        /// <summary>打到人就附加的易傷與耐性降低〔FF Logs：附加次數和命中次數相同〕。機制自己給的不在這裡。</summary>
+        internal static readonly AfflictionTable Afflictions = new AfflictionTable
+        {
+            OnHit = new Dictionary<uint, (ushort, float)>
+            {
+                [45982] = (2941, 0.96f), [47235] = (2941, 0.96f), // 擴散音波
+            }
+        };
+
         /// <summary>棺材機在這之前打不死：第三輪電鋸結束的時間，再早倒下的紀錄沒有看過〔簡化〕。</summary>
         internal const double CoffinFloor = 114.2;
         /// <summary>棺材機一直沒倒時，再前進一次把全員推出場地：起讀與判定的時間〔cactbot〕。</summary>

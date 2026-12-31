@@ -100,6 +100,7 @@ namespace Simulant.Content.M11S.Presets
         protected sealed override CombatData Combat => M11SCombat.Data;
         protected sealed override DamageCurve BossCurve => M11SCombatData.Boss;
         protected sealed override IReadOnlyDictionary<ushort, uint> DamageOverTime => M11SCombat.DamageOverTime;
+        protected sealed override AfflictionTable Afflictions => M11SCombat.Afflictions;
 
         protected sealed override void BossDefeated()
         {
@@ -236,7 +237,13 @@ namespace Simulant.Content.M11S.Presets
                 Punish(MechanicError.Rule(name, new[] { slot }, "身上有火抗性降低還站在最前面").WithAttribution(new[] { slot }), new[] { slot }, HitPenalty.Death);
                 return;
             }
-            Scene.Party[slot].SetStatus(FireResistanceDown, seconds, 0, Boss);
+            // 命中後 0.8 秒才出現〔FF Logs：三場 12 次都是 0.80 秒〕。
+            if (seconds > 0)
+                Scheduler.ScheduleAfter(0.8, () =>
+                {
+                    if (!Finished && IsAlive(slot))
+                        Scene.Party[slot].SetStatus(FireResistanceDown, seconds, 0, Boss);
+                }, "火抗性降低");
         }
     }
 }

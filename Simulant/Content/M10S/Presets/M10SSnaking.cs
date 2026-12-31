@@ -50,10 +50,12 @@ namespace Simulant.Content.M10S.Presets
             {
                 if (Finished)
                     return;
+                // 極限火蛇／水蛇有 51 秒的倒數，前一次的火蛇／水蛇沒有〔FF Logs〕。
+                var seconds = fire == XtremeFireSnake ? 51 : 0;
                 foreach (var slot in FireTeam.Where(IsAlive))
-                    Scene.Party[slot].SetStatus(fire, 9999, 0, Red);
+                    Scene.Party[slot].SetStatus(fire, seconds, 0, Red);
                 foreach (var slot in WaterTeam.Where(IsAlive))
-                    Scene.Party[slot].SetStatus(water, 9999, 0, Blue);
+                    Scene.Party[slot].SetStatus(water, seconds, 0, Blue);
                 MatchTanks();
             }, "給火蛇與水蛇");
         }
@@ -214,7 +216,25 @@ namespace Simulant.Content.M10S.Presets
             "騰火踏浪：火紅跳四次，每次跳最遠的火組，順序是坦克、遠程、近戰、補師。\n" +
             "乘浪後水組分散或分攤，接著火補站到深藍衝鋒正前方的圈外引導火浪回切，其他人進火紅腳下；安全的縫在衝鋒的反方向。水坦站最遠、開防擊退接深海衝擊。\n" +
             "水打到火圈會爆出 9 公尺的蒸氣。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(SnakingTargets), "誰拿火蛇（其他人拿水蛇）", "離火紅最近的四人", "離火紅最遠的四人"),
+            Branch(nameof(SpinSide), "旋水時深藍在西側的哪邊", "偏北", "偏南"),
+            Branch(nameof(Spin), "旋水", "雙重", "反向"),
+            WaveOption(nameof(Wave), false),
+            LaneOption(nameof(Lane), 1),
+            Branch(nameof(Splash1), "第一次分散或分攤", "分散", "分攤"),
+            Branch(nameof(Splash2), "第二次分散或分攤（乘浪之後）", "分散", "分攤")
+        };
+
+        [SimOption] public int SnakingTargets { get; set; }
+        [SimOption] public int SpinSide { get; set; }
+        [SimOption] public int Spin { get; set; }
+        [SimOption] public int Wave { get; set; }
+        [SimOption] public int Lane { get; set; }
+        [SimOption] public int Splash1 { get; set; }
+        [SimOption] public int Splash2 { get; set; }
 
         private bool DiveNorth => Rolled.Waves[1] == WaveDirection.North;
         private Vector2 F(Vector2 position) => SnakingData.Flip(position, DiveNorth);
@@ -223,6 +243,12 @@ namespace Simulant.Content.M10S.Presets
         protected override void PrepareExercise()
         {
             base.PrepareExercise();
+            Rolled.SnakingNearest = Fix(SnakingTargets, Rolled.SnakingNearest);
+            Rolled.SpinNorth = Fix(SpinSide, Rolled.SpinNorth);
+            Rolled.DoubleDip[1] = Fix(Spin, Rolled.DoubleDip[1]);
+            FixWave(1, Wave, Lane);
+            Rolled.Spread[1] = Fix(Splash1, Rolled.Spread[1]);
+            Rolled.Spread[2] = Fix(Splash2, Rolled.Spread[2]);
             _firstFires.Clear();
             _fires.Clear();
         }
@@ -443,7 +469,7 @@ namespace Simulant.Content.M10S.Presets
                 Red.MoveTo(F(SnakingData.RedStop(lane)), 25);
             }, "火紅到安全的那一道");
             AddSteam(timeline, T(303.88), () => _firstFires.Concat(_fires).ToArray());
-            timeline.At(splash + 0.2, () => MoveAll(slot => slot == CutbackBaiter ? Spot(F(SnakingData.CutbackBait(lane)), 0.2f) : Spot(F(SnakingData.UnderRed(lane)), 0.4f),
+            timeline.At(splash + 0.2, () => MoveAll(slot => slot == CutbackBaiter ? Spot(F(SnakingData.CutbackBait(lane)), 0.2f) : Spot(F(SnakingData.UnderRed(lane)), 0.15f),
                 (splash + 1.3, cut - 1.6), cut + 0.1, urgent: true), "火補引導，其他人進火紅腳下");
             AddCutbackOn(timeline, 1, () => FireTeam, (from, farthest) =>
             {

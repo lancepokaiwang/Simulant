@@ -26,12 +26,28 @@ namespace Simulant.Content.M12S.Presets
             "・地板碎掉後只剩四塊平台，每塊一位坦補、一位輸出站對角，錯開分散；對面飛來的塔剛好落在腳下，每人踩一座。\n" +
             "・地板恢復一部分，正點安全時變成十字、斜點安全時變成 X。兩個蛇頭各朝最近的人噴死刑：MT 引西邊、ST 引東邊。\n" +
             "・死刑之後，每個蛇頭再打最遠的三人；坦克進場中，其他人往外散開。\n\n" + SourceNote;
-        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase> { RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption() };
+        public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
+        {
+            RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
+            Branch(nameof(Platform), "安全的平台", "正點（之後是十字場地）", "斜點（之後是 X 場地）"),
+            Branch(nameof(MySide), "我的觸手方位", "北", "東", "南", "西")
+        };
+
+        [SimOption] public int Platform { get; set; }
+        [SimOption] public int MySide { get; set; }
+
+        protected override void PrepareExercise()
+        {
+            base.PrepareExercise();
+            Rolled.CardinalSafe = Fix(Platform, Rolled.CardinalSafe);
+            FixOwn(MySide, Self < 4 ? Rolled.SupportSide : Rolled.DpsSide, Self % 4);
+        }
 
         private bool Cardinal => Rolled.CardinalSafe;
         private readonly Vector2?[] _landing = new Vector2?[8];
         private int _towersMissed;
 
+        private const ushort Grounded = 4772;
         private int SideOf(int slot) => slot < 4 ? Rolled.SupportSide[slot] : Rolled.DpsSide[slot - 4];
 
         protected override void Build(SimTimeline timeline)
@@ -45,7 +61,7 @@ namespace Simulant.Content.M12S.Presets
                 foreach (var slot in AliveSlots.ToArray())
                 {
                     Scene.Party[slot].SetStatus(4764, 10, 0, Boss);
-                    Scene.Party[slot].SetStatus(3558, 10, (ushort)(1078 + SideOf(slot)), Boss);
+                    Scene.Party[slot].SetStatus(3558, 11.55f, (ushort)(1078 + SideOf(slot)), Boss);
                 }
                 MoveAll(slot => Spot(DoorData.PlatformSpot(true, slot < 4, SideOf(slot)), 0.12f), (status + 1, status + 5), T(DoorSchedule.QuakeHit) + 0.1);
             }, "附加觸手方位");
@@ -126,6 +142,19 @@ namespace Simulant.Content.M12S.Presets
                     (spot, origin, heading) => InBeam(spot, origin, heading, 10, width), HitPenalty.Death);
             }
             timeline.At(hit + 0.05, () => ChangeArena(Cardinal ? DoorArena.CardinalPlatforms : DoorArena.DiagonalPlatforms), "只剩四塊平台");
+            // 震場前先給一個無法跳躍的減益，約 4 秒後消失〔FF Logs〕〔遊戲資料〕。
+            timeline.At(T(DoorSchedule.LateBind) - 1.03, () =>
+            {
+                if (Finished)
+                    return;
+                foreach (var slot in AliveSlots.ToArray())
+                    Scene.Party[slot].SetStatus(Grounded, 0, 0, Boss);
+            }, "無法跳躍");
+            timeline.At(T(DoorSchedule.LateBind) + 2.94, () =>
+            {
+                foreach (var slot in AliveSlots.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(Grounded))).ToArray())
+                    Scene.Party[slot].RemoveStatus(Grounded, Boss);
+            }, "無法跳躍解除");
             timeline.At(T(DoorSchedule.LateBind), () =>
             {
                 if (Finished)
@@ -172,8 +201,6 @@ namespace Simulant.Content.M12S.Presets
                     .Select(slot => Burst(47395, _landing[slot].Value, DoorData.TowerRadius, casters[slot])).ToArray();
                 _towersMissed = occupants.Count(hits => hits.Length == 0);
                 PunishStruck("細胞飛散（塔）", occupants.Where(hits => hits.Length > 1).SelectMany(hits => hits), HitPenalty.DamageDown, "塔裡超過一個人");
-                foreach (var slot in occupants.SelectMany(hits => hits).Distinct().ToArray())
-                    Poison("細胞飛散（塔）", slot, 4);
             }, "塔判定");
             timeline.At(hit + 1.1, () =>
             {

@@ -24,6 +24,19 @@ namespace Simulant.Tests
                 lines.Where(line => line.Commentator).Select(line => line.Row).OrderBy(row => row));
         }
 
+        /// <summary>打到人會附加的減益：招式要有首領傷害的紀錄（代表真的打過人），狀態是物理或魔法易傷、毒耐性降低、持續傷害。</summary>
+        [Fact]
+        public void Every_action_that_leaves_a_debuff_is_a_recorded_hit()
+        {
+            foreach (var (table, combat) in new[] { (M9SCombat.Afflictions, M9SCombat.Data), (M10SCombat.Afflictions, M10SCombat.Data), (M11SCombat.Afflictions, M11SCombat.Data), (DoorCombat.Afflictions, DoorCombat.Data) })
+            {
+                Assert.All(table.OnHit, item => Assert.True(combat.Hits.ContainsKey(item.Key), $"{item.Key} 沒有命中紀錄"));
+                Assert.All(table.OnHit.Values, given => Assert.Contains((int)given.Status, new[] { 2940, 2941, 3935, 4149 }));
+                Assert.All(table.OnHit.Values, given => Assert.InRange(given.Seconds, 0.9f, 15f));
+                Assert.All(table.AlsoLethal, action => Assert.False(table.OnHit.ContainsKey(action)));
+            }
+        }
+
         [Fact]
         public void Vampire_says_every_line_once_in_order()
         {

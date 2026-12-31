@@ -29,9 +29,13 @@ namespace Simulant.Content.M9S.Presets
             RoleOption<Role8>(nameof(PlayerSlot)),
             DamageOption(),
             IncomingOption(),
-            new CheckBoxOption(nameof(Large), "大範圍半月斬", false, "首領的滿足到 8 層以上時，半月斬會多蓋過中線 4 公尺。只影響單項練習。")
+            new CheckBoxOption(nameof(Large), "大範圍半月斬", false, "首領的滿足到 8 層以上時，半月斬會多蓋過中線 4 公尺。只影響單項練習。"),
+            HalfMoonOption(nameof(HalfMoon), "半月斬（四次都一樣）"),
+            Branch(nameof(Saws), "先出現的兩條電鋸（每輪都一樣）", "最外側兩條", "中間兩條", "西邊數來第 1、3 條", "西邊數來第 2、4 條")
         };
 
+        [SimOption] public int HalfMoon { get; set; }
+        [SimOption] public int Saws { get; set; }
         [SimOption] public bool Large { get; set; }
         internal override int StartSatiety => Large ? M9SSchedule.LargeSatiety : 0;
         protected override bool NeedsCoffin => true;
@@ -42,9 +46,9 @@ namespace Simulant.Content.M9S.Presets
         protected override void PrepareExercise()
         {
             for (var i = 0; i < _leftFirst.Length; i++)
-                _leftFirst[i] = Random.Next(2) == 0;
+                _leftFirst[i] = Fix(HalfMoon, Random.Next(2) == 0);
             for (var i = 0; i < _saws.Length; i++)
-                _saws[i] = CoffinData.FirstSaws[Random.Next(CoffinData.FirstSaws.Length)];
+                _saws[i] = CoffinData.FirstSaws[Fix(Saws, Random.Next(CoffinData.FirstSaws.Length))];
         }
 
         protected override void Build(SimTimeline timeline)

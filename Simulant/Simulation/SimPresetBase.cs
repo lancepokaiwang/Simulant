@@ -501,6 +501,15 @@ namespace Simulant.Simulation
                 _state.TimeFrozen = true;
         }
 
+        /// <summary>繁中服分支：允許動作檔裡的鏡頭軌接管鏡頭。停止、暫停、出錯時由 <see cref="SimSession"/> 還原。</summary>
+        protected void AllowTimelineCamera() => _host.EnvironmentService.AllowTimelineCamera();
+
+        /// <summary>繁中服分支：整個畫面轉白。停止、暫停、出錯時會立刻退掉。</summary>
+        protected void WhiteOut(float seconds) => _host.EnvironmentService.WhiteOut(seconds);
+
+        /// <summary>繁中服分支：從 <see cref="WhiteOut"/> 的全白退回來。</summary>
+        protected void WhiteIn(float seconds) => _host.EnvironmentService.WhiteIn(seconds);
+
         protected void SetBgm(ushort bgm)
         {
             _state.BgmChanged = bgm != Phase.BGM;
