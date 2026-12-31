@@ -59,14 +59,14 @@ namespace Simulant.Content.U5a.Presets
             if (StartSectionTime > 0)
                 yield break;
             // 〔記錄檔〕11422、11340、11421、11423，名稱 9220、9216、9218、9042。
-            yield return SceneActor(ScenePrimeKey, Scene.FutureAlexanderPrimeBase, Scene.AlexanderPrimeName);
+            yield return SceneActor(ScenePrimeKey, Scene.FutureAlexanderPrimeBase, Scene.AlexanderPrimeName, TeaTransitionData.PrimeWithoutWings);
             yield return SceneActor(SceneBruteKey, Scene.BruteJusticeBase, Scene.BruteJusticeName);
             yield return SceneActor(SceneCruiseKey, Scene.FutureCruiseChaserBase, Scene.CruiseChaserName);
             yield return SceneActor(SceneMergedKey, Scene.FuturePerfectAlexanderBase, Scene.PerfectAlexanderName);
         }
 
-        private (string, Action<Action<SimActor>>) SceneActor(string key, uint baseId, uint nameId)
-            => (key, done => Scene.SpawnTransitionActor(baseId, nameId, actor =>
+        private (string, Action<Action<SimActor>>) SceneActor(string key, uint baseId, uint nameId, byte modelAttributes = 0)
+            => (key, done => Scene.SpawnTransitionActor(baseId, nameId, modelAttributes, actor =>
             {
                 actor.Entity.DisableDraw();
                 done(actor);
@@ -87,12 +87,17 @@ namespace Simulant.Content.U5a.Presets
                 {
                     _primeAppeared = true;
                     var prime = Actor(ScenePrimeKey);
-                    Play(prime, TeaTransitionData.PrimeAppearTimeline);
-                    Unveil(prime);
+                    InOneFrame(() => Play(prime, TeaTransitionData.PrimeAppearTimeline));
+                    // 動作的透明要隔幾個影格才生效，同時解除的話會先閃過整個模型（2026-12-31 遊戲內錄影，2 格）。
+                    Scheduler.ScheduleAfter(PrimeUnveilDelay, () => TryScene("解除至尊亞歷山大的隱藏", () =>
+                    {
+                        lock (_sceneGate)
+                            Unveil(prime);
+                    }), "轉場：解除至尊亞歷山大的隱藏");
                 }
             }), "轉場：至尊亞歷山大在場中出現");
             timeline.At(TeaTransitionData.SceneEnterAt, EnterNativeScene, "轉場：進入演出，介面隱藏");
-            timeline.At(TeaTransitionData.SceneStartAt, PlayNativeScene, "轉場：合體演出開始");
+            timeline.At(TeaTransitionData.SceneStartAt - TeaTransitionData.SceneSendLead, PlayNativeScene, "轉場：合體演出開始");
             // 從後面的段落開始時沒有這些角色，不做事。
             timeline.At(TeaTransitionData.ActorsGoneAt, RetireSceneActors, "轉場：演出角色離場");
             timeline.At(TeaTransitionData.SceneLeaveAt, () =>
@@ -120,6 +125,8 @@ namespace Simulant.Content.U5a.Presets
                 actor.EnableDraw();
             }
         });
+
+        private const double PrimeUnveilDelay = 0.1;
 
         // 至尊亞歷山大 6.09 秒起本來就看得見，之後不再核對她。
         private bool _primeAppeared, _standByWarned;
@@ -244,7 +251,8 @@ namespace Simulant.Content.U5a.Presets
                     AbortNativeScene();
                     return;
                 }
-                Poll(StandByCheckInterval, FinishSlowScene, "轉場：核對演出是否已播完", StandByCheckInterval);
+                // 最慢的 0.25× 也要排程 9 秒以上才播得完，之前不用核對。
+                Poll(0.25, FinishSlowScene, "轉場：核對演出是否已播完", 9);
             }
         }
 
@@ -283,7 +291,7 @@ namespace Simulant.Content.U5a.Presets
         }
 
         // 正常速度下排程的誤差在這之內，不會搶在排程的節點前面〔自訂〕。
-        private const double SlowSceneMargin = 0.3;
+        private const double SlowSceneMargin = 0.6;
 
         private static void InOneFrame(Action action)
         {

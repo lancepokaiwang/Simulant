@@ -21,6 +21,12 @@ namespace Simulant.Content.U5a.Data
         internal const double PrimeAppearsAt = 6.09;
         internal const uint PrimeAppearTimeline = 7747;
 
+        /// <summary>
+        /// 至尊亞歷山大（m0597）生成時的模型部件：第 0 項（翅膀）改成 0。〔實戰影片〕P4 6～11 秒的她沒有翅膀；預設會有。
+        /// 〔遊戲內實測 2026-12-31〕逐一試過部件、動畫、模型狀態與武器，只有這一項管翅膀。記錄檔沒有這個欄位，用生成參數設定是〔推論〕。
+        /// </summary>
+        internal const byte PrimeWithoutWings = 0x10;
+
         /// <summary>進入演出：副本指令 0x80000008，介面隱藏。〔記錄檔〕10.539、10.541。</summary>
         internal const double SceneEnterAt = 10.54;
 
@@ -30,6 +36,12 @@ namespace Simulant.Content.U5a.Data
         /// 和實戰影片鏡頭回到玩家視角的時間（介面消失後 39.70 秒＝50.24 秒）相同，切入低角度的時間（介面消失後 1.10 秒）也相同。
         /// </summary>
         internal const double SceneStartAt = 11.56;
+
+        /// <summary>
+        /// 提早送出演出動作的秒數〔遊戲內實測〕。外掛要等影格才能送，首領又要下一個影格才解除隱藏；
+        /// 不提早的話「介面消失到切鏡頭」是 1.18 秒，〔實戰影片〕是 1.06～1.09 秒。
+        /// </summary>
+        internal const double SceneSendLead = 0.1;
 
         /// <summary>動作的長度。〔遊戲資料〕1160 格、每秒 30 格。</summary>
         internal const double SceneSeconds = 1160 / 30.0;

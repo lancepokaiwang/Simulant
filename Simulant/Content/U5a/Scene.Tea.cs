@@ -121,11 +121,10 @@ namespace Simulant.Content.U5a
         }
 
         /// <summary>
-        /// 生成 P3→P4 演出用的角色（繁中服分支，2026-12-31）。和機制用的實體不同的是非戰鬥狀態：
-        /// 至尊亞歷山大在備戰姿勢會張開翅膀、雙手撐地，〔實戰影片〕P4 6～11 秒的她沒有翅膀、垂手站著。
-        /// 顯示旗標 0x40008、只設敵對，寫法同原作者的劇情角色與召喚物。
+        /// 生成 P3→P4 演出用的角色（繁中服分支，2026-12-31）。和機制用的實體不同的是非戰鬥狀態
+        /// （顯示旗標 0x40008、只設敵對，寫法同原作者的劇情角色與召喚物）與模型部件（modelAttributes：低 4 位是值、高 4 位是要改哪幾項）。
         /// </summary>
-        internal void SpawnTransitionActor(uint baseId, uint nameId, Action<SimActor> ready)
+        internal void SpawnTransitionActor(uint baseId, uint nameId, byte modelAttributes, Action<SimActor> ready)
             => EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
             {
                 BNpcBaseId = baseId,
@@ -136,6 +135,7 @@ namespace Simulant.Content.U5a
                 EnemyListVisibility = false,
                 DisplayFlags = 0x40008,
                 CharacterDataFlags = 1,
+                ModelAttributeFlags = modelAttributes,
             }, ready);
 
         /// <summary>設定開場仇恨（MT 第一、ST 第二），首領選中 MT。KeepEnmity 開著而且首領已有仇恨表時沿用（同絕 光暗未來殲滅戰）。</summary>
