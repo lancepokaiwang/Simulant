@@ -22,6 +22,7 @@ namespace Simulant.Tests
             var hidden = ActorPosition(11349, parking, parking);
             Assert.True(hidden.Z < -300);
             Assert.Equal(parking, new Vector2(hidden.X, hidden.Y));
+            Assert.Equal(hidden, ActorPosition(11423, parking, parking));
             Assert.Equal(new Vector3(Center, 0), ActorPosition(11349, Center, parking));
             Assert.Equal(new Vector3(parking, 0), ActorPosition(11421, parking, parking));
         }

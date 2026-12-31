@@ -56,7 +56,7 @@ namespace Simulant.Content.U5a
         internal const uint PerfectAlexanderBase = Data.TeaP4Data.PerfectBaseId, PerfectAlexanderName = 9042, PerfectAlexanderHp = 7535109;
         internal const uint IcePrisonBase = 11393, IcePrisonName = 9219;
         /// <summary>未來觀測裡的分身（巡航驅逐者、至尊亞歷山大、完美亞歷山大的另一組 BNpcBase）。</summary>
-        internal const uint FutureCruiseChaserBase = 11421, FutureAlexanderPrimeBase = 11422, FuturePerfectAlexanderBase = 11423;
+        internal const uint FutureCruiseChaserBase = 11421, FutureAlexanderPrimeBase = 11422, FuturePerfectAlexanderBase = Data.TeaP4Data.MergedBaseId;
         /// <summary>P3 結尾倒數臺詞的說話者「亞歷山大」（BNpcName 9225；臺詞列用的名稱編號是 5174）。</summary>
         internal const uint AlexanderName = 9225;
         internal const uint AlexanderCountdownSpeaker = 5174;
@@ -119,6 +119,24 @@ namespace Simulant.Content.U5a
                 spec.MaxHp = maxHp.Value;
             EntityManager.SpawnNetworkBNpc(spec, ready);
         }
+
+        /// <summary>
+        /// 生成 P3→P4 演出用的角色（繁中服分支，2026-12-31）。和機制用的實體不同的是非戰鬥狀態
+        /// （顯示旗標 0x40008、只設敵對，寫法同原作者的劇情角色與召喚物）與模型部件（modelAttributes：低 4 位是值、高 4 位是要改哪幾項）。
+        /// </summary>
+        internal void SpawnTransitionActor(uint baseId, uint nameId, byte modelAttributes, Action<SimActor> ready)
+            => EntityManager.SpawnNetworkBNpc(new NetworkNpcSpawnSpec
+            {
+                BNpcBaseId = baseId,
+                BNpcNameId = nameId,
+                Level = 80,
+                Pos = Data.TeaP4Data.ActorPosition(baseId, ParkedPosition, ParkedPosition),
+                Targetable = false,
+                EnemyListVisibility = false,
+                DisplayFlags = 0x40008,
+                CharacterDataFlags = 1,
+                ModelAttributeFlags = modelAttributes,
+            }, ready);
 
         /// <summary>設定開場仇恨（MT 第一、ST 第二），首領選中 MT。KeepEnmity 開著而且首領已有仇恨表時沿用（同絕 光暗未來殲滅戰）。</summary>
         internal void SetTankTarget(SimActor boss)
