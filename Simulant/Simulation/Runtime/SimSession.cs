@@ -598,7 +598,7 @@ namespace Simulant.Simulation.Runtime
         private void PreparePlayer()
         {
             // 学者和召唤师的职业初始化也会生成实体。
-            _host.PlayerActions.BeginSimulation(_entityManager, checked((byte)_preset.Level));
+            _host.PlayerActions.BeginSimulation(_entityManager, checked((byte)_preset.Level), _preset.DutyAction);
             _host.PlayerActions.ResetCooldowns();
             _roundStarted = true;
         }

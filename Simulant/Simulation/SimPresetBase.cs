@@ -41,6 +41,8 @@ namespace Simulant.Simulation
         public abstract PhaseData Phase { get; }
         /// <summary>启动和停止模拟时应用的场地效果，默认取对应阶段；空槽位跳过。</summary>
         public virtual IReadOnlyList<ushort?> InitialMapEffects => Phase.MapEffectFlags;
+        /// <summary>繁中服分支：副本專用技能在 ContentExAction 表的列號，0 是沒有。</summary>
+        public virtual byte DutyAction => 0;
         /// <summary>开场模拟公开场地标点，按设置生成 ACT 日志。停止时本地清除，无标点时保持 null。</summary>
         public virtual WaymarkLayout Waymarks => null;
         public abstract string Description { get; }

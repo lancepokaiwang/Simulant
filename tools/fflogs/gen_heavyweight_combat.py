@@ -221,7 +221,7 @@ def replay():
 replay()
 # ── 輸出 ──
 w=print
-w(f'// 這個檔案由 tools/fflogs/gen_heavyweight_combat.py 從 FF Logs {len(KEYS)} 場公開擊殺紀錄產生，請不要手動修改數值。')
+w(f'// 這個檔案由 tools/fflogs/gen_heavyweight_combat.py 從 FF Logs {len(KEYS)} 場公開紀錄產生，請不要手動修改數值。')
 w('// 首領與小怪被打的過程、隊友的減傷與治療取自其中擊殺較慢的一場；')
 w('// 招式傷害、每個技能的平均傷害與治療量是全部場次合計。資料只有職業與小隊位置，不含玩家名稱。')
 w('using System.Collections.Generic;\nusing Simulant.Content.HeavyweightShared;\n\nnamespace Simulant.Content.'+FLOOR+'.Data\n{')

@@ -33,6 +33,8 @@ namespace Simulant.Content.ArkveldEx.Presets
         /// 實戰影片裡都沒有出現〔遊戲內逐一播放，和實戰影片比對〕。
         /// </summary>
         public override IReadOnlyList<ushort?> InitialMapEffects { get; } = new ushort?[] { 0x10 };
+        /// <summary>回復藥：每人 10 次、補滿血、間隔 3 秒〔遊戲資料：ContentExAction 第 25 列〕〔FF Logs：9 場 237 次〕。</summary>
+        public override byte DutyAction => 25;
         public override WaymarkLayout Waymarks => Scene.Waymarks;
         public override DateTime LastUpdated => new DateTime(2026, 12, 31);
         protected override Vector2 ArenaCenter => ArkveldArena.Center;
