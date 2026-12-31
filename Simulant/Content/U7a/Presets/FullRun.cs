@@ -28,7 +28,7 @@ namespace Simulant.Content.U7a.Presets
     //   P4→P5 兩位首領無法選中後 77.1 秒潘多拉可以選中，中間播遊戲原生的轉場演出（2026-12-30，PlayP4ToP5）。
     //   2026-12-13 用兩份 FF Logs 檢查各階段首領可以選中與無法選中的時刻，見各「完整」預設；串接時下一個階段的首領生成後先隱藏、不可選中（U7aPreset.EmbedPhase）。
     //   P1→P2 實際上要等下一個階段的首領生成（約 1 秒），會比紀錄晚一點。
-    // 實戰轉場時首領的動作、台詞與鏡頭沒有資料，都沒有製作。〔自訂〕換階段時模擬隊員復活。
+    // 〔自訂〕換階段時模擬隊員復活。
     // （2026-12-15 起轉場有演出與臺詞，見 PlayP4ToP5、TransitionData；只看轉場用「工具：轉場演出測試」，FullRun.TransitionTest.cs。）
     // 繁中服分支（2026-12-15，使用者要求轉場測試）：改成 partial、不再 sealed，讓「工具：轉場演出測試」（FullRun.TransitionTest.cs）沿用這裡的轉場。
     [PhaseSelectionOrder(5.95)]
