@@ -326,7 +326,7 @@ namespace Simulant.Offline
                     {
                         _log.WriteLine($"{Now(),8:F2} [畫面] {message}");
                         // 判定正確但特效打向別處，隊員不會失誤，所以要另外算問題。
-                        if (message.StartsWith("朝向不符") || message.StartsWith("畫面沒打到"))
+                        if (message.StartsWith("朝向不符") || message.StartsWith("畫面沒打到") || message.StartsWith("停頓中"))
                             problems.Add($"{Now(),8:F2} [Error] {message}");
                     }
                 };

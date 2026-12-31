@@ -28,6 +28,7 @@
 
 	<ItemGroup>
 		<Compile Include="..\Simulant\Content\HeavyweightShared\SafeSpotFinder.cs" Link="Linked\SafeSpotFinder.cs" />
+		<Compile Include="..\Simulant\Content\HeavyweightShared\BossLocks.cs" Link="Linked\BossLocks.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\M9SArena.cs" Link="Linked\M9SArena.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\M9SSchedule.cs" Link="Linked\M9SSchedule.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\BatPatternData.cs" Link="Linked\BatPatternData.cs" />

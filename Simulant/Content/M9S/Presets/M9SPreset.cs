@@ -330,6 +330,8 @@ namespace Simulant.Content.M9S.Presets
                         if (!IsAlive(target))
                             target = AliveSlots.DefaultIfEmpty(target).First();
                         Scene.Run(Stack("殘暴之雨", action, target, 6, Helper(Center), first));
+                        // 打幾下看飽食度，首領到最後一下之後約 2 秒才動〔FF Logs：10 次，多在 1.6～2.8 秒〕。
+                        HoldBoss(Boss, BossLocks.Usual);
                     }, "殘暴之雨判定");
                 }
             }, "殘暴之雨讀條");

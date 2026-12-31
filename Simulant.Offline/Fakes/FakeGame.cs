@@ -190,6 +190,13 @@ namespace Simulant.Game
         internal static void TraceFacing(Simulation.Runtime.ActionDef action, uint caster, float facing, IEnumerable<uint> targets)
         {
             var source = Find(caster);
+            // 門神（19195）不追第一仇恨，沒有停頓的問題。
+            if (source != IntPtr.Zero && Radius(BaseOf(source)) >= 1 && BaseOf(source) != 19195)
+            {
+                if (!Content.HeavyweightShared.BossLocks.Seconds.ContainsKey(action.Id))
+                    Trace?.Invoke($"沒有停頓資料 {action.Id} 由 {BaseOf(source)}");
+                Held[source] = (action.Id, VirtualTime.Seconds, Math.Max(Held.TryGetValue(source, out var held) ? held.Until : 0, VirtualTime.Seconds + Content.HeavyweightShared.BossLocks.Of(action.Id)));
+            }
             if (source == IntPtr.Zero || !Directional(action))
                 return;
             var shown = new NativeCharacter { Ptr = source }.Rotation;
@@ -207,6 +214,25 @@ namespace Simulant.Game
                     continue;
                 Trace?.Invoke($"畫面沒打到 {action.Id} 由 {BaseOf(source)}（{origin.X:F1},{origin.Y:F1}）朝 {shown * 180 / Math.PI:F0}，中招的人在（{spot.X:F1},{spot.Y:F1}）");
             }
+        }
+
+        // 首領最近一招、出手的時間與停頓結束的時間。
+        private static readonly Dictionary<IntPtr, (uint Action, double At, double Until)> Held = new Dictionary<IntPtr, (uint, double, double)>();
+
+        /// <summary>首領要追第一仇恨或轉向他。出招後的停頓還沒結束就動，實戰不會發生〔FF Logs〕。</summary>
+        internal static void TraceFollow(uint boss, Vector2 direction, bool moving)
+        {
+            var source = Find(boss);
+            if (source == IntPtr.Zero || !Held.TryGetValue(source, out var held))
+                return;
+            var gap = Math.Abs(Math.IEEERemainder(Math.Atan2(direction.X, direction.Y) - new NativeCharacter { Ptr = source }.Rotation, 2 * Math.PI));
+            if (!moving && gap < 0.05)
+                return;
+            if (VirtualTime.Seconds < held.Until - 0.02)
+                Trace?.Invoke($"停頓中{(moving ? "追擊" : "轉向")} {BaseOf(source)} 出招 {held.Action} 後 {VirtualTime.Seconds - held.At:F2} 秒，要停到 {held.Until - held.At:F1} 秒");
+            else if (held.Action != 0)
+                Trace?.Invoke($"停頓結束 {BaseOf(source)} 出招 {held.Action} 後 {VirtualTime.Seconds - held.At:F2} 秒");
+            Held[source] = (0, held.At, held.Until);
         }
 
         private static bool Directional(Simulation.Runtime.ActionDef action)

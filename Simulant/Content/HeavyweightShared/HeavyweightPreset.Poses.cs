@@ -103,7 +103,15 @@ namespace Simulant.Content.HeavyweightShared
             if (PosesAfter.TryGetValue(action.Id, out var pose))
                 HoldPose(actor, pose.State, pose.After);
             FaceAction(actor, action, facing);
+            if (Bosses.Contains(actor))
+                HoldBoss(actor, BossLocks.Of(action.Id));
         }
+
+        /// <summary>
+        /// 首領出招後停在原地幾秒，不轉向也不追第一仇恨〔FF Logs：<see cref="BossLocks"/>〕。普攻走另一條路，不停；
+        /// 時間軸安排的衝刺、跳躍、回場中也不受影響。
+        /// </summary>
+        protected static void HoldBoss(SimActor boss, double seconds) => boss.BossBehaviorController?.SuspendBoss(boss, seconds);
 
         /// <summary>
         /// 扇形與直線的特效照施放者自己的面向播，封包裡的方向不算數；沒先轉過去，畫面會打向別人（籠中地獄的音波曾經全部朝南）〔2026-12-30 錄影〕。
