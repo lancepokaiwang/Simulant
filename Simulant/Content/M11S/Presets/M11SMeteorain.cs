@@ -55,6 +55,8 @@ namespace Simulant.Content.M11S.Presets
             /// <summary>要接這條線的坦克，與接到之後等判定的位置。</summary>
             internal int Tank = -1;
             internal Vector2 Hold;
+            /// <summary>重播檔裡記錄換人用的名稱。</summary>
+            internal string Name;
         }
 
         private const uint DeadlyTether = 356;
@@ -325,7 +327,8 @@ namespace Simulant.Content.M11S.Presets
                 {
                     var actor = Scene.Magnets[i];
                     Teleport(actor, MeteorData.Magnets[magnets[i]], WeaponData.Heading(MeteorData.Magnets[magnets[i]], Scene.Center));
-                    _chains.Add(new Chain { Magnet = magnets[i], Stone = nearest[i] });
+                    _chains.Add(new Chain { Magnet = magnets[i], Stone = nearest[i], Name = $"奪命鏈第{round + 1}輪第{i + 1}條" });
+                    TrackChanges(_chains[i].Name, -1);
                     // 19178 同時是連線端點及 46134 的施法者，不能只顯示地圖效果。
                     actor.EnableDraw();
                     actor.TetherTo(nearest[i].Actor, DeadlyTether);
@@ -417,6 +420,7 @@ namespace Simulant.Content.M11S.Presets
                 var end = End(chain);
                 var holder = AliveSlots.Where(slot => Detour.SegmentDistance(Scene.Party[slot].JudgementPosition, from, end) <= InterceptWidth)
                     .OrderBy(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, from)).DefaultIfEmpty(-1).First();
+                holder = ReplayableChange(chain.Name, chain.Holder, holder);
                 if (holder == chain.Holder)
                     continue;
                 var before = chain.Holder;

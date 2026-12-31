@@ -45,6 +45,20 @@ namespace Simulant.Content.M9S.Data
         internal const double CornerRadius = 24.5, CircleRadius = 18.5;
         /// <summary>引爆後往場內退的距離。</summary>
         internal const double NearRetreatRadius = 2.5, FarRetreatRadius = 8;
+        /// <summary>MT 往場內時離首領中心至少這麼遠，最遠退到離場中多遠（中圈蝙蝠炸到離場中 5 公尺）〔自訂〕。</summary>
+        internal const double TankGap = 1.5, TankRetreatLimit = 4.2;
+
+        /// <summary>
+        /// MT 往場內的位置。首領通常就停在那一側離場中約 2.7 公尺，走到原本的 2.5 公尺會站進首領正中心，
+        /// 首領的面向就由幾公分決定，接著的半月斬會朝著沒道理的方向；所以停在首領外側，首領不用轉身。
+        /// </summary>
+        internal static Vector2 TankRetreat(double heading, Vector2 boss)
+        {
+            for (var radius = NearRetreatRadius; radius < TankRetreatLimit; radius += 0.1)
+                if (Vector2.Distance(M9SArena.Polar(heading, radius), boss) >= TankGap)
+                    return M9SArena.Polar(heading, radius);
+            return M9SArena.Polar(heading, TankRetreatLimit);
+        }
 
         internal static double RingRadius(double seconds) => Math.Max(0, (seconds - RingStart) * RingSpeed);
 

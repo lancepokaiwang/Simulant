@@ -511,7 +511,7 @@ namespace Simulant.Content.M9S.Presets
             var second = cast + M9SSchedule.HalfMoonSecond;
             timeline.At(cast, () =>
             {
-                var (boss, heading) = spot ?? (Boss.Pos, Boss.Heading);
+                var (boss, heading) = spot ?? BossStance();
                 PlaceBoss(boss, heading);
                 var large = LargeAttacks;
                 _host.LogSim($"半月斬：先打首領{(leftFirst ? "左" : "右")}側{(large ? "，大範圍" : string.Empty)}。");

@@ -26,9 +26,10 @@ namespace Simulant.Tests
         {
             foreach (var square in new[] { true, false })
                 foreach (var delay in new[] { 0.05, 0.25 })
-                    Run(square, delay);
+                    foreach (var bossRadius in new[] { 0d, 2.7, 3.5 })
+                        Run(square, delay, bossRadius);
 
-            void Run(bool square, double delay)
+            void Run(bool square, double delay, double bossRadius)
             {
                 var bats = BatPatternData.Build(log, turn);
                 Assert.Equal(BatPatternData.BatCount, bats.Length);
@@ -83,13 +84,30 @@ namespace Simulant.Tests
                 {
                     if (slot == 0)
                         return time < BatPatternData.MainTankRun ? plan.Wait[0] : time < BatPatternData.MainTankBack ? plan.Blast[0]
-                            : time < BatPatternData.TanksIn ? plan.Retreat[0] : plan.Retreat[1];
+                            : time < BatPatternData.TanksIn ? plan.Retreat[0] : BatPatternData.TankRetreat(M9SArena.HeadingOf(plan.Wait[0]), M9SArena.Polar(M9SArena.HeadingOf(plan.Wait[0]), bossRadius));
                     if (slot == 1)
                         return time < BatPatternData.MainTankBack ? plan.Wait[1] : time < BatPatternData.TanksIn ? plan.Blast[1] : plan.Retreat[1];
                     if (BatPatternData.IsNear(slot))
                         return time < BatPatternData.MeleeRun ? plan.Wait[slot] : time < BatPatternData.MeleeIn ? plan.Blast[slot] : plan.Retreat[slot];
                     return time < BatPatternData.FarRun ? plan.Wait[slot] : plan.Blast[slot];
                 }
+            }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1.5)]
+        [InlineData(2.7)]
+        [InlineData(3.2)]
+        public void Main_tank_never_stands_inside_the_boss_after_the_bats(double bossRadius)
+        {
+            // 站進首領正中心時，首領的面向由幾公分決定，半月斬會朝著沒道理的方向。
+            for (var heading = -3.0; heading < 3.2; heading += 0.5)
+            {
+                var boss = M9SArena.Polar(heading, bossRadius);
+                var spot = BatPatternData.TankRetreat(heading, boss);
+                Assert.True(Vector2.Distance(spot, boss) >= 0.95f, $"離首領 {Vector2.Distance(spot, boss)}");
+                Assert.True(Vector2.Distance(spot, M9SArena.Center) <= BatPatternData.TankRetreatLimit + 0.01);
             }
         }
 

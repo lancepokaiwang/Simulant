@@ -141,8 +141,9 @@ namespace Simulant.Content.M11S.Presets
                 if (Finished)
                     return;
                 // 讀條開始後首領不再轉向〔攻略〕。
-                facing = Boss.Heading;
-                PlaceBoss(Boss.Pos, facing);
+                var stance = BossStance();
+                facing = stance.Heading;
+                PlaceBoss(stance.Position, facing);
                 BossCast(46127);
                 path = WeaponData.Orbital(rows, columns, facing);
                 MoveAll(_ => Spot(path[0], 0.25f), (fury + 1.2, hits[0] - 1), furyHit + 0.03);
