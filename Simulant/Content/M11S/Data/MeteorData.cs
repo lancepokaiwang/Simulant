@@ -43,8 +43,8 @@ namespace Simulant.Content.M11S.Data
 
         // 另一顆石頭在東北（第一、三輪）：三場擊殺紀錄的 6 輪裡，坦克接線的路線都符合「南、西、東、北」依序優先連西南石〔FF Logs〕，
         // 影片 1012 秒的「西連西南、東連東北」也是〔攻略〕MMW。
-        // 另一顆在東南（第二輪）：影片 1056 秒是北連西南、南連東南〔攻略〕MMW。紀錄的打法放在西北，把它對著西南的對角線鏡射後
-        // 是「西先於南、南先於東」〔FF Logs〕；北與西一起出現時兩邊都沒有資料，取兩條線不交叉的那種〔推論〕。
+        // 另一顆在東南（第二輪）：影片 1056 秒是北連西南、南連東南〔攻略〕MMW；其他組合取兩條線不交叉的那種〔推論〕。
+        // 紀錄證明不了：那三場的另一顆放在西北，線又先被放石頭的人帶走，從坦克的路線分不出原本連哪一顆。
         private static readonly int[] OrderNorthEast = { 2, 3, 1, 0 }, OrderSouthEast = { 3, 0, 2, 1 };
         /// <summary>兩個魔法陣各連哪一顆石頭：回傳的第一個連西南那顆，第二個連另一顆。</summary>
         internal static int[] ChainMagnets(IEnumerable<int> magnets, int round)
