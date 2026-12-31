@@ -439,11 +439,11 @@ namespace Simulant.Tests
             Assert.True(Gap(off, new Vector2(100, 105.6f)) < 4, $"ST {off}");
         }
 
-        /// <summary>影片 1012 秒西連西南、東連東北；1056 秒北連西南、南連東南。其餘是三場擊殺紀錄的路線推出來的。</summary>
+        /// <summary>影片 1012 秒西連西南、東連東北；1056 秒北連西南、南連東南。第一、三輪的其餘組合照擊殺紀錄，第二輪的其餘組合是推論。</summary>
         [Theory]
         [InlineData(0, 3, 1)] [InlineData(0, 1, 0)] [InlineData(0, 2, 1)] [InlineData(0, 2, 3)] [InlineData(2, 1, 0)] [InlineData(2, 2, 0)] [InlineData(2, 3, 0)]
         [InlineData(1, 0, 2)] [InlineData(1, 2, 1)] [InlineData(1, 3, 2)]
-        public void Deadly_tethers_connect_like_the_records(int round, int southWest, int other)
+        public void Deadly_tethers_connect_the_expected_stones(int round, int southWest, int other)
         {
             Assert.Equal(new[] { southWest, other }, MeteorData.ChainMagnets(new[] { southWest, other }, round));
             Assert.Equal(new[] { southWest, other }, MeteorData.ChainMagnets(new[] { other, southWest }, round));

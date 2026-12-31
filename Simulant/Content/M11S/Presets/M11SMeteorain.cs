@@ -52,9 +52,9 @@ namespace Simulant.Content.M11S.Presets
             internal Stone Stone;
             /// <summary>現在被誰接走，-1 是還連著石頭。</summary>
             internal int Holder = -1;
-            /// <summary>要接這條線的坦克、接到之後等判定的位置，與上一次瞄準時線的末端。</summary>
+            /// <summary>要接這條線的坦克，與接到之後等判定的位置。</summary>
             internal int Tank = -1;
-            internal Vector2 Hold, Aimed;
+            internal Vector2 Hold;
         }
 
         private const uint DeadlyTether = 356;
@@ -388,15 +388,22 @@ namespace Simulant.Content.M11S.Presets
             .Select(other => Detour.SegmentDistance(spot, MeteorData.Magnets[other.Magnet], End(other)) - InterceptWidth - 0.4f)
             .Concat(new[] { _clearance(spot) }).Min();
 
-        /// <summary>坦克走到現在的線上接線。剛放完石頭的人或另一位坦克會先把線帶走，要跟著線的位置調整。</summary>
+        /// <summary>
+        /// 坦克去現在的線上接線。剛放完石頭的人或另一位坦克會先把線帶走，所以一路跟著線調整；
+        /// 用跟隨而不是反覆下走位指令：每次重下都會停下再起步，線一直動時人會定在原地。
+        /// </summary>
         private void Aim(Chain chain, double hit)
         {
-            chain.Aimed = End(chain);
+            if (!IsSolo && IsAlive(chain.Tank) && IsSimulated(chain.Tank) && CanDirect(chain.Tank) && Now < hit)
+                Scene.Party[chain.Tank].FollowForMechanic(() => Spot(TakeSpot(chain), 0.05f), TimelineOrigin + hit);
+        }
+
+        private Vector2 TakeSpot(Chain chain)
+        {
             // 線在隊友手上時要站在他前面一段距離，貼著他接會馬上又被他拿回去。
             var others = AliveSlots.Where(slot => slot > 1).Select(slot => Scene.Party[slot].JudgementPosition).ToArray();
-            var take = MeteorData.Intercept(MeteorData.Magnets[chain.Magnet], chain.Aimed,
+            return MeteorData.Intercept(MeteorData.Magnets[chain.Magnet], End(chain),
                 spot => Math.Min(Alone(chain, spot), others.Select(other => Vector2.Distance(spot, other) - 2).DefaultIfEmpty(9).Min()));
-            Move(chain.Tank, Spot(take, 0.05f), (Now + 0.3, Math.Max(Now + 0.5, hit - 2.7)), hit + 0.9, urgent: true);
         }
 
         private bool TrackChains(double hit)
@@ -411,11 +418,8 @@ namespace Simulant.Content.M11S.Presets
                 var holder = AliveSlots.Where(slot => Detour.SegmentDistance(Scene.Party[slot].JudgementPosition, from, end) <= InterceptWidth)
                     .OrderBy(slot => Vector2.Distance(Scene.Party[slot].JudgementPosition, from)).DefaultIfEmpty(-1).First();
                 if (holder == chain.Holder)
-                {
-                    if (holder != chain.Tank && Vector2.Distance(end, chain.Aimed) > 0.5f)
-                        Aim(chain, hit);
                     continue;
-                }
+                var before = chain.Holder;
                 chain.Holder = holder;
                 _host.LogVerbose($"奪命鏈（{_chains.IndexOf(chain) + 1}）改由 {(holder < 0 ? "石頭" : Roles[holder].ToString())} 拿著，位置 {(holder < 0 ? chain.Stone.Position : Scene.Party[holder].JudgementPosition):0.0}。");
                 var magnet = Scene.Magnets[_chains.IndexOf(chain)];
@@ -424,7 +428,7 @@ namespace Simulant.Content.M11S.Presets
                 if (holder == chain.Tank)
                     Move(holder, Spot(chain.Hold, 0.1f), (Now + 0.3, hit - 0.3), hit + 0.9, urgent: true,
                         gapClose: Vector2.Distance(Scene.Party[holder].JudgementPosition, Scene.Center) > MeteorData.InterceptFar);
-                else
+                else if (before == chain.Tank)
                     Aim(chain, hit);
             }
             return true;
