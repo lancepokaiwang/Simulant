@@ -241,7 +241,7 @@ namespace Simulant.Content.ArkveldEx.Presets
         }
 
         // ── 三連突進＋擴散環 ──
-        protected void AddRush(SimTimeline timeline, double cast, int start, int pattern, double leave = 0.6)
+        protected void AddRush(SimTimeline timeline, double cast, int start, int pattern, bool late, double leave = 0.6)
         {
             var landings = RushData.Landings(start, pattern);
             var points = new[] { ArkveldArena.Edge(start) }.Concat(landings).ToArray();
@@ -276,7 +276,7 @@ namespace Simulant.Content.ArkveldEx.Presets
                     Slide(Boss, to, 0.4, index + 1 < landings.Length ? ArkveldArena.HeadingOf(to, points[index + 2]) : dash.Heading);
                 }, RushData.DashName);
             }
-            timeline.At(cast + RushData.Recenter, () => Leap(-1), "首領跳回場中");
+            timeline.At(cast + RushData.Recenter(late), () => Leap(-1), "首領跳回場中");
             var route = RushData.Route(Center, leave, start, pattern);
             AddRoute(timeline, cast, _ => route, RushData.End + 0.1, "三連突進");
         }

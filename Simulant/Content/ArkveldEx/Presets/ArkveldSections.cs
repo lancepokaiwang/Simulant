@@ -137,7 +137,7 @@ namespace Simulant.Content.ArkveldEx.Presets
 
         protected void AddCombo(SimTimeline timeline, int blow, int charge, int target, double leave = 0.6)
         {
-            AddRush(timeline, T(ArkveldSchedule.Rushes[Round]), StartSite, Pattern, leave);
+            AddRush(timeline, T(ArkveldSchedule.Rushes[Round]), StartSite, Pattern, Late, leave);
             AddSpin(timeline, T(ArkveldSchedule.Spins[Round]), SpinLeft, Late);
             AddTail(timeline, T(ArkveldSchedule.Tails[Round]), Late);
             AddCharge(timeline, T(ArkveldSchedule.Charges[charge]), target, Late);

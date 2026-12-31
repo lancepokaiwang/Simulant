@@ -19,7 +19,9 @@ namespace Simulant.Content.ArkveldEx.Data
         internal const double FirstRing = 7.53, RingInterval = 2.0;
         internal static readonly uint[] RingActions = { 43911, 43912, 43913, 43914 };
         internal static readonly float[] RingEdges = { 0, 8, 14, 20, 26 };
-        internal const double Recenter = 16.5, End = 17.6;
+        /// <summary>跳回場中；護龍亂擊之後的兩次晚半秒〔FF Logs：27 次〕。</summary>
+        internal static double Recenter(bool late) => late ? 17.05 : 16.5;
+        internal const double End = 17.6;
         internal const string DashName = "三連突進", RingName = "擴散環";
 
         // 起點在北邊時的三個落點。
