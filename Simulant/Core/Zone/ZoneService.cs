@@ -260,6 +260,8 @@ namespace Simulant.Core.Zone
 
                 RestorePlayerClass(jobState, worldVersion);
                 RestoreInitialPosition(position, worldVersion);
+                // 繁中服分支新增：角色已離開模擬場地，不會再產生新的請求；此時防火牆還開著，清除後不會把模擬中的座標送出去。
+                _host.ReleaseCollisionMove();
 
                 if (reloadTerritory)
                 {
