@@ -8,6 +8,7 @@ using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 
@@ -403,6 +404,62 @@ namespace Simulant.Content.HeavyweightShared
                     && Vector2.Distance(boss.Pos, position) >= tolerance)
                     Teleport(boss, position, heading);
         }
+
+        /// <summary>
+        /// 首領現在的位置與面向，給「讀條那一刻朝哪裡就打哪裡」的招式用。重播時照紀錄：
+        /// 坦克貼得很近時，差幾公分面向就差很多，重算會把沒打到人的場次播成打到人。
+        /// </summary>
+        protected (Vector2 Position, double Heading) BossStance(SimActor boss = null)
+        {
+            boss = boss ?? Boss;
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            return replay != null && replay.RecordedPosition(boss, out var position, out var heading) && InArena(position, 0)
+                ? (position, heading)
+                : (boss.Pos, boss.Heading);
+        }
+
+        private readonly Dictionary<string, int> _changes = new Dictionary<string, int>();
+
+        /// <summary>開始追蹤一個會中途換人的結果（例如線在誰手上），之後每次輪詢都用 <see cref="ReplayableChange"/>。</summary>
+        protected void TrackChanges(string name, int initial)
+        {
+            _changes[name] = 1;
+            ReplayableSetting(name + "#0", ChangeText(initial));
+        }
+
+        /// <summary>
+        /// 現在的結果。平常傳回剛算出來的值，換人時寫進重播檔；重播時照紀錄的時間換人，不重算：
+        /// 每 0.1 秒看一次「誰碰到線」，重播時差幾毫秒就會是另一個人先碰到。舊的重播檔沒有記，照樣重算。
+        /// </summary>
+        protected int ReplayableChange(string name, int current, int live)
+        {
+            var replay = Simulant.SimReplay.ReplayPlayback.Current;
+            if (replay == null || !Recorded(0, out _, out _))
+            {
+                if (replay == null && live != current)
+                    ReplayableSetting(name + "#" + _changes[name]++, ChangeText(live));
+                return live;
+            }
+            while (Recorded(_changes[name], out var time, out var value) && time <= Now)
+            {
+                current = value;
+                _changes[name]++;
+            }
+            return current;
+
+            bool Recorded(int index, out double at, out int result)
+            {
+                at = 0;
+                result = 0;
+                if (!replay.TryGetSetting(SegmentKey, Segment?.Occurrence ?? 0, name + "#" + index, out var text))
+                    return false;
+                var parts = text.Split(':');
+                return parts.Length == 2 && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out at)
+                    && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
+            }
+        }
+
+        private string ChangeText(int value) => FormattableString.Invariant($"{Now:0.###}:{value}");
 
         /// <summary>場上的首領；有兩隻的由該層覆寫。</summary>
         protected virtual IEnumerable<SimActor> Bosses => new[] { Boss };

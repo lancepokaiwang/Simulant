@@ -140,8 +140,11 @@ namespace Simulant.Content.M9S.Presets
             void MoveIn(params int[] slots)
             {
                 foreach (var slot in slots)
-                    Move(slot, Spot(M9SArena.Polar(M9SArena.HeadingOf(slot < 2 ? _plan.Wait[slot] : _plan.Blast[slot]), BatPatternData.NearRetreatRadius)),
+                {
+                    var heading = M9SArena.HeadingOf(slot < 2 ? _plan.Wait[slot] : _plan.Blast[slot]);
+                    Move(slot, Spot(slot == 0 ? BatPatternData.TankRetreat(heading, Boss.Pos) : M9SArena.Polar(heading, BatPatternData.NearRetreatRadius)),
                         zero + BatPatternData.BatBlast[1] - 0.3, zero + BatPatternData.BatBlast[2] + 0.1, urgent: true);
+                }
             }
 
             bool FlyBats()
