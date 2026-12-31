@@ -1,6 +1,7 @@
 ﻿using Simulant.Content.U5a.Data;
 using Simulant.Core.Entity;
 using Simulant.Game;
+using Simulant.Game.FFCS.Client.Game.Object;
 using Simulant.Simulation;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
@@ -34,8 +35,8 @@ namespace Simulant.Content.U5a.Presets
         private bool _bossRevealedByScene;
         // 場地還在轉場前的樣子（PrepareArena 之後、齒輪與橫樑出現之前）。
         private bool _arenaPending;
-        // 用隱藏旗標待命的角色。這個旗標不會自己消失，要用 SetRenderVisibility 1 解除。
-        private readonly HashSet<SimActor> _concealed = new HashSet<SimActor>();
+        // 演出中斷時用 SetRenderVisibility 0 藏起完美亞歷山大。這個旗標不會自己消失，要再送 1 解除。
+        private bool _bossConcealed;
         // 動作開始後的真實時間：重播可以變速，但遊戲播的動作一定是 38.67 秒。
         private readonly Stopwatch _sceneClock = new Stopwatch();
 
@@ -45,7 +46,7 @@ namespace Simulant.Content.U5a.Presets
             {
                 _sceneInterrupted = false;
                 _bossRevealedByScene = false;
-                _concealed.Clear();
+                _bossConcealed = false;
                 _sceneClock.Reset();
             }
         }
@@ -56,11 +57,18 @@ namespace Simulant.Content.U5a.Presets
             if (StartSectionTime > 0)
                 yield break;
             // 〔記錄檔〕11422、11340、11421、11423，名稱 9220、9216、9218、9042。
-            yield return Mechanic(ScenePrimeKey, Scene.FutureAlexanderPrimeBase, Scene.AlexanderPrimeName);
-            yield return Mechanic(SceneBruteKey, Scene.BruteJusticeBase, Scene.BruteJusticeName);
-            yield return Mechanic(SceneCruiseKey, Scene.FutureCruiseChaserBase, Scene.CruiseChaserName);
-            yield return Mechanic(SceneMergedKey, Scene.FuturePerfectAlexanderBase, Scene.PerfectAlexanderName);
+            yield return SceneActor(ScenePrimeKey, Scene.FutureAlexanderPrimeBase, Scene.AlexanderPrimeName);
+            yield return SceneActor(SceneBruteKey, Scene.BruteJusticeBase, Scene.BruteJusticeName);
+            yield return SceneActor(SceneCruiseKey, Scene.FutureCruiseChaserBase, Scene.CruiseChaserName);
+            yield return SceneActor(SceneMergedKey, Scene.FuturePerfectAlexanderBase, Scene.PerfectAlexanderName);
         }
+
+        private (string, Action<Action<SimActor>>) SceneActor(string key, uint baseId, uint nameId)
+            => (key, done => Scene.SpawnTransitionActor(baseId, nameId, actor =>
+            {
+                actor.Entity.DisableDraw();
+                done(actor);
+            }));
 
         private void AddNativeScene(SimTimeline timeline)
         {
@@ -74,9 +82,8 @@ namespace Simulant.Content.U5a.Presets
             {
                 lock (_sceneGate)
                 {
-                    var prime = Actor(ScenePrimeKey);
-                    Play(prime, TeaTransitionData.PrimeAppearTimeline);
-                    Unveil(prime);
+                    // 動作自己解除隱藏。
+                    Play(Actor(ScenePrimeKey), TeaTransitionData.PrimeAppearTimeline);
                 }
             }), "轉場：至尊亞歷山大在場中出現");
             timeline.At(TeaTransitionData.SceneEnterAt, EnterNativeScene, "轉場：進入演出，介面隱藏");
@@ -91,8 +98,9 @@ namespace Simulant.Content.U5a.Presets
         }
 
         /// <summary>
-        /// 在場中面朝南待命，用遊戲的顯示指令藏起來（實戰是生成時帶隱藏旗標 0x4000，由動作自己解除）。
-        /// 只用 DisableDraw 的話，要先 EnableDraw 才播得了動作，會在動作接手前閃現待機姿勢。
+        /// 在場中面朝南待命，用遊戲的隱藏旗標（0x4000）藏著，由動作在各自的時間解除。〔記錄檔〕實戰五個角色生成時都帶這個旗標：
+        /// 殘暴正義號 15.3、巡航驅逐者 33.9、完成體 40.9、完美亞歷山大 44.8 秒解除，正好是動作裡現身的時間。
+        /// 提早解除的話，動作的透明生效前會閃現待機姿勢（2026-12-31 遊戲內錄影，切鏡頭前約 0.1 秒）。
         /// </summary>
         private void StandBy(SimActor actor) => TryScene("演出角色待命", () =>
         {
@@ -100,12 +108,21 @@ namespace Simulant.Content.U5a.Presets
             {
                 if (actor == null || !actor.IsActive)
                     return;
-                actor.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
-                PlaceForScene(actor);
-                actor.EnableDraw();
-                _concealed.Add(actor);
+                InOneFrame(() =>
+                {
+                    SetHidden(actor, true);
+                    PlaceForScene(actor);
+                    actor.EnableDraw();
+                });
             }
         });
+
+        private static void SetHidden(SimActor actor, bool hidden)
+        {
+            var field = actor.Entity.Native.RenderFlags;
+            var flags = (ulong)field.Get();
+            field.Set((VisibilityFlags)(hidden ? flags | TeaTransitionData.HiddenFlag : flags & ~TeaTransitionData.HiddenFlag));
+        }
 
         private static void PlaceForScene(SimActor actor)
         {
@@ -117,10 +134,16 @@ namespace Simulant.Content.U5a.Presets
             actor.Entity.Heading = TeaTransitionData.SceneHeading;
         }
 
-        private void Unveil(SimActor actor)
+        /// <summary>把完美亞歷山大的隱藏全部解除（兩種旗標）。</summary>
+        private void UnveilBoss(SimActor boss)
         {
-            if (actor != null && actor.IsActive && _concealed.Remove(actor))
-                actor.ActorControl(ActorControlCategory.SetRenderVisibility, 1);
+            if (boss == null || !boss.IsActive)
+                return;
+            InOneFrame(() => SetHidden(boss, false));
+            if (!_bossConcealed)
+                return;
+            boss.ActorControl(ActorControlCategory.SetRenderVisibility, 1);
+            _bossConcealed = false;
         }
 
         private void SendDirector(DirectorCommand command)
@@ -166,7 +189,7 @@ namespace Simulant.Content.U5a.Presets
                 };
                 if (cast.Any(item => item.Item1 == null || !item.Item1.IsActive))
                     _host.LogWarning("P3→P4：少了演出角色，合體演出會不完整。");
-                // 五個角色在同一個影格開始：分開送會拖好幾個影格，鏡頭切過去之前看得到完美亞歷山大的虛影（2026-12-31 遊戲內錄影）。
+                // 五個角色在同一個影格開始，動作才會對齊。隱藏由動作自己解除（見 StandBy）。
                 InOneFrame(() =>
                 {
                     foreach (var (actor, action) in cast)
@@ -174,9 +197,7 @@ namespace Simulant.Content.U5a.Presets
                         if (actor == null || !actor.IsActive)
                             continue;
                         PlaceForScene(actor);
-                        // 先播動作再解除隱藏：動作一開始是透明的，反過來做會閃現待機姿勢。
                         Play(actor, action);
-                        Unveil(actor);
                     }
                 });
                 _bossRevealedByScene = true;
@@ -220,7 +241,6 @@ namespace Simulant.Content.U5a.Presets
                     var actor = Actor(key);
                     if (actor == null || !actor.IsActive)
                         return;
-                    _concealed.Remove(actor);
                     actor.Despawn();
                 });
         }
@@ -233,10 +253,11 @@ namespace Simulant.Content.U5a.Presets
                 var boss = Boss();
                 if (_bossRevealedByScene && !_sceneInterrupted)
                 {
+                    UnveilBoss(boss);
                     boss?.SetTargetable(false);
                     return;
                 }
-                Unveil(boss);
+                UnveilBoss(boss);
                 ShowBoss(boss, Center, TeaTransitionData.SceneHeading, targetable: false);
             }
         }
@@ -256,7 +277,7 @@ namespace Simulant.Content.U5a.Presets
                 boss.ActorControl(ActorControlCategory.StopActorTimeline);
                 boss.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
                 boss.Entity.DisableDraw();
-                _concealed.Add(boss);
+                _bossConcealed = true;
             });
             foreach (var key in SceneExtraKeys)
                 TryScene("停下演出動作", () =>
