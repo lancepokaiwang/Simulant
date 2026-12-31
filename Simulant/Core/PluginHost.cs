@@ -228,6 +228,38 @@ namespace Simulant.Core
         }
 
         /// <summary>
+        /// 繁中服分支新增：清掉還在等伺服器回應的「碰撞位移請求」。
+        /// 模擬中場地碰撞推動角色時，客戶端會送出這個請求並等 <see cref="ActorControlCategory.CollisionMoveResponse"/>。
+        /// 請求被防火牆擋下，永遠等不到回應，而等待期間客戶端不送任何移動封包。關閉防火牆後伺服器會以為角色還在原地，
+        /// 走到旅館大門也顯示「Too far away」（2026-12-30 使用者在國際服 7.58 遇到，已從遊戲記憶體確認）。
+        /// 做法是代替伺服器回應「清除請求」，由客戶端自己的函式還原請求內容與狀態。
+        /// </summary>
+        internal void ReleaseCollisionMove()
+        {
+            var connection = GameInterop.Connection;
+            if (connection == null || Conditions.InstancePtr == IntPtr.Zero)
+                return;
+
+            var pending = false;
+            var released = false;
+            connection.RunInFrame(() =>
+            {
+                var waiting = Conditions.Instance().AwaitingCollisionMove;
+                pending = waiting.Get();
+                if (!pending)
+                    return;
+
+                EntityProvider.GetMyself()?.ActorControl(ActorControlCategory.CollisionMoveResponse, a1: 1);
+                released = !waiting.Get();
+            });
+
+            if (released)
+                LogRuntime("已清除模擬中留下的碰撞位移請求，角色移動會正常回報給伺服器。");
+            else if (pending)
+                LogWarning("未能清除模擬中留下的碰撞位移請求。關閉防火牆後如果無法和旅館大門互動，請登出再登入。");
+        }
+
+        /// <summary>
         /// 用于统一尝试解除预期行为以外的操作（如切换职业、排本、小水晶传送等）造成的防火墙状态卡死。
         /// </summary>
         internal void ResetPlayerConditions()
@@ -310,6 +342,7 @@ namespace Simulant.Core
                         }
                     }
                 });
+                ReleaseCollisionMove(); // 繁中服分支新增：這個狀態要連請求內容一起清，不能只改旗標。
                 LogRuntime("已嘗試解除卡死。如果仍卡在空中，可傳送至滑鼠指向位置（預設分號鍵）。如果卡死是因為防火牆未開啟時的操作，建議小退。");
             }
             catch (Exception error)

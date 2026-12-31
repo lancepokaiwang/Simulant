@@ -49,6 +49,11 @@ namespace Simulant.Game.FFCS.Client.Game
         public MemoryField<bool> ExecutingGatheringAction => Ptr.Field<bool>(42); // includes Fishing
         public MemoryField<bool> Fishing => Ptr.Field<bool>(43);
         public MemoryField<bool> BetweenAreas => Ptr.Field<bool>(45);
+        /// <summary>
+        /// 繁中服分支新增：場地碰撞推動本機角色後，正在等伺服器回應位移請求。開著時客戶端完全不送移動封包。
+        /// 來源：反組譯國際服 7.58 與繁中服 7.3（2026.11.05）的執行檔，兩邊都只有送出請求與清除請求的函式會寫這個編號。
+        /// </summary>
+        public MemoryField<bool> AwaitingCollisionMove => Ptr.Field<bool>(47);
         public MemoryField<bool> Jumping => Ptr.Field<bool>(48); // CONDITION_JUMP
         public MemoryField<bool> UsingChocoboTaxi => Ptr.Field<bool>(49);
         public MemoryField<bool> OccupiedSummoningBell => Ptr.Field<bool>(50); // EVENT_STATE_STORAGE
