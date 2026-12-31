@@ -653,7 +653,7 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>
         /// 以某位隊員為中心的分攤。人數不足時範圍內的人陣亡；人數夠但有人沒進來時只提示。
         /// </summary>
-        protected AreaCheck Stack(string name, ActionDef action, int target, int minimum, SimActor caster, bool reportAbsent)
+        protected AreaCheck Stack(string name, ActionDef action, int target, int minimum, SimActor caster, bool reportAbsent, Func<int, bool> member = null)
             => new AreaCheck(name, action, target)
             {
                 MinPlayers = minimum,
@@ -667,7 +667,8 @@ namespace Simulant.Content.HeavyweightShared
                 },
                 Failed = result =>
                 {
-                    var absent = AliveSlots.Except(Slots(result)).ToArray();
+                    // 同時有好幾個分攤時，只有該進這一個的人算沒到。
+                    var absent = AliveSlots.Except(Slots(result)).Where(slot => member?.Invoke(slot) != false).ToArray();
                     Punish(MechanicError.Fixed(name, Array.Empty<int>(), Slots(result), $"分攤人數不足，至少要 {minimum} 人").WithAttribution(absent),
                         Slots(result), HitPenalty.Death, result);
                 }

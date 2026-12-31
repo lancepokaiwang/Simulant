@@ -109,7 +109,7 @@ namespace Simulant.Content.ArkveldEx.Presets
         // ── 失誤 ──
         // 被打到給易傷，不給傷害降低〔FF Logs：9 場 0 次傷害降低〕，所以輸出不會變少。
         protected override (ushort Status, float Seconds) HitMark => (ArkveldCombat.Vulnerable, ArkveldCombat.VulnerableSeconds);
-        // 規則 5 的例外：戰報裡帶著易傷又被要躲的範圍（過半次數會給易傷的招式）打到 292 下，3 秒內倒下的 53 下，傷害每層多 15%〔FF Logs：9 場〕。
+        // 規則 5 的例外：戰報裡帶著易傷又被要躲的範圍打到 317 下，3 秒內倒下的 69 下（不含踩塔、漏塔與八連跳），傷害每層多 15%〔FF Logs：9 場〕。
         // 有開「首領攻擊傷害」時照實際傷害決定生死；沒開時沒有血量可以算，照規則 2，帶著易傷再中招就陣亡。
         protected override bool HitMarkStacks => IncomingActive;
         // 被範圍打到是失誤，傷害結算前就要記下，免得被「首領攻擊傷害」的保底留在 1 點血。
@@ -175,10 +175,11 @@ namespace Simulant.Content.ArkveldEx.Presets
         }
 
         /// <summary>照算好的步驟走。zero 是這個機制的零點，到了就停在那裡等下一步。</summary>
-        /// <param name="strikes">看到黃圈放錯地方而改站位時，還要避開的範圍；時間以 zero 為零點。</param>
-        /// <param name="keepLast">最後一步一定要到（踩塔），不改站位。</param>
+        /// <param name="strikes">看到黃圈放錯地方而改道時，還要避開的範圍；時間以 zero 為零點。</param>
+        /// <param name="final">最後一定要做到的事（踩塔）；傳回 null 的人可以換地方。</param>
+        /// <param name="keep">改道時，自己的黃圈不要放到的地方。</param>
         protected void AddRoute(SimTimeline timeline, double zero, Func<int, IReadOnlyList<Step>> route, double release, string name,
-            IReadOnlyList<Strike> strikes = null, bool keepLast = false)
+            Func<int, IEnumerable<Strike>> strikes = null, Func<int, Goal?> final = null, IReadOnlyList<(double At, Vector2 Spot, float Distance)> keep = null)
         {
             var steps = new IReadOnlyList<Step>[8];
             for (var slot = 0; slot < 8; slot++)
@@ -198,9 +199,7 @@ namespace Simulant.Content.ArkveldEx.Presets
                 {
                     foreach (var (slot, index, step) in items)
                     {
-                        var last = index + 1 >= steps[slot].Count;
-                        var next = last ? release : steps[slot][index + 1].Leave;
-                        Walk(slot, ++_walk[slot], step.Spot, zero + step.Leave, zero + step.Arrive, zero + next, zero, strikes, last && keepLast);
+                        Walk(slot, steps[slot].Skip(index).ToArray(), release, zero, strikes?.Invoke(slot), final?.Invoke(slot), keep);
                     }
                 }, name + "走位");
             }
@@ -222,82 +221,45 @@ namespace Simulant.Content.ArkveldEx.Presets
             }, "記住黃圈的位置");
         }
 
-        private const float Pace = 7.5f;
-        // 每個人目前走到第幾步；等黃圈爆的人醒來時，已經換下一步就不走了。
+        // 每個人目前走到第幾步；改道後排好的下一段醒來時，已經換下一步就不走了。
         private readonly int[] _walk = new int[8];
 
         /// <summary>
         /// 走到下一步的位置。照著打時直接走；有人把黃圈放在別人要經過或要停的地方時，
-        /// 其他人看得到圈，不該照原路走進去：換一個安全的位置，或先等那一圈爆完再走。
+        /// 其他人看得到圈，不該照原路走進去：依地上的圈重算一條路，每到下一步再看一次。
         /// </summary>
-        /// <param name="exact">一定要到這個位置（踩塔），只能等，不能換地方。</param>
-        private void Walk(int slot, int token, Vector2 wanted, double leave, double arrive, double until, double zero, IReadOnlyList<Strike> strikes, bool exact)
+        /// <param name="steps">這一步與之後的每一步，時間以 zero 為零點。</param>
+        protected void Walk(int slot, IReadOnlyList<Step> steps, double release, double zero, IEnumerable<Strike> strikes = null, Goal? final = null,
+            IReadOnlyList<(double At, Vector2 Spot, float Distance)> keep = null)
         {
-            if (Finished || !IsAlive(slot) || _walk[slot] != token)
+            var token = ++_walk[slot];
+            if (Finished || !IsAlive(slot))
                 return;
-            var goal = exact ? wanted : Evade(slot, wanted, until, zero, strikes);
+            var now = Now - zero;
             var from = (Vector2)Scene.Party[slot].Pos;
-            var blocked = _puddles.Where(puddle => puddle.At > Now && Crossed(puddle, from, goal)).OrderBy(puddle => puddle.At).Take(1).ToArray();
-            if (blocked.Length > 0 && blocked[0].At + 0.06 < until)
+            var until = steps.Count > 1 ? steps[1].Leave : release;
+            var puddles = _puddles.Where(puddle => puddle.At > Now).Select(puddle => Strike.Circle("黃圈", 0, now, puddle.At - zero, puddle.Center, puddle.Radius)).ToArray();
+            if (RoutePlanner.Clear(from, now, steps, puddles))
             {
-                var at = blocked[0].At + 0.06;
-                var hold = Safest(slot, from, at, zero, strikes);
-                if (hold is Vector2 spot && at + Vector2.Distance(spot, goal) / Pace <= (exact ? arrive + 0.5 : until))
+                // 旁邊就有圈時不加隨機偏移，免得偏進圈裡。
+                Move(slot, Spot(steps[0].Spot, RoutePlanner.Clear(from, now, steps, puddles, 0.45f) ? 0.25f : 0), (zero + steps[0].Leave, zero + steps[0].Arrive), zero + until, urgent: true);
+                return;
+            }
+            var goals = steps.Select((step, i) => new Goal(step.Arrive, i + 1 < steps.Count ? steps[i + 1].Leave : release, step.Spot)).ToList();
+            if (final is Goal must)
+                goals[goals.Count - 1] = must;
+            var detour = RoutePlanner.Detour(from, now, goals, puddles.Concat(strikes ?? Array.Empty<Strike>()), keep);
+            _host.LogSim($"黃圈擋住第 {slot + 1} 個位置的路，改道：" + string.Join(" → ", detour.Select(step => $"{step.Leave:0.0} ({step.Spot.X:0},{step.Spot.Y:0})")));
+            for (var i = 0; i < detour.Length && (i == 0 || detour[i].Leave < until); i++)
+            {
+                var step = detour[i];
+                var hold = zero + (i + 1 < detour.Length ? Math.Min(until, detour[i + 1].Leave) : until);
+                ScheduleAtOrNow(zero + step.Leave, () =>
                 {
-                    Move(slot, Spot(spot, 0), (Now, blocked[0].At - 0.3), at, urgent: true);
-                    ScheduleAtOrNow(at, () => Walk(slot, token, wanted, at, Math.Max(arrive, at + 0.3), until, zero, strikes, exact), "等黃圈爆完再走");
-                    return;
-                }
+                    if (!Finished && IsAlive(slot) && _walk[slot] == token)
+                        Move(slot, Spot(step.Spot, 0), (zero + step.Leave, zero + step.Arrive), hold, urgent: true);
+                }, "繞開黃圈");
             }
-            Move(slot, Spot(goal, 0.25f), (leave, arrive), until, urgent: true);
-        }
-
-        /// <summary>現在出發的話，黃圈爆的那一刻人是不是在圈裡；趕路的速度快慢都算。</summary>
-        private bool Crossed((Vector2 Center, float Radius, double At) puddle, Vector2 from, Vector2 goal)
-        {
-            var length = Vector2.Distance(from, goal);
-            return new[] { 6.4f, 7.8f }.Any(speed =>
-            {
-                var walked = (float)(puddle.At - Now) * speed;
-                return Vector2.Distance(puddle.Center, walked >= length ? goal : from + (goal - from) * (walked / length)) < puddle.Radius + 0.2f;
-            });
-        }
-
-        /// <summary>停到 until、之後才離開的話，會不會被這個圈炸到。下一步常常要穿過同一個圈，離開後 0.6 秒內才爆的也算。</summary>
-        private bool Caught((Vector2 Center, float Radius, double At) puddle, Vector2 spot, double until, float margin)
-            => Vector2.Distance(puddle.Center, spot) < puddle.Radius + margin && puddle.At > Now && puddle.At < until + 0.6;
-
-        /// <summary>預定要站的地方在停留期間會被黃圈炸到時，改站最近的安全位置。</summary>
-        private Vector2 Evade(int slot, Vector2 wanted, double until, double zero, IReadOnlyList<Strike> strikes)
-        {
-            if (!_puddles.Any(puddle => Caught(puddle, wanted, until, 0.3f)))
-                return wanted;
-            return Nearest(slot, wanted, until, zero, strikes) ?? wanted;
-        }
-
-        /// <summary>等到 until 時最近的安全位置；原地安全就留在原地。</summary>
-        private Vector2? Safest(int slot, Vector2 from, double until, double zero, IReadOnlyList<Strike> strikes)
-            => !_puddles.Any(puddle => Caught(puddle, from, until, 0.3f)) && !Hits(strikes, zero, until).Any(strike => strike.Hits(from, 0.3f)) ? from : Nearest(slot, from, until, zero, strikes);
-
-        private Strike[] Hits(IReadOnlyList<Strike> strikes, double zero, double until)
-            => (strikes ?? Array.Empty<Strike>()).Where(strike => zero + strike.At > Now && zero + strike.At < until + 0.3).ToArray();
-
-        private Vector2? Nearest(int slot, Vector2 wanted, double until, double zero, IReadOnlyList<Strike> strikes)
-        {
-            var from = (Vector2)Scene.Party[slot].Pos;
-            var live = _puddles.Where(puddle => puddle.At > Now).ToArray();
-            var reach = (float)Math.Max(0, live.Select(puddle => puddle.At).DefaultIfEmpty(until).Min() - Now - 0.3) * Pace;
-            var hits = Hits(strikes, zero, until);
-            for (var margin = 0.9f; margin > 0.2f; margin -= 0.3f)
-            {
-                var spots = Enumerable.Range(-19, 39).SelectMany(x => Enumerable.Range(-19, 39).Select(y => Center + new Vector2(x, y)))
-                    .Where(spot => ArkveldArena.Contains(spot, 1.3f) && Vector2.Distance(spot, from) <= reach
-                        && !live.Any(puddle => Caught(puddle, spot, until, margin)) && !hits.Any(strike => strike.Hits(spot, margin)))
-                    .OrderBy(spot => Vector2.Distance(spot, wanted)).Take(1).ToArray();
-                if (spots.Length > 0)
-                    return spots[0];
-            }
-            return null;
         }
 
         // ── 範圍 ──

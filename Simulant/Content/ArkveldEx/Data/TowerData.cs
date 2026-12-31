@@ -54,6 +54,21 @@ namespace Simulant.Content.ArkveldEx.Data
         internal static Vector2 Final(int pattern, int slot)
             => slot == 2 || slot == 3 ? Standby[slot - 2] : Sets[pattern].First(tower => tower.Slot == slot).Position;
 
+        /// <summary>踩塔：站在塔裡任何地方都算，黃圈只蓋到一半時可以站另一半。</summary>
+        internal static Goal Soak(Tower tower) => new Goal(Judge - 0.35, Judge, tower.Position, Radius(tower.Big) - 0.6f, must: true);
+
+        /// <summary>這個人要踩的塔；補師待命，不踩塔。</summary>
+        internal static Goal? Soak(int pattern, int slot) => slot == 2 || slot == 3 ? (Goal?)null : Soak(Sets[pattern].First(tower => tower.Slot == slot));
+
+        /// <summary>坦克以外的人不能站進大塔。</summary>
+        internal static IEnumerable<Strike> Avoid(int pattern, int slot)
+            => Sets[pattern].Where(tower => tower.Big && slot > 1).Select(tower => Strike.Circle("大塔", Action(true), 0, Judge, tower.Position, Radius(true)));
+
+        /// <summary>因為別人放錯黃圈而改道時，自己的第二圈不要放在大家放第三圈的中央，第三圈不要放在塔上與補師待命的地方。</summary>
+        internal static (double At, Vector2 Spot, float Distance)[] Keep(int pattern)
+            => Enumerable.Range(0, 8).Select(slot => (PuddleCasts[2], Final(pattern, slot), PuddleRadius + 0.6f))
+                .Concat(new[] { (PuddleCasts[1], ArkveldArena.Center, PuddleRadius + 2.8f) }).ToArray();
+
         /// <summary>
         /// 小塔沒有人時由哪位補師補：西邊 H1、東邊 H2〔攻略〕；那一位也倒下時換另一位〔推論〕。沒有人可以補時傳回 -1。
         /// </summary>
@@ -78,9 +93,9 @@ namespace Simulant.Content.ArkveldEx.Data
             new Step(0.5, PuddleCasts[0] - 0.4, Bait(pattern, slot, 0)),
             new Step(PuddleCasts[0] + 0.08, PuddleCasts[1] - 0.3, Bait(pattern, slot, 1)),
             new Step(PuddleCasts[1] + 0.08, PuddleCasts[2] - 0.2, Bait(pattern, slot, 2)),
-            // 補師只是去待命，不必趕在判定前到。
+            // 補師去待命的路上會穿過大塔，判定前一定要離開塔，所以期限也在判定前；趕不上時隊員會衝刺。
             // 遠程要等自己塔上的第二圈爆完才能進去。
-            new Step(slot >= 6 ? PuddleCasts[1] + PuddleSeconds + 0.1 : PuddleCasts[2] + 0.08, slot == 2 || slot == 3 ? Judge + 0.5 : Judge - 0.6, Final(pattern, slot))
+            new Step(slot >= 6 ? PuddleCasts[1] + PuddleSeconds + 0.1 : PuddleCasts[2] + 0.08, slot == 2 || slot == 3 ? Judge - 0.3 : Judge - 0.6, Final(pattern, slot))
         };
     }
 

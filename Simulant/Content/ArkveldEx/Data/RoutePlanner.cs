@@ -37,6 +37,27 @@ namespace Simulant.Content.ArkveldEx.Data
         internal float Radius { get; }
     }
 
+    /// <summary>臨時改道時想做到的事：這段時間待在某處附近。</summary>
+    internal struct Goal
+    {
+        internal Goal(double from, double until, Vector2 spot, float reach = 0, bool must = false)
+        {
+            From = from;
+            Until = Math.Max(from, until);
+            Spot = spot;
+            Reach = reach;
+            Must = must;
+        }
+
+        internal double From { get; }
+        internal double Until { get; }
+        internal Vector2 Spot { get; }
+        /// <summary>離多遠以內算做到。</summary>
+        internal float Reach { get; }
+        /// <summary>寧可被打到也要做到（踩塔）。</summary>
+        internal bool Must { get; }
+    }
+
     /// <summary>
     /// 在一連串判定之間找一條走得到、每次判定都站得住的路線（逐次判定的動態規劃）。
     /// 判定前 <see cref="Settle"/> 秒就要到位：練習者的位子用過去的位置判定，差距最多 1 秒。
@@ -281,6 +302,123 @@ namespace Simulant.Content.ArkveldEx.Data
                     last.Anchors.Add(anchor);
             }
             return windows;
+        }
+
+        private const float HitCost = 100, MustCost = 500, KeepCost = 30, GoalCost = 0.3f;
+
+        private static readonly Lazy<int[][]> Near = new Lazy<int[][]>(() => Cells.Select(cell
+            => Enumerable.Range(0, Cells.Length).Where(i => Vector2.Distance(Cells[i], cell) <= (float)Tick * Speed + 0.01f).ToArray()).ToArray());
+
+        /// <summary>隊員接到指令後最多晚這麼久才走到算出來的位置〔離線實測：約 0.2 秒〕。</summary>
+        private const double Lag = 0.25;
+
+        /// <summary>照原定的步驟繼續走，會不會被這些範圍打到；趕路的速度快慢與起步的延遲都算。</summary>
+        internal static bool Clear(Vector2 from, double now, IReadOnlyList<Step> steps, IEnumerable<Strike> strikes, float margin = 0.1f)
+            => !strikes.Any(strike => strike.At > now && new[] { Speed, FastSpeed }.Any(pace
+                => new[] { -Lag, 0.05 }.Any(shift => strike.Hits(PositionAt(from, steps, Math.Max(now, strike.At + shift), pace), margin))));
+
+        /// <summary>
+        /// 有人把範圍放在別人的路上時，臨時重算一條路。和 <see cref="Plan"/> 不同，一定會有結果：
+        /// 躲不掉時選代價最小的，漏塔比被打到嚴重，被打到比站錯位置嚴重。
+        /// </summary>
+        /// <param name="keep">自己腳下會放範圍的時間與不要放到的地方。</param>
+        internal static Step[] Detour(Vector2 from, double now, IReadOnlyList<Goal> goals, IEnumerable<Strike> strikes, IEnumerable<(double At, Vector2 Spot, float Distance)> keep = null)
+        {
+            var samples = new List<(double At, Func<Vector2, float> Cost)>();
+            foreach (var strike in strikes.Where(strike => strike.At > now))
+                foreach (var shift in new[] { -Lag, 0.05 })
+                    samples.Add((Math.Max(now, strike.At + shift), spot => strike.Hits(spot, 0.3f) ? HitCost : strike.Hits(spot, 0.9f) ? 2 : 0));
+            foreach (var goal in goals.Where(goal => goal.Until > now))
+                for (var time = Math.Max(now, goal.From); time < goal.Until + 0.001; time += Tick)
+                    samples.Add((time, spot =>
+                    {
+                        var distance = Vector2.Distance(spot, goal.Spot);
+                        return distance * GoalCost + (goal.Must && distance > goal.Reach ? MustCost : 0);
+                    }));
+            foreach (var (at, avoid, distance) in (keep ?? Array.Empty<(double, Vector2, float)>()).Where(item => item.At > now))
+                samples.Add((at, spot => Vector2.Distance(spot, avoid) < distance ? KeepCost : 0));
+            if (samples.Count == 0)
+                return Array.Empty<Step>();
+
+            var ticks = (int)Math.Ceiling((samples.Max(sample => sample.At) - now) / Tick) + 1;
+            var groups = Enumerable.Range(0, ticks).Select(tick => samples.Where(sample => (int)Math.Ceiling((sample.At - now) / Tick - 0.0001) == tick)
+                .Select(sample => ((float)((sample.At - now) / Tick) - (tick - 1), sample.Cost)).ToArray()).ToArray();
+            var cost = Cells.Select(cell => Vector2.Distance(cell, from) <= (float)Tick * Speed ? Pay(1, from, cell) : float.PositiveInfinity).ToArray();
+            var parents = new List<int[]>();
+            for (var tick = 2; tick < ticks; tick++)
+            {
+                var next = new float[Cells.Length];
+                var parent = new int[Cells.Length];
+                for (var i = 0; i < Cells.Length; i++)
+                {
+                    next[i] = float.PositiveInfinity;
+                    foreach (var j in Near.Value[i])
+                    {
+                        if (cost[j] >= next[i])
+                            continue;
+                        var total = cost[j] + Pay(tick, Cells[j], Cells[i]);
+                        if (total >= next[i])
+                            continue;
+                        next[i] = total;
+                        parent[i] = j;
+                    }
+                }
+                parents.Add(parent);
+                cost = next;
+            }
+            var route = new Vector2[ticks];
+            route[0] = from;
+            var index = Enumerable.Range(0, Cells.Length).OrderBy(i => cost[i]).First();
+            for (var tick = ticks - 1; tick > 0; tick--)
+            {
+                route[tick] = Cells[index];
+                if (tick > 1)
+                    index = parents[tick - 2][index];
+            }
+
+            var steps = new List<Step>();
+            for (var tick = 0; tick < ticks - 1;)
+            {
+                if (tick > 0 && Vector2.Distance(route[tick], route[tick + 1]) < 0.05f)
+                {
+                    tick++;
+                    continue;
+                }
+                var last = tick + 1;
+                var paid = Pay(tick + 1, route[tick], route[tick + 1]);
+                for (var to = tick + 2; to < ticks; to++)
+                {
+                    paid += Pay(to, route[to - 1], route[to]);
+                    if (Straight(tick, to) <= paid + 0.5f)
+                        last = to;
+                }
+                while (last > tick + 1 && Vector2.Distance(route[last], route[last - 1]) < 0.05f)
+                    last--;
+                steps.Add(new Step(now + tick * Tick, now + last * Tick, route[last]));
+                tick = last;
+            }
+            return steps.ToArray();
+
+            // 這一小段時間裡從 begin 走到 end 的代價。
+            float Pay(int tick, Vector2 begin, Vector2 end)
+            {
+                var distance = Vector2.Distance(begin, end);
+                var total = distance * 0.1f + (distance > 0.05f ? 0.05f : 0);
+                if (tick < groups.Length)
+                    foreach (var (part, price) in groups[tick])
+                        total += price(begin + (end - begin) * Math.Max(0, part));
+                return total;
+            }
+
+            // 從第 a 刻直線走到第 b 刻的位置，快慢兩種速度中較差的代價；走不到就是無限大。
+            float Straight(int a, int b)
+            {
+                var length = Vector2.Distance(route[a], route[b]);
+                if (length > (b - a) * Tick * Speed + 0.01)
+                    return float.PositiveInfinity;
+                return new[] { Speed, FastSpeed }.Max(pace => length * 0.1f + 0.05f + samples.Where(sample => sample.At > now + a * Tick && sample.At <= now + b * Tick + 0.001)
+                    .Sum(sample => sample.Cost(length < 0.01f ? route[b] : route[a] + (route[b] - route[a]) * Math.Min(1, (float)(sample.At - now - a * Tick) * pace / length))));
+            }
         }
 
         /// <summary>照這些步驟走，time 時會在哪裡（以規劃速度直線移動）。</summary>

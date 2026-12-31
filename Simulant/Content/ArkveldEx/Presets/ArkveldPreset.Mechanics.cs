@@ -124,7 +124,8 @@ namespace Simulant.Content.ArkveldEx.Presets
                 if (Finished)
                     return;
                 // 3 個人分還活得下來（每人約 0.75），2 個人是 1.1～1.2，沒有減傷就會倒〔FF Logs〕。
-                Scene.Run(casters.Where(item => IsAlive(item.Target)).Select(item => Stack(name, definition, item.Target, 3, item.Caster, false)).ToArray());
+                Scene.Run(casters.Where(item => IsAlive(item.Target)).Select(item => Stack(name, definition, item.Target, 3, item.Caster, false,
+                    member: slot => SiegeData.NearGroup(slot) == SiegeData.NearGroup(item.Target))).ToArray());
                 var missed = AliveSlots.Where(slot => casters.All(item => Vector2.Distance(Scene.Party[slot].JudgementPosition, Scene.Party[item.Target].JudgementPosition) > SiegeData.StackRadius)).ToArray();
                 // 被點名的人讀條中倒下時，那一組已經沒有分攤可以進，不算失誤。
                 if (missed.Length > 0 && casters.All(item => IsAlive(item.Target)))
@@ -228,8 +229,8 @@ namespace Simulant.Content.ArkveldEx.Presets
             foreach (var puddle in SiegeData.PuddleCasts)
                 DropPuddles(timeline, 43942, rattle + puddle, SiegeData.PuddleSeconds, SiegeData.PuddleRadius);
             Dash(cast + time.Second, other, !redFirst);
-            AddRoute(timeline, cast, slot => SiegeData.Route(start, redFirst, late, SiegeData.NearGroup(slot)), time.Second + time.Judge + 0.2, "兩色突進",
-                SiegeData.Rattle(other, time.Rattle).Concat(SiegeData.Charge(start, redFirst, late)).Concat(SiegeData.Charge(other, !redFirst, late, time.Second)).ToArray());
+            var strikes = SiegeData.Rattle(other, time.Rattle).Concat(SiegeData.Charge(start, redFirst, late)).Concat(SiegeData.Charge(other, !redFirst, late, time.Second)).ToArray();
+            AddRoute(timeline, cast, slot => SiegeData.Route(start, redFirst, late, SiegeData.NearGroup(slot)), time.Second + time.Judge + 0.2, "兩色突進", _ => strikes);
 
             void Dash(double zero, int from, bool red)
             {
@@ -317,7 +318,8 @@ namespace Simulant.Content.ArkveldEx.Presets
             }, "護龍共振讀條");
             foreach (var puddle in TowerData.PuddleCasts)
                 DropPuddles(timeline, 43923, cast + puddle, TowerData.PuddleSeconds, TowerData.PuddleRadius);
-            AddRoute(timeline, cast, slot => TowerData.Route(pattern, slot), TowerData.Judge + 0.1, "護龍共振", keepLast: true);
+            AddRoute(timeline, cast, slot => TowerData.Route(pattern, slot), TowerData.Judge + 0.1, "護龍共振",
+                strikes: slot => TowerData.Avoid(pattern, slot), final: slot => TowerData.Soak(pattern, slot), keep: TowerData.Keep(pattern));
             // 踩小塔的人倒下時由補師補〔攻略：看到空的小塔才補〕。第二圈在第三圈放下後 0.5 秒才爆，所以之後還要再看幾次；最後一次還來得及走到。
             var covers = new Dictionary<int, int>();
             foreach (var look in new[] { 0.1, 0.6, 1.1, 1.6 })
@@ -333,7 +335,7 @@ namespace Simulant.Content.ArkveldEx.Presets
                         if (healer < 0)
                             continue;
                         covers[tower.Slot] = healer;
-                        Walk(healer, ++_walk[healer], tower.Position, Now, cast + TowerData.Judge - 0.3, cast + TowerData.Judge + 0.1, cast, null, true);
+                        Walk(healer, new[] { new Step(Now - cast, TowerData.Judge - 0.3, tower.Position) }, TowerData.Judge + 0.1, cast, final: TowerData.Soak(tower));
                     }
                 }, "補師補空的小塔");
             timeline.At(cast + TowerData.Judge, () =>

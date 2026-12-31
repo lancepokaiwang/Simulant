@@ -363,7 +363,7 @@ namespace Simulant.Offline
                     for (var after = 0; after < 50; after++)
                         scheduler.Schedule(killAt + after * 2, () => { lock (Gate) _log.WriteLine($"{Now(),8:F2} [位置] " + FakeGame.PartyPositions()); }, "離線檢查：記位置");
                 }
-                // NUDGE=秒數:槽位:靠近的槽位:x,y（可用 ; 分隔好幾個）：在那一刻把某位隊員搬到另一位旁邊，重現站錯位置的後果。
+                // NUDGE=秒數:槽位:靠近的槽位:x,y（可用 ; 分隔好幾個）：在那一刻把某位隊員搬到另一位旁邊，重現站錯位置的後果。靠近的槽位寫 -1 時，x,y 是場地座標。
                 foreach (var item in playback == null ? (Environment.GetEnvironmentVariable("NUDGE") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>())
                 {
                     var part = item.Split(':');
@@ -374,7 +374,7 @@ namespace Simulant.Offline
                         var party = ((SimScene)run.GetType().GetProperty("Scene", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run)).Party;
                         var actor = party[int.Parse(part[1])];
                         actor.StopMoving();
-                        actor.ActorSetPos(new System.Numerics.Vector3(party[int.Parse(part[2])].Pos + new System.Numerics.Vector2(offset[0], offset[1]), 0), actor.Heading);
+                        actor.ActorSetPos(new System.Numerics.Vector3((part[2] == "-1" ? default(System.Numerics.Vector2) : (System.Numerics.Vector2)party[int.Parse(part[2])].Pos) + new System.Numerics.Vector2(offset[0], offset[1]), 0), actor.Heading);
                     }, "離線檢查：搬動隊員");
                 }
                 // AFFLICT=秒數:槽位:狀態:持續秒數（可用 ; 分隔好幾個）：在那一刻給隊員一個減益，檢查之後被打到有沒有真的加重。

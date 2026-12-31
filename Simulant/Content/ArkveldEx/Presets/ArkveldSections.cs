@@ -299,7 +299,12 @@ namespace Simulant.Content.ArkveldEx.Presets
                     Boss.ExecuteAt(Silent(ChaseData.JumpAction(_clockwise)), new Vector3(landing, 0), (float)heading, hits: Actors(hit));
                     PunishStruck("鎖刃躍動", hit.Where(slot => slot != target), detail: "被別人的落點打到");
                     if (close)
-                        PunishStruck("鎖刃躍動", new[] { target }, HitPenalty.Death, "離首領起跳的地方太近");
+                    {
+                        // 自己站對、是前一位站錯讓首領從近處起跳時，失誤算在前一位。
+                        var led = index > 0 && Vector2.Distance(landing, ChaseData.Stand(index, _clockwise)) < 2 && Vector2.Distance(from, ChaseData.Stand(index - 1, _clockwise)) > 2;
+                        Punish(MechanicError.Rule("鎖刃躍動", new[] { target }, led ? "上一位站的位置不對，首領從太近的地方起跳" : "離首領起跳的地方太近")
+                            .WithAttribution(new[] { led ? _order[index - 1] : target }), new[] { target }, HitPenalty.Death);
+                    }
                     var cleave = ChaseData.CleaveHeading(from, landing, _clockwise);
                     Slide(Boss, landing, 0.4, cleave);
                     from = landing;

@@ -14,7 +14,7 @@ namespace Simulant.Tests
         private static readonly int[] Slots = Enumerable.Range(0, 8).ToArray();
 
         /// <summary>照路線走，每一次判定時都不能在範圍裡。</summary>
-        private static void AssertSafe(string label, Vector2 from, Step[] route, IEnumerable<Strike> strikes, float margin = 0.5f)
+        private static void AssertSafe(string label, Vector2 from, Step[] route, IEnumerable<Strike> strikes, float margin = 0.5f, float speed = RoutePlanner.Speed)
         {
             Assert.True(route != null, label + "：找不到路線");
             foreach (var strike in strikes)
@@ -33,7 +33,7 @@ namespace Simulant.Tests
                 var before = i == 0 ? from : route[i - 1].Spot;
                 var seconds = route[i].Arrive - route[i].Leave;
                 var distance = Vector2.Distance(before, route[i].Spot);
-                Assert.True(distance <= seconds * RoutePlanner.Speed + 0.3f, $"{label}：第 {i} 步 {seconds:0.00} 秒走不完 {distance:0.0} 公尺（{before} → {route[i].Spot}）");
+                Assert.True(distance <= seconds * speed + 0.3f, $"{label}：第 {i} 步 {seconds:0.00} 秒走不完 {distance:0.0} 公尺（{before} → {route[i].Spot}）");
                 if (i > 0)
                     Assert.True(route[i].Leave >= route[i - 1].Arrive - 0.01, $"{label}：第 {i} 步還沒到就出發");
             }
@@ -172,7 +172,7 @@ namespace Simulant.Tests
                                let cast = TowerData.PuddleCasts[round]
                                select Strike.Circle("黃圈", 43923, cast, cast + TowerData.PuddleSeconds, RoutePlanner.PositionAt(origins[slot], routes[slot], cast), TowerData.PuddleRadius)).ToArray();
                 foreach (var slot in Slots)
-                    AssertSafe($"塔 {pattern} 第 {slot} 位", origins[slot], routes[slot], puddles, 0.4f);
+                    AssertSafe($"塔 {pattern} 第 {slot} 位", origins[slot], routes[slot], puddles, 0.4f, slot == 2 || slot == 3 ? RoutePlanner.FastSpeed : RoutePlanner.Speed);
                 foreach (var slot in Slots)
                 {
                     var at = RoutePlanner.PositionAt(origins[slot], routes[slot], TowerData.Judge);
@@ -184,6 +184,83 @@ namespace Simulant.Tests
                         Assert.True(towers.All(tower => Vector2.Distance(tower.Position, at) > TowerData.Radius(tower.Big) + 0.8f), $"補師離塔太近 {at}");
                 }
             }
+        }
+
+        /// <summary>補師待命的路會穿過大塔：期限要在判定前（隊員才會衝刺），晚 0.25 秒起步也要已經離開塔。</summary>
+        [Fact]
+        public void HealersLeaveTheBigTowersBeforeTheyResolve()
+        {
+            for (var pattern = 0; pattern < 2; pattern++)
+                foreach (var slot in new[] { 2, 3 })
+                {
+                    var route = TowerData.Route(pattern, slot);
+                    Assert.True(route.Last().Arrive < TowerData.Judge, "期限在判定之後，隊員不會趕路");
+                    var at = RoutePlanner.PositionAt(ArkveldArena.Center, route, TowerData.Judge - 0.25, RoutePlanner.FastSpeed);
+                    Assert.DoesNotContain(TowerData.Avoid(pattern, slot), tower => tower.Hits(at, 0.4f));
+                }
+        }
+
+        /// <summary>
+        /// 有人把黃圈放錯地方時，其他人依地上的圈改道：不被炸到、照樣踩到塔。圈壓在塔上、塔裡沒有地方可站時除外。
+        /// 照預設的走法，每一步出發時依當時地上的圈重算，和 ArkveldPreset.Walk 相同。
+        /// </summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void MisplacedPuddlesDoNotCatchTheOthers(int pattern)
+        {
+            var random = new Random(20261231 + pattern);
+            for (var run = 0; run < 40; run++)
+            {
+                var (culprit, round) = (run % 8, 1 + run / 8 % 2);
+                var wrong = run < 16 ? ArkveldArena.Center : ArkveldArena.Center + ArkveldArena.Toward(random.NextDouble() * Math.PI * 2, 17 * (float)Math.Sqrt(random.NextDouble()));
+                var others = Slots.Where(slot => slot != culprit).ToArray();
+                var at = Slots.Select(slot => ArkveldArena.Center).ToArray();
+                var puddles = Slots.Select(slot => Puddle(0, ArkveldArena.Center)).ToList();
+                for (var step = 1; step < 4; step++)
+                {
+                    // 遠程最後一步比別人晚出發；這裡每個人走到自己的下一步為止。
+                    var final = step == 3;
+                    foreach (var slot in others)
+                    {
+                        var route = TowerData.Route(pattern, slot);
+                        var start = route[step].Leave;
+                        var end = final ? TowerData.Judge + 0.1 : route[step + 1].Leave;
+                        var known = puddles.Where(puddle => puddle.At > start && puddle.Cast <= start).ToArray();
+                        var rest = route.Skip(step).ToArray();
+                        var goals = rest.Select((item, i) => new Goal(item.Arrive, i + 1 < rest.Length ? rest[i + 1].Leave : TowerData.Judge + 0.1, item.Spot)).ToList();
+                        if (TowerData.Soak(pattern, slot) is Goal soak)
+                            goals[goals.Count - 1] = soak;
+                        var path = RoutePlanner.Clear(at[slot], start, rest, known) ? new[] { rest[0] }
+                            : RoutePlanner.Detour(at[slot], start, goals, known.Concat(TowerData.Avoid(pattern, slot)), TowerData.Keep(pattern));
+                        var label = $"型 {pattern} 第 {culprit} 位把第 {round + 1} 圈放在 {wrong}：第 {slot} 位第 {step} 步";
+                        var mine = TowerData.Towers(pattern).Where(tower => tower.Slot == slot).ToArray();
+                        foreach (var puddle in known.Where(puddle => puddle.At < end))
+                        {
+                            // 圈蓋住整座塔的可站範圍時躲不掉。
+                            if (final && mine.Any(tower => Vector2.Distance(tower.Position, puddle.Origin) < TowerData.PuddleRadius + TowerData.Radius(tower.Big)) && puddle.At > TowerData.Judge)
+                                continue;
+                            Assert.False(puddle.Hits(RoutePlanner.PositionAt(at[slot], path, puddle.At)), label + $" 被 {puddle.Origin} 的圈炸到");
+                        }
+                        if (final)
+                        {
+                            var spot = RoutePlanner.PositionAt(at[slot], path, TowerData.Judge);
+                            Assert.All(mine, tower => Assert.True(Vector2.Distance(tower.Position, spot) <= TowerData.Radius(tower.Big), label + $" 沒踩到塔，在 {spot}"));
+                            Assert.DoesNotContain(TowerData.Avoid(pattern, slot), tower => tower.Hits(spot));
+                        }
+                        at[slot] = RoutePlanner.PositionAt(at[slot], path, end);
+                    }
+                    if (!final)
+                    {
+                        // 放下一圈的位置：出發前 0.08 秒，人已經停在那裡。
+                        puddles.AddRange(others.Select(slot => Puddle(step, at[slot])));
+                        puddles.Add(Puddle(step, step == round ? wrong : TowerData.Bait(pattern, culprit, step)));
+                    }
+                }
+            }
+
+            Strike Puddle(int round, Vector2 spot)
+                => Strike.Circle("黃圈", 43923, TowerData.PuddleCasts[round], TowerData.PuddleCasts[round] + TowerData.PuddleSeconds, spot, TowerData.PuddleRadius);
         }
 
         [Fact]
