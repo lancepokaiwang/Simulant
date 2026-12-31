@@ -97,7 +97,7 @@ namespace Simulant.Content.U5a.Presets
             {
                 var prime = Actor(ScenePrimeKey);
                 InOneFrame(() => Play(prime, TeaTransitionData.PrimeAppearTimeline));
-                Scheduler.ScheduleAfter(TeaTransitionData.PrimeRaiseDelay, () => TryScene("至尊亞歷山大出現", () =>
+                Scheduler.ScheduleAfter(RealSeconds(TeaTransitionData.PrimeRaiseDelay), () => TryScene("至尊亞歷山大出現", () =>
                 {
                     lock (_sceneGate)
                         if (prime != null && prime.IsActive && !_sceneClock.IsRunning)
@@ -237,7 +237,7 @@ namespace Simulant.Content.U5a.Presets
                         actor?.StopMoving();
                     // 完美亞歷山大帶著鏡頭，其他四人晚一點、在鏡頭切走時同一個影格開始（見 CameraLag）。
                     InOneFrame(() => StartSceneActions(cast.Take(1)));
-                    Scheduler.ScheduleAfter(TeaTransitionData.CameraLag, () => TryScene("播放合體演出", () =>
+                    Scheduler.ScheduleAfter(RealSeconds(TeaTransitionData.CameraLag), () => TryScene("播放合體演出", () =>
                     {
                         lock (_sceneGate)
                             if (!_sceneInterrupted)
@@ -246,7 +246,7 @@ namespace Simulant.Content.U5a.Presets
                     // 動作一開始是透明的（C094），但要隔一個影格才生效；同一個影格就解除的話，切鏡頭前會閃過疊在一起的模型。
                     // 完美亞歷山大藏著的時候鏡頭不會播，下一個影格就解除；其他人等透明生效之後，早在現身的格數（125、685、896）之前。
                     InOneFrame(() => Unveil(Boss()));
-                    Scheduler.ScheduleAfter(UnveilDelay, UnveilSceneActors, "轉場：解除演出角色的隱藏");
+                    Scheduler.ScheduleAfter(RealSeconds(UnveilDelay), UnveilSceneActors, "轉場：解除演出角色的隱藏");
                     _bossRevealedByScene = true;
                 });
                 if (!_bossRevealedByScene)
@@ -270,6 +270,12 @@ namespace Simulant.Content.U5a.Presets
                 Play(actor, action);
             }
         }
+
+        /// <summary>
+        /// 把真實秒數換成排程秒數：重播變速時排程跟著快慢，遊戲播動作與切鏡頭卻一律照真實時間。
+        /// 不換算的話，0.25× 進入演出時，白色閃光的開頭會漏掉，其他四人也會比鏡頭晚 0.5 秒。
+        /// </summary>
+        private double RealSeconds(double seconds) => seconds * Scheduler.ReplayRate;
 
         // 從送出首領的動作算起，要比 CameraLag 晚。
         private const double UnveilDelay = 0.4;
