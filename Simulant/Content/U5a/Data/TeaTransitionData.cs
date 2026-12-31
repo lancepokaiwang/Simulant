@@ -53,8 +53,9 @@ namespace Simulant.Content.U5a.Data
         internal const double SceneSendLead = 0.04;
 
         /// <summary>
-        /// 完美亞歷山大在場地下方開始動作後，晚這麼多真實秒數才放到場中，其他四人也在這時開始〔自訂〕。
+        /// 完美亞歷山大在場地下方開始動作後，晚這麼多真實秒數才放到場中〔自訂〕。
         /// 動作開頭的透明要幾個影格才生效，太早放上來會看到她的羽翼；又要比切鏡頭（送出後約 0.2 秒）早，鏡頭是跟著她的位置。
+        /// 其他四人不能跟著延後：晚 0.1 秒的話，角色的動作會比鏡頭慢，和實戰影片逐段比對就對不齊〔遊戲內實測〕。
         /// </summary>
         internal const double BossRaiseDelay = 0.08;
 

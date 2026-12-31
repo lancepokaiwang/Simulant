@@ -253,9 +253,13 @@ namespace Simulant.Content.U5a.Presets
                 {
                     foreach (var (actor, _) in cast)
                         actor?.StopMoving();
-                    // 完美亞歷山大帶著鏡頭：先在場地下方開始動作，等開頭的透明（C094）生效才放到場中，
-                    // 其他四人在同一個影格開始（見 BossRaiseDelay）。
-                    InOneFrame(() => StartSceneActions(cast.Take(1), TeaTransitionData.BelowArena));
+                    // 五人在同一個影格開始，動作才會和鏡頭對齊。完美亞歷山大帶著鏡頭：先在場地下方開始，
+                    // 等開頭的透明（C094）生效才放到場中（見 BossRaiseDelay）。
+                    InOneFrame(() =>
+                    {
+                        StartSceneActions(cast.Take(1), TeaTransitionData.BelowArena);
+                        StartSceneActions(cast.Skip(1));
+                    });
                     Scheduler.ScheduleAfter(RealSeconds(TeaTransitionData.BossRaiseDelay), () => TryScene("播放合體演出", () =>
                     {
                         lock (_sceneGate)
@@ -265,9 +269,8 @@ namespace Simulant.Content.U5a.Presets
                                     var (boss, _) = cast[0];
                                     if (boss != null && boss.IsActive)
                                         PlaceForScene(boss);
-                                    StartSceneActions(cast.Skip(1));
                                 });
-                    }), "轉場：完美亞歷山大放到場中，其他演出角色開始動作");
+                    }), "轉場：完美亞歷山大放到場中");
                     // 動作一開始是透明的（C094），但要隔幾個影格才生效；太早解除的話，切鏡頭前會閃過疊在一起的模型。
                     // 其他三人等透明生效之後才解除，早在現身的格數（125、685、896）之前。
                     // 完美亞歷山大平常已經在場地下方解除；沒有解除成功的話這裡補做，藏著的時候鏡頭不會播。
