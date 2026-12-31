@@ -696,46 +696,49 @@ namespace Simulant.Content.U7a.Presets
             }, "P4→P5：核對潘多拉的顯示");
         }
 
-        /// <summary>白光那一刻起，實戰場上只剩潘多拉。演出被中斷過的話，這時收起兩位舊首領、讓她出現。</summary>
+        /// <summary>白光那一刻起，實戰場上只剩潘多拉。演出被中斷過的話，這時讓她出現。</summary>
         private void MergeScene()
         {
             lock (_sceneGate)
             {
                 _sceneMerged = true;
                 if (_sceneInterrupted)
-                    ShowSceneActors();
+                    ShowPandoraAfterInterrupt();
             }
         }
 
         /// <summary>
-        /// 演出被暫停或出錯中斷（呼叫前先拿 _sceneGate）：三個動作都停下，之後不再接著演，場上只留這個時間該看到的角色〔自訂〕。
-        /// 演出由遊戲播放，沒有辦法停在一半再接著播。
+        /// 演出被暫停或出錯中斷（呼叫前先拿 _sceneGate）：三個動作都停下，之後不再接著演；演出由遊戲播放，沒有辦法停在一半再接著播。
+        /// 〔遊戲內實測 2026-12-31〕只送 StopActorTimeline 時鏡頭會停，但動作帶的特效（包括全白的閃光）與字幕會繼續播，
+        /// 所以兩位舊首領直接離場，潘多拉收掉模型，白光之後才重新出現〔自訂〕。
         /// </summary>
         private void InterruptScene()
         {
             _sceneInterrupted = true;
-            foreach (var actor in _sceneBosses.Concat(new[] { Scene.Pandora }))
+            var pandora = Scene.Pandora;
+            foreach (var actor in _sceneBosses.Concat(new[] { pandora }))
                 TryScene("停下演出動作", () =>
                 {
-                    if (actor != null && actor.IsActive)
-                        actor.ActorControl(ActorControlCategory.StopActorTimeline);
+                    if (actor == null || !actor.IsActive)
+                        return;
+                    actor.ActorControl(ActorControlCategory.StopActorTimeline);
+                    if (actor == pandora)
+                        actor.Entity.DisableDraw();
+                    else
+                        actor.Despawn();
                 });
-            ShowSceneActors();
+            if (_sceneMerged)
+                ShowPandoraAfterInterrupt();
         }
 
-        /// <summary>白光前顯示兩位舊首領、藏起潘多拉；白光後相反。</summary>
-        private void ShowSceneActors()
+        private void ShowPandoraAfterInterrupt() => TryScene("顯示潘多拉", () =>
         {
-            void Show(SimActor actor, bool visible) => TryScene("切換首領的顯示", () =>
-            {
-                if (actor != null && actor.IsActive)
-                    actor.ActorControl(ActorControlCategory.SetRenderVisibility, visible ? 1u : 0u);
-            });
-            foreach (var actor in _sceneBosses)
-                Show(actor, !_sceneMerged);
-            Show(Scene.Pandora, _sceneMerged);
-            _pandoraConcealed = !_sceneMerged;
-        }
+            var pandora = Scene.Pandora;
+            if (pandora == null || !pandora.IsActive)
+                return;
+            RevealPandora();
+            pandora.EnableDraw();
+        });
 
         /// <summary>演出用的場地、天氣、音樂與角色顯示失敗時只記警告，機制仍會繼續（和 SwitchEnvironment 相同）。</summary>
         private void TryScene(string what, Action action)
