@@ -316,12 +316,12 @@ namespace Simulant.Content.M11S.Presets
                 var inner = InnerOrder(AliveSlots.Except(_stretched).ToArray());
                 for (var i = 0; i < 4; i++)
                     if (inner[i] >= 0)
-                        Move(inner[i], Spot(four ? MeteorData.FourWayInner[i] : MeteorData.TwoWayInner[i], 0.1f), (wrath + 0.8, wrath + 1.8), hit + 0.1, urgent: true);
+                        Move(inner[i], Spot(four ? MeteorData.Inner[i] : MeteorData.TwoWayInner[i], 0.1f), (wrath + 0.8, wrath + 1.8), hit + 0.1, urgent: true);
                 for (var tower = 0; tower < _stretched.Length; tower++)
                 {
                     // 每個角落各有一人，回到自己那個方向，站在內圈的人後面。
                     var corner = MeteorData.StretchCorners[Rolled.StretchMagnet[tower]];
-                    MoveAround(_stretched[tower], four ? MeteorData.FourWayOuter(corner) : MeteorData.TwoWayOuter(corner), 0.15f, (hit - 2, hit - 1), hit + 0.1, FireCircles());
+                    MoveAround(_stretched[tower], four ? MeteorData.FourWayOuter(corner) : MeteorData.TwoWayOuter(corner), 0.15f, (hit - 1.5, hit - 0.6), hit + 0.1, FireCircles());
                 }
             }, "回旋火站位");
             timeline.At(hit, () =>

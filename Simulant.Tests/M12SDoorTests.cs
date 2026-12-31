@@ -37,11 +37,44 @@ namespace Simulant.Tests
                 Assert.Equal(4, orbs.Count(orb => orb.West));
                 Assert.Equal(2, orbs.Count(orb => orb.Purple));
                 Assert.Single(orbs.Where(orb => orb.Purple).Select(orb => orb.West).Distinct());
-                var slots = DoorData.OrbSlots(orbs);
-                Assert.Equal(Slots, slots.OrderBy(slot => slot));
-                for (var i = 0; i < 8; i++)
-                    Assert.True(!orbs[i].Purple || slots[i] < 2);
+                foreach (var swapped in new[] { true, false })
+                {
+                    var slots = DoorData.OrbSlots(orbs, swapped);
+                    Assert.Equal(Slots, slots.OrderBy(slot => slot));
+                    var purpleWest = orbs.First(orb => orb.Purple).West;
+                    for (var i = 0; i < 8; i++)
+                    {
+                        Assert.True(!orbs[i].Purple || slots[i] < 2);
+                        Assert.Equal(orbs[i].West == purpleWest, swapped ? new[] { 0, 1, 4, 5 }.Contains(slots[i]) : slots[i] < 4);
+                    }
+                }
             }
+        }
+
+        [Fact]
+        public void Fixed_orb_spots_always_make_the_right_player_the_nearest()
+        {
+            for (var seed = 0; seed < 300; seed++)
+            {
+                var orbs = DoorBranches.RollOrbs(new Random(seed));
+                foreach (var west in new[] { true, false })
+                {
+                    var side = orbs.Where(orb => orb.West == west).ToArray();
+                    for (var round = 0; round < 4; round++)
+                    {
+                        var spots = Enumerable.Range(0, 4).Select(order => side[order].Round < round
+                            ? DoorData.FixedOrbExit(west, order) : DoorData.FixedOrbSpot(west, order, side[0].Round < round)).ToArray();
+                        var due = Enumerable.Range(0, 4).Where(order => side[order].Round == round).ToArray();
+                        Assert.Equal(due, Enumerable.Range(0, 4).OrderBy(order => Gap(spots[order], DoorData.BossSpot)).Take(due.Length));
+                        foreach (var order in due)
+                            for (var other = 0; other < 4; other++)
+                                Assert.True(other == order || Gap(spots[order], spots[other]) > DoorData.OrbRadius + 0.6f, $"{seed} 第 {round} 輪 {order} 打到 {other}：{Gap(spots[order], spots[other])}");
+                        Assert.All(spots, spot => Assert.True(Inside(spot) && spot.X < 100 == west));
+                    }
+                }
+            }
+            foreach (var west in new[] { true, false })
+                Assert.True((Gap(DoorData.FixedOrbSpot(west, 0), DoorData.FixedOrbVia(west)) + Gap(DoorData.FixedOrbVia(west), DoorData.FixedOrbExit(west, 0))) / 7.8 < 2.4);
         }
 
         [Fact]
@@ -178,8 +211,16 @@ namespace Simulant.Tests
                                 Assert.True(Gap(Vector2.Lerp(previous, spot, step / 20f), DoorData.Center) > DoorData.CoilOuter + 0.3f);
                             previous = spot;
                         }
-                        var available = DoorSchedule.FieldTower[pair + 2] - DoorSchedule.MiddleTether[pair] - 3.5 - 1;
-                        Assert.True(DoorData.Length(from, path, to) / Speed < available, $"{type} {start} {pair} {DoorData.Length(from, path, to)}");
+                        // 一律順時針。最遠要繞 300 度以上，要開衝刺（每秒 7.8 公尺）才到得了。
+                        double Clockwise(Vector2 spot) => Math.Atan2(spot.X - 100, 100 - spot.Y);
+                        previous = from;
+                        foreach (var spot in path.Concat(new[] { to }))
+                        {
+                            Assert.InRange(Math.IEEERemainder(Clockwise(spot) - Clockwise(previous), Math.PI * 2), 0, Math.PI / 4);
+                            previous = spot;
+                        }
+                        var available = DoorSchedule.FieldTower[pair + 2] - DoorSchedule.MiddleTether[pair] - 3.4 - 0.5;
+                        Assert.True(DoorData.Length(from, path, to) / 7.8 < available, $"{type} {start} {pair} {DoorData.Length(from, path, to)}");
                     }
         }
 

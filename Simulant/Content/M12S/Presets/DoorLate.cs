@@ -25,7 +25,7 @@ namespace Simulant.Content.M12S.Presets
             "・地上出現五對蛇的黃圈。左上角有黃圈＝正點安全，留在原地；沒有＝斜點安全，順時針移到下一塊。\n" +
             "・地板碎掉後只剩四塊平台，每塊一位坦補、一位輸出站對角，錯開分散；對面飛來的塔剛好落在腳下，每人踩一座。\n" +
             "・地板恢復一部分，正點安全時變成十字、斜點安全時變成 X。兩個蛇頭各朝最近的人噴死刑：MT 引西邊、ST 引東邊。\n" +
-            "・死刑之後，每個蛇頭再打最遠的三人；坦克進場中，其他人往外散開。\n\n" + SourceNote;
+            "・死刑之後，每個蛇頭再打最遠的三人；坦克回場中。十字場地 D1、D2 往左右、D3、D4 往北分開，補師不動；X 場地其他六人都不動。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),

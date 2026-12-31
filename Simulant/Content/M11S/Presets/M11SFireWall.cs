@@ -19,9 +19,9 @@ namespace Simulant.Content.M11S.Presets
     {
         protected const string Explanation =
             "火焰流：首領朝第一仇恨打兩次直線，兩位坦克都要站在線上，最前面的人會吃火抗性降低，第二次要換人站最前面。每次打完原地會再爆一次。\n" +
-            "其他人不要站在首領與坦克的線上。第一次的線朝北偏西，第二次朝北偏東。\n" +
+            "其他人不要站在首領與坦克的線上。第一次兩位坦克站正北，MT 在前；打完一起往面向首領的右手邊（西北）移，換 ST 在前，第二次打完回正北。\n" +
             "星軌鏈：四輪橫線加豎線，順序看魔法陣出現的先後。中途首領前後各一道 90 度扇形，MT 讓首領固定朝北，所以站東西兩側。\n" +
-            "先站在第一輪沒有線、又在首領側面的位置，第一輪與扇形打完移到第二輪安全的地方，第二輪打完鑽進第一輪的交點，留到結束。\n\n";
+            "先站在第一輪沒有線、又在首領側面的位置，扇形一打完就鑽進第一輪的交點，留到結束。\n\n";
         /// <summary>這一段比第一次晚幾秒。</summary>
         protected abstract double Shift { get; }
         protected abstract int Round { get; }
@@ -43,7 +43,8 @@ namespace Simulant.Content.M11S.Presets
                 M11SBranches.StartWith(Rolled.Columns[Round], FirstColumn - 1);
         }
 
-        private const float FirstHeading = -33, SecondHeading = 25;
+        // 第一次正北，第二次往西北〔攻略〕MMW，角度與距離由影片 647～652 秒量出。
+        private const float FirstHeading = 0, SecondHeading = -42;
         private static Vector2 OnLine(float degreesEastOfNorth, float distance)
             => Scene.Center + new Vector2((float)Math.Sin(degreesEastOfNorth * Math.PI / 180), -(float)Math.Cos(degreesEastOfNorth * Math.PI / 180)) * distance;
 
@@ -57,7 +58,7 @@ namespace Simulant.Content.M11S.Presets
             {
                 BossCast(46123);
                 for (var slot = 0; slot < 8; slot++)
-                    Move(slot, slot == 0 ? Spot(OnLine(FirstHeading, 6.8f), 0.15f) : slot == 1 ? Spot(OnLine(FirstHeading, 9.4f), 0.15f)
+                    Move(slot, slot == 0 ? Spot(OnLine(FirstHeading, 6), 0.15f) : slot == 1 ? Spot(OnLine(FirstHeading, 8.5f), 0.15f)
                         : Spot(new Vector2(100 + (slot % 2 == 0 ? -3 : 3), 107 + slot / 2), 0.6f), (cast + 2, hits[0] - 1), hits[0] + 0.05);
             }, "火焰流讀條");
             Brace(timeline, hits[0]);
@@ -87,12 +88,20 @@ namespace Simulant.Content.M11S.Presets
             }
             timeline.At(hits[0] + 0.1, () =>
             {
-                Move(1, Spot(OnLine(SecondHeading, 6.8f), 0.15f), (hits[0] + 1.6, hits[1] - 1), hits[1] + 0.05, urgent: true);
-                Move(0, Spot(OnLine(SecondHeading, 9.8f), 0.15f), (hits[0] + 1.6, hits[1] - 1), hits[1] + 0.05, urgent: true);
+                Move(1, Spot(OnLine(SecondHeading, 6.5f), 0.15f), (hits[0] + 1.6, hits[1] - 1), hits[1] + 0.05, urgent: true);
+                Move(0, Spot(OnLine(SecondHeading, 8.9f), 0.15f), (hits[0] + 1.6, hits[1] - 1), hits[1] + 0.05, urgent: true);
             }, "坦克換到另一條線");
-            // 正北離第二條殘線的中心只有 2.96 公尺，所以稍微偏西。
-            timeline.At(hits[1] + 0.1, () => MoveAll(slot => slot == 0 ? Spot(new Vector2(98, 93), 0.1f) : Spot(new Vector2(slot % 2 == 0 ? 95 : 105, 103), 1),
-                (hits[1] + 1.8, blasts[1] - 0.9), At(M11SSchedule.FireAndFuryCast), urgent: true), "MT 把首領拉朝北");
+            timeline.At(hits[1] + 0.1, () =>
+            {
+                for (var slot = 2; slot < 8; slot++)
+                    Move(slot, Spot(new Vector2(slot % 2 == 0 ? 95 : 105, 103), 1), (hits[1] + 1.8, blasts[1] - 0.9), At(M11SSchedule.FireAndFuryCast), urgent: true);
+            }, "其他人回到首領背後");
+            // 正北那條殘線在第二下之後 0.6 秒才爆，兩位坦克等它爆完再回來。
+            timeline.At(blasts[0] + 0.05, () =>
+            {
+                Move(0, Spot(new Vector2(100, 93), 0.15f), (blasts[0] + 1, blasts[1] - 0.9), At(M11SSchedule.FireAndFuryCast), urgent: true);
+                Move(1, Spot(new Vector2(105, 103), 1), (blasts[0] + 1, blasts[1] - 0.9), At(M11SSchedule.FireAndFuryCast), urgent: true);
+            }, "MT 把首領拉朝北");
             AddOrbital(timeline, At);
         }
 
@@ -125,7 +134,7 @@ namespace Simulant.Content.M11S.Presets
                     Effect(0x06 + rows[index], 0x8, 0x4);
                 }, $"星軌鏈第 {i + 1} 組消失");
             }
-            var path = new Vector2[3];
+            var path = new Vector2[2];
             var facing = Math.PI;
             timeline.At(fury, () =>
             {
@@ -142,8 +151,7 @@ namespace Simulant.Content.M11S.Presets
             foreach (var (tail, turn) in new[] { (46129u, 0d), (46128u, Math.PI) })
                 AddAreas(timeline, turn == 0 ? "獸焰連尾擊" : "獸焰連尾擊（後）", furyHit, 4.85, Define(tail, ActionArea.Cone(60, 90)), () => new[] { (Boss.Pos, facing + turn) },
                     (spot, origin, heading) => InFan(spot, origin, heading, 60, 90));
-            timeline.At(furyHit + 0.05, () => MoveAll(_ => Spot(path[1], 0.2f), (furyHit + 0.4, furyHit + 0.85), hits[1] + 0.03, urgent: true), "躲第二輪");
-            timeline.At(hits[1] + 0.05, () => MoveAll(_ => Spot(path[2], 0.2f), (hits[1] + 0.8, hits[1] + 1.2), hits[3] + 0.1, urgent: true), "鑽進第一輪的交點");
+            timeline.At(furyHit + 0.05, () => MoveAll(_ => Spot(path[1], 0.2f), (furyHit + 0.3, furyHit + 0.7), hits[3] + 0.1, urgent: true), "鑽進第一輪的交點");
             timeline.At(furyHit + 0.6, () => FaceTank(), "首領恢復轉向");
         }
     }

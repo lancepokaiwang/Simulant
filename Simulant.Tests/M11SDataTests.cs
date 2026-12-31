@@ -45,8 +45,9 @@ namespace Simulant.Tests
                             Assert.False(WeaponData.Hits(kind, weapon, heading, stands[slot]), $"{kind} 打到 {slot}");
                             for (var vortex = 2; set == 2 && vortex < i; vortex++)
                                 Assert.True(Gap(stands[slot], rolled.Positions[2][vortex]) > 4.8, $"{i} {kind} 踩到第 {vortex} 個漩渦");
+                            // 上一把的範圍打完到下一把的隊伍機制有 4.93 秒，留 0.5 秒。
                             if (before != null)
-                                Assert.True(Gap(before[slot], stands[slot]) / Speed < 4.35, $"{set} {i} {kind} {rolled.Weapons[set][i - 1]} {slot} 來不及 {Gap(before[slot], stands[slot]) / Speed}");
+                                Assert.True(Gap(before[slot], stands[slot]) / Speed < 4.45, $"{set} {i} {kind} {rolled.Weapons[set][i - 1]} {slot} 來不及 {Gap(before[slot], stands[slot]) / Speed}");
                         }
                         if (kind == WeaponKind.Scythe)
                             for (var slot = 0; slot < 8; slot++)
@@ -92,27 +93,47 @@ namespace Simulant.Tests
                 foreach (var last in new[] { WeaponData.CometStack, WeaponData.CometSpread[slot] })
                 {
                     Assert.True(Gap(spots[2], last) / Speed < 3.2 && Inside(last), $"{slot} {last} 太遠");
-                    for (var other = 0; other < 8; other++)
-                        Assert.True(Gap(last, WeaponData.Cometite(other, 2)) > 6.5, $"{slot} {last} 踩到 {other}");
+                    WaitsOutside(spots[2], last, Enumerable.Range(0, 8).Select(other => WeaponData.Cometite(other, 2)).ToArray(), $"第一次 {slot}");
                 }
             }
-            foreach (var layout in new[] { WeaponData.CometSpread, WeaponData.RingSpread })
-                for (var a = 0; a < 8; a++)
-                    for (var b = 0; b < a; b++)
-                        Assert.True(Gap(layout[a], layout[b]) > 6.7, $"{a} {b}");
+            Apart(WeaponData.CometSpread);
             foreach (var turned in new[] { true, false })
                 foreach (var weapon in WeaponData.Triangle(0, turned))
                 {
-                    var ring = Enumerable.Range(0, 3).Select(round => WeaponData.Ring(weapon, round)).ToArray();
-                    Assert.True(Gap(ring[0], ring[1]) > 7.5 && Gap(ring[1], ring[2]) > 7.5, "三圈太近");
-                    Assert.True(Gap(weapon, ring[0]) + 2.6 < 12.6, $"離武器 {Gap(weapon, ring[0])}");
-                    Assert.True(Gap(ring[2], WeaponData.RingStack(weapon)) > 7.5, "集合點太近");
+                    Apart(Enumerable.Range(0, 8).Select(slot => WeaponData.RingSpread(weapon, slot)).ToArray());
+                    var third = Enumerable.Range(0, 8).Select(slot => WeaponData.Ring(weapon, slot, 2)).ToArray();
                     for (var slot = 0; slot < 8; slot++)
                     {
-                        Assert.True(Gap(ring[2], WeaponData.RingSpread[slot]) > 6.6, $"{ring[2]} {slot} 太近");
-                        Assert.True(Gap(ring[2], WeaponData.RingSpread[slot]) / Speed < 4.3);
+                        for (var round = 0; round < 3; round++)
+                        {
+                            var spot = WeaponData.Ring(weapon, slot, round);
+                            Assert.True(Inside(spot, 0.5f));
+                            for (var other = 0; round > 0 && other < 8; other++)
+                                for (var before = 0; before < round; before++)
+                                    Assert.True(Gap(spot, WeaponData.Ring(weapon, other, before)) > 6.6, $"{slot} 第 {round} 圈踩到 {other} 第 {before} 圈");
+                        }
+                        foreach (var goal in new[] { WeaponData.RingStack(weapon), WeaponData.RingSpread(weapon, slot) })
+                        {
+                            Assert.True(Inside(goal, 0.5f), $"{slot} {goal} 出界");
+                            WaitsOutside(third[slot], goal, third, $"第二次 {slot}");
+                        }
                     }
                 }
+
+            void Apart(Vector2[] layout)
+            {
+                for (var a = 0; a < 8; a++)
+                    for (var b = 0; b < a; b++)
+                        Assert.True(Gap(layout[a], layout[b]) > 6.7, $"{a} {b} 只有 {Gap(layout[a], layout[b])}");
+            }
+            // 第三圈還沒爆時先停在圈外，兩秒內到得了，爆炸後再走到目標。
+            void WaitsOutside(Vector2 from, Vector2 goal, Vector2[] third, string who)
+            {
+                var wait = WeaponData.Outside(goal, third, 6.7f);
+                Assert.True(Inside(wait, 0.5f) && third.All(center => Gap(center, wait) > 6.65), $"{who}：{goal} 沒有地方等");
+                if (wait != goal)
+                    Assert.True(Gap(from, wait) / 7.8 < 1.75 && Gap(wait, goal) / Speed < 1.5, $"{who}：{from} → {wait} → {goal}");
+            }
         }
 
         [Fact]
@@ -141,11 +162,9 @@ namespace Simulant.Tests
                 int[] rows = rolled.Rows[0], columns = rolled.Columns[0];
                 var spots = WeaponData.Orbital(rows, columns, Math.PI);
                 Assert.True(!WeaponData.InLines(spots[0], rows[0], columns[0], 0.6f) && !WeaponData.InFrontOrBack(spots[0], Math.PI, 0.6f));
-                Assert.False(WeaponData.InLines(spots[1], rows[1], columns[1], 0.6f));
-                Assert.True(Gap(spots[0], spots[1]) / Speed < 0.8, $"{seed}：{spots[0]} → {spots[1]}");
-                Assert.True(Gap(spots[1], spots[2]) / Speed < 1.3, $"{seed}：{spots[1]} → {spots[2]}");
+                Assert.True(Gap(spots[0], spots[1]) / Speed < 0.75, $"{seed}：{spots[0]} → {spots[1]}");
                 for (var i = 1; i < 4; i++)
-                    Assert.False(WeaponData.InLines(spots[2], rows[i], columns[i]));
+                    Assert.False(WeaponData.InLines(spots[1], rows[i], columns[i], 0.6f));
             }
         }
 
@@ -218,6 +237,12 @@ namespace Simulant.Tests
                     {
                         var stand = MeteorData.TowerStand(west, north, fly);
                         Assert.True(MeteorData.OnPlatform(MeteorData.TowerLanding(stand, west, north), fly ? !west : west, 0.9f));
+                        if (!fly)
+                            continue;
+                        // 沒有連線的人直接落進對岸首領的目標圈〔攻略〕。
+                        stand = MeteorData.TowerStand(west, north, true, true);
+                        Assert.True(Gap(stand, MeteorData.Tower(west, north)) < 3.5);
+                        Assert.True(Gap(MeteorData.TowerLanding(stand, west, north), MeteorData.Massive(!west)) < 3);
                     }
                 }
             foreach (var east in new[] { true, false })
@@ -246,7 +271,7 @@ namespace Simulant.Tests
                 foreach (var mammoth in new[] { new Vector2(northEast ? 115 : 85, 85), new Vector2(northEast ? 85 : 115, 115) })
                     Assert.All(new[] { MeteorData.Fire(true, northEast, 0), MeteorData.Fire(false, northEast, 0), WeaponData.Center }, spot => Assert.True(Gap(spot, mammoth) > MeteorData.MammothDanger + 0.5));
                 var spots = MeteorData.Laps.Concat(MeteorData.StretchCorners).Concat(MeteorData.StretchCorners.Select(MeteorData.StretchVia)).Concat(MeteorData.Inner)
-                    .Concat(MeteorData.FourWayInner).Concat(MeteorData.StretchCorners.Select(MeteorData.FourWayOuter)).Concat(MeteorData.TwoWayInner)
+                    .Concat(MeteorData.StretchCorners.Select(MeteorData.FourWayOuter)).Concat(MeteorData.TwoWayInner)
                     .Concat(MeteorData.StretchCorners.Select(MeteorData.TwoWayOuter)).Concat(Enumerable.Range(0, 4).SelectMany(i => new[] { MeteorData.TowerSpot(i, true), MeteorData.TowerSpot(i, false) }));
                 foreach (var spot in spots)
                     Assert.All(fires, fire => Assert.True(Gap(spot, fire) > 5.2, $"{northEast} {spot} 在 {fire} 的火圈裡"));
@@ -269,7 +294,7 @@ namespace Simulant.Tests
             }
             // 四向：最近的四人各帶一條，每條剛好兩人。
             var outer = MeteorData.StretchCorners.Select(MeteorData.FourWayOuter).ToArray();
-            Assert.All(MeteorData.FourWayInner, inner => Assert.Equal(1, outer.Count(spot => MeteorData.OnRay(spot, WeaponData.Center, inner, 2.4f))));
+            Assert.All(MeteorData.Inner, inner => Assert.Equal(1, outer.Count(spot => MeteorData.OnRay(spot, WeaponData.Center, inner, 2.4f))));
             Assert.All(MeteorData.StretchCorners, corner => Assert.True((Gap(corner, new Vector2(corner.X, 100 + Math.Sign(corner.Y - 100) * 9)) + 12) / Speed < 3.6));
             foreach (var single in new[] { new[] { true, true, false, false }, new[] { false, true, false, true } })
             {
@@ -392,15 +417,16 @@ namespace Simulant.Tests
             foreach (var turned in new[] { true, false })
                 foreach (var weapon in WeaponData.Triangle(0, turned))
                     for (var slot = 0; slot < 8; slot++)
-                        Assert.True(leave + Gap(WeaponData.Ring(weapon, 2), WeaponData.RingSpread[slot]) / 7.8 < comet - 0.3, $"外圈 {slot} 來不及 {Gap(WeaponData.Ring(weapon, 2), WeaponData.RingSpread[slot])}");
+                        foreach (var goal in new[] { WeaponData.RingStack(weapon), WeaponData.RingSpread(weapon, slot) })
+                            Assert.True(leave + Gap(WeaponData.Ring(weapon, slot, 2), goal) / 7.8 < comet - 0.3, $"第二次 {slot} 來不及");
         }
 
         [Fact]
-        public void Fire_wall_spot_is_off_both_lines()
+        public void Fire_wall_spot_is_off_the_second_line()
         {
-            var spot = new Vector2(98, 93);
+            var spot = new Vector2(100, 93);
             Vector2 Line(double degrees) => new Vector2((float)Math.Sin(degrees * Math.PI / 180), -(float)Math.Cos(degrees * Math.PI / 180));
-            Assert.False(MeteorData.OnRay(spot, WeaponData.Center, WeaponData.Center + Line(25), 4));
+            Assert.False(MeteorData.OnRay(spot, WeaponData.Center, WeaponData.Center + Line(-42), 4));
         }
     }
 }

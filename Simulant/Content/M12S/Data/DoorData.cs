@@ -85,20 +85,36 @@ namespace Simulant.Content.M12S.Data
         /// <summary>接完球往外側離開。</summary>
         internal static Vector2 OrbExit(bool west, int order) => Side(new Vector2(83 - order * 0.6f, 89 + order * 1.5f), west);
 
-        /// <summary>每顆球由誰接：紫球側 MT、ST 依序接紫，H1、H2 依序接綠；另一側 D1 到 D4 依序〔攻略〕。</summary>
-        internal static int[] OrbSlots(IReadOnlyList<MortalOrb> orbs)
+        /// <summary>
+        /// 每顆球由誰接。坦補去紫球側：MT、ST 依序接紫，H1、H2 依序接綠；另一側 D1 到 D4 依序。
+        /// 換組（swapped）：MT、ST 接紫，D1、D2 接綠；另一側依序 D3、H1、H2、D4〔攻略〕MMW。
+        /// </summary>
+        internal static int[] OrbSlots(IReadOnlyList<MortalOrb> orbs, bool swapped)
         {
             var purpleWest = orbs.First(orb => orb.Purple).West;
-            int tank = 0, healer = 2, dps = 4;
-            return orbs.Select(orb => orb.West != purpleWest ? dps++ : orb.Purple ? tank++ : healer++).ToArray();
+            var greens = new Queue<int>(swapped ? new[] { 4, 5 } : new[] { 2, 3 });
+            var others = new Queue<int>(swapped ? new[] { 6, 2, 3, 7 } : new[] { 4, 5, 6, 7 });
+            var tank = 0;
+            return orbs.Select(orb => orb.West != purpleWest ? others.Dequeue() : orb.Purple ? tank++ : greens.Dequeue()).ToArray();
         }
+
+        // 固定式：四個點剛好在離首領由近到遠的四圈上，範圍互相碰不到〔攻略〕MMW，座標由影片 345 秒的圖量出，貼北緣的往內 0.4 公尺。
+        private static readonly Vector2[] FixedOrbSpots = { new Vector2(95.4f, 85.6f), new Vector2(96.4f, 92.9f), new Vector2(87.4f, 85.6f), new Vector2(89, 95.1f) };
+        // 接完後退出目標圈：1 號往 4 號球的方向繞出去，其他人往外〔攻略〕MMW；停在哪裡由影片 375 秒的圖量出。
+        private static readonly Vector2[] FixedOrbExits = { new Vector2(95.5f, 100.7f), new Vector2(97.5f, 102), new Vector2(83.6f, 86), new Vector2(86, 100) };
+
+        /// <summary>固定式的站位，order 是自己那一側的第幾顆球（0～3）。1 號接完後 2 號要往內移幾步（inward），才不會打到正在離開的 1 號。</summary>
+        internal static Vector2 FixedOrbSpot(bool west, int order, bool inward = false) => Side(order == 1 && inward ? new Vector2(96.2f, 89.4f) : FixedOrbSpots[order], west);
+        internal static Vector2 FixedOrbExit(bool west, int order) => Side(FixedOrbExits[order], west);
+        /// <summary>1 號離開時先往 4 號球的方向走。</summary>
+        internal static Vector2 FixedOrbVia(bool west) => Side(new Vector2(92, 92.5f), west);
 
         // ── 早期 ──
 
         internal const float PuddleRadius = 5, FleshRadius = 12, SpreadRadius = 6, FeralLength = 35, FeralDegrees = 120, WaveDegrees = 30, WaveLength = 60;
 
-        /// <summary>四輪腳下圈的位置，由西往東再往中間〔FF Logs〕；MMW 的方向相反（北、西、南、東）。</summary>
-        internal static readonly Vector2[] EarlyPath = { new Vector2(87, 87.8f), new Vector2(93, 87.8f), new Vector2(99.2f, 87.8f), new Vector2(100, 93.5f) };
+        /// <summary>四輪腳下圈的位置：在北側集合，逆時針放（北、西、南、東）〔攻略〕MMW，座標由速覽圖量出。</summary>
+        internal static readonly Vector2[] EarlyPath = { new Vector2(100, 87.8f), new Vector2(92.4f, 87.8f), new Vector2(92.4f, 93.4f), new Vector2(100, 93.4f) };
 
         internal static Vector2 FeralOrigin(bool westSafe) => new Vector2(westSafe ? 90 : 110, 100);
 
@@ -162,25 +178,14 @@ namespace Simulant.Content.M12S.Data
         /// <summary>β 往缺口的反方向拉，留在蛇圈裡。</summary>
         internal static Vector2 BetaPull(int gap) => Center - Direction(GapHeading(gap)) * 7.6f;
 
-        // 蛇圈外沿著場邊走一圈的四個角。
-        private static readonly Vector2[] Corners = { new Vector2(115.5f, 86), new Vector2(115.5f, 114), new Vector2(84.5f, 114), new Vector2(84.5f, 86) };
-
-        /// <summary>從場外的一點沿著場邊走到另一點，傳回中途要經過的轉角。順時針超過 budget 公尺就改走逆時針：攻略寫一律順時針，但三場六次都走比較短的那一側〔FF Logs〕，套用這個規則六次都相符。</summary>
-        internal static Vector2[] OuterPath(Vector2 from, Vector2 to, float budget = 65)
+        /// <summary>從蛇圈外的一點貼著蛇圈走弧線到另一點，傳回中途要經過的點。一律順時針：逆時針方向有下一對連線的出口〔攻略〕MMW。</summary>
+        internal static Vector2[] OuterPath(Vector2 from, Vector2 to)
         {
-            var clockwise = Walk(from, to, true);
-            return Length(from, clockwise, to) <= budget ? clockwise : Walk(from, to, false);
-        }
-
-        // 順時針角度：北 0、東 90、南 180、西 270。
-        private static double Bearing(Vector2 spot) => (Math.Atan2(spot.X - 100, 100 - spot.Y) * 180 / Math.PI + 360) % 360;
-
-        private static Vector2[] Walk(Vector2 from, Vector2 to, bool clockwise)
-        {
-            var start = Bearing(from);
-            double Travel(Vector2 spot) => (clockwise ? Bearing(spot) - start + 360 : start - Bearing(spot) + 360) % 360;
-            var end = Travel(to);
-            return Corners.Where(corner => Travel(corner) > 2 && Travel(corner) < end - 2).OrderBy(Travel).ToArray();
+            // 順時針角度：北 0、東 90、南 180、西 270。
+            double Bearing(Vector2 spot) => (Math.Atan2(spot.X - 100, 100 - spot.Y) * 180 / Math.PI + 360) % 360;
+            double start = Bearing(from), travel = (Bearing(to) - start + 360) % 360;
+            return Enumerable.Range(1, 24).Select(step => step * 15d).Where(angle => angle < travel - 15)
+                .Select(angle => Center + Direction(Math.PI - (start + angle) * Math.PI / 180) * 14.35f).ToArray();
         }
 
         internal static float Length(Vector2 from, IEnumerable<Vector2> path, Vector2 to)
@@ -241,22 +246,22 @@ namespace Simulant.Content.M12S.Data
             new Vector2(98.2f, 86.6f), new Vector2(101.6f, 86.6f), new Vector2(84, 102.7f), new Vector2(116.1f, 102.5f)
         }, SaltireBuster =
         {
-            new Vector2(91.3f, 93.7f), new Vector2(108.8f, 93.7f), new Vector2(92.3f, 109), new Vector2(107.7f, 109),
+            new Vector2(91.3f, 93.7f), new Vector2(108.8f, 93.7f), new Vector2(91.3f, 113.4f), new Vector2(108.7f, 113.4f),
             new Vector2(81.6f, 86.6f), new Vector2(118.2f, 86.7f), new Vector2(81.6f, 113.4f), new Vector2(118.6f, 113.3f)
         }, CrossDrops =
         {
-            new Vector2(99.5f, 93.6f), new Vector2(100.5f, 93.6f), new Vector2(91, 99.8f), new Vector2(109.5f, 99.8f),
-            new Vector2(90.8f, 88.8f), new Vector2(109.2f, 88.8f), new Vector2(81.1f, 100), new Vector2(118.8f, 100)
+            new Vector2(98.4f, 99.6f), new Vector2(101.6f, 99.6f), new Vector2(81.4f, 103.3f), new Vector2(118.6f, 103.3f),
+            new Vector2(91.6f, 86.6f), new Vector2(108.4f, 86.6f), new Vector2(81.4f, 96.3f), new Vector2(118.6f, 96.3f)
         }, SaltireDrops =
         {
-            new Vector2(97.9f, 98.6f), new Vector2(102.1f, 98.6f), new Vector2(91.2f, 100), new Vector2(108.8f, 100),
-            new Vector2(85.8f, 87.6f), new Vector2(114.2f, 87.6f), new Vector2(85.8f, 112.4f), new Vector2(114.2f, 112.4f)
+            new Vector2(98.4f, 99.6f), new Vector2(101.6f, 99.6f), new Vector2(91.3f, 113.4f), new Vector2(108.7f, 113.4f),
+            new Vector2(81.6f, 86.6f), new Vector2(118.2f, 86.7f), new Vector2(81.6f, 113.4f), new Vector2(118.6f, 113.3f)
         };
 
-        /// <summary>分裂災變的站位〔攻略〕。X 場的補師往場中移了約 4.5 公尺，否則來不及走到滴液災變的位置〔自訂〕。</summary>
+        /// <summary>分裂災變的站位：坦克在蛇頭附近，其他六人遠離蛇頭〔攻略〕MMW。</summary>
         internal static Vector2 BusterSpot(bool cross, int slot) => (cross ? CrossBuster : SaltireBuster)[slot];
 
-        /// <summary>滴液災變的站位，MMW 沒有座標，用〔WTFDIG〕。</summary>
+        /// <summary>滴液災變的站位〔攻略〕MMW，座標由速覽圖量出：坦克回場中；十字場 D1、D2 往左右、D3、D4 往北分開，補師不動；X 場六個人都不動。</summary>
         internal static Vector2 DropSpot(bool cross, int slot) => (cross ? CrossDrops : SaltireDrops)[slot];
 
         // ── 末期 ──
@@ -269,9 +274,9 @@ namespace Simulant.Content.M12S.Data
                 : Enumerable.Range(0, 36).Select(i => puddle + Direction(i * Math.PI / 18) * clear).Where(spot => Contains(arena, spot, 1)).OrderBy(spot => Vector2.Distance(spot, goal)).First();
         }
 
-        /// <summary>五輪腳下圈。十字場照〔攻略〕，X 場用〔WTFDIG〕並和〔FF Logs〕相符；MMW 是左上斜向三圈再到中央北緣兩圈。</summary>
+        /// <summary>五輪腳下圈。〔攻略〕MMW：十字場走 L 字；X 場從左上的目標圈標記沿目標圈斜向放三圈，再沿中央地板的北緣放兩圈，空出南側。</summary>
         internal static readonly Vector2[] CrossPath = { new Vector2(91.1f, 86), new Vector2(91.1f, 92.4f), new Vector2(91.1f, 98.3f), new Vector2(97.2f, 98.3f), new Vector2(103.5f, 98.3f) },
-            SaltirePath = { new Vector2(93.9f, 96.2f), new Vector2(93.9f, 87.9f), new Vector2(86.6f, 86.5f), new Vector2(87.2f, 92.6f), new Vector2(93.5f, 95.9f) };
+            SaltirePath = { new Vector2(87.8f, 85.8f), new Vector2(90.1f, 90.9f), new Vector2(93.1f, 96.5f), new Vector2(99.6f, 96.6f), new Vector2(106.1f, 96.6f) };
 
         private static readonly Vector2[] FinalSafe = { new Vector2(93.3f, 86.5f), new Vector2(90.6f, 95.3f), new Vector2(90.6f, 104.5f), new Vector2(93.3f, 113.2f) },
             FinalBitten = { new Vector2(106.8f, 86.5f), new Vector2(109.4f, 95.3f), new Vector2(109.4f, 104.5f), new Vector2(106.8f, 113.2f) };
@@ -292,10 +297,13 @@ namespace Simulant.Content.M12S.Data
             new[] { new Vector2(91, 87), new Vector2(85, 100), new Vector2(100, 100), new Vector2(115, 100), new Vector2(109, 113) }
         };
 
-        /// <summary>近戰（坦克與 D1、D2）去北邊的安全區，遠程去南邊〔攻略〕；由圓 12 算出〔推論〕。</summary>
+        /// <summary>
+        /// 拉斷後就近去安全區，近戰（坦克與 D1、D2）固定去北邊；安全區在西北與東南時 H1 也去北邊，其他人去南邊〔攻略〕MMW。
+        /// 安全區在東北與西南時攻略沒有圖，照「就近」是 D3 去北邊〔推論〕。座標由圓 12 算出〔推論〕。
+        /// </summary>
         internal static Vector2 FinalFleshSafe(int flesh, int slot)
         {
-            var north = slot < 2 || slot == 4 || slot == 5;
+            var north = slot < 2 || slot == 4 || slot == 5 || slot == (flesh == 0 ? 2 : 6);
             var spot = flesh == 0 ? north ? new Vector2(92.5f, 86) : new Vector2(108, 114) : north ? new Vector2(108, 86) : new Vector2(92.2f, 114);
             return spot + new Vector2((slot % 2 - 0.5f) * 1.2f, 0);
         }

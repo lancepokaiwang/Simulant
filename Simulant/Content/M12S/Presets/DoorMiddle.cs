@@ -25,7 +25,8 @@ namespace Simulant.Content.M12S.Presets
             "・首領在場中繞成蛇圈，把所有人吸進去止步。蛇圈只有一個缺口，每 5 秒逆時針轉 90°；轉的時候不要貼著蛇身。\n" +
             "・連線出現後 α 從缺口跑出去、β 往缺口的反方向拉，拉斷的瞬間 β 腳下會留下連線塔。六秒內沒拉斷會受罰。\n" +
             "・塔 1、2、3、4 依序由順位 3、4、1、2 踩，場地塔給 α、連線塔給 β；每座只能一個人。\n" +
-            "・α 出去後沿場邊繞到外場的塔。β 都踩完後趁缺口出去，最後蛇圈會絞殺裡面的人。\n\n" + SourceNote;
+            "・α1、α2 出去後貼著蛇圈順時針繞到外場的塔；逆時針那一邊是下一對連線的出口。\n" +
+            "・β1、β3 處理完在塔附近等，下一次缺口就在那裡；β2、β4 再下一次出去。最後蛇圈會絞殺裡面的人。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
@@ -212,14 +213,28 @@ namespace Simulant.Content.M12S.Presets
                     Slide(Boss, DoorData.BossSpot, 0.6, 0);
             }, "首領回到北邊");
 
-            // 踩完塔的 β 從第六次、第七次蛻鱗後的缺口出去；β2 還要踩最後一座塔。
+            // 處理完的 β1、β3 從第六次蛻鱗後的缺口出去，β2、β4 從第七次之後的缺口出去；缺口剛好轉到各自那座塔的位置〔攻略〕MMW。
             double sixth = T(DoorSchedule.Slough[5]) + 1.15, seventh = T(DoorSchedule.Slough[6]) + 1.15;
             timeline.At(sixth, () =>
             {
-                foreach (var number in new[] { 0, 2, 3 })
-                    Move(_beta[number], Spot(DoorData.AlphaOut(start + 6), 0.3f), (sixth + 1.8, sixth + 3), T(DoorSchedule.Constrictor) + 1.2, urgent: true);
-            }, "β1、β3、β4 出蛇圈");
-            timeline.At(seventh, () => Move(_beta[1], Spot(DoorData.AlphaOut(start + 7), 0.3f), (seventh + 1.8, seventh + 2.8), T(DoorSchedule.Constrictor) + 1.2, urgent: true), "β2 出蛇圈");
+                foreach (var number in new[] { 0, 2 })
+                    LeaveCoil(_beta[number], start + 6);
+            }, "β1、β3 出蛇圈");
+            timeline.At(seventh, () =>
+            {
+                foreach (var number in new[] { 1, 3 })
+                    LeaveCoil(_beta[number], start + 7);
+            }, "β2、β4 出蛇圈");
+
+            void LeaveCoil(int slot, int gap)
+            {
+                if (!IsAlive(slot))
+                    return;
+                // 塔不在缺口那一側時（練習者拉錯方向），先走到缺口前面再出去。
+                var before = DoorData.Center + Toward(DoorData.GapHeading(gap)) * 6;
+                MoveVia(slot, DoorData.AlphaOut(gap), 0.3f, Vector2.Distance(Scene.Party[slot].Pos, before) > 4 ? new[] { before } : Array.Empty<Vector2>(),
+                    (Now + 1.8, Now + 2.8), T(DoorSchedule.Constrictor) + 1.2);
+            }
         }
 
         private void Raidless() => Helper(DoorData.Center).Execute(Silent(46194));
@@ -237,12 +252,14 @@ namespace Simulant.Content.M12S.Presets
                 int alpha = _alpha[pair], beta = _beta[pair];
                 Connect(alpha, beta, 4753, 4755, DoorData.MiddleBreak, () =>
                 {
-                    Move(alpha, Spot(DoorData.AlphaOut(gap), 0.15f), (at + 2.2, at + 3.2), pair == 2 ? T(DoorSchedule.FieldTower[2]) + 0.1 : at + 3.7, urgent: true);
+                    Move(alpha, Spot(DoorData.AlphaOut(gap), 0.15f), (at + 2.2, at + 3.2), T(DoorSchedule.Constrictor) + 1.2, urgent: true);
                     Move(beta, Spot(DoorData.BetaPull(gap), 0.15f), (at + 1, at + 1.8), at + 8, urgent: true);
-                }, () => LeaveTower(pair, gap));
+                }, () =>
+                {
+                    LeaveTower(pair, gap);
+                    Scheduler.ScheduleAfter(0.2, () => WalkOutside(pair, gap), $"α{pair + 1} 沿蛇圈外側走");
+                });
             }, $"第 {pair + 1} 對連線");
-            // α3 沿場邊讓開時會經過場地塔 3，等 α1 踩完再走，免得塔裡變成兩個人。
-            timeline.At(pair == 2 ? Math.Max(at + 3.75, T(DoorSchedule.FieldTower[2]) + 0.15) : at + 3.75, () => WalkOutside(pair, gap), $"α{pair + 1} 沿場邊走");
         }
 
         private void WalkOutside(int pair, int gap)
@@ -250,11 +267,12 @@ namespace Simulant.Content.M12S.Presets
             var slot = _alpha[pair];
             if (Finished || !IsAlive(slot))
                 return;
-            // α1、α2 去踩外場的塔；α3 往順時針的下一邊讓開，α4 留在原地。
+            // α1、α2 去踩外場的塔；α3、α4 停在自己的出口〔攻略〕MMW。拉斷時人還在蛇圈的缺口裡，先走到圈外再繞。
             var tower = pair < 2;
-            var spot = tower ? Towers[pair + 2] : DoorData.AlphaOut(pair == 2 ? gap + 3 : gap);
+            var exit = DoorData.AlphaOut(gap);
+            var spot = tower ? Towers[pair + 2] : exit;
             var until = T(DoorSchedule.Constrictor) + 1.2;
-            var path = IsSimulated(slot) ? DoorData.OuterPath(Scene.Party[slot].Pos, spot) : Array.Empty<Vector2>();
+            var path = tower ? new[] { exit }.Concat(DoorData.OuterPath(exit, spot)).ToArray() : Array.Empty<Vector2>();
             MoveVia(slot, spot, 0.2f, path, (Now + 1, tower ? T(DoorSchedule.FieldTower[pair + 2]) - 1 : Now + 9), until);
         }
 
@@ -271,7 +289,9 @@ namespace Simulant.Content.M12S.Presets
                 if (Finished)
                     return;
                 // 在場中停到下一件事；提早放開，坦克與近戰會去追首領，走進下一對連線的爆炸範圍。
-                Move(beta, Spot(DoorData.Center, 0.8f), (Now + 1, Now + 2), Math.Max(hit + 3, T(DoorSchedule.Slough[6])), urgent: true);
+                // β3、β4 之後沒有塔要踩，在塔旁靠場中的地方等缺口轉過來〔攻略〕MMW。
+                var rest = pair < 2 ? DoorData.Center : DoorData.Center + Toward(DoorData.GapHeading(gap) + Math.PI) * 3;
+                Move(beta, Spot(rest, pair < 2 ? 0.8f : 0.2f), (Now + 1, Now + 2), Math.Max(hit + 3, T(DoorSchedule.Slough[6])), urgent: true);
                 // 塔落在場中附近時，要踩的人以外都先讓開。
                 var away = DoorData.Center - place;
                 if (away.Length() < DoorData.TowerRadius + 1.5f)
@@ -290,8 +310,8 @@ namespace Simulant.Content.M12S.Presets
             Scheduler.ScheduleAfter(DoorSchedule.TetherTowerDelay, () =>
             {
                 ResolveTower($"連線塔 {pair + 1}", 4 + pair, 46259, place, stepper);
-                // 踩完回場中等下一件事；β3、β4 接著要拉線，β1、β2 等缺口出去。
-                Move(stepper, Spot(DoorData.Center, 0.6f), (Now + 1, Now + 2), Math.Max(Now + 8, T(DoorSchedule.Slough[6])), urgent: true);
+                // β3、β4 踩完回場中，接著要拉線；β1、β2 處理完了，留在原地等缺口轉過來〔攻略〕MMW。
+                Move(stepper, Spot(pair < 2 ? DoorData.Center : place, pair < 2 ? 0.6f : 0.3f), (Now + 1, Now + 2), Math.Max(Now + 8, T(DoorSchedule.Slough[6]) + 1.1), urgent: true);
             }, $"連線塔 {pair + 1} 判定");
         }
 
@@ -303,6 +323,9 @@ namespace Simulant.Content.M12S.Presets
             var slot = _alpha[DoorData.TowerOrder(tower) - 1];
             if (tower < 2)
             {
+                // 止步結束就到塔的邊緣等〔攻略〕MMW。
+                timeline.At(T(DoorSchedule.CoilPull) + 5.9, () => Move(slot, Spot(Vector2.Lerp(DoorData.Center, Towers[tower], 0.4f), 0.2f),
+                    (T(DoorSchedule.CoilPull) + 6.5, T(DoorSchedule.CoilPull) + 8), hit - 4.7), $"α{tower + 3} 在場地塔 {tower + 1} 旁等");
                 timeline.At(hit - 4.8, () => Move(slot, Spot(Towers[tower], 0.2f), (hit - 3.5, hit - 1.5), hit + 0.1), $"α{tower + 3} 踩場地塔 {tower + 1}");
                 timeline.At(hit + 0.15, () => Move(slot, Spot(DoorData.Center, 0.6f), (hit + 1, hit + 2.5), hit + 5, urgent: true), $"α{tower + 3} 回場中等連線");
             }

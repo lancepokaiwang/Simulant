@@ -28,8 +28,8 @@ namespace Simulant.Content.M11S.Presets
         public override string Description => "場中央依序出現三座塔，每座連續踢 5、6、7 下，每一下都要有人踩。\n\n" +
             "・第一座：MT 開無敵單吃 5 下。\n" +
             "・第二座：兩位坦克先一起吃第 1 下，接著 ST 開無敵單吃後 5 下。\n" +
-            "・第三座：全隊進塔分攤 7 下。\n" +
-            "無敵用完時就改成全隊分攤。單獨一名坦克沒有開無敵、或非坦克人數不足 5 人會陣亡（人數的界線是推論）。\n" +
+            "・第三座：兩位坦克一起分攤 7 下，減傷全開。\n" +
+            "有坦克陣亡時就改成全隊分攤。單獨一名坦克沒有開無敵、或非坦克人數不足 5 人會陣亡（人數的界線是推論）。\n" +
             "踢完馬上開始狂暴讀條。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -76,8 +76,8 @@ namespace Simulant.Content.M11S.Presets
             var last = first + (count - 1) * M11SSchedule.KickInterval;
             EventObject marker = null;
             var filled = false;
-            // 該單吃（或第二座第一下要一起分攤）的坦克陣亡時，剩下的人全部進塔分攤〔推論〕。
-            bool TankMissing() => tower == 0 ? !IsAlive(0) : tower == 1 && !(IsAlive(0) && IsAlive(1));
+            // 該單吃或兩人一起分攤的坦克陣亡時，剩下的人全部進塔分攤〔推論〕。
+            bool TankMissing() => !IsAlive(0) || tower > 0 && !IsAlive(1);
             void Fill()
             {
                 if (filled || Finished)
@@ -92,7 +92,8 @@ namespace Simulant.Content.M11S.Presets
                 if (!Finished)
                     marker = SpawnTower();
                 for (var slot = 0; slot < 8; slot++)
-                    Move(slot, Spot(tower == 2 || slot == 0 || slot == 1 && tower == 1 ? Scene.Center + WeaponData.Direction(slot * Math.PI / 4) * 2 : Aside(slot), 0.4f),
+                    Move(slot, // 第三座由兩位坦克分攤〔攻略〕MMW。
+                        Spot(slot == 0 || slot == 1 && tower > 0 ? Scene.Center + WeaponData.Direction(slot * Math.PI / 4) * 2 : Aside(slot), 0.4f),
                         (cast + 2, first - 1.5), tower == 1 && slot < 2 ? first + 0.1 : last + 0.2);
                 if (TankMissing())
                     Fill();
@@ -120,7 +121,7 @@ namespace Simulant.Content.M11S.Presets
                 timeline.At(first + i * M11SSchedule.KickInterval + 0.2, () =>
                 {
                     // 第二座的第一下過後 MT 本來就會離開，只看單吃的坦克。
-                    if (order < count - 1 && solo >= 0 && !IsAlive(solo))
+                    if (order < count - 1 && (solo >= 0 ? !IsAlive(solo) : TankMissing()))
                         Fill();
                 }, $"第 {tower + 1} 座第 {i + 1} 下後補位");
             }
