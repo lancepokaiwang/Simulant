@@ -242,21 +242,30 @@ namespace Simulant.Core
 
             var pending = false;
             var released = false;
-            connection.RunInFrame(() =>
+            try
             {
-                var waiting = Conditions.Instance().AwaitingCollisionMove;
-                pending = waiting.Get();
-                if (!pending)
-                    return;
+                connection.RunInFrame(() =>
+                {
+                    var waiting = Conditions.Instance().AwaitingCollisionMove;
+                    pending = waiting.Get();
+                    if (!pending)
+                        return;
 
-                EntityProvider.GetMyself()?.ActorControl(ActorControlCategory.CollisionMoveResponse, a1: 1);
-                released = !waiting.Get();
-            });
+                    EntityProvider.GetMyself()?.ActorControl(ActorControlCategory.CollisionMoveResponse, a1: 1);
+                    released = !waiting.Get();
+                });
+            }
+            catch (Exception error)
+            {
+                // 只是附帶的清理，失敗時不能讓防火牆關不掉。
+                LogWarning("清除碰撞位移請求失敗：" + error.Message + "。關閉防火牆後如果無法和旅館大門互動，請登出再登入。");
+                return;
+            }
 
             if (released)
-                LogRuntime("已清除模擬中留下的碰撞位移請求，角色移動會正常回報給伺服器。");
+                LogRuntime("已清除等待中的碰撞位移請求，角色移動會恢復回報給伺服器。");
             else if (pending)
-                LogWarning("未能清除模擬中留下的碰撞位移請求。關閉防火牆後如果無法和旅館大門互動，請登出再登入。");
+                LogWarning("未能清除等待中的碰撞位移請求。關閉防火牆後如果無法和旅館大門互動，請登出再登入。");
         }
 
         /// <summary>
