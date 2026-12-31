@@ -212,9 +212,10 @@ namespace Simulant.Content.ArkveldEx.Presets
                 Play(rattle, SiegeData.Rattle(other));
             }, SiegeData.RattleName);
             foreach (var puddle in SiegeData.PuddleCasts)
-                AddPuddles(timeline, "黃圈", 43942, rattle + puddle, SiegeData.PuddleSeconds, SiegeData.PuddleRadius, () => AliveSlots);
+                DropPuddles(timeline, 43942, rattle + puddle, SiegeData.PuddleSeconds, SiegeData.PuddleRadius);
             Dash(cast + time.Second, other, !redFirst);
-            AddRoute(timeline, cast, slot => SiegeData.Route(start, redFirst, late, SiegeData.NearGroup(slot)), time.Second + time.Judge + 0.2, "兩色突進");
+            AddRoute(timeline, cast, slot => SiegeData.Route(start, redFirst, late, SiegeData.NearGroup(slot)), time.Second + time.Judge + 0.2, "兩色突進",
+                SiegeData.Rattle(other, time.Rattle).Concat(SiegeData.Charge(start, redFirst, late)).Concat(SiegeData.Charge(other, !redFirst, late, time.Second)).ToArray());
 
             void Dash(double zero, int from, bool red)
             {
@@ -299,8 +300,8 @@ namespace Simulant.Content.ArkveldEx.Presets
                 }
             }, "護龍共振讀條");
             foreach (var puddle in TowerData.PuddleCasts)
-                AddPuddles(timeline, "黃圈", 43923, cast + puddle, TowerData.PuddleSeconds, TowerData.PuddleRadius, () => AliveSlots);
-            AddRoute(timeline, cast, slot => TowerData.Route(pattern, slot), TowerData.Judge + 0.1, "護龍共振");
+                DropPuddles(timeline, 43923, cast + puddle, TowerData.PuddleSeconds, TowerData.PuddleRadius);
+            AddRoute(timeline, cast, slot => TowerData.Route(pattern, slot), TowerData.Judge + 0.1, "護龍共振", keepLast: true);
             timeline.At(cast + TowerData.Judge, () =>
             {
                 if (Finished)

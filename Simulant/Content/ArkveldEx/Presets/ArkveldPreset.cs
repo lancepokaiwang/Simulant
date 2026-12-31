@@ -149,7 +149,10 @@ namespace Simulant.Content.ArkveldEx.Presets
         }
 
         /// <summary>照算好的步驟走。zero 是這個機制的零點，到了就停在那裡等下一步。</summary>
-        protected void AddRoute(SimTimeline timeline, double zero, Func<int, IReadOnlyList<Step>> route, double release, string name)
+        /// <param name="strikes">看到黃圈放錯地方而改站位時，還要避開的範圍；時間以 zero 為零點。</param>
+        /// <param name="keepLast">最後一步一定要到（踩塔），不改站位。</param>
+        protected void AddRoute(SimTimeline timeline, double zero, Func<int, IReadOnlyList<Step>> route, double release, string name,
+            IReadOnlyList<Strike> strikes = null, bool keepLast = false)
         {
             var steps = new IReadOnlyList<Step>[8];
             for (var slot = 0; slot < 8; slot++)
@@ -169,11 +172,53 @@ namespace Simulant.Content.ArkveldEx.Presets
                 {
                     foreach (var (slot, index, step) in items)
                     {
-                        var next = index + 1 < steps[slot].Count ? steps[slot][index + 1].Leave : release;
-                        Move(slot, Spot(step.Spot, 0.25f), (zero + step.Leave, zero + step.Arrive), zero + next, urgent: true);
+                        var last = index + 1 >= steps[slot].Count;
+                        var next = last ? release : steps[slot][index + 1].Leave;
+                        var spot = last && keepLast ? step.Spot : Evade(slot, step.Spot, zero + next, zero, strikes);
+                        Move(slot, Spot(spot, 0.25f), (zero + step.Leave, zero + step.Arrive), zero + next, urgent: true);
                     }
                 }, name + "走位");
             }
+        }
+
+        // 地上還沒爆的黃圈：圓心、半徑、爆炸的時間。
+        private readonly List<(Vector2 Center, float Radius, double At)> _puddles = new List<(Vector2, float, double)>();
+
+        /// <summary>對每個人腳下放黃圈，並記住位置，讓隊友繞開放錯地方的圈。</summary>
+        protected void DropPuddles(SimTimeline timeline, uint action, double cast, double seconds, float radius)
+        {
+            AddPuddles(timeline, "黃圈", action, cast, seconds, radius, () => AliveSlots);
+            timeline.At(cast, () =>
+            {
+                if (Finished)
+                    return;
+                _puddles.RemoveAll(puddle => puddle.At < Now);
+                _puddles.AddRange(AliveSlots.Select(slot => (Scene.Party[slot].JudgementPosition, radius, Now + seconds)));
+            }, "記住黃圈的位置");
+        }
+
+        /// <summary>
+        /// 預定要站的地方在停留期間會被黃圈炸到時，改站最近的安全位置。照著打時不會用到；
+        /// 有人把圈放在別人要經過的地方時，其他人看得到圈，不該照原路走進去。
+        /// </summary>
+        private Vector2 Evade(int slot, Vector2 wanted, double until, double zero, IReadOnlyList<Strike> strikes)
+        {
+            var live = _puddles.Where(puddle => puddle.At > Now && puddle.At < until + 0.05).ToArray();
+            if (!live.Any(puddle => Vector2.Distance(puddle.Center, wanted) < puddle.Radius + 0.3f))
+                return wanted;
+            var from = (Vector2)Scene.Party[slot].Pos;
+            var reach = (float)Math.Max(0, live.Min(puddle => puddle.At) - Now - 0.5) * 7.5f;
+            var hits = (strikes ?? Array.Empty<Strike>()).Where(strike => zero + strike.At > Now && zero + strike.At < until + 0.3).ToArray();
+            for (var margin = 0.9f; margin > 0.2f; margin -= 0.3f)
+            {
+                var spots = Enumerable.Range(-19, 39).SelectMany(x => Enumerable.Range(-19, 39).Select(y => Center + new Vector2(x, y)))
+                    .Where(spot => ArkveldArena.Contains(spot, 1.3f) && Vector2.Distance(spot, from) <= reach
+                        && live.All(puddle => Vector2.Distance(puddle.Center, spot) >= puddle.Radius + margin) && !hits.Any(strike => strike.Hits(spot, margin)))
+                    .OrderBy(spot => Vector2.Distance(spot, wanted)).Take(1).ToArray();
+                if (spots.Length > 0)
+                    return spots[0];
+            }
+            return wanted;
         }
 
         // ── 範圍 ──
