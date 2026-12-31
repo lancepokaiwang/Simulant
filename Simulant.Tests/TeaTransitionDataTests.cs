@@ -34,6 +34,18 @@ namespace Simulant.Tests
         }
 
         [Fact]
+        public void Models_fade_in_below_the_arena_before_they_are_needed()
+        {
+            // 〔遊戲內實測〕解除隱藏後約 3～4 個影格（60 格）淡入；留 0.3 秒以上。首領在介面隱藏之後才開始處理。
+            const double fadeIn = 0.3;
+            Assert.True(TeaTransitionData.PrimeUnveilAt + fadeIn < TeaTransitionData.PrimeAppearsAt);
+            Assert.True(TeaTransitionData.SceneEnterAt < TeaTransitionData.BossUnveilAt);
+            Assert.True(TeaTransitionData.BossUnveilAt + fadeIn < TeaTransitionData.SceneStartAt - TeaTransitionData.SceneSendLead);
+            // 首領的動作送出後約 0.2 秒切鏡頭，在那之前要放到場中。
+            Assert.InRange(TeaTransitionData.BossRaiseDelay, 0.05, 0.15);
+        }
+
+        [Fact]
         public void Boss_appears_when_the_scene_ends()
             => Assert.Equal(TeaP4Data.BossAppearsAt, TeaTransitionData.SceneLeaveAt, 3);
 
