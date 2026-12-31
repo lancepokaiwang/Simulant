@@ -28,6 +28,7 @@ namespace Simulant.Simulation.Runtime
         public SimActorBehaviorOptions PlayerBehavior { get; set; } = new SimActorBehaviorOptions();
 
         private bool _acceptingEntities;
+        private bool _mechanicUpdatesEnabled;
         private volatile bool _castsEnabled;
         internal bool CastsEnabled => _castsEnabled;
         /// <summary>
@@ -35,11 +36,17 @@ namespace Simulant.Simulation.Runtime
         /// 預設關閉（原作者的行為）；目前只有絕 光暗未來殲滅戰的 Scene 打開。見 CastPoseHold。
         /// </summary>
         internal bool HoldCastPoseUntilEffect { get; set; }
+        /// <summary>
+        /// 繁中服分支：有追加讀條的招式，出招後的動作常比讀條條長（例如霸王拿出武器的動作長 6 秒，武器在第 3.5 秒才到手上〔遊戲資料〕）。
+        /// 開啟後讀條條走完不再清除動作，讓它播到完或接下一招；讀條條由客戶端自己收掉。預設關閉（原作者的行為），只有登天鬥打開。
+        /// </summary>
+        internal bool KeepEffectAfterExtraCast { get; set; }
         internal bool InCombat => _behaviors.InCombat;
         internal Action StartAfterCountdown { get; set; }
         private bool _isClearing;
         private SimPartyService _partyService;
         private Character _combatPlayerToRestore;
+        private List<SimActor> _enemiesAwaitingCombat;
         private SimScheduledAction _partyEnmityPoll;
         private SimScheduledAction _enemyListPoll;
         private readonly List<EnemyListEntry> _enemyEntries = new List<EnemyListEntry>();
@@ -88,7 +95,7 @@ namespace Simulant.Simulation.Runtime
             get
             {
                 lock (_gate)
-                    return _isClearing || _movementLockPlayer != null || _limitBreakPlayer != null || _owned.Count != 0 || _playerPet.HasValue || _networkSpawns.Count != 0 || _groundEffects.Count != 0 || _statuses.Count != 0 || _checks.Count != 0 || _names.Count != 0 ||
+                    return _isClearing || _movementLockPlayer != null || _limitBreakPlayer != null || _owned.Count != 0 || _playerPet.HasValue || _networkSpawns.Count != 0 || _groundEffects.Count != 0 || _statuses.Count != 0 || _checks.Count != 0 || _names.Count != 0 || Tethers.Count != 0 ||
                         _spawner.HasPendingCreationCleanup || _movement?.HasPendingCleanup == true ||
                         _partyService?.IsOwnedBy(this) == true || _combatPlayerToRestore != null || EnemyList?.HasPendingCleanup == true;
             }
@@ -144,11 +151,14 @@ namespace Simulant.Simulation.Runtime
                     _movement = new SimMovementController(value);
                     _behaviors = new SimActorBehaviorController(value, _movement, SetSprintEffect, BehaviorRandom);
                     _idleAreaFilter = null;
+                    _hazards = null;
                     _listStandIn = null;
                     _listSelf = null;
+                    MirrorStandInDebuffs = false;
                     PlayerActionsBlocked = false;
                     PlayerDamageResolver = null;
                     PlayerDamageApplied = null;
+                    PlayerOutputScale = null;
                     // 繁中服分支（2026-12-16）：暴擊、直擊的掛鉤同樣每場清除。
                     PlayerDamageRoll = null;
                     // 繁中服分支（2026-12-15）：首領傷害的四個掛鉤和 PlayerDamageResolver 一樣，每場模擬開始時清除，由需要的副本自行設定。
@@ -156,9 +166,12 @@ namespace Simulant.Simulation.Runtime
                     StatusApplied = null;
                     PlayerHealResolver = null;
                     PeriodicHealResolver = null;
+                    ActionResolved = null;
+                    ActionResolving = null;
                     // 繁中服分支（2026-12-19）：本機角色的出手紀錄每場重新開始（時間以這一場的排程器為準）。
                     LocalPlayerActions.Clear();
                     _castsEnabled = true;
+                    _mechanicUpdatesEnabled = true;
                     _acceptingEntities = true;
                 }
             }
@@ -171,6 +184,12 @@ namespace Simulant.Simulation.Runtime
         /// 沒有設定時行為與原本相同。每場模擬開始時會清除，由需要的副本自行設定。
         /// </summary>
         internal Func<Character, uint, Character, uint?> PlayerDamageResolver { get; set; }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-30）：PlayerDamageResolver 沒有給數值時，練習者打這個目標的傷害要乘上多少（傷害降低、打不動的目標）；0 顯示為無效。
+        /// 沒有設定時不變。每場模擬開始時會清除。
+        /// </summary>
+        internal Func<Character, double> PlayerOutputScale { get; set; }
 
         /// <summary>
         /// 繁中服分支（2026-12-16，依輸出扣血照自己的屬性）：PlayerDamageResolver 給了數值之後，由副本決定這一下有沒有暴擊、直擊並調整數值。
@@ -220,6 +239,16 @@ namespace Simulant.Simulation.Runtime
         internal Func<Character, Character, ushort, uint, uint?> PeriodicHealResolver { get; set; }
 
         /// <summary>
+        /// 繁中服分支：用 ActionDef 出的招結算完時通知（施放者、技能編號、打到的人）。預設 null，每場模擬開始時清除。
+        /// </summary>
+        internal Action<SimActor, uint, SimActor[]> ActionResolved { get; set; }
+
+        /// <summary>
+        /// 繁中服分支：用 ActionDef 出的招播出之前通知（施放者、技能、判定的方向），讓副本先恢復首領的待機姿勢、把施放者轉到判定的方向。預設 null，每場模擬開始時清除。
+        /// </summary>
+        internal Action<SimActor, ActionDef, float> ActionResolving { get; set; }
+
+        /// <summary>
         /// 模擬隊員空閒走動可以到的範圍（繁中服分支新增）。每場模擬開始時會清除，由需要的場地自行設定。
         /// </summary>
         internal Func<System.Numerics.Vector2, bool> IdleAreaFilter
@@ -232,6 +261,22 @@ namespace Simulant.Simulation.Runtime
                     _behaviors.IdleAreaFilter = value;
             }
         }
+
+        private SafeRoute _hazards;
+
+        /// <summary>繁中服分支（2026-12-28）新增：地上的危險區，模擬隊員走路時會繞開。每場模擬開始時清除，由需要的副本設定。</summary>
+        internal SafeRoute Hazards
+        {
+            get => _hazards;
+            set
+            {
+                _hazards = value;
+                if (_behaviors != null)
+                    _behaviors.Hazards = value;
+            }
+        }
+
+        internal void HazardsChanged() => _behaviors?.HazardsChanged();
 
         /// <summary>繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.PracticePlayer"/>。設定 Scheduler 之後才能設定，每場模擬開始時清除。</summary>
         internal Func<(bool Melee, System.Numerics.Vector2 Pos)?> PracticePlayer
@@ -280,6 +325,8 @@ namespace Simulant.Simulation.Runtime
         // 繁中服分支新增（示範模式）：遊戲的小隊列表必須包含本人，替身在列表與仇恨顯示上由本人那一格代表。
         private SimActor _listStandIn;
         private SimActor _listSelf;
+        /// <summary>繁中服分支：替身身上的減益是否同步顯示在本人那一格（登天鬥四層開啟）。每場模擬開始時清除。</summary>
+        internal bool MirrorStandInDebuffs;
 
         internal void SetPartyListProxy(SimActor standIn, SimActor self)
         {
@@ -457,11 +504,15 @@ namespace Simulant.Simulation.Runtime
         /// <summary>结束自动攻击和首领追仇，保留场上的实体与已排定的演出。</summary>
         internal void EndCombat()
         {
+            StopMechanicUpdates();
             SetCombatTarget(null);
             _behaviors.StopEnmityFollow();
             // 繁中服分支（2026-12-23）：戰鬥結束，不再為翅膀集合。
             _behaviors.EndAllGathers();
         }
+
+        /// <summary>手动开怪时，开场敌人等倒计时归零后再进战并按原有规则加入敌对列表。</summary>
+        internal void DeferEnemyCombat() => _enemiesAwaitingCombat = new List<SimActor>();
 
         /// <summary>繁中服分支：本輪有開場倒數，等開怪的節點才進戰。</summary>
         internal bool CombatWaitsForPull { get; set; }
@@ -475,6 +526,13 @@ namespace Simulant.Simulation.Runtime
 
             _combatPlayerToRestore = player;
             player.ActorControl(ActorControlCategory.SetBattle, 1);
+            if (_enemiesAwaitingCombat != null)
+            {
+                foreach (var enemy in _enemiesAwaitingCombat)
+                    enemy.ActorControl(ActorControlCategory.SetBattle, 1);
+                _enemiesAwaitingCombat = null;
+            }
+
             // OverlayPlugin 分别读取 ACT 与游戏的战斗状态，状态变化时自行写入 0x104。
             if (!startEncounter)
                 return;
@@ -562,7 +620,7 @@ namespace Simulant.Simulation.Runtime
                     foreach (var entry in _enemyEntries)
                     {
                         var actor = entry.Actor;
-                        if (!actor.IsActive || actor.Entity.Hp == 0)
+                        if (_enemiesAwaitingCombat != null || !actor.IsActive || actor.Entity.Hp == 0)
                             continue;
 
                         // 原生 HUD 独立判断可选中状态与行的亮度。辅助施法者的读条也不会使其入列。
@@ -702,6 +760,8 @@ namespace Simulant.Simulation.Runtime
                 if (!_isClearing && _checks.Any(check => check.HasFailedCleanup))
                     throw new InvalidOperationException("仍有判定尚未清理，不能提前解除角色關聯，請重試停止模擬。");
 
+                foreach (var line in Tethers.Where(line => line.Source == actor || line.Target == actor).ToArray())
+                    line.Cancel();
                 ClearStatuses(actor.Entity);
                 RestoreNames(actor.Entity);
                 _partyService?.RemoveMember(this, actor.Id);
@@ -714,6 +774,7 @@ namespace Simulant.Simulation.Runtime
                 {
                     _actors.Remove(actor.Entity.Identity);
                     _enemyEntries.RemoveAll(entry => entry.Actor == actor);
+                    _enemiesAwaitingCombat?.Remove(actor);
                     _partyEnmity.Remove(actor);
                     foreach (var scores in _partyEnmity.Values)
                         scores.Remove(actor);
@@ -788,7 +849,9 @@ namespace Simulant.Simulation.Runtime
                 _acceptingEntities = false;
                 StartAfterCountdown = null;
                 CombatWaitsForPull = false;
+                _enemiesAwaitingCombat = null;
                 _castsEnabled = false;
+                StopMechanicUpdates();
                 _partyEnmityPoll?.Cancel();
                 _partyEnmityPoll = null;
                 _enemyListPoll?.Cancel();
@@ -833,6 +896,11 @@ namespace Simulant.Simulation.Runtime
 
                     return;
                 }
+
+                foreach (var line in Tethers.ToArray())
+                    TryCleanup(line.Cancel);
+                if (Tethers.Count != 0)
+                    return;
 
                 lock (_gate)
                 {

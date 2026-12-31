@@ -53,11 +53,13 @@ def main():
         if kind != 'M' or o is None:
             skipped.append(f'{kind} {path}')
             continue
-        if not path.endswith('.cs') or o == b:
+        if o == b:
             out, how = t, 'theirs'
         else:
-            cb, ok1 = translate(b)
-            ct, ok2 = translate(t)
+            # 非 .cs 檔（例如 Simulant.csproj）不翻譯，但同樣要三方合併；直接用上游的版本會無聲蓋掉我們的修改。
+            is_source = path.endswith('.cs')
+            cb, ok1 = translate(b) if is_source else (b, True)
+            ct, ok2 = translate(t) if is_source else (t, True)
             if not (ok1 and ok2):
                 skeleton.append(path)
             if o == cb:

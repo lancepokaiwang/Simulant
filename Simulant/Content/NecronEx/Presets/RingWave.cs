@@ -129,7 +129,7 @@ namespace Simulant.Content.NecronEx.Presets
                         var actor = _orbs[index];
                         _orbs[index] = null;
                         if (actor != null && actor.IsActive)
-                            Arena.EntityManager.Delete(actor);
+                            actor.FadeAndDespawn();
                     }, $"第 {index + 1} 個魂塊消失");
                 if (index + 1 < _order.Length)
                     timeline.At(RingData.RingAt(index) + 0.1, () => MoveToNext(index), $"走向第 {index + 2} 個月環");

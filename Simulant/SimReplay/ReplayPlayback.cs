@@ -269,6 +269,7 @@ namespace Simulant.SimReplay
             options.UptimePositioning = SimActorBehaviorOptions.ParseUptime(text);
             options.LightTetherRange = SimActorBehaviorOptions.ParseLightTether(text);
             options.MornAfahHpCheck = SimActorBehaviorOptions.ParseMornAfahHpCheck(text);
+            options.RandomExaflareLight = SimActorBehaviorOptions.ParseRandomExaflareLight(text);
             if (string.IsNullOrEmpty(text))
                 return options;
 
@@ -402,6 +403,18 @@ namespace Simulant.SimReplay
             {
                 return false;
             }
+        }
+
+        /// <summary>繁中服分支新增：紀錄裡這個敵人現在的位置與面向。</summary>
+        internal bool RecordedPosition(SimActor actor, out System.Numerics.Vector2 position, out double heading)
+        {
+            position = default;
+            heading = 0;
+            if (actor == null || !actor.IsActive || !Enemies.TryReference(actor.Entity.Id, out var reference) || !Track.TryEnemy(reference, RecordedNow, out var point))
+                return false;
+            position = new System.Numerics.Vector2(point.Position.X, point.Position.Y);
+            heading = point.Heading;
+            return true;
         }
 
         /// <summary>這個敵人在紀錄裡目前的血量比例（0～1）；沒有配對或紀錄沒有時傳回 false。</summary>

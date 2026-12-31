@@ -685,7 +685,8 @@ namespace Simulant.Content.U7a.Presets
                     if (!_sliding[slot])
                         MoveToRay(slot);
             }, "本體顯現及同側神聖射線站位");
-            timeline.At(51.0, () => _reflection.Despawn(), "回收巫女的映象");
+            // 繁中服分支：淡出後再回收，不要瞬間消失。
+            timeline.At(51.0, () => _reflection.FadeAndDespawn(), "回收巫女的映象");
         }
 
         private float SwordHeading(bool front) => front ? ReflectionHeading : (float)Reflection.Dir8ToRad();

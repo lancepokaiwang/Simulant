@@ -32,7 +32,7 @@ namespace Simulant.Content.U6a.Presets
         {
             var timeline = new SimTimeline();
             timeline.At(0, () => MoveAll(slot => Scene.Party[slot].Pos, 0, 3), "保持地火起始站位");
-            timeline.At(3, () => Play(Build(this, 0, 15.17)), "第 1 輪百京核爆劍");
+            timeline.At(3, () => Play(BuildMechanic(0, 15.17)), "第 1 輪百京核爆劍");
             timeline.At(24, Complete, "百京核爆劍結束");
             return timeline;
         }
@@ -92,33 +92,55 @@ namespace Simulant.Content.U6a.Presets
             }
         }
 
-        internal static SimTimeline Build(U6aPreset preset, int group, double firstHit)
+        private void MoveInside(Vector2 front, double fourthWave)
         {
-            var scene = preset.Scene;
-            var heading = scene.ThordanP7.Heading;
+            var (first, second) = Scene.EnmitySlots();
+            var bait = FirstBaitSlot;
+            foreach (var slot in AllSlots)
+            {
+                double heading;
+                if (slot == first)
+                    heading = front.Heading();
+                else if (slot == second)
+                    heading = OffTankHeading(front, Scene.Party[slot].Pos);
+                else if (IsMelee(slot))
+                    // 向背后多留 4°，让半径 0.4 米的整个圆都在背后 120° 内。
+                    heading = slot == bait ? (-front).Heading() : front.Heading() + (slot == 4 ? 124 : -124).Deg();
+                else
+                    continue;
+
+                // 第四波火心最近距场中 3 × 7 - 8 = 13 米，六米火圈内沿距场中七米。
+                var inside = SimPosition.Ellipse(Center + Polar(6.5, heading), 0.4f);
+                Move(slot, inside, fourthWave - 0.12, fourthWave, urgent: true);
+            }
+        }
+
+        internal SimTimeline BuildMechanic(int group, double firstHit)
+        {
+            var heading = Scene.ThordanP7.Heading;
             var front = UnitVector(heading);
             var timeline = new SimTimeline();
-            var ice = preset.Random.Next(2) == 0;
-            var fireDir8 = Enumerable.Range(0, 3).Select(_ => preset.Random.Next(8)).ToArray();
+            var ice = Random.Next(2) == 0;
+            var fireDir8 = Enumerable.Range(0, 3).Select(_ => Random.Next(8)).ToArray();
             var volleys = Blasts(front, fireDir8);
             // 第四波的三路左转地火都在场中 32 米内，取这三个落点作为接刀演出的代表位置。
-            preset.SwordOrigins = volleys[3].Take(3).ToArray();
+            SwordOrigins = volleys[3].Take(3).ToArray();
             var routes = Routes(front, fireDir8[2], ice);
             var name = $"第 {group / 3 + 1} 輪百京核爆劍";
             timeline.At(0, () =>
             {
-                scene.ThordanP7.Cast(Actions.百京核爆剑_读条, heading: heading);
+                Scene.ThordanP7.Cast(Actions.百京核爆剑_读条, heading: heading);
                 foreach (var blast in volleys[0])
-                    scene.NextDummy(blast.Point, blast.Heading).BeginCast(Actions.百京核爆剑_初始地火);
+                    Scene.NextDummy(blast.Point, blast.Heading).BeginCast(Actions.百京核爆剑_初始地火);
             }, name + "本體與三向地火讀條");
-            timeline.At(0.95, () => preset.MoveAll(slot => routes[slot].Start, 6.68, 7.18),
+            timeline.At(0.95, () => MoveAll(slot => routes[slot].Start, (2.9, 6.4), 7.18),
                 name + "準備鋼鐵或月環並等候地火");
-            timeline.At(0, 阿斯卡隆冰焰.Build(preset, 7.12, ice, heading, name));
-            timeline.At(7.18, () => preset.MoveAll(slot => routes[slot].Cross, 8.65, 8.90, urgent: true),
+            timeline.At(0, 阿斯卡隆冰焰.Build(this, 7.12, ice, heading, name));
+            timeline.At(7.18, () => MoveAll(slot => routes[slot].Cross, 8.65, 8.90, urgent: true),
                 name + "穿過已結算的地火");
-            // 远程保持第二步落点，轮到自己接刀时由三剑一体接管移动。
-            timeline.At(8.90, () => preset.MoveAll(slot => routes[slot].Exit, 10.52,
-                firstHit + 三剑一体.SecondHitDelay + 0.12, urgent: true), name + "兩步火轉移至末次安全區");
+            // 远程保持第二步落点，轮到自己接刀时再进场中。
+            timeline.At(8.90, () => MoveAll(slot => routes[slot].Exit, 10.52,
+                firstHit + TrinityInterval + 0.12, urgent: true), name + "兩步火轉移至末次安全區");
 
             for (var wave = 0; wave < volleys.Length; wave++)
             {
@@ -127,8 +149,9 @@ namespace Simulant.Content.U6a.Presets
             }
 
             // 同刻先结算地火，再按当前仇恨移动。
-            timeline.At(HitAt(2), () => 三剑一体.MoveInside(preset, group, front, HitAt(3)), name + "雙坦和近戰進入目標圈");
-            timeline.At(HitAt(3), 三剑一体.Build(preset, group, firstHit - HitAt(3), heading));
+            timeline.At(HitAt(2), () => MoveInside(front, HitAt(3)), name + "雙坦和近戰進入目標圈");
+            // 第一刀的最近引导从场中发出，沿用读条时的朝向。除双坦和接刀者外，只有近战重新就位。
+            timeline.At(HitAt(3), BuildTrinity(group, firstHit - HitAt(3), (Center, heading), moveOutside: IsMelee));
             return timeline;
 
             double HitAt(int beat) => beat == 0 ? 6.90 : 6.94 + beat * 1.87;
@@ -141,9 +164,9 @@ namespace Simulant.Content.U6a.Presets
                 {
                     if (!InRange(blast.Point))
                         continue;
-                    scene.Run(beat == 0
-                        ? preset.Avoid(label, action, blast.Point, blast.Heading)
-                        : preset.AvoidGround(label, action, blast.Point, blast.Heading));
+                    Scene.Run(beat == 0
+                        ? Avoid(label, action, blast.Point, blast.Heading)
+                        : AvoidGround(label, action, blast.Point, blast.Heading));
                 }
             }
         }

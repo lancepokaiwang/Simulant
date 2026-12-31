@@ -1,4 +1,5 @@
-﻿using Simulant.Core;
+﻿using Simulant.ACT;
+using Simulant.Core;
 using Simulant.Core.Entity;
 using Simulant.Core.Environment;
 using Simulant.Game;
@@ -7,6 +8,7 @@ using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Runtime.PlayerActions;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -39,15 +41,21 @@ namespace Simulant.Simulation
         public abstract PhaseData Phase { get; }
         /// <summary>启动和停止模拟时应用的场地效果，默认取对应阶段；空槽位跳过。</summary>
         public virtual IReadOnlyList<ushort?> InitialMapEffects => Phase.MapEffectFlags;
+        /// <summary>繁中服分支：副本專用技能在 ContentExAction 表的列號，0 是沒有。</summary>
+        public virtual byte DutyAction => 0;
         /// <summary>开场模拟公开场地标点，按设置生成 ACT 日志。停止时本地清除，无标点时保持 null。</summary>
         public virtual WaymarkLayout Waymarks => null;
         public abstract string Description { get; }
+        protected const string ManualStartHint = "需要手動開怪的預設使用戰鬥倒計時觸發開怪，如 /cd 10。";
         /// <summary>占位预设设为 false，保留展示信息但禁止创建模拟会话。</summary>
         public virtual bool IsImplemented => true;
         /// <summary>默认布置好场地后立即开战。设为 true 时，由玩家发起倒计时，归零时开战。</summary>
-        public virtual bool ManualStart => false;
+        public virtual bool ManualStart { get; internal set; }
         /// <summary>开战到机制开始的间隔，单位为秒。</summary>
         protected virtual double StartDelay => 2;
+        /// <summary>开启 ACT 日志时，进战 0.5 秒后向 Triggernometry 单独发送初始化日志 <c>SimulantInit:此内容</c>，用于不方便拆分初始化的机制。</summary>
+        /// <remarks>预设需预留至少 1 秒开场时间。作为子预设运行时不生效。</remarks>
+        protected virtual string TriggernometryInitLog => null;
 
         /// <summary>
         /// 繁中服分支（2026-12-19）：這一輪停止後，介面要重新載入區域並進入預設開始的階段（<see cref="Phase"/>）。
@@ -90,23 +98,74 @@ namespace Simulant.Simulation
         /// <summary>开始模拟时应用到本机角色的等级。</summary>
         public abstract int Level { get; }
 
-        /// <summary>本轮运行使用的插件宿主。</summary>
-        protected PluginHost _host { get; private set; }
-        /// <summary>界面选中的预设实例，提供本轮的配置值。</summary>
-        protected SimPresetBase _preset { get; private set; }
+        // 完整阶段与每次机制共用同一场战斗。各次点名、走位和临时物件留在对应的子预设实例中。
+        private protected sealed class RunState
+        {
+            internal PluginHost Host;
+            internal int World;
+            internal SimPresetBase Preset;
+            internal SimScheduler Scheduler;
+            internal Random Random;
+            internal Random MovementRandom;
+            internal Role8 PlayerSlot = Role8.MT;
+            internal double TimelineStartedAt;
+            internal double Origin;
+            internal bool WeatherChanged;
+            internal bool BgmChanged;
+            // 繁中服分支：本輪固定過畫面的時刻。
+            internal bool TimeFrozen;
+            internal bool IsComplete;
+            // 以下由繁中服分支新增。完整階段的子預設和父預設共用同一份 RunState，這些也要一起共用。
+            internal Action FinishTimeline;
+            internal Action ExerciseCompleted;
+            internal SegmentRandomSource RandomSource;
+            internal SegmentStreams Segment;
+            internal SimPresetBase SegmentOwner;
+            internal Random OpeningRandom;
+            internal bool DemoMode;
+            internal readonly Dictionary<Type, PresetConfiguration> SubPresetOptions = new Dictionary<Type, PresetConfiguration>();
+            internal int Mistakes;
+            internal readonly HashSet<EntityIdentity> MarkedWrong = new HashSet<EntityIdentity>();
+        }
 
-        internal SimScheduler Scheduler { get; set; }
+        private protected RunState _state = new RunState();
+
+        protected PluginHost _host => _state.Host;
+        /// <summary>界面选中的预设，子预设报告整场练习的名称时也使用它。</summary>
+        protected SimPresetBase _preset => _state.Preset;
+
+        protected bool IsCurrentWorld => _state.World == _host.WorldGeneration;
+        internal bool IsComplete => _state.IsComplete;
+        internal SimScheduler Scheduler
+        {
+            get => _state.Scheduler;
+            set => _state.Scheduler = value;
+        }
+
         /// <summary>正常结束时间轴，并由会话统一回收实体和复原场地。</summary>
-        internal Action FinishTimeline { get; set; }
+        internal Action FinishTimeline
+        {
+            get => _state.FinishTimeline;
+            set => _state.FinishTimeline = value;
+        }
+
         /// <summary>本輪練習演完時通知會話，供連續練習判斷何時開始下一輪（繁中服移植新增）。</summary>
-        internal Action ExerciseCompleted { get; set; }
+        internal Action ExerciseCompleted
+        {
+            get => _state.ExerciseCompleted;
+            set => _state.ExerciseCompleted = value;
+        }
+
         protected void NotifyExerciseCompleted() => ExerciseCompleted?.Invoke();
 
-        /// <summary>把另一個預設當成子段落執行時，讓它共用本輪的宿主、排程與亂數（繁中服移植新增）。場景由泛型子類別接手。</summary>
+        /// <summary>
+        /// 把另一個預設當成子段落執行時，讓它共用本輪的宿主、排程與亂數（繁中服移植新增）。場景由泛型子類別接手。
+        /// 和原作者的 CreateSubPreset 不同：子段落保留自己的 RunState，零點、失誤與段落亂數都和父預設分開。
+        /// </summary>
         private protected void AdoptRuntimeCore(SimPresetBase parent)
         {
-            _host = parent._host;
-            _preset = parent._preset;
+            _state.Host = parent._host;
+            _state.Preset = parent._preset;
             Scheduler = parent.Scheduler;
             // 繁中服分支（模擬重播）：子段落改用自己的段落亂數，單獨重跑這一段時點名、火雷才會和全程相同。
             // 同一個實例重複 AdoptRuntime（例如先 EmbedWithSavedOptions 再 Embed）會拿到同一組，不會多算出現次數。
@@ -114,38 +173,39 @@ namespace Simulant.Simulation
                 UseSegmentRandom(parent.RandomSource, parent.Segment);
             else
                 Random = parent.Random;
+            // 走位亂數不影響點名，段落之間共用同一條就好。
+            MovementRandom = parent.MovementRandom;
             FinishTimeline = parent.FinishTimeline;
-            _world = parent._world;
+            _state.World = parent._state.World;
         }
 
-        internal bool IsComplete { get; private protected set; }
-        private int _world;
-        private bool _weatherChanged;
-        private bool _bgmChanged;
-        protected bool IsCurrentWorld => _world == _host.WorldGeneration;
-
-        /// <summary>本场模拟的机制随机源。在加载选项、构建时间轴和执行节点时可用。</summary>
-        protected internal Random Random { get; internal set; }
+        /// <summary>整场共享的机制随机源，用于选项、点名、分组和技能变化。</summary>
+        protected internal Random Random
+        {
+            get => _state.Random;
+            internal set => _state.Random = value;
+        }
 
         // ── 段落亂數（繁中服分支新增，模擬重播用）──
         /// <summary>本場模擬的段落亂數來源；由會話建立，子段落沿用父預設的來源。</summary>
-        internal SegmentRandomSource RandomSource { get; private set; }
+        internal SegmentRandomSource RandomSource => _state.RandomSource;
         /// <summary>這個段落實例拿到的亂數。</summary>
-        internal SegmentStreams Segment { get; private set; }
+        internal SegmentStreams Segment => _state.Segment;
         /// <summary>段落的識別：預設的類別全名。</summary>
         internal string SegmentKey => GetType().FullName;
         /// <summary>只在單獨執行時才跑的開場抽籤（選項的隨機值、開場擺位）用這條，不消耗段落亂數。</summary>
-        protected internal Random OpeningRandom { get; private set; }
+        protected internal Random OpeningRandom => _state.OpeningRandom;
 
         /// <summary>從來源取得這個段落實例的亂數：機制用 Random，開場用 OpeningRandom。</summary>
         /// <param name="parent">串接時父預設的段落；根段落為 null。重播用它算出每個段落在哪裡結束。</param>
         internal void UseSegmentRandom(SegmentRandomSource source, SegmentStreams parent = null)
         {
-            RandomSource = source ?? throw new ArgumentNullException(nameof(source));
+            _state.RandomSource = source ?? throw new ArgumentNullException(nameof(source));
             var previous = Segment;
-            Segment = source.Issue(this, SegmentKey, parent);
+            _state.SegmentOwner = this;
+            _state.Segment = source.Issue(this, SegmentKey, parent);
             Random = Segment.Exercise;
-            OpeningRandom = Segment.Opening;
+            _state.OpeningRandom = Segment.Opening;
             if (!ReferenceEquals(previous, Segment))
                 Simulant.SimReplay.ReplayCapture.Current?.Segment(Segment);
         }
@@ -325,13 +385,20 @@ namespace Simulant.Simulation
         /// <summary>要記錄軌跡的敵人：本輪的角色扣掉小隊、本機角色與技能假人。</summary>
         internal virtual IEnumerable<SimActor> ReplayEnemies => Enumerable.Empty<SimActor>();
 
+        /// <summary>整场共享的走位随机源，用于落点、路线、面向和假队员的行动时机。</summary>
+        protected internal Random MovementRandom
+        {
+            get => _state.MovementRandom;
+            internal set => _state.MovementRandom = value;
+        }
+
         /// <summary>为会话创建独立的执行实例，界面保存的选项在每轮开始时读入。</summary>
         internal SimPresetBase CreateRun(PluginHost host)
         {
             var run = (SimPresetBase)Activator.CreateInstance(GetType());
-            run._host = host ?? throw new ArgumentNullException(nameof(host));
-            run._world = host.WorldGeneration;
-            run._preset = this;
+            run._state.Host = host ?? throw new ArgumentNullException(nameof(host));
+            run._state.World = host.WorldGeneration;
+            run._state.Preset = this;
             return run;
         }
 
@@ -360,17 +427,20 @@ namespace Simulant.Simulation
         }
 
         internal abstract void Prepare(SimEntityManager entities);
-        internal abstract void Start();
+        internal abstract void Start(Action onPartyReady = null);
 
         internal void Stop()
         {
             _host.LogSim($"正在停止模擬：{_preset.Name}（{_preset.Phase.Name}）");
             TryStop(OnStop);
             TryStop(AfterStop);
-            if (_weatherChanged && IsCurrentWorld)
+            if (_state.WeatherChanged && IsCurrentWorld)
                 TryStop(() => _host.EnvironmentService.SetWeather(Phase.Weather, 0));
-            if (_bgmChanged && IsCurrentWorld)
+            if (_state.BgmChanged && IsCurrentWorld)
                 TryStop(() => _host.EnvironmentService.SetBgm(Phase.BGM));
+            // 時刻是整個客戶端共用的，換了區域也要還原。
+            if (_state.TimeFrozen)
+                TryStop(() => _host.EnvironmentService.FreezeTime(null));
         }
 
         // 个别恢复步骤失败时，仍需继续恢复其余项目。
@@ -398,6 +468,11 @@ namespace Simulant.Simulation
         /// <summary>繁中服分支：保留原作者改成 OnStart 之前的入口；兩者擇一覆寫。</summary>
         protected virtual void BuildTimeline(SimTimeline timeline)
             => throw new NotSupportedException("本預設沒有定義開場流程。");
+
+        /// <summary>进战后在副本时间轴接收本机技能结算。平 A 可用 IsAutoAttack 区分，子预设由完整阶段按需转发。</summary>
+        internal virtual void OnPlayerAbility(PlayerActionResult result)
+        {
+        }
 
         protected virtual void OnStop()
         {
@@ -435,13 +510,29 @@ namespace Simulant.Simulation
 
         protected void SetWeather(byte weather, float transition)
         {
-            _weatherChanged = weather != Phase.Weather;
+            _state.WeatherChanged = weather != Phase.Weather;
             _host.EnvironmentService.SetWeather(weather, transition);
         }
 
+        /// <summary>繁中服分支：固定畫面的時刻（一天中的第幾秒），停止時還原。</summary>
+        protected void FreezeTime(long secondOfDay)
+        {
+            if (_host.EnvironmentService.FreezeTime(secondOfDay))
+                _state.TimeFrozen = true;
+        }
+
+        /// <summary>繁中服分支：允許動作檔裡的鏡頭軌接管鏡頭。停止、暫停、出錯時由 <see cref="SimSession"/> 還原。</summary>
+        protected void AllowTimelineCamera() => _host.EnvironmentService.AllowTimelineCamera();
+
+        /// <summary>繁中服分支：整個畫面轉白。停止、暫停、出錯時會立刻退掉。</summary>
+        protected void WhiteOut(float seconds) => _host.EnvironmentService.WhiteOut(seconds);
+
+        /// <summary>繁中服分支：從 <see cref="WhiteOut"/> 的全白退回來。</summary>
+        protected void WhiteIn(float seconds) => _host.EnvironmentService.WhiteIn(seconds);
+
         protected void SetBgm(ushort bgm)
         {
-            _bgmChanged = bgm != Phase.BGM;
+            _state.BgmChanged = bgm != Phase.BGM;
             _host.EnvironmentService.SetBgm(bgm);
         }
 
@@ -463,22 +554,20 @@ namespace Simulant.Simulation
                 Scheduler.ScheduleAfter(firstDelay, Check, name);
         }
 
-        private double _timelineStartedAt;
         // 繁中服分支：串接執行的子段落需要把零點設成父時間軸上的位置，因此開放給組件內設定。
         // 繁中服分支（模擬重播）：每次設定零點都記進重播檔，重播時用來對齊各段的時間。
         internal double Origin
         {
-            get => _origin;
+            get => _state.Origin;
             set
             {
-                _origin = value;
+                _state.Origin = value;
                 Simulant.SimReplay.ReplayCapture.Current?.Anchor(this, value);
                 // 重播時用同一段落第幾次設定零點對上紀錄，把軌跡、技能、血量平移到現在的零點。
                 Simulant.SimReplay.ReplayPlayback.Current?.OnAnchor(SegmentKey, Segment?.Occurrence ?? 0, value);
             }
         }
 
-        private double _origin;
         internal volatile QuickProgress QuickPhase;
         internal virtual int QuickSection => -1;
 
@@ -497,8 +586,8 @@ namespace Simulant.Simulation
         /// <summary>记录时间轴的实际起点，快进和开场演出通过偏移量共用这个零点。</summary>
         protected void BeginTimeline(double offset = 0)
         {
-            _timelineStartedAt = Scheduler.ElapsedSeconds;
-            Origin = _timelineStartedAt + offset;
+            _state.TimelineStartedAt = Scheduler.ElapsedSeconds;
+            Origin = _state.TimelineStartedAt + offset;
             Scheduler.CurrentTimelineOrigin = Origin;
         }
 
@@ -585,16 +674,28 @@ namespace Simulant.Simulation
 
         /// <summary>按本轮零点排入节点；快进跳过的时段在实际开场时按原顺序处理。</summary>
         internal void PlayFromOrigin(SimTimeline timeline)
-            => Scheduler.PlayAt(timeline, Origin, _timelineStartedAt);
+            => Scheduler.PlayAt(timeline, Origin, _state.TimelineStartedAt);
 
         // 繁中服分支：進戰需要場景，實作在 SimPresetBase<TScene>。
         private protected virtual void WaitForPull()
         {
         }
 
-        private protected virtual void EnterCombat()
+        internal virtual void EnterCombat()
         {
         }
+
+        /// <summary>
+        /// 繁中服分支：自有副本在時間軸的第一個節點才非同步生成小隊（見 PrepareParty(Action)），由 EnterCombatUnlessCountingDown 進戰；
+        /// 原作者的副本由 Start 先建好小隊。和 <see cref="ClockFollowsSubTimeline"/> 是同一批預設。
+        /// </summary>
+        private protected virtual bool PreparesOwnParty => !ClockFollowsSubTimeline;
+
+        /// <summary>
+        /// 繁中服分支：開場時要不要先進戰並等 OverlayPlugin 的進戰日誌（104），觸發器才來得及初始化。
+        /// 手動開怪、重播與自有副本各有自己的進戰時機，不等。
+        /// </summary>
+        internal bool WaitsForCombatLog => !ManualStart && !PreparesOwnParty && Simulant.SimReplay.ReplayPlayback.Current == null;
 
         /// <summary>繁中服分支：沿用原本的倒數起點，先記下本段零點，串接後不能讀到下一段的零點。</summary>
         protected void ScheduleOpeningCountdown(int countdown, string what = "戰鬥", Action onPull = null)
@@ -748,18 +849,72 @@ namespace Simulant.Simulation
         /// <summary>這個位子的隊員目前是否接受走位指揮；副本可覆寫（例如已陣亡的人不走位）。繁中服分支新增。</summary>
         protected internal virtual bool CanDirect(int slot) => true;
 
+        /// <summary>在当前场景中为一次机制创建独立实例，只读取本轮解法，不重复布置小队、开怪或启动时间轴。</summary>
+        protected T CreateSubPreset<T>() where T : SimPresetBase<TScene>, new()
+        {
+            var child = new T
+            {
+                _state = _state,
+                Scene = Scene
+            };
+            // 繁中服分支：選項經過機制選項的共用值與重播紀錄，不直接讀設定檔。
+            child.LoadSubPresetOptions(SubPresetOptions(child));
+            return child;
+        }
+
+        /// <summary>
+        /// 繁中服分支：子預設沿用的選項。順序是同副本共用的選擇、單獨練習存下的值，都沒有時由子預設自己決定。
+        /// 每個值都寫進重播檔，重播時改用紀錄的值。沒有這些紀錄的舊錄影沿用單獨練習存下的值。
+        /// 同一種子預設在一場裡可以建立多次，只讀取與記錄一次。
+        /// </summary>
+        private PresetConfiguration SubPresetOptions(SimPresetBase child)
+        {
+            if (_state.SubPresetOptions.TryGetValue(child.GetType(), out var known))
+                return known;
+
+            var saved = _host.Configuration.Presets.Find(item => item.Id == child.GetType().FullName);
+            var result = new PresetConfiguration { Id = child.GetType().FullName };
+            foreach (var option in child.Options)
+            {
+                // 職能由整輪共用，不從單獨練習的設定讀。
+                if (string.IsNullOrEmpty(option.PropertyName) || option.PropertyName == nameof(PlayerSlot))
+                    continue;
+
+                var value = (IsReplay ? null : option.SharedValue(_host.Configuration, child.TerritoryId))
+                    ?? saved?.Options.Find(item => item.Name == option.PropertyName)?.Value;
+                // 選項清單是共用機制的實例，名稱沿用改架構前的「類別.屬性」。
+                value = (_state.SegmentOwner ?? this).ReplayableSetting(child.GetType().Name + "." + option.PropertyName, value ?? string.Empty);
+                if (!string.IsNullOrEmpty(value))
+                    result.Options.Add(new PresetOptionConfiguration { Name = option.PropertyName, Value = value });
+            }
+            return _state.SubPresetOptions[child.GetType()] = result;
+        }
+
+        /// <summary>完整阶段复用单练的解法时，在这里选择沿用的选项及本轮独立随机的条件。</summary>
+        protected virtual void LoadSubPresetOptions(PresetConfiguration options)
+        {
+        }
+
         /// <summary>副本需要声明的假实体的数量。需要确保足够假实体轮换使用。</summary>
         protected virtual int HelperCount => 0;
 
         /// <summary>八人队练习选择的职能。预设在 Options 中加入 Role8Option() 时才显示。</summary>
-        public Role8 PlayerSlot { get; set; } = Role8.MT;
+        public Role8 PlayerSlot
+        {
+            get => _state.PlayerSlot;
+            set => _state.PlayerSlot = value;
+        }
 
         protected static ComboBoxOption<Role8> Role8Option() => RoleOption<Role8>(nameof(PlayerSlot));
 
         // ── 示範模式（繁中服分支新增）──
         /// <summary>示範：自己的位子由替身照模擬隊員的走位跑，本人旁觀，不受機制判定。選項由 AllOptions 自動附加在職能選項後面。</summary>
         [SimOption(IsOptional = true)]
-        public bool DemoMode { get; set; }
+        public bool DemoMode
+        {
+            get => _state.DemoMode;
+            set => _state.DemoMode = value;
+        }
 
         /// <summary>本輪是否為示範模式。單人練習沒有模擬隊員，不適用。</summary>
         internal bool IsDemo => DemoMode && !IsSolo;
@@ -1075,7 +1230,16 @@ namespace Simulant.Simulation
 
             void Begin()
             {
+                var initLog = TriggernometryInitLog;
+                if (initLog != null && StartDelay < 1)
+                    throw new InvalidOperationException($"指定 {nameof(TriggernometryInitLog)} 的預設必須將 {nameof(StartDelay)} 設為至少 1 秒。");
+
+                // 繁中服分支：示範模式下自己的位子是替身，進戰固定用本機角色（見 EnterCombat）。
                 EnterCombat();
+                Scene.EntityManager.PlayerAbility = OnPlayerAbility;
+                // 繁中服分支：重播不寫 ACT 的戰鬥紀錄，也不初始化觸發器。
+                if (initLog != null && !IsReplay && _host.Configuration.GenerateActLogs)
+                    Scheduler.ScheduleAfter(0.5, () => TriggernometryInterop.QueueInitLog(initLog), "初始化 Triggernometry");
                 onCombat();
                 if (startMechanic != null)
                     Scheduler.ScheduleAfter(StartDelay, startMechanic, "開始階段機制");
@@ -1086,7 +1250,7 @@ namespace Simulant.Simulation
         /// 繁中服分支：讓本機角色進入戰鬥並開始 ACT 的戰鬥紀錄；同一輪只做一次。
         /// 示範模式下自己的位子是替身，所以固定用本機角色。重播不開新的 ACT 戰鬥紀錄（使用者決定，2026-12-23）。
         /// </summary>
-        private protected override void EnterCombat()
+        internal override void EnterCombat()
         {
             var player = _host.EntityProvider.GetMyself();
             if (player == null || !player.IsAlive)
@@ -1107,20 +1271,23 @@ namespace Simulant.Simulation
         }
 
         /// <summary>按职能生成模拟队员，单练只借用本机角色。</summary>
-        protected void PrepareParty()
+        private void PrepareParty()
         {
             if (IsSolo)
                 Scene.PrepareSoloParty();
             else
             {
                 // 繁中服分支：示範與重播時自己的位子由替身站位；職業與血量照副本或紀錄指定。
-                Scene.GeneratePartyMembers((int)PlayerSlot, PartyRoles, IsSpectating, StandInNamePrefix,
+                Scene.GeneratePartyMembers((int)PlayerSlot, checked((byte)Level), PartyRoles, IsSpectating, StandInNamePrefix,
                     Simulant.SimReplay.ReplayPlayback.Current?.Job, PartyMaxHp);
                 AfterPartyReady();
             }
         }
 
-        /// <summary>开场实体生成完毕后再放置全队，默认朝北。单练保留当前位置和面向。</summary>
+        /// <summary>开场只放置假队员，保留本机角色的位置和面向。</summary>
+        protected virtual bool KeepPlayerPosition => false;
+
+        /// <summary>开场实体生成完毕后放置队员，默认朝北。单人模式跳过放置。</summary>
         protected void PositionParty(Func<int, SimPosition> destination, Vector2? faceTowards = null)
         {
             if (IsSolo)
@@ -1141,7 +1308,7 @@ namespace Simulant.Simulation
                 return;
             }
 
-            Scene.GeneratePartyMembers((int)PlayerSlot, () =>
+            Scene.GeneratePartyMembers((int)PlayerSlot, checked((byte)Level), () =>
             {
                 AfterPartyReady();
                 ready();
@@ -1165,6 +1332,9 @@ namespace Simulant.Simulation
                 return;
             for (var slot = 0; slot < Scene.Party.Count; slot++)
             {
+                if (KeepPlayerPosition && slot == Self)
+                    continue;
+
                 var actor = Scene.Party[slot];
                 // 繁中服分支（模擬重播）：開場擺位只在單獨執行時發生，改用開場亂數。
                 actor.Pos = destination(slot).Sample(OpeningRandom ?? Random);
@@ -1172,26 +1342,26 @@ namespace Simulant.Simulation
             }
         }
 
-        /// <summary>按本轮机制的相对时刻指挥假队员到位和保持站位。</summary>
-        internal void Move(int slot, SimPosition position, double arrive, double hold, bool urgent = false,
+        /// <summary>按本轮相对时间指定到达时限或（最早，最晚）区间，每名假队员独立安排到位并保持至 hold。</summary>
+        internal void Move(int slot, SimPosition position, ArrivalWindow arrive, double hold, bool urgent = false,
             bool gapClose = false, double northHeading = π)
         {
             if (!IsSolo && IsSimulated(slot) && CanDirect(slot))
             {
                 var origin = TimelineOrigin;
-                Scene.Party[slot].MoveForMechanic(position, origin + arrive, origin + hold, urgent, northHeading, gapClose);
+                Scene.Party[slot].MoveForMechanic(position, arrive.FromOrigin(origin), origin + hold, urgent, northHeading, gapClose);
             }
         }
 
-        internal void MoveAll(SimPosition destination, double arrive, double hold, bool urgent = false,
+        internal void MoveAll(SimPosition destination, ArrivalWindow arrive, double hold, bool urgent = false,
             bool gapClose = false, double northHeading = π)
             => MoveAll(_ => destination, arrive, hold, urgent, gapClose, northHeading);
 
-        internal void MoveAll(IReadOnlyList<SimPosition> destinations, double arrive, double hold, bool urgent = false,
+        internal void MoveAll(IReadOnlyList<SimPosition> destinations, ArrivalWindow arrive, double hold, bool urgent = false,
             bool gapClose = false, double northHeading = π)
             => MoveAll(slot => destinations[slot], arrive, hold, urgent, gapClose, northHeading);
 
-        internal void MoveAll(Func<int, SimPosition> destination, double arrive, double hold, bool urgent = false,
+        internal void MoveAll(Func<int, SimPosition> destination, ArrivalWindow arrive, double hold, bool urgent = false,
             bool gapClose = false, double northHeading = π)
         {
             for (var slot = 0; slot < Scene.Party.Count; slot++)
@@ -1234,9 +1404,8 @@ namespace Simulant.Simulation
                     .WithAttribution(result.Participants.Select(member => member.Slot)), result)
             };
 
-        private readonly HashSet<EntityIdentity> _markedWrong = new HashSet<EntityIdentity>();
-        protected int Mistakes { get; private set; }
-        protected int MarkedCount => _markedWrong.Count;
+        protected int Mistakes => _state.Mistakes;
+        protected int MarkedCount => _state.MarkedWrong.Count;
         protected virtual bool Passed => Mistakes == 0;
 
         /// <summary>繁中服分支：結束後保留演出幾秒再清場。</summary>
@@ -1249,7 +1418,7 @@ namespace Simulant.Simulation
             if (Scheduler.HasFailed)
                 return;
 
-            IsComplete = true;
+            _state.IsComplete = true;
             Scene.EntityManager.EndCombat();
             if (Passed)
                 MarkCorrect(Scene.Party[Self]);
@@ -1262,7 +1431,7 @@ namespace Simulant.Simulation
         /// <summary>每次失误都计数，只有机制明确归责的角色才画叉。</summary>
         protected string RecordMistake(MechanicError error)
         {
-            Mistakes++;
+            _state.Mistakes++;
             foreach (var slot in error.Offenders)
                 MarkWrong(Scene.Party[slot]);
             return FormatFailure(error);
@@ -1315,13 +1484,13 @@ namespace Simulant.Simulation
         /// <summary>在指定实体头顶显示错号，同一轮练习中每个实体只标记一次。</summary>
         protected void MarkWrong(SimActor actor)
         {
-            if (actor?.IsActive == true && _markedWrong.Add(actor.Entity.Identity))
+            if (actor?.IsActive == true && _state.MarkedWrong.Add(actor.Entity.Identity))
                 ShowMarker(actor, "m0489trg_b0c");
         }
 
         protected void MarkWrong(uint entityId) => MarkWrong(Scene.EntityManager.FindActor(entityId));
 
-        protected bool WasMarkedWrong(SimActor actor) => _markedWrong.Contains(actor.Entity.Identity);
+        protected bool WasMarkedWrong(SimActor actor) => _state.MarkedWrong.Contains(actor.Entity.Identity);
 
         private void ShowMarker(SimActor actor, string marker)
         {
@@ -1350,6 +1519,7 @@ namespace Simulant.Simulation
         internal sealed override void Prepare(SimEntityManager entities)
         {
             _host.LogSim($"正在開始模擬：{_preset.Name}（{_preset.Phase.Name}）");
+            _host.EnvironmentService.LogBgmState("開始模擬");
             Scene = CreateScene(entities);
             // 繁中服分支（模擬重播）：重播時選項照紀錄，不讀、也不改動介面上的選項。
             if (IsReplay)
@@ -1385,11 +1555,20 @@ namespace Simulant.Simulation
             _host.LogSim($"重播：職能 {PlayerSlot}、{(DemoMode ? "示範" : "一般")}模式（紀錄當時）。");
         }
 
-        internal sealed override void Start()
+        internal sealed override void Start(Action onPartyReady = null)
         {
-            Scene.EntityManager.Attach(_host.EntityProvider.GetMyself());
+            // 触发器收到 104 时会逐个查找队员实体，自动开怪须在队员就绪后、生成木人和首领前确认进战。
+            // 繁中服分支：自有副本在自己的時間軸裡生成小隊與進戰。
+            if (!PreparesOwnParty)
+            {
+                PrepareParty();
+                onPartyReady?.Invoke();
+            }
+
             if (HelperCount > 0)
                 Scene.SpawnHelpers(HelperCount);
+            if (ManualStart)
+                Scene.EntityManager.DeferEnemyCombat();
             OnStart();
             _host.LogSim("模擬已開始。");
         }

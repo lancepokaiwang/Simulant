@@ -34,12 +34,20 @@ namespace Simulant.Tests
         public void Reads_morn_afah_flag(string header, bool expected)
             => Assert.Equal(expected, SimActorBehaviorOptions.ParseMornAfahHpCheck(header));
 
+        [Theory]
+        [InlineData("tether=1;morn=1", false)] // 地火光暗改成隨機以前的紀錄
+        [InlineData("tether=1;morn=1;exa=1", true)]
+        [InlineData(null, false)]
+        public void Reads_exaflare_flag(string header, bool expected)
+            => Assert.Equal(expected, SimActorBehaviorOptions.ParseRandomExaflareLight(header));
+
         [Fact]
         public void Live_default_is_on()
         {
             Assert.True(new SimActorBehaviorOptions().UptimePositioning);
             Assert.True(new SimActorBehaviorOptions().LightTetherRange);
             Assert.True(new SimActorBehaviorOptions().MornAfahHpCheck);
+            Assert.True(new SimActorBehaviorOptions().RandomExaflareLight);
         }
 
         /// <summary>設定檔用 XmlSerializer：旗標不寫入，讀回既有設定仍是開啟。</summary>

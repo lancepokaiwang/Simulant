@@ -36,16 +36,26 @@ namespace Simulant.Content.U6a.Presets
 
         protected override int HelperCount => 6;
 
+        // 托尔丹在读条前 0.1 秒举剑。
+        internal const double RaiseLead = 0.1;
+
         protected override SimTimeline BuildExercise()
         {
             var timeline = new SimTimeline();
             // 繁中服分支（2026-12-23）：讀條開始時的首領面向決定整組機制的正面。坦克空檔會走到正北帶著首領轉向，先留在起始位置。
             timeline.At(0, () => HoldTanks(3.1), "讀條前坦克保持起始站位");
-            timeline.At(2.9, () => Scene.ThordanP7.SetModelState(Npcs.托尔丹举剑), "死亡輪迴劍舉劍");
-            // 繁中服分支（2026-12-23）：多傳三劍一體開始的時間（見 Build 的 trinityAt）。
-            timeline.At(3, () => Play(Build(this, 1, TowerMode, 21.49 - 三剑一体.Lead - 3)), "第 1 輪死亡輪迴劍");
-            timeline.At(21.49 - 三剑一体.Lead, 三剑一体.Build(this, 1));
+            timeline.At(3 - RaiseLead, BuildMechanic(1, 21.49 - 3));
             timeline.At(27.3, Complete, "死亡輪迴劍結束");
+            return timeline;
+        }
+
+        internal SimTimeline BuildMechanic(int group, double firstHit)
+        {
+            var occurrence = group / 3 + 1;
+            var timeline = new SimTimeline();
+            timeline.At(0, () => Scene.ThordanP7.SetModelState(Npcs.托尔丹举剑), $"第 {occurrence} 輪死亡輪迴劍舉劍");
+            timeline.At(RaiseLead, () => Play(BuildTowers(occurrence, firstHit - TrinityLead)), $"第 {occurrence} 輪死亡輪迴劍");
+            timeline.At(RaiseLead + firstHit - TrinityLead, BuildTrinity(group));
             return timeline;
         }
 
@@ -53,16 +63,15 @@ namespace Simulant.Content.U6a.Presets
         /// 繁中服分支（2026-12-23）新增：接下來的三劍一體開始的時間（從這裡的讀條起算）。它用當時的首領面向決定正面，
         /// 所以坦克在塔裡留到那時，不走到正北。
         /// </param>
-        internal static SimTimeline Build(U6aPreset preset, int occurrence, BackTower mode, double trinityAt)
+        private SimTimeline BuildTowers(int occurrence, double trinityAt)
         {
-            var scene = preset.Scene;
-            var heading = scene.ThordanP7.Heading;
+            var heading = Scene.ThordanP7.Heading;
             var timeline = new SimTimeline();
-            var ice = preset.Random.Next(2) == 0;
+            var ice = Random.Next(2) == 0;
             var directions = P7SwordDirections(UnitVector(heading));
             var centers = directions.Select(SwordCenter).ToArray();
-            preset.SwordOrigins = centers.Select(point => (point, 0f)).ToArray();
-            var soloTank = mode == BackTower.Shared ? (int?)null : mode == BackTower.MT ? 0 : 1;
+            SwordOrigins = centers.Select(point => (point, 0f)).ToArray();
+            var soloTank = TowerMode == BackTower.Shared ? (int?)null : TowerMode == BackTower.MT ? 0 : 1;
             var assignments = soloTank.HasValue ? new[]
             {
                 new[] { 2, 3, 4, 5, 6, 7 }, new[] { 1 - soloTank.Value }, new[] { soloTank.Value }
@@ -77,45 +86,43 @@ namespace Simulant.Content.U6a.Presets
             timeline.At(0, () =>
             {
                 // 连续挥剑期间不随换坦转向，三塔末击后仍受本体最后一击的动画锁限制。
-                scene.ThordanP7.SuspendBehavior(HitAt(count - 1));
-                scene.ThordanP7.Cast(Actions.死亡轮回剑_读条, heading: heading);
+                Scene.ThordanP7.SuspendBehavior(HitAt(count - 1));
+                Scene.ThordanP7.Cast(Actions.死亡轮回剑_读条, heading: heading);
                 for (var i = 0; i < centers.Length; i++)
-                    scene.NextDummy(centers[i]).BeginCast(casts[i], omenDelay: TowerOmenDelays[i]);
+                    Scene.NextDummy(centers[i]).BeginCast(casts[i]);
             }, name + "本體與三塔讀條");
             timeline.At(0.94, () =>
             {
                 for (var i = 0; i < centers.Length; i++)
                 {
-                    var safe = preset.TowerPosition(directions[i], ice);
+                    var safe = TowerPosition(directions[i], ice);
                     // 繁中服分支（2026-12-23）：坦克至少留到三劍一體開始後 0.1 秒（見 trinityAt）。
                     foreach (var slot in assignments[i])
-                        preset.Move(slot, safe, 6.47, System.Math.Max(6.75 + count * 1.07, slot < 2 ? trinityAt + 0.1 : 0));
+                        Move(slot, safe, (3.0, 6.2), Math.Max(6.75 + count * 1.07, slot < 2 ? trinityAt + 0.1 : 0));
                 }
             }, name + "分組進入安全半側塔");
-            if (soloTank.HasValue && preset.IsSimulated(soloTank.Value)) // 繁中服分支：示範模式下自己的替身也要開無敵
-                timeline.At(6.2, () => scene.Party[soloTank.Value].UseInvulnerability(), name + "單踩後塔的假坦開無敵");
-            timeline.At(6.67, () => ResolveTowers(preset, name, centers, assignments, casts), name + "三塔首次結算");
-            timeline.At(0, 阿斯卡隆冰焰.Build(preset, 6.79, ice, heading, name));
-            timeline.At(HitAt(count - 1) - 0.85, () => scene.ThordanP7.SetModelState(Npcs.龙威骑神托尔丹.ModelState),
+            if (soloTank.HasValue && IsSimulated(soloTank.Value)) // 繁中服分支：示範模式下自己的替身也要開無敵
+                timeline.At(6.2, () => Scene.Party[soloTank.Value].UseInvulnerability(), name + "單踩後塔的假坦開無敵");
+            timeline.At(6.67, () => ResolveTowers(name, centers, assignments, casts), name + "三塔首次結算");
+            timeline.At(0, 阿斯卡隆冰焰.Build(this, 6.79, ice, heading, name));
+            timeline.At(HitAt(count - 1) - 0.85, () => Scene.ThordanP7.SetModelState(Npcs.龙威骑神托尔丹.ModelState),
                 name + "末擊前恢復姿態");
             var followups = new[] { Actions.死亡轮回剑_左右塔连击, Actions.死亡轮回剑_左右塔连击, Actions.死亡轮回剑_后塔连击 };
             for (var i = 1; i < count; i++)
             {
                 var pulse = i;
                 var swing = pulse == count - 1 ? Actions.死亡轮回剑_最后一击 : Actions.死亡轮回剑_挥剑;
-                timeline.At(HitAt(pulse) - 0.80, () => scene.ThordanP7.Execute(swing, heading: heading), name + "連續揮劍");
-                timeline.At(HitAt(pulse), () => ResolveTowers(preset, $"{name}／第 {pulse + 1} 擊", centers, assignments,
+                timeline.At(HitAt(pulse) - 0.80, () => Scene.ThordanP7.Execute(swing, heading: heading), name + "連續揮劍");
+                timeline.At(HitAt(pulse), () => ResolveTowers($"{name}／第 {pulse + 1} 擊", centers, assignments,
                     followups), name + "連續分攤");
             }
             return timeline;
         }
 
-        private static void ResolveTowers(U6aPreset preset, string name, Vector2[] centers, int[][] assignments,
-            ActionDef[] actions)
+        private void ResolveTowers(string name, Vector2[] centers, int[][] assignments, ActionDef[] actions)
         {
-            var scene = preset.Scene;
             for (var i = 0; i < centers.Length; i++)
-                scene.Run(CreateTower(centers[i], i));
+                Scene.Run(CreateTower(centers[i], i));
 
             AreaCheck CreateTower(Vector2 point, int index)
             {
@@ -126,7 +133,7 @@ namespace Simulant.Content.U6a.Presets
                     Visual = PlayTower
                 }.RequireSlots(expected);
                 if (index != 2 || expected.Length != 1)
-                    return tower.ReportTo(preset);
+                    return tower.ReportTo(this);
 
                 var tank = expected[0];
                 tower.Rule = members => members.Any(member => member.Slot == tank && !member.Actor.JudgementInvulnerable)
@@ -139,14 +146,14 @@ namespace Simulant.Content.U6a.Presets
                     var error = result.DescribeFailure(label, expected);
                     if (error.Missing.Count == 0 && error.Extra.Count == 0)
                         error.WithAttribution(expected, "自身無敵未覆蓋本次後塔判定");
-                    preset.Report(error, result);
+                    Report(error, result);
                 }
 
                 void PlayTower(CheckResult result)
                 {
-                    scene.NextDummy(point).Execute(actions[index], result: result);
+                    Scene.NextDummy(point).Execute(actions[index], result: result);
                     if (result.Participants.Count == 0)
-                        preset.Scheduler.ScheduleRelativeToNode(1.1, () => scene.NextDummy(point).Execute(Actions.死亡轮回剑_漏塔),
+                        Scheduler.ScheduleRelativeToNode(1.1, () => Scene.NextDummy(point).Execute(Actions.死亡轮回剑_漏塔),
                             label + "漏塔爆炸", finishOnMechanicFailure: true);
                 }
             }

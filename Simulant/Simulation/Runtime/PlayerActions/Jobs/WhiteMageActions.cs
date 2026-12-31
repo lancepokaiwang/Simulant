@@ -157,6 +157,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
             if (chargeMp && !TryGetMpCost(player, request, out mpCost))
                 return false;
 
+            var enhancedHealing = player.Level >= 85;
             switch (action)
             {
                 case ActionId.闪耀:
@@ -198,7 +199,9 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 case ActionId.救疗:
                     if (!TryGetPartyTarget(player, request, out target, allowSelf: true))
                         return false;
-                    main.AddHeal(target, action == ActionId.治疗 ? 12500u : 20000u);
+                    main.AddHeal(target, action == ActionId.治疗
+                        ? (enhancedHealing ? 12500u : 11250u)
+                        : (enhancedHealing ? 20000u : 17500u));
                     main.AddCombo(target);
                     break;
                 case ActionId.医治:
@@ -210,22 +213,23 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     hits = CreateHits(GetPartyInRange(player, request, target.Pos,
                         firstTarget: action == ActionId.愈疗 ? target : null));
                     main.AddHits(hits);
+                    var healing = action == ActionId.愈疗 ? (enhancedHealing ? 15000u : 13750u) :
+                        action == ActionId.医治 ? (enhancedHealing ? 10000u : 7500u) :
+                        enhancedHealing ? 6250u : 5000u;
                     foreach (var hit in hits)
                     {
-                        var healing = action == ActionId.医济 ? (player.Level >= 85 ? 6250u : 5000u) :
-                            action == ActionId.医养 ? 6250u : action == ActionId.愈疗 ? 13750u : 10000u;
                         AddGroupHealing(main, hit.Target, healing);
-                        if (action == ActionId.医济)
-                            main.AddHoTDoT(hit.Target, StatusId.医济, 15, player.Level >= 85 ? (ushort)3750 : (ushort)2500, isHealing: true);
                         if (action == ActionId.医养)
                             main.AddHoTDoT(hit.Target, StatusId.医养, 15, 4375, isHealing: true);
+                        else if (action == ActionId.医济)
+                            main.AddHoTDoT(hit.Target, StatusId.医济, 15, enhancedHealing ? (ushort)3750 : (ushort)2500, isHealing: true);
                         main.AddCombo(hit.Target);
                     }
                     break;
                 case ActionId.再生:
                     if (!TryGetPartyTarget(player, request, out target, allowSelf: true))
                         return false;
-                    main.AddHoTDoT(target, StatusId.再生, 18, 6250, isHealing: true);
+                    main.AddHoTDoT(target, StatusId.再生, 18, enhancedHealing ? (ushort)6250 : (ushort)5000, isHealing: true);
                     main.AddCombo(target);
                     break;
                 case ActionId.复活:
@@ -280,7 +284,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                 case ActionId.安慰之心:
                     if (!TryGetPartyTarget(player, request, out target, allowSelf: true) || !SpendBlueLily(player, request))
                         return false;
-                    main.AddHeal(target, 20000);
+                    main.AddHeal(target, enhancedHealing ? 20000u : 17500u);
                     main.AddGauge(target, 238, 1);
                     main.AddCombo(target);
                     break;
@@ -291,7 +295,7 @@ namespace Simulant.Simulation.Runtime.PlayerActions.Jobs
                     main.AddHits(hits);
                     foreach (var hit in hits)
                     {
-                        AddGroupHealing(main, hit.Target, 10000);
+                        AddGroupHealing(main, hit.Target, enhancedHealing ? 10000u : 7500u);
                         if (hit.Target == player)
                             main.AddGauge(hit.Target, 238, 1);
                         main.AddCombo(hit.Target);

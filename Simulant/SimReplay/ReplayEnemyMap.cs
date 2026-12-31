@@ -56,6 +56,13 @@ namespace Simulant.SimReplay
             }
         }
 
+        /// <summary>
+        /// 紀錄裡和這個參照同一類的其他敵人。從段落開始時，重複使用的一批小怪或武器出現順序可能和從頭播不同，
+        /// 配對會互換；外觀相同，位置對得上任何一個就不算差異。
+        /// </summary>
+        internal IReadOnlyList<string> Peers(string reference)
+            => _recorded.Values.Where(list => list.Contains(reference)).SelectMany(list => list).Where(item => item != reference).ToArray();
+
         /// <summary>已經配對過的敵人在紀錄裡的參照（不會新配對）。</summary>
         internal bool TryReference(uint liveId, out string reference)
         {

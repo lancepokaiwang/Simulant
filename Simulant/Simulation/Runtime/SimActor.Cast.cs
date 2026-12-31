@@ -21,6 +21,8 @@ namespace Simulant.Simulation.Runtime
         // 繁中服分支（讀條後的停頓）：追加讀條秒數與自動結算的排程時間（沒有自動結算時為 null），決定要不要保持詠唱姿勢、保底多久。
         internal float ExtraCastSeconds;
         internal double? EffectAt;
+        // 繁中服分支：結算演出已經播放，動作還在進行（追加讀條期間）。
+        internal bool EffectPlayed;
         /// <summary>繁中服分支：舊介面（見 SimActor.LegacyCast.cs）的結算演出；null 時走技能定義的判定與結算。</summary>
         internal Action LegacyEffect;
         private Action<ActionResult> _onHit;
@@ -71,26 +73,26 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>对自身或指定目标读条，到期自动结算。通过返回值读取结果或登记命中回调。</summary>
         public SimCast Cast(ActionDef action, SimActor target = null, float? heading = null,
-            Vector3? omenPosition = null, float omenDelay = 0)
+            Vector3? omenPosition = null, float? omenDelay = null)
             => StartCast(action, target ?? this, omenPosition, heading, true, omenDelay);
 
         /// <summary>无主目标读条，到期在落点发送技能结算事件。</summary>
         public SimCast CastUntargeted(ActionDef action, Vector3? omenPosition = null, float? heading = null,
-            float omenDelay = 0)
+            float? omenDelay = null)
             => StartCast(action, null, omenPosition, heading, true, omenDelay);
 
         /// <summary>只显示读条。由独立时间轴节点决定结算时刻或结算技能。</summary>
         public void BeginCast(ActionDef action, SimActor target = null, float? heading = null,
-            Vector3? omenPosition = null, float omenDelay = 0)
+            Vector3? omenPosition = null, float? omenDelay = null)
             => StartCast(action, target ?? this, omenPosition, heading, false, omenDelay);
 
         /// <summary>只显示无主目标读条及预兆，由机制另行结算。</summary>
         public void BeginCastUntargeted(ActionDef action, Vector3? omenPosition = null, float? heading = null,
-            float omenDelay = 0)
+            float? omenDelay = null)
             => StartCast(action, null, omenPosition, heading, false, omenDelay);
 
         private SimCast StartCast(ActionDef definition, SimActor target, Vector3? omenPosition, float? omenHeading,
-            bool automatic, float omenDelay, float? effectDelay = null, Action legacyEffect = null)
+            bool automatic, float? omenDelay, float? effectDelay = null, Action legacyEffect = null)
         {
             var state = new SimCast(definition, target)
             {
@@ -128,7 +130,7 @@ namespace Simulant.Simulation.Runtime
                 var castHeading = omenHeading ?? Entity.Heading;
                 // 繁中服分支（重播播放速度）：客戶端照真實時間走讀條，要換算成目前速度下的秒數（一般模擬的速度固定是 1）。
                 var rate = Manager.Scheduler.ReplayRate;
-                Entity.ActorCast((ushort)actionId, ActionType.Action, (float)(omenDelay / rate), actionId,
+                Entity.ActorCast((ushort)actionId, ActionType.Action, (float)((omenDelay ?? definition.OmenDelay) / rate), actionId,
                     ReplayCastTime.PacketSeconds(duration, extraCastTime, rate),
                     target?.Id ?? 0xE0000000u, castHeading, definition.Interruptible, targetPos);
 
@@ -280,7 +282,7 @@ namespace Simulant.Simulation.Runtime
                     // 繁中服分支（2026-12-15，讀條後的停頓）：開啟時先不收詠唱姿勢，等下一個動作的同一刻才收（見 CastPoseHold）。
                     if (CastPoseHold.ShouldHold(Manager.HoldCastPoseUntilEffect, state.ExtraCastSeconds, HoldsCastPose) && Entity.IsAlive)
                         HoldCastPose(state);
-                    else
+                    else if (!state.EffectPlayed || !Manager.KeepEffectAfterExtraCast)
                         FinalizeCastDisplay(state);
                 }
                 catch
@@ -325,6 +327,7 @@ namespace Simulant.Simulation.Runtime
                 if (target != null && target != this && (!target.IsActive || !target.Entity.IsTargetable || target.Entity.Hp == 0))
                     return;
 
+                state.EffectPlayed = true;
                 state.Complete(ResolveAction(state.Action, target, state.OmenPosition, state.OmenHeading));
             }
         }

@@ -6,6 +6,7 @@ using Simulant.Core.Logging;
 using Simulant.Game;
 using CharacterModes = Simulant.Game.FFCS.Client.Game.Character.CharacterModes;
 using Simulant.SimReplay;
+using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Timeline;
 using System;
@@ -27,6 +28,7 @@ namespace Simulant.Simulation.Runtime
         private readonly SimPresetBase _preset;
         private readonly object _lifecycleLock = new object();
         private SimScheduler _scheduler;
+        private CancellationTokenSource _combatWait;
         private int _failureRetained;
         private volatile bool _waymarksPendingCleanup;
         private volatile IReadOnlyList<ushort?> _initialMapEffects;
@@ -35,7 +37,6 @@ namespace Simulant.Simulation.Runtime
         private volatile bool _disposed;
         private bool _roundStarted;
         private int _stopping;
-        private long _wipeStartedAt;
 
         public int RandomSeed { get; }
         /// <summary>
@@ -70,8 +71,8 @@ namespace Simulant.Simulation.Runtime
         /// <summary>本輪練習已演完（預設呼叫了完成通知）。</summary>
         internal bool ExerciseCompleted => Volatile.Read(ref _exerciseCompleted) != 0;
         internal bool HasPendingCleanup => _entityManager.HasPendingCleanup || _waymarksPendingCleanup ||
-            _initialMapEffects != null || Volatile.Read(ref _failureRetained) != 0;
-        internal long RestartNotBefore => _wipeStartedAt == 0 ? 0 : _wipeStartedAt + Stopwatch.Frequency / 2;
+            _initialMapEffects != null || _host.EnvironmentService.ScreenBorrowed || Volatile.Read(ref _failureRetained) != 0;
+        internal long RestartNotBefore { get; private set; }
 
         internal static int DelayMillisecondsUntil(long timestamp)
             => (int)Math.Ceiling(Math.Max(0, timestamp - Stopwatch.GetTimestamp()) * 1000d / Stopwatch.Frequency);
@@ -134,21 +135,18 @@ namespace Simulant.Simulation.Runtime
 
                 _environmentWorld = world;
                 WaitUntil(RestartNotBefore);
-                _wipeStartedAt = 0;
                 RestoreDeadPlayer();
                 // 繁中服分支（2026-12-19）：上一輪（同一個會話再開始時）記下的重新載入要求不帶到這一輪。
                 // 介面每次都建新的會話，這裡是防禦性的；放在上面的 StopCore 之後，它清理上一輪時記下的值才會被清掉。
                 Volatile.Write(ref _reloadZoneAfterStop, 0);
                 Volatile.Write(ref _exerciseCompleted, 0);
+                RestartNotBefore = 0;
 
                 _scheduler = new SimScheduler(HandleFailure, InterruptAfterFailure);
                 AttachNodeTrace(_scheduler);
 
                 try
                 {
-                    // 假队员的轮询读盘与技能间隔不影响机制随机序列。
-                    var random = new Random(RandomSeed);
-                    _entityManager.BehaviorRandom = new Random(random.Next());
                     _run = _preset.CreateRun(_host);
                     _run.FinishTimeline = FinishTimeline;
                     _run.ExerciseCompleted = () =>
@@ -163,7 +161,7 @@ namespace Simulant.Simulation.Runtime
                     // 繁中服分支（模擬重播）：先開始記錄，之後發出的段落亂數、選項、零點都會寫進重播檔。
                     // 重播本身不記錄；改成掛上重播，之後的選項、設定、零點與判定都照紀錄對照。
                     if (_replay == null)
-                        _recorder = StartRecording(_preset.DemoSelected);
+                        _recorder = StartRecording(_preset.DemoSelected && !RecordDemoAsReplay);
                     else
                     {
                         _replay.BindClock(() => _scheduler.ElapsedSeconds);
@@ -175,6 +173,10 @@ namespace Simulant.Simulation.Runtime
                     SegmentRandom = new SegmentRandomSource(RandomSeed, _replay?.FirstOccurrence);
                     _untracedSegmentRandom = SegmentRandom;
                     _run.UseSegmentRandom(SegmentRandom);
+                    // 繁中服分支：隊員行為的亂數導出方式不變，舊重播檔才對得上；走位亂數另外導出，不影響點名。
+                    var random = new Random(RandomSeed);
+                    _entityManager.BehaviorRandom = new Random(random.Next());
+                    _run.MovementRandom = new Random(random.Next());
                     _entityManager.Scheduler = _scheduler;
                     _run.Scheduler = _scheduler;
                     // 行为来自插件全局配置；每次模拟取独立快照，不受窗口编辑或预设切换影响。
@@ -205,9 +207,16 @@ namespace Simulant.Simulation.Runtime
                         _entityManager.CombatLog.Waymarks(waymarks);
                     }
 
-                    _host.PlayerActions.BeginSimulation(_entityManager, checked((byte)_preset.Level));
-                    _host.PlayerActions.ResetCooldowns();
-                    _roundStarted = true;
+                    // 繁中服分支：只有原作者的副本自動開怪時等進戰日誌（見 SimPresetBase.WaitsForCombatLog）。
+                    Action onPartyReady = null;
+                    if (_host.Configuration.GenerateActLogs && _run.WaitsForCombatLog)
+                    {
+                        _combatWait = new CancellationTokenSource();
+                        var cancellation = _combatWait.Token;
+                        onPartyReady = () => WaitForCombatLog(cancellation);
+                    }
+                    else
+                        PreparePlayer();
                     if (_recorder != null)
                     {
                         _recorder.BeginSampling(_scheduler, _run);
@@ -216,7 +225,7 @@ namespace Simulant.Simulation.Runtime
                     // 繁中服分支（模擬重播）：重播驅動照紀錄移動八個位子、設定敵人血量、由替身做練習者當時的事。
                     if (_replay != null)
                         new ReplayDriver(_host, _replay, _scheduler, _run, _entityManager, ReachReplayEnd, () => Pause()).Begin();
-                    _scheduler.Start(_run.Start);
+                    _scheduler.Start(() => _run.Start(onPartyReady));
                 }
                 catch (Exception error)
                 {
@@ -274,6 +283,9 @@ namespace Simulant.Simulation.Runtime
         }
 
         // ── 重播檔記錄（繁中服分支新增）──
+        /// <summary>示範模式也寫成可以重播的檔案。只有離線檢查會打開（遊戲裡示範模式只留除錯軌跡）。</summary>
+        internal static bool RecordDemoAsReplay = false;
+
         private SimReplayRecorder _recorder;
         private DateTime _recordingStartedAt;
 
@@ -380,7 +392,7 @@ namespace Simulant.Simulation.Runtime
                 recorder.Header("job", ((byte)job.Value).ToString(CultureInfo.InvariantCulture));
             // 繁中服分支（2026-12-23）：加上 uptime，重播時才知道要不要套用新的走位與減傷規則。
             recorder.Header("behavior", FormattableString.Invariant(
-                $"attack={behavior.AttackTarget};idleRadius={behavior.IdleRadius:0.##};routeAngle={behavior.RouteAngleDegrees:0.##};delayArrival={behavior.DelayArrival};uptime={(behavior.UptimePositioning ? 1 : 0)};tether={(behavior.LightTetherRange ? 1 : 0)};morn={(behavior.MornAfahHpCheck ? 1 : 0)}"));
+                $"attack={behavior.AttackTarget};idleRadius={behavior.IdleRadius:0.##};routeAngle={behavior.RouteAngleDegrees:0.##};delayArrival={behavior.DelayArrival};uptime={(behavior.UptimePositioning ? 1 : 0)};tether={(behavior.LightTetherRange ? 1 : 0)};morn={(behavior.MornAfahHpCheck ? 1 : 0)};exa={(behavior.RandomExaflareLight ? 1 : 0)}"));
             recorder.Header("started", _recordingStartedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             recorder.Header("file", recorder.FileName);
         }
@@ -443,6 +455,7 @@ namespace Simulant.Simulation.Runtime
             if (scheduler == null || !IsRunning || scheduler.IsPaused)
                 return false;
             scheduler.Pause();
+            _host.EnvironmentService.HoldScreen(true);
             HoldScreen(true);
             _host.PlayerActions.PauseSimulation();
             if (_replay != null)
@@ -474,6 +487,7 @@ namespace Simulant.Simulation.Runtime
                 return false;
             if (_replay != null)
                 _replay.Paused = false;
+            _host.EnvironmentService.HoldScreen(false);
             HoldScreen(false);
             scheduler.Resume();
             _host.PlayerActions.ResumeSimulation();
@@ -576,6 +590,34 @@ namespace Simulant.Simulation.Runtime
                 $"隊員行為：攻擊 {behavior.AttackTarget}、走動半徑 {behavior.IdleRadius:0.##}、繞路角度 {behavior.RouteAngleDegrees:0.##}、延遲到位 {behavior.DelayArrival}。"));
         }
 
+        private void WaitForCombatLog(CancellationToken cancellation)
+        {
+            var warning = _host.Commands.Combat.Wait(() =>
+            {
+                // 若确认前取消，给这次请求的 104 留出完整的一秒，避免迟到的日志启动下一轮。
+                RestartNotBefore = Stopwatch.GetTimestamp() + Stopwatch.Frequency;
+                _run.EnterCombat();
+            }, cancellation);
+            RestartNotBefore = 0;
+            cancellation.ThrowIfCancellationRequested();
+            if (_environmentWorld != _host.WorldGeneration)
+                throw new OperationCanceledException("模擬所屬區域已變更。");
+
+            // 繁中服分支：等不到日誌時只警告，模擬照常開始（使用者同意，2026-12-27）。
+            if (warning != null)
+                _host.LogWarning(warning);
+
+            PreparePlayer();
+        }
+
+        private void PreparePlayer()
+        {
+            // 学者和召唤师的职业初始化也会生成实体。
+            _host.PlayerActions.BeginSimulation(_entityManager, checked((byte)_preset.Level), _preset.DutyAction);
+            _host.PlayerActions.ResetCooldowns();
+            _roundStarted = true;
+        }
+
         private void HandleFailure(Exception error, string node)
         {
             Interlocked.Exchange(ref _failureRetained, 1);
@@ -617,7 +659,7 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>
         /// 繁中服分支（2026-12-31）：模擬出錯後場上的角色保留給使用者看，到按停止才清理；
-        /// 演出藏起來的介面與鏡頭要馬上還，不然使用者看不到「模擬已終止」的提示，也沒有畫面可以操作。
+        /// 演出藏起來的介面、鏡頭與白幕要馬上還，不然使用者看不到「模擬已終止」的提示，也沒有畫面可以操作。
         /// </summary>
         private void InterruptAfterFailure()
         {
@@ -629,7 +671,14 @@ namespace Simulant.Simulation.Runtime
             {
                 _host.LogWarning("模擬出錯後還原介面與鏡頭失敗：" + error.Message);
             }
-            Interrupt(cancelCasts: false);
+            // 进战确认或职业初始化失败时还没有可保留的现场，立即还原战斗状态和场地。
+            if (!_roundStarted)
+                StopCore();
+            else
+            {
+                _host.EnvironmentService.ReleaseScreen();
+                Interrupt(cancelCasts: false);
+            }
         }
 
         private void Interrupt(bool cancelCasts)
@@ -661,8 +710,16 @@ namespace Simulant.Simulation.Runtime
         {
             EndRecording("stopped", string.Empty, waitMilliseconds: 3000);
             EndReplay("stopped", string.Empty);
+            // 先停调度再唤醒等待，手动停止引发的取消不会被报告为初始化失败。
+            var wait = Interlocked.Exchange(ref _combatWait, null);
+            if (wait != null)
+            {
+                _scheduler.Cancel();
+                wait.Cancel();
+            }
             // Dispose 先取消并等待当前节点退出，再允许释放节点引用的原生实体。
             _scheduler?.Dispose();
+            wait?.Dispose();
             if (Interlocked.Exchange(ref _stopping, 1) != 0)
                 return;
 
@@ -676,13 +733,19 @@ namespace Simulant.Simulation.Runtime
             {
                 try
                 {
+                    ClearPartyMarks();
                     if (_roundStarted)
                     {
                         _roundStarted = false;
                         StopRound();
                     }
                     else
+                    {
+                        // 重开还要满足停止后至少半秒的间隔。
+                        if (wait != null)
+                            RestartNotBefore = Math.Max(RestartNotBefore, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2);
                         Cleanup();
+                    }
                 }
                 finally
                 {
@@ -691,13 +754,35 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        /// <summary>调度停止后按客户端当前头标立即清除，队员回收前逐条记录实际被清标的人。</summary>
+        private void ClearPartyMarks()
+        {
+            var party = _entityManager.Party;
+            if (party.Count == 0 || _environmentWorld != _host.WorldGeneration)
+                return;
+
+            // 外部标记和换标都可能改变目标，不能按预设曾经安排的头标清理。
+            var targets = GameMarkers.ReadTargetMarkers();
+            var source = _host.EntityProvider.GetMyself();
+            for (var i = 0; i < targets.Length; i++)
+            {
+                var target = party.Find(actor => actor.Id == targets[i]);
+                if (target == null)
+                    continue;
+
+                GameMarkers.ClearMarker((MarkerType)i, source?.Id ?? MarkingController.NoTarget);
+                _entityManager.CombatLog.Mark(false, i, source, target.Id, target.Entity);
+            }
+        }
+
         private void StopRound()
         {
             Interrupt(cancelCasts: true);
-            _wipeStartedAt = Stopwatch.GetTimestamp();
+            var wipeStartedAt = Stopwatch.GetTimestamp();
+            RestartNotBefore = wipeStartedAt + Stopwatch.Frequency / 2;
             _entityManager.LogDirector(DirectorCommand.FadeOut);
 
-            WaitUntil(_wipeStartedAt, 100);
+            WaitUntil(wipeStartedAt, 100);
             _entityManager.LogDirector(DirectorCommand.ClearBattleTalk);
             ExceptionDispatchInfo cleanupError = null;
             try
@@ -710,11 +795,11 @@ namespace Simulant.Simulation.Runtime
                 cleanupError = ExceptionDispatchInfo.Capture(error);
             }
 
-            WaitUntil(_wipeStartedAt, 200);
+            WaitUntil(wipeStartedAt, 200);
             _entityManager.LogDirector(DirectorCommand.Reset);
-            WaitUntil(_wipeStartedAt, 300);
+            WaitUntil(wipeStartedAt, 300);
             _entityManager.LogDirector(DirectorCommand.Ready);
-            WaitUntil(_wipeStartedAt, 400);
+            WaitUntil(wipeStartedAt, 400);
             _entityManager.LogDirector(DirectorCommand.Recommence);
             _host.PlayerActions.ResetCooldowns();
 
@@ -745,6 +830,9 @@ namespace Simulant.Simulation.Runtime
         private void Cleanup(bool clearWaymarks = true)
         {
             Interlocked.Exchange(ref _failureRetained, 0);
+            // 繁中服分支：先還借用的畫面（白幕、演出鏡頭）；還不掉時 HasPendingCleanup 維持 true，再按一次停止會重試。
+            _host.EnvironmentService.HoldScreen(false);
+            _host.EnvironmentService.ReleaseScreen();
 
             try
             {

@@ -86,11 +86,7 @@ namespace Simulant.Content.NecronEx.Presets
                 }, "站到自己觸手的南方準備引導")
                 .At(LinesCastAt, LockLines, "觸手鎖定方向並開始讀條")
                 .At(LinesAt, ResolveLines, "觸手直線結算")
-                .At(LinesAt + 1.2, () =>
-                {
-                    foreach (var hand in _hands)
-                        hand.ActorSetPos(new Vector3(ParkedPosition, 0), 0);
-                }, "觸手消失")
+                .At(LinesAt + 1.2, () => RetireHands(_hands), "觸手消失")
                 .At(LinesAt + 1.8, Complete, "引導之翼結束");
 
         private void ResolveDrops()

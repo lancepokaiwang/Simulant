@@ -29,6 +29,11 @@ namespace Simulant.Game.FFCS.Client.System.Framework
 
         public MemoryField<byte> ClientLanguage => Ptr.Field<byte>(0x580);
 
+        // 繁中服分支：內嵌的 ClientTime（0x1770）。國際服 7.4 與繁中服 7.3x 的 ClientStructs 偏移相同。
+        internal MemoryField<long> EorzeaTime => Ptr.Field<long>(0x1770 + 0x08);
+        internal MemoryField<long> EorzeaTimeOverride => Ptr.Field<long>(0x1770 + 0x30);
+        internal MemoryField<byte> IsEorzeaTimeOverridden => Ptr.Field<byte>(0x1770 + 0x38);
+
         public NetworkModuleProxy NetworkModuleProxy
             => Ptr.ReadPtr(0x1678).As<NetworkModuleProxy>();
 

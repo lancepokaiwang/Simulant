@@ -81,7 +81,6 @@ namespace Simulant.Content.U7b.Presets
             _host.LogSim($"[遺棄末世] 你的職能為 {Roles[Self]}，{(GroupA[Self] ? "A 組（1238）" : "B 組（4567）")}，初始{MarkerName(InitialMarkers[Self])}；假隊員自行安排走位，在目標時間前到達。");
 
             // 开场全队按职能预站位；进入机制后只控制假队员，真实玩家自行走位。
-            PrepareParty();
             Scene.PrepareForsakenCasters();
             PositionParty(slot => InitialPosition(slot, SimJobActions.For(Scene.Party[slot].Job)?.Melee == true), Center);
             StartCombat(Scene.StartForsakenCombat, StartMechanic);
@@ -129,8 +128,8 @@ namespace Simulant.Content.U7b.Presets
             if (noStacks.Length != 0)
                 error.WithDetail("無層數踩塔：" + string.Join(" ", noStacks.Select(slot => Roles[slot])));
 
-            Fail(error.WithAttribution(missing.Concat(error.Extra).Concat(noStacks),
-                noStacks.Contains(Self) ? "自身無層數時踩塔" : null));
+            Report(error.WithAttribution(missing.Concat(error.Extra).Concat(noStacks),
+                noStacks.Contains(Self) ? "自身無層數時踩塔" : null), result);
         }
 
         private MechanicError DescribeMarkerFailure(int index, int source, string description, ActionArea area,
@@ -185,7 +184,7 @@ namespace Simulant.Content.U7b.Presets
                 Started = ShowTower,
                 Visual = PlayTower,
                 Failed = result => ReportTowerFailure(index, tower, result),
-                Resolved = RecordSoakers,
+                Succeeded = RecordSoakers,
                 Cleanup = _ => Scene.PlayMapEffect(mapIndex, 4)
             };
 
@@ -251,7 +250,7 @@ namespace Simulant.Content.U7b.Presets
                 RequiredPlayers = marker == ForsakenMarker.Stack ? 3 : 1,
                 Rule = CheckMagicHits,
                 Visual = ShowSpell,
-                Failed = result => Fail(DescribeMarkerFailure(index, source, name, action.Area, result, baitSlot))
+                Failed = result => Report(DescribeMarkerFailure(index, source, name, action.Area, result, baitSlot), result)
             };
             if (fan)
             {
@@ -320,7 +319,7 @@ namespace Simulant.Content.U7b.Presets
             {
                 RequiredPlayers = 1,
                 Rule = CheckMagicHits,
-                Failed = result => Fail(result.DescribeFailure(name, new[] { target }, target)),
+                Failed = result => Report(result.DescribeFailure(name, new[] { target }, target), result),
                 Visual = PlayJump
             });
 
@@ -442,7 +441,8 @@ namespace Simulant.Content.U7b.Presets
 
             // 奇数轮（第一轮除外）必须等前后刀全部锁面向；偶数轮则等待上一轮点名伤害结束。
             var earliest = TowerMovementAvailable(index);
-            var arrival = TowerArrival(index);
+            var latest = TowerArrival(index) - 0.5;
+            var arrival = (Math.Max(earliest + 1.5, latest - 5), latest);
             timeline.At(earliest, () => MoveAll(round.SafePositions,
                 arrival, SpellHit(index) + 0.1, northHeading: round.NorthHeading),
                 $"安排第 {index + 1} 輪隊員站位");
@@ -482,9 +482,10 @@ namespace Simulant.Content.U7b.Presets
                 }
             }
 
+            var lockAt = GatheringArrival(pair);
             timeline.At(SpellHit(pair * 2 + 1) + 0.15, () =>
                 MoveAll(slot => round.GatheringPosition(SimJobActions.For(Scene.Party[slot].Job)?.Melee == true),
-                    GatheringArrival(pair), RowMax(CleaveLock, pair), northHeading: northHeading),
+                    (lockAt - 2.5, lockAt - 0.5), RowMax(CleaveLock, pair), northHeading: northHeading),
                 $"安排第 {pair + 1} 次前後刀集合");
 
             if (pair == 3 && round.FutureEnd)
@@ -492,7 +493,7 @@ namespace Simulant.Content.U7b.Presets
                 var firstHit = RowMin(CleaveHit, pair);
                 timeline.At(RowMax(CleaveLock, pair) + 0.1, () =>
                     MoveAll(slot => round.GatheringPosition(SimJobActions.For(Scene.Party[slot].Job)?.Melee == true, finalDodge: true),
-                        firstHit, RowMax(CleaveHit, pair) + 0.2, urgent: true, northHeading: northHeading),
+                        (firstHit - 2, firstHit - 0.4), RowMax(CleaveHit, pair) + 0.2, northHeading: northHeading),
                     "四名施法者鎖定後安排最終穿背");
             }
         }

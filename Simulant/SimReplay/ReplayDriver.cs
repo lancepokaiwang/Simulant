@@ -411,8 +411,8 @@ namespace Simulant.SimReplay
         private void CompareBossPosition(string reference, SimActor enemy, TrackPoint point, double t)
         {
             var entity = enemy.Entity;
-            // 只比對選得到的（首領與要打的小怪）；機制用的看不見的實體由機制自己決定位置。
-            if (!point.Flag || !entity.IsTargetable)
+            // 只比對選得到的（首領與要打的小怪）；機制用的看不見的實體由機制自己決定位置，收起來的也看不到。
+            if (!point.Flag || !entity.IsTargetable || enemy.StayHidden)
             {
                 _bossSince.Remove(reference);
                 return;
@@ -429,6 +429,15 @@ namespace Simulant.SimReplay
 
             // 快於一倍速時，跳躍動畫與超過速度上限的衝刺由客戶端照真實時間播，首領仍會落後；機制從首領的位置判定，所以要拉回來。
             var distance = Horizontal(entity.Pos3D, point.Position);
+            // 接續播放時同一類敵人配對互換：站在另一個同類敵人的位置上就是對的，不報差異，也不能把它拉走。
+            if (distance > ReplayMotion.CatchUpDistance && _playback.Mode == ReplayLaunchMode.RootSeek &&
+                _playback.Enemies.Peers(reference).Any(peer => _playback.Track.TryEnemy(peer, t, out var other) &&
+                    Horizontal(entity.Pos3D, other.Position) <= ReplayMotion.CatchUpDistance))
+            {
+                _bossSince.Remove(reference);
+                _bossBehind.Remove(reference);
+                return;
+            }
             if (distance <= ReplayMotion.CatchUpDistance)
             {
                 _bossBehind.Remove(reference);
@@ -580,7 +589,7 @@ namespace Simulant.SimReplay
         private void PlayLimitBreak(SimActor standIn, ReplayEvent next)
         {
             var limitBreak = next.LimitBreak;
-            if (_entities.UsePartyLimitBreak(standIn, limitBreak.Level, Actor(limitBreak.Target)))
+            if (_entities.ReplayPartyLimitBreak(standIn, limitBreak.Level, Actor(limitBreak.Target), limitBreak.Ground))
                 return;
 
             // 可能還在前一個技能的動作裡：一秒內重試。

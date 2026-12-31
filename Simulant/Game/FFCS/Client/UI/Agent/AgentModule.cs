@@ -19,11 +19,14 @@ namespace Simulant.Game.FFCS.Client.UI.Agent
 
         public AgentLookingForGroup LookingForGroup
             => GetAgentPtr(AgentId.LookingForGroup).As<AgentLookingForGroup>();
+
+        internal AgentEventFade EventFade => GetAgentPtr(AgentId.EventFade).As<AgentEventFade>();
     }
 
     public enum AgentId : uint
     {
         Lobby = 0,
+        EventFade = 8,
         LookingForGroup = 130,
         CountDownSettingDialog = 251
     }

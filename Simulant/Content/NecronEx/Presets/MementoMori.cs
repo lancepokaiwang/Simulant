@@ -160,11 +160,7 @@ namespace Simulant.Content.NecronEx.Presets
                     if (!NoSpread)
                         ResolveSpread();
                 }, "八人大圈分散結算")
-                .At(SpreadAt + 0.8, () =>
-                {
-                    foreach (var hand in _hands)
-                        hand.ActorSetPos(new Vector3(ParkedPosition, 0), 0);
-                }, "觸手消失")
+                .At(SpreadAt + 0.8, () => RetireHands(_hands), "觸手消失")
                 .At(ZoneEndsAt + 0.5, Complete, "死亡警告結束");
 
             // 紫色區域存在期間，定時檢查有沒有人站在裡面。

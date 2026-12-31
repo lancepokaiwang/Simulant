@@ -202,7 +202,25 @@ namespace Simulant.Core.Entity
                 throw new ArgumentOutOfRangeException(nameof(spec), "EventObject 索引必須為 0-39。");
 
             // 构包校验失败时保留原槽位及其回收责任。
-            return SpawnEventObject(spec.ToPacket(0, directorId));
+            var packet = spec.ToPacket(0, directorId);
+            if (!spec.PreferFreeSlot)
+                return SpawnEventObject(packet);
+
+            // 和職業技能的區域物件共用同一把鎖，選好空位到生成之間不能讓別人插入。
+            lock (_gate)
+            {
+                EnsureWorldReady();
+                var objects = GameObjectManager.Instance().Objects.IndexSorted;
+                for (var offset = 0; offset < 40; offset++)
+                {
+                    var index = (byte)((packet.ObjectIndex + offset) % 40);
+                    if (!objects[EventObjectSlotStart + index].IsNull())
+                        continue;
+                    packet.ObjectIndex = index;
+                    return SpawnEventObject(packet);
+                }
+                throw new InvalidOperationException("場地物件的 40 個位置都在使用中。");
+            }
         }
 
         /// <summary>占用一个空闲场地对象槽位，通过原生收包生成指定角色的区域对象。</summary>

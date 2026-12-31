@@ -1083,7 +1083,8 @@ namespace Simulant.Content.U7a.Presets
             // 倒下前已經命中的連線攻擊，留下的出血區域照常出現。
             Scene.Helpers[4 + index]?.StopCasting();
             crystal.TakeDamage(uint.MaxValue);
-            crystal.Despawn(2, "回收光水晶");
+            // 繁中服分支：淡出後再回收，不要瞬間消失。
+            crystal.FadeAndDespawn(1);
             AttackNextCrystal();
             if (_lightAlive.Any(alive => alive))
                 return;

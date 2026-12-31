@@ -88,6 +88,11 @@ namespace Simulant.Simulation.Runtime
             // 速度 0 也用於原地轉向，不能讓轉向本身反覆延長硬直。
             if (speed == 0 && BossBehaviorController != null && !BossRecovery.AtCenter(Pos))
                 RecoverAtCenter(new Vector2(position.X, position.Y));
+            if (_stowed != null)
+            {
+                _stowed = new Placement(position, heading);
+                return;
+            }
             // 繁中服分支（重播播放速度）：速度參數乘上播放速度（一般模擬固定是 1）；日誌照原本的值。
             Entity.ActorMove(position, heading, Simulant.SimReplay.ReplayMotion.ScaleSpeed(speed, Manager.Scheduler.ReplayRate), flags);
             CombatLog?.Move(Id, position, heading, speed, flags);
@@ -99,6 +104,11 @@ namespace Simulant.Simulation.Runtime
                 return;
             ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
             RecoverAtCenter(new Vector2(position.X, position.Y));
+            if (_stowed != null)
+            {
+                _stowed = new Placement(position, heading);
+                return;
+            }
             Entity.ActorSetPos(position, heading);
             CombatLog?.SetPosition(Id, position, heading);
         }
@@ -163,13 +173,31 @@ namespace Simulant.Simulation.Runtime
             Manager.BattleTalk(BNpcNameId, textId, milliseconds, style, Id);
         }
 
-        /// <summary>向目标显示连线，默认使用第一个连线槽和常用线宽。</summary>
-        public void TetherTo(SimActor target, uint tetherId, uint slot = 0, uint width = 15)
-            => ActorControl(ActorControlCategory.Tether, slot, tetherId, target.Id, width);
+        /// <summary>从自身连向目标，先取消同槽旧线。width 只影响特效宽度，接线半宽固定为 1 米。</summary>
+        public SimTether TetherTo(SimActor target, uint tetherId, uint slot = 0, byte width = 15)
+            => new SimTether(this, target, slot, width).Apply(tetherId);
+
+        /// <summary>按两端距离选择连线编号，距离以米计，跨过指定距离时自动换线。</summary>
+        public SimTether DynamicTetherTo(SimActor target, uint nearId, uint farId, float distance, uint slot = 0, byte width = 15)
+            => new SimTether(this, target, slot, width).ApplyDynamic(nearId, farId, distance);
+
+        /// <summary>查询从自身指定槽位发出的连线。</summary>
+        public SimTether GetTether(uint slot = 0)
+        {
+            // 客户端直接按下标访问 VfxContainer 的两个连线槽。
+            if (slot > 1)
+                throw new ArgumentOutOfRangeException(nameof(slot), "連線槽位只能是 0 或 1。");
+            return Manager.Tethers.FirstOrDefault(line => line.Source == this && line.Slot == slot);
+        }
 
         /// <summary>取消指定槽位的连线。编号为零时取消该槽上的任意连线。</summary>
         public void CancelTether(uint slot = 0, uint tetherId = 0)
-            => ActorControl(ActorControlCategory.TetherCancel, slot, tetherId);
+        {
+            var line = GetTether(slot);
+            ActorControl(ActorControlCategory.TetherCancel, slot, tetherId);
+            if (line != null && (tetherId == 0 || tetherId == line.Id))
+                Manager.RemoveTether(line);
+        }
 
         /// <summary>显示新月岛同款的获取宝物弹窗，物品名称和图标由客户端查表。</summary>
         public void ShowTreasureItem(uint itemId, uint quantity)

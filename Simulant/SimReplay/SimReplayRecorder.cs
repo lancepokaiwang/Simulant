@@ -4,6 +4,7 @@ using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
+using Simulant.Game;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -39,6 +40,12 @@ namespace Simulant.SimReplay
         internal const double SampleInterval = 0.01;
         private readonly SampleWindow _partyWindow = new SampleWindow();
         private readonly Dictionary<uint, SampleWindow> _enemyWindows = new Dictionary<uint, SampleWindow>();
+        /// <summary>
+        /// 繁中服分支：敵人能不能選中的上次結果。這個值要呼叫遊戲函式並排隊等畫面幀，每 0.01 秒對每個敵人各問一次，
+        /// 分身多的副本（登天鬥第四層本體 35 個）會占滿時間軸〔2026-12-30 遊戲內量測〕。改成決定結果的記憶體欄位有變、或過了 <see cref="TargetableRefresh"/> 才問。
+        /// </summary>
+        private readonly Dictionary<uint, (ulong Key, double At, bool Value)> _targetable = new Dictionary<uint, (ulong, double, bool)>();
+        private const double TargetableRefresh = 2;
         internal bool DiagnosticsOnly { get; }
         internal Action<double> OnFailure { get; set; }
         internal const string SampleNodeName = "記錄重播軌跡";
@@ -347,7 +354,7 @@ namespace Simulant.SimReplay
                 var entity = enemy.Entity;
                 id = entity.Id;
                 var position = entity.Pos3D;
-                sample = new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.Hp, entity.MaxHp, entity.IsTargetable);
+                sample = new ActorSample(position.X, position.Y, position.Z, entity.Heading, entity.Hp, entity.MaxHp, Targetable(t, id, entity));
             }
             catch (Exception)
             {
@@ -365,6 +372,17 @@ namespace Simulant.SimReplay
             if (held.HasValue)
                 Emit(SimReplayLines.EnemySample(held.Value, reference, window.Previous[0]));
             Emit(SimReplayLines.EnemySample(t, reference, sample));
+        }
+
+        private bool Targetable(double t, uint id, Character entity)
+        {
+            var native = entity.Native;
+            var key = (ulong)native.TargetableStatus.Get() | (ulong)native.RenderFlags.Get() << 8 | (native.DrawObject.IsNull() ? 0 : 1ul << 63);
+            if (_targetable.TryGetValue(id, out var last) && last.Key == key && t >= last.At && t - last.At < TargetableRefresh)
+                return last.Value;
+            var value = entity.IsTargetable;
+            _targetable[id] = (key, t, value);
+            return value;
         }
 
         private string Reference(SimActor actor) => actor == null || !actor.IsActive ? SimReplayLines.NoReference : Reference(actor.Entity);

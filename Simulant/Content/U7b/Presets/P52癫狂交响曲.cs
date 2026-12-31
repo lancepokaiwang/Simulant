@@ -1,5 +1,4 @@
 using Simulant.Content.U7b.ActionDefs;
-using Simulant.Content.U7b.Mechanics;
 using Simulant.Content.U7b.StatusDefs;
 using Simulant.Core;
 using Simulant.Core.Environment;
@@ -7,6 +6,7 @@ using Simulant.Game;
 using Simulant.Simulation;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
@@ -25,15 +25,15 @@ namespace Simulant.Content.U7b.Presets
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
-            Choice(nameof(Spread), "八方站位", OrchestraSpread.Eden,
-                (OrchestraSpread.Eden, "絕 光暗未來殲滅戰 P1 霧龍站位（正八方）"),
-                (OrchestraSpread.Omega, "絕 歐米茄驗證戰 P1 分散站位（斜八方）")),
+            Choice(nameof(Spread八方), "八方站位", OrchestraSpread.正八方,
+                (OrchestraSpread.正八方, "正八方：同絕 光暗未來殲滅戰 P1 霧龍站位"),
+                (OrchestraSpread.斜八方, "斜八方：同絕 歐米茄驗證戰 P1 分散站位")),
             Choice(nameof(InvulnerableTank), "本輪無敵者（初始二仇）", Role8.MT,
                 (Role8.MT, "MT"),
                 (Role8.ST, "ST"))
         };
 
-        public OrchestraSpread Spread { get; set; }
+        public OrchestraSpread Spread八方 { get; set; }
         public Role8 InvulnerableTank { get; set; } = Role8.ST;
 
         protected override double StartDelay => 4;
@@ -42,103 +42,111 @@ namespace Simulant.Content.U7b.Presets
 
         protected override int HelperCount => 5;
 
+        protected override void LoadSubPresetOptions(PresetConfiguration options)
+            => Spread八方 = options.Read(nameof(Spread八方), OrchestraSpread.正八方);
+
         protected override SimTimeline BuildExercise()
         {
             var tank = (int)InvulnerableTank - 1;
-            var timeline = Build(this, Spread, tank);
+            var timeline = BuildMechanic(tank);
             timeline.At(22, Complete, "癲狂交響曲結束");
             return timeline;
         }
 
-        private static readonly int[] EdenDirs16 = { 0, 14, 4, 8, 6, 10, 2, 12 };
-        private static readonly int[] OmegaDirs16 = { 1, 15, 5, 11, 7, 9, 3, 13 };
+        private static readonly int[] 正八方Dir16s = { 0, 14, 4, 8, 6, 10, 2, 12 };
+        private static readonly int[] 斜八方Dir16s = { 1, 15, 5, 11, 7, 9, 3, 13 };
 
-        internal static SimTimeline Build(U7bPreset preset, OrchestraSpread spread, int invulnerableTank,
-            bool secondOrchestra = false, double magicAt = 13.16)
+        internal SimTimeline BuildMechanic(int invulnerableTank, bool secondOrchestra = false, double magicAt = 13.16)
         {
-            var scene = preset.Scene;
             var timeline = new SimTimeline();
-            var firstHoly = AllSlots.Skip(2).OrderBy(_ => preset.Random.Next()).Take(3).ToArray();
+            var firstHoly = AllSlots.Skip(2).OrderBy(_ => Random.Next()).Take(3).ToArray();
             var secondHoly = AllSlots.Skip(2).Except(firstHoly).ToArray();
             var holy = invulnerableTank;
             var flare = 1 - holy;
             timeline.At(0, () =>
             {
-                scene.Kefka.Cast(Actions.癫狂交响曲_读条);
+                Scene.Kefka.Cast(Actions.癫狂交响曲_读条);
                 if (!secondOrchestra)
                 {
-                    scene.Kefka.NpcYell(19496);
-                    scene.Kefka.PlayVoice(8206501);
+                    Scene.Kefka.NpcYell(19496);
+                    Scene.Kefka.PlayVoice(8206501);
                 }
 
-                preset.MoveAll(slot => SpreadArea(spread, slot, slot < 2 ? 9 : 8.5),
+                MoveAll(slot => SpreadArea(slot, slot < 2 ? 9 : 8.5),
                     Actions.癫狂交响曲_读条.CastTime - 2, 5.95, urgent: true);
             }, "癲狂交響曲讀條與八方分散");
             timeline.At(5.89, ResolveFirstHoly, "核爆與三人神聖分散結算");
             timeline.At(6.04, MoveForSecondHoly, "雙坦集合，首輪神聖後退，另一組三人引導");
             timeline.At(6.49, () =>
             {
-                scene.Party[flare].SetStatus(Statuses.顺手加个核爆);
-                scene.Party[holy].SetStatus(Statuses.顺手加个神圣);
+                Scene.Party[flare].SetStatus(Statuses.顺手加个核爆.OnExpire(ResolveFlare));
+                Scene.Party[holy].SetStatus(Statuses.顺手加个神圣.OnExpire(ResolveHoly));
             }, "施加順手加個核爆與神聖");
-            timeline.At(8.16, () => scene.Kefka.Execute(Actions.癫狂交响曲_起手), "癲狂交響曲追加演出");
+            timeline.At(8.16, () => Scene.Kefka.Execute(Actions.癫狂交响曲_起手), "癲狂交響曲追加演出");
             timeline.At(9.06, ResolveSecondHoly, "混沌核爆與最近三人神聖結算");
             timeline.At(9.15, SwapTanks, "核爆坦去場邊，神聖坦接仇恨，大團遠離核爆");
             timeline.At(11.25, () =>
             {
                 // 繁中服分支：示範模式下自己的替身也要開無敵。
-                if (preset.IsSimulated(holy))
-                    scene.Party[holy].UseInvulnerability();
+                if (IsSimulated(holy))
+                    Scene.Party[holy].UseInvulnerability();
             }, "模擬神聖坦開無敵");
-            timeline.At(12.56, ResolveTankMarkers, "核爆擴散與神聖分攤");
-            // 核爆坦由第一轮点名时的仇恨确定，魔击就位时再取实际槽位。
-            timeline.At(magicAt, secondOrchestra
-                ? 魔击.Build(preset, () => flare, 4.00, 7.13, 10.26)
-                : 魔击.Build(preset, () => flare, 4.00, 7.13));
+
+            var hits = secondOrchestra ? new[] { 4.00, 7.13, 10.26 } : new[] { 4.00, 7.13 };
+            var magic = BuildMagic(MagicStart, hits);
+            if (secondOrchestra)
+                magic.At(hits[1] + 0.10, () => Move(flare, MagicPosition(flare), hits[2] - 0.12, hits[2] + 0.10, urgent: true),
+                    "核爆坦回正北分攤第三次魔擊");
+            timeline.At(magicAt, magic);
             return timeline;
+
+            // 第一轮点名时才按仇恨确定核爆坦。前两击由神圣坦开无敌单吃，核爆坦在西北（MT）或东北（ST）等候。
+            SimPosition MagicStart(int slot)
+                => slot == flare ? SimPosition.Ellipse(Center + PolarDir8(9, slot == 0 ? 1 : -1), 1.5f) : MagicPosition(slot);
 
             void ResolveFirstHoly()
             {
-                var enmity = scene.Kefka.GetPartyEnmityOrder();
+                var enmity = Scene.Kefka.GetPartyEnmityOrder();
                 if (enmity.Length >= 2)
                 {
-                    flare = scene.Party.IndexOf(enmity[0]);
-                    holy = scene.Party.IndexOf(enmity[1]);
+                    flare = Scene.Party.IndexOf(enmity[0]);
+                    holy = Scene.Party.IndexOf(enmity[1]);
                 }
                 foreach (var slot in new[] { flare, holy }.Concat(firstHoly))
                 {
                     var name = slot < 2 ? "癲狂交響曲／核爆點名" : "癲狂交響曲／第一輪神聖";
                     var action = slot == flare || slot == holy ? Actions.核爆 : Actions.神圣;
-                    scene.Run(preset.Targeted(name, action, slot));
+                    Scene.Run(Targeted(name, action, slot));
                 }
             }
 
             void MoveForSecondHoly()
             {
                 // 引导点距场中 8 米，相邻两人各浮动 0.5 米后仍相距超过 5 米。
-                foreach (var slot in 魔击.Tanks)
-                    preset.Move(slot, SimPosition.Ellipse(Center + PolarDir4(9.5, 0), 0.5f), 8.88, 9.12, urgent: true);
+                var arrival = (7.5, 8.6);
+                foreach (var slot in Tanks)
+                    Move(slot, SimPosition.Ellipse(Center + PolarDir4(9.5, 0), 0.5f), arrival, 9.12);
                 foreach (var slot in secondHoly)
-                    preset.Move(slot, SpreadArea(spread, slot, 8), 8.88, 9.12, urgent: true);
+                    Move(slot, SpreadArea(slot, 8), arrival, 9.12);
                 foreach (var slot in firstHoly)
                 {
                     // 正八方 D3 退到正西引导点外侧。
-                    var area = spread == OrchestraSpread.Eden && slot == (int)Role8.D3 - 1
-                        ? SimPosition.Ellipse(Center + PolarDir4(14.5, 1), 0.5f) : SpreadArea(spread, slot, 14.5);
-                    preset.Move(slot, area, 8.88, 9.12, urgent: true);
+                    var area = Spread八方 == OrchestraSpread.正八方 && slot == (int)Role8.D3 - 1
+                        ? SimPosition.Ellipse(Center + PolarDir4(14.5, 1), 0.5f) : SpreadArea(slot, 14.5);
+                    Move(slot, area, arrival, 9.12);
                 }
             }
 
             void ResolveSecondHoly()
             {
-                var closest = scene.Snapshot().Nearest(scene.Kefka.Pos, 3).Select(member => member.Slot).ToArray();
-                scene.Run(preset.Targeted("癲狂交響曲／混沌核爆", Actions.混沌核爆_分摊, flare, 魔击.Tanks));
+                var closest = Scene.Snapshot().Nearest(Scene.Kefka.Pos, 3).Select(member => member.Slot).ToArray();
+                Scene.Run(Targeted("癲狂交響曲／混沌核爆", Actions.混沌核爆_分摊, flare, Tanks));
                 foreach (var slot in closest)
-                    scene.Run(preset.Targeted("癲狂交響曲／第二輪神聖", Actions.神圣, slot));
+                    Scene.Run(Targeted("癲狂交響曲／第二輪神聖", Actions.神圣, slot));
 
                 if (!closest.OrderBy(slot => slot).SequenceEqual(secondHoly.OrderBy(slot => slot)))
                 {
-                    preset.Fail(MechanicError.Fixed("癲狂交響曲／第二輪神聖引導", secondHoly, closest,
+                    Fail(MechanicError.Fixed("癲狂交響曲／第二輪神聖引導", secondHoly, closest,
                         "實際目標是離凱夫卡最近的三人，首輪吃過神聖的隊員應後退。"));
                 }
             }
@@ -146,55 +154,58 @@ namespace Simulant.Content.U7b.Presets
             void SwapTanks()
             {
                 // 神圣坦接一仇并开无敌单吃神圣，核爆坦独自去场边。
-                if (preset.IsSimulated(holy))
-                    scene.Party[holy].Provoke(scene.Kefka);
-                preset.Move(flare, SimPosition.Ellipse(Center + PolarDir4(18.7, 0), 0.5f), 12.20, 12.7, urgent: true);
-                preset.Move(holy, SimPosition.Ellipse(Center + PolarDir4(8, 0), 0.5f), 12.20, 12.7, urgent: true);
-                var south = SimPosition.AnnularSector(Center, scene.Kefka.Entity.HitboxRadius + 1.5f, 2.Dir4ToRad(), 1.5f, 15.Deg());
+                if (IsSimulated(holy))
+                    Scene.Party[holy].Provoke(Scene.Kefka);
+                Move(flare, SimPosition.Ellipse(Center + PolarDir4(18.7, 0), 0.5f), 12.20, 12.7, urgent: true);
+                Move(holy, SimPosition.Ellipse(Center + PolarDir4(8, 0), 0.5f), 12.20, 12.7, urgent: true);
+                var south = SimPosition.AnnularSector(Center, Scene.Kefka.Entity.HitboxRadius + 1.5f, 2.Dir4ToRad(), 1.5f, 15.Deg());
                 for (var slot = 2; slot < 8; slot++)
-                    preset.Move(slot, south, 12.20, 12.7, urgent: true);
+                    Move(slot, south, (10.7, 12.0), 12.7);
             }
 
-            void ResolveTankMarkers()
+            void ResolveFlare(SimActor holder)
             {
-                // 神圣坦可以被核爆扩散波及，单吃混沌神圣时必须有无敌覆盖这次结算。
-                var solo = new[] { holy };
-                scene.Run(preset.Targeted("癲狂交響曲／核爆擴散", Actions.核爆扩散, flare, optional: solo));
-                var holyCheck = preset.Targeted("癲狂交響曲／混沌神聖", Actions.混沌神圣_分摊, holy, solo);
+                // 神圣坦可以被核爆扩散波及。
+                Scene.Run(Targeted("癲狂交響曲／核爆擴散", Actions.核爆扩散, Scene.Party.IndexOf(holder), optional: new[] { holy }));
+            }
+
+            void ResolveHoly(SimActor holder)
+            {
+                var slot = Scene.Party.IndexOf(holder);
+                var solo = new[] { slot };
+                var holyCheck = Targeted("癲狂交響曲／混沌神聖", Actions.混沌神圣_分摊, slot, solo);
                 var invulnerable = false;
                 holyCheck.Rule = CheckHoly;
                 holyCheck.Failed = ReportHoly;
-                scene.Run(holyCheck);
-                scene.Party[flare].RemoveStatus(Statuses.顺手加个核爆);
-                scene.Party[holy].RemoveStatus(Statuses.顺手加个神圣);
+                Scene.Run(holyCheck);
 
                 string CheckHoly(IReadOnlyList<PartyMemberSnapshot> players)
                 {
-                    invulnerable = scene.Party[holy].JudgementInvulnerable;
+                    invulnerable = holder.JudgementInvulnerable;
                     return invulnerable ? AreaCheck.CheckPartyAssignment(players, solo)
-                        : $"{Roles[holy]} 的無敵未覆蓋混沌神聖，神聖坦應開無敵單吃。";
+                        : $"{Roles[slot]} 的無敵未覆蓋混沌神聖，神聖坦應開無敵單吃。";
                 }
 
                 void ReportHoly(CheckResult result)
                 {
-                    var error = result.DescribeFailure(holyCheck.Name, solo, holy);
+                    var error = result.DescribeFailure(holyCheck.Name, solo, slot);
                     if (!invulnerable)
                         error.WithAttribution(solo, "自身無敵未覆蓋混沌神聖");
-                    preset.Report(error, result);
+                    Report(error, result);
                 }
             }
         }
 
-        private static SimPosition SpreadArea(OrchestraSpread spread, int slot, double radius)
+        private SimPosition SpreadArea(int slot, double radius)
         {
-            var dir16 = (spread == OrchestraSpread.Eden ? EdenDirs16 : OmegaDirs16)[slot];
+            var dir16 = (Spread八方 == OrchestraSpread.正八方 ? 正八方Dir16s : 斜八方Dir16s)[slot];
             return SimPosition.Ellipse(Center + PolarDir16(radius, dir16), 0.5f);
         }
     }
 
     internal enum OrchestraSpread
     {
-        Eden,
-        Omega
+        正八方,
+        斜八方
     }
 }

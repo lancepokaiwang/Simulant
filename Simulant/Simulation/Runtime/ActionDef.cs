@@ -10,13 +10,19 @@ using ActionRow = Lumina.Excel.Sheets.Action;
 
 namespace Simulant.Simulation.Runtime
 {
-    /// <summary>默认按技能表选取目标。纯演出、单体、全队和凝视可在技能定义中指定。</summary>
+    /// <summary>技能结算时选取受击者的规则。已指定受击名单或传入判定结果时，直接沿用该名单。</summary>
     public enum ActionTargeting
     {
+        /// <summary>优先使用指定的范围，否则查技能表。没有范围时，仅命中施法者以外的主目标。</summary>
         Auto,
+
+        /// <summary>只播放演出，即使指定了主目标也无人受击。</summary>
         None,
+
+        /// <summary>仅命中主目标，允许命中施法者自身。没有主目标时无人受击。</summary>
         Single,
-        Party,
+
+        /// <summary>只命中技能范围内面向凝视源的队员（正前方左右各 45°），主目标除外。</summary>
         Gaze
     }
 
@@ -50,6 +56,9 @@ namespace Simulant.Simulation.Runtime
         }
 
         internal float? CastTimeOverride { get; private set; }
+
+        /// <summary>从起读到显示预兆的秒数。施法时显式指定的延迟优先。</summary>
+        public float OmenDelay { get; set; }
 
         /// <summary>为本次读条覆写实际咏唱时长，单位为秒。</summary>
         public ActionDef Duration(float seconds)
@@ -112,6 +121,9 @@ namespace Simulant.Simulation.Runtime
             set => _area = value;
         }
 
+        /// <summary>繁中服分支：有明確指定範圍，而且轉向後範圍會不同（扇形、矩形、十字）。只有演出的招式沒有指定範圍，不算。</summary>
+        internal bool HasDirection => _area?.HasDirection == true;
+
         /// <summary>由施法者对每个实际命中者施加的状态。</summary>
         public StatusDef? HitStatus { get; set; }
 
@@ -133,9 +145,6 @@ namespace Simulant.Simulation.Runtime
         internal static IReadOnlyList<PartyMemberSnapshot> SelectHits(PartySnapshot snapshot, ActionArea area,
             Vector2 center, float heading, SimActor exclude, ActionTargeting targeting)
         {
-            if (targeting == ActionTargeting.Party)
-                // 繁中服分支：已陣亡的隊員不再命中。
-                return Array.AsReadOnly(snapshot.Members.Where(member => !PartySnapshot.IsDead(member)).ToArray());
             if (targeting == ActionTargeting.None)
                 return Array.Empty<PartyMemberSnapshot>();
 

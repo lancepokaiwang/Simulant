@@ -18,7 +18,7 @@ using static Simulant.Utils.Maths;
 
 namespace Simulant.Simulation.Runtime.PlayerActions
 {
-    /// <summary>本机一次成功结算，目标列表以发给客户端的效果为准。</summary>
+    /// <summary>本机一次成功结算，职业触发使用应用副本伤害免疫前的命中名单。</summary>
     internal readonly struct PlayerActionResult
     {
         internal Character Source { get; }
@@ -26,6 +26,10 @@ namespace Simulant.Simulation.Runtime.PlayerActions
         internal ActionRequest Request { get; }
         internal IReadOnlyList<Character> Targets { get; }
         internal IReadOnlyList<Character> DamagedTargets { get; }
+        /// <summary>本次直伤或持续伤害的攻击主目标。被防护挡下时仍保留，地面技能和仅溅射命中时为空。</summary>
+        internal Character PrimaryAttackTarget { get; }
+        /// <summary>结算时主目标的判定结果。没有攻击主目标时为 Normal，其他目标的免疫不影响此值。</summary>
+        internal PlayerAbilityResolution PrimaryAttackResolution { get; }
         internal double ResolvedAt { get; }
         internal bool IsAutoAttack => Request == null;
         internal bool IsSpell => !IsAutoAttack && Category == 2;
@@ -34,7 +38,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions
         private uint Category => GameDataService.Instance.GetSheet<ActionRow>().GetRowOrDefault(ActionId)?.ActionCategory.RowId ?? 0;
 
         internal PlayerActionResult(Character source, uint actionId, ActionRequest request,
-            IReadOnlyList<Character> targets, IReadOnlyList<Character> damagedTargets, double resolvedAt)
+            IReadOnlyList<Character> targets, IReadOnlyList<Character> damagedTargets, double resolvedAt,
+            PlayerAbilityResolution primaryAttackResolution, IReadOnlyList<ActionStatus> statuses)
         {
             Source = source;
             ActionId = actionId;
@@ -42,6 +47,16 @@ namespace Simulant.Simulation.Runtime.PlayerActions
             Targets = targets;
             DamagedTargets = damagedTargets;
             ResolvedAt = resolvedAt;
+
+            PrimaryAttackTarget = request == null ? damagedTargets[0] : null;
+            if (request?.Kind == ActionRequestKind.Normal && request.TargetId is ulong id)
+            {
+                // 蛊毒法等技能只有持续伤害。用免疫过滤前的状态识别攻击意图，不把它计入职业触发用的直伤名单。
+                PrimaryAttackTarget = damagedTargets.FirstOrDefault(target => target.Id == id)
+                    ?? statuses?.FirstOrDefault(status => status.PeriodicAmount > 0 && !status.PeriodicHealing &&
+                        status.Target.Id == id)?.Target.Entity;
+            }
+            PrimaryAttackResolution = PrimaryAttackTarget == null ? PlayerAbilityResolution.Normal : primaryAttackResolution;
         }
     }
 
@@ -685,7 +700,8 @@ namespace Simulant.Simulation.Runtime.PlayerActions
             => ApplyPeriodicEffect(source, target, Convert.ToUInt16(statusId), amount, isHealing);
 
         /// <summary>向单个目标结算一次持续伤害或治疗，状态和地面效果共用。</summary>
-        internal static void ApplyPeriodicEffect(Character source, Character target, ushort statusId, uint amount, bool isHealing)
+        internal static void ApplyPeriodicEffect(Character source, Character target, ushort statusId, uint amount,
+            bool isHealing, bool fromStatus = false)
         {
             if (target.Hp == 0)
                 return;
@@ -699,6 +715,15 @@ namespace Simulant.Simulation.Runtime.PlayerActions
             }
             if (isHealing)
                 RestoreHp(target, amount);
+            else
+            {
+                var resolution = Entities.ResolvePlayerAbility(source, target, 0, statusId: statusId);
+                // 无敌期间保留已有的持续状态，跳过本跳。地面伤害单独结算为零。
+                if (resolution == PlayerAbilityResolution.Ineffective || fromStatus && resolution == PlayerAbilityResolution.ZeroDamage)
+                    return;
+                if (resolution == PlayerAbilityResolution.ZeroDamage)
+                    amount = 0;
+            }
             target.ActorControl(ActorControlCategory.HotDot, statusId, isHealing ? 4u : 3u, amount, source.Id);
             Entities.CombatLog?.PeriodicEffect(source, target, statusId, amount, isHealing);
         }

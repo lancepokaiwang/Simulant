@@ -1,5 +1,6 @@
 using Simulant.Game;
 using Simulant.Game.FFCS.Client.Game;
+using Simulant.Game.FFCS.Client.Game.Control;
 using Simulant.Game.FFCS.Client.Game.Event;
 using Simulant.Game.FFCS.Client.Game.InstanceContent;
 using Simulant.Game.FFCS.Client.Game.Network;
@@ -7,6 +8,7 @@ using Simulant.Game.FFCS.Client.Graphics.Environment;
 using Simulant.Game.FFCS.Client.LayoutEngine;
 using Simulant.Game.FFCS.Client.LayoutEngine.Group;
 using Simulant.Game.FFCS.Client.System.Framework;
+using Simulant.Game.FFCS.Client.UI.Agent;
 using System;
 
 namespace Simulant.Core.Environment
@@ -31,6 +33,158 @@ namespace Simulant.Core.Environment
         {
             envManager.ActiveWeather.Set(weatherId);
             envManager.TransitionTime.Set(transitionTime);
+        }
+
+        private const long DaySeconds = 86400;
+
+        /// <summary>
+        /// 繁中服分支：把畫面的時刻固定在一天中的 <paramref name="secondOfDay"/> 秒，傳入 null 時恢復成跟著時間走。
+        /// 有些天氣在不同時刻的光線不同。寫入前先確認讀到的是時鐘；對不上（改版後偏移不同）就不寫，只記警告。
+        /// </summary>
+        internal bool FreezeTime(long? secondOfDay)
+        {
+            var framework = Framework.Instance;
+            framework.Ptr.ThrowIfZero(nameof(FreezeTime), 0, "固定時刻");
+            var now = framework.EorzeaTime.Get();
+            var flag = framework.IsEorzeaTimeOverridden.Get();
+            // 艾歐澤亞時間是現實時間（Unix 秒）的 144/7 倍；相差一天以上就代表讀到的不是時鐘。
+            var expected = DateTimeOffset.UtcNow.ToUnixTimeSeconds() * 144 / 7;
+            if (flag > 1 || flag == 0 && Math.Abs(now - expected) > DaySeconds)
+            {
+                _host.LogWarning($"讀到的遊戲時刻不合理（{now}，旗標 {flag}），不固定時刻。");
+                return false;
+            }
+            if (secondOfDay.HasValue)
+            {
+                framework.EorzeaTimeOverride.Set(now - now % DaySeconds + secondOfDay.Value);
+                framework.IsEorzeaTimeOverridden.Set(1);
+            }
+            else
+                framework.IsEorzeaTimeOverridden.Set(0);
+            return true;
+        }
+
+        // 繁中服分支：向遊戲借用的畫面（演出鏡頭、白幕）。記在這裡而不是執行實例上：還原失敗時，執行實例已經丟掉了也還能再試。
+        // 節點在排程執行緒借用，暫停與停止從介面執行緒歸還，所以整段用同一把鎖。
+        private readonly object _screenGate = new object();
+        private volatile bool _ownsCamera, _ownsWhite;
+        private bool _screenHeld;
+        private IntPtr _camera;
+
+        /// <summary>還有借用的畫面沒還。介面每半秒讀一次，不拿鎖：拿鎖的那一邊可能正在等遊戲的影格。</summary>
+        internal bool ScreenBorrowed => _ownsCamera || _ownsWhite;
+
+        /// <summary>
+        /// 繁中服分支：允許動作檔裡的鏡頭軌接管鏡頭。真正的副本由副本流程開啟，模擬沒有副本流程，動作會照播但鏡頭不動。
+        /// 遊戲自己已經開啟、暫停中或找不到函式時不做。呼叫遊戲之前先記下要還，呼叫途中出錯也不會漏掉。
+        /// </summary>
+        internal void AllowTimelineCamera()
+        {
+            lock (_screenGate)
+            {
+                var control = Control.Instance();
+                if (control.IsNull() || Control.CreateTimelineCameraFuncPtr == IntPtr.Zero || Control.ReleaseTimelineCameraFuncPtr == IntPtr.Zero)
+                {
+                    _host.LogWarning("找不到開啟鏡頭演出的遊戲函式，鏡頭維持不動。");
+                    return;
+                }
+                if (_screenHeld || control.TimelineCamera != IntPtr.Zero)
+                    return;
+                _ownsCamera = true;
+                _camera = IntPtr.Zero;
+                control.CreateTimelineCamera();
+                _camera = control.TimelineCamera;
+                if (_camera != IntPtr.Zero)
+                    return;
+                _ownsCamera = false;
+                _host.LogWarning("遊戲沒有開啟鏡頭演出，鏡頭維持不動。");
+            }
+        }
+
+        /// <summary>繁中服分支：整個畫面轉白。遊戲自己正在淡入淡出（切換區域、劇情）、暫停中或找不到函式時不做。</summary>
+        internal void WhiteOut(float seconds)
+        {
+            lock (_screenGate)
+            {
+                var agent = EventFade();
+                if (agent.IsNull())
+                {
+                    _host.LogWarning("找不到畫面轉白的遊戲函式，略過閃白。");
+                    return;
+                }
+                if (_screenHeld || !_ownsWhite && agent.State.Get() != 0)
+                    return;
+                _ownsWhite = true;
+                agent.FadeWhite(true, seconds);
+            }
+        }
+
+        /// <summary>繁中服分支：從 <see cref="WhiteOut"/> 的全白退回來，不是我們轉白的不動。開始退之後遊戲會自己退完。</summary>
+        internal void WhiteIn(float seconds)
+        {
+            lock (_screenGate)
+            {
+                if (!_ownsWhite)
+                    return;
+                var agent = EventFade();
+                if (agent.IsNull())
+                    throw new InvalidOperationException("找不到畫面轉白的遊戲函式，白幕還沒退掉。");
+                agent.FadeWhite(false, seconds);
+                _ownsWhite = false;
+            }
+        }
+
+        private static AgentEventFade EventFade()
+            => AgentEventFade.FadeFuncPtr == IntPtr.Zero ? default(AgentEventFade) : Framework.Instance.UIModule.AgentModule.EventFade;
+
+        /// <summary>
+        /// 繁中服分支：立刻退掉白幕、把鏡頭還給玩家，可以重複呼叫。停止、暫停、節點出錯時用。
+        /// 還不掉時記錄錯誤並回傳 false，<see cref="ScreenBorrowed"/> 維持 true，下次再試。
+        /// </summary>
+        internal bool ReleaseScreen()
+        {
+            lock (_screenGate)
+            {
+                try
+                {
+                    WhiteIn(0);
+                }
+                catch (Exception error)
+                {
+                    _host.LogError("退掉白幕失敗，請再次停止模擬重試：" + error);
+                }
+                try
+                {
+                    if (_ownsCamera)
+                    {
+                        var control = Control.Instance();
+                        // 換區後遊戲自己建立的不動；_camera 是 0 代表建立途中出錯，不知道是哪一個，只能照還。
+                        if (!control.IsNull() && (_camera == IntPtr.Zero || control.TimelineCamera == _camera))
+                            control.ReleaseTimelineCamera();
+                        _ownsCamera = false;
+                        _camera = IntPtr.Zero;
+                    }
+                }
+                catch (Exception error)
+                {
+                    _host.LogError("把鏡頭還給玩家失敗，請再次停止模擬重試：" + error);
+                }
+                return !_ownsWhite && !_ownsCamera;
+            }
+        }
+
+        /// <summary>
+        /// 繁中服分支：暫停時歸還借用的畫面，恢復之前也不再借。正在執行的節點不會因為暫停而停下，
+        /// 只歸還的話，剛好在這時轉白的節點會讓畫面全白到按繼續為止。
+        /// </summary>
+        internal void HoldScreen(bool held)
+        {
+            lock (_screenGate)
+            {
+                _screenHeld = held;
+                if (held)
+                    ReleaseScreen();
+            }
         }
 
         /// <summary>读取已加载的区域及其当前生效的天气和场地效果列表。</summary>
@@ -267,6 +421,19 @@ namespace Simulant.Core.Environment
                 BGMSystem.Instance().ResetBGM(eventScene);
             else
                 BGMSystem.SetBGM(songId, eventScene);
+        }
+
+        /// <summary>繁中服分支：把遊戲目前的音樂狀態寫進日誌；讀取失敗不影響模擬。</summary>
+        internal void LogBgmState(string when)
+        {
+            try
+            {
+                _host.LogVerbose($"[音樂] {when}：{BGMSystem.DescribeScenes()}");
+            }
+            catch (Exception error)
+            {
+                _host.LogVerbose($"[音樂] {when}：讀取失敗（{error.Message}）");
+            }
         }
 
         internal void FadeScreen(bool toBlack, uint frames)

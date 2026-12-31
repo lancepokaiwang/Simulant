@@ -84,6 +84,15 @@ namespace Simulant.Tests
             Assert.Equal(4, state.Statuses.Single().Remaining, 3);
         }
 
+        /// <summary>沒有期限的狀態紀錄成無限大，要當成常駐（0），不能算出無限大的剩餘時間。</summary>
+        [Fact]
+        public void Status_without_an_end_is_restored_as_permanent()
+        {
+            var record = Record();
+            record.Statuses.Add(Status(1, true, 1, "p0", 0, expiresAt: double.PositiveInfinity));
+            Assert.Equal(0, ReplayState.At(record, 5).Statuses.Single().Remaining);
+        }
+
         [Fact]
         public void Encounter_status_with_an_explicit_expiry_uses_it()
         {

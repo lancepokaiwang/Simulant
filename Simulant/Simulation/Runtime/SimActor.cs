@@ -87,16 +87,17 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>按定义的延迟和持续时间施加状态。省略来源表示无来源，自身施加时显式传入自身。</summary>
         public void SetStatus(StatusDef status, ushort param = 0, SimActor source = null)
-            => status.Apply(Manager.Scheduler, () => SetStatus(status.Id, status.Seconds, param, source));
+            => status.Apply(Manager.Scheduler, () => Manager.SetStatus(this, status, param, source));
 
-        /// <summary>保留旧状态到生效时，再移除首条同编号状态并按指定来源重新施加。</summary>
+        /// <summary>生效时原位刷新同编号、同来源的状态。找不到同来源时，替换首条同编号状态或直接新增。</summary>
         public void RefreshStatus(StatusDef status, ushort param = 0, SimActor source = null)
             => status.Apply(Manager.Scheduler, () => RefreshStatusNow(status, param, source));
 
         internal void RefreshStatusNow(StatusDef status, ushort param, SimActor source)
         {
-            RemoveStatus(status.Id);
-            SetStatus(status.Id, status.Seconds, param, source);
+            if (!Entity.TryGetStatus(status.Id, out _, source?.Id ?? SimCombatLog.NoTarget))
+                RemoveStatus(status.Id);
+            Manager.SetStatus(this, status, param, source);
         }
 
         /// <summary>检查当前模拟会话施加且仍然生效的状态。</summary>
@@ -111,7 +112,7 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>增减层数并按定义刷新持续时间。</summary>
         public int AdjustStatusStacks(StatusDef status, int delta, SimActor source = null)
-            => AdjustStatusStacks(status.Id, delta, status.Seconds, source);
+            => Manager.AdjustStatusStacks(this, status, delta, status.Seconds, source);
 
         /// <inheritdoc cref="SetStatus(ushort, float, ushort, SimActor)"/>
         public void SetStatus<TStatusEnum>(TStatusEnum statusId, float seconds, ushort param = 0, SimActor source = null)
@@ -125,7 +126,7 @@ namespace Simulant.Simulation.Runtime
         /// 对层数型状态，<paramref name="param"/> 是写入后的层数。
         /// </summary>
         public void SetStatus(ushort statusId, float seconds, ushort param = 0, SimActor source = null)
-            => Manager.SetStatus(this, statusId, seconds, param, source);
+            => Manager.SetStatus(this, new StatusDef(statusId).Duration(seconds), param, source);
 
         /// <inheritdoc cref="AdjustStatusStacks(ushort, int, float?, SimActor)"/>
         public int AdjustStatusStacks<TStatusEnum>(TStatusEnum statusId, int delta, float? seconds = null, SimActor source = null)
@@ -138,7 +139,7 @@ namespace Simulant.Simulation.Runtime
         /// 省略时长或来源时沿用已有状态的值。首次施加时默认常驻且无来源。
         /// </summary>
         public int AdjustStatusStacks(ushort statusId, int delta, float? seconds = null, SimActor source = null)
-            => Manager.AdjustStatusStacks(this, statusId, delta, seconds, source);
+            => Manager.AdjustStatusStacks(this, new StatusDef(statusId), delta, seconds, source);
 
         /// <inheritdoc cref="RemoveStatus(ushort, SimActor)"/>
         public void RemoveStatus<TStatusEnum>(TStatusEnum statusId, SimActor source = null) where TStatusEnum : struct, Enum
@@ -215,6 +216,42 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>回收本会话生成的角色；借用的实体保留。</summary>
         public void Despawn() => Manager.Delete(this);
+
+        internal const double FadeSeconds = 1;
+
+        /// <summary>
+        /// 繁中服分支（使用者要求，物件不要瞬間消失）：delaySeconds 秒後開始花 1 秒淡出，看不見之後才回收。
+        /// 指令和原作者在龍眼、歐米茄拳頭用的相同。只給不再使用的角色；已經有退場動作或自己會淡出的不要用。
+        /// </summary>
+        internal void FadeAndDespawn(double delaySeconds = 0)
+        {
+            if (delaySeconds > 0)
+            {
+                Manager.Scheduler.ScheduleAfter(delaySeconds, () => FadeAndDespawn(), "開始淡出");
+                return;
+            }
+            if (!IsActive)
+                return;
+            StopMoving();
+            SetTargetable(false);
+            SetEnemyListVisibility(false);
+            FadeOut();
+            Manager.Scheduler.ScheduleAfter(FadeSeconds + 0.1, () =>
+            {
+                if (IsActive)
+                    Despawn();
+            }, "淡出後回收");
+        }
+
+        /// <summary>繁中服分支：花 1 秒淡出，角色保留但不會再顯示。</summary>
+        internal void FadeOut()
+            => ActorControl(ActorControlCategory.ActorVisualControl, Id, 1, 0, (uint)(FadeSeconds * 100));
+
+        /// <summary>
+        /// 繁中服分支新增：把淡出過的角色還原成不透明，約需 1 秒。淡出後透明度會一直停在 0，重新顯示也看不見；
+        /// ActorVisualControl 沒有還原的效果，要用 ActorFadeIn〔2026-12-30 遊戲內量測〕。
+        /// </summary>
+        internal void FadeIn() => ActorControl(ActorControlCategory.ActorFadeIn);
 
         /// <summary>从当前实际时刻起延迟回收。</summary>
         public void Despawn(double delaySeconds, string name = null)
@@ -310,7 +347,7 @@ namespace Simulant.Simulation.Runtime
             get
             {
                 EnsureActive();
-                return Entity.Pos;
+                return _stowed is Placement stowed ? new Vector2(stowed.Position.X, stowed.Position.Y) : Entity.Pos;
             }
 
             set
@@ -320,7 +357,10 @@ namespace Simulant.Simulation.Runtime
                 if (ReplayDriven)
                     return;
                 RecoverAtCenter(value);
-                Entity.Pos = value;
+                if (_stowed is Placement stowed)
+                    _stowed = new Placement(new Vector3(value, stowed.Position.Z), stowed.Heading);
+                else
+                    Entity.Pos = value;
             }
         }
 
@@ -329,7 +369,7 @@ namespace Simulant.Simulation.Runtime
             get
             {
                 EnsureActive();
-                return Entity.Pos3D;
+                return _stowed?.Position ?? Entity.Pos3D;
             }
 
             set
@@ -338,7 +378,10 @@ namespace Simulant.Simulation.Runtime
                 if (ReplayDriven)
                     return;
                 RecoverAtCenter(new Vector2(value.X, value.Y));
-                Entity.Pos3D = value;
+                if (_stowed is Placement stowed)
+                    _stowed = new Placement(value, stowed.Heading);
+                else
+                    Entity.Pos3D = value;
             }
         }
 
@@ -348,7 +391,7 @@ namespace Simulant.Simulation.Runtime
             get
             {
                 EnsureActive();
-                return Entity.Heading;
+                return _stowed?.Heading ?? Entity.Heading;
             }
 
             set
@@ -356,7 +399,10 @@ namespace Simulant.Simulation.Runtime
                 EnsureActive();
                 if (ReplayDriven)
                     return;
-                Entity.Heading = value;
+                if (_stowed is Placement stowed)
+                    _stowed = new Placement(stowed.Position, value);
+                else
+                    Entity.Heading = value;
             }
         }
 
@@ -386,23 +432,23 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>
-        /// 提交目的范围和目标时间（会话的绝对秒数）；实体自行安排出发、途中停顿与提前到达。
-        /// 可用 holdUntil 指定机制结束前保持站位，省略时保持至目标时间。
+        /// 按会话绝对秒数指定到达时限或（最早，最晚）区间。允许延迟时，队员在可达区间内独立随机。
+        /// holdUntil 指定保持站位的结束时刻，省略时保持至最晚到达时刻。
         /// northHeading 是本机制相对北的场地朝向；接收指令时固定下来，不随其他机制改变。
         /// 紧急移动立即直达，不绕路、贪刀或等待读条；Vector2 可直接作为零容差点位传入。
         /// 目标时间仅用于规划和冲刺，赶不上时继续移动；机制是否成功由实际参与情况判定。
         /// gapClose 允许 T 和近战先突进当前 Boss，再前往安全范围；会等待击退等强制移动结束。
         /// </summary>
-        public void MoveForMechanic(SimPosition destination, double arriveBy, double? holdUntil = null,
+        public void MoveForMechanic(SimPosition destination, ArrivalWindow arriveBy, double? holdUntil = null,
             bool urgent = false, double northHeading = π, bool gapClose = false)
             => MoveForMechanic(destination, arriveBy, holdUntil, urgent, northHeading, gapClose, null);
 
         /// <summary>依次经过指定的绝对坐标。默认立即出发，非紧急时按整条路线安排出发时间，赶路仍保留途经点。</summary>
-        public void MoveForMechanic(SimPosition destination, IReadOnlyList<Vector2> waypoints, double arriveBy,
+        public void MoveForMechanic(SimPosition destination, IReadOnlyList<Vector2> waypoints, ArrivalWindow arriveBy,
             double? holdUntil = null, double northHeading = π, bool urgent = true)
             => MoveForMechanic(destination, arriveBy, holdUntil, urgent, northHeading, false, waypoints);
 
-        private void MoveForMechanic(SimPosition destination, double arriveBy, double? holdUntil, bool urgent,
+        private void MoveForMechanic(SimPosition destination, ArrivalWindow arriveBy, double? holdUntil, bool urgent,
             double northHeading, bool gapClose, IReadOnlyList<Vector2> waypoints)
         {
             EnsureActive();
@@ -410,7 +456,7 @@ namespace Simulant.Simulation.Runtime
             if (BehaviorController == null)
                 throw new InvalidOperationException("機制走位只支援本會話生成的網路假玩家。");
 
-            BehaviorController.MoveForMechanic(this, destination, arriveBy, holdUntil ?? arriveBy, urgent, northHeading, gapClose,
+            BehaviorController.MoveForMechanic(this, destination, arriveBy, holdUntil ?? arriveBy.Latest, urgent, northHeading, gapClose,
                 waypoints: waypoints);
         }
 
@@ -506,6 +552,8 @@ namespace Simulant.Simulation.Runtime
             BehaviorController?.ManualMove(this);
             // 繁中服分支（讀條後的停頓）：移動前先收掉保持中的詠唱姿勢（見 CastPoseHold）。
             ReleaseHeldCastPose();
+            if (MoveStowed(target, onArrived))
+                return;
             _movement.MoveTo(this, target, speed, faceMovement, animationId, onArrived);
         }
 
@@ -518,6 +566,8 @@ namespace Simulant.Simulation.Runtime
         {
             BehaviorController?.ManualMove(this);
             ReleaseHeldCastPose(); // 繁中服分支（讀條後的停頓）
+            if (MoveStowed(target, onArrived))
+                return;
             _movement.MoveNetworkTo(this, target, speedParam, onArrived);
         }
 
@@ -530,6 +580,8 @@ namespace Simulant.Simulation.Runtime
         {
             BehaviorController?.ManualMove(this);
             ReleaseHeldCastPose();
+            if (MoveStowed(target, null))
+                return;
             _movement.FollowNetworkTo(this, target, speedParam);
         }
 
@@ -550,7 +602,7 @@ namespace Simulant.Simulation.Runtime
                 throw new InvalidOperationException("網路轉向只支援網路角色，不能用於自身玩家或本地備用實體。");
 
             StopMoving();
-            ActorMove(Entity.Pos3D, heading);
+            ActorMove(Pos3D, heading);
         }
 
         /// <summary>停止本会话的本地或网络移动；不会接管直接调用 Entity.ActorMove 产生的移动。</summary>
@@ -568,8 +620,100 @@ namespace Simulant.Simulation.Runtime
 
         public void EnableDraw()
         {
+            StayHidden = false;
+            var stowed = _stowed;
+            _stowed = null;
+            if (!IsActive)
+                return;
+            // 先放回該在的位置再顯示，不會看到從場外過來。
+            if (stowed is Placement place)
+                Entity.ActorSetPos(place.Position, place.Heading);
+            Entity.EnableDraw();
+        }
+
+        /// <summary>
+        /// 繁中服分支新增：停在場外先把模型顯示出來，之後 <see cref="EnableDraw"/> 放回場內時模型已經就緒，
+        /// 出現的動畫可以同時播，不會先露出站著的樣子。
+        /// </summary>
+        internal void Preload()
+        {
+            StayHidden = false;
             if (IsActive)
                 Entity.EnableDraw();
+        }
+
+        private readonly struct Placement
+        {
+            internal readonly Vector3 Position;
+            internal readonly float Heading;
+
+            internal Placement(Vector3 position, float heading)
+            {
+                Position = position;
+                Heading = heading;
+            }
+        }
+
+        // 隱藏期間應該在的位置；null 表示沒有隱藏。
+        private Placement? _stowed;
+
+        /// <summary>繁中服分支新增：隱藏的實體停放的位置。</summary>
+        internal static readonly Vector3 StowedAt = new Vector3(100, -200, 0);
+
+        /// <summary>隱藏期間的移動只更新記住的位置，不把模型帶回場內。</summary>
+        private bool MoveStowed(Vector2 target, Action onArrived)
+        {
+            if (!(_stowed is Placement stowed))
+                return false;
+            _stowed = new Placement(new Vector3(target, stowed.Position.Z), stowed.Heading);
+            onArrived?.Invoke();
+            return true;
+        }
+
+        /// <summary>繁中服分支新增：應該保持隱藏，直到下一次 <see cref="EnableDraw"/>。</summary>
+        internal bool StayHidden { get; private set; }
+
+        /// <summary>
+        /// 繁中服分支新增：隱藏並記下來。客戶端載入完模型會自己顯示，蓋掉剛生成時的隱藏，所以要再檢查（<see cref="KeepHidden"/>）。
+        /// 留在場內的模型會一直被客戶端重新顯示，和 <see cref="KeepHidden"/> 拉扯而閃爍；停在場外的只會重顯一次〔2026-12-29 遊戲日誌〕。
+        /// 所以同時移到場外，<see cref="EnableDraw"/> 再放回來。隱藏期間讀到的位置仍是原本的位置。
+        /// </summary>
+        internal void Conceal()
+        {
+            StayHidden = true;
+            _hiddenOnceLoaded = false;
+            if (!IsActive)
+                return;
+            Entity.DisableDraw();
+            if (_stowed != null)
+                return;
+            _movement.Stop(this);
+            _stowed = new Placement(Entity.Pos3D, Entity.Heading);
+            Entity.ActorSetPos(StowedAt, Entity.Heading);
+        }
+
+        /// <summary>繁中服分支新增：模型已經載入。</summary>
+        internal bool ModelLoaded => IsActive && !Entity.Native.DrawObject.IsNull();
+
+        /// <summary>繁中服分支新增：模型已經載入、沒有要隱藏，卻完全透明。淡出過的實體沒有還原透明度就會這樣。</summary>
+        internal bool UnexpectedlyTransparent => !StayHidden && _stowed == null && ModelLoaded && Entity.Native.Alpha.Get() <= 0.01f;
+
+        private bool _hiddenOnceLoaded;
+
+        /// <summary>
+        /// 繁中服分支新增：應該隱藏卻顯示出來時再隱藏一次。0x800 是 DisableDraw 設的位元（絕 亞歷山大的日誌）。
+        /// 客戶端每一幀都會把這個位元清掉〔2026-12-30 遊戲內量測〕，反覆重送會讓每個分身每秒多 10 次排隊等畫面幀的呼叫；
+        /// 已經停到場外的只在模型載入後隱藏一次。
+        /// </summary>
+        internal bool KeepHidden()
+        {
+            if (!StayHidden || (_stowed != null && _hiddenOnceLoaded) || !IsActive || Entity.Native.DrawObject.IsNull())
+                return false;
+            _hiddenOnceLoaded = true;
+            if (((ulong)Entity.Native.RenderFlags.Get() & 0x800) != 0)
+                return false;
+            Entity.DisableDraw();
+            return true;
         }
 
         public void Redraw()

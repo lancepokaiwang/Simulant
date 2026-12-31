@@ -18,6 +18,8 @@ namespace Simulant.Core.Entity
     {
         /// <summary>EventObject 只有 40 个槽位，范围为 0-39。</summary>
         public byte Index;
+        /// <summary>指定編號已使用時改找空位。預設保留原本指定編號替換的行為。</summary>
+        internal bool PreferFreeSlot;
         public byte TargetableFlags = 0x1 | 0x4;
         public bool Hidden;
         public uint BaseId;
