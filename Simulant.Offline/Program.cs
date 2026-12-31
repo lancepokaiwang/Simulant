@@ -178,7 +178,7 @@ namespace Simulant.Offline
                     if (choices == null || choices.Length == 0 || !choices.GetValue(0).ToString().Contains("隨機"))
                         continue;
                     // 登天鬥各段的隨機分支要各記各的，識別相同就會互相蓋掉。
-                    if (System.Text.RegularExpressions.Regex.IsMatch(type.Namespace ?? "", @"\.M(9|1[012])S\."))
+                    if (System.Text.RegularExpressions.Regex.IsMatch(type.Namespace ?? "", @"\.(M(9|1[012])S|ArkveldEx)\."))
                     {
                         if (keys.TryGetValue(option.ShareKey, out var other))
                         {

@@ -44,6 +44,10 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>技能「傷害降低」，30 秒〔FF Logs〕。</summary>
         protected const ushort DamageDownStatus = 2911;
         protected const float DamageDownSeconds = 30;
+        /// <summary>被打到時附加的狀態。登天鬥是傷害降低；其他副本依戰報覆寫。</summary>
+        protected virtual (ushort Status, float Seconds) HitMark => (DamageDownStatus, DamageDownSeconds);
+        /// <summary>帶著 <see cref="HitMark"/> 再被打到時只疊層、不直接陣亡（由扣血決定生死）。規則 2 的例外，要有證據才能開。</summary>
+        protected virtual bool HitMarkStacks => false;
         /// <summary>技能「切傷」，15 秒〔FF Logs〕。</summary>
         private const ushort BleedStatus = 2942;
         private const float BleedSeconds = 15;
@@ -726,13 +730,19 @@ namespace Simulant.Content.HeavyweightShared
             }
 
             var downed = victims.Where(IsAlive).ToArray();
-            var status = penalty == HitPenalty.Bleed ? BleedStatus : DamageDownStatus;
+            if (penalty == HitPenalty.DamageDown && HitMarkStacks)
+            {
+                foreach (var slot in downed)
+                    Scene.Party[slot].AdjustStatusStacks(HitMark.Status, 1, HitMark.Seconds, Boss);
+                return;
+            }
+            var status = penalty == HitPenalty.Bleed ? BleedStatus : HitMark.Status;
             var already = penalty == HitPenalty.RepeatableDamageDown ? Array.Empty<int>()
                 : downed.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(status))
                     // 同一刻被兩把電鋸打到只算一次，不是「切傷還在又碰到」。
                     && !(penalty == HitPenalty.Bleed && Now - _bleedAt[slot] < 0.05)).ToArray();
             foreach (var slot in downed.Except(already))
-                Scene.Party[slot].SetStatus(status, penalty == HitPenalty.Bleed ? BleedSeconds : DamageDownSeconds, 0, Boss);
+                Scene.Party[slot].SetStatus(status, penalty == HitPenalty.Bleed ? BleedSeconds : HitMark.Seconds, 0, Boss);
             if (penalty == HitPenalty.Bleed)
                 foreach (var slot in downed.Except(already))
                     _bleedAt[slot] = Now;

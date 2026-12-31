@@ -29,6 +29,20 @@
 	<ItemGroup>
 		<Compile Include="..\Simulant\Content\HeavyweightShared\SafeSpotFinder.cs" Link="Linked\SafeSpotFinder.cs" />
 		<Compile Include="..\Simulant\Content\HeavyweightShared\BossLocks.cs" Link="Linked\BossLocks.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ArkveldArena.cs" Link="Linked\ArkveldArena.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\RoutePlanner.cs" Link="Linked\RoutePlanner.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\BlowData.cs" Link="Linked\BlowData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\SiegeData.cs" Link="Linked\SiegeData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\RushData.cs" Link="Linked\RushData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\SpinData.cs" Link="Linked\SpinData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\TowerData.cs" Link="Linked\TowerData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\WaveData.cs" Link="Linked\WaveData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ChaseData.cs" Link="Linked\ChaseData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\WealData.cs" Link="Linked\WealData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\CrossData.cs" Link="Linked\CrossData.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ArkveldSchedule.cs" Link="Linked\ArkveldSchedule.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ArkveldCombat.cs" Link="Linked\ArkveldCombat.cs" />
+		<Compile Include="..\Simulant\Content\ArkveldEx\Data\ArkveldCombatData.cs" Link="Linked\ArkveldCombatData.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\M9SArena.cs" Link="Linked\M9SArena.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\M9SSchedule.cs" Link="Linked\M9SSchedule.cs" />
 		<Compile Include="..\Simulant\Content\M9S\Data\BatPatternData.cs" Link="Linked\BatPatternData.cs" />

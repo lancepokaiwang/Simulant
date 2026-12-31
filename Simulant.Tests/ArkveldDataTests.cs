@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Simulant.Content.ArkveldEx.Data;
+using Xunit;
+
+namespace Simulant.Tests
+{
+    /// <summary>極 護鎖刃龍狩獵戰的純計算：窮舉每一種隨機結果，八個人都有安全的位置，而且走得到。</summary>
+    public class ArkveldDataTests
+    {
+        private static readonly bool[] Both = { true, false };
+        private static readonly int[] Slots = Enumerable.Range(0, 8).ToArray();
+
+        /// <summary>照路線走，每一次判定時都不能在範圍裡。</summary>
+        private static void AssertSafe(string label, Vector2 from, Step[] route, IEnumerable<Strike> strikes, float margin = 0.5f)
+        {
+            Assert.True(route != null, label + "：找不到路線");
+            foreach (var strike in strikes)
+            {
+                foreach (var pace in new[] { RoutePlanner.Speed, RoutePlanner.FastSpeed })
+                foreach (var lag in new[] { 0, 0.4, 0.8 })
+                {
+                    var spot = RoutePlanner.PositionAt(from, route, strike.At - lag, pace);
+                    Assert.True(ArkveldArena.Contains(spot, 1), $"{label}：{strike.At:0.00} 秒在場外 {spot}");
+                    Assert.False(strike.Hits(spot, lag > 0 ? 0 : margin), $"{label}：{strike.At:0.00} 秒（提前 {lag}）被{strike.Name}打到，站在 {spot}");
+                }
+            }
+            for (var i = 0; i < route.Length; i++)
+            {
+                Assert.True(ArkveldArena.Contains(route[i].Spot, 1), $"{label}：第 {i} 步的目的地在場外 {route[i].Spot}");
+                var before = i == 0 ? from : route[i - 1].Spot;
+                var seconds = route[i].Arrive - route[i].Leave;
+                var distance = Vector2.Distance(before, route[i].Spot);
+                Assert.True(distance <= seconds * RoutePlanner.Speed + 0.3f, $"{label}：第 {i} 步 {seconds:0.00} 秒走不完 {distance:0.0} 公尺（{before} → {route[i].Spot}）");
+                if (i > 0)
+                    Assert.True(route[i].Leave >= route[i - 1].Arrive - 0.01, $"{label}：第 {i} 步還沒到就出發");
+            }
+        }
+
+        private static void AssertApart(string label, IEnumerable<Vector2> spots, float distance)
+        {
+            var all = spots.ToArray();
+            for (var i = 0; i < all.Length; i++)
+                for (var j = i + 1; j < all.Length; j++)
+                    Assert.True(Vector2.Distance(all[i], all[j]) > distance, $"{label}：第 {i} 與第 {j} 個人只差 {Vector2.Distance(all[i], all[j]):0.0} 公尺（{all[i]}、{all[j]}）");
+        }
+
+        [Fact]
+        public void BlowsLeaveTheOtherSideFree()
+        {
+            foreach (var late in Both)
+                foreach (var left in Both)
+                    for (var facing = 0; facing < 24; facing++)
+                        foreach (var distance in new[] { 0f, 6f, 10f, 13f, 20f })
+                            for (var at = 0; at < 8; at++)
+                            {
+                                var boss = ArkveldArena.Edge(at, distance);
+                                var heading = facing * Math.PI / 12;
+                                // 首領面向場外時背後才有空間，實戰一定面向隊伍；這裡只要求面向場內。
+                                if (distance > 0 && Math.Abs(ArkveldArena.Turn(heading, ArkveldArena.HeadingOf(boss, ArkveldArena.Center))) > (distance > 10 ? 0.35 : Math.PI / 2) + 0.01)
+                                    continue;
+                                var strikes = BlowData.Strikes(boss, heading, left, late);
+                                foreach (var slot in Slots)
+                                {
+                                    var first = BlowData.Stand(boss, heading, !left, slot);
+                                    var second = BlowData.Stand(boss, heading, left, slot);
+                                    var label = $"雙敲 late={late} left={left} 面向 {facing} 首領 {boss} 第 {slot} 位";
+                                    Assert.True(ArkveldArena.Contains(first, 1) && ArkveldArena.Contains(second, 1), $"{label} 在場外 {first} {second}");
+                                    Assert.False(strikes.Take(3).Any(strike => strike.Hits(first, 0.8f)), $"{label} 第一刀 {first}");
+                                    Assert.False(strikes.Skip(3).Any(strike => strike.Hits(second, 0.8f)), $"{label} 第二刀 {second}");
+                                    Assert.True(strikes[2].Hits(second) && strikes[5].Hits(first), label + " 兩刀沒有各打一側");
+                                    var time = BlowData.SecondHit(late) - BlowData.FirstHit(late) - 0.95;
+                                    Assert.True(Vector2.Distance(first, second) <= time * 7.6f, $"{label} 換邊來不及：{Vector2.Distance(first, second):0.0}");
+                                }
+                            }
+        }
+
+        [Fact]
+        public void SiegeRoutesAreSafeAndStacksHold()
+        {
+            foreach (var late in Both)
+                foreach (var red in Both)
+                    for (var start = 0; start < 8; start++)
+                    {
+                        var other = (start + 4) % 8;
+                        var time = SiegeData.Of(late);
+                        var strikes = SiegeData.Charge(start, red, late).Concat(SiegeData.Rattle(other, time.Rattle)).Concat(SiegeData.Charge(other, !red, late, time.Second)).ToArray();
+                        var routes = Both.ToDictionary(near => near, near => SiegeData.Route(start, red, late, near));
+                        foreach (var near in Both)
+                            AssertSafe($"突進 late={late} red={red} start={start} near={near}", SiegeData.Stand(start, red, near, false), routes[near], strikes);
+                        foreach (var judge in new[] { time.Judge, time.Second + time.Judge })
+                        {
+                            var spots = Both.Select(near => RoutePlanner.PositionAt(SiegeData.Stand(start, red, near, false), routes[near], judge)).ToArray();
+                            Assert.True(Vector2.Distance(spots[0], spots[1]) > 2 * SiegeData.StackRadius, "兩組分攤疊在一起");
+                        }
+                        // 黃圈放在當時站的位置，爆炸時沒有人在裡面。
+                        foreach (var cast in SiegeData.PuddleCasts)
+                            foreach (var owner in Both)
+                                foreach (var near in Both)
+                                {
+                                    var center = RoutePlanner.PositionAt(SiegeData.Stand(start, red, owner, false), routes[owner], time.Rattle + cast);
+                                    var spot = RoutePlanner.PositionAt(SiegeData.Stand(start, red, near, false), routes[near], time.Rattle + cast + SiegeData.PuddleSeconds);
+                                    Assert.True(Vector2.Distance(center, spot) > SiegeData.PuddleRadius + 0.4f, $"late={late} red={red} start={start} 黃圈炸到 {near}：{Vector2.Distance(center, spot):0.0}");
+                                }
+                    }
+        }
+
+        [Fact]
+        public void RushRoutesAreSafe()
+        {
+            for (var start = 0; start < 8; start++)
+                for (var pattern = 0; pattern < RushData.Patterns; pattern++)
+                {
+                    var from = ArkveldArena.Center;
+                    AssertSafe($"三連突進 start={start} pattern={pattern}", from, RushData.Route(from, 0.5, start, pattern), RushData.Strikes(start, pattern));
+                }
+        }
+
+        [Fact]
+        public void SpinSpreadsAreSafeAndApart()
+        {
+            foreach (var late in Both)
+                foreach (var left in Both)
+                    for (var facing = 0; facing < 24; facing++)
+                    {
+                        var heading = facing * Math.PI / 12;
+                        var half = SpinData.HalfStrike(ArkveldArena.Center, heading, left, late);
+                        var spots = Slots.Select(slot => SpinData.Spread(heading, left, slot)).ToArray();
+                        foreach (var spot in spots)
+                            Assert.True(ArkveldArena.Contains(spot, 1) && !half.Hits(spot, 0.8f), $"迴旋八散 {spot}");
+                        AssertApart($"迴旋八散 left={left}", spots, SpinData.SpreadRadius + 1);
+                    }
+        }
+
+        [Fact]
+        public void TailAndChargeSpotsAreSafe()
+        {
+            for (var facing = 0; facing < 24; facing++)
+                for (var at = 0; at < 8; at++)
+                    foreach (var distance in new[] { 0f, 5f, 9f })
+                    {
+                        var boss = ArkveldArena.Edge(at, distance);
+                        var heading = facing * Math.PI / 12;
+                        foreach (var slot in Slots)
+                        {
+                            var spot = SpinData.AwayFromTail(boss, heading, slot);
+                            Assert.True(ArkveldArena.Contains(spot, 1), $"甩尾在場外 {spot}");
+                            Assert.False(SpinData.TailStrike(boss, heading, false).Hits(spot, 0.8f), $"甩尾 首領 {boss} 面向 {facing} 第 {slot} 位 {spot}");
+                            var leave = SpinData.LeaveCircle(boss, slot);
+                            Assert.True(Vector2.Distance(leave, boss) > SpinData.AfterRadius + 0.8f && ArkveldArena.Contains(leave, 1), $"離開追加圓 {boss} → {leave}");
+                        }
+                    }
+        }
+
+        [Fact]
+        public void TowerRoutesFillEveryTowerAndLeavePuddles()
+        {
+            for (var pattern = 0; pattern < 2; pattern++)
+            {
+                var towers = TowerData.Towers(pattern);
+                Assert.Equal(6, towers.Select(tower => tower.Slot).Distinct().Count());
+                Assert.True(towers.Where(tower => tower.Big).All(tower => tower.Slot < 2), "大塔要由坦克踩");
+                var origins = Slots.Select(slot => ArkveldArena.Center + new Vector2(slot - 3.5f, 3)).ToArray();
+                var routes = Slots.Select(slot => TowerData.Route(pattern, slot)).ToArray();
+                var puddles = (from round in Enumerable.Range(0, 3)
+                               from slot in Slots
+                               let cast = TowerData.PuddleCasts[round]
+                               select Strike.Circle("黃圈", 43923, cast, cast + TowerData.PuddleSeconds, RoutePlanner.PositionAt(origins[slot], routes[slot], cast), TowerData.PuddleRadius)).ToArray();
+                foreach (var slot in Slots)
+                    AssertSafe($"塔 {pattern} 第 {slot} 位", origins[slot], routes[slot], puddles, 0.4f);
+                foreach (var slot in Slots)
+                {
+                    var at = RoutePlanner.PositionAt(origins[slot], routes[slot], TowerData.Judge);
+                    var inside = towers.Where(tower => Vector2.Distance(tower.Position, at) <= TowerData.Radius(tower.Big)).ToArray();
+                    Assert.Equal(slot == 2 || slot == 3 ? 0 : 1, inside.Length);
+                    if (inside.Length == 1)
+                        Assert.Equal(slot, inside[0].Slot);
+                    else
+                        Assert.True(towers.All(tower => Vector2.Distance(tower.Position, at) > TowerData.Radius(tower.Big) + 0.8f), $"補師離塔太近 {at}");
+                }
+            }
+        }
+
+        [Fact]
+        public void CenterWaveRoutesAreSafeAndSpread()
+        {
+            for (var pattern = 0; pattern < 2; pattern++)
+                foreach (var support in Both)
+                {
+                    var strikes = CenterWaveData.Strikes();
+                    var all = strikes.Concat(CrystalData.Explosions(pattern, strikes)).ToArray();
+                    Assert.Equal(48 + 6, all.Length);
+                    var routes = Slots.Select(slot => CenterWaveData.Route(pattern, slot, support)).ToArray();
+                    foreach (var slot in Slots)
+                        AssertSafe($"波狀 {pattern} support={support} 第 {slot} 位", TowerData.Final(pattern, slot), routes[slot], all);
+                    for (var batch = 0; batch < 2; batch++)
+                    {
+                        var spots = Slots.Select(slot => RoutePlanner.PositionAt(TowerData.Final(pattern, slot), routes[slot], CenterWaveData.SpreadHits[batch])).ToArray();
+                        foreach (var marked in Slots.Where(slot => CenterWaveData.Marked(slot, batch, support)))
+                            foreach (var other in Slots.Where(slot => slot != marked))
+                                Assert.True(Vector2.Distance(spots[marked], spots[other]) > CenterWaveData.Radius + 0.9f, $"波狀八散 {pattern} {support} {batch}：{marked} 打到 {other}（{spots[marked]}、{spots[other]}）");
+                    }
+                }
+        }
+
+        [Fact]
+        public void SideWaveHas48OrdersAndEveryoneSurvives()
+        {
+            Assert.Equal(48, SideWaveData.Orders.Length);
+            SideWaveData.Orders.AsParallel().ForAll(order =>
+            {
+                var strikes = SideWaveData.Strikes(order);
+                var all = strikes.Concat(CrystalData.Explosions(TowerData.EastWest, strikes)).ToArray();
+                foreach (var slot in Slots)
+                    AssertSafe($"場邊波狀 {string.Join("", order)} 第 {slot} 位", TowerData.Final(TowerData.EastWest, slot), SideWaveData.Route(slot, order), all);
+            });
+        }
+
+        [Fact]
+        public void ChaseRoutesAreSafeAndLandOnThePlannedSites()
+        {
+            foreach (var clockwise in Both)
+            {
+                var strikes = ChaseData.Strikes(clockwise);
+                Assert.Equal(16, strikes.Length);
+                for (var index = 0; index < 8; index++)
+                {
+                    var from = ArkveldArena.Center + new Vector2(index - 3.5f, 2);
+                    var route = ChaseData.Route(index, clockwise);
+                    AssertSafe($"八連跳 順時針={clockwise} {index + 1} 號", from, route, strikes.Where((strike, i) => i != index * 2));
+                    var landing = RoutePlanner.PositionAt(from, route, ChaseData.JumpAt(index));
+                    Assert.True(Vector2.Distance(landing, ChaseData.Stand(index, clockwise)) < 0.2f, $"{index + 1} 號被跳到時在 {landing}");
+                }
+            }
+        }
+
+        [Fact]
+        public void WealRoutesAreSafeForEveryTarget()
+        {
+            foreach (var first in Slots)
+                foreach (var second in Slots)
+                    foreach (var third in Slots)
+                    {
+                        var targets = new[] { first, second, third };
+                        var origins = Slots.Select(slot => ArkveldArena.Center + new Vector2(slot - 3.5f, 0)).ToArray();
+                        var routes = Slots.Select(slot => WealData.Route(slot, first)).ToArray();
+                        var strikes = WealData.Strikes(targets, (slot, time) => RoutePlanner.PositionAt(origins[slot], routes[slot], time));
+                        Assert.Equal(27, strikes.Length);
+                        foreach (var slot in Slots)
+                            AssertSafe($"三炮 {first}{second}{third} 第 {slot} 位", origins[slot], routes[slot], strikes);
+                        var stack = Slots.Select(slot => RoutePlanner.PositionAt(origins[slot], routes[slot], WealData.StackHit)).ToArray();
+                        foreach (var a in Slots)
+                            foreach (var b in Slots)
+                                Assert.Equal(SiegeData.NearGroup(a) == SiegeData.NearGroup(b), Vector2.Distance(stack[a], stack[b]) <= WealData.StackRadius + 0.5f);
+                        AssertApart("三炮八散", Slots.Select(slot => RoutePlanner.PositionAt(origins[slot], routes[slot], WealData.SpreadHit)), WealData.SpreadRadius + 1);
+                    }
+        }
+
+        [Fact]
+        public void CrossRoutesAreSafe()
+        {
+            foreach (var diagonal in Both)
+                foreach (var left in Both)
+                {
+                    var from = ArkveldArena.Center + new Vector2(0, 8);
+                    var strikes = CrossData.Strikes(diagonal).Where(strike => strike.At < CrossData.Handover)
+                        .Concat(BlowData.Strikes(CrossData.Boss(diagonal), ArkveldArena.HeadingOf(CrossData.Boss(diagonal), ArkveldArena.Center), left, true).Select(strike => strike.Delayed(CrossData.Blow)));
+                    AssertSafe($"往返 斜={diagonal} 左={left}", from, CrossData.Route(from, diagonal, left), strikes);
+                }
+        }
+    }
+}

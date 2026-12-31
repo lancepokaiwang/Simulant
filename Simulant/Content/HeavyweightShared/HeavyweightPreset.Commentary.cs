@@ -12,6 +12,8 @@ namespace Simulant.Content.HeavyweightShared
     // 評論的好壞怎麼決定沒有資料，用「這段時間有沒有人失誤」代表〔推論〕。
     internal abstract partial class HeavyweightPreset<TScene>
     {
+        /// <summary>場上有沒有解說員。只有登天鬥祭場有。</summary>
+        protected virtual bool HasCommentator => true;
         private const uint CommentatorName = 13066;
         private const byte CommentatorStyle = 6;
         private const double LineSeconds = 4;
@@ -86,7 +88,7 @@ namespace Simulant.Content.HeavyweightShared
         private void Say(Remark remark)
         {
             // 正在播別的臺詞時不插話〔自訂〕。
-            if (Now < _lineUntil)
+            if (!HasCommentator || Now < _lineUntil)
                 return;
             _lineUntil = Now + LineSeconds;
             var kind = (int)remark;

@@ -1,0 +1,435 @@
+using Simulant.Content.ArkveldEx.Data;
+using Simulant.Content.HeavyweightShared;
+using Simulant.Core.Environment;
+using Simulant.Simulation;
+using Simulant.Simulation.Checks;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Options;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Simulant.Content.ArkveldEx.Presets
+{
+    /// <summary>
+    /// 繁中服分支：極 護鎖刃龍狩獵戰各預設共用的場地、結晶與重複出現的機制。底層借用登天鬥祭場零式的 HeavyweightPreset。
+    /// 時間取自〔FF Logs〕，技能編號與範圍取自〔BossMod〕與〔遊戲資料〕，站位照〔攻略：子言姐姐・ぬけまる G 式〕。
+    /// </summary>
+    internal abstract partial class ArkveldPreset : HeavyweightPreset<Scene>
+    {
+        protected const string SourceNote = "時間取自國際服公開戰報，技能範圍取自 BossMod，站位照子言姐姐／ぬけまる G 式。只有國際服（或繁中服更新 7.35 之後）能執行。";
+
+        protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
+        public sealed override int TerritoryId => Scene.Territory;
+        public override WaymarkLayout Waymarks => Scene.Waymarks;
+        public override DateTime LastUpdated => new DateTime(2026, 12, 31);
+        protected override Vector2 ArenaCenter => ArkveldArena.Center;
+        protected override uint BossNameId => Scene.BossNameId;
+        protected static readonly Vector2 Center = ArkveldArena.Center;
+        private ArkveldPreset Top => (ArkveldPreset)Root;
+
+        /// <summary>這一輪從哪一段開始。</summary>
+        internal abstract ArkveldSection FirstSection { get; }
+        protected sealed override double CombatStart => ArkveldSchedule.StartOf(FirstSection);
+
+        protected sealed override void SpawnBoss(Action<SimActor> ready)
+        {
+            var (position, heading) = BossAt(FirstSection);
+            Scene.SpawnBoss(ready, position, heading);
+        }
+
+        /// <summary>每一段開始時首領的位置與面向〔FF Logs〕。</summary>
+        protected (Vector2 Position, double Heading) BossAt(ArkveldSection section)
+        {
+            switch (section)
+            {
+                case ArkveldSection.Opening:
+                case ArkveldSection.Siege:
+                    // 開怪後首領一直站在 (100, 89.5) 面向南，跳走之前沒有動過〔FF Logs：9 場〕。
+                    return (new Vector2(100, 89.5f), 0);
+                case ArkveldSection.Rush:
+                    return AtEdge(4);
+                case ArkveldSection.Chase:
+                    return (new Vector2(100, 85), 0);
+                case ArkveldSection.Weal:
+                case ArkveldSection.Cross:
+                    return AtEdge(0);
+                case ArkveldSection.LateRush:
+                    return AtEdge(CrossData.Site(Rolls.DiagonalCross == true));
+                case ArkveldSection.Final:
+                    return AtEdge(LateSiegeStart(0));
+                default:
+                    return (Center, 0);
+            }
+        }
+
+        protected static (Vector2 Position, double Heading) AtEdge(int site) => (ArkveldArena.Edge(site), ArkveldArena.HeadingOf(ArkveldArena.Edge(site), Center));
+
+        // ── 整場共用的隨機結果 ──
+        private ArkveldRolls _rolls;
+        protected ArkveldRolls Rolls => Top._rolls ?? (Top._rolls = new ArkveldRolls(Random));
+        /// <summary>重新抽。每一輪開始時由最上層呼叫。</summary>
+        protected void ResetRolls() => Top._rolls = null;
+
+        /// <summary>最後一次兩色突進的起點；沒有打過那一段時才抽。choice 0 是隨機，1～8 是北起順時針。</summary>
+        protected int LateSiegeStart(int choice)
+            => (Rolls.LateSiegeStart ?? (Rolls.LateSiegeStart = Fix(choice, Random.Next(8)))).Value;
+
+        // ── 場地 ──
+        protected override bool InArena(Vector2 position, float margin) => ArkveldArena.Contains(position, margin);
+        // 圓形場地外圈是一直都在的傷害地板，不會掉下去〔遊戲資料：場景檔的 dmfld〕；站上去的傷害與間隔沒有紀錄，用底層的規則〔推論〕。
+        protected override bool Falls(Vector2 position) => false;
+
+        // ── 失誤 ──
+        // 被打到給易傷，不給傷害降低〔FF Logs：9 場 0 次傷害降低〕，所以輸出不會變少。
+        protected override (ushort Status, float Seconds) HitMark => (ArkveldCombat.Vulnerable, ArkveldCombat.VulnerableSeconds);
+        // 規則 5 的例外：戰報裡帶著易傷又被機制打到 436 下（不含全隊傷害與分攤），3 秒內倒下的 81 下，傷害每層多 15%〔FF Logs：9 場〕。
+        // 有開「首領攻擊傷害」時照實際傷害決定生死；沒開時沒有血量可以算，照規則 2，帶著易傷再中招就陣亡。
+        protected override bool HitMarkStacks => IncomingActive;
+
+        protected override bool HasCommentator => false;
+
+        // ── 依輸出扣血與首領傷害 ──
+        protected sealed override CombatData Combat => ArkveldCombat.Data;
+        protected sealed override DamageCurve BossCurve => ArkveldCombatData.Boss;
+        protected sealed override IReadOnlyDictionary<ushort, uint> DamageOverTime => ArkveldCombat.DamageOverTime;
+        protected sealed override AfflictionTable Afflictions => ArkveldCombat.Afflictions;
+
+        protected sealed override double DamageTaken(int slot, uint action, double fraction, bool periodic)
+        {
+            var actor = Scene.Party[slot];
+            // 護龍威壓自己的扣血是帶著它量的，不再加。
+            if (!periodic && actor.HasStatus(new StatusDef(ArkveldCombat.Pressure)))
+                fraction *= 1 + ArkveldCombat.PressureTaken;
+            return fraction * (1 + ArkveldCombat.PerVulnerable * actor.StatusStacks(new StatusDef(ArkveldCombat.Vulnerable)));
+        }
+
+        protected sealed override void BossDefeated()
+        {
+            if (Finished)
+                return;
+            _host.LogSim("首領被擊倒。");
+            Boss.StopCasting();
+            Boss.SetTargetable(false);
+            Boss.TakeDamage(uint.MaxValue);
+            Conclude(4);
+            ClearLeftovers();
+        }
+
+        protected sealed override IReadOnlyList<(double At, int Boss, ushort Status, ushort? Param)> BossAuras => ArkveldSchedule.Auras;
+
+        // ── 走位 ──
+        protected override SimPosition InitialPartyPosition(int slot)
+        {
+            if (FirstSection == ArkveldSection.Opening)
+                return Spot(PullSpots[slot], 0.6f);
+            var (position, heading) = BossAt(FirstSection);
+            return Spot(Around(position, heading, slot), 0.8f);
+        }
+
+        // 開怪前在首領南邊〔自訂〕。
+        private static readonly Vector2[] PullSpots =
+        {
+            new Vector2(100, 108), new Vector2(102.5f, 109.5f), new Vector2(97, 113), new Vector2(103, 113),
+            new Vector2(97.5f, 110), new Vector2(105, 111), new Vector2(94.5f, 112), new Vector2(107, 113.5f)
+        };
+
+        // 平常圍著首領的位置：方向（0 是首領正前方，正的是牠的左手邊）與距離〔自訂〕。首領的目標圈半徑 7.8 公尺〔BossMod〕。
+        private static readonly (float Degrees, float Distance)[] Around0 = { (0, 7), (70, 7), (-25, 10), (25, 10), (-70, 7), (50, 8), (-45, 11), (45, 11.5f) };
+
+        protected static Vector2 Around(Vector2 boss, double heading, int slot)
+        {
+            var (degrees, distance) = Around0[slot];
+            var spot = boss + ArkveldArena.Toward(heading + degrees * Math.PI / 180, distance);
+            var offset = spot - Center;
+            return offset.Length() > ArkveldArena.Radius - 2.5f ? Center + offset * ((ArkveldArena.Radius - 2.5f) / offset.Length()) : spot;
+        }
+
+        /// <summary>照算好的步驟走。zero 是這個機制的零點，到了就停在那裡等下一步。</summary>
+        protected void AddRoute(SimTimeline timeline, double zero, Func<int, IReadOnlyList<Step>> route, double release, string name)
+        {
+            var steps = new IReadOnlyList<Step>[8];
+            for (var slot = 0; slot < 8; slot++)
+            {
+                steps[slot] = route(slot);
+                if (steps[slot] == null)
+                {
+                    _host.LogWarning($"{name}：第 {slot + 1} 個位置找不到安全的路線，留在原地。");
+                    steps[slot] = Array.Empty<Step>();
+                }
+            }
+            foreach (var group in Enumerable.Range(0, 8).SelectMany(slot => steps[slot].Select((step, index) => (slot, index, step)))
+                .GroupBy(item => Math.Round(item.step.Leave, 2)).OrderBy(group => group.Key))
+            {
+                var items = group.ToArray();
+                timeline.At(Math.Max(0, zero + group.Key), () =>
+                {
+                    foreach (var (slot, index, step) in items)
+                    {
+                        var next = index + 1 < steps[slot].Count ? steps[slot][index + 1].Leave : release;
+                        Move(slot, Spot(step.Spot, 0.25f), (zero + step.Leave, zero + step.Arrive), zero + next, urgent: true);
+                    }
+                }, name + "走位");
+            }
+        }
+
+        // ── 範圍 ──
+        protected static ActionDef Define(Strike strike)
+        {
+            switch (strike.Shape)
+            {
+                case StrikeShape.Circle:
+                    return Define(strike.Action, ActionArea.Circle(strike.Size));
+                case StrikeShape.Ring:
+                    return Define(strike.Action, ActionArea.Donut(strike.Width, strike.Size));
+                case StrikeShape.Rect:
+                    return Define(strike.Action, ActionArea.Rectangle(strike.Size, strike.Width));
+                default:
+                    return Define(strike.Action, ActionArea.Cone(strike.Size, strike.Width));
+            }
+        }
+
+        /// <summary>
+        /// 播放並判定一串範圍，zero 是它們的零點（這一段的秒數）。同一刻打到的人只罰一次。
+        /// touch 是碰到結晶後多久引爆，null 代表不會引爆結晶。
+        /// </summary>
+        protected void Play(double zero, IEnumerable<Strike> strikes, double? touch = null, float omenDelay = 0)
+        {
+            var casters = new Dictionary<Strike, SimActor>();
+            var list = strikes.ToArray();
+            foreach (var group in list.Where(strike => !strike.Instant).GroupBy(strike => Math.Round(strike.Cast, 2)))
+            {
+                var items = group.ToArray();
+                ScheduleAtOrNow(zero + items[0].Cast, () =>
+                {
+                    if (Finished)
+                        return;
+                    foreach (var strike in items)
+                    {
+                        var caster = casters[strike] = Helper(strike.Origin, strike.Heading);
+                        caster.BeginCastUntargeted(Define(strike), new Vector3(strike.Origin, 0), (float)strike.Heading, omenDelay);
+                    }
+                }, items[0].Name + "讀條");
+            }
+            foreach (var group in list.GroupBy(strike => Math.Round(strike.At, 2)))
+            {
+                var items = group.ToArray();
+                ScheduleAtOrNow(zero + items[0].At, () =>
+                {
+                    if (Finished)
+                        return;
+                    var struck = new HashSet<int>();
+                    var name = items[0].Name;
+                    foreach (var strike in items)
+                    {
+                        var hit = Hit(strike, casters.TryGetValue(strike, out var caster) ? caster : Helper(strike.Origin, strike.Heading));
+                        if (hit.Length > 0 && struck.Count == 0)
+                            name = strike.Name;
+                        struck.UnionWith(hit);
+                        if (touch is double delay)
+                            TouchCrystals(strike, delay);
+                    }
+                    PunishStruck(name, struck);
+                }, items[0].Name + "判定");
+            }
+        }
+
+        /// <summary>打一下，傳回被打到的人。</summary>
+        protected int[] Hit(Strike strike, SimActor caster)
+        {
+            var hit = Struck(position => strike.Hits(position));
+            caster.ExecuteUntargeted(Define(strike), (float)strike.Heading, hits: Actors(hit));
+            return hit;
+        }
+
+        /// <summary>對全隊的招式：首領讀條，讀完全員受傷，然後恢復跟著第一仇恨。</summary>
+        protected void AddRoar(SimTimeline timeline, double cast, uint action, bool follow = true)
+        {
+            timeline.At(cast, () =>
+            {
+                if (Finished || Boss.Entity.Hp == 0)
+                    return;
+                Boss.BeginCast(Plain(action));
+            }, "咆哮讀條");
+            timeline.At(cast + ArkveldSchedule.RoarHit, () =>
+            {
+                if (Finished || Boss.Entity.Hp == 0)
+                    return;
+                Boss.Execute(Plain(action), hits: AliveParty);
+                if (follow)
+                    FaceTank();
+            }, "咆哮");
+        }
+
+        protected void BossCast(uint action)
+        {
+            if (!Finished && Boss.Entity.Hp != 0)
+                Boss.Cast(Silent(action));
+        }
+
+        /// <summary>首領停在現在的位置與面向，機制依這個方向判定。</summary>
+        protected (Vector2 Position, double Heading) PinBoss()
+        {
+            var at = ((Vector2)Boss.Pos, (double)Boss.Heading);
+            PlaceBoss(at.Item1, at.Item2);
+            return at;
+        }
+
+        protected void Leap(int site)
+        {
+            if (site < 0)
+                Jump(Boss, 43827, Center, 0, FollowMode);
+            else
+                Jump(Boss, 45175, ArkveldArena.Edge(site), AtEdge(site).Heading);
+        }
+
+        /// <summary>全隊受傷的招式。</summary>
+        protected void RaidHit(uint action)
+        {
+            if (!Finished && Boss.Entity.Hp != 0)
+                Raidwide(action);
+        }
+
+        /// <summary>前面的段落沒有執行時，補上這一段開始時首領的位置、天空與護龍威壓。</summary>
+        protected void PrepareStage(ArkveldSection section)
+        {
+            SetOpeningEnmity();
+            var (position, heading) = BossAt(section);
+            Teleport(Boss, position, heading);
+            if (section == ArkveldSection.Opening || section == ArkveldSection.Siege || section == ArkveldSection.Rush)
+                FaceTank();
+            else
+                PlaceBoss(position, heading);
+            if (!ArkveldSchedule.IsLate(section))
+                return;
+            LateSky();
+            AddPressure();
+        }
+
+        /// <summary>全員身上的護龍威壓。</summary>
+        protected void AddPressure()
+        {
+            foreach (var slot in AliveSlots)
+                Scene.Party[slot].SetStatus(ArkveldCombat.Pressure, 9999, 0, Boss);
+        }
+
+        /// <summary>護龍亂擊後的天空。</summary>
+        protected void LateSky() => ChangeSky(LateWeather);
+        private const byte LateWeather = 105;
+
+        // ── 結晶 ──
+        private sealed class Crystal
+        {
+            internal SimActor Actor;
+            internal bool Big, Shown, Lit;
+            internal Vector2 Position;
+        }
+
+        private readonly Crystal[] _crystals = new Crystal[6];
+        protected virtual bool NeedsCrystals => FirstSection <= ArkveldSection.SideWave;
+        /// <summary>現身動作 show/mon_sp001〔遊戲資料〕。</summary>
+        private const uint CrystalShow = 0x11D1;
+
+        protected sealed override void PrepareAdditionalActors(Action ready)
+        {
+            if (!NeedsCrystals)
+            {
+                ready();
+                return;
+            }
+            var done = SimScene.WhenAllActorsReady(_crystals.Length, ready);
+            for (var i = 0; i < _crystals.Length; i++)
+            {
+                var crystal = _crystals[i] = new Crystal { Big = i >= 4 };
+                Scene.SpawnCrystal(crystal.Big, actor =>
+                {
+                    crystal.Actor = actor;
+                    actor.Conceal();
+                    done();
+                });
+            }
+        }
+
+        /// <summary>塔判定後，每座塔的位置留下一顆結晶。小塔四顆、大塔兩顆，順序和 TowerData 相同。</summary>
+        protected void ShowCrystals(int pattern)
+        {
+            var towers = TowerData.Towers(pattern);
+            for (var i = 0; i < towers.Length; i++)
+            {
+                var crystal = Top._crystals[i];
+                if (Finished || crystal?.Actor?.IsActive != true)
+                    continue;
+                crystal.Position = towers[i].Position;
+                crystal.Shown = true;
+                crystal.Lit = false;
+                Teleport(crystal.Actor, crystal.Position);
+                Emerge(crystal.Actor, CrystalShow, () => crystal.Shown);
+            }
+        }
+
+        /// <summary>範圍碰到結晶就引爆〔FF Logs〕。</summary>
+        protected void TouchCrystals(Strike strike, double delay)
+        {
+            foreach (var crystal in Top._crystals)
+                if (crystal != null && crystal.Shown && !crystal.Lit && strike.Hits(crystal.Position, CrystalData.Touch))
+                    Ignite(crystal, delay);
+        }
+
+        private void Ignite(Crystal crystal, double delay)
+        {
+            crystal.Lit = true;
+            var start = Now + delay;
+            SimActor caster = null;
+            var radius = CrystalData.Radius(crystal.Big);
+            var action = Define(CrystalData.Action(crystal.Big), ActionArea.Circle(radius));
+            ScheduleAtOrNow(start, () =>
+            {
+                if (Finished)
+                    return;
+                crystal.Actor.BeginCast(Silent(CrystalData.Visual(crystal.Big)));
+                caster = Helper(crystal.Position);
+                caster.BeginCastUntargeted(action, new Vector3(crystal.Position, 0), 0);
+            }, "結晶引爆讀條");
+            ScheduleAtOrNow(start + CrystalData.VisualSeconds, () =>
+            {
+                if (!Finished)
+                    crystal.Actor.Execute(Silent(CrystalData.Visual(crystal.Big)), hits: Array.Empty<SimActor>());
+            }, "結晶碎裂");
+            ScheduleAtOrNow(start + CrystalData.Boom, () =>
+            {
+                if (Finished || caster == null)
+                    return;
+                PunishStruck(CrystalData.Name, Burst(CrystalData.Action(crystal.Big), crystal.Position, radius, caster));
+                crystal.Shown = false;
+                foreach (var other in Top._crystals)
+                    if (other != null && other.Shown && !other.Lit && Vector2.Distance(crystal.Position, other.Position) <= radius + CrystalData.Touch)
+                        Ignite(other, CrystalData.ChainDelay);
+            }, "結晶爆炸");
+            // 碎裂動作播完才收走，下一輪再用。
+            ScheduleAtOrNow(start + CrystalData.Boom + 1.5, () =>
+            {
+                if (crystal.Actor.IsActive && !crystal.Shown)
+                    crystal.Actor.Conceal();
+            }, "收走結晶");
+        }
+
+        /// <summary>這一輪沒有被引爆的結晶收掉。</summary>
+        protected void ClearCrystals()
+        {
+            foreach (var crystal in Top._crystals)
+                if (crystal != null && crystal.Shown && !crystal.Lit)
+                {
+                    crystal.Shown = false;
+                    var actor = crystal.Actor;
+                    FadeAway(actor, () =>
+                    {
+                        if (!crystal.Shown)
+                            actor.Conceal();
+                    });
+                }
+        }
+    }
+}
