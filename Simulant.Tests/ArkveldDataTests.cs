@@ -117,7 +117,7 @@ namespace Simulant.Tests
                 for (var pattern = 0; pattern < RushData.Patterns; pattern++)
                 {
                     var from = ArkveldArena.Center;
-                    AssertSafe($"三連突進 start={start} pattern={pattern}", from, RushData.Route(from, 0.5, start, pattern), RushData.Strikes(start, pattern));
+                    AssertSafe($"三連突進 start={start} pattern={pattern}", from, RushData.Route(0.5, start, pattern), RushData.Strikes(start, pattern));
                 }
         }
 
@@ -372,7 +372,7 @@ namespace Simulant.Tests
                         routes.Add(($"中央波狀 {pattern} {supportFirst} 第 {slot} 位", -2, CenterWaveData.Route(pattern, slot, supportFirst)));
             foreach (var diagonal in Both)
                 foreach (var left in Both)
-                    routes.Add(($"往返 {diagonal} {left}", 0.5, CrossData.Route(ArkveldArena.Center + new Vector2(0, 8), diagonal, left)));
+                    routes.Add(($"往返 {diagonal} {left}", 0.5, CrossData.Route(diagonal, left)));
             foreach (var (name, start, steps) in routes)
                 Assert.True(steps[0].Leave <= start + 0.001, $"{name}：第一步在 {steps[0].Leave:0.0} 秒，之前沒有指令");
         }
@@ -408,12 +408,92 @@ namespace Simulant.Tests
             foreach (var diagonal in Both)
                 foreach (var left in Both)
                 {
-                    var from = ArkveldArena.Center + new Vector2(0, 8);
+                    var from = ArkveldArena.Center + new Vector2(0, -3);
                     var strikes = CrossData.Strikes(diagonal).Where(strike => strike.At < CrossData.Handover)
                         .Concat(BlowData.Strikes(CrossData.Boss(diagonal), ArkveldArena.HeadingOf(CrossData.Boss(diagonal), ArkveldArena.Center), left, true).Select(strike => strike.Delayed(CrossData.Blow)));
-                    AssertSafe($"往返 斜={diagonal} 左={left}", from, CrossData.Route(from, diagonal, left), strikes);
+                    AssertSafe($"往返 斜={diagonal} 左={left}", from, CrossData.Route(diagonal, left), strikes);
                 }
         }
+        /// <summary>使用者要求走位全部照子言姐姐的攻略：安全還不夠，每一段都要站在攻略說的地方。</summary>
+        [Fact]
+        public void RushFollowsTheGuide()
+        {
+            for (var start = 0; start < 8; start++)
+                for (var pattern = 0; pattern < RushData.Patterns; pattern++)
+                {
+                    var third = RushData.Landings(start, pattern)[2];
+                    var route = RushData.Route(0.5, start, pattern);
+                    double burst = RushData.FirstRing + 2 * RushData.RingInterval;
+                    var spots = new[] { burst - 0.5, burst + 1.5, burst + 3.5 }.Select(time => RoutePlanner.PositionAt(ArkveldArena.Center, route, time)).ToArray();
+                    Assert.InRange(Vector2.Distance(spots[0], third), 8.5f, 10);
+                    Assert.True(Vector2.Distance(spots[0], ArkveldArena.Edge(start)) < 11, "要站在第三個圓靠首領的那一側");
+                    Assert.True(Vector2.Distance(spots[1], third) < 6, "第三圓炸過要進圓裡");
+                    // 交界：第三圓的第一環（8～14 公尺）裡，三個圓心都不在 8 公尺內。
+                    Assert.InRange(Vector2.Distance(spots[2], third), 8.2f, 10);
+                    Assert.All(RushData.Landings(start, pattern), landing => Assert.InRange(Vector2.Distance(spots[2], landing), 8.2f, 22.5f));
+                }
+        }
+
+        [Fact]
+        public void CrossFollowsTheGuide()
+        {
+            // 攻略「站位總結」的 MT 圖示換算成首領在南、先打左側：時間、離中心往東與往南。
+            var guide = new[] { (3.4, 5.9f, 6.4f), (6.0, 2.4f, 2.1f), (14.1, 9.4f, 13.8f), (18.1, -10, 12.5f), (21.2, -12.8f, 14.6f), (26.4, -5.8f, 5.5f), (29.0, -5.8f, 5.5f), (31.7, 0, 0) };
+            var route = CrossData.Route(false, true);
+            foreach (var (time, right, down) in guide)
+            {
+                var spot = RoutePlanner.PositionAt(ArkveldArena.Center + new Vector2(0, -3), route, time);
+                Assert.True(Vector2.Distance(spot, ArkveldArena.Center + new Vector2(right, down)) <= 2.5f, $"{time:0.0} 秒站在 {spot}，和攻略圖差太遠");
+            }
+        }
+
+        [Fact]
+        public void SideWaveWaitsOnTheThirdLane()
+        {
+            SideWaveData.Orders.AsParallel().ForAll(order =>
+            {
+                foreach (var slot in Slots)
+                    foreach (var time in new[] { SideWaveData.FirstHits[0], SideWaveData.FirstHits[1] - 0.8 })
+                    {
+                        var spot = RoutePlanner.PositionAt(TowerData.Final(TowerData.EastWest, slot), SideWaveData.Route(slot, order), time);
+                        Assert.True(SideWaveData.FromThirdLane(order, spot) <= SideWaveData.LaneReach + 0.1f, $"場邊波狀 {string.Join("", order)} 第 {slot} 位 {time:0.0} 秒不在第三批的線上：{spot}");
+                    }
+            });
+        }
+
+        [Fact]
+        public void CenterWaveStartsInTwoTeamsAwayFromTheBigCrystals()
+        {
+            foreach (var pattern in new[] { 0, 1 })
+                foreach (var support in Both)
+                    foreach (var slot in Slots)
+                    {
+                        var route = CenterWaveData.Route(pattern, slot, support);
+                        Assert.Equal(CenterWaveData.North(pattern, 0), !CenterWaveData.North(pattern, 1));
+                        var first = RoutePlanner.PositionAt(TowerData.Final(pattern, slot), route, CenterWaveData.FirstHits[0]);
+                        Assert.True(Vector2.Distance(first, CenterWaveData.First(pattern, slot)) < 0.3f);
+                        Assert.All(TowerData.Towers(pattern).Where(tower => tower.Big), tower => Assert.True(Vector2.Distance(first, tower.Position) > CrystalData.BigRadius + 1));
+                        Assert.True(Vector2.Distance(RoutePlanner.PositionAt(TowerData.Final(pattern, slot), route, CenterWaveData.FirstHits[1]), CenterWaveData.Second(pattern, slot)) < 0.3f);
+                    }
+        }
+
+        /// <summary>第二圈放在塔與塔的空隙、不壓塔心；近戰第三圈回中央，遠程（含補師）到邊緣。</summary>
+        [Fact]
+        public void PuddlesFollowTheGuide()
+        {
+            foreach (var pattern in new[] { 0, 1 })
+                foreach (var slot in Slots)
+                {
+                    foreach (var round in new[] { 1, 2 })
+                        Assert.All(TowerData.Towers(pattern), tower => Assert.True(Vector2.Distance(TowerData.Bait(pattern, slot, round), tower.Position) >= TowerData.PuddleRadius, $"{pattern} 第 {slot} 位第 {round + 1} 圈壓到第 {tower.Slot} 位的塔"));
+                    var third = Vector2.Distance(TowerData.Bait(pattern, slot, 2), ArkveldArena.Center);
+                    if (TowerData.Ranged(slot))
+                        Assert.InRange(third, 14, 18.5f);
+                    else
+                        Assert.Equal(0, third);
+                }
+        }
+
         /// <summary>地面範圍亮起的時間：敲打與迴旋在判定前 1.2 秒、擴散環在自己判定前 1.8 秒，其他一起讀就亮。</summary>
         [Fact]
         public void OmensLightUpWhenTheVideoShowsThem()

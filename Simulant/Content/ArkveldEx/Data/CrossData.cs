@@ -50,14 +50,28 @@ namespace Simulant.Content.ArkveldEx.Data
             Vector2 Start(double axis, float offset) => ArkveldArena.Center - ArkveldArena.Toward(axis, Length / 2) + ArkveldArena.RightOf(axis, offset);
         }
 
-        internal static Step[] Route(Vector2 from, bool diagonal, bool leftFirst)
+        internal static Step[] Route(bool diagonal, bool leftFirst)
         {
-            // 規劃器的格子沿著東西南北，斜十字先轉回正的再算。
-            if (diagonal)
-                return Route(ArkveldArena.Rotate(from, 3), false, leftFirst)?.Select(step => new Step(step.Leave, step.Arrive, ArkveldArena.Rotate(step.Spot, -3))).ToArray();
-            var strikes = Strikes(false).Where(strike => strike.At < Handover)
-                .Concat(BlowData.Strikes(Boss(false), ArkveldArena.HeadingOf(Boss(false), ArkveldArena.Center), leftFirst, true).Select(strike => strike.Delayed(Blow)));
-            return RoutePlanner.Plan(from, 0.5, strikes, new[] { new Anchor(Lines[10].At, ArkveldArena.Center) }, ArkveldArena.Center, 0.05f);
+            // 從攻略「站位總結 2:20～2:50」的 MT 圖示量出，誤差約 1 公尺；圖上首領在北、先打左側，這裡轉成首領在南。
+            // 十字軸旁 → 中央十字炸過靠中間 → 第三道線過後到首領的低手側 → 第一刀後對穿 → 折返的線過了到角落 → 等線回到中央，站在十字軸旁 → 中央第二次炸過回正中間。
+            // 圖上對穿後站得更靠角落，那裡同時會被折返的線打到，等線的判定只差 0.5 秒，所以先站在線的內側〔自訂〕。
+            return new[]
+            {
+                At(0.5, MiddleHit - 0.95, 5.9f, 6.4f),
+                At(MiddleHit + 0.1, Lines[0].At - 0.95, 2.4f, 2.1f),
+                At(Lines[1].At + 0.1, Lines[2].At - 0.9, 8.9f, 8.5f),
+                At(Lines[2].At + 0.1, Blow + BlowData.FirstHit(true) - 1.0, 9.0f, 13.4f),
+                At(Blow + BlowData.FirstHit(true) + 0.08, Blow + BlowData.SecondHit(true) - 1.0, -9.0f, 10.4f),
+                At(Lines[5].At + 0.1, Lines[6].At - 0.95, -12.9f, 13.0f),
+                At(Lines[7].At + 0.1, Lines[8].At - 0.9, -5.9f, 5.6f),
+                At(Lines[9].At + 0.1, Lines[10].At - 0.95, 0, 0)
+            };
+
+            Step At(double leave, double arrive, float right, float down)
+            {
+                var spot = ArkveldArena.Center + new Vector2(leftFirst ? right : -right, down);
+                return new Step(leave, arrive, diagonal ? ArkveldArena.Rotate(spot, -3) : spot);
+            }
         }
     }
 }

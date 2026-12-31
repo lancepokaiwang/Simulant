@@ -34,21 +34,36 @@ namespace Simulant.Content.ArkveldEx.Data
                     Origin = ArkveldArena.Center + ArkveldArena.Toward(Heading(round, arm), Distances[step]), Heading = Heading(round, arm)
                 }).ToArray();
 
-        // 每個夾角站兩個人：坦補與輸出各一。被點名的站外面，另一個站裡面〔自訂：攻略只說在夾角內分開〕。
-        private static readonly int[] Corner = { 3, 1, 2, 0, 2, 1, 3, 0 };   // 0 東北、1 東南、2 西南、3 西北；第二批順時針轉 45 度
+        // 前兩輪分成兩團〔攻略 8:37～8:59 的圖：MT 與 ST 各在一邊〕：第一輪離開大結晶，南北型在西北與東南、東西型在西南與東北；第二輪到正北與正南。
+        // 圖上只有坦克，其他人跟塔離得近的那一邊〔推論〕。東西型沒有圖，照同樣的規則轉 90 度〔推論〕。
+        private static readonly int[][] NorthTeam = { new[] { 0, 2, 4, 6 }, new[] { 1, 3, 6, 7 } };
+        private static readonly Vector2[][] FirstCorner = { new[] { new Vector2(89.5f, 85.2f), new Vector2(112, 113.5f) }, new[] { new Vector2(114.8f, 89.5f), new Vector2(86.5f, 112) } };
+        private const float SecondDistance = 11;
+
+        internal static bool North(int pattern, int slot) => Array.IndexOf(NorthTeam[pattern], slot) >= 0;
+        internal static Vector2 First(int pattern, int slot) => FirstCorner[pattern][North(pattern, slot) ? 0 : 1];
+        internal static Vector2 Second(int pattern, int slot) => ArkveldArena.Edge(North(pattern, slot) ? 0 : 4, SecondDistance);
+
+        // 後兩輪每個夾角站兩個人：坦補與輸出各一。被點名的站外面，另一個站裡面〔自訂：攻略只說在夾角處分散〕。
+        // 0 東北、1 東南、2 西南、3 西北；第二批順時針轉 45 度。北邊那團去北邊的兩角。
+        private static readonly int[][] Corner = { new[] { 3, 1, 0, 2, 3, 1, 0, 2 }, new[] { 1, 3, 2, 0, 2, 1, 3, 0 } };
         private const float Inner = 10, Outer = 17.6f;
 
         internal static bool Marked(int slot, int batch, bool supportFirst) => slot < 4 == (batch == 0 == supportFirst);
 
-        internal static Vector2 Spread(int slot, int batch, bool supportFirst)
-            => ArkveldArena.Center + ArkveldArena.Toward(Math.PI - (Corner[slot] * 90 + (batch == 0 ? 45 : 90)) * Math.PI / 180, Marked(slot, batch, supportFirst) ? Outer : Inner);
+        internal static Vector2 Spread(int pattern, int slot, int batch, bool supportFirst)
+            => ArkveldArena.Center + ArkveldArena.Toward(Math.PI - (Corner[pattern][slot] * 90 + (batch == 0 ? 45 : 90)) * Math.PI / 180, Marked(slot, batch, supportFirst) ? Outer : Inner);
 
         /// <summary>從踩塔的位置出發。</summary>
         internal static Step[] Route(int pattern, int slot, bool supportFirst)
         {
             var strikes = Strikes();
             return RoutePlanner.Plan(TowerData.Final(pattern, slot), -2.0, strikes.Concat(CrystalData.Explosions(pattern, strikes)),
-                new[] { new Anchor(SpreadHits[0], Spread(slot, 0, supportFirst)), new Anchor(SpreadHits[1], Spread(slot, 1, supportFirst)) }, ArkveldArena.Center);
+                new[]
+                {
+                    new Anchor(FirstHits[0], First(pattern, slot), until: FirstHits[0] + 2 * Interval), new Anchor(FirstHits[1], Second(pattern, slot), until: FirstHits[1] + 2 * Interval),
+                    new Anchor(SpreadHits[0], Spread(pattern, slot, 0, supportFirst)), new Anchor(SpreadHits[1], Spread(pattern, slot, 1, supportFirst))
+                }, ArkveldArena.Center);
         }
     }
 
@@ -92,10 +107,36 @@ namespace Simulant.Content.ArkveldEx.Data
                     Origin = new Vector2(StartX - step * Spacing, Rows[row]), Heading = -Math.PI / 2
                 }).OrderBy(strike => strike.At).ToArray();
 
+        /// <summary>離第三批那兩條線的中線多近才算站在線上。</summary>
+        internal const float LaneReach = 4;
+        /// <summary>離第三批最近的那條線多遠。</summary>
+        internal static float FromThirdLane(int[] order, Vector2 spot) => Enumerable.Range(0, 6).Where(row => order[row] == 2).Min(row => Math.Abs(spot.Y - Rows[row]));
+
+        /// <summary>
+        /// 「三穿一」〔攻略 18:30～18:50〕：先站在第三批箭頭的直線上，離開前兩批會引爆的結晶；前兩批都過去後，切進已經炸完的空地，讓過第三批。
+        /// 圖上只示範一種順序，其他順序照規則算：線上最晚才會被打到、又靠近場中央的點。
+        /// </summary>
         internal static Step[] Route(int slot, int[] order)
         {
             var strikes = Strikes(order);
-            return RoutePlanner.Plan(TowerData.Final(TowerData.EastWest, slot), -2.0, strikes.Concat(CrystalData.Explosions(TowerData.EastWest, strikes)), prefer: ArkveldArena.Center, preference: 0.08f);
+            var all = strikes.Concat(CrystalData.Explosions(TowerData.EastWest, strikes)).ToArray();
+            var spots = from x in Enumerable.Range(-14, 25)
+                        from y in Enumerable.Range(-17, 35)
+                        let spot = ArkveldArena.Center + new Vector2(x, y)
+                        where ArkveldArena.Contains(spot, 2) && FromThirdLane(order, spot) <= LaneReach
+                        let hit = all.Where(strike => strike.Hits(spot, 0.8f)).Select(strike => strike.At).DefaultIfEmpty(double.PositiveInfinity).Min()
+                        where hit >= Casts[2] + 4.9
+                        orderby Math.Min(hit, FirstHits[2]) * 2 - Vector2.Distance(spot, ArkveldArena.Center) * 0.25 - FromThirdLane(order, spot) * 0.3 descending
+                        select (spot, hit);
+            foreach (var (spot, hit) in spots.Take(30))
+                foreach (var early in new[] { 0, 0.6, 1.2, 2 })
+                {
+                    var until = Math.Min(hit - 0.95, FirstHits[2] - 1.4) - early;
+                    if (until > FirstHits[0]
+                        && RoutePlanner.Plan(TowerData.Final(TowerData.EastWest, slot), -2.0, all, new[] { new Anchor(FirstHits[0] - 0.1, spot, until: until) }, ArkveldArena.Center, 0.08f) is Step[] route)
+                        return route;
+                }
+            return RoutePlanner.Plan(TowerData.Final(TowerData.EastWest, slot), -2.0, all, prefer: ArkveldArena.Center, preference: 0.08f);
         }
     }
 }

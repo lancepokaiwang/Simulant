@@ -497,7 +497,7 @@ namespace Simulant.Content.ArkveldEx.Presets
                 Play(zero, CrossData.Strikes(_diagonal).Where(strike => strike.At < CrossData.Handover));
             }, "鎖哭龍閃・改");
             AddBlow(timeline, zero + CrossData.Blow, _leftFirst, true, walk: false);
-            var route = CrossData.Route(ArkveldArena.Center + new Vector2(0, -3), _diagonal, _leftFirst);
+            var route = CrossData.Route(_diagonal, _leftFirst);
             AddRoute(timeline, zero, _ => route, CrossData.Handover, "鎖哭龍閃・改");
         }
     }
@@ -546,7 +546,7 @@ namespace Simulant.Content.ArkveldEx.Presets
     {
         internal override ArkveldSection Section => ArkveldSection.SideWave;
         public override string Name => "9 護龍共振、場邊波狀龍閃";
-        public override string Description => "踩完塔後，波狀龍閃從東邊的場邊往西推，六條線分三批、每批兩條，一路引爆結晶。先記第一批的缺口，外圈和結晶爆完再進安全區，往西走到底。" +
+        public override string Description => "踩完塔後，波狀龍閃從東邊的場邊往西推，六條線分三批、每批兩條，一路引爆結晶。先站到第三批箭頭的線上、離開前兩批會引爆的結晶，前兩批過去後切進炸完的空地，讓過第三批。" +
             "接著是鎖刃下揮與鎖刃敲打。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = Choices(
             Branch(nameof(Order), "六條線的先後（由北往南）", SideWaveData.Orders.Select(order => string.Join("、", order.Select(batch => $"第{"一二三"[batch]}批"))).ToArray()),

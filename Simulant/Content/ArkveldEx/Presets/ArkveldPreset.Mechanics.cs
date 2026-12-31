@@ -295,7 +295,7 @@ namespace Simulant.Content.ArkveldEx.Presets
             }
             // 落地後面向八方之一，停在那裡到迴旋鎖刃打完；和坦克的位置無關〔FF Logs：27 次都是 45 度的倍數，八個方向都有〕。
             timeline.At(cast + RushData.Recenter(late), () => Jump(Boss, 43827, Center, SpinData.Facing(facing)), "首領跳回場中");
-            var route = RushData.Route(Center, leave, start, pattern);
+            var route = RushData.Route(leave, start, pattern);
             AddRoute(timeline, cast, _ => route, RushData.End + 0.1, "三連突進");
         }
 

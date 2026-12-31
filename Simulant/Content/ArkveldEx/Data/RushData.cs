@@ -56,8 +56,28 @@ namespace Simulant.Content.ArkveldEx.Data
             return strikes.OrderBy(strike => strike.At).ToArray();
         }
 
-        /// <summary>全隊一起走的路線：第三個圓的邊緣外、進第三圓、三環交界〔攻略〕，實際位置由判定逐次推出來。</summary>
-        internal static Step[] Route(Vector2 from, double leave, int start, int pattern, IEnumerable<Strike> extra = null)
-            => RoutePlanner.Plan(from, leave, Strikes(start, pattern).Concat(extra ?? Enumerable.Empty<Strike>()), prefer: Landings(start, pattern)[2], preference: 0.05f);
+        // 起點在北邊時，每種排法的三個位置：第三個圓旁邊靠首領那一側、第三圓裡、三組環的交界。
+        // 排法 1 從攻略「站位總結 0:06～0:24」的 ST 圖示量出，誤差約 1 公尺；排法 0 是左右相反，2、3 照同樣的規則換算〔推論〕。
+        private static readonly Vector2[][] Stands =
+        {
+            new[] { new Vector2(91.5f, 83.6f), new Vector2(89.1f, 88.1f), new Vector2(96.4f, 92.6f) },
+            new[] { new Vector2(108.5f, 83.6f), new Vector2(110.9f, 88.1f), new Vector2(103.6f, 92.6f) },
+            new[] { new Vector2(91, 84), new Vector2(95, 86.5f), new Vector2(97.5f, 94.4f) },
+            new[] { new Vector2(109, 84), new Vector2(105, 86.5f), new Vector2(102.5f, 94.4f) }
+        };
+
+        internal static Vector2 Stand(int start, int pattern, int index) => ArkveldArena.Rotate(Stands[pattern][index], start);
+
+        /// <summary>全隊一起走的路線〔攻略〕：第三個圓的邊緣外 → 第三圓炸過進圓裡 → 它的第一環炸過到三環交界，停到結束。</summary>
+        internal static Step[] Route(double leave, int start, int pattern)
+        {
+            double third = FirstRing + 2 * RingInterval, next = third + RingInterval;
+            return new[]
+            {
+                new Step(leave, DashHits[0] - 0.95, Stand(start, pattern, 0)),
+                new Step(third + RoutePlanner.Release, next - 0.95, Stand(start, pattern, 1)),
+                new Step(next + RoutePlanner.Release, next + 1.5, Stand(start, pattern, 2))
+            };
+        }
     }
 }

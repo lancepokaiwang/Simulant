@@ -44,12 +44,23 @@ namespace Simulant.Content.ArkveldEx.Data
         // 補師預設不踩，西邊 H1、東邊 H2 待命；兩種塔的位置都相同〔攻略站位圖量出，誤差約 1 公尺〕。
         private static readonly Vector2[] Standby = { new Vector2(83.2f, 95.5f), new Vector2(118, 104.3f) };
 
-        // 第三圈：近戰回中央，遠程往外〔攻略〕。
+        // 三圈的順序〔攻略 9:19 的圖〕：近戰內、外、內，遠程（含補師）內、外、邊緣。第二圈放在自己的塔旁邊的空隙，不壓在塔上。
+        // 南北型的 MT、D1、ST、D3 從圖上量出，誤差約 1 公尺；其他人照同樣的規則換算〔推論〕。照槽位順序。
+        private static readonly Vector2[][] Gaps =
+        {
+            new[] { new Vector2(96, 92.5f), new Vector2(93.5f, 106.5f), new Vector2(96, 92.5f), new Vector2(113, 103.5f), new Vector2(93.5f, 106.5f), new Vector2(101.8f, 107.5f), new Vector2(96, 92.5f), new Vector2(109, 91.5f) },
+            new[] { new Vector2(93.5f, 93.5f), new Vector2(107.5f, 96), new Vector2(86.8f, 102.3f), new Vector2(108.5f, 109), new Vector2(96, 111.8f), new Vector2(108.5f, 109), new Vector2(102, 91), new Vector2(107.5f, 96) }
+        };
+
+        // 遠程的第三圈：H1、H2、D3、D4。
         private static readonly Vector2[][] Outside =
         {
-            new[] { new Vector2(95, 83.5f), new Vector2(113, 88) },
-            new[] { new Vector2(87.5f, 87.5f), new Vector2(117, 94) }
+            new[] { new Vector2(91.5f, 84), new Vector2(117.5f, 95.5f), new Vector2(91.5f, 84), new Vector2(117.5f, 95.5f) },
+            new[] { new Vector2(84.5f, 109), new Vector2(114.8f, 110.3f), new Vector2(102.5f, 83), new Vector2(117, 94) }
         };
+
+        /// <summary>遠程：補師與 D3、D4。</summary>
+        internal static bool Ranged(int slot) => slot == 2 || slot == 3 || slot >= 6;
 
         internal static Vector2 Final(int pattern, int slot)
             => slot == 2 || slot == 3 ? Standby[slot - 2] : Sets[pattern].First(tower => tower.Slot == slot).Position;
@@ -79,24 +90,30 @@ namespace Simulant.Content.ArkveldEx.Data
         }
 
         internal static Vector2 Bait(int pattern, int slot, int round)
-            => round == 0 ? ArkveldArena.Center : round == 1 ? Within(Final(pattern, slot), 12.6f) : slot >= 6 ? Outside[pattern][slot - 6] : ArkveldArena.Center;
+            => round == 0 || round == 2 && !Ranged(slot) ? ArkveldArena.Center : round == 1 ? Gaps[pattern][slot] : Outside[pattern][slot < 4 ? slot - 2 : slot - 4];
 
-        /// <summary>第一圈到第二圈之間只有 2.5 秒，太遠的地方先走到一半。</summary>
-        private static Vector2 Within(Vector2 spot, float distance)
+        /// <summary>近戰從中央往自己的塔走，第二圈爆炸時會不會還在別人的圈旁邊。</summary>
+        private static bool PassesGap(int pattern, int slot)
         {
-            var offset = spot - ArkveldArena.Center;
-            return offset.Length() <= distance ? spot : ArkveldArena.Center + offset * (distance / offset.Length());
+            var way = Vector2.Normalize(Final(pattern, slot) - ArkveldArena.Center);
+            return Gaps[pattern].Any(gap => new[] { 1f, 2, 3, 4 }.Any(walked => Vector2.Distance(ArkveldArena.Center + way * walked, gap) < PuddleRadius + 0.7f));
         }
 
-        internal static Step[] Route(int pattern, int slot) => new[]
+        internal static Step[] Route(int pattern, int slot)
         {
-            new Step(0.5, PuddleCasts[0] - 0.4, Bait(pattern, slot, 0)),
-            new Step(PuddleCasts[0] + 0.08, PuddleCasts[1] - 0.3, Bait(pattern, slot, 1)),
-            new Step(PuddleCasts[1] + 0.08, PuddleCasts[2] - 0.2, Bait(pattern, slot, 2)),
-            // 補師去待命的路上會穿過大塔，判定前一定要離開塔，所以期限也在判定前；趕不上時隊員會衝刺。
-            // 遠程要等自己塔上的第二圈爆完才能進去。
-            new Step(slot >= 6 ? PuddleCasts[1] + PuddleSeconds + 0.1 : PuddleCasts[2] + 0.08, slot == 2 || slot == 3 ? Judge - 0.3 : Judge - 0.6, Final(pattern, slot))
-        };
+            bool healer = slot == 2 || slot == 3, wait = !Ranged(slot) && PassesGap(pattern, slot);
+            var far = Vector2.Distance(Gaps[pattern][slot], ArkveldArena.Center) > 11;
+            var secondGone = PuddleCasts[1] + PuddleSeconds + 0.1;
+            return new[]
+            {
+                new Step(0.5, PuddleCasts[0] - 0.4, Bait(pattern, slot, 0)),
+                new Step(PuddleCasts[0] + 0.08, PuddleCasts[1] - 0.3, Bait(pattern, slot, 1)),
+                // 近戰要等中央的第一圈爆完再回去；第二圈離中央遠、走過去要更久的人可以先出發。
+                new Step(PuddleCasts[1] + (Ranged(slot) || far ? 0.08 : 0.55), PuddleCasts[2] - 0.2, Bait(pattern, slot, 2)),
+                // 塔旁邊有第二圈的人，要等它爆完才走。補師去待命的路上會穿過大塔，判定前一定要離開塔，所以期限也在判定前；趕不上時隊員會衝刺。
+                new Step(Ranged(slot) || wait ? secondGone : PuddleCasts[2] + 0.08, Judge - (healer ? 0.3 : wait ? 0.35 : 0.6), Final(pattern, slot))
+            };
+        }
     }
 
     /// <summary>
