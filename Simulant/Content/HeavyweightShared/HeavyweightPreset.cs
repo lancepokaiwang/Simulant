@@ -207,7 +207,9 @@ namespace Simulant.Content.HeavyweightShared
             if (IsReplaySeek && Simulant.SimReplay.ReplayPlayback.Current.StartSegment != null)
             {
                 PrepareReplaySeek(Simulant.SimReplay.ReplayPlayback.Current.StartSegment);
-                ScheduleAtOrNow(seekCut - 2.9, PlaceBossesAsRecorded, "重播接續：首領放到紀錄裡的位置");
+                ScheduleAtOrNow(seekCut - 2.9, () => PlaceBossesAsRecorded(0), "重播接續：首領放到紀錄裡的位置");
+                // 前一段最後幾秒的跳躍或衝刺不會重播，首領會從舊位置自己走過來；差得多時在段落開始後 1.3 秒再放一次。
+                ScheduleAtOrNow(seekCut + 1.3, () => PlaceBossesAsRecorded(1.5f), "重播接續：補上前一段最後的移動");
             }
             StartCombat(seekCut);
             var timeline = BuildExercise();
@@ -381,11 +383,12 @@ namespace Simulant.Content.HeavyweightShared
         /// 重播從中間開始時，首領要站在紀錄裡的位置。首領會跟著坦克走，不一定在場中；
         /// 差半公尺，從首領拉出來的線就可能被別人擋到〔離線重播：本體二運〕。
         /// </summary>
-        private void PlaceBossesAsRecorded()
+        private void PlaceBossesAsRecorded(float tolerance)
         {
             var replay = Simulant.SimReplay.ReplayPlayback.Current;
             foreach (var boss in Bosses)
-                if (!Finished && boss != null && boss.IsActive && boss.Entity.IsTargetable && replay.RecordedPosition(boss, out var position, out var heading) && InArena(position, 0))
+                if (!Finished && boss != null && boss.IsActive && boss.Entity.IsTargetable && replay.RecordedPosition(boss, out var position, out var heading) && InArena(position, 0)
+                    && Vector2.Distance(boss.Pos, position) >= tolerance)
                     Teleport(boss, position, heading);
         }
 
