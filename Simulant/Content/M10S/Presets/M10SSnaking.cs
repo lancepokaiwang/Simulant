@@ -212,9 +212,10 @@ namespace Simulant.Content.M10S.Presets
         public override string Description => "全隊分成火組與水組，各自處理同色首領的機制。\n\n" +
             "起手 MT 組站火紅旁、ST 組站深藍旁，拿到狀態後改看身上的蛇，坦克挑釁同色的首領。\n" +
             "第一輪：火組在東側貼邊放四個火圈，水組在西側引旋水後往中間躲。\n" +
-            "深藍的連線標出浪的來向，對面先出 120 度的浪尖轉體。火坦把火紅拉到西側角落，單吃熾焰衝擊。火圈由北到南是遠程、近戰、坦克、補師；第二輪由西到東是坦克、近戰、遠程、補師。\n" +
-            "騰火踏浪：火紅跳四次，每次跳最遠的火組，順序是坦克、遠程、近戰、補師。\n" +
-            "乘浪後水組分散或分攤，接著火補站到深藍衝鋒正前方的圈外引導火浪回切，其他人進火紅腳下；安全的縫在衝鋒的反方向。水坦站最遠、開防擊退接深海衝擊。\n" +
+            "深藍的連線標出浪的來向，對面先出 120 度的浪尖轉體。火坦把火紅拉到西側角落，單吃熾焰衝擊。火圈由北到南是遠程、近戰、坦克、補師；第二輪由西到東是坦克、近戰、補師、遠程。\n" +
+            "騰火踏浪：火紅跳四次，每次跳最遠的火組，順序是坦克、遠程、近戰、補師；水組的坦克、遠程、近戰和火組同職能的人疊在一起分攤，被跳過就回 D 點旁，不能再被跳到。\n" +
+            "乘浪：水坦以外都開防擊退，直接站在分散或分攤的位置；水坦留著防擊退，站在來浪那一側讓浪推過去。分散時水組四角散開，分攤時和火組一起在火紅腳下。\n" +
+            "接著火補站到深藍衝鋒正前方的圈外引導火浪回切，其他人進火紅腳下；安全的縫在衝鋒的反方向。水坦站最遠、開防擊退接深海衝擊。\n" +
             "水打到火圈會爆出 9 公尺的蒸氣。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -384,7 +385,16 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(leave + 0.15, () =>
             {
                 MoveTeam(FireTeam, rank => Spot(F(SnakingData.LeaveSecondFire[rank]), 0.2f), (leave + 1.2, leave + 1.7), leave + 1.7, urgent: true);
-                MoveTeam(WaterTeam, _ => Spot(F(SnakingData.WaterDuringJumps), 0.4f), (leave + 2, leave + 4.5), T(M10SSchedule.FlameJumpHit[3]) + 0.3);
+                // 水組和火組同職能的人疊在一起分攤，水補留在 D 點旁〔攻略〕MMW。
+                for (var rank = 0; rank < 4; rank++)
+                    if (WaterTeam[rank] >= 0 && IsAlive(WaterTeam[rank]))
+                    {
+                        var jump = Array.IndexOf(SnakingData.JumpOrder, rank);
+                        if (rank == 1)
+                            Move(WaterTeam[rank], Spot(F(SnakingData.WaterDuringJumps), 0.4f), (leave + 2, leave + 4.5), T(M10SSchedule.FlameJumpHit[3]) + 0.3);
+                        else
+                            Move(WaterTeam[rank], Spot(F(SnakingData.JumpWait[rank]), 0.2f), (T(284.5), T(287)), T(M10SSchedule.FlameJumpHit[jump]) + 0.1);
+                    }
             }, "離開第二輪火圈");
             timeline.At(T(282.5), () => JumpOntoBoard(Red, 46456, Scene.Center, 0), "火紅跳回中央");
             timeline.At(T(283), () =>
@@ -425,13 +435,10 @@ namespace Simulant.Content.M10S.Presets
                 Succeeded = result =>
                 {
                     var hit = Slots(result);
-                    // 火抗性降低 II 還在時又被跳到，陣亡（規則 2）。
+                    // 可以分攤，但火抗性降低 II 還在時又被跳到就陣亡〔攻略〕（規則 2）。
                     var again = hit.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(2937)) && !Invulnerable(slot)).ToArray();
                     if (again.Length > 0)
                         Punish(MechanicError.Targeted("騰火踏浪", new[] { target }, hit, target).WithAttribution(again), again, HitPenalty.Death);
-                    var others = hit.Except(again).Where(slot => slot != target).ToArray();
-                    if (others.Length > 0)
-                        Punish(MechanicError.Targeted("騰火踏浪", new[] { target }, hit, target).WithAttribution(others), others, HitPenalty.DamageDown);
                     foreach (var slot in hit.Where(IsAlive))
                         Afflict(slot, 2937, remaining);
                 }
@@ -440,8 +447,11 @@ namespace Simulant.Content.M10S.Presets
             _fires.Add(center);
             Slide(Red, center, 0.5, center.HeadingToCenter());
             var rank = Array.IndexOf(FireTeam, target);
-            if (rank >= 0 && jump < 3)
-                Move(target, Spot(F(SnakingData.JumpSafe[rank]), 0.2f), (Now + 1.5, Math.Min(Now + 3.6, T(M10SSchedule.FlameJumpHit[3]) + 0.2)), T(M10SSchedule.FlameJumpHit[3]) + 0.2, urgent: true);
+            if (rank < 0 || jump >= 3)
+                return;
+            // 分攤的水組跟著一起回 D 點旁；水補原本就在那裡。
+            foreach (var slot in new[] { target, rank == 1 ? -1 : WaterTeam[rank] }.Where(slot => slot >= 0 && IsAlive(slot)))
+                Move(slot, Spot(F(SnakingData.JumpSafe[rank]), 0.2f), (Now + 1.5, Math.Min(Now + 3.6, T(M10SSchedule.FlameJumpHit[3]) + 0.2)), T(M10SSchedule.FlameJumpHit[3]) + 0.2, urgent: true);
         }
 
         /// <summary>引導火浪回切的人：火補，陣亡時由其他火組頂替〔自訂〕。</summary>
@@ -456,12 +466,24 @@ namespace Simulant.Content.M10S.Presets
             Vector2 Land(int slot)
             {
                 var rank = Array.IndexOf(WaterTeam, slot);
-                return F(rank < 0 ? SnakingData.FireLand(lane) : SnakingData.WaterLand(rank, lane, spread, DiveNorth));
+                if (rank < 0)
+                    return F(slot == CutbackBaiter ? SnakingData.HealerWait : SnakingData.FireLand(lane));
+                return F(SnakingData.WaterLand(rank, lane, spread, DiveNorth));
             }
-            var back = new Vector2(0, DiveNorth ? 10 : -10);
-            AddWave(timeline, 1, 2, stand: slot => Land(slot) + back, waterOnly: () => WaterTeam);
-            // 最後一跳之後火補要立刻趕過去。
-            timeline.At(T(M10SSchedule.FlameJumpHit[3]) + 0.15, () => MoveAll(slot => Spot(Land(slot) + back, 0.2f), (T(300), hit - 0.9), hit + 0.05, urgent: true), "乘浪站位");
+            // 水坦的防擊退要留給 12 秒後的深海衝擊，讓浪推過去；其他人開防擊退〔攻略〕MMW。
+            bool Braced(int slot) => slot != WaterTeam[0];
+            Vector2 Stand(int slot) => Land(slot) + (Braced(slot) ? Vector2.Zero : new Vector2(0, DiveNorth ? 10 : -10));
+            AddWave(timeline, 1, 2, stand: Stand, waterOnly: () => WaterTeam, braced: Braced);
+            timeline.At(T(M10SSchedule.FlameJumpHit[3]) + 0.15, () =>
+            {
+                foreach (var slot in AliveSlots.ToArray())
+                    Move(slot, Spot(Stand(slot), 0.2f), (T(300), hit - 0.9), slot == CutbackBaiter || !Braced(slot) ? hit + 0.05 : splash + 0.1, urgent: true);
+            }, "乘浪站位");
+            timeline.At(hit + 0.2, () =>
+            {
+                if (CutbackBaiter >= 0)
+                    Move(CutbackBaiter, Spot(F(SnakingData.HealerApproach(lane)), 0.2f), (hit + 1.6, hit + 2.3), splash + 0.1, urgent: true);
+            }, "火補靠近引導的位置");
             timeline.At(T(298.4), () => Gesture(Red, 46460), "火紅落地");
             timeline.At(hit + 0.2, () =>
             {

@@ -8,7 +8,7 @@ namespace Simulant.Content.M10S.Data
     /// <summary>
     /// 繁中服分支：火蛇／水蛇奪浪的站位。座標以「浪尖轉體在北、大浪從南來」為準，相反時南北鏡像。
     /// 打法與各職能的位置照〔攻略〕MMW：火組在東側（B）貼邊放第一輪火圈，火坦把火紅拉到西側角落；
-    /// 座標取自同一套打法的戰術板，補不到的地方（每一道的乘浪落點、最後的安全區）是〔自訂〕。
+    /// 座標由攻略影片的俯視圖換算（標點離中心 13），圖上沒有的（浪從側邊衝時的位置、最後的安全區）是〔自訂〕。
     /// 各組的索引（rank）：0 坦克、1 補師、2 近戰、3 遠程。
     /// </summary>
     internal static class SnakingData
@@ -28,33 +28,44 @@ namespace Simulant.Content.M10S.Data
         // 由北到南的順序，和上面相同。
         private static readonly int[] FireOrder = { 2, 3, 1, 0 };
 
-        // 深藍貼著西側場邊，四個人往外側緊排，中間（正東）留給第二下躲。
-        private static readonly double[] SpinHeadings = { 172, 139, 41, 8 };
-        internal static Vector2 SpinSpot(Vector2 blue, int rank) => blue + WaveData.Direction(SpinHeadings[rank] * Math.PI / 180) * 6;
-        internal static Vector2 SpinDodge(Vector2 blue) => blue + new Vector2(5, 0);
+        // 深藍貼著西側場邊。坦克一個人在靠場中的那一側，近戰、遠程、補師往外側的角落緊排，中間空出來給第二下躲〔攻略〕MMW。
+        // 角度以深藍偏北為準（0 是南、90 是東），偏南時上下鏡像。
+        private static readonly double[] SpinHeadings = { 8, 122, 172, 147 };
+        private const double SpinGap = 65;
+        private static Vector2 AroundBlue(Vector2 blue, double heading, float distance)
+            => blue + WaveData.Direction((blue.Y < 100 ? heading : 180 - heading) * Math.PI / 180) * distance;
+        internal static Vector2 SpinSpot(Vector2 blue, int rank) => AroundBlue(blue, SpinHeadings[rank], 6);
+        internal static Vector2 SpinDodge(Vector2 blue) => AroundBlue(blue, SpinGap, 5);
 
-        /// <summary>火組離開第一輪火圈後等旋水第二下的位置：深藍正東方，兩種旋水都打不到。</summary>
+        /// <summary>火組離開第一輪火圈後等旋水第二下的位置：深藍正東方偏場中，兩種旋水都打不到。</summary>
         internal static Vector2 FireBetweenSpins(bool north, int rank) => new Vector2(112, (north ? 95 : 102) + FireOrder[rank]);
 
-        /// <summary>第二輪火圈的位置，也是躲浪尖轉體的位置。由西到東：坦克、近戰、遠程、補師〔攻略〕MMW。</summary>
-        internal static readonly Vector2[] SecondFire = { new Vector2(81, 81), new Vector2(111, 81), new Vector2(87, 81), new Vector2(105, 81) };
+        /// <summary>第二輪火圈的位置，也是躲浪尖轉體的位置。由西到東：坦克、近戰、補師、遠程〔攻略〕MMW。</summary>
+        internal static readonly Vector2[] SecondFire = { new Vector2(81, 81), new Vector2(106.6f, 81), new Vector2(87, 81), new Vector2(113, 81) };
         internal static readonly Vector2 WaterWait = new Vector2(82, 87);
         private static readonly Vector2[] AerialSpread = { new Vector2(81, 87), new Vector2(81, 96.5f), new Vector2(87, 87), new Vector2(87, 96.5f) };
-        private static readonly Vector2 AerialStack = new Vector2(84, 89.8f);
+        // 分攤站在數字點上〔攻略〕MMW。
+        private static readonly Vector2 AerialStack = new Vector2(87, 88.5f);
         internal static Vector2 Aerial(int rank, bool spread) => spread ? AerialSpread[rank] : AerialStack;
 
-        /// <summary>放完第二輪火圈先退出來。補師要等第一輪火圈的蒸氣爆發結束才能往東走。</summary>
-        internal static readonly Vector2[] LeaveSecondFire = { new Vector2(81, 88), new Vector2(107.5f, 88.5f), new Vector2(87, 88), new Vector2(105, 88) };
-        /// <summary>騰火踏浪的等待位置：坦克貼邊對齊數字、近戰踩 1（或 4）、補師踩 2（或 3）、遠程踩 B，依序跳坦克、遠程、近戰、補師〔攻略〕MMW。</summary>
+        /// <summary>放完第二輪火圈先退出來。東邊兩人要等第一輪火圈的蒸氣爆發結束才能往東走。</summary>
+        internal static readonly Vector2[] LeaveSecondFire = { new Vector2(81, 88), new Vector2(106.6f, 88), new Vector2(87, 88), new Vector2(109.6f, 88) };
+        /// <summary>騰火踏浪的等待位置：坦克貼邊對齊數字、近戰踩 1（或 4）、補師踩 2（或 3）、遠程踩 B，依序跳坦克、遠程、近戰、補師。
+        /// 水組的坦克、遠程、近戰和火組同職能的人疊在一起分攤，水補在 D 點旁，火補自己承受〔攻略〕MMW。</summary>
         internal static readonly Vector2[] JumpWait = { new Vector2(80.8f, 87), new Vector2(112.5f, 87.5f), new Vector2(87.7f, 87), new Vector2(113, 100) };
         internal static readonly int[] JumpOrder = { 0, 3, 2, 1 };
         internal static readonly Vector2[] JumpSafe = { new Vector2(91.2f, 95), new Vector2(97, 95), new Vector2(92.5f, 92.5f), new Vector2(94.5f, 95.1f) };
         internal static readonly Vector2 WaterDuringJumps = new Vector2(88, 96.5f);
 
-        // ── 乘浪：擊退後的落點。擊退前往南 10 公尺 ──
-        internal static Vector2 FireLand(int lane) => lane == 0 ? new Vector2(91.3f, 95) : new Vector2(97, 95);
+        // ── 乘浪：水坦以外的人開防擊退，一開始就站在分散或分攤的位置；水坦被推過去，擊退前往南 10 公尺〔攻略〕MMW ──
+        /// <summary>火組（火補除外）在火紅腳下。</summary>
+        internal static Vector2 FireLand(int lane) => lane == 0 ? new Vector2(91.3f, 103.3f) : new Vector2(105, 103.3f);
+        /// <summary>火補吃完最後一跳，留在東側等深藍衝過去〔攻略〕MMW。</summary>
+        internal static readonly Vector2 HealerWait = new Vector2(108.6f, 92.6f);
+        /// <summary>深藍衝過去之後，火補先靠近引導火浪回切的位置，離開水組的分散範圍〔自訂〕。</summary>
+        internal static Vector2 HealerApproach(int lane) => lane == 0 ? new Vector2(96.5f, 94) : HealerWait;
         /// <summary>
-        /// 水組的落點。分散時以深藍衝鋒的方向為前：坦克左前、近戰右前、補師左後、遠程右後〔攻略〕MMW；
+        /// 水組的位置。分攤時和火組一起在火紅腳下。分散時以深藍衝鋒的方向為前：坦克左前、近戰右前、補師左後、遠程右後〔攻略〕MMW；
         /// 往南衝時整個場地上下鏡像，左右要再換回來。
         /// </summary>
         internal static Vector2 WaterLand(int rank, int lane, bool spread, bool diveNorth)
@@ -62,10 +73,10 @@ namespace Simulant.Content.M10S.Data
             if (spread && !diveNorth)
                 rank = new[] { 2, 3, 0, 1 }[rank];
             if (!spread)
-                return lane == 0 ? new Vector2(85, 106) : new Vector2(101, 107);
+                return FireLand(lane);
             return lane == 0
-                ? new[] { new Vector2(82, 99), new Vector2(82, 109), new Vector2(90.5f, 102.5f), new Vector2(90, 109) }[rank]
-                : new[] { new Vector2(95, 103), new Vector2(95, 109), new Vector2(104.5f, 102), new Vector2(105, 109) }[rank];
+                ? new[] { new Vector2(81.4f, 97), new Vector2(81.4f, 112), new Vector2(90.4f, 97.1f), new Vector2(90.4f, 111.8f) }[rank]
+                : new[] { new Vector2(95, 97), new Vector2(95, 112), new Vector2(104.4f, 97.1f), new Vector2(104.4f, 111.8f) }[rank];
         }
 
         // ── 火浪回切與深海衝擊 ──

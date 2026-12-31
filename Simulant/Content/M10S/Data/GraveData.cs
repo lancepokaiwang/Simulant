@@ -7,7 +7,7 @@ namespace Simulant.Content.M10S.Data
 {
     /// <summary>
     /// 繁中服分支：水牢（極限浪波拉線）與場地分割的站位。以「兩隻首領從南邊開始」為準，從北邊開始時南北鏡像。
-    /// 打法照〔攻略〕MMW：水線走西側、火線穿過中央的水牢；〔FF Logs〕四場的首領起點與這個打法相符。
+    /// 打法照〔攻略〕MMW：水線走西側、火線在 A 點旁與首領起始的數字點之間來回，每次都穿過中央的水牢；〔FF Logs〕四場的首領起點與這個打法相符。
     /// </summary>
     internal static class GraveData
     {
@@ -19,10 +19,10 @@ namespace Simulant.Content.M10S.Data
 
         internal static readonly Vector2 RedStart = new Vector2(114.1f, 114.1f), BlueStart = new Vector2(85.9f, 114.1f);
         /// <summary>第 round 輪拉線的人站的位置，兩側輪流。</summary>
-        internal static Vector2 RedLine(int round) => round == 0 ? new Vector2(95, 81.4f) : round % 2 == 1 ? new Vector2(99.5f, 119) : new Vector2(99.5f, 81);
+        internal static Vector2 RedLine(int round) => round % 2 == 0 ? new Vector2(95, 81.4f) : new Vector2(113.4f, 113.4f);
         internal static Vector2 BlueLine(int round) => round % 2 == 0 ? new Vector2(89.5f, 83.9f) : new Vector2(89.5f, 116.1f);
-        /// <summary>沒有線的人：第一輪在兩隻首領中間，之後在水牢東邊。</summary>
-        internal static Vector2 Others(int round) => round == 0 ? new Vector2(99, 110) : new Vector2(107.3f, 100);
+        /// <summary>沒有線的人：在兩隻首領起始位置的中間，也就是水牢前面〔攻略〕MMW。</summary>
+        internal static Vector2 Others(int round) => round == 0 ? new Vector2(99, 110) : new Vector2(100.5f, 105.8f);
 
         internal static float DistanceToLine(Vector2 position, Vector2 from, Vector2 target)
         {
@@ -48,7 +48,7 @@ namespace Simulant.Content.M10S.Data
         internal static Vector2 Spin(bool far, int rank) => (far ? FarSpin : NearSpin)[rank];
 
         /// <summary>
-        /// 第二下要站的位置。雙重：遠組鑽進坦克與遠程（近戰與補師）兩道扇形之間的縫，近組移到各自的縫；
+        /// 第二下要站的位置。雙重：兩組都鑽進坦克與遠程（近戰與補師）兩道扇形之間的縫；
         /// 反向：遠組坦克與近戰對齊中線，其他人不動〔攻略〕。
         /// </summary>
         internal static Vector2 SpinDodge(bool far, int rank, bool twice)
@@ -58,7 +58,7 @@ namespace Simulant.Content.M10S.Data
             var north = rank == 0 || rank == 3;
             if (far)
                 return Between(FarSpin[north ? 0 : 2], FarSpin[north ? 3 : 1], 20.5f);
-            return rank == 0 || rank == 2 ? new Vector2(116.5f, 100) : Between(NearSpin[rank == 3 ? 0 : 2], NearSpin[rank], 5);
+            return Between(NearSpin[north ? 0 : 2], NearSpin[north ? 3 : 1], 5);
         }
 
         private static Vector2 Between(Vector2 a, Vector2 b, float distance)
@@ -66,13 +66,17 @@ namespace Simulant.Content.M10S.Data
 
         /// <summary>旋水掃過火圈與火帶會爆出圓 9 的蒸氣，先到這裡。西半場，北邊兩人與南邊兩人。</summary>
         internal static Vector2 AfterSpin(bool north) => new Vector2(90.8f, north ? 95.8f : 103.5f);
-        /// <summary>兩人分攤異常旋繞巨火的位置，西半場。</summary>
-        internal static Vector2 Pair(bool north) => north ? new Vector2(89.5f, 82.5f) : new Vector2(89.5f, 111.5f);
+        /// <summary>兩人分攤異常旋繞巨火的位置，貼著南北場邊，西半場〔攻略〕MMW。</summary>
+        internal static Vector2 Pair(bool north) => new Vector2(89.5f, north ? 83 : 117);
 
-        /// <summary>乘浪擊退前的位置，西半場。衝中間那一道時站北邊，否則站中間〔攻略〕。</summary>
+        /// <summary>乘浪與分攤的位置，西半場。衝中間那一道時站北邊，否則站中間；開防擊退，不會被推〔攻略〕MMW。</summary>
+        internal static Vector2 WaveStand(int lane) => new Vector2(89.5f, lane == 0 ? 90.7f : 100);
+        /// <summary>
+        /// MT 擊退前的位置，西半場。防擊退冷卻 120 秒，MT 要留給 109 秒後的深海衝擊；四場紀錄接那一下的坦克這次都沒開〔FF Logs〕。
+        /// </summary>
         internal static Vector2 WaveStart(int lane, bool pushEast) => new Vector2(pushEast ? 85 : 95, lane == 0 ? 90.7f : 100);
         /// <summary>分攤後躲蒸氣的位置，西半場。</summary>
-        internal static readonly Vector2 AfterWave = new Vector2(89.5f, 98.5f);
+        internal static readonly Vector2 AfterWave = new Vector2(89.5f, 100);
 
         /// <summary>扇形掃過中間火帶的位置（扇形中線和火帶的交點）。〔FF Logs〕蒸氣的圓心和這個算法相差 1 公尺內。</summary>
         internal static IEnumerable<Vector2> BandHits(Vector2 origin, IEnumerable<double> headings)

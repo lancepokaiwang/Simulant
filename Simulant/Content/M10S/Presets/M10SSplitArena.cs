@@ -25,7 +25,7 @@ namespace Simulant.Content.M10S.Presets
             "旋水：深藍在哪一半，那一半就是近組。雙重鑽進兩道扇形之間的縫，反向時遠組的坦克與近戰對齊中線、其他人不動。\n" +
             "旋水掃過火會爆出 9 公尺的蒸氣，先到各自半場中間。\n" +
             "異常旋繞巨火：每半場北邊坦克配遠程、南邊補師配近戰，剛好兩人。\n" +
-            "乘浪從東或西來：深藍衝中間就站北邊，否則站中間；接著各半場四人分攤。\n\n" + SourceNote;
+            "乘浪從東或西來：深藍衝中間就站北邊，否則站中間，開防擊退不被推；接著各半場四人分攤。MT 的防擊退要留給最後的深海衝擊，這次讓浪推再走回去。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),
@@ -171,12 +171,19 @@ namespace Simulant.Content.M10S.Presets
         {
             var wave = Rolled.Waves[2];
             var lane = Rolled.Lanes[2];
-            // 西半場往東推時靠場邊站，東半場相反。
-            Vector2 Stand(int slot) => Half(slot, GraveData.WaveStart(lane, pushEast: (wave == WaveDirection.East) != East(slot)));
+            // 只有最後要接深海衝擊的坦克不開防擊退：西半場往東推時靠場邊站，東半場相反。
+            int Saver() => IsAlive(0) || !IsAlive(1) ? 0 : 1;
+            bool Braced(int slot) => slot != Saver();
+            Vector2 Settle(int slot) => Half(slot, GraveData.WaveStand(lane));
+            Vector2 Stand(int slot) => Braced(slot) ? Settle(slot) : Half(slot, GraveData.WaveStart(lane, pushEast: (wave == WaveDirection.East) != East(slot)));
             double pairs = T(M10SSchedule.FreakyPyrotationHit), hit = T(M10SSchedule.WaveHit[2]), splash = T(M10SSchedule.SplashOrSlab[3]);
-            AddWave(timeline, 2, 3, stand: Stand);
+            AddWave(timeline, 2, 3, stand: Stand, braced: Braced, settle: Settle);
             timeline.At(pairs + 0.15, () => MoveAll(slot => Spot(Half(slot, GraveData.AfterWave), 0.3f), (pairs + 1.2, pairs + 3.3), T(442.5), urgent: true), "離開火圈");
-            timeline.At(T(442.6), () => MoveAll(slot => Spot(Stand(slot), 0.15f), (T(444), hit - 1.1), hit + 0.05), "乘浪站位");
+            timeline.At(T(442.6), () =>
+            {
+                foreach (var slot in AliveSlots.ToArray())
+                    Move(slot, Spot(Stand(slot), 0.15f), (T(444), hit - 1.1), Braced(slot) ? splash + 0.1 : hit + 0.05);
+            }, "乘浪站位");
             AddSteam(timeline, T(448.4), () => _puddles.Concat(new[] { Scene.Center, new Vector2(100, 100 + lane) }).ToArray());
             timeline.At(splash + 0.1, () => MoveAll(slot => Spot(Half(slot, GraveData.AfterWave), 0.15f), (splash + 0.9, splash + 1.65), T(M10SSchedule.DiversDareHit[5]) + 0.3, urgent: true), "躲蒸氣爆發");
             timeline.At(T(454.8), () =>

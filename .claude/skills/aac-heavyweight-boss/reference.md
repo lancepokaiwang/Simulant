@@ -157,6 +157,15 @@ python -I -X utf8 tools/fflogs/gen_m9s_combat.py <fflogs_data 資料夾> <基準
 - 第一個場次決定血量曲線與職業，選擊殺時間長、沒有人陣亡太久的一場；其他場次補足傷害樣本。
 - 新首領要改指令稿裡的首領名稱、技能與持續時間。首領名稱、小怪、階段轉換都要重看，不能只換數字。
 
+## 首領出招後的停頓與防擊退
+
+```
+python -I -X utf8 tools/fflogs/gen_boss_locks.py <fflogs_data 資料夾> <場次>...
+```
+
+- 一次給完所有場次，輸出貼進 `BossLocks`。新首領的普攻編號要加進指令稿的 `AUTO`。量不到的用 2.1 秒並標〔推論〕。
+- 擊退時有人開防擊退：`AddWave(..., braced: 哪些槽位, settle: 沒開的人被推完走到哪裡)`，判定前 2.5 秒開，開的人不移動。
+
 ## 部署與讀日誌
 
 - ACT 只載入**主資料夾**的 `Simulant/bin/Release/Simulant.dll`。在工作樹建置後要複製過去，複製前確認使用者沒有在跑模擬，複製後比對雜湊值。
