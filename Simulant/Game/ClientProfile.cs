@@ -59,6 +59,14 @@ namespace Simulant.Game
         }
 
         /// <summary>
+        /// 儲存設定後要不要重新連線：目前連線採用的版本和設定應採用的版本不同才需要。
+        /// 比對實際採用的版本而不是設定有沒有改動，先前改了卻沒有重新連線的情況也會補上。
+        /// 還沒連線過（沒有偵測結果）時不需要，連線時自然會用新的設定。
+        /// </summary>
+        internal static bool NeedsReconnect(ClientProfileChoice stored, ClientProfile detected, ClientProfile active)
+            => detected != null && !ReferenceEquals(Resolve(stored, detected), active);
+
+        /// <summary>
         /// 設定頁一開啟時下拉選單應該選中的項目：有手動指定就顯示指定值；否則顯示偵測結果；
         /// 還沒連線、無從偵測時先顯示第一項。
         /// </summary>

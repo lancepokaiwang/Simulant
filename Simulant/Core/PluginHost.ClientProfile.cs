@@ -10,6 +10,30 @@ namespace Simulant.Core
     {
         private bool _selfCheckDone;
 
+        /// <summary>
+        /// 儲存設定後呼叫：伺服器（客戶端版本）和目前連線採用的不同時，自動重新連線。
+        /// 以前只存檔、不重新連線也不提醒，使用者改對了設定，外掛仍然用舊版本讀記憶體（2026-12-28 使用者回報）。
+        /// </summary>
+        /// <returns>防火牆還開著或還沒清理完，不能重新連線時傳回 false，由呼叫端提醒使用者。</returns>
+        internal bool ReconnectIfClientProfileChanged()
+        {
+            var detected = ClientLayout.Detected;
+            if (Disposed || !ClientProfile.NeedsReconnect(Configuration.ClientProfile, detected, ClientLayout.Active))
+                return true;
+
+            var name = ClientProfile.Resolve(Configuration.ClientProfile, detected).DisplayName;
+            // 條件和主畫面的手動重試相同（SimulantUI.UpdateControlStates 的 firewallPending）。
+            if (FirewallService?.HasPendingCleanup == true || ZoneService?.HasOfflinePractice == true)
+            {
+                LogWarning("伺服器已改成「" + name + "」，但防火牆還開著，尚未生效。請先關閉防火牆，再點主畫面上方的連線狀態重新連線。");
+                return false;
+            }
+
+            LogRuntime("伺服器已改成「" + name + "」，正在重新連線。");
+            RetryGameConnection();
+            return true;
+        }
+
         /// <summary>連上遊戲後記下採用的客戶端版本，回報問題時不必再問使用者是哪個伺服器。</summary>
         private void LogClientLayout()
         {

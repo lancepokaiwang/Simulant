@@ -11,6 +11,7 @@ namespace Simulant.UI
     public partial class SimulantUI
     {
         private const string ConnectionTip = "點一下重試連線。外掛會自動連線遊戲；需要重試時，請先關閉防火牆並完成清理。";
+        private float? _connectionWidth; // 欄寬加大前的值；null 表示沒有加大。
         private LabelEx _lblChooseTerritory;
         private ToolTip _compactToolTip;
 
@@ -84,6 +85,32 @@ namespace Simulant.UI
             var canRetry = btnInitPlugin.Enabled;
             lblConnection.Text = "● " + state + (canRetry ? "  ↻" : string.Empty);
             lblConnection.Cursor = canRetry ? Cursors.Hand : Cursors.Default;
+
+            // 同時開著兩個以上遊戲時文字比較長，欄寬跟著文字加大，滑鼠停在上面看得到是哪一個、怎麼切換。
+            var notice = _host.GameClientNoticeText;
+            var column = headerRow.ColumnStyles[2];
+            if (notice != null)
+            {
+                // 原本的欄寬可能已經依 DPI 縮放過，記下來還原，不寫死 132。
+                // 用標籤自己的 GetPreferredSize 量：TextRenderer 和標籤的繪字方式不同，量出來偏窄會換行。
+                if (!_connectionWidth.HasValue)
+                    _connectionWidth = column.Width;
+                column.Width = Math.Max(_connectionWidth.Value,
+                    lblConnection.GetPreferredSize(Size.Empty).Width + lblConnection.Margin.Horizontal + 6);
+            }
+            else if (_connectionWidth.HasValue)
+            {
+                column.Width = _connectionWidth.Value;
+                _connectionWidth = null;
+            }
+
+            var tip = notice == null ? ConnectionTip : notice + Environment.NewLine + Environment.NewLine + ConnectionTip;
+            if (_compactToolTip.GetToolTip(lblConnection) != tip)
+            {
+                // 預設 5 秒就消失，同時開著兩個遊戲的提示來不及看完。
+                _compactToolTip.AutoPopDelay = notice == null ? 5000 : 30000;
+                _compactToolTip.SetToolTip(lblConnection, tip);
+            }
         }
 
         private void UpdateRegionCard()

@@ -1333,10 +1333,13 @@ namespace Simulant.Core
                     {
                         connectPending = identity.HasValue;
                         attemptedPath = null;
+                        ResetGameClientNotice(); // 繁中服分支新增
                     }
 
                     var retry = _retryConnection;
                     _retryConnection = false;
+                    if (retry)
+                        ResetGameClientNotice(); // 繁中服分支新增
                     var oldConnectionClosed = !Disposed && FinishProcessDisconnect();
                     if (!Disposed && identity.HasValue)
                     {
@@ -1360,6 +1363,10 @@ namespace Simulant.Core
                                     !GetProcessIdentity(ReadGameProcess()).HasValue);
                         }
                     }
+
+                    // 繁中服分支新增：同時開著兩個以上遊戲時，提示接到的是哪一個。連線還沒處理完時先不檢查。
+                    if (!Disposed && !connectPending)
+                        await RefreshGameClientsAsync();
 
                     observationError = null;
                 }
