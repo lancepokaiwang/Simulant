@@ -25,7 +25,7 @@ namespace Simulant.Content.M12S.Presets
             "・藍：八座塔一人一座。MT 西內北、H1 西外北、D1 西內南、D3 西外南；ST 東內南、H2 東外南、D2 東內北、D4 東外北。\n" +
             "・身上有光的人不能踩風塔與暗塔，和同一排的南北鄰居換。\n" +
             "・風塔站靠對岸那側，會被擊退到對面平台；暗塔站朝外那側，會朝外放直線，並得到死亡宣告，補師要在 8 秒內解掉；火塔 5 秒內不能動；土塔踩完要離開。\n" +
-            "・踩完塔後，風塔的人朝最遠的人、暗塔的人朝最近的人放 30° 扇，要由踩火、土的四人去引，每人只吃一道。\n" +
+            "・踩完塔後，風塔的人朝最遠的人、暗塔的人朝最近的人放 30° 扇，要由踩火、土的四人去引，每人只吃一道。踩外側塔的站西平台北緣、東平台南緣，踩內側塔的站平台中線；風塔的人落地後在西平台站南、東平台站北，暗塔的人貼著場中。\n" +
             "・南北刀或東西刀其中一個分身被裂縫吸走，剩下的扇形分身與鋼鐵分身各飛到一個平台。\n" +
             "・綠：先出現的四個偽人先重播。MT 組去 A 或 4、ST 組去 B 或 3 分攤。藍：到扇形分身那個平台躲扇。綠：另外四個偽人重播，最後躲被吸走的那一刀（從場中偏北放出）。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
@@ -245,9 +245,11 @@ namespace Simulant.Content.M12S.Presets
                     Move(slot, Spot(LordData.PortentSpot(TowerOf(slot), Rolled.StoneNorthWest), 0.15f), (Now + 1, at - 1), at + 0.5, urgent: true);
             }, name);
             // 熱病的人要等 5 秒過後才能動。
-            Go(T(LordSchedule.TowerEffect) + 1.1, slot => Element(TowerOf(slot)) == LordElement.Wind, "風塔的人落地後站位");
-            Go(T(LordSchedule.TowerEffect) + 1.7, slot => Element(TowerOf(slot)) != LordElement.Fire && Element(TowerOf(slot)) != LordElement.Wind, "遠近扇站位");
-            Go(T(LordSchedule.TowerEffect) + LordSchedule.HotSeconds + 0.3, slot => Element(TowerOf(slot)) == LordElement.Fire, "火塔的人站位");
+            bool Late(int slot) => LordData.PortentUnderStone(TowerOf(slot), Rolled.StoneNorthWest);
+            Go(T(LordSchedule.TowerEffect) + 1.1, slot => Element(TowerOf(slot)) == LordElement.Wind && !Late(slot), "風塔的人落地後站位");
+            Go(T(LordSchedule.StoneHit) + 0.15, Late, "石柱冒完後站位");
+            Go(T(LordSchedule.TowerEffect) + 1.7, slot => Element(TowerOf(slot)) != LordElement.Fire && Element(TowerOf(slot)) != LordElement.Wind && !Late(slot), "遠近扇站位");
+            Go(T(LordSchedule.TowerEffect) + LordSchedule.HotSeconds + 0.3, slot => Element(TowerOf(slot)) == LordElement.Fire && !Late(slot), "火塔的人站位");
             timeline.At(at, () =>
             {
                 if (Finished)

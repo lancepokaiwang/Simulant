@@ -41,22 +41,33 @@ namespace Simulant.Content.M11S.Data
 
         internal static readonly Vector2[] Magnets = { new Vector2(100, 75), new Vector2(125, 100), new Vector2(100, 125), new Vector2(75, 100) };
 
-        /// <summary>坦克接奪命鏈的位置：在魔法陣與石頭之間，離危險越遠越好，一樣安全時靠魔法陣。</summary>
+        // 影片 1012 秒是西陣連西南石、東陣連東北石，1056 秒是北陣連西南石、南陣連東南石〔攻略〕MMW；其他組合照這個順序類推〔推論〕。
+        private static readonly int[] MagnetOrder = { 0, 3, 1, 2 };
+        /// <summary>兩個魔法陣各連哪一顆石頭：回傳的第一個連西南那顆，第二個連另一顆。</summary>
+        internal static int[] ChainMagnets(IEnumerable<int> magnets) => magnets.OrderBy(magnet => Array.IndexOf(MagnetOrder, magnet)).ToArray();
+
+        /// <summary>接線時離首領多遠。影片 1059～1068 秒 MT 在西北 8 公尺、ST 在南邊 5.6 公尺，都貼著目標圈〔攻略〕MMW。</summary>
+        internal const float InterceptDistance = 8.2f;
+
+        /// <summary>坦克接奪命鏈的位置：在魔法陣與石頭之間貼近首領的一點；那裡危險時沿線找最近的安全點，都不安全就取最安全的。</summary>
         internal static Vector2 Intercept(Vector2 magnet, Vector2 stone, Func<Vector2, float> clearance)
         {
             var direction = Vector2.Normalize(magnet - stone);
             var length = Vector2.Distance(magnet, stone);
             var best = stone + direction * 3;
-            var score = float.MinValue;
-            for (var along = length - 5; along >= 3; along -= 0.5f)
+            float score = float.MinValue, off = float.MaxValue;
+            for (var along = length - 5; along >= 3; along -= 0.25f)
             {
                 var spot = stone + direction * along;
                 if (Math.Abs(spot.X - 100) > 18.8f || Math.Abs(spot.Y - 100) > 18.8f)
                     continue;
-                var value = Math.Min(clearance(spot), 2.5f);
-                if (value <= score + 0.01f)
+                var value = Math.Min(clearance(spot), 0.5f);
+                // 從魔法陣往首領找，第一個進到範圍內的點：別人不會站在坦克與魔法陣之間把線搶走。
+                var apart = Math.Max(0, Vector2.Distance(spot, Center) - InterceptDistance);
+                if (value < score - 0.001f || value < score + 0.001f && apart >= off)
                     continue;
                 score = value;
+                off = apart;
                 best = spot;
             }
             return best;

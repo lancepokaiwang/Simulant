@@ -27,7 +27,7 @@ namespace Simulant.Content.M11S.Presets
             "四座塔從北邊順時針數：單人塔依序 MT、ST；雙人塔依序 D1、D2，各配一位沒被點火圈的遠程或補師（順位 H1、D3、D4、H2）。\n" +
             "塔判定後每座塔有一人連線，離場中較遠的人會被連到，所以近戰貼著首領踩。以自己的魔法陣為 12 點，往右下角拉。\n" +
             "回旋火：四向每條兩人、二向每條四人。剛被直線打到的人身上有火抗性降低，不能站最前面。\n" +
-            "四向的內圈站四個斜角，二向是 D1 在西、D2 在東站最前面。攻略寫二向在南北，擊殺紀錄是東西，這裡照紀錄。\n\n" + SourceNote;
+            "四向時場中四人貼著首領站東、南、西、北各引導一條；二向時放過火的兩人在內圈南北站最前面，D1 北、D2 南。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             RoleOption<Role8>(nameof(PlayerSlot)), DamageOption(), IncomingOption(),

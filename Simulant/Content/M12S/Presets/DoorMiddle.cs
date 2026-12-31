@@ -250,6 +250,14 @@ namespace Simulant.Content.M12S.Presets
                 if (Finished)
                     return;
                 int alpha = _alpha[pair], beta = _beta[pair];
+                var gone = false;
+                void Leave()
+                {
+                    if (gone)
+                        return;
+                    gone = true;
+                    WalkOutside(pair, gap);
+                }
                 Connect(alpha, beta, 4753, 4755, DoorData.MiddleBreak, () =>
                 {
                     Move(alpha, Spot(DoorData.AlphaOut(gap), 0.15f), (at + 2.2, at + 3.2), T(DoorSchedule.Constrictor) + 1.2, urgent: true);
@@ -257,8 +265,11 @@ namespace Simulant.Content.M12S.Presets
                 }, () =>
                 {
                     LeaveTower(pair, gap);
-                    Scheduler.ScheduleAfter(0.2, () => WalkOutside(pair, gap), $"α{pair + 1} 沿蛇圈外側走");
+                    Scheduler.ScheduleAfter(0.2, Leave, $"α{pair + 1} 沿蛇圈外側走");
                 });
+                // 對方一直沒拉斷也不能丟下外場的塔：六秒的罰打完就去踩〔自訂〕。
+                if (pair < 2)
+                    Scheduler.ScheduleAfter(DoorSchedule.TetherLimit + 0.2, Leave, $"α{pair + 1} 沒拉斷也去踩外場的塔");
             }, $"第 {pair + 1} 對連線");
         }
 

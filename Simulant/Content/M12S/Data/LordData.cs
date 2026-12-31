@@ -399,17 +399,24 @@ namespace Simulant.Content.M12S.Data
             }
         }
 
-        // 塔型是「西北風、東北土」時的遠近扇站位〔攻略〕，離平台邊緣太近的往內收〔推論〕。另一種塔型是左右鏡像〔推論〕。
+        // 塔型是「西北風、東北土」時的遠近扇站位，離平台邊緣太近的往內收〔推論〕。
+        // 攻略影片 2174 秒只分職責、不分塔型：火土遠程在西平台北緣與東平台南緣，風塔落地後在西平台南、東平台北，暗塔與火土近戰在中線〔攻略〕MMW。
+        // 2507～2520 秒的實戰是「西北土」，西平台遠程一樣走到北緣。
         private static readonly Vector2[] PortentSpots = Points(106.9f, 95.6f, 91.8f, 100, 84.5f, 91.3f, 94.6f, 100, 114.8f, 108.9f, 93.2f, 104.4f, 105.2f, 100.1f, 108, 100.1f);
 
         /// <summary>踩完塔之後引遠近扇的位置。</summary>
         internal static Vector2 PortentSpot(int tower, bool stoneNorthWest)
         {
-            if (!stoneNorthWest)
-                return PortentSpots[tower];
-            var mirrored = PortentSpots[tower ^ 4];
-            return new Vector2(200 - mirrored.X, mirrored.Y);
+            return PortentSpots[stoneNorthWest ? SameDuty[tower] : tower];
         }
+
+        // 「西北土」的每座塔，對應到「西北風」時同一平台、同一種職責的塔。
+        private static readonly int[] SameDuty = { 2, 0, 3, 1, 5, 7, 4, 6 };
+
+        /// <summary>引扇的位置還在延遲土的範圍裡，要等石柱冒完才能過去。</summary>
+        internal static bool PortentUnderStone(int tower, bool stoneNorthWest)
+            => Enumerable.Range(0, 8).Any(other => TowerElement(other, stoneNorthWest) == LordElement.Stone
+                && Vector2.Distance(Tower(other), PortentSpot(tower, stoneNorthWest)) < StoneRadius + 0.4f);
 
         /// <summary>重播時四人都站在自己那個偽人的外側：MT 組 A 或 4，ST 組 B 或 3〔攻略〕。</summary>
         internal static Vector2 DreamReplaySpot(int slot, bool cardinal)

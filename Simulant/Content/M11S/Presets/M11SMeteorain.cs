@@ -24,7 +24,7 @@ namespace Simulant.Content.M11S.Presets
             "落石點名離首領最近的兩個人，依序是補師、遠程、近戰。放完會留下石頭，兩顆石頭離太近會一起爆炸。\n" +
             "・H1 放西南最遠、H2 放東北；D3 放西南中間、D4 放東南；D1 放西南最近、D2 放東北。\n" +
             "大火朝一個沒被點名的非坦克打直線。第一次由坦克站最前面擋，之後站在石頭後面讓石頭擋：第二次東北、第三次東南、第四次東北。被打到的石頭幾秒後爆炸，要離開。\n" +
-            "奪命鏈：兩個魔法陣各連著一顆石頭，坦克各站進一條線裡接走。MT 接連到西南那顆石頭的線，ST 接另一條。\n" +
+            "奪命鏈：兩個魔法陣各連著一顆上一輪放的石頭，坦克各站進一條線裡，在貼近首領的地方接走。MT 接連到西南那顆石頭的線，ST 接另一條。\n" +
             "三重墜擊：剩下的三顆石頭排在西南，全隊躲在最遠那顆的後面。每次衝擊波會毀掉離首領最近的一顆。\n\n" + SourceNote;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -303,7 +303,7 @@ namespace Simulant.Content.M11S.Presets
         private void AddFatality(SimTimeline timeline, int round)
         {
             double tether = T(M11SSchedule.FatalityTether[round]), hit = T(M11SSchedule.FatalityHit[round]);
-            var magnets = Rolled.Magnets[round].OrderBy(index => index).ToArray();
+            var magnets = MeteorData.ChainMagnets(Rolled.Magnets[round]);
             timeline.At(tether - 0.95, () =>
             {
                 foreach (var magnet in magnets)
@@ -314,7 +314,8 @@ namespace Simulant.Content.M11S.Presets
                 if (Finished)
                     return;
                 _chains.Clear();
-                var nearest = _stones.Where(stone => !stone.Exploding).OrderBy(stone => Vector2.Distance(stone.Position, Boss.Pos)).Take(2).ToArray();
+                var nearest = _stones.Where(stone => !stone.Exploding).OrderBy(stone => Vector2.Distance(stone.Position, Boss.Pos)).Take(2)
+                    .OrderBy(stone => stone.Position.X - stone.Position.Y).ToArray();
                 for (var i = 0; i < magnets.Length && i < nearest.Length; i++)
                 {
                     var actor = Scene.Magnets[i];
@@ -330,14 +331,16 @@ namespace Simulant.Content.M11S.Presets
             timeline.At(hit, () => ResolveChains(magnets), $"奪命鏈第 {round + 1} 輪判定");
             // 坦克回到西北邊等下一輪：那裡沒有落石與大火，也比等點名的人離首領遠。
             var until = round < 2 ? T(M11SSchedule.FatalityTether[round + 1]) + 0.1 : T(M11SSchedule.FireballHit[3]) + 0.1;
-            timeline.At(hit + 0.2, () =>
+            // 接線的位置在首領旁邊，回程會穿過大火的線：判定後 0.8 秒就是大火，等它打完再走。
+            var back = T(M11SSchedule.FireballHit[round + 1]) + 0.1;
+            timeline.At(back, () =>
             {
                 // 回程也要避開下一輪落石，兩坦從東、南側直走都可能在判定時穿過落點。
                 if (round < 2)
                     foreach (var spot in MeteorData.KissSpots[round + 1])
                         Warn(spot, MeteorData.KissRadius + 0.15f, T(M11SSchedule.KissHit[round + 1]) + 0.1);
-                Move(0, Spot(new Vector2(93, 93), 0.4f), (hit + 1.5, hit + 3), until, urgent: true);
-                Move(1, Spot(new Vector2(94.5f, 91.5f), 0.4f), (hit + 1.5, hit + 3), until, urgent: true);
+                Move(0, Spot(new Vector2(93, 93), 0.4f), (back + 1.3, back + 2.8), until, urgent: true);
+                Move(1, Spot(new Vector2(94.5f, 91.5f), 0.4f), (back + 1.3, back + 2.8), until, urgent: true);
             }, "坦克回到西北邊");
         }
 
@@ -369,7 +372,7 @@ namespace Simulant.Content.M11S.Presets
                     .Select(other => Detour.SegmentDistance(spot, MeteorData.Magnets[other.Magnet], other.Stone.Position) - InterceptWidth - 0.4f)
                     .Concat(new[] { Clearance(spot) }).Min();
                 Move(i, Spot(MeteorData.Intercept(MeteorData.Magnets[chain.Magnet], chain.Stone.Position, Alone), 0.05f),
-                    (hit - 3.5, hit - 1.3), hit + 0.15, urgent: true);
+                    (hit - 3.5, hit - 1.3), hit + 0.9, urgent: true);
             }
         }
 

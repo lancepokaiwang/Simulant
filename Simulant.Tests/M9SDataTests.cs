@@ -203,6 +203,7 @@ namespace Simulant.Tests
                         var spot = AetherDrainData.StandPosition(slot, fan, edge);
                         foreach (var heading in new[] { fan, fan + Math.PI })
                             Assert.False(ActionArea.Cone(AetherDrainData.FanRadius, AetherDrainData.FanAngle).Contains(spot, M9SArena.Center, (float)heading));
+                        // 離扇形邊緣至少 2.5 度，在 18 公尺處是 0.8 公尺；隊友站位的散佈約 0.2 公尺。
                         Assert.False(AetherDrainData.InFan(M9SArena.HeadingOf(spot), fan, 2.5));
                         if (edge)
                             foreach (var other in Slots.Where(other => other != slot))
