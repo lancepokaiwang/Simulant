@@ -298,10 +298,24 @@ namespace Simulant.Content.U7a
         /// </summary>
         internal void PrepareP4Ending(Action<SimActor> ready)
         {
-            var actorReady = WhenAllActorsReady(2, () => ready(Shiva));
+            var actorReady = WhenAllActorsReady(5, () => ready(Shiva));
             SpawnOracle(Center + new Vector2(0, 5), actorReady);
             SpawnShiva(Center, πf, actorReady);
+            // 繁中服分支（2026-12-30）：實戰演出開頭北側的水晶、琳與蓋婭都還在。血量同時間結晶的練習。
+            SpawnCrystal(169245, actorReady);
         }
+
+        /// <summary>
+        /// P4→P5 的演出開頭還看得到水晶裡的琳與蓋婭（繁中服分支，2026-12-30）：換階段前取出來，由 全程.PlayP4ToP5 照記錄檔的時間回收。
+        /// </summary>
+        internal (SimActor Crystal, SimActor[] Phantoms) TakeCrystalForTransition()
+        {
+            var result = (Crystal?.Actor, _crystalPhantoms.ToArray());
+            _crystalPhantoms.Clear();
+            return result;
+        }
+
+        private readonly List<SimActor> _crystalPhantoms = new List<SimActor>();
 
         internal void PrepareDarklitTargets()
         {
@@ -577,6 +591,7 @@ namespace Simulant.Content.U7a
                 }
             }
             Crystal = null;
+            _crystalPhantoms.Clear();
             Pandora = null;
             Oracle = null;
             Shiva = null;
@@ -758,6 +773,7 @@ namespace Simulant.Content.U7a
 
                     // 不继承前一阶段的显示标志；保留不可选中，但让人物正常绘制。
                     var ryne = spec.BNpcBaseId == 17844;
+                    _crystalPhantoms.Add(actor);
                     actor.ActorControl(ActorControlCategory.PlayActionTimeline, ryne ? 11415u : 3207u);
                     EntityManager.Scheduler.ScheduleAfter(1.084, () =>
                     {

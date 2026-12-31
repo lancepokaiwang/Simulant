@@ -103,16 +103,6 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Waymarks_hide_from_the_pull_and_come_back_when_the_party_stands_up()
-        {
-            Assert.Equal(TransitionData.PullInAt, TransitionData.WaymarksHiddenAt, 3);
-            Assert.Equal(TransitionData.KnockdownEndsAt, TransitionData.WaymarksBackAt, 3);
-            Assert.True(TransitionData.WaymarksHiddenAt < TransitionData.PullInAt + TransitionData.PullStartDelay);
-            Assert.True(TransitionData.WaymarksHiddenAt < TransitionData.SceneStartAt);
-            Assert.True(TransitionData.SceneEndAt <= TransitionData.WaymarksBackAt);
-        }
-
-        [Fact]
         public void Pull_in_starts_after_the_logged_delay_and_ends_soon_after_the_scene_starts()
         {
             // 〔FF Logs〕0.31～0.58 秒時被拉的人還在原位，0.89 秒起在移動；從場中拉 14 米約 1.5 秒內到。
@@ -212,7 +202,7 @@ namespace Simulant.Tests
             Assert.Equal(4573u, TransitionData.OracleSceneTimeline);
             Assert.Equal(1950 / 30.0, TransitionData.SceneSeconds, 3);
             // 舊首領在自己的動作播完前就回收；演出介面在動作播完後才退出。
-            var ends = TransitionData.SceneStartAt + TransitionData.SceneSeconds;
+            var ends = TransitionData.SceneTimelineAt + TransitionData.SceneSeconds;
             Assert.True(TransitionData.P4BossesGoneAt < ends);
             Assert.True(ends < TransitionData.SceneEndAt);
         }
@@ -221,8 +211,8 @@ namespace Simulant.Tests
         public void P4_to_p5_floor_changes_while_the_screen_is_white()
         {
             // 〔遊戲資料〕潘多拉在動作的第 650～680 格淡入；影片裡那前後畫面全白。
-            var fadeIn = TransitionData.SceneStartAt + 650 / 30.0;
-            var fadedIn = TransitionData.SceneStartAt + 680 / 30.0;
+            var fadeIn = TransitionData.SceneTimelineAt + 650 / 30.0;
+            var fadedIn = TransitionData.SceneTimelineAt + 680 / 30.0;
             Assert.InRange(TransitionData.SceneWeatherAt, fadeIn, fadedIn);
             Assert.Equal(4, TransitionData.SceneMapEffects.Length);
             Assert.Equal((uint)0x2E, TransitionData.SceneMapEffects[0].Slot);
@@ -231,13 +221,22 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Pandora_is_ready_behind_the_camera_before_the_scene_starts()
+        public void Pandora_waits_hidden_before_the_scene_starts()
         {
             // 生成約需 1 秒（FullRun.SpawnLead 的說明），留 5 秒以上。
-            Assert.True(TransitionData.PandoraSpawnAt + 5 <= TransitionData.SceneStartAt);
-            Assert.Equal(100f, TransitionData.BehindCameraPosition.X, 3);
-            // 網路移動封包的座標範圍是 ±1000。
-            Assert.InRange(TransitionData.BehindCameraPosition.Y, 300f, 1000f);
+            Assert.True(TransitionData.PandoraSpawnAt + 5 <= TransitionData.SceneTimelineAt);
+            // 〔記錄檔〕動作先播，介面約 0.2 秒後才隱藏；實戰影片的演出才對得上。
+            Assert.InRange(TransitionData.SceneStartAt - TransitionData.SceneTimelineAt, 0.15, 0.3);
+        }
+
+        [Fact]
+        public void Crystal_and_phantoms_leave_at_the_logged_times()
+        {
+            // 〔記錄檔〕兩次實戰，以 0x9D28 為準：水晶 −6.48／−6.24 秒，兩個幻影 3.05／2.91 秒。
+            Assert.InRange(TransitionData.CrystalGoneAt - TransitionData.PullInAt, -6.48, -6.24);
+            Assert.InRange(TransitionData.PhantomsGoneAt - TransitionData.PullInAt, 2.91, 3.05);
+            // 鏡頭在 4 秒時已經拉到兩位首領臉上，幻影在那之前離開。
+            Assert.InRange(TransitionData.PhantomsGoneAt, TransitionData.SceneStartAt + 1, TransitionData.SceneTimelineAt + 4);
         }
 
         [Fact]

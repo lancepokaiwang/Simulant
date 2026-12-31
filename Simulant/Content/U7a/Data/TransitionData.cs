@@ -181,7 +181,7 @@ namespace Simulant.Content.U7a.Data
         internal const double P4BossesReturnAt = 3.53;
         internal const uint OracleReturnTimeline = 4564, UsurperReturnTimeline = 7747;
 
-        /// <summary>P5 的首領（潘多拉）提早在這時生成（隱藏）。〔記錄檔〕3.4 秒生成在場中；這裡先停在鏡頭後方（見 BehindCameraPosition）。</summary>
+        /// <summary>P5 的首領（潘多拉）提早在這時生成（隱藏）。〔記錄檔〕3.4 秒生成在場中、面朝南、不顯示，等動作播放時才出現。</summary>
         internal const double PandoraSpawnAt = 3.4;
 
         /// <summary>希瓦·米特隆的臺詞（54 號）。〔記錄檔〕5.63 秒。</summary>
@@ -197,11 +197,19 @@ namespace Simulant.Content.U7a.Data
         internal const float PullInHeading = (float)Math.PI;
 
         /// <summary>
-        /// 原生演出開始：進入演出介面（導演事件 0x8000001A）。〔記錄檔〕10.76 秒。
-        /// 三個動作也在這一刻播：ACT 不記這種封包，時間是〔推論〕，依據是潘多拉在 10.4～10.8 秒解除隱藏，
-        /// 而且影片從介面消失到潘多拉的動作結束正好是動作的長度。
+        /// 三個原生動作開始播放。ACT 不記這種封包，但潘多拉的隱藏旗標由動作解除，〔記錄檔〕看得到解除的時間（10.43 秒）；
+        /// 旗標是讀記憶體，兩位舊首領同一種變化比封包早 0.11～0.13 秒記到，加回來是 10.55 秒。
+        /// 遊戲內錄影和實戰影片比對：之前和介面隱藏一起在 10.76 秒播，演出相對介面、臺詞晚了 0.1～0.2 秒。
         /// </summary>
+        internal const double SceneTimelineAt = 10.55;
+
+        /// <summary>進入演出介面（導演事件 0x8000001A）：隱藏介面與場標。〔記錄檔〕10.76 秒。</summary>
         internal const double SceneStartAt = 10.76;
+
+        /// <summary>
+        /// 北側的水晶（未來的碎片）與裡面的琳、蓋婭的幻影離開。〔記錄檔〕水晶 3.3 秒，兩個幻影 12.6 秒（場地效果 0x2E 收掉水晶外層的同時）。
+        /// </summary>
+        internal const double CrystalGoneAt = 3.3, PhantomsGoneAt = 12.6;
         internal const uint PandoraSceneTimeline = 4561, UsurperSceneTimeline = 4578, OracleSceneTimeline = 4573;
 
         /// <summary>三個動作的長度（秒）。〔遊戲資料〕1950 格、每秒 30 格。</summary>
@@ -246,12 +254,6 @@ namespace Simulant.Content.U7a.Data
         /// </summary>
         internal const float PullSpeed = 25f;
 
-        /// <summary>
-        /// 場標在拉人時（0x9D28）隱藏、擊倒解除時放回（繁中服分支 2026-12-16，使用者要求：場標會影響過場的視覺效果）。
-        /// 隱藏時間照使用者的要求；放回的時間是〔自訂〕：起身後 P5 要用場標。
-        /// </summary>
-        internal const double WaymarksHiddenAt = PullInAt, WaymarksBackAt = KnockdownEndsAt;
-
         /// <summary>從 position 被拉到哪裡：沿著到施法點的直線，停在離施法點 PullStopDistance 米；本來就在這個距離內的不動。</summary>
         internal static Vector2 PullTarget(Vector2 position)
         {
@@ -259,12 +261,6 @@ namespace Simulant.Content.U7a.Data
             var distance = away.Length();
             return distance <= PullStopDistance ? position : PullInPosition + away * (PullStopDistance / distance);
         }
-
-        /// <summary>
-        /// 鏡頭後方的待命點：場中往南 300 米。潘多拉生成後在這裡等到演出開始（使用者曾在她出現前就看到她停在北邊）。
-        /// 戰鬥中的鏡頭大多從南邊往北看〔自訂〕。
-        /// </summary>
-        internal static readonly Vector2 BehindCameraPosition = new Vector2(100, 400);
 
         // ── P1 樂園絕技 ──
 

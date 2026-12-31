@@ -449,7 +449,9 @@ namespace Simulant.Content.U7a.Presets
             // 繁中服分支（2026-12-15，使用者回報）：P2→P3 希瓦留在場中，P3 開頭對蓋婭施法、把她變成暗之巫女（P3 完整）。
             if (index == 1)
                 Scene.KeepShivaForTransition();
-            Scene.ClearPhaseActors(usurper, oracle);
+            // 繁中服分支（2026-12-30）：北側的水晶、琳與蓋婭也留到演出開頭。
+            var (crystal, phantoms) = index == 3 ? Scene.TakeCrystalForTransition() : (null, new SimActor[0]);
+            Scene.ClearPhaseActors(new[] { usurper, oracle, crystal }.Concat(phantoms).ToArray());
             if (ReviveBetweenPhases)
                 ReviveParty();
 
@@ -468,7 +470,7 @@ namespace Simulant.Content.U7a.Presets
             if (!_wingsIntoP3)
                 MoveAll(phase.EmbedInitialPosition, arriveBy, Now + Math.Max(4, wait));
             if (index == 3)
-                PlayP4ToP5(usurper, oracle, p4End, phase);
+                PlayP4ToP5(usurper, oracle, crystal, phantoms, p4End, phase);
             // 繁中服分支（2026-12-15）：P5 的潘多拉在轉場演出就要用到，所以提早生成；零點照舊。
             var spawnAt = index == 3
                 ? Math.Min(p4End + TransitionData.PandoraSpawnAt, originAt - phase.EmbedLeadIn - SpawnLead)
@@ -500,13 +502,15 @@ namespace Simulant.Content.U7a.Presets
         // P4→P5 的原生演出（繁中服分支，2026-12-30）。
         // _nativeScene：已進入演出介面、還沒退出，中止時要還原；_sceneMusic：演出中換過音樂。
         private bool _nativeScene, _sceneMusic;
+        // _sceneTimeline：三個動作正在播；_pandoraConcealed：潘多拉已在場中用隱藏旗標待命。
+        private bool _sceneTimeline, _pandoraConcealed;
 
         /// <summary>
         /// P4→P5 的演出（繁中服分支，2026-12-30 重寫，使用者要求和遊戲內建的一樣）。zeroAt 是 P4 結束（兩位首領無法選中）的排程器絕對秒數。
         /// 播的是遊戲原生的動作：潘多拉、希瓦·米特隆、暗之巫女各一個 65 秒的動作，鏡頭、特效、字幕、語音都在裡面（見 TransitionData）；
         /// 這裡只照使用者記錄檔的伺服器事件排時間。以前自製的光球、運鏡、補語音都已移除。
         /// </summary>
-        private void PlayP4ToP5(SimActor usurper, SimActor oracle, double zeroAt, U7aPreset p5)
+        private void PlayP4ToP5(SimActor usurper, SimActor oracle, SimActor crystal, SimActor[] phantoms, double zeroAt, U7aPreset p5)
         {
             bool Active(SimActor actor) => actor != null && actor.IsActive;
             void At(double offset, Action action, string name)
@@ -522,6 +526,13 @@ namespace Simulant.Content.U7a.Presets
             {
                 if (Active(actor))
                     Play(actor, timeline);
+            }
+
+            void Retire(params SimActor[] actors)
+            {
+                foreach (var actor in actors)
+                    if (Active(actor))
+                        actor.Despawn();
             }
 
             // 首領不再跟隨或轉向一仇，只照演出移動。
@@ -554,10 +565,6 @@ namespace Simulant.Content.U7a.Presets
                     if (actor.IsActive && actor.Entity.Hp > 0)
                         actor.SetStatus(StatusId.击倒, seconds, 3783, Scene.Helpers[0]);
             }, "全員擊倒");
-            // 繁中服分支（2026-12-16，使用者要求）：場標會影響過場的視覺效果，拉人時藏起來，擊倒解除時放回本副本的場標
-            // （同模擬開始時放的；寫法同原作者 P5 星靈之劍途中換場標）。只是演出，寫入失敗記警告、不中止模擬。
-            At(TransitionData.WaymarksHiddenAt, () => SetTransitionWaymarks(false), "隱藏場標");
-            At(TransitionData.WaymarksBackAt, () => SetTransitionWaymarks(true), "放回場標");
             // 繁中服分支（2026-12-16，使用者回報）：0x9D28 會把全員沿直線吸到離施法點 (100, 115) 1 米處（從場中來的停在 (100, 114)）。
             // 終點、時間見 TransitionData.PullTarget〔FF Logs〕。
             // 和擊倒一樣只拉活著的人；示範模式下替身也拉。不看防擊退〔推論：過場演出，FF Logs 10 場 80 人都被拉到〕。
@@ -582,8 +589,11 @@ namespace Simulant.Content.U7a.Presets
                 Scheduler.ScheduleAfter(longest + 0.5, () => CheckPulled(pulled), "P4→P5：核對全員被拉到南邊");
             }, "全員被拉到南邊");
 
-            At(TransitionData.PandoraSpawnAt, () => WaitBehindCamera(p5, 0), "潘多拉移到鏡頭後方待命");
-            At(TransitionData.SceneStartAt, () => StartNativeScene(usurper, oracle, p5), "原生演出開始");
+            At(TransitionData.CrystalGoneAt, () => Retire(crystal), "水晶消失");
+            At(TransitionData.PhantomsGoneAt, () => Retire(phantoms), "琳與蓋婭的幻影離開");
+            At(TransitionData.PandoraSpawnAt, () => ConcealPandora(p5, 0), "潘多拉在場中隱藏待命");
+            At(TransitionData.SceneTimelineAt, () => StartNativeScene(usurper, oracle, p5), "原生演出開始");
+            At(TransitionData.SceneStartAt, EnterNativeScene, "進入演出介面");
             foreach (var effect in TransitionData.SceneMapEffects)
             {
                 var played = effect;
@@ -598,12 +608,7 @@ namespace Simulant.Content.U7a.Presets
             }, "換成 P5 的天氣");
             At(TransitionData.SceneSilenceAt, () => SetSceneMusic(TransitionData.SilentBgm), "音樂停下");
             At(TransitionData.SceneMusicAt, () => SetSceneMusic(Scene.P5.BGM), "P5 的音樂");
-            At(TransitionData.P4BossesGoneAt, () =>
-            {
-                foreach (var boss in new[] { usurper, oracle })
-                    if (Active(boss))
-                        boss.Despawn();
-            }, "回收希瓦·米特隆與暗之巫女");
+            At(TransitionData.P4BossesGoneAt, () => Retire(usurper, oracle), "回收希瓦·米特隆與暗之巫女");
             At(TransitionData.SceneEndAt, () =>
             {
                 EndNativeScene();
@@ -623,22 +628,36 @@ namespace Simulant.Content.U7a.Presets
                 return;
             }
             // 她要停在場中、面朝南，鏡頭與特效都以她為準；演出期間不轉向一仇（P5 零點再打開）。
-            HoldBoss(pandora);
-            PlaceWithModel(pandora, Center, 0);
-            _nativeScene = true;
-            Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.EnterCutscene, 1, 1);
-            pandora.EnableDraw();
+            if (!_pandoraConcealed)
+            {
+                HoldBoss(pandora);
+                PlaceWithModel(pandora, Center, 0);
+                pandora.EnableDraw();
+            }
+            _sceneTimeline = true;
+            // 動作自己解除她的隱藏〔記錄檔、遊戲內實測〕。
             Play(pandora, TransitionData.PandoraSceneTimeline);
             if (usurper != null && usurper.IsActive)
                 Play(usurper, TransitionData.UsurperSceneTimeline);
             if (oracle != null && oracle.IsActive)
                 Play(oracle, TransitionData.OracleSceneTimeline);
             p5.RevealedByTransition = true;
+            Scheduler.ScheduleAfter(1, () => LogPandoraFlags("演出開始 1 秒後"), "P4→P5：核對潘多拉的顯示");
+        }
+
+        /// <summary>進入演出介面：遊戲隱藏介面與場標。演出沒有開始時不進入。</summary>
+        private void EnterNativeScene()
+        {
+            if (!_sceneTimeline)
+                return;
+            _nativeScene = true;
+            Me.ActorControlSelf(ActorControlCategory.DirectorUpdate, _host.ZoneService.ContentDirectorId, (uint)DirectorCommand.EnterCutscene, 1, 1);
         }
 
         /// <summary>退出演出介面：介面與鏡頭還給玩家。沒有進入時不做事。</summary>
         private void EndNativeScene()
         {
+            _sceneTimeline = false;
             if (!_nativeScene)
                 return;
             _nativeScene = false;
@@ -648,7 +667,7 @@ namespace Simulant.Content.U7a.Presets
         /// <summary>演出中途停止模擬：先停下潘多拉的動作（鏡頭軌在裡面），再退出演出介面。</summary>
         private void AbortNativeScene()
         {
-            if (!_nativeScene)
+            if (!_sceneTimeline)
                 return;
             try
             {
@@ -671,9 +690,11 @@ namespace Simulant.Content.U7a.Presets
         }
 
         /// <summary>
-        /// P4→P5：潘多拉生成好之後移到鏡頭後方待命、再隱藏一次（繁中服分支 2026-12-16）；還沒生成好時每 0.1 秒再試，直到演出開始。
+        /// P4→P5：潘多拉生成好之後在場中面朝南待命，用遊戲自己的隱藏旗標（0x4000）藏起來（繁中服分支 2026-12-30）；還沒生成好時每 0.1 秒再試。
+        /// 〔記錄檔〕實戰她就是這樣生成，由演出的動作解除。只用 DisableDraw 的話，要先 EnableDraw 才播得了動作，
+        /// 遊戲內錄影看得到她在動作接手前閃現約 0.07 秒。
         /// </summary>
-        private void WaitBehindCamera(U7aPreset p5, int attempt)
+        private void ConcealPandora(U7aPreset p5, int attempt)
         {
             if (p5.RevealedByTransition)
                 return;
@@ -681,28 +702,32 @@ namespace Simulant.Content.U7a.Presets
             if (pandora == null || !pandora.IsActive)
             {
                 if (attempt < 60)
-                    Scheduler.ScheduleAfter(0.1, () => WaitBehindCamera(p5, attempt + 1), "P4→P5：等潘多拉生成好");
+                    Scheduler.ScheduleAfter(0.1, () => ConcealPandora(p5, attempt + 1), "P4→P5：等潘多拉生成好");
                 return;
             }
-            PlaceWithModel(pandora, TransitionData.BehindCameraPosition, 0);
-            pandora.Entity.DisableDraw();
+            HoldBoss(pandora);
+            pandora.ActorControl(ActorControlCategory.SetRenderVisibility, 0);
+            PlaceWithModel(pandora, Center, 0);
+            pandora.EnableDraw();
+            _pandoraConcealed = true;
+            Scheduler.ScheduleAfter(0.05, () =>
+            {
+                LogPandoraFlags("待命");
+                // 隱藏旗標沒有生效就退回舊做法，不能讓她提早站在場中。
+                if (!p5.RevealedByTransition && pandora.IsActive && ((ulong)pandora.Entity.Native.RenderFlags.Get() & 0x4000) == 0)
+                {
+                    _pandoraConcealed = false;
+                    pandora.Entity.DisableDraw();
+                    _host.LogWarning("【全程】P4→P5：潘多拉的隱藏旗標沒有生效，改用停止繪製。");
+                }
+            }, "P4→P5：核對潘多拉的隱藏");
         }
 
-        /// <summary>P4→P5 過場期間隱藏（visible = false）或放回（true）場標。</summary>
-        private void SetTransitionWaymarks(bool visible)
+        private void LogPandoraFlags(string when)
         {
-            try
-            {
-                if (visible)
-                    GameMarkers.PlaceWaymarks(Waymarks);
-                else
-                    GameMarkers.ClearWaymarks();
-                _host.LogVerbose(visible ? "【全程】P4→P5：放回場標。" : "【全程】P4→P5：隱藏場標。");
-            }
-            catch (Exception error)
-            {
-                _host.LogWarning((visible ? "【全程】放回場標失敗：" : "【全程】隱藏場標失敗：") + error.Message);
-            }
+            var pandora = Scene.Pandora;
+            if (pandora != null && pandora.IsActive)
+                _host.LogVerbose($"[轉場診斷] 潘多拉 {when}：繪製旗標 0x{(ulong)pandora.Entity.Native.RenderFlags.Get():X}，位置 ({pandora.Pos.X:0.0}, {pandora.Pos.Y:0.0})");
         }
 
         /// <summary>P4→P5 拉人之後核對：還離施法點超過 PullStopDistance＋1 米的記警告（本機角色另外標明），都到了記一筆 Verbose。</summary>
