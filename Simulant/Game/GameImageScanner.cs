@@ -57,6 +57,15 @@ namespace Simulant.Game
             return new GameImageScan(file, entryRva, original, addresses, scanner._isLegacy73);
         }
 
+        /// <summary>繁中服分支新增：只判斷 EXE 是不是 7.3x 分支（繁中服），不掃其他位址；兩種特徵都沒有時傳回 null。</summary>
+        internal static bool? DetectLegacy73(string imagePath)
+        {
+            var scanner = new GameImageScanner(imagePath);
+            return scanner.FindSignature(GameEntryReferences[1]).HasValue ? true
+                : scanner.FindSignature(GameEntryReferences[0]).HasValue ? false
+                : (bool?)null;
+        }
+
         /// <summary>定位 Framework 的 UI 更新回调，从磁盘提取入口的 10 字节并校验待搬运的指令。</summary>
         private int FindFrameEntry(out byte[] original)
         {
