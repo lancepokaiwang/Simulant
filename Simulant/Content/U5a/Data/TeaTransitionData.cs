@@ -44,11 +44,10 @@ namespace Simulant.Content.U5a.Data
         internal const double SceneSendLead = 0.1;
 
         /// <summary>
-        /// 完美亞歷山大在演出開始前先到場地下方解除隱藏的時間與高度〔自訂〕：解除後模型要幾個影格淡入，不能讓玩家看到。
-        /// 高度同 TeaP4Data 停放她的地方。
+        /// 首領的動作送出後，鏡頭比同時送出的其他動作晚約 0.07 秒生效〔遊戲內實測，60 格錄影〕；
+        /// 五人同時送的話，切鏡頭前會看到至尊亞歷山大的翅膀淡淡浮出來，〔實戰影片〕沒有。其他四人晚這麼多秒開始，和鏡頭對齊。
         /// </summary>
-        internal const double BossUnveilAt = 11.0;
-        internal const float BelowArena = -600;
+        internal const double CameraLag = 0.1;
 
         /// <summary>動作的長度。〔遊戲資料〕1160 格、每秒 30 格。</summary>
         internal const double SceneSeconds = 1160 / 30.0;
