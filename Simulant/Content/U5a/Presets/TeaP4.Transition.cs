@@ -32,6 +32,8 @@ namespace Simulant.Content.U5a.Presets
         private bool _nativeScene, _screenHeld, _sceneInterrupted;
         // 完美亞歷山大已在演出中現身，50.68 秒不用再顯示一次。
         private bool _bossRevealedByScene;
+        // 場地還在轉場前的樣子（PrepareArena 之後、齒輪與橫樑出現之前）。
+        private bool _arenaPending;
         // 用隱藏旗標待命的角色。這個旗標不會自己消失，要用 SetRenderVisibility 1 解除。
         private readonly HashSet<SimActor> _concealed = new HashSet<SimActor>();
         // 動作開始後的真實時間：重播可以變速，但遊戲播的動作一定是 38.67 秒。
@@ -154,27 +156,60 @@ namespace Simulant.Content.U5a.Presets
                 if (!_nativeScene || _sceneInterrupted)
                     return;
                 _sceneClock.Restart();
-                // 先播動作再解除隱藏：動作一開始是透明的，反過來做會閃現待機姿勢。
-                foreach (var (actor, action) in new[]
+                var cast = new[]
                 {
                     (Boss(), TeaTransitionData.PerfectTimeline),
                     (Actor(ScenePrimeKey), TeaTransitionData.PrimeTimeline),
                     (Actor(SceneBruteKey), TeaTransitionData.BruteJusticeTimeline),
                     (Actor(SceneCruiseKey), TeaTransitionData.CruiseChaserTimeline),
                     (Actor(SceneMergedKey), TeaTransitionData.MergedTimeline),
-                })
+                };
+                if (cast.Any(item => item.Item1 == null || !item.Item1.IsActive))
+                    _host.LogWarning("P3→P4：少了演出角色，合體演出會不完整。");
+                // 五個角色在同一個影格開始：分開送會拖好幾個影格，鏡頭切過去之前看得到完美亞歷山大的虛影（2026-12-31 遊戲內錄影）。
+                InOneFrame(() =>
                 {
-                    if (actor == null || !actor.IsActive)
+                    foreach (var (actor, action) in cast)
                     {
-                        _host.LogWarning("P3→P4：少了一個演出角色，合體演出會不完整。");
-                        continue;
+                        if (actor == null || !actor.IsActive)
+                            continue;
+                        PlaceForScene(actor);
+                        // 先播動作再解除隱藏：動作一開始是透明的，反過來做會閃現待機姿勢。
+                        Play(actor, action);
+                        Unveil(actor);
                     }
-                    PlaceForScene(actor);
-                    Play(actor, action);
-                    Unveil(actor);
-                }
+                });
                 _bossRevealedByScene = true;
             }
+        }
+
+        private static void InOneFrame(Action action)
+        {
+            var connection = GameInterop.Connection;
+            if (connection == null)
+                action();
+            else
+                connection.RunInFrame(action);
+        }
+
+        /// <summary>
+        /// 單獨練習從頭開始時，場地先擺成 P3 剛結束的樣子（進場時是 P4 打完轉場的場地，齒輪與橫樑已經在）。全程串接時由 P3 留下。
+        /// </summary>
+        private void PrepareArena()
+        {
+            _arenaPending = true;
+            MapEffect(3, TeaTransitionData.ArenaBeforeScene);
+            MapEffect(4, TeaTransitionData.ArenaBeforeScene);
+        }
+
+        /// <summary>轉場到一半就停止時，把場地還原成 P4 的樣子，之後從後面的段落或其他 P4 預設開始才不會少東西。</summary>
+        private void RestoreArena()
+        {
+            if (!_arenaPending)
+                return;
+            _arenaPending = false;
+            MapEffect(3, (ushort)1);
+            MapEffect(4, (ushort)1);
         }
 
         private void RetireSceneActors()

@@ -324,11 +324,13 @@ namespace Simulant.Content.U5a.Presets
             // 〔記錄檔〕P3 結尾的神聖審判讓全員擊倒 57 秒，P4 的 51.4 秒左右解除。單獨練習時從 0 秒補上；串接時由 P3 給。
             if (FromPreviousPhase)
                 return;
+            // 繁中服分支（2026-12-31）：場地先擺成 P3 剛結束的樣子，齒輪與橫樑照記錄檔在 46.72 秒才出現。
+            PrepareArena();
             ScheduleAtOrNow(0, () =>
             {
                 // 審查修正（2026-12-16）：同 P3，用 SafeStatus（狀態會鎖移動，本機角色鎖不住時只記警告）。
                 foreach (var slot in AliveSlots.ToArray())
-                    SafeStatus(slot, StatusId.擊倒, (float)KnockdownEndsAt, null);
+                    SafeStatus(slot, StatusId.擊倒, (float)KnockdownEndsAt, null, TeaTransitionData.KnockdownParam);
             }, "轉場的擊倒");
         }
 
@@ -467,14 +469,18 @@ namespace Simulant.Content.U5a.Presets
         {
             Setup(timeline, 0, () => Bgm(Scene.P4.BGM), "P4 音樂");
             // 繁中服分支（2026-12-19，使用者回報全程的 P4 場地暗暗的）：全程串接時天氣一直是 P3 的（71），沒有換成 P4 的（108）；
-            // 單獨練習時進場就是 P4 的天氣。記錄檔沒有天氣，換的時間點取 P4 零點〔推論〕；地板、齒輪等場地效果照記錄檔另外播。
+            // 單獨練習時進場就是 P4 的天氣。全程由 P3 在白光中換好（2026-12-31），這裡保留給單獨練習與從後面的段落開始；地板、齒輪等場地效果照記錄檔另外播。
             Setup(timeline, 0, () => Weather(Scene.P4.Weather), "P4 天氣");
             // 〔記錄檔〕場地效果（槽位 3、4，播放 2、保存 1）。
             Setup(timeline, ArenaEffect3At, () => Scene.PlayMapEffect(3, 2, 1), "場地效果（槽位 3）");
             timeline.At(LineAlexanderPrimeAt, () => Say(TeaSchedule.LineAlexanderPrimeP4, Scene.AlexanderPrimeName), "臺詞：至尊亞歷山大");
             timeline.At(LineBruteJusticeAt, () => Say(TeaSchedule.LineBruteJusticeMerge, Scene.BruteJusticeName), "臺詞：殘暴正義號");
             timeline.At(LineCruiseChaserAt, () => Say(TeaSchedule.LineCruiseChaserMerge, Scene.CruiseChaserName), "臺詞：巡航驅逐者");
-            Setup(timeline, ArenaEffect4At, () => Scene.PlayMapEffect(4, 2, 1), "場地效果（槽位 4）");
+            Setup(timeline, ArenaEffect4At, () =>
+            {
+                _arenaPending = false;
+                Scene.PlayMapEffect(4, 2, 1);
+            }, "場地效果（槽位 4）");
             timeline.At(LineMergedAt, () => Say(TeaSchedule.LinePerfectAlexanderMerged, Scene.PerfectAlexanderName), "臺詞：完美亞歷山大");
             // 繁中服分支（2026-12-31，使用者要求轉場和遊戲內建的一樣）：合體改播遊戲原生的演出，見 TeaP4.Transition.cs。
             AddNativeScene(timeline);
@@ -1493,6 +1499,7 @@ namespace Simulant.Content.U5a.Presets
             // 繁中服分支（2026-12-19）：首領傷害，單獨練習時關閉；串接在全程裡時不關（全程的 OnStop 最後關），同 TeaP1。
             // 繁中服分支（2026-12-31）：演出中停止時先還介面與鏡頭。
             AbortNativeScene();
+            RestoreArena();
             var boss = Boss();
             if (boss != null && boss.IsActive)
                 boss.FollowTopEnmity = EnmityFollowMode.Disabled;

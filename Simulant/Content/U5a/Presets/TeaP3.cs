@@ -2637,6 +2637,9 @@ namespace Simulant.Content.U5a.Presets
             {
                 MapEffect(5, 2, 1);
                 MapEffect(2, 8, 4);
+                // 繁中服分支（2026-12-31）：天氣也在這時換成 P4 的。〔實戰影片〕白光散去時（P4 −2.8 秒）天空已經是 P4 的；
+                // 記錄檔沒有天氣，和地板同一刻是〔推論〕（畫面全白）。原本到 P4 零點才換，看得到天空跳一下。
+                Weather(Scene.P4.Weather);
             }, "場地換成 P4 地板");
             ScheduleAtOrNow(start + 18.49, () => Bgm(0x2C9), "P3 結束的音樂");
             ScheduleAtOrNow(_finale.End, End, "P3 結束");
@@ -2923,7 +2926,7 @@ namespace Simulant.Content.U5a.Presets
             }
             var knockdown = Embedded ? 57f : 6f;
             foreach (var slot in AliveSlots.ToArray())
-                SafeStatus(slot, StatusId.擊倒, knockdown, helper);
+                SafeStatus(slot, StatusId.擊倒, knockdown, helper, TeaTransitionData.KnockdownParam);
         }
 
         private void End()

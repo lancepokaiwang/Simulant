@@ -44,6 +44,17 @@ namespace Simulant.Content.U5a.Data
         /// <summary>退出演出：副本指令 0x80000009，介面與鏡頭還給玩家。〔記錄檔〕50.672、50.686。</summary>
         internal const double SceneLeaveAt = 50.68;
 
+        /// <summary>
+        /// 擊倒狀態（0x30F）的參數。〔記錄檔〕兩次都是 0xEC7（3783）；帶這個參數，角色才會躺在地上，只給 0 會站著。
+        /// </summary>
+        internal const ushort KnockdownParam = 0xEC7;
+
+        /// <summary>
+        /// 場外的齒輪與橫樑（場地效果槽位 4）還沒出現的狀態。〔記錄檔〕46.72 秒才播出現（2，1）；〔實戰影片〕在那之前背景只有星雲。
+        /// 4 是原作者 Scene 裡 P1～P3 的值。槽位 3（P3 結尾北側的超大亞歷山大）在 P3 的 +215.18 也留在 4，P4 的 2.00 秒才換。
+        /// </summary>
+        internal const ushort ArenaBeforeScene = 4;
+
         /// <summary>完美亞歷山大在演出中面朝南（0），可以選中之後才轉向一仇。〔記錄檔〕53.07 秒的面向才是 3.13。</summary>
         internal const float SceneHeading = 0;
     }
