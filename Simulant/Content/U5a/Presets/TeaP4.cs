@@ -31,7 +31,7 @@ namespace Simulant.Content.U5a.Presets
     /// 〔記錄檔〕使用者 2026-12-15 繁中服 ACT 記錄檔的第 6 次開怪；時間、站位、點名的規則與來源在 Data/TeaP4Data.cs。
     /// 時間軸的零點是 P4 音樂（記錄檔 581.68，TeaSchedule.P4）。
     /// 首領的實體名稱用 "PerfectAlexander"（全程串接共用），四個未來的分身用 "PaFuture1"～"PaFuture4"（只有 P4 用）。
-    /// 尚未在遊戲內實測。
+    /// P3→P4 的合體演出 2026-12-31 在國際服客戶端錄影比對過；各機制尚未逐項在遊戲內實測。
     /// </summary>
     [PhaseSelectionOrder(4.0)]
     internal sealed partial class TeaP4 : TeaPreset
@@ -100,8 +100,8 @@ namespace Simulant.Content.U5a.Presets
         // 繁中服分支（2026-12-20，最終審查修正）：說明補上出招前的血量、練習者造成的缺口與分攤人數，日期跟著改。
         public override DateTime LastUpdated => new DateTime(2026, 12, 31);
 
-        public override string Description => "繁中版新增，尚未在遊戲內實測。依使用者的 ACT 記錄檔（打到時間切的一場）重現 P4，時間、站位都照那一場。\n\n" +
-            "流程：P3→P4 轉場（約 51 秒，三位首領的臺詞）→ 完美亞歷山大可選中 → 終審判決（兩道命令＋強制移動）→ 制導兩次（分散、分攤順序隨機）→ " +
+        public override string Description => "繁中版新增，轉場演出在國際服客戶端錄影比對過，機制尚未逐項在遊戲內實測。依使用者的 ACT 記錄檔（打到時間切的一場）重現 P4，時間、站位都照那一場。\n\n" +
+            "流程：P3→P4 轉場（約 51 秒，遊戲原生的合體演出）→ 完美亞歷山大可選中 → 終審判決（兩道命令＋強制移動）→ 制導兩次（分散、分攤順序隨機）→ " +
             "未來觀測α → 加重誅罰 → 未來觀測β → 加重誅罰 → 神聖大審判 → 加重誅罰 → 神聖大審判 → 時間牢獄（時間切）。" +
             "不勾「依輸出扣血」時首領血量照記錄檔播放，時間牢獄命中 3 秒後全滅（記錄那一場剩約 1.3%）。" +
             "勾選時改用 FF Logs 7 場通關紀錄（P4 陣亡不超過 1 人）的平均：沒有人失誤時約在時間牢獄讀條中（P4 第 380 秒，可選中後約 328 秒）打倒首領，" +
