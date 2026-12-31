@@ -273,6 +273,9 @@ namespace Simulant.Core
         /// </summary>
         internal void ResetPlayerConditions()
         {
+            // 繁中服分支新增：這個狀態要連請求內容一起清，不能只改旗標。放在最前面，後面的步驟失敗時也已經清掉。
+            ReleaseCollisionMove();
+
             try
             {
                 var connection = GameInterop.Connection ?? throw new InvalidOperationException("遊戲已斷開連線。");
@@ -351,7 +354,6 @@ namespace Simulant.Core
                         }
                     }
                 });
-                ReleaseCollisionMove(); // 繁中服分支新增：這個狀態要連請求內容一起清，不能只改旗標。
                 LogRuntime("已嘗試解除卡死。如果仍卡在空中，可傳送至滑鼠指向位置（預設分號鍵）。如果卡死是因為防火牆未開啟時的操作，建議小退。");
             }
             catch (Exception error)
