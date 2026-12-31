@@ -47,6 +47,12 @@ namespace Simulant.Content.M11S.Presets
         {
             for (var i = 0; i < 3; i++)
                 AddKick(timeline, i);
+            // 碎心踢前的動作（46172）之後轉向正北，一直到戰鬥結束都不跟坦克轉〔FF Logs〕三場相符。
+            timeline.At(T(589.5) + 0.3, () =>
+            {
+                Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+                FaceNorth();
+            }, "首領面向正北");
             timeline.At(T(M11SSchedule.Enrage), () => BossCast(46178), "狂暴讀條");
             if (!DamageActive && Ending == M11SEnding.Kill)
                 timeline.At(T(661), () =>

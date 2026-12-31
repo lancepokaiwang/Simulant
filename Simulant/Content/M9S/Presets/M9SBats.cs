@@ -224,7 +224,8 @@ namespace Simulant.Content.M9S.Presets
         protected override void Build(SimTimeline timeline)
         {
             AddBats(timeline);
-            AddBrutalRain(timeline, T(M9SSchedule.Rain1), T(M9SSchedule.Rain1Hit));
+            // 這一次打完不轉頭，直接接跳回場中〔FF Logs：三場〕。
+            AddBrutalRain(timeline, T(M9SSchedule.Rain1), T(M9SSchedule.Rain1Hit), settle: 3.1);
         }
     }
 
@@ -270,7 +271,7 @@ namespace Simulant.Content.M9S.Presets
             AddBats(timeline);
             // 外圈蝙蝠爆炸和半月斬起讀是同一刻。
             AddHalfMoon(timeline, T(M9SSchedule.HalfMoon5), null, _leftFirst, null);
-            AddBrutalRain(timeline, T(M9SSchedule.Rain2), T(M9SSchedule.Rain2Hit));
+            AddBrutalRain(timeline, T(M9SSchedule.Rain2), T(M9SSchedule.Rain2Hit), settle: 2.8);
             AddThirst(timeline, T(M9SSchedule.Thirst), T(M9SSchedule.ThirstHit));
         }
     }

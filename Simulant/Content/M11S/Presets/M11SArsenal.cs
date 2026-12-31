@@ -136,7 +136,7 @@ namespace Simulant.Content.M11S.Presets
         protected override void Build(SimTimeline timeline)
         {
             var hits = M11SSchedule.DominationHits.Select(T).ToArray();
-            timeline.At(T(M11SSchedule.DominationCast), () => BossCast(47035), "鑄兵之令：統治讀條");
+            timeline.At(T(M11SSchedule.DominationCast), () => { FaceNorth(); BossCast(47035); }, "鑄兵之令：統治讀條");
             for (var i = 0; i < hits.Length; i++)
             {
                 var action = i == 0 ? 46111u : i < hits.Length - 1 ? 46113u : 47082u;

@@ -70,7 +70,7 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(LordSchedule.CloneCast) - 2.3, () =>
             {
                 if (!Finished)
-                    Jump(Boss, 46297, LordData.Center, Boss.Heading, FollowMode);
+                    Jump(Boss, 46297, LordData.Center, follow: FollowMode);
             }, "首領回場中");
             timeline.At(T(LordSchedule.CloneCast), () => BossCast(46296), "自我複製讀條");
             timeline.At(T(LordSchedule.ClonesAppear), () =>

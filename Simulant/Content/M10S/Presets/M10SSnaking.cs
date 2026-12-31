@@ -188,7 +188,7 @@ namespace Simulant.Content.M10S.Presets
                 farthest = slots.Select(slot => Scene.Party[slot].JudgementPosition).OrderByDescending(position => Vector2.Distance(position, from)).First();
                 if (Vector2.Distance(from, farthest) < 0.1f)
                     farthest = from + new Vector2(0, 1);
-                PlaceBoss(from, Math.Atan2(farthest.X - from.X, farthest.Y - from.Y));
+                PlaceBoss(from, Red.Heading, Red); // 維持讀條時的面向，不轉向最遠的人〔FF Logs〕四場相符。
             }, "火浪回切鎖定最遠的人");
             timeline.At(hit, () =>
             {
@@ -265,8 +265,8 @@ namespace Simulant.Content.M10S.Presets
             }, "兩組各站一邊");
             timeline.At(T(236.3), () =>
             {
-                Jump(Red, 46456, new Vector2(105, 100), 0, EnmityFollowMode.MoveAndFace);
-                Jump(Blue, 46457, new Vector2(95, 100), 0, EnmityFollowMode.MoveAndFace);
+                Jump(Red, 46456, new Vector2(105, 100), follow: EnmityFollowMode.MoveAndFace);
+                Jump(Blue, 46457, new Vector2(95, 100), follow: EnmityFollowMode.MoveAndFace);
             }, "兩隻跳回場中");
             timeline.At(T(M10SSchedule.BrotherlyLove[1]), BrotherlyLove, "兄弟同心");
             AddSnaking(timeline, T(M10SSchedule.Snaking), 45953, 45954, FireSnake, WaterSnake, () => Rolled.SnakingNearest);
@@ -286,7 +286,8 @@ namespace Simulant.Content.M10S.Presets
             var blue = SnakingData.SpinOrigin(Rolled.SpinNorth);
             timeline.At(T(251.1), () =>
             {
-                JumpOntoBoard(Red, 46456, SnakingData.RedEast, Math.PI / 2);
+                // 讀條時兩隻都轉向場內：火紅朝西、深藍朝東〔FF Logs：四場〕。
+                JumpOntoBoard(Red, 46456, SnakingData.RedEast, -Math.PI / 2);
                 JumpOntoBoard(Blue, 46457, blue, Math.PI / 2);
             }, "兩隻跳到東西兩側");
             timeline.At(T(251.6), () =>
@@ -445,7 +446,7 @@ namespace Simulant.Content.M10S.Presets
             });
             AddFire("騰火踏浪", 0x1EBF32, center, 0, 2.1, position => Vector2.Distance(position, center) <= SnakingData.JumpRadius);
             _fires.Add(center);
-            Slide(Red, center, 0.5, center.HeadingToCenter());
+            Slide(Red, center, 0.5, Vector2.Distance(Red.Pos, center) < 1 ? Red.Heading : HeadingOf(Red.Pos, center)); // 落地面向移動的方向〔FF Logs〕
             var rank = Array.IndexOf(FireTeam, target);
             if (rank < 0 || jump >= 3)
                 return;

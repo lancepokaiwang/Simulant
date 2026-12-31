@@ -258,7 +258,7 @@ namespace Simulant.Content.M10S.Presets
             AddFire("浪頂熾火", FlameFire, from, heading, FlameFireDelay, position => FlameFloaterData.OnFire(position, from, target));
             _dashFrom = target;
             // 判定後約 0.5 秒滑到落點〔FF Logs〕。
-            Scheduler.ScheduleAfter(0.05, () => Slide(Boss, target, 0.5, target.HeadingTo(Scene.Center)), "火紅衝到落點");
+            Scheduler.ScheduleAfter(0.05, () => Slide(Boss, target, 0.5, heading), "火紅衝到落點");
         }
 
         // ── 空中旋火 ──
@@ -324,7 +324,8 @@ namespace Simulant.Content.M10S.Presets
                     _bladeFarthest = _bladeFrom + new Vector2(0, 1);
                 // 之後 MT 沿通道走遠，火紅留在原地，不追過去。
                 Boss.FollowTopEnmity = EnmityFollowMode.Disabled;
-                PlaceBoss(_bladeFrom, _bladeFrom.HeadingTo(_bladeFarthest));
+                // 火紅維持讀條時的面向，不轉向最遠的人〔FF Logs〕四場相符；扇形由看不見的施放者朝最遠的人打出。
+                PlaceBoss(_bladeFrom, Boss.Heading);
             }, "火浪回切鎖定最遠的人");
             timeline.At(hit, () =>
             {

@@ -256,6 +256,34 @@ namespace Simulant.Tests
             }
         }
 
+        /// <summary>滑板路線：四種場地都從上一個標記接著滑、停在這一次的標記上，中間沒有瞬移；兩隻首領互為對稱。</summary>
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        public void Board_glides_end_on_the_marker_without_jumps(bool redCentered, bool other)
+        {
+            foreach (var red in new[] { true, false })
+                for (var round = 0; round < 4; round++)
+                {
+                    var (path, heading) = InsaneAirData.Glide(red, round, redCentered, other);
+                    var label = $"{red} 第 {round + 1} 次";
+                    Assert.Equal(8, path.Length);
+                    Assert.Equal(InsaneAirData.Marker(red, round, redCentered == red), path.Last());
+                    var from = round == 0 ? path[0] : InsaneAirData.Marker(red, round - 1, redCentered == red);
+                    foreach (var point in path)
+                    {
+                        Assert.True(Scene(point, 0), label + " 出場");
+                        Assert.True(Gap(from, point) < 8.5, $"{label} 一步 {Gap(from, point):F1} 公尺");
+                        from = point;
+                    }
+                    Assert.False(double.IsNaN(heading));
+                }
+            // 同一個場地上兩隻首領走不同的軌跡，起點面向不會一樣。
+            Assert.NotEqual(InsaneAirData.StartHeading(true, redCentered, other), InsaneAirData.StartHeading(false, redCentered, other));
+        }
+
         /// <summary>照站位走完四次標記：只有該打到的人被打到，站的位置與走過去的路都沒有火。</summary>
         [Fact]
         public void Every_board_pattern_can_be_solved_without_standing_in_fire()

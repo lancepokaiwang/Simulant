@@ -5,8 +5,10 @@
 # 做法：戰報每秒約有 20 筆首領與隊員的座標、面向。招式出手後首領的面向會停在原來的方向，停頓結束才轉回第一仇恨，
 #   所以「開始轉動，而且 0.8 秒後面向第一仇恨（差 20 度內）」的那一刻就是停頓結束。
 #   1 秒內的轉向與速度超過 12 米／秒的位移是招式自己的演出（起跳、衝刺），不算。
-#   伺服器的停頓多半是 n.1 秒，客戶端晚 0.05～0.4 秒才看得到，所以取最早的一次、往下取到 n.1。
+#   伺服器的停頓多半是 n.1 秒，客戶端晚 0.05～0.4 秒才看得到，所以取最早的一次、往下取到 n.1；
+#   但不比最早的一次早超過 0.2 秒（次數少的招，往下取會早到將近 1 秒）。
 #   1.5 秒內就恢復的要佔半數以上才算，否則是起跳落地時剛好轉到坦克的方向。
+#   坦克偏離著、首領卻一路停到下一招開始的，停頓要接到下一招（再多留 0.2 秒，最多比最早恢復晚 0.1 秒）。
 #   沒看到恢復的，取「第一仇恨已經偏離 15 度以上、首領還是不轉」最久撐到幾秒，不到 2.1 的（多半是下一招很快就來）用最常見的 2.1 秒〔推論〕。
 import sys,os,json,math,bisect,collections
 sys.stdout.reconfigure(encoding='utf-8',newline='\n'); sys.stderr.reconfigure(encoding='utf-8')
@@ -15,7 +17,7 @@ AUTO={48039,47048,48639,48640,46085,46291,46367}
 SAME=[{46369,46370,46371,46372},{46458,46459},{46456,46457},{46403,46404,46405},{46460,46461},{45902,45903,45904,45905},{46520,46521},{46156,46158},{45888,45889},{46114,46115},{46170,47037}]
 root,keys=sys.argv[1],sys.argv[2:]
 turn=lambda a,b:abs((a-b+math.pi)%(2*math.pi)-math.pi)
-seen=collections.defaultdict(lambda:([],[])); name={}
+seen=collections.defaultdict(lambda:([],[],[])); name={}
 class Track:
     def __init__(s): s.t=[]; s.v=[]
     def add(s,t,r):
@@ -48,13 +50,15 @@ for key in keys:
         for n,(t,kind,a) in enumerate(acts[b]):
             if kind!='cast': continue
             end=next((x[0] for x in acts[b][n+1:] if x[0]>t+.02),t+99)
-            stop=min(end,t+15); own=[m for m in moves if t+.02<m[0]<stop]
+            stop=min(end,t+25); own=[m for m in moves if t+.02<m[0]<stop]
             dash=max((m[1] for m in own if m[2]>.5 and m[2]/max(m[1]-m[0],.15)>12),default=t)
             free=next((m[0] for m in own if m[0]>max(t+1,dash+.2) and error(min(m[0]+.8,stop))<math.radians(20)),None)
             if free: seen[a][0].append(free-t)
             until=free or stop
             off=[x-t for x in me.t[bisect.bisect_left(me.t,max(t+.1,dash)):bisect.bisect_left(me.t,until)] if error(x)>math.radians(15)]
             if off: seen[a][1].append(max(off))
+            # 坦克偏離著、一路停到下一招（或下一次讀條）開始：停頓至少有這麼長。
+            if off and not free and max(off)>=until-t-.25: seen[a][2].append(until-t)
 print('''// 繁中服分支：由 tools/fflogs/gen_boss_locks.py 產生，不要手改。
 using System.Collections.Generic;
 
@@ -64,6 +68,7 @@ namespace Simulant.Content.HeavyweightShared
     /// 首領每一招出手後停在原地幾秒，才重新轉向或走向第一仇恨〔FF Logs〕。做法和原作者的 ActionDef.Lock 相同，普攻不停。
     /// 後面的數字是「看到恢復的次數／最早一次」；標 ≥ 的沒看到恢復，數字是坦克偏離後首領仍不轉的最久秒數，
     /// 不到 2.1 秒的與沒有資料的用最常見的 2.1 秒〔推論〕。
+    /// 「停到下一招」是坦克已經偏離、首領仍一路停到下一招開始的最長秒數；秒數比它短，首領會在兩招的空隙轉頭去找第一仇恨。
     /// </summary>
     internal static class BossLocks
     {
@@ -77,12 +82,15 @@ namespace Simulant.Content.HeavyweightShared
 # 紀錄裡沒出現的變體也印出來，否則會退回 2.1 秒。
 for a in sorted(set(seen)|{x for g in SAME if g&set(seen) for x in g}):
     group=next((g for g in SAME if a in g),{a})
-    free=sorted(x for g in group for x in seen[g][0]); held=[x for g in group for x in seen[g][1]]
+    free=sorted(x for g in group for x in seen[g][0]); held=[x for g in group for x in seen[g][1]]; whole=[x for g in group for x in seen[g][2]]
     if sum(x<1.5 for x in free)*2<len(free): free=[x for x in free if x>=1.5]
-    if free: lock=max(1,math.floor(free[0]-.1))+.1; note='%d 次／%.2f'%(len(free),free[0])
+    if free: lock=max(math.floor(free[0]-.1)+.1,free[0]-.2,1.1); note='%d 次／%.2f'%(len(free),free[0])
     elif held: lock=max(2.1,math.floor(max(held)*10)/10); note='≥%.1f，%d 次'%(max(held),len(held))
     else: lock=2.1; note='沒有資料'
-    print('            [%d] = %.1ff, // %s'%(a,lock,note)); print(a,name.get(a),'%.1f'%lock,note,' '.join('%.2f'%x for x in free[:14]),'| 偏離仍不動最久',' '.join('%.2f'%x for x in sorted(held)[-3:]),file=sys.stderr)
+    # 停到下一招才接得上：差 0.1 秒，首領就會在兩招之間的空隙轉向第一仇恨。多留 0.2 秒，但最多比看到恢復的那一刻晚 0.1 秒。
+    chain=[x for x in whole if not free or x<=free[0]]
+    if chain and max(chain)+.2>lock: lock=min(max(chain)+.2,free[0]+.1 if free else 99); note+='；停到下一招 %.2f'%max(chain)
+    print('            [%d] = %.2ff, // %s'%(a,lock,note)); print(a,name.get(a),'%.2f'%lock,note,' '.join('%.2f'%x for x in free[:14]),'| 偏離仍不動最久',' '.join('%.2f'%x for x in sorted(held)[-3:]),file=sys.stderr)
 print('''        };
     }
 }''')

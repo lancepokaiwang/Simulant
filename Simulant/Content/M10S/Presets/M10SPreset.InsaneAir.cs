@@ -32,7 +32,7 @@ namespace Simulant.Content.M10S.Presets
         /// 第 round 次標記。redGroup 與 blueGroup 是這一次由誰處理（依坦克、補師、遠程、近戰排），
         /// resolved 在判定後收到每種顏色打到的人。
         /// </summary>
-        protected void AddBoardRound(SimTimeline timeline, InsaneAirData.Pattern pattern, int round, double cast, double hit, double jumpAfter,
+        protected void AddBoardRound(SimTimeline timeline, InsaneAirData.Pattern pattern, int round, double cast, double hit,
             uint redCast, uint blueCast, Func<int[]> redGroup, Func<int[]> blueGroup, double nextHit, bool otherTrack, Action<bool, int[], Vector2> resolved = null, bool blueStays = false)
         {
             foreach (var red in new[] { true, false })
@@ -53,13 +53,11 @@ namespace Simulant.Content.M10S.Presets
                     PlayMapEffect(track, InsaneAirData.TrackState(round));
                 }, label + "滑板標記");
                 timeline.At(cast, () => BossCast(isRed ? redCast : blueCast, boss: isRed ? Red : Blue), label + "狂浪騰空讀條");
-                timeline.At(cast + jumpAfter, () =>
+                // 沿著地上的軌跡滑，到位時面向固定的方向〔FF Logs：四場 64 段〕。
+                timeline.At(hit - 1.2 - InsaneAirData.GlideTime, () =>
                 {
-                    if (Finished)
-                        return;
-                    var boss = isRed ? Red : Blue;
-                    boss.FollowTopEnmity = EnmityFollowMode.Disabled;
-                    boss.MoveTo(marker, 30);
+                    var (path, heading) = InsaneAirData.Glide(isRed, round, pattern.RedCentered, otherTrack);
+                    GlideAlong(isRed ? Red : Blue, path, InsaneAirData.GlideTime / path.Length, heading);
                 }, label + "滑到標記");
                 // 到標記上方時依機制用不同的動作，判定前 1.2 秒；四次打完 0.4 秒後落地〔FF Logs〕。
                 timeline.At(hit - 1.2, () => Gesture(isRed ? Red : Blue,
@@ -90,6 +88,13 @@ namespace Simulant.Content.M10S.Presets
                         Move(slot, Spot(InsaneAirData.StepBack(isRed, round, centered), 0.4f), (hit + 0.8, hit + 1.5), Math.Min(hit + 2, nextHit), urgent: true);
                 }, label + "退回標記內側");
             }
+        }
+
+        /// <summary>兩隻跳到軌跡的起點，讀條時轉向軌跡的起始方向。</summary>
+        protected void JumpToTrack(InsaneAirData.Pattern pattern, bool otherTrack)
+        {
+            JumpOntoBoard(Red, 46456, new Vector2(113, 113), InsaneAirData.StartHeading(true, pattern.RedCentered, otherTrack));
+            JumpOntoBoard(Blue, 46457, new Vector2(87, 87), InsaneAirData.StartHeading(false, pattern.RedCentered, otherTrack));
         }
 
         protected void PlayMapEffect(byte index, uint state)

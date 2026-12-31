@@ -307,7 +307,7 @@ namespace Simulant.Content.M9S.Presets
         }
 
         /// <summary>殘暴之雨：連續多次的分攤，次數隨滿足層數增加。隨機點一名補師，全員在場中集合〔攻略：MMW〕。</summary>
-        protected void AddBrutalRain(SimTimeline timeline, double cast, double firstHit)
+        protected void AddBrutalRain(SimTimeline timeline, double cast, double firstHit, double settle = BossLocks.Usual)
         {
             var action = Define(45955, ActionArea.Circle(6));
             var target = -1;
@@ -328,6 +328,7 @@ namespace Simulant.Content.M9S.Presets
                 for (var i = 0; i < hits; i++)
                 {
                     var first = i == 0;
+                    var last = i == hits - 1;
                     ScheduleAtOrNow(firstHit + i * M9SSchedule.RainInterval, () =>
                     {
                         // 被點名的人中途陣亡時改以另一個活著的人為中心〔自訂〕，分攤不會消失。
@@ -335,7 +336,7 @@ namespace Simulant.Content.M9S.Presets
                             target = AliveSlots.DefaultIfEmpty(target).First();
                         Scene.Run(Stack("殘暴之雨", action, target, 6, Helper(Center), first));
                         // 打幾下看飽食度，首領到最後一下之後約 2 秒才動〔FF Logs：10 次，多在 1.6～2.8 秒〕。
-                        HoldBoss(Boss, BossLocks.Usual);
+                        HoldBoss(Boss, last ? settle : BossLocks.Usual);
                     }, "殘暴之雨判定");
                 }
             }, "殘暴之雨讀條");

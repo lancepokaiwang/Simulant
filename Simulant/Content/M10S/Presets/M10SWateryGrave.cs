@@ -132,7 +132,7 @@ namespace Simulant.Content.M10S.Presets
         {
             boss.SetTargetable(false);
             boss.SetEnemyListVisibility(false);
-            Jump(boss, action, landing, landing.HeadingToCenter());
+            Jump(boss, action, landing);
         }
 
         private void FadeGrave()

@@ -185,6 +185,13 @@ namespace Simulant.Content.M10S.Presets
         {
             if (Finished)
                 return;
+            // 出手時互相面對〔FF Logs：四場 24 次〕。
+            Vector2 red = Red.Pos, blue = Blue.Pos;
+            if (Vector2.Distance(red, blue) > 0.1f)
+            {
+                Red.FaceNetwork((float)HeadingOf(red, blue));
+                Blue.FaceNetwork((float)HeadingOf(blue, red));
+            }
             Red.Execute(Plain(46458), Blue);
             Blue.Execute(Plain(46459), Red);
             // 施放時兩隻的血量都變成平均值〔FF Logs：四場 24 次全部吻合〕。

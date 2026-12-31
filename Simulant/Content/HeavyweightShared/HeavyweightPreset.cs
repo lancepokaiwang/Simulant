@@ -480,8 +480,9 @@ namespace Simulant.Content.HeavyweightShared
 
         /// <summary>
         /// 首領跳到別處：招式帶著落點，起跳約 0.4 秒後滑過去、0.45 秒到〔FF Logs：兩隻首領的座標〕。
+        /// 落地後面向移動的方向，原地跳則不轉〔FF Logs：98 次有 96 次〕；<paramref name="castHeading"/> 是下一次讀條開始時才轉過去的方向。
         /// </summary>
-        protected void Jump(SimActor boss, uint action, Vector2 landing, double heading, EnmityFollowMode follow = EnmityFollowMode.Disabled)
+        protected void Jump(SimActor boss, uint action, Vector2 landing, double? castHeading = null, EnmityFollowMode follow = EnmityFollowMode.Disabled)
         {
             if (Finished || boss.Entity.Hp == 0)
                 return;
@@ -490,9 +491,50 @@ namespace Simulant.Content.HeavyweightShared
             boss.FollowTopEnmity = EnmityFollowMode.Disabled;
             boss.StopMoving();
             Vector2 from = boss.Pos;
-            var facing = Vector2.Distance(from, landing) < 0.5f ? heading : HeadingOf(from, landing);
+            var facing = Vector2.Distance(from, landing) < 1 ? boss.Heading : HeadingOf(from, landing);
+            if (castHeading is double next)
+                Root._castHeadings[boss] = next;
+            else
+                Root._castHeadings.Remove(boss);
             boss.ExecuteAt(Plain(action), new Vector3(landing, 0), (float)facing, hits: Array.Empty<SimActor>());
-            Scheduler.ScheduleAfter(0.4, () => Glide(boss, landing, 0.45, heading, token, follow), "首領起跳後移動");
+            Scheduler.ScheduleAfter(0.4, () => Glide(boss, landing, 0.45, facing, token, follow), "首領起跳後移動");
+        }
+
+        private readonly Dictionary<SimActor, double> _castHeadings = new Dictionary<SimActor, double>();
+
+        /// <summary>讀條開始：跳躍時指定了方向的話，這時才轉過去〔FF Logs〕。</summary>
+        protected void TurnForCast(SimActor boss)
+        {
+            if (!Root._castHeadings.TryGetValue(boss, out var heading))
+                return;
+            Root._castHeadings.Remove(boss);
+            boss.FaceNetwork((float)heading);
+        }
+
+        /// <summary>沿著一串位置等速滑過去（每段 <paramref name="step"/> 秒），走完面向 <paramref name="heading"/>。</summary>
+        protected void GlideAlong(SimActor boss, Vector2[] path, double step, double heading)
+        {
+            if (Finished || boss.Entity.Hp == 0)
+                return;
+            var token = new object();
+            Root._glides[boss] = token;
+            boss.FollowTopEnmity = EnmityFollowMode.Disabled;
+            Leg(0);
+
+            void Leg(int index)
+            {
+                if (Finished || !boss.IsActive || !Root._glides.TryGetValue(boss, out var current) || current != token)
+                    return;
+                if (index == path.Length)
+                {
+                    Root._glides.Remove(boss);
+                    boss.StopMoving();
+                    boss.ActorMove(new Vector3(path[index - 1], 0), (float)heading);
+                    return;
+                }
+                boss.MoveTo(path[index], (float)(Vector2.Distance(boss.Pos, path[index]) / step));
+                Scheduler.ScheduleAfter(step, () => Leg(index + 1), "沿曲線滑行");
+            }
         }
 
         private void Glide(SimActor boss, Vector2 target, double seconds, double heading, object token, EnmityFollowMode follow = EnmityFollowMode.Disabled)

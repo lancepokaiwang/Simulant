@@ -176,11 +176,17 @@ namespace Simulant.Content.M11S.Presets
             {
                 timeline.At(T(at), () =>
                 {
-                    Jump(Boss, 46084, Scene.Center, Boss.Heading, FollowMode);
+                    Jump(Boss, 46084, Scene.Center, follow: FollowMode);
                 }, "首領跳回場中");
             }
             foreach (var (at, action) in M11SSchedule.Gestures.Where(item => Mine(item.At)))
-                timeline.At(T(at), () => Gesture(Boss, action), "首領動作");
+                timeline.At(T(at), () =>
+                {
+                    // 三重霸王墜擊前先轉向正北，之後不再轉〔FF Logs：三場〕。
+                    if (action == 46139)
+                        FaceNorth();
+                    Gesture(Boss, action);
+                }, "首領動作");
             foreach (var (at, play, save, weather) in M11SSchedule.Backgrounds)
                 if (Mine(at))
                     timeline.At(T(at), () =>
@@ -201,6 +207,13 @@ namespace Simulant.Content.M11S.Presets
         {
             if (!Finished && Boss.Entity.Hp > 0)
                 Boss.Cast(Silent(action), target);
+        }
+
+        /// <summary>不管坦克在哪裡都轉向正北的招式，讀條開始時用〔FF Logs：三場〕。</summary>
+        protected void FaceNorth()
+        {
+            if (!Finished && Boss.Entity.Hp > 0)
+                Boss.FaceNetwork((float)Math.PI);
         }
 
         // 解說員 Metem，不在場上，只用名稱編號。

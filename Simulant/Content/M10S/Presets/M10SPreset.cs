@@ -32,9 +32,9 @@ namespace Simulant.Content.M10S.Presets
         protected sealed override ISet<uint> PoseEnders => M10SSchedule.PoseEnders;
 
         /// <summary>跳過去之後留在衝浪板上：接下來是板上的招式時用這個；接普通招式的用 Jump〔遊戲資料〕。</summary>
-        protected void JumpOntoBoard(SimActor boss, uint action, Vector2 landing, double heading)
+        protected void JumpOntoBoard(SimActor boss, uint action, Vector2 landing, double castHeading)
         {
-            Jump(boss, action, landing, heading);
+            Jump(boss, action, landing, castHeading);
             // 跳躍動作 42 格。
             HoldPose(boss, M10SSchedule.BoardPose, 0.8);
         }
@@ -162,9 +162,12 @@ namespace Simulant.Content.M10S.Presets
         /// <summary>首領讀條。首領倒下後、清場前的幾秒不再出招。</summary>
         protected void BossCast(uint action, SimActor target = null, SimActor boss = null)
         {
-            if (!Finished && (boss ?? Boss).Entity.Hp > 0)
-                // 鬥志昂揚由兩隻首領自己打到全隊，其他招式的傷害由輔助施法者放〔FF Logs〕。
-                (boss ?? Boss).Cast(action == 46520 || action == 46521 ? Plain(action) : Silent(action), target);
+            boss = boss ?? Boss;
+            if (Finished || boss.Entity.Hp == 0)
+                return;
+            TurnForCast(boss);
+            // 鬥志昂揚由兩隻首領自己打到全隊，其他招式的傷害由輔助施法者放〔FF Logs〕。
+            boss.Cast(action == 46520 || action == 46521 ? Plain(action) : Silent(action), target);
         }
 
         // 解說員 Metem，不在場上，只用名稱編號。
