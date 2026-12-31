@@ -95,13 +95,26 @@ namespace Simulant.Content.HeavyweightShared
                 boss.SetStatus(status, 9999, param.Value);
         }
 
-        private void OnActionResolving(SimActor actor, uint action)
+        private void OnActionResolving(SimActor actor, ActionDef action, float facing)
         {
             // 要在出招之前恢復，否則會蓋掉這一招的動作。
-            if (PoseEnders.Contains(action))
+            if (PoseEnders.Contains(action.Id))
                 EndPose(actor);
-            if (PosesAfter.TryGetValue(action, out var pose))
+            if (PosesAfter.TryGetValue(action.Id, out var pose))
                 HoldPose(actor, pose.State, pose.After);
+            FaceAction(actor, action, facing);
+        }
+
+        /// <summary>
+        /// 扇形與直線的特效照施放者自己的面向播，封包裡的方向不算數；沒先轉過去，畫面會打向別人（籠中地獄的音波曾經全部朝南）〔2026-12-30 錄影〕。
+        /// 所以出招前一律先轉到判定的方向。圓形不用轉，免得首領無故轉頭。
+        /// </summary>
+        private static void FaceAction(SimActor actor, ActionDef action, float facing)
+        {
+            if (!action.HasDirection || Math.Abs(Math.IEEERemainder(facing - actor.Heading, 2 * Math.PI)) < 0.01)
+                return;
+            actor.StopMoving();
+            actor.ActorSetPos(actor.Pos3D, facing);
         }
 
         /// <summary><paramref name="after"/> 秒後讓首領停在指定的待機姿勢，直到 <see cref="EndPose"/>。</summary>

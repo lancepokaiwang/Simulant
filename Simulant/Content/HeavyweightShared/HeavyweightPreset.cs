@@ -198,6 +198,7 @@ namespace Simulant.Content.HeavyweightShared
             Scene.SetCombatTarget(Boss);
             CheckArena();
             WatchHits();
+            HookOutputScale();
             Scene.EntityManager.MirrorStandInDebuffs = true;
             SchedulePrelude();
             ScheduleFollow();
@@ -371,8 +372,9 @@ namespace Simulant.Content.HeavyweightShared
                 return;
             var targets = order.Take(count).Select(slot => Scene.Party[slot]).ToArray();
             boss.ExecuteActionEffect(action, targets[0], null, count == 1 ? null : targets, count, 0.1f);
-            // 普攻走的是另一條出招路徑，不會觸發 ActionResolved。
-            Root.OnActionResolved(boss, action, targets);
+            // 普攻走的是另一條出招路徑，不會觸發 ActionResolved；易傷與扣血要和其他招式一樣算。
+            // 魔法易傷下的物理普攻和平常一樣（78 下）〔FF Logs〕；帶同類易傷吃普攻沒有紀錄，照規則 2 陣亡〔推論〕。
+            Root.ResolveHits(boss, action, targets);
         }
 
         /// <summary>

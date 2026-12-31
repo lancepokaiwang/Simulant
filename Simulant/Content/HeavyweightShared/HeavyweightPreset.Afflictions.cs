@@ -1,6 +1,8 @@
+using Simulant.Game.Data;
 using Simulant.Simulation.Checks;
 using Simulant.Simulation.Runtime;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -44,25 +46,26 @@ namespace Simulant.Content.HeavyweightShared
 
         private void ResolveHits(SimActor source, uint action, SimActor[] hits)
         {
-            if (Finished || hits.Length == 0)
+            if (Finished || hits.Length == 0 || Scene.Party.Contains(source))
                 return;
-            var struck = Afflictions != null && (Afflictions.OnHit.ContainsKey(action) || Afflictions.AlsoLethal.Contains(action))
-                ? hits.Select(actor => Scene.Party.IndexOf(actor)).Where(IsAlive).Distinct().Where(CanAfflict).ToArray()
-                : Array.Empty<int>();
-            // 規則 2：易傷或耐性降低還在（包括同一瞬間的第二發）又被打到就陣亡。
-            // 登天鬥四層的紀錄裡，前一發已經給了易傷又中同類招式的全部陣亡，第二發的傷害是第一發的六倍以上；
-            // 唯一活下來的一次開著無敵〔FF Logs〕。
+            var struck = hits.Select(actor => Scene.Party.IndexOf(actor)).Where(IsAlive).Distinct().Where(CanAfflict).ToArray();
+            // 規則 2：易傷或耐性降低還在（包括同一瞬間的第二發）又被同一類的傷害打到就陣亡，不分是哪一招，全體攻擊也算。
+            // 倍率見 VulnerabilityRules；活下來的只有開著無敵的人〔FF Logs〕。
             foreach (var slot in struck)
                 if (StillVulnerable(slot, action))
                     Doom(slot);
             OnActionResolved(source, action, hits);
-            if (Finished || struck.Length == 0 || !Afflictions.OnHit.TryGetValue(action, out var given))
+            if (Finished || Afflictions == null || !Afflictions.OnHit.TryGetValue(action, out var given))
                 return;
             foreach (var slot in struck.Where(slot => IsAlive(slot) && !_doomed.ContainsKey(slot)))
-            {
-                Scene.Party[slot].SetStatus(given.Status, given.Seconds, 0, Boss);
-                _afflictedUntil[(slot, given.Status)] = Scheduler.ElapsedSeconds + given.Seconds;
-            }
+                Afflict(slot, given.Status, given.Seconds);
+        }
+
+        /// <summary>給易傷或耐性降低，並記下到期的時間。機制自己給的也要用這個，才會真的加重之後的傷害。</summary>
+        protected void Afflict(int slot, ushort status, float seconds)
+        {
+            Scene.Party[slot].SetStatus(status, seconds, 0, Boss);
+            Root._afflictedUntil[(slot, status)] = Scheduler.ElapsedSeconds + seconds;
         }
 
         // 同一刻排定的節點都跑完才倒下：被打死的人仍然算一份分攤，不連累其他站對的人〔推論〕。
@@ -83,17 +86,37 @@ namespace Simulant.Content.HeavyweightShared
         }
 
         /// <summary>
-        /// 只和這一招自己會給的那種易傷比：物理易傷還在時吃魔法招式，實戰活得下來（落石後的大火 30 次）〔FF Logs〕。
-        /// 致死細胞與細胞飛散的分散重疊沒有紀錄，照規則 2 處理〔推論〕。火、光與災變給的毒耐性降低由各段落自己判定。
+        /// 身上有會加重這一招的減益。物理與魔法易傷看招式的傷害類型；屬性耐性降低只看 <see cref="AfflictionTable.Weakness"/> 列出的招式。
+        /// 致死細胞與細胞飛散的分散重疊沒有紀錄，照規則 2 處理〔推論〕。光、暗與災變給的毒耐性降低由各段落自己判定。
         /// </summary>
         private bool StillVulnerable(int slot, uint action)
         {
-            var status = Afflictions.OnHit.TryGetValue(action, out var given) ? given.Status : MagicVulnerabilityUp;
-            return (status == PhysicalVulnerabilityUp || status == MagicVulnerabilityUp || status == PoisonResistanceDown) && !Invulnerable(slot)
-                && _afflictedUntil.TryGetValue((slot, status), out var until) && Scheduler.ElapsedSeconds < until
-                && Scene.Party[slot].HasStatus(new StatusDef(status));
+            if (Carries(slot, VulnerabilityRules.AmplifierOf(AttackTypeOf(action))))
+                return true;
+            return Afflictions != null && (Afflictions.Weakness.TryGetValue(action, out var weakness) && Carries(slot, weakness)
+                || Afflictions.OnHit.TryGetValue(action, out var given) && given.Status == PoisonResistanceDown && Carries(slot, PoisonResistanceDown));
         }
 
-        private const ushort PhysicalVulnerabilityUp = 2940, MagicVulnerabilityUp = 2941, PoisonResistanceDown = 3935;
+        private bool Carries(int slot, ushort status)
+            => status != 0 && Root._afflictedUntil.TryGetValue((slot, status), out var until) && Scheduler.ElapsedSeconds < until
+                && !Invulnerable(slot) && Scene.Party[slot].HasStatus(new StatusDef(status));
+
+        private static readonly ConcurrentDictionary<uint, uint> AttackTypes = new ConcurrentDictionary<uint, uint>();
+        private static uint AttackTypeOf(uint action) => AttackTypes.GetOrAdd(action, id
+            => GameDataService.Instance.GetSheet<Lumina.Excel.Sheets.Action>().TryGetRow(id, out var row) ? row.AttackType.RowId : 0);
+
+        /// <summary>束縛：技能表的狀態本身沒有鎖移動，實際是伺服器定住，所以要另外鎖。被拉動的時間 <paramref name="after"/> 過後才鎖。</summary>
+        protected void Bind(int slot, float seconds, double after = 0)
+        {
+            var actor = Scene.Party[slot];
+            actor.SetStatus(BindStatus, seconds, 0, Boss);
+            Scheduler.ScheduleAfter(after, () =>
+            {
+                if (!Finished && IsAlive(slot) && actor.HasStatus(new StatusDef(BindStatus)))
+                    Scene.EntityManager.SetMovementLockStatus(actor, BindStatus, (float)(seconds - after), 0, Boss);
+            }, "束縛定身");
+        }
+
+        private const ushort PoisonResistanceDown = 3935, BindStatus = 2518;
     }
 }

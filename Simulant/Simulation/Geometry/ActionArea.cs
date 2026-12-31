@@ -24,6 +24,9 @@ namespace Simulant.Simulation.Geometry
         private readonly float _secondary;
         private readonly double _halfAngleCosine;
 
+        /// <summary>繁中服分支：轉向後範圍會不同（扇形、矩形、十字）。</summary>
+        internal bool HasDirection => _kind == AreaKind.Cone || _kind == AreaKind.Rectangle || _kind == AreaKind.Cross;
+
         internal bool CenteredOnTarget => _kind == AreaKind.Circle || _kind == AreaKind.Donut;
 
         private ActionArea(AreaKind kind, float extent, float secondary = 0, double halfAngleCosine = 0)

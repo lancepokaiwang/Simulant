@@ -38,6 +38,9 @@ namespace Simulant.Content.HeavyweightShared
         /// <summary>會持續扣血的狀態與每一跳的編號。</summary>
         protected virtual IReadOnlyDictionary<ushort, uint> DamageOverTime => null;
 
+        /// <summary>身上的減益、首領的增益讓這一下變成多少（佔血量上限的比例）。</summary>
+        protected virtual double DamageTaken(int slot, uint action, double fraction, bool periodic) => fraction;
+
         protected bool DamageActive => Root.DamageMode && Combat != null;
         protected bool IncomingActive => Root.IncomingMode && Combat != null;
         protected double BattleNow => Root.Now + Root.CombatStart;
@@ -68,7 +71,10 @@ namespace Simulant.Content.HeavyweightShared
         {
             StopIncoming();
             if (Scene?.EntityManager != null)
+            {
                 Scene.EntityManager.ActionResolved = null;
+                Scene.EntityManager.PlayerOutputScale = null;
+            }
             base.OnStop();
         }
 
@@ -228,6 +234,25 @@ namespace Simulant.Content.HeavyweightShared
                 }
                 Show(fight);
             };
+        }
+
+        // 練習者打不動的目標，例如關著別人的籠子。
+        private readonly ConcurrentDictionary<uint, byte> _untouchable = new ConcurrentDictionary<uint, byte>();
+        /// <summary>練習者打這個目標有沒有傷害。</summary>
+        protected void SetUntouchable(SimActor actor, bool untouchable)
+        {
+            if (untouchable)
+                Root._untouchable[actor.Id] = 0;
+            else
+                Root._untouchable.TryRemove(actor.Id, out _);
+        }
+
+        /// <summary>沒有勾依輸出扣血時，傷害降低與打不動的目標一樣會反映在練習者打出的數字上。</summary>
+        private void HookOutputScale()
+        {
+            _untouchable.Clear();
+            if (!IsDemo)
+                Scene.EntityManager.PlayerOutputScale = target => _untouchable.ContainsKey(target.Id) ? 0 : OutputFactor(Self);
         }
 
         /// <summary>輸出倍率：陣亡 0，傷害降低 0.1（使用者說明的規則 6）。</summary>
@@ -536,7 +561,7 @@ namespace Simulant.Content.HeavyweightShared
             if (!IsAlive(slot) || Root._doomed.ContainsKey(slot))
                 return;
             var actor = Scene.Party[slot];
-            var fraction = Combat.Fraction(action, slot, victims, out var physical, out var estimated);
+            var fraction = DamageTaken(slot, action, Combat.Fraction(action, slot, victims, out var physical, out var estimated), periodic);
             if (estimated && _estimatedLogged.Add(action))
                 _host.LogSim($"【首領傷害】技能 {action} 沒有紀錄，用其他要躲的範圍的水準（推論）。");
             var pairs = ReadStatuses(actor);

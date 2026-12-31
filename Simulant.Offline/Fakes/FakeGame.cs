@@ -184,10 +184,53 @@ namespace Simulant.Game
             }
         }
 
+        /// <summary>
+        /// 有方向的範圍，判定的方向和施放者自己的面向不同。遊戲照施放者的面向播特效，所以畫面會朝向別的地方〔2026-12-30 錄影〕。
+        /// </summary>
+        internal static void TraceFacing(Simulation.Runtime.ActionDef action, uint caster, float facing, IEnumerable<uint> targets)
+        {
+            var source = Find(caster);
+            if (source == IntPtr.Zero || !Directional(action))
+                return;
+            var shown = new NativeCharacter { Ptr = source }.Rotation;
+            var gap = Math.Abs(Math.IEEERemainder(facing - shown, 2 * Math.PI));
+            if (gap > 0.02)
+                Trace?.Invoke($"朝向不符 {action.Id} 由 {BaseOf(source)} 判定 {facing * 180 / Math.PI:F0} 畫面 {shown * 180 / Math.PI:F0}");
+            // 照畫面上的範圍，打到的人應該站在裡面。隊員的判定位置最多晚 1 秒，邊緣留 2 公尺。
+            // 模型編號 0 是隊員打首領，不檢查。
+            var origin = Position(source);
+            foreach (var id in BaseOf(source) == 0 ? Enumerable.Empty<uint>() : targets)
+            {
+                var spot = Position(Find(id));
+                if (Enumerable.Range(0, 24).Any(step => action.Area.Contains(spot + 2 * new Vector2((float)Math.Sin(step * Math.PI / 12), (float)Math.Cos(step * Math.PI / 12)), origin, shown))
+                    || action.Area.Contains(spot, origin, shown))
+                    continue;
+                Trace?.Invoke($"畫面沒打到 {action.Id} 由 {BaseOf(source)}（{origin.X:F1},{origin.Y:F1}）朝 {shown * 180 / Math.PI:F0}，中招的人在（{spot.X:F1},{spot.Y:F1}）");
+            }
+        }
+
+        private static bool Directional(Simulation.Runtime.ActionDef action)
+        {
+            try
+            {
+                return action.Area.HasDirection;
+            }
+            catch (Exception)
+            {
+                return false; // 只有演出、技能表沒有範圍的招式
+            }
+        }
+
+        /// <summary>普攻走另一條路，另外記，和逐招對照用的「命中」分開。</summary>
+        internal static void TraceAuto(uint action, IEnumerable<uint> targets)
+            => Trace?.Invoke($"普攻 {action} 打到 {string.Join(",", targets.Select(Index).Where(index => index >= 0))}");
+
+        /// <summary>隊員的槽位，MT 是 0；不是隊員傳回 -1。</summary>
+        private static int Index(uint id) => Enumerable.Range(1, 8).FirstOrDefault(index => Marshal.ReadIntPtr(CharacterSlot(index)) is var address && address != IntPtr.Zero && address == Find(id)) - 1;
+
         /// <summary>記下一招由誰放、打到哪些隊員（MT 起算 0～7），用來和公開紀錄逐招對照。</summary>
         internal static void TraceHits(uint action, uint caster, IEnumerable<uint> targets)
         {
-            int Index(uint id) => Enumerable.Range(1, 8).FirstOrDefault(index => Marshal.ReadIntPtr(CharacterSlot(index)) is var address && address != IntPtr.Zero && address == Find(id)) - 1;
             if (Index(caster) < 0)
             {
                 var source = Find(caster);

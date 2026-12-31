@@ -194,43 +194,43 @@ namespace Simulant.Content.M9S.Data
             [168] = 59367, [297] = 38480, [409] = 3459, [811] = 1083451, [1178] = 81283, [1218] = 52941, [1362] = 35764, [1457] = 32143, [1889] = 33617, [1898] = 12771, [1917] = 19168, [1918] = 77744, [1921] = 29888, [2597] = 22764, [2642] = 136400, [2643] = 108252, [2680] = 27370, [2697] = 11324, [3365] = 26075, [3830] = 65389, [3892] = 33258, [3903] = 33480
         };
 
-        /// <summary>每一招未減傷的傷害 ÷ 目標血量上限的中位數。只有一欄有樣本時，另一欄用全部招式的平均比例換算〔推論〕。</summary>
+        /// <summary>每一招未減傷、首領滿足 0 層時的傷害 ÷ 目標血量上限的中位數。只有一欄有樣本時，另一欄用全部招式的平均比例換算〔推論〕。</summary>
         internal static readonly Dictionary<uint, IncomingHit> Hits = new Dictionary<uint, IncomingHit>
         {
-            [45926] = new IncomingHit(0.316, 0.873, false), // 坦克 23 筆、其他 66 筆
-            [45931] = new IncomingHit(0.114, 0.308, false), // 坦克 1 筆、其他 0 筆
-            [45932] = new IncomingHit(0.103, 0.340, false), // 坦克 1 筆、其他 1 筆
-            [45933] = new IncomingHit(0.337, 0.918, false), // 坦克 15 筆、其他 48 筆
-            [45935] = new IncomingHit(0.342, 0.922, false), // 坦克 5 筆、其他 17 筆
-            [45936] = new IncomingHit(0.363, 0.989, false), // 坦克 6 筆、其他 17 筆
-            [45938] = new IncomingHit(0.229, 0.696, false), // 坦克 6 筆、其他 29 筆
-            [45942] = new IncomingHit(0.186, 0.505, false), // 坦克 16 筆、其他 50 筆
-            [45943] = new IncomingHit(0.247, 0.667, false), // 坦克 1 筆、其他 0 筆
-            [45944] = new IncomingHit(0.243, 0.655, false), // 坦克 1 筆、其他 0 筆
-            [45951] = new IncomingHit(1.105, 2.982, false), // 坦克 11 筆、其他 0 筆
-            [45952] = new IncomingHit(1.273, 3.434, false), // 坦克 3 筆、其他 0 筆
-            [45955] = new IncomingHit(0.161, 0.425, false), // 坦克 42 筆、其他 156 筆
-            [45956] = new IncomingHit(0.281, 0.763, false), // 坦克 13 筆、其他 40 筆
-            [45963] = new IncomingHit(0.440, 1.188, true), // 坦克 15 筆、其他 0 筆
-            [45970] = new IncomingHit(0.229, 0.589, false), // 坦克 6 筆、其他 17 筆
-            [45974] = new IncomingHit(0.061, 0.172, false), // 坦克 4 筆、其他 9 筆
-            [45975] = new IncomingHit(0.060, 0.175, false), // 坦克 2 筆、其他 6 筆
-            [45977] = new IncomingHit(0.154, 0.415, false), // 坦克 15 筆、其他 0 筆
-            [45978] = new IncomingHit(0.058, 0.156, false), // 坦克 0 筆、其他 11 筆
-            [45979] = new IncomingHit(0.056, 0.151, false), // 坦克 0 筆、其他 21 筆
-            [45982] = new IncomingHit(0.232, 0.627, false), // 坦克 0 筆、其他 18 筆
-            [45983] = new IncomingHit(0.273, 0.692, false), // 坦克 3 筆、其他 15 筆
-            [45985] = new IncomingHit(0.265, 0.694, false), // 坦克 6 筆、其他 18 筆
-            [45987] = new IncomingHit(0.228, 0.614, false), // 坦克 0 筆、其他 8 筆
-            [45989] = new IncomingHit(0.315, 0.851, false), // 坦克 0 筆、其他 1 筆
-            [45991] = new IncomingHit(0.271, 0.702, false), // 坦克 3 筆、其他 5 筆
-            [45992] = new IncomingHit(0.249, 0.673, false), // 坦克 0 筆、其他 1 筆
-            [45994] = new IncomingHit(0.226, 0.609, false), // 坦克 1 筆、其他 0 筆
-            [47048] = new IncomingHit(0.193, 0.520, false), // 坦克 111 筆、其他 0 筆
-            [47235] = new IncomingHit(1.077, 2.905, false), // 坦克 5 筆、其他 0 筆
-            [48039] = new IncomingHit(0.192, 0.518, true), // 坦克 88 筆、其他 0 筆
+            [45926] = new IncomingHit(0.315, 0.835, false), // 坦克 23 筆、其他 66 筆
+            [45931] = new IncomingHit(0.114, 0.301, true), // 坦克 1 筆、其他 0 筆
+            [45932] = new IncomingHit(0.103, 0.340, true), // 坦克 1 筆、其他 1 筆
+            [45933] = new IncomingHit(0.327, 0.881, false), // 坦克 15 筆、其他 48 筆
+            [45935] = new IncomingHit(0.324, 0.881, false), // 坦克 5 筆、其他 17 筆
+            [45936] = new IncomingHit(0.333, 0.913, false), // 坦克 6 筆、其他 17 筆
+            [45938] = new IncomingHit(0.215, 0.662, false), // 坦克 6 筆、其他 29 筆
+            [45942] = new IncomingHit(0.178, 0.490, false), // 坦克 16 筆、其他 50 筆
+            [45943] = new IncomingHit(0.247, 0.652, false), // 坦克 1 筆、其他 0 筆
+            [45944] = new IncomingHit(0.240, 0.634, false), // 坦克 1 筆、其他 0 筆
+            [45951] = new IncomingHit(1.096, 2.892, false), // 坦克 11 筆、其他 0 筆
+            [45952] = new IncomingHit(1.168, 3.081, false), // 坦克 3 筆、其他 0 筆
+            [45955] = new IncomingHit(0.155, 0.404, false), // 坦克 42 筆、其他 156 筆
+            [45956] = new IncomingHit(0.280, 0.739, false), // 坦克 13 筆、其他 40 筆
+            [45963] = new IncomingHit(0.440, 1.162, true), // 坦克 15 筆、其他 0 筆
+            [45970] = new IncomingHit(0.219, 0.556, false), // 坦克 6 筆、其他 17 筆
+            [45974] = new IncomingHit(0.057, 0.157, false), // 坦克 4 筆、其他 9 筆
+            [45975] = new IncomingHit(0.056, 0.162, false), // 坦克 2 筆、其他 6 筆
+            [45977] = new IncomingHit(0.154, 0.406, false), // 坦克 15 筆、其他 0 筆
+            [45978] = new IncomingHit(0.059, 0.156, false), // 坦克 0 筆、其他 11 筆
+            [45979] = new IncomingHit(0.057, 0.151, false), // 坦克 0 筆、其他 21 筆
+            [45982] = new IncomingHit(0.219, 0.579, false), // 坦克 0 筆、其他 18 筆
+            [45983] = new IncomingHit(0.253, 0.640, false), // 坦克 3 筆、其他 15 筆
+            [45985] = new IncomingHit(0.243, 0.640, false), // 坦克 6 筆、其他 18 筆
+            [45987] = new IncomingHit(0.214, 0.566, false), // 坦克 0 筆、其他 8 筆
+            [45989] = new IncomingHit(0.296, 0.781, false), // 坦克 0 筆、其他 1 筆
+            [45991] = new IncomingHit(0.248, 0.650, false), // 坦克 3 筆、其他 5 筆
+            [45992] = new IncomingHit(0.255, 0.673, false), // 坦克 0 筆、其他 1 筆
+            [45994] = new IncomingHit(0.226, 0.596, false), // 坦克 1 筆、其他 0 筆
+            [47048] = new IncomingHit(0.183, 0.484, false), // 坦克 111 筆、其他 0 筆
+            [47235] = new IncomingHit(0.997, 2.631, false), // 坦克 5 筆、其他 0 筆
+            [48039] = new IncomingHit(0.184, 0.486, true), // 坦克 88 筆、其他 0 筆
             [1002942] = new IncomingHit(0.135, 0.249, false), // 坦克 10 筆、其他 4 筆
-            [1003074] = new IncomingHit(0.135, 0.365, false), // 坦克 5 筆、其他 0 筆
+            [1003074] = new IncomingHit(0.135, 0.357, false), // 坦克 5 筆、其他 0 筆
             [1004149] = new IncomingHit(0.138, 0.233, false), // 坦克 9 筆、其他 26 筆
         };
 

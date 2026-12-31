@@ -265,7 +265,7 @@ namespace Simulant.Content.M11S.Presets
                     if (Vector2.Distance(from, position) < StretchEnough)
                         near.Add(slot);
                     foreach (var member in struck.Where(IsAlive))
-                        Scene.Party[member].SetStatus(FireResistanceDown, 6.96f, 0, Boss);
+                        Afflict(member, FireResistanceDown, 6.96f);
                 }
                 var wrong = shots.SelectMany(shot => shot.Hit.Where(slot => slot != shot.Target))
                     .Concat(near).ToArray();

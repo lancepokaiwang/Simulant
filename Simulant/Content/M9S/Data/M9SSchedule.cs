@@ -190,6 +190,11 @@ namespace Simulant.Content.M9S.Data
         /// <summary>首領的滿足到這個層數後，硬核與半月斬的範圍變大〔BossMod〕。</summary>
         internal const int LargeSatiety = 8;
         internal const int MaxSatiety = 16;
+        /// <summary>
+        /// 首領的傷害倍率：滿足每一層多 1%〔FF Logs：三場 815 下，同一招打同一人比較，每層 0.97% ± 0.05%〕，
+        /// 過度滿足多 17%〔FF Logs：兩場只有 4 下普攻，1.12～1.20 倍〕。
+        /// </summary>
+        internal static double SatietyDamage(int stacks, bool over) => over ? 1.17 : 1 + 0.01 * stacks;
         /// <summary>群體殺戮讓首領增加的滿足層數〔FF Logs〕。</summary>
         internal const int MassSlaughterSatiety = 4;
 

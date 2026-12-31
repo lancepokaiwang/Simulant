@@ -426,14 +426,14 @@ namespace Simulant.Content.M10S.Presets
                 {
                     var hit = Slots(result);
                     // 火抗性降低 II 還在時又被跳到，陣亡（規則 2）。
-                    var again = hit.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(2937))).ToArray();
+                    var again = hit.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(2937)) && !Invulnerable(slot)).ToArray();
                     if (again.Length > 0)
                         Punish(MechanicError.Targeted("騰火踏浪", new[] { target }, hit, target).WithAttribution(again), again, HitPenalty.Death);
                     var others = hit.Except(again).Where(slot => slot != target).ToArray();
                     if (others.Length > 0)
                         Punish(MechanicError.Targeted("騰火踏浪", new[] { target }, hit, target).WithAttribution(others), others, HitPenalty.DamageDown);
                     foreach (var slot in hit.Where(IsAlive))
-                        Scene.Party[slot].SetStatus(2937, remaining, 0, Red);
+                        Afflict(slot, 2937, remaining);
                 }
             });
             AddFire("騰火踏浪", 0x1EBF32, center, 0, 2.1, position => Vector2.Distance(position, center) <= SnakingData.JumpRadius);

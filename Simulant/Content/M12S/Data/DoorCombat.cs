@@ -23,9 +23,7 @@ namespace Simulant.Content.M12S.Data
                 [46256] = (3935, 3.96f), // 細胞飛散的分散；0.2 秒後的塔不給
                 [46255] = (4149, 14.96f), // 被觸手扇形打到
                 [46258] = (4149, 14.91f), // 落點沒人踩的爆炸
-            },
-            // 肉塊爆炸：帶著連線拉斷的易傷被炸到，兩次都陣亡〔FF Logs〕。
-            AlsoLethal = new HashSet<uint> { 46239 }
+            }
         };
 
         internal static readonly Dictionary<ushort, uint> DamageOverTime = new Dictionary<ushort, uint> { [4149] = 1004149 };

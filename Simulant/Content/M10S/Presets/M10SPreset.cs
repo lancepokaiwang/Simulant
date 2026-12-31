@@ -56,6 +56,10 @@ namespace Simulant.Content.M10S.Presets
         protected sealed override AfflictionTable Afflictions => M10SCombat.Afflictions;
         protected sealed override bool CanAfflict(int slot) => !Scene.Party[slot].HasStatus(new StatusDef(M10SCombat.Caged));
 
+        /// <summary>水牢裡的人只吃到很少的外面傷害；水牢自己的持續傷害照算。</summary>
+        protected sealed override double DamageTaken(int slot, uint action, double fraction, bool periodic)
+            => periodic || CanAfflict(slot) ? fraction : Math.Min(fraction, M10SCombat.CagedDamage);
+
         /// <summary>
         /// 先打到 1 滴血的那隻不會倒：另一隻掩護牠（2412，參數 100；被掩護 2413），兩隻繼續打，另一隻歸零才一起結束。四場都是〔FF Logs〕。
         /// </summary>

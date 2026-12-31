@@ -289,6 +289,19 @@ namespace Simulant.Simulation.Runtime
             => ResolveActionResults(source, request, animationTarget, Convert.ToUInt32(actionId), hits,
                 animationLockOverride, positionOverride);
 
+        /// <summary>繁中服分支：把傷害效果乘上倍率；乘完是 0 就顯示為無效。</summary>
+        internal static ActionEffect ScaleDamage(ActionEffect effect, double scale)
+        {
+            var original = effect.Value | ((effect.Param4 & 0x40) != 0 ? (uint)effect.Param3 << 16 : 0u);
+            var scaled = (uint)Math.Round(original * scale);
+            if (scaled == 0)
+                return new ActionEffect { Type = 0x07 };
+            effect.Param3 = (byte)(scaled >> 16);
+            effect.Param4 = (byte)((effect.Param4 & ~0x40) | (scaled > ushort.MaxValue ? 0x40 : 0));
+            effect.Value = (ushort)scaled;
+            return effect;
+        }
+
         internal void ResolveActionResults(Character source, ActionRequest request, Character animationTarget, uint actionId,
             IReadOnlyList<(Character Target, List<ActionEffect> Effects)> hits, float? animationLockOverride = null,
             Vector3? positionOverride = null, double? playerJudgementAt = null, float? facingOverride = null, int casterModelId = 0,
@@ -312,7 +325,8 @@ namespace Simulant.Simulation.Runtime
             var damageOwner = PluginHost.Instance?.PlayerActions.EncounterEntities ?? this;
             List<(Character Target, uint Amount, int Index)> dealt = null;
             var damageResolver = damageOwner.PlayerDamageResolver;
-            if (damageResolver != null && source.Identity.Slot == 0)
+            var outputScale = damageOwner.PlayerOutputScale;
+            if ((damageResolver != null || outputScale != null) && source.Identity.Slot == 0)
             {
                 for (var hitIndex = 0; hitIndex < results.Count; hitIndex++)
                 {
@@ -321,11 +335,17 @@ namespace Simulant.Simulation.Runtime
                     {
                         if (effects[effectIndex].Type != 0x03)
                             continue;
-                        var amount = damageResolver(source, actionId, results[hitIndex].Target);
-                        if (amount == null)
-                            continue;
-
+                        var amount = damageResolver?.Invoke(source, actionId, results[hitIndex].Target);
                         var effect = effects[effectIndex];
+                        if (amount == null)
+                        {
+                            // 繁中服分支（2026-12-30）：原本固定的數值也要反映傷害降低。
+                            var scale = outputScale?.Invoke(results[hitIndex].Target) ?? 1;
+                            if (scale != 1)
+                                effects[effectIndex] = ScaleDamage(effect, scale);
+                            continue;
+                        }
+
                         // 繁中服分支（2026-12-16）：副本可以再決定暴擊、直擊（Param0 的 0x20、0x40）並調整數值；沒有設定時不變。
                         var damageRoll = damageOwner.PlayerDamageRoll;
                         if (damageRoll != null)

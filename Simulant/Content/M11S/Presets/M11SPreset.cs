@@ -242,7 +242,7 @@ namespace Simulant.Content.M11S.Presets
                 Scheduler.ScheduleAfter(0.8, () =>
                 {
                     if (!Finished && IsAlive(slot))
-                        Scene.Party[slot].SetStatus(FireResistanceDown, seconds, 0, Boss);
+                        Afflict(slot, FireResistanceDown, seconds);
                 }, "火抗性降低");
         }
     }

@@ -268,8 +268,8 @@ namespace Simulant.Content.M10S.Presets
                 if (Finished || !mixed)
                     return;
                 _blasts++;
-                // 被關的人受到的傷害只有約 4%〔FF Logs〕，不算被打到。
-                Scene.Grave.ExecuteUntargeted(Define(44487, ActionArea.Circle(60)), hits: AliveSlots.Except(_caged).Select(slot => Scene.Party[slot]).ToArray());
+                // 被關的人也會打到，傷害由水牢減輕〔FF Logs〕。
+                Scene.Grave.ExecuteUntargeted(Define(44487, ActionArea.Circle(60)), hits: AliveParty);
                 if (DamageActive)
                     DamageAdd(Scene.Grave, M10SCombat.BlastFraction);
                 else

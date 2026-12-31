@@ -121,6 +121,9 @@ namespace Simulant.Simulation.Runtime
             set => _area = value;
         }
 
+        /// <summary>繁中服分支：有明確指定範圍，而且轉向後範圍會不同（扇形、矩形、十字）。只有演出的招式沒有指定範圍，不算。</summary>
+        internal bool HasDirection => _area?.HasDirection == true;
+
         /// <summary>由施法者对每个实际命中者施加的状态。</summary>
         public StatusDef? HitStatus { get; set; }
 

@@ -11,12 +11,28 @@ MIT={int(a):(float(b),float(c)) for a,b,c in re.findall(r'\[(\d+)\] = new Mitiga
 JOBS={'Royal Authority':19,'Fell Cleave':21,'Drakesbane':22,'Glare III':24,'Fire IV':25,'Broil IV':28,'Souleater':32,'Fall Malefic':33,
       'Yukikaze':34,'Solid Barrel':37,'Cascade':38,'Void Reaping':39,'Dosis III':40,'Twinfang Bite':41}
 TANK={19,21,32,37}; HEAL={24,28,33,40}; MELEE={22,34,39,41}
+# 物理招式〔遊戲資料〕：技能表 AttackType 1～3，其餘（5）是魔法。不要用減傷倍率反推：沒有分辨力的時候會猜錯。
+PHYSICAL={45931,45932,45963,48039}
 BOSS='Vamp Fatale'; COMBINED={500000,500001}
+# 首領的滿足（4727）每一層讓牠的傷害多 1%，過度滿足（4728）多 17%：招式傷害先還原成 0 層再取中位數，模擬時依當下的層數加回去。
+# 小怪的招式與持續傷害不受影響。數值要和 M9SSchedule.SatietyDamage、M9SCombat.FromAdds 相同。
+FROM_ADDS={45927,45928,45929,45930,45931,45932,45941,45963,45964,45965,45977,45978,45979,45992,45993,45994,45995,46857}
+def satiety(ev):
+    n=0; over=False; at={}
+    for e in ev:
+        t=e['type']; a=e.get('abilityGameID') or 0
+        if a==1004727: n={'applybuff':1,'removebuff':0}.get(t,e.get('stack',n))
+        elif a==1004728: over=t!='removebuff'
+        elif a<1000000 and a not in FROM_ADDS:
+            f=1.17 if over else 1+.01*n
+            if t=='calculateddamage': at[e.get('packetID'),e.get('targetID')]=f
+            elif t=='damage' and not e.get('tick'): e['satiety']=at.get((e.get('packetID'),e.get('targetID')),f)
 class Log:
     def __init__(s,key):
         info=json.load(open(os.path.join(root,key+'_info.json'),encoding='utf-8-sig')); s.ev=json.load(open(os.path.join(root,key+'_events.json'),encoding='utf-8-sig'))
         t0=info['fight']['startTime']
         for e in s.ev: e['t']=(e['timestamp']-t0)/1000
+        satiety(s.ev)
         s.ab={a['gameID']:a['name'] for a in info['masterData']['abilities']}; s.act={a['id']:a.get('name') for a in info['masterData']['actors']}
         s.owner={a['id']:a.get('petOwner') for a in info['masterData']['actors']}
         s.party=[e['sourceID'] for e in s.ev if e['type']=='combatantinfo']
@@ -103,7 +119,7 @@ for l in logs:
         elif t=='damage' and e.get('targetID') in l.party and e.get('sourceID') not in l.party and e['abilityGameID'] not in COMBINED:
             u=e.get('unmitigatedAmount') or 0
             if u<=0: continue
-            r=u/l.hp[e['targetID']]
+            r=u/l.hp[e['targetID']]/e.get('satiety',1)
             if r<3: ratio[e['abilityGameID']][0 if l.job[e['targetID']] in TANK else 1].append(r)
             s=snap.get((e.get('packetID'),e['targetID']))
             if s is None or not e.get('multiplier') or e.get('tick'): continue
@@ -120,7 +136,7 @@ print(f'非坦克／坦克 比例中位數 {k:.2f}',file=sys.stderr)
 hits=[]
 for a,(T,N) in sorted(ratio.items()):
     t=st.median(T) if T else st.median(N)/k; n=st.median(N) if N else st.median(T)*k
-    phys=kind[a][0]<kind[a][1]-1e-6
+    phys=a in PHYSICAL
     hits.append((a,t,n,phys,len(T),len(N)))
 # ── 隊友的計畫 ──
 plan=[]; open_={}
@@ -194,7 +210,7 @@ def replay():
             m=1
             for y in ids:
                 if y in MIT: m*=1-MIT[y][0 if h[3] else 1]
-            d=(h[1] if i<2 else h[2])*L.hp[S[i]]*m
+            d=(h[1] if i<2 else h[2])*L.hp[S[i]]*m*e.get('satiety',1)
             for y in led:
                 if y[1]==i and y[2]>=t and d>0: u=min(d,y[3]); y[3]-=u; d-=u
             hp[i]-=d
@@ -222,7 +238,7 @@ table('ActionDamage','各職業每個技能打一下的平均傷害（含暴擊�
 w('        internal static readonly Dictionary<uint, int> JobAverage = new Dictionary<uint, int>\n        {\n            '+', '.join(f'[{j}] = {v}' for j,v in sorted(jobavg.items()))+'\n        };\n')
 table('PlayerHeal','各職業每個技能的平均治療量（含溢補）；持續回復的鍵是 1000000＋狀態編號。',H)
 w('        /// <summary>護盾能吸收的量（這三場的血量單位）。</summary>\n        internal static readonly Dictionary<ushort, double> ShieldSize = new Dictionary<ushort, double>\n        {\n            '+', '.join(f'[{x}] = {v}' for x,v in sorted(SIZE.items()))+'\n        };\n')
-w('        /// <summary>每一招未減傷的傷害 ÷ 目標血量上限的中位數。只有一欄有樣本時，另一欄用全部招式的平均比例換算〔推論〕。</summary>\n        internal static readonly Dictionary<uint, IncomingHit> Hits = new Dictionary<uint, IncomingHit>\n        {')
+w('        /// <summary>每一招未減傷、首領滿足 0 層時的傷害 ÷ 目標血量上限的中位數。只有一欄有樣本時，另一欄用全部招式的平均比例換算〔推論〕。</summary>\n        internal static readonly Dictionary<uint, IncomingHit> Hits = new Dictionary<uint, IncomingHit>\n        {')
 for a,t,n,ph,nt,nn in hits: w(f'            [{a}] = new IncomingHit({t:.3f}, {n:.3f}, {"true" if ph else "false"}), // 坦克 {nt} 筆、其他 {nn} 筆')
 w('        };\n')
 def chunk(name,doc,typ,rows,parse):

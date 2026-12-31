@@ -207,8 +207,21 @@ namespace Simulant.Content.HeavyweightShared
     {
         /// <summary>技能 → 狀態與秒數。</summary>
         internal Dictionary<uint, (ushort Status, float Seconds)> OnHit;
-        /// <summary>自己不附加易傷，但帶著易傷被打到也會死的技能。</summary>
-        internal HashSet<uint> AlsoLethal = new HashSet<uint>();
+        /// <summary>技能 → 屬性耐性降低的狀態；身上有這個狀態時被打到就陣亡。物理與魔法易傷依傷害類型判斷，不用列。</summary>
+        internal Dictionary<uint, ushort> Weakness = new Dictionary<uint, ushort>();
+    }
+
+    /// <summary>
+    /// 繁中服分支：易傷只加重同一類的傷害。登天鬥 16 場戰報：帶著魔法易傷吃魔法傷害，原始傷害是平常的 18 到 60 倍，沒開無敵的全部陣亡；
+    /// 吃物理傷害（普通攻擊）則和平常一樣。物理易傷反過來，吃魔法傷害（大火 30 次）也和平常一樣〔FF Logs〕。
+    /// </summary>
+    internal static class VulnerabilityRules
+    {
+        internal const ushort PhysicalUp = 2940, MagicUp = 2941;
+
+        /// <summary>這種傷害類型會被哪個易傷加重；0 是沒有。類型是技能表的 AttackType：1 斬擊、2 突刺、3 打擊、5 魔法〔遊戲資料〕。</summary>
+        internal static ushort AmplifierOf(uint attackType)
+            => attackType == 5 ? MagicUp : attackType >= 1 && attackType <= 3 ? PhysicalUp : (ushort)0;
     }
 
     internal struct PlannedCure
@@ -249,6 +262,8 @@ namespace Simulant.Content.HeavyweightShared
         internal Dictionary<uint, IncomingHit> Hits;
         /// <summary>平均分攤的招式與紀錄裡的分攤人數；人數不同時每個人吃到的量照比例變〔推論〕。</summary>
         internal Dictionary<uint, int> Shared;
+        /// <summary>分攤人數少到傷害不照比例的情況：（技能、實際人數）→ 每人的量〔FF Logs〕。</summary>
+        internal Dictionary<(uint Action, int Victims), IncomingHit> ByVictims = null;
         /// <summary>不吃首領身上減益（昏亂、牽制、血仇、武裝解除）的招式。沒有資料的層是 null，全部都吃。</summary>
         internal uint[] IgnoreBossDebuffs = null;
         internal PlannedBuff[] Statuses;
@@ -273,6 +288,8 @@ namespace Simulant.Content.HeavyweightShared
         {
             var hit = HitOf(action, out estimated);
             physical = hit.Physical;
+            if (ByVictims != null && ByVictims.TryGetValue((action, victims), out var exact))
+                return slot < 2 ? exact.Tank : exact.Other;
             var share = Shared != null && Shared.TryGetValue(action, out var usual) && victims > 0 ? (double)usual / victims : 1;
             return (slot < 2 ? hit.Tank : hit.Other) * share;
         }

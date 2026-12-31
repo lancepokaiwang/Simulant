@@ -96,7 +96,7 @@ namespace Simulant.Content.M12S.Data
             [46293] = new IncomingHit(0.293, 0.831, false), // 坦克 7 筆、其他 27 筆
             [46294] = new IncomingHit(1.133, 3.062, false), // 坦克 8 筆、其他 0 筆
             [46295] = new IncomingHit(0.680, 1.802, false), // 坦克 15 筆、其他 52 筆
-            [46398] = new IncomingHit(0.207, 0.559, false), // 坦克 0 筆、其他 1 筆
+            [46398] = new IncomingHit(0.207, 0.559, true), // 坦克 0 筆、其他 1 筆
             [47395] = new IncomingHit(0.033, 0.158, false), // 坦克 4 筆、其他 16 筆
             [47545] = new IncomingHit(0.342, 0.924, false), // 坦克 0 筆、其他 15 筆
             [47558] = new IncomingHit(0.323, 0.870, false), // 坦克 11 筆、其他 35 筆

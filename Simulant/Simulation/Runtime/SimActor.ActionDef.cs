@@ -34,7 +34,7 @@ namespace Simulant.Simulation.Runtime
             var hitTargets = resolved.HitActors.Where(actor => actor?.IsActive == true)
                 .Select(actor => actor.Entity).Distinct().ToArray();
             // 繁中服分支：出招前通知副本，見 SimEntityManager.ActionResolving。
-            Manager?.ActionResolving?.Invoke(this, action.Id);
+            Manager?.ActionResolving?.Invoke(this, action, facing);
             // 繁中服分支（讀條後的停頓）：出招的同一刻才收掉詠唱姿勢，首領至少停頓 BossRecovery 的秒數；有指定動畫鎖的再照上游延長。
             BeforeActionEffect();
             var animationLock = action.AnimationLock;

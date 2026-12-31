@@ -1,5 +1,6 @@
 using Simulant.Content.HeavyweightShared;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Simulant.Content.M10S.Data
 {
@@ -29,9 +30,13 @@ namespace Simulant.Content.M10S.Data
                 [46585] = (2941, 0.96f), [46586] = (2941, 0.96f), // 滑板死刑
                 [46545] = (2941, 0.96f), [46546] = (2941, 0.96f), // 極限浪波
             },
-            // 雙重扇形的第二發：帶著空中旋火的易傷吃到，兩次都陣亡〔FF Logs〕。
-            AlsoLethal = new HashSet<uint> { 46559 }
+            // 火抗性降低還在時，再被火紅的火屬性招式打到就陣亡。屬性取自技能表〔遊戲資料〕；四場戰報都沒有人這樣吃到，後果是〔推論〕。
+            Weakness = new uint[] { 45953, 46487, 46510, 46523, 46524, 46525, 46526, 46529, 46531, 46538, 46545, 46577, 46581, 46585, 47390, 47391, 47392, 47393 }
+                .ToDictionary(action => action, _ => (ushort)2937)
         };
+
+        /// <summary>關在水牢裡的人受到外面的傷害，最多是血量上限的這個比例：極限浪波與混合爆破都是 0.04〔FF Logs〕。</summary>
+        internal const double CagedDamage = 0.042;
 
         internal static DamageCurve Grave => M10SCombatData.Grave[0];
         /// <summary>混合爆破一次打掉水牢的比例。紀錄是 15%〔FF Logs〕；多給 0.1% 讓隊伍的份有約 6% 的餘裕〔自訂〕。</summary>

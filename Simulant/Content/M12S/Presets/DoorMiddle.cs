@@ -143,7 +143,7 @@ namespace Simulant.Content.M12S.Presets
                     if (distance > 1)
                         SimKnockback.Resolve(Scheduler, new[] { actor }, KnockbackEffect.Directional((float)HeadingOf(actor.Pos, DoorData.Center), distance - 0.5f, 0.6f),
                             ignoreImmunity: true, name: "吸到場中");
-                    actor.SetStatus(BindStatus, 5, 0, Boss);
+                    Bind(slot, 5, 0.7);
                 }
                 wall = 0x0A;
                 Effect(wall, 0x1, 0x1);

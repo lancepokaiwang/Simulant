@@ -655,7 +655,7 @@ namespace Simulant.Content.M12S.Presets
                 if (Scene.Party[slot].HasStatus(new StatusDef(MagicVulnerability)) && !Invulnerable(slot))
                     Punish(MechanicError.Rule(name, new[] { slot }, "身上還有魔法易傷").WithAttribution(new[] { slot }), new[] { slot }, HitPenalty.Death);
                 else
-                    Scene.Party[slot].SetStatus(MagicVulnerability, seconds, 0, Boss);
+                    Afflict(slot, MagicVulnerability, seconds);
         }
 
         /// <summary>被範圍打到：身上還有魔法易傷的人陣亡（規則 2），其他人給傷害降低。</summary>

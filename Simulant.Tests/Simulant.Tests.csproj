@@ -59,6 +59,8 @@
 		<Compile Include="..\Simulant\Content\M10S\Data\M10SCombatData.cs" Link="Linked\M10SCombatData.cs" />
 		<Compile Include="..\Simulant\Content\M12S\Data\DoorCombat.cs" Link="Linked\DoorCombat.cs" />
 		<Compile Include="..\Simulant\Content\M12S\Data\DoorCombatData.cs" Link="Linked\DoorCombatData.cs" />
+		<Compile Include="..\Simulant\Content\M12S\Data\LordCombat.cs" Link="Linked\LordCombat.cs" />
+		<Compile Include="..\Simulant\Content\M12S\Data\LordCombatData.cs" Link="Linked\LordCombatData.cs" />
 		<Compile Include="..\Simulant\Content\M10S\Data\M10SCombat.cs" Link="Linked\M10SCombat.cs" />
 		<Compile Include="..\Simulant\Content\M10S\Data\GraveData.cs" Link="Linked\GraveData.cs" />
 		<Compile Include="..\Simulant\Content\M10S\Data\SnakingData.cs" Link="Linked\SnakingData.cs" />

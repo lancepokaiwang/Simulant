@@ -197,6 +197,8 @@ namespace Simulant.Content.M9S.Presets
                 Cells[index].TetherTo(Scene.Party[slot], ChainTether);
                 Cells[index].SetStatus((ushort)(CellStatus + index), 0, 0, Boss);
                 Scene.Party[slot].SetStatus((ushort)(LockedStatus + index), 0, 50, Boss); // 參數 50〔FF Logs〕
+                // 只有被關的人打得動自己的籠子〔狀態說明〕。
+                SetUntouchable(Cells[index], slot != Self);
             }, "籠子出現");
             timeline.At(hit + CellData.CellTargetable, () =>
             {
@@ -248,6 +250,7 @@ namespace Simulant.Content.M9S.Presets
                 if (slot < 0)
                     return;
                 _prisoner[index] = -1;
+                SetUntouchable(Cells[index], false);
                 Cells[index].CancelTether();
                 Cells[index].SetTargetable(false);
                 Cells[index].TakeDamage(uint.MaxValue);

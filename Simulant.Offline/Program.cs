@@ -104,6 +104,20 @@ namespace Simulant.Offline
             _host = Host();
             if (args[1] == "-ground-slots")
                 return CheckGroundSlots();
+            if (args[1] == "-scale")
+            {
+                // 傷害降低與打不動的目標：練習者打出的數字。
+                foreach (var damage in new uint[] { 4000, 65535, 97314, 176445 })
+                    foreach (var scale in new[] { 1, 0.1, 0 })
+                    {
+                        var effect = SimEntityManager.ScaleDamage(new Simulant.Game.FFCS.Client.Game.Character.ActionEffectHandler.Effect
+                        {
+                            Type = 0x03, Value = (ushort)damage, Param3 = (byte)(damage >> 16), Param4 = (byte)(damage > ushort.MaxValue ? 0x40 : 0)
+                        }, scale);
+                        Console.WriteLine($"原本 {damage} × {scale} → {(effect.Type == 0x03 ? ((effect.Param4 & 0x40) != 0 ? effect.Param3 << 16 : 0) + effect.Value + "" : "無效")}");
+                    }
+                return 0;
+            }
             if (args[1] == "-branches")
                 return ListBranches();
             var type = typeof(Program).Assembly.GetTypes().Where(item => !item.IsAbstract && typeof(SimPresetBase).IsAssignableFrom(item))
@@ -309,7 +323,12 @@ namespace Simulant.Offline
                 FakeGame.Trace = message =>
                 {
                     lock (Gate)
+                    {
                         _log.WriteLine($"{Now(),8:F2} [畫面] {message}");
+                        // 判定正確但特效打向別處，隊員不會失誤，所以要另外算問題。
+                        if (message.StartsWith("朝向不符") || message.StartsWith("畫面沒打到"))
+                            problems.Add($"{Now(),8:F2} [Error] {message}");
+                    }
                 };
                 Simulant.Core.Logging.SimTrace.Attach(message =>
                 {
@@ -357,6 +376,36 @@ namespace Simulant.Offline
                         actor.StopMoving();
                         actor.ActorSetPos(new System.Numerics.Vector3(party[int.Parse(part[2])].Pos + new System.Numerics.Vector2(offset[0], offset[1]), 0), actor.Heading);
                     }, "離線檢查：搬動隊員");
+                }
+                // AFFLICT=秒數:槽位:狀態:持續秒數（可用 ; 分隔好幾個）：在那一刻給隊員一個減益，檢查之後被打到有沒有真的加重。
+                foreach (var item in playback == null ? (Environment.GetEnvironmentVariable("AFFLICT") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>())
+                {
+                    var part = item.Split(':');
+                    var run = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                    var afflict = run.GetType().GetMethod("Afflict", BindingFlags.Instance | BindingFlags.NonPublic);
+                    scheduler.Schedule(double.Parse(part[0]), () =>
+                    {
+                        lock (Gate)
+                            _log.WriteLine($"{Now(),8:F2} [注入] {item}");
+                        afflict.Invoke(run, new object[] { int.Parse(part[1]), ushort.Parse(part[2]), float.Parse(part[3]) });
+                    }, "離線檢查：給減益");
+                }
+                // LOCKAT=秒數,秒數…：記下那時每位隊員是不是被定身，檢查束縛有沒有真的鎖住移動。
+                foreach (var at in (Environment.GetEnvironmentVariable("LOCKAT") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(double.Parse))
+                {
+                    var run = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                    scheduler.Schedule(at, () =>
+                    {
+                        var party = ((SimScene)run.GetType().GetProperty("Scene", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run)).Party;
+                        var before = party.Select(actor => actor.Pos).ToArray();
+                        foreach (var actor in party)
+                            actor.MoveTo(actor.Pos + new System.Numerics.Vector2(0, 3), 6);
+                        scheduler.Schedule(at + 0.3, () =>
+                        {
+                            lock (Gate)
+                                _log.WriteLine($"{Now(),8:F2} [定身] " + string.Join(" ", party.Select((actor, slot) => (actor.MovementLocked ? "鎖" : "動") + $"{System.Numerics.Vector2.Distance(actor.Pos, before[slot]):F1}")));
+                        }, "離線檢查：量有沒有移動");
+                    }, "離線檢查：叫隊員移動");
                 }
                 // 檢查借用的畫面（白幕、演出鏡頭）有沒有還：FAILAT=秒數 讓節點出錯、PAUSEAT=秒數 暫停兩秒再繼續、FAILFADE=次數 讓前幾次退白幕出錯、
                 // STOPAT=秒數 在那時按停止、PAUSEHIT=1 在轉白的呼叫執行到一半時按暫停。

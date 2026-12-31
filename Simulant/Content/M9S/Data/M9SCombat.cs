@@ -20,6 +20,15 @@ namespace Simulant.Content.M9S.Data
             [Bleed] = 1002942, [InsideLeak] = 1003074, [AfterLeak] = 1003074, [Burn] = 1004149
         };
 
+        /// <summary>
+        /// 小怪自己的招式，首領的滿足不會讓它們變痛。出招者照三場紀錄的 cast 事件〔FF Logs〕：棺材機與電鋸 45927～45932、蝙蝠爆炸 45941、
+        /// 連枷 45963 與 45965、籠子裡的敵人 45977～45979、女孩蝙蝠 45992～45995、鐵釘落下 46857。45964（連枷的塔沒人踩）沒有紀錄，算連枷的〔推論〕。
+        /// </summary>
+        internal static readonly HashSet<uint> FromAdds = new HashSet<uint>
+        {
+            45927, 45928, 45929, 45930, 45931, 45932, 45941, 45963, 45964, 45965, 45977, 45978, 45979, 45992, 45993, 45994, 45995, 46857
+        };
+
         /// <summary>打到人就附加的易傷與耐性降低〔FF Logs：附加次數和命中次數相同〕。機制自己給的不在這裡。</summary>
         internal static readonly AfflictionTable Afflictions = new AfflictionTable
         {

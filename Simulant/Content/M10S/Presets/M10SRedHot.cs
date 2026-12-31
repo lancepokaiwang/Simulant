@@ -243,7 +243,7 @@ namespace Simulant.Content.M10S.Presets
                     var hit = Slots(result);
                     var others = hit.Where(slot => slot != baiter).ToArray();
                     // 火抗性降低還在時又被衝刺打到，陣亡（規則 2）；第一次是傷害降低〔推論：同場地分割時的浪頂熾火〕。
-                    var weakened = others.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(FireResistanceDown))).ToArray();
+                    var weakened = others.Where(slot => Scene.Party[slot].HasStatus(new StatusDef(FireResistanceDown)) && !Invulnerable(slot)).ToArray();
                     if (weakened.Length > 0)
                         Punish(MechanicError.Targeted("浪頂熾火", new[] { baiter }, hit, baiter).WithAttribution(weakened), weakened, HitPenalty.Death);
                     if (others.Length > weakened.Length)
@@ -252,7 +252,7 @@ namespace Simulant.Content.M10S.Presets
                     if (Vector2.Distance(from, target) < FlameFloaterData.SafeTether)
                         Punish(MechanicError.Rule("浪頂熾火", new[] { baiter }, "連線太短，要拉到變色").WithAttribution(new[] { baiter }), new[] { baiter }, HitPenalty.DamageDown);
                     foreach (var slot in hit.Where(IsAlive))
-                        Scene.Party[slot].SetStatus(FireResistanceDown, FireResistanceDownSeconds[order], 0, Boss);
+                        Afflict(slot, FireResistanceDown, FireResistanceDownSeconds[order]);
                 }
             });
             AddFire("浪頂熾火", FlameFire, from, heading, FlameFireDelay, position => FlameFloaterData.OnFire(position, from, target));

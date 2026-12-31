@@ -217,6 +217,7 @@ namespace Simulant.Content.M9S.Presets
         // ── 滿足 ──
         private const ushort SatietyStatus = 4727;
         private int _satiety;
+        private bool _overSatisfied;
         protected int Satiety => Top._satiety;
         protected bool LargeAttacks => Satiety >= M9SSchedule.LargeSatiety;
 
@@ -234,7 +235,12 @@ namespace Simulant.Content.M9S.Presets
         {
             Boss.RemoveStatus(SatietyStatus);
             Boss.SetStatus(4728, 9999, 0, Boss);
+            Top._overSatisfied = true;
         }
+
+        /// <summary>首領越滿足打得越痛。持續傷害與小怪的招式不變。</summary>
+        protected sealed override double DamageTaken(int slot, uint action, double fraction, bool periodic)
+            => periodic || M9SCombat.FromAdds.Contains(action) ? fraction : fraction * M9SSchedule.SatietyDamage(Satiety, Top._overSatisfied);
 
         // ── 重複出現的機制（時間是該段的秒數）──
         protected static readonly Vector2[] NeutralSpots =

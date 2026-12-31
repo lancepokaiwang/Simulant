@@ -220,7 +220,7 @@ namespace Simulant.Content.M12S.Presets
 
         // ── 常用 ──
 
-        protected const ushort MagicVulnerability = 2941, PoisonDown = 3935, BindStatus = 2518, BossPose = 3913;
+        protected const ushort MagicVulnerability = 2941, PoisonDown = 3935, BossPose = 3913;
 
         /// <summary>毒屬性耐性降低：身上已經有的時候再吃就陣亡（規則 2）。</summary>
         protected void Poison(string name, int slot, float seconds)

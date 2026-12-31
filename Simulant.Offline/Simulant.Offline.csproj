@@ -20,7 +20,7 @@
 		<TreatWarningsAsErrors>false</TreatWarningsAsErrors>
 	</PropertyGroup>
 	<ItemGroup>
-		<Compile Include="..\Simulant\**\*.cs" Exclude="..\Simulant\bin\**;..\Simulant\obj\**;..\Simulant\Core\PluginLog.cs;..\Simulant\Core\GameChat.cs;..\Simulant\Game\IMemoryObject.cs;..\Simulant\Simulation\Timeline\SimScheduler.cs;..\Simulant\Simulation\Runtime\SimActor.ActionDef.cs;..\Simulant\Core\Party\SimPartyService.cs;..\Simulant\Core\Entity\SimEnemyList.cs;..\Simulant\Game\IntPtrExtensions.cs;..\Simulant\Game\GameConnection.cs;..\Simulant\Game\GameInterop.cs" Link="Plugin\%(RecursiveDir)%(Filename)%(Extension)" />
+		<Compile Include="..\Simulant\**\*.cs" Exclude="..\Simulant\bin\**;..\Simulant\obj\**;..\Simulant\Core\PluginLog.cs;..\Simulant\Core\GameChat.cs;..\Simulant\Game\IMemoryObject.cs;..\Simulant\Simulation\Timeline\SimScheduler.cs;..\Simulant\Simulation\Runtime\SimActor.ActionDef.cs;..\Simulant\Content\HeavyweightShared\HeavyweightPreset.cs;..\Simulant\Core\Party\SimPartyService.cs;..\Simulant\Core\Entity\SimEnemyList.cs;..\Simulant\Game\IntPtrExtensions.cs;..\Simulant\Game\GameConnection.cs;..\Simulant\Game\GameInterop.cs" Link="Plugin\%(RecursiveDir)%(Filename)%(Extension)" />
 		<EmbeddedResource Include="..\Simulant\Resources\NpcIndexes\*.csv" LogicalName="Simulant.Data.%(Filename)%(Extension)" />
 		<EmbeddedResource Include="..\Simulant\Resources\ReservedData\*.tsv" LogicalName="Simulant.ReservedData.%(Filename)%(Extension)" />
 	</ItemGroup>
@@ -42,13 +42,15 @@
 		<PackageReference Include="System.Numerics.Vectors" Version="4.6.1" />
 		<PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2" />
 	</ItemGroup>
-	<!-- 這三個檔照原檔改寫：排程器改用虛擬時鐘，日誌與每一招打到的人另外交給檢查程式。每次建置重新產生，不會和外掛脫節。 -->
+	<!-- 這四個檔照原檔改寫：排程器改用虛擬時鐘，日誌、每一招與普攻打到的人另外交給檢查程式。每次建置重新產生，不會和外掛脫節。 -->
 	<Target Name="PatchSources" BeforeTargets="CoreCompile">
 		<PropertyGroup>
 			<_Scheduler>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\Simulant\Simulation\Timeline\SimScheduler.cs').Replace('Stopwatch', 'VirtualClock').Replace('Monitor.', 'VirtualMonitor.'))</_Scheduler>
 			<_Log>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\Simulant\Core\PluginLog.cs').Replace('var item = new LogItem', 'Sink?.Invoke(type, message); var item = new LogItem').Replace('private const int MaxCountPerLevel', 'internal static Action&lt;LogType, string&gt; Sink; private const int MaxCountPerLevel'))</_Log>
-			<_Action>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\Simulant\Simulation\Runtime\SimActor.ActionDef.cs').Replace('Manager?.ActionResolved?.Invoke(this', 'Simulant.Game.FakeGame.TraceHits(action.Id, Id, resolved.HitActors.Where(actor => actor?.IsActive == true).Select(actor => actor.Id)); Manager?.ActionResolved?.Invoke(this'))</_Action>
+			<_Action>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\Simulant\Simulation\Runtime\SimActor.ActionDef.cs').Replace('Manager?.ActionResolved?.Invoke(this', 'Simulant.Game.FakeGame.TraceFacing(action, Id, facing, resolved.HitActors.Where(actor => actor?.IsActive == true).Select(actor => actor.Id)); Simulant.Game.FakeGame.TraceHits(action.Id, Id, resolved.HitActors.Where(actor => actor?.IsActive == true).Select(actor => actor.Id)); Manager?.ActionResolved?.Invoke(this'))</_Action>
+			<_Preset>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\Simulant\Content\HeavyweightShared\HeavyweightPreset.cs').Replace('Root.ResolveHits(boss, action, targets)', 'Simulant.Game.FakeGame.TraceAuto(action, targets.Select(actor => actor.Id)); Root.ResolveHits(boss, action, targets)'))</_Preset>
 		</PropertyGroup>
+		<WriteLinesToFile File="$(IntermediateOutputPath)HeavyweightPreset.g.cs" Lines="$([MSBuild]::Escape($(_Preset)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
 		<WriteLinesToFile File="$(IntermediateOutputPath)SimActor.ActionDef.g.cs" Lines="$([MSBuild]::Escape($(_Action)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
 		<WriteLinesToFile File="$(IntermediateOutputPath)SimScheduler.g.cs" Lines="$([MSBuild]::Escape($(_Scheduler)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
 		<WriteLinesToFile File="$(IntermediateOutputPath)PluginLog.g.cs" Lines="$([MSBuild]::Escape($(_Log)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
@@ -56,6 +58,7 @@
 			<Compile Include="$(IntermediateOutputPath)SimScheduler.g.cs" />
 			<Compile Include="$(IntermediateOutputPath)PluginLog.g.cs" />
 			<Compile Include="$(IntermediateOutputPath)SimActor.ActionDef.g.cs" />
+			<Compile Include="$(IntermediateOutputPath)HeavyweightPreset.g.cs" />
 		</ItemGroup>
 	</Target>
 </Project>

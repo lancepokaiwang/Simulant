@@ -26,7 +26,13 @@ namespace Simulant.Content.M11S.Data
             Shared = new Dictionary<uint, int>
             {
                 [46091] = 2, [46096] = 6, [46101] = 8, [46107] = 8, [46109] = 4, [46116] = 2, [46124] = 2, [46138] = 4, [46153] = 4, [46167] = 2,
-                [46171] = 2, [47038] = 4
+                [46171] = 2, [47038] = 4, [46174] = 8
+            },
+            // 碎心踢：單吃約是血量上限的 1.6 倍（三場 15 下），兩位坦克分攤時每人最多 0.59〔FF Logs〕。首領疊的傷害提升已經包含在內。
+            // 非坦克沒有單吃的紀錄，4 是〔推論〕。
+            ByVictims = new Dictionary<(uint, int), IncomingHit>
+            {
+                [(46174, 1)] = new IncomingHit(1.6, 4, false), [(46174, 2)] = new IncomingHit(0.59, 2, false)
             }
         };
         /// <summary>打到人就附加的易傷與耐性降低〔FF Logs：附加次數和命中次數相同〕。機制自己給的不在這裡。</summary>
@@ -42,8 +48,8 @@ namespace Simulant.Content.M11S.Data
                 [46171] = (2941, 2.96f), [47038] = (2941, 2.96f), // 四向與二向回旋火
                 [46153] = (2941, 0.96f), // 重隕石
             },
-            // 平臺上的隕石直線：同一瞬間被連線直線打到又站在上面，陣亡〔FF Logs：1 次〕。
-            AlsoLethal = new HashSet<uint> { 46146 }
+            // 王者隕石震兩道同時打到：第二道是平常的六倍，兩個人都陣亡〔FF Logs〕。其他火屬性招式沒有被火抗性降低加重（四向回旋火 3 次）〔FF Logs〕。
+            Weakness = new Dictionary<uint, ushort> { [46169] = 2937 }
         };
 
         internal static readonly Dictionary<ushort, uint> DamageOverTime = new Dictionary<ushort, uint> { [Burn] = 1003065, [3066] = 1003066 };

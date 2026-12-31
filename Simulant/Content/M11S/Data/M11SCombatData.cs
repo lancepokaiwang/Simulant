@@ -80,8 +80,8 @@ namespace Simulant.Content.M11S.Data
         {
             [46085] = new IncomingHit(0.199, 0.618, true), // 坦克 156 筆、其他 2 筆
             [46086] = new IncomingHit(0.363, 0.999, true), // 坦克 24 筆、其他 87 筆
-            [46091] = new IncomingHit(1.260, 3.209, false), // 坦克 6 筆、其他 0 筆
-            [46092] = new IncomingHit(0.282, 0.717, false), // 坦克 0 筆、其他 18 筆
+            [46091] = new IncomingHit(1.260, 3.209, true), // 坦克 6 筆、其他 0 筆
+            [46092] = new IncomingHit(0.282, 0.717, true), // 坦克 0 筆、其他 18 筆
             [46095] = new IncomingHit(1.333, 3.394, true), // 坦克 6 筆、其他 0 筆
             [46096] = new IncomingHit(0.258, 0.658, true), // 坦克 0 筆、其他 18 筆
             [46100] = new IncomingHit(0.204, 0.512, false), // 坦克 4 筆、其他 14 筆

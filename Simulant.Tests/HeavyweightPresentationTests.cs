@@ -1,3 +1,4 @@
+using Simulant.Content.HeavyweightShared;
 using Simulant.Content.M10S.Data;
 using Simulant.Content.M11S.Data;
 using Simulant.Content.M12S.Data;
@@ -33,7 +34,7 @@ namespace Simulant.Tests
                 Assert.All(table.OnHit, item => Assert.True(combat.Hits.ContainsKey(item.Key), $"{item.Key} 沒有命中紀錄"));
                 Assert.All(table.OnHit.Values, given => Assert.Contains((int)given.Status, new[] { 2940, 2941, 3935, 4149 }));
                 Assert.All(table.OnHit.Values, given => Assert.InRange(given.Seconds, 0.9f, 15f));
-                Assert.All(table.AlsoLethal, action => Assert.False(table.OnHit.ContainsKey(action)));
+                Assert.All(table.Weakness, item => Assert.Contains((int)item.Value, new[] { 2937 }));
             }
         }
 
@@ -140,6 +141,63 @@ namespace Simulant.Tests
             Assert.InRange(DoorTransition.Backdrop - DoorTransition.Birth, 0, DoorTransition.LordSeconds);
             Assert.True(DoorTransition.Birth + DoorTransition.LordSeconds < DoorTransition.Knockdown + DoorTransition.KnockdownSeconds);
             Assert.True(DoorTransition.Knockdown + DoorTransition.KnockdownSeconds < DoorTransition.Targetable && DoorTransition.Targetable < DoorTransition.Start);
+        }
+
+        /// <summary>易傷只加重同一類的傷害：魔法易傷對魔法、物理易傷對斬擊、突刺、打擊。</summary>
+        [Theory]
+        [InlineData(5, 2941)]
+        [InlineData(1, 2940)]
+        [InlineData(2, 2940)]
+        [InlineData(3, 2940)]
+        [InlineData(0, 0)]
+        [InlineData(4, 0)]
+        [InlineData(8, 0)]
+        public void Vulnerability_amplifies_only_its_own_kind(int attackType, int status)
+            => Assert.Equal(status, VulnerabilityRules.AmplifierOf((uint)attackType));
+
+        /// <summary>牽制、昏亂這類只減一種傷害的減傷要減對：物理招式照技能表 AttackType 1～3〔遊戲資料〕，其他都是魔法。</summary>
+        [Fact]
+        public void Only_the_physical_actions_of_the_action_table_take_physical_mitigation()
+        {
+            var expected = new uint[]
+            {
+                44486, 45931, 45932, 45963, 46085, 46086, 46091, 46092, 46095, 46096, 46107, 46108, 46109, 46111, 46113, 46122, 46133,
+                46367, 46398, 46464, 46518, 47082, 47559, 47760, 48039, 48639, 48640
+            };
+            var actual = new[] { M9SCombat.Data, M10SCombat.Data, M11SCombat.Data, DoorCombat.Data, LordCombat.Data }
+                .SelectMany(data => data.Hits).Where(hit => hit.Value.Physical).Select(hit => hit.Key).Distinct().OrderBy(id => id);
+            Assert.Equal(expected, actual);
+        }
+
+        /// <summary>首領越滿足打得越痛：每層 1%，過度滿足比平常的 8～10 層還高〔FF Logs〕。小怪的招式不在內。</summary>
+        [Fact]
+        public void Satiety_makes_the_boss_hit_harder_but_not_the_adds()
+        {
+            Assert.Equal(1, M9SSchedule.SatietyDamage(0, false), 6);
+            Assert.Equal(1.08, M9SSchedule.SatietyDamage(8, false), 6);
+            Assert.True(M9SSchedule.SatietyDamage(0, true) > M9SSchedule.SatietyDamage(10, false));
+            // 同一種小怪的招式要一起列：棺材機與電鋸、連枷、籠子、蝙蝠的圓形與月環。首領的普攻、群體殺戮、塔與籠子以外的招式不可以在內。
+            Assert.All(new uint[] { 45927, 45930, 45931, 45965, 45977, 45992, 45993, 45994, 45995 }, action => Assert.Contains(action, M9SCombat.FromAdds));
+            Assert.All(new uint[] { 45926, 45933, 45942, 45955, 45970, 45982, 45987, 45991, 47048, 48039 }, action => Assert.DoesNotContain(action, M9SCombat.FromAdds));
+        }
+
+        /// <summary>碎心踢：單吃遠超過血量上限、兩位坦克撐得住，全隊分攤照人數變。</summary>
+        [Fact]
+        public void Heartbreak_kick_depends_on_how_many_share_it()
+        {
+            double Kick(int slot, int victims) => M11SCombat.Data.Fraction(46174, slot, victims, out _, out _);
+            Assert.True(Kick(0, 1) > 1);
+            Assert.InRange(Kick(0, 2), 0.4, 0.99);
+            Assert.True(Kick(4, 1) > Kick(0, 1));
+            Assert.Equal(Kick(4, 8) * 8 / 5, Kick(4, 5), 6);
+        }
+
+        /// <summary>耐性降低只列火屬性招式，而且都是首領用得到的招式。</summary>
+        [Fact]
+        public void Fire_weakness_covers_the_dashes_and_jumps_that_leave_it()
+        {
+            Assert.All(new uint[] { 46523, 46524, 46525, 46526, 47390, 47391, 47392, 47393 }, action => Assert.Equal(2937, M10SCombat.Afflictions.Weakness[action]));
+            Assert.InRange(M10SCombat.CagedDamage, 0.03, 0.05);
         }
 
         [Theory]

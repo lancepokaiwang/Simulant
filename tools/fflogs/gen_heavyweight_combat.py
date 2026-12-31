@@ -20,6 +20,8 @@ JOBS={'Royal Authority':19,'Fell Cleave':21,'Drakesbane':22,'Glare III':24,'Fire
       'Yukikaze':34,'Solid Barrel':37,'Cascade':38,'Void Reaping':39,'Dosis III':40,'Twinfang Bite':41,'Bootshine':20,'Leaping Opo':20,'Armor Crush':30,'Aeolian Edge':30,'Burst Shot':23,'Refulgent Arrow':23,
       'Ruin III':27,'Umbral Impulse':27,'Jolt III':35,'Verthunder III':35,'Fire in Red':42}
 TANK={19,21,32,37}; HEAL={24,28,33,40}; MELEE={20,22,30,34,39,41}; RANGED={23,31,38}; JOBS.update({'Heated Clean Shot':31,'Blazing Shot':31,'Heat Blast':31})
+# 物理招式〔遊戲資料〕：技能表 AttackType 1～3，其餘（5）是魔法。不要用減傷倍率反推：沒有分辨力的時候會猜錯。
+PHYSICAL={44486,46085,46086,46091,46092,46095,46096,46107,46108,46109,46111,46113,46122,46133,46367,46398,46464,46518,47082,47559,47760,48639,48640}
 COMBINED={500000,500001}
 class Log:
     def __init__(s,key):
@@ -126,7 +128,7 @@ print(f'非坦克／坦克 比例中位數 {k:.2f}',file=sys.stderr)
 hits=[]
 for a,(T,N) in sorted(ratio.items()):
     t=st.median(T) if T else st.median(N)/k; n=st.median(N) if N else st.median(T)*k
-    phys=kind[a][0]<kind[a][1]-1e-6
+    phys=a in PHYSICAL
     hits.append((a,t,n,phys,len(T),len(N)))
 # ── 隊友的計畫 ──
 plan=[]; open_={}

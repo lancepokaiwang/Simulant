@@ -155,7 +155,7 @@ namespace Simulant.Content.M11S.Presets
                 PunishStruck("轟擊（落石）", again, HitPenalty.Death, "易傷還沒消失又被落石砸到");
                 PunishStruck("轟擊（落石）", struck.Except(again), detail: "被別人的落石砸到");
                 foreach (var other in vulnerable.Distinct().Where(IsAlive))
-                    Scene.Party[other].SetStatus(KissVulnerability, 20, 0, Boss);
+                    Afflict(other, KissVulnerability, 20);
             }, $"落石第 {round + 1} 輪落下");
         }
 
@@ -241,6 +241,9 @@ namespace Simulant.Content.M11S.Presets
                 var pool = AliveSlots.Where(slot => slot > 1 && !(round < 3 && _kissed.Contains(slot))).ToArray();
                 if (pool.Length == 0)
                     pool = AliveSlots.ToArray();
+                // 全滅後到結束前還會跑到這裡。
+                if (pool.Length == 0)
+                    return;
                 target = pool[Random.Next(pool.Length)];
                 if (MyFire == 1 && pool.Contains(Self))
                     target = Self;

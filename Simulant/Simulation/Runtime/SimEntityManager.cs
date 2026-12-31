@@ -158,6 +158,7 @@ namespace Simulant.Simulation.Runtime
                     PlayerActionsBlocked = false;
                     PlayerDamageResolver = null;
                     PlayerDamageApplied = null;
+                    PlayerOutputScale = null;
                     // 繁中服分支（2026-12-16）：暴擊、直擊的掛鉤同樣每場清除。
                     PlayerDamageRoll = null;
                     // 繁中服分支（2026-12-15）：首領傷害的四個掛鉤和 PlayerDamageResolver 一樣，每場模擬開始時清除，由需要的副本自行設定。
@@ -183,6 +184,12 @@ namespace Simulant.Simulation.Runtime
         /// 沒有設定時行為與原本相同。每場模擬開始時會清除，由需要的副本自行設定。
         /// </summary>
         internal Func<Character, uint, Character, uint?> PlayerDamageResolver { get; set; }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-30）：PlayerDamageResolver 沒有給數值時，練習者打這個目標的傷害要乘上多少（傷害降低、打不動的目標）；0 顯示為無效。
+        /// 沒有設定時不變。每場模擬開始時會清除。
+        /// </summary>
+        internal Func<Character, double> PlayerOutputScale { get; set; }
 
         /// <summary>
         /// 繁中服分支（2026-12-16，依輸出扣血照自己的屬性）：PlayerDamageResolver 給了數值之後，由副本決定這一下有沒有暴擊、直擊並調整數值。
@@ -237,9 +244,9 @@ namespace Simulant.Simulation.Runtime
         internal Action<SimActor, uint, SimActor[]> ActionResolved { get; set; }
 
         /// <summary>
-        /// 繁中服分支：用 ActionDef 出的招播出之前通知（施放者、技能編號），讓副本先恢復首領的待機姿勢。預設 null，每場模擬開始時清除。
+        /// 繁中服分支：用 ActionDef 出的招播出之前通知（施放者、技能、判定的方向），讓副本先恢復首領的待機姿勢、把施放者轉到判定的方向。預設 null，每場模擬開始時清除。
         /// </summary>
-        internal Action<SimActor, uint> ActionResolving { get; set; }
+        internal Action<SimActor, ActionDef, float> ActionResolving { get; set; }
 
         /// <summary>
         /// 模擬隊員空閒走動可以到的範圍（繁中服分支新增）。每場模擬開始時會清除，由需要的場地自行設定。

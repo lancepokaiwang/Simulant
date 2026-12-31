@@ -170,7 +170,7 @@ namespace Simulant.Content.M9S.Presets
             foreach (var slot in hits.Except(dead))
             {
                 _vulnerableUntil[slot] = Now + BatPatternData.MagicVulnerability;
-                Scene.Party[slot].SetStatus(VulnerabilityStatus, BatPatternData.MagicVulnerability, 0, Boss);
+                Afflict(slot, VulnerabilityStatus, BatPatternData.MagicVulnerability);
             }
             if (doubled.Length > 0)
                 Punish(MechanicError.Targeted("詛咒爆炸重疊", new[] { target }, hits, target)

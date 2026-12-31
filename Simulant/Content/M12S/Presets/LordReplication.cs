@@ -183,7 +183,7 @@ namespace Simulant.Content.M12S.Presets
         private void Mark(string name, IEnumerable<int> hit, ushort status, float seconds)
         {
             foreach (var slot in hit.Where(IsAlive).Distinct().ToArray())
-                if (Scene.Party[slot].HasStatus(new StatusDef(status)))
+                if (Scene.Party[slot].HasStatus(new StatusDef(status)) && !Invulnerable(slot))
                     Punish(MechanicError.Rule(name, new[] { slot }, "身上還有同一種耐性降低").WithAttribution(new[] { slot }), new[] { slot }, HitPenalty.Death);
                 else
                     Scene.Party[slot].SetStatus(status, seconds, 0, Boss);
