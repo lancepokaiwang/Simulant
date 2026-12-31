@@ -141,7 +141,7 @@ namespace Simulant.Simulation.Runtime
                 Volatile.Write(ref _reloadZoneAfterStop, 0);
                 Volatile.Write(ref _exerciseCompleted, 0);
 
-                _scheduler = new SimScheduler(HandleFailure, () => Interrupt(cancelCasts: false));
+                _scheduler = new SimScheduler(HandleFailure, InterruptAfterFailure);
                 AttachNodeTrace(_scheduler);
 
                 try
@@ -443,11 +443,25 @@ namespace Simulant.Simulation.Runtime
             if (scheduler == null || !IsRunning || scheduler.IsPaused)
                 return false;
             scheduler.Pause();
+            HoldScreen(true);
             _host.PlayerActions.PauseSimulation();
             if (_replay != null)
                 _replay.Paused = true;
             _host.LogSim("模擬已暫停。");
             return true;
+        }
+
+        /// <summary>繁中服分支（2026-12-31）：暫停時歸還演出藏起來的介面與鏡頭，恢復之前也不再借；失敗只記警告，不影響暫停。</summary>
+        private void HoldScreen(bool held)
+        {
+            try
+            {
+                Volatile.Read(ref _run)?.HoldScreen(held);
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("暫停時還原介面與鏡頭失敗：" + error.Message);
+            }
         }
 
         /// <summary>
@@ -460,6 +474,7 @@ namespace Simulant.Simulation.Runtime
                 return false;
             if (_replay != null)
                 _replay.Paused = false;
+            HoldScreen(false);
             scheduler.Resume();
             _host.PlayerActions.ResumeSimulation();
             var entities = _entityManager;
@@ -598,6 +613,23 @@ namespace Simulant.Simulation.Runtime
                     _host.LogWarning("模擬錯誤的聊天提示傳送失敗：" + chatError.Message);
                 }
             }
+        }
+
+        /// <summary>
+        /// 繁中服分支（2026-12-31）：模擬出錯後場上的角色保留給使用者看，到按停止才清理；
+        /// 演出藏起來的介面與鏡頭要馬上還，不然使用者看不到「模擬已終止」的提示，也沒有畫面可以操作。
+        /// </summary>
+        private void InterruptAfterFailure()
+        {
+            try
+            {
+                _run?.ReturnScreen();
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning("模擬出錯後還原介面與鏡頭失敗：" + error.Message);
+            }
+            Interrupt(cancelCasts: false);
         }
 
         private void Interrupt(bool cancelCasts)

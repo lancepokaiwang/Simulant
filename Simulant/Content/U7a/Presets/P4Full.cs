@@ -132,7 +132,7 @@ namespace Simulant.Content.U7a.Presets
         internal override double EmbedDuration => _endedAt ?? (Embedded ? DefeatedAt + 0.5 : EndsAt);
         internal override bool EmbedEndsOnItsOwn => DamageActive;
         // 實戰兩位首領無法選中後約 77 秒才到 P5（FF Logs 兩場：77.1、77.7 秒），中間是過場動畫。
-        // 2026-12-13 使用者要求照紀錄留出這段時間（原本〔自訂〕只留 8 秒）；動畫本身沒有製作，期間播轉場臺詞。
+        // 2026-12-13 使用者要求照紀錄留出這段時間（原本〔自訂〕只留 8 秒）；期間播遊戲原生的轉場演出（全程.PlayP4ToP5）。
         internal const double TransitionToP5 = 77.1;
         internal override double EmbedNextPhaseAt => (_endedAt ?? (Embedded ? DefeatedAt : EndsAt)) + TransitionToP5;
 
@@ -543,6 +543,7 @@ namespace Simulant.Content.U7a.Presets
             Scene.Shiva.SetTargetable(false);
             Scene.SetCombatTarget(null);
             DamageMessage(FormattableString.Invariant($"P4 完整：在 {Now:0.0} 秒打倒暗之巫女與希瓦（提早打倒的紀錄都在 165.7 秒左右轉場；扣血資料那一場在狂暴讀條中 168.6 秒打倒）。"), echo: true);
+            HideP4Bosses();
             if (Embedded)
                 NotifyEmbedFinished();
             else

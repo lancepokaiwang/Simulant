@@ -68,7 +68,7 @@ namespace Simulant.Tests
             Assert.Equal(100f, TransitionData.PullInPosition.X, 3);
             Assert.Equal(115f, TransitionData.PullInPosition.Y, 3);
             Assert.Equal(Math.PI, TransitionData.PullInHeading, 3);
-            Assert.Equal(76.85, TransitionData.KnockdownEndsAt, 3);
+            Assert.InRange(TransitionData.KnockdownEndsAt, 76.75, 76.9);
             Assert.Equal(0x9D27u, TransitionData.UsurperVisual);
             Assert.Equal(0x9D28u, TransitionData.PullIn);
         }
@@ -103,23 +103,13 @@ namespace Simulant.Tests
         }
 
         [Fact]
-        public void Waymarks_hide_from_the_pull_and_come_back_when_the_party_stands_up()
-        {
-            Assert.Equal(TransitionData.PullInAt, TransitionData.WaymarksHiddenAt, 3);
-            Assert.Equal(TransitionData.KnockdownEndsAt, TransitionData.WaymarksBackAt, 3);
-            Assert.True(TransitionData.WaymarksHiddenAt < TransitionData.PullInAt + TransitionData.PullStartDelay);
-            Assert.True(TransitionData.WaymarksHiddenAt < TransitionData.CameraStartAt);
-            Assert.True(TransitionData.CameraFinishAt <= TransitionData.WaymarksBackAt);
-        }
-
-        [Fact]
-        public void Pull_in_starts_after_the_logged_delay_and_ends_before_the_first_close_up()
+        public void Pull_in_starts_after_the_logged_delay_and_ends_soon_after_the_scene_starts()
         {
             // 〔FF Logs〕0.31～0.58 秒時被拉的人還在原位，0.89 秒起在移動；從場中拉 14 米約 1.5 秒內到。
             Assert.InRange(TransitionData.PullStartDelay, 0.58, 0.89);
             Assert.InRange(TransitionData.PullStartDelay + 14 / TransitionData.PullSpeed, 1.3, 1.55);
             var farthest = TransitionData.PullInAt + TransitionData.PullStartDelay + 20 / TransitionData.PullSpeed;
-            Assert.True(farthest < TransitionData.P4ToP5Camera[1].At, "拉人要在第一個特寫之前結束");
+            Assert.True(farthest < TransitionData.SceneStartAt + 1, "拉人要在演出開頭就結束");
         }
 
         [Fact]
@@ -188,243 +178,70 @@ namespace Simulant.Tests
             Assert.True(TransitionData.P3FloorAt < 14.26);
         }
 
-        [Fact]
-        public void Usurper_and_oracle_glow_turn_into_orbs_and_pandora_appears_after_they_meet()
-        {
-            Assert.Equal(105.5f, TransitionData.OracleJoinPosition.X, 3);
-            Assert.Equal(100f, TransitionData.OracleJoinPosition.Y, 3);
-            Assert.Equal(14.0, TransitionData.UsurperGlowAt, 3);
-            Assert.Equal(15.0, TransitionData.OracleGlowAt, 3);
-            Assert.Equal(3202u, TransitionData.GlowTimeline);
-            Assert.Equal(12.0, TransitionData.OrbSpawnAt, 3);
-            Assert.Equal(17.0, TransitionData.BossesBecomeOrbsAt, 3);
-            Assert.Equal(22.2, TransitionData.OrbsCollideAt, 3);
-            Assert.Equal(34.5, TransitionData.PandoraAppearsAt, 3);
-            Assert.Equal(11.0, TransitionData.PandoraSpawnAt, 3);
-            Assert.True(TransitionData.PullInAt < TransitionData.UsurperGlowAt);
-            Assert.True(TransitionData.UsurperGlowAt < TransitionData.OracleGlowAt);
-            Assert.True(TransitionData.OracleGlowAt < TransitionData.BossesBecomeOrbsAt);
-            Assert.True(TransitionData.BossesBecomeOrbsAt < TransitionData.OrbsCollideAt);
-            Assert.True(TransitionData.OrbsCollideAt < TransitionData.PandoraAppearsAt);
-            // 生成約需 1 秒（FullRun.SpawnLead 的說明），留 2 秒以上。
-            Assert.True(TransitionData.OrbSpawnAt + 2 <= TransitionData.BossesBecomeOrbsAt);
-            Assert.True(TransitionData.PandoraSpawnAt + 2 <= TransitionData.PandoraAppearsAt);
-        }
-
-        [Fact]
-        public void Pandora_poses_before_the_knockdown_ends()
-        {
-            Assert.Equal(59.0, TransitionData.PandoraBurstAt, 3);
-            Assert.Equal(66.8, TransitionData.PandoraSwordsAt, 3);
-            Assert.Equal(3208u, TransitionData.PandoraBurstTimeline);
-            Assert.Equal(3206u, TransitionData.PandoraSwordsTimeline);
-            // 潘多拉在隱藏中提早移到場中（光球相撞之後、出現之前），出現後核對模型位置。
-            Assert.InRange(TransitionData.PandoraAppearsAt - TransitionData.PandoraPlaceLead, TransitionData.OrbsCollideAt, TransitionData.PandoraAppearsAt - 0.1);
-            Assert.True(TransitionData.PandoraModelCheckDelay > 0);
-            Assert.True(TransitionData.PandoraAppearsAt < TransitionData.PandoraBurstAt);
-            Assert.True(TransitionData.PandoraBurstAt < TransitionData.PandoraSwordsAt);
-            Assert.True(TransitionData.PandoraSwordsAt < TransitionData.KnockdownEndsAt);
-        }
-
-        // 繁中服分支（2026-12-16，使用者回報潘多拉在北邊很遠的地方看得到、出現時沒有瞬移特效）。
-        [Fact]
-        public void Waiting_actors_stand_behind_the_camera_south_of_the_party()
-        {
-            var wait = TransitionData.BehindCameraPosition;
-            Assert.Equal(100f, wait.X, 3);
-            // 分鏡都從被拉到南邊的玩家背後往北看；鏡頭最多離玩家 MaxDistance 米。
-            var player = TransitionData.PullTarget(new Vector2(100, 100));
-            Assert.True(wait.Y > player.Y + TransitionData.CameraLimits.MaxDistance + 100);
-            // 網路移動封包的座標範圍是 ±1000。
-            Assert.True(wait.Y < 1000);
-        }
-
-        [Fact]
-        public void Pandora_waits_behind_the_camera_soon_after_spawning_and_appears_in_the_core_flash()
-        {
-            Assert.InRange(TransitionData.PandoraWaitAt, TransitionData.PandoraSpawnAt + 0.5, TransitionData.PandoraSpawnAt + 1.5);
-            Assert.True(TransitionData.PandoraWaitAt < TransitionData.PandoraAppearsAt - TransitionData.PandoraPlaceLead);
-            Assert.InRange(TransitionData.PandoraRevealAfterFlash, 0.0, 0.3);
-            // 光核炸開後過一下才回收，免得閃光的特效跟著實體一起消失；這時潘多拉已經出現。
-            Assert.True(TransitionData.CoreDespawnAfterFlash > TransitionData.PandoraRevealAfterFlash);
-            Assert.True(TransitionData.CoreDespawnAfterFlash <= 1.0);
-        }
-
-        [Fact]
-        public void Orbs_start_where_the_bosses_stand_and_meet_at_the_center()
-        {
-            var start = TransitionData.BossesBecomeOrbsAt;
-            var end = TransitionData.OrbsCollideAt;
-            Assert.Equal(TransitionData.UsurperVisualPosition, TransitionData.OrbPosition(0, start));
-            Assert.Equal(TransitionData.OracleJoinPosition, TransitionData.OrbPosition(1, start));
-            var center = new System.Numerics.Vector2(100, 100);
-            Assert.True((TransitionData.OrbPosition(0, end) - center).Length() < 0.01f);
-            Assert.True((TransitionData.OrbPosition(1, end) - center).Length() < 0.01f);
-            Assert.True((TransitionData.OrbPosition(0, end + 5) - center).Length() < 0.01f);
-        }
-
-        [Fact]
-        public void Orb_packets_aim_ahead_of_the_orbit_so_the_orbs_never_stop_between_packets()
-        {
-            // 使用者回報光球繞場「幀率很低」：原本每 0.2 秒重新下一次移動指令，每次都先停下再起步。
-            // 改成每 OrbPacketSeconds 送一次軌道前方 OrbLeadSeconds 的位置，客戶端一路追著跑。
-            Assert.True(TransitionData.OrbPacketSeconds < TransitionData.OrbLeadSeconds);
-            for (var t = TransitionData.BossesBecomeOrbsAt; t < TransitionData.OrbsCollideAt; t += 0.05)
-                for (var orb = 0; orb < 2; orb++)
-                {
-                    var target = TransitionData.OrbPacketTarget(orb, t);
-                    Assert.Equal(TransitionData.OrbPosition(orb, t + TransitionData.OrbLeadSeconds), target);
-                    var speed = TransitionData.OrbSpeedParam(orb, t);
-                    Assert.InRange(speed, (byte)1, (byte)255);
-                    var actual = (TransitionData.OrbPosition(orb, t + 0.01) - TransitionData.OrbPosition(orb, t - 0.01)).Length() / 0.02;
-                    Assert.InRange(speed / 10.0, Math.Min(25.5, actual) - 0.15, Math.Max(0.1, actual) + 0.15);
-                }
-        }
-
-        [Fact]
-        public void Camera_model_heights_come_from_the_model_chara_rows()
-        {
-            // 〔遊戲資料〕ModelChara 的 Unknown1（推論是縮放 1 時的模型高度）：
-            // 希瓦·米特隆 BNpcBase 17833 → 4375、暗之巫女 17835 → 3057、潘多拉 17839 → 4293。
-            Assert.Equal(2.25455, TransitionData.UsurperModelHeight, 3);
-            Assert.Equal(2.3899, TransitionData.OracleModelHeight, 3);
-            Assert.Equal(2.28399, TransitionData.PandoraModelHeight, 3);
-        }
-
+        // P4→P5 原生演出（繁中服分支，2026-12-30）：時間是使用者 2026-12-26 兩次實戰的記錄檔，零點是兩位首領無法選中。
+        // 記錄檔以 0x9D28 為準量測，換算成零點要加 9.64；下列各項兩次相差不到 0.1 秒。
         [Theory]
-        [InlineData(3.5f, 2.28399f, 7.99)]
-        [InlineData(3.2f, 2.3899f, 7.65)]
-        [InlineData(1f, 2f, 2.0)]
-        public void Camera_subjects_are_as_tall_as_their_scale_times_the_model_height(float scale, float model, double expected)
-            => Assert.Equal(expected, TransitionData.CameraSubjectHeight(scale, model), 2);
-
-        [Theory]
-        [InlineData(0f)]
-        [InlineData(-1f)]
-        [InlineData(float.NaN)]
-        [InlineData(100f)]
-        public void Camera_subject_height_falls_back_when_the_scale_is_not_plausible(float scale)
-            => Assert.Equal(TransitionData.CameraDefaultHeight, TransitionData.CameraSubjectHeight(scale, TransitionData.PandoraModelHeight));
+        [InlineData(-9.553, TransitionData.P4BossesHideAt)]
+        [InlineData(-6.339, TransitionData.P4BossesPlacedAt)]
+        [InlineData(-6.116, TransitionData.P4BossesReturnAt)]
+        [InlineData(-4.015, TransitionData.UsurperLineAt)]
+        [InlineData(-0.893, TransitionData.UsurperVisualAt)]
+        [InlineData(1.115, TransitionData.SceneStartAt)]
+        [InlineData(16.133, TransitionData.SceneSilenceAt)]
+        [InlineData(55.673, TransitionData.SceneMusicAt)]
+        [InlineData(67.155, TransitionData.SceneEndAt)]
+        public void P4_to_p5_scene_follows_the_two_logged_pulls(double sincePull, double actual)
+            => Assert.InRange(actual, sincePull + TransitionData.PullInAt - 0.05, sincePull + TransitionData.PullInAt + 0.05);
 
         [Fact]
-        public void The_default_height_is_a_scale_three_and_a_half_boss()
-            // 使用者實測（2026-12-15）：瞄 4.8～5.2 米時特寫對到潘多拉的腰，推論實際身高約 8 米。
-            => Assert.InRange(TransitionData.CameraDefaultHeight, 7.5f, 8.5f);
-
-        [Fact]
-        public void Orbs_circle_counterclockwise_seen_from_above_and_stay_opposite()
+        public void P4_to_p5_scene_plays_one_sixty_five_second_timeline_per_boss()
         {
-            var start = TransitionData.BossesBecomeOrbsAt;
-            // 北在上時逆時針：西邊的光球先往南（y 變大）。
-            Assert.True(TransitionData.OrbPosition(0, start + 0.1).Y > 100);
-            var center = new System.Numerics.Vector2(100, 100);
-            for (var t = start; t <= TransitionData.OrbsCollideAt; t += 0.25)
-            {
-                var sum = TransitionData.OrbPosition(0, t) + TransitionData.OrbPosition(1, t);
-                Assert.True((sum - 2 * center).Length() < 0.01f);
-            }
-            var peak = TransitionData.OrbPosition(0, TransitionData.OrbitPeakAt);
-            Assert.Equal(TransitionData.OrbitMaxRadius, (peak - center).Length(), 2);
+            // 〔遊戲資料〕ActionTimeline：4561＝show/mon_sp001、4578＝hide/mon_sp006、4573＝hide/mon_sp001，各 1950 格。
+            Assert.Equal(4561u, TransitionData.PandoraSceneTimeline);
+            Assert.Equal(4578u, TransitionData.UsurperSceneTimeline);
+            Assert.Equal(4573u, TransitionData.OracleSceneTimeline);
+            Assert.Equal(1950 / 30.0, TransitionData.SceneSeconds, 3);
+            // 舊首領在自己的動作播完前就回收；演出介面在動作播完後才退出。
+            var ends = TransitionData.SceneStartAt + TransitionData.SceneSeconds;
+            Assert.True(TransitionData.P4BossesGoneAt < ends);
+            Assert.True(ends < TransitionData.SceneEndAt);
         }
 
         [Fact]
-        public void P4_to_p5_lines_follow_the_video()
+        public void P4_to_p5_floor_changes_while_the_screen_is_white()
         {
-            Assert.Equal(12.3, TransitionData.Line55At, 3);
-            Assert.Equal(24.5, TransitionData.Line56At, 3);
-            Assert.Equal(30.0, TransitionData.Line57At, 3);
-            Assert.Equal(43.0, TransitionData.Line58At, 3);
-            Assert.Equal(47.0, TransitionData.Line59At, 3);
-            Assert.Equal(51.0, TransitionData.Line60At, 3);
-            Assert.Equal(59.0, TransitionData.Line61At, 3);
-            Assert.Equal(69.0, TransitionData.Line33At, 3);
-            var lines = new[]
-            {
-                TransitionData.Line55At, TransitionData.Line56At, TransitionData.Line57At, TransitionData.Line58At,
-                TransitionData.Line59At, TransitionData.Line60At, TransitionData.Line61At, TransitionData.Line33At
-            };
-            for (var i = 1; i < lines.Length; i++)
-                Assert.True(lines[i - 1] + 4 <= lines[i]);
-            Assert.True(TransitionData.PullInAt < lines[0]);
-            Assert.True(lines[lines.Length - 1] + 5 <= TransitionData.KnockdownEndsAt);
-            // 55 號由希瓦·米特隆發聲，要在她化為光球前；56、57 號由場中的光核發聲，要在潘多拉出現前。
-            Assert.True(TransitionData.Line55At + 4 <= TransitionData.BossesBecomeOrbsAt);
-            Assert.True(TransitionData.OrbsCollideAt < TransitionData.Line56At);
-            Assert.True(TransitionData.Line57At + 4 <= TransitionData.PandoraAppearsAt);
+            // 〔遊戲資料〕潘多拉在動作的第 650～680 格淡入；影片裡那前後畫面全白。
+            var fadeIn = TransitionData.SceneStartAt + 650 / 30.0;
+            var fadedIn = TransitionData.SceneStartAt + 680 / 30.0;
+            Assert.InRange(TransitionData.SceneWeatherAt, fadeIn, fadedIn);
+            Assert.Equal(4, TransitionData.SceneMapEffects.Length);
+            Assert.Equal((uint)0x2E, TransitionData.SceneMapEffects[0].Slot);
+            for (var i = 1; i < TransitionData.SceneMapEffects.Length; i++)
+                Assert.Equal(TransitionData.SceneWeatherAt, TransitionData.SceneMapEffects[i].At, 3);
         }
 
         [Fact]
-        public void P4_to_p5_camera_cues_are_in_order_and_do_not_overlap()
+        public void Pandora_waits_hidden_before_the_scene_starts()
         {
-            var cues = TransitionData.P4ToP5Camera;
-            Assert.True(cues.Length >= 20);
-            for (var i = 1; i < cues.Length; i++)
-                Assert.True(cues[i - 1].At + cues[i - 1].Blend <= cues[i].At + 1e-9, "分鏡 " + i + " 和上一個重疊");
-            Assert.True(TransitionData.PullInAt < TransitionData.CameraStartAt);
-            Assert.True(TransitionData.CameraStartAt <= cues[0].At);
-            var last = cues[cues.Length - 1];
-            Assert.True(last.OriginalView);
-            Assert.Equal(TransitionData.CameraSubjectPandora, last.Subject);
-            Assert.True(last.At + last.Blend <= TransitionData.CameraFinishAt);
-            Assert.True(TransitionData.CameraFinishAt <= TransitionData.KnockdownEndsAt);
-            // 對象位置的快照陣列要涵蓋每個分鏡的對象（FullRun.StartTransitionCamera）。
-            Assert.All(cues, cue => Assert.InRange(cue.Subject, 0, TransitionData.CameraSubjectCount - 1));
-            Assert.Equal(TransitionData.CameraSubjectPandora + 1, TransitionData.CameraSubjectCount);
+            // 生成約需 1 秒（FullRun.SpawnLead 的說明），留 5 秒以上。
+            Assert.True(TransitionData.PandoraSpawnAt + 5 <= TransitionData.SceneStartAt);
         }
 
         [Fact]
-        public void P4_to_p5_camera_only_looks_at_actors_while_they_are_on_stage()
+        public void Limit_break_gauge_fills_before_the_interface_hides()
         {
-            foreach (var cue in TransitionData.P4ToP5Camera)
-            {
-                if (cue.Subject == TransitionData.CameraSubjectUsurper || cue.Subject == TransitionData.CameraSubjectOracle
-                    || cue.Subject == TransitionData.CameraSubjectBossPair)
-                    Assert.True(cue.At + cue.Blend <= TransitionData.BossesBecomeOrbsAt, "分鏡 " + cue.At + " 看的首領已經離場");
-                if (cue.Subject == TransitionData.CameraSubjectPandora)
-                    Assert.True(cue.At >= TransitionData.PandoraAppearsAt, "分鏡 " + cue.At + " 看的潘多拉還沒出現");
-            }
+            // 量表從零漲到滿約 5 秒，介面隱藏時不會漲〔遊戲內錄影〕，要在介面隱藏前漲完。
+            Assert.InRange(TransitionData.LimitBreakFilledAt, 0, TransitionData.SceneStartAt - 6);
         }
 
         [Fact]
-        public void P4_to_p5_camera_stays_inside_the_widened_limits()
+        public void Crystal_and_phantoms_leave_at_the_logged_times()
         {
-            var limits = TransitionData.CameraLimits;
-            Assert.Equal(0.1f, limits.MinFoV, 3);
-            Assert.Equal(1.0f, limits.MaxFoV, 3);
-            Assert.Equal(1.0f, limits.MinDistance, 3);
-            Assert.Equal(30f, limits.MaxDistance, 3);
-            foreach (var cue in TransitionData.P4ToP5Camera)
-            {
-                if (cue.OriginalView)
-                    continue;
-                Assert.InRange(cue.FoV, limits.MinFoV, limits.MaxFoV);
-                Assert.InRange(cue.Distance, limits.MinDistance, limits.MaxDistance);
-                Assert.InRange(cue.HeightRatio, 0f, 1f);
-                if (cue.Elevation.HasValue)
-                    Assert.InRange(cue.Elevation.Value, -0.7f, 1.3f);
-            }
-        }
-
-        [Theory]
-        [InlineData(55u, 8205536u)]
-        [InlineData(56u, 8205537u)]
-        [InlineData(57u, 8205561u)]
-        [InlineData(58u, 8205538u)]
-        [InlineData(59u, 8205562u)]
-        [InlineData(60u, 8205511u)]
-        [InlineData(61u, 8205539u)]
-        public void P4_to_p5_lines_without_table_voice_get_the_matched_voice(uint line, uint voice)
-        {
-            Assert.Equal(voice, TransitionData.P4ToP5VoiceOf(line));
-        }
-
-        [Theory]
-        [InlineData(54u)]
-        [InlineData(33u)]
-        [InlineData(23u)]
-        public void Lines_with_a_table_voice_get_no_extra_voice(uint line)
-        {
-            Assert.Equal(0u, TransitionData.P4ToP5VoiceOf(line));
+            // 〔記錄檔〕兩次實戰，以 0x9D28 為準：水晶 −6.48／−6.24 秒，兩個幻影 3.05／2.91 秒。
+            Assert.InRange(TransitionData.CrystalGoneAt - TransitionData.PullInAt, -6.48, -6.24);
+            Assert.InRange(TransitionData.PhantomsGoneAt - TransitionData.PullInAt, 2.91, 3.05);
+            // 鏡頭在 4 秒時已經拉到兩位首領臉上，幻影在那之前離開。
+            Assert.InRange(TransitionData.PhantomsGoneAt, TransitionData.SceneStartAt + 1, TransitionData.SceneStartAt + 4);
         }
 
         [Fact]
@@ -433,7 +250,10 @@ namespace Simulant.Tests
             Assert.True(TransitionData.AbsoluteZeroCastSeconds < TransitionData.AbsoluteZeroResolveAt);
             Assert.True(TransitionData.GaiaTetherAt < TransitionData.CrystalTethersAt);
             Assert.True(TransitionData.UsurperVisualAt < TransitionData.PullInAt);
-            Assert.True(TransitionData.PullInAt < TransitionData.KnockdownEndsAt);
+            Assert.True(TransitionData.PullInAt < TransitionData.SceneStartAt);
+            Assert.True(TransitionData.SceneStartAt < TransitionData.SceneSilenceAt);
+            Assert.True(TransitionData.SceneSilenceAt < TransitionData.SceneMusicAt);
+            Assert.True(TransitionData.SceneMusicAt < TransitionData.KnockdownEndsAt);
             // P4完整.TransitionToP5（P4 結束到 P5 零點）是 77.1 秒；擊倒要在那之前解除。
             Assert.True(TransitionData.KnockdownEndsAt < 77.1);
         }
