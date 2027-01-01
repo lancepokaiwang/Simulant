@@ -21,6 +21,7 @@ namespace Simulant.Content.U7b.Presets
         public override string Name => "P5-2 癲狂交響曲";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 23);
+        public override PhaseData Phase => Scene.P5;
         public override string Description => "神聖坦接一仇，須開無敵覆蓋最後的混沌神聖和核爆擴散。魔擊可由雙坦分攤或一仇坦開無敵單吃。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -37,15 +38,16 @@ namespace Simulant.Content.U7b.Presets
         public Role8 InvulnerableTank { get; set; } = Role8.ST;
 
         protected override double StartDelay => 4;
-        protected override int InitialMainTank => InvulnerableTank == Role8.MT ? 1 : 0;
-        protected override SimPosition InitialPartyPosition(int slot) => SimPosition.Ellipse(Center, 10);
+        protected override SimPosition P5InitialPosition(int slot) => SimPosition.Ellipse(Center, 10);
 
         protected override int HelperCount => 5;
 
         protected override void LoadSubPresetOptions(PresetConfiguration options)
             => Spread八方 = options.Read(nameof(Spread八方), OrchestraSpread.正八方);
 
-        protected override SimTimeline BuildExercise()
+        protected override void OnStart() => StartP5(BuildExercise, InvulnerableTank == Role8.MT ? 1 : 0);
+
+        private SimTimeline BuildExercise()
         {
             var tank = (int)InvulnerableTank - 1;
             var timeline = BuildMechanic(tank);
@@ -65,11 +67,11 @@ namespace Simulant.Content.U7b.Presets
             var flare = 1 - holy;
             timeline.At(0, () =>
             {
-                Scene.Kefka.Cast(Actions.癫狂交响曲_读条);
+                Scene.KefkaP5.Cast(Actions.癫狂交响曲_读条);
                 if (!secondOrchestra)
                 {
-                    Scene.Kefka.NpcYell(19496);
-                    Scene.Kefka.PlayVoice(8206501);
+                    Scene.KefkaP5.NpcYell(19496);
+                    Scene.KefkaP5.PlayVoice(8206501);
                 }
 
                 MoveAll(slot => SpreadArea(slot, slot < 2 ? 9 : 8.5),
@@ -82,7 +84,7 @@ namespace Simulant.Content.U7b.Presets
                 Scene.Party[flare].SetStatus(Statuses.顺手加个核爆.OnExpire(ResolveFlare));
                 Scene.Party[holy].SetStatus(Statuses.顺手加个神圣.OnExpire(ResolveHoly));
             }, "施加順手加個核爆與神聖");
-            timeline.At(8.16, () => Scene.Kefka.Execute(Actions.癫狂交响曲_起手), "癲狂交響曲追加演出");
+            timeline.At(8.16, () => Scene.KefkaP5.Execute(Actions.癫狂交响曲_起手), "癲狂交響曲追加演出");
             timeline.At(9.06, ResolveSecondHoly, "混沌核爆與最近三人神聖結算");
             timeline.At(9.15, SwapTanks, "核爆坦去場邊，神聖坦接仇恨，大團遠離核爆");
             timeline.At(11.25, () =>
@@ -106,7 +108,7 @@ namespace Simulant.Content.U7b.Presets
 
             void ResolveFirstHoly()
             {
-                var enmity = Scene.Kefka.GetPartyEnmityOrder();
+                var enmity = Scene.KefkaP5.GetPartyEnmityOrder();
                 if (enmity.Length >= 2)
                 {
                     flare = Scene.Party.IndexOf(enmity[0]);
@@ -139,7 +141,7 @@ namespace Simulant.Content.U7b.Presets
 
             void ResolveSecondHoly()
             {
-                var closest = Scene.Snapshot().Nearest(Scene.Kefka.Pos, 3).Select(member => member.Slot).ToArray();
+                var closest = Scene.Snapshot().Nearest(Scene.KefkaP5.Pos, 3).Select(member => member.Slot).ToArray();
                 Scene.Run(Targeted("癲狂交響曲／混沌核爆", Actions.混沌核爆_分摊, flare, Tanks));
                 foreach (var slot in closest)
                     Scene.Run(Targeted("癲狂交響曲／第二輪神聖", Actions.神圣, slot));
@@ -155,10 +157,10 @@ namespace Simulant.Content.U7b.Presets
             {
                 // 神圣坦接一仇并开无敌单吃神圣，核爆坦独自去场边。
                 if (IsSimulated(holy))
-                    Scene.Party[holy].Provoke(Scene.Kefka);
+                    Scene.Party[holy].Provoke(Scene.KefkaP5);
                 Move(flare, SimPosition.Ellipse(Center + PolarDir4(18.7, 0), 0.5f), 12.20, 12.7, urgent: true);
                 Move(holy, SimPosition.Ellipse(Center + PolarDir4(8, 0), 0.5f), 12.20, 12.7, urgent: true);
-                var south = SimPosition.AnnularSector(Center, Scene.Kefka.Entity.HitboxRadius + 1.5f, 2.Dir4ToRad(), 1.5f, 15.Deg());
+                var south = SimPosition.AnnularSector(Center, Scene.KefkaP5.Entity.HitboxRadius + 1.5f, 2.Dir4ToRad(), 1.5f, 15.Deg());
                 for (var slot = 2; slot < 8; slot++)
                     Move(slot, south, (10.7, 12.0), 12.7);
             }

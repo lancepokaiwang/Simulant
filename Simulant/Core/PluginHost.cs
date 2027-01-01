@@ -47,6 +47,7 @@ namespace Simulant.Core
         private bool _retryConnection;
         private bool _disconnectPending;
         private FFXIV_ACT_Plugin.FFXIV_ACT_Plugin _subscribedXivPlugin;
+        private ParserLog _parserLog;
         private bool _subscriptionsStopped;
         private bool _disposing;
         private volatile bool _disposeCompleted;
@@ -345,7 +346,7 @@ namespace Simulant.Core
                             {
                                 if (player.Hp == 0)
                                     player.SetNetworkVitals(player.MaxHp, checked((ushort)player.MaxMp));
-                                player.ActorControl(ActorControlCategory.SetStatus,
+                                player.ActorControl(ActorControlCategory.SetCharacterMode,
                                     (uint)Simulant.Game.FFCS.Client.Game.Character.CharacterModes.Normal);
                             }
 
@@ -624,6 +625,7 @@ namespace Simulant.Core
             EntitySpawner?.ResetWorld();
             VfxManager.InvalidateWorld();
             Interlocked.Increment(ref _worldGeneration);
+            _parserLog?.ClearEntities();
             // 本地切图已经在这里清理；稍后到达的相同区域通知不应停止新会话。
             Volatile.Write(ref _entityZoneId, nextZoneId ?? XivPluginInterop.plugin?.DataRepository.GetCurrentTerritoryID() ?? 0);
         }
@@ -912,7 +914,16 @@ namespace Simulant.Core
                 snapshot.LastRoundTripMs = Configuration.LastRoundTripMs;
                 snapshot.Save(ConfigurationPath);
 
-                Configuration = snapshot;
+                lock (_subscriptionGate)
+                {
+                    Configuration = snapshot;
+                    if (!snapshot.GenerateParserLogs)
+                        StopParserLog();
+                    else if (_parserLog == null)
+                        StartParserLog();
+                    else
+                        _parserLog.Filter = snapshot;
+                }
                 FileLog?.SetEnabled(snapshot.WriteLogFile);
             }
 
@@ -1078,7 +1089,10 @@ namespace Simulant.Core
 
                     PluginReady = false;
                     lock (_subscriptionGate)
+                    {
+                        StopParserLog();
                         Commands.Stop();
+                    }
 
                     ZoneService.CancelPendingPhase();
                     if (GameInterop.IsConnectedTo(process))
@@ -1113,8 +1127,11 @@ namespace Simulant.Core
 
                         EntitySpawner.ResumeWorld();
                         lock (_subscriptionGate)
+                        {
                             Commands.Start(ActGlobals.oFormActMain);
-                        PluginReady = true;
+                            PluginReady = true;
+                            StartParserLog();
+                        }
                     }
                     catch
                     {
@@ -1226,6 +1243,12 @@ namespace Simulant.Core
                         if (failures != null)
                             throw new AggregateException("外掛解除安裝未完成，清理記錄已保留；請再次解除安裝或重新啟用外掛以重試。", failures);
                     }
+
+                    TryCleanup("解除安裝時取消解析日誌訂閱失敗", () =>
+                    {
+                        lock (_subscriptionGate)
+                            StopParserLog();
+                    });
 
                     TryCleanup("解除安裝時取消命令日誌訂閱失敗", () =>
                     {
@@ -1405,12 +1428,20 @@ namespace Simulant.Core
                 if (previous != null)
                 {
                     Latency.Stop(); // 繁中服分支新增：舊解析外掛的封包事件不再使用。
+                    StopParserLog();
                     previous.DataSubscription.ProcessChanged -= OnFFXIVProcessChanged;
                     previous.DataSubscription.ZoneChanged -= OnFFXIVZoneChanged;
                 }
 
                 _subscribedXivPlugin = parser;
-                XivPluginInterop.plugin = parser;
+                try
+                {
+                    XivPluginInterop.plugin = parser;
+                }
+                catch (Exception error)
+                {
+                    LogWarning("獲取解析外掛日誌寫入服務失敗：" + error.Message);
+                }
 
                 if (parser != null)
                 {
@@ -1419,8 +1450,43 @@ namespace Simulant.Core
                     // 繁中服分支新增：遊戲已經連線時不會再走一次連線流程，換成新的解析外掛重新量。
                     if (PluginReady)
                         Latency.Start(parser.DataSubscription);
+                    StartParserLog();
                 }
             }
+        }
+
+        // 启停随解析插件和游戏连接切换，由 _subscriptionGate 串行处理。
+        private void StartParserLog()
+        {
+            if (!Configuration.GenerateParserLogs || !PluginReady)
+                return;
+
+            try
+            {
+                if (!GameInterop.IsConnectedTo(ReadGameProcess()))
+                    return;
+
+                if (XivPluginInterop.LogOutput == null)
+                    throw new InvalidOperationException("無法獲取 FF14 解析外掛的日誌寫入服務。");
+
+                var log = new ParserLog(Configuration, ParserLogEntity.Read, LogWarning);
+                _subscribedXivPlugin.DataSubscription.NetworkReceived += log.OnNetworkReceived;
+                _parserLog = log;
+            }
+            catch (Exception error)
+            {
+                LogWarning("啟用解析日誌失敗：" + error.Message);
+            }
+        }
+
+        private void StopParserLog()
+        {
+            if (_parserLog == null)
+                return;
+
+            _parserLog.Stop();
+            _subscribedXivPlugin.DataSubscription.NetworkReceived -= _parserLog.OnNetworkReceived;
+            _parserLog = null;
         }
 
         private Process ReadGameProcess() => _subscribedXivPlugin?.DataRepository?.GetCurrentFFXIVProcess();
@@ -1463,7 +1529,10 @@ namespace Simulant.Core
                 PluginReady = false;
                 Latency.Stop(); // 繁中服分支新增：遊戲行程改變，重新連線後再量。
                 lock (_subscriptionGate)
+                {
+                    StopParserLog();
                     Commands?.Stop();
+                }
 
                 Interlocked.Increment(ref _worldGeneration);
                 Studio?.StopTracking();
@@ -1530,6 +1599,7 @@ namespace Simulant.Core
                 if (_disposeCompleted || CurrentTerritoryId == zoneId)
                     return;
 
+                _parserLog?.ClearEntities();
                 Volatile.Write(ref _entityZoneId, zoneId);
                 Interlocked.Increment(ref _worldGeneration);
                 Studio?.StopTracking();

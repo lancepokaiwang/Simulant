@@ -43,12 +43,12 @@ namespace Simulant.Content.U6b.Presets
             {
                 var index = i;
                 var point = Center + PolarDir(13, i, -6);
-                var spec = Npcs.宇宙彗星.At(point, (float)point.HeadingTo(Center));
+                var spec = Npcs.宇宙彗星_小.At(point, (float)point.HeadingTo(Center));
                 Scene.EntityManager.SpawnNetworkBNpc(spec, actor => Register(index, actor));
             }
 
-            Scene.EntityManager.SpawnNetworkBNpc(Npcs.宇宙流星.At(Center + PolarDir(10, 0, 4)), actor => Register(6, actor));
-            Scene.EntityManager.SpawnNetworkBNpc(Npcs.宇宙流星.At(Center + PolarDir(10, 2, 4)), actor => Register(7, actor));
+            Scene.EntityManager.SpawnNetworkBNpc(Npcs.宇宙流星_大.At(Center + PolarDir(10, 0, 4)), actor => Register(6, actor));
+            Scene.EntityManager.SpawnNetworkBNpc(Npcs.宇宙流星_大.At(Center + PolarDir(10, 2, 4)), actor => Register(7, actor));
 
             void Register(int index, SimActor actor)
             {
@@ -66,7 +66,7 @@ namespace Simulant.Content.U6b.Presets
                 return;
 
             _meteors[index] = null;
-            meteor.ActorControl(ActorControlCategory.SetStatus, 2);
+            meteor.ActorControl(ActorControlCategory.SetCharacterMode, 2);
             meteor.SetTargetable(false);
             Scene.PlayMapEffect((uint)(index < 6 ? 0x11 - index : 0x12 + index - 6), 8);
             // 繁中服分支：淡出後再回收，不要瞬間消失。

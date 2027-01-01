@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using BattleChara = Simulant.Game.FFCS.Client.Game.Character.Character;
 
 namespace Simulant.Game.FFCS.Client.Game.Control
@@ -31,7 +32,9 @@ namespace Simulant.Game.FFCS.Client.Game.Control
         /// <summary>正在接管鏡頭時會先切回一般鏡頭；沒有物件時什麼都不做。</summary>
         internal void ReleaseTimelineCamera() => ReleaseTimelineCameraFuncPtr.Call(Ptr);
 
+        internal CameraManager CameraManager => Ptr.As<CameraManager>();
         internal MemoryField<uint> LocalPlayerEntityId => Ptr.Field<uint>(0x7698);
         internal BattleChara LocalPlayer => Ptr.ReadPtr(0x76A0).As<BattleChara>();
+        internal MemoryField<Matrix4x4> ViewProjectionMatrix => Ptr.Field<Matrix4x4>(0x76B0);
     }
 }

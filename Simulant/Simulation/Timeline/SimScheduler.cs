@@ -12,12 +12,13 @@ namespace Simulant.Simulation.Timeline
     /// </summary>
     public sealed class SimScheduler : IDisposable
     {
-        private const double MechanicFailureDelay = 2;
+        private const double RoundEndDelay = 2;
         private readonly object _gate = new object();
         private readonly Stopwatch _clock = new Stopwatch();
         private readonly List<SimScheduledAction> _heap = new List<SimScheduledAction>();
         private readonly Action<Exception, string> _errorHandler;
         private readonly Action _interruptAfterFailure;
+        private readonly Action _finishRound;
         private readonly Thread _worker;
         private long _sequence;
         private bool _started;
@@ -34,10 +35,11 @@ namespace Simulant.Simulation.Timeline
         {
         }
 
-        internal SimScheduler(Action<Exception, string> errorHandler, Action interruptAfterFailure)
+        internal SimScheduler(Action<Exception, string> errorHandler, Action interruptAfterFailure, Action finishRound = null)
         {
             _errorHandler = errorHandler;
             _interruptAfterFailure = interruptAfterFailure;
+            _finishRound = finishRound;
             _worker = new Thread(Run)
             {
                 IsBackground = true,
@@ -554,7 +556,7 @@ namespace Simulant.Simulation.Timeline
                 {
                     // 从第一次失败开始计时，期间后续判定仍按原时间运行并报告结果。
                     if (!HasFailed)
-                        Enqueue(ClockSecondsLocked() + MechanicFailureDelay, BeginFailureDrain, "機制失敗後中斷時間軸");
+                        Enqueue(ClockSecondsLocked() + RoundEndDelay, BeginFailureDrain, "機制失敗後中斷時間軸");
                 }
                 else
                     CancelCore();
@@ -571,6 +573,13 @@ namespace Simulant.Simulation.Timeline
             }
         }
 
+        /// <summary>正常结束后保留两秒战斗状态，不影响仍在播放的演出。</summary>
+        internal void ScheduleRoundEnd()
+        {
+            if (_finishRound != null)
+                ScheduleAfter(RoundEndDelay, _finishRound, "本輪結束後脫戰");
+        }
+
         private void BeginFailureDrain()
         {
             lock (_gate)
@@ -580,6 +589,9 @@ namespace Simulant.Simulation.Timeline
                     if (!node.FinishOnMechanicFailure)
                         Cancel(node);
             }
+
+            // 首次严重失误的两秒缓冲已经结束，不再等剩余演出和强制移动。
+            _finishRound?.Invoke();
         }
 
         private SimScheduledAction Enqueue(double seconds, Action action, string name, bool finishOnMechanicFailure = false)

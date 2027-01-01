@@ -89,7 +89,7 @@ namespace Simulant.Content.U6b.Presets
             Sony.AddGlitchChecks(this, timeline, 19.9, _synergyOrder, Far, "歐米茄烈炎");
             timeline.At(20.75, AssignSpotlights, "聚光燈點名與換位");
             timeline.At(24.95, () => Scene.PlayMapEffect(EyeSlot, 8), "眼睛消失");
-            timeline.At(27.05, () => OmegaMF.EnergyDischarge(this, Scene.OmegaM2F, FollowForSpotlights), "能量放出");
+            timeline.At(27.05, () => Scene.OmegaM2F.Execute(Actions.能量放出.OnKnockback(FollowForSpotlights)), "能量放出");
             timeline.At(29.1, () => ClearPriorityMarks(SynergyMarks), "清除索尼分組標記");
             timeline.At(29.95, CastFiveSlashes, "五發劍擊");
             timeline.At(31.4, ResolveSpotlights, "聚光燈分攤");

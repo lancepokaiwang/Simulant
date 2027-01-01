@@ -17,18 +17,13 @@ using System.Numerics;
 
 namespace Simulant.Content.U7b.Presets
 {
-    [PhaseSelectionOrder(2.5)]
-    internal sealed class P2遗弃末世 : SimPresetBase<Scene>
+    [PhaseSelectionOrder(2.1)]
+    internal sealed class P21遗弃末世 : U7bPreset
     {
-        protected override Scene CreateScene(SimEntityManager entities) => new Scene(_host, entities);
-
-        public override int TerritoryId => 1363;
-        public override string Name => "P2遺棄末世";
+        public override string Name => "P2-1 遺棄末世";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 11, 13);
         public override PhaseData Phase => Scene.P2_2;
-        public override WaymarkLayout Waymarks => Scene.Waymarks;
-        public override int Level => 100;
         public override string Description =>
             "按國服通用解法，A 組踩 1238 輪塔，B 組踩 4567 輪塔；攻略選項支援選擇奇數輪站位、閒人左右分組方式。\n\n" +
             "半場刀引導偏離超過 30° 時判定為錯誤，半場刀偏離及命中隊員不中斷機制，其他錯誤中斷機制。";
@@ -483,9 +478,11 @@ namespace Simulant.Content.U7b.Presets
             }
 
             var lockAt = GatheringArrival(pair);
+            // 繁中服分支：最後一次後刀之後沒有下一個走位，只停到鎖定的話，近戰會換到首領背後的身位，剛好被後刀打到。
+            var holdUntil = pair == 3 && !round.FutureEnd ? RowMax(CleaveHit, pair) + 0.2 : RowMax(CleaveLock, pair);
             timeline.At(SpellHit(pair * 2 + 1) + 0.15, () =>
                 MoveAll(slot => round.GatheringPosition(SimJobActions.For(Scene.Party[slot].Job)?.Melee == true),
-                    (lockAt - 2.5, lockAt - 0.5), RowMax(CleaveLock, pair), northHeading: northHeading),
+                    (lockAt - 2.5, lockAt - 0.5), holdUntil, northHeading: northHeading),
                 $"安排第 {pair + 1} 次前後刀集合");
 
             if (pair == 3 && round.FutureEnd)
@@ -509,7 +506,6 @@ namespace Simulant.Content.U7b.Presets
             }
         }
 
-        internal static readonly Vector2 Center = new Vector2(100, 100);
         internal const float TowerRadius = 4;
         internal const float SpellRadius = 5;
         internal const int MemberCount = 8;
@@ -927,7 +923,7 @@ namespace Simulant.Content.U7b.Presets
                 return SimPosition.Ellipse(FinalDodgePosition, 3);
 
             var heading = Number == 8 || FutureEnd ? π : 0;
-            return SimPosition.AnnularSector(P2遗弃末世.Center, melee ? 8 : 9.5f, heading, melee ? 1 : 1.5f, 8.Deg());
+            return SimPosition.AnnularSector(P21遗弃末世.Center, melee ? 8 : 9.5f, heading, melee ? 1 : 1.5f, 8.Deg());
         }
 
         internal ForsakenRound(int number, int northDirection, int[] soakers, int[] towerBySlot,

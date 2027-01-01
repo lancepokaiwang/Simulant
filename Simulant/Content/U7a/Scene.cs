@@ -670,7 +670,7 @@ namespace Simulant.Content.U7a
             actor.Entity.SetNetworkVitals(0);
             actor.ActorControl(ActorControlCategory.ResetActionTimeline);
             actor.ActorControl(ActorControlCategory.DeathAnimation);
-            actor.ActorControl(ActorControlCategory.SetStatus, 2);
+            actor.ActorControl(ActorControlCategory.SetCharacterMode, 2);
         }
 
         /// <summary>

@@ -97,7 +97,8 @@ namespace Simulant.Content.U6b.Presets
 
             // 搭档按标准 40° 行距固定在 16.8 米处，正对时本机须超过 18.2 米。
             // 其余人取 37° 行距、半径 18～19.8 米，浮动后相邻两行至少相隔 23°。
-            var partner = IsPartner(index);
+            // 繁中服分支：示範時自己的位子也是替身，不需要留失誤空間；搭檔照其他組的半徑站，兩人最短仍有 35.7 米。
+            var partner = !IsDemo && IsPartner(index);
             var step = partner ? 40 : 37;
             var heading = (_eyeDir8 - side * 2).Dir8ToRad() - side * (row * step).Deg();
             return partner
@@ -156,7 +157,7 @@ namespace Simulant.Content.U6b.Presets
             {
                 var dir8 = _maleDir8 + (index % 2 == 0 ? 2 : Far ? -2 : 4);
                 var spot = SimPosition.Ellipse(Center + PolarDir(4, dir8, 8), 1.5f);
-                Move(_synergyOrder[index], spot, (23.45, 26.7), 27.8);
+                Move(_synergyOrder[index], spot, (23.45, 26.7), 31.75);
             }
         }
 
@@ -178,9 +179,13 @@ namespace Simulant.Content.U6b.Presets
                 var slot = _synergyOrder[index];
                 if (slot == Self)
                 {
-                    // 繁中服分支：示範模式下替身留在落點，其他人照樣以他為準。
+                    // 繁中服分支：示範模式下替身沿擊退方向走到正確距離，其他人照樣以他為準。
+                    // 兩組在場中兩側相對（遠線）或相隔 90 度（中線），離場中 18.5、16 公尺時兩組距離是 37、22.6 公尺。
                     if (IsSimulated(slot))
-                        player.FollowForMechanic(() => player.Pos, TimelineOrigin + 31.75);
+                    {
+                        var spot = Center + PolarDir(Far ? 18.5f : 16, _maleDir8 + (side == 0 ? 2 : Far ? -2 : 4), 8);
+                        player.FollowForMechanic(() => spot, TimelineOrigin + 31.75);
+                    }
                     continue;
                 }
 

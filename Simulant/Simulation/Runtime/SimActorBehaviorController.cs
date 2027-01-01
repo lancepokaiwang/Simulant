@@ -16,6 +16,8 @@ namespace Simulant.Simulation.Runtime
         private sealed class State
         {
             public SimActor Actor;
+            /// <summary>目前分配到的戰鬥目標：平常是全隊的共同目標，上游的副本可以逐人指定；null 表示不在戰鬥中。</summary>
+            public SimActor Shared;
             public SimJobActions Actions;
             public Vector2 Anchor;
             public bool Initialized, ManualMovement, InCombat;
@@ -49,6 +51,13 @@ namespace Simulant.Simulation.Runtime
             public WingHold ShownWings;
         }
 
+        private struct TargetSnapshot
+        {
+            public bool Active, Targetable;
+            public Vector2 Position;
+            public float Radius;
+        }
+
         private readonly object _gate = new object();
         private readonly Dictionary<SimActor, State> _states = new Dictionary<SimActor, State>();
         private readonly SimScheduler _scheduler;
@@ -59,6 +68,10 @@ namespace Simulant.Simulation.Runtime
         private readonly Action _update;
         private readonly Action<SimActor, bool> _sprintEffect;
         private SimScheduledAction _tick;
+        // 单人练习没有假玩家，且预设可能在网络队员就绪前先选定全队目标。
+        private SimActor _defaultTarget;
+        private readonly Dictionary<SimActor, TargetSnapshot> _targets = new Dictionary<SimActor, TargetSnapshot>();
+        // 繁中服分支：這三項是「正在處理的那位隊員」的目標，由 UseTarget 設定，只在處理他的期間有效。
         private SimActor _target;
         private Vector2 _targetPosition;
         private float _targetRadius;
@@ -94,6 +107,7 @@ namespace Simulant.Simulation.Runtime
                 _states.Add(actor, new State
                 {
                     Actor = actor,
+                    Shared = _defaultTarget,
                     Actions = SimJobActions.For(actor.Job),
                     NextAction = _scheduler.ElapsedSeconds + _random.NextDouble() * 2.5
                 });
@@ -131,23 +145,36 @@ namespace Simulant.Simulation.Runtime
             get
             {
                 lock (_gate)
-                    return _target?.IsActive == true;
+                    return _states.Count == 0
+                        ? _defaultTarget?.IsActive == true
+                        : _states.Values.Any(state => state.Shared?.IsActive == true);
             }
         }
 
-        internal void SetTarget(SimActor target)
+        /// <summary>省略 member 時設定全隊（也蓋掉之前逐人指定的）；指定時只換那一位。繁中版的 SetActorTarget 疊在這上面，不受影響。</summary>
+        internal void SetTarget(SimActor target, SimActor member = null)
         {
             lock (_gate)
             {
-                if (_disposed || ReferenceEquals(_target, target))
+                if (_disposed)
                     return;
 
-                _target = target;
+                if (member == null)
+                    _defaultTarget = target;
 
+                var now = _scheduler.ElapsedSeconds;
                 foreach (var state in _states.Values)
                 {
+                    if (state.Shared == target || member != null && member != state.Actor)
+                        continue;
+
+                    state.Shared = target;
                     CancelOwnCast(state);
+                    CancelMeleeApproach(state, now);
                     state.NextRefresh = 0;
+                    // 繁中服分支：平常每 0.5 秒轉向一次；排得更晚的是停手或機制要求的面向，不能提早。
+                    if (state.NextFacing <= now + 0.5)
+                        state.NextFacing = 0;
 
                     if (target != null)
                         state.NextAction = _scheduler.ElapsedSeconds + 0.2 + _random.NextDouble() * 1.8;
@@ -306,41 +333,15 @@ namespace Simulant.Simulation.Runtime
                     UpdateBossFollow(boss.Key, boss.Value, now);
                 UpdateGathers(now);
 
-                var inCombat = InCombat;
-                var targetable = inCombat && _target.Entity.IsTargetable && _target.Entity.Hp != 0;
-
-                if (inCombat)
-                {
-                    _targetPosition = _target.Pos;
-                    _targetRadius = _target.Entity.HitboxRadius;
-                }
-
+                // 每轮只读取一次同一目标的原生状态和位置。
+                _targets.Clear();
                 foreach (var state in _states.Values)
                 {
-                    // 繁中服分支新增（2026-12-12）：隊員有自己的攻擊目標時，這一輪暫時換成它（還在場上才算），處理完換回共同目標。
+                    var inCombat = ReadTarget(state.Shared).Active;
+                    // 繁中服分支新增（2026-12-12）：隊員有自己的攻擊目標時，這一輪改用它（還在場上才算），否則用分配到的目標。
                     var own = state.Target != null && state.Target.IsActive ? state.Target : null;
-                    if (own == null || !inCombat || state.KeepPosition)
-                    {
-                        TickState(state, now, inCombat, targetable);
-                        continue;
-                    }
-
-                    var shared = _target;
-                    var sharedPosition = _targetPosition;
-                    var sharedRadius = _targetRadius;
-                    try
-                    {
-                        _target = own;
-                        _targetPosition = own.Pos;
-                        _targetRadius = own.Entity.HitboxRadius;
-                        TickState(state, now, inCombat, own.Entity.IsTargetable && own.Entity.Hp != 0);
-                    }
-                    finally
-                    {
-                        _target = shared;
-                        _targetPosition = sharedPosition;
-                        _targetRadius = sharedRadius;
-                    }
+                    var target = UseTarget(own == null || !inCombat || state.KeepPosition ? state.Shared : own);
+                    TickState(state, now, inCombat, inCombat && target.Targetable);
                 }
 
                 QueueTick();
@@ -458,7 +459,7 @@ namespace Simulant.Simulation.Runtime
         /// </summary>
         private void WithAttackTarget(State state, Action action)
         {
-            if (!state.KeepPosition || state.Target == null || !state.Target.IsActive || !InCombat)
+            if (!state.KeepPosition || state.Target == null || !state.Target.IsActive || state.Shared?.IsActive != true)
             {
                 action();
                 return;
@@ -480,6 +481,36 @@ namespace Simulant.Simulation.Runtime
                 _targetPosition = sharedPosition;
                 _targetRadius = sharedRadius;
             }
+        }
+
+        /// <summary>把正在處理的目標換成這一個，傳回它這一輪的狀態。</summary>
+        private TargetSnapshot UseTarget(SimActor target)
+        {
+            var snapshot = ReadTarget(target);
+            _target = target;
+            _targetPosition = snapshot.Position;
+            _targetRadius = snapshot.Radius;
+            return snapshot;
+        }
+
+        private TargetSnapshot ReadTarget(SimActor target)
+        {
+            if (target == null)
+                return default;
+
+            if (!_targets.TryGetValue(target, out var snapshot))
+            {
+                snapshot.Active = target.IsActive;
+                snapshot.Targetable = snapshot.Active && target.Entity.IsTargetable && target.Entity.Hp != 0;
+                // 繁中服分支：不可選中時也讀位置，轉場的走位仍以首領為準。
+                if (snapshot.Active)
+                {
+                    snapshot.Position = target.Pos;
+                    snapshot.Radius = target.Entity.HitboxRadius;
+                }
+                _targets.Add(target, snapshot);
+            }
+            return snapshot;
         }
 
         /// <summary>共同目標可以打，而且現在的攻擊目標也可以打。</summary>
@@ -764,7 +795,7 @@ namespace Simulant.Simulation.Runtime
 
             // 繁中服分支（2026-12-23）：轉場沒有戰鬥目標時也要持續更新翅膀集合，隊員才會跟上騎士、集合才會準時結束。
             if (_bossStates.Count != 0 || _gathers.Count != 0 ||
-                _states.Values.Any(state => _target != null || state.Move != null || state.ManualMovement || state.InCombat ||
+                _states.Values.Any(state => state.Shared != null || state.Move != null || state.ManualMovement || state.InCombat ||
                     state.SelectedTarget != 0xE0000000))
                 _tick = _scheduler.ScheduleAfter(immediate ? 0 : TickSeconds, _update, "更新模擬戰鬥與走位");
         }
@@ -788,6 +819,8 @@ namespace Simulant.Simulation.Runtime
                 _bossStates.Clear();
                 _gathers.Clear();
                 _target = null;
+                _defaultTarget = null;
+                _targets.Clear();
             }
 
             foreach (var state in states)

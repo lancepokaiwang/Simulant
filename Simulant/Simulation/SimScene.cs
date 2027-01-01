@@ -73,6 +73,7 @@ namespace Simulant.Simulation
             return player;
         }
 
+        /// <summary>统一设置全队假玩家的战斗目标，覆盖之前的单人设置。传 null 清空。</summary>
         internal void SetCombatTarget(SimActor target) => EntityManager.SetCombatTarget(target);
 
         /// <summary>
@@ -98,6 +99,9 @@ namespace Simulant.Simulation
         /// <summary>繁中服分支（2026-12-19）新增：和 [from, to] 重疊的本機角色出手紀錄（依開始時間排序），寫日誌用。見 <see cref="LocalPlayerActedBetween"/>。</summary>
         internal LocalPlayerActionRecord[] LocalPlayerActionsBetween(double from, double to) => EntityManager.LocalPlayerActions.Between(from, to);
 
+        /// <summary>只设置该队伍槽位的假玩家目标，传 null 清空。本机角色自行选择目标。</summary>
+        internal void SetCombatTarget(int slot, SimActor target) => EntityManager.SetCombatTarget(slot, target);
+
         /// <summary>取消首领和所有木人的读条及待执行的自动结算，再播放死亡演出并清除攻击目标。</summary>
         internal void DefeatBoss(SimActor boss, uint deathAnimation = 0, bool resetTimeline = false)
         {
@@ -109,7 +113,7 @@ namespace Simulant.Simulation
             if (resetTimeline)
                 boss.ActorControl(ActorControlCategory.ResetActionTimeline);
             boss.ActorControl(ActorControlCategory.DeathAnimation, deathAnimation);
-            boss.ActorControl(ActorControlCategory.SetStatus, 2);
+            boss.ActorControl(ActorControlCategory.SetCharacterMode, 2);
             boss.SetTargetable(false);
             SetCombatTarget(null);
         }

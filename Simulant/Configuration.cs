@@ -44,6 +44,15 @@ namespace Simulant
         public bool WriteLogFile { get; set; } = true;
         /// <summary>絕 光暗未來殲滅戰的失誤懲罰：開啟時失誤者陣亡或附加刻印、傷害降低，模擬繼續；關閉時恢復原作者的行為（繁中服分支新增）。</summary>
         public bool DeathOnFailure { get; set; } = true;
+        public bool GenerateParserLogs { get; set; }
+
+        [XmlIgnore]
+        public bool LogAllActorControlTemporarily { get; set; }
+
+        [XmlArrayItem("Id")]
+        public HashSet<ushort> DisabledActorControlCategories { get; set; } = new HashSet<ushort>();
+        public bool ShouldSerializeDisabledActorControlCategories() => DisabledActorControlCategories.Count != 0;
+
         public bool DeveloperMode { get; set; }
         public string FfxivPath { get; set; } = string.Empty;
         public GameDataLanguage GameDataLanguage { get; set; } = GameDataLanguage.Auto;
@@ -113,6 +122,9 @@ namespace Simulant
                 GenerateActLogs = GenerateActLogs,
                 WriteLogFile = WriteLogFile,
                 DeathOnFailure = DeathOnFailure,
+                GenerateParserLogs = GenerateParserLogs,
+                LogAllActorControlTemporarily = LogAllActorControlTemporarily,
+                DisabledActorControlCategories = new HashSet<ushort>(DisabledActorControlCategories),
                 DeveloperMode = DeveloperMode,
                 FfxivPath = FfxivPath?.Trim() ?? string.Empty,
                 GameDataLanguage = GameDataLanguage,

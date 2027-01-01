@@ -50,7 +50,7 @@ namespace Simulant.Simulation
             Link<P51光尘之剑,P5完整>("CenterDir4 FirstLineDir4 RotateDirection"),
             Link<P52复乐园,P5完整>("TowerRule::P5TowerRule TowerGroups::P5TowerGroups Wait::P5Wait FirstTower Rotation Wings"),
             Link<P53星灵之剑,P5完整>("Order::P5PolarizingOrder Facing"),
-            Link<U7b.P52癫狂交响曲,U7b.P5完整>("Spread", typeof(U7b.P5完整)),
+            Link<U7b.P52癫狂交响曲,U7b.P5完整>("Spread八方", typeof(U7b.P5完整)),
             Link<U7b.P53三星,U7b.P5完整>("TowerOrder IdleClockwise", typeof(U7b.P5完整)),
             Link<U7b.P54混沌末世,U7b.P5完整>("EnableAuxiliaryLines LeftExaFlareOrder RightExaFlareOrder", typeof(U7b.P5完整)),
             Link<BlueShockwave,FrontHalf>("Tanks:Tanks:Tanks", typeof(FullFight), typeof(BackHalf), typeof(PanicCombo)),

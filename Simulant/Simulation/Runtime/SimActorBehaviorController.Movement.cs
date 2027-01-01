@@ -189,7 +189,8 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>绝对时间均以会话调度器为基准；保持时间覆盖最后一次相关机制判定。</summary>
         internal void MoveForMechanic(SimActor actor, SimPosition area, ArrivalWindow arriveBy, double holdUntil,
-            bool urgent, double northHeading, bool gapClose, bool gapCloseOnly = false, IReadOnlyList<Vector2> waypoints = null)
+            bool urgent, double northHeading, bool gapClose, bool gapCloseOnly = false, IReadOnlyList<Vector2> waypoints = null,
+            bool straight = false)
         {
             if (!Finite(arriveBy.Latest) || !Finite(holdUntil) || holdUntil < arriveBy.Latest ||
                 arriveBy.Earliest is double first && (!Finite(first) || first > arriveBy.Latest))
@@ -222,7 +223,7 @@ namespace Simulant.Simulation.Runtime
                         (urgent ? "，緊急" : string.Empty) + (gapClose ? "，突進" : string.Empty) + (hasWaypoints ? "，指定途經點" : string.Empty));
                 // 关闭延迟与紧急意图都直接就位，不让自动读条、滑步、贪刀或绕路推迟移动。
                 var immediate = urgent || !state.Actor.BehaviorOptions.DelayArrival;
-                // 每人只抽一次。先用这个时间判断能否回近战，路线确定后再按同一比例取可达区间。
+                straight |= immediate;
                 var fraction = immediate ? 0 : _movementRandom.NextDouble();
                 var plan = new MovePlan
                 {
@@ -234,44 +235,46 @@ namespace Simulant.Simulation.Runtime
                     Immediate = immediate,
                     Explicit = hasWaypoints,
                     Windowed = !immediate && arriveBy.Earliest.HasValue,
-                    NotBefore = arriveBy.Earliest ?? arriveBy.Latest - 1,
-                    Arrival = immediate ? now : arriveBy.Sample(fraction, now)
+                    NotBefore = arriveBy.Earliest ?? arriveBy.Latest - 1
                 };
-                var origin = position;
-                // 繁中服分支（2026-12-23）：換成自己身位那一側的停留點時，記住原本的停留點；來得及的條件兩處共用（算式同原本）。
-                Vector2? nearStaging = null;
 
-                bool StagingFits(Vector2 point)
-                    => now + (Distance(position, point) + Distance(point, destination)) / 6 + 1.6 < plan.Arrival;
-
-                if (!immediate && !hasWaypoints && state.Actor.BehaviorOptions.AttackTarget && state.Actions?.Melee == true &&
-                    _target != null && _target.IsActive && _target.Entity.IsTargetable && _target.Entity.Hp != 0)
+                var earliest = now;
+                var returnNow = false;
+                // 繁中服分支：走位指令在更新之外收到，重新讀一次這位隊員的目標。
+                _targets.Clear();
+                var target = ReadTarget(state.Shared);
+                if (!immediate && !hasWaypoints && state.Actor.BehaviorOptions.AttackTarget && state.Actions?.Melee == true && target.Targetable)
                 {
-                    var center = _target.Pos;
-                    var radius = _target.Entity.HitboxRadius + 2;
+                    var center = target.Position;
+                    var radius = target.Radius + 2;
                     var outside = Distance(center, position) > radius + 1;
+                    var leaving = Distance(center, destination) > radius + 1;
 
-                    if (outside || Distance(center, destination) > radius + 1)
+                    if (outside || leaving)
                     {
-                        // 远处先沿当前方向返回最近的近战边缘；圈内则提前靠近下一站位的方向。
-                        var staging = center + Polar(radius, center.HeadingTo(outside ? position : destination));
+                        // 繁中服分支（2026-12-23）：近戰 DPS 先回自己的身位那一側，時間不夠才用原本的停留點；要求走直線時不繞去那一側。
+                        // 繁中服分支（2026-12-28）：停留點在危險區時不先回近戰。
+                        var side = straight ? null : UptimeStagingFor(state, position);
+                        // 已經站在自己那一側時留在原地，不移去預設的停留點。
+                        var settled = side.HasValue && Distance(side.Value, position) <= SimMovementController.NetworkArrivalTolerance;
+                        if (side.HasValue && !settled && Hazards?.IsSafe(side.Value) != false)
+                            PlanMeleeApproach(plan, position, side.Value, outside, now, fraction);
 
-                        // 繁中服分支（2026-12-23）：近戰 DPS 先回自己的身位那一側，時間不夠才用原本的停留點。
-                        var side = UptimeStaging(state, position);
-                        if (side.HasValue && StagingFits(side.Value))
-                        {
-                            nearStaging = staging;
-                            staging = side.Value;
-                        }
-
-                        // 往返路程、两段更新余量之外，至少留一秒输出，避免刚回来就折返。
-                        if (Distance(origin, staging) > 0.3f && StagingFits(staging) && Hazards?.IsSafe(staging) != false)
-                        {
-                            plan.Points.Add(staging);
-                            plan.StageFirst = true;
-                            origin = staging;
-                        }
+                        var staging = straight
+                            ? MeleePointOnLine(position, destination, center, radius)
+                            : center + Polar(radius, center.HeadingTo(outside ? position : destination));
+                        if (!settled && !plan.StageFirst && staging.HasValue && Hazards?.IsSafe(staging.Value) != false)
+                            PlanMeleeApproach(plan, position, staging.Value, outside, now, fraction);
                     }
+
+                    // 需要离开攻击范围时，把到位时间放在允许区间的最后半秒。
+                    if (leaving && (!outside || plan.StageFirst))
+                        earliest = plan.Latest - 0.5;
+
+                    // 终点已能攻击，但直线可能停在 R+2 之外。此时直接回到终点，仍遵守最早到达时间。
+                    returnNow = outside && !leaving && !plan.StageFirst;
+                    if (returnNow)
+                        plan.NotBefore = arriveBy.Earliest ?? now;
                 }
 
                 // 即使下一次仍站在原点，只要有空闲也可先回近战，随后再回来处理机制。
@@ -289,24 +292,10 @@ namespace Simulant.Simulation.Runtime
                         plan.Points.Add(destination);
                         plan.RequiredRoute = new Queue<Vector2>(plan.Points);
                     }
+                    else if (straight || plan.StageFirst || returnNow)
+                        plan.Points.Add(destination);
                     else
-                        plan.Points.AddRange(CreateRoute(origin, destination, immediate ? 0 : state.Actor.BehaviorOptions.RouteAngleDegrees, _movementRandom));
-
-                    // 繁中服分支（2026-12-23）：加上繞路後來不及去自己那一側時，退回原本的停留點再算一次。
-                    if (plan.StageFirst && nearStaging.HasValue && now + TravelTime(position, plan) + 1 > plan.Arrival &&
-                        Distance(position, nearStaging.Value) > 0.3f && StagingFits(nearStaging.Value))
-                    {
-                        plan.Points.Clear();
-                        plan.Points.Add(nearStaging.Value);
-                        plan.Points.AddRange(CreateRoute(nearStaging.Value, destination, state.Actor.BehaviorOptions.RouteAngleDegrees, _random));
-                    }
-
-                    if (plan.StageFirst && now + TravelTime(position, plan) + 1 > plan.Arrival)
-                    {
-                        plan.Points.Clear();
-                        plan.StageFirst = false;
                         plan.Points.AddRange(CreateRoute(position, destination, state.Actor.BehaviorOptions.RouteAngleDegrees, _movementRandom));
-                    }
 
                     if (!hasWaypoints && now + TravelTime(position, plan) > plan.Latest)
                     {
@@ -320,15 +309,8 @@ namespace Simulant.Simulation.Runtime
                     if (TrySprint(plan, position, now, state.Actor.BehaviorOptions.CatchUp))
                         GuardRoute(plan, position);
 
-                    if (plan.StageFirst)
-                    {
-                        // 贪刀前也留出各自的反应时间；只使用往返和输出之外的空闲，不挤占机制走位。
-                        var spare = Math.Max(0, plan.Arrival - now - TravelTime(position, plan) - 1);
-                        plan.StageAt = now + Math.Min(spare, 0.5 + _movementRandom.NextDouble() * 1.5);
-                    }
-
-                    var reachable = now + TravelTime(position, plan);
-                    plan.Arrival = plan.Windowed ? arriveBy.Sample(fraction, reachable) : Math.Max(reachable, plan.Arrival);
+                    var reachable = Math.Max(earliest, now + TravelTime(position, plan));
+                    plan.Arrival = immediate || returnNow ? reachable : Math.Max(reachable, arriveBy.Sample(fraction, reachable));
                 }
                 else
                     plan.Arrived = true;
@@ -348,8 +330,43 @@ namespace Simulant.Simulation.Runtime
                 if (plan.Immediate)
                     CancelOwnCast(state);
 
-                QueueTick(plan.Immediate);
+                QueueTick(plan.Immediate || returnNow || plan.StageFirst && plan.StageAt <= now);
             }
+        }
+
+        // 只在原线段上停留。横穿目标圈时取靠近终点的交点。
+        private static Vector2? MeleePointOnLine(Vector2 position, Vector2 destination, Vector2 center, float radius)
+        {
+            var delta = destination - position;
+            if (delta.Length() <= SimMovementController.NetworkArrivalTolerance)
+                return null;
+
+            var offset = position - center;
+            var roots = Utils.EquationHelper.SolveQuadratic(delta.LengthSquared(), 2 * Vector2.Dot(offset, delta),
+                offset.LengthSquared() - radius * radius);
+            if (!roots.HasValue)
+                return null;
+
+            var (enter, exit) = roots.Value;
+            var t = exit < 1 ? exit : enter;
+            if (t <= 0 || t >= 1)
+                return null;
+            return position + delta * (float)t;
+        }
+
+        // 圈外立即回近战，圈内提前靠向分散方向。两段路程外留 0.5 秒给坐标同步和走位轮询。
+        private static void PlanMeleeApproach(MovePlan plan, Vector2 position, Vector2 staging, bool outside, double now, double fraction)
+        {
+            var approach = Distance(position, staging);
+            var spare = plan.Latest - now - (approach + Distance(staging, plan.Destination)) / (RunSpeed / 10.0) - 0.5;
+            if (spare <= 0 || approach <= SimMovementController.NetworkArrivalTolerance)
+                return;
+
+            plan.Points.Add(staging);
+            plan.StageFirst = true;
+            // 两段按可用时间分别起跑，避免单时限走位再为两段重复扣除同步余量。
+            plan.Windowed = true;
+            plan.StageAt = outside ? now : now + Math.Min(spare / 2, 0.5 + fraction * 1.5);
         }
 
         /// <summary>机制站位约束结束后，近战主动回到可攻击距离；不依赖空闲走动的半径与冷却。</summary>
@@ -407,7 +424,7 @@ namespace Simulant.Simulation.Runtime
                 return;
             }
 
-            // Boss 已不可攻击，只取消可选的贪刀绕路，保留真正的机制目的地和期限。
+            // 换目标或无法继续攻击时，只取消贪刀绕路，保留机制目的地和期限。
             plan.Points.Clear();
             plan.Points.Add(plan.Destination);
             plan.Point = 0;
@@ -502,16 +519,15 @@ namespace Simulant.Simulation.Runtime
             }
             else if (plan.Windowed || _movement.HasSentDestination(actor, plan.Destination))
             {
-                // 指定区间时按每段起点决定是否冲刺。行进中读到的是滞后坐标，停下换速会让角色回跳。
-                // 只给截止时刻时仍允许途中加速，发出终点包后等客户端同步。
+                // 按区间安排到位时只在每段起点决定是否冲刺。发出终点包后等客户端同步。
                 return;
             }
 
             // 到位时间只用于规划和冲刺，迟到也继续赶路；机制是否成功按判定时的实际位置决定。
             // 延迟或原生插值较慢时，先删去可选绕路，再按需要开启冲刺。
-            if (plan.Points.Count - plan.Point > 1 && now + TravelTime(position, plan) > plan.Latest - 0.1)
+            var shortcut = plan.Points.Count - plan.Point > 1 && now + TravelTime(position, plan) > plan.Latest - 0.1;
+            if (shortcut)
             {
-                _movement.Stop(actor);
                 plan.Points.Clear();
                 plan.Points.Add(plan.Destination);
                 plan.Point = 0;
@@ -519,17 +535,18 @@ namespace Simulant.Simulation.Runtime
             }
 
             if (TrySprint(plan, position, now, state.Actor.BehaviorOptions.CatchUp))
-            {
-                _movement.Stop(actor);
                 CancelOwnCast(state);
-            }
-
-            if (actor.IsMoving)
+            else if (shortcut)
+                _movement.Stop(actor);
+            else if (actor.IsMoving)
                 return;
 
             // 繁中服分支（2026-12-28）：每一段出發前確認不會穿過危險區；要繞路時下一次更新改走途經點。
             if (GuardRoute(plan, position) && plan.RequiredRoute != null)
             {
+                // 途中換速已不會先停下（上游 2026-12），這裡要自己停，才不會照原本的直線穿過危險區。
+                if (actor.IsMoving)
+                    _movement.Stop(actor);
                 QueueTick(true);
                 return;
             }
@@ -567,7 +584,8 @@ namespace Simulant.Simulation.Runtime
             if (run && !(plan.StageFirst && plan.Point == 0))
                 plan.Running = true;
 
-            _movement.MoveNetworkTo(actor, next, plan.Speed);
+            // 途中换速沿最后发出的位置继续，避免从尚未同步的客户端坐标重新起跑。
+            _movement.FollowNetworkTo(actor, next, plan.Speed);
             SetSprintEffect(state, plan.Speed > RunSpeed);
         }
 

@@ -278,6 +278,17 @@ namespace Simulant.Simulation.Runtime
 
         internal void HazardsChanged() => _behaviors?.HazardsChanged();
 
+        /// <summary>繁中服分支（2026-12-31）新增：見 <see cref="SimActorBehaviorController.UptimePaused"/>。只在目前這一輪有效。</summary>
+        internal bool UptimePaused
+        {
+            get => _behaviors?.UptimePaused == true;
+            set
+            {
+                if (_behaviors != null)
+                    _behaviors.UptimePaused = value;
+            }
+        }
+
         /// <summary>繁中服分支（2026-12-23）新增：見 <see cref="SimActorBehaviorController.PracticePlayer"/>。設定 Scheduler 之後才能設定，每場模擬開始時清除。</summary>
         internal Func<(bool Melee, System.Numerics.Vector2 Pos)?> PracticePlayer
         {
@@ -455,11 +466,17 @@ namespace Simulant.Simulation.Runtime
         }
 
         /// <summary>设置假玩家的共同战斗目标；只允许本会话拥有的网络战斗 NPC，空值表示离开战斗。</summary>
-        public void SetCombatTarget(SimActor target)
+        public void SetCombatTarget(SimActor target) => SetCombatTarget(null, target);
+
+        internal void SetCombatTarget(int? slot, SimActor target)
         {
             lock (_gate)
             {
                 EnsureAcceptingEntities();
+
+                var member = slot.HasValue ? Party[slot.Value] : null;
+                if (slot.HasValue && member.BehaviorController == null)
+                    return;
 
                 if (target != null && (!target.IsActive || !_owned.Contains(target.Entity) ||
                     target.Entity.ObjectKind != Simulant.Game.FFCS.Client.Game.Object.ObjectKind.BattleNpc ||
@@ -470,14 +487,15 @@ namespace Simulant.Simulation.Runtime
                     RegisterPartyEnmity(target, DefaultPartyEnmity.Take(Party.Count).ToArray());
                 // 繁中服分支（2026-12-13）：診斷用。使用者回報開打前假隊友就先打首領；假隊員只打可選中的目標，
                 // 記下設定當時目標能不能選中，之後再發生時可以從日誌對到是哪一步。
+                var who = slot.HasValue ? $"位子 {slot.Value} 的假隊員" : "假隊員的共同";
                 Simulant.Core.PluginHost.Instance?.LogVerbose(target == null
-                    ? "[戰鬥目標] 清除假隊員的共同攻擊目標。"
-                    : $"[戰鬥目標] 假隊員的共同攻擊目標設為 {target.Id:X8}（目前{(target.Entity.IsTargetable ? "可以" : "不可")}選中）。");
-                _behaviors.SetTarget(target);
-                if (target == null)
-                    StopLimitBreakCharge();
-                else
+                    ? $"[戰鬥目標] 清除{who}攻擊目標。"
+                    : $"[戰鬥目標] {who}攻擊目標設為 {target.Id:X8}（目前{(target.Entity.IsTargetable ? "可以" : "不可")}選中）。");
+                _behaviors.SetTarget(target, member);
+                if (_behaviors.InCombat)
                     QueueLimitBreakCharge();
+                else
+                    StopLimitBreakCharge();
             }
         }
 
@@ -542,17 +560,21 @@ namespace Simulant.Simulation.Runtime
 
         private bool _encounterStarted;
 
-        private void RestoreCombat()
+        /// <summary>脱战失败时保留恢复责任，允许收尾演出继续，清场时再重试。</summary>
+        internal bool TryRestoreCombat()
         {
             if (_combatPlayerToRestore == null)
-                return;
+                return true;
 
-            if (_combatPlayerToRestore.IsAlive)
-                _combatPlayerToRestore.ActorControl(ActorControlCategory.SetBattle, 0);
-            if (_encounterStarted)
-                ActGlobals.oFormActMain.EndCombat(false);
-            _encounterStarted = false;
-            _combatPlayerToRestore = null;
+            return TryCleanup(() =>
+            {
+                if (_combatPlayerToRestore.IsAlive)
+                    _combatPlayerToRestore.ActorControl(ActorControlCategory.SetBattle, 0);
+                if (_encounterStarted)
+                    ActGlobals.oFormActMain.EndCombat(false);
+                _encounterStarted = false;
+                _combatPlayerToRestore = null;
+            });
         }
 
         private void SchedulePartyEnmity()
@@ -747,6 +769,9 @@ namespace Simulant.Simulation.Runtime
             }
         }
 
+        // 整场停止后，待执行或重试的清理回调仍可能用到实体。失败缓冲期间按原时间轴退场。
+        private bool CheckBlocksEntityRelease => !_acceptingEntities && !_isClearing && _checks.Any(check => check.HasCleanup);
+
         public void Detach(SimActor actor)
         {
             if (actor == null)
@@ -757,7 +782,7 @@ namespace Simulant.Simulation.Runtime
                 if (!_actors.TryGetValue(actor.Entity.Identity, out var current) || !ReferenceEquals(current, actor))
                     return;
 
-                if (!_isClearing && _checks.Any(check => check.HasFailedCleanup))
+                if (CheckBlocksEntityRelease)
                     throw new InvalidOperationException("仍有判定尚未清理，不能提前解除角色關聯，請重試停止模擬。");
 
                 foreach (var line in Tethers.Where(line => line.Source == actor || line.Target == actor).ToArray())
@@ -803,7 +828,7 @@ namespace Simulant.Simulation.Runtime
                 if (!_owned.Contains(entity))
                     return;
 
-                if (!_isClearing && _checks.Any(check => check.HasFailedCleanup))
+                if (CheckBlocksEntityRelease)
                     throw new InvalidOperationException("仍有判定尚未清理，不能提前回收實體，請重試停止模擬。");
 
                 ClearPlayerPet(entity.Identity);
@@ -917,7 +942,7 @@ namespace Simulant.Simulation.Runtime
                 TryCleanup(() => ClearStatuses());
                 TryCleanup(() => RestoreNames());
                 var partyRestored = _partyService == null || TryCleanup(() => _partyService.Restore(this));
-                var combatRestored = TryCleanup(RestoreCombat);
+                var combatRestored = TryRestoreCombat();
                 var enemyListRestored = EnemyList == null || TryCleanup(EnemyList.Restore);
 
                 if (partyRestored && combatRestored && enemyListRestored)

@@ -3,6 +3,7 @@ using Simulant.Content.U6b.EntityDefs;
 using Simulant.Content.U6b.Mechanics;
 using Simulant.Content.U6b.StatusDefs;
 using Simulant.Core.Environment;
+using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Simulation;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
@@ -17,7 +18,6 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.U6b.Presets
 {
     /// <summary>从德尔塔潜能量起读开始，至第一次远近世界后最后一组近线断开。</summary>
-    [Ignore]
     [PhaseSelectionOrder(5.1)]
     internal sealed partial class P51一运 : P5DynamisPresetBase
     {
@@ -29,21 +29,52 @@ namespace Simulant.Content.U6b.Presets
             Right
         }
 
+        internal enum Target
+        {
+            Random,
+            Self,
+            Other
+        }
+
         public override string Name => "P5-1 一運（德爾塔）";
         public override string Author => "阿洛";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 25);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 31);
         public override string Description =>
-            "以眼睛為北，右側藍線拉斷，左側綠線靠近斷。綠線按 MT、ST、H1、H2、D1～D4 優先順序分組。\n" +
-            "同色拳由外組換邊。引導六手後，盾連擊 S 的目標單獨站，其他三名藍線隊員分攤能量投射。";
+            "國服野隊解法，按頭標分工。為確保可練習全部情況，遠近世界點名全隨機，無優先順序。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
+            Choice<MarkerType?>(nameof(InitialMark), "初始點名", null,
+                (null, "隨機"),
+                (MarkerType.Attack1, "攻擊 1（近線）"), 
+                (MarkerType.Attack2, "攻擊 2（近線）"),
+                (MarkerType.Attack3, "攻擊 3（近線）"), 
+                (MarkerType.Attack4, "攻擊 4（近線）"),
+                (MarkerType.Bind1, "鎖鏈 1（遠世界）"), 
+                (MarkerType.Bind2, "鎖鏈 2（近世界）"),
+                (MarkerType.Stop1, "禁止 1（遠世界同線）"), 
+                (MarkerType.Stop2, "禁止 2（近世界同線）")),
+            Choice(nameof(ShieldTarget), "自身引導盾連擊時", Target.Random,
+                (Target.Random, "隨機"),
+                (Target.Self, "點名自己"),
+                (Target.Other, "不點自己")),
+            Choice(nameof(ScreenTarget), "自身為遠線組時的螢幕探測", Target.Random,
+                (Target.Random, "隨機"),
+                (Target.Self, "點名自己"),
+                (Target.Other, "不點自己")),
             Choice(nameof(Monitor), "本體螢幕", Side.Random,
-                (Side.Random, "隨機"), (Side.Left, "左"), (Side.Right, "右")),
+                (Side.Random, "隨機"), 
+                (Side.Left, "左"), 
+                (Side.Right, "右")),
             Choice(nameof(Sweep), "迴旋式波動炮", Side.Random,
-                (Side.Random, "隨機"), (Side.Left, "左"), (Side.Right, "右"))
+                (Side.Random, "隨機"), 
+                (Side.Left, "左"), 
+                (Side.Right, "右"))
         };
 
+        internal MarkerType? InitialMark { get; set; }
+        internal Target ShieldTarget { get; set; }
+        internal Target ScreenTarget { get; set; }
         internal Side Monitor { get; set; }
         internal Side Sweep { get; set; }
         protected override int Operation => 1;
@@ -51,6 +82,11 @@ namespace Simulant.Content.U6b.Presets
         protected override int HelperCount => 12;
 
         // 发线顺序为近世界组、远世界组、两组绿线。每对先发起端、后接收端，合拳沿用这个顺序。
+        private static readonly MarkerType[] LineMarks =
+        {
+            MarkerType.Bind2, MarkerType.Stop2, MarkerType.Bind1, MarkerType.Stop1,
+            MarkerType.Attack1, MarkerType.Attack2, MarkerType.Attack3, MarkerType.Attack4
+        };
         private int[] _lineSlots;
         // 走位顺序为蓝线远世界组、近世界组、绿线内组、外组。
         private int[] _order;
@@ -86,7 +122,8 @@ namespace Simulant.Content.U6b.Presets
             timeline.At(26.9, () => 光学射线F.Cast(this, _eye), "光學射線 F");
             timeline.At(28.25, LockFists, "飛拳鎖定落點並配色");
             timeline.At(28.5, StartMonitor, "一運螢幕與探測式波動炮");
-            timeline.At(28.5, () => OmegaMF.ShieldCombo(this, Scene.OmegaM, _order.Take(4), ShieldBash), "盾連擊 S 讀條");
+            timeline.At(28.5, () => OmegaMF.ShieldCombo(this, Scene.OmegaM, _order.Take(4), ShieldBash,
+                slots => PickTarget(slots, ShieldTarget)), "盾連擊 S 讀條");
             timeline.At(33.25, HideFists, "回收火箭飛拳");
             timeline.At(33.7, AimArms, "六手鎖定最近的隊員");
             timeline.At(39.7, HideArms, "六手退場");
@@ -109,24 +146,29 @@ namespace Simulant.Content.U6b.Presets
             _eyeSlot = (uint)(1 + 2 * eyeDir4);
             _east = π / 2 - eyeDir4 * π / 2;
             _lineSlots = Random.Shuffled(AllSlots);
+            if (InitialMark.HasValue)
+            {
+                var current = Array.IndexOf(_lineSlots, Self);
+                var target = Array.IndexOf(LineMarks, InitialMark.Value);
+                (_lineSlots[current], _lineSlots[target]) = (_lineSlots[target], _lineSlots[current]);
+            }
             _order = new[]
             {
                 _lineSlots[2], _lineSlots[3], _lineSlots[0], _lineSlots[1],
                 _lineSlots[4], _lineSlots[5], _lineSlots[6], _lineSlots[7]
             };
-            // 绿线各对高优先级者去北，含最高优先级者的一对站内侧。
-            if (_order[4] > _order[5])
-                Array.Reverse(_order, 4, 2);
-            if (_order[6] > _order[7])
-                Array.Reverse(_order, 6, 2);
-            if (_order[4] > _order[6])
-            {
-                (_order[4], _order[6]) = (_order[6], _order[4]);
-                (_order[5], _order[7]) = (_order[7], _order[5]);
-            }
-            _screen = _order[Random.Next(4)];
+            _screen = PickTarget(_order.Take(4).ToArray(), ScreenTarget);
             _screenRight = Random.Next(2) == 0;
             DrawFistColors();
+        }
+
+        private int PickTarget(int[] slots, Target target)
+        {
+            if (target == Target.Self && slots.Contains(Self))
+                return Self;
+            if (target == Target.Other)
+                slots = slots.Where(slot => slot != Self).ToArray();
+            return slots[Random.Next(slots.Length)];
         }
 
         private Vector2 Point(double x, double y) => Center + Polar(x, _east) + Polar(y, _east - π / 2);
@@ -145,7 +187,7 @@ namespace Simulant.Content.U6b.Presets
         private void StartDelta()
         {
             for (var i = 0; i < 8; i += 2)
-                AssignLine(i);
+                AssignTether(i);
             Scene.OmegaM.SetTargetable(false);
             Scene.OmegaM.PlayTimeline(7737);
             _head.PlayTimeline(7747);
@@ -154,7 +196,7 @@ namespace Simulant.Content.U6b.Presets
             MarkEnergyGroup(SwapLineAndMarkerOrder(_order));
         }
 
-        // 远线按每对相邻排站，头标按束缚 1、2 和禁止 1、2 排列。两个顺序互换只需交换中间两人。
+        // 走位按两根蓝线分组（锁 1、禁 1、锁 2、禁 2），打标按同类头标分组。读回时做同一次交换。
         private static int[] SwapLineAndMarkerOrder(int[] slots)
             => new[] { slots[0], slots[2], slots[1], slots[3], slots[4], slots[5], slots[6], slots[7] };
 
@@ -200,6 +242,7 @@ namespace Simulant.Content.U6b.Presets
             Scene.OmegaM.PlayTimeline(7747);
         }
 
+        // 改标只改变接传的人。首发仍点两根蓝线各自的发起端。
         private void FirstWorld()
             => 远近世界.Resolve(this, _lineSlots[0], _lineSlots[2], _order[6], _order[7], _order[4], _order[5]);
 
@@ -213,6 +256,22 @@ namespace Simulant.Content.U6b.Presets
         {
             Scene.OmegaM.SetTargetable(true);
             Scene.OmegaM.FollowTopEnmity = EnmityFollowMode.FacingOnly;
+        }
+
+        /// <summary>四对线同时预告 18 秒。实线激活后，远线有 12 秒拉开，近线有 36 秒靠近。</summary>
+        private void AssignTether(int index)
+        {
+            var near = index >= 4;
+            var smell = near ? Statuses.代码异味_近P5 : Statuses.代码异味_远P5;
+            var regression = near ? Statuses.回归方程_近P5 : Statuses.回归方程_远P5;
+            var first = Scene.Party[_lineSlots[index]];
+            var second = Scene.Party[_lineSlots[index + 1]];
+            first.SetStatus(smell);
+            second.SetStatus(smell.OnExpire(_ =>
+                回归方程.Activate(this, first.GetTether(), regression, near ? "德爾塔／近線" : "德爾塔／遠線", "探測式波動炮或遠近世界")));
+            first.TetherTo(second, near ? 200u : 201u);
+            if (!near)
+                first.SetStatus((index == 0 ? Statuses.你好近处世界 : Statuses.你好远处世界).Duration(44));
         }
     }
 }

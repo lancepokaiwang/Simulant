@@ -118,6 +118,11 @@ namespace Simulant.Offline
                     }
                 return 0;
             }
+            if (args[1] == "-radii")
+            {
+                Console.WriteLine(FakeGame.CompareRadii());
+                return 0;
+            }
             if (args[1] == "-branches")
                 return ListBranches();
             var type = typeof(Program).Assembly.GetTypes().Where(item => !item.IsAbstract && typeof(SimPresetBase).IsAssignableFrom(item))
@@ -163,6 +168,7 @@ namespace Simulant.Offline
                 catch (Exception error)
                 {
                     Console.WriteLine($"{type.Name} 的選項列不出來：{error.Message}");
+                    bad++;
                     continue;
                 }
                 foreach (var option in all)
@@ -351,6 +357,21 @@ namespace Simulant.Offline
                 Now();
                 var rolled = typeof(SimSession).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
                 scheduler.Schedule(0.5, () => { lock (Gate) _log.WriteLine("         [隨機] " + Rolls(rolled)); }, "離線檢查：記隨機結果");
+                // 要使用者打倒數才開怪的預設（絕 歐米茄 P1 完整）：這裡沒有人打倒數，小隊就緒後直接開怪，否則會一直等下去。
+                if (playback == null && preset.ManualStart)
+                {
+                    var manager = ((SimScene)rolled.GetType().GetProperty("Scene", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(rolled)).EntityManager;
+                    void Pull()
+                    {
+                        var begin = manager.StartAfterCountdown;
+                        manager.StartAfterCountdown = null;
+                        if (begin == null)
+                            scheduler.ScheduleAfter(0.5, Pull, "離線檢查：等小隊就緒");
+                        else
+                            begin();
+                    }
+                    scheduler.ScheduleAfter(1, Pull, "離線檢查：代替倒數開怪");
+                }
                 // KILLAT=秒數：在那一刻把首領打倒，檢查提早擊倒時場上有沒有收乾淨；之後每 2 秒記一次隊員的位置。
                 if (playback == null && double.TryParse(Environment.GetEnvironmentVariable("KILLAT"), out var killAt))
                 {

@@ -2,6 +2,8 @@ using Simulant.Content.U6b.ActionDefs;
 using Simulant.Content.U6b.EntityDefs;
 using Simulant.Content.U6b.Mechanics;
 using Simulant.Core.Environment;
+using Simulant.Game;
+using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Simulation;
 using Simulant.Simulation.Geometry;
 using Simulant.Simulation.Options;
@@ -18,15 +20,9 @@ using Monitor = Simulant.Content.U6b.Presets.P32屏幕探测.Monitor;
 namespace Simulant.Content.U6b.Presets
 {
     /// <summary>潜能量欧米茄。两轮男女分身和扩散波动炮后，三传处理屏幕，四传接线拉开冲击波。</summary>
-    [Ignore]
     [PhaseSelectionOrder(5.3)]
     internal sealed partial class P53三运 : P5DynamisPresetBase
     {
-        internal enum World
-        {
-            Random, Far1, Near1, Far2, Near2, None
-        }
-
         internal enum Wave
         {
             [RandomEnum(FrontBack, Sides)]
@@ -35,33 +31,48 @@ namespace Simulant.Content.U6b.Presets
 
         public override string Name => "P5-3 三運（歐米茄）";
         public override string Author => "阿洛";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 25);
-        public override string Description =>
-            "從歐米茄潛能量起讀開始。按 MT、ST、H1、H2、D1～D4 優先順序分組。\n" +
-            "三傳以螢幕側為北，四傳以歐米茄分身為北。禁止 1、2 分別在左、右接螢幕或接線。";
+        public override DateTime LastUpdated => new DateTime(2026, 12, 31);
+        public override string Description => "為確保可練習全部情況，遠近世界點名全隨機，無優先順序。";
 
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
-            Choice(nameof(SelfWorld), "自身遠近世界", World.Random,
-                (World.Random, "隨機"),
-                (World.Far1, "一號遠世界"),
-                (World.Near1, "一號近世界"),
-                (World.Far2, "二號遠世界"),
-                (World.Near2, "二號近世界"),
-                (World.None, "無點名")),
+            Choice<MarkerType?>(nameof(ThirdMark), "三傳點名", null,
+                (null, "隨機"),
+                (MarkerType.Attack1, "攻擊 1（遠傳 2）"),
+                (MarkerType.Attack2, "攻擊 2（遠傳 1）"),
+                (MarkerType.Attack3, "攻擊 3（近傳 1）"),
+                (MarkerType.Attack4, "攻擊 4（近傳 2）"),
+                (MarkerType.Bind1, "鎖鏈 1（遠世界）"),
+                (MarkerType.Bind2, "鎖鏈 2（近世界）"),
+                (MarkerType.Stop1, "禁止 1（閒人，引導螢幕）"),
+                (MarkerType.Stop2, "禁止 2（閒人，引導螢幕）")),
+            Choice<MarkerType?>(nameof(FourthMark), "四傳點名", null,
+                (null, "隨機"),
+                (MarkerType.Attack1, "攻擊 1（遠傳 2）"),
+                (MarkerType.Attack2, "攻擊 2（遠傳 1）"),
+                (MarkerType.Attack3, "攻擊 3（近傳 1）"),
+                (MarkerType.Attack4, "攻擊 4（近傳 2）"),
+                (MarkerType.Bind1, "鎖鏈 1（遠世界）"),
+                (MarkerType.Bind2, "鎖鏈 2（近世界）"),
+                (MarkerType.Stop1, "禁止 1（閒人，接線）"),
+                (MarkerType.Stop2, "禁止 2（閒人，接線）")),
             Choice(nameof(FirstWave), "擴散波動炮", Wave.Random,
                 (Wave.Random, "隨機"),
                 (Wave.FrontBack, "先前後，再左右"),
                 (Wave.Sides, "先左右，再前後")),
+            new CheckBoxOption(nameof(HidePartyDuringCombo), "M/F 組合技期間隱藏隊友", false,
+                "第一組分身出現時隱藏其他七人，第二次擴散波動炮結算後恢復。完整 P5 沿用此設定。"),
             Choice(nameof(BossMonitor), "本體螢幕", Monitor.Either,
                 (Monitor.Either, "隨機"),
                 (Monitor.Left, "左側螢幕"),
                 (Monitor.Right, "右側螢幕"))
         };
 
-        internal World SelfWorld { get; set; }
+        internal MarkerType? ThirdMark { get; set; }
+        internal MarkerType? FourthMark { get; set; }
         internal Wave FirstWave { get; set; }
+        internal bool HidePartyDuringCombo { get; set; }
         internal Monitor BossMonitor { get; set; }
 
         protected override int Operation => 3;
@@ -77,28 +88,47 @@ namespace Simulant.Content.U6b.Presets
         private readonly int[] _maleDirN4 = new int[2];
         private (bool Shield, bool Sword)[] _forms;
 
+        protected override void PrepareBosses()
+        {
+            if (IsBind(ThirdMark) && IsBind(FourthMark))
+                throw new InvalidOperationException("三傳和四傳的世界持有者不能重複，請勿兩輪都選鎖鏈。");
+            if (IsStop(ThirdMark) && IsStop(FourthMark))
+                throw new InvalidOperationException("兩輪都選禁止將無法獲得三層潛能量，請勿兩輪都選禁止。");
+            base.PrepareBosses();
+
+            bool IsBind(MarkerType? mark) => mark == MarkerType.Bind1 || mark == MarkerType.Bind2;
+            bool IsStop(MarkerType? mark) => mark == MarkerType.Stop1 || mark == MarkerType.Stop2;
+        }
+
         protected override void LoadSubPresetOptions(PresetConfiguration options)
         {
-            SelfWorld = World.Random;
+            HidePartyDuringCombo = options.Read(nameof(HidePartyDuringCombo), false);
             FirstWave = Wave.Random.ResolveRandom(Random);
             BossMonitor = Monitor.Either.ResolveRandom(Random);
         }
 
         internal override SimTimeline BuildMechanic()
         {
+            const double firstPairAt = 10.15;
+            const double comboEnd = 27.8;
             var timeline = base.BuildMechanic();
             timeline.At(0, SpawnClones, "歐米茄與兩組男女分身就位");
             timeline.At(0, () => Scene.OmegaM.FollowTopEnmity = EnmityFollowMode.FacingOnly, "歐米茄F讀條及動畫鎖後轉向一仇");
             timeline.Repeat(5.55, 3.02, 9, _ => AutoAttackTwin(Scene.OmegaM, Actions.AutoAttack_P5F), "歐米茄F普攻");
             timeline.At(8, Transform, "男女分身變形");
             timeline.At(8, MarkWorlds, "兩組遠近世界點名");
-            timeline.At(10.15, () => _body.PlayTimeline(7747), "歐米茄本體出現");
-            timeline.At(10.15, () => RevealPair(0), "第一組男女分身出現");
+            if (HidePartyDuringCombo)
+            {
+                timeline.At(firstPairAt, () => SetPartyHidden(true), "M/F 組合技隱藏隊友");
+                timeline.At(comboEnd, () => SetPartyHidden(false), "M/F 組合技結束，恢復隊友顯示");
+            }
+            timeline.At(firstPairAt, () => _body.PlayTimeline(7747), "歐米茄本體出現");
+            timeline.At(firstPairAt, () => RevealPair(0), "第一組男女分身出現");
             timeline.At(14.15, () => RevealPair(1), "第二組男女分身出現");
             timeline.At(14.35, StartWaves, "擴散波動炮讀條");
             timeline.At(21.8, () => CastPair(0), "第一組男女分身讀條");
             timeline.At(22.45, () => CastCones(0), "第一次擴散波動炮");
-            timeline.At(23.6, () => MoveAll(SafeSpot(1), 26.5, 27.8, urgent: true), "前往第二組安全區");
+            timeline.At(23.6, () => MoveAll(SafeSpot(1), 26.5, comboEnd, urgent: true), "前往第二組安全區");
             timeline.At(25.8, () => CastPair(1), "第二組男女分身讀條");
             timeline.At(26.4, SecondWave, "本體向垂直方向發射");
             timeline.At(26.5, () => CastCones(1), "第二次擴散波動炮");
@@ -109,9 +139,17 @@ namespace Simulant.Content.U6b.Presets
             AddWorlds(timeline);
             timeline.At(58.2, () => Scene.OmegaM.ActorSetPos(new Vector3(Center, 0), πf), "歐米茄F返回場中");
             timeline.At(58.3, () => Scene.OmegaM.PlayTimeline(7747), "歐米茄F出現");
-            timeline.At(60.5, () => MoveAll(SimPosition.Ellipse(Center, 5), (62, 64.5), 65), "全員回場中");
+            timeline.At(60.5, () => MoveAll(SimPosition.Ellipse(Center, 6), (62, 64.5), 65), "全員回場中");
             timeline.At(62.35, ReturnBoss, "歐米茄F可選中");
             return timeline;
+        }
+
+        /// <summary>只切换假队友的可见性，保留两轮走位、受击判定和三传头标。</summary>
+        private void SetPartyHidden(bool hidden)
+        {
+            foreach (var slot in AllSlots)
+                if (IsSimulated(slot)) // 繁中服分支：示範模式下自己的替身也要照做
+                    Scene.Party[slot].ActorControl(ActorControlCategory.SetObjectVisibility, hidden ? 1u : 0u);
         }
 
         private void SpawnClones()
@@ -173,6 +211,7 @@ namespace Simulant.Content.U6b.Presets
 
         private bool FrontBack(int round) => (FirstWave == Wave.FrontBack) == (round == 0);
 
+        /// <summary>本体负责读条和演出，实际伤害由场中两个朝向相反的扇形分别判定。</summary>
         private void CastCones(int round)
         {
             var frontBack = FrontBack(round);
@@ -190,14 +229,21 @@ namespace Simulant.Content.U6b.Presets
         private SimPosition SafeSpot(int round)
         {
             var (shield, sword) = _forms[round];
-            var local = shield
-                ? sword ? new Vector2(-2.35f, -2.35f) : new Vector2(-6.5f, -4.53f)
-                : sword ? new Vector2(2.35f, 2.35f) : new Vector2(6.59f, 3.41f);
             var dirN4 = _maleDirN4[round];
-            var frontBack = FrontBack(round);
-            if (frontBack != (dirN4 % 2 == 0))
-                local.X = -local.X;
-            return SimPosition.Ellipse(Center + local.RotateDir(dirN4 + 0.5, 4), 1.25f);
+            var mirror = FrontBack(round) != (dirN4 % 2 == 0);
+            // 辣翅沿中间通道散开，十字分别沿月环内缘和钢铁外侧散开。两轮最远转移约 15.8 米。
+            if (sword)
+                return Spot(2.5f, 4, 3.25f, 1.1f, 10);
+            return shield ? Spot(6.65f, 5, 2.1f, 1.3f, 19) : Spot(6.75f, 3.4f, 1.55f, 1.3f, 78);
+
+            SimPosition Spot(float x, float y, float semiMajor, float semiMinor, double degrees)
+            {
+                var local = new Vector2(mirror ? -x : x, y);
+                var rotation = StepToRad(dirN4 + 0.5, 4);
+                // 月环与钢铁相差半圈，椭圆轴向不变。左右镜像要同时翻转偏移和轴向。
+                return SimPosition.Ellipse(Center + (shield ? -local : local).Rotate(rotation),
+                    semiMajor, semiMinor, rotation + (mirror ? -degrees : degrees).Deg());
+            }
         }
 
         private void HideBoss()

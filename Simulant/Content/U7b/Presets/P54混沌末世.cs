@@ -21,6 +21,7 @@ namespace Simulant.Content.U7b.Presets
         public override string Name => "P5-4 混沌末世（地火）";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 23);
+        public override PhaseData Phase => Scene.P5;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
@@ -72,7 +73,9 @@ namespace Simulant.Content.U7b.Presets
             EnableAuxiliaryLines = options.Read(nameof(EnableAuxiliaryLines), false);
         }
 
-        protected override SimTimeline BuildExercise()
+        protected override void OnStart() => StartP5(BuildExercise);
+
+        private SimTimeline BuildExercise()
         {
             var timeline = BuildMechanic();
             timeline.At(0, BuildAuxiliaryLines());
@@ -240,8 +243,8 @@ namespace Simulant.Content.U7b.Presets
             var right = RoundsFor(RightExaFlareOrder);
             timeline.At(0, () =>
             {
-                Scene.Kefka.FollowTopEnmity = EnmityFollowMode.Disabled;
-                Scene.Kefka.Cast(Actions.混沌末世_读条);
+                Scene.KefkaP5.FollowTopEnmity = EnmityFollowMode.Disabled;
+                Scene.KefkaP5.Cast(Actions.混沌末世_读条);
             }, "混沌末世讀條");
 
             for (var i = 0; i < 6; i++)
@@ -302,10 +305,10 @@ namespace Simulant.Content.U7b.Presets
 
             timeline.At(16.16, () =>
             {
-                Scene.Kefka.Cast(Actions.混沌涡旋_读条);
-                Scene.Kefka.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
-                Scene.Kefka.NpcYell(19495);
-                Scene.Kefka.PlayVoice(8206500);
+                Scene.KefkaP5.Cast(Actions.混沌涡旋_读条);
+                Scene.KefkaP5.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
+                Scene.KefkaP5.NpcYell(19495);
+                Scene.KefkaP5.PlayVoice(8206500);
             }, "混沌渦旋讀條");
             timeline.At(VortexHit, () =>
             {

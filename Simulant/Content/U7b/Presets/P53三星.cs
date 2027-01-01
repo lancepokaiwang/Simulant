@@ -23,6 +23,7 @@ namespace Simulant.Content.U7b.Presets
         public override string Name => "P5-3 三星（三色塔）";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 23);
+        public override PhaseData Phase => Scene.P5;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
@@ -53,7 +54,9 @@ namespace Simulant.Content.U7b.Presets
             IdleClockwise = options.Read(nameof(IdleClockwise), true);
         }
 
-        protected override SimTimeline BuildExercise()
+        protected override void OnStart() => StartP5(BuildExercise);
+
+        private SimTimeline BuildExercise()
         {
             var timeline = BuildMechanic();
             timeline.At(29, Complete, "三星結束");
@@ -89,8 +92,8 @@ namespace Simulant.Content.U7b.Presets
             timeline.At(0, () =>
             {
                 // 两次灾祟之间也保持位置和朝向，完整阶段到连续究极起读时恢复追仇。
-                Scene.Kefka.FollowTopEnmity = EnmityFollowMode.Disabled;
-                Scene.Kefka.Cast(Actions.三星_读条)
+                Scene.KefkaP5.FollowTopEnmity = EnmityFollowMode.Disabled;
+                Scene.KefkaP5.Cast(Actions.三星_读条)
                     .OnHit(_ => ShowTowers(statusBySlot));
             }, "三星讀條");
             for (var round = 0; round < rounds.Length; round++)
@@ -207,7 +210,7 @@ namespace Simulant.Content.U7b.Presets
 
             foreach (var slot in AllSlots)
                 if (statusBySlot[slot] is TowerColor color)
-                    Scene.Party[slot].SetStatus(Elements[color].Status, source: Scene.Kefka);
+                    Scene.Party[slot].SetStatus(Elements[color].Status, source: Scene.KefkaP5);
         }
 
         private void AddRound(SimTimeline timeline, int round, int[] dirN9BySlot)
@@ -251,7 +254,7 @@ namespace Simulant.Content.U7b.Presets
             var cast = isRing ? Actions.二选一的灾祟_龙卷读条 : Actions.二选一的灾祟_地震读条;
             var action = isRing ? Actions.龙卷 : Actions.地震;
             var name = isRing ? "龍捲（月環）" : "地震（鋼鐵）";
-            timeline.At(hitAt - 4.91, () => Scene.Kefka.Cast(cast), "二選一的災祟讀條");
+            timeline.At(hitAt - 4.91, () => Scene.KefkaP5.Cast(cast), "二選一的災祟讀條");
             timeline.At(hitAt + 0.18, () => Scene.Run(Avoid(name, action, Center, πf)), isRing ? "龍捲結算" : "地震結算");
         }
 

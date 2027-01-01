@@ -128,7 +128,7 @@ namespace Simulant.Game
         private static IntPtr CharacterSlot(int index) => CharacterManager.InstancePtr + 0x50 + index * 8;
 
         /// <summary>首領的目標圈半徑〔BossMod〕；追擊距離與近戰距離都看它。</summary>
-        private static float Radius(uint baseId)
+        private static float KnownRadius(uint baseId)
         {
             switch (baseId)
             {
@@ -138,6 +138,29 @@ namespace Simulant.Game
                 case 18661: return 7.8f;
                 default: return 0.5f;
             }
+        }
+
+        private static float Radius(uint baseId)
+        {
+            var known = KnownRadius(baseId);
+            return known >= 1 ? known : SheetRadii.GetOrAdd(baseId, SheetRadius);
+        }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, float> SheetRadii = new System.Collections.Concurrent.ConcurrentDictionary<uint, float>();
+
+        /// <summary>查表結果和上面列的數值對照，確認換算方式。</summary>
+        internal static string CompareRadii() => string.Join("、", new uint[] { 19167, 19287, 19288, 19180, 19202, 19195, 18661, 19513, 15720 }
+            .Select(id => $"{id}：列出 {KnownRadius(id)}，查表 {SheetRadius(id):F2}"));
+
+        /// <summary>上面沒有列的敵人，用骨架半徑乘上縮放〔遊戲資料〕。查不到時用 0.5。</summary>
+        private static float SheetRadius(uint baseId)
+        {
+            var data = Simulant.Game.Data.GameDataService.Instance;
+            if (!data.GetSheet<Lumina.Excel.Sheets.BNpcBase>().TryGetRow(baseId, out var npc) ||
+                !data.GetSheet<Lumina.Excel.Sheets.ModelSkeleton>().TryGetRow(npc.ModelChara.Value.Model, out var skeleton))
+                return 0.5f;
+            var radius = skeleton.Radius * npc.Scale;
+            return radius > 0 ? radius : 0.5f;
         }
 
         internal static IntPtr SpawnCharacter(int index, uint id, CommonSpawnData data)
@@ -186,7 +209,7 @@ namespace Simulant.Game
             for (var index = 0; index < 100; index++)
             {
                 var address = Marshal.ReadIntPtr(CharacterSlot(index));
-                if (address == IntPtr.Zero || Radius(BaseOf(address)) < 1)
+                if (address == IntPtr.Zero || KnownRadius(BaseOf(address)) < 1)
                     continue;
                 var native = new NativeCharacter { Ptr = address };
                 bool targetable = ((ObjectTargetableFlags)native.TargetableStatus).HasFlag(ObjectTargetableFlags.IsTargetable);
@@ -201,7 +224,7 @@ namespace Simulant.Game
         {
             var source = Find(caster);
             // 門神（19195）不追第一仇恨，沒有停頓的問題。
-            if (source != IntPtr.Zero && Radius(BaseOf(source)) >= 1 && BaseOf(source) != 19195)
+            if (source != IntPtr.Zero && KnownRadius(BaseOf(source)) >= 1 && BaseOf(source) != 19195)
             {
                 if (!Content.HeavyweightShared.BossLocks.Seconds.ContainsKey(action.Id))
                     Trace?.Invoke($"沒有停頓資料 {action.Id} 由 {BaseOf(source)}");
@@ -631,6 +654,13 @@ namespace Simulant.Game
             var from = Position(address);
             var to = new Vector2(PacketCodec.DecodeUShortCoord(packet.RawX), PacketCodec.DecodeUShortCoord(packet.RawZ));
             FakeMemory.Write(address + 0xC0, PacketCodec.DecodeUShortHeading(packet.RawHeading));
+            // 速度 0 是直接就位（落地、回到場中、原地轉向），不是慢慢走過去。
+            if (packet.SpeedParam == 0)
+            {
+                Motions.Remove(address);
+                Place(address, to);
+                return;
+            }
             var distance = Vector2.Distance(from, to);
             // 封包報的是伺服器的現在位置，客戶端照速度平滑追上。
             var speed = Math.Max(0.1f, packet.SpeedParam / 10f);
@@ -673,7 +703,7 @@ namespace Simulant.Game
                 case ActorControlCategory.UpdateEffect:
                     FakeMemory.Write(manager + 8 + (int)a1 * StatusManager.StatusSize + 2, (ushort)a3);
                     break;
-                case ActorControlCategory.SetStatus:
+                case ActorControlCategory.SetCharacterMode:
                     native.Mode.Set((CharacterModes)(byte)a1);
                     break;
             }

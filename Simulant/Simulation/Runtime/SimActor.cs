@@ -85,15 +85,15 @@ namespace Simulant.Simulation.Runtime
         internal uint BNpcNameId { get; set; }
         public IntPtr Address => Entity.Address;
 
-        /// <summary>按定义的延迟和持续时间施加状态。省略来源表示无来源，自身施加时显式传入自身。</summary>
-        public void SetStatus(StatusDef status, ushort param = 0, SimActor source = null)
+        /// <summary>按定义的延迟和持续时间施加状态。省略 param 时使用定义的 ExtraParam，省略来源表示无来源。</summary>
+        public void SetStatus(StatusDef status, ushort? param = null, SimActor source = null)
             => status.Apply(Manager.Scheduler, () => Manager.SetStatus(this, status, param, source));
 
         /// <summary>生效时原位刷新同编号、同来源的状态。找不到同来源时，替换首条同编号状态或直接新增。</summary>
-        public void RefreshStatus(StatusDef status, ushort param = 0, SimActor source = null)
+        public void RefreshStatus(StatusDef status, ushort? param = null, SimActor source = null)
             => status.Apply(Manager.Scheduler, () => RefreshStatusNow(status, param, source));
 
-        internal void RefreshStatusNow(StatusDef status, ushort param, SimActor source)
+        internal void RefreshStatusNow(StatusDef status, ushort? param, SimActor source)
         {
             if (!Entity.TryGetStatus(status.Id, out _, source?.Id ?? SimCombatLog.NoTarget))
                 RemoveStatus(status.Id);
@@ -168,7 +168,7 @@ namespace Simulant.Simulation.Runtime
                 StopMoving();
                 ActorControl(ActorControlCategory.DeathAnimation);
                 // 繁中服分支新增：同時切到死亡模式。只播放死亡動作時，本機角色之後仍可移動。
-                ActorControl(ActorControlCategory.SetStatus, (uint)CharacterModes.Dead);
+                ActorControl(ActorControlCategory.SetCharacterMode, (uint)CharacterModes.Dead);
             }
 
             return lost;
@@ -183,7 +183,7 @@ namespace Simulant.Simulation.Runtime
 
             Entity.SetNetworkVitals(hp, mp);
             // 繁中服分支新增：離開 TakeDamage 設定的死亡模式。
-            ActorControl(ActorControlCategory.SetStatus, (uint)CharacterModes.Normal);
+            ActorControl(ActorControlCategory.SetCharacterMode, (uint)CharacterModes.Normal);
             ActorControl(ActorControlCategory.RaiseAnimation);
             RemoveStatus(GeneralStatusId.复活);
 
@@ -436,20 +436,21 @@ namespace Simulant.Simulation.Runtime
         /// holdUntil 指定保持站位的结束时刻，省略时保持至最晚到达时刻。
         /// northHeading 是本机制相对北的场地朝向；接收指令时固定下来，不随其他机制改变。
         /// 紧急移动立即直达，不绕路、贪刀或等待读条；Vector2 可直接作为零容差点位传入。
+        /// straight 禁止绕路，近战仍可在直线上停留输出。
         /// 目标时间仅用于规划和冲刺，赶不上时继续移动；机制是否成功由实际参与情况判定。
         /// gapClose 允许 T 和近战先突进当前 Boss，再前往安全范围；会等待击退等强制移动结束。
         /// </summary>
         public void MoveForMechanic(SimPosition destination, ArrivalWindow arriveBy, double? holdUntil = null,
-            bool urgent = false, double northHeading = π, bool gapClose = false)
-            => MoveForMechanic(destination, arriveBy, holdUntil, urgent, northHeading, gapClose, null);
+            bool urgent = false, double northHeading = π, bool gapClose = false, bool straight = false)
+            => MoveForMechanic(destination, arriveBy, holdUntil, urgent, northHeading, gapClose, null, straight);
 
         /// <summary>依次经过指定的绝对坐标。默认立即出发，非紧急时按整条路线安排出发时间，赶路仍保留途经点。</summary>
         public void MoveForMechanic(SimPosition destination, IReadOnlyList<Vector2> waypoints, ArrivalWindow arriveBy,
             double? holdUntil = null, double northHeading = π, bool urgent = true)
-            => MoveForMechanic(destination, arriveBy, holdUntil, urgent, northHeading, false, waypoints);
+            => MoveForMechanic(destination, arriveBy, holdUntil, urgent, northHeading, false, waypoints, false);
 
         private void MoveForMechanic(SimPosition destination, ArrivalWindow arriveBy, double? holdUntil, bool urgent,
-            double northHeading, bool gapClose, IReadOnlyList<Vector2> waypoints)
+            double northHeading, bool gapClose, IReadOnlyList<Vector2> waypoints, bool straight)
         {
             EnsureActive();
 
@@ -457,7 +458,7 @@ namespace Simulant.Simulation.Runtime
                 throw new InvalidOperationException("機制走位只支援本會話生成的網路假玩家。");
 
             BehaviorController.MoveForMechanic(this, destination, arriveBy, holdUntil ?? arriveBy.Latest, urgent, northHeading, gapClose,
-                waypoints: waypoints);
+                waypoints: waypoints, straight: straight);
         }
 
         /// <summary>等当前首领可选中后执行职业突进，并保持在实际落点直到指定会话时刻。</summary>
@@ -535,10 +536,11 @@ namespace Simulant.Simulation.Runtime
         internal bool HoldStillBlocksAction(double castSeconds = 0)
             => IsActive && BehaviorController?.QuietBlocksAction(this, castSeconds) == true;
 
-        internal void ApplyKnockback(float heading, Vector2? center, float distance, float duration)
+        internal void ApplyKnockback(float heading, Vector2? center, float distance, float duration,
+            Vector2? networkDestination = null)
         {
             EnsureActive();
-            _movement.Knockback(this, heading, distance, duration, center);
+            _movement.Knockback(this, heading, distance, duration, center, networkDestination);
         }
 
         /// <summary>

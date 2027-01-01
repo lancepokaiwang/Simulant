@@ -8,7 +8,6 @@ using Simulant.Simulation.Runtime;
 using Simulant.Simulation.Timeline;
 using System;
 using System.Linq;
-using System.Numerics;
 using static Simulant.Content.U6b.Scene;
 using static Simulant.Utils.Maths;
 using Monitor = Simulant.Content.U6b.Presets.P32屏幕探测.Monitor;
@@ -17,21 +16,6 @@ namespace Simulant.Content.U6b.Presets
 {
     internal sealed partial class P53三运
     {
-        // 两轮均按锁链 1、2，禁止 1、2，攻击 1～4 排列。三传以屏幕侧为北，四传以分身为北（数据源：宝宝椅触发器）。
-        private static readonly Vector2[][] WorldSpots =
-        {
-            new[]
-            {
-                new Vector2(-8.5f, 1), new Vector2(-7.13f, 17.61f), new Vector2(-5, -9), new Vector2(5, -9),
-                new Vector2(-18.97f, 1), new Vector2(18.97f, 1), new Vector2(2, 12), new Vector2(6, 18)
-            },
-            new[]
-            {
-                new Vector2(-8, 2), new Vector2(-7.13f, 17.61f), new Vector2(-8.5f, -17), new Vector2(8.5f, -17),
-                new Vector2(-18.89f, 2), new Vector2(18.89f, 2), new Vector2(2, 12), new Vector2(6, 18)
-            }
-        };
-
         private readonly (int Far, int Near)[] _holders = new (int, int)[2];
         private readonly int[][] _worldGroups = new int[2][];
         private SimTether[] _lines;
@@ -39,9 +23,20 @@ namespace Simulant.Content.U6b.Presets
         /// <summary>单练模拟前两传的十二层潜能量，连续练习保留队员实有层数。</summary>
         protected override void SeedEnergy()
         {
-            var order = Random.Shuffled(AllSlots);
-            for (var i = 0; i < 8; i++)
-                SetEnergy(order[i], i < 4 ? 2 : 1);
+            if (!ThirdMark.HasValue && !FourthMark.HasValue)
+            {
+                var order = Random.Shuffled(AllSlots);
+                for (var i = 0; i < 8; i++)
+                    SetEnergy(order[i], i < 4 ? 2 : 1);
+                return;
+            }
+
+            // 先安排指定的那一轮，另一轮避开重复的锁链和禁止。两轮共四名禁止各少接一次世界。
+            var first = ThirdMark.HasValue ? 0 : 1;
+            _worldGroups[first] = PracticeWorldGroup(ThirdMark ?? FourthMark);
+            _worldGroups[1 - first] = PracticeWorldGroup(first == 0 ? FourthMark : ThirdMark, _worldGroups[first]);
+            foreach (var slot in AllSlots)
+                SetEnergy(slot, _worldGroups.Any(group => group[2] == slot || group[3] == slot) ? 2 : 1);
         }
 
         private void AddWorlds(SimTimeline timeline)
@@ -58,7 +53,6 @@ namespace Simulant.Content.U6b.Presets
             timeline.At(44.15, ConnectLines, "四傳衝擊波連線");
             timeline.At(44.25, () => _beetle.Cast(Actions.冲击波_四传读条), "四傳衝擊波讀條");
             timeline.At(46.05, () => _body.Despawn(), "回收歐米茄本體");
-            timeline.At(51.5, SpreadLines, "四傳兩根連線分開");
             timeline.At(56.4, ResolveLines, "四傳衝擊波");
             timeline.At(58, () => ClearNumbers(1), "二號目標消失");
             timeline.At(58.1, () => ResolveJumps(1), "四傳遠近世界");
@@ -67,18 +61,24 @@ namespace Simulant.Content.U6b.Presets
             timeline.At(61.7, () => _beetle.Despawn(), "回收歐米茄分身");
         }
 
+        /// <summary>一次抽出四名不同的世界持有者，一号在三传结算，二号在四传结算。</summary>
         private void MarkWorlds()
         {
-            var pool = new[] { World.Far1, World.Near1, World.Far2, World.Near2, World.None, World.None, World.None, World.None };
-            var draws = SelfWorld == World.Random
-                ? AssignmentRandom.EqualDraw(pool, Random)
-                : AssignmentRandom.EqualDraw(pool, Random, Self, world => world == SelfWorld);
+            if (_worldGroups[0] == null)
+            {
+                var draws = Random.Shuffled(AllSlots);
+                _holders[0] = (draws[0], draws[1]);
+                _holders[1] = (draws[2], draws[3]);
+            }
+            else
+            {
+                for (var i = 0; i < 2; i++)
+                    _holders[i] = (_worldGroups[i][0], _worldGroups[i][1]);
+            }
 
             for (var i = 0; i < 2; i++)
             {
-                var far = Array.IndexOf(draws, i == 0 ? World.Far1 : World.Far2);
-                var near = Array.IndexOf(draws, i == 0 ? World.Near1 : World.Near2);
-                _holders[i] = (far, near);
+                var (far, near) = _holders[i];
                 远近世界.Mark(this, near, far, i == 0 ? 32 : 50);
                 Scene.Party[near].SetStatus(Statuses.目标序号[i]);
                 Scene.Party[far].SetStatus(Statuses.目标序号[i]);
@@ -92,21 +92,20 @@ namespace Simulant.Content.U6b.Presets
             Scene.Party[holders.Near].RemoveStatus(Statuses.目标序号[round]);
         }
 
-        /// <summary>三传为二号远近世界预留一层。满层者优先不接传递，其次是已有两层的候补。四传直接按实有三层选接线人。</summary>
+        /// <summary>三传给二号世界持有者预留一层，优先让预计满层者引导屏幕。四传按实际层数选接线人。</summary>
         private void AssignWorld(int round)
         {
-            var marks = new[] { _holders[round].Far, _holders[round].Near };
-            var rest = AllSlots.Except(marks)
-                .OrderByDescending(slot => Energy(slot) + (round == 0 && (_holders[1].Far == slot || _holders[1].Near == slot) ? 1 : 0) >= 3)
-                .ThenByDescending(slot => round == 0 && Energy(slot) == 2)
-                .ThenBy(slot => slot)
-                .ToArray();
-
-            // 禁止和攻击各组内部重新按 MT、ST、H1、H2、D1～D4 排列。
-            Array.Sort(rest, 0, 2);
-            Array.Sort(rest, 2, 4);
-            _worldGroups[round] = marks.Concat(rest).ToArray();
+            var (far, near) = _holders[round];
+            _worldGroups[round] = _worldGroups[round] ?? DrawWorldGroup(far, near, Priority);
             MarkEnergyGroup(_worldGroups[round]);
+
+            int Priority(int slot)
+            {
+                var stacks = Energy(slot);
+                if (round == 0 && stacks == 2 && (slot == _holders[1].Far || slot == _holders[1].Near))
+                    return 3;
+                return stacks;
+            }
         }
 
         private void ResolveJumps(int round)
@@ -129,36 +128,99 @@ namespace Simulant.Content.U6b.Presets
                 Move(group[i], WorldSpot(0, i, right ? 3 : 1), (34.3, 38.8), 42.7);
         }
 
-        // 四传远世界首跳最紧。三人都在半径 0.55 米内移动时，攻击 2 仍比禁止 2 远至少 0.16 米。
+        /// <summary>三传以屏幕侧为北，四传以分身为北。各点位包含宝宝椅对应的标记点。</summary>
         private static SimPosition WorldSpot(int round, int index, int dir4)
-            => SimPosition.Ellipse(Center + WorldSpots[round][index].RotateDir(dir4, 4), 0.55f);
+        {
+            // 四传两名禁止贴近场边，仍须比攻击 2 更靠近锁链 1，避免抢走远世界首跳。
+            switch (index)
+            {
+                case 0:
+                    return Sector(7.8f, -80.5, 1.8f, 5);
+                case 2:
+                case 3:
+                    // 禁止 1、2 在三传各吃一个 7 米屏幕，四传拉开两个 15 米冲击波。
+                    var side = index == 2 ? -1 : 1;
+                    return round == 0 ? Sector(13.5f, side * 150, 3.3f, 9) : Sector(18.25f, side * 150.5, 0.85f, 3.25);
+                case 4:
+                    return Sector(19, -82, 0.8f, 7);
+                case 5:
+                    return Sector(19.25f, 82, 0.55f, 6.5);
+                default:
+                    return NearWorldSpot(index, dir4.Dir4ToRad());
+            }
+
+            // 相对南为 0°，正角向相对东偏转。
+            SimPosition Sector(float radius, double angle, float radialTolerance, double angleTolerance)
+                => SimPosition.AnnularSector(Center, radius, StepToRad(dir4, 4) + angle.Deg(), radialTolerance, angleTolerance.Deg());
+        }
 
         private void StartFourthWorld()
         {
             _worldGroups[1] = ReadEnergyGroup() ?? _worldGroups[1];
-            // 距分身 1.2 米时，离端点排除区 0.2 米，最斜的线距接线边界约 0.19 米。
-            var pickup = SimPosition.Ellipse(Center + PolarDir(18.8, _beetleDir4, 4), 0.15f);
             var group = _worldGroups[1];
+            var anchor = _beetle.Pos;
+            var inward = anchor.HeadingTo(Center);
             for (var i = 0; i < 8; i++)
             {
                 if (i == 2 || i == 3)
-                    Move(group[i], pickup, 50.5, 51.5, urgent: true);
+                {
+                    // 发线前先分左右靠近分身，避免两人挤在同一个接线点。
+                    var angle = inward + (i == 2 ? -25 : 25).Deg();
+                    Move(group[i], SimPosition.AnnularSector(anchor, 10, angle, 0.6f, 4.Deg()), 44.15, 44.15, urgent: true);
+                }
                 else
-                    Move(group[i], WorldSpot(1, i, _beetleDir4), (46.8, 50.5), 60.5);
+                    MoveViaInside(group[i], WorldSpot(1, i, _beetleDir4), (46.8, 50.5), 60.5);
             }
         }
 
+        /// <summary>先随机连两名不同队员，禁止 1、2 须实际接线。两根线在结算前都能再次转移。</summary>
         private void ConnectLines()
         {
             _lines = Random.Shuffled(AllSlots).Take(2)
                 .Select(slot => Scene.Party[slot].TetherTo(_beetle, 89).AllowPickup(TetherEnd.Source))
                 .ToArray();
+            FollowLine(2);
+            FollowLine(3);
         }
 
-        private void SpreadLines()
+        /// <summary>禁止 1 接左线，禁止 2 接右线。拿到任意一根就直接拉开，线被接走时重新找空线。</summary>
+        private void FollowLine(int index)
         {
-            for (var i = 2; i <= 3; i++)
-                Move(_worldGroups[1][i], WorldSpot(1, i, _beetleDir4), (53.5, 54.8), 60.5);
+            var group = _worldGroups[1];
+            if (!IsSimulated(group[index])) // 繁中服分支：示範模式下自己的替身也要照做
+                return;
+
+            var actor = Scene.Party[group[index]];
+            var partner = Scene.Party[group[index ^ 1]];
+            var left = index == 2;
+            var anchor = _beetle.Pos;
+            var inward = anchor.HeadingTo(Center);
+            var destination = WorldSpot(1, index, _beetleDir4);
+            actor.FollowForMechanic(Target, TimelineOrigin + 60.5);
+
+            SimPosition Target()
+            {
+                var a = _lines[0].Source;
+                var b = _lines[1].Source;
+                if (a == actor || b == actor)
+                    return destination;
+
+                var first = inward.RelAngleTo(anchor.HeadingTo(a.Pos));
+                var second = inward.RelAngleTo(anchor.HeadingTo(b.Pos));
+                double angle;
+                if (a == partner)
+                    angle = second;
+                else if (b == partner)
+                    angle = first;
+                else
+                    angle = left ? Math.Min(first, second) : Math.Max(first, second);
+
+                // 各向外侧偏 1～4 度，横向偏移不超过 0.74 米。短线贴边时限制方向，
+                // 距分身 10.6 米、偏离场中方向 73.5 度的最外角仍在电网内。
+                var turn = angle + (left ? -2.5 : 2.5).Deg();
+                turn = Math.Max(-72.Deg(), Math.Min(72.Deg(), turn));
+                return SimPosition.AnnularSector(anchor, 10, inward + turn, 0.6f, 1.5.Deg());
+            }
         }
 
         private void ResolveLines()

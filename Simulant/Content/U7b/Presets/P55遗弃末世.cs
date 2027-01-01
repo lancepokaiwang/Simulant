@@ -18,6 +18,7 @@ namespace Simulant.Content.U7b.Presets
         public override string Name => "P5-5 遺棄末世（軟狂暴）";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 23);
+        public override PhaseData Phase => Scene.P5;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option()
@@ -31,7 +32,9 @@ namespace Simulant.Content.U7b.Presets
 
         protected override int HelperCount => 4;
 
-        protected override SimTimeline BuildExercise()
+        protected override void OnStart() => StartP5(BuildExercise);
+
+        private SimTimeline BuildExercise()
         {
             const double end = 43;
             var timeline = BuildMechanic(end);
@@ -56,15 +59,15 @@ namespace Simulant.Content.U7b.Presets
             const int roundCount = 4;
             // 整场只抽一次，50% 概率从第 2～4 轮中选一轮抢跑。轮次下标从 0 开始，-1 表示全程无人抢跑。
             var falseStartRound = MovementRandom.Next(2) == 0 ? MovementRandom.Next(1, roundCount) : -1;
-            var teammates = AllSlots.Where(slot => slot != Self);
+            var teammates = AllSlots.Where(slot => IsSimulated(slot)); // 繁中服分支：示範模式下自己的替身也要照做（搶跑名單仍排除引導黃圈的自己）
             var holes = new List<Vector2>();
             var holeArea = Actions.遗弃末地.Area;
             float stackHeading = 0;
 
             timeline.At(0, () =>
             {
-                Scene.Kefka.Cast(Actions.遗弃末世_读条);
-                stackHeading = Scene.Kefka.Heading;
+                Scene.KefkaP5.Cast(Actions.遗弃末世_读条);
+                stackHeading = Scene.KefkaP5.Heading;
                 MoveAll(StackArea(StartDir8), (2.0, 4.5), 10.05);
             }, "遺棄末世讀條與集合");
             for (var i = 0; i < roundCount; i++)
@@ -110,7 +113,7 @@ namespace Simulant.Content.U7b.Presets
                     holes.Add(second.Pos);
                 }, "紫圈變為黑洞");
                 if (round + 1 < roundCount)
-                    timeline.At(hit + 3.1, () => Scene.Kefka.Execute(Actions.遗弃末世_追加全屏), "遺棄末世追加全屏");
+                    timeline.At(hit + 3.1, () => Scene.KefkaP5.Execute(Actions.遗弃末世_追加全屏), "遺棄末世追加全屏");
 
                 void MoveToStack(IEnumerable<int> slots, bool urgent)
                 {

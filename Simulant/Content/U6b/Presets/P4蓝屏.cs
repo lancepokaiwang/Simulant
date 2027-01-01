@@ -12,7 +12,6 @@ using Simulant.Simulation.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
 using static Simulant.Content.U6b.Scene;
 using static Simulant.Utils.Maths;
 
@@ -42,6 +41,7 @@ namespace Simulant.Content.U6b.Presets
         // 八束追击读条期间另有八束分散，第三轮还会同时开始速射式波动炮。
         protected override int HelperCount => 20;
 
+        internal const double EndAt = 63.5;
         private const double RestartAt = 7.1;
         private static readonly SimHpTrack HpTrack = new SimHpTrack(
             (0, Npcs.欧米茄_P4.MaxHp), (4.671, 4490598), (9.129, 4177938), (14.842, 3720682),
@@ -62,13 +62,7 @@ namespace Simulant.Content.U6b.Presets
 
         protected override void SetOpeningEnmity() => Scene.StartP34Combat();
 
-        internal override SimTimeline BuildExercise()
-        {
-            var timeline = BuildMechanic();
-            timeline.At(RestartAt, () => HpTrack.Play(Scene.OmegaP34, Origin + RestartAt), "重啟後開始回放血量");
-            timeline.At(63.5, Complete, "藍色畫面結束");
-            return timeline;
-        }
+        internal override SimTimeline BuildExercise() => BuildMechanic().At(EndAt, Complete, "藍色畫面結束");
 
         /// <summary>以 7B47 为零点。停机、重启和蓝屏使用同一具欧米茄本体。</summary>
         internal SimTimeline BuildMechanic()
@@ -81,8 +75,7 @@ namespace Simulant.Content.U6b.Presets
             timeline.At(1.9, ChangeArena, "切換 P4 場地");
             timeline.At(RestartAt, Restart, "強制重啟");
             timeline.At(7.9, () => boss.SetModelState(11), "解除限制");
-            timeline.At(15.25, () => boss.ExecuteAt(Actions.调整面向, new Vector3(Center, 0), boss.Heading,
-                hits: new[] { boss }), "歐米茄調整面向");
+            timeline.At(15.25, P34调整面向.Build(boss));
             timeline.At(16.4, StartCannon, "波動炮讀條");
             timeline.At(26.55, () => boss.Execute(Actions.波动炮_连续发射), "第一輪波動炮分攤演出");
             timeline.At(31.7, () => boss.Execute(Actions.波动炮_连续发射), "第二輪波動炮分散演出");
@@ -122,8 +115,11 @@ namespace Simulant.Content.U6b.Presets
                 boss.BattleTalk(35811, 6000);
                 boss.Execute(Actions.强制重启);
                 boss.SetStatus(Statuses.超越界限);
+                // 连练沿用 P3 本体。停机期间保持 1 点血，重启时切换血量上限并按 P4 子轴回放。
+                boss.Entity.MaxHp = Npcs.欧米茄_P4.MaxHp;
                 boss.SetTargetable(true);
                 boss.SetHp(Npcs.欧米茄_P4.MaxHp);
+                HpTrack.Play(boss, TimelineOrigin + RestartAt);
             }
 
             void StartCannon()
@@ -179,7 +175,7 @@ namespace Simulant.Content.U6b.Presets
             if (round == 1)
                 timeline.At(markAt + 8.1, ReturnOutside, "沿外側回分散位");
             else if (round == 2)
-                timeline.At(markAt + 8.1, () => MoveAll(SpreadPosition, 41.5, 42.5, urgent: true), "直線回分散位");
+                timeline.At(markAt + 8.1, () => MoveAll(SpreadPosition, 41.5, 42.5, straight: true), "直線回分散位");
             else
             {
                 // 末轮只抽一次。分摊结算后再看本机是否仍在南侧，北上单吃时队友不抢跑。

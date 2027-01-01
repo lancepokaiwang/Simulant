@@ -1,0 +1,211 @@
+using Simulant.Content.U7b.ActionDefs;
+using Simulant.Content.U7b.Mechanics;
+using Simulant.Content.U7b.StatusDefs;
+using Simulant.Core.Entity;
+using Simulant.Game;
+using Simulant.Simulation;
+using Simulant.Simulation.Checks;
+using Simulant.Simulation.Geometry;
+using Simulant.Simulation.Runtime;
+using Simulant.Simulation.Runtime.PlayerActions;
+using Simulant.Simulation.Timeline;
+using System;
+using System.Linq;
+using System.Numerics;
+using static Simulant.Utils.Maths;
+
+namespace Simulant.Content.U7b.Presets
+{
+    internal sealed partial class P31一运
+    {
+        private void AssignElements()
+        {
+            // TH 和 DPS 各一火一水，剩下两人各一顺一逆。火水点名的风独立随机。
+            for (var group = 0; group < 2; group++)
+            {
+                var pool = Enumerable.Range(group * 4, 4).ToArray();
+                var selfIndex = SelfElement == Element.Fire ? 0 : SelfElement == Element.Water ? 1 : SelfWind == Wind.Forward ? 2 : 3;
+                var slots = Self / 4 == group
+                    ? AssignmentRandom.EqualDraw(pool, Random, selfIndex, slot => slot == Self)
+                    : Random.Shuffled(pool);
+                _elements[slots[0]] = Element.Fire;
+                _elements[slots[1]] = Element.Water;
+                _elements[slots[2]] = Element.Free;
+                _elements[slots[3]] = Element.Free;
+                _reverse[slots[0]] = Random.Next(2) == 0;
+                _reverse[slots[1]] = Random.Next(2) == 0;
+                _reverse[slots[3]] = true;
+            }
+            _reverse[Self] = SelfWind == Wind.Reverse;
+        }
+
+        private void ApplyElements(ActionResult hit)
+        {
+            foreach (var member in hit.Hits)
+            {
+                var slot = member.Slot;
+                if (_elements[slot] != Element.Free)
+                {
+                    var fire = _elements[slot] == Element.Fire;
+                    var status = fire ? Statuses.混沌之炎_P3 : Statuses.混沌之水_P3;
+                    var seconds = fire == (First == Order.FireFirst) ? 19 : 46;
+                    member.Actor.SetStatus(status.Duration(seconds).OnExpire(actor => ResolveElement(actor, fire)));
+                }
+                var wind = _reverse[slot] ? Statuses.混沌之逆风 : Statuses.混沌之风;
+                member.Actor.SetStatus(wind.OnExpire(ResolveWind));
+            }
+        }
+
+        private void AddCircles(SimTimeline timeline)
+        {
+            _fireDirN4 = Random.Next(4);
+            var fireFirst = First == Order.FireFirst;
+            Circle(0, _fireDirN4, fireFirst ? 49.3 : 76.3);
+            Circle(1, (_fireDirN4 + 2) % 4, fireFirst ? 76.3 : 49.3);
+            var windDirN4 = (_fireDirN4 + (Random.Next(2) == 0 ? 1 : 3)) % 4;
+            Circle(2, windDirN4, 97.3);
+            timeline.At(49.4, () => ResolveCircle(fireFirst), "第一輪法陣選取最近兩人");
+            timeline.At(76.4, () => ResolveCircle(!fireFirst), "第二輪法陣選取最近兩人");
+            timeline.At(97.65, () => Tornadoes(Center + PolarDirN4(14, windDirN4)), "龍捲風分攤");
+
+            void Circle(byte index, int dirN4, double fade)
+            {
+                EventObject circle = null;
+                timeline.At(29.70, () => circle = Scene.SpawnEObj(new EventObjectSpawnSpec
+                {
+                    Index = index,
+                    BaseId = 2015290u + index,
+                    LayoutId = (uint)(12327016 - dirN4),
+                    Pos = new Vector3(Center + PolarDirN4(14, dirN4), 0),
+                    Heading = (float)NormalizeRad(dirN4.DirN4ToRad() + π),
+                    Arg = 0x410003u + ((uint)index << 16)
+                }), "火水風法陣出現");
+                timeline.At(fade, () => circle.ActorControl(ActorControlCategory.ActorVisualControl, circle.Id, 1, 0, 100),
+                    "法陣淡出");
+                timeline.At(fade + 1.2, () => Scene.RemoveEObj(circle), "法陣消失");
+            }
+        }
+
+        private void ResolveElement(SimActor target, bool fire)
+        {
+            var slot = Scene.Party.IndexOf(target);
+            if (fire)
+                CheckElement("混沌之炎", Actions.混沌之炎_点名钢铁, slot, target.Pos, slot);
+            else
+                CheckElement("混沌之水", Actions.混沌之水_点名月环, slot, target.Pos);
+        }
+
+        private void ResolveCircle(bool fire)
+        {
+            var center = Center + PolarDirN4(fire ? 14 : -14, _fireDirN4);
+            var targets = Scene.Snapshot().Nearest(center, 2);
+            if (!fire)
+            {
+                var expected = AllSlots.Where(slot => _elements[slot] == Element.Fire).ToArray();
+                var actual = targets.Select(target => target.Slot).ToArray();
+                if (!actual.OrderBy(i => i).SequenceEqual(expected))
+                    Report(MechanicError.Fixed("海嘯引導", expected, actual, "逃課火由兩名火點名站在離水法陣最近的位置。"));
+            }
+            foreach (var target in targets)
+            {
+                if (fire)
+                    CheckElement("烈焰", Actions.烈焰_近引导月环, target.Slot, center);
+                else
+                    CheckElement("海嘯", Actions.海啸_近引导钢铁, target.Slot, center, target.Slot);
+            }
+        }
+
+        private void CheckElement(string name, ActionDef action, int slot, Vector2 source, params int[] expected)
+        {
+            var check = new AreaCheck(name, action, centerSlot: slot);
+            Scene.Run(check.RequireSlots(expected).ReportTo(this, slot).FromDummy(Scene, Scene.Party[slot], source));
+        }
+
+        private void CastSteel()
+        {
+            Scene.ExdeathP3.TetherTo(Scene.Statue, 0x40);
+            var steel = Actions.暴雷_钢铁;
+            steel.Area = ActionArea.FromAction(steel.Id, Scene.ExdeathP3.Entity.HitboxRadius);
+            Scene.ExdeathP3.Cast(steel).OnHit(hit =>
+            {
+                Scene.ExdeathP3.CancelTether();
+                Scene.Run(new AreaCheck("暴雷（鋼鐵）", hit).RequireSlots().ReportTo(this));
+            });
+        }
+
+        private void CastImplosion()
+        {
+            var (center, axis) = 经纬聚爆.Cast(this, Scene.ChaosP3, Random.Next(2) == 0);
+            MoveForImplosion(center, axis);
+        }
+
+        private void Jump()
+        {
+            var farthest = Scene.Snapshot().Nearest(Scene.ChaosP3.Pos, 8).Last();
+            if (farthest.Slot != 6)
+                Report(MechanicError.Bait("本影爆碎", new[] { 6 }, new[] { farthest.Slot }, 6, farthest.Slot,
+                    reason: "由 D3 在水側引導離卡奧斯最遠的落點。"));
+            var landing = new Vector3(farthest.Position, 0);
+            var heading = (float)Scene.ChaosP3.Pos.HeadingTo(farthest.Position);
+            Scene.ChaosP3.CastUntargeted(Actions.本影爆碎, landing, heading);
+            Scheduler.ScheduleRelativeToNode(6.55, () => Scene.ChaosP3.ActorMove(landing, heading, 0), "本影爆碎落地");
+        }
+
+        private void VacuumWave(ActionResult hit)
+        {
+            Scheduler.ScheduleRelativeToNode(0.75, CheckFacing, "真空波檢查順逆風面向");
+
+            void CheckFacing()
+            {
+                foreach (var member in hit.Hits)
+                {
+                    var actor = member.Actor;
+                    var reverse = _reverse[member.Slot];
+                    var expected = reverse ? Positional.Front : Positional.Back;
+                    var facing = !IsSimulated(member.Slot) // 繁中服分支：示範時替身照模擬隊員處理
+                        ? PlayerActionRules.GetPositional(hit.Center, actor.JudgementPosition, actor.JudgementHeading)
+                        : expected;
+                    var side = facing == Positional.Side;
+                    if (facing != expected)
+                    {
+                        var slots = new[] { member.Slot };
+                        var rule = reverse ? "逆風需面對艾克斯迪司。" : "順風需背對艾克斯迪司。";
+                        var result = side ? "側身擊退 20 米，風狀態保留。" : "方向相反，擊退 40 米。";
+                        Report(MechanicError.Rule("真空波", slots, rule + result).WithAttribution(slots));
+                    }
+
+                    // 真空波没有 0x1F 效果。结算约 0.98 秒后从艾向外击退，三档速度均为每秒 40 米。
+                    var distance = facing == expected ? 10 : side ? 20 : 40;
+                    var effect = KnockbackEffect.Radial(hit.Center, distance, distance / 40f);
+                    SimKnockback.Resolve(Scheduler, new[] { actor }, effect, Scheduler.ElapsedSeconds + 0.23, ignoreImmunity: true,
+                        beforeMovement: side ? (Action)null : () => actor.RemoveStatus(reverse ? Statuses.混沌之逆风 : Statuses.混沌之风));
+                }
+            }
+        }
+
+        private void ResolveWind(SimActor holder)
+        {
+            Scene.NextDummy(holder.Pos).Execute(Actions.混沌之风_即死, holder);
+            var slots = new[] { Scene.Party.IndexOf(holder) };
+            Fail(MechanicError.Rule("混沌之風", slots, "風狀態自然到期，持有者受到致命傷害。")
+                .WithAttribution(slots, "自身在真空波判定時側對艾克斯迪司，未能消風"));
+        }
+
+        private void Tornadoes(Vector2 source)
+        {
+            // 龙卷风原本是两人分摊。这里简化为八人集合用坦克 LB3 硬吃，不模拟两人分组和伤害分摊。
+            // 八发分别结算，分摊不足八人只警告一次，坦克 LB3 未覆盖全队才判团灭。
+            MechanicError warning = null;
+            foreach (var slot in AllSlots)
+            {
+                var hit = Scene.NextDummy(source).Execute(Actions.龙卷风_近引导分摊, Scene.Party[slot]);
+                if (hit.Hits.Count < AllSlots.Length && warning == null)
+                    warning = MechanicError.Targeted("龍捲風分攤", AllSlots, hit.Hits.Select(member => member.Slot), slot);
+            }
+            if (warning != null)
+                Report(warning);
+            if (!Scene.EntityManager.TankLimitBreakActive)
+                Fail(MechanicError.Rule("龍捲風", AllSlots, "分攤結算時坦克 LB3 未覆蓋全隊。"));
+        }
+    }
+}

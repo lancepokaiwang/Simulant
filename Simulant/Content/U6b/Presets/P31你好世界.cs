@@ -45,7 +45,8 @@ namespace Simulant.Content.U6b.Presets
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 25);
         public override string Description =>
-            "交規：大圈走目標圈外，分攤走目標圈上，其他人走內部。";
+            "交規：大圈走目標圈外，分攤走目標圈上，其他人走內部。\n" +
+            "暫未確認紅藍毒互撞的團滅技能。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
@@ -125,6 +126,8 @@ namespace Simulant.Content.U6b.Presets
         {
             DrawAssignments();
             var timeline = new SimTimeline();
+            // 繁中服分支：紅藍毒碰到就全滅，這段不讓近戰為了打身位穿過人群。
+            timeline.At(0, () => Scene.EntityManager.UptimePaused = true, "暫停身位走位");
             timeline.At(0, StartHelloWorld, "你好，世界讀條");
             timeline.At(5, () => SetWeather(176, 1), "你好，世界天氣變化");
             for (var round = 0; round < RoundCount; round++)
@@ -139,6 +142,7 @@ namespace Simulant.Content.U6b.Presets
                 timeline.At(time, AutoAttackP3, "歐米茄普攻");
             timeline.At(105.5, () => Scene.OmegaP34.Cast(Actions.严重错误).OnHit(ResolveCriticalError), "嚴重錯誤讀條");
             timeline.At(113.5, () => SetWeather(Phase.Weather, 1), "恢復 P3 天氣");
+            timeline.At(113.5, () => Scene.EntityManager.UptimePaused = false, "恢復身位走位");
             return timeline;
         }
 

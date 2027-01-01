@@ -17,6 +17,7 @@ namespace Simulant.Content.U7b.Presets
         public override string Name => "P5-1 洪水（四連水波）";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 23);
+        public override PhaseData Phase => Scene.P5;
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option()
@@ -24,7 +25,9 @@ namespace Simulant.Content.U7b.Presets
 
         protected override int HelperCount => 6;
 
-        protected override SimTimeline BuildExercise()
+        protected override void OnStart() => StartP5(BuildExercise);
+
+        private SimTimeline BuildExercise()
         {
             var timeline = BuildMechanic();
             timeline.At(11, Complete, "洪水結束");
@@ -42,9 +45,9 @@ namespace Simulant.Content.U7b.Presets
             var last = Step(middleDir4 + turn);
             timeline.At(0, () =>
             {
-                Scene.Kefka.Cast(Actions.洪水_读条);
-                Scene.Kefka.NpcYell(19494);
-                Scene.Kefka.PlayVoice(8206499);
+                Scene.KefkaP5.Cast(Actions.洪水_读条);
+                Scene.KefkaP5.NpcYell(19494);
+                Scene.KefkaP5.PlayVoice(8206499);
                 MoveAll(first, (2.1, 5.6), 9.25);
             }, "洪水讀條與四連水波起跑");
 

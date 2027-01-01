@@ -7,6 +7,8 @@ using System.Numerics;
 
 namespace Simulant.Game.FFCS.Client.Game.Character
 {
+    // Client::Game::Character::Character，继承 GameObject、CharacterData。
+    // https://github.com/aers/FFXIVClientStructs/blob/80cb4a7b7e11a6702e2eb8839afd301a918c638e/FFXIVClientStructs/FFXIV/Client/Game/Character/Character.cs
     public struct Character : IMemoryObject
     {
         public IntPtr Ptr { get; set; }
@@ -84,6 +86,7 @@ namespace Simulant.Game.FFCS.Client.Game.Character
         public CharacterSetupContainer CharacterSetup => Ptr.As<CharacterSetupContainer>(ClientLayout.V(0x1B10, 0x1B00));
         public ModelContainer ModelContainer => Ptr.As<ModelContainer>(ClientLayout.V(0x1B28, 0x1B18));
         public MemoryField<float> Alpha => Ptr.Field<float>(ClientLayout.V(0x22E8, 0x22D8));
+        internal MemoryField<uint> NameId => Ptr.Field<uint>(ClientLayout.V(0x2338, 0x2328));
         public MemoryField<ulong> AccountId => Ptr.Field<ulong>(ClientLayout.V(0x2350, 0x2340));
         public MemoryField<ulong> ContentId => Ptr.Field<ulong>(ClientLayout.V(0x2358, 0x2348));
         public MemoryField<ushort> CurrentWorld => Ptr.Field<ushort>(ClientLayout.V(0x2360, 0x2350));

@@ -13,30 +13,58 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using static Simulant.Content.U6b.Scene;
+using static Simulant.Utils.Maths;
 
 namespace Simulant.Content.U6b.Presets
 {
     /// <summary>双子登场至盲信。三次运动会共用一具变形的首领和全队实际取得的潜能量。</summary>
-    [Ignore]
     [PhaseSelectionOrder(5.9)]
     internal sealed class P5完整 : U6bPreset
     {
+        internal enum SolarRayOrder
+        {
+            MTMT = 0b11,
+            STST = 0b00,
+            MTST = 0b10,
+            STMT = 0b01
+        }
+
         public override PhaseData Phase => Scene.P5;
         public override string Name => "P5 完整階段";
         public override string Author => "阿洛";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 26);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 27);
         public override string Description =>
-            "從雙子登場開始，依次練習德爾塔、西格瑪、歐米茄，至盲信擊退結束。太陽射線由坦克在北側單吃。\n" +
-            "沿用寶寶椅分工和二運分散設定。關閉自動標點後按客戶端頭標走位，頭標不全時沿用預設分工。";
+            "P5 完整階段的練習。關閉自動標點後需自行標全隊，假隊友走位按客戶端頭標。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
-            new CheckBoxOption(nameof(AutoMark), "自動標點", true, "關閉後只讀取外部頭頂標記，不打標或清標。")
+            new CheckBoxOption(nameof(AutoMark), "自動標點", true, "關閉後只讀取外部頭頂標記，不打標或清標。"),
+            SolarRayOption(nameof(SolarRay1), 1, SolarRayOrder.STST),
+            SolarRayOption(nameof(SolarRay2), 2, SolarRayOrder.STMT),
+            SolarRayOption(nameof(SolarRay3), 3, SolarRayOrder.MTMT),
+            SolarRayOption(nameof(SolarRay4), 4, SolarRayOrder.MTST)
         };
 
         internal bool AutoMark { get; set; } = true;
+        internal SolarRayOrder SolarRay1 { get; set; }
+        internal SolarRayOrder SolarRay2 { get; set; }
+        internal SolarRayOrder SolarRay3 { get; set; }
+        internal SolarRayOrder SolarRay4 { get; set; }
         public override IReadOnlyList<ushort?> InitialMapEffects => Scene.P4.MapEffectFlags;
         protected override int HelperCount => 12;
+
+        private static ComboBoxOption<SolarRayOrder> SolarRayOption(string property, int round, SolarRayOrder order)
+            => Choice(property, $"第 {round} 輪太陽射線", order,
+                (SolarRayOrder.MTMT, "MT 無敵"),
+                (SolarRayOrder.STST, "ST 無敵"),
+                (SolarRayOrder.MTST, "MT → ST"),
+                (SolarRayOrder.STMT, "ST → MT"));
+
+        private static (int First, int Second) SolarRayTankSlots(SolarRayOrder order)
+        {
+            int Slot(int mask) => order.HasFlag((SolarRayOrder)mask) ? 0 : 1;
+            return (Slot(0b10), Slot(0b01));
+        }
 
         private static readonly SimHpTrack Hp = new SimHpTrack(
             (16.55, Npcs.欧米茄M.MaxHp), (27.06, 12936574), (36, 12271668), (43.12, 11763411),
@@ -46,7 +74,7 @@ namespace Simulant.Content.U6b.Presets
 
         protected override void PrepareBosses() => Scene.PrepareP5Twins();
 
-        internal override SimPosition InitialPartyPosition(int slot) => SimPosition.Ellipse(Center, 6);
+        internal override SimPosition InitialPartyPosition(int slot) => SimPosition.Ellipse(Center, 8);
 
         protected override void SetOpeningEnmity()
         {
@@ -61,22 +89,28 @@ namespace Simulant.Content.U6b.Presets
             var omega = CreateSubPreset<P53三运>();
             delta.AutoMark = sigma.AutoMark = omega.AutoMark = AutoMark;
 
+            var tanks = new[]
+            {
+                SolarRayTankSlots(SolarRay1), SolarRayTankSlots(SolarRay2),
+                SolarRayTankSlots(SolarRay3), SolarRayTankSlots(SolarRay4)
+            };
             var timeline = new SimTimeline();
-            AddOpening(timeline);
-            AddSolarRays(timeline, false, 16.57, 19.67, 30.82, 34.93);
+            AddOpening(timeline, tanks[0].First);
+            AddSolarRays(timeline, tanks, 1, 16.57, 19.67, 30.82, 34.93);
             timeline.At(36.14, delta.BuildMechanic());
-            AddSolarRays(timeline, false, 98.5, 101.38, 113.63, 116.8);
+            // 一运等近方程到期（36.14 + 62.05），二、三运在 F 恢复可选中后接管回中走位。
+            AddSolarRays(timeline, tanks, 2, 98.19, 101.38, 113.63, 116.8);
             timeline.At(118.01, sigma.BuildMechanic());
-            AddSolarRays(timeline, true, 186.7, 190.8, 201.93, 206.14);
+            AddSolarRays(timeline, tanks, 3, 186.7, 190.8, 201.93, 206.14);
             timeline.At(207.46, omega.BuildMechanic());
-            AddSolarRays(timeline, true, 272.46, 273.96, 285.2, 289.95);
+            AddSolarRays(timeline, tanks, 4, 269.81, 273.96, 285.2, 289.95);
             AddBlindFaith(timeline);
             timeline.At(303.7, Complete, "P5 結束");
             return timeline;
         }
 
         /// <summary>先由 F 释放 7B86 初始化一运。M 在双子隐去后回到场中，恢复可选中时才建立仇恨。</summary>
-        private void AddOpening(SimTimeline timeline)
+        private void AddOpening(SimTimeline timeline, int firstTankSlot)
         {
             var male = Scene.OmegaM;
             var female = Scene.OmegaF;
@@ -91,6 +125,7 @@ namespace Simulant.Content.U6b.Presets
             timeline.At(15.48, () => male.PlayTimeline(7747), "歐米茄 M 出現");
             timeline.At(15.57, () => female.Despawn(), "歐米茄 F 退場");
             timeline.At(16.57, Engage, "歐米茄 M 可選中");
+            timeline.At(17.57, () => Provoke(firstTankSlot), "首輪首發坦克挑釁");
 
             void ChangeArena()
             {
@@ -105,26 +140,46 @@ namespace Simulant.Content.U6b.Presets
                 Scene.EntityManager.LogDirector(DirectorCommand.SetBaseBgm, Scene.P5.BGM);
                 male.SetStatus(Statuses.欧米茄M);
                 male.SetTargetable(true);
-                male.SetPartyEnmity(100, 90, 30, 30, 50, 50, 50, 50);
+                // 开场由另一名坦克持有一仇，首发坦克必须在第一次读条前接手。
+                male.SetPartyEnmity(firstTankSlot == 0 ? 90 : 100, firstTankSlot == 0 ? 100 : 90, 30, 30, 50, 50, 50, 50);
                 male.FollowTopEnmity = EnmityFollowMode.FacingOnly;
             }
         }
 
-        /// <summary>每次太阳射线后都有两次普攻，再原地归位。直到下次起读才转向技能方向。</summary>
-        private void AddSolarRays(SimTimeline timeline, bool female, double moveAt, double castAt, double attackAt, double returnAt)
+        private void Provoke(int slot)
         {
+            if (IsSimulated(slot)) // 繁中服分支：示範模式下自己的替身也要照做
+                Scene.Party[slot].Provoke(Scene.OmegaM);
+        }
+
+        /// <summary>前两轮由 M 释放，后两轮由 F 释放。双子变形和运动会期间保留仇恨。</summary>
+        private void AddSolarRays(SimTimeline timeline, (int First, int Second)[] tanks, int round,
+            double moveAt, double castAt, double attackAt, double returnAt)
+        {
+            var (first, second) = tanks[round - 1];
+            var female = round >= 3;
+            var followUpAt = castAt + OmegaMF.SolarRayFollowUp;
             var boss = Scene.OmegaM;
             var attack = female ? Actions.AutoAttack_P5F : Actions.AutoAttack_P5M;
             var jump = female ? Actions.双子归位F : Actions.双子归位M;
-            timeline.At(moveAt, () => MoveAll(Spread, (castAt + 0.5, castAt + 4.5), castAt + 8.35), "雙坦分開引導太陽射線");
-            timeline.At(castAt, OmegaMF.BuildSolarRay(this, female));
-            timeline.At(castAt + 8.4, () => MoveAll(SimPosition.Ellipse(Center, 5), (returnAt - 5, returnAt), returnAt + 1.2), "太陽射線後回中");
+            timeline.At(moveAt, () => PositionForSolarRay(first, castAt), "雙坦分開，其他人到背後等待太陽射線");
+            timeline.At(castAt, OmegaMF.BuildSolarRay(this, female, round, first, second));
+            if (first != second)
+                timeline.At(castAt + 2, () => Provoke(second), "首發鎖定後挑釁接追擊");
+            else
+                timeline.At(castAt + 4, UseInvulnerability, "坦克開無敵連吃兩發太陽射線");
+
+            timeline.At(followUpAt + 0.2, () => MoveAll(SimPosition.Ellipse(Center, 6), (returnAt - 5, returnAt), returnAt + 1.2), "太陽射線後回中");
+            if (round < tanks.Length && second != tanks[round].First)
+                timeline.At(followUpAt + 2, () => Provoke(tanks[round].First), "下一輪首發坦克提前挑釁");
             timeline.Repeat(attackAt, 3.05, 2, _ => AutoAttackTwin(boss, attack), "雙子普攻");
             timeline.At(returnAt, Return, "雙子歸位");
 
-            SimPosition Spread(int slot)
-                => slot < 2 ? SimPosition.Ellipse(Center + new Vector2(slot == 0 ? -5 : 5, -8), 1)
-                    : SimPosition.Ellipse(Center, 3);
+            void UseInvulnerability()
+            {
+                if (IsSimulated(first)) // 繁中服分支：示範模式下自己的替身也要照做
+                    Scene.Party[first].UseInvulnerability();
+            }
 
             void Return()
             {
@@ -136,6 +191,22 @@ namespace Simulant.Content.U6b.Presets
             }
         }
 
+        /// <summary>按首发坦克此刻所在方向一次定站位。此后即使本机拉动面向或换坦，全队也保持原位到追击结束。</summary>
+        private void PositionForSolarRay(int first, double castAt)
+        {
+            var front = Center.HeadingTo(Scene.Party[first].Pos);
+            var side = front + (MovementRandom.Next(2) == 0 ? π / 3 : -π / 3);
+            var arrive = (castAt - 1.5, castAt - 0.4);
+            var hold = castAt + OmegaMF.SolarRayFollowUp + 0.15;
+            Move(first, Center + Polar(7, front), castAt - 0.3, hold, urgent: true);
+            Move(1 - first, Center + Polar(7, side), arrive, hold);
+
+            // 首领追仇时忽略 0.05 弧度以内的转向。背后 120 度扇环两边各留 3 度。
+            var rear = SimPosition.AnnularSector(Center, 5, front + π, 2, 57.Deg());
+            for (var slot = 2; slot < 8; slot++)
+                Move(slot, rear, arrive, hold);
+        }
+
         private void AddBlindFaith(SimTimeline timeline)
         {
             var boss = Scene.OmegaM;
@@ -145,22 +216,10 @@ namespace Simulant.Content.U6b.Presets
             timeline.At(301.36, () => Scene.NextDummy(Center, 0).Cast(Actions.盲信).OnHit(KnockDown), "盲信擊退");
         }
 
-        /// <summary>盲信沿施法者面向向南推。本机由场地碰撞截停，网络队员按同一速度到南侧场边。</summary>
-        private void KnockDown(ActionResult result)
+        private static void KnockDown(ActionResult result)
         {
-            var effect = KnockbackEffect.DirectionalFromRow(0, 79);
-            var (distance, duration) = effect.GetMovement();
             foreach (var actor in result.HitActors)
-            {
                 actor.SetStatus(Statuses.击倒, 3783, result.Caster);
-                var movement = effect;
-                if (IsSimulated(Scene.Party.IndexOf(actor)))
-                {
-                    var travel = Center.Y + 22.48f - actor.Pos.Y;
-                    movement = KnockbackEffect.Directional(0, travel, travel / distance * duration);
-                }
-                SimKnockback.Resolve(Scheduler, new[] { actor }, movement, ignoreImmunity: true, suspendFor: duration);
-            }
         }
     }
 }

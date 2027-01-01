@@ -534,7 +534,7 @@ namespace Simulant.Content.U7a.Presets
             timeline.At(PowerfulLightAt, ResolvePowerfulLight, "兩組四人光之重負分攤");
             timeline.At(22.398, () => CastOrbs(1 - FirstOrbParity), "第二批光球詠唱");
             timeline.At(24.327, () => ResolveOrbs(FirstOrbParity), "第一批光球爆炸");
-            timeline.At(24.51, () => MoveAll(slot => OrbArea(slot, true), 26.8, 27.35, urgent: true), "移動至第二批光球的貼邊安全區");
+            timeline.At(24.51, () => MoveAll(slot => OrbArea(slot, true), 26.8, 27.35, straight: true), "移動至第二批光球的貼邊安全區");
             timeline.At(LinksEnd, CancelChains, "詛咒連線消失");
             timeline.At(PuddleRemovalAt(0), () => DeleteOrbs(FirstOrbParity), "回收第一批光球");
             timeline.At(26.898, () => Play(Scene.Shiva, 7747), "冰巫女重新出現");

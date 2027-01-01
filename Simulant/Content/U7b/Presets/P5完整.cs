@@ -16,6 +16,7 @@ namespace Simulant.Content.U7b.Presets
         public override string Name => "P5 完整階段";
         public override string Author => "阿洛";
         public override DateTime LastUpdated => new DateTime(2026, 12, 23);
+        public override PhaseData Phase => Scene.P5;
         public override string Description => "完整練習 P5 機制。\n癲狂交響曲八方站位、三星找塔方式沿用單獨階段的預設選項。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
@@ -36,10 +37,11 @@ namespace Simulant.Content.U7b.Presets
 
         public Role8 FirstInvulnerableTank { get; set; } = Role8.ST;
 
-        protected override int InitialMainTank => FirstInvulnerableTank == Role8.MT ? 1 : 0;
         protected override int HelperCount => 24;
 
-        protected override SimTimeline BuildExercise()
+        protected override void OnStart() => StartP5(BuildExercise, FirstInvulnerableTank == Role8.MT ? 1 : 0);
+
+        private SimTimeline BuildExercise()
         {
             const double forsakenAt = 149.68;
             const double end = 214.30;
@@ -49,7 +51,7 @@ namespace Simulant.Content.U7b.Presets
             var firstTank = (int)FirstInvulnerableTank - 1;
             var secondTank = 1 - firstTank;
             var timeline = new SimTimeline();
-            timeline.At(0, () => HpTrack.Play(Scene.Kefka, Origin), "開始回放本體血量");
+            timeline.At(0, () => HpTrack.Play(Scene.KefkaP5, Origin), "開始回放本體血量");
 
             // 时间轴以本体可选中为零点。
             timeline.At(3.13, BuildUltima(second: false));
@@ -65,14 +67,14 @@ namespace Simulant.Content.U7b.Presets
             timeline.At(99.61, exaflares.BuildAuxiliaryLines());
             timeline.At(124.93, CreateSubPreset<P52癫狂交响曲>().BuildMechanic(secondTank, secondOrchestra: true));
             timeline.At(forsakenAt, CreateSubPreset<P55遗弃末世>().BuildMechanic(end - forsakenAt));
-            timeline.At(194.25, () => Scene.Kefka.BeginCast(Actions.遗弃末点), "遺棄末點讀條");
+            timeline.At(194.25, () => Scene.KefkaP5.BeginCast(Actions.遗弃末点), "遺棄末點讀條");
             timeline.At(195.15, () =>
             {
                 for (uint slot = 0x1D; slot <= 0x20; slot++)
                     Scene.PlayMapEffect(slot, 8, 4);
                 Scene.PlayMapEffect(0x21, 0x10, 8);
             }, "軟狂暴瓦礫之塔切換至最終演出");
-            timeline.At(212.913, () => Scene.DefeatBoss(Scene.Kefka), "完成階段，凱夫卡倒下");
+            timeline.At(212.913, () => Scene.DefeatBoss(Scene.KefkaP5), "完成階段，凱夫卡倒下");
             timeline.At(end, Complete, "凱夫卡戰鬥結束");
             return timeline;
         }
@@ -87,15 +89,15 @@ namespace Simulant.Content.U7b.Presets
             var timeline = new SimTimeline();
             timeline.At(0, () =>
             {
-                Scene.Kefka.Cast(Actions.连续究极_读条);
+                Scene.KefkaP5.Cast(Actions.连续究极_读条);
                 if (second)
                 {
-                    Scene.Kefka.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
-                    Scene.Kefka.NpcYell(19497);
-                    Scene.Kefka.PlayVoice(8206502);
+                    Scene.KefkaP5.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
+                    Scene.KefkaP5.NpcYell(19497);
+                    Scene.KefkaP5.PlayVoice(8206502);
                 }
             }, "連續究極讀條");
-            timeline.Repeat(5.1, 0.7, 4, _ => Scene.NextDummy(Center, Scene.Kefka.Heading)
+            timeline.Repeat(5.1, 0.7, 4, _ => Scene.NextDummy(Center, Scene.KefkaP5.Heading)
                 .Execute(Actions.连续究极_结算), "連續究極結算");
             return timeline;
         }

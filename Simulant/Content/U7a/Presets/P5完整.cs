@@ -136,7 +136,7 @@ namespace Simulant.Content.U7a.Presets
             }
         }
 
-        protected override SimPosition InitialPartyPosition(int slot) => Spot(Center + new Vector2(0, 14), 0.5f);
+        protected override SimPosition InitialPartyPosition(int slot) => SimPosition.Ellipse(Center + new Vector2(0, 14), 0.5f);
 
         protected override void PrepareBosses(Action<SimActor> ready)
             => Scene.PreparePandora(actor =>
@@ -388,7 +388,7 @@ namespace Simulant.Content.U7a.Presets
             Scene.Pandora.Entity.SetNetworkVitals(0);
             Scene.Pandora.ActorControl(ActorControlCategory.ResetActionTimeline);
             Scene.Pandora.ActorControl(ActorControlCategory.DeathAnimation, 0xFFFF);
-            Scene.Pandora.ActorControl(ActorControlCategory.SetStatus, 2);
+            Scene.Pandora.ActorControl(ActorControlCategory.SetCharacterMode, 2);
             Scene.Pandora.SetTargetable(false);
             Scene.SetCombatTarget(null);
             for (uint slot = 0x30; slot <= 0x35; slot++)

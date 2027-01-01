@@ -19,12 +19,18 @@ namespace Simulant.Simulation.Runtime
         /// <summary>練習者活著時的位置。是近戰 DPS（Melee）時，模擬近戰站他的另一側；遠程、補師讓位時都避開他。示範模式與重播為 null。</summary>
         internal Func<(bool Melee, Vector2 Pos)?> PracticePlayer { get; set; }
 
+        /// <summary>
+        /// 暫停身位與輸出站位，照上游原本的規則回近戰（2026-12-31）。
+        /// 互相接觸就會出事的機制（例如絕 歐米茄的紅藍毒），隊員不能為了打身位在人群裡走動。
+        /// </summary>
+        internal bool UptimePaused { get; set; }
+
         /// <summary>傳回 true 表示這位隊員這次由輸出站位管理，不再回近戰、不閒晃。</summary>
         private bool UpdateUptime(State state, double now)
         {
             var actor = state.Actor;
             var actions = state.Actions;
-            if (actions == null || !actor.BehaviorOptions.UptimePositioning)
+            if (actions == null || UptimePaused || !actor.BehaviorOptions.UptimePositioning)
                 return false;
 
             // 法師與補師戰鬥中不閒晃。
@@ -100,7 +106,7 @@ namespace Simulant.Simulation.Runtime
             {
                 var actor = other.Actor;
                 if (other.Actions?.Melee != true || !actor.IsActive || actor.Entity.Hp == 0 || !actor.BehaviorOptions.AttackTarget ||
-                    HasOwnTarget(other) || SimEntityManager.IsTankJob(actor.Job))
+                    HasOwnTarget(other) || other.Shared != state.Shared || SimEntityManager.IsTankJob(actor.Job))
                     continue;
                 if (other == state)
                     order = count;
@@ -164,6 +170,24 @@ namespace Simulant.Simulation.Runtime
             state.Anchor = destination;
             state.SideWatch.Reset();
             return true;
+        }
+
+        /// <summary>在更新之外（收到走位指令時）算停留點：暫時換成這位隊員的目標，算完換回來。</summary>
+        private Vector2? UptimeStagingFor(State state, Vector2 position)
+        {
+            if (UptimePaused)
+                return null;
+
+            var previous = (_target, _targetPosition, _targetRadius);
+            try
+            {
+                UseTarget(state.Shared);
+                return UptimeStaging(state, position);
+            }
+            finally
+            {
+                (_target, _targetPosition, _targetRadius) = previous;
+            }
         }
 
         /// <summary>

@@ -17,6 +17,8 @@ namespace Simulant.Content.U7b
     {
         internal static string DutyName => Game.Data.GameDataService.GetDutyName(1363);
 
+        internal static readonly Vector2 Center = new Vector2(100, 100);
+
         public static readonly WaymarkLayout Waymarks = WaymarkLayout.Center(100, 100, 0)
             .Circle("A1D4C3B2", true, 12, 12 * System.Math.Sqrt(2));
 
@@ -54,8 +56,9 @@ namespace Simulant.Content.U7b
             p22Effects[0x0] = 0x40;
             P2_2 = new PhaseData("P2 遺棄末世", 79, 20292, p22Effects);
 
-            var p34Effects = mapEffects.ToList();
-            P34 = new PhaseData("P3-4", 174, 20293, p34Effects);
+            var p3Effects = mapEffects.ToList();
+            p3Effects[0] = 0x200;
+            P34 = new PhaseData("P3-4", 174, 20293, p3Effects);
 
             var p5Effects = mapEffects.ToList();
             p5Effects[0x0] = 0x40;
@@ -79,21 +82,43 @@ namespace Simulant.Content.U7b
         {
         }
 
-        internal SimActor Kefka { get; private set; }
+        internal SimActor KefkaP3 { get; private set; }
+        internal SimActor ChaosP3 { get; private set; }
+        internal SimActor ExdeathP3 { get; private set; }
+        internal SimActor Statue { get; private set; }
+
+        internal SimActor KefkaP4 { get; set; }
+        internal SimActor ChaosP4 { get; private set; }
+        internal SimActor ExdeathP4 { get; private set; }
+
+        internal SimActor KefkaP5 { get; set; }
+
+        internal void PrepareDuelBosses(Vector2 chaos, Vector2 exdeath, float heading)
+        {
+            KefkaP3 = SpawnEnemy(Npcs.凯夫卡_重构, Center, 0);
+            ChaosP3 = SpawnEnemy(Npcs.卡奥斯_决战, chaos, heading);
+            ExdeathP3 = SpawnEnemy(Npcs.艾克斯迪司, exdeath, heading);
+            Statue = EntityManager.PrepareNpc(Npcs.众神之像.At(new Vector3(100, 52.5f, 10.7f)));
+        }
+
+        internal void SpawnMagicCasters()
+        {
+            // 两人先生成在东西两侧（隐藏），魂击结束时移到斜角，播放各自的登场动作。
+            EntityManager.SpawnNetworkBNpc(Npcs.新生艾克斯迪司.At(new Vector2(120, 100), -πf / 2),
+                actor => ExdeathP4 = actor);
+            EntityManager.SpawnNetworkBNpc(Npcs.卡奥斯.At(new Vector2(82, 100), πf / 2),
+                actor => ChaosP4 = actor);
+        }
+
         // 遗弃末世最后一次分摊点名后，坦克可以把凯夫卡带离场中。
         internal bool AllowBossOffCenter { get; set; }
 
-        internal void PrepareKefka()
-        {
-            Kefka = SpawnEnemy(Npcs.凯夫卡, new Vector2(100, 100), πf);
-        }
-
-        internal void StartKefkaCombat(int mainTank)
+        internal void StartP5Combat(int mainTank)
         {
             var enmity = new[] { 100, 90, 12, 12, 15, 15, 15, 15 };
             enmity[mainTank] = 100;
             enmity[1 - mainTank] = 90;
-            Kefka.SetPartyEnmity(Party.Count == 1 ? new[] { 100 } : enmity);
+            KefkaP5.SetPartyEnmity(Party.Count == 1 ? new[] { 100 } : enmity);
         }
 
         internal SimActor[] ForsakenCasters { get; private set; }
@@ -101,13 +126,13 @@ namespace Simulant.Content.U7b
         internal void StartForsakenCombat()
             => ForsakenCasters[0].SetPartyEnmity(100, 90, 30, 30, 50, 50, 50, 50);
 
-        internal void PrepareForsakenCasters()
+        internal void PrepareForsakenCasters(int cloneCount = 3)
         {
-            var specs = new NetworkNpcSpawnSpec[4];
+            var specs = new NetworkNpcSpawnSpec[1 + cloneCount];
             for (var i = 0; i < specs.Length; i++)
             {
                 var caster = i == 0 ? Npcs.遗弃末世_本体 : Npcs.遗弃末世_分身;
-                specs[i] = caster.At(new Vector2(100, 100), πf);
+                specs[i] = caster.At(Center, πf);
             }
 
             ForsakenCasters = EntityManager.PrepareNpcs(specs);

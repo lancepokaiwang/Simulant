@@ -29,6 +29,8 @@ namespace Simulant.Simulation.Checks
             Name = "判定組";
         }
 
+        internal override bool HasCleanup => base.HasCleanup || _claimedChildren.Any(child => child.HasCleanup);
+
         protected override void OnStart()
         {
             // 全部子判定先登记生命周期，再进入任何可能生成实体或显示特效的开始回调。

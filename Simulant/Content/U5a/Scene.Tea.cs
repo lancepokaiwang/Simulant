@@ -178,7 +178,7 @@ namespace Simulant.Content.U5a
             actor.Entity.SetNetworkVitals(0);
             actor.ActorControl(ActorControlCategory.ResetActionTimeline);
             actor.ActorControl(ActorControlCategory.DeathAnimation);
-            actor.ActorControl(ActorControlCategory.SetStatus, 2);
+            actor.ActorControl(ActorControlCategory.SetCharacterMode, 2);
         }
 
         /// <summary>隱藏並設為不可選中（離場或還沒出場）。</summary>

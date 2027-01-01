@@ -814,19 +814,19 @@ namespace Simulant.Content.HeavyweightShared
         private static ArrivalWindow Tidy(ArrivalWindow arrive)
             => arrive.Earliest is double first && first > arrive.Latest ? (arrive.Latest, arrive.Latest) : arrive;
 
-        protected new void Move(int slot, SimPosition position, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI)
-            => base.Move(slot, position, Tidy(arrive), Math.Max(hold, arrive.Latest), urgent, gapClose, northHeading);
+        protected new void Move(int slot, SimPosition position, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI, bool straight = false)
+            => base.Move(slot, position, Tidy(arrive), Math.Max(hold, arrive.Latest), urgent, gapClose, northHeading, straight);
 
-        protected new void MoveAll(SimPosition destination, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI)
-            => MoveAll(_ => destination, arrive, hold, urgent, gapClose, northHeading);
+        protected new void MoveAll(SimPosition destination, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI, bool straight = false)
+            => MoveAll(_ => destination, arrive, hold, urgent, gapClose, northHeading, straight);
 
-        protected new void MoveAll(IReadOnlyList<SimPosition> destinations, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI)
-            => MoveAll(slot => destinations[slot], arrive, hold, urgent, gapClose, northHeading);
+        protected new void MoveAll(IReadOnlyList<SimPosition> destinations, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI, bool straight = false)
+            => MoveAll(slot => destinations[slot], arrive, hold, urgent, gapClose, northHeading, straight);
 
-        protected new void MoveAll(Func<int, SimPosition> destination, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI)
+        protected new void MoveAll(Func<int, SimPosition> destination, ArrivalWindow arrive, double hold, bool urgent = false, bool gapClose = false, double northHeading = Math.PI, bool straight = false)
         {
             for (var slot = 0; slot < Scene.Party.Count; slot++)
-                Move(slot, destination(slot), arrive, hold, urgent, gapClose, northHeading);
+                Move(slot, destination(slot), arrive, hold, urgent, gapClose, northHeading, straight);
         }
 
         /// <summary>提示失誤並處罰被打到的人。</summary>

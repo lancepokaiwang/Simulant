@@ -155,6 +155,8 @@
 		<Compile Include="..\Simulant\Content\U7a\Data\FruIncomingData.cs" Link="Linked\FruIncomingData.cs" />
 		<Compile Include="..\Simulant\Content\U7a\Data\WingSupportData.cs" Link="Linked\WingSupportData.cs" />
 		<Compile Include="..\Simulant\Game\ActorControlCategory.cs" Link="Linked\ActorControlCategory.cs" />
+		<Compile Include="..\Simulant\Simulation\Geometry\SimPosition.cs" Link="Linked\SimPosition.cs" />
+		<EmbeddedResource Include="..\Simulant\Resources\ActorControlCategories.tsv" LogicalName="Simulant.Data.ActorControlCategories.tsv" Link="Linked\ActorControlCategories.tsv" />
 		<Compile Include="..\Simulant\Simulation\Runtime\CastPoseHold.cs" Link="Linked\CastPoseHold.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\BossRecovery.cs" Link="Linked\BossRecovery.cs" />
 		<Compile Include="..\Simulant\Simulation\Runtime\SafeRoute.cs" Link="Linked\SafeRoute.cs" />

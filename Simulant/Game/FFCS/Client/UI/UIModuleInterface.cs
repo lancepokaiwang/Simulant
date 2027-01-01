@@ -55,6 +55,9 @@ namespace Simulant.Game.FFCS.Client.UI
 
         internal void ToggleUi(UiFlags flags, bool enable, bool disableTransition = true)
             => Ptr.CallVFunc(ClientLayout.V(159, 156), (int)flags, enable, disableTransition);
+
+        internal void ShowWideText(string text, int layer = 0, bool isTop = true, bool isFast = false, uint logMessageId = 0)
+            => Ptr.CallVFunc(ClientLayout.V(183, 180), RemoteInput.CString(text), layer, isTop, isFast, logMessageId);
     }
 
     internal enum UIModulePacketType

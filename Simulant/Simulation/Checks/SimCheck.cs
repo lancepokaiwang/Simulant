@@ -31,9 +31,10 @@ namespace Simulant.Simulation.Checks
         protected CheckContext Context { get; private set; }
         protected virtual IReadOnlyList<SimCheck> Children => Array.Empty<SimCheck>();
         internal bool IsCleaning => _cleaning;
+        /// <summary>繁中服分支：停止後仍有清理回呼要執行，這段時間不能提前回收實體。判定組也要看子判定。</summary>
+        internal virtual bool HasCleanup => Cleanup != null;
         /// <summary>這個機制屬於哪個段落（繁中服分支，重播跳轉）：Claim 時的目前段落；最上層為 null。</summary>
         internal SegmentStreams Segment { get; private set; }
-        internal bool HasFailedCleanup => _stopping && !_cleaning && !_completed;
 
         internal void Claim(CheckContext context, Action<SimCheck> released = null)
         {
@@ -80,6 +81,7 @@ namespace Simulant.Simulation.Checks
                         return;
                     }
 
+                    OnBegin();
                     Started?.Invoke(Context);
 
                     if (!_stopping && scheduleResolution)
@@ -98,6 +100,11 @@ namespace Simulant.Simulation.Checks
         }
 
         protected virtual void OnStart()
+        {
+        }
+
+        /// <summary>在排入结算节点前安排判定自身的采样节点。</summary>
+        protected virtual void OnBegin()
         {
         }
 
@@ -146,7 +153,8 @@ namespace Simulant.Simulation.Checks
             }
         }
 
-        private void Resolve()
+        /// <summary>完成本次判定。持续判定可在首次违规时提前结算，取消剩余节点。</summary>
+        protected void Resolve()
         {
             var snapshot = SharedSnapshot ?? PartySnapshot.Capture(Context.Candidates);
             var result = EvaluateForGroup(snapshot);

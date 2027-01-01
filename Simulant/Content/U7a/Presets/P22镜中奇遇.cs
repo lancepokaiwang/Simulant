@@ -215,7 +215,7 @@ namespace Simulant.Content.U7a.Presets
         {
             Scene.Shiva.FollowTopEnmity = EnmityFollowMode.MoveAndFace;
             foreach (var slot in FarGroup)
-                Move(slot, _layout.RedBait(slot), RedArrive, RedHold, urgent: true);
+                Move(slot, _layout.RedBait(slot), RedArrive, RedHold, straight: true);
 
             FollowOtherMelee(RedBaitMoveBy);
             var tankBait = _layout.RedBait(0);

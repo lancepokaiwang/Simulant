@@ -73,6 +73,8 @@ namespace Simulant.UI
             var profileNames = new Map<ClientProfileChoice>();
             foreach (var profile in ClientProfile.All)
                 profileNames[profile.Choice] = profile.DisplayName;
+            var parserLog = new CheckBoxOption(nameof(Configuration.GenerateParserLogs), "解析額外日誌", _draft.GenerateParserLogs,
+                "與模擬功能無關，正常使用無需開啟。\n解析實際收到的網路包並按篩選結果生成 ACT 日誌。\n當前支援 ActorControl、ActorControlSelf、ActorControlTarget，對應 FF00-FF02。");
             _miscOptions = new List<SimOptionBase>
             {
                 // 繁中服分支新增：在這裡就能切換國際服與繁中服（2026-12-31 使用者要求）。
@@ -138,10 +140,30 @@ namespace Simulant.UI
                     "把執行日誌另外寫進外掛 DLL 所在資料夾底下的 " + Core.PluginHost.LogFolderName + " 資料夾，回報問題時可以附上。\n" +
                     "每次啟動外掛一個檔案，只保留最近 20 個；在執行日誌頁按右鍵可以開啟資料夾。\n" +
                     "檔案內容可能包含遊戲安裝路徑，公開分享前請先看過。"),
+                parserLog,
                 developerMode
             };
             miscTab.Controls.Add(miscTable);
             new OptionEditor(miscTable, toolTip).Build(_miscOptions);
+            var filter = new ButtonEx { Text = "篩選", AutoSize = true };
+            filter.Click += (_, __) =>
+            {
+                using (var dialog = new ParserLogFilterForm(_draft))
+                    dialog.ShowDialog(this);
+            };
+            var parserLogRow = miscTable.GetRow(parserLog.Control);
+            var parserLogPanel = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Anchor = AnchorStyles.Left,
+                Margin = Padding.Empty,
+                WrapContents = false
+            };
+            parserLogPanel.Controls.Add(parserLog.Control);
+            parserLogPanel.Controls.Add(filter);
+            miscTable.Controls.Add(parserLogPanel, 1, parserLogRow);
+
             var developerCheckBox = (CheckBox)developerMode.Control;
             developerCheckBox.CheckedChanged += (_, __) =>
             {

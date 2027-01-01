@@ -3,6 +3,7 @@ using Simulant.Content.U6b.EntityDefs;
 using Simulant.Content.U6b.Mechanics;
 using Simulant.Content.U6b.StatusDefs;
 using Simulant.Core.Environment;
+using Simulant.Game.FFCS.Client.Game.UI;
 using Simulant.Simulation;
 using Simulant.Simulation.Options;
 using Simulant.Simulation.Runtime;
@@ -17,7 +18,6 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.U6b.Presets
 {
     /// <summary>从西格玛潜能量起读到欧米茄 F 回场，依次处理故障、波动炮、击退踩塔与第二次远近世界。</summary>
-    [Ignore]
     [PhaseSelectionOrder(5.2)]
     internal sealed partial class P52二运 : P5DynamisPresetBase
     {
@@ -31,21 +31,40 @@ namespace Simulant.Content.U6b.Presets
 
         public override string Name => "P5-2 二運（西格瑪）";
         public override string Author => "阿洛";
-        public override DateTime LastUpdated => new DateTime(2026, 12, 25);
+        public override DateTime LastUpdated => new DateTime(2026, 12, 31);
         public override string Description =>
-            "從西格瑪潛能量起讀開始。按 MT、ST、H1、H2、D1～D4 優先順序分配。\n" +
-            "以男人為北分散，擊退後踩塔。二傳以女人為北，跟隨背環鐳射旋轉後就位。";
+            "國服野隊解法，可改用正米。斜米 1/2 號需注意偏下半場，且 1 靠外、2 靠內，假隊友會故意降低此容錯。為確保可練習全部情況，遠近世界點名全隨機，無優先順序。";
         public override List<SimOptionBase> Options { get; } = new List<SimOptionBase>
         {
             Role8Option(),
             new CheckBoxOption(nameof(Diagonal), "斜米分散", true, "關閉後使用正米分散和對應頭標。"),
+            Choice(nameof(SelfNumber), "初始點名", TargetNumber.Random,
+                "1～3 號隨機獲得同號攻擊或鎖鏈。第四組斜米為攻擊 4 或方塊，正米為禁止 1 或禁止 2。",
+                (TargetNumber.Random, "隨機"), 
+                (TargetNumber.First, "1 號"), 
+                (TargetNumber.Second, "2 號"), 
+                (TargetNumber.Third, "3 號"),
+                (TargetNumber.Fourth, "4 號（斜米）/ 禁止（正米）")),
+            Choice<MarkerType?>(nameof(WorldMark), "後續點名", null,
+                (null, "隨機"),
+                (MarkerType.Attack1, "攻擊 1（遠傳 1）"),
+                (MarkerType.Attack2, "攻擊 2（遠傳 2）"),
+                (MarkerType.Attack3, "攻擊 3（近傳 1）"),
+                (MarkerType.Attack4, "攻擊 4（近傳 2）"),
+                (MarkerType.Bind1, "鎖鏈 1（遠世界）"),
+                (MarkerType.Bind2, "鎖鏈 2（近世界）"),
+                (MarkerType.Stop1, "禁止 1（閒人，引導遠鐳射）"),
+                (MarkerType.Stop2, "禁止 2（閒人，引導遠鐳射）")),
             GlitchLinkDistanceOption(),
             WeaponTypeOptionF(),
             Choice(nameof(Turn), "背環鐳射", TailDirection.Random,
-                (TailDirection.Random, "隨機"), (TailDirection.Clockwise, "順時針"), (TailDirection.Counterclockwise, "逆時針"))
+                (TailDirection.Random, "隨機"), 
+                (TailDirection.Clockwise, "順時針"), 
+                (TailDirection.Counterclockwise, "逆時針"))
         };
 
         internal bool Diagonal { get; set; } = true;
+        internal MarkerType? WorldMark { get; set; }
         internal TailDirection Turn { get; set; }
         protected override int Operation => 2;
         protected override double EndAt => 70;
@@ -63,17 +82,21 @@ namespace Simulant.Content.U6b.Presets
         private int _nearWorld;
         private int _farWorld;
 
-        /// <summary>一运结束时有六人各一层潜能量。完整阶段沿用实际层数。</summary>
+        /// <summary>一运结束时六人各有一层。二传两名禁止不接世界，指定分工时须让两人都带一层。</summary>
         protected override void SeedEnergy()
         {
-            foreach (var slot in Random.Shuffled(AllSlots).Take(6))
+            if (WorldMark.HasValue)
+                _world = PracticeWorldGroup(WorldMark);
+            var order = Random.Shuffled(AllSlots).OrderByDescending(slot => _world != null && (slot == _world[2] || slot == _world[3]));
+            foreach (var slot in order.Take(6))
                 SetEnergy(slot, 1);
         }
 
-        /// <summary>完整阶段沿用分散解法，重新抽取故障、女刀和激光方向。</summary>
+        /// <summary>完整阶段沿用分散解法，开场头标、故障、女刀和激光方向均随机。</summary>
         protected override void LoadSubPresetOptions(PresetConfiguration options)
         {
             Diagonal = options.Read(nameof(Diagonal), true);
+            SelfNumber = TargetNumber.Random;
             LinkDistance = Glitch.Random.ResolveRandom(Random);
             WeaponF = WeaponTypeF.Random.ResolveRandom(Random);
             Turn = TailDirection.Random.ResolveRandom(Random);
@@ -85,9 +108,9 @@ namespace Simulant.Content.U6b.Presets
             var timeline = base.BuildMechanic();
             _maleDir8 = Random.Next(8);
             _femaleDir8 = Random.Next(8);
-            var worlds = Random.Shuffled(AllSlots);
-            _nearWorld = worlds[0];
-            _farWorld = worlds[1];
+            var worlds = _world ?? Random.Shuffled(AllSlots);
+            _farWorld = worlds[0];
+            _nearWorld = worlds[1];
             DrawPairs();
 
             timeline.At(0.35, SpawnParts, "生成歐米茄本體、分身和部件");
