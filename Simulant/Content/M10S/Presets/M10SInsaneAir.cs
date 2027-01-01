@@ -41,7 +41,7 @@ namespace Simulant.Content.M10S.Presets
                 // 坦克留在首領旁邊，兩隻才不會被帶走〔FF Logs：起讀前都停在 (95, 100) 與 (105, 100)〕。
                 MoveAll(slot => slot < 2 ? Spot(new Vector2(slot == 0 ? 105 : 95, 104.5f), 0.5f) : Spot(new Vector2(97 + slot % 4 * 2, 108), 2), (T(151), T(153)), cast);
             }, "ST 接深藍");
-            timeline.At(T(150.58), () => Jump(Blue, 46457, new Vector2(95, 100), 0, EnmityFollowMode.MoveAndFace), "深藍跳到西側");
+            timeline.At(T(150.58), () => Jump(Blue, 46457, new Vector2(95, 100), follow: EnmityFollowMode.MoveAndFace), "深藍跳到西側");
             timeline.At(T(151.9), () => Appear(Red, new Vector2(105, 100), 0, targetable: false), "火紅回場");
             timeline.At(T(152.68), () =>
             {
@@ -130,20 +130,22 @@ namespace Simulant.Content.M10S.Presets
             AddLateAutos(timeline);
             timeline.At(T(178.03), () =>
             {
-                Appear(Red, new Vector2(105, 100), Math.PI);
-                Appear(Blue, new Vector2(95, 100), Math.PI);
+                Appear(Red, new Vector2(105, 100), 0); // 面向南〔FF Logs：四場〕
+                Appear(Blue, new Vector2(95, 100), 0);
                 SplitTargets();
                 GatherBosses(T(178.03), T(188.5));
+                // 極限炫技的停頓一直接到兄弟同心〔FF Logs〕；從這一段開始（單獨練習、重播跳轉）時沒有前一招，要自己停住。
+                foreach (var boss in new[] { Red, Blue })
+                    HoldBoss(boss, M10SSchedule.BrotherlyLove[0] - 178.03 + 0.1);
             }, "兩隻落地");
             timeline.At(T(M10SSchedule.BrotherlyLove[0]), BrotherlyLove, "兄弟同心");
             timeline.At(T(186.76), () =>
             {
-                JumpOntoBoard(Red, 46456, new Vector2(113, 113), Math.PI * 1.25);
-                JumpOntoBoard(Blue, 46457, new Vector2(87, 87), Math.PI * 0.25);
+                JumpToTrack(Rolled.InsaneAir1, Rolled.OtherTrack[0]);
             }, "兩隻跳到斜角");
             var pattern = Rolled.InsaneAir1;
             for (var round = 0; round < 4; round++)
-                AddBoardRound(timeline, pattern, round, T(M10SSchedule.InsaneAir[round]), T(M10SSchedule.InsaneAirHit[round]), round == 0 ? 5.9 : 3.9,
+                AddBoardRound(timeline, pattern, round, T(M10SSchedule.InsaneAir[round]), T(M10SSchedule.InsaneAirHit[round]),
                     round == 0 ? 47255u : 47257u, round == 0 ? 47256u : 47258u, () => RedGroup, () => BlueGroup,
                     round == 3 ? T(M10SSchedule.InsaneAirHit[3]) + 2 : T(M10SSchedule.InsaneAirHit[round + 1]), Rolled.OtherTrack[0]);
             var end = T(M10SSchedule.InsaneAirHit[3]);

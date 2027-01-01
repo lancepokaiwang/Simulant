@@ -224,7 +224,9 @@ namespace Simulant.SimReplay
                     continue;
                 try
                 {
-                    enemy.Entity.ActorSetPos(pair.Value.Position, pair.Value.Heading);
+                    // 藏起來、停在場外的不搬：放回場內座標會讓客戶端重新顯示而閃爍，出現時機制會自己擺位置。
+                    if (!enemy.Stowed)
+                        enemy.Entity.ActorSetPos(pair.Value.Position, pair.Value.Heading);
                     // 繁中服分支（重播跳轉）：最上層接續時，起點之前的段落設定的可否選中沒有執行，照紀錄補上。
                     if (_playback.Mode == ReplayLaunchMode.RootSeek && enemy.Entity.IsTargetable != pair.Value.Flag)
                         enemy.SetTargetable(pair.Value.Flag);

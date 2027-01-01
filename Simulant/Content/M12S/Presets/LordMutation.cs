@@ -88,6 +88,14 @@ namespace Simulant.Content.M12S.Presets
             }
 
             timeline.At(T(LordSchedule.MutateCast), () => BossCast(46341), "變異細胞讀條");
+            // 不管坦克在哪裡都轉向正北，到魔力球讀條都不再轉〔FF Logs：三場〕。
+            timeline.At(T(LordSchedule.MutateCast) + 0.2, () =>
+            {
+                if (Finished)
+                    return;
+                Boss.FaceNetwork((float)Math.PI);
+                HoldBoss(Boss, 6.2);
+            }, "首領轉向正北");
             timeline.At(T(LordSchedule.MutateCast) + 0.5, () => MoveAll(slot => Spot(LordData.Center + new Vector2((slot % 4 - 1.5f) * 1.2f, slot < 4 ? -1.2f : 1.2f), 0.4f),
                 // 停到撞球結束，否則近戰會自己走到比較近的那對球旁邊。
                 (Now + 1, T(LordSchedule.MutateFirst)), T(LordSchedule.SphereLive) + 0.6), "場中集合");
@@ -190,7 +198,7 @@ namespace Simulant.Content.M12S.Presets
                 {
                     // 兩個黑洞各放出四顆，拋到定點後在白光中現形〔FF Logs：施放時都在黑洞上〕〔實戰影片〕。46333 帶著落點〔遊戲資料〕。
                     Show(Sphere(i), LordData.Hole(_spheres[i].East), 0);
-                    Jump(Sphere(i), 46333, _spheres[i].Position, 0);
+                    Jump(Sphere(i), 46333, _spheres[i].Position);
                 }
             }, "八顆球出現");
             timeline.At(T(LordSchedule.Spheres) + 1.3, () =>

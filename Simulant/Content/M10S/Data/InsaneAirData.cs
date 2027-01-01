@@ -40,6 +40,53 @@ namespace Simulant.Content.M10S.Data
         internal static byte TrackIndex(bool red, bool redCentered, bool other)
             => (byte)(0x06 + 2 * (redCentered ? (other ? 3 : 0) : other ? 2 : 1) + (red ? 1 : 0));
 
+        /// <summary>滑一段的時間：到位前 1.7 秒開始〔FF Logs：四場 64 段〕。</summary>
+        internal const double GlideTime = 1.7;
+
+        // 火紅的兩條軌跡：起點東南角 → 南 → 西南 → 西 → 中央或西北角。每段依時間平均取七點，由四場的座標擬合（誤差中位數約 0.5 公尺）〔FF Logs〕。
+        // 深藍是另一條轉 180 度。第一條是場地檔案的第 0、2 種曲線，第二條是第 1、3 種〔遊戲資料：曲線經過的格子〕。
+        private static readonly Vector2[][][] RedTracks =
+        {
+            new[]
+            {
+                new[] { new Vector2(116.0f, 111.8f), new Vector2(119.2f, 106.2f), new Vector2(116.1f, 100.9f), new Vector2(110.5f, 101.3f), new Vector2(107.2f, 106.8f), new Vector2(104.4f, 111.2f), new Vector2(101.0f, 113.0f) },
+                new[] { new Vector2(96.6f, 112.1f), new Vector2(92.7f, 106.5f), new Vector2(88.2f, 100.6f), new Vector2(83.2f, 101.6f), new Vector2(80.5f, 106.7f), new Vector2(83.3f, 111.3f), new Vector2(86.2f, 112.9f) },
+                new[] { new Vector2(91.9f, 112.2f), new Vector2(96.7f, 109.4f), new Vector2(99.6f, 103.7f), new Vector2(98.2f, 95.8f), new Vector2(92.4f, 93.6f), new Vector2(88.8f, 95.6f), new Vector2(87.2f, 99.0f) },
+                new[] { new Vector2(87.0f, 102.6f), new Vector2(90.6f, 108.9f), new Vector2(97.6f, 112.5f), new Vector2(104.5f, 111.1f), new Vector2(106.5f, 106.6f), new Vector2(104.6f, 102.2f), new Vector2(101.5f, 100.2f) },
+                new[] { new Vector2(87.8f, 103.0f), new Vector2(93.1f, 106.0f), new Vector2(99.1f, 102.4f), new Vector2(99.5f, 95.4f), new Vector2(96.1f, 89.5f), new Vector2(91.4f, 87.6f), new Vector2(88.6f, 87.2f) }
+            },
+            new[]
+            {
+                new[] { new Vector2(112.4f, 108.7f), new Vector2(110.0f, 103.7f), new Vector2(103.6f, 99.9f), new Vector2(96.6f, 101.7f), new Vector2(93.6f, 107.4f), new Vector2(95.5f, 111.1f), new Vector2(98.8f, 112.9f) },
+                new[] { new Vector2(103.9f, 111.9f), new Vector2(106.1f, 106.3f), new Vector2(101.9f, 100.9f), new Vector2(96.0f, 99.9f), new Vector2(90.1f, 103.8f), new Vector2(87.6f, 108.7f), new Vector2(87.1f, 112.1f) },
+                new[] { new Vector2(88.1f, 116.5f), new Vector2(94.1f, 119.2f), new Vector2(99.3f, 116.1f), new Vector2(98.7f, 110.8f), new Vector2(91.5f, 107.4f), new Vector2(87.7f, 104.5f), new Vector2(87.1f, 101.5f) },
+                new[] { new Vector2(87.5f, 97.6f), new Vector2(91.0f, 91.8f), new Vector2(97.3f, 87.5f), new Vector2(103.9f, 88.2f), new Vector2(106.5f, 92.7f), new Vector2(104.1f, 97.4f), new Vector2(100.8f, 99.8f) },
+                new[] { new Vector2(87.1f, 97.5f), new Vector2(91.8f, 92.4f), new Vector2(98.0f, 87.8f), new Vector2(98.3f, 82.8f), new Vector2(93.9f, 80.7f), new Vector2(88.9f, 82.3f), new Vector2(86.9f, 85.1f) }
+            }
+        };
+
+        // 起點，與四次到位時的面向（度）；最後兩個是折回中央與到斜角。
+        private static readonly double[][] RedHeadings = { new double[] { 90, -90, 90, 0, -90, -90 }, new double[] { 180, 90, 0, 180, -90, 0 } };
+
+        // 深藍走的是火紅另一條軌跡的對稱。
+        private static int RedTrack(bool red, bool redCentered, bool other)
+            => ((TrackIndex(true, redCentered, other) - 0x07) / 2 % 2 == 0) == red ? 0 : 1;
+
+        private static double Turned(bool red, double degrees) => (degrees + (red ? 0 : 180)) * Math.PI / 180;
+
+        /// <summary>在起點讀條時的面向。</summary>
+        internal static double StartHeading(bool red, bool redCentered, bool other) => Turned(red, RedHeadings[RedTrack(red, redCentered, other)][0]);
+
+        /// <summary>滑到第 round 次標記的路線（最後一點是標記）與到位後的面向。</summary>
+        internal static (Vector2[] Path, double Heading) Glide(bool red, int round, bool redCentered, bool other)
+        {
+            var centered = redCentered == red;
+            var track = RedTrack(red, redCentered, other);
+            var leg = round == 3 && !centered ? 4 : round;
+            return (RedTracks[track][leg].Select(point => red ? point : new Vector2(200, 200) - point).Append(Marker(red, round, centered)).ToArray(),
+                Turned(red, RedHeadings[track][leg + 1]));
+        }
+
         /// <summary>第 round 次標記出現時，軌跡畫到那一段；四次打完收掉〔實戰影片〕。</summary>
         internal static uint TrackState(int round) => new[] { 0x00020001u, 0x00200010u, 0x00800040u, 0x02000100u }[round];
         internal const uint TrackEnd = 0x04000004;

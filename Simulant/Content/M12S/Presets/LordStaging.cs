@@ -234,7 +234,7 @@ namespace Simulant.Content.M12S.Presets
             {
                 if (Finished)
                     return;
-                Jump(Boss, 46297, LordData.Center, Boss.Heading, FollowMode);
+                Jump(Boss, 46297, LordData.Center, follow: FollowMode);
             }, "首領回場中");
         }
     }

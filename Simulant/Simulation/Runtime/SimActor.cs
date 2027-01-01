@@ -672,6 +672,8 @@ namespace Simulant.Simulation.Runtime
 
         /// <summary>繁中服分支新增：應該保持隱藏，直到下一次 <see cref="EnableDraw"/>。</summary>
         internal bool StayHidden { get; private set; }
+        /// <summary>繁中服分支新增：隱藏中，而且模型停在場外。</summary>
+        internal bool Stowed => StayHidden && _stowed != null;
 
         /// <summary>
         /// 繁中服分支新增：隱藏並記下來。客戶端載入完模型會自己顯示，蓋掉剛生成時的隱藏，所以要再檢查（<see cref="KeepHidden"/>）。

@@ -86,6 +86,9 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(CellsEnd(0) + 0.05, () => ReturnToBoss(slot => CellData.IsOnTowers(slot, 0) && CellData.DownAfterHit[0][slot / 2] >= CellData.DownAfterHit[0].Max()), "最後一個籠子倒下，回到首領旁");
             timeline.At(T(M9SSchedule.SonicCast[1][1]) + M9SSchedule.SonicDelay + 0.15, () => MoveAll(slot => Spot(NeutralSpots[slot], 1),
                 T(M9SSchedule.CellPulses[0]) + 0.2, T(M9SSchedule.CellPulses[0]) + 0.3), "第二輪結束，回到首領旁");
+            // 從第一次讀條到兩輪音波結束，首領不跟著坦克轉〔FF Logs〕三場相符，第二輪結束後的脈衝才恢復。
+            timeline.At(T(M9SSchedule.CellCast[0]) + 0.05, () => Boss.FollowTopEnmity = EnmityFollowMode.Disabled, "首領固定面向");
+            timeline.At(T(M9SSchedule.CellPulses[0]) + 1.5, () => FaceTank(), "首領恢復跟著坦克");
             foreach (var pulse in M9SSchedule.CellPulses)
                 AddPulse(timeline, T(pulse), PulseData.Many);
         }

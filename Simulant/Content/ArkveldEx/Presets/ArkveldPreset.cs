@@ -112,6 +112,8 @@ namespace Simulant.Content.ArkveldEx.Presets
         // 規則 5 的例外：戰報裡帶著易傷又被要躲的範圍打到 317 下，3 秒內倒下的 69 下（不含踩塔、漏塔與八連跳），傷害每層多 15%〔FF Logs：9 場〕。
         // 有開「首領攻擊傷害」時照實際傷害決定生死；沒開時沒有血量可以算，照規則 2，帶著易傷再中招就陣亡。
         protected override bool HitMarkStacks => IncomingActive;
+        // 護鎖刃龍的跳躍落地就朝指定的方向；登天鬥「落地面向移動方向」的規則沒有拿這個副本的戰報核對過。
+        protected override bool LandingFacesTravel => false;
         // 被範圍打到是失誤，傷害結算前就要記下，免得被「首領攻擊傷害」的保底留在 1 點血。
         protected override bool BlameBeforeDamage => true;
         protected override int HitMarkLimit => ArkveldCombat.VulnerableStacks;

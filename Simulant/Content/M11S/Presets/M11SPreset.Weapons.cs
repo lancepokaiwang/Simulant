@@ -97,6 +97,9 @@ namespace Simulant.Content.M11S.Presets
                     Boss.FaceNetwork((float)heading);
                     Boss.ExecuteAt(Plain(DashActions[(int)kind]), new Vector3(place, 0), (float)heading, hits: Array.Empty<SimActor>());
                     Slide(Boss, place, 0.5, heading);
+                    // 第二組最後一把之後，坦克走到背後也一直不轉，三場都是 12.4 秒〔FF Logs〕。
+                    if (set == 1 && order == kinds.Length - 1)
+                        HoldBoss(Boss, 12.35);
                 }, name + "衝刺");
                 timeline.At(dash + 0.6, () =>
                 {

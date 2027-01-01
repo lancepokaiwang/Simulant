@@ -67,7 +67,7 @@ namespace Simulant.Content.M12S.Presets
             timeline.At(T(262.2), () =>
             {
                 if (!Finished)
-                    Jump(Boss, 46297, LordData.Center, Boss.Heading, FollowMode);
+                    Jump(Boss, 46297, LordData.Center, follow: FollowMode);
             }, "首領回場中");
             timeline.At(T(LordSchedule.DreamStaging), () => BossCast(46305), "模仿細胞讀條");
             int[] cardinal = { 0, 2, 4, 6 }, diagonal = { 1, 3, 5, 7 };

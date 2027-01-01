@@ -69,8 +69,8 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(457.3), () => GatherBosses(T(457.3), T(460.5)), "合拉兩隻");
             timeline.At(T(460.7), () =>
             {
-                Jump(Red, 46456, new Vector2(105, 100), 0, EnmityFollowMode.MoveAndFace);
-                Jump(Blue, 46457, new Vector2(95, 100), 0, EnmityFollowMode.MoveAndFace);
+                Jump(Red, 46456, new Vector2(105, 100), follow: EnmityFollowMode.MoveAndFace);
+                Jump(Blue, 46457, new Vector2(95, 100), follow: EnmityFollowMode.MoveAndFace);
                 MoveAll(slot => Spot(new Vector2(slot % 2 == 0 ? 109 : 91, 97 + slot / 2 * 2), 0.5f), (T(462.5), T(464.5)), T(M10SSchedule.XtremeSnakingHit) + 0.6);
             }, "兩組各站一邊");
             timeline.At(T(M10SSchedule.BrotherlyLove[4]), BrotherlyLove, "兄弟同心");
@@ -78,14 +78,13 @@ namespace Simulant.Content.M10S.Presets
             timeline.At(T(471), PlanGroups, "決定換組順序");
             timeline.At(T(475.5), () =>
             {
-                JumpOntoBoard(Red, 46456, new Vector2(113, 113), Math.PI * 1.25);
-                JumpOntoBoard(Blue, 46457, new Vector2(87, 87), Math.PI * 0.25);
+                JumpToTrack(Rolled.InsaneAir2, Rolled.OtherTrack[1]);
             }, "兩隻跳到斜角");
             var hits = M10SSchedule.XtremeAirHit;
             for (var i = 0; i < 4; i++)
             {
                 var round = i;
-                AddBoardRound(timeline, Rolled.InsaneAir2, round, T(M10SSchedule.XtremeAir[round]), T(hits[round]), 6.9,
+                AddBoardRound(timeline, Rolled.InsaneAir2, round, T(M10SSchedule.XtremeAir[round]), T(hits[round]),
                     round == 0 ? 46566u : 46568u, round == 0 ? 46567u : 46569u, () => _redGroups[round] ?? Idle, () => _blueGroups[round] ?? Idle,
                     round == 3 ? T(hits[3]) + 2.5 : T(hits[round + 1]), Rolled.OtherTrack[1], (red, slots, _) => Cleanse(red, slots, T(M10SSchedule.BailoutHit[round])), blueStays: true);
             }
@@ -239,8 +238,8 @@ namespace Simulant.Content.M10S.Presets
 
             timeline.At(T(585.9), () =>
             {
-                Jump(Red, 46456, new Vector2(102.5f, 100), Math.PI, EnmityFollowMode.MoveAndFace);
-                Jump(Blue, 46457, new Vector2(97.5f, 100), Math.PI, EnmityFollowMode.MoveAndFace);
+                Jump(Red, 46456, new Vector2(102.5f, 100), follow: EnmityFollowMode.MoveAndFace);
+                Jump(Blue, 46457, new Vector2(97.5f, 100), follow: EnmityFollowMode.MoveAndFace);
             }, "兩隻跳回場中");
             timeline.At(T(587.4), () =>
             {

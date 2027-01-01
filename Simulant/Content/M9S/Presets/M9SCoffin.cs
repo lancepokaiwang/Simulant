@@ -89,8 +89,8 @@ namespace Simulant.Content.M9S.Presets
             timeline.At(T(M9SSchedule.HalfMoon[3]) + M9SSchedule.HalfMoonSecond + 0.2, () => MoveAll(
                 slot => Spot(new Vector2(96 + slot % 4 * 2.6f, 113.5f + slot / 4 * 2)),
                 (T(M9SSchedule.HalfMoon[3]) + 9.5, T(M9SSchedule.HalfMoon[3]) + 12), T(M9SSchedule.BossToCenter) + 0.7), "半月斬後在場內集合");
-            // 之後先在場邊轉向坦克，140.4 秒起走回場內〔FF Logs〕。
-            timeline.At(T(M9SSchedule.HalfMoon[3]) + M9SSchedule.HalfMoonSecond + 1, () => FaceTank(), "首領恢復跟著坦克");
+            // 在場邊一直面向北，淒厲尖嘯讀完才走回場內〔FF Logs：三場，140.4 秒可選中時仍朝北〕。
+            timeline.At(T(M9SSchedule.Screech2), () => FaceTank(), "首領恢復跟著坦克");
 
             AddScreech(timeline, T(M9SSchedule.Screech2), T(M9SSchedule.Screech2Hit), narrow: false);
         }
@@ -199,7 +199,7 @@ namespace Simulant.Content.M9S.Presets
                 Coffinmaker.MoveNetworkTo(new Vector2(M9SArena.Center.X, CoffinData.MachineY[round] + 10), 100);
                 SetShape(CoffinData.Shapes[round]);
             }, "棺材機前進，場地縮短");
-            timeline.At(T(M9SSchedule.BossJump[round]), () => Jump(Boss, 45874, boss.Position, boss.Heading), "首領跳到場邊");
+            timeline.At(T(M9SSchedule.BossJump[round]), () => Jump(Boss, 45874, boss.Position), "首領跳到場邊");
 
             var cast = T(M9SSchedule.HalfMoon[round]);
             timeline.At(cast, () => Coffinmaker.Cast(Plain(46854)), "電鋸讀條");
