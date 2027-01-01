@@ -510,8 +510,7 @@ namespace Simulant.Content.HeavyweightShared
             if (!LandingFacesTravel && castHeading is double fixedHeading)
             {
                 landed = fixedHeading;
-                if (Vector2.Distance(from, landing) < 0.5f)
-                    facing = landed;
+                facing = Vector2.Distance(from, landing) < 0.5f ? landed : HeadingOf(from, landing);
             }
             if (castHeading is double next)
                 Root._castHeadings[boss] = next;
