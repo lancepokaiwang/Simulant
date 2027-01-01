@@ -75,6 +75,7 @@ namespace Simulant.UI
                 profileNames[profile.Choice] = profile.DisplayName;
             _miscOptions = new List<SimOptionBase>
             {
+                // 繁中服分支新增：在這裡就能切換國際服與繁中服（2026-12-31 使用者要求）。
                 new ComboBoxOption<Core.GameServerChoice>(nameof(Configuration.GameServer), "伺服器", _draft.GameServer,
                     new[]
                     {
@@ -286,7 +287,7 @@ namespace Simulant.UI
                 if (blocker != null)
                     MessageBox.Show(this,
                         "設定已儲存，但" + blocker + "，現在不能切換遊戲。\n停止模擬並關閉防火牆之後，會自動連到" +
-                        Core.GameServerSwitch.DisplayName(_draft.GameServer) + "。",
+                        Core.GameServerSwitch.DisplayName(_draft.GameServer) + "；那個遊戲還沒開的話，開啟後再連。",
                         Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 else if (!reconnected)
                     MessageBox.Show(this,

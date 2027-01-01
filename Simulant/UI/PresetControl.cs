@@ -414,8 +414,13 @@ namespace Simulant.UI
         private void CancelLoop() => _loop.Cancel();
 
         /// <summary>繁中服分支新增（更新功能）：有還沒結束的模擬、重播、連續練習，或正在準備開始。</summary>
-        internal bool IsPracticeBusy => _session != null || _loop.HasNextRound || _preparingStart || _reloadingZone ||
-            _readingReplay || _startingReplay;
+        internal bool IsPracticeBusy => IsSessionActive || _loop.HasNextRound;
+
+        /// <summary>
+        /// 繁中服分支新增（切換伺服器）：有還沒結束的模擬或重播，或正在準備開始。不含連續練習的「還有下一輪」：
+        /// 連續練習中途關閉防火牆或用聊天指令停止時，那個狀態會一直留著，但沒有東西在執行。兩輪之間 _session 還在，不會漏掉。
+        /// </summary>
+        internal bool IsSessionActive => _session != null || _preparingStart || _reloadingZone || _readingReplay || _startingReplay;
 
         private void TickLoop()
         {

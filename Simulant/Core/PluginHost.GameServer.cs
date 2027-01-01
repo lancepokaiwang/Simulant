@@ -21,7 +21,7 @@ namespace Simulant.Core
         /// <summary>還不能切換的原因；可以切換時為 null。</summary>
         internal string GameServerSwitchBlocker
             => FirewallService?.HasPendingCleanup == true || ZoneService?.HasOfflinePractice == true ? "防火牆還開著"
-                : _ui?.IsPracticeBusy == true ? "模擬或重播還在進行"
+                : _ui?.IsSessionActive == true ? "模擬或重播還在進行"
                 : null;
 
         /// <summary>儲存設定或手動重試時呼叫：下一輪重新套用。</summary>
