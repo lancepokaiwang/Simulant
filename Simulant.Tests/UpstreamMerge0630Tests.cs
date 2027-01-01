@@ -16,20 +16,22 @@ namespace Simulant.Tests
     {
         private static readonly Vector2 Center = new Vector2(100, 100);
 
-        public static IEnumerable<object[]> Shapes() => new[]
+        // 用編號取形狀：SimPosition 不能當測試參數，否則三筆結果會算成同一個測試，離線驗收會判定漏測
+        private static readonly (SimPosition Padded, SimPosition Original, float Padding)[] Shapes =
         {
-            new object[] { SimPosition.Ellipse(Center, 5, 3, 0.4, 1), SimPosition.Ellipse(Center, 5, 3, 0.4), 1f },
-            new object[] { SimPosition.Rectangle(Center, 6, 2, 1.1, 0.5f), SimPosition.Rectangle(Center, 6, 2, 1.1), 0.5f },
-            new object[] { SimPosition.AnnularSector(Center, 10, 2, 4, 0.5, 1), SimPosition.AnnularSector(Center, 10, 2, 4, 0.5), 1f }
+            (SimPosition.Ellipse(Center, 5, 3, 0.4, 1), SimPosition.Ellipse(Center, 5, 3, 0.4), 1f),
+            (SimPosition.Rectangle(Center, 6, 2, 1.1, 0.5f), SimPosition.Rectangle(Center, 6, 2, 1.1), 0.5f),
+            (SimPosition.AnnularSector(Center, 10, 2, 4, 0.5, 1), SimPosition.AnnularSector(Center, 10, 2, 4, 0.5), 1f)
         };
 
         // 內縮後取到的點，往任何方向再走一個邊距都還在原本的範圍裡
         [Theory]
-        [MemberData(nameof(Shapes))]
-        public void Padding_keeps_samples_away_from_the_edge(object paddedShape, object originalShape, float padding)
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void Padding_keeps_samples_away_from_the_edge(int shape)
         {
-            var padded = (SimPosition)paddedShape;
-            var original = (SimPosition)originalShape;
+            var (padded, original, padding) = Shapes[shape];
             var random = new Random(1);
             for (var i = 0; i < 500; i++)
             {

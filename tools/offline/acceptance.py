@@ -24,7 +24,7 @@ def source_files(root):
             children[:] = sorted(set(children) - {'bin', 'obj', '__pycache__', 'TestResults'})
             for name in sorted(files):
                 path = Path(directory) / name
-                if path.suffix.lower() in {'.cs', '.csproj', '.py', '.props', '.targets', '.css'}:
+                if path.suffix.lower() in {'.cs', '.csproj', '.py', '.props', '.targets', '.css', '.tsv'}:
                     yield path
     for folder in ('AutoTest.cmd', 'docs/更新紀錄.md'):
         if (root / folder).is_file():
