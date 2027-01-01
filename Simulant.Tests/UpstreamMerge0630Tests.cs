@@ -74,6 +74,8 @@ namespace Simulant.Tests
         // 原作者改了三個名稱，繁中版自己的副本也用到：名稱可以換，送給客戶端的數值不能變
         [Theory]
         [InlineData("SetCharacterMode", 2)]
+        [InlineData("UpdatePetState", 0x104)]
+        [InlineData("MonkBeastChakraConsumptionEffect", 0x600)]
         [InlineData("DeathAnimation", 0x0E)]
         [InlineData("SetBattle", 4)]
         public void Renamed_categories_keep_their_values(string name, int expected)

@@ -181,7 +181,8 @@ namespace Simulant.Content.U7b.Presets
             Move(second, bait, arrival, castAt + 8.2, straight: true);
             Move(first, center - Polar(5.8, direction), castAt + 7.5, castAt + 8.2, urgent: true);
             for (var slot = 2; slot < 8; slot++)
-                Move(slot, DodgeThunder(Scene.Party[slot].Pos, bait, 5), arrival, castAt + 8.2, straight: true);
+                // 繁中服分支：上游用 5 米，正好是雷的半徑。隊友站在邊上時不會移動，位置差幾公分就中招，所以多留 0.3 米。
+                Move(slot, DodgeThunder(Scene.Party[slot].Pos, bait, 5.3f), arrival, castAt + 8.2, straight: true);
         }
 
         protected static SimPosition DodgeThunder(Vector2 point, Vector2 source, float radius)

@@ -179,7 +179,9 @@ namespace Simulant.Content.U6b.Presets
             else
             {
                 // 末轮只抽一次。分摊结算后再看本机是否仍在南侧，北上单吃时队友不抢跑。
-                if (MovementRandom.Next(2) == 0)
+                // 繁中服分支：示範時自己的坦克替身也可能抽到北上單吃，那一組沒有別人，這一輪就不搶跑
+                //（原本會找不到人而拋例外，P4 和 P3～P4 完整一開始就中止）。
+                if (MovementRandom.Next(2) == 0 && groups[Self] < 2)
                 {
                     var self = Self;
                     var runner = MovementRandom.Shuffled(AllSlots).First(slot => slot != self && groups[slot] == groups[self]);

@@ -35,6 +35,7 @@ namespace Simulant.Game.FFCS.Client.Game.Control
         internal CameraManager CameraManager => Ptr.As<CameraManager>();
         internal MemoryField<uint> LocalPlayerEntityId => Ptr.Field<uint>(0x7698);
         internal BattleChara LocalPlayer => Ptr.ReadPtr(0x76A0).As<BattleChara>();
+        // 繁中服分支：只有國際服的位移，7.3x 沒有核對過。目前沒有程式使用；要用之前先用 ClientLayout 區分（CameraManager、Camera 也是）。
         internal MemoryField<Matrix4x4> ViewProjectionMatrix => Ptr.Field<Matrix4x4>(0x76B0);
     }
 }
