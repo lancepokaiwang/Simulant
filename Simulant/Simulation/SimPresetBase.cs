@@ -1411,10 +1411,10 @@ namespace Simulant.Simulation
         protected int MarkedCount => _state.MarkedWrong.Count;
         protected virtual bool Passed => Mistakes == 0;
 
-        /// <summary>繁中服分支：結束後保留演出幾秒再清場。</summary>
-        internal const double CompletedCleanupSeconds = 3;
+        /// <summary>繁中服分支：結束後讓演出再播幾秒，才結束錄影並停住場面。</summary>
+        internal const double CompletedHoldSeconds = 3;
 
-        /// <summary>标记本轮完成并提示本人结果，短暂保留后续演出后自动清场。</summary>
+        /// <summary>标记本轮完成并提示本人结果，后续演出再播几秒后结束录影，场地保留到停止。</summary>
         protected void Complete()
         {
             // 严重失败后仍会执行两秒内的判定，期间到达结束节点也不能提示成功。
@@ -1426,10 +1426,10 @@ namespace Simulant.Simulation
             Scheduler.ScheduleRoundEnd();
             if (Passed)
                 MarkCorrect(Scene.Party[Self]);
-            _host.LogSim($"本輪機制已結束，記錄 {Mistakes} 項失誤，已標記 {MarkedCount} 名隊員。{CompletedCleanupSeconds:0} 秒後自動清場。");
-            // 繁中服分支：使用者決定（2026-12-22）所有練習結束後都自動清場，不保留現場；
-            // 走和其他副本相同的收尾，錄影以「完成」結束，連續練習也會接著開始。重播時由重播自己的終點收尾。
-            Scheduler.ScheduleAfter(CompletedCleanupSeconds, NotifyExerciseCompleted, "本輪完成，自動清場");
+            _host.LogSim($"本輪機制已結束，記錄 {Mistakes} 項失誤，已標記 {MarkedCount} 名隊員。{CompletedHoldSeconds:0} 秒後結束錄影。");
+            // 繁中服分支：使用者決定（2026-12-31）演完只結束錄影，不清場（見 SimSession.RetainCompletedScene）；
+            // 錄影以「完成」結束，連續練習也會接著開始。重播時由重播自己的終點收尾。
+            Scheduler.ScheduleAfter(CompletedHoldSeconds, NotifyExerciseCompleted, "本輪完成，結束錄影");
         }
 
         /// <summary>每次失误都计数，只有机制明确归责的角色才画叉。</summary>

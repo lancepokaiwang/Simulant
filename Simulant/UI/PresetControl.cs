@@ -424,7 +424,7 @@ namespace Simulant.UI
 
         private void TickLoop()
         {
-            // 連續練習由下一輪開始時釋放上一輪，最後一輪走正常的停止與復原流程。
+            // 重播播完時自動停止並復原；一般練習演完後保留場地，由使用者停止或下一輪開始時釋放。
             if (!_preparingStart && !_reloadingZone && !_loop.HasNextRound && _session?.TakeCompletedStop() == true)
             {
                 StopAndRestoreZone();
@@ -903,7 +903,7 @@ namespace Simulant.UI
             _btnReplay.Enabled = hasHost && _displayedReadyToStart;
             // 繁中服分支（2026-12-19）：自動重新載入場地時顯示「重新載入場地」。
             lblRunState.Text = !hasPreset ? string.Empty : _reloadingZone ? "重新載入場地" : _preparingStart ? "準備下一輪" :
-                isRunning ? "模擬中" : hasPendingCleanup ? "等待清理" : btnStart.Enabled ? "可開始" : "等待就緒";
+                isRunning ? "模擬中" : hasPendingCleanup ? (_session.ExerciseCompleted ? "已結束" : "等待清理") : btnStart.Enabled ? "可開始" : "等待就緒";
             lblRunState.ForeColor = _preparingStart || _reloadingZone ? WorkbenchTheme.Muted :
                 hasPendingCleanup ? WorkbenchTheme.Yellow :
                 isRunning || btnStart.Enabled ? WorkbenchTheme.Accent : WorkbenchTheme.Muted;

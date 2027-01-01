@@ -45,7 +45,8 @@ namespace Simulant.Simulation.Runtime
         private readonly object _lifecycleLock = new object();
         private SimScheduler _scheduler;
         private CancellationTokenSource _combatWait;
-        private int _failureRetained;
+        // 機制失敗或正常演完後，場上的東西留給使用者看，到停止或開始下一輪才清理。
+        private int _sceneRetained;
         private volatile bool _waymarksPendingCleanup;
         private volatile IReadOnlyList<ushort?> _initialMapEffects;
         private int _nextMapEffectToRestore;
@@ -83,11 +84,12 @@ namespace Simulant.Simulation.Runtime
         public bool IsRunning => _scheduler?.IsRunning == true;
         private int _exerciseCompleted;
         // UI 端只接手一次停止與場地復原，避免清理失敗時每半秒重試。
-        internal bool TakeCompletedStop() => Interlocked.CompareExchange(ref _exerciseCompleted, 2, 1) == 1;
+        // 繁中服分支（使用者決定 2026-12-31）：一般練習演完後保留場地，等使用者停止；只有重播播到結尾時自動接手清理。
+        internal bool TakeCompletedStop() => _replay != null && Interlocked.CompareExchange(ref _exerciseCompleted, 2, 1) == 1;
         /// <summary>本輪練習已演完（預設呼叫了完成通知）。</summary>
         internal bool ExerciseCompleted => Volatile.Read(ref _exerciseCompleted) != 0;
         internal bool HasPendingCleanup => _entityManager.HasPendingCleanup || _waymarksPendingCleanup ||
-            _initialMapEffects != null || _host.EnvironmentService.ScreenBorrowed || Volatile.Read(ref _failureRetained) != 0;
+            _initialMapEffects != null || _host.EnvironmentService.ScreenBorrowed || Volatile.Read(ref _sceneRetained) != 0;
         internal long RestartNotBefore { get; private set; }
 
         internal static int DelayMillisecondsUntil(long timestamp)
@@ -114,17 +116,41 @@ namespace Simulant.Simulation.Runtime
 
         private void FinishTimeline()
         {
-            if (Volatile.Read(ref _failureRetained) != 0)
+            if (Volatile.Read(ref _sceneRetained) != 0)
                 return;
 
             // 在排程執行緒上：不等寫檔完成，背景會寫完並關檔。
             EndRecording("completed", string.Empty, waitMilliseconds: 0);
+            if (_replay == null)
+            {
+                RetainCompletedScene();
+                return;
+            }
+
             EndReplay("completed", string.Empty);
             _scheduler.Cancel();
             // 自然收尾时保留场地标点，显式停止时再清除并发送重开通知。
             Cleanup(clearWaymarks: false);
             // 自然播完也要讓 UI 接手清理標點和場地。重播啟動時已取消連續練習。
             Volatile.Write(ref _exerciseCompleted, 1);
+        }
+
+        /// <summary>
+        /// 繁中服分支（使用者決定 2026-12-31，取代 2026-12-22 的自動清場）：練習演完時只結束錄影並脫離戰鬥，
+        /// 角色、標點與場地都留著，到使用者停止、開始下一輪或換預設時才清理（和機制失敗後相同）。
+        /// 時間軸在原本清場的那一刻停住，所以之後不會再有判定、持續傷害或普攻。在排程執行緒上呼叫。
+        /// </summary>
+        private void RetainCompletedScene()
+        {
+            // 先記下狀態再停排程：介面看到「沒在執行」時，已經讀得到這一輪是演完而不是失敗。
+            Volatile.Write(ref _sceneRetained, 1);
+            Volatile.Write(ref _exerciseCompleted, 1);
+            _scheduler.Cancel();
+            ReturnScreen("演完後");
+            _host.EnvironmentService.ReleaseScreen();
+            Interrupt(cancelCasts: true);
+            FinishRound();
+            _host.LogSim("本輪已演完，紀錄已結束。場地與角色會留著，按「停止模擬」或開始下一輪時才清理。");
         }
 
         public void Start()
@@ -172,7 +198,7 @@ namespace Simulant.Simulation.Runtime
                         if (_replay != null)
                             _replay.OnExerciseCompleted();
                         else
-                            _scheduler.ScheduleAfter(0, FinishTimeline, "本輪完成，結束錄影與模擬");
+                            _scheduler.ScheduleAfter(0, FinishTimeline, "本輪完成，結束錄影");
                     };
                     // 繁中服分支（模擬重播）：先開始記錄，之後發出的段落亂數、選項、零點都會寫進重播檔。
                     // 重播本身不記錄；改成掛上重播，之後的選項、設定、零點與判定都照紀錄對照。
@@ -636,7 +662,7 @@ namespace Simulant.Simulation.Runtime
 
         private void HandleFailure(Exception error, string node)
         {
-            Interlocked.Exchange(ref _failureRetained, 1);
+            Interlocked.Exchange(ref _sceneRetained, 1);
             var alreadyReported = error is SimMechanicFailedException failure && failure.AlreadyReported;
             var reason = error is SimMechanicFailedException ? error.Message :
                 $"節點「{node ?? "未命名"}」執行失敗：{error.Message}";
@@ -679,14 +705,7 @@ namespace Simulant.Simulation.Runtime
         /// </summary>
         private void InterruptAfterFailure()
         {
-            try
-            {
-                _run?.ReturnScreen();
-            }
-            catch (Exception error)
-            {
-                _host.LogWarning("模擬出錯後還原介面與鏡頭失敗：" + error.Message);
-            }
+            ReturnScreen("模擬出錯後");
             // 进战确认或职业初始化失败时还没有可保留的现场，立即还原战斗状态和场地。
             if (_roundState == RoundState.Inactive)
                 StopCore();
@@ -694,6 +713,18 @@ namespace Simulant.Simulation.Runtime
             {
                 _host.EnvironmentService.ReleaseScreen();
                 Interrupt(cancelCasts: false);
+            }
+        }
+
+        private void ReturnScreen(string when)
+        {
+            try
+            {
+                _run?.ReturnScreen();
+            }
+            catch (Exception error)
+            {
+                _host.LogWarning(when + "還原介面與鏡頭失敗：" + error.Message);
             }
         }
 
@@ -866,7 +897,7 @@ namespace Simulant.Simulation.Runtime
 
         private void Cleanup(bool clearWaymarks = true)
         {
-            Interlocked.Exchange(ref _failureRetained, 0);
+            Interlocked.Exchange(ref _sceneRetained, 0);
             // 繁中服分支：先還借用的畫面（白幕、演出鏡頭）；還不掉時 HasPendingCleanup 維持 true，再按一次停止會重試。
             _host.EnvironmentService.HoldScreen(false);
             _host.EnvironmentService.ReleaseScreen();

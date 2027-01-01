@@ -522,6 +522,13 @@ namespace Simulant.Offline
                 if (playback != null)
                     foreach (var diff in playback.Diffs)
                         problems.Add($"{diff.T,8:F2} [不同] {diff.Text}");
+                // 練習演完只結束錄影，場上的角色要留到按停止才清理。
+                var entities = (SimEntityManager)typeof(SimSession).GetField("_entityManager", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session);
+                var finished = playback == null && session.ExerciseCompleted;
+                if (finished && (entities.Party.Count == 0 || entities.Party.Any(actor => !actor.IsActive) || !session.HasPendingCleanup))
+                    problems.Add("演完後場上的角色被清掉了");
+                if (finished && typeof(SimSession).GetField("_recorder", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(session) != null)
+                    problems.Add("演完後錄影沒有結束");
                 Console.WriteLine($"── {(label == null ? "種子" : label + "（從 " + (playback.StartSegment?.Key.Split('.').Last() ?? "頭") + "）種子")} {seed}：{(problems.Count == 0 ? "沒有失誤" : problems.Count + " 個問題")}，模擬 {scheduler.ElapsedSeconds:F0} 秒，花 {watch.Elapsed.TotalSeconds:F1} 秒");
                 foreach (var line in problems.Take(verbose ? 200 : 25))
                     Console.WriteLine("   " + (line.Length > 1800 ? line.Substring(0, 1800) : line));
@@ -532,6 +539,11 @@ namespace Simulant.Offline
                 {
                     session.Stop();
                     screen.Add($"再停止一次：{FakeGame.ScreenState()}，還有東西沒還 {session.HasPendingCleanup}");
+                }
+                if (finished && session.HasPendingCleanup)
+                {
+                    problems.Add("演完後按停止沒有清乾淨");
+                    Console.WriteLine("   " + problems.Last());
                 }
                 if (screen.Count > 2 || Environment.GetEnvironmentVariable("FAILFADE") != null)
                     foreach (var line in screen)
