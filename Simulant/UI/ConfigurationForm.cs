@@ -20,7 +20,7 @@ namespace Simulant.UI
         private readonly Configuration _draft;
         private readonly List<SimOptionBase> _partyOptions;
         private readonly List<SimOptionBase> _miscOptions;
-        // 伺服器（客戶端版本）下拉選單：開啟視窗時原本儲存的值、當下顯示的值與偵測結果（繁中服分支新增）。
+        // 讀取格式（客戶端版本）下拉選單：開啟視窗時原本儲存的值、當下顯示的值與偵測結果（繁中服分支新增）。
         private readonly ClientProfileChoice _storedProfile;
         private readonly ClientProfileChoice _shownProfile;
         private readonly ClientProfile _detectedProfile;
@@ -75,11 +75,23 @@ namespace Simulant.UI
                 profileNames[profile.Choice] = profile.DisplayName;
             _miscOptions = new List<SimOptionBase>
             {
-                new ComboBoxOption<ClientProfileChoice>(nameof(Configuration.ClientProfile), "伺服器（客戶端版本）", _shownProfile, profileNames,
+                // 繁中服分支新增：在這裡就能切換國際服與繁中服（2026-12-31 使用者要求）。
+                new ComboBoxOption<Core.GameServerChoice>(nameof(Configuration.GameServer), "伺服器", _draft.GameServer,
+                    new[]
+                    {
+                        (Core.GameServerChoice.Auto, "自動（跟隨 FFXIV 解析外掛）"),
+                        (Core.GameServerChoice.Global, "國際服"),
+                        (Core.GameServerChoice.Tc, "繁中服")
+                    },
+                    "同時開著國際服和繁中服時，在這裡選要連線哪一個，儲存後自動連過去，不用到 ACT 改設定。" +
+                    "\n選擇會記住：重新開 ACT 或遊戲之後也會連到選的伺服器；還沒開的話，開啟後自動連過去。" +
+                    "\n做法是代替你更改 FFXIV 解析外掛的地區與 PID，所以其他用到解析外掛的功能也會一起換到那個遊戲。" +
+                    "\n模擬中或防火牆開著時不會切換，結束後才會。國服請選「自動」。"),
+                new ComboBoxOption<ClientProfileChoice>(nameof(Configuration.ClientProfile), "讀取格式（偵測錯誤時才改）", _shownProfile, profileNames,
                     (_detectedProfile != null
                         ? "已自動偵測到：" + _detectedProfile.DisplayName + "。"
                         : "尚未連線遊戲，連線後會自動偵測並選好。") +
-                    "\n這裡只決定用哪個版本的格式讀取遊戲資料，不會切換連線的遊戲。同時開著兩個遊戲時，要到 ACT 的 FFXIV 解析外掛設定頁切換。" +
+                    "\n這裡只決定用哪個版本的格式讀取遊戲資料。要換連線的遊戲，請用上面的「伺服器」；更改「伺服器」時，這一項會改回自動偵測。" +
                     "\n一般不需要更改；只有偵測結果不對時才手動指定。選錯版本會讀到錯誤的資料，嚴重時可能讓遊戲當掉。" +
                     "\n更改並儲存後會自動重新連線。防火牆開著時不會，請先關閉防火牆，再點主畫面上方的連線狀態。"),
                 new FilePathOption(nameof(Configuration.FfxivPath), "FFXIV 安裝路徑", _draft.FfxivPath,
@@ -256,18 +268,30 @@ namespace Simulant.UI
                 // 下拉選單顯示的是「實際採用的版本」；和偵測結果相同就存成自動，不同才存成手動指定。
                 var chosen = _draft.ClientProfile;
                 var toStore = ClientProfile.ToStore(chosen, _shownProfile, _storedProfile, _detectedProfile);
-                if (toStore != ClientProfileChoice.Auto && toStore != _storedProfile && _detectedProfile != null &&
+                var serverChanged = _draft.GameServer != _host.Configuration.GameServer;
+                if (!serverChanged && toStore != ClientProfileChoice.Auto && toStore != _storedProfile && _detectedProfile != null &&
                     MessageBox.Show(this,
                         "自動偵測到的客戶端是「" + _detectedProfile.DisplayName + "」，你選的是「" + ClientProfile.Of(chosen).DisplayName + "」。\n" +
                         "版本選錯會讀到錯誤的資料，嚴重時可能讓遊戲當掉。確定要手動指定嗎？",
                         "手動指定客戶端版本", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                     return;
-                _draft.ClientProfile = toStore;
+                // 換伺服器時，為前一個遊戲指定的讀取格式不能留下來，否則會用錯的格式讀新的遊戲。
+                _draft.ClientProfile = serverChanged ? ClientProfileChoice.Auto : toStore;
 
                 _host.SaveConfiguration(_draft);
-                if (!_host.ReconnectIfClientProfileChanged())
+                // 已經接到選的伺服器時不用切換，也就不用提醒。
+                var needsSwitch = serverChanged && _draft.GameServer != Core.GameServerChoice.Auto &&
+                    _detectedProfile?.Legacy73 != (_draft.GameServer == Core.GameServerChoice.Tc);
+                var blocker = needsSwitch ? _host.GameServerSwitchBlocker : null;
+                var reconnected = _host.ReconnectIfClientProfileChanged();
+                if (blocker != null)
                     MessageBox.Show(this,
-                        "設定已儲存，但防火牆還開著，伺服器（客戶端版本）的更改尚未生效。\n" +
+                        "設定已儲存，但" + blocker + "，現在不能切換遊戲。\n停止模擬並關閉防火牆之後，會自動連到" +
+                        Core.GameServerSwitch.DisplayName(_draft.GameServer) + "；那個遊戲還沒開的話，開啟後再連。",
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                else if (!reconnected)
+                    MessageBox.Show(this,
+                        "設定已儲存，但防火牆還開著，讀取格式的更改尚未生效。\n" +
                         "請先關閉防火牆，再點主畫面上方的連線狀態（顯示「↻」時可以點）重新連線。",
                         Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 DialogResult = DialogResult.OK;

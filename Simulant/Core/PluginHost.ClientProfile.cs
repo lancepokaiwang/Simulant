@@ -11,7 +11,7 @@ namespace Simulant.Core
         private bool _selfCheckDone;
 
         /// <summary>
-        /// 儲存設定後呼叫：伺服器（客戶端版本）和目前連線採用的不同時，自動重新連線。
+        /// 儲存設定後呼叫：讀取格式（客戶端版本）和目前連線採用的不同時，自動重新連線。
         /// 以前只存檔、不重新連線也不提醒，使用者改對了設定，外掛仍然用舊版本讀記憶體（2026-12-28 使用者回報）。
         /// </summary>
         /// <returns>防火牆還開著或還沒清理完，不能重新連線時傳回 false，由呼叫端提醒使用者。</returns>
@@ -25,11 +25,11 @@ namespace Simulant.Core
             // 條件和主畫面的手動重試相同（SimulantUI.UpdateControlStates 的 firewallPending）。
             if (FirewallService?.HasPendingCleanup == true || ZoneService?.HasOfflinePractice == true)
             {
-                LogWarning("伺服器已改成「" + name + "」，但防火牆還開著，尚未生效。請先關閉防火牆，再點主畫面上方的連線狀態重新連線。");
+                LogWarning("讀取格式已改成「" + name + "」，但防火牆還開著，尚未生效。請先關閉防火牆，再點主畫面上方的連線狀態重新連線。");
                 return false;
             }
 
-            LogRuntime("伺服器已改成「" + name + "」，正在重新連線。");
+            LogRuntime("讀取格式已改成「" + name + "」，正在重新連線。");
             RetryGameConnection();
             return true;
         }
@@ -47,7 +47,7 @@ namespace Simulant.Core
 
             if (ClientLayout.Overridden)
                 LogWarning("目前使用手動指定的客戶端版本，和自動偵測的結果不同。版本選錯會讀到錯誤的資料，嚴重時可能讓遊戲當掉；"
-                    + "如果不是偵測有誤，請到設定頁把「伺服器」改回偵測到的版本。");
+                    + "如果不是偵測有誤，請到設定頁把「讀取格式」改回偵測到的版本。");
         }
 
         /// <summary>EXE 掃描後列出沒有定位到的位址名稱；全部定位到時不輸出。</summary>
@@ -125,7 +125,7 @@ namespace Simulant.Core
                 else
                     LogWarning("自我檢查有 " + problems.Count + " 項對不上，目前的客戶端版本（" + ClientLayout.Active.DisplayName
                         + "）可能不正確：" + System.Environment.NewLine + string.Join(System.Environment.NewLine, problems)
-                        + System.Environment.NewLine + "請到設定頁確認「伺服器」選項；若選項正確仍出現，請回報並附上日誌檔。");
+                        + System.Environment.NewLine + "請到設定頁確認「讀取格式」選項；若選項正確仍出現，請回報並附上日誌檔。");
             }
             catch (Exception error)
             {

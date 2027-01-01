@@ -929,6 +929,7 @@ namespace Simulant.Core
             }
 
             _ui?.UpdateControlStates();
+            RequestGameServerSwitch(); // 繁中服分支新增
             SignalProcessRefresh();
             LogRuntime("全域性配置已儲存。未連線時使用配置的遊戲路徑，模擬隊員設定從下一次模擬開始生效。");
         }
@@ -1035,6 +1036,7 @@ namespace Simulant.Core
 
         internal void RetryGameConnection()
         {
+            RequestGameServerSwitch(); // 繁中服分支新增
             _retryConnection = true;
             SignalProcessRefresh();
         }
@@ -1327,6 +1329,7 @@ namespace Simulant.Core
                 try
                 {
                     RefreshXivPlugin();
+                    await ApplyGameServerAsync(); // 繁中服分支新增：依設定的伺服器換遊戲
                     var process = ReadGameProcess();
                     var identity = GetProcessIdentity(process);
                     if (UpdateGameProcess(identity))

@@ -68,13 +68,32 @@ namespace Simulant.Tests
         [Fact]
         public void Notice_tells_how_to_switch()
         {
-            // 地區和 PID 兩項都要改，少一項解析外掛就會用錯地區或接錯遊戲。
             var notice = GameClientNotice.Build(new[] { Tc, Global }, 200, "繁中服（7.3x）");
 
-            Assert.Contains("先關閉防火牆", notice);
+            Assert.Contains("關閉防火牆", notice);
+            Assert.Contains("「伺服器」選國際服或繁中服", notice);
+            Assert.DoesNotContain("Refresh List", notice);
+        }
+
+        [Fact]
+        public void Notice_falls_back_to_manual_steps_when_switching_failed()
+        {
+            // 地區和 PID 兩項都要改，少一項解析外掛就會用錯地區或接錯遊戲。
+            var notice = GameClientNotice.Build(new[] { Tc, Global }, 200, "繁中服（7.3x）", manual: true);
+
+            Assert.Contains("關閉防火牆", notice);
             Assert.Contains("FFXIV Game Region", notice);
             Assert.Contains("Refresh List", notice);
             Assert.Contains("FFXIV Process ID", notice);
+        }
+
+        [Fact]
+        public void Unconnected_client_shows_its_server_when_known()
+        {
+            var notice = GameClientNotice.Build(new[] { Tc, new GameClientInfo(300, null, null, false), new GameClientInfo(400, null, null, true) }, 200, "繁中服（7.3x）");
+
+            Assert.Contains("○ 沒有連線（國服／國際服）：PID 300", notice);
+            Assert.Contains("○ 沒有連線（繁中服）：PID 400", notice);
         }
 
         [Fact]

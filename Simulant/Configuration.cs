@@ -50,6 +50,9 @@ namespace Simulant
         /// <summary>客戶端版本：Auto 跟隨自動偵測，其餘為手動指定（繁中服分支新增）。</summary>
         public Game.ClientProfileChoice ClientProfile { get; set; } = Game.ClientProfileChoice.Auto;
 
+        /// <summary>要連線的伺服器：Auto 跟隨 FFXIV 解析外掛，其餘由外掛代改解析外掛的設定（繁中服分支新增）。</summary>
+        public Core.GameServerChoice GameServer { get; set; } = Core.GameServerChoice.Auto;
+
         public StudioSettings Studio { get; set; } = StudioSettings.Default;
 
         public bool ShouldSerializeStudio() => !Studio.Equals(StudioSettings.Default);
@@ -114,6 +117,7 @@ namespace Simulant
                 FfxivPath = FfxivPath?.Trim() ?? string.Empty,
                 GameDataLanguage = GameDataLanguage,
                 ClientProfile = ClientProfile,
+                GameServer = GameServer,
                 Studio = Studio.WithClampedSize(),
                 SharedOptions = Core.SharedOptionStore.Copy(SharedOptions),
                 RepeatCount = RepeatCount < 1 ? 1 : RepeatCount,

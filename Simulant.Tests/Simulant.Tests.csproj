@@ -18,6 +18,7 @@
 	<ItemGroup>
 		<Reference Include="System.Numerics" />
 		<Reference Include="System.Drawing" />
+		<Reference Include="System.Windows.Forms" />
 		<Reference Include="System.IO.Compression" />
 		<Reference Include="System.Runtime.Serialization" />
 		<Reference Include="System.IO.Compression.FileSystem" />
@@ -95,6 +96,8 @@
 		<Compile Include="..\Simulant\Core\Logging\NewErrorTracker.cs" Link="Linked\NewErrorTracker.cs" />
 		<Compile Include="..\Simulant\Core\ClientSelfCheck.cs" Link="Linked\ClientSelfCheck.cs" />
 		<Compile Include="..\Simulant\Core\GameClientNotice.cs" Link="Linked\GameClientNotice.cs" />
+		<Compile Include="..\Simulant\Core\GameServerSwitch.cs" Link="Linked\GameServerSwitch.cs" />
+		<Compile Include="..\Simulant\Core\ParserSettingsPage.cs" Link="Linked\ParserSettingsPage.cs" />
 		<Compile Include="..\Simulant\Core\TcBuild.cs" Link="Linked\TcBuild.cs" />
 		<Compile Include="..\Simulant\Core\TcRelease.cs" Link="Linked\TcRelease.cs" />
 		<Compile Include="..\Simulant\Core\Changelog\ChangelogDocument.cs" Link="Linked\ChangelogDocument.cs" />

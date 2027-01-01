@@ -302,6 +302,9 @@ namespace Simulant.UI
         /// <summary>繁中服分支新增（更新功能）：正在模擬、重播或準備開始，不適合重新載入外掛。</summary>
         internal bool IsPracticeBusy => _switchingTerritory || presetControl.IsPracticeBusy;
 
+        /// <summary>繁中服分支新增（切換伺服器）：正在模擬、重播、準備開始或換區域，不能換連線的遊戲。</summary>
+        internal bool IsSessionActive => _switchingTerritory || presetControl.IsSessionActive;
+
         internal void StopCurrentSession()
             => presetControl.StopCurrentSession();
 

@@ -2,6 +2,7 @@ using Simulant.Game;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Threading.Tasks;
 
 namespace Simulant.Core
@@ -36,11 +37,11 @@ namespace Simulant.Core
 
             try
             {
-                var clients = await Task.Run(() => ReadGameClients());
+                var clients = await Task.Run(() => ReadGameClients(false));
                 if (Disposed)
                     return;
 
-                var notice = GameClientNotice.Build(clients, GameProcessId, ConnectedClientName);
+                var notice = GameClientNotice.Build(clients, GameProcessId, ConnectedClientName, _gameServerSwitchFailed);
                 var key = GameClientNotice.LogKey(clients, GameProcessId, ConnectedClientName);
                 if (key != null && key != _loggedGameClientKey)
                     LogWarning(notice);
@@ -82,22 +83,49 @@ namespace Simulant.Core
             _ui?.UpdateControlStates();
         }
 
-        private static List<GameClientInfo> ReadGameClients()
+        private static List<GameClientInfo> ReadGameClients(bool always)
         {
             var clients = new List<GameClientInfo>();
             // 和 FFXIV 解析外掛用同一個程序名稱。
             var processes = Process.GetProcessesByName("ffxiv_dx11");
-            // 只有一個遊戲時不會顯示提示，不用讀啟動時間與路徑。
-            var detailed = processes.Length > 1;
+            // 只有一個遊戲時不會顯示提示，不用讀啟動時間、路徑與版本；要依「伺服器」設定切換時一律要讀。
+            var detailed = always || processes.Length > 1;
             foreach (var process in processes)
             {
                 using (process)
+                {
+                    var path = detailed ? TryRead(() => process.MainModule?.FileName) : null;
                     clients.Add(new GameClientInfo(process.Id,
-                        detailed ? TryRead(() => (DateTime?)process.StartTime) : null,
-                        detailed ? TryRead(() => process.MainModule?.FileName) : null));
+                        detailed ? TryRead(() => (DateTime?)process.StartTime) : null, path, ReadLegacy73(path)));
+                }
             }
 
             return clients;
+        }
+
+        private static readonly Dictionary<string, bool?> Legacy73Cache = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>由遊戲 EXE 判斷是不是繁中服；同一個檔案只掃一次，更新過（大小或時間改變）才重掃。讀不到時為 null，下次再試。</summary>
+        private static bool? ReadLegacy73(string path)
+        {
+            if (path == null)
+                return null;
+
+            try
+            {
+                var file = new FileInfo(path);
+                var key = path + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks;
+                lock (Legacy73Cache)
+                {
+                    if (!Legacy73Cache.TryGetValue(key, out var legacy73))
+                        Legacy73Cache[key] = legacy73 = GameImageScanner.DetectLegacy73(path);
+                    return legacy73;
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         /// <summary>權限不足或程序剛好結束時讀不到，傳回 null。</summary>
