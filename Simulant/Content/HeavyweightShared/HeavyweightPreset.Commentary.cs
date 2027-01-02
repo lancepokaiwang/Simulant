@@ -12,7 +12,7 @@ namespace Simulant.Content.HeavyweightShared
     // 評論的好壞怎麼決定沒有資料，用「這段時間有沒有人失誤」代表〔推論〕。
     internal abstract partial class HeavyweightPreset<TScene>
     {
-        /// <summary>場上有沒有解說員。只有登天鬥祭場有。</summary>
+        /// <summary>場上有沒有解說員。只有阿卡狄亞零式登天鬥技場有。</summary>
         protected virtual bool HasCommentator => true;
         private const uint CommentatorName = 13066;
         private const byte CommentatorStyle = 6;

@@ -18,7 +18,7 @@
 | 5 | 遊戲客戶端資料（Lumina） | 技能名稱、範圍預兆、場景物件的 LayoutId | 7.4 的資料在國際服客戶端，繁中服還沒有 |
 
 各層的內容表、狂暴時間、隨機分支、引擎缺口、完成定義在主資料夾的 `docs/superpowers/specs/2026-12-27-aac-heavyweight-savage-design.md`（第 5～7 節；未提交）。
-M9S 每個數值的出處在 `docs/開發說明/12-登天鬥祭場零式.md`。
+M9S 每個數值的出處在 `docs/開發說明/12-阿卡狄亞零式登天鬥技場.md`。
 
 **M10S～M12S 的 MMW 打法先看 `guides/FF14-M10S-M12S.md`**（使用者提供，由影片畫面與字幕整理，未核聽配音），對應的圖在 `guides/mmw_img/`。時間是影片位置，不是開怪秒數；俯視圖用標點換算座標（M10S 的標點離中心 13）。`guides/mmw_DS*` 只有騰訊文件的網頁外殼，不能用；xivstrat 的文字在 `guides_txt/`。
 xivstrat 的戰術板連結（`plan.xivstrat.cn/#/plan/…`）把整張圖編在網址裡：base64url 解碼再 zlib 解壓就是 JSON，有每一步的座標。原點是場地中心，M10S 是 10 單位等於 1 公尺。頁面沒寫明這些圖就是 MMW 打法。
@@ -124,7 +124,7 @@ nice -n 19 dotnet test Simulant.Tests/Simulant.Tests.csproj -c Release --filter 
 
 ## 離線整場檢查
 
-不用開遊戲，十分鐘的戰鬥約 10～20 秒跑完。完整說明在 `docs/開發說明/12-登天鬥祭場零式.md` 的「離線整場檢查」。
+不用開遊戲，十分鐘的戰鬥約 10～20 秒跑完。完整說明在 `docs/開發說明/12-阿卡狄亞零式登天鬥技場.md` 的「離線整場檢查」。
 
 ```
 dotnet build Simulant.Offline -c Release

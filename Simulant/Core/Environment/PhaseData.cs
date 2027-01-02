@@ -34,7 +34,7 @@ namespace Simulant.Core.Environment
 
         /// <summary>
         /// 繁中服分支：音樂與場地效果照區域資料，天氣由副本指定。
-        /// 自動讀取取第一個大於 2 的天氣，有些副本的開場其實是天氣 2（登天鬥祭場零式四層都是）。
+        /// 自動讀取取第一個大於 2 的天氣，有些副本的開場其實是天氣 2（阿卡狄亞零式登天鬥技場 重量級1~4 都是）。
         /// </summary>
         internal static PhaseData TerritoryWithWeather(byte weather)
             => new PhaseData("自動讀取（指定天氣）", weather, 0, Enumerable.Empty<ushort?>()) { ReadsTerritory = true };

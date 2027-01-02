@@ -133,7 +133,7 @@ namespace Simulant.Content.HeavyweightShared
             }
         }
 
-        /// <summary>還活著的首領血量變成平均值（登天鬥祭場第二層的兄弟同心）。</summary>
+        /// <summary>還活著的首領血量變成平均值（阿卡狄亞零式登天鬥技場 重量級2的兄弟同心）。</summary>
         internal void AverageMains()
         {
             var alive = _targets.Where(target => target.Main && !target.Down).ToArray();

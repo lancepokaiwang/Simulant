@@ -49,7 +49,7 @@ namespace Simulant.Simulation.Runtime
             => behaviorHeader != null && Array.IndexOf(behaviorHeader.Split(';'), "exa=1") >= 0;
 
         /// <summary>
-        /// 繁中服分支（2026-12-28）：衝刺也趕不到機制站位時再加快到剛好趕上（<see cref="CatchUpSpeed"/>）。只有阿卡狄亞登天鬥祭場零式開啟：
+        /// 繁中服分支（2026-12-28）：衝刺也趕不到機制站位時再加快到剛好趕上（<see cref="CatchUpSpeed"/>）。只有阿卡狄亞零式登天鬥技場 重量級1~4 開啟：
         /// 模擬的隨機結果會排出跑不到的距離，隊友遲到會連帶害整隊失誤。比真人快，是〔自訂〕的取捨。
         /// </summary>
         internal bool CatchUp { get; set; }

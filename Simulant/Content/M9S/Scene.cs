@@ -10,7 +10,7 @@ using System.Numerics;
 namespace Simulant.Content.M9S
 {
     /// <summary>
-    /// 繁中服分支：阿卡狄亞登天鬥祭場零式第一層（致命美人）的場景。
+    /// 繁中服分支：阿卡狄亞零式登天鬥技場 重量級1（致命美人）的場景。
     /// 編號與場地效果來自〔BossMod〕與國際服客戶端資料；繁中服還沒有這個區域的資料。
     /// </summary>
     [SimTerritory(Territory)]

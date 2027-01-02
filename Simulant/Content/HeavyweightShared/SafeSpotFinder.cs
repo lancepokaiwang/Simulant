@@ -5,7 +5,7 @@ using System.Numerics;
 namespace Simulant.Content.HeavyweightShared
 {
     /// <summary>
-    /// 繁中服分支：登天鬥祭場零式各層共用的安全點搜尋。在格點裡找離希望位置最近、又通過條件的點。
+    /// 繁中服分支：阿卡狄亞零式登天鬥技場 重量級1~4 各層共用的安全點搜尋。在格點裡找離希望位置最近、又通過條件的點。
     /// 只決定模擬隊員站哪裡，不影響判定。只有計算，不碰遊戲，方便單元測試。
     /// </summary>
     internal static class SafeSpotFinder

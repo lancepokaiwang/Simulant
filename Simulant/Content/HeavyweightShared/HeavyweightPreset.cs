@@ -28,7 +28,7 @@ namespace Simulant.Content.HeavyweightShared
     }
 
     /// <summary>
-    /// 繁中服分支：阿卡狄亞登天鬥祭場零式各層共用的底層。負責開場流程、段落串接、重播跳轉、走位、失誤處罰與場地邊緣。
+    /// 繁中服分支：阿卡狄亞零式登天鬥技場 重量級1~4 各層共用的底層。負責開場流程、段落串接、重播跳轉、走位、失誤處罰與場地邊緣。
     /// 各層只要提供首領、場地形狀與機制。做法比照 NecronPreset 與 U7aPreset，差別是沒有依賴特定副本的內容。
     /// </summary>
     internal abstract partial class HeavyweightPreset<TScene> : SimPresetBase<TScene> where TScene : SimScene

@@ -10,7 +10,7 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.M11S
 {
     /// <summary>
-    /// 繁中服分支：阿卡狄亞登天鬥祭場零式第三層（霸王）的場景。編號來自〔BossMod〕、〔FF Logs〕與國際服客戶端資料。
+    /// 繁中服分支：阿卡狄亞零式登天鬥技場 重量級3（霸王）的場景。編號來自〔BossMod〕、〔FF Logs〕與國際服客戶端資料。
     /// </summary>
     [SimTerritory(Territory)]
     public sealed class Scene : SimScene

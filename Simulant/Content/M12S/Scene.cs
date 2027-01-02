@@ -9,7 +9,7 @@ using System.Numerics;
 namespace Simulant.Content.M12S
 {
     /// <summary>
-    /// 繁中服分支：阿卡狄亞登天鬥祭場零式第四層的場景。門神與本體在同一個區域、場上的東西完全不同，
+    /// 繁中服分支：阿卡狄亞零式登天鬥技場 重量級4的場景。門神與本體在同一個區域、場上的東西完全不同，
     /// 所以分成 DoorScene 與 LordScene，這裡只放共用的部分。
     /// </summary>
     [SimTerritory(Territory)]

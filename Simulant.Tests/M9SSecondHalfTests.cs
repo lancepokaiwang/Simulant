@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Simulant.Tests
 {
-    /// <summary>繁中服分支：登天鬥祭場零式第一層後半場的站位解法，窮舉所有隨機結果。</summary>
+    /// <summary>繁中服分支：阿卡狄亞零式登天鬥技場 重量級1 後半場的站位解法，窮舉所有隨機結果。</summary>
     public class M9SSecondHalfTests
     {
         private const float Slack = 0.4f;

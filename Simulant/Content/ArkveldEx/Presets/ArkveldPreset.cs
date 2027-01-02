@@ -15,7 +15,7 @@ using System.Numerics;
 namespace Simulant.Content.ArkveldEx.Presets
 {
     /// <summary>
-    /// 繁中服分支：極 護鎖刃龍狩獵戰各預設共用的場地、結晶與重複出現的機制。底層借用登天鬥祭場零式的 HeavyweightPreset。
+    /// 繁中服分支：極 護鎖刃龍狩獵戰各預設共用的場地、結晶與重複出現的機制。底層借用阿卡狄亞零式登天鬥技場 重量級1~4的 HeavyweightPreset。
     /// 時間取自〔FF Logs〕，技能編號與範圍取自〔BossMod〕與〔遊戲資料〕，站位照〔攻略：子言姐姐・ぬけまる G 式〕。
     /// </summary>
     internal abstract partial class ArkveldPreset : HeavyweightPreset<Scene>

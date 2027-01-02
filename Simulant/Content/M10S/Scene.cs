@@ -10,7 +10,7 @@ using static Simulant.Utils.Maths;
 namespace Simulant.Content.M10S
 {
     /// <summary>
-    /// 繁中服分支（試作，2026-12-27）：阿卡狄亞登天鬥祭場零式第二層（火紅與深藍）的場景。
+    /// 繁中服分支（試作，2026-12-27）：阿卡狄亞零式登天鬥技場 重量級2（火紅與深藍）的場景。
     /// 編號來自〔BossMod〕與國際服客戶端資料。
     /// </summary>
     [SimTerritory(Territory)]
